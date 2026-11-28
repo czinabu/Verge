@@ -106,8 +106,10 @@ do not match where they stand, no glowing pads, no floating ads):
 
 - **Spire plaza** in the middle, where you arrive: stages, benches, Dusk.
 - **Gate Terrace** to the north: an arch for each world, lit while you
-  stand in it, and Marlo the dispatcher at a desk, who reads out how each
-  world is doing.
+  stand in it, showing a live glimpse of its world, its risk and how busy
+  it is, with the full write-up on a console beside it; sealed arches tease
+  the worlds to come. Marlo the dispatcher sits at a desk and reads out how
+  each world is doing.
 - **Market Row** to the south: a covered street of real shopfronts facing
   each other (armory, outfitter, garage, tailor, furnisher, exchange), each
   fitted out for its trade with its goods on show and a keeper behind the
@@ -418,6 +420,18 @@ visor (and a bar on the watch card without a helmet), the watch's zone
 line saying "warm" in warmth, frost creeping over the visor glass, breath
 fogging out of every mouth and a shivering hunch below a third of the bar.
 The numbers are placeholders for the playtest.
+
+Shelter (Caleb's call): the cold hurts only out in the open, so players
+push between buildings, warm up and fight over the warm rooms. Indoors it
+never hurts. A heated room (every hut) warms you anywhere inside at 5 a
+second, gentler than standing at its heater, so the frost wears off over a
+few seconds. Unheated ruins (four broken shacks on the shelves, a cache in
+each) still chill you at a quarter of the open cold. A fire or heater
+stops it completely. In a whiteout the storm's extra cold leaks in through
+doorways and broken walls (half of it into an open-fronted hut, 60% into a
+ruin), slowing even a heater. The visor's body heat cell says "SHELTER"
+and the watch's zone line "shelter". The Engine's inside keeps its own
+cold. Numbers are placeholders.
 
 The loot role (step 3): three new parts, Cryo Core (on the floor and from
 Wardens), Glacial Alloy (the rims, the glacier head and the relay) and
@@ -1223,7 +1237,8 @@ its war"). Each has no army and its own enemy budget of 12
   hound pack (five, one fight). The mesas are 85 m apart; the perches
   stay empty, for events.
 - **Ashfront keeps its war**: its armies roam and fight as before, under
-  a budget of its own of 24, so a battle in view has both sides in it.
+  a budget of its own, 16 for now (24 once far bots cost less: at 24 a
+  5070 holds about 48 fps), so a battle in view has both sides in it.
 - Frostline keeps the project's 8 for now.
 
 ### Own rosters for the Dune Sea and the Rift (Caleb's call)
@@ -1277,8 +1292,12 @@ Ferals. Caleb chose a mix instead:
   Engine Sentinel and the Heart Warden are the station's automata, built
   in code as sleek androids (pale ceramic shells, lit seams and visor),
   their weapon built into the right forearm, a gun arm that comes up along
-  the aim or a blade. The colossus is broader, with a reactor and a
-  missile pod, and a lance for a forearm.
+  the aim or a blade. The colossus (the Engine Sentinel) is broader,
+  with a reactor and a missile pod, and a lance for a forearm. The Heart
+  Warden, the Engine's last fight, is a machine of its own to look at:
+  dark plate where the others are pale, its core bared in a cage of ribs
+  on its chest, a crown of lit vents fanned up behind its head, horns and
+  a third layer of shoulder plate.
 - **Armies are told apart by uniform, never by people.** Both of
   Ashfront's armies draw from every skin tone; the Legion wears navy and
   grey, the Tide rust and tan, and a faction's tint dresses clothes and
@@ -2264,6 +2283,7 @@ other place too, by way of a sign-out).
 | Heavy weapon chamber | Holds one heavy weapon (section 6). |
 | Artifact | Holds and uses your one artifact for the outing (section 6). |
 | Sign-out | Starting or cancelling a sign-out with a click on its icon (or L), and its countdown (section 7). |
+| Abandon | Held 3 seconds: ends the life where you stand, as a death, and goes home (section 7, "Quitting and abandoning"). |
 | Banking | Banking at a depot, and what this life has sent home so far, on the sign-out icon (section 7). |
 | Map and pings | A small holographic map on the Status tab (you and where you face, strongpoints and who holds them, depots, gate outposts, the war's hot zone, the risk zones and your side's pings; never other people), standing, and pings to your squad (the ping marks where you look, for your side only). |
 | Contract tracker | Your active contracts, on the Mission tab (section 10). |
@@ -2417,6 +2437,12 @@ A fight should be read by ear and at a glance, the same in both views:
 - The hit marker says what the hit did: white for flesh, steel blue when
   plates soaked it, a wide cyan when the plates broke, gold for a head and
   red for a kill, each with its own sound.
+- The crosshair is small, angular and honest, in the systems cyan: its
+  blades sit where your shots can land right now, opening as you move or
+  spray and closing as you aim. It turns red and brackets an enemy you can
+  reach, dims and breaks past your gun's range, and becomes a ring of
+  segments lighting in turn while you reload. It is the same in both
+  views and fades away when you look down the sights.
 - Being shot jolts your view a little, more for a harder round. The aim
   stays put, so it never costs you a shot.
 
@@ -2815,7 +2841,7 @@ measures them.
 | Air aim spread | +10% with the jets lit | +0% mid-dash or skimming low | +50% gliding |
 | Dodge | none | 0.2 s graze window per dash: rounds do 25% | none |
 | Fall damage | half | none | none out of a glide |
-| Noise and glow | loud, bright | quiet, dim | medium, wing trails |
+| Noise and glow | loud, bright: bots hear it 60 m off | quiet, dim: heard 12 m off | medium, wing trails: heard 30 m off |
 | Thermal and scan range | 120 m | 30 m | 80 m |
 | Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | cannot open |
 
@@ -2823,6 +2849,39 @@ The wings keep their boost (Caleb's call): two a flight, each +8 m/s ahead
 or a small lift (Shift + S), refilled only on the ground. That launches them
 off flat ground or saves a dying glide, but it never climbs for long, so the
 jetpack keeps vertical play. A launch is free, once per time in the air.
+
+### Flying style (Caleb's call, the style pass)
+
+Each rig flies with a character of its own, seen, heard and felt:
+
+- **Jetpack, a heavy gunship.** You see the weight and the thrust: the
+  flames grow and shrink with the throttle and the nozzles swivel to push,
+  the body tips into a drift and flares back to stop like a helicopter,
+  and a boost lighting kicks the flames and jolts the view. Looks only:
+  its handling is unchanged, so it stays the steady place to aim from.
+  The loudest rig, its roar heard 60 m away by players and bots alike.
+- **Boots, a skater and free-runner.** The skate pumps in strides, a kick
+  off a skate spins you once round, an air dash tucks the knees, and jump
+  in the air beside a wall kicks you up and away from it, free, once a
+  time in the air (still capped at the 10 m ceiling). Quiet: a hum and a
+  pop on each kick, heard 12 m away.
+- **Wings, a bird of prey.** All about energy: past the glide's speed the
+  wings sweep back and the arms tuck, the tips bend up in a hard turn, a
+  stall shudders them, and the wingtips stream vapor when fast or pulling
+  hard. Pulled up out of a dive, the speed past 22 m/s buys height back (a
+  swoop): a 30 m/s dive pulls back up about 20 m, never above where the
+  dive began, so the jetpack still owns height. A rush of air heard 30 m
+  away.
+
+On every rig the flyer leads and the rig answers (Caleb's ask): the
+moment you steer, the head looks into the turn, the chest turns and
+leans, the inside arm drops and the outside lifts, the arms reach the
+way you push, the hands tip like ailerons and the legs swing to balance,
+before the flight itself bends; then the arms and legs swing on with
+each change of speed and settle. Wind rushes past your ears at speed on every rig. In first person the view
+rolls with a third of the wings' bank and a little with a skate's carve,
+and rumbles in a boost; the phone's "Camera motion in flight" turns it
+down or off. The vapor is off on the Low and Lowest graphics.
 
 ### Cruising (Caleb's call)
 
@@ -3124,6 +3183,10 @@ Two complementary ways to secure loot.
   (30 seconds after a fight), as today. That wait does not grow for being
   in the air, and it raises no beacon. Nobody plays the body meanwhile: it
   stands still, a hit does not end the countdown, and it can be killed.
+  Solo it is the same: quitting out in a world keeps the game open while
+  the body counts down, then saves and closes (killed first, it is a
+  death, with insurance and salvage). Quitting again meanwhile closes at
+  once and loses what was carried.
 - After a dropped connection the game reconnects on its own. Back before the
   body's countdown runs out, you are in it again where it stands, with no
   deploy: the forced countdown ends, and a sign-out you had started yourself
@@ -3131,6 +3194,22 @@ Two complementary ways to secure loot.
   in a fight meanwhile. Too late, and the game says how that life ended (home
   or killed).
 - A gate outpost keeps its short sign-out. It does not switch to the air time.
+
+### Quitting and abandoning
+
+Caleb's call (28 November 2026): quitting the game is always easy, and
+getting out of a world with your loot stays earned.
+
+- **Quitting** is two taps on the phone from anywhere: the power button on
+  its status bar (or Settings, System tab), the first tap saying what
+  quitting does to what you carry there. Closing the window does the same.
+- **Abandon** is on the watch's Mission tab beside Sign out, held for 3
+  seconds. It ends the life where you stand, as a death: what you carry
+  drops as the world's death rule says (your bag, or a scrip pile), the
+  insured item is recalled and salvage paid, and if you were hurt in the
+  last few seconds your last attacker gets the kill, so it never takes a
+  kill or a bounty from anyone. Then you go straight home. What a depot
+  already banked is safe. Only out in a world where gear is at stake.
 
 Decided: the airborne sign-out is 25 seconds and a beacon column, not a rule
 that you must land. Time already spent is progress. The countdown fills at

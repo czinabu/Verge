@@ -38,7 +38,8 @@ when a PR closes a row.
   finished sign-out: everything carried goes home). After "died" the owner of
   the stash (`Main` solo, `NetSession` online) calls `add_player` again in the
   same raid. Loot reaches the stash mid-life only through a `Depot`
-  (`player_banked`). Never add a way to leave that skips `begin_sign_out`:
+  (`player_banked`). The watch's Abandon (`Raid.abandon`) is a death,
+  never a leave: it goes home only as "died". Never add a way to leave that skips `begin_sign_out`:
   a disconnect goes through `remove_player`, which leaves the body standing.
   A player whose connection dropped gets that body back if they sign in
   before its countdown ends: `NetSession._on_peer_connected` finds it
@@ -155,6 +156,7 @@ A new system gets a new file and a line here.
 - `docs/systems/updates-and-dev-mode.md`: The self-updater, the installer, the temporary dev mode and its tools (capture and snapshot keys, the phone's console).
 - `docs/systems/dunes.md`: The Dune Sea: its map, salvage crates, carrying, cargo, banking a haul and losing it, sandstorms that bury and uncover the wreck fields, and convoys.
 - `docs/systems/launch-scope.md`: The first release's scope: the one switch (`LaunchScope`), the launch worlds, and the features and items it holds back.
+- `docs/systems/audio.md`: Footsteps, engines, each world's ambience, the music and its volume, and keeping sound light on a laptop.
 - `docs/systems/rift.md`: The Basalt Rift: its map of basalt over lava, the lava that burns and what floats on it, updrafts, the Sky Leviathan and its rig rewards.
 
 ## Conventions
