@@ -3,7 +3,8 @@ extends RefCounted
 ## `-- <output_dir> --crosshair-only` shoots the crosshair in each of its
 ## states, in third person (top row) and first person (bottom row): still,
 ## spraying, aimed, an enemy under it, out of range, empty, reloading, a hit,
-## a head, plates breaking and a kill. Saves `crosshair.png` (the middle of each frame, enlarged)
+## a head, plates breaking, a kill, the last rounds, a friend under it, and
+## the shotgun, marksman, launcher (and its heat lock) and melee shapes. Saves `crosshair.png` (the middle of each frame, enlarged)
 ## and the full frames under `crosshair/`.
 
 
@@ -11,9 +12,12 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("ashfront"), 42, ["rifle_carbine", "blade_scrap", "pistol_service", "frame_trooper"])
-	for bot in raid.bots:
-		bot.get_node("Brain").set_physics_process(false)
-		bot.global_position += Vector3(0, -500, 0)
+	# Something for a heat seeker to lock onto, ahead of the view.
+	var bot := Node3D.new()
+	raid.add_child(bot)
+	for bot_now in raid.bots:
+		bot_now.get_node("Brain").set_physics_process(false)
+		bot_now.global_position += Vector3(0, -500, 0)
 	var p := raid.player
 	p.protected_left = 0.0
 	var controller := PlayerController.new()
@@ -30,7 +34,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	controller.pitch = -0.05
 	var mark: Variant = hud.crosshair
 	var gun := p.get_active_weapon() as Gun
-	var states := ["still", "spray", "aimed", "enemy", "far", "empty", "reload", "hit", "head", "break", "kill"]
+	var states := ["still", "spray", "aimed", "enemy", "far", "empty", "reload", "hit", "head", "break", "kill",
+			"low", "friendly", "shotgun", "marksman", "launcher", "lock", "melee", "melee_reach"]
 	var crop := Vector2i(200, 140)
 	var scale := 2
 	var cell := crop * scale
@@ -47,6 +52,21 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			gun.ammo_in_mag = gun.mag_size
 			mark._probe_wait = 0.0
 			mark.probe_interval = 0.08
+			mark.probe_hostile = false
+			mark.probe_friendly = false
+			gun.pellets = 1
+			gun.scope_lens = false
+			gun.projectile = ""
+			var hand := p.weapon_for_key(1)
+			if state.begins_with("melee"):
+				for i in p.weapons.size():
+					if p.weapons[i] is MeleeWeapon:
+						hand = i
+			if p.active_weapon_index != hand:
+				p._draw_weapon(hand)
+			if state == "lock":
+				var ahead := Basis(Vector3.UP, controller.yaw) * Vector3(2.0, -0.5, -14.0)
+				bot.global_position = p.global_position + ahead
 			for k in 24:
 				match state:
 					"spray":
@@ -63,6 +83,23 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 						gun.ammo_in_mag = 0
 					"reload":
 						gun._reload_left = gun.reload_time * 0.4
+					"low":
+						gun.ammo_in_mag = 3
+					"friendly", "melee_reach":
+						mark._probe_wait = 99.0
+						mark.probe_distance = 2.0 if state == "melee_reach" else 15.0
+						mark.probe_friendly = state == "friendly"
+						mark.probe_hostile = state == "melee_reach"
+					"shotgun":
+						gun.pellets = 8
+						gun._bloom = gun.max_bloom
+					"marksman":
+						gun.scope_lens = true
+					"launcher", "lock":
+						gun.projectile = "rocket"
+						if state == "lock":
+							mark._probe_wait = 99.0
+							mark.lock_target = bot
 				# A software renderer's frames are long enough to miss a flash: a
 				# hit mark is held a third of the way through (snapped in, not fading).
 				var kinds := {"hit": "hit", "head": "head", "break": "armor_break", "kill": "kill"}
@@ -73,6 +110,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 				await v.get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			hud._hit_marker.set_process(true)
+			mark.lock_target = null
+			hud._hit_marker.queue_redraw()
 			hud._hit_marker._left = 0.0
 			var frame := v.get_viewport().get_texture().get_image()
 			frame.save_png(out_dir.path_join("crosshair/%s_%s.png" % [["third", "first"][row], state]))

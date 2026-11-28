@@ -27,9 +27,30 @@ static func _numbers(t: Node) -> void:
 	gun.falloff_start = 10.0
 	gun.falloff_end = 30.0
 	t.check(CrosshairScript.state_for(gun, 40.0, true) == "far", "past where the damage has fallen off: far")
+	t.check(CrosshairScript.state_for(gun, 5.0, false, true) == "friendly", "a friend under it: hold fire")
+	gun.mag_size = 30
+	gun.ammo_in_mag = 30
+	t.check(not CrosshairScript.is_low(gun, 0.25), "a full magazine is not low")
+	gun.ammo_in_mag = 7
+	t.check(CrosshairScript.is_low(gun, 0.25), "the last quarter of a magazine is low")
 	gun.ammo_in_mag = 0
-	t.check(CrosshairScript.state_for(gun, 5.0, true) == "empty", "an empty magazine shows empty")
+	t.check(CrosshairScript.state_for(gun, 5.0, true) == "empty" and not CrosshairScript.is_low(gun, 0.25),
+			"an empty magazine shows empty, not low")
 	gun.free()
+	var shaped := Gun.new()
+	t.check(CrosshairScript.style_of(shaped) == "rifle", "a plain gun draws four blades")
+	shaped.pellets = 8
+	t.check(CrosshairScript.style_of(shaped) == "shotgun", "a gun of pellets draws the pellet ring")
+	shaped.pellets = 1
+	shaped.scope_lens = true
+	t.check(CrosshairScript.style_of(shaped) == "marksman", "a scoped gun draws the fine marksman blades")
+	shaped.projectile = "rocket"
+	t.check(CrosshairScript.style_of(shaped) == "launcher", "a launcher draws its brackets")
+	shaped.free()
+	var blade := MeleeWeapon.new()
+	t.check(CrosshairScript.style_of(blade) == "melee", "a melee weapon draws its reach marks")
+	blade.free()
+	t.check(CrosshairScript.style_of(null) == "none", "empty hands draw only the diamond")
 
 
 static func _in_raid(t: Node) -> void:

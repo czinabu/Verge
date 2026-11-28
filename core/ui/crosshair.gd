@@ -19,8 +19,16 @@ extends Control
 ##   - "reload": the blades give way to a ring of eight segments that light
 ##     one by one as the reload goes on; a charging or spinning power weapon
 ##     fills the same ring in amber.
-##   - a melee weapon or empty hands: the diamond alone (the swing marks
-##     round it are `Hud.StanceIndicator`'s).
+##   - "friendly": someone on your side is under it: the blades dim and a
+##     cyan bar runs through the middle. Hold fire.
+##   - the last rounds of a magazine (`low_ammo_share`) pulse the blades
+##     amber.
+## Each kind of weapon draws its own shape (`style_of`): blades for a rifle,
+## a pellet ring for a shotgun, fine blades with nothing over the target for
+## a marksman, brackets for a launcher (and an amber lock on whom a heat
+## seeker would chase), and for a melee weapon two chevrons that turn red
+## when an enemy is within reach ("melee_reach"). Empty hands: the diamond
+## alone (the swing marks round it are `Hud.StanceIndicator`'s).
 ## Looking down the sights in first person the mark fades out, since the
 ## sight sits in the middle of the view; in third person aiming only closes
 ## the blades, by the aimed spread. Hit and kill marks are `Hud.HitMarker`.
@@ -47,6 +55,9 @@ var kick_settle := 12.0
 var follow := 22.0
 var reload_radius := 11.0
 var probe_interval := 0.08
+## The last this share of a magazine (at least one round) pulses the
+## blades amber, so a reload never comes as a surprise.
+var low_ammo_share := 0.25
 
 ## The palette Caleb picked for the game's systems: cyan for the systems,
 ## amber for key marks only (a charge), red for hostile.
@@ -65,6 +76,15 @@ var gap := 0.0
 ## enemy.
 var probe_distance := -1.0
 var probe_hostile := false
+## Someone on your own side is under the mark: hold fire.
+var probe_friendly := false
+## Which shape the weapon in hand draws (`style_of`).
+var style := "rifle"
+## Whom a heat-seeking launcher would lock onto if fired now (a `Node3D`,
+## an `Actor` in play), or null.
+var lock_target: Variant = null
+## True while the magazine is down to its last rounds (`low_ammo_share`).
+var low_ammo := false
 
 var _kicked := 0.0
 var _shots := -1
@@ -74,6 +94,7 @@ var _fade := 1.0
 var _ring := 0.0
 ## How far the hostile brackets have closed in, 0 to 1.
 var _lock := 0.0
+var _time := 0.0
 
 
 func _ready() -> void:
@@ -87,9 +108,38 @@ static func spread_px(spread_deg: float, fov_deg: float, height: float) -> float
 	return tan(deg_to_rad(clampf(spread_deg, 0.0, 89.0))) / half * height * 0.5
 
 
+## Which shape a weapon draws: "melee" (the diamond and two reach marks),
+## "shotgun" (a ring the size of the pellet spread), "launcher" (brackets
+## either side, and a lock on whom a heat seeker would chase), "marksman"
+## (fine blades left, right and below, nothing over the target), or
+## "rifle" (four blades). "none" for empty hands.
+static func style_of(weapon: Weapon) -> String:
+	if weapon is MeleeWeapon:
+		return "melee"
+	var gun := weapon as Gun
+	if gun == null:
+		return "none"
+	if gun.projectile != "":
+		return "launcher"
+	if gun.pellets > 1 or ItemDB.has_tag(gun.item_id, "shotgun"):
+		return "shotgun"
+	if gun.scope_lens or ItemDB.has_tag(gun.item_id, "marksman"):
+		return "marksman"
+	return "rifle"
+
+
+## True when `gun` is down to its last rounds: at most `share` of a
+## magazine of four or more, and at least one round.
+static func is_low(gun: Gun, share: float) -> bool:
+	if gun == null or gun.mag_size < 4 or gun.ammo_in_mag <= 0 or gun.is_reloading():
+		return false
+	return gun.ammo_in_mag <= maxi(1, ceili(gun.mag_size * share))
+
+
 ## What a mark over `gun` shows, given how far what is under it is (-1 for
-## nothing) and whether that is an enemy. `gun` null means no gun in hand.
-static func state_for(gun: Gun, distance: float, hostile: bool) -> String:
+## nothing) and whether that is an enemy or a friend. `gun` null means no
+## gun in hand.
+static func state_for(gun: Gun, distance: float, hostile: bool, friendly := false) -> String:
 	if gun == null:
 		return "dot"
 	if gun.is_reloading():
@@ -100,6 +150,8 @@ static func state_for(gun: Gun, distance: float, hostile: bool) -> String:
 		return "empty"
 	if distance >= 0.0 and (distance > gun.max_range or gun.falloff_end > 0.0 and distance > gun.falloff_end):
 		return "far"
+	if friendly:
+		return "friendly"
 	return "hostile" if hostile else "ready"
 
 
@@ -108,14 +160,21 @@ func _process(delta: float) -> void:
 		state = "none"
 		queue_redraw()
 		return
+	_time += delta
 	var weapon := actor.get_active_weapon()
 	var gun := weapon as Gun
 	if gun != _gun:
 		_gun = gun
 		_shots = gun.shots_fired if gun != null else -1
 		_kicked = 0.0
+	style = style_of(weapon)
 	_probe(delta)
-	state = state_for(gun, probe_distance, probe_hostile)
+	state = state_for(gun, probe_distance, probe_hostile, probe_friendly)
+	if style == "melee":
+		var blade := weapon as MeleeWeapon
+		state = "melee_reach" if probe_hostile and probe_distance >= 0.0 \
+				and probe_distance <= blade.reach else "melee"
+	low_ammo = is_low(gun, low_ammo_share)
 	if gun != null:
 		if gun.shots_fired != _shots:
 			_kicked = minf(_kicked + kick, kick * 3.0)
@@ -146,10 +205,15 @@ func _probe(delta: float) -> void:
 	_probe_wait = probe_interval
 	probe_distance = -1.0
 	probe_hostile = false
-	if not actor.is_inside_tree() or _gun == null:
+	probe_friendly = false
+	lock_target = null
+	var blade := actor.get_active_weapon() as MeleeWeapon if actor.is_inside_tree() else null
+	if not actor.is_inside_tree() or _gun == null and blade == null:
 		return
 	var from := actor.get_eye_position()
-	var reach := minf(maxf(_gun.max_range, _gun.falloff_end) * 1.5, 400.0)
+	var reach := blade.reach * 3.0 if blade != null else minf(maxf(_gun.max_range, _gun.falloff_end) * 1.5, 400.0)
+	if _gun != null and _gun.heat_seek_cone > 0.0 and not Visor.peaceful(actor):
+		lock_target = Gun.heat_target(actor, actor.get_aim_dir(), _gun.heat_seek_cone, _gun.heat_seek_range)
 	var query := PhysicsRayQueryParameters3D.create(from, from + actor.get_aim_dir() * reach,
 			Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
 	query.exclude = [actor.get_rid()]
@@ -158,8 +222,9 @@ func _probe(delta: float) -> void:
 		return
 	probe_distance = from.distance_to(hit.position)
 	var other := hit.get("collider") as Actor
-	probe_hostile = other != null and not other.is_dead and not Visor.allied(actor, other) \
-			and not Visor.peaceful(actor)
+	var alive := other != null and not other.is_dead
+	probe_hostile = alive and not Visor.allied(actor, other) and not Visor.peaceful(actor)
+	probe_friendly = alive and Visor.allied(actor, other) and not Visor.peaceful(actor)
 
 
 func _draw() -> void:
@@ -168,27 +233,49 @@ func _draw() -> void:
 	var c := size * 0.5
 	var ink := SYSTEMS
 	match state:
-		"hostile":
+		"hostile", "melee_reach":
 			ink = HOSTILE
 		"far":
 			ink = FAR
 		"empty":
 			ink = EMPTY
+		"friendly":
+			ink = Color(SYSTEMS, 0.3)
 	# The centre: a small diamond, hollow while the gun cannot fire.
-	_diamond(c, dot_radius + 1.0, ink, state == "empty" or state == "reload")
+	var dot := dot_radius + (0.4 if style == "marksman" else 1.0)
+	_diamond(c, dot, SYSTEMS if state == "friendly" else ink, state == "empty" or state == "reload")
 	if state == "dot":
+		return
+	if style == "melee":
+		_draw_reach(c, ink)
 		return
 	if state == "reload" or state == "charge":
 		_segments(c, reload_radius, _ring, SYSTEMS if state == "reload" else KEY)
 		return
-	# The spread: four blades pointing in, their tips where shots can land.
-	# Each shot flares them for a moment.
+	# Each shot flares the marks for a moment; the last rounds pulse amber.
 	var flare := clampf(_kicked / kick, 0.0, 1.0)
 	var blade := ink.lerp(Color.WHITE, 0.45 * flare)
-	# Out of range, each blade is broken in two: the shot will not carry.
-	for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var tip := c + dir * gap
-		_blade(tip, tip + dir * tick_length, 0.8, tick_width + 0.6, blade, state == "far")
+	if low_ammo and state != "friendly":
+		blade = blade.lerp(Color(KEY, blade.a), 0.6 + 0.4 * sin(_time * 12.0))
+	# Out of range, each mark is broken in two: the shot will not carry.
+	var far := state == "far"
+	match style:
+		"shotgun":
+			_draw_pellet_ring(c, maxf(gap, 9.0), blade, far)
+		"launcher":
+			_draw_launcher(c, blade, far)
+		"marksman":
+			for dir: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var tip := c + dir * gap
+				_blade(tip, tip + dir * tick_length * 0.8, 0.6, tick_width, blade, far)
+		_:
+			for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var tip := c + dir * gap
+				_blade(tip, tip + dir * tick_length, 0.8, tick_width + 0.6, blade, far)
+	# A friend under the mark: a bar through the middle says hold fire.
+	if state == "friendly":
+		_line(c - Vector2(gap + tick_length, 0.0), c - Vector2(dot + 3.0, 0.0), SYSTEMS, 1.5)
+		_line(c + Vector2(dot + 3.0, 0.0), c + Vector2(gap + tick_length, 0.0), SYSTEMS, 1.5)
 	# Someone to shoot: corner brackets close in round the mark.
 	if state == "hostile":
 		var at := gap + tick_length * 0.5 + 6.0 * (1.0 - _lock)
@@ -197,6 +284,63 @@ func _draw() -> void:
 			var arm := 5.0
 			_line(k - Vector2(corner.x * arm, 0.0), k, HOSTILE, 1.5)
 			_line(k, k - Vector2(0.0, corner.y * arm), HOSTILE, 1.5)
+	_draw_heat_lock(c)
+
+
+## A shotgun's pellets land inside a ring: an octagon cut at every corner,
+## its size the spread.
+func _draw_pellet_ring(c: Vector2, radius: float, color: Color, far: bool) -> void:
+	for i in 8:
+		var a := c + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * radius
+		var b := c + Vector2.from_angle(TAU * (i + 1.5) / 8.0) * radius
+		if far and i % 2 == 1:
+			continue
+		_line(a.lerp(b, 0.18), a.lerp(b, 0.82), color, 1.6)
+
+
+## A launcher's round is big and slow: brackets either side at the spread.
+func _draw_launcher(c: Vector2, color: Color, far: bool) -> void:
+	var out := gap + 4.0
+	var tall := 7.0
+	for side: float in [-1.0, 1.0]:
+		var x := c.x + side * out
+		_line(Vector2(x, c.y - tall), Vector2(x, c.y + tall), color, 1.8)
+		if not far:
+			_line(Vector2(x, c.y - tall), Vector2(x - side * 4.0, c.y - tall), color, 1.8)
+			_line(Vector2(x, c.y + tall), Vector2(x - side * 4.0, c.y + tall), color, 1.8)
+
+
+## A heat seeker's lock: an amber diamond on whom the rocket would chase.
+func _draw_heat_lock(c: Vector2) -> void:
+	if lock_target == null or not is_instance_valid(lock_target):
+		return
+	var camera := controller.camera if controller != null and is_instance_valid(controller) else null
+	var target := lock_target as Node3D
+	if camera == null or target == null:
+		return
+	var actor_target := target as Actor
+	var chest := target.global_position + Vector3(0.0, actor_target.body_height() * 0.6 if actor_target else 0.0, 0.0)
+	if camera.is_position_behind(chest):
+		return
+	var at := camera.unproject_position(chest) - global_position
+	var r := 12.0 + 2.0 * sin(_time * 9.0)
+	var pts := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0),
+			at + Vector2(0, -r)])
+	draw_polyline(pts, Color(OUTLINE, 0.5), 4.0, true)
+	draw_polyline(pts, KEY, 2.0, true)
+	_line(c.lerp(at, 0.15), c.lerp(at, 0.85), Color(KEY, 0.35), 1.0)
+
+
+## A melee weapon: two marks either side that light red when an enemy is
+## close enough to hit.
+func _draw_reach(c: Vector2, color: Color) -> void:
+	var near := state == "melee_reach"
+	var out := 9.0 if near else 13.0
+	var col := color if near else Color(SYSTEMS, 0.55)
+	for side: float in [-1.0, 1.0]:
+		var tip := c + Vector2(side * out, 0.0)
+		_line(tip + Vector2(side * 5.0, -5.0), tip, col, 1.8)
+		_line(tip, tip + Vector2(side * 5.0, 5.0), col, 1.8)
 
 
 ## A blade from `tip` (thin) to `back` (wide), cut square at the back. `split`
