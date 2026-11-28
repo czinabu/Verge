@@ -349,7 +349,7 @@ date in the same PR.
   undersuit, and on the base's armor stands (`HomeBase._build_armor`).
   Plates are fitted, never boxes (Caleb's call): each piece is laid over
   the measured body (`GearShapes.sheet` over `body_fit.gd`'s reach), so
-  it follows that build ("m" or "f") with no gap and no clipping. Each
+  it follows that build (any of `Human.BUILDS`) with no gap and no clipping. Each
   `Human.BUILDS` body is measured by `tools/body_fit` into
   `body_fit_data.gd`: the trunk in every stance a person stands in, put
   back where the bone its piece hangs on stands at rest (the widest of
@@ -376,7 +376,7 @@ date in the same PR.
   order (carrier, then straps, then plates, then what is mounted on
   them) so none cuts through another. `tools/armor_fit/clip_check.tscn`
   tests every piece against every other piece, against the body and
-  plate against plate within a piece, on both builds in every stance,
+  plate against plate within a piece, on every build in every stance,
   and must report 0 clashes after any change to the armor or the bodies.
   An arm meeting the armor in a stance is the stance's to keep clear, so
   it is counted apart (`--arms`). Everything else worn goes over the body
@@ -394,7 +394,7 @@ date in the same PR.
   body in each frame are measured once each; a new kit costs a few tens
   of milliseconds once, at most one a frame. `tools/armor_fit/gear_check.tscn`
   wears every frame (and none) with every kind of rig, the weapons put
-  away, a backpack and a helmet on the belt on both builds, tests every
+  away, a backpack and a helmet on the belt on every build, tests every
   piece of gear against the armor, the body and the other gear, and must
   report 0 clashes after any change to gear, armor or where gear is worn
   (a hand or the weapon in it is counted apart, `--arms`). It needs a

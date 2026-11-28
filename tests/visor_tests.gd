@@ -225,7 +225,7 @@ static func _frames(t: Node) -> void:
 	var coverage := []
 	var reach := []
 	for weight: String in ["light", "medium", "heavy"]:
-		for build: String in ["m", "f"]:
+		for build: String in Human.BUILDS:
 			var model := SkinScript.build_frame(weight, "", build)
 			built = built and GearShapes.has_part(model, "Chest") and GearShapes.has_part(model, "Carrier") \
 					and GearShapes.has_part(model, "Pouch") and GearShapes.has_part(model, "Strap") \

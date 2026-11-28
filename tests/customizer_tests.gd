@@ -46,7 +46,8 @@ static func run(t: Node) -> void:
 	var in_pool := true
 	for i in 20:
 		var picked := Human.random(rng, pool)
-		in_pool = in_pool and picked["build"] == "f" and Human.SLOTS.all(func(slot: String) -> bool:
+		# A pool for the Superhero woman covers the Regular woman too (`Human.FAMILY`).
+		in_pool = in_pool and picked["build"] in ["f", "rf"] and Human.SLOTS.all(func(slot: String) -> bool:
 				return picked[slot] in pool["f"])
 	t.check(in_pool, "a random look stays inside the outfits it is given")
 	t.check(Human.for_name("Bot3") == Human.for_name("Bot3"), "someone with no chosen look gets the same one every time")
