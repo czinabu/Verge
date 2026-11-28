@@ -89,6 +89,7 @@ static func run(t: Node) -> void:
 	panel.free()
 
 	# Built, each part's material carries its style and its build's marks.
+	var was_enabled: bool = Look.enabled
 	Look.enabled = true
 	var built: Dictionary = Look.character("raider", Human.sanitize({"build": "f", "body": "Witch", "legs": "Medieval",
 			"feet": "SciFi"}))
@@ -106,6 +107,8 @@ static func run(t: Node) -> void:
 		(built["model"] as Node).free()
 	else:
 		t.check(false, "a styled look builds into a model")
+	# Later groups expect the art left as they found it.
+	Look.enabled = was_enabled
 
 	# Under armor the style stays and its panels follow the paint.
 	var raid := Raid.new()
