@@ -11,6 +11,53 @@ date in the same PR.
   and anything under a child node (a walker's legs, an airship's weak
   spots) are left alone, so a part the vehicle moves or finds by name must
   be named or sit under its own node.
+- A vehicle's body is posed in `Vehicle._pose_model`, view only, every
+  frame on every machine (a client poses vehicles the server moves the same
+  way), from where it is and which way it points, never from the rider's
+  keys: the lean into a turn comes from how fast the heading swings. On the
+  ground it tips to the slope under its wheels (rays under each end, and
+  each side for a wide body, `contact_span`; a bike only pitches and leans,
+  a walker never follows the ground), read again only once it has moved and
+  only within `ground_view_range` of the camera, never headless (tests set
+  `pose_headless`). A spring (`spring_rate`, `pitch_per_accel`, `land_kick`)
+  dips the nose under braking, squats under the throttle and thumps down on
+  a landing, tipping about the wheel that stays down so no wheel sinks into
+  the ground. The simulation (collision, the seat, hitboxes) never reads
+  the pose; the seated riders follow it through the model
+  (`tests/vehicle_pose_tests.gd`).
+- Moving parts (`Vehicle._turn_parts`, view only, from the same pose):
+  each wheel is a "Wheel..." node (`VehicleModel._wheel_set`, with its
+  "radius" and, for the rover's front pair, "steers") whose "Spin" child
+  (the steel spokes and hub, all that shows the turning) spins with
+  `speed`; the round tyre, rim face and lit rings stay put, so its bounds
+  never dip below the ground. Parts that turn with the steering hang on a
+  pivot (`VehicleModel._pivot`: its "axis" and "share" of `steer_view`):
+  the bike's fork, front wheel and bars ("Steer"), the hoverbike's bars and
+  rudder fins ("Fin0", "Fin1"), the rover's wheel ("SteerWheel"). A pivot
+  with "grips" carries the rider's hands: the riding pose reads
+  `Vehicle.posed_grips()`, the item's `grip_points` turned with it. `Look`
+  merges each wheel's and pivot's own pieces ("merge"), so a wheel is three
+  draws and a pivot one a material: about 18 draws a bike, 25 a rover
+  (`tests/vehicle_parts_tests.gd`). A fan's rotor ("Rotor...", merged the
+  same way) spins about its hub at `rotor_idle_rate` turns a second while
+  the machine runs, up to `rotor_speed_rate` more at top speed, each fan
+  the other way from the one before.
+- A bike or a hoverbike wears one of several bodies, picked by the item's
+  `body` stat (`Vehicle.body`, `VehicleModel.BODIES`, the first when the
+  item names none): bikes are "scrambler" (the Scrapper: a rat dirt bike,
+  bare tube frame, knobbly tread on the spinning part of each wheel, a
+  finned power drum, a caged lamp, a high pipe), "street" (the first
+  Scrapper, beaked), "fighter" (a naked streetfighter round a glowing
+  finned block) and "junker" (a café racer from salvage); hoverbikes are
+  "ducted" (the Raider: one hull over two open fans whose rotors spin),
+  "pontoon" (the first Raider), "manta" (a wide flat wing) and "lancer" (a
+  needle nose and two engine nacelles). Caleb picked the Scrapper's and
+  the Raider's; the rest are kept for new bikes, which are then only data.
+  Every body is built round the item's own seat, grips and pegs, so any
+  bike's tuning can wear any of its model's bodies; a bike stands on its
+  wheels and a hover hangs nothing below its cushion
+  (`tests/vehicle_bodies_tests.gd`). About 20 draws a Scrapper, 18 a
+  Raider.
 - Vehicles are items tagged `vehicle`, tuned by their stats, and spawned by
   `Raid` (never carried). `core/vehicle/vehicle.gd` reads its rider's
   `ActorCommand` and moves the rider; `Actor` skips its own movement while
@@ -24,9 +71,34 @@ date in the same PR.
   skin seats the model from the vehicle's `seat_point`, `grip_points` and
   `peg_points` (`Locomotion._ride_pose`): hips on the seat, leaning forward,
   feet on the pegs, hands on the grips, the whole body tipped with the
-  bike's lean (`ActorSkin.ride_frame`). The left hand keeps its grip; the
+  bike's lean (`ActorSkin.ride_frame`). On a bike the rider also hangs
+  into a turn (Caleb's ask, "leaning left or right ... like for the player
+  model"): the item's `rider_hang` stat (radians at full lock, Scrapper 0.4,
+  Raider 0.35) times the steer the model shows (`Vehicle.steer_seen`), faded
+  in above a walking pace, slides the hips to the inside of the seat
+  (`Locomotion.ride_hang_hips`), rolls the spine into the turn and turns the
+  head back toward level (`ride_hang_level`). It is the skin's pose, so
+  first and third person see the same body (`tests/rider_hang_tests.gd`).
+  The left hand keeps its grip; the
   right takes its grip only with nothing in it, holds a gun out toward the
   aim, and leaves a blade to its usual hold, so melee windups still show.
+  The phone works riding too (Caleb's bug: it was unusable on a vehicle):
+  with it out, the right hand leaves its grip to hold it, measured from the
+  seated neck, the left keeps the bar (`Locomotion.phone_pose`), and the
+  vehicle gets no throttle or steering, so it coasts
+  (`tests/ride_phone_tests.gd`).
+  Getting on and off is instant for the simulation (the seat, the exit
+  spot) and shown over `ActorSkin.board_time` (0.42 s on) and
+  `unboard_time` (0.32 s off): the skin starts the body where the actor
+  just was and carries it across with a hop over the seat while the riding
+  pose eases in or out, so a leg swings over; it is the one body, so first
+  person rides along on the posed head. Off a vehicle faster than
+  `board_max_speed` (a bail-out) or over a long step it stays instant.
+  `ActorSkin.boarding` (1 to 0) is there for a sound to follow, as are the
+  `Vehicle.mounted` and `dismounted` signals. Stopped on a bike
+  (`foot_down_speed`), the rider puts the left foot on the ground
+  (`Locomotion.ride_foot_down`, `foot_down_at`) and the bike rests tipped
+  onto it (`Vehicle.stand_lean`; `tests/vehicle_mount_tests.gd`).
   Back-slung weapons ride higher up the back (`ride_sling_lift`); weapons
   clamped to a back rig's rails stay in their clamps. Riding, the
   first-person eyes follow the seated head as posed (`ActorSkin._note_head`,
@@ -92,6 +164,29 @@ date in the same PR.
   included, can be thrown in every world (Caleb's call), except a race
   world (`WorldDef.vehicle_toys` off), which races its own stock machines. A vehicle's `watch_recharge` and `footprint` stats
   set the watch's wait after a throw and the room it needs to unpack.
+- Hitting things (`Vehicle._collide`, after every move; Caleb's bug:
+  "vehicles currently stop anytime they collide with anything no matter how
+  small it is ... if you bump into someone they just slow down instead of
+  react normally"). Nothing scrubs the speed off any more. A low lip (a
+  kerb, a plank, a rock) under `step_height` is driven over
+  (`_step_over`). A wall keeps `bump_keep` of the speed along it and
+  bounces back `bump_bounce` of the speed into it; a hit slower than
+  `bump_min` only slides. Vehicles collide with each other
+  (`LAYER_VEHICLES` is in their mask), and another vehicle or its rider is
+  a body that moves too (`_bump_body`): the two trade speed along the line
+  between them by their `weight` with `bump_bounce` of spring, so a racer
+  bumped from the side is shoved aside and keeps its pace, a light bike
+  rammed by a rover is thrown, and a person on foot counts for
+  `person_weight`. A blow off the centre spins the body (`spin`, by
+  `bump_spin`, capped at `max_spin`). The flat velocity is split into the
+  speed along the heading and a shove, `knock`, which rides on top of the
+  drive and dies away with `spin` at `knock_decay` (`_take`,
+  `_shake_off`); a vehicle with either left is not parked. Online only the
+  authority moves the other vehicle (`take_bump`); `knock` and `spin`
+  travel in the ride state (`NetSession.WIRE_VEHICLE_STATE` 2) and are
+  corrected like `speed` and `slip`. A vehicle leaving the world wakes
+  the parked ones near it (`_exit_tree`), since one may stand on it
+  (`tests/vehicle_bump_tests.gd`).
 - Toy vehicles: a vehicle a player owns in a world rides on their watch as
   a toy (`Raid.PlayerState.stowed`, read with `Raid.stowed_for`), never in
   the inventory. `Raid.throw_toy` throws one from the actor along their aim;
