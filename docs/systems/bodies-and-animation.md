@@ -276,6 +276,14 @@ date in the same PR.
   into cloth hung over the body (each slice filled to its hull, draped from
   the chest and seat, what stands out at the front and back eased back,
   `SLACK` off the skin; shoulders, arms and below the knee left alone),
+  then lays the seat over as one piece of cloth (`_seat`, after the
+  smoothing, which would sink a narrow fill back in): behind, the trunk and
+  both thighs share one hull per slice from the crotch up, so the cleft
+  between the cheeks does not show, and the cloth hangs from the cheeks
+  down the back of each thigh (`DRAPE_SEAT`) over the crease, never toward
+  the other leg. The pressed-flat faces there take the cloth's normal, and
+  the normals are summed over the torso and legs together so their seam
+  at the waist shades as one,
   baked offline into `suit_<build>_<part>.res` by `tools/suit_shape` and
   swapped in by `Human.build`. Re-bake whenever the bodies or `suit_shape.gd`
   change, then re-measure with `tools/body_fit` (which measures the suited
