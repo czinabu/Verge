@@ -185,10 +185,19 @@ date in the same PR.
   them and refuses a full world there, by name. A world whose ground is
   slow to work out offers `WorldDef.prepare_map`, run on a worker thread:
   it may only compute plain data kept under a lock (heights, collision),
-  never touch the scene tree. The view goes dark at once and fades in
-  when the world stands (`Main._fade_travel`, the one cover allowed over
-  the view); the travel screen's text is only for a trip slower than
-  `travel_quiet`.
+  never touch the scene tree. Between places the view is the start
+  screen's lane between worlds (`TitleBackdrop`, in a viewport and world of
+  its own, `Main._lane_view`), shown through `GateLook.transit` (the one
+  cover allowed over the view), never a dark or flat screen. `_show_travel`
+  is given the world a trip leads to and `TitleBackdrop.aim` turns the lane
+  toward it: every other gate, the streaks and the far glow in its gate
+  colour and only its name on the signs (with none, as on the way home, the
+  start screen's own look). Stepping in flares in that colour; when the
+  place stands the lane jumps as Start does and its flare clears onto the
+  world (`arrival_hold`, then `arrival_fade`), paced on drawn frames so a
+  long last frame cannot skip it. Outside a trip the lane is neither drawn
+  nor run. One small line at the foot of the view says what a trip slower
+  than `travel_quiet` waits for.
 - A sign-out through a portal to another place (`Portal.goes_on`) settles
   like any sign-out first: the server sends `run_finished` only after
   `stash.settle`, so the gear is home before the game goes on.
