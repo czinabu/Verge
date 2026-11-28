@@ -107,8 +107,6 @@ static func run(t: Node) -> void:
 		(built["model"] as Node).free()
 	else:
 		t.check(false, "a styled look builds into a model")
-	# Later groups expect the art left as they found it.
-	Look.enabled = was_enabled
 
 	# Under armor the style stays and its panels follow the paint.
 	var raid := Raid.new()
@@ -129,6 +127,8 @@ static func run(t: Node) -> void:
 			"taking the frame off gives the style its own second colour back")
 	raid.queue_free()
 	await t.frames(2)
+	# Later groups expect the art left as they found it.
+	Look.enabled = was_enabled
 
 
 static func _keeps_style(mat: ShaderMaterial) -> bool:
