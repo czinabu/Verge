@@ -190,6 +190,11 @@ var ride_knee := Vector3(0.35, 0.5, -1.0)
 var ride_elbow := Vector3(1.0, -0.5, 0.6)
 var ride_look_up := 0.75
 var ride_rate := 5.0
+## Hanging into a turn (the vehicle's `rider_hang`): how far the hips slide
+## to the inside of the seat at a full radian of hang (m), and what share
+## of the hang the head turns back toward level.
+var ride_hang_hips := 0.3
+var ride_hang_level := 0.6
 
 ## How quickly the relaxed-stand legs blend in and out (per second).
 var stand_legs_rate := 4.0
@@ -234,6 +239,11 @@ var stride_target := 1.0
 ## toward the left, so the rider looks where they aim.
 var ride: Node3D
 var ride_weight := 0.0
+## How far the left foot is down on the ground, stopped on a bike (0..1,
+## set by the skin), and where it goes: out from its peg (x, z) and its
+## height (y) in the vehicle's frame.
+var ride_foot_down := 0.0
+var foot_down_at := Vector3(-0.22, 0.1, -0.05)
 var ride_hands := Vector2.ONE
 var ride_turn := 0.0
 ## Where the right wrist goes when it is off its grip holding a gun (skeleton
@@ -1213,10 +1223,18 @@ func _ride_pose() -> void:
 	var right := (to_skeleton.basis * Vector3.RIGHT).normalized()
 	var up := (to_skeleton.basis * Vector3.UP).normalized()
 
+	# Into a turn on a bike the rider hangs in past the bike's own lean: the
+	# hips slide to the inside of the seat and the back rolls further over,
+	# by the vehicle's `rider_hang` at full lock, once it is rolling.
+	var hang := 0.0
+	var hang_share: float = _ride_on.get("rider_hang") if "rider_hang" in _ride_on else 0.0
+	if hang_share > 0.0:
+		var rolling := clampf((absf(float(_ride_on.get("speed"))) - 1.0) / 3.0, 0.0, 1.0)
+		hang = float(_ride_on.get("steer_seen")) * hang_share * rolling
 	var hips := skeleton.find_bone(_hip_name)
 	if hips >= 0:
 		var seat: Vector3 = _ride_on.get("seat_point")
-		var want := to_skeleton * (seat + Vector3(0.0, ride_hip_height, 0.0))
+		var want := to_skeleton * (seat + Vector3(sin(hang) * ride_hang_hips, ride_hip_height, 0.0))
 		var shift := (want - skeleton.get_bone_global_pose(hips).origin) * w
 		for bone in _roots:
 			var pose := skeleton.get_bone_global_pose(bone)
@@ -1226,7 +1244,8 @@ func _ride_pose() -> void:
 	# the clip had: the back is turned to lie at `rider_lean` from upright.
 	var lean: float = _ride_on.get("rider_lean")
 	if not _spine.is_empty() and _neck >= 0:
-		var want := Basis(right, -lean) * up
+		var along := (to_skeleton.basis * Vector3.BACK).normalized()
+		var want := Basis(along, -hang) * Basis(right, -lean) * up
 		var start := skeleton.get_bone_global_pose(_neck).origin - skeleton.get_bone_global_pose(_spine[0]).origin
 		var goal := start.normalized().slerp(want, w) if start.length_squared() > 0.000001 else want
 		# Each bone turns about its own joint, so the chord from the bottom of
@@ -1247,14 +1266,22 @@ func _ride_pose() -> void:
 			continue
 		var side := _side_of(leg[0])
 		var peg: Vector3 = pegs[0 if side < 0.0 else 1]
-		var ankle := to_skeleton * (peg + Vector3(ride_ankle.x * side, ride_ankle.y, ride_ankle.z))
-		var knee := to_skeleton.basis * Vector3(ride_knee.x * side, ride_knee.y, ride_knee.z)
+		var foot_at := peg + Vector3(ride_ankle.x * side, ride_ankle.y, ride_ankle.z)
+		var knee_way := Vector3(ride_knee.x * side, ride_knee.y, ride_knee.z)
+		if side < 0.0 and ride_foot_down > 0.0:
+			# Stopped: the left foot off its peg and down on the ground.
+			var down := smoothstep(0.0, 1.0, ride_foot_down)
+			foot_at = foot_at.lerp(Vector3(peg.x + foot_down_at.x, foot_down_at.y, peg.z + foot_down_at.z), down)
+			knee_way = knee_way.lerp(Vector3(-0.6, 0.4, -1.0), down)
+		var ankle := to_skeleton * foot_at
+		var knee := to_skeleton.basis * knee_way
 		_bend(leg, _foot_on_shin[leg[2]].origin, ankle, knee, w)
 		var foot := skeleton.get_bone_global_pose(leg[2])
 		var on_shin: Transform3D = skeleton.get_bone_global_pose(leg[1]) * _foot_on_shin[leg[2]]
 		skeleton.set_bone_global_pose(leg[2], foot.interpolate_with(on_shin, w))
 
-	var grips: Array = _ride_on.get("grip_points")
+	# The bars (or wheel) turn with the steering, and the hands with them.
+	var grips: Array = _ride_on.call("posed_grips") if _ride_on.has_method("posed_grips") else _ride_on.get("grip_points")
 	for i in _arms.size():
 		var arm: Array[int] = _arms[i]
 		var hand := _hands.x if i == 0 else _hands.y
@@ -1276,7 +1303,10 @@ func _ride_pose() -> void:
 
 	if _neck >= 0:
 		var pose := skeleton.get_bone_global_pose(_neck)
-		pose.basis = Basis(up, ride_turn * w) * Basis(right, lean * ride_look_up * w) * pose.basis
+		# The head turns back toward level from the hang, as a rider keeps
+		# the eyes on the road.
+		var level := Basis((to_skeleton.basis * Vector3.BACK).normalized(), hang * ride_hang_level * w)
+		pose.basis = level * Basis(up, ride_turn * w) * Basis(right, lean * ride_look_up * w) * pose.basis
 		skeleton.set_bone_global_pose(_neck, pose)
 
 
@@ -1306,14 +1336,24 @@ func phone_pose() -> void:
 		var pose := skeleton.get_bone_global_pose(chest)
 		pose.basis = Basis(right, -phone_chest * w) * pose.basis
 		skeleton.set_bone_global_pose(chest, pose)
+	# Seated, the hold is measured from where the neck is now (low and leant
+	# forward over the bars) instead of from a standing neck, and the left
+	# hand stays on its grip.
+	var seated := ride_weight > 0.0 and _ride_on != null and is_instance_valid(_ride_on)
+	var lift := Vector3.ZERO
+	if seated and _neck >= 0:
+		var to_actor := to_skeleton.affine_inverse()
+		lift = (to_actor * skeleton.get_bone_global_pose(_neck).origin
+				- to_actor * skeleton.get_bone_global_rest(_neck).origin) * smoothstep(0.0, 1.0, ride_weight)
 	for arm: Array[int] in _arms:
 		if arm.size() != 3:
 			continue
 		if _side_of(arm[0]) < 0.0:
-			_bend(arm, skeleton.get_bone_rest(arm[2]).origin, to_skeleton * phone_rest,
-					to_skeleton.basis * phone_rest_elbow, w)
+			if not seated:
+				_bend(arm, skeleton.get_bone_rest(arm[2]).origin, to_skeleton * phone_rest,
+						to_skeleton.basis * phone_rest_elbow, w)
 			continue
-		var wrist := to_skeleton * phone_wrist
+		var wrist := to_skeleton * (phone_wrist + lift)
 		var elbow := to_skeleton.basis * phone_elbow
 		_bend(arm, skeleton.get_bone_rest(arm[2]).origin, wrist, elbow, w)
 		# The phone sits in the palm, a hand's length on from the wrist.
