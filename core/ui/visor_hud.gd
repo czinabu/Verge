@@ -604,10 +604,7 @@ func _read_range(p: Actor, delta: float) -> void:
 		return
 	_range_wait = range_interval
 	var from := p.get_eye_position()
-	var query := PhysicsRayQueryParameters3D.create(from, from + p.get_aim_dir() * range_max,
-			Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-	query.exclude = [p.get_rid()]
-	var hit := p.get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := Combat.sweep(p, from, from + p.get_aim_dir() * range_max, p)
 	range_reading = -1.0 if hit.is_empty() else from.distance_to(hit.position)
 	var seen := hit.get("collider") as Actor
 	var found := seen if seen != null and not seen.is_dead and range_reading <= lock_range else null

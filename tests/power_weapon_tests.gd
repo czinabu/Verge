@@ -101,7 +101,9 @@ static func run(t: Node) -> void:
 	raid.add_child(wall)
 	wall.global_position = floor_at + Vector3(0, 1.5, -6)
 	await t.frames(5)
-	p.cmd.aim_dir = (a.global_position + Vector3(0, 1.0, 0) - p.get_eye_position()).normalized()
+	# Chest high, so the line runs through all three bodies' trunks (each is
+	# hit on its drawn shape, `HitBody`, not a wide capsule).
+	p.cmd.aim_dir = (a.global_position + Vector3(0, 1.3, 0) - p.get_eye_position()).normalized()
 	var before := held.ammo_in_mag
 	p.cmd.primary = true
 	await t.frames(20)

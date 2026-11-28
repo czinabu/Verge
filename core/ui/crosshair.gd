@@ -150,10 +150,8 @@ func _probe(delta: float) -> void:
 		return
 	var from := actor.get_eye_position()
 	var reach := minf(maxf(_gun.max_range, _gun.falloff_end) * 1.5, 400.0)
-	var query := PhysicsRayQueryParameters3D.create(from, from + actor.get_aim_dir() * reach,
-			Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-	query.exclude = [actor.get_rid()]
-	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	# What a shot would strike: bodies on their hit zones (`HitBody`).
+	var hit := Combat.sweep(actor, from, from + actor.get_aim_dir() * reach, actor)
 	if hit.is_empty():
 		return
 	probe_distance = from.distance_to(hit.position)

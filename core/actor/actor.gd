@@ -44,6 +44,9 @@ const LAYER_INTERACT := 4
 ## Vehicles (`vehicle.gd`): a person walks into a parked bike rather than
 ## through it, and its rider is let through by a collision exception.
 const LAYER_VEHICLES := 8
+## Where shots find bodies (`HitBody.HitArea`): a ball round each body's hit
+## zones, which nothing moves against.
+const LAYER_HITS := 16
 ## The body's capsule. `Combat.trace` tests rewound bodies against the same shape.
 const BODY_RADIUS := 0.4
 const BODY_HEIGHT := 1.8
@@ -427,6 +430,7 @@ var _stamina_wait := 0.0
 var _flash_left := 0.0
 var _healing_with := ""
 var _base_material: Material
+var _hit_area: HitBody.HitArea
 var _body_shape: CapsuleShape3D
 var _body_col: CollisionShape3D
 
@@ -458,6 +462,10 @@ func _ready() -> void:
 	collision_mask = LAYER_WORLD | LAYER_ACTORS | LAYER_VEHICLES
 	floor_snap_length = 0.3
 	_build_body()
+	_hit_area = HitBody.HitArea.new(self)
+	add_child(_hit_area)
+	# A world equips a bot after it enters the tree: sized once it is dressed.
+	fit_hit_area.call_deferred()
 	health.died.connect(_on_health_died)
 	health.damaged.connect(_on_health_damaged)
 	inventory.changed.connect(mark_carry)
@@ -1453,6 +1461,19 @@ func set_stand_height(height: float, eye_drop := 0.2) -> void:
 	stand_height = height
 	eye_height = height - eye_drop
 	_fit_body()
+	fit_hit_area()
+
+
+## Sizes the ball shots find this body by (`HitBody.HitArea`) for its look
+## and height as they are now.
+func fit_hit_area() -> void:
+	if _hit_area != null and is_instance_valid(_hit_area):
+		_hit_area.fit()
+
+
+## The ball shots find this body by, or null before it enters the tree.
+func hit_area() -> Area3D:
+	return _hit_area
 
 
 ## Makes the body `radius` wide (and at least twice that tall).
@@ -1463,6 +1484,7 @@ func set_body_radius(radius: float) -> void:
 	if _body_shape != null:
 		_body_shape.radius = radius
 	_fit_body()
+	fit_hit_area()
 
 
 ## Whether the full standing body fits where the actor is: nothing of the
