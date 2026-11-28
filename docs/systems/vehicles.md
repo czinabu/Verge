@@ -4,6 +4,13 @@ Rules for vehicles, riding, seats, aircraft, drifting and toy vehicles on the wa
 broken: read this file before changing anything it covers, and keep it up to
 date in the same PR.
 
+- A vehicle nobody rides that has stood still for `rest_after_frames`
+  frames stops posing its body (`Vehicle._at_rest`, view only): its lean
+  and spring have settled, and a battle's parked machines would otherwise
+  each be posed every frame. Any move or rider wakes it; a hover (it bobs)
+  and an airship (it drifts) never rest. `Raid._tick_vehicles` finds which
+  vehicles stand at their spots once a tick rather than scanning every
+  spot for every vehicle.
 - A vehicle's model is dressed once by `Look._dress_vehicle`, which then
   merges its still pieces into one mesh per material
   (`Look.merge_pieces(model, true)`): a parked bike is a few draws, not
