@@ -23,8 +23,11 @@ date in the same PR.
   view setting's slider is dragged on the phone (`GameSettings.SCHEMA`'s "preview")
   all of that lets go (`PlayerController.phone_preview`) so the change is
   seen live, and the slider follows the mouse's motion. The Mirror app
-  lowers the phone (`Phone.mirror_lowered`, `held`, Caleb's call) so the
-  mirror shows the whole kit; a click, right click or Esc brings it up.
+  keeps the phone up, its screen thrown beside your reflection as the
+  third-person dressing room has it (Caleb's comparison of the two views);
+  its "Put the phone down" button lowers it (`Phone.mirror_lowered`, `held`)
+  so the mirror shows the whole kit, and a click, right click or Esc brings
+  it up.
   The third-person camera stands over the right shoulder
   (`PlayerController.shoulder`) and, aiming, moves in and further out
   over it (`shoulder_aim`), so the head never sits on the sight line;
@@ -41,6 +44,17 @@ date in the same PR.
   out in flight lifts its head rather than folding it back), and gives
   way to the phone. View only, the
   same body in both views; first person's eyes simply ride the turned head.
+- Flight moves the first-person camera a little (the rigs' style pass,
+  Caleb's call): the view rolls with a third of the wings' bank and a
+  quarter of a skate's carve, sways with the skate's strides, jolts as a
+  jetpack boost lights and rumbles while it runs
+  (`PlayerController._update_flight_motion`, `flight_bank_roll`,
+  `skate_carve_roll`, `boost_rumble_deg`), read from the skin
+  (`ActorSkin.flight_bank`, `skate_carve`, `stride_phase`, `boost_push`).
+  Camera only and first person only (`_eyes_weight`): the body is the same
+  in both views and third person sees it roll. The phone's "Camera motion
+  in flight" slider (`GameSettings.flight_camera_motion`) scales it, down
+  to none.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
   actor and vehicle it dresses, so a server has none) puts its parent
