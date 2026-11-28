@@ -74,7 +74,9 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"run_back": "Run_Back", "run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll",
 	"kick": "Kick_Right", "slide": "Slide_L", "slide_start": "Slide_Start_L",
 	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
-	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle"}
+	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle",
+	"hit_chest": "Hit_Chest", "hit_head": "Hit_Head", "hit_stomach": "Hit_Stomach",
+	"hit_left": "Hit_Shoulder_L", "hit_right": "Hit_Shoulder_R"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
 const HUMAN_FEET := ["Foot.L", "Foot.R"]
@@ -1935,6 +1937,16 @@ func trim(kind: String) -> Material:
 
 
 ## A small light with no shadow, for lamps and fires.
+## The view between places (`GateLook.transit`): the lane drawn from
+## `lane`, and pointing its flare at a destination's planet.
+func gate_transit(lane: Texture2D) -> ShaderMaterial:
+	return GateLook.transit(lane)
+
+
+func aim_gate_transit(mat: ShaderMaterial, type: PlanetType) -> void:
+	GateLook.aim_transit(mat, type)
+
+
 ## A deploy gate's glimpse of the world it leads to, from that world's
 ## planet (`GateLook.window`): a sheet `size` metres facing +Z.
 func gate_window(type: PlanetType, size: Vector2, rim: Color, seed := 0.0) -> MeshInstance3D:
@@ -2177,6 +2189,12 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 				mat.set_shader_parameter("suit_color", suit["color"])
 				mat.set_shader_parameter("suit_trim", suit["trim"])
 				mat.set_shader_parameter("suit_pattern", suit.get("pattern", 0))
+				mat.set_shader_parameter("suit_cut", suit["cut"])
+				mat.set_shader_parameter("suit_material", suit["material"])
+				mat.set_shader_parameter("suit_second", suit["second"])
+				var marks := Human.body_marks(chosen.get("build", "m"))
+				for mark: String in marks:
+					mat.set_shader_parameter(mark, marks[mark])
 		mesh_node.set_surface_override_material(i, mat)
 		materials.append(mat)
 	return materials

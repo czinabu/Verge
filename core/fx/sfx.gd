@@ -374,7 +374,25 @@ const WORLD_DIR := "res://assets/sounds/world/"
 ## The grounds a footstep can sound like (`Footsteps.ground_at`), each five
 ## takes played at random.
 const STEP_GROUNDS := ["hard", "dirt", "snow", "soft", "wood"]
-const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza"]
+const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid"]
+## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
+## played at random. One with the name of a synthesized voice replaces it
+## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
+## going down, rounds striking by surface (`impact`), a machine landing,
+## banking and signing out, and the phone's and the watch's taps.
+const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
+		"reload_out", "reload_in", "dry_fire", "loot",
+		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
+		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
+		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open"]
+## What a round striking each ground sounds like (`Footsteps.ground_for`).
+const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
+		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}
+## How far off (m) a round striking is heard at full sound detail, and how
+## many strikes are heard a second, all guns together (a big fight fires
+## hundreds; a few heard is the sound of it).
+const IMPACT_REACH := 45.0
+const IMPACTS_A_SECOND := 24.0
 ## How loud (dB) the music plays at full Music volume, before the slider
 ## (Caleb's ask: louder than it started, -6).
 const MUSIC_DB := -1.0
@@ -391,6 +409,8 @@ var _music_track := ""
 var _music_tween: Tween
 var _step_budget := 0.0
 var _step_budget_at := 0
+var _impact_budget := 0.0
+var _impact_budget_at := 0
 var engines_running := 0
 
 
@@ -406,6 +426,18 @@ func _load_world_sounds() -> void:
 				pick.add_stream(-1, load(path))
 		if pick.streams_count > 0:
 			_streams["step_" + ground] = pick
+	for voice: String in WORLD_VOICES:
+		var takes := AudioStreamRandomizer.new()
+		takes.random_pitch = 1.06
+		takes.random_volume_offset_db = 1.0
+		takes.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+		for i in 12:
+			var take := WORLD_DIR + "%s_%d.ogg" % [voice, i + 1]
+			if not ResourceLoader.exists(take):
+				break
+			takes.add_stream(-1, load(take))
+		if takes.streams_count > 0:
+			_streams[voice] = takes
 	for sound: String in WORLD_LOOPS:
 		var path: String = WORLD_DIR + sound + ".ogg"
 		if ResourceLoader.exists(path):
@@ -435,6 +467,34 @@ func take_step() -> bool:
 		return false
 	_step_budget -= 1.0
 	return true
+
+
+## A round struck `collider` at `at` (a body when `on_body`): heard from
+## there by what it hit, a wet thud in a body, a crack off concrete, a ring
+## off metal, a puff in dirt or snow. Only near the ear, and only so many a
+## second (`IMPACTS_A_SECOND`, scaled by `sound_detail`). View only.
+func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void:
+	if not _enabled:
+		return
+	var ear := _ear(shooter)
+	var reach := IMPACT_REACH * lerpf(0.6, 1.0, sound_detail())
+	if not ear.is_finite() or ear.distance_squared_to(at) > reach * reach:
+		return
+	var now := Time.get_ticks_msec()
+	var rate := IMPACTS_A_SECOND * sound_detail()
+	_impact_budget = minf(_impact_budget + (now - _impact_budget_at) / 1000.0 * rate, rate * 0.25)
+	_impact_budget_at = now
+	if _impact_budget < 1.0:
+		return
+	_impact_budget -= 1.0
+	play(impact_voice(collider, on_body, at), at, -6.0, reach, 5.0)
+
+
+## The voice of a round striking `collider` (a body when `on_body`).
+static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO) -> String:
+	if on_body:
+		return "impact_flesh"
+	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")
 
 
 ## How many engines may run at once at this sound detail.
@@ -482,7 +542,10 @@ func music_track() -> String:
 ## into the game, once the frame they came in on is done (as `Look` dresses
 ## them). View only: nothing here runs on a headless server.
 func _on_node_added(node: Node) -> void:
-	if node is Actor:
+	if node is BaseButton:
+		# Every button on a screen (the phone's, a terminal's) taps.
+		(node as BaseButton).pressed.connect(play.bind("ui_tap", null, -12.0))
+	elif node is Actor:
 		_attach_when_ready.call_deferred(node.get_instance_id(), "Footsteps")
 	elif node is CharacterBody3D and node.get_script() != null \
 			and node.get_script().resource_path == Look.VEHICLE_SCRIPT:
