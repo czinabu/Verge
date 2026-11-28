@@ -6,12 +6,14 @@ extends RefCounted
 ## on both builds (`Human.BUILDS` "m" and "f") bare and under a heavy frame
 ## (its bracers are the nearest thing to the watch), and a close look at the
 ## worn watch on the wrist. Files: `read_<build>_<frame>_first.png`,
-## `_third.png`, `_wrist.png`.
+## `_third.png`, `_wrist.png`, `_pose.png`.
 
 
-static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
-	for build: String in ["m", "f"]:
-		for frame: String in ["none", "frame_bulwark"]:
+static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	# `--quick`: only the bare "m" body.
+	var quick := "--quick" in args
+	for build: String in (["m"] if quick else ["m", "f"]):
+		for frame: String in (["none"] if quick else ["none", "frame_bulwark"]):
 			var raid := Raid.new()
 			v.add_child(raid)
 			var kit: Array[String] = ["pistol_service", "rifle_scrap"]
@@ -61,5 +63,13 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 				cam.current = true
 				await v._settle(6)
 				await v._shot(out_dir.path_join("read_%s_wrist.png" % tag))
+				# The pose itself, from in front and to the left.
+				var mid := p.global_position + Vector3(0, 1.3, 0)
+				cam.fov = 35.0
+				cam.global_position = mid + (-p.global_basis.z * 1.0 - p.global_basis.x * 1.0).normalized() * 2.2 \
+						+ Vector3(0, 0.2, 0)
+				cam.look_at(mid)
+				await v._settle(4)
+				await v._shot(out_dir.path_join("read_%s_pose.png" % tag))
 			raid.queue_free()
 			await v._settle(5)

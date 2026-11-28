@@ -374,7 +374,10 @@ date in the same PR.
   everywhere, the plaza included. Raised, the wrist comes up in front of
   the model's eyes as the camera has them (`WeaponArm.watch_point`, from
   `ActorSkin.eye_point`, so it stays put on the run and in view crouched),
-  close enough to stay in the arm's reach, so it is in view in
+  close enough to stay in the arm's reach and held like checking a watch
+  (Caleb's ask: `WeaponArm.watch_from_eyes`, `watch_elbow`, `watch_curl`):
+  the forearm across in front of the face with the elbow out at shoulder
+  height and the relaxed hand pointing across, so it is in view in
   first person wherever you look, and the forearm rolls so the face, worn
   on the back of the wrist (`Hud.Wrist.FACE_AXIS`, out on the skin by
   `wrist_skin` and depth tested like anything worn, so a gun or hand in
