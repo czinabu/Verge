@@ -423,7 +423,13 @@ date in the same PR.
   and the armor as they are (`ActorSkin._fit_worn`, `worn_fit.gd`): a
   back rig is moved back until it sits snug over the back or the armor,
   with its shoulder straps laid over whatever is there in place of the
-  rig model's own ("Straps"), then a backpack, then the weapons slung on
+  rig model's own ("Straps"): the fitted straps are one skinned mesh on
+  the skeleton ("FitStraps", `ActorSkin._lay_straps`), riding the chest
+  bone and, over the top of each shoulder, that side's shoulder bone, never
+  hung stiff on the pack, which sways off the chest in flight (they looked
+  stretched and floated off the body); they cast no shadow, go when the rig
+  does, and `tests/visual/straps.gd` shows them close up (`STRAPS_OFF=1`
+  adds shots without them). Then a backpack, then the weapons slung on
   the back, each pushed back over what came before; a weapon clamped to
   a rig's rail moves with the rig, and a sidearm, a hip blade and a
   clipped helmet are pushed out to their side. Worked out once per kit

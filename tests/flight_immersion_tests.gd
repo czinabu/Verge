@@ -14,6 +14,7 @@ static func run(t: Node) -> void:
 	print("Flight immersion")
 	await _test_takeoffs(t)
 	await _test_limbs_clear(t)
+	await _test_straps(t)
 	await _test_worn_sound(t)
 	await _test_view(t)
 	_test_streaks(t)
@@ -67,6 +68,92 @@ static func _worst(t: Node, skin: Node, step: Callable, count: int) -> float:
 		await t.get_tree().process_frame
 	probe.free()
 	return worst[0]
+
+
+## The back rigs' fitted straps are skinned to the body (Caleb saw them
+## stretched and floating off it in flight): over the top of the shoulder
+## they ride the shoulder bone, so in a glide and a takeoff, where the
+## shoulders move off the chest, they keep the gap to it they had at rest,
+## and they go when the rig does.
+static func _test_straps(t: Node) -> void:
+	Look.enabled = true
+	var arena := _arena(t)
+	var worst := 0.0
+	var moved := 0.0
+	var where := ""
+	for build: String in ["m", "f"]:
+		for rig: String in ["jetpack_mk1", "jetpack_mk3", "wings_glide"]:
+			var p: Actor = await _flyer(t, arena, build, rig)
+			await t.frames(3)
+			var skin := p.get_node_or_null("Skin")
+			var skeleton: Skeleton3D = skin.get("_skeleton") if skin != null else null
+			var straps: MeshInstance3D = skin.get("_fit_straps") if skin != null else null
+			t.check(straps != null and is_instance_valid(straps) and straps.get_parent() == skeleton and straps.skin != null,
+					"the %s's straps are skinned to the body (%s body)" % [rig, build])
+			if straps == null or not is_instance_valid(straps) or skeleton == null:
+				p.queue_free()
+				continue
+			var own := skin.get("_rig_back").get_node_or_null("Straps") as Node3D
+			t.check(own != null and not own.visible, "the %s's stiff straps are hidden for the fitted ones" % rig)
+			# The vertices riding a shoulder most, and their gap to it at rest.
+			var arrays := straps.mesh.surface_get_arrays(0)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var shoulders := [skeleton.find_bone("Shoulder.L"), skeleton.find_bone("Shoulder.R")]
+			var riding := []
+			for i in verts.size():
+				if shoulders.has(bones[i * 4 + 1]) and weights[i * 4 + 1] > 0.5:
+					riding.append(i)
+			t.check(riding.size() > 0, "the %s's straps ride the shoulders over their tops (%s body)" % [rig, build])
+			var chest := skeleton.find_bone(skin.get("_def").get("back_bone", ""))
+			var skin_res := straps.skin
+			var binds := {}
+			for b in skin_res.get_bind_count():
+				binds[skin_res.get_bind_bone(b)] = skin_res.get_bind_pose(b)
+			var f := p.flight
+			f.is_gliding = rig == "wings_glide"
+			f.is_hovering = rig != "wings_glide"
+			f.is_thrusting = f.is_hovering
+			var gaps := [0.0, 0.0]
+			var back: Node3D = skin.get("_rig_back")
+			var pack_rest: Vector3 = skeleton.get_bone_global_pose(chest).affine_inverse() * (skeleton.global_transform.affine_inverse() * back.global_position)
+			var probe: SkeletonModifier3D = WeaponArmScript.Hook.new()
+			probe.set("run", func() -> void:
+				var chest_at := skeleton.get_bone_global_pose(chest)
+				for i: int in riding:
+					var bone := bones[i * 4 + 1]
+					var w := weights[i * 4 + 1]
+					var posed: Vector3 = (skeleton.get_bone_global_pose(chest) * binds[chest] * verts[i]) * (1.0 - w) \
+							+ (skeleton.get_bone_global_pose(bone) * binds[bone] * verts[i]) * w
+					var rest_gap := skeleton.get_bone_global_rest(bone).origin.distance_to(verts[i])
+					gaps[0] = maxf(gaps[0], absf(posed.distance_to(skeleton.get_bone_global_pose(bone).origin) - rest_gap))
+				# How far the pack swung off the chest: where straps hung on it went.
+				var pack_now := chest_at.affine_inverse() * (skeleton.global_transform.affine_inverse() * back.global_position)
+				gaps[1] = maxf(gaps[1], pack_now.distance_to(pack_rest)))
+			skeleton.add_child(probe)
+			for i in 40:
+				p.velocity = -p.global_basis.z * (20.0 if f.is_gliding else 0.0)
+				if i >= 20:
+					skin.set("_takeoff", 0.7)
+					skin.set("_takeoff_kind", RigModel.kind_for(rig))
+				await t.get_tree().process_frame
+			probe.free()
+			if gaps[0] > worst:
+				worst = gaps[0]
+				where = "%s body, %s" % [build, rig]
+			moved = maxf(moved, gaps[1])
+			# Off with the rig, off with its straps.
+			Loadout.wear_rig(p, "")
+			await t.frames(3)
+			t.check(not is_instance_valid(straps) and skin.get("_fit_straps") == null,
+					"the %s's straps go with it (%s body)" % [rig, build])
+			p.queue_free()
+			await t.frames(2)
+	print("  straps over the shoulder: %.3f m off their rest gap at worst (%s), the pack swung %.3f m off the chest" % [worst, where, moved])
+	t.check(worst < 0.03, "the straps keep to the shoulders in flight and takeoff (%.3f m off at worst, %s)" % [worst, where])
+	arena.queue_free()
+	await t.frames(2)
 
 
 ## Every flight pose of every rig model, on both bodies: no part of an arm

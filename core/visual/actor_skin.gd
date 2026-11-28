@@ -4322,7 +4322,7 @@ func _fit_worn() -> void:
 	var rig_holder := _rig_holder()
 	if rig_holder:
 		_set_fit(rig_holder, fit["rig"])
-		_lay_straps(rig_holder, fit["straps"])
+		_lay_straps(fit["straps"])
 	var k := 0
 	for held in _rig_holders:
 		if is_instance_valid(held) and held != rig_holder and k < (fit["widen"] as Array).size():
@@ -4546,56 +4546,91 @@ func _strap_cast(shape: WornFit, from: Vector3, dir: Vector3) -> float:
 	return best
 
 
-## Lays the fitted straps on the rig, in place of its own.
-func _lay_straps(rig: Node3D, paths: Array) -> void:
-	var holder := _held_part(rig)
-	var own := _rig_back.get_node_or_null("Straps") as Node3D
-	var old := holder.get_node_or_null("FitStraps")
-	if old:
-		old.free()
-	if paths.is_empty() or own == null:
+## Lays the fitted straps on the body, in place of the rig's own. They are
+## skinned to the skeleton, not hung stiff on the rig's bone (Caleb saw them
+## stretched and floating off the body once the chest and shoulders moved
+## in a flight pose): up the back and down the chest they ride the bone
+## the rig hangs on, and over the top of the shoulder they blend onto that
+## side's shoulder bone, so they bend with the body in every pose.
+func _lay_straps(paths: Array) -> void:
+	_drop_fit_straps()
+	var own := _rig_back.get_node_or_null("Straps") as Node3D if _rig_back != null else null
+	if paths.is_empty() or own == null or _skeleton == null:
 		return
 	own.visible = false
-	var to_rig := ((holder.get_meta("bone_at") as Transform3D) * holder.transform).affine_inverse()
-	var node := Node3D.new()
-	node.name = "FitStraps"
-	holder.add_child(node)
-	var strap_mat := StandardMaterial3D.new()
-	strap_mat.albedo_color = RigModel.STRAP
-	strap_mat.roughness = 0.9
-	strap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = RigModel.STEEL
-	steel.metallic = 0.6
-	steel.roughness = 0.4
+	var chest := _skeleton.find_bone(_def.get("back_bone", ""))
+	if chest < 0:
+		return
+	# The fit is worked out in the actor's frame at rest: into the
+	# skeleton's own space, where a skinned mesh is made.
+	var to_skeleton := _skeleton.global_transform.affine_inverse() * actor.global_transform
+	var st := SurfaceTool.new()
+	st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS)
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for path: Array in paths:
 		var points: PackedVector3Array = path[0]
 		var outs: PackedVector3Array = path[1]
 		var local := PackedVector3Array()
 		var dirs := PackedVector3Array()
 		for i in points.size():
-			local.append(to_rig * points[i])
-			dirs.append(to_rig.basis * outs[i])
-		var strap := MeshInstance3D.new()
-		strap.mesh = _ribbon(local, dirs, RigModel.STRAP_WIDTH, strap_thick)
-		strap.material_override = strap_mat
-		node.add_child(strap)
+			local.append(to_skeleton * points[i])
+			dirs.append((to_skeleton.basis * outs[i]).normalized())
+		# The shoulder bone on this strap's side: the nearer one at rest.
+		var shoulder := -1
+		var near := INF
+		var top := local[0]
+		for q in local:
+			if q.y > top.y:
+				top = q
+		for bone_name: String in ["Shoulder.L", "Shoulder.R"]:
+			var bone := _skeleton.find_bone(bone_name)
+			if bone >= 0:
+				var d := _skeleton.get_bone_global_rest(bone).origin.distance_to(top)
+				if d < near:
+					near = d
+					shoulder = bone
+		# How much of each point rides the shoulder: most over its top,
+		# none where the strap lies on the back or the chest.
+		var lift := PackedFloat32Array()
+		for q in local:
+			lift.append(clampf((q.y - (top.y - 0.07)) / 0.07, 0.0, 1.0) * 0.7 if shoulder >= 0 else 0.0)
+		_skinned_ribbon(st, local, dirs, lift, chest, shoulder, RigModel.STRAP_WIDTH, strap_thick)
 		# A buckle where it ends on the chest.
-		var end := local[local.size() - 1]
-		var buckle := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(RigModel.STRAP_WIDTH * 0.8, 0.03, 0.008)
-		buckle.mesh = box
-		buckle.material_override = steel
-		buckle.position = end + dirs[dirs.size() - 1].normalized() * (strap_thick + 0.003) + Vector3(0, 0.02, 0)
-		node.add_child(buckle)
+		var end := local[local.size() - 1] + dirs[dirs.size() - 1] * (strap_thick + 0.003) + to_skeleton.basis * Vector3(0, 0.02, 0)
+		_skinned_box(st, end, dirs[dirs.size() - 1], to_skeleton.basis * Vector3.UP,
+				Vector3(RigModel.STRAP_WIDTH * 0.8, 0.03, 0.008), chest)
+	st.generate_normals()
+	var strap_mat := StandardMaterial3D.new()
+	strap_mat.albedo_color = RigModel.STRAP
+	strap_mat.roughness = 0.9
+	strap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var node := MeshInstance3D.new()
+	node.name = "FitStraps"
+	node.mesh = st.commit()
+	node.material_override = strap_mat
+	# Thin enough that its shadow is nothing; left out of the merged shadow body.
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_skeleton.add_child(node)
+	node.skeleton = node.get_path_to(_skeleton)
+	node.skin = _skeleton.create_skin_from_rest_transforms()
+	_fit_straps = node
 	look._weather_model(node, 0.5, 0.6)
 
 
-## A flat strap along `points`, its back on them and its face toward `outs`.
-static func _ribbon(points: PackedVector3Array, outs: PackedVector3Array, width: float, thick: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+## The fitted straps, skinned to the skeleton (`_lay_straps`).
+var _fit_straps: MeshInstance3D
+
+
+func _drop_fit_straps() -> void:
+	if _fit_straps != null and is_instance_valid(_fit_straps):
+		_fit_straps.free()
+	_fit_straps = null
+
+
+## A flat strap along `points` (skeleton space), its back on them and its
+## face toward `outs`, each point riding `chest` and `lift` of it `shoulder`.
+static func _skinned_ribbon(st: SurfaceTool, points: PackedVector3Array, outs: PackedVector3Array,
+		lift: PackedFloat32Array, chest: int, shoulder: int, width: float, thick: float) -> void:
 	var rings := []
 	for i in points.size():
 		var along := points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]
@@ -4603,26 +4638,44 @@ static func _ribbon(points: PackedVector3Array, outs: PackedVector3Array, width:
 		var across := along.cross(up).normalized() * width * 0.5
 		var face := up * thick
 		rings.append([points[i] - across, points[i] + across, points[i] + across + face, points[i] - across + face])
+	var quads := []
 	for i in rings.size() - 1:
-		var a: Array = rings[i]
-		var b: Array = rings[i + 1]
 		for k in 4:
 			var k1 := (k + 1) % 4
-			st.add_vertex(a[k])
-			st.add_vertex(b[k])
-			st.add_vertex(b[k1])
-			st.add_vertex(a[k])
-			st.add_vertex(b[k1])
-			st.add_vertex(a[k1])
-	for end: Array in [rings[0], rings[rings.size() - 1]]:
-		st.add_vertex(end[0])
-		st.add_vertex(end[1])
-		st.add_vertex(end[2])
-		st.add_vertex(end[0])
-		st.add_vertex(end[2])
-		st.add_vertex(end[3])
-	st.generate_normals()
-	return st.commit()
+			quads.append([[rings[i][k], i], [rings[i + 1][k], i + 1], [rings[i + 1][k1], i + 1],
+					[rings[i][k], i], [rings[i + 1][k1], i + 1], [rings[i][k1], i]])
+	var last := rings.size() - 1
+	quads.append([[rings[0][0], 0], [rings[0][1], 0], [rings[0][2], 0], [rings[0][0], 0], [rings[0][2], 0], [rings[0][3], 0]])
+	quads.append([[rings[last][0], last], [rings[last][1], last], [rings[last][2], last],
+			[rings[last][0], last], [rings[last][2], last], [rings[last][3], last]])
+	for quad: Array in quads:
+		for corner: Array in quad:
+			var w: float = lift[corner[1]]
+			if shoulder >= 0 and w > 0.0:
+				st.set_bones(PackedInt32Array([chest, shoulder, 0, 0]))
+				st.set_weights(PackedFloat32Array([1.0 - w, w, 0.0, 0.0]))
+			else:
+				st.set_bones(PackedInt32Array([chest, 0, 0, 0]))
+				st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+			st.add_vertex(corner[0])
+
+
+## A small box (a buckle) at `at`, facing `out` with `up` up its height,
+## riding `bone`.
+static func _skinned_box(st: SurfaceTool, at: Vector3, out: Vector3, up: Vector3, size: Vector3, bone: int) -> void:
+	var z := out.normalized()
+	var x := up.cross(z).normalized()
+	var y := z.cross(x).normalized()
+	var basis := Basis(x * size.x * 0.5, y * size.y * 0.5, z * size.z * 0.5)
+	var c := []
+	for k in 8:
+		c.append(at + basis * Vector3(1.0 if k & 1 else -1.0, 1.0 if k & 2 else -1.0, 1.0 if k & 4 else -1.0))
+	var faces := [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]
+	for f: Array in faces:
+		for idx: int in [f[0], f[1], f[2], f[0], f[2], f[3]]:
+			st.set_bones(PackedInt32Array([bone, 0, 0, 0]))
+			st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+			st.add_vertex(c[idx])
 
 
 ## Hangs a limb piece, built standing up its limb (Y from the far joint
@@ -6647,6 +6700,8 @@ func _wear_rig(id: String) -> void:
 		_rig_voice.queue_free()
 		_rig_voice = null
 	_rig_back = null
+	# The fitted straps hang on the skeleton, not the rig: they go with it.
+	_drop_fit_straps()
 	_spread = 0.0
 	if id == "":
 		return

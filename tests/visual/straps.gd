@@ -58,6 +58,14 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 					camera.look_at_from_position(views[view], chest)
 					await v._settle(3)
 					await v._shot(out_dir.path_join("straps/%s_%s_%s_%s.png" % [id, build, state, view]))
+					if OS.get_environment("STRAPS_OFF") != "":
+						# The same with the fitted straps hidden, to tell them apart.
+						for strap in skin.find_children("FitStraps", "Node3D", true, false):
+							strap.visible = false
+						await v._settle(2)
+						await v._shot(out_dir.path_join("straps/%s_%s_%s_%s_off.png" % [id, build, state, view]))
+						for strap in skin.find_children("FitStraps", "Node3D", true, false):
+							strap.visible = true
 			p.queue_free()
 			await v._settle(3)
 	raid.queue_free()
