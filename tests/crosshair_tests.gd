@@ -4,6 +4,7 @@ extends RefCounted
 ## range and an enemy under it.
 
 const CrosshairScript := preload("res://core/ui/crosshair.gd")
+const GameSettings := preload("res://core/settings/game_settings.gd")
 
 
 static func run(t: Node) -> void:
@@ -117,6 +118,22 @@ static func _in_raid(t: Node) -> void:
 
 	hud._on_hit_confirmed(bot, DamageInfo.make(5.0, p, "bullet", bot.global_position), true)
 	t.check(hud._hit_marker.kind == "kill", "a kill flashes the kill mark")
+	hud._on_hit_confirmed(bot, DamageInfo.make(5.0, p, "bullet", bot.global_position), true)
+	t.check(hud._hit_marker.streak == 2, "a second kill soon after makes a streak of two")
+	hud._on_player_damaged(DamageInfo.make(20.0, bot, "bullet", p.global_position))
+	t.check(mark.glitch_left > 0.0, "a hit shakes the mark on the helmet's display")
+
+	# The phone's crosshair settings.
+	GameSettings.persist = false
+	GameSettings.set_value("crosshair_size", 1.4)
+	GameSettings.set_value("crosshair_dot_only", true)
+	GameSettings.set_value("crosshair_colors", 1)
+	await t.frames(2)
+	t.check(is_equal_approx(mark.scale_now, 1.4) and mark.dot_only and mark.hostile == CrosshairScript.PALETTES[1][2],
+			"size, dot only and the colour-blind palette reach the mark")
+	hud._on_hit_confirmed(bot, DamageInfo.make(5.0, p, "bullet", bot.global_position), true)
+	t.check(hud._hit_marker._color == CrosshairScript.PALETTES[1][2], "the kill mark takes the same palette")
+	GameSettings.reset()
 	hud.show_aim(false)
 	t.check(not mark.visible, "hidden for the phone's mirror")
 	await t._end_raid(raid)

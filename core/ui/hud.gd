@@ -148,6 +148,7 @@ func _ready() -> void:
 	crosshair.name = "Crosshair"
 	crosshair.set("actor", raid.player)
 	crosshair.set("controller", controller)
+	crosshair.set("glass", visor)
 	root.add_child(crosshair)
 	_place(crosshair, 0.5, 0.5, Vector2(-60, -60), Vector2(120, 120))
 
@@ -1412,10 +1413,13 @@ static func incoming_side(p: Actor) -> int:
 
 func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
 	var kind := HitMarker.kind_of(info, lethal)
+	_hit_marker.colors = CrosshairScript.palette(GameSettings.crosshair_colors)
 	_hit_marker.flash(kind)
 
 
 func _on_player_damaged(info: DamageInfo) -> void:
+	if crosshair:
+		crosshair.call("glitch", info.amount)
 	_hurt_flash.color.a = clampf(_hurt_flash.color.a + 0.12 + info.amount * 0.012, 0.0, 0.45)
 
 
@@ -1704,9 +1708,17 @@ class HitMarker:
 	}
 	const OUTLINE := Color(0.0, 0.02, 0.04, 0.6)
 
+	## The crosshair's palette (systems, key, hostile; `Crosshair.palette`):
+	## plates breaking, a head and a kill take its colours.
+	var colors: Array = [Color("4DD9FF"), Color("FF9E38"), Color("FF4A3A")]
+	## Kills each within `streak_window` seconds of the last: each one past
+	## the first holds another diamond frame round the middle (up to four).
+	var streak := 0
+	var streak_window := 1.6
 	var kind := ""
 	var _left := 0.0
 	var _duration := 0.15
+	var _last_kill := -100.0
 	var _color := Color.WHITE
 	var _size := 1.0
 
@@ -1728,9 +1740,14 @@ class HitMarker:
 	func flash(p_kind: String) -> void:
 		var look: Array = KINDS.get(p_kind, KINDS["hit"])
 		kind = p_kind
-		_color = look[0]
+		_color = {"armor_break": colors[0], "head": colors[1], "kill": colors[2]}.get(p_kind, look[0])
 		_duration = look[1]
 		_size = look[2]
+		if p_kind == "kill":
+			var now := Time.get_ticks_msec() / 1000.0
+			streak = streak + 1 if now - _last_kill <= streak_window else 1
+			_last_kill = now
+			_duration += 0.15 * mini(streak - 1, 3)
 		_left = _duration
 		queue_redraw()
 
@@ -1772,6 +1789,9 @@ class HitMarker:
 				# one inside that holds a moment longer.
 				_frame(c, lerpf(14.0, 34.0, ease(t, 0.5)) * _size, Color(color, alpha * 0.8), 2.0)
 				_frame(c, 6.0 * _size, Color(color, alpha), 1.5)
+				# A streak: a held frame for each kill past the first.
+				for i in range(1, mini(streak, 4)):
+					_frame(c, (6.0 + 5.0 * i) * _size, Color(color, alpha * (1.0 - 0.15 * i)), 1.2)
 
 	func _blade(tip: Vector2, back: Vector2, w_tip: float, w_back: float, color: Color) -> void:
 		var along := back - tip

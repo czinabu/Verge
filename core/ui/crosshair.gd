@@ -61,12 +61,21 @@ var low_ammo_share := 0.25
 
 ## The palette Caleb picked for the game's systems: cyan for the systems,
 ## amber for key marks only (a charge), red for hostile.
+const GameSettings := preload("res://core/settings/game_settings.gd")
 const SYSTEMS := Color("4DD9FF")
 const KEY := Color("FF9E38")
 const HOSTILE := Color("FF4A3A")
-const FAR := Color(0.3, 0.85, 1.0, 0.35)
-const EMPTY := Color(1.0, 0.29, 0.23, 0.55)
 const OUTLINE := Color(0.0, 0.02, 0.04, 0.6)
+## The colours each `crosshair_colors` setting draws with: systems, key and
+## hostile. The second keeps hostile and key far apart for red-green colour
+## blindness: white, yellow and magenta.
+const PALETTES := [
+	[SYSTEMS, KEY, HOSTILE],
+	[Color(0.95, 0.97, 1.0), Color("FFE14D"), Color("FF3DD8")],
+]
+## How each helmet's display weights the blades: [width, length]. A
+## tactical (threat) visor draws them heavy, binoculars (zoom) fine and long.
+const HELMET_WEIGHT := {"threat": [1.35, 1.0], "zoom": [0.8, 1.2], "scan": [1.0, 1.0], "thermal": [1.1, 0.9]}
 
 ## What the mark is showing now (see the class notes), for tests.
 var state := "none"
@@ -85,6 +94,22 @@ var style := "rifle"
 var lock_target: Variant = null
 ## True while the magazine is down to its last rounds (`low_ammo_share`).
 var low_ammo := false
+## The worn helmet's display (`VisorHud`), set by the HUD: with a helmet on
+## the mark is drawn by it, sweeping in as it boots, flickering when you are
+## hit, and weighted by its kind (`HELMET_WEIGHT`). Without one it is plain.
+var glass: Control
+## The colours drawn now (`PALETTES`, by the `crosshair_colors` setting).
+var systems := SYSTEMS
+var key := KEY
+var hostile := HOSTILE
+## The `crosshair_size` setting: shapes, never the gap, which is the spread.
+var scale_now := 1.0
+var dot_only := false
+## How hard the last hit shook the helmet's display, 0 to 1.
+var glitch_left := 0.0
+var _boot := 1.0
+var _width_mult := 1.0
+var _length_mult := 1.0
 
 var _kicked := 0.0
 var _shots := -1
@@ -128,6 +153,16 @@ static func style_of(weapon: Weapon) -> String:
 	return "rifle"
 
 
+## The colours (systems, key, hostile) for a `crosshair_colors` setting.
+static func palette(pick: int) -> Array:
+	return PALETTES[clampi(pick, 0, PALETTES.size() - 1)]
+
+
+## The helmet's display was shaken by a hit of `amount` damage.
+func glitch(amount: float) -> void:
+	glitch_left = clampf(glitch_left + 0.25 + amount * 0.02, 0.0, 1.0)
+
+
 ## True when `gun` is down to its last rounds: at most `share` of a
 ## magazine of four or more, and at least one round.
 static func is_low(gun: Gun, share: float) -> bool:
@@ -161,6 +196,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	_time += delta
+	_read_settings()
+	_read_helmet(delta)
 	var weapon := actor.get_active_weapon()
 	var gun := weapon as Gun
 	if gun != _gun:
@@ -192,8 +229,43 @@ func _process(delta: float) -> void:
 	_lock = move_toward(_lock, 1.0 if state == "hostile" else 0.0, delta * 8.0)
 	var sighted := controller != null and is_instance_valid(controller) and controller.sighted
 	_fade = move_toward(_fade, 0.0 if sighted else 1.0, delta * 10.0)
-	modulate.a = _fade
+	modulate.a = _fade * _boot * _flicker() * GameSettings.crosshair_opacity
 	queue_redraw()
+
+
+func _read_settings() -> void:
+	GameSettings.ensure_loaded()
+	var colors := palette(GameSettings.crosshair_colors)
+	systems = colors[0]
+	key = colors[1]
+	hostile = colors[2]
+	scale_now = GameSettings.crosshair_size
+	dot_only = GameSettings.crosshair_dot_only
+
+
+## A worn, working helmet draws the mark: its boot sweeps the mark in, and
+## its kind weights the blades.
+func _read_helmet(delta: float) -> void:
+	glitch_left = maxf(0.0, glitch_left - delta * 2.5)
+	var worn := actor.visor != null and actor.visor.working()
+	var display := glass if glass != null and is_instance_valid(glass) else null
+	_boot = ease(float(display.get("boot")), 0.4) if worn and display != null else 1.0
+	var weight: Array = HELMET_WEIGHT.get(actor.visor.mode if worn else "", [1.0, 1.0])
+	_width_mult = weight[0]
+	_length_mult = weight[1]
+
+
+## How lit the mark is this frame: a hit shakes the display, and a plain,
+## worn-out visor drops out for a moment every few seconds.
+func _flicker() -> float:
+	if actor.visor == null or not actor.visor.working():
+		return 1.0
+	var out := 1.0
+	if glitch_left > 0.0:
+		out = 1.0 - glitch_left * 0.7 * (0.5 + 0.5 * sin(_time * 90.0))
+	if actor.visor.mode == "" and fposmod(_time, 5.3) < 0.07:
+		out *= 0.25
+	return out
 
 
 ## One ray along the aim, every `probe_interval`: how far what is under the
@@ -231,59 +303,65 @@ func _draw() -> void:
 	if state == "none":
 		return
 	var c := size * 0.5
-	var ink := SYSTEMS
+	# The size setting and a booting helmet grow the shapes round the
+	# middle; the g is divided back so the blades' tips stay on the spread.
+	var grow := scale_now * lerpf(2.2, 1.0, _boot)
+	draw_set_transform(c * (1.0 - grow), 0.0, Vector2(grow, grow))
+	var g := gap * lerpf(2.2, 1.0, _boot) / grow
+	var ink := systems
 	match state:
 		"hostile", "melee_reach":
-			ink = HOSTILE
+			ink = hostile
 		"far":
-			ink = FAR
+			ink = Color(systems, 0.35)
 		"empty":
-			ink = EMPTY
+			ink = Color(hostile, 0.55)
 		"friendly":
-			ink = Color(SYSTEMS, 0.3)
+			ink = Color(systems, 0.3)
 	# The centre: a small diamond, hollow while the gun cannot fire.
 	var dot := dot_radius + (0.4 if style == "marksman" else 1.0)
-	_diamond(c, dot, SYSTEMS if state == "friendly" else ink, state == "empty" or state == "reload")
-	if state == "dot":
+	_diamond(c, dot, systems if state == "friendly" else ink, state == "empty" or state == "reload")
+	if state == "dot" or dot_only:
+		_draw_heat_lock(c)
 		return
 	if style == "melee":
 		_draw_reach(c, ink)
 		return
 	if state == "reload" or state == "charge":
-		_segments(c, reload_radius, _ring, SYSTEMS if state == "reload" else KEY)
+		_segments(c, reload_radius, _ring, systems if state == "reload" else key)
 		return
 	# Each shot flares the marks for a moment; the last rounds pulse amber.
 	var flare := clampf(_kicked / kick, 0.0, 1.0)
 	var blade := ink.lerp(Color.WHITE, 0.45 * flare)
 	if low_ammo and state != "friendly":
-		blade = blade.lerp(Color(KEY, blade.a), 0.6 + 0.4 * sin(_time * 12.0))
+		blade = blade.lerp(Color(key, blade.a), 0.6 + 0.4 * sin(_time * 12.0))
 	# Out of range, each mark is broken in two: the shot will not carry.
 	var far := state == "far"
 	match style:
 		"shotgun":
-			_draw_pellet_ring(c, maxf(gap, 9.0), blade, far)
+			_draw_pellet_ring(c, maxf(g, 9.0), blade, far)
 		"launcher":
-			_draw_launcher(c, blade, far)
+			_draw_launcher(c, g, blade, far)
 		"marksman":
 			for dir: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-				var tip := c + dir * gap
-				_blade(tip, tip + dir * tick_length * 0.8, 0.6, tick_width, blade, far)
+				var tip := c + dir * g
+				_blade(tip, tip + dir * tick_length * _length_mult * 0.8, 0.6, tick_width * _width_mult, blade, far)
 		_:
 			for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-				var tip := c + dir * gap
-				_blade(tip, tip + dir * tick_length, 0.8, tick_width + 0.6, blade, far)
+				var tip := c + dir * g
+				_blade(tip, tip + dir * tick_length * _length_mult, 0.8, tick_width * _width_mult + 0.6, blade, far)
 	# A friend under the mark: a bar through the middle says hold fire.
 	if state == "friendly":
-		_line(c - Vector2(gap + tick_length, 0.0), c - Vector2(dot + 3.0, 0.0), SYSTEMS, 1.5)
-		_line(c + Vector2(dot + 3.0, 0.0), c + Vector2(gap + tick_length, 0.0), SYSTEMS, 1.5)
+		_line(c - Vector2(g + tick_length * _length_mult, 0.0), c - Vector2(dot + 3.0, 0.0), systems, 1.5)
+		_line(c + Vector2(dot + 3.0, 0.0), c + Vector2(g + tick_length * _length_mult, 0.0), systems, 1.5)
 	# Someone to shoot: corner brackets close in round the mark.
 	if state == "hostile":
-		var at := gap + tick_length * 0.5 + 6.0 * (1.0 - _lock)
+		var at := g + tick_length * _length_mult * 0.5 + 6.0 * (1.0 - _lock)
 		for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
 			var k := c + corner * at
 			var arm := 5.0
-			_line(k - Vector2(corner.x * arm, 0.0), k, HOSTILE, 1.5)
-			_line(k, k - Vector2(0.0, corner.y * arm), HOSTILE, 1.5)
+			_line(k - Vector2(corner.x * arm, 0.0), k, hostile, 1.5)
+			_line(k, k - Vector2(0.0, corner.y * arm), hostile, 1.5)
 	_draw_heat_lock(c)
 
 
@@ -299,8 +377,8 @@ func _draw_pellet_ring(c: Vector2, radius: float, color: Color, far: bool) -> vo
 
 
 ## A launcher's round is big and slow: brackets either side at the spread.
-func _draw_launcher(c: Vector2, color: Color, far: bool) -> void:
-	var out := gap + 4.0
+func _draw_launcher(c: Vector2, g: float, color: Color, far: bool) -> void:
+	var out := g + 4.0
 	var tall := 7.0
 	for side: float in [-1.0, 1.0]:
 		var x := c.x + side * out
@@ -322,13 +400,14 @@ func _draw_heat_lock(c: Vector2) -> void:
 	var chest := target.global_position + Vector3(0.0, actor_target.body_height() * 0.6 if actor_target else 0.0, 0.0)
 	if camera.is_position_behind(chest):
 		return
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 	var at := camera.unproject_position(chest) - global_position
 	var r := 12.0 + 2.0 * sin(_time * 9.0)
 	var pts := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0),
 			at + Vector2(0, -r)])
 	draw_polyline(pts, Color(OUTLINE, 0.5), 4.0, true)
-	draw_polyline(pts, KEY, 2.0, true)
-	_line(c.lerp(at, 0.15), c.lerp(at, 0.85), Color(KEY, 0.35), 1.0)
+	draw_polyline(pts, key, 2.0, true)
+	_line(c.lerp(at, 0.15), c.lerp(at, 0.85), Color(key, 0.35), 1.0)
 
 
 ## A melee weapon: two marks either side that light red when an enemy is
@@ -336,7 +415,7 @@ func _draw_heat_lock(c: Vector2) -> void:
 func _draw_reach(c: Vector2, color: Color) -> void:
 	var near := state == "melee_reach"
 	var out := 9.0 if near else 13.0
-	var col := color if near else Color(SYSTEMS, 0.55)
+	var col := color if near else Color(systems, 0.55)
 	for side: float in [-1.0, 1.0]:
 		var tip := c + Vector2(side * out, 0.0)
 		_line(tip + Vector2(side * 5.0, -5.0), tip, col, 1.8)
