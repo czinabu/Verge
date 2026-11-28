@@ -12,6 +12,11 @@ extends Node3D
 ## The camera stands still and the lane moves past it, wrapping round, so it
 ## runs forever with a fixed amount of geometry. Nothing here takes input,
 ## and it does nothing that a headless run cares about.
+##
+## The game runs the same lane between places (`Main._fade_travel`): `aim`
+## turns it toward one world, its accent gates and streaks in that world's
+## gate colour and its name the only one on the signs, and `cruise` takes it
+## back from a jump for the next trip.
 
 ## Cruise speed down the lane (m/s) and the top speed of a jump.
 var cruise_speed := 22.0
@@ -63,6 +68,14 @@ var _time := 0.0
 var _jumping := false
 var _names: Array[String] = []
 var _next_name := 0
+## The accent gates' lit material, the streaks' and the motes', which `aim`
+## recolours.
+var _accent_mats: Array[StandardMaterial3D] = []
+var _streak_mat: StandardMaterial3D
+var _mote_mat: StandardMaterial3D
+## The colour the accent gates glow in now (amber on the start screen).
+var accent := AMBER
+var _jump_tween: Tween
 
 
 func _ready() -> void:
@@ -122,12 +135,55 @@ func advance(distance: float) -> void:
 				Transform3D(Basis.from_scale(Vector3(1, 1, stretch)), spot))
 
 
+## Turns the lane toward `world` (null: toward every world, as on the start
+## screen): its accent gates, streaks and far glow take `color`, and only
+## its name hangs on the signs.
+func aim(world: WorldDef, color: Color) -> void:
+	accent = color
+	for mat in _accent_mats:
+		mat.albedo_color = color * 1.9
+		mat.albedo_color.a = 1.0
+	if _streak_mat != null:
+		_streak_mat.albedo_color = Color(0.6, 0.85, 1.0).lerp(color, 0.55) * 1.9
+		_streak_mat.albedo_color.a = 1.0
+	if _mote_mat != null:
+		_mote_mat.albedo_color = color * 1.3
+		_mote_mat.albedo_color.a = 1.0
+	if _env != null:
+		_env.fog_light_color = Color(0.015, 0.06, 0.1).lerp(color * 0.14, 0.6 if world != null else 0.0)
+	_names.clear()
+	if world != null:
+		_names.append(world.display_name.to_upper())
+	else:
+		for each in Worlds.raid_worlds():
+			_names.append(each.display_name.to_upper())
+	_next_name = 0
+	for gate in _gates:
+		var sign := gate.get_node_or_null("Sign") as Label3D
+		if sign != null:
+			if gate.has_meta("accent"):
+				sign.modulate = Color(color.r * 0.9, color.g * 0.9, color.b * 0.9, 0.55)
+			var index: int = gate.get_meta("index", 0) - gate_count
+			sign.text = next_name() if index % name_every == 1 else ""
+
+
+## Back to cruising after a jump, for the next trip.
+func cruise() -> void:
+	if _jump_tween != null:
+		_jump_tween.kill()
+		_jump_tween = null
+	_jumping = false
+	speed = cruise_speed
+	jump_amount = 0.0
+
+
 ## Throws the lane into transit. Returns once it has flared to white.
 func jump() -> void:
 	if _jumping:
 		return
 	_jumping = true
 	var tween := create_tween().set_parallel()
+	_jump_tween = tween
 	tween.tween_property(self, "speed", jump_speed, jump_time).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	tween.tween_property(self, "jump_amount", 1.0, jump_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tween.finished
@@ -168,11 +224,15 @@ func _build_environment() -> void:
 ## sign above it that some gates use.
 func _build_gate(index: int) -> Node3D:
 	var gate := Node3D.new()
-	var color := AMBER if index % amber_every == amber_every - 1 else CYAN
+	var accented := index % amber_every == amber_every - 1
+	var color := accent if accented else CYAN
 	var w := gate_size.x
 	var h := gate_size.y
 	var bar := 0.12
 	var lit := _glow(color, 0.9)
+	if accented:
+		_accent_mats.append(lit)
+		gate.set_meta("accent", true)
 	var dark := _glow(Color(0.04, 0.05, 0.08), 0.0)
 	var c := gate_chamfer
 	for side: float in [-1.0, 1.0]:
@@ -244,7 +304,8 @@ func _build_rails() -> void:
 func _build_streaks() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.04, 0.04, streak_length)
-	mesh.material = _glow(Color(0.6, 0.85, 1.0), 0.9)
+	_streak_mat = _glow(Color(0.6, 0.85, 1.0), 0.9)
+	mesh.material = _streak_mat
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
@@ -269,7 +330,8 @@ func _build_streaks() -> void:
 func _build_motes() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.07, 0.07, 0.07)
-	mesh.material = _glow(Color(1.0, 0.75, 0.4) * 0.8, 0.6)
+	_mote_mat = _glow(Color(1.0, 0.75, 0.4) * 0.8, 0.6)
+	mesh.material = _mote_mat
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh

@@ -219,14 +219,20 @@ var _prepared := {}      # world id -> true once its ground was worked out ahead
 var ahead_range := 16.0
 var ahead_linger := 20.0
 var ahead_retry := 30.0
-## Seconds a trip runs before the passage says what is taking so long, and
-## how long the new place takes to open out of it.
+## Seconds a trip runs before the lane says what is taking so long; on
+## arrival, how long the lane's jump builds before the new place shows, and
+## how long it then takes to clear onto it.
 var travel_quiet := 1.2
-var arrival_fade := 0.6
-## The passage through the gate (`GateLook.transit`) that fills the view
-## between places, the world it leads to, and the line saying what a slow
-## trip waits for.
+var arrival_hold := 0.3
+var arrival_fade := 0.5
+## Between places: the start screen's lane between worlds (`TitleBackdrop`,
+## drawn in a world of its own into `_lane_view`), shown full-view through
+## `_cover` (`GateLook.transit`, a flare in the destination's colour over
+## it), the world it leads to, and the line saying what a slow trip waits for.
 var _cover: ColorRect
+var _lane_view: SubViewport
+var _lane: TitleBackdrop
+var _arrive_time := 0.0
 var _travel_to: WorldDef = null
 var _travel_text: Label
 var _travelling := false
@@ -298,10 +304,21 @@ func _ready() -> void:
 	var fade := CanvasLayer.new()
 	fade.name = "TravelFade"
 	fade.layer = 90
+	_lane_view = SubViewport.new()
+	_lane_view.name = "Lane"
+	_lane_view.own_world_3d = true
+	_lane_view.size = Vector2i(1280, 720)
+	_lane_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_lane_view)
+	_lane = TitleBackdrop.new()
+	_lane.amber_every = 2
+	_lane.jump_time = arrival_hold + arrival_fade
+	_lane.process_mode = Node.PROCESS_MODE_DISABLED
+	_lane_view.add_child(_lane)
 	_cover = ColorRect.new()
 	_cover.name = "Passage"
 	_cover.color = Color(0.0, 0.0, 0.0, 0.0)
-	_cover.material = Look.gate_transit()
+	_cover.material = Look.gate_transit(_lane_view.get_texture())
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.add_child(_cover)
@@ -380,44 +397,57 @@ func _process(delta: float) -> void:
 	_keep_mirror_view()
 
 
-## Between places the view is the passage through the gate (never a dark
-## or flat screen): it streams past in the colour of where you are going,
-## and when the place stands its far end opens to fill the view while the
-## world fades in behind it. Only a trip that drags on says, in a small line
-## at the foot of the view, what it is waiting for.
+## Between places the view is the lane between worlds, the start screen's
+## own (never a dark or flat screen), turned toward where you are going: its
+## accent gates in that world's gate colour, its name on the signs, a flare
+## of that colour as you step in. When the place stands the lane jumps, as
+## Start does, and its flare clears onto the world. Only a trip that drags
+## on says, in a small line at the foot of the view, what it is waiting for.
 func _fade_travel(travelling: bool, delta: float) -> void:
 	if _cover == null:
 		return
 	var mat := _cover.material as ShaderMaterial
+	var color := Look.gate_color(_travel_to.planet_type() if _travel_to != null else null)
 	if travelling and not _travelling:
 		_travel_time = 0.0
 		_cover.color.a = 1.0
+		_lane.cruise()
+		_lane.aim(_travel_to, color)
+		var window := get_viewport().get_visible_rect().size
+		if window.y > 0.0:
+			# Drawn at most at 1280 wide: a lane of glowing lines needs no more.
+			var scale := minf(1.0, 1280.0 / window.x)
+			_lane_view.size = Vector2i(maxi(int(window.x * scale), 64), maxi(int(window.y * scale), 36))
 		if mat != null:
 			Look.aim_gate_transit(mat, _travel_to.planet_type() if _travel_to != null else null)
 	elif travelling:
 		_cover.color.a = 1.0
 	elif _travelling:
 		_cover.color.a = 1.0
-	else:
+		_arrive_time = 0.0
+		_lane.jump()
+	elif _cover.color.a > 0.0:
 		# A long frame (the new place's last pieces being built) must not
-		# skip the opening: it plays out over frames that are drawn.
-		_cover.color.a = move_toward(_cover.color.a, 0.0, minf(delta, 1.0 / 30.0) / maxf(arrival_fade, 0.01))
+		# skip the arrival: it plays out over frames that are drawn.
+		var step := minf(delta, 1.0 / 30.0)
+		_arrive_time += step
+		if _arrive_time > arrival_hold:
+			_cover.color.a = move_toward(_cover.color.a, 0.0, step / maxf(arrival_fade, 0.01))
 	_travelling = travelling
-	# Out of the passage it is not drawn at all: no full-view shader in play.
-	_cover.visible = _cover.color.a > 0.0
+	# Out of the lane nothing of it is drawn or run.
+	var showing := _cover.color.a > 0.0
+	_cover.visible = showing
+	_lane.process_mode = Node.PROCESS_MODE_INHERIT if showing else Node.PROCESS_MODE_DISABLED
+	_lane_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if showing else SubViewport.UPDATE_DISABLED
 	_travel_time += delta
-	var since := _travel_time
-	_travel_text.visible = travelling and since > travel_quiet
-	if mat != null and _cover.color.a > 0.0:
-		mat.set_shader_parameter("t", since)
-		mat.set_shader_parameter("arrive", 0.0 if travelling else 1.0 - _cover.color.a)
-		var view := _cover.size
-		if view.y > 0.0:
-			mat.set_shader_parameter("aspect", view.x / view.y)
+	_travel_text.visible = travelling and _travel_time > travel_quiet
+	if mat != null and showing:
+		var flare := 0.9 * exp(-_travel_time * 5.0) if travelling else clampf(_arrive_time / maxf(arrival_hold, 0.01), 0.0, 1.0)
+		mat.set_shader_parameter("flare", flare)
 
 
-## How far the passage has opened onto the new place: 0 while the trip runs,
-## 1 once the place stands and the passage is gone.
+## How far the lane has cleared onto the new place: 0 while the trip runs,
+## 1 once the place stands and the lane is gone.
 func passage_open() -> float:
 	if _cover == null or _travelling:
 		return 0.0

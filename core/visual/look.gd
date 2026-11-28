@@ -1935,10 +1935,10 @@ func trim(kind: String) -> Material:
 
 
 ## A small light with no shadow, for lamps and fires.
-## The passage through a gate shown between places (`GateLook.transit`), and
-## pointing it at a destination's planet (`GateLook.aim_transit`).
-func gate_transit() -> ShaderMaterial:
-	return GateLook.transit()
+## The view between places (`GateLook.transit`): the lane drawn from
+## `lane`, and pointing its flare at a destination's planet.
+func gate_transit(lane: Texture2D) -> ShaderMaterial:
+	return GateLook.transit(lane)
 
 
 func aim_gate_transit(mat: ShaderMaterial, type: PlanetType) -> void:
