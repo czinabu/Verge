@@ -33,6 +33,7 @@ var _travel := 0.0
 var _airborne := 0.0
 var _ground := "hard"
 var _ground_age := 99.0
+var _was_dead := false
 
 
 func _ready() -> void:
@@ -45,6 +46,8 @@ func _ready() -> void:
 	_player.unit_size = 4.0
 	_player.max_distance = reach
 	add_child(_player)
+	# A body already down when it came into view (a late join) falls silent.
+	_was_dead = actor.is_dead
 
 
 ## How long one step is (m) at `speed` (m/s): a walk's short steps, a run's
@@ -86,6 +89,11 @@ func ground_at(at: Vector3) -> String:
 
 func _process(delta: float) -> void:
 	var at := actor.global_position
+	if actor.is_dead != _was_dead:
+		_was_dead = actor.is_dead
+		if _was_dead:
+			# The body going down: heard farther than its steps.
+			Sfx.play("death", at + Vector3.UP * 0.8, -3.0, reach * 1.5, 6.0)
 	var moved := Vector2(at.x - _last.x, at.z - _last.z).length() if _last.is_finite() else 0.0
 	_last = at
 	var camera := get_viewport().get_camera_3d()

@@ -17,6 +17,7 @@ static func run(t: Node) -> void:
 	_ambience(t)
 	_music(t)
 	_detail(t)
+	_voices(t)
 
 
 ## Every world sound is in the repository (CC0, `assets/LICENSES.md`), and
@@ -91,6 +92,12 @@ static func _engines(t: Node) -> void:
 	t.check(idle.x < top.x and top.x < boost.x, "an engine winds up with speed, and past its top on a boost")
 	t.check(idle.y < top.y and is_equal_approx(top.y, boost.y), "it gets louder with speed, never past its top")
 	t.check(is_equal_approx(engine.voice(-6.0, 24.0).x, engine.voice(6.0, 24.0).x), "reversing sounds like going forward")
+	t.check(engine.skid_share(0.0, 20.0, false) == 0.0, "tyres running straight are quiet")
+	t.check(engine.skid_share(0.5, 20.0, false) > 0.5 and engine.skid_share(0.5, 2.0, false) == 0.0,
+			"a fast slide squeals; a slow one does not")
+	t.check(engine.skid_share(0.05, 20.0, true) >= 0.6, "a handbrake drift always squeals")
+	t.check(engine.landed(1.0, 0.0) and not engine.landed(0.1, 0.0) and not engine.landed(1.0, 0.5),
+			"a machine thumps down after a real jump, not over a bump or still in the air")
 	engine.free()
 
 
@@ -152,3 +159,43 @@ static func _detail(t: Node) -> void:
 		if Sfx.take_step():
 			heard += 1
 	t.check(heard > 0 and heard <= 10, "a crowd stepping all at once is heard only a few at a time (%d)" % heard)
+
+
+
+## The combat, looting and screen voices (Kenney's CC0 packs): every one is
+## there and short, a round sounds like what it struck, and the wrist's and
+## the watch's sounds go with what changed.
+static func _voices(t: Node) -> void:
+	var missing: Array[String] = []
+	var long: Array[String] = []
+	for voice: String in Sfx.WORLD_VOICES:
+		var take := load(Sfx.WORLD_DIR + voice + "_1.ogg") as AudioStream if ResourceLoader.exists(Sfx.WORLD_DIR + voice + "_1.ogg") else null
+		if take == null:
+			missing.append(voice)
+		elif take.get_length() > 2.0:
+			long.append(voice)
+	t.check(missing.is_empty(), "every combat, looting and screen sound is there %s" % [missing])
+	t.check(long.is_empty(), "each is a short sound %s" % [long])
+	t.check(Sfx.impact_voice(null, true) == "impact_flesh", "a round into a body sounds like it")
+	t.check(Sfx.impact_voice(null, false) == "impact_hard", "a round into anything built is hard")
+	var crate := Node3D.new()
+	crate.set_meta("footstep", "wood")
+	t.check(Sfx.impact_voice(crate, false) == "impact_wood", "a round into wood thunks")
+	crate.set_meta("footstep", "metal")
+	t.check(Sfx.impact_voice(crate, false) == "impact_metal", "a round into metal rings")
+	crate.free()
+	for ground: String in Sfx.IMPACT_BY_GROUND:
+		t.check(Sfx.IMPACT_BY_GROUND[ground] in Sfx.WORLD_VOICES, "a round into %s ground has a voice" % ground)
+	t.check(Hud.notice_sound("Banked 2 items (worth 300)") == "bank" and Hud.notice_sound("Banked 40 scrip") == "bank",
+			"banking at a depot chimes")
+	t.check(Hud.notice_sound("Signing out. Stay out of trouble for 10 seconds") == "sign_out_start"
+			and Hud.notice_sound("Signing out at the gate") == "sign_out_start", "a sign-out starting is heard")
+	t.check(Hud.notice_sound("Sign-out cancelled") == "sign_out_cancel", "a sign-out called off is heard")
+	t.check(Hud.notice_sound("Back in your body. Still signing out") == "" and Hud.notice_sound("Backpack full") == "",
+			"other notices stay quiet")
+	t.check(PlayerController.watch_sound(false, 0, "", true, 0, "") == "watch_up"
+			and PlayerController.watch_sound(true, 0, "", false, 0, "") == "watch_down", "the watch comes up and goes down")
+	t.check(PlayerController.watch_sound(true, 0, "", true, 1, "") == "watch_tick", "moving along the icons ticks")
+	t.check(PlayerController.watch_sound(true, 1, "", true, 1, "contract") == "watch_open", "opening an icon taps")
+	t.check(PlayerController.watch_sound(true, 1, "", true, 1, "") == ""
+			and PlayerController.watch_sound(false, 0, "", false, 3, "") == "", "a still watch, or one down, is quiet")

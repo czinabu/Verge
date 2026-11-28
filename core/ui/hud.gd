@@ -1624,6 +1624,22 @@ func _on_radio(actor: Actor, from: String, text: String) -> void:
 
 func _on_notice(text: String) -> void:
 	_log(text, 4.0)
+	var sound := notice_sound(text)
+	if sound != "":
+		Sfx.play(sound)
+
+
+## The sound a notice on the wrist plays, or "": banking at a depot and a
+## sign-out starting or called off (solo the raid says these; online they
+## come through `NetSession._notice`, which already plays "Looted ").
+static func notice_sound(text: String) -> String:
+	if text.begins_with("Banked "):
+		return "bank"
+	if text.begins_with("Signing out"):
+		return "sign_out_start"
+	if text.begins_with("Sign-out cancelled"):
+		return "sign_out_cancel"
+	return ""
 
 
 func _log(text: String, seconds: float) -> void:

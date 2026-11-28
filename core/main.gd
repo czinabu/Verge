@@ -1186,6 +1186,7 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 		get_tree().quit()
 		return
 	_tour_life_ended(result)
+	_sign_out_sound(result)
 	_safety_net_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
@@ -1731,6 +1732,13 @@ func _tour_remind() -> void:
 
 
 ## A life ended: a sign-out from a world counts as getting loot home.
+## A finished sign-out chimes as you go home (a death has its own sound,
+## heard where the body fell).
+func _sign_out_sound(result: Dictionary) -> void:
+	if result.get("outcome", "") == "left":
+		Sfx.play("sign_out_done")
+
+
 func _tour_life_ended(result: Dictionary) -> void:
 	if result.get("outcome", "") == "left" and _out_in_a_world():
 		_tour_event("banked")
@@ -3348,6 +3356,7 @@ func _reconnected_notice() -> String:
 ## the world; a finished sign-out goes back to the lobby.
 func _on_online_finished(result: Dictionary) -> void:
 	_tour_life_ended(result)
+	_sign_out_sound(result)
 	_safety_net_news(result)
 	# A finished contract buzzes the phone with what it paid.
 	var finished: Array = result.get("contracts_finished", [])

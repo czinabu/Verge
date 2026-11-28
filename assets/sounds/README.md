@@ -1,6 +1,6 @@
 # Recorded sounds
 
-(The world's footsteps, engines, cold wind and music are CC0 and live in
+(The world's footsteps, engines, combat, looting and screen sounds, cold wind and music are CC0 and live in
 `world/`, see `assets/LICENSES.md`. This page is about the Sonniss clips.)
 
 Clips cut from the Sonniss #GameAudioGDC 2026 bundle (royalty-free, commercial
