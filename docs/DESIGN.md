@@ -648,7 +648,8 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   near 270 m tall, its legs arching over its back, striding round 750 m out
   with a searchlight sweeping ahead and smoke off its vents, each footfall
   heard after its delay; a capital ship riding at anchor 400 m up over the
-  west; and from it a wing of dropships every 75 s (more the hotter the
+  west, ribbed and turreted with rows of lit ports down its decks; and
+  from it a wing of dropships every 75 s (more the hotter the
   war) diving over where the fighting is (`war_centre`) and away. Flak in
   the sky (`worlds/ashfront/skyfire.gd`, view only): guns past the rim
   hosing tracer up into the smoke, more of them firing the hotter the war,
@@ -741,8 +742,9 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   slope under each breach and fallen plate lies all along the wall's foot.
   In front of each battle shelf it is broken down to low stubs and gaps,
   so the far war shows through. Built once from Quaternius's Megakit
-  pieces scaled up five times and plain boxes, dressed in the game's own
-  dark metal, merged into one mesh a side: at most sixteen draws, and
+  pieces scaled up five times and plain boxes, in the kit's own panel
+  textures tinted to the ash, merged into one mesh a side: one draw a
+  material, a few a side, and
   nothing a frame but the breaches' smoke. View only: no collision, none
   on a server, and no piece of the wall reaches in over the rim's slope.
 - **Thick air even when quiet (Caleb's call, after Helldivers and Ready

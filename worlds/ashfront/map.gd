@@ -171,6 +171,15 @@ const FORGE_TOWER := Vector2(3.0, 34.0)
 ## The furnace mouth in each face of the plinth: width, and how far up from
 ## the plinth's sunk foot its opening in the cladding goes.
 const FORGE_MOUTH := Vector2(2.8, 6.0)
+## The supply piles' kit models and the box each stands in (m, its foot at
+## the bottom): long sides along the pile.
+const CLUTTER := {
+	"Prop_Crate_Large": Vector3(3.46, 1.5, 1.5),
+	"Prop_Crate_Tarp_Large": Vector3(3.22, 1.56, 1.72),
+	"Prop_Crate_Tarp": Vector3(1.72, 1.56, 1.72),
+	"Prop_Crate": Vector3(1.56, 1.5, 1.5),
+	"Prop_Barrel1": Vector3(0.72, 1.11, 0.64),
+}
 ## A dropship wreck's engine, before its `big`.
 const WRECK_ENGINE := Vector3(1.3, 1.3, 2.6)
 ## The old front: which trench lines face across no man's land, so sandbags
@@ -266,6 +275,17 @@ var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
 ## Dressing has its own generator so art never shifts the gameplay layout.
 var _art_rng := RandomNumberGenerator.new()
+## Kit trim keys swapped for their rusted set, for a rusty box.
+const RUSTED := {"t1": "t1_rust", "t2": "t2_rust", "t3": "t3_rust"}
+## The crashed carrier's hull, fin and wing boxes (`_boxes_since`), for the
+## dressing to plate.
+var _carrier_boxes := []
+## Supply pile pieces, [kit model, transform at its foot], for the dressing.
+var _clutter := []
+## The relay mast on Signal Hill, drawn as a lattice tower by the dressing.
+var _mast: StaticBody3D
+## Every length of wall `_add_wall` built, for the dressing to plate.
+var _walls: Array[StaticBody3D] = []
 var _noise := FastNoiseLite.new()
 ## Flat ground: { at: Vector2, radius, height }.
 var _pads: Array[Dictionary] = []
@@ -903,8 +923,9 @@ func _build_forge(at: Vector2) -> void:
 func _build_hill(at: Vector2) -> void:
 	_add_building(at + Vector2(-6, -4), Vector3(8.0, 4.0, 6.0), true)
 	_add_building(at + Vector2(8, 6), Vector3(5.0, 3.0, 5.0), false)
-	# The mast.
+	# The mast: a plain box to stand against, drawn as a lattice tower.
 	_add_building(at + Vector2(7, -9), Vector3(1.6, 26.0, 1.6), false)
+	_mast = nav_region.get_child(nav_region.get_child_count() - 1)
 	for i in 5:
 		var spot := at + Vector2.from_angle(TAU * i / 5.0 + 0.3) * 19.0
 		_add_wall(_ground(spot), Vector3(6.0, 1.3, 1.0), -Vector2.from_angle(TAU * i / 5.0 + 0.3).angle() + PI * 0.5)
@@ -939,6 +960,7 @@ func _build_breach(at: Vector2) -> void:
 ## The broken hull of something that fell out of the sky. Its upper decks
 ## count as rooftops.
 func _build_carrier(at: Vector2) -> void:
+	var first := nav_region.get_child_count()
 	var yaw := 0.5
 	var along := Vector2(sin(yaw), cos(yaw))
 	for i in 3:
@@ -958,6 +980,7 @@ func _build_carrier(at: Vector2) -> void:
 	# A wing, torn off and dug into the ground: a ramp onto the hull.
 	var wing := _box(Vector3(7.0, 0.6, 20.0), _ground(at - along.orthogonal() * 30.0) + Vector3(0, 2.6, 0), HULL_RUST)
 	wing.rotation = Vector3(0.28, yaw + PI * 0.5, 0.0)
+	_carrier_boxes = _boxes_since(first)
 	_add_marker("spawn_cache", _open(at + along.orthogonal() * 12.0))
 	_add_cover(_ground(at + along.orthogonal() * 14.0 + along * 6.0))
 
@@ -1101,6 +1124,7 @@ func _add_building(at: Vector2, size: Vector3, lootable: bool) -> void:
 func _add_wall(base: Vector3, size: Vector3, yaw: float) -> void:
 	var body := _box(size + Vector3(0, 1.0, 0), base + Vector3(0, size.y * 0.5 - 0.5, 0), COVER_CONCRETE)
 	body.rotation.y = yaw
+	_walls.append(body)
 
 
 ## A barricade facing the middle of the map: a short bowed line of jersey
@@ -1172,9 +1196,89 @@ func _build_field_kit() -> void:
 			var file: String = ["AC.glb", "AC_Side.glb", "AC_Stacked.glb", "Antenna_1.glb", "Antenna_2.glb", "Tank.glb"][roofs.randi() % 6]
 			var at := top + Vector3(roofs.randf_range(-0.35, 0.35) * size.x, 0, roofs.randf_range(-0.35, 0.35) * size.z)
 			SolidProp.place(nav_region, file, 3.2 if file == "Antenna_1.glb" else 1.5, at, roofs.randi() % 4 * PI / 2.0)
+	_add_clutter()
+
+
+## Supply piles: crates, tarped crates and barrels stacked behind each
+## army's tents and about the strongpoints, so the places look used. Solid
+## (a box cut to each piece, under the navigation region) and placed from
+## the layout alone with their own random numbers, so nothing else moves;
+## the dressing draws the kit models over the boxes (`_dress_clutter`).
+func _add_clutter() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 37
+	var piles: Array[Array] = []
+	for army: String in ARMIES:
+		var muster: Vector2 = ARMIES[army]["muster"]
+		var inward := -muster.normalized()
+		for k in [-1, 0, 1]:
+			piles.append([muster - inward * 15.0 + inward.orthogonal() * k * 10.0, inward.orthogonal()])
+	for site: Dictionary in SITES:
+		if site["kind"] == "foundry":
+			continue
+		var at: Vector2 = site["at"]
+		for n in 2:
+			var dir := Vector2.from_angle(rng.randf_range(0.0, TAU))
+			piles.append([at + dir * float(site["radius"]) * rng.randf_range(0.45, 0.7), dir.orthogonal()])
+	for pile: Array in piles:
+		var spot: Vector2 = pile[0]
+		if not _clutter_clear(spot, 4.0):
+			continue
+		var along: Vector2 = pile[1]
+		# The kit lays a crate's long side along its x.
+		var yaw := atan2(-along.y, along.x)
+		var x := -2.5
+		for i in rng.randi_range(2, 3):
+			var file: String = CLUTTER.keys()[rng.randi() % 4]
+			var size: Vector3 = CLUTTER[file]
+			# The third piece goes behind the first two, so a pile is a
+			# heap, not a wall.
+			var back := 0.0
+			if i == 2:
+				x = -2.0
+				back = 1.9
+			var place := spot + along * (x + size.x * 0.5) + along.orthogonal() * back
+			_add_clutter_piece(file, terrain.on_ground(place.x, place.y) + Vector3(0, -0.05, 0), yaw + rng.randf_range(-0.12, 0.12))
+			# A small crate stacked on a long one now and then.
+			if size.x > 3.0 and rng.randf() < 0.5:
+				_add_clutter_piece("Prop_Crate", terrain.on_ground(place.x, place.y) + Vector3(0, size.y - 0.05, 0), yaw + rng.randf_range(-0.3, 0.3))
+			x += size.x + 0.15
+		for b in rng.randi_range(0, 2):
+			var by := spot + along * (x + 0.5 + b * 0.8) + along.orthogonal() * rng.randf_range(-0.4, 0.4)
+			_add_clutter_piece("Prop_Barrel1", terrain.on_ground(by.x, by.y), rng.randf_range(0.0, TAU))
+
+
+func _add_clutter_piece(file: String, at: Vector3, yaw: float) -> void:
+	var size: Vector3 = CLUTTER[file]
+	var xform := Transform3D(Basis(Vector3.UP, yaw), at)
+	SolidProp.box(nav_region, size, xform * Transform3D(Basis.IDENTITY, Vector3(0, size.y * 0.5, 0)))
+	_clutter.append([file, xform])
+
+
+## Clear for a supply pile: on the field, off the roads, the Works and the
+## trenches, and nothing solid or marked within reach. Reserved open ground
+## (`_pads`) is not asked: a camp's own pad is where its stores belong.
+func _clutter_clear(at: Vector2, reach: float) -> bool:
+	if maxf(absf(at.x), absf(at.y)) > FIELD - 20.0 or _in_works(at, reach):
+		return false
+	if _road_distance(at) < reach + ROAD_CLEAR:
+		return false
+	for line in _trenches:
+		for i in line.size() - 1:
+			if at.distance_to(Geometry2D.get_closest_point_to_segment(at, line[i], line[i + 1])) < reach + 5.0:
+				return false
+	for solid in _solids:
+		if at.distance_to(solid["at"]) < float(solid["reach"]) + reach:
+			return false
+	for child in get_children():
+		var marker := child as Marker3D
+		if marker != null and at.distance_to(Vector2(marker.position.x, marker.position.z)) < reach + 2.0:
+			return false
+	return true
 
 
 func _add_wreck(at: Vector2, kind: int, yaw: float, big: float) -> void:
+	var first := nav_region.get_child_count()
 	var base := _ground(at)
 	var turn := Basis(Vector3.UP, yaw)
 	var size := Vector3.ZERO
@@ -1237,8 +1341,25 @@ func _add_wreck(at: Vector2, kind: int, yaw: float, big: float) -> void:
 			fin.rotation = Vector3(-0.05, yaw + 0.12, 0.0)
 			for engine: Transform3D in _wreck_engines(base, yaw, size, big):
 				SolidProp.box(nav_region, WRECK_ENGINE * big, engine)
-	_wrecks.append({"at": base, "size": size, "burning": _rng.randf() < 0.4, "kind": kind, "yaw": yaw, "big": big})
+	_wrecks.append({"at": base, "size": size, "burning": _rng.randf() < 0.4, "kind": kind, "yaw": yaw, "big": big, "boxes": _boxes_since(first)})
 	_cover_spots.append(_ground(at + Vector2.from_angle(yaw) * (size.x * 0.5 + 2.0)))
+
+
+## The plain boxes `_box` built under the navigation region since it had
+## `first` children: [size, transform, rusty, its mesh] each, for the
+## dressing to clad.
+func _boxes_since(first: int) -> Array:
+	var found := []
+	for k in range(first, nav_region.get_child_count()):
+		var body := nav_region.get_child(k) as StaticBody3D
+		if body == null or body.get_child_count() < 2:
+			continue
+		var shown := body.get_child(1) as MeshInstance3D
+		if shown == null or not shown.mesh is BoxMesh:
+			continue
+		var box := shown.mesh as BoxMesh
+		found.append([box.size, body.transform, box.material == HULL_RUST, shown])
+	return found
 
 
 ## Where a dropship wreck's two engines hang off its broken tail.
@@ -1692,6 +1813,8 @@ func _dress() -> void:
 	_dress_forge(art)
 	_dress_wrecks(art)
 	_dress_cover(art)
+	_dress_walls(art)
+	_dress_clutter(art)
 	_dress_cracks(art)
 	_dress_roads(art)
 	_dress_outposts(art)
@@ -2147,11 +2270,10 @@ func _dress_forge(art: Node3D) -> void:
 	var clad_rng := RandomNumberGenerator.new()
 	clad_rng.seed = LAYOUT_SEED + 23
 	KIT_DRESS.forge(kit, base, FORGE_TIERS, FORGE_TOWER, FORGE_MOUTH, clad_rng)
-	art.add_child(kit.node("ForgeClad", {
-		"plate": Look.surface("metal", {"tint": Color(0.9, 0.8, 0.7), "grime": 1.0, "scale": 0.08}),
-		"dark": Look.surface("metal", {"tint": Color(0.46, 0.42, 0.39), "grime": 1.0, "scale": 0.08}),
-		"glow": Look.trim("orange"),
-	}, ["plate", "dark", "glow"]))
+	var forge_looks := KitMesh.trims(Color(0.66, 0.58, 0.52))
+	forge_looks["dark"] = Look.surface("metal", {"tint": Color(0.46, 0.42, 0.39), "grime": 1.0, "scale": 0.08})
+	forge_looks["glow"] = Look.trim("orange")
+	art.add_child(kit.node("ForgeClad", forge_looks, ["t1", "t2", "t3", "dark", "glow"]))
 	art.add_child(_slab(Vector3(plinth.x + 0.64, 0.7, plinth.x + 0.64), base + Vector3(0, plinth.y - 1.6, 0), Look.trim("hazard")))
 	for k in 4:
 		var face := Vector3.FORWARD.rotated(Vector3.UP, k * PI * 0.5)
@@ -2298,6 +2420,35 @@ func _slab(size: Vector3, at: Vector3, material: Material, shadow := false) -> M
 ## of a kind: a tank's dead teal running light along its hull, a strider's
 ## cockpit slit, a dropship's hazard-striped fin and the furrow it ploughed.
 func _dress_wrecks(art: Node3D) -> void:
+	# Every wreck's hull clad in kit plating, all in one mesh.
+	var kit := KitMesh.new()
+	var clad_rng := RandomNumberGenerator.new()
+	clad_rng.seed = LAYOUT_SEED + 29
+	for wreck in _wrecks:
+		var boxes: Array = wreck.get("boxes", [])
+		if int(wreck.get("kind", -1)) == 0 and not boxes.is_empty():
+			# A tank is the real thing: the boxes stay its collision, drawn
+			# as a burnt-out tank model sat the way the hull settled.
+			for part: Array in boxes:
+				(part[3] as MeshInstance3D).visible = false
+			var hull: Transform3D = boxes[0][1]
+			var big: float = wreck["big"]
+			var tank := Look.prop("Wreck_Tank.glb", 8.8 * big, 1.0)
+			tank.transform = Transform3D(hull.basis.orthonormalized() * Basis(Vector3.UP, PI * 0.5), Vector3(hull.origin.x, float(wreck["at"].y) - 0.3, hull.origin.z))
+			art.add_child(tank)
+			continue
+		for part: Array in boxes:
+			KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, [], RUSTED if part[2] else {})
+	# The carrier: its decks plated, and its broken hull's ports still lit
+	# by the fires inside.
+	for part: Array in _carrier_boxes:
+		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
+	if not kit.is_empty():
+		var looks := KitMesh.trims(Color(0.7, 0.64, 0.58))
+		looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
+		looks["dark"] = Look.surface("metal", {"tint": Color(0.3, 0.28, 0.27), "grime": 1.0, "scale": 0.1})
+		looks["glow"] = Look.trim("orange")
+		art.add_child(kit.node("WreckClad", looks))
 	var furrows: Array[PackedVector2Array] = []
 	for wreck in _wrecks:
 		if not wreck.has("kind"):
@@ -2308,11 +2459,6 @@ func _dress_wrecks(art: Node3D) -> void:
 		var size: Vector3 = wreck["size"]
 		var turn := Basis(Vector3.UP, yaw)
 		match int(wreck["kind"]):
-			0:
-				for side: float in [-1.0, 1.0]:
-					var light := _slab(Vector3(0.08, 0.12, size.z * 0.7), base + turn * Vector3(side * (size.x * 0.5 + 0.03), size.y * 0.55, 0), Look.trim("teal"))
-					light.rotation.y = yaw
-					art.add_child(light)
 			1:
 				var slit := _slab(Vector3(size.x * 0.6, 0.25, 0.08), Vector3.ZERO, Look.trim("teal"))
 				slit.transform = Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.38)),
@@ -2338,6 +2484,57 @@ func _dress_wrecks(art: Node3D) -> void:
 				var from := Vector2(base.x, base.z) + behind * size.z * 0.5
 				furrows.append(PackedVector2Array([from, from + behind * size.z * 1.6]))
 	_ground_strips(art, furrows, 2.2, Look.trim("scorch"), 0.04)
+
+
+## Every wall (outposts, camps, the breach line, the hill's ring, the drop
+## points' cover) and every steel plate faced in kit wall panels, all in
+## one mesh, the walls' tops decked where they are thick enough.
+func _dress_walls(art: Node3D) -> void:
+	var kit := KitMesh.new()
+	var clad_rng := RandomNumberGenerator.new()
+	clad_rng.seed = LAYOUT_SEED + 31
+	for body in _walls:
+		var size: Vector3 = ((body.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
+		KIT_DRESS.clad_box(kit, body.transform, size, clad_rng, KIT_DRESS.SHORT_PANELS.slice(0, 3), [], {}, 2.0)
+	for piece in _cover_pieces:
+		if piece.get_meta("cover", "") != "plate":
+			continue
+		var size: Vector3 = ((piece.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
+		KIT_DRESS.clad_box(kit, piece.transform, size, clad_rng, [KIT_DRESS.SHORT_PANELS[3]], [], RUSTED, 1.0)
+	# The relay mast: a lattice of pipe-bundle columns up its box, a red
+	# lamp on top.
+	if _mast != null:
+		var shown := _mast.get_child(1) as MeshInstance3D
+		var size: Vector3 = (shown.mesh as BoxMesh).size
+		shown.visible = false
+		var levels := 5
+		var rise := size.y / levels
+		var foot := _mast.position - Vector3(0, size.y * 0.5, 0)
+		for level in levels:
+			var across := size.x / 0.88
+			kit.add("Column_Pipes", Transform3D(Basis(Vector3.UP, level * PI * 0.5).scaled_local(Vector3(across, rise / 5.0, across)), foot + Vector3(0, level * rise, 0)))
+		kit.add_box("beacon", Vector3(0.6, 0.6, 0.6), Transform3D(Basis.IDENTITY, foot + Vector3(0, size.y + 0.3, 0)))
+	if kit.is_empty():
+		return
+	var looks := KitMesh.trims(Color(0.72, 0.66, 0.6))
+	looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
+	looks["beacon"] = Look.trim("beacon")
+	art.add_child(kit.node("WallClad", looks))
+
+
+## The supply piles drawn as the kit's crates and barrels in its own prop
+## textures, over the boxes `_add_clutter` stood them in, all in one mesh.
+func _dress_clutter(art: Node3D) -> void:
+	var kit := KitMesh.new()
+	for piece: Array in _clutter:
+		kit.add("" + piece[0], piece[1])
+	if kit.is_empty():
+		return
+	var looks := KitMesh.prop_trims(Color(0.72, 0.64, 0.55))
+	looks.merge(KitMesh.trims(Color(0.7, 0.64, 0.58)))
+	looks["glow"] = Look.trim("orange")
+	looks["dark"] = Look.surface("metal", {"tint": Color(0.3, 0.28, 0.27), "grime": 1.0, "scale": 0.1})
+	art.add_child(kit.node("ClutterClad", looks, [], true))
 
 
 ## Each barricade piece drawn over its plain box: a jersey barrier's sloped
@@ -2573,12 +2770,16 @@ func _dress_horizon(art: Node3D) -> void:
 	var at := func(angle_deg: float, reach: float, up := 0.0) -> Vector3:
 		var a := deg_to_rad(angle_deg)
 		return Vector3(cos(a) * reach, floor_y + up, sin(a) * reach)
-	var put := func(size: Vector3, xform: Transform3D, material: Material = hulk) -> void:
-		var node := _slab(size, Vector3.ZERO, material)
-		node.transform = xform
-		art.add_child(node)
 	# The ruined city's blocks still have a little life in them.
 	var city := Look.trim("distant_lit")
+	# Every block of the skyline is gathered into one mesh, a draw for the
+	# dark hulks and one for the lit city.
+	var sky := KitMesh.new()
+	var put := func(size: Vector3, xform: Transform3D, material: Material = hulk) -> void:
+		sky.add_box("city" if material == city else "hulk", size, xform)
+	# Roofline detail has its own RNG, so it never shifts the rest.
+	var roof_rng := RandomNumberGenerator.new()
+	roof_rng.seed = LAYOUT_SEED + 41
 	# The capital ship, broadside to the field: nose buried in the west,
 	# hull rising away to the east.
 	var ship_at: Vector3 = at.call(-95.0, 490.0)
@@ -2588,6 +2789,11 @@ func _dress_horizon(art: Node3D) -> void:
 	put.call(Vector3(22, 36, 34), ship * Transform3D(Basis.IDENTITY, Vector3(0, 30, 95)))
 	for side: float in [-1.0, 1.0]:
 		put.call(Vector3(18, 18, 30), ship * Transform3D(Basis.IDENTITY, Vector3(side * 16, -4, 160)))
+	# Its hull's armour ribs, some torn half away, and a snapped mast.
+	for i in 8:
+		var torn := 0.5 if i % 3 == 1 else 1.0
+		put.call(Vector3(50, 44 * torn, 10), ship * Transform3D(Basis.IDENTITY, Vector3(0, 22 * (1.0 - torn), -120 + i * 34)))
+	put.call(Vector3(3, 46, 3), ship * Transform3D(Basis(Vector3.BACK, 0.5), Vector3(4, 70, 90)))
 	art.add_child(_plume(ship * Vector3(0, 12, 120), 10.0))
 	# Smokestacks, four to an army, behind each muster, joined by a hall.
 	for angle: float in [184.0, -4.0]:
@@ -2597,17 +2803,14 @@ func _dress_horizon(art: Node3D) -> void:
 		for n in 4:
 			var height: float = [150.0, 120.0, 135.0, 105.0][n]
 			var stack: Vector3 = hall_at + face * Vector3(0, 0, (n - 1.5) * 30.0)
-			var node := MeshInstance3D.new()
 			var tube := CylinderMesh.new()
 			tube.top_radius = 4.5
 			tube.bottom_radius = 6.5
 			tube.height = height
 			tube.radial_segments = 8
-			tube.material = hulk
-			node.mesh = tube
-			node.position = stack + Vector3(0, height * 0.5, 0)
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			art.add_child(node)
+			sky.add_mesh("hulk", tube, 0, Transform3D(Basis.IDENTITY, stack + Vector3(0, height * 0.5, 0)))
+			# A walkway ring near the top.
+			put.call(Vector3(16, 2.5, 16), Transform3D(Basis.IDENTITY, stack + Vector3(0, height - 14.0, 0)))
 			if n % 2 == 0:
 				art.add_child(_plume(stack + Vector3(0, height, 0), 4.0))
 	# The megabridge: two pylons, half the deck still up, half fallen.
@@ -2658,6 +2861,21 @@ func _dress_horizon(art: Node3D) -> void:
 				var side := _art_rng.randf_range(-0.3, 0.3) * width
 				var storey := _art_rng.randf_range(10.0, 26.0)
 				put.call(Vector3(width * 0.35, storey, width * 0.5), Transform3D(face, block_at + face * Vector3(side, (height + storey) * 0.5, 0)), city)
+			# A roofline that is not flat: tanks, plant, aerials and a
+			# shelled edge's slabs hanging off.
+			for n in roof_rng.randi_range(2, 4):
+				var spot := Vector3(roof_rng.randf_range(-0.4, 0.4) * width, height * 0.5, roof_rng.randf_range(-0.3, 0.3) * width)
+				match roof_rng.randi() % 4:
+					0:
+						put.call(Vector3(5, 6, 5), Transform3D(face, block_at + face * (spot + Vector3(0, 3, 0))))
+					1:
+						put.call(Vector3(width * 0.2, 4, width * 0.15), Transform3D(face, block_at + face * (spot + Vector3(0, 2, 0))))
+					2:
+						var tall := roof_rng.randf_range(10.0, 26.0)
+						put.call(Vector3(1.2, tall, 1.2), Transform3D(face, block_at + face * (spot + Vector3(0, tall * 0.5, 0))))
+					_:
+						var tilt := Basis(Vector3.BACK, roof_rng.randf_range(0.4, 0.9) * signf(spot.x + 0.01))
+						put.call(Vector3(width * 0.3, 2.5, width * 0.4), Transform3D(face * tilt, block_at + face * (spot + Vector3(0, -1, 0))), city)
 		angle += _art_rng.randf_range(7.0, 11.0)
 	# Smoke off the battle shelves, one column each, where their fights are.
 	var flats := shelf_flats()
@@ -2667,6 +2885,7 @@ func _dress_horizon(art: Node3D) -> void:
 		var flat: Vector2 = flats[_art_rng.randi() % flats.size()]
 		var spot := out * (flat.x + flat.y) * 0.5 + Vector2(-out.y, out.x) * _art_rng.randf_range(lateral.x + 30.0, lateral.y - 30.0)
 		art.add_child(_plume(Vector3(spot.x, scenery_height(spot.x, spot.y), spot.y), 6.0))
+	art.add_child(sky.node("Skyline", {"hulk": hulk, "city": city}, ["hulk", "city"]))
 
 
 ## A tall smoke plume for the skyline: the fire smoke, scaled up to be read

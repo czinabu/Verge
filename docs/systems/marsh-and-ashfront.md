@@ -140,9 +140,40 @@ date in the same PR.
   The field's greybox landmarks are clad in the same kit
   (`worlds/ashfront/kit_dress.gd`, called from the map's dressing): the
   map's plain boxes stay the collision, and the kit pieces are laid over
-  their faces, merged into one `KitMesh` node a landmark. A piece may
+  their faces, merged into one `KitMesh` node a landmark. Kit pieces keep
+  their UVs and wear the kit's own trim sheets (`Look.kit_trim`,
+  `KitMesh.trims`, the "t1" to "t3" keys), tinted per landmark; plain
+  boxes in the same mesh use `Look.surface`. The rim fort carries
+  `walk_through` (it stands past the edge walls). A piece may
   stand out from the box under it by at most `SKIN` (0.3 m, inside the
   collision check's own skin), so nothing you can see is a ghost: wall
   panels only from `FLAT_PANELS`, posts set into the corners, and
   anything deeper needs a solid of its own in the gameplay pass. Cladding
-  draws from its own RNG. Check with `--kit-only`.
+  draws from its own RNG. Wrecks keep the boxes `_add_wreck` builds as
+  their collision (`_boxes_since` records them for the dressing): a tank is
+  drawn as the tank wreck model with its boxes hidden, the other kinds
+  have their boxes plated (`clad_box`, `HULL_PANELS`). Check with
+  `--kit-only` (`--kit-only wreck` for the wrecks, one of each kind up
+  close). Every wall `_add_wall` builds and every steel plate is faced
+  in short kit panels (`_dress_walls`, `SHORT_PANELS`); the relay mast on
+  Signal Hill is a box drawn as a lattice of pipe columns (`_mast`).
+  Supply piles (the kit's crates, tarped crates and barrels, `CLUTTER`)
+  are placed in the gameplay pass with their own seed (`_add_clutter`,
+  after everything else, asking nothing of `_pads`), each standing in a
+  `SolidProp.box` cut to it, and drawn by `_dress_clutter` in the kit's
+  prop textures (`KitMesh.prop_trims`).
+  The giants (`giants.gd`) gather each moving part's hull (the body,
+  head, each hip, knee and foot, the capital ship, each dropship) into
+  one `KitMesh` node named "Hull" (`_merge_hulls`): the big boxes that
+  give the shape, broken up by `_plated` (armour ribs proud of the top
+  and flanks, machinery blocks on the back, rows of lit ports), kit pipe
+  columns and vents, turrets, aerials and engine bells, from their own
+  RNG. All of it is far silhouette in the skyline's hand-hazed shading:
+  hull in `Look.trim("distant_relief")` (faintly lit by how a face
+  turns, so ribs and plates read), ports and engines in
+  `"distant_window"`. Lights and the eye stay nodes of their own, so
+  the weather and the fade still reach them. The skyline past the rim
+  (`_dress_horizon`) is one `KitMesh` node too ("Skyline", a surface for
+  the dark hulks and one for the lit city), its blocks given a broken
+  roofline (tanks, plant, aerials, hanging slabs) from their own seed.
+  Check with `--kit-only giants` and `--kit-only skyline`.
