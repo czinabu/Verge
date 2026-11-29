@@ -449,6 +449,9 @@ var _dip_speed := 0.0
 ## aim (`pitch`, `yaw`), and springs back on its own.
 var melee_kick_deg := 1.4
 var parry_kick_deg := 3.0
+## How much harder a heavy's landed blow kicks the view, per unit of
+## `MeleeWeapon.contact_weight` (a two-hander's heavy is 1.8).
+var heavy_kick_gain := 0.9
 var flinch_deg := 1.2
 ## A round's jolt to the view: this much for a 20 damage hit, and never more
 ## than the max (`bullet_flinch`).
@@ -1942,14 +1945,15 @@ func _on_blade_contact(_target: Actor, outcome: String, _at: Vector3, blade: Mel
 		"parry":
 			Sfx.play("parry", null, -4.0)
 			kick_view(Vector2(0.0, deg_to_rad(parry_kick_deg)))
-		"block":
+		"block", "clash":
 			Sfx.play("block")
 			kick_view(Vector2(side * 0.5, 0.3) * deg_to_rad(melee_kick_deg))
-		_:
-			Sfx.play("hit")
-			# The view follows through: sideways for a side cut, down for overhead.
+		"hit":
+			# The blow itself is heard from the blade (`MeleeWeapon._contact`).
+			# The view follows through: sideways for a side cut, down for
+			# overhead, harder for a heavy (`contact_weight`).
 			var down := 1.0 if blade.attack_dir == MeleeWeapon.Dir.OVERHEAD else 0.25
-			kick_view(Vector2(side, -down) * deg_to_rad(melee_kick_deg))
+			kick_view(Vector2(side, -down) * deg_to_rad(melee_kick_deg) * (1.0 + blade.contact_weight * heavy_kick_gain))
 
 
 ## A blast at `at` (a shell, `ShellView`) jolts the view, harder the

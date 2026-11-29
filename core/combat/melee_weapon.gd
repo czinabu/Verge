@@ -84,6 +84,8 @@ const CHOP_RAISED := 1.45
 ## two-hander's lands with `TWO_HAND_HITSTOP` times the pause, its weight.
 const HITSTOP := 0.06
 const TWO_HAND_HITSTOP := 1.8
+## A heavy's landed strike holds this many times as long as a light's.
+const HEAVY_HITSTOP := 1.6
 ## How long a strike met by a guard holds still, while the two blades meet
 ## at one point (`ActionPose.bind`; view only).
 const BIND_HOLD := 0.12
@@ -282,6 +284,26 @@ var two_hand_speed := 0.9
 ## Overrides the hold class's speed when above zero (the knife is lighter).
 var move_mult := 0.0
 var two_hand_stagger := 0.7
+## A one-hander's unblocked heavy staggers this long (Caleb's call, the
+## reactive melee pass): shorter than a two-hander's, but a heavy that lands
+## always rocks the foe off what they were doing.
+var one_hand_stagger := 0.35
+## The reactive melee pass (Caleb's call): every clean hit moves the foe.
+## A clean light rocks a bot back for `hit_stun` (a quiet stagger, shorter
+## than a light's own swing, so it cancels what the bot was doing without
+## locking it up); people are never stunned by a light, so a landed light
+## never locks a player (DESIGN.md "Melee duels"). Every clean hit shoves
+## the foe along the cut (`Actor.shove`): `light_shove` m/s for a light,
+## `heavy_shove` for a heavy (times `TWO_HAND_SHOVE` for a two-hander),
+## easing off over `shove_time`.
+var hit_stun := 0.2
+var light_shove := 3.0
+var heavy_shove := 6.0
+var shove_time := 0.2
+const TWO_HAND_SHOVE := 1.35
+## A body taller than this share of a person's height is not stunned by a
+## light (a walker, a giant).
+const STUN_HEIGHT_SHARE := 1.3
 var two_hand_armor_break := 0.5
 
 ## How the attacks look, from the item's stats (view only): "slash" sweeps an
@@ -371,6 +393,10 @@ var _back_shown := false
 ## The kind of the attack being shown ("light" or "heavy"), for its style.
 var _shown_kind := "light"
 var _hitstop_left := 0.0
+## How hard the last strike that reached someone was, for the views that
+## answer `contact`: 0 a light, 1 a heavy, more for a two-hander's heavy
+## (`TWO_HAND_HITSTOP`). View only.
+var contact_weight := 0.0
 ## Seconds until the weapon ability can be used again.
 var ability_left := 0.0
 ## Seconds left in a counter stance.
@@ -404,9 +430,18 @@ func move_speed_mult() -> float:
 	return two_hand_speed if is_two_handed() else one_hand_speed
 
 
-## How long an unblocked heavy staggers: the item's own, or a two-hander's.
+## How long an unblocked heavy staggers: the item's own, or its hold's.
 func heavy_stagger_now() -> float:
-	return maxf(heavy_stagger, two_hand_stagger) if is_two_handed() else heavy_stagger
+	return maxf(heavy_stagger, two_hand_stagger if is_two_handed() else one_hand_stagger)
+
+
+## How long an unblocked heavy staggers `other`: a body far bigger than a
+## person (`STUN_HEIGHT_SHARE`) shrugs off a one-hander's heavy, as before
+## the reactive pass (only the item's own `heavy_stagger` holds it).
+func heavy_stagger_on(other: Actor) -> float:
+	if not is_two_handed() and other.stand_height > Actor.BODY_HEIGHT * STUN_HEIGHT_SHARE:
+		return heavy_stagger
+	return heavy_stagger_now()
 
 
 func armor_break_now() -> float:
@@ -1369,14 +1404,14 @@ func _strike(amount: float, kind: String) -> void:
 			hit *= close_mult
 		if backstab_mult != 1.0 and is_behind(other, actor.global_position, backstab_arc_deg):
 			hit *= backstab_mult
-		_contact(other, at)
+		_contact(other, at, kind == "heavy")
 		var info := DamageInfo.make(hit, actor, "melee", at)
 		info.direction = attack_dir
 		info.guard_mult = guard_crush
 		info.armor_pierce = armor_pierce
 		if kind == "heavy":
 			info.armor_break = armor_break_now()
-		var stagger := heavy_stagger_now()
+		var stagger := heavy_stagger_on(other)
 		var foe_blade := other.get_active_weapon() as MeleeWeapon
 		var swinging := foe_blade != null and (foe_blade.is_winding_up() or foe_blade.is_charging())
 		if clashes_with(foe_blade):
@@ -1389,6 +1424,7 @@ func _strike(amount: float, kind: String) -> void:
 			continue
 		if not Combat.deal(other, info) or info.blocked or info.parried or other.is_dead:
 			continue
+		_react(other, forward, kind == "heavy")
 		if kind == "heavy" and stagger > 0.0:
 			other.stagger(stagger)
 		if swinging:
@@ -1396,19 +1432,87 @@ func _strike(amount: float, kind: String) -> void:
 			other.notice.emit("Interrupted")
 
 
+## A clean hit lands on `other`, cut along `along`: they are shoved along
+## it, and a bot is rocked off what it was doing by a light (`hit_stun`).
+## Authority only (it follows a dealt hit).
+func _react(other: Actor, along: Vector3, heavy: bool) -> void:
+	var push := heavy_shove * (TWO_HAND_SHOVE if is_two_handed() else 1.0) if heavy else light_shove
+	# A bigger body is heavier: a machine twice a person's height barely
+	# rocks (its weight goes with the cube of its height).
+	push /= pow(maxf(other.stand_height / Actor.BODY_HEIGHT, 1.0), 3.0)
+	var away := other.global_position - actor.global_position
+	away.y = 0.0
+	# Along the cut, leaning out from the attacker, so a foe at the arc's
+	# edge is pushed off it rather than into the next one.
+	var way := (along + away.normalized()) if away.length() > 0.05 else along
+	way.y = 0.0
+	if way.length() > 0.01:
+		other.shove(way.normalized() * push, shove_time)
+	if not heavy and hit_stun > 0.0 and is_stunned_by_lights(other):
+		other.stagger(hit_stun, true)
+
+
+## True when a clean light rocks `other` back (`hit_stun`): a bot with a
+## blade in hand that does not play like a person, and is not far bigger
+## than one (`STUN_HEIGHT_SHARE`). People, and bots that play like them, are
+## never held by a light; a gunner cut flinches its own way
+## (`BotBrain.melee_flinch`).
+static func is_stunned_by_lights(other: Actor) -> bool:
+	if other.is_player or not (other.get_active_weapon() is MeleeWeapon) \
+			or other.stand_height > Actor.BODY_HEIGHT * STUN_HEIGHT_SHARE:
+		return false
+	var brain := other.get_node_or_null("Brain") as BotBrain
+	return brain != null and not brain.uses_kit
+
+
 ## The strike reached `other`: guess what their guard does with it, and let
 ## the views answer now rather than after the server's word.
-func _contact(other: Actor, at: Vector3) -> void:
+func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 	var outcome := guess_outcome(other)
-	_hitstop_left = HITSTOP * (TWO_HAND_HITSTOP if is_two_handed() else 1.0) if outcome == "hit" else BIND_HOLD
+	contact_weight = (TWO_HAND_HITSTOP if is_two_handed() else 1.0) if heavy else 0.0
+	_hitstop_left = HITSTOP * (HEAVY_HITSTOP if heavy else 1.0) * (TWO_HAND_HITSTOP if is_two_handed() else 1.0) \
+			if outcome == "hit" else BIND_HOLD
 	if _air_lunge and _lunge_left > 0.0:
 		# Arrived: the lunge has done its job.
 		_lunge_left = minf(_lunge_left, 0.0001)
 	var chest := at + Vector3(0.0, Actor.BODY_HEIGHT * 0.6, 0.0)
 	contact.emit(other, outcome, chest)
+	if outcome == "hit":
+		# The blow is heard where it lands, by everyone (yours in your
+		# ears): a cut, the crunch of a heavy, or a clank on armor plates.
+		Sfx.play(impact_voice(other, contact_weight > 0.0), null if actor.is_player else chest,
+				2.0 if contact_weight > 0.0 else 0.0)
 	if actor.is_inside_tree() and outcome == "hit":
-		# A guard's spark is struck where the blades meet (`ActorSkin`).
-		Fx.burst(actor.get_parent(), chest, 0.35, Color(1.0, 0.45, 0.35))
+		# A cut's streak and sparks where it lands (a guard's spark is
+		# struck where the blades meet, `ActorSkin`).
+		var away := other.global_position - actor.global_position
+		away.y = 0.0
+		Fx.slash(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.55, 0.0) - away.normalized() * 0.3,
+				cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
+
+
+## The way the edge travels through a strike now, in the world: across
+## the body for a side cut (from the swing's side), down for one over the
+## top, straight on for a thrust. View only (`Fx.slash`).
+func cut_along() -> Vector3:
+	var forward := actor.get_aim_dir()
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length() > 0.01 else Vector3.FORWARD
+	if style_now() == "thrust":
+		return forward
+	if attack_dir == Dir.OVERHEAD:
+		return (Vector3.DOWN + forward * 0.35).normalized()
+	var right := forward.cross(Vector3.UP).normalized()
+	# A side cut sweeps from its side across and a little down.
+	return (-right * _side(attack_dir) + Vector3.DOWN * 0.3).normalized()
+
+
+## What a clean blow on `other` sounds like: "melee_heavy" for a heavy,
+## "melee_armor" for a light on someone wearing plates, else "melee_hit".
+static func impact_voice(other: Actor, heavy: bool) -> String:
+	if heavy:
+		return "melee_heavy"
+	return "melee_armor" if other.health.armor > 0.0 else "melee_hit"
 
 
 ## True when `foe_blade`'s own strike is about to land as this one does, so

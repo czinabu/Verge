@@ -1085,7 +1085,7 @@ func _check_glide_flying(p: Actor) -> void:
 	var view := Basis(Vector3.UP, p.cmd.yaw) * Vector3.FORWARD
 	before = Vector3(p.velocity.x, 0, p.velocity.z).normalized()
 	check(before.dot(view) > 0.999, "and it settles on the way you look")
-	p.cmd.pitch = 0.0
+	p.cmd.move.y = 0.0
 	# Holding a strafe key banks the glide round harder, in an arc.
 	p.cmd.move = Vector2(1, 0)
 	await frames(10)
@@ -1100,11 +1100,11 @@ func _check_glide_flying(p: Actor) -> void:
 	check(after.dot(view) > 0.999, "letting go, the wings come back onto the view")
 	await frames(30)
 	check(after.dot(Vector3(p.velocity.x, 0, p.velocity.z).normalized()) > 0.999, "and then fly straight on")
-	p.cmd.pitch = -0.6
+	p.cmd.move.y = 1.0
 	await frames(150)
 	var dived := Vector2(p.velocity.x, p.velocity.z).length()
 	check(dived > cruise * 1.3 and p.velocity.y < -8.0, "looking down dives for speed (%.1f m/s)" % dived)
-	p.cmd.pitch = 0.6
+	p.cmd.move.y = -1.0
 	var low := p.global_position.y
 	await frames(60)
 	check(p.flight.is_gliding and p.global_position.y > low + 4.0, "looking up pulls up and climbs on that speed (%.1f m)" % (p.global_position.y - low))
@@ -1112,7 +1112,7 @@ func _check_glide_flying(p: Actor) -> void:
 	var slow := Vector2(p.velocity.x, p.velocity.z).length()
 	check(slow < cruise * 0.8 and p.velocity.y < 0.0, "the climb runs out as the speed does")
 	p.cmd.move = Vector2.ZERO
-	p.cmd.pitch = 0.0
+	p.cmd.move.y = 0.0
 	p.cmd.jump = false
 
 

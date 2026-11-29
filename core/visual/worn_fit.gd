@@ -363,16 +363,7 @@ func _solid(p: Vector3) -> bool:
 ## deeper than it is wide widens it front to back. Only what is within
 ## `reach` of the axis counts (not the other leg).
 func widen(centre: Vector3, low: float, high: float, rx: float, rz: float, clear: float, reach := 0.13) -> Vector2:
-	var near := PackedVector2Array()
-	# Only this leg's side: a slim build's ankles stand nearer than `reach`,
-	# and the other leg and its armor are never round this one.
-	for p in all:
-		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
-			near.append(Vector2(p.x - centre.x, p.z - centre.z))
-	for q: Vector3 in base["legs"]:
-		var p := q * scale + shift
-		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
-			near.append(Vector2(p.x - centre.x, p.z - centre.z))
+	var near := _near_axis(centre, low, high, reach)
 	var s := Vector2.ONE
 	for pass_i in 8:
 		var moved := false
@@ -392,6 +383,49 @@ func widen(centre: Vector3, low: float, high: float, rx: float, rz: float, clear
 		if not moved:
 			break
 	return s
+
+
+## The middle of what stands round an upright axis through `centre`, from
+## `low` to `high` and within `reach` of it (a leg and anything on it), as
+## an offset across and front to back from the axis: where a ring round it
+## is centred to sit close all round (a boot's cuff, `widen`).
+func middle_round(centre: Vector3, low: float, high: float, reach := 0.13) -> Vector2:
+	var near := _near_axis(centre, low, high, reach)
+	if near.is_empty():
+		return Vector2.ZERO
+	var lo := near[0]
+	var hi := near[0]
+	for d in near:
+		lo = Vector2(minf(lo.x, d.x), minf(lo.y, d.y))
+		hi = Vector2(maxf(hi.x, d.x), maxf(hi.y, d.y))
+	return (lo + hi) * 0.5
+
+
+## How far back (+Z) of an upright axis through `centre` anything reaches
+## from `low` to `high` up, within `reach` of it: where a piece hung behind
+## a leg (a boot's heel thruster) must stand behind.
+func back_of(centre: Vector3, low: float, high: float, reach := 0.13) -> float:
+	var back := 0.0
+	for d in _near_axis(centre, low, high, reach):
+		back = maxf(back, d.y)
+	return back
+
+
+## Everything (the outside and the legs) from `low` to `high` up and within
+## `reach` of an upright axis through `centre`, as offsets from the axis
+## across and front to back.
+func _near_axis(centre: Vector3, low: float, high: float, reach: float) -> PackedVector2Array:
+	var near := PackedVector2Array()
+	# Only this leg's side: a slim build's ankles stand nearer than `reach`,
+	# and the other leg and its armor are never round this one.
+	for p in all:
+		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
+			near.append(Vector2(p.x - centre.x, p.z - centre.z))
+	for q: Vector3 in base["legs"]:
+		var p := q * scale + shift
+		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
+			near.append(Vector2(p.x - centre.x, p.z - centre.z))
+	return near
 
 
 ## Where a ray toward `to` from `dist` beyond it, coming in along `-dir`,
