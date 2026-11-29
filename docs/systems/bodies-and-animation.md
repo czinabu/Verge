@@ -203,7 +203,11 @@ date in the same PR.
   starter clothes and owns under the same outfit ids (`Human.outfit_id`),
   so an outfit bought on one body is worn on the other, and a world's
   crowd pool named for "m" or "f" is drawn on both bodies of the pair
-  (`Human.random`). A new build needs its body built, its suit baked
+  (`Human.random`). Every body is free to every player from the start
+  (Caleb's call): a body is who the player is, not gear, and all four
+  stand on the same capsule and hitbox, so `Human.player_look` never
+  takes a build away; what is earned is what goes on it (outfits, armor
+  paints, thruster trails). A new build needs its body built, its suit baked
   (`tools/suit_shape`), its body measured (`tools/body_fit`) and a line in
   `Human.BUILDS`, `BUILD_NAMES`, `OUTFITS`, `STARTER` and `HAIR`. All
   four are built offline by `tools/human_rig` (see the top of

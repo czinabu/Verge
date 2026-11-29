@@ -35,6 +35,9 @@ static func run(t: Node) -> void:
 	var kept := Human.sanitize({"build": "rf", "head": "Punk", "body": "Worker", "style": "bob"})
 	t.check(kept["build"] == "rf" and kept["head"] == "Punk" and kept["body"] == "Worker" and kept["style"] == "bob",
 			"a Regular look survives cleaning")
+	# Every body is free (Caleb's call): owning nothing never takes one away.
+	t.check(Human.BUILDS.all(func(b: String) -> bool: return Human.player_look({"build": b}, [])["build"] == b),
+			"every body is free to every player")
 	var locked := Human.player_look({"build": "rm", "head": "King"}, [])
 	t.check(locked["build"] == "rm" and locked["head"] in Human.STARTER["rm"], "and still needs its outfits owned")
 	t.check(Human.player_look({"build": "rm", "head": "King"}, ["m_King"])["head"] == "King",
