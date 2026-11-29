@@ -38,6 +38,8 @@ var _notice_left := 0.0
 ## The aiming mark in the middle of the screen (`core/ui/crosshair.gd`), as
 ## in a raid, so the range reads the same.
 var crosshair: Control
+## The held breath behind a swaying scope, as in the raid (`Hud.BreathGauge`).
+var breath_gauge: Hud.BreathGauge
 
 
 func setup(p_base: HomeBase, p_controller: PlayerController = null) -> void:
@@ -59,6 +61,11 @@ func _ready() -> void:
 	crosshair.name = "Crosshair"
 	root.add_child(crosshair)
 	_place(crosshair, 0.5, 0.5, Vector2(-60, -60), Vector2(120, 120))
+	breath_gauge = Hud.BreathGauge.new()
+	breath_gauge.name = "BreathGauge"
+	breath_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(breath_gauge)
+	_place(breath_gauge, 0.5, 0.5, Vector2(-40, 22), Vector2(80, 14))
 	_prompt = _label(root, "", 20, Color.WHITE)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_prompt, 0.5, 0.5, Vector2(-350, 40), Vector2(700, 30))
@@ -120,6 +127,8 @@ func _process(delta: float) -> void:
 	if crosshair:
 		crosshair.set("actor", base.player)
 		crosshair.set("controller", controller)
+	if breath_gauge:
+		breath_gauge.controller = controller
 	if _notice_left > 0.0:
 		_notice_left -= delta
 		if _notice_left <= 0.0:

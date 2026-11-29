@@ -445,9 +445,13 @@ var return_time := 0.2
 ## Far from the camera a body is posed less often: past each of these
 ## distances (metres, scaled by the camera's zoom so a scope brings detail
 ## back) its animation, legs and arm take one longer step every
-## `detail_steps` frames instead of one each frame. View only.
-var detail_ranges: Array[float] = [35.0, 80.0, 160.0]
-var detail_steps: Array[int] = [1, 2, 3, 5]
+## `detail_steps` frames instead of one each frame. View only. A person
+## 60 m off is about 20 pixels tall on a 1080p screen, 120 m off about 10
+## and 200 m off about 6, so a pose a few frames old there never shows,
+## and those far bodies are most of a big battle's (posing one costs about
+## 0.2 ms of processor time with its arm and legs).
+var detail_ranges: Array[float] = [30.0, 60.0, 120.0, 200.0]
+var detail_steps: Array[int] = [1, 2, 4, 8, 12]
 ## The field of view the ranges are for. A narrower view counts as closer.
 var detail_fov := 80.0
 ## A body the camera does not frame, past the first range, is posed this
@@ -455,7 +459,7 @@ var detail_fov := 80.0
 ## keeps the first step, so a body at the frame's edge never flips its
 ## animation between running by itself and by hand). It is posed at once
 ## when it comes into frame. View only.
-var offscreen_step := 8
+var offscreen_step := 12
 
 var look: Node
 var actor: Actor
@@ -4033,10 +4037,7 @@ func _update_beam(delta: float) -> void:
 		# judged along the aim from the eyes.
 		drawn_from = _arm_muzzle.global_position
 	if is_inside_tree():
-		var query := PhysicsRayQueryParameters3D.create(from, from + dir * reach,
-				Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-		query.exclude = [actor.get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		var hit := Combat.sweep(actor, from, from + dir * reach, actor)
 		if not hit.is_empty():
 			reach = from.distance_to(hit.position)
 	var width := lerpf(0.012, 0.035, held)

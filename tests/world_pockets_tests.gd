@@ -65,7 +65,7 @@ static func _layout(t: Node, world: WorldDef) -> void:
 static func _budgets(t: Node) -> void:
 	var kept := Raid.enemy_cap
 	Raid.enemy_cap = 8
-	for plan: Array in [["ashfront", 16], ["dunes", 12]]:
+	for plan: Array in [["ashfront", 24], ["dunes", 12]]:
 		var raid := Raid.new()
 		t.add_child(raid)
 		raid.start(Worlds.get_world(plan[0]), 9)
