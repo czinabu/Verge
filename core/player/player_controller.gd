@@ -194,6 +194,13 @@ var land_dip_max := 0.25
 ## A shell landing jolts the view (`feel_blast`): this much (degrees) right
 ## beside it, falling away to nothing at `blast_feel_reach` metres.
 var blast_kick_deg := 2.4
+## A crash on the vehicle you ride jolts the view (`_feel_ride_crash`), from
+## this much (degrees) for a knock to `ride_crash_kick_max_deg` for a smash,
+## by the vehicle's `crash_strength`, thrown the way the blow threw you.
+var ride_crash_kick_deg := 0.8
+var ride_crash_kick_max_deg := 4.0
+var _ride_crashes := -1
+var _ride_crash_on: Variant = null
 var blast_feel_reach := 70.0
 ## Recoil. A shot's kick reaches the view over a few frames, not in one
 ## (`recoil_snap`, per second). Once the trigger rests for
@@ -380,10 +387,18 @@ var _pending_switch := -1
 var _visor_level := 0
 var _rng := RandomNumberGenerator.new()
 ## The wind past your ears at speed, in the air or on a skate (the style
-## pass): from `air_rush_from` m/s, full by `air_rush_full`.
+## pass): from `air_rush_from` m/s, full by `air_rush_full`, rising from
+## `air_rush_quiet_db` to `air_rush_loud_db` (Caleb: louder with speed), and
+## past `air_rush_buffet_from` of full it buffets, the level wavering by up
+## to `air_rush_buffet_db` as the air tears past the helmet.
 var _air_rush: AudioStreamPlayer
-var air_rush_from := 9.0
-var air_rush_full := 30.0
+var air_rush_from := 6.0
+var air_rush_full := 32.0
+var air_rush_quiet_db := -34.0
+var air_rush_loud_db := -1.0
+var air_rush_buffet_from := 0.55
+var air_rush_buffet_db := 3.0
+var _air_clock := 0.0
 ## Flight's camera motion in first person (the style pass, Caleb's call):
 ## the view rolls with the wings' bank (`flight_bank_roll` of it) and a
 ## skate's carve (`skate_carve_roll`), sways `skate_sway_deg` with a skate's
@@ -396,8 +411,25 @@ var skate_carve_roll := 0.25
 var skate_sway_deg := 1.0
 var boost_rumble_deg := 0.18
 var boost_jolt_deg := 0.8
+## The view leans `flight_lean_roll` of the upright flying body's lean
+## into a turn (a hover, the boots, a skate), and the head bobs on the
+## flight (`_flight_bob`, metres up): it sinks `flight_bob_gain` m for each
+## m/s² the body is pushed up (a jet's kick, a swoop's pull, a kick off a
+## skate) and lifts as it drops, at most `flight_bob_max`, on a soft spring,
+## with a gentle `hover_bob` m sway riding a jetpack's hover and a bounce of
+## `skate_bob` m with each skating stride. First person only, scaled by the
+## camera motion setting.
+var flight_lean_roll := 0.5
+var flight_bob_gain := 0.01
+var flight_bob_max := 0.07
+var hover_bob := 0.012
+var skate_bob := 0.018
 var _flight_roll := 0.0
 var _flight_rumble := Vector2.ZERO
+var _flight_bob := 0.0
+var _flight_bob_v := 0.0
+var _bob_clock := 0.0
+var _bob_last_vy := 0.0
 var _was_boosting := false
 ## Fades hostile bodies the eyes cannot see out of the third-person view.
 var peek_fade := PeekFade.new()
@@ -425,6 +457,33 @@ var bullet_flinch_max_deg := 1.4
 var _shake := Vector2.ZERO
 var _shake_speed := Vector2.ZERO
 var _speed_fov_now := 0.0
+## Scoped sway (`Gun.sway_now`): aimed through a scope the view drifts in a
+## slow figure-eight, and the aim with it, since the view is the aim (the
+## server is sent where the view points, so the crosshair stays honest in
+## both views). The sprint key held while aimed holds the breath: the drift
+## eases to `breath_steady` of itself for up to `breath_hold` seconds, then
+## the shooter is winded for `winded_time`, swaying wider and faster, and
+## cannot hold again until it passes. The breath comes back over
+## `breath_recover` seconds. Played against with the mouse like recoil.
+var sway_rate := 0.42
+var breath_hold := 4.0
+var breath_recover := 3.0
+var breath_steady := 0.12
+var winded_time := 1.6
+var winded_sway := 1.8
+var sway_ease := 5.0
+## The breath left, 0 to 1, whether it is held now, and seconds still winded.
+var breath := 1.0
+var holding_breath := false
+var winded_left := 0.0
+var _sway_t := 0.0
+## Kills each within `streak_window` seconds of the last, for the kill's
+## sound (`streak_pitch`), as the hit marker counts them.
+var streak_window := 1.6
+var kill_streak := 0
+var _last_kill_at := -100.0
+var _sway_amount := 0.0
+var _sway_now := Vector2.ZERO
 
 
 func setup(p_actor: Actor) -> void:
@@ -1207,6 +1266,12 @@ func _physics_process(delta: float) -> void:
 		Input.get_axis("move_back", "move_forward"))
 	cmd.sprint = Input.is_action_pressed("sprint")
 	cmd.sprint_pressed = Input.is_action_just_pressed("sprint")
+	var scoped := actor.get_active_weapon() as Gun
+	if scoped != null and scoped.sway_now() > 0.0:
+		# Aimed through a swaying scope the sprint key holds the breath
+		# (`_update_sway`): never a dash or a boost as well.
+		cmd.sprint = false
+		cmd.sprint_pressed = false
 	cmd.jump = Input.is_action_pressed("jump")
 	cmd.jump_pressed = Input.is_action_just_pressed("jump")
 	cmd.dash = Input.is_action_just_pressed("dash")
@@ -1553,7 +1618,9 @@ func _process(delta: float) -> void:
 
 	camera.far = _view_far()
 	_update_recoil(delta)
+	_update_sway(delta, weapon as Gun, Input.is_action_pressed("sprint"))
 	_update_dip(delta)
+	_feel_ride_crash()
 	_update_shake(delta)
 	_phone_look = move_toward(_phone_look, 1.0 if phone_out and not phone_preview and not actor.is_dead \
 			and not _wants_third_person() else 0.0, phone_read_rate * delta)
@@ -1600,7 +1667,7 @@ func _process(delta: float) -> void:
 	_eyes_weight = 0.0
 	if first_person:
 		_eyes_weight = 1.0 - minf(_cam_dist / 0.7, 1.0)
-		camera.global_position += _eye_offset * _eyes_weight
+		camera.global_position += (_eye_offset + Vector3.UP * _flight_bob) * _eyes_weight
 	if skin != _eyes_skin:
 		if _eyes_skin != null and is_instance_valid(_eyes_skin) and _eyes_skin.has_signal("head_posed"):
 			_eyes_skin.disconnect("head_posed", _on_head_posed)
@@ -1629,6 +1696,8 @@ func _process(delta: float) -> void:
 	camera.cull_mask = 0xFFFFF & ~(1 << (MirrorScript.HEAD_LAYER - 1)) if first_person else 0xFFFFF
 	if skin != null and skin.has_method("hide_head"):
 		skin.hide_head(first_person or screen_view_up())
+	if skin != null and "worn_view" in skin:
+		skin.set("worn_view", first_person)
 	ActionPose.of(actor).advance(delta)
 	# Aiming down sights the body brings the gun up to its eyes, the same in
 	# both views (`ActionPose.ads`). First person then settles the eye on the
@@ -1761,6 +1830,57 @@ func _update_recoil(delta: float) -> void:
 		pitch = clampf(pitch - back, -1.5, 1.5)
 
 
+## Scoped sway and the held breath (see `sway_rate`). `hold` is the breath
+## key held down; the drift is added to `yaw` and `pitch` by how far it moved
+## since the last frame, so the mouse fights it as it fights recoil.
+func _update_sway(delta: float, gun: Gun, hold: bool) -> void:
+	var sway := gun.sway_now() if gun != null and not phone_out and not input_blocked \
+			and is_instance_valid(actor) and not actor.is_dead else 0.0
+	winded_left = maxf(winded_left - delta, 0.0)
+	var was_holding := holding_breath
+	holding_breath = hold and sway > 0.0 and winded_left <= 0.0 and breath > 0.0
+	if holding_breath:
+		breath = maxf(breath - delta / breath_hold, 0.0)
+		if breath <= 0.0:
+			# Held too long: the breath goes out in a gasp.
+			holding_breath = false
+			winded_left = winded_time
+			Sfx.play("breath_gasp", null, -6.0)
+		elif not was_holding:
+			Sfx.play("breath_in", null, -10.0)
+	else:
+		if was_holding and winded_left <= 0.0:
+			Sfx.play("breath_out", null, -12.0)
+		breath = minf(breath + delta / breath_recover, 1.0)
+	var want := sway * (breath_steady if holding_breath else (winded_sway if winded_left > 0.0 else 1.0))
+	_sway_amount = lerpf(_sway_amount, want, 1.0 - exp(-sway_ease * delta))
+	_sway_t += delta * sway_rate * (1.5 if winded_left > 0.0 else 1.0)
+	var at := deg_to_rad(_sway_amount) * sway_shape(_sway_t)
+	var step := at - _sway_now
+	_sway_now = at
+	yaw += step.x
+	pitch = clampf(pitch + step.y, -1.5, 1.5)
+
+
+## Where the drift is at time `t` (in cycles), each way within one: a
+## figure-eight, wide side to side and half as tall, wandering slowly so it
+## never quite repeats.
+static func sway_shape(t: float) -> Vector2:
+	var wander := 0.25 * sin(TAU * t * 0.37 + 1.3)
+	return Vector2(sin(TAU * t) * (0.8 + wander), 0.5 * sin(TAU * t * 2.0 + 0.6) + 0.3 * wander)
+
+
+## The kill sound's pitch for the `streak`-th kill running: a whole tone up
+## for each past the first, up to the fourth.
+static func streak_pitch(streak: int) -> float:
+	return pow(2.0, float(clampi(streak - 1, 0, 3)) / 12.0 * 2.0)
+
+
+## How far the scoped drift has the view off right now (yaw, pitch), radians.
+func sway_offset() -> Vector2:
+	return _sway_now
+
+
 ## The view dips on a landing and springs back.
 func _on_landed(impact_speed: float) -> void:
 	_dip_speed += minf(impact_speed * land_dip, land_dip_max) * 36.0
@@ -1837,10 +1957,13 @@ func _update_flight_motion(delta: float) -> void:
 	var rumble := 0.0
 	if amount > 0.0 and skin != null and skin.has_method("flight_bank") and not actor.is_dead:
 		roll = float(skin.call("flight_bank")) * flight_bank_roll + float(skin.call("skate_carve")) * skate_carve_roll
+		if skin.has_method("flight_lean"):
+			roll += float(skin.call("flight_lean")) * flight_lean_roll
 		var stride: float = skin.call("stride_phase")
 		if not is_nan(stride):
 			roll += sin(stride) * deg_to_rad(skate_sway_deg)
 		rumble = float(skin.call("boost_push"))
+	_update_flight_bob(skin, amount, delta)
 	var boosting := actor.flight.is_boosting and not actor.is_dead
 	if boosting and not _was_boosting and amount > 0.0:
 		# The pack lights: the view is pushed back a little.
@@ -1849,6 +1972,31 @@ func _update_flight_motion(delta: float) -> void:
 	_flight_roll = lerpf(_flight_roll, roll * amount, 1.0 - exp(-8.0 * delta))
 	var shake := deg_to_rad(boost_rumble_deg) * rumble * amount
 	_flight_rumble = Vector2(_rng.randf_range(-shake, shake), _rng.randf_range(-shake, shake)) if shake > 0.0 else Vector2.ZERO
+
+
+## The head's bob on the flight (`flight_bob_gain`): a soft spring after
+## where the push and the rig put the head, stepped in short slices.
+func _update_flight_bob(skin: Node, amount: float, delta: float) -> void:
+	var flying := amount > 0.0 and not actor.is_dead and actor.vehicle == null and actor.flight.working() \
+			and (not actor.is_on_floor() or actor.flight.is_skating)
+	var want := 0.0
+	if flying and delta > 0.0:
+		var push := (actor.velocity.y - _bob_last_vy) / delta
+		want = clampf(-push * flight_bob_gain, -flight_bob_max, flight_bob_max)
+		_bob_clock += delta
+		if actor.flight.is_hovering:
+			want += sin(_bob_clock * 1.7) * hover_bob
+		var stride: Variant = skin.call("stride_phase") if skin != null and skin.has_method("stride_phase") else NAN
+		if not is_nan(float(stride)):
+			want += absf(sin(float(stride))) * skate_bob - skate_bob * 0.5
+	_bob_last_vy = actor.velocity.y
+	want *= amount
+	var left := minf(delta, 0.25)
+	while left > 0.0:
+		var step := minf(left, 1.0 / 120.0)
+		_flight_bob_v += ((want - _flight_bob) * 90.0 - _flight_bob_v * 14.0) * step
+		_flight_bob += _flight_bob_v * step
+		left -= step
 
 
 ## The wind past your ears: louder and higher the faster you fly or skate.
@@ -1862,8 +2010,36 @@ func _update_air_rush() -> void:
 		_air_rush.play()
 	elif share <= 0.0 and _air_rush.playing:
 		_air_rush.stop()
-	_air_rush.volume_db = lerpf(-30.0, -6.0, share)
-	_air_rush.pitch_scale = 0.8 + 0.4 * share
+	_air_clock += get_process_delta_time()
+	var buffet := clampf((share - air_rush_buffet_from) / maxf(1.0 - air_rush_buffet_from, 0.01), 0.0, 1.0)
+	var waver := sin(_air_clock * 9.0) * 0.6 + sin(_air_clock * 23.0 + 1.3) * 0.4
+	_air_rush.volume_db = lerpf(air_rush_quiet_db, air_rush_loud_db, sqrt(share)) + waver * buffet * air_rush_buffet_db
+	_air_rush.pitch_scale = 0.75 + 0.55 * share
+
+
+## The vehicle you ride crashed since last frame (its `crash_count` moved):
+## the view is jolted toward where the blow threw you, harder the harder the
+## hit. Getting on a vehicle only takes its count, so old crashes are not felt.
+func _feel_ride_crash() -> void:
+	var on: Variant = actor.vehicle if actor != null and is_instance_valid(actor) else null
+	if on == null or not is_instance_valid(on):
+		_ride_crash_on = null
+		return
+	var count := int(on.get("crash_count"))
+	if not is_same(on, _ride_crash_on):
+		_ride_crash_on = on
+		_ride_crashes = count
+		return
+	if count == _ride_crashes:
+		return
+	_ride_crashes = count
+	var strength := float(on.get("crash_strength"))
+	var thrown: Vector3 = on.get("crash_dir")
+	# Thrown to a side, the view swings that way; thrown back, it pitches.
+	var facing := Basis(Vector3.UP, yaw)
+	var side := (facing.inverse() * thrown).x
+	var deg := lerpf(ride_crash_kick_deg, ride_crash_kick_max_deg, strength)
+	kick_view(Vector2(-side * 0.7 + _rng.randf_range(-0.2, 0.2), -0.6 - 0.4 * strength) * deg_to_rad(deg))
 
 
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.
@@ -1895,7 +2071,12 @@ func view_shake() -> Vector2:
 
 func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
 	if lethal:
-		Sfx.play("kill")
+		# Each kill of a streak (the hit marker's, `streak_window`) a step
+		# higher, up to the fourth.
+		var now := Time.get_ticks_msec() / 1000.0
+		kill_streak = kill_streak + 1 if now - _last_kill_at <= streak_window else 1
+		_last_kill_at = now
+		Sfx.play("kill", null, 0.0, 90.0, Sfx.UNIT_SIZE, streak_pitch(kill_streak))
 	elif info.kind == "melee":
 		pass  # The blade's contact already answered.
 	elif info.parried or info.blocked:
@@ -2147,9 +2328,8 @@ func _compute_aim_dir() -> Vector3:
 		return forward
 	var from := camera.global_position
 	var to := from + forward * 300.0
-	var query := PhysicsRayQueryParameters3D.create(from, to, Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-	query.exclude = [actor.get_rid()]
-	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	# Bodies on their hit zones (`HitBody`), as the shot will find them.
+	var hit := Combat.sweep(actor, from, to, actor)
 	var point: Vector3 = hit.position if not hit.is_empty() else to
 	var eye := actor.get_eye_position()
 	if eye.distance_to(point) < 2.0 or forward.dot(point - eye) <= 0.0:

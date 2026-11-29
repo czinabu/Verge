@@ -150,7 +150,7 @@ const GUN_ALIASES := {"shot": "shot_carbine"}
 ## One-shots in that folder that replace a synthesized voice of the same
 ## name (the hit marker's voices, the draws, a charge and a spin).
 const WEAPON_ONE_SHOTS := ["hit", "headshot", "armor_hit", "armor_break", "kill",
-		"draw_gun", "draw_blade", "rail_charge", "storm_spin"]
+		"breath_in", "breath_out", "breath_gasp", "draw_gun", "draw_blade", "rail_charge", "storm_spin"]
 const WEAPON_LOOPS := ["storm_spin"]
 ## Where a shot heard from far off starts to give way to its far take, and
 ## where only the far take is left. Sound is given its travel time past
@@ -314,13 +314,14 @@ const UNIT_SIZE := 9.0
 
 
 ## `unit` is the distance it is heard at full volume: more carries further.
-func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE) -> void:
+func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE, pitch := 1.0) -> void:
 	if not _enabled or not _streams.has(sound):
 		return
 	if at is Vector3:
 		var player := AudioStreamPlayer3D.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db
+		player.pitch_scale = pitch
 		player.unit_size = unit
 		player.max_distance = reach
 		add_child(player)
@@ -331,6 +332,7 @@ func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, un
 		var player := AudioStreamPlayer.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db - 4.0
+		player.pitch_scale = pitch
 		add_child(player)
 		player.finished.connect(player.queue_free)
 		player.play()
@@ -374,18 +376,27 @@ const WORLD_DIR := "res://assets/sounds/world/"
 ## The grounds a footstep can sound like (`Footsteps.ground_at`), each five
 ## takes played at random.
 const STEP_GROUNDS := ["hard", "dirt", "snow", "soft", "wood"]
-const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid"]
+## Pieces of music played through once, now and then (`music` with a gap):
+## a war world's own.
+const WORLD_PIECES := ["music_ashfront", "music_frostline"]
+## Seconds before a world's piece first plays (a random span), so it is
+## heard early in a stay, not only after the first long gap.
+const MUSIC_FIRST := Vector2(25.0, 70.0)
+const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid",
+		"emote_dance", "crowd_murmur"]
 ## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
 ## played at random. One with the name of a synthesized voice replaces it
 ## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
 ## going down, rounds striking by surface (`impact`), a machine landing,
-## banking and signing out, and the phone's and the watch's taps.
+## banking and signing out, the phone's and the watch's taps, and the
+## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
 		"reload_out", "reload_in", "dry_fire", "loot",
 		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
 		"melee_hit", "melee_heavy", "melee_armor",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
-		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open"]
+		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
+		"emote_cheer"]
 ## What a round striking each ground sounds like (`Footsteps.ground_for`).
 const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
 		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}
@@ -408,6 +419,8 @@ const ENGINES_AT_ONCE := 6
 var _music: AudioStreamPlayer
 var _music_track := ""
 var _music_tween: Tween
+var _music_gap := Vector2.ZERO
+var _music_wait: Timer
 var _step_budget := 0.0
 var _step_budget_at := 0
 var _impact_budget := 0.0
@@ -439,6 +452,13 @@ func _load_world_sounds() -> void:
 			takes.add_stream(-1, load(take))
 		if takes.streams_count > 0:
 			_streams[voice] = takes
+	for piece: String in WORLD_PIECES:
+		var at: String = WORLD_DIR + piece + ".ogg"
+		if ResourceLoader.exists(at):
+			var once := load(at) as AudioStream
+			if once is AudioStreamOggVorbis:
+				(once as AudioStreamOggVorbis).loop = false
+			_streams[piece] = once
 	for sound: String in WORLD_LOOPS:
 		var path: String = WORLD_DIR + sound + ".ogg"
 		if ResourceLoader.exists(path):
@@ -506,20 +526,63 @@ static func engines_at_once() -> int:
 ## Plays `track` ("music_" + track in `WORLD_DIR`) as the music, fading out
 ## whatever played before; "" fades the music out. The same track again goes
 ## on where it is, so walking from the start screen into the base or the
-## plaza never restarts it.
-func music(track: String) -> void:
+## plaza never restarts it. With a `gap` (seconds, a random span) the track
+## is a piece played through once now and then instead: first after
+## `MUSIC_FIRST`, then again after each gap (`WorldDef.music_gap`).
+func music(track: String, gap := Vector2.ZERO) -> void:
 	if not _enabled or track == _music_track:
 		return
 	_music_track = track
-	var stream: AudioStream = _streams.get("music_" + track) if track != "" else null
+	_music_gap = gap
+	if _music_wait != null:
+		_music_wait.stop()
+	_fade_out_music()
+	if track == "":
+		return
+	if gap != Vector2.ZERO:
+		_wait_for_music(MUSIC_FIRST)
+		return
+	_start_music(_streams.get("music_" + track))
+
+
+## The seconds to wait before a piece's next play, picked in `span`.
+static func music_wait(span: Vector2, rng: RandomNumberGenerator) -> float:
+	return rng.randf_range(minf(span.x, span.y), maxf(span.x, span.y))
+
+
+func _wait_for_music(span: Vector2) -> void:
+	if _music_wait == null:
+		_music_wait = Timer.new()
+		_music_wait.one_shot = true
+		_music_wait.timeout.connect(_on_music_wait)
+		add_child(_music_wait)
+	_music_wait.start(music_wait(span, _rng))
+
+
+func _on_music_wait() -> void:
+	if _music_track == "" or _music_gap == Vector2.ZERO:
+		return
+	var piece: AudioStream = _streams.get("music_" + _music_track)
+	if piece == null:
+		return
+	_start_music(piece)
+	# The next play waits out the gap after this one ends.
+	_wait_for_music(_music_gap + Vector2.ONE * piece.get_length())
+
+
+func _fade_out_music() -> void:
 	var old := _music
 	_music = null
 	if old != null and is_instance_valid(old):
 		var out := create_tween()
 		out.tween_property(old, "volume_db", -60.0, MUSIC_FADE)
 		out.tween_callback(old.queue_free)
+
+
+func _start_music(stream: AudioStream) -> void:
 	if stream == null:
 		return
+	_fade_out_music()
 	_music = AudioStreamPlayer.new()
 	_music.stream = stream
 	# Its own bus, so the Music setting (`GameSettings.music_volume`) turns

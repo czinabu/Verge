@@ -70,6 +70,18 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   the watch plays "watch_up", "watch_down", "watch_tick" as the focus
   moves and "watch_open" as an icon opens, from what changed since the
   last frame (`PlayerController.watch_sound`), however it changed.
+- Emotes. Most are silent (Caleb's call: a sound on every gesture is too
+  much). `Footsteps` plays the cheer's claps ("emote_cheer") from the body
+  as it starts (`Footsteps.emote_sound`, read from the held
+  `ActorCommand.emote` every client has), and the dance's beat
+  ("emote_dance", a loop from the wrist's little speaker) for as long as
+  the dance goes on. Both are kept low, and heard only within the body's
+  step reach.
+- The Concourse's crowd. Its people are `Actor`s, so they step like anyone.
+  `PlazaLocals` also plays the crowd's murmur ("crowd_murmur", flat),
+  louder the more people stand within `murmur_range` of you
+  (`murmur_level`), counted in the same pass that thins the far ones, so it
+  adds no scan of its own; silent with nobody near.
 - Ambience is a `Soundscape` (`core/fx/soundscape.gd`) a map adds where
   `Look` is on, tuned by its vars: the rumble and wind loops it plays
   (`rumble_sound`, `wind_sound`), far gunfire, booms, `accents` (sounds of
@@ -87,9 +99,14 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   the phone's Music setting (`music_volume`, 80% by default) under the main
   Volume; at full it plays at `Sfx.MUSIC_DB`. The same
   track again plays on where it is. A world picks its track with
-  `WorldDef.music` (the Concourse "plaza"; the war worlds none, so the war
-  is what you hear), `Raid._setup` asks for it, and the start screen and
-  the home base play "plaza".
+  `WorldDef.music`, `Raid._setup` asks for it, and the start screen and
+  the home base play "plaza". The Concourse's plays on and on. A war
+  world's is a piece played through once now and then (`WorldDef.music_gap`,
+  Caleb's call), so the fight is what you hear most of the time: first
+  after `Sfx.MUSIC_FIRST`, then again a gap after each play ends
+  (`Sfx.music_wait`). Ashfront's is grim (low brass, far war drums, a
+  lone lament), Frostline's sparse and icy (thin high air, falling glass
+  bells); both are made from code (`WORLD_PIECES`, not looped).
 - Kept light on a laptop. `Sfx.sound_detail` is the War scenery setting's
   share (the Low and Lowest presets turn it down). Past a body's `reach` or
   an engine's, nothing is done but one distance check. The bodies in

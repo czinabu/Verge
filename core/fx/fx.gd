@@ -254,6 +254,45 @@ static func burst(parent: Node, at: Vector3, radius: float, color: Color) -> voi
 	tween.tween_callback(node.queue_free)
 
 
+## Sparks off metal striking something: `count` hot specks thrown from
+## `at` around `away` (the way the struck body went) and up, falling and
+## shrinking out within half a second. One shared mesh, no lights, so a
+## pile-up costs a few dozen tiny draws for a moment.
+static var _spark_mesh: BoxMesh
+
+static func sparks(parent: Node, at: Vector3, away: Vector3, count: int) -> void:
+	if _headless(parent) or count <= 0:
+		return
+	var camera := parent.get_viewport().get_camera_3d()
+	if camera and camera.global_position.distance_to(at) > IMPACT_RANGE:
+		return
+	if _spark_mesh == null:
+		_spark_mesh = BoxMesh.new()
+		_spark_mesh.size = Vector3(0.025, 0.025, 0.16)
+		_spark_mesh.material = _glow_mat(Color(1.0, 0.72, 0.3))
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var out := Vector3(away.x, 0.0, away.z).normalized() if Vector2(away.x, away.z).length() > 0.01 else Vector3.UP
+	for i in count:
+		var spark := MeshInstance3D.new()
+		spark.mesh = _spark_mesh
+		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(spark)
+		spark.global_position = at
+		var side := out.cross(Vector3.UP).normalized() if out != Vector3.UP else Vector3.RIGHT
+		var dir := (-out * rng.randf_range(0.2, 1.0) + side * rng.randf_range(-1.0, 1.0)
+				+ Vector3.UP * rng.randf_range(0.3, 1.2)).normalized()
+		var fly := rng.randf_range(1.0, 3.0)
+		var life := rng.randf_range(0.25, 0.5)
+		var end := at + dir * fly + Vector3.DOWN * 0.6
+		if dir.cross(Vector3.UP).length() > 0.01:
+			spark.look_at_from_position(at, at + dir, Vector3.UP)
+		var tween := spark.create_tween()
+		tween.tween_property(spark, "global_position", end, life).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(spark, "scale", Vector3.ONE * 0.1, life).set_ease(Tween.EASE_IN)
+		tween.tween_callback(spark.queue_free)
+
+
 ## Effects' own dice (decoration never moves the gameplay's).
 static var _rng := RandomNumberGenerator.new()
 

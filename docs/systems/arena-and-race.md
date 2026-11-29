@@ -65,7 +65,12 @@ date in the same PR.
   An AI racer is a bot (meta "race_ai") on a machine of its own, driven
   only through its `ActorCommand` by a `RaceDriver`, which is also the
   bench's driver; never give one speed, grip or a rule a player lacks, and
-  never put its laps on the board. The league (`core/race/race_league.gd`,
+  never put its laps on the board. Since machines bump and spin each
+  other (`docs/systems/vehicles.md`), one stopped against a wall or a
+  machine (under `RaceDriver.STUCK_SPEED` for `STUCK_TIME` while racing)
+  backs off for `BACK_TIME`, steering against the way it would drive on so
+  its nose swings toward the line, then races on (`RaceDriver._unstick`,
+  the same keys a player has; `tests/race_unstuck_tests.gd`). The league (`core/race/race_league.gd`,
   static rules like `Contracts`) is kept on the account (`Profile.racing`,
   `Account.racing`, in the snapshot and `StashRules.CARRIED`) and moved
   only by a live race's close: the authority's `Race` sends each person's
