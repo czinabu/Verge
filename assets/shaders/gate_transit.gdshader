@@ -1,0 +1,20 @@
+shader_type canvas_item;
+// The view between places (`GateLook.transit`, `Main._fade_travel`): the
+// lane between worlds (`TitleBackdrop`, the start screen's own lane, drawn
+// into `lane`), with a flare in the destination's gate colour over it. The
+// flare marks the step in and, as the trip lands and the lane jumps, burns
+// up to clear onto the world. Its opacity is the rect's colour alpha.
+
+uniform sampler2D lane : source_color, filter_linear;
+uniform vec3 tint : source_color = vec3(1.0, 0.6, 0.3);
+// 0 for none, 1 for the full flare.
+uniform float flare = 0.0;
+
+void fragment() {
+	vec3 col = texture(lane, UV).rgb;
+	// The flare is brightest down the middle of the lane, where it leads.
+	float middle = 1.0 - smoothstep(0.0, 0.9, length((UV - 0.5) * vec2(1.6, 1.0)));
+	vec3 burn = tint * (0.7 + middle * 0.8) + vec3(0.35 + middle * 0.4);
+	col = mix(col, burn, clamp(flare * (0.55 + middle * 0.45), 0.0, 1.0));
+	COLOR = vec4(col, COLOR.a);
+}

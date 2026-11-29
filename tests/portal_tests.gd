@@ -378,6 +378,7 @@ static func through_base(t: Node, main: Node) -> void:
 	t.check(base.inside(base.to_local(portal.global_position)), "inside the room, clear of the walls")
 	await t.frames(int(portal.unfold_time * 60.0) + 4)
 	base.player.global_position = portal.global_position
-	await t.frames(6)
+	# Trips ride the lane between worlds (`Main._lane_trip`) before the place is built.
+	await t._wait_until(func() -> bool: return main.raid != null, 120)
 	t.check(main.raid != null and main.base == null and main.raid.world.id == "ashfront",
 			"walking through it starts the world")

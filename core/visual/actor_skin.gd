@@ -751,7 +751,8 @@ func _ready() -> void:
 			var found := _find_animation(def["anims"][key])
 			if found != "":
 				_anims[key] = found
-				if key not in ["death", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"]:
+				if key not in ["death", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"] \
+						and not key.begins_with("hit_"):
 					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
 		# Sized in the relaxed stand: an idle that bends the knees or
 		# spreads the feet (a person's) would otherwise size the body up.
@@ -1681,8 +1682,16 @@ func _update_switch(delta: float) -> void:
 	# hanging in the air where the hands were. Shooting or aiming draws it.
 	if flies_stowed() or phone_up() or toy_up():
 		active = null
-	if _in_hand != null and (not is_instance_valid(_in_hand) or not _in_hand in actor.weapons):
+	# A freed weapon compares equal to null, so `_in_hand != null` cannot
+	# guard this: a heavy banked from the saddle was freed in the hand and the
+	# riding pose then cast it (Caleb's crash depositing on the Dune Sea).
+	if not is_instance_valid(_in_hand) or not _in_hand in actor.weapons:
 		_in_hand = null
+	if not is_instance_valid(_plan_for) or not _plan_for in actor.weapons:
+		_plan_for = null
+	for i in range(_plan.size() - 1, -1, -1):
+		if not is_instance_valid(_plan[i]) or not _plan[i] in actor.weapons:
+			_plan.remove_at(i)
 	_moving = null
 	_moving_weight = 0.0
 	var instant := arm == null or actor.is_dead or _skeleton == null
@@ -4734,7 +4743,8 @@ func _hang_limb(part: Node3D, bone: String, child: String, offset: Vector3) -> N
 
 
 ## Everyone wears the tactical suit (`Human.suit_for`); under a frame it
-## takes the frame look's colours, the cuffs lit in its accent. `style`
+## takes the frame look's colours, the cuffs lit in its accent, and keeps
+## its style (cut and cloth). `style`
 ## empty gives each part its own suit back. View only; the appearance is
 ## untouched.
 func _wear_undersuit(style: Dictionary) -> void:
@@ -4748,6 +4758,8 @@ func _wear_undersuit(style: Dictionary) -> void:
 			cloth = cloth.darkened(0.4)
 		mat.set_shader_parameter("suit_color", cloth)
 		mat.set_shader_parameter("suit_trim", style["accent"] if not style.is_empty() else own["trim"])
+		# The style stays; its second colour follows the paint.
+		mat.set_shader_parameter("suit_second", Human.second_shade(cloth, own.get("contrast", -0.5)))
 
 
 ## A frame's carrier and plates, front toward -Z, built round the chest
@@ -5914,9 +5926,12 @@ func _update_ride() -> void:
 ## about its wheels. Null on foot. The vehicle carries the actor at its
 ## `seat_offset`, so that is where the model's feet start from.
 func ride_frame() -> Variant:
-	var vehicle: Node3D = locomotion.get("_ride_on") if locomotion else null
-	if vehicle == null or not is_instance_valid(vehicle) or not vehicle.is_inside_tree():
+	# A vehicle packed or freed just after the ride can still be the one the
+	# pose is easing off: checked before it reaches a typed variable.
+	var ride_on: Variant = locomotion.get("_ride_on") if locomotion else null
+	if ride_on == null or not is_instance_valid(ride_on) or not (ride_on as Node3D).is_inside_tree():
 		return null
+	var vehicle := ride_on as Node3D
 	var model := vehicle.get_node_or_null("Model") as Node3D
 	var frame: Transform3D = model.global_transform if model else vehicle.global_transform
 	var offset: Vector3 = vehicle.get("seat_offset")

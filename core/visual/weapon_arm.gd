@@ -43,11 +43,17 @@ var helmet_elbow_down := Vector3(-0.9, 0.6, 0.4)
 ## Raising the watch (`ActionPose.watch`): where the left wrist comes up to,
 ## from the eyes along the aim (metres right, up and ahead, pitch clamped to
 ## `watch_pitch`), so it comes up into the line of sight in both views, and
-## where that elbow points, in the actor's frame. The elbow stays out to the
-## side and low, so the forearm lies across in front of the chest.
-var watch_from_eyes := Vector3(-0.09, -0.1, -0.24)
+## where that elbow points, in the actor's frame. Held like checking a watch
+## (Caleb's ask): the wrist close in, a little under the eyes and just left
+## of centre, the elbow out to the side at shoulder height, so the forearm
+## lies across in front of the face, the back of the wrist (the watch) turned
+## up to the eyes and the relaxed hand pointing across to the right.
+var watch_from_eyes := Vector3(-0.02, -0.08, -0.15)
 var watch_pitch := Vector2(-0.7, 0.5)
-var watch_elbow := Vector3(-1.0, 1.2, -0.15)
+var watch_elbow := Vector3(-1.5, 1.55, -0.2)
+## How far the fingers of the hand wearing the watch curl while it is read:
+## a relaxed hand, not a flat one held up.
+var watch_curl := 0.35
 ## A gun carried on the move rides the chest, but the arms take up this
 ## share of the run's bounce, as a person's do: the gun is moved with the
 ## eyes as they are steadied (`ActorSkin.eye_steadying`), and the chest's
@@ -1347,7 +1353,7 @@ func _bend_to_grip() -> void:
 ## Last of all, close the fingers round the handle.
 func _close_grip() -> void:
 	_curl(_fist, maxf(maxf(_grip_weight, _gun_fist), ride_grip.y))
-	_curl(_off_fist, maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x))
+	_curl(_off_fist, maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x), watch_curl * _watch))
 
 
 func _curl(fist: Dictionary, weight: float) -> void:

@@ -24,8 +24,12 @@ date in the same PR.
   copy in `NetSession`), and comes out only by choice: a number key, Z, the
   wheel, or a pull of the trigger with empty hands, which only draws. While
   `Actor.weapons_locked` (a safe zone, a gate outpost, the base off the
-  range) a weapon in hand is put away and nothing can be drawn
-  (`Actor._simulate_weapons`). Headshots come from
+  range, no longer the base) a weapon in hand is put away and nothing can be drawn
+  (`Actor._simulate_weapons`). The home base is the exception (Caleb's call):
+  a weapon comes out anywhere there, but `Actor.fire_safe` (set off the
+  range by `HomeBase`) takes the trigger, swing, kick, abilities and healing
+  away; a pull clicks and shows a visor line (`Actor.safety_click`). The
+  base is a local scene, so no server is involved. Headshots come from
   `Combat.is_headshot` on a `Combat.trace` hit; a gun's `headshot_mult` scales them.
   Every gun has a range and a target it wins against (DESIGN.md "Gun
   roles"): each sets its own `headshot_mult` (more than 1 on every gun but
@@ -162,7 +166,24 @@ date in the same PR.
   `falloff_end`, dim red with a hollow diamond when the magazine is out or
   jammed, and becomes a ring of eight segments lighting in turn during a
   reload (amber for a charge or a spin-up); a melee weapon gets the diamond
-  alone. It fades out when the sight is up in first person; in third
+  alone. Each weapon kind draws its own shape (`style_of`): four blades
+  for a rifle, an octagon the size of the pellet spread for a shotgun,
+  fine blades left, right and below (nothing over the target) for a
+  marksman or scoped gun, brackets either side for a launcher, with an
+  amber diamond on whom a heat seeker would lock (`Gun.heat_target`), and
+  for a melee weapon two chevrons that turn red when an enemy is within
+  `reach`. The last quarter of a magazine pulses the blades amber
+  (`low_ammo_share`), and a friend under it dims the blades and draws a
+  cyan bar through the middle: hold fire. With a working helmet on, the
+  helmet's display draws it (`glass`, the HUD's `VisorHud`): it sweeps in
+  with the display's boot, flickers when you are hit (`glitch`), a plain
+  worn visor drops it out for a moment every few seconds, and the helmet's
+  kind weights the blades (`HELMET_WEIGHT`: a tactical visor heavy,
+  binoculars fine); the gap is never scaled, only the shapes. Kills close
+  together (`HitMarker.streak_window`) hold an extra diamond frame each,
+  up to four. The phone's View tab sets its size, opacity, a centre dot
+  only, and a colour-blind friendly palette (`Crosshair.PALETTES`, which
+  the hit marks share). It fades out when the sight is up in first person; in third
   person aiming only closes it. It is view only: one ray along the aim
   every `probe_interval`, nothing in the simulation. Never put text on it,
   and every line on it must say something.

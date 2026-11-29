@@ -25,12 +25,14 @@ and add a row for each new source.
 | `assets/props` `Backpack` `GasCan` `PropaneTank` `Trashcan` `Tent` `Bonfire` | Survival Pack | Quaternius | CC0 1.0 | https://quaternius.com/packs/survival.html |
 | `assets/props` `Streetlight_*` `TrafficLight` `Sign_Stop` | Modular Streets Pack | Quaternius | CC0 1.0 | https://quaternius.com/packs/modularstreets.html |
 | `assets/props` `Wreck_Tank` | Animated Tanks Pack (`Tank.glb`, renamed) | Quaternius | CC0 1.0 | https://quaternius.com/packs/animatedtanks.html |
+| `assets/props/megakit` | Modular Sci-Fi Megakit, Source tier (walls, columns and props, repacked as GLB unchanged; its three trim sheets' and two prop sheets' base colour and normal maps in `textures`, scaled to 1024; prop models stripped of their texture links) | Quaternius | CC0 1.0 | https://quaternius.com/packs/modularscifimegakit.html |
 | `assets/textures` | Asphalt021, Bricks066, Concrete012, Grass007, Ground031, Ground037, Ground079L, Ground098, Ground110, Ice001, Metal063, Road001, MetalPlates015A, Rock051, Rock060, Snow008A, Snow008C (Color and NormalGL only, resized to 1K) | ambientCG | CC0 1.0 | https://ambientcg.com |
 | `assets/sky` | kloppenheim_06_puresky (2K HDRI) | Poly Haven | CC0 1.0 | https://polyhaven.com/a/kloppenheim_06_puresky |
 | `assets/sky` | qwantani_dusk_1_puresky (2K HDRI, the Concourse's dusk) | Poly Haven | CC0 1.0 | https://polyhaven.com/a/qwantani_dusk_1_puresky |
+| `assets/fonts` | Oxanium (variable, the title screen and splash), license in `assets/fonts/OFL-Oxanium.txt` | Severin Meyer | SIL OFL 1.1 | https://github.com/google/fonts/tree/main/ofl/oxanium |
 | `assets/fonts` | Rajdhani SemiBold | Indian Type Foundry | SIL OFL 1.1, see `assets/fonts/OFL.txt` | https://github.com/google/fonts/tree/main/ofl/rajdhani |
 
-`assets/branding` (the placeholder logo: `icon.png`, `icon.ico`, `splash.png`) was made for this project by `assets/branding/make_logo.py` and is CC0; the splash sets its name in Rajdhani.
+`assets/branding` (the placeholder logo: `icon.png`, `icon.ico`, `splash.png`) was made for this project by `assets/branding/make_logo.py` and is CC0; the splash sets its name in Oxanium.
 
 ## Sounds
 
@@ -40,7 +42,9 @@ and add a row for each new source.
 
 | `assets/sounds/world` (`step_*`: footsteps on hard ground, dirt, snow, grass and wood; `engine_*`: the ground, hover and air engine loops) | Impact Sounds (`footstep_*`) and Sci-Fi Sounds (`spaceEngineLow_004`, `spaceEngineSmall_002`, `spaceEngineLarge_002`), cut, mixed (the dirt steps are the concrete taps dulled with a little of the grass under them), made mono and crossfaded into loops by `assets/sounds/world/make_world_sounds.py` | Kenney (www.kenney.nl) | CC0 1.0 | https://kenney.nl/assets/impact-sounds, https://kenney.nl/assets/sci-fi-sounds (fetched from the GitHub mirror `series-ai/jam-ready-assets`, which carries each pack's CC0 `License.txt`) |
 
-`assets/sounds/world/wind_cold.ogg` (Frostline's wind) and `music_plaza.ogg` (the start screen, home and the Concourse's music) were made for this project from code by `assets/sounds/world/make_world_sounds.py` and are CC0: no samples, nothing to credit.
+| `assets/sounds/world` (the takes `<voice>_N.ogg`: the melee's swing, dash, block, parry and slam, hurt, a body going down, the reload's clacks and the dry click, looting, rounds striking flesh, hard ground, metal, soft ground and wood, a machine landing, banking, a sign-out starting, called off and done, the phone opening and closing, screen taps and the watch's raise, lower, tick and open) | Foley Sounds (`woosh*`, `swordMetal*`, `hitHelmet*`, `platesHit*`), RPG Audio (`cloth*`, `dropLeather`, `handleSmallLeather` and the like), Interface Sounds (`confirmation_*`, `maximize_*`, `minimize_*`, `error_*`, `select_*`, `open_*`, `close_*`, `tick_*`), Impact Sounds (`impact*`) and Sci-Fi Sounds (`forceField_*`), layered, pitched, filtered and made mono by `assets/sounds/world/make_world_sounds.py` (`VOICES`) | Kenney (www.kenney.nl) | CC0 1.0 | https://kenney.nl/assets/foley-sounds, https://kenney.nl/assets/rpg-audio, https://kenney.nl/assets/interface-sounds, https://kenney.nl/assets/impact-sounds, https://kenney.nl/assets/sci-fi-sounds (fetched from the GitHub mirror `series-ai/jam-ready-assets`, which carries each pack's CC0 `License.txt`) |
+
+`assets/sounds/world/wind_cold.ogg` (Frostline's wind) and `music_plaza.ogg` (the start screen, home and the Concourse's music) and `skid.ogg` (a tyre's squeal on a slide) were made for this project from code by `assets/sounds/world/make_world_sounds.py` and are CC0: no samples, nothing to credit.
 
 `assets/sounds/weapons` (every gun's shots, the hit and kill confirms, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
 
@@ -61,6 +65,7 @@ license. The license terms are the authors' own, linked above.
 - Quaternius models: https://github.com/trebeljahr/quaternius-showcase
   (commit c06a6fa), which lists each pack's license in its `LICENSES.md`.
 - Quaternius human packs (with their animations and the pack's CC0 `License.txt`): https://github.com/osman-1002/3D-3rd-Person-Godot-Game-With-GenAI-Integration at commit `108740b`, under `addons/`
+- Quaternius Modular Sci-Fi Megakit and Sci-Fi Essentials Kit, Source tier (with each pack's CC0 `License.txt`): https://github.com/LinuxGroove/verdigris-protocol at commit `c5c4d46`, under `addons/quaternius/` (Caleb's call to use this copy)
 - ambientCG textures and the Poly Haven sky:
   https://github.com/petroulacl/fps-buildings-env-kit (commit 1dd8e93).
 - Universal Base Characters Source glTF exports: https://github.com/slopwarefactory/terra (`art/characters/quaternius/universal-base-characters`, files fetched through Git LFS and checked against its `SHA256SUMS`; `License_Source.txt` kept beside them).

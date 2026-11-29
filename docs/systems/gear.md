@@ -455,9 +455,10 @@ date in the same PR.
   than report an empty 0; see it with
   `visual_check.tscn -- <dir> --gear-only`. The kit: a fabric carrier with straps,
   webbing and pouches under curved, bevelled plates, a padded battle belt
-  under a webbing belt on every frame, and a cloth seat over the backside
-  that spans the cleft instead of hugging it (no plates on the backside,
-  Caleb's call). Weight reads at a glance: the frame's weight tag
+  under a webbing belt on every frame, and nothing over the backside (no
+  plates there, Caleb's call; the suit's own seat spans the cleft,
+  `SuitShape`, and a cloth panel hung below the belt read as a flap
+  tucked into it). Weight reads at a glance: the frame's weight tag
   picks its coverage (`ActorSkin.FRAME_BULK`), light a slim carrier,
   caps and knee pads, medium the full kit with a cummerbund and an upper
   arm plate, heavy layered plate with abdominal lames, a gorget, faulds

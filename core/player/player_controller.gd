@@ -281,6 +281,11 @@ var watch_focus_moved := false
 ## The icon opened with a click ("" on the main row): only then does the
 ## wheel turn through what it holds (Caleb's call). A right click closes it.
 var watch_open := ""
+# What the watch was last frame, so its sounds play on a change
+# (`_watch_sounds`).
+var _heard_wrist := false
+var _heard_focus := -1
+var _heard_open := ""
 ## Three levels (Caleb's call): raised with its key, the watch starts on the
 ## tab row, where the wheel turns between the tabs (Summon, Status,
 ## Mission) and a click goes into the open one; in a tab the wheel moves
@@ -1523,11 +1528,40 @@ func screen_view_up() -> bool:
 	return current != null and current != camera and current.has_meta(SCREEN_VIEW)
 
 
+## The watch's sounds, played on what changed since last frame however it
+## changed (a key, a click, the game putting it down): the wrist coming up
+## and going down, a tick as the focus moves along the icons, and a tap
+## as an icon opens.
+func _watch_sounds() -> void:
+	var sound := watch_sound(_heard_wrist, _heard_focus, _heard_open, wrist_raised, watch_focus, watch_open)
+	_heard_wrist = wrist_raised
+	_heard_focus = watch_focus
+	_heard_open = watch_open
+	if sound != "":
+		Sfx.play(sound, null, -10.0)
+
+
+## The sound for the watch going from one state (raised, focus, open icon)
+## to another, or "".
+static func watch_sound(was_up: bool, was_focus: int, was_open: String,
+		up: bool, focus: int, open: String) -> String:
+	if up != was_up:
+		return "watch_up" if up else "watch_down"
+	if not up:
+		return ""
+	if open != was_open and open != "":
+		return "watch_open"
+	if focus != was_focus:
+		return "watch_tick"
+	return ""
+
+
 func _process(delta: float) -> void:
 	if actor == null or not is_instance_valid(actor):
 		return
 	if actor.is_dead and held_toy != "":
 		hold_toy("")
+	_watch_sounds()
 	_toy_busy_left = maxf(_toy_busy_left - delta, 0.0)
 	tick_abandon(delta, Input.is_action_pressed("fire"))
 	var weapon := actor.get_active_weapon()
