@@ -383,6 +383,7 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
 		"reload_out", "reload_in", "dry_fire", "loot",
 		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
+		"melee_hit", "melee_heavy", "melee_armor",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open"]
 ## What a round striking each ground sounds like (`Footsteps.ground_for`).

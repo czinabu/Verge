@@ -77,6 +77,18 @@ var melee_flinch := 0.4
 var blade_backoff := 9.0
 var melee_knock_deg := 14.0
 var heavy_share := 0.25
+## Footwork (Caleb's call, the reactive melee pass): between swings in reach
+## of a foe with a blade, a melee bot never stands planted. It circles its foe, `circle_speed` of
+## a walk, turning back every `circle_turn` seconds (a range, random), and
+## steps back out when the foe crowds inside `crowd_share` of its reach.
+var circle_speed := 0.55
+var circle_turn := Vector2(0.7, 1.8)
+var crowd_share := 0.45
+## Cut by a blade, a melee bot answers once the hit stun ends
+## (`_on_damaged`): a guard raised for `struck_guard` s (`guard_skill` of
+## the time), a dodge back out (`struck_dodge`), or a swing straight back.
+var struck_guard := 0.4
+var struck_dodge := 0.25
 var heavy_vs_guard := 0.6
 var feint_chance := 0.15
 var dash_chance := 0.6
@@ -194,6 +206,11 @@ var _kick_answer := false
 var _lead_now := 0.28
 var _dash_wait := 0.0
 var _flinch_left := 0.0
+var _circle_left := 0.0
+## The answer to a blade's cut, waiting for the hit stun to end: "guard",
+## "dodge", "swing" or "".
+var _struck := ""
+var _struck_guard_left := 0.0
 ## Recoil reaches a bot's aim too (`Gun.recoil_for`): it pulls against
 ## `recoil_control` of each kick, from `RECOIL_CONTROL` by skill, so a
 ## rookie's long burst climbs off target and a veteran's holds.
@@ -879,6 +896,10 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	if _hold_left > 0.0:
 		_carry_charge(cmd, blade, delta, dist)
 		return
+	if _answer_struck(cmd, blade, delta):
+		return
+	if dist <= blade.reach * 0.7 and target.get_active_weapon() is MeleeWeapon:
+		_footwork(cmd, blade, dist, delta)
 	if dist > blade.reach * 0.7 and _may_close(target.global_position):
 		cmd.sprint = true
 		_move_toward(cmd, target.global_position, delta, false)
@@ -925,6 +946,47 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	if target.get_active_weapon() is Gun and dist <= blade.reach * 1.6 and _guard_delay <= 0.0 \
 			and _seen_time >= reaction_time and not blade.is_winding_up():
 		cmd.secondary = true
+
+
+## Between swings in reach: circle the foe and keep out of its chest
+## (`circle_speed`, `crowd_share`). Only sets the feet; anything later this
+## tick (closing in, a dodge) may still take them.
+func _footwork(cmd: ActorCommand, blade: MeleeWeapon, dist: float, delta: float) -> void:
+	_circle_left -= delta
+	if _circle_left <= 0.0:
+		_circle_left = _rng.randf_range(circle_turn.x, circle_turn.y)
+		_strafe_sign = -_strafe_sign
+	var back := -1.0 if dist < blade.reach * crowd_share else 0.15
+	cmd.move = Vector2(_strafe_sign * circle_speed, back).limit_length(1.0)
+
+
+## Answers a blade's cut once the hit stun is over (`_struck`): a guard
+## held a moment, a dodge back out, or a swing straight back. True while it
+## takes the tick.
+func _answer_struck(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> bool:
+	if _struck_guard_left > 0.0:
+		_struck_guard_left -= delta
+		cmd.secondary = true
+		return true
+	if _struck == "" or actor.stagger_left > 0.0:
+		return false
+	var answer := _struck
+	_struck = ""
+	match answer:
+		"guard":
+			_struck_guard_left = struck_guard
+			cmd.secondary = true
+			return true
+		"dodge":
+			if actor.stamina >= actor.dash_stamina:
+				cmd.dash = true
+				cmd.move = Vector2(_strafe_sign * 0.5, -1.0)
+				_melee_wait = maxf(_melee_wait, 0.4)
+				return true
+		"swing":
+			# Straight back in: the next swing is not held for the tempo.
+			_melee_wait = 0.0
+	return false
 
 
 ## Reads a swing coming from `foe_blade` and keeps the guard up through it.
@@ -1752,6 +1814,15 @@ func _on_damaged(info: DamageInfo) -> void:
 		_hit_at = Engine.get_physics_frames()
 	if info.kind == "melee" and info.amount > 0.0 and not uses_kit and actor.get_active_weapon() is Gun:
 		_flinch(melee_flinch, melee_knock_deg)
+	if info.kind == "melee" and info.amount > 0.0 and not info.blocked and not info.parried \
+			and actor.get_active_weapon() is MeleeWeapon and source != null and source != actor:
+		var roll := _rng.randf()
+		if roll < guard_skill:
+			_struck = "guard"
+		elif roll < guard_skill + struck_dodge:
+			_struck = "dodge"
+		else:
+			_struck = "swing"
 	if source and source != actor and state == State.PATROL:
 		_sensed(source.global_position, source, false, true)
 

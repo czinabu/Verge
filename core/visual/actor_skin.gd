@@ -461,6 +461,10 @@ var look: Node
 var actor: Actor
 
 var _player: AnimationPlayer
+## Seconds left holding still for a blow landing (`hold_impact`), and how
+## much of its pace the body keeps meanwhile.
+var _impact_hold := 0.0
+var impact_slow := 0.1
 var _anims := {}
 var _current := ""
 var _current_sign := 1.0
@@ -921,6 +925,12 @@ func _play(key: String, speed := 1.0) -> void:
 func _process(delta: float) -> void:
 	if actor == null or not is_instance_valid(actor):
 		return
+	var held := _impact_hold > 0.0
+	if held:
+		# A blow landing on this body holds it for a moment with the
+		# striker's blade (`hold_impact`): its pose barely moves.
+		_impact_hold -= delta
+		delta *= impact_slow
 	_steady_eyes(delta)
 	# A body whose gun holds a lock before it fires shows the beam it holds.
 	if _def.get("beam", false) or float(actor.get_meta("lock_time", 0.0)) > 0.0:
@@ -946,6 +956,8 @@ func _process(delta: float) -> void:
 		# spread their next poses out again, as `_set_detail` does.
 		_detail_wait = int(get_instance_id() % _detail_every)
 	_update(step)
+	if held and _player:
+		_player.speed_scale *= impact_slow
 	if _detail_every > 1:
 		if _player:
 			_player.advance(step)
@@ -1456,7 +1468,14 @@ func is_airborne() -> bool:
 ## one point between the two (`ActionPose.bind`), chest high and out on the
 ## side the swing comes from, and the spark is struck there. View only.
 func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: MeleeWeapon) -> void:
-	if outcome == "hit" or target == null or not is_instance_valid(target) or not is_instance_valid(actor):
+	if target == null or not is_instance_valid(target) or not is_instance_valid(actor):
+		return
+	if outcome == "hit":
+		# The body struck holds with the blade's hitstop, so the blow lands
+		# on it (your own body never, so your view stays yours).
+		var skin := target.get_node_or_null("Skin")
+		if skin != null and skin.has_method("hold_impact") and not target.is_player:
+			skin.call("hold_impact", MeleeWeapon.HITSTOP * (1.0 + blade.contact_weight))
 		return
 	var at := bind_point(actor, target, blade.attack_dir)
 	ActionPose.of(actor).bind(at)
@@ -5290,6 +5309,12 @@ func _on_hit_confirmed(target: Actor, info: DamageInfo, _lethal: bool) -> void:
 	if parent:
 		var at := target.global_position + Vector3(0, 1.1, 0)
 		Vfx.impact(parent, at, (actor.global_position - target.global_position).normalized(), info.blocked or info.parried)
+
+
+## Holds this body's pose nearly still for `time` s: a blade's hitstop
+## landing on it (`impact_slow` of its pace). View only.
+func hold_impact(time: float) -> void:
+	_impact_hold = maxf(_impact_hold, time)
 
 
 func _on_damaged(_info: DamageInfo) -> void:

@@ -408,6 +408,13 @@ var air_dash_left := 0.0
 var graze_left := 0.0
 var air_dash_side := 0.0
 var _air_dash_vel := Vector3.ZERO
+## A shove from a blow (`shove`): the push, the seconds it has left and its
+## whole length, and the part of it added to the velocity last tick (taken
+## back off next tick, like the air dash, so walking resumes underneath).
+var _shove_vel := Vector3.ZERO
+var _shove_left := 0.0
+var _shove_time := 0.0
+var _shove_applied := Vector3.ZERO
 var _air_dash_dir := Vector3.ZERO
 var _air_dash_cd := 0.0
 ## Wings: how far the bank has rolled in, -1 to 1. It follows the strafe keys
@@ -645,9 +652,26 @@ func pause_stamina_regen() -> void:
 	_stamina_wait = maxf(_stamina_wait, 0.2)
 
 
-func stagger(duration: float) -> void:
+## Throws this body off balance for `duration`: an attack in progress is
+## cut off and the guard drops. `quiet` (a light's hit stun) says nothing.
+func stagger(duration: float, quiet := false) -> void:
 	stagger_left = maxf(stagger_left, duration)
-	notice.emit("Staggered")
+	if not quiet:
+		notice.emit("Staggered")
+
+
+## Pushes this body along `push` (m/s, flat), easing off over `time` s: the
+## jolt of a blow landing (`MeleeWeapon._react`). A newer, harder shove
+## replaces a weaker one still going. The authority's call; clients see
+## it in the positions it sends.
+func shove(push: Vector3, time: float) -> void:
+	push.y = 0.0
+	var now := _shove_vel * (_shove_left / maxf(_shove_time, 0.001)) if _shove_left > 0.0 else Vector3.ZERO
+	if push.length() < now.length() or time <= 0.0:
+		return
+	_shove_vel = push
+	_shove_time = time
+	_shove_left = time
 
 
 ## Knocks this body off its feet for `duration` (the hammer's ground
@@ -764,6 +788,10 @@ func _simulate_movement(delta: float) -> void:
 		var dir := _air_dash_vel.normalized()
 		horizontal -= dir * clampf(horizontal.dot(dir), 0.0, _air_dash_vel.length())
 		_air_dash_vel = Vector3.ZERO
+	if _shove_applied != Vector3.ZERO:
+		var dir := _shove_applied.normalized()
+		horizontal -= dir * clampf(horizontal.dot(dir), 0.0, _shove_applied.length())
+		_shove_applied = Vector3.ZERO
 	if on_floor:
 		flight.launched = false
 		_first_spread = true
@@ -829,6 +857,11 @@ func _simulate_movement(delta: float) -> void:
 	_simulate_crouch(delta)
 
 	horizontal += _air_dash(wish, yaw_basis, on_floor, staggered, delta)
+	if _shove_left > 0.0:
+		# Eases off over its length: a jolt, then the feet catch it.
+		_shove_applied = _shove_vel * (_shove_left / maxf(_shove_time, 0.001))
+		horizontal += _shove_applied
+		_shove_left -= delta
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 

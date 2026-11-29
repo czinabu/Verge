@@ -53,6 +53,11 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   `Sfx.IMPACT_BY_GROUND`; a "footstep" meta of "metal" rings). They share
   `Sfx.IMPACTS_A_SECOND` a second and `IMPACT_REACH`, both scaled by the
   sound detail, so a big fight costs no more than a small one.
+- Blades landing (`MeleeWeapon._contact`): a clean blow plays
+  "melee_hit", "melee_armor" (on plates) or "melee_heavy" where it lands,
+  heard by everyone near (the striker's in their ears). They are layered
+  from the takes already in the folder (`make_world_sounds.py melee`), so
+  they need no pack.
 - Looting, banking and signing out. NetSession plays "loot" for a
   "Looted " notice online; the wrist (`Hud.notice_sound`) plays "bank" for
   "Banked ", "sign_out_start" for "Signing out" and "sign_out_cancel" for
