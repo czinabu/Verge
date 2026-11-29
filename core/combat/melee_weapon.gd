@@ -67,6 +67,8 @@ const FOLLOW_THROUGH := -2.1
 ## A strike counts this much of a body's width beyond `reach` and the arc,
 ## so one that visibly reaches someone's shoulder is not a miss.
 const HIT_ALLOWANCE := 0.2
+## How far past `reach` a body's middle may be and its hit zones still reached.
+const BIG_BODY_REACH := 4.0
 ## How far to the side a side swing starts and ends, beside the hand.
 const SIDE_REACH := 0.28
 ## A side swing sweeps across, more flat than a chop: its pitch at the start
@@ -1353,10 +1355,14 @@ func _strike(amount: float, kind: String) -> void:
 		var vertical := absf(to.y)
 		to.y = 0.0
 		var dist := to.length()
-		# A blade reaches a body, not the middle of it: count its width.
-		if dist - HIT_ALLOWANCE > reach or vertical > vertical_reach:
+		# A blade reaches a body, not the middle of it: count its width, all
+		# of it for a big beast or machine (its hit zones, `HitBody`).
+		var allowance := HIT_ALLOWANCE
+		if dist - HIT_ALLOWANCE > reach and dist < reach + BIG_BODY_REACH:
+			allowance = maxf(allowance, dist - HitBody.flat_gap(other, actor.global_position, at))
+		if dist - allowance > reach or vertical > vertical_reach:
 			continue
-		if dist > 0.8 and forward.angle_to(to.normalized()) > half_arc + atan(HIT_ALLOWANCE / dist):
+		if dist > 0.8 and forward.angle_to(to.normalized()) > half_arc + atan(allowance / dist):
 			continue
 		var hit := amount
 		if dist < close_range:
@@ -1502,7 +1508,11 @@ func _animate(delta: float) -> void:
 	var arc := swing_arc()
 	if _swing_left > 0.0 and _windup_left <= 0.0:
 		_swing_left -= delta
-	if _slamming:
+	if is_kicking():
+		# A kick is the leg's: the weapon stays held as it rests (cocking
+		# it like a swing's windup flung a carried hammer out behind).
+		pass
+	elif _slamming:
 		pose = 1.3
 	elif showing_back_strike():
 		# A reverse grip, the point turned back past the hip, thrust back.

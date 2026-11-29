@@ -38,7 +38,8 @@ when a PR closes a row.
   finished sign-out: everything carried goes home). After "died" the owner of
   the stash (`Main` solo, `NetSession` online) calls `add_player` again in the
   same raid. Loot reaches the stash mid-life only through a `Depot`
-  (`player_banked`). Never add a way to leave that skips `begin_sign_out`:
+  (`player_banked`). The watch's Abandon (`Raid.abandon`) is a death,
+  never a leave: it goes home only as "died". Never add a way to leave that skips `begin_sign_out`:
   a disconnect goes through `remove_player`, which leaves the body standing.
   A player whose connection dropped gets that body back if they sign in
   before its countdown ends: `NetSession._on_peer_connected` finds it
@@ -139,9 +140,10 @@ A new system gets a new file and a line here.
 - `docs/systems/bodies-and-animation.md`: Legs, gait, crouch, slide, carries, holsters, and people built from parts.
 - `docs/systems/worlds-and-war.md`: Death rules per world, renown, the war director, weather, the planet kit, terrain, collision (what is solid, `SolidProp`, the walk-through check), strongpoints, drops, world heat, shelling, world events, the life log and risk zones.
 - `docs/systems/frostline.md`: The cold, warm beacons, tracks, thin ice, the defence grid and the Engine's inside.
-- `docs/systems/marsh-and-ashfront.md`: The Spore Marsh's wildlife, fouling, spores and Rootways, and Ashfront's scenery army, battle shelves, horde, flares and low sky.
+- `docs/systems/marsh-and-ashfront.md`: The Spore Marsh's wildlife, fouling, spores and Rootways, and Ashfront's scenery army, battle shelves, horde, flares, low sky, rim fort, kit-clad landmarks and plated giants.
 - `docs/systems/bots.md`: Armies, commanders, kinds, doctrine, group fights, senses, grudges, cover and melee bots.
 - `docs/systems/melee.md`: Melee types, techniques, the one button, timing, guards, feints, the kick and the dodge.
+- `docs/systems/hit-zones.md`: Where bodies are hit: zones baked from each enemy's model (`HitBody`, `tools/hit_bake`), posed from the actor's state, found through `Combat.sweep`; re-bake when an enemy's model, look or height changes.
 - `docs/systems/guns-and-feel.md`: Loadout slots and keys, attachments, power weapons, recoil, handling, feel benches and feedback.
 - `docs/systems/gear.md`: Flight rigs and thruster trails, artifacts, visors and helmets, armor frames and paints.
 - `docs/systems/carry-weight.md`: What items weigh, the light, medium and heavy load, what it does to moving and flying, and how the load reaches clients and the watch.
@@ -155,6 +157,7 @@ A new system gets a new file and a line here.
 - `docs/systems/updates-and-dev-mode.md`: The self-updater, the installer, the temporary dev mode and its tools (capture and snapshot keys, the phone's console).
 - `docs/systems/dunes.md`: The Dune Sea: its map, salvage crates, carrying, cargo, banking a haul and losing it, sandstorms that bury and uncover the wreck fields, and convoys.
 - `docs/systems/launch-scope.md`: The first release's scope: the one switch (`LaunchScope`), the launch worlds, and the features and items it holds back.
+- `docs/systems/audio.md`: Footsteps, engines, each world's ambience, the music and its volume, and keeping sound light on a laptop.
 - `docs/systems/rift.md`: The Basalt Rift: its map of basalt over lava, the lava that burns and what floats on it, updrafts, the Sky Leviathan and its rig rewards.
 
 ## Conventions

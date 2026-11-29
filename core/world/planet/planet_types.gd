@@ -37,12 +37,15 @@ static func ashland() -> PlanetType:
 	}
 	# Ash-grey air and a neutral light, so the red lives in the sky's glow,
 	# the fires and the cracks and they stand out (Caleb's look pass, after
-	# his references: grey smoke with hot lights burning through it).
+	# his references: grey smoke with hot lights burning through it). Thick
+	# with smoke even when quiet (Caleb's call, after Helldivers and Ready
+	# Player One's Planet Doom): the field's far side and the rim go to
+	# silhouettes in a warm brown haze, while a fight at 30 m stays clear.
 	t.calm = {
 		"sky_tint": Color(0.75, 0.6, 0.55), "sky_energy": 0.95, "sky_saturation": 0.85,
-		"fog_color": Color(0.3, 0.28, 0.27), "fog_density": 0.7,
-		"fog_depth_begin": 70.0, "fog_depth_end": 900.0, "fog_depth_curve": 1.3,
-		"fog_height": 2.0, "fog_height_density": 0.04, "haze_height": 0.18,
+		"fog_color": Color(0.33, 0.29, 0.26), "fog_density": 0.85,
+		"fog_depth_begin": 32.0, "fog_depth_end": 400.0, "fog_depth_curve": 1.1,
+		"fog_height": 5.0, "fog_height_density": 0.07, "haze_height": 0.28,
 		"sun_color": Color(0.95, 0.75, 0.62), "sun_energy": 1.7, "sun_angles": Vector3(-20, 38, 0),
 		"ambient_color": Color(0.5, 0.5, 0.52), "ambient_energy": 1.4,
 		"exposure": 1.25, "saturation": 0.65, "contrast": 1.15, "glow": 0.9,
@@ -54,7 +57,11 @@ static func ashland() -> PlanetType:
 		"ambient_color": Color(0.52, 0.5, 0.5), "ambient_energy": 1.6,
 		"exposure": 1.3, "saturation": 0.6, "contrast": 1.05, "glow": 0.9,
 	}
-	t.smoke = {"density": 0.012, "colour": Color(0.45, 0.44, 0.44), "depth": 18.0, "war": 0.6, "storm": 1.5}
+	# Battle smoke low over the ground, and banks of it drifting across the
+	# field on the wind (on the graphics picks that draw ground smoke).
+	t.smoke = {"density": 0.012, "colour": Color(0.45, 0.44, 0.44), "depth": 18.0, "war": 0.6, "storm": 1.5,
+		"banks": {"count": 4, "cell": 80.0, "size": Vector3(50.0, 12.0, 32.0), "density": 0.14,
+			"drift": 1.2, "wind": 1.6}}
 	t.terrain = {
 		"base_amp": 9.0, "base_freq": 0.006, "octaves": 4, "warp": 25.0,
 		"ridge_amp": 26.0, "ridge_freq": 0.005, "ridge_cover": 0.18,
@@ -78,6 +85,7 @@ static func ashland() -> PlanetType:
 		{"kind": "spire", "per_ha": 0.25, "size": Vector2(7.0, 16.0), "max_slope": 0.3, "out": 0.6},
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 1.0, "shot_carry": 1.0}
+	t.footsteps = "dirt"
 	return t
 
 
@@ -136,6 +144,7 @@ static func glacier() -> PlanetType:
 		{"kind": "shard", "per_ha": 1.2, "size": Vector2(1.5, 5.0), "max_slope": 0.35, "low": -1.0},
 	]
 	t.rules = {"cold": 1.2, "surface_grip": 0.55, "shot_carry": 1.3}
+	t.footsteps = "snow"
 	return t
 
 
@@ -190,11 +199,14 @@ static func saltflat() -> PlanetType:
 	}
 	t.horizon = {"reach": 3200.0, "peaks": 110.0}
 	t.weather = {"air": "", "storm": "sand"}
+	# Salt-white and violet under its purple sky, not the dunes' gold.
+	t.accent = Color(0.82, 0.7, 1.0)
 	t.props = [
 		{"kind": "spire", "per_ha": 0.14, "size": Vector2(14.0, 40.0), "max_slope": 0.3, "out": 0.45},
 		{"kind": "slab", "per_ha": 0.6, "size": Vector2(2.0, 4.0), "max_slope": 0.4},
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 0.9, "shot_carry": 1.15}
+	t.footsteps = "hard"
 	return t
 
 
@@ -251,11 +263,14 @@ static func basalt() -> PlanetType:
 	}
 	t.horizon = {"reach": 2600.0, "peaks": 260.0}
 	t.weather = {"air": "ash", "storm": "ash"}
+	# Lava red, not the ash plains' orange.
+	t.accent = Color(1.0, 0.22, 0.2)
 	t.props = [
 		{"kind": "spire", "per_ha": 0.5, "size": Vector2(4.0, 12.0), "max_slope": 0.4},
 		{"kind": "boulder", "per_ha": 4.0, "size": Vector2(0.6, 2.2), "max_slope": 0.6},
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 1.0, "shot_carry": 0.9}
+	t.footsteps = "hard"
 	return t
 
 
@@ -315,6 +330,7 @@ static func dunes() -> PlanetType:
 		{"kind": "boulder", "per_ha": 0.8, "size": Vector2(0.8, 2.5), "max_slope": 0.5},
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 0.75, "shot_carry": 1.0}
+	t.footsteps = "soft"
 	return t
 
 
@@ -393,4 +409,5 @@ static func marsh() -> PlanetType:
 		"banks": {"count": 5, "cell": 55.0, "size": Vector3(30.0, 7.0, 20.0), "density": 0.35,
 			"drift": 0.8, "wind": 0.6}}
 	t.rules = {"cold": 0.0, "surface_grip": 0.8, "shot_carry": 0.85}
+	t.footsteps = "soft"
 	return t

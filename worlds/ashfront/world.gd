@@ -296,7 +296,10 @@ const BOT_TABLE := [
 
 
 ## The most enemies Ashfront holds at once under the project's cap
-## (`WorldDef.enemy_cap`), measured against the frame and battle benches.
+## (`WorldDef.enemy_cap`), measured against the frame and battle benches:
+## on an RTX 5070, seed 7, 24 holds about 58 fps now that far bodies are
+## posed less often and parked vehicles rest (it was 48 before, held back
+## by the processor, not the graphics card).
 const ENEMY_CAP := 24
 
 
@@ -304,6 +307,9 @@ func _init() -> void:
 	# The Ashland (DESIGN.md "Planet kit"): its sky, ground and horizon.
 	take_planet("ashland")
 	id = "ashfront"
+	# A grim piece now and then over the war (Caleb's call).
+	music = "ashfront"
+	music_gap = Vector2(200.0, 420.0)
 	# Deaths drop scrip, not gear (Caleb's call, DESIGN.md "Scrip piles").
 	death_drops_scrip = true
 	display_name = "Ashfront"

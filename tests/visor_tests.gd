@@ -607,7 +607,7 @@ static func _safe_zones(t: Node) -> void:
 	t.add_child(base)
 	await t.frames(10)
 	var p := base.player
-	t.check(p.weapons_locked and p.visor.mode == "zoom", "at home the helmet is worn and weapons are locked")
+	t.check(p.fire_safe and p.visor.mode == "zoom", "at home the helmet is worn and weapons are on safety")
 	p.cmd.visor_level = 1
 	await t.frames(2)
 	t.check(p.visor.is_zoomed(), "binoculars zoom at home")
@@ -1055,6 +1055,24 @@ static func _layout(t: Node, raid: Raid, glass: VisorHud) -> void:
 		return d.mark.kind == "ping" and not d.inside)
 	t.check(far.size() == 1 and absf(far[0].at.distance_to(scope.get_center()) - (scope.size.x * 0.5 - 6.0)) < 1.0,
 			"one beyond its reach waits on the rim, pointing the way")
+	# The scope is a minimap (Caleb's call): every strongpoint and gate
+	# outpost, named, over the ground seen from above (never built headless).
+	var places := glass.scope_places(p)
+	t.check(places.filter(func(d: Dictionary) -> bool: return d.kind == "site").size() == raid.strongpoints.size()
+			and places.any(func(d: Dictionary) -> bool: return d.kind == "outpost")
+			and places.all(func(d: Dictionary) -> bool: return d.kind != "site" or not String(d.label).is_empty()),
+			"the minimap shows every strongpoint, named, and the gate outposts")
+	t.check(MapPicture.of(raid).is_empty(), "its picture of the ground is view only: nothing headless")
+	var picture := MapPicture.build(raid.map)
+	var image: Image = (picture.texture as Texture2D).get_image() if picture.texture != null else null
+	var lit := 0
+	if image != null:
+		for i in 400:
+			if image.get_pixel(int(i * 37) % MapPicture.PIXELS, int(i * 53) % MapPicture.PIXELS).a > 0.0:
+				lit += 1
+	t.check(picture.size > 50.0 and lit > 200 and MapPicture.uv(picture, Vector2(p.global_position.x, p.global_position.z)).clamp(Vector2.ZERO, Vector2.ONE)
+			== MapPicture.uv(picture, Vector2(p.global_position.x, p.global_position.z)),
+			"built, it covers the whole map with you on it (%.0f m, %d of 400 samples drawn)" % [picture.size, lit])
 	# The objective block: nearest done first, this life's counts on top, the
 	# tour's step last.
 	var held: Array[Dictionary] = [{"title": "Kill 8 enemies", "stat": "kills", "goal": 8, "have": 1},

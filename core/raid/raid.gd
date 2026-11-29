@@ -409,6 +409,10 @@ const TRAIL_STEP := 0.5
 ## The map's warmth (heaters, vents; Marker3D in group "warmth") and the
 ## clock for the cold's once-a-second hurt.
 var warmth: Array[Node3D] = []
+## The map's rooms (Marker3D in group "indoors", see `WorldDef`'s "The
+## cold"): out of the open cold, heated or not. Every machine has them, so a
+## client's view can tell where its player stands (`indoors_at`).
+var rooms: Array[Node3D] = []
 var _cold_in := 1.0
 ## Footprints and wheel tracks in a world with `WorldDef.tracks`: laid down
 ## by the authority, copied to clients near them (`NetSession._send_tracks`).
@@ -556,6 +560,8 @@ func start_client(p_world: WorldDef) -> void:
 func _setup(p_world: WorldDef, p_seed: int) -> void:
 	world = p_world
 	Worlds.current = world
+	# The world's music, or the music fading out for the war (view only).
+	Sfx.music(world.music, world.music_gap)
 	if p_seed >= 0:
 		rng.seed = p_seed
 	else:
@@ -600,6 +606,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	line_posts = _map_nodes("line_post")
 	beacons = _map_nodes("beacon")
 	warmth = _map_nodes("warmth")
+	rooms = _map_nodes("indoors")
 	_find_keepers()
 	tracks.clear()
 	tracks.lifetime = world.track_lifetime
@@ -1827,21 +1834,37 @@ func _order(bot: Actor, point: Strongpoint, at := Vector3.INF, radius := 0.0) ->
 
 ## Vehicles nobody rides are cleared away, and empty parking spots get a new one.
 func _tick_vehicles(delta: float) -> void:
+	# Which vehicles stand at their spots, found once a tick (asking
+	# `_is_parked` of each would scan every spot for every vehicle).
+	var present := {}
+	for vehicle in vehicles:
+		present[vehicle] = true
+	var parked := {}
+	for spot in _parking:
+		if _at_spot(spot) and present.has(spot.vehicle):
+			parked[spot.vehicle] = true
 	for vehicle in vehicles.duplicate():
 		if vehicle.call("is_occupied"):
 			_idle[vehicle] = 0.0
 			continue
 		_idle[vehicle] = _idle.get(vehicle, 0.0) + delta
-		if _idle[vehicle] >= world.vehicle_respawn_time and not _is_parked(vehicle):
+		if _idle[vehicle] >= world.vehicle_respawn_time and not parked.has(vehicle):
 			remove_vehicle(vehicle)
 	for spot in _parking:
-		if _is_parked(spot.vehicle):
+		if parked.has(spot.vehicle):
 			spot.empty_for = 0.0
 			continue
 		spot.empty_for += delta
 		if spot.empty_for >= float((spot.marker as Node3D).get_meta("respawn", world.vehicle_respawn_time)):
 			spot.empty_for = 0.0
 			spot.vehicle = _park_vehicle(spot.marker, spot.source)
+
+
+## True while `spot`'s own vehicle stands on it.
+func _at_spot(spot: Dictionary) -> bool:
+	var vehicle: Variant = spot.vehicle
+	return vehicle != null and is_instance_valid(vehicle) \
+			and (vehicle as Node3D).global_position.distance_to((spot.marker as Node3D).global_position) < PARKED_DISTANCE
 
 
 func _is_parked(vehicle: Variant) -> bool:
@@ -1957,7 +1980,11 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 		actor.protected_left = world.spawn_protection
 	actor.died.connect(_on_actor_died)
 	actor.artifact.used.connect(func(_effect: String) -> void: _count(state, "artifacts"))
-	actor.health.damaged.connect(func(_info: DamageInfo) -> void: _mark_combat(state))
+	actor.health.damaged.connect(func(info: DamageInfo) -> void:
+		if info.source is Actor and info.source != actor and is_instance_valid(info.source):
+			state.last_hit_by = info.source.get_instance_id()
+			state.last_hit_at = clock
+		_mark_combat(state))
 	actor.hit_confirmed.connect(func(_target: Actor, _info: DamageInfo, _lethal: bool) -> void:
 		_mark_combat(state))
 	world.on_spawn(actor)
@@ -2200,6 +2227,42 @@ func cancel_sign_out(actor: Actor) -> void:
 	actor.set_sign_out_beacon(false)
 	actor.notice.emit("Sign-out cancelled")
 	sign_out_changed.emit(actor, -1.0)
+
+
+## Whether `actor` may abandon this life here (`abandon`): out in a world
+## where gear is at stake, alive, and still playing their body (not one a
+## dropped connection left standing).
+func can_abandon(actor: Actor) -> bool:
+	var state := state_for(actor)
+	return state != null and not state.finished and not state.sign_out_forced \
+			and is_instance_valid(actor) and not actor.is_dead \
+			and world != null and not world.safe_zone and world.gear_at_risk
+
+
+## The player gives this life up where they stand: a quick way out that is
+## never a way to leave with the loot. It is a death in every way (DESIGN.md
+## "Abandon"): what they carry falls in their bag (or as the world's death
+## rule says), the insured item is recalled and salvage paid, and if they
+## were hurt within the fight time their last attacker gets the kill, so it
+## never takes a kill or a bounty away from anyone. Authority only; the
+## result says "abandoned" so the game goes straight home. Returns false
+## where it cannot happen (`can_abandon`).
+func abandon(actor: Actor) -> bool:
+	if mode == Mode.CLIENT or not can_abandon(actor):
+		return false
+	var state := state_for(actor)
+	var killer: Actor = null
+	if clock - state.last_hit_at < world.combat_time:
+		var by := instance_from_id(state.last_hit_by) if state.last_hit_by != 0 else null
+		if by is Actor and is_instance_valid(by) and by != actor:
+			killer = by
+	# Quietly: the life is over, not a sign-out called off.
+	state.sign_out_left = -1.0
+	state.at_beacon = null
+	actor.set_sign_out_beacon(false)
+	state.abandoned = true
+	actor.kill("abandon", killer)
+	return true
 
 
 ## How far along an actor's sign-out is, 0..1, or below zero when there is none.
@@ -3760,7 +3823,9 @@ func drop_spot_at(at: Vector3) -> Vector3:
 ## The cold (`WorldDef.cold`): out in the open a player's body heat drains
 ## by `cold_at` a second, and warmth (a heater or vent, `warmth_at`) fills
 ## it again. Once it is gone the cold hurts, once a second, through
-## `Combat.deal`. Authority only: the owner's game is sent the number and
+## `Combat.deal`, but only out in the open: in a room (`indoors_at`) it
+## drains by `WorldDef.indoor_chill` of that, nothing where the room is
+## heated, and a storm leaks in by the room's "leak". Authority only: the owner's game is sent the number and
 ## everyone else whether they shiver (`Actor.shivering`).
 ## The share of the cold an actor's worn frame keeps out (its "insulation"
 ## stat, 0 for none).
@@ -3781,13 +3846,26 @@ func _tick_cold(delta: float) -> void:
 		var actor := state.actor
 		if state.finished or not is_instance_valid(actor) or actor.is_dead:
 			continue
+		var at := actor.global_position
+		var room := indoors_at(at)
 		var warm := warmth_at(actor)
 		actor.warming = warm > 0.0
-		var change := warm if actor.warming else -world.cold_at(actor.global_position) * (1.0 - insulation_of(actor)) \
-				* weather.cold_at(actor.global_position)
+		var cold := world.cold_at(at) * (1.0 - insulation_of(actor))
+		var storm := weather.cold_at(at)
+		var change: float
+		if room == null:
+			change = warm if actor.warming else -cold * storm
+		else:
+			# Indoors: an unheated room still lets `indoor_chill` of the cold
+			# through, a heated one (or a fire inside) none, and a storm's
+			# extra bite leaks in through the doorways and broken walls by
+			# the room's "leak", slowing the warming even by a heater.
+			var leak := float(room.get_meta("leak", 0.0)) * maxf(storm - 1.0, 0.0)
+			change = warm - cold * ((0.0 if actor.warming else world.indoor_chill) + leak)
 		actor.body_heat = clampf(actor.body_heat + change * delta, 0.0, actor.max_body_heat)
 		actor.shivering = actor.body_heat < actor.max_body_heat * Actor.CHILL_SHARE
-		if hurt and actor.body_heat <= 0.0:
+		# The cold hurts only out in the open: indoors it chills, never harms.
+		if hurt and actor.body_heat <= 0.0 and room == null:
 			var info := DamageInfo.new()
 			info.amount = world.cold_damage
 			info.kind = "cold"
@@ -4000,6 +4078,9 @@ func _track_mark(body: Node3D, at: Vector3, kind: int, step: float) -> void:
 func warmth_at(actor: Actor) -> float:
 	var at := actor.global_position
 	var best := 0.0
+	var room := indoors_at(at)
+	if room != null:
+		best = float(room.get_meta("heat", 0.0))
 	for source in warmth:
 		if waits_on_keeper(source):
 			continue
@@ -4016,6 +4097,20 @@ func warmth_at(actor: Actor) -> float:
 					and vehicle.global_position.distance_squared_to(at) <= reach:
 				return world.engine_warmth
 	return best
+
+
+## The room (a map's "indoors" marker) a point stands in, or null out in the
+## open. A room is a box of the marker's meta "size" (metres, across, up,
+## deep) standing on the marker and turned with it. Works on clients.
+func indoors_at(at: Vector3) -> Node3D:
+	for room: Variant in rooms:
+		if not is_instance_valid(room):
+			continue
+		var size: Vector3 = room.get_meta("size", Vector3.ZERO)
+		var local: Vector3 = room.global_transform.affine_inverse() * at
+		if absf(local.x) <= size.x * 0.5 and absf(local.z) <= size.z * 0.5 and local.y >= -0.5 and local.y <= size.y:
+			return room
+	return null
 
 
 ## The risk zone someone is in as the watch says it: the tier's name, or the
@@ -4037,6 +4132,8 @@ func zone_label(actor: Actor) -> String:
 		label = "%s · beacon" % beacon_at(actor.global_position).get_meta("name", "Beacon")
 	elif label != "" and world.cold > 0.0 and actor.warming:
 		label += " · warm"
+	elif label != "" and world.cold > 0.0 and indoors_at(actor.global_position) != null:
+		label += " · shelter"
 	if label != "" and weather.strength_at(actor.global_position) >= 0.3:
 		label += " · " + world.weather_name.to_lower()
 	return label
@@ -5634,6 +5731,9 @@ func _finish_player(state: PlayerState, outcome: String, cause: String, killed_b
 		"mastery_xp": state.mastery.report(),
 		# Contract counters (`_count`). Only a sign-out counts them.
 		"tally": state.tally.duplicate(),
+		# Given up on the watch (`abandon`): a death, but the game goes
+		# straight home instead of offering a new life.
+		"abandoned": state.abandoned and outcome == "died",
 	}
 	if left and state.sign_out_door != "":
 		# Through a portal out of the world: everything carried goes home as
@@ -5899,6 +5999,12 @@ class PlayerState:
 	var beacon_hum := 0.0
 	## `Raid.clock` when they last gave or took a hit.
 	var last_combat := -INF
+	## Who last hurt them (an instance id, 0 for none) and when, by
+	## `Raid.clock`: an abandon in a fight is that attacker's kill.
+	var last_hit_by := 0
+	var last_hit_at := -INF
+	## The life ended by abandoning it (`Raid.abandon`), not by a kill.
+	var abandoned := false
 	## Inside a gate outpost, under its shelter (`Raid._tick_outposts`).
 	var sheltered := false
 	## Walked out of an outpost and still protected: firing ends it.

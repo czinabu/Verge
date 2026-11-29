@@ -127,9 +127,18 @@ extends RefCounted
 ##   - Marker3D nodes in group "warmth": a heater, a vent, a fire. Metas
 ##     "radius" (metres) and "warmth" (body heat a second given back to
 ##     anyone within it, and within 3 m up or down).
+##   - Marker3D nodes in group "indoors": a room out of the open cold (a hut,
+##     a ruin), a box standing on the marker and turned with it. Metas
+##     "size" (Vector3: across, up, deep), "heat" (body heat a second the
+##     room gives back anywhere inside, 0 for an unheated one) and "leak"
+##     (the share of a storm's extra cold, `weather_cold`, that gets in
+##     through its doorways and broken walls). An unheated room still
+##     drains `indoor_chill` of the cold; a heated one, or a fire inside,
+##     stops it (`Raid.indoors_at`, `Raid._tick_cold`).
 ## A running vehicle's engine warms its riders and anyone close to it
 ## (`engine_warmth`). Body heat gone, the cold hurts by `cold_damage` a
-## second through `Combat.deal`.
+## second through `Combat.deal`, only out in the open: indoors it never
+## hurts.
 ##
 ## Warm beacons (DESIGN.md "Frostline"): a world with `sign_out_at_beacons`
 ## lets players sign out only at a beacon, and its map adds:
@@ -190,11 +199,24 @@ var depot_hold_time := 4.0
 var planet := ""
 ## The ground's grip where the world's own `surface_grip` does not say.
 var planet_grip := 1.0
+## What a footstep on the open ground sounds like (`Sfx.STEP_GROUNDS`), or
+## "" for the planet's own (`PlanetType.footsteps`). See `footstep_ground`.
+var footsteps := ""
+## The music played while in this world (`Sfx.music`): a track name, or ""
+## for none.
+var music := ""
+## Seconds of quiet (a random span, x to y) between plays of `music`, for a
+## war world whose piece comes now and then so the fight is what you hear
+## the rest of the time; zero plays it on and on, looping (the plaza).
+var music_gap := Vector2.ZERO
 ## Body heat (of 100) a player loses each second out in the open; 0 for a
 ## world with no cold. See "The cold" above and `cold_at`.
 var cold := 0.0
 ## Damage a second once body heat is gone, through `Combat.deal`.
 var cold_damage := 4.0
+## The share of the open cold an unheated room (an "indoors" marker with no
+## "heat") still lets through: a ruin chills you slowly, never hurts.
+var indoor_chill := 0.25
 ## Body heat a second a running vehicle gives back to its riders and anyone
 ## within `engine_warmth_radius` metres of it.
 var engine_warmth := 6.0
@@ -779,6 +801,18 @@ func cold_at(_pos: Vector3) -> float:
 ## By default the planet's grip (`take_planet`), the same everywhere.
 func surface_grip(_pos: Vector3) -> float:
 	return planet_grip
+
+
+## What a footstep on the open ground at `pos` sounds like (`Footsteps`):
+## ground slick enough to be ice (`surface_grip` under half) is hard,
+## anywhere else the world's own `footsteps`, or its planet's. View only.
+func footstep_ground(pos: Vector3) -> String:
+	if surface_grip(pos) < 0.5:
+		return "hard"
+	if footsteps != "":
+		return footsteps
+	var type := planet_type()
+	return type.footsteps if type != null else "dirt"
 
 
 ## Whether the ground at a point is thin ice (see `thin_ice`).

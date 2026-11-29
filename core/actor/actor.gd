@@ -44,6 +44,9 @@ const LAYER_INTERACT := 4
 ## Vehicles (`vehicle.gd`): a person walks into a parked bike rather than
 ## through it, and its rider is let through by a collision exception.
 const LAYER_VEHICLES := 8
+## Where shots find bodies (`HitBody.HitArea`): a ball round each body's hit
+## zones, which nothing moves against.
+const LAYER_HITS := 16
 ## The body's capsule. `Combat.trace` tests rewound bodies against the same shape.
 const BODY_RADIUS := 0.4
 const BODY_HEIGHT := 1.8
@@ -131,10 +134,16 @@ var stand_height := BODY_HEIGHT
 ## big target fatter (a Sky Leviathan's engine pod) when it equips the bot;
 ## the capsule and `Combat.trace` follow it (`set_body_radius`).
 var body_radius := BODY_RADIUS
-## A weak spot: hits from behind (and from steeply above) are multiplied by
-## this, in `modify_incoming`. 1 for no weak spot. Set by the world when it
-## equips a bot, so it is the same on every machine.
+## A weak spot: hits on it are multiplied by this, in `modify_incoming`. 1
+## for no weak spot. Set by the world when it equips a bot, so it is the
+## same on every machine. A shot that strikes a body with a baked weak zone
+## (`HitBody`, "weak") is paid on that zone alone; a blade, a blast, or any
+## hit on a body whose weak spot is not drawn as a zone is paid when it
+## comes from behind (or from steeply above).
 var rear_damage_mult := 1.0
+## What a hit on a weak zone is multiplied by on a body whose world set no
+## `rear_damage_mult`.
+const WEAK_SPOT_MULT := 1.5
 ## Every hit is divided by this, in `modify_incoming`: a boss that grows
 ## tougher with the players round it (`WorldDef.boss_party_scale`). Only the
 ## authority sets it, since only the authority deals damage.
@@ -252,6 +261,24 @@ var hunted_by := ""
 ## so everyone sees the shivering.
 var shivering := false
 const CHILL_SHARE := 0.35
+## The last hit that makes the body flinch (`Locomotion` plays the pack's
+## hit clips from it), packed by `_mark_hit`: where on the body it landed
+## (`HIT_CHEST`...), which way it came from, how hard, and a count that
+## changes with every hit. The authority sets it and every client gets it
+## in the state, so everyone sees the same flinch. View only: nothing in
+## the simulation reads it.
+var hit_mark := 0
+const HIT_CHEST := 1
+const HIT_HEAD := 2
+const HIT_STOMACH := 3
+const HIT_LEFT := 4
+const HIT_RIGHT := 5
+## Below this share of the eyes' height a hit is in the stomach (or lower);
+## above `HIT_SHOULDER_SHARE`, and `HIT_SHOULDER_SIDE` m off the middle,
+## in a shoulder.
+const HIT_STOMACH_SHARE := 0.6
+const HIT_SHOULDER_SHARE := 0.8
+const HIT_SHOULDER_SIDE := 0.1
 ## The vehicle this actor is riding, or null. While riding, the vehicle moves
 ## the actor; weapons, healing and abilities still work.
 var vehicle: Node3D = null
@@ -260,6 +287,14 @@ var is_dead := false
 ## Set in a safe zone: weapons can be drawn and shown but not used, and
 ## abilities and healing do nothing.
 var weapons_locked := false
+## Set in the home base off the shooting range (`HomeBase`): weapons can be
+## drawn, held, aimed and reloaded, but the trigger, the melee swing, the
+## kick, abilities, artifacts and healing do nothing. A pull of the trigger
+## only clicks (`safety_click`). It lives in `Actor`, so any machine that
+## simulates the actor enforces it the same way, in either view.
+var fire_safe := false
+## Seconds before the safety clicks again, so a held trigger is not a buzz.
+var _safety_left := 0.0
 ## Set for a blades bout in the arena (`Arena._apply_rules`, on every
 ## machine from the bout's rules): no gun may be drawn, and one in hand is
 ## put away for the blade, so a fighter brings only their melee weapon.
@@ -393,6 +428,10 @@ var _glide_launch := true
 ## Wings: the first spread since leaving the ground has not happened yet, so
 ## the launch carries the glide all the way to cruise (see `_glide_velocity`).
 var _first_spread := true
+## Boots: whether this time in the air has had its wall kick (`_wall_kick`).
+var _wall_kicked := false
+## How far past the body's edge a wall still takes a boots' wall kick.
+const WALL_KICK_REACH := 0.5
 ## Wings: seconds until a main gun can fire again after the wings fold.
 var _wing_stow := 0.0
 ## Jetpack: the trigger pulled in a boost brings you upright into a hover,
@@ -415,6 +454,7 @@ var _stamina_wait := 0.0
 var _flash_left := 0.0
 var _healing_with := ""
 var _base_material: Material
+var _hit_area: HitBody.HitArea
 var _body_shape: CapsuleShape3D
 var _body_col: CollisionShape3D
 
@@ -446,6 +486,10 @@ func _ready() -> void:
 	collision_mask = LAYER_WORLD | LAYER_ACTORS | LAYER_VEHICLES
 	floor_snap_length = 0.3
 	_build_body()
+	_hit_area = HitBody.HitArea.new(self)
+	add_child(_hit_area)
+	# A world equips a bot after it enters the tree: sized once it is dressed.
+	fit_hit_area.call_deferred()
 	health.died.connect(_on_health_died)
 	health.damaged.connect(_on_health_damaged)
 	inventory.changed.connect(mark_carry)
@@ -529,14 +573,14 @@ func _physics_process(delta: float) -> void:
 		_fit_body()
 	_simulate_weapons(delta)
 	ability.tick(delta)
-	if cmd.ability_pressed and stagger_left <= 0.0 and not weapons_locked:
+	if cmd.ability_pressed and stagger_left <= 0.0 and not weapons_locked and not fire_safe:
 		ability.activate()
 	artifact.tick(delta)
-	if cmd.artifact_pressed and stagger_left <= 0.0 and not weapons_locked:
+	if cmd.artifact_pressed and stagger_left <= 0.0 and not weapons_locked and not fire_safe:
 		artifact.activate()
 	_simulate_helmet(delta)
 	visor.tick(cmd, delta)
-	if not weapons_locked:
+	if not weapons_locked and not fire_safe:
 		_simulate_heal(delta)
 	# On a client of an online raid, using things is the server's decision.
 	if cmd.interact_pressed and Combat.authoritative:
@@ -665,7 +709,12 @@ func modify_incoming(info: DamageInfo) -> void:
 	# Boots: a round that lands in a dash's graze window only grazes.
 	if graze_left > 0.0 and info.kind == "bullet":
 		info.amount *= flight.graze_mult
-	if rear_damage_mult != 1.0 and hit_from_behind(info):
+	if info.zone == "weak":
+		# Struck on the weak spot itself: it reads as a critical hit, with the
+		# head's marker and sound.
+		info.amount *= rear_damage_mult if rear_damage_mult != 1.0 else WEAK_SPOT_MULT
+		info.headshot = true
+	elif rear_damage_mult != 1.0 and not (info.zone != "" and HitBody.has_weak(self)) and hit_from_behind(info):
 		info.amount *= rear_damage_mult
 	if toughness > 1.0:
 		info.amount /= toughness
@@ -737,6 +786,7 @@ func _simulate_movement(delta: float) -> void:
 	if on_floor:
 		flight.launched = false
 		_first_spread = true
+		_wall_kicked = false
 	flight.refill(delta, on_floor)
 	_measure_altitude(on_floor)
 	_measure_indoors(on_floor)
@@ -808,6 +858,8 @@ func _simulate_movement(delta: float) -> void:
 		var pulse := flight.try_pulse(flight.lift_cap(gravity))
 		if pulse > 0.0:
 			velocity.y = maxf(velocity.y, pulse)
+	elif cmd.jump_pressed and not staggered and not on_floor and _wall_kick():
+		pass  # Kicked off a wall: free, once a time in the air.
 	elif cmd.jump_pressed and not staggered:
 		var burst := flight.try_burst(flight.lift_cap(gravity))
 		if burst > 0.0:
@@ -1035,6 +1087,55 @@ func _simulate_skim(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, -flight.descend_speed if cmd.descend else 0.0,
 				flight.skim_hold_accel * delta)
 	flight.skim(delta, height_above_ground(flight.skim_probe))
+
+
+## Boots kick off a wall (Caleb's call, the style pass: free-running): jump
+## pressed in the air with a wall beside you kicks you up (`wall_kick`, cut
+## to top out on the ceiling) and away from it (`wall_kick_push`), keeping
+## the speed you had along it, for no charge, once a time in the air. A
+## matter of the command and the map only, so a client predicts it.
+func _wall_kick() -> bool:
+	if flight.wall_kick <= 0.0 or _wall_kicked or not flight.working() or flight.is_skating:
+		return false
+	var up := minf(flight.wall_kick, flight.lift_cap(gravity))
+	if up < FlightRig.MIN_LIFT:
+		return false
+	var normal := wall_beside(BODY_RADIUS + WALL_KICK_REACH)
+	if normal == Vector3.ZERO:
+		return false
+	_wall_kicked = true
+	velocity.y = maxf(velocity.y, up)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	flat -= normal * minf(flat.dot(normal), 0.0)
+	flat += normal * flight.wall_kick_push
+	velocity.x = flat.x
+	velocity.z = flat.z
+	flight.burst_fired.emit()
+	return true
+
+
+## The level way out of the nearest wall within `reach` of the body's
+## middle (eight rays round it at waist height), or zero if there is none.
+func wall_beside(reach: float) -> Vector3:
+	if not is_inside_tree():
+		return Vector3.ZERO
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3(0.0, 0.9, 0.0)
+	var best := INF
+	var normal := Vector3.ZERO
+	for i in 8:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0)
+		var query := PhysicsRayQueryParameters3D.create(from, from + dir * reach, LAYER_WORLD)
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var n: Vector3 = hit["normal"]
+		var level := Vector3(n.x, 0.0, n.z)
+		var dist := from.distance_to(hit["position"])
+		if level.length() > 0.7 and dist < best:
+			best = dist
+			normal = level.normalized()
+	return normal
 
 
 ## Tells the flight rig how high it is over the world's ground, for its
@@ -1290,7 +1391,12 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 		# Pulling up never gives speed back: held through a turn, it bleeds
 		# away into a stall.
 		var hold := cruise * lerpf(1.0, flight.glide_stall, pull)
-		if air_speed > hold:
+		# A swoop (pulled up, climbing on a dive's speed past the glide's)
+		# pays for its height in the climb's cost alone, not in drag on top
+		# (Caleb's call, the style pass); at the glide's speed or under, a
+		# pull-up bleeds speed as before.
+		var swooping := pull > 0.0 and velocity.y > 0.0 and air_speed > cruise and not flight.is_soaring
+		if air_speed > hold and not swooping:
 			air_speed = move_toward(air_speed, hold, flight.glide_drag * delta)
 		elif pull <= 0.0:
 			air_speed = move_toward(air_speed, hold, flight.glide_recover * delta)
@@ -1384,6 +1490,19 @@ func set_stand_height(height: float, eye_drop := 0.2) -> void:
 	stand_height = height
 	eye_height = height - eye_drop
 	_fit_body()
+	fit_hit_area()
+
+
+## Sizes the ball shots find this body by (`HitBody.HitArea`) for its look
+## and height as they are now.
+func fit_hit_area() -> void:
+	if _hit_area != null and is_instance_valid(_hit_area):
+		_hit_area.fit()
+
+
+## The ball shots find this body by, or null before it enters the tree.
+func hit_area() -> Area3D:
+	return _hit_area
 
 
 ## Makes the body `radius` wide (and at least twice that tall).
@@ -1394,6 +1513,7 @@ func set_body_radius(radius: float) -> void:
 	if _body_shape != null:
 		_body_shape.radius = radius
 	_fit_body()
+	fit_hit_area()
 
 
 ## Whether the full standing body fits where the actor is: nothing of the
@@ -1480,7 +1600,10 @@ func _simulate_weapons(delta: float) -> void:
 			gun.start_reload()
 			_reload_ask = 0.0
 		if not wings_block(weapon):
-			weapon.handle_input(cmd, delta)
+			if fire_safe:
+				_handle_input_safe(weapon, delta)
+			else:
+				weapon.handle_input(cmd, delta)
 		else:
 			weapon.drop_aim()
 		# A power weapon with nothing left is thrown away. The authority
@@ -1490,6 +1613,38 @@ func _simulate_weapons(delta: float) -> void:
 			Loadout.set_power(self, "")
 	elif weapon:
 		weapon.drop_aim()
+
+
+## The weapon's input with the safety on (`fire_safe`): the attack buttons
+## are taken off the command for this call and put back, so aim, block and
+## reload still work. A fresh pull of the trigger clicks instead.
+func _handle_input_safe(weapon: Weapon, delta: float) -> void:
+	_safety_left = maxf(0.0, _safety_left - delta)
+	if cmd.primary_pressed and _safety_left <= 0.0:
+		_safety_left = 0.35
+		safety_click()
+	var held := [cmd.primary, cmd.primary_pressed, cmd.tertiary_pressed, cmd.kick_pressed,
+			cmd.weapon_ability_pressed]
+	cmd.primary = false
+	cmd.primary_pressed = false
+	cmd.tertiary_pressed = false
+	cmd.kick_pressed = false
+	cmd.weapon_ability_pressed = false
+	weapon.handle_input(cmd, delta)
+	cmd.primary = held[0]
+	cmd.primary_pressed = held[1]
+	cmd.tertiary_pressed = held[2]
+	cmd.kick_pressed = held[3]
+	cmd.weapon_ability_pressed = held[4]
+
+
+## The cue for a pull with the safety on: the weapon's dry click, in the
+## world, and a short line on the visor. Silent on a headless server.
+func safety_click() -> void:
+	var gun := get_active_weapon() as Gun
+	if gun != null:
+		gun._reload_sound("dry_fire")
+	notice.emit("Safety on: fire on the range")
 
 
 ## See `primary_in_watch`.
@@ -1868,11 +2023,56 @@ func kill(kind: String, source: Node = null) -> void:
 	health.apply_damage(info)
 
 
-func _on_health_damaged(_info: DamageInfo) -> void:
+func _on_health_damaged(info: DamageInfo) -> void:
 	_flash()
+	# A hit with no place (the cold, a storm) or one a guard took moves
+	# nobody. A client only hears of its own hits, with no place: the
+	# server's mark comes in the state.
+	if Combat.authoritative and not info.blocked and not info.parried and info.position != Vector3.ZERO:
+		hit_mark = _mark_hit(info)
 	if heal_time_left > 0.0:
 		heal_time_left = 0.0
 		notice.emit("Heal interrupted")
+
+
+## `hit_mark` for `info`: bits 0-4 the way it came from (32 steps round,
+## 0 straight ahead, counted toward the right), 5-7 where it landed, 8-9
+## how hard (a share of full health: under 10%, 20%, 35%, or more), and
+## the count above.
+func _mark_hit(info: DamageInfo) -> int:
+	var to_local := global_basis.orthonormalized().inverse()
+	var at := to_local * (info.position - global_position)
+	var zone := HIT_CHEST
+	var share := at.y / maxf(eye_height, 0.5)
+	if info.headshot:
+		zone = HIT_HEAD
+	elif share < HIT_STOMACH_SHARE:
+		zone = HIT_STOMACH
+	elif share > HIT_SHOULDER_SHARE and absf(at.x) > HIT_SHOULDER_SIDE:
+		zone = HIT_LEFT if at.x < 0.0 else HIT_RIGHT
+	var source := info.source as Node3D
+	var from := to_local * ((source.global_position if source != null and is_instance_valid(source) \
+			else info.position) - global_position)
+	var way := 0
+	if Vector2(from.x, from.z).length_squared() > 0.0001:
+		way = posmod(roundi(atan2(from.x, -from.z) / TAU * 32.0), 32)
+	var hard := info.amount / maxf(health.max_health, 1.0)
+	var strength := 0 if hard < 0.1 else (1 if hard < 0.2 else (2 if hard < 0.35 else 3))
+	return (((hit_mark >> 10) + 1) % 1024 << 10) | strength << 8 | zone << 5 | way
+
+
+## The parts of `hit_mark`: where, which way (radians, 0 ahead, toward the
+## right) and how hard (0 to 3).
+static func hit_zone(mark: int) -> int:
+	return (mark >> 5) & 7
+
+
+static func hit_way(mark: int) -> float:
+	return float(mark & 31) / 32.0 * TAU
+
+
+static func hit_strength(mark: int) -> int:
+	return (mark >> 8) & 3
 
 
 ## A brief white flash so every hit is visible.

@@ -5,6 +5,7 @@ extends Node
 ## when the file is there (`recorded`); without it the synth plays.
 
 const RATE := 22050
+const GameSettings := preload("res://core/settings/game_settings.gd")
 
 ## How close a round must pass the listener to be heard going by, and how
 ## far from its shooter it must be (your own shots never whizz).
@@ -69,6 +70,15 @@ func _ready() -> void:
 	_streams["ability"] = _tones([520.0, 1040.0, 1560.0], 0.3, 9.0, 0.4)
 	_streams["loot"] = _tones([660.0, 990.0], 0.14, 20.0, 0.3)
 	_streams["thrust"] = _thrust_loop(0.6)
+	# Each flight rig's own voice, heard by everyone near (`ActorSkin`, the
+	# style pass): a jetpack's deep roar with a crackle in it, the air
+	# tearing over spread wings, boots' soft hiss on a skate and the pop of
+	# a kick or a dash; and the wind rushing past your own ears at speed.
+	_streams["jet_roar"] = _air_loop(1.2, 0.08, 55.0, 0.18, 0.06)
+	_streams["wing_rush"] = _air_loop(2.0, 0.3, 0.0, 0.0, 0.0)
+	_streams["skate_hum"] = _air_loop(1.0, 0.6, 310.0, 0.08, 0.0)
+	_streams["boot_pop"] = _noise_burst(0.16, 26.0, 0.9, 140.0)
+	_streams["air_rush"] = _air_loop(3.0, 0.12, 0.0, 0.0, 0.0)
 	# A storm's wind around you (`WeatherView`): a low, slow howl.
 	_streams["wind"] = _wind_loop(3.0)
 	# A rain storm round you: a steady bright hiss with drops pattering in it.
@@ -120,6 +130,8 @@ func _ready() -> void:
 		if stream != null:
 			_streams[sound] = stream
 	_load_weapon_sounds()
+	_load_world_sounds()
+	get_tree().node_added.connect(_on_node_added)
 
 
 ## Weapon voices made by `assets/sounds/weapons/make_weapon_sounds.py`
@@ -138,7 +150,7 @@ const GUN_ALIASES := {"shot": "shot_carbine"}
 ## One-shots in that folder that replace a synthesized voice of the same
 ## name (the hit marker's voices, the draws, a charge and a spin).
 const WEAPON_ONE_SHOTS := ["hit", "headshot", "armor_hit", "armor_break", "kill",
-		"draw_gun", "draw_blade", "rail_charge", "storm_spin"]
+		"breath_in", "breath_out", "breath_gasp", "draw_gun", "draw_blade", "rail_charge", "storm_spin"]
 const WEAPON_LOOPS := ["storm_spin"]
 ## Where a shot heard from far off starts to give way to its far take, and
 ## where only the far take is left. Sound is given its travel time past
@@ -302,13 +314,14 @@ const UNIT_SIZE := 9.0
 
 
 ## `unit` is the distance it is heard at full volume: more carries further.
-func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE) -> void:
+func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE, pitch := 1.0) -> void:
 	if not _enabled or not _streams.has(sound):
 		return
 	if at is Vector3:
 		var player := AudioStreamPlayer3D.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db
+		player.pitch_scale = pitch
 		player.unit_size = unit
 		player.max_distance = reach
 		add_child(player)
@@ -319,6 +332,7 @@ func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, un
 		var player := AudioStreamPlayer.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db - 4.0
+		player.pitch_scale = pitch
 		add_child(player)
 		player.finished.connect(player.queue_free)
 		player.play()
@@ -353,6 +367,261 @@ static func near_miss(from: Vector3, to: Vector3, ear: Vector3) -> Vector3:
 		return Vector3.INF
 	var near := from + line * t
 	return near if near.distance_to(ear) <= PASS_RADIUS else Vector3.INF
+
+
+## The world's sounds made by `assets/sounds/world/make_world_sounds.py`
+## (Kenney's CC0 footsteps and engines, and our own wind and music). Each
+## is optional like the rest: a checkout without one goes without it.
+const WORLD_DIR := "res://assets/sounds/world/"
+## The grounds a footstep can sound like (`Footsteps.ground_at`), each five
+## takes played at random.
+const STEP_GROUNDS := ["hard", "dirt", "snow", "soft", "wood"]
+## Pieces of music played through once, now and then (`music` with a gap):
+## a war world's own.
+const WORLD_PIECES := ["music_ashfront", "music_frostline"]
+## Seconds before a world's piece first plays (a random span), so it is
+## heard early in a stay, not only after the first long gap.
+const MUSIC_FIRST := Vector2(25.0, 70.0)
+const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid",
+		"emote_dance", "crowd_murmur"]
+## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
+## played at random. One with the name of a synthesized voice replaces it
+## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
+## going down, rounds striking by surface (`impact`), a machine landing,
+## banking and signing out, the phone's and the watch's taps, and the
+## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
+const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
+		"reload_out", "reload_in", "dry_fire", "loot",
+		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
+		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
+		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
+		"emote_cheer"]
+## What a round striking each ground sounds like (`Footsteps.ground_for`).
+const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
+		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}
+## How far off (m) a round striking is heard at full sound detail, and how
+## many strikes are heard a second, all guns together (a big fight fires
+## hundreds; a few heard is the sound of it).
+const IMPACT_REACH := 45.0
+const IMPACTS_A_SECOND := 24.0
+## How loud (dB) the music plays at full Music volume, before the slider
+## (Caleb's ask: louder than it started, -6).
+const MUSIC_DB := -1.0
+## Seconds one track takes to fade into the next (or out to silence).
+const MUSIC_FADE := 2.5
+## Footsteps heard at most a second, all bodies together, at full sound
+## detail; `sound_detail` scales it (your own are always heard).
+const STEPS_A_SECOND := 28.0
+## Engines running at once, at full sound detail (yours always runs).
+const ENGINES_AT_ONCE := 6
+
+var _music: AudioStreamPlayer
+var _music_track := ""
+var _music_tween: Tween
+var _music_gap := Vector2.ZERO
+var _music_wait: Timer
+var _step_budget := 0.0
+var _step_budget_at := 0
+var _impact_budget := 0.0
+var _impact_budget_at := 0
+var engines_running := 0
+
+
+func _load_world_sounds() -> void:
+	for ground: String in STEP_GROUNDS:
+		var pick := AudioStreamRandomizer.new()
+		pick.random_pitch = 1.08
+		pick.random_volume_offset_db = 1.5
+		pick.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+		for i in 5:
+			var path := WORLD_DIR + "step_%s_%d.ogg" % [ground, i + 1]
+			if ResourceLoader.exists(path):
+				pick.add_stream(-1, load(path))
+		if pick.streams_count > 0:
+			_streams["step_" + ground] = pick
+	for voice: String in WORLD_VOICES:
+		var takes := AudioStreamRandomizer.new()
+		takes.random_pitch = 1.06
+		takes.random_volume_offset_db = 1.0
+		takes.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+		for i in 12:
+			var take := WORLD_DIR + "%s_%d.ogg" % [voice, i + 1]
+			if not ResourceLoader.exists(take):
+				break
+			takes.add_stream(-1, load(take))
+		if takes.streams_count > 0:
+			_streams[voice] = takes
+	for piece: String in WORLD_PIECES:
+		var at: String = WORLD_DIR + piece + ".ogg"
+		if ResourceLoader.exists(at):
+			var once := load(at) as AudioStream
+			if once is AudioStreamOggVorbis:
+				(once as AudioStreamOggVorbis).loop = false
+			_streams[piece] = once
+	for sound: String in WORLD_LOOPS:
+		var path: String = WORLD_DIR + sound + ".ogg"
+		if ResourceLoader.exists(path):
+			var stream := load(path) as AudioStream
+			if stream is AudioStreamOggVorbis:
+				(stream as AudioStreamOggVorbis).loop = true
+			_streams[sound] = stream
+
+
+## How much of the game's sound detail is kept (footsteps a second, engines
+## at once, how far they carry): the War scenery setting, which the Low and
+## Lowest presets turn down for a laptop. 1 is all of it.
+static func sound_detail() -> float:
+	return float(GameSettings.WAR_SCENERY[clampi(GameSettings.war_scenery, 0,
+			GameSettings.WAR_SCENERY.size() - 1)][1])
+
+
+## Whether one more footstep may be heard now: all the bodies in earshot
+## share `STEPS_A_SECOND` (scaled by `sound_detail`), so a crowd marching
+## past costs no more than a squad. Your own steps never ask.
+func take_step() -> bool:
+	var now := Time.get_ticks_msec()
+	var rate := STEPS_A_SECOND * sound_detail()
+	_step_budget = minf(_step_budget + (now - _step_budget_at) / 1000.0 * rate, rate * 0.25)
+	_step_budget_at = now
+	if _step_budget < 1.0:
+		return false
+	_step_budget -= 1.0
+	return true
+
+
+## A round struck `collider` at `at` (a body when `on_body`): heard from
+## there by what it hit, a wet thud in a body, a crack off concrete, a ring
+## off metal, a puff in dirt or snow. Only near the ear, and only so many a
+## second (`IMPACTS_A_SECOND`, scaled by `sound_detail`). View only.
+func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void:
+	if not _enabled:
+		return
+	var ear := _ear(shooter)
+	var reach := IMPACT_REACH * lerpf(0.6, 1.0, sound_detail())
+	if not ear.is_finite() or ear.distance_squared_to(at) > reach * reach:
+		return
+	var now := Time.get_ticks_msec()
+	var rate := IMPACTS_A_SECOND * sound_detail()
+	_impact_budget = minf(_impact_budget + (now - _impact_budget_at) / 1000.0 * rate, rate * 0.25)
+	_impact_budget_at = now
+	if _impact_budget < 1.0:
+		return
+	_impact_budget -= 1.0
+	play(impact_voice(collider, on_body, at), at, -6.0, reach, 5.0)
+
+
+## The voice of a round striking `collider` (a body when `on_body`).
+static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO) -> String:
+	if on_body:
+		return "impact_flesh"
+	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")
+
+
+## How many engines may run at once at this sound detail.
+static func engines_at_once() -> int:
+	return maxi(2, roundi(ENGINES_AT_ONCE * sound_detail()))
+
+
+## Plays `track` ("music_" + track in `WORLD_DIR`) as the music, fading out
+## whatever played before; "" fades the music out. The same track again goes
+## on where it is, so walking from the start screen into the base or the
+## plaza never restarts it. With a `gap` (seconds, a random span) the track
+## is a piece played through once now and then instead: first after
+## `MUSIC_FIRST`, then again after each gap (`WorldDef.music_gap`).
+func music(track: String, gap := Vector2.ZERO) -> void:
+	if not _enabled or track == _music_track:
+		return
+	_music_track = track
+	_music_gap = gap
+	if _music_wait != null:
+		_music_wait.stop()
+	_fade_out_music()
+	if track == "":
+		return
+	if gap != Vector2.ZERO:
+		_wait_for_music(MUSIC_FIRST)
+		return
+	_start_music(_streams.get("music_" + track))
+
+
+## The seconds to wait before a piece's next play, picked in `span`.
+static func music_wait(span: Vector2, rng: RandomNumberGenerator) -> float:
+	return rng.randf_range(minf(span.x, span.y), maxf(span.x, span.y))
+
+
+func _wait_for_music(span: Vector2) -> void:
+	if _music_wait == null:
+		_music_wait = Timer.new()
+		_music_wait.one_shot = true
+		_music_wait.timeout.connect(_on_music_wait)
+		add_child(_music_wait)
+	_music_wait.start(music_wait(span, _rng))
+
+
+func _on_music_wait() -> void:
+	if _music_track == "" or _music_gap == Vector2.ZERO:
+		return
+	var piece: AudioStream = _streams.get("music_" + _music_track)
+	if piece == null:
+		return
+	_start_music(piece)
+	# The next play waits out the gap after this one ends.
+	_wait_for_music(_music_gap + Vector2.ONE * piece.get_length())
+
+
+func _fade_out_music() -> void:
+	var old := _music
+	_music = null
+	if old != null and is_instance_valid(old):
+		var out := create_tween()
+		out.tween_property(old, "volume_db", -60.0, MUSIC_FADE)
+		out.tween_callback(old.queue_free)
+
+
+func _start_music(stream: AudioStream) -> void:
+	if stream == null:
+		return
+	_fade_out_music()
+	_music = AudioStreamPlayer.new()
+	_music.stream = stream
+	# Its own bus, so the Music setting (`GameSettings.music_volume`) turns
+	# it down without touching the game's sounds.
+	_music.bus = AudioServer.get_bus_name(GameSettings.music_bus())
+	_music.volume_db = -60.0
+	add_child(_music)
+	_music.play()
+	if _music_tween != null:
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", MUSIC_DB, MUSIC_FADE)
+
+
+## The track playing now ("" for none).
+func music_track() -> String:
+	return _music_track
+
+
+## Gives every body its footsteps and every machine its engine as they come
+## into the game, once the frame they came in on is done (as `Look` dresses
+## them). View only: nothing here runs on a headless server.
+func _on_node_added(node: Node) -> void:
+	if node is BaseButton:
+		# Every button on a screen (the phone's, a terminal's) taps.
+		(node as BaseButton).pressed.connect(play.bind("ui_tap", null, -12.0))
+	elif node is Actor:
+		_attach_when_ready.call_deferred(node.get_instance_id(), "Footsteps")
+	elif node is CharacterBody3D and node.get_script() != null \
+			and node.get_script().resource_path == Look.VEHICLE_SCRIPT:
+		_attach_when_ready.call_deferred(node.get_instance_id(), "EngineSound")
+
+
+func _attach_when_ready(id: int, what: String) -> void:
+	var node := instance_from_id(id) as Node3D
+	if node == null or not node.is_inside_tree() or node.has_node(what):
+		return
+	var sound: Node3D = Footsteps.new() if what == "Footsteps" else EngineSound.new()
+	sound.name = what
+	node.add_child(sound)
 
 
 ## The raw stream, for callers that manage their own looping player.
@@ -461,6 +730,28 @@ func _thrust_loop(duration: float) -> AudioStreamWAV:
 		samples.append(low * 0.5 + sin(TAU * 70.0 * t) * 0.12)
 	# Crossfade the tail into the head so the loop has no click.
 	var fade := int(0.05 * RATE)
+	for i in fade:
+		var k := float(i) / fade
+		samples[i] = samples[i] * k + samples[count - fade + i] * (1.0 - k)
+	samples.resize(count - fade)
+	return _to_stream(samples, true)
+
+
+## A seamless loop of filtered noise (`smooth`: 0 dull .. 1 bright), with a
+## hum at `tone_hz` (`tone` of it) and random crackles (`crackle` a sample).
+func _air_loop(duration: float, smooth: float, tone_hz: float, tone: float, crackle: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * RATE)
+	var low := 0.0
+	var pop := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		low = lerpf(low, _rng.randf_range(-1.0, 1.0), smooth)
+		if crackle > 0.0 and _rng.randf() < crackle * 0.01:
+			pop = _rng.randf_range(-1.0, 1.0)
+		pop *= 0.96
+		samples.append(low * (0.9 - smooth * 0.5) + sin(TAU * tone_hz * t) * tone + pop * 0.4)
+	var fade := int(0.1 * RATE)
 	for i in fade:
 		var k := float(i) / fade
 		samples[i] = samples[i] * k + samples[count - fade + i] * (1.0 - k)

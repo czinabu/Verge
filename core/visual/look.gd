@@ -27,6 +27,7 @@ const HAZE_BEAM_SHADER := preload("res://assets/shaders/haze_beam.gdshader")
 const LAVA_SHADER := preload("res://assets/shaders/lava.gdshader")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
+const GateLook := preload("res://core/visual/gate_look.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
@@ -73,7 +74,9 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"run_back": "Run_Back", "run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll",
 	"kick": "Kick_Right", "slide": "Slide_L", "slide_start": "Slide_Start_L",
 	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
-	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle"}
+	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle",
+	"hit_chest": "Hit_Chest", "hit_head": "Hit_Head", "hit_stomach": "Hit_Stomach",
+	"hit_left": "Hit_Shoulder_L", "hit_right": "Hit_Shoulder_R"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
 const HUMAN_FEET := ["Foot.L", "Foot.R"]
@@ -304,6 +307,15 @@ const SKINS := {
 	"colossus": {
 		"scenes": ["Stan.glb"], "height": 3.9, "hide": ["Stan"], "chassis": "android", "heavy_chassis": true,
 		"bare": true, "beam": true, "beam_color": Color(0.25, 0.95, 0.9),
+		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
+	},
+	# A core colossus: the same machine as the deepest guard, in dark plate,
+	# its core bared in a cage of ribs on its chest, a crown of lit vents
+	# behind its head, horns and a third layer of shoulder plate
+	# ("core_chassis", `ActorSkin._build_android`).
+	"core_colossus": {
+		"scenes": ["Stan.glb"], "height": 3.9, "hide": ["Stan"], "chassis": "android", "heavy_chassis": true,
+		"core_chassis": true, "bare": true, "beam": true, "beam_color": Color(0.35, 0.8, 1.0),
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# Wildlife (DESIGN.md "Spore Marsh"): beasts of their own, built in code
@@ -1206,7 +1218,7 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 	env.adjustment_contrast = m.contrast
 	sun.light_color = m.sun_color
 	sun.light_energy = m.sun_energy
-	for key: String in ["trim:distant", "trim:distant_lit"]:
+	for key: String in ["trim:distant", "trim:distant_lit", "trim:distant_relief", "trim:distant_window"]:
 		if _materials.has(key):
 			var skyline := _materials[key] as ShaderMaterial
 			skyline.set_shader_parameter("haze", m.fog_color)
@@ -1793,9 +1805,37 @@ func interior(parent: Node3D, ambient: Color, energy: float) -> void:
 ## "slag" (molten metal), "lava" (a sea of it, crust and drifting seams), "crack" (a dimmer glow for cracks in the ground),
 ## "scorch" (charred ground), "track" (a packed gravel road), "rut" (a dark wheel rut), "hazard" (orange and black stripes),
 ## "sandbag", "halo" (a glow round a far light), "flash" (a far blast),
-## "beam" (a searchlight), "lance" (an orbital strike's column), "distant" (skyline silhouettes), "distant_lit" (the same with lit windows and burning floors) and
+## "beam" (a searchlight), "lance" (an orbital strike's column), "distant" (skyline silhouettes), "distant_lit" (the same with lit windows and burning floors),
+## "distant_relief" (the same faintly lit by how a face turns, for the giants), "distant_window" (a lit window
+## in a far hull, hazed with the silhouettes) and
 ## "horizon_glow" (fires past the rim, on a ring). Cached, so every piece
 ## shares one material.
+## A kit trim sheet (`assets/props/megakit/textures`, the Megakit's own
+## panel textures) as a material for `KitMesh` surfaces, which keep the
+## kit's UVs: `sheet` names it ("Trim_01", "Props_Crates"), `tint` darkens and warms the
+## kit's clean grey to suit a world. Plain colour where Look is off.
+func kit_trim(sheet: String, tint: Color, rough := 0.75, metal := 0.45) -> Material:
+	var key := "kit_trim:%s:%s:%s:%s" % [sheet, tint, rough, metal]
+	if _materials.has(key):
+		return _materials[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	if enabled:
+		var dir := "res://assets/props/megakit/textures/T_%s_" % sheet
+		mat.albedo_texture = load(dir + "BaseColor.png") as Texture2D
+		var bumps := load(dir + "Normal.png") as Texture2D
+		if bumps != null:
+			mat.normal_enabled = true
+			mat.normal_texture = bumps
+		mat.roughness = rough
+		mat.metallic = metal
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	else:
+		mat.albedo_color = tint * 0.5
+	_materials[key] = mat
+	return mat
+
+
 func trim(kind: String) -> Material:
 	var key := "trim:" + kind
 	if _materials.has(key):
@@ -1821,7 +1861,7 @@ func trim(kind: String) -> Material:
 		lava.set_shader_parameter("noise_tex", _noise_texture())
 		_materials[key] = lava
 		return lava
-	if kind == "distant" or kind == "distant_lit" or kind == "horizon_glow":
+	if kind in ["distant", "distant_lit", "distant_relief", "distant_window", "horizon_glow"]:
 		# Shaded by hand, so they hold their own against the haze:
 		# `apply_mood` sets the silhouettes' haze from the mood.
 		# "distant_lit" is the same with a far city's life in it: scattered
@@ -1830,6 +1870,10 @@ func trim(kind: String) -> Material:
 		shaded.shader = HORIZON_GLOW_SHADER if kind == "horizon_glow" else SKYLINE_SHADER
 		if kind == "distant_lit":
 			shaded.set_shader_parameter("lit", 1.0)
+		elif kind == "distant_relief":
+			shaded.set_shader_parameter("relief", 1.6)
+		elif kind == "distant_window":
+			shaded.set_shader_parameter("dark", Color(0.95, 0.55, 0.24))
 		_materials[key] = shaded
 		return shaded
 	var mat := StandardMaterial3D.new()
@@ -1925,6 +1969,48 @@ func trim(kind: String) -> Material:
 
 
 ## A small light with no shadow, for lamps and fires.
+## The view between places (`GateLook.transit`): the lane drawn from
+## `lane`, and pointing its flare at a destination's planet.
+func gate_transit(lane: Texture2D) -> ShaderMaterial:
+	return GateLook.transit(lane)
+
+
+func aim_gate_transit(mat: ShaderMaterial, type: PlanetType) -> void:
+	GateLook.aim_transit(mat, type)
+
+
+## A deploy gate's glimpse of the world it leads to, from that world's
+## planet (`GateLook.window`): a sheet `size` metres facing +Z.
+func gate_window(type: PlanetType, size: Vector2, rim: Color, seed := 0.0) -> MeshInstance3D:
+	return GateLook.window(type, size, rim, seed)
+
+
+## The colour a world's gate glows in, from its planet (`GateLook.world_color`).
+## Pure data: callable headless, where the map still builds its trims.
+func gate_color(type: PlanetType) -> Color:
+	return GateLook.world_color(type)
+
+
+## A world's emblem for its gate (`GateLook.crest`).
+func gate_crest(type: PlanetType, size: float, color: Color) -> MeshInstance3D:
+	return GateLook.crest(type, size, color)
+
+
+## A sealed gate's frosted shutter with a hologram on it (`GateLook.teaser`).
+func gate_teaser(size: Vector2, rim: Color) -> MeshInstance3D:
+	return GateLook.teaser(size, rim)
+
+
+## A slatted panel showing how full a world is (`GateLook.meter`).
+func gate_meter(size: Vector2, color: Color, slats: int) -> MeshInstance3D:
+	return GateLook.meter(size, color, slats)
+
+
+## A strip of gate trim that a pulse can run up (`GateLook.trim`).
+func gate_trim(strip: MeshInstance3D, color: Color, height: float) -> void:
+	GateLook.trim(strip, color, height)
+
+
 func lamp(color: Color, energy: float, reach: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.light_color = color
@@ -2135,6 +2221,16 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 				mat.set_shader_parameter("suit_color", suit["color"])
 				mat.set_shader_parameter("suit_trim", suit["trim"])
 				mat.set_shader_parameter("suit_pattern", suit.get("pattern", 0))
+				mat.set_shader_parameter("suit_cut", suit["cut"])
+				mat.set_shader_parameter("suit_material", suit["material"])
+				mat.set_shader_parameter("suit_second", suit["second"])
+				mat.set_shader_parameter("suit_gear", suit["gear"])
+				var boots := Human.boot_for(chosen)
+				mat.set_shader_parameter("suit_boot", boots["boot"])
+				mat.set_shader_parameter("suit_boot_color", boots["color"])
+				var marks := Human.body_marks(chosen.get("build", "m"))
+				for mark: String in marks:
+					mat.set_shader_parameter(mark, marks[mark])
 		mesh_node.set_surface_override_material(i, mat)
 		materials.append(mat)
 	return materials
@@ -4069,3 +4165,9 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 	# (thrusters, engines, the canopy) and anything under a moving part (a
 	# walker's legs, an airship's weak spots) stay as they are.
 	merge_pieces(model, true, false, true)
+	# A wheel or a steering pivot turns as one: its own pieces are merged
+	# among themselves ("merge", `VehicleModel._wheel_set`, `_pivot`).
+	var turning := model.find_children("*", "Node3D", true, false).filter(
+			func(part: Node) -> bool: return part.get_meta("merge", false))
+	for part: Node3D in turning:
+		merge_pieces(part, true, false, true)

@@ -132,11 +132,11 @@ func _ready() -> void:
 			{"model": "reflex", "zoom": 1.35, "mult": {"ads_spread_mult": 0.8}},
 			"Red dot in a small window. A little zoom, and steadier when aimed.")
 	_attachment("optic_scope", "4x Ranger Scope", Rarity.RARE, 700, "optic", false,
-			{"model": "scope", "zoom": 2.6, "lens": true, "mult": {"ads_spread_mult": 0.55, "spread_deg": 1.15}},
-			"Four times zoom and very steady when aimed. Looser from the hip.")
+			{"model": "scope", "zoom": 2.6, "lens": true, "sway": 0.35, "mult": {"ads_spread_mult": 0.55, "spread_deg": 1.15}},
+			"Four times zoom and very steady when aimed, though it sways: hold your breath to still it. Looser from the hip.")
 	_attachment("optic_longscope", "8x Longscope", Rarity.EPIC, 1400, "optic", false,
-			{"model": "longscope", "zoom": 4.6, "lens": true, "mult": {"ads_spread_mult": 0.4, "spread_deg": 1.3}},
-			"Eight times zoom for picking off targets across the map. Clumsy up close.")
+			{"model": "longscope", "zoom": 4.6, "lens": true, "sway": 0.5, "mult": {"ads_spread_mult": 0.4, "spread_deg": 1.3}},
+			"Eight times zoom for picking off targets across the map. Sways more: hold your breath for the shot. Clumsy up close.")
 	_attachment("muzzle_compensator", "Compensator", Rarity.UNCOMMON, 240, "muzzle", true,
 			{"model": "compensator", "mult": {"recoil_kick_deg": 0.7, "recoil_side_deg": 0.75, "spread_deg": 1.08}},
 			"Vents gas upward: much less kick, slightly wider spread.")
@@ -338,7 +338,7 @@ func _ready() -> void:
 	# Vehicles. Not carried: the Raid parks one next to you when you deploy, and
 	# whoever signs out riding it takes it home. Stats tune Vehicle.
 	register("bike_scrapper", "Scrapper Bike", Rarity.UNCOMMON, 600, ["vehicle", "vendor"],
-			{"max_speed": 24.0, "boost_speed": 32.0, "body_color": Color(0.6, 0.45, 0.3),
+			{"body": "scrambler", "rider_hang": 0.4, "max_speed": 24.0, "boost_speed": 32.0, "body_color": Color(0.6, 0.45, 0.3),
 			"cargo_points": [Vector3(0.0, 0.92, 0.95)] as Array[Vector3], "race": RACE_SCRAPPER},
 			"Rattly motorbike. Fast, loud, and no cover for the rider.")
 	# The Raider is a hoverbike: the "hover" tag floats it (`Vehicle`, "Hover").
@@ -346,11 +346,11 @@ func _ready() -> void:
 	# and short gaps, but it drifts in turns, brakes and climbs worse, and two
 	# up it is heavier (the `laden_*` shares). Reasoning in DESIGN.md section 8.
 	register("bike_raider", "Raider Hoverbike", Rarity.RARE, 1400, ["vehicle", "hover"],
-			{"model": "hoverbike", "max_speed": 26.0, "boost_speed": 35.0, "accel": 16.0,
+			{"model": "hoverbike", "body": "ducted", "max_speed": 26.0, "boost_speed": 35.0, "accel": 16.0,
 			"turn_rate": 2.4, "full_turn_speed": 5.0, "pivot_turn": 0.8, "coast_decel": 2.5,
 			"brake_decel": 22.0, "max_slope": 30.0, "grip": 4.0, "max_slip": 0.45,
 			"hang_time": 0.45, "launch_keep": 0.6, "downforce": 1.6, "hover_height": 0.45,
-			"lean_amount": 0.45, "rider_lean": 0.6,
+			"lean_amount": 0.45, "rider_lean": 0.6, "rider_hang": 0.35,
 			"seat_offset": Vector3(0.0, 0.1, 0.2), "seat_point": Vector3(0.0, 1.03, 0.2),
 			"grip_points": [Vector3(-0.3, 1.3, -0.42), Vector3(0.3, 1.3, -0.42)] as Array[Vector3],
 			"peg_points": [Vector3(-0.36, 0.74, -0.04), Vector3(0.36, 0.74, -0.04)] as Array[Vector3],
@@ -781,7 +781,7 @@ const JETPACK_MK1 := {
 	"heat_per_sec": 12.5, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
 	"boost_heat_mult": 0.18, "cool_per_sec": 25.0, "coast_cool": 25.0, "ceiling": 40.0,
 	"flight_aim": 0.1, "fall_damage_mult": 0.5, "scan_range": 120.0, "indoor_mult": 0.5,
-	"heavy_lift": true, "gust_mult": 0.6, "tier": 1, "weight": 6.0,
+	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0, "tier": 1, "weight": 6.0,
 }
 
 ## Thruster boots: ground agility and stealth. No heat: 4 charges pay for
@@ -795,7 +795,8 @@ const BOOTS_MK1 := {
 	"skim_mid_heat": 0.0, "skim_high_heat": 0.0, "air_dash_speed": 14.0, "air_dash_time": 0.3,
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
-	"ceiling": 10.0, "gust_mult": 0.25, "skate_speed": 18.0, "tier": 1, "weight": 2.0,
+	"ceiling": 10.0, "gust_mult": 0.25, "skate_speed": 18.0, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"noise_range": 12.0, "tier": 1, "weight": 2.0,
 }
 
 ## Glide wings: distance and speed. A free launch, then a 22 m/s glide that
@@ -813,7 +814,7 @@ const WINGS_MK1 := {
 	"max_charges": 2, "charge_time": 1.0, "charge_on_ground": true,
 	"glide_sidearm_only": true, "slide_landing_speed": 18.0, "ground_speed_mult": 0.95,
 	"flight_aim": 1.5, "fall_damage_mult": 1.0, "scan_range": 80.0, "indoor_mult": 0.0,
-	"ceiling": 40.0, "gust_mult": 1.0, "tier": 1, "weight": 4.0,
+	"ceiling": 40.0, "gust_mult": 1.0, "noise_range": 30.0, "tier": 1, "weight": 4.0,
 }
 
 ## What a higher tier improves on each rig: its strength only (see

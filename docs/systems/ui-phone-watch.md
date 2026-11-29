@@ -50,7 +50,12 @@ date in the same PR.
   mipmaps), and its scan lines are faint (`HoloScreen.line_depth`) so they
   never dim a line of text. The Mirror app (Caleb's pick): in first person a
   mirror stands square in front of the body, never along the camera, close
-  enough that you stand large in it (`Mirror.distance`). Caleb's "make the
+  enough that you stand large in it (`Mirror.distance`), and wide enough
+  to fill the view behind both you and the phone's screen
+  (`Mirror.width`, `side_offset`), so no edge of it runs down the middle.
+  Its reflection is drawn at about the screen's own sharpness
+  (`Mirror._fit_resolution`, with the main view's smoothing and model
+  detail) and the dressing light puts no glint on its frame. Caleb's "make the
   mirror easy to use and clear": the phone in the hand was too small to
   read with the mirror in view and you too small in the glass, so in first
   person the view frames your reflection, you left of the middle the whole
@@ -88,6 +93,16 @@ date in the same PR.
   (`host_requested`, `join_requested`, `leave_server_requested`) and shows
   `Hub.set_online_status`'s line (`Phone.set_link_status`). Settings are grouped in `Phone.SETTINGS_TABS`, and the dev
   switches live only on the Dev tab.
+  Quitting the game is two taps from any page (Caleb's call): the status
+  bar's power button (`Phone.PowerButton`) and Settings' System tab both
+  go through `Phone.ask_quit`. The first tap arms it for
+  `quit_confirm_time` and says what quitting does to the gear carried
+  there (`Phone.quit_note`, read from `Main.quit_note`), the second asks
+  `Main.quit_game`. Closing the window goes through the same call
+  (`auto_accept_quit` is off in a game), so it never skips a solo
+  countdown. Solo out in a world `quit_game` leaves the body standing
+  as a server would (`Raid.remove_player`, hands off it) and closes once
+  the life is settled; asked again meanwhile, it quits at once.
   Settings live in
   `core/settings/game_settings.gd` (its own save file); a server never reads them.
   Each one is a row in `GameSettings.SCHEMA` (its tab, section, kind,
@@ -102,7 +117,8 @@ date in the same PR.
   `Locomotion._emote_body` and `emote_pose`), the same in both views. View
   only: nothing in the simulation reads one. Moving, firing, drawing, the
   phone or watch, a vehicle or the air ends one, and starting one puts the
-  weapon away (`PlayerController._tick_emote`). A new emote is an
+  weapon away (`PlayerController._tick_emote`). Only the cheer and the
+  dance are heard (`docs/systems/audio.md`). A new emote is an
   `Emotes.IDS` entry and a pose; check by eye with `visual_check.tscn --
   <dir> --emotes-only`. The emote key's quick wheel comes up without the
   watch (`PlayerController.open_emote_wheel`, `emote_wheel_open`; the
@@ -145,7 +161,7 @@ date in the same PR.
   drawn by `VisorHud._draw_objectives`), never an overlay. A new player
   has no helmet, so the tour also leads through the world (Caleb's "it
   doesn't follow the player"): each step names what it points at
-  (`STEPS[i].mark`, `Onboarding.mark`: a weapon on show, the test lane, the
+  (`STEPS[i].mark`, `Onboarding.mark`: a weapon on show, the test lane (or the firing range's targets once it is built), the
   base's way out, a safe zone's portal by destination, the nearest depot),
   and `main.gd` stands the guide's light on it (`Main.TourGuide`, view only,
   only you see it, through walls), the objective and the distance written
@@ -237,7 +253,13 @@ date in the same PR.
   three tabs (`Hud.Wrist.TABS`, `TAB_SLOTS`, `SLOTS`; DESIGN.md section 3):
   Summon (weapons, vehicles, artifacts, the pack, with the pack's line
   under it; the helmet left the watch once it had its own key, K),
-  Status (map, standing) and Mission (portal, contract, sign-out). Emotes
+  Status (map, standing) and Mission (portal, contract, sign-out,
+  abandon). The Abandon icon (`Hud.abandon_slot`) gives the life up where
+  you stand (`Raid.abandon`, online `NetSession.abandon`): fire held on it
+  for `PlayerController.abandon_hold` (3 s), from a click that began on
+  it (`tick_abandon`), so a stray click never costs a life. Its line says
+  what it would cost and what is already banked; it is an empty socket
+  wherever `Raid.can_abandon` is false. Emotes
   (the emote key's wheel) and the squad ping (its own key) left the watch
   (Caleb's call): a watch icon must do something no key already does.
   The contract icon is the mission log (Caleb's ask): opened, the wheel
@@ -249,10 +271,14 @@ date in the same PR.
   The map icon, while read, draws a small holographic map beside it
   (`Hud.map_marks`, `Card._draw_map`): only what the player is told, never
   other people. The Status icons open with a click like a carousel (Caleb's
-  call): the map rises over the card as a tabletop hologram with the
-  ground's relief (`Wrist.show_table`, `Hud.map_relief`), the wheel turns
-  through the nearest depot, gate outpost and strongpoint, the hot zone,
-  the event and the pings (`Hud.map_targets`), and a click sets the picked
+  call): opened, the map fills most of the card beside the list of places
+  and the card grows (`Wrist.map_grow`; Caleb's call, it replaced a
+  tabletop hologram): the ground and buildings from above (`MapPicture`),
+  each strongpoint named in a word (`Hud.short_name`), a scale bar, north,
+  the picked place ringed with a line from you and the waypoint as a star.
+  The wheel turns through the nearest depot and gate outpost, every
+  strongpoint nearest first with whether it is held or under attack, the
+  hot zone, the event and the pings (`Hud.map_targets`), and a click sets the picked
   one as a waypoint only you see (`Hud.waypoint`: a column of light, a mark
   on the visor's strip and scope, cleared on arrival); Standing turns
   through three pages (`Hud.STANDING_PAGES`: at stake, safe, this life).
@@ -353,15 +379,32 @@ date in the same PR.
   everywhere, the plaza included. Raised, the wrist comes up in front of
   the model's eyes as the camera has them (`WeaponArm.watch_point`, from
   `ActorSkin.eye_point`, so it stays put on the run and in view crouched),
-  close enough to stay in the arm's reach, so it is in view in
+  close enough to stay in the arm's reach and held like checking a watch
+  (Caleb's ask: `WeaponArm.watch_from_eyes`, `watch_elbow`, `watch_curl`):
+  the forearm across in front of the face with the elbow out at shoulder
+  height and the relaxed hand pointing across, so it is in view in
   first person wherever you look, and the forearm rolls so the face, worn
   on the back of the wrist (`Hud.Wrist.FACE_AXIS`, out on the skin by
   `wrist_skin` and depth tested like anything worn, so a gun or hand in
   front of it hides it), looks at the eyes
-  (`WeaponArm._face_watch`). From the eyes the card opens just over the
-  face, sized to read like a card at arm's length (`fp_card_reads_at`). Check it by eye with
+  (`WeaponArm._face_watch`). From the eyes the card is placed for reading,
+  not pinned to the wrist (Caleb's feedback: too small and off to the
+  side): up and left of the crosshair, over the raised hand so the hand
+  never shows through it (`Wrist.fp_at`), as deep as the wrist and a share
+  of the view tall whatever the field of view (`fp_screen`, about one and a
+  half times its old size), with the light still running up to it from
+  the face. The card's text is sized to be read mid-fight and drawn with a
+  dark rim round every letter on a darker plate (`Card._text`, `TEXT_RIM`,
+  `PLATE`), and its scan lines stay faint (`Wrist.line_depth`) so they
+  never dim a line. The worn watch is a device, not a block (Caleb's ask,
+  `Wrist._watch`): a segmented strap curling round the wrist, an
+  eight-sided gunmetal case with side keys, a raised bezel, a projector
+  lens and the round glowing face ("Face", tinted by health and the rest),
+  the still pieces merged one mesh per material (`Look.merge_pieces`). Check it by eye with
   `visual_check.tscn -- <dir> --watch-only` (`--base-watch-only` for just
-  the base).
+  the base; `--watch-read-only` for the pack list read against Frostline's
+  snow on both builds, bare and under a heavy frame, and a close look at
+  the worn watch).
 - The launch scope (`docs/systems/launch-scope.md`) hides the phone's
   Racing app and the "Invite to base" button, and leaves the artifact icon
   off the watch: ask `Hud.Wrist.row(tab)` and `tab_line`, never `TAB_SLOTS`

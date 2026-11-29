@@ -24,9 +24,15 @@ date in the same PR.
   copy in `NetSession`), and comes out only by choice: a number key, Z, the
   wheel, or a pull of the trigger with empty hands, which only draws. While
   `Actor.weapons_locked` (a safe zone, a gate outpost, the base off the
-  range) a weapon in hand is put away and nothing can be drawn
-  (`Actor._simulate_weapons`). Headshots come from
-  `Combat.is_headshot` on a `Combat.trace` hit; a gun's `headshot_mult` scales them.
+  range, no longer the base) a weapon in hand is put away and nothing can be drawn
+  (`Actor._simulate_weapons`). The home base is the exception (Caleb's call):
+  a weapon comes out anywhere there, but `Actor.fire_safe` (set off the
+  range by `HomeBase`) takes the trigger, swing, kick, abilities and healing
+  away; a pull clicks and shows a visor line (`Actor.safety_click`). The
+  base is a local scene, so no server is involved. Headshots come from
+  `Combat.is_headshot` on a `Combat.trace` hit, which lands on the body's
+  baked hit zones (`docs/systems/hit-zones.md`): a shot in the drawn head's
+  "head" zone; a gun's `headshot_mult` scales them.
   Every gun has a range and a target it wins against (DESIGN.md "Gun
   roles"): each sets its own `headshot_mult` (more than 1 on every gun but
   a shotgun), close-range guns fall off with distance (`falloff_start`,
@@ -55,7 +61,21 @@ date in the same PR.
   behind the eyepiece so the scope is a picture in the middle of the view,
   the aimed view keeps `ads_fov`, and `PlayerController._update_scope`
   renders the magnified view from the eye onto the eyepiece's "Lens" glass
-  (`assets/shaders/scope_lens.gdshader` draws the reticle there). Fitting happens at
+  (`assets/shaders/scope_lens.gdshader` draws the reticle there). A scope
+  sways (Caleb's call): its item's `"sway"` (degrees each way, `Gun.sway_deg`;
+  0.35 for the 4x, 0.5 for the 8x) is how far the aim traces a slow
+  figure-eight once it is up (`Gun.sway_now`: grown with `aim_in`, less
+  crouched, more on the move). `PlayerController._update_sway` moves the
+  view itself, `yaw` and `pitch`, so the aim the server is sent drifts with
+  it and the crosshair stays honest in both views; the mouse fights it as it
+  fights recoil, and bots never sway. The sprint key held while a swaying
+  scope is up holds the breath and is never a sprint, dash or boost then:
+  the drift eases to `breath_steady` of itself for up to `breath_hold`
+  seconds, then the shooter is winded for `winded_time` (wider and faster)
+  and cannot hold again until it passes; the breath comes back over
+  `breath_recover`. `Hud.BreathGauge` (on both HUDs) shows the breath as a
+  row of cut cells under the middle while such a scope is up: cyan, amber
+  while held, red while winded. Fitting happens at
   the home base's gunsmith bench (`BaseLayout` kind "gunsmith", which is
   kept at the bench, never hung on show: `BaseLayout.is_at_bench`).
 - Power weapons are items tagged "power" (Rail Lance, Helion launcher, Arc
@@ -145,3 +165,48 @@ date in the same PR.
   and a round jolts the view (`PlayerController.bullet_flinch`), never the
   aim. Who shot you is not shown: that is the tactical visor's job.
   Check by eye with `visual_check.tscn -- <dir> --impacts-only`.
+  The hit marker is four tapered blades that snap in at the diagonals:
+  pale cyan for flesh, steel blue for plates soaking it, bright cyan with
+  shards flying off for plates breaking, amber with a diamond round the
+  middle for a head, and red for a kill, white-hot for a moment, with a
+  diamond frame thrown outward. Its sounds match the look, each a machine
+  readout over a little impact, made from code by
+  `assets/sounds/weapons/make_weapon_sounds.py` (`confirms`): a dry digital
+  tick for flesh, a sharper doubled "tk-tink" for a head, a muffled tunk
+  with a shield buzz for plates soaking it, a crack and a readout stepping
+  down for plates breaking, and for a kill a deep sub thud with a rising
+  two-pip confirm, a whole tone higher for each kill of a streak up to the
+  fourth (`PlayerController.streak_pitch`, `Sfx.play`'s `pitch`).
+- The crosshair (`core/ui/crosshair.gd`, on `Hud` and the base's HUD) is
+  the same in first and third person (Caleb's call), in the systems palette
+  (cyan `#4DD9FF`, amber `#FF9E38` for key marks only, red `#FF4A3A` for
+  hostile) and angular: a small diamond and four tapered blades whose tips
+  sit at the gun's real spread (`Gun.current_spread_deg` in pixels at the
+  camera's field of view), kicked out and flared a little per shot, so
+  moving, jumping, spraying and aiming open and close it by what they do to
+  the shots. It turns red with corner brackets over an enemy in range, goes
+  dim with each blade broken when what is under it is past `max_range` or
+  `falloff_end`, dim red with a hollow diamond when the magazine is out or
+  jammed, and becomes a ring of eight segments lighting in turn during a
+  reload (amber for a charge or a spin-up); a melee weapon gets the diamond
+  alone. Each weapon kind draws its own shape (`style_of`): four blades
+  for a rifle, an octagon the size of the pellet spread for a shotgun,
+  fine blades left, right and below (nothing over the target) for a
+  marksman or scoped gun, brackets either side for a launcher, with an
+  amber diamond on whom a heat seeker would lock (`Gun.heat_target`), and
+  for a melee weapon two chevrons that turn red when an enemy is within
+  `reach`. The last quarter of a magazine pulses the blades amber
+  (`low_ammo_share`), and a friend under it dims the blades and draws a
+  cyan bar through the middle: hold fire. With a working helmet on, the
+  helmet's display draws it (`glass`, the HUD's `VisorHud`): it sweeps in
+  with the display's boot, flickers when you are hit (`glitch`), a plain
+  worn visor drops it out for a moment every few seconds, and the helmet's
+  kind weights the blades (`HELMET_WEIGHT`: a tactical visor heavy,
+  binoculars fine); the gap is never scaled, only the shapes. Kills close
+  together (`HitMarker.streak_window`) hold an extra diamond frame each,
+  up to four. The phone's View tab sets its size, opacity, a centre dot
+  only, and a colour-blind friendly palette (`Crosshair.PALETTES`, which
+  the hit marks share). It fades out when the sight is up in first person; in third
+  person aiming only closes it. It is view only: one ray along the aim
+  every `probe_interval`, nothing in the simulation. Never put text on it,
+  and every line on it must say something.

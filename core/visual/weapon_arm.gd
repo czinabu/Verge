@@ -43,11 +43,17 @@ var helmet_elbow_down := Vector3(-0.9, 0.6, 0.4)
 ## Raising the watch (`ActionPose.watch`): where the left wrist comes up to,
 ## from the eyes along the aim (metres right, up and ahead, pitch clamped to
 ## `watch_pitch`), so it comes up into the line of sight in both views, and
-## where that elbow points, in the actor's frame. The elbow stays out to the
-## side and low, so the forearm lies across in front of the chest.
-var watch_from_eyes := Vector3(-0.09, -0.1, -0.24)
+## where that elbow points, in the actor's frame. Held like checking a watch
+## (Caleb's ask): the wrist close in, a little under the eyes and just left
+## of centre, the elbow out to the side at shoulder height, so the forearm
+## lies across in front of the face, the back of the wrist (the watch) turned
+## up to the eyes and the relaxed hand pointing across to the right.
+var watch_from_eyes := Vector3(-0.02, -0.08, -0.15)
 var watch_pitch := Vector2(-0.7, 0.5)
-var watch_elbow := Vector3(-1.0, 1.2, -0.15)
+var watch_elbow := Vector3(-1.5, 1.55, -0.2)
+## How far the fingers of the hand wearing the watch curl while it is read:
+## a relaxed hand, not a flat one held up.
+var watch_curl := 0.35
 ## A gun carried on the move rides the chest, but the arms take up this
 ## share of the run's bounce, as a person's do: the gun is moved with the
 ## eyes as they are steadied (`ActorSkin.eye_steadying`), and the chest's
@@ -282,6 +288,10 @@ var _swivel: Array[float] = [0.0, 0.0]
 var clear_swivel_step := 0.15
 var clear_swivel_max := 1.5
 var clear_swivel_rate := 25.0
+## How fast a weapon in both hands takes up (and lets go of) the chest's
+## lean through a kick (`_keep_clear`), per second.
+var kick_ride_rate := 6.0
+var _kick_ride := 0.0
 ## Where the chest stands at the ready, for `_ride`.
 var _ride_base := Transform3D.IDENTITY
 var _ride_set := false
@@ -1343,7 +1353,7 @@ func _bend_to_grip() -> void:
 ## Last of all, close the fingers round the handle.
 func _close_grip() -> void:
 	_curl(_fist, maxf(maxf(_grip_weight, _gun_fist), ride_grip.y))
-	_curl(_off_fist, maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x))
+	_curl(_off_fist, maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x), watch_curl * _watch))
 
 
 func _curl(fist: Dictionary, weight: float) -> void:
@@ -1381,6 +1391,13 @@ func _blade_turn(aimed: Basis) -> Basis:
 		turn = turn.slerp(across, _carry * hang)
 	if _pose().inspecting() == "melee":
 		turn = turn * _pose().inspect_basis()
+	if _kick_ride > 0.0 and _ride_set and skeleton != null:
+		# Held out with the chest through a kick (`_keep_clear`): the
+		# weapon turns with it too, so the off hand keeps its place.
+		var moved := (skeleton.get_bone_global_pose(_chest) * _ride_base.affine_inverse()).basis
+		var to_world := skeleton.global_basis.orthonormalized()
+		var leaned := (to_world * moved.orthonormalized() * to_world.inverse()) * turn
+		turn = turn.orthonormalized().slerp(leaned.orthonormalized(), smoothstep(0.0, 1.0, _kick_ride))
 	return turn
 
 
@@ -1764,6 +1781,15 @@ func _keep_clear(which: int) -> void:
 			reach_to += _ride(held)
 		elif which == 0:
 			_ride(0.0)
+			# Through a kick the body leans hard over its leg: a weapon
+			# carried in both hands is held out with the chest, turn and
+			# all (the off hand follows it on the handle), eased in and
+			# out. (A katana held ready keeps its hold: ridden, its off
+			# arm folded into the chest instead.)
+			var kicking: bool = (actor.get_active_weapon() as MeleeWeapon).is_kicking() and _carry > 0.5
+			_kick_ride = move_toward(_kick_ride, 1.0 if kicking else 0.0, dt * kick_ride_rate)
+			if _kick_ride > 0.0:
+				reach_to = reach_to.lerp(_ride_off(reach_to, held), smoothstep(0.0, 1.0, _kick_ride))
 		elif not on_handle:
 			reach_to = _ride_off(reach_to, held)
 		hand = clip_hand.lerp(reach_to, held)
@@ -1877,7 +1903,7 @@ func _clear_quiet(want: Vector3i) -> float:
 func _ride(held: float) -> Vector3:
 	var now := skeleton.get_bone_global_pose(_chest)
 	var dt := maxf(_clear_dt, 1.0 / 240.0)
-	var ready := _weight <= 0.05 and absf(_pose().footwork) < 0.01
+	var ready := _weight <= 0.05 and absf(_pose().footwork) < 0.01 and _kick_ride <= 0.0
 	if not _ride_set:
 		_ride_base = now
 		_ride_set = true

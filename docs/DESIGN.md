@@ -106,8 +106,10 @@ do not match where they stand, no glowing pads, no floating ads):
 
 - **Spire plaza** in the middle, where you arrive: stages, benches, Dusk.
 - **Gate Terrace** to the north: an arch for each world, lit while you
-  stand in it, and Marlo the dispatcher at a desk, who reads out how each
-  world is doing.
+  stand in it, showing a live glimpse of its world, its risk and how busy
+  it is, with the full write-up on a console beside it; sealed arches tease
+  the worlds to come. Marlo the dispatcher sits at a desk and reads out how
+  each world is doing.
 - **Market Row** to the south: a covered street of real shopfronts facing
   each other (armory, outfitter, garage, tailor, furnisher, exchange), each
   fitted out for its trade with its goods on show and a keeper behind the
@@ -419,6 +421,18 @@ line saying "warm" in warmth, frost creeping over the visor glass, breath
 fogging out of every mouth and a shivering hunch below a third of the bar.
 The numbers are placeholders for the playtest.
 
+Shelter (Caleb's call): the cold hurts only out in the open, so players
+push between buildings, warm up and fight over the warm rooms. Indoors it
+never hurts. A heated room (every hut) warms you anywhere inside at 5 a
+second, gentler than standing at its heater, so the frost wears off over a
+few seconds. Unheated ruins (four broken shacks on the shelves, a cache in
+each) still chill you at a quarter of the open cold. A fire or heater
+stops it completely. In a whiteout the storm's extra cold leaks in through
+doorways and broken walls (half of it into an open-fronted hut, 60% into a
+ruin), slowing even a heater. The visor's body heat cell says "SHELTER"
+and the watch's zone line "shelter". The Engine's inside keeps its own
+cold. Numbers are placeholders.
+
 The loot role (step 3): three new parts, Cryo Core (on the floor and from
 Wardens), Glacial Alloy (the rims, the glacier head and the relay) and
 Engine Coil (only the relay on the Engine's back). Every Mk2 craft needs a
@@ -634,7 +648,8 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   near 270 m tall, its legs arching over its back, striding round 750 m out
   with a searchlight sweeping ahead and smoke off its vents, each footfall
   heard after its delay; a capital ship riding at anchor 400 m up over the
-  west; and from it a wing of dropships every 75 s (more the hotter the
+  west, ribbed and turreted with rows of lit ports down its decks; and
+  from it a wing of dropships every 75 s (more the hotter the
   war) diving over where the fighting is (`war_centre`) and away. Flak in
   the sky (`worlds/ashfront/skyfire.gd`, view only): guns past the rim
   hosing tracer up into the smoke, more of them firing the hotter the war,
@@ -715,6 +730,31 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   horde, the flak batteries and bursts, the low sky's runs and the flares;
   High and Medium keep Full, Low (laptops) picks Thinned and Lowest picks
   Light. All of it keeps happening, only less at once.
+- **A fortress line on the rim (Caleb's go-ahead to use the Modular
+  Sci-Fi Megakit).** The rim's crest is no longer a bare quarry edge: a
+  ruined wall of armour plate runs along all four sides just past the
+  map's edge walls (`worlds/ashfront/rim_fort.gd`, the map's
+  `make_rim_fort`), lengths of 15 m wall with towers every 80 m, each with
+  a red lamp, and furnace-orange slits along the cabled tops. It has been
+  fought over: its height steps up and down (a second tier on some
+  lengths), some lengths lean back, two a side are blown open with a fire
+  still burning in the gap and smoke going up, rubble spills down the
+  slope under each breach and fallen plate lies all along the wall's foot.
+  In front of each battle shelf it is broken down to low stubs and gaps,
+  so the far war shows through. Built once from Quaternius's Megakit
+  pieces scaled up five times and plain boxes, in the kit's own panel
+  textures tinted to the ash, merged into one mesh a side: one draw a
+  material, a few a side, and
+  nothing a frame but the breaches' smoke. View only: no collision, none
+  on a server, and no piece of the wall reaches in over the rim's slope.
+- **Thick air even when quiet (Caleb's call, after Helldivers and Ready
+  Player One's Planet Doom).** The Ashland's calm mood keeps a warm brown
+  haze from 32 m that closes to silhouettes by about 400 m, so the far
+  side of the field, the rim and the skyline read as shapes in smoke while
+  a fight at 30 m stays clear; the war mood thickens it from there as
+  before. Where ground smoke is drawn (High and Medium), banks of smoke
+  drift across the field on the wind as well. Depth fog costs nothing; the
+  banks are a few more volumes in the ground smoke.
 - **The ruined city has life in it.** The skyline's city blocks
   (`Look.trim("distant_lit")`) keep a scattering of lit windows and a few
   floors still burning, flickering, drawn in the skyline shader with no
@@ -921,7 +961,8 @@ both in the game's own low-poly style, neither a copy of any film's machine.
   fliers well. Its tell is a thin tracking beam: the cannon fires only
   after the beam has held a target in sight for a second, so a flier who
   sees it can break the line. Its heat vent glows the Foundry's molten
-  orange on its back, and hits from behind or from steeply above do double.
+  orange on its back, and a shot on the vent does double (a blade or blast
+  from behind or from steeply above does too).
   Beaten by circling it, going over the top, or two players. Middle ring
   and core only, at most one at each landmark (`WorldDef.bot_allowed`),
   never a warlord. It drops power cells and alloy, and a core walker has
@@ -1197,7 +1238,8 @@ its war"). Each has no army and its own enemy budget of 12
   hound pack (five, one fight). The mesas are 85 m apart; the perches
   stay empty, for events.
 - **Ashfront keeps its war**: its armies roam and fight as before, under
-  a budget of its own of 24, so a battle in view has both sides in it.
+  a budget of its own, 24 (a 5070 holds about 58 fps there), so a battle
+  in view has both sides in it.
 - Frostline keeps the project's 8 for now.
 
 ### Own rosters for the Dune Sea and the Rift (Caleb's call)
@@ -1251,8 +1293,12 @@ Ferals. Caleb chose a mix instead:
   Engine Sentinel and the Heart Warden are the station's automata, built
   in code as sleek androids (pale ceramic shells, lit seams and visor),
   their weapon built into the right forearm, a gun arm that comes up along
-  the aim or a blade. The colossus is broader, with a reactor and a
-  missile pod, and a lance for a forearm.
+  the aim or a blade. The colossus (the Engine Sentinel) is broader,
+  with a reactor and a missile pod, and a lance for a forearm. The Heart
+  Warden, the Engine's last fight, is a machine of its own to look at:
+  dark plate where the others are pale, its core bared in a cage of ribs
+  on its chest, a crown of lit vents fanned up behind its head, horns and
+  a third layer of shoulder plate.
 - **Armies are told apart by uniform, never by people.** Both of
   Ashfront's armies draw from every skin tone; the Legion wears navy and
   grey, the Tide rust and tan, and a faction's tint dresses clothes and
@@ -1661,7 +1707,7 @@ and a fight is short. The planet's mist lies low over everything (its
   forest's heart, and they circle out of reach and feint more than an
   army's blades do (the bot's "feint_chance"). Shellbacks are slow grazers
   under a plated dome, 80 armor, with a heavy bash from the front and a
-  soft rear: hits from behind do three times as much. Bloaters are slow
+  soft rear: a shot on it, or a blade from behind, does three times as much. Bloaters are slow
   sacs of spores with a weak slap. Each wears a beast's own body built in
   code on the walker's skeleton (`ActorSkin._build_creature`), with nothing
   in its hand: the claws and the bash are its own.
@@ -1813,7 +1859,7 @@ Each is laid out alike; each keeper fights in its own way.
 - **The Rootmother.** The Westwood Rootway's keeper: the brood's mother, a
   brood keeper grown to 3.4 m, 1,200 health, 45 armor, slow, her hooks on
   a long windup you can parry, and the egg sacs on her back her weak spot
-  (twice the damage from behind). Made for one player, she grows tougher
+  (twice the damage for a shot on them, or a blade from behind). Made for one player, she grows tougher
   with company like every boss. She has a body of her own (Look's
   "brood_mother"), not a scaled brood keeper: a swollen abdomen of lit
   eggs, six woody roots arching from her back to the ground, and a crown
@@ -1829,7 +1875,7 @@ Each is laid out alike; each keeper fights in its own way.
 - **The Shellback Elder** (Caleb's pick). The Gillwood Rootway's keeper:
   the oldest grazer, a shellback grown to 3.2 m, 1,600 health and 120
   armor, its dome a battering ram, its soft rear its weak spot (2.5 times
-  the damage from behind). Its fight is positioning, not adds: it calls
+  the damage for a shot on it, or a blade from behind). Its fight is positioning, not adds: it calls
   nothing out of the walls. It charges: from a sprint it lowers its ram and
   runs 16 m on a 1.1 s windup at whoever it hunts, and runs its whole
   length whether they are still there or not, so a player who steps aside
@@ -2142,10 +2188,12 @@ the storage behind it.
     loot (one per outing) and attachments wait for the gunsmith bench.
   - **Status (Caleb's call: its icons open with a click):** the map and
     where the war is, and your standing and the hunted warning.
-    - **The map** shows a small map on the card. Opened, a tabletop
-      hologram of the ground rises off the wrist with its relief, the
-      wheel turns through the nearest depot, gate outpost (safe zone) and
-      strongpoint, the war's hot zone, the world event and your squad's
+    - **The map** shows a small map on the card. Opened, the card grows
+      and a big flat map of the ground and buildings from above, with the
+      places named, sits beside the list of places (Caleb's call, in place
+      of a tabletop hologram); the wheel turns through the nearest depot,
+      gate outpost (safe zone), every strongpoint (held or under attack),
+      the war's hot zone, the world event and your squad's
       pings, each with a line from you, its distance and direction, and a
       click sets the picked one as your waypoint: a column of light and a
       mark on the visor's heading strip that only you see, gone once you
@@ -2238,6 +2286,7 @@ other place too, by way of a sign-out).
 | Heavy weapon chamber | Holds one heavy weapon (section 6). |
 | Artifact | Holds and uses your one artifact for the outing (section 6). |
 | Sign-out | Starting or cancelling a sign-out with a click on its icon (or L), and its countdown (section 7). |
+| Abandon | Held 3 seconds: ends the life where you stand, as a death, and goes home (section 7, "Quitting and abandoning"). |
 | Banking | Banking at a depot, and what this life has sent home so far, on the sign-out icon (section 7). |
 | Map and pings | A small holographic map on the Status tab (you and where you face, strongpoints and who holds them, depots, gate outposts, the war's hot zone, the risk zones and your side's pings; never other people), standing, and pings to your squad (the ping marks where you look, for your side only). |
 | Contract tracker | Your active contracts, on the Mission tab (section 10). |
@@ -2390,7 +2439,18 @@ A fight should be read by ear and at a glance, the same in both views:
   a mark on a wall for a few seconds.
 - The hit marker says what the hit did: white for flesh, steel blue when
   plates soaked it, a wide cyan when the plates broke, gold for a head and
-  red for a kill, each with its own sound.
+  red for a kill, each with its own sound: a tick for flesh, a sharp
+  doubled tink for a head, a deep thud for a kill that climbs with a streak.
+- A scope sways: aimed through one, the view drifts in a slow figure-eight
+  (more for a stronger scope, less crouched). Hold the sprint key to hold
+  your breath and still it for a few seconds; hold it too long and you are
+  winded and sway worse until you get it back.
+- The crosshair is small, angular and honest, in the systems cyan: its
+  blades sit where your shots can land right now, opening as you move or
+  spray and closing as you aim. It turns red and brackets an enemy you can
+  reach, dims and breaks past your gun's range, and becomes a ring of
+  segments lighting in turn while you reload. It is the same in both
+  views and fades away when you look down the sights.
 - Being shot jolts your view a little, more for a harder round. The aim
   stays put, so it never costs you a shot.
 
@@ -2789,7 +2849,7 @@ measures them.
 | Air aim spread | +10% with the jets lit | +0% mid-dash or skimming low | +50% gliding |
 | Dodge | none | 0.2 s graze window per dash: rounds do 25% | none |
 | Fall damage | half | none | none out of a glide |
-| Noise and glow | loud, bright | quiet, dim | medium, wing trails |
+| Noise and glow | loud, bright: bots hear it 60 m off | quiet, dim: heard 12 m off | medium, wing trails: heard 30 m off |
 | Thermal and scan range | 120 m | 30 m | 80 m |
 | Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | cannot open |
 
@@ -2797,6 +2857,39 @@ The wings keep their boost (Caleb's call): two a flight, each +8 m/s ahead
 or a small lift (Shift + S), refilled only on the ground. That launches them
 off flat ground or saves a dying glide, but it never climbs for long, so the
 jetpack keeps vertical play. A launch is free, once per time in the air.
+
+### Flying style (Caleb's call, the style pass)
+
+Each rig flies with a character of its own, seen, heard and felt:
+
+- **Jetpack, a heavy gunship.** You see the weight and the thrust: the
+  flames grow and shrink with the throttle and the nozzles swivel to push,
+  the body tips into a drift and flares back to stop like a helicopter,
+  and a boost lighting kicks the flames and jolts the view. Looks only:
+  its handling is unchanged, so it stays the steady place to aim from.
+  The loudest rig, its roar heard 60 m away by players and bots alike.
+- **Boots, a skater and free-runner.** The skate pumps in strides, a kick
+  off a skate spins you once round, an air dash tucks the knees, and jump
+  in the air beside a wall kicks you up and away from it, free, once a
+  time in the air (still capped at the 10 m ceiling). Quiet: a hum and a
+  pop on each kick, heard 12 m away.
+- **Wings, a bird of prey.** All about energy: past the glide's speed the
+  wings sweep back and the arms tuck, the tips bend up in a hard turn, a
+  stall shudders them, and the wingtips stream vapor when fast or pulling
+  hard. Pulled up out of a dive, the speed past 22 m/s buys height back (a
+  swoop): a 30 m/s dive pulls back up about 20 m, never above where the
+  dive began, so the jetpack still owns height. A rush of air heard 30 m
+  away.
+
+On every rig the flyer leads and the rig answers (Caleb's ask): the
+moment you steer, the head looks into the turn, the chest turns and
+leans, the inside arm drops and the outside lifts, the arms reach the
+way you push, the hands tip like ailerons and the legs swing to balance,
+before the flight itself bends; then the arms and legs swing on with
+each change of speed and settle. Wind rushes past your ears at speed on every rig. In first person the view
+rolls with a third of the wings' bank and a little with a skate's carve,
+and rumbles in a boost; the phone's "Camera motion in flight" turns it
+down or off. The vapor is off on the Low and Lowest graphics.
 
 ### Cruising (Caleb's call)
 
@@ -3098,6 +3191,10 @@ Two complementary ways to secure loot.
   (30 seconds after a fight), as today. That wait does not grow for being
   in the air, and it raises no beacon. Nobody plays the body meanwhile: it
   stands still, a hit does not end the countdown, and it can be killed.
+  Solo it is the same: quitting out in a world keeps the game open while
+  the body counts down, then saves and closes (killed first, it is a
+  death, with insurance and salvage). Quitting again meanwhile closes at
+  once and loses what was carried.
 - After a dropped connection the game reconnects on its own. Back before the
   body's countdown runs out, you are in it again where it stands, with no
   deploy: the forced countdown ends, and a sign-out you had started yourself
@@ -3105,6 +3202,22 @@ Two complementary ways to secure loot.
   in a fight meanwhile. Too late, and the game says how that life ended (home
   or killed).
 - A gate outpost keeps its short sign-out. It does not switch to the air time.
+
+### Quitting and abandoning
+
+Caleb's call (28 November 2026): quitting the game is always easy, and
+getting out of a world with your loot stays earned.
+
+- **Quitting** is two taps on the phone from anywhere: the power button on
+  its status bar (or Settings, System tab), the first tap saying what
+  quitting does to what you carry there. Closing the window does the same.
+- **Abandon** is on the watch's Mission tab beside Sign out, held for 3
+  seconds. It ends the life where you stand, as a death: what you carry
+  drops as the world's death rule says (your bag, or a scrip pile), the
+  insured item is recalled and salvage paid, and if you were hurt in the
+  last few seconds your last attacker gets the kill, so it never takes a
+  kill or a bounty from anyone. Then you go straight home. What a depot
+  already banked is safe. Only out in a world where gear is at stake.
 
 Decided: the airborne sign-out is 25 seconds and a beacon column, not a rule
 that you must land. Time already spent is progress. The countdown fills at
@@ -4183,7 +4296,13 @@ PvP.
   (`WorldDef.prepare_map`: the heights and collision, the slow part of a
   map). The rest of the map and its art are still built on arrival, under
   the fade: building them ahead would freeze the place you are leaving.
-  The view goes dark at once and fades back in over 0.4 s when the world
-  stands (`Main._fade_travel`); the travel screen's text shows only if a
-  trip takes longer than 1.2 s. The bench's `--cluster` times it.
+  Between places you ride the lane between worlds, never a dark screen,
+  and it is the lane to where you are going: that world's colours, sky and
+  weather drifting past, its wind and war swelling, and a light in the
+  world's own light at the far end with the world in it, drawing nearer.
+  When the world stands the lane jumps and throws you into the light, which
+  swallows the view and clears onto the world (`Main._fade_travel`,
+  `TitleBackdrop.aim`). Every trip rides it, those from the watch's portals,
+  the base's door and solo play too; a line saying what the trip waits for
+  shows only if it takes longer than 1.2 s. The bench's `--cluster` times it.
 - **A taken name asks for another one** on the phone, never just a refusal.

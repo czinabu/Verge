@@ -101,6 +101,10 @@ const WAR_SCENERY := [
 	["Thinned", 0.6],
 	["Light", 0.35],
 ]
+## The crosshair's palettes (`Crosshair.PALETTES`, same order): the game's
+## own, and one that keeps enemies and key marks apart for red-green colour
+## blindness.
+const CROSSHAIR_COLORS := [["Standard"], ["Colour-blind friendly"]]
 const GRAPHICS_HIGH := 0
 const GRAPHICS_MEDIUM := 1
 const GRAPHICS_LOW := 2
@@ -160,9 +164,24 @@ const SCHEMA := [
 	{"key": "eye_pullback", "tab": "view", "section": "CAMERA", "kind": "slider",
 			"label": "Camera pulled back, first person", "default": 0.15, "range": EYE_PULLBACK_RANGE,
 			"step": 0.01, "format": "centimetres", "preview": true},
+	{"key": "flight_camera_motion", "tab": "view", "section": "CAMERA", "kind": "slider",
+			"label": "Camera motion in flight, first person", "default": 1.0, "range": Vector2(0.0, 1.0),
+			"step": 0.05, "format": "percent"},
 	{"key": "show_nameplates", "tab": "view", "section": "CAMERA", "kind": "toggle",
 			"label": "Names over other players", "default": true},
+	{"key": "crosshair_size", "tab": "view", "section": "CROSSHAIR", "kind": "slider",
+			"label": "Crosshair size", "default": 1.0, "range": Vector2(0.6, 1.6), "step": 0.05,
+			"format": "percent"},
+	{"key": "crosshair_opacity", "tab": "view", "section": "CROSSHAIR", "kind": "slider",
+			"label": "Crosshair opacity", "default": 1.0, "range": Vector2(0.3, 1.0), "step": 0.05,
+			"format": "percent"},
+	{"key": "crosshair_dot_only", "tab": "view", "section": "CROSSHAIR", "kind": "toggle",
+			"label": "Crosshair: centre dot only", "default": false},
+	{"key": "crosshair_colors", "tab": "view", "section": "CROSSHAIR", "kind": "choice",
+			"label": "Crosshair colours", "default": 0, "choices": CROSSHAIR_COLORS},
 	{"key": "master_volume", "tab": "system", "kind": "slider", "label": "Volume", "default": 0.8,
+			"range": Vector2(0.0, 1.0), "step": 0.05, "format": "percent"},
+	{"key": "music_volume", "tab": "system", "kind": "slider", "label": "Music", "default": 0.8,
 			"range": Vector2(0.0, 1.0), "step": 0.05, "format": "percent"},
 	# Kept but not on a Settings tab ("tab" ""): the watch's mission log.
 	{"key": "untracked", "tab": "", "kind": "list", "default": []},
@@ -185,6 +204,20 @@ static var mouse_sensitivity: float:
 static var invert_y: bool:
 	get: return _values["invert_y"]
 	set(v): _values["invert_y"] = v
+## The crosshair (`core/ui/crosshair.gd`): its shapes' size (never the
+## spread's gap), opacity, the centre dot alone, and its palette.
+static var crosshair_size: float:
+	get: return _values["crosshair_size"]
+	set(v): _values["crosshair_size"] = v
+static var crosshair_opacity: float:
+	get: return _values["crosshair_opacity"]
+	set(v): _values["crosshair_opacity"] = v
+static var crosshair_dot_only: bool:
+	get: return _values["crosshair_dot_only"]
+	set(v): _values["crosshair_dot_only"] = v
+static var crosshair_colors: int:
+	get: return _values["crosshair_colors"]
+	set(v): _values["crosshair_colors"] = v
 ## Field of view in first person, and in third person. Each applies only while
 ## that view is active. (The first-person one keeps the old saved key.)
 static var field_of_view: float:
@@ -205,9 +238,19 @@ static var eye_pullback: float:
 static var master_volume: float:
 	get: return _values["master_volume"]
 	set(v): _values["master_volume"] = v
+## 0 to 1, applied to the music's own bus (`MUSIC_BUS`), under the volume.
+static var music_volume: float:
+	get: return _values["music_volume"]
+	set(v): _values["music_volume"] = v
 static var fullscreen: bool:
 	get: return _values["fullscreen"]
 	set(v): _values["fullscreen"] = v
+## How much the first-person view moves with flight (`PlayerController`'s
+## flight motion: rolling with the wings' bank and a skate's carve, a
+## boost's rumble), 0 for none.
+static var flight_camera_motion: float:
+	get: return _values.get("flight_camera_motion", 1.0)
+	set(v): _values["flight_camera_motion"] = v
 static var show_nameplates: bool:
 	get: return _values["show_nameplates"]
 	set(v): _values["show_nameplates"] = v
@@ -470,10 +513,29 @@ static func apply() -> void:
 	if bus >= 0:
 		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(master_volume, 0.0001)))
 		AudioServer.set_bus_mute(bus, master_volume <= 0.001)
+	var music := music_bus()
+	AudioServer.set_bus_volume_db(music, linear_to_db(maxf(music_volume, 0.0001)))
+	AudioServer.set_bus_mute(music, music_volume <= 0.001)
 	if DisplayServer.get_name() == "headless":
 		return
 	apply_graphics()
 	apply_window()
+
+
+## The bus the music plays on (`Sfx.music`), so it has its own volume.
+const MUSIC_BUS := "Music"
+
+
+## The music's bus (`MUSIC_BUS`), made under the master bus the first
+## time it is asked for, so the music has a volume of its own.
+static func music_bus() -> int:
+	var bus := AudioServer.get_bus_index(MUSIC_BUS)
+	if bus < 0:
+		AudioServer.add_bus()
+		bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bus, MUSIC_BUS)
+		AudioServer.set_bus_send(bus, &"Master")
+	return bus
 
 
 ## Whether the game's window is fullscreen now, read from the window

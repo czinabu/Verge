@@ -29,10 +29,20 @@ static func _rules(t: Node) -> void:
 	# of it: drawn over everything, it showed through a held pistol.
 	var worn := Hud.Wrist._watch()
 	var hidden_by_things := true
-	for box: MeshInstance3D in worn.find_children("*", "MeshInstance3D", true, false):
-		var mat := (box.mesh as BoxMesh).material as BaseMaterial3D
-		hidden_by_things = hidden_by_things and mat != null and not mat.no_depth_test
+	var parts := worn.find_children("*", "MeshInstance3D", true, false)
+	for part: MeshInstance3D in parts:
+		for i in part.mesh.get_surface_count():
+			var mat := part.mesh.surface_get_material(i) as BaseMaterial3D
+			hidden_by_things = hidden_by_things and mat != null and not mat.no_depth_test
 	t.check(hidden_by_things, "the worn watch is hidden behind a gun held in front of it")
+	# A real device (Caleb's ask), not a block: a strap, a case, a bezel, a
+	# lens and a glowing face, and still only a few draws.
+	var face := worn.get_node_or_null("Face") as MeshInstance3D
+	var surfaces := 0
+	for part: MeshInstance3D in parts:
+		surfaces += part.mesh.get_surface_count()
+	t.check(face != null and face.mesh is CylinderMesh and parts.size() >= 2 and surfaces <= 6,
+			"the watch is a device with a round glowing face, merged to a few draws (%d)" % surfaces)
 	worn.free()
 	t.check(Loadout.summonable("rifle_carbine") and Loadout.summonable("knife_gutter")
 			and Loadout.summonable("pistol_machine") and not Loadout.summonable("scrap_metal")
@@ -389,7 +399,7 @@ static func _card(t: Node) -> void:
 	for i in 20:
 		controller.scroll(1)
 	await t.frames(2)
-	t.check(hud.wrist.card.focused_tab() == "mission" and hud.wrist.focused_id() == "leave", "and Mission, ending on sign-out")
+	t.check(hud.wrist.card.focused_tab() == "mission" and hud.wrist.focused_id() == "abandon", "and Mission, ending on Abandon (after sign-out)")
 	controller.back_watch()
 	controller.scroll(-1)
 	await t.frames(2)
@@ -684,8 +694,8 @@ static func _rough_edges(t: Node) -> void:
 	await t._end_raid(raid)
 
 
-## The Status icons open with a click (Caleb's call): the map rises as a
-## tabletop hologram whose targets the wheel turns through and a click sets
+## The Status icons open with a click (Caleb's call): the map opens big on
+## the card beside a list of places the wheel turns through and a click sets
 ## as a waypoint, Standing turns through three pages, and the pack opens as a
 ## list on the Summon tab.
 static func _status_opens(t: Node) -> void:
@@ -703,7 +713,17 @@ static func _status_opens(t: Node) -> void:
 	var targets := Hud.map_targets(raid, p, [p.global_position + Vector3(30, 0, 0)] as Array[Vector3])
 	var kinds: Array = targets.map(func(x: Dictionary) -> String: return x.kind)
 	t.check("depot" in kinds and "outpost" in kinds and "site" in kinds and kinds[-1] == "ping",
-			"the map points to the nearest depot, gate outpost and strongpoint, and your pings: %s" % ", ".join(kinds))
+			"the map points to the nearest depot, gate outpost, the strongpoints and your pings: %s" % ", ".join(kinds))
+	var sites := targets.filter(func(x: Dictionary) -> bool: return x.kind == "site")
+	var near_first := true
+	for i in range(1, sites.size()):
+		near_first = near_first and p.global_position.distance_to(sites[i - 1].at) <= p.global_position.distance_to(sites[i].at)
+	t.check(sites.size() == raid.strongpoints.size() and near_first and sites.all(func(x: Dictionary) -> bool: return x.has("note")),
+			"every strongpoint, nearest first, each saying if it is held or under attack (%d)" % sites.size())
+	var marks := Hud.map_marks(raid, p)
+	t.check(marks.sites.all(func(x: Dictionary) -> bool: return not String(x.name).is_empty() and String(x.name).length() <= 10)
+			and Hud.short_name("The Foundry") == "Foundry",
+			"and the map names each strongpoint in a word (%s)" % ", ".join(marks.sites.map(func(x: Dictionary) -> String: return x.name)))
 	t.check(Hud.bearing_text(Vector3.ZERO, Vector3(0, 0, -100)) == "100 m N"
 			and Hud.bearing_text(Vector3.ZERO, Vector3(70, 0, 70)) == "99 m SE", "with how far and which way")
 	controller.wrist_raised = true
@@ -714,10 +734,8 @@ static func _status_opens(t: Node) -> void:
 			and hud.wrist.text().begins_with("Ashfront"), "closed, the Map icon says where you are")
 	t.check(controller.click_watch() and controller.watch_open == "map", "a click opens it")
 	await t.frames(3)
-	t.check(hud.wrist.table_shown() and hud.wrist.text().begins_with(targets[0].title),
-			"opened, a tabletop map rises over the card and the line names the target: %s" % hud.wrist.text().get_slice("\n", 0))
-	t.check(Hud.map_relief(raid, Hud.map_marks(raid, p)).size() == Hud.TABLE_GRID * Hud.TABLE_GRID,
-			"with the ground's relief under it")
+	t.check(hud.wrist.map.has("picture") and hud.wrist.map.has("target") and hud.wrist.text().begins_with(targets[0].title),
+			"opened, the card shows the big map with the target marked, and the line names it: %s" % hud.wrist.text().get_slice("\n", 0))
 	controller.scroll(1)
 	await t.frames(2)
 	t.check(controller.map_pick == 1 and hud.wrist.text().begins_with(targets[1].title),
@@ -735,7 +753,7 @@ static func _status_opens(t: Node) -> void:
 	t.check(hud.waypoint.is_empty(), "and it clears itself once you get there")
 	controller.close_watch_icon()
 	await t.frames(2)
-	t.check(not hud.wrist.table_shown(), "a right click puts the map away")
+	t.check(controller.watch_open == "" and not hud.wrist.map.has("target"), "a right click puts the map away")
 
 	controller.watch_focus = Hud.Wrist.SLOTS.find("standing")
 	t.check(controller.watch_entries("standing") == 3 and controller.click_watch() and controller.watch_open == "standing",

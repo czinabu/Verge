@@ -10,6 +10,9 @@ extends Node
 ## The player pressed the sign-out key. Alive, that starts or cancels a
 ## sign-out. Dead, it means going back to the hub.
 signal sign_out_requested
+## Fire was held on the watch's Abandon icon for `abandon_hold` seconds:
+## give this life up where you stand (`Raid.abandon`).
+signal abandon_requested
 ## The player, dead, asked to drop back in.
 signal redeploy_requested
 ## While down: a place to land was picked, with a click on the watch's
@@ -278,6 +281,11 @@ var watch_focus_moved := false
 ## The icon opened with a click ("" on the main row): only then does the
 ## wheel turn through what it holds (Caleb's call). A right click closes it.
 var watch_open := ""
+# What the watch was last frame, so its sounds play on a change
+# (`_watch_sounds`).
+var _heard_wrist := false
+var _heard_focus := -1
+var _heard_open := ""
 ## Three levels (Caleb's call): raised with its key, the watch starts on the
 ## tab row, where the wheel turns between the tabs (Summon, Status,
 ## Mission) and a click goes into the open one; in a tab the wheel moves
@@ -351,6 +359,12 @@ var map_targets: Array[Dictionary] = []
 var drop_pick := 0
 ## The artifact icon was clicked; sent as `artifact_pressed` next command.
 var _artifact_click := false
+## Seconds fire must be held on the Abandon icon, so a stray click never
+## throws a life away. View only.
+var abandon_hold := 3.0
+## How long fire has been held on it, from a click that began there.
+var abandon_held := 0.0
+var _abandon_armed := false
 ## Seconds left of the throw just made: the hand is busy, so the weapon
 ## stays put away and takes no input (`ActionPose.toy_throw_time`).
 var _toy_busy_left := 0.0
@@ -365,7 +379,26 @@ var _pending_switch := -1
 ## The zoom level asked of a helmet with binoculars. The visor key steps it.
 var _visor_level := 0
 var _rng := RandomNumberGenerator.new()
-var _thrust_audio: AudioStreamPlayer
+## The wind past your ears at speed, in the air or on a skate (the style
+## pass): from `air_rush_from` m/s, full by `air_rush_full`.
+var _air_rush: AudioStreamPlayer
+var air_rush_from := 9.0
+var air_rush_full := 30.0
+## Flight's camera motion in first person (the style pass, Caleb's call):
+## the view rolls with the wings' bank (`flight_bank_roll` of it) and a
+## skate's carve (`skate_carve_roll`), sways `skate_sway_deg` with a skate's
+## strides, and a jetpack boost rumbles (`boost_rumble_deg`) after a jolt as
+## it lights (`boost_jolt_deg`). Camera only, so the body is the same in
+## both views; scaled by the phone's `GameSettings.flight_camera_motion`,
+## and never in third person, where the body shows it.
+var flight_bank_roll := 0.33
+var skate_carve_roll := 0.25
+var skate_sway_deg := 1.0
+var boost_rumble_deg := 0.18
+var boost_jolt_deg := 0.8
+var _flight_roll := 0.0
+var _flight_rumble := Vector2.ZERO
+var _was_boosting := false
 ## Fades hostile bodies the eyes cannot see out of the third-person view.
 var peek_fade := PeekFade.new()
 ## Kick still on its way to the view (x pitch, y yaw, radians), the kick the
@@ -389,6 +422,33 @@ var bullet_flinch_max_deg := 1.4
 var _shake := Vector2.ZERO
 var _shake_speed := Vector2.ZERO
 var _speed_fov_now := 0.0
+## Scoped sway (`Gun.sway_now`): aimed through a scope the view drifts in a
+## slow figure-eight, and the aim with it, since the view is the aim (the
+## server is sent where the view points, so the crosshair stays honest in
+## both views). The sprint key held while aimed holds the breath: the drift
+## eases to `breath_steady` of itself for up to `breath_hold` seconds, then
+## the shooter is winded for `winded_time`, swaying wider and faster, and
+## cannot hold again until it passes. The breath comes back over
+## `breath_recover` seconds. Played against with the mouse like recoil.
+var sway_rate := 0.42
+var breath_hold := 4.0
+var breath_recover := 3.0
+var breath_steady := 0.12
+var winded_time := 1.6
+var winded_sway := 1.8
+var sway_ease := 5.0
+## The breath left, 0 to 1, whether it is held now, and seconds still winded.
+var breath := 1.0
+var holding_breath := false
+var winded_left := 0.0
+var _sway_t := 0.0
+## Kills each within `streak_window` seconds of the last, for the kill's
+## sound (`streak_pitch`), as the hit marker counts them.
+var streak_window := 1.6
+var kill_streak := 0
+var _last_kill_at := -100.0
+var _sway_amount := 0.0
+var _sway_now := Vector2.ZERO
 
 
 func setup(p_actor: Actor) -> void:
@@ -420,12 +480,14 @@ func _ready() -> void:
 	actor.hit_confirmed.connect(_on_hit_confirmed)
 	actor.health.damaged.connect(_on_damaged)
 	actor.landed.connect(_on_landed)
-	var thrust_stream := Sfx.get_stream("thrust")
-	if thrust_stream:
-		_thrust_audio = AudioStreamPlayer.new()
-		_thrust_audio.stream = thrust_stream
-		_thrust_audio.volume_db = -10.0
-		add_child(_thrust_audio)
+	# A rig's own voice comes from the body (`ActorSkin._update_rig_voice`);
+	# here only the wind past your ears.
+	var rush_stream := Sfx.get_stream("air_rush")
+	if rush_stream:
+		_air_rush = AudioStreamPlayer.new()
+		_air_rush.stream = rush_stream
+		_air_rush.volume_db = -60.0
+		add_child(_air_rush)
 
 
 func _exit_tree() -> void:
@@ -721,6 +783,11 @@ func click_watch() -> bool:
 	if is_on_sign_out():
 		sign_out_requested.emit()
 		return true
+	if is_on_abandon():
+		# Only arms it: fire held on from here counts up (`tick_abandon`).
+		_abandon_armed = true
+		abandon_held = 0.0
+		return true
 	if is_watch_on("map") and _is_open("map") and not map_targets.is_empty():
 		map_target_clicked.emit(clampi(map_pick, 0, map_targets.size() - 1))
 		return true
@@ -753,7 +820,7 @@ func click_watch() -> bool:
 ## True while fire works the raised watch instead of the weapon.
 func watch_takes_fire() -> bool:
 	return (watch_tabs and is_watch_up()) or (watch_open == "" and watch_entries(focused_watch_icon()) > 1) or is_picking_toys() or pack_target() != null or is_picking_weapons() or is_on_artifact() \
-			or is_watch_on("portal") or is_on_sign_out() \
+			or is_watch_on("portal") or is_on_sign_out() or is_on_abandon() \
 			or (is_watch_on("map") and not map_targets.is_empty()) \
 			or (watch_open == "standing" and is_watch_on(watch_open)) \
 			or (is_watch_on("pack") and _is_open("pack") and not actor.inventory.items.is_empty()) or is_on_race() \
@@ -771,6 +838,35 @@ func is_on_missions() -> bool:
 ## nothing to sign out of.
 func is_on_sign_out() -> bool:
 	return is_watch_on("leave") and Raid.of(actor) != null
+
+
+## True while the raised watch is on the Abandon icon where a life can be
+## given up (`Raid.can_abandon`).
+func is_on_abandon() -> bool:
+	var raid := Raid.of(actor)
+	return is_watch_on("abandon") and raid != null and raid.can_abandon(actor)
+
+
+## Counts fire held on the Abandon icon (`held`), from a click that began
+## there; at `abandon_hold` seconds it asks for the abandon and lowers the
+## watch. Letting go, or looking away, starts it over.
+func tick_abandon(delta: float, held: bool) -> void:
+	if not _abandon_armed or not held or not is_on_abandon():
+		_abandon_armed = false
+		abandon_held = 0.0
+		return
+	abandon_held += delta
+	if abandon_held >= abandon_hold:
+		_abandon_armed = false
+		abandon_held = 0.0
+		wrist_raised = false
+		watch_open = ""
+		abandon_requested.emit()
+
+
+## How far the Abandon hold is, 0..1, or below 0 when it is not held.
+func abandon_progress() -> float:
+	return clampf(abandon_held / maxf(abandon_hold, 0.01), 0.0, 1.0) if _abandon_armed else -1.0
 
 
 ## True while the raised watch is on the race icon on a race track (the
@@ -1135,6 +1231,12 @@ func _physics_process(delta: float) -> void:
 		Input.get_axis("move_back", "move_forward"))
 	cmd.sprint = Input.is_action_pressed("sprint")
 	cmd.sprint_pressed = Input.is_action_just_pressed("sprint")
+	var scoped := actor.get_active_weapon() as Gun
+	if scoped != null and scoped.sway_now() > 0.0:
+		# Aimed through a swaying scope the sprint key holds the breath
+		# (`_update_sway`): never a dash or a boost as well.
+		cmd.sprint = false
+		cmd.sprint_pressed = false
 	cmd.jump = Input.is_action_pressed("jump")
 	cmd.jump_pressed = Input.is_action_just_pressed("jump")
 	cmd.dash = Input.is_action_just_pressed("dash")
@@ -1434,12 +1536,42 @@ func screen_view_up() -> bool:
 	return current != null and current != camera and current.has_meta(SCREEN_VIEW)
 
 
+## The watch's sounds, played on what changed since last frame however it
+## changed (a key, a click, the game putting it down): the wrist coming up
+## and going down, a tick as the focus moves along the icons, and a tap
+## as an icon opens.
+func _watch_sounds() -> void:
+	var sound := watch_sound(_heard_wrist, _heard_focus, _heard_open, wrist_raised, watch_focus, watch_open)
+	_heard_wrist = wrist_raised
+	_heard_focus = watch_focus
+	_heard_open = watch_open
+	if sound != "":
+		Sfx.play(sound, null, -10.0)
+
+
+## The sound for the watch going from one state (raised, focus, open icon)
+## to another, or "".
+static func watch_sound(was_up: bool, was_focus: int, was_open: String,
+		up: bool, focus: int, open: String) -> String:
+	if up != was_up:
+		return "watch_up" if up else "watch_down"
+	if not up:
+		return ""
+	if open != was_open and open != "":
+		return "watch_open"
+	if focus != was_focus:
+		return "watch_tick"
+	return ""
+
+
 func _process(delta: float) -> void:
 	if actor == null or not is_instance_valid(actor):
 		return
 	if actor.is_dead and held_toy != "":
 		hold_toy("")
+	_watch_sounds()
 	_toy_busy_left = maxf(_toy_busy_left - delta, 0.0)
+	tick_abandon(delta, Input.is_action_pressed("fire"))
 	var weapon := actor.get_active_weapon()
 	var aiming := weapon != null and weapon.is_aiming()
 	var target_dist := 0.0
@@ -1451,6 +1583,7 @@ func _process(delta: float) -> void:
 
 	camera.far = _view_far()
 	_update_recoil(delta)
+	_update_sway(delta, weapon as Gun, Input.is_action_pressed("sprint"))
 	_update_dip(delta)
 	_update_shake(delta)
 	_phone_look = move_toward(_phone_look, 1.0 if phone_out and not phone_preview and not actor.is_dead \
@@ -1466,19 +1599,15 @@ func _process(delta: float) -> void:
 		var k := smoothstep(0.0, 1.0, _mirror_look)
 		view_yaw = lerp_angle(yaw, _mirror_frame.x, k)
 		view_pitch = lerpf(view_pitch, _mirror_frame.y, k)
-	var look := Basis.from_euler(Vector3(view_pitch + _shake.y, view_yaw + _shake.x, 0.0))
+	_update_flight_motion(delta)
+	var look := Basis.from_euler(Vector3(view_pitch + _shake.y + _flight_rumble.y, view_yaw + _shake.x + _flight_rumble.x, 0.0))
 	var pivot := actor.get_eye_position() - Vector3(0.0, _dip, 0.0)
 	_shoulder_aim = move_toward(_shoulder_aim, 1.0 if aiming else 0.0, shoulder_rate * delta)
 	var desired := pivot + _third_person_offset(look, pivot, delta)
-	camera.global_transform = Transform3D(look, desired)
+	camera.global_transform = Transform3D(look * Basis(Vector3.BACK, _flight_roll * _eyes_weight), desired)
 	_dress_view(delta)
 	peek_fade.update(actor, camera, peek_rule_applies() and is_third_person(), delta)
-	if _thrust_audio:
-		var thrusting := actor.flight.is_thrusting and not actor.is_dead
-		if thrusting and not _thrust_audio.playing:
-			_thrust_audio.play()
-		elif not thrusting and _thrust_audio.playing:
-			_thrust_audio.stop()
+	_update_air_rush()
 	var first_person := not actor.is_dead and pivot.distance_to(desired) <= 0.7
 	var skin := actor.get_node_or_null("Skin")
 	# First person looks out of the model's own eyes (`ActorSkin.eye_point`),
@@ -1663,6 +1792,57 @@ func _update_recoil(delta: float) -> void:
 		pitch = clampf(pitch - back, -1.5, 1.5)
 
 
+## Scoped sway and the held breath (see `sway_rate`). `hold` is the breath
+## key held down; the drift is added to `yaw` and `pitch` by how far it moved
+## since the last frame, so the mouse fights it as it fights recoil.
+func _update_sway(delta: float, gun: Gun, hold: bool) -> void:
+	var sway := gun.sway_now() if gun != null and not phone_out and not input_blocked \
+			and is_instance_valid(actor) and not actor.is_dead else 0.0
+	winded_left = maxf(winded_left - delta, 0.0)
+	var was_holding := holding_breath
+	holding_breath = hold and sway > 0.0 and winded_left <= 0.0 and breath > 0.0
+	if holding_breath:
+		breath = maxf(breath - delta / breath_hold, 0.0)
+		if breath <= 0.0:
+			# Held too long: the breath goes out in a gasp.
+			holding_breath = false
+			winded_left = winded_time
+			Sfx.play("breath_gasp", null, -6.0)
+		elif not was_holding:
+			Sfx.play("breath_in", null, -10.0)
+	else:
+		if was_holding and winded_left <= 0.0:
+			Sfx.play("breath_out", null, -12.0)
+		breath = minf(breath + delta / breath_recover, 1.0)
+	var want := sway * (breath_steady if holding_breath else (winded_sway if winded_left > 0.0 else 1.0))
+	_sway_amount = lerpf(_sway_amount, want, 1.0 - exp(-sway_ease * delta))
+	_sway_t += delta * sway_rate * (1.5 if winded_left > 0.0 else 1.0)
+	var at := deg_to_rad(_sway_amount) * sway_shape(_sway_t)
+	var step := at - _sway_now
+	_sway_now = at
+	yaw += step.x
+	pitch = clampf(pitch + step.y, -1.5, 1.5)
+
+
+## Where the drift is at time `t` (in cycles), each way within one: a
+## figure-eight, wide side to side and half as tall, wandering slowly so it
+## never quite repeats.
+static func sway_shape(t: float) -> Vector2:
+	var wander := 0.25 * sin(TAU * t * 0.37 + 1.3)
+	return Vector2(sin(TAU * t) * (0.8 + wander), 0.5 * sin(TAU * t * 2.0 + 0.6) + 0.3 * wander)
+
+
+## The kill sound's pitch for the `streak`-th kill running: a whole tone up
+## for each past the first, up to the fourth.
+static func streak_pitch(streak: int) -> float:
+	return pow(2.0, float(clampi(streak - 1, 0, 3)) / 12.0 * 2.0)
+
+
+## How far the scoped drift has the view off right now (yaw, pitch), radians.
+func sway_offset() -> Vector2:
+	return _sway_now
+
+
 ## The view dips on a landing and springs back.
 func _on_landed(impact_speed: float) -> void:
 	_dip_speed += minf(impact_speed * land_dip, land_dip_max) * 36.0
@@ -1728,6 +1908,45 @@ func feel_blast(at: Vector3) -> void:
 	kick_view(Vector2(_rng.randf_range(-0.6, 0.6), -1.0) * deg_to_rad(blast_kick_deg) * near * near)
 
 
+## Works out flight's camera motion for this frame (see `flight_bank_roll`):
+## the roll, eased, and the boost's rumble. Only the first-person camera
+## takes it (`_eyes_weight`).
+func _update_flight_motion(delta: float) -> void:
+	var amount := clampf(GameSettings.flight_camera_motion, 0.0, 1.0)
+	var skin := actor.get_node_or_null("Skin")
+	var roll := 0.0
+	var rumble := 0.0
+	if amount > 0.0 and skin != null and skin.has_method("flight_bank") and not actor.is_dead:
+		roll = float(skin.call("flight_bank")) * flight_bank_roll + float(skin.call("skate_carve")) * skate_carve_roll
+		var stride: float = skin.call("stride_phase")
+		if not is_nan(stride):
+			roll += sin(stride) * deg_to_rad(skate_sway_deg)
+		rumble = float(skin.call("boost_push"))
+	var boosting := actor.flight.is_boosting and not actor.is_dead
+	if boosting and not _was_boosting and amount > 0.0:
+		# The pack lights: the view is pushed back a little.
+		kick_view(Vector2(0.0, deg_to_rad(boost_jolt_deg) * amount))
+	_was_boosting = boosting
+	_flight_roll = lerpf(_flight_roll, roll * amount, 1.0 - exp(-8.0 * delta))
+	var shake := deg_to_rad(boost_rumble_deg) * rumble * amount
+	_flight_rumble = Vector2(_rng.randf_range(-shake, shake), _rng.randf_range(-shake, shake)) if shake > 0.0 else Vector2.ZERO
+
+
+## The wind past your ears: louder and higher the faster you fly or skate.
+func _update_air_rush() -> void:
+	if _air_rush == null:
+		return
+	var moving := not actor.is_dead and actor.vehicle == null and (not actor.is_on_floor() or actor.flight.is_skating)
+	var share := clampf((actor.velocity.length() - air_rush_from) / maxf(air_rush_full - air_rush_from, 0.1), 0.0, 1.0) \
+			if moving else 0.0
+	if share > 0.0 and not _air_rush.playing:
+		_air_rush.play()
+	elif share <= 0.0 and _air_rush.playing:
+		_air_rush.stop()
+	_air_rush.volume_db = lerpf(-30.0, -6.0, share)
+	_air_rush.pitch_scale = 0.8 + 0.4 * share
+
+
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.
 func kick_view(kick: Vector2) -> void:
 	_shake_speed += kick * 30.0
@@ -1757,7 +1976,12 @@ func view_shake() -> Vector2:
 
 func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
 	if lethal:
-		Sfx.play("kill")
+		# Each kill of a streak (the hit marker's, `streak_window`) a step
+		# higher, up to the fourth.
+		var now := Time.get_ticks_msec() / 1000.0
+		kill_streak = kill_streak + 1 if now - _last_kill_at <= streak_window else 1
+		_last_kill_at = now
+		Sfx.play("kill", null, 0.0, 90.0, Sfx.UNIT_SIZE, streak_pitch(kill_streak))
 	elif info.kind == "melee":
 		pass  # The blade's contact already answered.
 	elif info.parried or info.blocked:
@@ -2009,9 +2233,8 @@ func _compute_aim_dir() -> Vector3:
 		return forward
 	var from := camera.global_position
 	var to := from + forward * 300.0
-	var query := PhysicsRayQueryParameters3D.create(from, to, Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-	query.exclude = [actor.get_rid()]
-	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	# Bodies on their hit zones (`HitBody`), as the shot will find them.
+	var hit := Combat.sweep(actor, from, to, actor)
 	var point: Vector3 = hit.position if not hit.is_empty() else to
 	var eye := actor.get_eye_position()
 	if eye.distance_to(point) < 2.0 or forward.dot(point - eye) <= 0.0:

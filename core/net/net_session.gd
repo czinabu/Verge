@@ -147,7 +147,7 @@ const BUILD_SETTING := "ares/build/number"
 ## 57: an army hunting you for a grudge is told to you (`_hunted`).
 ## Where an out-of-date game gets the latest build: the rolling "latest"
 ## release the Windows client workflow publishes (docs/hosting.md).
-const UPDATE_URL := "https://github.com/czinabu/projectares/releases/tag/latest"
+const UPDATE_URL := "https://github.com/czinabu/verge/releases/tag/latest"
 ## What `_back` says when the server is putting you back in your body.
 const BACK_IN_BODY := "body"
 ## Seconds a connection may take to sign in before it is dropped.
@@ -2185,6 +2185,18 @@ func _request_sign_out(start: bool) -> void:
 		raid.cancel_sign_out(actor)
 
 
+## In the world: give this life up where you stand (`Raid.abandon`).
+@rpc("any_peer", "call_remote", "reliable")
+func _request_abandon() -> void:
+	if not _allow("world"):
+		return
+	if not is_server or raid == null:
+		return
+	var actor: Actor = _peer_actor.get(_api.get_remote_sender_id())
+	if actor != null and is_instance_valid(actor):
+		raid.abandon(actor)
+
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _send_input(packet: PackedByteArray) -> void:
 	if not _allow("input"):
@@ -2318,12 +2330,14 @@ func _server_late_tick(_delta: float) -> void:
 					anyone = anyone or passenger != null
 				# A parked vehicle nobody rides is sent now and then, in turn
 				# (at once when someone just got off it).
-				var parked := not anyone and absf(float(vehicle.get("speed"))) < 0.05
+				var parked: bool = not anyone and absf(float(vehicle.get("speed"))) < 0.05 \
+						and vehicle.get("knock") == Vector3.ZERO
 				if parked and _vehicle_parked.get(id, false) and (snapshot + id) % PARKED_EVERY != 0:
 					continue
 				_vehicle_parked[id] = parked
 				rides.append([id, vehicle.global_position, vehicle.get("heading"), vehicle.get("speed"),
-						rider_id, _applied_seq.get(rider_id, 0), aboard, vehicle.get("slip")])
+						rider_id, _applied_seq.get(rider_id, 0), aboard, vehicle.get("slip"),
+						vehicle.get("knock"), vehicle.get("spin")])
 			for at in range(0, rides.size(), VEHICLES_PER_PACKET):
 				var part := rides.slice(at, at + VEHICLES_PER_PACKET)
 				for peer in _joined_peers:
@@ -2465,7 +2479,7 @@ func _send_states() -> void:
 
 
 ## Raise it when what a state entry carries changes (`NetManifest`).
-const WIRE_ACTOR_STATE := 1
+const WIRE_ACTOR_STATE := 2
 
 
 ## One actor's state as it goes out to viewers of `tier`, with the presses
@@ -2481,7 +2495,8 @@ func _state_entry(id: int, tier: int) -> Array:
 			| (ActorCommand.STATE_KNOCKED_DOWN if actor.knocked_left > 0.0 else 0)
 	cmd[ActorCommand.SWITCH_INDEX] = _switches[tier].get(id, -1)
 	return [id, actor.global_position, actor.velocity, cmd, actor.health.health,
-			actor.health.armor, actor.stagger_left, _dead_kind.get(id, ""), _applied_seq.get(id, 0)]
+			actor.health.armor, actor.stagger_left, _dead_kind.get(id, ""), _applied_seq.get(id, 0),
+			actor.hit_mark]
 
 
 # ---------------------------------------------------------------- client ----
@@ -3222,6 +3237,12 @@ func sign_out(start := true) -> void:
 		_request_sign_out.rpc_id(1, start)
 
 
+## Asks the server to end this life where it stands (the watch's Abandon).
+func abandon() -> void:
+	if _is_connected() and my_actor_id >= 0 and not _can_redeploy:
+		_request_abandon.rpc_id(1)
+
+
 @rpc("authority", "call_remote", "reliable")
 func _welcome(actor_id: int) -> void:
 	if raid != null:
@@ -3437,8 +3458,8 @@ func _receive_state(tick: int, entries: Array) -> void:
 		var id: int = entry[0]
 		entries_received[id] = int(entries_received.get(id, 0)) + 1
 		# The server has your inputs up to here: stop resending those.
-		if id == my_actor_id and entry.size() > 9:
-			_acked_seq = maxi(_acked_seq, int(entry[9]))
+		if id == my_actor_id and entry.size() > 10:
+			_acked_seq = maxi(_acked_seq, int(entry[10]))
 		# Presses from an update we have not applied yet must not be lost.
 		if _latest.has(id):
 			var cmd: Array = entry[3]
@@ -3507,7 +3528,8 @@ func _vehicle_gone(id: int) -> void:
 
 
 ## Raise it when what a vehicle's entry carries changes (`NetManifest`).
-const WIRE_VEHICLE_STATE := 1
+## 2: the entry carries a bump's shove and spin (`Vehicle.knock`, `spin`).
+const WIRE_VEHICLE_STATE := 2
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -3551,6 +3573,10 @@ func _client_move_vehicles() -> void:
 		vehicle.rotation = Vector3(0.0, heading, 0.0)
 		vehicle.set("speed", entry[3])
 		vehicle.set("slip", entry[7])
+		# What a bump left it with, so one your ride runs into is a body
+		# moving the server's way.
+		vehicle.set("knock", entry[8])
+		vehicle.set("spin", entry[9])
 		if _seat_from_state(vehicle, "rider", int(entry[4]), false):
 			_ride_history.clear()
 			_ride_fix = Vector3.ZERO
@@ -3621,9 +3647,17 @@ func _correct_ride(vehicle: Node3D, entry: Array) -> void:
 	# A hover's drift carries on the same way.
 	var slip_miss := float(entry[7]) - float(then[3])
 	vehicle.set("slip", float(vehicle.get("slip")) + slip_miss)
+	# So do a bump's shove and spin (only the server moves the other one, so
+	# a bump is often first seen here).
+	var knock_miss: Vector3 = entry[8] - then[4]
+	vehicle.set("knock", vehicle.get("knock") + knock_miss)
+	var spin_miss := float(entry[9]) - float(then[5])
+	vehicle.set("spin", float(vehicle.get("spin")) + spin_miss)
 	for later: int in _ride_history:
 		_ride_history[later][2] += speed_miss
 		_ride_history[later][3] += slip_miss
+		_ride_history[later][4] += knock_miss
+		_ride_history[later][5] += spin_miss
 
 
 func _snap_ride(vehicle: Node3D, entry: Array) -> void:
@@ -3632,6 +3666,8 @@ func _snap_ride(vehicle: Node3D, entry: Array) -> void:
 	vehicle.rotation = Vector3(0.0, entry[2], 0.0)
 	vehicle.set("speed", entry[3])
 	vehicle.set("slip", entry[7])
+	vehicle.set("knock", entry[8])
+	vehicle.set("spin", entry[9])
 	_ride_history.clear()
 	_ride_fix = Vector3.ZERO
 	_ride_turn = 0.0
@@ -4265,6 +4301,8 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 		actor.weapons_locked = typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE \
 				and int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])) & ActorCommand.STATE_SHELTERED != 0
 	# So is the cold (`Raid._tick_cold`): everyone sees who shivers.
+	# And the last hit, so everyone sees the body flinch (`Actor.hit_mark`).
+	actor.hit_mark = int(entry[9])
 	actor.shivering = typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE \
 			and int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])) & ActorCommand.STATE_CHILLED != 0
 	# And a knockdown (`Actor.knock_down`): down for what is left of the
@@ -4364,7 +4402,8 @@ func _client_late_tick() -> void:
 		# A rider goes where their vehicle goes; the ride is what is compared.
 		_history.clear()
 		_ride_history[_seq] = [me.vehicle.global_position, float(me.vehicle.get("heading")),
-				float(me.vehicle.get("speed")), float(me.vehicle.get("slip"))]
+				float(me.vehicle.get("speed")), float(me.vehicle.get("slip")),
+				me.vehicle.get("knock"), float(me.vehicle.get("spin"))]
 		_ride_history.erase(_seq - HISTORY_TICKS)
 	else:
 		_ride_history.clear()
