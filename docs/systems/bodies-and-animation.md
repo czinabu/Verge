@@ -154,7 +154,12 @@ date in the same PR.
   but only the view waits: the actor switches at once. The holster key (Z)
   sends `switch_weapon = ActorCommand.HOLSTER` and draws `Actor.last_drawn`
   again; it is an index, never a toggle, so it replicates safely. Check with
-  `--holster-only`.
+  `--holster-only`. A weapon can be freed while it is in the hand or part
+  of a switch (a heavy banked at a depot from a vehicle's seat): every
+  frame `_update_switch` drops what is no longer valid or worn from
+  `_in_hand`, `_plan_for` and `_plan` with `is_instance_valid`, never a
+  `!= null` test, since a freed weapon compares equal to null. Checked by
+  `tests/bank_ride_tests.gd` (its skin half under a display).
 - A hit makes the body flinch (Caleb's pick from the pack: the Universal
   Animation Library's hit clips, `Look.HUMAN_ANIMS` "hit_chest",
   "hit_head", "hit_stomach", "hit_left", "hit_right"). The authority marks
