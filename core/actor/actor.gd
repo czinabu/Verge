@@ -44,6 +44,9 @@ const LAYER_INTERACT := 4
 ## Vehicles (`vehicle.gd`): a person walks into a parked bike rather than
 ## through it, and its rider is let through by a collision exception.
 const LAYER_VEHICLES := 8
+## Where shots find bodies (`HitBody.HitArea`): a ball round each body's hit
+## zones, which nothing moves against.
+const LAYER_HITS := 16
 ## The body's capsule. `Combat.trace` tests rewound bodies against the same shape.
 const BODY_RADIUS := 0.4
 const BODY_HEIGHT := 1.8
@@ -131,10 +134,16 @@ var stand_height := BODY_HEIGHT
 ## big target fatter (a Sky Leviathan's engine pod) when it equips the bot;
 ## the capsule and `Combat.trace` follow it (`set_body_radius`).
 var body_radius := BODY_RADIUS
-## A weak spot: hits from behind (and from steeply above) are multiplied by
-## this, in `modify_incoming`. 1 for no weak spot. Set by the world when it
-## equips a bot, so it is the same on every machine.
+## A weak spot: hits on it are multiplied by this, in `modify_incoming`. 1
+## for no weak spot. Set by the world when it equips a bot, so it is the
+## same on every machine. A shot that strikes a body with a baked weak zone
+## (`HitBody`, "weak") is paid on that zone alone; a blade, a blast, or any
+## hit on a body whose weak spot is not drawn as a zone is paid when it
+## comes from behind (or from steeply above).
 var rear_damage_mult := 1.0
+## What a hit on a weak zone is multiplied by on a body whose world set no
+## `rear_damage_mult`.
+const WEAK_SPOT_MULT := 1.5
 ## Every hit is divided by this, in `modify_incoming`: a boss that grows
 ## tougher with the players round it (`WorldDef.boss_party_scale`). Only the
 ## authority sets it, since only the authority deals damage.
@@ -457,6 +466,7 @@ var _stamina_wait := 0.0
 var _flash_left := 0.0
 var _healing_with := ""
 var _base_material: Material
+var _hit_area: HitBody.HitArea
 var _body_shape: CapsuleShape3D
 var _body_col: CollisionShape3D
 
@@ -488,6 +498,10 @@ func _ready() -> void:
 	collision_mask = LAYER_WORLD | LAYER_ACTORS | LAYER_VEHICLES
 	floor_snap_length = 0.3
 	_build_body()
+	_hit_area = HitBody.HitArea.new(self)
+	add_child(_hit_area)
+	# A world equips a bot after it enters the tree: sized once it is dressed.
+	fit_hit_area.call_deferred()
 	health.died.connect(_on_health_died)
 	health.damaged.connect(_on_health_damaged)
 	inventory.changed.connect(mark_carry)
@@ -712,7 +726,12 @@ func modify_incoming(info: DamageInfo) -> void:
 	# Boots: a round that lands in a dash's graze window only grazes.
 	if graze_left > 0.0 and info.kind == "bullet":
 		info.amount *= flight.graze_mult
-	if rear_damage_mult != 1.0 and hit_from_behind(info):
+	if info.zone == "weak":
+		# Struck on the weak spot itself: it reads as a critical hit, with the
+		# head's marker and sound.
+		info.amount *= rear_damage_mult if rear_damage_mult != 1.0 else WEAK_SPOT_MULT
+		info.headshot = true
+	elif rear_damage_mult != 1.0 and not (info.zone != "" and HitBody.has_weak(self)) and hit_from_behind(info):
 		info.amount *= rear_damage_mult
 	if toughness > 1.0:
 		info.amount /= toughness
@@ -1488,6 +1507,19 @@ func set_stand_height(height: float, eye_drop := 0.2) -> void:
 	stand_height = height
 	eye_height = height - eye_drop
 	_fit_body()
+	fit_hit_area()
+
+
+## Sizes the ball shots find this body by (`HitBody.HitArea`) for its look
+## and height as they are now.
+func fit_hit_area() -> void:
+	if _hit_area != null and is_instance_valid(_hit_area):
+		_hit_area.fit()
+
+
+## The ball shots find this body by, or null before it enters the tree.
+func hit_area() -> Area3D:
+	return _hit_area
 
 
 ## Makes the body `radius` wide (and at least twice that tall).
@@ -1498,6 +1530,7 @@ func set_body_radius(radius: float) -> void:
 	if _body_shape != null:
 		_body_shape.radius = radius
 	_fit_body()
+	fit_hit_area()
 
 
 ## Whether the full standing body fits where the actor is: nothing of the

@@ -35,8 +35,6 @@ const GameSettings := preload("res://core/settings/game_settings.gd")
 const MAP_GRID := 16
 const MAP_MARGIN := 1.2
 const MAP_MIN_HALF := 40.0
-## The tabletop map's relief is sampled on this many points a side.
-const TABLE_GRID := 24
 ## The pages of the Standing icon, opened with a click: what you would lose
 ## now, what is already safe, and how this life is going.
 ## The mag share at or under which the reload prompt shows.
@@ -80,6 +78,8 @@ var wrist: Wrist
 var visor: VisorHud
 
 var _hit_marker: HitMarker
+## The held breath behind a swaying scope (`PlayerController.breath`).
+var breath_gauge: BreathGauge
 ## Fills round the crosshair while you bank at a depot or sign out, so the
 ## progress is in view without raising the watch (playtest feedback).
 var progress_ring: ProgressRing
@@ -151,6 +151,13 @@ func _ready() -> void:
 	crosshair.set("glass", visor)
 	root.add_child(crosshair)
 	_place(crosshair, 0.5, 0.5, Vector2(-60, -60), Vector2(120, 120))
+
+	breath_gauge = BreathGauge.new()
+	breath_gauge.name = "BreathGauge"
+	breath_gauge.controller = controller
+	breath_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(breath_gauge)
+	_place(breath_gauge, 0.5, 0.5, Vector2(-40, 22), Vector2(80, 14))
 
 	_prompt = _label(root, "", 18)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -277,18 +284,21 @@ func _process(delta: float) -> void:
 	# third person); with no helmet the card carries them in a thin strip.
 	var on_glass := visor != null and (visor.glass_shown() or visor.flat_shown())
 	wrist.objective = race_line if race_line != "" else (objective if GameSettings.is_tracked(GameSettings.TOUR_KEY) else "")
-	# The map is only worked out while it is the icon being read; opened, it
-	# also rises off the wrist as a tabletop hologram with the ground's relief.
+	# The map is only worked out while it is the icon being read; opened, the
+	# card grows to read it (`Wrist.map_grow`) and lists its places.
 	var map_open: bool = wrist.raised and focus < slots.size() and slots[focus].id == "map"
 	wrist.map = map_marks(raid, p, ping_spots()) if map_open and not p.is_dead else {}
 	wrist.opened = opened if wrist.raised and focus < slots.size() and slots[focus].id == opened else ""
 	wrist.tabs = wrist.raised and not p.is_dead and controller != null and controller.watch_tabs
-	if wrist.opened == "map" and not wrist.map.is_empty():
-		var at := clampi(controller.map_pick if controller != null else 0, 0, maxi(targets.size() - 1, 0))
-		wrist.show_table(wrist.map, map_relief(raid, wrist.map),
-				targets[at] if not targets.is_empty() else {}, waypoint)
-	else:
-		wrist.show_table({}, PackedFloat32Array(), {}, {})
+	if not wrist.map.is_empty():
+		# Drawn over the world from above (`MapPicture`), with your
+		# waypoint, and once opened the place picked on the list.
+		wrist.map["picture"] = MapPicture.of(raid)
+		if not waypoint.is_empty():
+			wrist.map["way"] = map_point(wrist.map, waypoint.at)
+		if wrist.opened == "map" and not targets.is_empty():
+			var map_at := clampi(controller.map_pick if controller != null else 0, 0, targets.size() - 1)
+			wrist.map["target"] = map_point(wrist.map, targets[map_at].at)
 	_update_waypoint(p)
 	var resting := not p.is_dead and raid.summon_wait(p) > 0.0
 	if _was_resting and not resting and not p.is_dead:
@@ -505,7 +515,7 @@ static func abandon_cost(p_raid: Raid, p: Actor) -> String:
 ## war is hot, their side's pings, and the risk zones as a coarse grid.
 ## Never other people. Empty where there is no world (at home).
 ##   "you": Vector2, "facing": Vector2 (a unit direction on the map),
-##   "sites": [{"at", "held", "contested"}], "depots", "outposts", "pings":
+##   "sites": [{"at", "held", "contested", "name"}], "depots", "outposts", "pings":
 ##   [Vector2], "war": Vector2 or null, "zones": PackedByteArray of
 ##   `MAP_GRID` x `MAP_GRID` tiers (row by row, north first) or empty when
 ##   the world has one zone, "half": the half width shown, in metres,
@@ -547,7 +557,7 @@ static func map_marks(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> Dic
 					"to": to_map.call(p_raid.strongpoints[site].global_position)})
 	for point in p_raid.strongpoints:
 		marks.sites.append({"at": to_map.call(point.global_position), "held": p_raid.holds(p, point),
-				"contested": point.contested})
+				"contested": point.contested, "name": short_name(str(point.get("title")))})
 	for depot in p_raid.depots:
 		marks.depots.append(to_map.call(depot.global_position))
 	for outpost in p_raid.outposts:
@@ -572,10 +582,28 @@ static func map_marks(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> Dic
 	return marks
 
 
+## Where `at` lands on a map from `map_marks`, from -1 to 1 each way.
+static func map_point(marks: Dictionary, at: Vector3) -> Vector2:
+	return (Vector2(at.x, at.z) - (marks.middle as Vector2)) / maxf(float(marks.half), 0.001)
+
+
+## A place's name short enough to label a map with: its first word past
+## any "The", at
+## most ten letters ("" for none).
+static func short_name(title: String) -> String:
+	var words := title.strip_edges().split(" ", false)
+	if words.size() > 1 and words[0].to_lower() in ["the", "a", "an"]:
+		words = words.slice(1)
+	return words[0].left(10) if not words.is_empty() else ""
+
+
 ## What the opened watch map can point you to, in the wheel's order: the
-## nearest depot, gate outpost and strongpoint, the war's hot zone, the
+## nearest depot and gate outpost, every strongpoint nearest first (Caleb's
+## ask: more useful, so you can head for any of them, each saying whether
+## your side holds it or it is being fought over), the war's hot zone, the
 ## world event, and your side's pings. Each is {"kind", "title", "at"
-## (Vector3)}. Only places the player is already told about, never people.
+## (Vector3), "note"}. Only places the player is already told about, never
+## people.
 static func map_targets(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if p_raid == null or p == null or not is_instance_valid(p) or p_raid.world == null:
@@ -594,9 +622,12 @@ static func map_targets(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> A
 	var outpost: Node3D = nearest.call(p_raid.outposts)
 	if outpost != null:
 		out.append({"kind": "outpost", "title": "Gate outpost", "at": outpost.global_position})
-	var site: Node3D = nearest.call(p_raid.strongpoints)
-	if site != null:
-		out.append({"kind": "site", "title": str(site.get("title")), "at": site.global_position})
+	var sites: Array = p_raid.strongpoints.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	sites.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
+	for site: Node3D in sites:
+		var note := "under attack" if bool(site.get("contested")) else ("held" if p_raid.holds(p, site) else "")
+		out.append({"kind": "site", "title": str(site.get("title")), "at": site.global_position, "note": note})
 	if p_raid.war.intensity >= 0.2:
 		out.append({"kind": "hot", "title": "The fighting", "at": p_raid.war.centre})
 	if p_raid.event.get("at") is Vector3:
@@ -633,7 +664,9 @@ static func map_slot(where: String, targets: Array, picked: int, way: Dictionary
 	slot["where"] = where
 	var lines: Array[String] = []
 	for target_at: Dictionary in targets:
-		lines.append("%s  %s" % [target_at.title, bearing_text(p.global_position, target_at.at)])
+		var note := str(target_at.get("note", ""))
+		lines.append("%s%s  %s" % [target_at.title, " · " + note if note != "" else "",
+				bearing_text(p.global_position, target_at.at)])
 	slot["panel"] = lines
 	slot["panel_at"] = at
 	return slot
@@ -747,33 +780,6 @@ static func pack_line(item: String) -> String:
 		var slot := Loadout.weapon_slot(item) if Loadout.summonable(item) else Loadout.slot_of(item)
 		line += "  · %s" % Loadout.SLOT_NAMES.get(slot, slot)
 	return line
-
-
-## The relief under the watch's tabletop map: the ground's height on a
-## `TABLE_GRID` square grid over what `marks` shows (`map_marks`), from 0
-## (lowest) to 1 (highest), row by row, north first. Flat with no ground.
-static func map_relief(p_raid: Raid, marks: Dictionary) -> PackedFloat32Array:
-	var heights := PackedFloat32Array()
-	var n := TABLE_GRID
-	heights.resize(n * n)
-	var map := p_raid.map if p_raid != null else null
-	if marks.is_empty() or map == null or not is_instance_valid(map) or not map.has_method("ground_height"):
-		return heights
-	var middle: Vector2 = marks.middle
-	var half: float = marks.half
-	var low := INF
-	var high := -INF
-	for row in n:
-		for col in n:
-			var spot := middle + (Vector2(col, row) / float(n - 1) * 2.0 - Vector2.ONE) * half
-			var h := float(map.call("ground_height", spot.x, spot.y))
-			heights[row * n + col] = h
-			low = minf(low, h)
-			high = maxf(high, h)
-	var span := maxf(high - low, 1.0)
-	for i in heights.size():
-		heights[i] = (heights[i] - low) / span
-	return heights
 
 
 ## A click on the opened map's target: it becomes your waypoint, or stops
@@ -1704,6 +1710,52 @@ class ProgressRing:
 			draw_arc(c, radius, -PI / 2.0, -PI / 2.0 + TAU * clampf(value, 0.0, 1.0), 64, color, 3.0, true)
 
 
+## The breath behind a swaying scope (`PlayerController.breath`): a short
+## row of cut cells under the middle, there only while such a scope is up.
+## Cyan at rest, amber while the breath is held (a key mark: take the
+## shot), red while winded. The same in both views.
+class BreathGauge:
+	extends Control
+
+	const CELLS := 10
+	var controller: PlayerController
+	var _alpha := 0.0
+
+	func _process(delta: float) -> void:
+		var want := 0.0
+		if controller != null and is_instance_valid(controller.actor):
+			var gun := controller.actor.get_active_weapon() as Gun
+			if gun != null and gun.sway_deg > 0.0 and gun.aim_in() > 0.5:
+				want = 1.0 if controller.holding_breath or controller.breath < 1.0 \
+						or controller.winded_left > 0.0 else 0.45
+		_alpha = move_toward(_alpha, want, delta * 6.0)
+		if _alpha > 0.0 or want > 0.0:
+			queue_redraw()
+
+	func _draw() -> void:
+		if _alpha <= 0.0 or controller == null:
+			return
+		var color := Color("4DD9FF")
+		if controller.winded_left > 0.0:
+			color = Color("FF4A3A")
+		elif controller.holding_breath:
+			color = Color("FF9E38")
+		var gap := 2.0
+		var w := (size.x - gap * (CELLS - 1)) / CELLS
+		var h := 4.0
+		var y := size.y * 0.5 - h * 0.5
+		var full := controller.breath * CELLS
+		for i in CELLS:
+			var x := i * (w + gap)
+			var fill := clampf(full - i, 0.0, 1.0)
+			var cell := PackedVector2Array([Vector2(x + 1.5, y), Vector2(x + w, y), Vector2(x + w - 1.5, y + h), Vector2(x, y + h)])
+			draw_colored_polygon(cell, Color(0.0, 0.02, 0.04, 0.45 * _alpha))
+			if fill > 0.0:
+				var c := color
+				c.a = _alpha * lerpf(0.35, 1.0, fill)
+				draw_colored_polygon(cell, c)
+
+
 ## Four blades round the crosshair that snap in when your attack lands, in
 ## the crosshair's palette (`core/ui/crosshair.gd`).
 class HitMarker:
@@ -1867,6 +1919,8 @@ class StanceIndicator:
 func show_aim(on: bool) -> void:
 	if crosshair:
 		crosshair.visible = on
+	if breath_gauge:
+		breath_gauge.visible = on
 	if _stance:
 		_stance.visible = on
 
@@ -1992,13 +2046,6 @@ void fragment() {
 	## tabs, so the tab name is what is lit, not an icon (set before
 	## `show_card`).
 	var tabs := false
-	## The tabletop map over the card while the Map icon is opened: how wide
-	## it is (metres, from the eyes), how high its relief stands as a share
-	## of that, and how far it tips back towards the eyes.
-	var table_width := 0.16
-	var table_relief := 0.12
-	var table_tilt := 0.6
-	var _table: MeshInstance3D
 	## True while the watch rests after a summon or a swap (set before
 	## `show_card`): the face breathes amber, so it shows even with the card
 	## down, and a soft chime sounds once it is ready again (`Hud`).
@@ -2063,6 +2110,9 @@ void fragment() {
 	## From the eyes the light runs a long way up across the view to the
 	## card, so it is drawn this much fainter than from behind.
 	var fp_beam := 0.35
+	## How much bigger the card is while the map is opened on it.
+	var map_grow := 1.4
+	var _grow := 1.0
 	## How deep the card's scan lines run (the shader's `line_depth`).
 	var line_depth := 0.08
 	## Seconds the card takes to open or close.
@@ -2342,6 +2392,10 @@ void fragment() {
 		_wear(p)
 		var goal := 1.0 if raised else 0.0
 		raise_amount = move_toward(raise_amount, goal, delta / maxf(raise_time, 0.001)) if delta > 0.0 else goal
+		# Opened, the map is read on a bigger card (Caleb's call, in place
+		# of the old tabletop), eased in.
+		var grow_goal := map_grow if opened == "map" else 1.0
+		_grow = move_toward(_grow, grow_goal, delta / maxf(raise_time, 0.001) * map_grow) if delta > 0.0 else grow_goal
 		visible = shown
 		# The card unfolds upwards once the wrist is up.
 		var open := clampf((raise_amount - 0.35) / 0.65, 0.0, 1.0)
@@ -2372,11 +2426,13 @@ void fragment() {
 					# brings the wrist up into view under it), as deep as the
 					# wrist and turned to the eye (`fp_at`, `fp_screen`).
 					var depth := _fp_depth(cam, wrist)
-					size = _tp_size(cam, depth, fp_screen)
-					spot = _fp_spot(cam, depth)
+					size = _tp_size(cam, depth, fp_screen * _grow)
+					# Grown for the map, it grows upwards: its lower edge
+					# stays clear of the hand.
+					spot = _fp_spot(cam, depth, fp_screen * (_grow - 1.0))
 				elif cam:
 					var depth := tp_depth(p, cam)
-					size = _tp_size(cam, depth)
+					size = _tp_size(cam, depth) * _grow
 					spot = _clear_of_head(p, cam, _tp_spot(p, cam, depth), face_size.x * size * 0.5)
 					spot = _keep_on_screen(cam, spot, face_size.x * size * 0.5)
 					spot = _over_wrist(cam, spot, wrist, face_size.y * size * 0.5)
@@ -2441,13 +2497,13 @@ void fragment() {
 
 	## From the eyes: the card's centre, `depth` out along the view at
 	## `fp_at` of the way from the middle of the view to its edges.
-	func _fp_spot(cam: Camera3D, depth: float) -> Vector3:
+	func _fp_spot(cam: Camera3D, depth: float, lift := 0.0) -> Vector3:
 		var half_tall := depth * tan(deg_to_rad(cam.fov) * 0.5)
 		var vp := cam.get_viewport()
 		var aspect := 16.0 / 9.0
 		if vp != null and vp.get_visible_rect().size.y > 0.0:
 			aspect = vp.get_visible_rect().size.x / vp.get_visible_rect().size.y
-		return cam.global_transform * Vector3(fp_at.x * half_tall * aspect, fp_at.y * half_tall, -depth)
+		return cam.global_transform * Vector3(fp_at.x * half_tall * aspect, (fp_at.y + lift) * half_tall, -depth)
 
 	## Third person: where the card starts, `depth` out from the camera,
 	## level with the head (a little over it), before it slides clear of it.
@@ -2740,140 +2796,6 @@ void fragment() {
 			mat.no_depth_test = not _third
 			mat.albedo_color = tint
 
-	## The tabletop map over the card while the Map icon is opened (Caleb's
-	## call): the ground around you in lines of light with its relief, north
-	## away from you, the strongpoints, depots, gate outposts, the war's hot
-	## zone and your side's pings standing on it as small pillars, you as a
-	## bright one with your facing, and a line out to the target picked on the
-	## wheel (`target`), the waypoint (`way`) standing taller. Built from
-	## `marks` (`Hud.map_marks`) and `relief` (`Hud.map_relief`); empty
-	## `marks` puts it away. It is part of the one card, so it is the same in
-	## both views.
-	func show_table(marks: Dictionary, relief: PackedFloat32Array, target: Dictionary, way: Dictionary) -> void:
-		if marks.is_empty() or (card != null and card.death != ""):
-			if _table != null:
-				_table.visible = false
-			return
-		if _table == null:
-			_table = MeshInstance3D.new()
-			_table.name = "Table"
-			_table.mesh = ImmediateMesh.new()
-			_table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var mat := StandardMaterial3D.new()
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.vertex_color_use_as_albedo = true
-			mat.render_priority = 11
-			_table.material_override = mat
-			_holo.add_child(_table)
-		(_table.material_override as StandardMaterial3D).no_depth_test = not _third
-		_table.visible = true
-		var w := table_width
-		_table.rotation = Vector3(table_tilt, 0.0, 0.0)
-		_table.position = Vector3(0.0, face_size.y * 0.5 + (0.012 + w * 0.5 * sin(table_tilt)) * _row_scale, 0.0)
-		_table.scale = Vector3.ONE * _row_scale
-		var mesh := _table.mesh as ImmediateMesh
-		mesh.clear_surfaces()
-		mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-		var n := Hud.TABLE_GRID
-		var ground := func(m: Vector2) -> Vector3:
-			var c := m.clamp(Vector2(-1, -1), Vector2(1, 1))
-			var h := 0.0
-			if relief.size() == n * n:
-				var fx := (c.x + 1.0) * 0.5 * (n - 1)
-				var fy := (c.y + 1.0) * 0.5 * (n - 1)
-				var x0 := clampi(floori(fx), 0, n - 2)
-				var y0 := clampi(floori(fy), 0, n - 2)
-				var tx := fx - x0
-				var ty := fy - y0
-				h = lerpf(lerpf(relief[y0 * n + x0], relief[y0 * n + x0 + 1], tx),
-						lerpf(relief[(y0 + 1) * n + x0], relief[(y0 + 1) * n + x0 + 1], tx), ty)
-			return Vector3(c.x * w * 0.5, h * w * table_relief, c.y * w * 0.5)
-		var line := func(a: Vector3, b: Vector3, color: Color) -> void:
-			mesh.surface_set_color(color)
-			mesh.surface_add_vertex(a)
-			mesh.surface_set_color(color)
-			mesh.surface_add_vertex(b)
-		var ink := Color(0.6, 1.0, 1.0)
-		var warm := Card.WARM
-		# The ground: lines along the rows and columns, brighter up high.
-		for k in n:
-			for j in n - 1:
-				var u := float(k) / (n - 1) * 2.0 - 1.0
-				var v0 := float(j) / (n - 1) * 2.0 - 1.0
-				var v1 := float(j + 1) / (n - 1) * 2.0 - 1.0
-				for across in [true, false]:
-					var a: Vector3 = ground.call(Vector2(v0, u) if across else Vector2(u, v0))
-					var b: Vector3 = ground.call(Vector2(v1, u) if across else Vector2(u, v1))
-					var lift := (a.y + b.y) * 0.5 / maxf(w * table_relief, 0.001)
-					line.call(a, b, Color(ink, 0.2 + 0.3 * lift))
-		var pillar := func(m: Vector2, tall: float, color: Color) -> void:
-			var foot: Vector3 = ground.call(m)
-			line.call(foot, foot + Vector3(0, tall * w, 0), color)
-			var r := 0.012 * w
-			for d: Vector3 in [Vector3(r, 0, 0), Vector3(0, 0, r)]:
-				line.call(foot - d, foot + d, color)
-		for site: Dictionary in marks.get("sites", []):
-			pillar.call(site.at, 0.16 if site.held else 0.1, Color(warm if site.contested else ink, 0.95))
-		for at: Vector2 in marks.get("depots", []):
-			pillar.call(at, 0.08, Color(ink, 0.9))
-		for at: Vector2 in marks.get("outposts", []):
-			pillar.call(at, 0.06, Color(0.45, 1.0, 0.6, 0.9))
-		for at: Vector2 in marks.get("pings", []):
-			pillar.call(at, 0.12, Color(warm, 0.9))
-		var storm: Variant = marks.get("storm")
-		if storm is Dictionary:
-			var middle3: Vector3 = ground.call(storm.at)
-			var r := float(storm.radius)
-			for i in 24:
-				if i % 2 == 1:
-					continue
-				var a := TAU * i / 24.0
-				var b := TAU * (i + 1) / 24.0
-				line.call(middle3 + Vector3(cos(a), 0.03, sin(a)) * r * w * 0.5,
-						middle3 + Vector3(cos(b), 0.03, sin(b)) * r * w * 0.5, Color(0.95, 0.72, 0.55, 0.8))
-		for push: Dictionary in marks.get("pushes", []):
-			var tail: Vector3 = ground.call(push.from) + Vector3(0, 0.03 * w, 0)
-			var head: Vector3 = ground.call(push.to) + Vector3(0, 0.03 * w, 0)
-			line.call(tail, head, Color(warm, 0.9))
-			var back := (tail - head).normalized() * 0.05 * w
-			var side := back.cross(Vector3.UP).normalized() * 0.03 * w
-			line.call(head, head + back + side, Color(warm, 0.9))
-			line.call(head, head + back - side, Color(warm, 0.9))
-		var war: Variant = marks.get("war")
-		if war is Vector2:
-			var centre: Vector3 = ground.call(war)
-			for i in 16:
-				var a := TAU * i / 16.0
-				var b := TAU * (i + 1) / 16.0
-				line.call(centre + Vector3(cos(a), 0.02, sin(a)) * 0.08 * w,
-						centre + Vector3(cos(b), 0.02, sin(b)) * 0.08 * w, Color(warm, 0.85))
-		# You: a bright pillar with your facing laid out on the ground.
-		var you: Vector2 = marks.get("you", Vector2.ZERO)
-		var feet: Vector3 = ground.call(you)
-		var face: Vector2 = marks.get("facing", Vector2.UP)
-		line.call(feet, feet + Vector3(0, 0.22 * w, 0), Color(1, 1, 1, 0.95))
-		line.call(feet, feet + Vector3(face.x, 0, face.y) * 0.07 * w, Color(1, 1, 1, 0.95))
-		var to_map := func(at: Vector3) -> Vector2:
-			return (Vector2(at.x, at.z) - (marks.middle as Vector2)) / float(marks.half)
-		if not way.is_empty():
-			pillar.call(to_map.call(way.at), 0.3, Color(1.0, 0.9, 0.4, 0.95))
-		if not target.is_empty():
-			# The picked target: a line out to it along the ground.
-			var goal: Vector2 = to_map.call(target.at)
-			var steps := 12
-			for i in steps:
-				var a: Vector3 = ground.call(you.lerp(goal, float(i) / steps)) + Vector3(0, 0.01 * w, 0)
-				var b: Vector3 = ground.call(you.lerp(goal, float(i + 1) / steps)) + Vector3(0, 0.01 * w, 0)
-				if i % 2 == 0:
-					line.call(a, b, Color(1.0, 0.9, 0.4, 0.95))
-			pillar.call(goal, 0.2, Color(1.0, 0.9, 0.4, 0.95))
-		mesh.surface_end()
-
-	## True while the tabletop map stands over the card.
-	func table_shown() -> bool:
-		return _table != null and _table.visible
-
 	## The ids of the weapons standing over the card, in the carousel's order.
 	func weapons_shown() -> Array[String]:
 		return _weapon_ids
@@ -3025,19 +2947,25 @@ void fragment() {
 			# The map stands to the right of the Status icons while it is read.
 			var open_slot: Dictionary = slots[focus] if focus < slots.size() else {}
 			var panel: Array = open_slot.get("panel", []) if opened != "" and opened == focused_id() else []
-			var map_side := minf(h - top - 80.0, w * 0.42) if (not map.is_empty() and focused_id() == "map") \
-					or not panel.is_empty() else 0.0
+			# Read, the map takes the card's right side as big as it fits
+			# (Caleb's feedback: it was too small to read); opened, its list
+			# of places takes the left in place of the icons.
+			var map_side := minf(h - top - 58.0, w * 0.52) if not map.is_empty() and focused_id() == "map" else 0.0
 			var row_w := w - (map_side + 20.0 if map_side > 0.0 else 0.0)
 			var step := minf((row_w - 40.0) / count, 170.0)
 			var left := (row_w - step * count) * 0.5
-			if not panel.is_empty():
+			var icons := count
+			if not panel.is_empty() and map_side > 0.0:
+				_draw_panel(Rect2(Vector2(20.0, top + 8.0), Vector2(w - map_side - 50.0, h - top - 70.0)), open_slot)
+				icons = 0
+			elif not panel.is_empty():
 				_draw_panel(Rect2(Vector2(w * 0.45, top + 8.0), Vector2(w * 0.55 - 24.0, h - top - 70.0)), open_slot)
 				row_w = w * 0.45
 				step = minf((row_w - 40.0) / count, 170.0)
 				left = (row_w - step * count) * 0.5
-			elif map_side > 0.0:
-				_draw_map(Rect2(Vector2(w - map_side - 24.0, top + 8.0), Vector2(map_side, map_side)))
-			for n in count:
+			if map_side > 0.0:
+				_draw_map(Rect2(Vector2(w - map_side - 20.0, top + 4.0), Vector2(map_side, map_side)))
+			for n in icons:
 				var i := shown[n]
 				var slot := slots[i]
 				var centre := Vector2(left + step * (n + 0.5), row_y)
@@ -3130,7 +3058,17 @@ void fragment() {
 			var half := box.size.x * 0.5
 			var at := func(point: Vector2) -> Vector2:
 				return centre + point.clamp(Vector2(-1, -1), Vector2(1, 1)) * half
-			draw_rect(box, Color(0.0, 0.2, 0.25, 0.35))
+			var font := ThemeDB.fallback_font
+			draw_rect(box, Color(0.0, 0.06, 0.08, 0.85))
+			# The world from above under everything (`MapPicture`): the
+			# ground's lie and what stands on it.
+			var picture: Dictionary = map.get("picture", {})
+			if not picture.is_empty() and map.has("middle"):
+				var metres := float(map.half)
+				var px := float(MapPicture.PIXELS)
+				var corner := MapPicture.uv(picture, (map.middle as Vector2) - Vector2(metres, metres)) * px
+				var span := metres * 2.0 / float(picture.size) * px
+				draw_texture_rect_region(picture.texture, box, Rect2(corner, Vector2(span, span)))
 			var zones: PackedByteArray = map.get("zones", PackedByteArray())
 			var grid := Hud.MAP_GRID
 			if zones.size() == grid * grid:
@@ -3138,16 +3076,26 @@ void fragment() {
 				for i in zones.size():
 					if zones[i] > 0:
 						draw_rect(Rect2(box.position + Vector2(i % grid, floori(i / float(grid))) * cell, cell),
-								Color(WARM, 0.11 * zones[i]))
-			# A faint grid and a frame with lit corners.
-			for k in range(1, 4):
-				var x := box.position.x + box.size.x * k / 4.0
-				var y := box.position.y + box.size.y * k / 4.0
-				draw_line(Vector2(x, box.position.y), Vector2(x, box.end.y), Color(INK, 0.08), 1.0)
-				draw_line(Vector2(box.position.x, y), Vector2(box.end.x, y), Color(INK, 0.08), 1.0)
-			draw_rect(box, Color(INK, 0.35), false, 1.5)
-			_text(ThemeDB.fallback_font, box.position + Vector2(box.size.x * 0.5 - 6.0, -3.0), "N",
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(INK, 0.6))
+								Color(WARM, 0.07 * zones[i]))
+			draw_rect(box, Color(INK, 0.5), false, 1.5)
+			# North, and a scale bar of a round length about a quarter across.
+			var top_mid := Vector2(centre.x, box.position.y)
+			draw_colored_polygon(PackedVector2Array([top_mid + Vector2(0, -9), top_mid + Vector2(5, -1),
+					top_mid + Vector2(-5, -1)]), Color(INK, 0.95))
+			_text(font, top_mid + Vector2(8, -1), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(INK, 0.95))
+			if map.has("half"):
+				var per_px := float(map.half) * 2.0 / box.size.x
+				var length := 25.0
+				for nice: float in [25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0]:
+					if nice / per_px <= box.size.x * 0.3:
+						length = nice
+				var bar := box.position + Vector2(8.0, box.size.y - 9.0)
+				var bar_end := bar + Vector2(length / per_px, 0.0)
+				draw_line(bar, bar_end, Color(INK, 0.95), 2.0)
+				for end_at: Vector2 in [bar, bar_end]:
+					draw_line(end_at + Vector2(0, -4), end_at + Vector2(0, 1), Color(INK, 0.95), 2.0)
+				_text(font, bar_end + Vector2(5.0, 4.0), "%d m" % roundi(length), HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+						Color(INK, 0.95))
 			var storm: Variant = map.get("storm")
 			if storm is Dictionary:
 				# A storm crossing the map: a slowly turning broken ring its size.
@@ -3155,38 +3103,67 @@ void fragment() {
 				var r := float(storm.radius) * half
 				for k in 6:
 					var a := spin + TAU * k / 6.0
-					draw_arc(at.call(storm.at), r, a, a + TAU / 10.0, 8, Color(0.95, 0.72, 0.55, 0.7), 1.5, true)
+					draw_arc(at.call(storm.at), r, a, a + TAU / 10.0, 8, Color(0.95, 0.72, 0.55, 0.8), 2.0, true)
 			var war: Variant = map.get("war")
 			if war is Vector2:
 				var pulse := 0.5 + 0.5 * sin(_time * 3.0)
-				draw_arc(at.call(war), 10.0 + 6.0 * pulse, 0.0, TAU, 24, Color(WARM, 0.35 + 0.3 * pulse), 2.0, true)
+				draw_arc(at.call(war), 11.0 + 6.0 * pulse, 0.0, TAU, 24, Color(WARM, 0.45 + 0.3 * pulse), 2.5, true)
 			for spot: Vector2 in map.get("outposts", []):
 				var c: Vector2 = at.call(spot)
-				draw_arc(c + Vector2(0, 3), 5.0, PI, TAU, 10, Color(INK, 0.7), 1.5, true)
+				draw_arc(c + Vector2(0, 3), 6.0, PI, TAU, 10, Color(0.5, 1.0, 0.65, 0.95), 2.0, true)
+				draw_line(c + Vector2(-6, 3), c + Vector2(-6, 7), Color(0.5, 1.0, 0.65, 0.95), 2.0)
+				draw_line(c + Vector2(6, 3), c + Vector2(6, 7), Color(0.5, 1.0, 0.65, 0.95), 2.0)
 			for spot: Vector2 in map.get("depots", []):
 				var c: Vector2 = at.call(spot)
-				draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color(INK, 0.85), false, 1.5)
+				draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), Color(0.0, 0.05, 0.07, 0.8))
+				draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), Color(INK, 1.0), false, 2.0)
 			for push: Dictionary in map.get("pushes", []):
 				_draw_push_arrow(at.call(push.from), at.call(push.to))
 			for site: Dictionary in map.get("sites", []):
 				var c: Vector2 = at.call(site.at)
-				var color := Color(WARM, 0.95) if site.contested else Color(INK, 0.95)
-				var diamond := PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 0), c + Vector2(0, 6),
-						c + Vector2(-6, 0)])
-				if site.held:
-					draw_colored_polygon(diamond, Color(color, 0.6))
-				diamond.append(c + Vector2(0, -6))
-				draw_polyline(diamond, color, 1.5, true)
+				var color := Color(WARM, 1.0) if site.contested else Color(INK, 1.0)
+				var diamond := PackedVector2Array([c + Vector2(0, -8), c + Vector2(8, 0), c + Vector2(0, 8),
+						c + Vector2(-8, 0)])
+				draw_colored_polygon(diamond, Color(color, 0.7) if site.held else Color(0.0, 0.05, 0.07, 0.8))
+				diamond.append(c + Vector2(0, -8))
+				draw_polyline(diamond, color, 2.0, true)
+				var name := str(site.get("name", ""))
+				if name != "":
+					_text(font, c + Vector2(-60.0, -11.0), name, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 13, color)
 			for spot: Vector2 in map.get("pings", []):
 				var c: Vector2 = at.call(spot)
-				draw_circle(c, 2.5, Color(WARM, 0.9))
-				draw_arc(c, 6.0, 0.0, TAU, 12, Color(WARM, 0.6), 1.0, true)
+				draw_circle(c, 3.0, Color(WARM, 0.95))
+				draw_arc(c, 7.0, 0.0, TAU, 12, Color(WARM, 0.7), 1.5, true)
+			var you: Vector2 = at.call(map.you) if map.has("you") else centre
+			# The waypoint (only yours), and the place picked on the opened
+			# list, each with a line out from you.
+			var way: Variant = map.get("way")
+			if way is Vector2:
+				var c: Vector2 = at.call(way)
+				draw_dashed_line(you, c, Color(1.0, 0.9, 0.4, 0.8), 1.5, 5.0)
+				_draw_star(c, 8.0, Color(1.0, 0.9, 0.4, 1.0))
+			var target: Variant = map.get("target")
+			if target is Vector2:
+				var c: Vector2 = at.call(target)
+				var pulse := 0.5 + 0.5 * sin(_time * 5.0)
+				draw_line(you, c, Color(INK, 0.6), 1.5, true)
+				draw_arc(c, 11.0 + 3.0 * pulse, 0.0, TAU, 24, Color(INK, 0.7 + 0.3 * pulse), 2.5, true)
 			if map.has("you"):
-				var c: Vector2 = at.call(map.you)
 				var f: Vector2 = map.get("facing", Vector2.UP)
 				var side := Vector2(-f.y, f.x)
-				draw_colored_polygon(PackedVector2Array([c + f * 9.0, c - f * 5.0 + side * 5.0, c - f * 2.0,
-						c - f * 5.0 - side * 5.0]), Color(INK, 0.95 + 0.05 * sin(_time * 6.0)))
+				var arrow := PackedVector2Array([you + f * 12.0, you - f * 7.0 + side * 7.0, you - f * 3.0,
+						you - f * 7.0 - side * 7.0])
+				draw_colored_polygon(arrow, Color(0.0, 0.05, 0.07, 0.9))
+				draw_colored_polygon(PackedVector2Array([you + f * 10.0, you - f * 5.5 + side * 5.5, you - f * 2.0,
+						you - f * 5.5 - side * 5.5]), Color(1.0, 1.0, 1.0, 0.95 + 0.05 * sin(_time * 6.0)))
+
+		## A five-pointed star at `c`, `r` across: the waypoint.
+		func _draw_star(c: Vector2, r: float, color: Color) -> void:
+			var points := PackedVector2Array()
+			for k in 10:
+				var a := -PI * 0.5 + PI * k / 5.0
+				points.append(c + Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.45))
+			draw_colored_polygon(points, color)
 
 		## The tab names along the top, the open one lit and underlined, then
 		## the open tab's line (the pack under Summon) and the pop-up line

@@ -128,6 +128,24 @@ static func _cargo(t: Node, raid: Raid, me: Actor) -> void:
 	var points: Array = rover.get("cargo_points")
 	t.check(picked[0].global_position.distance_to(rover.global_transform * (points[0] as Vector3)) < 1.0,
 			"each rides at its cargo point")
+	# Caleb: "boxes dont stay firmly attached to vehicles ... they stutter
+	# around". Drawn, a crate sits in the tipped, sprung bed (the vehicle's
+	# "Model"), not the body under it; each tick puts it back on the body.
+	var model := rover.get_node_or_null("Model") as Node3D
+	var crate0 := picked[0]
+	var want := Transform3D(Basis.IDENTITY, (points[0] as Vector3) + Vector3(0, SalvageCrate.SIZE.y * 0.5, 0))
+	if model != null:
+		var kept := model.transform
+		model.transform = Transform3D(Basis.from_euler(Vector3(0.12, 0.0, -0.2)), Vector3(0, 0.08, 0))
+		crate0.follow(true)
+		var on_bed := crate0.global_transform.is_equal_approx(model.global_transform * want)
+		crate0.follow()
+		var on_body := crate0.global_transform.is_equal_approx(rover.global_transform * want)
+		model.transform = kept
+		t.check(on_bed and on_body, "drawn, a crate rides the tipped bed; ticked, the body (%s, %s)" % [on_bed, on_body])
+	t.check(crate0.process_physics_priority > rover.process_physics_priority
+			and crate0.process_priority > rover.process_priority,
+			"a crate follows its vehicle after the vehicle moves and is posed, never a tick behind")
 	var fifth: SalvageCrate = null
 	for crate: SalvageCrate in raid.crates:
 		if crate.holder == null:

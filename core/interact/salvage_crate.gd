@@ -30,6 +30,13 @@ var _shape: CollisionShape3D
 
 func _ready() -> void:
 	add_to_group("salvage_crates")
+	# After the holder has moved this tick, and after it is shown and posed
+	# this frame (`ShownMotion` goes first, a vehicle tips its model in its
+	# own `_process`).
+	process_physics_priority = 100
+	process_priority = 100
+	# A server draws nothing: the shown place is for the screen only.
+	set_process(DisplayServer.get_name() != "headless")
 	_shape = CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = SIZE
@@ -66,8 +73,12 @@ func place(p_holder: Node, p_slot := -1) -> void:
 
 
 ## Puts it where its holder has it: in front of the carrier's chest, or at
-## its cargo point on the vehicle.
-func follow() -> void:
+## its cargo point on the vehicle. `shown` places it on what is drawn
+## instead (view only, every frame): the holder where `ShownMotion` shows it
+## between ticks, and a vehicle's tipped and sprung "Model", so a crate in
+## the bed rides with the bed instead of stepping each tick and sliding
+## against its lean and bounce.
+func follow(shown := false) -> void:
 	if holder == null or not is_instance_valid(holder):
 		return
 	var actor := holder as Actor
@@ -78,7 +89,12 @@ func follow() -> void:
 	var points: Array = holder.get("cargo_points")
 	if slot >= 0 and slot < points.size():
 		var vehicle := holder as Node3D
-		global_transform = vehicle.global_transform * Transform3D(Basis.IDENTITY,
+		var frame := vehicle.global_transform
+		if shown:
+			var model := vehicle.get_node_or_null("Model") as Node3D
+			if model != null:
+				frame = model.global_transform
+		global_transform = frame * Transform3D(Basis.IDENTITY,
 				(points[slot] as Vector3) + Vector3(0, SIZE.y * 0.5, 0))
 
 
@@ -89,6 +105,13 @@ func _physics_process(_delta: float) -> void:
 			_settle_layers()
 			return
 		follow()
+
+
+## Drawn where its holder is drawn. The tick's own place is set again in
+## `_physics_process`, so nothing simulated ever sees this one.
+func _process(_delta: float) -> void:
+	if holder != null and is_instance_valid(holder):
+		follow(true)
 
 
 func get_prompt() -> String:

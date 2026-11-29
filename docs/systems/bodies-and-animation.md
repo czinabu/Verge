@@ -41,8 +41,10 @@ date in the same PR.
   eyes drop `crouch_eye_drop`, guns spread less (`aim_steadiness`) and bots
   sense you behind them only closer in (`crouch_sense_mult`). The body is
   `Actor.body_height()` tall (`CROUCH_HEIGHT` crouched or sliding): the
-  collision capsule, `Combat.capsule_entry`, headshots and anything aiming
-  at a chest use it, so low cover hides a crouched body. The skin sinks the
+  collision capsule, `Combat.capsule_entry` and anything aiming at a chest
+  use it, so low cover hides a crouched body. Where a shot lands (head,
+  body, limbs) follows the crouch too, through the baked crouched pose
+  (`HitBody`, `docs/systems/hit-zones.md`). The skin sinks the
   model onto bent knees from `Actor.crouch` (`Locomotion._crouch_pose`, the
   landing squat's `_sink`, heels up onto the balls of the feet, a short step,
   the chest leant in) under the stand or walk, so gun carries, ADS and
@@ -368,7 +370,27 @@ date in the same PR.
   paint all carry through it. A style is drawn only in the shader, never
   in the mesh, so it cannot change the suit's shape or poke through armor,
   and it is the same in first and third person. Check it with
-  `visual_check.tscn -- <dir> --suit-styles-only`. The colours are
+  `visual_check.tscn -- <dir> --suit-styles-only`. The feet are boots,
+  not bare feet: `BootShape` reshapes the feet part at rest into a boot's
+  last (a rounded shell over toes, arch and tendons, the toe smoothed
+  harder), once per build as it loads, leaving the part's top where the
+  legs meet it and the bones and rest places alone. What the boot looks
+  like comes from the feet outfit (`Human.BOOTS`, outfit -> [height up
+  the shin, kind]: combat, trainer, dress shoe, tall riding boot,
+  pressure boot, wrapped; `boot_style` in the shader, `suit_boot` and
+  `suit_boot_color`, set by `Human.boot_for`). The shaft up the shin is
+  painted on the legs, so a boot never changes the legs' shape and armor
+  fits over it as before. `SUIT_BARE_FEET=1` renders the old feet to
+  compare. Each top also wears a collar, a lowered hood (bunched round the
+  back and sides of the neck, low enough to stay under long hair) or cuffs
+  (`Human.SUIT_GEAR`, how far each stands off the suit, a few centimetres
+  at most). Unlike the rest of a style these move the surface: the vertex
+  stage lifts the suit out along itself where `gear_at` says, with the
+  skin, so they can never come loose from the body, and the same model is
+  drawn in both views. `ActorSkin._update_suit_gear` turns each off where
+  something is worn over it (`suit_gear_on`): a frame hides all three, a
+  helmet the collar and hood, a flight rig the hood. Any new thing worn at
+  the neck, the upper back or the wrists must be added there. The colours are
   `Human.SUITS`, and the
   shader draws every surface below the head as a fitted tactical suit
   (`suit`, `suit_color`, `suit_trim`, gloves and a lit cuff;
