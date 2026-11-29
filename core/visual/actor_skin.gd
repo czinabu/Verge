@@ -297,17 +297,19 @@ var rig_clear_on := true
 ## flight pose and the same in both views. Directions are in the body's
 ## frame like `glide_arm` (x out to the side, y up the body, z back), as
 ## [arm, thigh, shin] with a lean (radians forward) and how far the toes
-## point. The jetpack lifts: knees giving as the jets catch, arms pressed
-## down and back, then the legs hang straight under the thrust. The boots
-## spring: a knee driven up, the other leg pushing off, arms thrown up and
-## forward. The wings launch: arms swept back along the wings, the body
+## point, and how long it lasts ("time", else `rig_takeoff_time`). The
+## jetpack lifts: knees giving as the jets catch, arms pressed down and
+## back, then the legs hang straight under the thrust. The boots hop: they
+## only lift you a little way, so a short one (Caleb thought a high knee
+## and arms thrown up too much for it), one knee up a little, the other leg
+## pushing off, the arms out a touch for balance. The wings launch: arms swept back along the wings, the body
 ## pitched into the dive, legs together.
 var rig_takeoff_time := 0.75
 var takeoff_poses := {
 	"jetpack": {"arm": Vector3(0.4, -1.0, 0.35), "thigh": [Vector3(0.06, -1.0, -0.45), Vector3(0.06, -1.0, -0.3)],
 			"shin": [Vector3(0.0, -1.0, 0.55), Vector3(0.0, -1.0, 0.45)], "lean": 0.12, "toes": 0.7, "head": -0.25},
-	"boots": {"arm": Vector3(0.3, 0.5, -0.8), "thigh": [Vector3(0.06, -0.35, -1.0), Vector3(0.05, -1.0, 0.35)],
-			"shin": [Vector3(0.0, -1.0, 0.2), Vector3(0.0, -1.0, 0.6)], "lean": 0.22, "toes": 0.9, "head": -0.1},
+	"boots": {"arm": Vector3(0.35, -0.85, -0.25), "thigh": [Vector3(0.05, -1.0, -0.4), Vector3(0.05, -1.0, 0.15)],
+			"shin": [Vector3(0.0, -1.0, 0.35), Vector3(0.0, -1.0, 0.3)], "lean": 0.06, "toes": 0.6, "head": -0.05, "time": 0.4},
 	"wings": {"arm": Vector3(0.3, -0.45, 0.9), "thigh": [Vector3(0.04, -1.0, 0.12), Vector3(0.04, -1.0, 0.12)],
 			"shin": [Vector3(0.0, -1.0, 0.2), Vector3(0.0, -1.0, 0.2)], "lean": 0.45, "toes": 1.0, "head": -0.35},
 }
@@ -4392,14 +4394,20 @@ func _fit_worn() -> void:
 	var k := 0
 	for held in _rig_holders:
 		if is_instance_valid(held) and held != rig_holder and k < (fit["widen"] as Array).size():
-			var grow: Vector3 = fit["widen"][k]
+			var grow: Array = fit["widen"][k]
 			var holder := _held_part(held)
 			var hung: Transform3D = (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
-			for part in holder.get_children():
-				# The move across is in the actor's frame; the boot hangs
-				# turned with its foot.
-				var across := ((hung * (part as Node3D).transform).basis.inverse() * Vector3(grow.z, 0.0, 0.0)) if grow.z != 0.0 else Vector3.ZERO
-				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, Vector2(grow.x, grow.y), across)
+			for part: Node3D in holder.get_children():
+				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, grow[0], grow[1])
+				# The move onto the leg's middle is in the actor's frame; the
+				# boot hangs turned with its foot.
+				if not part.has_meta("fit_home"):
+					part.set_meta("fit_home", part.position)
+				var onto: Vector2 = grow[2]
+				part.position = (part.get_meta("fit_home") as Vector3) + hung.basis.inverse() * Vector3(onto.x, 0.0, onto.y)
+				var heel := part.get_node_or_null("Heel") as Node3D
+				if heel != null:
+					heel.position.z = maxf(heel.position.z, grow[3])
 			k += 1
 	if _pack_part != null and is_instance_valid(_pack_part):
 		_set_fit(_pack_part, fit["pack"])
@@ -4412,8 +4420,13 @@ func _fit_worn() -> void:
 ## Worked-out fits, by kit and build: {"rig", "pack", "clip" (actor frame
 ## moves), "stowed" (one move per weapon in order), "straps" (each strap's
 ## points and which way is out, actor frame), "widen" (how much wider each
-## boot thruster's cuff is opened across and front to back, and how far it
-## is moved across, metres)}.
+## boot thruster's cuff is opened across and front to back, metres, at its
+## foot and at its top, and how far across and front to back it is moved
+## onto the leg's middle, and how far back its heel thruster is moved to
+## stand behind the leg: [Vector2, Vector2, Vector2, float])}.
+## How much further back than the leg's sampled back a boot's heel
+## thruster stands, metres.
+var heel_gap := 0.012
 static var _fits := {}
 static var _fit_frame := -1
 var _fit_key := ""
@@ -4441,22 +4454,38 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 			var at: Vector3 = ((holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)).origin
 			var rx := RigModel.CUFF_INNER
 			var rz := RigModel.CUFF_INNER * RigModel.CUFF_DEPTH
-			# Widened round the middle of the ankle, then, where that would
-			# reach past the middle between the feet (a slim build's ankles
-			# stand close), moved out by as much and widened again from
-			# there, so the two cuffs never meet.
+			# Centred on the leg first: the ankle bone sits behind the
+			# shin's middle, and a cuff round the bone opened wide to clear
+			# the shin, standing off the leg all round (Caleb's report).
+			# Then fitted at its foot and at its top apart, so it follows the
+			# leg's taper (a cuff opened for the calf stands off the ankle).
+			# Where that would reach past the middle between the feet (a slim
+			# build's ankles stand close), it is moved out by as much and
+			# fitted again from there, so the two cuffs never meet.
+			var base_axis := at + Vector3(0.0, 0.0, RigModel.CUFF_Z)
+			var middle := shape.middle_round(base_axis, at.y, at.y + RigModel.CUFF_TOP + 0.01)
 			var side := signf(at.x)
 			var limit := absf(at.x) - RigModel.CUFF_PARTING
-			var shift := 0.0
-			var grow := Vector2.ZERO
+			var half := RigModel.CUFF_TOP * 0.5
+			var low_grow := Vector2.ZERO
+			var high_grow := Vector2.ZERO
+			var axis := base_axis
 			for pass_i in 4:
-				var s := shape.widen(at + Vector3(side * shift, 0.0, RigModel.CUFF_Z), at.y, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
-				grow = Vector2(rx * (s.x - 1.0), rz * (s.y - 1.0))
-				var over := RigModel.cuff_reach(grow) - shift - limit
+				axis = base_axis + Vector3(middle.x, 0.0, middle.y)
+				var low := shape.widen(axis, at.y, at.y + half + 0.01, rx, rz, worn_clear)
+				var high := shape.widen(axis, at.y + half - 0.01, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
+				low_grow = Vector2(rx * (low.x - 1.0), rz * (low.y - 1.0))
+				high_grow = Vector2(rx * (high.x - 1.0), rz * (high.y - 1.0))
+				var over := RigModel.cuff_reach(Vector2(maxf(low_grow.x, high_grow.x), 0.0)) + side * -middle.x - limit
 				if over <= 0.0005:
 					break
-				shift += over
-			widen.append(Vector3(grow.x, grow.y, side * shift))
+				middle.x += side * over
+			# The heel thruster stands behind the back of the leg there.
+			var back := shape.back_of(axis, at.y + RigModel.HEEL_SPAN.x, at.y + RigModel.HEEL_SPAN.y, 0.11)
+			# (The fit's points are sampled, so the heel of the foot can stand
+			# a little past them: `heel_gap` more.)
+			var heel := maxf(0.0, RigModel.CUFF_Z + back + worn_clear + heel_gap - (RigModel.HEEL_Z - RigModel.HEEL_R))
+			widen.append([low_grow, high_grow, middle, heel])
 	out["widen"] = widen
 	# What is clamped to the rig's rails goes with it.
 	var moves := {}
@@ -6206,7 +6235,10 @@ func _leg_lead() -> Vector3:
 
 ## What each rig part a limb must stay out of is: the pack on the back as a
 ## box, each spread wing as a thin plate of its own outline, and a boot's
-## heel thruster as a box only the other leg is kept out of. World frame,
+## heel thruster as a box only the other leg is kept out of, and only in
+## the air off a skate (`_boots_clear`): on the ground a stride swings each
+## leg past the other's heel, and pushing it off every step knocked the
+## boots off each other (Caleb's report). World frame,
 ## posed as the skeleton is this frame (read inside the pose pass, before
 ## anything hung on a bone has followed it).
 var _rig_boxes := {}
@@ -6238,7 +6270,7 @@ func _rig_shapes() -> Array:
 		if part.name.begins_with("Boot"):
 			leg = 0 if part.name == "BootL" else 1
 			var heel := part.get_node_or_null("Heel") as Node3D
-			if heel != null:
+			if heel != null and _boots_clear():
 				out.append({"kind": "box", "xf": posed * heel.global_transform, "box": _rig_box(heel), "own": leg})
 			continue
 		out.append({"kind": "box", "xf": posed * part.global_transform, "box": _rig_box(part), "own": -1})
@@ -6249,6 +6281,12 @@ func _rig_shapes() -> Array:
 						"span": _wing_shape.wing_span, "root": _wing_shape.wing_root_chord, "sweep": _wing_shape.wing_sweep,
 						"tip": _wing_shape.wing_tip_chord})
 	return out
+
+
+## Whether the legs are kept clear of each other's heel thrusters now: in
+## the air, not skating or running on the ground.
+func _boots_clear() -> bool:
+	return not actor.is_on_floor() and not actor.flight.is_skating and not actor.flight.is_skimming
 
 
 func _rig_part_in(attach: Node3D) -> Node3D:
@@ -6439,7 +6477,8 @@ func _update_takeoff(delta: float) -> void:
 		_takeoff = 1.0
 		_takeoff_kind = kind
 	elif delta > 0.0:
-		_takeoff = move_toward(_takeoff, 0.0, delta / maxf(rig_takeoff_time, 0.05))
+		var lasts: float = takeoff_poses.get(_takeoff_kind, {}).get("time", rig_takeoff_time)
+		_takeoff = move_toward(_takeoff, 0.0, delta / maxf(lasts, 0.05))
 	_flew_last = flying
 
 

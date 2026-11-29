@@ -73,7 +73,12 @@ date in the same PR.
   hologram), and since the wrist is out of view while flying it stands
   `ahead` of the eyes at a share of the screen (`corner`) worked
   out from the field of view, seen from `view_down` above and `view_side`
-  round, against a ring level with the world. The skin's `rig_marks` give
+  round, against a ring level with the world. It stands left of the
+  middle, a little under it (Caleb's ask): clear of the visor's minimap in
+  the top left corner and the vitals in the bottom left. Every stroke is
+  laid over a wider dark edge (`outline`, `outline_alpha`; all the edges
+  first, then the strokes, in the same draw) so it reads on bright sand
+  and snow, the Dune Sea's glare included. The skin's `rig_marks` give
   the wingtips and lit flames, `bones` the skeleton.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
