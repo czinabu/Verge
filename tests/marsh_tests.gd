@@ -420,7 +420,7 @@ static func _scale_and_floor(t: Node) -> void:
 	var map := raid.map as Node3D
 	var art := Node3D.new()
 	t.add_child(art)
-	var plants: Array[MultiMeshInstance3D] = flora.build_floor(map, art, map_script.LAYOUT_SEED + 23)
+	var plants: Array[MultiMeshInstance3D] = await flora.build_floor(map, art, map_script.LAYOUT_SEED + 23)
 	var total := 0
 	var wet := 0
 	var stray := 0
@@ -436,7 +436,7 @@ static func _scale_and_floor(t: Node) -> void:
 				stray += 1
 			if not bool(map.call("_clear_of_stalks", Vector2(at.x, at.z), 0.2)):
 				in_stalk += 1
-	var again: Array[MultiMeshInstance3D] = flora.build_floor(map, art, map_script.LAYOUT_SEED + 23)
+	var again: Array[MultiMeshInstance3D] = await flora.build_floor(map, art, map_script.LAYOUT_SEED + 23)
 	t.check(plants.size() == 4 and total > 2000, "the forest floors grow ferns, spires, fronds and trumpets (%d plants)" % total)
 	t.check(wet == 0 and stray == 0 and in_stalk == 0,
 			"every plant stands on dry ground in a forest, clear of the stalks (%d wet, %d astray, %d in a stalk)" % [wet, stray, in_stalk])

@@ -759,7 +759,7 @@ func _ready() -> void:
 			if found != "":
 				_anims[key] = found
 				if key not in ["death", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"] \
-						and not key.begins_with("hit_"):
+						and not key.begins_with("hit_") and not key.begins_with("pickup_"):
 					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
 		# Sized in the relaxed stand: an idle that bends the knees or
 		# spreads the feet (a person's) would otherwise size the body up.
@@ -816,6 +816,8 @@ func _ready() -> void:
 		locomotion.add_phone_hook()
 		# The emote's arms after it, so a wave takes the hand it needs.
 		locomotion.add_emote_hook()
+		# The heal's and a reach's hands over everything else.
+		locomotion.add_gesture_hook(_anims, _player)
 	if skeleton and def.get("chassis", "") == "android":
 		# The gun arm comes up along the aim, after the clip and the legs.
 		var aim := WeaponArm.Hook.new()
@@ -1135,8 +1137,8 @@ func _update(delta: float) -> void:
 	_update_lurk(delta)
 	_aim_left = maxf(_aim_left - delta, 0.0)
 	var weapon := actor.get_active_weapon()
-	if phone_up() or toy_up():
-		# Hands on the phone or a toy: stand as if empty-handed.
+	if phone_up() or toy_up() or healing():
+		# Hands on the phone, a toy or a bandage: stand as if empty-handed.
 		weapon = null
 	var melee := weapon as MeleeWeapon
 	if weapon is Gun:
@@ -1148,6 +1150,7 @@ func _update(delta: float) -> void:
 	if locomotion == null:
 		return
 	_update_ride()
+	locomotion.healing = healing()
 	locomotion.update(delta)
 	locomotion.twist_target = 0.0
 	locomotion.stride_target = 1.0
@@ -1167,6 +1170,13 @@ func _update(delta: float) -> void:
 		if _current != "roll":
 			var length := _player.get_animation(_anims["roll"]).length
 			_play("roll", length / maxf(actor.roll_time, 0.05))
+			_player.seek(0.0, true)
+		return
+	if locomotion.kneeling() and _anims.has("pickup_low"):
+		# Down on a knee for a bag on the ground: the clip has the whole
+		# body, and the arms reach from it (`Locomotion._gesture_pose`).
+		if _current != "pickup_low":
+			_play("pickup_low", locomotion.reach_kneel_speed)
 			_player.seek(0.0, true)
 		return
 	if melee and melee.is_kicking() and _current != "kick" and _anims.has("kick"):
@@ -1429,6 +1439,13 @@ func phone_up() -> bool:
 	return actor.cmd.phone and not actor.is_dead
 
 
+## True while the actor is using a heal (`Actor.heal_time_left`; a remote
+## player's comes in the state): the weapon is worn and both hands bandage
+## (`Locomotion.healing`). Not in a seat, where the hands keep the bars.
+func healing() -> bool:
+	return actor.heal_time_left > 0.0 and not actor.is_dead and actor.vehicle == null
+
+
 ## Eases the phone hold in and out and keeps the phone itself in the right
 ## hand, the fist round its grip and its screen turned up to the face.
 func _update_phone() -> void:
@@ -1688,7 +1705,7 @@ func _update_switch(delta: float) -> void:
 	var active := actor.get_active_weapon()
 	# Flying flat with the arms at the sides, the weapon is worn, not left
 	# hanging in the air where the hands were. Shooting or aiming draws it.
-	if flies_stowed() or phone_up() or toy_up():
+	if flies_stowed() or phone_up() or toy_up() or healing():
 		active = null
 	# A freed weapon compares equal to null, so `_in_hand != null` cannot
 	# guard this: a heavy banked from the saddle was freed in the hand and the
@@ -4340,9 +4357,14 @@ func _fit_worn() -> void:
 	var k := 0
 	for held in _rig_holders:
 		if is_instance_valid(held) and held != rig_holder and k < (fit["widen"] as Array).size():
-			var grow: Vector2 = fit["widen"][k]
-			for part in _held_part(held).get_children():
-				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, grow)
+			var grow: Vector3 = fit["widen"][k]
+			var holder := _held_part(held)
+			var hung: Transform3D = (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
+			for part in holder.get_children():
+				# The move across is in the actor's frame; the boot hangs
+				# turned with its foot.
+				var across := ((hung * (part as Node3D).transform).basis.inverse() * Vector3(grow.z, 0.0, 0.0)) if grow.z != 0.0 else Vector3.ZERO
+				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, Vector2(grow.x, grow.y), across)
 			k += 1
 	if _pack_part != null and is_instance_valid(_pack_part):
 		_set_fit(_pack_part, fit["pack"])
@@ -4355,7 +4377,8 @@ func _fit_worn() -> void:
 ## Worked-out fits, by kit and build: {"rig", "pack", "clip" (actor frame
 ## moves), "stowed" (one move per weapon in order), "straps" (each strap's
 ## points and which way is out, actor frame), "widen" (how much wider each
-## boot thruster's cuff is opened across and front to back, metres)}.
+## boot thruster's cuff is opened across and front to back, and how far it
+## is moved across, metres)}.
 static var _fits := {}
 static var _fit_frame := -1
 var _fit_key := ""
@@ -4383,8 +4406,22 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 			var at: Vector3 = ((holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)).origin
 			var rx := RigModel.CUFF_INNER
 			var rz := RigModel.CUFF_INNER * RigModel.CUFF_DEPTH
-			var s := shape.widen(at + Vector3(0.0, 0.0, RigModel.CUFF_Z), at.y, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
-			widen.append(Vector2(rx * (s.x - 1.0), rz * (s.y - 1.0)))
+			# Widened round the middle of the ankle, then, where that would
+			# reach past the middle between the feet (a slim build's ankles
+			# stand close), moved out by as much and widened again from
+			# there, so the two cuffs never meet.
+			var side := signf(at.x)
+			var limit := absf(at.x) - RigModel.CUFF_PARTING
+			var shift := 0.0
+			var grow := Vector2.ZERO
+			for pass_i in 4:
+				var s := shape.widen(at + Vector3(side * shift, 0.0, RigModel.CUFF_Z), at.y, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
+				grow = Vector2(rx * (s.x - 1.0), rz * (s.y - 1.0))
+				var over := RigModel.cuff_reach(grow) - shift - limit
+				if over <= 0.0005:
+					break
+				shift += over
+			widen.append(Vector3(grow.x, grow.y, side * shift))
 	out["widen"] = widen
 	# What is clamped to the rig's rails goes with it.
 	var moves := {}

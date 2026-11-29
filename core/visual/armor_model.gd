@@ -99,6 +99,26 @@ class Trunk:
 			d += 0.002
 		return from + dir * d - origin
 
+	## `p` (relative to the bone) pushed out level, if need be, to `gap`
+	## off the skin as a carrier hung from `f0` to `f1` lies there (its
+	## front with `front_drape`, its back with `back_drape`, as `wrap`
+	## hangs them), so a strap cast onto the skin rides over the carrier
+	## where the carrier stands off a flat back or hangs from the chest.
+	func over(p: Vector3, f0: float, f1: float, gap: float, front_drape: float, back_drape: float) -> Vector3:
+		var q := p + origin
+		var f := (q.y - low) / (high - low)
+		if f < f0 or f > f1:
+			return p
+		var d := Vector2(q.x, q.z - BodyFit.axis_z())
+		var a := atan2(d.x, -d.y)
+		var drape := front_drape if cos(a) > 0.0 else back_drape
+		var under := at(f, a, gap, clampf(minf(drape, 0.9 - f), 0.0, drape)) + origin
+		var r := Vector2(under.x, under.z - BodyFit.axis_z()).length()
+		if d.length() >= r:
+			return p
+		var out_level := d.normalized() * r
+		return Vector3(out_level.x, q.y, out_level.y + BodyFit.axis_z()) - origin
+
 	## A collar's inner face round the base of the neck: laid from a point
 	## inside the neck out over the skin, `e0` to `e1` up from level and
 	## `half` either side of the front, steeper at the sides so it sits on
@@ -373,7 +393,8 @@ static func torso(weight: String, style: Dictionary, build := "m") -> Node3D:
 		# wider strap rises a little over the shoulder, clear of the carrier.
 		var strap := func(u: float, v: float) -> Vector3:
 			var phi := lerpf(0.12, PI - 0.12, v)
-			return b.cast(from + Vector3((u - 0.5) * sw, 0.0, 0.0), Vector3(0.0, sin(phi), -cos(phi)), cg + 0.015 + (0.002 * minf(1.0, v * 2.0) if heavy else 0.0))
+			var p := b.cast(from + Vector3((u - 0.5) * sw, 0.0, 0.0), Vector3(0.0, sin(phi), -cos(phi)), cg + 0.015 + (0.002 * minf(1.0, v * 2.0) if heavy else 0.0))
+			return b.over(p, 0.3, 0.88, cg + 0.015, DRAPE, 0.08)
 		plate(root, "Strap", strap, 0.008, m.fabric, 2, 14)
 	# The cummerbund round the sides with webbing rows; elastic on light.
 	for side: float in [-1.0, 1.0]:
@@ -382,7 +403,8 @@ static func torso(weight: String, style: Dictionary, build := "m") -> Node3D:
 		if light:
 			for k in 2:
 				var f := 0.42 + k * 0.08
-				plate(root, "Elastic", b.wrap(f, f + 0.035, minf(a0, a1), maxf(a0, a1), 0.022), 0.006, m.strap, 10, 1)
+				# Hung as the carrier is, so it rides over it where it drapes.
+				plate(root, "Elastic", b.wrap(f, f + 0.035, minf(a0, a1), maxf(a0, a1), 0.025, 0.0, 0.0, 0.0, DRAPE), 0.006, m.strap, 10, 1)
 			continue
 		# Over the carrier's edges.
 		plate(root, "Side", b.wrap(0.28, 0.55, minf(a0, a1), maxf(a0, a1), 0.023, 0.0, 0.0, 0.0, DRAPE), 0.009, m.fabric, 10, 4)
@@ -669,7 +691,9 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 						0.016, m.plate if k % 2 == 0 else m.plate2, 14, 5)
 				var end := top + (0.24 if k < 2 else 0.26)
 				plate(root, "LameEdge", leg.wrap(end - 0.02, end, centre, 1.25 - k * 0.08, 0.034 + (2 - k) * 0.004), 0.004, m.metal, 14, 1)
-			plate(root, "ThighBack", leg.wrap(0.3, 0.74, PI, 1.05, 0.014, 0.006), 0.014, m.plate2, 12, 5)
+			# Its inner edge kept back from the other leg's (a slim build's
+			# thighs stand close), its outer edge round to the tassets.
+			plate(root, "ThighBack", leg.wrap(0.3, 0.74, PI - 0.11 * out, 0.94, 0.014, 0.006), 0.014, m.plate2, 12, 5)
 		"medium":
 			# Two plates down the front and outside, the lower one over the
 			# knee's top.
@@ -692,6 +716,11 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 
 ## A shin piece: a knee cop over the knee and a guard down the shin, a full
 ## greave with a steel ridge on heavy.
+## How near the middle a build's ankles stand (`BodyFit` "Foot", metres)
+## for its heavy greaves to leave the inside of the leg open (`shin`).
+const TIGHT_ANKLES := 0.1
+
+
 static func shin(weight: String, style: Dictionary, out: float, build := "m") -> Node3D:
 	var root := _root("ShinModel")
 	var m := Kit.new(style)
@@ -706,9 +735,13 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 		"heavy":
 			# A full greave: the front shell, a calf plate behind and wings
 			# off the sides of the knee.
-			plate(root, "Greave", leg.wrap(0.14, 0.9, 0.0, 1.9, 0.014, 0.006), 0.016, m.plate, 16, 8)
+			# Where the ankles stand close (a slim build), the greave and calf
+			# plate leave the inside of the leg open, so a boot thruster's
+			# cuff still fits round the ankle without reaching the other.
+			var trim := 0.27 if absf(BodyFit.bone(build, "Foot").x) < TIGHT_ANKLES else 0.0
+			plate(root, "Greave", leg.wrap(0.14, 0.9, trim * out, 1.9 - trim, 0.014, 0.006), 0.016, m.plate, 16, 8)
 			plate(root, "GreaveRidge", leg.wrap(0.16, 0.86, 0.0, 0.12, 0.032), 0.006, m.metal, 2, 8)
-			plate(root, "Calf", leg.wrap(0.18, 0.8, PI, 1.15, 0.012, 0.008), 0.014, m.plate2, 12, 7)
+			plate(root, "Calf", leg.wrap(0.18, 0.8, PI - trim * out, 1.15 - trim, 0.012, 0.008), 0.014, m.plate2, 12, 7)
 			# On the outside only: inside, the knees meet.
 			for side: float in [out]:
 				plate(root, "KneeWing", leg.wrap(-0.08, 0.12, side * 1.35, 0.4, knee_gap + 0.03, 0.01), 0.012, m.plate2, 6, 4)
