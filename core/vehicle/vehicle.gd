@@ -374,6 +374,12 @@ var _accel_seen := 0.0
 var _was_grounded := true
 ## The hover's bob, added to the body's heave.
 var _bob := 0.0
+## A vehicle nobody rides that has stood still this many frames rests its
+## pose too (view only): its lean and spring have settled by then, and a
+## battle's parked machines would otherwise each be posed every frame.
+var rest_after_frames := 90
+var _still_frames := 0
+var _still_at := Transform3D()
 
 # Moving parts (view only, `_turn_parts`): wheels spin with the speed,
 # steering wheels, forks, bars and a hover's rudders turn with the steering.
@@ -618,8 +624,22 @@ func _process(delta: float) -> void:
 		_animate_hover(delta)
 	if floats and _model != null:
 		_show_parts()
+	if _at_rest():
+		return
 	_puff_slide(delta)
 	_pose_model(delta)
+
+
+## True once it has stood still, empty, for `rest_after_frames` frames; any
+## move or rider wakes it. A hover bobs and an airship drifts, so never.
+func _at_rest() -> bool:
+	if hovers or floats or unpack_left > 0.0 or absf(speed) > 0.01 or is_occupied() \
+			or not global_transform.is_equal_approx(_still_at):
+		_still_frames = 0
+		_still_at = global_transform
+		return false
+	_still_frames += 1
+	return _still_frames > rest_after_frames
 
 
 ## An airship's weak spots: a seat's piece ("Part<n>") shows broken

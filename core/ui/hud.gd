@@ -78,6 +78,8 @@ var wrist: Wrist
 var visor: VisorHud
 
 var _hit_marker: HitMarker
+## The held breath behind a swaying scope (`PlayerController.breath`).
+var breath_gauge: BreathGauge
 ## Fills round the crosshair while you bank at a depot or sign out, so the
 ## progress is in view without raising the watch (playtest feedback).
 var progress_ring: ProgressRing
@@ -149,6 +151,13 @@ func _ready() -> void:
 	crosshair.set("glass", visor)
 	root.add_child(crosshair)
 	_place(crosshair, 0.5, 0.5, Vector2(-60, -60), Vector2(120, 120))
+
+	breath_gauge = BreathGauge.new()
+	breath_gauge.name = "BreathGauge"
+	breath_gauge.controller = controller
+	breath_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(breath_gauge)
+	_place(breath_gauge, 0.5, 0.5, Vector2(-40, 22), Vector2(80, 14))
 
 	_prompt = _label(root, "", 18)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1701,6 +1710,52 @@ class ProgressRing:
 			draw_arc(c, radius, -PI / 2.0, -PI / 2.0 + TAU * clampf(value, 0.0, 1.0), 64, color, 3.0, true)
 
 
+## The breath behind a swaying scope (`PlayerController.breath`): a short
+## row of cut cells under the middle, there only while such a scope is up.
+## Cyan at rest, amber while the breath is held (a key mark: take the
+## shot), red while winded. The same in both views.
+class BreathGauge:
+	extends Control
+
+	const CELLS := 10
+	var controller: PlayerController
+	var _alpha := 0.0
+
+	func _process(delta: float) -> void:
+		var want := 0.0
+		if controller != null and is_instance_valid(controller.actor):
+			var gun := controller.actor.get_active_weapon() as Gun
+			if gun != null and gun.sway_deg > 0.0 and gun.aim_in() > 0.5:
+				want = 1.0 if controller.holding_breath or controller.breath < 1.0 \
+						or controller.winded_left > 0.0 else 0.45
+		_alpha = move_toward(_alpha, want, delta * 6.0)
+		if _alpha > 0.0 or want > 0.0:
+			queue_redraw()
+
+	func _draw() -> void:
+		if _alpha <= 0.0 or controller == null:
+			return
+		var color := Color("4DD9FF")
+		if controller.winded_left > 0.0:
+			color = Color("FF4A3A")
+		elif controller.holding_breath:
+			color = Color("FF9E38")
+		var gap := 2.0
+		var w := (size.x - gap * (CELLS - 1)) / CELLS
+		var h := 4.0
+		var y := size.y * 0.5 - h * 0.5
+		var full := controller.breath * CELLS
+		for i in CELLS:
+			var x := i * (w + gap)
+			var fill := clampf(full - i, 0.0, 1.0)
+			var cell := PackedVector2Array([Vector2(x + 1.5, y), Vector2(x + w, y), Vector2(x + w - 1.5, y + h), Vector2(x, y + h)])
+			draw_colored_polygon(cell, Color(0.0, 0.02, 0.04, 0.45 * _alpha))
+			if fill > 0.0:
+				var c := color
+				c.a = _alpha * lerpf(0.35, 1.0, fill)
+				draw_colored_polygon(cell, c)
+
+
 ## Four blades round the crosshair that snap in when your attack lands, in
 ## the crosshair's palette (`core/ui/crosshair.gd`).
 class HitMarker:
@@ -1864,6 +1919,8 @@ class StanceIndicator:
 func show_aim(on: bool) -> void:
 	if crosshair:
 		crosshair.visible = on
+	if breath_gauge:
+		breath_gauge.visible = on
 	if _stance:
 		_stance.visible = on
 

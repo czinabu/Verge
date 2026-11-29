@@ -146,6 +146,11 @@ var ads_zoom := 1.0
 ## the zoomed view on the lens of the real scope and leaves the world around
 ## it as it is, never the whole screen (Caleb's call).
 var scope_lens := false
+## How far a scoped aim drifts, in degrees each way (an optic's "sway" stat):
+## the figure-eight a held rifle traces, magnified by the scope. Holding the
+## breath steadies it for a few seconds (`PlayerController` moves the view,
+## so the aim the server is sent drifts with it). 0 holds dead still.
+var sway_deg := 0.0
 ## A suppressed gun leaves no tracer or muzzle flash and is much quieter.
 var quiet := false
 ## How far a shot is heard (`Combat.noise`), and a suppressed one. Bots on
@@ -196,6 +201,7 @@ func fit(ids: Array) -> void:
 		ads_zoom = maxf(ads_zoom, float(stats.get("zoom", 1.0)))
 		quiet = quiet or bool(stats.get("quiet", false))
 		scope_lens = scope_lens or bool(stats.get("lens", false))
+		sway_deg = maxf(sway_deg, float(stats.get("sway", 0.0)))
 		var mult: Dictionary = stats.get("mult", {})
 		for key: String in mult:
 			if not key in self:
@@ -219,6 +225,14 @@ func attachment_in(slot: String) -> String:
 
 func aim_zoom() -> float:
 	return ads_zoom
+
+
+## How far this gun's aim sways right now, in degrees: its `sway_deg` as it
+## comes up to the eye, steadier crouched and looser on the move.
+func sway_now() -> float:
+	if sway_deg <= 0.0 or _aim_in <= 0.0:
+		return 0.0
+	return sway_deg * _aim_in * _steadiness() * (1.0 + move_share())
 
 
 func build_visual() -> Node3D:
@@ -442,6 +456,8 @@ func controls_hint() -> String:
 		return "Hold left mouse to charge, it fires when full"
 	if spin_up > 0.0:
 		return "Hold left mouse to spin up and fire   Right mouse keeps it spinning"
+	if sway_deg > 0.0:
+		return "Left mouse fire   Right mouse aim   Shift (aimed) hold breath   R reload"
 	return "Left mouse fire   Right mouse aim   R reload"
 
 

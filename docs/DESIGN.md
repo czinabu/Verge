@@ -1237,8 +1237,8 @@ its war"). Each has no army and its own enemy budget of 12
   hound pack (five, one fight). The mesas are 85 m apart; the perches
   stay empty, for events.
 - **Ashfront keeps its war**: its armies roam and fight as before, under
-  a budget of its own, 16 for now (24 once far bots cost less: at 24 a
-  5070 holds about 48 fps), so a battle in view has both sides in it.
+  a budget of its own, 24 (a 5070 holds about 58 fps there), so a battle
+  in view has both sides in it.
 - Frostline keeps the project's 8 for now.
 
 ### Own rosters for the Dune Sea and the Rift (Caleb's call)
@@ -2438,7 +2438,12 @@ A fight should be read by ear and at a glance, the same in both views:
   a mark on a wall for a few seconds.
 - The hit marker says what the hit did: white for flesh, steel blue when
   plates soaked it, a wide cyan when the plates broke, gold for a head and
-  red for a kill, each with its own sound.
+  red for a kill, each with its own sound: a tick for flesh, a sharp
+  doubled tink for a head, a deep thud for a kill that climbs with a streak.
+- A scope sways: aimed through one, the view drifts in a slow figure-eight
+  (more for a stronger scope, less crouched). Hold the sprint key to hold
+  your breath and still it for a few seconds; hold it too long and you are
+  winded and sway worse until you get it back.
 - The crosshair is small, angular and honest, in the systems cyan: its
   blades sit where your shots can land right now, opening as you move or
   spray and closing as you aim. It turns red and brackets an enemy you can

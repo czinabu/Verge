@@ -445,9 +445,13 @@ var return_time := 0.2
 ## Far from the camera a body is posed less often: past each of these
 ## distances (metres, scaled by the camera's zoom so a scope brings detail
 ## back) its animation, legs and arm take one longer step every
-## `detail_steps` frames instead of one each frame. View only.
-var detail_ranges: Array[float] = [35.0, 80.0, 160.0]
-var detail_steps: Array[int] = [1, 2, 3, 5]
+## `detail_steps` frames instead of one each frame. View only. A person
+## 60 m off is about 20 pixels tall on a 1080p screen, 120 m off about 10
+## and 200 m off about 6, so a pose a few frames old there never shows,
+## and those far bodies are most of a big battle's (posing one costs about
+## 0.2 ms of processor time with its arm and legs).
+var detail_ranges: Array[float] = [30.0, 60.0, 120.0, 200.0]
+var detail_steps: Array[int] = [1, 2, 4, 8, 12]
 ## The field of view the ranges are for. A narrower view counts as closer.
 var detail_fov := 80.0
 ## A body the camera does not frame, past the first range, is posed this
@@ -455,7 +459,7 @@ var detail_fov := 80.0
 ## keeps the first step, so a body at the frame's edge never flips its
 ## animation between running by itself and by hand). It is posed at once
 ## when it comes into frame. View only.
-var offscreen_step := 8
+var offscreen_step := 12
 
 var look: Node
 var actor: Actor
@@ -533,6 +537,8 @@ var _pack_key := ""
 var _frame_id := ""
 ## The person this body is dressed as (empty for a skin that is not a person).
 var _appearance := {}
+## Which of the suit's collar, hood and cuffs show (`_update_suit_gear`).
+var _suit_gear_on := Vector4(-1.0, -1.0, -1.0, -1.0)
 ## The helmet `_helmet` was built for; "" while bare-headed.
 var _helmet_id := ""
 ## The helmet lamp's lens (on the model, its own material to light) and its
@@ -701,6 +707,7 @@ func _ready() -> void:
 		return
 	var model: Node3D = built["model"]
 	_materials = built["materials"]
+	_suit_gear_on = Vector4(-1.0, -1.0, -1.0, -1.0)
 	_appearance = built.get("chosen", {})
 	add_child(model)
 	# Pack models face +Z. Actors face -Z.
@@ -1075,6 +1082,7 @@ func _update(delta: float) -> void:
 	_update_shadow_body()
 	_update_frame()
 	_update_pack()
+	_update_suit_gear()
 	_fit_worn()
 	_update_vitals()
 	_update_phone()
@@ -4628,6 +4636,24 @@ func _wear_undersuit(style: Dictionary) -> void:
 		mat.set_shader_parameter("suit_trim", style["accent"] if not style.is_empty() else own["trim"])
 		# The style stays; its second colour follows the paint.
 		mat.set_shader_parameter("suit_second", Human.second_shade(cloth, own.get("contrast", -0.5)))
+
+
+## Turns the top style's collar, hood and cuffs (`Human.SUIT_GEAR`) off
+## where something is worn over them, so none pokes through it: a frame's
+## carrier, collar and bracers cover all three, a helmet the collar, and a
+## flight rig or a pack the hood. Set only when what is worn changes.
+func _update_suit_gear() -> void:
+	var framed := _frame_id != ""
+	var helmeted := _helmet_at == "head"
+	var backed := (actor.flight.enabled and actor.flight.item_id != "") or _wears_pack()
+	var on := Vector4(0.0 if framed or helmeted else 1.0, 0.0 if framed or backed or helmeted else 1.0,
+			0.0 if framed else 1.0, 1.0)
+	if on == _suit_gear_on:
+		return
+	_suit_gear_on = on
+	for mat in _materials:
+		if mat.has_meta("own_suit"):
+			mat.set_shader_parameter("suit_gear_on", on)
 
 
 ## A frame's carrier and plates, front toward -Z, built round the chest

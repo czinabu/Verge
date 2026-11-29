@@ -6,6 +6,7 @@ extends RefCounted
 
 const Human := preload("res://core/visual/human.gd")
 const CharacterPanel := preload("res://core/ui/character_panel.gd")
+const BootShape := preload("res://core/visual/boot_shape.gd")
 
 
 static func run(t: Node) -> void:
@@ -76,6 +77,55 @@ static func run(t: Node) -> void:
 		sane = sane and leg.z < leg.y and leg.y < trunk.x
 	t.check(sane, "the marks run feet to head and shoulder to wrist")
 
+	# Boots: every feet outfit has its own, and the shader draws every kind.
+	var booted := true
+	for build in Human.BUILDS:
+		for outfit: String in Human.OUTFITS[build]:
+			var boot: Array = Human.BOOTS.get(outfit, [])
+			booted = booted and boot.size() == 2 and boot[0] > 0.05 and boot[0] < 0.45
+			booted = booted and (boot.size() < 2 or boot[1] == 0 or shader.code.contains("kind == %d)" % boot[1]))
+	t.check(booted, "every outfit has boots of a drawn kind, ankle to knee high")
+	var boots := Human.boot_for(Human.sanitize({"build": "m", "feet": "King", "bottom": 2}))
+	t.check(is_equal_approx(boots["boot"].x, Human.BOOTS["King"][0]) and int(boots["boot"].y) == Human.BOOTS["King"][1]
+			and boots["color"] == Human.suit_for(Human.sanitize({"build": "m", "feet": "King", "bottom": 2}), "feet")["color"],
+			"the boots come from the feet outfit, in its colour")
+	# The feet become a boot's shell, and their top still meets the legs.
+	for build: String in Human.BUILDS:
+		var rig: Node = (load(Human.rig_path(build)) as PackedScene).instantiate()
+		var skeleton := rig.find_child("Skeleton3D", true, false) as Skeleton3D
+		var foot_part := skeleton.find_child(BootShape.PART, false, false) as MeshInstance3D
+		var bare: PackedVector3Array = foot_part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var shaped: ArrayMesh = BootShape.make(foot_part)
+		var shell: PackedVector3Array = shaped.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if shaped != null \
+				else PackedVector3Array()
+		var low_moved := 0
+		var low := 0
+		var top_kept := true
+		for v in mini(bare.size(), shell.size()):
+			if bare[v].y < 0.04:
+				low += 1
+				low_moved += 1 if bare[v].distance_to(shell[v]) > 0.001 else 0
+			if bare[v].y > BootShape.FREE_TOP:
+				top_kept = top_kept and bare[v].distance_to(shell[v]) < 0.0001
+		t.check(shell.size() == bare.size() and low_moved > low / 2 and top_kept,
+				"build %s: the foot is shaped into a boot, its top left where the legs meet it" % build)
+		rig.free()
+
+	# Collars, hoods and cuffs: every top has its own, small enough to sit
+	# under armor, and only the top wears them.
+	var geared := true
+	for build in Human.BUILDS:
+		for outfit: String in Human.OUTFITS[build]:
+			var gear: Vector4 = Human.SUIT_GEAR.get(outfit, Vector4(-1, -1, -1, -1))
+			geared = geared and gear.x >= 0.0 and gear.x <= 0.03 and gear.y >= 0.0 and gear.y <= 0.05 \
+					and gear.z >= 0.0 and gear.z <= 0.01
+	t.check(geared, "every top has a collar, hood and cuffs, each a few centimetres at most")
+	var hooded := Human.sanitize({"build": "m", "body": "Casual_Hoodie", "legs": "Casual_Hoodie"})
+	t.check(Human.suit_for(hooded, "body")["gear"].y > 0.0 and Human.suit_for(hooded, "legs")["gear"] == Vector4.ZERO,
+			"the hoodie wears its hood, and only on the top")
+	t.check(shader.code.contains("uniform vec4 suit_gear ") and shader.code.contains("uniform vec4 suit_gear_on")
+			and shader.code.contains("VERTEX += NORMAL"), "the shader lifts the suit into a collar, hood and cuffs")
+
 	# The Mirror offers the trim colour, after the suit's colours.
 	var panel := CharacterPanel.new()
 	t.add_child(panel)
@@ -120,11 +170,33 @@ static func run(t: Node) -> void:
 	await t.frames(8)
 	t.check(not suited.is_empty() and suited.all(_keeps_style),
 			"under a frame the suit keeps its style, its panels a shade of the paint")
+	t.check(not suited.is_empty() and suited.all(func(mat: ShaderMaterial) -> bool:
+			return mat.get_shader_parameter("suit_gear_on") == Vector4(0, 0, 0, 1)),
+			"under a frame the collar, hood and cuffs go, so none pokes through it")
 	Loadout.wear_frame(raid.player, "")
 	await t.frames(8)
 	t.check(suited.all(func(mat: ShaderMaterial) -> bool:
 			return mat.get_shader_parameter("suit_second") == mat.get_meta("own_suit")["second"]),
 			"taking the frame off gives the style its own second colour back")
+	# Bare-headed, with nothing on the back, all three show.
+	Loadout.wear_helmet(raid.player, "")
+	Loadout.wear_rig(raid.player, "")
+	await t.frames(8)
+	t.check(suited.all(func(mat: ShaderMaterial) -> bool:
+			return mat.get_shader_parameter("suit_gear_on") == Vector4.ONE),
+			"with no frame, helmet or rig the collar, hood and cuffs show")
+	Loadout.wear_rig(raid.player, "wings_glide")
+	await t.frames(8)
+	var on_rig: Vector4 = suited[0].get_shader_parameter("suit_gear_on") if not suited.is_empty() else Vector4.ONE
+	t.check(on_rig.x == 1.0 and on_rig.y == 0.0 and on_rig.z == 1.0, "a flight rig hides only the hood")
+	Loadout.wear_rig(raid.player, "")
+	Loadout.wear_helmet(raid.player, "helm_seeker")
+	await t.frames(8)
+	var on_helmet: Vector4 = suited[0].get_shader_parameter("suit_gear_on") if not suited.is_empty() else Vector4.ONE
+	t.check(on_helmet.x == 0.0 and on_helmet.y == 0.0 and on_helmet.z == 1.0,
+			"a helmet hides the collar and hood, the cuffs stay")
+	Loadout.wear_helmet(raid.player, "")
+	await t.frames(8)
 	raid.queue_free()
 	await t.frames(2)
 	# Later groups expect the art left as they found it.
