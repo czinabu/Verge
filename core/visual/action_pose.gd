@@ -594,7 +594,7 @@ var heavy_tags: Array[String] = ["power"]
 ## Standing at ease out of a fight the gun is held at the low ready too,
 ## in both hands (`WeaponArm`), this much lower and further tipped down
 ## than on the move (`at_ease`), out of the view and off the body.
-var carry_rest := Vector3(0.0, -0.04, 0.02)
+var carry_rest := Vector3(0.0, -0.1, -0.02)
 var carry_rest_turn := Vector3(-0.1, 0.0, 0.0)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
