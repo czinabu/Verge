@@ -94,9 +94,14 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   the phone's Music setting (`music_volume`, 80% by default) under the main
   Volume; at full it plays at `Sfx.MUSIC_DB`. The same
   track again plays on where it is. A world picks its track with
-  `WorldDef.music` (the Concourse "plaza"; the war worlds none, so the war
-  is what you hear), `Raid._setup` asks for it, and the start screen and
-  the home base play "plaza".
+  `WorldDef.music`, `Raid._setup` asks for it, and the start screen and
+  the home base play "plaza". The Concourse's plays on and on. A war
+  world's is a piece played through once now and then (`WorldDef.music_gap`,
+  Caleb's call), so the fight is what you hear most of the time: first
+  after `Sfx.MUSIC_FIRST`, then again a gap after each play ends
+  (`Sfx.music_wait`). Ashfront's is grim (low brass, far war drums, a
+  lone lament), Frostline's sparse and icy (thin high air, falling glass
+  bells); both are made from code (`WORLD_PIECES`, not looped).
 - Kept light on a laptop. `Sfx.sound_detail` is the War scenery setting's
   share (the Low and Lowest presets turn it down). Past a body's `reach` or
   an engine's, nothing is done but one distance check. The bodies in
