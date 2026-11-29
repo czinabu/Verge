@@ -485,6 +485,9 @@ static func dress(art: Node3D, seed: int, ground: Callable) -> Dictionary:
 	var plates: Array[Transform3D] = []
 	var pools: Array[Dictionary] = []
 	for way: Dictionary in ROOTWAYS:
+		# Built a slice at a time under the lane between worlds (`Look.breathe`).
+		if not await Look.breathe(art):
+			return {}
 		var f := frame(way)
 		var top := float(ground.call(f.origin.x, f.origin.z))
 		_dress_roots(roots, f, rng, top)

@@ -105,9 +105,11 @@ static func ground_material(type: PlanetType) -> Material:
 ## would otherwise fold into jagged sheets between samples tens of metres
 ## apart. `peaks_kept(x, z)`, when given, is the share (0 to 1) of the far
 ## mountains raised at (x, z), so a map can keep ground it builds on out
-## there (Ashfront's battle shelves) at its own height.
+## there (Ashfront's battle shelves) at its own height. Awaited: given
+## `art` (the map's `Dressing`, `Look.dressing`), it is built a slice at a
+## time (`Look.breathe`), and is null if `art` went meanwhile.
 static func horizon(type: PlanetType, ground: PlanetTerrain, inner: float, smooth := 0.0,
-		peaks_kept := Callable()) -> MeshInstance3D:
+		peaks_kept := Callable(), art: Node = null) -> MeshInstance3D:
 	var reach := float(type.horizon.get("reach", 2600.0))
 	var peaks := float(type.horizon.get("peaks", 120.0))
 	var rings := 64
@@ -123,6 +125,8 @@ static func horizon(type: PlanetType, ground: PlanetTerrain, inner: float, smoot
 	# a little under the ground so the seam hides.
 	var start := inner * 0.92
 	for ri in rings + 1:
+		if art != null and not await Look.breathe(art):
+			return null
 		var t := float(ri) / rings
 		var r := start * pow(reach / start, t)
 		# Half the gap to the next ring (about the gap between spokes too).
@@ -145,6 +149,8 @@ static func horizon(type: PlanetType, ground: PlanetTerrain, inner: float, smoot
 				h -= 12.0
 			verts.append(Vector3(x, h, z))
 	for ri in rings:
+		if art != null and ri % 8 == 0 and not await Look.breathe(art):
+			return null
 		for si in spokes:
 			var a := ri * spokes + si
 			var b := ri * spokes + (si + 1) % spokes
@@ -153,10 +159,16 @@ static func horizon(type: PlanetType, ground: PlanetTerrain, inner: float, smoot
 			indices.append_array([a, c, b, b, c, d])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for v in verts:
-		st.add_vertex(v)
-	for i in indices:
-		st.add_index(i)
+	for n in verts.size():
+		if art != null and n % 4096 == 0 and not await Look.breathe(art):
+			return null
+		st.add_vertex(verts[n])
+	for n in indices.size():
+		if art != null and n % 16384 == 0 and not await Look.breathe(art):
+			return null
+		st.add_index(indices[n])
+	if art != null and not await Look.breathe(art):
+		return null
 	st.generate_normals()
 	var mesh := st.commit()
 	mesh.surface_set_material(0, ground_material(type))
