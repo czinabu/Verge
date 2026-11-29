@@ -211,6 +211,22 @@ var _world: WorldDef
 ## Seconds to the next puff of tyre smoke or spray (view only).
 var _puff_wait := 0.0
 
+# Crash feel (view only, `_feel_crash`, on every machine): a hit is read from
+# how the vehicle's motion jumps (`moving_velocity`, which a client keeps
+# for every vehicle from the server's state, so a crash across the street
+# is seen and heard too), never from the simulation's own bump. A jump of
+# `crash_from` m/s or more in one frame is a crash, full strength at
+# `crash_full`: a metal crunch, sparks where it hit, and for the rider a
+# jolt of the view (`PlayerController`, by `crash_count`).
+var crash_from := 4.0
+var crash_full := 14.0
+## Crashes felt so far, and how hard the last one was (0 to 1).
+var crash_count := 0
+var crash_strength := 0.0
+## Which way the last crash threw it (flat, unit): the blow came from the other side.
+var crash_dir := Vector3.ZERO
+var _felt_moving := Vector3.INF
+
 # Seats for passengers (`passenger_seat`). Each seat's anchors work like the
 # rider's (`seat_offset`, `seat_point`, `grip_points`, `peg_points`,
 # `rider_lean`, `exit_offset`); a passenger only sits, and may shoot. By
@@ -619,6 +635,7 @@ func _process(delta: float) -> void:
 	if floats and _model != null:
 		_show_parts()
 	_puff_slide(delta)
+	_feel_crash()
 	_pose_model(delta)
 
 
@@ -659,6 +676,33 @@ func _puff_slide(delta: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		var at := global_position + Basis(Vector3.UP, heading) * Vector3(side * body_size.x * 0.4, 0.15, back)
 		Fx.puff(get_parent(), at, 0.35 + absf(slip) * 0.5, color)
+
+
+## A crash, read from the motion jumping between frames (see `crash_from`).
+func _feel_crash() -> void:
+	var now := moving_velocity()
+	var was := _felt_moving
+	_felt_moving = now
+	if was == Vector3.INF or floats:
+		return
+	var change := now - was
+	var hit := change.length()
+	if hit < crash_from:
+		return
+	crash_strength = clampf((hit - crash_from) / maxf(crash_full - crash_from, 0.1), 0.0, 1.0)
+	crash_dir = change / hit
+	crash_count += 1
+	if not is_inside_tree():
+		return
+	# Where it hit: the side the blow came from, at the body's middle height.
+	var half := Vector3(body_size.x * 0.5, 0.0, body_size.z * 0.5) if model != "bike" and model != "hoverbike" \
+			else Vector3(0.35, 0.0, 1.0)
+	var local := Basis(Vector3.UP, heading).inverse() * -crash_dir
+	var at := global_position + Basis(Vector3.UP, heading) * Vector3(local.x * half.x, 0.55, local.z * half.z)
+	Sfx.play("impact_metal", at, lerpf(-6.0, 4.0, crash_strength), 70.0)
+	if crash_strength > 0.4:
+		Sfx.play("slam", at, lerpf(-10.0, 0.0, crash_strength), 70.0)
+	Fx.sparks(get_parent(), at, crash_dir, 6 + int(crash_strength * 12.0))
 
 
 ## A hover bobs gently on its cushion and its thrusters burn brighter with

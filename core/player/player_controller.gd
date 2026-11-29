@@ -194,6 +194,13 @@ var land_dip_max := 0.25
 ## A shell landing jolts the view (`feel_blast`): this much (degrees) right
 ## beside it, falling away to nothing at `blast_feel_reach` metres.
 var blast_kick_deg := 2.4
+## A crash on the vehicle you ride jolts the view (`_feel_ride_crash`), from
+## this much (degrees) for a knock to `ride_crash_kick_max_deg` for a smash,
+## by the vehicle's `crash_strength`, thrown the way the blow threw you.
+var ride_crash_kick_deg := 0.8
+var ride_crash_kick_max_deg := 4.0
+var _ride_crashes := -1
+var _ride_crash_on: Variant = null
 var blast_feel_reach := 70.0
 ## Recoil. A shot's kick reaches the view over a few frames, not in one
 ## (`recoil_snap`, per second). Once the trigger rests for
@@ -1551,6 +1558,7 @@ func _process(delta: float) -> void:
 	camera.far = _view_far()
 	_update_recoil(delta)
 	_update_dip(delta)
+	_feel_ride_crash()
 	_update_shake(delta)
 	_phone_look = move_toward(_phone_look, 1.0 if phone_out and not phone_preview and not actor.is_dead \
 			and not _wants_third_person() else 0.0, phone_read_rate * delta)
@@ -1860,6 +1868,31 @@ func _update_air_rush() -> void:
 		_air_rush.stop()
 	_air_rush.volume_db = lerpf(-30.0, -6.0, share)
 	_air_rush.pitch_scale = 0.8 + 0.4 * share
+
+
+## The vehicle you ride crashed since last frame (its `crash_count` moved):
+## the view is jolted toward where the blow threw you, harder the harder the
+## hit. Getting on a vehicle only takes its count, so old crashes are not felt.
+func _feel_ride_crash() -> void:
+	var on: Variant = actor.vehicle if actor != null and is_instance_valid(actor) else null
+	if on == null or not is_instance_valid(on):
+		_ride_crash_on = null
+		return
+	var count := int(on.get("crash_count"))
+	if not is_same(on, _ride_crash_on):
+		_ride_crash_on = on
+		_ride_crashes = count
+		return
+	if count == _ride_crashes:
+		return
+	_ride_crashes = count
+	var strength := float(on.get("crash_strength"))
+	var thrown: Vector3 = on.get("crash_dir")
+	# Thrown to a side, the view swings that way; thrown back, it pitches.
+	var facing := Basis(Vector3.UP, yaw)
+	var side := (facing.inverse() * thrown).x
+	var deg := lerpf(ride_crash_kick_deg, ride_crash_kick_max_deg, strength)
+	kick_view(Vector2(-side * 0.7 + _rng.randf_range(-0.2, 0.2), -0.6 - 0.4 * strength) * deg_to_rad(deg))
 
 
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.
