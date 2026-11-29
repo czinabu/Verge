@@ -46,7 +46,7 @@ and add a row for each new source.
 
 | `assets/sounds/world/crowd_murmur.ogg` (the Concourse crowd's murmur) | Voiceover Pack (male and female words), dozens of them layered over each other at their own pitches, low-passed past knowing any word, with a little room, by `assets/sounds/world/make_world_sounds.py` (`make_murmur`) | Kenney (www.kenney.nl) | CC0 1.0 | https://kenney.nl/assets/voiceover-pack (fetched from the GitHub mirror `series-ai/jam-ready-assets`, which carries the pack's CC0 `License.txt`) |
 
-`assets/sounds/world/wind_cold.ogg` (Frostline's wind), `music_plaza.ogg` (the start screen, home and the Concourse's music), `skid.ogg` (a tyre's squeal on a slide), `emote_cheer_N.ogg` (the cheer's claps) and `emote_dance.ogg` (the dance's beat) were made for this project from code by `assets/sounds/world/make_world_sounds.py` and are CC0: no samples, nothing to credit.
+`assets/sounds/world/wind_cold.ogg` (Frostline's wind), `music_plaza.ogg` (the start screen, home and the Concourse's music), `music_ashfront.ogg` and `music_frostline.ogg` (those worlds' pieces), `skid.ogg` (a tyre's squeal on a slide), `emote_cheer_N.ogg` (the cheer's claps) and `emote_dance.ogg` (the dance's beat) were made for this project from code by `assets/sounds/world/make_world_sounds.py` and are CC0: no samples, nothing to credit.
 
 `assets/sounds/weapons` (every gun's shots, the hit and kill confirms, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
 
