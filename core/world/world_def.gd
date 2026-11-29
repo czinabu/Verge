@@ -203,8 +203,12 @@ var planet_grip := 1.0
 ## "" for the planet's own (`PlanetType.footsteps`). See `footstep_ground`.
 var footsteps := ""
 ## The music played while in this world (`Sfx.music`): a track name, or ""
-## for none, so the war is heard and not a score.
+## for none.
 var music := ""
+## Seconds of quiet (a random span, x to y) between plays of `music`, for a
+## war world whose piece comes now and then so the fight is what you hear
+## the rest of the time; zero plays it on and on, looping (the plaza).
+var music_gap := Vector2.ZERO
 ## Body heat (of 100) a player loses each second out in the open; 0 for a
 ## world with no cold. See "The cold" above and `cold_at`.
 var cold := 0.0
