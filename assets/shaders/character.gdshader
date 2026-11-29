@@ -72,6 +72,19 @@ uniform vec3 suit_second : source_color = vec3(0.04, 0.042, 0.045);
 uniform vec4 suit_trunk = vec4(0.949, 1.311, 1.52, 0.212);
 uniform vec4 suit_arm = vec4(1.4555, -0.065, 0.463, 0.7065);
 uniform vec4 suit_leg = vec4(0.114, 0.542, 0.087, -0.036);
+// The boots (`Human.boot_for`): (how high up the shin they reach, metres,
+// their kind, see `boot_style`), and their colour. The feet part
+// (`suit_cut` 50) is all boot.
+uniform vec4 suit_boot = vec4(0.2, 0.0, 0.0, 0.0);
+uniform vec3 suit_boot_color : source_color = vec3(0.06, 0.06, 0.065);
+// A collar, a lowered hood and cuffs (`Human.SUIT_GEAR`): how far each
+// stands off the suit, metres, from the top style. Unlike the rest of a
+// style these move the surface, out along it and with the skin, so they
+// cannot come loose from the body; `suit_gear_on` turns each off where
+// armor, a helmet, a flight rig or a pack sits over it
+// (`ActorSkin._update_suit_gear`), so none ever pokes through.
+uniform vec4 suit_gear = vec4(0.0);
+uniform vec4 suit_gear_on = vec4(1.0);
 varying vec4 rest;
 // Storm readability. Godot drops its own fog once FOG is written, so this
 // repeats that curve and then keeps less of it up close. `storm_pop` is 1
@@ -93,8 +106,44 @@ uniform float storm_rim_strength = 0.75;
 uniform float storm_pop = 1.0;
 uniform vec3 storm_rim : source_color = vec3(0.3, 0.9, 1.0);
 
+// The collar, hood and cuffs at a rest point: how far each lifts the suit
+// there, from 0 to 1 (`suit_gear`). The neck's middle is about over the
+// arms' line.
+vec3 gear_at(vec3 p) {
+	float neck = suit_trunk.z;
+	vec2 round_neck = vec2(p.x, p.z - suit_arm.y);
+	float collar = (1.0 - smoothstep(0.075, 0.1, length(round_neck)))
+			* smoothstep(neck - 0.045, neck - 0.015, p.y) * (1.0 - smoothstep(neck + 0.03, neck + 0.055, p.y));
+	// A lowered hood bunched round the back and sides of the neck, thinning
+	// to nothing at the throat, low enough to stay under long hair.
+	float behind = smoothstep(0.03, -0.05, p.z - suit_arm.y);
+	float hood = (1.0 - smoothstep(0.1, 0.135, length(round_neck))) * smoothstep(neck - 0.09, neck - 0.05, p.y)
+			* (1.0 - smoothstep(neck - 0.01, neck + 0.025, p.y)) * mix(0.25, 1.0, behind);
+	float x = abs(p.x);
+	float cuff = smoothstep(suit_arm.w - 0.07, suit_arm.w - 0.06, x) * (1.0 - smoothstep(suit_arm.w - 0.03, suit_arm.w - 0.02, x))
+			* (1.0 - smoothstep(0.09, 0.12, abs(p.y - suit_arm.x)));
+	return vec3(collar, hood, cuff);
+}
+
+float gear_lift(vec3 p) {
+	return dot(gear_at(p), suit_gear.xyz * suit_gear_on.xyz);
+}
+
 void vertex() {
 	rest = CUSTOM0;
+	if (has_rest > 0.5 && surface_kind == 2 && suit > 0.0 && dot(suit_gear.xyz * suit_gear_on.xyz, vec3(1.0)) > 0.0) {
+		vec3 p = CUSTOM0.xyz;
+		float lift = gear_lift(p) * (1.0 - smoothstep(0.45, 0.6, CUSTOM0.w));
+		if (lift > 0.0) {
+			// The slope of the lift tilts the surface, so its sides catch light.
+			const float e = 0.006;
+			vec3 slope = vec3(gear_lift(p + vec3(e, 0, 0)), gear_lift(p + vec3(0, e, 0)), gear_lift(p + vec3(0, 0, e)))
+					- vec3(gear_lift(p));
+			slope /= e;
+			VERTEX += NORMAL * lift;
+			NORMAL = normalize(NORMAL - (slope - dot(slope, NORMAL) * NORMAL));
+		}
+	}
 }
 
 // Distance to the nearest edge of a hex cell, in cells (0 on the edge).
@@ -534,16 +583,93 @@ SuitLook suit_style(int cut, vec3 p, vec3 rn) {
 		s.line = crease;
 		s.height = collar * 0.003 + board * 0.002 + crease * 0.0008;
 		s.rough = -0.1;
-	} else if (cut == 50) {
-		// Boots: a darker toe cap and heel, a welt seam and the sole.
-		float sole = 1.0 - step(0.028, p.y);
-		float welt = aa_in(abs(p.y - 0.028), 0.0025);
-		float cap = step(p.y, 0.07) * step(suit_leg.w + 0.1, p.z);
-		s.tone = mix(1.0, 0.45, sole) * mix(1.0, 0.8, cap);
-		s.line = welt;
-		s.rough = -0.15 * cap;
 	}
 	return s;
+}
+
+// The boots (`Human.BOOTS`): drawn on the whole feet part, reshaped into a
+// boot by `BootShape`, and up the shin to the boot's top. Kinds: 0 combat
+// or work boot, 1 trainer, 2 dress shoe, 3 tall riding boot, 4 pressure
+// boot, 5 wrapped boot.
+SuitLook boot_style(int kind, vec3 p, vec3 rn, float top) {
+	SuitLook s = SuitLook(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+	float x = abs(p.x);
+	float side = x - suit_leg.x;
+	float toward = p.z - suit_leg.w;
+	float y = p.y;
+	float sole_h = kind == 2 ? 0.014 : (kind == 1 ? 0.024 : 0.022);
+	float sole = 1.0 - smoothstep(sole_h - 0.001, sole_h + 0.001, y);
+	float welt = aa_in(abs(y - sole_h), 0.0018);
+	float cap = step(y, 0.075) * smoothstep(0.055, 0.06, toward);
+	float cap_seam = step(y, 0.075) * aa_in(abs(toward - 0.0575), 0.0015) * step(sole_h, y);
+	float heel = step(y, 0.09) * (1.0 - smoothstep(-0.075, -0.07, toward));
+	float collar = within(y, top - 0.02, top);
+	float lace_zone = aa_in(abs(side), 0.021) * step(0.035, toward) * within(y, 0.055, top - 0.014);
+	float zig = abs(fract(y / 0.018) - 0.5) * 0.04;
+	float laces = lace_zone * aa_in(abs(abs(side) - zig), 0.0016);
+	float eyelets = step(0.035, toward) * within(y, 0.055, top - 0.014) * dots(y, abs(side) - 0.021, 0.018, 0.003);
+	if (kind == 1) {
+		// Trainer: a light sole, light laces, a stripe on the outside.
+		float stripe = step(0.75, rn.x) * step(0.0, side) * aa_in(abs((y - 0.05) - toward * 0.3), 0.007)
+				* within(toward, -0.08, 0.06);
+		s.light = sole + laces * 0.9;
+		s.line = welt + cap_seam;
+		s.paint = stripe;
+		s.second = collar * 0.6;
+		s.height = collar * 0.002;
+	} else if (kind == 2) {
+		// Dress shoe: a thin sole, a capped toe, smooth and polished.
+		s.tone = mix(1.0, 0.45, sole);
+		s.line = welt + cap_seam;
+		s.second = heel * 0.5;
+		s.rough = -0.25;
+		s.paint = laces * 0.0;
+	} else if (kind == 3) {
+		// Tall boot: a folded cuff at the top, a seam up the back, a buckle
+		// strap at the ankle.
+		float fold = within(y, top - 0.045, top);
+		float back_seam = aa_in(abs(side), 0.0018) * (1.0 - step(-0.02, toward)) * step(0.09, y);
+		float strap = within(y, 0.1, 0.118) * step(0.0, side);
+		float buckle = strap * aa_in(length(vec2(abs(toward), y - 0.109)), 0.01) * step(0.0, toward);
+		s.tone = mix(1.0, 0.45, sole);
+		s.second = max(fold, max(cap, heel) * 0.6);
+		s.line = welt + back_seam + aa_in(abs(y - (top - 0.045)), 0.0018);
+		s.metal = buckle;
+		s.height = fold * 0.003 + strap * 0.0015;
+		s.rough = -0.12;
+	} else if (kind == 4) {
+		// Pressure boot: a ribbed ankle and a lit line round the sole.
+		float ribs = within(y, 0.09, 0.15) * step(0.5, fract(y / 0.01));
+		s.tone = mix(1.0, 0.5, sole);
+		s.second = max(cap, collar);
+		s.line = ribs * 0.6;
+		s.glow = aa_in(abs(y - sole_h - 0.004), 0.0018);
+		s.height = ribs * 0.0015;
+	} else if (kind == 5) {
+		// Wrapped: cloth bound round the shin over a leather foot.
+		float shaft = step(0.08, y);
+		float ang = atan(toward, side);
+		float wrap = shaft * aa_in(abs(fract((y + ang * 0.01) / 0.022) - 0.5) * 0.022, 0.0016);
+		s.tone = mix(1.0, 0.45, sole);
+		s.second = (1.0 - shaft) * 0.7;
+		s.line = wrap + welt;
+		s.height = shaft * 0.0015;
+	} else {
+		// Combat or work boot: a lug sole, toe cap and heel, laced up the
+		// front through eyelets, a padded collar.
+		float lugs = sole * step(0.5, fract(toward / 0.012));
+		s.tone = mix(1.0, 0.4, sole) * mix(1.0, 0.85, lugs);
+		s.second = max(max(cap, heel), collar) * 0.8;
+		s.line = welt + cap_seam + laces * 0.8;
+		s.metal = eyelets;
+		s.height = collar * 0.003 + cap * 0.001;
+	}
+	return s;
+}
+
+// The cloth each kind of boot is made of (`suit_weave`).
+int boot_cloth(int kind) {
+	return kind == 1 ? 2 : (kind == 4 ? 6 : (kind == 5 ? 1 : 3));
 }
 
 // The suit's cloth at rest point `p`: x how much lighter or darker, y its
@@ -691,9 +817,14 @@ void fragment() {
 		float metal_at = 0.0;
 		float rough_at = mix(weave.y, 0.7, glove);
 		float height = weave.z * bare;
+		// The boots: the whole feet part, and up the shin to their top.
+		float boot_top = suit_boot.x;
+		float boot = (suit_cut == 50) ? 1.0
+				: (1.0 - smoothstep(boot_top - 0.0015, boot_top + 0.0015, p.y)) * step(p.y, suit_leg.y);
+		boot *= bare;
 		if (suit_kit > 0.0) {
 			SuitLook s = suit_style(suit_cut, p, rn);
-			float k = bare * suit_kit;
+			float k = bare * suit_kit * (1.0 - boot);
 			cloth *= mix(1.0, s.tone, k);
 			// Seams darken the cloth, but on near-black cloth they show as
 			// lighter stitching instead, so a dark suit keeps its cut.
@@ -708,6 +839,35 @@ void fragment() {
 			metal_at = clamp(s.metal, 0.0, 1.0) * k;
 			rough_at = clamp(rough_at + s.rough * k, 0.08, 1.0);
 			height += s.height * k - line * 0.0004;
+		}
+		// The collar, hood and cuffs in the style's second colour, a seam
+		// where they meet the suit.
+		vec3 gear = gear_at(p) * step(vec3(0.0001), suit_gear.xyz * suit_gear_on.xyz);
+		float gm = max(max(gear.x, gear.y), gear.z) * bare * (1.0 - boot);
+		if (gm > 0.0) {
+			cloth = mix(cloth, suit_second, smoothstep(0.1, 0.5, gm) * 0.5);
+			float rim = 1.0 - smoothstep(0.0, max(fwidth(gm) * 1.5, 0.03), abs(gm - 0.1));
+			cloth *= 1.0 - 0.35 * rim;
+		}
+		if (boot > 0.0) {
+			int kind = int(suit_boot.y + 0.5);
+			SuitLook b = boot_style(kind, p, rn, max(boot_top, suit_leg.z + 0.035));
+			vec3 bw = suit_weave(boot_cloth(kind), p, plane, around, near);
+			vec3 bc = suit_boot_color * bw.x * b.tone;
+			float blum = dot(suit_boot_color, vec3(0.299, 0.587, 0.114));
+			float bdark = 1.0 - smoothstep(0.04, 0.12, blum);
+			float bl = clamp(b.line, 0.0, 1.0);
+			bc = mix(bc * (1.0 - 0.42 * bl), bc + vec3(0.06) * bl, bdark);
+			vec3 bsec = blum < 0.1 ? suit_boot_color * 1.6 + vec3(0.035) : suit_boot_color * 0.55;
+			bc = mix(bc, bsec, clamp(b.second, 0.0, 1.0));
+			bc = mix(bc, suit_trim * 0.8, clamp(b.paint, 0.0, 1.0));
+			bc = mix(bc, vec3(0.82, 0.82, 0.8), clamp(b.light, 0.0, 1.0));
+			bc = mix(bc, vec3(0.5, 0.5, 0.48), clamp(b.metal, 0.0, 1.0));
+			cloth = mix(cloth, bc, boot);
+			rough_at = mix(rough_at, clamp(bw.y + b.rough, 0.08, 1.0), boot);
+			metal_at = mix(metal_at, clamp(b.metal, 0.0, 1.0), boot);
+			height = mix(height, bw.z + b.height - bl * 0.0004, boot);
+			glow += suit_trim * clamp(b.glow, 0.0, 1.0) * 1.4 * boot * suited;
 		}
 		c = mix(c, cloth, suited);
 		r = mix(r, mix(rough_at, 0.3, metal_at), suited);

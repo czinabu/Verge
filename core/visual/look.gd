@@ -2300,6 +2300,10 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 				mat.set_shader_parameter("suit_cut", suit["cut"])
 				mat.set_shader_parameter("suit_material", suit["material"])
 				mat.set_shader_parameter("suit_second", suit["second"])
+				mat.set_shader_parameter("suit_gear", suit["gear"])
+				var boots := Human.boot_for(chosen)
+				mat.set_shader_parameter("suit_boot", boots["boot"])
+				mat.set_shader_parameter("suit_boot_color", boots["color"])
 				var marks := Human.body_marks(chosen.get("build", "m"))
 				for mark: String in marks:
 					mat.set_shader_parameter(mark, marks[mark])
