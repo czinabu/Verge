@@ -182,9 +182,22 @@ static func transit(lane: Texture2D) -> ShaderMaterial:
 
 
 ## Points the view between places at a world on planet `type` (null: no
-## world, as on the way home): its flare takes the world's gate colour.
+## world, as on the way home): its flare is the world's own light.
 static func aim_transit(mat: ShaderMaterial, type: PlanetType) -> void:
-	mat.set_shader_parameter("tint", world_color(type))
+	mat.set_shader_parameter("tint", world_light(type))
+
+
+## The light a world on planet `type` is seen in from the lane between
+## worlds: its horizon's colour leaning to its gate's, brought up to full
+## brightness (a warm white with no world). The light at the end of the lane
+## and the flare a trip lands in.
+static func world_light(type: PlanetType) -> Color:
+	if type == null:
+		return Color(1.0, 0.86, 0.68)
+	var horizon: Color = type.sky.get("horizon_color", Color(0.8, 0.8, 0.8))
+	var light := horizon.lerp(world_color(type), 0.35)
+	var top := maxf(light.r, maxf(light.g, light.b))
+	return Color(light.r / maxf(top, 0.01), light.g / maxf(top, 0.01), light.b / maxf(top, 0.01))
 
 
 static func _sheet(size: Vector2, mat: Material, name: String) -> MeshInstance3D:

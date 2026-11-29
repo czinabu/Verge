@@ -72,6 +72,11 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   (under cover the wind drops and the rumble rises). Ashfront's is the war
   past the rim; Frostline's is the cold wind, the Engine's hum (louder
   inside the Engine) and the ice.
+- Between places the lane between worlds (`TitleBackdrop._start_beds`)
+  plays the rush of the lane and the destination's wind, rain or snow wind
+  (from its planet's weather) and, where anyone may fight, its war rumble,
+  swelling as the trip runs and again as it jumps, from `Sfx`'s loops; it
+  stops (`hush`) when the lane goes.
 - Music. `Sfx.music(track)` fades to `music_<track>.ogg` (or out, for "")
   on its own bus (`GameSettings.MUSIC_BUS`, made by `music_bus`), turned by
   the phone's Music setting (`music_volume`, 80% by default) under the main

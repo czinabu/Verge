@@ -4287,10 +4287,13 @@ PvP.
   (`WorldDef.prepare_map`: the heights and collision, the slow part of a
   map). The rest of the map and its art are still built on arrival, under
   the fade: building them ahead would freeze the place you are leaving.
-  Between places you ride the start screen's lane between worlds, never a
-  dark screen: turned toward where you are going (its gates in that world's
-  colour, its name on the signs), it jumps as Start does when the world
-  stands and its flare clears onto it (`Main._fade_travel`,
-  `TitleBackdrop.aim`); a line saying what the trip waits for shows only if
-  it takes longer than 1.2 s. The bench's `--cluster` times it.
+  Between places you ride the lane between worlds, never a dark screen,
+  and it is the lane to where you are going: that world's colours, sky and
+  weather drifting past, its wind and war swelling, and a light in the
+  world's own light at the far end with the world in it, drawing nearer.
+  When the world stands the lane jumps and throws you into the light, which
+  swallows the view and clears onto the world (`Main._fade_travel`,
+  `TitleBackdrop.aim`). Every trip rides it, those from the watch's portals,
+  the base's door and solo play too; a line saying what the trip waits for
+  shows only if it takes longer than 1.2 s. The bench's `--cluster` times it.
 - **A taken name asks for another one** on the phone, never just a refusal.

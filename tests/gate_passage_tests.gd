@@ -1,9 +1,11 @@
 extends RefCounted
-## The `gate_passage` checks: between places the view is the start screen's
-## lane between worlds (`TitleBackdrop`, `GateLook.transit`,
-## `Main._fade_travel`), never a dark or flat screen. It is turned toward
-## where you are going, says what a slow trip waits for in one small line,
-## and jumps and clears onto the place as it stands.
+## The `gate_passage` checks: between places the view is the lane between
+## worlds (`TitleBackdrop`, `GateLook.transit`, `Main._fade_travel`), never a
+## dark or flat screen, and it becomes the lane to where you are going: that
+## world's colours, sky, weather and light, with the light at its end
+## drawing near. It says what a slow trip waits for in one small line, and
+## jumps into the light as the place stands. Trips built in the game itself
+## (solo, home) ride it too.
 ## The test runner finds this file by itself.
 
 const GateLook := preload("res://core/visual/gate_look.gd")
@@ -11,16 +13,59 @@ const GateLook := preload("res://core/visual/gate_look.gd")
 
 static func run(t: Node) -> void:
 	print("Gate passage")
-	# The flare over the lane takes the destination's gate colour.
+	# The flare over the lane is the destination's own light.
 	var mat := GateLook.transit(null)
-	t.check(mat.get_shader_parameter("tint") == GateLook.DEFAULT_COLOR, "with no world it flares the plain gate colour")
+	t.check(mat.get_shader_parameter("tint") == GateLook.world_light(null), "with no world it flares a warm white")
+	var lights := []
 	for world in Worlds.raid_worlds():
 		GateLook.aim_transit(mat, world.planet_type())
-		t.check(mat.get_shader_parameter("tint") == GateLook.world_color(world.planet_type()),
-				"the flare to %s is its gate's colour" % world.id)
+		var light := GateLook.world_light(world.planet_type())
+		t.check(mat.get_shader_parameter("tint") == light and maxf(light.r, maxf(light.g, light.b)) > 0.99,
+				"the flare to %s is its light, at full brightness" % world.id)
+		lights.append(light)
+
+	# Each world's lane is its own: its weather, sky and light.
+	var lane := TitleBackdrop.new()
+	lane.amber_every = 2
+	t.add_child(lane)
+	await t.frames(1)
+	var kinds := {}
+	for world in Worlds.raid_worlds():
+		var type := world.planet_type()
+		lane.aim(world, GateLook.world_color(type))
+		var params := GateLook.window_params(type)
+		var expected := int(params["air"]) if int(params["air"]) != 0 else int(params["storm"])
+		t.check(lane.weather_kind == expected and (expected == 0 or lane.get_node_or_null("Weather") != null)
+				and (expected == 0) == lane._motes.visible,
+				"the lane to %s carries its weather (kind %d) in place of the start screen's dust" % [world.id, expected])
+		var zenith: Color = params["zenith"]
+		t.check(lane._env.background_color.is_equal_approx(Color(zenith.r, zenith.g, zenith.b) * 0.16)
+				and lane.end_light == GateLook.world_light(type),
+				"its dark is %s's sky and its light %s's" % [world.id, world.id])
+		var end := lane.get_node_or_null("EndLight")
+		t.check(end != null and end.get_node_or_null("Glimpse") != null and end.get_node_or_null("Light") != null,
+				"at its end, a light with a window onto %s in it" % world.id)
+		kinds[expected] = true
+	t.check(kinds.size() >= 4, "the worlds' lanes differ in their weather: %s" % str(kinds.keys()))
+	var end_now: Node3D = lane.get_node("EndLight")
+	var far := end_now.position.z
+	await t.frames(60)
+	t.check(end_now.position.z > far + 20.0, "the light draws nearer as the trip runs")
+	lane.jump_time = 0.1
+	await lane.jump()
+	await t.frames(1)
+	t.check(end_now.position.z > -2.0, "and the jump throws you into it")
+	t.check(lane.bed_count() == 0 or DisplayServer.get_name() != "headless", "headless, the lane makes no sound")
+	lane.hush()
+	t.check(lane.bed_count() == 0, "hushed, it is silent")
+	lane.cruise()
+	lane.aim(null, TitleBackdrop.AMBER)
+	t.check(lane.get_node_or_null("EndLight") == null and lane.weather_kind == 0 and lane._motes.visible
+			and lane._env.background_color == TitleBackdrop.VOID, "aimed at no world, it is the start screen's lane again")
+	lane.queue_free()
 
 	# The lane is the start screen's, turned toward one world.
-	var lane := TitleBackdrop.new()
+	lane = TitleBackdrop.new()
 	lane.amber_every = 2
 	t.add_child(lane)
 	await t.frames(1)
@@ -56,8 +101,9 @@ static func run(t: Node) -> void:
 	t.check(cover.color.a >= 0.99 and cover.visible and shader != null, "stepping in, the lane fills the view at once")
 	t.check(main._lane.process_mode != Node.PROCESS_MODE_DISABLED
 			and main._lane_view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "and runs, drawn for the view")
-	t.check(shader.get_shader_parameter("tint") == color and main._lane.accent == color,
-			"it is the colour of %s's gate" % target.id)
+	t.check(shader.get_shader_parameter("tint") == GateLook.world_light(target.planet_type()) and main._lane.accent == color
+			and main._lane.get_node_or_null("EndLight") != null,
+			"it is the lane to %s, its light at the end" % target.id)
 	t.check(float(shader.get_shader_parameter("flare")) > 0.3, "the step in flares")
 	t.check(not main._travel_text.visible, "a quick trip says nothing")
 	await t.frames(30)
@@ -73,7 +119,7 @@ static func run(t: Node) -> void:
 			"arriving, the lane jumps as Start does, and the line goes")
 	await t.frames(int((main.arrival_hold + 0.15) * 60.0))
 	t.check(main.passage_open() > 0.0 and main.passage_open() < 1.0 and float(shader.get_shader_parameter("flare")) > 0.9,
-			"its flare at full, it clears onto the place")
+			"the light swallows the view, and clears onto the place")
 	await t.frames(60)
 	t.check(cover.color.a < 0.01 and main.passage_open() >= 0.99 and not cover.visible
 			and main._lane.process_mode == Node.PROCESS_MODE_DISABLED
@@ -83,9 +129,27 @@ static func run(t: Node) -> void:
 	# The next trip home is plain: no world's colours carried over.
 	main._show_travel("Going home...")
 	await t.frames(2)
-	t.check(shader.get_shader_parameter("tint") == GateLook.DEFAULT_COLOR and not main._lane._jumping,
-			"a trip to no world is the plain lane, cruising again")
+	t.check(shader.get_shader_parameter("tint") == GateLook.world_light(null) and not main._lane._jumping
+			and main._lane.weather_kind == 0, "a trip to no world is the plain lane, cruising again")
 	main.go_home()
-	await t.frames(40)
+	await t.frames(70)
+
+	# Trips built here ride the lane too: a portal out of the base solo,
+	# and home again from the world.
+	var world: WorldDef = Worlds.raid_worlds()[0]
+	main.go_through_portal(world.id)
+	await t.frames(2)
+	t.check(main._travelling and main.raid == null and main._travel_to == world,
+			"through a portal solo, the lane to %s runs before the world is built" % world.id)
+	await t.frames(int(main.quick_trip * 60.0) + 10)
+	t.check(main.raid != null and not main._travelling, "then the world is built under it and the lane clears onto it")
+	await t.frames(80)
+	main._show_hub({})
+	await t.frames(2)
+	t.check(main._travelling and main.raid == null and main.base == null and main._travel_to == null,
+			"going home, the lane runs before the base is built")
+	await t.frames(int(main.quick_trip * 60.0) + 10)
+	t.check(main.base != null and not main._travelling, "then you are home")
+	await t.frames(70)
 	main.queue_free()
 	await t.frames(2)
