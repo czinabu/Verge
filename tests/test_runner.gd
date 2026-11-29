@@ -2444,6 +2444,7 @@ func _test_suit_up(base: HomeBase) -> void:
 		carried.append(weapon.item_id)
 	check(base.suited and base.loadout.get("primary", "") in carried and worn.gear_items.size() >= kit.size() - 1,
 			"you are already wearing your loadout in your base (%s)" % [carried])
+	check(worn.get_active_weapon() == null, "you start in your base with your weapons holstered")
 	check(not worn.weapons_locked and worn.fire_safe, "weapons may come out at home, with the safety on off the range")
 	# Change the loadout where you stand: it goes straight on, there, on the
 	# same body (a new one stopped you dead: the stutter on every equip).
