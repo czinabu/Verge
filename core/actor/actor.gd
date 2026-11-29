@@ -268,6 +268,18 @@ const CHILL_SHARE := 0.35
 ## in the state, so everyone sees the same flinch. View only: nothing in
 ## the simulation reads it.
 var hit_mark := 0
+## The last reach into a container (`LootContainer`): a count that
+## changes with every one, times four, plus what was reached into
+## (`REACH_UP`, `REACH_BAG`, `REACH_CRATE`): a bag or a crate standing
+## under `REACH_LOW` m above the feet, else something up at hand height.
+## The authority sets it as it loots and every client gets it in the
+## state, so everyone sees the hands go out for it (`Locomotion`). View
+## only.
+var reach_mark := 0
+const REACH_LOW := 0.5
+const REACH_UP := 0
+const REACH_BAG := 1
+const REACH_CRATE := 2
 const HIT_CHEST := 1
 const HIT_HEAD := 2
 const HIT_STOMACH := 3
@@ -595,6 +607,11 @@ func _physics_process(delta: float) -> void:
 			# Hands full: the crate goes into what you look at, or down.
 			raid.set_down_crate(self, target)
 		elif target:
+			if target is LootContainer and not (target as LootContainer).pile:
+				var kind := REACH_UP
+				if target.global_position.y - global_position.y < REACH_LOW:
+					kind = REACH_BAG if (target as LootContainer).is_bag else REACH_CRATE
+				reach_mark = (((reach_mark >> 2) + 1) % 4096 << 2) | kind
 			target.interact(self)
 	if global_position.y < WorldDef.VOID_Y_MAX and _below_world():
 		kill("void")
