@@ -4,7 +4,7 @@ extends RefCounted
 ## gun hand, a carry handle on top for the off hand and a muzzle at the
 ## front of the barrels; on the body its barrels wind up with the gun's
 ## spin before it fires and run down after, coasting, the same body in both
-## views.
+## views; braced behind it the left foot stands forward.
 
 
 static func run(t: Node) -> void:
@@ -100,6 +100,23 @@ static func _check_spin(t: Node) -> void:
 	var stopped: float = await turned.call(1.5, false)
 	var settled: float = await turned.call(0.3, false)
 	t.check(stopped > 0.0 and settled < 0.001, "then come to rest (%.3f rad)" % settled)
+	# Braced, the left foot stands forward and the right back.
+	var loco = p.get_node("Skin").locomotion
+	var skel: Skeleton3D = loco.skeleton
+	var feet := {}
+	var catch := func() -> void:
+		var inv := p.global_transform.affine_inverse()
+		feet["left"] = inv * (skel.global_transform * skel.get_bone_global_pose(loco._lead[2]).origin)
+		feet["right"] = inv * (skel.global_transform * skel.get_bone_global_pose(loco._trail[2]).origin)
+	skel.skeleton_updated.connect(catch)
+	await t.frames(3)
+	skel.skeleton_updated.disconnect(catch)
+	if feet.has("left"):
+		var lead: float = (feet["right"] as Vector3).z - (feet["left"] as Vector3).z
+		t.check(lead > 0.15, "braced, the left foot is forward of the right (%.2f m)" % lead)
+		t.check((feet["left"] as Vector3).x < (feet["right"] as Vector3).x, "and each foot stays on its own side")
+	else:
+		t.check(false, "the feet were posed")
 	p.cmd.secondary = false
 	raid.queue_free()
 	await t.frames(3)

@@ -140,6 +140,18 @@ var fight_stagger := 0.13
 var fight_width := 0.03
 var fight_rate := 4.0
 var fight := 0.0
+## Braced behind a gun too heavy for the shoulder (`ActionPose.shoulders_never`,
+## the Storm Cannon), standing still the feet set the other way round from
+## the gun clips' stance (Caleb's call): the left foot `brace_set` m ahead
+## of the body and the right as far behind, wherever the clip had them, apart by
+## `brace_width` more, the knees bent (`brace_drop`) and the chest leaning
+## into the gun (`brace_lean`). `brace` is how far into it the body is, eased
+## at `fight_rate`. View only, so every view agrees.
+var brace_set := 0.13
+var brace_width := 0.04
+var brace_drop := 0.04
+var brace_lean := 0.06
+var brace := 0.0
 var foot_reach := 0.13
 ## Crouched, the walk's feet stay this much as far from their average spot
 ## (a short, careful step), so the bent legs reach them without splaying.
@@ -764,6 +776,10 @@ func update(delta: float) -> void:
 	var fighting := actor.get_active_weapon() is MeleeWeapon and not actor.is_dead and actor.vehicle == null \
 			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not (actor.cmd != null and actor.cmd.phone)
 	fight = move_toward(fight, 1.0 if fighting else 0.0, fight_rate * delta)
+	var held := actor.get_active_weapon() as Gun
+	var bracing := held != null and shared.shoulders_never(held) and not actor.is_dead and actor.vehicle == null \
+			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not (actor.cmd != null and actor.cmd.phone)
+	brace = move_toward(brace, 1.0 if bracing else 0.0, fight_rate * delta)
 	if _stand_anim and _stand_anim.length > 0.0:
 		_stand_time = fposmod(_stand_time + delta, _stand_anim.length)
 	_advance_slide(delta)
@@ -1286,6 +1302,7 @@ func _crouch_pose() -> void:
 ## knees bent under the stand or the walk. Less of it in a crouch, which
 ## bends the knees already.
 func _fight_pose() -> void:
+	_brace_pose()
 	var weight := smoothstep(0.0, 1.0, fight) * (1.0 - smoothstep(0.0, 1.0, actor.crouch))
 	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
 		return
@@ -1313,6 +1330,33 @@ func _fight_pose() -> void:
 	# it rocks back.
 	var stepped := ActionPose.of(actor).footwork
 	_sink(fight_drop + absf(stepped) * 0.15, fight_lean + stepped * 0.6, weight)
+
+
+## The braced stance (`brace`): standing still, the left (lead) foot steps
+## forward and the right (trailing) one back, the knees bend and the chest
+## leans into the gun. Less of it in a crouch.
+func _brace_pose() -> void:
+	var weight := smoothstep(0.0, 1.0, brace) * (1.0 - smoothstep(0.0, 1.0, actor.crouch))
+	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
+		return
+	var still := 1.0 - clampf(Vector2(velocity.x, velocity.z).length() / 1.5, 0.0, 1.0)
+	if still > 0.001:
+		var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+		var meter := 1.0 / skeleton.global_basis.get_scale().y
+		var ahead := (to_skeleton * Vector3.FORWARD).normalized()
+		var side := (to_skeleton * Vector3.RIGHT).normalized() * meter
+		var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
+		for i in 2:
+			var foot: int = _lead[2] if i == 0 else _trail[2]
+			var pose := skeleton.get_bone_global_pose(foot)
+			var way := 1.0 if i == 0 else -1.0
+			# To `brace_set` ahead of (or behind) the body, wherever the clip
+			# had the foot.
+			var now := (pose.origin - pivot).dot(ahead)
+			var shift := brace_set * meter * way - now
+			pose.origin += (ahead * shift - side * brace_width * way) * weight * still
+			skeleton.set_bone_global_pose(foot, pose)
+	_sink(brace_drop, brace_lean, weight)
 
 
 ## Sinks the body onto bent knees, feet planted where they were: the hips
