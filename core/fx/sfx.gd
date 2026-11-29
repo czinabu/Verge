@@ -150,7 +150,7 @@ const GUN_ALIASES := {"shot": "shot_carbine"}
 ## One-shots in that folder that replace a synthesized voice of the same
 ## name (the hit marker's voices, the draws, a charge and a spin).
 const WEAPON_ONE_SHOTS := ["hit", "headshot", "armor_hit", "armor_break", "kill",
-		"draw_gun", "draw_blade", "rail_charge", "storm_spin"]
+		"breath_in", "breath_out", "breath_gasp", "draw_gun", "draw_blade", "rail_charge", "storm_spin"]
 const WEAPON_LOOPS := ["storm_spin"]
 ## Where a shot heard from far off starts to give way to its far take, and
 ## where only the far take is left. Sound is given its travel time past
@@ -314,13 +314,14 @@ const UNIT_SIZE := 9.0
 
 
 ## `unit` is the distance it is heard at full volume: more carries further.
-func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE) -> void:
+func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE, pitch := 1.0) -> void:
 	if not _enabled or not _streams.has(sound):
 		return
 	if at is Vector3:
 		var player := AudioStreamPlayer3D.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db
+		player.pitch_scale = pitch
 		player.unit_size = unit
 		player.max_distance = reach
 		add_child(player)
@@ -331,6 +332,7 @@ func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, un
 		var player := AudioStreamPlayer.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db - 4.0
+		player.pitch_scale = pitch
 		add_child(player)
 		player.finished.connect(player.queue_free)
 		player.play()
@@ -374,17 +376,20 @@ const WORLD_DIR := "res://assets/sounds/world/"
 ## The grounds a footstep can sound like (`Footsteps.ground_at`), each five
 ## takes played at random.
 const STEP_GROUNDS := ["hard", "dirt", "snow", "soft", "wood"]
-const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid"]
+const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid",
+		"emote_dance", "crowd_murmur"]
 ## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
 ## played at random. One with the name of a synthesized voice replaces it
 ## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
 ## going down, rounds striking by surface (`impact`), a machine landing,
-## banking and signing out, and the phone's and the watch's taps.
+## banking and signing out, the phone's and the watch's taps, and the
+## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
 		"reload_out", "reload_in", "dry_fire", "loot",
 		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
-		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open"]
+		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
+		"emote_cheer"]
 ## What a round striking each ground sounds like (`Footsteps.ground_for`).
 const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
 		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}
