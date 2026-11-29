@@ -6757,8 +6757,21 @@ func rig_trail() -> String:
 
 ## Hangs a rig part on a bone so it moves with the body (see `_hang`).
 func _wear_part(part: Node3D, bone_name: String, offset: Vector3, fallback: Vector3) -> void:
+	_merge_rig(part)
 	look._weather_model(part, 0.5, 0.6)
 	_rig_holders.append(_hang(part, "Rig" + part.name, bone_name, offset, fallback))
+
+
+## A rig is built of many still pieces (its panel lines, bolts, vents and
+## fins): drawn as one mesh per material at each level that moves on its
+## own (the pack, a nozzle, a wing's panel, the heel), it costs a few draws,
+## not dozens. Pieces with names of their own (the cuff a body widens, a
+## wing's tip light) and whatever hangs off a marker are left alone.
+func _merge_rig(node: Node3D) -> void:
+	look.merge_pieces(node, true, true)
+	for child in node.get_children():
+		if child is Node3D and not child is MeshInstance3D and not child is Marker3D:
+			_merge_rig(child)
 
 
 ## Hangs a part on a bone so it moves with the body, and returns the node to

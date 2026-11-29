@@ -15,6 +15,7 @@ static func run(t: Node) -> void:
 	await _test_takeoffs(t)
 	await _test_limbs_clear(t)
 	await _test_straps(t)
+	await _test_rig_draws(t)
 	await _test_worn_sound(t)
 	await _test_view(t)
 	_test_streaks(t)
@@ -152,6 +153,31 @@ static func _test_straps(t: Node) -> void:
 			await t.frames(2)
 	print("  straps over the shoulder: %.3f m off their rest gap at worst (%s), the pack swung %.3f m off the chest" % [worst, where, moved])
 	t.check(worst < 0.03, "the straps keep to the shoulders in flight and takeoff (%.3f m off at worst, %s)" % [worst, where])
+	arena.queue_free()
+	await t.frames(2)
+
+
+## The rigs' detail (panel lines, bolts, vents, fins) is merged as the rig
+## is hung, one mesh per material at each level that moves on its own, so a
+## worn rig stays a few draws however much is drawn on it.
+static func _test_rig_draws(t: Node) -> void:
+	Look.enabled = true
+	var arena := _arena(t)
+	var counts := []
+	for rig: String in ["jetpack_mk1", "jetpack_mk3", "wings_glide", "boots_thruster"]:
+		var p: Actor = await _flyer(t, arena, "m", rig)
+		var skin := p.get_node_or_null("Skin")
+		var draws := 0
+		for holder: Variant in skin.get("_rig_holders"):
+			if is_instance_valid(holder):
+				for m in (holder as Node).find_children("*", "MeshInstance3D", true, false):
+					if (m as Node3D).is_visible_in_tree():
+						draws += 1
+		counts.append("%s %d" % [rig, draws])
+		t.check(draws <= 28, "a worn %s is drawn in a few meshes (%d)" % [rig, draws])
+		p.queue_free()
+		await t.frames(2)
+	print("  rig draws: ", ", ".join(counts))
 	arena.queue_free()
 	await t.frames(2)
 

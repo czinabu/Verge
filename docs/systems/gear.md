@@ -480,6 +480,18 @@ date in the same PR.
   reads as a gap between the back and the pack in a side view. Check by
   eye with `GEAR_BUILD=m` and `f` on `--gear-only`, and run
   `tools/armor_fit/gear_check.tscn` (0 clashes) after a rig model change.
+  Their look is tactical sci-fi, to sit with the armor (Caleb's ask):
+  panel lines cut into the plates (`RigModel.SEAM`), bolts at the corners,
+  thin lit rails and wing locks in the rig's glow, vent grilles, clamp
+  bands and a coolant line tying a jetpack's pods to its core, cooling fins
+  and a heat-blued lip on the nozzles, and a hazard band (`RigModel.HAZARD`)
+  over every thruster. Detail like this is cheap only because a worn rig
+  is merged as it is hung (`ActorSkin._merge_rig`): one mesh per material
+  at each level that moves on its own (the pack, a nozzle, a wing's
+  panel, the heel), leaving named pieces (the cuff a body widens, a wing's
+  tip light) alone. A new piece reuses a colour already on the rig where
+  it can, since each new material is a draw; `flight_immersion` holds a
+  worn rig to 28 draws. Check close up with `--rig-close-only`.
 - Thruster trails (DESIGN.md "Thruster trails"): `RigTrail`
   (`core/visual/rig_trail.gd`) colours the flames of every rig worn, a
   glow and a core held in a safe range (`RigTrail.SAFE`), and never a stat
