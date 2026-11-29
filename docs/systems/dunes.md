@@ -41,8 +41,14 @@ anything it covers, and keep it up to date in the same PR.
   `NetSession` sends clients where it is (`_crate`, `_crate_moved`: on the
   ground, which actor carries it, which vehicle and slot), never what is
   in it. A client sets `Actor.crate` from that, so the carrier's slow walk
-  is predicted. Where a crate is shown follows its holder every physics
-  frame (`SalvageCrate.follow`), the same everywhere.
+  is predicted. A crate's place follows its holder every physics tick,
+  after the holder has moved (`SalvageCrate.follow`,
+  `process_physics_priority`), the same everywhere. Where it is drawn
+  follows every frame what is drawn of its holder (`follow(true)`, after
+  `ShownMotion` and the vehicle's own posing): the holder between ticks and
+  a vehicle's tipped, sprung "Model", so cargo rides the bed instead of
+  stepping each tick and sliding against its lean (Caleb: boxes "stutter
+  around while attached"). View only: the next tick puts it back.
 - Carrying (`Actor.crate`): no weapon comes out (as `weapons_locked`),
   the walk is `crate_speed` of `walk_speed` with no sprint, and the jump
   is held off in the air so no rig lifts off. Interact with a crate in
