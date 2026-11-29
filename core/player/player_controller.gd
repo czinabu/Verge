@@ -2233,9 +2233,8 @@ func _compute_aim_dir() -> Vector3:
 		return forward
 	var from := camera.global_position
 	var to := from + forward * 300.0
-	var query := PhysicsRayQueryParameters3D.create(from, to, Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-	query.exclude = [actor.get_rid()]
-	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	# Bodies on their hit zones (`HitBody`), as the shot will find them.
+	var hit := Combat.sweep(actor, from, to, actor)
 	var point: Vector3 = hit.position if not hit.is_empty() else to
 	var eye := actor.get_eye_position()
 	if eye.distance_to(point) < 2.0 or forward.dot(point - eye) <= 0.0:

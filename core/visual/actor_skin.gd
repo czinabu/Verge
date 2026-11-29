@@ -4037,10 +4037,7 @@ func _update_beam(delta: float) -> void:
 		# judged along the aim from the eyes.
 		drawn_from = _arm_muzzle.global_position
 	if is_inside_tree():
-		var query := PhysicsRayQueryParameters3D.create(from, from + dir * reach,
-				Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-		query.exclude = [actor.get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		var hit := Combat.sweep(actor, from, from + dir * reach, actor)
 		if not hit.is_empty():
 			reach = from.distance_to(hit.position)
 	var width := lerpf(0.012, 0.035, held)

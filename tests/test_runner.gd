@@ -447,9 +447,15 @@ func _check_crouch(p: Actor) -> void:
 	check(Combat.capsule_entry(from, to, p.global_position, p.body_height()).is_empty(),
 			"a shot at standing head height passes over a crouched body")
 	check(not Combat.capsule_entry(from, to, p.global_position).is_empty(), "and hits a standing one")
-	var head_hit := {"position": p.global_position + Vector3(0, Actor.CROUCH_HEIGHT - 0.1, 0), "collider": p,
-			"feet": p.global_position}
-	check(Combat.is_headshot(head_hit), "a crouched head is lower down")
+	# The head zone (`HitBody`) goes down with the crouch.
+	var head := Vector3.ZERO
+	for zone: Array in HitBody.zones(p):
+		if zone[0] == "head":
+			head = ((zone[1] as Vector3) + (zone[2] as Vector3)) * 0.5
+	var low := Vector3(head.x, head.y, head.z - 10.0)
+	var head_hit := HitBody.ray(p, low, low + Vector3(0, 0, 20))
+	check(head.y - p.global_position.y < p.stand_height - Actor.HEAD_SIZE and head_hit.get("zone", "") == "head",
+			"a crouched head is lower down (%.2f m up)" % (head.y - p.global_position.y))
 
 	# Under a low ceiling there is no room to stand: you stay down.
 	var roof := StaticBody3D.new()

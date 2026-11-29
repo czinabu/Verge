@@ -30,7 +30,9 @@ date in the same PR.
   range by `HomeBase`) takes the trigger, swing, kick, abilities and healing
   away; a pull clicks and shows a visor line (`Actor.safety_click`). The
   base is a local scene, so no server is involved. Headshots come from
-  `Combat.is_headshot` on a `Combat.trace` hit; a gun's `headshot_mult` scales them.
+  `Combat.is_headshot` on a `Combat.trace` hit, which lands on the body's
+  baked hit zones (`docs/systems/hit-zones.md`): a shot in the drawn head's
+  "head" zone; a gun's `headshot_mult` scales them.
   Every gun has a range and a target it wins against (DESIGN.md "Gun
   roles"): each sets its own `headshot_mult` (more than 1 on every gun but
   a shotgun), close-range guns fall off with distance (`falloff_start`,
