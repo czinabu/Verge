@@ -286,10 +286,8 @@ func _probe(delta: float) -> void:
 	var reach := blade.reach * 3.0 if blade != null else minf(maxf(_gun.max_range, _gun.falloff_end) * 1.5, 400.0)
 	if _gun != null and _gun.heat_seek_cone > 0.0 and not Visor.peaceful(actor):
 		lock_target = Gun.heat_target(actor, actor.get_aim_dir(), _gun.heat_seek_cone, _gun.heat_seek_range)
-	var query := PhysicsRayQueryParameters3D.create(from, from + actor.get_aim_dir() * reach,
-			Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-	query.exclude = [actor.get_rid()]
-	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	# What a shot would strike: bodies on their hit zones (`HitBody`).
+	var hit := Combat.sweep(actor, from, from + actor.get_aim_dir() * reach, actor)
 	if hit.is_empty():
 		return
 	probe_distance = from.distance_to(hit.position)

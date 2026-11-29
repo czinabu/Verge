@@ -961,7 +961,8 @@ both in the game's own low-poly style, neither a copy of any film's machine.
   fliers well. Its tell is a thin tracking beam: the cannon fires only
   after the beam has held a target in sight for a second, so a flier who
   sees it can break the line. Its heat vent glows the Foundry's molten
-  orange on its back, and hits from behind or from steeply above do double.
+  orange on its back, and a shot on the vent does double (a blade or blast
+  from behind or from steeply above does too).
   Beaten by circling it, going over the top, or two players. Middle ring
   and core only, at most one at each landmark (`WorldDef.bot_allowed`),
   never a warlord. It drops power cells and alloy, and a core walker has
@@ -1237,8 +1238,8 @@ its war"). Each has no army and its own enemy budget of 12
   hound pack (five, one fight). The mesas are 85 m apart; the perches
   stay empty, for events.
 - **Ashfront keeps its war**: its armies roam and fight as before, under
-  a budget of its own, 16 for now (24 once far bots cost less: at 24 a
-  5070 holds about 48 fps), so a battle in view has both sides in it.
+  a budget of its own, 24 (a 5070 holds about 58 fps there), so a battle
+  in view has both sides in it.
 - Frostline keeps the project's 8 for now.
 
 ### Own rosters for the Dune Sea and the Rift (Caleb's call)
@@ -1706,7 +1707,7 @@ and a fight is short. The planet's mist lies low over everything (its
   forest's heart, and they circle out of reach and feint more than an
   army's blades do (the bot's "feint_chance"). Shellbacks are slow grazers
   under a plated dome, 80 armor, with a heavy bash from the front and a
-  soft rear: hits from behind do three times as much. Bloaters are slow
+  soft rear: a shot on it, or a blade from behind, does three times as much. Bloaters are slow
   sacs of spores with a weak slap. Each wears a beast's own body built in
   code on the walker's skeleton (`ActorSkin._build_creature`), with nothing
   in its hand: the claws and the bash are its own.
@@ -1858,7 +1859,7 @@ Each is laid out alike; each keeper fights in its own way.
 - **The Rootmother.** The Westwood Rootway's keeper: the brood's mother, a
   brood keeper grown to 3.4 m, 1,200 health, 45 armor, slow, her hooks on
   a long windup you can parry, and the egg sacs on her back her weak spot
-  (twice the damage from behind). Made for one player, she grows tougher
+  (twice the damage for a shot on them, or a blade from behind). Made for one player, she grows tougher
   with company like every boss. She has a body of her own (Look's
   "brood_mother"), not a scaled brood keeper: a swollen abdomen of lit
   eggs, six woody roots arching from her back to the ground, and a crown
@@ -1874,7 +1875,7 @@ Each is laid out alike; each keeper fights in its own way.
 - **The Shellback Elder** (Caleb's pick). The Gillwood Rootway's keeper:
   the oldest grazer, a shellback grown to 3.2 m, 1,600 health and 120
   armor, its dome a battering ram, its soft rear its weak spot (2.5 times
-  the damage from behind). Its fight is positioning, not adds: it calls
+  the damage for a shot on it, or a blade from behind). Its fight is positioning, not adds: it calls
   nothing out of the walls. It charges: from a sprint it lowers its ram and
   runs 16 m on a 1.1 s windup at whoever it hunts, and runs its whole
   length whether they are still there or not, so a player who steps aside
@@ -2436,7 +2437,12 @@ A fight should be read by ear and at a glance, the same in both views:
   a mark on a wall for a few seconds.
 - The hit marker says what the hit did: white for flesh, steel blue when
   plates soaked it, a wide cyan when the plates broke, gold for a head and
-  red for a kill, each with its own sound.
+  red for a kill, each with its own sound: a tick for flesh, a sharp
+  doubled tink for a head, a deep thud for a kill that climbs with a streak.
+- A scope sways: aimed through one, the view drifts in a slow figure-eight
+  (more for a stronger scope, less crouched). Hold the sprint key to hold
+  your breath and still it for a few seconds; hold it too long and you are
+  winded and sway worse until you get it back.
 - The crosshair is small, angular and honest, in the systems cyan: its
   blades sit where your shots can land right now, opening as you move or
   spray and closing as you aim. It turns red and brackets an enemy you can
