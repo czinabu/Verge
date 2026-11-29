@@ -566,15 +566,9 @@ static func belt(weight: String, style: Dictionary, build := "m") -> Node3D:
 	for p: Array in pouches:
 		var a: float = p[0]
 		pouch(root, m, p[1], b.at(mid - 0.03, a, 0.03), b.out(a))
-	# The seat of the trousers: a layer of cloth, near the suit's colour,
-	# over the backside that spans the cleft instead of hugging it, cut
-	# higher at the hips like the seat of a pair of trousers.
-	var cloth := G.mat((style["fabric"] as Color).lerp(Color(0.06, 0.06, 0.065), 0.7), 0.97)
-	var seat := func(u: float, v: float) -> Vector3:
-		var w := absf(u * 2.0 - 1.0)
-		var bottom := lerpf(-0.17, -0.04, w * w)
-		return b.at(lerpf(bottom, f0, v), PI + (u * 2.0 - 1.0) * 1.35, 0.007 + 0.003 * sin(PI * u) * sin(PI * v))
-	plate(root, "Seat", seat, 0.008, cloth, 16, 6)
+	# Nothing over the backside (Caleb's call: no plates there): the suit's
+	# own seat spans the cleft (`SuitShape`), and a dark cloth panel hung
+	# below the belt read as a flap tucked into it.
 	if weight == "heavy":
 		# Faulds: plates hung from the belt over the front of the hips.
 		for side: float in [-1.0, 1.0]:

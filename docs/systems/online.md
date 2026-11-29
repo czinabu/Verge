@@ -185,10 +185,32 @@ date in the same PR.
   them and refuses a full world there, by name. A world whose ground is
   slow to work out offers `WorldDef.prepare_map`, run on a worker thread:
   it may only compute plain data kept under a lock (heights, collision),
-  never touch the scene tree. The view goes dark at once and fades in
-  when the world stands (`Main._fade_travel`, the one cover allowed over
-  the view); the travel screen's text is only for a trip slower than
-  `travel_quiet`.
+  never touch the scene tree. Between places the view is the lane
+  between worlds (`TitleBackdrop`, the start screen's, in a viewport and
+  world of its own, `Main._lane_view`), shown through `GateLook.transit`
+  (the one cover allowed over the view), never a dark or flat screen.
+  `_show_travel` is given the world a trip leads to and `TitleBackdrop.aim`
+  makes it that world's lane, all from its `WorldDef` and `PlanetType`,
+  never by name: its gates, rails and streaks in its gate colour, the dark
+  and haze from its sky, its weather drifting through (`WEATHER_KINDS`, by
+  the planet's air, else its storm, in place of the start screen's dust),
+  its name on the signs, its wind, rain or snow wind and, where anyone may
+  fight, its war swelling as you go (silent headless, `hush` when the lane
+  goes), and at the far end a light in the world's light
+  (`GateLook.world_light`) with a window onto the world (its gate's glimpse)
+  drawing nearer (`end_far` to `end_near`). With no world (home, an address)
+  it is the start screen's lane with a warm light at its end. Stepping in
+  flares in that light; when the place stands the lane jumps as Start does,
+  throws you into the light and the flare rises to swallow the view, then
+  clears onto the world (`arrival_hold`, then `arrival_fade`), paced on
+  drawn frames so a long last frame cannot skip it. A trip built in the game
+  itself (solo through a portal, home from a solo life, a sign-out through
+  a portal that goes on, home from a visited base) rides it too
+  (`Main._lane_trip`): the lane runs `quick_trip` seconds, then the place is
+  built under it. A trip that goes on while the lane runs turns it toward
+  the new place. Outside a trip the lane is neither drawn nor run. One
+  small line at the foot of the view says what a trip slower than
+  `travel_quiet` waits for.
 - A sign-out through a portal to another place (`Portal.goes_on`) settles
   like any sign-out first: the server sends `run_finished` only after
   `stash.settle`, so the gear is home before the game goes on.

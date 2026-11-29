@@ -2,8 +2,10 @@
 
 Two kinds of file come out of it, both CC0 (see assets/LICENSES.md):
 
-* Cut from Kenney's CC0 packs (Impact Sounds, Sci-Fi Sounds, kenney.nl):
-  the footsteps ("step_<ground>_N") and the engine loops ("engine_<kind>").
+* Cut from Kenney's CC0 packs (Impact, Sci-Fi, Foley, RPG Audio and
+  Interface Sounds, kenney.nl): the footsteps ("step_<ground>_N"), the
+  engine loops ("engine_<kind>") and the voices of `VOICES` ("<voice>_N":
+  melee, hits, reloads, looting, bullet impacts, the phone and the watch).
   Pass the folder the packs' .ogg files were put in with --kenney; without
   it those files are left as they are.
 * Made here from nothing but code (no samples, nothing to credit): the
@@ -14,7 +16,7 @@ Run with plain Python 3 and numpy; it writes .ogg through ffmpeg
 
     python3 assets/sounds/world/make_world_sounds.py [--kenney DIR] [names]
 
-names: steps, engines, wind, music (all four when none is given).
+names: steps, engines, voices, skid, wind, music (all when none is given).
 """
 
 import os
@@ -369,6 +371,116 @@ def make_music():
     write_ogg("music_plaza", out, MUSIC_SR, 4)
 
 
+# --------------------------------------------------------------------------
+# The fight, looting and the hands' tools, cut from Kenney's CC0 packs
+# --------------------------------------------------------------------------
+
+FX_SR = 22050
+
+## Each voice `Sfx` plays (it replaces the synthesized one of that name):
+## a list of takes, each a list of layers (Kenney file, pitch, gain, delay s).
+## Pitch is a plain speed change. Low-passed where "lp" is given.
+def _t(*layers, lp=None, cut=None):
+    return {"layers": layers, "lp": lp, "cut": cut}
+
+
+VOICES = {
+    # Melee: a blade through the air, a blade meeting a guard, the bright
+    # ring of a parry, a heavy weapon slamming the ground.
+    "swing": [_t(("woosh%d" % i, 1.0, 1.0, 0.0)) for i in range(1, 9)],
+    "dash": [_t(("woosh%d" % i, 0.8, 1.0, 0.0), lp=2500) for i in (2, 3, 7, 8)],
+    "block": [_t(("swordMetal%d" % i, 0.85, 1.0, 0.0), ("impactPunch_medium_00%d" % (i - 1), 0.9, 0.5, 0.0))
+            for i in range(1, 5)],
+    "parry": [_t(("swordMetal%d" % i, 1.12, 1.0, 0.0), ("hitHelmet%d" % (i - 3), 1.3, 0.35, 0.01))
+            for i in range(5, 8)],
+    "slam": [_t(("impactPunch_heavy_00%d" % i, 0.75, 1.0, 0.0), ("impactSoft_heavy_00%d" % i, 0.7, 0.8, 0.0),
+            ("stonesHit%d" % (i % 2 + 1), 1.0, 0.4, 0.03)) for i in range(3)],
+    # Taking a hit, and a body going down (a thud with its gear rattling).
+    "hurt": [_t(("impactPunch_medium_00%d" % i, 1.0, 1.0, 0.0)) for i in range(5)],
+    "death": [_t(("impactSoft_heavy_00%d" % i, 0.85, 1.0, 0.0), ("platesHit%d" % (i + 1), 0.9, 0.45, 0.07),
+            ("dropLeather", 1.0, 0.5, 0.12)) for i in range(3)],
+    # A reload: the mag coming out and going home, and a dry click.
+    "reload_out": [_t(("beltHandle1", 1.1, 1.0, 0.0)), _t(("beltHandle2", 1.0, 1.0, 0.0), cut=0.3),
+            _t(("metalLatch", 0.85, 1.0, 0.0))],
+    "reload_in": [_t(("metalClick", 1.0, 1.0, 0.0), cut=0.3), _t(("metalLatch", 1.1, 1.0, 0.0)),
+            _t(("impactMetal_medium_001", 1.2, 0.8, 0.0), ("metalLatch", 1.3, 0.6, 0.02))],
+    "dry_fire": [_t(("tick_00%d" % i, 0.8, 1.0, 0.0), ("metalClick", 1.6, 0.4, 0.0), cut=0.12) for i in (1, 2, 4)],
+    # Something going into the pack.
+    "loot": [_t(("cloth2", 1.0, 1.0, 0.0), cut=0.35), _t(("cloth4", 1.0, 1.0, 0.0)),
+            _t(("handleSmallLeather", 1.0, 1.0, 0.0)), _t(("handleSmallLeather2", 1.0, 1.0, 0.0))],
+    # A round striking: a body, hard ground and walls, metal, soft ground, wood.
+    "impact_flesh": [_t(("impactPunch_medium_00%d" % i, 1.15, 1.0, 0.0), cut=0.22) for i in range(5)],
+    "impact_hard": [_t(("impactGeneric_light_00%d" % i, 1.0, 1.0, 0.0)) for i in range(5)],
+    "impact_metal": [_t(("impactMetal_medium_00%d" % i, 1.0, 1.0, 0.0), cut=0.25) for i in range(5)],
+    "impact_soft": [_t(("impactSoft_medium_00%d" % i, 1.0, 1.0, 0.0)) for i in range(5)],
+    "impact_wood": [_t(("impactWood_light_00%d" % i, 1.0, 1.0, 0.0)) for i in range(5)],
+    # A machine coming down hard on its wheels or skids.
+    "vehicle_land": [_t(("impactPlate_heavy_00%d" % i, 0.7, 1.0, 0.0), ("impactMetal_heavy_00%d" % i, 0.6, 0.6, 0.0),
+            lp=4000) for i in range(4)],
+    # Banking and signing out, from the watch.
+    "bank": [_t(("confirmation_00%d" % i, 1.0, 1.0, 0.0)) for i in (1, 3)],
+    "sign_out_start": [_t(("maximize_00%d" % i, 0.9, 1.0, 0.0)) for i in (4, 5)],
+    "sign_out_cancel": [_t(("error_00%d" % i, 1.0, 1.0, 0.0)) for i in (3, 5)],
+    "sign_out_done": [_t(("forceField_00%d" % i, 1.0, 1.0, 0.0), ("confirmation_002", 1.0, 0.5, 0.15)) for i in (0, 2)],
+    # The phone and the watch's hologram.
+    "ui_tap": [_t(("select_00%d" % i, 1.0, 1.0, 0.0)) for i in (1, 2, 7, 8)],
+    "phone_open": [_t(("open_00%d" % i, 1.0, 1.0, 0.0)) for i in (2, 3)],
+    "phone_close": [_t(("close_00%d" % i, 1.0, 1.0, 0.0)) for i in (2, 3)],
+    "watch_up": [_t(("maximize_00%d" % i, 1.1, 1.0, 0.0)) for i in (7, 8, 9)],
+    "watch_down": [_t(("minimize_00%d" % i, 1.1, 1.0, 0.0)) for i in (7, 8, 9)],
+    "watch_tick": [_t(("tick_00%d" % i, 1.0, 1.0, 0.0)) for i in (1, 2, 4)],
+    "watch_open": [_t(("select_00%d" % i, 1.0, 1.0, 0.0)) for i in (3, 4)],
+}
+
+
+def _find(kenney, name):
+    for root, _, files in os.walk(kenney):
+        if name + ".ogg" in files:
+            return os.path.join(root, name + ".ogg")
+    raise FileNotFoundError(name)
+
+
+def make_voices(kenney, only=None):
+    for voice, takes in VOICES.items():
+        if only and voice not in only:
+            continue
+        for n, take in enumerate(takes):
+            parts = []
+            for name, pitch, gain, delay in take["layers"]:
+                # A speed change: read at a rate `pitch` times off and call it FX_SR.
+                x = read(_find(kenney, name), int(round(FX_SR / pitch)))
+                parts.append((x * gain, int(delay * FX_SR)))
+            length = max(len(x) + d for x, d in parts)
+            y = np.zeros(length)
+            for x, d in parts:
+                y[d:d + len(x)] += x
+            if take["lp"]:
+                y = fft_filter(y, FX_SR, high=float(take["lp"]))
+            if take["cut"]:
+                k = int(take["cut"] * FX_SR)
+                if len(y) > k:
+                    y = y[:k] * np.linspace(1.0, 0.0, k) ** 1.5
+            y = trim(y, FX_SR)
+            write_ogg("%s_%d" % (voice, n + 1), norm(y, 0.9), FX_SR, 3)
+
+
+## A tyre squealing while a machine drifts (`EngineSound`): from code, a
+## bright rubbery whine that wavers, looped with no seam.
+def make_skid():
+    rng = np.random.default_rng(11)
+    sr = 22050
+    length = 3.0
+    n = int(length * sr)
+    t = np.arange(n) / sr
+    out = np.zeros(n)
+    for centre, width, gain in ((1150.0, 60.0, 1.0), (2300.0, 90.0, 0.5), (3450.0, 120.0, 0.25)):
+        out += band_noise(n, sr, rng, centre, width) * gain
+    # The squeal wavers as the grip catches and lets go, whole cycles a loop.
+    waver = 0.7 + 0.3 * np.sin(2 * np.pi * 7 * t / length) * np.sin(2 * np.pi * 3 * t / length)
+    grit = band_noise(n, sr, rng, 600.0, 400.0) * 0.25
+    write_ogg("skid", norm((out * waver + grit), 0.8), sr, 3)
+
+
 def main(argv):
     kenney = None
     names = []
@@ -380,12 +492,13 @@ def main(argv):
             continue
         names.append(argv[i])
         i += 1
-    names = names or ["steps", "engines", "wind", "music"]
+    names = names or ["steps", "engines", "voices", "skid", "wind", "music"]
     for name in names:
-        if name in ("steps", "engines") and kenney is None:
+        if name in ("steps", "engines", "voices") and kenney is None:
             print("skipping %s: pass --kenney DIR with the Kenney packs' .ogg files" % name)
             continue
         {"steps": lambda: make_steps(kenney), "engines": lambda: make_engines(kenney),
+                "voices": lambda: make_voices(kenney), "skid": make_skid,
                 "wind": make_wind, "music": make_music}[name]()
 
 

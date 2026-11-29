@@ -154,7 +154,40 @@ date in the same PR.
   but only the view waits: the actor switches at once. The holster key (Z)
   sends `switch_weapon = ActorCommand.HOLSTER` and draws `Actor.last_drawn`
   again; it is an index, never a toggle, so it replicates safely. Check with
-  `--holster-only`.
+  `--holster-only`. A weapon can be freed while it is in the hand or part
+  of a switch (a heavy banked at a depot from a vehicle's seat): every
+  frame `_update_switch` drops what is no longer valid or worn from
+  `_in_hand`, `_plan_for` and `_plan` with `is_instance_valid`, never a
+  `!= null` test, since a freed weapon compares equal to null. Checked by
+  `tests/bank_ride_tests.gd` (its skin half under a display).
+- A hit makes the body flinch (Caleb's pick from the pack: the Universal
+  Animation Library's hit clips, `Look.HUMAN_ANIMS` "hit_chest",
+  "hit_head", "hit_stomach", "hit_left", "hit_right"). The authority marks
+  each hit on the body it lands on (`Actor.hit_mark`, packed by
+  `Actor._mark_hit`): where it landed (a headshot is the head, under
+  `HIT_STOMACH_SHARE` of the eyes' height the stomach, high and off the
+  middle a shoulder, else the chest), which way it came from (the
+  shooter, else the hit's place) and how hard (a share of full health, in
+  four steps), under a count that changes with every hit. A hit with no
+  place (the cold, a storm) or one a guard took marks nothing, and a
+  client never marks one: the mark rides in every state entry
+  (`NetSession._state_entry`, `WIRE_ACTOR_STATE`), so every view sees the
+  same flinch. `Locomotion` (the "HitFlinch" hook, after the look, so a
+  headshot snaps the head off the aim a moment) plays the clip as the turn
+  each bone from the hips up makes away from the clip's last frame
+  (standing again), the hips' share put on the lowest spine bone so the
+  legs keep their stride, and the arms reach for the weapon after it as
+  ever. The clips are made for a hit from the front; one from anywhere
+  else turns them round about the up axis to come from there (a shot from
+  behind throws the head forward). Scaled by the step
+  (`flinch_strength`) and the place (`flinch_zone`: the stomach clip
+  doubles right over, so half), eased in over `flinch_in`, an older one
+  faded out over `flinch_out` when a new one starts; braced to
+  `flinch_braced` aimed down the sights; none while knocked down (that
+  has its own fall) or dead. First person's eyes ride the head, so a hit
+  jolts the view by a few centimetres, never the aim: shots leave from the
+  actor's eyes. Checked in `tests/hit_flinch_tests.gd`; see it with
+  `--flinch-only` (`frames` for clips).
 - People are built from parts (`core/visual/human.gd`): an "appearance" names
   a build, four parts and colours. It is cosmetic only and never trusted:
   always pass one through `Look.clean_appearance` / `Look.set_appearance`,
@@ -289,6 +322,14 @@ date in the same PR.
   into cloth hung over the body (each slice filled to its hull, draped from
   the chest and seat, what stands out at the front and back eased back,
   `SLACK` off the skin; shoulders, arms and below the knee left alone),
+  then lays the seat over as one piece of cloth (`_seat`, after the
+  smoothing, which would sink a narrow fill back in): behind, the trunk and
+  both thighs share one hull per slice from the crotch up, so the cleft
+  between the cheeks does not show, and the cloth hangs from the cheeks
+  down the back of each thigh (`DRAPE_SEAT`) over the crease, never toward
+  the other leg. The pressed-flat faces there take the cloth's normal, and
+  the normals are summed over the torso and legs together so their seam
+  at the waist shades as one,
   baked offline into `suit_<build>_<part>.res` by `tools/suit_shape` and
   swapped in by `Human.build`. Re-bake whenever the bodies or `suit_shape.gd`
   change, then re-measure with `tools/body_fit` (which measures the suited
@@ -299,12 +340,34 @@ date in the same PR.
   woodland, digital, tiger stripe, splinter, from the rest body so it stays
   put; gloves stay plain) and keeps only a little of the
   body's normal map. An outfit no longer swaps meshes: it picks
-  the suit's colours (`Human.SUITS`), and the
+  the suit's style and colours. The style (Caleb asked for real styles,
+  not only a colour, and no separate clothes for now: armor covers the
+  body in the worlds) is `Human.SUIT_STYLES`, outfit -> [cut, cloth,
+  second colour]: the cut (`suit_cut`, `suit_style` in the shader) lays
+  out panels, seams, pockets, stripes, piping and trims on the rest body
+  (tactical kit, pressure suit, field jacket, hoodie, track suit, leather,
+  work bib, formal, Breton, warlord, hi-vis, sellsword, mystic, envoy; the
+  boots their own `BOOT_CUT`), and the cloth (`suit_material`,
+  `suit_weave`) is the weave and sheen (hex weave, canvas, knit, leather,
+  satin, quilted, rubberised, denim, worsted, linen, channel quilting).
+  Each part is its own surface, so a top and legs of different outfits
+  mix; every cut draws the whole body and a part shows what falls on it
+  (the top's lowest edge is `hip + 0.1`, where the torso mesh ends). A
+  style sits on either build through `Human.body_marks` (`suit_trunk`,
+  `suit_arm`, `suit_leg`, from `BodyFitData`'s bones). Its second colour
+  is a shade of the suit's own (`Human.second_shade`), so a dye, the trim
+  colour (`Human.TRIM_COLORS`, the Mirror's "Trim colour") and an armor
+  paint all carry through it. A style is drawn only in the shader, never
+  in the mesh, so it cannot change the suit's shape or poke through armor,
+  and it is the same in first and third person. Check it with
+  `visual_check.tscn -- <dir> --suit-styles-only`. The colours are
+  `Human.SUITS`, and the
   shader draws every surface below the head as a fitted tactical suit
   (`suit`, `suit_color`, `suit_trim`, gloves and a lit cuff;
   `Human.surface_kind` says which surfaces it covers) over the body's own
   normal and roughness maps. An armor frame recolours the same suit in its
-  "suit" and "accent" colours (`ActorSkin._wear_undersuit`, view only, the
+  "suit" and "accent" colours, keeping its style with its second colour
+  a shade of the paint (`ActorSkin._wear_undersuit`, view only, the
   outfit's colours given back when it comes off, the appearance
   untouched). Check by eye with `body_check.tscn -- <dir> [--suit]`.
   Online it travels in the spawn data as
@@ -315,7 +378,8 @@ date in the same PR.
   Wardrobe, a standing mirror (`HomeBase._dress_wardrobe`) whose glass the
   app uses in first person (`Main._use_wardrobe`). Its rows are
   `CharacterPanel.PICKS`: body, hairstyle, facial hair, hair colour, eyes,
-  skin, face, then the suit and its pattern.
+  skin, face, then the suit: its top, legs and boots styles, top and
+  bottom colours, trim colour and pattern.
   A look changed while in a world (the phone's Mirror app) is checked by the
   server in `_request_look` and passed to everyone there with `_look_changed`.
   The mirror itself (`core/visual/mirror.gd`) is a client-side view: no
