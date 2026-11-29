@@ -2117,7 +2117,7 @@ in action. Raised with X; it comes up by itself when you go down.
 | --- | --- | --- |
 | Health, armor, stamina | A thin arc at the visor edge (the existing health arc, widened to cover armor and stamina). | The strip and system light on the back of the helmet (already built). |
 | Flight heat | A gauge at the visor edge, only while a flight rig is worn (section 5). | The screen on the back of the pack and glowing vents on the rig (section 5). |
-| Ammo | On the gun's own display, where you already look down the sight. | The same display on the gun, seen on the model. |
+| Ammo | On a small screen beside the gun's receiver, read at a glance from the hip; it fades away as the sights come up, so it never covers them (Caleb's call). | The same screen on the gun, seen on the model. |
 
 These follow the visor rules: thin projected light that rests dim and never
 frames or tints the view, and the same readings with no helmet worn appear
