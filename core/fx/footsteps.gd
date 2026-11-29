@@ -25,9 +25,10 @@ var own_trim_db := -5.0
 var land_after := 0.35
 ## The ground straight under the feet is looked up again only this often.
 var ground_every := 0.4
-## An emote's sound (dB), and the dance's beat from the wrist (dB).
-var emote_db := -9.0
-var dance_db := -14.0
+## The cheer's claps (dB), and the dance's beat from the wrist (dB): kept
+## low, under the place's own sound.
+var emote_db := -15.0
+var dance_db := -20.0
 
 var actor: Actor
 var _player: AudioStreamPlayer3D
@@ -126,15 +127,15 @@ func _process(delta: float) -> void:
 		_step(at, camera, speed, step_db(speed, actor.crouched))
 
 
-## The sound an emote starting plays (`Emotes`), or "": the dance has its
-## beat instead (a loop for as long as it goes on).
+## The sound an emote starting plays (`Emotes`), or "". Only the cheer is
+## heard (claps); the dance has its beat instead, a loop for as long as it
+## goes on; the rest are silent (Caleb's call: a sound on every gesture is
+## too much).
 static func emote_sound(id: String) -> String:
-	if id == "" or id == "dance" or not id in Emotes.IDS:
-		return ""
-	return "emote_" + id
+	return "emote_cheer" if id == "cheer" else ""
 
 
-## Plays an emote's sound as it starts, and the dance's beat while it
+## Plays the cheer's claps as it starts, and the dance's beat while it
 ## lasts, read from the held `ActorCommand.emote` every client has, so
 ## everyone near hears the same thing.
 func _emote_sounds(near: bool) -> void:

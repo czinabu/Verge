@@ -5,8 +5,7 @@ Two kinds of file come out of it, both CC0 (see assets/LICENSES.md):
 * Cut from Kenney's CC0 packs (Impact, Sci-Fi, Foley, RPG Audio and
   Interface Sounds, kenney.nl): the footsteps ("step_<ground>_N"), the
   engine loops ("engine_<kind>") and the voices of `VOICES` ("<voice>_N":
-  melee, hits, reloads, looting, bullet impacts, the phone, the watch and
-  the emotes). Pass the folder the packs' .ogg files were put in with
+  melee, hits, reloads, looting, bullet impacts, the phone and the watch). Pass the folder the packs' .ogg files were put in with
   --kenney; without it those files are left as they are. The crowd's
   murmur ("crowd_murmur") is layered from Kenney's CC0 Voiceover Pack,
   passed with --voices.
@@ -435,21 +434,6 @@ VOICES = {
     "watch_down": [_t(("minimize_00%d" % i, 1.1, 1.0, 0.0)) for i in (7, 8, 9)],
     "watch_tick": [_t(("tick_00%d" % i, 1.0, 1.0, 0.0)) for i in (1, 2, 4)],
     "watch_open": [_t(("select_00%d" % i, 1.0, 1.0, 0.0)) for i in (3, 4)],
-    # The emotes (`Emotes`), heard from the body: the cloth of an arm going
-    # up, a heel stamped for a salute, a sit settling, a lean creaking,
-    # fists on a chest for a taunt. The cheer's claps and the dance's beat
-    # are made from code (`make_claps`, `make_dance`).
-    "emote_wave": [_t(("cloth1", 1.0, 1.0, 0.0), ("cloth3", 1.1, 0.6, 0.35)),
-            _t(("cloth3", 1.0, 1.0, 0.0), ("cloth1", 1.1, 0.6, 0.4))],
-    "emote_salute": [_t(("footstep0%d" % i, 0.85, 1.0, 0.0), ("clothBelt", 1.1, 0.6, 0.12),
-            ("woosh%d" % (i + 1), 1.4, 0.35, 0.0), lp=5000) for i in (1, 4)],
-    "emote_point": [_t(("woosh%d" % i, 1.3, 0.8, 0.0), ("cloth2", 1.1, 0.7, 0.05), cut=0.5) for i in (4, 6)],
-    "emote_sit": [_t(("cloth4", 0.9, 0.8, 0.0), ("impactSoft_medium_00%d" % i, 0.8, 1.0, 0.3),
-            ("creak%d" % (i + 1), 1.0, 0.3, 0.45)) for i in (0, 2)],
-    "emote_lean": [_t(("clothBelt%s" % k, 0.95, 0.9, 0.0), ("creak%d" % c, 0.9, 0.45, 0.25))
-            for k, c in (("", 2), ("2", 3))],
-    "emote_taunt": [_t(("impactPunch_heavy_00%d" % i, 0.8, 1.0, 0.0), ("impactPunch_heavy_00%d" % (i + 1), 0.85, 0.9, 0.3),
-            ("cloth2", 1.0, 0.5, 0.0), lp=2200) for i in (0, 2)],
 }
 
 

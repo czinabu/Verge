@@ -203,16 +203,13 @@ static func _voices(t: Node) -> void:
 			and PlayerController.watch_sound(false, 0, "", false, 3, "") == "", "a still watch, or one down, is quiet")
 
 
-## Every emote is heard from the body (the dance as a beat that loops while
-## it lasts), and the Concourse's people murmur louder the more of them
+## The cheer claps and the dance plays a beat that loops while it lasts
+## (the other emotes are silent), and the Concourse's people murmur louder the more of them
 ## stand about you.
 static func _emotes_and_crowd(t: Node) -> void:
-	var silent: Array[String] = []
-	for id: String in Emotes.IDS:
-		var sound := Footsteps.emote_sound(id)
-		if id != "dance" and not sound in Sfx.WORLD_VOICES:
-			silent.append(id)
-	t.check(silent.is_empty(), "every emote has a sound %s" % [silent])
+	t.check(Footsteps.emote_sound("cheer") in Sfx.WORLD_VOICES, "a cheer claps")
+	t.check(Footsteps.emote_sound("wave") == "" and Footsteps.emote_sound("salute") == ""
+			and Footsteps.emote_sound("sit") == "", "a quiet gesture makes no sound")
 	t.check(Footsteps.emote_sound("dance") == "" and "emote_dance" in Sfx.WORLD_LOOPS,
 			"the dance plays a looping beat instead of one sound")
 	t.check(Footsteps.emote_sound("") == "" and Footsteps.emote_sound("moonwalk") == "", "no emote, no sound")

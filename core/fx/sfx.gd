@@ -381,13 +381,13 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 ## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
 ## going down, rounds striking by surface (`impact`), a machine landing,
 ## banking and signing out, the phone's and the watch's taps, and the
-## emotes (`Footsteps.emote_sound`; the dance's beat is a loop).
+## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
 		"reload_out", "reload_in", "dry_fire", "loot",
 		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
-		"emote_wave", "emote_salute", "emote_point", "emote_cheer", "emote_sit", "emote_lean", "emote_taunt"]
+		"emote_cheer"]
 ## What a round striking each ground sounds like (`Footsteps.ground_for`).
 const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
 		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}
