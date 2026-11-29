@@ -246,8 +246,14 @@ date in the same PR.
   the same clan, or everyone where `WorldDef.players_allied`; never a bot or
   an enemy), the side's pings and the nearest depot, plus each helmet's own
   finds (Spotter tags, Seeker scan snapshots, Warden the war's hot zone).
-  The same marks are plotted round you on a small contact scope top left
-  (`scope_points`; never ground or walls, it is not a map), with the
+  The same marks are plotted round you on a minimap top left (Caleb's
+  call; `VisorHud._draw_scope`): turning with you with north marked,
+  `scope_range` metres round,
+  over the ground and the buildings seen from above (`MapPicture`, shared
+  with the watch's map, built once per map from its collision and
+  `ground_height`, view only), with the strongpoints (filled where your
+  side holds one, warm while contested, named), the gate outposts, a cone
+  for where you look and the marks above (`scope_points`), with the
   helmet's name, role and system beside it; the contracts held and the
   tour's step are an objective block top right (`objective_lines`, from
   `hud.contracts` and `hud.objective`); faint pitch ticks run up both edges.

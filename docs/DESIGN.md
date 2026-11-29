@@ -2188,10 +2188,12 @@ the storage behind it.
     loot (one per outing) and attachments wait for the gunsmith bench.
   - **Status (Caleb's call: its icons open with a click):** the map and
     where the war is, and your standing and the hunted warning.
-    - **The map** shows a small map on the card. Opened, a tabletop
-      hologram of the ground rises off the wrist with its relief, the
-      wheel turns through the nearest depot, gate outpost (safe zone) and
-      strongpoint, the war's hot zone, the world event and your squad's
+    - **The map** shows a small map on the card. Opened, the card grows
+      and a big flat map of the ground and buildings from above, with the
+      places named, sits beside the list of places (Caleb's call, in place
+      of a tabletop hologram); the wheel turns through the nearest depot,
+      gate outpost (safe zone), every strongpoint (held or under attack),
+      the war's hot zone, the world event and your squad's
       pings, each with a line from you, its distance and direction, and a
       click sets the picked one as your waypoint: a column of light and a
       mark on the visor's heading strip that only you see, gone once you
