@@ -270,10 +270,14 @@ date in the same PR.
   The map icon, while read, draws a small holographic map beside it
   (`Hud.map_marks`, `Card._draw_map`): only what the player is told, never
   other people. The Status icons open with a click like a carousel (Caleb's
-  call): the map rises over the card as a tabletop hologram with the
-  ground's relief (`Wrist.show_table`, `Hud.map_relief`), the wheel turns
-  through the nearest depot, gate outpost and strongpoint, the hot zone,
-  the event and the pings (`Hud.map_targets`), and a click sets the picked
+  call): opened, the map fills most of the card beside the list of places
+  and the card grows (`Wrist.map_grow`; Caleb's call, it replaced a
+  tabletop hologram): the ground and buildings from above (`MapPicture`),
+  each strongpoint named in a word (`Hud.short_name`), a scale bar, north,
+  the picked place ringed with a line from you and the waypoint as a star.
+  The wheel turns through the nearest depot and gate outpost, every
+  strongpoint nearest first with whether it is held or under attack, the
+  hot zone, the event and the pings (`Hud.map_targets`), and a click sets the picked
   one as a waypoint only you see (`Hud.waypoint`: a column of light, a mark
   on the visor's strip and scope, cleared on arrival); Standing turns
   through three pages (`Hud.STANDING_PAGES`: at stake, safe, this life).
