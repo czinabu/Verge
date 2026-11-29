@@ -80,6 +80,16 @@ date in the same PR.
   first, then the strokes, in the same draw) so it reads on bright sand
   and snow, the Dune Sea's glare included. The skin's `rig_marks` give
   the wingtips and lit flames, `bones` the skeleton.
+- The very first frame is drawn right (Caleb's "broken first frame" on
+  login): a `PlayerController` places its camera the moment it is made
+  (`_ready` runs a zero step of `_process`), since a controller made after
+  a frame's process step, as the scene Start changes to is, was otherwise
+  drawn once from the base's floor through the plan table. Start's white
+  flare stays up over the change of scene (`Start.OPENING_CURTAIN`, a layer
+  under the window's root, which also hides the grey frame between the two
+  scenes) and `Main._lift_opening` clears it onto the base after
+  `opening_frames` drawn frames, over `arrival_fade`. Check with
+  `visual_check.tscn -- <dir> --first-frame-only` and `opening_view_tests.gd`.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
   actor and vehicle it dresses, so a server has none) puts its parent

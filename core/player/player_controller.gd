@@ -523,6 +523,13 @@ func _ready() -> void:
 		_air_rush.stream = rush_stream
 		_air_rush.volume_db = -60.0
 		add_child(_air_rush)
+	# Placed at once, not on the next frame: a controller made after this
+	# frame's process step (the scene the start screen changes to is added
+	# then) was otherwise drawn once from where the camera was made, the
+	# floor of the base's middle, looking through whatever stood there
+	# (Caleb's "broken first frame" on login). Nothing moves in a zero step.
+	if actor != null and is_instance_valid(actor) and actor.is_inside_tree():
+		_process(0.0)
 
 
 func _exit_tree() -> void:
