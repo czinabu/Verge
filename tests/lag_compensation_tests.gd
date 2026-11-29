@@ -51,7 +51,13 @@ static func run(t: Node) -> void:
 	wall.queue_free()
 	await t.frames(2)
 
-	# The gun uses it.
+	# The gun uses it. The shot must go where it is aimed: a target is hit on
+	# its drawn chest (`HitBody`), narrower than the old capsule, so a random
+	# spread (a fresh actor may still be settling, in the air) could miss it.
+	var rifle := shooter.get_active_weapon() as Gun
+	rifle.spread_deg = 0.0
+	rifle.move_spread_deg = 0.0
+	shooter.air_spread_deg = 0.0
 	var before := target.health.health + target.health.armor
 	var dir := (then + chest - eye).normalized()
 	shooter.cmd.aim_dir = dir
