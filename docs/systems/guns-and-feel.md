@@ -40,6 +40,16 @@ date in the same PR.
   partly past armor (`Gun.armor_pierce`). Measure a change with
   `godot --headless --path . res://tests/gun_bench.tscn`, which prints
   every gun's time to kill by range and armor.
+- Hero guns: the "rifle", "marksman" and "sidearm" tags (the Ashfront
+  Carbine, the Longshot DMR and the Service Pistol) wear bought-in models
+  with their own painted, worn PBR materials (`Look.HERO_GUNS`, files in
+  `assets/hero`, kept out of this public repository by their license; see
+  its `README.md` and `tools/hero_models`). `Look.weapon_model` gives them
+  no house finish, glowing kit, emitter ring or weathering, which would
+  strip their maps. The DMR's model has its own scope and the Carbine its
+  own sight, so a fitted optic stands over them. Without the files each
+  falls back to its pack model. Check by eye with `--hero_models-only` and
+  `--arsenal-only`.
 - Attachments are items tagged "attachment" plus their slot tag ("optic",
   "muzzle", "grip", "magazine"), each an optional loadout slot
   (`Loadout.ATTACHMENT_SLOTS`). They fit every primary and never a sidearm

@@ -18,7 +18,7 @@ static func run(t: Node) -> void:
 	for id: String in ["bike_scrapper", "bike_raider"]:
 		var toy: Node3D = VehicleScript.toy_model(id)
 		var model := toy.get_node("Model")
-		t.check(str(model.get_meta("body", "")) == ("scrambler" if id == "bike_scrapper" else "ducted"),
+		t.check(str(model.get_meta("body", "")) == ("enduro" if id == "bike_scrapper" else "ducted"),
 				"%s wears its own body (%s)" % [id, model.get_meta("body", "")])
 		toy.free()
 	for kind: String in ["bike", "hoverbike"]:

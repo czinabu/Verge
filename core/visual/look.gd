@@ -422,13 +422,26 @@ const DEFAULT_SKIN := "raider"
 const GUN_MODELS := [
 	["hand_cannon", "Pistol_1.glb", 0.32],
 	["machine_pistol", "SMG_2.glb", 0.34],
-	["sidearm", "Pistol_1.glb", 0.24],
+	["sidearm", "Hero_Pistol.glb", 0.24],
 	["smg", "SMG_1.glb"],
-	["marksman", "Sniper_2.glb"],
+	["marksman", "Hero_Marksman.glb", 0.95],
 	["shotgun", "AR_6.glb"],
 	["starter", "AR_5.glb"],
-	["rifle", "AR_2.glb"],
+	["rifle", "Hero_Rifle.glb", 0.8],
 ]
+## Hero guns: bought-in models with their own painted, worn PBR materials,
+## kept in `HERO` (built there by `tools/hero_models`). Their license lets
+## them ship inside the game but not be handed out as loose files, so they
+## are not in this public repository; without them each falls back to its
+## pack model and length here. A hero gun keeps its own materials: no house
+## finish, no glowing kit, no emitter ring and no weathering on top, which
+## would strip its maps.
+const HERO := "res://assets/hero/"
+const HERO_GUNS := {
+	"Hero_Pistol.glb": ["Pistol_1.glb", 0.24],
+	"Hero_Marksman.glb": ["Sniper_2.glb", 0.72],
+	"Hero_Rifle.glb": ["AR_2.glb", 0.72],
+}
 const DEFAULT_GUN := "AR_3.glb"
 ## Where attachments sit on each gun model. The optic sits on top of the gun
 ## and the muzzle device on the end of the barrel, both found from the mesh;
@@ -441,6 +454,9 @@ const GUN_MOUNTS := {
 	"Sniper_2.glb": {"optic": 0.5, "grip": [0.72, 0.4], "magazine": [0.45, 0.32]},
 	"AR_6.glb": {"optic": 0.45, "grip": [0.8, 0.35], "magazine": [0.4, 0.3]},
 	"AR_3.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.55, 0.45]},
+	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3]},
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25]},
+	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2]},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
 ## wins. The warm (wood and leather) parts of the pack's models become glowing
@@ -2531,21 +2547,32 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			file = entry[1]
 			length = entry[2] if entry.size() > 2 else GUN_LENGTH
 			break
-	var model := _instance(WEAPONS + file)
+	var path := WEAPONS + file
+	var hero := false
+	if HERO_GUNS.has(file):
+		hero = ResourceLoader.exists(HERO + file)
+		if hero:
+			path = HERO + file
+		else:
+			length = HERO_GUNS[file][1]
+			file = HERO_GUNS[file][0]
+			path = WEAPONS + file
+	var model := _instance(path)
 	if model == null:
 		return null
 	var holder := Node3D.new()
 	holder.name = "Model"
 	holder.add_child(model)
-	_fit(model, WEAPONS + file, length, false)
-	for entry: Array in GUN_GLOW:
+	_fit(model, path, length, false)
+	for entry: Array in ([] if hero else GUN_GLOW):
 		if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, entry[0]):
 			var scrap := ItemDB.has_tag(weapon.item_id, "starter") and not ItemDB.has_tag(weapon.item_id, "sidearm")
 			_dress_gun(model, entry[1], scrap)
 			_energize(model, holder, entry[1])
 			_gun_kit(holder, model, weapon.item_id, entry[1], scrap)
 			break
-	_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+	if not hero:
+		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
 	# The packs point guns along +X. Hands hold them pointing along -Z.
 	holder.rotation.y = PI / 2.0
 	holder.position = Vector3(0, -0.1, -0.08)
@@ -4247,6 +4274,9 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 	var wear := float(model.get_meta("wear", 0.7))
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
+		# A bought-in model keeps its own painted, worn materials.
+		if mesh_node.has_meta("own_look"):
+			continue
 		var source := mesh_node.mesh.surface_get_material(0) as StandardMaterial3D if mesh_node.mesh else null
 		if source == null:
 			continue

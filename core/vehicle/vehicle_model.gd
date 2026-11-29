@@ -19,6 +19,11 @@ extends RefCounted
 ##                         a fat rear tyre on a one-sided swing arm.
 ##              junker     a café racer welded from salvage: a drum tank, a
 ##                         bullet nose, stacked cells, twin low pipes.
+##              enduro     a bought-in model, not greybox: a battered
+##                         off-road enduro with its own painted, worn PBR
+##                         materials (`assets/hero/Enduro.glb`, built by
+##                         `tools/hero_models`, not in this repository). `Look` leaves its materials
+##                         alone ("own_look"). The Scrapper.
 ##   hoverbike  ducted     one hull over two big open ducted fans whose rotors
 ##                         spin ("Rotor*"), a tall rudder over the rear one.
 ##                         The Raider.
@@ -73,7 +78,7 @@ const WEAR := {"bike": 0.75}
 ## The bodies a bike or a hoverbike can wear (`Vehicle.body`); the first is
 ## the one it gets when its item names none, or one this list lacks.
 const BODIES := {
-	"bike": ["scrambler", "street", "fighter", "junker"],
+	"bike": ["scrambler", "street", "fighter", "junker", "enduro"],
 	"hoverbike": ["ducted", "pontoon", "manta", "lancer"],
 }
 const WEAR_DEFAULT := 0.35
@@ -409,6 +414,84 @@ func _scrambler() -> Node3D:
 	root.add_child(_box(Vector3(0.115, 0.03, 0.31), Vector3(-0.22, 0.86, 0.58), trim))
 	_patch(root, Vector3(-0.152, 1.04, -0.2), Vector2(0.16, 0.08), 0.2, -1.0)
 	return root
+
+
+# --- The enduro (the Scrapper) ---------------------------------------------------
+
+const ENDURO := "res://assets/hero/Enduro.glb"
+## The wheels' radius in the model as built: it stands on y = 0 with its
+## axles 1.5 m apart, facing -Z (`tools/hero_models`).
+const ENDURO_WHEEL := 0.359
+
+## A bought-in enduro: the body and swing arm as they come; its front end
+## (fork, bars, lamp and front hub, cut out by `tools/hero_models` as "Fork"
+## and "ForkHub") turns on the steering head with the front wheel; and the
+## wheels are "Wheel..." nodes whose "Spin" turns with the speed. Its bars
+## stand higher than the greybox bodies', so it gives the rider its own
+## grips (the model's "grip_points" meta, `Vehicle.build_visual`). Its
+## license lets it ship inside the game but not be handed out as a loose
+## file, so it is not in this public repository (`assets/hero/README.md`);
+## without it the Scrapper wears the scrambler.
+const ENDURO_GRIPS: Array[Vector3] = [Vector3(-0.3, 1.36, -0.28), Vector3(0.3, 1.36, -0.28)]
+const ENDURO_HEAD := Vector3(0, 1.06, -0.43)
+const ENDURO_AXLE := Vector3(0, 0.36, -0.75)
+
+func _enduro() -> Node3D:
+	var scene := load(ENDURO) as PackedScene if ResourceLoader.exists(ENDURO) else null
+	if scene == null:
+		return _scrambler()
+	var source := scene.instantiate() as Node3D
+	var root := Node3D.new()
+	root.set_meta("grip_points", ENDURO_GRIPS)
+	var fork := _pivot(root, "Steer", ENDURO_HEAD, ENDURO_HEAD - ENDURO_AXLE, 1.0, true)
+	for node in source.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		var at := _model_space(part, source)
+		part.get_parent().remove_child(part)
+		part.owner = null
+		part.set_meta("own_look", true)
+		var piece := str(part.name)
+		if "_Front" in piece or "_Back" in piece:
+			var front := "_Front" in piece
+			var wheel := Node3D.new()
+			wheel.name = "WheelFront" if front else "WheelBack"
+			wheel.position = at.origin - (fork.position if front else Vector3.ZERO)
+			wheel.set_meta("radius", ENDURO_WHEEL)
+			wheel.set_meta("steers", false)
+			(fork if front else root).add_child(wheel)
+			var spin := Node3D.new()
+			spin.name = "Spin"
+			wheel.add_child(spin)
+			part.transform = Transform3D(at.basis, Vector3.ZERO)
+			spin.add_child(part)
+		elif piece.begins_with("Fork"):
+			part.transform = at
+			_into(fork, part)
+		else:
+			part.transform = at
+			root.add_child(part)
+	source.free()
+	# Rubber over the model's own grips, where the rider's hands close.
+	for grip: Vector3 in ENDURO_GRIPS:
+		_into(fork, _cyl(0.019, 0.019, 0.11, grip, trim, Vector3(0, 0, PI / 2.0), 10))
+	# A headlight for `Look` to hang its beam on, over the model's own lamp,
+	# and a tail lamp.
+	var light := _into(fork, _cyl(0.05, 0.05, 0.02, Vector3(0, 1.02, -0.58), lamp, Vector3(PI / 2.0 - 0.3, 0, 0), 16))
+	light.name = "Lamp"
+	root.add_child(_box(Vector3(0.08, 0.03, 0.03), Vector3(0, 1.03, 0.62), tail))
+	return root
+
+
+## `part`'s transform in `top`'s space, read off its parents (it is not in
+## the tree yet).
+static func _model_space(part: Node3D, top: Node3D) -> Transform3D:
+	var at := part.transform
+	var up := part.get_parent()
+	while up != null and up != top:
+		if up is Node3D:
+			at = (up as Node3D).transform * at
+		up = up.get_parent()
+	return at
 
 
 # --- Scrapper B: the Streetfighter ---------------------------------------------
