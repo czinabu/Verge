@@ -194,6 +194,17 @@ date in the same PR.
   corrected like `speed` and `slip`. A vehicle leaving the world wakes
   the parked ones near it (`_exit_tree`), since one may stand on it
   (`tests/vehicle_bump_tests.gd`).
+- A crash is felt (`Vehicle._feel_crash`, view only, on every machine;
+  Caleb's pick after the collisions): read from the vehicle's motion
+  (`moving_velocity`) jumping by `crash_from` m/s or more between frames,
+  full strength at `crash_full`, so a bump the server decided shows on
+  every client too while driving, braking and drifting never do. It plays
+  a metal crunch (`impact_metal`, with `slam` for a hard one) and throws
+  sparks (`Fx.sparks`: one shared mesh, no lights) on the side the blow
+  came from, and counts it (`crash_count`, `crash_strength`, `crash_dir`),
+  which the rider's `PlayerController._feel_ride_crash` turns into a jolt
+  of the view (`ride_crash_kick_deg` to `ride_crash_kick_max_deg`), never
+  the aim (`tests/crash_feel_tests.gd`).
 - Toy vehicles: a vehicle a player owns in a world rides on their watch as
   a toy (`Raid.PlayerState.stowed`, read with `Raid.stowed_for`), never in
   the inventory. `Raid.throw_toy` throws one from the actor along their aim;

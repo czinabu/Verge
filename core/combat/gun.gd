@@ -805,7 +805,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 	var walls_left := wall_pierce
 	var struck: Array[Actor] = []
 	for step in 1 + pierce + wall_pierce:
-		var hit := Combat.trace(actor, start, end)
+		var hit := Combat.trace(actor, start, end, struck)
 		if hit.is_empty():
 			return end
 		var at: Vector3 = hit.position
@@ -818,6 +818,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 				var info := DamageInfo.make(amount * range_mult(from.distance_to(at)), actor, damage_kind, at)
 				info.weapon_id = item_id
 				info.armor_pierce = armor_pierce
+				info.zone = hit.get("zone", "")
 				if Combat.is_headshot(hit):
 					info.headshot = true
 					info.amount *= headshot_mult
@@ -825,8 +826,8 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			if bodies_left <= 0:
 				return at
 			bodies_left -= 1
-			# Step past the body's far side before tracing again.
-			start = at + dir * (Actor.BODY_RADIUS * 2.0 + 0.05)
+			# Go on from where it went in: the bodies it struck are passed through.
+			start = at + dir * 0.05
 		else:
 			if walls_left <= 0:
 				return at
@@ -977,16 +978,13 @@ class Round extends Node3D:
 		velocity.y -= gravity * delta
 		var from := global_position
 		var to := from + velocity * delta
-		var mask := Actor.LAYER_WORLD | Actor.LAYER_ACTORS
-		var query := PhysicsRayQueryParameters3D.create(from, to, mask)
 		# A round never hits its own shooter on the way out of the barrel.
-		if gun_shooter != null and is_instance_valid(gun_shooter):
-			query.exclude = [gun_shooter.get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		# Bodies are struck on their hit zones (`HitBody`), as a hitscan round.
+		var hit := Combat.sweep(self, from, to, gun_shooter if is_instance_valid(gun_shooter) else null)
 		if not hit.is_empty():
 			var body := hit.collider as Actor
 			if body != null:
-				_burst(hit.position, body)
+				_burst(hit.position, body, hit.get("zone", ""))
 				return
 			if kind == "grenade" and bounces_left > 0:
 				bounces_left -= 1
@@ -1000,11 +998,13 @@ class Round extends Node3D:
 		if _age >= fuse:
 			_burst(global_position, null)
 
-	func _burst(at: Vector3, struck: Actor) -> void:
+	func _burst(at: Vector3, struck: Actor, zone := "") -> void:
 		_done = true
 		var source := gun_shooter if is_instance_valid(gun_shooter) else null
 		if struck != null and direct_damage > 0.0:
-			Combat.deal(struck, DamageInfo.make(direct_damage, source, damage_kind, at))
+			var info := DamageInfo.make(direct_damage, source, damage_kind, at)
+			info.zone = zone
+			Combat.deal(struck, info)
 		Gun.splash(source, at, splash_radius, splash_damage, damage_kind, self)
 		Fx.burst(get_parent(), at, splash_radius, color)
 		Sfx.play("plasma_burst", at)

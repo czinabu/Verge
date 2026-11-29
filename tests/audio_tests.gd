@@ -119,8 +119,20 @@ static func _ambience(t: Node) -> void:
 
 static func _music(t: Node) -> void:
 	t.check(Worlds.get_world("plaza").music == "plaza", "the Concourse plays the plaza's track")
-	t.check(Worlds.get_world("ashfront").music == "" and Worlds.get_world("frostline").music == "",
-			"the war worlds play no score: the war is what you hear")
+	t.check(Worlds.get_world("plaza").music_gap == Vector2.ZERO, "the Concourse's track plays on and on")
+	for id: String in ["ashfront", "frostline"]:
+		var war := Worlds.get_world(id)
+		t.check(war.music == id and war.music_gap.x >= 120.0 and war.music_gap.y >= war.music_gap.x,
+				"%s has a piece of its own, heard only now and then (minutes apart)" % war.display_name)
+		var piece := load(Sfx.WORLD_DIR + "music_" + id + ".ogg") as AudioStreamOggVorbis
+		t.check(piece != null and "music_" + id in Sfx.WORLD_PIECES and piece.get_length() > 90.0
+				and piece.get_length() < 200.0, "%s's piece runs a couple of minutes" % war.display_name)
+	var rng := RandomNumberGenerator.new()
+	var waits_ok := true
+	for i in 50:
+		var wait := Sfx.music_wait(Vector2(200.0, 420.0), rng)
+		waits_ok = waits_ok and wait >= 200.0 and wait <= 420.0
+	t.check(waits_ok and Sfx.MUSIC_FIRST.y < 120.0, "the gaps fall in their span, and the first play comes early")
 	var row := {}
 	for setting: Dictionary in GameSettings.SCHEMA:
 		if setting["key"] == "music_volume":
