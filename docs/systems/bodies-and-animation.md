@@ -214,9 +214,26 @@ date in the same PR.
 - People are built from parts (`core/visual/human.gd`): an "appearance" names
   a build, four parts and colours. It is cosmetic only and never trusted:
   always pass one through `Look.clean_appearance` / `Look.set_appearance`,
-  which is safe on a headless server. Every person is one of two
-  detailed bodies, `body_m.glb` and `body_f.glb` (Quaternius's Universal
-  Base Characters), built offline by `tools/human_rig` (see the top of
+  which is safe on a headless server. Every person is one of four
+  detailed bodies (`Human.BUILDS`), `body_m.glb` and `body_f.glb` (the
+  Superhero man and woman of Quaternius's Universal Base Characters,
+  "Build A" and "Build B") and `body_rm.glb` and `body_rf.glb` (the
+  pack's leaner Regular man and woman from the Source tier,
+  `ubc_source/Regular_*_FullBody.gltf`, "Build C" and "Build D", built with
+  the same Standard-tier hairstyles so every style and beard works on all
+  four, and `--old` the old body of the same sex). A Regular build is in
+  the `FAMILY` of its Superhero pair: it wears the same outfits and
+  starter clothes and owns under the same outfit ids (`Human.outfit_id`),
+  so an outfit bought on one body is worn on the other, and a world's
+  crowd pool named for "m" or "f" is drawn on both bodies of the pair
+  (`Human.random`). Every body is free to every player from the start
+  (Caleb's call): a body is who the player is, not gear, and all four
+  stand on the same capsule and hitbox, so `Human.player_look` never
+  takes a build away; what is earned is what goes on it (outfits, armor
+  paints, thruster trails). A new build needs its body built, its suit baked
+  (`tools/suit_shape`), its body measured (`tools/body_fit`) and a line in
+  `Human.BUILDS`, `BUILD_NAMES`, `OUTFITS`, `STARTER` and `HAIR`. All
+  four are built offline by `tools/human_rig` (see the top of
   `build_rig.gd` for the command): the body cut into the four parts
   (`PartHead`, `PartBody`, `PartLegs`, `PartFeet`) on the game's bone
   names, the pack's hairstyles on the same skeleton, each vertex's rest
