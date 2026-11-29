@@ -84,6 +84,19 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	raid.add_child(cam)
 	cam.current = true
 	cam.fov = 45.0
+	# From the eyes, the game's own first-person camera (its view kick and
+	# all), driven by the film rather than the mouse.
+	var controller: PlayerController = null
+	if view == "eyes":
+		controller = PlayerController.new()
+		controller.setup(p)
+		raid.add_child(controller)
+		await v._settle(5)
+		controller.set_physics_process(false)
+		controller.view_mode = PlayerController.ViewMode.FIRST
+		controller.camera.current = true
+		controller.pitch = -0.1
+		p.cmd.pitch = controller.pitch
 	DirAccess.make_dir_recursive_absolute(out_dir.path_join("melee_hits"))
 	# The presses: [tick, "tap" or "hold"], about 0.6 s apart for the
 	# combo, then a held heavy.
@@ -113,8 +126,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 				var from := p.global_position + back * 2.6 + right * 0.8 + Vector3(0, 1.9, 0)
 				cam.look_at_from_position(from, foe.global_position + Vector3(0, 1.1, 0))
 			_:
-				var eye := p.get_eye_position()
-				cam.look_at_from_position(eye - back * 0.05, foe.global_position + Vector3(0, 1.2, 0))
+				controller.yaw = p.cmd.yaw
+				p.cmd.pitch = controller.pitch
 		# Run with --fixed-fps 60: one drawn frame is one tick.
 		await RenderingServer.frame_post_draw
 		if tick % 2 == 1:

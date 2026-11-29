@@ -1477,8 +1477,28 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 		Sfx.play(impact_voice(other, contact_weight > 0.0), null if actor.is_player else chest,
 				2.0 if contact_weight > 0.0 else 0.0)
 	if actor.is_inside_tree() and outcome == "hit":
-		# A guard's spark is struck where the blades meet (`ActorSkin`).
-		Fx.burst(actor.get_parent(), chest, 0.35 + 0.15 * contact_weight, Color(1.0, 0.45, 0.35))
+		# A cut's streak and sparks where it lands (a guard's spark is
+		# struck where the blades meet, `ActorSkin`).
+		var away := other.global_position - actor.global_position
+		away.y = 0.0
+		Fx.slash(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.55, 0.0) - away.normalized() * 0.3,
+				cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
+
+
+## The way the edge travels through a strike now, in the world: across
+## the body for a side cut (from the swing's side), down for one over the
+## top, straight on for a thrust. View only (`Fx.slash`).
+func cut_along() -> Vector3:
+	var forward := actor.get_aim_dir()
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length() > 0.01 else Vector3.FORWARD
+	if style_now() == "thrust":
+		return forward
+	if attack_dir == Dir.OVERHEAD:
+		return (Vector3.DOWN + forward * 0.35).normalized()
+	var right := forward.cross(Vector3.UP).normalized()
+	# A side cut sweeps from its side across and a little down.
+	return (-right * _side(attack_dir) + Vector3.DOWN * 0.3).normalized()
 
 
 ## What a clean blow on `other` sounds like: "melee_heavy" for a heavy,

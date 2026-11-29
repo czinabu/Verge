@@ -184,7 +184,11 @@ date in the same PR.
   `HITSTOP` (`HEAVY_HITSTOP` times for a heavy, `TWO_HAND_HITSTOP` for a
   two-hander) and the struck body's pose holds with it (`ActorSkin.hold_impact`,
   never your own body); the view kicks the way the blade swung, harder by
-  `contact_weight` (`PlayerController.heavy_kick_gain`).
+  `contact_weight` (`PlayerController.heavy_kick_gain`). A cut that lands
+  flashes a white streak along the way the edge travels
+  (`MeleeWeapon.cut_along`) and throws sparks on through the body
+  (`Fx.slash`, bigger for a heavy), and a blade's hit flinches the body a
+  step harder than a round of the same damage (`Actor._mark_hit`).
 - Hits land on the foe (Caleb's call, the reactive melee pass; DESIGN.md
   "Melee duels"). After a dealt clean hit, `MeleeWeapon._react` shoves the
   foe along the cut, leaning out from the attacker (`Actor.shove`: a push
@@ -226,7 +230,8 @@ date in the same PR.
   rig's own dodge otherwise): swings pass through it (`evade_left`), rounds
   do not, and the weapon waits out `dodge_recover`. What a guarded strike,
   a reel and the feet look like is view only: `ActionPose.bind` (both
-  blades meet at `ActorSkin.bind_point`), `reel`, `footwork`; check with
+  blades meet at `ActorSkin.bind_point`, at the defender's guard, at most
+  `GUARD_OUT` in front of it, with sparks off both blades, `Fx.slash`), `reel`, `footwork`; check with
   `visual_check.tscn -- <dir> --bind-only` (the foe is armed through
   `Loadout.refit`, so its blade has its model). Each technique moves the
   feet its own way (`ActionPose.technique_steps`, [windup, strike, rate]

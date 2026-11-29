@@ -1481,13 +1481,24 @@ func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: Mele
 	ActionPose.of(actor).bind(at)
 	ActionPose.of(target).bind(at)
 	if actor.is_inside_tree():
-		Fx.burst(actor.get_parent(), at, 0.1 if outcome == "block" else 0.16,
-				Color(1.0, 0.85, 0.4) if outcome == "parry" else Color(0.55, 0.75, 1.0))
+		# Sparks off the two blades, thrown back at the striker: blue on a
+		# block or a clash, gold and bigger on a parry.
+		var back := actor.global_position - target.global_position
+		back.y = 0.0
+		Fx.slash(actor.get_parent(), at, blade.cut_along(), back,
+				Color(1.0, 0.85, 0.4) if outcome == "parry" else Color(0.55, 0.75, 1.0),
+				0.0 if outcome == "parry" else -0.5)
 
 
-## Where two fighters' blades meet for a strike from `dir`: half way between
-## them, chest high, out to the side the swing comes from (higher for one
-## over the top), so every guarded strike meets in the same place.
+## How far in front of a defender its guard meets a strike, at most.
+const GUARD_OUT := 0.75
+
+
+## Where two fighters' blades meet for a strike from `dir`: at the
+## defender's guard (half way between them when closer than `GUARD_OUT`
+## twice over), chest high, out to the side the swing comes from (higher
+## for one over the top), so every guarded strike meets in the same place.
+
 static func bind_point(attacker: Actor, defender: Actor, dir: int) -> Vector3:
 	var a := attacker.global_position
 	var b := defender.global_position
@@ -1497,7 +1508,12 @@ static func bind_point(attacker: Actor, defender: Actor, dir: int) -> Vector3:
 	var height := minf(attacker.body_height(), defender.body_height()) * 0.72
 	var side := -MeleeWeapon._side(dir) * 0.22
 	var lift := 0.22 if dir == MeleeWeapon.Dir.OVERHEAD else 0.0
-	return (a + b) * 0.5 + right * side + Vector3(0.0, height + lift, 0.0)
+	# Where the guard is held: in front of the defender, never further out
+	# than half way (two fighters far apart meet at the guard, not in the
+	# air between them, so a stopped swing is seen to reach it).
+	var out := minf(across.length() * 0.5, GUARD_OUT)
+	var meet := b - across.normalized() * out if across.length() > 0.01 else (a + b) * 0.5
+	return meet + right * side + Vector3(0.0, height + lift, 0.0)
 
 
 func _on_landed(impact_speed: float) -> void:

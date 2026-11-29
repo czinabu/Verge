@@ -2058,6 +2058,10 @@ func _mark_hit(info: DamageInfo) -> int:
 		way = posmod(roundi(atan2(from.x, -from.z) / TAU * 32.0), 32)
 	var hard := info.amount / maxf(health.max_health, 1.0)
 	var strength := 0 if hard < 0.1 else (1 if hard < 0.2 else (2 if hard < 0.35 else 3))
+	if info.kind == "melee":
+		# A blade lands with the body behind it: it rocks a step harder
+		# than a round of the same damage (the reactive melee pass).
+		strength = mini(strength + 1, 3)
 	return (((hit_mark >> 10) + 1) % 1024 << 10) | strength << 8 | zone << 5 | way
 
 
