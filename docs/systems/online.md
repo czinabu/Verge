@@ -208,7 +208,18 @@ date in the same PR.
   a portal that goes on, home from a visited base) rides it too
   (`Main._lane_trip`): the lane runs `quick_trip` seconds, then the place is
   built under it. A trip that goes on while the lane runs turns it toward
-  the new place. Outside a trip the lane is neither drawn nor run. One
+  the new place. A world built under the lane is never one long frame: its
+  decoration (a map's `Dressing`, `Look.dressing`) is built a slice a frame
+  while the lane covers the view (`Look.spread_dressing`, each loop calling
+  `await Look.breathe(art)`, `dress_slice_ms` a frame), and the lane runs
+  on, cruising, until it is done (`Main._still_dressing`, at most
+  `dress_wait` seconds, after which the rest is built at once) before it
+  jumps. Every step is awaited in order, so a map's `_art_rng` gives the
+  same decoration either way, and nothing that runs per frame may draw on
+  it (Ashfront's far flashes have their own). Nothing solid goes in a
+  decoration (Meridian's spectacle is solid, so it is built at once).
+  `--arrival-only` (`tests/visual/arrival.gd`) measures it per world.
+  Outside a trip the lane is neither drawn nor run. One
   small line at the foot of the view says what a trip slower than
   `travel_quiet` waits for.
 - A sign-out through a portal to another place (`Portal.goes_on`) settles

@@ -1716,15 +1716,14 @@ func _box(size: Vector3, at: Vector3, material: Material, parent: Node3D = null)
 func _dress() -> void:
 	if not Look.enabled:
 		return
-	var art := Node3D.new()
-	art.name = "Dressing"
-	add_child(art)
-	_dress_ice(art)
-	_dress_huts(art)
-	_dress_warmth(art)
-	_dress_beacons(art)
-	_dress_engine(art)
-	_dress_horizon(art)
+	# Built a slice at a time while the lane between worlds covers the view
+	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
+	var art := Look.dressing(self)
+	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon]:
+		if not await Look.breathe(art):
+			return
+		await step.call(art)
+	Look.dressed(art)
 
 
 ## The frozen river and lake: plates of clear ice over the channel, cracked.
@@ -1966,12 +1965,18 @@ func _dress_engine(art: Node3D) -> void:
 	var walk := HALL_FLOOR + CATWALK_UP
 	var inner := _hall_half(walk + 2.0) - 0.4 - CATWALK_WIDTH
 	for side: float in [-1.0, 1.0]:
+		if not await Look.breathe(art):
+			return
 		_glow_box(art, frame, Vector3(0.3, 0.15, ENGINE_LENGTH - 4.0), Vector3(side * (inner + 0.4), walk - 0.5, 0), strip)
 		_glow_box(art, frame, Vector3(0.3, 0.12, SHAFT_TO_Z - SHAFT_FROM_Z), Vector3(side * (SHAFT_HALF - 0.3),
 				HALL_FLOOR - SHAFT_DEPTH * 0.5 + 3.0, (SHAFT_FROM_Z + SHAFT_TO_Z) * 0.5), strip)
 	for z: float in [-24.0, 0.0, 22.0]:
+		if not await Look.breathe(art):
+			return
 		_lamp_at(art, frame * Vector3(0, 9.0, z), Color(0.45, 0.85, 1.0), 6.0, 36.0)
 	for spot: Vector3 in [Vector3(-12.0, 6.0, -32.0), Vector3(12.0, 6.0, -8.0), Vector3(-12.0, 6.0, 16.0)]:
+		if not await Look.breathe(art):
+			return
 		_lamp_at(art, frame * (spot + Vector3(0, HALL_FLOOR, 0)), Color(1.0, 0.6, 0.3), 4.0, 18.0)
 	# Down the Shaft.
 	var mid := (SHAFT_FROM_Z + SHAFT_TO_Z) * 0.5
@@ -1981,6 +1986,8 @@ func _dress_engine(art: Node3D) -> void:
 	var low := GALLERY_FLOOR
 	_glow_box(art, frame, Vector3(10.0, 0.3, 0.2), Vector3(0, low + GALLERY_UP - 0.2, SHAFT_TO_Z - 0.05), strip)
 	for x: float in [-5.0, 5.0]:
+		if not await Look.breathe(art):
+			return
 		_glow_box(art, frame, Vector3(0.3, GALLERY_UP, 0.2), Vector3(x, low + GALLERY_UP * 0.5, SHAFT_TO_Z - 0.05), strip)
 	_dress_galleries(art, frame, strip, amber)
 	_dress_descent(art, frame, strip, amber)
@@ -2479,9 +2486,12 @@ func _dress_horizon(art: Node3D) -> void:
 	recipe["rim"] = FAR_RIM
 	var land := PlanetTerrain.new(recipe, LAYOUT_SEED)
 	var half := terrain.extent() * 0.5
-	art.add_child(Planet.horizon(planet, land, half))
+	var ring := await Planet.horizon(planet, land, half, 0.0, Callable(), art)
+	if ring == null:
+		return
+	art.add_child(ring)
 	var height_of := func(x: float, z: float) -> float:
 		return terrain.height_at(x, z) if maxf(absf(x), absf(z)) < half else land.height_at(x, z)
 	var clear := func(x: float, z: float) -> bool:
 		return absf(x - centre(z)) - half_width(z) > RIM_TO + PROPS_PAST_RIM
-	PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear)
+	await PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear, true)

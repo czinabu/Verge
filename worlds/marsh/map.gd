@@ -695,12 +695,14 @@ func _box(size: Vector3, at: Vector3, material: Material, parent: Node3D = null)
 func _dress() -> void:
 	if not Look.enabled:
 		return
-	var art := Node3D.new()
-	art.name = "Dressing"
-	add_child(art)
-	_dress_water(art)
-	_dress_stalks(art)
-	_dress_horizon(art)
+	# Built a slice at a time while the lane between worlds covers the view
+	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
+	var art := Look.dressing(self)
+	for step: Callable in [_dress_water, _dress_stalks, _dress_horizon]:
+		if not await Look.breathe(art):
+			return
+		await step.call(art)
+	Look.dressed(art)
 
 
 ## The black water: one dark, glossy sheet at the waterline over the whole
@@ -779,11 +781,17 @@ func _dress_stalks(art: Node3D) -> void:
 	var gills := SurfaceTool.new()
 	gills.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for stalk: Dictionary in _stalks:
+		if not await Look.breathe(art):
+			return
 		_fungus(flesh, gills, stalk)
 	for body: StaticBody3D in _stalk_bodies:
+		if not await Look.breathe(art):
+			return
 		for child in body.get_children():
 			if child is MeshInstance3D:
 				child.visible = false
+	if not await Look.breathe(art):
+		return
 	var shader := load("res://assets/shaders/fungus.gdshader") as Shader
 	var flesh_mat := ShaderMaterial.new()
 	flesh_mat.shader = shader
@@ -800,13 +808,27 @@ func _dress_stalks(art: Node3D) -> void:
 	node.name = "Fungus"
 	node.mesh = mesh
 	art.add_child(node)
+	if not await Look.breathe(art):
+		return
 	_dress_gill_lights(art)
+	if not await Look.breathe(art):
+		return
 	_dress_glowcaps(art)
+	if not await Look.breathe(art):
+		return
 	_dress_moss(art)
+	if not await Look.breathe(art):
+		return
 	_dress_reeds(art)
+	if not await Look.breathe(art):
+		return
 	_dress_hives(art)
-	Flora.build_floor(self, art, LAYOUT_SEED + 23)
-	_rootway_views = Rootway.dress(art, LAYOUT_SEED + 31, ground_height)
+	if not await Look.breathe(art):
+		return
+	await Flora.build_floor(self, art, LAYOUT_SEED + 23)
+	if not await Look.breathe(art):
+		return
+	_rootway_views = await Rootway.dress(art, LAYOUT_SEED + 31, ground_height)
 
 
 const FUNGUS_SIDES := 14
@@ -1153,11 +1175,14 @@ func _dress_horizon(art: Node3D) -> void:
 	recipe["rim"] = FAR_RIM
 	var land := PlanetTerrain.new(recipe, LAYOUT_SEED)
 	var half := terrain.extent() * 0.5
-	art.add_child(Planet.horizon(planet, land, half))
+	var ring := await Planet.horizon(planet, land, half, 0.0, Callable(), art)
+	if ring == null:
+		return
+	art.add_child(ring)
 	var height_of := func(x: float, z: float) -> float:
 		return terrain.height_at(x, z) if maxf(absf(x), absf(z)) < half else land.height_at(x, z)
 	var clear := func(x: float, z: float) -> bool:
 		return maxf(absf(x), absf(z)) > BASIN + 8.0
-	PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear)
+	await PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear, true)
 	# The giants far off in the haze (Caleb's call: scale).
 	_giants = Flora.build_giants(self, art, height_of, LAYOUT_SEED + 21, (planet.sky.get("horizon_color", Color.GRAY) as Color).lerp(planet.calm.get("fog_color", Color.GRAY) as Color, 0.5))

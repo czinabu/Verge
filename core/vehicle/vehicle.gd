@@ -135,6 +135,28 @@ var knock_decay := 3.0
 var bump_min := 1.0
 ## Tonnes a person on foot counts for when a vehicle runs into them.
 var person_weight := 0.09
+
+# Crash damage (`_hurt_aboard`, `_run_down`), through `Combat.deal` like any
+# hit, so a world's rules (a race, a safe zone) can refuse it, and only out
+# in a world (`Raid.of`), never the home base. Everyone aboard is hurt by
+# how hard their own vehicle's motion was jolted past `crash_hurt_from`;
+# a vehicle that rams another names its rider as the one who hurt the
+# riders it hit (the one rammed hurts nobody). A person on foot run into
+# is hurt by the closing speed past `run_down_from`, by whoever rides the
+# vehicle, and knocked down from `run_down_knock`.
+## Jolt (m/s) a crash must pass to hurt those aboard, and damage per m/s past it.
+var crash_hurt_from := 12.0
+var crash_damage := 2.0
+## Closing speed (m/s) a vehicle must pass to hurt a person it runs into,
+## damage per m/s past it, and the speed that knocks them down too.
+var run_down_from := 5.0
+var run_down_damage := 4.0
+var run_down_knock := 9.0
+var run_down_knock_time := 1.2
+## Physics ticks before the same body can be hurt by this vehicle again
+## (a contact lasts several ticks).
+var hurt_cooldown_ticks := 30
+var _hurt_at := {}
 ## Turn rate in radians per second at a standstill. A walker turns on the
 ## spot; wheels cannot (0).
 var pivot_turn := 0.0
@@ -210,6 +232,22 @@ var _boost_left := 0.0
 var _world: WorldDef
 ## Seconds to the next puff of tyre smoke or spray (view only).
 var _puff_wait := 0.0
+
+# Crash feel (view only, `_feel_crash`, on every machine): a hit is read from
+# how the vehicle's motion jumps (`moving_velocity`, which a client keeps
+# for every vehicle from the server's state, so a crash across the street
+# is seen and heard too), never from the simulation's own bump. A jump of
+# `crash_from` m/s or more in one frame is a crash, full strength at
+# `crash_full`: a metal crunch, sparks where it hit, and for the rider a
+# jolt of the view (`PlayerController`, by `crash_count`).
+var crash_from := 4.0
+var crash_full := 14.0
+## Crashes felt so far, and how hard the last one was (0 to 1).
+var crash_count := 0
+var crash_strength := 0.0
+## Which way the last crash threw it (flat, unit): the blow came from the other side.
+var crash_dir := Vector3.ZERO
+var _felt_moving := Vector3.INF
 
 # Seats for passengers (`passenger_seat`). Each seat's anchors work like the
 # rider's (`seat_offset`, `seat_point`, `grip_points`, `peg_points`,
@@ -627,6 +665,7 @@ func _process(delta: float) -> void:
 	if _at_rest():
 		return
 	_puff_slide(delta)
+	_feel_crash()
 	_pose_model(delta)
 
 
@@ -679,6 +718,33 @@ func _puff_slide(delta: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		var at := global_position + Basis(Vector3.UP, heading) * Vector3(side * body_size.x * 0.4, 0.15, back)
 		Fx.puff(get_parent(), at, 0.35 + absf(slip) * 0.5, color)
+
+
+## A crash, read from the motion jumping between frames (see `crash_from`).
+func _feel_crash() -> void:
+	var now := moving_velocity()
+	var was := _felt_moving
+	_felt_moving = now
+	if was == Vector3.INF or floats:
+		return
+	var change := now - was
+	var hit := change.length()
+	if hit < crash_from:
+		return
+	crash_strength = clampf((hit - crash_from) / maxf(crash_full - crash_from, 0.1), 0.0, 1.0)
+	crash_dir = change / hit
+	crash_count += 1
+	if not is_inside_tree():
+		return
+	# Where it hit: the side the blow came from, at the body's middle height.
+	var half := Vector3(body_size.x * 0.5, 0.0, body_size.z * 0.5) if model != "bike" and model != "hoverbike" \
+			else Vector3(0.35, 0.0, 1.0)
+	var local := Basis(Vector3.UP, heading).inverse() * -crash_dir
+	var at := global_position + Basis(Vector3.UP, heading) * Vector3(local.x * half.x, 0.55, local.z * half.z)
+	Sfx.play("impact_metal", at, lerpf(-6.0, 4.0, crash_strength), 70.0)
+	if crash_strength > 0.4:
+		Sfx.play("slam", at, lerpf(-10.0, 0.0, crash_strength), 70.0)
+	Fx.sparks(get_parent(), at, crash_dir, 6 + int(crash_strength * 12.0))
 
 
 ## A hover bobs gently on its cushion and its thrusters burn brighter with
@@ -1126,6 +1192,7 @@ func _collide(moving: Vector3, on_floor: bool, delta: float) -> void:
 	drift_charge = 0.0
 	_boost_left = 0.0
 	_take(after, after - moving, wall_at)
+	_hurt_aboard((after - moving).length(), null, wall_at)
 
 
 ## Drives over a lip under `step_height`: up, on by this tick's move, and
@@ -1170,6 +1237,58 @@ func _bump_body(other: Node, n: Vector3, at: Vector3, moving: Vector3) -> void:
 	if closing >= bump_min:
 		drift_charge = 0.0
 		_boost_left = 0.0
+	if not is_vehicle:
+		_run_down(other as Actor, closing, at)
+		return
+	# Whoever drove into the other is the one who hurt it.
+	var i_rammed := -moving.dot(n) >= theirs.dot(n)
+	var their_rider: Node = other.get("rider")
+	_hurt_aboard(change.length(), null if i_rammed else their_rider, at)
+	if Combat.authoritative or local_only:
+		other.call("_hurt_aboard", push / their_w, rider if i_rammed else null, at)
+
+
+## Everyone aboard takes a crash's jolt (m/s change of this vehicle's
+## motion) past `crash_hurt_from`, as kind "crash" from `source` (the rider
+## who rammed it, or nobody).
+func _hurt_aboard(jolt: float, source: Node, at: Vector3) -> void:
+	var amount := (jolt - crash_hurt_from) * crash_damage
+	if amount <= 0.0 or not Combat.authoritative or Raid.of(self) == null:
+		return
+	if source != null and not is_instance_valid(source):
+		source = null
+	var aboard: Array = [rider]
+	aboard.append_array(passengers)
+	for one in aboard:
+		if one == null or not is_instance_valid(one) or not _hurt_ready(one):
+			continue
+		var info := DamageInfo.make(amount, source, "crash", at)
+		Combat.deal(one, info)
+
+
+## A person on foot run into at `closing` m/s: hurt past `run_down_from` by
+## whoever rides this (kind "rammed"), and knocked down past `run_down_knock`.
+func _run_down(person: Actor, closing: float, at: Vector3) -> void:
+	if person == null or not is_instance_valid(person) or person.is_dead or closing < run_down_from \
+			or not Combat.authoritative or Raid.of(self) == null or not _hurt_ready(person):
+		return
+	var driver: Node = rider if rider != null and is_instance_valid(rider) else null
+	var hurt := Combat.deal(person, DamageInfo.make((closing - run_down_from) * run_down_damage, driver, "rammed", at))
+	if hurt and closing >= run_down_knock and not person.is_dead:
+		person.knock_down(run_down_knock_time)
+
+
+## True once per `hurt_cooldown_ticks` for each body: a crash's contact
+## lasts several ticks and hurts once.
+func _hurt_ready(body: Node) -> bool:
+	var now := Engine.get_physics_frames()
+	var id := body.get_instance_id()
+	if now - int(_hurt_at.get(id, -1000000)) < hurt_cooldown_ticks:
+		return false
+	if _hurt_at.size() > 32:
+		_hurt_at.clear()
+	_hurt_at[id] = now
+	return true
 
 
 ## Takes a bump from another vehicle: `change` to its flat velocity at the

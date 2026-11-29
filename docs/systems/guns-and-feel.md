@@ -177,6 +177,19 @@ date in the same PR.
   down for plates breaking, and for a kill a deep sub thud with a rising
   two-pip confirm, a whole tone higher for each kill of a streak up to the
   fourth (`PlayerController.streak_pitch`, `Sfx.play`'s `pitch`).
+- Ammo is read on the gun itself (`Hud.AmmoScreen`, hung on the gun's
+  visual as `Hud.AMMO_COUNTER`): a small slab of dark glass in a thin
+  cyan frame with cut corners beside the top left of the receiver, between
+  the grip and the sight, tipped up toward the eye. It is sized and placed
+  from the gun as drawn (`ActionPose.model_box` and `sight_local`,
+  refitted once the model is on; its meshes carry the "readout" meta so
+  they never count in the gun's bounds), the rounds in the magazine large
+  and the reserve small, over a bar that empties with the magazine: cyan,
+  amber in the last quarter, red empty, an amber RELOAD with the bar
+  refilling, in the crosshair's palette. It fades out as the gun comes up
+  (`Gun.aim_in`), the same in both views, so it is never in the sight
+  picture (Caleb's call: it stood on top of the gun and got in the way).
+  Check by eye with `visual_check.tscn -- <dir> --ammo_screen-only`.
 - The crosshair (`core/ui/crosshair.gd`, on `Hud` and the base's HUD) is
   the same in first and third person (Caleb's call), in the systems palette
   (cyan `#4DD9FF`, amber `#FF9E38` for key marks only, red `#FF4A3A` for

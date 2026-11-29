@@ -167,9 +167,17 @@ static func build_floor(map: Node3D, art: Node3D, seed: int) -> Array[MultiMeshI
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var out: Array[MultiMeshInstance3D] = []
+	if not await Look.breathe(art):
+		return out
 	out.append(_plant(art, "Ferns", _fern_mesh(), _scatter(map, rng, FERNS, 4, 0.25, Vector2(0.7, 1.5)), false))
+	if not await Look.breathe(art):
+		return out
 	out.append(_plant(art, "Spires", _spire_mesh(), _scatter(map, rng, SPIRES, 2, 1.2, Vector2(0.6, 2.0)), true))
+	if not await Look.breathe(art):
+		return out
 	out.append(_plant(art, "Fronds", _frond_mesh(), _scatter(map, rng, FRONDS, 3, 0.3, Vector2(0.6, 1.4)), false))
+	if not await Look.breathe(art):
+		return out
 	out.append(_plant(art, "Trumpets", _trumpet_mesh(), _scatter(map, rng, TRUMPETS, 3, 0.8, Vector2(1.0, 2.8)), false))
 	return out
 
