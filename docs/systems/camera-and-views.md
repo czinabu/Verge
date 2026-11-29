@@ -121,7 +121,9 @@ date in the same PR.
   off hand takes the "ForeGrip" (or cups a sidearm), sliding back along
   the gun where the arm cannot reach. A sight out of the gun arm's reach
   comes back toward the eye (`ActionPose.relief_now`, which first person
-  follows). Both wrists turn as the `aim_gun` clip holds the gun, turned
+  follows; behind plain iron sights the first-person eye stays at least
+  `PlayerController.iron_eye_min` back, so the rear notch is seen round
+  the front post instead of cut by the near plane). Both wrists turn as the `aim_gun` clip holds the gun, turned
   with the aim (`WeaponArm._turn_to_aim`), so neither twists round it, and
   the shoulders take a stance (`ActionPose.ads_stance`: a long gun bladed,
   a sidearm squared up). Bone poses are only final inside the skeleton's

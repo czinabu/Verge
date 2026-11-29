@@ -10,7 +10,8 @@ extends RefCounted
 ## every other frame is saved too, under `gun_stances/<gun>/<view>/`.
 ## `guns=` picks the guns (default: a rifle, a sidearm, a marksman rifle,
 ## the Storm Cannon and the Helion), `moves=` the moves by label with `_`
-## for spaces (`moves=strafe_left,sights_strafe`), `views=` the views.
+## for spaces (`moves=strafe_left,sights_strafe`), `views=` the views
+## (`front`, square in front on the chest, is there too, not by default).
 
 const GUNS := ["rifle_carbine", "pistol_service", "dmr_longshot", "power_storm_cannon", "power_helion"]
 const VIEWS := ["side", "third", "first"]
@@ -92,8 +93,8 @@ static func _film(v: Node, out_dir: String, id: String, view: String, gif: bool,
 	var cam := Camera3D.new()
 	cam.fov = 45.0
 	raid.add_child(cam)
-	cam.current = view == "side"
-	controller.camera.current = view != "side"
+	cam.current = view in ["side", "front"]
+	controller.camera.current = not cam.current
 	var frames_dir := out_dir.path_join("gun_stances/%s/%s" % [id, view])
 	if gif:
 		DirAccess.make_dir_recursive_absolute(frames_dir)
@@ -120,7 +121,9 @@ static func _film(v: Node, out_dir: String, id: String, view: String, gif: bool,
 			if move[3]:
 				gun.ammo_in_mag = maxi(gun.ammo_in_mag, 5)
 			var at := p.global_position + Vector3(0, 1.2 - 0.35 * p.crouch, 0)
-			cam.global_position = at + p.global_basis * Vector3(1.3, 0.15, -1.6)
+			# From three-quarters ahead on the gun side, or square in front
+			# and close on the chest ("front", not in the default sheet).
+			cam.global_position = at + p.global_basis * (Vector3(0.0, 0.1, -1.5) if view == "front" else Vector3(1.3, 0.15, -1.6))
 			cam.look_at(at)
 			await v.get_tree().process_frame
 			var dt := v.get_process_delta_time()

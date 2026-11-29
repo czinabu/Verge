@@ -87,7 +87,24 @@ date in the same PR.
   carried low there too (`carry_low_braced`); a heavy weapon (`heavy_tags`, the power weapons) is carried level
   across the hips and never thrown up to port (`carry_low_heavy`,
   `carry_port_heavy`). A gun held on a vehicle keeps the clip's wrist
-  averaged over a stride.
+  averaged over a stride. Out of a fight (moving or stood, not aiming or
+  shooting) a long gun is carried at a relaxed low ready across the
+  chest (Caleb's call, the reference he gave): the stock in front of the
+  gun shoulder, never through it, the muzzle angled down toward the off
+  hip, both hands on it, elbows out (`carry_low_long`,
+  `carry_low_long_turn`, which pitch, yaw and roll it across the body);
+  a sidearm is held low in both hands (`carry_low_sidearm`). The carry
+  sits far enough out and up that some of the gun still shows at the
+  foot of the first-person view (`gun_hold_tests.gd`). The arms stay off
+  the body: with a gun out the elbows are pushed out and down
+  (`WeaponArm.gun_elbow`, `ads_off_elbow`) and the trunk keep-clear
+  turns the arms out of the chest (`_swivel_clear`). The hands stay put
+  on the gun in every direction of travel: where the off hand cannot
+  reach the fore end, it slides back along the gun only as far as it
+  must and holds that spot, easing back slowly (`_off_slide`,
+  `off_slide_return`), and when even the slide is not enough the gun is
+  drawn in toward the off shoulder (`_reach_pull`, `reach_pull_gain`,
+  `reach_pull_limit`) instead of the hand stroking along it.
   `_check_hip_after_aim_tap` measures the steadiness, and
   `gun_hold_tests.gd` the off hand on the gun, the gun on the aim and the
   gun in the first-person frame through every way of moving.

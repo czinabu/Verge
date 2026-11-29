@@ -524,7 +524,7 @@ var hip_pitch := Vector2(-0.8, 0.7)
 var hip_stance_share := 0.8
 ## The share of the aiming stance a long gun carried at a low ready blades
 ## the body by, so the off hand reaches the fore end.
-var carry_stance_share := 0.6
+var carry_stance_share := 0.15
 ## Inspecting what is in the hand (`ActorCommand.inspect`, the inspect key):
 ## the hand brings it in closer, a little up and toward the middle of the
 ## body, and turns it through `INSPECT_TURNS` so each side shows, then it
@@ -573,12 +573,18 @@ const INSPECT_TURNS := [
 ## (on the new body the chest-set carries hung half a metre under the eyes
 ## and out of view), and from the shoulders, so both arms reach it however
 ## far a run or a crouch puts the head forward.
-var carry_low_long := Vector3(0.1, -0.34, -0.24)
-var carry_low_long_turn := Vector3(-0.25, 0.12, 0.05)
+## A long gun's carry is angled across the front of the chest (Caleb's
+## pick, after the relaxed carry of well-liked shooters): the grip in front
+## of the gun side of the chest, the stock up by the gun shoulder but out in
+## front of it, the muzzle down toward the off hip, both hands on it and
+## the elbows out. Square to the way the body faces, so it never runs back
+## into the shoulder.
+var carry_low_long := Vector3(0.08, -0.38, -0.44)
+var carry_low_long_turn := Vector3(-0.4, 0.7, 0.35)
 var carry_port_long := Vector3(0.13, -0.4, -0.42)
 var carry_port_long_turn := Vector3(0.75, 1.0, 0.6)
-var carry_low_sidearm := Vector3(0.03, -0.31, -0.28)
-var carry_low_sidearm_turn := Vector3(-0.2, 0.1, 0.0)
+var carry_low_sidearm := Vector3(0.0, -0.36, -0.4)
+var carry_low_sidearm_turn := Vector3(-0.45, 0.4, 0.2)
 var carry_port_sidearm := Vector3(0.16, -0.3, -0.4)
 var carry_port_sidearm_turn := Vector3(-0.6, 0.15, 0.15)
 ## A heavy weapon (`heavy_tags`) is too heavy to throw across the chest at
@@ -588,8 +594,8 @@ var heavy_tags: Array[String] = ["power"]
 ## Standing at ease out of a fight the gun is held at the low ready too,
 ## in both hands (`WeaponArm`), this much lower and further tipped down
 ## than on the move (`at_ease`), out of the view and off the body.
-var carry_rest := Vector3(0.0, -0.1, 0.03)
-var carry_rest_turn := Vector3(-0.25, 0.0, 0.0)
+var carry_rest := Vector3(0.0, -0.04, 0.02)
+var carry_rest_turn := Vector3(-0.1, 0.0, 0.0)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
