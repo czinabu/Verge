@@ -271,6 +271,8 @@ static func run(t: Node) -> void:
 	main._on_sign_out_requested()
 	main.raid.state_for(reborn).sign_out_left = 0.1
 	await t.frames(90)
+	# Trips ride the lane between worlds (`Main._lane_trip`) before the place is built.
+	await t._wait_until(func() -> bool: return main.raid == null and main.base != null and not main.hub.visible, 120)
 	t.check(main.raid == null and main.base != null and not main.hub.visible,
 			"a finished sign-out takes you home to your base")
 	main.start_raid("ashfront")
@@ -278,7 +280,7 @@ static func run(t: Node) -> void:
 	main.raid.player.kill("test")
 	await t.frames(5)
 	main._on_sign_out_requested()
-	await t.frames(2)
+	await t._wait_until(func() -> bool: return main.raid == null and main.base != null, 120)
 	t.check(main.raid == null and main.base != null, "L while down takes you home")
 	main.queue_free()
 	await t.frames(2)

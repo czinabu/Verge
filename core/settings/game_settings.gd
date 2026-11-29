@@ -101,6 +101,10 @@ const WAR_SCENERY := [
 	["Thinned", 0.6],
 	["Light", 0.35],
 ]
+## The crosshair's palettes (`Crosshair.PALETTES`, same order): the game's
+## own, and one that keeps enemies and key marks apart for red-green colour
+## blindness.
+const CROSSHAIR_COLORS := [["Standard"], ["Colour-blind friendly"]]
 const GRAPHICS_HIGH := 0
 const GRAPHICS_MEDIUM := 1
 const GRAPHICS_LOW := 2
@@ -165,6 +169,16 @@ const SCHEMA := [
 			"step": 0.05, "format": "percent"},
 	{"key": "show_nameplates", "tab": "view", "section": "CAMERA", "kind": "toggle",
 			"label": "Names over other players", "default": true},
+	{"key": "crosshair_size", "tab": "view", "section": "CROSSHAIR", "kind": "slider",
+			"label": "Crosshair size", "default": 1.0, "range": Vector2(0.6, 1.6), "step": 0.05,
+			"format": "percent"},
+	{"key": "crosshair_opacity", "tab": "view", "section": "CROSSHAIR", "kind": "slider",
+			"label": "Crosshair opacity", "default": 1.0, "range": Vector2(0.3, 1.0), "step": 0.05,
+			"format": "percent"},
+	{"key": "crosshair_dot_only", "tab": "view", "section": "CROSSHAIR", "kind": "toggle",
+			"label": "Crosshair: centre dot only", "default": false},
+	{"key": "crosshair_colors", "tab": "view", "section": "CROSSHAIR", "kind": "choice",
+			"label": "Crosshair colours", "default": 0, "choices": CROSSHAIR_COLORS},
 	{"key": "master_volume", "tab": "system", "kind": "slider", "label": "Volume", "default": 0.8,
 			"range": Vector2(0.0, 1.0), "step": 0.05, "format": "percent"},
 	{"key": "music_volume", "tab": "system", "kind": "slider", "label": "Music", "default": 0.8,
@@ -190,6 +204,20 @@ static var mouse_sensitivity: float:
 static var invert_y: bool:
 	get: return _values["invert_y"]
 	set(v): _values["invert_y"] = v
+## The crosshair (`core/ui/crosshair.gd`): its shapes' size (never the
+## spread's gap), opacity, the centre dot alone, and its palette.
+static var crosshair_size: float:
+	get: return _values["crosshair_size"]
+	set(v): _values["crosshair_size"] = v
+static var crosshair_opacity: float:
+	get: return _values["crosshair_opacity"]
+	set(v): _values["crosshair_opacity"] = v
+static var crosshair_dot_only: bool:
+	get: return _values["crosshair_dot_only"]
+	set(v): _values["crosshair_dot_only"] = v
+static var crosshair_colors: int:
+	get: return _values["crosshair_colors"]
+	set(v): _values["crosshair_colors"] = v
 ## Field of view in first person, and in third person. Each applies only while
 ## that view is active. (The first-person one keeps the old saved key.)
 static var field_of_view: float:

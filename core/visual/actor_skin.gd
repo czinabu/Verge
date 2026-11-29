@@ -1646,8 +1646,16 @@ func _update_switch(delta: float) -> void:
 	# hanging in the air where the hands were. Shooting or aiming draws it.
 	if flies_stowed() or phone_up() or toy_up():
 		active = null
-	if _in_hand != null and (not is_instance_valid(_in_hand) or not _in_hand in actor.weapons):
+	# A freed weapon compares equal to null, so `_in_hand != null` cannot
+	# guard this: a heavy banked from the saddle was freed in the hand and the
+	# riding pose then cast it (Caleb's crash depositing on the Dune Sea).
+	if not is_instance_valid(_in_hand) or not _in_hand in actor.weapons:
 		_in_hand = null
+	if not is_instance_valid(_plan_for) or not _plan_for in actor.weapons:
+		_plan_for = null
+	for i in range(_plan.size() - 1, -1, -1):
+		if not is_instance_valid(_plan[i]) or not _plan[i] in actor.weapons:
+			_plan.remove_at(i)
 	_moving = null
 	_moving_weight = 0.0
 	var instant := arm == null or actor.is_dead or _skeleton == null
