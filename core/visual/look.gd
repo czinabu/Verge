@@ -2406,22 +2406,92 @@ func _power_model(gun: Gun) -> Node3D:
 		_power_box(holder, Vector3(0.065, 0.03, 0.12), Vector3(0, 0.04, 0.16), shell)
 		_power_grip(holder, Vector3(0.05, 0.14, 0.07), Vector3(0, -0.13, 0.08), body, Vector3(0, -0.045, -0.3))
 	else:
-		# Storm Cannon: a ring of barrels round a lit core, clamped by
-		# ceramic collars, a motor housing behind and a cell on its side.
-		_power_box(holder, Vector3(0.16, 0.16, 0.36), Vector3(0, 0, 0.0), body)
-		_power_box(holder, Vector3(0.17, 0.08, 0.3), Vector3(0, 0.05, 0.02), shell)
-		for i in 6:
-			var a := TAU * i / 6.0
-			_power_cyl(holder, 0.022, 0.7, Vector3(cos(a) * 0.065, sin(a) * 0.065, -0.5), trim)
-		_power_cyl(holder, 0.03, 0.72, Vector3(0, 0, -0.5), lit)
-		_power_cyl(holder, 0.11, 0.05, Vector3(0, 0, -0.25), lit)
-		_power_cyl(holder, 0.105, 0.04, Vector3(0, 0, -0.55), shell)
-		_power_cyl(holder, 0.1, 0.03, Vector3(0, 0, -0.84), body)
-		_power_box(holder, Vector3(0.18, 0.06, 0.2), Vector3(0, 0.12, 0.05), trim)
-		_power_box(holder, Vector3(0.06, 0.12, 0.16), Vector3(0.11, -0.02, 0.0), body)
-		_power_box(holder, Vector3(0.006, 0.08, 0.12), Vector3(0.143, -0.02, 0.0), lit)
-		_power_grip(holder, Vector3(0.05, 0.14, 0.07), Vector3(0, -0.14, 0.1), body, Vector3(0, -0.085, -0.12))
+		_minigun(holder, body, shell, trim, lit)
 	return holder
+
+
+## The Storm Cannon, a rotary gun after Caleb's references: a motor
+## housing with a cluster of six barrels in front that spins on its own
+## (the "Barrels" node, turned by `ActorSkin._update_barrels` from
+## `Gun.spin_fraction`), clamped by collars, a D-shaped spade grip at the
+## back for the gun hand, a carry handle across the top for the off hand
+## and an ammo drum feeding it from the right. Held braced at the hip
+## (`ActionPose.shoulders_never`). Still pieces are merged one mesh per
+## material, the spinning ones under their own node the same way.
+func _minigun(holder: Node3D, body: Material, shell: Material, trim: Material, lit: Material) -> void:
+	var barrel := _power_mat(Color(0.17, 0.18, 0.2), 0.85, 0.32)
+	# The motor housing and its fairing.
+	_power_cyl(holder, 0.09, 0.3, Vector3(0, 0, 0.04), body)
+	_power_box(holder, Vector3(0.15, 0.05, 0.26), Vector3(0, 0.075, 0.04), shell)
+	_power_cyl(holder, 0.072, 0.04, Vector3(0, 0, 0.2), trim)
+	_power_cyl(holder, 0.094, 0.022, Vector3(0, 0, -0.075), lit)
+	_power_cyl(holder, 0.1, 0.05, Vector3(0, 0, -0.13), trim)
+	# The spade grip: a post raked like a pistol grip, closed top and bottom
+	# into a D by two arms off the back of the housing, a lit trigger on it.
+	var post := _power_box(holder, Vector3(0.042, 0.14, 0.05), Vector3(0, 0.05, 0.34), body)
+	post.rotation.x = -0.25
+	_power_box(holder, Vector3(0.036, 0.03, 0.16), Vector3(0, 0.125, 0.27), body)
+	_power_box(holder, Vector3(0.036, 0.024, 0.14), Vector3(0, -0.025, 0.27), trim)
+	_power_box(holder, Vector3(0.016, 0.022, 0.014), Vector3(0, 0.085, 0.31), lit)
+	# The carry handle across the top, over the front of the housing.
+	for side: float in [-1.0, 1.0]:
+		_power_box(holder, Vector3(0.022, 0.1, 0.032), Vector3(0.068 * side, 0.14, 0.14), body)
+	var bar := _power_cyl(holder, 0.015, 0.16, Vector3(0, 0.19, 0.14), trim)
+	bar.rotation = Vector3(0, 0, PI / 2.0)
+	var wrap := _power_cyl(holder, 0.019, 0.1, Vector3(0, 0.19, 0.14), shell)
+	wrap.rotation = Vector3(0, 0, PI / 2.0)
+	# The drum on the right and the chute it feeds the housing through.
+	var drum := _power_cyl(holder, 0.1, 0.09, Vector3(0.155, -0.07, 0.07), body)
+	drum.rotation = Vector3(0, 0, PI / 2.0)
+	for x: float in [0.105, 0.205]:
+		var rim := _power_cyl(holder, 0.104, 0.012, Vector3(x, -0.07, 0.07), trim)
+		rim.rotation = Vector3(0, 0, PI / 2.0)
+	var cover := _power_cyl(holder, 0.08, 0.006, Vector3(0.21, -0.07, 0.07), shell)
+	cover.rotation = Vector3(0, 0, PI / 2.0)
+	var window := _power_cyl(holder, 0.035, 0.006, Vector3(0.215, -0.07, 0.07), lit)
+	window.rotation = Vector3(0, 0, PI / 2.0)
+	_power_box(holder, Vector3(0.05, 0.06, 0.12), Vector3(0.095, 0.0, -0.01), trim)
+	# The barrels: six round a lit spindle, clamped by collars, each with a
+	# lit bore. One collar carries a lit notch, so the spin reads up close.
+	var spin := Node3D.new()
+	spin.name = "Barrels"
+	holder.add_child(spin)
+	for i in 6:
+		var a := TAU * i / 6.0
+		var at := Vector3(cos(a) * 0.058, sin(a) * 0.058, 0.0)
+		_power_cyl(spin, 0.016, 0.62, at + Vector3(0, 0, -0.46), barrel)
+		_power_cyl(spin, 0.009, 0.01, at + Vector3(0, 0, -0.772), lit)
+	_power_cyl(spin, 0.02, 0.62, Vector3(0, 0, -0.46), lit)
+	for z: float in [-0.3, -0.56]:
+		_power_cyl(spin, 0.084, 0.03, Vector3(0, 0, z), body)
+	_power_cyl(spin, 0.082, 0.026, Vector3(0, 0, -0.74), shell)
+	_power_box(spin, Vector3(0.024, 0.012, 0.034), Vector3(0, 0.086, -0.3), lit)
+	_power_box(spin, Vector3(0.024, 0.012, 0.03), Vector3(0, 0.084, -0.74), lit)
+	# Where the hands go and where shots leave. The gun hand closes on the
+	# top of the spade grip; the off hand comes down over the carry handle,
+	# palm on the bar and fingers curled over its front (`WeaponArm`
+	# reads "fingers" and "palm", in the gun's space, from the marker).
+	var hold := Marker3D.new()
+	hold.name = "Grip"
+	hold.position = Vector3(0, 0.08, 0.335)
+	hold.set_meta("up", Vector3(0.0, cos(0.25), -sin(0.25)))
+	holder.add_child(hold)
+	var trigger := Marker3D.new()
+	trigger.name = "Trigger"
+	trigger.position = Vector3(0, 0.08, 0.305)
+	holder.add_child(trigger)
+	var fore := Marker3D.new()
+	fore.name = "ForeGrip"
+	fore.position = Vector3(0, 0.19, 0.14)
+	fore.set_meta("fingers", Vector3(0.3, -0.35, -1.0))
+	fore.set_meta("palm", Vector3(0.0, -1.0, 0.0))
+	holder.add_child(fore)
+	var muzzle := Marker3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = Vector3(0, 0, -0.78)
+	holder.add_child(muzzle)
+	merge_pieces(holder)
+	merge_pieces(spin)
 
 
 ## A power weapon's hand grip, a box hanging under it, and the "Grip" and

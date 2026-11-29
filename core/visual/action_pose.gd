@@ -518,8 +518,9 @@ var hip_from_eyes_long := Vector3(0.1, -0.32, -0.12)
 var hip_from_eyes_sidearm := Vector3(0.0, -0.23, -0.17)
 ## A gun too heavy for the shoulder (`shoulders_never`, a spinning cannon)
 ## is braced low at the hips instead, the way a heavy gunner hangs it from
-## a sling, the off hand on its fore grip.
-var hip_from_eyes_braced := Vector3(0.12, -0.52, -0.24)
+## a sling: the gun hand on its rear grip at the side of the hip, close in,
+## the off hand over the carry handle on top.
+var hip_from_eyes_braced := Vector3(0.1, -0.46, 0.0)
 var hip_pitch := Vector2(-0.8, 0.7)
 var hip_stance_share := 0.8
 ## The share of the aiming stance a long gun carried at a low ready blades
@@ -593,7 +594,7 @@ var carry_rest_turn := Vector3(-0.25, 0.0, 0.0)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
-var carry_low_braced := Vector3(0.12, -0.42, -0.18)
+var carry_low_braced := Vector3(0.1, -0.48, 0.0)
 var carry_port_heavy := Vector3(0.1, -0.35, -0.2)
 var carry_port_heavy_turn := Vector3(-0.15, 0.2, 0.1)
 ## How much the off hand holds the gun in each carry: both hands at a low

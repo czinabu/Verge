@@ -736,6 +736,9 @@ func muzzle_point(fallback: Vector3) -> Vector3:
 	if drawn is Node3D and is_instance_valid(drawn) and (drawn as Node3D).is_inside_tree():
 		return (drawn as Node3D).global_position
 	var marker := visual.get_node_or_null("Muzzle") as Node3D if visual != null else null
+	if marker == null and visual != null:
+		# A model built whole in code (a power weapon) carries its own.
+		marker = visual.get_node_or_null("Model/Muzzle") as Node3D
 	if marker == null or not marker.is_inside_tree():
 		return fallback
 	var at := marker.global_position

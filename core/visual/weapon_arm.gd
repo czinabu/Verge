@@ -1247,7 +1247,8 @@ func _turn_off_hand() -> void:
 ## How the off hand turns to hold `gun`, in the skeleton's space, or null:
 ## under a long gun's fore end palm up, the fingers across beneath it and
 ## curling up its far side, the thumb along the near side toward the
-## muzzle; on a sidearm palm in against the gun hand, the fingers wrapped
+## muzzle; as its "ForeGrip" marker says where it has "fingers" and "palm"
+## (a carry handle held from above); on a sidearm palm in against the gun hand, the fingers wrapped
 ## down round its fingers, the thumb along the frame.
 func _support_turn(gun: Gun) -> Variant:
 	if gun == null or gun.visual == null or _off_fingers == null:
@@ -1256,7 +1257,13 @@ func _support_turn(gun: Gun) -> Variant:
 	var turn := gun.visual.global_basis.orthonormalized()
 	var fingers: Vector3
 	var palm: Vector3
-	if gun.is_sidearm:
+	var fore := gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
+	if fore != null and fore.has_meta("fingers"):
+		# A handle the model says how to hold (the Storm Cannon's carry
+		# handle, held from above).
+		fingers = turn * (fore.get_meta("fingers") as Vector3)
+		palm = turn * (fore.get_meta("palm", Vector3.UP) as Vector3)
+	elif gun.is_sidearm:
 		# Wrapped round the gun hand from the side, thumb forward along the
 		# frame: the hand points ahead and a little up from a wrist kept in
 		# line with the forearm, palm in against the grip.
