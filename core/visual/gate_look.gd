@@ -13,6 +13,7 @@ extends RefCounted
 const WINDOW_SHADER := preload("res://assets/shaders/gate_window.gdshader")
 const METER_SHADER := preload("res://assets/shaders/gate_meter.gdshader")
 const CREST_SHADER := preload("res://assets/shaders/gate_crest.gdshader")
+const TRANSIT_SHADER := preload("res://assets/shaders/gate_transit.gdshader")
 ## The gates' own orange, for a world with no planet.
 const DEFAULT_COLOR := Color(1.0, 0.6, 0.3)
 ## Each storm's colour on a gate: ice for snow, gold for sand, green for a
@@ -167,6 +168,36 @@ static func trim(strip: MeshInstance3D, color: Color, height: float) -> void:
 		_meter_mats[key] = mat
 	strip.material_override = mat
 	strip.set_instance_shader_parameter("filled", 1.0)
+
+
+## The view between places (`gate_transit.gdshader`): the lane between
+## worlds drawn from `lane` (a viewport's texture), with a flare in the
+## destination's gate colour over it. `aim_transit` points it at a planet.
+static func transit(lane: Texture2D) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = TRANSIT_SHADER
+	mat.set_shader_parameter("lane", lane)
+	aim_transit(mat, null)
+	return mat
+
+
+## Points the view between places at a world on planet `type` (null: no
+## world, as on the way home): its flare is the world's own light.
+static func aim_transit(mat: ShaderMaterial, type: PlanetType) -> void:
+	mat.set_shader_parameter("tint", world_light(type))
+
+
+## The light a world on planet `type` is seen in from the lane between
+## worlds: its horizon's colour leaning to its gate's, brought up to full
+## brightness (a warm white with no world). The light at the end of the lane
+## and the flare a trip lands in.
+static func world_light(type: PlanetType) -> Color:
+	if type == null:
+		return Color(1.0, 0.86, 0.68)
+	var horizon: Color = type.sky.get("horizon_color", Color(0.8, 0.8, 0.8))
+	var light := horizon.lerp(world_color(type), 0.35)
+	var top := maxf(light.r, maxf(light.g, light.b))
+	return Color(light.r / maxf(top, 0.01), light.g / maxf(top, 0.01), light.b / maxf(top, 0.01))
 
 
 static func _sheet(size: Vector2, mat: Material, name: String) -> MeshInstance3D:

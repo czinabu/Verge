@@ -12,6 +12,18 @@ extends Node3D
 ## The camera stands still and the lane moves past it, wrapping round, so it
 ## runs forever with a fixed amount of geometry. Nothing here takes input,
 ## and it does nothing that a headless run cares about.
+##
+## The game runs the same lane between places (`Main._fade_travel`): `aim`
+## turns it toward one world, and the lane becomes that world's. Its gates,
+## rails and streaks take the world's gate colour, the dark and the haze its
+## sky, its weather drifts through (embers, ash, snow, rain, sand or spores,
+## from its planet), its name is the only one on the signs, and its wind,
+## rain and war swell as you go (`_beds`). At the far end is a light in the
+## world's own light with a window onto the world in it (`_end`), drawing
+## nearer as the trip runs; the jump on arrival throws you into it. `cruise`
+## takes the lane back from a jump for the next trip, and `hush` stops its
+## sound. Nothing here names a world: it all comes from the `WorldDef` and
+## its `PlanetType`.
 
 ## Cruise speed down the lane (m/s) and the top speed of a jump.
 var cruise_speed := 22.0
@@ -73,6 +85,57 @@ var _time := 0.0
 var _jumping := false
 var _names: Array[String] = []
 var _next_name := 0
+## The accent gates' lit material, the streaks' and the motes', which `aim`
+## recolours.
+var _accent_mats: Array[StandardMaterial3D] = []
+var _streak_mat: StandardMaterial3D
+var _mote_mat: StandardMaterial3D
+## The colour the accent gates glow in now (amber on the start screen).
+var accent := AMBER
+var _jump_tween: Tween
+## The light at the end of the lane on a trip: how far down the lane it
+## starts (m), how near it draws, and how many seconds it takes to close most
+## of the way.
+var end_far := 380.0
+var end_near := 70.0
+var end_approach := 2.5
+## Weather drifting through the lane on a trip (pieces).
+var weather_count := 220
+## The world's sound on a trip: how quiet it starts (dB) and how much it
+## swells (dB) as the lane jumps.
+var bed_start_db := -40.0
+var bed_jump_db := 6.0
+
+const GateLook := preload("res://core/visual/gate_look.gd")
+const LIGHT_SHADER := preload("res://assets/shaders/lane_light.gdshader")
+## How each kind of weather (`GateLook.WEATHER`) drifts through the lane: a
+## piece's size, its drift (m/s, before the lane's own flow), how bright it
+## is and how much it wanders.
+const WEATHER_KINDS := {
+	1: [Vector3(0.09, 0.09, 0.09), Vector3(0.0, 2.6, 0.0), 3.0, 0.7],
+	2: [Vector3(0.16, 0.03, 0.16), Vector3(0.5, -1.0, 0.0), 0.8, 0.9],
+	3: [Vector3(0.1, 0.1, 0.1), Vector3(1.2, -2.4, 0.0), 1.4, 0.6],
+	4: [Vector3(0.025, 1.1, 0.025), Vector3(0.0, -18.0, 0.0), 1.0, 0.0],
+	5: [Vector3(0.7, 0.035, 0.035), Vector3(15.0, -0.5, 0.0), 1.1, 0.25],
+	6: [Vector3(0.17, 0.17, 0.17), Vector3(0.0, 0.4, 0.0), 2.2, 1.3],
+}
+## The plain gates' lit material and the rails' (with their start-screen
+## colours), which `aim` recolours too.
+var _lit_mats: Array[StandardMaterial3D] = []
+var _rail_mats: Array[StandardMaterial3D] = []
+var _rail_base: Array[Color] = []
+var _end: Node3D
+var _end_from := 0.0
+var _aim_time := 0.0
+var _weather: MultiMeshInstance3D
+var _weather_spots: PackedVector3Array = []
+var _weather_drift := Vector3.ZERO
+var _weather_wander := 0.0
+var _beds: Array[AudioStreamPlayer] = []
+var _bed_db: Array[float] = []
+## The kind of weather in the lane now (0 none) and the light at its end.
+var weather_kind := 0
+var end_light := Color(1, 1, 1)
 
 
 func _ready() -> void:
@@ -98,8 +161,12 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_aim_time += delta
 	advance(delta * speed)
 	_drift_motes(delta)
+	_drift_weather(delta)
+	_draw_near(delta)
+	_swell_beds()
 	var sway := sin(_time * TAU / sway_period)
 	camera.rotation = Vector3(deg_to_rad(0.6) * sin(_time * TAU / (sway_period * 1.7)), 0.0,
 			deg_to_rad(sway_roll) * sway * (1.0 - jump_amount))
@@ -134,12 +201,233 @@ func advance(distance: float) -> void:
 				Transform3D(Basis.from_scale(Vector3(1, 1, stretch)), spot))
 
 
+## Turns the lane toward `world` (null: toward every world, as on the start
+## screen): its accent gates, streaks and far glow take `color`, and only
+## its name hangs on the signs.
+func aim(world: WorldDef, color: Color) -> void:
+	accent = color
+	for mat in _accent_mats:
+		mat.albedo_color = color * 1.9
+		mat.albedo_color.a = 1.0
+	if _streak_mat != null:
+		_streak_mat.albedo_color = Color(0.6, 0.85, 1.0).lerp(color, 0.55) * 1.9
+		_streak_mat.albedo_color.a = 1.0
+	if _mote_mat != null:
+		_mote_mat.albedo_color = color * 1.3
+		_mote_mat.albedo_color.a = 1.0
+	var type: PlanetType = world.planet_type() if world != null else null
+	var params: Dictionary = GateLook.window_params(type) if type != null else {}
+	for mat in _lit_mats:
+		mat.albedo_color = (CYAN if world == null else color.lerp(Color.WHITE, 0.15)) * 1.9
+		mat.albedo_color.a = 1.0
+	for i in _rail_mats.size():
+		var base := _rail_base[i]
+		_rail_mats[i].albedo_color = base if world == null else Color(color.r, color.g, color.b) * (base.b / CYAN.b)
+	end_light = GateLook.world_light(type)
+	if _env != null:
+		if params.is_empty():
+			_env.background_color = VOID
+			_env.fog_light_color = Color(0.015, 0.06, 0.1).lerp(color * 0.14, 0.6 if world != null else 0.0)
+		else:
+			# The world's sky, darkened, for the dark between the gates, and
+			# its horizon's light for the haze down the lane.
+			var zenith: Color = params["zenith"]
+			var horizon: Color = params["horizon"]
+			_env.background_color = Color(zenith.r, zenith.g, zenith.b) * 0.16
+			_env.fog_light_color = (Color(horizon.r, horizon.g, horizon.b) * 0.3).lerp(color * 0.2, 0.3)
+	_aim_time = 0.0
+	_build_end(type, world != null)
+	_build_weather(params)
+	_start_beds(world, params)
+	_names.clear()
+	if world != null:
+		_names.append(world.display_name.to_upper())
+	else:
+		for each in Worlds.raid_worlds():
+			_names.append(each.display_name.to_upper())
+	_next_name = 0
+	for gate in _gates:
+		var sign := gate.get_node_or_null("Sign") as Label3D
+		if sign != null:
+			if gate.has_meta("accent"):
+				sign.modulate = Color(color.r * 0.9, color.g * 0.9, color.b * 0.9, 0.55)
+			var index: int = gate.get_meta("index", 0) - gate_count
+			sign.text = next_name() if index % name_every == 1 else ""
+
+
+## The light at the end of the lane: a glow in the world's light, with a
+## window onto the world (its planet's glimpse, as its gate shows it) in it.
+## With no world in view only the light, on a trip that leads somewhere.
+func _build_end(type: PlanetType, trip: bool) -> void:
+	if _end != null:
+		# Out of the tree at once, so the new one takes its name.
+		remove_child(_end)
+		_end.queue_free()
+		_end = null
+	if not trip and type == null:
+		return
+	_end = Node3D.new()
+	_end.name = "EndLight"
+	add_child(_end)
+	if type != null:
+		var window := Look.gate_window(type, gate_size * 0.86, end_light, 3.0)
+		window.set_instance_shader_parameter("lit", 1.0)
+		_end.add_child(window)
+	var glow := MeshInstance3D.new()
+	glow.name = "Light"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(70.0, 70.0)
+	glow.mesh = quad
+	var mat := ShaderMaterial.new()
+	mat.shader = LIGHT_SHADER
+	mat.set_shader_parameter("light", end_light)
+	mat.set_shader_parameter("energy", 2.4)
+	glow.material_override = mat
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.position.z = -0.5
+	_end.add_child(glow)
+	_end.position.z = -end_far
+
+
+## The light draws nearer as the trip runs, and the jump throws you into it.
+func _draw_near(_delta: float) -> void:
+	if _end == null:
+		return
+	if _jumping:
+		_end.position.z = lerpf(_end_from, -1.2, minf(jump_amount * 1.6, 1.0))
+	else:
+		_end.position.z = -lerpf(end_far, end_near, 1.0 - exp(-_aim_time / maxf(end_approach, 0.01)))
+
+
+## The world's weather through the lane, from its planet (`GateLook.WEATHER`
+## by its air, else its storm), in place of the start screen's dust.
+func _build_weather(params: Dictionary) -> void:
+	if _weather != null:
+		remove_child(_weather)
+		_weather.queue_free()
+		_weather = null
+	_weather_spots.clear()
+	weather_kind = 0
+	if not params.is_empty():
+		weather_kind = int(params.get("air", 0))
+		var color: Color = params.get("air_color", Color.WHITE)
+		if weather_kind == 0:
+			weather_kind = int(params.get("storm", 0))
+			color = params.get("storm_color", Color.WHITE)
+		if WEATHER_KINDS.has(weather_kind):
+			var kind: Array = WEATHER_KINDS[weather_kind]
+			var mesh := BoxMesh.new()
+			mesh.size = kind[0]
+			mesh.material = _glow(Color(color.r, color.g, color.b) * float(kind[2]), 0.0)
+			var multimesh := MultiMesh.new()
+			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.mesh = mesh
+			multimesh.instance_count = weather_count
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 5113 + weather_kind
+			for i in weather_count:
+				_weather_spots.append(Vector3(rng.randf_range(-1.0, 1.0) * gate_size.x * 0.45,
+						rng.randf_range(-1.0, 1.0) * gate_size.y * 0.45, rng.randf_range(-150.0, 6.0)))
+			_weather_drift = kind[1]
+			_weather_wander = kind[3]
+			_weather = MultiMeshInstance3D.new()
+			_weather.name = "Weather"
+			_weather.multimesh = multimesh
+			add_child(_weather)
+			_drift_weather(0.0)
+	if _motes != null:
+		_motes.visible = weather_kind == 0 or not WEATHER_KINDS.has(weather_kind)
+
+
+func _drift_weather(delta: float) -> void:
+	if _weather == null:
+		return
+	var half := Vector2(gate_size.x * 0.45, gate_size.y * 0.45)
+	var stretch := Basis.from_scale(Vector3(1, 1, 1.0 + jump_amount * 10.0))
+	var multimesh := _weather.multimesh
+	for i in _weather_spots.size():
+		var spot := _weather_spots[i] + (_weather_drift + Vector3(0, 0, speed * 0.45)) * delta
+		spot.x = wrapf(spot.x, -half.x, half.x)
+		spot.y = wrapf(spot.y, -half.y, half.y)
+		spot.z = wrapf(spot.z, -150.0, 6.0)
+		_weather_spots[i] = spot
+		var wander := Vector3(sin(_time * 1.3 + i), cos(_time * 1.1 + i * 1.7), 0.0) * _weather_wander * 0.3
+		multimesh.set_instance_transform(i, Transform3D(stretch, spot + wander))
+
+
+## The world's sound on the way: the rush of the lane, and the world's wind,
+## rain or snow wind (from its planet's weather) and its war (a world where
+## anyone may fight), all swelling as the trip runs. Silent headless.
+func _start_beds(world: WorldDef, params: Dictionary) -> void:
+	hush()
+	if world == null and params.is_empty() and _end == null:
+		return
+	var wanted: Array = [["air_rush", -18.0]]
+	if world != null:
+		var weather := [int(params.get("air", 0)), int(params.get("storm", 0))]
+		if 3 in weather:
+			wanted.append(["wind_cold", -12.0])
+		elif 4 in weather:
+			wanted.append(["rain", -13.0])
+			wanted.append(["wind", -22.0])
+		else:
+			wanted.append(["wind", -15.0 if 5 in weather else -22.0])
+		if world.weapons_free and not world.safe_zone and not world.players_allied:
+			wanted.append(["war_rumble", -14.0])
+	for each: Array in wanted:
+		var stream := Sfx.get_stream(str(each[0]))
+		if stream == null and str(each[0]) == "wind_cold":
+			stream = Sfx.get_stream("wind")
+		if stream == null:
+			continue
+		var player := AudioStreamPlayer.new()
+		player.stream = stream
+		player.volume_db = bed_start_db
+		add_child(player)
+		player.play()
+		_beds.append(player)
+		_bed_db.append(float(each[1]))
+
+
+## Stops the lane's sound (the trip is over).
+func hush() -> void:
+	for player in _beds:
+		if is_instance_valid(player):
+			player.queue_free()
+	_beds.clear()
+	_bed_db.clear()
+
+
+func _swell_beds() -> void:
+	var swell := 1.0 - exp(-_aim_time / maxf(end_approach, 0.01))
+	for i in _beds.size():
+		_beds[i].volume_db = lerpf(bed_start_db, _bed_db[i], swell) + jump_amount * bed_jump_db
+
+
+## How many sounds the lane plays now.
+func bed_count() -> int:
+	return _beds.size()
+
+
+## Back to cruising after a jump, for the next trip.
+func cruise() -> void:
+	if _jump_tween != null:
+		_jump_tween.kill()
+		_jump_tween = null
+	_jumping = false
+	speed = cruise_speed
+	jump_amount = 0.0
+
+
 ## Throws the lane into transit. Returns once it has flared to white.
 func jump() -> void:
 	if _jumping:
 		return
 	_jumping = true
+	if _end != null:
+		_end_from = _end.position.z
 	var tween := create_tween().set_parallel()
+	_jump_tween = tween
 	tween.tween_property(self, "speed", jump_speed, jump_time).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	tween.tween_property(self, "jump_amount", 1.0, jump_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tween.finished
@@ -180,11 +468,17 @@ func _build_environment() -> void:
 ## sign above it that some gates use.
 func _build_gate(index: int) -> Node3D:
 	var gate := Node3D.new()
-	var color := AMBER if index % amber_every == amber_every - 1 else CYAN
+	var accented := index % amber_every == amber_every - 1
+	var color := accent if accented else CYAN
 	var w := gate_size.x
 	var h := gate_size.y
 	var bar := 0.12
 	var lit := _glow(color, 0.9)
+	if accented:
+		_accent_mats.append(lit)
+		gate.set_meta("accent", true)
+	else:
+		_lit_mats.append(lit)
 	var dark := _glow(Color(0.04, 0.05, 0.08), 0.0)
 	var c := gate_chamfer
 	for side: float in [-1.0, 1.0]:
@@ -238,12 +532,16 @@ func _relabel(gate: Node3D) -> void:
 func _build_rails() -> void:
 	var length := gate_spacing * gate_count
 	var rail := _glow(CYAN * 0.12, 0.0)
+	_rail_mats.append(rail)
+	_rail_base.append(rail.albedo_color)
 	for x: float in [-1.0, 1.0]:
 		for y: float in [-1.0, 1.0]:
 			_bar(self, Vector3(0.05, 0.05, length), Vector3(x * (gate_size.x * 0.5 - 0.6), y * (gate_size.y * 0.5 - 0.6),
 					-length * 0.5), rail)
 	# Panel lines down the middle of the walls, floor and ceiling, dimmer still.
 	var panel := _glow(CYAN * 0.07, 0.0)
+	_rail_mats.append(panel)
+	_rail_base.append(panel.albedo_color)
 	for x: float in [-1.0, 1.0]:
 		_bar(self, Vector3(0.04, 0.04, length), Vector3(x * (gate_size.x * 0.5 - 0.6), 0, -length * 0.5), panel)
 	for y: float in [-1.0, 1.0]:
@@ -256,7 +554,8 @@ func _build_rails() -> void:
 func _build_streaks() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.04, 0.04, streak_length)
-	mesh.material = _glow(Color(0.6, 0.85, 1.0), 0.9)
+	_streak_mat = _glow(Color(0.6, 0.85, 1.0), 0.9)
+	mesh.material = _streak_mat
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
@@ -348,7 +647,8 @@ func _advance_ribs(distance: float) -> void:
 func _build_motes() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.07, 0.07, 0.07)
-	mesh.material = _glow(Color(1.0, 0.75, 0.4) * 0.8, 0.6)
+	_mote_mat = _glow(Color(1.0, 0.75, 0.4) * 0.8, 0.6)
+	mesh.material = _mote_mat
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh

@@ -795,6 +795,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 		var at: Vector3 = hit.position
 		var body := hit.collider as Actor
 		Fx.impact(actor.get_parent(), at, hit.get("normal", Vector3.ZERO), body != null)
+		Sfx.impact(at, hit.collider, body != null, actor)
 		if body != null:
 			if not body in struck:
 				struck.append(body)

@@ -8,8 +8,14 @@ extends RefCounted
 ## slant instead of following the curve back in (`drape_down`, `drape_up`),
 ## what still stands out at the front is eased back toward the cloth above
 ## and below it (`flatten`), and the whole layer sits `slack` out from the
-## skin. Moves are smoothed over the mesh so no seam or step shows, and the
-## normals are made again from the new shape so the light shows cloth, not
+## skin. Moves are smoothed over the mesh so no seam or step shows. Last,
+## the seat is laid over as one piece of cloth (`_seat`): behind, each
+## slice of the trunk and both thighs together is filled to one hull, so
+## the cleft between the cheeks does not show, and below the cheeks the
+## cloth hangs from them down the back of each thigh instead of tucking
+## into the crease (smoothing alone would sink such narrow fills back in).
+## The normals are made again from the new shape, over the torso and legs
+## together so their seam shades as one, and the light shows cloth, not
 ## the body under it.
 ##
 ## View only, like everything a body is drawn with: the bones, the skin
@@ -39,6 +45,12 @@ const SLACK := 0.012
 const DRAPE_DOWN_FRONT := 0.45
 const DRAPE_DOWN_BACK := 0.5
 const DRAPE_UP := 0.55
+## How much the seat's cloth comes in per metre as it hangs from the cheeks
+## down the back of a thigh, and how much lower than the crotch it reaches.
+const DRAPE_SEAT := 0.25
+const SEAT_DROP := 0.1
+## Passes that ease the seat's normals over the faces round them.
+const SEAT_NORMALS := 4
 ## How far what stands out at the front is eased back toward the cloth a
 ## hand's width above and below it (0 none, 1 all the way), and the most it
 ## is pulled in, metres.
@@ -160,10 +172,139 @@ static func make(skeleton: Skeleton3D) -> Dictionary:
 				sum += moved[j]
 			next[i] = moved[i].lerp(sum / float(around.size()), 0.6)
 		moved = next
+	var fill := _seat(skeleton, points, kinds, moved, links, crotch)
+	# Face normals summed per welded place over every part, so the seam
+	# where the torso meets the legs shades as one surface.
+	var sums := {}
+	for info: Dictionary in parts:
+		var map: PackedInt32Array = info["map"]
+		var index: PackedInt32Array = info["arrays"][Mesh.ARRAY_INDEX]
+		for t in range(0, index.size() - 2, 3):
+			var at := [map[index[t]], map[index[t + 1]], map[index[t + 2]]]
+			var a: Vector3 = points[at[0]] + moved[at[0]]
+			var b: Vector3 = points[at[1]] + moved[at[1]]
+			var c: Vector3 = points[at[2]] + moved[at[2]]
+			var face := (b - a).cross(c - a)
+			for k in 3:
+				sums[at[k]] = sums.get(at[k], Vector3.ZERO) + face
+	# Where the seat was laid over, the walls of the cleft and the crease
+	# are pressed flat into the cloth, edge on: their own faces would light
+	# it as a groove still. Each takes the cloth's normal instead, faced the
+	# way it was let out and eased over the faces round it.
+	var cloth := {}
+	for i in points.size():
+		if fill[i] != Vector3.ZERO and sums.get(i, Vector3.ZERO) != Vector3.ZERO:
+			var n: Vector3 = (sums[i] as Vector3).normalized()
+			cloth[i] = -n if n.dot(fill[i]) < 0.0 else n
+	for pass_i in SEAT_NORMALS:
+		var next := {}
+		for i: int in cloth:
+			var n: Vector3 = cloth[i]
+			var sum := n
+			for j in links[i]:
+				var o: Vector3 = cloth.get(j, sums.get(j, Vector3.ZERO))
+				if o == Vector3.ZERO:
+					continue
+				o = o.normalized()
+				sum += -o if o.dot(n) < 0.0 else o
+			next[i] = sum.normalized()
+		cloth = next
 	var out := {}
 	for info: Dictionary in parts:
-		out[info["name"]] = _rebuild(info, points, moved, kinds)
+		out[info["name"]] = _rebuild(info, points, moved, kinds, sums, cloth)
 	return out
+
+
+## Lays the seat over as one piece of cloth, on the shape already made: the
+## trunk and both thighs behind, from the crotch to a hand above the hips,
+## each slice filled to one hull (the cleft spanned), and each thigh from
+## the seat down, the cloth hanging from the cheek (`DRAPE_SEAT`) over the
+## crease under it. It only lets the cloth out, behind only, and is not
+## smoothed (that would sink it back in): it lands on the hull, smooth
+## already. Gives back what each vertex was let out by.
+static func _seat(skeleton: Skeleton3D, points: Array[Vector3], kinds: Array[int], moved: Array[Vector3], links: Array,
+		crotch: float) -> Array[Vector3]:
+	var now: Array[Vector3] = []
+	now.resize(points.size())
+	for i in points.size():
+		now[i] = points[i] + moved[i]
+	var fill: Array[Vector3] = []
+	fill.resize(points.size())
+	for i in points.size():
+		fill[i] = Vector3.ZERO
+	var hips := skeleton.get_bone_global_rest(skeleton.find_bone("Hips")).origin.y
+	var both: Array[int] = []
+	for i in points.size():
+		if kinds[i] != 0 and now[i].y >= crotch and now[i].y <= hips + 0.1:
+			both.append(i)
+	_fill_back(now, both, Vector2.ZERO, fill)
+	for side in [2, 3]:
+		var hip := skeleton.get_bone_global_rest(skeleton.find_bone(THIGH_BONES[side - 2])).origin
+		var leg: Array[int] = []
+		for i in points.size():
+			var p := now[i]
+			var on_side := p.x * hip.x > 0.0 and absf(p.x) > absf(hip.x) * 0.3
+			if (kinds[i] == side or (kinds[i] == 1 and on_side)) and p.y >= crotch - SEAT_DROP and p.y <= hip.y:
+				leg.append(i)
+		_fill_back(now, leg, Vector2(hip.x, hip.z), fill)
+	for i in points.size():
+		moved[i] += fill[i]
+	return fill
+
+
+## For the vertices `take` (placed at `now`): each slice's hull round an
+## upright axis through `axis`, the cloth draped down from the slice above
+## behind (`DRAPE_SEAT`), and how far each must come out to it, behind
+## only, kept in `fill` where it is more than what is there.
+static func _fill_back(now: Array[Vector3], take: Array[int], axis: Vector2, fill: Array[Vector3]) -> void:
+	if take.size() < 8:
+		return
+	var bottom := INF
+	var top := -INF
+	for i in take:
+		bottom = minf(bottom, now[i].y)
+		top = maxf(top, now[i].y)
+	var count := int(ceil((top - bottom) / STEP)) + 1
+	var slices := []
+	for s in count:
+		slices.append(PackedVector2Array())
+	for i in take:
+		var p := now[i]
+		var s := clampi(int((p.y - bottom) / STEP), 0, count - 1)
+		var row: PackedVector2Array = slices[s]
+		row.append(Vector2(p.x - axis.x, p.z - axis.y))
+		slices[s] = row
+	var cloth := []
+	for s in count:
+		cloth.append(_hull_radii(slices[s]))
+	for a in ANGLES:
+		if cos(TAU * a / ANGLES) > -0.2:
+			continue
+		for s in range(count - 2, -1, -1):
+			if cloth[s][a] > 0.0 and cloth[s + 1][a] > 0.0:
+				var row: PackedFloat32Array = cloth[s]
+				row[a] = maxf(row[a], cloth[s + 1][a] - DRAPE_SEAT * STEP)
+				cloth[s] = row
+	for i in take:
+		var p := now[i]
+		var flat := Vector2(p.x - axis.x, p.z - axis.y)
+		var r := flat.length()
+		if r < 0.001:
+			continue
+		# Behind only, eased in round the sides. On a thigh, not toward the
+		# other leg: the legs stay two between them, and the armor's thigh
+		# plates have room.
+		var back := clampf((-flat.y / r - 0.2) / 0.4, 0.0, 1.0)
+		if axis.x != 0.0:
+			back *= clampf(1.0 - (-signf(axis.x) * flat.x / r - 0.2) / 0.3, 0.0, 1.0)
+		if back <= 0.0:
+			continue
+		var ang := fposmod(atan2(flat.x, flat.y), TAU) / TAU * ANGLES
+		var fy := clampf((p.y - bottom) / STEP - 0.5, 0.0, count - 1.0)
+		var want := _sample(cloth, fy, ang, count)
+		var out := minf(want - r, MOST_OUT) * back
+		if out > 0.0005 and out > fill[i].length():
+			fill[i] = Vector3(flat.x, 0.0, flat.y) / r * out
 
 
 ## 1 trunk, 2 or 3 a thigh, 0 anything else, by the bone that moves a vertex most.
@@ -339,24 +480,14 @@ static func _links(parts: Array, count: int) -> Array:
 
 ## The part's mesh with its vertices moved and its normals made again where
 ## they moved.
-static func _rebuild(info: Dictionary, points: Array[Vector3], moved: Array[Vector3], kinds: Array[int]) -> ArrayMesh:
+static func _rebuild(info: Dictionary, points: Array[Vector3], moved: Array[Vector3], kinds: Array[int],
+		sums: Dictionary, cloth: Dictionary) -> ArrayMesh:
 	var node: MeshInstance3D = info["node"]
 	var arrays: Array = info["arrays"].duplicate()
 	var map: PackedInt32Array = info["map"]
 	var verts: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
 	for v in verts.size():
 		verts[v] = points[map[v]] + moved[map[v]]
-	# Face normals summed per welded place, so a seam shades as one.
-	var sums := {}
-	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	for t in range(0, index.size() - 2, 3):
-		var a := verts[index[t]]
-		var b := verts[index[t + 1]]
-		var c := verts[index[t + 2]]
-		var face := (b - a).cross(c - a)
-		for k in 3:
-			var at := map[index[t + k]]
-			sums[at] = sums.get(at, Vector3.ZERO) + face
 	var normals: PackedVector3Array = (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array).duplicate()
 	for v in normals.size():
 		var shift := moved[map[v]].length()
@@ -371,6 +502,8 @@ static func _rebuild(info: Dictionary, points: Array[Vector3], moved: Array[Vect
 			# curves under the cloth must not show in the light.
 			var share := 1.0 if kinds[map[v]] != 0 else clampf(shift / 0.006, 0.0, 1.0)
 			normals[v] = normals[v].lerp(made, share).normalized()
+		if cloth.has(map[v]):
+			normals[v] = cloth[map[v]]
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	var source := node.mesh
