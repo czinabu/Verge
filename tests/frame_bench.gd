@@ -61,6 +61,9 @@ func _ready() -> void:
 	var warmup := float(_arg(args, "--warmup", "20"))
 	var third := _arg(args, "--view", "first") == "third"
 	Profile.persist = false
+	# A fresh profile is still on the new player's tour, which keeps it out
+	# of full-loot worlds (`Onboarding.locks`): the bench is past it.
+	preload("res://core/progression/onboarding.gd").skip(Profile.onboarding)
 	# Measured with the worlds' enemies unless `--no-enemies` (`Raid.enemies`),
 	# here and in any server this starts.
 	Raid.enemies = "--no-enemies" not in args

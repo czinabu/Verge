@@ -143,6 +143,7 @@ A new system gets a new file and a line here.
 - `docs/systems/marsh-and-ashfront.md`: The Spore Marsh's wildlife, fouling, spores and Rootways, and Ashfront's scenery army, battle shelves, horde, flares, low sky, rim fort, kit-clad landmarks and plated giants.
 - `docs/systems/bots.md`: Armies, commanders, kinds, doctrine, group fights, senses, grudges, cover and melee bots.
 - `docs/systems/melee.md`: Melee types, techniques, the one button, timing, guards, feints, the kick and the dodge.
+- `docs/systems/hit-zones.md`: Where bodies are hit: zones baked from each enemy's model (`HitBody`, `tools/hit_bake`), posed from the actor's state, found through `Combat.sweep`; re-bake when an enemy's model, look or height changes.
 - `docs/systems/guns-and-feel.md`: Loadout slots and keys, attachments, power weapons, recoil, handling, feel benches and feedback.
 - `docs/systems/gear.md`: Flight rigs and thruster trails, artifacts, visors and helmets, armor frames and paints.
 - `docs/systems/carry-weight.md`: What items weigh, the light, medium and heavy load, what it does to moving and flying, and how the load reaches clients and the watch.

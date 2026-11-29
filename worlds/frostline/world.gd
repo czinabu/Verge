@@ -261,6 +261,9 @@ func _init() -> void:
 	# grip below and in `surface_grip` are Frostline's own.
 	take_planet("glacier")
 	id = "frostline"
+	# A sparse, icy piece now and then over the wind (Caleb's call).
+	music = "frostline"
+	music_gap = Vector2(200.0, 420.0)
 	display_name = "Frostline"
 	description = "A frozen valley climbing to a buried engine. Wardens and Ferals fight each other and you. Co-op, no PvP, you keep your equipped gear when you die."
 	keep_gear_on_death = true

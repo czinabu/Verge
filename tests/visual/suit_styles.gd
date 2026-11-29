@@ -2,8 +2,9 @@ extends RefCounted
 ## `--suit-styles-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --suit-styles-only` shoots every suit style (the
 ## Mirror's "Suit top" and "Suit legs") on both bodies, from the front and
-## the back, one style a column, into `suit_styles_<build>.png`, then one
-## style under each armor frame and from the eyes into `suit_styles_worn.png`.
+## the back, then close up on the chest, back and boots, one style a
+## column, into `suit_styles_<build>.png`, then one style under each armor
+## frame and from the eyes into `suit_styles_worn.png`.
 ## SUIT_TOP=<colour index> and SUIT_BOTTOM=<colour index> dye every look.
 
 const Human := preload("res://core/visual/human.gd")
@@ -12,6 +13,9 @@ const CELL := Vector2i(240, 420)
 
 
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+	# SUIT_BARE_FEET=1 draws the feet as they were, to compare.
+	if OS.get_environment("SUIT_BARE_FEET") == "1":
+		load("res://core/visual/boot_shape.gd").set("enabled", false)
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("plaza"), 42, [Loadout.BARE])
@@ -48,9 +52,9 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	fill.position = Vector3(0.6, 0.8, 0)
 	var top := int(OS.get_environment("SUIT_TOP")) if OS.get_environment("SUIT_TOP") != "" else 0
 	var bottom := int(OS.get_environment("SUIT_BOTTOM")) if OS.get_environment("SUIT_BOTTOM") != "" else 0
-	# Front and back whole, then the chest and the back close up.
+	# Front and back whole, then the chest, the back and the boots close up.
 	var views := [[Vector3(0.35, 0, -1), 3.3, 0.92], [Vector3(-0.5, 0, 0.85), 3.3, 0.92],
-			[Vector3(0.3, 0.1, -1), 1.3, 1.2], [Vector3(-0.3, 0.1, 1), 1.3, 1.2]]
+			[Vector3(0.3, 0.1, -1), 1.3, 1.2], [Vector3(-0.3, 0.1, 1), 1.3, 1.2], [Vector3(0.6, 0.25, -1), 1.0, 0.2]]
 	for build: String in Human.BUILDS:
 		var outfits: Array = Human.OUTFITS[build].keys()
 		var sheet := Image.create(outfits.size() * CELL.x, views.size() * CELL.y, false, Image.FORMAT_RGBA8)

@@ -422,6 +422,33 @@ var bullet_flinch_max_deg := 1.4
 var _shake := Vector2.ZERO
 var _shake_speed := Vector2.ZERO
 var _speed_fov_now := 0.0
+## Scoped sway (`Gun.sway_now`): aimed through a scope the view drifts in a
+## slow figure-eight, and the aim with it, since the view is the aim (the
+## server is sent where the view points, so the crosshair stays honest in
+## both views). The sprint key held while aimed holds the breath: the drift
+## eases to `breath_steady` of itself for up to `breath_hold` seconds, then
+## the shooter is winded for `winded_time`, swaying wider and faster, and
+## cannot hold again until it passes. The breath comes back over
+## `breath_recover` seconds. Played against with the mouse like recoil.
+var sway_rate := 0.42
+var breath_hold := 4.0
+var breath_recover := 3.0
+var breath_steady := 0.12
+var winded_time := 1.6
+var winded_sway := 1.8
+var sway_ease := 5.0
+## The breath left, 0 to 1, whether it is held now, and seconds still winded.
+var breath := 1.0
+var holding_breath := false
+var winded_left := 0.0
+var _sway_t := 0.0
+## Kills each within `streak_window` seconds of the last, for the kill's
+## sound (`streak_pitch`), as the hit marker counts them.
+var streak_window := 1.6
+var kill_streak := 0
+var _last_kill_at := -100.0
+var _sway_amount := 0.0
+var _sway_now := Vector2.ZERO
 
 
 func setup(p_actor: Actor) -> void:
@@ -1204,6 +1231,12 @@ func _physics_process(delta: float) -> void:
 		Input.get_axis("move_back", "move_forward"))
 	cmd.sprint = Input.is_action_pressed("sprint")
 	cmd.sprint_pressed = Input.is_action_just_pressed("sprint")
+	var scoped := actor.get_active_weapon() as Gun
+	if scoped != null and scoped.sway_now() > 0.0:
+		# Aimed through a swaying scope the sprint key holds the breath
+		# (`_update_sway`): never a dash or a boost as well.
+		cmd.sprint = false
+		cmd.sprint_pressed = false
 	cmd.jump = Input.is_action_pressed("jump")
 	cmd.jump_pressed = Input.is_action_just_pressed("jump")
 	cmd.dash = Input.is_action_just_pressed("dash")
@@ -1560,6 +1593,7 @@ func _process(delta: float) -> void:
 
 	camera.far = _view_far()
 	_update_recoil(delta)
+	_update_sway(delta, weapon as Gun, Input.is_action_pressed("sprint"))
 	_update_dip(delta)
 	_update_shake(delta)
 	_phone_look = move_toward(_phone_look, 1.0 if phone_out and not phone_preview and not actor.is_dead \
@@ -1768,6 +1802,57 @@ func _update_recoil(delta: float) -> void:
 		pitch = clampf(pitch - back, -1.5, 1.5)
 
 
+## Scoped sway and the held breath (see `sway_rate`). `hold` is the breath
+## key held down; the drift is added to `yaw` and `pitch` by how far it moved
+## since the last frame, so the mouse fights it as it fights recoil.
+func _update_sway(delta: float, gun: Gun, hold: bool) -> void:
+	var sway := gun.sway_now() if gun != null and not phone_out and not input_blocked \
+			and is_instance_valid(actor) and not actor.is_dead else 0.0
+	winded_left = maxf(winded_left - delta, 0.0)
+	var was_holding := holding_breath
+	holding_breath = hold and sway > 0.0 and winded_left <= 0.0 and breath > 0.0
+	if holding_breath:
+		breath = maxf(breath - delta / breath_hold, 0.0)
+		if breath <= 0.0:
+			# Held too long: the breath goes out in a gasp.
+			holding_breath = false
+			winded_left = winded_time
+			Sfx.play("breath_gasp", null, -6.0)
+		elif not was_holding:
+			Sfx.play("breath_in", null, -10.0)
+	else:
+		if was_holding and winded_left <= 0.0:
+			Sfx.play("breath_out", null, -12.0)
+		breath = minf(breath + delta / breath_recover, 1.0)
+	var want := sway * (breath_steady if holding_breath else (winded_sway if winded_left > 0.0 else 1.0))
+	_sway_amount = lerpf(_sway_amount, want, 1.0 - exp(-sway_ease * delta))
+	_sway_t += delta * sway_rate * (1.5 if winded_left > 0.0 else 1.0)
+	var at := deg_to_rad(_sway_amount) * sway_shape(_sway_t)
+	var step := at - _sway_now
+	_sway_now = at
+	yaw += step.x
+	pitch = clampf(pitch + step.y, -1.5, 1.5)
+
+
+## Where the drift is at time `t` (in cycles), each way within one: a
+## figure-eight, wide side to side and half as tall, wandering slowly so it
+## never quite repeats.
+static func sway_shape(t: float) -> Vector2:
+	var wander := 0.25 * sin(TAU * t * 0.37 + 1.3)
+	return Vector2(sin(TAU * t) * (0.8 + wander), 0.5 * sin(TAU * t * 2.0 + 0.6) + 0.3 * wander)
+
+
+## The kill sound's pitch for the `streak`-th kill running: a whole tone up
+## for each past the first, up to the fourth.
+static func streak_pitch(streak: int) -> float:
+	return pow(2.0, float(clampi(streak - 1, 0, 3)) / 12.0 * 2.0)
+
+
+## How far the scoped drift has the view off right now (yaw, pitch), radians.
+func sway_offset() -> Vector2:
+	return _sway_now
+
+
 ## The view dips on a landing and springs back.
 func _on_landed(impact_speed: float) -> void:
 	_dip_speed += minf(impact_speed * land_dip, land_dip_max) * 36.0
@@ -1901,7 +1986,12 @@ func view_shake() -> Vector2:
 
 func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
 	if lethal:
-		Sfx.play("kill")
+		# Each kill of a streak (the hit marker's, `streak_window`) a step
+		# higher, up to the fourth.
+		var now := Time.get_ticks_msec() / 1000.0
+		kill_streak = kill_streak + 1 if now - _last_kill_at <= streak_window else 1
+		_last_kill_at = now
+		Sfx.play("kill", null, 0.0, 90.0, Sfx.UNIT_SIZE, streak_pitch(kill_streak))
 	elif info.kind == "melee":
 		pass  # The blade's contact already answered.
 	elif info.parried or info.blocked:
@@ -2153,9 +2243,8 @@ func _compute_aim_dir() -> Vector3:
 		return forward
 	var from := camera.global_position
 	var to := from + forward * 300.0
-	var query := PhysicsRayQueryParameters3D.create(from, to, Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-	query.exclude = [actor.get_rid()]
-	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	# Bodies on their hit zones (`HitBody`), as the shot will find them.
+	var hit := Combat.sweep(actor, from, to, actor)
 	var point: Vector3 = hit.position if not hit.is_empty() else to
 	var eye := actor.get_eye_position()
 	if eye.distance_to(point) < 2.0 or forward.dot(point - eye) <= 0.0:
