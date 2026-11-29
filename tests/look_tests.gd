@@ -435,7 +435,9 @@ static func _check_shadow_body(t: Node, tag: String, skin: Node) -> void:
 				total += (part.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		return total
 	for node in skeleton.get_children():
-		if node is MeshInstance3D and node != body and node.skin != null and node.visible:
+		# A flight rig's fitted straps ride the skeleton too, but are too thin
+		# to cast a shadow (`ActorSkin._lay_straps`).
+		if node is MeshInstance3D and node != body and node.skin != null and node.visible and node.name != "FitStraps":
 			parts.append(node)
 	t.check(body != null and body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			and body.mesh.get_surface_count() == 1 and body.get_node(body.skeleton) == skeleton,
