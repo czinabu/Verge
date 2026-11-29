@@ -58,6 +58,11 @@ const CUFF_INNER := 0.05
 const CUFF_DEPTH := 1.15
 const CUFF_Z := 0.01
 const CUFF_TOP := 0.15
+## The heel thruster's pod: how far back of the boot's origin its middle is,
+## its radius, and how far down and up the leg it runs.
+const HEEL_Z := 0.085
+const HEEL_R := 0.039
+const HEEL_SPAN := Vector2(-0.03, 0.14)
 
 ## How much of each wing's span stays out of the pack when it is retracted,
 ## as a share of the full span: the wing is hidden there anyway.
@@ -466,7 +471,7 @@ func _boot(id: String, side: float) -> Node3D:
 	var heel := Node3D.new()
 	heel.name = "Heel"
 	root.add_child(heel)
-	var pod_z := 0.085
+	var pod_z := HEEL_Z
 	heel.add_child(_capsule(0.036, 0.15, Vector3(0, 0.06, pod_z), _mat(DARK)))
 	heel.add_child(_cylinder(0.039, 0.039, 0.012, Vector3(0, 0.1, pod_z), _mat(STEEL), Vector3.ZERO, 16))
 	heel.add_child(_cylinder(0.026, 0.04, 0.04, Vector3(0, -0.025, pod_z), _mat(STEEL), Vector3.ZERO, 16))

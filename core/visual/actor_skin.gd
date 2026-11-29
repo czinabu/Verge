@@ -4347,6 +4347,9 @@ func _fit_worn() -> void:
 				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, grow[0], grow[1])
 				# The holder's frame is the actor's, turned to the bone.
 				part.position = Vector3(grow[2].x, 0.0, grow[2].y)
+				var heel := part.get_node_or_null("Heel") as Node3D
+				if heel != null:
+					heel.position.z = maxf(heel.position.z, grow[3])
 			k += 1
 	if _pack_part != null and is_instance_valid(_pack_part):
 		_set_fit(_pack_part, fit["pack"])
@@ -4361,7 +4364,8 @@ func _fit_worn() -> void:
 ## points and which way is out, actor frame), "widen" (how much wider each
 ## boot thruster's cuff is opened across and front to back, metres, at its
 ## foot and at its top, and how far across and front to back it is moved
-## onto the leg's middle: [Vector2, Vector2, Vector2])}.
+## onto the leg's middle, and how far back its heel thruster is moved to
+## stand behind the leg: [Vector2, Vector2, Vector2, float])}.
 static var _fits := {}
 static var _fit_frame := -1
 var _fit_key := ""
@@ -4400,7 +4404,10 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 			var half := RigModel.CUFF_TOP * 0.5
 			var low := shape.widen(axis, at.y, at.y + half + 0.01, rx, rz, worn_clear)
 			var high := shape.widen(axis, at.y + half - 0.01, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
-			widen.append([Vector2(rx * (low.x - 1.0), rz * (low.y - 1.0)), Vector2(rx * (high.x - 1.0), rz * (high.y - 1.0)), middle])
+			# The heel thruster stands behind the back of the leg there.
+			var back := shape.back_of(axis, at.y + RigModel.HEEL_SPAN.x, at.y + RigModel.HEEL_SPAN.y, 0.11)
+			var heel := maxf(0.0, RigModel.CUFF_Z + back + worn_clear - (RigModel.HEEL_Z - RigModel.HEEL_R))
+			widen.append([Vector2(rx * (low.x - 1.0), rz * (low.y - 1.0)), Vector2(rx * (high.x - 1.0), rz * (high.y - 1.0)), middle, heel])
 	out["widen"] = widen
 	# What is clamped to the rig's rails goes with it.
 	var moves := {}

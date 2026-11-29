@@ -401,6 +401,16 @@ func middle_round(centre: Vector3, low: float, high: float, reach := 0.13) -> Ve
 	return (lo + hi) * 0.5
 
 
+## How far back (+Z) of an upright axis through `centre` anything reaches
+## from `low` to `high` up, within `reach` of it: where a piece hung behind
+## a leg (a boot's heel thruster) must stand behind.
+func back_of(centre: Vector3, low: float, high: float, reach := 0.13) -> float:
+	var back := 0.0
+	for d in _near_axis(centre, low, high, reach):
+		back = maxf(back, d.y)
+	return back
+
+
 ## Everything (the outside and the legs) from `low` to `high` up and within
 ## `reach` of an upright axis through `centre`, as offsets from the axis
 ## across and front to back.
