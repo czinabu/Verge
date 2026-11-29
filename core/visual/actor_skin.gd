@@ -533,6 +533,8 @@ var _pack_key := ""
 var _frame_id := ""
 ## The person this body is dressed as (empty for a skin that is not a person).
 var _appearance := {}
+## Which of the suit's collar, hood and cuffs show (`_update_suit_gear`).
+var _suit_gear_on := Vector4(-1.0, -1.0, -1.0, -1.0)
 ## The helmet `_helmet` was built for; "" while bare-headed.
 var _helmet_id := ""
 ## The helmet lamp's lens (on the model, its own material to light) and its
@@ -701,6 +703,7 @@ func _ready() -> void:
 		return
 	var model: Node3D = built["model"]
 	_materials = built["materials"]
+	_suit_gear_on = Vector4(-1.0, -1.0, -1.0, -1.0)
 	_appearance = built.get("chosen", {})
 	add_child(model)
 	# Pack models face +Z. Actors face -Z.
@@ -1075,6 +1078,7 @@ func _update(delta: float) -> void:
 	_update_shadow_body()
 	_update_frame()
 	_update_pack()
+	_update_suit_gear()
 	_fit_worn()
 	_update_vitals()
 	_update_phone()
@@ -4625,6 +4629,24 @@ func _wear_undersuit(style: Dictionary) -> void:
 		mat.set_shader_parameter("suit_trim", style["accent"] if not style.is_empty() else own["trim"])
 		# The style stays; its second colour follows the paint.
 		mat.set_shader_parameter("suit_second", Human.second_shade(cloth, own.get("contrast", -0.5)))
+
+
+## Turns the top style's collar, hood and cuffs (`Human.SUIT_GEAR`) off
+## where something is worn over them, so none pokes through it: a frame's
+## carrier, collar and bracers cover all three, a helmet the collar, and a
+## flight rig or a pack the hood. Set only when what is worn changes.
+func _update_suit_gear() -> void:
+	var framed := _frame_id != ""
+	var helmeted := _helmet_at == "head"
+	var backed := (actor.flight.enabled and actor.flight.item_id != "") or _wears_pack()
+	var on := Vector4(0.0 if framed or helmeted else 1.0, 0.0 if framed or backed or helmeted else 1.0,
+			0.0 if framed else 1.0, 1.0)
+	if on == _suit_gear_on:
+		return
+	_suit_gear_on = on
+	for mat in _materials:
+		if mat.has_meta("own_suit"):
+			mat.set_shader_parameter("suit_gear_on", on)
 
 
 ## A frame's carrier and plates, front toward -Z, built round the chest
