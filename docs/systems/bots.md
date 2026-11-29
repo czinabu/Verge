@@ -60,7 +60,7 @@ date in the same PR.
   break off, counted by `BotBrain.set_team` and `ally_down`, which the
   `Raid` calls on a death, `_tell_team`); a big
   body is `Actor.set_stand_height` (capsule, hit tests and eyes follow
-  `body_height()`), a weak spot `Actor.rear_damage_mult`, and a gun that
+  `body_height()`), a weak spot `Actor.rear_damage_mult` (paid on its baked "weak" zone, docs/systems/hit-zones.md, or from behind where it has none), and a gun that
   must hold a lock first `BotBrain.lock_time` (meta "lock_time"), whose
   tracking beam every view draws from the held aim (`ActorSkin._update_beam`). Bots
   killing bots only simmer the meter (`WarDirector.report_battle`, capped at

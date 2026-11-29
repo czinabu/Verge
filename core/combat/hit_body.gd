@@ -6,8 +6,9 @@ extends RefCounted
 ## by `tools/hit_bake` and kept in `hit_shapes_data.gd`: a person's head,
 ## chest, hips and each limb segment; a beast's skull, trunk, tail and
 ## legs; a walker's hull, cannon, legs and the heat vent in its back. Each
-## is tagged "head", "body", "limb" or "weak" (what the zone is; only
-## "head" changes the damage today, through `Gun.headshot_mult`).
+## is tagged "head", "body", "limb" or "weak" (what the zone is: "head"
+## takes the gun's `Gun.headshot_mult`, "weak" the body's
+## `Actor.rear_damage_mult`).
 ##
 ## The model's skeleton is not run here: a server cannot afford to animate
 ## every bot, and a hit must come out the same on every machine. The bake
@@ -49,6 +50,13 @@ static func key_of(actor: Actor) -> String:
 
 static func key_for(look: String, stand_height: float) -> String:
 	return "%s@%.2f" % [look, stand_height]
+
+
+## True when the body has a weak zone, so a shot is paid on it rather than
+## by the direction it came from (`Actor.modify_incoming`).
+static func has_weak(actor: Actor) -> bool:
+	var entry: Dictionary = entry_of(actor)[0]
+	return "weak" in (entry.get("tags", []) as Array)
 
 
 ## True when this body's own shapes were baked.

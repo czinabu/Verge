@@ -3,7 +3,8 @@ extends RefCounted
 ## measured by `tools/hit_bake`, not on its capsule. Every enemy of the
 ## launch worlds is baked; a head shot lands on the drawn head and a shot
 ## beside it misses; a big beast or machine is hit on its visible flanks;
-## the zones crouch, lie low and turn with the body; the ball shots find a
+## the zones crouch, lie low and turn with the body; a shot on a weak spot
+## deals the body's weak-spot damage and a shot beside it does not; the ball shots find a
 ## body by holds every zone; and a lag-compensated shot lands on the same
 ## zone as one with no lag.
 
@@ -30,6 +31,7 @@ static func run(t: Node) -> void:
 	await _check_big_bodies(t, raid, origin + Vector3(40, 0, 0))
 	await _check_bounds(t, raid, origin + Vector3(80, 0, 0))
 	await _check_rewound(t, raid, origin + Vector3(120, 0, 0))
+	await _check_weak_spots(t, raid, origin + Vector3(160, 0, 0))
 	raid.queue_free()
 	await t.frames(2)
 
@@ -234,3 +236,80 @@ static func _check_rewound(t: Node, raid: Raid, at: Vector3) -> void:
 	bot.queue_free()
 	shooter.queue_free()
 	await t.frames(1)
+
+
+## Every body with a weak zone can be shot on it from outside, and the shot
+## deals its weak-spot damage; a shot from behind that strikes the armour
+## beside it does not, while a blade from behind still does. A body whose
+## weak spot is not drawn as a zone keeps the rule by direction.
+static func _check_weak_spots(t: Node, raid: Raid, at: Vector3) -> void:
+	var unreached: Array[String] = []
+	var unpaid: Array[String] = []
+	var seen := 0
+	for row: Array in Roster.ROWS:
+		var bot := Roster.build(row)
+		if bot == null or not HitBody.has_weak(bot):
+			if bot != null:
+				bot.free()
+			continue
+		seen += 1
+		bot.set_physics_process(false)
+		raid.add_child(bot)
+		bot.global_position = at
+		bot.rotation = Vector3.ZERO
+		await t.frames(1)
+		var weak := _zone_centre(bot, "weak")
+		var out := Vector3(weak.x - at.x, 0, weak.z - at.z)
+		out = out.normalized() if out.length() > 0.05 else Vector3.BACK
+		var from := weak + out * 14.0 + Vector3.UP * 0.5
+		var shooter := _shooter(raid, from - Vector3.UP * 1.6)
+		var hit := Combat.trace(shooter, from, from + (weak - from) * 2.0)
+		if hit.get("collider") != bot or hit.get("zone") != "weak":
+			unreached.append("%s (%s)" % [row[0], hit.get("zone", "miss")])
+		else:
+			var info := DamageInfo.make(100.0, shooter, "bullet", hit.position)
+			info.zone = "weak"
+			bot.modify_incoming(info)
+			var mult := bot.rear_damage_mult if bot.rear_damage_mult != 1.0 else Actor.WEAK_SPOT_MULT
+			if absf(info.amount * bot.toughness - 100.0 * mult) > 0.5 or not info.headshot:
+				unpaid.append("%s (%.0f)" % [row[0], info.amount])
+		if row[3] == "shellback":
+			# From straight behind, onto the shell above the soft rear.
+			var shell := HitBody.zones(bot).filter(func(z: Array) -> bool: return z[0] == "body")
+			var top: Vector3 = (shell[0][1] as Vector3).lerp(shell[0][2], 0.5) + Vector3.UP * float(shell[0][3]) * 0.5
+			var behind := _shooter(raid, at + Vector3(0, 6, 8))
+			var on_shell := DamageInfo.make(100.0, behind, "bullet", top)
+			on_shell.zone = "body"
+			bot.modify_incoming(on_shell)
+			t.check(is_equal_approx(on_shell.amount, 100.0 / bot.toughness),
+					"a shot from behind on a shellback's shell, not its soft rear, deals plain damage (%.0f)" % on_shell.amount)
+			var blade := DamageInfo.make(100.0, behind, "melee", at + Vector3(0, 0.8, 1.0))
+			bot.modify_incoming(blade)
+			t.check(blade.amount > 100.0 / bot.toughness + 1.0, "a blade from behind still finds the soft rear (%.0f)" % blade.amount)
+			behind.queue_free()
+		shooter.queue_free()
+		bot.queue_free()
+		await t.frames(1)
+	t.check(seen >= 4, "the weak spots are baked as zones (%d bodies)" % seen)
+	t.check(unreached.is_empty(), "every weak spot can be shot from outside: not %s" % str(unreached))
+	t.check(unpaid.is_empty(), "a shot on a weak spot deals the body's weak-spot damage, as a critical hit: not %s" % str(unpaid))
+	# A body whose weak spot is not a zone (the Engine Sentinel's back) is
+	# still paid by direction.
+	for row: Array in Roster.ROWS:
+		if row[3] != "colossus":
+			continue
+		var boss := Roster.build(row)
+		boss.set_physics_process(false)
+		raid.add_child(boss)
+		boss.global_position = at
+		boss.rotation = Vector3.ZERO
+		await t.frames(1)
+		var back := _shooter(raid, at + Vector3(0, 0, 12))
+		var info := DamageInfo.make(100.0, back, "bullet", at + Vector3(0, 1.5, 1.0))
+		info.zone = "body"
+		boss.modify_incoming(info)
+		t.check(not HitBody.has_weak(boss) and boss.rear_damage_mult > 1.0 and info.amount * boss.toughness > 100.0 + 1.0,
+				"a body with no weak zone still takes its rear damage from behind (%.0f)" % info.amount)
+		back.queue_free()
+		boss.queue_free()
+		await t.frames(1)

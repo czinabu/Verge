@@ -5,11 +5,18 @@ Rules for where a body can be hit. Read before touching `HitBody`,
 
 - A body is hit on the shapes of its own model, not on its movement
   capsule. `HitBody` (`core/combat/hit_body.gd`) gives each body a handful
-  of capsules ("zones"), each tagged "head", "body", "limb" or "weak". Only
-  "head" changes damage today (`Combat.is_headshot`, then the gun's
-  `headshot_mult`); the rest are there for what a hit reads as (`DamageInfo.zone`,
-  hit reactions, markers) and for later tuning. Rear multipliers
-  (`Actor.rear_damage_mult`) still go by the direction of the hit.
+  of capsules ("zones"), each tagged "head", "body", "limb" or "weak".
+  "head" takes the gun's `headshot_mult` (`Combat.is_headshot`). "weak" (a
+  walker's vent, a shellback's soft rear, the Rootmother's egg sacs, a
+  magma crawler's back) takes the body's `Actor.rear_damage_mult`
+  (`Actor.WEAK_SPOT_MULT` if its world set none) and reads as a critical
+  hit, the head's marker and sound (`DamageInfo.headshot`). A shot that
+  strikes a body with a weak zone is paid on the zone alone, so a round
+  from behind on the armour beside the vent deals plain damage; a blade, a
+  blast, or any hit on a body whose weak spot is not a zone (the Engine
+  Sentinel's and Heart Warden's backs) is still paid by direction
+  (`Actor.hit_from_behind`). A flying round's direct hit carries its zone
+  too. The zone a hit struck travels in `DamageInfo.zone`.
 - The zones are measured, never hand-placed: `tools/hit_bake` builds every
   enemy of the launch worlds the way its world builds it
   (`tests/hit_roster.gd`), dressed by `Look`, and fits capsules to what is

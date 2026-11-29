@@ -967,7 +967,7 @@ class Round extends Node3D:
 		if not hit.is_empty():
 			var body := hit.collider as Actor
 			if body != null:
-				_burst(hit.position, body)
+				_burst(hit.position, body, hit.get("zone", ""))
 				return
 			if kind == "grenade" and bounces_left > 0:
 				bounces_left -= 1
@@ -981,11 +981,13 @@ class Round extends Node3D:
 		if _age >= fuse:
 			_burst(global_position, null)
 
-	func _burst(at: Vector3, struck: Actor) -> void:
+	func _burst(at: Vector3, struck: Actor, zone := "") -> void:
 		_done = true
 		var source := gun_shooter if is_instance_valid(gun_shooter) else null
 		if struck != null and direct_damage > 0.0:
-			Combat.deal(struck, DamageInfo.make(direct_damage, source, damage_kind, at))
+			var info := DamageInfo.make(direct_damage, source, damage_kind, at)
+			info.zone = zone
+			Combat.deal(struck, info)
 		Gun.splash(source, at, splash_radius, splash_damage, damage_kind, self)
 		Fx.burst(get_parent(), at, splash_radius, color)
 		Sfx.play("plasma_burst", at)

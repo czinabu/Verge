@@ -134,10 +134,16 @@ var stand_height := BODY_HEIGHT
 ## big target fatter (a Sky Leviathan's engine pod) when it equips the bot;
 ## the capsule and `Combat.trace` follow it (`set_body_radius`).
 var body_radius := BODY_RADIUS
-## A weak spot: hits from behind (and from steeply above) are multiplied by
-## this, in `modify_incoming`. 1 for no weak spot. Set by the world when it
-## equips a bot, so it is the same on every machine.
+## A weak spot: hits on it are multiplied by this, in `modify_incoming`. 1
+## for no weak spot. Set by the world when it equips a bot, so it is the
+## same on every machine. A shot that strikes a body with a baked weak zone
+## (`HitBody`, "weak") is paid on that zone alone; a blade, a blast, or any
+## hit on a body whose weak spot is not drawn as a zone is paid when it
+## comes from behind (or from steeply above).
 var rear_damage_mult := 1.0
+## What a hit on a weak zone is multiplied by on a body whose world set no
+## `rear_damage_mult`.
+const WEAK_SPOT_MULT := 1.5
 ## Every hit is divided by this, in `modify_incoming`: a boss that grows
 ## tougher with the players round it (`WorldDef.boss_party_scale`). Only the
 ## authority sets it, since only the authority deals damage.
@@ -685,7 +691,12 @@ func modify_incoming(info: DamageInfo) -> void:
 	# Boots: a round that lands in a dash's graze window only grazes.
 	if graze_left > 0.0 and info.kind == "bullet":
 		info.amount *= flight.graze_mult
-	if rear_damage_mult != 1.0 and hit_from_behind(info):
+	if info.zone == "weak":
+		# Struck on the weak spot itself: it reads as a critical hit, with the
+		# head's marker and sound.
+		info.amount *= rear_damage_mult if rear_damage_mult != 1.0 else WEAK_SPOT_MULT
+		info.headshot = true
+	elif rear_damage_mult != 1.0 and not (info.zone != "" and HitBody.has_weak(self)) and hit_from_behind(info):
 		info.amount *= rear_damage_mult
 	if toughness > 1.0:
 		info.amount /= toughness
