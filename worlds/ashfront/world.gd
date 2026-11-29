@@ -307,6 +307,9 @@ func _init() -> void:
 	# The Ashland (DESIGN.md "Planet kit"): its sky, ground and horizon.
 	take_planet("ashland")
 	id = "ashfront"
+	# A grim piece now and then over the war (Caleb's call).
+	music = "ashfront"
+	music_gap = Vector2(200.0, 420.0)
 	# Deaths drop scrip, not gear (Caleb's call, DESIGN.md "Scrip piles").
 	death_drops_scrip = true
 	display_name = "Ashfront"

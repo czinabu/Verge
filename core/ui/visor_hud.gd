@@ -13,8 +13,9 @@ extends Control
 ## like a gauge with its number over it (`vital_cells`). A working helmet
 ## also has a heading tape across the top, bowed with the glass, numbered
 ## every 15 degrees with the heading in a notch under it, marking the squad,
-## pings and the nearest depot (`compass_marks`); a contact scope top left
-## plotting those same marks round you, never a map (`scope_points`), with
+## pings and the nearest depot (`compass_marks`); a minimap top left (Caleb's
+## call): the ground and buildings round you from above (`MapPicture`), the
+## strongpoints and gate outposts, and those same marks (`scope_points`), with
 ## the squad's size on its rim; the helmet's name, role and system beside the
 ## scope; an objective block top right under a thin bracket, a hex bullet,
 ## progress bar and count per contract held, then the tour's step
@@ -86,6 +87,20 @@ var ash := 0.0
 ## settle (a share of the way to the middle, which stays clear).
 const ASH_SPECKS := 220
 const ASH_CLEAR := 0.55
+## Streaks of the weather whipping across the glass as you fly fast through
+## it (Caleb's first person flight pass): how many there are at most, how
+## strong they are now (0 to 1), and in what colour (the storm's own streak
+## colour, frost white in the cold). The speeds (m/s) they start and are
+## full at, and how strong the cold alone makes them with no storm.
+const STREAKS := 48
+var streaks := 0.0
+var streak_ink := Color(1, 1, 1, 0.6)
+var streak_from := 12.0
+var streak_full := 38.0
+var streak_cold := 0.45
+## How fast the streaks run across the glass now, a share of full speed.
+var _streak_run := 0.0
+var _streak_clock := 0.0
 ## The armor arc's colour (stamina takes the glass's own).
 const ARMOR_INK := Color(0.5, 0.75, 1.0)
 ## Colours of the heading strip's marks that are not the glass's own.
@@ -107,9 +122,13 @@ var strip_reach := 45.0
 ## How far the heading strip bows down at its ends, as a share of the
 ## screen's height: the glass is curved.
 var strip_bow := 0.018
-## How far out the contact scope reaches, in metres, before a mark sits on
-## its rim.
-var scope_range := 80.0
+## How far out the minimap reaches, in metres, before a mark sits on its
+## rim.
+var scope_range := 150.0
+## The minimap's radius as a share of the view's height, and its bounds in
+## pixels.
+var scope_size := 0.12
+var scope_radius := Vector2(64.0, 150.0)
 ## Where the vitals cells sit along the glass's lower left curve: how far in
 ## the first is and how low the row runs (shares of the view's height), and
 ## how much the row lifts toward the left edge, as the glass curves up there.
@@ -402,6 +421,7 @@ func _process(delta: float) -> void:
 	if p != null and raid != null and raid.weather != null and raid.world != null:
 		ashing = ash_settling(raid.world.weather_kind, raid.weather.strength_at(p.global_position))
 	ash = move_toward(ash, ashing, delta * (0.06 if ashing > ash else 0.04))
+	_update_streaks(p, delta)
 	landing = Hud.landing_warning(p) if p != null and (glass_shown() or flat_shown()) else 0.0
 	_animate(p, delta)
 	if p == null or _world == null or not _world.is_inside_tree():
@@ -862,6 +882,7 @@ func _draw() -> void:
 		_draw_glass(ink)
 		_draw_frost()
 		_draw_ash()
+		_draw_streaks()
 	_draw_vitals(p, ink)
 	_draw_landing(p)
 	_draw_hunted(p)
@@ -1114,6 +1135,61 @@ func _draw_ash() -> void:
 		draw_circle(at, grain, dark)
 		# Lit grit catches the light on its upper edge.
 		draw_circle(at - Vector2(0, grain * 0.4), grain * 0.45, Color(0.85, 0.6, 0.45, 0.25 * landed))
+
+
+## How strong the streaks across the glass are for a wearer moving at
+## `speed` (m/s) off the ground through weather this `strength` (0 to 1) in
+## air this `cold` (body heat a second): nothing on the ground or slow, and
+## nothing in clear, warm air.
+func streaks_wanted(speed: float, airborne: bool, strength: float, cold: float) -> float:
+	if not airborne:
+		return 0.0
+	var fast := clampf((speed - streak_from) / maxf(streak_full - streak_from, 1.0), 0.0, 1.0)
+	var weather := maxf(clampf(strength, 0.0, 1.0), streak_cold if cold > 0.0 else 0.0)
+	return fast * weather
+
+
+func _update_streaks(p: Actor, delta: float) -> void:
+	var wanted := 0.0
+	var speed := 0.0
+	if p != null and raid != null and raid.world != null and controller != null and not controller.is_third_person():
+		speed = p.velocity.length()
+		var storm := raid.weather.strength_at(p.global_position) if raid.weather != null else 0.0
+		var chill := raid.world.cold_at(p.global_position) if storm <= 0.0 else 0.0
+		wanted = streaks_wanted(speed, FlightHolo.flying(p), storm, chill)
+		if wanted > 0.0:
+			var look := get_node_or_null("/root/Look")
+			var kind := raid.world.weather_kind if storm > 0.0 and raid.world.weather_kind != "" else "snow"
+			if look != null and look.has_method("weather_kit"):
+				streak_ink = (look.call("weather_kit", kind) as Dictionary).get("streak", streak_ink)
+	streaks = move_toward(streaks, wanted, delta * 2.0)
+	_streak_run = clampf((speed - streak_from) / maxf(streak_full - streak_from, 1.0), 0.0, 1.0)
+	_streak_clock += delta * (0.4 + 1.6 * _streak_run)
+
+
+## The weather whipping across the glass at speed: thin streaks born near
+## the clear middle and dragged out toward the rim, longer the faster you
+## go. The glass itself, so first person only, like frost and ash.
+func _draw_streaks() -> void:
+	if streaks <= 0.01:
+		return
+	var half := size * 0.5
+	var count := int(ceil(STREAKS * streaks))
+	for i in count:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(i * 7907 + 13)
+		var angle := rng.randf() * TAU
+		var pace := rng.randf_range(0.7, 1.3)
+		# Each one runs from the edge of the clear middle out past the rim, then again.
+		var life := fposmod(_streak_clock * pace + rng.randf(), 1.0)
+		var dir := Vector2(cos(angle), sin(angle))
+		var reach := lerpf(ASH_CLEAR * 0.8, 1.15, life)
+		var length := (0.04 + 0.16 * _streak_run) * rng.randf_range(0.6, 1.2)
+		var a := half + Vector2(dir.x * half.x, dir.y * half.y) * reach
+		var b := half + Vector2(dir.x * half.x, dir.y * half.y) * (reach + length)
+		# Faint where it is born, strongest midway, gone at the rim.
+		var fade := sin(life * PI) * streaks
+		draw_line(a, b, Color(streak_ink, streak_ink.a * 0.8 * fade), 1.0 + rng.randf() * 1.2, true)
 
 
 ## Where the curved heading strip is at `off` degrees from straight ahead:
@@ -1812,10 +1888,10 @@ func _draw_compass(p: Actor, ink: Color) -> void:
 		_draw_strip_mark(p, ink, mark, off, waiting)
 
 
-## Where the contact scope sits, and its radius: top left, in the corner of
-## the glass.
+## Where the minimap sits, and its radius: top left, in the corner of the
+## glass.
 func scope_rect() -> Rect2:
-	var radius := clampf(size.y * 0.075, 48.0, 110.0)
+	var radius := clampf(size.y * scope_size, scope_radius.x, scope_radius.y)
 	var at := Vector2(size.y * 0.05 + radius, size.y * 0.06 + radius) + sway
 	return Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
 
@@ -1838,29 +1914,51 @@ func scope_points(p: Actor) -> Array[Dictionary]:
 	return out
 
 
-## The contact scope: a small round plot of what the heading strip already
-## marks (squad, pings, the depot and the helmet's finds) around the wearer,
-## turned so ahead is up. It is not a map: no ground, walls or roads, which
-## stay on the watch. The squad's size rides on its rim.
+## The minimap (Caleb's call: a minimap on the visor, not a flat overlay):
+## a round window on the ground round the wearer, turned so ahead is up,
+## `scope_range` metres to the rim. Under it the world from above
+## (`MapPicture`: the ground's lie and everything solid standing on it),
+## over it the places everyone is told about (strongpoints, filled where
+## your side holds one, and gate outposts, `scope_places`) and what the
+## heading strip marks (squad, pings, the depot, the waypoint and the
+## helmet's finds). Never other people the wearer is not told about. The
+## squad's size and the range ride on its rim.
 func _draw_scope(p: Actor, ink: Color) -> void:
 	var rect := scope_rect()
 	var centre := rect.get_center()
 	var radius := rect.size.x * 0.5 * lerpf(0.4, 1.0, _swept())
-	draw_arc(centre, radius, 0.0, TAU, 64, _lit(ink, 0.5), 1.5, true)
-	draw_arc(centre, radius * 0.6, 0.0, TAU, 48, _lit(ink, 0.16), 1.0, true)
-	draw_arc(centre, radius * 0.25, 0.0, TAU, 32, _lit(ink, 0.14), 1.0, true)
+	_draw_scope_ground(p, centre, radius)
+	draw_arc(centre, radius, 0.0, TAU, 64, _lit(ink, 0.6), 2.0, true)
+	draw_arc(centre, radius * 0.5, 0.0, TAU, 48, _lit(ink, 0.14), 1.0, true)
 	# Rim ticks turn with the heading; north gets its letter.
 	var turn := -deg_to_rad(bearing(p.cmd.yaw))
 	_ticks(centre, radius - 5.0, -PI, PI, TAU / 24.0, 5.0, _lit(ink, 0.35), turn - PI * 0.5)
-	var north := centre + Vector2(sin(turn), -cos(turn)) * (radius + 9.0)
-	_text(north + Vector2(-20.0, 4.0), "N", _lit(ink, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 11)
-	# The view's cone and a slow sweep.
+	var north := centre + Vector2(sin(turn), -cos(turn)) * (radius + 10.0)
+	_text(north + Vector2(-20.0, 5.0), "N", _lit(ink, 0.95), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 14)
+	# The view's cone.
 	for edge: float in [-0.6, 0.6]:
-		draw_line(centre, centre + Vector2(sin(edge), -cos(edge)) * radius, _lit(ink, 0.18), 1.0, true)
-	var sweep := fposmod(_time * 1.3, TAU)
-	draw_arc(centre, radius * 0.55, sweep, sweep + 0.5, 12, _lit(ink, 0.1), radius * 0.9, false)
-	draw_colored_polygon(PackedVector2Array([centre + Vector2(0, -6), centre + Vector2(4.5, 5),
-			centre + Vector2(-4.5, 5)]), _lit(ink, 0.95))
+		draw_line(centre, centre + Vector2(sin(edge), -cos(edge)) * radius, _lit(ink, 0.16), 1.0, true)
+	for place in scope_places(p):
+		var at: Vector2 = place.at
+		var color := _lit(HOT_INK if place.contested else ink, 0.95 if place.inside else 0.55, false)
+		if not place.inside:
+			var dir := (at - centre).normalized()
+			draw_line(centre + dir * (radius - 2.0), centre + dir * (radius + 5.0), color, 2.0, true)
+			continue
+		if place.kind == "site":
+			var diamond := PackedVector2Array([at + Vector2(0, -7), at + Vector2(7, 0), at + Vector2(0, 7),
+					at + Vector2(-7, 0), at + Vector2(0, -7)])
+			if place.held:
+				draw_colored_polygon(diamond.slice(0, 4), Color(color, color.a * 0.55))
+			draw_polyline(diamond, color, 1.5, true)
+			_text(at + Vector2(-50.0, -10.0), str(place.label), Color(color, color.a * 0.9),
+					HORIZONTAL_ALIGNMENT_CENTER, 100.0, 11)
+		else:
+			draw_arc(at + Vector2(0, 3), 6.0, PI, TAU, 10, color, 2.0, true)
+			draw_line(at + Vector2(-6, 3), at + Vector2(-6, 7), color, 2.0)
+			draw_line(at + Vector2(6, 3), at + Vector2(6, 7), color, 2.0)
+	draw_colored_polygon(PackedVector2Array([centre + Vector2(0, -8), centre + Vector2(6, 6),
+			centre + Vector2(0, 3), centre + Vector2(-6, 6)]), _lit(ink, 1.0, false))
 	for point in scope_points(p):
 		var mark: Dictionary = point.mark
 		var tint: Color = {"squad": SQUAD_INK, "ping": PING_INK, "hot": HOT_INK, "tag": TAG_INK, "waypoint": WAYPOINT_INK, "storm": STORM_INK, "pile": PILE_INK, "bounty": BOUNTY_INK}.get(mark.kind, ink)
@@ -1889,8 +1987,64 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 	if not squad.is_empty():
 		_text(lower + Vector2(-radius - 10.0, 0.0), "SQUAD %d" % (squad.size() + 1), _lit(SQUAD_INK, 0.85),
 				HORIZONTAL_ALIGNMENT_LEFT, 120.0, 12)
-	_text(lower + Vector2(radius + 10.0, 0.0), "%d M" % roundi(scope_range), _lit(ink, 0.5),
-			HORIZONTAL_ALIGNMENT_RIGHT, 90.0, 11)
+	_text(lower + Vector2(radius + 10.0, 0.0), "%d M" % roundi(scope_range), _lit(ink, 0.7),
+			HORIZONTAL_ALIGNMENT_RIGHT, 90.0, 12)
+
+
+## Where a world point lands on the minimap, and whether it is within
+## `scope_range`: the wearer at the middle facing up.
+func scope_point(p: Actor, at: Vector3) -> Dictionary:
+	var rect := scope_rect()
+	var centre := rect.get_center()
+	var radius := rect.size.x * 0.5
+	var away := Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length()
+	var angle := angle_to(at, p.global_position, p.cmd.yaw)
+	var reach := minf(away / maxf(scope_range, 1.0), 1.0) * (radius - 6.0)
+	return {"at": centre + Vector2(sin(angle), -cos(angle)) * reach, "inside": away <= scope_range}
+
+
+## The places the minimap shows, as `scope_point`s with "kind" ("site" or
+## "outpost"), "label" (a site's name), "held" (your side holds it) and
+## "contested". Everyone is told where these are; nobody's whereabouts.
+func scope_places(p: Actor) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if raid == null:
+		return out
+	for point in raid.strongpoints:
+		if not is_instance_valid(point):
+			continue
+		var place := scope_point(p, point.global_position)
+		place.merge({"kind": "site", "label": Hud.short_name(str(point.get("title"))).to_upper(),
+				"held": raid.holds(p, point), "contested": bool(point.get("contested"))})
+		out.append(place)
+	for outpost in raid.outposts:
+		if is_instance_valid(outpost):
+			var place := scope_point(p, outpost.global_position)
+			place.merge({"kind": "outpost", "label": "", "held": false, "contested": false})
+			out.append(place)
+	return out
+
+
+## Under the minimap: the world from above (`MapPicture`) cut to its
+## circle, turned with the wearer. Nothing headless or with no map.
+func _draw_scope_ground(p: Actor, centre: Vector2, radius: float) -> void:
+	var picture := MapPicture.of(raid)
+	if picture.is_empty():
+		return
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var turn := Basis(Vector3.UP, p.cmd.yaw)
+	var tint := Color(1.0, 1.0, 1.0, clampf(boot * lerpf(0.75, 1.0, alert), 0.0, 1.0))
+	for i in 48:
+		var a := TAU * i / 48.0
+		var screen := Vector2(sin(a), -cos(a))
+		points.append(centre + screen * radius)
+		# A screen direction to the ground: x to the wearer's right, up ahead.
+		var flat := turn * Vector3(screen.x, 0.0, screen.y) * scope_range * radius / maxf(radius - 6.0, 1.0)
+		uvs.append(MapPicture.uv(picture, Vector2(p.global_position.x + flat.x, p.global_position.z + flat.z)))
+		colors.append(tint)
+	draw_polygon(points, colors, uvs, picture.texture)
 
 
 ## Beside the scope: the helmet's name and role, and its system. How full the

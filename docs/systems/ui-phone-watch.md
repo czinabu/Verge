@@ -125,7 +125,11 @@ date in the same PR.
   mouse picks a slice, `wheel_slice`, and never turns the view while it is
   up), drawn on the visor (`VisorHud._draw_emote_wheel`) or, with no
   working visor, as a hologram from the wrist (`Hud.EmoteHolo`,
-  `emote_wheel_holo`), the same in both views. Shortcut keys (DESIGN.md "Shortcut keys") only
+  `emote_wheel_holo`), the same in both views. Flying in first person the
+  watch also throws a small hologram of your own body into the corner of
+  the view (`FlightHolo`; its rules are in `camera-and-views.md`), turned
+  off by the phone's "Flight hologram" toggle on the view tab
+  (`GameSettings.flight_hologram`). Shortcut keys (DESIGN.md "Shortcut keys") only
   raise the same watch or take out the same phone at an icon or app
   (`PlayerController.watch_shortcut`, `quick_emote`, `Phone.shortcut`),
   never a menu of their own; a new one is an `InputSetup` action and a
@@ -271,10 +275,14 @@ date in the same PR.
   The map icon, while read, draws a small holographic map beside it
   (`Hud.map_marks`, `Card._draw_map`): only what the player is told, never
   other people. The Status icons open with a click like a carousel (Caleb's
-  call): the map rises over the card as a tabletop hologram with the
-  ground's relief (`Wrist.show_table`, `Hud.map_relief`), the wheel turns
-  through the nearest depot, gate outpost and strongpoint, the hot zone,
-  the event and the pings (`Hud.map_targets`), and a click sets the picked
+  call): opened, the map fills most of the card beside the list of places
+  and the card grows (`Wrist.map_grow`; Caleb's call, it replaced a
+  tabletop hologram): the ground and buildings from above (`MapPicture`),
+  each strongpoint named in a word (`Hud.short_name`), a scale bar, north,
+  the picked place ringed with a line from you and the waypoint as a star.
+  The wheel turns through the nearest depot and gate outpost, every
+  strongpoint nearest first with whether it is held or under attack, the
+  hot zone, the event and the pings (`Hud.map_targets`), and a click sets the picked
   one as a waypoint only you see (`Hud.waypoint`: a column of light, a mark
   on the visor's strip and scope, cleared on arrival); Standing turns
   through three pages (`Hud.STANDING_PAGES`: at stake, safe, this life).
