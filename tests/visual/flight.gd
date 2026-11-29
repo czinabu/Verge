@@ -56,7 +56,7 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 	p.global_position += Vector3(0, float(spec["lift"]), 0)
 	p.velocity = Vector3.ZERO
 	p.cmd.yaw = p.rotation.y
-	p.cmd.pitch = 0.0
+	p.cmd.move.y = 0.0
 	var cam := Camera3D.new()
 	cam.fov = 55.0
 	raid.add_child(cam)
@@ -114,10 +114,9 @@ static func _controls(cmd: ActorCommand, move: String, tick: int) -> void:
 	cmd.secondary = false
 	cmd.slide = false
 	cmd.move = Vector2.ZERO
-	cmd.descend = false
 	if move.begins_with("wings"):
-		# Space pulls the wings up and C dives them; the view stays level.
-		cmd.pitch = 0.0
+		# The wings' nose follows the view (W and S are the boost and brake).
+		cmd.move.y = 0.0
 	match move:
 		"jetpack_takeoff":
 			# Stand, jump and hold to climb, hold aim to hover drifting
@@ -164,7 +163,7 @@ static func _controls(cmd: ActorCommand, move: String, tick: int) -> void:
 			cmd.sprint = tick >= 45 and tick < 460
 			cmd.sprint_pressed = tick == 45
 			if tick >= 120 and tick < 240:
-				cmd.jump = true
+				cmd.move.y = -1.0
 		"jetpack_hover":
 			# Up on held jump with aim held (the jets), then a drift ahead,
 			# a stop, a slide right and a stop.
@@ -177,11 +176,11 @@ static func _controls(cmd: ActorCommand, move: String, tick: int) -> void:
 				cmd.move = Vector2(1.0, 0.0)
 		"wings_swoop":
 			# Off a height: the glide, a dive for speed, a pull back up.
-			cmd.jump = tick >= 15 and tick < 25
+			cmd.jump = tick >= 15
 			if tick >= 60 and tick < 160:
-				cmd.descend = true
+				cmd.move.y = 1.0
 			elif tick >= 160 and tick < 250:
-				cmd.jump = true
+				cmd.move.y = -1.0
 		"jetpack_land_side":
 			# A hop and the rocket cruise, set down onto the ground while it
 			# still cruises (`_fly`), as a cruise skimming into a rise does.
@@ -194,9 +193,9 @@ static func _controls(cmd: ActorCommand, move: String, tick: int) -> void:
 		"wings_glide":
 			# Off a height: the fall, the glide held, a dive straight into
 			# the ground at speed (the run-out), then a step back.
-			cmd.jump = tick >= 25 and tick < 35
+			cmd.jump = tick >= 25
 			if tick >= 110 and tick < 190:
-				cmd.descend = true
+				cmd.move.y = 1.0
 			elif tick >= 200:
 				# On the ground by now: a step back.
 				cmd.move = Vector2(0, -1.0)

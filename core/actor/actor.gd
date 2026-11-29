@@ -797,21 +797,13 @@ func _simulate_movement(delta: float) -> void:
 	_measure_indoors(on_floor)
 	# A boost cut by the trigger flares upright into a hover while it is held.
 	_boost_flare = cmd.primary and not on_floor and (_boost_flare or flight.is_boosting)
-	# Gliding: jump while falling with wings spreads them, and they stay
-	# out until you land or fold them with a double tap of jump (Space is
-	# free to pull up, `glide_trim`). Once gliding you stay gliding while
-	# you climb on your speed.
-	_glide_tap_age += delta
-	if cmd.jump_pressed and flight.is_gliding and not on_floor:
-		if _glide_tap_age < glide_fold_tap:
-			_wings_folded = true
-			_glide_tap_age = INF
-		else:
-			_glide_tap_age = 0.0
-	if on_floor or not cmd.jump:
-		_wings_folded = false
-	flight.is_gliding = flight.can_glide() and not on_floor and not staggered and not _wings_folded \
-			and (flight.is_gliding or (cmd.jump and velocity.y < 0.0))
+	# Gliding: holding jump while falling with wings carries you forward,
+	# and letting go folds them (Caleb's call). Once gliding you stay
+	# gliding while you climb on your speed. Soaring (held sprint), the
+	# wings keep gliding with jump let go.
+	flight.is_gliding = flight.can_glide() and not on_floor and not staggered \
+			and (cmd.jump or (flight.is_gliding and cmd.sprint and flight.can_soar())) \
+			and (velocity.y < 0.0 or flight.is_gliding)
 	flight.is_soaring = flight.is_gliding and cmd.sprint and flight.can_soar() and not flight.overheated
 	_ease_glide_trim(delta)
 	flight.is_skating = _wants_skate(on_floor, staggered)
@@ -1269,10 +1261,9 @@ func _cruise_velocity(horizontal: Vector3, wish: Vector3, delta: float) -> Vecto
 ## cruise, a skim) carries on the same way after it.
 func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool, delta: float) -> Vector3:
 	_air_dash_cd = maxf(0.0, _air_dash_cd - delta)
-	var w_boost := _glide_w_pressed()
 	if on_floor or staggered:
 		air_dash_left = 0.0
-	elif (cmd.sprint_pressed or w_boost) and _air_dash_cd <= 0.0 and air_dash_left <= 0.0 \
+	elif cmd.sprint_pressed and _air_dash_cd <= 0.0 and air_dash_left <= 0.0 \
 			and not _wants_boost(on_floor, staggered):
 		# A press that starts (or is in) a jetpack boost is the boost's,
 		# not a dash on top of it: that lurched ahead and stalled.
@@ -1312,14 +1303,15 @@ func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool,
 	return _air_dash_vel
 
 
-## What a boost press (W or Shift) does in a glide on a rig with a wing
+## What a boost press (Shift) does in a glide on a rig with a wing
 ## boost (`FlightRig.glide_boost`): -1 climbs (looking well up, the nose
 ## pulled up), 1 thrusts the way you face (wings never dash sideways), 0
 ## is the ordinary air dash (not gliding).
 func _glide_boost_kind() -> int:
 	if not flight.is_gliding or flight.glide_boost <= 0.0:
 		return 0
-	return -1 if glide_trim() < -0.5 else 1
+	# The keys' intent, not the eased nose: Shift + S climbs at once.
+	return -1 if _glide_trim_wanted() < -0.5 else 1
 
 
 ## Wings: touching down fast turns into a slide that keeps the speed.
@@ -1370,19 +1362,19 @@ func glide_steer(heading: Vector3, yaw_basis: Basis) -> float:
 	return -clampf(off / maxf(flight.glide_align_angle, 0.01), -1.0, 1.0)
 
 
-## How far the glide is tipped: 1 a full dive, -1 a full pull up. Space
-## and C pitch the wings, as the jetpack climbs and sinks on them (Caleb's
-## call, over the mouse's pitch): Space held pulls up, C held dives, neither
-## holds level. The mouse still turns them.
+## How far the glide is tipped: 1 a full dive, -1 a full pull up. W and S
+## pitch the wings like a stick (Caleb's call, over the mouse's pitch): W
+## held dives, S held pulls up, neither holds level. The mouse still turns
+## them.
 ## The keys swing the nose over `glide_trim_time` seconds rather than in
 ## one tick, so a pull-up comes on smoothly (`_ease_glide_trim`).
 func glide_trim() -> float:
 	return _glide_trim
 
 
-## Where Space and C want the nose: 1 down, -1 up, 0 level.
+## Where W and S want the nose: 1 down, -1 up, 0 level.
 func _glide_trim_wanted() -> float:
-	return (1.0 if cmd.descend else 0.0) - (1.0 if cmd.jump else 0.0)
+	return clampf(cmd.move.y, -1.0, 1.0)
 
 
 ## Steps the nose toward where the keys want it (level off the wings).
@@ -1396,35 +1388,19 @@ var glide_trim_time := 0.35
 var _glide_trim := 0.0
 
 
-## Wings: two presses of Space within this many seconds fold them mid-air,
-## and they stay folded until Space is let go (`_wings_folded`).
-var glide_fold_tap := 0.3
-var _glide_tap_age := INF
-var _wings_folded := false
-## W was held last tick in a glide (its press fires a wing boost).
-var _glide_w_was := false
 
 
-## Wings: the airbrake (S held), and W's press as a boost (`_air_dash`).
+## Wings: the airbrake (C held; W and S are the pitch).
 func glide_braking() -> bool:
-	return flight.is_gliding and cmd.move.y < -0.5
-
-
-## Read once a tick: W held into a glide from the ground does not boost,
-## only a fresh press in it.
-func _glide_w_pressed() -> bool:
-	var held := cmd.move.y > 0.5
-	var pressed := held and not _glide_w_was and flight.is_gliding and flight.glide_boost > 0.0
-	_glide_w_was = held
-	return pressed
+	return flight.is_gliding and cmd.descend
 
 
 ## A glide flies like a wing: it only ever goes the way it points, and its
 ## speed is momentum. The wings bank round onto where you look
 ## (`glide_steer`) and the heading turns with the bank, at up to
-## `FlightRig.glide_turn_rate`; forward dives for speed and back pulls up
-## (`glide_trim`): the nose follows the view's pitch (Caleb's call; W and S
-## are the boost and the airbrake, `glide_braking`). Like an airplane:
+## `FlightRig.glide_turn_rate`; W dives for speed and S pulls up
+## (`glide_trim`, Caleb's call; Shift is the boost and C the airbrake,
+## `glide_braking`). Like an airplane:
 ## - a turn costs speed (`glide_turn_drag` at full bank), and pulling up in a
 ##   bank tightens the turn (`glide_pull_turn`) rather than climbing, so it
 ##   costs more;

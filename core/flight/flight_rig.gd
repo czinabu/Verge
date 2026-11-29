@@ -130,9 +130,9 @@ var heavy_lift := false
 var load_heat := 1.0
 ## Gliding is flown like a wing. The heading turns toward where you steer at
 ## up to `glide_turn_rate` (radians a second) instead of sliding sideways.
-## Speed is energy: C dives (up to `glide_dive_gain` faster,
+## Speed is energy: W dives (up to `glide_dive_gain` faster,
 ## sinking up to `glide_dive_fall`, gaining `glide_dive_accel` m/s²), and
-## Space held trades speed for height until you are down to the stall speed
+## S held trades speed for height until you are down to the stall speed
 ## (`glide_stall` of `glide_speed`); each meter climbed costs speed
 ## (`glide_climb_cost`: about gravity's own, so a swoop gives back the
 ## height a dive spent, and the speed a boost bought, but never more;
@@ -575,7 +575,7 @@ func takeoff_hint() -> String:
 	if not enabled:
 		return ""
 	if glide_fall_speed > 0.0:
-		return "%s: Space opens the wings, hold Space to climb, C to dive, tap Space twice to fold, W boosts, S airbrakes, hold Shift to soar" % display_name
+		return "%s: hold Space to fly the wings (let go folds them), W dives, S climbs, Shift boosts, C airbrakes, hold Shift to soar" % display_name
 	if thrust_accel > 0.0:
 		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts" % display_name
 	return "%s: Space in the air kicks, hold Shift near the ground to skate, C sinks, S brakes" % display_name
@@ -595,13 +595,13 @@ func controls_hint() -> String:
 	if can_skim():
 		parts.append("hold in the air to skim a moment (C sinks)")
 	if can_glide():
-		parts.append("press while falling to open the wings (they stay out until you land: hold Space to climb, C to dive, tap Space twice to fold; W boosts, S airbrakes%s)"
+		parts.append("hold while falling to glide (let go folds the wings; W dives, S climbs, Shift boosts, C airbrakes%s)"
 				% (", press again to pulse up" if pulse_velocity > 0.0 else ""))
 	if boost_speed > 0.0 or skate_speed > 0.0 or soar_accel > 0.0:
 		parts.append("hold Shift in the air to cruise" if skate_speed <= 0.0 and soar_accel <= 0.0
 				else ("hold Shift near the ground to skate" if skate_speed > 0.0 else "hold Shift in a glide to soar level"))
 	if air_dash_speed > 0.0:
-		parts.append("Shift + a move key dashes that way in the air%s" % (" (gliding, W or Shift boosts ahead, with Space held it climbs)" if can_glide() else ""))
+		parts.append("Shift + a move key dashes that way in the air%s" % (" (gliding, Shift boosts ahead, with S held it climbs)" if can_glide() else ""))
 	return ", ".join(parts)
 
 

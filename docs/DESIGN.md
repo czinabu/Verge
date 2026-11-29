@@ -3026,14 +3026,12 @@ trigger ends it: the body eases up out of prone into a hover over about
 half a second (never a snap). Wings are the exception to the mouse only looking: they fly
 where you look, like a bird, with momentum (hold E to free look while
 they fly straight on). Turns cost speed and pulling up
-hard in a turn stalls them. Space and C pitch them, as they climb and
-sink a jetpack (Caleb's call, over the mouse's pitch): Space opens the
-wings in a fall and they stay out until you land; then Space held pulls
-up, C held dives for speed, and neither holds level, the nose swinging
-over about a third of a second so a pull-up never snaps. Two quick taps
-of Space fold them mid-air. W and S are not the pitch: W is a wing boost
-that thrusts you the way you face and keeps the speed (as Shift is),
-boosting upward instead while Space pulls up, and S is the airbrake,
+hard in a turn stalls them. Space held keeps them spread and letting go
+folds them (Caleb's call). W and S pitch them like a stick, over the
+mouse's pitch: W held dives for speed, S held pulls up, and neither holds
+level, the nose swinging over about a third of a second so a pull-up
+never snaps. Shift is the wing boost: it thrusts you the way you face and
+keeps the speed, or boosts upward with S held. C is the airbrake,
 bleeding the speed down to the stall but never pulling up. Wings never
 dash sideways.
 The first few takeoffs on each rig put its controls on the watch, since

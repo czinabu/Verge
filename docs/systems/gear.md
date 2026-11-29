@@ -114,18 +114,14 @@ date in the same PR.
   speed is momentum, a turn costs speed, a bank sinks faster, pulling up in a
   turn tightens it, and below the stall speed the wings stall
   (`Actor.glide_stalled`: they barely turn and drop at `stall_sink` until the
-  nose drops and the speed comes back). Space and C pitch the wings
-  (Caleb's call, over the view's pitch; `Actor.glide_trim`): jump while
-  falling opens them and they stay out until you land or overheat (a fold
-  never comes from letting go); then jump held pulls up and descend held
-  dives, neither holds level, eased over `Actor.glide_trim_time` so it never
-  snaps; two presses of jump within `Actor.glide_fold_tap` fold them, and
-  they stay folded until jump is let go (`Actor._wings_folded`). Bots that
-  glide out of a stuck spot hold jump, so they pull up. Gliding, Shift or a fresh press of W is a wing boost instead
-  of a dash (`FlightRig.glide_boost`, `Actor._glide_w_pressed`; W held from
-  the ground into a glide never fires one): it thrusts you the way you
+  nose drops and the speed comes back). Jump held while falling keeps
+  the wings spread and letting go folds them; W and S pitch them like a
+  stick (Caleb's call, over the view's pitch; `Actor.glide_trim` from
+  `cmd.move.y`): W held dives, S held pulls up, neither holds level,
+  eased over `Actor.glide_trim_time` so it never snaps. Gliding, Shift is a wing boost instead
+  of a dash (`FlightRig.glide_boost`): it thrusts you the way you
   face and the glide keeps that speed, or boosts upward
-  (`glide_boost_climb`) while Space pulls the nose well up; S held is the
+  (`glide_boost_climb`) with S held; C held (descend) is the
   airbrake (`Actor.glide_braking`, `FlightRig.glide_brake`), bleeding the
   speed down to the stall, never pitching. Wings never dash sideways. The
   first `Hud.takeoff_tips` takeoffs on each rig put its controls on the

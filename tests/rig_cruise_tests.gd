@@ -135,9 +135,9 @@ static func _wings(t: Node) -> void:
 	p.cmd.jump = true
 	await t.frames(30)
 	t.check(f.is_gliding, "the wings glide")
-	p.cmd.jump = false
 	p.cmd.sprint = true
 	await t.frames(60)
+	p.cmd.jump = false
 	var y := p.global_position.y
 	var heat := f.heat
 	await t.frames(180)
@@ -145,15 +145,16 @@ static func _wings(t: Node) -> void:
 			"held Shift soars level at 22 m/s, jump let go (%.1f m/s, %.1f m)" % [_flat_speed(p), p.global_position.y - y])
 	var rate := (f.heat - heat) / 3.0
 	t.check(absf(rate - f.glide_heat) < 0.1, "a soar spends glide stamina, %.1f a second, a bar in about 62 s" % rate)
-	p.cmd.jump = true
+	p.cmd.move.y = -1.0
 	await t.frames(30)
 	y = p.global_position.y
 	await t.frames(60)
 	var climb := p.global_position.y - y
 	t.check(climb > 1.0 and climb <= f.soar_climb + 0.2 and _flat_speed(p) > 22.0 * f.glide_stall,
-			"pulled up (Space), it climbs %.1f m in a second and keeps flying" % climb)
-	p.cmd.jump = false
+			"pulled up, it climbs %.1f m in a second and keeps flying" % climb)
+	p.cmd.move.y = 0.0
 	p.cmd.sprint = false
+	p.cmd.jump = true
 	await t.frames(30)
 	y = p.global_position.y
 	await t.frames(60)

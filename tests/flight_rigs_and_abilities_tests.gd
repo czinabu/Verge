@@ -60,41 +60,14 @@ static func run(t: Node) -> void:
 	t.check(p.velocity.y < -5.0 and not p.flight.is_gliding, "wings do nothing until you hold jump")
 	p.cmd.jump = true
 	var start := p.global_position
-	await t.frames(3)
-	p.cmd.jump = false
-	await t.frames(57)
+	await t.frames(60)
 	t.check(p.flight.is_gliding and p.velocity.y >= -p.flight.glide_fall_speed - 0.01,
-			"jump while falling spreads the wings, and they glide at a gentle sink rate")
+			"holding jump while falling glides at a gentle sink rate")
 	var travelled := Vector2(p.global_position.x - start.x, p.global_position.z - start.z).length()
 	t.check(travelled > 8.0, "gliding carries you forward (%.1f m in a second)" % travelled)
 	p.cmd.jump = false
 	await t.frames(5)
-	t.check(p.flight.is_gliding, "letting go of jump keeps the wings out (held, it pulls up)")
-	# Two quick taps of jump fold them, and held on they stay folded.
-	p.cmd.jump = true
-	p.cmd.jump_pressed = true
-	await t.frames(1)
-	p.cmd.jump_pressed = false
-	p.cmd.jump = false
-	await t.frames(3)
-	t.check(p.flight.is_gliding, "one tap of jump leaves the wings out")
-	p.cmd.jump = true
-	p.cmd.jump_pressed = true
-	await t.frames(1)
-	p.cmd.jump_pressed = false
-	await t.frames(20)
-	t.check(not p.flight.is_gliding, "a double tap of jump folds the wings, and holding it keeps them folded")
-	p.cmd.jump = false
-	# (Falling again: the wings spread only in a fall.)
-	await t.frames(40)
-	p.cmd.jump = true
-	p.cmd.jump_pressed = true
-	await t.frames(1)
-	p.cmd.jump_pressed = false
-	await t.frames(5)
-	t.check(p.flight.is_gliding, "and a fresh press of jump spreads them again")
-	p.cmd.jump = false
-	await t.fold_wings(p)
+	t.check(not p.flight.is_gliding, "letting go stops the glide")
 	await t._check_glide_flying(p)
 	await t._check_wing_moves(p)
 	await t._end_raid(raid)

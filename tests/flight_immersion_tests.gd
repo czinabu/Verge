@@ -303,7 +303,7 @@ static func _test_takeoffs(t: Node) -> void:
 			hud._rig_takeoff_tip(p)
 		for m: Dictionary in hud._messages:
 			said.append(m.text)
-		var keys := "W boosts, S airbrakes" if kind == "wings" else ("right mouse hovers" if kind == "jetpack" else "kicks")
+		var keys := "W dives, S climbs" if kind == "wings" else ("right mouse hovers" if kind == "jetpack" else "kicks")
 		t.check(said.size() == hud.takeoff_tips and said[0].contains(keys),
 				"taking off, the watch shows the %s's controls, the first %d times only (%s)" % [kind, said.size(), said[0] if said.size() > 0 else ""])
 		hud.free()
