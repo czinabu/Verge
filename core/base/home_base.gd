@@ -846,7 +846,12 @@ func suit_up() -> void:
 		return
 	var kit := suit_kit()
 	if player != null and is_instance_valid(player) and player.is_inside_tree() and not player.is_dead:
+		var first_time := not suited
 		Loadout.refit(player, kit)
+		# Arriving in the base, never armed until they choose to be (Caleb's
+		# call); a later change of loadout leaves the hand as it is.
+		if first_time:
+			Loadout.arrive_unarmed(player)
 		suited_kit = kit
 		_suit_locked(player)
 		suited = true
@@ -857,6 +862,8 @@ func suit_up() -> void:
 	# Equipped once it stands in the room: the hand holds weapons in the world.
 	suited_kit = kit
 	Loadout.equip(fresh, suited_kit)
+	# Never armed until they choose to be (Caleb's call), as in every world.
+	Loadout.arrive_unarmed(fresh)
 	_suit_locked(fresh)
 	suited = true
 	player_replaced.emit(fresh)

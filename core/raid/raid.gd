@@ -561,7 +561,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	world = p_world
 	Worlds.current = world
 	# The world's music, or the music fading out for the war (view only).
-	Sfx.music(world.music)
+	Sfx.music(world.music, world.music_gap)
 	if p_seed >= 0:
 		rng.seed = p_seed
 	else:
@@ -1834,21 +1834,37 @@ func _order(bot: Actor, point: Strongpoint, at := Vector3.INF, radius := 0.0) ->
 
 ## Vehicles nobody rides are cleared away, and empty parking spots get a new one.
 func _tick_vehicles(delta: float) -> void:
+	# Which vehicles stand at their spots, found once a tick (asking
+	# `_is_parked` of each would scan every spot for every vehicle).
+	var present := {}
+	for vehicle in vehicles:
+		present[vehicle] = true
+	var parked := {}
+	for spot in _parking:
+		if _at_spot(spot) and present.has(spot.vehicle):
+			parked[spot.vehicle] = true
 	for vehicle in vehicles.duplicate():
 		if vehicle.call("is_occupied"):
 			_idle[vehicle] = 0.0
 			continue
 		_idle[vehicle] = _idle.get(vehicle, 0.0) + delta
-		if _idle[vehicle] >= world.vehicle_respawn_time and not _is_parked(vehicle):
+		if _idle[vehicle] >= world.vehicle_respawn_time and not parked.has(vehicle):
 			remove_vehicle(vehicle)
 	for spot in _parking:
-		if _is_parked(spot.vehicle):
+		if parked.has(spot.vehicle):
 			spot.empty_for = 0.0
 			continue
 		spot.empty_for += delta
 		if spot.empty_for >= float((spot.marker as Node3D).get_meta("respawn", world.vehicle_respawn_time)):
 			spot.empty_for = 0.0
 			spot.vehicle = _park_vehicle(spot.marker, spot.source)
+
+
+## True while `spot`'s own vehicle stands on it.
+func _at_spot(spot: Dictionary) -> bool:
+	var vehicle: Variant = spot.vehicle
+	return vehicle != null and is_instance_valid(vehicle) \
+			and (vehicle as Node3D).global_position.distance_to((spot.marker as Node3D).global_position) < PARKED_DISTANCE
 
 
 func _is_parked(vehicle: Variant) -> bool:

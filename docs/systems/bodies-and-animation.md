@@ -41,8 +41,10 @@ date in the same PR.
   eyes drop `crouch_eye_drop`, guns spread less (`aim_steadiness`) and bots
   sense you behind them only closer in (`crouch_sense_mult`). The body is
   `Actor.body_height()` tall (`CROUCH_HEIGHT` crouched or sliding): the
-  collision capsule, `Combat.capsule_entry`, headshots and anything aiming
-  at a chest use it, so low cover hides a crouched body. The skin sinks the
+  collision capsule, `Combat.capsule_entry` and anything aiming at a chest
+  use it, so low cover hides a crouched body. Where a shot lands (head,
+  body, limbs) follows the crouch too, through the baked crouched pose
+  (`HitBody`, `docs/systems/hit-zones.md`). The skin sinks the
   model onto bent knees from `Actor.crouch` (`Locomotion._crouch_pose`, the
   landing squat's `_sink`, heels up onto the balls of the feet, a short step,
   the chest leant in) under the stand or walk, so gun carries, ADS and

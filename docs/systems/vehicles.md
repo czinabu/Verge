@@ -4,6 +4,13 @@ Rules for vehicles, riding, seats, aircraft, drifting and toy vehicles on the wa
 broken: read this file before changing anything it covers, and keep it up to
 date in the same PR.
 
+- A vehicle nobody rides that has stood still for `rest_after_frames`
+  frames stops posing its body (`Vehicle._at_rest`, view only): its lean
+  and spring have settled, and a battle's parked machines would otherwise
+  each be posed every frame. Any move or rider wakes it; a hover (it bobs)
+  and an airship (it drifts) never rest. `Raid._tick_vehicles` finds which
+  vehicles stand at their spots once a tick rather than scanning every
+  spot for every vehicle.
 - A vehicle's model is dressed once by `Look._dress_vehicle`, which then
   merges its still pieces into one mesh per material
   (`Look.merge_pieces(model, true)`): a parked bike is a few draws, not
@@ -187,6 +194,31 @@ date in the same PR.
   corrected like `speed` and `slip`. A vehicle leaving the world wakes
   the parked ones near it (`_exit_tree`), since one may stand on it
   (`tests/vehicle_bump_tests.gd`).
+- A crash is felt (`Vehicle._feel_crash`, view only, on every machine;
+  Caleb's pick after the collisions): read from the vehicle's motion
+  (`moving_velocity`) jumping by `crash_from` m/s or more between frames,
+  full strength at `crash_full`, so a bump the server decided shows on
+  every client too while driving, braking and drifting never do. It plays
+  a metal crunch (`impact_metal`, with `slam` for a hard one) and throws
+  sparks (`Fx.sparks`: one shared mesh, no lights) on the side the blow
+  came from, and counts it (`crash_count`, `crash_strength`, `crash_dir`),
+  which the rider's `PlayerController._feel_ride_crash` turns into a jolt
+  of the view (`ride_crash_kick_deg` to `ride_crash_kick_max_deg`), never
+  the aim (`tests/crash_feel_tests.gd`).
+- Crashes hurt (Caleb's pick after the collisions), through `Combat.deal`
+  like any hit, so a world's rules refuse it (a race world has no
+  weapons, a safe zone none), and only out in a world (`Raid.of`), never
+  the home base; only the authority deals it. Everyone aboard takes kind
+  "crash" for how hard their own vehicle's motion was jolted past
+  `crash_hurt_from` (`crash_damage` a m/s: full tilt head on into a wall
+  costs about 40, a scrape or a race bump nothing; `_hurt_aboard`). When
+  two vehicles meet, the one that drove into the other names its rider as
+  the one who hurt the riders it hit, and the one rammed names nobody, so
+  being rammed never costs anyone drop-in protection. A person on foot run
+  into takes kind "rammed" from the rider for the closing speed past
+  `run_down_from` (`run_down_damage` a m/s) and is knocked down past
+  `run_down_knock` (`_run_down`). A contact lasts several ticks and hurts
+  each body once (`hurt_cooldown_ticks`; `tests/crash_damage_tests.gd`).
 - Toy vehicles: a vehicle a player owns in a world rides on their watch as
   a toy (`Raid.PlayerState.stowed`, read with `Raid.stowed_for`), never in
   the inventory. `Raid.throw_toy` throws one from the actor along their aim;
