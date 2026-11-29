@@ -4484,6 +4484,16 @@ var hip_clear := 0.012
 ## thick and wide it is.
 var strap_clear := 0.005
 var strap_thick := 0.007
+## How far out from the spine the straps cross the top of the shoulder,
+## on a body with no armor (over armor they dock, `strap_dock_drop`): in
+## from the deltoid, which a raised arm lifts through a strap laid on it.
+var strap_over_x := 0.115
+## How far under the neck a strap docked to an armor's back plate ends.
+var strap_dock_drop := 0.07
+## How much of a strap's top rides the shoulder bone rather than the chest.
+var strap_shoulder_share := 0.5
+## How much of a strap's lower chest end rides the bone below the chest.
+var strap_low_share := 0.4
 
 
 ## A back rig's two shoulder straps over the body as worn: from under the
@@ -4498,18 +4508,30 @@ func _strap_paths(shape: WornFit) -> Array:
 	var top := BodyFit.bone(build, "Neck").y * _body_scale + _fit_shift().y - 0.06
 	var back_low := origin.y + RigModel.HARNESS_TOP - 0.06
 	var front_low := top - 0.24
+	# Over armor the rig docks to the carrier's back plate: the straps run
+	# up the back and clip on under its collar. Over the shoulder they stood
+	# up off the collar's rim beside the jaw (Caleb's find).
+	var docked := _frame_id.get_slice("|", 0) != ""
+	var back_top := maxf(top - strap_dock_drop, back_low + 0.08) if docked else top
 	var paths := []
 	for side: float in [-1.0, 1.0]:
 		var x := side * RigModel.STRAP_X
+		var over := side * strap_over_x
 		var points := PackedVector3Array()
 		var outs := PackedVector3Array()
-		# Up the back, under the harness plate.
+		# Up the back from under the harness plate, spreading out to cross
+		# the shoulder.
 		var half := RigModel.STRAP_WIDTH * 0.5
 		var y := back_low
-		while y < top:
-			points.append(Vector3(x, y, shape.surface_z(x - half, x + half, y, 1.0, strap_clear, axis)))
+		while y < back_top:
+			var at_x := x if docked else lerpf(x, over, clampf((y - back_low) / maxf(top - back_low, 0.01), 0.0, 1.0))
+			points.append(Vector3(at_x, y, shape.surface_z(at_x - half, at_x + half, y, 1.0, strap_clear, axis)))
 			outs.append(Vector3.BACK)
 			y += 0.02
+		if docked:
+			paths.append([points, outs, false])
+			continue
+		x = over
 		# Over the shoulder, back to front.
 		var reach := PackedFloat32Array()
 		var dirs := PackedVector3Array()
@@ -4517,21 +4539,28 @@ func _strap_paths(shape: WornFit) -> Array:
 			var phi := lerpf(0.0, PI, i / 28.0)
 			dirs.append(Vector3(0.0, sin(phi), cos(phi)))
 			reach.append(_strap_cast(shape, Vector3(x, top, axis), dirs[i]))
+		# A ray that slips through a gap in a thin collar would pull the
+		# strap in through it, and one that meets a fold sends it out: the
+		# dips are filled from their neighbours a few times over, so the
+		# strap lies in one smooth curve over the top, never a sawtooth that
+		# shows its edges (Caleb's find), and never sinks in.
+		for pass_i in 4:
+			var filled := reach.duplicate()
+			for i in range(1, reach.size() - 1):
+				filled[i] = maxf(reach[i], (reach[i - 1] + reach[i] * 2.0 + reach[i + 1]) * 0.25)
+			reach = filled
 		for i in reach.size():
-			# A ray that slips through a gap in a thin collar would pull the
-			# strap in through it: none dips below both its neighbours.
 			var r := reach[i]
-			if i > 0 and i < reach.size() - 1:
-				r = maxf(r, minf(reach[i - 1], reach[i + 1]))
 			points.append(Vector3(x, top, axis) + dirs[i] * r)
 			outs.append(dirs[i])
-		# Down the chest.
+		# Straight down the chest to the buckle.
 		y = top - 0.02
 		while y > front_low:
-			points.append(Vector3(x, y, shape.surface_z(x - half, x + half, y, -1.0, strap_clear, axis)))
+			var at_x := over
+			points.append(Vector3(at_x, y, shape.surface_z(at_x - half, at_x + half, y, -1.0, strap_clear, axis)))
 			outs.append(Vector3.FORWARD)
 			y -= 0.02
-		paths.append([points, outs])
+		paths.append([points, outs, true])
 	return paths
 
 
@@ -4570,6 +4599,8 @@ func _lay_straps(paths: Array) -> void:
 	for path: Array in paths:
 		var points: PackedVector3Array = path[0]
 		var outs: PackedVector3Array = path[1]
+		if points.size() < 2:
+			continue
 		var local := PackedVector3Array()
 		var dirs := PackedVector3Array()
 		for i in points.size():
@@ -4589,14 +4620,27 @@ func _lay_straps(paths: Array) -> void:
 				if d < near:
 					near = d
 					shoulder = bone
-		# How much of each point rides the shoulder: most over its top,
-		# none where the strap lies on the back or the chest.
-		var lift := PackedFloat32Array()
-		for q in local:
-			lift.append(clampf((q.y - (top.y - 0.07)) / 0.07, 0.0, 1.0) * 0.7 if shoulder >= 0 else 0.0)
-		_skinned_ribbon(st, local, dirs, lift, chest, shoulder, RigModel.STRAP_WIDTH, strap_thick)
-		# A buckle where it ends on the chest.
-		var end := local[local.size() - 1] + dirs[dirs.size() - 1] * (strap_thick + 0.003) + to_skeleton.basis * Vector3(0, 0.02, 0)
+		# What each point rides: the chest, blended over the top of the
+		# shoulder onto that side's shoulder bone, and down the front onto
+		# the bone below the chest, which a hover's or a glide's hunch moves
+		# off it (the strap stood off the belly as a twisted flap there).
+		if path.size() > 2 and not path[2]:
+			shoulder = -1
+		var below := _skeleton.get_bone_parent(chest)
+		var chest_y := _skeleton.get_bone_global_rest(chest).origin.y
+		var bones := []
+		var weights := []
+		for i in local.size():
+			var q := local[i]
+			var lift := clampf((q.y - (top.y - 0.07)) / 0.07, 0.0, 1.0) * strap_shoulder_share if shoulder >= 0 else 0.0
+			var low := clampf((chest_y - q.y) / 0.15, 0.0, 1.0) * strap_low_share if below >= 0 and outs[i].z < -0.5 else 0.0
+			bones.append(PackedInt32Array([chest, shoulder if shoulder >= 0 else 0, below if below >= 0 else 0, 0]))
+			weights.append(PackedFloat32Array([1.0 - lift - low, lift, low, 0.0]))
+		_skinned_ribbon(st, local, dirs, bones, weights, RigModel.STRAP_WIDTH, strap_thick)
+		# A buckle where it ends: on the chest, or clipped to the armor's
+		# back plate.
+		var over: bool = path.size() < 3 or path[2]
+		var end := local[local.size() - 1] + dirs[dirs.size() - 1] * (strap_thick + 0.003) + to_skeleton.basis * Vector3(0, 0.02 if over else -0.01, 0)
 		_skinned_box(st, end, dirs[dirs.size() - 1], to_skeleton.basis * Vector3.UP,
 				Vector3(RigModel.STRAP_WIDTH * 0.8, 0.03, 0.008), chest)
 	st.generate_normals()
@@ -4628,9 +4672,9 @@ func _drop_fit_straps() -> void:
 
 
 ## A flat strap along `points` (skeleton space), its back on them and its
-## face toward `outs`, each point riding `chest` and `lift` of it `shoulder`.
+## face toward `outs`, each point riding its own `bones` by its `weights`.
 static func _skinned_ribbon(st: SurfaceTool, points: PackedVector3Array, outs: PackedVector3Array,
-		lift: PackedFloat32Array, chest: int, shoulder: int, width: float, thick: float) -> void:
+		bones: Array, weights: Array, width: float, thick: float) -> void:
 	var rings := []
 	for i in points.size():
 		var along := points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]
@@ -4650,13 +4694,8 @@ static func _skinned_ribbon(st: SurfaceTool, points: PackedVector3Array, outs: P
 			[rings[last][0], last], [rings[last][2], last], [rings[last][3], last]])
 	for quad: Array in quads:
 		for corner: Array in quad:
-			var w: float = lift[corner[1]]
-			if shoulder >= 0 and w > 0.0:
-				st.set_bones(PackedInt32Array([chest, shoulder, 0, 0]))
-				st.set_weights(PackedFloat32Array([1.0 - w, w, 0.0, 0.0]))
-			else:
-				st.set_bones(PackedInt32Array([chest, 0, 0, 0]))
-				st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+			st.set_bones(bones[corner[1]])
+			st.set_weights(weights[corner[1]])
 			st.add_vertex(corner[0])
 
 

@@ -429,7 +429,14 @@ date in the same PR.
   hung stiff on the pack, which sways off the chest in flight (they looked
   stretched and floated off the body); they cast no shadow, go when the rig
   does, and `tests/visual/straps.gd` shows them close up (`STRAPS_OFF=1`
-  adds shots without them). Then a backpack, then the weapons slung on
+  adds shots without them, `STRAPS_BARE=1` puts them on the bare body).
+  Over an armor frame the rig docks to the carrier's back plate: the
+  straps run up the back and clip on under its collar (`strap_dock_drop`),
+  since over the shoulder they stood up off the collar's rim beside the
+  jaw. On a body with no armor they cross the shoulder at
+  `strap_over_x`, in from the deltoid that a raised arm lifts, in one
+  smooth curve (the cast is smoothed so it never shows a sawtooth), and
+  run straight down the chest to the buckle. Then a backpack, then the weapons slung on
   the back, each pushed back over what came before; a weapon clamped to
   a rig's rail moves with the rig, and a sidearm, a hip blade and a
   clipped helmet are pushed out to their side. Worked out once per kit

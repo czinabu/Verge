@@ -2,7 +2,9 @@ extends RefCounted
 ## `--straps-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --straps-only` shoots each back rig's shoulder straps
 ## close up on both bodies, standing, flying and taking off, from the front
-## and over the shoulder: `straps/<rig>_<build>_<state>_<view>.png`.
+## and over the shoulder: `straps/<rig>_<build>_<state>_<view>.png`. Worn
+## over the trooper armor, where the rig docks to the back plate; with
+## `STRAPS_BARE=1` on the bare body, where the straps go over the shoulders.
 
 
 const RigModel := preload("res://core/visual/rig_model.gd")
@@ -28,7 +30,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			var p := Actor.new()
 			p.set_meta("appearance", {"build": build})
 			raid.add_child(p)
-			Loadout.equip(p, ["frame_trooper", id])
+			Loadout.equip(p, [id] if OS.get_environment("STRAPS_BARE") != "" else ["frame_trooper", id])
 			await v._settle(10)
 			p.set_physics_process(false)
 			spot = raid.player.global_position + Vector3(0, 208, 0)

@@ -39,11 +39,11 @@ static func _arena(t: Node) -> Node3D:
 
 ## A dressed body in the air, its own physics off so the test sets what it
 ## does, built `build` ("m" or "f").
-static func _flyer(t: Node, arena: Node3D, build: String, rig: String) -> Actor:
+static func _flyer(t: Node, arena: Node3D, build: String, rig: String, frame := "frame_trooper") -> Actor:
 	var p := Actor.new()
 	p.set_meta("appearance", {"build": build})
 	arena.add_child(p)
-	Loadout.equip(p, ["frame_trooper", rig])
+	Loadout.equip(p, [frame, rig] if frame != "" else [rig])
 	p.ground_map = arena
 	await t.frames(3)
 	p.set_physics_process(false)
@@ -75,16 +75,20 @@ static func _worst(t: Node, skin: Node, step: Callable, count: int) -> float:
 ## stretched and floating off it in flight): over the top of the shoulder
 ## they ride the shoulder bone, so in a glide and a takeoff, where the
 ## shoulders move off the chest, they keep the gap to it they had at rest,
-## and they go when the rig does.
+## and they go when the rig does. Over armor the rig docks to the back
+## plate instead: the straps clip on under its collar and never rise
+## beside the neck (Caleb saw them stand up there off the collar's rim).
 static func _test_straps(t: Node) -> void:
 	Look.enabled = true
 	var arena := _arena(t)
 	var worst := 0.0
 	var moved := 0.0
 	var where := ""
-	for build: String in ["m", "f"]:
+	for body: Array in [["m", ""], ["f", ""], ["m", "frame_trooper"], ["f", "frame_trooper"]]:
+		var build: String = body[0]
+		var frame: String = body[1]
 		for rig: String in ["jetpack_mk1", "jetpack_mk3", "wings_glide"]:
-			var p: Actor = await _flyer(t, arena, build, rig)
+			var p: Actor = await _flyer(t, arena, build, rig, frame)
 			await t.frames(3)
 			var skin := p.get_node_or_null("Skin")
 			var skeleton: Skeleton3D = skin.get("_skeleton") if skin != null else null
@@ -104,8 +108,20 @@ static func _test_straps(t: Node) -> void:
 			var shoulders := [skeleton.find_bone("Shoulder.L"), skeleton.find_bone("Shoulder.R")]
 			var riding := []
 			for i in verts.size():
-				if shoulders.has(bones[i * 4 + 1]) and weights[i * 4 + 1] > 0.5:
+				if shoulders.has(bones[i * 4 + 1]) and weights[i * 4 + 1] > 0.45:
 					riding.append(i)
+			if frame != "":
+				var neck := skeleton.get_bone_global_rest(skeleton.find_bone("Neck")).origin.y
+				var high := -INF
+				for q in verts:
+					high = maxf(high, q.y)
+				t.check(riding.is_empty() and high < neck - 0.04,
+						"over armor the %s's straps clip on under the collar, below the neck (%s body, %.3f m under it)" % [rig, build, neck - high])
+				Loadout.wear_rig(p, "")
+				await t.frames(3)
+				p.queue_free()
+				await t.frames(2)
+				continue
 			t.check(riding.size() > 0, "the %s's straps ride the shoulders over their tops (%s body)" % [rig, build])
 			var chest := skeleton.find_bone(skin.get("_def").get("back_bone", ""))
 			var skin_res := straps.skin
