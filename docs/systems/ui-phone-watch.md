@@ -117,7 +117,8 @@ date in the same PR.
   `Locomotion._emote_body` and `emote_pose`), the same in both views. View
   only: nothing in the simulation reads one. Moving, firing, drawing, the
   phone or watch, a vehicle or the air ends one, and starting one puts the
-  weapon away (`PlayerController._tick_emote`). A new emote is an
+  weapon away (`PlayerController._tick_emote`). Only the cheer and the
+  dance are heard (`docs/systems/audio.md`). A new emote is an
   `Emotes.IDS` entry and a pose; check by eye with `visual_check.tscn --
   <dir> --emotes-only`. The emote key's quick wheel comes up without the
   watch (`PlayerController.open_emote_wheel`, `emote_wheel_open`; the
