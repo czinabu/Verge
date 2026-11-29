@@ -11,16 +11,17 @@ Two kinds of file come out of it, both CC0 (see assets/LICENSES.md):
   passed with --voices.
 * Made here from nothing but code (no samples, nothing to credit): the
   cold wind ("wind_cold"), the tyre squeal ("skid"), the cheer's claps
-  ("emote_cheer_N"), the dance's beat ("emote_dance") and the plaza's
-  music ("music_plaza").
+  ("emote_cheer_N"), the dance's beat ("emote_dance") and the music: the
+  plaza's ("music_plaza"), Ashfront's ("music_ashfront") and Frostline's
+  ("music_frostline").
 
 Run with plain Python 3 and numpy; it writes .ogg through ffmpeg
 (libvorbis) beside itself.
 
     python3 assets/sounds/world/make_world_sounds.py [--kenney DIR] [--voices DIR] [names]
 
-names: steps, engines, voices, claps, dance, murmur, skid, wind, music (all
-when none is given).
+names: steps, engines, voices, claps, dance, murmur, skid, wind, music,
+ashfront_music, frostline_music (all when none is given).
 """
 
 import os
@@ -375,6 +376,186 @@ def make_music():
     write_ogg("music_plaza", out, MUSIC_SR, 4)
 
 
+def _hall(mix, rng, seconds, decay_s, low=120.0, high=4000.0):
+    """A big room round a stereo `mix`: long decaying noise, convolved (the
+    tail past the end is cut, since these pieces do not loop)."""
+    n = mix.shape[0]
+    ir_n = int(seconds * MUSIC_SR)
+    decay = np.exp(-np.arange(ir_n) / (decay_s * MUSIC_SR))
+    wet = np.zeros_like(mix)
+    size = 1 << int(np.ceil(np.log2(n + ir_n)))
+    for ch in range(2):
+        ir = rng.standard_normal(ir_n) * decay
+        ir = fft_filter(ir, MUSIC_SR, low=low, high=high)
+        ir /= np.sqrt(np.sum(ir ** 2))
+        wet[:, ch] = np.fft.irfft(np.fft.rfft(mix[:, ch], size) * np.fft.rfft(ir, size), size)[:n]
+    return wet
+
+
+def _finish(out, name, rms_to=0.11):
+    """Rolls off the rumble, rounds the peaks, sets the level, fades the
+    piece's very ends and writes it."""
+    out = fft_filter(out, MUSIC_SR, low=30.0)
+    out = np.tanh(out * 1.3) / 1.3
+    out *= rms_to / np.sqrt(np.mean(out ** 2))
+    k = int(0.5 * MUSIC_SR)
+    out[:k] *= np.linspace(0.0, 1.0, k)[:, None]
+    out[-k:] *= np.linspace(1.0, 0.0, k)[:, None]
+    write_ogg(name, np.clip(out, -0.97, 0.97), MUSIC_SR, 4)
+
+
+def _swell(n, rise, fall):
+    """An envelope over `n` samples: up over `rise` s, down over the last `fall` s."""
+    env = np.ones(n)
+    a = min(int(rise * MUSIC_SR), n)
+    b = min(int(fall * MUSIC_SR), n)
+    env[:a] = np.sin(np.linspace(0, np.pi / 2, a)) ** 2
+    env[n - b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2
+    return env
+
+
+def _lead(n, f, vibrato=5.0, depth=0.004, breath=0.08):
+    """A lone mournful voice: a soft horn-like tone with a slow vibrato that
+    comes in late, as a held note does."""
+    t = np.arange(n) / MUSIC_SR
+    wobble = 1.0 + depth * np.sin(2 * np.pi * vibrato * t) * np.clip(t / 0.8, 0, 1)
+    phase = 2 * np.pi * np.cumsum(f * wobble) / MUSIC_SR
+    tone = np.sin(phase) + 0.45 * np.sin(2 * phase) + 0.2 * np.sin(3 * phase) + 0.08 * np.sin(4 * phase)
+    return tone * _swell(n, breath + 0.25, 0.5)
+
+
+def _toll(n, f, rng):
+    """A deep war drum: a low thud with a long boom under it."""
+    t = np.arange(n) / MUSIC_SR
+    body = np.sin(2 * np.pi * np.cumsum(f * (1.0 + 0.6 * np.exp(-t / 0.05))) / MUSIC_SR) * np.exp(-t / 0.9)
+    skin = fft_filter(rng.standard_normal(n) * np.exp(-t / 0.03), MUSIC_SR, low=80.0, high=900.0) * 0.4
+    return body + skin
+
+
+def _bell(n, f):
+    """A glassy bell: a few inharmonic partials ringing down at their own rates."""
+    t = np.arange(n) / MUSIC_SR
+    out = np.zeros(n)
+    for ratio, gain, decay in ((1.0, 1.0, 2.8), (2.76, 0.45, 1.4), (5.4, 0.22, 0.7), (8.93, 0.1, 0.35)):
+        out += np.sin(2 * np.pi * f * ratio * t) * gain * np.exp(-t / decay)
+    return out * np.clip(t / 0.003, 0, 1)
+
+
+def make_ashfront_music():
+    """Ashfront's piece (`music_ashfront`), heard now and then over the war:
+    grim and slow. Low brass drones in C minor leaning on its dark flat
+    second, war drums tolling far off, and one lone voice over it all
+    playing a falling lament twice. About two and a quarter minutes, with
+    its own swell in and out; it does not loop."""
+    rng = np.random.default_rng(5)
+    beat = 60.0 / 60.0
+    bar = beat * 4
+    # Root, chord tones of the brass under each two bars.
+    plan = [(36, [48, 51, 55]), (37, [49, 53, 56]), (36, [48, 51, 55]), (32, [44, 48, 51]),
+            (34, [46, 50, 53]), (37, [49, 53, 56]), (31, [43, 47, 50]), (36, [48, 51, 55])]
+    span = bar * 2
+    passes = 2
+    total_s = span * len(plan) * passes + 8.0
+    total = int(total_s * MUSIC_SR)
+    dry = np.zeros((total, 2))
+    lead_bus = np.zeros((total, 2))
+    fade = int(2.5 * MUSIC_SR)
+    for p in range(passes):
+        for c, (root, notes) in enumerate(plan):
+            start = int(((p * len(plan) + c) * span + 2.0) * MUSIC_SR)
+            n = int(span * MUSIC_SR) + fade
+            env = _swell(n, 2.5, 2.5)
+            level = 0.7 + 0.3 * p
+            for k, note in enumerate(notes):
+                voice = pad_note(n, hz(note), 0.15 + 0.15 * p, rng) * env * 0.1 * level
+                pan = 0.25 + 0.25 * k
+                place(dry, voice, start - fade // 2, (np.sqrt(1 - pan), np.sqrt(pan)))
+            drone = pad_note(n, hz(root), 0.05, rng) * env * 0.16
+            place(dry, drone, start - fade // 2, (0.7, 0.7))
+            # The drums: two slow tolls a bar from the second pass, one before.
+            beats = [0, 2] if p == 1 else [0]
+            for b in range(2):
+                for d in beats:
+                    at = start + int((b * bar + d * beat) * MUSIC_SR)
+                    pan = 0.35 + 0.3 * rng.random()
+                    place(dry, _toll(int(3.0 * MUSIC_SR), 48.0 + 6.0 * (d == 2), rng) * 0.3 * level, at,
+                            (np.sqrt(1 - pan), np.sqrt(pan)))
+    # The lament: a falling phrase over each half, twice (the second time an
+    # octave up at its peak and held longer).
+    phrase = [(67, 3.0), (68, 1.0), (67, 2.0), (63, 2.0), (65, 3.0), (63, 1.0), (62, 2.0), (60, 6.0),
+              (63, 3.0), (65, 1.0), (67, 2.0), (68, 2.0), (67, 3.0), (65, 1.0), (63, 2.0), (62, 2.0), (60, 6.0)]
+    for p in range(passes):
+        at = (p * len(plan) * span + 2.0 + span * 1) * MUSIC_SR
+        for note, beats in phrase:
+            n = int(beats * beat * MUSIC_SR * 1.05)
+            f = hz(note + (12 if p == 1 and note >= 67 else 0))
+            place(lead_bus, _lead(n, f) * 0.085, int(at), (0.6, 0.75))
+            at += beats * beat * MUSIC_SR
+    lead_bus = fft_filter(lead_bus, MUSIC_SR, high=2800.0)
+    mix = dry + lead_bus
+    out = mix * 0.65 + _hall(mix, rng, 4.0, 1.2) * 0.6
+    _finish(out * _swell(total, 6.0, 8.0)[:, None], "music_ashfront")
+
+
+def make_frostline_music():
+    """Frostline's piece (`music_frostline`), heard now and then over the
+    wind: sparse and icy. Thin high strings of air on open fifths in E,
+    glassy bells falling one by one through a slow figure, a deep low note
+    now and then like the ice settling, all in a vast cold room. About two
+    minutes, with its own swell in and out; it does not loop."""
+    rng = np.random.default_rng(9)
+    beat = 60.0 / 66.0
+    bar = beat * 4
+    plan = [(40, [52, 59, 66]), (36, [55, 60, 67]), (43, [55, 62, 66]), (38, [54, 57, 62]),
+            (40, [52, 59, 64]), (36, [55, 60, 64]), (35, [54, 59, 63]), (40, [52, 59, 66])]
+    span = bar * 2
+    passes = 2
+    total_s = span * len(plan) * passes + 10.0
+    total = int(total_s * MUSIC_SR)
+    dry = np.zeros((total, 2))
+    bells = np.zeros((total, 2))
+    fade = int(3.0 * MUSIC_SR)
+    figure = [0, 2, 1, 2, 0, 1, 2, 1]
+    for p in range(passes):
+        for c, (root, notes) in enumerate(plan):
+            start = int(((p * len(plan) + c) * span + 3.0) * MUSIC_SR)
+            n = int(span * MUSIC_SR) + fade
+            env = _swell(n, 3.0, 3.0)
+            # The air: the chord's notes an octave up, thin and bright, with
+            # a breath of high noise over it.
+            for k, note in enumerate(notes):
+                voice = pad_note(n, hz(note + 12), 0.9, rng) * env * 0.045
+                pan = 0.2 + 0.3 * k
+                place(dry, voice, start - fade // 2, (np.sqrt(1 - pan), np.sqrt(pan)))
+            air = fft_filter(rng.standard_normal(n), MUSIC_SR, low=3500.0, high=9000.0) * env * 0.012
+            place(dry, air, start - fade // 2, (0.7, 0.7))
+            # The ice settling: a deep soft note on the root, every other chord.
+            if c % 2 == 0:
+                t = np.arange(int(5.0 * MUSIC_SR)) / MUSIC_SR
+                low = np.sin(2 * np.pi * hz(root) * t) * np.exp(-t / 2.0) * np.clip(t / 0.4, 0, 1)
+                place(dry, low * 0.12, start, (0.7, 0.7))
+            # The bells: a slow falling figure through the chord, the second
+            # pass a little busier.
+            step = beat * (1.0 if p == 1 else 2.0)
+            for e in range(int(span / step)):
+                if p == 0 and e % 4 == 3:
+                    continue
+                note = notes[figure[(e + c) % len(figure)]] + 24 - (e % 3 == 2) * 12
+                pan = rng.uniform(0.15, 0.85)
+                place(bells, _bell(int(4.0 * MUSIC_SR), hz(note)) * rng.uniform(0.035, 0.05),
+                        start + int(e * step * MUSIC_SR), (np.sqrt(1 - pan), np.sqrt(pan)))
+    # The bells' echo: long and crossing, cold.
+    delay = int(beat * 1.5 * MUSIC_SR)
+    tap = bells.copy()
+    echo = bells.copy()
+    for k in range(4):
+        tap = np.concatenate([np.zeros((delay, 2)), tap[:-delay, ::-1]]) * 0.45
+        echo += fft_filter(tap, MUSIC_SR, high=5000.0)
+    mix = dry + echo
+    out = mix * 0.55 + _hall(mix, rng, 6.0, 2.0, low=200.0, high=7000.0) * 0.75
+    _finish(out * _swell(total, 7.0, 9.0)[:, None], "music_frostline", 0.09)
+
+
 # --------------------------------------------------------------------------
 # The fight, looting and the hands' tools, cut from Kenney's CC0 packs
 # --------------------------------------------------------------------------
@@ -602,7 +783,8 @@ def main(argv):
             continue
         names.append(argv[i])
         i += 1
-    names = names or ["steps", "engines", "voices", "claps", "dance", "murmur", "skid", "wind", "music"]
+    names = names or ["steps", "engines", "voices", "claps", "dance", "murmur", "skid", "wind", "music",
+            "ashfront_music", "frostline_music"]
     for name in names:
         if name in ("steps", "engines", "voices") and kenney is None:
             print("skipping %s: pass --kenney DIR with the Kenney packs' .ogg files" % name)
@@ -613,7 +795,8 @@ def main(argv):
         {"steps": lambda: make_steps(kenney), "engines": lambda: make_engines(kenney),
                 "voices": lambda: make_voices(kenney), "claps": make_claps, "dance": make_dance,
                 "murmur": lambda: make_murmur(voices), "skid": make_skid,
-                "wind": make_wind, "music": make_music}[name]()
+                "wind": make_wind, "music": make_music, "ashfront_music": make_ashfront_music,
+                "frostline_music": make_frostline_music}[name]()
 
 
 if __name__ == "__main__":
