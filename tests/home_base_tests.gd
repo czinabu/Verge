@@ -392,7 +392,8 @@ static func run(t: Node) -> void:
 	main.base.station("locker").interact(main.base.player)
 	t.check(not main.hub.visible, "another player's stations cannot be used")
 	main.base.leave_requested.emit()
-	await t.frames(3)
+	# Trips ride the lane between worlds (`Main._lane_trip`) before the place is built.
+	await t._wait_until(func() -> bool: return main.base != null and not main.base.read_only, 120)
 	t.check(main.base != null and not main.base.read_only, "the door of a base you visit takes you home")
 	main.leave_base()
 	await t.frames(3)
