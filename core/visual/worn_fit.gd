@@ -364,12 +364,14 @@ func _solid(p: Vector3) -> bool:
 ## `reach` of the axis counts (not the other leg).
 func widen(centre: Vector3, low: float, high: float, rx: float, rz: float, clear: float, reach := 0.13) -> Vector2:
 	var near := PackedVector2Array()
+	# Only this leg's side: a slim build's ankles stand nearer than `reach`,
+	# and the other leg and its armor are never round this one.
 	for p in all:
-		if p.y >= low and p.y <= high and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
+		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
 			near.append(Vector2(p.x - centre.x, p.z - centre.z))
 	for q: Vector3 in base["legs"]:
 		var p := q * scale + shift
-		if p.y >= low and p.y <= high and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
+		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
 			near.append(Vector2(p.x - centre.x, p.z - centre.z))
 	var s := Vector2.ONE
 	for pass_i in 8:

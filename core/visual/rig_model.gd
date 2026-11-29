@@ -58,6 +58,9 @@ const CUFF_INNER := 0.05
 const CUFF_DEPTH := 1.15
 const CUFF_Z := 0.01
 const CUFF_TOP := 0.15
+## How far from the middle between the feet a boot's cuff stops, metres:
+## a cuff that would reach further is moved out (`ActorSkin._work_out_fit`).
+const CUFF_PARTING := 0.006
 
 ## How much of each wing's span stays out of the pack when it is retracted,
 ## as a share of the full span: the wing is hidden there anyway.
@@ -495,16 +498,25 @@ func _boot(id: String, side: float) -> Node3D:
 ## Opens a boot thruster's cuff `grow` wider (metres across, front to back)
 ## round a leg or shin armor bigger than it was made for: the cuff and its
 ## strap rebuilt that much wider, the lit side moved out and the heel
-## thruster moved back with them.
-static func fit_boot(boot: Node3D, side: float, grow: Vector2) -> void:
+## thruster moved back with them. `shift` moves the whole boot (in its own
+## frame), off the other foot.
+static func fit_boot(boot: Node3D, side: float, grow: Vector2, shift := Vector3.ZERO) -> void:
 	var cuff := boot.get_node_or_null("Cuff") as MeshInstance3D
 	var strap := boot.get_node_or_null("CuffStrap") as MeshInstance3D
 	if cuff == null or strap == null:
 		return
 	cuff.mesh = _cuff(CUFF_RADIUS, CUFF_INNER, 0.02, CUFF_TOP - 0.005, cuff.material_override, grow).mesh
 	strap.mesh = _cuff(CUFF_RADIUS + 0.004, CUFF_RADIUS - 0.004, 0.047, 0.063, strap.material_override, grow).mesh
-	(boot.get_node("Side") as Node3D).position = Vector3(side * grow.x, 0.0, 0.0)
-	(boot.get_node("Heel") as Node3D).position = Vector3(0.0, 0.0, grow.y)
+	cuff.position = shift
+	strap.position = shift
+	(boot.get_node("Side") as Node3D).position = Vector3(side * grow.x, 0.0, 0.0) + shift
+	(boot.get_node("Heel") as Node3D).position = Vector3(0.0, 0.0, grow.y) + shift
+
+
+## How far across a cuff opened `grow` wider reaches from its middle: its
+## strap's outer edge.
+static func cuff_reach(grow: Vector2) -> float:
+	return CUFF_RADIUS + 0.004 + grow.x
 
 
 # --- Parts ----------------------------------------------------------------------

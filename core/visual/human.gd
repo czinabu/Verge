@@ -22,27 +22,32 @@ const SLOTS: Array[String] = ["head", "body", "legs", "feet"]
 const SLOT_NAMES := {"head": "Head", "body": "Torso", "legs": "Legs", "feet": "Shoes"}
 ## The mesh node each slot is stored under in an outfit file.
 const SLOT_NODES := {"head": "PartHead", "body": "PartBody", "legs": "PartLegs", "feet": "PartFeet"}
-const BUILDS: Array[String] = ["m", "f"]
-const BUILD_NAMES := {"m": "Build A", "f": "Build B"}
+## "m" and "f" are the pack's Superhero bodies; "rm" and "rf" its Regular
+## man and woman (the Source tier), leaner and less built up.
+const BUILDS: Array[String] = ["m", "f", "rm", "rf"]
+const BUILD_NAMES := {"m": "Build A", "f": "Build B", "rm": "Build C", "rf": "Build D"}
+## A build that shares another's outfits, starter clothes, old hair and
+## what a player owns: the Regular man wears the Superhero man's outfits
+## and the Regular woman the Superhero woman's, so an outfit bought on one
+## is worn on both (`outfit_id`).
+const FAMILY := {"rm": "m", "rf": "f"}
 ## Outfit file name (after the build prefix) -> name shown in the customizer.
-const OUTFITS := {
-	"m": {
-		"Swat": "Trooper", "Spacesuit": "Void suit", "Adventurer": "Scout", "Casual_Hoodie": "Hoodie",
-		"Casual_2": "Street", "Punk": "Punk", "Farmer": "Homesteader", "Suit": "Suit", "Beach": "Drifter",
-		"King": "Warlord",
-	},
-	"f": {
-		"Soldier": "Trooper", "SciFi": "Void suit", "Adventurer": "Scout", "Worker": "Rigger",
-		"Casual": "Street", "Punk": "Punk", "Medieval": "Sellsword", "Suit": "Suit", "Formal": "Envoy",
-		"Witch": "Mystic",
-	},
+const _OUTFITS_M := {
+	"Swat": "Trooper", "Spacesuit": "Void suit", "Adventurer": "Scout", "Casual_Hoodie": "Hoodie",
+	"Casual_2": "Street", "Punk": "Punk", "Farmer": "Homesteader", "Suit": "Suit", "Beach": "Drifter",
+	"King": "Warlord",
 }
+const _OUTFITS_F := {
+	"Soldier": "Trooper", "SciFi": "Void suit", "Adventurer": "Scout", "Worker": "Rigger",
+	"Casual": "Street", "Punk": "Punk", "Medieval": "Sellsword", "Suit": "Suit", "Formal": "Envoy",
+	"Witch": "Mystic",
+}
+const OUTFITS := {"m": _OUTFITS_M, "f": _OUTFITS_F, "rm": _OUTFITS_M, "rf": _OUTFITS_F}
 ## The plain clothes everyone can wear from the start. Every other outfit has
 ## to be owned (bought or earned) before a player may wear any part of it.
-const STARTER := {
-	"m": ["Casual_2", "Casual_Hoodie", "Farmer", "Beach"],
-	"f": ["Casual", "Worker", "Adventurer"],
-}
+const _STARTER_M := ["Casual_2", "Casual_Hoodie", "Farmer", "Beach"]
+const _STARTER_F := ["Casual", "Worker", "Adventurer"]
+const STARTER := {"m": _STARTER_M, "f": _STARTER_F, "rm": _STARTER_M, "rf": _STARTER_F}
 const SKIN_TONES: Array[Color] = [
 	Color(0.96, 0.80, 0.69), Color(0.89, 0.69, 0.55), Color(0.78, 0.57, 0.42), Color(0.62, 0.43, 0.30),
 	Color(0.45, 0.30, 0.21), Color(0.30, 0.20, 0.14),
@@ -172,8 +177,9 @@ static func hair_meshes(appearance: Dictionary) -> Array:
 
 
 ## The id an outfit is owned under: the build and the outfit, e.g. "m_Punk".
+## A build in a `FAMILY` owns under the build it shares outfits with.
 static func outfit_id(build: String, outfit: String) -> String:
-	return "%s_%s" % [build, outfit]
+	return "%s_%s" % [FAMILY.get(build, build), outfit]
 
 
 ## The outfits of a build a player may wear: the starter clothes plus any in
@@ -210,10 +216,13 @@ static func player_look(raw: Variant, owned: Array = []) -> Dictionary:
 
 ## A random appearance. `pool` limits the outfits, per build, e.g.
 ## {"m": ["Punk", "Farmer"], "f": ["Worker"]}; a build left out is not used.
+## A pool for a build covers the builds of its `FAMILY` too (they wear the
+## same outfits), so a world's crowd picks among all four bodies.
 static func random(rng: RandomNumberGenerator, pool: Dictionary = {}) -> Dictionary:
-	var builds: Array = BUILDS.filter(func(b: String) -> bool: return pool.is_empty() or pool.has(b))
+	var builds: Array = BUILDS.filter(func(b: String) -> bool: return pool.is_empty() or pool.has(_pool_key(b, pool)))
 	var build: String = builds[rng.randi() % builds.size()]
-	var outfits: Array = pool[build] if pool.has(build) else OUTFITS[build].keys()
+	var key := _pool_key(build, pool)
+	var outfits: Array = pool[key] if pool.has(key) else OUTFITS[build].keys()
 	var out := {"build": build}
 	for slot in SLOTS:
 		out[slot] = outfits[rng.randi() % outfits.size()]
@@ -224,6 +233,11 @@ static func random(rng: RandomNumberGenerator, pool: Dictionary = {}) -> Diction
 	out["top"] = 0
 	out["bottom"] = 0
 	return sanitize(out)
+
+
+## The entry of `pool` a build draws from: its own, else its family's.
+static func _pool_key(build: String, pool: Dictionary) -> String:
+	return build if pool.has(build) else FAMILY.get(build, build)
 
 
 ## The appearance for someone who has not chosen one, steady for a given name.
@@ -239,19 +253,18 @@ static func rig_path(build: String) -> String:
 
 ## The hair a head outfit picked before the hairstyle was its own choice
 ## (`_legacy_hair`): meshes in the body file, a beard with a cut.
-const HAIR := {
-	"m": {
-		"Swat": ["Hair_Buzzed"], "Spacesuit": ["Hair_Buzzed"], "Adventurer": ["Hair_SimpleParted"],
-		"Casual_Hoodie": ["Hair_SimpleParted"], "Casual_2": ["Hair_Long"], "Punk": ["Hair_Buns"],
-		"Farmer": ["Hair_Buzzed", "Hair_Beard"], "Suit": ["Hair_SimpleParted"], "Beach": ["Hair_Long"],
-		"King": ["Hair_Long", "Hair_Beard"],
-	},
-	"f": {
-		"Soldier": ["Hair_Buns"], "SciFi": ["Hair_BuzzedFemale"], "Adventurer": ["Hair_Long"], "Worker": ["Hair_Buns"],
-		"Casual": ["Hair_Long"], "Punk": ["Hair_BuzzedFemale"], "Medieval": ["Hair_Long"], "Suit": ["Hair_Buns"],
-		"Formal": ["Hair_SimpleParted"], "Witch": ["Hair_Long"],
-	},
+const _HAIR_M := {
+	"Swat": ["Hair_Buzzed"], "Spacesuit": ["Hair_Buzzed"], "Adventurer": ["Hair_SimpleParted"],
+	"Casual_Hoodie": ["Hair_SimpleParted"], "Casual_2": ["Hair_Long"], "Punk": ["Hair_Buns"],
+	"Farmer": ["Hair_Buzzed", "Hair_Beard"], "Suit": ["Hair_SimpleParted"], "Beach": ["Hair_Long"],
+	"King": ["Hair_Long", "Hair_Beard"],
 }
+const _HAIR_F := {
+	"Soldier": ["Hair_Buns"], "SciFi": ["Hair_BuzzedFemale"], "Adventurer": ["Hair_Long"], "Worker": ["Hair_Buns"],
+	"Casual": ["Hair_Long"], "Punk": ["Hair_BuzzedFemale"], "Medieval": ["Hair_Long"], "Suit": ["Hair_Buns"],
+	"Formal": ["Hair_SimpleParted"], "Witch": ["Hair_Long"],
+}
+const HAIR := {"m": _HAIR_M, "f": _HAIR_F, "rm": _HAIR_M, "rf": _HAIR_F}
 ## The hair colour "As made" stands for: the pack's hair is drawn in grey
 ## to be tinted.
 const NATURAL_HAIR := Color(0.2, 0.13, 0.08)
