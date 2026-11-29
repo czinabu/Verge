@@ -449,10 +449,13 @@ static func _game_travels(t: Node, first: String) -> void:
 		t.check(main.raid != null and main.raid.player != null and main.raid.world.id == world_id,
 				"and the gate drops you into %s" % world_id)
 		t.check(took < TRAVEL_TARGET, "in %.2f s through the gate (target %.0f s)" % [took, TRAVEL_TARGET])
-		# The lane jumps and clears onto the world (`arrival_hold` then
-		# `arrival_fade`, stepped at most 1/30 s a frame): wait it out by frames.
-		await t._wait_until(func() -> bool: return main._cover.color.a < 0.05,
-				int((main.arrival_hold + main.arrival_fade) * 30.0) + 30)
+		# The lane jumps and clears onto the world once the travel screen is
+		# gone (`arrival_hold` then `arrival_fade`, stepped by each frame's
+		# time but at most 1/30 s, so a fast machine takes more frames than a
+		# slow one; and it may first wait on the world's decoration,
+		# `dress_wait`): wait for it, bounded as if every frame were 1/60 s.
+		await t._wait_until(func() -> bool: return main._cover.color.a < 0.05 and not main._travel.visible,
+				int((main.arrival_hold + main.arrival_fade + main.dress_wait) * 60.0) + 120)
 		t.check(main._cover.color.a < 0.05 and not main._travel.visible, "the world has faded in")
 		# Out in a world nothing leads on until a portal or a sign-out does.
 		main._tick_ahead(0.5)
