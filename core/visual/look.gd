@@ -2435,10 +2435,10 @@ func _minigun(holder: Node3D, body: Material, shell: Material, trim: Material, l
 	_power_box(holder, Vector3(0.016, 0.022, 0.014), Vector3(0, 0.085, 0.31), lit)
 	# The carry handle across the top, over the front of the housing.
 	for side: float in [-1.0, 1.0]:
-		_power_box(holder, Vector3(0.022, 0.1, 0.032), Vector3(0.068 * side, 0.14, 0.14), body)
-	var bar := _power_cyl(holder, 0.015, 0.16, Vector3(0, 0.19, 0.14), trim)
+		_power_box(holder, Vector3(0.022, 0.1, 0.032), Vector3(0.068 * side, 0.14, 0.18), body)
+	var bar := _power_cyl(holder, 0.015, 0.16, Vector3(0, 0.19, 0.18), trim)
 	bar.rotation = Vector3(0, 0, PI / 2.0)
-	var wrap := _power_cyl(holder, 0.019, 0.1, Vector3(0, 0.19, 0.14), shell)
+	var wrap := _power_cyl(holder, 0.019, 0.1, Vector3(0, 0.19, 0.18), shell)
 	wrap.rotation = Vector3(0, 0, PI / 2.0)
 	# The drum on the right and the chute it feeds the housing through.
 	var drum := _power_cyl(holder, 0.1, 0.09, Vector3(0.155, -0.07, 0.07), body)
@@ -2482,7 +2482,7 @@ func _minigun(holder: Node3D, body: Material, shell: Material, trim: Material, l
 	holder.add_child(trigger)
 	var fore := Marker3D.new()
 	fore.name = "ForeGrip"
-	fore.position = Vector3(0, 0.19, 0.14)
+	fore.position = Vector3(0, 0.19, 0.18)
 	fore.set_meta("fingers", Vector3(0.3, -0.35, -1.0))
 	fore.set_meta("palm", Vector3(0.0, -1.0, 0.0))
 	holder.add_child(fore)

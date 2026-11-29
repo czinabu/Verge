@@ -520,7 +520,7 @@ var hip_from_eyes_sidearm := Vector3(0.0, -0.23, -0.17)
 ## is braced low at the hips instead, the way a heavy gunner hangs it from
 ## a sling: the gun hand on its rear grip at the side of the hip, close in,
 ## the off hand over the carry handle on top.
-var hip_from_eyes_braced := Vector3(0.1, -0.46, 0.0)
+var hip_from_eyes_braced := Vector3(0.17, -0.44, -0.05)
 var hip_pitch := Vector2(-0.8, 0.7)
 var hip_stance_share := 0.8
 ## The share of the aiming stance a long gun carried at a low ready blades

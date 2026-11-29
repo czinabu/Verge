@@ -82,21 +82,26 @@ static func run(t: Node) -> void:
 			var lean := rad_to_deg((seen["fist_up"] as Vector3).angle_to(seen["grip_up"]))
 			t.check(lean < 14.0, "%s, %s: the hand lies along the grip's rake (%.1f deg off)" % [id, how, lean])
 			# Aiming, the off hand holds the gun too: palm up under a long
-			# gun's fore end, palm in against the gun hand on a sidearm.
+			# gun's fore end, palm in against the gun hand on a sidearm, or
+			# the way the fore grip says (palm down over the Storm Cannon's
+			# carry handle).
 			if aiming and seen.has("off_palm"):
-				var up := gun.visual.global_basis.y.normalized()
-				var right := gun.visual.global_basis.x.normalized()
-				var facing: float = (seen["off_palm"] as Vector3).dot(right if gun.is_sidearm else up)
-				t.check(facing > 0.7, "%s: the off hand's palm %s (%.2f)" % [id, "is in against the gun hand" if gun.is_sidearm else "is up under the fore end", facing])
 				var fore := gun.visual.get_node_or_null("ForeGrip") as Node3D
 				if fore == null:
 					fore = gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
+				var up := gun.visual.global_basis.y.normalized()
+				var right := gun.visual.global_basis.x.normalized()
+				var want := right if gun.is_sidearm else up
+				var how_held := "is in against the gun hand" if gun.is_sidearm else "is up under the fore end"
+				if fore != null and fore.has_meta("palm"):
+					want = (gun.visual.global_basis.orthonormalized() * (fore.get_meta("palm") as Vector3)).normalized()
+					how_held = "turns the way its fore grip says"
+				var facing: float = (seen["off_palm"] as Vector3).dot(want)
+				t.check(facing > 0.7, "%s: the off hand's palm %s (%.2f)" % [id, how_held, facing])
 				var front: Vector3 = fore.global_position if fore != null and not gun.is_sidearm else seen["grip"]
 				var line := Geometry3D.get_closest_point_to_segment(seen["off_fist"], front, seen["grip"])
 				var gap: float = (seen["off_fist"] as Vector3).distance_to(line)
-				# (A spinning cannon braced at the hip is out of the off arm's reach.)
-				if not ActionPose.of(p).shoulders_never(gun):
-					t.check(gap < 0.07, "%s: the off hand closes on the gun (%.3f m off)" % [id, gap])
+				t.check(gap < 0.07, "%s: the off hand closes on the gun (%.3f m off)" % [id, gap])
 		p.cmd.secondary = false
 		gun._aiming = false
 	# Gun models differ, so the hands do too.
