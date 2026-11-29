@@ -39,6 +39,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		p.cmd.pitch = controller.pitch
 		p.cmd.yaw = controller.yaw
 		var skin: Node = p.get_node("Skin")
+		for i in p.weapons.size():
+			if p.weapons[i] is Gun:
+				p.active_weapon_index = i
+				break
 		var outside := Camera3D.new()
 		outside.fov = 40.0
 		raid.add_child(outside)
@@ -48,7 +52,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			controller.camera.current = col != 2
 			if col == 2:
 				var foot := p.global_position
-				outside.global_position = foot + p.global_basis * Vector3(1.4, 1.5, -3.4)
+				outside.global_position = foot + p.global_basis * Vector3(0.9, 1.4, -2.3)
 				outside.look_at(foot + Vector3(0, 1.1, 0))
 			for k in 45:
 				skin._aim_left = 1.0

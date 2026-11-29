@@ -357,7 +357,17 @@ date in the same PR.
   again whenever the bodies change. Pieces are built in the rig's own
   metres and scaled with the body (`ActorSkin._body_scale`), and cached
   per build. Straps and collars go over the tops of the shoulders by a
-  ray cast (`Trunk.cast`), a shoulder cap lifts off the trunk in every
+  ray cast (`Trunk.cast`), pushed out over the carrier where it hangs off
+  a flat back (`Trunk.over`: the Regular man's), the light frame's elastic
+  hangs as the carrier does, a heavy thigh's back plate keeps its inner
+  edge back from the other leg, and on a build whose ankles stand close
+  (`ArmorModel.TIGHT_ANKLES`, the Regular man) a heavy greave and calf
+  plate leave the inside of the leg open. A boot thruster's cuff widened
+  round the leg and its armor counts only its own leg (`WornFit.widen`),
+  and where it would still reach past `RigModel.CUFF_PARTING` from the
+  middle between the feet it is moved out across instead
+  (`ActorSkin._work_out_fit`, the move turned into the boot's own frame),
+  so two cuffs never meet. A shoulder cap lifts off the trunk in every
   stance its arm hangs in (`Limb.wrap` `clear`), a shoulder pad on an
   arm slimmer than Build A's stands off it by the difference
   (`ArmorModel.arm_shortfall`), so it is as broad on every build instead

@@ -4286,9 +4286,14 @@ func _fit_worn() -> void:
 	var k := 0
 	for held in _rig_holders:
 		if is_instance_valid(held) and held != rig_holder and k < (fit["widen"] as Array).size():
-			var grow: Vector2 = fit["widen"][k]
-			for part in _held_part(held).get_children():
-				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, grow)
+			var grow: Vector3 = fit["widen"][k]
+			var holder := _held_part(held)
+			var hung: Transform3D = (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
+			for part in holder.get_children():
+				# The move across is in the actor's frame; the boot hangs
+				# turned with its foot.
+				var across := ((hung * (part as Node3D).transform).basis.inverse() * Vector3(grow.z, 0.0, 0.0)) if grow.z != 0.0 else Vector3.ZERO
+				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, Vector2(grow.x, grow.y), across)
 			k += 1
 	if _pack_part != null and is_instance_valid(_pack_part):
 		_set_fit(_pack_part, fit["pack"])
@@ -4301,7 +4306,8 @@ func _fit_worn() -> void:
 ## Worked-out fits, by kit and build: {"rig", "pack", "clip" (actor frame
 ## moves), "stowed" (one move per weapon in order), "straps" (each strap's
 ## points and which way is out, actor frame), "widen" (how much wider each
-## boot thruster's cuff is opened across and front to back, metres)}.
+## boot thruster's cuff is opened across and front to back, and how far it
+## is moved across, metres)}.
 static var _fits := {}
 static var _fit_frame := -1
 var _fit_key := ""
@@ -4329,8 +4335,22 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 			var at: Vector3 = ((holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)).origin
 			var rx := RigModel.CUFF_INNER
 			var rz := RigModel.CUFF_INNER * RigModel.CUFF_DEPTH
-			var s := shape.widen(at + Vector3(0.0, 0.0, RigModel.CUFF_Z), at.y, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
-			widen.append(Vector2(rx * (s.x - 1.0), rz * (s.y - 1.0)))
+			# Widened round the middle of the ankle, then, where that would
+			# reach past the middle between the feet (a slim build's ankles
+			# stand close), moved out by as much and widened again from
+			# there, so the two cuffs never meet.
+			var side := signf(at.x)
+			var limit := absf(at.x) - RigModel.CUFF_PARTING
+			var shift := 0.0
+			var grow := Vector2.ZERO
+			for pass_i in 4:
+				var s := shape.widen(at + Vector3(side * shift, 0.0, RigModel.CUFF_Z), at.y, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
+				grow = Vector2(rx * (s.x - 1.0), rz * (s.y - 1.0))
+				var over := RigModel.cuff_reach(grow) - shift - limit
+				if over <= 0.0005:
+					break
+				shift += over
+			widen.append(Vector3(grow.x, grow.y, side * shift))
 	out["widen"] = widen
 	# What is clamped to the rig's rails goes with it.
 	var moves := {}
