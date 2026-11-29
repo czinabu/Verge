@@ -24,8 +24,10 @@ static var _meshes := {}
 ## to each edge, standing them on `height_of(x, z)`. `clear(x, z)` may
 ## refuse a spot (a road, a base). Big kinds marked "out" also stand beyond
 ## the edge, on the horizon's near ground, so the map does not end in a line.
+## Awaited: with `spread` (a map's decoration, `Look.dressing`), it is built
+## a slice at a time (`Look.breathe`), and stops if `parent` goes.
 static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half: float, seed_value: int,
-		clear := Callable()) -> void:
+		clear := Callable(), spread := false) -> void:
 	if not Look.enabled:
 		return
 	var rng := RandomNumberGenerator.new()
@@ -45,6 +47,8 @@ static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half:
 			places.append([])
 		var tries := count * 3
 		while count > 0 and tries > 0:
+			if spread and tries % 64 == 0 and not await Look.breathe(parent):
+				return
 			tries -= 1
 			var x := rng.randf_range(-reach, reach)
 			var z := rng.randf_range(-reach, reach)
@@ -72,6 +76,8 @@ static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half:
 		for v in VARIANTS:
 			if places[v].is_empty():
 				continue
+			if spread and not await Look.breathe(parent):
+				return
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = mesh(kind, v, type)

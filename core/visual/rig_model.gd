@@ -38,11 +38,16 @@ const HARNESS := Color(0.3, 0.31, 0.32)
 const STEEL := Color(0.42, 0.42, 0.44)
 const STRAP := Color(0.09, 0.085, 0.08)
 const EMBER := Color(1.0, 0.55, 0.2)
+## Hazard marks by the nozzles, and the panel lines' dark.
+const HAZARD := Color(0.86, 0.62, 0.14)
+const SEAM := Color(0.06, 0.06, 0.065)
 ## Where a back rig's shoulder straps run, either side of the spine, how
 ## wide they are, and the top of the harness plate they come out of.
 const STRAP_X := 0.1
 const STRAP_WIDTH := 0.05
 const HARNESS_TOP := 0.15
+## How thick a spread wing is at its spar, for keeping limbs off it.
+const WING_THICK := 0.03
 ## A boot thruster's cuff round the ankle: its radius across outside and
 ## inside, how much
 ## deeper it is front to back, where its middle is behind the ankle, and
@@ -186,6 +191,20 @@ func _jetpack(id: String) -> Node3D:
 	for i in 4:
 		root.add_child(_box(Vector3(0.022, 0.006, 0.012), Vector3(-0.036 + i * 0.024, 0.115, 0.141), _mat(DARK)))
 	root.add_child(_box(Vector3(0.11, 0.006, 0.006), Vector3(0, -0.125, 0.141), _mat(glow, 2.0)))
+	# The tactical dressing (Caleb's ask, "tactical and sci-fi"): panel
+	# lines cut into the plate, a grille behind the vents, bolts at the
+	# plate's corners, thin lit rails down its edges, and a darker
+	# armored cap over the top for a second tone.
+	var face := 0.1405
+	for side: float in [-1.0, 1.0]:
+		_strip(root, Vector3(side * 0.092, -0.205, face), Vector3(side * 0.092, 0.14, face), 0.003, 0.002, _mat(SEAM))
+		_strip(root, Vector3(side * 0.107, -0.1, face), Vector3(side * 0.107, 0.02, face), 0.003, 0.003, _mat(glow, 2.2))
+		for y: float in [0.148, -0.208]:
+			_bolt(root, Vector3(side * 0.1, y, face), _mat(STEEL))
+	_strip(root, Vector3(-0.092, 0.088, face), Vector3(0.092, 0.088, face), 0.003, 0.002, _mat(SEAM))
+	_strip(root, Vector3(-0.092, -0.165, face), Vector3(0.092, -0.165, face), 0.003, 0.002, _mat(SEAM))
+	root.add_child(_box(Vector3(0.11, 0.028, 0.003), Vector3(0, 0.115, face), _mat(SEAM)))
+	_pillow(root, Vector2(0.2, 0.05), 0.012, 0.018, Vector3(0, 0.175, 0.118), _mat(armor.darkened(0.25)))
 
 	for side: float in [-1.0, 1.0]:
 		var x := side * pod_x
@@ -199,6 +218,18 @@ func _jetpack(id: String) -> Node3D:
 		for i in tier:
 			root.add_child(_box(Vector3(0.012, 0.008, 0.004), Vector3(x - side * pod_r * 0.3, 0.06 + i * 0.016, pod_z + pod_r * 0.98), _mat(glow, 2.5)))
 		_weapon_rail(root, side, Vector3(x, -0.03, pod_z), pod_r, glow)
+		# Clamp bands tying the pod to the core, a bolt on each, a coolant
+		# line over the top into the pod, and a hazard band above the nozzle.
+		for y: float in [0.0, -0.155]:
+			var band_from := 0.098
+			var band_to := absf(x) + pod_r * 0.2
+			root.add_child(_box(Vector3(band_to - band_from, 0.02, 0.012), Vector3(side * (band_from + band_to) * 0.5, y, pod_z + pod_r * 0.82), _mat(STEEL)))
+			_bolt(root, Vector3(side * (band_from + band_to) * 0.5, y, pod_z + pod_r * 0.82 + 0.006), _mat(SEAM), 0.004)
+		var hose_from := 0.06
+		var hose_to := absf(x)
+		root.add_child(_capsule(0.008, hose_to - hose_from + 0.016, Vector3(side * (hose_from + hose_to) * 0.5, 0.14, 0.1), _mat(trim), Vector3(0, 0, PI / 2.0)))
+		var low := -0.03 - pod_h * 0.5 + pod_r * 0.15
+		root.add_child(_cylinder(pod_r + 0.003, pod_r + 0.003, 0.016, Vector3(x, low, pod_z), _mat(HAZARD), Vector3.ZERO, 16))
 		# The nozzle: a bell with a glowing throat, canted a little out and
 		# back so the flame clears the legs.
 		var nozzle_root := Node3D.new()
@@ -209,6 +240,14 @@ func _jetpack(id: String) -> Node3D:
 		nozzle_root.add_child(_cylinder(pod_r * 0.62, pod_r * 0.75, 0.026, Vector3(0, -0.013, 0), _mat(trim), Vector3.ZERO, 16))
 		nozzle_root.add_child(_cylinder(pod_r * 0.6, pod_r * 0.9, 0.06, Vector3(0, -0.055, 0), _mat(STEEL), Vector3.ZERO, 16))
 		nozzle_root.add_child(_cylinder(pod_r * 0.68, pod_r * 0.68, 0.004, Vector3(0, -0.084, 0), _mat(glow, 1.5), Vector3.ZERO, 16))
+		# A heat-blued band round the bell's lip and cooling fins round it.
+		nozzle_root.add_child(_cylinder(pod_r * 0.88, pod_r * 0.91, 0.012, Vector3(0, -0.078, 0), _mat(Color(0.22, 0.2, 0.26)), Vector3.ZERO, 16))
+		for k in 4:
+			var a := TAU * (k + 0.5) / 4.0
+			var fin_at := Vector3(cos(a), 0.0, sin(a)) * pod_r * 0.8
+			var nozzle_fin := _box(Vector3(0.016, 0.04, 0.003), fin_at + Vector3(0, -0.05, 0), _mat(trim))
+			nozzle_fin.basis = Basis(Vector3.UP, -a)
+			nozzle_root.add_child(nozzle_fin)
 		var nozzle := Marker3D.new()
 		nozzle.name = "Nozzle" + ("L" if side < 0.0 else "R")
 		nozzle.position = Vector3(0, -0.086, 0)
@@ -309,6 +348,19 @@ func _wing_pack(id: String) -> Node3D:
 	root.add_child(display)
 	root.add_child(_capsule(0.016, 0.2, Vector3(0, -0.17, 0.124), _mat(DARK)))
 	root.add_child(_box(Vector3(0.008, 0.15, 0.008), Vector3(0, -0.17, 0.14), _mat(accent, 1.2)))
+	# The tactical dressing: panel lines down the plate, a grille either
+	# side of the ridge, bolts at the plate's corners, lit wing locks by
+	# the slots and a hazard band round the launch nozzle.
+	var face := 0.1225
+	for side: float in [-1.0, 1.0]:
+		_strip(root, Vector3(side * 0.085, -0.25, face), Vector3(side * 0.085, 0.12, face), 0.003, 0.002, _mat(SEAM))
+		root.add_child(_box(Vector3(0.04, 0.07, 0.003), Vector3(side * 0.05, -0.2, face), _mat(SEAM)))
+		for k in 3:
+			root.add_child(_box(Vector3(0.034, 0.005, 0.004), Vector3(side * 0.05, -0.22 + k * 0.02, face + 0.001), _mat(STEEL)))
+		for y: float in [0.13, -0.26]:
+			_bolt(root, Vector3(side * 0.1, y, face), _mat(STEEL))
+		root.add_child(_box(Vector3(0.006, 0.03, 0.003), Vector3(side * 0.112, 0.06, face), _mat(accent, 2.0)))
+	root.add_child(_cylinder(0.05, 0.05, 0.01, Vector3(0, -0.282, 0.075), _mat(HAZARD), Vector3.ZERO, 16))
 	# One short launch nozzle at the bottom.
 	root.add_child(_cylinder(0.035, 0.048, 0.06, Vector3(0, -0.3, 0.075), _mat(STEEL)))
 	root.add_child(_cylinder(0.038, 0.038, 0.004, Vector3(0, -0.331, 0.075), _mat(EMBER, 0.8)))
@@ -371,6 +423,16 @@ func _wing(side: float, paint: Color, accent: Color) -> Node3D:
 			Vector3(side * span, 0.0, -wing_root_chord * 0.5 + lead_tip + wing_tip_chord * 0.5), _mat(accent, 1.6))
 	tip.name = "TipLight"
 	wing.add_child(tip)
+	# Panel lines along the span and a thin lit line on the leading edge.
+	for f: float in [0.35, 0.65]:
+		var seam_from := Vector3(side * 0.03, 0.0, -wing_root_chord * 0.5 + wing_root_chord * f)
+		var seam_to := Vector3(side * span * 0.95, 0.0, -wing_root_chord * 0.5 + lead_tip * 0.95 + wing_tip_chord * f)
+		var seam := _box(Vector3(seam_from.distance_to(seam_to), 0.0195, 0.003), (seam_from + seam_to) * 0.5, _mat(SEAM))
+		seam.rotation.y = -atan2(seam_to.z - seam_from.z, seam_to.x - seam_from.x)
+		wing.add_child(seam)
+	var edge := _box(Vector3(spar_len * 0.85, 0.008, 0.004), Vector3(side * span * 0.5, 0.0, -wing_root_chord * 0.5 + lead_tip * 0.5 - 0.016), _mat(accent, 1.4))
+	edge.rotation.y = -side * atan2(lead_tip, span)
+	wing.add_child(edge)
 	# A painted stripe near the trailing edge.
 	wing.add_child(_box(Vector3(span * 0.5, 0.022, 0.025), Vector3(side * span * 0.42, 0.0, wing_root_chord * 0.5 - 0.04 + (lead_tip + wing_tip_chord - wing_root_chord) * 0.42), _mat(accent, 0.6)))
 	return wing
@@ -419,6 +481,14 @@ func _boot(id: String, side: float) -> Node3D:
 	fin.basis = Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
 	fin.position = Vector3(0, 0.06, pod_z + 0.032)
 	heel.add_child(fin)
+	# The tactical dressing: a hazard band over the nozzle, a steel ring,
+	# lit lines either side of the fin and bolts on the cuff's side plate.
+	heel.add_child(_cylinder(0.038, 0.038, 0.008, Vector3(0, 0.0, pod_z), _mat(HAZARD), Vector3.ZERO, 16))
+	heel.add_child(_cylinder(0.039, 0.039, 0.006, Vector3(0, 0.04, pod_z), _mat(STEEL), Vector3.ZERO, 16))
+	for x: float in [-0.022, 0.022]:
+		heel.add_child(_box(Vector3(0.003, 0.06, 0.003), Vector3(x, 0.07, pod_z + 0.029), _mat(accent, 1.8)))
+	for y: float in [0.05, 0.135]:
+		outside.add_child(_cylinder(0.004, 0.004, 0.003, Vector3(side * 0.0635, y, -0.04), _mat(STEEL), Vector3(0, 0, PI / 2.0), 8))
 	return root
 
 
@@ -488,6 +558,20 @@ func _mat(color: Color, glow := 0.0) -> StandardMaterial3D:
 		mat.emission = color
 		mat.emission_energy_multiplier = glow
 	return mat
+
+
+## A thin strip from `a` to `b` across a face looking back (+Z), `width`
+## wide and `depth` deep: a panel line or a lit rail.
+func _strip(root: Node3D, a: Vector3, b: Vector3, width: float, depth: float, mat: Material) -> void:
+	var along := b - a
+	var part := _box(Vector3(width, along.length(), depth), (a + b) * 0.5, mat)
+	part.basis = Basis(Vector3.BACK, atan2(-along.x, along.y))
+	root.add_child(part)
+
+
+## A bolt head on a face looking back (+Z).
+func _bolt(root: Node3D, at: Vector3, mat: Material, radius := 0.0055) -> void:
+	root.add_child(_cylinder(radius, radius, 0.004, at, mat, Vector3(PI / 2.0, 0, 0), 8))
 
 
 func _box(size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
