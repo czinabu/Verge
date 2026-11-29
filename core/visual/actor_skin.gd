@@ -506,6 +506,10 @@ var look: Node
 var actor: Actor
 
 var _player: AnimationPlayer
+## Seconds left holding still for a blow landing (`hold_impact`), and how
+## much of its pace the body keeps meanwhile.
+var _impact_hold := 0.0
+var impact_slow := 0.1
 var _anims := {}
 var _current := ""
 var _current_sign := 1.0
@@ -971,6 +975,12 @@ func _play(key: String, speed := 1.0) -> void:
 func _process(delta: float) -> void:
 	if actor == null or not is_instance_valid(actor):
 		return
+	var held := _impact_hold > 0.0
+	if held:
+		# A blow landing on this body holds it for a moment with the
+		# striker's blade (`hold_impact`): its pose barely moves.
+		_impact_hold -= delta
+		delta *= impact_slow
 	_steady_eyes(delta)
 	# A body whose gun holds a lock before it fires shows the beam it holds.
 	if _def.get("beam", false) or float(actor.get_meta("lock_time", 0.0)) > 0.0:
@@ -996,6 +1006,8 @@ func _process(delta: float) -> void:
 		# spread their next poses out again, as `_set_detail` does.
 		_detail_wait = int(get_instance_id() % _detail_every)
 	_update(step)
+	if held and _player:
+		_player.speed_scale *= impact_slow
 	if _detail_every > 1:
 		if _player:
 			_player.advance(step)
@@ -1522,19 +1534,37 @@ func is_airborne() -> bool:
 ## one point between the two (`ActionPose.bind`), chest high and out on the
 ## side the swing comes from, and the spark is struck there. View only.
 func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: MeleeWeapon) -> void:
-	if outcome == "hit" or target == null or not is_instance_valid(target) or not is_instance_valid(actor):
+	if target == null or not is_instance_valid(target) or not is_instance_valid(actor):
+		return
+	if outcome == "hit":
+		# The body struck holds with the blade's hitstop, so the blow lands
+		# on it (your own body never, so your view stays yours).
+		var skin := target.get_node_or_null("Skin")
+		if skin != null and skin.has_method("hold_impact") and not target.is_player:
+			skin.call("hold_impact", MeleeWeapon.HITSTOP * (1.0 + blade.contact_weight))
 		return
 	var at := bind_point(actor, target, blade.attack_dir)
 	ActionPose.of(actor).bind(at)
 	ActionPose.of(target).bind(at)
 	if actor.is_inside_tree():
-		Fx.burst(actor.get_parent(), at, 0.1 if outcome == "block" else 0.16,
-				Color(1.0, 0.85, 0.4) if outcome == "parry" else Color(0.55, 0.75, 1.0))
+		# Sparks off the two blades, thrown back at the striker: blue on a
+		# block or a clash, gold and bigger on a parry.
+		var back := actor.global_position - target.global_position
+		back.y = 0.0
+		Fx.slash(actor.get_parent(), at, blade.cut_along(), back,
+				Color(1.0, 0.85, 0.4) if outcome == "parry" else Color(0.55, 0.75, 1.0),
+				0.0 if outcome == "parry" else -0.5)
 
 
-## Where two fighters' blades meet for a strike from `dir`: half way between
-## them, chest high, out to the side the swing comes from (higher for one
-## over the top), so every guarded strike meets in the same place.
+## How far in front of a defender its guard meets a strike, at most.
+const GUARD_OUT := 0.75
+
+
+## Where two fighters' blades meet for a strike from `dir`: at the
+## defender's guard (half way between them when closer than `GUARD_OUT`
+## twice over), chest high, out to the side the swing comes from (higher
+## for one over the top), so every guarded strike meets in the same place.
+
 static func bind_point(attacker: Actor, defender: Actor, dir: int) -> Vector3:
 	var a := attacker.global_position
 	var b := defender.global_position
@@ -1544,7 +1574,12 @@ static func bind_point(attacker: Actor, defender: Actor, dir: int) -> Vector3:
 	var height := minf(attacker.body_height(), defender.body_height()) * 0.72
 	var side := -MeleeWeapon._side(dir) * 0.22
 	var lift := 0.22 if dir == MeleeWeapon.Dir.OVERHEAD else 0.0
-	return (a + b) * 0.5 + right * side + Vector3(0.0, height + lift, 0.0)
+	# Where the guard is held: in front of the defender, never further out
+	# than half way (two fighters far apart meet at the guard, not in the
+	# air between them, so a stopped swing is seen to reach it).
+	var out := minf(across.length() * 0.5, GUARD_OUT)
+	var meet := b - across.normalized() * out if across.length() > 0.01 else (a + b) * 0.5
+	return meet + right * side + Vector3(0.0, height + lift, 0.0)
 
 
 func _on_landed(impact_speed: float) -> void:
@@ -4360,10 +4395,16 @@ func _fit_worn() -> void:
 	for held in _rig_holders:
 		if is_instance_valid(held) and held != rig_holder and k < (fit["widen"] as Array).size():
 			var grow: Array = fit["widen"][k]
-			for part in _held_part(held).get_children():
+			var holder := _held_part(held)
+			var hung: Transform3D = (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
+			for part: Node3D in holder.get_children():
 				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, grow[0], grow[1])
-				# The holder's frame is the actor's, turned to the bone.
-				part.position = Vector3(grow[2].x, 0.0, grow[2].y)
+				# The move onto the leg's middle is in the actor's frame; the
+				# boot hangs turned with its foot.
+				if not part.has_meta("fit_home"):
+					part.set_meta("fit_home", part.position)
+				var onto: Vector2 = grow[2]
+				part.position = (part.get_meta("fit_home") as Vector3) + hung.basis.inverse() * Vector3(onto.x, 0.0, onto.y)
 				var heel := part.get_node_or_null("Heel") as Node3D
 				if heel != null:
 					heel.position.z = maxf(heel.position.z, grow[3])
@@ -4383,6 +4424,9 @@ func _fit_worn() -> void:
 ## foot and at its top, and how far across and front to back it is moved
 ## onto the leg's middle, and how far back its heel thruster is moved to
 ## stand behind the leg: [Vector2, Vector2, Vector2, float])}.
+## How much further back than the leg's sampled back a boot's heel
+## thruster stands, metres.
+var heel_gap := 0.012
 static var _fits := {}
 static var _fit_frame := -1
 var _fit_key := ""
@@ -4410,21 +4454,38 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 			var at: Vector3 = ((holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)).origin
 			var rx := RigModel.CUFF_INNER
 			var rz := RigModel.CUFF_INNER * RigModel.CUFF_DEPTH
-			# Fitted at its foot and at its top apart, so it follows the
-			# leg's taper (a cuff opened for the calf stands off the ankle).
-			var axis := at + Vector3(0.0, 0.0, RigModel.CUFF_Z)
 			# Centred on the leg first: the ankle bone sits behind the
 			# shin's middle, and a cuff round the bone opened wide to clear
 			# the shin, standing off the leg all round (Caleb's report).
-			var middle := shape.middle_round(axis, at.y, at.y + RigModel.CUFF_TOP + 0.01)
-			axis += Vector3(middle.x, 0.0, middle.y)
+			# Then fitted at its foot and at its top apart, so it follows the
+			# leg's taper (a cuff opened for the calf stands off the ankle).
+			# Where that would reach past the middle between the feet (a slim
+			# build's ankles stand close), it is moved out by as much and
+			# fitted again from there, so the two cuffs never meet.
+			var base_axis := at + Vector3(0.0, 0.0, RigModel.CUFF_Z)
+			var middle := shape.middle_round(base_axis, at.y, at.y + RigModel.CUFF_TOP + 0.01)
+			var side := signf(at.x)
+			var limit := absf(at.x) - RigModel.CUFF_PARTING
 			var half := RigModel.CUFF_TOP * 0.5
-			var low := shape.widen(axis, at.y, at.y + half + 0.01, rx, rz, worn_clear)
-			var high := shape.widen(axis, at.y + half - 0.01, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
+			var low_grow := Vector2.ZERO
+			var high_grow := Vector2.ZERO
+			var axis := base_axis
+			for pass_i in 4:
+				axis = base_axis + Vector3(middle.x, 0.0, middle.y)
+				var low := shape.widen(axis, at.y, at.y + half + 0.01, rx, rz, worn_clear)
+				var high := shape.widen(axis, at.y + half - 0.01, at.y + RigModel.CUFF_TOP + 0.01, rx, rz, worn_clear)
+				low_grow = Vector2(rx * (low.x - 1.0), rz * (low.y - 1.0))
+				high_grow = Vector2(rx * (high.x - 1.0), rz * (high.y - 1.0))
+				var over := RigModel.cuff_reach(Vector2(maxf(low_grow.x, high_grow.x), 0.0)) + side * -middle.x - limit
+				if over <= 0.0005:
+					break
+				middle.x += side * over
 			# The heel thruster stands behind the back of the leg there.
 			var back := shape.back_of(axis, at.y + RigModel.HEEL_SPAN.x, at.y + RigModel.HEEL_SPAN.y, 0.11)
-			var heel := maxf(0.0, RigModel.CUFF_Z + back + worn_clear - (RigModel.HEEL_Z - RigModel.HEEL_R))
-			widen.append([Vector2(rx * (low.x - 1.0), rz * (low.y - 1.0)), Vector2(rx * (high.x - 1.0), rz * (high.y - 1.0)), middle, heel])
+			# (The fit's points are sampled, so the heel of the foot can stand
+			# a little past them: `heel_gap` more.)
+			var heel := maxf(0.0, RigModel.CUFF_Z + back + worn_clear + heel_gap - (RigModel.HEEL_Z - RigModel.HEEL_R))
+			widen.append([low_grow, high_grow, middle, heel])
 	out["widen"] = widen
 	# What is clamped to the rig's rails goes with it.
 	var moves := {}
@@ -5485,6 +5546,12 @@ func _on_hit_confirmed(target: Actor, info: DamageInfo, _lethal: bool) -> void:
 	if parent:
 		var at := target.global_position + Vector3(0, 1.1, 0)
 		Vfx.impact(parent, at, (actor.global_position - target.global_position).normalized(), info.blocked or info.parried)
+
+
+## Holds this body's pose nearly still for `time` s: a blade's hitstop
+## landing on it (`impact_slow` of its pace). View only.
+func hold_impact(time: float) -> void:
+	_impact_hold = maxf(_impact_hold, time)
 
 
 func _on_damaged(_info: DamageInfo) -> void:

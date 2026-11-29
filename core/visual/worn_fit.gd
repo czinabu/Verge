@@ -416,12 +416,14 @@ func back_of(centre: Vector3, low: float, high: float, reach := 0.13) -> float:
 ## across and front to back.
 func _near_axis(centre: Vector3, low: float, high: float, reach: float) -> PackedVector2Array:
 	var near := PackedVector2Array()
+	# Only this leg's side: a slim build's ankles stand nearer than `reach`,
+	# and the other leg and its armor are never round this one.
 	for p in all:
-		if p.y >= low and p.y <= high and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
+		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
 			near.append(Vector2(p.x - centre.x, p.z - centre.z))
 	for q: Vector3 in base["legs"]:
 		var p := q * scale + shift
-		if p.y >= low and p.y <= high and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
+		if p.y >= low and p.y <= high and p.x * centre.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() <= reach:
 			near.append(Vector2(p.x - centre.x, p.z - centre.z))
 	return near
 

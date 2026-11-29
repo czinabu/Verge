@@ -62,7 +62,10 @@ const CUFF_TOP := 0.15
 ## its radius, and how far down and up the leg it runs.
 const HEEL_Z := 0.085
 const HEEL_R := 0.039
-const HEEL_SPAN := Vector2(-0.03, 0.14)
+const HEEL_SPAN := Vector2(-0.05, 0.14)
+## How far from the middle between the feet a boot's cuff stops, metres:
+## a cuff that would reach further is moved out (`ActorSkin._work_out_fit`).
+const CUFF_PARTING := 0.006
 
 ## How much of each wing's span stays out of the pack when it is retracted,
 ## as a share of the full span: the wing is hidden there anyway.
@@ -520,6 +523,12 @@ static func fit_boot(boot: Node3D, side: float, grow: Vector2, grow_top: Variant
 ## `grow_top` at its top.
 static func _cuff_grow(y: float, grow: Vector2, grow_top: Vector2) -> Vector2:
 	return grow.lerp(grow_top, clampf((y - 0.02) / (CUFF_TOP - 0.025), 0.0, 1.0))
+
+
+## How far across a cuff opened `grow` wider reaches from its middle: its
+## strap's outer edge.
+static func cuff_reach(grow: Vector2) -> float:
+	return CUFF_RADIUS + 0.004 + grow.x
 
 
 # --- Parts ----------------------------------------------------------------------

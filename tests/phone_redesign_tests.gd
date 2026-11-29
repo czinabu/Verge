@@ -19,6 +19,7 @@ static func run(t: Node) -> void:
 	await _notices_stay_in_the_world(t, phone)
 	await _keys_rebind(t, phone)
 	_mirror_stance(t)
+	_glass_is_solid(t, phone)
 	phone.queue_free()
 	await t.frames(1)
 
@@ -140,3 +141,12 @@ static func _mirror_stance(t: Node) -> void:
 	t.check(pose.emote_id == "" and pose.emote <= 0.0, "the stand never plays as an emote")
 	pose.free()
 	actor.free()
+
+
+## Third person's hologram is read against a base full of bright lights, so
+## nothing behind it may show through its words (Caleb's shots).
+static func _glass_is_solid(t: Node, phone: CanvasLayer) -> void:
+	var card: MeshInstance3D = phone.projection._card if phone.projection != null else null
+	var mat := card.material_override as ShaderMaterial if card != null else null
+	t.check(mat != null and float(mat.get_shader_parameter("backing")) >= 1.0,
+			"the third-person phone stands on solid glass, nothing behind it showing through")

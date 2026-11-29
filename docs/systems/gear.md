@@ -398,7 +398,7 @@ date in the same PR.
   undersuit, and on the base's armor stands (`HomeBase._build_armor`).
   Plates are fitted, never boxes (Caleb's call): each piece is laid over
   the measured body (`GearShapes.sheet` over `body_fit.gd`'s reach), so
-  it follows that build ("m" or "f") with no gap and no clipping. Each
+  it follows that build (any of `Human.BUILDS`) with no gap and no clipping. Each
   `Human.BUILDS` body is measured by `tools/body_fit` into
   `body_fit_data.gd`: the trunk in every stance a person stands in, put
   back where the bone its piece hangs on stands at rest (the widest of
@@ -406,7 +406,18 @@ date in the same PR.
   again whenever the bodies change. Pieces are built in the rig's own
   metres and scaled with the body (`ActorSkin._body_scale`), and cached
   per build. Straps and collars go over the tops of the shoulders by a
-  ray cast (`Trunk.cast`), a shoulder cap lifts off the trunk in every
+  ray cast (`Trunk.cast`), pushed out over the carrier where it hangs off
+  a flat back (`Trunk.over`: the Regular man's), the light frame's elastic
+  hangs as the carrier does, a heavy thigh's back plate keeps its inner
+  edge back from the other leg, and on a build whose ankles stand close
+  (`ArmorModel.TIGHT_ANKLES`, the Regular man) a heavy greave and calf
+  plate leave the inside of the leg open. A boot thruster's cuff widened
+  round the leg and its armor counts only its own leg (`WornFit.widen`,
+  `middle_round` and `back_of` alike), and where it would still reach past
+  `RigModel.CUFF_PARTING` from the middle between the feet it is moved out
+  across instead (`ActorSkin._work_out_fit`, the move turned into the
+  holder's frame, since the boot hangs turned with its foot), so two cuffs
+  never meet. A shoulder cap lifts off the trunk in every
   stance its arm hangs in (`Limb.wrap` `clear`), a shoulder pad on an
   arm slimmer than Build A's stands off it by the difference
   (`ArmorModel.arm_shortfall`), so it is as broad on every build instead
@@ -425,7 +436,7 @@ date in the same PR.
   order (carrier, then straps, then plates, then what is mounted on
   them) so none cuts through another. `tools/armor_fit/clip_check.tscn`
   tests every piece against every other piece, against the body and
-  plate against plate within a piece, on both builds in every stance,
+  plate against plate within a piece, on every build in every stance,
   and must report 0 clashes after any change to the armor or the bodies.
   An arm meeting the armor in a stance is the stance's to keep clear, so
   it is counted apart (`--arms`). Everything else worn goes over the body
@@ -456,7 +467,7 @@ date in the same PR.
   body in each frame are measured once each; a new kit costs a few tens
   of milliseconds once, at most one a frame. `tools/armor_fit/gear_check.tscn`
   wears every frame (and none) with every kind of rig, the weapons put
-  away, a backpack and a helmet on the belt on both builds, tests every
+  away, a backpack and a helmet on the belt on every build, tests every
   piece of gear against the armor, the body and the other gear, and must
   report 0 clashes after any change to gear, armor or where gear is worn
   (a hand or the weapon in it is counted apart, `--arms`). It needs a
@@ -511,7 +522,9 @@ date in the same PR.
   middle there (`WornFit.middle_round`; the ankle bone sits behind the
   shin, and a cuff round the bone stood off the leg all round, Caleb's
   report), then opened at its foot and at its top apart (`WornFit.widen`)
-  so it follows the leg's taper close all the way up. A new piece reuses a colour already on the rig where
+  so it follows the leg's taper close all the way up, and its heel
+  thruster stands behind the back of the leg over its height
+  (`WornFit.back_of`, `RigModel.HEEL_SPAN`, `heel_gap`). A new piece reuses a colour already on the rig where
   it can, since each new material is a draw; `flight_immersion` holds a
   worn rig to 28 draws. Check close up with `--rig-close-only`.
 - Thruster trails (DESIGN.md "Thruster trails"): `RigTrail`

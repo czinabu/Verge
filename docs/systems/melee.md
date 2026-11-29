@@ -11,7 +11,7 @@ date in the same PR.
   data plus a `Look.MELEE_MODELS` entry, not as a new class. Every melee item
   carries exactly one hold tag, "one_handed" or "two_handed"
   (`MeleeWeapon.is_two_handed_id`): it sets the walk speed with it in hand,
-  makes a two-hander's heavies stagger and break armor, and is what
+  makes a two-hander's heavies stagger longer and break armor, and is what
   `Look.is_two_handed` (the one place views ask) answers for the grip.
   Every melee weapon spends one budget its own way (Caleb's calls: weapons
   differ in damage, and rarity buys a more unusual trait, never more power;
@@ -176,9 +176,47 @@ date in the same PR.
   `MeleeWeapon._carry_lunge` from the command and the foe's position as the
   attacker saw it (`Combat.positions_seen_by`), so they predict online.
   A strike that reaches someone emits `MeleeWeapon.contact` on every machine
-  it is simulated on, with a local guess at the guard; the attacker's view
-  answers that (sound, `PlayerController.kick_view`, a hitstop of the blade's
-  pose) at once, and the server's `hit_confirmed` only drives the hit marker.
+  it is simulated on, with a local guess at the guard; the views answer that
+  at once, and the server's `hit_confirmed` only drives the hit marker. A
+  clean blow is heard where it lands (`MeleeWeapon.impact_voice`:
+  "melee_hit", "melee_armor" on plates, "melee_heavy"; your own in your
+  ears), never the gun's hit-marker tick; the blade's pose holds for
+  `HITSTOP` (`HEAVY_HITSTOP` times for a heavy, `TWO_HAND_HITSTOP` for a
+  two-hander) and the struck body's pose holds with it (`ActorSkin.hold_impact`,
+  never your own body); the view kicks the way the blade swung, harder by
+  `contact_weight` (`PlayerController.heavy_kick_gain`). A cut that lands
+  flashes a white streak along the way the edge travels
+  (`MeleeWeapon.cut_along`) and throws sparks on through the body
+  (`Fx.slash`, bigger for a heavy), and a blade's hit flinches the body a
+  step harder than a round of the same damage (`Actor._mark_hit`).
+- Hits land on the foe (Caleb's call, the reactive melee pass; DESIGN.md
+  "Melee duels"). After a dealt clean hit, `MeleeWeapon._react` shoves the
+  foe along the cut, leaning out from the attacker (`Actor.shove`: a push
+  that eases off over `shove_time`, taken back off each tick like the air
+  dash so walking carries on under it; `light_shove`, `heavy_shove`,
+  `TWO_HAND_SHOVE`), and a clean light staggers an enemy bot quietly for
+  `hit_stun` (`Actor.stagger(t, true)`, no notice). Only bots that do not
+  play like people are stunned by a light (`is_stunned_by_lights`): a light
+  never holds a player. A one-hander's unblocked heavy staggers for
+  `one_hand_stagger`, a two-hander's for `two_hand_stagger`
+  (`heavy_stagger_now`). Authority only, like all damage. Against a
+  foe with a blade a melee bot keeps its measure (`BotBrain.measure`: just
+  outside the longer of the two reaches, `measure_gap`), drifting in and
+  out of it (`measure_bob`) and circling (`circle_speed`, `circle_turn`);
+  it walks in to `strike_share` of its reach to swing, back out to its
+  measure once the swing is spent, and out of a swing it reads at
+  `step_out_chance`, holds its ground (never walks in) while the foe
+  winds up, never sprinting within `sprint_past` of its measure
+  (`BotBrain._footwork`) though it may still open with a dash-strike from
+  past it. A blade shorter than its foe's by `short_reach` presses in
+  under the longer one instead of keeping the measure (at that measure
+  the longer, quicker blade won every exchange), and a foe stepping into
+  a bot's reach is met with a swing at `guard_skill`. It answers a
+  clean cut once its stun ends (`_answer_struck`: a guard for
+  `struck_guard` s at `guard_skill`, a dodge at `struck_dodge`, else a
+  swing straight back). Checks: `melee_reaction_tests.gd`; see it with
+  `visual_check.tscn -- <dir> --melee-hits-only view=side` (or `shoulder`,
+  `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
 - Melee is timing, not sides (Caleb's call, DESIGN.md "Melee duels"): the
   blade picks its own sides (`MeleeWeapon.next_stance`: a light combo runs
   right, left, over the top; a heavy comes over the top, or from the side
@@ -202,7 +240,8 @@ date in the same PR.
   rig's own dodge otherwise): swings pass through it (`evade_left`), rounds
   do not, and the weapon waits out `dodge_recover`. What a guarded strike,
   a reel and the feet look like is view only: `ActionPose.bind` (both
-  blades meet at `ActorSkin.bind_point`), `reel`, `footwork`; check with
+  blades meet at `ActorSkin.bind_point`, at the defender's guard, at most
+  `GUARD_OUT` in front of it, with sparks off both blades, `Fx.slash`), `reel`, `footwork`; check with
   `visual_check.tscn -- <dir> --bind-only` (the foe is armed through
   `Loadout.refit`, so its blade has its model). Each technique moves the
   feet its own way (`ActionPose.technique_steps`, [windup, strike, rate]
