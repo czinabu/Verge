@@ -216,6 +216,13 @@ var phone_rest_elbow := Vector3(-0.3, 0.0, 1.0)
 var phone_palm := 0.085
 var phone_look_down := 0.42
 var phone_chest := 0.06
+## The Mirror's relaxed stand (`ActionPose.phone_low`): the phone held low
+## by the right hip, the forearm a little forward, the elbow easy at the
+## side, and the head and chest up, so the face and the suit show.
+var phone_low_wrist := Vector3(0.2, 0.92, -0.12)
+var phone_low_elbow := Vector3(0.4, 0.0, 1.0)
+## How far the phone is down at the hip now (from `ActionPose.phone_low`).
+var phone_low := 0.0
 
 ## Clip key -> how the clip moves the body at playback speed 1, in the
 ## actor's space (x right, z back), m/s.
@@ -383,6 +390,40 @@ var _hit_clips := {}
 ## (below 0 while not fading)].
 var _flinches: Array = []
 var _seen_mark := -1
+## Bandaging while a heal is used (`Actor.heal_time_left`, the skin puts the
+## weapon away meanwhile): both arms play the pack's "heal" clip (Bandage)
+## over whatever the legs are doing, eased in and out at `heal_rate`.
+var healing := false
+var heal_weight := 0.0
+var heal_rate := 5.0
+var _heal_time := 0.0
+var _heal_anim: Animation
+var _heal_tracks := {}
+## Reaching into a container (`Actor.reach_mark`): the pack's pickups,
+## "pickup_high" (PickUp_Table) for one up at hand height, "pickup_crate"
+## (Chest_Open) for a crate on the ground and "pickup_low"
+## (PickUp_Kneeling) for a bag lying there, each played to `reach_ends` of
+## its length (the crate's to the hand in it, before the clip lifts the
+## lid up past the chest). All three reach with the left hand, the off hand: with a weapon
+## in hand only it plays, the weapon hand keeping its hold; empty-handed
+## both arms play. A bag from a stand (under `reach_still`
+## m/s) kneels the whole body (the skin plays the clip, `kneeling`), sped by
+## `reach_kneel_speed`; on the move the back bends `reach_bend` of the way
+## instead. Eased in over `reach_in` s and out over `reach_out`.
+var reach_in := 0.12
+var reach_out := 0.2
+var reach_kneel_speed := 1.6
+var reach_still := 0.6
+var reach_bend := 0.5
+var reach_ends := {Actor.REACH_UP: 1.0, Actor.REACH_BAG: 1.0, Actor.REACH_CRATE: 0.45}
+## [what (`Actor.REACH_UP`...), seconds in, kneels] while a reach plays,
+## else empty.
+var _reaching: Array = []
+var _seen_reach := -1
+var _reach_anims := {}
+const REACH_CLIPS := {Actor.REACH_UP: "pickup_high", Actor.REACH_BAG: "pickup_low", Actor.REACH_CRATE: "pickup_crate"}
+## Each side's shoulder and everything under it: [left, right].
+var _arm_bones: Array = [[], []]
 
 
 ## `def` is the skin's entry in `Look.SKINS`, `anims` maps keys to the clips
@@ -749,6 +790,7 @@ func update(delta: float) -> void:
 	var shared := ActionPose.of(actor)
 	shared.advance(delta)
 	phone_weight = shared.phone
+	phone_low = shared.phone_low
 	var fighting := actor.get_active_weapon() is MeleeWeapon and not actor.is_dead and actor.vehicle == null \
 			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not (actor.cmd != null and actor.cmd.phone)
 	fight = move_toward(fight, 1.0 if fighting else 0.0, fight_rate * delta)
@@ -756,6 +798,7 @@ func update(delta: float) -> void:
 		_stand_time = fposmod(_stand_time + delta, _stand_anim.length)
 	_advance_slide(delta)
 	_advance_flinch(delta)
+	_advance_gestures(delta)
 	if ride != null and is_instance_valid(ride):
 		_ride_on = ride
 	if _ride_on != null and not is_instance_valid(_ride_on):
@@ -1132,6 +1175,135 @@ func _look_pose() -> void:
 	skeleton.set_bone_global_pose(_head, head)
 
 
+## The hook that lays the heal and the reach over the arms: last of all, so
+## the hands go where the clips put them whatever held them before.
+func add_gesture_hook(anims: Dictionary, player: AnimationPlayer) -> void:
+	if skeleton == null or player == null:
+		return
+	for i in 2:
+		if _arms[i].is_empty():
+			continue
+		var shoulder := skeleton.get_bone_parent(_arms[i][0])
+		if shoulder < 0:
+			continue
+		for bone in skeleton.get_bone_count():
+			if bone == shoulder or _is_under(bone, shoulder):
+				_arm_bones[i].append(bone)
+	if anims.has("heal") and player.has_animation(anims["heal"]):
+		_heal_anim = player.get_animation(anims["heal"])
+	for kind: int in REACH_CLIPS:
+		var key: String = REACH_CLIPS[kind]
+		if anims.has(key) and player.has_animation(anims[key]):
+			var anim := player.get_animation(anims[key])
+			_reach_anims[kind] = [anim, _tracks_by_bone(anim)]
+	if _heal_anim == null and _reach_anims.is_empty():
+		return
+	var hands := WeaponArm.Hook.new()
+	hands.name = "HealAndReach"
+	hands.run = _gesture_pose
+	skeleton.add_child(hands)
+
+
+func _advance_gestures(delta: float) -> void:
+	heal_weight = move_toward(heal_weight, 1.0 if healing and _heal_anim != null else 0.0, heal_rate * delta)
+	_heal_time = _heal_time + delta if heal_weight > 0.0 else 0.0
+	var mark := actor.reach_mark
+	if _seen_reach < 0:
+		_seen_reach = mark
+	if mark != _seen_reach:
+		_seen_reach = mark
+		var kind := mark & 3
+		if _reach_anims.has(kind) and not actor.is_dead:
+			var still := velocity.length() < reach_still and actor.vehicle == null and actor.airborne_time <= 0.0
+			_reaching = [kind, 0.0, kind == Actor.REACH_BAG and still]
+	if _reaching.is_empty():
+		return
+	_reaching[1] += delta
+	if _reaching[2] and velocity.length() > reach_still * 2.0:
+		# Off before the kneel is done: the legs go back to the gait.
+		_reaching[2] = false
+	if actor.is_dead or _reaching[1] >= _reach_length():
+		_reaching.clear()
+
+
+## Seconds the reach playing lasts.
+func _reach_length() -> float:
+	var anim: Animation = _reach_anims[_reaching[0]][0]
+	return anim.length * float(reach_ends.get(_reaching[0], 1.0)) \
+			/ (reach_kneel_speed if _reaching[0] == Actor.REACH_BAG else 1.0)
+
+
+## True while a low reach kneels the whole body (the skin then plays the
+## "pickup_low" clip, at `reach_kneel_speed`).
+func kneeling() -> bool:
+	return not _reaching.is_empty() and _reaching[2]
+
+
+## How far into the reach the arms are (0 to 1).
+func reach_weight() -> float:
+	if _reaching.is_empty():
+		return 0.0
+	var time: float = _reaching[1]
+	return smoothstep(0.0, reach_in, time) * smoothstep(0.0, reach_out, _reach_length() - time)
+
+
+func _gesture_pose() -> void:
+	if actor == null or actor.is_dead:
+		return
+	if heal_weight > 0.0 and _heal_anim != null:
+		var w := smoothstep(0.0, 1.0, heal_weight)
+		var time := fposmod(_heal_time, _heal_anim.length)
+		for side: Array in _arm_bones:
+			for bone: int in side:
+				_pose_from(_heal_anim, _heal_track(bone), bone, time, w)
+	if _reaching.is_empty():
+		return
+	var share := reach_weight()
+	if share <= 0.001:
+		return
+	var kind: int = _reaching[0]
+	var anim: Animation = _reach_anims[kind][0]
+	var tracks: Dictionary = _reach_anims[kind][1]
+	var time := clampf(_reaching[1] * (reach_kneel_speed if kind == Actor.REACH_BAG else 1.0), 0.0, anim.length)
+	var empty := actor.get_active_weapon() == null or heal_weight > 0.0
+	for i in (2 if empty else 1):
+		for bone: int in _arm_bones[i]:
+			_pose_from(anim, _rotation_track(tracks, bone), bone, time, share)
+	if not _reaching[2]:
+		# Standing or walking, the back leans into the reach (kneeling, the
+		# clip already bends it).
+		var bend := share * (reach_bend if kind == Actor.REACH_BAG else 1.0)
+		for bone: int in _spine:
+			var track := _rotation_track(tracks, bone)
+			if track < 0:
+				continue
+			var first: Quaternion = anim.rotation_track_interpolate(track, 0.0)
+			var moved: Quaternion = first.inverse() * anim.rotation_track_interpolate(track, time)
+			skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone)
+					* Quaternion.IDENTITY.slerp(moved, bend))
+
+
+func _heal_track(bone: int) -> int:
+	if _heal_tracks.is_empty():
+		_heal_tracks = _tracks_by_bone(_heal_anim)
+	return _rotation_track(_heal_tracks, bone)
+
+
+static func _rotation_track(tracks: Dictionary, bone: int) -> int:
+	if not tracks.has(bone) or not tracks[bone].has(Animation.TYPE_ROTATION_3D):
+		return -1
+	return tracks[bone][Animation.TYPE_ROTATION_3D]
+
+
+## Turns `bone` `weight` of the way to where `track` of `anim` has it at
+## `time`.
+func _pose_from(anim: Animation, track: int, bone: int, time: float, weight: float) -> void:
+	if track < 0:
+		return
+	var want: Quaternion = anim.rotation_track_interpolate(track, time)
+	skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(want, weight))
+
+
 ## Reads the hit clips: for each, the bones from the hips up it turns, in
 ## order parents first. The hips' own turn goes onto the lowest spine bone,
 ## so the legs stay where the gait put them.
@@ -1464,12 +1636,13 @@ func phone_pose() -> void:
 	if phone_weight <= 0.0 or skeleton == null or actor == null:
 		return
 	var w := smoothstep(0.0, 1.0, phone_weight)
+	var low := smoothstep(0.0, 1.0, phone_low)
 	var to_skeleton := skeleton.global_transform.affine_inverse() * actor.global_transform
 	var right := (to_skeleton.basis * Vector3.RIGHT).normalized()
 	if not _spine.is_empty():
 		var chest := _spine[_spine.size() - 1]
 		var pose := skeleton.get_bone_global_pose(chest)
-		pose.basis = Basis(right, -phone_chest * w) * pose.basis
+		pose.basis = Basis(right, -phone_chest * w * (1.0 - low)) * pose.basis
 		skeleton.set_bone_global_pose(chest, pose)
 	# Seated, the hold is measured from where the neck is now (low and leant
 	# forward over the bars) instead of from a standing neck, and the left
@@ -1488,8 +1661,8 @@ func phone_pose() -> void:
 				_bend(arm, skeleton.get_bone_rest(arm[2]).origin, to_skeleton * phone_rest,
 						to_skeleton.basis * phone_rest_elbow, w)
 			continue
-		var wrist := to_skeleton * (phone_wrist + lift)
-		var elbow := to_skeleton.basis * phone_elbow
+		var wrist := to_skeleton * (phone_wrist.lerp(phone_low_wrist, low) + lift)
+		var elbow := to_skeleton.basis * phone_elbow.lerp(phone_low_elbow, low).normalized()
 		_bend(arm, skeleton.get_bone_rest(arm[2]).origin, wrist, elbow, w)
 		# The phone sits in the palm, a hand's length on from the wrist.
 		var to_actor := to_skeleton.affine_inverse()
@@ -1498,7 +1671,7 @@ func phone_pose() -> void:
 		phone_in_hand = wrist_now + (wrist_now - elbow_now).normalized() * phone_palm
 	if _neck >= 0:
 		var pose := skeleton.get_bone_global_pose(_neck)
-		pose.basis = Basis(right, -phone_look_down * w) * pose.basis
+		pose.basis = Basis(right, -phone_look_down * w * (1.0 - low)) * pose.basis
 		skeleton.set_bone_global_pose(_neck, pose)
 
 

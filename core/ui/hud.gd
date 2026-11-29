@@ -17,7 +17,7 @@ extends CanvasLayer
 ##     Mission is the portal, the contract, and sign-out and banking.
 ##     Down, it shows what your death cost and where you can land. With no
 ##     helmet, or in third person, it also carries the vitals as a thin strip;
-##   - an ammo counter on every gun (`AMMO_COUNTER` on the gun's model);
+##   - an ammo screen on the side of every gun (`AmmoScreen`, `AMMO_COUNTER`);
 ##   - a heat gauge in the screen bay on the back of a jetpack
 ##     (`HEAT_READOUT`), seen in third person and by everyone around you.
 ## War news goes to the phone as a notification (`notice_sink`) when the game
@@ -1265,27 +1265,20 @@ static func feels_cold(p: Actor) -> bool:
 	return raid != null and raid.world != null and raid.world.cold > 0.0 and not raid.world.safe_zone
 
 
-## Keeps a counter on each carried gun's model: rounds in the magazine over
-## what is in reserve.
+## Keeps a small screen on each carried gun's model (`AmmoScreen`): rounds
+## in the magazine over what is in reserve.
 func _update_ammo_counters(p: Actor) -> void:
+	var colors := CrosshairScript.palette(GameSettings.crosshair_colors)
 	for w in p.weapons:
 		var gun := w as Gun
 		if gun == null or gun.visual == null or not is_instance_valid(gun.visual):
 			continue
-		var counter := gun.visual.get_node_or_null(AMMO_COUNTER) as Label3D
-		if counter == null:
-			counter = Label3D.new()
-			counter.name = AMMO_COUNTER
-			counter.font_size = 48
-			counter.pixel_size = 0.0007
-			counter.outline_size = 8
-			counter.no_depth_test = true
-			counter.render_priority = 2
-			counter.position = Vector3(0.0, 0.085, 0.06)
-			counter.rotation.x = -0.35
-			gun.visual.add_child(counter)
-		counter.text = ammo_text(gun)
-		counter.modulate = Color(1.0, 0.4, 0.3) if gun.ammo_in_mag <= gun.mag_size / 5 else Color(0.55, 1.0, 0.75)
+		var screen := gun.visual.get_node_or_null(AMMO_COUNTER) as AmmoScreen
+		if screen == null:
+			screen = AmmoScreen.new()
+			screen.name = AMMO_COUNTER
+			gun.visual.add_child(screen)
+		screen.show_gun(gun, colors)
 
 
 ## Lights the screen bay on the back of a worn jetpack (the rig model's
@@ -1733,6 +1726,157 @@ class ProgressRing:
 			draw_arc(c, radius, -PI / 2.0, -PI / 2.0 + TAU * clampf(value, 0.0, 1.0), 64, color, 3.0, true)
 
 
+## The ammo screen on a gun: a small slab of dark glass in a thin
+## systems-cyan frame with cut corners, set on the top left of the
+## receiver between the grip and the sight and tipped up toward the eye, so
+## it reads at the hip and in third person. It fades out as the gun comes up
+## to the eye (`Gun.aim_in`), the same in both views, so it is never in the
+## sight picture (playtest feedback: the old counter stood on top of the
+## gun and got in the way of aiming). Its size and place come from the
+## gun's drawn model (`ActionPose.model_box`), refitted once the model is
+## on, so it fits a pistol's slide as well as a rifle's receiver. The
+## rounds in the magazine are large, the reserve small beneath, and a bar
+## under them empties with the magazine: cyan, amber in the last quarter
+## (`Crosshair.is_low`), red when empty, and an amber RELOAD with the bar
+## refilling while the magazine is out. The crosshair's palette, the
+## colour-blind one included.
+class AmmoScreen:
+	extends Node3D
+
+	const FRAME_ALPHA := 0.55
+	var digits: Label3D
+	var reserve: Label3D
+	var _glass: MeshInstance3D
+	var _frame: MeshInstance3D
+	var _bar: MeshInstance3D
+	var _bar_back: MeshInstance3D
+	var _fitted_model := false
+	var _built := false
+	var _height := 0.03
+	var _width := 0.05
+
+	## The text the screen shows for `gun` (big line, small line).
+	static func lines(gun: Gun) -> PackedStringArray:
+		if gun.is_reloading():
+			return PackedStringArray(["RELOAD", "%d" % gun.reserve_ammo])
+		return PackedStringArray(["%d" % gun.ammo_in_mag, "%d" % gun.reserve_ammo])
+
+	func show_gun(gun: Gun, colors: Array) -> void:
+		if not _built:
+			_build()
+		if not _fitted_model:
+			# Fitted to the greybox until the drawn model is on, then once more.
+			_fit(gun)
+			_fitted_model = gun.visual.has_node("Model")
+		var text := lines(gun)
+		digits.text = text[0]
+		reserve.text = text[1]
+		var color: Color = colors[0]
+		if gun.is_reloading():
+			color = colors[1]
+		elif gun.ammo_in_mag <= 0:
+			color = colors[2]
+		elif CrosshairScript.is_low(gun, 0.25):
+			color = colors[1]
+		# Gone by the time the sight is at the eye.
+		var shown := 1.0 - smoothstep(0.1, 0.6, gun.aim_in())
+		visible = shown > 0.0
+		digits.modulate = Color(color, shown)
+		reserve.modulate = Color(color, 0.7 * shown)
+		var share := clampf(float(gun.ammo_in_mag) / maxf(gun.mag_size, 1), 0.0, 1.0)
+		if gun.is_reloading():
+			share = 1.0 - clampf(gun.reload_left() / maxf(gun.reload_time, 0.01), 0.0, 1.0)
+		_bar.scale.x = maxf(share, 0.001)
+		_bar.position.x = -_width * 0.36 * (1.0 - share)
+		(_bar.material_override as StandardMaterial3D).albedo_color = Color(color, shown)
+		(_frame.material_override as StandardMaterial3D).albedo_color = Color(colors[0], FRAME_ALPHA * shown)
+		(_glass.material_override as StandardMaterial3D).albedo_color = Color(0.0, 0.03, 0.05, 0.85 * shown)
+		(_bar_back.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.12 * shown)
+
+	func _build() -> void:
+		_built = true
+		_frame = _plate(Color(0.3, 0.85, 1.0, FRAME_ALPHA), 0)
+		_glass = _plate(Color(0.0, 0.03, 0.05, 0.82), 1)
+		_bar_back = _plate(Color(1, 1, 1, 0.12), 2)
+		_bar = _plate(Color.WHITE, 3)
+		digits = _text(4)
+		reserve = _text(4)
+
+	func _plate(color: Color, priority: int) -> MeshInstance3D:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = QuadMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = color
+		mat.render_priority = priority
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mesh.material_override = mat
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Left out of the gun's own bounds (`ActionPose.model_box`).
+		mesh.set_meta("readout", true)
+		add_child(mesh)
+		return mesh
+
+	func _text(priority: int) -> Label3D:
+		var label := Label3D.new()
+		label.render_priority = priority
+		label.outline_size = 0
+		label.double_sided = false
+		label.shaded = false
+		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(label)
+		return label
+
+	## Sizes and places the screen on the left flank of the gun as drawn.
+	func _fit(gun: Gun) -> void:
+		var box := ActionPose.model_box(gun)
+		if box.size == Vector3.ZERO:
+			box = AABB(Vector3(-0.035, -0.05, -0.5), Vector3(0.07, 0.1, 0.62))
+		_height = clampf(box.size.y * 0.42, 0.022, 0.042)
+		_width = _height * 1.55
+		# Between the grip and the sight, on the top left of the receiver: a
+		# little under the sight line (`ActionPose.sight_local`), where the
+		# eye looks down on the gun and the support arm never covers it.
+		var along := lerpf(box.end.z, box.position.z, 0.55 if not gun.is_sidearm else 0.35)
+		var sight := ActionPose.sight_local(gun)
+		var top := minf(sight.y - _height * 1.1, box.end.y)
+		position = Vector3(box.position.x - _width * 0.3, top, along)
+		# Lying back toward the eye, tipped up to it and turned a little out.
+		rotation = Vector3(-1.1, -0.3, 0.0)
+		var cut := _height * 0.18
+		_frame.mesh = _cut_quad(Vector2(_width, _height), cut)
+		_glass.mesh = _cut_quad(Vector2(_width, _height) - Vector2.ONE * 0.003, cut * 0.8)
+		_glass.position.z = 0.0004
+		(_bar_back.mesh as QuadMesh).size = Vector2(_width * 0.72, _height * 0.09)
+		_bar_back.position = Vector3(0.0, -_height * 0.33, 0.0008)
+		(_bar.mesh as QuadMesh).size = Vector2(_width * 0.72, _height * 0.09)
+		_bar.position = Vector3(0.0, -_height * 0.33, 0.001)
+		digits.pixel_size = _height / 52.0
+		digits.font_size = 32
+		digits.position = Vector3(0.0, _height * 0.07, 0.0012)
+		reserve.pixel_size = _height / 52.0
+		reserve.font_size = 16
+		reserve.position = Vector3(0.0, -_height * 0.2, 0.0012)
+
+	## A flat plate of `size` with its top-left and bottom-right corners cut.
+	static func _cut_quad(size: Vector2, cut: float) -> ArrayMesh:
+		var h := size * 0.5
+		var points := PackedVector2Array([Vector2(-h.x + cut, h.y), Vector2(h.x, h.y), Vector2(h.x, -h.y + cut),
+				Vector2(h.x - cut, -h.y), Vector2(-h.x, -h.y), Vector2(-h.x, h.y - cut)])
+		var verts := PackedVector3Array()
+		for i in range(1, points.size() - 1):
+			for p: Vector2 in [points[0], points[i + 1], points[i]]:
+				verts.append(Vector3(p.x, p.y, 0.0))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return mesh
+
+
 ## The breath behind a swaying scope (`PlayerController.breath`): a short
 ## row of cut cells under the middle, there only while such a scope is up.
 ## Cyan at rest, amber while the breath is held (a key mark: take the
@@ -2113,7 +2257,11 @@ void fragment() {
 	var tp_behind := 0.25
 	var tp_screen := 0.34
 	var tp_lift := 0.06
-	var tp_backing := 0.6
+	var tp_backing := 0.75
+	## From the eyes the card has a fainter dark glass of its own (Caleb's
+	## "a bit less transparent on both views"): the world still shows
+	## through, but a bright sky or a fire behind no longer washes it out.
+	var fp_backing := 0.4
 	## How far, in metres at the head, the card keeps clear of the head and
 	## helmet from the camera's view.
 	var head_clearance := 0.05
@@ -2493,7 +2641,7 @@ void fragment() {
 		var from_behind := third and cam != null and cam.global_position.distance_to(p.get_eye_position()) >= 0.7
 		_holo.material_override = _holo_behind if from_behind else _holo_over
 		(_holo.material_override as ShaderMaterial).set_shader_parameter("open", open)
-		(_holo.material_override as ShaderMaterial).set_shader_parameter("backing", tp_backing if from_behind else 0.0)
+		(_holo.material_override as ShaderMaterial).set_shader_parameter("backing", tp_backing if from_behind else fp_backing)
 		_draw_beam(third, open, 1.0 if from_behind else fp_beam)
 
 	## One card material: drawn over everything (`over`, from the eyes) or

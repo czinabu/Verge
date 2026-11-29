@@ -190,6 +190,27 @@ date in the same PR.
   jolts the view by a few centimetres, never the aim: shots leave from the
   actor's eyes. Checked in `tests/hit_flinch_tests.gd`; see it with
   `--flinch-only` (`frames` for clips).
+- The hands at work (Caleb's second pick from the pack): a heal and a reach
+  into a container show on the body, so a player healing or looting reads
+  from across a fight. A heal under way (`Actor.heal_time_left`) puts the
+  weapon away like the phone (`ActorSkin.healing`) and both arms play the
+  pack's "heal" clip (Bandage) over whatever the legs do
+  (`Locomotion.healing`); someone else's heal reaches a client in the
+  state (`ActorCommand.STATE_HEALING`, since their pack is not on that
+  machine), your own runs from your press. Looting a container (not a
+  scrip pile) marks the body (`Actor.reach_mark`, carried in every state
+  entry): a bag on the ground (`REACH_BAG`), a crate there (`REACH_CRATE`)
+  or one up at hand height (`REACH_UP`), by `REACH_LOW`. `Locomotion`
+  plays "pickup_low" (PickUp_Kneeling), "pickup_crate" (Chest_Open, cut at
+  `reach_ends` so the lid is not lifted past the chest) or "pickup_high"
+  (PickUp_Table) on the arms. Every one of them reaches with the left
+  hand, so with a weapon in hand only the off hand plays and the weapon
+  hand keeps its hold; empty-handed both do. A bag from a stand kneels the
+  whole body (`Locomotion.kneeling`: the skin plays the clip, the rifle
+  still in the right hand); on the move the back bends instead and the
+  legs keep their gait. All of it is the "HealAndReach" hook, the last on
+  the skeleton. Checked in `tests/heal_reach_pose_tests.gd`; see it with
+  `--reach-only` (`frames` for clips).
 - People are built from parts (`core/visual/human.gd`): an "appearance" names
   a build, four parts and colours. It is cosmetic only and never trusted:
   always pass one through `Look.clean_appearance` / `Look.set_appearance`,
