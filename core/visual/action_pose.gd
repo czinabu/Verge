@@ -1242,7 +1242,8 @@ static func model_box(gun: Gun) -> AABB:
 	var to_visual := gun.visual.global_transform.affine_inverse()
 	for node in gun.visual.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
-		if mesh.mesh == null or not mesh.visible:
+		# Readouts hung on the gun (its ammo screen) are not the gun.
+		if mesh.mesh == null or not mesh.visible or mesh.has_meta("readout"):
 			continue
 		var part: AABB = (to_visual * mesh.global_transform) * mesh.get_aabb()
 		box = part if first else box.merge(part)

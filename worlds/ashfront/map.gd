@@ -275,6 +275,9 @@ var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
 ## Dressing has its own generator so art never shifts the gameplay layout.
 var _art_rng := RandomNumberGenerator.new()
+## The far war's flashes have theirs, so a decoration still being built a
+## slice at a time (`Look.dressing`) comes out the same.
+var _flash_rng := RandomNumberGenerator.new()
 ## Kit trim keys swapped for their rusted set, for a rusty box.
 const RUSTED := {"t1": "t1_rust", "t2": "t2_rust", "t3": "t3_rust"}
 ## The crashed carrier's hull, fin and wing boxes (`_boxes_since`), for the
@@ -1803,23 +1806,14 @@ func _open(at: Vector2, room := 1.2) -> Vector3:
 func _dress() -> void:
 	if not Look.enabled:
 		return
-	var art := Node3D.new()
-	art.name = "Dressing"
-	add_child(art)
-	_dress_rooftops(art)
-	_dress_field(art)
-	_dress_fires(art)
-	_dress_core(art)
-	_dress_forge(art)
-	_dress_wrecks(art)
-	_dress_cover(art)
-	_dress_walls(art)
-	_dress_clutter(art)
-	_dress_cracks(art)
-	_dress_roads(art)
-	_dress_outposts(art)
-	_dress_works(art)
-	_dress_horizon(art)
+	# Built a slice at a time while the lane between worlds covers the view
+	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
+	var art := Look.dressing(self)
+	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
+		if not await Look.breathe(art):
+			return
+		await step.call(art)
+	Look.dressed(art)
 
 
 ## The Works dressed as a working district gone dark: a teal band under each
@@ -1947,6 +1941,8 @@ func _dress_rooftops(art: Node3D) -> void:
 func _dress_field(art: Node3D) -> void:
 	var litter := ["GasCan.glb", "PropaneTank.glb", "Trashcan.glb", "Backpack.glb", "Computer.glb", "Support.glb"]
 	for spot in _cover_spots:
+		if not await Look.breathe(art):
+			return
 		if _art_rng.randf() < 0.5:
 			continue
 		var file: String = litter[_art_rng.randi() % litter.size()]
@@ -2259,6 +2255,8 @@ func _dress_forge(art: Node3D) -> void:
 	var y := -1.0
 	var teal := Look.trim("teal")
 	for tier: Vector2 in FORGE_TIERS:
+		if not await Look.breathe(art):
+			return
 		var height := tier.y + (1.0 if y < 0.0 else 0.0)
 		y += height
 		art.add_child(_slab(Vector3(tier.x + 0.64, 0.35, tier.x + 0.64), base + Vector3(0, y - 0.9, 0), teal))
@@ -2273,9 +2271,13 @@ func _dress_forge(art: Node3D) -> void:
 	var forge_looks := KitMesh.trims(Color(0.66, 0.58, 0.52))
 	forge_looks["dark"] = Look.surface("metal", {"tint": Color(0.46, 0.42, 0.39), "grime": 1.0, "scale": 0.08})
 	forge_looks["glow"] = Look.trim("orange")
+	if not await Look.breathe(art):
+		return
 	art.add_child(kit.node("ForgeClad", forge_looks, ["t1", "t2", "t3", "dark", "glow"]))
 	art.add_child(_slab(Vector3(plinth.x + 0.64, 0.7, plinth.x + 0.64), base + Vector3(0, plinth.y - 1.6, 0), Look.trim("hazard")))
 	for k in 4:
+		if not await Look.breathe(art):
+			return
 		var face := Vector3.FORWARD.rotated(Vector3.UP, k * PI * 0.5)
 		var mouth := _slab(Vector3(FORGE_MOUTH.x, FORGE_MOUTH.y - 0.4, 0.2), base + face * (plinth.x * 0.5 + 0.05) + Vector3(0, (FORGE_MOUTH.y - 0.4) * 0.5, 0), Look.trim("orange"))
 		mouth.rotation.y = k * PI * 0.5
@@ -2300,6 +2302,8 @@ func _dress_forge(art: Node3D) -> void:
 	# Each corner tower capped, with a furnace slit near the top facing out.
 	var corner := plinth.x * 0.5 - FORGE_TOWER.x * 0.5
 	for sx: float in [-1.0, 1.0]:
+		if not await Look.breathe(art):
+			return
 		for sz: float in [-1.0, 1.0]:
 			var top := base + Vector3(sx * corner, FORGE_TOWER.y - 1.0, sz * corner)
 			art.add_child(_slab(Vector3(FORGE_TOWER.x + 0.8, 1.0, FORGE_TOWER.x + 0.8), top + Vector3(0, 0.3, 0), WALL, true))
@@ -2308,6 +2312,8 @@ func _dress_forge(art: Node3D) -> void:
 				var slit := _slab(Vector3(0.5, 3.0, 0.5), top + out * (FORGE_TOWER.x * 0.5) + Vector3(0, -5.0, 0), Look.trim("orange"))
 				art.add_child(slit)
 	for side: float in [-1.0, 1.0]:
+		if not await Look.breathe(art):
+			return
 		art.add_child(_smoke(base + Vector3(side * tower.x * 0.4, plinth.y + tower.y - 1.0, -side * tower.x * 0.4), 2.0))
 	_beacon = _slab(Vector3(2.2, 2.2, 2.2), base + Vector3(0, y + 0.8, 0), Look.trim("beacon"))
 	art.add_child(_beacon)
@@ -2329,6 +2335,8 @@ func _dress_forge(art: Node3D) -> void:
 	# Two searchlights on opposite corner towers, sweeping the sky slowly.
 	var reach := plinth.x * 0.5 - FORGE_TOWER.x * 0.5
 	for sign: float in [-1.0, 1.0]:
+		if not await Look.breathe(art):
+			return
 		var pivot := Node3D.new()
 		pivot.position = base + Vector3(sign * reach, FORGE_TOWER.y + 0.5, sign * reach)
 		pivot.rotation = Vector3(0.38, 0.0 if sign > 0.0 else PI, 0.0)
@@ -2387,15 +2395,15 @@ func _tick_distant_war(delta: float) -> void:
 		var t := clampf(_flash_left[i] / FLASH_TIME, 0.0, 1.0)
 		_flashes[i].transparency = 1.0 - t * t
 		_flashes[i].visible = _flash_left[i] > 0.0
-	if _art_rng.randf() < lerpf(FLASH_RATE.x, FLASH_RATE.y, heat) * delta:
+	if _flash_rng.randf() < lerpf(FLASH_RATE.x, FLASH_RATE.y, heat) * delta:
 		for i in _flashes.size():
 			if _flash_left[i] > 0.0:
 				continue
-			var angle := _art_rng.randf() * TAU
-			var reach := _art_rng.randf_range(360.0, 500.0)
-			var size := _art_rng.randf_range(30.0, 70.0)
+			var angle := _flash_rng.randf() * TAU
+			var reach := _flash_rng.randf_range(360.0, 500.0)
+			var size := _flash_rng.randf_range(30.0, 70.0)
 			_flashes[i].scale = Vector3.ONE * size
-			_flashes[i].position = Vector3(cos(angle) * reach, RIM_HEIGHT + _art_rng.randf_range(0.0, 25.0), sin(angle) * reach)
+			_flashes[i].position = Vector3(cos(angle) * reach, RIM_HEIGHT + _flash_rng.randf_range(0.0, 25.0), sin(angle) * reach)
 			_flashes[i].visible = true
 			_flash_left[i] = FLASH_TIME
 			if _soundscape != null:
@@ -2425,6 +2433,8 @@ func _dress_wrecks(art: Node3D) -> void:
 	var clad_rng := RandomNumberGenerator.new()
 	clad_rng.seed = LAYOUT_SEED + 29
 	for wreck in _wrecks:
+		if not await Look.breathe(art):
+			return
 		var boxes: Array = wreck.get("boxes", [])
 		if int(wreck.get("kind", -1)) == 0 and not boxes.is_empty():
 			# A tank is the real thing: the boxes stay its collision, drawn
@@ -2442,6 +2452,8 @@ func _dress_wrecks(art: Node3D) -> void:
 	# The carrier: its decks plated, and its broken hull's ports still lit
 	# by the fires inside.
 	for part: Array in _carrier_boxes:
+		if not await Look.breathe(art):
+			return
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
 	if not kit.is_empty():
 		var looks := KitMesh.trims(Color(0.7, 0.64, 0.58))
@@ -2451,6 +2463,8 @@ func _dress_wrecks(art: Node3D) -> void:
 		art.add_child(kit.node("WreckClad", looks))
 	var furrows: Array[PackedVector2Array] = []
 	for wreck in _wrecks:
+		if not await Look.breathe(art):
+			return
 		if not wreck.has("kind"):
 			continue
 		var base: Vector3 = wreck["at"]
@@ -2483,6 +2497,8 @@ func _dress_wrecks(art: Node3D) -> void:
 				var behind := Vector2(sin(yaw), cos(yaw))
 				var from := Vector2(base.x, base.z) + behind * size.z * 0.5
 				furrows.append(PackedVector2Array([from, from + behind * size.z * 1.6]))
+	if not await Look.breathe(art):
+		return
 	_ground_strips(art, furrows, 2.2, Look.trim("scorch"), 0.04)
 
 
@@ -2494,9 +2510,13 @@ func _dress_walls(art: Node3D) -> void:
 	var clad_rng := RandomNumberGenerator.new()
 	clad_rng.seed = LAYOUT_SEED + 31
 	for body in _walls:
+		if not await Look.breathe(art):
+			return
 		var size: Vector3 = ((body.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
 		KIT_DRESS.clad_box(kit, body.transform, size, clad_rng, KIT_DRESS.SHORT_PANELS.slice(0, 3), [], {}, 2.0)
 	for piece in _cover_pieces:
+		if not await Look.breathe(art):
+			return
 		if piece.get_meta("cover", "") != "plate":
 			continue
 		var size: Vector3 = ((piece.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
@@ -2519,6 +2539,8 @@ func _dress_walls(art: Node3D) -> void:
 	var looks := KitMesh.trims(Color(0.72, 0.66, 0.6))
 	looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
 	looks["beacon"] = Look.trim("beacon")
+	if not await Look.breathe(art):
+		return
 	art.add_child(kit.node("WallClad", looks))
 
 
@@ -2527,6 +2549,8 @@ func _dress_walls(art: Node3D) -> void:
 func _dress_clutter(art: Node3D) -> void:
 	var kit := KitMesh.new()
 	for piece: Array in _clutter:
+		if not await Look.breathe(art):
+			return
 		kit.add("" + piece[0], piece[1])
 	if kit.is_empty():
 		return
@@ -2534,6 +2558,8 @@ func _dress_clutter(art: Node3D) -> void:
 	looks.merge(KitMesh.trims(Color(0.7, 0.64, 0.58)))
 	looks["glow"] = Look.trim("orange")
 	looks["dark"] = Look.surface("metal", {"tint": Color(0.3, 0.28, 0.27), "grime": 1.0, "scale": 0.1})
+	if not await Look.breathe(art):
+		return
 	art.add_child(kit.node("ClutterClad", looks, [], true))
 
 
@@ -2556,6 +2582,8 @@ func _dress_cover(art: Node3D) -> void:
 	var bag_at: Array[Transform3D] = []
 	var beam_at: Array[Transform3D] = []
 	for piece in _cover_pieces:
+		if not await Look.breathe(art):
+			return
 		var kind: String = piece.get_meta("cover", "")
 		var shown := piece.get_child(1) as MeshInstance3D
 		var size: Vector3 = (shown.mesh as BoxMesh).size
@@ -2588,6 +2616,8 @@ func _dress_cover(art: Node3D) -> void:
 				foot.transform = frame * Transform3D(Basis.IDENTITY, Vector3(0, ground_y + 0.2, 0))
 				art.add_child(foot)
 	for set: Array in [[bags, bag_at], [beams, beam_at]]:
+		if not await Look.breathe(art):
+			return
 		var mm: MultiMesh = set[0]
 		var list: Array = set[1]
 		mm.instance_count = list.size()
@@ -2604,6 +2634,8 @@ func _dress_cover(art: Node3D) -> void:
 func _dress_cracks(art: Node3D) -> void:
 	var lines: Array[PackedVector2Array] = []
 	for k in CRACKS:
+		if not await Look.breathe(art):
+			return
 		var angle := TAU * (k + 0.5) / CRACKS + _art_rng.randf_range(-0.15, 0.15)
 		var line := PackedVector2Array()
 		var reach := _art_rng.randf_range(130.0, 180.0)
@@ -2630,7 +2662,11 @@ func _dress_cracks(art: Node3D) -> void:
 		if line.size() > 1:
 			lines.append(line)
 	# A charred bed under each crack, then the glow in it, widest at the core.
+	if not await Look.breathe(art):
+		return
 	_ground_strips(art, lines, 3.6, Look.trim("scorch"), 0.06, true)
+	if not await Look.breathe(art):
+		return
 	_ground_strips(art, lines, 1.0, Look.trim("crack"), 0.1, true)
 
 
@@ -2639,6 +2675,8 @@ func _dress_cracks(art: Node3D) -> void:
 func _dress_roads(art: Node3D) -> void:
 	var lines: Array[PackedVector2Array] = []
 	for road: Array in ROADS:
+		if not await Look.breathe(art):
+			return
 		var line := PackedVector2Array()
 		for i in road.size() - 1:
 			var a: Vector2 = road[i]
@@ -2650,8 +2688,12 @@ func _dress_roads(art: Node3D) -> void:
 		lines.append(line)
 	# A pale bed of packed gravel the dirt never is, so a road reads from the
 	# saddle, and two dark wheel ruts worn down it by the convoys.
+	if not await Look.breathe(art):
+		return
 	_ground_strips(art, lines, 6.0, Look.trim("track"), 0.1, false, false)
 	for side: float in [-1.0, 1.0]:
+		if not await Look.breathe(art):
+			return
 		var ruts: Array[PackedVector2Array] = []
 		for line in lines:
 			var rut := PackedVector2Array()
@@ -2663,6 +2705,8 @@ func _dress_roads(art: Node3D) -> void:
 	# Each muster's runway: edge lamps down both sides and a hazard bar
 	# across each end, so a pilot can find it and line up on it.
 	for army: String in ARMIES:
+		if not await Look.breathe(art):
+			return
 		var runway := _runway(army)
 		var from: Vector2 = runway["from"]
 		var dir: Vector2 = runway["dir"]
@@ -2765,7 +2809,9 @@ func _dress_horizon(art: Node3D) -> void:
 	ring.position = Vector3(0, 110.0, 0)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art.add_child(ring)
-	_far_land(art)
+	await _far_land(art)
+	if not await Look.breathe(art):
+		return
 	var floor_y := RIM_HEIGHT - 8.0
 	var at := func(angle_deg: float, reach: float, up := 0.0) -> Vector3:
 		var a := deg_to_rad(angle_deg)
@@ -2788,15 +2834,21 @@ func _dress_horizon(art: Node3D) -> void:
 	put.call(Vector3(30, 22, 60), ship * Transform3D(Basis.IDENTITY, Vector3(0, -2, -170)))
 	put.call(Vector3(22, 36, 34), ship * Transform3D(Basis.IDENTITY, Vector3(0, 30, 95)))
 	for side: float in [-1.0, 1.0]:
+		if not await Look.breathe(art):
+			return
 		put.call(Vector3(18, 18, 30), ship * Transform3D(Basis.IDENTITY, Vector3(side * 16, -4, 160)))
 	# Its hull's armour ribs, some torn half away, and a snapped mast.
 	for i in 8:
+		if not await Look.breathe(art):
+			return
 		var torn := 0.5 if i % 3 == 1 else 1.0
 		put.call(Vector3(50, 44 * torn, 10), ship * Transform3D(Basis.IDENTITY, Vector3(0, 22 * (1.0 - torn), -120 + i * 34)))
 	put.call(Vector3(3, 46, 3), ship * Transform3D(Basis(Vector3.BACK, 0.5), Vector3(4, 70, 90)))
 	art.add_child(_plume(ship * Vector3(0, 12, 120), 10.0))
 	# Smokestacks, four to an army, behind each muster, joined by a hall.
 	for angle: float in [184.0, -4.0]:
+		if not await Look.breathe(art):
+			return
 		var hall_at: Vector3 = at.call(angle, 440.0)
 		var face := Basis(Vector3.UP, -deg_to_rad(angle))
 		put.call(Vector3(40, 34, 120), Transform3D(face, hall_at + Vector3(0, 17, 0)))
@@ -2817,6 +2869,8 @@ func _dress_horizon(art: Node3D) -> void:
 	var bridge_at: Vector3 = at.call(130.0, 470.0)
 	var span := Basis(Vector3.UP, -deg_to_rad(130.0) + PI * 0.5)
 	for side: float in [-1.0, 1.0]:
+		if not await Look.breathe(art):
+			return
 		put.call(Vector3(26, 160, 26), Transform3D(span, bridge_at + span * Vector3(side * 85, 80, 0)))
 	put.call(Vector3(80, 10, 30), Transform3D(span, bridge_at + span * Vector3(-45, 150, 0)))
 	put.call(Vector3(96, 10, 30), Transform3D(span * Basis(Vector3.BACK, -1.05), bridge_at + span * Vector3(52, 72, 0)))
@@ -2827,6 +2881,8 @@ func _dress_horizon(art: Node3D) -> void:
 	put.call(Vector3(56, 12, 56), Transform3D(lean, tower_at + Vector3(0, 90, 0) + lean * Vector3(0, 60, 0)))
 	# Broken pylons in the south, the bridge's sisters.
 	for n in 3:
+		if not await Look.breathe(art):
+			return
 		var pylon_at: Vector3 = at.call(70.0 + n * 14.0, 450.0 + n * 25.0)
 		var height: float = [120.0, 75.0, 95.0][n]
 		put.call(Vector3(26, height, 26), Transform3D(Basis(Vector3.UP, n * 0.4), pylon_at + Vector3(0, height * 0.5, 0)))
@@ -2834,6 +2890,8 @@ func _dress_horizon(art: Node3D) -> void:
 	var landmarks := [-95.0, 184.0, -4.0, 130.0, -40.0, 84.0]
 	var angle := -180.0
 	while angle < 180.0:
+		if not await Look.breathe(art):
+			return
 		var near := false
 		for mark: float in landmarks:
 			if absf(wrapf(angle - mark, -180.0, 180.0)) < 16.0:
@@ -2880,11 +2938,15 @@ func _dress_horizon(art: Node3D) -> void:
 	# Smoke off the battle shelves, one column each, where their fights are.
 	var flats := shelf_flats()
 	for shelf: Dictionary in SHELVES:
+		if not await Look.breathe(art):
+			return
 		var out: Vector2 = shelf["out"]
 		var lateral: Vector2 = shelf["lateral"]
 		var flat: Vector2 = flats[_art_rng.randi() % flats.size()]
 		var spot := out * (flat.x + flat.y) * 0.5 + Vector2(-out.y, out.x) * _art_rng.randf_range(lateral.x + 30.0, lateral.y - 30.0)
 		art.add_child(_plume(Vector3(spot.x, scenery_height(spot.x, spot.y), spot.y), 6.0))
+	if not await Look.breathe(art):
+		return
 	art.add_child(sky.node("Skyline", {"hulk": hulk, "city": city}, ["hulk", "city"]))
 
 
@@ -2908,10 +2970,13 @@ func _plume(at: Vector3, width: float) -> GPUParticles3D:
 func _far_land(art: Node3D) -> void:
 	var land := _far_ground()
 	var half := terrain.extent() * 0.5
-	art.add_child(Planet.horizon(planet, land, half, 0.0, func(x: float, z: float) -> float:
-		return 1.0 - FarLand.shelf(x, z).y))
+	var ring := await Planet.horizon(planet, land, half, 0.0, func(x: float, z: float) -> float:
+		return 1.0 - FarLand.shelf(x, z).y, art)
+	if ring == null:
+		return
+	art.add_child(ring)
 	var height_of := func(x: float, z: float) -> float:
 		return terrain.height_at(x, z) if maxf(absf(x), absf(z)) < half else land.height_at(x, z)
 	var clear := func(x: float, z: float) -> bool:
 		return maxf(absf(x), absf(z)) > FIELD + PROPS_PAST_FIELD
-	PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear)
+	await PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear, true)
