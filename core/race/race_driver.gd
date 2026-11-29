@@ -50,6 +50,13 @@ const PASS_OFFSET := 3.0
 const PASS_RATE := 2.5
 ## Room kept from the road's edge, in metres.
 const EDGE_ROOM := 1.6
+## Stuck (spun into a wall or another machine and stopped, now that bumps
+## throw machines about): slower than `STUCK_SPEED` m/s for `STUCK_TIME`
+## seconds while racing, it backs off for `BACK_TIME`, turning its nose
+## toward the line, then races on.
+const STUCK_SPEED := 1.5
+const STUCK_TIME := 1.2
+const BACK_TIME := 1.1
 
 var skill := 0.5
 ## Kept under its machine's corner limit (`PACE_ROOKIE` to `PACE_BEST`).
@@ -68,6 +75,8 @@ var _mistake_in := 0.0
 var _mistake_left := 0.0
 var _mistake_kind := ""
 var _racing_for := 0.0
+var _stuck_for := 0.0
+var _backing_left := 0.0
 
 
 ## A driver of `p_skill` (0 to 1), its quirks from `p_seed` so a grid is
@@ -96,6 +105,8 @@ func drive(actor: Actor, bike: Node3D, track: RaceTrack, racing: bool, others: A
 	_hint = track.locate(bike.global_position, _hint)
 	if not racing or _hint < 0:
 		_racing_for = 0.0
+		_stuck_for = 0.0
+		_backing_left = 0.0
 		cmd.move = Vector2.ZERO
 		cmd.sprint = false
 		cmd.jump = false
@@ -103,6 +114,8 @@ func drive(actor: Actor, bike: Node3D, track: RaceTrack, racing: bool, others: A
 	_racing_for += delta
 	if _racing_for < reaction:
 		cmd.move = Vector2.ZERO
+		return
+	if _unstick(cmd, bike, track, delta):
 		return
 	_tick_mistakes(delta)
 	_tick_pass(bike, track, others, delta)
@@ -127,6 +140,28 @@ func drive(actor: Actor, bike: Node3D, track: RaceTrack, racing: bool, others: A
 	cmd.sprint = boost
 	var wheels := not bool(bike.get("hovers"))
 	cmd.jump = drifts and wheels and _mistake_kind == "" and drift_for(bike, track, _hint)
+
+
+## Backs off a wall (or a machine) it has stopped against, turning toward
+## the line: in reverse the steering turns the nose the other way, so it
+## steers against what driving on would. True while it is backing.
+func _unstick(cmd: ActorCommand, bike: Node3D, track: RaceTrack, delta: float) -> bool:
+	if _backing_left > 0.0:
+		_backing_left -= delta
+		var line := steer(bike, track, _hint, pace, 0.0, false, false)
+		cmd.move = Vector2(-line.x, -1.0)
+		cmd.sprint = false
+		cmd.jump = false
+		return true
+	if absf(float(bike.get("speed"))) < STUCK_SPEED:
+		_stuck_for += delta
+	else:
+		_stuck_for = 0.0
+	if _stuck_for < STUCK_TIME:
+		return false
+	_stuck_for = 0.0
+	_backing_left = BACK_TIME
+	return false
 
 
 func _next_mistake() -> float:
