@@ -68,7 +68,7 @@ static func _rows_keep_buttons(t: Node, phone: CanvasLayer) -> void:
 
 static func _notices_stay_in_the_world(t: Node, phone: CanvasLayer) -> void:
 	phone.show_notice("Vex invites you to their squad.")
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 	t.check(phone._notice_panel.visible and phone._glass.is_ancestor_of(phone._notice_panel),
 			"a pop-up drops in on the phone's own glass, never flat on the view")
 	t.check(phone._chassis.lit, "the chin's light is lit while there is news")
@@ -78,8 +78,17 @@ static func _notices_stay_in_the_world(t: Node, phone: CanvasLayer) -> void:
 	phone.drop_notice("")
 	phone._notice_left = 0.0
 	phone._notice_panel.visible = false
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 	t.check(not phone._chassis.lit, "the light goes dark with nothing new")
+
+
+## The chin's light follows the notice in the phone's `_process`, which runs
+## once a drawn frame; `t.frames` counts physics steps, and after a heavy
+## group several of those can pass in one drawn frame with no `_process` in
+## between (the order-dependent failure seen on main).
+static func _drawn_frames(t: Node, count: int) -> void:
+	for i in count:
+		await t.get_tree().process_frame
 
 
 static func _keys_rebind(t: Node, phone: CanvasLayer) -> void:
