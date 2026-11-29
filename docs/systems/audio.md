@@ -65,6 +65,18 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   the watch plays "watch_up", "watch_down", "watch_tick" as the focus
   moves and "watch_open" as an icon opens, from what changed since the
   last frame (`PlayerController.watch_sound`), however it changed.
+- Emotes. Most are silent (Caleb's call: a sound on every gesture is too
+  much). `Footsteps` plays the cheer's claps ("emote_cheer") from the body
+  as it starts (`Footsteps.emote_sound`, read from the held
+  `ActorCommand.emote` every client has), and the dance's beat
+  ("emote_dance", a loop from the wrist's little speaker) for as long as
+  the dance goes on. Both are kept low, and heard only within the body's
+  step reach.
+- The Concourse's crowd. Its people are `Actor`s, so they step like anyone.
+  `PlazaLocals` also plays the crowd's murmur ("crowd_murmur", flat),
+  louder the more people stand within `murmur_range` of you
+  (`murmur_level`), counted in the same pass that thins the far ones, so it
+  adds no scan of its own; silent with nobody near.
 - Ambience is a `Soundscape` (`core/fx/soundscape.gd`) a map adds where
   `Look` is on, tuned by its vars: the rumble and wind loops it plays
   (`rumble_sound`, `wind_sound`), far gunfire, booms, `accents` (sounds of
