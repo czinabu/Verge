@@ -130,7 +130,10 @@ static func run(t: Node) -> void:
 	await t.frames(1)
 	p.cmd.primary_pressed = false
 	await t.frames(25)
-	t.check(foe.stagger_left <= 0.0, "a light on a foe at rest does not stagger them")
+	# A bot is rocked back a moment by a clean light (`hit_stun`, the
+	# reactive melee pass), never held longer; a person never is.
+	t.check(foe.stagger_left <= blade.hit_stun, "a light on a bot at rest only rocks it back a moment")
+	t.check(not MeleeWeapon.is_stunned_by_lights(p), "a light on a person at rest does not stagger them")
 
 	# The evade: with no rig, Alt rolls; a swing landing mid-roll passes
 	# through, and the weapon waits out the roll and a moment after.
@@ -171,6 +174,9 @@ static func run(t: Node) -> void:
 	await t.frames(30)
 	p.stamina = p.max_stamina
 	foe.stagger_left = 0.0
+	# Blows landed above shoved the foe back; stand it in kicking reach.
+	foe.global_position = p.global_position + Vector3(0, 0, -2.0)
+	foe.velocity = Vector3.ZERO
 	foe.cmd.secondary = true
 	await t.frames(30)
 	p.cmd.kick_pressed = true

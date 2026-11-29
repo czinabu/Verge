@@ -77,6 +77,28 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	phone.open_app("settings")
 	await v._settle(20)
 	await v._shot(out_dir.path_join("phone_settings_third.png"))
+	# Bright lit strips behind the card, as a base's lights are (Caleb's
+	# shot): none of them should show through the glass or its words.
+	var strips := Node3D.new()
+	raid.add_child(strips)
+	var strip_view := controller.camera.global_transform
+	for i in 3:
+		var strip := MeshInstance3D.new()
+		var bar := BoxMesh.new()
+		bar.size = Vector3(6.0, 0.08, 0.08) if i < 2 else Vector3(0.08, 4.0, 0.08)
+		strip.mesh = bar
+		var lit := StandardMaterial3D.new()
+		lit.albedo_color = Color(1.0, 0.75, 0.2) if i != 1 else Color(1.0, 0.2, 0.15)
+		lit.emission_enabled = true
+		lit.emission = lit.albedo_color
+		lit.emission_energy_multiplier = 4.0
+		strip.material_override = lit
+		strips.add_child(strip)
+		var at: Vector3 = [Vector3(1.6, 0.9, -6.0), Vector3(1.6, 0.2, -6.0), Vector3(1.8, 0.0, -6.0)][i]
+		strip.global_transform = Transform3D(strip_view.basis, strip_view * at)
+	await v._settle(10)
+	await v._shot(out_dir.path_join("phone_third_bright.png"))
+	strips.queue_free()
 	phone.go_home()
 	# The Mirror app's mirror, in third person and then first: you should see
 	# yourself in it past the phone in your hand.
