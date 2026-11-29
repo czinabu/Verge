@@ -22,7 +22,7 @@ extends RefCounted
 ##              enduro     a bought-in model, not greybox: a battered
 ##                         off-road enduro with its own painted, worn PBR
 ##                         materials (`assets/hero/Enduro.glb`, built by
-##                         `tools/hero_models`, not in this repository). `Look` leaves its materials
+##                         `tools/hero_models`). `Look` leaves its materials
 ##                         alone ("own_look"). The Scrapper.
 ##   hoverbike  ducted     one hull over two big open ducted fans whose rotors
 ##                         spin ("Rotor*"), a tall rudder over the rear one.
@@ -430,8 +430,8 @@ const ENDURO_WHEEL := 0.359
 ## stand higher than the greybox bodies', so it gives the rider its own
 ## grips (the model's "grip_points" meta, `Vehicle.build_visual`). Its
 ## license lets it ship inside the game but not be handed out as a loose
-## file, so it is not in this public repository (`assets/hero/README.md`);
-## without it the Scrapper wears the scrambler.
+## file, so it is committed only while the repository is private
+## (`assets/hero/README.md`); without it the Scrapper wears the scrambler.
 const ENDURO_GRIPS: Array[Vector3] = [Vector3(-0.3, 1.36, -0.28), Vector3(0.3, 1.36, -0.28)]
 const ENDURO_HEAD := Vector3(0, 1.06, -0.43)
 const ENDURO_AXLE := Vector3(0, 0.36, -0.75)

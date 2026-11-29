@@ -43,8 +43,8 @@ date in the same PR.
 - Hero guns: the "rifle", "marksman" and "sidearm" tags (the Ashfront
   Carbine, the Longshot DMR and the Service Pistol) wear bought-in models
   with their own painted, worn PBR materials (`Look.HERO_GUNS`, files in
-  `assets/hero`, kept out of this public repository by their license; see
-  its `README.md` and `tools/hero_models`). `Look.weapon_model` gives them
+  `assets/hero`, Fab Standard License: committed only while the repository
+  is private; see its `README.md` and `tools/hero_models`). `Look.weapon_model` gives them
   no house finish, glowing kit, emitter ring or weathering, which would
   strip their maps. The DMR's model has its own scope and the Carbine its
   own sight, so a fitted optic stands over them. Without the files each

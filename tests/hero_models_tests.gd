@@ -1,6 +1,5 @@
 extends RefCounted
-## The bought-in hero models (`assets/hero`, kept out of this public
-## repository, see its README.md): the Carbine, the DMR and the Service
+## The bought-in hero models (`assets/hero`, see its README.md): the Carbine, the DMR and the Service
 ## Pistol wear them with their own materials, and the Scrapper rides the
 ## enduro with a steering front end; without the files each falls back to
 ## its pack model or the scrambler, quietly. `-- --groups hero_models`

@@ -432,8 +432,9 @@ const GUN_MODELS := [
 ## Hero guns: bought-in models with their own painted, worn PBR materials,
 ## kept in `HERO` (built there by `tools/hero_models`). Their license lets
 ## them ship inside the game but not be handed out as loose files, so they
-## are not in this public repository; without them each falls back to its
-## pack model and length here. A hero gun keeps its own materials: no house
+## are committed only while the repository is private
+## (`assets/hero/README.md`); without them each falls back to its pack
+## model and length here. A hero gun keeps its own materials: no house
 ## finish, no glowing kit, no emitter ring and no weathering on top, which
 ## would strip its maps.
 const HERO := "res://assets/hero/"

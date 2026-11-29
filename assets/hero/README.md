@@ -3,12 +3,14 @@
 Bought-in models with their own painted, worn PBR materials, used in place of
 the greybox and pack models where they are present. They are free on Fab under
 the Fab Standard License, which lets them ship inside the game (packed in its
-`.pck`) but not be handed out as they are, so the files are not in this public
-repository. Without them the game falls back to the pack models
+`.pck`) but not be handed out as they are. They are committed here only
+because this repository is private (Caleb made it so for them): if it is
+ever made public again, these files must come out of it and its history
+first. Without them the game falls back to the pack models
 (`Look.HERO_GUNS`) and the Scrapper wears the scrambler
 (`VehicleModel._enduro`).
 
-To put them here, download the four listings below and run
+To rebuild them, download the four listings below and run
 `tools/hero_models` on the downloads (see the header of
 `tools/hero_models/build_hero_models.gd`). It turns each one to the game's
 axes, fits the bike to the game's wheelbase, cuts its steering front end out,

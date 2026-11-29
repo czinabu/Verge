@@ -61,8 +61,9 @@ date in the same PR.
   needle nose and two engine nacelles). Caleb picked the Scrapper's and
   the Raider's; the rest are kept for new bikes, which are then only data.
   The Scrapper now wears "enduro", a bought-in model with its own painted,
-  worn materials (`assets/hero/Enduro.glb`, kept out of this public
-  repository by its license; `assets/hero/README.md`, `tools/hero_models`).
+  worn materials (`assets/hero/Enduro.glb`, Fab Standard License:
+  committed only while the repository is private; `assets/hero/README.md`,
+  `tools/hero_models`).
   `Look` leaves its materials alone (the "own_look" meta), its front end
   ("Fork", cut out of the body by the tool) steers with the front wheel,
   and since its bars stand higher than the greybox bodies' it hands the

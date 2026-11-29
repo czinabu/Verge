@@ -16,8 +16,3 @@ Thumbs.db
 # (see assets/sounds/README.md).
 assets/sounds/*.ogg
 assets/sounds/*.ogg.import
-# Bought-in hero models (Fab Standard License: may ship inside the game, may
-# not be handed out as loose files): kept out of this public repository, see
-# assets/hero/README.md.
-assets/hero/*
-!assets/hero/README.md
