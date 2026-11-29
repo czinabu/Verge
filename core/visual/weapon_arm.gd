@@ -885,7 +885,16 @@ func hip_point(gun: Gun) -> Vector3:
 	var aim := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, pitch)
 	var body := actor.global_basis.orthonormalized()
 	var drawn_in := Vector3(0.0, shared.wall_raise, shared.wall_back) * shared.blocked
-	return _eyes_now(aim) + aim * (shared.hip_from_eyes(gun) + drawn_in) + body * shared.sway
+	var moving := shared.lean_offset() * shared.hip_lean_share + shared.carry_bob() * shared.hip_bob_share
+	return _eyes_now(aim) + aim * (shared.hip_from_eyes(gun) + drawn_in) + body * (shared.sway + moving)
+
+
+## The stride's bob of a gun in the sights (`ActionPose.ads_bob_share`), in
+## the world: the hand carries the sight off its spot by this much, and the
+## first-person eye rides the sight, so the view bobs gently, not the sights.
+func _ads_bob() -> Vector3:
+	var shared := _pose()
+	return actor.global_basis.orthonormalized() * (shared.carry_bob() * shared.ads_bob_share)
 
 
 ## The clip's wrist in the steadied frame the carry rides (`carry_frame`,
@@ -971,7 +980,7 @@ func _reach_sight() -> void:
 		sight_now = fist + aimed * (gun.visual.transform * ActionPose.sight_local(gun) - gun.visual.transform * (hold as Transform3D).origin)
 	var fix := actor.global_basis.orthonormalized() * _ads_fix
 	_relief_now = _pose().relief_for(gun)
-	var reach := wrist + sight_target(gun, aimed) - sight_now + fix
+	var reach := wrist + sight_target(gun, aimed) - sight_now + fix + _ads_bob()
 	# Out of the arm's reach (a sidearm held well out), the gun comes back
 	# toward the eye along the sight line until the arm can hold it.
 	if _upper >= 0:
@@ -1176,7 +1185,7 @@ func _steady_gun() -> void:
 	hold_weapon()
 	if _ads > 0.99:
 		var aimed := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch)
-		var miss := sight_target(gun, aimed) - actor.hand.global_transform * (gun.visual.transform * ActionPose.sight_local(gun))
+		var miss := sight_target(gun, aimed) + _ads_bob() - actor.hand.global_transform * (gun.visual.transform * ActionPose.sight_local(gun))
 		_ads_fix = (_ads_fix + actor.global_basis.orthonormalized().inverse() * miss * ads_fix_gain).limit_length(0.1)
 	var at: Vector3
 	var fore := gun.visual.get_node_or_null("ForeGrip") as Node3D
@@ -1301,8 +1310,13 @@ func _turn_to_aim(bone: int, calibrated: Basis, weight: float) -> void:
 
 ## A wrist's turn in the skeleton's space as it sits in `calibrated` (the
 ## aim clip, gun straight ahead), turned to the current aim.
+## Moving, the gun cants toward the way the body goes (`ActionPose.lean_cant`),
+## less in the sights; the cant turns about the aim line, so the gun still
+## points where it shoots.
 func _aim_basis(calibrated: Basis) -> Basis:
-	return _turned_basis(actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch), calibrated)
+	var shared := _pose()
+	var cant := shared.lean_cant(lerpf(shared.hip_lean_share, shared.ads_lean_share, _ads))
+	return _turned_basis(actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch) * cant, calibrated)
 
 
 ## A wrist's turn in the skeleton's space as it sits in `calibrated` (the
@@ -1449,7 +1463,8 @@ func hold_weapon() -> void:
 	if gun != null and shared:
 		# Held low, the gun hangs with the hand; raised, it points where it
 		# shoots. It turns in the hand through a reload.
-		var turn := aimed
+		# Moving, it cants toward the way the body goes, about its aim line.
+		var turn := aimed * pose.lean_cant(lerpf(pose.hip_lean_share, pose.ads_lean_share, _ads))
 		if _aim_wrist != null and pose.low > 0.0:
 			turn = aimed.slerp(_follow_turn(_wrist, _held_wrist(gun)), pose.low)
 		# A shot tips the muzzle up and it settles back (`ActionPose.tip`);

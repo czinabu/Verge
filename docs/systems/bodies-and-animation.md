@@ -89,6 +89,27 @@ date in the same PR.
   `_check_hip_after_aim_tap` measures the steadiness, and
   `gun_hold_tests.gd` the off hand on the gun, the gun on the aim and the
   gun in the first-person frame through every way of moving.
+  The gun answers the way the body moves, not only its changes of speed
+  (Caleb's stance pass: every gun natural to hold running any way and
+  aiming on the move). `ActionPose.lean` is the body's velocity in its
+  own frame in walk speeds, eased (`lean_rate`); strafing, the gun trails
+  a little to the far side and cants its top toward the way you go,
+  backpedalling it comes up and in toward the chest, going ahead it rides
+  a touch low (`lean_offset`, `lean_turn`, sized by `lean_shift`,
+  `lean_roll`, `lean_yaw`, less in a sprint). Carried it takes all of it;
+  held up at the hip `hip_lean_share`; in the sights only the cant, by
+  `ads_lean_share`, about the aim line (`lean_cant`, put on in
+  `WeaponArm.hold_weapon` and `_aim_basis`), so the gun always points
+  where it shoots and the sight stays on the eye. The stride's bob
+  (`carry_bob`, with a small `bob_roll` of the carried gun) reaches the
+  gun held up at the hip by `hip_bob_share` and the gun in the sights by
+  `ads_bob_share` (`WeaponArm._ads_bob`, also taken out of the sights'
+  correction `_ads_fix` so it is not fought): the first-person eye rides
+  the sight, so in the sights the view bobs gently, not the sights.
+  `tests/gun_lean_tests.gd` keeps it, and `gun_hold_tests.gd` holds the
+  off hand and the aim through strafes and backpedals at the hip, in the
+  sights and carried. See it with `--gun-stances-only` (every gun's
+  sheet of moves from outside, behind and the eyes; `gif` for frames).
   The gun has weight in the hands, all view only and the same body in both
   views: the carry's sway spring (`ActionPose._update_sway`) also takes
   the view's pitch (`sway_pitch`) and the body's rise and fall
