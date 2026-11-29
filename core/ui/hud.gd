@@ -2339,7 +2339,13 @@ void fragment() {
 			_flight_holo = FlightHolo.new()
 			_flight_holo.name = "FlightHolo"
 			add_child(_flight_holo)
-		var watch := watch_position(p) if _worn != null and is_instance_valid(_worn) else Vector3.INF
+		# The beam comes up off the worn watch's face, the same face the
+		# watch's own hologram is thrown from (`_face_position`).
+		var watch := Vector3.INF
+		if _worn != null and is_instance_valid(_worn) and _worn.is_inside_tree():
+			var model: Node = _worn.get_child(0) if _worn.get_child_count() > 0 else null
+			var face := model.get_node_or_null("Face") as Node3D if model != null else null
+			watch = face.global_position if face != null and face.is_inside_tree() else _worn.global_position
 		_flight_holo.update(p, controller.camera if controller != null else null, wanted, watch, delta)
 
 	## The quick emote wheel thrown over the wrist where there is no visor
