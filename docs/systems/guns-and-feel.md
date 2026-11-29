@@ -30,7 +30,9 @@ date in the same PR.
   range by `HomeBase`) takes the trigger, swing, kick, abilities and healing
   away; a pull clicks and shows a visor line (`Actor.safety_click`). The
   base is a local scene, so no server is involved. Headshots come from
-  `Combat.is_headshot` on a `Combat.trace` hit; a gun's `headshot_mult` scales them.
+  `Combat.is_headshot` on a `Combat.trace` hit, which lands on the body's
+  baked hit zones (`docs/systems/hit-zones.md`): a shot in the drawn head's
+  "head" zone; a gun's `headshot_mult` scales them.
   Every gun has a range and a target it wins against (DESIGN.md "Gun
   roles"): each sets its own `headshot_mult` (more than 1 on every gun but
   a shotgun), close-range guns fall off with distance (`falloff_start`,
@@ -59,7 +61,21 @@ date in the same PR.
   behind the eyepiece so the scope is a picture in the middle of the view,
   the aimed view keeps `ads_fov`, and `PlayerController._update_scope`
   renders the magnified view from the eye onto the eyepiece's "Lens" glass
-  (`assets/shaders/scope_lens.gdshader` draws the reticle there). Fitting happens at
+  (`assets/shaders/scope_lens.gdshader` draws the reticle there). A scope
+  sways (Caleb's call): its item's `"sway"` (degrees each way, `Gun.sway_deg`;
+  0.35 for the 4x, 0.5 for the 8x) is how far the aim traces a slow
+  figure-eight once it is up (`Gun.sway_now`: grown with `aim_in`, less
+  crouched, more on the move). `PlayerController._update_sway` moves the
+  view itself, `yaw` and `pitch`, so the aim the server is sent drifts with
+  it and the crosshair stays honest in both views; the mouse fights it as it
+  fights recoil, and bots never sway. The sprint key held while a swaying
+  scope is up holds the breath and is never a sprint, dash or boost then:
+  the drift eases to `breath_steady` of itself for up to `breath_hold`
+  seconds, then the shooter is winded for `winded_time` (wider and faster)
+  and cannot hold again until it passes; the breath comes back over
+  `breath_recover`. `Hud.BreathGauge` (on both HUDs) shows the breath as a
+  row of cut cells under the middle while such a scope is up: cyan, amber
+  while held, red while winded. Fitting happens at
   the home base's gunsmith bench (`BaseLayout` kind "gunsmith", which is
   kept at the bench, never hung on show: `BaseLayout.is_at_bench`).
 - Power weapons are items tagged "power" (Rail Lance, Helion launcher, Arc
@@ -153,7 +169,14 @@ date in the same PR.
   pale cyan for flesh, steel blue for plates soaking it, bright cyan with
   shards flying off for plates breaking, amber with a diamond round the
   middle for a head, and red for a kill, white-hot for a moment, with a
-  diamond frame thrown outward.
+  diamond frame thrown outward. Its sounds match the look, each a machine
+  readout over a little impact, made from code by
+  `assets/sounds/weapons/make_weapon_sounds.py` (`confirms`): a dry digital
+  tick for flesh, a sharper doubled "tk-tink" for a head, a muffled tunk
+  with a shield buzz for plates soaking it, a crack and a readout stepping
+  down for plates breaking, and for a kill a deep sub thud with a rising
+  two-pip confirm, a whole tone higher for each kill of a streak up to the
+  fourth (`PlayerController.streak_pitch`, `Sfx.play`'s `pitch`).
 - The crosshair (`core/ui/crosshair.gd`, on `Hud` and the base's HUD) is
   the same in first and third person (Caleb's call), in the systems palette
   (cyan `#4DD9FF`, amber `#FF9E38` for key marks only, red `#FF4A3A` for

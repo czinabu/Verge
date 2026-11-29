@@ -150,7 +150,7 @@ const GUN_ALIASES := {"shot": "shot_carbine"}
 ## One-shots in that folder that replace a synthesized voice of the same
 ## name (the hit marker's voices, the draws, a charge and a spin).
 const WEAPON_ONE_SHOTS := ["hit", "headshot", "armor_hit", "armor_break", "kill",
-		"draw_gun", "draw_blade", "rail_charge", "storm_spin"]
+		"breath_in", "breath_out", "breath_gasp", "draw_gun", "draw_blade", "rail_charge", "storm_spin"]
 const WEAPON_LOOPS := ["storm_spin"]
 ## Where a shot heard from far off starts to give way to its far take, and
 ## where only the far take is left. Sound is given its travel time past
@@ -314,13 +314,14 @@ const UNIT_SIZE := 9.0
 
 
 ## `unit` is the distance it is heard at full volume: more carries further.
-func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE) -> void:
+func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, unit := UNIT_SIZE, pitch := 1.0) -> void:
 	if not _enabled or not _streams.has(sound):
 		return
 	if at is Vector3:
 		var player := AudioStreamPlayer3D.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db
+		player.pitch_scale = pitch
 		player.unit_size = unit
 		player.max_distance = reach
 		add_child(player)
@@ -331,6 +332,7 @@ func play(sound: String, at: Variant = null, volume_db := 0.0, reach := 90.0, un
 		var player := AudioStreamPlayer.new()
 		player.stream = _streams[sound]
 		player.volume_db = volume_db - 4.0
+		player.pitch_scale = pitch
 		add_child(player)
 		player.finished.connect(player.queue_free)
 		player.play()

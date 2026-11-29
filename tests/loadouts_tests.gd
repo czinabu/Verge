@@ -116,7 +116,8 @@ static func run(t: Node) -> void:
 	await t.frames(10)
 	p.cmd.switch_weapon = -1
 	p.cmd.yaw = 0.0
-	p.cmd.aim_dir = (target.global_position + Vector3(0, 1, 0) - p.get_eye_position()).normalized()
+	# At the chest: a body is hit on its drawn shape (`HitBody`), not a wide capsule.
+	p.cmd.aim_dir = (target.global_position + Vector3(0, 1.3, 0) - p.get_eye_position()).normalized()
 	var before := target.health.health
 	p.cmd.primary = true
 	await t.frames(1)

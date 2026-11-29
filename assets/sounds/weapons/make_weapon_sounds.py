@@ -484,45 +484,112 @@ for _g in GUNS.values():
 # Everything else a weapon says
 # --------------------------------------------------------------------------
 
-def one_shots(rng):
-    """Hit and kill confirms, draws, charge and spin loops."""
+def blip(n, f, odd=0.3):
+    """A digital pip: a sine with a little of its odd partials, squarer."""
+    t = secs(n)
+    ph = 2 * np.pi * f * t
+    return np.sin(ph) + odd * np.sin(3 * ph) / 3 + odd * 0.6 * np.sin(5 * ph) / 5
+
+
+def stepped(n, f0, f1, steps):
+    """A tone falling (or rising) from f0 to f1 in hard steps: a readout."""
+    t = secs(n)
+    p = np.floor(t / t[-1] * steps) / steps
+    f = f0 + (f1 - f0) * p
+    return np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * 0.5 + np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.5
+
+
+def confirms(rng):
+    """The hit marker's voices, matched to its cut-corner look: each one a
+    machine readout over a little real impact, so the ear tells them apart
+    as quickly as the eye. Never shrill: the bright parts are a few ms."""
     out = {}
 
-    # Hit marker: a tight, dry 'tk' with a little weight, never shrill.
+    # Hit: a dry, crisp digital 'tk'. A click, a 14 ms pip and a touch of weight.
     n = samples(0.07)
-    hit = biquad(rng.standard_normal(n), "bp", 2800, 1.5) * env(n, 0.0, 0.006) * 1.2
-    hit += drop_sine(n, 900, 380, 0.01, rng) * env(n, 0.0005, 0.018) * 0.6
+    hit = biquad(rng.standard_normal(n), "bp", 3000, 1.6) * env(n, 0.0, 0.004) * 1.1
+    hit += blip(n, 1850, 0.5) * env(n, 0.0004, 0.006) * 0.45
+    hit += drop_sine(n, 700, 300, 0.008, rng) * env(n, 0.0005, 0.014) * 0.5
     out["hit"] = finish(sat(hit, 2.0), 0.7)
 
-    # Headshot: a bright metal 'tink' that rings a moment.
-    n = samples(0.32)
-    hs = metal(n, [3150, 4720, 6900], 0.02, rng, 0.03) * 0.6
-    hs += biquad(rng.standard_normal(n), "hp", 5000) * env(n, 0.0, 0.003) * 1.2
-    hs += drop_sine(n, 1200, 600, 0.01, rng) * env(n, 0.0005, 0.02) * 0.4
+    # Head: sharper, higher and doubled, 'tk-tink': a hard click, then two
+    # quick pips a fifth apart and a short glassy ring. The key mark's voice.
+    n = samples(0.26)
+    hs = biquad(rng.standard_normal(n), "bp", 3800, 1.4) * env(n, 0.0, 0.002) * 1.1
+    hs += drop_sine(n, 1100, 500, 0.006, rng) * env(n, 0.0004, 0.012) * 0.45
+    pip = samples(0.05)
+    place(hs, blip(pip, 2640, 0.4) * env(pip, 0.0003, 0.008) * 0.5, 0.004)
+    place(hs, blip(pip, 3960, 0.3) * env(pip, 0.0003, 0.012) * 0.45, 0.032)
+    ring = samples(0.2)
+    place(hs, metal(ring, [3960, 5940], 0.035, rng, 0.004) * 0.25, 0.032)
     out["headshot"] = finish(hs, 0.75)
 
-    # Armor soaking it: a dull plate 'tunk'.
-    n = samples(0.1)
-    ah = metal(n, [820, 1340, 2050], 0.012, rng, 0.03) + biquad(rng.standard_normal(n), "bp", 1500, 1.2) * env(n, 0.0, 0.006)
+    # Plates soaking it: a muffled 'tunk' with a low shield buzz under it,
+    # duller and lower than a plain hit.
+    n = samples(0.11)
+    t = secs(n)
+    ah = metal(n, [760, 1240, 1900], 0.012, rng, 0.02) * 0.8
+    ah += biquad(rng.standard_normal(n), "bp", 1300, 1.2) * env(n, 0.0, 0.005)
+    buzz = np.sign(np.sin(2 * np.pi * 140 * t)) * env(n, 0.002, 0.03) * 0.18
+    ah += onepole_lp(buzz, 1800)
     out["armor_hit"] = finish(ah, 0.6)
 
-    # Armor breaking: a glassy shatter falling apart.
-    n = samples(0.5)
-    ab = crackle(n, 900, rng, 6000, 0.002) * env(n, 0.0, 0.12) * 1.4
-    ab += metal(n, [2900, 3720, 4610, 5900], 0.03, rng, 0.03) * 0.3
-    ab += drop_sine(n, 500, 140, 0.03, rng) * env(n, 0.001, 0.06) * 0.6
+    # Plates breaking: a shield failing. A glassy crack, then a readout that
+    # steps down and cuts out, over a low drop.
+    n = samples(0.45)
+    t = secs(n)
+    ab = crackle(n, 1100, rng, 6000, 0.002) * env(n, 0.0, 0.07) * 1.3
+    ab += metal(n, [2900, 3720, 4610], 0.02, rng, 0.03) * 0.25
+    fall = samples(0.22)
+    place(ab, stepped(fall, 2400, 700, 6) * env(fall, 0.002, 0.08) * 0.22, 0.03)
+    ab += drop_sine(n, 420, 110, 0.04, rng) * env(n, 0.001, 0.07) * 0.6
     out["armor_break"] = finish(ab, 0.8)
 
-    # Kill: a heavy, final thump with a rising two-note chime over it.
-    n = samples(0.55)
-    t = secs(n)
-    k = drop_sine(n, 180, 55, 0.03, rng) * env(n, 0.001, 0.05) * 1.1
-    k += biquad(rng.standard_normal(n), "bp", 2200, 1.0) * env(n, 0.0, 0.005) * 0.9
+    # Kill: the deepest of them. A heavy sub thud you feel, a dull punch on
+    # top, and a two-pip readout rising to confirm it (the game raises the
+    # whole sound's pitch a step for each kill of a streak).
+    n = samples(0.6)
+    k = drop_sine(n, 150, 38, 0.045, rng) * env(n, 0.001, 0.09) * 1.3
+    k += drop_sine(n, 420, 160, 0.01, rng) * env(n, 0.0005, 0.02) * 0.5
+    k += biquad(rng.standard_normal(n), "bp", 1800, 1.0) * env(n, 0.0, 0.004) * 0.7
     chime = np.zeros(n)
-    for at, f in [(0.03, 1320), (0.09, 1980)]:
-        m = n - samples(at)
-        chime[samples(at):] += metal(m, [f, f * 2.01], 0.05, rng, 0.0) * 0.25
-    out["kill"] = finish(sat(k, 1.6) + chime * 0.8, 0.85)
+    for at, f in [(0.05, 1175), (0.11, 1760)]:
+        m = samples(0.16)
+        place(chime, blip(m, f, 0.35) * env(m, 0.001, 0.035) * 0.22, at)
+    out["kill"] = finish(sat(k, 1.8) + chime, 0.85)
+    return out
+
+
+def breaths(rng):
+    """Holding the breath behind a scope: a short drawn breath in, a soft
+    let-go, and the gasp when it was held too long. Shaped breath noise."""
+    out = {}
+
+    def air(dur, lo, hi, shape):
+        n = samples(dur)
+        p = np.linspace(0, 1, n)
+        x = rng.standard_normal(n)
+        # The mouth's shape: a band that slides as the breath moves.
+        y = np.zeros(n)
+        chunk = samples(0.02)
+        for s in range(0, n, chunk):
+            f = lo + (hi - lo) * p[s]
+            seg = slice(max(0, s - chunk), min(n, s + chunk))
+            y[s:s + chunk] = biquad(x[seg], "bp", f, 0.9)[-len(y[s:s + chunk]):]
+        return onepole_lp(onepole_lp(y, 2200), 2200) * shape(p)
+
+    out["breath_in"] = finish(air(0.38, 700, 1500, lambda p: np.sin(np.pi * np.clip(p * 1.3, 0, 1)) ** 2), 0.45)
+    out["breath_out"] = finish(air(0.55, 1100, 500, lambda p: np.clip(p / 0.1, 0, 1) * np.exp(-p * 3.0)), 0.4)
+    gasp = np.concatenate([air(0.2, 900, 1900, lambda p: np.sin(np.pi * p) ** 1.5) * 1.2,
+            air(0.6, 1200, 450, lambda p: np.clip(p / 0.05, 0, 1) * np.exp(-p * 2.5))])
+    out["breath_gasp"] = finish(gasp, 0.55)
+    return out
+
+
+def one_shots(rng):
+    """Draws, charge and spin loops (the confirms are `confirms`)."""
+    out = {}
+    t = secs(samples(0.28))
 
     # Drawing a gun: cloth, then the weapon seating in the hands.
     n = samples(0.28)
@@ -604,6 +671,9 @@ def main():
             made["%s_far_%d" % (name, i + 1)] = far_take(g, rng)
     if not names or "misc" in names:
         made.update(one_shots(np.random.default_rng(7)))
+    if not names or "confirms" in names:
+        made.update(confirms(np.random.default_rng(11)))
+        made.update(breaths(np.random.default_rng(13)))
     for name, x in made.items():
         if wav_dir:
             write_wav(os.path.join(wav_dir, name + ".wav"), x)
