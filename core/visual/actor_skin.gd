@@ -759,7 +759,7 @@ func _ready() -> void:
 			if found != "":
 				_anims[key] = found
 				if key not in ["death", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"] \
-						and not key.begins_with("hit_"):
+						and not key.begins_with("hit_") and not key.begins_with("pickup_"):
 					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
 		# Sized in the relaxed stand: an idle that bends the knees or
 		# spreads the feet (a person's) would otherwise size the body up.
@@ -816,6 +816,8 @@ func _ready() -> void:
 		locomotion.add_phone_hook()
 		# The emote's arms after it, so a wave takes the hand it needs.
 		locomotion.add_emote_hook()
+		# The heal's and a reach's hands over everything else.
+		locomotion.add_gesture_hook(_anims, _player)
 	if skeleton and def.get("chassis", "") == "android":
 		# The gun arm comes up along the aim, after the clip and the legs.
 		var aim := WeaponArm.Hook.new()
@@ -1135,8 +1137,8 @@ func _update(delta: float) -> void:
 	_update_lurk(delta)
 	_aim_left = maxf(_aim_left - delta, 0.0)
 	var weapon := actor.get_active_weapon()
-	if phone_up() or toy_up():
-		# Hands on the phone or a toy: stand as if empty-handed.
+	if phone_up() or toy_up() or healing():
+		# Hands on the phone, a toy or a bandage: stand as if empty-handed.
 		weapon = null
 	var melee := weapon as MeleeWeapon
 	if weapon is Gun:
@@ -1148,6 +1150,7 @@ func _update(delta: float) -> void:
 	if locomotion == null:
 		return
 	_update_ride()
+	locomotion.healing = healing()
 	locomotion.update(delta)
 	locomotion.twist_target = 0.0
 	locomotion.stride_target = 1.0
@@ -1167,6 +1170,13 @@ func _update(delta: float) -> void:
 		if _current != "roll":
 			var length := _player.get_animation(_anims["roll"]).length
 			_play("roll", length / maxf(actor.roll_time, 0.05))
+			_player.seek(0.0, true)
+		return
+	if locomotion.kneeling() and _anims.has("pickup_low"):
+		# Down on a knee for a bag on the ground: the clip has the whole
+		# body, and the arms reach from it (`Locomotion._gesture_pose`).
+		if _current != "pickup_low":
+			_play("pickup_low", locomotion.reach_kneel_speed)
 			_player.seek(0.0, true)
 		return
 	if melee and melee.is_kicking() and _current != "kick" and _anims.has("kick"):
@@ -1429,6 +1439,13 @@ func phone_up() -> bool:
 	return actor.cmd.phone and not actor.is_dead
 
 
+## True while the actor is using a heal (`Actor.heal_time_left`; a remote
+## player's comes in the state): the weapon is worn and both hands bandage
+## (`Locomotion.healing`). Not in a seat, where the hands keep the bars.
+func healing() -> bool:
+	return actor.heal_time_left > 0.0 and not actor.is_dead and actor.vehicle == null
+
+
 ## Eases the phone hold in and out and keeps the phone itself in the right
 ## hand, the fist round its grip and its screen turned up to the face.
 func _update_phone() -> void:
@@ -1688,7 +1705,7 @@ func _update_switch(delta: float) -> void:
 	var active := actor.get_active_weapon()
 	# Flying flat with the arms at the sides, the weapon is worn, not left
 	# hanging in the air where the hands were. Shooting or aiming draws it.
-	if flies_stowed() or phone_up() or toy_up():
+	if flies_stowed() or phone_up() or toy_up() or healing():
 		active = null
 	# A freed weapon compares equal to null, so `_in_hand != null` cannot
 	# guard this: a heavy banked from the saddle was freed in the hand and the
