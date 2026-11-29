@@ -200,7 +200,9 @@ date in the same PR.
   `circle_turn`, back out inside `crowd_share` of its reach) and answers a
   clean cut once its stun ends (`_answer_struck`: a guard for
   `struck_guard` s at `guard_skill`, a dodge at `struck_dodge`, else a
-  swing straight back). Checks: `melee_reaction_tests.gd`.
+  swing straight back). Checks: `melee_reaction_tests.gd`; see it with
+  `visual_check.tscn -- <dir> --melee-hits-only view=side` (or `shoulder`,
+  `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
 - Melee is timing, not sides (Caleb's call, DESIGN.md "Melee duels"): the
   blade picks its own sides (`MeleeWeapon.next_stance`: a light combo runs
   right, left, over the top; a heavy comes over the top, or from the side
