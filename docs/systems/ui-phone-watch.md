@@ -117,8 +117,10 @@ date in the same PR.
   `Locomotion._emote_body` and `emote_pose`), the same in both views. View
   only: nothing in the simulation reads one. Moving, firing, drawing, the
   phone or watch, a vehicle or the air ends one, and starting one puts the
-  weapon away (`PlayerController._tick_emote`). A new emote is an
-  `Emotes.IDS` entry and a pose; check by eye with `visual_check.tscn --
+  weapon away (`PlayerController._tick_emote`). Each is heard from the
+  body (`docs/systems/audio.md`). A new emote is an `Emotes.IDS` entry, a
+  pose and a sound ("emote_<id>" in `Sfx.WORLD_VOICES`, checked by
+  `tests/audio_tests.gd`); check by eye with `visual_check.tscn --
   <dir> --emotes-only`. The emote key's quick wheel comes up without the
   watch (`PlayerController.open_emote_wheel`, `emote_wheel_open`; the
   mouse picks a slice, `wheel_slice`, and never turns the view while it is

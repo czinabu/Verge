@@ -5,18 +5,23 @@ Two kinds of file come out of it, both CC0 (see assets/LICENSES.md):
 * Cut from Kenney's CC0 packs (Impact, Sci-Fi, Foley, RPG Audio and
   Interface Sounds, kenney.nl): the footsteps ("step_<ground>_N"), the
   engine loops ("engine_<kind>") and the voices of `VOICES` ("<voice>_N":
-  melee, hits, reloads, looting, bullet impacts, the phone and the watch).
-  Pass the folder the packs' .ogg files were put in with --kenney; without
-  it those files are left as they are.
+  melee, hits, reloads, looting, bullet impacts, the phone, the watch and
+  the emotes). Pass the folder the packs' .ogg files were put in with
+  --kenney; without it those files are left as they are. The crowd's
+  murmur ("crowd_murmur") is layered from Kenney's CC0 Voiceover Pack,
+  passed with --voices.
 * Made here from nothing but code (no samples, nothing to credit): the
-  cold wind ("wind_cold") and the plaza's music ("music_plaza").
+  cold wind ("wind_cold"), the tyre squeal ("skid"), the cheer's claps
+  ("emote_cheer_N"), the dance's beat ("emote_dance") and the plaza's
+  music ("music_plaza").
 
 Run with plain Python 3 and numpy; it writes .ogg through ffmpeg
 (libvorbis) beside itself.
 
-    python3 assets/sounds/world/make_world_sounds.py [--kenney DIR] [names]
+    python3 assets/sounds/world/make_world_sounds.py [--kenney DIR] [--voices DIR] [names]
 
-names: steps, engines, voices, skid, wind, music (all when none is given).
+names: steps, engines, voices, claps, dance, murmur, skid, wind, music (all
+when none is given).
 """
 
 import os
@@ -430,6 +435,21 @@ VOICES = {
     "watch_down": [_t(("minimize_00%d" % i, 1.1, 1.0, 0.0)) for i in (7, 8, 9)],
     "watch_tick": [_t(("tick_00%d" % i, 1.0, 1.0, 0.0)) for i in (1, 2, 4)],
     "watch_open": [_t(("select_00%d" % i, 1.0, 1.0, 0.0)) for i in (3, 4)],
+    # The emotes (`Emotes`), heard from the body: the cloth of an arm going
+    # up, a heel stamped for a salute, a sit settling, a lean creaking,
+    # fists on a chest for a taunt. The cheer's claps and the dance's beat
+    # are made from code (`make_claps`, `make_dance`).
+    "emote_wave": [_t(("cloth1", 1.0, 1.0, 0.0), ("cloth3", 1.1, 0.6, 0.35)),
+            _t(("cloth3", 1.0, 1.0, 0.0), ("cloth1", 1.1, 0.6, 0.4))],
+    "emote_salute": [_t(("footstep0%d" % i, 0.85, 1.0, 0.0), ("clothBelt", 1.1, 0.6, 0.12),
+            ("woosh%d" % (i + 1), 1.4, 0.35, 0.0), lp=5000) for i in (1, 4)],
+    "emote_point": [_t(("woosh%d" % i, 1.3, 0.8, 0.0), ("cloth2", 1.1, 0.7, 0.05), cut=0.5) for i in (4, 6)],
+    "emote_sit": [_t(("cloth4", 0.9, 0.8, 0.0), ("impactSoft_medium_00%d" % i, 0.8, 1.0, 0.3),
+            ("creak%d" % (i + 1), 1.0, 0.3, 0.45)) for i in (0, 2)],
+    "emote_lean": [_t(("clothBelt%s" % k, 0.95, 0.9, 0.0), ("creak%d" % c, 0.9, 0.45, 0.25))
+            for k, c in (("", 2), ("2", 3))],
+    "emote_taunt": [_t(("impactPunch_heavy_00%d" % i, 0.8, 1.0, 0.0), ("impactPunch_heavy_00%d" % (i + 1), 0.85, 0.9, 0.3),
+            ("cloth2", 1.0, 0.5, 0.0), lp=2200) for i in (0, 2)],
 }
 
 
@@ -481,8 +501,110 @@ def make_skid():
     write_ogg("skid", norm((out * waver + grit), 0.8), sr, 3)
 
 
+## The cheer's claps (`emote_cheer_N`): from code, a few quick hand claps,
+## each a burst of noise through the hollow of the palms.
+def make_claps():
+    rng = np.random.default_rng(23)
+    for take, times in enumerate(((0.0, 0.21, 0.4, 0.58), (0.0, 0.19, 0.37, 0.56, 0.74))):
+        n = int((times[-1] + 0.35) * FX_SR)
+        out = np.zeros(n)
+        for at in times:
+            k = int(0.09 * FX_SR)
+            t = np.arange(k) / FX_SR
+            burst = rng.standard_normal(k) * np.exp(-t / 0.012) * np.clip(t / 0.0008, 0, 1)
+            burst = fft_filter(burst, FX_SR, low=700.0, high=2600.0 * rng.uniform(0.85, 1.15), slope=1.5)
+            i = int((at + rng.uniform(-0.01, 0.01)) * FX_SR)
+            out[max(i, 0):max(i, 0) + k] += burst * rng.uniform(0.8, 1.0)
+        # A little room under it.
+        tail = rng.standard_normal(int(0.18 * FX_SR)) * np.exp(-np.arange(int(0.18 * FX_SR)) / FX_SR / 0.05)
+        out = out + np.convolve(out, tail * 0.02)[:n]
+        write_ogg("emote_cheer_%d" % (take + 1), norm(trim(out, FX_SR, tail=0.12), 0.9), FX_SR, 3)
+
+
+## The dance's beat (`emote_dance.ogg`): from code, two bars of a bouncy
+## groove (kick, claps, hats, a bass riff) played from the wrist's little
+## speaker, so it is thin and bright, looping while the dance goes on.
+def make_dance():
+    sr = FX_SR
+    bpm = 112.0
+    beat = 60.0 / bpm
+    n = int(round(beat * 8 * sr))
+    out = np.zeros(n)
+    rng = np.random.default_rng(31)
+
+    def add(sig, at):
+        i = int(round(at * sr)) % n
+        idx = (np.arange(len(sig)) + i) % n
+        out[idx] += sig
+
+    t = np.arange(int(0.3 * sr)) / sr
+    thump = np.sin(2 * np.pi * np.cumsum(60.0 + 90.0 * np.exp(-t / 0.03)) / sr) * np.exp(-t / 0.12)
+    t2 = np.arange(int(0.12 * sr)) / sr
+    snap = fft_filter(rng.standard_normal(len(t2)) * np.exp(-t2 / 0.02), sr, low=900.0, high=3500.0)
+    t3 = np.arange(int(0.05 * sr)) / sr
+    hat = fft_filter(rng.standard_normal(len(t3)) * np.exp(-t3 / 0.008), sr, low=6000.0)
+    riff = [45, 45, 52, 45, 48, 48, 50, 52]
+    for b in range(8):
+        add(thump * 0.9, b * beat)
+        if b % 2 == 1:
+            add(norm(snap, 0.7), b * beat)
+        add(norm(hat, 0.25), b * beat + beat / 2)
+        add(norm(hat, 0.12), b * beat)
+        f = hz(riff[b])
+        tb = np.arange(int(beat * 0.45 * sr)) / sr
+        bass = np.sign(np.sin(2 * np.pi * f * tb)) * 0.5 + np.sin(2 * np.pi * 2 * f * tb) * 0.3
+        add(bass * np.exp(-tb / 0.12) * 0.35, b * beat + beat / 2)
+    # A tiny speaker: no deep bass, a little edge.
+    out = fft_filter(out, sr, low=280.0, high=6500.0)
+    out = np.tanh(out * 1.6)
+    write_ogg("emote_dance", norm(out, 0.85), sr, 3)
+
+
+## The murmur of a crowd (`crowd_murmur.ogg`, played by `PlazaLocals` as
+## more people stand about you): from Kenney's CC0 Voiceover Pack, a few
+## dozen voices saying words over each other at their own pitches, softened
+## past knowing any word, with a little room on it, looping with no seam.
+def make_murmur(voices_dir):
+    sr = FX_SR
+    rng = np.random.default_rng(47)
+    words = []
+    for root, _, files in os.walk(voices_dir):
+        for f in sorted(files):
+            if f.endswith(".ogg") and "review" not in f:
+                words.append(os.path.join(root, f))
+    if not words:
+        raise FileNotFoundError("no voices in %s" % voices_dir)
+    length = 32.0
+    n = int(length * sr)
+    out = np.zeros(n)
+    cache = {}
+    for talker in range(26):
+        pitch = rng.uniform(0.82, 1.18)
+        gain = rng.uniform(0.25, 1.0)
+        at = rng.uniform(0.0, 2.0)
+        while at < length:
+            for _ in range(rng.integers(2, 5)):
+                path = words[rng.integers(len(words))]
+                key = (path, round(pitch, 2))
+                if key not in cache:
+                    cache[key] = trim(read(path, int(round(sr / pitch))), sr)
+                w = cache[key]
+                i = int(at * sr)
+                idx = (np.arange(len(w)) + i) % n
+                out[idx] += w * gain
+                at += len(w) / sr + rng.uniform(0.02, 0.12)
+            at += rng.uniform(0.4, 2.2)
+    out = fft_filter(out, sr, low=160.0, high=1300.0, slope=1.5)
+    k = int(0.5 * sr)
+    room = rng.standard_normal(k) * np.exp(-np.arange(k) / sr / 0.14)
+    wet = np.convolve(np.concatenate([out, out[:k]]), room)[k:k + n]
+    out = out + norm(wet, np.max(np.abs(out)) * 0.5)
+    write_ogg("crowd_murmur", norm(seam_loop(out, sr, 0.6), 0.8), sr, 3)
+
+
 def main(argv):
     kenney = None
+    voices = None
     names = []
     i = 0
     while i < len(argv):
@@ -490,15 +612,23 @@ def main(argv):
             kenney = argv[i + 1]
             i += 2
             continue
+        if argv[i] == "--voices":
+            voices = argv[i + 1]
+            i += 2
+            continue
         names.append(argv[i])
         i += 1
-    names = names or ["steps", "engines", "voices", "skid", "wind", "music"]
+    names = names or ["steps", "engines", "voices", "claps", "dance", "murmur", "skid", "wind", "music"]
     for name in names:
         if name in ("steps", "engines", "voices") and kenney is None:
             print("skipping %s: pass --kenney DIR with the Kenney packs' .ogg files" % name)
             continue
+        if name == "murmur" and voices is None:
+            print("skipping murmur: pass --voices DIR with Kenney's Voiceover Pack")
+            continue
         {"steps": lambda: make_steps(kenney), "engines": lambda: make_engines(kenney),
-                "voices": lambda: make_voices(kenney), "skid": make_skid,
+                "voices": lambda: make_voices(kenney), "claps": make_claps, "dance": make_dance,
+                "murmur": lambda: make_murmur(voices), "skid": make_skid,
                 "wind": make_wind, "music": make_music}[name]()
 
 

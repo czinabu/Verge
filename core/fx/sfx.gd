@@ -374,17 +374,20 @@ const WORLD_DIR := "res://assets/sounds/world/"
 ## The grounds a footstep can sound like (`Footsteps.ground_at`), each five
 ## takes played at random.
 const STEP_GROUNDS := ["hard", "dirt", "snow", "soft", "wood"]
-const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid"]
+const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid",
+		"emote_dance", "crowd_murmur"]
 ## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
 ## played at random. One with the name of a synthesized voice replaces it
 ## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
 ## going down, rounds striking by surface (`impact`), a machine landing,
-## banking and signing out, and the phone's and the watch's taps.
+## banking and signing out, the phone's and the watch's taps, and the
+## emotes (`Footsteps.emote_sound`; the dance's beat is a loop).
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
 		"reload_out", "reload_in", "dry_fire", "loot",
 		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
-		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open"]
+		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
+		"emote_wave", "emote_salute", "emote_point", "emote_cheer", "emote_sit", "emote_lean", "emote_taunt"]
 ## What a round striking each ground sounds like (`Footsteps.ground_for`).
 const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
 		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}

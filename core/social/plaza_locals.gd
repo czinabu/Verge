@@ -91,6 +91,14 @@ var offered_job := ""
 var _thin_wait := 0.0
 ## For tests: a clock to use instead of the wall clock (< 0 for the wall).
 var clock_override := -1.0
+## The crowd's murmur (`crowd_murmur`): heard once anyone stands within
+## `murmur_range` (m) of you, louder the more of them there are, up to
+## `murmur_full` people at `murmur_db.y` (dB) from `murmur_db.x` for one.
+var murmur_range := 16.0
+var murmur_full := 10
+var murmur_db := Vector2(-26.0, -13.0)
+var _murmur: AudioStreamPlayer
+var _murmur_want := -80.0
 
 
 func setup(p_raid: Raid) -> void:
@@ -192,6 +200,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_murmur_step(delta)
 	if speaking == "":
 		return
 	_speech_left -= delta
@@ -261,10 +270,47 @@ func _thin_far() -> void:
 	if camera == null:
 		return
 	var eye := camera.global_position
+	var around := 0
 	for i in locals.size():
 		var actor: Actor = locals[i].actor
 		if is_instance_valid(actor):
-			actor.thin(3 if actor.global_position.distance_to(eye) > THIN_RANGE else 1, i % 3)
+			var gap := actor.global_position.distance_to(eye)
+			actor.thin(3 if gap > THIN_RANGE else 1, i % 3)
+			if gap < murmur_range:
+				around += 1
+	_murmur_want = murmur_level(around, murmur_full, murmur_db)
+
+
+## The murmur's volume (dB) with `around` people near: silent (-80) with
+## nobody, `db.x` for one, rising to `db.y` at `full` and no further.
+static func murmur_level(around: int, full: int, db: Vector2) -> float:
+	if around <= 0:
+		return -80.0
+	return lerpf(db.x, db.y, clampf(float(around - 1) / float(maxi(full - 1, 1)), 0.0, 1.0))
+
+
+## Brings the murmur toward the level the people about you call for (see
+## `_thin_far`), starting it when someone comes near and stopping it once
+## it has died away.
+func _murmur_step(delta: float) -> void:
+	if _murmur == null:
+		if _murmur_want <= -79.0:
+			return
+		var stream := Sfx.get_stream("crowd_murmur")
+		if stream == null:
+			return
+		_murmur = AudioStreamPlayer.new()
+		_murmur.name = "Murmur"
+		_murmur.stream = stream
+		_murmur.volume_db = -60.0
+		add_child(_murmur)
+	var level := move_toward(_murmur.volume_db, maxf(_murmur_want, -60.0), delta * 12.0)
+	_murmur.volume_db = level
+	if level <= -59.9 and _murmur_want <= -79.0:
+		if _murmur.playing:
+			_murmur.stop()
+	elif not _murmur.playing:
+		_murmur.play(randf() * 20.0)
 
 
 ## The person nearest `at`, or null.

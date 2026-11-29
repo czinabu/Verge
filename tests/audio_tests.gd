@@ -7,6 +7,7 @@ extends RefCounted
 
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const FrostMap := preload("res://worlds/frostline/map.gd")
+const PlazaLocals := preload("res://core/social/plaza_locals.gd")
 
 
 static func run(t: Node) -> void:
@@ -18,6 +19,7 @@ static func run(t: Node) -> void:
 	_music(t)
 	_detail(t)
 	_voices(t)
+	_emotes_and_crowd(t)
 
 
 ## Every world sound is in the repository (CC0, `assets/LICENSES.md`), and
@@ -199,3 +201,28 @@ static func _voices(t: Node) -> void:
 	t.check(PlayerController.watch_sound(true, 1, "", true, 1, "contract") == "watch_open", "opening an icon taps")
 	t.check(PlayerController.watch_sound(true, 1, "", true, 1, "") == ""
 			and PlayerController.watch_sound(false, 0, "", false, 3, "") == "", "a still watch, or one down, is quiet")
+
+
+## Every emote is heard from the body (the dance as a beat that loops while
+## it lasts), and the Concourse's people murmur louder the more of them
+## stand about you.
+static func _emotes_and_crowd(t: Node) -> void:
+	var silent: Array[String] = []
+	for id: String in Emotes.IDS:
+		var sound := Footsteps.emote_sound(id)
+		if id != "dance" and not sound in Sfx.WORLD_VOICES:
+			silent.append(id)
+	t.check(silent.is_empty(), "every emote has a sound %s" % [silent])
+	t.check(Footsteps.emote_sound("dance") == "" and "emote_dance" in Sfx.WORLD_LOOPS,
+			"the dance plays a looping beat instead of one sound")
+	t.check(Footsteps.emote_sound("") == "" and Footsteps.emote_sound("moonwalk") == "", "no emote, no sound")
+	var dance := load(Sfx.WORLD_DIR + "emote_dance.ogg") as AudioStream
+	t.check(dance != null and dance.get_length() > 2.0, "the dance's beat is bars long, not a blip")
+	t.check("crowd_murmur" in Sfx.WORLD_LOOPS, "the crowd's murmur is a loop")
+	var db := Vector2(-26.0, -13.0)
+	t.check(PlazaLocals.murmur_level(0, 10, db) <= -79.0, "with nobody near the murmur is silent")
+	t.check(is_equal_approx(PlazaLocals.murmur_level(1, 10, db), db.x), "one person near is a quiet murmur")
+	t.check(PlazaLocals.murmur_level(5, 10, db) > db.x and PlazaLocals.murmur_level(5, 10, db) < db.y,
+			"a few people are louder")
+	t.check(is_equal_approx(PlazaLocals.murmur_level(40, 10, db), db.y), "a packed square is no louder than a full one")
+
