@@ -1479,6 +1479,11 @@ func hold_weapon() -> void:
 		var tipped := (pose.tip + pose.blocked * pose.wall_tip) * (1.0 - _ads) * (1.0 - pose.low)
 		if absf(tipped) > 0.0001:
 			turn = turn.orthonormalized() * Basis(Vector3.RIGHT, tipped)
+		# Braced at the hip, a rotary gun angles in across the body toward
+		# what it shoots at (`ActionPose.braced_toe_in`), so its barrels
+		# run out into the view rather than hiding behind it.
+		if pose.shoulders_never(gun):
+			turn = turn.orthonormalized() * Basis(Vector3.UP, pose.braced_toe_in * (1.0 - pose.low))
 		# Carried on the move, it turns the way the carry holds it.
 		if _gun_carry > 0.0:
 			turn = turn.orthonormalized().slerp(_carry_basis, _gun_carry)

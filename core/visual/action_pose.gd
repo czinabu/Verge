@@ -521,6 +521,11 @@ var hip_from_eyes_sidearm := Vector3(0.0, -0.23, -0.17)
 ## a sling: the gun hand on its rear grip at the side of the hip, close in,
 ## the off hand over the carry handle on top.
 var hip_from_eyes_braced := Vector3(0.17, -0.44, -0.05)
+## How far a braced gun angles in across the body (radians, toward the
+## middle), so it points at what it shoots a few metres out from where it
+## hangs on the right and its barrels show in the first-person view. Hip
+## fire is spread and leaves the eyes, so the aim is the same.
+var braced_toe_in := 0.08
 var hip_pitch := Vector2(-0.8, 0.7)
 var hip_stance_share := 0.8
 ## The share of the aiming stance a long gun carried at a low ready blades
