@@ -29,6 +29,9 @@ var blocked := false
 var timed := false
 ## The hit landed on the target's head.
 var headshot := false
+## Which of the target's hit zones a shot struck (`HitBody`: "head", "body",
+## "limb" or "weak"), or "" for a hit that is not a shot's.
+var zone := ""
 var parried := false
 ## Set by the target's health: plates soaked part of this hit, and this hit
 ## was the one that left them empty. The hit marker reads both.

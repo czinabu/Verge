@@ -25,6 +25,10 @@ var own_trim_db := -5.0
 var land_after := 0.35
 ## The ground straight under the feet is looked up again only this often.
 var ground_every := 0.4
+## The cheer's claps (dB), and the dance's beat from the wrist (dB): kept
+## low, under the place's own sound.
+var emote_db := -15.0
+var dance_db := -20.0
 
 var actor: Actor
 var _player: AudioStreamPlayer3D
@@ -34,6 +38,8 @@ var _airborne := 0.0
 var _ground := "hard"
 var _ground_age := 99.0
 var _was_dead := false
+var _emote := ""
+var _dance: AudioStreamPlayer3D
 
 
 func _ready() -> void:
@@ -98,6 +104,7 @@ func _process(delta: float) -> void:
 	_last = at
 	var camera := get_viewport().get_camera_3d()
 	var far := reach * lerpf(0.55, 1.0, Sfx.sound_detail())
+	_emote_sounds(camera != null and camera.global_position.distance_squared_to(at) < far * far)
 	if actor.is_dead or actor.vehicle != null or camera == null \
 			or camera.global_position.distance_squared_to(at) > far * far or moved > 3.0:
 		_travel = 0.0
@@ -118,6 +125,45 @@ func _process(delta: float) -> void:
 	if _travel >= step_length(speed):
 		_travel = 0.0
 		_step(at, camera, speed, step_db(speed, actor.crouched))
+
+
+## The sound an emote starting plays (`Emotes`), or "". Only the cheer is
+## heard (claps); the dance has its beat instead, a loop for as long as it
+## goes on; the rest are silent (Caleb's call: a sound on every gesture is
+## too much).
+static func emote_sound(id: String) -> String:
+	return "emote_cheer" if id == "cheer" else ""
+
+
+## Plays the cheer's claps as it starts, and the dance's beat while it
+## lasts, read from the held `ActorCommand.emote` every client has, so
+## everyone near hears the same thing.
+func _emote_sounds(near: bool) -> void:
+	var id := Emotes.id_of(actor.cmd.emote) if actor.cmd != null and not actor.is_dead else ""
+	if id != _emote:
+		_emote = id
+		var sound := emote_sound(id)
+		if sound != "" and near:
+			Sfx.play(sound, actor.global_position + Vector3.UP * 1.2, emote_db, reach * 0.7, 3.0)
+	var dancing := _emote == "dance" and near
+	if not dancing:
+		if _dance != null and _dance.playing:
+			_dance.stop()
+		return
+	if _dance == null:
+		var stream := Sfx.get_stream("emote_dance")
+		if stream == null:
+			return
+		_dance = AudioStreamPlayer3D.new()
+		_dance.name = "DanceBeat"
+		_dance.stream = stream
+		_dance.unit_size = 3.0
+		_dance.position = Vector3(0.0, 1.1, 0.0)
+		add_child(_dance)
+	_dance.max_distance = reach * 0.7
+	_dance.volume_db = dance_db
+	if not _dance.playing:
+		_dance.play()
 
 
 func _step(at: Vector3, camera: Camera3D, speed: float, volume_db: float) -> void:

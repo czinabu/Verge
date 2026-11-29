@@ -7,6 +7,7 @@ extends RefCounted
 
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const FrostMap := preload("res://worlds/frostline/map.gd")
+const PlazaLocals := preload("res://core/social/plaza_locals.gd")
 
 
 static func run(t: Node) -> void:
@@ -18,6 +19,7 @@ static func run(t: Node) -> void:
 	_music(t)
 	_detail(t)
 	_voices(t)
+	_emotes_and_crowd(t)
 
 
 ## Every world sound is in the repository (CC0, `assets/LICENSES.md`), and
@@ -117,8 +119,20 @@ static func _ambience(t: Node) -> void:
 
 static func _music(t: Node) -> void:
 	t.check(Worlds.get_world("plaza").music == "plaza", "the Concourse plays the plaza's track")
-	t.check(Worlds.get_world("ashfront").music == "" and Worlds.get_world("frostline").music == "",
-			"the war worlds play no score: the war is what you hear")
+	t.check(Worlds.get_world("plaza").music_gap == Vector2.ZERO, "the Concourse's track plays on and on")
+	for id: String in ["ashfront", "frostline"]:
+		var war := Worlds.get_world(id)
+		t.check(war.music == id and war.music_gap.x >= 120.0 and war.music_gap.y >= war.music_gap.x,
+				"%s has a piece of its own, heard only now and then (minutes apart)" % war.display_name)
+		var piece := load(Sfx.WORLD_DIR + "music_" + id + ".ogg") as AudioStreamOggVorbis
+		t.check(piece != null and "music_" + id in Sfx.WORLD_PIECES and piece.get_length() > 90.0
+				and piece.get_length() < 200.0, "%s's piece runs a couple of minutes" % war.display_name)
+	var rng := RandomNumberGenerator.new()
+	var waits_ok := true
+	for i in 50:
+		var wait := Sfx.music_wait(Vector2(200.0, 420.0), rng)
+		waits_ok = waits_ok and wait >= 200.0 and wait <= 420.0
+	t.check(waits_ok and Sfx.MUSIC_FIRST.y < 120.0, "the gaps fall in their span, and the first play comes early")
 	var row := {}
 	for setting: Dictionary in GameSettings.SCHEMA:
 		if setting["key"] == "music_volume":
@@ -199,3 +213,25 @@ static func _voices(t: Node) -> void:
 	t.check(PlayerController.watch_sound(true, 1, "", true, 1, "contract") == "watch_open", "opening an icon taps")
 	t.check(PlayerController.watch_sound(true, 1, "", true, 1, "") == ""
 			and PlayerController.watch_sound(false, 0, "", false, 3, "") == "", "a still watch, or one down, is quiet")
+
+
+## The cheer claps and the dance plays a beat that loops while it lasts
+## (the other emotes are silent), and the Concourse's people murmur louder the more of them
+## stand about you.
+static func _emotes_and_crowd(t: Node) -> void:
+	t.check(Footsteps.emote_sound("cheer") in Sfx.WORLD_VOICES, "a cheer claps")
+	t.check(Footsteps.emote_sound("wave") == "" and Footsteps.emote_sound("salute") == ""
+			and Footsteps.emote_sound("sit") == "", "a quiet gesture makes no sound")
+	t.check(Footsteps.emote_sound("dance") == "" and "emote_dance" in Sfx.WORLD_LOOPS,
+			"the dance plays a looping beat instead of one sound")
+	t.check(Footsteps.emote_sound("") == "" and Footsteps.emote_sound("moonwalk") == "", "no emote, no sound")
+	var dance := load(Sfx.WORLD_DIR + "emote_dance.ogg") as AudioStream
+	t.check(dance != null and dance.get_length() > 2.0, "the dance's beat is bars long, not a blip")
+	t.check("crowd_murmur" in Sfx.WORLD_LOOPS, "the crowd's murmur is a loop")
+	var db := Vector2(-26.0, -13.0)
+	t.check(PlazaLocals.murmur_level(0, 10, db) <= -79.0, "with nobody near the murmur is silent")
+	t.check(is_equal_approx(PlazaLocals.murmur_level(1, 10, db), db.x), "one person near is a quiet murmur")
+	t.check(PlazaLocals.murmur_level(5, 10, db) > db.x and PlazaLocals.murmur_level(5, 10, db) < db.y,
+			"a few people are louder")
+	t.check(is_equal_approx(PlazaLocals.murmur_level(40, 10, db), db.y), "a packed square is no louder than a full one")
+
