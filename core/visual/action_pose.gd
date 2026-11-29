@@ -85,7 +85,7 @@ var dash_lean := 0.35
 var reel_reach := Vector3(0.38, 0.24, 0.42)
 var reel_turn := Vector2(0.45, 0.4)
 var reel_in := 14.0
-var reel_ease := 0.35
+var reel_ease := 0.2
 ## How far into the reel the body is shown (0 to 1).
 var reel := 0.0
 ## Footwork (Caleb's ask: melee with good footwork): how far the feet move

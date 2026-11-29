@@ -2692,6 +2692,22 @@ gun (no held drain there). Against the core heavy at 12 and 25 m it now
 wins about a quarter of its duels (2-10% before), since a bot no longer
 holds a free guard.
 
+After the reactive melee pass (30 fights, seed 1, 12 m / 25 m): fights
+against gunners are unchanged within the bench's noise (outer soldier
+83/70%, core soldier 47/33%, exo 60/60%, walkers still 0-3%), since a
+gunner cut only flinches as before and a walker is too big to rock.
+Against the blades it rises: the outer heavy 73/50% (47/40% before), the
+core heavy 53/63% (20/47%), the Tide's runners 57-70% (3-27%), because a
+clean light now stuns an enemy blade for `hit_stun`. `hit_stun`,
+`light_shove`, `one_hand_stagger` and `BotBrain.circle_speed` are the
+dials to tune by play.
+
+With the footwork at measure (same bench): the gunners are unchanged, the
+outer heavy 80/83%, the core heavy 77/77% and the Tide's runners 47-67%.
+Keeping the longer blade's measure on both sides first sent every blade
+row to 93-100%, since the reference's longer, quicker blade won each step
+in; the shorter blade now presses in under it (`short_reach`).
+
 Before the pass a blade won none of these against soldiers, even from 3 m:
 a rifle killed in 2.6 s while the bot reference swung about once a second.
 The gun duel rows stay in their bands; the outer heavy at 12 m now sits at
@@ -2727,8 +2743,27 @@ movement keys are for moving and dodging.
   before (`light_tell`), so it can be seen and timed.
 - **Interrupts.** A blow that lands on someone winding up or charging a
   swing cuts it off and holds them a moment (`interrupt_stagger`): the
-  quicker blade wins a trade. A blow on someone standing ready never holds
-  them, so a landed light never locks anyone up.
+  quicker blade wins a trade. A blow on a person standing ready never
+  holds them, so a landed light never locks a player up.
+- **Hits land on the foe (Caleb's call, the reactive melee pass).** Every
+  clean hit shoves the foe a step along the cut (about 0.3 m for a light,
+  0.65 m for a heavy, more from a two-hander). A clean light rocks an
+  enemy bot back for 0.2 s (`hit_stun`), shorter than a light's own swing,
+  so it cancels what the bot was doing without locking it up; people, and
+  bots that play like people, are never stunned by a light. A
+  one-hander's clean heavy staggers too (0.35 s, `one_hand_stagger`), a
+  two-hander's longer. The blow is heard where it lands (a cut, a clank on
+  armor plates, a heavy's crunch), the struck body holds still with the
+  blade's hitstop, and a heavy kicks the view harder.
+- **Melee bots move and answer (Caleb's calls).** Against a blade a melee
+  bot fights at its measure, just outside the longer reach of the two,
+  circling and drifting in and out of it; it steps in to strike and back
+  out once the swing is spent, and steps out of a swing it reads about a
+  third of the time, never standing planted or hugging its foe. The
+  shorter blade of the two presses in under the longer one's measure
+  instead, and a foe stepping into reach is met with a swing. A cut is
+  answered once its stun ends: a guard raised a
+  moment, a dodge back out, or a swing straight back.
 - **Clashes.** Two strikes about to land together clash: neither cuts,
   both are knocked back and the blades meet.
 - **The kick (V).** Unblockable and breaks a held guard open, but its
