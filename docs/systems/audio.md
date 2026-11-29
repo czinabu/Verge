@@ -11,7 +11,10 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   so everyone hears the same thing.
 - Files. The world's sounds live in `assets/sounds/world/` and are made by
   `make_world_sounds.py` there: footsteps and engine loops cut from Kenney's
-  CC0 packs, the cold wind and the plaza's music made from code (CC0). Each
+  CC0 packs, the combat, looting and screen voices layered from them
+  (`VOICES`: a few takes each, `<voice>_N.ogg`, listed in
+  `Sfx.WORLD_VOICES`; one named like a synthesized voice replaces it), the
+  cold wind, the tyre squeal and the plaza's music made from code (CC0). Each
   is optional in code: a checkout without one goes without it. A new file is
   recorded in `assets/LICENSES.md` (CC0, or a royalty-free license that
   needs no credit, Caleb's call). The Sonniss clips of `assets/sounds/`
@@ -35,6 +38,33 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   only while the machine has a rider, pitched and louder with `speed`
   against `max_speed` (`voice`), one loop per kind (`kind_of`: "ground",
   "hover", "air"; an airship's deep and far). An empty machine is silent.
+- Tyres and landings. `EngineSound` also squeals the tyres of a ridden
+  ground machine on a slide (`skid_share`: `slip` past `skid_from` at
+  `skid_speed` or more, and always in a handbrake drift; a hover's slide is
+  silent) and thumps it down after `land_after` seconds in the air
+  (`landed`, from `airborne_time`). Both read only what every client
+  simulates.
+- A body going down. `Footsteps` plays "death" where the body falls, on
+  the edge of `Actor.is_dead` (a body already dead when it came in is
+  silent), heard half again as far as its steps.
+- Rounds striking (`Sfx.impact`, called beside `Fx.impact` in
+  `Gun._trace_shot`): a body is "impact_flesh", anything else sounds like
+  its ground (`Sfx.impact_voice`, through `Footsteps.ground_for` and
+  `Sfx.IMPACT_BY_GROUND`; a "footstep" meta of "metal" rings). They share
+  `Sfx.IMPACTS_A_SECOND` a second and `IMPACT_REACH`, both scaled by the
+  sound detail, so a big fight costs no more than a small one.
+- Looting, banking and signing out. NetSession plays "loot" for a
+  "Looted " notice online; the wrist (`Hud.notice_sound`) plays "bank" for
+  "Banked ", "sign_out_start" for "Signing out" and "sign_out_cancel" for
+  "Sign-out cancelled", solo and online alike (the notices reach the
+  client through `NetSession._notice`). A finished sign-out chimes
+  "sign_out_done" as `Main` takes the result (`_sign_out_sound`). A sound
+  keyed to a notice's words must keep the words in step with `raid.gd`.
+- Screens. Every `BaseButton` taps "ui_tap" when pressed (`Sfx._on_node_added`),
+  the phone plays "phone_open" and "phone_close" (`Phone._set_open`), and
+  the watch plays "watch_up", "watch_down", "watch_tick" as the focus
+  moves and "watch_open" as an icon opens, from what changed since the
+  last frame (`PlayerController.watch_sound`), however it changed.
 - Ambience is a `Soundscape` (`core/fx/soundscape.gd`) a map adds where
   `Look` is on, tuned by its vars: the rumble and wind loops it plays
   (`rumble_sound`, `wind_sound`), far gunfire, booms, `accents` (sounds of
@@ -42,6 +72,11 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   (under cover the wind drops and the rumble rises). Ashfront's is the war
   past the rim; Frostline's is the cold wind, the Engine's hum (louder
   inside the Engine) and the ice.
+- Between places the lane between worlds (`TitleBackdrop._start_beds`)
+  plays the rush of the lane and the destination's wind, rain or snow wind
+  (from its planet's weather) and, where anyone may fight, its war rumble,
+  swelling as the trip runs and again as it jumps, from `Sfx`'s loops; it
+  stops (`hush`) when the lane goes.
 - Music. `Sfx.music(track)` fades to `music_<track>.ogg` (or out, for "")
   on its own bus (`GameSettings.MUSIC_BUS`, made by `music_bus`), turned by
   the phone's Music setting (`music_volume`, 80% by default) under the main

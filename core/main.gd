@@ -219,13 +219,29 @@ var _prepared := {}      # world id -> true once its ground was worked out ahead
 var ahead_range := 16.0
 var ahead_linger := 20.0
 var ahead_retry := 30.0
-## Seconds a trip stays dark before the travel screen says what is taking
-## so long, and how long the new place takes to fade in.
+## Seconds a trip runs before the lane says what is taking so long; on
+## arrival, how long the lane's jump builds before the new place shows, and
+## how long it then takes to clear onto it.
 var travel_quiet := 1.2
-var arrival_fade := 0.4
+var arrival_hold := 0.5
+var arrival_fade := 0.5
+## A trip loaded here in the game itself (solo, or home to your own base)
+## takes no time at all; the lane still runs this long so it reads as a trip.
+var quick_trip := 0.7
+var _trip_work := Callable()
+## Between places: the start screen's lane between worlds (`TitleBackdrop`,
+## drawn in a world of its own into `_lane_view`), shown full-view through
+## `_cover` (`GateLook.transit`, a flare in the destination's colour over
+## it), the world it leads to, and the line saying what a slow trip waits for.
 var _cover: ColorRect
+var _lane_view: SubViewport
+var _lane: TitleBackdrop
+var _arrive_time := 0.0
+var _travel_to: WorldDef = null
+var _travel_text: Label
 var _travelling := false
-var _travel_began := 0
+## Seconds since the passage began (the trip, then the arrival).
+var _travel_time := 0.0
 ## Where the hand-off of your profile to a server you host waits for it.
 const HOST_PROFILE := "user://host_profile.json"
 ## The local player's last life, while they are down.
@@ -286,16 +302,45 @@ func _ready() -> void:
 	_travel.add_child(picture)
 	_travel.visible = false
 	add_child(_travel)
-	# The fade through a portal: dark the moment you step in, the new place
-	# fading in when you stand in it.
+	# The passage through a portal: the moment you step in, a tunnel of
+	# light in the colour of where you are going, its far end opening onto
+	# that place as you arrive.
 	var fade := CanvasLayer.new()
 	fade.name = "TravelFade"
 	fade.layer = 90
+	_lane_view = SubViewport.new()
+	_lane_view.name = "Lane"
+	_lane_view.own_world_3d = true
+	_lane_view.size = Vector2i(1280, 720)
+	_lane_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_lane_view)
+	_lane = TitleBackdrop.new()
+	_lane.amber_every = 2
+	_lane.jump_time = arrival_hold + arrival_fade
+	_lane.process_mode = Node.PROCESS_MODE_DISABLED
+	_lane_view.add_child(_lane)
 	_cover = ColorRect.new()
+	_cover.name = "Passage"
 	_cover.color = Color(0.0, 0.0, 0.0, 0.0)
+	_cover.material = Look.gate_transit(_lane_view.get_texture())
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.add_child(_cover)
+	_travel_text = Label.new()
+	_travel_text.name = "Status"
+	_travel_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_travel_text.add_theme_font_size_override("font_size", 18)
+	_travel_text.add_theme_constant_override("outline_size", 6)
+	_travel_text.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_travel_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_travel_text.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_travel_text.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_travel_text.offset_top = -72.0
+	_travel_text.offset_bottom = -44.0
+	_travel_text.visible = false
+	_cover.add_child(_travel_text)
+	hub.online_status_changed.connect(func(text: String) -> void:
+		_travel_text.text = text.to_upper())
 	add_child(fade)
 	hub.closed.connect(_on_station_closed)
 	hub.online_equip_requested.connect(func(slot: String, item_id: String) -> void:
@@ -356,23 +401,62 @@ func _process(delta: float) -> void:
 	_keep_mirror_view()
 
 
-## Between places the view goes dark at once and the next place fades in
-## (the fade through a portal). Only a trip that drags on shows the travel
-## screen, which says what it is waiting for.
+## Between places the view is the lane between worlds, the start screen's
+## own (never a dark or flat screen), turned toward where you are going: its
+## accent gates in that world's gate colour, its name on the signs, a flare
+## of that colour as you step in. When the place stands the lane jumps, as
+## Start does, and its flare clears onto the world. Only a trip that drags
+## on says, in a small line at the foot of the view, what it is waiting for.
 func _fade_travel(travelling: bool, delta: float) -> void:
 	if _cover == null:
 		return
+	var mat := _cover.material as ShaderMaterial
 	if travelling and not _travelling:
-		_travel_began = Time.get_ticks_msec()
+		_travel_time = 0.0
 		_cover.color.a = 1.0
+		_lane.cruise()
+		_aim_lane()
+		var window := get_viewport().get_visible_rect().size
+		if window.y > 0.0:
+			# Drawn at most at 1280 wide: a lane of glowing lines needs no more.
+			var scale := minf(1.0, 1280.0 / window.x)
+			_lane_view.size = Vector2i(maxi(int(window.x * scale), 64), maxi(int(window.y * scale), 36))
 	elif travelling:
-		if (Time.get_ticks_msec() - _travel_began) / 1000.0 > travel_quiet:
-			_cover.color.a = move_toward(_cover.color.a, 0.0, delta / 0.2)
+		_cover.color.a = 1.0
 	elif _travelling:
 		_cover.color.a = 1.0
-	else:
-		_cover.color.a = move_toward(_cover.color.a, 0.0, delta / maxf(arrival_fade, 0.01))
+		_arrive_time = 0.0
+		_lane.jump()
+	elif _cover.color.a > 0.0:
+		# A long frame (the new place's last pieces being built) must not
+		# skip the arrival: it plays out over frames that are drawn.
+		var step := minf(delta, 1.0 / 30.0)
+		_arrive_time += step
+		if _arrive_time > arrival_hold:
+			_cover.color.a = move_toward(_cover.color.a, 0.0, step / maxf(arrival_fade, 0.01))
 	_travelling = travelling
+	# Out of the lane nothing of it is drawn or run.
+	var showing := _cover.color.a > 0.0
+	if not showing and _cover.visible:
+		_lane.hush()
+	_cover.visible = showing
+	_lane.process_mode = Node.PROCESS_MODE_INHERIT if showing else Node.PROCESS_MODE_DISABLED
+	_lane_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if showing else SubViewport.UPDATE_DISABLED
+	_travel_time += delta
+	_travel_text.visible = travelling and _travel_time > travel_quiet
+	if mat != null and showing:
+		# The step in flares; on arrival the light at the end rushes in and
+		# the flare rises with it to swallow the view.
+		var flare := 0.9 * exp(-_travel_time * 5.0) if travelling else pow(clampf(_arrive_time / maxf(arrival_hold, 0.01), 0.0, 1.0), 2.0)
+		mat.set_shader_parameter("flare", flare)
+
+
+## How far the lane has cleared onto the new place: 0 while the trip runs,
+## 1 once the place stands and the lane is gone.
+func passage_open() -> float:
+	if _cover == null or _travelling:
+		return 0.0
+	return 1.0 - _cover.color.a
 
 
 func _notification(what: int) -> void:
@@ -584,8 +668,7 @@ func _on_base_door() -> void:
 	if base == null:
 		return
 	if base.read_only:
-		leave_base()
-		go_home()
+		_lane_trip("Going home...", null, go_home)
 	elif hub.in_lobby():
 		leave_server()
 	else:
@@ -605,7 +688,7 @@ func _outside_name() -> String:
 func head_out() -> void:
 	if raid != null or net != null or base == null or base.read_only:
 		return
-	_show_travel("Heading out to %s..." % _outside_name())
+	_show_travel("Heading out to %s..." % _outside_name(), Worlds.social_world())
 	_arrive_from = "home"
 	if Profile.home_server != "":
 		_door_fallback = true
@@ -790,11 +873,43 @@ func _on_station_closed() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Between places (connecting, travelling): no world, just the travel screen.
-func _show_travel(text: String) -> void:
+## Between places (connecting, travelling): no world, just the passage,
+## aimed at world `to` when the trip is to one (its colours), else plain.
+func _show_travel(text: String, to: WorldDef = null) -> void:
+	_travel_to = to
+	if _travelling and _lane != null:
+		# Already between places, and the trip goes on somewhere else: the
+		# lane turns toward it.
+		_aim_lane()
 	leave_base()
 	hub.set_online_status(text)
 	hub.show_travel()
+
+
+## A trip whose place is built here in the game (a solo world, home to your
+## own base): the lane runs at once and for `quick_trip` seconds, then `work`
+## builds the place under it and the lane clears onto it, the same as a trip
+## over the network.
+func _lane_trip(text: String, to: WorldDef, work: Callable) -> void:
+	_show_travel(text, to)
+	_trip_work = work
+	get_tree().create_timer(quick_trip).timeout.connect(_end_lane_trip)
+
+
+func _end_lane_trip() -> void:
+	var work := _trip_work
+	_trip_work = Callable()
+	if work.is_valid():
+		work.call()
+
+
+## Turns the lane toward where the trip goes (`_travel_to`).
+func _aim_lane() -> void:
+	var type: PlanetType = _travel_to.planet_type() if _travel_to != null else null
+	_lane.aim(_travel_to, Look.gate_color(type))
+	var mat := _cover.material as ShaderMaterial
+	if mat != null:
+		Look.aim_gate_transit(mat, type)
 
 
 ## Gear used in the base changes the loadout the same way the hub's pickers
@@ -1105,18 +1220,30 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 		get_tree().quit()
 		return
 	_tour_life_ended(result)
+	_sign_out_sound(result)
 	_safety_net_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return
 	# Leave a beat so the player sees what happened before going home.
 	await get_tree().create_timer(1.0).timeout
-	_show_hub(result)
 	# Through a portal out of the world to somewhere else: the gear is home,
-	# and the trip goes on from the base as if through a portal opened there.
+	# and the trip goes on from the base as if through a portal opened there,
+	# all in one ride down the lane.
 	var door := str(result.get("door", ""))
 	if Portal.goes_on(door):
-		go_through_portal.call_deferred(door)
+		_leave_raid()
+		hub.refresh(result)
+		_lane_trip("Travelling to %s..." % Portal.title_of(door), Worlds.get_world(door),
+				_home_then_portal.bind(result, door))
+		return
+	_show_hub(result)
+
+
+## Home with a life's result, and on at once through a portal to `door`.
+func _home_then_portal(result: Dictionary, door: String) -> void:
+	go_home(result)
+	go_through_portal(door)
 
 
 ## The claims office (`SafetyNets`) messages the phone with what a death's
@@ -1295,7 +1422,7 @@ func go_through_portal(destination: String) -> void:
 		return
 	if net == null:
 		if raid == null and base != null and not base.read_only:
-			start_raid(destination, Raid.PORTAL_DROP)
+			_lane_trip("Travelling to %s..." % world.display_name, world, start_raid.bind(destination, Raid.PORTAL_DROP))
 		return
 	if raid == null and hub.in_lobby() and net.world_id == destination:
 		hub.set_online_status("Deploying...")
@@ -1316,7 +1443,7 @@ func go_through_portal(destination: String) -> void:
 	else:
 		net.queue_free()
 		net = null
-	_show_travel("Travelling to %s..." % world.display_name)
+	_show_travel("Travelling to %s..." % world.display_name, world)
 	_begin_join(way[0], way[1], 3)
 
 
@@ -1369,7 +1496,7 @@ func _on_abandon_requested() -> void:
 func _show_hub(result: Dictionary) -> void:
 	_leave_raid()
 	hub.refresh(result)
-	go_home(result)
+	_lane_trip("Going home...", null, go_home.bind(result))
 
 
 func _leave_raid() -> void:
@@ -1650,6 +1777,13 @@ func _tour_remind() -> void:
 
 
 ## A life ended: a sign-out from a world counts as getting loot home.
+## A finished sign-out chimes as you go home (a death has its own sound,
+## heard where the body fell).
+func _sign_out_sound(result: Dictionary) -> void:
+	if result.get("outcome", "") == "left":
+		Sfx.play("sign_out_done")
+
+
 func _tour_life_ended(result: Dictionary) -> void:
 	if result.get("outcome", "") == "left" and _out_in_a_world():
 		_tour_event("banked")
@@ -2856,7 +2990,7 @@ func use_portal(destination: String) -> void:
 		if _tour_refuses(world):
 			return
 		_leave_raid()
-		_show_travel("Travelling to %s..." % world.display_name)
+		_show_travel("Travelling to %s..." % world.display_name, world)
 		_gate_deploy = true
 		_begin_join(way[0], way[1], 3)
 	elif destination.begins_with("shop:"):
@@ -3267,6 +3401,7 @@ func _reconnected_notice() -> String:
 ## the world; a finished sign-out goes back to the lobby.
 func _on_online_finished(result: Dictionary) -> void:
 	_tour_life_ended(result)
+	_sign_out_sound(result)
 	_safety_net_news(result)
 	# A finished contract buzzes the phone with what it paid.
 	var finished: Array = result.get("contracts_finished", [])
@@ -3307,14 +3442,14 @@ func _return_to_lobby(result: Dictionary) -> void:
 		else:
 			_gate_deploy = true
 			_portal_deploy = true
-			_show_travel("Travelling to %s..." % Portal.title_of(door))
+			_show_travel("Travelling to %s..." % Portal.title_of(door), Worlds.social_world() if door == Portal.PLAZA else Worlds.get_world(door))
 		_begin_join(onward[0], onward[1], 3)
 		return
 	# Back to the plaza if the server has one, else to the lobby. Through a
 	# portal home it is your base: this world's lobby, whose door leads back
 	# out to the plaza.
 	if _plaza_port >= 0 and result.get("door", "") != Portal.HOME:
-		_show_travel("Returning to %s..." % Worlds.social_world().display_name)
+		_show_travel("Returning to %s..." % Worlds.social_world().display_name, Worlds.social_world())
 		_arrive_from = came_from
 		_begin_join(_plaza_address, _plaza_port, 3)
 		return
@@ -3353,7 +3488,7 @@ func leave_server() -> void:
 	if _plaza_port >= 0 and not _at_plaza():
 		# Leaving a world's lobby (your base on this server) leads back to the
 		# plaza, out of the quarters door, not off the server.
-		_show_travel("Returning to %s..." % Worlds.social_world().display_name)
+		_show_travel("Returning to %s..." % Worlds.social_world().display_name, Worlds.social_world())
 		_arrive_from = "home"
 		_begin_join(_plaza_address, _plaza_port, 3)
 		return

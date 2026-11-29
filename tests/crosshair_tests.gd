@@ -4,6 +4,7 @@ extends RefCounted
 ## range and an enemy under it.
 
 const CrosshairScript := preload("res://core/ui/crosshair.gd")
+const GameSettings := preload("res://core/settings/game_settings.gd")
 
 
 static func run(t: Node) -> void:
@@ -27,9 +28,30 @@ static func _numbers(t: Node) -> void:
 	gun.falloff_start = 10.0
 	gun.falloff_end = 30.0
 	t.check(CrosshairScript.state_for(gun, 40.0, true) == "far", "past where the damage has fallen off: far")
+	t.check(CrosshairScript.state_for(gun, 5.0, false, true) == "friendly", "a friend under it: hold fire")
+	gun.mag_size = 30
+	gun.ammo_in_mag = 30
+	t.check(not CrosshairScript.is_low(gun, 0.25), "a full magazine is not low")
+	gun.ammo_in_mag = 7
+	t.check(CrosshairScript.is_low(gun, 0.25), "the last quarter of a magazine is low")
 	gun.ammo_in_mag = 0
-	t.check(CrosshairScript.state_for(gun, 5.0, true) == "empty", "an empty magazine shows empty")
+	t.check(CrosshairScript.state_for(gun, 5.0, true) == "empty" and not CrosshairScript.is_low(gun, 0.25),
+			"an empty magazine shows empty, not low")
 	gun.free()
+	var shaped := Gun.new()
+	t.check(CrosshairScript.style_of(shaped) == "rifle", "a plain gun draws four blades")
+	shaped.pellets = 8
+	t.check(CrosshairScript.style_of(shaped) == "shotgun", "a gun of pellets draws the pellet ring")
+	shaped.pellets = 1
+	shaped.scope_lens = true
+	t.check(CrosshairScript.style_of(shaped) == "marksman", "a scoped gun draws the fine marksman blades")
+	shaped.projectile = "rocket"
+	t.check(CrosshairScript.style_of(shaped) == "launcher", "a launcher draws its brackets")
+	shaped.free()
+	var blade := MeleeWeapon.new()
+	t.check(CrosshairScript.style_of(blade) == "melee", "a melee weapon draws its reach marks")
+	blade.free()
+	t.check(CrosshairScript.style_of(null) == "none", "empty hands draw only the diamond")
 
 
 static func _in_raid(t: Node) -> void:
@@ -96,6 +118,22 @@ static func _in_raid(t: Node) -> void:
 
 	hud._on_hit_confirmed(bot, DamageInfo.make(5.0, p, "bullet", bot.global_position), true)
 	t.check(hud._hit_marker.kind == "kill", "a kill flashes the kill mark")
+	hud._on_hit_confirmed(bot, DamageInfo.make(5.0, p, "bullet", bot.global_position), true)
+	t.check(hud._hit_marker.streak == 2, "a second kill soon after makes a streak of two")
+	hud._on_player_damaged(DamageInfo.make(20.0, bot, "bullet", p.global_position))
+	t.check(mark.glitch_left > 0.0, "a hit shakes the mark on the helmet's display")
+
+	# The phone's crosshair settings.
+	GameSettings.persist = false
+	GameSettings.set_value("crosshair_size", 1.4)
+	GameSettings.set_value("crosshair_dot_only", true)
+	GameSettings.set_value("crosshair_colors", 1)
+	await t.frames(2)
+	t.check(is_equal_approx(mark.scale_now, 1.4) and mark.dot_only and mark.hostile == CrosshairScript.PALETTES[1][2],
+			"size, dot only and the colour-blind palette reach the mark")
+	hud._on_hit_confirmed(bot, DamageInfo.make(5.0, p, "bullet", bot.global_position), true)
+	t.check(hud._hit_marker._color == CrosshairScript.PALETTES[1][2], "the kill mark takes the same palette")
+	GameSettings.reset()
 	hud.show_aim(false)
 	t.check(not mark.visible, "hidden for the phone's mirror")
 	await t._end_raid(raid)

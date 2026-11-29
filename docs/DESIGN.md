@@ -648,7 +648,8 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   near 270 m tall, its legs arching over its back, striding round 750 m out
   with a searchlight sweeping ahead and smoke off its vents, each footfall
   heard after its delay; a capital ship riding at anchor 400 m up over the
-  west; and from it a wing of dropships every 75 s (more the hotter the
+  west, ribbed and turreted with rows of lit ports down its decks; and
+  from it a wing of dropships every 75 s (more the hotter the
   war) diving over where the fighting is (`war_centre`) and away. Flak in
   the sky (`worlds/ashfront/skyfire.gd`, view only): guns past the rim
   hosing tracer up into the smoke, more of them firing the hotter the war,
@@ -729,6 +730,31 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   horde, the flak batteries and bursts, the low sky's runs and the flares;
   High and Medium keep Full, Low (laptops) picks Thinned and Lowest picks
   Light. All of it keeps happening, only less at once.
+- **A fortress line on the rim (Caleb's go-ahead to use the Modular
+  Sci-Fi Megakit).** The rim's crest is no longer a bare quarry edge: a
+  ruined wall of armour plate runs along all four sides just past the
+  map's edge walls (`worlds/ashfront/rim_fort.gd`, the map's
+  `make_rim_fort`), lengths of 15 m wall with towers every 80 m, each with
+  a red lamp, and furnace-orange slits along the cabled tops. It has been
+  fought over: its height steps up and down (a second tier on some
+  lengths), some lengths lean back, two a side are blown open with a fire
+  still burning in the gap and smoke going up, rubble spills down the
+  slope under each breach and fallen plate lies all along the wall's foot.
+  In front of each battle shelf it is broken down to low stubs and gaps,
+  so the far war shows through. Built once from Quaternius's Megakit
+  pieces scaled up five times and plain boxes, in the kit's own panel
+  textures tinted to the ash, merged into one mesh a side: one draw a
+  material, a few a side, and
+  nothing a frame but the breaches' smoke. View only: no collision, none
+  on a server, and no piece of the wall reaches in over the rim's slope.
+- **Thick air even when quiet (Caleb's call, after Helldivers and Ready
+  Player One's Planet Doom).** The Ashland's calm mood keeps a warm brown
+  haze from 32 m that closes to silhouettes by about 400 m, so the far
+  side of the field, the rim and the skyline read as shapes in smoke while
+  a fight at 30 m stays clear; the war mood thickens it from there as
+  before. Where ground smoke is drawn (High and Medium), banks of smoke
+  drift across the field on the wind as well. Depth fog costs nothing; the
+  banks are a few more volumes in the ground smoke.
 - **The ruined city has life in it.** The skyline's city blocks
   (`Look.trim("distant_lit")`) keep a scattering of lit windows and a few
   floors still burning, flickering, drawn in the skyline shader with no
@@ -4261,7 +4287,13 @@ PvP.
   (`WorldDef.prepare_map`: the heights and collision, the slow part of a
   map). The rest of the map and its art are still built on arrival, under
   the fade: building them ahead would freeze the place you are leaving.
-  The view goes dark at once and fades back in over 0.4 s when the world
-  stands (`Main._fade_travel`); the travel screen's text shows only if a
-  trip takes longer than 1.2 s. The bench's `--cluster` times it.
+  Between places you ride the lane between worlds, never a dark screen,
+  and it is the lane to where you are going: that world's colours, sky and
+  weather drifting past, its wind and war swelling, and a light in the
+  world's own light at the far end with the world in it, drawing nearer.
+  When the world stands the lane jumps and throws you into the light, which
+  swallows the view and clears onto the world (`Main._fade_travel`,
+  `TitleBackdrop.aim`). Every trip rides it, those from the watch's portals,
+  the base's door and solo play too; a line saying what the trip waits for
+  shows only if it takes longer than 1.2 s. The bench's `--cluster` times it.
 - **A taken name asks for another one** on the phone, never just a refusal.

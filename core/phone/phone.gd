@@ -993,6 +993,7 @@ func _set_open(open_now: bool) -> void:
 		_link_focus = ""
 		_hold(get_viewport().get_camera_3d() if is_inside_tree() else null)
 	if changed:
+		Sfx.play("phone_open" if open_now else "phone_close", null, -8.0)
 		opened_changed.emit(open_now)
 	_sync_mirror()
 
