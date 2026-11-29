@@ -23,7 +23,9 @@ static func run(t: Node) -> void:
 	var blade := MeleeWeapon.new()
 	blade.display_name = "Test blade"
 	fighter.equip_weapon(blade)
-	fighter.cmd.switch_weapon = fighter.weapons.size() - 1
+	# Drawn by hand: the brain writes the whole command each tick, so a
+	# switch pressed from outside can be lost before the actor reads it.
+	fighter._draw_weapon(fighter.weapons.size() - 1)
 	await t.frames(3)
 	t.check(fighter.get_active_weapon() == blade, "the fighter holds the blade")
 	brain.target = foe

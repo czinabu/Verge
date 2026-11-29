@@ -199,9 +199,19 @@ date in the same PR.
   play like people are stunned by a light (`is_stunned_by_lights`): a light
   never holds a player. A one-hander's unblocked heavy staggers for
   `one_hand_stagger`, a two-hander's for `two_hand_stagger`
-  (`heavy_stagger_now`). Authority only, like all damage. A melee bot
-  circles between swings in reach (`BotBrain._footwork`: `circle_speed`,
-  `circle_turn`, back out inside `crowd_share` of its reach) and answers a
+  (`heavy_stagger_now`). Authority only, like all damage. Against a
+  foe with a blade a melee bot keeps its measure (`BotBrain.measure`: just
+  outside the longer of the two reaches, `measure_gap`), drifting in and
+  out of it (`measure_bob`) and circling (`circle_speed`, `circle_turn`);
+  it walks in to `strike_share` of its reach to swing, back out to its
+  measure once the swing is spent, and out of a swing it reads at
+  `step_out_chance`, holds its ground (never walks in) while the foe
+  winds up, never sprinting within `sprint_past` of its measure
+  (`BotBrain._footwork`) though it may still open with a dash-strike from
+  past it. A blade shorter than its foe's by `short_reach` presses in
+  under the longer one instead of keeping the measure (at that measure
+  the longer, quicker blade won every exchange), and a foe stepping into
+  a bot's reach is met with a swing at `guard_skill`. It answers a
   clean cut once its stun ends (`_answer_struck`: a guard for
   `struck_guard` s at `guard_skill`, a dodge at `struck_dodge`, else a
   swing straight back). Checks: `melee_reaction_tests.gd`; see it with

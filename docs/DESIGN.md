@@ -2702,6 +2702,12 @@ clean light now stuns an enemy blade for `hit_stun`. `hit_stun`,
 `light_shove`, `one_hand_stagger` and `BotBrain.circle_speed` are the
 dials to tune by play.
 
+With the footwork at measure (same bench): the gunners are unchanged, the
+outer heavy 80/83%, the core heavy 77/77% and the Tide's runners 47-67%.
+Keeping the longer blade's measure on both sides first sent every blade
+row to 93-100%, since the reference's longer, quicker blade won each step
+in; the shorter blade now presses in under it (`short_reach`).
+
 Before the pass a blade won none of these against soldiers, even from 3 m:
 a rifle killed in 2.6 s while the bot reference swung about once a second.
 The gun duel rows stay in their bands; the outer heavy at 12 m now sits at
@@ -2749,9 +2755,14 @@ movement keys are for moving and dodging.
   two-hander's longer. The blow is heard where it lands (a cut, a clank on
   armor plates, a heavy's crunch), the struck body holds still with the
   blade's hitstop, and a heavy kicks the view harder.
-- **Melee bots move and answer (Caleb's call).** Between swings in reach a
-  melee bot circles its foe and steps back out when crowded, never standing
-  planted, and a cut is answered once its stun ends: a guard raised a
+- **Melee bots move and answer (Caleb's calls).** Against a blade a melee
+  bot fights at its measure, just outside the longer reach of the two,
+  circling and drifting in and out of it; it steps in to strike and back
+  out once the swing is spent, and steps out of a swing it reads about a
+  third of the time, never standing planted or hugging its foe. The
+  shorter blade of the two presses in under the longer one's measure
+  instead, and a foe stepping into reach is met with a swing. A cut is
+  answered once its stun ends: a guard raised a
   moment, a dodge back out, or a swing straight back.
 - **Clashes.** Two strikes about to land together clash: neither cuts,
   both are knocked back and the blades meet.

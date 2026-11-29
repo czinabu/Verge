@@ -77,13 +77,25 @@ var melee_flinch := 0.4
 var blade_backoff := 9.0
 var melee_knock_deg := 14.0
 var heavy_share := 0.25
-## Footwork (Caleb's call, the reactive melee pass): between swings in reach
-## of a foe with a blade, a melee bot never stands planted. It circles its foe, `circle_speed` of
-## a walk, turning back every `circle_turn` seconds (a range, random), and
-## steps back out when the foe crowds inside `crowd_share` of its reach.
-var circle_speed := 0.55
+## Footwork (Caleb's calls, the reactive melee pass): against a foe with a
+## blade, a melee bot keeps its measure, just outside the longer of the two
+## reaches (`measure_gap` past it), drifting in and out of it a little
+## (`measure_bob`) and circling at `circle_speed` of a walk, turning back
+## every `circle_turn` seconds. When it means to strike it steps in to
+## `strike_share` of its reach and swings; once the swing is spent it steps
+## back out to its measure. A foe's swing it reads it may step back out of
+## (`step_out_chance`) as well as guard. It walks all of this, never
+## sprinting inside `measure` and `sprint_past` more.
+var circle_speed := 0.5
 var circle_turn := Vector2(0.7, 1.8)
-var crowd_share := 0.45
+var measure_gap := 0.35
+var measure_bob := Vector2(-0.2, 0.5)
+var strike_share := 0.75
+var step_out_chance := 0.35
+## How much shorter a blade's reach must be than its foe's for it to press
+## in under the longer one rather than keep its measure.
+var short_reach := 0.15
+var sprint_past := 2.0
 ## Cut by a blade, a melee bot answers once the hit stun ends
 ## (`_on_damaged`): a guard raised for `struck_guard` s (`guard_skill` of
 ## the time), a dodge back out (`struck_dodge`), or a swing straight back.
@@ -207,6 +219,14 @@ var _lead_now := 0.28
 var _dash_wait := 0.0
 var _flinch_left := 0.0
 var _circle_left := 0.0
+var _bob := 0.0
+## Stepping back out of a swing read in time, and whether this swing was
+## read for that yet.
+var _stepping_out := false
+var _step_read := false
+## The foe was inside this bot's reach last tick (`_attack_melee`: a foe
+## stepping in is met with a swing).
+var _foe_in_reach := false
 ## The answer to a blade's cut, waiting for the hit stun to end: "guard",
 ## "dodge", "swing" or "".
 var _struck := ""
@@ -898,9 +918,18 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 		return
 	if _answer_struck(cmd, blade, delta):
 		return
-	if dist <= blade.reach * 0.7 and target.get_active_weapon() is MeleeWeapon:
-		_footwork(cmd, blade, dist, delta)
-	if dist > blade.reach * 0.7 and _may_close(target.global_position):
+	var duel := target.get_active_weapon() is MeleeWeapon
+	if duel and dist <= measure(blade) + sprint_past:
+		var foe_ready := _melee_wait <= 0.0 and _seen_time >= reaction_time
+		_footwork(cmd, blade, dist, delta, foe_ready)
+		# Still coming in from past the measure, it may open with a
+		# dash-strike all the same (the dash wants a sprint under it).
+		if foe_ready and dist >= blade.reach * 1.4:
+			cmd.sprint = true
+			if _try_dash_strike(cmd, blade, dist):
+				return
+			cmd.sprint = false
+	elif dist > blade.reach * 0.7 and _may_close(target.global_position):
 		cmd.sprint = true
 		_move_toward(cmd, target.global_position, delta, false)
 	if _try_dash_strike(cmd, blade, dist):
@@ -937,6 +966,13 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	# just parried. Strike now rather than wait out the tempo.
 	var opening := actor.riposte_left > 0.0 or target.stagger_left > 0.0 \
 			or (foe_blade != null and foe_blade.recover_progress() >= 0.0 and foe_blade.recover_progress() < 0.6)
+	# A foe stepping into its reach is met with a swing, as often as this
+	# bot reads a coming blow: walking in on a waiting blade has a price.
+	var in_reach := dist <= blade.reach * 0.9
+	if duel and in_reach and not _foe_in_reach and _melee_wait > 0.0 \
+			and not (foe_blade != null and foe_blade.is_winding_up()) and _rng.randf() < guard_skill:
+		_melee_wait = 0.0
+	_foe_in_reach = in_reach
 	var may_swing := _melee_wait <= 0.0 or opening
 	if dist <= blade.reach * 0.9 and may_swing and _seen_time >= reaction_time and not blade.is_busy():
 		_start_attack(cmd, blade, opening)
@@ -948,16 +984,50 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 		cmd.secondary = true
 
 
-## Between swings in reach: circle the foe and keep out of its chest
-## (`circle_speed`, `crowd_share`). Only sets the feet; anything later this
-## tick (closing in, a dodge) may still take them.
-func _footwork(cmd: ActorCommand, blade: MeleeWeapon, dist: float, delta: float) -> void:
+## The distance this bot keeps from its foe between swings: just outside
+## the longer of its own reach and the foe's blade's (`measure_gap`).
+func measure(blade: MeleeWeapon) -> float:
+	var foe_blade := target.get_active_weapon() as MeleeWeapon if target != null and is_instance_valid(target) else null
+	return maxf(blade.reach, foe_blade.reach if foe_blade != null else 0.0) + measure_gap
+
+
+## The feet in a blade fight (see `circle_speed`): the distance wanted now
+## (in to `strike_share` of the reach when it means to swing or is winding
+## up, out to the measure after, or out of a swing read coming), walked to
+## while circling. `ready` is true when the next swing is due. Only sets the
+## feet; anything later this tick (a dodge, a lunge) may still take them.
+func _footwork(cmd: ActorCommand, blade: MeleeWeapon, dist: float, delta: float, ready := false) -> void:
 	_circle_left -= delta
 	if _circle_left <= 0.0:
 		_circle_left = _rng.randf_range(circle_turn.x, circle_turn.y)
 		_strafe_sign = -_strafe_sign
-	var back := -1.0 if dist < blade.reach * crowd_share else 0.15
-	cmd.move = Vector2(_strafe_sign * circle_speed, back).limit_length(1.0)
+		_bob = _rng.randf_range(measure_bob.x, measure_bob.y)
+	var foe_blade := target.get_active_weapon() as MeleeWeapon
+	var threat := foe_blade != null and foe_blade.threat_dir() >= 0 \
+			and foe_blade._windup_kind in ["light", "heavy"]
+	if threat and not _step_read:
+		_stepping_out = _rng.randf() < step_out_chance
+	_step_read = threat
+	if not threat:
+		_stepping_out = false
+	var keep := measure(blade)
+	var want := keep + _bob
+	# The shorter blade cannot win at the longer one's measure: it presses
+	# in under it, where its own reach is enough.
+	var presses := foe_blade != null and blade.reach < foe_blade.reach - short_reach
+	if presses:
+		want = blade.reach * strike_share + maxf(0.0, _bob)
+	var circle := circle_speed
+	if _stepping_out:
+		want = keep + 0.6
+		circle *= 0.3
+	elif blade.is_winding_up() or (ready and not threat and not blade.is_busy()):
+		# In to strike: straight in, barely circling.
+		want = blade.reach * strike_share
+		circle *= 0.3
+	var along := clampf((dist - want) * 1.6, -1.0, 1.0)
+	cmd.sprint = false
+	cmd.move = Vector2(_strafe_sign * circle, along).limit_length(1.0)
 
 
 ## Answers a blade's cut once the hit stun is over (`_struck`): a guard

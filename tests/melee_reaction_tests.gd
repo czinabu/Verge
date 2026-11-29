@@ -103,19 +103,48 @@ static func run(t: Node) -> void:
 	for voice: String in ["melee_hit", "melee_heavy", "melee_armor"]:
 		t.check(voice in Sfx.WORLD_VOICES, "%s is one of the world's voices" % voice)
 
-	# Between swings in reach a melee bot circles rather than standing still.
+	# Between swings a melee bot keeps its measure, just outside the longer
+	# reach, circling: out when crowded, in when it means to strike.
 	brain.target = p
+	var keep := brain.measure(foe_blade)
+	t.check(keep > foe_blade.reach and keep > blade.reach, "its measure is just outside the longer reach (%.2f m)" % keep)
 	var cmd := ActorCommand.new()
-	brain._footwork(cmd, foe_blade, foe_blade.reach * 0.6, 0.1)
+	brain._footwork(cmd, foe_blade, keep, 0.1)
 	t.check(absf(cmd.move.x) > 0.3, "a melee bot circles its foe between swings")
 	var turns := cmd.move.x
 	brain._circle_left = 0.0
 	cmd = ActorCommand.new()
-	brain._footwork(cmd, foe_blade, foe_blade.reach * 0.6, 0.1)
+	brain._footwork(cmd, foe_blade, keep, 0.1)
 	t.check(signf(cmd.move.x) != signf(turns), "and turns back the other way now and then")
 	cmd = ActorCommand.new()
-	brain._footwork(cmd, foe_blade, foe_blade.reach * 0.2, 0.1)
-	t.check(cmd.move.y < -0.5, "a foe crowding its chest makes it step back out")
+	brain._footwork(cmd, foe_blade, foe_blade.reach * 0.4, 0.1)
+	t.check(cmd.move.y < -0.5 and not cmd.sprint, "a foe inside its reach makes it step back out to its measure")
+	cmd = ActorCommand.new()
+	brain._footwork(cmd, foe_blade, keep, 0.1, true)
+	t.check(cmd.move.y > 0.5 and not cmd.sprint, "it walks in to strike when its swing is due")
+	# The shorter blade presses in under the longer one's measure.
+	var own_reach := foe_blade.reach
+	foe_blade.reach = blade.reach - 0.6
+	cmd = ActorCommand.new()
+	brain._footwork(cmd, foe_blade, brain.measure(foe_blade), 0.1)
+	t.check(cmd.move.y > 0.5, "a shorter blade presses in under the longer one's measure")
+	foe_blade.reach = own_reach
+	# Still coming in from past the measure, it may open with a dash-strike.
+	brain.dash_chance = 1.0
+	brain._dash_wait = 0.0
+	brain._melee_wait = 0.0
+	brain._seen_time = 10.0
+	brain.reaction_time = 0.0
+	foe.stamina = foe.max_stamina
+	Arsenal._place(p, foe, keep + 1.5)
+	await t.frames(3)
+	cmd = ActorCommand.new()
+	brain._attack_melee(cmd, foe_blade, 0.016)
+	t.check(cmd.tertiary_pressed, "coming in from past its measure, it can open with a dash-strike")
+	brain._dash_wait = 99.0
+	brain._melee_wait = 1.0
+	Arsenal._place(p, foe, 2.0)
+	await t.frames(3)
 
 	# Cut by a blade, a melee bot answers once its stun is over.
 	foe.stagger_left = 0.0
