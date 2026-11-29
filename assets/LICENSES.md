@@ -46,7 +46,7 @@ and add a row for each new source.
 
 `assets/sounds/world/wind_cold.ogg` (Frostline's wind) and `music_plaza.ogg` (the start screen, home and the Concourse's music) and `skid.ogg` (a tyre's squeal on a slide) were made for this project from code by `assets/sounds/world/make_world_sounds.py` and are CC0: no samples, nothing to credit.
 
-`assets/sounds/weapons` (every gun's shots, the hit and kill confirms, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
+`assets/sounds/weapons` (every gun's shots, the hit and kill confirms, the held breath behind a scope, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
 
 Shaders in `assets/shaders` were written for this project.
 

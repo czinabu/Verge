@@ -2436,7 +2436,12 @@ A fight should be read by ear and at a glance, the same in both views:
   a mark on a wall for a few seconds.
 - The hit marker says what the hit did: white for flesh, steel blue when
   plates soaked it, a wide cyan when the plates broke, gold for a head and
-  red for a kill, each with its own sound.
+  red for a kill, each with its own sound: a tick for flesh, a sharp
+  doubled tink for a head, a deep thud for a kill that climbs with a streak.
+- A scope sways: aimed through one, the view drifts in a slow figure-eight
+  (more for a stronger scope, less crouched). Hold the sprint key to hold
+  your breath and still it for a few seconds; hold it too long and you are
+  winded and sway worse until you get it back.
 - The crosshair is small, angular and honest, in the systems cyan: its
   blades sit where your shots can land right now, opening as you move or
   spray and closing as you aim. It turns red and brackets an enemy you can
