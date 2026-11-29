@@ -322,6 +322,8 @@ func _ready() -> void:
 	add_child(_lane_view)
 	_lane = TitleBackdrop.new()
 	_lane.amber_every = 2
+	# A trip's lane is a closed tunnel to where you are going.
+	_lane.enclosed = true
 	_lane.jump_time = arrival_hold + arrival_fade
 	_lane.process_mode = Node.PROCESS_MODE_DISABLED
 	_lane_view.add_child(_lane)

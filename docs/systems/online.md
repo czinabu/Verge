@@ -199,7 +199,15 @@ date in the same PR.
   goes), and at the far end a light in the world's light
   (`GateLook.world_light`) with a window onto the world (its gate's glimpse)
   drawing nearer (`end_far` to `end_near`). With no world (home, an address)
-  it is the start screen's lane with a warm light at its end. Stepping in
+  it is the start screen's lane with a warm light at its end. On a trip
+  the lane is a closed tunnel (`TitleBackdrop.enclosed`, set by `Main`;
+  `lane_tunnel.gdshader`): its walls in the destination's sky with threads
+  of its light running toward you, lit by the light at the end as they
+  near it, a lit rim round the window onto the world, and the view's edges
+  drawn in (`gate_transit`'s `focus`), so the eye goes down it to where
+  you are going; the open guide lines are left out there. The start
+  screen keeps its open lane. The end's glow falls to nothing inside its
+  quad, so it never shows as a square. Stepping in
   flares in that light; when the place stands the lane jumps as Start does,
   throws you into the light and the flare rises to swallow the view, then
   clears onto the world (`arrival_hold`, then `arrival_fade`), paced on
