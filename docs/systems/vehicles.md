@@ -205,6 +205,20 @@ date in the same PR.
   which the rider's `PlayerController._feel_ride_crash` turns into a jolt
   of the view (`ride_crash_kick_deg` to `ride_crash_kick_max_deg`), never
   the aim (`tests/crash_feel_tests.gd`).
+- Crashes hurt (Caleb's pick after the collisions), through `Combat.deal`
+  like any hit, so a world's rules refuse it (a race world has no
+  weapons, a safe zone none), and only out in a world (`Raid.of`), never
+  the home base; only the authority deals it. Everyone aboard takes kind
+  "crash" for how hard their own vehicle's motion was jolted past
+  `crash_hurt_from` (`crash_damage` a m/s: full tilt head on into a wall
+  costs about 40, a scrape or a race bump nothing; `_hurt_aboard`). When
+  two vehicles meet, the one that drove into the other names its rider as
+  the one who hurt the riders it hit, and the one rammed names nobody, so
+  being rammed never costs anyone drop-in protection. A person on foot run
+  into takes kind "rammed" from the rider for the closing speed past
+  `run_down_from` (`run_down_damage` a m/s) and is knocked down past
+  `run_down_knock` (`_run_down`). A contact lasts several ticks and hurts
+  each body once (`hurt_cooldown_ticks`; `tests/crash_damage_tests.gd`).
 - Toy vehicles: a vehicle a player owns in a world rides on their watch as
   a toy (`Raid.PlayerState.stowed`, read with `Raid.stowed_for`), never in
   the inventory. `Raid.throw_toy` throws one from the actor along their aim;

@@ -135,6 +135,28 @@ var knock_decay := 3.0
 var bump_min := 1.0
 ## Tonnes a person on foot counts for when a vehicle runs into them.
 var person_weight := 0.09
+
+# Crash damage (`_hurt_aboard`, `_run_down`), through `Combat.deal` like any
+# hit, so a world's rules (a race, a safe zone) can refuse it, and only out
+# in a world (`Raid.of`), never the home base. Everyone aboard is hurt by
+# how hard their own vehicle's motion was jolted past `crash_hurt_from`;
+# a vehicle that rams another names its rider as the one who hurt the
+# riders it hit (the one rammed hurts nobody). A person on foot run into
+# is hurt by the closing speed past `run_down_from`, by whoever rides the
+# vehicle, and knocked down from `run_down_knock`.
+## Jolt (m/s) a crash must pass to hurt those aboard, and damage per m/s past it.
+var crash_hurt_from := 12.0
+var crash_damage := 2.0
+## Closing speed (m/s) a vehicle must pass to hurt a person it runs into,
+## damage per m/s past it, and the speed that knocks them down too.
+var run_down_from := 5.0
+var run_down_damage := 4.0
+var run_down_knock := 9.0
+var run_down_knock_time := 1.2
+## Physics ticks before the same body can be hurt by this vehicle again
+## (a contact lasts several ticks).
+var hurt_cooldown_ticks := 30
+var _hurt_at := {}
 ## Turn rate in radians per second at a standstill. A walker turns on the
 ## spot; wheels cannot (0).
 var pivot_turn := 0.0
@@ -1170,6 +1192,7 @@ func _collide(moving: Vector3, on_floor: bool, delta: float) -> void:
 	drift_charge = 0.0
 	_boost_left = 0.0
 	_take(after, after - moving, wall_at)
+	_hurt_aboard((after - moving).length(), null, wall_at)
 
 
 ## Drives over a lip under `step_height`: up, on by this tick's move, and
@@ -1214,6 +1237,58 @@ func _bump_body(other: Node, n: Vector3, at: Vector3, moving: Vector3) -> void:
 	if closing >= bump_min:
 		drift_charge = 0.0
 		_boost_left = 0.0
+	if not is_vehicle:
+		_run_down(other as Actor, closing, at)
+		return
+	# Whoever drove into the other is the one who hurt it.
+	var i_rammed := -moving.dot(n) >= theirs.dot(n)
+	var their_rider: Node = other.get("rider")
+	_hurt_aboard(change.length(), null if i_rammed else their_rider, at)
+	if Combat.authoritative or local_only:
+		other.call("_hurt_aboard", push / their_w, rider if i_rammed else null, at)
+
+
+## Everyone aboard takes a crash's jolt (m/s change of this vehicle's
+## motion) past `crash_hurt_from`, as kind "crash" from `source` (the rider
+## who rammed it, or nobody).
+func _hurt_aboard(jolt: float, source: Node, at: Vector3) -> void:
+	var amount := (jolt - crash_hurt_from) * crash_damage
+	if amount <= 0.0 or not Combat.authoritative or Raid.of(self) == null:
+		return
+	if source != null and not is_instance_valid(source):
+		source = null
+	var aboard: Array = [rider]
+	aboard.append_array(passengers)
+	for one in aboard:
+		if one == null or not is_instance_valid(one) or not _hurt_ready(one):
+			continue
+		var info := DamageInfo.make(amount, source, "crash", at)
+		Combat.deal(one, info)
+
+
+## A person on foot run into at `closing` m/s: hurt past `run_down_from` by
+## whoever rides this (kind "rammed"), and knocked down past `run_down_knock`.
+func _run_down(person: Actor, closing: float, at: Vector3) -> void:
+	if person == null or not is_instance_valid(person) or person.is_dead or closing < run_down_from \
+			or not Combat.authoritative or Raid.of(self) == null or not _hurt_ready(person):
+		return
+	var driver: Node = rider if rider != null and is_instance_valid(rider) else null
+	var hurt := Combat.deal(person, DamageInfo.make((closing - run_down_from) * run_down_damage, driver, "rammed", at))
+	if hurt and closing >= run_down_knock and not person.is_dead:
+		person.knock_down(run_down_knock_time)
+
+
+## True once per `hurt_cooldown_ticks` for each body: a crash's contact
+## lasts several ticks and hurts once.
+func _hurt_ready(body: Node) -> bool:
+	var now := Engine.get_physics_frames()
+	var id := body.get_instance_id()
+	if now - int(_hurt_at.get(id, -1000000)) < hurt_cooldown_ticks:
+		return false
+	if _hurt_at.size() > 32:
+		_hurt_at.clear()
+	_hurt_at[id] = now
+	return true
 
 
 ## Takes a bump from another vehicle: `change` to its flat velocity at the
