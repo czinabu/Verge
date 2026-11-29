@@ -1,8 +1,9 @@
 extends RefCounted
 ## `-- <output_dir> --passage-only`, a mode `visual_check.gd` finds by itself.
-## The view between places (`Main._fade_travel`): the start screen's lane
-## between worlds turned toward each world, as you step in (its flare) and
-## while the world loads; and the plain one on the way home. Add `--worlds`
+## The view between places (`Main._fade_travel`): the lane between worlds
+## turned toward each world, as you step in (its flare), while the world
+## loads, with the light at its end drawn near, and jumping into it; and the
+## plain one on the way home. Add `--worlds`
 ## to also shoot the lane jumping and clearing onto the real world for the
 ## first two worlds (slower: each map is built).
 
@@ -36,8 +37,15 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		await vc._settle(3)
 		await vc._shot(out_dir.path_join("passage_%s_in.png" % tag))
 		mat.set_shader_parameter("flare", 0.0)
-		await vc._settle(50)
+		await vc._settle(60)
 		await vc._shot(out_dir.path_join("passage_%s_loading.png" % tag))
+		await vc._settle(150)
+		await vc._shot(out_dir.path_join("passage_%s_near.png" % tag))
+		lane.jump_time = 1.0
+		lane.jump()
+		await vc._settle(32)
+		await vc._shot(out_dir.path_join("passage_%s_jump.png" % tag))
+		await vc._settle(30)
 	if "--worlds" in args:
 		var camera := Camera3D.new()
 		camera.far = 2000.0
