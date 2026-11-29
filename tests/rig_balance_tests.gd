@@ -412,6 +412,9 @@ static func _cross_one(t: Node, p: Actor, id: String, results: Dictionary) -> vo
 				p.cmd.sprint_pressed = true
 		elif f.can_skate():
 			p.cmd.jump_pressed = p.is_on_floor() and i % 20 == 0
+		elif f.can_glide() and not p.is_on_floor():
+			# Space spreads the wings and is let go once they are out.
+			p.cmd.jump = not f.is_gliding
 		if OS.get_environment("CROSS_DEBUG") != "" and i % 60 == 0:
 			print("  %s t=%d pos=%s v=%s boost=%s heat=%.0f floor=%s" % [id, i / tps, p.global_position.snapped(Vector3.ONE * 0.1),
 					p.velocity.snapped(Vector3.ONE * 0.1), f.is_boosting, f.heat, p.is_on_floor()])
@@ -547,22 +550,31 @@ static func _fly_course(t: Node, base: HomeBase, id: String) -> float:
 			"wings_glide":
 				# Fold the wings once the tower top is a moment's flight away.
 				var flat := Vector2(p.velocity.x, p.velocity.z).length()
-				var over := stage < 2 and h < maxf(1.5, flat * 0.3) and above
+				var drop := sqrt(2.0 * maxf(lp.y - target.y, 0.0) / 9.8)
+				var over := stage < 2 and h < maxf(1.5, flat * drop * 0.8) and above
 				var air := not p.is_on_floor()
 				p.cmd.sprint = not air
 				p.cmd.move = Vector2.ZERO if (air or over) else Vector2(0, 1)
 				if stage == 0:
 					p.cmd.jump = false
 				else:
-					# Jump off, launch, and glide; let go over the tower to land.
-					p.cmd.jump = not over
-					p.cmd.jump_pressed = (p.is_on_floor() or not f.launched) and i % 2 == 0
+					# Jump off, launch, and glide; fold the wings over the
+					# tower (a double tap of Space) to land.
+					if over:
+						p.cmd.jump_pressed = f.is_gliding and i % 2 == 0
+						p.cmd.jump = p.cmd.jump_pressed
+					elif air and above and h < 4.0 and f.launched and not f.is_gliding:
+						# Folded: drop onto the tower.
+						p.cmd.jump = false
+					else:
+						p.cmd.jump_pressed = (p.is_on_floor() or not f.launched) and i % 2 == 0
+						# Space spreads the wings, let go once they are out.
+						p.cmd.jump = not f.is_gliding
 					if air and f.is_gliding:
-						# Pull up to bleed speed coming in to land.
-						p.cmd.move = Vector2.ZERO
-						p.cmd.pitch = 0.6 if stage == 1 and h < 12.0 else 0.0
+						# The airbrake (S) coming in to land.
+						p.cmd.move = Vector2(0, -1) if stage == 1 and h < 20.0 else Vector2.ZERO
 		if OS.get_environment("COURSE_DEBUG") != "" and i % 20 == 0:
-			print("  %s t=%.2f stage=%d lp=%s v=%s floor=%s charges=%d glide=%s" % [id, float(i) / tps, base.course_stage,
+			print("  %s t=%.2f stage=%d tgt=%s lp=%s v=%s floor=%s charges=%d glide=%s" % [id, float(i) / tps, base.course_stage, str(target.snapped(Vector3.ONE * 0.1)),
 					str(lp.snapped(Vector3.ONE * 0.1)), str(p.velocity.snapped(Vector3.ONE * 0.1)), p.is_on_floor(), f.charges, f.is_gliding])
 		await t.get_tree().physics_frame
 	p.cmd = ActorCommand.new()

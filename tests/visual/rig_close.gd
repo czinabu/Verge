@@ -1,12 +1,16 @@
 extends RefCounted
 ## `--rig-close-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --rig-close-only` shoots each flight rig close up on a
+## `-- <output_dir> --rig-close-only [--rigs a,b]` shoots each flight rig close up on a
 ## worn body, from behind and from the back quarter, so its panel lines,
 ## lit accents, vents and thruster detail can be judged:
 ## `rig_close/<rig>_<view>.png`.
 
 
-static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	var rigs := ["jetpack_mk1", "jetpack_mk3", "wings_glide", "boots_thruster"]
+	var at_arg := args.find("--rigs")
+	if at_arg >= 0 and at_arg + 1 < args.size():
+		rigs = Array(args[at_arg + 1].split(","))
 	DirAccess.make_dir_recursive_absolute(out_dir.path_join("rig_close"))
 	var raid := Raid.new()
 	v.add_child(raid)
@@ -20,7 +24,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	raid.add_child(camera)
 	camera.make_current()
 	await v._settle(20)
-	for id: String in ["jetpack_mk1", "jetpack_mk3", "wings_glide", "boots_thruster"]:
+	for id: String in rigs:
 		var p := Actor.new()
 		raid.add_child(p)
 		Loadout.equip(p, ["frame_trooper", id])
@@ -34,6 +38,9 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		var at := p.global_position + Vector3(0, 0.15 if boots else 1.35, 0)
 		var views := {"back": at - fwd * (1.0 if boots else 1.3) + Vector3(0, 0.1, 0),
 				"quarter": at - fwd * 0.9 + side * 0.8 + Vector3(0, 0.25, 0)}
+		if boots:
+			views["side"] = at + side * 1.0 + Vector3(0, 0.05, 0)
+			views["front"] = at + fwd * 1.0 + Vector3(0, 0.15, 0)
 		for view: String in views:
 			camera.look_at_from_position(views[view], at)
 			await v._settle(3)

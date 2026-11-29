@@ -55,13 +55,16 @@ static func _test_swoop(t: Node) -> void:
 	p.global_position.y = 36.0
 	p.velocity = Vector3(0, -1, -22)
 	p.cmd.jump = true
-	await t.frames(30)
+	await t.frames(5)
+	p.cmd.jump = false
+	await t.frames(40)
 	var top := p.global_position.y
-	p.cmd.pitch = -0.6
+	p.cmd.descend = true
 	await t.frames(150)
 	var fast := _flat_speed(p)
 	var low := p.global_position.y
-	p.cmd.pitch = 0.6
+	p.cmd.descend = false
+	p.cmd.jump = true
 	var peak := low
 	for i in 300:
 		await t.get_tree().physics_frame

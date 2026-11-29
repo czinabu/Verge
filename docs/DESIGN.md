@@ -2997,7 +2997,9 @@ a tier.
 Measured from the street (`feel_bench.tscn`): the jetpack reaches its
 ceiling in one climb from cool (Mk1 about 6 s, Mk2 about 6 s, Mk3 about
 7 s; held on the ceiling the jets cost only the hover's heat); boots kick
-to their 10 m ceiling in about 2 s; wings launch to about 5 m and go no
+to their 10 m ceiling in about 1 s, two kicks of about 5 m each (Caleb's
+call: each kick should clearly lift you, the ceiling and the charges hold
+them down); wings launch to about 5 m and go no
 higher on their own, and the first spread after a launch bites in about
 1 s at every tier.
 
@@ -3024,12 +3026,16 @@ trigger ends it: the body eases up out of prone into a hover over about
 half a second (never a snap). Wings are the exception to the mouse only looking: they fly
 where you look, like a bird, with momentum (hold E to free look while
 they fly straight on). Turns cost speed and pulling up
-hard in a turn stalls them. The nose follows the mouse too (Caleb's call):
-looking down dives for speed and looking up pulls up, a little either side
-of level holds level. W and S are not the pitch: W is a wing boost that
-thrusts you the way you face and keeps the speed (as Shift is), boosting
-upward instead while you look well up, and S is the airbrake, bleeding the
-speed down to the stall but never pulling up. Wings never dash sideways.
+hard in a turn stalls them. Space and C pitch them, as they climb and
+sink a jetpack (Caleb's call, over the mouse's pitch): Space opens the
+wings in a fall and they stay out until you land; then Space held pulls
+up, C held dives for speed, and neither holds level, the nose swinging
+over about a third of a second so a pull-up never snaps. Two quick taps
+of Space fold them mid-air. W and S are not the pitch: W is a wing boost
+that thrusts you the way you face and keeps the speed (as Shift is),
+boosting upward instead while Space pulls up, and S is the airbrake,
+bleeding the speed down to the stall but never pulling up. Wings never
+dash sideways.
 The first few takeoffs on each rig put its controls on the watch, since
 each flies its own way. Q and E fly nothing (E holds free look). Every rig dashes, so the dash is not an
 edge by itself: boots dash furthest (14 m/s for 0.3 s, on a charge, with

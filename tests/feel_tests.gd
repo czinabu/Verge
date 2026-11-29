@@ -54,6 +54,13 @@ static func _jolt(t: Node, actor: Actor, ticks: int) -> float:
 	return worst
 
 
+## Pitches the wings the way the keys do: 1 dives (C held), -1 pulls up
+## (Space held), 0 holds level.
+static func _nose(p: Actor, way: int) -> void:
+	p.cmd.descend = way > 0
+	p.cmd.jump = way < 0
+
+
 static func _test_wings(t: Node) -> void:
 	var arena := _ground(t, Vector3(0, 0, -6000))
 	var p := _actor(arena, ["pistol_service", "wings_glide"])
@@ -71,19 +78,20 @@ static func _test_wings(t: Node) -> void:
 	var worst := await _jolt(t, p, 60)
 	t.check(p.flight.is_gliding and fall < -10.0 and p.velocity.y >= -p.flight.glide_fall_speed - 0.01,
 			"wings opened in a fall catch it and settle into the glide")
-	p.cmd.pitch = -0.6
+	p.cmd.jump = false
+	_nose(p, 1)
 	worst = maxf(worst, await _jolt(t, p, 120))
 	var dive := p.velocity.y
-	p.cmd.pitch = 0.0
+	_nose(p, 0)
 	await t.frames(1)
 	t.check(dive < -9.0 and p.velocity.y < dive * 0.8, "letting go of a dive eases out of it (%.1f then %.1f m/s down)" % [dive, p.velocity.y])
 	worst = maxf(worst, await _jolt(t, p, 30))
 	t.check(p.velocity.y >= -p.flight.glide_fall_speed - 0.01, "and is level again within half a second")
-	p.cmd.pitch = -0.6
+	_nose(p, 1)
 	await t.frames(120)
-	p.cmd.pitch = 0.6
+	_nose(p, -1)
 	worst = maxf(worst, await _jolt(t, p, 90))
-	p.cmd.pitch = 0.0
+	_nose(p, 0)
 	t.check(worst < 90.0, "opening the wings, diving, levelling and pulling up never snap (hardest %.0f m/s² in a tick)" % worst)
 	# The bank rolls in: a tap nudges the heading, a hold comes right round,
 	# and letting go the wings come back onto the view.
@@ -157,11 +165,12 @@ static func _test_wings(t: Node) -> void:
 	var side := (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).x
 	t.check(absf(side) < 2.0, "Shift + D in a glide never throws you sideways (%.1f m/s)" % side)
 	await t.frames(240)
-	# Shift looking up, the wings pulled up, climbs, keeping the heading.
+	# Shift with Space held, the wings pulled up, climbs, keeping the heading.
 	var climb_heading := Vector3(p.velocity.x, 0, p.velocity.z).normalized()
 	var height := p.global_position.y
 	p.flight.charges = p.flight.max_charges
-	p.cmd.pitch = 0.6
+	_nose(p, -1)
+	await t.frames(int(p.glide_trim_time * 60.0) + 2)
 	p.cmd.sprint = true
 	p.cmd.sprint_pressed = true
 	await t.frames(1)
@@ -171,26 +180,26 @@ static func _test_wings(t: Node) -> void:
 	p.cmd.sprint = false
 	var flat := Vector3(p.velocity.x, 0, p.velocity.z)
 	t.check(rise > p.flight.glide_boost_climb * 0.8 and p.flight.charges == p.flight.max_charges - 1,
-			"Shift looking up in a glide boosts upward, on a charge (%.1f m/s up)" % rise)
+			"Shift pulled up (Space) in a glide boosts upward, on a charge (%.1f m/s up)" % rise)
 	t.check(p.global_position.y > height + 2.0 and flat.normalized().dot(climb_heading) > 0.95
 			and flat.length() >= p.flight.glide_speed * p.flight.glide_stall - 0.01 and p.flight.is_gliding,
 			"and gains height flying on the same way, never backwards (%.1f m higher)" % (p.global_position.y - height))
-	p.cmd.pitch = 0.0
+	_nose(p, 0)
 	# Pulled up hard in a turn, the wings bleed their speed and stall into a
 	# sinking spiral instead of circling in place for free.
 	await t.frames(240)
 	p.cmd.move = Vector2(1, 0)
-	p.cmd.pitch = 0.6
+	_nose(p, -1)
 	await t.frames(300)
 	var spiral := Vector2(p.velocity.x, p.velocity.z).length()
 	t.check(p.glide_stalled() and p.velocity.y < -p.flight.stall_sink + 0.5,
-			"looking up in a turn (D) bleeds the speed into a stall that sinks (%.1f m/s ahead, %.1f down)" % [spiral, -p.velocity.y])
+			"pulling up (Space) in a turn (D) bleeds the speed into a stall that sinks (%.1f m/s ahead, %.1f down)" % [spiral, -p.velocity.y])
 	p.cmd.move = Vector2.ZERO
-	p.cmd.pitch = 0.0
+	_nose(p, 0)
 	await t.frames(120)
 	t.check(not p.glide_stalled() and Vector2(p.velocity.x, p.velocity.z).length() > p.flight.glide_speed * p.flight.glide_stall,
 			"letting go, the nose drops and the wings fly again")
-	# The nose follows the view (Caleb's call): W is a boost and S the
+	# Space and C pitch the wings (Caleb's call): W is a boost and S the
 	# airbrake, never the pitch.
 	await t.frames(120)
 	p.flight.charges = p.flight.max_charges

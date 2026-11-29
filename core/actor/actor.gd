@@ -797,13 +797,23 @@ func _simulate_movement(delta: float) -> void:
 	_measure_indoors(on_floor)
 	# A boost cut by the trigger flares upright into a hover while it is held.
 	_boost_flare = cmd.primary and not on_floor and (_boost_flare or flight.is_boosting)
-	# Gliding: holding jump while falling with wings carries you forward.
-	# Once gliding you stay gliding while you climb on your speed.
-	# Soaring (held sprint), the wings keep gliding with jump let go.
-	flight.is_gliding = flight.can_glide() and not on_floor and not staggered \
-			and (cmd.jump or (flight.is_gliding and cmd.sprint and flight.can_soar())) \
-			and (velocity.y < 0.0 or flight.is_gliding)
+	# Gliding: jump while falling with wings spreads them, and they stay
+	# out until you land or fold them with a double tap of jump (Space is
+	# free to pull up, `glide_trim`). Once gliding you stay gliding while
+	# you climb on your speed.
+	_glide_tap_age += delta
+	if cmd.jump_pressed and flight.is_gliding and not on_floor:
+		if _glide_tap_age < glide_fold_tap:
+			_wings_folded = true
+			_glide_tap_age = INF
+		else:
+			_glide_tap_age = 0.0
+	if on_floor or not cmd.jump:
+		_wings_folded = false
+	flight.is_gliding = flight.can_glide() and not on_floor and not staggered and not _wings_folded \
+			and (flight.is_gliding or (cmd.jump and velocity.y < 0.0))
 	flight.is_soaring = flight.is_gliding and cmd.sprint and flight.can_soar() and not flight.overheated
+	_ease_glide_trim(delta)
 	flight.is_skating = _wants_skate(on_floor, staggered)
 	_was_skating = flight.is_skating
 	flight.is_skimming = flight.skim_ready() and cmd.jump and not on_floor and not staggered and not flight.is_skating
@@ -1360,22 +1370,37 @@ func glide_steer(heading: Vector3, yaw_basis: Basis) -> float:
 	return -clampf(off / maxf(flight.glide_align_angle, 0.01), -1.0, 1.0)
 
 
-## How far the glide is tipped, from the forward and back keys: 1 a full
-## dive (forward), -1 a full flare (back).
+## How far the glide is tipped: 1 a full dive, -1 a full pull up. Space
+## and C pitch the wings, as the jetpack climbs and sinks on them (Caleb's
+## call, over the mouse's pitch): Space held pulls up, C held dives, neither
+## holds level. The mouse still turns them.
+## The keys swing the nose over `glide_trim_time` seconds rather than in
+## one tick, so a pull-up comes on smoothly (`_ease_glide_trim`).
 func glide_trim() -> float:
-	# The wings' nose follows the view (Caleb's call): looking down dives,
-	# looking up pulls up, a little either side of level holds it level.
-	var off := cmd.pitch
-	var dead := glide_pitch_dead
-	if absf(off) <= dead:
-		return 0.0
-	return clampf(-(off - signf(off) * dead) / maxf(glide_pitch_full - dead, 0.05), -1.0, 1.0)
+	return _glide_trim
 
 
-## Wings: the view's pitch (radians) under which a glide holds level, and
-## at which it dives or pulls up all the way (`glide_trim`).
-var glide_pitch_dead := 0.06
-var glide_pitch_full := 0.6
+## Where Space and C want the nose: 1 down, -1 up, 0 level.
+func _glide_trim_wanted() -> float:
+	return (1.0 if cmd.descend else 0.0) - (1.0 if cmd.jump else 0.0)
+
+
+## Steps the nose toward where the keys want it (level off the wings).
+func _ease_glide_trim(delta: float) -> void:
+	var wanted := _glide_trim_wanted() if flight.is_gliding else 0.0
+	_glide_trim = move_toward(_glide_trim, wanted, delta / maxf(glide_trim_time, 0.01))
+
+
+## Wings: seconds the nose takes to swing from level to a full pull-up or dive.
+var glide_trim_time := 0.35
+var _glide_trim := 0.0
+
+
+## Wings: two presses of Space within this many seconds fold them mid-air,
+## and they stay folded until Space is let go (`_wings_folded`).
+var glide_fold_tap := 0.3
+var _glide_tap_age := INF
+var _wings_folded := false
 ## W was held last tick in a glide (its press fires a wing boost).
 var _glide_w_was := false
 

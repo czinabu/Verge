@@ -114,14 +114,18 @@ date in the same PR.
   speed is momentum, a turn costs speed, a bank sinks faster, pulling up in a
   turn tightens it, and below the stall speed the wings stall
   (`Actor.glide_stalled`: they barely turn and drop at `stall_sink` until the
-  nose drops and the speed comes back). The nose follows the view's pitch
-  (Caleb's call, `Actor.glide_trim` from `cmd.pitch`: `glide_pitch_dead`
-  either side of level holds it, `glide_pitch_full` dives or pulls up all
-  the way). Gliding, Shift or a fresh press of W is a wing boost instead
+  nose drops and the speed comes back). Space and C pitch the wings
+  (Caleb's call, over the view's pitch; `Actor.glide_trim`): jump while
+  falling opens them and they stay out until you land or overheat (a fold
+  never comes from letting go); then jump held pulls up and descend held
+  dives, neither holds level, eased over `Actor.glide_trim_time` so it never
+  snaps; two presses of jump within `Actor.glide_fold_tap` fold them, and
+  they stay folded until jump is let go (`Actor._wings_folded`). Bots that
+  glide out of a stuck spot hold jump, so they pull up. Gliding, Shift or a fresh press of W is a wing boost instead
   of a dash (`FlightRig.glide_boost`, `Actor._glide_w_pressed`; W held from
   the ground into a glide never fires one): it thrusts you the way you
   face and the glide keeps that speed, or boosts upward
-  (`glide_boost_climb`) while the nose is pulled well up; S held is the
+  (`glide_boost_climb`) while Space pulls the nose well up; S held is the
   airbrake (`Actor.glide_braking`, `FlightRig.glide_brake`), bleeding the
   speed down to the stall, never pitching. Wings never dash sideways. The
   first `Hud.takeoff_tips` takeoffs on each rig put its controls on the
@@ -212,7 +216,10 @@ date in the same PR.
   the box round its own pieces, leaving out the wings, the generic straps
   and anything hung off a marker such as flames; each visible wing as a
   plate of its built outline, `RigModel.WING_THICK`; a boot's heel
-  thruster as a box only the other leg avoids), and a limb sunk in is
+  thruster as a box only the other leg avoids, and only in the air off a
+  skate, `_boots_clear`: on the ground and skating a stride swings each
+  leg past the other's heel, and pushing it off every step knocked the
+  boots together, Caleb's report), and a limb sunk in is
   turned out at its shoulder or hip, up to four times, to stand
   `rig_clear_arm` or `rig_clear_leg` off (a plate is left toward the
   limb's own side). One body, so both views. `rig_intrusion` measures it;
@@ -503,7 +510,12 @@ date in the same PR.
   is merged as it is hung (`ActorSkin._merge_rig`): one mesh per material
   at each level that moves on its own (the pack, a nozzle, a wing's
   panel, the heel), leaving named pieces (the cuff a body widens, a wing's
-  tip light) alone. A new piece reuses a colour already on the rig where
+  tip light) alone. A boot thruster's cuff is fitted to the leg it is on
+  (`ActorSkin._work_out_fit`, `RigModel.fit_boot`): centred on the leg's
+  middle there (`WornFit.middle_round`; the ankle bone sits behind the
+  shin, and a cuff round the bone stood off the leg all round, Caleb's
+  report), then opened at its foot and at its top apart (`WornFit.widen`)
+  so it follows the leg's taper close all the way up. A new piece reuses a colour already on the rig where
   it can, since each new material is a draw; `flight_immersion` holds a
   worn rig to 28 draws. Check close up with `--rig-close-only`.
 - Thruster trails (DESIGN.md "Thruster trails"): `RigTrail`

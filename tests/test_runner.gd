@@ -1004,6 +1004,7 @@ func _check_wing_moves(p: Actor) -> void:
 	p.flight.overheated = false
 	await frames(30)
 	check(p.flight.is_gliding, "gliding")
+	p.cmd.jump = false
 	check(Hud.rig_text(p).begins_with("Air ") and Hud.rig_text(p).contains("boosts 2"),
 			"the watch shows airspeed and the boosts left")
 	# No pulses: after the launch wings cannot climb on their own (Caleb's call).
@@ -1055,12 +1056,15 @@ func _check_wing_moves(p: Actor) -> void:
 	check(p.flight.overheated and not p.flight.is_gliding, "out of glide stamina the wings fold (%.0f)" % p.flight.heat)
 	p.flight.heat = 0.0
 	p.flight.overheated = false
+	# Space held while falling spreads them again.
+	p.cmd.jump = true
 	await frames(5)
+	p.cmd.jump = false
 	# Stalling: slow below the stall speed and the wings sink fast.
 	p.velocity = Vector3(0, 0, -3)
 	await frames(2)
 	check(p._glide_sink() >= p.flight.stall_sink - 0.01, "a stalled glide sinks fast")
-	p.cmd.jump = false
+	await fold_wings(p)
 	await frames(30)
 	check(not p.wings_block(p.weapons[0]), "folding the wings brings the main gun back")
 
@@ -1070,7 +1074,10 @@ func _check_glide_flying(p: Actor) -> void:
 	p.global_position.y += 40.0
 	p.velocity = Vector3(0, -1, 0)
 	p.cmd.jump = true
-	await frames(120)
+	await frames(3)
+	# Out, the wings stay out with Space let go (held, it pulls up).
+	p.cmd.jump = false
+	await frames(117)
 	var cruise := Vector2(p.velocity.x, p.velocity.z).length()
 	check(absf(cruise - p.flight.glide_speed) < 0.5, "a level glide settles at glide speed (%.1f)" % cruise)
 	# The wings fly where you look, like a bird's: turning the view banks
@@ -1100,20 +1107,32 @@ func _check_glide_flying(p: Actor) -> void:
 	check(after.dot(view) > 0.999, "letting go, the wings come back onto the view")
 	await frames(30)
 	check(after.dot(Vector3(p.velocity.x, 0, p.velocity.z).normalized()) > 0.999, "and then fly straight on")
-	p.cmd.pitch = -0.6
+	p.cmd.descend = true
 	await frames(150)
 	var dived := Vector2(p.velocity.x, p.velocity.z).length()
-	check(dived > cruise * 1.3 and p.velocity.y < -8.0, "looking down dives for speed (%.1f m/s)" % dived)
-	p.cmd.pitch = 0.6
+	check(dived > cruise * 1.3 and p.velocity.y < -8.0, "C dives for speed (%.1f m/s)" % dived)
+	p.cmd.descend = false
+	p.cmd.jump = true
 	var low := p.global_position.y
 	await frames(60)
-	check(p.flight.is_gliding and p.global_position.y > low + 4.0, "looking up pulls up and climbs on that speed (%.1f m)" % (p.global_position.y - low))
+	check(p.flight.is_gliding and p.global_position.y > low + 4.0, "Space pulls up and climbs on that speed (%.1f m)" % (p.global_position.y - low))
 	await frames(240)
 	var slow := Vector2(p.velocity.x, p.velocity.z).length()
 	check(slow < cruise * 0.8 and p.velocity.y < 0.0, "the climb runs out as the speed does")
 	p.cmd.move = Vector2.ZERO
-	p.cmd.pitch = 0.0
 	p.cmd.jump = false
+
+
+## Folds `p`'s wings mid-air the way a player does: two quick taps of
+## jump (`Actor.glide_fold_tap`), then jump let go.
+func fold_wings(p: Actor) -> void:
+	for tap in 2:
+		p.cmd.jump = true
+		p.cmd.jump_pressed = true
+		await frames(1)
+		p.cmd.jump_pressed = false
+		p.cmd.jump = false
+		await frames(3)
 
 
 func _lowest_point(node: Node3D) -> float:

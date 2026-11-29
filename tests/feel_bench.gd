@@ -299,12 +299,16 @@ static func climb(a: Actor, limit: float, step: Callable, stop := INF) -> Vector
 			# Launch and glide straight on (a turn costs speed). At the top of
 			# each rise, pulse, or boost upward (Shift + S) when a pulse is not
 			# ready, whenever the heat allows.
-			a.cmd.jump = true
+			# Space spreads the wings and is let go once they are out (held
+			# on, it would pull up).
+			a.cmd.jump = not f.is_gliding
 			a.cmd.move = Vector2.ZERO
 			a.cmd.sprint_pressed = false
 			var air := f.is_gliding or (f.launched and a.velocity.y < 0.0)
 			var falling := air and a.velocity.y <= 0.0 and i % 2 == 0
-			if not f.launched or (falling and f.heat + f.pulse_heat <= f.max_heat):
+			# (A press of jump in a glide only pulses on wings that have one:
+			# two quick ones fold the wings.)
+			if not f.launched or (falling and f.pulse_velocity > 0.0 and f.heat + f.pulse_heat <= f.max_heat):
 				a.cmd.jump_pressed = i % 2 == 0
 			elif falling and f.glide_boost_climb > 0.0 and f.heat + f.glide_boost_heat <= f.max_heat:
 				a.cmd.move = Vector2(0, -1)
