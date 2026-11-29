@@ -163,7 +163,16 @@ static func run(t: Node) -> void:
 	var b_before := b.health.health
 	b.global_position = a.global_position + Vector3(2.5, 0, 0)
 	await t.frames(3)
-	p.cmd.aim_dir = (a.global_position + Vector3(0, 1.0, 0) - p.get_eye_position()).normalized()
+	# At the middle of its trunk as drawn (`HitBody`), whatever kind of body
+	# the raid made it.
+	var trunk := Vector3.ZERO
+	var parts := 0
+	for zone: Array in HitBody.zones(a):
+		if zone[0] == "body":
+			trunk += (zone[1] as Vector3) + (zone[2] as Vector3)
+			parts += 2
+	trunk = trunk / parts if parts > 0 else a.global_position + Vector3(0, 1.0, 0)
+	p.cmd.aim_dir = (trunk - p.get_eye_position()).normalized()
 	p.cmd.primary = true
 	await t.frames(2)
 	p.cmd.primary = false
