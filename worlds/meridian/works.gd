@@ -223,7 +223,7 @@ func box(size: Vector3, xf: Transform3D, mat: Variant, fine := false) -> void:
 
 func cyl(r_top: float, r_bottom: float, h: float, xf: Transform3D, mat: Variant, sides := 16, fine := false) -> void:
 	if solid != null:
-		solid.call("cyl", r_top, r_bottom, h, xf)
+		solid.call("cyl", r_top, r_bottom, h, xf, sides)
 	if not drawn:
 		return
 	var mesh := CylinderMesh.new()
