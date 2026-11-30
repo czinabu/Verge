@@ -4,6 +4,9 @@ extends Node
 ## show, so it goes straight in.
 
 const GAME_SCENE := "res://scenes/main.tscn"
+## The flare the start screen leaves on, kept under the window's root across
+## the change of scene until the game lifts it.
+const OPENING_CURTAIN := "OpeningCurtain"
 const GameSettings := preload("res://core/settings/game_settings.gd")
 
 var backdrop: TitleBackdrop
@@ -51,4 +54,16 @@ func _go() -> void:
 	Updater.changed.disconnect(_show_update)
 	backdrop.jump()
 	await screen.leave()
+	# The flare stays up over the change of scene: a frame between the two
+	# scenes has nothing to draw but the grey clear colour, and the game
+	# lifts it only once your view stands (`Main._lift_opening`).
+	var curtain := CanvasLayer.new()
+	curtain.name = OPENING_CURTAIN
+	curtain.layer = 128
+	var flare := ColorRect.new()
+	flare.color = screen.leave_color
+	flare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flare.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	curtain.add_child(flare)
+	get_tree().root.add_child(curtain)
 	get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
