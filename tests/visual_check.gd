@@ -1416,6 +1416,7 @@ func _technique_sheet(out_dir: String, id: String) -> void:
 	_armed(raid)
 	for bot in raid.bots:
 		bot.queue_free()
+	raid.bots.clear()
 	var player := raid.player
 	await _settle(10)
 	# Out of any safe zone's rules first, or the switch is refused.
