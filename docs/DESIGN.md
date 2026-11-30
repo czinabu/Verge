@@ -2936,6 +2936,64 @@ effect and a counter.
 
 ## 5. Flight
 
+### Hero flight (Caleb's call, the hero pass: the target, being built)
+
+Every rig flies like a hero, and you pick the one whose feel you like
+(Caleb's call, replacing the balance pass's "one job, one weakness" below
+as the target; build toward this, rig by rig, and rewrite the rest of this
+section as each one lands). The heroes are the feel to aim for, never
+something to copy:
+
+- **Jetpack: a bounty hunter in armor** (think Din Djarin, Boba or Jango
+  Fett). A planted, upright hover under a big rocket flame; the cruise
+  leans forward behind the pack.
+- **Jet boots: a suit flier** (think Iron Man or Star-Lord). Thrust from
+  the feet, a hover with the arms held out to balance, and a flat, fast
+  cruise with the arms back, banking into turns; near the ground the
+  cruise becomes the skate.
+- **Wings: a winged soldier** (think the Falcon). A hover held by hard
+  back-flaps while you look down, and a sweeping, banking soar.
+
+The same verbs on every rig: hold aim in the air to hover, hold Shift in
+the air to cruise, and fire the rig's special on its own key. One shared
+flight model under all three, so polish on how flight feels lands on every
+rig at once. The rigs lean, they never lack: each is within about 10 to
+20% of the others on any number, and none is unable to hover, cruise or
+climb. The one hard difference kept from the balance pass is how loud and
+how visible each is, which costs nothing in feel and keeps a fight
+readable.
+
+| Mk1 target | Jetpack | Boots | Wings |
+|---|---|---|---|
+| Lean | Steadiest: longest hover, highest ceiling, best aim | Quickest: sharpest turns and starts, best indoors | Fastest: quickest cruise and dives |
+| Hover (held aim) | 8 s a bar, +10% spread | 7 s, +10% spread | 6.5 s (wing-flaps), +20% spread |
+| Climb, ceiling | 8 m/s to 40 m | 7.5 m/s to 36 m | 7 m/s to 34 m |
+| Cruise (held Shift) | 16 m/s, about 45 s a bar | 18 m/s, about 45 s (the skate near the ground) | 20 m/s, about 45 s, dives to 28 |
+| Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | hover only, no cruise |
+| Noise and glow (hard rule) | loud, bright: heard 60 m off | quiet, dim: heard 12 m off | rush of air, wing trails: heard 30 m off, seen far |
+| Thermal and scan range | 120 m | 30 m | 80 m |
+
+Every rig runs on the same 100 heat bar, cooling on the ground in about
+4 s, and keeps its dash. Mk2 and Mk3 still add about 15% to the rig's lean
+only (`ItemDB.RIG_STRENGTH`), and the tier shows most in the special.
+
+**Specials (Caleb's call: one each, themed to the rig).** Each fires from
+the rig's own key (which key is still to be picked), on a cooldown, with
+a counter, and grows by tier (Mk1 basic, Mk3 the flashy version):
+
+| Rig | Special | Mk1 | Counter |
+|---|---|---|---|
+| Jetpack | Rocket swarm: a burst of small homing rockets from the pack at what you aim at | 6 rockets, 25 s cooldown; Mk3 10 and a quicker lock | a lock warning on the target's visor; cover breaks the lock |
+| Boots | Palm blast: a short burst from the palms that knocks back whoever is in front | 8 m cone, light damage, 15 s; Mk3 wider and staggers | a visible windup; a blade parry or a dodge beats it |
+| Wings | Scout drone: a small drone flies out along the aim and marks enemies for the squad | 60 m out, marks for 8 s, 30 s; Mk3 further and longer | it can be shot down; marks show only to the owner's squad |
+
+Build order: the shared hover and cruise, then the boots (the furthest from
+their hero), then the wings, then the jetpack; each rig's special lands
+with it. Open for Caleb: the exact numbers after playtests, and the
+special's key.
+
+### The balance pass (today's rigs, being replaced by the hero pass)
+
 Each rig has one clear job and one clear weakness (Caleb's balance pass,
 which replaced the earlier aerial rig proposal and its shared cruise speed).
 Tune against the table below; the numbers live in `ItemDB` as
