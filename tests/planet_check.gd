@@ -69,6 +69,28 @@ func _planet(type: PlanetType) -> void:
 		air.global_position = eye + Vector3(0, 6, 0)
 	await _shoot(type.id + "_ground")
 
+	# Its scanned rocks close up, in its own ground (a few laid in front).
+	if type.props.any(func(e: Dictionary) -> bool: return PlanetProps.SCANS.has(e["kind"])):
+		var fwd := Vector3(sin(look), 0, cos(look))
+		var side := Vector3(cos(look), 0, -sin(look))
+		var laid: Array[Node] = []
+		for v in PlanetProps.VARIANTS:
+			var kind := "boulder" if v < 2 else "slab"
+			var rock := MeshInstance3D.new()
+			rock.mesh = PlanetProps.mesh(kind, v, type)
+			if PlanetProps._scanned(kind, v):
+				rock.material_override = Planet.scan_material(type, PlanetProps.SCANS[kind][v])
+			var at := spot + fwd * (6.0 + v * 2.5) + side * (v - 1.5) * 2.6
+			at.y = terrain.height_at(at.x, at.z) - 0.2
+			rock.transform = Transform3D(Basis(Vector3.UP, v * 1.3).scaled(Vector3.ONE * (2.4 - v * 0.2)), at)
+			map.add_child(rock)
+			laid.append(rock)
+		cam.rotation = Vector3(deg_to_rad(-12.0), look + PI, 0)
+		await _shoot(type.id + "_rocks")
+		for rock in laid:
+			rock.queue_free()
+		cam.rotation = Vector3(deg_to_rad(4.0), look + PI, 0)
+
 	# Its great body, where it has one, over the ground.
 	if type.sky.has("body1_dir"):
 		var to_body: Vector3 = (type.sky["body1_dir"] as Vector3).normalized()

@@ -136,6 +136,13 @@ void sky() {
 				lanes *= 1.0 - 0.85 * smoothstep(0.62, 0.64, k) * smoothstep(0.69, 0.67, k);
 				ring_a = clamp(lanes, 0.0, 1.0) * 0.85;
 				ring_c = body1_ring_color * (0.35 + 0.75 * max(dot(sun, axis) * sign(dot(d, axis)) * 0.5 + 0.6, 0.0));
+				if (body1_cracks > 0.0) {
+					// The pieces stand dark against the sky, a few still burning.
+					vec3 rp2 = d * t_ring - bc;
+					float glint = smoothstep(0.8, 0.9, texture(cloud_noise, rp2.xz * 40.0 / r).r);
+					ring_c = mix(body1_ring_color * 0.25, body1_crack_color * 1.6, glint);
+					ring_a = clamp(lanes, 0.0, 1.0) * 0.95;
+				}
 			}
 		}
 		// Where the ray meets the sphere (unit distance to its centre).
@@ -143,33 +150,39 @@ void sky() {
 		float disc2 = b * b - (1.0 - r * r);
 		float t_sphere = disc2 > 0.0 ? b - sqrt(disc2) : 1e6;
 		vec4 p = body(d, body1_dir, body1_size, body1_color, body1_band, body1_bands, body1_glow, sun);
-		if (body1_cracks > 0.0 && p.a > 0.5) {
-			// Where on the sphere this ray lands, as a direction from its middle.
+		if (body1_cracks > 0.0 && p.a > 0.001) {
+			// Where on the sphere this ray lands (or, just off its edge, the
+			// edge), as a direction from its middle.
 			vec3 tx = frame_x(bc);
 			vec3 ty = cross(bc, tx);
 			vec2 q = vec2(dot(d, tx), dot(d, ty)) / r;
-			float z = sqrt(max(1.0 - dot(q, q), 0.0));
-			vec3 sp = tx * q.x + ty * q.y + bc * z;
-			vec2 uv = vec2(atan(sp.x, sp.z), sp.y * 1.6) * body1_cracks * 0.05;
-			float n1 = texture(cloud_noise, uv + 0.13).r;
-			float n2 = texture(cloud_noise, uv * 2.7 + 0.71).r;
-			float n3 = texture(cloud_noise, uv * 0.45 + 0.37).r;
-			// A few great rifts and finer cracks off them, wider where it is torn most.
-			float rift = 1.0 - smoothstep(0.0, 0.012 + 0.02 * n3, abs(n1 - 0.5));
-			float fine = (1.0 - smoothstep(0.0, 0.008, abs(n2 - 0.5))) * smoothstep(0.45, 0.7, n3);
-			float crack = max(rift, fine * 0.6);
-			// Plates of the crust, some sunk darker.
-			p.rgb *= mix(0.6, 1.05, smoothstep(0.35, 0.6, n2 * 0.5 + n3 * 0.5));
+			float qq = dot(q, q);
+			vec2 qe = qq < 1.0 ? q : q / sqrt(qq);
+			float z = sqrt(max(1.0 - dot(qe, qe), 0.0));
+			vec3 sp = tx * qe.x + ty * qe.y + bc * z;
+			// Noise laid over the sphere from two sides, so it has no seam or pole.
+			float k = body1_cracks * 0.12;
+			float wx = abs(dot(sp, tx));
+			float n1 = mix(texture(cloud_noise, sp.yz * k + 0.13).r, texture(cloud_noise, sp.xy * k + 0.53).r, smoothstep(0.3, 0.7, 1.0 - wx));
+			float n2 = mix(texture(cloud_noise, sp.yz * k * 2.7 + 0.71).r, texture(cloud_noise, sp.xy * k * 2.7 + 0.29).r, smoothstep(0.3, 0.7, 1.0 - wx));
+			float n3 = texture(cloud_noise, sp.xy * k * 0.45 + 0.37).r;
 			// A bite blown out of its upper limb: open sky where the body was,
-			// edged with its burning inside.
+			// its halo gone with it, edged with its burning inside.
 			vec3 bite_at = normalize(tx * 0.62 + ty * 0.55 + bc * 0.4);
 			float bite = dot(sp, bite_at) - 0.72 + (n2 - 0.5) * 0.12 + (n1 - 0.5) * 0.08;
 			if (bite > 0.0) {
 				p.a = 0.0;
+			} else if (qq < 1.0) {
+				// A few great rifts and finer cracks off them, wider where it is torn most.
+				float rift = 1.0 - smoothstep(0.0, 0.012 + 0.02 * n3, abs(n1 - 0.5));
+				float fine = (1.0 - smoothstep(0.0, 0.008, abs(n2 - 0.5))) * smoothstep(0.45, 0.7, n3);
+				float crack = max(rift, fine * 0.6);
+				// Plates of the crust, some sunk darker.
+				p.rgb *= mix(0.6, 1.05, smoothstep(0.35, 0.6, n2 * 0.5 + n3 * 0.5));
+				float rim_burn = 1.0 - smoothstep(0.0, 0.06, abs(bite));
+				// The seams glow on the night side too: the body burns inside.
+				p.rgb += body1_crack_color * (crack * (1.0 + 0.8 * n3) + rim_burn * 2.0);
 			}
-			float rim_burn = 1.0 - smoothstep(0.0, 0.06, abs(bite));
-			// The seams glow on the night side too: the body burns inside.
-			p.rgb += body1_crack_color * (crack * (1.0 + 0.8 * n3) + rim_burn * 2.0);
 		}
 		bool ring_front = t_ring < t_sphere;
 		if (!ring_front) {

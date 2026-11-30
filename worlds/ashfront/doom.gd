@@ -118,9 +118,16 @@ func _process(delta: float) -> void:
 	_step_booms(delta)
 
 
+## Where falls and bolts are sent for a while (a shot that wants one in
+## view sets it): a heading over the ground, or zero for anywhere.
+var toward := Vector3.ZERO
+
+
 ## A spot past the rim, `reach` from the middle, on the floor.
 func _far_spot() -> Vector3:
 	var angle := _rng.randf() * TAU
+	if toward != Vector3.ZERO:
+		angle = atan2(toward.z, toward.x) + _rng.randf_range(-0.15, 0.15)
 	var r := _rng.randf_range(reach.x, reach.y)
 	return Vector3(cos(angle) * r, floor_y, sin(angle) * r)
 

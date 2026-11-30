@@ -2,7 +2,8 @@ extends RefCounted
 ## `--ashfront-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --ashfront-only` shoots Ashfront's look from fixed
 ## spots: a gate looking in, the open field, the middle ring, the core's
-## edge and from high over a corner, to compare the dressing before and after.
+## edge and from high over a corner, to compare the dressing before and after,
+## and toward the shattered moon with the planet's doom going on ("doom").
 
 
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
@@ -57,6 +58,19 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, aim)
 		await v._settle(40)
 		await v._shot(out_dir.path_join("ashfront_%s.png" % view[0]))
+	# The planet's doom (`doom.gd`): toward the shattered moon from the
+	# middle, with a piece of it coming down and lightning in the cloud.
+	if only == "" or "doom" in only.split(","):
+		var doom := raid.map.get_node_or_null("Doom")
+		var eye := Vector3(80, ground.call(80.0, 150.0) + 2.0, 150)
+		var to_moon := Vector3(0.32, 0.25, -0.86).normalized()
+		camera.look_at_from_position(eye, eye + to_moon * 100.0)
+		if doom != null:
+			doom.set("toward", to_moon)
+			doom.call("_strike")
+			doom.call("_start_fall")
+		await v._settle(8)
+		await v._shot(out_dir.path_join("ashfront_doom.png"))
 	if only != "":
 		raid.queue_free()
 		return
