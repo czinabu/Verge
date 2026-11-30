@@ -352,7 +352,16 @@ date in the same PR.
   stands spread the new bodies' feet wide and bow the knees, so a gun held
   low and a blade out stand on the relaxed stand's legs
   (`ActorSkin.LEGS_FROM_STAND`); the blade's ready stance is the fighting
-  pose's stagger on top (`Locomotion.fight_*`). A swing plays the old
+  pose's stagger on top (`Locomotion.fight_*`). The fighting stance is never
+  still (Caleb: the stances looked stiff): at ready the shoulders sway and
+  the chest breathes (`ActionPose.stance_breath`, `stance_sway`, each body
+  on its own beat), half as much behind a guard and not at all through a
+  windup, swing or reel. A light's follow-through is held for
+  `ONE_HAND_RECOVER_HOLD` of the recovery, and once a cut is over the arm,
+  the shoulders and the blade in the fist settle back to the ready hold at
+  `settle_rate` rather than snapping to it (`_cut_hold`); a light cut turns
+  the shoulders further and steps in further (`step_light`), so the body
+  commits to it. Checks: `melee_stance_tests.gd`. A swing plays the old
   body's slash clip for its arms only: its legs are the relaxed stand's
   too, stepped by the footwork (the old clip's legs flared one out). Any
   knee `_sink` bends (the crouch, the fighting stance, a landing) bends
