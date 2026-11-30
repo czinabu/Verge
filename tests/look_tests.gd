@@ -656,7 +656,10 @@ static func _check_carry(t: Node, tag: String, player: Actor, skin: Node) -> voi
 			tag + "a carried gun runs with the plain run, not the run-and-shoot arms")
 	await t.frames(2)
 	var low: Vector3 = muzzle.call()
-	t.check(low.y < -0.1 and low.z < -0.6, tag + "at a low ready the muzzle points down ahead of the feet (%s)" % low)
+	# Carried across the chest (Caleb's pick): the muzzle down, ahead and
+	# across toward the off hip.
+	t.check(low.y < -0.1 and low.z < -0.4 and low.x < -0.3,
+			tag + "at a low ready the muzzle points down and across toward the off hip (%s)" % low)
 	t.check(skin.arm._support > 0.99, tag + "both hands stay on a carried rifle")
 
 	player.velocity = player.global_basis * Vector3(0, 0, -player.sprint_speed)
