@@ -302,7 +302,7 @@ static func pouch(root: Node3D, m: Kit, size: Vector3, at: Vector3, out: Vector3
 const DRAPE := 0.15
 
 
-static func torso(weight: String, style: Dictionary, build := "m") -> Node3D:
+static func torso(weight: String, style: Dictionary, build := "m", mags := true) -> Node3D:
 	var root := _root("FrameModel")
 	var m := Kit.new(style)
 	var b := Trunk.new(build, "Chest")
@@ -391,10 +391,10 @@ static func torso(weight: String, style: Dictionary, build := "m") -> Node3D:
 			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.034, 0.0, 0.0, 0.0, DRAPE), 0.004, m.strap, 10, 1)
 	# Magazine pouches across the front below the plate, each with its cell's
 	# lit gauge.
-	var mags := 2 if light else 3
+	var mag_count := (2 if light else 3) if mags else 0
 	var pf := 0.36 if heavy else 0.42
-	for i in mags:
-		var a := (i - (mags - 1) * 0.5) * 0.36
+	for i in mag_count:
+		var a := (i - (mag_count - 1) * 0.5) * 0.36
 		var at := b.at(pf, a, pg + pt + (0.004 if not heavy else 0.008))
 		pouch(root, m, Vector3(0.058, 0.09, 0.036), at, b.out(a), m.plate2 if heavy else m.fabric)
 		on(root, "Gauge", Vector3(0.022, 0.005, 0.004), m.dim, at + b.out(a) * 0.036 + Vector3(0, -0.012, 0), b.out(a), 0.001)
