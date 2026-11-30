@@ -1,4 +1,4 @@
-# Post-launch weapons and vehicles (candidates)
+# Post-launch weapons, vehicles, abilities and artifacts (candidates)
 
 A written list for later updates, not a build order. Nothing here is built, and
 none of it settles an open decision: Caleb picks what ships. Every entry is
@@ -105,6 +105,63 @@ Twin dual wield (the watch and arm already carry one handed items, dual is new).
 Needs a mechanic: water driving (Marsh Amphibian), tracked handling, ice grip
 exemption, a walker shield, seat-borne artillery, hover on aircraft. The first
 batch to ship should be the data-only ones.
+
+## Abilities and artifacts
+
+Today: three ability chips (`chip_barrier` Uncommon, `chip_blink` and
+`chip_pulse` Rare, all in `Ability`, effect picked by stats), six melee
+techniques that ride on weapons (counter stance, ground pound, guard hook,
+shadow step, trip, vault), and four artifacts, all Relic (Time Rewind, Phase
+Cloak, Overclock Core, Static Bloom). Gaps: no Common or Epic chip, no
+Relic chip, no chip that works with guns or flight, and artifacts have no
+tier below Relic, so there is no step up to them.
+
+### Ability chips
+
+| Name | Rarity | Role | Stat sketch | Fits |
+| --- | --- | --- | --- | --- |
+| Patch Burst | Common | Self heal, short | heal 20 over 3 s, cooldown 30 s, cancels if hit for over 30 | Any |
+| Dash Pad | Common | Short sprint burst | +40% speed 1.5 s, cooldown 12 s, stamina 15 | Tide, raiders |
+| Snap Shield | Uncommon | Frontal block, no stamina | 3 s, blocks 70% from the front only, cooldown 18 s; Barrier is 60% from all sides, 20 s | Legion |
+| Smoke Veil | Uncommon | Cover for a push or sign-out | smoke cloud 6 m for 8 s, cooldown 24 s, blocks bot senses | Frostline Wardens |
+| Grapple Line | Rare | Pull to a surface or pull a small target | range 25, pulls you at 20 m/s, cooldown 14 s; needs a hook point | Ashfront ruins, Rift |
+| Overwatch Ping | Rare | Squad intel, reveal on hit | marks anyone you shoot for 6 s for your squad, cooldown 20 s | Any |
+| Static Decoy | Rare | Body double that draws bot fire | 8 s, 120 health, cooldown 25 s | Any |
+| Gravity Well | Epic | Crowd control | 5 m pull for 2 s, 40 damage, cooldown 30 s; Shock Pulse is stagger only | Rift |
+| Phase Step Mk2 | Epic | Blink with a short invulnerable frame | 12 m range, cooldown 10 s, 0.2 s hit immunity, loud flash at both ends | Any |
+| Rally Beacon | Epic | Squad buff | 8 m aura for 10 s, +15% damage reduction and stamina regen, cooldown 45 s | Squads |
+| Second Wind | Relic | Once per life, survive a lethal hit | at 1 health, heal 40% and 1.5 s immunity; the chip burns out | Any |
+
+### Melee techniques (new `ability` values on weapons)
+
+| Name | Weapon fit | Effect |
+| --- | --- | --- |
+| Riposte | Cutlass, Arc Blade | Parry window opens a free counter heavy on a clean block |
+| Whirl | Glaive, Greatsword | Spin hit around you, 60 damage, long recovery |
+| Chain Pull | Chain Whip | Yank a target one step in, stagger 0.5 s |
+| Cold Snap | Frost Pick | Next hit slows 30% for 3 s |
+| Leap Strike | Strider-class weapons | Air-lunge extended with a slam on landing |
+
+### Artifacts
+
+Artifacts stay earned, never sold, one per outing. Proposal: add Rare and
+Epic artifacts as lesser versions, so Relic is a prize, not the only tier.
+
+| Name | Rarity | Role | Stat sketch | Fits |
+| --- | --- | --- | --- | --- |
+| Echo Lantern | Rare | Reveal | shows heat trails of anyone within 25 m for 8 s, cooldown 90 s | Marsh, Frostline |
+| Ember Seed | Rare | Self revive lite | at 0 health, return at 25% once per outing | Any |
+| Decoy Shell | Rare | Escape | cloak-like decoy for 4 s, you are visible, cooldown 120 s | Raiders |
+| Gale Core | Epic | Flight | refunds all rig heat once, plus a 4 s burst climb; Overclock is 10 s of no heat | Rift |
+| Tether Stone | Epic | Squad | links you to a squadmate for 15 s, shared damage 50% | Squads |
+| Dead Mans Signal | Epic | Last stand | on death, drops a loud beacon and your bag glows for 20 s so squad can recover it | Any |
+| Frost Core | Epic | Zone | freezes ground in 8 m for 10 s: slippery for enemies, 35% grip | Frostline |
+| Singularity Seed | Relic | Space control | collapses 10 m of space, pulling bodies in, then bursts 120 damage; rare boss drop | Rift |
+| World Lens | Relic | Total info | shows every actor within 60 m through walls for 5 s, cooldown 150 s | Any boss drop |
+| Warden Heart | Relic | Survival | 8 s of immunity to melee and 50% to bullets, cooldown 180 s | Frostline Heart Warden |
+
+Needs a mechanic: Second Wind (a death hook), Tether Stone (damage link),
+World Lens (wall reveal for all), Gravity Well (pull), Grapple Line (hook points).
 
 ## Suggested first release order
 
