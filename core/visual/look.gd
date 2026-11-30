@@ -459,9 +459,17 @@ const GUN_MOUNTS := {
 	# fitted, [along, up, irons]: on the pistol, where its own sights line
 	# up; on the long guns, behind and over the sight housing or scope (whose
 	# glass is not a real lens), with plain iron sights added along the top.
-	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.16, 1.13, true]},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.16, 1.12, true]},
-	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04]},
+	# "hold" names where the hands go when the outline would mislead
+	# `_measure_hold` (see `_measure_mounts`).
+	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.36, 1.1, true],
+			"hold": [0.25, 0.29, 0.48, 0.5, 0.52, -0.3],
+			"carry": Vector3(0.0, 0.12, 0.06)},
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.34, 1.1, true],
+			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
+			"carry": Vector3(0.0, 0.12, 0.06)},
+	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
+			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
+			"carry": Vector3(0.0, 0.05, 0.0)},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
 ## wins. The warm (wood and leather) parts of the pack's models become glowing
@@ -2567,6 +2575,11 @@ func weapon_model(weapon: Weapon) -> Node3D:
 		return null
 	var holder := Node3D.new()
 	holder.name = "Model"
+	# A hero gun held by its real grip sits further forward of the hand
+	# than a pack gun, so its low carry lifts it back into the view
+	# (`ActionPose.carry_point`).
+	if hero and GUN_MOUNTS.get(file, {}).has("carry"):
+		holder.set_meta("carry_lift", GUN_MOUNTS[file]["carry"])
 	holder.add_child(model)
 	_fit(model, path, length, false)
 	for entry: Array in ([] if hero else GUN_GLOW):
@@ -2773,6 +2786,19 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		var spot: Array = along.get(slot, [0.6, 0.4])
 		out[slot] = Vector3(mid_x, low.y + float(spot[1]) * height, high.z - float(spot[0]) * length)
 	_measure_hold(points, low, high, out)
+	# A hero gun's outline can fool the guard search (a thumbhole stock, holes
+	# in a muzzle brake), so it names its hold: [grip along, trigger along,
+	# up, fore along, fore up, rake], fractions from the back and the bottom,
+	# and how far the grip leans back (`_measure_hold`'s slope, metres of
+	# length a metre of height, negative as it leans back).
+	if along.has("hold"):
+		var hold: Array = along["hold"]
+		var at := func(a: float, u: float) -> Vector3:
+			return Vector3(mid_x, low.y + u * height, high.z - a * length)
+		out["hold"] = at.call(float(hold[0]), float(hold[2]))
+		out["hold_up"] = Vector3(0.0, 1.0, float(hold[5])).normalized()
+		out["trigger"] = at.call(float(hold[1]), float(hold[2]))
+		out["fore"] = at.call(float(hold[3]), float(hold[4]))
 	return out
 
 

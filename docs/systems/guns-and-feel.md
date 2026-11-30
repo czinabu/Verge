@@ -47,8 +47,14 @@ date in the same PR.
   is private; see its `README.md` and `tools/hero_models`). `Look.weapon_model` gives them
   no house finish, glowing kit, emitter ring or weathering, which would
   strip their maps. The DMR's model has its own scope and the Carbine its
-  own sight, so a fitted optic stands over them. Without the files each
-  falls back to its pack model. Check by eye with `--hero_models-only` and
+  own sight, so a fitted optic stands over them. Their outlines fool the
+  grip search (`Look._measure_hold`: thumbhole stocks, holes in a muzzle
+  brake), so each names its hold in `GUN_MOUNTS` ("hold"), and its eye
+  point with plain iron sights over the housing ("sight"). Held by a real
+  grip they sit further forward of the hand than a pack gun, so their low
+  carry is lifted back into the first-person view ("carry", added in
+  `ActionPose.carry_point`). Without the files each falls back to its pack
+  model. Check by eye with `--hero_models-only` and
   `--arsenal-only`.
 - Attachments are items tagged "attachment" plus their slot tag ("optic",
   "muzzle", "grip", "magazine"), each an optional loadout slot
