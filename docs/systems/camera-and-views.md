@@ -87,8 +87,9 @@ date in the same PR.
   drawn once from the base's floor through the plan table. Start's white
   flare stays up over the change of scene (`Start.OPENING_CURTAIN`, a layer
   under the window's root, which also hides the grey frame between the two
-  scenes) and `Main._lift_opening` clears it onto the base after
-  `opening_frames` drawn frames, over `arrival_fade`. Check with
+  scenes) and `Main._lift_opening` takes it away at the first process step
+  with the view placed, all at once: no held or faded frames (a playtest
+  read those as washed out). Check with
   `visual_check.tscn -- <dir> --first-frame-only` and `opening_view_tests.gd`.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every

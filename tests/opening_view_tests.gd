@@ -29,8 +29,8 @@ static func run(t: Node) -> void:
 	holder.queue_free()
 	await t.frames(2)
 
-	# The start screen's flare stays up over the change of scene and clears
-	# once the view stands.
+	# The start screen's flare stays up over the change of scene (the frame
+	# with no scene at all) and goes as soon as the view stands.
 	var curtain := CanvasLayer.new()
 	curtain.name = StartScript.OPENING_CURTAIN
 	var flare := ColorRect.new()
@@ -38,14 +38,9 @@ static func run(t: Node) -> void:
 	t.get_tree().root.add_child(curtain)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	t.add_child(main)
-	t.check(main._opening == curtain and flare.modulate.a == 1.0, "the game opens under the start screen's flare")
-	await t.frames(main.opening_frames)
-	t.check(is_instance_valid(curtain) and flare.modulate.a > 0.5, "held while the first frames are drawn")
-	var waited := 0
-	while is_instance_valid(curtain) and waited < 240:
-		await t.frames(1)
-		waited += 1
+	t.check(main._opening == curtain and is_instance_valid(curtain), "the game opens under the start screen's flare")
+	await t.frames(1)
 	t.check(not is_instance_valid(curtain) and main.controller != null and main.controller.camera.current,
-			"then it clears onto the base and is gone")
+			"which goes at the first step with the view placed, with no held or faded frames")
 	main.queue_free()
 	await t.frames(2)

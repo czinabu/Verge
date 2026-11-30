@@ -236,11 +236,8 @@ var quick_trip := 0.7
 var dress_wait := 6.0
 var _dress_waited := 0.0
 var _trip_work := Callable()
-## The start screen's flare while it clears onto the base (`_lift_opening`),
-## and how many frames your view is drawn under it first.
+## The start screen's flare until your view stands (`_lift_opening`).
 var _opening: CanvasLayer
-var _opening_frames := 0
-var opening_frames := 2
 ## Between places: the start screen's lane between worlds (`TitleBackdrop`,
 ## drawn in a world of its own into `_lane_view`), shown full-view through
 ## `_cover` (`GateLook.transit`, a flare in the destination's colour over
@@ -415,29 +412,22 @@ func _process(delta: float) -> void:
 		phone.notices_paused = _cover != null and _cover.color.a > 0.5
 	_tour_guide_tick(delta)
 	_keep_mirror_view()
-	_lift_opening(delta)
+	_lift_opening()
 
 
 ## The start screen's flare, left up over the change of scene
-## (`Start.OPENING_CURTAIN`), clears onto the base once your view has stood
-## for `opening_frames` drawn frames, over `arrival_fade` like an arrival.
-## A long frame (the first ones compile shaders) must not skip it.
-func _lift_opening(delta: float) -> void:
+## (`Start.OPENING_CURTAIN`), goes the moment your view stands: the first
+## process step with your camera placed, so the next frame drawn is the base
+## as it should look, with no fade over it (a playtest found a held flare
+## and a fade read as washed-out frames).
+func _lift_opening() -> void:
 	if _opening == null:
 		return
-	if not is_instance_valid(_opening):
-		_opening = null
+	if is_instance_valid(_opening) and (controller == null or not is_instance_valid(controller)):
 		return
-	if _opening_frames < opening_frames:
-		if controller != null and is_instance_valid(controller):
-			_opening_frames += 1
-		return
-	var step := minf(delta, 1.0 / 30.0)
-	var flare := _opening.get_child(0) as CanvasItem
-	flare.modulate.a = move_toward(flare.modulate.a, 0.0, step / maxf(arrival_fade, 0.01))
-	if flare.modulate.a <= 0.0:
+	if is_instance_valid(_opening):
 		_opening.queue_free()
-		_opening = null
+	_opening = null
 
 
 ## Between places the view is the lane between worlds, the start screen's
