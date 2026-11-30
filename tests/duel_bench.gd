@@ -97,7 +97,7 @@ const WORLD_TARGETS := {
 
 ## The rows a group fight (`--group`) runs, by world.
 const GROUP_TYPES := {
-	"ashfront": ["soldier_outer", "soldier_core"],
+	"ashfront": ["soldier_outer", "soldier_core", "heavy_outer", "runner_core"],
 	"frostline": ["feral_mouth", "feral_head", "warden_head"],
 	"marsh": ["stalker", "broodling"],
 	"dunes": ["grunt_outer", "grunt_core"],

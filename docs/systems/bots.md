@@ -196,7 +196,17 @@ date in the same PR.
   and only clash; for the same reason each swing
   against a blade is let go at a distance of its own (`strike_at`, a share
   of the reach rolled per swing; a gunner is struck as soon as it is in
-  reach).
+  reach). A bot learns its foe's habits (Caleb's ask): it keeps the
+  kinds of the foe's last `habit_memory` swings (`_foe_swings`, cleared on
+  a new contact), and the more of them are one kind, the more often it
+  reads that kind and parries it (`habit_share`, up to `habit_gain` on its
+  `guard_skill` and `parry_share`; kicks the same, where they are
+  answered). Blades waiting their turn on a person (`_wait_turn_melee`)
+  keep to a ring `wait_gap` past their measure, fanned across the
+  person's front `ring_spread` apart in the order they joined
+  (`_hold_ring`, the static `_ring`), never stacked behind one another or
+  out of sight behind the person. Checks: `melee_habit_tests.gd`,
+  `melee_group_tests.gd`.
   Check by eye and in numbers with `visual_check.tscn -- <dir>
   --melee-duel-only` (its `paths.csv` logs guards, charges, windups and
   each parry, block, feint, clash and hit) and `melee_bot_style_tests.gd`.
