@@ -1,6 +1,7 @@
 extends RefCounted
 ## `--gait-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --gait-only` shoots the legs: run, sprint, strafe, slide.
+## `-- <output_dir> --gait-only` shoots the legs: run, sprint, strafe, slide,
+## the crouch standing still and crouched walking ahead, aside and back.
 
 
 ## Contact sheets of the player's legs, side on and from the front, holding
@@ -29,6 +30,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["slide", Vector3(0, 0, -player.slide_speed), 1.0],
 		["crouch", Vector3.ZERO, -1.0],
 		["crouch_walk", Vector3(0, 0, -player.crouch_speed), -1.0],
+		["crouch_strafe", Vector3(-player.crouch_speed, 0, 0), -1.0],
+		["crouch_back", Vector3(0, 0, player.crouch_speed), -1.0],
 	]
 	for view: String in ["side", "front"]:
 		var sheet := Image.create(6 * 320, moves.size() * 360, false, Image.FORMAT_RGBA8)

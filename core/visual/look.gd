@@ -80,7 +80,9 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"hit_chest": "Hit_Chest", "hit_head": "Hit_Head", "hit_stomach": "Hit_Stomach",
 	"hit_left": "Hit_Shoulder_L", "hit_right": "Hit_Shoulder_R",
 	"heal": "Bandage", "pickup_high": "PickUp_Table", "pickup_low": "PickUp_Kneeling",
-	"pickup_crate": "Chest_Open"}
+	"pickup_crate": "Chest_Open", "sprint": "Sprint", "crouch_idle": "Crouch_Idle",
+	"crouch_fwd": "Crouch_Fwd", "crouch_back": "Crouch_Bwd", "crouch_left": "Crouch_Left",
+	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
 const HUMAN_FEET := ["Foot.L", "Foot.R"]

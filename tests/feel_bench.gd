@@ -168,7 +168,13 @@ func _fly(rig: String) -> void:
 			await _ticks(60, "cruise")
 			f.heat = 0.0
 			f.overheated = false
+			# A boost starts on a press of Shift with aim let go (aim or the
+			# trigger ends it, `Actor._wants_boost`).
+			a.cmd.secondary = false
 			a.cmd.sprint = true
+			a.cmd.sprint_pressed = true
+			await _ticks(1, "!boost")
+			a.cmd.sprint_pressed = false
 			var boost := await _until(func() -> bool: return _flat_speed() > f.boost_speed * 0.95, 300, "boost")
 			a.cmd.sprint = false
 			var ease := await _until(func() -> bool: return _flat_speed() < f.fly_speed * 1.05, 300, "end boost")
@@ -244,8 +250,19 @@ func _fly(rig: String) -> void:
 		await _ticks(20, "sink")
 		a.cmd.descend = false
 		await _ticks(20, "hold height")
+		# A kick sideways from a standstill: how hard it throws you.
+		f.charges = f.max_charges
+		await _until(func() -> bool: return _flat_speed() < 0.3, 120, "stop dead")
+		a.cmd.move = Vector2(1, 0)
+		await _press_jump()
+		var thrown := 0.0
+		for i in 10:
+			await _ticks(1, "!kick sideways")
+			thrown = maxf(thrown, _flat_speed())
+		a.cmd.move = Vector2.ZERO
 		a.cmd.jump = false
-		notes.append("skims in %.2f s, stops in %.2f s over %.1f m, cuts sideways in %.2f s, a kick lifts %.1f m" % [up, stop, stop_dist, cut, kick])
+		notes.append("skims in %.2f s, stops in %.2f s over %.1f m, cuts sideways in %.2f s, a kick lifts %.1f m, a kick sideways throws you at %.1f m/s"
+				% [up, stop, stop_dist, cut, kick, thrown])
 	print("%s: %s. Hardest jolts (m/s²): %s" % [f.display_name, ", ".join(notes), _hardest()])
 
 

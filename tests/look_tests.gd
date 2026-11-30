@@ -476,8 +476,8 @@ static func _check_detail(t: Node, tag: String, player: Actor, skin: Node) -> vo
 	t.check(skin.detail_step() == skin.offscreen_step and not skin.framed_by(camera),
 			tag + "out of frame, every %d" % skin.offscreen_step)
 	camera.look_at_from_position(body + Vector3(0, 0, 5), body + Vector3(0, 0, 10))
-	t.check(skin.detail_step() == skin.detail_steps[0],
-			tag + "out of frame close by, where its shadow shows, every %d" % skin.detail_steps[0])
+	t.check(skin.detail_step() == skin.offscreen_near_step and skin.offscreen_near_step < skin.offscreen_step,
+			tag + "out of frame close by, where its shadow shows, every %d" % skin.offscreen_near_step)
 	camera.look_at_from_position(body + Vector3(0, 0, mid), body + Vector3(0, 0, mid * 2.0))
 	skin._detail_wait = 0
 	skin._process(1.0 / 60.0)
@@ -492,6 +492,18 @@ static func _check_detail(t: Node, tag: String, player: Actor, skin: Node) -> vo
 	t.check(skin._detail_wait == int(skin.get_instance_id() % skin._detail_every),
 			tag + "and its next poses spread out from others brought in on the same turn")
 	t.check(not skin.arm.is_processing(), tag + "the arm is placed only with the body's poses")
+	# Far poses share a budget a frame: one due over it waits, but never
+	# past twice its step.
+	var budget: int = skin.far_poses_per_frame
+	skin.far_poses_per_frame = 0
+	skin.set("_budget_frame", -1)
+	skin._detail_wait = skin._detail_every - 1
+	skin._process(1.0 / 60.0)
+	t.check(skin._detail_wait == skin._detail_every, tag + "a far body due over the frame's pose budget waits")
+	skin._detail_wait = skin._detail_every * 2 - 1
+	skin._process(1.0 / 60.0)
+	t.check(skin._detail_wait < skin._detail_every, tag + "but never past twice its step")
+	skin.far_poses_per_frame = budget
 	var worn: Array[Node] = []
 	if skin._helmet != null:
 		worn.append(skin._helmet)
