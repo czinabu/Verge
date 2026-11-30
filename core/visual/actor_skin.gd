@@ -76,6 +76,9 @@ var cut_blend := 0.15
 ## the part of the rise clip played: where the lying starts to move and where
 ## the stand is reached.
 var knock_fall_time := 0.6
+## The most a dying body turns to fall away from the shot (`_death_fall`).
+var death_turn_most := deg_to_rad(75.0)
+var _death_key := ""
 var knock_rise_time := 0.7
 var knock_depth := 1.0
 var knock_rise_from := 0.15
@@ -795,7 +798,7 @@ func _ready() -> void:
 			var found := _find_animation(def["anims"][key])
 			if found != "":
 				_anims[key] = found
-				if key not in ["death", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"] \
+				if key not in ["death", "death_forward", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"] \
 						and not key.begins_with("hit_") and not key.begins_with("pickup_") and not key.begins_with("jump_"):
 					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
 		# Sized in the relaxed stand: an idle that bends the knees or
@@ -944,6 +947,32 @@ func _find_animation(wanted: String) -> String:
 		if short == wanted:
 			return anim_name
 	return ""
+
+
+## Dead: the body falls the way the killing hit pushed it, read once from
+## its mark (`Actor.hit_mark`, which the authority leaves on the killing
+## hit and sends in the state, so every view drops it the same way). Shot
+## from the front half it falls back ("death"), from behind forward
+## ("death_forward", where the body has one), and the whole body turns, by
+## up to `death_turn_most` radians, so it goes down away from the shot
+## (`Locomotion.death_turn`). A death with no place (`Actor.HIT_NONE`)
+## falls back, unturned.
+func _death_fall() -> void:
+	if _death_key == "":
+		_death_key = "death"
+		var turn := 0.0
+		if Actor.hit_zone(actor.hit_mark) != Actor.HIT_NONE and _anims.has("death"):
+			var way := wrapf(Actor.hit_way(actor.hit_mark), -PI, PI)
+			# A shot square from the side (the mark's steps land on it
+			# exactly) still falls back, turned.
+			if absf(way) > PI * 0.5 + 0.01 and _anims.has("death_forward"):
+				_death_key = "death_forward"
+				way = wrapf(way + PI, -PI, PI)
+			# Turned to face the shot (`hit_way` counts toward the right,
+			# a turn toward the left): the back clip then falls away from it.
+			turn = clampf(-way, -death_turn_most, death_turn_most)
+		locomotion.death_turn = turn
+	_play(_death_key)
 
 
 ## Knocked off the feet (`Actor.knock_down`). A body with its own clips
@@ -1230,8 +1259,10 @@ func _update(delta: float) -> void:
 	locomotion.crouch_legs = false
 	ActionPose.of(actor).carry_wanted = false
 	if actor.is_dead:
-		_play("death")
+		_death_fall()
 		return
+	_death_key = ""
+	locomotion.death_turn = 0.0
 	if actor.knocked_left > 0.0 and _anims.has("death"):
 		_show_knocked_down()
 		return

@@ -19,6 +19,7 @@ const GEAR_SHADER := preload("res://assets/shaders/gear.gdshader")
 const MELEE_SHADER := preload("res://assets/shaders/melee.gdshader")
 const ActorSkin := preload("res://core/visual/actor_skin.gd")
 const Human := preload("res://core/visual/human.gd")
+const SuitShape := preload("res://core/visual/suit_shape.gd")
 const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
 const EDGE_INK_SHADER := preload("res://assets/shaders/edge_ink.gdshader")
 const SKYLINE_SHADER := preload("res://assets/shaders/skyline.gdshader")
@@ -28,6 +29,7 @@ const LAVA_SHADER := preload("res://assets/shaders/lava.gdshader")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const GateLook := preload("res://core/visual/gate_look.gd")
+const PortalVeil := preload("res://core/visual/portal_veil.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
@@ -82,7 +84,7 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"heal": "Bandage", "pickup_high": "PickUp_Table", "pickup_low": "PickUp_Kneeling",
 	"pickup_crate": "Chest_Open", "sprint": "Sprint", "crouch_idle": "Crouch_Idle",
 	"crouch_fwd": "Crouch_Fwd", "crouch_back": "Crouch_Bwd", "crouch_left": "Crouch_Left",
-	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land"}
+	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land", "death_forward": "Death02"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
 const HUMAN_FEET := ["Foot.L", "Foot.R"]
@@ -426,13 +428,27 @@ const DEFAULT_SKIN := "raider"
 const GUN_MODELS := [
 	["hand_cannon", "Pistol_1.glb", 0.32],
 	["machine_pistol", "SMG_2.glb", 0.34],
-	["sidearm", "Pistol_1.glb", 0.24],
+	["sidearm", "Hero_Pistol.glb", 0.24],
 	["smg", "SMG_1.glb"],
-	["marksman", "Sniper_2.glb"],
+	["marksman", "Hero_Marksman.glb", 0.95],
 	["shotgun", "AR_6.glb"],
 	["starter", "AR_5.glb"],
-	["rifle", "AR_2.glb"],
+	["rifle", "Hero_Rifle.glb", 0.8],
 ]
+## Hero guns: bought-in models with their own painted, worn PBR materials,
+## kept in `HERO` (built there by `tools/hero_models`). Their license lets
+## them ship inside the game but not be handed out as loose files, so they
+## are committed only while the repository is private
+## (`assets/hero/README.md`); without them each falls back to its pack
+## model and length here. A hero gun keeps its own materials: no house
+## finish, no glowing kit, no emitter ring and no weathering on top, which
+## would strip its maps.
+const HERO := "res://assets/hero/"
+const HERO_GUNS := {
+	"Hero_Pistol.glb": ["Pistol_1.glb", 0.24],
+	"Hero_Marksman.glb": ["Sniper_2.glb", 0.72],
+	"Hero_Rifle.glb": ["AR_2.glb", 0.72],
+}
 const DEFAULT_GUN := "AR_3.glb"
 ## Where attachments sit on each gun model. The optic sits on top of the gun
 ## and the muzzle device on the end of the barrel, both found from the mesh;
@@ -445,6 +461,24 @@ const GUN_MOUNTS := {
 	"Sniper_2.glb": {"optic": 0.5, "grip": [0.72, 0.4], "magazine": [0.45, 0.32]},
 	"AR_6.glb": {"optic": 0.45, "grip": [0.8, 0.35], "magazine": [0.4, 0.3]},
 	"AR_3.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.55, 0.45]},
+	# A hero gun's "sight" is where the eye goes when aiming with nothing
+	# fitted, [along, up, irons]: on the pistol, where its own sights line
+	# up; on the Carbine, through its own sight window ("bore", see
+	# `_clear_sight`) with a lit dot this share of its length ahead [4th];
+	# on the DMR, plain iron sights (its scope's glass is not a real lens),
+	# the rear sight standing on the front of the scope.
+	# "hold" names where the hands go when the outline would mislead
+	# `_measure_hold` (see `_measure_mounts`).
+	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
+			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
+			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
+			"carry": Vector3(0.0, 0.08, -0.04)},
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.64, 1.06, true],
+			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
+			"carry": Vector3(0.0, 0.08, -0.04)},
+	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
+			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
+			"carry": Vector3(0.0, 0.05, 0.0)},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
 ## wins. The warm (wood and leather) parts of the pack's models become glowing
@@ -593,6 +627,8 @@ var _folded := {}
 var _prop_sizes := {}
 ## Gun model file -> attachment slot -> mount point (see `mount_attachments`).
 var _gun_mounts := {}
+## Hero gun meshes with their sight bore cleared (`_clear_sight`), by mesh.
+var _bored := {}
 ## Map props are drawn out to this many metres for each metre of their size
 ## (`_limit_draw_distance`), never nearer than `draw_distance_min`; one that
 ## would reach `draw_distance_cap` is drawn as far as the camera sees.
@@ -617,6 +653,11 @@ var iron_sight_reach := 15.0
 var spread_dressing := false
 var dress_slice_ms := 12.0
 var _frame_began := 0
+## Nodes dressed at the end of their frame (`_dress_when_ready`) this frame.
+var _dressed_in_frame := 0
+## While spreading, how many may be dressed a frame: one shop's display
+## model is over a hundred nodes, and a few at once were a long frame.
+var dress_per_frame := 1
 ## The decoration nodes still being built (`dressing`, `dressed`), by id.
 var _dressing := {}
 
@@ -627,10 +668,50 @@ func _ready() -> void:
 	get_tree().process_frame.connect(_on_frame)
 	if enabled:
 		UiTheme.apply()
+		warm_people()
+
+
+## People's bodies and the hero models loaded on a thread, ahead of anyone being dressed: the
+## first person a place stands up otherwise loads each body file in the
+## frame it is dressed in, the longest frame of an arrival in a crowded
+## place. Kept here once loaded, so the first dressing finds them cached.
+var _warm: Array[Resource] = []
+var _warming: Array[String] = []
+
+
+func warm_people() -> void:
+	if not enabled or not _warming.is_empty() or not _warm.is_empty():
+		return
+	for build: String in Human.BUILDS:
+		var paths: Array[String] = [Human.rig_path(build)]
+		for part: String in SuitShape.PARTS:
+			paths.append(SuitShape.baked_path(build, part))
+		for path in paths:
+			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_warming.append(path)
+	# The hero models too (the guns, the Scrapper bike): each is 300 ms to a
+	# second of painted textures, which the first rack, hand or showroom that
+	# shows one otherwise loads in its frame.
+	var heroes: Array[String] = [HERO + "Enduro.glb"]  # `VehicleModel.ENDURO`
+	for file: String in HERO_GUNS:
+		heroes.append(HERO + file)
+	for path in heroes:
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			_warming.append(path)
+	while not _warming.is_empty():
+		await get_tree().process_frame
+		for path: String in _warming.duplicate():
+			var status := ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				_warm.append(ResourceLoader.load_threaded_get(path))
+				_warming.erase(path)
+			elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				_warming.erase(path)
 
 
 func _on_frame() -> void:
 	_frame_began = Time.get_ticks_usec()
+	_dressed_in_frame = 0
 
 
 ## Starts a map's decoration: the `Dressing` node its pieces go under,
@@ -666,6 +747,27 @@ func dressed(art: Node3D) -> void:
 		fit_draw_distance(art)
 
 
+## A place built a step a frame (`breathe`) counts as decoration still
+## being built until `built`, so the lane between worlds stays up over it.
+func building(place: Node) -> void:
+	_dressing[place.get_instance_id()] = true
+
+
+func built(place: Node) -> void:
+	_dressing.erase(place.get_instance_id())
+	# Its draw distances were set when it joined the world, nearly empty
+	# (`_limit_draw_distance`): what was built since gets its own now.
+	var map := place as Node3D
+	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
+		_draw_bases(map)
+		fit_draw_distance(map)
+
+
+## Whether `place` is still being built a step a frame (`building`).
+func is_building(place: Node) -> bool:
+	return place != null and _dressing.has(place.get_instance_id())
+
+
 ## True while some map's decoration is still being built.
 func is_dressing() -> bool:
 	for id: int in _dressing.keys():
@@ -679,10 +781,35 @@ func is_dressing() -> bool:
 ## slice, then it waits for the next frame. False if `art` went meanwhile
 ## (the map was freed), and the loop must stop.
 func breathe(art: Node) -> bool:
+	_report_slow("a build step", _since_breath)
 	if not spread_dressing or Time.get_ticks_usec() - _frame_began < int(dress_slice_ms * 1000.0):
+		_since_breath = Time.get_ticks_usec()
 		return is_instance_valid(art)
 	await get_tree().process_frame
+	_since_breath = Time.get_ticks_usec()
 	return is_instance_valid(art)
+
+
+## Benches (`tests/visual/trip.gd`) turn this on: a build step or an
+## end-of-frame dressing that runs longer than `slow_ms` in one go prints
+## what it was and where it was called from, so a long frame on another
+## computer names its cause.
+var report_slow := false
+var slow_ms := 40.0
+var _since_breath := 0
+
+
+func _report_slow(what: String, since: int) -> void:
+	# Only work within this frame: a step from an earlier one is not this.
+	if not report_slow or since <= 0 or since < _frame_began:
+		return
+	var ms := (Time.get_ticks_usec() - since) / 1000.0
+	if ms < slow_ms:
+		return
+	var where: Array = []
+	for frame: Dictionary in get_stack().slice(2, 6):
+		where.append("%s:%d %s" % [str(frame.get("source", "")).get_file(), int(frame.get("line", 0)), frame.get("function", "")])
+	print("  slow: %s %.0f ms, ending at %s" % [what, ms, " < ".join(where)])
 
 
 ## A dark backdrop with a warm glow low in the frame, for menu screens.
@@ -724,11 +851,22 @@ func _on_node_added(node: Node) -> void:
 
 
 ## Dresses a node once the frame it entered is done, if it is still there:
-## one freed in that frame cannot be handed to a typed argument.
+## one freed in that frame cannot be handed to a typed argument. While
+## spreading, it waits for a frame with room left in its slice.
 func _dress_when_ready(dress: Callable, id: int) -> void:
+	# A place built a slice at a time (`spread_dressing`) dresses its bodies,
+	# displays and props within the frame's slice too: a plaza's shop
+	# displays all dressed on its first frame were a long one.
+	while spread_dressing and (Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0)
+			or _dressed_in_frame >= dress_per_frame):
+		await get_tree().process_frame
+	_dressed_in_frame += 1
 	var node := instance_from_id(id)
 	if node != null:
+		var began := Time.get_ticks_usec()
 		dress.call(node)
+		if report_slow and (Time.get_ticks_usec() - began) / 1000.0 >= slow_ms:
+			print("  slow: dressing %s (%s) %.0f ms" % [node.name, dress.get_method(), (Time.get_ticks_usec() - began) / 1000.0])
 
 
 ## Map props are drawn only as far as their size lets anyone make them
@@ -2285,6 +2423,60 @@ func _keep(key: String, mat: Material) -> Material:
 
 
 ## A small light with no shadow, for lamps and fires.
+## The way through a portal out in the world (`PortalVeil`): `mode`
+## `PortalVeil.IN` opens the lane at `at` (a portal `size` metres across)
+## and brings it up to fill the view; `PortalVeil.OUT` starts with the view
+## filled by the lane and opens the world through it at `at`. `lane` is the
+## view between places' own texture, `tint` its light. Added under `parent`
+## (anything in the world the camera draws); frees itself once played.
+## Null when headless.
+func portal_veil(parent: Node, mode: int, at: Vector3, size: float, lane: Texture2D, tint: Color, time: float) -> Node3D:
+	if not enabled or parent == null or not parent.is_inside_tree():
+		return null
+	var veil: Node3D = PortalVeil.new()
+	veil.name = "PortalVeil"
+	veil.size = size
+	veil.setup(mode, at, lane, tint, time)
+	parent.add_child(veil)
+	return veil
+
+
+## The way through a portal's surface `sheet` (a quad facing +Z; meta
+## "oval" for an upright oval): it turns into the lane as the camera is
+## carried through it (`PortalVeil.THROUGH`). Null when headless.
+func portal_through(parent: Node, sheet: MeshInstance3D, lane: Texture2D, tint: Color, time: float) -> Node3D:
+	if not enabled or parent == null or not parent.is_inside_tree() or sheet == null or not sheet.is_inside_tree():
+		return null
+	var quad := sheet.mesh as QuadMesh
+	if quad == null:
+		return null
+	var veil: Node3D = PortalVeil.new()
+	veil.name = "PortalVeil"
+	veil.setup_through(sheet.global_transform, quad.size * Vector2(sheet.global_basis.x.length(), sheet.global_basis.y.length()),
+			bool(sheet.get_meta("oval", false)), lane, tint, time)
+	parent.add_child(veil)
+	return veil
+
+
+## A portal you walk through, standing: an upright oval `size` metres of
+## moving light in `tint` with a lit rim, facing +Z
+## (`portal_surface.gdshader`), the one the way through starts from.
+func portal_surface(size: Vector2, tint: Color) -> MeshInstance3D:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/portal_surface.gdshader")
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("oval", true)
+	var quad := QuadMesh.new()
+	quad.size = size
+	var sheet := MeshInstance3D.new()
+	sheet.name = "Surface"
+	sheet.mesh = quad
+	sheet.material_override = mat
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.set_meta("oval", true)
+	return sheet
+
+
 ## The view between places (`GateLook.transit`): the lane drawn from
 ## `lane`, and pointing its flare at a destination's planet.
 func gate_transit(lane: Texture2D) -> ShaderMaterial:
@@ -2325,6 +2517,69 @@ func gate_meter(size: Vector2, color: Color, slats: int) -> MeshInstance3D:
 ## A strip of gate trim that a pulse can run up (`GateLook.trim`).
 func gate_trim(strip: MeshInstance3D, color: Color, height: float) -> void:
 	GateLook.trim(strip, color, height)
+
+
+## Someone arriving in a safe zone: a column of light drops from high
+## overhead onto `at`'s spot, flares on the floor in a widening ring and
+## draws in to nothing, then frees itself. View only, no light cast;
+## `PlazaView` calls it for each newcomer. Null where `Look` is off.
+func arrival_beam(parent: Node3D, at: Vector3, color: Color, height := 70.0, time := 1.6) -> Node3D:
+	if not enabled or parent == null:
+		return null
+	var root := Node3D.new()
+	root.name = "ArrivalBeam"
+	parent.add_child(root)
+	root.global_position = at
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_fog = true
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.0)
+	var shaft := MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.2
+	tube.bottom_radius = 0.75
+	tube.height = height
+	tube.radial_segments = 16
+	tube.rings = 1
+	tube.cap_top = false
+	tube.cap_bottom = false
+	shaft.mesh = tube
+	shaft.material_override = mat
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# It falls: the column grows down from the sky to the floor.
+	shaft.position.y = height * 1.5
+	root.add_child(shaft)
+	var ring_mat := mat.duplicate() as StandardMaterial3D
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.55
+	torus.outer_radius = 0.7
+	torus.rings = 24
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.scale = Vector3(1.0, 0.1, 1.0)
+	ring.position.y = 0.05
+	ring.material_override = ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	var bright := Color(color.r, color.g, color.b, 0.85)
+	var gone := Color(color.r, color.g, color.b, 0.0)
+	var drop := time * 0.25
+	# Two steps: the fall, then the landing (the ring spreads, the column
+	# draws in and both fade).
+	var tween := root.create_tween()
+	tween.tween_property(shaft, "position:y", height * 0.5, drop).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(mat, "albedo_color", bright, drop * 0.6)
+	tween.tween_property(ring_mat, "albedo_color", bright, 0.06)
+	tween.tween_property(ring, "scale", Vector3(3.2, 0.1, 3.2), time - drop).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.parallel().tween_property(shaft, "scale", Vector3(0.05, 1.0, 0.05), time - drop).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(mat, "albedo_color", gone, time - drop).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(ring_mat, "albedo_color", gone, time - drop)
+	tween.tween_callback(root.queue_free)
+	return root
 
 
 func lamp(color: Color, energy: float, reach: float) -> OmniLight3D:
@@ -2417,6 +2672,14 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float) -> ShaderMaterial:
 
 
 # --- Dressing what the game spawns -----------------------------------------------
+
+## Dresses `actor` now rather than at the end of the frame it entered, so
+## whoever spawns a crowd can spread their bodies over frames
+## (`breathe` between them) instead of having them all built in one.
+func dress_actor_now(actor: Actor) -> void:
+	if enabled:
+		_dress_actor(actor)
+
 
 func _dress_actor(actor: Actor) -> void:
 	if not is_instance_valid(actor) or actor.has_node("Skin"):
@@ -2817,27 +3080,109 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			file = entry[1]
 			length = entry[2] if entry.size() > 2 else GUN_LENGTH
 			break
-	var model := _instance(WEAPONS + file)
+	var path := WEAPONS + file
+	var hero := false
+	if HERO_GUNS.has(file):
+		hero = ResourceLoader.exists(HERO + file)
+		if hero:
+			path = HERO + file
+		else:
+			length = HERO_GUNS[file][1]
+			file = HERO_GUNS[file][0]
+			path = WEAPONS + file
+	var model := _instance(path)
 	if model == null:
 		return null
 	var holder := Node3D.new()
 	holder.name = "Model"
+	# A hero gun held by its real grip sits further forward of the hand
+	# than a pack gun, so its low carry lifts it back into the view
+	# (`ActionPose.carry_point`).
+	if hero and GUN_MOUNTS.get(file, {}).has("carry"):
+		holder.set_meta("carry_lift", GUN_MOUNTS[file]["carry"])
 	holder.add_child(model)
-	_fit(model, WEAPONS + file, length, false)
-	for entry: Array in GUN_GLOW:
+	_fit(model, path, length, false)
+	for entry: Array in ([] if hero else GUN_GLOW):
 		if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, entry[0]):
 			var scrap := ItemDB.has_tag(weapon.item_id, "starter") and not ItemDB.has_tag(weapon.item_id, "sidearm")
 			_dress_gun(model, entry[1], scrap)
 			_energize(model, holder, entry[1])
 			_gun_kit(holder, model, weapon.item_id, entry[1], scrap)
 			break
-	_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+	if not hero:
+		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+	elif GUN_MOUNTS.get(file, {}).has("bore"):
+		_clear_sight(model, GUN_MOUNTS[file]["bore"])
 	# The packs point guns along +X. Hands hold them pointing along -Z.
 	holder.rotation.y = PI / 2.0
 	holder.position = Vector3(0, -0.1, -0.08)
 	holder.set_meta("gun_file", file)
 	holder.set_meta("gun_length", length)
 	return holder
+
+
+## A hero gun with a sight of its own to look through (`GUN_MOUNTS`
+## "bore": its axis from and to, and radius, in the model file's own
+## space): the parts inside the bore are taken out (the sight's inner
+## workings, which blocked the view) and its glass made clear. Each mesh is
+## cut once and shared.
+func _clear_sight(model: Node3D, bore: Array) -> void:
+	var from: Vector3 = bore[0]
+	var to: Vector3 = bore[1]
+	var radius: float = bore[2]
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		var mesh := mesh_node.mesh as ArrayMesh
+		if mesh == null:
+			continue
+		if not _bored.has(mesh):
+			_bored[mesh] = _cut_bore(mesh, from, to, radius)
+		mesh_node.mesh = _bored[mesh]
+
+
+func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		var mat := mesh.surface_get_material(i)
+		var glass := mat != null and mat.resource_name.to_lower().contains("glass")
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if not glass and not index.is_empty():
+			var kept := PackedInt32Array()
+			for t in range(0, index.size(), 3):
+				var mid := (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3.0
+				var on := Geometry3D.get_closest_point_to_segment(mid, from, to)
+				var inside := on.distance_to(mid) < radius and on != from and on != to
+				if not inside:
+					kept.append_array([index[t], index[t + 1], index[t + 2]])
+			arrays[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if glass and mat is StandardMaterial3D:
+			var clear := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			clear.albedo_color.a = 0.06
+			clear.metallic = 0.0
+			clear.roughness = 0.05
+			mat = clear
+		out.surface_set_material(i, mat)
+		out.surface_set_name(i, mesh.surface_get_name(i))
+	return out
+
+
+## A lit aiming dot inside a hero gun's own sight (`GUN_MOUNTS` "sight",
+## its fourth entry: how far ahead of the eye point, a share of the gun's
+## length), shown while no optic is fitted.
+func _sight_dot(visual: Node3D, shown: bool, at: Vector3) -> void:
+	var old := visual.get_node_or_null("SightDot")
+	if old != null:
+		old.free()
+	if not shown:
+		return
+	var dot := Weapon.make_part(Vector3(0.0016, 0.0016, 0.0008), at, Color(1.0, 0.25, 0.15), true)
+	dot.name = "SightDot"
+	dot.visibility_range_end = iron_sight_reach
+	visual.add_child(dot)
 
 
 ## Moves a gun's attachments (the "Attachments" child of `visual`, see
@@ -2897,7 +3242,15 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 	# The rear of the plain sights, where an eye looks along the gun when
 	# aiming without an optic (`ActionPose.sight_local`): just over whatever
 	# stands highest along the top, a little behind the optic's spot.
-	if mounts.has("optic"):
+	if mounts.has("sight"):
+		# A hero gun (`GUN_MOUNTS` "sight"): the eye goes where its own
+		# sights line up, or just over its housing or scope with plain iron
+		# sights added along its top ("irons").
+		_marker(visual, "IronSight").position = mounts["sight"]
+		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
+		_iron_sights(visual, optic == null and mounts.get("irons", false), mounts["sight"], at, float(mounts.get("stand", 0.0)))
+		_sight_dot(visual, optic == null and mounts.has("dot"), mounts["sight"] + Vector3(0.0, 0.0, -float(mounts.get("dot", 0.0))))
+	elif mounts.has("optic"):
 		_marker(visual, "IronSight").position = (mounts["optic"] as Vector3) + Vector3(0.0, 0.012, 0.06)
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
 		_iron_sights(visual, optic == null, _marker(visual, "IronSight").position, at)
@@ -2921,7 +3274,11 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 ## the same line, with a glowing dot on its tip, so aiming lays the dot in
 ## the notch on what you look at, in both views. An optic folds them away
 ## (real flip-up sights do the same).
-func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3) -> void:
+## How far under the sight line the rear sight's base ends (`_iron_sights`).
+const IRON_BASE_DROP := 0.02
+
+
+func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3, stand := 0.0) -> void:
 	var old := visual.get_node_or_null("IronSights")
 	if old != null:
 		old.free()
@@ -2936,6 +3293,10 @@ func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3) -
 	for side in [-1.0, 1.0]:
 		parts.append(Weapon.make_part(Vector3(0.006, 0.02, 0.01), rear + Vector3(side * 0.0095, -0.004, 0.0), dark))
 	parts.append(Weapon.make_part(Vector3(0.026, 0.008, 0.012), rear + Vector3(0.0, -0.016, 0.0), dark))
+	# Raised over a tall gun (a hero gun's sight housing), on a riser down
+	# to it, never floating.
+	if stand > 0.001:
+		parts.append(Weapon.make_part(Vector3(0.016, stand, 0.02), rear + Vector3(0.0, -IRON_BASE_DROP - stand * 0.5, 0.0), dark))
 	# The front post, a little behind the muzzle, from the barrel up to the
 	# line, with its dot just under the top.
 	var front_z := lerpf(muzzle.z, rear.z, 0.08)
@@ -3012,10 +3373,37 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		"rail": top if top > -INF else high.y,
 		"muzzle": Vector3(mid_x, (front_low + front_high) * 0.5 if front_high > -INF else low.y + height * 0.7, low.z),
 	}
+	if along.has("sight"):
+		var eye: Array = along["sight"]
+		out["sight"] = Vector3(mid_x, low.y + float(eye[1]) * height, high.z - float(eye[0]) * length)
+		out["irons"] = eye.size() > 2 and bool(eye[2])
+		if eye.size() > 3:
+			out["dot"] = float(eye[3]) * length
+		# Raised plain sights stand on the gun: how far the rear sight's
+		# base is over whatever is highest under it.
+		var under := -INF
+		for p in points:
+			if absf(p.z - (out["sight"] as Vector3).z) < length * 0.02:
+				under = maxf(under, p.y)
+		if under > -INF:
+			out["stand"] = maxf((out["sight"] as Vector3).y - IRON_BASE_DROP - under, 0.0)
 	for slot: String in ["grip", "magazine"]:
 		var spot: Array = along.get(slot, [0.6, 0.4])
 		out[slot] = Vector3(mid_x, low.y + float(spot[1]) * height, high.z - float(spot[0]) * length)
 	_measure_hold(points, low, high, out)
+	# A hero gun's outline can fool the guard search (a thumbhole stock, holes
+	# in a muzzle brake), so it names its hold: [grip along, trigger along,
+	# up, fore along, fore up, rake], fractions from the back and the bottom,
+	# and how far the grip leans back (`_measure_hold`'s slope, metres of
+	# length a metre of height, negative as it leans back).
+	if along.has("hold"):
+		var hold: Array = along["hold"]
+		var at := func(a: float, u: float) -> Vector3:
+			return Vector3(mid_x, low.y + u * height, high.z - a * length)
+		out["hold"] = at.call(float(hold[0]), float(hold[2]))
+		out["hold_up"] = Vector3(0.0, 1.0, float(hold[5])).normalized()
+		out["trigger"] = at.call(float(hold[1]), float(hold[2]))
+		out["fore"] = at.call(float(hold[3]), float(hold[4]))
 	return out
 
 
@@ -4535,6 +4923,9 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 	var wear := float(model.get_meta("wear", 0.7))
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
+		# A bought-in model keeps its own painted, worn materials.
+		if mesh_node.has_meta("own_look"):
+			continue
 		var source := mesh_node.mesh.surface_get_material(0) as StandardMaterial3D if mesh_node.mesh else null
 		if source == null:
 			continue

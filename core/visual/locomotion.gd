@@ -42,6 +42,13 @@ const CROUCH_KEYS: Array[String] = ["crouch_fwd", "crouch_back", "crouch_left", 
 
 var actor: Actor
 var skeleton: Skeleton3D
+## What every body of the same rig works out the same from its clips (the
+## bones each clip moves, a foot's path through a gait, a gait's mean leg
+## pose), kept once for all of them: worked out for each body, a crowd of
+## people dressed a slice at a time was 10 ms and more a person.
+static var _clip_facts := {}
+## This skeleton's bone names and rest poses, which those facts hang on.
+var _rig := 0
 
 ## Below this speed (m/s) the actor is standing.
 var move_threshold := 0.4
@@ -401,6 +408,11 @@ var _crouch_was := ""
 var _crouch_was_sign := 1.0
 var _crouch_mix := 1.0
 var _sprint_name := ""
+## Dead, the whole body turns by `death_turn` (radians, toward the left;
+## set by the skin) over the first `death_turn_time` s of the fall.
+var death_turn := 0.0
+var death_turn_time := 0.3
+var _dead_time := 0.0
 ## The landing with the pack's clip: see `_land_legs`.
 var landing := -1.0
 var land_from := 0.12
@@ -495,6 +507,7 @@ var _arm_bones: Array = [[], []]
 ## found in the model. Works without a skeleton: clips then get the fallback
 ## speeds and nothing turns.
 func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
+	_rig = rig_key(skeleton)
 	for key: String in WALK_KEYS + RUN_KEYS + SPRINT_KEYS:
 		if not anims.has(key) or (player and not player.has_animation(anims[key])):
 			continue
@@ -703,6 +716,10 @@ func _average_pose(anim: Animation) -> Dictionary:
 	var out := {}
 	if anim == null or anim.length <= 0.0:
 		return out
+	var key := _clip_key("mean", anim, [_legs, _feet])
+	var known: Variant = _clip_facts.get(key)
+	if known != null:
+		return known
 	var tracks := _tracks_by_bone(anim)
 	var steps := 32
 	for bone in _legs + _feet:
@@ -724,6 +741,7 @@ func _average_pose(anim: Animation) -> Dictionary:
 			for i in steps:
 				at += anim.position_track_interpolate(own[Animation.TYPE_POSITION_3D], anim.length * i / steps)
 			out[bone] = at / steps
+	_clip_facts[key] = out
 	return out
 
 
@@ -755,8 +773,18 @@ func measure(anim: Animation, feet: Array, ground_share := 0.0) -> Vector3:
 	var high := -INF
 	for foot in foot_bones:
 		var path: Array[Vector3] = []
+		# The foot's path in skeleton space is the rig's and the clip's alone.
+		var key := _clip_key("foot", anim, [foot, steps])
+		var known: Variant = _clip_facts.get(key)
+		var raw: PackedVector3Array
+		if known != null:
+			raw = known
+		else:
+			for i in steps + 1:
+				raw.append(_bone_position(foot, anim, tracks, i * dt))
+			_clip_facts[key] = raw
 		for i in steps + 1:
-			var at := to_actor * _bone_position(foot, anim, tracks, i * dt)
+			var at := to_actor * raw[i]
 			path.append(at)
 			low = minf(low, at.y)
 			high = maxf(high, at.y)
@@ -793,6 +821,10 @@ func measure(anim: Animation, feet: Array, ground_share := 0.0) -> Vector3:
 
 
 func _tracks_by_bone(anim: Animation) -> Dictionary:
+	var key := _clip_key("tracks", anim)
+	var known: Variant = _clip_facts.get(key)
+	if known != null:
+		return known
 	var out := {}
 	for track in anim.get_track_count():
 		var type := anim.track_get_type(track)
@@ -804,7 +836,28 @@ func _tracks_by_bone(anim: Animation) -> Dictionary:
 		if not out.has(bone):
 			out[bone] = {}
 		out[bone][type] = track
+	_clip_facts[key] = out
 	return out
+
+
+## Bone names and rest poses: two skeletons with the same key read a clip
+## the same way.
+static func rig_key(skel: Skeleton3D) -> int:
+	if skel == null:
+		return 0
+	var parts := [skel.get_bone_count()]
+	for bone in skel.get_bone_count():
+		parts.append(skel.get_bone_name(bone))
+		parts.append(skel.get_bone_parent(bone))
+		parts.append(skel.get_bone_rest(bone))
+	return hash(parts)
+
+
+## The key for a fact about `anim` on this rig (`_clip_facts`).
+func _clip_key(kind: String, anim: Animation, extra: Variant = null) -> int:
+	if _rig == 0:
+		_rig = rig_key(skeleton)
+	return hash([kind, anim.get_instance_id(), anim.length, anim.get_track_count(), _rig, extra])
 
 
 ## Where a bone is in skeleton space at a time in a clip, from the clip's
@@ -919,6 +972,7 @@ func update(delta: float) -> void:
 	brace = move_toward(brace, 1.0 if bracing else 0.0, fight_rate * delta)
 	if _stand_anim and _stand_anim.length > 0.0:
 		_stand_time = fposmod(_stand_time + delta, _stand_anim.length)
+	_dead_time = _dead_time + delta if actor.is_dead else 0.0
 	_advance_slide(delta)
 	_advance_crouch(delta)
 	_advance_flinch(delta)
@@ -2341,6 +2395,7 @@ func _hold_upper_still() -> void:
 ## Turns the whole model about the actor's middle toward where it is going,
 ## then turns the spine back so the chest still faces the aim.
 func _turn_lower() -> void:
+	_turn_dead()
 	if absf(twist) < 0.001 or actor == null:
 		return
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
@@ -2357,6 +2412,21 @@ func _turn_lower() -> void:
 		var pose := skeleton.get_bone_global_pose(bone)
 		pose.basis = back * pose.basis
 		skeleton.set_bone_global_pose(bone, pose)
+
+
+## Turns the whole falling body (`death_turn`, eased in over
+## `death_turn_time`), spine and all, so it goes down away from the shot.
+func _turn_dead() -> void:
+	if actor == null or not actor.is_dead or absf(death_turn) < 0.001:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	var up := (to_skeleton * Vector3.UP).normalized()
+	var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
+	var turn := death_turn * smoothstep(0.0, 1.0, _dead_time / maxf(death_turn_time, 0.01))
+	var about := Transform3D(Basis.IDENTITY, pivot) * Transform3D(Basis(up, turn), Vector3.ZERO) \
+			* Transform3D(Basis.IDENTITY, -pivot)
+	for bone in _roots:
+		skeleton.set_bone_global_pose(bone, about * skeleton.get_bone_global_pose(bone))
 
 
 func _is_under(bone: int, ancestor: int) -> bool:

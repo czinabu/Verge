@@ -35,9 +35,10 @@ jobs:
     # Some other label added: nothing changed, so nothing to run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-latest
-    # The tier takes about nine minutes on a hosted runner now; a slow one
-    # ran past ten and was cut off with every test passing so far.
-    timeout-minutes: 15
+    # The tier takes about thirteen minutes on a hosted runner now (it was
+    # nine), and slow runners were cut off at fifteen with every test
+    # passing so far, which turned main red.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-godot

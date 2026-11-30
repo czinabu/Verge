@@ -160,7 +160,16 @@ date in the same PR.
   with your own name and secret), and every account snapshot that comes back
   while you are not deployed becomes your profile again
   (`Main._keep_profile_in_step`, `Profile.adopt_account`). What is handed is
-  `StashRules.CARRIED`, whole, never merged. Anyone else's server keeps a
+  `StashRules.CARRIED`, whole, never merged. Your own server starts in the
+  background while you are home (`Main._warm_server`, Caleb's pick: for
+  `warm_world`, once a second checking you are in your base, not read-only,
+  with no home server of your own set), so heading out joins a server that
+  is already up (`_join_local_server`) instead of waiting `server_boot`
+  seconds for one. Before every join the client writes your profile again
+  (`_hand_over_profile`, `HOST_PROFILE`), and a server kept running reads
+  it once at your sign-in (`StashService.host_profile_file`,
+  `_adopt_host_profile`: your own name and secret only, then the file is
+  deleted), so gear changed at home since it started goes out with you. Anyone else's server keeps a
   stash of its own. The hub shows the server's account snapshot while
   in a lobby (`Hub.enter_lobby`). Stash rules live once, in `core/account/stash_rules.gd`,
   shared by `Profile` and the service.
@@ -233,12 +242,102 @@ date in the same PR.
   while the lane covers the view (`Look.spread_dressing`, each loop calling
   `await Look.breathe(art)`, `dress_slice_ms` a frame), and the lane runs
   on, cruising, until it is done (`Main._still_dressing`, at most
-  `dress_wait` seconds, after which the rest is built at once) before it
-  jumps. Every step is awaited in order, so a map's `_art_rng` gives the
+  `dress_wait` seconds) before it jumps. Spreading ends with the
+  decoration, not the lane: past `dress_wait` the lane clears and the rest
+  goes on a slice a frame in view, never in one long frame. Every step is awaited in order, so a map's `_art_rng` gives the
   same decoration either way, and nothing that runs per frame may draw on
   it (Ashfront's far flashes have their own). Nothing solid goes in a
   decoration (Meridian's spectacle is solid, so it is built at once).
-  `--arrival-only` (`tests/visual/arrival.gd`) measures it per world.
+  The Concourse a client builds from the server's word (`Raid.start_client`
+  inside `NetSession._welcome`, one network message) was the trip's one
+  long frame (Caleb's 1.6 s, 3,300 nodes): under the lane its map builds
+  its deck at once and the rest a little a frame (`_pause`, through
+  `Look.breathe`): a step, a shop or an avenue at a time, each step's
+  collision as a body of its own (`_seal_solids`), and each machine on
+  show on a frame of its own once the place stands (`_vehicle_shows`). It
+  counts as being dressed until it stands (`Look.building`, `Look.built`,
+  `Look.is_building`), and `PlazaView` then sets up the crowd, the War
+  Room and the gates' signs a frame apart. A server's copy, and any copy
+  built off the lane, is built at once. While spreading, the end-of-frame
+  dressing (`Look._dress_when_ready`) dresses at most `dress_per_frame`
+  nodes a frame: one shop display's model is over a hundred nodes. The
+  trip bench names where each long frame's nodes went (`N under <path>`),
+  and turns on `Look.report_slow`: a build step between two `breathe`s, or
+  an end-of-frame dressing, that runs past `slow_ms` prints what it was and
+  where it was called from. A map built a little a frame gets its draw
+  distances once it stands (`Look.built`), not only as it joins the world.
+  A safe zone's people count as its decoration: each local is a dressed
+  body, so `PlazaLocals._populate` stands them up one at a time, dressing
+  each at once (`Look.dress_actor_now`, never the end-of-frame dressing
+  that built them all in one frame, the Concourse's 2.4 s stall) and
+  breathing between them, and holding still (not processed) until the last
+  is up, so the frames do not grow with the crowd, then waking them
+  `wake_per_frame` a frame, two (a body's first pose costs far more than the
+  rest: the whole crowd woken at once was a 1.2 s frame); the Concourse's
+  megacity is spread the same way (`Megacity.build` with its `art`, its
+  mesh building breathing every few dozen boxes). A crowd anything spawns
+  under the lane does the same. While spreading, the end-of-frame dressing
+  of bodies, shop displays and other pieces (`Look._dress_when_ready`)
+  also waits for a frame with room left in its slice (the Concourse's
+  displays, all dressed on its first frame, were 170 ms). People's body files, and the hero
+  models (the hero guns, the Scrapper bike), load on a thread when
+  the game starts (`Look.warm_people`), so the first body, rack or showroom
+  dressed never loads them in its frame (a body was the longest frame of
+  an arrival in the Concourse and Frostline; a hero gun on a shop rack was
+  1.2 s, the Scrapper on show 1 s). A map that collects many collision shapes in
+  one body adds the body once they are all in (the Concourse's
+  `_solid_body`): shapes added one by one to a body already in the world
+  cost the build a long frame.
+  `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
+  safe zone with its people, and the frame after the build
+  (`*_first_frame`); `--world <id>` measures one. `--trip-only`
+  (`tests/visual/trip.gd`) times the real trip out of the base to the
+  Concourse through a server of your own, every frame from the door until
+  the lane is gone, and for each long frame what it went to (the scripts,
+  the drawing, the main view's drawing on the processor and the graphics
+  card, render pipelines compiled). `--trips N` goes home through the
+  Concourse's door and out again. It waits `--home-wait` seconds (20) at
+  home before each trip, as a player would, so the background server is
+  up; `--cold` turns the background server off and times a trip that
+  starts the server too, and `--full-server` goes through the door with
+  the whole server rather than the plaza and one world.
+  A portal's way in and out play in the world, never as a cut or a flat
+  fade (Caleb: "an immersive transition in and out of a portal"): walking
+  into a portal that starts a trip (a gate, the quarters door, the base's
+  door) runs `Main._plunge` first, which opens the lane inside the portal
+  and brings it up to fill the view over `plunge_time` (`PortalVeil.IN`,
+  `Look.portal_veil`); arriving, once the lane has flared, `Main._emerge`
+  opens the new place through the lane ahead of you over `emerge_time`
+  (`PortalVeil.OUT`) instead of fading the view between places. The veil
+  reads the lane's own viewport at the screen's place with the same edge
+  and flare as `gate_transit.gdshader`, so the hand-over to the view
+  between places (or from it) shows the same picture on the same frame.
+  It is placed against whichever camera draws, so first and third person
+  play it alike. A portal with a surface of its own (the base's door,
+  `HomeBase.door_surface`, and each gate's "Glimpse" sheet) is walked
+  through instead (Caleb: "it doesnt feel like im actually walking
+  through the portal"): `PortalVeil.THROUGH` (`Look.portal_through`) lays
+  the same surface over it and turns it into the lane over the first half
+  of `through_time`, while your body's look (its "Skin", never the actor:
+  `carry_body`) flies on through it, leaning in, and the camera follows as
+  the game placed it, first or third person, carried straight on rather
+  than swung round square on (Caleb: "rather than just getting dragged
+  aside") and never past the surface. It runs after the view is placed
+  each frame (`process_priority`); the view between places takes over the
+  frame the camera reaches the surface. The view you had (first or third
+  person) goes with you to each place (`Main._view_mode`), so a
+  third-person way out opens behind your body.
+  `--portal-passage-only --from gate` walks on through a Concourse gate.
+  The lane itself lasts as long as loading does (Caleb: "the portal is only
+  as long as it takes to load the world"): a trip loaded in the game
+  itself runs `quick_trip` (0.2 s), the arrival flare `arrival_hold`
+  (0.3 s).
+  The way out shows the lane to where you are: `_emerge`
+  aims it at the place you arrive in, and a reconnect keeps it aimed at
+  the place you are going back to (unaimed, it is the start screen's
+  lane, every world's name in turn). Headless, or with no camera, the trip goes at once and the
+  view fades as before. `--portal-passage-only [--view third]`
+  (`tests/visual/portal_passage.gd`) shoots it frame by frame.
   Outside a trip the lane is neither drawn nor run. One
   small line at the foot of the view says what a trip slower than
   `travel_quiet` waits for.

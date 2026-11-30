@@ -585,10 +585,14 @@ const INSPECT_TURNS := [
 ## front of it, the muzzle down toward the off hip, both hands on it and
 ## the elbows out. Square to the way the body faces, so it never runs back
 ## into the shoulder.
-var carry_low_long := Vector3(0.08, -0.38, -0.44)
-var carry_low_long_turn := Vector3(-0.4, 0.7, 0.35)
-var carry_port_long := Vector3(0.13, -0.4, -0.42)
-var carry_port_long_turn := Vector3(0.75, 1.0, 0.6)
+var carry_low_long := Vector3(0.12, -0.42, -0.4)
+var carry_low_long_turn := Vector3(-0.15, 1.0, 0.35)
+## Crouched, the head comes forward over the shoulders (where the carry is
+## set from), so a long gun's carry comes out and up with it, by this much
+## at a full crouch: still clear of the face and still in the view.
+var carry_crouch_long := Vector3(0.02, 0.07, -0.09)
+var carry_port_long := Vector3(0.13, -0.48, -0.44)
+var carry_port_long_turn := Vector3(0.6, 1.0, 0.6)
 var carry_low_sidearm := Vector3(0.0, -0.36, -0.4)
 var carry_low_sidearm_turn := Vector3(-0.45, 0.4, 0.2)
 var carry_port_sidearm := Vector3(0.16, -0.3, -0.4)
@@ -601,7 +605,7 @@ var heavy_tags: Array[String] = ["power"]
 ## in both hands (`WeaponArm`), this much lower and further tipped down
 ## than on the move (`at_ease`), out of the view and off the body.
 var carry_rest := Vector3(0.0, -0.1, -0.02)
-var carry_rest_turn := Vector3(-0.1, 0.0, 0.0)
+var carry_rest_turn := Vector3(-0.25, -0.45, -0.2)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
@@ -1099,8 +1103,14 @@ func carry_point(gun: Gun) -> Vector3:
 	var low_at := carry_low_sidearm if side else (carry_low_heavy if heavy else carry_low_long)
 	if gun != null and shoulders_never(gun):
 		low_at = carry_low_braced
+	# A gun whose model asks for it (a hero gun, `Look.GUN_MOUNTS` "carry")
+	# is carried a little higher and nearer at the low ready.
+	var model := gun.visual.get_node_or_null("Model") if gun != null and gun.visual != null else null
+	if model != null:
+		low_at += model.get_meta("carry_lift", Vector3.ZERO) as Vector3
 	var port_at := carry_port_sidearm if side else (carry_port_heavy if heavy else carry_port_long)
-	return low_at.lerp(port_at, sprint) + carry_rest * at_ease() + carry_bob() + sway + lean_offset()
+	var crouched := carry_crouch_long * actor.crouch if actor != null and not side and not heavy else Vector3.ZERO
+	return low_at.lerp(port_at, sprint) + crouched + carry_rest * at_ease() + carry_bob() + sway + lean_offset()
 
 
 ## How far the gun is held at ease: lowered out of a fight and standing

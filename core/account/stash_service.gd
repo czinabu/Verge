@@ -124,6 +124,11 @@ var dev_host := false
 ## (`StashRules.CARRIED`), so they arrive with the loadout they left with.
 ## Only the profile's own name and secret claim it. Empty for anyone else's server.
 var host_profile := {}
+## Where the host hands a fresh copy of that profile before each time they
+## sign in (`Main._hand_over_profile`): read then, and taken over
+## `host_profile`, so a server started ahead of the trip, or kept from the
+## last one, takes the profile as it is now. "" for anyone else's server.
+var host_profile_file := ""
 ## Rolling backups of the whole save folder (accounts, clans, phone records)
 ## go in `backup_dir()`, one dated folder each: one when the server starts
 ## and then every `backup_every` seconds while it runs, keeping the newest
@@ -468,6 +473,12 @@ func recover(shown_name: String, code: String, secret: String) -> Dictionary:
 ## The host signing in to their own server: their account takes on the
 ## player state of the profile they left home with (see `host_profile`).
 func _adopt_host_profile(account: Account, secret: String) -> void:
+	if host_profile_file != "" and FileAccess.file_exists(host_profile_file):
+		var fresh: Variant = JSON.parse_string(FileAccess.get_file_as_string(host_profile_file))
+		if fresh is Dictionary and id_for_name(str((fresh as Dictionary).get("player_name", ""))) == account.id \
+				and secret == str((fresh as Dictionary).get("online_secret", "")):
+			DirAccess.remove_absolute(host_profile_file)
+			host_profile = fresh
 	if host_profile.is_empty() or account.id != id_for_name(str(host_profile.get("player_name", ""))) \
 			or secret != str(host_profile.get("online_secret", "")):
 		return
