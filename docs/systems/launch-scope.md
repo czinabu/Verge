@@ -37,7 +37,7 @@ anything it covers, and keep it up to date in the same PR.
   "base_visits" (no "Invite to base" on the phone, `SocialService.invite`
   refuses one, Wren drops her line about visitors).
 - Items (`LaunchScope.holds_item`): anything tagged "rover", "walker",
-  "aircraft", "artifact" or "wildlife" (the Marsh's parts, which nothing at
+  "aircraft", "car" (the race cars), "artifact" or "wildlife" (the Marsh's parts, which nothing at
   launch drops), anything crafted from a held part (the Marsh's blades), and
   a blueprint whose recipe makes a held item (Caleb's call: the Marsh's
   blade blueprints stay out of Frostline's weekly jobs too). Never

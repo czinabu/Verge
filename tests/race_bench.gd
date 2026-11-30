@@ -13,6 +13,8 @@ extends Node
 ## its speed (its radius is speed over `turn_rate`), so it drives every
 ## machine to its own limits the same way.
 ##
+## `-- --class <name>` benches only that class ("street", "circuit").
+##
 ## With `-- --drift` the driver also uses the handbrake: it throws the
 ## machine into a drift where the bend it is in is tighter than it can turn
 ## at its speed, and lets go on the throttle for the exit boost. Comparing
@@ -33,7 +35,7 @@ extends Node
 ## than a lap's own noise (`AI_NOISE`).
 
 const WORLDS: Array[String] = ["meridian"]
-const CLASSES := {"street": ["bike_scrapper", "bike_raider"]}
+const CLASSES := {"street": ["bike_scrapper", "bike_raider"], "circuit": ["car_kestrel", "car_bastion"]}
 const TOLERANCE := 0.03
 ## Seconds of driving allowed for a whole run before it is called stuck.
 const RUN_LIMIT := 420.0
@@ -43,6 +45,7 @@ const RaceLeague := preload("res://core/race/race_league.gd")
 var _failed := false
 static var _tunes := false
 static var _only_kit := ""
+static var _only_class := ""
 ## The sweep's steps: one stat at a time, by these.
 const SWEEP := {"max_speed": 1.01, "accel": 1.1, "turn_rate": 1.05, "full_turn_speed": 1.15, "brake_decel": 1.2,
 		"coast_decel": 1.3}
@@ -63,6 +66,8 @@ func _ready() -> void:
 	if args.has("--kit") and args.find("--kit") + 1 < args.size():
 		_only_kit = args[args.find("--kit") + 1]
 		_tunes = true
+	if args.has("--class") and args.find("--class") + 1 < args.size():
+		_only_class = args[args.find("--class") + 1]
 	if args.has("--sweep"):
 		await _sweep()
 		get_tree().quit(0)
@@ -71,7 +76,8 @@ func _ready() -> void:
 		var world := Worlds.get_world(world_id)
 		for track_index in _track_count(world):
 			for race_class: String in CLASSES:
-				await _bench_class(world, track_index, race_class)
+				if _only_class == "" or race_class == _only_class:
+					await _bench_class(world, track_index, race_class)
 	print("Race bench: %s" % ("a machine is out of its class" if _failed else "every machine is in its class"))
 	get_tree().quit(1 if _failed else 0)
 
@@ -172,6 +178,19 @@ static func drive(host: Node, world: WorldDef, machine: String, track_index := 0
 		if v.get("item_id") == machine and v.get("rider") == null and race.track_near(v.global_position) == track:
 			bike = v
 			break
+	if bike == null:
+		# A class with no bays on this track (the cars, till their own
+		# circuit is built): its machine takes the place of a bay's.
+		for v: Node3D in race.vehicles:
+			if v.get("rider") == null and race.track_near(v.global_position) == track:
+				var at := v.global_position
+				var facing := float(v.get("heading"))
+				race.vehicles.erase(v)
+				v.free()
+				bike = race.spawn_vehicle(machine, at + Vector3.UP * 0.3, facing)
+				break
+		await host.get_tree().physics_frame
+		await host.get_tree().physics_frame
 	var out := {"laps": [], "best": -1.0, "finished": false, "track": track.id}
 	if bike == null:
 		race.queue_free()

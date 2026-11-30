@@ -39,10 +39,10 @@ const LAYER_VEHICLES := Actor.LAYER_VEHICLES
 
 var item_id := ""
 var display_name := "Vehicle"
-## Which greybox body to build: "bike", "hoverbike", "rover", "mech", "jet"
-## or "airship".
+## Which greybox body to build: "bike", "hoverbike", "car", "rover", "mech",
+## "jet" or "airship".
 var model := "bike"
-## Which of its model's bodies a bike or a hoverbike wears
+## Which of its model's bodies a bike, a hoverbike or a car wears
 ## (`VehicleModel.BODIES`, "" for the first): the Scrapper is an "enduro",
 ## the Raider a "ducted". A new bike can be another body and other tuning,
 ## all as item data.
@@ -78,6 +78,10 @@ var coast_decel := 5.0
 var turn_rate := 2.3
 ## Below this speed steering fades out, so the bike cannot spin in place.
 var full_turn_speed := 6.0
+## Downforce: the share of `turn_rate` added at `boost_speed`, rising with
+## the speed (`turn_rate_at`), so a car with wings holds a fast bend it would
+## otherwise brake for. 0 for none (every machine but the Circuit cars).
+var aero_turn := 0.0
 var gravity := 20.0
 var max_fall_speed := 50.0
 ## The steepest ground it can drive up, in degrees. Steeper is a wall.
@@ -551,6 +555,8 @@ func _default_span() -> Vector2:
 			return Vector2(0.0, 0.95)
 		"rover":
 			return Vector2(1.0, 1.35)
+		"car":
+			return Vector2(body_size.x * 0.42, body_size.z * 0.3)
 		"jet":
 			return Vector2(0.0, body_size.z * 0.3)
 	return Vector2.ZERO
@@ -1788,7 +1794,7 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	_drift_exit(was_drifting, throttle, top, delta)
 
 	var turn_factor := clampf(absf(speed) / full_turn_speed, 0.0, 1.0)
-	var rate := turn_rate * _laden(laden_turn) * turn_factor
+	var rate := turn_rate_at(speed) * _laden(laden_turn) * turn_factor
 	var way := -1.0 if speed < -0.5 else 1.0
 	if drifting:
 		rate *= drift_turn
@@ -1819,6 +1825,15 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	# launches it off the top.
 	var along := forward.slide(get_floor_normal()).normalized()
 	velocity = along * speed
+
+
+## Its turn rate at `at_speed` m/s (radians a second at full steer, once
+## moving): `turn_rate`, plus the downforce's share (`aero_turn`) as the
+## speed rises to `boost_speed`.
+func turn_rate_at(at_speed: float) -> float:
+	if aero_turn <= 0.0:
+		return turn_rate
+	return turn_rate * (1.0 + aero_turn * clampf(absf(at_speed) / maxf(boost_speed, 1.0), 0.0, 1.0))
 
 
 ## The drift's charge and its exit boost. A drift held wide banks charge;
