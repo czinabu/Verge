@@ -1103,6 +1103,11 @@ func carry_point(gun: Gun) -> Vector3:
 	var low_at := carry_low_sidearm if side else (carry_low_heavy if heavy else carry_low_long)
 	if gun != null and shoulders_never(gun):
 		low_at = carry_low_braced
+	# A gun whose model asks for it (a hero gun, `Look.GUN_MOUNTS` "carry")
+	# is carried a little higher and nearer at the low ready.
+	var model := gun.visual.get_node_or_null("Model") if gun != null and gun.visual != null else null
+	if model != null:
+		low_at += model.get_meta("carry_lift", Vector3.ZERO) as Vector3
 	var port_at := carry_port_sidearm if side else (carry_port_heavy if heavy else carry_port_long)
 	var crouched := carry_crouch_long * actor.crouch if actor != null and not side and not heavy else Vector3.ZERO
 	return low_at.lerp(port_at, sprint) + crouched + carry_rest * at_ease() + carry_bob() + sway + lean_offset()
