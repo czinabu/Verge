@@ -3013,9 +3013,18 @@ tier adds about 15% to the rig's **strength only**, never its weakness
 
 | Rig | Mk2 | Mk3 |
 | --- | --- | --- |
-| Jetpack | 15% longer hover (heat), faster cooling, 46 m ceiling | 32% longer hover, 53 m ceiling |
-| Boots | 5 charges, one back every 1.3 s | 6 charges, one back every 1.13 s |
-| Wings | 15% longer glide, a 9.2 m/s boost | 32% longer glide, a 10.6 m/s boost |
+| Jetpack | 15% longer hover (heat), faster cooling, 46 m ceiling, climbs at 9.2 m/s | 32% longer hover, 53 m ceiling, climbs at 10.6 m/s |
+| Boots | 5 charges, one back every 1.3 s, 16 m/s dashes and sideways kicks | 6 charges, one back every 1.13 s, 18.5 m/s dashes and sideways kicks |
+| Wings | 15% longer glide, a 9.2 m/s boost, a 15% tighter turn | 32% longer glide, a 10.6 m/s boost, a 32% tighter turn |
+
+Each tier also has to be felt, not only read off a bar (Caleb's ask): the
+jetpack climbs faster, the boots dash and kick sideways harder, and the
+wings turn tighter and boost higher looking up. And each looks more
+advanced (Caleb's ask): a Mk1 is plain field kit, a Mk2 darker and finned
+(winglets on the wings, a lit coil ring on each boot), and a Mk3 near-black
+gunmetal or carbon lit in its rarity's colour, with glowing coil rings,
+vectoring shrouds round the jetpack's nozzles, lit ribs and edges on the
+wings and glowing straps on the boots (`RigModel.tier_look`).
 
 Wings never glide faster by tier (Caleb's call): every tier cruises at 22 m/s
 and dives at 30, so a bike stays faster over a long run, and only a Mk3's
@@ -4259,7 +4268,8 @@ past that call changes, and the token above is handed out the same way.
 
 Official servers open before the game is on Steam (Caleb's call), once
 connections are encrypted, signing in with the name and secret. A recovery
-code on the phone (Settings) moves an account to another computer. When
+code on the phone (the Servers app, built) moves an account to another
+computer. When
 Steam login arrives, the game ties the account it already holds to the
 player's Steam account once, so nobody loses progress.
 

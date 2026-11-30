@@ -80,6 +80,17 @@ date in the same PR.
   first, then the strokes, in the same draw) so it reads on bright sand
   and snow, the Dune Sea's glare included. The skin's `rig_marks` give
   the wingtips and lit flames, `bones` the skeleton.
+- The very first frame is drawn right (Caleb's "broken first frame" on
+  login): a `PlayerController` places its camera the moment it is made
+  (`_ready` runs a zero step of `_process`), since a controller made after
+  a frame's process step, as the scene Start changes to is, was otherwise
+  drawn once from the base's floor through the plan table. Start's white
+  flare stays up over the change of scene (`Start.OPENING_CURTAIN`, a layer
+  under the window's root, which also hides the grey frame between the two
+  scenes) and `Main._lift_opening` takes it away at the first process step
+  with the view placed, all at once: no held or faded frames (a playtest
+  read those as washed out). Check with
+  `visual_check.tscn -- <dir> --first-frame-only` and `opening_view_tests.gd`.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
   actor and vehicle it dresses, so a server has none) puts its parent
@@ -102,7 +113,10 @@ date in the same PR.
   (`ActorSkin.eye_point`, pulled back level by `GameSettings.eye_pullback`,
   which eases off as the view tips down while the eyes lean ahead,
   `PlayerController.look_down_lean`, so looking down sees the chest, never
-  the shoulders from behind)
+  the shoulders from behind, and as the body leans off upright,
+  `pullback_fade_tilt`: pulled back level from a body leaning into a hover
+  or laid flat in a glide, the camera sat in its back, the collar filling
+  the view from inside and what stands up the back crossing it)
   from the head as drawn, in every pose (`ActorSkin._head_local`, the
   posed head; its steadying trails it by at most `eye_steady_reach`, the
   controller's easing by at most `eye_lag_reach`, and `head_posed` carries
@@ -209,7 +223,8 @@ date in the same PR.
   --graphics-only [--aa 0-4] [--ink 0|1]` and measure with the frame bench's
   `--aa` and `--ink`. For a slower graphics card the same tab offers
   Shadows (`GameSettings.SHADOWS`: High is the world as made), Render
-  scale (FSR 1) and Ambient occlusion; a world's sun and atmosphere take
+  scale (FSR 1), Ambient occlusion and Bounce light (screen-space
+  indirect light, `Look.bounce`, High only); a world's sun and atmosphere take
   them through `GameSettings.fit_sun(sun, reach)` and `fit_atmosphere`,
   so set a sun's shadow reach only through `fit_sun`. View distance
   (`GameSettings.VIEW_DISTANCE`, Caleb's ask: a short view spoils it;
@@ -223,6 +238,17 @@ date in the same PR.
   own with a visibility range, which the setting scales too; compare by
   eye with `visual_check.tscn -- <dir> --sightlines-only [levels]`, which
   writes each shot's draw calls beside it.
+- Light in the shade: an outdoor world's ambient comes from its sky
+  picture (`Environment.AMBIENT_SOURCE_SKY`), blended with the mood's
+  flat "ambient_color" by `Look.sky_fill` (a mood may set its own
+  "sky_fill"), so shapes read in shadow and faces turned to a bright
+  horizon are lit by it. It costs nothing new (the sky's radiance map is
+  already drawn for reflections) and is on at every pick. Rooms
+  (`Look.interior`) have no sky and keep a flat fill. The tone curve is
+  `Look.tonemapper` (ACES; AgX was tried and greys the worlds out).
+  Compare by eye with `visual_check.tscn -- <dir> --lighting-only
+  [world ...]`: each spot with the old flat fill, the sky fill with bounce
+  light, and that with AgX, side by side.
 - Laptops and low-end machines: one pick, Graphics quality
   (`GameSettings.GRAPHICS`: High, Medium, Low for laptops, Lowest), sets
   every performance row and the edge smoothing at once; changing one of

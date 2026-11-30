@@ -8,6 +8,10 @@ extends RefCounted
 ##             bay, and a rounded thruster tank either side with a nozzle
 ##             under each, canted out so the flames clear the legs, and a
 ##             lit pip per tier.
+## Each Mk looks more advanced than the one below it (Caleb's ask, "cooler
+## and more advanced"): a Mk1 is plain field kit, a Mk2 darker and finned,
+## and a Mk3 dark gunmetal or carbon lit in its rarity's colour, with glowing
+## coil rings, vectoring shrouds, winglets and lit edges (`tier_look`).
 ##   boots   - a slim cuff and a heel thruster faired into it on each foot.
 ##   wings   - a slim rounded back pack with two wings that retract into it,
 ##             and slide out of slots in its sides to glide.
@@ -103,6 +107,21 @@ static func kind_for(id: String) -> String:
 	return "jetpack"
 
 
+## How a rig's tier dresses it: "paint" for its shell and "glow" for its
+## lights. A Mk1 is plain field kit, a Mk2 darker, and a Mk3 near-black
+## gunmetal or carbon lit in its rarity's colour (Caleb's ask: the higher
+## tiers look cooler and more advanced).
+static func tier_look(id: String) -> Dictionary:
+	var tier := int(ItemDB.item_stats(id).get("tier", 1))
+	var accent: Color = ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)]
+	match tier:
+		1:
+			return {"paint": Color(0.34, 0.42, 0.48) if kind_for(id) == "wings" else Color(0.32, 0.33, 0.36), "glow": accent}
+		2:
+			return {"paint": Color(0.22, 0.26, 0.31), "glow": accent.lightened(0.15)}
+	return {"paint": Color(0.14, 0.145, 0.17), "glow": accent.lightened(0.2)}
+
+
 ## The part worn on the back, or null for rigs worn only on the feet.
 static func build_back(id: String) -> Node3D:
 	var maker := Self.new()
@@ -171,12 +190,16 @@ func _jetpack(id: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Jetpack"
 	# Stronger packs are bigger, darker and carry stabilizer fins; every tier
-	# also wears its number of lit pips on each pod.
+	# also wears its number of lit pips on each pod. A Mk3 is gunmetal lit
+	# in its rarity's colour, with glowing coil rings round its pods,
+	# vectoring shrouds on its nozzles, dorsal vanes and lit fin edges.
 	var heavy: bool = ItemDB.item_rarity(id) >= ItemDB.Rarity.RARE
 	var tier := int(ItemDB.item_stats(id).get("tier", 1))
-	var armor := Color(0.27, 0.29, 0.33) if heavy else Color(0.33, 0.35, 0.31)
-	var trim := Color(0.12, 0.12, 0.13)
-	var glow := Color(0.35, 0.8, 1.0) if heavy else Color(0.4, 1.0, 0.75)
+	var top := tier >= 3
+	var look := tier_look(id)
+	var armor: Color = look["paint"] if top else (Color(0.27, 0.29, 0.33) if heavy else Color(0.33, 0.35, 0.31))
+	var trim := Color(0.07, 0.07, 0.08) if top else Color(0.12, 0.12, 0.13)
+	var glow: Color = look["glow"] if top else (Color(0.35, 0.8, 1.0) if heavy else Color(0.4, 1.0, 0.75))
 	var pod_r := 0.058 if heavy else 0.05
 	var pod_h := 0.36 if heavy else 0.32
 	var pod_x := 0.155 if heavy else 0.145
@@ -221,6 +244,10 @@ func _jetpack(id: String) -> Node3D:
 		root.add_child(_capsule(pod_r, pod_h + pod_r, Vector3(x, -0.03, pod_z), _mat(armor)))
 		for y: float in [pod_h * 0.28, -pod_h * 0.28]:
 			root.add_child(_cylinder(pod_r + 0.004, pod_r + 0.004, 0.014, Vector3(x, -0.03 + y, pod_z), _mat(trim), Vector3.ZERO, 16))
+			if top:
+				# The coil rings: a lit band either side of each clamp ring.
+				for k: float in [-1.0, 1.0]:
+					root.add_child(_cylinder(pod_r + 0.003, pod_r + 0.003, 0.004, Vector3(x, -0.03 + y + k * 0.012, pod_z), _mat(glow, 2.2), Vector3.ZERO, 16))
 		root.add_child(_box(Vector3(0.006, pod_h * 0.32, 0.006), Vector3(x + side * pod_r * 0.5, -0.03, pod_z + pod_r * 0.86), _mat(glow, 2.0)))
 		# Tier pips up the pod's back.
 		for i in tier:
@@ -256,10 +283,19 @@ func _jetpack(id: String) -> Node3D:
 			var nozzle_fin := _box(Vector3(0.016, 0.04, 0.003), fin_at + Vector3(0, -0.05, 0), _mat(trim))
 			nozzle_fin.basis = Basis(Vector3.UP, -a)
 			nozzle_root.add_child(nozzle_fin)
+		if top:
+			# A vectoring shroud round the bell, lit inside. Built on the pack
+			# itself (in the nozzle's tilt), so it merges with the rest of the
+			# pack instead of costing draws of its own.
+			for part: MeshInstance3D in [_cylinder(pod_r * 1.08, pod_r * 1.12, 0.03, Vector3(0, -0.07, 0), _mat(trim), Vector3.ZERO, 16),
+					_cylinder(pod_r * 1.0, pod_r * 1.0, 0.004, Vector3(0, -0.086, 0), _mat(glow, 2.2), Vector3.ZERO, 16),
+					_cylinder(pod_r * 1.13, pod_r * 1.13, 0.003, Vector3(0, -0.058, 0), _mat(glow, 2.0), Vector3.ZERO, 16)]:
+				part.transform = nozzle_root.transform * part.transform
+				root.add_child(part)
 		var nozzle := Marker3D.new()
 		nozzle.name = "Nozzle" + ("L" if side < 0.0 else "R")
 		nozzle.position = Vector3(0, -0.086, 0)
-		nozzle.set_meta("flame", Vector2(pod_r * 0.8, 0.7 if heavy else 0.55))
+		nozzle.set_meta("flame", Vector2(pod_r * 0.8, 0.85 if top else (0.7 if heavy else 0.55)))
 		nozzle_root.add_child(nozzle)
 		if heavy:
 			# A swept stabilizer back off the pod's outer side, clear of a
@@ -270,6 +306,27 @@ func _jetpack(id: String) -> Node3D:
 			fin.position = Vector3(x + side * pod_r * 0.85, -0.11, pod_z + pod_r * 0.2)
 			root.add_child(fin)
 			root.add_child(_box(Vector3(0.005, 0.045, 0.005), Vector3(x + side * pod_r * 0.85, -0.18, pod_z + pod_r * 0.2 + 0.1), _mat(glow, 2.0)))
+			if top:
+				# A lit leading edge down the fin, and a dorsal vane on the
+				# pod's top with a glowing tip.
+				var edge := _box(Vector3(0.004, 0.095, 0.004), Vector3(x + side * (pod_r * 0.85 + 0.005), -0.045, pod_z + pod_r * 0.2 + 0.045), _mat(glow, 2.2))
+				edge.basis = Basis(Vector3.RIGHT, -0.75)
+				root.add_child(edge)
+				var vane := _slab(_rounded(PackedVector2Array([Vector2(-0.03, 0.0), Vector2(0.03, 0.0), Vector2(0.045, 0.07), Vector2(0.02, 0.075)]), 0.008),
+						0.008, _mat(armor))
+				vane.basis = Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
+				vane.position = Vector3(x, -0.03 + (pod_h + pod_r) * 0.5 - 0.012, pod_z)
+				root.add_child(vane)
+				root.add_child(_box(Vector3(0.006, 0.006, 0.026), Vector3(x, -0.03 + (pod_h + pod_r) * 0.5 + 0.06, pod_z + 0.032), _mat(glow, 2.2)))
+	if top:
+		# Lit chevrons down the plate under the screen bay, and a glowing
+		# band across the armored cap.
+		for i in 3:
+			for side: float in [-1.0, 1.0]:
+				var chevron := _box(Vector3(0.03, 0.004, 0.003), Vector3(side * 0.013, -0.178 - i * 0.012, face + 0.001), _mat(glow, 2.2))
+				chevron.basis = Basis(Vector3.BACK, side * 0.5)
+				root.add_child(chevron)
+		root.add_child(_box(Vector3(0.16, 0.005, 0.004), Vector3(0, 0.175, 0.131), _mat(glow, 2.2)))
 	return root
 
 
@@ -335,8 +392,10 @@ func _harness(root: Node3D, width: float, height: float) -> void:
 func _wing_pack(id: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "WingPack"
-	var accent: Color = ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)]
-	var paint := Color(0.34, 0.42, 0.48)
+	var look := tier_look(id)
+	var tier := int(ItemDB.item_stats(id).get("tier", 1))
+	var accent: Color = look["glow"]
+	var paint: Color = look["paint"]
 	_harness(root, 0.26, 0.4)
 	# A slim rounded shell with a spine ridge, a wing slot down each side
 	# and a rounded cap over the top.
@@ -355,7 +414,7 @@ func _wing_pack(id: String) -> Node3D:
 	display.set_meta("size", Vector2(0.13, 0.14))
 	root.add_child(display)
 	root.add_child(_capsule(0.016, 0.2, Vector3(0, -0.17, 0.124), _mat(DARK)))
-	root.add_child(_box(Vector3(0.008, 0.15, 0.008), Vector3(0, -0.17, 0.14), _mat(accent, 1.2)))
+	root.add_child(_box(Vector3(0.008, 0.15, 0.008), Vector3(0, -0.17, 0.14), _mat(accent, 2.0 if tier >= 3 else 1.2)))
 	# The tactical dressing: panel lines down the plate, a grille either
 	# side of the ridge, bolts at the plate's corners, lit wing locks by
 	# the slots and a hazard band round the launch nozzle.
@@ -368,7 +427,16 @@ func _wing_pack(id: String) -> Node3D:
 		for y: float in [0.13, -0.26]:
 			_bolt(root, Vector3(side * 0.1, y, face), _mat(STEEL))
 		root.add_child(_box(Vector3(0.006, 0.03, 0.003), Vector3(side * 0.112, 0.06, face), _mat(accent, 2.0)))
-	root.add_child(_cylinder(0.05, 0.05, 0.01, Vector3(0, -0.282, 0.075), _mat(HAZARD), Vector3.ZERO, 16))
+	if tier >= 2:
+		# Lit vents either side of the spine, more of them a tier.
+		for side: float in [-1.0, 1.0]:
+			for k in tier:
+				root.add_child(_box(Vector3(0.026, 0.004, 0.003), Vector3(side * 0.05, -0.115 - k * 0.014, face + 0.001), _mat(accent, 2.0)))
+	if tier >= 3:
+		# A lit ring round the launch nozzle in place of the hazard band.
+		root.add_child(_cylinder(0.051, 0.051, 0.006, Vector3(0, -0.282, 0.075), _mat(accent, 2.0), Vector3.ZERO, 16))
+	else:
+		root.add_child(_cylinder(0.05, 0.05, 0.01, Vector3(0, -0.282, 0.075), _mat(HAZARD), Vector3.ZERO, 16))
 	# One short launch nozzle at the bottom.
 	root.add_child(_cylinder(0.035, 0.048, 0.06, Vector3(0, -0.3, 0.075), _mat(STEEL)))
 	root.add_child(_cylinder(0.038, 0.038, 0.004, Vector3(0, -0.331, 0.075), _mat(EMBER, 0.8)))
@@ -391,7 +459,7 @@ func _wing_pack(id: String) -> Node3D:
 		hinge.set_meta("spread", spread)
 		hinge.set_meta("stowed", stowed)
 		hinge.set_meta("stowed_span", wing_stowed_span)
-		hinge.add_child(_wing(side, paint, accent))
+		hinge.add_child(_wing(side, paint, accent, tier))
 		root.add_child(hinge)
 		# The weapon rail stands off the back corner, behind the wing slot,
 		# so a clamped weapon never meets a wing sliding out.
@@ -402,7 +470,7 @@ func _wing_pack(id: String) -> Node3D:
 
 ## One wing, lying flat (in XZ), reaching out along `side` * X from its hinge,
 ## leading edge forward (-Z) and swept back toward the tip.
-func _wing(side: float, paint: Color, accent: Color) -> Node3D:
+func _wing(side: float, paint: Color, accent: Color, tier := 1) -> Node3D:
 	var wing := Node3D.new()
 	wing.name = "Panel"
 	var span := wing_span
@@ -427,6 +495,9 @@ func _wing(side: float, paint: Color, accent: Color) -> Node3D:
 		var front := -wing_root_chord * 0.5 + lead_tip * f
 		var back := wing_root_chord * 0.5 + (lead_tip + wing_tip_chord - wing_root_chord) * f
 		wing.add_child(_box(Vector3(0.016, 0.026, back - front), Vector3(side * x, 0.0, (front + back) * 0.5), _mat(DARK)))
+		if tier >= 3:
+			# Lit ribs: a glowing line along the top of each.
+			wing.add_child(_box(Vector3(0.005, 0.03, (back - front) * 0.8), Vector3(side * x, 0.0, (front + back) * 0.5), _mat(accent, 1.6)))
 	var tip := _box(Vector3(0.03, 0.03, wing_tip_chord * 0.8),
 			Vector3(side * span, 0.0, -wing_root_chord * 0.5 + lead_tip + wing_tip_chord * 0.5), _mat(accent, 1.6))
 	tip.name = "TipLight"
@@ -443,6 +514,23 @@ func _wing(side: float, paint: Color, accent: Color) -> Node3D:
 	wing.add_child(edge)
 	# A painted stripe near the trailing edge.
 	wing.add_child(_box(Vector3(span * 0.5, 0.022, 0.025), Vector3(side * span * 0.42, 0.0, wing_root_chord * 0.5 - 0.04 + (lead_tip + wing_tip_chord - wing_root_chord) * 0.42), _mat(accent, 0.6)))
+	if tier >= 2:
+		# A winglet turned up off the tip, lit along its top on a Mk3.
+		var tip_front := -wing_root_chord * 0.5 + lead_tip
+		var winglet := _slab(_rounded(PackedVector2Array([Vector2(0.0, 0.0), Vector2(wing_tip_chord, 0.0),
+				Vector2(wing_tip_chord * 0.95, 0.07), Vector2(wing_tip_chord * 0.55, 0.085)]), 0.01), 0.01, _mat(paint))
+		# `_slab` lies in XY: its X runs back along the tip's chord, its Y up off the wing.
+		winglet.basis = Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-side, 0, 0))
+		winglet.position = Vector3(side * (span + 0.012), 0.0, tip_front)
+		wing.add_child(winglet)
+		if tier >= 3:
+			wing.add_child(_box(Vector3(0.006, 0.005, wing_tip_chord * 0.45), Vector3(side * (span + 0.012), 0.083, tip_front + wing_tip_chord * 0.72), _mat(accent, 1.6)))
+			# A second lit line down the trailing edge.
+			var trail_from := Vector3(side * 0.05, 0.0, wing_root_chord * 0.5 - 0.006)
+			var trail_to := Vector3(side * span * 0.95, 0.0, -wing_root_chord * 0.5 + lead_tip * 0.95 + wing_tip_chord - 0.006)
+			var trail := _box(Vector3(trail_from.distance_to(trail_to), 0.02, 0.004), (trail_from + trail_to) * 0.5, _mat(accent, 1.4))
+			trail.rotation.y = -atan2(trail_to.z - trail_from.z, trail_to.x - trail_from.x)
+			wing.add_child(trail)
 	return wing
 
 
@@ -451,16 +539,18 @@ func _wing(side: float, paint: Color, accent: Color) -> Node3D:
 func _boot(id: String, side: float) -> Node3D:
 	var root := Node3D.new()
 	root.name = "BootL" if side < 0.0 else "BootR"
-	var accent: Color = ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)]
+	var look := tier_look(id)
+	var accent: Color = look["glow"]
 	var tier := int(ItemDB.item_stats(id).get("tier", 1))
-	var paint := Color(0.32, 0.33, 0.36)
+	var paint: Color = look["paint"]
 	# A slim cuff close round the ankle, open so the leg goes through it,
 	# with a strap round it, and a lit strip and the tier pips up its
 	# outside ("Side").
 	var cuff := _cuff(CUFF_RADIUS, CUFF_INNER, 0.02, CUFF_TOP - 0.005, _mat(paint))
 	cuff.name = "Cuff"
 	root.add_child(cuff)
-	var strap := _cuff(CUFF_RADIUS + 0.004, CUFF_RADIUS - 0.004, 0.047, 0.063, _mat(STRAP))
+	# A Mk3's strap glows in its colour.
+	var strap := _cuff(CUFF_RADIUS + 0.004, CUFF_RADIUS - 0.004, 0.047, 0.063, _mat(accent.darkened(0.3), 1.6) if tier >= 3 else _mat(STRAP))
 	strap.name = "CuffStrap"
 	root.add_child(strap)
 	var outside := Node3D.new()
@@ -478,7 +568,7 @@ func _boot(id: String, side: float) -> Node3D:
 	heel.add_child(_capsule(0.036, 0.15, Vector3(0, 0.06, pod_z), _mat(DARK)))
 	heel.add_child(_cylinder(0.039, 0.039, 0.012, Vector3(0, 0.1, pod_z), _mat(STEEL), Vector3.ZERO, 16))
 	heel.add_child(_cylinder(0.026, 0.04, 0.04, Vector3(0, -0.025, pod_z), _mat(STEEL), Vector3.ZERO, 16))
-	heel.add_child(_cylinder(0.029, 0.029, 0.004, Vector3(0, -0.046, pod_z), _mat(EMBER, 0.8), Vector3.ZERO, 16))
+	heel.add_child(_cylinder(0.029, 0.029, 0.004, Vector3(0, -0.046, pod_z), _mat(accent, 1.8) if tier >= 3 else _mat(EMBER, 0.8), Vector3.ZERO, 16))
 	var nozzle := Marker3D.new()
 	nozzle.name = "Nozzle"
 	nozzle.position = Vector3(0, -0.048, pod_z)
@@ -491,12 +581,20 @@ func _boot(id: String, side: float) -> Node3D:
 	heel.add_child(fin)
 	# The tactical dressing: a hazard band over the nozzle, a steel ring,
 	# lit lines either side of the fin and bolts on the cuff's side plate.
-	heel.add_child(_cylinder(0.038, 0.038, 0.008, Vector3(0, 0.0, pod_z), _mat(HAZARD), Vector3.ZERO, 16))
+	heel.add_child(_cylinder(0.038, 0.038, 0.008, Vector3(0, 0.0, pod_z), _mat(accent, 1.8) if tier >= 3 else _mat(HAZARD), Vector3.ZERO, 16))
+	if tier >= 2:
+		# A lit coil ring round the pod, two on a Mk3.
+		for k in tier - 1:
+			heel.add_child(_cylinder(0.0395, 0.0395, 0.004, Vector3(0, 0.075 + k * 0.016, pod_z), _mat(accent, 1.8), Vector3.ZERO, 16))
 	heel.add_child(_cylinder(0.039, 0.039, 0.006, Vector3(0, 0.04, pod_z), _mat(STEEL), Vector3.ZERO, 16))
 	for x: float in [-0.022, 0.022]:
 		heel.add_child(_box(Vector3(0.003, 0.06, 0.003), Vector3(x, 0.07, pod_z + 0.029), _mat(accent, 1.8)))
 	for y: float in [0.05, 0.135]:
 		outside.add_child(_cylinder(0.004, 0.004, 0.003, Vector3(side * 0.0635, y, -0.04), _mat(STEEL), Vector3(0, 0, PI / 2.0), 8))
+	if tier >= 3:
+		# Twin lit vents down the outside of the cuff.
+		for z: float in [-0.03, -0.005]:
+			outside.add_child(_box(Vector3(0.004, 0.04, 0.004), Vector3(side * 0.064, 0.085, z), _mat(accent, 2.0)))
 	return root
 
 
