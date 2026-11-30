@@ -3,7 +3,8 @@ extends RefCounted
 ## `-- <output_dir> --ashfront-only` shoots Ashfront's look from fixed
 ## spots: a gate looking in, the open field, the middle ring, the core's
 ## edge and from high over a corner, to compare the dressing before and after,
-## and toward the shattered moon with the planet's doom going on ("doom").
+## and toward the shattered moon with the planet's doom going on ("doom"),
+## and rubble against a building from a few steps off ("rubble").
 
 
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
@@ -71,6 +72,26 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			doom.call("_start_fall")
 		await v._settle(8)
 		await v._shot(out_dir.path_join("ashfront_doom.png"))
+	# Rubble close up (`GroundDress`, scanned where the Megascans are in):
+	# heaps and pieces spilled against a building, from a few steps off.
+	if only == "" or "rubble" in only.split(","):
+		# The plain building farthest out, seen from the open field side.
+		var buildings: Array = raid.map.get("_buildings")
+		var pick: Dictionary = {}
+		for b: Dictionary in buildings:
+			if b.has("landmark") or b.has("works") or b.has("wreck"):
+				continue
+			if pick.is_empty() or Vector2(b["center"].x, b["center"].z).length() > Vector2(pick["center"].x, pick["center"].z).length():
+				pick = b
+		var c: Vector3 = pick["center"]
+		var half: Vector3 = pick["size"] * 0.5
+		var out := Vector2(c.x, c.z).normalized()
+		var wall := Vector2(c.x, c.z) + out * (maxf(half.x, half.z) + 1.0)
+		var stand := wall + out * 9.0 + out.orthogonal() * 4.0
+		var eye := Vector3(stand.x, ground.call(stand.x, stand.y) + 1.7, stand.y)
+		camera.look_at_from_position(eye, Vector3(wall.x, ground.call(wall.x, wall.y) + 0.3, wall.y))
+		await v._settle(30)
+		await v._shot(out_dir.path_join("ashfront_rubble.png"))
 	if only != "":
 		raid.queue_free()
 		return
