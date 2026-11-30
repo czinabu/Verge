@@ -32,8 +32,15 @@ static func ashland() -> PlanetType:
 		"horizon_fall": 2.5, "sun_disc": 0.035, "sun_glow": 0.55, "sun_glow_width": 4.0,
 		"cloud_cover": 0.62, "cloud_scale": 0.3, "cloud_color": Color(0.55, 0.32, 0.24),
 		"cloud_shade": Color(0.17, 0.1, 0.08),
-		"body2_dir": Vector3(-0.6, 0.32, -0.7), "body2_size": 0.035, "body2_color": Color(0.85, 0.55, 0.4),
-		"body_daylight": 0.35,
+		# The shattered moon (Caleb's "planet doom"): a broken body a sixth
+		# of the sky across, burning along its seams, trailing a belt of its
+		# own pieces, hung over the field through the smoke.
+		"body1_dir": Vector3(0.32, 0.4, -0.86), "body1_size": 0.22,
+		"body1_color": Color(0.34, 0.29, 0.27), "body1_band": Color(0.34, 0.29, 0.27), "body1_bands": 0.0,
+		"body1_glow": Color(1.0, 0.45, 0.2), "body1_cracks": 6.0, "body1_crack_color": Color(1.0, 0.4, 0.1),
+		"body1_ring_axis": Vector3(0.35, 1.0, 0.25), "body1_ring": Vector2(1.12, 2.2),
+		"body1_ring_color": Color(0.55, 0.4, 0.32),
+		"body_daylight": 0.6,
 	}
 	# Ash-grey air and a neutral light, so the red lives in the sky's glow,
 	# the fires and the cracks and they stand out (Caleb's look pass, after
@@ -83,6 +90,7 @@ static func ashland() -> PlanetType:
 		{"kind": "boulder", "per_ha": 6.0, "size": Vector2(0.6, 2.4), "max_slope": 0.6},
 		{"kind": "slab", "per_ha": 1.5, "size": Vector2(2.5, 6.0), "max_slope": 0.4},
 		{"kind": "spire", "per_ha": 0.25, "size": Vector2(7.0, 16.0), "max_slope": 0.3, "out": 0.6},
+		{"kind": "outcrop", "per_ha": 0.25, "size": Vector2(9.0, 24.0), "min_slope": 0.22, "max_slope": 2.0, "sink": 0.3, "out": 1.02},
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 1.0, "shot_carry": 1.0}
 	t.footsteps = "dirt"

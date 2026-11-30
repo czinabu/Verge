@@ -6,7 +6,8 @@ extends Node
 ##
 ##   godot --path . res://tests/planet_check.tscn -- <dir> [type ids...]
 ##
-## Needs a display (or xvfb). Saves <type>_ground.png, <type>_high.png and
+## Needs a display (or xvfb). Saves <type>_ground.png, <type>_body.png (its great
+## body in the sky, where it has one), <type>_high.png and
 ## <type>_storm.png, plus sheet.png with every shot.
 
 const HALF := 320.0
@@ -67,6 +68,13 @@ func _planet(type: PlanetType) -> void:
 	if air != null:
 		air.global_position = eye + Vector3(0, 6, 0)
 	await _shoot(type.id + "_ground")
+
+	# Its great body, where it has one, over the ground.
+	if type.sky.has("body1_dir"):
+		var to_body: Vector3 = (type.sky["body1_dir"] as Vector3).normalized()
+		cam.rotation = Vector3(asin(to_body.y) * 0.6, atan2(-to_body.x, -to_body.z), 0)
+		await _shoot(type.id + "_body")
+		cam.rotation = Vector3(deg_to_rad(4.0), look + PI, 0)
 
 	# High over the land, looking out across it.
 	var high := spot + Vector3(sin(look), 0, cos(look)) * 60.0

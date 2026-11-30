@@ -97,6 +97,25 @@ static func ground_material(type: PlanetType) -> Material:
 	return mat
 
 
+## The ground's material for one scanned rock (`PlanetProps.SCANS`): the
+## same layers and settings, over the rock's own scan (its normal map and
+## grain, `assets/props/rocks/<rock>_*.jpg`). Cached per type and rock.
+static func scan_material(type: PlanetType, rock: String) -> Material:
+	var key := type.id + ":" + rock
+	if _grounds.has(key):
+		return _grounds[key]
+	var ground := ground_material(type)
+	var mat := ground
+	if ground is ShaderMaterial:
+		var sm: ShaderMaterial = ground.duplicate()
+		sm.set_shader_parameter("scan_on", 1.0)
+		sm.set_shader_parameter("scan_albedo", load(PlanetProps.ROCKS + rock + "_Color.jpg"))
+		sm.set_shader_parameter("scan_normal", load(PlanetProps.ROCKS + rock + "_NormalGL.jpg"))
+		mat = sm
+	_grounds[key] = mat
+	return mat
+
+
 ## The land past a map's edge, out to the type's `horizon.reach`: one mesh,
 ## no collision, no shadow, rings spaced wider with distance so the vertex
 ## count stays flat (about 21,000) whatever the reach. Its height is the

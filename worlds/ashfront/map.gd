@@ -219,6 +219,7 @@ const GIANTS := preload("res://worlds/ashfront/giants.gd")
 const SKYFIRE := preload("res://worlds/ashfront/skyfire.gd")
 const BATTLE := preload("res://worlds/ashfront/battle.gd")
 const SUNSHAFTS := preload("res://worlds/ashfront/sunshafts.gd")
+const DOOM := preload("res://worlds/ashfront/doom.gd")
 const LOWSKY := preload("res://worlds/ashfront/lowsky.gd")
 const HORDE := preload("res://worlds/ashfront/horde.gd")
 const FLARES := preload("res://worlds/ashfront/flares.gd")
@@ -308,6 +309,7 @@ var _cover_pieces: Array[StaticBody3D] = []
 ## Everything solid standing on the ground: { at: Vector2, reach }.
 var _solids: Array[Dictionary] = []
 var _weather: Node3D
+var _ash: GPUParticles3D
 var _beacon: MeshInstance3D
 var _beacon_light: OmniLight3D
 ## The war seen from far off: flashes past the rim, more as it heats up, and
@@ -369,6 +371,10 @@ func _ready() -> void:
 		var shafts: Node3D = SUNSHAFTS.new()
 		shafts.floor_y = RIM_HEIGHT - 8.0
 		add_child(shafts)
+		var doom: Node3D = DOOM.new()
+		doom.floor_y = RIM_HEIGHT - 8.0
+		doom.soundscape = _soundscape
+		add_child(doom)
 		var battle := make_battle()
 		add_child(battle)
 		add_child(make_horde())
@@ -535,6 +541,9 @@ func _process(delta: float) -> void:
 	if camera != null and is_instance_valid(_weather):
 		_weather.global_position = Vector3(camera.global_position.x, camera.global_position.y + 6.0,
 				camera.global_position.z)
+	if camera != null and is_instance_valid(_ash):
+		_ash.global_position = Vector3(camera.global_position.x, camera.global_position.y + 6.0,
+				camera.global_position.z)
 	_tick_distant_war(delta)
 	# The beacon breathes, slowly, like a warning light.
 	if is_instance_valid(_beacon_light):
@@ -576,6 +585,14 @@ func _build_environment() -> void:
 	})
 	Look.weather(self, "embers", 45.0)
 	_weather = get_node_or_null("Weather")
+	# And ash snowing down through it all the time, thick enough to see
+	# against every dark wall (Caleb's "planet doom").
+	if _weather != null:
+		_weather.name = "Embers"
+		Look.weather(self, "ash", 45.0)
+		_ash = get_node_or_null("Weather") as GPUParticles3D
+		if _ash != null:
+			_ash.amount = 2600
 
 
 # --- Layout ---------------------------------------------------------------------
