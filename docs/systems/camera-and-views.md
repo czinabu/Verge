@@ -80,6 +80,17 @@ date in the same PR.
   first, then the strokes, in the same draw) so it reads on bright sand
   and snow, the Dune Sea's glare included. The skin's `rig_marks` give
   the wingtips and lit flames, `bones` the skeleton.
+- The very first frame is drawn right (Caleb's "broken first frame" on
+  login): a `PlayerController` places its camera the moment it is made
+  (`_ready` runs a zero step of `_process`), since a controller made after
+  a frame's process step, as the scene Start changes to is, was otherwise
+  drawn once from the base's floor through the plan table. Start's white
+  flare stays up over the change of scene (`Start.OPENING_CURTAIN`, a layer
+  under the window's root, which also hides the grey frame between the two
+  scenes) and `Main._lift_opening` takes it away at the first process step
+  with the view placed, all at once: no held or faded frames (a playtest
+  read those as washed out). Check with
+  `visual_check.tscn -- <dir> --first-frame-only` and `opening_view_tests.gd`.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
   actor and vehicle it dresses, so a server has none) puts its parent
@@ -129,7 +140,9 @@ date in the same PR.
   off hand takes the "ForeGrip" (or cups a sidearm), sliding back along
   the gun where the arm cannot reach. A sight out of the gun arm's reach
   comes back toward the eye (`ActionPose.relief_now`, which first person
-  follows). Both wrists turn as the `aim_gun` clip holds the gun, turned
+  follows; behind plain iron sights the first-person eye stays at least
+  `PlayerController.iron_eye_min` back, so the rear notch is seen round
+  the front post instead of cut by the near plane). Both wrists turn as the `aim_gun` clip holds the gun, turned
   with the aim (`WeaponArm._turn_to_aim`), so neither twists round it, and
   the shoulders take a stance (`ActionPose.ads_stance`: a long gun bladed,
   a sidearm squared up). Bone poses are only final inside the skeleton's
@@ -210,7 +223,8 @@ date in the same PR.
   --graphics-only [--aa 0-4] [--ink 0|1]` and measure with the frame bench's
   `--aa` and `--ink`. For a slower graphics card the same tab offers
   Shadows (`GameSettings.SHADOWS`: High is the world as made), Render
-  scale (FSR 1) and Ambient occlusion; a world's sun and atmosphere take
+  scale (FSR 1), Ambient occlusion and Bounce light (screen-space
+  indirect light, `Look.bounce`, High only); a world's sun and atmosphere take
   them through `GameSettings.fit_sun(sun, reach)` and `fit_atmosphere`,
   so set a sun's shadow reach only through `fit_sun`. View distance
   (`GameSettings.VIEW_DISTANCE`, Caleb's ask: a short view spoils it;
@@ -224,6 +238,17 @@ date in the same PR.
   own with a visibility range, which the setting scales too; compare by
   eye with `visual_check.tscn -- <dir> --sightlines-only [levels]`, which
   writes each shot's draw calls beside it.
+- Light in the shade: an outdoor world's ambient comes from its sky
+  picture (`Environment.AMBIENT_SOURCE_SKY`), blended with the mood's
+  flat "ambient_color" by `Look.sky_fill` (a mood may set its own
+  "sky_fill"), so shapes read in shadow and faces turned to a bright
+  horizon are lit by it. It costs nothing new (the sky's radiance map is
+  already drawn for reflections) and is on at every pick. Rooms
+  (`Look.interior`) have no sky and keep a flat fill. The tone curve is
+  `Look.tonemapper` (ACES; AgX was tried and greys the worlds out).
+  Compare by eye with `visual_check.tscn -- <dir> --lighting-only
+  [world ...]`: each spot with the old flat fill, the sky fill with bounce
+  light, and that with AgX, side by side.
 - Laptops and low-end machines: one pick, Graphics quality
   (`GameSettings.GRAPHICS`: High, Medium, Low for laptops, Lowest), sets
   every performance row and the edge smoothing at once; changing one of
