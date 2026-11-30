@@ -26,6 +26,18 @@ static func run(t: Node) -> void:
 			"a new player camera stands at the eyes the moment it is made (%s, eyes %s)" % [cam.global_position, actor.get_eye_position()])
 	t.check(cam.cull_mask & (1 << (PlayerController.MirrorScript.HEAD_LAYER - 1)) == 0,
 			"and leaves the head out from the first frame")
+	# The settings arrive just after it is made; the first frames take them
+	# as they are. (The mouse capture's warp, ignored over the same frames,
+	# needs a real window to capture the mouse.)
+	controller.base_fov = cam.fov + 20.0
+	await t.frames(1)
+	t.check(is_equal_approx(cam.fov, controller.wanted_base_fov()),
+			"the first frame takes the field of view as set, not easing into it (%.1f, wanted %.1f)" % [cam.fov, controller.wanted_base_fov()])
+	await t.frames(4)
+	controller.base_fov = cam.fov - 20.0
+	await t.frames(1)
+	t.check(not is_equal_approx(cam.fov, controller.wanted_base_fov()) and controller._settle_frames == 0,
+			"once settled a change of view eases in as before")
 	holder.queue_free()
 	await t.frames(2)
 

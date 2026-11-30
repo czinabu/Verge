@@ -487,6 +487,9 @@ var kill_streak := 0
 var _last_kill_at := -100.0
 var _sway_amount := 0.0
 var _sway_now := Vector2.ZERO
+## Drawn frames left in which the view starts settled rather than eased, and
+## mouse motion (the jump of the capture's warp) does not turn it.
+var _settle_frames := 3
 
 
 func setup(p_actor: Actor) -> void:
@@ -547,7 +550,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if emote_wheel_open and _wheel_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseMotion and captured:
+	if event is InputEventMouseMotion and captured and _settle_frames > 0:
+		# Capturing the mouse as the view is made warps it to the middle
+		# of the window, and the jump arrives as motion: not a turn.
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and captured:
 		# Zoomed in (a scope or binoculars), the mouse turns the view less, so
 		# a target moves across the screen at the same speed as without it.
 		var turn := mouse_sensitivity * _zoom_scale()
@@ -1632,7 +1639,14 @@ func _process(delta: float) -> void:
 	var target_dist := 0.0
 	if _wants_third_person():
 		target_dist = view_distance(aiming)
-	_cam_dist = lerpf(_cam_dist, target_dist, 1.0 - exp(-12.0 * delta))
+	# The first frames after the view is made start settled: the field of
+	# view, the eyes and the camera's distance stand where they belong, and
+	# the settings applied just after it (`Main._apply_settings`) are not
+	# eased into (a playtest saw the login's first frames swing and zoom).
+	var settling := _settle_frames > 0
+	if settling and delta > 0.0:
+		_settle_frames -= 1
+	_cam_dist = target_dist if settling else lerpf(_cam_dist, target_dist, 1.0 - exp(-12.0 * delta))
 	if absf(_cam_dist - target_dist) < 0.01:
 		_cam_dist = target_dist
 
@@ -1679,7 +1693,7 @@ func _process(delta: float) -> void:
 		var down := clampf(-sin(view_pitch), 0.0, 1.0)
 		var pull := eye_pullback * (1.0 - smoothstep(0.0, sin(pullback_fade_pitch), down))
 		offset += ahead * (down * look_down_lean - pull)
-	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person else offset
+	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person and not settling else offset
 	# The easing may only trail the eyes so far: a quick move of the head (a
 	# hard landing, springing up from it, a dive pulled out of, the view
 	# swung) left the camera inside the neck or the armor's collar.
@@ -1697,7 +1711,7 @@ func _process(delta: float) -> void:
 	# The field of view, from where the camera has ended up (the phone's zoom
 	# measures the phone from there).
 	var speeding := 0.0 if aiming or _zoom() > 1.0 else speed_fov_for(_view_speed())
-	_speed_fov_now = lerpf(_speed_fov_now, speeding, 1.0 - exp(-4.0 * delta))
+	_speed_fov_now = speeding if settling else lerpf(_speed_fov_now, speeding, 1.0 - exp(-4.0 * delta))
 	var fov := aim_fov(weapon) if aiming else wanted_base_fov() + _speed_fov_now
 	if _zoom() > 1.0:
 		fov = zoomed_fov(wanted_base_fov(), _zoom())
@@ -1705,7 +1719,7 @@ func _process(delta: float) -> void:
 		fov = minf(fov, phone_fit_fov())
 	if _mirror_look > 0.0:
 		fov = lerpf(fov, minf(fov, _mirror_frame.z), smoothstep(0.0, 1.0, _mirror_look))
-	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-14.0 * delta))
+	camera.fov = fov if settling else lerpf(camera.fov, fov, 1.0 - exp(-14.0 * delta))
 	# First and third person differ only in where the camera is (Caleb's
 	# rule): your own body is drawn and posed the same in both, holding the
 	# same weapon in the same hand. First person only leaves your head out of
