@@ -139,6 +139,7 @@ date in the same PR.
   meets rock along a ragged line: the ground shader's `slope_noise` and
   `slope_blot` move the edge by wide noise blots, where the plain test
   followed the ground grid's steps as even white teeth along every cliff
-  lip. `_dress_frost` banks drifts along each wall's foot and lays patches
+  lip. `_dress_frost` banks drifts along each wall's foot and along the lip of
+  every shelf and the rim (cornices that blur the edge), and lays patches
   of grey glaze ice on the floor (`GroundDress.marks`), from its own RNG.
   Check with `--frostline-only`.

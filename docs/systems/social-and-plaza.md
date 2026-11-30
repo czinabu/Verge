@@ -91,7 +91,9 @@ date in the same PR.
   of bulbs hang across Market Row under its canopy; a floating sign rises
   from a disc in the floor at each way out of the plaza. Everything over
   head height or flush with the floor, so it blocks nobody and keeps clear
-  of the locals' routes. Check with `--hub-only` (it prints draw calls).
+  of the locals' routes. The map's dark trim (`DARK`: podiums, planter
+  lips, stage floors) is matte blue-grey panelling, never black polished
+  metal. Check with `--hub-only` (it prints draw calls).
 - The Concourse's people (DESIGN.md section 2, "Locals"):
   `core/social/plaza_locals.gd`, made by `PlazaView` only where `Look` is
   on, so a server runs none and sends nothing for them. Every client makes
