@@ -267,7 +267,19 @@ static func drift_for(bike: Node3D, track: RaceTrack, hint: int) -> bool:
 ## The fastest a machine takes a bend of `radius` at its turn rate; `mult`
 ## widens it for a drift.
 static func corner_speed(bike: Node3D, radius: float, mult: float) -> float:
-	return radius * float(bike.get("turn_rate")) * mult
+	var rate := float(bike.get("turn_rate")) * mult
+	var aero := float(bike.get("aero_turn")) if bike.get("aero_turn") != null else 0.0
+	if aero <= 0.0:
+		return radius * rate
+	# With downforce the rate grows with the speed (`Vehicle.turn_rate_at`):
+	# v = r * rate * (1 + aero * v / top), solved for v, and past the top
+	# the rate is at its most.
+	var top := maxf(float(bike.get("boost_speed")), 1.0)
+	var room := 1.0 - radius * rate * aero / top
+	var most := radius * rate * (1.0 + aero)
+	if room <= 0.0:
+		return most
+	return minf(radius * rate / room, most)
 
 
 ## The track's turning radius about point `i`, from the bend over 12 m.

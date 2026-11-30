@@ -28,6 +28,16 @@ extends RefCounted
 ##                         spine and fins at its tips.
 ##              lancer     a needle nose over a slung lift pod, two engine
 ##                         nacelles canted out behind.
+##   car        a race track's own car (the Circuit class, `worlds/meridian`):
+##              dart       an open-wheel single-seater: a needle nose on a
+##                         wide front wing, the driver's head out of a
+##                         narrow tub between side pods, an air scoop and a
+##                         high rear wing, every wheel on its arms in view.
+##                         The Kestrel.
+##              tourer     a grand tourer: a long bonnet, a cabin set back
+##                         under a fastback, wide rear haunches and a
+##                         ducktail, the wheels under flared arches. The
+##                         Bastion.
 ##   rover      a wide, low wedge on four wheels in armored pods, open-topped
 ##              for four (two up front, two raised behind) under a roll cage
 ##              with a light bar on it.
@@ -70,11 +80,12 @@ const TAIL := Color(1.0, 0.16, 0.08)
 ## made from scrap; the rest are kept up.
 const WEAR := {"bike": 0.75}
 
-## The bodies a bike or a hoverbike can wear (`Vehicle.body`); the first is
+## The bodies a bike, a hoverbike or a car can wear (`Vehicle.body`); the first is
 ## the one it gets when its item names none, or one this list lacks.
 const BODIES := {
 	"bike": ["scrambler", "street", "fighter", "junker"],
 	"hoverbike": ["ducted", "pontoon", "manta", "lancer"],
+	"car": ["dart", "tourer"],
 }
 const WEAR_DEFAULT := 0.35
 
@@ -111,7 +122,7 @@ static func build(vehicle) -> Node3D:
 			root = maker._jet()
 		"airship":
 			root = maker._airship()
-		"bike", "hoverbike":
+		"bike", "hoverbike", "car":
 			root = maker.call("_" + body_of(vehicle.model, vehicle.body))
 			root.set_meta("body", body_of(vehicle.model, vehicle.body))
 		_:
@@ -960,6 +971,169 @@ func _rover_kit(root: Node3D) -> void:
 	for x: float in [-0.62, 0.62]:
 		root.add_child(_box(Vector3(0.2, 0.36, 0.28), Vector3(x, 1.3, 2.12), _mat(Color(0.32, 0.36, 0.22), 0.7, 0.2)))
 		root.add_child(_box(Vector3(0.21, 0.03, 0.29), Vector3(x, 1.38, 2.12), trim))
+
+
+# --- Cars (the Circuit class) ----------------------------------------------------
+
+## The Kestrel: an open-wheel single-seater. A needle nose on a wide front
+## wing, a narrow tub with the driver's head out of it between two side
+## pods, an air scoop over the driver and a spine running back to a high
+## rear wing on its endplates. Every wheel is in view on its arms, so a
+## slide reads from the stands.
+func _dart() -> Node3D:
+	var root := Node3D.new()
+	for z: float in [-1.3, 1.25]:
+		var r := 0.33 if z < 0.0 else 0.36
+		var w := 0.3 if z < 0.0 else 0.38
+		for x: float in [-0.8, 0.8]:
+			_wheel_set(root, Vector3(x, r, z), r, w, energy, x, z < 0.0)
+			# Wishbones from the tub to the hub, upper and lower.
+			for y: float in [r - 0.1, r + 0.06]:
+				root.add_child(_strut(Vector3(x * 0.32, y + 0.02, z - 0.16), Vector3(x * 0.74, y, z), Vector2(0.035, 0.02), steel))
+				root.add_child(_strut(Vector3(x * 0.32, y + 0.02, z + 0.16), Vector3(x * 0.74, y, z), Vector2(0.035, 0.02), steel))
+	# The nose: a cone narrowing to the front wing.
+	var nose := PackedVector2Array([Vector2(-2.02, 0.2), Vector2(-2.02, 0.3), Vector2(-1.2, 0.46),
+			Vector2(-0.55, 0.58), Vector2(-0.55, 0.16), Vector2(-1.6, 0.16)])
+	_paneled(root, nose, 0.4, 0.0, paint, [-1.25], 0.02)
+	# The tub round the driver, and the side pods either side of it.
+	var tub := PackedVector2Array([Vector2(-0.62, 0.14), Vector2(-0.62, 0.6), Vector2(-0.3, 0.62),
+			Vector2(0.4, 0.62), Vector2(1.2, 0.66), Vector2(1.78, 0.5), Vector2(1.86, 0.2), Vector2(1.6, 0.14)])
+	_paneled(root, tub, 0.62, 0.0, paint, [0.38], 0.02)
+	for x: float in [-1.0, 1.0]:
+		var pod := RoundedPath.of([Vector2(-0.28, 0.16), Vector2(-0.28, 0.42), Vector2(-0.12, 0.5),
+				Vector2(0.7, 0.5), Vector2(1.2, 0.36), Vector2(1.2, 0.16)], 0.05)
+		_add(root, _extrude(pod, 0.36, "x", paint), Vector3(x * 0.48, 0, 0))
+		# The pod's intake: a dark mouth with a lamp in it.
+		root.add_child(_box(Vector3(0.3, 0.2, 0.04), Vector3(x * 0.48, 0.32, -0.3), trim))
+		root.add_child(_box(Vector3(0.18, 0.05, 0.03), Vector3(x * 0.48, 0.38, -0.32), lamp))
+		root.add_child(_strut(Vector3(x * 0.665, 0.46, -0.1), Vector3(x * 0.665, 0.42, 1.0), Vector2(0.006, 0.02), seam))
+		# Mirrors on stalks off the tub's shoulders.
+		root.add_child(_strut(Vector3(x * 0.28, 0.6, -0.55), Vector3(x * 0.44, 0.7, -0.6), Vector2(0.02, 0.02), steel))
+		root.add_child(_box(Vector3(0.12, 0.06, 0.05), Vector3(x * 0.48, 0.71, -0.6), trim))
+	# The cockpit: a dark opening round the driver, a padded rim and a seat
+	# shell reclined behind them, so the shoulders and helmet show.
+	root.add_child(_box(Vector3(0.5, 0.03, 0.72), Vector3(0, 0.625, -0.05), trim))
+	root.add_child(_box(Vector3(0.44, 0.42, 0.06), Vector3(0, 0.42, 0.34), trim))
+	root.add_child(_box(Vector3(0.46, 0.06, 0.56), Vector3(0, 0.2, 0.05), trim))
+	# The roll hoop over the driver's head, and the air scoop behind it,
+	# which runs back as a spine to the rear wing.
+	var scoop := PackedVector2Array([Vector2(0.36, 0.6), Vector2(0.4, 1.02), Vector2(0.62, 1.04),
+			Vector2(1.66, 0.9), Vector2(1.74, 0.62)])
+	_add(root, _extrude(RoundedPath.of(Array(scoop), 0.04), 0.3, "x", paint))
+	root.add_child(_box(Vector3(0.2, 0.16, 0.04), Vector3(0, 0.9, 0.37), trim))
+	root.add_child(_strut(Vector3(0, 1.04, 0.5), Vector3(0, 0.92, 1.6), Vector2(0.006, 0.02), seam))
+	# The front wing: a wide plane under the nose with endplates and a lit
+	# edge, and a second element over it.
+	root.add_child(_box(Vector3(1.9, 0.04, 0.4), Vector3(0, 0.1, -1.86), trim))
+	var flap := _box(Vector3(1.7, 0.03, 0.18), Vector3(0, 0.17, -1.76), paint)
+	flap.rotation.x = 0.25
+	root.add_child(flap)
+	root.add_child(_strut(Vector3(-0.9, 0.12, -2.06), Vector3(0.9, 0.12, -2.06), Vector2(0.02, 0.012), seam))
+	for x: float in [-0.96, 0.96]:
+		root.add_child(_box(Vector3(0.03, 0.16, 0.44), Vector3(x, 0.14, -1.86), trim))
+	for x: float in [-0.14, 0.14]:
+		root.add_child(_strut(Vector3(x, 0.12, -1.8), Vector3(x * 0.8, 0.3, -1.6), Vector2(0.03, 0.03), trim))
+	# The rear wing: two planes between tall endplates, on a pylon off the
+	# gearbox, a rain light under it.
+	root.add_child(_box(Vector3(1.5, 0.05, 0.38), Vector3(0, 0.98, 1.76), trim))
+	var upper := _box(Vector3(1.5, 0.03, 0.18), Vector3(0, 1.08, 1.86), paint)
+	upper.rotation.x = -0.35
+	root.add_child(upper)
+	for x: float in [-0.77, 0.77]:
+		var plate := PackedVector2Array([Vector2(1.5, 0.74), Vector2(1.52, 1.16), Vector2(2.02, 1.16), Vector2(2.02, 0.84)])
+		_add(root, _extrude(plate, 0.035, "x", trim), Vector3(x, 0, 0))
+	root.add_child(_strut(Vector3(0, 0.62, 1.62), Vector3(0, 0.96, 1.74), Vector2(0.06, 0.04), steel))
+	root.add_child(_box(Vector3(0.14, 0.05, 0.03), Vector3(0, 0.34, 1.88), tail))
+	for x: float in [-0.5, 0.5]:
+		root.add_child(_box(Vector3(0.18, 0.04, 0.03), Vector3(x * 0.6, 0.98, 1.95), tail))
+	# The steering wheel before the driver, turning on its column.
+	var turner := _pivot(root, "SteerWheel", Vector3(0, 0.6, -0.34), Basis(Vector3.RIGHT, -0.25) * Vector3.BACK, 2.4, true)
+	_into(turner, _box(Vector3(0.32, 0.12, 0.04), Vector3(0, 0.6, -0.34), trim))
+	_into(turner, _box(Vector3(0.12, 0.05, 0.02), Vector3(0, 0.62, -0.36), _glow(ENERGY, 1.2)))
+	for x: float in [-1.0, 1.0]:
+		_into(turner, _box(Vector3(0.05, 0.16, 0.06), Vector3(x * 0.15, 0.6, -0.34), trim))
+	return root
+
+
+## The Bastion: a grand tourer. A long panelled bonnet, a cabin set back
+## under a glass roof line that runs down as a fastback, flared arches over
+## each wheel (the rear ones wider, the haunches), a splitter, a ducktail
+## and side skirts. Two seats, the driver on the left.
+func _tourer() -> Node3D:
+	var root := Node3D.new()
+	for z: float in [-1.5, 1.45]:
+		var r := 0.36 if z < 0.0 else 0.38
+		var w := 0.3 if z < 0.0 else 0.36
+		for x: float in [-0.84, 0.84]:
+			_wheel_set(root, Vector3(x, r, z), r, w, energy, x, z < 0.0)
+			# The arch over the wheel: a flared shell, wider at the back.
+			var arch := PackedVector2Array([Vector2(z - 0.6, 0.36), Vector2(z - 0.5, 0.66), Vector2(z - 0.24, 0.8),
+					Vector2(z + 0.24, 0.8), Vector2(z + 0.5, 0.66), Vector2(z + 0.6, 0.36), Vector2(z + 0.48, 0.36),
+					Vector2(z + 0.4, 0.6), Vector2(z + 0.2, 0.72), Vector2(z - 0.2, 0.72), Vector2(z - 0.4, 0.6),
+					Vector2(z - 0.48, 0.36)])
+			_add(root, _extrude(arch, w + 0.12, "x", paint), Vector3(x * 1.01, 0, 0))
+	# The body between the arches: a long low shell, the bonnet panelled.
+	var shell := PackedVector2Array([Vector2(-2.42, 0.26), Vector2(-2.44, 0.6), Vector2(-2.25, 0.74),
+			Vector2(-0.9, 0.86), Vector2(-0.5, 0.9), Vector2(1.3, 0.92), Vector2(2.3, 0.9), Vector2(2.44, 0.86),
+			Vector2(2.44, 0.3), Vector2(2.2, 0.2), Vector2(-2.2, 0.2)])
+	_paneled(root, shell, 1.5, 0.0, paint, [-0.6, 1.0], 0.02)
+	for x: float in [-1.0, 1.0]:
+		# Side skirts between the arches, and a lit seam along the shoulder.
+		root.add_child(_box(Vector3(0.12, 0.2, 1.7), Vector3(x * 0.86, 0.3, 0.0), trim))
+		root.add_child(_strut(Vector3(x * 0.755, 0.84, -2.0), Vector3(x * 0.755, 0.88, 2.2), Vector2(0.006, 0.02), seam))
+		# Headlamps in the nose's corners, a tail strip and lamps behind.
+		root.add_child(_box(Vector3(0.36, 0.07, 0.04), Vector3(x * 0.5, 0.64, -2.42), lamp))
+		root.add_child(_box(Vector3(0.4, 0.06, 0.03), Vector3(x * 0.48, 0.78, 2.45), tail))
+		# The A pillar and the cabin's side, open over the door so the
+		# driver shows, and the fastback's flank.
+		root.add_child(_strut(Vector3(x * 0.7, 0.9, -0.5), Vector3(x * 0.62, 1.29, 0.05), Vector2(0.06, 0.05), paint))
+		var flank := PackedVector2Array([Vector2(0.7, 1.29), Vector2(2.2, 0.92), Vector2(0.7, 0.92)])
+		_add(root, _extrude(flank, 0.06, "x", paint), Vector3(x * 0.66, 0, 0))
+		# A mirror off the A pillar's foot.
+		root.add_child(_strut(Vector3(x * 0.72, 0.94, -0.42), Vector3(x * 0.92, 0.98, -0.44), Vector2(0.025, 0.025), steel))
+		root.add_child(_box(Vector3(0.05, 0.1, 0.16), Vector3(x * 0.95, 0.99, -0.44), trim))
+	# The roof, the windscreen and the fastback's glass.
+	root.add_child(_box(Vector3(1.28, 0.05, 0.68), Vector3(0, 1.3, 0.38), paint))
+	for pane: Array in [[Vector3(0, 0.9, -0.52), Vector3(0, 1.29, 0.05), 1.3], [Vector3(0, 1.29, 0.72), Vector3(0, 0.93, 2.15), 1.22]]:
+		var glass_pane := _strut(pane[0], pane[1], Vector2(pane[2], 0.02), glass)
+		glass_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(glass_pane)
+	# The ducktail over the tail, the splitter under the nose with a lit
+	# edge, a dark grille between the lamps and a diffuser's fins.
+	_add(root, _extrude(PackedVector2Array([Vector2(2.1, 0.9), Vector2(2.48, 1.0), Vector2(2.48, 0.9), Vector2(2.2, 0.86)]),
+			1.5, "x", trim))
+	root.add_child(_box(Vector3(1.8, 0.04, 0.3), Vector3(0, 0.18, -2.38), trim))
+	root.add_child(_strut(Vector3(-0.85, 0.2, -2.53), Vector3(0.85, 0.2, -2.53), Vector2(0.02, 0.012), seam))
+	root.add_child(_box(Vector3(0.7, 0.16, 0.04), Vector3(0, 0.44, -2.44), trim))
+	root.add_child(_box(Vector3(1.3, 0.12, 0.24), Vector3(0, 0.28, 2.3), trim))
+	# Bonnet vents.
+	for x: float in [-0.4, 0.4]:
+		var vent := _box(Vector3(0.3, 0.02, 0.4), Vector3(x, 0.83, -1.5), trim)
+		vent.rotation.x = 0.09
+		root.add_child(vent)
+	# Inside: a dash, two low bucket seats and the wheel before the driver.
+	root.add_child(_box(Vector3(1.4, 0.12, 0.3), Vector3(0, 0.7, -0.52), trim))
+	root.add_child(_strut(Vector3(-0.62, 0.77, -0.5), Vector3(-0.42, 0.77, -0.5), Vector2(0.1, 0.02), _glow(ENERGY, 1.2)))
+	root.add_child(_box(Vector3(1.4, 0.05, 1.5), Vector3(0, 0.24, 0.1), trim))
+	for x: float in [-0.36, 0.36]:
+		_add(root, _extrude(RoundedPath.of([Vector2(0.0, 0.26), Vector2(0.0, 0.36), Vector2(0.42, 0.36),
+				Vector2(0.56, 0.92), Vector2(0.64, 0.92), Vector2(0.56, 0.26)], 0.03), 0.44, "x", trim), Vector3(x, 0, 0))
+	var tilt := Basis(Vector3.RIGHT, PI / 2.0 - 0.55)
+	var hub := Vector3(-0.36, 0.7, -0.24)
+	var turner := _pivot(root, "SteerWheel", hub, tilt * Vector3.UP, 2.2, true)
+	var wheel := MeshInstance3D.new()
+	var wheel_mesh := TorusMesh.new()
+	wheel_mesh.inner_radius = 0.14
+	wheel_mesh.outer_radius = 0.175
+	wheel_mesh.material = trim
+	wheel.mesh = wheel_mesh
+	wheel.basis = tilt
+	turner.add_child(wheel)
+	var spoke := _box(Vector3(0.3, 0.03, 0.05), Vector3.ZERO, steel)
+	spoke.basis = tilt
+	turner.add_child(spoke)
+	root.add_child(_strut(Vector3(-0.36, 0.64, -0.52), hub, Vector2(0.05, 0.05), steel))
+	return root
 
 
 # --- Mech ------------------------------------------------------------------------
