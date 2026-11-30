@@ -115,6 +115,9 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 				# What was built: nodes added to the tree since the last look,
 				# and over how long a stretch (a world built in one call).
 				split += "; %d nodes added over %.0f ms" % [marks.added, (marks.last_added - marks.first_added) / 1000.0]
+				marks.gaps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+				for gap: Array in marks.gaps.slice(0, 5):
+					split += "\n      %.0f ms before %s" % gap
 			marks.added = 0
 			frames.append({"split": split, "t": t_ms, "ms": ms, "phase": phase, "pipelines": compiled - pipelines,
 					"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
@@ -232,9 +235,18 @@ class Marks extends RefCounted:
 	var first_added := 0
 	var last_added := 0
 
-	func on_node_added(_node: Node) -> void:
+	## The longest waits before a node was added, in this stretch: [ms,
+	## the node's path]. What ran in the wait built or loaded what came next.
+	var gaps: Array = []
+
+	func on_node_added(node: Node) -> void:
 		var now := Time.get_ticks_usec()
 		if added == 0:
 			first_added = now
+			gaps.clear()
+		else:
+			var wait := (now - last_added) / 1000.0
+			if wait >= 20.0:
+				gaps.append([wait, str(node.get_path()).right(90)])
 		last_added = now
 		added += 1
