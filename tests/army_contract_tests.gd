@@ -98,6 +98,41 @@ static func _contracts(t: Node) -> void:
 	post.call("interact", me)
 	t.check(not me.field_job.is_empty() and str(me.field_job.id) != "test_cull", "a new job, not the same one")
 
+	# An officer hunt marks one of the other army's soldiers and rings it on the watch.
+	for bot in raid.bots:
+		if is_instance_valid(bot) and bot.faction == "tide":
+			bot.global_position = spot + Vector3(-120, 0, 30)
+	var officer_job: Dictionary = raid.world.army_jobs().filter(func(j: Dictionary) -> bool:
+		return j.get("officer", false))[0]
+	me.field_job = {"id": "x", "army": "legion", "title": "x", "stat": "officer", "goal": 1, "have": 0,
+			"scrip": 380, "items": []}
+	t.check(raid._mark_officer(me), "an officer of the other army is marked")
+	var officer := instance_from_id(int(me.field_job.officer)) as Actor
+	t.check(officer != null and officer.faction == "tide" and officer.get_meta("officer", false)
+			and not raid.warlords.has(officer), "a Tide soldier, never a warlord")
+	var near: Vector3 = me.field_job.near
+	t.check(near.distance_to(officer.global_position) <= Raid.OFFICER_RING and float(me.field_job.ring) == Raid.OFFICER_RING,
+			"the ring is near the officer, not on them")
+	t.check(Hud.map_marks(raid, me).has("hunt") and Hud.map_targets(raid, me).any(
+			func(m: Dictionary) -> bool: return m.title == "Your officer hunt"), "the watch map shows where to look")
+	officer.global_position = me.global_position + Vector3(20, 0, 0)
+	raid._officer_in = 0.0
+	raid._tick_officers(0.1)
+	t.check((me.field_job.near as Vector3).distance_to(officer.global_position) < 0.1 and float(me.field_job.ring) < 10.0,
+			"close in and the ring closes on the officer")
+	t.check(NetSession.contract_view(me).has("near"), "the owner is told where to look")
+	# Someone else takes the officer down: the hunt moves to a new one.
+	officer.health.apply_damage(DamageInfo.make(99999.0, null, "bullet"))
+	raid._officer_in = 0.0
+	raid._tick_officers(0.1)
+	var next := instance_from_id(int(me.field_job.get("officer", 0))) as Actor
+	t.check(next != null and next != officer and next.get_meta("officer", false), "a fallen mark is replaced")
+	scrip = me.scrip
+	Combat.deal(next, DamageInfo.make(99999.0, me, "bullet"))
+	t.check(me.field_job.is_empty() and me.scrip >= scrip + 380 and me.inventory.items.count("upgrade_data") >= 1,
+			"killing your officer finishes the job")
+	t.check(str(officer_job.title).contains("{rival}"), "the job names the other army")
+
 	# A hand-in job takes what it needs out of the pack at a post.
 	me.field_job = {"id": "test_cells", "army": "legion", "title": "Hand in 2", "stat": "hand:power_cell",
 			"goal": 2, "have": 0, "scrip": 340, "items": []}

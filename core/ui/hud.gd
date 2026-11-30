@@ -571,6 +571,10 @@ static func map_marks(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> Dic
 		marks.war = to_map.call(p_raid.war.centre)
 	if p_raid.weather.active():
 		marks.storm = {"at": to_map.call(p_raid.weather.centre), "radius": p_raid.weather.radius / half}
+	# An army job's officer hunt (DESIGN.md "Army contracts"): a ring round
+	# somewhere near the officer, on the officer once you are close.
+	if p.field_job.get("near") is Vector3:
+		marks["hunt"] = {"at": to_map.call(p.field_job.near), "radius": float(p.field_job.get("ring", 0.0)) / half}
 	var zones := PackedByteArray()
 	var varied := false
 	for row in MAP_GRID:
@@ -634,6 +638,8 @@ static func map_targets(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> A
 		out.append({"kind": "hot", "title": "The fighting", "at": p_raid.war.centre})
 	if p_raid.event.get("at") is Vector3:
 		out.append({"kind": "event", "title": str(p_raid.event.get("title", "Event")), "at": p_raid.event.at})
+	if p.field_job.get("near") is Vector3:
+		out.append({"kind": "event", "title": "Your officer hunt", "at": p.field_job.near})
 	for at in pings:
 		out.append({"kind": "ping", "title": "Ping", "at": at})
 	return out
@@ -3311,6 +3317,13 @@ void fragment() {
 				for k in 6:
 					var a := spin + TAU * k / 6.0
 					draw_arc(at.call(storm.at), r, a, a + TAU / 10.0, 8, Color(0.95, 0.72, 0.55, 0.8), 2.0, true)
+			var hunt: Variant = map.get("hunt")
+			if hunt is Dictionary:
+				# An officer hunt: a red ring where to look, with a dot.
+				var pulse := 0.6 + 0.4 * sin(_time * 4.0)
+				var hr := maxf(float(hunt.radius) * half, 4.0)
+				draw_arc(at.call(hunt.at), hr, 0.0, TAU, 28, Color(1.0, 0.3, 0.25, 0.55 + 0.35 * pulse), 2.0, true)
+				draw_circle(at.call(hunt.at), 2.5, Color(1.0, 0.3, 0.25, 0.9))
 			var war: Variant = map.get("war")
 			if war is Vector2:
 				var pulse := 0.5 + 0.5 * sin(_time * 3.0)

@@ -131,7 +131,9 @@ date in the same PR.
   `WorldDef.betrayal_damage` (`Raid._own_fire`, `betray`: the army's whole
   `grudge_cap`, and no signing back on that life). The other army keeps
   at least `rival_grudge` against them (`Raid._rival_floor`), so it hunts
-  them through the grudge rules above. Nothing here scans the actors:
+  them through the grudge rules above. An officer hunt marks an existing
+  soldier (meta "officer", `Raid._mark_officer`, `_tick_officers` every
+  `OFFICER_EVERY`, only over the contractors). Nothing here scans the actors:
   the checks ride on the ones bots already make, so it costs nothing
   against the enemy budget.
   Battles follow the ground (DESIGN.md "The enemy AI pass", step 4): with

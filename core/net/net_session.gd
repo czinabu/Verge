@@ -4052,8 +4052,13 @@ static func contract_view(actor: Actor) -> Dictionary:
 	var job := actor.field_job
 	if job.is_empty():
 		return {}
-	return {"title": str(job.get("title", "")), "stat": str(job.get("stat", "")),
+	var view := {"title": str(job.get("title", "")), "stat": str(job.get("stat", "")),
 			"have": int(job.get("have", 0)), "goal": int(job.get("goal", 1))}
+	# An officer hunt's ring: rough until the hunter is close (`Raid._place_hunt`).
+	if job.get("near") is Vector3:
+		view["near"] = (job.near as Vector3).snapped(Vector3.ONE * 0.5)
+		view["ring"] = float(job.get("ring", 0.0))
+	return view
 
 
 ## The army you signed on with ("" for none) and your job for it (empty for
@@ -4068,6 +4073,9 @@ func _contract(army: String, job: Dictionary) -> void:
 	if not job.is_empty():
 		view = {"title": str(job.get("title", "")).left(80), "stat": str(job.get("stat", "")).left(48),
 				"have": clampi(int(job.get("have", 0)), 0, 9999), "goal": clampi(int(job.get("goal", 1)), 1, 9999)}
+		if job.get("near") is Vector3 and (job.near as Vector3).is_finite():
+			view["near"] = job.near
+			view["ring"] = clampf(float(job.get("ring", 0.0)), 0.0, 200.0)
 	me.field_job = view
 
 

@@ -530,6 +530,8 @@ var betrayal_damage := 40.0
 ## "{rival}" for the other army's faction; "hand:<item>" counts items
 ## handed in at the army's posts), "goal", "scrip" and optionally "items"
 ## (paid into the pack, or as `FIELD_ITEM_SCRIP` each when it is full).
+## "officer": true marks one of the other army's soldiers as the officer to
+## hunt (stat "officer", `Raid._mark_officer`), shown as a ring on the watch.
 ## Paid into what the contractor carries the moment it is done, so it only
 ## counts once banked or carried out alive.
 func army_jobs() -> Array[Dictionary]:

@@ -696,6 +696,8 @@ func _physics_process(delta: float) -> void:
 	_tick_cold(delta)
 	if not world.grudge_factions.is_empty() and zone_rules:
 		_tick_grudges(delta)
+	if not world.contract_armies.is_empty() and mode != Mode.CLIENT:
+		_tick_officers(delta)
 	if world.thin_ice:
 		_tick_ice(delta)
 	_tick_bosses(delta)
@@ -5249,6 +5251,9 @@ func _on_actor_died(actor: Actor, info: DamageInfo) -> void:
 				# And by its kind, so an army's job can name its walkers.
 				if str(actor.get_meta("kind", "")) != "":
 					_count(killer, "kind:%s:%s" % [actor.faction, actor.get_meta("kind")])
+				# A soldier marked for an army's officer hunt (`_mark_officer`).
+				if actor.get_meta("officer", false):
+					_count(killer, "officer")
 			if _bosses.any(func(boss: Dictionary) -> bool: return boss.bot == actor):
 				_count(killer, "bosses")
 				# And by its kind, so a contract can name one boss of several.
@@ -5633,6 +5638,8 @@ func _finish_player(state: PlayerState, outcome: String, cause: String, killed_b
 	var actor := state.actor
 	if is_instance_valid(actor):
 		actor.set_sign_out_beacon(false)
+		# An officer marked for this life's hunt is nobody's mark now.
+		_unmark_officer(actor.field_job)
 	# A toy still in the hand mid-throw is on the watch, as far as what is
 	# carried goes.
 	for toy in toys.duplicate():
@@ -6056,6 +6063,19 @@ func _tell_team(dead: Actor) -> void:
 
 ## A reward item that no longer fits in the pack is paid as this much scrip.
 const FIELD_ITEM_SCRIP := 150
+## An officer hunt (a job with "officer"): the hunter's watch shows a ring
+## this wide round somewhere near the officer, moved every
+## `OFFICER_EVERY` seconds; inside `OFFICER_CLOSE` metres the ring closes
+## on the officer itself, so the visor picks them out. Officers are picked
+## between `OFFICER_NEAR` and `OFFICER_FAR` from the hunter where they can be.
+const OFFICER_RING := 40.0
+const OFFICER_CLOSE := 45.0
+const OFFICER_EVERY := 3.0
+const OFFICER_NEAR := 60.0
+const OFFICER_FAR := 350.0
+## Kinds that can be marked as an officer: soldiers, never a walker or a warlord.
+const OFFICER_KINDS: Array[String] = ["soldier", "heavy", "exo", "marksman", "runner"]
+var _officer_in := 0.0
 ## Every army's recruiter in the world ("army_post" markers, `RecruitPost`).
 var posts: Array[Node3D] = []
 
@@ -6186,6 +6206,8 @@ func give_field_job(actor: Actor) -> void:
 		"scrip": int(pick.get("scrip", 0)),
 		"items": (pick.get("items", []) as Array).duplicate(),
 	}
+	if pick.get("officer", false):
+		_mark_officer(actor)
 	actor.notice.emit("%s job: %s" % [world.faction_title(actor.allegiance).capitalize(), actor.field_job.title])
 
 
@@ -6214,6 +6236,7 @@ func _pay_field_job(state: PlayerState) -> void:
 			scrip += FIELD_ITEM_SCRIP
 	_pay_scrip(state, scrip)
 	state.last_field_job = str(job.get("id", ""))
+	_unmark_officer(job)
 	actor.field_job = {}
 	var paid := "+%d scrip" % scrip
 	if not got.is_empty():
@@ -6243,6 +6266,76 @@ func _hand_in(state: PlayerState, id: String) -> void:
 	_count(state, "hand:" + id, given)
 
 
+## Marks a soldier of the other army as the officer a contractor's job hunts
+## (meta "officer", authority only): one of `OFFICER_KINDS`, not already
+## marked, between `OFFICER_NEAR` and `OFFICER_FAR` away where one is, else
+## the nearest. An existing soldier, so the enemy budget is untouched.
+## False when the other army has nobody to mark.
+func _mark_officer(actor: Actor) -> bool:
+	var rival := rival_of(actor.allegiance)
+	var best: Actor = null
+	var best_score := INF
+	for bot in bots:
+		if not is_instance_valid(bot) or bot.is_dead or bot.faction != rival or _is_extra(bot) \
+				or warlords.has(bot) or bot.get_meta("officer", false) \
+				or not OFFICER_KINDS.has(str(bot.get_meta("kind", "soldier"))):
+			continue
+		var d := bot.global_position.distance_to(actor.global_position)
+		# In the band scores by distance alone; outside it, after everyone in it.
+		var score := d if d >= OFFICER_NEAR and d <= OFFICER_FAR else d + 10000.0
+		if score < best_score:
+			best = bot
+			best_score = score
+	_unmark_officer(actor.field_job)
+	if best == null:
+		actor.field_job.erase("officer")
+		actor.field_job.erase("near")
+		return false
+	best.set_meta("officer", true)
+	actor.field_job["officer"] = best.get_instance_id()
+	var off := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, OFFICER_RING * 0.7)
+	actor.field_job["offset"] = Vector3(off.x, 0.0, off.y)
+	_place_hunt(actor, best)
+	return true
+
+
+## Takes the mark off a job's officer, if it has one.
+func _unmark_officer(job: Dictionary) -> void:
+	var officer: Variant = instance_from_id(int(job.get("officer", 0))) if int(job.get("officer", 0)) != 0 else null
+	if officer is Actor and is_instance_valid(officer):
+		(officer as Actor).set_meta("officer", false)
+
+
+## Where the hunter's ring goes: near the officer (a fixed offset for the
+## job, so it never gives the spot away), or on them once the hunter is close.
+func _place_hunt(actor: Actor, officer: Actor) -> void:
+	var close := actor.global_position.distance_to(officer.global_position) <= OFFICER_CLOSE
+	actor.field_job["near"] = officer.global_position if close \
+			else officer.global_position + (actor.field_job.get("offset", Vector3.ZERO) as Vector3)
+	actor.field_job["ring"] = 4.0 if close else OFFICER_RING
+
+
+## Officer hunts (authority only): every `OFFICER_EVERY` the ring follows
+## its officer, and a hunt whose officer fell to someone else, or left, gets
+## a new one.
+func _tick_officers(delta: float) -> void:
+	_officer_in -= delta
+	if _officer_in > 0.0:
+		return
+	_officer_in = OFFICER_EVERY
+	for state in players:
+		var actor := state.actor
+		if not is_instance_valid(actor) or actor.is_dead or state.finished \
+				or str(actor.field_job.get("stat", "")) != "officer":
+			continue
+		var id := int(actor.field_job.get("officer", 0))
+		var officer: Variant = instance_from_id(id) if id != 0 else null
+		if officer is Actor and is_instance_valid(officer) and not (officer as Actor).is_dead:
+			_place_hunt(actor, officer)
+		elif _mark_officer(actor) and id != 0:
+			actor.notice.emit("Your mark is gone: a new officer is on your watch's map")
+
+
 ## A contractor hurt the army they work for. A stray round is forgiven with
 ## a warning; past `WorldDef.betrayal_damage` in one life it is a betrayal.
 func _own_fire(actor: Actor, hurt: float) -> void:
@@ -6266,6 +6359,7 @@ func betray(actor: Actor) -> void:
 		return
 	var army := actor.allegiance
 	actor.allegiance = ""
+	_unmark_officer(actor.field_job)
 	actor.field_job = {}
 	state.turned_on[army] = true
 	if world.grudge_factions.has(army):

@@ -1535,16 +1535,23 @@ standing kept on the account, as a follow-up).
 - **Jobs**, one at a time from your army's recruiter, aimed at the other
   army: kill 6 of its soldiers, 2 heavies, 2 exo troopers or a Kiln
   Walker, take down a warlord, or hand in 2 power cells or 3 circuit
-  boards at a recruiter. A finished job pays at once into what you carry
+  boards at a recruiter, or hunt down a marked officer (below). A finished
+  job pays at once into what you carry
   (scrip, and upgrade data for the walker and the warlord), so it only
   counts once you bank it or sign out alive, like any scrip earned in the
   war. Then a recruiter has the next one.
 - **Cost.** Nothing new scans the actors or adds a bot: the checks ride on
   the ones bots already make, so the 24-enemy budget is untouched.
 
-Next: marked officers of the other army to hunt down (a mark on an
-existing soldier, a search ring on the watch map), then standing with each
-army kept on the account, unlocking better jobs and the army's paint.
+- **Officer hunts.** The job marks one of the other army's soldiers (never
+  a walker or a warlord, 60 to 350 m away where one is) as its officer.
+  The watch map and the visor show a red ring 40 m wide somewhere round
+  them, moved every 3 s; within 45 m it closes on the officer and the visor
+  says OFFICER. If someone else kills them, or they leave, a new officer is
+  marked. A marked officer is an existing soldier, so no bot is added.
+
+Next: standing with each army kept on the account, unlocking better jobs
+and the army's paint.
 Strongpoints taken by a contractor still count for the player, not the army.
 
 ### Army commanders

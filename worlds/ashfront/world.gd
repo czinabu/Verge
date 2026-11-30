@@ -260,6 +260,8 @@ const ARMY_JOBS: Array[Dictionary] = [
 			"scrip": 280},
 	{"id": "army_walker", "title": "Destroy one of {rival}'s Kiln Walkers", "stat": "kind:{rival}:walker",
 			"goal": 1, "scrip": 400, "items": ["upgrade_data"]},
+	{"id": "army_officer", "title": "Hunt down an officer of {rival}", "stat": "officer", "goal": 1,
+			"scrip": 380, "items": ["upgrade_data"], "officer": true},
 	{"id": "army_warlord", "title": "Take down a warlord", "stat": "warlords", "goal": 1, "scrip": 450,
 			"items": ["upgrade_data"]},
 	{"id": "army_cells", "title": "Hand in {n} Power Cells", "stat": "hand:power_cell", "goal": 2,
