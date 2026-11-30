@@ -46,6 +46,8 @@ const SURFACES := {
 	"metal": {"tex": "Metal063", "scale": 0.4, "metal": 0.85},
 	"panels": {"tex": "MetalPlates015A", "scale": 0.18, "metal": 0.6},
 	"ground": {"tex": "Ground037", "scale": 0.25},
+	"rock": {"tex": "Rock060", "scale": 0.12},
+	"ash": {"tex": "Ground110", "scale": 0.3},
 }
 
 ## Character models. `height` is how tall the model stands in meters.
@@ -1121,7 +1123,8 @@ func _set_textures(mat: ShaderMaterial, prefix: String, tex: String) -> void:
 	var dir := TEXTURES + tex + "/"
 	mat.set_shader_parameter(prefix + "albedo_tex", load(dir + "Color.jpg"))
 	mat.set_shader_parameter(prefix + "normal_tex", load(dir + "NormalGL.jpg"))
-	if prefix == "":
+	# A scan without a roughness map is evenly rough (the shader's white).
+	if prefix == "" and ResourceLoader.exists(dir + "Roughness.jpg"):
 		mat.set_shader_parameter("rough_tex", load(dir + "Roughness.jpg"))
 
 
@@ -1994,16 +1997,18 @@ func trim(kind: String) -> Material:
 				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 				mat.albedo_color = glow
 				mat.disable_fog = true
+		# Ground worn by use or fire wears a scanned ground, so it reads up
+		# close as earth and gravel rather than flat paint.
 		"scorch":
-			mat.albedo_color = Color(0.06, 0.045, 0.04)
-			mat.roughness = 1.0
+			return _keep(key, surface("ground", {"tint": Color(0.2, 0.16, 0.14), "grime": 0.0, "saturation": 0.4,
+					"scale": 0.35, "blend": "concrete", "blend_amount": 0.25}))
 		"track":
 			# Packed gravel: paler and greyer than any dirt, so a road reads.
-			mat.albedo_color = Color(0.2, 0.19, 0.18)
-			mat.roughness = 1.0
+			return _keep(key, surface("road", {"tint": Color(0.72, 0.68, 0.64), "grime": 0.0, "saturation": 0.35,
+					"scale": 0.25, "blend": "ground", "blend_amount": 0.35}))
 		"rut":
-			mat.albedo_color = Color(0.075, 0.062, 0.055)
-			mat.roughness = 1.0
+			return _keep(key, surface("ground", {"tint": Color(0.3, 0.25, 0.22), "grime": 0.0, "saturation": 0.4,
+					"scale": 0.6, "wetness": 0.6}))
 		"halo":
 			# A soft glow round a far light, drawn over the haze.
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -2068,6 +2073,11 @@ func trim(kind: String) -> Material:
 			return surface("ground", {"tint": Color(0.62, 0.52, 0.4), "grime": 0.7, "saturation": 0.5, "scale": 0.9})
 		_:
 			mat.albedo_color = Color(0.3, 0.28, 0.27)
+	_materials[key] = mat
+	return mat
+
+
+func _keep(key: String, mat: Material) -> Material:
 	_materials[key] = mat
 	return mat
 

@@ -1,0 +1,218 @@
+class_name GroundDress
+extends RefCounted
+## Dressing for open ground, view only and built where `Look` is on: marks
+## draped over the ground (burnt earth, ash drifts, wet patches, frost
+## glaze) and fields of small debris (rubble, plates, rebar, shards). A map
+## says where and how much; this never names a world. Nothing here
+## collides: the marks lie flat and the debris is smaller than a step
+## (`DEBRIS_TALL`), so both carry the "walk_through" meta.
+##
+## Each call makes one mesh (marks) or one MultiMesh per kind of piece
+## (debris), so a map's thousands of pieces cost a handful of draws.
+
+const MARK_SHADER := preload("res://assets/shaders/ground_mark.gdshader")
+
+## Mark kinds, as the shader reads them (UV.y).
+const PLAIN := 0.0
+const BURNT := 1.0
+const GLAZED := 2.0
+
+## Metres between rings of a mark's disc, so it follows the ground's bumps.
+const MARK_STEP := 1.4
+## How high a mark floats over the ground, enough to stay clear of the
+## ground's own triangles between samples.
+const MARK_LIFT := 0.08
+## Nothing in a debris field stands taller than this.
+const DEBRIS_TALL := 0.35
+
+
+## One mesh of `marks` draped on the ground. Each mark is a Dictionary:
+## "at" (Vector2), "radius", "color" (Color), and optionally "kind" (PLAIN,
+## BURNT, GLAZED), "strength" (0 to 1, how far its middle covers) and
+## "stretch" (Vector2, x along "turn" radians, for a long drift or a
+## skid) and "lift" (metres over the ground, `MARK_LIFT` by default: one
+## mark laid over another lies a little higher, or the two flicker). `height_of(x, z)` is the ground's height. `detail` is a texture
+## folder in assets/textures whose scan marks the colour.
+static func marks(list: Array, height_of: Callable, detail := "Ground110", tear := 0.55) -> MeshInstance3D:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var colors := PackedColorArray()
+	var tags := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for mark: Dictionary in list:
+		var at: Vector2 = mark["at"]
+		var radius: float = mark["radius"]
+		var stretch: Vector2 = mark.get("stretch", Vector2.ONE)
+		var turn := float(mark.get("turn", 0.0))
+		var color: Color = mark["color"]
+		var strength := float(mark.get("strength", 1.0))
+		var tag := Vector2(fposmod(at.x * 0.137 + at.y * 0.071, 1.0), float(mark.get("kind", PLAIN)))
+		var rings := maxi(int(ceilf(radius * maxf(stretch.x, stretch.y) / MARK_STEP)), 2)
+		var spokes := clampi(int(radius * 2.0), 12, 28)
+		var lift := float(mark.get("lift", MARK_LIFT))
+		var first := verts.size()
+		# The middle, then each ring outwards.
+		_mark_vertex(at, height_of, lift, verts, normals, tangents)
+		colors.append(Color(color, strength))
+		tags.append(tag)
+		for r in rings:
+			var t := float(r + 1) / rings
+			for s in spokes:
+				var a := TAU * s / spokes
+				var local := Vector2(cos(a) * stretch.x, sin(a) * stretch.y) * radius * t
+				_mark_vertex(at + local.rotated(turn), height_of, lift, verts, normals, tangents)
+				# Full strength out to half way, then falling to nothing at the rim.
+				colors.append(Color(color, strength * (1.0 - smoothstep(0.35, 1.0, t))))
+				tags.append(tag)
+		for s in spokes:
+			indices.append_array([first, first + 1 + s, first + 1 + (s + 1) % spokes])
+		for r in rings - 1:
+			var inner := first + 1 + r * spokes
+			var outer := inner + spokes
+			for s in spokes:
+				var s1 := (s + 1) % spokes
+				indices.append_array([inner + s, outer + s, inner + s1, inner + s1, outer + s, outer + s1])
+	var node := MeshInstance3D.new()
+	node.name = "GroundMarks"
+	node.set_meta("walk_through", "marks painted on the ground")
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if indices.is_empty():
+		return node
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = tags
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, mark_material(detail, tear))
+	node.mesh = mesh
+	return node
+
+
+static var _mark_materials := {}
+
+
+static func mark_material(detail: String, tear: float) -> ShaderMaterial:
+	var key := "%s:%.2f" % [detail, tear]
+	if _mark_materials.has(key):
+		return _mark_materials[key]
+	var mat := ShaderMaterial.new()
+	mat.shader = MARK_SHADER
+	mat.set_shader_parameter("noise_tex", Look._noise_texture())
+	mat.set_shader_parameter("detail_albedo", load(Look.TEXTURES + detail + "/Color.jpg"))
+	mat.set_shader_parameter("detail_normal", load(Look.TEXTURES + detail + "/NormalGL.jpg"))
+	mat.set_shader_parameter("tear", tear)
+	_mark_materials[key] = mat
+	return mat
+
+
+static func _mark_vertex(p: Vector2, height_of: Callable, lift: float, verts: PackedVector3Array, normals: PackedVector3Array,
+		tangents: PackedFloat32Array) -> void:
+	var h: float = height_of.call(p.x, p.y)
+	verts.append(Vector3(p.x, h + lift, p.y))
+	var dx: float = float(height_of.call(p.x + 1.0, p.y)) - float(height_of.call(p.x - 1.0, p.y))
+	var dz: float = float(height_of.call(p.x, p.y + 1.0)) - float(height_of.call(p.x, p.y - 1.0))
+	var n := Vector3(-dx, 2.0, -dz).normalized()
+	normals.append(n)
+	var t := Vector3(1, 0, 0) - n * n.x
+	t = t.normalized()
+	tangents.append_array([t.x, t.y, t.z, 1.0])
+
+
+## A field of debris: `pieces` is an Array of [kind, Transform3D] with kind
+## one of "chunk" (a broken lump of concrete), "slab" (a flat shard of
+## it), "plate" (a bent scrap of hull plate), "rod" (rebar or a pipe) and
+## "brick". `looks` maps a kind to its material. One MultiMesh a kind.
+static func debris(pieces: Array, looks: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Debris"
+	root.set_meta("walk_through", "debris smaller than a step")
+	var by_kind := {}
+	for piece: Array in pieces:
+		var kind: String = piece[0]
+		if not by_kind.has(kind):
+			by_kind[kind] = []
+		by_kind[kind].append(piece[1])
+	for kind: String in by_kind:
+		var list: Array = by_kind[kind]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = debris_mesh(kind)
+		mm.mesh.surface_set_material(0, looks.get(kind, looks.get("chunk")))
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.name = "Debris_" + kind
+		node.multimesh = mm
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(node)
+	return root
+
+
+static var _debris_meshes := {}
+
+
+## One piece of debris, about a unit across, its foot at y = 0: a lump
+## with its corners knocked off, not a box.
+static func debris_mesh(kind: String) -> ArrayMesh:
+	if _debris_meshes.has(kind):
+		return (_debris_meshes[kind] as ArrayMesh).duplicate()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	match kind:
+		"slab":
+			_lump(st, Vector3(1.0, 0.16, 0.8), 0.25, 11)
+		"plate":
+			# A bent sheet: two panels meeting at a crease.
+			for up: float in [1.0, -1.0]:
+				var o := Vector3(0, up, 0)
+				_panel(st, Vector3(-0.5, 0.02, -0.35), Vector3(0.05, 0.02, -0.35), Vector3(0.05, 0.02, 0.35), Vector3(-0.5, 0.02, 0.35), o)
+				_panel(st, Vector3(0.05, 0.02, -0.35), Vector3(0.5, 0.2, -0.3), Vector3(0.5, 0.2, 0.3), Vector3(0.05, 0.02, 0.35), o)
+		"rod":
+			_lump(st, Vector3(0.05, 0.05, 1.0), 0.0, 3)
+		"brick":
+			_lump(st, Vector3(0.24, 0.08, 0.12), 0.15, 5)
+		_:
+			_lump(st, Vector3(0.7, 0.45, 0.6), 0.35, 7)
+	st.generate_normals()
+	var mesh := st.commit()
+	_debris_meshes[kind] = mesh
+	return mesh.duplicate()
+
+
+## A box `size` with each corner pulled in by up to `chip` of its size, by
+## a fixed hash of `salt`, so it reads as broken. Its foot is at y = 0.
+static func _lump(st: SurfaceTool, size: Vector3, chip: float, salt: int) -> void:
+	var c: Array[Vector3] = []
+	for i in 8:
+		var corner := Vector3(1.0 if i & 1 else -1.0, 1.0 if i & 2 else 0.0, 1.0 if i & 4 else -1.0)
+		var h := float((i * 7 + salt * 13) % 11) / 10.0
+		var pull := Vector3.ONE - Vector3(h, 1.0 - h, (h * 3.0) - floorf(h * 3.0)) * chip
+		c.append(Vector3(corner.x * 0.5 * size.x * pull.x, corner.y * size.y * pull.y, corner.z * 0.5 * size.z * pull.z))
+	# Faces as corner indices, wound outward.
+	var middle := Vector3(0, size.y * 0.5, 0)
+	for f: Array in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6]]:
+		var face_mid: Vector3 = (c[f[0]] + c[f[1]] + c[f[2]] + c[f[3]]) * 0.25
+		_panel(st, c[f[0]], c[f[1]], c[f[2]], c[f[3]], face_mid - middle)
+
+
+## A four-cornered face, each triangle wound to face `out` (Godot draws a
+## triangle whose (b - a) x (c - a) points away from the viewer).
+static func _panel(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vector3) -> void:
+	for tri: Array in [[a, b, c], [a, c, d]]:
+		var p: Vector3 = tri[0]
+		var q: Vector3 = tri[1]
+		var r: Vector3 = tri[2]
+		if (q - p).cross(r - p).dot(out) > 0.0:
+			var swap := q
+			q = r
+			r = swap
+		st.add_vertex(p)
+		st.add_vertex(q)
+		st.add_vertex(r)

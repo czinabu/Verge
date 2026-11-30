@@ -130,3 +130,15 @@ date in the same PR.
   the phase (`Raid.keepers`, `NetSession._keeper`, the map's "keepers"
   meta) and the lanes (`Raid.purge_changed`, `NetSession._purge`, drawn
   by the map's `show_purge`). Check by eye with `visual_check.tscn -- <dir> --engine-only`.
+- Frostline's look (Caleb's playtest: it read as a sunny ski slope): the
+  Glacier's everyday mood is a cold overcast day, a low pale sun behind
+  high cloud, soft long shadows and a blue haze that takes the far rim;
+  the whiteout storm is unchanged. Its rock is matte (`rock_rough`), and
+  the slabs along the walls wear the rock scan with snow on their ledges
+  (`ICE_WALL`, `Look.surface("rock")`), never polished concrete. Snow
+  meets rock along a ragged line: the ground shader's `slope_noise` and
+  `slope_blot` move the edge by wide noise blots, where the plain test
+  followed the ground grid's steps as even white teeth along every cliff
+  lip. `_dress_frost` banks drifts along each wall's foot and lays patches
+  of grey glaze ice on the floor (`GroundDress.marks`), from its own RNG.
+  Check with `--frostline-only`.

@@ -1809,7 +1809,7 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
+	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -2626,6 +2626,112 @@ func _dress_cover(art: Node3D) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		art.add_child(node)
+
+
+## The ground worn by the war, so no two stretches of the field look alike:
+## every crater burnt black in its bowl with its thrown-out earth pale
+## round it, drifts of grey ash laid by the wind across the brown, small
+## burns and oil where things were hit, and rubble spilled round every
+## building, wreck and crater lip. One mesh for the marks and a MultiMesh
+## a kind of debris (`GroundDress`); its own RNG, so nothing else shifts.
+func _dress_scars(art: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 61
+	var height_of := func(x: float, z: float) -> float: return terrain.height_at(x, z)
+	var marks: Array = []
+	var pieces: Array = []
+	var wind := Vector2(1.0, 0.35).normalized()
+	# Ash drifts first, lowest, so the burns lie over them.
+	for i in 70:
+		var at := Vector2(rng.randf_range(-FIELD, FIELD), rng.randf_range(-FIELD, FIELD))
+		if at.length() < CORE_RADIUS or _crack_blocked(at, 4.0):
+			continue
+		var grey := rng.randf_range(0.36, 0.5)
+		marks.append({"at": at, "radius": rng.randf_range(7.0, 18.0), "stretch": Vector2(rng.randf_range(1.6, 2.8), 1.0),
+				"turn": wind.angle() + rng.randf_range(-0.3, 0.3), "color": Color(grey, grey * 0.97, grey * 0.95),
+				"strength": rng.randf_range(0.55, 0.9), "lift": 0.05})
+	for crater: Dictionary in _craters:
+		if not await Look.breathe(art):
+			return
+		var at: Vector2 = crater["at"]
+		var radius: float = crater["radius"]
+		# The thrown-out ring, then the burnt bowl over it.
+		marks.append({"at": at, "radius": radius * 1.75, "color": Color(0.33, 0.31, 0.3), "strength": 0.75, "lift": 0.07})
+		marks.append({"at": at, "radius": radius * 1.05, "color": Color(0.055, 0.047, 0.043), "kind": GroundDress.BURNT,
+				"strength": 1.0, "lift": 0.1})
+		# Clods and chunks flung over the lip.
+		for k in int(radius * 1.6):
+			var a := rng.randf() * TAU
+			var d := radius * rng.randf_range(0.95, 1.7)
+			var spot := at + Vector2.from_angle(a) * d
+			pieces.append([["chunk", "chunk", "slab", "rod"][rng.randi() % 4], _debris_at(spot, rng, rng.randf_range(0.25, 0.6))])
+	# Rubble spilled round every building, deepest at the walls.
+	for building: Dictionary in _buildings:
+		if not await Look.breathe(art):
+			return
+		var center: Vector3 = building["center"]
+		var size: Vector3 = building["size"]
+		var reach := Vector2(size.x, size.z) * 0.5
+		for k in int(10 + size.x * size.z * 0.12):
+			var side := rng.randi() % 4
+			var along := rng.randf_range(-1.0, 1.0)
+			var out := rng.randf_range(0.3, 4.5) * rng.randf() + 0.3
+			var offset := Vector2(along * reach.x, (reach.y + out) * (1.0 if side == 0 else -1.0)) if side < 2 \
+					else Vector2((reach.x + out) * (1.0 if side == 2 else -1.0), along * reach.y)
+			var spot := Vector2(center.x, center.z) + offset
+			if _road_distance(spot) < ROAD_CLEAR * 0.5:
+				continue
+			pieces.append([["chunk", "slab", "slab", "brick", "brick", "rod"][rng.randi() % 6], _debris_at(spot, rng, rng.randf_range(0.3, 0.9))])
+		# A burn on the ground where the building was hit.
+		if rng.randf() < 0.5:
+			var burn := Vector2(center.x, center.z) + Vector2(rng.randf_range(-1, 1) * reach.x, reach.y + 2.0).rotated(rng.randi() % 4 * PI * 0.5)
+			marks.append({"at": burn, "radius": rng.randf_range(2.5, 5.0), "color": Color(0.07, 0.06, 0.055), "kind": GroundDress.BURNT,
+					"strength": 0.9, "lift": 0.12})
+	# Scrap round the wrecks, and the oil and burns under them.
+	for wreck: Dictionary in _wrecks:
+		if not await Look.breathe(art):
+			return
+		if not wreck.has("at"):
+			continue
+		var base: Vector3 = wreck["at"]
+		var size: Vector3 = wreck["size"]
+		var at := Vector2(base.x, base.z)
+		var reach := maxf(size.x, size.z) * 0.5
+		marks.append({"at": at, "radius": reach + 3.0, "color": Color(0.05, 0.045, 0.045), "kind": GroundDress.GLAZED,
+				"strength": 0.8, "stretch": Vector2(1.3, 0.8), "turn": float(wreck.get("yaw", 0.0)), "lift": 0.11})
+		for k in int(14 + reach * 3.0):
+			var spot := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(reach * 0.7, reach + 7.0)
+			pieces.append([["plate", "plate", "rod", "chunk"][rng.randi() % 4], _debris_at(spot, rng, rng.randf_range(0.4, 1.0))])
+	# Small burns where shells fell in the open.
+	for i in 90:
+		var at := Vector2(rng.randf_range(-FIELD, FIELD), rng.randf_range(-FIELD, FIELD))
+		if _crack_blocked(at, 2.0):
+			continue
+		marks.append({"at": at, "radius": rng.randf_range(1.4, 3.6), "color": Color(0.06, 0.052, 0.048), "kind": GroundDress.BURNT,
+				"strength": rng.randf_range(0.7, 1.0), "lift": 0.12})
+		for k in rng.randi_range(2, 6):
+			var spot := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 5.0)
+			pieces.append([["chunk", "rod", "plate"][rng.randi() % 3], _debris_at(spot, rng, rng.randf_range(0.2, 0.45))])
+	if not await Look.breathe(art):
+		return
+	art.add_child(GroundDress.marks(marks, height_of))
+	if not await Look.breathe(art):
+		return
+	var looks := {
+		"chunk": COVER_CONCRETE, "slab": COVER_CONCRETE,
+		"brick": Look.surface("brick", {"tint": Color(0.9, 0.7, 0.6), "grime": 0.8, "scale": 1.2}),
+		"plate": HULL_RUST, "rod": HULL,
+	}
+	art.add_child(GroundDress.debris(pieces, looks))
+
+
+## A piece of debris lying at `spot`: turned any way, tipped to the ground's
+## slope a little, `size` across and never taller than a step.
+func _debris_at(spot: Vector2, rng: RandomNumberGenerator, size: float) -> Transform3D:
+	var tip := Basis.from_euler(Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25)))
+	var flat := minf(size, GroundDress.DEBRIS_TALL / 0.45)
+	var basis := tip.scaled_local(Vector3(size, flat, size))
+	return Transform3D(basis, terrain.on_ground(spot.x, spot.y) - Vector3(0, 0.06 * size, 0))
 
 
 ## Cracks of molten metal running in from the field to the core's rim, so

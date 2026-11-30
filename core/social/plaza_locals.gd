@@ -62,12 +62,15 @@ const SNACK_LEAVE := 4
 const SNACK_STEPS := SNACK_ARRIVE + 2 + SNACK_EAT + SNACK_LEAVE
 
 ## How many of each kind make up the crowd. Not one to a spot: the counts and
-## who goes together are rolled from the seed.
+## who goes together are rolled from the seed. More talking groups and
+## wanderers (on the fixed routes) since the playtest found the plaza and
+## boulevards empty; far ones are thinned (`THIN_RANGE`), so a few more
+## cost little.
 var strollers := 8
 var shoppers := 8
 var watchers := 8
-var chats := 5
-var wanderers := 10
+var chats := 7
+var wanderers := 18
 ## Customers at each boulevard cart (and its cook).
 var diners := 7
 

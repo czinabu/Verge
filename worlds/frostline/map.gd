@@ -373,8 +373,11 @@ var planet: PlanetType
 ## snow and their sides show the banded rock of the walls.
 var ROCK: Material
 
-@onready var ICE_WALL := Look.surface("concrete", {"tint": Color(0.36, 0.5, 0.66), "snow": 0.35, "grime": 0.0,
-		"scale": 0.06, "rough_mult": 0.4})
+## The slabs along the walls are the valley's own rock, matte and banded,
+## with snow lying on their ledges and tops (not polished blue concrete,
+## which shone like metal under a low sun).
+@onready var ICE_WALL := Look.surface("rock", {"tint": Color(0.62, 0.66, 0.74), "snow": 0.85, "snow_patchy": 0.55,
+		"grime": 0.0, "scale": 0.09, "saturation": 0.45})
 @onready var STEEL := Look.surface("metal", {"tint": Color(0.42, 0.46, 0.52), "snow": 0.8, "grime": 0.5, "scale": 0.3,
 		"window_glow": Color(1.0, 0.6, 0.3), "lit_windows": 0.15})
 @onready var HULL := Look.surface("metal", {"tint": Color(0.34, 0.38, 0.44), "snow": 0.45, "grime": 0.6, "scale": 0.08})
@@ -513,8 +516,8 @@ func _process(_delta: float) -> void:
 
 
 func _build_environment() -> void:
-	# A war that ended long ago: the Glacier's low bright sun on the snow,
-	# long blue shadows, and clear air down the valley. The only warm colours
+	# A war that ended long ago: a cold grey day over the snow, the
+	# Glacier's low sun pale behind cloud, and a blue haze down the valley. The only warm colours
 	# are the heaters' and the Engine's one teal light. The planet's storm
 	# mood is the heart of a whiteout (DESIGN.md "Frostline"): the sun gone
 	# to a pale smear, a body a shape at 30 m and gone by 70 m.
@@ -1719,11 +1722,44 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon]:
+	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon, _dress_frost]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
 	Look.dressed(art)
+
+
+## The cold made visible on the ground: snow banked in drifts along the
+## foot of each wall and wind-scoured patches of grey glaze ice out on the
+## floor (breath in the air is each body's own, `ActorSkin._update_breath`).
+## Its own RNG, so `_art_rng` and the steps before it never shift.
+func _dress_frost(art: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 71
+	var marks: Array = []
+	var z := 286.0
+	while z > -250.0:
+		for side: float in [-1.0, 1.0]:
+			var w := half_width(z)
+			var at := Vector2(centre(z) + side * (w - rng.randf_range(0.5, 3.0)), z + rng.randf_range(-3.0, 3.0))
+			var white := rng.randf_range(0.9, 0.97)
+			marks.append({"at": at, "radius": rng.randf_range(4.0, 7.0), "stretch": Vector2(rng.randf_range(1.6, 2.6), 0.8),
+					"turn": PI * 0.5 + rng.randf_range(-0.2, 0.2), "color": Color(white * 0.93, white * 0.96, white),
+					"strength": rng.randf_range(0.7, 1.0), "lift": 0.06})
+		z -= rng.randf_range(7.0, 11.0)
+	if not await Look.breathe(art):
+		return
+	for i in 40:
+		var along := rng.randf_range(-215.0, 285.0)
+		var at := Vector2(centre(along) + rng.randf_range(-0.8, 0.8) * half_width(along), along)
+		var lake := Vector2((at.x - centre(along)) / LAKE_RADIUS.x, (along - LAKE_Z) / LAKE_RADIUS.y).length()
+		if lake < 1.25 or (absf(at.x - centre(along)) < 14.0 and along > -40.0) or absf(along - ENGINE_Z) < ENGINE_RADIUS + 20.0:
+			continue
+		var grey := rng.randf_range(0.5, 0.62)
+		marks.append({"at": at, "radius": rng.randf_range(2.5, 6.5), "stretch": Vector2(rng.randf_range(1.2, 2.2), 1.0),
+				"turn": rng.randf_range(1.3, 1.8), "color": Color(grey * 0.86, grey * 0.94, grey * 1.04),
+				"kind": GroundDress.GLAZED, "strength": rng.randf_range(0.6, 0.9), "lift": 0.09})
+	art.add_child(GroundDress.marks(marks, func(x: float, zz: float) -> float: return terrain.height_at(x, zz), "Snow008A", 0.7))
 
 
 ## The frozen river and lake: plates of clear ice over the channel, cracked.
