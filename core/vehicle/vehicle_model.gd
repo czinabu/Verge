@@ -474,11 +474,9 @@ func _enduro() -> Node3D:
 	# Rubber over the model's own grips, where the rider's hands close.
 	for grip: Vector3 in ENDURO_GRIPS:
 		_into(fork, _cyl(0.019, 0.019, 0.11, grip, trim, Vector3(0, 0, PI / 2.0), 10))
-	# A headlight for `Look` to hang its beam on, over the model's own lamp,
-	# and a tail lamp.
+	# A headlight for `Look` to hang its beam on, over the model's own lamp.
 	var light := _into(fork, _cyl(0.05, 0.05, 0.02, Vector3(0, 1.02, -0.58), lamp, Vector3(PI / 2.0 - 0.3, 0, 0), 16))
 	light.name = "Lamp"
-	root.add_child(_box(Vector3(0.08, 0.03, 0.03), Vector3(0, 1.03, 0.62), tail))
 	return root
 
 

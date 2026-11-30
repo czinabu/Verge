@@ -35,6 +35,15 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		controller.setup(p)
 		raid.add_child(controller)
 		await v._settle(30)
+		# Out of the spawn's safe zone (which lowers guns and puts its banner
+		# in frame), onto open ground ahead, turned to face the sun.
+		var ahead := p.global_position - p.global_basis.z * 45.0
+		var ray := PhysicsRayQueryParameters3D.create(ahead + Vector3(0, 200, 0), ahead + Vector3(0, -200, 0))
+		ray.exclude = [p.get_rid()]
+		var hit := p.get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			p.global_position = hit["position"] + Vector3(0, 0.05, 0)
+		await v._settle(20)
 		p.set_physics_process(false)
 		controller.set_physics_process(false)
 		controller.pitch = -0.04
