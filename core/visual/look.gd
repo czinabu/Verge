@@ -459,13 +459,14 @@ const GUN_MOUNTS := {
 	"AR_3.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.55, 0.45]},
 	# A hero gun's "sight" is where the eye goes when aiming with nothing
 	# fitted, [along, up, irons]: on the pistol, where its own sights line
-	# up; on the long guns, plain iron sights added along the top (the
-	# scope's glass is not a real lens): the rear sight standing on the front
-	# of the sight housing or scope, so the housing shows under the sight
-	# line as the gun, and the front post near the muzzle.
+	# up; on the Carbine, through its own sight window ("bore", see
+	# `_clear_sight`) with a lit dot this share of its length ahead [4th];
+	# on the DMR, plain iron sights (its scope's glass is not a real lens),
+	# the rear sight standing on the front of the scope.
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
-	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.5, 1.06, true],
+	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
+			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
 			"hold": [0.25, 0.29, 0.48, 0.5, 0.52, -0.3],
 			"carry": Vector3(0.0, 0.12, 0.06)},
 	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.64, 1.06, true],
@@ -599,6 +600,8 @@ var _folded := {}
 var _prop_sizes := {}
 ## Gun model file -> attachment slot -> mount point (see `mount_attachments`).
 var _gun_mounts := {}
+## Hero gun meshes with their sight bore cleared (`_clear_sight`), by mesh.
+var _bored := {}
 ## Map props are drawn out to this many metres for each metre of their size
 ## (`_limit_draw_distance`), never nearer than `draw_distance_min`; one that
 ## would reach `draw_distance_cap` is drawn as far as the camera sees.
@@ -2595,12 +2598,78 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			break
 	if not hero:
 		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+	elif GUN_MOUNTS.get(file, {}).has("bore"):
+		_clear_sight(model, GUN_MOUNTS[file]["bore"])
 	# The packs point guns along +X. Hands hold them pointing along -Z.
 	holder.rotation.y = PI / 2.0
 	holder.position = Vector3(0, -0.1, -0.08)
 	holder.set_meta("gun_file", file)
 	holder.set_meta("gun_length", length)
 	return holder
+
+
+## A hero gun with a sight of its own to look through (`GUN_MOUNTS`
+## "bore": its axis from and to, and radius, in the model file's own
+## space): the parts inside the bore are taken out (the sight's inner
+## workings, which blocked the view) and its glass made clear. Each mesh is
+## cut once and shared.
+func _clear_sight(model: Node3D, bore: Array) -> void:
+	var from: Vector3 = bore[0]
+	var to: Vector3 = bore[1]
+	var radius: float = bore[2]
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		var mesh := mesh_node.mesh as ArrayMesh
+		if mesh == null:
+			continue
+		if not _bored.has(mesh):
+			_bored[mesh] = _cut_bore(mesh, from, to, radius)
+		mesh_node.mesh = _bored[mesh]
+
+
+func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		var mat := mesh.surface_get_material(i)
+		var glass := mat != null and mat.resource_name.to_lower().contains("glass")
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if not glass and not index.is_empty():
+			var kept := PackedInt32Array()
+			for t in range(0, index.size(), 3):
+				var mid := (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3.0
+				var on := Geometry3D.get_closest_point_to_segment(mid, from, to)
+				var inside := on.distance_to(mid) < radius and on != from and on != to
+				if not inside:
+					kept.append_array([index[t], index[t + 1], index[t + 2]])
+			arrays[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if glass and mat is StandardMaterial3D:
+			var clear := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			clear.albedo_color.a = 0.06
+			clear.metallic = 0.0
+			clear.roughness = 0.05
+			mat = clear
+		out.surface_set_material(i, mat)
+		out.surface_set_name(i, mesh.surface_get_name(i))
+	return out
+
+
+## A lit aiming dot inside a hero gun's own sight (`GUN_MOUNTS` "sight",
+## its fourth entry: how far ahead of the eye point, a share of the gun's
+## length), shown while no optic is fitted.
+func _sight_dot(visual: Node3D, shown: bool, at: Vector3) -> void:
+	var old := visual.get_node_or_null("SightDot")
+	if old != null:
+		old.free()
+	if not shown:
+		return
+	var dot := Weapon.make_part(Vector3(0.0016, 0.0016, 0.0008), at, Color(1.0, 0.25, 0.15), true)
+	dot.name = "SightDot"
+	dot.visibility_range_end = iron_sight_reach
+	visual.add_child(dot)
 
 
 ## Moves a gun's attachments (the "Attachments" child of `visual`, see
@@ -2666,7 +2735,8 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 		# sights added along its top ("irons").
 		_marker(visual, "IronSight").position = mounts["sight"]
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
-		_iron_sights(visual, optic == null and mounts.get("irons", false), mounts["sight"], at)
+		_iron_sights(visual, optic == null and mounts.get("irons", false), mounts["sight"], at, float(mounts.get("stand", 0.0)))
+		_sight_dot(visual, optic == null and mounts.has("dot"), mounts["sight"] + Vector3(0.0, 0.0, -float(mounts.get("dot", 0.0))))
 	elif mounts.has("optic"):
 		_marker(visual, "IronSight").position = (mounts["optic"] as Vector3) + Vector3(0.0, 0.012, 0.06)
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
@@ -2691,7 +2761,11 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 ## the same line, with a glowing dot on its tip, so aiming lays the dot in
 ## the notch on what you look at, in both views. An optic folds them away
 ## (real flip-up sights do the same).
-func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3) -> void:
+## How far under the sight line the rear sight's base ends (`_iron_sights`).
+const IRON_BASE_DROP := 0.02
+
+
+func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3, stand := 0.0) -> void:
 	var old := visual.get_node_or_null("IronSights")
 	if old != null:
 		old.free()
@@ -2706,6 +2780,10 @@ func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3) -
 	for side in [-1.0, 1.0]:
 		parts.append(Weapon.make_part(Vector3(0.006, 0.02, 0.01), rear + Vector3(side * 0.0095, -0.004, 0.0), dark))
 	parts.append(Weapon.make_part(Vector3(0.026, 0.008, 0.012), rear + Vector3(0.0, -0.016, 0.0), dark))
+	# Raised over a tall gun (a hero gun's sight housing), on a riser down
+	# to it, never floating.
+	if stand > 0.001:
+		parts.append(Weapon.make_part(Vector3(0.016, stand, 0.02), rear + Vector3(0.0, -IRON_BASE_DROP - stand * 0.5, 0.0), dark))
 	# The front post, a little behind the muzzle, from the barrel up to the
 	# line, with its dot just under the top.
 	var front_z := lerpf(muzzle.z, rear.z, 0.08)
@@ -2786,6 +2864,16 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		var eye: Array = along["sight"]
 		out["sight"] = Vector3(mid_x, low.y + float(eye[1]) * height, high.z - float(eye[0]) * length)
 		out["irons"] = eye.size() > 2 and bool(eye[2])
+		if eye.size() > 3:
+			out["dot"] = float(eye[3]) * length
+		# Raised plain sights stand on the gun: how far the rear sight's
+		# base is over whatever is highest under it.
+		var under := -INF
+		for p in points:
+			if absf(p.z - (out["sight"] as Vector3).z) < length * 0.02:
+				under = maxf(under, p.y)
+		if under > -INF:
+			out["stand"] = maxf((out["sight"] as Vector3).y - IRON_BASE_DROP - under, 0.0)
 	for slot: String in ["grip", "magazine"]:
 		var spot: Array = along.get(slot, [0.6, 0.4])
 		out[slot] = Vector3(mid_x, low.y + float(spot[1]) * height, high.z - float(spot[0]) * length)

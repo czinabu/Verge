@@ -49,8 +49,12 @@ date in the same PR.
   strip their maps. The DMR's model has its own scope and the Carbine its
   own sight, so a fitted optic stands over them. Their outlines fool the
   grip search (`Look._measure_hold`: thumbhole stocks, holes in a muzzle
-  brake), so each names its hold in `GUN_MOUNTS` ("hold"), and its eye
-  point with plain iron sights over the housing ("sight"). Held by a real
+  brake), so each names its hold in `GUN_MOUNTS` ("hold") and its eye
+  point ("sight"): the Carbine is aimed through its own sight window (its
+  "bore": the inner parts there cut out once per mesh and the glass made
+  clear by `Look._clear_sight`, with a lit dot), the DMR over its scope
+  with plain iron sights on a riser down to it (a scope picture on its
+  glass would change its zoom and sway, which is gameplay). Held by a real
   grip they sit further forward of the hand than a pack gun, so their low
   carry is lifted back into the first-person view ("carry", added in
   `ActionPose.carry_point`). Without the files each falls back to its pack
