@@ -99,7 +99,8 @@ date in the same PR.
   still lays over it, and sets `Look.night`. Lights that come on at night
   are in `Look.NIGHT_GROUP` (full energy in the meta `Look.NIGHT_ENERGY`)
   and glows are `Look.night_glow`; a map lights a lamp model with
-  `Look.light_lamp` and hangs lit signs with `Look.neon_sign`, and makes
+  `Look.light_lamp`, hangs lit signs with `Look.neon_sign` and wets a
+  road surface by night with `Look.wet_at_night`, and makes
   their posts solid itself. Each night light fades out past
   `Look.night_light_reach` and casts no shadow. A map's far ring (`Planet.horizon`) is
   built from the same `PlanetTerrain` as the map's own ground (its `field`
