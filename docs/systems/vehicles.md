@@ -243,7 +243,7 @@ date in the same PR.
   is a wreck (`_wreck`): everyone aboard is thrown off, it rolls to a stop,
   cannot be ridden or packed, and the `Raid` clears it after `wreck_clear`
   (`_tick_vehicles`, at its spot or not); whoever threw it loses it, as to
-  thin ice (`Raid._on_vehicle_wrecked`). Packing one back onto the watch
+  thin ice (Caleb's call: loot like any other; `Raid._on_vehicle_wrecked`). Packing one back onto the watch
   repairs it; the watch's recharge is the price. `NetSession` sends health,
   wheels and wrecks (`damage_state`) in one reliable packet a snapshot for
   the vehicles hit since the last (`_vehicle_health`), and to a player who
