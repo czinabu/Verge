@@ -73,7 +73,12 @@ date in the same PR.
   hologram), and since the wrist is out of view while flying it stands
   `ahead` of the eyes at a share of the screen (`corner`) worked
   out from the field of view, seen from `view_down` above and `view_side`
-  round, against a ring level with the world. The skin's `rig_marks` give
+  round, against a ring level with the world. It stands left of the
+  middle, a little under it (Caleb's ask): clear of the visor's minimap in
+  the top left corner and the vitals in the bottom left. Every stroke is
+  laid over a wider dark edge (`outline`, `outline_alpha`; all the edges
+  first, then the strokes, in the same draw) so it reads on bright sand
+  and snow, the Dune Sea's glare included. The skin's `rig_marks` give
   the wingtips and lit flames, `bones` the skeleton.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
@@ -121,7 +126,9 @@ date in the same PR.
   off hand takes the "ForeGrip" (or cups a sidearm), sliding back along
   the gun where the arm cannot reach. A sight out of the gun arm's reach
   comes back toward the eye (`ActionPose.relief_now`, which first person
-  follows). Both wrists turn as the `aim_gun` clip holds the gun, turned
+  follows; behind plain iron sights the first-person eye stays at least
+  `PlayerController.iron_eye_min` back, so the rear notch is seen round
+  the front post instead of cut by the near plane). Both wrists turn as the `aim_gun` clip holds the gun, turned
   with the aim (`WeaponArm._turn_to_aim`), so neither twists round it, and
   the shoulders take a stance (`ActionPose.ads_stance`: a long gun bladed,
   a sidearm squared up). Bone poses are only final inside the skeleton's

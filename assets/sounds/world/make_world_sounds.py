@@ -20,8 +20,9 @@ Run with plain Python 3 and numpy; it writes .ogg through ffmpeg
 
     python3 assets/sounds/world/make_world_sounds.py [--kenney DIR] [--voices DIR] [names]
 
-names: steps, engines, voices, claps, dance, murmur, skid, wind, music,
-ashfront_music, frostline_music (all when none is given).
+names: steps, engines, voices, melee, claps, dance, murmur, skid, wind,
+music, ashfront_music, frostline_music (all when none is given). "melee"
+layers the melee hits from the voices already made here.
 """
 
 import os
@@ -649,6 +650,43 @@ def make_voices(kenney, only=None):
             write_ogg("%s_%d" % (voice, n + 1), norm(y, 0.9), FX_SR, 3)
 
 
+## A blade landing (`MeleeWeapon._contact`): layered from the voices above,
+## which are already in this folder, so no pack is needed. Each layer is
+## (voice take, pitch, gain, delay s, high-pass Hz). "melee_hit" is a light
+## cut (a wet slap with the swing's hiss through it), "melee_heavy" a heavy
+## blow's crunch (the slam's weight under a low slap), "melee_armor" a cut
+## that meets armor plates (a clank over a muffled slap).
+MELEE = {
+    "melee_hit": [[("impact_flesh_%d" % i, 0.9, 1.0, 0.0, 0), ("swing_%d" % (i + 2), 1.4, 0.3, 0.0, 2200),
+            ("hurt_%d" % i, 0.8, 0.45, 0.005, 0)] for i in (1, 2, 3, 4)],
+    "melee_heavy": [[("slam_%d" % i, 1.05, 0.7, 0.0, 0), ("impact_flesh_%d" % i, 0.7, 1.0, 0.0, 0),
+            ("hurt_%d" % (i + 1), 0.62, 0.7, 0.01, 0)] for i in (1, 2, 3)],
+    "melee_armor": [[("impact_metal_%d" % i, 0.85, 0.9, 0.0, 0), ("impact_flesh_%d" % (i % 5 + 1), 0.8, 0.55, 0.004, 0)]
+            for i in (1, 2, 3, 4)],
+}
+MELEE_CUT = {"melee_hit": 0.35, "melee_heavy": 0.6, "melee_armor": 0.4}
+
+
+def make_melee():
+    for voice, takes in MELEE.items():
+        for n, layers in enumerate(takes):
+            parts = []
+            for name, pitch, gain, delay, high_pass in layers:
+                x = read(os.path.join(HERE, name + ".ogg"), int(round(FX_SR / pitch)))
+                x = trim(x, FX_SR)
+                if high_pass:
+                    x = fft_filter(x, FX_SR, low=float(high_pass))
+                parts.append((norm(x, 1.0) * gain, int(delay * FX_SR)))
+            length = max(len(x) + d for x, d in parts)
+            y = np.zeros(length)
+            for x, d in parts:
+                y[d:d + len(x)] += x
+            k = int(MELEE_CUT[voice] * FX_SR)
+            if len(y) > k:
+                y = y[:k] * np.linspace(1.0, 0.0, k) ** 1.5
+            write_ogg("%s_%d" % (voice, n + 1), norm(np.tanh(y * 1.4), 0.9), FX_SR, 3)
+
+
 ## A tyre squealing while a machine drifts (`EngineSound`): from code, a
 ## bright rubbery whine that wavers, looped with no seam.
 def make_skid():
@@ -783,7 +821,7 @@ def main(argv):
             continue
         names.append(argv[i])
         i += 1
-    names = names or ["steps", "engines", "voices", "claps", "dance", "murmur", "skid", "wind", "music",
+    names = names or ["steps", "engines", "voices", "melee", "claps", "dance", "murmur", "skid", "wind", "music",
             "ashfront_music", "frostline_music"]
     for name in names:
         if name in ("steps", "engines", "voices") and kenney is None:
@@ -793,7 +831,7 @@ def main(argv):
             print("skipping murmur: pass --voices DIR with Kenney's Voiceover Pack")
             continue
         {"steps": lambda: make_steps(kenney), "engines": lambda: make_engines(kenney),
-                "voices": lambda: make_voices(kenney), "claps": make_claps, "dance": make_dance,
+                "voices": lambda: make_voices(kenney), "melee": make_melee, "claps": make_claps, "dance": make_dance,
                 "murmur": lambda: make_murmur(voices), "skid": make_skid,
                 "wind": make_wind, "music": make_music, "ashfront_music": make_ashfront_music,
                 "frostline_music": make_frostline_music}[name]()

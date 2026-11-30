@@ -325,6 +325,8 @@ func _ready() -> void:
 	add_child(_lane_view)
 	_lane = TitleBackdrop.new()
 	_lane.amber_every = 2
+	# A trip's lane is a closed tunnel to where you are going.
+	_lane.enclosed = true
 	_lane.jump_time = arrival_hold + arrival_fade
 	_lane.process_mode = Node.PROCESS_MODE_DISABLED
 	_lane_view.add_child(_lane)
@@ -680,10 +682,13 @@ func _update_door() -> void:
 		return
 	if base.read_only:
 		base.door_text = "Back to your base"
+		base.door_title = "YOUR BASE"
 	elif hub.in_lobby():
 		base.door_text = hub.leave_text()
+		base.door_title = "EXIT"
 	else:
 		base.door_text = "Head out to %s" % _outside_name()
+		base.door_title = _outside_name().to_upper()
 
 
 ## The door: home from a visit, out of a server's lobby, or out into the

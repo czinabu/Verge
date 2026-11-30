@@ -393,6 +393,7 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
 		"reload_out", "reload_in", "dry_fire", "loot",
 		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
+		"melee_hit", "melee_heavy", "melee_armor",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
 		"emote_cheer"]
@@ -514,6 +515,8 @@ func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void
 static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO) -> String:
 	if on_body:
 		return "impact_flesh"
+	if collider is Node and (collider as Node).is_in_group("vehicles"):
+		return "impact_metal"
 	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")
 
 

@@ -15,5 +15,7 @@ void fragment() {
 	float r = length(p);
 	// A bright core fading out in a long soft falloff.
 	float glow = exp(-r * 3.2) * 0.9 + exp(-r * 9.0) * 1.4;
+	// Gone to nothing before the quad's edge, so it never shows as a square.
+	glow *= 1.0 - smoothstep(0.45, 0.98, r);
 	ALBEDO = light * glow * energy;
 }

@@ -42,9 +42,9 @@ static func _data(t: Node) -> void:
 	t.check(knife.move_speed_mult() > sword.move_speed_mult() and sword.move_speed_mult() > 1.0
 			and hammer.move_speed_mult() < 1.0 and spear.move_speed_mult() < 1.0,
 			"one-handers move faster than empty hands (the knife fastest), two-handers slower")
-	t.check(hammer.heavy_stagger_now() > 0.0 and sword.heavy_stagger_now() == 0.0
+	t.check(hammer.heavy_stagger_now() > sword.heavy_stagger_now() and sword.heavy_stagger_now() > 0.0
 			and spear.heavy_stagger_now() >= spear.heavy_stagger,
-			"a two-hander's heavy staggers, a one-hander's does not")
+			"a two-hander's heavy staggers longest, a one-hander's a shorter moment")
 	t.check(hammer.armor_break_now() > 0.0 and sword.armor_break_now() == 0.0, "two-handers break armor")
 	t.check(sword.stops_round("rifle_scrap") and sword.stops_round("pistol_service")
 			and not sword.stops_round("dmr_longshot") and not sword.stops_round("power_rail_lance"),

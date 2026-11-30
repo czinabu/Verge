@@ -152,14 +152,15 @@ const CONTROLS := [
 	]],
 	["FLYING: GLIDE WINGS", [
 		["Launch", "{jump} in the air"],
-		["Glide (while falling)", "Hold {jump}"],
-		["Pulse up while gliding", "{jump} again"],
-		["Steer: the nose follows where you look (down dives, up climbs)", "Mouse"],
+		["Glide (while falling; let go to fold the wings)", "Hold {jump}"],
+		["Dive for speed", "Hold {move_forward}"],
+		["Pull up and climb on your speed", "Hold {move_back}"],
+		["Steer: the wings bank round onto where you look", "Mouse"],
 		["Free look (wings and a jetpack boost fly straight on)", "Hold {free_look}"],
 		["Bank round harder", "{move_left} / {move_right}"],
-		["Boost ahead the way you face", "{move_forward} or {sprint}"],
-		["Airbrake", "Hold {move_back}"],
-		["Boost upward (looking well up)", "{move_forward} or {sprint}"],
+		["Boost ahead the way you face", "{sprint}"],
+		["Airbrake", "Hold {crouch}"],
+		["Boost upward (pulled up)", "Hold {move_back}, then {sprint}"],
 	]],
 	["WEAPONS", [
 		["Fire", "{fire}"],
@@ -3085,8 +3086,9 @@ static func _preview(text: String) -> String:
 ## watch's card rises off the wrist (`Hud.Wrist`). The camera stays where it
 ## is, so the world around stays in view. The card stands just past the
 ## character from the camera (`behind`), right of the crosshair, `tall` of
-## the view's height and square to the camera so its text reads, on dark
-## glass the world still shows through (`backing`), with light running up
+## the view's height and square to the camera so its text reads, on solid
+## dark glass (`backing` 1: a base's bright lights showed through the
+## words at 0.75, Caleb's shots), with light running up
 ## to it from the device. View only: your own phone, nobody else sees it.
 class HoloScreen extends Node3D:
 	## Seen from further than this (m) from the eyes, the view is third person.
@@ -3106,7 +3108,7 @@ class HoloScreen extends Node3D:
 	## projector's cone opening sideways into it (Caleb's sketch): from its
 	## lower corner up this share of its height.
 	var beam_reach := 0.25
-	var backing := 0.75
+	var backing := 1.0
 	## The scan lines' depth, faint so they never dim a line of text.
 	var line_depth := 0.05
 	var open_time := 0.15
