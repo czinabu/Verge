@@ -107,6 +107,14 @@ date in the same PR.
   Rootways go down through them). Ashfront's map
   (`worlds/ashfront/map.gd`) works its ground and navigation mesh out once
   per run and shares them between copies (`_shared`), so a new copy is cheap.
+- Ground dressing (`core/visual/ground_dress.gd`, `GroundDress`, view
+  only): marks draped over open ground (burnt earth, ash drifts, oil,
+  frost glaze; `marks`, one opaque mesh for all of a map's marks, its
+  torn rims cut by noise rather than faded, so nothing sorts) and fields
+  of small debris (`debris`, one MultiMesh a kind, never taller than
+  `DEBRIS_TALL`, so it is walked over). Both carry "walk_through". A mark
+  laid over another lies a little higher ("lift"), or the two flicker.
+  A map builds them in its decoration from its own RNG.
 - Collision: nothing you can see standing in a world is a ghost you walk
   (or a bot walks, unseen) through. Collision is gameplay, so it is built in
   the map's gameplay pass on the server and the client alike, never by

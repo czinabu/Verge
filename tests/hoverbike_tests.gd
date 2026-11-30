@@ -260,6 +260,18 @@ static func _test_passenger(t: Node) -> void:
 	t.check(bike.ride_anchor(friend) != bike and bike.ride_anchor(rider) == bike
 			and bike.ride_anchor(friend).get("seat_point").z > bike.seat_point.z,
 			"the passenger's pose is fitted to the pillion seat")
+	# Room for two: the passenger's knees, feet and hands stay behind the
+	# rider's back (the playtest had them through the driver's pack).
+	var pillion: Dictionary = bike.seats[0]
+	var gap: float = (pillion["point"] as Vector3).z - bike.seat_point.z
+	var feet_ahead := 0.0
+	for peg: Vector3 in pillion["pegs"]:
+		feet_ahead = maxf(feet_ahead, (pillion["point"] as Vector3).z - peg.z)
+	var hands_back := INF
+	for grip: Vector3 in pillion["grips"]:
+		hands_back = minf(hands_back, grip.z - bike.seat_point.z)
+	t.check(gap >= 0.7 and feet_ahead <= 0.25 and hands_back >= 0.6,
+			"the passenger sits clear of the rider (%.2f m back, feet %.2f m ahead, hands %.2f m behind)" % [gap, feet_ahead, hands_back])
 	var third := Actor.new()
 	arena.add_child(third)
 	third.global_position = bike.global_position + Vector3(2.5, 0.1, -0.5)

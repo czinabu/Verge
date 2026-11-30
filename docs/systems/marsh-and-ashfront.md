@@ -177,3 +177,15 @@ date in the same PR.
   the dark hulks and one for the lit city), its blocks given a broken
   roofline (tanks, plant, aerials, hanging slabs) from their own seed.
   Check with `--kit-only giants` and `--kit-only skyline`.
+- Ashfront's ground is worn by the war, so no stretch of the field looks
+  like the next (Caleb's playtest: one flat brown surface). `map.gd
+  _dress_scars` lays every crater's burnt bowl and the pale earth thrown
+  out round it, wind-laid drifts of grey ash across the brown, small burns
+  where shells fell and oil under the wrecks, all as marks draped on the
+  ground in one mesh (`GroundDress.marks`), and rubble spilled round every
+  building, wreck, crater lip and burn (`GroundDress.debris`, one
+  MultiMesh a kind, nothing taller than a step). Its own RNG, so the rest
+  of the dressing never shifts. The roads, ruts and scorched beds under the
+  cracks wear scanned ground (`Look.trim` "track", "rut", "scorch"), not
+  flat paint. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a
+  few views).

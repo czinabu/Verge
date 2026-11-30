@@ -98,6 +98,18 @@ date in the same PR.
   `main.gd open_war_room`) puts a picked world on the screen for that
   viewer only (`WarRoom.focus`) and deploys through `use_portal`, the way
   its gate does. Check by eye with `visual_check.tscn -- <dir> --war-room-only`.
+- The Concourse's finish (`worlds/plaza/plaza_dress.gd`, view only, from
+  `map.gd _dress`): each planter grows a clump of arching leaves whose tips
+  glow faintly in its colour (one MultiMesh for every planter,
+  `foliage.gdshader`), never glowing sticks; the two stages carry a lit
+  lip, a lighting rig on two posts (solid, built in the map's gameplay pass
+  in `_build_spire` at `STAGE_RIG`) and hologram banners over it; strings
+  of bulbs hang across Market Row under its canopy; a floating sign rises
+  from a disc in the floor at each way out of the plaza. Everything over
+  head height or flush with the floor, so it blocks nobody and keeps clear
+  of the locals' routes. The map's dark trim (`DARK`: podiums, planter
+  lips, stage floors) is matte blue-grey panelling, never black polished
+  metal. Check with `--hub-only` (it prints draw calls).
 - The Concourse's people (DESIGN.md section 2, "Locals"):
   `core/social/plaza_locals.gd`, made by `PlazaView` only where `Look` is
   on, so a server runs none and sends nothing for them. Every client makes
