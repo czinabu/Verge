@@ -1747,6 +1747,23 @@ func _dress_frost(art: Node3D) -> void:
 					"turn": PI * 0.5 + rng.randf_range(-0.2, 0.2), "color": Color(white * 0.93, white * 0.96, white),
 					"strength": rng.randf_range(0.7, 1.0), "lift": 0.06})
 		z -= rng.randf_range(7.0, 11.0)
+	# Cornices: snow heaped along the lip of each shelf and the foot and lip
+	# of the rim, so where a face meets level ground the snow lies in a
+	# ragged bank, not in the ground grid's even teeth.
+	for edge: float in [SHELF_FROM, SHELF_TO, RIM_TO]:
+		if not await Look.breathe(art):
+			return
+		z = 288.0
+		while z > -255.0:
+			for side: float in [-1.0, 1.0]:
+				if _on_ramp(z, side):
+					continue
+				var at := Vector2(centre(z) + side * (half_width(z) + edge + rng.randf_range(-0.8, 0.8)), z + rng.randf_range(-2.0, 2.0))
+				var white := rng.randf_range(0.88, 0.96)
+				marks.append({"at": at, "radius": rng.randf_range(3.0, 4.5), "stretch": Vector2(rng.randf_range(1.8, 2.6), 0.75),
+						"turn": PI * 0.5 + rng.randf_range(-0.15, 0.15), "color": Color(white * 0.93, white * 0.96, white),
+						"strength": rng.randf_range(0.8, 1.0), "lift": 0.1})
+			z -= rng.randf_range(5.0, 7.0)
 	if not await Look.breathe(art):
 		return
 	for i in 40:

@@ -262,9 +262,10 @@ var _stages: Array = []
 @onready var STEEL := Look.surface("metal", {"tint": Color(0.52, 0.55, 0.62), "grime": 0.2, "scale": 0.3,
 		"metal": 0.5, "rough_mult": 1.2})
 ## Podiums, planters and stages: darker than the deck so they stand out, but
-## not so metallic that they turn into black holes against the floor.
-@onready var DARK := Look.surface("metal", {"tint": Color(0.4, 0.44, 0.52), "grime": 0.2, "scale": 0.3,
-		"metal": 0.4, "rough_mult": 1.2})
+## never black. Plated, mostly diffuse: as plain metal they still mirrored
+## the night sky and read as black slabs in the playtest.
+@onready var DARK := Look.surface("panels", {"tint": Color(0.62, 0.66, 0.78), "grime": 0.25, "scale": 0.3,
+		"metal": 0.2, "rough_mult": 1.15})
 ## The near towers' feet: sci-fi plate, dark, so the lit glass above reads.
 @onready var CLADDING := Look.surface("panels", {"tint": Color(0.62, 0.66, 0.8), "grime": 0.15, "scale": 0.16,
 		"metal": 0.55, "rough_mult": 1.0})

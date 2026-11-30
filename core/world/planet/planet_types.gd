@@ -135,7 +135,7 @@ static func glacier() -> PlanetType:
 	t.ground = {
 		"base_a": Color(0.84, 0.87, 0.92), "base_b": Color(0.7, 0.75, 0.84), "base_rough": 0.85,
 		"rock_a": Color(0.3, 0.31, 0.33), "rock_b": Color(0.16, 0.17, 0.19), "rock_rough": 0.97,
-		"slope_range": Vector2(0.82, 0.62), "slope_noise": 0.34, "slope_blot": 7.0, "strata_every": 4.0, "strata": 0.55,
+		"slope_range": Vector2(0.82, 0.62), "slope_noise": 0.5, "slope_blot": 7.0, "strata_every": 4.0, "strata": 0.55,
 		"cap_color": Color(0.9, 0.93, 0.98), "cap_range": Vector2(30.0, 45.0), "cap_on_slopes": 0.12,
 		"patch_a": Color(0.36, 0.56, 0.74), "patch_b": Color(0.5, 0.7, 0.84), "patch_amount": 0.7,
 		"patch_edge": 0.04, "patch_low": 1.0, "patch_low_at": -3.0, "patch_wet": 0.75,
