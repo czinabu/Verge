@@ -1,0 +1,148 @@
+extends RefCounted
+## Checks for army contracts (DESIGN.md "Army contracts"): signing on with
+## one of Ashfront's armies for a life at a gate outpost's recruiter, that
+## army holding fire, the other hunting you, the jobs and their pay, handing
+## loot in, betrayal, and what the watch and the owner are told. Called from
+## the test runner (`-- --groups army_contract`).
+
+const KIT: Array[String] = ["rifle_scrap", "blade_scrap"]
+const Economy := preload("res://core/economy/economy.gd")
+
+
+static func run(t: Node) -> void:
+	_watch_line(t)
+	await _contracts(t)
+
+
+static func _watch_line(t: Node) -> void:
+	print("Army contracts: the watch")
+	var p := Actor.new()
+	var held: Array[Dictionary] = [{"id": "cull", "title": "Kill 8 enemies", "stat": "kills", "goal": 8, "have": 0}]
+	t.check(Hud.with_field_job(held, p).size() == 1, "no army job, the held jobs as they are")
+	p.allegiance = "legion"
+	p.field_job = {"title": "Kill 6 of the Tide's soldiers", "stat": "kills:tide", "have": 2, "goal": 6}
+	var jobs := Hud.with_field_job(held, p)
+	t.check(jobs.size() == 2 and str(jobs[0].stat) == "field" and int(jobs[0].have) == 2,
+			"an army job comes first, counting its own progress")
+	var slot := Hud.contract_slot(jobs, {"kills:tide": 5})
+	t.check(str(slot.detail).contains("2/6") and not str(slot.detail).contains("+"),
+			"and the tally adds nothing to it on the watch")
+	var view := NetSession.contract_view(p)
+	t.check(int(view.have) == 2 and not view.has("scrip"), "the owner is told the job, not the rewards")
+	p.free()
+
+
+static func _contracts(t: Node) -> void:
+	print("Army contracts: signing on, jobs and betrayal")
+	var raid := Raid.new()
+	t.add_child(raid)
+	raid.start_server(Worlds.get_world("ashfront"), 81)
+	for bot in raid.bots:
+		bot.get_node("Brain").set_physics_process(false)
+		bot.set_physics_process(false)
+		bot.global_position = Vector3(600, 0, 600)
+	t.check(raid.posts.size() == raid.outposts.size() * 2 and raid.outposts.size() > 0,
+			"every gate outpost has a recruiter for each army")
+	var armies := {}
+	for post in raid.posts:
+		armies[post.get("army")] = true
+		var outpost_near := raid.outposts.any(func(o: Node3D) -> bool:
+			return o.global_position.distance_to(post.global_position) < 13.0)
+		t.check(outpost_near, "a recruiter stands inside its outpost's walls")
+	t.check(armies.has("legion") and armies.has("tide"), "both armies recruit")
+
+	var me := raid.add_player(KIT, {}, "Hired", "hired")
+	await t.frames(3)
+	me.protected_left = 0.0
+	var spot := raid._stand(Vector3(-150, 0, 40))
+	me.global_position = spot
+	var legion := _soldier(raid, "Ally", spot + Vector3(10, 0, 0), 21, "legion")
+	var tide := _soldier(raid, "Foe", spot + Vector3(-10, 0, 0), 22, "tide")
+	var legion_brain := legion.get_node("Brain") as BotBrain
+	var tide_brain := tide.get_node("Brain") as BotBrain
+	t.check(not legion_brain.friendly(me) and not tide_brain.friendly(me), "before signing, both armies fight you")
+
+	var post: Node3D = raid.posts.filter(func(p: Node3D) -> bool: return p.get("army") == "legion")[0]
+	raid.player = me
+	t.check(post.call("get_prompt") == "[F] Sign on with the Legion", "the recruiter offers to sign you on")
+	post.call("interact", me)
+	t.check(me.allegiance == "legion", "using it signs you on with its army")
+	t.check(not me.field_job.is_empty() and str(me.field_job.army) == "legion", "with a first job")
+	t.check(legion_brain.friendly(me) and not tide_brain.friendly(me), "the Legion counts you as its own, the Tide not")
+	var health := me.health.health
+	t.check(not Combat.deal(me, DamageInfo.make(30.0, legion, "bullet")) and me.health.health == health,
+			"the Legion's rounds never hurt you")
+	t.check(Combat.deal(me, DamageInfo.make(5.0, tide, "bullet")), "the Tide's still do")
+	var other: Node3D = raid.posts.filter(func(p: Node3D) -> bool: return p.get("army") == "tide")[0]
+	other.call("interact", me)
+	t.check(me.allegiance == "legion", "you cannot sign with the other army as well")
+	t.check(str(other.call("get_prompt")).contains("you work for the Legion"), "its recruiter says so")
+
+	raid._grudge_in = 0.0
+	raid._tick_grudges(0.1)
+	t.check(float(raid.grudges[me].get("tide", 0.0)) >= raid.world.rival_grudge and me.hunted_by == "tide",
+			"the other army hunts a contractor")
+	t.check(not raid.grudges[me].has("legion"), "and your own army holds no grudge")
+
+	# A kill job counts as it goes and pays into what you carry.
+	me.field_job = {"id": "test_cull", "army": "legion", "title": "Kill 2", "stat": "kills:tide", "goal": 2,
+			"have": 0, "scrip": 220, "items": ["upgrade_data"]}
+	var scrip := me.scrip
+	Combat.deal(tide, DamageInfo.make(99999.0, me, "bullet"))
+	t.check(int(me.field_job.get("have", 0)) == 1, "a kill of the other army counts")
+	var tide2 := _soldier(raid, "Foe2", spot + Vector3(-12, 0, 4), 23, "tide")
+	Combat.deal(tide2, DamageInfo.make(99999.0, me, "bullet"))
+	t.check(me.field_job.is_empty() and me.scrip == scrip + 220 + 2 * Economy.KILL_BOUNTY and me.inventory.has_item("upgrade_data"),
+			"finished, it pays its scrip and items into what you carry")
+	t.check(str(post.call("get_prompt")) == "[F] Take a job from the Legion", "and the recruiter has more work")
+	post.call("interact", me)
+	t.check(not me.field_job.is_empty() and str(me.field_job.id) != "test_cull", "a new job, not the same one")
+
+	# A hand-in job takes what it needs out of the pack at a post.
+	me.field_job = {"id": "test_cells", "army": "legion", "title": "Hand in 2", "stat": "hand:power_cell",
+			"goal": 2, "have": 0, "scrip": 340, "items": []}
+	for i in 3:
+		me.inventory.add_item("power_cell")
+	t.check(str(post.call("get_prompt")).begins_with("[F] Hand in Power Cell ×2"), "the recruiter asks for them")
+	scrip = me.scrip
+	post.call("interact", me)
+	t.check(me.inventory.items.count("power_cell") == 1 and me.field_job.is_empty() and me.scrip == scrip + 340,
+			"handing in takes only what the job needs, and pays")
+
+	# Betrayal: a stray round is forgiven, more turns the army on you.
+	Combat.deal(legion, DamageInfo.make(10.0, me, "bullet"))
+	t.check(me.allegiance == "legion", "one stray round is forgiven")
+	Combat.deal(legion, DamageInfo.make(raid.world.betrayal_damage, me, "bullet"))
+	t.check(me.allegiance == "" and me.field_job.is_empty(), "past the line it is a betrayal: the contract is torn up")
+	t.check(not legion_brain.friendly(me) and is_equal_approx(float(raid.grudges[me]["legion"]), raid.world.grudge_cap),
+			"and the Legion fights you with its whole grudge")
+	post.call("interact", me)
+	t.check(me.allegiance == "", "it will not take you back this life")
+
+	# A new life starts free of any army.
+	Combat.deal(me, DamageInfo.make(99999.0, tide2 if is_instance_valid(tide2) else legion, "bullet"))
+	await t.frames(2)
+	var again := raid.add_player(KIT, {}, "Hired", "hired")
+	await t.frames(2)
+	t.check(again.allegiance == "" and again.field_job.is_empty(), "a new life has no army")
+	t.check(raid.sign_on(again, "legion"), "and may sign on with the army it betrayed last life")
+	raid.queue_free()
+	await t.frames(2)
+
+
+## An army soldier wired as the map's own are (`Raid._add_bot`), its brain
+## and body still.
+static func _soldier(raid: Raid, bot_name: String, at: Vector3, seed_value: int, faction: String) -> Actor:
+	var bot := raid.spawn_bot(bot_name, raid._stand(at), seed_value, false, faction, 1)
+	if not bot.has_node("Brain"):
+		var brain := BotBrain.new()
+		brain.name = "Brain"
+		brain.seed_value = seed_value
+		bot.add_child(brain)
+	(bot.get_node("Brain") as BotBrain).set_physics_process(false)
+	bot.set_physics_process(false)
+	if not bot.health.damaged.is_connected(raid._on_army_hurt):
+		bot.health.damaged.connect(raid._on_army_hurt.bind(bot))
+	if not bot.died.is_connected(raid._on_actor_died):
+		bot.died.connect(raid._on_actor_died)
+	return bot

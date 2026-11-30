@@ -259,8 +259,9 @@ func _process(delta: float) -> void:
 			"abandon": controller.abandon_progress()} \
 			if controller != null else {"life_time": life_time}
 	picks["objective"] = objective
+	var jobs := with_field_job(contracts, p)
 	if controller != null:
-		controller.missions = mission_entries(contracts, objective)
+		controller.missions = mission_entries(jobs, objective)
 	race_line = Race.run_line((raid as Race).view_run()) if raid is Race else ""
 	if raid is Race:
 		_guide_to_pits((raid as Race).view_run())
@@ -269,7 +270,7 @@ func _process(delta: float) -> void:
 		controller.map_targets = targets
 	picks["targets"] = targets
 	picks["waypoint"] = waypoint
-	var slots := watch_slots(raid, p, picked, pack_name, leaving, banking, picks, contracts)
+	var slots := watch_slots(raid, p, picked, pack_name, leaving, banking, picks, jobs)
 	var opened := controller.watch_open if controller != null else ""
 	mark_open(slots, opened)
 	var focus := default_focus(slots)
@@ -962,6 +963,20 @@ static func portal_slot(choices: Array[String], picked := 0, signs_out := false)
 		line += " · signs you out"
 	var hints: Array = ["click"] if choices.size() == 1 else ["wheel", "click"]
 	return _slot("portal", "", line, hints, -1.0, false, false, choices.size(), at)
+
+
+## The jobs held with a contractor's army job first (DESIGN.md "Army
+## contracts", `Actor.field_job`): it counts as it goes, so its progress is
+## its own ("have") and nothing is added from the tally ("stat" "field").
+static func with_field_job(held: Array[Dictionary], p: Actor) -> Array[Dictionary]:
+	if p == null or p.field_job.is_empty():
+		return held
+	var out: Array[Dictionary] = []
+	out.append({"id": "field", "title": "%s: %s" % [str(Worlds.of(p).faction_title(p.allegiance)).capitalize() \
+			if Worlds.of(p) != null else p.allegiance.capitalize(), p.field_job.get("title", "")],
+			"have": int(p.field_job.get("have", 0)), "goal": int(p.field_job.get("goal", 1)), "stat": "field"})
+	out.append_array(held)
+	return out
 
 
 ## The contract icon: how many jobs are held, and the one nearest done as its

@@ -143,6 +143,10 @@ const OUTPOSTS := [
 	{"spawn": 11, "name": "Ash Gate"},
 ]
 const OUTPOST_RADIUS := 13.0
+## Where an outpost's two army recruiters stand: this far to each side of
+## the yard's middle, and this far toward its back.
+const POST_SIDE := 8.0
+const POST_BACK := 3.0
 
 ## The landmarks: name, where, how wide, and how far the site is lifted above
 ## the ground around it.
@@ -1037,6 +1041,13 @@ func _build_outpost(at: Vector2, dir: Vector2, title: String) -> void:
 	_add_depot(_ground(at + dir * 7.0), dir)
 	for spot: Vector2 in [at + dir.orthogonal() * 4.0, at - dir.orthogonal() * 4.0, at - dir * 3.0]:
 		_add_marker("spawn_player", _ground(spot))
+	# A recruiter for each army either side of the yard, facing in (DESIGN.md
+	# "Army contracts"): signing on happens where nobody can shoot you.
+	for side: float in [-1.0, 1.0]:
+		var post := _add_marker("army_post", _ground(at + dir.orthogonal() * side * POST_SIDE + dir * POST_BACK))
+		post.set_meta("faction", "legion" if side < 0.0 else "tide")
+		var facing := -dir.orthogonal() * side
+		post.rotation.y = atan2(-facing.x, -facing.y)
 
 
 ## The middle of the beam over an outpost's gate, a little under the lower

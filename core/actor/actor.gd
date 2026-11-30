@@ -253,6 +253,13 @@ var body_heat := 100.0
 ## Standing in warmth now (a heater, a vent, a running engine). Authority
 ## and owner only.
 var warming := false
+## The army a player signed on with for this life (DESIGN.md "Army
+## contracts", `Raid.sign_on`), or "". Its bots hold fire on them. Set by the
+## authority and sent to the owner (`NetSession._contract`).
+var allegiance := ""
+## The job a contractor is working ({"army", "title", "stat", "goal",
+## "have", "scrip", "items"}), or empty. Authority and owner only.
+var field_job := {}
 ## The bot faction hunting this player for a grudge (`Raid.grudges`), or "".
 ## Set by the authority and sent to the owner only, for the visor.
 var hunted_by := ""
