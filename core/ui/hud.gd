@@ -723,6 +723,10 @@ static func standing_page(p_raid: Raid, p: Actor, page: int, jobs: Array[Diction
 			var job := contract_slot(jobs, p.tally)
 			if not job.empty:
 				lines.append(job.detail)
+			# Working for an army (DESIGN.md "Army contracts"): whom, and your rank with it.
+			if p.allegiance != "" and p_raid != null:
+				lines.append("Working for %s · %s" % [p_raid.world.faction_title(p.allegiance),
+						Raid.ArmyStanding.rank_name(Raid.ArmyStanding.rank_of(int(p.army_standing.get(p.allegiance, 0))))])
 	return lines
 
 

@@ -260,6 +260,10 @@ var allegiance := ""
 ## The job a contractor is working ({"army", "title", "stat", "goal",
 ## "have", "scrip", "items"}), or empty. Authority and owner only.
 var field_job := {}
+## Standing with each contract army ({army: points}, the account's plus this
+## life's, `Raid.set_standing`), for the recruiters' prompts. Authority and
+## owner only.
+var army_standing := {}
 ## The bot faction hunting this player for a grudge (`Raid.grudges`), or "".
 ## Set by the authority and sent to the owner only, for the visor.
 var hunted_by := ""

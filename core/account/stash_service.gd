@@ -43,6 +43,7 @@ const Economy := preload("res://core/economy/economy.gd")
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const BasePlan := preload("res://core/base/base_plan.gd")
 const Contracts := preload("res://core/economy/contracts.gd")
+const ArmyStanding := preload("res://core/economy/army_standing.gd")
 const RaceLeague := preload("res://core/race/race_league.gd")
 const Crafting := preload("res://core/progression/crafting.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
@@ -166,6 +167,8 @@ class Account:
 	var contracts := {}
 	## The blueprints known (blueprint item ids, see `Crafting`). Never lost.
 	var blueprints: Array[String] = []
+	## Standing with each army ({army: points}, `ArmyStanding`). Never lost.
+	var army_standing := {}
 	## The insurance policy (`SafetyNets`): {"item", "ready_at"}.
 	var insurance := SafetyNets.fresh()
 
@@ -208,6 +211,7 @@ class Account:
 			"base_plan": base_plan,
 			"contracts": contracts,
 			"blueprints": blueprints,
+			"army_standing": army_standing,
 			"insurance": insurance,
 		}
 
@@ -257,6 +261,7 @@ class Account:
 		contracts = saved_contracts.duplicate(true) if typeof(saved_contracts) == TYPE_DICTIONARY else {}
 		blueprints = Crafting.clean(data.get("blueprints"))
 		Crafting.learn(stash, blueprints)
+		army_standing = ArmyStanding.clean(data.get("army_standing"))
 		insurance = SafetyNets.clean(data.get("insurance"))
 
 	## The insurance policy, lapsed first if its item is no longer owned
@@ -462,6 +467,7 @@ func snapshot(account_id: String) -> Dictionary:
 		"base_plan": account.base_plan.duplicate(),
 		"contracts": _contracts_of(account).duplicate(true),
 		"blueprints": account.blueprints.duplicate(),
+		"army_standing": account.army_standing.duplicate(),
 		"insurance": account.policy().duplicate(),
 	}
 
@@ -909,6 +915,9 @@ func settle(account_id: String, result: Dictionary) -> Dictionary:
 	var paid := Contracts.settle(_contracts_of(account), result, today(), account.blueprints)
 	account.scrip = Economy.add(account.scrip, paid.scrip)
 	account.add_items(paid.items)
+	# Standing with the armies (`ArmyStanding`), and an army's paint at its top rank.
+	var ranked := ArmyStanding.settle(account.army_standing, result, account.stash)
+	account.add_items(ranked.items)
 	var gained: Variant = result.get("mastery_xp", {})
 	if typeof(gained) == TYPE_DICTIONARY:
 		for track: Variant in gained:

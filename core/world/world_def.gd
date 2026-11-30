@@ -522,6 +522,11 @@ var grudge_cap := 700.0
 var contract_armies: Array[String] = []
 var rival_grudge := 300.0
 var betrayal_damage := 40.0
+## The paint item each army gives a contractor who reaches its top rank
+## (`ArmyStanding.CHAMPION`), {army: item id}. A job's "rank" (default 0)
+## is the rank with the army it waits for, and its "standing" (default 1)
+## the points it earns.
+var army_paints := {}
 
 
 ## The jobs an army's post hands out, one at a time (`Raid.give_field_job`).

@@ -135,6 +135,7 @@ const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const MasteryTracker := preload("res://core/progression/mastery_tracker.gd")
 const RenownLedger := preload("res://core/progression/renown_ledger.gd")
 const Economy := preload("res://core/economy/economy.gd")
+const ArmyStanding := preload("res://core/economy/army_standing.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
 const WarDirector := preload("res://core/war/war_director.gd")
@@ -5743,6 +5744,10 @@ func _finish_player(state: PlayerState, outcome: String, cause: String, killed_b
 		"mastery_xp": state.mastery.report(),
 		# Contract counters (`_count`). Only a sign-out counts them.
 		"tally": state.tally.duplicate(),
+		# Standing with the armies this life changed (`ArmyStanding.settle`:
+		# gains only on a sign-out), and each army's paint for its top rank.
+		"standing": state.standing_delta.duplicate(),
+		"standing_paints": world.army_paints.duplicate(),
 		# Given up on the watch (`abandon`): a death, but the game goes
 		# straight home instead of offering a new life.
 		"abandoned": state.abandoned and outcome == "died",
@@ -5962,6 +5967,11 @@ class PlayerState:
 	var turned_on := {}
 	## The army job they finished last, so the next is a different one.
 	var last_field_job := ""
+	## Standing with each army kept on their account ({army: points},
+	## `set_standing`), and what this life changed (the result's
+	## "standing", `ArmyStanding.settle`).
+	var standing := {}
+	var standing_delta := {}
 	## The vehicles ridden this life, so each counts once.
 	var ridden: Array[int] = []
 	## Their insured item, if this kit carries it (`SafetyNets`), and the
@@ -6099,6 +6109,32 @@ func _build_posts() -> void:
 		posts.append(post)
 
 
+## A player's standing with each army, from their account (`ArmyStanding`,
+## {army: points}). Set by whoever deployed them, after `add_player`: the
+## raid never reads an account itself.
+func set_standing(actor: Actor, standing: Dictionary) -> void:
+	var state := state_for(actor)
+	if state == null:
+		return
+	state.standing = ArmyStanding.clean(standing)
+	_show_standing(state)
+
+
+## Points with `army` as they stand this life: the account's and what this
+## life has earned or lost so far.
+func standing_with(state: PlayerState, army: String) -> int:
+	return clampi(int(state.standing.get(army, 0)) + int(state.standing_delta.get(army, 0)), 0, ArmyStanding.MAX_POINTS)
+
+
+func _show_standing(state: PlayerState) -> void:
+	if not is_instance_valid(state.actor):
+		return
+	var view := {}
+	for army in world.contract_armies:
+		view[army] = standing_with(state, army)
+	state.actor.army_standing = view
+
+
 ## The army a contractor's job sets them against: the first other army in
 ## `WorldDef.contract_armies`.
 func rival_of(army: String) -> String:
@@ -6114,13 +6150,14 @@ func post_prompt(post: Node3D, actor: Actor) -> String:
 	var title := world.faction_title(army)
 	if actor == null or actor.is_dead:
 		return "%s recruiter" % title.capitalize()
+	var rank := ArmyStanding.rank_name(ArmyStanding.rank_of(int(actor.army_standing.get(army, 0))))
 	if actor.allegiance == "":
-		return "[F] Sign on with %s" % title
+		return "[F] Sign on with %s · %s" % [title, rank]
 	if actor.allegiance != army:
 		return "%s recruiter · you work for %s" % [title.capitalize(), world.faction_title(actor.allegiance)]
 	var job := actor.field_job
 	if job.is_empty():
-		return "[F] Take a job from %s" % title
+		return "[F] Take a job from %s · %s" % [title, rank]
 	var stat := str(job.get("stat", ""))
 	if stat.begins_with("hand:"):
 		var carried := _carried_of(actor, stat.substr(5))
@@ -6181,6 +6218,7 @@ func sign_on(actor: Actor, army: String) -> bool:
 			or not world.contract_armies.has(army) or state.turned_on.has(army):
 		return false
 	actor.allegiance = army
+	_show_standing(state)
 	# Their own grudge is forgiven: they work for it now.
 	if grudges.has(actor):
 		(grudges[actor] as Dictionary).erase(army)
@@ -6203,9 +6241,14 @@ func give_field_job(actor: Actor) -> void:
 	if mode == Mode.CLIENT or state == null or actor.allegiance == "" or jobs.is_empty():
 		return
 	var last := str(actor.field_job.get("id", state.last_field_job))
-	var pool := jobs.filter(func(job: Dictionary) -> bool: return str(job.id) != last)
+	# Harder jobs wait for a rank with the army (`ArmyStanding`).
+	var rank := ArmyStanding.rank_of(standing_with(state, actor.allegiance))
+	var open := jobs.filter(func(job: Dictionary) -> bool: return int(job.get("rank", 0)) <= rank)
+	if open.is_empty():
+		open = jobs
+	var pool := open.filter(func(job: Dictionary) -> bool: return str(job.id) != last)
 	if pool.is_empty():
-		pool = jobs
+		pool = open
 	var pick: Dictionary = pool[rng.randi() % pool.size()]
 	var rival := rival_of(actor.allegiance)
 	var rival_name := world.faction_title(rival)
@@ -6218,8 +6261,9 @@ func give_field_job(actor: Actor) -> void:
 		"stat": str(pick.stat).replace("{rival}", rival),
 		"goal": goal,
 		"have": 0,
-		"scrip": int(pick.get("scrip", 0)),
+		"scrip": ArmyStanding.pay(int(pick.get("scrip", 0)), rank),
 		"items": (pick.get("items", []) as Array).duplicate(),
+		"standing": maxi(0, int(pick.get("standing", 1))),
 	}
 	if pick.get("officer", false):
 		_mark_officer(actor)
@@ -6253,11 +6297,19 @@ func _pay_field_job(state: PlayerState) -> void:
 	state.last_field_job = str(job.get("id", ""))
 	_unmark_officer(job)
 	actor.field_job = {}
+	var army := actor.allegiance
+	var was := ArmyStanding.rank_of(standing_with(state, army))
+	state.standing_delta[army] = int(state.standing_delta.get(army, 0)) + int(job.get("standing", 1))
+	_show_standing(state)
 	var paid := "+%d scrip" % scrip
 	if not got.is_empty():
 		paid += ", " + ItemDB.summarize(got)
 	actor.notice.emit("Job done for %s: %s. Yours once you get it home; a recruiter has more work" % [
-			world.faction_title(actor.allegiance), paid])
+			world.faction_title(army), paid])
+	var now := ArmyStanding.rank_of(standing_with(state, army))
+	if now > was:
+		actor.notice.emit("%s with %s once you sign out alive" % [ArmyStanding.rank_name(now),
+				world.faction_title(army)])
 	_count(state, "field_jobs")
 
 
@@ -6377,6 +6429,8 @@ func betray(actor: Actor) -> void:
 	_unmark_officer(actor.field_job)
 	actor.field_job = {}
 	state.turned_on[army] = true
+	state.standing_delta[army] = int(state.standing_delta.get(army, 0)) - ArmyStanding.BETRAYAL
+	_show_standing(state)
 	if world.grudge_factions.has(army):
 		var held: Dictionary = grudges.get(actor, {})
 		held[army] = world.grudge_cap

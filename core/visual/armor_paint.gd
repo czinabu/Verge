@@ -59,6 +59,14 @@ const PAINTS := {
 	"spore": {"name": "Spore", "item": "paint_spore", "earned": true,
 		"plate": Color(0.3, 0.38, 0.26), "plate2": Color(0.2, 0.25, 0.2), "fabric": Color(0.24, 0.27, 0.22),
 		"strap": Color(0.1, 0.12, 0.1), "suit": Color(0.07, 0.085, 0.07), "accent": Color(0.5, 1.0, 0.7)},
+	# An army's colours for a contractor who reaches its top rank
+	# (`WorldDef.army_paints`, `ArmyStanding.CHAMPION`).
+	"legion": {"name": "Legion", "item": "paint_legion", "earned": true,
+		"plate": Color(0.26, 0.32, 0.44), "plate2": Color(0.42, 0.44, 0.47), "fabric": Color(0.22, 0.26, 0.34),
+		"strap": Color(0.09, 0.1, 0.13), "suit": Color(0.06, 0.07, 0.09), "accent": Color(0.45, 0.7, 1.0)},
+	"tide": {"name": "Tide", "item": "paint_tide", "earned": true,
+		"plate": Color(0.46, 0.3, 0.22), "plate2": Color(0.5, 0.44, 0.34), "fabric": Color(0.38, 0.3, 0.22),
+		"strap": Color(0.13, 0.1, 0.085), "suit": Color(0.09, 0.072, 0.062), "accent": Color(1.0, 0.5, 0.25)},
 }
 
 ## The colour keys a paint sets, and the range each is held in: [lowest

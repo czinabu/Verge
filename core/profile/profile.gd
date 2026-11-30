@@ -27,6 +27,7 @@ const Human := preload("res://core/visual/human.gd")
 const Onboarding := preload("res://core/progression/onboarding.gd")
 const RaceLeague := preload("res://core/race/race_league.gd")
 const Contracts := preload("res://core/economy/contracts.gd")
+const ArmyStanding := preload("res://core/economy/army_standing.gd")
 ## Given once to every new player: a first gun, a frame, some healing and the
 ## starter motorbike (DESIGN.md section 8).
 const WELCOME_CRATE: Array[String] = ["rifle_carbine", "frame_trooper", "medkit", "medkit", "bike_scrapper"]
@@ -97,6 +98,9 @@ var base_upgrades: Array[String] = []
 var base_plan: Dictionary = BasePlan.clean(null)
 ## The blueprints known (blueprint item ids, see `Crafting`). Never lost.
 var blueprints: Array[String] = []
+## Standing with each army a contractor has worked for ({army: points},
+## `ArmyStanding`). Never lost.
+var army_standing := {}
 ## The insurance policy (`SafetyNets`): {"item", "ready_at"}.
 var insurance := SafetyNets.fresh()
 ## The racing league (`RaceLeague`): rating, league, rivals beaten and
@@ -176,6 +180,7 @@ func reset() -> void:
 	base_upgrades.clear()
 	base_plan = BasePlan.clean(null)
 	blueprints.clear()
+	army_standing = {}
 	insurance = SafetyNets.fresh()
 	onboarding = Onboarding.fresh() if tour_on_reset else Onboarding.finished()
 
@@ -406,6 +411,10 @@ func record_raid(result: Dictionary) -> void:
 	var gained: Dictionary = result.get("mastery_xp", {})
 	for track: String in gained:
 		mastery.add_xp(track, int(gained[track]))
+	# Standing with the armies (`ArmyStanding`), and an army's paint at its top rank.
+	var ranked := ArmyStanding.settle(army_standing, result, stash)
+	if not (ranked.items as Array).is_empty():
+		add_to_stash(ranked.items)
 	validate_loadout()
 
 
@@ -465,6 +474,7 @@ func to_dict() -> Dictionary:
 		"base_upgrades": base_upgrades,
 		"base_plan": base_plan,
 		"blueprints": blueprints,
+		"army_standing": army_standing,
 		"insurance": insurance,
 		"onboarding": onboarding,
 	}.duplicate(true)
@@ -542,6 +552,7 @@ func load_dict(data: Dictionary) -> void:
 	base_plan = BasePlan.clean(data.get("base_plan"))
 	blueprints = Crafting.clean(data.get("blueprints"))
 	Crafting.learn(stash, blueprints)
+	army_standing = ArmyStanding.clean(data.get("army_standing"))
 	insurance = SafetyNets.clean(data.get("insurance"))
 	validate_loadout()
 	# A save from before the tour existed gets it only if it is a brand new

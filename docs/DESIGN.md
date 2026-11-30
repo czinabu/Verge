@@ -1550,8 +1550,18 @@ standing kept on the account, as a follow-up).
   says OFFICER. If someone else kills them, or they leave, a new officer is
   marked. A marked officer is an existing soldier, so no bot is added.
 
-Next: standing with each army kept on the account, unlocking better jobs
-and the army's paint.
+- **Standing (option B).** Each finished job earns standing with the army
+  (1 point, 2 for an officer or a walker, 3 for a warlord), kept on the
+  account for good (`ArmyStanding`, the account's and the profile's
+  `army_standing`). Like the job's pay it counts only on a sign-out; a
+  betrayal costs 6 points however the life ends. Ranks: Hired hand (0),
+  Trusted (4), Veteran (12), Champion (25). Each rank pays 10% more for
+  every job; the officer and walker hunts wait for Trusted and the warlord
+  for Veteran; Champion earns the army's paint (Legion navy and gunmetal,
+  Tide rust and dust, earned only, never sold or traded). The recruiter's
+  prompt and the watch's standing page show your rank. Standing with one
+  army never lowers the other's.
+
 Strongpoints taken by a contractor still count for the player, not the army.
 
 ### Army commanders

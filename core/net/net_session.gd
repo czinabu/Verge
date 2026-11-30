@@ -1839,6 +1839,8 @@ func _request_join(drop := "") -> void:
 	# Renown is kept under the account, never under a name the client chose.
 	var actor := raid.add_player(deployed.kit, deployed.picks, who.name, account_id, int(who.get("renown", 0)),
 			drop.left(48), str(deployed.get("insured", "")))
+	# Standing with the armies is the account's, never the client's word.
+	raid.set_standing(actor, who.get("army_standing", {}) if who.get("army_standing") is Dictionary else {})
 	_joining_look = {}
 	_wear_clan(actor, account_id)
 	if not safe:
@@ -2373,10 +2375,10 @@ func _server_late_tick(_delta: float) -> void:
 			if peer == 0 or peer not in _joined_peers:
 				continue
 			var job := Raid.contract_view(state.actor)
-			var sent := [state.actor.allegiance, job]
+			var sent := [state.actor.allegiance, job, state.actor.army_standing]
 			if _sent_contract.get(peer, []) != sent:
 				_sent_contract[peer] = sent
-				_contract.rpc_id(peer, state.actor.allegiance, job)
+				_contract.rpc_id(peer, state.actor.allegiance, job, state.actor.army_standing)
 	# Tracks: each player is sent the new marks near them, never the whole
 	# world's, a few times a second.
 	if _tick % TRACK_SEND_EVERY == 0 and raid.world.tracks:
@@ -4046,14 +4048,16 @@ func _ice_holes(data: PackedFloat32Array) -> void:
 		raid.unpack_ice_holes(data)
 
 
-## The army you signed on with ("" for none) and your job for it (empty for
-## none), for the watch and the recruiters. Only the owner hears it.
+## The army you signed on with ("" for none), your job for it (empty for
+## none) and your standing with each army, for the watch and the
+## recruiters. Only the owner hears it.
 @rpc("authority", "call_remote", "reliable")
-func _contract(army: String, job: Dictionary) -> void:
+func _contract(army: String, job: Dictionary, standing: Dictionary) -> void:
 	var me: Actor = _actors.get(my_actor_id)
 	if me == null:
 		return
 	me.allegiance = army.left(32)
+	me.army_standing = Raid.ArmyStanding.clean(standing)
 	var view := {}
 	if not job.is_empty():
 		view = {"title": str(job.get("title", "")).left(80), "stat": str(job.get("stat", "")).left(48),
