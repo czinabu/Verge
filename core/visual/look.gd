@@ -19,6 +19,7 @@ const GEAR_SHADER := preload("res://assets/shaders/gear.gdshader")
 const MELEE_SHADER := preload("res://assets/shaders/melee.gdshader")
 const ActorSkin := preload("res://core/visual/actor_skin.gd")
 const Human := preload("res://core/visual/human.gd")
+const SuitShape := preload("res://core/visual/suit_shape.gd")
 const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
 const EDGE_INK_SHADER := preload("res://assets/shaders/edge_ink.gdshader")
 const SKYLINE_SHADER := preload("res://assets/shaders/skyline.gdshader")
@@ -28,6 +29,7 @@ const LAVA_SHADER := preload("res://assets/shaders/lava.gdshader")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const GateLook := preload("res://core/visual/gate_look.gd")
+const PortalVeil := preload("res://core/visual/portal_veil.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
@@ -469,11 +471,11 @@ const GUN_MOUNTS := {
 	# `_measure_hold` (see `_measure_mounts`).
 	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
 			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
-			"hold": [0.25, 0.29, 0.48, 0.5, 0.52, -0.3],
-			"carry": Vector3(0.0, 0.12, 0.06)},
+			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
+			"carry": Vector3(0.0, 0.08, -0.04)},
 	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.64, 1.06, true],
 			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
-			"carry": Vector3(0.0, 0.12, 0.06)},
+			"carry": Vector3(0.0, 0.08, -0.04)},
 	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
 			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
 			"carry": Vector3(0.0, 0.05, 0.0)},
@@ -651,6 +653,11 @@ var iron_sight_reach := 15.0
 var spread_dressing := false
 var dress_slice_ms := 12.0
 var _frame_began := 0
+## Nodes dressed at the end of their frame (`_dress_when_ready`) this frame.
+var _dressed_in_frame := 0
+## While spreading, how many may be dressed a frame: one shop's display
+## model is over a hundred nodes, and a few at once were a long frame.
+var dress_per_frame := 1
 ## The decoration nodes still being built (`dressing`, `dressed`), by id.
 var _dressing := {}
 
@@ -661,10 +668,50 @@ func _ready() -> void:
 	get_tree().process_frame.connect(_on_frame)
 	if enabled:
 		UiTheme.apply()
+		warm_people()
+
+
+## People's bodies and the hero models loaded on a thread, ahead of anyone being dressed: the
+## first person a place stands up otherwise loads each body file in the
+## frame it is dressed in, the longest frame of an arrival in a crowded
+## place. Kept here once loaded, so the first dressing finds them cached.
+var _warm: Array[Resource] = []
+var _warming: Array[String] = []
+
+
+func warm_people() -> void:
+	if not enabled or not _warming.is_empty() or not _warm.is_empty():
+		return
+	for build: String in Human.BUILDS:
+		var paths: Array[String] = [Human.rig_path(build)]
+		for part: String in SuitShape.PARTS:
+			paths.append(SuitShape.baked_path(build, part))
+		for path in paths:
+			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_warming.append(path)
+	# The hero models too (the guns, the Scrapper bike): each is 300 ms to a
+	# second of painted textures, which the first rack, hand or showroom that
+	# shows one otherwise loads in its frame.
+	var heroes: Array[String] = [HERO + "Enduro.glb"]  # `VehicleModel.ENDURO`
+	for file: String in HERO_GUNS:
+		heroes.append(HERO + file)
+	for path in heroes:
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			_warming.append(path)
+	while not _warming.is_empty():
+		await get_tree().process_frame
+		for path: String in _warming.duplicate():
+			var status := ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				_warm.append(ResourceLoader.load_threaded_get(path))
+				_warming.erase(path)
+			elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				_warming.erase(path)
 
 
 func _on_frame() -> void:
 	_frame_began = Time.get_ticks_usec()
+	_dressed_in_frame = 0
 
 
 ## Starts a map's decoration: the `Dressing` node its pieces go under,
@@ -700,6 +747,27 @@ func dressed(art: Node3D) -> void:
 		fit_draw_distance(art)
 
 
+## A place built a step a frame (`breathe`) counts as decoration still
+## being built until `built`, so the lane between worlds stays up over it.
+func building(place: Node) -> void:
+	_dressing[place.get_instance_id()] = true
+
+
+func built(place: Node) -> void:
+	_dressing.erase(place.get_instance_id())
+	# Its draw distances were set when it joined the world, nearly empty
+	# (`_limit_draw_distance`): what was built since gets its own now.
+	var map := place as Node3D
+	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
+		_draw_bases(map)
+		fit_draw_distance(map)
+
+
+## Whether `place` is still being built a step a frame (`building`).
+func is_building(place: Node) -> bool:
+	return place != null and _dressing.has(place.get_instance_id())
+
+
 ## True while some map's decoration is still being built.
 func is_dressing() -> bool:
 	for id: int in _dressing.keys():
@@ -713,10 +781,35 @@ func is_dressing() -> bool:
 ## slice, then it waits for the next frame. False if `art` went meanwhile
 ## (the map was freed), and the loop must stop.
 func breathe(art: Node) -> bool:
+	_report_slow("a build step", _since_breath)
 	if not spread_dressing or Time.get_ticks_usec() - _frame_began < int(dress_slice_ms * 1000.0):
+		_since_breath = Time.get_ticks_usec()
 		return is_instance_valid(art)
 	await get_tree().process_frame
+	_since_breath = Time.get_ticks_usec()
 	return is_instance_valid(art)
+
+
+## Benches (`tests/visual/trip.gd`) turn this on: a build step or an
+## end-of-frame dressing that runs longer than `slow_ms` in one go prints
+## what it was and where it was called from, so a long frame on another
+## computer names its cause.
+var report_slow := false
+var slow_ms := 40.0
+var _since_breath := 0
+
+
+func _report_slow(what: String, since: int) -> void:
+	# Only work within this frame: a step from an earlier one is not this.
+	if not report_slow or since <= 0 or since < _frame_began:
+		return
+	var ms := (Time.get_ticks_usec() - since) / 1000.0
+	if ms < slow_ms:
+		return
+	var where: Array = []
+	for frame: Dictionary in get_stack().slice(2, 6):
+		where.append("%s:%d %s" % [str(frame.get("source", "")).get_file(), int(frame.get("line", 0)), frame.get("function", "")])
+	print("  slow: %s %.0f ms, ending at %s" % [what, ms, " < ".join(where)])
 
 
 ## A dark backdrop with a warm glow low in the frame, for menu screens.
@@ -758,11 +851,22 @@ func _on_node_added(node: Node) -> void:
 
 
 ## Dresses a node once the frame it entered is done, if it is still there:
-## one freed in that frame cannot be handed to a typed argument.
+## one freed in that frame cannot be handed to a typed argument. While
+## spreading, it waits for a frame with room left in its slice.
 func _dress_when_ready(dress: Callable, id: int) -> void:
+	# A place built a slice at a time (`spread_dressing`) dresses its bodies,
+	# displays and props within the frame's slice too: a plaza's shop
+	# displays all dressed on its first frame were a long one.
+	while spread_dressing and (Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0)
+			or _dressed_in_frame >= dress_per_frame):
+		await get_tree().process_frame
+	_dressed_in_frame += 1
 	var node := instance_from_id(id)
 	if node != null:
+		var began := Time.get_ticks_usec()
 		dress.call(node)
+		if report_slow and (Time.get_ticks_usec() - began) / 1000.0 >= slow_ms:
+			print("  slow: dressing %s (%s) %.0f ms" % [node.name, dress.get_method(), (Time.get_ticks_usec() - began) / 1000.0])
 
 
 ## Map props are drawn only as far as their size lets anyone make them
@@ -2319,6 +2423,60 @@ func _keep(key: String, mat: Material) -> Material:
 
 
 ## A small light with no shadow, for lamps and fires.
+## The way through a portal out in the world (`PortalVeil`): `mode`
+## `PortalVeil.IN` opens the lane at `at` (a portal `size` metres across)
+## and brings it up to fill the view; `PortalVeil.OUT` starts with the view
+## filled by the lane and opens the world through it at `at`. `lane` is the
+## view between places' own texture, `tint` its light. Added under `parent`
+## (anything in the world the camera draws); frees itself once played.
+## Null when headless.
+func portal_veil(parent: Node, mode: int, at: Vector3, size: float, lane: Texture2D, tint: Color, time: float) -> Node3D:
+	if not enabled or parent == null or not parent.is_inside_tree():
+		return null
+	var veil: Node3D = PortalVeil.new()
+	veil.name = "PortalVeil"
+	veil.size = size
+	veil.setup(mode, at, lane, tint, time)
+	parent.add_child(veil)
+	return veil
+
+
+## The way through a portal's surface `sheet` (a quad facing +Z; meta
+## "oval" for an upright oval): it turns into the lane as the camera is
+## carried through it (`PortalVeil.THROUGH`). Null when headless.
+func portal_through(parent: Node, sheet: MeshInstance3D, lane: Texture2D, tint: Color, time: float) -> Node3D:
+	if not enabled or parent == null or not parent.is_inside_tree() or sheet == null or not sheet.is_inside_tree():
+		return null
+	var quad := sheet.mesh as QuadMesh
+	if quad == null:
+		return null
+	var veil: Node3D = PortalVeil.new()
+	veil.name = "PortalVeil"
+	veil.setup_through(sheet.global_transform, quad.size * Vector2(sheet.global_basis.x.length(), sheet.global_basis.y.length()),
+			bool(sheet.get_meta("oval", false)), lane, tint, time)
+	parent.add_child(veil)
+	return veil
+
+
+## A portal you walk through, standing: an upright oval `size` metres of
+## moving light in `tint` with a lit rim, facing +Z
+## (`portal_surface.gdshader`), the one the way through starts from.
+func portal_surface(size: Vector2, tint: Color) -> MeshInstance3D:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/portal_surface.gdshader")
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("oval", true)
+	var quad := QuadMesh.new()
+	quad.size = size
+	var sheet := MeshInstance3D.new()
+	sheet.name = "Surface"
+	sheet.mesh = quad
+	sheet.material_override = mat
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.set_meta("oval", true)
+	return sheet
+
+
 ## The view between places (`GateLook.transit`): the lane drawn from
 ## `lane`, and pointing its flare at a destination's planet.
 func gate_transit(lane: Texture2D) -> ShaderMaterial:
@@ -2359,6 +2517,69 @@ func gate_meter(size: Vector2, color: Color, slats: int) -> MeshInstance3D:
 ## A strip of gate trim that a pulse can run up (`GateLook.trim`).
 func gate_trim(strip: MeshInstance3D, color: Color, height: float) -> void:
 	GateLook.trim(strip, color, height)
+
+
+## Someone arriving in a safe zone: a column of light drops from high
+## overhead onto `at`'s spot, flares on the floor in a widening ring and
+## draws in to nothing, then frees itself. View only, no light cast;
+## `PlazaView` calls it for each newcomer. Null where `Look` is off.
+func arrival_beam(parent: Node3D, at: Vector3, color: Color, height := 70.0, time := 1.6) -> Node3D:
+	if not enabled or parent == null:
+		return null
+	var root := Node3D.new()
+	root.name = "ArrivalBeam"
+	parent.add_child(root)
+	root.global_position = at
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_fog = true
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.0)
+	var shaft := MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.2
+	tube.bottom_radius = 0.75
+	tube.height = height
+	tube.radial_segments = 16
+	tube.rings = 1
+	tube.cap_top = false
+	tube.cap_bottom = false
+	shaft.mesh = tube
+	shaft.material_override = mat
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# It falls: the column grows down from the sky to the floor.
+	shaft.position.y = height * 1.5
+	root.add_child(shaft)
+	var ring_mat := mat.duplicate() as StandardMaterial3D
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.55
+	torus.outer_radius = 0.7
+	torus.rings = 24
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.scale = Vector3(1.0, 0.1, 1.0)
+	ring.position.y = 0.05
+	ring.material_override = ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	var bright := Color(color.r, color.g, color.b, 0.85)
+	var gone := Color(color.r, color.g, color.b, 0.0)
+	var drop := time * 0.25
+	# Two steps: the fall, then the landing (the ring spreads, the column
+	# draws in and both fade).
+	var tween := root.create_tween()
+	tween.tween_property(shaft, "position:y", height * 0.5, drop).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(mat, "albedo_color", bright, drop * 0.6)
+	tween.tween_property(ring_mat, "albedo_color", bright, 0.06)
+	tween.tween_property(ring, "scale", Vector3(3.2, 0.1, 3.2), time - drop).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.parallel().tween_property(shaft, "scale", Vector3(0.05, 1.0, 0.05), time - drop).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(mat, "albedo_color", gone, time - drop).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(ring_mat, "albedo_color", gone, time - drop)
+	tween.tween_callback(root.queue_free)
+	return root
 
 
 func lamp(color: Color, energy: float, reach: float) -> OmniLight3D:
@@ -2451,6 +2672,14 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float) -> ShaderMaterial:
 
 
 # --- Dressing what the game spawns -----------------------------------------------
+
+## Dresses `actor` now rather than at the end of the frame it entered, so
+## whoever spawns a crowd can spread their bodies over frames
+## (`breathe` between them) instead of having them all built in one.
+func dress_actor_now(actor: Actor) -> void:
+	if enabled:
+		_dress_actor(actor)
+
 
 func _dress_actor(actor: Actor) -> void:
 	if not is_instance_valid(actor) or actor.has_node("Skin"):

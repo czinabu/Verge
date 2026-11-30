@@ -110,14 +110,19 @@ date in the same PR.
   front wall right of the exit (`HomeBase.deploy_span`), the plan table in
   the middle (Caleb's pick) and the rest of the floor clear. The exit in the
   front wall is a portal, not a door (Caleb: "a straight portal to the
-  concourse"): a lit frame round a window onto where it leads
-  (`Look.gate_window` in the social world's colour, `HomeBase._build_door`),
+  concourse"), and only the portal, no frame round it (Caleb: "restyle
+  the door so its just the portal"): an upright oval of moving light in
+  the social world's colour with a lit rim (`Look.portal_surface`,
+  `portal_surface.gdshader`, `HomeBase._build_door`; headless a plain
+  greybox frame), the sheet the walk through it starts from
+  (`HomeBase.door_surface`, see "A portal's way in" in `online.md`),
   named over it by `door_title` (set in `Main._update_door`: the social
   world's name, "YOUR BASE" from a visit, "EXIT" in a lobby). You walk into
-  it as into a plaza gate (`HomeBase._tick_door`): standing in it
-  (`door_contains`) for `door_walk_in_time` emits `leave_requested`, as [F]
-  at it does at once; stepping out first cancels, and once it has taken
-  you it waits for you to step out. The spawn point never stands in it. The shell is
+  it as into a plaza gate (`HomeBase._tick_door`): stepping into it
+  (`door_contains`) emits `leave_requested` at once, as [F] at it does,
+  straight into the lane (`door_walk_in_time` is 0; above 0 it counts down
+  and stepping out first cancels), and once it has taken you it waits for
+  you to step out. The spawn point never stands in it. The shell is
   steel, never bare rock: plated floors, ribbed wall panels and a ceiling
   grid (`HomeBase._floor`, `_wall`, `_ceiling`; a trim stands off a wall's
   face, never on it, or the two shimmer), so a new space builds with

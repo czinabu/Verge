@@ -42,6 +42,13 @@ const CROUCH_KEYS: Array[String] = ["crouch_fwd", "crouch_back", "crouch_left", 
 
 var actor: Actor
 var skeleton: Skeleton3D
+## What every body of the same rig works out the same from its clips (the
+## bones each clip moves, a foot's path through a gait, a gait's mean leg
+## pose), kept once for all of them: worked out for each body, a crowd of
+## people dressed a slice at a time was 10 ms and more a person.
+static var _clip_facts := {}
+## This skeleton's bone names and rest poses, which those facts hang on.
+var _rig := 0
 
 ## Below this speed (m/s) the actor is standing.
 var move_threshold := 0.4
@@ -500,6 +507,7 @@ var _arm_bones: Array = [[], []]
 ## found in the model. Works without a skeleton: clips then get the fallback
 ## speeds and nothing turns.
 func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
+	_rig = rig_key(skeleton)
 	for key: String in WALK_KEYS + RUN_KEYS + SPRINT_KEYS:
 		if not anims.has(key) or (player and not player.has_animation(anims[key])):
 			continue
@@ -708,6 +716,10 @@ func _average_pose(anim: Animation) -> Dictionary:
 	var out := {}
 	if anim == null or anim.length <= 0.0:
 		return out
+	var key := _clip_key("mean", anim, [_legs, _feet])
+	var known: Variant = _clip_facts.get(key)
+	if known != null:
+		return known
 	var tracks := _tracks_by_bone(anim)
 	var steps := 32
 	for bone in _legs + _feet:
@@ -729,6 +741,7 @@ func _average_pose(anim: Animation) -> Dictionary:
 			for i in steps:
 				at += anim.position_track_interpolate(own[Animation.TYPE_POSITION_3D], anim.length * i / steps)
 			out[bone] = at / steps
+	_clip_facts[key] = out
 	return out
 
 
@@ -760,8 +773,18 @@ func measure(anim: Animation, feet: Array, ground_share := 0.0) -> Vector3:
 	var high := -INF
 	for foot in foot_bones:
 		var path: Array[Vector3] = []
+		# The foot's path in skeleton space is the rig's and the clip's alone.
+		var key := _clip_key("foot", anim, [foot, steps])
+		var known: Variant = _clip_facts.get(key)
+		var raw: PackedVector3Array
+		if known != null:
+			raw = known
+		else:
+			for i in steps + 1:
+				raw.append(_bone_position(foot, anim, tracks, i * dt))
+			_clip_facts[key] = raw
 		for i in steps + 1:
-			var at := to_actor * _bone_position(foot, anim, tracks, i * dt)
+			var at := to_actor * raw[i]
 			path.append(at)
 			low = minf(low, at.y)
 			high = maxf(high, at.y)
@@ -798,6 +821,10 @@ func measure(anim: Animation, feet: Array, ground_share := 0.0) -> Vector3:
 
 
 func _tracks_by_bone(anim: Animation) -> Dictionary:
+	var key := _clip_key("tracks", anim)
+	var known: Variant = _clip_facts.get(key)
+	if known != null:
+		return known
 	var out := {}
 	for track in anim.get_track_count():
 		var type := anim.track_get_type(track)
@@ -809,7 +836,28 @@ func _tracks_by_bone(anim: Animation) -> Dictionary:
 		if not out.has(bone):
 			out[bone] = {}
 		out[bone][type] = track
+	_clip_facts[key] = out
 	return out
+
+
+## Bone names and rest poses: two skeletons with the same key read a clip
+## the same way.
+static func rig_key(skel: Skeleton3D) -> int:
+	if skel == null:
+		return 0
+	var parts := [skel.get_bone_count()]
+	for bone in skel.get_bone_count():
+		parts.append(skel.get_bone_name(bone))
+		parts.append(skel.get_bone_parent(bone))
+		parts.append(skel.get_bone_rest(bone))
+	return hash(parts)
+
+
+## The key for a fact about `anim` on this rig (`_clip_facts`).
+func _clip_key(kind: String, anim: Animation, extra: Variant = null) -> int:
+	if _rig == 0:
+		_rig = rig_key(skeleton)
+	return hash([kind, anim.get_instance_id(), anim.length, anim.get_track_count(), _rig, extra])
 
 
 ## Where a bone is in skeleton space at a time in a clip, from the clip's

@@ -51,6 +51,30 @@ static func _handoff(t: Node) -> void:
 			"and the profile takes it back, keeping who you are")
 	t.check(StashRules.CARRIED.all(func(key: String) -> bool: return Profile.to_dict().has(key) and me.has(key)),
 			"every carried key is in both the profile and the account snapshot")
+	# A server started ahead in the background, or kept from the last trip
+	# (Caleb's pick): you change your gear at home, and heading out hands it
+	# the profile again (`Main._hand_over_profile`), taken as you sign in.
+	Profile.equip("primary", "dmr_longshot")
+	var handed := "user://test_host_profile.json"
+	var file := FileAccess.open(handed, FileAccess.WRITE)
+	file.store_string(JSON.stringify(Profile.to_dict()))
+	file.close()
+	service.host_profile_file = handed
+	service.sign_in("Wren", secret)
+	me = service.snapshot(signed.account_id)
+	t.check(me.loadout.primary == "dmr_longshot" and not FileAccess.file_exists(handed),
+			"a server kept running takes the profile as it is when you head out again, once")
+	service.equip(signed.account_id, "primary", "rifle_carbine")
+	service.sign_in("Wren", secret)
+	t.check(service.snapshot(signed.account_id).loadout.primary == "rifle_carbine",
+			"and the next sign-in on it (the next world) keeps what you did there")
+	var spoof := FileAccess.open(handed, FileAccess.WRITE)
+	spoof.store_string(JSON.stringify(Profile.to_dict().merged({"online_secret": "not-the-host"}, true)))
+	spoof.close()
+	service.sign_in("Wren", secret)
+	t.check(service.snapshot(signed.account_id).loadout.primary == "rifle_carbine",
+			"a hand-over that is not the host's own is never taken")
+	DirAccess.remove_absolute(handed)
 	Profile.reset()
 
 

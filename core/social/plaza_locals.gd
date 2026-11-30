@@ -94,6 +94,9 @@ var offered_job := ""
 var _thin_wait := 0.0
 ## For tests: a clock to use instead of the wall clock (< 0 for the wall).
 var clock_override := -1.0
+## Built a slice at a time (`Look.spread_dressing`), the crowd is held still
+## until it is all there, then woken this many bodies a frame.
+var wake_per_frame := 2
 ## The crowd's murmur (`crowd_murmur`): heard once anyone stands within
 ## `murmur_range` (m) of you, louder the more of them there are, up to
 ## `murmur_full` people at `murmur_db.y` (dB) from `murmur_db.x` for one.
@@ -112,12 +115,34 @@ func _ready() -> void:
 	if raid == null or raid.map == null or not raid.map.has_method("locals_layout"):
 		return
 	layout = raid.map.call("locals_layout")
+	_populate()
+
+
+## Stands up the crowd, then the talkers. Each body is a dressed person, so
+## they are built one at a time (`Look.dress_actor_now`) and spread over
+## frames while the lane between worlds covers the view, counted as the
+## place's decoration (`Look.dressing`) so the lane waits for them. Off the
+## lane it all happens at once, as before. The crowd's RNG runs in the same
+## order either way. Under the lane nobody sees them, so they stand still
+## (not processed) until the last is up: otherwise every frame poses and
+## steers all those already standing, and the frames grow as the crowd does.
+func _populate() -> void:
+	var art := Look.dressing(self)
+	if Look.spread_dressing:
+		process_mode = Node.PROCESS_MODE_DISABLED
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CROWD_SEED
 	for plan in plan_crowd(layout, rng, {"strollers": strollers, "shoppers": shoppers, "watchers": watchers,
 			"chats": chats, "wanderers": wanderers, "diners": diners}):
+		if not await Look.breathe(art):
+			return
 		_spawn(plan, rng)
-	for node in raid.get_tree().get_nodes_in_group("talker"):
+	var markers: Array = raid.get_tree().get_nodes_in_group("talker")
+	for node: Variant in markers:
+		if not await Look.breathe(art):
+			return
+		if not is_instance_valid(node):
+			continue
 		var marker := node as Node3D
 		if marker == null or not raid.map.is_ancestor_of(marker):
 			continue
@@ -143,6 +168,25 @@ func _ready() -> void:
 		add_child(panel)
 		panel.global_position = marker.global_position + Vector3(0, 2.15, 0)
 		panels[id] = panel
+	if process_mode == Node.PROCESS_MODE_DISABLED:
+		# Woken a few at a time: a body's first pose costs a lot more than
+		# the rest, and the whole crowd woken at once was a second-long frame.
+		for entry: Dictionary in locals:
+			(entry.actor as Node).process_mode = Node.PROCESS_MODE_DISABLED
+		process_mode = Node.PROCESS_MODE_INHERIT
+		var woken := 0
+		for entry: Dictionary in locals:
+			var actor: Variant = entry.actor
+			if not is_instance_valid(art):
+				return
+			if not is_instance_valid(actor):
+				continue
+			(actor as Node).process_mode = Node.PROCESS_MODE_INHERIT
+			woken += 1
+			if woken % wake_per_frame == 0:
+				await get_tree().process_frame
+	process_mode = Node.PROCESS_MODE_INHERIT
+	Look.dressed(art)
 
 
 func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
@@ -161,6 +205,7 @@ func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	Loadout.equip(actor, [])
 	actor.weapons_locked = true
 	actor.cmd.yaw = float(start.yaw)
+	Look.dress_actor_now(actor)
 	var entry := {"actor": actor, "routine": routine, "offset": float(plan.offset),
 			"speed": float(plan.speed), "side": float(plan.get("side", 0.0)), "talker": ""}
 	locals.append(entry)
