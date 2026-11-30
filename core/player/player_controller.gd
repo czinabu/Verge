@@ -214,7 +214,24 @@ var blast_kick_deg := 2.4
 ## this much (degrees) for a knock to `ride_crash_kick_max_deg` for a smash,
 ## by the vehicle's `crash_strength`, thrown the way the blow threw you.
 var ride_crash_kick_deg := 0.8
-var ride_crash_kick_max_deg := 4.0
+var ride_crash_kick_max_deg := 9.0
+## After a crash the view rattles a while: up to this much (degrees) at a
+## smash, dying away over `ride_crash_rattle_time` s, by `crash_strength`.
+var ride_crash_rattle_deg := 1.6
+var ride_crash_rattle_time := 0.45
+var _rattle_left := 0.0
+## Thrown off a crashing machine, the view pulls out to a wide follow from
+## behind and above the body (`thrown_view_back`, `thrown_view_up` m), kept
+## off the ground and walls, for as long as the body is down: from the eyes
+## or the shoulder it sat cramped over a body on its back and the wreck fell
+## across it (playtest round 5).
+var thrown_view_back := 4.5
+var thrown_view_up := 2.2
+var _thrown_left := 0.0
+var _thrown_for := 0.0
+var _thrown_yaw := 0.0
+var _off_frames := 0
+var _rattle_size := 0.0
 var _ride_crashes := -1
 var _ride_crash_on: Variant = null
 var blast_feel_reach := 70.0
@@ -1695,6 +1712,10 @@ func _process(delta: float) -> void:
 	_shoulder_aim = move_toward(_shoulder_aim, 1.0 if aiming else 0.0, shoulder_rate * delta)
 	var desired := pivot + _third_person_offset(look, pivot, delta)
 	camera.global_transform = Transform3D(look * Basis(Vector3.BACK, _flight_roll * _eyes_weight), desired)
+	var thrown := _thrown_weight(delta)
+	if thrown > 0.0:
+		camera.global_transform = camera.global_transform.interpolate_with(_thrown_view(), thrown)
+		desired = camera.global_position
 	_dress_view(delta)
 	peek_fade.update(actor, camera, peek_rule_applies() and is_third_person(), delta)
 	_update_air_rush()
@@ -2090,7 +2111,22 @@ func _update_air_rush() -> void:
 ## the view is jolted toward where the blow threw you, harder the harder the
 ## hit. Getting on a vehicle only takes its count, so old crashes are not felt.
 func _feel_ride_crash() -> void:
+	if _rattle_left > 0.0:
+		var share := _rattle_left / ride_crash_rattle_time
+		_rattle_left = maxf(0.0, _rattle_left - get_process_delta_time())
+		kick_view(Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * _rattle_size * share * 0.25)
 	var on: Variant = actor.vehicle if actor != null and is_instance_valid(actor) else null
+	if on == null and _ride_crash_on != null and is_instance_valid(_ride_crash_on) and _off_frames > 0:
+		# Thrown off by the crash: the machine just left is felt a few frames
+		# more, since its crash may be read after the rider is off it.
+		_off_frames -= 1
+		on = _ride_crash_on
+		if actor.knocked_left > 0.0 and _thrown_left <= 0.0:
+			_thrown_for = actor.knocked_left + 0.6
+			_thrown_left = _thrown_for
+			_thrown_yaw = float((on as Node3D).get("heading"))
+	elif on != null:
+		_off_frames = 10
 	if on == null or not is_instance_valid(on):
 		_ride_crash_on = null
 		return
@@ -2109,6 +2145,38 @@ func _feel_ride_crash() -> void:
 	var side := (facing.inverse() * thrown).x
 	var deg := lerpf(ride_crash_kick_deg, ride_crash_kick_max_deg, strength)
 	kick_view(Vector2(-side * 0.7 + _rng.randf_range(-0.2, 0.2), -0.6 - 0.4 * strength) * deg_to_rad(deg))
+	if strength > 0.2:
+		_rattle_left = ride_crash_rattle_time
+		_rattle_size = deg_to_rad(ride_crash_rattle_deg) * strength
+
+
+## How far into the wide view after a throw (see `thrown_view_back`): in
+## quickly, out over the last moment as the body gets up.
+func _thrown_weight(delta: float) -> float:
+	if _thrown_left <= 0.0:
+		return 0.0
+	if actor.vehicle != null or actor.is_dead:
+		_thrown_left = 0.0
+		return 0.0
+	_thrown_left = maxf(0.0, _thrown_left - delta)
+	return smoothstep(0.0, 0.6, _thrown_left) * smoothstep(0.0, 0.25, _thrown_for - _thrown_left)
+
+
+## The wide follow on a thrown body: behind it along the way the machine
+## was going and up, looking down at it, pulled in short of the world.
+func _thrown_view() -> Transform3D:
+	var target := actor.global_position + Vector3.UP * 0.5
+	var back := Basis(Vector3.UP, _thrown_yaw) * Vector3(0.0, thrown_view_up, thrown_view_back)
+	var at := target + back
+	var space := actor.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(target, at, Actor.LAYER_WORLD)
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty():
+		at = target + (hit.position - target) * 0.85
+	var view := Transform3D(Basis.IDENTITY, at)
+	if not at.is_equal_approx(target):
+		view = view.looking_at(target, Vector3.UP)
+	return view
 
 
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.

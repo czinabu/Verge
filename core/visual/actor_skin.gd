@@ -377,6 +377,13 @@ var ride_gun_wrist := Vector3(0.0, -0.02, 0.1)
 ## Stopped on a bike (slower than this, m/s) the rider puts the left foot
 ## down, eased in and out at this rate a second.
 var foot_down_speed := 0.6
+## A crash pitches a rider's back forward by up to this (radians, at a
+## smash), over `crash_lurch_time` s, and back.
+var crash_lurch := 0.55
+var crash_lurch_time := 0.5
+var _lurch_count := -1
+var _lurch_size := 0.0
+var _lurch_left := 0.0
 var foot_down_rate := 3.0
 ## Riding, a weapon slung on the back rides this much higher up the back, so
 ## its lower end clears the seat and the bike's tail.
@@ -5649,6 +5656,12 @@ func hold_impact(time: float) -> void:
 
 
 func _on_damaged(_info: DamageInfo) -> void:
+	# Seen from inside (first person, `worn_view`) your own arms and knees
+	# are right under the eyes: flashed white they read as jagged white and
+	# black shards across the view (playtest round 2, a crash in the saddle).
+	# The HUD already tells you you were hit.
+	if worn_view:
+		return
 	_flash_left = 0.07
 	_set_flash(0.8)
 
@@ -6128,7 +6141,23 @@ func _update_ride() -> void:
 		var phone_grip := Vector2(0.0, 0.6 * smoothstep(0.0, 1.0, locomotion.phone_weight))
 		arm.ride_grip = locomotion.grip_hold().max(phone_grip)
 	if vehicle == null:
+		_lurch_count = -1
+		_lurch_left = 0.0
+		locomotion.ride_lurch = 0.0
 		return
+	# A crash pitches the body the way it threw them: on over the bars from
+	# a head-on hit, then back upright.
+	var crashes := int(vehicle.get("crash_count"))
+	if crashes != _lurch_count:
+		var first := _lurch_count < 0
+		_lurch_count = crashes
+		if not first:
+			var ahead := -(vehicle as Node3D).global_basis.z
+			var thrown := -(vehicle.get("crash_dir") as Vector3).dot(ahead)
+			_lurch_size = crash_lurch * float(vehicle.get("crash_strength")) * clampf(thrown + 0.3, -0.5, 1.0)
+			_lurch_left = crash_lurch_time
+	_lurch_left = maxf(0.0, _lurch_left - get_process_delta_time())
+	locomotion.ride_lurch = _lurch_size * sin(PI * (1.0 - _lurch_left / crash_lurch_time)) if _lurch_left > 0.0 else 0.0
 	# Stopped on a bike, the rider puts a foot down (not a passenger).
 	var stopped: bool = absf(float(vehicle.get("speed"))) < foot_down_speed and str(vehicle.get("model")) in ["bike", "hoverbike"] \
 			and locomotion.ride == vehicle and float(vehicle.get("airborne_time")) <= 0.0
