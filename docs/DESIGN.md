@@ -1463,8 +1463,13 @@ a person at once from both sides (a pincer, `SquadBoard.flank`'s cap and
 `flank_side`), one more of it may hunt a person, and a fireteam that loses
 a third of itself breaks off for 12 s (`BotBrain.set_team`, `ally_down`,
 told by `Raid._tell_team`). The Tide fields a third more blades and its
-**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 150-175
-health and a quick hooked knife that dash-strikes the last metres. A
+**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 85-120
+health and a quick hooked knife that dash-strikes the last metres, with a
+longer pause between swings than a heavy's. (It had 150-175 health and
+hit harder until the hit zones were baked from each model: the runner's
+slim model is far harder to shoot, and the reference won only a quarter
+to a half of its duels. Retuned into its bands: outer 87-97%, core
+67-83% over seeds 1 and 2.) A
 warlord drops its army's doctrine. 23 of 28 rows sit in their bands; the
 four edge rows of the baseline are still on the edge, plus a core runner
 at 12 m (90%, band 65-85) and a core soldier at 12 m (87%, where a Legion
