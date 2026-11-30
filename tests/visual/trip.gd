@@ -21,6 +21,8 @@ const LONG_MS := 50.0
 
 
 static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
+	# Long build steps and dressings name themselves (`Look.report_slow`).
+	Look.report_slow = true
 	var trips := 2
 	var at := args.find("--trips")
 	if at >= 0 and at + 1 < args.size() and args[at + 1].is_valid_int():

@@ -252,7 +252,11 @@ date in the same PR.
   built off the lane, is built at once. While spreading, the end-of-frame
   dressing (`Look._dress_when_ready`) dresses at most `dress_per_frame`
   nodes a frame: one shop display's model is over a hundred nodes. The
-  trip bench names where each long frame's nodes went (`N under <path>`).
+  trip bench names where each long frame's nodes went (`N under <path>`),
+  and turns on `Look.report_slow`: a build step between two `breathe`s, or
+  an end-of-frame dressing, that runs past `slow_ms` prints what it was and
+  where it was called from. A map built a little a frame gets its draw
+  distances once it stands (`Look.built`), not only as it joins the world.
   A safe zone's people count as its decoration: each local is a dressed
   body, so `PlazaLocals._populate` stands them up one at a time, dressing
   each at once (`Look.dress_actor_now`, never the end-of-frame dressing
@@ -298,15 +302,21 @@ date in the same PR.
   `HomeBase.door_surface`, and each gate's "Glimpse" sheet) is walked
   through instead (Caleb: "it doesnt feel like im actually walking
   through the portal"): `PortalVeil.THROUGH` (`Look.portal_through`) lays
-  the same surface over it, turns it into the lane over the first half of
-  `through_time`, and carries the camera, square on, up to its middle
-  (never past it), running after the view is placed each frame
-  (`process_priority`); the view between places takes over the frame the
-  camera reaches it, your own body fading as the camera passes through it
-  (`fade_body`, as a wall pressing the camera in fades it). The view you
-  had (first or third person) goes with you to each place
-  (`Main._view_mode`), so a third-person way out opens behind your body.
+  the same surface over it and turns it into the lane over the first half
+  of `through_time`, while your body's look (its "Skin", never the actor:
+  `carry_body`) flies on through it, leaning in, and the camera follows as
+  the game placed it, first or third person, carried straight on rather
+  than swung round square on (Caleb: "rather than just getting dragged
+  aside") and never past the surface. It runs after the view is placed
+  each frame (`process_priority`); the view between places takes over the
+  frame the camera reaches the surface. The view you had (first or third
+  person) goes with you to each place (`Main._view_mode`), so a
+  third-person way out opens behind your body.
   `--portal-passage-only --from gate` walks on through a Concourse gate.
+  The lane itself lasts as long as loading does (Caleb: "the portal is only
+  as long as it takes to load the world"): a trip loaded in the game
+  itself runs `quick_trip` (0.2 s), the arrival flare `arrival_hold`
+  (0.3 s).
   The way out shows the lane to where you are: `_emerge`
   aims it at the place you arrive in, and a reconnect keeps it aimed at
   the place you are going back to (unaimed, it is the start screen's

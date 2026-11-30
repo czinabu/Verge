@@ -712,6 +712,12 @@ func building(place: Node) -> void:
 
 func built(place: Node) -> void:
 	_dressing.erase(place.get_instance_id())
+	# Its draw distances were set when it joined the world, nearly empty
+	# (`_limit_draw_distance`): what was built since gets its own now.
+	var map := place as Node3D
+	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
+		_draw_bases(map)
+		fit_draw_distance(map)
 
 
 ## Whether `place` is still being built a step a frame (`building`).
@@ -732,10 +738,35 @@ func is_dressing() -> bool:
 ## slice, then it waits for the next frame. False if `art` went meanwhile
 ## (the map was freed), and the loop must stop.
 func breathe(art: Node) -> bool:
+	_report_slow("a build step", _since_breath)
 	if not spread_dressing or Time.get_ticks_usec() - _frame_began < int(dress_slice_ms * 1000.0):
+		_since_breath = Time.get_ticks_usec()
 		return is_instance_valid(art)
 	await get_tree().process_frame
+	_since_breath = Time.get_ticks_usec()
 	return is_instance_valid(art)
+
+
+## Benches (`tests/visual/trip.gd`) turn this on: a build step or an
+## end-of-frame dressing that runs longer than `slow_ms` in one go prints
+## what it was and where it was called from, so a long frame on another
+## computer names its cause.
+var report_slow := false
+var slow_ms := 40.0
+var _since_breath := 0
+
+
+func _report_slow(what: String, since: int) -> void:
+	# Only work within this frame: a step from an earlier one is not this.
+	if not report_slow or since <= 0 or since < _frame_began:
+		return
+	var ms := (Time.get_ticks_usec() - since) / 1000.0
+	if ms < slow_ms:
+		return
+	var where: Array = []
+	for frame: Dictionary in get_stack().slice(2, 6):
+		where.append("%s:%d %s" % [str(frame.get("source", "")).get_file(), int(frame.get("line", 0)), frame.get("function", "")])
+	print("  slow: %s %.0f ms, ending at %s" % [what, ms, " < ".join(where)])
 
 
 ## A dark backdrop with a warm glow low in the frame, for menu screens.
@@ -789,7 +820,10 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	_dressed_in_frame += 1
 	var node := instance_from_id(id)
 	if node != null:
+		var began := Time.get_ticks_usec()
 		dress.call(node)
+		if report_slow and (Time.get_ticks_usec() - began) / 1000.0 >= slow_ms:
+			print("  slow: dressing %s (%s) %.0f ms" % [node.name, dress.get_method(), (Time.get_ticks_usec() - began) / 1000.0])
 
 
 ## Map props are drawn only as far as their size lets anyone make them
