@@ -121,6 +121,21 @@ date in the same PR.
   leash limits hold). The player is told only which army
   (`Actor.hunted_by`, `NetSession._hunted`, the visor's tag
   `VisorHud.hunted_text`).
+  Army contracts (DESIGN.md "Army contracts"): a player may sign on with
+  one of `WorldDef.contract_armies` for one life (`Actor.allegiance`, set
+  only by the authority's `Raid.sign_on`). Whether a bot counts someone
+  as its own is `BotBrain.friendly` (its faction, or a player signed on
+  with its army), never a bare faction compare, so targeting, hearing and
+  hunting all skip a contractor; `Combat.deal` stops the army's damage to
+  them, while theirs to it is allowed and is a betrayal past
+  `WorldDef.betrayal_damage` (`Raid._own_fire`, `betray`: the army's whole
+  `grudge_cap`, and no signing back on that life). The other army keeps
+  at least `rival_grudge` against them (`Raid._rival_floor`), so it hunts
+  them through the grudge rules above. An officer hunt marks an existing
+  soldier (meta "officer", `Raid._mark_officer`, `_tick_officers` every
+  `OFFICER_EVERY`, only over the contractors). Nothing here scans the actors:
+  the checks ride on the ones bots already make, so it costs nothing
+  against the enemy budget.
   Battles follow the ground (DESIGN.md "The enemy AI pass", step 4): with
   its orders the `Raid` sets each soldier's style from
   `WorldDef.ground_at` and `ground_styles` (`BotBrain.set_ground`, always

@@ -1508,6 +1508,62 @@ leash limits still hold and the other army does not change. The player's
 visor says "THE LEGION IS HUNTING YOU" under the heading tape while it
 lasts (`VisorHud.hunted_text`, owner only, `NetSession._hunted`).
 
+### Army contracts (Caleb's call: one life at a time, then standing)
+
+In Ashfront a player can work for one of the two armies as a contractor
+(Caleb's pick, 30 Nov: option A, one life at a time, then option B,
+standing kept on the account, as a follow-up).
+
+- **Where you sign.** Every gate outpost has a recruiter for each army, a
+  terminal either side of the yard in the army's colour (the map's
+  "army_post" markers). The outpost shelters you, so signing on never
+  means walking into the army's guns. The recruiter's prompt is the whole
+  interface: sign on, take a job, hand in what it asks for. The job shows
+  on the watch's Mission tab beside the board's, counting as it goes.
+- **One life.** You work for that army until you die or sign out; the next
+  life starts free and picks again. You cannot sign with both.
+- **Your army holds fire.** Its soldiers never target, hunt or hurt you.
+  Other players are unchanged: two contractors of one army can still fight,
+  so the PvP stays (open: Caleb may want them kept apart).
+- **The other army hunts you.** It holds a standing grudge against you at
+  the hunting line (`rival_grudge`), so its nearest soldiers come looking
+  every 12 s and the visor says "THE TIDE IS HUNTING YOU".
+- **Betrayal.** Shooting your own army is not blocked. One stray round
+  (under 40 damage a life) draws a warning; past it the contract is torn
+  up, the army turns on you with its whole grudge, the war feed says so,
+  and it will not take you back that life.
+- **Jobs**, one at a time from your army's recruiter, aimed at the other
+  army: kill 6 of its soldiers, 2 heavies, 2 exo troopers or a Kiln
+  Walker, take down a warlord, or hand in 2 power cells or 3 circuit
+  boards at a recruiter, or hunt down a marked officer (below). A finished
+  job pays at once into what you carry
+  (scrip, and upgrade data for the walker and the warlord), so it only
+  counts once you bank it or sign out alive, like any scrip earned in the
+  war. Then a recruiter has the next one.
+- **Cost.** Nothing new scans the actors or adds a bot: the checks ride on
+  the ones bots already make, so the 24-enemy budget is untouched.
+
+- **Officer hunts.** The job marks one of the other army's soldiers (never
+  a walker or a warlord, 60 to 350 m away where one is) as its officer.
+  The watch map and the visor show a red ring 40 m wide somewhere round
+  them, moved every 3 s; within 45 m it closes on the officer and the visor
+  says OFFICER. If someone else kills them, or they leave, a new officer is
+  marked. A marked officer is an existing soldier, so no bot is added.
+
+- **Standing (option B).** Each finished job earns standing with the army
+  (1 point, 2 for an officer or a walker, 3 for a warlord), kept on the
+  account for good (`ArmyStanding`, the account's and the profile's
+  `army_standing`). Like the job's pay it counts only on a sign-out; a
+  betrayal costs 6 points however the life ends. Ranks: Hired hand (0),
+  Trusted (4), Veteran (12), Champion (25). Each rank pays 10% more for
+  every job; the officer and walker hunts wait for Trusted and the warlord
+  for Veteran; Champion earns the army's paint (Legion navy and gunmetal,
+  Tide rust and dust, earned only, never sold or traded). The recruiter's
+  prompt and the watch's standing page show your rank. Standing with one
+  army never lowers the other's.
+
+Strongpoints taken by a contractor still count for the player, not the army.
+
 ### Army commanders
 
 Each army in a world where `bots_contest_sites` is on has a commander

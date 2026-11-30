@@ -135,6 +135,7 @@ const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const MasteryTracker := preload("res://core/progression/mastery_tracker.gd")
 const RenownLedger := preload("res://core/progression/renown_ledger.gd")
 const Economy := preload("res://core/economy/economy.gd")
+const ArmyStanding := preload("res://core/economy/army_standing.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
 const WarDirector := preload("res://core/war/war_director.gd")
@@ -603,6 +604,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 		strongpoints.append(point)
 	_find_lifts()
 	outposts = _map_nodes("outpost")
+	_build_posts()
 	line_posts = _map_nodes("line_post")
 	beacons = _map_nodes("beacon")
 	warmth = _map_nodes("warmth")
@@ -695,6 +697,8 @@ func _physics_process(delta: float) -> void:
 	_tick_cold(delta)
 	if not world.grudge_factions.is_empty() and zone_rules:
 		_tick_grudges(delta)
+	if not world.contract_armies.is_empty() and mode != Mode.CLIENT:
+		_tick_officers(delta)
 	if world.thin_ice:
 		_tick_ice(delta)
 	_tick_bosses(delta)
@@ -4194,7 +4198,7 @@ func _add_bot(marker: Node3D, warlord := false, p_faction := "", p_boss := "") -
 	bot.died.connect(_on_actor_died)
 	if world.linked_factions.has(bot.faction):
 		bot.health.damaged.connect(_on_linked_hurt.bind(bot))
-	if world.grudge_factions.has(bot.faction) and mode != Mode.CLIENT:
+	if (world.grudge_factions.has(bot.faction) or world.contract_armies.has(bot.faction)) and mode != Mode.CLIENT:
 		bot.health.damaged.connect(_on_army_hurt.bind(bot))
 	world.on_spawn(bot)
 	_post_bot(bot)
@@ -5269,6 +5273,12 @@ func _on_actor_died(actor: Actor, info: DamageInfo) -> void:
 			_count(killer, "kills")
 			if state == null and actor.faction != "":
 				_count(killer, "kills:" + actor.faction)
+				# And by its kind, so an army's job can name its walkers.
+				if str(actor.get_meta("kind", "")) != "":
+					_count(killer, "kind:%s:%s" % [actor.faction, actor.get_meta("kind")])
+				# A soldier marked for an army's officer hunt (`_mark_officer`).
+				if actor.get_meta("officer", false):
+					_count(killer, "officer")
 			if _bosses.any(func(boss: Dictionary) -> bool: return boss.bot == actor):
 				_count(killer, "bosses")
 				# And by its kind, so a contract can name one boss of several.
@@ -5493,6 +5503,7 @@ func _count(state: PlayerState, stat: String, amount := 1) -> void:
 	state.tally[stat] = int(state.tally.get(stat, 0)) + amount
 	state.actor.tally = state.tally.duplicate()
 	tally_changed.emit(state.actor)
+	_field_progress(state, stat, amount)
 
 
 ## Scrip a living player earned. It is carried, so it is at stake.
@@ -5652,6 +5663,8 @@ func _finish_player(state: PlayerState, outcome: String, cause: String, killed_b
 	var actor := state.actor
 	if is_instance_valid(actor):
 		actor.set_sign_out_beacon(false)
+		# An officer marked for this life's hunt is nobody's mark now.
+		_unmark_officer(actor.field_job)
 	# A toy still in the hand mid-throw is on the watch, as far as what is
 	# carried goes.
 	for toy in toys.duplicate():
@@ -5755,6 +5768,10 @@ func _finish_player(state: PlayerState, outcome: String, cause: String, killed_b
 		"mastery_xp": state.mastery.report(),
 		# Contract counters (`_count`). Only a sign-out counts them.
 		"tally": state.tally.duplicate(),
+		# Standing with the armies this life changed (`ArmyStanding.settle`:
+		# gains only on a sign-out), and each army's paint for its top rank.
+		"standing": state.standing_delta.duplicate(),
+		"standing_paints": world.army_paints.duplicate(),
 		# Given up on the watch (`abandon`): a death, but the game goes
 		# straight home instead of offering a new life.
 		"abandoned": state.abandoned and outcome == "died",
@@ -5967,6 +5984,18 @@ class PlayerState:
 	var kills := 0
 	## Contract counters for this life: stat -> count (`Raid._count`).
 	var tally := {}
+	## Army contracts: damage done this life to the army they work for (a
+	## betrayal past `WorldDef.betrayal_damage`), and the armies they turned
+	## on, which take them back no more this life.
+	var own_fire := 0.0
+	var turned_on := {}
+	## The army job they finished last, so the next is a different one.
+	var last_field_job := ""
+	## Standing with each army kept on their account ({army: points},
+	## `set_standing`), and what this life changed (the result's
+	## "standing", `ArmyStanding.settle`).
+	var standing := {}
+	var standing_delta := {}
 	## The vehicles ridden this life, so each counts once.
 	var ridden: Array[int] = []
 	## Their insured item, if this kit carries it (`SafetyNets`), and the
@@ -6064,6 +6093,399 @@ func _tell_team(dead: Actor) -> void:
 			brain.ally_down()
 
 
+# --- Army contracts (DESIGN.md "Army contracts") ------------------------------
+
+## A reward item that no longer fits in the pack is paid as this much scrip.
+const FIELD_ITEM_SCRIP := 150
+## An officer hunt (a job with "officer"): the hunter's watch shows a ring
+## this wide round somewhere near the officer, moved every
+## `OFFICER_EVERY` seconds; inside `OFFICER_CLOSE` metres the ring closes
+## on the officer itself, so the visor picks them out. Officers are picked
+## between `OFFICER_NEAR` and `OFFICER_FAR` from the hunter where they can be.
+const OFFICER_RING := 40.0
+const OFFICER_CLOSE := 45.0
+const OFFICER_EVERY := 3.0
+const OFFICER_NEAR := 60.0
+const OFFICER_FAR := 350.0
+## Kinds that can be marked as an officer: soldiers, never a walker or a warlord.
+const OFFICER_KINDS: Array[String] = ["soldier", "heavy", "exo", "marksman", "runner"]
+var _officer_in := 0.0
+## Every army's recruiter in the world ("army_post" markers, `RecruitPost`).
+var posts: Array[Node3D] = []
+
+
+## A recruiter on every "army_post" marker naming one of the world's
+## `contract_armies` (meta "faction"). Built on every machine, so a client
+## sees the post and its prompt; only the authority acts on a use.
+func _build_posts() -> void:
+	posts.clear()
+	if world.contract_armies.is_empty():
+		return
+	for marker in _map_nodes("army_post"):
+		var army := str(marker.get_meta("faction", ""))
+		if not world.contract_armies.has(army):
+			continue
+		var post := RecruitPost.new()
+		post.name = "RecruitPost%d" % posts.size()
+		post.raid = self
+		post.army = army
+		marker.add_child(post)
+		posts.append(post)
+
+
+## A player's standing with each army, from their account (`ArmyStanding`,
+## {army: points}). Set by whoever deployed them, after `add_player`: the
+## raid never reads an account itself.
+func set_standing(actor: Actor, standing: Dictionary) -> void:
+	var state := state_for(actor)
+	if state == null:
+		return
+	state.standing = ArmyStanding.clean(standing)
+	_show_standing(state)
+
+
+## Points with `army` as they stand this life: the account's and what this
+## life has earned or lost so far.
+func standing_with(state: PlayerState, army: String) -> int:
+	return clampi(int(state.standing.get(army, 0)) + int(state.standing_delta.get(army, 0)), 0, ArmyStanding.MAX_POINTS)
+
+
+func _show_standing(state: PlayerState) -> void:
+	if not is_instance_valid(state.actor):
+		return
+	var view := {}
+	for army in world.contract_armies:
+		view[army] = standing_with(state, army)
+	state.actor.army_standing = view
+
+
+## The army a contractor's job sets them against: the first other army in
+## `WorldDef.contract_armies`.
+func rival_of(army: String) -> String:
+	for other in world.contract_armies:
+		if other != army:
+			return other
+	return ""
+
+
+## What a post says to the local player (`RecruitPost.get_prompt`).
+func post_prompt(post: Node3D, actor: Actor) -> String:
+	var army := str(post.get("army"))
+	var title := world.faction_title(army)
+	if actor == null or actor.is_dead:
+		return "%s recruiter" % title.capitalize()
+	var rank := ArmyStanding.rank_name(ArmyStanding.rank_of(int(actor.army_standing.get(army, 0))))
+	if actor.allegiance == "":
+		return "[F] Sign on with %s · %s" % [title, rank]
+	if actor.allegiance != army:
+		return "%s recruiter · you work for %s" % [title.capitalize(), world.faction_title(actor.allegiance)]
+	var job := actor.field_job
+	if job.is_empty():
+		return "[F] Take a job from %s · %s" % [title, rank]
+	var stat := str(job.get("stat", ""))
+	if stat.begins_with("hand:"):
+		var carried := _carried_of(actor, stat.substr(5))
+		if carried > 0:
+			return "[F] Hand in %s ×%d · %d/%d" % [ItemDB.item_name(stat.substr(5)),
+					mini(carried, int(job.goal) - int(job.have)), int(job.have), int(job.goal)]
+	return "%s · %d/%d" % [job.get("title", ""), int(job.get("have", 0)), int(job.get("goal", 1))]
+
+
+## What a contractor's owner is told of their army job (`Actor.field_job`):
+## enough for the watch and a recruiter's prompt, nothing of the rewards.
+static func contract_view(actor: Actor) -> Dictionary:
+	var job := actor.field_job
+	if job.is_empty():
+		return {}
+	var view := {"title": str(job.get("title", "")), "stat": str(job.get("stat", "")),
+			"have": int(job.get("have", 0)), "goal": int(job.get("goal", 1))}
+	# An officer hunt's ring: rough until the hunter is close (`Raid._place_hunt`).
+	if job.get("near") is Vector3:
+		view["near"] = (job.near as Vector3).snapped(Vector3.ONE * 0.5)
+		view["ring"] = float(job.get("ring", 0.0))
+	return view
+
+
+## A player used an army's post (authority only): sign on, take a job, or
+## hand in what the job asks for.
+func use_post(actor: Actor, army: String) -> void:
+	var state := state_for(actor)
+	if mode == Mode.CLIENT or state == null or state.finished or actor.is_dead \
+			or not world.contract_armies.has(army):
+		return
+	var title := world.faction_title(army)
+	if actor.allegiance == "":
+		if state.turned_on.has(army):
+			actor.notice.emit("%s will not take you back this life" % title.capitalize())
+			return
+		sign_on(actor, army)
+		return
+	if actor.allegiance != army:
+		actor.notice.emit("You work for %s until this life ends" % world.faction_title(actor.allegiance))
+		return
+	if actor.field_job.is_empty():
+		give_field_job(actor)
+		return
+	var stat := str(actor.field_job.get("stat", ""))
+	if stat.begins_with("hand:"):
+		_hand_in(state, stat.substr(5))
+		return
+	actor.notice.emit("%s · %d/%d" % [actor.field_job.title, int(actor.field_job.have), int(actor.field_job.goal)])
+
+
+## Signs a player on with `army` for the rest of this life (authority only):
+## its bots hold fire (`BotBrain.friendly`, `Combat.deal`), the other army
+## hunts them (`_rival_grudges`), and they get their first job.
+func sign_on(actor: Actor, army: String) -> bool:
+	var state := state_for(actor)
+	if mode == Mode.CLIENT or state == null or state.finished or actor.allegiance != "" \
+			or not world.contract_armies.has(army) or state.turned_on.has(army):
+		return false
+	actor.allegiance = army
+	_show_standing(state)
+	# Their own grudge is forgiven: they work for it now.
+	if grudges.has(actor):
+		(grudges[actor] as Dictionary).erase(army)
+	# Soldiers already after them stand down.
+	for bot in bots:
+		if is_instance_valid(bot) and bot.faction == army and bot.has_node("Brain"):
+			(bot.get_node("Brain") as BotBrain).forget(actor)
+	_rival_grudges(state)
+	actor.notice.emit("Signed on with %s: its soldiers hold fire. %s will hunt you" % [
+			world.faction_title(army), world.faction_title(rival_of(army)).capitalize()])
+	give_field_job(actor)
+	return true
+
+
+## Gives a contractor their army's next job, picked so it is not the one
+## they just did (authority only).
+func give_field_job(actor: Actor) -> void:
+	var state := state_for(actor)
+	var jobs := world.army_jobs()
+	if mode == Mode.CLIENT or state == null or actor.allegiance == "" or jobs.is_empty():
+		return
+	var last := str(actor.field_job.get("id", state.last_field_job))
+	# Harder jobs wait for a rank with the army (`ArmyStanding`).
+	var rank := ArmyStanding.rank_of(standing_with(state, actor.allegiance))
+	var open := jobs.filter(func(job: Dictionary) -> bool: return int(job.get("rank", 0)) <= rank)
+	if open.is_empty():
+		open = jobs
+	var pool := open.filter(func(job: Dictionary) -> bool: return str(job.id) != last)
+	if pool.is_empty():
+		pool = open
+	var pick: Dictionary = pool[rng.randi() % pool.size()]
+	var rival := rival_of(actor.allegiance)
+	var rival_name := world.faction_title(rival)
+	var goal := maxi(1, int(pick.get("goal", 1)))
+	actor.field_job = {
+		"id": str(pick.id),
+		"army": actor.allegiance,
+		"title": str(pick.title).replace("{Rival}", rival_name.capitalize()).replace("{rival}", rival_name) \
+				.replace("{n}", str(goal)),
+		"stat": str(pick.stat).replace("{rival}", rival),
+		"goal": goal,
+		"have": 0,
+		"scrip": ArmyStanding.pay(int(pick.get("scrip", 0)), rank),
+		"items": (pick.get("items", []) as Array).duplicate(),
+		"standing": maxi(0, int(pick.get("standing", 1))),
+	}
+	if pick.get("officer", false):
+		_mark_officer(actor)
+	actor.notice.emit("%s job: %s" % [world.faction_title(actor.allegiance).capitalize(), actor.field_job.title])
+
+
+## A life's counter went up (`_count`): a contractor's job counts it too.
+func _field_progress(state: PlayerState, stat: String, amount: int) -> void:
+	var actor := state.actor
+	if actor.field_job.is_empty() or str(actor.field_job.get("stat", "")) != stat:
+		return
+	actor.field_job.have = mini(int(actor.field_job.have) + amount, int(actor.field_job.goal))
+	if int(actor.field_job.have) >= int(actor.field_job.goal):
+		_pay_field_job(state)
+
+
+## A finished job pays into what the contractor carries: scrip, and its
+## items into the pack (or scrip where it is full). Carried, so it counts
+## only once banked or carried out alive. The next job is theirs at a post.
+func _pay_field_job(state: PlayerState) -> void:
+	var actor := state.actor
+	var job := actor.field_job
+	var scrip := int(job.get("scrip", 0))
+	var got: Array[String] = []
+	for id: Variant in job.get("items", []):
+		if ItemDB.has_item(str(id)) and actor.inventory.add_item(str(id)):
+			got.append(str(id))
+		else:
+			scrip += FIELD_ITEM_SCRIP
+	_pay_scrip(state, scrip)
+	state.last_field_job = str(job.get("id", ""))
+	_unmark_officer(job)
+	actor.field_job = {}
+	var army := actor.allegiance
+	var was := ArmyStanding.rank_of(standing_with(state, army))
+	state.standing_delta[army] = int(state.standing_delta.get(army, 0)) + int(job.get("standing", 1))
+	_show_standing(state)
+	var paid := "+%d scrip" % scrip
+	if not got.is_empty():
+		paid += ", " + ItemDB.summarize(got)
+	actor.notice.emit("Job done for %s: %s. Yours once you get it home; a recruiter has more work" % [
+			world.faction_title(army), paid])
+	var now := ArmyStanding.rank_of(standing_with(state, army))
+	if now > was:
+		actor.notice.emit("%s with %s once you sign out alive" % [ArmyStanding.rank_name(now),
+				world.faction_title(army)])
+	_count(state, "field_jobs")
+
+
+## How many of `id` a player carries in their pack.
+func _carried_of(actor: Actor, id: String) -> int:
+	return actor.inventory.items.count(id)
+
+
+## Hands what a "hand:<item>" job asks for over at a post: out of the pack,
+## up to what the job still needs.
+func _hand_in(state: PlayerState, id: String) -> void:
+	var actor := state.actor
+	var need := int(actor.field_job.goal) - int(actor.field_job.have)
+	var given := 0
+	while given < need and actor.inventory.remove_item(id):
+		given += 1
+	if given == 0:
+		actor.notice.emit("Bring %s: %d/%d" % [ItemDB.item_name(id), int(actor.field_job.have), int(actor.field_job.goal)])
+		return
+	actor.notice.emit("Handed in %s ×%d" % [ItemDB.item_name(id), given])
+	_count(state, "hand:" + id, given)
+
+
+## Marks a soldier of the other army as the officer a contractor's job hunts
+## (meta "officer", authority only): one of `OFFICER_KINDS`, not already
+## marked, between `OFFICER_NEAR` and `OFFICER_FAR` away where one is, else
+## the nearest. An existing soldier, so the enemy budget is untouched.
+## False when the other army has nobody to mark.
+func _mark_officer(actor: Actor) -> bool:
+	var rival := rival_of(actor.allegiance)
+	var best: Actor = null
+	var best_score := INF
+	for bot in bots:
+		if not is_instance_valid(bot) or bot.is_dead or bot.faction != rival or _is_extra(bot) \
+				or warlords.has(bot) or bot.get_meta("officer", false) \
+				or not OFFICER_KINDS.has(str(bot.get_meta("kind", "soldier"))):
+			continue
+		var d := bot.global_position.distance_to(actor.global_position)
+		# In the band scores by distance alone; outside it, after everyone in it.
+		var score := d if d >= OFFICER_NEAR and d <= OFFICER_FAR else d + 10000.0
+		if score < best_score:
+			best = bot
+			best_score = score
+	_unmark_officer(actor.field_job)
+	if best == null:
+		actor.field_job.erase("officer")
+		actor.field_job.erase("near")
+		return false
+	best.set_meta("officer", true)
+	actor.field_job["officer"] = best.get_instance_id()
+	var off := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, OFFICER_RING * 0.7)
+	actor.field_job["offset"] = Vector3(off.x, 0.0, off.y)
+	_place_hunt(actor, best)
+	return true
+
+
+## Takes the mark off a job's officer, if it has one.
+func _unmark_officer(job: Dictionary) -> void:
+	var officer: Variant = instance_from_id(int(job.get("officer", 0))) if int(job.get("officer", 0)) != 0 else null
+	if officer is Actor and is_instance_valid(officer):
+		(officer as Actor).set_meta("officer", false)
+
+
+## Where the hunter's ring goes: near the officer (a fixed offset for the
+## job, so it never gives the spot away), or on them once the hunter is close.
+func _place_hunt(actor: Actor, officer: Actor) -> void:
+	var close := actor.global_position.distance_to(officer.global_position) <= OFFICER_CLOSE
+	actor.field_job["near"] = officer.global_position if close \
+			else officer.global_position + (actor.field_job.get("offset", Vector3.ZERO) as Vector3)
+	actor.field_job["ring"] = 4.0 if close else OFFICER_RING
+
+
+## Officer hunts (authority only): every `OFFICER_EVERY` the ring follows
+## its officer, and a hunt whose officer fell to someone else, or left, gets
+## a new one.
+func _tick_officers(delta: float) -> void:
+	_officer_in -= delta
+	if _officer_in > 0.0:
+		return
+	_officer_in = OFFICER_EVERY
+	for state in players:
+		var actor := state.actor
+		if not is_instance_valid(actor) or actor.is_dead or state.finished \
+				or str(actor.field_job.get("stat", "")) != "officer":
+			continue
+		var id := int(actor.field_job.get("officer", 0))
+		var officer: Variant = instance_from_id(id) if id != 0 else null
+		if officer is Actor and is_instance_valid(officer) and not (officer as Actor).is_dead:
+			_place_hunt(actor, officer)
+		elif _mark_officer(actor) and id != 0:
+			actor.notice.emit("Your mark is gone: a new officer is on your watch's map")
+
+
+## A contractor hurt the army they work for. A stray round is forgiven with
+## a warning; past `WorldDef.betrayal_damage` in one life it is a betrayal.
+func _own_fire(actor: Actor, hurt: float) -> void:
+	var state := state_for(actor)
+	if state == null or state.finished:
+		return
+	var first := state.own_fire <= 0.0
+	state.own_fire += hurt
+	if state.own_fire >= world.betrayal_damage:
+		betray(actor)
+	elif first:
+		actor.notice.emit("Hold fire: those are %s's soldiers" % world.faction_title(actor.allegiance))
+
+
+## Ends a contractor's work for their army with a betrayal (authority only):
+## the job is torn up, the army fights them again with its whole grudge
+## (`WorldDef.grudge_cap`), and it will not take them back this life.
+func betray(actor: Actor) -> void:
+	var state := state_for(actor)
+	if mode == Mode.CLIENT or state == null or actor.allegiance == "":
+		return
+	var army := actor.allegiance
+	actor.allegiance = ""
+	_unmark_officer(actor.field_job)
+	actor.field_job = {}
+	state.turned_on[army] = true
+	state.standing_delta[army] = int(state.standing_delta.get(army, 0)) - ArmyStanding.BETRAYAL
+	_show_standing(state)
+	if world.grudge_factions.has(army):
+		var held: Dictionary = grudges.get(actor, {})
+		held[army] = world.grudge_cap
+		grudges[actor] = held
+	actor.notice.emit("You turned on %s. It will hunt you for the rest of this life" % world.faction_title(army))
+	war_feed.emit("%s turned on %s" % [actor.display_name, world.faction_title(army)])
+
+
+## The least grudge `faction` keeps against `player`: `WorldDef.rival_grudge`
+## while they work for another army, else none.
+func _rival_floor(player: Actor, faction: String) -> float:
+	if player.allegiance == "" or player.allegiance == faction or player.is_dead \
+			or not world.contract_armies.has(faction):
+		return 0.0
+	return world.rival_grudge
+
+
+## A contractor's rivals keep at least `WorldDef.rival_grudge` against them,
+## so they hunt them through the grudge rules (`_tick_grudges`).
+func _rival_grudges(state: PlayerState) -> void:
+	var actor := state.actor
+	if not is_instance_valid(actor) or actor.is_dead or actor.allegiance == "" or state.finished:
+		return
+	for army in world.contract_armies:
+		if army == actor.allegiance or not world.grudge_factions.has(army):
+			continue
+		var held: Dictionary = grudges.get(actor, {})
+		held[army] = maxf(float(held.get(army, 0.0)), world.rival_grudge)
+		grudges[actor] = held
+
+
 ## A bot of an army that keeps grudges was hurt: the player who did it rises
 ## in that army's grudge (`WorldDef.grudge_factions`).
 func _on_army_hurt(info: DamageInfo, bot: Actor) -> void:
@@ -6071,7 +6493,11 @@ func _on_army_hurt(info: DamageInfo, bot: Actor) -> void:
 		return
 	# No more than the bot had in it: an overkill counts as one body.
 	var hurt := minf(info.amount, bot.health.max_health)
-	_add_grudge(info.source as Actor, bot.faction, hurt * world.grudge_per_damage)
+	var source := info.source as Actor
+	if source != null and is_instance_valid(source) and source.allegiance != "" and source.allegiance == bot.faction:
+		_own_fire(source, hurt)
+	if world.grudge_factions.has(bot.faction):
+		_add_grudge(source, bot.faction, hurt * world.grudge_per_damage)
 
 
 func _add_grudge(source: Actor, faction: String, points: float) -> void:
@@ -6091,6 +6517,9 @@ func _tick_grudges(delta: float) -> void:
 	var send := _grudge_in <= 0.0
 	if send:
 		_grudge_in = GRUDGE_EVERY
+	if not world.contract_armies.is_empty():
+		for state in players:
+			_rival_grudges(state)
 	# Untyped: a freed player cannot be assigned to an `Actor` to be checked.
 	for key: Variant in grudges.keys():
 		if not is_instance_valid(key):
@@ -6100,7 +6529,7 @@ func _tick_grudges(delta: float) -> void:
 		var held: Dictionary = grudges[player]
 		var top := ""
 		for faction: String in held.keys():
-			var points := float(held[faction]) - world.grudge_fade * delta
+			var points := maxf(float(held[faction]) - world.grudge_fade * delta, _rival_floor(player, faction))
 			if points <= 0.0:
 				held.erase(faction)
 				continue
@@ -6125,3 +6554,50 @@ func _send_grudge_hunters(player: Actor, faction: String) -> void:
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for i in mini(GRUDGE_HUNTERS, near.size()):
 		(near[i][1].get_node("Brain") as BotBrain).hunt_grudge(player.global_position, player)
+
+
+## An army's recruiter (DESIGN.md "Army contracts"): a terminal on an
+## "army_post" marker, in plain greybox for `Look`, with a screen in the
+## army's colour. Solid, so nobody walks through it. Its prompt is the local
+## player's (`Raid.post_prompt`); a use is the authority's (`Raid.use_post`).
+class RecruitPost:
+	extends Interactable
+
+	const SIZE := Vector3(0.9, 1.6, 0.5)
+	var raid: Raid
+	var army := ""
+
+	func _ready() -> void:
+		collision_layer = Actor.LAYER_INTERACT | Actor.LAYER_WORLD
+		var shape := BoxShape3D.new()
+		shape.size = SIZE
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position.y = SIZE.y * 0.5
+		add_child(col)
+		var body := MeshInstance3D.new()
+		body.name = "Body"
+		var box := BoxMesh.new()
+		box.size = SIZE
+		body.mesh = box
+		body.position.y = SIZE.y * 0.5
+		add_child(body)
+		var screen := MeshInstance3D.new()
+		screen.name = "Screen"
+		var panel := BoxMesh.new()
+		panel.size = Vector3(SIZE.x * 0.78, 0.42, 0.04)
+		screen.mesh = panel
+		screen.position = Vector3(0, SIZE.y - 0.32, -SIZE.z * 0.5 - 0.02)
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.albedo_color = raid.world.faction_color(army) if raid != null else Color.WHITE
+		screen.material_override = glow
+		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(screen)
+
+	func get_prompt() -> String:
+		return raid.post_prompt(self, raid.player) if raid != null else "Recruiter"
+
+	func interact(actor: Actor) -> void:
+		if raid != null:
+			raid.use_post(actor, army)

@@ -512,6 +512,35 @@ var grudge_per_kill := 60.0
 var grudge_fade := 3.0
 var grudge_hunt := 300.0
 var grudge_cap := 700.0
+## Army contracts (DESIGN.md "Army contracts"): the bot factions a player may
+## sign on with for one life at a post beside a strongpoint the army holds
+## (`Raid.sign_on`). Its bots then hold fire on them, each other army in
+## the list keeps at least `rival_grudge` against them (so it hunts them,
+## through the grudge rules above), and hurting the army they work for past
+## `betrayal_damage` in one life turns it on them at `grudge_cap`. Empty: no
+## posts and no contracts. Every faction here should be in `grudge_factions`.
+var contract_armies: Array[String] = []
+var rival_grudge := 300.0
+var betrayal_damage := 40.0
+## The paint item each army gives a contractor who reaches its top rank
+## (`ArmyStanding.CHAMPION`), {army: item id}. A job's "rank" (default 0)
+## is the rank with the army it waits for, and its "standing" (default 1)
+## the points it earns.
+var army_paints := {}
+
+
+## The jobs an army's post hands out, one at a time (`Raid.give_field_job`).
+## Each: "id", "title" (with "{rival}", or "{Rival}" to open a sentence, for the other army's name and "{n}"
+## for the goal), "stat" (a life's counter, as `Contracts.JOBS`, with
+## "{rival}" for the other army's faction; "hand:<item>" counts items
+## handed in at the army's posts), "goal", "scrip" and optionally "items"
+## (paid into the pack, or as `FIELD_ITEM_SCRIP` each when it is full).
+## "officer": true marks one of the other army's soldiers as the officer to
+## hunt (stat "officer", `Raid._mark_officer`), shown as a ring on the watch.
+## Paid into what the contractor carries the moment it is done, so it only
+## counts once banked or carried out alive.
+func army_jobs() -> Array[Dictionary]:
+	return []
 ## Battles by ground (DESIGN.md "The enemy AI pass", step 4): how an army
 ## fights where it stands. `ground_at` names a place's kind of ground and
 ## `ground_styles` says how a soldier there fights, {kind: {key: value}}:

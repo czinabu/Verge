@@ -1247,7 +1247,7 @@ func _wants_pound(blade: MeleeWeapon) -> bool:
 		return false
 	for node in get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
-		if other == null or other == actor or other == target or other.is_dead or other.faction == actor.faction:
+		if other == null or other == actor or other == target or other.is_dead or friendly(other):
 			continue
 		if other.global_position.distance_to(actor.global_position) <= ring:
 			return true
@@ -1397,6 +1397,20 @@ func _plan_search() -> void:
 		var spot := guess + Vector3(cos(angle), 0.0, sin(angle)) * search_spread * _rng.randf_range(0.5, 1.0)
 		if _within_leash(spot):
 			_search.append(spot)
+
+
+## `about` is on its side now (signed on with its army, `Raid.sign_on`):
+## it stops looking for them and lets them go.
+func forget(about: Actor) -> void:
+	if about == null or not is_instance_valid(about):
+		return
+	if target == about:
+		target = null
+		if _hunting:
+			SquadBoard.stop_hunt(about.get_instance_id(), get_instance_id())
+			_hunting = false
+	if _contact_id == about.get_instance_id():
+		_end_search()
 
 
 ## Done looking: back to its ground, facing where it lost them for a moment.
@@ -1778,6 +1792,13 @@ func _look_along(cmd: ActorCommand, dir: Vector3) -> void:
 	cmd.pitch = asin(clampf(dir.y, -1.0, 1.0))
 
 
+## On this bot's side: its own faction, or a player signed on with its army
+## for this life (`Actor.allegiance`, DESIGN.md "Army contracts"). Never
+## targeted, hunted or searched for.
+func friendly(other: Actor) -> bool:
+	return other.faction == actor.faction or (other.allegiance != "" and other.allegiance == actor.faction)
+
+
 func _find_target() -> Actor:
 	var best: Actor = null
 	var best_score := INF
@@ -1799,7 +1820,7 @@ func _find_target() -> Actor:
 	_heard_from = null
 	for node in get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
-		if other == null or other == actor or other.is_dead or other.faction == actor.faction:
+		if other == null or other == actor or other.is_dead or friendly(other):
 			continue
 		# Distance first: it is the cheapest way to rule most of a big field out.
 		var chest := other.global_position + Vector3(0, other.body_height() * 0.6, 0)
@@ -1891,7 +1912,7 @@ func _sniff(delta: float) -> void:
 	var best := 40.0
 	for node in get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
-		if other == null or other.is_dead or other.faction == actor.faction or not is_person(other):
+		if other == null or other.is_dead or friendly(other) or not is_person(other):
 			continue
 		if not Raid.together(actor, other) or (world and not world.can_damage(actor, other, null)):
 			continue
@@ -2004,7 +2025,7 @@ func hunt_grudge(at: Vector3, about: Actor) -> void:
 ## turns to face it for `alert_time`. Hearing is rough: the place is off by
 ## up to a tenth of the distance. `sure` (a hit, a callout) is exact.
 func _sensed(at: Vector3, source: Actor, noise: bool, sure: bool) -> void:
-	if source == null or not is_instance_valid(source) or source.faction == actor.faction:
+	if source == null or not is_instance_valid(source) or friendly(source):
 		return
 	if state == State.ATTACK:
 		return

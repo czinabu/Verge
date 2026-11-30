@@ -260,6 +260,31 @@ const CONTRACTS := {
 			"kind": "weekly", "scrip": 900, "items": ["upgrade_data"]},
 }
 
+## The jobs an army's recruiter hands a contractor (DESIGN.md "Army
+## contracts", `WorldDef.army_jobs`): hunting the other army, its heavies,
+## exos and walkers, the warlord, or bringing in what the war runs on.
+## Paid into what the contractor carries when done. The officer and the
+## walker wait for Trusted with the army, the warlord for Veteran
+## (`ArmyStanding.RANKS`), and they earn more standing.
+const ARMY_JOBS: Array[Dictionary] = [
+	{"id": "army_cull", "title": "Kill {n} of {rival}'s soldiers", "stat": "kills:{rival}", "goal": 6,
+			"scrip": 220},
+	{"id": "army_heavies", "title": "Bring down {n} of {rival}'s heavies", "stat": "kind:{rival}:heavy",
+			"goal": 2, "scrip": 280},
+	{"id": "army_exos", "title": "Kill {n} of {rival}'s exo troopers", "stat": "kind:{rival}:exo", "goal": 2,
+			"scrip": 280},
+	{"id": "army_walker", "title": "Destroy one of {rival}'s Kiln Walkers", "stat": "kind:{rival}:walker",
+			"goal": 1, "scrip": 400, "items": ["upgrade_data"], "rank": 1, "standing": 2},
+	{"id": "army_officer", "title": "Hunt down an officer of {rival}", "stat": "officer", "goal": 1,
+			"scrip": 380, "items": ["upgrade_data"], "officer": true, "rank": 1, "standing": 2},
+	{"id": "army_warlord", "title": "Take down a warlord", "stat": "warlords", "goal": 1, "scrip": 450,
+			"items": ["upgrade_data"], "rank": 2, "standing": 3},
+	{"id": "army_cells", "title": "Hand in {n} Power Cells", "stat": "hand:power_cell", "goal": 2,
+			"scrip": 340},
+	{"id": "army_boards", "title": "Hand in {n} Circuit Boards", "stat": "hand:circuit_board", "goal": 3,
+			"scrip": 300},
+]
+
 ## Rival raiders' kits, a pick from each list. Base-level gear only (no Mk2
 ## rigs or helmets: those are crafted), so killing one pays like a player
 ## who came in geared, not like a warlord.
@@ -341,6 +366,10 @@ func _init() -> void:
 	bots_contest_sites = true
 	# Each army remembers who has been killing its soldiers, for one life.
 	grudge_factions.assign(["legion", "tide"])
+	# A player can sign on with either army for a life (DESIGN.md "Army
+	# contracts"), at its recruiter in any gate outpost.
+	contract_armies.assign(["legion", "tide"])
+	army_paints = {"legion": "paint_legion", "tide": "paint_tide"}
 	# Battles follow the ground (DESIGN.md "The enemy AI pass", step 4).
 	ground_styles = GROUND_STYLES
 	line_share = 0.2
@@ -405,6 +434,10 @@ func faction_color(faction: String) -> Color:
 
 func contract_jobs() -> Dictionary:
 	return CONTRACTS
+
+
+func army_jobs() -> Array[Dictionary]:
+	return ARMY_JOBS
 
 
 func create_map() -> Node3D:

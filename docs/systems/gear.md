@@ -502,7 +502,8 @@ date in the same PR.
   paint never changes stats, shape, metal, details or glow strength. A
   paint is a cosmetic item tagged "paint" (the Tailor sells the plain
   ones; earned ones are Relic loot from `WorldDef.warlord_paint` and a
-  world's own tables, never sold or traded), unlocked as "paint:<id>" by
+  world's own tables, or an army's top-rank reward, `WorldDef.army_paints`,
+  never sold or traded), unlocked as "paint:<id>" by
   `Economy.unlocked_outfits`, and the choice (frame look to paint) rides in
   the appearance's "paints", so `Human.player_look` checks it like clothing
   and it travels wherever a look does. It is picked at the base's armor

@@ -88,6 +88,16 @@ date in the same PR.
   (`LootContainer.scrip`); a depot moves it to `scrip_banked`. It reaches an
   account only through the result (`scrip`, `scrip_banked`) and
   `Economy.payout`, never directly, and nothing is paid for kills alone.
+- Army standing (`core/economy/army_standing.gd`, static rules like
+  `Contracts`, DESIGN.md "Army contracts"): points with each army kept on
+  the account (`Account.army_standing`, `Profile.army_standing`, in the
+  snapshot and `StashRules.CARRIED`). The raid never reads an account: the
+  deployer hands it in with `Raid.set_standing` (`NetSession`, `Main`), and
+  a life's changes leave in the result's "standing" with the world's
+  `army_paints` in "standing_paints". `ArmyStanding.settle` applies them in
+  `StashService.settle` and `Profile.record_raid`: gains only on a
+  sign-out, a betrayal's loss always, and the army's paint once at
+  `CHAMPION`.
 - Contracts (`core/economy/contracts.gd`, static rules like `Economy`): the
   board's jobs are data in `Contracts.JOBS`, offered by the date so every
   machine agrees, and held on the online account (`Account.contracts`, in the
