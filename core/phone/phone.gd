@@ -1526,7 +1526,12 @@ func _hold(camera: Camera3D) -> void:
 		# your reflection), so the screen is thrown up beside it too.
 		var thrown := from_behind or (mirror_up and holder != null and is_instance_valid(holder)
 				and holder.has_method("get_eye_position"))
-		projection.step(camera, holder if thrown else null, _device, held() and thrown and _device != null and _device.is_visible_in_tree(),
+		# The Mirror's stand puts the phone out of the hand (Caleb's call): its
+		# screen stands beside you on its own, with no light running to it.
+		var standing := mirror_open() and holder is Actor and ActionPose.mirror_stand(holder as Actor)
+		projection.side = standing
+		projection.step(camera, holder if thrown else null, _device,
+				held() and thrown and (standing or (_device != null and _device.is_visible_in_tree())),
 				get_process_delta_time())
 		# Looking into the mirror from the eyes, the phone in your hand would
 		# stand in front of your reflection: this camera leaves it out, as it
@@ -2448,10 +2453,10 @@ func _draw_mirror() -> void:
 	if wardrobe == null:
 		_body.add_child(_label("Your wardrobe is not here.", 15, UiTheme.INK))
 		return
-	var line := "Scroll to a row. < > change it, or click the row and scroll."
+	var line := "< > or scroll to change."
 	if dressing:
-		line += " Drag beside the phone to turn round."
-	_body.add_child(_label(line, 14, Color(0.78, 0.78, 0.78)))
+		line += " Drag beside the phone to turn."
+	_body.add_child(_label(line, 13, Color(0.7, 0.7, 0.7)))
 	if mirror_up:
 		var lower := _button("Put the phone down to see it all", set_mirror_lowered.bind(true))
 		lower.focus_mode = Control.FOCUS_NONE
@@ -3017,6 +3022,12 @@ class HoloScreen extends Node3D:
 	## lower corner up this share of its height.
 	var beam_reach := 0.25
 	var backing := 1.0
+	## Standing beside you with nothing in your hand (the Mirror's stand):
+	## no device to throw it from, so it opens where it stands, with no
+	## beam, and stands this much further right (a share of the half width)
+	## clear of the body a wardrobe view frames left of the middle.
+	var side := false
+	var side_across := 0.12
 	## The scan lines' depth, faint so they never dim a line of text.
 	var line_depth := 0.05
 	var open_time := 0.15
@@ -3073,8 +3084,8 @@ class HoloScreen extends Node3D:
 		if _card == null:
 			return
 		open = move_toward(open, 1.0 if wanted else 0.0, delta / maxf(open_time, 0.001))
-		if open <= 0.0 or cam == null or holder == null or device == null or not is_instance_valid(device) \
-				or not is_inside_tree():
+		var thrower := device != null and is_instance_valid(device)
+		if open <= 0.0 or cam == null or holder == null or (not thrower and not side) or not is_inside_tree():
 			_card.visible = false
 			_beam.visible = false
 			return
@@ -3087,10 +3098,10 @@ class HoloScreen extends Node3D:
 		var half_wide := half_tall * (shown.x / maxf(shown.y, 1.0))
 		var high := 2.0 * half_tall * tall
 		var middle := half_tall * lift
-		var from := device.global_position
 		var size := Vector2(high * _aspect, high)
-		var x := minf(half_wide * across + size.x * 0.5, half_wide * 0.97 - size.x * 0.5)
+		var x := minf(half_wide * (across + (side_across if side else 0.0)) + size.x * 0.5, half_wide * 0.97 - size.x * 0.5)
 		var spot := view * Vector3(x, middle, -depth)
+		var from := spot if side or not thrower else device.global_position
 		var grow := ease(open, -2.0)
 		var at := from.lerp(spot, grow)
 		# Scaled along its own axes: `scaled` would stretch it along the
@@ -3099,7 +3110,10 @@ class HoloScreen extends Node3D:
 				Vector3(size.x * maxf(grow, 0.05), size.y * maxf(grow, 0.05), 1.0)), at)
 		_card.visible = true
 		(_card.material_override as ShaderMaterial).set_shader_parameter("open", open)
-		_draw_beam(from, size)
+		if side or not thrower:
+			_beam.visible = false
+		else:
+			_draw_beam(from, size)
 
 	## Light thrown from the device up to the card's lower edge, as the
 	## watch throws it to its card.

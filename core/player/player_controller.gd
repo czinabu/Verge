@@ -129,23 +129,30 @@ var _phone_look := 0.0
 ## The mirror standing in front of you for the phone's Mirror app (`Main`),
 ## or null; the eyes drop less to see yourself in it.
 var phone_mirror: Node3D
-## The Mirror app in third person is a dressing room (Caleb's pick): the
-## camera swings round in front of the character, `dressing_distance` out,
-## looking at `dressing_look` metres over the feet, with the body framed left
-## of the middle (`dressing_side`, metres) so the phone's hologram on the
-## right never covers it. Dragging turns it round the body
-## (`dressing_turn`, radians, 0 square in front). View only, set by `Main`.
+## The Mirror app in third person is a dressing room (Caleb's pick), framed
+## the way a game's wardrobe screen is (Caleb's "the angle is weird"): the
+## camera stands off the character's front three-quarter (`dressing_angle`
+## radians round from square on), `dressing_distance` out at chest height
+## (`dressing_height`), and narrows its field of view until the whole body
+## stands `dressing_fill` of the view's height, left of the middle
+## (`dressing_left`, a share of the half width) so the phone's hologram on
+## the right never covers it. A face row brings it in close
+## (`dressing_close`) on the head and face. A long lens from further off
+## keeps the body in proportion, where a wide one up close stretched it.
+## Dragging turns it round the body (`dressing_turn`, radians from the
+## three-quarter view). View only, set by `Main`.
 var dressing_room := false
 var dressing_turn := 0.0
-var dressing_distance := 2.3
-var dressing_look := 1.05
-var dressing_side := 0.45
-## The camera stands this high (m over the feet), over the phone held at the
-## chest, so it looks down past it at the face instead of up into the phone.
-var dressing_height := 1.6
-## Close on the face (`mirror_focus`): this far out, framing the face.
-var dressing_close := 0.95
+var dressing_angle := 0.45
+var dressing_distance := 3.4
+var dressing_height := 1.1
+var dressing_fill := 0.84
+var dressing_left := 0.36
+## Close on the face (`mirror_focus`): this far out, framing the head.
+var dressing_close := 1.3
 var dressing_rate := 4.0
+## The field of view (degrees) that frames the character this frame.
+var _dress_fov := 40.0
 ## How far into the dressing-room view the camera is now (0..1).
 var dressing := 0.0
 ## How far behind the eyes the third-person camera sits, in meters: a view
@@ -1695,6 +1702,8 @@ func _process(delta: float) -> void:
 		fov = minf(fov, phone_fit_fov())
 	if _mirror_look > 0.0:
 		fov = lerpf(fov, minf(fov, _mirror_frame.z), smoothstep(0.0, 1.0, _mirror_look))
+	if dressing > 0.0:
+		fov = lerpf(fov, _dress_fov, smoothstep(0.0, 1.0, dressing))
 	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-14.0 * delta))
 	# First and third person differ only in where the camera is (Caleb's
 	# rule): your own body is drawn and posed the same in both, holding the
@@ -2203,17 +2212,23 @@ func is_third_person() -> bool:
 
 
 ## Swings the third-person camera round in front of the character while the
-## Mirror app is up (`dressing_room`), and back after.
+## Mirror app is up (`dressing_room`), and back after: a wardrobe screen's
+## view (see `dressing_angle`), the whole body or the face.
 func _dress_view(delta: float) -> void:
 	var wanted := dressing_room and _wants_third_person() and not actor.is_dead and actor.is_inside_tree()
 	dressing = move_toward(dressing, 1.0 if wanted else 0.0, dressing_rate * delta)
 	if dressing <= 0.0:
 		return
 	var f := smoothstep(0.0, 1.0, _mirror_focus_now)
-	var face := actor.get_eye_position().y - actor.global_position.y - 0.04
-	var centre := actor.global_position + Vector3.UP * lerpf(dressing_look, face, f)
-	var high := actor.global_position + Vector3.UP * lerpf(dressing_height, face + 0.04, f)
-	var out := Basis(Vector3.UP, yaw + dressing_turn) * Vector3.FORWARD
+	var feet := actor.global_position
+	var eyes := actor.get_eye_position().y - feet.y
+	# What to fit: feet to the top of the head, or the head and shoulders
+	# with room over the hair.
+	var bottom := lerpf(-0.04, eyes - 0.5, f)
+	var top := eyes + lerpf(0.2, 0.3, f)
+	var centre := feet + Vector3.UP * (bottom + top) * 0.5
+	var high := feet + Vector3.UP * lerpf(dressing_height, eyes, f)
+	var out := Basis(Vector3.UP, yaw + dressing_angle + dressing_turn) * Vector3.FORWARD
 	var far := lerpf(dressing_distance, dressing_close, f)
 	var reach := far
 	var space := actor.get_world_3d().direct_space_state
@@ -2222,8 +2237,20 @@ func _dress_view(delta: float) -> void:
 	if not hit.is_empty():
 		reach = clampf(high.distance_to(hit.position) - camera_radius, 0.6, far)
 	var spot := high + out * reach
+	# Narrow until the span stands `dressing_fill` of the view (widening
+	# again when a wall keeps the camera close), allowing for the camera
+	# standing above or below its middle.
+	var flat := Vector2(spot.x - centre.x, spot.z - centre.z).length()
+	var half_span := (top - bottom) * 0.5 + absf(high.y - centre.y) * 0.5
+	var half_tall := half_span / maxf(dressing_fill, 0.1)
+	_dress_fov = clampf(rad_to_deg(2.0 * atan(half_tall / maxf(flat, 0.3))), 18.0, wanted_base_fov())
+	# Turn off the character so it stands `dressing_left` of the half width
+	# left of the middle.
+	var shown := camera.get_viewport().get_visible_rect().size if camera.get_viewport() else Vector2(16.0, 9.0)
+	var aspect := shown.x / maxf(shown.y, 1.0)
+	var half_wide := atan(tan(deg_to_rad(_dress_fov) * 0.5) * aspect)
 	var facing := Basis.looking_at(centre - spot, Vector3.UP)
-	var aim_at := centre + facing.x * dressing_side * reach / dressing_distance
+	var aim_at := centre + facing.x * flat * tan(half_wide * dressing_left)
 	var front := Transform3D(Basis.looking_at(aim_at - spot, Vector3.UP), spot)
 	camera.global_transform = camera.global_transform.interpolate_with(front, smoothstep(0.0, 1.0, dressing))
 

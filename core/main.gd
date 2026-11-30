@@ -119,11 +119,14 @@ var race_view: RaceView
 var net: NetSession
 ## The phone every player carries: the game's menu, in the hub and in a raid.
 var phone: CanvasLayer
-## The Mirror app's light in front of the player (`_make_dressing_light`),
-## how bright it is, and how far (radians) a pixel's drag turns the dressing
-## room's view.
+## The Mirror app's lights (`_make_dressing_light`): a key light high off
+## the front three-quarter, the side the dressing room's camera stands, how
+## bright it is, a fainter rim light behind the other shoulder that lifts
+## the outline off a dark room, and how far (radians) a pixel's drag turns
+## the dressing room's view.
 var _dressing_light: OmniLight3D
-var dressing_light_energy := 0.8
+var dressing_light_energy := 1.3
+var dressing_rim_energy := 0.6
 var dressing_turn_per_pixel := 0.008
 ## The mirror standing in front of the player while the phone's Mirror app is
 ## up, else null.
@@ -868,9 +871,18 @@ func _use_wardrobe() -> void:
 	var to := glass.global_position - me.global_position
 	to.y = 0.0
 	if to.length() > 0.05:
-		# Square to the glass, turned a touch right so it stands clear of the
-		# phone held on the right.
-		controller.yaw = atan2(-to.x, -to.z) - wardrobe_turn
+		if controller.active_view() == PlayerController.ViewMode.THIRD:
+			# Third person's dressing room stands its camera out in front of
+			# you: turned from the glass, it has the room to stand in (facing
+			# the glass it was pressed against the wall behind it).
+			controller.yaw = atan2(to.x, to.z)
+		else:
+			# Square to the glass, turned a touch right so it stands clear of
+			# the phone's screen on the right.
+			controller.yaw = atan2(-to.x, -to.z) - wardrobe_turn
+		# The phone takes the hands at once (input blocked), so the body is
+		# turned through its command now, not on the next free tick.
+		me.cmd.yaw = controller.yaw
 	controller.pitch = 0.0
 	if phone.mirror_open():
 		_on_mirror_changed(true)
@@ -2088,19 +2100,32 @@ func _on_dressing_dragged(pixels: float) -> void:
 ## A soft light in front of the character at chest height, view only, so
 ## the Mirror app shows the outfit lit even with the sun behind them.
 func _make_dressing_light(me: Actor) -> OmniLight3D:
+	var light := _dressing_lamp("DressingLight", dressing_light_energy)
+	var angle: float = controller.dressing_angle
+	var key_way := Basis(Vector3.UP, controller.yaw + angle) * Vector3.FORWARD
+	me.get_parent().add_child(light)
+	light.global_position = me.global_position + Vector3.UP * 2.0 + key_way * 1.5
+	# The rim goes with the key (a child of it), placed in the world.
+	var rim := _dressing_lamp("DressingRim", dressing_rim_energy)
+	rim.top_level = true
+	light.add_child(rim)
+	var rim_way := Basis(Vector3.UP, controller.yaw + PI - angle) * Vector3.FORWARD
+	rim.global_position = me.global_position + Vector3.UP * 1.9 + rim_way * 1.2
+	return light
+
+
+## One of the Mirror app's lamps: a fill, not a lamp you see. It puts no
+## glint on anything, and leaves the mirror's frame alone (it stands right
+## by the frame, which showed it as a bright blot down the middle of the
+## view).
+func _dressing_lamp(lamp_name: String, energy: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
-	light.name = "DressingLight"
-	light.light_energy = dressing_light_energy
-	light.omni_range = 4.0
+	light.name = lamp_name
+	light.light_energy = energy
+	light.omni_range = 4.5
 	light.shadow_enabled = false
-	# A fill, not a lamp: it puts no glint on anything, and leaves the
-	# mirror's frame alone (it stands right by the frame, which showed it as
-	# a bright blot down the middle of the view).
 	light.light_specular = 0.0
 	light.light_cull_mask = MirrorScript.ALL_LAYERS & ~(1 << (MirrorScript.MIRROR_LAYER - 1))
-	var ahead := Basis(Vector3.UP, controller.yaw) * Vector3.FORWARD
-	me.get_parent().add_child(light)
-	light.global_position = me.global_position + Vector3.UP * 1.6 + ahead * 1.3
 	return light
 
 
