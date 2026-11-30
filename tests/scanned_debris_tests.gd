@@ -32,7 +32,7 @@ static func run(t: Node) -> void:
 		for v in maxi(scans.size(), 1):
 			var m := GroundDress.debris_mesh(kind, v)
 			heavy = maxi(heavy, m.get_faces().size() / 3)
-		var budget := 1700 if kind == "pile" else 450
+		var budget := 1700 if kind in ["pile", "spill"] else 450
 		t.check(mesh != null and mesh.get_aabb().size.y <= 0.46 and heavy <= budget,
 				"%s: %d scans there, none taller than 0.45 of its size or heavier than %d triangles (%d)" % [kind, scans.size(), budget, heavy])
 		for name: String in scans:

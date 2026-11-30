@@ -184,6 +184,40 @@ const CLUTTER := {
 	"Prop_Crate": Vector3(1.56, 1.5, 1.5),
 	"Prop_Barrel1": Vector3(0.72, 1.11, 0.64),
 }
+## Scanned pieces standing about the field (`_add_scrap`, drawn by
+## `ScanProps`): each one's size in metres as scanned, which its collision
+## box takes (a burnt tree keeps only its trunk solid).
+const SCRAP := {
+	"scrap_generator": Vector3(0.99, 1.0, 0.88),
+	"scrap_fuel_tank": Vector3(2.67, 1.89, 1.46),
+	"scrap_drum": Vector3(0.68, 1.39, 0.59),
+	"barrel_a": Vector3(0.62, 0.88, 0.66),
+	"barrel_b": Vector3(0.58, 0.88, 0.6),
+	"ruin_pipe": Vector3(1.72, 0.51, 0.52),
+	"ruin_beam_a": Vector3(0.63, 0.62, 0.35),
+	"ruin_beam_b": Vector3(0.67, 0.72, 0.41),
+	"ruin_frame": Vector3(1.4, 1.04, 0.42),
+	"ruin_wall_a": Vector3(2.06, 0.95, 0.27),
+	"ruin_wall_b": Vector3(2.44, 0.95, 1.38),
+	"cover_sandbag_b": Vector3(2.5, 1.52, 0.54),
+	"cover_sheet_b": Vector3(3.26, 1.0, 0.13),
+	"tree_burnt_a": Vector3(0.66, 1.55, 0.4),
+	"tree_burnt_b": Vector3(0.14, 0.88, 0.14),
+	"tree_burnt_c": Vector3(0.25, 1.02, 0.2),
+}
+## What a heap is made of: one big piece and a few small ones round it.
+const SCRAP_HEAPS := [
+	[["scrap_fuel_tank", "scrap_generator", "ruin_wall_b"], ["barrel_a", "barrel_b", "scrap_drum", "scrap_generator"]],
+	[["ruin_wall_b", "ruin_wall_a", "ruin_frame", "cover_sheet_b", "cover_sandbag_b"], ["ruin_beam_a", "ruin_beam_b", "ruin_pipe"]],
+	[["tree_burnt_a"], ["tree_burnt_b", "tree_burnt_c", "tree_burnt_a"]],
+]
+## Places tried for a heap, and how far apart heaps stand.
+const SCRAP_TRIES := 60
+const SCRAP_APART := 22.0
+## Litter's size across, so each scan lies at its real size.
+const LITTER_SIZE := {"ammo": 0.375, "box": 0.35, "crate": 0.3, "crate_long": 2.17, "wheel": 0.65, "tank": 0.77}
+## The colour the scans are worn in, dulled by the ash.
+const SCAN_TINT := Color(0.78, 0.74, 0.72)
 ## A dropship wreck's engine, before its `big`.
 const WRECK_ENGINE := Vector3(1.3, 1.3, 2.6)
 ## The old front: which trench lines face across no man's land, so sandbags
@@ -290,6 +324,8 @@ const RUSTED := {"t1": "t1_rust", "t2": "t2_rust", "t3": "t3_rust"}
 var _carrier_boxes := []
 ## Supply pile pieces, [kit model, transform at its foot], for the dressing.
 var _clutter := []
+## The scanned scrap standing about the field: [name, Transform3D].
+var _scrap := []
 ## The relay mast on Signal Hill, drawn as a lattice tower by the dressing.
 var _mast: StaticBody3D
 ## Every length of wall `_add_wall` built, for the dressing to plate.
@@ -1228,6 +1264,7 @@ func _build_field_kit() -> void:
 			var at := top + Vector3(roofs.randf_range(-0.35, 0.35) * size.x, 0, roofs.randf_range(-0.35, 0.35) * size.z)
 			SolidProp.place(nav_region, file, 3.2 if file == "Antenna_1.glb" else 1.5, at, roofs.randi() % 4 * PI / 2.0)
 	_add_clutter()
+	_add_scrap()
 
 
 ## Supply piles: crates, tarped crates and barrels stacked behind each
@@ -1284,6 +1321,49 @@ func _add_clutter_piece(file: String, at: Vector3, yaw: float) -> void:
 	var xform := Transform3D(Basis(Vector3.UP, yaw), at)
 	SolidProp.box(nav_region, size, xform * Transform3D(Basis.IDENTITY, Vector3(0, size.y * 0.5, 0)))
 	_clutter.append([file, xform])
+
+
+## Heaps of scrap, broken concrete and burnt trees about the open field,
+## so the ground between the positions is not bare. Solid (a box a piece,
+## under the navigation region) and placed from the layout alone with
+## their own random numbers; the dressing draws the scans over the boxes
+## (`_dress_scrap`), or plain boxes where the scans are missing.
+func _add_scrap() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 53
+	var heaps: Array[Vector2] = []
+	for i in SCRAP_TRIES:
+		var spot := Vector2(rng.randf_range(-FIELD, FIELD), rng.randf_range(-FIELD, FIELD)) * 0.88
+		var yaw := rng.randf() * TAU
+		var heap: Array = SCRAP_HEAPS[i % SCRAP_HEAPS.size()]
+		if spot.length() < CORE_RADIUS + 25.0 or not _clutter_clear(spot, 5.0):
+			continue
+		var crowded := false
+		for other in heaps:
+			crowded = crowded or spot.distance_to(other) < SCRAP_APART
+		for piece in _cover_pieces:
+			crowded = crowded or spot.distance_to(Vector2(piece.position.x, piece.position.z)) < 8.0
+		if crowded:
+			continue
+		heaps.append(spot)
+		var big: String = heap[0][rng.randi() % heap[0].size()]
+		_add_scrap_piece(big, spot, yaw)
+		var reach := maxf(SCRAP[big].x, SCRAP[big].z) * 0.5
+		for k in rng.randi_range(1, 3):
+			var small: String = heap[1][rng.randi() % heap[1].size()]
+			var size: Vector3 = SCRAP[small]
+			var dir := Vector2.from_angle(rng.randf() * TAU)
+			_add_scrap_piece(small, spot + dir * (reach + maxf(size.x, size.z) * 0.5 + rng.randf_range(0.6, 2.4)), rng.randf() * TAU)
+
+
+func _add_scrap_piece(name: String, spot: Vector2, yaw: float) -> void:
+	var size: Vector3 = SCRAP[name]
+	# Sunk a little more the longer it is, so it sits on a slope.
+	var at := terrain.on_ground(spot.x, spot.y) - Vector3(0, 0.05 + maxf(size.x, size.z) * 0.03, 0)
+	var xform := Transform3D(Basis(Vector3.UP, yaw), at)
+	var solid := Vector3(0.25, size.y, 0.25) if name.begins_with("tree_") else size
+	SolidProp.box(nav_region, solid, xform * Transform3D(Basis.IDENTITY, Vector3(0, solid.y * 0.5, 0)))
+	_scrap.append([name, xform])
 
 
 ## Clear for a supply pile: on the field, off the roads, the Works and the
@@ -1837,7 +1917,7 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
+	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -2576,10 +2656,18 @@ func _dress_walls(art: Node3D) -> void:
 ## textures, over the boxes `_add_clutter` stood them in, all in one mesh.
 func _dress_clutter(art: Node3D) -> void:
 	var kit := KitMesh.new()
+	# The barrels in scanned rust where the scans are there, fitted to their box.
+	var barrels := []
 	for piece: Array in _clutter:
 		if not await Look.breathe(art):
 			return
+		if piece[0] == "Prop_Barrel1" and ScanProps.has("barrel_a"):
+			var name := "barrel_b" if barrels.size() % 2 == 1 and ScanProps.has("barrel_b") else "barrel_a"
+			barrels.append([name, (piece[1] as Transform3D).scaled_local(Vector3(1.1, 1.26, 1.0))])
+			continue
 		kit.add("" + piece[0], piece[1])
+	if not barrels.is_empty():
+		art.add_child(ScanProps.draw(barrels, SCAN_TINT, 150.0))
 	if kit.is_empty():
 		return
 	var looks := KitMesh.prop_trims(Color(0.72, 0.64, 0.55))
@@ -2593,7 +2681,9 @@ func _dress_clutter(art: Node3D) -> void:
 
 ## Each barricade piece drawn over its plain box: a jersey barrier's sloped
 ## concrete, a sandbag wall laid in courses, a steel plate with hazard
-## stripes along its top, and a tank trap of three crossed beams.
+## stripes along its top, and a tank trap of three crossed beams. Where the
+## scans are there (`ScanProps`), the barrier, the sandbag wall and the
+## plate wear them instead, stretched to the box, which stays the cover.
 func _dress_cover(art: Node3D) -> void:
 	var bags := MultiMesh.new()
 	bags.transform_format = MultiMesh.TRANSFORM_3D
@@ -2609,6 +2699,7 @@ func _dress_cover(art: Node3D) -> void:
 	beams.mesh = beam
 	var bag_at: Array[Transform3D] = []
 	var beam_at: Array[Transform3D] = []
+	var scans := []
 	for piece in _cover_pieces:
 		if not await Look.breathe(art):
 			return
@@ -2616,6 +2707,9 @@ func _dress_cover(art: Node3D) -> void:
 		var shown := piece.get_child(1) as MeshInstance3D
 		var size: Vector3 = (shown.mesh as BoxMesh).size
 		var frame := Transform3D(Basis(Vector3.UP, piece.rotation.y), piece.position)
+		if _cover_scan(kind, frame, size, terrain.on_ground(piece.position.x, piece.position.z).y - piece.position.y, scans):
+			shown.queue_free()
+			continue
 		var ground_y := -size.y * 0.5 + 0.8 * 0.5
 		match kind:
 			"sandbag":
@@ -2654,6 +2748,42 @@ func _dress_cover(art: Node3D) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		art.add_child(node)
+	if not scans.is_empty():
+		# Cover is drawn as far as anyone can shoot over it.
+		art.add_child(ScanProps.draw(scans, SCAN_TINT, FIELD * 2.0))
+
+
+## A barricade piece's scan fitted to its box (`ground` the ground's height
+## in the box's frame), added to `out`; false where there is none.
+func _cover_scan(kind: String, frame: Transform3D, size: Vector3, ground: float, out: Array) -> bool:
+	var tall := size.y * 0.5 - ground
+	var foot := Vector3(0, ground - 0.03, 0)
+	match kind:
+		"jersey":
+			if not ScanProps.has("cover_barrier"):
+				return false
+			out.append(["cover_barrier", frame * Transform3D(Basis.from_scale(Vector3(size.x / 3.13, tall / 0.83, size.z / 0.65)), foot)])
+		"sandbag":
+			if not ScanProps.has("cover_sandbag_a"):
+				return false
+			# Two lengths of wall, the second turned round so they differ.
+			var half := size.x * 0.5
+			for k in 2:
+				var turn := Basis(Vector3.UP, PI * k) * Basis.from_scale(Vector3(half / 1.96, tall / 1.12, size.z / 0.85))
+				out.append(["cover_sandbag_a", frame * Transform3D(turn, foot + Vector3((k - 0.5) * half, 0, 0))])
+		"plate":
+			if not ScanProps.has("cover_sheet_a"):
+				return false
+			out.append(["cover_sheet_a", frame * Transform3D(Basis.from_scale(Vector3(size.x / 1.86, tall / 1.26, size.z / 0.14)), foot)])
+		_:
+			return false
+	return true
+
+
+## The scanned scrap, ruins and burnt trees about the field (`_add_scrap`).
+func _dress_scrap(art: Node3D) -> void:
+	if not _scrap.is_empty():
+		art.add_child(ScanProps.draw(_scrap, SCAN_TINT, 180.0, SCRAP, COVER_METAL))
 
 
 ## The ground worn by the war, so no two stretches of the field look alike:
@@ -2755,6 +2885,7 @@ func _dress_scars(art: Node3D) -> void:
 		for k in rng.randi_range(2, 6):
 			var spot := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 5.0)
 			pieces.append([["chunk", "rod", "plate"][rng.randi() % 3], _debris_at(spot, rng, rng.randf_range(0.2, 0.45))])
+	_litter(pieces)
 	if not await Look.breathe(art):
 		return
 	art.add_child(GroundDress.marks(marks, height_of))
@@ -2765,9 +2896,53 @@ func _dress_scars(art: Node3D) -> void:
 		"brick": Look.surface("brick", {"tint": Color(0.9, 0.7, 0.6), "grime": 0.8, "scale": 1.2}),
 		"plate": HULL_RUST, "rod": HULL, "pile": COVER_CONCRETE,
 		# The scanned pieces' own colours, dulled by the ash.
-		"scan_tint": Color(0.78, 0.74, 0.72),
+		"scan_tint": SCAN_TINT,
 	}
 	art.add_child(GroundDress.debris(pieces, looks))
+
+
+## What was dropped where people held on: ammo cans, boxes and crates
+## behind the barricades, wheels and tanks round the wrecks, and flat spills
+## of broken concrete and brick by the buildings and craters. Its own random
+## numbers, so the rest of the dressing stays where it was.
+func _litter(pieces: Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 67
+	for piece in _cover_pieces:
+		var turn := Basis(Vector3.UP, piece.rotation.y)
+		var back := turn.z if turn.z.dot(piece.position) >= 0.0 else -turn.z
+		for k in rng.randi_range(1, 4):
+			var at: Vector3 = piece.position + back * rng.randf_range(1.0, 2.6) + turn.x * rng.randf_range(-1.6, 1.6)
+			var kind: String = ["ammo", "ammo", "box", "crate", "crate_long"][rng.randi() % 5]
+			pieces.append([kind, _litter_at(Vector2(at.x, at.z), rng, kind)])
+	for wreck: Dictionary in _wrecks:
+		if not wreck.has("at"):
+			continue
+		var base: Vector3 = wreck["at"]
+		var size: Vector3 = wreck["size"]
+		for k in rng.randi_range(1, 3):
+			var spot := Vector2(base.x, base.z) + Vector2.from_angle(rng.randf() * TAU) * (maxf(size.x, size.z) * 0.5 + rng.randf_range(0.5, 4.0))
+			var kind: String = ["wheel", "wheel", "tank"][rng.randi() % 3]
+			pieces.append([kind, _litter_at(spot, rng, kind)])
+	for building: Dictionary in _buildings:
+		var center: Vector3 = building["center"]
+		var size: Vector3 = building["size"]
+		var side := Vector2.from_angle(rng.randi() % 4 * PI * 0.5)
+		var spot := Vector2(center.x, center.z) + side * (absf(side.x) * size.x + absf(side.y) * size.z) * 0.5 + side * rng.randf_range(1.5, 3.5)
+		if _road_distance(spot) > ROAD_CLEAR * 0.5:
+			pieces.append(["spill", _pile_at(spot, rng, rng.randf_range(3.5, 6.5))])
+	for crater: Dictionary in _craters:
+		if rng.randf() < 0.35:
+			var spot: Vector2 = crater["at"] + Vector2.from_angle(rng.randf() * TAU) * float(crater["radius"]) * rng.randf_range(1.1, 1.5)
+			pieces.append(["spill", _pile_at(spot, rng, rng.randf_range(3.0, 5.5))])
+
+
+## A piece of litter at `spot`, at its real size, turned any way and tipped
+## a little to the ground.
+func _litter_at(spot: Vector2, rng: RandomNumberGenerator, kind: String) -> Transform3D:
+	var tip := Basis.from_euler(Vector3(rng.randf_range(-0.12, 0.12), rng.randf() * TAU, rng.randf_range(-0.12, 0.12)))
+	var size: float = LITTER_SIZE[kind]
+	return Transform3D(tip.scaled_local(Vector3.ONE * size), terrain.on_ground(spot.x, spot.y) - Vector3(0, 0.02, 0))
 
 
 ## A piece of debris lying at `spot`: turned any way, tipped to the ground's

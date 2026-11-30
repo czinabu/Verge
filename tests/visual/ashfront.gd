@@ -4,7 +4,9 @@ extends RefCounted
 ## spots: a gate looking in, the open field, the middle ring, the core's
 ## edge and from high over a corner, to compare the dressing before and after,
 ## and toward the shattered moon with the planet's doom going on ("doom"),
-## and rubble against a building from a few steps off ("rubble").
+## and rubble against a building from a few steps off ("rubble"), a
+## barricade from behind ("cover") and a heap of scrap in the field
+## ("scrap").
 
 
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
@@ -92,6 +94,37 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, Vector3(wall.x, ground.call(wall.x, wall.y) + 0.3, wall.y))
 		await v._settle(30)
 		await v._shot(out_dir.path_join("ashfront_rubble.png"))
+	# A barricade from behind, as someone holding it sees it: the lot
+	# nearest the field's west side with a jersey barrier in it.
+	if only == "" or "cover" in only.split(","):
+		var pieces: Array = raid.map.get("_cover_pieces")
+		var pick: Node3D = null
+		for p: Node3D in pieces:
+			if p.get_meta("cover", "") == "jersey" and (pick == null or p.position.distance_to(Vector3(-150, 0, 30)) < pick.position.distance_to(Vector3(-150, 0, 30))):
+				pick = p
+		if pick != null:
+			var out := Vector2(pick.position.x, pick.position.z).normalized()
+			var stand := Vector2(pick.position.x, pick.position.z) + out * 6.0 + out.orthogonal() * 3.0
+			var eye := Vector3(stand.x, ground.call(stand.x, stand.y) + 1.7, stand.y)
+			camera.look_at_from_position(eye, pick.position + Vector3(0, 0.3, 0))
+			await v._settle(30)
+			await v._shot(out_dir.path_join("ashfront_cover.png"))
+	# The scanned heap of scrap nearest the field view, from a few steps off.
+	if only == "" or "scrap" in only.split(","):
+		var scrap: Array = raid.map.get("_scrap")
+		var near := Vector3(-150, 0, 30)
+		var best: Array = []
+		for entry: Array in scrap:
+			var at: Vector3 = (entry[1] as Transform3D).origin
+			if str(entry[0]) == "scrap_fuel_tank" and (best.is_empty() or at.distance_to(near) < (best[1] as Transform3D).origin.distance_to(near)):
+				best = entry
+		if not best.is_empty():
+			var at: Vector3 = (best[1] as Transform3D).origin
+			var eye := at + Vector3(6.0, 2.0, 5.0)
+			eye.y = ground.call(eye.x, eye.z) + 1.8
+			camera.look_at_from_position(eye, at + Vector3(0, 0.6, 0))
+			await v._settle(30)
+			await v._shot(out_dir.path_join("ashfront_scrap.png"))
 	if only != "":
 		raid.queue_free()
 		return

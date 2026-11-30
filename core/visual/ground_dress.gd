@@ -38,6 +38,15 @@ const SCANS := {
 	"plate": ["plate_sheet", "plate_scrap"],
 	"rod": ["rod_bar", "rod_beam"],
 	"pile": ["pile_bricks", "pile_construction", "pile_concrete", "pile_ruin"],
+	# Flat spills of broken concrete and brick, and litter: each litter
+	# kind one scan, so a map can lay it at its real size.
+	"spill": ["pile_spill", "pile_brick_spill"],
+	"ammo": ["litter_ammo"],
+	"box": ["litter_box"],
+	"crate": ["litter_crate"],
+	"crate_long": ["litter_crate_long"],
+	"wheel": ["litter_wheel"],
+	"tank": ["litter_tank"],
 }
 ## Metres a side of a debris field's squares, and how far one is drawn.
 const DEBRIS_CELL := 96.0
@@ -210,20 +219,21 @@ static var _scan_materials := {}
 
 
 ## A scan's own maps: its colour (times `tint`), normal, roughness and,
-## for metal, metalness.
-static func scan_material(name: String, tint := Color.WHITE) -> StandardMaterial3D:
-	var key := "%s:%s" % [name, tint.to_html()]
+## for metal, metalness, from `dir` (the debris by default; `ScanProps`
+## keeps its set pieces apart).
+static func scan_material(name: String, tint := Color.WHITE, dir := DEBRIS_DIR) -> StandardMaterial3D:
+	var key := "%s%s:%s" % [dir, name, tint.to_html()]
 	if _scan_materials.has(key):
 		return _scan_materials[key]
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(DEBRIS_DIR + name + "_Color.jpg")
+	m.albedo_texture = load(dir + name + "_Color.jpg")
 	m.albedo_color = tint
 	m.normal_enabled = true
-	m.normal_texture = load(DEBRIS_DIR + name + "_NormalGL.jpg")
-	m.roughness_texture = load(DEBRIS_DIR + name + "_Rough.jpg")
+	m.normal_texture = load(dir + name + "_NormalGL.jpg")
+	m.roughness_texture = load(dir + name + "_Rough.jpg")
 	m.roughness = 1.0
-	if ResourceLoader.exists(DEBRIS_DIR + name + "_Metal.jpg"):
-		m.metallic_texture = load(DEBRIS_DIR + name + "_Metal.jpg")
+	if ResourceLoader.exists(dir + name + "_Metal.jpg"):
+		m.metallic_texture = load(dir + name + "_Metal.jpg")
 		m.metallic = 1.0
 	_scan_materials[key] = m
 	return m
@@ -264,6 +274,8 @@ static func debris_mesh(kind: String, variant := 0) -> ArrayMesh:
 			_lump(st, Vector3(0.24, 0.08, 0.12), 0.15, 5)
 		"pile":
 			_lump(st, Vector3(1.0, 0.3, 0.8), 0.4, 13)
+		"spill":
+			_lump(st, Vector3(1.0, 0.08, 0.9), 0.4, 17)
 		_:
 			_lump(st, Vector3(0.7, 0.45, 0.6), 0.35, 7)
 	st.generate_normals()

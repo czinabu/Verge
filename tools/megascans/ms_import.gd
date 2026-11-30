@@ -3,7 +3,7 @@ extends SceneTree
 ## credit) into the game: each FBX downloaded at Medium quality is read
 ## with `FBXDocument`, the piece the table names is baked to one mesh,
 ## laid on its flattest side where asked, set on y = 0 and scaled to a
-## metre across, thinned to the table's triangle budget (Godot's own
+## metre across (a set piece keeps its size in metres), thinned to the table's triangle budget (Godot's own
 ## levels of detail, as `tools/rocks/rock_lods.gd`) and written as a
 ## mesh-only GLB, with its maps shrunk beside it (`_Color`, `_NormalGL`,
 ## `_Rough`, and `_Metal` for metal) so the repository stays small.
@@ -31,13 +31,42 @@ const KIT := [
 	{"name": "pile_construction", "src": "construction_rubble_rimag_mid", "piece": -1, "tris": 1400, "lay": false, "to": "debris"},
 	{"name": "pile_concrete", "src": "urban_ruin_rubble_pile_concrete_m_xjiiee3_mid", "piece": -1, "tris": 1400, "lay": false, "to": "debris"},
 	{"name": "pile_ruin", "src": "urban_ruin_rubble_pile_concrete_l_xjiocea_mid", "piece": -1, "tris": 1400, "lay": false, "to": "debris"},
+	{"name": "pile_spill", "src": "concrete_rubble_pile_ujriaadga_mid", "piece": -1, "tris": 1400, "lay": false, "to": "debris"},
+	{"name": "pile_brick_spill", "src": "industrial_abandonedfactory_rubble_pile_brick_l_xeznehd_mid", "piece": -1, "tris": 1400, "lay": false, "to": "debris"},
+	{"name": "litter_ammo", "src": "military_ammo_can_uephdgehw_mid", "piece": -1, "tris": 300, "lay": false, "to": "debris", "metal": true},
+	{"name": "litter_box", "src": "military_trenches_storage_box_metal_rusted_vlqjdbr_mid", "piece": -1, "tris": 300, "lay": true, "to": "debris", "metal": true},
+	{"name": "litter_crate", "src": "military_wooden_box_ud4nfhofa_mid", "piece": 0, "tris": 300, "lay": false, "to": "debris"},
+	{"name": "litter_crate_long", "src": "wooden_ammo_crate_ue1jcibfa_mid", "piece": -1, "tris": 400, "lay": false, "to": "debris"},
+	{"name": "litter_wheel", "src": "rusty_wheel_vj2meecs_mid", "piece": -1, "tris": 400, "lay": true, "to": "debris", "metal": true},
+	{"name": "litter_tank", "src": "rusty_metal_tank_wcvodhd_mid", "piece": -1, "tris": 300, "lay": true, "to": "debris", "metal": true},
+	# Set pieces (`ScanProps`): kept at their real size, standing as scanned;
+	# the map gives each its collision.
+	{"name": "cover_barrier", "src": "old_concrete_barrier_vkurdfd_mid", "piece": -1, "tris": 1600, "lay": false, "to": "scans"},
+	{"name": "cover_sandbag_a", "src": "military_trenches_wall_extrusion_metal_corrugated_02_ydxkaf0_mid", "piece": -1, "tris": 2000, "lay": false, "to": "scans", "metal": true},
+	{"name": "cover_sandbag_b", "src": "military_trenches_wall_mixed_ydxlegi_mid", "piece": -1, "tris": 2000, "lay": false, "to": "scans", "metal": true},
+	{"name": "cover_sheet_a", "src": "military_trenches_wall_metal_corrugated_09_ydxmbed_mid", "piece": -1, "tris": 1200, "lay": false, "to": "scans", "metal": true},
+	{"name": "cover_sheet_b", "src": "military_trenches_wall_metal_corrugated_12_ydxkbamga_mid", "piece": -1, "tris": 1200, "lay": false, "to": "scans", "metal": true},
+	{"name": "barrel_a", "src": "rusty_metal_barrel_tewscfuda_mid", "piece": -1, "tris": 700, "lay": false, "to": "scans", "metal": true},
+	{"name": "barrel_b", "src": "rusty_metal_barrel_ui1maewga_mid", "piece": -1, "tris": 700, "lay": false, "to": "scans", "metal": true},
+	{"name": "scrap_generator", "src": "industrial_junkyard_scrap_generator_rusty_xgziege_mid", "piece": -1, "tris": 1500, "lay": false, "to": "scans", "metal": true},
+	{"name": "scrap_fuel_tank", "src": "industrial_sawmill_fuel_tank_metal_rusty_01_ybzhaix_mid", "piece": -1, "tris": 1500, "lay": false, "to": "scans", "metal": true},
+	{"name": "scrap_drum", "src": "urban_gas_station_barrel_metal_rusty_yhejbjh_mid", "piece": -1, "tris": 800, "lay": false, "to": "scans", "metal": true},
+	{"name": "ruin_pipe", "src": "concrete_pipe_vilidio_mid", "piece": -1, "tris": 800, "lay": false, "to": "scans"},
+	{"name": "ruin_beam_a", "src": "urban_ruin_beam_piece_concrete_s_01_wmklbf1_mid", "piece": -1, "tris": 700, "lay": false, "to": "scans"},
+	{"name": "ruin_beam_b", "src": "urban_ruin_beam_piece_concrete_s_02_wmklbcq_mid", "piece": -1, "tris": 700, "lay": false, "to": "scans"},
+	{"name": "ruin_frame", "src": "urban_ruin_building_structure_concrete_m_02_wmklbaq_mid", "piece": -1, "tris": 1200, "lay": false, "to": "scans"},
+	{"name": "ruin_wall_a", "src": "broken_wall_slunl_mid", "piece": -1, "tris": 1200, "lay": false, "to": "scans"},
+	{"name": "ruin_wall_b", "src": "broken_wall_taqgh_mid", "piece": -1, "tris": 2000, "lay": false, "to": "scans"},
+	{"name": "tree_burnt_a", "src": "military_trenches_tree_burnt_01_ydytdb3_mid", "piece": -1, "tris": 1800, "lay": false, "to": "scans"},
+	{"name": "tree_burnt_b", "src": "military_trenches_tree_burnt_03_ydytdbi_mid", "piece": -1, "tris": 1200, "lay": false, "to": "scans"},
+	{"name": "tree_burnt_c", "src": "military_trenches_tree_burnt_04_ydytcjk_mid", "piece": -1, "tris": 1200, "lay": false, "to": "scans"},
 	# Cliffs (`PlanetProps`, the "outcrop" kind): stand past the map's edge.
 	{"name": "cliff_sharp", "src": "sharp_cliff_rcygn_mid", "piece": -1, "tris": 5000, "lay": false, "to": "rocks"},
 	{"name": "cliff_quarry", "src": "quarry_cliff_ubotbfjda_mid", "piece": -1, "tris": 5000, "lay": false, "to": "rocks"},
 	{"name": "cliff_coast", "src": "huge_nordic_coastal_cliff_venrdcgga_mid", "piece": -1, "tris": 5000, "lay": false, "to": "rocks"},
 ]
 
-const OUT := {"debris": "res://assets/props/debris/", "rocks": "res://assets/props/rocks/"}
+const OUT := {"debris": "res://assets/props/debris/", "rocks": "res://assets/props/rocks/", "scans": "res://assets/props/scans/"}
 ## Map sizes: the colour and the normal sharp, the rest coarse.
 ## How tall a piece of debris may be against its size across.
 const DEBRIS_TALL := 0.45
@@ -90,7 +119,7 @@ func _bring(src_root: String, row: Dictionary) -> void:
 				pick = i
 	var arrays := _baked(pieces[pick])
 	scene.free()
-	arrays = _set_down(arrays, bool(row["lay"]))
+	arrays = _stood(arrays) if row["to"] == "scans" else _set_down(arrays, bool(row["lay"]))
 	if row["to"] == "debris":
 		arrays = _kept_low(arrays)
 	arrays = _thinned(arrays, int(row["tris"]))
@@ -138,8 +167,13 @@ func _baked(piece: Array) -> Array:
 		for q: Vector3 in a[Mesh.ARRAY_NORMAL]:
 			nrm.append((xf.basis * q).normalized())
 		uv.append_array(a[Mesh.ARRAY_TEX_UV])
-		for i: int in a[Mesh.ARRAY_INDEX]:
-			idx.append(base + i)
+		var tris: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		# A mirrored node turns its triangles inside out: wind them back.
+		var flip := xf.basis.determinant() < 0.0
+		for t in range(0, tris.size(), 3):
+			idx.append(base + tris[t])
+			idx.append(base + tris[t + 2 if flip else t + 1])
+			idx.append(base + tris[t + 1 if flip else t + 2])
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = pos
@@ -172,6 +206,18 @@ func _set_down(arrays: Array, lay: bool) -> Array:
 		pos[i] = (pos[i] - mid) / across
 	arrays[Mesh.ARRAY_VERTEX] = pos
 	arrays[Mesh.ARRAY_NORMAL] = nrm
+	return arrays
+
+
+## A set piece as scanned, in metres: centred over the origin, its foot
+## on y = 0.
+func _stood(arrays: Array) -> Array:
+	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var box := _box(pos)
+	var mid := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	for i in pos.size():
+		pos[i] -= mid
+	arrays[Mesh.ARRAY_VERTEX] = pos
 	return arrays
 
 
@@ -251,7 +297,7 @@ func _write_glb(arrays: Array, name: String, path: String) -> void:
 
 func _write_maps(dir: String, row: Dictionary, out_dir: String) -> void:
 	var maps := {"BaseColor": ["_Color", COLOR_SIZE], "Normal": ["_NormalGL", NORMAL_SIZE]}
-	if row["to"] == "debris":
+	if row["to"] != "rocks":
 		maps["Roughness"] = ["_Rough", DETAIL_SIZE]
 		if row.get("metal", false):
 			maps["Metalness"] = ["_Metal", DETAIL_SIZE]
