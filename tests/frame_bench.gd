@@ -51,6 +51,8 @@ var _tour := false
 ## The last measurement (`_measure`): median and 1% worst frame in ms,
 ## frames a second and hitches.
 var _result := {}
+## How many frames each `--probe-process` sample takes (`--probe-frames`).
+var _probe_frames := 120
 
 
 func _ready() -> void:
@@ -133,6 +135,7 @@ func _ready() -> void:
 	if "--probe" in args:
 		await _probe()
 	elif "--probe-process" in args:
+		_probe_frames = maxi(int(_arg(args, "--probe-frames", "120")), 10)
 		await _probe_process()
 	else:
 		await _measure(mode, seconds)
@@ -527,22 +530,29 @@ func _probe_process() -> void:
 		print("    %-38s x%-4d frame -%.2f ms, process -%.2f ms, physics -%.2f ms" % [row[3], row[4], row[0], row[1], row[2]])
 
 
-## The average frame, process and physics time over a short stretch, in ms.
+## The middle frame, process and physics time over a stretch of
+## `_probe_frames` frames, in ms: the median, so a hitch or a frame that ran
+## two physics ticks does not swing a row (a mean over 30 frames read
+## several ms either way, Caleb's PC run).
 func _process_sample() -> Vector3:
 	await _frames(5)
-	var frame := 0.0
-	var process := 0.0
-	var physics := 0.0
-	var count := 30
+	var frames: Array[float] = []
+	var processes: Array[float] = []
+	var physics: Array[float] = []
 	var last := Time.get_ticks_usec()
-	for i in count:
+	for i in _probe_frames:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
-		frame += (now - last) / 1000.0
+		frames.append((now - last) / 1000.0)
 		last = now
-		process += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
-		physics += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
-	return Vector3(frame, process, physics) / count
+		processes.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		physics.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	return Vector3(_middle(frames), _middle(processes), _middle(physics))
+
+
+static func _middle(values: Array[float]) -> float:
+	values.sort()
+	return values[values.size() / 2] if not values.is_empty() else 0.0
 
 
 func _probe_line(what: String) -> void:
