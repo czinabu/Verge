@@ -31,9 +31,26 @@ date in the same PR.
   The third-person camera stands over the right shoulder
   (`PlayerController.shoulder`) and, aiming, moves in and further out
   over it (`shoulder_aim`), so the head never sits on the sight line;
-  both fade in as it leaves the eyes, so a view switch glides. Walls stop
-  it as a swept ball (`camera_radius`, `_third_person_offset`): in at
-  once, back out at `wall_return`. Riding frames a bigger vehicle from
+  both fade in as it leaves the eyes, so a view switch glides. It never
+  ends inside anything solid (Caleb's playtest: it went into walls, one
+  frame black): its way out is swept as a ball (`camera_radius`,
+  `PlayerController.clear_run`) from inside the body's own collision up to
+  the eyes, out to the shoulder, then back, so a lintel or low ceiling over
+  the head stops it too. A sweep that starts inside something gets nowhere
+  (Jolt's `cast_motion` answers 1 for a shape that starts overlapping,
+  which sent the camera straight through), and each one stops a hair short
+  of the touch (`CLEAR_SKIN`) so the next starts clear. A wall pulls it in
+  at once, sideways and back; it eases out again (`wall_ease`, no faster
+  than `wall_return`). Pressed in close to the body it stays a third-person
+  view (a wall never turns it into first person or the sight view): the
+  own body fades out of it (`close_fade_from` to `close_fade_to`, measured
+  to the drawn head and spine, since flight lays the body out ahead of the
+  eyes) and the head leaves the view as in first person, view only. A
+  capture's chase camera stands where `PlayerController.clear_spot` lets
+  it. Check with `camera_walls_tests.gd` and
+  `visual_check.tscn -- <dir> --camera-walls-only` (walking, strafing,
+  backing and flying along and into a wall and under a lintel; it prints
+  the frames inside a wall or black, which must be 0). Riding frames a bigger vehicle from
   further back (`ride_scale`). Check with
   `visual_check.tscn -- <dir> --camera-only`.
 - The head looks where its owner aims (Caleb's call, so others see where
