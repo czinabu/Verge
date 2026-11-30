@@ -137,7 +137,18 @@ date in the same PR.
   must and holds that spot, easing back slowly (`_off_slide`,
   `off_slide_return`), and when even the slide is not enough the gun is
   drawn in toward the off shoulder (`_reach_pull`, `reach_pull_gain`,
-  `reach_pull_limit`) instead of the hand stroking along it.
+  `reach_pull_limit`) instead of the hand stroking along it; a long gun
+  is drawn in and across but hardly up (`reach_pull_lift`), since lifting
+  it ran its long stock into the jaw (the playtest's rifle in the face
+  jogging, strafing and sprinting). A carried long gun keeps off the head:
+  where its model comes inside a ball over the head bone (`head_clear_up`,
+  `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
+  moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`;
+  not while the gun is looked over, which shows it close on purpose).
+  Crouched, the carry comes out and up with the head (`carry_crouch_long`)
+  so it stays in the view. `gun_hold_tests.gd` keeps a carried rifle and
+  sidearm off the head in every move (not yet in a slide, or for the
+  heavy weapons, whose bulky boxes the check cannot judge).
   `_check_hip_after_aim_tap` measures the steadiness, and
   `gun_hold_tests.gd` the off hand on the gun, the gun on the aim and the
   gun in the first-person frame through every way of moving.
@@ -270,6 +281,21 @@ date in the same PR.
   jolts the view by a few centimetres, never the aim: shots leave from the
   actor's eyes. Checked in `tests/hit_flinch_tests.gd`; see it with
   `--flinch-only` (`frames` for clips).
+- Deaths (Caleb's pick after the footwork): a body falls the way the
+  killing shot pushed it. The killing hit's mark stays on the dead body
+  (`Actor._on_health_died`; a death with no place, such as the cold, a
+  storm, Abandon or a blow a guard took, marks `Actor.HIT_NONE` instead
+  of leaving an older hit), and a client takes it from the state before
+  it kills the body (`NetSession._apply_state`), so every view drops it
+  the same way. `ActorSkin._death_fall` reads it once: shot from the front
+  half the body falls back (the pack's "Death"), from behind forward
+  ("Death02", `death_forward`), and the whole body turns by up to
+  `death_turn_most` (75°) so it goes down away from the shot; a shot
+  square from the side falls back, turned. `Locomotion._turn_dead` turns
+  the root bones about the actor's feet, eased in over `death_turn_time`,
+  spine and all. A death with no place falls back, unturned. Checked in
+  `tests/death_fall_tests.gd`; see it with `--deaths-only` (`frames` for
+  clips).
 - The hands at work (Caleb's second pick from the pack): a heal and a reach
   into a container show on the body, so a player healing or looting reads
   from across a fight. A heal under way (`Actor.heal_time_left`) puts the

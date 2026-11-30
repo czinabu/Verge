@@ -52,6 +52,39 @@ const GAME_NEWS: Array[Dictionary] = [
 		"body": "Put a bike in your vehicle slot and it rides on your watch as a toy. Raise the watch (X), pick it, and throw it down to unpack it. Sign out with it on your watch, or riding it, to keep it."},
 ]
 
+## The News app's roadmap: what is coming, a stage at a time, nearest
+## first (Caleb: News "kinda serves as like a roadmap"). Drawn from
+## docs/DESIGN.md and docs/design-gaps.md; nothing here carries a date,
+## and it changes as the playtests go. Each stage is {"stage", "note",
+## "items": [{"title", "body"}]}.
+const GAME_ROADMAP: Array[Dictionary] = [
+	{"stage": "NOW: EARLY ACCESS", "note": "The first release, being playtested.",
+		"items": [
+			{"title": "Your base, the Concourse, Ashfront and Frostline",
+				"body": "Build out your base, meet players in the Concourse, fight the endless war in Ashfront (24 players) or take on the cold of Frostline (8)."},
+			{"title": "Official servers",
+				"body": "Servers run by us, starting with one region in the US."},
+		]},
+	{"stage": "NEXT", "note": "Planned for after the friends playtest.",
+		"items": [
+			{"title": "Supply meteor",
+				"body": "A new world event: a meteor lands hot, and whoever holds its core for 20 seconds takes a heavy weapon, maybe an artifact or a vehicle blueprint."},
+			{"title": "Mounted firepower",
+				"body": "Guns that ride on your vehicles: a turret on the rover, cannons on the mech and missiles on the jet."},
+		]},
+	{"stage": "LATER", "note": "On the plan, in no set order.",
+		"items": [
+			{"title": "More worlds",
+				"body": "The Dune Sea, the Spore Marsh, the Basalt Rift and Meridian's races are built and held back for after launch, along with the arena."},
+			{"title": "A PvE world",
+				"body": "Quests, dungeons and bosses, with no other players to fear."},
+			{"title": "Races and toys in the Concourse",
+				"body": "Ring races and time trials with leaderboards for every rig and bike, and a little arena for toy RC vehicles."},
+			{"title": "More gear",
+				"body": "The rest of the artifacts, the Gravity Well gadget, goggles for the helmet slot and more seats on your vehicles."},
+		]},
+]
+
 ## Where per-account social files live.
 var save_dir := "user://accounts/social"
 ## Tests turn this off so they never touch real saves.
