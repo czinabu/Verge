@@ -27,11 +27,14 @@ static func run(t: Node) -> void:
 		await t.get_tree().process_frame
 	main.open_station("wardrobe")
 	var closest := INF
+	var lost := 0
 	for i in 90:
 		await t.get_tree().process_frame
 		closest = minf(closest, controller.camera.global_position.distance_to(me.get_eye_position()))
+		lost += 0 if _body_shown(controller.camera, me) else 1
 	t.check(controller.dressing > 0.99 and closest > 0.5,
 			"swinging round to the front, the camera keeps clear of the head (%.2f m at the closest)" % closest)
+	t.check(lost == 0, "and keeps you in frame all the way round (%d frames without)" % lost)
 	var blocked := PackedStringArray()
 	for step in 12:
 		controller.dressing_turn = wrapf(step * TAU / 12.0, -PI, PI)
@@ -42,9 +45,15 @@ static func run(t: Node) -> void:
 			blocked.append("%d deg: %s" % [step * 30, what])
 	t.check(blocked.is_empty(), "turned all the way round, nothing stands between the camera and you %s" % [blocked])
 	controller.dressing_turn = 0.0
-	main.phone.close()
-	for i in 4:
+	for i in 30:
 		await t.get_tree().process_frame
+	main.phone.close()
+	lost = 0
+	for i in 60:
+		await t.get_tree().process_frame
+		lost += 0 if _body_shown(controller.camera, me) else 1
+	t.check(controller.dressing <= 0.0 and lost == 0,
+			"putting the phone away swings back behind you, you in frame all the way (%d frames without)" % lost)
 	main.queue_free()
 	await t.frames(1)
 
@@ -66,3 +75,15 @@ static func _in_the_way(camera: Camera3D, me: Actor) -> String:
 				continue
 			return "%s at %.2f m" % [(hit.collider as Node).name, from.distance_to(hit.position)]
 	return ""
+
+
+## Whether the chest and the head both stand inside the picture.
+static func _body_shown(camera: Camera3D, me: Actor) -> bool:
+	var size := camera.get_viewport().get_visible_rect().size
+	for point: Vector3 in [me.global_position + Vector3.UP * 1.1, me.get_eye_position()]:
+		if camera.is_position_behind(point):
+			return false
+		var seen := camera.unproject_position(point)
+		if seen.x < size.x * 0.04 or seen.x > size.x * 0.96 or seen.y < 0.0 or seen.y > size.y:
+			return false
+	return true

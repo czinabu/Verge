@@ -2290,9 +2290,16 @@ func _dress_view(delta: float) -> void:
 	var level := Vector3(round_out.x * radius, lift, round_out.z * radius)
 	var along := level.length()
 	var at := high + level.normalized() * _dress_clear(high, level.normalized(), along)
-	var look_a := from.origin - from.basis.z * maxf(a.length(), 0.5)
-	var look := look_a.lerp(aim_at, s)
-	camera.global_transform = Transform3D(Basis.looking_at(look - at, Vector3.UP), at)
+	# Keep the body where each end has it on screen: each end's turn away
+	# from looking straight at the body, eased between them, applied to
+	# looking at the body from where the camera is now. Easing the aim point
+	# instead left frames looking off down the room with the body cut off.
+	var end_a := Basis.looking_at(high - from.origin, Vector3.UP)
+	var end_b := Basis.looking_at(high - spot, Vector3.UP)
+	var off_a := (end_a.inverse() * from.basis.orthonormalized()).get_rotation_quaternion()
+	var off_b := (end_b.inverse() * Basis.looking_at(aim_at - spot, Vector3.UP)).get_rotation_quaternion()
+	var now := Basis.looking_at(high - at, Vector3.UP) * Basis(off_a.slerp(off_b, s))
+	camera.global_transform = Transform3D(now, at)
 
 
 ## How far from `from` along `out` the dressing room's camera can stand, up
