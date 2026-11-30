@@ -843,6 +843,12 @@ func _sync_mirror() -> void:
 		set_mirror_lowered(false)
 	if up != _mirror_was_up:
 		_mirror_was_up = up
+		# The Mirror always opens on its first row, the build, so the view
+		# starts on the whole body; a hair or face row left from last time
+		# would open close on the head with the outfit out of sight.
+		if up:
+			mirror_row = 0
+			mirror_picking = false
 		mirror_changed.emit(up)
 
 

@@ -116,7 +116,10 @@ date in the same PR.
   from its glass first (`Main._use_wardrobe`), so the camera has the room
   to stand in. Choosing a face row (hairstyle, facial hair, hair colour,
   eyes: `Phone.FACE_PICKS`, `mirror_on_face`) brings either view in close
-  on the face (`PlayerController.mirror_focus`, `dressing_close`), and the
+  on the face (`PlayerController.mirror_focus`, `dressing_close`); every
+  other row, the outfit and armour among them, keeps the whole body in view,
+  and the app always opens on its first row (`Phone._sync_mirror`) so a hair
+  row left from last time never opens close on the head; and the
   page says how to use it at the top,
   and a drag beside the hologram turns the view round you
   (`Phone.dressing`, `dressing_dragged`, `dressing_turn`). Switching view
