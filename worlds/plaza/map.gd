@@ -290,9 +290,9 @@ func _ready() -> void:
 	_build_gardens()
 	_build_boulevards()
 	_build_talkers()
-	_build_city_below()
 	_flush_seams()
-	_dress()
+	set_meta("view_far", MEGACITY.VIEW_FAR)
+	_dress_view()
 
 
 func _build_environment() -> void:
@@ -1856,28 +1856,35 @@ func _build_tiles() -> void:
 	_batch_sized(parts, mat)
 
 
+## What is only seen, in the map's decoration (`Look.dressing`): the lamps
+## (`_dress`), then the megacity (`_build_city_below`), spread over frames
+## while the lane between worlds covers the view.
+func _dress_view() -> void:
+	if not Look.enabled:
+		return
+	var art := Look.dressing(self)
+	_dress(art)
+	if not await Look.breathe(art):
+		return
+	await _build_city_below(art)
+	if is_instance_valid(art):
+		Look.dressed(art)
+
+
 ## The megacity round the deck (`megacity.gd`): towers from a canyon far
 ## below up past the top of the view, skyways and air traffic. Scenery only,
 ## no collision, out of reach, from its own RNG so it never shifts the
 ## layout; the view is drawn far enough to see it (the "view_far" meta).
-func _build_city_below() -> void:
-	set_meta("view_far", MEGACITY.VIEW_FAR)
-	if not Look.enabled:
-		return
+func _build_city_below(art: Node3D) -> void:
 	var city: Node3D = MEGACITY.new(LAYOUT_SEED + 1, RADIUS)
-	add_child(city)
+	art.add_child(city)
 	var near: Array = []
 	for i in TOWER_HEIGHTS.size():
 		near.append([_at(TOWER_RING, 360.0 * (i + 0.5) / TOWER_HEIGHTS.size()), TOWER_HEIGHTS[i]])
-	city.build(near)
+	await city.build(near, art)
 
 
-func _dress() -> void:
-	if not Look.enabled:
-		return
-	var art := Node3D.new()
-	art.name = "Dressing"
-	add_child(art)
+func _dress(art: Node3D) -> void:
 	# Few real lights: the glow strips carry the look, lamps only where people
 	# stand to read something or go in somewhere.
 	var beacon := Look.lamp(Color(0.6, 0.95, 1.0), 10.0, 60.0)

@@ -109,12 +109,30 @@ func _ready() -> void:
 	if raid == null or raid.map == null or not raid.map.has_method("locals_layout"):
 		return
 	layout = raid.map.call("locals_layout")
+	_populate()
+
+
+## Stands up the crowd, then the talkers. Each body is a dressed person, so
+## they are built one at a time (`Look.dress_actor_now`) and spread over
+## frames while the lane between worlds covers the view, counted as the
+## place's decoration (`Look.dressing`) so the lane waits for them. Off the
+## lane it all happens at once, as before. The crowd's RNG runs in the same
+## order either way.
+func _populate() -> void:
+	var art := Look.dressing(self)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CROWD_SEED
 	for plan in plan_crowd(layout, rng, {"strollers": strollers, "shoppers": shoppers, "watchers": watchers,
 			"chats": chats, "wanderers": wanderers, "diners": diners}):
+		if not await Look.breathe(art):
+			return
 		_spawn(plan, rng)
-	for node in raid.get_tree().get_nodes_in_group("talker"):
+	var markers: Array = raid.get_tree().get_nodes_in_group("talker")
+	for node: Variant in markers:
+		if not await Look.breathe(art):
+			return
+		if not is_instance_valid(node):
+			continue
 		var marker := node as Node3D
 		if marker == null or not raid.map.is_ancestor_of(marker):
 			continue
@@ -140,6 +158,7 @@ func _ready() -> void:
 		add_child(panel)
 		panel.global_position = marker.global_position + Vector3(0, 2.15, 0)
 		panels[id] = panel
+	Look.dressed(art)
 
 
 func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
@@ -158,6 +177,7 @@ func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	Loadout.equip(actor, [])
 	actor.weapons_locked = true
 	actor.cmd.yaw = float(start.yaw)
+	Look.dress_actor_now(actor)
 	var entry := {"actor": actor, "routine": routine, "offset": float(plan.offset),
 			"speed": float(plan.speed), "side": float(plan.get("side", 0.0)), "talker": ""}
 	locals.append(entry)

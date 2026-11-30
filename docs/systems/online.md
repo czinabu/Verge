@@ -226,7 +226,16 @@ date in the same PR.
   same decoration either way, and nothing that runs per frame may draw on
   it (Ashfront's far flashes have their own). Nothing solid goes in a
   decoration (Meridian's spectacle is solid, so it is built at once).
-  `--arrival-only` (`tests/visual/arrival.gd`) measures it per world.
+  A safe zone's people count as its decoration: each local is a dressed
+  body, so `PlazaLocals._populate` stands them up one at a time, dressing
+  each at once (`Look.dress_actor_now`, never the end-of-frame dressing
+  that built them all in one frame, the Concourse's 2.4 s stall) and
+  breathing between them; the Concourse's megacity is spread the same way
+  (`Megacity.build` with its `art`). A crowd anything spawns under the lane
+  does the same.
+  `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
+  safe zone with its people, and the frame after the build
+  (`*_first_frame`); `--world <id>` measures one.
   Outside a trip the lane is neither drawn nor run. One
   small line at the foot of the view says what a trip slower than
   `travel_quiet` waits for.

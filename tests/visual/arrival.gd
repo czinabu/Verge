@@ -3,13 +3,18 @@ extends RefCounted
 ## What a trip's arrival costs: for each world, how long a client takes to
 ## stand the world up (`Raid.start_client`) in one go, then the same with its
 ## decoration spread over frames as it is under the lane between worlds
-## (`Look.spread_dressing`): the frame that builds it, the longest frame
+## (`Look.spread_dressing`): the frame that builds it, the frame after it
+## (`*_first_frame`), the longest frame
 ## after it, and how long the decoration takes to finish. Nothing is drawn
 ## (no camera), so the frames are the work alone. Run twice: the first visit
 ## is cold. Both ways must give the same decoration (`*_pieces`, the nodes
 ## under its `Dressing`). Add `--prepared` to work out each world's ground ahead first
 ## (`WorldDef.prepare_map`), as a trip through a gate does. Writes
-## `arrival.json` to the output folder.
+## `arrival.json` to the output folder. `--world <id>` measures one world; a
+## safe zone is measured with its people (`PlazaView`).
+
+
+const PLAZA_VIEW := preload("res://core/social/plaza_view.gd")
 
 
 static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
@@ -17,6 +22,9 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	var out := {}
 	var worlds: Array = Worlds.raid_worlds()
 	worlds.append(Worlds.social_world())
+	var only := args.find("--world")
+	if only >= 0 and only + 1 < args.size():
+		worlds = worlds.filter(func(w: WorldDef) -> bool: return w.id == args[only + 1])
 	for pass_index in 2:
 		for world: WorldDef in worlds:
 			if prepared:
@@ -30,7 +38,17 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 				var raid := world.new_raid()
 				vc.add_child(raid)
 				raid.start_client(world)
+				if world.safe_zone:
+					# A safe zone's people come with it (`PlazaView`, its locals).
+					var view: Node = PLAZA_VIEW.new()
+					view.setup(raid, {}, {})
+					raid.add_child(view)
 				times[tag + "_build"] = (Time.get_ticks_usec() - began) / 1000.0
+				# The frame after: what the build left for the end of its
+				# frame (bodies are dressed there) lands in it.
+				began = Time.get_ticks_usec()
+				await vc.get_tree().process_frame
+				times[tag + "_first_frame"] = (Time.get_ticks_usec() - began) / 1000.0
 				var worst := 0.0
 				var frames := 0
 				var dressing := Time.get_ticks_usec()

@@ -111,20 +111,36 @@ static func material_for(near := false) -> ShaderMaterial:
 
 
 ## `near` is the map's own near ring, [[position, top], ...]: each is tied
-## to the city past the rail by a skyway high over the deck.
-func build(near: Array = []) -> void:
+## to the city past the rail by a skyway high over the deck. Awaited: with
+## `art` (the map's `Look.dressing`) it breathes between its steps, so it
+## spreads over frames under the lane between worlds; it stops if `art` goes.
+func build(near: Array = [], art: Node = null) -> void:
 	_material = material_for()
 	_ties(near)
 	_monorail()
 	for ring: Array in RINGS:
+		if not await _go_on(art):
+			return
 		_ring(ring)
 	for spec: Array in LANDMARKS:
 		_landmark(spec)
+	if not await _go_on(art):
+		return
 	_undercity()
 	_skyways()
 	_canyon_floor()
-	_flush()
+	if not await _go_on(art):
+		return
+	await _flush(art)
+	if not await _go_on(art):
+		return
 	_traffic()
+
+
+func _go_on(art: Node) -> bool:
+	if art == null:
+		return true
+	return await Look.breathe(art)
 
 
 func _ring(ring: Array) -> void:
@@ -427,9 +443,11 @@ func _crown(at: Vector3, size: Vector3, top: float, turn: Basis, color: Color, m
 	_light(Vector3(3.0, 3.0, 3.0), at + Vector3(0, tip + 1.5, 0), turn, RED)
 
 
-func _flush() -> void:
+func _flush(art: Node = null) -> void:
 	_mesh(_boxes, _material)
 	for color: Color in _lights:
+		if not await _go_on(art):
+			return
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = color * 2.4

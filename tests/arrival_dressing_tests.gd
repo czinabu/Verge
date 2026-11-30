@@ -3,8 +3,12 @@ extends RefCounted
 ## frame. Its decoration (`Look.dressing`) is built a slice at a time while
 ## the lane between worlds covers the view (`Look.spread_dressing`,
 ## `Look.breathe`), and the lane runs on until it is done before it jumps
-## and clears onto the place (`Main._still_dressing`).
+## and clears onto the place (`Main._still_dressing`). A safe zone's people
+## count too (`PlazaLocals._populate`): each is a dressed body, so they stand
+## up one slice at a time under the lane, never all in one frame.
 ## The test runner finds this file by itself.
+
+const PlazaLocals := preload("res://core/social/plaza_locals.gd")
 
 
 static func run(t: Node) -> void:
@@ -47,6 +51,41 @@ static func run(t: Node) -> void:
 	map.queue_free()
 	await t.frames(3)
 	t.check(not left[0] and not Look.is_dressing(), "a map freed while it is being dressed stops it, and is forgotten")
+
+	# A safe zone's people: at once off the lane, a slice at a time on it,
+	# and the same crowd either way.
+	var plaza := Raid.new()
+	t.add_child(plaza)
+	plaza.start_server(Worlds.social_world(), 5)
+	Look.spread_dressing = false
+	var at_once := PlazaLocals.new()
+	at_once.clock_override = 1000.0
+	at_once.setup(plaza)
+	plaza.add_child(at_once)
+	var full := at_once.locals.size()
+	t.check(full >= 20 and not Look.is_dressing(), "off the lane a safe zone's people stand up at once (%d)" % full)
+	Look.spread_dressing = true
+	var spread := PlazaLocals.new()
+	spread.clock_override = 1000.0
+	spread.setup(plaza)
+	plaza.add_child(spread)
+	await t.frames(2)
+	t.check(Look.is_dressing() and spread.locals.size() < full,
+			"under the lane they come a few a frame (%d of %d so far), counted as the place being dressed" % [spread.locals.size(), full])
+	var waited := 0
+	while Look.is_dressing() and waited < 400:
+		await t.frames(1)
+		waited += 1
+	var same := spread.locals.size() == full and spread.talkers.size() == at_once.talkers.size()
+	for i in mini(full, spread.locals.size()):
+		var mine: Dictionary = spread.locals[i]
+		var theirs: Dictionary = at_once.locals[i]
+		same = same and is_equal_approx(float(mine.offset), float(theirs.offset)) \
+				and mine.routine.sample(1000.0).pos.is_equal_approx(theirs.routine.sample(1000.0).pos)
+	t.check(not Look.is_dressing() and same, "then all of them, the same crowd as at once (%d frames)" % waited)
+	Look.spread_dressing = false
+	plaza.queue_free()
+	await t.frames(2)
 	Look.dress_slice_ms = slice
 	Look.spread_dressing = false
 

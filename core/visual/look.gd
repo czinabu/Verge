@@ -2180,6 +2180,14 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float) -> ShaderMaterial:
 
 # --- Dressing what the game spawns -----------------------------------------------
 
+## Dresses `actor` now rather than at the end of the frame it entered, so
+## whoever spawns a crowd can spread their bodies over frames
+## (`breathe` between them) instead of having them all built in one.
+func dress_actor_now(actor: Actor) -> void:
+	if enabled:
+		_dress_actor(actor)
+
+
 func _dress_actor(actor: Actor) -> void:
 	if not is_instance_valid(actor) or actor.has_node("Skin"):
 		return
