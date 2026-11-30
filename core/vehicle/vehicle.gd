@@ -43,7 +43,7 @@ var display_name := "Vehicle"
 ## or "airship".
 var model := "bike"
 ## Which of its model's bodies a bike or a hoverbike wears
-## (`VehicleModel.BODIES`, "" for the first): the Scrapper is a "scrambler",
+## (`VehicleModel.BODIES`, "" for the first): the Scrapper is an "enduro",
 ## the Raider a "ducted". A new bike can be another body and other tuning,
 ## all as item data.
 var body := ""
@@ -669,6 +669,9 @@ func _build_body() -> void:
 ## "LegL" and "LegR".
 func build_visual() -> Node3D:
 	var root: Node3D = VehicleModel.build(self)
+	# A bought-in body's bars stand where its model has them (`VehicleModel._enduro`).
+	if root.has_meta("grip_points"):
+		grip_points = root.get_meta("grip_points")
 	_wheels.clear()
 	_pivots.clear()
 	_rotors.clear()
