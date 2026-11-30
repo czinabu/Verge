@@ -180,7 +180,7 @@ static func _test_rig_draws(t: Node) -> void:
 	Look.enabled = true
 	var arena := _arena(t)
 	var counts := []
-	for rig: String in ["jetpack_mk1", "jetpack_mk3", "wings_glide", "boots_thruster"]:
+	for rig: String in ["jetpack_mk1", "jetpack_mk3", "wings_glide", "boots_thruster", "wings_glide_mk3", "boots_thruster_mk3"]:
 		var p: Actor = await _flyer(t, arena, "m", rig)
 		var skin := p.get_node_or_null("Skin")
 		var draws := 0
