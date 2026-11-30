@@ -75,9 +75,14 @@ static func run(t: Node) -> void:
 	t.check(Look.is_dressing() and spread.locals.size() < full,
 			"under the lane they come a few a frame (%d of %d so far), counted as the place being dressed" % [spread.locals.size(), full])
 	var waited := 0
+	var waking := false
 	while Look.is_dressing() and waited < 400:
 		await t.frames(1)
 		waited += 1
+		if spread.locals.size() == full and spread.process_mode == Node.PROCESS_MODE_INHERIT:
+			var awake := spread.locals.filter(func(e: Dictionary) -> bool:
+				return (e.actor as Node).process_mode != Node.PROCESS_MODE_DISABLED).size()
+			waking = waking or (awake > 0 and awake < full)
 	var same := spread.locals.size() == full and spread.talkers.size() == at_once.talkers.size()
 	for i in mini(full, spread.locals.size()):
 		var mine: Dictionary = spread.locals[i]
@@ -86,6 +91,9 @@ static func run(t: Node) -> void:
 				and mine.routine.sample(1000.0).pos.is_equal_approx(theirs.routine.sample(1000.0).pos)
 	t.check(not Look.is_dressing() and same, "then all of them, the same crowd as at once (%d frames)" % waited)
 	t.check(spread.process_mode == Node.PROCESS_MODE_INHERIT, "and once all are up they live their day")
+	t.check(waking and spread.locals.all(func(e: Dictionary) -> bool:
+			return (e.actor as Node).process_mode == Node.PROCESS_MODE_INHERIT),
+			"woken a few a frame, never the whole crowd's first pose in one frame")
 	Look.spread_dressing = false
 	plaza.queue_free()
 	await t.frames(2)

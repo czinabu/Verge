@@ -27,6 +27,7 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		trips = int(args[at + 1])
 	var full_server := "--full-server" in args
 	var tree := vc.get_tree()
+	_wipe(ACCOUNTS)
 	Profile.reset()
 	Profile.home_server = ""
 	Profile.player_name = "Bench"
@@ -35,6 +36,14 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	main.host_port = PORT
 	main.host_args = PackedStringArray(["--accounts", ACCOUNTS, "--bots", "0"])
 	vc.add_child(main)
+	var first := Stamp.new()
+	first.process_priority = -100000
+	first.process_physics_priority = -100000
+	vc.add_child(first)
+	var last_stamp := Stamp.new()
+	last_stamp.process_priority = 100000
+	last_stamp.process_physics_priority = 100000
+	vc.add_child(last_stamp)
 	for i in 60:
 		await tree.process_frame
 	var out := {}
@@ -52,6 +61,8 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 			main._show_travel("Heading out to %s..." % main._outside_name(), Worlds.social_world())
 			main._arrive_from = "home"
 			main.host_and_join(Worlds.raid_worlds()[0].id)
+		var status := ""
+		var pipelines := _pipelines()
 		var arrived_at := -1.0
 		var dressed_at := -1.0
 		var open_at := -1.0
@@ -70,7 +81,22 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 				phase = "world"
 			elif main.net != null:
 				phase = "joining"
-			frames.append({"t": t_ms, "ms": ms, "phase": phase})
+			# What the frame went to: render pipelines compiled for materials
+			# drawn the first time (Vulkan only; 0 on the compatibility renderer).
+			# The split (from the two `Stamp`s, first and last to process) is
+			# of the frame before: work resumed from awaits and deferred calls
+			# before the first node's process, the nodes' process, and from the
+			# last node's process to the next frame (mostly drawing).
+			var compiled := _pipelines()
+			var split := "awaited and deferred work %.0f ms, nodes' process %.0f ms, physics %.0f ms, drawing %.0f ms" % [
+					(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
+					(last_stamp.phys_at - first.phys_at) / 1000.0, (Look._frame_began - last_stamp.at) / 1000.0]
+			frames.append({"split": split, "t": t_ms, "ms": ms, "phase": phase, "pipelines": compiled - pipelines})
+			pipelines = compiled
+			var now_status: String = main.hub.online_status() if main.hub != null else ""
+			if now_status != status:
+				status = now_status
+				print("  %.0f ms: %s" % [t_ms, status])
 			if standing and not Look.is_dressing() and dressed_at < 0.0:
 				dressed_at = t_ms
 			if standing and main.passage_open() >= 1.0 and open_at < 0.0:
@@ -92,20 +118,65 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		print("trip %d: standing %.0f ms, dressed %.0f ms, lane gone %.0f ms, worst frame %.1f ms (after the lane %.1f ms)" % [
 				trip + 1, arrived_at, dressed_at, open_at, worst, worst_after])
 		for f: Dictionary in long:
-			print("  long frame %.1f ms at %.0f ms (%s)" % [f.ms, f.t, f.phase])
+			print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled; the frame before: %s" % [
+					f.ms, f.t, f.phase, f.pipelines, f.split])
 		out["trip_%d" % (trip + 1)] = result
+		# Written after every trip, so a run cut short still leaves its numbers.
+		var file := FileAccess.open(out_dir.path_join("trip.json"), FileAccess.WRITE)
+		if file:
+			file.store_string(JSON.stringify(out, "\t"))
+			file.close()
+			print("wrote ", ProjectSettings.globalize_path(out_dir.path_join("trip.json")))
+		if arrived_at < 0.0:
+			print("trip %d never reached the Concourse (%s)" % [trip + 1, status])
+			break
 		# Home again for the next trip.
 		if trip + 1 < trips:
-			main.go_home()
+			# Out of the Concourse by its door home, as a player leaves.
+			main.use_portal("leave")
 			var waited := 0
-			while main.base == null and waited < 1200:
+			while (main.base == null or main.net != null) and waited < 3600:
 				await tree.process_frame
 				waited += 1
 			for i in 60:
 				await tree.process_frame
-	var file := FileAccess.open(out_dir.path_join("trip.json"), FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(out, "\t"))
 	main.queue_free()
 	for i in 10:
 		await tree.process_frame
+
+
+## Render pipelines compiled so far, of every kind.
+static func _pipelines() -> int:
+	var total := 0
+	for info in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		total += RenderingServer.get_rendering_info(info)
+	return total
+
+
+## A fresh accounts folder each run, so the bench's player always signs in.
+static func _wipe(dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	for sub in DirAccess.get_directories_at(dir):
+		_wipe(dir.path_join(sub))
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
+
+
+class Stamp extends Node:
+	var at := 0
+	var phys_at := 0
+
+	var began := 0
+
+	func _process(_delta: float) -> void:
+		at = Time.get_ticks_usec()
+		began = Look._frame_began
+
+	func _physics_process(_delta: float) -> void:
+		phys_at = Time.get_ticks_usec()

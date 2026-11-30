@@ -730,8 +730,14 @@ func _on_node_added(node: Node) -> void:
 
 
 ## Dresses a node once the frame it entered is done, if it is still there:
-## one freed in that frame cannot be handed to a typed argument.
+## one freed in that frame cannot be handed to a typed argument. While
+## spreading, it waits for a frame with room left in its slice.
 func _dress_when_ready(dress: Callable, id: int) -> void:
+	# A place built a slice at a time (`spread_dressing`) dresses its bodies,
+	# displays and props within the frame's slice too: a plaza's shop
+	# displays all dressed on its first frame were a long one.
+	while spread_dressing and Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0):
+		await get_tree().process_frame
 	var node := instance_from_id(id)
 	if node != null:
 		dress.call(node)

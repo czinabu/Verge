@@ -244,10 +244,15 @@ date in the same PR.
   each at once (`Look.dress_actor_now`, never the end-of-frame dressing
   that built them all in one frame, the Concourse's 2.4 s stall) and
   breathing between them, and holding still (not processed) until the last
-  is up, so the frames do not grow with the crowd; the Concourse's
+  is up, so the frames do not grow with the crowd, then waking them
+  `wake_per_frame` a frame (a body's first pose costs far more than the
+  rest: the whole crowd woken at once was a 1.2 s frame); the Concourse's
   megacity is spread the same way (`Megacity.build` with its `art`, its
   mesh building breathing every few dozen boxes). A crowd anything spawns
-  under the lane does the same. People's body files load on a thread when
+  under the lane does the same. While spreading, the end-of-frame dressing
+  of bodies, shop displays and other pieces (`Look._dress_when_ready`)
+  also waits for a frame with room left in its slice (the Concourse's
+  displays, all dressed on its first frame, were 170 ms). People's body files load on a thread when
   the game starts (`Look.warm_people`), so the first body dressed never
   loads them in its frame (it was the longest frame of an arrival in the
   Concourse and Frostline). A map that collects many collision shapes in
@@ -256,7 +261,11 @@ date in the same PR.
   cost the build a long frame.
   `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
   safe zone with its people, and the frame after the build
-  (`*_first_frame`); `--world <id>` measures one.
+  (`*_first_frame`); `--world <id>` measures one. `--trip-only`
+  (`tests/visual/trip.gd`) times the real trip out of the base to the
+  Concourse through a server of your own, every frame from the door until
+  the lane is gone, and for each long frame what it went to (the scripts,
+  the drawing, render pipelines compiled).
   Outside a trip the lane is neither drawn nor run. One
   small line at the foot of the view says what a trip slower than
   `travel_quiet` waits for.

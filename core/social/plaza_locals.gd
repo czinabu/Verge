@@ -91,6 +91,9 @@ var offered_job := ""
 var _thin_wait := 0.0
 ## For tests: a clock to use instead of the wall clock (< 0 for the wall).
 var clock_override := -1.0
+## Built a slice at a time (`Look.spread_dressing`), the crowd is held still
+## until it is all there, then woken this many bodies a frame.
+var wake_per_frame := 6
 ## The crowd's murmur (`crowd_murmur`): heard once anyone stands within
 ## `murmur_range` (m) of you, louder the more of them there are, up to
 ## `murmur_full` people at `murmur_db.y` (dB) from `murmur_db.x` for one.
@@ -162,6 +165,23 @@ func _populate() -> void:
 		add_child(panel)
 		panel.global_position = marker.global_position + Vector3(0, 2.15, 0)
 		panels[id] = panel
+	if process_mode == Node.PROCESS_MODE_DISABLED:
+		# Woken a few at a time: a body's first pose costs a lot more than
+		# the rest, and the whole crowd woken at once was a second-long frame.
+		for entry: Dictionary in locals:
+			(entry.actor as Node).process_mode = Node.PROCESS_MODE_DISABLED
+		process_mode = Node.PROCESS_MODE_INHERIT
+		var woken := 0
+		for entry: Dictionary in locals:
+			var actor: Variant = entry.actor
+			if not is_instance_valid(art):
+				return
+			if not is_instance_valid(actor):
+				continue
+			(actor as Node).process_mode = Node.PROCESS_MODE_INHERIT
+			woken += 1
+			if woken % wake_per_frame == 0:
+				await get_tree().process_frame
 	process_mode = Node.PROCESS_MODE_INHERIT
 	Look.dressed(art)
 
