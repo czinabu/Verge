@@ -263,10 +263,10 @@ func _pontoon() -> Node3D:
 		_into(rudder, fin)
 		# Foot pads on the pontoons: the rider's, and the pillion's on a step.
 		root.add_child(_box(Vector3(0.12, 0.03, 0.14), Vector3(side * 0.37, b + 0.255, -0.04), trim))
-		root.add_child(_box(Vector3(0.1, 0.09, 0.1), Vector3(side * 0.37, b + 0.28, 0.5), trim))
+		root.add_child(_box(Vector3(0.1, 0.09, 0.1), Vector3(side * 0.37, b + 0.28, 0.76), trim))
 		# Grab rails for the pillion, on posts off the hull.
-		root.add_child(_strut(Vector3(side * 0.23, b + 0.66, 0.5), Vector3(side * 0.23, b + 0.66, 0.86), Vector2(0.035, 0.035), steel))
-		root.add_child(_strut(Vector3(side * 0.23, b + 0.66, 0.86), Vector3(side * 0.2, b + 0.56, 0.98), Vector2(0.035, 0.035), steel))
+		root.add_child(_strut(Vector3(side * 0.25, b + 0.67, 0.6), Vector3(side * 0.25, b + 0.67, 0.9), Vector2(0.035, 0.035), steel))
+		root.add_child(_strut(Vector3(side * 0.25, b + 0.67, 0.9), Vector3(side * 0.2, b + 0.54, 1.02), Vector2(0.035, 0.035), steel))
 		# A lit seam down the hull's flank.
 		root.add_child(_strut(Vector3(side * 0.203, b + 0.36, -1.15), Vector3(side * 0.203, b + 0.32, 0.4), Vector2(0.006, 0.022), seam))
 	# The arms that carry the pontoons: two swept plates under the hull.
@@ -283,8 +283,8 @@ func _pontoon() -> Node3D:
 	_paneled(root, hull, 0.4, 0.0, paint, [-0.76, -0.12, 0.52], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.32, "x", trim))  # rider's seat
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.58), Vector2(0.6, b + 0.66), Vector2(0.94, b + 0.66),
-			Vector2(1.0, b + 0.6)], 0.02), 0.3, "x", trim))  # pillion seat
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.58), Vector2(0.63, b + 0.72), Vector2(1.08, b + 0.72),
+			Vector2(1.16, b + 0.53)], 0.02), 0.3, "x", trim))  # pillion seat
 	# The tail's thruster, and the nose's lamp under a dark visor line.
 	var exhaust := _box(Vector3(0.24, 0.1, 0.02), Vector3(0, b + 0.4, 1.29), energy)
 	exhaust.name = "Exhaust"
@@ -586,14 +586,14 @@ func _ducted() -> Node3D:
 	_paneled(root, hull, 0.34, 0.0, paint, [-0.7, -0.1, 0.5], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.32, "x", trim))
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.58), Vector2(0.6, b + 0.66), Vector2(0.94, b + 0.66),
-			Vector2(1.0, b + 0.6)], 0.02), 0.3, "x", trim))
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.58), Vector2(0.63, b + 0.72), Vector2(1.08, b + 0.72),
+			Vector2(1.16, b + 0.53)], 0.02), 0.3, "x", trim))
 	for side: float in [-1.0, 1.0]:
 		# Outrigger footboards from the hull, and the pillion's steps.
 		root.add_child(_strut(Vector3(side * 0.16, b + 0.28, -0.04), Vector3(side * 0.42, b + 0.27, -0.04), Vector2(0.05, 0.06), trim))
 		root.add_child(_box(Vector3(0.16, 0.03, 0.2), Vector3(side * 0.37, b + 0.28, -0.04), paint))
-		root.add_child(_box(Vector3(0.12, 0.08, 0.12), Vector3(side * 0.36, b + 0.32, 0.5), trim))
-		root.add_child(_strut(Vector3(side * 0.16, b + 0.3, 0.5), Vector3(side * 0.36, b + 0.32, 0.5), Vector2(0.04, 0.05), trim))
+		root.add_child(_box(Vector3(0.12, 0.08, 0.12), Vector3(side * 0.36, b + 0.32, 0.76), trim))
+		root.add_child(_strut(Vector3(side * 0.16, b + 0.3, 0.76), Vector3(side * 0.36, b + 0.32, 0.76), Vector2(0.04, 0.05), trim))
 		# Canards at the nose.
 		var canard := _extrude(PackedVector2Array([Vector2(0.0, -1.0), Vector2(0.3, -0.86), Vector2(0.3, -0.74), Vector2(0.0, -0.7)]), 0.03, "y", paint)
 		canard.position = Vector3(0, b + 0.42, 0)
@@ -601,8 +601,8 @@ func _ducted() -> Node3D:
 		root.add_child(canard)
 		root.add_child(_strut(Vector3(side * 0.172, b + 0.36, -1.1), Vector3(side * 0.172, b + 0.33, 0.4), Vector2(0.006, 0.022), seam))
 	# One tall rudder over the rear fan.
-	var rudder := _pivot(root, "Fin0", Vector3(0, b + 0.6, 1.0), Vector3.UP, -0.5)
-	_into(rudder, _extrude(RoundedPath.of([Vector2(0.95, b + 0.58), Vector2(1.18, b + 1.02), Vector2(1.32, b + 1.02), Vector2(1.3, b + 0.5)], 0.02), 0.03, "x", paint))
+	var rudder := _pivot(root, "Fin0", Vector3(0, b + 0.5, 1.2), Vector3.UP, -0.5)
+	_into(rudder, _extrude(RoundedPath.of([Vector2(1.17, b + 0.52), Vector2(1.3, b + 0.9), Vector2(1.4, b + 0.9), Vector2(1.36, b + 0.4)], 0.02), 0.03, "x", paint))
 	var exhaust := _box(Vector3(0.22, 0.08, 0.02), Vector3(0, b + 0.38, 1.33), energy)
 	exhaust.name = "Exhaust"
 	root.add_child(exhaust)
@@ -690,7 +690,7 @@ func _manta() -> Node3D:
 		blade.position.x = side * 0.88
 		_into(fin, blade)
 		root.add_child(_box(Vector3(0.14, 0.04, 0.22), Vector3(side * 0.37, b + 0.25, -0.04), trim))
-		root.add_child(_box(Vector3(0.12, 0.1, 0.12), Vector3(side * 0.36, b + 0.29, 0.5), trim))
+		root.add_child(_box(Vector3(0.12, 0.1, 0.12), Vector3(side * 0.36, b + 0.29, 0.76), trim))
 		var slot := _box(Vector3(0.14, 0.05, 0.02), Vector3(side * 0.24, b + 0.2, 1.23), energy)
 		slot.name = "Exhaust%d" % root.get_child_count()
 		root.add_child(slot)
@@ -701,8 +701,8 @@ func _manta() -> Node3D:
 	_paneled(root, spine, 0.3, 0.0, paint, [-0.62, -0.1, 0.52], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.3, "x", trim))
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.6), Vector2(0.6, b + 0.68), Vector2(0.94, b + 0.68),
-			Vector2(1.0, b + 0.62)], 0.02), 0.28, "x", trim))
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.6), Vector2(0.63, b + 0.72), Vector2(1.08, b + 0.72),
+			Vector2(1.14, b + 0.56)], 0.02), 0.28, "x", trim))
 	root.add_child(_box(Vector3(0.3, 0.025, 0.03), Vector3(0, b + 0.24, -1.28), lamp))
 	var screen := _strut(Vector3(0, b + 0.58, -0.62), Vector3(0, b + 0.82, -0.5), Vector2(0.3, 0.012), glass)
 	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -729,8 +729,8 @@ func _lancer() -> Node3D:
 	_paneled(root, hull, 0.3, 0.0, paint, [-0.9, -0.1, 0.52], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.3, "x", trim))
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.6), Vector2(0.6, b + 0.68), Vector2(0.92, b + 0.68),
-			Vector2(0.97, b + 0.62)], 0.02), 0.28, "x", trim))
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.6), Vector2(0.63, b + 0.72), Vector2(1.06, b + 0.72),
+			Vector2(1.13, b + 0.54)], 0.02), 0.28, "x", trim))
 	# The nose pod: a ducted lift ring slung under the hull on a pylon.
 	root.add_child(_strut(Vector3(0, b + 0.3, -1.0), Vector3(0, b + 0.16, -0.95), Vector2(0.08, 0.2), trim))
 	root.add_child(_cyl(0.26, 0.26, 0.14, Vector3(0, b + 0.1, -0.95), paint, Vector3.ZERO, 24))
