@@ -27,7 +27,7 @@ static func _watch_line(t: Node) -> void:
 	var slot := Hud.contract_slot(jobs, {"kills:tide": 5})
 	t.check(str(slot.detail).contains("2/6") and not str(slot.detail).contains("+"),
 			"and the tally adds nothing to it on the watch")
-	var view := NetSession.contract_view(p)
+	var view := Raid.contract_view(p)
 	t.check(int(view.have) == 2 and not view.has("scrip"), "the owner is told the job, not the rewards")
 	p.free()
 
@@ -120,7 +120,7 @@ static func _contracts(t: Node) -> void:
 	raid._tick_officers(0.1)
 	t.check((me.field_job.near as Vector3).distance_to(officer.global_position) < 0.1 and float(me.field_job.ring) < 10.0,
 			"close in and the ring closes on the officer")
-	t.check(NetSession.contract_view(me).has("near"), "the owner is told where to look")
+	t.check(Raid.contract_view(me).has("near"), "the owner is told where to look")
 	# Someone else takes the officer down: the hunt moves to a new one.
 	officer.health.apply_damage(DamageInfo.make(99999.0, null, "bullet"))
 	raid._officer_in = 0.0

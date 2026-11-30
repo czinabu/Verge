@@ -6130,6 +6130,21 @@ func post_prompt(post: Node3D, actor: Actor) -> String:
 	return "%s · %d/%d" % [job.get("title", ""), int(job.get("have", 0)), int(job.get("goal", 1))]
 
 
+## What a contractor's owner is told of their army job (`Actor.field_job`):
+## enough for the watch and a recruiter's prompt, nothing of the rewards.
+static func contract_view(actor: Actor) -> Dictionary:
+	var job := actor.field_job
+	if job.is_empty():
+		return {}
+	var view := {"title": str(job.get("title", "")), "stat": str(job.get("stat", "")),
+			"have": int(job.get("have", 0)), "goal": int(job.get("goal", 1))}
+	# An officer hunt's ring: rough until the hunter is close (`Raid._place_hunt`).
+	if job.get("near") is Vector3:
+		view["near"] = (job.near as Vector3).snapped(Vector3.ONE * 0.5)
+		view["ring"] = float(job.get("ring", 0.0))
+	return view
+
+
 ## A player used an army's post (authority only): sign on, take a job, or
 ## hand in what the job asks for.
 func use_post(actor: Actor, army: String) -> void:
