@@ -1955,7 +1955,9 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	var arriving := mode == Mode.SERVER or _player_count > 0
 	if mode == Mode.SOLO and player != null:
 		_remove_actor(player)
-	if arriving and not spawns.is_empty():
+	if arriving and not spawns.is_empty() and world.safe_zone:
+		marker = _free_spawn(spawns)
+	elif arriving and not spawns.is_empty():
 		marker = _safest_spawn(spawns, state)
 	else:
 		marker = rng.randi() % maxi(spawns.size(), 1)
@@ -2064,6 +2066,22 @@ static func arrival_point(doorway: Node3D) -> Vector3:
 	var inward := Vector3(-at.x, 0.0, -at.z)
 	inward = inward.normalized() if inward.length() > 0.01 else Vector3.BACK
 	return at + inward * (float(doorway.get_meta("radius", 2.0)) + 2.0)
+
+
+## In a safe zone nobody needs to land far from anyone: the first point,
+## in the map's order, that nobody stands on, so people arrive beside each
+## other round the arrival well rather than across it.
+func _free_spawn(spawns: Array[Node3D]) -> int:
+	var others := active_players()
+	for i in spawns.size():
+		var taken := false
+		for other in others:
+			if not other.is_dead and spawns[i].global_position.distance_to(other.global_position) < 1.5:
+				taken = true
+				break
+		if not taken:
+			return i
+	return rng.randi() % spawns.size()
 
 
 ## The spawn point farthest from everyone already in the raid, so nobody

@@ -230,16 +230,43 @@ var ahead_retry := 30.0
 ## arrival, how long the lane's jump builds before the new place shows, and
 ## how long it then takes to clear onto it.
 var travel_quiet := 1.2
-var arrival_hold := 0.5
+var arrival_hold := 0.3
 var arrival_fade := 0.5
 ## A trip loaded here in the game itself (solo, or home to your own base)
-## takes no time at all; the lane still runs this long so it reads as a trip.
-var quick_trip := 0.7
+## takes no time at all; the lane runs only this long, the walk through the
+## portal being the trip (Caleb: "the portal is only as long as it takes
+## to load the world").
+var quick_trip := 0.2
 ## On arrival the lane runs on while the new place's decoration is still
 ## being built a slice at a time under it (`Look.spread_dressing`), so the
 ## world stands without a long frame; past this many seconds it clears
-## anyway and what is left is built at once.
+## anyway and what is left goes on being built a slice a frame in view.
 var dress_wait := 6.0
+## Walking into a portal, how long its way in (`PortalVeil.IN`) takes to open
+## and bring the lane up to fill the view before the trip starts; arriving,
+## how long the way out (`PortalVeil.OUT`) takes to open the world through
+## the lane. Both play in the world, against whichever camera draws.
+var plunge_time := 0.45
+## How long the walk through a portal's surface takes (`PortalVeil.THROUGH`).
+var through_time := 0.6
+var emerge_time := 0.7
+## The portal's way in or out playing now, or null.
+var _veil: Node3D = null
+## The on-foot view (first or third person) last used, kept across places
+## and lives, so a third-person trip comes out behind your body.
+var _view_mode := PlayerController.ViewMode.FIRST
+## Whether a server of your own starts in the background while you are in
+## your base (`_warm_server`), how long one takes to start, and the one
+## running: its plaza's port, the world it runs ("" every world) and when
+## it was started.
+var warm_server := true
+## The world a server started ahead runs ("" every world, what the door asks).
+var warm_world := ""
+var server_boot := 20.0
+var _server_port := -1
+var _server_for := ""
+var _server_started := 0
+var _warm_check := 0.0
 var _dress_waited := 0.0
 var _trip_work := Callable()
 ## The start screen's flare until your view stands (`_lift_opening`).
@@ -397,8 +424,14 @@ func _ready() -> void:
 ## Between places the hub's travel screen fills the window; anywhere else it
 ## is only ever seen on a station's screen.
 func _process(delta: float) -> void:
+	if controller != null and is_instance_valid(controller):
+		_view_mode = controller.view_mode
 	if controller != null and is_instance_valid(controller) and phone != null:
 		controller.mirror_focus = 1.0 if phone.mirror_on_face() else 0.0
+	_warm_check -= delta
+	if _warm_check <= 0.0:
+		_warm_check = 1.0
+		_warm_server()
 	if _server_pid > 0:
 		_beat_left -= delta
 		if _beat_left <= 0.0:
@@ -454,33 +487,37 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		_cover.color.a = 1.0
 		_lane.cruise()
 		_aim_lane()
-		var window := get_viewport().get_visible_rect().size
-		if window.y > 0.0:
-			# Drawn at most at 1280 wide: a lane of glowing lines needs no more.
-			var scale := minf(1.0, 1280.0 / window.x)
-			_lane_view.size = Vector2i(maxi(int(window.x * scale), 64), maxi(int(window.y * scale), 36))
+		_size_lane_view()
 	elif travelling:
 		_cover.color.a = 1.0
 	elif _travelling:
 		_cover.color.a = 1.0
 		_arrive_time = 0.0
 		_lane.jump()
-		Look.spread_dressing = false
 	elif _cover.color.a > 0.0:
 		# A long frame (the new place's last pieces being built) must not
 		# skip the arrival: it plays out over frames that are drawn.
 		var step := minf(delta, 1.0 / 30.0)
 		_arrive_time += step
 		if _arrive_time > arrival_hold:
-			_cover.color.a = move_toward(_cover.color.a, 0.0, step / maxf(arrival_fade, 0.01))
+			if not _emerge():
+				_cover.color.a = move_toward(_cover.color.a, 0.0, step / maxf(arrival_fade, 0.01))
 	_travelling = travelling
-	# Out of the lane nothing of it is drawn or run.
+	# Spreading ends with the decoration, not with the lane: a place still
+	# being dressed when `dress_wait` runs out goes on a slice a frame in
+	# view, instead of building what is left in one long frame (a playtest's
+	# 562 ms Concourse frame on a slower computer).
+	if not travelling and Look.spread_dressing and not Look.is_dressing():
+		Look.spread_dressing = false
+	# Out of the lane nothing of it is drawn or run (a portal's way in or out
+	# draws it too, out in the world).
+	var veiled := _veil != null and is_instance_valid(_veil)
 	var showing := _cover.color.a > 0.0
-	if not showing and _cover.visible:
+	if not showing and not veiled and (_cover.visible or _lane.process_mode != Node.PROCESS_MODE_DISABLED):
 		_lane.hush()
 	_cover.visible = showing
-	_lane.process_mode = Node.PROCESS_MODE_INHERIT if showing else Node.PROCESS_MODE_DISABLED
-	_lane_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if showing else SubViewport.UPDATE_DISABLED
+	_lane.process_mode = Node.PROCESS_MODE_INHERIT if showing or veiled else Node.PROCESS_MODE_DISABLED
+	_lane_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if showing or veiled else SubViewport.UPDATE_DISABLED
 	_travel_time += delta
 	_travel_text.visible = travelling and _travel_time > travel_quiet
 	if mat != null and showing:
@@ -488,6 +525,100 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		# the flare rises with it to swallow the view.
 		var flare := 0.9 * exp(-_travel_time * 5.0) if travelling else pow(clampf(_arrive_time / maxf(arrival_hold, 0.01), 0.0, 1.0), 2.0)
 		mat.set_shader_parameter("flare", flare)
+
+
+## Walking into a portal at `at` (a portal `size` metres across) to `to`
+## (null for home): its way in plays out in the world (`PortalVeil.IN`),
+## the lane opening in the portal and coming up to fill the view, and on the
+## frame it fills it the view between places takes over and `go` starts the
+## trip. Given the portal's `surface` (a sheet it shows its light on), you
+## go through that instead (`PortalVeil.THROUGH`): it turns into the lane
+## and the camera is carried through it, the view between places taking
+## over as the camera reaches it. Without a camera or art (headless) `go`
+## runs at once. A second step in while one plays is ignored.
+func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: MeshInstance3D = null) -> void:
+	if _veil != null and is_instance_valid(_veil):
+		if _veil.mode != Look.PortalVeil.OUT:
+			return
+		_veil.queue_free()
+		_veil = null
+	var camera := get_viewport().get_camera_3d()
+	var place: Node = raid if raid != null else base
+	if camera == null or _cover == null or place == null or not Look.enabled:
+		go.call()
+		return
+	_travel_to = to
+	_lane.cruise()
+	_aim_lane()
+	_size_lane_view()
+	var type: PlanetType = to.planet_type() if to != null else null
+	var light := Look.GateLook.world_light(type)
+	var veil: Node3D = null
+	if surface != null and is_instance_valid(surface):
+		veil = Look.portal_through(place, surface, _lane_view.get_texture(), light, through_time)
+		if veil != null:
+			var me: Actor = base.player if base != null else (raid.player if raid != null else null)
+			veil.set("carry_body", me if me != null and is_instance_valid(me) else null)
+	if veil == null:
+		veil = Look.portal_veil(place, Look.PortalVeil.IN, at, size, _lane_view.get_texture(), light, plunge_time)
+	if veil == null:
+		go.call()
+		return
+	_veil = veil
+	veil.finished.connect(_plunged.bind(veil, go), CONNECT_ONE_SHOT)
+
+
+## The way in has filled the view: the view between places is up on this
+## same frame, showing the same picture, and the trip goes.
+func _plunged(veil: Node3D, go: Callable) -> void:
+	if is_instance_valid(veil):
+		veil.queue_free()
+	if _veil == veil:
+		_veil = null
+	_cover.color.a = 1.0
+	_cover.visible = true
+	(_cover.material as ShaderMaterial).set_shader_parameter("flare", 0.9)
+	go.call()
+
+
+## Arriving, once the lane has flared: the way out of the lane plays out in
+## the new place (`PortalVeil.OUT`), the world opening through a hole ahead
+## of you as you come through, instead of the view between places fading.
+## False (and it fades) without a camera or art.
+func _emerge() -> bool:
+	if _veil != null and is_instance_valid(_veil):
+		return _veil.mode == Look.PortalVeil.OUT
+	var camera := get_viewport().get_camera_3d()
+	var place: Node = raid if raid != null else base
+	if camera == null or place == null or not Look.enabled or not camera.is_inside_tree():
+		return false
+	# The lane you come out of is the one to where you are, whatever the
+	# trip was last aimed at on the way (a reconnect asks for no place).
+	if raid != null and raid.world != _travel_to:
+		_travel_to = raid.world
+		_aim_lane()
+	var type: PlanetType = _travel_to.planet_type() if _travel_to != null else null
+	var ahead := camera.global_position - camera.global_basis.z * 4.0
+	var veil := Look.portal_veil(place, Look.PortalVeil.OUT, ahead, 2.0, _lane_view.get_texture(),
+			Look.GateLook.world_light(type), emerge_time)
+	if veil == null:
+		return false
+	_veil = veil
+	veil.finished.connect(func() -> void:
+		if _veil == veil:
+			_veil = null
+		veil.queue_free(), CONNECT_ONE_SHOT)
+	_cover.color.a = 0.0
+	return true
+
+
+## The lane's viewport at the window's shape, drawn at most 1280 wide: a
+## lane of glowing lines needs no more.
+func _size_lane_view() -> void:
+	var window := get_viewport().get_visible_rect().size
+	if window.y > 0.0:
+		var scale := minf(1.0, 1280.0 / window.x)
+		_lane_view.size = Vector2i(maxi(int(window.x * scale), 64), maxi(int(window.y * scale), 36))
 
 
 ## True while a trip has reached its place but the place's decoration is
@@ -504,6 +635,8 @@ func _still_dressing(delta: float) -> bool:
 func passage_open() -> float:
 	if _cover == null or _travelling:
 		return 0.0
+	if _veil != null and is_instance_valid(_veil) and _veil.mode == Look.PortalVeil.OUT:
+		return _veil.progress
 	return 1.0 - _cover.color.a
 
 
@@ -656,7 +789,7 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 func _attach_base_view() -> void:
 	if base == null:
 		return
-	var view_third := false
+	var view_third := _view_mode == PlayerController.ViewMode.THIRD
 	if controller != null and is_instance_valid(controller):
 		view_third = controller.is_third_person()
 		controller.get_parent().remove_child(controller)
@@ -683,8 +816,7 @@ func _attach_base_view() -> void:
 	if base.wall_mirror != null:
 		base.wall_mirror.setup(controller.actor, controller.camera)
 	# The view is the player's choice: a change of gear keeps it.
-	if view_third != controller.is_third_person():
-		controller.toggle_view()
+	controller.view_mode = PlayerController.ViewMode.THIRD if view_third else PlayerController.ViewMode.FIRST
 
 
 ## Closes the base, whatever comes next.
@@ -717,8 +849,14 @@ func _update_door() -> void:
 
 ## The door: home from a visit, out of a server's lobby, or out into the
 ## plaza from your own base.
-func _on_base_door() -> void:
+func _on_base_door(through := false) -> void:
 	if base == null:
+		return
+	if not through:
+		# Its way in plays out first, through the door's portal (`_plunge`).
+		var door: Node3D = base.door
+		var at := door.global_position if door != null else base.global_position
+		_plunge(at, 1.3, null if base.read_only else Worlds.social_world(), _on_base_door.bind(true), base.door_surface())
 		return
 	if base.read_only:
 		_lane_trip("Going home...", null, go_home)
@@ -770,10 +908,10 @@ func _go_online_from_phone(address: String) -> void:
 	phone.close()
 	_arrive_from = "home"
 	if address == "":
-		_show_travel("Starting a server...")
+		_show_travel("Starting a server...", Worlds.social_world())
 		host_and_join()
 	else:
-		_show_travel("Connecting to %s..." % address)
+		_show_travel("Connecting to %s..." % address, Worlds.social_world())
 		join_online(address)
 	if net == null and raid == null:
 		# It never got going (no server could start): back to the base,
@@ -1182,6 +1320,8 @@ func _attach_player_view() -> void:
 		# Solo: every new life wears the chosen look. Online the server sends it.
 		Look.set_appearance(raid.player, _my_look())
 	controller = PlayerController.new()
+	# The view you had (first or third person) goes with you to each place.
+	controller.view_mode = _view_mode
 	controller.phone_out = phone != null and phone.held()
 	controller.setup(raid.player)
 	if phone != null:
@@ -2337,6 +2477,10 @@ func _run_dedicated_server(args: PackedStringArray) -> void:
 		# the shared accounts are never fed from a local save.
 		if data is Dictionary and not net.stash.is_remote():
 			net.stash.host_profile = data
+	if handed != "" and not net.stash.is_remote():
+		# Handed again before every join (`_hand_over_profile`), so a server
+		# started ahead takes the profile as it is when you head out.
+		net.stash.host_profile_file = handed
 	if dev_host and not net.stash.is_remote() and not net.stash.host_profile.is_empty():  # DEV MODE
 		net.stash.dev_host = true
 		print("Server: dev mode for the host (accounts in %s)" % accounts)
@@ -2616,11 +2760,30 @@ func host_and_join(world_id := "") -> void:
 	_door_fallback = false
 	_remember_address = ""
 	_host_restarts_left = HOST_RESTARTS
+	if _server_pid > 0 and _server_for == world_id and OS.is_process_running(_server_pid):
+		# Started ahead in the background (`_warm_server`), or still up from
+		# the last trip: no waiting for it to start (Caleb's pick).
+		_join_local_server()
+		return
 	_start_local_server(world_id)
 
 
-## Starts the server for `host_and_join` (again, on a retry) and joins it.
-func _start_local_server(world_id: String) -> void:
+## Starts a server of your own in the background while you are in your base
+## (Caleb: trips out took 14 s starting it each time), so heading out only
+## joins it. Not in a visited base, a lobby, a game that heads out to a
+## remembered server, or headless (tests start their own).
+func _warm_server() -> void:
+	if not warm_server or _server_pid > 0 and OS.is_process_running(_server_pid):
+		return
+	if base == null or base.read_only or raid != null or net != null or hub.in_lobby() \
+			or Profile.home_server != "" or DisplayServer.get_name() == "headless":
+		return
+	_start_local_server(warm_world, false)
+
+
+## Starts the server for `host_and_join` (again, on a retry) and, unless
+## `join` is false (started ahead, `_warm_server`), joins it.
+func _start_local_server(world_id: String, join := true) -> void:
 	_host_world = world_id
 	_stop_local_server()
 	# A server an earlier game left running (stopped from the editor, or a
@@ -2639,23 +2802,43 @@ func _start_local_server(world_id: String) -> void:
 		args.append_array(["--world", world_id])
 	if DevMode.active():  # DEV MODE: your account gets everything on your own server
 		args.append("--dev-host")
+	_hand_over_profile()
+	args.append_array(["--host-profile", ProjectSettings.globalize_path(HOST_PROFILE)])
+	_server_pid = OS.create_process(OS.get_executable_path(), args)
+	if _server_pid <= 0:
+		if join:
+			hub.set_online_status("Could not start a server on this computer.")
+		return
+	_server_port = port
+	_server_for = world_id
+	_server_started = Time.get_ticks_msec()
+	if join:
+		_join_local_server()
+
+
+## Joins the server of your own started for this game, handing it your
+## profile as it is now.
+func _join_local_server() -> void:
+	_hand_over_profile()
+	# Still starting (up to `server_boot` seconds): the line says so.
+	var booting := Time.get_ticks_msec() - _server_started < int(server_boot * 1000.0)
+	hub.set_online_status("Starting a server..." if booting else "Heading out...")
+	_join_deadline = Time.get_ticks_msec() + int(HOST_JOIN_DEADLINE * 1000.0)
+	_begin_join("127.0.0.1", _server_port, HOST_JOIN_ATTEMPTS)
+
+
+## On your own server you are the player you are at home: it takes on your
+## profile (loadout, stash, scrip...) each time you sign in, and hands it
+## back as you play. Written fresh before every join, so a server started
+## ahead (`_warm_server`) never takes an old copy.
+func _hand_over_profile() -> void:
 	# The save this server's snapshots may go back into (see `_keep_profile_in_step`).
 	_hosted_save = Profile.save_path
-	# On your own server you are the player you are at home: it takes on your
-	# profile (loadout, stash, scrip...), and hands it back as you play.
 	Profile.get_online_secret()
 	var handoff := FileAccess.open(HOST_PROFILE, FileAccess.WRITE)
 	if handoff != null:
 		handoff.store_string(JSON.stringify(Profile.to_dict()))
 		handoff.close()
-		args.append_array(["--host-profile", ProjectSettings.globalize_path(HOST_PROFILE)])
-	_server_pid = OS.create_process(OS.get_executable_path(), args)
-	if _server_pid <= 0:
-		hub.set_online_status("Could not start a server on this computer.")
-		return
-	hub.set_online_status("Starting a server...")
-	_join_deadline = Time.get_ticks_msec() + int(HOST_JOIN_DEADLINE * 1000.0)
-	_begin_join("127.0.0.1", port, HOST_JOIN_ATTEMPTS)
 
 
 ## The ports a server of your own listens on from `port`: the plaza, every
@@ -3065,16 +3248,34 @@ func _on_online_joined(p_raid: Raid) -> void:
 
 
 ## A player in the plaza stepped into a portal and asked to go.
-func use_portal(destination: String) -> void:
+func use_portal(destination: String, through := false) -> void:
 	if net == null or raid == null or not raid.world.safe_zone:
+		return
+	if not through and (destination.begins_with("world:") or destination in ["home", "leave"]):
+		var world := Worlds.get_world(destination.trim_prefix("world:")) if destination.begins_with("world:") else null
+		if destination.begins_with("world:"):
+			# Refused: said so, with no way in played.
+			if world == null or _route(destination.trim_prefix("world:")).is_empty():
+				plaza_view.show_notice("That world is not running on this server.")
+				return
+			if _tour_refuses(world):
+				return
+		if destination == "home" and _home_route().is_empty():
+			return
+		# A trip: its way in plays out first, through the portal you stepped
+		# into (`_plunge`).
+		var gate := PlazaViewScript.portal_at(raid, raid.player.global_position) \
+				if raid.player != null and is_instance_valid(raid.player) else null
+		var at := gate.global_position + Vector3(0, 1.6, 0) if gate != null else \
+				(raid.player.global_position + Vector3(0, 1.6, 0) if raid.player != null and is_instance_valid(raid.player) else Vector3.ZERO)
+		var sheet := gate.get_node_or_null("Glimpse") as MeshInstance3D if gate != null else null
+		_plunge(at, 1.6, world, use_portal.bind(destination, true), sheet)
 		return
 	if destination.begins_with("world:"):
 		var world := Worlds.get_world(destination.trim_prefix("world:"))
 		var way := _route(destination.trim_prefix("world:"))
 		if world == null or way.is_empty():
 			plaza_view.show_notice("That world is not running on this server.")
-			return
-		if _tour_refuses(world):
 			return
 		_leave_raid()
 		_show_travel("Travelling to %s..." % world.display_name, world)
@@ -3433,6 +3634,9 @@ func _on_online_disconnected() -> void:
 	var was_safe := raid != null and raid.world.safe_zone
 	var at_stake := raid != null and not was_safe and not in_arena
 	var replaced := net != null and net.replaced
+	# Back to the same place: the lane keeps pointing at it (unaimed, it
+	# showed every world's name on the way to the Concourse).
+	var back_to: WorldDef = raid.world if raid != null else _travel_to
 	_leave_raid()
 	_reconnect_note = ("Lost the connection to the server." if not at_stake
 			else "Lost the connection to the server. Your body stays in the world for a moment. "
@@ -3444,7 +3648,7 @@ func _on_online_disconnected() -> void:
 		return
 	_reconnect_body = at_stake
 	_reconnect_until = Time.get_ticks_msec() + int(reconnect_window * 1000.0)
-	_show_travel("Connection lost. Reconnecting...")
+	_show_travel("Connection lost. Reconnecting...", back_to)
 	_begin_join(_join_address, _join_port, 1)
 
 
@@ -3642,6 +3846,8 @@ func _stop_local_server() -> void:
 	if _server_pid > 0:
 		OS.kill(_server_pid)
 		_server_pid = -1
+	_server_port = -1
+	_server_for = ""
 
 
 static func _arg(args: PackedStringArray, flag: String, fallback: String) -> String:
