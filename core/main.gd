@@ -245,6 +245,8 @@ var dress_wait := 6.0
 ## how long the way out (`PortalVeil.OUT`) takes to open the world through
 ## the lane. Both play in the world, against whichever camera draws.
 var plunge_time := 0.45
+## How long the walk through a portal's surface takes (`PortalVeil.THROUGH`).
+var through_time := 0.6
 var emerge_time := 0.7
 ## The portal's way in or out playing now, or null.
 var _veil: Node3D = null
@@ -506,11 +508,14 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 ## (null for home): its way in plays out in the world (`PortalVeil.IN`),
 ## the lane opening in the portal and coming up to fill the view, and on the
 ## frame it fills it the view between places takes over and `go` starts the
-## trip. Without a camera or art (headless) `go` runs at once. A second
-## step in while one plays is ignored.
-func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable) -> void:
+## trip. Given the portal's `surface` (a sheet it shows its light on), you
+## go through that instead (`PortalVeil.THROUGH`): it turns into the lane
+## and the camera is carried through it, the view between places taking
+## over as the camera reaches it. Without a camera or art (headless) `go`
+## runs at once. A second step in while one plays is ignored.
+func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: MeshInstance3D = null) -> void:
 	if _veil != null and is_instance_valid(_veil):
-		if _veil.mode == Look.PortalVeil.IN:
+		if _veil.mode != Look.PortalVeil.OUT:
 			return
 		_veil.queue_free()
 		_veil = null
@@ -524,8 +529,12 @@ func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable) -> void:
 	_aim_lane()
 	_size_lane_view()
 	var type: PlanetType = to.planet_type() if to != null else null
-	var veil := Look.portal_veil(place, Look.PortalVeil.IN, at, size, _lane_view.get_texture(),
-			Look.GateLook.world_light(type), plunge_time)
+	var light := Look.GateLook.world_light(type)
+	var veil: Node3D = null
+	if surface != null and is_instance_valid(surface):
+		veil = Look.portal_through(place, surface, _lane_view.get_texture(), light, through_time)
+	if veil == null:
+		veil = Look.portal_veil(place, Look.PortalVeil.IN, at, size, _lane_view.get_texture(), light, plunge_time)
 	if veil == null:
 		go.call()
 		return
@@ -817,7 +826,7 @@ func _on_base_door(through := false) -> void:
 		# Its way in plays out first, through the door's portal (`_plunge`).
 		var door: Node3D = base.door
 		var at := door.global_position if door != null else base.global_position
-		_plunge(at, 1.3, null if base.read_only else Worlds.social_world(), _on_base_door.bind(true))
+		_plunge(at, 1.3, null if base.read_only else Worlds.social_world(), _on_base_door.bind(true), base.door_surface())
 		return
 	if base.read_only:
 		_lane_trip("Going home...", null, go_home)
@@ -3184,7 +3193,8 @@ func use_portal(destination: String, through := false) -> void:
 				if raid.player != null and is_instance_valid(raid.player) else null
 		var at := gate.global_position + Vector3(0, 1.6, 0) if gate != null else \
 				(raid.player.global_position + Vector3(0, 1.6, 0) if raid.player != null and is_instance_valid(raid.player) else Vector3.ZERO)
-		_plunge(at, 1.6, world, use_portal.bind(destination, true))
+		var sheet := gate.get_node_or_null("Glimpse") as MeshInstance3D if gate != null else null
+		_plunge(at, 1.6, world, use_portal.bind(destination, true), sheet)
 		return
 	if destination.begins_with("world:"):
 		var world := Worlds.get_world(destination.trim_prefix("world:"))

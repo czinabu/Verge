@@ -85,3 +85,58 @@ static func run(t: Node) -> void:
 	t.check(Look.portal_veil(t, PortalVeil.IN, portal, 1.4, lane, Color.WHITE, 0.3) == null or Look.enabled,
 			"with no art, no way in is played and the trip goes at once")
 	await t.frames(2)
+	await _through(t, lane)
+
+
+## Walking through a portal's surface (`PortalVeil.THROUGH`, Caleb: "it
+## doesnt feel like im actually walking through the portal"): the surface
+## turns into the lane and the camera is carried through it, square on, the
+## hand-over coming as the camera reaches it.
+static func _through(t: Node, lane: Texture2D) -> void:
+	var camera := Camera3D.new()
+	camera.fov = 75.0
+	t.add_child(camera)
+	camera.make_current()
+	# Standing off to one side of the door, looking past it.
+	camera.global_transform = Transform3D(Basis.from_euler(Vector3(0, 0.6, 0)), Vector3(1.0, 1.6, 2.5))
+	var door := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.6)
+	door.mesh = quad
+	door.set_meta("oval", true)
+	t.add_child(door)
+	door.global_position = Vector3(0, 1.3, 0)
+	var veil: Node3D = PortalVeil.new()
+	veil.setup_through(door.global_transform, quad.size, true, lane, Color(1, 0.6, 0.3), 0.4)
+	var ended := [0]
+	var at_end := [Transform3D.IDENTITY]
+	veil.finished.connect(func() -> void:
+		ended[0] += 1
+		at_end[0] = camera.global_transform)
+	t.add_child(veil)
+	await t.frames(2)
+	var sheet: MeshInstance3D = veil.get_node("Sheet")
+	var mat := sheet.material_override as ShaderMaterial
+	t.check(sheet.global_position.distance_to(Vector3(0, 1.3, 0.02)) < 0.01 and bool(mat.get_shader_parameter("oval")),
+			"walking through, the portal's own surface is laid over it on your side")
+	var waited := 0
+	var mix_half := -1.0
+	while ended[0] == 0 and waited < 120:
+		# The game places the view each frame; the way through takes it over.
+		camera.global_transform = Transform3D(Basis.from_euler(Vector3(0, 0.6, 0)), Vector3(1.0, 1.6, 2.5))
+		await t.frames(1)
+		waited += 1
+		if waited == 8:
+			mix_half = float(mat.get_shader_parameter("lane_mix"))
+	t.check(ended[0] == 1, "it plays out and says so (%d frames)" % waited)
+	t.check(mix_half > 0.1, "the surface turns into the lane as you go (%.2f a few frames in)" % mix_half)
+	var view: Transform3D = at_end[0]
+	t.check(view.origin.z > 0.0 and view.origin.z < 0.2 and Vector2(view.origin.x, view.origin.y - 1.3).length() < 0.2,
+			"the camera is carried right up to the surface's middle, still on your side (%.2f m off it)" % view.origin.z)
+	t.check((-view.basis.z).dot(Vector3.FORWARD) > 0.95, "looking straight through it")
+	t.check(float(mat.get_shader_parameter("lane_mix")) >= 1.0, "where the surface is all lane, as the view between places is")
+	await t.frames(3)
+	t.check(ended[0] == 1, "and says so once")
+	veil.queue_free()
+	door.queue_free()
+	camera.queue_free()

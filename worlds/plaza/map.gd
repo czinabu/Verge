@@ -286,21 +286,24 @@ func _ready() -> void:
 	nav_region.name = "Geometry"
 	add_child(nav_region)
 	_build_ground()
-	_build_spire()
-	_build_arrival()
-	_build_towers()
-	_build_gates()
-	_build_market_row()
-	_build_transit()
-	_build_civic_square()
-	_build_residences()
-	_build_arena_gate()
-	_build_rc_yard()
-	_build_gardens()
-	_build_boulevards()
-	_build_talkers()
+	# A client arriving under the lane between worlds builds the rest a
+	# step a frame (`Look.breathe`), the lane held up until it stands
+	# (`Look.building`): built in one go it was the one long frame of the
+	# trip (Caleb's 1.6 s). The deck to stand on is there from the start.
+	var spread := Look.spread_dressing and get_parent() is Raid \
+			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
+	if spread:
+		Look.building(self)
+	for step: Callable in [_build_spire, _build_arrival, _build_towers, _build_gates, _build_market_row,
+			_build_transit, _build_civic_square, _build_residences, _build_arena_gate, _build_rc_yard,
+			_build_gardens, _build_boulevards, _build_talkers]:
+		step.call()
+		if spread and not await Look.breathe(self):
+			return
 	_flush_seams()
 	set_meta("view_far", MEGACITY.VIEW_FAR)
+	if spread:
+		Look.built(self)
 	_dress_view()
 
 

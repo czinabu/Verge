@@ -239,6 +239,14 @@ date in the same PR.
   same decoration either way, and nothing that runs per frame may draw on
   it (Ashfront's far flashes have their own). Nothing solid goes in a
   decoration (Meridian's spectacle is solid, so it is built at once).
+  The Concourse a client builds from the server's word (`Raid.start_client`
+  inside `NetSession._welcome`, one network message) was the trip's one
+  long frame (Caleb's 1.6 s, 3,300 nodes): under the lane its map builds
+  its deck at once and the rest a step a frame (`Look.breathe`), counted
+  as being dressed until it stands (`Look.building`, `Look.built`,
+  `Look.is_building`), and `PlazaView` sets up the crowd and the War Room
+  once it does. A server's copy, and any copy built off the lane, is built
+  at once.
   A safe zone's people count as its decoration: each local is a dressed
   body, so `PlazaLocals._populate` stands them up one at a time, dressing
   each at once (`Look.dress_actor_now`, never the end-of-frame dressing
@@ -280,7 +288,15 @@ date in the same PR.
   and flare as `gate_transit.gdshader`, so the hand-over to the view
   between places (or from it) shows the same picture on the same frame.
   It is placed against whichever camera draws, so first and third person
-  play it alike. Headless, or with no camera, the trip goes at once and the
+  play it alike. A portal with a surface of its own (the base's door,
+  `HomeBase.door_surface`, and each gate's "Glimpse" sheet) is walked
+  through instead (Caleb: "it doesnt feel like im actually walking
+  through the portal"): `PortalVeil.THROUGH` (`Look.portal_through`) lays
+  the same surface over it, turns it into the lane over the first half of
+  `through_time`, and carries the camera, square on, up to its middle
+  (never past it), running after the view is placed each frame
+  (`process_priority`); the view between places takes over the frame the
+  camera reaches it. Headless, or with no camera, the trip goes at once and the
   view fades as before. `--portal-passage-only [--view third]`
   (`tests/visual/portal_passage.gd`) shoots it frame by frame.
   Outside a trip the lane is neither drawn nor run. One

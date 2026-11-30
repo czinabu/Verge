@@ -97,6 +97,38 @@ static func run(t: Node) -> void:
 	Look.spread_dressing = false
 	plaza.queue_free()
 	await t.frames(2)
+
+	# The Concourse arriving over the network (a client's copy, built from
+	# the server's word): under the lane it is built a step a frame, the
+	# lane held up until it stands, the deck to stand on there at once
+	# (Caleb's 1.6 s frame, the whole place built inside one message).
+	var whole := Raid.new()
+	t.add_child(whole)
+	whole.start_client(Worlds.social_world())
+	var portals_whole := whole.map.find_children("*", "", true, false).filter(func(n: Node) -> bool:
+		return n.is_in_group("portal")).size()
+	t.check(not Look.is_building(whole.map) and portals_whole > 0,
+			"off the lane a client's Concourse is built at once (%d portals)" % portals_whole)
+	whole.queue_free()
+	await t.frames(2)
+	Look.spread_dressing = true
+	var stepped := Raid.new()
+	t.add_child(stepped)
+	stepped.start_client(Worlds.social_world())
+	var ground := stepped.map.get_node_or_null("Geometry")
+	t.check(Look.is_building(stepped.map) and Look.is_dressing() and ground != null and ground.get_child_count() > 0,
+			"under the lane it is built a step a frame, counted as the place being dressed, the deck there at once")
+	var frames := 0
+	while Look.is_building(stepped.map) and frames < 100:
+		await t.frames(1)
+		frames += 1
+	var portals := stepped.map.find_children("*", "", true, false).filter(func(n: Node) -> bool:
+		return n.is_in_group("portal")).size()
+	t.check(frames >= 5 and not Look.is_building(stepped.map) and portals == portals_whole,
+			"then it stands, the same place as at once (%d frames, %d portals)" % [frames, portals])
+	Look.spread_dressing = false
+	stepped.queue_free()
+	await t.frames(2)
 	Look.dress_slice_ms = slice
 	Look.spread_dressing = false
 

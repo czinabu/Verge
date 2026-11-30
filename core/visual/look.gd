@@ -698,6 +698,21 @@ func dressed(art: Node3D) -> void:
 		fit_draw_distance(art)
 
 
+## A place built a step a frame (`breathe`) counts as decoration still
+## being built until `built`, so the lane between worlds stays up over it.
+func building(place: Node) -> void:
+	_dressing[place.get_instance_id()] = true
+
+
+func built(place: Node) -> void:
+	_dressing.erase(place.get_instance_id())
+
+
+## Whether `place` is still being built a step a frame (`building`).
+func is_building(place: Node) -> bool:
+	return place != null and _dressing.has(place.get_instance_id())
+
+
 ## True while some map's decoration is still being built.
 func is_dressing() -> bool:
 	for id: int in _dressing.keys():
@@ -2339,6 +2354,42 @@ func portal_veil(parent: Node, mode: int, at: Vector3, size: float, lane: Textur
 	veil.setup(mode, at, lane, tint, time)
 	parent.add_child(veil)
 	return veil
+
+
+## The way through a portal's surface `sheet` (a quad facing +Z; meta
+## "oval" for an upright oval): it turns into the lane as the camera is
+## carried through it (`PortalVeil.THROUGH`). Null when headless.
+func portal_through(parent: Node, sheet: MeshInstance3D, lane: Texture2D, tint: Color, time: float) -> Node3D:
+	if not enabled or parent == null or not parent.is_inside_tree() or sheet == null or not sheet.is_inside_tree():
+		return null
+	var quad := sheet.mesh as QuadMesh
+	if quad == null:
+		return null
+	var veil: Node3D = PortalVeil.new()
+	veil.name = "PortalVeil"
+	veil.setup_through(sheet.global_transform, quad.size * Vector2(sheet.global_basis.x.length(), sheet.global_basis.y.length()),
+			bool(sheet.get_meta("oval", false)), lane, tint, time)
+	parent.add_child(veil)
+	return veil
+
+
+## A portal you walk through, standing: an upright oval `size` metres of
+## moving light in `tint` with a lit rim, facing +Z
+## (`portal_surface.gdshader`), the one the way through starts from.
+func portal_surface(size: Vector2, tint: Color) -> MeshInstance3D:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/portal_surface.gdshader")
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("oval", true)
+	var quad := QuadMesh.new()
+	quad.size = size
+	var sheet := MeshInstance3D.new()
+	sheet.name = "Surface"
+	sheet.mesh = quad
+	sheet.material_override = mat
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.set_meta("oval", true)
+	return sheet
 
 
 ## The view between places (`GateLook.transit`): the lane drawn from
