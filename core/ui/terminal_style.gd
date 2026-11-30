@@ -129,6 +129,39 @@ static func dress(root: Node) -> void:
 		label.add_theme_stylebox_override("normal", box)
 		label.draw.connect(_draw_heading.bind(label))
 		label.queue_redraw()
+	# A list scrolling inside the scrolling screen keeps the wheel to itself.
+	for node in root.find_children("*", "ScrollContainer", true, false):
+		var parent := (node as Node).get_parent()
+		while parent != null and parent != root.get_parent():
+			if parent is ScrollContainer:
+				hold_wheel(node as ScrollContainer)
+				break
+			parent = parent.get_parent()
+
+
+## Keeps the mouse wheel on a list that scrolls inside a screen that
+## scrolls too (Caleb: two scroll bars on one screen fought): over the list
+## the wheel moves only the list, never the page round it, even once the
+## list is at its end, so the list stays put under the cursor. A list with
+## nothing to scroll leaves the wheel to the page. Safe to call again.
+static func hold_wheel(scroll: ScrollContainer) -> void:
+	if scroll == null or scroll.has_meta("holds_wheel"):
+		return
+	scroll.set_meta("holds_wheel", true)
+	scroll.gui_input.connect(_wheel_on.bind(scroll))
+
+
+static func _wheel_on(event: InputEvent, scroll: ScrollContainer) -> void:
+	var wheel := event as InputEventMouseButton
+	if wheel == null or wheel.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		return
+	var bar := scroll.get_v_scroll_bar()
+	if bar == null or bar.max_value - bar.page <= 0.5:
+		return
+	if wheel.pressed:
+		var step := bar.page / 8.0 * (wheel.factor if wheel.factor > 0.0 else 1.0)
+		scroll.scroll_vertical += int(-step if wheel.button_index == MOUSE_BUTTON_WHEEL_UP else step)
+	scroll.accept_event()
 
 
 static func _draw_heading(label: Label) -> void:
