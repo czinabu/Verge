@@ -6,7 +6,9 @@ extends RefCounted
 ## then drops it from a height onto open ground. Each run is a sheet:
 ## crash_first.png, crash_third.png, crash_drop.png.
 
-const FRAMES := 18
+const FRAMES := 20
+## Past the first few frames of the crash, one frame in this many is kept.
+const STEP_AFTER := 6
 const CELL := Vector2i(360, 200)
 
 
@@ -60,14 +62,21 @@ static func _run(v: Node, out_dir: String, id: String, view: int, drop: bool) ->
 		Input.action_press("move_forward")
 		Input.action_press("sprint")
 	var waited := 0
+	var since := 0
 	# Keep the last few frames before the crash, then the ones after it.
 	while tail > 0 and waited < 1200:
 		waited += 1
 		await RenderingServer.frame_post_draw
+		var crashed: bool = ride.crash_count != count
+		if crashed:
+			since += 1
+		# After the crash, every few frames, to see the second or two after.
+		if crashed and since > 6 and since % STEP_AFTER != 0:
+			continue
 		var frame := v.get_viewport().get_texture().get_image()
 		frame.resize(CELL.x, CELL.y)
 		frames.append(frame)
-		if ride.crash_count != count:
+		if crashed:
 			tail -= 1
 		elif frames.size() > 4:
 			frames.pop_front()

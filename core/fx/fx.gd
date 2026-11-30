@@ -227,6 +227,59 @@ static func puff(parent: Node, at: Vector3, size: float, color: Color) -> void:
 	tween.tween_callback(node.queue_free)
 
 
+## A cloud of dust kicked up by a crash: a handful of soft round billboards
+## (a radial falloff, no hard edge) that billow out from `at` to about
+## `size` m, drift up and thin away over a second or so. Unlike `puff`'s
+## low ball it never shows an outline (playtest round 5: the crash's dust
+## read as a flat pale wedge).
+static func dust(parent: Node, at: Vector3, size: float, color: Color) -> void:
+	if _headless(parent) or size <= 0.0:
+		return
+	var camera := parent.get_viewport().get_camera_3d()
+	if camera and camera.global_position.distance_to(at) > IMPACT_RANGE:
+		return
+	if _dust_tex == null:
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1, 1, 1, 1))
+		ramp.set_color(1, Color(1, 1, 1, 0))
+		ramp.add_point(0.45, Color(1, 1, 1, 0.55))
+		_dust_tex = GradientTexture2D.new()
+		_dust_tex.gradient = ramp
+		_dust_tex.fill = GradientTexture2D.FILL_RADIAL
+		_dust_tex.fill_from = Vector2(0.5, 0.5)
+		_dust_tex.fill_to = Vector2(1.0, 0.5)
+		_dust_tex.width = 64
+		_dust_tex.height = 64
+	for i in 6:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.albedo_texture = _dust_tex
+		var tint := color.lerp(Color(color.r * 0.8, color.g * 0.8, color.b * 0.8, color.a), _rng.randf())
+		mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.0)
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE
+		var cloud := MeshInstance3D.new()
+		cloud.mesh = quad
+		cloud.material_override = mat
+		cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var start := size * _rng.randf_range(0.25, 0.4)
+		cloud.scale = Vector3.ONE * start
+		parent.add_child(cloud)
+		var spread := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(0.0, 0.4), _rng.randf_range(-1.0, 1.0)) * size * 0.3
+		cloud.global_position = at + spread
+		var life := _rng.randf_range(0.9, 1.5)
+		var tween := cloud.create_tween()
+		tween.tween_property(mat, "albedo_color:a", color.a * _rng.randf_range(0.6, 1.0), 0.12)
+		tween.parallel().tween_property(cloud, "scale", Vector3.ONE * size * _rng.randf_range(0.8, 1.2), life) \
+				.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tween.parallel().tween_property(cloud, "global_position", at + spread * 2.0 + Vector3.UP * size * 0.35, life) \
+				.set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(mat, "albedo_color:a", 0.0, life - 0.12).set_delay(0.12).set_ease(Tween.EASE_IN)
+		tween.tween_callback(cloud.queue_free)
+
+
 ## A plasma or arc burst: a glowing ball that swells to `radius` and fades.
 static func burst(parent: Node, at: Vector3, radius: float, color: Color) -> void:
 	if _headless(parent) or radius <= 0.0:
@@ -350,6 +403,8 @@ static func debris(parent: Node, at: Vector3, away: Vector3, count: int, color: 
 		tween.tween_property(chunk, "scale", Vector3.ONE * 0.05, 0.25)
 		tween.tween_callback(chunk.queue_free)
 
+
+static var _dust_tex: GradientTexture2D
 
 ## Effects' own dice (decoration never moves the gameplay's).
 static var _rng := RandomNumberGenerator.new()

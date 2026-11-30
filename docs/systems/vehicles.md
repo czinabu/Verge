@@ -210,7 +210,11 @@ date in the same PR.
   (`tests/crash_feel_tests.gd`), and the riding pose into a lurch of the
   back the way it threw them (`ActorSkin.crash_lurch`,
   `Locomotion.ride_lurch`). A smash (`crash_strength` past 0.3) also throws
-  chunks of the machine and dust (`Fx.debris`, `Fx.puff`). No spark or
+  chunks of the machine and a soft dust cloud (`Fx.debris`, `Fx.dust`:
+  round billboard puffs that grow, drift up and fade; the flat `Fx.puff`
+  wedge read as a placeholder in third person, playtest round 5), the dust
+  left out when the camera is within 3.5 m so it never fogs the first-person
+  view. No spark or
   chunk flies within `Fx.NEAR_EYES` of the camera (`Fx._past_eyes`):
   against the eyes one filled the first-person view as a black and white
   shard (playtest round 2). A hard landing is a crash too: a fall faster
@@ -228,7 +232,11 @@ date in the same PR.
   crew stay inside). Only the authority throws, and only when the crash
   could hurt them (`Combat.deal` let it), so a race or a safe zone throws
   nobody; getting off travels in the ride state like any other
-  (`tests/crash_throw_tests.gd`).
+  (`tests/crash_throw_tests.gd`). The thrown rider's own camera pulls back
+  into a wide follow view behind and above the body along the machine's
+  heading while they are knocked down (`PlayerController.thrown_view_back`,
+  `thrown_view_up`, `_thrown_view`), easing in and out, so third person is
+  never cramped over the body or under the bike's frame (playtest round 5).
 - Crashes hurt (Caleb's pick after the collisions), through `Combat.deal`
   like any hit, so a world's rules refuse it (a race world has no
   weapons, a safe zone none), and only out in a world (`Raid.of`), never

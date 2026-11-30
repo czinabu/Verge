@@ -289,6 +289,11 @@ date in the same PR.
   eye and graphics card time with `visual_check.tscn -- <dir>
   --graphics-presets-only [world ...]`. The "Linux Client" export preset
   is the playtest build for Linux, built beside the Windows one.
+- Thrown off a vehicle in a crash, the camera eases into a wide follow
+  view of the body for as long as it is knocked down
+  (`PlayerController._thrown_view`, `thrown_view_back`, `thrown_view_up`),
+  pulled in only by world geometry (`Actor.LAYER_WORLD`), never by the
+  machine it came off, then eases back to the normal view.
 - In first person (`ActorSkin.worn_view`) your own body never takes the
   white hit flash (`ActorSkin._on_damaged`): the arms and knees under the
   eyes flashed into white and black shards across the view in a crash

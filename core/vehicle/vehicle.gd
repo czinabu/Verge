@@ -869,7 +869,7 @@ func _feel_crash() -> void:
 		# the view the debris is flying through.
 		var eye := get_viewport().get_camera_3d()
 		if eye == null or eye.global_position.distance_to(at) > 3.5:
-			Fx.puff(get_parent(), at, 0.8 + 1.6 * crash_strength, Color(0.55, 0.5, 0.45, 0.6))
+			Fx.dust(get_parent(), at, 1.2 + 2.0 * crash_strength, Color(0.62, 0.56, 0.5, 0.55))
 
 
 ## A hover bobs gently on its cushion and its thrusters burn brighter with
