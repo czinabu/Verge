@@ -65,6 +65,14 @@ date in the same PR.
   wheels and a hover hangs nothing below its cushion
   (`tests/vehicle_bodies_tests.gd`). About 20 draws a Scrapper, 18 a
   Raider.
+- The rover and the Raider are dressed in still detail built in code
+  (`VehicleModel._rover_kit`, `_ducted_kit`): the rover a skid plate, bull
+  bar, grille, hood vents, bolted flank plates, mirrors, exhaust stacks, a
+  roof lamp bar, a spare wheel and jerrycans, and lugged tyres; the Raider
+  fan guards, flank fins and panels, glowing nozzles, tail lamps, a saddle,
+  a nose cone and an aerial. `Look` merges it one mesh a material with the
+  hull, so it costs a few draws. Caleb's call: these stand until bought models
+  replace them (as the Scrapper's hero model does).
 - Vehicles are items tagged `vehicle`, tuned by their stats, and spawned by
   `Raid` (never carried). `core/vehicle/vehicle.gd` reads its rider's
   `ActorCommand` and moves the rider; `Actor` skips its own movement while
@@ -144,7 +152,13 @@ date in the same PR.
   `Vehicle.passengers`, `mount(actor, true)`, which takes the free seat
   nearest them; the seat's interact puts the next player there; a
   passenger is seated by the same riding pose from their seat's anchors,
-  `Vehicle.ride_anchor`, each makes it heavier, the `laden_*` shares, and
+  `Vehicle.ride_anchor` (the hoverbike's pillion sits 0.75 m behind the
+  rider, feet and hands back with it, so nobody's knees go through the
+  driver; `hoverbike_tests.gd` checks the room, and a new body keeps its
+  pillion pad, steps and fins round those anchors), and a passenger
+  carries a gun muzzle up (`WeaponArm.pillion_carry_raise`, not on a
+  gunner's seat) so a long one never reaches into the rider in front;
+  each makes it heavier, the `laden_*` shares, and
   only the server decides who sits where, sent in the ride state; check anything that asks whether a vehicle is free with
   `is_occupied`, never `rider` alone), `cargo_points` gives it cargo
   space for salvage crates, one a point (`Vehicle.cargo`; the rover four,

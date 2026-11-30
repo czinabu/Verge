@@ -518,8 +518,14 @@ var hip_from_eyes_long := Vector3(0.1, -0.32, -0.12)
 var hip_from_eyes_sidearm := Vector3(0.0, -0.23, -0.17)
 ## A gun too heavy for the shoulder (`shoulders_never`, a spinning cannon)
 ## is braced low at the hips instead, the way a heavy gunner hangs it from
-## a sling, the off hand on its fore grip.
-var hip_from_eyes_braced := Vector3(0.12, -0.52, -0.24)
+## a sling: the gun hand on its rear grip at the side of the hip, close in,
+## the off hand over the carry handle on top.
+var hip_from_eyes_braced := Vector3(0.32, -0.44, -0.05)
+## How far a braced gun angles in across the body (radians, toward the
+## middle). None: angled in, its barrels hid behind the torso from the
+## third-person camera (the PC playtest); held out at the side of the hip
+## they show in both views instead.
+var braced_toe_in := 0.0
 var hip_pitch := Vector2(-0.8, 0.7)
 var hip_stance_share := 0.8
 ## The share of the aiming stance a long gun carried at a low ready blades
@@ -603,7 +609,7 @@ var carry_rest_turn := Vector3(-0.1, 0.0, 0.0)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
-var carry_low_braced := Vector3(0.12, -0.42, -0.18)
+var carry_low_braced := Vector3(0.22, -0.48, 0.0)
 var carry_port_heavy := Vector3(0.1, -0.35, -0.2)
 var carry_port_heavy_turn := Vector3(-0.15, 0.2, 0.1)
 ## How much the off hand holds the gun in each carry: both hands at a low
@@ -654,6 +660,24 @@ var ads_lean_share := 0.3
 ## this share of a rifle's.
 var heavy_lean_share := 0.5
 var _lean_scale := 1.0
+## Weight in the hands of a heavy weapon (Caleb: heavy weapons must look
+## heavy). Its inertia is a softer, slower spring that lets it lag further
+## behind a start, a stop, a turn or a look up and wallow before it settles
+## (`heavy_sway`: the gain and the most it lags, `heavy_stiffness` and
+## `heavy_damping` scale the spring), each footfall drops it harder
+## (`heavy_bob`), it comes up out of a carry or a lowered hold slower
+## (`heavy_raise`, a share of the rates), and held still it heaves with the
+## breath of someone holding it up (`heavy_heave` metres at `heavy_heave_hz`).
+## `heavy` is 1 with one in hand, eased.
+var heavy_sway := 2.2
+var heavy_stiffness := 0.4
+var heavy_damping := 0.55
+var heavy_bob := 1.8
+var heavy_raise := 0.45
+var heavy_heave := 0.006
+var heavy_heave_hz := 0.35
+var heavy := 0.0
+var _heave_time := 0.0
 ## The body's velocity in its own frame in walk speeds, eased (x right,
 ## z back), as the gun leans with it.
 var lean := Vector3.ZERO
@@ -872,15 +896,18 @@ func advance(delta: float) -> void:
 	advance_toy(delta)
 
 	var gun := weapon as Gun
+	heavy = move_toward(heavy, 1.0 if is_heavy_gun(gun) else 0.0, delta * 4.0)
+	_heave_time = fmod(_heave_time + delta, 1000.0)
+	var lift := lerpf(1.0, heavy_raise, heavy)
 	reload = reload_depth(gun) if gun != null and not actor.is_dead else 0.0
 	var lowered := low_wanted and gun != null and not gun.is_aiming() and reload <= 0.0 \
 			and inspecting() != "gun"
-	low = move_toward(low, 1.0 if lowered else 0.0, delta * (lower_rate if lowered else raise_rate))
+	low = move_toward(low, 1.0 if lowered else 0.0, delta * (lower_rate if lowered else raise_rate * lift))
 	_ads_raise = move_toward(_ads_raise, 1.0 if ads_wanted(gun) else 0.0, delta * ads_rate)
 	ads = ease(_ads_raise, -2.0)
 	var carried := carry_wanted and gun != null and not actor.is_dead and reload <= 0.0 and not gun.is_aiming() \
 			and inspecting() != "gun"
-	carry = move_toward(carry, 1.0 if carried else 0.0, delta * (carry_in_rate if carried else carry_out_rate))
+	carry = move_toward(carry, 1.0 if carried else 0.0, delta * (carry_in_rate if carried else carry_out_rate * lift))
 	sprint = move_toward(sprint, clampf(sprint_wanted, 0.0, 1.0), delta * sprint_rate)
 	_update_sway(delta)
 	_update_lean(delta)
@@ -1039,17 +1066,21 @@ func _update_sway(delta: float) -> void:
 	_last_pitch = pitch
 	# A start pulls the gun back, a stop throws it on, a turn left leaves it
 	# out to the right, a look up leaves it low, a landing dips it.
-	var pull := (-accel * sway_gain + Vector3(turning * sway_turn, -pitching * sway_pitch, 0.0)) \
-			.limit_length(sway_limit * 2.0)
+	var mass := lerpf(1.0, heavy_sway, heavy)
+	var limit := sway_limit * mass
+	var pull := (-accel * sway_gain + Vector3(turning * sway_turn, -pitching * sway_pitch, 0.0)) * mass
+	pull = pull.limit_length(limit * 2.0)
+	var stiffness := sway_stiffness * lerpf(1.0, heavy_stiffness, heavy)
+	var damping := sway_damping * lerpf(1.0, heavy_damping, heavy)
 	var step := minf(delta, 1.0 / 30.0)
 	var steps := ceili(delta / step)
 	for i in steps:
-		var force := (pull - sway) * sway_stiffness - _sway_speed * sway_damping
+		var force := (pull - sway) * stiffness - _sway_speed * damping
 		_sway_speed += force * step
 		sway += _sway_speed * step
 		_tip_speed += (-tip * tip_stiffness - _tip_speed * tip_damping) * step
 		tip += _tip_speed * step
-	sway = sway.limit_length(sway_limit)
+	sway = sway.limit_length(limit)
 	tip = clampf(tip, -tip_limit, tip_limit)
 
 
@@ -1120,11 +1151,13 @@ func carry_support(gun: Gun) -> float:
 ## The stride's bob of a carried gun, in the actor's frame: down at each
 ## footfall, side to side once a cycle, bigger the harder the body moves.
 func carry_bob() -> Vector3:
+	# A heavy weapon held up heaves with the breath, most when still.
+	var heave := Vector3(0.0, heavy_heave * heavy * sin(TAU * heavy_heave_hz * _heave_time) * (1.0 - stride_amount * 0.5), 0.0)
 	if stride_amount <= 0.0:
-		return Vector3.ZERO
-	var drop := lerpf(bob_drop.x, bob_drop.y, sprint) * stride_amount
+		return heave
+	var drop := lerpf(bob_drop.x, bob_drop.y, sprint) * stride_amount * lerpf(1.0, heavy_bob, heavy)
 	var swing := lerpf(bob_swing.x, bob_swing.y, sprint) * stride_amount
-	return Vector3(swing * sin(TAU * stride_phase), -drop * cos(TAU * 2.0 * stride_phase), 0.0)
+	return heave + Vector3(swing * sin(TAU * stride_phase), -drop * cos(TAU * 2.0 * stride_phase), 0.0)
 
 
 ## True while the actor takes the Mirror's stand: phone out (the menu is

@@ -47,6 +47,12 @@ uniform float patch_rough = 0.95;
 
 // Where rock takes over, by the surface's up component.
 uniform vec2 slope_range = vec2(0.82, 0.68);
+// How far noise moves that edge, and how wide its blots are (metres). A
+// steep edge running across the ground's grid otherwise follows the grid's
+// steps and repeats as even teeth; a wide, strong blot breaks it into a
+// natural ragged line (snow lying in drifts along a cliff's lip).
+uniform float slope_noise = 0.08;
+uniform float slope_blot = 9.0;
 // Where the cap starts and is full, in metres up.
 uniform vec2 cap_range = vec2(1000.0, 1001.0);
 // How much of the cap stays on slopes (0 only flats).
@@ -205,7 +211,8 @@ void fragment() {
 	float lean = smoothstep(0.995, 0.93, n.y);
 	vec3 sn = normalize(mix(n, vn, vast * lean));
 	// Rock on slopes, banded by strata.
-	float rock = smoothstep(slope_range.x, slope_range.y, sn.y + (fine - 0.5) * 0.08);
+	float blot = slope_noise > 0.081 ? texture(noise_tex, wpos.xz / slope_blot * 0.11 + wpos.y * 0.013).r * 0.6 + fine * 0.4 : fine;
+	float rock = smoothstep(slope_range.x, slope_range.y, sn.y + (blot - 0.5) * slope_noise);
 	// Layers of uneven thickness, gently warped, with thin dark seams.
 	float layer = texture(noise_tex, vec2(wpos.y / strata_every * 0.061 + mid * 0.12, 0.71 + big * 0.05)).r;
 	float seam = 1.0 - smoothstep(0.0, 0.035, abs(layer - 0.5));
