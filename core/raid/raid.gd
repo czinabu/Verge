@@ -967,6 +967,30 @@ func drop_choices(owner := "") -> Array[Dictionary]:
 	return out
 
 
+## 18 m out from the bot with the most other bots within 50 m: beside the
+## thickest fighting (the online frame bench's drop, `ARES_FIGHT_DROP`).
+func _fight_spot() -> Vector3:
+	var best := Vector3.ZERO
+	var most := -1
+	for a: Variant in bots:
+		if not is_instance_valid(a) or (a as Actor).is_dead:
+			continue
+		var near := 0
+		for b: Variant in bots:
+			if is_instance_valid(b) and not (b as Actor).is_dead \
+					and (a as Actor).global_position.distance_squared_to((b as Actor).global_position) < 2500.0:
+				near += 1
+		if near > most:
+			most = near
+			best = (a as Actor).global_position
+	var flat := Vector3(best.x, 0.0, best.z)
+	var out := flat.normalized() if flat.length() > 1.0 else Vector3.FORWARD
+	var at := best + out * 18.0
+	if map != null and map.has_method("ground_height"):
+		at.y = float(map.call("ground_height", at.x, at.z))
+	return at
+
+
 ## The spawn marker nearest a place.
 func _nearest_spawn(spawns: Array[Node3D], to: Vector3) -> int:
 	var best := 0
@@ -1943,7 +1967,12 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	elif arriving and p_owner != "":
 		var side := _player_side(p_owner)
 		var offered := drop_choices(p_owner).map(func(c: Dictionary) -> String: return c.id)
-		if p_drop == "hot" and "hot" in offered and not spawns.is_empty() and not squad_spawn:
+		if p_drop == "hot" and OS.get_environment("ARES_FIGHT_DROP") == "1" and not bots.is_empty():
+			# The online frame bench's server only: "hot" lands right beside
+			# the thickest fighting, offered or not, so the client it measures
+			# stands in a real battle (`tests/frame_bench.gd`).
+			at = _fight_spot()
+		elif p_drop == "hot" and "hot" in offered and not spawns.is_empty() and not squad_spawn:
 			at = spawns[_nearest_spawn(spawns, war.centre)].global_position
 		elif p_drop.begins_with("point:") and p_drop in offered:
 			forward = strongpoints[int(p_drop.trim_prefix("point:"))]

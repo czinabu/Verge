@@ -174,6 +174,9 @@ const BACKUP_CHECK_TICKS := 600
 const BOARD_RESEND_TICKS := 60
 ## Server physics ticks between state updates (2 = 30 a second).
 const TICKS_PER_SNAPSHOT := 2
+## Server physics ticks a client that is building the world may take before
+## it gets state updates anyway (`_building`), if it never says it is done.
+const BUILD_WAIT_TICKS := 60 * 20
 ## Actors per state packet, to keep each one under the network's packet size.
 const ACTORS_PER_PACKET := 5
 ## Vehicles per ride state packet, for the same reason (a race world's
@@ -365,6 +368,15 @@ var _next_id := 1
 var _peer_actor := {}    # peer id -> Actor (server)
 var _actor_peer := {}    # Actor -> peer id (server)
 var _joined_peers: Array[int] = []
+## Server: peers still building the world after `_welcome`, as { tick they
+## were welcomed, whether the world is still to be sent }. Their game is
+## stuck in one long frame meanwhile, so a big battle's state updates and
+## the whole world at once would pile up past what its network buffer holds
+## (64 KB) and be dropped, a warning for each. They get no state updates,
+## and a new arrival not the world (`_send_world`, with its watch), until
+## they say the world is built (`_world_built`) or `BUILD_WAIT_TICKS` pass
+## (`_built`).
+var _building := {}
 var _peer_account := {}  # peer id -> account id (server)
 var _peer_look := {}  # peer id -> appearance (server). Cosmetic only.
 var _market_viewers: Array[int] = [] # peers with the market kiosk open (server)
@@ -1045,6 +1057,7 @@ func _reclaim(peer: int, actor: Actor) -> void:
 	_seen_tick.erase(actor)
 	_joined_peers.append(peer)
 	_social_moved(peer, "hub" if raid.world.safe_zone else "raid")
+	_building[peer] = {"tick": _tick, "world": false}
 	_welcome.rpc_id(peer, _ids[actor])
 	_send_world(peer)
 	var id: int = _ids[actor]
@@ -1072,6 +1085,7 @@ func _reclaim(peer: int, actor: Actor) -> void:
 
 func _on_peer_disconnected(peer: int) -> void:
 	_joined_peers.erase(peer)
+	_building.erase(peer)
 	_limits.forget(peer)
 	_ahead.erase(peer)
 	_leaving = peer
@@ -1900,8 +1914,8 @@ func _request_join(drop := "") -> void:
 		_send_spawn(peer, actor)
 		_send_watch(actor)
 		return
-	_send_world(peer)
-	_send_watch(actor)
+	# The world follows once the client has built its own (`_building`).
+	_building[peer] = {"tick": _tick, "world": true}
 
 
 ## Server: everything in the world a player who has just arrived must hear
@@ -2355,7 +2369,8 @@ func _server_late_tick(_delta: float) -> void:
 			for at in range(0, rides.size(), VEHICLES_PER_PACKET):
 				var part := rides.slice(at, at + VEHICLES_PER_PACKET)
 				for peer in _joined_peers:
-					_vehicle_state.rpc_id(peer, part)
+					if not _building.has(peer):
+						_vehicle_state.rpc_id(peer, part)
 		if not _vehicle_hurt.is_empty():
 			# Hits on vehicles since the last snapshot, one packet for all of them.
 			var hurt: Array = []
@@ -2465,6 +2480,10 @@ func _send_states() -> void:
 		places[id] = (_actors[id] as Actor).global_position
 	var built: Array[Dictionary] = [{}, {}, {}]
 	for peer in _joined_peers:
+		if _building.has(peer):
+			if _tick - int(_building[peer].tick) < BUILD_WAIT_TICKS:
+				continue
+			_built(peer)
 		var viewer: Actor = _peer_actor.get(peer)
 		if viewer != null and is_instance_valid(viewer):
 			_view_at[peer] = viewer.global_position
@@ -3288,6 +3307,7 @@ func _welcome(actor_id: int) -> void:
 		_latest.erase(my_actor_id)
 		_trails.erase(actor_id)
 		my_actor_id = actor_id
+		_world_built.rpc_id(1)
 		return
 	_clear_tables()
 	my_actor_id = actor_id
@@ -3302,6 +3322,30 @@ func _welcome(actor_id: int) -> void:
 	elif raid is Race:
 		raid.send_request = race_request
 		raid.send_ghost_ask = race_ghost_ask
+	_world_built.rpc_id(1)
+
+
+## Server: this client has built the world after `_welcome` and can take
+## state updates again (see `_building`).
+@rpc("any_peer", "call_remote", "reliable")
+func _world_built() -> void:
+	if not is_server or not _allow("lobby"):
+		return
+	_built(_api.get_remote_sender_id())
+
+
+## Server: this peer's world is built (or it took too long): it gets state
+## updates from now on, and the world if it is new here.
+func _built(peer: int) -> void:
+	var building: Variant = _building.get(peer)
+	_building.erase(peer)
+	if building == null or not building.world or raid == null:
+		return
+	var actor: Actor = _peer_actor.get(peer)
+	if peer not in _joined_peers or actor == null or not is_instance_valid(actor):
+		return
+	_send_world(peer)
+	_send_watch(actor)
 
 
 ## Client: someone's power weapon slot changed (taken off a rack, swapped,

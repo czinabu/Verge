@@ -83,6 +83,21 @@ date in the same PR.
   jittery connection; feel it with `--jitter`). Nothing is held back to
   smooth them either. Keep `Actor` movement
   deterministic from its `ActorCommand` so prediction keeps matching.
+- Dropping in: a client builds the whole world in the one frame `_welcome`
+  arrives, which takes seconds on a slow machine, and its network buffer
+  holds only 64 KB meanwhile (more is dropped with a "Buffer full,
+  dropping packets!" warning each). So the server sends a client nothing
+  heavy while it builds: no state updates, and for a new arrival not the
+  world snapshot (`_send_world`) or its watch, until the client says it is
+  done (`_world_built`, sent at the end of `_welcome`; the server's
+  `_building`, `_built`), or `BUILD_WAIT_TICKS` pass. Anything else that
+  sends a big burst or a per-tick stream to a peer skips a peer in
+  `_building`. `tests/online_world_build_tests.gd` stalls a client three
+  seconds beside a 150-bot battle and counts the dropped packets. The
+  online frame bench (`tests/frame_bench.gd --mode online`) starts its
+  server with `ARES_FIGHT_DROP=1`, which makes its "Into the fight" drop
+  land right beside the thickest fighting (`Raid._fight_spot`); nothing
+  else sets it.
 - Lag compensation: each input also carries the server tick the client's view
   had reached, and the server keeps half a second of past positions. The
   player aimed at the frame drawn before that tick's step, so the server
