@@ -161,10 +161,11 @@ var door_text := "Head out: play online"
 ## The name over the way out (`Main._update_door`): the social world's from
 ## your own base, "YOUR BASE" from a visit.
 var door_title := ""
-## Seconds you stand in the way out before it takes you through, as a gate
-## does in the plaza (Caleb's ask: walk in like a teleporter, with a moment
-## to step back out). [F] still goes at once.
-var door_walk_in_time := 1.2
+## Seconds you stand in the way out before it takes you through: none, as
+## with the plaza's gates (`PlazaView.gate_walk_in_time`), so walking in
+## takes you straight into the lane. Above 0 it counts down over the opening
+## and stepping out first cancels. [F] goes at once.
+var door_walk_in_time := 0.0
 ## How far in front of the way out's face counts as standing in it (metres,
 ## into the room), and half its width.
 var door_reach := Vector2(1.05, 1.0)

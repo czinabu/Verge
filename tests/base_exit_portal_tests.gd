@@ -2,9 +2,9 @@ extends RefCounted
 ## The `base_exit_portal` checks: the way out of your base is a portal onto
 ## the Concourse you walk into, as you would a gate in the plaza (Caleb:
 ## "maybe the exit from our home base should be a straight portal to the
-## concourse"). Standing in it counts down and takes you through; stepping
-## back out first cancels it; once it has taken you it waits for you to step
-## out. The test runner finds this file by itself.
+## concourse"). Walking in takes you through at once; with a count set,
+## stepping back out first cancels it; once it has taken you it waits for
+## you to step out. The test runner finds this file by itself.
 
 
 static func run(t: Node) -> void:
@@ -29,7 +29,18 @@ static func run(t: Node) -> void:
 	await t.frames(10)
 	t.check(base.door_walk_in_progress() < 0.0 and left[0] == 0, "away from the way out nothing counts down")
 
-	# Step in, then back out before it is done: nothing happens.
+	# Walk in and it takes you at once (Caleb: "instant like you walk into
+	# them"), then waits for you to step out.
+	t.check(base.door_walk_in_time == 0.0, "the way out takes no count by default")
+	_stand(base.player, foot + inward * 0.6)
+	await t.frames(3)
+	t.check(left[0] == 1, "walking into the way out takes you through at once")
+	_stand(base.player, foot + inward * 3.0)
+	await t.frames(3)
+	left[0] = 0
+
+	# With a count set: step in, then back out before it is done, and
+	# nothing happens.
 	base.door_walk_in_time = 0.5
 	_stand(base.player, foot + inward * 0.6)
 	await t.frames(8)

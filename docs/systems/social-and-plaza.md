@@ -55,12 +55,17 @@ date in the same PR.
   uniforms, so the terrace costs a few dozen draws and no per-frame
   script work beyond a running pulse. Check by eye with
   `visual_check.tscn -- <dir> --gates-only [--playtest] [--low]`.
-  You walk into an open world gate to deploy (Caleb's call): standing in
-  it counts down `PlazaView.gate_walk_in_time` (1.2 s) on the gate's face,
-  stepping out cancels, [F] goes at once, and a gate that took you waits
-  for you to step out (`step_walk_in`). A gate to a world the server
-  lacks, or one the tour keeps closed (`tour_closed`), never counts;
-  every other door still waits for [F]. The greybox's lit sheet is freed
+  You walk into a portal that travels to go (`PlazaView.walks_in`: an open
+  world gate and the lift home), and it takes you at once, straight into
+  the lane between worlds (Caleb: "instant like you walk into them and get
+  transported into the portal effect in real time";
+  `gate_walk_in_time` is 0, and above 0 it counts down on the gate's face
+  and stepping out cancels). [F] goes at once too. A gate that took you
+  waits for you to step out, and none takes you before you have stood
+  outside every portal once, so arriving in one's reach never sends you
+  back out (`step_walk_in`). A gate to a world the server lacks, or one
+  the tour keeps closed (`tour_closed`), never takes you; every other door
+  (shops, terminals, talkers) still waits for [F]. The greybox's lit sheet is freed
   where a glimpse is drawn, so the world shows while you stand in it.
 - The War Room (DESIGN.md section 2, "Spectating screens"): the plaza's
   big screen is `WarRoom` (`core/social/war_room.gd`, view only, made by

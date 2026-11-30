@@ -37,10 +37,12 @@ var tour_closed: Array = []
 var heat_sign_height := 10.25
 ## How long, in seconds, a pulse takes to run up a gate's panels.
 var gate_pulse_time := 1.4
-## Seconds you stand in an open world gate before it takes you through
-## (Caleb's ask: walk in like a teleporter, with a moment to step back out).
-## [F] still goes at once.
-var gate_walk_in_time := 1.2
+## Seconds you stand in a portal that travels (an open world gate, the lift
+## home) before it takes you through: none, so walking in takes you
+## straight into the lane between worlds (Caleb: "you walk into them and get
+## transported into the portal effect in real time"). Above 0 it counts down
+## on the gate's face and stepping out first cancels. [F] goes at once.
+var gate_walk_in_time := 0.0
 ## How often, in seconds, the gates look for someone stepping in.
 var gate_check_every := 0.2
 ## The gear of the player you look at, floating over them.
@@ -67,6 +69,9 @@ var _gate_check_left := 0.0
 var _walk_in_portal: Node3D = null
 var _walk_in_left := 0.0
 var _walk_in_done: Node3D = null
+## No portal takes you until you have stood outside one: arriving in a
+## portal's reach never sends you straight back out.
+var _walk_in_armed := false
 ## The countdown on the gate's face while you stand in it.
 var _walk_in_sign: Label3D
 
@@ -250,14 +255,17 @@ func _process(delta: float) -> void:
 		tag.global_position = target.global_position + Vector3(0, 2.35, 0)
 
 
-## Walking into an open world gate takes you through after
-## `gate_walk_in_time` seconds; stepping out first cancels it. Returns the
-## destination on the step it fires, otherwise "". A gate to a world this
-## server lacks, or one the tour keeps closed (`tour_closed`), never
-## counts down, and a gate that already fired waits for you to step out.
+## Walking into a portal that travels (`walks_in`) takes you through after
+## `gate_walk_in_time` seconds (none: at once); stepping out first cancels
+## it. Returns the destination on the step it fires, otherwise "". A gate to
+## a world this server lacks, or one the tour keeps closed (`tour_closed`),
+## never takes you, a gate that already fired waits for you to step out,
+## and none fires before you have stood outside every portal once.
 func step_walk_in(portal: Node3D, delta: float) -> String:
+	if portal == null:
+		_walk_in_armed = true
 	var destination := str(portal.get_meta("destination", "")) if portal != null else ""
-	var walkable := destination.begins_with("world:") and is_open(destination, routes) \
+	var walkable := _walk_in_armed and walks_in(destination) and is_open(destination, routes) \
 			and not destination.trim_prefix("world:") in tour_closed
 	if portal != _walk_in_done:
 		_walk_in_done = null
@@ -273,6 +281,13 @@ func step_walk_in(portal: Node3D, delta: float) -> String:
 	_walk_in_portal = null
 	_walk_in_done = portal
 	return destination
+
+
+## Whether a portal to `destination` takes you by walking in: the ones that
+## travel, a world's gate and the lift home. Doors to a shop, a terminal or
+## someone to talk to wait for [F].
+static func walks_in(destination: String) -> bool:
+	return destination.begins_with("world:") or destination == "home"
 
 
 ## How far the walk-in countdown has run, 0 to 1, or -1 for none.
