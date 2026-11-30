@@ -9,9 +9,11 @@ extends RefCounted
 ## updates until it says the world is built (`_world_built`).
 ##
 ## Here a client drops in beside a battle (`ARES_FIGHT_DROP`) and stands
-## still for nine seconds as its world arrives, as a slow computer would
-## on a first run that compiles its shaders. That is past ENet's own 5 s
-## timeout, which used to drop it (`NetSession.LINK_TIMEOUT_MIN_MS`).
+## still for nine seconds as it builds the world, as a slow computer would
+## on a first run that compiles its shaders, and three more when the world
+## comes in. Nine is past ENet's own 5 s timeout, which used to drop it
+## (`NetSession.LINK_TIMEOUT_MIN_MS`); the second stall is where the
+## battle's state updates used to overflow it on Caleb's PC.
 ## Starts a server, so it runs in the online tier.
 
 const PORT := 25860
@@ -54,6 +56,10 @@ static func run(t: Node) -> void:
 		if node is Raid:
 			OS.delay_msec(9000)
 	session.child_entered_tree.connect(stall)
+	# And three more when the world comes in and everyone in it is dressed.
+	var stall_again := func(_raid: Raid) -> void:
+		OS.delay_msec(3000)
+	session.joined.connect(stall_again)
 	session.deploy("hot")
 	var landed: bool = await t._wait_until(func() -> bool:
 		return session.raid != null and session.raid.player != null, 240)
@@ -71,6 +77,7 @@ static func run(t: Node) -> void:
 				seen += 1
 	OS.remove_logger(count)
 	session.child_entered_tree.disconnect(stall)
+	session.joined.disconnect(stall_again)
 	t.check(seen > 0, "it drops in beside the fighting and the bodies near it arrive (%d within 70 m)" % seen)
 	t.check(count.dropped == 0, "no packet is dropped while it builds the world (%d dropped)" % count.dropped)
 	t.check(session._is_connected(), "and it stays connected")

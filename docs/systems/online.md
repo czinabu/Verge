@@ -89,12 +89,16 @@ date in the same PR.
   stall from breaking the link (playtest round 6, where the server let go
   of the client and refused everything it sent after as a broken
   handshake):
-  - The server holds everything heavy until the client says it is done
-    (`_world_built`, sent `BUILT_AFTER_FRAMES` drawn frames after
-    `_welcome`; the server's `_building`, `_built`, or `BUILD_WAIT_TICKS`
-    at the most). A new arrival gets no state updates, is not in
-    `_joined_peers` (nothing the world tells everyone), is not sent the
-    world snapshot (`_send_world`) or its watch, and is not pinged. The
+  - The server holds everything heavy until the client says it is done,
+    in two steps (`_world_built`, each sent `BUILT_AFTER_FRAMES` drawn
+    frames after the client built the map at `_welcome`, then after its
+    own body came in with the world; the server's `_building`, `_built`,
+    or `BUILD_WAIT_TICKS` at the most for each). Until the first, a new
+    arrival is not in `_joined_peers` (nothing the world tells everyone),
+    is not sent the world snapshot (`_send_world`) or its watch, and is
+    not pinged. Until the second, which follows the long frame of
+    spawning and dressing everyone in the snapshot, it gets no state
+    updates and is still not pinged. The
     client's network buffer holds only 64 KB ("Buffer full, dropping
     packets!" past that). Every reliable message answered only after the
     stall makes ENet count the stall as its round trip and throttle the
@@ -108,7 +112,8 @@ date in the same PR.
     (`_hold_link`).
 
   `tests/online_world_build_tests.gd` stalls a client nine seconds as it
-  drops in beside a 150-bot battle. The online frame bench
+  builds the world beside a 150-bot battle, and three more as the world
+  comes in. The online frame bench
   (`tests/frame_bench.gd --mode online`) starts its server with
   `ARES_FIGHT_DROP=1`, which makes its "Into the fight" drop land right
   beside the thickest fighting (`Raid._fight_spot`); nothing else sets it.

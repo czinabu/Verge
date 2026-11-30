@@ -155,7 +155,9 @@ func _ready() -> void:
 	GameSettings.call("apply_graphics")
 	print("Frame bench: edge smoothing %s, outline %s" % [GameSettings.ANTI_ALIASING[GameSettings.get("anti_aliasing")][0],
 			"on" if GameSettings.call("ink_shown") else "off"])
-	if third and not _main.controller.is_third_person():
+	# The view asked for, either way: online the game can arrive in third
+	# person (the view a safe zone keeps), and solo and online must compare.
+	if third != _main.controller.is_third_person():
 		_main.controller.toggle_view()
 	# `--storm` puts the player in the thick of an ash storm (solo), to
 	# measure what the weather costs (DESIGN.md "Weather: ash storms").

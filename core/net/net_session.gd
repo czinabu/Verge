@@ -3425,13 +3425,18 @@ func _world_built() -> void:
 func _built(peer: int) -> void:
 	var building: Variant = _building.get(peer)
 	_building.erase(peer)
-	if building == null or not building.world or raid == null:
+	if building == null or raid == null or peer not in _api.get_peers():
 		return
-	if peer not in _api.get_peers():
+	if not building.world:
+		# All in and drawn: pinged and sent state updates from now on.
+		var link := _link(peer)
+		if link != null:
+			link.ping_interval(PING_INTERVAL_MS)
 		return
-	var link := _link(peer)
-	if link != null:
-		link.ping_interval(PING_INTERVAL_MS)
+	# The world goes now; state updates wait until the client has taken it
+	# in and drawn it too (its second `_world_built`), since spawning and
+	# dressing everyone in it is another long frame.
+	_building[peer] = {"tick": _tick, "world": false}
 	if peer not in _joined_peers:
 		_joined_peers.append(peer)
 	_send_world(peer)
@@ -3561,6 +3566,9 @@ func _spawn(id: int, kind: String, shown_name: String, node_name: String, at: Ve
 	if id == my_actor_id:
 		raid.player = actor
 		joined.emit(raid)
+		# The world has come in with it: say so once it is drawn, and the
+		# battle's state updates start (`_built`).
+		_built_frames = BUILT_AFTER_FRAMES
 
 
 @rpc("authority", "call_remote", "reliable")
