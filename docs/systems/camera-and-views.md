@@ -7,7 +7,10 @@ date in the same PR.
 - The camera never changes view on its own. First/third-person switches only
   when the player presses the toggle (playtest feedback). The one exception:
   getting on a vehicle uses a separate riding view (third-person by default),
-  and getting off restores the on-foot view. The phone never moves the
+  and getting off restores the on-foot view. The on-foot view goes with you
+  from place to place and life to life (`Main._view_mode`, read from the
+  controller each frame and given to each new one), so a trip never
+  switches it back to first person. The phone never moves the
   third-person camera (Caleb's call, replacing the old reading view and
   zoom): its screen rises beside the character as a hologram
   (`Phone.HoloScreen`, see `ui-phone-watch.md`), so the world stays in view.

@@ -100,10 +100,25 @@ static func run(t: Node) -> void:
 			and sign.text.contains("3 PLAYERS") and absf(sign.global_position.y - portal.global_position.y - 10.25) < 0.05
 			and sign.global_position.z < portal.global_position.z and sign.pixel_size * sign.font_size >= 0.4,
 			"the gate's live line reads big and flat across the top of its doorway: %s" % (sign.text if sign else "none"))
-	# Walking into an open gate takes you through after a short count, and
-	# stepping out first cancels it; a closed or tour-locked gate never counts.
+	# Walking into an open gate takes you straight through (Caleb: "you walk
+	# into them and get transported into the portal effect in real time"),
+	# but never before you have stood outside every portal once.
 	var gate_portal: Node3D = first.portal
 	var to := "world:%s" % first.world_id
+	t.check(view.gate_walk_in_time == 0.0 and view.step_walk_in(gate_portal, 0.016) == "",
+			"arriving in a gate's reach does not send you straight back out")
+	view.step_walk_in(null, 0.016)
+	t.check(view.step_walk_in(gate_portal, 0.016) == to, "walking into a gate takes you through at once")
+	t.check(view.step_walk_in(gate_portal, 5.0) == "", "and it waits for you to step out before it goes again")
+	view.step_walk_in(null, 0.016)
+	var lift: Node3D = null
+	for node in raid.get_tree().get_nodes_in_group("portal"):
+		if raid.map.is_ancestor_of(node) and str(node.get_meta("destination", "")) == "home":
+			lift = node
+	t.check(lift != null and view.step_walk_in(lift, 0.016) == "home", "so does the lift home")
+	view.step_walk_in(null, 0.016)
+	# With a count set, standing in it counts down and stepping out cancels;
+	# a closed or tour-locked gate never counts.
 	view.gate_walk_in_time = 1.2
 	t.check(view.step_walk_in(gate_portal, 0.5) == "" and view.walk_in_progress() > 0.3,
 			"standing in a gate starts its countdown")
