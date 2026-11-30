@@ -8,6 +8,10 @@ extends RefCounted
 
 ## [name, local velocity as a share of walk speed (x right, z back), slide,
 ## crouch, shooting, aiming]
+## The head as a ball for the gun to keep off: its middle `HEAD_UP` up the
+## head bone, `HEAD_RADIUS` round (face and jaw inside it).
+const HEAD_UP := 0.09
+const HEAD_RADIUS := 0.13
 const MOVES := [
 	["stand hip", Vector3.ZERO, false, false, true, false],
 	["stand aim", Vector3.ZERO, false, false, false, true],
@@ -80,11 +84,34 @@ static func _check_gun(t: Node, id: String) -> void:
 			p.cmd.secondary = move[5]
 			gun._aiming = move[5]
 		# A second and a half of game time, however fast the frames run.
+		# Over the last second, the closest the gun's model comes to the
+		# head (a ball over the head bone): a carry must never run the
+		# stock into the face as the head bobs with the stride.
+		var clear := [INF]
+		var head_bone := skel.find_bone("Head")
+		var box := ActionPose.model_box(gun)
+		var near_head := func() -> void:
+			var hx: Transform3D = skel.global_transform * skel.get_bone_global_pose(head_bone)
+			var c := hx.origin + hx.basis.y.normalized() * HEAD_UP
+			var local := gun.visual.global_transform.affine_inverse() * c
+			var scale := gun.visual.global_basis.get_scale().x
+			clear[0] = minf(clear[0], local.clamp(box.position, box.end).distance_to(local) * scale - HEAD_RADIUS)
 		var waited := 0.0
 		while waited < 1.5:
 			hold.call()
 			await t.get_tree().process_frame
 			waited += t.get_process_delta_time()
+			if waited > 0.5 and not skel.skeleton_updated.is_connected(near_head):
+				skel.skeleton_updated.connect(near_head)
+		if skel.skeleton_updated.is_connected(near_head):
+			skel.skeleton_updated.disconnect(near_head)
+		# Carried (not shooting, not in the sights, where a long gun's stock
+		# comes to the cheek), the gun stays off the head. Rifles and
+		# sidearms only: a heavy weapon's box is too bulky a stand-in. Not
+		# in a slide yet: held down the whole test, its leant-back drop
+		# still brings the rifle's box to the jaw (as on main).
+		if not move[4] and not move[5] and not move[2] and head_bone >= 0 and not ActionPose.of(p).is_heavy_gun(gun):
+			t.check(clear[0] > 0.02, "%s, %s: the gun keeps off the head (%.3f m clear)" % [id, name, clear[0]])
 		var seen := {}
 		var catch := func() -> void:
 			var at: Variant = ActionPose.hold_local(gun)
@@ -131,6 +158,7 @@ static func _check_gun(t: Node, id: String) -> void:
 		for spot: Vector3 in [seen["grip"], seen["muzzle"], ((seen["grip"] as Vector3) + (seen["muzzle"] as Vector3)) * 0.5, middle]:
 			if not cam.is_position_behind(spot) and cam.is_position_in_frustum(spot):
 				shown += 1
+
 		# Carried out of a fight, the gun may sit low, but some of it shows.
 		# (In the sights the gun is round the eye: the sight checks have it.)
 		if not move[5]:

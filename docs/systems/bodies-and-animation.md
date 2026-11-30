@@ -137,7 +137,18 @@ date in the same PR.
   must and holds that spot, easing back slowly (`_off_slide`,
   `off_slide_return`), and when even the slide is not enough the gun is
   drawn in toward the off shoulder (`_reach_pull`, `reach_pull_gain`,
-  `reach_pull_limit`) instead of the hand stroking along it.
+  `reach_pull_limit`) instead of the hand stroking along it; a long gun
+  is drawn in and across but hardly up (`reach_pull_lift`), since lifting
+  it ran its long stock into the jaw (the playtest's rifle in the face
+  jogging, strafing and sprinting). A carried long gun keeps off the head:
+  where its model comes inside a ball over the head bone (`head_clear_up`,
+  `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
+  moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`;
+  not while the gun is looked over, which shows it close on purpose).
+  Crouched, the carry comes out and up with the head (`carry_crouch_long`)
+  so it stays in the view. `gun_hold_tests.gd` keeps a carried rifle and
+  sidearm off the head in every move (not yet in a slide, or for the
+  heavy weapons, whose bulky boxes the check cannot judge).
   `_check_hip_after_aim_tap` measures the steadiness, and
   `gun_hold_tests.gd` the off hand on the gun, the gun on the aim and the
   gun in the first-person frame through every way of moving.
