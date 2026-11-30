@@ -1182,6 +1182,7 @@ func _update(delta: float) -> void:
 	_update_breath(delta)
 	_update_materialize()
 	_update_weapon_hum()
+	_update_barrels(delta)
 	_update_toy(delta)
 	_update_bark(delta)
 	_update_lurk(delta)
@@ -5269,6 +5270,32 @@ func _update_weapon_hum() -> void:
 		_hum.volume_db = linear_to_db(0.2 + 0.8 * level) - 4.0
 	elif _hum != null:
 		_hum.volume_db = -2.0
+
+
+## A rotary gun's barrels ("Barrels" on its model, `Look._minigun`) turn
+## with its spin-up, read from the gun's own state like the whirr, so
+## everyone near sees them wind up before it fires and run down after,
+## in both views. They coast down slower than the gun's spin drops
+## (`barrel_coast`, the top speed's share lost a second), as heavy barrels
+## do. `barrel_top_speed` is in radians a second: under 30 degrees a frame
+## at 60, so six barrels never seem to turn backwards.
+var barrel_top_speed := 26.0
+var barrel_coast := 0.8
+var _barrel_speed := 0.0
+
+
+func _update_barrels(delta: float) -> void:
+	var gun := actor.get_active_weapon() as Gun
+	if gun == null or gun.spin_up <= 0.0 or gun.visual == null:
+		_barrel_speed = 0.0
+		return
+	var barrels := gun.visual.get_node_or_null("Model/Barrels") as Node3D
+	if barrels == null:
+		return
+	var want := barrel_top_speed * (0.0 if actor.is_dead else gun.spin_fraction())
+	_barrel_speed = want if want > _barrel_speed else maxf(want, _barrel_speed - barrel_top_speed * barrel_coast * delta)
+	if _barrel_speed > 0.0:
+		barrels.rotation.z = wrapf(barrels.rotation.z + _barrel_speed * delta, 0.0, TAU)
 
 
 func _update_materialize() -> void:
