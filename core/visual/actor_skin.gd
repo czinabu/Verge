@@ -12,6 +12,7 @@ const RigModel := preload("res://core/visual/rig_model.gd")
 const HelmetModel := preload("res://core/visual/helmet_model.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
+const PackModel := preload("res://core/visual/pack_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
 const Human := preload("res://core/visual/human.gd")
 const Locomotion := preload("res://core/visual/locomotion.gd")
@@ -377,6 +378,13 @@ var ride_gun_wrist := Vector3(0.0, -0.02, 0.1)
 ## Stopped on a bike (slower than this, m/s) the rider puts the left foot
 ## down, eased in and out at this rate a second.
 var foot_down_speed := 0.6
+## A crash pitches a rider's back forward by up to this (radians, at a
+## smash), over `crash_lurch_time` s, and back.
+var crash_lurch := 0.55
+var crash_lurch_time := 0.5
+var _lurch_count := -1
+var _lurch_size := 0.0
+var _lurch_left := 0.0
 var foot_down_rate := 3.0
 ## Riding, a weapon slung on the back rides this much higher up the back, so
 ## its lower end clears the seat and the bike's tail.
@@ -461,11 +469,6 @@ var frame_offset := Vector3(0.0, 0.0, 0.0)
 ## armor is fitted in the model's metres (`body_fit.gd`) and scaled by it.
 var _body_scale := 1.0
 var pad_offset := Vector3(0.0, 0.0, 0.0)
-## Where a worn backpack sits from the hips: up onto the lower back and
-## against it (+Z is behind). Under a back rig it rides lower and further
-## out by `pack_rig_shift`, so the two never sink into each other.
-var pack_offset := Vector3(0.0, 0.14, 0.06)
-var pack_rig_shift := Vector3(0.0, -0.08, 0.08)
 var vitals_width := 0.13
 var vitals_low := 0.35
 var hip_offset := Vector3(-0.2, 0.08, 0.02)
@@ -588,9 +591,12 @@ var _helmet_at := ""
 var _shadow_body: MeshInstance3D
 var _shadow_parts := 0
 var _frame_parts: Array[Node3D] = []
-## The backpack worn on the lower back (`_update_pack`), and the key it was
-## built for ("" for none).
+## The storage rig worn for the pack (`_update_pack`): its lumbar pack low
+## on the back (null on the smaller tiers), moved clear of what is behind
+## it by `_fit_worn`; its other pieces (belt pouches, chest rig, thigh rig),
+## built over the frame; and the key they were built for ("" for none).
 var _pack_part: Node3D
+var _pack_extra: Array[Node3D] = []
 var _pack_key := ""
 ## The frame `_frame_parts` were built for; "" for none.
 var _frame_id := ""
@@ -1141,8 +1147,9 @@ func _gear_shadows(on: bool) -> void:
 	for part: Variant in _frame_parts:
 		if part != null and is_instance_valid(part):
 			holders.append(part)
-	if _pack_part != null and is_instance_valid(_pack_part):
-		holders.append(_pack_part)
+	for part: Variant in _pack_extra + [_pack_part]:
+		if part != null and is_instance_valid(part):
+			holders.append(part)
 	for holder in holders:
 		for node in holder.find_children("*", "GeometryInstance3D", true, false):
 			var geometry := node as GeometryInstance3D
@@ -1182,6 +1189,7 @@ func _update(delta: float) -> void:
 	_update_breath(delta)
 	_update_materialize()
 	_update_weapon_hum()
+	_update_barrels(delta)
 	_update_toy(delta)
 	_update_bark(delta)
 	_update_lurk(delta)
@@ -1991,14 +1999,21 @@ func stow_place(weapon: Weapon) -> Dictionary:
 
 
 ## Besides the rig, what the weapons put away were placed for: whether a
-## backpack is worn (1) and whether a blade hangs on the hip (2). They are
+## pack is worn on the back (1, a storage rig's lumbar pack) and whether a blade hangs on the hip (2). They are
 ## placed again when it changes.
 func _stow_flags() -> int:
 	return (1 if _wears_pack() else 0) | (2 if _hip_blade() else 0)
 
 
 func _wears_pack() -> bool:
-	return actor.pack_id != "" and ItemDB.has_item(actor.pack_id)
+	return _pack_size() > 0 and PackModel.has_lumbar(_pack_size())
+
+
+## The worn pack's "pack_size" (1 to 3), 0 with none.
+func _pack_size() -> int:
+	if actor.pack_id == "" or not ItemDB.has_item(actor.pack_id):
+		return 0
+	return int(ItemDB.item_stats(actor.pack_id).get("pack_size", 1))
 
 
 ## Whether a one-handed blade is carried, so hangs on the left hip when
@@ -2297,59 +2312,6 @@ static func build_cooler(color: Color, lit: Color) -> Node3D:
 					Vector3(0.12, 0.012, 0.12))
 	_piece(root, "Coolant", BoxMesh.new(), _solid(lit.lightened(0.25), 1.2), Vector3(0, 0.0, 0.09),
 			Vector3(0.035, 0.28, 0.01))
-	return root
-
-
-## A backpack of `size` (1 a rucksack, 2 a hauler, 3 a mule frame; the
-## item's "pack_size"), front toward -Z (against the back): a canvas bag
-## with a lid, side pouches and compression straps, bigger each size, and
-## the biggest lashed to a metal carrying frame. The same model is worn and
-## hung up at home (`HomeBase`). Built from still boxes, so it merges to a
-## few draws (`Look.merge_pieces`).
-static func build_backpack(size: int, color: Color) -> Node3D:
-	var root := Node3D.new()
-	root.name = "BackpackModel"
-	size = clampi(size, 1, 3)
-	var bag_size: Vector3 = [Vector3(0.3, 0.3, 0.15), Vector3(0.36, 0.42, 0.2), Vector3(0.4, 0.54, 0.24)][size - 1]
-	var canvas := _solid(color, 0.0)
-	canvas.metallic = 0.0
-	canvas.roughness = 0.9
-	var dark := _solid(color.darkened(0.45), 0.0)
-	dark.metallic = 0.0
-	dark.roughness = 0.9
-	var metal := _solid(Color(0.32, 0.33, 0.35), 0.0)
-	var box := BoxMesh.new()
-	var mid := Vector3(0, 0, bag_size.z * 0.5)
-	_piece(root, "Bag", box, canvas, mid, bag_size)
-	_piece(root, "Lid", box, dark, mid + Vector3(0, bag_size.y * 0.5, 0.01),
-			Vector3(bag_size.x * 0.96, 0.05, bag_size.z * 1.05))
-	_piece(root, "Pocket", box, dark, Vector3(0, -bag_size.y * 0.15, bag_size.z + 0.03),
-			Vector3(bag_size.x * 0.7, bag_size.y * 0.45, 0.06))
-	for side: float in [-1.0, 1.0]:
-		_piece(root, "Pouch", box, canvas,
-				Vector3(side * (bag_size.x * 0.5 + 0.03), -bag_size.y * 0.1, bag_size.z * 0.5),
-				Vector3(0.06, bag_size.y * 0.55, bag_size.z * 0.7))
-		_piece(root, "Strap", box, dark, Vector3(side * bag_size.x * 0.28, 0, bag_size.z + 0.005),
-				Vector3(0.035, bag_size.y * 1.02, 0.012))
-	if size >= 2:
-		# A bedroll strapped under the hauler and the mule.
-		var roll := CylinderMesh.new()
-		roll.top_radius = 0.5
-		roll.bottom_radius = 0.5
-		roll.height = 1.0
-		var bedroll := _piece(root, "Bedroll", roll, dark, mid + Vector3(0, -bag_size.y * 0.5 - 0.05, 0.02),
-				Vector3(0.1, bag_size.x * 1.05, 0.1))
-		bedroll.rotation.z = PI / 2.0
-	if size >= 3:
-		# The mule's carrying frame: two rails up the back, a bar over the
-		# top and a shelf under it.
-		for side: float in [-1.0, 1.0]:
-			_piece(root, "Rail", box, metal, Vector3(side * (bag_size.x * 0.5 + 0.07), 0.03, 0.03),
-					Vector3(0.03, bag_size.y * 1.25, 0.03))
-		_piece(root, "TopBar", box, metal, Vector3(0, bag_size.y * 0.66, 0.03),
-				Vector3(bag_size.x + 0.17, 0.03, 0.03))
-		_piece(root, "Shelf", box, metal, Vector3(0, -bag_size.y * 0.6, bag_size.z * 0.5),
-				Vector3(bag_size.x + 0.17, 0.025, bag_size.z + 0.06))
 	return root
 
 
@@ -4334,7 +4296,10 @@ func _update_frame() -> void:
 	if own != "":
 		id = "skin:" + own
 	var paint := frame_paint(id)
-	var key := id + ("|" + paint if paint != "" else "")
+	# A storage rig's chest rig carries the mags in place of the frame's row.
+	var size := _pack_size()
+	var mags := size == 0 or not PackModel.has_chest(size)
+	var key := id + ("|" + paint if paint != "" else "") + ("" if mags else "|nomags")
 	if key == _frame_id and (id == "" or (not _frame_parts.is_empty() and is_instance_valid(_frame_parts[0]))):
 		return
 	_frame_id = key
@@ -4352,7 +4317,7 @@ func _update_frame() -> void:
 		return
 	var height: float = _def.get("height", 1.8)
 	var build := body_build()
-	var frame := build_frame(id, paint, build)
+	var frame := build_frame(id, paint, build, mags)
 	frame.scale = Vector3.ONE * _body_scale
 	_frame_parts.append(_hang(frame, "Frame", _def.get("back_bone", ""), frame_offset,
 			Vector3(0.0, height * 0.72, 0.0) + frame_offset, true))
@@ -4384,33 +4349,59 @@ func _teach_arm() -> void:
 	if arm == null or not is_instance_valid(arm) or not arm.has_method("learn_trunk"):
 		return
 	var weight := frame_weight(_frame_id.get_slice("|", 0)) if _frame_id != "" else ""
-	arm.learn_trunk(_frame_parts.filter(func(p: Variant) -> bool: return is_instance_valid(p)),
+	var trunk: Array = _frame_parts + _pack_extra
+	arm.learn_trunk(trunk.filter(func(p: Variant) -> bool: return is_instance_valid(p)),
 			ARM_THICK.get(weight, Vector2.ZERO))
 
 
-## Puts the worn backpack (`Actor.pack_id`) on the lower back, hung on the
-## hips so it moves with them, rebuilt when another goes on. Below a back
-## rig, and pushed out behind one so the two never sink into each other.
-## The same model in both views. None for the field pack.
+## Puts the storage rig for the worn pack (`Actor.pack_id`) on the body
+## (Caleb's pick, DESIGN.md "Backpacks": the back belongs to flight rigs):
+## each tier adds a piece in a new place (`PackModel.layout`), each hung on
+## the bone it moves with and laid over the frame worn, in its colours.
+## Rebuilt when the pack or the frame changes. The same model in both
+## views. None for the field pack.
 func _update_pack() -> void:
-	var id := actor.pack_id
-	var rig := actor.flight.enabled and actor.flight.item_id != ""
-	var key := id + ("|rig" if rig else "") if id != "" else ""
-	if key == _pack_key and (id == "" or (_pack_part != null and is_instance_valid(_pack_part))):
+	var size := _pack_size()
+	var key := "%s|%s|%s|%.3f" % [actor.pack_id, _frame_id, body_build(), _body_scale] if size > 0 else ""
+	if key == _pack_key and (size == 0 or _pack_extra.all(func(p: Variant) -> bool: return is_instance_valid(p))):
 		return
 	_pack_key = key
 	if _pack_part != null and is_instance_valid(_pack_part):
 		_pack_part.queue_free()
 	_pack_part = null
-	if id == "" or _skeleton == null or not ItemDB.has_item(id):
+	for part: Variant in _pack_extra:
+		if is_instance_valid(part):
+			(part as Node).queue_free()
+	_pack_extra.clear()
+	_teach_arm.call_deferred()
+	if size == 0 or _skeleton == null:
 		return
+	var frame := _frame_id.get_slice("|", 0)
+	var weight := frame_weight(frame) if frame != "" else ""
+	var style: Dictionary = frame_style(frame, frame_paint(frame)) if frame != "" else FRAME_STYLES["trooper"]
 	var hips: String = _def.get("hip_bone", "")
+	var chest: String = _def.get("back_bone", "")
 	var height: float = _def.get("height", 1.8)
-	var size := int(ItemDB.item_stats(id).get("pack_size", 1))
-	var color := Color(0.33, 0.31, 0.24)
-	var behind := pack_offset + (pack_rig_shift if rig else Vector3.ZERO)
-	_pack_part = _hang(build_backpack(size, color), "Backpack", hips if hips != "" and _skeleton.find_bone(hips) >= 0 else "",
-			behind, Vector3(0.0, height * 0.55, 0.0) + behind, true)
+	var pieces := PackModel.build(size, weight, style, body_build())
+	for where: String in pieces:
+		var piece: Node3D = pieces[where]
+		if where == "thigh":
+			var held := _hang_limb(piece, "UpperLeg.L", "LowerLeg.L", Vector3.ZERO)
+			if held:
+				_pack_extra.append(held)
+			else:
+				piece.free()
+			continue
+		piece.scale = Vector3.ONE * _body_scale
+		var bone := chest if where == "chest" else hips
+		var hung := _hang(piece, "Pack" + where.capitalize(), bone if bone != "" and _skeleton.find_bone(bone) >= 0 else "",
+				frame_offset if where == "chest" else Vector3.ZERO,
+				Vector3(0.0, height * (0.72 if where == "chest" else 0.55), 0.0), true)
+		hung.set_meta("pack_piece", where)
+		if where == "lumbar":
+			_pack_part = hung
+		else:
+			_pack_extra.append(hung)
 	if _detail_every > 1:
 		_gear_shadows(false)
 
@@ -4500,8 +4491,31 @@ var _fit_key := ""
 
 
 func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
-	var shape := WornFit.new(body_build(), _frame_id.get_slice("|", 0), _body_scale, _fit_shift(), _armor_points)
+	# The frame's shape, with or without its own mag row (a chest rig in its place).
+	var frame := _frame_id.get_slice("|", 0) + ("|nomags" if _frame_id.ends_with("|nomags") else "")
+	var shape := WornFit.new(body_build(), frame, _body_scale, _fit_shift(), _armor_points)
 	var out := {"rig": Vector3.ZERO, "pack": Vector3.ZERO, "clip": Vector3.ZERO, "stowed": [], "straps": [], "widen": []}
+	# The storage rig's belt, chest and thigh pieces are built over the frame:
+	# what is fitted after goes over them. The chest rig (with no frame, its
+	# straps run down the back) and the lumbar pack before a rig's harness;
+	# the belt and thigh pieces after it, so belt pouches behind the hips
+	# never push a harness (and the straps laid down the chest) back.
+	var low_pieces: Array[Node3D] = []
+	for part in _pack_extra:
+		if not is_instance_valid(part):
+			continue
+		if part.get_meta("pack_piece", "") == "chest":
+			shape.add_points(_hung_points(part, [], true))
+		else:
+			low_pieces.append(part)
+	if _pack_part != null and is_instance_valid(_pack_part):
+		# The lumbar pack, snug on the frame's belt and back plate, under a
+		# flight rig's harness (Caleb's "Tiered" pick): the rig goes over it,
+		# never the pack out behind the rig (playtest: it hung a hand's width
+		# off the back). Over its faces: it curves round the body.
+		var points := _hung_points(_pack_part, [], true)
+		out["pack"] = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear))
+		shape.add_points(_moved(points, out["pack"]))
 	var rig_holder := _rig_holder()
 	var rig_move := Vector3.ZERO
 	if rig_holder:
@@ -4554,16 +4568,14 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 			var heel := maxf(0.0, RigModel.CUFF_Z + back + worn_clear + heel_gap - (RigModel.HEEL_Z - RigModel.HEEL_R))
 			widen.append([low_grow, high_grow, middle, heel])
 	out["widen"] = widen
+	for part in low_pieces:
+		shape.add_points(_hung_points(part, [], true))
 	# What is clamped to the rig's rails goes with it.
 	var moves := {}
 	for i in stowed.size():
 		if (stowed[i][1] as Node).get_meta("fit") == "rail":
 			moves[i] = rig_move
 			shape.add_points(_moved(_hung_points(stowed[i][1]), rig_move))
-	if _pack_part != null and is_instance_valid(_pack_part):
-		var points := _hung_points(_pack_part)
-		out["pack"] = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear))
-		shape.add_points(_moved(points, out["pack"]))
 	for kind: String in ["back", "right", "left"]:
 		for i in stowed.size():
 			if (stowed[i][1] as Node).get_meta("fit") != kind:
@@ -4958,8 +4970,8 @@ func _update_suit_gear() -> void:
 ## (`FRAME_STYLES`, in its armor paint, `frame_style`) the colours and the
 ## details. `id` is a frame's item id, a weight or "skin:<weight>". One mesh per material; the named plates are
 ## in its "parts" meta (`GearShapes.has_part`).
-static func build_frame(id: String, paint := "", build := "m") -> Node3D:
-	return _armor("torso", id, 0.0, paint, build)
+static func build_frame(id: String, paint := "", build := "m", mags := true) -> Node3D:
+	return _armor("torso" if mags else "torso_nomags", id, 0.0, paint, build)
 
 
 ## The frame's battle belt, built round the hips bone.
@@ -5006,6 +5018,8 @@ static func _armor(piece: String, id: String, out := 0.0, paint := "", build := 
 		match piece:
 			"torso":
 				return ArmorModel.torso(weight, style, build)
+			"torso_nomags":
+				return ArmorModel.torso(weight, style, build, false)
 			"belt":
 				return ArmorModel.belt(weight, style, build)
 			"pauldron":
@@ -5269,6 +5283,32 @@ func _update_weapon_hum() -> void:
 		_hum.volume_db = linear_to_db(0.2 + 0.8 * level) - 4.0
 	elif _hum != null:
 		_hum.volume_db = -2.0
+
+
+## A rotary gun's barrels ("Barrels" on its model, `Look._minigun`) turn
+## with its spin-up, read from the gun's own state like the whirr, so
+## everyone near sees them wind up before it fires and run down after,
+## in both views. They coast down slower than the gun's spin drops
+## (`barrel_coast`, the top speed's share lost a second), as heavy barrels
+## do. `barrel_top_speed` is in radians a second: under 30 degrees a frame
+## at 60, so six barrels never seem to turn backwards.
+var barrel_top_speed := 26.0
+var barrel_coast := 0.8
+var _barrel_speed := 0.0
+
+
+func _update_barrels(delta: float) -> void:
+	var gun := actor.get_active_weapon() as Gun
+	if gun == null or gun.spin_up <= 0.0 or gun.visual == null:
+		_barrel_speed = 0.0
+		return
+	var barrels := gun.visual.get_node_or_null("Model/Barrels") as Node3D
+	if barrels == null:
+		return
+	var want := barrel_top_speed * (0.0 if actor.is_dead else gun.spin_fraction())
+	_barrel_speed = want if want > _barrel_speed else maxf(want, _barrel_speed - barrel_top_speed * barrel_coast * delta)
+	if _barrel_speed > 0.0:
+		barrels.rotation.z = wrapf(barrels.rotation.z + _barrel_speed * delta, 0.0, TAU)
 
 
 func _update_materialize() -> void:
@@ -5622,6 +5662,12 @@ func hold_impact(time: float) -> void:
 
 
 func _on_damaged(_info: DamageInfo) -> void:
+	# Seen from inside (first person, `worn_view`) your own arms and knees
+	# are right under the eyes: flashed white they read as jagged white and
+	# black shards across the view (playtest round 2, a crash in the saddle).
+	# The HUD already tells you you were hit.
+	if worn_view:
+		return
 	_flash_left = 0.07
 	_set_flash(0.8)
 
@@ -6101,7 +6147,23 @@ func _update_ride() -> void:
 		var phone_grip := Vector2(0.0, 0.6 * smoothstep(0.0, 1.0, locomotion.phone_weight))
 		arm.ride_grip = locomotion.grip_hold().max(phone_grip)
 	if vehicle == null:
+		_lurch_count = -1
+		_lurch_left = 0.0
+		locomotion.ride_lurch = 0.0
 		return
+	# A crash pitches the body the way it threw them: on over the bars from
+	# a head-on hit, then back upright.
+	var crashes := int(vehicle.get("crash_count"))
+	if crashes != _lurch_count:
+		var first := _lurch_count < 0
+		_lurch_count = crashes
+		if not first:
+			var ahead := -(vehicle as Node3D).global_basis.z
+			var thrown := -(vehicle.get("crash_dir") as Vector3).dot(ahead)
+			_lurch_size = crash_lurch * float(vehicle.get("crash_strength")) * clampf(thrown + 0.3, -0.5, 1.0)
+			_lurch_left = crash_lurch_time
+	_lurch_left = maxf(0.0, _lurch_left - get_process_delta_time())
+	locomotion.ride_lurch = _lurch_size * sin(PI * (1.0 - _lurch_left / crash_lurch_time)) if _lurch_left > 0.0 else 0.0
 	# Stopped on a bike, the rider puts a foot down (not a passenger).
 	var stopped: bool = absf(float(vehicle.get("speed"))) < foot_down_speed and str(vehicle.get("model")) in ["bike", "hoverbike"] \
 			and locomotion.ride == vehicle and float(vehicle.get("airborne_time")) <= 0.0

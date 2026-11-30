@@ -435,6 +435,7 @@ var _sent_weather := ""   # the storm kind last sent (server), "" for none
 var _sent_points := {}   # peer id -> strongpoint states last sent to them (server)
 var _sent_heat := {}     # peer id -> [body heat, warming] last sent to them (server)
 var _sent_hunted := {}   # peer id -> the army hunting them last sent (server)
+var _sent_contract := {}   # peer id -> [allegiance, job] last sent (server)
 var _sent_tracks := {}   # peer id -> { track cell: last mark id sent } (server)
 ## Tracks: how far round a player new marks are sent, how often, and at most
 ## how many in one message (the rest follow next time).
@@ -808,6 +809,7 @@ func _clear_tables() -> void:
 	_sent_points.clear()
 	_sent_heat.clear()
 	_sent_hunted.clear()
+	_sent_contract.clear()
 	_sent_tracks.clear()
 	_actor_account.clear()
 	_board_sent.clear()
@@ -1897,6 +1899,8 @@ func _request_join(drop := "") -> void:
 	# Renown is kept under the account, never under a name the client chose.
 	var actor := raid.add_player(deployed.kit, deployed.picks, who.name, account_id, int(who.get("renown", 0)),
 			drop.left(48), str(deployed.get("insured", "")))
+	# Standing with the armies is the account's, never the client's word.
+	raid.set_standing(actor, who.get("army_standing", {}) if who.get("army_standing") is Dictionary else {})
 	_joining_look = {}
 	_wear_clan(actor, account_id)
 	if not safe:
@@ -1944,6 +1948,7 @@ func _send_world(peer: int) -> void:
 	_sent_points.erase(peer)
 	_sent_heat.erase(peer)
 	_sent_hunted.erase(peer)
+	_sent_contract.erase(peer)
 	_sent_tracks.erase(peer)
 	if not raid.ice_holes.is_empty():
 		_ice_holes.rpc_id(peer, raid.pack_ice_holes())
@@ -2437,6 +2442,19 @@ func _server_late_tick(_delta: float) -> void:
 			if str(_sent_hunted.get(peer, "")) != state.actor.hunted_by:
 				_sent_hunted[peer] = state.actor.hunted_by
 				_hunted.rpc_id(peer, state.actor.hunted_by)
+	# Army contracts: a contractor hears whom they work for and their job.
+	if _tick % 10 == 5 and not raid.world.contract_armies.is_empty():
+		for state in raid.players:
+			if not is_instance_valid(state.actor):
+				continue
+			var peer := _owner_peer(state.actor)
+			if peer == 0 or peer not in _joined_peers:
+				continue
+			var job := Raid.contract_view(state.actor)
+			var sent := [state.actor.allegiance, job, state.actor.army_standing]
+			if _sent_contract.get(peer, []) != sent:
+				_sent_contract[peer] = sent
+				_contract.rpc_id(peer, state.actor.allegiance, job, state.actor.army_standing)
 	# Tracks: each player is sent the new marks near them, never the whole
 	# world's, a few times a second.
 	if _tick % TRACK_SEND_EVERY == 0 and raid.world.tracks:
@@ -4155,6 +4173,26 @@ func _cloud(at: Vector3, radius: float, seconds: float, kind: String) -> void:
 func _ice_holes(data: PackedFloat32Array) -> void:
 	if raid != null and raid.world != null and raid.world.thin_ice:
 		raid.unpack_ice_holes(data)
+
+
+## The army you signed on with ("" for none), your job for it (empty for
+## none) and your standing with each army, for the watch and the
+## recruiters. Only the owner hears it.
+@rpc("authority", "call_remote", "reliable")
+func _contract(army: String, job: Dictionary, standing: Dictionary) -> void:
+	var me: Actor = _actors.get(my_actor_id)
+	if me == null:
+		return
+	me.allegiance = army.left(32)
+	me.army_standing = Raid.ArmyStanding.clean(standing)
+	var view := {}
+	if not job.is_empty():
+		view = {"title": str(job.get("title", "")).left(80), "stat": str(job.get("stat", "")).left(48),
+				"have": clampi(int(job.get("have", 0)), 0, 9999), "goal": clampi(int(job.get("goal", 1)), 1, 9999)}
+		if job.get("near") is Vector3 and (job.near as Vector3).is_finite():
+			view["near"] = job.near
+			view["ring"] = clampf(float(job.get("ring", 0.0)), 0.0, 200.0)
+	me.field_job = view
 
 
 ## The army hunting you for a grudge ("" for none), for the visor's tag.

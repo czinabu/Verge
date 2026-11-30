@@ -170,7 +170,7 @@ func _kind(group: String) -> String:
 
 ## The triangles of everything worn, in the actor's frame, by group:
 ## "skin" (the posed body, each triangle named by its bone), "armor:<piece>",
-## "rig:<part>", "stowed:<weapon>", "pack", "helmet"; an armor piece on a
+## "rig:<part>", "stowed:<weapon>", "pack:<piece>", "helmet"; an armor piece on a
 ## limb by its bone ("armor:LowerArm.L").
 func _groups(actor: Actor, skin: Node) -> Dictionary:
 	var to_actor := actor.global_transform.affine_inverse()
@@ -205,8 +205,10 @@ func _groups(actor: Actor, skin: Node) -> Dictionary:
 		var root: Variant = skin._stowed[weapon]
 		if is_instance_valid(weapon) and root != null and is_instance_valid(root):
 			out["stowed:" + str((weapon as Weapon).item_id)] = _meshes(root, to_actor)
-	if skin._pack_part != null and is_instance_valid(skin._pack_part):
-		out["pack"] = _meshes(skin._pack_part, to_actor)
+	# The storage rig: its lumbar pack, and its belt, chest and thigh pieces.
+	for part: Variant in skin._pack_extra + [skin._pack_part]:
+		if part != null and is_instance_valid(part):
+			out["pack:" + str((part as Node).name)] = _meshes(part, to_actor)
 	if skin._helmet_clip != null and is_instance_valid(skin._helmet_clip):
 		out["helmet"] = _meshes(skin._helmet_clip, to_actor)
 	var held := actor.get_active_weapon()

@@ -113,6 +113,11 @@ var off_hand_at := -0.16
 ## so the off hand reaches it too.
 var carry_point := Vector3(0.14, 1.1, -0.3)
 var carry_up := Vector3(-0.6, 0.75, -0.3)
+## How far (radians) a passenger's carried gun is turned up, muzzle toward
+## the sky, so a long gun does not reach into the rider in front of them.
+var pillion_carry_raise := 2.2
+## And how far its wrist comes in from the carry (actor's frame).
+var pillion_carry_back := Vector3(0.0, 0.0, 0.15)
 ## How far into that carry the arms are.
 var _carry := 0.0
 ## Where the off fist should close on a two-handed blade's handle this
@@ -818,8 +823,23 @@ func _reach_carry() -> void:
 	var upright := actor.global_basis.orthonormalized()
 	_carry_wrist = _hip_wrist.lerp(_carry_anchor(upright) + upright * (_pose().carry_point(gun) + _reach_pull), _gun_carry)
 	_carry_basis = (frame.basis * ActionPose.turn_basis(_pose().carry_turn(gun))).orthonormalized()
+	if _behind_someone():
+		# A passenger carries it muzzle up, clear of the rider in front.
+		_carry_basis = (Basis(upright.x, pillion_carry_raise) * _carry_basis).orthonormalized()
+		_carry_wrist += upright * pillion_carry_back * _gun_carry
 	_target.global_position = _carry_wrist
 	reach_ik.influence = 1.0
+
+
+## True for a passenger on a seat of their own (not a gunner's seat, whose
+## gun is the seat's): someone may sit in front of them.
+func _behind_someone() -> bool:
+	var ride: Node3D = actor.vehicle
+	if ride == null or not ride.has_method("seat_of"):
+		return false
+	var seat: int = ride.call("seat_of", actor)
+	var seats: Array = ride.get("seats")
+	return seat >= 0 and seat < seats.size() and not (seats[seat] as Dictionary).has("gun")
 
 
 ## The frame a carried gun is placed in: the actor's, riding the chest. Its
@@ -1290,7 +1310,8 @@ func _turn_off_hand() -> void:
 ## How the off hand turns to hold `gun`, in the skeleton's space, or null:
 ## under a long gun's fore end palm up, the fingers across beneath it and
 ## curling up its far side, the thumb along the near side toward the
-## muzzle; on a sidearm palm in against the gun hand, the fingers wrapped
+## muzzle; as its "ForeGrip" marker says where it has "fingers" and "palm"
+## (a carry handle held from above); on a sidearm palm in against the gun hand, the fingers wrapped
 ## down round its fingers, the thumb along the frame.
 func _support_turn(gun: Gun) -> Variant:
 	if gun == null or gun.visual == null or _off_fingers == null:
@@ -1299,7 +1320,13 @@ func _support_turn(gun: Gun) -> Variant:
 	var turn := gun.visual.global_basis.orthonormalized()
 	var fingers: Vector3
 	var palm: Vector3
-	if gun.is_sidearm:
+	var fore := gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
+	if fore != null and fore.has_meta("fingers"):
+		# A handle the model says how to hold (the Storm Cannon's carry
+		# handle, held from above).
+		fingers = turn * (fore.get_meta("fingers") as Vector3)
+		palm = turn * (fore.get_meta("palm", Vector3.UP) as Vector3)
+	elif gun.is_sidearm:
 		# Wrapped round the gun hand from the side, thumb forward along the
 		# frame: the hand points ahead and a little up from a wrist kept in
 		# line with the forearm, palm in against the grip.
@@ -1515,6 +1542,11 @@ func hold_weapon() -> void:
 		var tipped := (pose.tip + pose.blocked * pose.wall_tip) * (1.0 - _ads) * (1.0 - pose.low)
 		if absf(tipped) > 0.0001:
 			turn = turn.orthonormalized() * Basis(Vector3.RIGHT, tipped)
+		# Braced at the hip, a rotary gun angles in across the body toward
+		# what it shoots at (`ActionPose.braced_toe_in`), so its barrels
+		# run out into the view rather than hiding behind it.
+		if pose.shoulders_never(gun):
+			turn = turn.orthonormalized() * Basis(Vector3.UP, pose.braced_toe_in * (1.0 - pose.low))
 		# Carried on the move, it turns the way the carry holds it.
 		if _gun_carry > 0.0:
 			turn = turn.orthonormalized().slerp(_carry_basis, _gun_carry)

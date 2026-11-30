@@ -1508,6 +1508,62 @@ leash limits still hold and the other army does not change. The player's
 visor says "THE LEGION IS HUNTING YOU" under the heading tape while it
 lasts (`VisorHud.hunted_text`, owner only, `NetSession._hunted`).
 
+### Army contracts (Caleb's call: one life at a time, then standing)
+
+In Ashfront a player can work for one of the two armies as a contractor
+(Caleb's pick, 30 Nov: option A, one life at a time, then option B,
+standing kept on the account, as a follow-up).
+
+- **Where you sign.** Every gate outpost has a recruiter for each army, a
+  terminal either side of the yard in the army's colour (the map's
+  "army_post" markers). The outpost shelters you, so signing on never
+  means walking into the army's guns. The recruiter's prompt is the whole
+  interface: sign on, take a job, hand in what it asks for. The job shows
+  on the watch's Mission tab beside the board's, counting as it goes.
+- **One life.** You work for that army until you die or sign out; the next
+  life starts free and picks again. You cannot sign with both.
+- **Your army holds fire.** Its soldiers never target, hunt or hurt you.
+  Other players are unchanged: two contractors of one army can still fight,
+  so the PvP stays (open: Caleb may want them kept apart).
+- **The other army hunts you.** It holds a standing grudge against you at
+  the hunting line (`rival_grudge`), so its nearest soldiers come looking
+  every 12 s and the visor says "THE TIDE IS HUNTING YOU".
+- **Betrayal.** Shooting your own army is not blocked. One stray round
+  (under 40 damage a life) draws a warning; past it the contract is torn
+  up, the army turns on you with its whole grudge, the war feed says so,
+  and it will not take you back that life.
+- **Jobs**, one at a time from your army's recruiter, aimed at the other
+  army: kill 6 of its soldiers, 2 heavies, 2 exo troopers or a Kiln
+  Walker, take down a warlord, or hand in 2 power cells or 3 circuit
+  boards at a recruiter, or hunt down a marked officer (below). A finished
+  job pays at once into what you carry
+  (scrip, and upgrade data for the walker and the warlord), so it only
+  counts once you bank it or sign out alive, like any scrip earned in the
+  war. Then a recruiter has the next one.
+- **Cost.** Nothing new scans the actors or adds a bot: the checks ride on
+  the ones bots already make, so the 24-enemy budget is untouched.
+
+- **Officer hunts.** The job marks one of the other army's soldiers (never
+  a walker or a warlord, 60 to 350 m away where one is) as its officer.
+  The watch map and the visor show a red ring 40 m wide somewhere round
+  them, moved every 3 s; within 45 m it closes on the officer and the visor
+  says OFFICER. If someone else kills them, or they leave, a new officer is
+  marked. A marked officer is an existing soldier, so no bot is added.
+
+- **Standing (option B).** Each finished job earns standing with the army
+  (1 point, 2 for an officer or a walker, 3 for a warlord), kept on the
+  account for good (`ArmyStanding`, the account's and the profile's
+  `army_standing`). Like the job's pay it counts only on a sign-out; a
+  betrayal costs 6 points however the life ends. Ranks: Hired hand (0),
+  Trusted (4), Veteran (12), Champion (25). Each rank pays 10% more for
+  every job; the officer and walker hunts wait for Trusted and the warlord
+  for Veteran; Champion earns the army's paint (Legion navy and gunmetal,
+  Tide rust and dust, earned only, never sold or traded). The recruiter's
+  prompt and the watch's standing page show your rank. Standing with one
+  army never lowers the other's.
+
+Strongpoints taken by a contractor still count for the player, not the army.
+
 ### Army commanders
 
 Each army in a world where `bots_contest_sites` is on has a commander
@@ -2349,8 +2405,13 @@ Outfitter sells three bigger ones for scrip: the Rucksack (16 slots), the
 Hauler Pack (20) and the Mule Frame (24). A bigger pack carries more home
 and puts more at stake when you die, and the pack itself is gear that drops
 with you. A pack costs only its own weight (1.5, 2.5 and 4 kg); what slows
-you is what you fill it with (section 4, "Weight"). Each size looks bigger on your back,
-and at home they hang on hooks in the gear room.
+you is what you fill it with (section 4, "Weight"). A pack is not worn on
+the back, which belongs to the flight rigs, but as storage on the body
+(Caleb's pick, "Tiered"), each size adding a piece in a new place so
+anyone can read how loaded you are: the Rucksack is belt pouches and a
+thigh rig, the Hauler adds a chest rig of mag pouches, and the Mule adds
+side pouches and a small lumbar pack low on the back that sits under any
+rig. At home they hang on hooks in the gear room.
 
 ### Gun roles
 
@@ -2713,6 +2774,18 @@ a rifle killed in 2.6 s while the bot reference swung about once a second.
 The gun duel rows stay in their bands; the outer heavy at 12 m now sits at
 the bottom of its band (72% over 120 duels), the price of its occasional
 heavy.
+
+After the guard and mix pass (30 fights, seed 1, 12 m / 25 m): a bot that
+reads a swing now waits on its guard instead of starting a swing of its
+own, so blades guard, parry and hold heavies in a duel (before, a filmed
+duel showed only light swings). Each army and kind mixes its blade fight
+its own way (a "melee_style" over the ring's chances): the Legion's blades
+guard and parry more, the Tide's swing heavies and feint more, a heavy
+leans on heavies and blocks rather than parries, a runner feints and
+dodges. The gun bench is unchanged. Against the blade reference the
+gunners are unchanged and the blades are harder to beat: the outer heavy
+60/57% (63/87% before), the core heavy 63/67% (73/83%), the Tide's runners
+50-57% (57-73%), the warlord 33/13% (47/27%).
 
 **Later:** a melee pass on the stances and animations (Caleb), and bands
 for the melee bench once it has been played.
@@ -3588,6 +3661,17 @@ sticks and jump as a racer goes past. Round it all, eroded mesas, the dead
 launch works on the skyline (leaning launch towers with holo-ads, gantry
 cranes, a crashed booster stage, power pylons), searchlights sweeping the
 haze and camera drones pacing the racers.
+
+**Street racing at night (Caleb's pick: all four moods).** The sun only
+rocks on Meridian's horizon, and the light turns with it, one way and back
+over 40 minutes: the orange dusk, last light (a burnt red sky, sodium
+lamps coming on), blue hour (magenta to navy, the first stars) and night
+under the ringed giant, lit by it and by the circuit. Road lamps line
+Coilrun and lit signs and long boards stand back from it (diners, garages,
+fuel, the circuit's own slogans; our own words, never a film's). The road
+turns wet as night falls, so the lamps and signs shine in it. Every player
+sees the same sky at the same time. Still to come: low haze over the
+track.
 
 **No bare salt (Caleb's call: too much open space).** The works fill the
 pan between the tracks and the dunes, which close in to about 900 m out

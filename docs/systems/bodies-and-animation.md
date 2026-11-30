@@ -112,8 +112,12 @@ date in the same PR.
   never reaches it (the clips' own hold put the gun out past the new
   body's reach). A gun braced at the hip (`shoulders_never`, the Storm
   Cannon) is held the same way, low at the hips the way a heavy gunner
-  hangs one from a sling (`hip_from_eyes_braced`), both hands on it, and
-  carried low there too (`carry_low_braced`); a heavy weapon (`heavy_tags`, the power weapons) is carried level
+  hangs one from a sling (`hip_from_eyes_braced`): the gun hand close in
+  at the side of the hip on its rear spade grip, the off hand over the
+  carry handle on top (its near, left end), held out at the side of the right hip so it reads beside the body from the third-person camera behind (`braced_toe_in` can angle it in across the body; 0 now, since that tucked the barrels behind the torso), and carried low there too (`carry_low_braced`). Standing still behind one the feet set the other way round from the gun clips' stance (Caleb's call): the left foot forward and the right back (`Locomotion.brace`, `brace_set`), the knees bent and the chest leaning into the gun. A
+  "ForeGrip" marker with "fingers" and "palm" metas (in the gun's space)
+  turns the off hand to hold it that way (`WeaponArm._support_turn`), as
+  the Storm Cannon's carry handle does (held from above); a heavy weapon (`heavy_tags`, the power weapons) is carried level
   across the hips and never thrown up to port (`carry_low_heavy`,
   `carry_port_heavy`). A gun held on a vehicle keeps the clip's wrist
   averaged over a stride. Out of a fight (moving or stood, not aiming or
@@ -169,7 +173,16 @@ date in the same PR.
   at the hip draws it in and tips it up instead of letting it through
   (`WeaponArm._check_wall`, one ray against the world every other pose
   step, only for a body being posed with its gun up; `ActionPose.blocked`,
-  `wall_back`, `wall_tip`). Skins exist only where `Look` runs, so none of
+  `wall_back`, `wall_tip`). A heavy weapon (`heavy_tags`) must look heavy
+  (Caleb's call): with one in hand (`ActionPose.heavy`) the sway spring is
+  softer and slower and lags further (`heavy_sway`, `heavy_stiffness`,
+  `heavy_damping`), footfalls drop it harder (`heavy_bob`), it comes up out
+  of a carry or a lowered hold slower (`heavy_raise`), held still it heaves
+  with the breath (`heavy_heave`), and on foot out of a sprint the hips
+  sink and the body leans back against it (`Locomotion.heavy_drop`,
+  `heavy_lean_back`); `tests/heavy_weight_tests.gd` sets each against a
+  rifle, and `visual_check -- --heavy-weight-only` films a jog, a stop, a
+  turn and standing still for a rifle beside two heavies. Skins exist only where `Look` runs, so none of
   it costs a server anything. All of it is read from velocity and the command, so
   remote players match, and it is the same body in both views.
   Keeping guns out of the body: the long guns' grip sits about half a

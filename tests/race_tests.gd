@@ -433,7 +433,15 @@ static func _test_live_race(t: Node) -> void:
 		t.check(int(result.place) == Race.GRID_SIZE and int(result.field) == Race.GRID_SIZE
 				and not bool(result.finished) and (result.ahead as Array).size() == rookies.size(),
 				"as last, not finished, behind every rival")
-	t.check(heard.size() >= 2 and heard[heard.size() - 1][0] == me, "and a rival has a word at the finish")
+	# Last of all you beat nobody, so the winner speaks if it is a named
+	# rival; an unnamed racer winning leaves the radio quiet. Which AI wins
+	# turns on how their bumps fall out, so the check holds for either.
+	var rival_won: bool = str(heat.results[0].name) in rival_names
+	if rival_won:
+		t.check(heard.size() >= 2 and heard[heard.size() - 1][0] == me and heard[heard.size() - 1][1] == heat.results[0].name,
+				"and the rival who won has a word at the finish")
+	else:
+		t.check(heard.size() == 1, "and an unnamed winner keeps off your radio (%s won)" % heat.results[0].name)
 	t.check(RaceView.heat_text(race.heat_view(track.id)).begins_with("RESULTS"), "the board shows the results")
 	await t.frames(int((Race.RESULTS_TIME + 0.5) * Engine.physics_ticks_per_second))
 	t.check(not race.heats.has(track.id) and race.drivers.is_empty()

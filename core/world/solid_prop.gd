@@ -24,6 +24,11 @@ const SHAPES := {
 	"Tank.glb": [[Vector3(0.68, 1.0, 0.74), Vector3(0.0, 0.5, 0.0)]],
 	"Tent.glb": [[Vector3(0.59, 0.42, 1.0), Vector3(0.0, 0.21, 0.0)]],
 	"Turret_Gun.glb": [[Vector3(0.99, 0.5, 1.0), Vector3(0.0, 0.25, 0.0)]],
+	# The road lamp: its pole, and the head leaning out over the road (+z).
+	"Light_Street_1.glb": [
+		[Vector3(0.06, 0.88, 0.06), Vector3(0.0, 0.44, -0.087)],
+		[Vector3(0.06, 0.14, 0.234), Vector3(0.0, 0.93, 0.0)],
+	],
 	# The pole, and the lamp head on top of it.
 	"Light_Street_2.glb": [
 		[Vector3(0.07, 0.92, 0.07), Vector3(0.0, 0.46, -0.068)],

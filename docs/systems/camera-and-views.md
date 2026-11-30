@@ -31,9 +31,26 @@ date in the same PR.
   The third-person camera stands over the right shoulder
   (`PlayerController.shoulder`) and, aiming, moves in and further out
   over it (`shoulder_aim`), so the head never sits on the sight line;
-  both fade in as it leaves the eyes, so a view switch glides. Walls stop
-  it as a swept ball (`camera_radius`, `_third_person_offset`): in at
-  once, back out at `wall_return`. Riding frames a bigger vehicle from
+  both fade in as it leaves the eyes, so a view switch glides. It never
+  ends inside anything solid (Caleb's playtest: it went into walls, one
+  frame black): its way out is swept as a ball (`camera_radius`,
+  `PlayerController.clear_run`) from inside the body's own collision up to
+  the eyes, out to the shoulder, then back, so a lintel or low ceiling over
+  the head stops it too. A sweep that starts inside something gets nowhere
+  (Jolt's `cast_motion` answers 1 for a shape that starts overlapping,
+  which sent the camera straight through), and each one stops a hair short
+  of the touch (`CLEAR_SKIN`) so the next starts clear. A wall pulls it in
+  at once, sideways and back; it eases out again (`wall_ease`, no faster
+  than `wall_return`). Pressed in close to the body it stays a third-person
+  view (a wall never turns it into first person or the sight view): the
+  own body fades out of it (`close_fade_from` to `close_fade_to`, measured
+  to the drawn head and spine, since flight lays the body out ahead of the
+  eyes) and the head leaves the view as in first person, view only. A
+  capture's chase camera stands where `PlayerController.clear_spot` lets
+  it. Check with `camera_walls_tests.gd` and
+  `visual_check.tscn -- <dir> --camera-walls-only` (walking, strafing,
+  backing and flying along and into a wall and under a lintel; it prints
+  the frames inside a wall or black, which must be 0). Riding frames a bigger vehicle from
   further back (`ride_scale`). Check with
   `visual_check.tscn -- <dir> --camera-only`.
 - The head looks where its owner aims (Caleb's call, so others see where
@@ -89,7 +106,13 @@ date in the same PR.
   under the window's root, which also hides the grey frame between the two
   scenes) and `Main._lift_opening` takes it away at the first process step
   with the view placed, all at once: no held or faded frames (a playtest
-  read those as washed out). Check with
+  read those as washed out).
+  The first `_settle_frames` frames of a new controller start settled: the
+  field of view, the eyes and the camera's distance take their targets
+  (with the settings `Main._apply_settings` hands it just after) rather than
+  easing in, and mouse motion is dropped, since capturing the mouse warps it
+  and the jump arrived as a turn (playtest: the login's first frames swung
+  and zoomed). Check with
   `visual_check.tscn -- <dir> --first-frame-only` and `opening_view_tests.gd`.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
@@ -292,3 +315,13 @@ date in the same PR.
   eye and graphics card time with `visual_check.tscn -- <dir>
   --graphics-presets-only [world ...]`. The "Linux Client" export preset
   is the playtest build for Linux, built beside the Windows one.
+- Thrown off a vehicle in a crash, the camera eases into a wide follow
+  view of the body for as long as it is knocked down
+  (`PlayerController._thrown_view`, `thrown_view_back`, `thrown_view_up`),
+  pulled in only by world geometry (`Actor.LAYER_WORLD`), never by the
+  machine it came off, then eases back to the normal view.
+- In first person (`ActorSkin.worn_view`) your own body never takes the
+  white hit flash (`ActorSkin._on_damaged`): the arms and knees under the
+  eyes flashed into white and black shards across the view in a crash
+  (playtest round 2). The HUD shows the hit. Sparks and crash debris keep
+  clear of the eyes too (`Fx._past_eyes`, `docs/systems/vehicles.md`).

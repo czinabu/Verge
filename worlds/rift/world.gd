@@ -40,7 +40,8 @@ const ROSTER := {
 			"interval": 0.75, "metas": {"sight": 90.0, "reach": 90.0, "range": 45.0, "burst": Vector2(0.12, 0.9)}},
 	"brute": {"name": "Slag Brute", "look": "slag_brute", "chance": 1.5, "health": 225.0, "armor": 0.0,
 			"walk": 5.2, "sprint": 9.0, "weapon": "blade", "blade": "Cleaver", "damage": 48.0, "windup": 0.5,
-			"heavy_windup": 0.9, "heavy_mult": 1.25, "reach": 2.6, "metas": {"melee_tempo": 0.85}},
+			"heavy_windup": 0.9, "heavy_mult": 1.25, "reach": 2.6, "metas": {"melee_tempo": 0.85,
+				"melee_style": {"heavy": 1.8, "guard": 0.75, "parry": 0.5, "kick": 1.3, "dodge": 0.4}}},
 	# Slow and armored, a heavy bash from the front, a soft rear behind (the
 	# marsh's shellback's way of fighting), and the ground burns behind it.
 	"crawler": {"name": "Magma Crawler", "look": "magma_crawler", "chance": 1.0, "health": 330.0, "armor": 65.0,
@@ -467,7 +468,7 @@ func make_warlord(bot: Actor) -> void:
 	bot.set_meta("look", "crown_lord")
 	# It fights for itself, not as its kind's doctrine (Ashfront's warlord
 	# numbers, DESIGN.md "Enemy balance": a squad fight, 10-35% one on one).
-	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "dash", "feint_chance"]:
+	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "dash", "feint_chance", "melee_style"]:
 		bot.remove_meta(key)
 	bot.walk_speed = maxf(bot.walk_speed, 4.5)
 	bot.sprint_speed = maxf(bot.sprint_speed, 7.0)
