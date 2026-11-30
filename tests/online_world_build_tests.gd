@@ -9,7 +9,9 @@ extends RefCounted
 ## updates until it says the world is built (`_world_built`).
 ##
 ## Here a client drops in beside a battle (`ARES_FIGHT_DROP`) and stands
-## still for three seconds as its world arrives, as a slow computer would.
+## still for nine seconds as its world arrives, as a slow computer would
+## on a first run that compiles its shaders. That is past ENet's own 5 s
+## timeout, which used to drop it (`NetSession.LINK_TIMEOUT_MIN_MS`).
 ## Starts a server, so it runs in the online tier.
 
 const PORT := 25860
@@ -47,15 +49,18 @@ static func run(t: Node) -> void:
 	var count := DropCount.new()
 	OS.add_logger(count)
 	# The world is built in the frame `_welcome` arrives; this one also
-	# stalls for three seconds, like a slow machine dressing it.
+	# stalls for nine seconds, like a slow machine dressing it.
 	var stall := func(node: Node) -> void:
 		if node is Raid:
-			OS.delay_msec(3000)
+			OS.delay_msec(9000)
 	session.child_entered_tree.connect(stall)
 	session.deploy("hot")
 	var landed: bool = await t._wait_until(func() -> bool:
-		return session.raid != null and session.raid.player != null, 600)
-	t.check(landed, "the client lands in the world")
+		return session.raid != null and session.raid.player != null, 240)
+	# Within four seconds of the stall: ENet, kept from counting the stall
+	# as its round trip, does not slow the world to a trickle.
+	t.check(landed, "the client lands in the world promptly after the stall")
+	t.check(landed and not session.raid.player.is_dead, "alive: nothing hurt the body before its owner saw the world")
 	var seen := 0
 	if landed:
 		# State keeps coming once the world is built: the bodies around move.

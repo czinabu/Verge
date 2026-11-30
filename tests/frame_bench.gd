@@ -61,6 +61,11 @@ var _errors: ErrorCount
 var _server_log := ""
 ## Bytes the client took in and sent while measured (`_take_stats`).
 var _down_total := 0.0
+## Errors and warnings from joining to the end of the drop-in.
+var _join_errors: ErrorCount
+## The drop-in: how long until the body was here, and the longest frame.
+var _drop_took := 0
+var _longest_drop_frame := 0
 ## How many lines the server's log held when the measuring began.
 var _server_log_from := 0
 var _up_total := 0.0
@@ -231,6 +236,9 @@ func _start_online(bots: int, warmup: float) -> bool:
 	while waited < 60.0 and not "\nServer: running" in "\n" + "\n".join(_server_log_lines()):
 		await _seconds(0.25)
 		waited += 0.25
+	# Errors while joining and dropping in count too (`_report_join`).
+	_join_errors = ErrorCount.new()
+	OS.add_logger(_join_errors)
 	_main._begin_join("127.0.0.1", PORT, 20)
 	waited = 0.0
 	while (_main.net == null or _main.net.account.is_empty()) and waited < 60.0:
@@ -244,10 +252,15 @@ func _start_online(bots: int, warmup: float) -> bool:
 	print("Frame bench: online, %d bots on the server, the armies march for %.0f s" % [bots, warmup])
 	await _seconds(warmup)
 	net.deploy("hot")
-	waited = 0.0
-	while (_main.raid == null or _main.raid.player == null) and waited < 20.0:
-		await _seconds(0.25)
-		waited += 0.25
+	# Frame by frame until the body is here: the longest frame is the
+	# world being built (and, on a first run, its shaders compiled).
+	var deployed_at := Time.get_ticks_msec()
+	var last := deployed_at
+	while (_main.raid == null or _main.raid.player == null) and Time.get_ticks_msec() - deployed_at < 40000:
+		await get_tree().process_frame
+		_longest_drop_frame = maxi(_longest_drop_frame, Time.get_ticks_msec() - last)
+		last = Time.get_ticks_msec()
+	_drop_took = Time.get_ticks_msec() - deployed_at
 	if _main.raid == null or _main.raid.player == null:
 		return false
 	await _seconds(3.0)
@@ -353,6 +366,8 @@ func _measure(mode: String, seconds: float) -> void:
 	var cpu_began := _cpu_seconds(-1)
 	var server_began := _cpu_seconds(_server_pid)
 	var prof_began: Dictionary = (Engine.get_meta("prof") as Dictionary).duplicate() if Engine.has_meta("prof") else {}
+	if _join_errors != null:
+		OS.remove_logger(_join_errors)
 	_errors = ErrorCount.new()
 	OS.add_logger(_errors)
 	_server_log_from = _server_log_lines().size()
@@ -421,6 +436,10 @@ func _measure(mode: String, seconds: float) -> void:
 		print("  network: %.1f KB/s down, %.1f KB/s up; down each second (KB/s): %s" % [_down_total / 1024.0 / wall,
 				_up_total / 1024.0 / wall, ", ".join(each_second)])
 		_report_link(net)
+	if _join_errors != null:
+		print("  dropping in: the body arrived %.1f s after asking, longest frame %d ms; errors and warnings from joining until measuring: %s"
+				% [_drop_took / 1000.0, _longest_drop_frame, "none" if _join_errors.count == 0
+				else "%d, first: %s" % [_join_errors.count, "; ".join(_join_errors.first)]])
 	print("  errors and warnings logged here while measured: %s" % ("none" if _errors.count == 0
 			else "%d, first: %s" % [_errors.count, "; ".join(_errors.first)]))
 	_result["errors"] = _errors.count
