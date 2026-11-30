@@ -395,6 +395,7 @@ var _container_ids := {} # LootContainer -> id
 var _vehicles := {}      # vehicle id -> vehicle node
 ## Vehicle id -> whether it was parked, nobody aboard, when last sent.
 var _vehicle_parked := {}
+var _vehicle_hurt := {}   # vehicle id -> true: hit since the last snapshot (server)
 var _vehicle_ids := {}   # vehicle node -> id
 var _crates := {}        # crate id -> SalvageCrate
 var _crate_ids := {}     # SalvageCrate -> id
@@ -1178,8 +1179,13 @@ func _on_server_vehicle_spawned(vehicle: Node3D) -> void:
 	_next_id += 1
 	_vehicles[id] = vehicle
 	_vehicle_ids[vehicle] = id
+	vehicle.damaged.connect(_on_server_vehicle_damaged.bind(id))
 	for peer in _joined_peers:
 		_send_vehicle(peer, id)
+
+
+func _on_server_vehicle_damaged(id: int) -> void:
+	_vehicle_hurt[id] = true
 
 
 func _on_server_vehicle_removed(vehicle: Node3D) -> void:
@@ -1189,6 +1195,7 @@ func _on_server_vehicle_removed(vehicle: Node3D) -> void:
 	_vehicle_ids.erase(vehicle)
 	_vehicles.erase(id)
 	_vehicle_parked.erase(id)
+	_vehicle_hurt.erase(id)
 	for peer in _joined_peers:
 		_vehicle_gone.rpc_id(peer, id)
 
@@ -1305,6 +1312,9 @@ func _send_vehicle(peer: int, id: int) -> void:
 	var vehicle: Node3D = _vehicles[id]
 	_vehicle.rpc_id(peer, id, vehicle.get("item_id"), vehicle.global_position, vehicle.get("heading"),
 			float(vehicle.get("unpack_left")) > 0.0)
+	if float(vehicle.get("health")) < float(vehicle.get("max_health")) or bool(vehicle.get("wrecked")) \
+			or float(vehicle.call("wheel_share")) < 1.0:
+		_vehicle_health.rpc_id(peer, [[id] + vehicle.call("damage_state")])
 
 
 ## Tells a player what is on their watch and how long until the next throw.
@@ -2306,6 +2316,17 @@ func _server_late_tick(_delta: float) -> void:
 				var part := rides.slice(at, at + VEHICLES_PER_PACKET)
 				for peer in _joined_peers:
 					_vehicle_state.rpc_id(peer, part)
+		if not _vehicle_hurt.is_empty():
+			# Hits on vehicles since the last snapshot, one packet for all of them.
+			var hurt: Array = []
+			for id: int in _vehicle_hurt:
+				var vehicle: Variant = _vehicles.get(id)
+				if vehicle != null and is_instance_valid(vehicle):
+					hurt.append([id] + (vehicle as Node3D).call("damage_state"))
+			_vehicle_hurt.clear()
+			if not hurt.is_empty():
+				for peer in _joined_peers:
+					_vehicle_health.rpc_id(peer, hurt)
 	_send_boards()
 	for state in raid.players:
 		var id: int = _ids.get(state.actor, -1)
@@ -3465,6 +3486,16 @@ func _vehicle(id: int, item_id: String, at: Vector3, heading: float, unpacking: 
 	# The server drives it. Here it only follows the reported position.
 	vehicle.set_physics_process(false)
 	_vehicles[id] = vehicle
+
+
+## A vehicle's health, wheels and whether it is a wreck (`Vehicle.damage_state`),
+## for each vehicle hit since the last snapshot: [[id, health, wheels, wrecked], ...].
+@rpc("authority", "call_remote", "reliable")
+func _vehicle_health(entries: Array) -> void:
+	for entry: Array in entries:
+		var vehicle: Variant = _vehicles.get(int(entry[0]))
+		if vehicle != null and is_instance_valid(vehicle):
+			(vehicle as Node3D).call("set_damage_state", entry.slice(1))
 
 
 @rpc("authority", "call_remote", "reliable")
