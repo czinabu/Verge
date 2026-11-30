@@ -85,7 +85,7 @@ date in the same PR.
   Cannon) is held the same way, low at the hips the way a heavy gunner
   hangs one from a sling (`hip_from_eyes_braced`): the gun hand close in
   at the side of the hip on its rear spade grip, the off hand over the
-  carry handle on top, angled in across the body by `braced_toe_in` (under 5 degrees, so its barrels run out into the first-person view), and carried low there too (`carry_low_braced`). Standing still behind one the feet set the other way round from the gun clips' stance (Caleb's call): the left foot forward and the right back (`Locomotion.brace`, `brace_set`), the knees bent and the chest leaning into the gun. A
+  carry handle on top (its near, left end), held out at the side of the right hip so it reads beside the body from the third-person camera behind (`braced_toe_in` can angle it in across the body; 0 now, since that tucked the barrels behind the torso), and carried low there too (`carry_low_braced`). Standing still behind one the feet set the other way round from the gun clips' stance (Caleb's call): the left foot forward and the right back (`Locomotion.brace`, `brace_set`), the knees bent and the chest leaning into the gun. A
   "ForeGrip" marker with "fingers" and "palm" metas (in the gun's space)
   turns the off hand to hold it that way (`WeaponArm._support_turn`), as
   the Storm Cannon's carry handle does (held from above); a heavy weapon (`heavy_tags`, the power weapons) is carried level

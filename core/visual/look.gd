@@ -2484,7 +2484,8 @@ func _minigun(holder: Node3D, body: Material, shell: Material, trim: Material, l
 	holder.add_child(trigger)
 	var fore := Marker3D.new()
 	fore.name = "ForeGrip"
-	fore.position = Vector3(0, 0.19, 0.18)
+	# On the bar's near (left) end, the side the off hand reaches from.
+	fore.position = Vector3(-0.04, 0.19, 0.18)
 	fore.set_meta("fingers", Vector3(0.3, -0.35, -1.0))
 	fore.set_meta("palm", Vector3(0.0, -1.0, 0.0))
 	holder.add_child(fore)
@@ -2494,6 +2495,9 @@ func _minigun(holder: Node3D, body: Material, shell: Material, trim: Material, l
 	holder.add_child(muzzle)
 	merge_pieces(holder)
 	merge_pieces(spin)
+	# Built a size too small for how much it weighs: a big gun, so it reads
+	# beside the body from the third-person camera behind it.
+	holder.scale = Vector3.ONE * minigun_scale
 
 
 ## A power weapon's hand grip, a box hanging under it, and the "Grip" and
@@ -2982,6 +2986,8 @@ const GUN_FRAME := Color(0.1, 0.11, 0.125)
 const GUN_SHELL := Color(0.92, 0.93, 0.9)
 const SCRAP_SHELL := Color(0.47, 0.41, 0.33)
 var gun_accent_glow := 0.5
+## How much bigger than built the Storm Cannon is drawn (`_minigun`).
+var minigun_scale := 1.2
 var _gun_finishes := {}
 var _gun_slices := {}
 

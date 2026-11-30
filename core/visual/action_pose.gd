@@ -520,12 +520,12 @@ var hip_from_eyes_sidearm := Vector3(0.0, -0.23, -0.17)
 ## is braced low at the hips instead, the way a heavy gunner hangs it from
 ## a sling: the gun hand on its rear grip at the side of the hip, close in,
 ## the off hand over the carry handle on top.
-var hip_from_eyes_braced := Vector3(0.17, -0.44, -0.05)
+var hip_from_eyes_braced := Vector3(0.32, -0.44, -0.05)
 ## How far a braced gun angles in across the body (radians, toward the
-## middle), so it points at what it shoots a few metres out from where it
-## hangs on the right and its barrels show in the first-person view. Hip
-## fire is spread and leaves the eyes, so the aim is the same.
-var braced_toe_in := 0.08
+## middle). None: angled in, its barrels hid behind the torso from the
+## third-person camera (the PC playtest); held out at the side of the hip
+## they show in both views instead.
+var braced_toe_in := 0.0
 var hip_pitch := Vector2(-0.8, 0.7)
 var hip_stance_share := 0.8
 ## The share of the aiming stance a long gun carried at a low ready blades
@@ -605,7 +605,7 @@ var carry_rest_turn := Vector3(-0.1, 0.0, 0.0)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
-var carry_low_braced := Vector3(0.1, -0.48, 0.0)
+var carry_low_braced := Vector3(0.22, -0.48, 0.0)
 var carry_port_heavy := Vector3(0.1, -0.35, -0.2)
 var carry_port_heavy_turn := Vector3(-0.15, 0.2, 0.1)
 ## How much the off hand holds the gun in each carry: both hands at a low
