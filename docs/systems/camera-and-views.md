@@ -89,7 +89,13 @@ date in the same PR.
   under the window's root, which also hides the grey frame between the two
   scenes) and `Main._lift_opening` takes it away at the first process step
   with the view placed, all at once: no held or faded frames (a playtest
-  read those as washed out). Check with
+  read those as washed out).
+  The first `_settle_frames` frames of a new controller start settled: the
+  field of view, the eyes and the camera's distance take their targets
+  (with the settings `Main._apply_settings` hands it just after) rather than
+  easing in, and mouse motion is dropped, since capturing the mouse warps it
+  and the jump arrived as a turn (playtest: the login's first frames swung
+  and zoomed). Check with
   `visual_check.tscn -- <dir> --first-frame-only` and `opening_view_tests.gd`.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every

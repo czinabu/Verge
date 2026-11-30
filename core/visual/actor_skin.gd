@@ -1689,6 +1689,9 @@ func _update_air(delta: float, airborne: bool) -> void:
 ## or a gun raised while the actor shoots or aims and for `aim_hold` after.
 ## Skins without the gun clips fall back to plain `idle`.
 func stand_key(weapon: Weapon) -> String:
+	if phone_up() and ActionPose.mirror_stand(actor):
+		# The Mirror's stand: empty hands, the weapon worn.
+		return "idle"
 	if phone_up() and _anims.has("idle_gun"):
 		# The fist of a gun held low closes round the phone's grip.
 		return "idle_gun"

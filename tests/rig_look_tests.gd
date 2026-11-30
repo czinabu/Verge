@@ -202,9 +202,12 @@ static func run(t: Node) -> void:
 	p.airborne_time = 1.0
 	p.velocity = -p.global_basis.z * 7.0 + Vector3(0, 5, 0)
 	# The strongest push over the next few poses, whatever the frame time.
+	# Poses run on drawn frames: in real time a late frame catches up with
+	# several physics steps in a row and no pose between them, so this waits
+	# on drawn frames, not `t.frames`.
 	var pushed := 0.0
 	for i in 4:
-		await t.frames(1)
+		await t.get_tree().process_frame
 		pushed = maxf(pushed, skin._air_push)
 	t.check(pushed > 0.5, "leaving the ground starts with a push-off (%.2f)" % pushed)
 	await t.get_tree().create_timer(0.4).timeout

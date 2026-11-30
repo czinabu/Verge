@@ -1,0 +1,45 @@
+extends RefCounted
+## `--frostline-only`, a mode `visual_check.gd` finds by itself.
+## `-- <output_dir> --frostline-only` shoots Frostline's look from fixed
+## spots in its everyday weather: the river mouth up the valley, the foot
+## of a wall, along the shelf, across the lake, the Engine and from high
+## over the valley, to compare the dressing before and after. The camera
+## is placed by hand (no player), and the weather held calm.
+
+const FrostMap := preload("res://worlds/frostline/map.gd")
+
+
+static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+	var raid := Raid.new()
+	v.add_child(raid)
+	raid.start(Worlds.get_world("frostline"), 42)
+	v._armed(raid)
+	for bot in raid.bots:
+		bot.get_node("Brain").set_physics_process(false)
+	raid.player.visible = false
+	var camera := Camera3D.new()
+	camera.fov = 70.0
+	camera.far = 2500.0
+	raid.add_child(camera)
+	camera.make_current()
+	var ground := func(x: float, z: float) -> float: return raid.map.call("ground_height", x, z)
+	var mid := func(z: float) -> float: return FrostMap.centre(z)
+	# From, toward, eye height above the ground at each.
+	var views := [
+		["mouth", Vector2(mid.call(270.0), 270.0), Vector2(mid.call(120.0), 120.0), 1.8],
+		["wall_foot", Vector2(mid.call(110.0) + 22.0, 110.0), Vector2(mid.call(80.0) + 40.0, 80.0), 1.8],
+		["shelf", Vector2(mid.call(20.0) - 40.0, 20.0), Vector2(mid.call(-60.0) - 30.0, -60.0), 1.8],
+		["lake", Vector2(mid.call(-40.0), -40.0), Vector2(mid.call(-140.0), -140.0), 1.8],
+		["engine", Vector2(mid.call(-160.0) + 10.0, -160.0), Vector2(mid.call(-235.0), -235.0), 2.0],
+		["rim_close", Vector2(mid.call(200.0) - 50.0, 200.0), Vector2(mid.call(200.0) - 90.0, 186.0), 1.8],
+		["high", Vector2(mid.call(240.0) + 60.0, 240.0), Vector2(mid.call(40.0), 40.0), 50.0],
+	]
+	for view: Array in views:
+		var from: Vector2 = view[1]
+		var to: Vector2 = view[2]
+		var eye := Vector3(from.x, ground.call(from.x, from.y) + float(view[3]), from.y)
+		var aim := Vector3(to.x, ground.call(to.x, to.y) + 3.0, to.y)
+		camera.look_at_from_position(eye, aim)
+		await v._settle(40)
+		await v._shot(out_dir.path_join("frostline_%s.png" % view[0]))
+	raid.queue_free()
