@@ -504,6 +504,12 @@ var night_glow_day := 0.2
 var night_light_reach := 150.0
 ## The night glows made so far, [material, full energy, share left by day].
 var _night_glows: Array = []
+## Surfaces that are wet by night (`wet_at_night`): [material, wetness at
+## full night, its rough_mult by day].
+var _night_wet: Array = []
+## How much of its roughness a wet-at-night surface keeps at full night: a
+## sheen for the lamps to catch between the puddles.
+var night_sheen := 0.55
 
 ## Storm readability. A hot war may close the horizon in; it must not turn
 ## the fight into a brown wall. Depth fog (a mood that sets `fog_depth_end`)
@@ -1912,6 +1918,25 @@ func set_night(value: float) -> void:
 	for entry: Array in _night_glows:
 		var mat := entry[0] as StandardMaterial3D
 		mat.emission_energy_multiplier = float(entry[1]) * lerpf(float(entry[2]), 1.0, night)
+	for entry: Array in _night_wet:
+		var wet := entry[0] as ShaderMaterial
+		wet.set_shader_parameter("wetness", float(entry[1]) * night)
+		wet.set_shader_parameter("rough_mult", float(entry[2]) * lerpf(1.0, night_sheen, night))
+
+
+## Makes a `surface` wet as night falls (`set_night`): puddles up to
+## `amount` and a sheen, so a road shines under its lamps. A surface is
+## shared by everything with the same options, so a map asks for its own.
+func wet_at_night(mat: Material, amount := 0.8) -> void:
+	var sm := mat as ShaderMaterial
+	if not enabled or sm == null:
+		return
+	for entry: Array in _night_wet:
+		if entry[0] == sm:
+			return
+	var rough: Variant = sm.get_shader_parameter("rough_mult")
+	_night_wet.append([sm, amount, float(rough) if rough != null else 1.0])
+	sm.set_shader_parameter("wetness", amount * night)
 
 
 ## A glowing material that brightens as night falls (`set_night`): a lamp's

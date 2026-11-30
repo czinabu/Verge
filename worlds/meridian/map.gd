@@ -294,6 +294,8 @@ func _build_far_land(half: float) -> void:
 ## lines, and an embankment under the Crest.
 func _build_road() -> void:
 	var road := Look.surface("asphalt", {"tint": Color(0.62, 0.6, 0.62), "grime": 0.3, "scale": 0.25})
+	# Wet by night, so the street lamps and signs shine in it (`_build_street`).
+	Look.wet_at_night(road, 0.85)
 	var bank := Look.surface("concrete", {"tint": Color(0.7, 0.62, 0.55), "grime": 0.5})
 	var top := SurfaceTool.new()
 	top.begin(Mesh.PRIMITIVE_TRIANGLES)
