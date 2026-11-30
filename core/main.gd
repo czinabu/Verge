@@ -70,6 +70,7 @@ const PhoneScript := preload("res://core/phone/phone.gd")
 const BugReportScript := preload("res://core/report/bug_report.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const GameSettings := preload("res://core/settings/game_settings.gd")
+const StartScript := preload("res://core/start.gd")
 const BaseHudScript := preload("res://core/ui/base_hud.gd")
 const BenchViewScript := preload("res://core/ui/bench_view.gd")
 const ArenaHudScript := preload("res://core/arena/arena_hud.gd")
@@ -238,6 +239,8 @@ var quick_trip := 0.7
 var dress_wait := 6.0
 var _dress_waited := 0.0
 var _trip_work := Callable()
+## The start screen's flare until your view stands (`_lift_opening`).
+var _opening: CanvasLayer
 ## Between places: the start screen's lane between worlds (`TitleBackdrop`,
 ## drawn in a world of its own into `_lane_view`), shown full-view through
 ## `_cover` (`GateLook.transit`, a flare in the destination's colour over
@@ -381,7 +384,9 @@ func _ready() -> void:
 			base.show_trail(_my_look().get("trail", ""))
 		if net != null:
 			net.send_look(Profile.appearance))
-	# The game opens in the world: your home base.
+	# The game opens in the world: your home base, under the start screen's
+	# flare until your view stands.
+	_opening = get_tree().root.get_node_or_null(StartScript.OPENING_CURTAIN) as CanvasLayer
 	go_home()
 	_tour_start()
 
@@ -410,6 +415,22 @@ func _process(delta: float) -> void:
 		phone.notices_paused = _cover != null and _cover.color.a > 0.5
 	_tour_guide_tick(delta)
 	_keep_mirror_view()
+	_lift_opening()
+
+
+## The start screen's flare, left up over the change of scene
+## (`Start.OPENING_CURTAIN`), goes the moment your view stands: the first
+## process step with your camera placed, so the next frame drawn is the base
+## as it should look, with no fade over it (a playtest found a held flare
+## and a fade read as washed-out frames).
+func _lift_opening() -> void:
+	if _opening == null:
+		return
+	if is_instance_valid(_opening) and (controller == null or not is_instance_valid(controller)):
+		return
+	if is_instance_valid(_opening):
+		_opening.queue_free()
+	_opening = null
 
 
 ## Between places the view is the lane between worlds, the start screen's
