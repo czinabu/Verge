@@ -5,7 +5,7 @@ extends RefCounted
 ## and prints what a frame of it costs to draw.
 
 
-## The Concourse from the spots people stand: arriving, at the gates, down
+## The Concourse from the spots people stand: arriving, facing the stages, at the gates, down
 ## Market Row, in the civic square and the residences, from a rim lookout,
 ## and from high above. Prints the draw calls
 ## and objects of each view, the frame cost that grows with the map.
@@ -24,6 +24,7 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var views := [
 		["arrival", arrival + Vector3(0, 1.7, 6), Vector3(0, 12, -10)],
 		["plaza", Vector3(9, 1.7, 22), Vector3(-2, 2.5, -8)],
+		["stages", Vector3(0, 1.8, 8), Vector3(0, 3.5, 40)],
 		["gates", Vector3(0, 2.2, -150), Vector3(0, 6, -190)],
 		["market", Vector3(0, 1.8, 64), Vector3(0, 3, 140)],
 		["civic", Vector3(108, 2.0, 4), Vector3(160, 4, 0)],

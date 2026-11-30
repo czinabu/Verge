@@ -44,7 +44,12 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["works_cross", Vector2(46, 158), Vector2(-20, 152), 1.8],
 		["works_field", Vector2(-95, 205), Vector2(0, 150), 2.0],
 	]
+	# ASH_VIEWS=field,runway shoots only those, and skips the map and war
+	# shots after them.
+	var only := OS.get_environment("ASH_VIEWS")
 	for view: Array in views:
+		if only != "" and str(view[0]) not in only.split(","):
+			continue
 		var from: Vector2 = view[1]
 		var to: Vector2 = view[2]
 		var eye := Vector3(from.x, ground.call(from.x, from.y) + float(view[3]), from.y)
@@ -52,6 +57,9 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, aim)
 		await v._settle(40)
 		await v._shot(out_dir.path_join("ashfront_%s.png" % view[0]))
+	if only != "":
+		raid.queue_free()
+		return
 	# Straight down over the whole field, north up, with the haze off: the
 	# layout as a map. 1.5 px a metre at 1600x900, the middle at the centre.
 	var envs := raid.map.find_children("*", "WorldEnvironment", true, false)
