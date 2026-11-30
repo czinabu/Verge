@@ -107,6 +107,19 @@ date in the same PR.
   and all), or it stands over the map's edge; `smooth` blurs it for a
   ground of short, sharp features (dunes, terraces). Check by eye with
   `planet_check.tscn -- <dir> [type ids]`.
+  Rocks a type scatters (`boulder`, `slab`, `outcrop`) are CC0 scans
+  where `PlanetProps.SCANS` names one (`assets/props/rocks/`, made with
+  `tools/rocks/ph_to_glb.py` and thinned with `tools/rocks/rock_lods.gd`
+  to a metre across, standing on y = 0, at most about 5,000 triangles),
+  and the made rock where it is missing. A scan wears the ground's own
+  material plus its own normal map and grain (`Planet.scan_material`),
+  so it takes the planet's colour, snow and ash. An entry's `min_slope`
+  keeps a prop to steep ground and `sink` buries its foot; an `outcrop`
+  is a cliff-sized rock and stands only past the map's edge (`out`
+  >= 1), where nobody walks into it, so it needs no collision. A sky
+  body with `body1_cracks` is drawn broken: rifts that burn, a bite out
+  of its edge and a ring of dark debris. Check the rocks close up with
+  the `<type>_rocks` shot and the body with `<type>_body`.
 - Open ground is a `Terrain` (`core/world/terrain.gd`): a heightfield with
   collision and a mesh that knows nothing about any world. A map on one
   offers `ground_height(x, z)` and the `Raid` stands spawning actors on it

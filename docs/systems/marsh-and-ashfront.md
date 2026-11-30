@@ -124,6 +124,17 @@ date in the same PR.
   only scenery fights (`may_rake`: as far from everyone as a fight is
   placed) and wrecks come down only past the rim; check with
   `--sky-only`.
+  The planet doom over it is view only too (`worlds/ashfront/doom.gd`,
+  added by the map after the sunshafts): the ashland sky hangs a
+  shattered moon (`body1_cracks`, see the planet kit) and pieces of it
+  fall burning past the rim (`fall_every`, sooner with the war, thinned by
+  `GameSettings.war_share` like the rest of the far war) and land with a
+  flash, a boom delayed by distance and a small kick of the view
+  (`PlayerController.kick_view`); dry lightning flashes in the low cloud
+  (`bolt_every`). Ash falls with the embers (the map's `_ash`, following
+  the camera like its weather). A shot that wants a fall in view sets
+  `toward`. Check with `--ashfront-only` (its "doom" view) and
+  `planet_check.tscn -- <dir> ashland` (`ashland_body`).
   The fortress line on the rim (`worlds/ashfront/rim_fort.gd`, the map's
   `make_rim_fort`) is view only too: it stands on the crest between the
   edge walls and the terrain's end (`LINE`, 317 m out), where

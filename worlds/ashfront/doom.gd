@@ -12,6 +12,8 @@ extends Node3D
 ## down past the rim, where nobody can stand, and each screen picks its own
 ## (as the flares and the scenery army's fallen are its own).
 
+const GameSettings := preload("res://core/settings/game_settings.gd")
+
 ## Seconds between falls, quiet and in all-out war.
 var fall_every := Vector2(22.0, 9.0)
 ## Seconds between strokes of lightning.
@@ -105,7 +107,8 @@ func _process(delta: float) -> void:
 	_fall_wait -= delta
 	if _fall_wait <= 0.0:
 		var every := lerpf(fall_every.x, fall_every.y, _heat())
-		_fall_wait = every * _rng.randf_range(0.6, 1.4)
+		# Thinned with the rest of the far war ("Far battle scenery").
+		_fall_wait = every / maxf(GameSettings.war_share(), 0.1) * _rng.randf_range(0.6, 1.4)
 		_start_fall()
 	_bolt_wait -= delta
 	if _bolt_wait <= 0.0:
