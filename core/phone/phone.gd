@@ -114,6 +114,8 @@ const SYS_PRESSED := Color(0.06, 0.2, 0.26)
 ## The display settings come first (Caleb's call): fullscreen and the
 ## picture are what a player looks for.
 const SETTINGS_TABS := ["view", "input", "system", "dev"]
+const NEWS_TABS := ["updates", "roadmap"]
+const NEWS_TAB_NAMES := {"updates": "Updates", "roadmap": "Roadmap"}
 const SETTINGS_TAB_NAMES := {"input": "Input", "view": "View", "system": "System", "dev": "Dev"}
 ## The home screen, which is not an app of its own.
 const HOME := "home"
@@ -231,6 +233,58 @@ const CONTROLS := [
 	]],
 ]
 
+## Settings › Input's key list: every action once, in groups, with the
+## name a player reads (Caleb: "easy to read and adjust"). `CONTROLS` stays
+## as the how-to-play guide folded away under it.
+const KEY_GROUPS := [
+	["MOVEMENT", [
+		["move_forward", "Move forward"], ["move_back", "Move back"],
+		["move_left", "Move left"], ["move_right", "Move right"],
+		["sprint", "Sprint"],
+		["jump", "Jump"],
+		["crouch", "Crouch or slide"],
+		["dash", "Dash or dodge"],
+		["free_look", "Free look"],
+		["toggle_view", "Switch view"],
+	]],
+	["COMBAT", [
+		["fire", "Fire or attack"],
+		["alt_fire", "Aim or guard"],
+		["reload", "Reload"],
+		["weapon_1", "Primary"], ["weapon_2", "Sidearm"],
+		["weapon_3", "Melee weapon"], ["weapon_4", "Heavy weapon"],
+		["holster", "Holster"],
+		["inspect", "Inspect"],
+		["heal", "Medkit"],
+		["ability", "Ability"],
+	]],
+	["MELEE", [
+		["kick", "Kick"],
+		["weapon_ability", "Weapon ability"],
+	]],
+	["GEAR", [
+		["visor", "Visor"],
+		["helmet", "Helmet"],
+		["lamp", "Helmet lamp"],
+	]],
+	["WATCH AND PHONE", [
+		["check_wrist", "Watch"],
+		["watch_map", "Watch map"],
+		["ping", "Ping"],
+		["emote_wheel", "Emote wheel"],
+		["quick_emote", "Last emote"],
+		["phone", "Phone"],
+		["squad_chat", "Squad chat"],
+		["friends", "Contacts"],
+	]],
+	["WORLD AND VEHICLES", [
+		["interact", "Use or loot"],
+		["scoreboard", "Scoreboard"],
+		["sign_out", "Sign out"],
+		["redeploy", "Drop back in"],
+	]],
+]
+
 ## The screen's pixels, the hardware round it included: the frame, the
 ## corner screws and the chin with its two buttons are drawn on the same
 ## viewport, so the whole face is one picture and one place to click.
@@ -338,6 +392,8 @@ var _icons := {}
 var _readouts := {}
 ## The Settings app's open tab (`SETTINGS_TABS`) and the row of tabs.
 var settings_tab := "view"
+## The News app's open tab (`NEWS_TABS`): the updates, or the roadmap.
+var news_tab := "updates"
 var _tabs: HBoxContainer
 var _chassis: Control
 ## Who holds this phone (your own actor, `set_holder`): their character's
@@ -1110,6 +1166,7 @@ func open_app(p_app: String) -> void:
 	chat_with = ""
 	mirror_picking = false
 	rebinding = ""
+	swap_note = ""
 	# Each app opens at its top (a chat scrolls itself to its newest).
 	_scroll.scroll_vertical = 0
 	_link_focus = ""
@@ -2108,7 +2165,12 @@ func _draw_invites() -> void:
 		_body.add_child(card)
 
 
+## News, in two tabs: the updates (patch notes, newest first) and the
+## roadmap (`SocialService.GAME_ROADMAP`: now, next, later).
 func _draw_news() -> void:
+	if news_tab == "roadmap":
+		_draw_roadmap()
+		return
 	for entry: Dictionary in news():
 		var card := _card()
 		var box: VBoxContainer = card.get_child(0)
@@ -2116,6 +2178,23 @@ func _draw_news() -> void:
 		box.add_child(_label(str(entry.title), 19, SYS))
 		box.add_child(_label(str(entry.get("body", "")), 15, UiTheme.INK))
 		_body.add_child(card)
+
+
+## The roadmap: each stage named, what it means in a line, and a card for
+## each thing in it.
+func _draw_roadmap() -> void:
+	for stage: Dictionary in SocialService.GAME_ROADMAP:
+		var head := _section(str(stage.stage))
+		head.add_theme_font_size_override("font_size", roundi(14 * text_scale))
+		_body.add_child(head)
+		_body.add_child(_label(str(stage.get("note", "")), 13, DIM_INK))
+		for item: Dictionary in stage.items:
+			var card := _card()
+			var box: VBoxContainer = card.get_child(0)
+			box.add_child(_label(str(item.title), 17, SYS))
+			box.add_child(_label(str(item.body), 14, UiTheme.INK))
+			_body.add_child(card)
+	_body.add_child(_label("Plans change as we playtest, and nothing here has a date yet.", 13, DIM_INK))
 
 
 # ---------------------------------------------------------------- racing ----
@@ -2694,40 +2773,94 @@ func _mirror_row(key: String, selected: bool) -> PanelContainer:
 	return card
 
 
-## Every control, read from the input map as it is now.
-## Settings › Input's keys (the Keys app before, Caleb's call to keep
-## them in one place): every row of `CONTROLS`, each `{action}` in it a key
-## cap you click and then press the new key or mouse button on (Esc keeps
-## the old one). `GameSettings.rebind` swaps it with any action already on
-## that key, so no two share one.
+## Settings › Input's keys (Caleb: "easy to read and adjust"): every
+## action once, in `KEY_GROUPS`, its name on the left and its key as a cap
+## on the right. Click a cap and press the new key or mouse button (Esc or
+## a left click keeps the old one). `GameSettings.rebind` swaps it with any
+## action already on that key, so no two share one, and the swap is said at
+## the top; a changed key has its own reset beside it, and every key goes
+## back at once from the top. The how-to-play list (`CONTROLS`: flying,
+## melee, the watch, vehicles) is folded away below, a section at a time.
 func _draw_controls() -> void:
 	_body.add_child(_section("KEYS"))
-	_body.add_child(_label("Click a key, then press the new key or mouse button. Esc or a left click keeps it as it was.", 13, DIM_INK))
+	_body.add_child(_label("Click a key, then press the new one. Esc keeps it.", 13, DIM_INK))
+	if swap_note != "":
+		var note := _label(swap_note, 13, MARK)
+		note.name = "SwapNote"
+		_body.add_child(note)
 	if GameSettings.bindings_changed():
-		_body.add_child(_button("Put every key back", func() -> void:
+		var all := _button("Reset every key", func() -> void:
 			rebinding = ""
+			swap_note = ""
 			GameSettings.reset_bindings()
-			refresh.call_deferred()))
+			refresh.call_deferred())
+		all.name = "ResetAllKeys"
+		_body.add_child(all)
+	for group: Array in KEY_GROUPS:
+		_body.add_child(_section(group[0]))
+		var card := _card()
+		var box: VBoxContainer = card.get_child(0)
+		box.add_theme_constant_override("separation", 2)
+		for row: Array in group[1]:
+			box.add_child(_key_row(row[0], row[1]))
+		_body.add_child(card)
+	_body.add_child(_section("HOW IT PLAYS"))
+	_body.add_child(_label("Tap a section to see what each key does in it.", 13, DIM_INK))
 	for section: Array in CONTROLS:
-		_body.add_child(_section(section[0]))
+		var open: bool = guide_open.has(section[0])
+		var head := _button(("v  " if open else ">  ") + str(section[0]).capitalize(), func() -> void:
+			if guide_open.has(section[0]):
+				guide_open.erase(section[0])
+			else:
+				guide_open[section[0]] = true
+			refresh.call_deferred())
+		head.name = "Guide_" + str(section[0]).replace(" ", "_").replace(":", "")
+		head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		head.focus_mode = Control.FOCUS_NONE
+		_body.add_child(head)
+		if not open:
+			continue
+		var card := _card()
+		var box: VBoxContainer = card.get_child(0)
 		for row: Array in section[1]:
-			var line := VBoxContainer.new()
-			line.add_theme_constant_override("separation", 2)
-			line.add_child(_label(row[0], 14, UiTheme.INK))
-			var keys := HFlowContainer.new()
-			keys.alignment = FlowContainer.ALIGNMENT_END
-			keys.add_theme_constant_override("h_separation", 6)
-			keys.add_theme_constant_override("v_separation", 4)
-			for part: Array in controls_parts(row[1]):
-				if part[0] == "action":
-					keys.add_child(_key_cap(part[1]))
-				elif str(part[1]).strip_edges() != "":
-					var words := _label(str(part[1]).strip_edges(), 13, DIM_INK)
-					words.autowrap_mode = TextServer.AUTOWRAP_OFF
-					words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-					keys.add_child(words)
-			line.add_child(keys)
-			_body.add_child(line)
+			box.add_child(_label(row[0], 14, UiTheme.INK))
+			var keys := _label(controls_text(row[1]), 13, SYS)
+			keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			box.add_child(keys)
+		_body.add_child(card)
+
+
+## One line of the key list: the name, the key cap, and a reset when the
+## key is not the one it came with.
+func _key_row(action: String, shown: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var name := _label(shown, 14, UiTheme.INK)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(name)
+	var cap := _key_cap(action)
+	cap.custom_minimum_size = Vector2(176, 40)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(cap)
+	var reset := _button("x", func() -> void:
+		rebinding = ""
+		swap_note = ""
+		GameSettings.reset_binding(action)
+		refresh.call_deferred())
+	reset.name = "Reset_" + action
+	reset.focus_mode = Control.FOCUS_NONE
+	reset.tooltip_text = "Put back"
+	reset.custom_minimum_size = Vector2(34, 40)
+	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	reset.add_theme_font_size_override("font_size", roundi(12 * text_scale))
+	# Kept in place but unseen when unchanged, so every cap lines up.
+	reset.modulate.a = 1.0 if GameSettings.binding_changed(action) else 0.0
+	reset.disabled = not GameSettings.binding_changed(action)
+	row.add_child(reset)
+	return row
 
 
 ## A key cap for `action`: its keys now, or "Press a key" while it waits.
@@ -2736,8 +2869,10 @@ func _key_cap(action: String) -> Button:
 	var cap := _button("Press a key" if waiting else key_name(action), _start_rebind.bind(action))
 	cap.name = "Key_" + action
 	cap.focus_mode = Control.FOCUS_NONE
+	cap.clip_text = true
 	cap.add_theme_font_size_override("font_size", roundi(13 * text_scale))
 	cap.add_theme_color_override("font_color", MARK if waiting else SYS)
+	cap.add_theme_color_override("font_hover_color", MARK if waiting else SYS)
 	return cap
 
 
@@ -2761,11 +2896,34 @@ static func controls_parts(spec: String) -> Array:
 
 ## The action waiting for its new key ("" when none is).
 var rebinding := ""
+## What the last rebind swapped, said at the top of the key list until the
+## next one ("" when nothing was).
+var swap_note := ""
+## The how-to-play sections opened under the key list, by name.
+var guide_open := {}
 
 
 func _start_rebind(action: String) -> void:
 	rebinding = "" if rebinding == action else action
 	refresh.call_deferred()
+
+
+## Says what a rebind swapped: "Interact is now on K; Helmet moved to F".
+func _note_swap(action: String, other: String) -> void:
+	swap_note = ""
+	if other == "":
+		return
+	swap_note = "%s is now on %s. %s moved to %s." % [action_title(action), key_name(action),
+			action_title(other), key_name(other)]
+
+
+## An action's name as the key list shows it.
+static func action_title(action: String) -> String:
+	for group: Array in KEY_GROUPS:
+		for row: Array in group[1]:
+			if row[0] == action:
+				return str(row[1])
+	return action.capitalize()
 
 
 ## While a key cap waits: the next key or mouse button pressed is the new
@@ -2779,7 +2937,7 @@ func _capture_rebind(event: InputEvent) -> bool:
 		if not key.pressed or key.echo:
 			return true
 		if key.physical_keycode != KEY_ESCAPE and key.keycode != KEY_ESCAPE:
-			GameSettings.rebind(rebinding, key)
+			_note_swap(rebinding, GameSettings.rebind(rebinding, key))
 	elif button != null:
 		if not button.pressed or button.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
 				MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
@@ -2790,7 +2948,7 @@ func _capture_rebind(event: InputEvent) -> bool:
 			rebinding = ""
 			refresh.call_deferred()
 			return false
-		GameSettings.rebind(rebinding, button)
+		_note_swap(rebinding, GameSettings.rebind(rebinding, button))
 	else:
 		return false
 	rebinding = ""
@@ -2854,25 +3012,48 @@ func _build_tabs() -> void:
 	for child in _tabs.get_children():
 		_tabs.remove_child(child)
 		child.queue_free()
-	_tabs.visible = app == "settings"
+	_tabs.visible = app == "settings" or app == "news"
+	if app == "news":
+		for tab: String in NEWS_TABS:
+			var shown := _tab_button(NEWS_TAB_NAMES[tab], tab == news_tab)
+			shown.name = "NewsTab_" + tab
+			shown.pressed.connect(open_news_tab.bind(tab))
+			_tabs.add_child(shown)
+		return
 	if app != "settings":
 		return
 	var tabs := settings_tabs()
 	if settings_tab not in tabs:
 		settings_tab = tabs[0]
 	for tab: String in tabs:
-		var button := Button.new()
-		button.text = SETTINGS_TAB_NAMES[tab].to_upper()
-		button.toggle_mode = true
-		button.button_pressed = tab == settings_tab
-		button.focus_mode = Control.FOCUS_NONE
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", roundi(13 * text_scale))
-		if tab == settings_tab:
-			button.add_theme_color_override("font_color", SYS)
-			button.add_theme_stylebox_override("normal", _flat_box(SYS_PRESSED, SYS, 2, 6))
+		var button := _tab_button(SETTINGS_TAB_NAMES[tab], tab == settings_tab)
 		button.pressed.connect(open_settings_tab.bind(tab))
 		_tabs.add_child(button)
+
+
+## One tab under an app's name, lit when it is the open one.
+func _tab_button(text: String, lit: bool) -> Button:
+	var button := Button.new()
+	button.text = text.to_upper()
+	button.toggle_mode = true
+	button.button_pressed = lit
+	button.focus_mode = Control.FOCUS_NONE
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", roundi(13 * text_scale))
+	if lit:
+		button.add_theme_color_override("font_color", SYS)
+		button.add_theme_stylebox_override("normal", _flat_box(SYS_PRESSED, SYS, 2, 6))
+	return button
+
+
+## Opens the News app at its updates or its roadmap.
+func open_news_tab(tab: String) -> void:
+	news_tab = tab
+	if app != "news":
+		open_app("news")
+	else:
+		_scroll.scroll_vertical = 0
+		refresh.call_deferred()
 
 
 ## The Settings tabs on offer here: the dev tab only where dev mode is

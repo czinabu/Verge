@@ -12,15 +12,26 @@ date in the same PR.
   fresh `social_state` snapshot. A feature that adds a new place a player can be
   (base, social hub) reports it with `NetSession._set_presence(peer, where)` and
   a name in `SocialService.PLACE_NAMES`. Settings › Input lists
-  every key from `Phone.CONTROLS` (it was a Keys app of its own; Caleb's
-  phone review put it in one place), each `{action}` drawn as a key cap
-  from the live `InputMap`; a new input action needs a row there (a test
-  fails otherwise), and a changed control needs its row's wording updated.
-  Clicking a cap and pressing a key or mouse button rebinds it
-  (`Phone._capture_rebind`, `GameSettings.rebind`): an action already on
-  that key takes the old one, so no two share a key, Esc or a left click
-  keeps it, and only what differs from `InputSetup`'s defaults is saved
-  (`key_binds`, laid over the defaults by `GameSettings.apply_bindings`).
+  every key once (Caleb: "easy to read and adjust"), in the groups of
+  `Phone.KEY_GROUPS` (movement, combat, melee, gear, watch and phone,
+  world and vehicles), a short name on the left and the key as a cap on
+  the right from the live `InputMap`; a new input action needs a row in
+  `KEY_GROUPS` and in `Phone.CONTROLS` (tests fail otherwise).
+  `CONTROLS` is the how-to-play guide (flying, melee, the watch, vehicles),
+  folded under the keys a section at a time (`Phone.guide_open`); a
+  changed control needs its row's wording updated there. Clicking a cap
+  and pressing a key or mouse button rebinds it (`Phone._capture_rebind`,
+  `GameSettings.rebind`): an action already on that key takes the old one,
+  so no two share a key, and the swap is said at the top
+  (`Phone.swap_note`); Esc or a left click keeps it. A changed key has a
+  reset beside its cap (`GameSettings.reset_binding`, which swaps back
+  whatever took its old key) and "Reset every key" puts all back. Only
+  what differs from `InputSetup`'s defaults is saved (`key_binds`, laid
+  over the defaults by `GameSettings.apply_bindings`). News has two tabs
+  (`Phone.NEWS_TABS`): the updates, and a roadmap
+  (`SocialService.GAME_ROADMAP`, now, next and later, drawn from
+  DESIGN.md and design-gaps.md with no dates); keep it in step with the
+  gap list when a row is built or the plan changes.
   The screen keeps to the approved palette (`Phone.SYS` cyan for the
   device's systems, `Phone.MARK` amber only for marks that ask for you,
   unread counts, the notice light, a key waiting to be pressed, and
