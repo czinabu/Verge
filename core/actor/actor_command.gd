@@ -164,6 +164,9 @@ const STATE_CHILLED := 1 << 28
 ## Not an input either: the actor is knocked off its feet (`Actor.knock_down`).
 ## Past bit 31, so it rides only in states, never in an input.
 const STATE_KNOCKED_DOWN := 1 << 33
+## Not an input either: the actor is using a heal (`Actor.heal_time_left`).
+## Only in states, so everyone sees the bandaging.
+const STATE_HEALING := 1 << 34
 const FLAG_FREE_LOOK := 2097152
 const FLAG_ARTIFACT_PRESSED := 8388608
 const FLAG_INSPECT := 33554432

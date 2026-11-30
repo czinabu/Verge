@@ -199,7 +199,15 @@ date in the same PR.
   goes), and at the far end a light in the world's light
   (`GateLook.world_light`) with a window onto the world (its gate's glimpse)
   drawing nearer (`end_far` to `end_near`). With no world (home, an address)
-  it is the start screen's lane with a warm light at its end. Stepping in
+  it is the start screen's lane with a warm light at its end. On a trip
+  the lane is a closed tunnel (`TitleBackdrop.enclosed`, set by `Main`;
+  `lane_tunnel.gdshader`): its walls in the destination's sky with threads
+  of its light running toward you, lit by the light at the end as they
+  near it, a lit rim round the window onto the world, and the view's edges
+  drawn in (`gate_transit`'s `focus`), so the eye goes down it to where
+  you are going; the open guide lines are left out there. The start
+  screen keeps its open lane. The end's glow falls to nothing inside its
+  quad, so it never shows as a square. Stepping in
   flares in that light; when the place stands the lane jumps as Start does,
   throws you into the light and the flare rises to swallow the view, then
   clears onto the world (`arrival_hold`, then `arrival_fade`), paced on
@@ -208,7 +216,18 @@ date in the same PR.
   a portal that goes on, home from a visited base) rides it too
   (`Main._lane_trip`): the lane runs `quick_trip` seconds, then the place is
   built under it. A trip that goes on while the lane runs turns it toward
-  the new place. Outside a trip the lane is neither drawn nor run. One
+  the new place. A world built under the lane is never one long frame: its
+  decoration (a map's `Dressing`, `Look.dressing`) is built a slice a frame
+  while the lane covers the view (`Look.spread_dressing`, each loop calling
+  `await Look.breathe(art)`, `dress_slice_ms` a frame), and the lane runs
+  on, cruising, until it is done (`Main._still_dressing`, at most
+  `dress_wait` seconds, after which the rest is built at once) before it
+  jumps. Every step is awaited in order, so a map's `_art_rng` gives the
+  same decoration either way, and nothing that runs per frame may draw on
+  it (Ashfront's far flashes have their own). Nothing solid goes in a
+  decoration (Meridian's spectacle is solid, so it is built at once).
+  `--arrival-only` (`tests/visual/arrival.gd`) measures it per world.
+  Outside a trip the lane is neither drawn nor run. One
   small line at the foot of the view says what a trip slower than
   `travel_quiet` waits for.
 - A sign-out through a portal to another place (`Portal.goes_on`) settles

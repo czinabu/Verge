@@ -411,7 +411,9 @@ static func _layout(t: Node) -> void:
 			continue
 		var look: Dictionary = (entry.actor as Node).get_meta("appearance", {})
 		var pool: Dictionary = PlazaMap.DRESS[id]
+		# A pool named for a build dresses its `Human.FAMILY` too.
 		var build := str(look.get("build", ""))
+		build = build if pool.has(build) else str(Look.Human.FAMILY.get(build, build))
 		dressed = dressed and pool.has(build) and str(look.get("body", "")) in pool[build]
 	t.check(dressed, "everyone you talk to is dressed for their work")
 	var marlo := PlazaLocals.own_lines(locals.talkers.get("marlo", {}), {"ashfront": {"players": 3, "level": "Skirmish"}})

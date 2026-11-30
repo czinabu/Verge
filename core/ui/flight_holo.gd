@@ -25,11 +25,13 @@ const INK := Color(0.45, 0.95, 1.0)
 ## while flying): beamed from the watch to a spot in the world ahead and
 ## to the left of the eyes, `ahead` metres out, at a share of the way from
 ## the view's middle to its left and top edges (`corner`, so it keeps its
-## place whatever the field of view); and how big a 1.8 m body is drawn.
+## place whatever the field of view; a little under the middle, clear of
+## the visor's minimap in the top left corner and the vitals under it,
+## Caleb's ask); and how big a 1.8 m body is drawn.
 ## The beam comes up from the watch on the wrist, in view or not.
 var ahead := 0.6
-var corner := Vector2(0.66, 0.5)
-var size := 0.1
+var corner := Vector2(0.68, -0.12)
+var size := 0.12
 ## The angle it is seen from: above (radians down onto it) and from the
 ## side (a three-quarter view, so a dive and a climb read).
 var view_down := 0.38
@@ -38,9 +40,15 @@ var view_side := 0.45
 ## (metres a m/s, body scale) and the strokes' width (metres, display scale).
 var ring_radius := 1.1
 var speed_scale := 0.05
-var stroke := 0.0016
+var stroke := 0.0024
 ## Seconds to fade in or out.
 var fade_time := 0.25
+## Every stroke is laid over a wider dark one (`outline` times its width,
+## at `outline_alpha` of its own), so the figure reads on bright sand and
+## snow as well as on a dark sky (Caleb's ask, the Dune Sea).
+var outline := 2.4
+var outline_alpha := 0.6
+const SHADE := Color(0.0, 0.04, 0.07)
 
 ## How far in it is, 0 to 1.
 var shown := 0.0
@@ -61,6 +69,8 @@ var _probe: SkeletonModifier3D
 var _posed := {}
 var _ids: Array[int] = []
 var _parents: Array[int] = []
+## This frame's strokes: [a, b, ink, width, outlined].
+var _strokes: Array = []
 
 
 func _ready() -> void:
@@ -149,9 +159,9 @@ func update(p: Actor, camera: Camera3D, on: bool, watch: Vector3, delta: float) 
 		return middle + turn * (to_body * (at - hips)) * scale_by
 	var eye := camera.global_position
 	var flicker := 0.9 + 0.1 * sin(Time.get_ticks_msec() * 0.031)
-	var ink := Color(INK, 0.85 * shown * flicker)
-	var faint := Color(INK, 0.3 * shown * flicker)
-	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ink := Color(INK, 0.95 * shown * flicker)
+	var faint := Color(INK, 0.45 * shown * flicker)
+	_strokes.clear()
 	# The level ring, flat whatever the body does, so its pitch and roll read.
 	var ring := 24
 	for i in ring:
@@ -194,12 +204,25 @@ func update(p: Actor, camera: Camera3D, on: bool, watch: Vector3, delta: float) 
 	if going.length() > 0.05:
 		_line(place.call(hips), place.call(hips + going.limit_length(2.5)), eye, faint, stroke)
 	# The faint beam it is thrown on, up from the watch face.
-	_line(watch, middle + turn * Vector3.DOWN * size * 0.6, eye, Color(INK, 0.12 * shown), stroke * 2.0)
+	_line(watch, middle + turn * Vector3.DOWN * size * 0.6, eye, Color(INK, 0.12 * shown), stroke * 2.0, false)
+	# The dark edges first, under every bright stroke, then the strokes.
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s: Array in _strokes:
+		if s[4]:
+			_ribbon(s[0], s[1], eye, Color(SHADE, minf(0.75, (s[2] as Color).a * outline_alpha + 0.15 * shown)), s[3] * outline)
+	for s: Array in _strokes:
+		_ribbon(s[0], s[1], eye, s[2], s[3])
 	_mesh.surface_end()
 
 
+## Queues a stroke from `a` to `b` (drawn once all are in, over its dark
+## edge when `outlined`).
+func _line(a: Vector3, b: Vector3, _eye: Vector3, ink: Color, width: float, outlined := true) -> void:
+	_strokes.append([a, b, ink, width, outlined])
+
+
 ## Draws a stroke from `a` to `b` as a thin ribbon facing `eye`.
-func _line(a: Vector3, b: Vector3, eye: Vector3, ink: Color, width: float) -> void:
+func _ribbon(a: Vector3, b: Vector3, eye: Vector3, ink: Color, width: float) -> void:
 	var along := b - a
 	if along.length_squared() < 1e-10:
 		return

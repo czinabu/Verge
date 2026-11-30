@@ -520,20 +520,24 @@ func _piece(body: StaticBody3D, size: Vector3, at: Vector3) -> void:
 func _dress() -> void:
 	if not Look.enabled:
 		return
-	var art := Node3D.new()
-	art.name = "Dressing"
-	add_child(art)
+	# Built a slice at a time while the lane between worlds covers the view
+	# (`Look.dressing`).
+	var art := Look.dressing(self)
 	_dress_lava(art)
 	for vent: Dictionary in VENTS:
 		_dress_vent(art, vent)
 	var land := PlanetTerrain.new(planet.terrain, LAYOUT_SEED)
 	var half := terrain.extent() * 0.5
-	art.add_child(Planet.horizon(planet, land, half))
+	var ring := await Planet.horizon(planet, land, half, 0.0, Callable(), art)
+	if ring == null:
+		return
+	art.add_child(ring)
 	var height_of := func(x: float, z: float) -> float:
 		return terrain.height_at(x, z) if maxf(absf(x), absf(z)) < half else land.height_at(x, z)
 	var clear := func(x: float, z: float) -> bool:
 		return maxf(absf(x), absf(z)) > FIELD + 20.0
-	PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear)
+	await PlanetProps.scatter(art, planet, height_of, half, LAYOUT_SEED + 3, clear, true)
+	Look.dressed(art)
 
 
 ## One sheet of lava over the whole floor (`Look`'s "lava": crust and

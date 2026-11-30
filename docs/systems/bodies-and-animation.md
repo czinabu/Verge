@@ -87,10 +87,48 @@ date in the same PR.
   carried low there too (`carry_low_braced`); a heavy weapon (`heavy_tags`, the power weapons) is carried level
   across the hips and never thrown up to port (`carry_low_heavy`,
   `carry_port_heavy`). A gun held on a vehicle keeps the clip's wrist
-  averaged over a stride.
+  averaged over a stride. Out of a fight (moving or stood, not aiming or
+  shooting) a long gun is carried at a relaxed low ready across the
+  chest (Caleb's call, the reference he gave): the stock in front of the
+  gun shoulder, never through it, the muzzle angled down toward the off
+  hip, both hands on it, elbows out (`carry_low_long`,
+  `carry_low_long_turn`, which pitch, yaw and roll it across the body);
+  a sidearm is held low in both hands (`carry_low_sidearm`). The carry
+  sits far enough out and up that some of the gun still shows at the
+  foot of the first-person view (`gun_hold_tests.gd`). The arms stay off
+  the body: with a gun out the elbows are pushed out and down
+  (`WeaponArm.gun_elbow`, `ads_off_elbow`) and the trunk keep-clear
+  turns the arms out of the chest (`_swivel_clear`). The hands stay put
+  on the gun in every direction of travel: where the off hand cannot
+  reach the fore end, it slides back along the gun only as far as it
+  must and holds that spot, easing back slowly (`_off_slide`,
+  `off_slide_return`), and when even the slide is not enough the gun is
+  drawn in toward the off shoulder (`_reach_pull`, `reach_pull_gain`,
+  `reach_pull_limit`) instead of the hand stroking along it.
   `_check_hip_after_aim_tap` measures the steadiness, and
   `gun_hold_tests.gd` the off hand on the gun, the gun on the aim and the
   gun in the first-person frame through every way of moving.
+  The gun answers the way the body moves, not only its changes of speed
+  (Caleb's stance pass: every gun natural to hold running any way and
+  aiming on the move). `ActionPose.lean` is the body's velocity in its
+  own frame in walk speeds, eased (`lean_rate`); strafing, the gun trails
+  a little to the far side and cants its top toward the way you go,
+  backpedalling it comes up and in toward the chest, going ahead it rides
+  a touch low (`lean_offset`, `lean_turn`, sized by `lean_shift`,
+  `lean_roll`, `lean_yaw`, less in a sprint). Carried it takes all of it;
+  held up at the hip `hip_lean_share`; in the sights only the cant, by
+  `ads_lean_share`, about the aim line (`lean_cant`, put on in
+  `WeaponArm.hold_weapon` and `_aim_basis`), so the gun always points
+  where it shoots and the sight stays on the eye. The stride's bob
+  (`carry_bob`, with a small `bob_roll` of the carried gun) reaches the
+  gun held up at the hip by `hip_bob_share` and the gun in the sights by
+  `ads_bob_share` (`WeaponArm._ads_bob`, also taken out of the sights'
+  correction `_ads_fix` so it is not fought): the first-person eye rides
+  the sight, so in the sights the view bobs gently, not the sights.
+  `tests/gun_lean_tests.gd` keeps it, and `gun_hold_tests.gd` holds the
+  off hand and the aim through strafes and backpedals at the hip, in the
+  sights and carried. See it with `--gun-stances-only` (every gun's
+  sheet of moves from outside, behind and the eyes; `gif` for frames).
   The gun has weight in the hands, all view only and the same body in both
   views: the carry's sway spring (`ActionPose._update_sway`) also takes
   the view's pitch (`sway_pitch`) and the body's rise and fall
@@ -190,12 +228,50 @@ date in the same PR.
   jolts the view by a few centimetres, never the aim: shots leave from the
   actor's eyes. Checked in `tests/hit_flinch_tests.gd`; see it with
   `--flinch-only` (`frames` for clips).
+- The hands at work (Caleb's second pick from the pack): a heal and a reach
+  into a container show on the body, so a player healing or looting reads
+  from across a fight. A heal under way (`Actor.heal_time_left`) puts the
+  weapon away like the phone (`ActorSkin.healing`) and both arms play the
+  pack's "heal" clip (Bandage) over whatever the legs do
+  (`Locomotion.healing`); someone else's heal reaches a client in the
+  state (`ActorCommand.STATE_HEALING`, since their pack is not on that
+  machine), your own runs from your press. Looting a container (not a
+  scrip pile) marks the body (`Actor.reach_mark`, carried in every state
+  entry): a bag on the ground (`REACH_BAG`), a crate there (`REACH_CRATE`)
+  or one up at hand height (`REACH_UP`), by `REACH_LOW`. `Locomotion`
+  plays "pickup_low" (PickUp_Kneeling), "pickup_crate" (Chest_Open, cut at
+  `reach_ends` so the lid is not lifted past the chest) or "pickup_high"
+  (PickUp_Table) on the arms. Every one of them reaches with the left
+  hand, so with a weapon in hand only the off hand plays and the weapon
+  hand keeps its hold; empty-handed both do. A bag from a stand kneels the
+  whole body (`Locomotion.kneeling`: the skin plays the clip, the rifle
+  still in the right hand); on the move the back bends instead and the
+  legs keep their gait. All of it is the "HealAndReach" hook, the last on
+  the skeleton. Checked in `tests/heal_reach_pose_tests.gd`; see it with
+  `--reach-only` (`frames` for clips).
 - People are built from parts (`core/visual/human.gd`): an "appearance" names
   a build, four parts and colours. It is cosmetic only and never trusted:
   always pass one through `Look.clean_appearance` / `Look.set_appearance`,
-  which is safe on a headless server. Every person is one of two
-  detailed bodies, `body_m.glb` and `body_f.glb` (Quaternius's Universal
-  Base Characters), built offline by `tools/human_rig` (see the top of
+  which is safe on a headless server. Every person is one of four
+  detailed bodies (`Human.BUILDS`), `body_m.glb` and `body_f.glb` (the
+  Superhero man and woman of Quaternius's Universal Base Characters,
+  "Build A" and "Build B") and `body_rm.glb` and `body_rf.glb` (the
+  pack's leaner Regular man and woman from the Source tier,
+  `ubc_source/Regular_*_FullBody.gltf`, "Build C" and "Build D", built with
+  the same Standard-tier hairstyles so every style and beard works on all
+  four, and `--old` the old body of the same sex). A Regular build is in
+  the `FAMILY` of its Superhero pair: it wears the same outfits and
+  starter clothes and owns under the same outfit ids (`Human.outfit_id`),
+  so an outfit bought on one body is worn on the other, and a world's
+  crowd pool named for "m" or "f" is drawn on both bodies of the pair
+  (`Human.random`). Every body is free to every player from the start
+  (Caleb's call): a body is who the player is, not gear, and all four
+  stand on the same capsule and hitbox, so `Human.player_look` never
+  takes a build away; what is earned is what goes on it (outfits, armor
+  paints, thruster trails). A new build needs its body built, its suit baked
+  (`tools/suit_shape`), its body measured (`tools/body_fit`) and a line in
+  `Human.BUILDS`, `BUILD_NAMES`, `OUTFITS`, `STARTER` and `HAIR`. All
+  four are built offline by `tools/human_rig` (see the top of
   `build_rig.gd` for the command): the body cut into the four parts
   (`PartHead`, `PartBody`, `PartLegs`, `PartFeet`) on the game's bone
   names, the pack's hairstyles on the same skeleton, each vertex's rest

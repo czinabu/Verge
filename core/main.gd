@@ -228,6 +228,12 @@ var arrival_fade := 0.5
 ## A trip loaded here in the game itself (solo, or home to your own base)
 ## takes no time at all; the lane still runs this long so it reads as a trip.
 var quick_trip := 0.7
+## On arrival the lane runs on while the new place's decoration is still
+## being built a slice at a time under it (`Look.spread_dressing`), so the
+## world stands without a long frame; past this many seconds it clears
+## anyway and what is left is built at once.
+var dress_wait := 6.0
+var _dress_waited := 0.0
 var _trip_work := Callable()
 ## Between places: the start screen's lane between worlds (`TitleBackdrop`,
 ## drawn in a world of its own into `_lane_view`), shown full-view through
@@ -316,6 +322,8 @@ func _ready() -> void:
 	add_child(_lane_view)
 	_lane = TitleBackdrop.new()
 	_lane.amber_every = 2
+	# A trip's lane is a closed tunnel to where you are going.
+	_lane.enclosed = true
 	_lane.jump_time = arrival_hold + arrival_fade
 	_lane.process_mode = Node.PROCESS_MODE_DISABLED
 	_lane_view.add_child(_lane)
@@ -387,7 +395,7 @@ func _process(delta: float) -> void:
 			_watch_host_trip()
 	if _travel != null:
 		_travel.visible = hub.visible and hub.station == ""
-		_fade_travel(_travel.visible, delta)
+		_fade_travel(_travel.visible or _still_dressing(delta), delta)
 		_ahead_check -= delta
 		if _ahead_check <= 0.0:
 			_ahead_check = 0.5
@@ -413,6 +421,9 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 	var mat := _cover.material as ShaderMaterial
 	if travelling and not _travelling:
 		_travel_time = 0.0
+		_dress_waited = 0.0
+		# Whatever world is built under the lane is dressed a slice a frame.
+		Look.spread_dressing = true
 		_cover.color.a = 1.0
 		_lane.cruise()
 		_aim_lane()
@@ -427,6 +438,7 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		_cover.color.a = 1.0
 		_arrive_time = 0.0
 		_lane.jump()
+		Look.spread_dressing = false
 	elif _cover.color.a > 0.0:
 		# A long frame (the new place's last pieces being built) must not
 		# skip the arrival: it plays out over frames that are drawn.
@@ -451,6 +463,15 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		mat.set_shader_parameter("flare", flare)
 
 
+## True while a trip has reached its place but the place's decoration is
+## still being built under the lane, for at most `dress_wait` seconds.
+func _still_dressing(delta: float) -> bool:
+	if not _travelling or not Look.is_dressing() or _dress_waited >= dress_wait:
+		return false
+	_dress_waited += minf(delta, 1.0 / 30.0)
+	return true
+
+
 ## How far the lane has cleared onto the new place: 0 while the trip runs,
 ## 1 once the place stands and the lane is gone.
 func passage_open() -> float:
@@ -463,6 +484,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and not get_tree().auto_accept_quit:
 		quit_game()
 		return
+	if what == NOTIFICATION_PREDELETE:
+		Look.spread_dressing = false
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		_stop_local_server()
 		for program in _cluster:
@@ -656,10 +679,13 @@ func _update_door() -> void:
 		return
 	if base.read_only:
 		base.door_text = "Back to your base"
+		base.door_title = "YOUR BASE"
 	elif hub.in_lobby():
 		base.door_text = hub.leave_text()
+		base.door_title = "EXIT"
 	else:
 		base.door_text = "Head out to %s" % _outside_name()
+		base.door_title = _outside_name().to_upper()
 
 
 ## The door: home from a visit, out of a server's lobby, or out into the
