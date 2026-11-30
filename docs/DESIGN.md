@@ -2714,6 +2714,18 @@ The gun duel rows stay in their bands; the outer heavy at 12 m now sits at
 the bottom of its band (72% over 120 duels), the price of its occasional
 heavy.
 
+After the guard and mix pass (30 fights, seed 1, 12 m / 25 m): a bot that
+reads a swing now waits on its guard instead of starting a swing of its
+own, so blades guard, parry and hold heavies in a duel (before, a filmed
+duel showed only light swings). Each army and kind mixes its blade fight
+its own way (a "melee_style" over the ring's chances): the Legion's blades
+guard and parry more, the Tide's swing heavies and feint more, a heavy
+leans on heavies and blocks rather than parries, a runner feints and
+dodges. The gun bench is unchanged. Against the blade reference the
+gunners are unchanged and the blades are harder to beat: the outer heavy
+60/57% (63/87% before), the core heavy 63/67% (73/83%), the Tide's runners
+50-57% (57-73%), the warlord 33/13% (47/27%).
+
 **Later:** a melee pass on the stances and animations (Caleb), and bands
 for the melee bench once it has been played.
 
