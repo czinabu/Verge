@@ -296,6 +296,9 @@ const HIT_HEAD := 2
 const HIT_STOMACH := 3
 const HIT_LEFT := 4
 const HIT_RIGHT := 5
+## A death with no place (the cold, a storm, a blow a guard took, Abandon):
+## the killing mark says so, and the body falls its plain way.
+const HIT_NONE := 7
 ## Below this share of the eyes' height a hit is in the stomach (or lower);
 ## above `HIT_SHOULDER_SHARE`, and `HIT_SHOULDER_SIDE` m off the middle,
 ## in a shoulder.
@@ -2216,6 +2219,11 @@ func _flash() -> void:
 
 
 func _on_health_died(info: DamageInfo) -> void:
+	# The killing hit's mark stays as the body's last (`_on_health_damaged`
+	# marked it just now), so every view drops it the way that hit pushed
+	# it. A death with no place marks so instead of leaving an older hit.
+	if Combat.authoritative and (info.blocked or info.parried or info.position == Vector3.ZERO):
+		hit_mark = (((hit_mark >> 10) + 1) % 1024 << 10) | HIT_NONE << 5
 	is_dead = true
 	set_sign_out_beacon(false)
 	if _flash_left > 0.0 and body_mesh:
