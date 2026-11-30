@@ -113,7 +113,7 @@ static func run(t: Node) -> void:
 	Look.dressed(dressing)
 	await t.frames(3)
 	t.check(main._lane._jumping and not Look.spread_dressing,
-			"dressed, the lane jumps, and anything still to build is built at once")
+			"dressed, the lane jumps, and spreading ends with the decoration")
 	t.check(await t._wait_until(func() -> bool: return cover.color.a < 0.01,
 			int((main.arrival_hold + main.arrival_fade) * 60.0) + 30), "then it clears onto the place")
 
@@ -125,7 +125,11 @@ static func run(t: Node) -> void:
 	main.go_home()
 	t.check(await t._wait_until(func() -> bool: return main._lane._jumping, 60),
 			"past `dress_wait` the lane clears anyway")
+	await t.frames(5)
+	t.check(Look.spread_dressing, "and what is left goes on a slice a frame, never all in one frame")
 	Look.dressed(stuck)
+	await t.frames(3)
+	t.check(not Look.spread_dressing, "once it is dressed, spreading ends")
 	holder.queue_free()
 	await t.frames(70)
 	main.queue_free()

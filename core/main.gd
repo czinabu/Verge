@@ -235,7 +235,7 @@ var quick_trip := 0.7
 ## On arrival the lane runs on while the new place's decoration is still
 ## being built a slice at a time under it (`Look.spread_dressing`), so the
 ## world stands without a long frame; past this many seconds it clears
-## anyway and what is left is built at once.
+## anyway and what is left goes on being built a slice a frame in view.
 var dress_wait := 6.0
 var _dress_waited := 0.0
 var _trip_work := Callable()
@@ -462,7 +462,6 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		_cover.color.a = 1.0
 		_arrive_time = 0.0
 		_lane.jump()
-		Look.spread_dressing = false
 	elif _cover.color.a > 0.0:
 		# A long frame (the new place's last pieces being built) must not
 		# skip the arrival: it plays out over frames that are drawn.
@@ -471,6 +470,12 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		if _arrive_time > arrival_hold:
 			_cover.color.a = move_toward(_cover.color.a, 0.0, step / maxf(arrival_fade, 0.01))
 	_travelling = travelling
+	# Spreading ends with the decoration, not with the lane: a place still
+	# being dressed when `dress_wait` runs out goes on a slice a frame in
+	# view, instead of building what is left in one long frame (a playtest's
+	# 562 ms Concourse frame on a slower computer).
+	if not travelling and Look.spread_dressing and not Look.is_dressing():
+		Look.spread_dressing = false
 	# Out of the lane nothing of it is drawn or run.
 	var showing := _cover.color.a > 0.0
 	if not showing and _cover.visible:

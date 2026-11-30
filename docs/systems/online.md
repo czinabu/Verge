@@ -233,8 +233,9 @@ date in the same PR.
   while the lane covers the view (`Look.spread_dressing`, each loop calling
   `await Look.breathe(art)`, `dress_slice_ms` a frame), and the lane runs
   on, cruising, until it is done (`Main._still_dressing`, at most
-  `dress_wait` seconds, after which the rest is built at once) before it
-  jumps. Every step is awaited in order, so a map's `_art_rng` gives the
+  `dress_wait` seconds) before it jumps. Spreading ends with the
+  decoration, not the lane: past `dress_wait` the lane clears and the rest
+  goes on a slice a frame in view, never in one long frame. Every step is awaited in order, so a map's `_art_rng` gives the
   same decoration either way, and nothing that runs per frame may draw on
   it (Ashfront's far flashes have their own). Nothing solid goes in a
   decoration (Meridian's spectacle is solid, so it is built at once).
