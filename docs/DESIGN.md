@@ -2842,6 +2842,15 @@ movement keys are for moving and dodging.
   instead, and a foe stepping into reach is met with a swing. A cut is
   answered once its stun ends: a guard raised a
   moment, a dodge back out, or a swing straight back.
+- **Melee bots read you (Caleb's ask).** A bot remembers your last few
+  swings, and the more of them were the same kind (a light, a heavy, a
+  kick), the more often it reads and parries that one: open the same way
+  every time and it gets answered, mix it up and it falls back on its own
+  skill. Blades waiting their turn on you keep a ring just outside reach,
+  fanned across your front where you can see them, never behind you.
+  With the habits in (melee bench, seed 1): the outer heavy 43/47%, the
+  core heavy 70/60%, the Tide's runners 40-67%, since the bench's
+  reference always opens with a light.
 - **Clashes.** Two strikes about to land together clash: neither cuts,
   both are knocked back and the blades meet.
 - **The kick (V).** Unblockable and breaks a held guard open, but its
