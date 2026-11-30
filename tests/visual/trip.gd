@@ -44,6 +44,11 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	last_stamp.process_priority = 100000
 	last_stamp.process_physics_priority = 100000
 	vc.add_child(last_stamp)
+	var marks := Marks.new()
+	tree.physics_frame.connect(marks.on_physics)
+	RenderingServer.frame_pre_draw.connect(marks.on_pre_draw)
+	RenderingServer.frame_post_draw.connect(marks.on_post_draw)
+	tree.node_added.connect(marks.on_node_added)
 	for i in 60:
 		await tree.process_frame
 	var out := {}
@@ -93,9 +98,24 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 			# before the first node's process, the nodes' process, and from the
 			# last node's process to the next frame (mostly drawing).
 			var compiled := _pipelines()
-			var split := "awaited and deferred work %.0f ms, nodes' process %.0f ms, physics %.0f ms, drawing %.0f ms" % [
+			# From the last node's process on: to the drawing, the drawing
+			# itself, the wait for the next frame, the nodes' physics, and what
+			# runs after them before the next process: the engine's physics
+			# step and the network messages (`NetSession` builds the world the
+			# server sends in one of them).
+			var physics_ran := marks.physics_began > marks.post_draw
+			var split := ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
+					+ "drawing %.0f ms, after drawing %.0f ms, nodes' physics %.0f ms, then the engine's physics step and network messages (a world the server sends is built here) %.0f ms") % [
 					(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
-					(last_stamp.phys_at - first.phys_at) / 1000.0, (Look._frame_began - last_stamp.at) / 1000.0]
+					(marks.pre_draw - last_stamp.at) / 1000.0, (marks.post_draw - marks.pre_draw) / 1000.0,
+					((marks.physics_began if physics_ran else Look._frame_began) - marks.post_draw) / 1000.0,
+					(last_stamp.phys_at - marks.physics_began) / 1000.0 if physics_ran else 0.0,
+					(Look._frame_began - last_stamp.phys_at) / 1000.0 if physics_ran else 0.0]
+			if marks.added > 0:
+				# What was built: nodes added to the tree since the last look,
+				# and over how long a stretch (a world built in one call).
+				split += "; %d nodes added over %.0f ms" % [marks.added, (marks.last_added - marks.first_added) / 1000.0]
+			marks.added = 0
 			frames.append({"split": split, "t": t_ms, "ms": ms, "phase": phase, "pipelines": compiled - pipelines,
 					"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
 					"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(view)})
@@ -189,3 +209,32 @@ class Stamp extends Node:
 
 	func _physics_process(_delta: float) -> void:
 		phys_at = Time.get_ticks_usec()
+
+
+## When the engine's steps of a frame began: physics (the first step after
+## the drawing), and the drawing.
+class Marks extends RefCounted:
+	var physics_began := 0
+	var pre_draw := 0
+	var post_draw := 0
+
+	func on_physics() -> void:
+		if physics_began < post_draw:
+			physics_began = Time.get_ticks_usec()
+
+	func on_pre_draw() -> void:
+		pre_draw = Time.get_ticks_usec()
+
+	func on_post_draw() -> void:
+		post_draw = Time.get_ticks_usec()
+
+	var added := 0
+	var first_added := 0
+	var last_added := 0
+
+	func on_node_added(_node: Node) -> void:
+		var now := Time.get_ticks_usec()
+		if added == 0:
+			first_added = now
+		last_added = now
+		added += 1

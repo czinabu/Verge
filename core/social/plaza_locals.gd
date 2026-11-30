@@ -96,7 +96,7 @@ var _thin_wait := 0.0
 var clock_override := -1.0
 ## Built a slice at a time (`Look.spread_dressing`), the crowd is held still
 ## until it is all there, then woken this many bodies a frame.
-var wake_per_frame := 6
+var wake_per_frame := 2
 ## The crowd's murmur (`crowd_murmur`): heard once anyone stands within
 ## `murmur_range` (m) of you, louder the more of them there are, up to
 ## `murmur_full` people at `murmur_db.y` (dB) from `murmur_db.x` for one.
