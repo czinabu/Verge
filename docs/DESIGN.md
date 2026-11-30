@@ -1463,8 +1463,13 @@ a person at once from both sides (a pincer, `SquadBoard.flank`'s cap and
 `flank_side`), one more of it may hunt a person, and a fireteam that loses
 a third of itself breaks off for 12 s (`BotBrain.set_team`, `ally_down`,
 told by `Raid._tell_team`). The Tide fields a third more blades and its
-**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 150-175
-health and a quick hooked knife that dash-strikes the last metres. A
+**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 85-120
+health and a quick hooked knife that dash-strikes the last metres, with a
+longer pause between swings than a heavy's. (It had 150-175 health and
+hit harder until the hit zones were baked from each model: the runner's
+slim model is far harder to shoot, and the reference won only a quarter
+to a half of its duels. Retuned into its bands: outer 87-97%, core
+67-83% over seeds 1 and 2.) A
 warlord drops its army's doctrine. 23 of 28 rows sit in their bands; the
 four edge rows of the baseline are still on the edge, plus a core runner
 at 12 m (90%, band 65-85) and a core soldier at 12 m (87%, where a Legion
@@ -2837,6 +2842,15 @@ movement keys are for moving and dodging.
   instead, and a foe stepping into reach is met with a swing. A cut is
   answered once its stun ends: a guard raised a
   moment, a dodge back out, or a swing straight back.
+- **Melee bots read you (Caleb's ask).** A bot remembers your last few
+  swings, and the more of them were the same kind (a light, a heavy, a
+  kick), the more often it reads and parries that one: open the same way
+  every time and it gets answered, mix it up and it falls back on its own
+  skill. Blades waiting their turn on you keep a ring just outside reach,
+  fanned across your front where you can see them, never behind you.
+  With the habits in (melee bench, seed 1): the outer heavy 43/47%, the
+  core heavy 70/60%, the Tide's runners 40-67%, since the bench's
+  reference always opens with a light.
 - **Clashes.** Two strikes about to land together clash: neither cuts,
   both are knocked back and the blades meet.
 - **The kick (V).** Unblockable and breaks a held guard open, but its

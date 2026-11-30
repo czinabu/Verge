@@ -45,6 +45,14 @@ var guard_lead_jitter := 0.08
 ## `MeleeWeapon.parry_window`), the rest at `guard_lead` for a timed block.
 var parry_share := 0.4
 var parry_lead := 0.1
+## A melee bot learns its foe's habits (Caleb's ask: smarter melee bots):
+## it remembers the kind of each of the foe's last
+## `habit_memory` swings, and once one kind is most of them, it reads that
+## swing more often (up to `habit_gain` on its `guard_skill`) and parries
+## more of it (`habit_gain` on its `parry_share`), so opening the same way
+## every time gets answered. Mix it up and it falls back to its own skill.
+var habit_memory := 4
+var habit_gain := 0.25
 ## Melee bots fight like people (DESIGN.md "Melee bots"): a share of their
 ## attacks are held heavies (more against a raised guard, which a heavy
 ## breaks), some charges are feints that hang on the charge to draw an
@@ -107,6 +115,10 @@ var step_out_chance := 0.35
 ## How much shorter a blade's reach must be than its foe's for it to press
 ## in under the longer one rather than keep its measure.
 var short_reach := 0.15
+## Waiting its turn (`_hold_ring`): how far past its measure a blade
+## keeps, and how far apart (radians, round the person) the waiters stand.
+var wait_gap := 1.0
+var ring_spread := 0.8
 ## A foe stepping into a bot's reach is met with a swing (as often as
 ## `guard_skill`): at once when only the foe is closing, else this long
 ## after (a reaction, seconds, rolled between the two).
@@ -267,6 +279,8 @@ var _guard_delay := 0.0
 ## zero, nothing to raise for.
 var _read_left := -1.0
 var _threat_seen := false
+## The kinds of the foe's last swings (`habit_memory` of them), newest last.
+var _foe_swings: Array[String] = []
 var _aim := Vector3.ZERO
 var _aim_target: Actor
 var _reaction := 0.0
@@ -413,6 +427,10 @@ var dodge_chance := Vector2(0.45, 0.9)
 
 ## Who holds a slot on each person, by the person's instance id:
 ## {"holders": {brain id: physics frame it lets go}, "free_at": frame}.
+## The blades waiting their turn on each person: target id to {brain id:
+## the physics frame it last said so}, a place in the ring each.
+static var _ring := {}
+const RING_STALE := 30
 static var _slots := {}
 ## Off lets every bot shoot at once (the group bench's `--slots off`, to
 ## compare); always on in play.
@@ -1014,7 +1032,8 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	# A kick read in time is answered with a swing, which beats it.
 	var kicking := foe_blade != null and foe_blade.is_kicking() and foe_blade._windup_left > 0.0
 	if kicking and not _kick_seen:
-		_kick_answer = _rng.randf() < guard_skill
+		_kick_answer = _rng.randf() < minf(guard_skill + habit_gain * habit_share("kick"), 0.95)
+		_note_swing("kick")
 	_kick_seen = kicking
 	if kicking and _kick_answer and dist <= blade.reach * 0.9 and not blade.is_busy() \
 			and foe_blade._windup_left > blade.light_windup * 0.6:
@@ -1140,8 +1159,14 @@ func _guard_against(cmd: ActorCommand, blade: MeleeWeapon, foe_blade: MeleeWeapo
 		dist: float, delta: float) -> bool:
 	var threatened := foe_blade != null and foe_blade.threat_dir() >= 0 and dist <= foe_blade.reach * 1.5
 	if threatened and not _threat_seen:
-		_read_left = guard_reaction if _rng.randf() < guard_skill else -1.0
-		if _rng.randf() < parry_share:
+		# A charge is read as the heavy it would become; a kick is noted
+		# where it is answered.
+		var kind := "heavy" if foe_blade.is_charging() else foe_blade._windup_kind
+		var habit := habit_share(kind)
+		if kind != "kick":
+			_note_swing(kind)
+		_read_left = guard_reaction if _rng.randf() < minf(guard_skill + habit_gain * habit, 0.95) else -1.0
+		if _rng.randf() < minf(parry_share + habit_gain * habit, 0.9):
 			_lead_now = parry_lead + _rng.randf_range(-guard_lead_jitter, guard_lead_jitter) * 0.5
 		else:
 			_lead_now = guard_lead + _rng.randf_range(-guard_lead_jitter, guard_lead_jitter)
@@ -1166,6 +1191,24 @@ func _guard_against(cmd: ActorCommand, blade: MeleeWeapon, foe_blade: MeleeWeapo
 		return false
 	cmd.secondary = true
 	return true
+
+
+## How much of a habit swinging `kind` has become for the foe (0 to 1): 0
+## until it has swung `habit_memory` times or while that kind is no more
+## than half of its last swings, 1 once they were all that kind.
+func habit_share(kind: String) -> float:
+	if kind == "" or _foe_swings.size() < habit_memory:
+		return 0.0
+	var same := _foe_swings.count(kind)
+	return clampf((float(same) / _foe_swings.size() - 0.5) * 2.0, 0.0, 1.0)
+
+
+func _note_swing(kind: String) -> void:
+	if kind == "":
+		return
+	_foe_swings.append(kind)
+	while _foe_swings.size() > habit_memory:
+		_foe_swings.pop_front()
 
 
 ## Picks the next swing: a light tap, a held heavy (likelier into a raised
@@ -1293,6 +1336,7 @@ func _new_contact() -> void:
 	if id != _contact_id:
 		_release()
 		_stop_hunting()
+		_foe_swings.clear()
 	_contact_id = id
 	_contact_person = not uses_kit and is_person(target)
 	_search.clear()
@@ -2201,15 +2245,55 @@ func _wait_turn(cmd: ActorCommand, delta: float, dist: float) -> void:
 ## Waiting for a slot with a blade: circle just out of reach, ready to guard.
 func _wait_turn_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	var dist := _flat_dist(target.global_position)
-	if dist > blade.reach * 2.5:
+	if dist > blade.reach * 2.5 + wait_gap:
 		if _may_close(target.global_position):
 			_move_toward(cmd, target.global_position, delta, false)
-	elif dist < blade.reach * 1.8:
-		cmd.move = Vector2(0, -1)
 	else:
-		cmd.move = Vector2(_strafe_sign, 0)
+		_hold_ring(cmd, blade, dist, delta)
 	# Guard only against a swing read in time: a guard held up drains.
 	_guard_against(cmd, blade, target.get_active_weapon() as MeleeWeapon, dist, delta)
+
+
+## Waiting its turn on a person with others (Caleb's ask: group fights),
+## a blade keeps to a ring just outside the measure (`wait_gap` past it),
+## the waiters fanned across the person's front `ring_spread` apart, each
+## to its own place by the order they joined (`_ring`), so they never
+## stack up behind one another or come at the back unseen. It drifts in
+## and out a little (`measure_bob`), a threat that can be watched.
+func _hold_ring(cmd: ActorCommand, blade: MeleeWeapon, dist: float, delta: float) -> void:
+	_circle_left -= delta
+	if _circle_left <= 0.0:
+		_circle_left = _rng.randf_range(circle_turn.x, circle_turn.y)
+		_bob = _rng.randf_range(measure_bob.x, measure_bob.y)
+	var key := target.get_instance_id()
+	var now := Engine.get_physics_frames()
+	var ring: Dictionary = _ring.get(key, {})
+	if ring.is_empty():
+		_ring[key] = ring
+		if _ring.size() > 256:
+			for k: int in _ring.keys():
+				if not is_instance_id_valid(k):
+					_ring.erase(k)
+	ring[get_instance_id()] = now
+	var waiting: Array = []
+	for id: int in ring.keys():
+		if now - int(ring[id]) > RING_STALE:
+			ring.erase(id)
+		else:
+			waiting.append(id)
+	waiting.sort()
+	var place := waiting.find(get_instance_id())
+	var front := -target.global_basis.z
+	var facing := atan2(front.z, front.x)
+	var wanted := facing + (place - (waiting.size() - 1) * 0.5) * ring_spread
+	var off := actor.global_position - target.global_position
+	var bearing := atan2(off.z, off.x)
+	var err := wrapf(wanted - bearing, -PI, PI)
+	var tangent := Vector3(-sin(bearing), 0.0, cos(bearing))
+	var across := signf(actor.global_basis.x.dot(tangent))
+	var keep := measure(blade) + wait_gap + _bob
+	cmd.sprint = false
+	cmd.move = Vector2(clampf(err * 2.0, -1.0, 1.0) * across, clampf((dist - keep) * 1.6, -1.0, 1.0)).limit_length(1.0)
 
 
 ## Cover from the target, chosen by the angle it is attacking from: a spot

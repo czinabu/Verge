@@ -165,8 +165,8 @@ const MARKSMAN_RANGE := 45.0
 const MARKSMAN_BURST := Vector2(0.12, 0.9)
 ## The Tide runner: fast, lightly built, a quick hooked knife. It arrives
 ## first and dies first; its swing is short but still telegraphed.
-const RUNNER_HEALTH := [150.0, 160.0, 175.0]
-const RUNNER_DAMAGE := [34.0, 36.0, 38.0]
+const RUNNER_HEALTH := [85.0, 110.0, 120.0]
+const RUNNER_DAMAGE := [26.0, 30.0, 32.0]
 const RUNNER_WINDUP := 0.32
 const RUNNER_WALK := 5.6
 const RUNNER_SPRINT := 10.5
@@ -660,7 +660,7 @@ func equip_bot(bot: Actor, rng: RandomNumberGenerator) -> void:
 			bot.walk_speed = RUNNER_WALK
 			bot.sprint_speed = RUNNER_SPRINT
 			_set_health(bot, RUNNER_HEALTH[tier], 0.0)
-			bot.set_meta("melee_tempo", 1.1)
+			bot.set_meta("melee_tempo", 1.4)
 			# It closes the last few metres in a dash-strike, at the rim too.
 			bot.set_meta("dash", RUNNER_DASH)
 			var knife := MeleeWeapon.new()
