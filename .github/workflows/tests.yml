@@ -9,6 +9,13 @@ name: Tests
 #            `full-ci` label, on main, and when run by hand.
 # "Tests passed" is the one check to look at. On a draft PR without the label
 # it only covers the offline tier, and says so.
+#
+# Where the jobs run: GitHub's hosted Ubuntu runners, unless the repository
+# variable CI_RUNS_ON is set. It holds a runs-on value as JSON, for example
+# ["self-hosted","windows","verge-pc"] for the runner on Caleb's PC (used
+# while the hosted minutes are spent). That runner takes one job at a time,
+# so every job of every PR queues there. Delete the variable to go back.
+# Steps run in pwsh, which both kinds of runner have.
 
 on:
   push:
@@ -29,12 +36,16 @@ concurrency:
 env:
   GODOT_VERSION: "4.7"
 
+defaults:
+  run:
+    shell: pwsh
+
 jobs:
   offline:
     name: Offline tests
     # Some other label added: nothing changed, so nothing to run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     # The tier takes about thirteen minutes on a hosted runner now (it was
     # nine), and slow runners were cut off at fifteen with every test
     # passing so far, which turned main red.
@@ -43,7 +54,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-godot
       - name: Run offline tests
-        run: '"$GODOT" --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline'
+        run: '& $env:GODOT --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline'
 
   net:
     name: Online tests
@@ -52,7 +63,7 @@ jobs:
       && (github.event_name != 'pull_request'
       || !github.event.pull_request.draft
       || contains(github.event.pull_request.labels.*.name, 'full-ci'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -62,25 +73,25 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-godot
       - name: Run online tests
-        run: '"$GODOT" --headless --path . res://tests/test_runner.tscn -- --tier net --shard ${{ matrix.shard }}/3'
+        run: '& $env:GODOT --headless --path . res://tests/test_runner.tscn -- --tier net --shard ${{ matrix.shard }}/3'
 
   passed:
     name: Tests passed
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') }}
     needs: [offline, net]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - name: Check results
         env:
           OFFLINE: ${{ needs.offline.result }}
           NET: ${{ needs.net.result }}
         run: |
-          echo "offline: $OFFLINE, online: $NET"
-          if [ "$OFFLINE" != "success" ]; then exit 1; fi
-          if [ "$NET" = "skipped" ]; then
-            echo "::notice title=Offline tier only::Online tests were not run on this draft. Add the full-ci label (or mark the PR ready) to run the full suite."
-            echo "### Offline tier passed. Online tests not run (draft without the full-ci label)." >> "$GITHUB_STEP_SUMMARY"
+          Write-Output "offline: $env:OFFLINE, online: $env:NET"
+          if ($env:OFFLINE -ne 'success') { exit 1 }
+          if ($env:NET -eq 'skipped') {
+            Write-Output "::notice title=Offline tier only::Online tests were not run on this draft. Add the full-ci label (or mark the PR ready) to run the full suite."
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Offline tier passed. Online tests not run (draft without the full-ci label)."
             exit 0
-          fi
-          if [ "$NET" != "success" ]; then exit 1; fi
-          echo "### Full suite passed on Godot $GODOT_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          }
+          if ($env:NET -ne 'success') { exit 1 }
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Full suite passed on Godot $env:GODOT_VERSION"
