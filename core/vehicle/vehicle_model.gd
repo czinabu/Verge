@@ -145,12 +145,16 @@ func _setup(vehicle) -> void:
 	lamp.emission_enabled = true
 	lamp.emission = Color(1.0, 0.88, 0.6)
 	lamp.emission_energy_multiplier = 2.0
+	# Clear glass the driver looks through: a faint tint, a soft sheen and
+	# only the side facing you drawn, so a pane reads as glass from outside
+	# without fogging the view from the seat (playtest: the rover's was murky).
 	glass = StandardMaterial3D.new()
-	glass.albedo_color = Color(0.55, 0.78, 0.9, 0.16)
+	glass.albedo_color = Color(0.6, 0.8, 0.92, 0.07)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass.metallic = 0.4
-	glass.roughness = 0.05
+	glass.cull_mode = BaseMaterial3D.CULL_BACK
+	glass.metallic = 0.0
+	glass.metallic_specular = 0.3
+	glass.roughness = 0.1
 
 
 # --- Street (the first Scrapper) -------------------------------------------------

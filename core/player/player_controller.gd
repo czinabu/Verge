@@ -198,7 +198,14 @@ var blast_kick_deg := 2.4
 ## this much (degrees) for a knock to `ride_crash_kick_max_deg` for a smash,
 ## by the vehicle's `crash_strength`, thrown the way the blow threw you.
 var ride_crash_kick_deg := 0.8
-var ride_crash_kick_max_deg := 4.0
+var ride_crash_kick_max_deg := 9.0
+## After a crash the view rattles a while: up to this much (degrees) at a
+## smash, dying away over `ride_crash_rattle_time` s, by `crash_strength`.
+var ride_crash_rattle_deg := 1.6
+var ride_crash_rattle_time := 0.45
+var _rattle_left := 0.0
+var _off_frames := 0
+var _rattle_size := 0.0
 var _ride_crashes := -1
 var _ride_crash_on: Variant = null
 var blast_feel_reach := 70.0
@@ -2048,7 +2055,18 @@ func _update_air_rush() -> void:
 ## the view is jolted toward where the blow threw you, harder the harder the
 ## hit. Getting on a vehicle only takes its count, so old crashes are not felt.
 func _feel_ride_crash() -> void:
+	if _rattle_left > 0.0:
+		var share := _rattle_left / ride_crash_rattle_time
+		_rattle_left = maxf(0.0, _rattle_left - get_process_delta_time())
+		kick_view(Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * _rattle_size * share * 0.25)
 	var on: Variant = actor.vehicle if actor != null and is_instance_valid(actor) else null
+	if on == null and _ride_crash_on != null and is_instance_valid(_ride_crash_on) and _off_frames > 0:
+		# Thrown off by the crash: the machine just left is felt a few frames
+		# more, since its crash may be read after the rider is off it.
+		_off_frames -= 1
+		on = _ride_crash_on
+	elif on != null:
+		_off_frames = 10
 	if on == null or not is_instance_valid(on):
 		_ride_crash_on = null
 		return
@@ -2067,6 +2085,9 @@ func _feel_ride_crash() -> void:
 	var side := (facing.inverse() * thrown).x
 	var deg := lerpf(ride_crash_kick_deg, ride_crash_kick_max_deg, strength)
 	kick_view(Vector2(-side * 0.7 + _rng.randf_range(-0.2, 0.2), -0.6 - 0.4 * strength) * deg_to_rad(deg))
+	if strength > 0.2:
+		_rattle_left = ride_crash_rattle_time
+		_rattle_size = deg_to_rad(ride_crash_rattle_deg) * strength
 
 
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.

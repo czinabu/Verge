@@ -43,6 +43,8 @@ const MAX_MARKS := 48
 const MARK_LIFE := 8.0
 ## Impacts further from the camera than this are not drawn at all.
 const IMPACT_RANGE := 70.0
+## How near the eyes a flying spark or chunk may pass (`_past_eyes`), m.
+const NEAR_EYES := 1.2
 
 ## The marks left on walls, oldest first. Untyped, since it holds freed ones
 ## until `_leave_mark` sweeps them out.
@@ -285,12 +287,68 @@ static func sparks(parent: Node, at: Vector3, away: Vector3, count: int) -> void
 		var fly := rng.randf_range(1.0, 3.0)
 		var life := rng.randf_range(0.25, 0.5)
 		var end := at + dir * fly + Vector3.DOWN * 0.6
+		if _past_eyes(camera, at, end):
+			spark.queue_free()
+			continue
 		if dir.cross(Vector3.UP).length() > 0.01:
 			spark.look_at_from_position(at, at + dir, Vector3.UP)
 		var tween := spark.create_tween()
 		tween.tween_property(spark, "global_position", end, life).set_ease(Tween.EASE_OUT)
 		tween.parallel().tween_property(spark, "scale", Vector3.ONE * 0.1, life).set_ease(Tween.EASE_IN)
 		tween.tween_callback(spark.queue_free)
+
+
+## True when a piece flying from `from` to `to` would pass within
+## `NEAR_EYES` of the camera: up against the eyes a spark or a chunk fills
+## the view as a black and white shard (playtest, from the saddle), so it is
+## left out there and still seen from anywhere else.
+static func _past_eyes(camera: Camera3D, from: Vector3, to: Vector3) -> bool:
+	if camera == null:
+		return false
+	var eye := camera.global_position
+	return eye.distance_to(Geometry3D.get_closest_point_to_segment(eye, from, to)) < NEAR_EYES
+
+
+## Bits of a machine broken off in a crash: `count` chunks in `color`
+## thrown out the way the blow came from (`away` is the way it threw the
+## machine), tumbling and falling, gone in about a second.
+static func debris(parent: Node, at: Vector3, away: Vector3, count: int, color: Color) -> void:
+	if _headless(parent) or count <= 0:
+		return
+	var camera := parent.get_viewport().get_camera_3d()
+	if camera and camera.global_position.distance_to(at) > IMPACT_RANGE:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color.darkened(0.3)
+	mat.roughness = 0.7
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.12, 0.12, 0.13)
+	dark.roughness = 0.6
+	var out := Vector3(away.x, 0.0, away.z).normalized() if Vector2(away.x, away.z).length() > 0.01 else Vector3.ZERO
+	for i in count:
+		var dir := (-out * _rng.randf_range(0.3, 1.0) + Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0)) * 0.8
+				+ Vector3.UP * _rng.randf_range(0.6, 1.4)).normalized()
+		var fly := _rng.randf_range(1.5, 4.0)
+		var life := _rng.randf_range(0.6, 1.1)
+		var top := at + dir * fly * 0.6 + Vector3.UP * 0.5
+		var end := at + dir * fly + Vector3.DOWN * 0.4
+		end.y = minf(end.y, at.y - 0.4)
+		if _past_eyes(camera, at, top) or _past_eyes(camera, top, end):
+			continue
+		var chunk := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(_rng.randf_range(0.05, 0.16), _rng.randf_range(0.02, 0.06), _rng.randf_range(0.05, 0.2))
+		chunk.mesh = box
+		chunk.material_override = mat if _rng.randf() < 0.6 else dark
+		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(chunk)
+		chunk.global_position = at
+		var tween := chunk.create_tween()
+		tween.tween_property(chunk, "global_position", top, life * 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tween.tween_property(chunk, "global_position", end, life * 0.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tween.parallel().tween_property(chunk, "rotation", Vector3(_rng.randf_range(-9.0, 9.0), _rng.randf_range(-9.0, 9.0), _rng.randf_range(-9.0, 9.0)), life)
+		tween.tween_property(chunk, "scale", Vector3.ONE * 0.05, 0.25)
+		tween.tween_callback(chunk.queue_free)
 
 
 ## Effects' own dice (decoration never moves the gameplay's).

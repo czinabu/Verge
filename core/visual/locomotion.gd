@@ -200,6 +200,9 @@ var ride_rate := 5.0
 ## to the inside of the seat at a full radian of hang (m), and what share
 ## of the hang the head turns back toward level.
 var ride_hang_hips := 0.3
+## A crash throws the rider's back forward over the bars (or back) by this
+## many radians on top of the lean, set by the skin (`ActorSkin.crash_lurch`).
+var ride_lurch := 0.0
 var ride_hang_level := 0.6
 
 ## How quickly the relaxed-stand legs blend in and out (per second).
@@ -1816,7 +1819,7 @@ func _ride_pose() -> void:
 			skeleton.set_bone_global_pose(bone, pose)
 	# The lean is the whole back's, from the hips to the neck, whatever slouch
 	# the clip had: the back is turned to lie at `rider_lean` from upright.
-	var lean: float = _ride_on.get("rider_lean")
+	var lean: float = float(_ride_on.get("rider_lean")) + ride_lurch
 	if not _spine.is_empty() and _neck >= 0:
 		var along := (to_skeleton.basis * Vector3.BACK).normalized()
 		var want := Basis(along, -hang) * Basis(right, -lean) * up
