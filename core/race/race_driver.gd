@@ -50,6 +50,16 @@ const PASS_OFFSET := 3.0
 const PASS_RATE := 2.5
 ## Room kept from the road's edge, in metres.
 const EDGE_ROOM := 1.6
+## Wider machines (the Circuit class's cars) need more: two side by side
+## block each other within their half widths together and `SIDE_GAP`, a
+## pass goes `PASS_CLEAR` past that, and the edge room is at least half
+## the machine's width and `SIDE_GAP` (`pass_width`, `pass_offset`,
+## `edge_room`). A bike keeps the constants above.
+const SIDE_GAP := 0.6
+const PASS_CLEAR := 0.9
+## A car is longer too: one ahead is looked for this much further per metre
+## of its length past a bike's.
+const LOOK_PER_LENGTH := 2.0
 ## Stuck (spun into a wall or another machine and stopped, now that bumps
 ## throw machines about): slower than `STUCK_SPEED` m/s for `STUCK_TIME`
 ## seconds while racing, it backs off for `BACK_TIME`, turning its nose
@@ -196,7 +206,8 @@ func _tick_pass(bike: Node3D, track: RaceTrack, others: Array, delta: float) -> 
 		var d: Vector3 = (other as Node3D).global_position - at
 		var ahead := d.dot(fwd)
 		var across := d.dot(side)
-		if ahead < -2.0 or ahead > PASS_LOOK or absf(across) > PASS_WIDTH or absf(d.y) > 4.0:
+		var blocks := pass_width(bike, other as Node3D)
+		if ahead < -2.0 or ahead > pass_look(bike) or absf(across) > blocks or absf(d.y) > 4.0:
 			continue
 		if ahead >= nearest:
 			continue
@@ -205,9 +216,31 @@ func _tick_pass(bike: Node3D, track: RaceTrack, others: Array, delta: float) -> 
 		var their_lat := my_lat + across
 		var room_left := track.width * 0.5 + their_lat
 		var room_right := track.width * 0.5 - their_lat
-		want = (PASS_OFFSET if room_right >= room_left else -PASS_OFFSET) + (their_lat - track.line_offset(_hint, false))
-		want = clampf(want, -PASS_OFFSET * 1.5, PASS_OFFSET * 1.5)
+		var offset := maxf(PASS_OFFSET, blocks + PASS_CLEAR)
+		want = (offset if room_right >= room_left else -offset) + (their_lat - track.line_offset(_hint, false))
+		want = clampf(want, -offset * 1.5, offset * 1.5)
 	_pass = move_toward(_pass, want, PASS_RATE * delta)
+
+
+## How far across two machines side by side are in each other's way.
+static func pass_width(a: Node3D, b: Node3D) -> float:
+	return maxf(PASS_WIDTH, (_width(a) + _width(b)) * 0.5 + SIDE_GAP)
+
+
+## How far ahead a machine in the way is looked for.
+static func pass_look(bike: Node3D) -> float:
+	var length := float((bike.get("body_size") as Vector3).z) if bike.get("body_size") != null else 2.0
+	return PASS_LOOK + maxf(length - 2.0, 0.0) * LOOK_PER_LENGTH
+
+
+## Room kept from the road's edge for `bike`'s width.
+static func edge_room(bike: Node3D) -> float:
+	return maxf(EDGE_ROOM, _width(bike) * 0.5 + SIDE_GAP)
+
+
+static func _width(bike: Node3D) -> float:
+	var size: Variant = bike.get("body_size")
+	return float((size as Vector3).x) if size is Vector3 else 0.7
 
 
 ## The driving: x is the steer (+1 right), y the throttle (-1 brakes). It
@@ -226,7 +259,7 @@ static func steer(bike: Node3D, track: RaceTrack, hint: int, margin := PACE_BEST
 	var ti := (hint + ahead) % n
 	var across := track.line_offset(ti, hover_line and bool(bike.get("hovers")))
 	if lateral != 0.0:
-		var edge := maxf(track.width * 0.5 - EDGE_ROOM, 0.0)
+		var edge := maxf(track.width * 0.5 - edge_room(bike), 0.0)
 		across = clampf(across + lateral, -edge, edge)
 	var target := track.points[ti] + track.side(ti) * across
 	var heading := float(bike.get("heading")) + float(bike.get("slip"))

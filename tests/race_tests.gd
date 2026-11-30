@@ -1081,12 +1081,12 @@ static func _test_ambient_races(t: Node) -> void:
 	t.check(first != null and first.ambient and first.phase == "racing" and first.runs.size() == Race.AMBIENT_FIELD
 			and first.people() == 0, "soon after you arrive, the track by you has an AI race of %d on it" % Race.AMBIENT_FIELD)
 	await t.frames(3)
-	# The two nearest where you arrive, Coilrun and Skyhook.
+	# Every track, Dynamo's cars too.
 	var both := race.circuits.slice(0, Race.AMBIENT_TRACKS).all(func(rt: RaceTrack) -> bool:
 		var h: Race.Heat = race.heats.get(rt.id)
 		return h != null and h.ambient and h.phase == "racing")
 	t.check(both and race.heats.size() == Race.AMBIENT_TRACKS,
-			"the tracks by you have an AI race going when you get there, one each")
+			"every track has an AI race going when you get there, one each")
 	var view := race.heat_view(track.id)
 	t.check(bool(view.get("ambient", false)) and RaceView.heat_text(view).begins_with("AI RACE ON")
 			and RaceView.desk_prompt("bike_raider", view).begins_with(RaceView.key() + "  Race the AI"),

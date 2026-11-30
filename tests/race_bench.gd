@@ -32,8 +32,9 @@ extends Node
 ## With `-- --ai` each machine is also driven by the AI racers' driver
 ## (`RaceDriver`) at a rookie's, a middling and the best skill, and the
 ## bench is flagged if any AI laps faster than the bench's own driver, which
-## drives at the limit: an AI racer must never beat a perfect run by more
-## than a lap's own noise (`AI_NOISE`).
+## drives at the limit (drifting too, where that is faster, as the best AI
+## do): an AI racer must never beat a perfect run by more than a lap's own
+## noise (`AI_NOISE`).
 
 const WORLDS: Array[String] = ["meridian"]
 const CLASSES := {"street": ["bike_scrapper", "bike_raider"], "circuit": ["car_kestrel", "car_bastion"]}
@@ -144,9 +145,20 @@ func _bench_class(world: WorldDef, track_index: int, race_class: String) -> void
 		if not result.finished:
 			_failed = true
 		if _ai:
+			# The limit the AI is held to: the faster of the run above and,
+			# for a machine the best AI drift in (`RaceDriver.DRIFTS_FROM`),
+			# a run that drifts too (a car's handbrake pays on Dynamo).
+			var limit := float(result.best)
+			if not _drift:
+				_drift = true
+				var drifted := await drive(self, world, machine, track_index)
+				_drift = false
+				if drifted.best > 0.0 and (limit <= 0.0 or drifted.best < limit):
+					limit = drifted.best
+					print("  drifting, the limit is %s" % Race.format_time(limit))
 			for skill in AI_SKILLS:
 				var driven := await drive(self, world, machine, track_index, RaceDriver.make(skill, 7))
-				var faster: bool = driven.best > 0.0 and result.best > 0.0 and driven.best < float(result.best) * (1.0 - AI_NOISE)
+				var faster: bool = driven.best > 0.0 and limit > 0.0 and driven.best < limit * (1.0 - AI_NOISE)
 				print("  AI skill %.1f    laps %s  best %s%s" % [skill,
 						", ".join(driven.laps.map(func(l: Array) -> String:
 							return Race.format_time(l[0]) + ("" if l[1] else " (off)"))),
