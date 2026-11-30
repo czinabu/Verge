@@ -270,6 +270,21 @@ date in the same PR.
   jolts the view by a few centimetres, never the aim: shots leave from the
   actor's eyes. Checked in `tests/hit_flinch_tests.gd`; see it with
   `--flinch-only` (`frames` for clips).
+- Deaths (Caleb's pick after the footwork): a body falls the way the
+  killing shot pushed it. The killing hit's mark stays on the dead body
+  (`Actor._on_health_died`; a death with no place, such as the cold, a
+  storm, Abandon or a blow a guard took, marks `Actor.HIT_NONE` instead
+  of leaving an older hit), and a client takes it from the state before
+  it kills the body (`NetSession._apply_state`), so every view drops it
+  the same way. `ActorSkin._death_fall` reads it once: shot from the front
+  half the body falls back (the pack's "Death"), from behind forward
+  ("Death02", `death_forward`), and the whole body turns by up to
+  `death_turn_most` (75°) so it goes down away from the shot; a shot
+  square from the side falls back, turned. `Locomotion._turn_dead` turns
+  the root bones about the actor's feet, eased in over `death_turn_time`,
+  spine and all. A death with no place falls back, unturned. Checked in
+  `tests/death_fall_tests.gd`; see it with `--deaths-only` (`frames` for
+  clips).
 - The hands at work (Caleb's second pick from the pack): a heal and a reach
   into a container show on the body, so a player healing or looting reads
   from across a fight. A heal under way (`Actor.heal_time_left`) puts the
