@@ -145,11 +145,26 @@ date in the same PR.
   (`-- --class circuit` for one class) and tune the race profiles, never
   the combat stats. The classes are Street (the Scrapper and the Raider)
   and Circuit (the Kestrel and the Bastion cars, `RACE_KESTREL`,
-  `RACE_BASTION`). A class with no bays on a track is benched there from
-  a bay of the track's own (`race_bench.gd` `drive`), so the cars are
-  measured on Coilrun and Skyhook until their own circuit is built:
-  Kestrel +2.13%, Bastion −2.13% on Coilrun; +2.39% and −2.39% on
-  Skyhook.
+  `RACE_BASTION`). A track's class is its `RaceTrack.race_class`, and the
+  bench runs a class only on its own tracks: Street on Coilrun and
+  Skyhook, Circuit on Dynamo (Kestrel +0.88%, Bastion −0.88%). A machine
+  with no bay on a track (the sweep's) takes the place of a bay's there
+  (`race_bench.gd` `drive`).
+- Dynamo (`worlds/meridian/dynamo.gd`) is the Circuit class's track: flat,
+  20 m wide so cars pass, north-east of Coilrun's hairpin, with a long
+  straight for the Bastion and a tight infield (the Spark esses, Brush
+  Hairpin) for the Kestrel. Its pits hold four of each car ("bay_kestrel",
+  "bay_bastion"), race control has a desk for each car and a watch desk
+  (`map.gd` `DESK_TRACKS`, the one list of tracks, their machines and
+  colours a new track adds itself to), and it is lined with road lamps and
+  lit signs like Coilrun (`Dynamo.lamp_spots`, `sign_spots`, from its own
+  seed, clear of every road, the pits, the stand and the crane). The
+  gantry spans the track's own width (`map.gd` `_build_gantry`). The works
+  measure their clearance as if every road were `works.gd`
+  `NOMINAL_HALF` wide each side, so a wider road counts nearer by its
+  extra width (`track_dist`), and a fence's rails stay off the road on
+  the inside of a tight bend. `tests/dynamo_tests.gd`,
+  `--dynamo-only` renders.
 - The launch scope (`docs/systems/launch-scope.md`) holds back the arena
   ("arena": no arena session, no way in) and Meridian (not offered), so a
   release build has neither until it is lifted.

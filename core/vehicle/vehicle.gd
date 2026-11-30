@@ -1820,7 +1820,9 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	var forward := Basis(Vector3.UP, heading + slip) * Vector3.FORWARD
 	# Follow the ground: up a ramp the bike gains upward speed, which is what
 	# launches it off the top.
-	var along := forward.slide(get_floor_normal()).normalized()
+	# (Off the ground for a tick the floor's normal is zero: keep level.)
+	var floor_normal := get_floor_normal()
+	var along := forward.slide(floor_normal).normalized() if floor_normal.is_normalized() else forward
 	velocity = along * speed
 
 

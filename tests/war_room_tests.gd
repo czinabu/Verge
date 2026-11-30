@@ -193,8 +193,8 @@ static func _panel(t: Node) -> void:
 
 static func _tracks(t: Node) -> void:
 	var tracks := Worlds.get_world("meridian").feed_tracks()
-	t.check(tracks.size() == 2 and tracks[0].id == "coilrun" and not tracks[0].points.is_empty()
-			and not tracks[1].points.is_empty(), "the race world hands the track cam its circuits without its map")
+	t.check(tracks.size() == 3 and tracks[0].id == "coilrun" and tracks.all(func(rt: RaceTrack) -> bool:
+			return not rt.points.is_empty()), "the race world hands the track cam its circuits without its map")
 	t.check(Worlds.get_world("ashfront").feed_tracks().is_empty(), "a world without races has none")
 
 
