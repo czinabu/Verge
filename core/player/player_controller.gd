@@ -220,6 +220,9 @@ var ads_fov := 55.0
 ## Extra distance between the eye and an optic's own eye point (its "Sight"
 ## marker) when looking through it in first person, in meters.
 var eye_relief := 0.0
+## The least the eye sits behind a gun's plain rear sight in first person,
+## in meters: the notch stays in view, past the camera's near plane.
+var iron_eye_min := 0.09
 ## True while looking down the sights in first person: the HUD hides its
 ## crosshair, since the sight (an optic's reticle, or the plain sights) is
 ## in the middle of the view.
@@ -1728,7 +1731,14 @@ func _process(delta: float) -> void:
 	# Sighted, the eye sits on the gun's sight line, not on the head.
 	_eyes_weight *= 1.0 - up
 	if up > 0.0:
-		var at := ActionPose.sight_shown(gun) + look * Vector3(0.0, 0.0, (pose.relief_now if pose.relief_now >= 0.0 else pose.relief_for(gun)) + eye_relief) - look * pose.sight_aside(gun)
+		var relief := pose.relief_now if pose.relief_now >= 0.0 else pose.relief_for(gun)
+		if ActionPose.optic_sight(gun) == null and not pose.on_shoulder(gun):
+			# Plain sights: the eye stays far enough behind the rear notch to
+			# see it (the arm's reach can bring the gun right up to the eye,
+			# which put the notch inside the near plane: only the front post
+			# showed).
+			relief = maxf(relief, iron_eye_min)
+		var at := ActionPose.sight_shown(gun) + look * Vector3(0.0, 0.0, relief + eye_relief) - look * pose.sight_aside(gun)
 		camera.global_transform = camera.global_transform.interpolate_with(Transform3D(look, at), up)
 	_update_scope(gun if up > 0.5 else null)
 
