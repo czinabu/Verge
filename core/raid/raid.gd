@@ -1517,7 +1517,9 @@ func _tick_detail(delta: float) -> void:
 	var full_ok := {}
 	if near_full_cap > 0:
 		var near: Array = []
-		for bot in bots:
+		for bot: Variant in bots:
+			if not is_instance_valid(bot):
+				continue
 			var d := INF
 			for at in watchers:
 				d = minf(d, at.distance_squared_to(bot.global_position))
@@ -1528,7 +1530,9 @@ func _tick_detail(delta: float) -> void:
 		for k in mini(near.size(), near_full_cap):
 			full_ok[near[k][1]] = true
 	for i in bots.size():
-		var bot := bots[i]
+		var bot: Variant = bots[i]
+		if not is_instance_valid(bot):
+			continue
 		var nearest := INF
 		for at in watchers:
 			nearest = minf(nearest, at.distance_squared_to(bot.global_position))
