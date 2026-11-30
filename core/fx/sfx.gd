@@ -515,6 +515,8 @@ func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void
 static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO) -> String:
 	if on_body:
 		return "impact_flesh"
+	if collider is Node and (collider as Node).is_in_group("vehicles"):
+		return "impact_metal"
 	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")
 
 

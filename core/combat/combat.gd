@@ -14,6 +14,8 @@ static var rewind := Callable()
 
 
 static func deal(target: Object, info: DamageInfo) -> bool:
+	if target is Node and (target as Node).is_in_group("vehicles"):
+		return _deal_vehicle(target as Node, info)
 	var actor := target as Actor
 	if actor == null or actor.is_dead or not authoritative:
 		return false
@@ -52,6 +54,36 @@ static func deal(target: Object, info: DamageInfo) -> bool:
 		if attacker != actor:
 			actor.visor.note_hit_from(attacker.global_position)
 	return true
+
+
+## A hit on a vehicle (`Vehicle.take_hit`). The world's rules are asked
+## about its rider (whoever's machine it is, the same as hurting them), or
+## about the vehicle itself when nobody rides it; a rider's drop-in
+## protection and a clan's shield it too, and nobody hurts their own ride.
+static func _deal_vehicle(vehicle: Node, info: DamageInfo) -> bool:
+	if not authoritative or not vehicle.call("can_be_hurt"):
+		return false
+	if Raid.of(vehicle) == null:
+		return false
+	var crew: Array[Actor] = []
+	for one: Variant in [vehicle.get("rider")] + (vehicle.get("passengers") as Array):
+		if one != null and is_instance_valid(one) and not (one as Actor).is_dead:
+			crew.append(one)
+	var world := Worlds.of(vehicle)
+	var stand_in: Node = crew[0] if not crew.is_empty() else vehicle
+	if world and (world.safe_zone or not world.can_damage(info.source, stand_in, info)):
+		return false
+	if info.source is Node and Raid.of(info.source) != null and not Raid.together(info.source, vehicle):
+		return false
+	var striker := info.source as Actor
+	for one in crew:
+		if one == striker or one.protected_left > 0.0:
+			return false
+		if striker and is_instance_valid(striker) and striker.clan != "" and striker.clan == one.clan:
+			return false
+	if striker and is_instance_valid(striker):
+		striker.protected_left = 0.0
+	return bool(vehicle.call("take_hit", info))
 
 
 ## `source` made a noise at `at` heard `radius` metres away: every other actor
@@ -124,6 +156,10 @@ static func trace(shooter: Actor, from: Vector3, to: Vector3, ignore: Array = []
 		to = wall.position
 		result = {"position": wall.position, "collider": wall.collider, "normal": wall.normal}
 	var nearest := from.distance_to(to)
+	var hull := vehicle_hit(shooter, from, to, shooter, seen)
+	if not hull.is_empty() and hull.distance < nearest:
+		nearest = hull.distance
+		result = hull
 	for node in shooter.get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
 		if other == null or other == shooter or other.is_dead or not Raid.together(shooter, other) or other in ignore:
@@ -164,8 +200,8 @@ static func sweep(space_of: Node3D, from: Vector3, to: Vector3, skip: Actor = nu
 	for other: Variant in ignore:
 		if other is Actor and is_instance_valid(other) and (other as Actor).hit_area() != null:
 			exclude.append((other as Actor).hit_area().get_rid())
-	var best := {}
-	var best_d := INF
+	var best := vehicle_hit(space_of, from, to, skip)
+	var best_d: float = best.distance if not best.is_empty() else INF
 	# Each ball the ray passes is tested and set aside, nearest first, until
 	# a wall or a struck zone is nearer than the next ball.
 	for i in 24:
@@ -189,6 +225,38 @@ static func sweep(space_of: Node3D, from: Vector3, to: Vector3, skip: Actor = nu
 		best_d = struck["distance"]
 		best = {"position": struck["position"], "collider": other, "feet": other.global_position,
 				"zone": struck["zone"], "normal": -(to - from).normalized()}
+	return best
+
+
+## The nearest vehicle hull on the segment `from`-`to` (`Vehicle.hull_hit`)
+## in `space_of`'s raid, as a hit with "collider" the vehicle, "zone" and
+## "part" (a wheel), "distance", or {}. The ride `skip` sits on is passed
+## through; with `seen` (lag compensation) a ridden vehicle is struck where
+## the shooter saw its rider. An airship is never struck: its weak spots are.
+static func vehicle_hit(space_of: Node, from: Vector3, to: Vector3, skip: Actor = null, seen := {}) -> Dictionary:
+	if not space_of.is_inside_tree():
+		return {}
+	var own: Node = skip.vehicle if skip != null and is_instance_valid(skip) else null
+	var best := {}
+	var best_d := INF
+	for node in space_of.get_tree().get_nodes_in_group("vehicles"):
+		if node == own or not node is Node3D or bool(node.get("floats")) or float(node.get("max_health")) <= 0.0:
+			continue
+		if not Raid.together(space_of, node):
+			continue
+		var shift := Vector3.ZERO
+		var rider: Variant = node.get("rider")
+		if not seen.is_empty() and rider != null and is_instance_valid(rider) and seen.has(rider):
+			shift = (seen[rider] as Vector3) - (rider as Actor).global_position
+		var centre := (node as Node3D).global_position + shift
+		if Geometry3D.get_closest_point_to_segment(centre, from, to).distance_to(centre) > float(node.call("hull_reach")):
+			continue
+		var hit: Dictionary = node.call("hull_hit", from, to, shift)
+		if hit.is_empty() or hit.distance >= best_d:
+			continue
+		best_d = hit.distance
+		best = {"position": hit.position, "collider": node, "zone": hit.zone, "part": hit.wheel,
+				"distance": hit.distance, "normal": -(to - from).normalized()}
 	return best
 
 
