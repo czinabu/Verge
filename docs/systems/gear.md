@@ -1,4 +1,4 @@
-# Gear: flight, artifacts, helmets, armor and backpacks
+# Gear: flight, artifacts, helmets, armor and backpacks (storage rigs)
 
 Rules for flight rigs and their thruster trails, artifacts, visors and helmets, armor frames and paints, and backpacks. These are part of the rules in `CLAUDE.md` that must not be
 broken: read this file before changing anything it covers, and keep it up to
@@ -557,8 +557,32 @@ date in the same PR.
   carries a second; `refit` follows the kit at home. A smaller pack never
   throws items out: a pack over its capacity just takes no more. The pack
   is gear (`gear_items`), so it drops with you. It is not put on from the
-  watch's pack list mid-life. The worn model is `ActorSkin.build_backpack`
-  hung on the hips (`_update_pack`, `pack_offset`, lower under a back rig
-  by `pack_rig_shift`, and back over whatever is there by `_fit_worn`), merged like other worn pieces and
-  shadowless when far; the gear room hangs the same model on hooks
-  (`BaseLayout` kind `pack_hooks`). Sold by the Outfitter (`ShopDB`).
+  watch's pack list mid-life. It is not worn as a backpack (Caleb's pick,
+  "Tiered": the back belongs to the flight rigs) but as storage on the
+  body, `PackModel` (`core/visual/pack_model.gd`), each tier adding a
+  piece in a new place so a load still reads from across a field
+  (`PackModel.layout`): the Rucksack is two belt pouches behind the hips
+  and a drop-leg rig on the left thigh (the right carries the holster and
+  the frame's own pouch); the Hauler adds a chest rig, a placard of mag
+  pouches that takes the place of the frame's own mag row
+  (`ArmorModel.torso`'s `mags`, `ActorSkin.build_frame`); the Mule adds
+  side pouches on the chest rig and a small lumbar pack low on the back,
+  under any rig's harness, never up the back. Pieces are built like the
+  armor, over the body's measured shape and stood out over the frame worn
+  by its weight (`OVER_BELT`, `OVER_BELLY`, `OVER_SIDE`, `OVER_THIGH`), and
+  never over a piece the frame has there: the placard sits over the belly
+  between the belt and the chest plate (lower on a cuirass, whose two
+  lower belly lames are left off under a chest rig), the side pouches
+  below a cuirass's side plates, in the frame's
+  colours (Trooper's with none, plus a slim belt of its own). `ActorSkin._update_pack` hangs each on the bone
+  it moves with (hips, chest, the left thigh), rebuilt when the pack or the
+  frame changes; only the lumbar pack is moved back by `_fit_worn`, over
+  the frame's belt and back plate, and it is fitted before a flight rig,
+  which goes over it (fitted after, it was pushed out behind the rig);
+  what is fitted after (a helmet on the belt) goes over the other pieces. A gun slung on the back is strapped over the
+  lumbar pack (`_wears_pack`). Merged like other worn pieces, shadowless
+  when far, taught to the weapon arm with the frame (`_teach_arm`), and
+  checked by `tools/armor_fit/gear_check.tscn` ("pack:<piece>"). The gear
+  room hangs the whole rig as worn on hooks (`PackModel.display`,
+  `BaseLayout` kind `pack_hooks`). Sold by the Outfitter (`ShopDB`). By
+  eye: `--backpacks-only`.

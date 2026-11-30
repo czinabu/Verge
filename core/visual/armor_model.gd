@@ -322,7 +322,7 @@ static func pouch(root: Node3D, m: Kit, size: Vector3, at: Vector3, out: Vector3
 const DRAPE := 0.15
 
 
-static func torso(weight: String, style: Dictionary, build := "m") -> Node3D:
+static func torso(weight: String, style: Dictionary, build := "m", mags := true) -> Node3D:
 	var root := _root("FrameModel")
 	var m := Kit.new(style)
 	var b := Trunk.new(build, "Chest")
@@ -360,7 +360,9 @@ static func torso(weight: String, style: Dictionary, build := "m") -> Node3D:
 			plate(root, "SidePlate", b.wrap(0.44, 0.62, side * 1.5 - 0.26, side * 1.5 + 0.26, 0.048, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
 		# Edge to edge down from the chest plate, over the carrier; the
 		# lowest stops above the belt.
-		for k in 3:
+		# Under a chest rig (no `mags`) only the top lame, so the rig's
+		# placard sits on the carrier where the others were, never over them.
+		for k in 3 if mags else 1:
 			var top := chest_low - k * 0.075
 			var w := 1.05 - k * 0.08
 			plate(root, "Belly" if k == 0 else "Belly%d" % k, b.wrap(top - 0.073, top - 0.002, -w, w, 0.027 + k * 0.004, 0.0, 0.004, 0.0, DRAPE),
@@ -413,10 +415,10 @@ static func torso(weight: String, style: Dictionary, build := "m") -> Node3D:
 			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.034, 0.0, 0.0, 0.0, DRAPE), 0.004, m.strap, 10, 1)
 	# Magazine pouches across the front below the plate, each with its cell's
 	# lit gauge.
-	var mags := 2 if light else 3
+	var mag_count := (2 if light else 3) if mags else 0
 	var pf := 0.36 if heavy else 0.42
-	for i in mags:
-		var a := (i - (mags - 1) * 0.5) * 0.36
+	for i in mag_count:
+		var a := (i - (mag_count - 1) * 0.5) * 0.36
 		var at := b.at(pf, a, pg + pt + (0.004 if not heavy else 0.008))
 		pouch(root, m, Vector3(0.058, 0.09, 0.036), at, b.out(a), m.plate2 if heavy else m.fabric)
 		on(root, "Gauge", Vector3(0.022, 0.005, 0.004), m.dim, at + b.out(a) * 0.036 + Vector3(0, -0.012, 0), b.out(a), 0.001)

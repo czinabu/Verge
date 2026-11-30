@@ -2405,8 +2405,13 @@ Outfitter sells three bigger ones for scrip: the Rucksack (16 slots), the
 Hauler Pack (20) and the Mule Frame (24). A bigger pack carries more home
 and puts more at stake when you die, and the pack itself is gear that drops
 with you. A pack costs only its own weight (1.5, 2.5 and 4 kg); what slows
-you is what you fill it with (section 4, "Weight"). Each size looks bigger on your back,
-and at home they hang on hooks in the gear room.
+you is what you fill it with (section 4, "Weight"). A pack is not worn on
+the back, which belongs to the flight rigs, but as storage on the body
+(Caleb's pick, "Tiered"), each size adding a piece in a new place so
+anyone can read how loaded you are: the Rucksack is belt pouches and a
+thigh rig, the Hauler adds a chest rig of mag pouches, and the Mule adds
+side pouches and a small lumbar pack low on the back that sits under any
+rig. At home they hang on hooks in the gear room.
 
 ### Gun roles
 
