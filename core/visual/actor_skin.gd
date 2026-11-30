@@ -19,7 +19,7 @@ const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 ## Clips that loop and are cut between in step, keeping the stride's phase.
-const GAITS: Array[String] = ["walk", "run", "run_back", "run_left", "run_right", "move_gun"]
+const GAITS: Array[String] = ["walk", "run", "run_back", "run_left", "run_right", "move_gun", "sprint"]
 ## Standing clips. Cuts into and out of them blend for longer, so stopping
 ## settles into the stand instead of snapping.
 const STANDS: Array[String] = ["idle", "idle_gun", "aim_gun", "idle_melee"]
@@ -765,7 +765,7 @@ func _ready() -> void:
 			if found != "":
 				_anims[key] = found
 				if key not in ["death", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"] \
-						and not key.begins_with("hit_") and not key.begins_with("pickup_"):
+						and not key.begins_with("hit_") and not key.begins_with("pickup_") and not key.begins_with("jump_"):
 					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
 		# Sized in the relaxed stand: an idle that bends the knees or
 		# spreads the feet (a person's) would otherwise size the body up.
@@ -1172,6 +1172,7 @@ func _update(delta: float) -> void:
 	locomotion.stand_legs = false
 	locomotion.stand_legs_hips = true
 	locomotion.air_legs = false
+	locomotion.crouch_legs = false
 	ActionPose.of(actor).carry_wanted = false
 	if actor.is_dead:
 		_play("death")
@@ -1219,8 +1220,12 @@ func _update(delta: float) -> void:
 	# Read from velocity alone, so a remote player, whose velocity comes with
 	# each state from the server, moves its legs the same as a local one.
 	var gait: Dictionary = {} if actor.vehicle != null or _glide > 0.0 else \
-			locomotion.choose(locomotion.velocity, armed, _current, _current_sign)
+			locomotion.choose(locomotion.velocity, armed, _current, _current_sign, _sprinting(weapon))
 	var airborne := is_airborne()
+	# Crouched on the ground, the hips and legs take the pack's crouch
+	# under whatever the arms are doing (`Locomotion._crouch_legs_clip`).
+	locomotion.crouch_legs = actor.crouched and not airborne and not actor.is_sliding() \
+			and actor.vehicle == null and _glide <= 0.0
 	_update_air(delta, airborne)
 	if actor.vehicle != null:
 		# Seated by the locomotion's riding pose over the clip of an empty,
@@ -1243,7 +1248,7 @@ func _update(delta: float) -> void:
 		locomotion.twist_target = clampf(Locomotion.heading(locomotion.velocity), -locomotion.max_twist, locomotion.max_twist)
 	elif not gait.is_empty():
 		_play(gait["key"], gait["speed"])
-		locomotion.twist_target = gait["twist"]
+		locomotion.twist_target = locomotion.crouch_twist if locomotion.crouch_legs else gait["twist"]
 		locomotion.stride_target = gait["stride"]
 		locomotion.overlay = armed and gait["key"] != "move_gun"
 		if _player and _player.current_animation_length > 0.0:
@@ -1256,6 +1261,26 @@ func _update(delta: float) -> void:
 		_play(stand_key(weapon))
 		locomotion.stand_legs = _current in LEGS_FROM_STAND
 	_update_carry(weapon, gait, airborne)
+
+
+## True while the body runs flat out on foot: past `sprint_from`'s start of
+## the pace a jog keeps (the gun's and the load's), going ahead, the pace
+## the sprint carry starts at. A sprint already under way keeps on down to
+## the jog itself, so the legs never flicker between the two. View only,
+## from velocity, so remote players match.
+func _sprinting(weapon: Weapon) -> bool:
+	if actor.crouched or actor.is_sliding() or actor.vehicle != null:
+		return false
+	var flat := Vector3(locomotion.velocity.x, 0.0, locomotion.velocity.z)
+	if flat.length() < locomotion.move_threshold:
+		return false
+	var gun := weapon as Gun
+	var pace := actor.walk_speed * gun.move_speed_mult() if gun != null else actor.walk_speed
+	if actor.flight.enabled:
+		pace *= actor.flight.ground_speed_mult
+	pace *= actor.carry_speed
+	var ahead := -flat.z / flat.length()
+	return ahead > 0.6 and flat.length() / maxf(pace, 0.1) > (1.0 if _current == "sprint" else sprint_from.x)
 
 
 ## True while `weapon` (a gun) is in a fight: shooting or aiming now or in
@@ -1612,7 +1637,10 @@ func _update_air(delta: float, airborne: bool) -> void:
 	if locomotion:
 		# Down fast, up slow: sin over the squat's life, peaking early.
 		var life := 1.0 - _land_left
-		locomotion.squat = _land_depth * sin(PI * pow(life, 0.55)) if _land_left > 0.0 and not actor.is_sliding() and actor.vehicle == null else 0.0
+		var squatting := _land_left > 0.0 and not actor.is_sliding() and actor.vehicle == null
+		locomotion.squat = _land_depth * sin(PI * pow(life, 0.55)) if squatting else 0.0
+		# The pack's landing over the squat, but not a glide's run-out skid.
+		locomotion.landing = life if squatting and not _run_out and not airborne else -1.0
 	if not airborne:
 		return
 	var follow := 1.0 - exp(-attitude_follow * delta)

@@ -84,14 +84,14 @@ const VIEW_DISTANCE_DEFAULT := 1
 ## last row, which sets nothing). A weak graphics card is spotted on the
 ## first launch and given a lower one (`detect_graphics`).
 const GRAPHICS := [
-	["High", 0, 0, 1, true, true, 2, true, true, 0],
-	["Medium", 1, 1, 1, false, true, 2, true, true, 0],
-	["Low (laptops)", 2, RENDER_SCALE_AUTO, 2, false, false, 1, true, false, 1],
-	["Lowest", 3, 3, 3, false, false, 1, false, false, 2],
+	["High", 0, 0, 1, true, true, 2, true, true, 0, true],
+	["Medium", 1, 1, 1, false, true, 2, true, true, 0, false],
+	["Low (laptops)", 2, RENDER_SCALE_AUTO, 2, false, false, 1, true, false, 1, false],
+	["Lowest", 3, 3, 3, false, false, 1, false, false, 2, false],
 	["Custom"],
 ]
 const GRAPHICS_KEYS := ["shadows", "render_scale", "view_distance", "ambient_occlusion", "ground_smoke",
-		"anti_aliasing", "edge_ink", "bloom", "war_scenery"]
+		"anti_aliasing", "edge_ink", "bloom", "war_scenery", "bounce_light"]
 ## How busy a world's far, view-only war is (Ashfront's scenery army, flak,
 ## low sky, the horde past the rim, the air's embers): [name on the phone,
 ## share of the action kept]. Everything of it keeps happening on every
@@ -146,6 +146,8 @@ const SCHEMA := [
 			"default": VIEW_DISTANCE_DEFAULT, "choices": VIEW_DISTANCE},
 	{"key": "ambient_occlusion", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Ambient occlusion", "default": true},
+	{"key": "bounce_light", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
+			"label": "Bounce light", "default": true},
 	{"key": "ground_smoke", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Battle smoke over the ground", "default": true},
 	{"key": "bloom", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
@@ -286,6 +288,13 @@ static var render_scale: int:
 static var ambient_occlusion: bool:
 	get: return _values["ambient_occlusion"]
 	set(v): _values["ambient_occlusion"] = v
+## Light bounced off lit surfaces into the shade beside them (screen-space
+## indirect light, `Look.bounce`): a sunlit wall warms the ground at its
+## foot, a lamp tints the room. Costs about what ambient occlusion does, so
+## only High has it.
+static var bounce_light: bool:
+	get: return _values["bounce_light"]
+	set(v): _values["bounce_light"] = v
 ## Low battle smoke over the ground where a planet has some
 ## (`PlanetType.smoke`, `Planet.GroundSmoke`): volumetric fog, so it costs
 ## frame time and can be switched off.
@@ -737,11 +746,13 @@ static func fit_sun(sun: DirectionalLight3D, reach := -1.0) -> void:
 		sun.directional_shadow_max_distance = own * float(pick[2])
 
 
-## Fits a world's atmosphere to the ambient occlusion setting.
+## Fits a world's atmosphere to the ambient occlusion and bounce light
+## settings.
 static func fit_atmosphere(atmosphere: WorldEnvironment) -> void:
 	if atmosphere == null or atmosphere.environment == null:
 		return
 	atmosphere.environment.ssao_enabled = ambient_occlusion
+	atmosphere.environment.ssil_enabled = bounce_light
 	atmosphere.environment.glow_enabled = bloom
 
 

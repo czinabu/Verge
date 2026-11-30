@@ -1441,8 +1441,11 @@ func _lagged_shots(port: int, extra: Array) -> Array:
 			me.cmd.aim_dir = dir
 			me.cmd.yaw = _yaw_toward(dir)
 			me.cmd.pitch = asin(dir.y)
-			me.cmd.primary = i >= 20 and i % 12 == 8 and shots < 5
-			if me.cmd.primary:
+			# Held for a few ticks, as a click is, not one: an input the
+			# server's buffer drops on a slow connection must not lose a shot.
+			var pull := i >= 20 and i % 12 == 8 and shots < 5
+			me.cmd.primary = pull or (me.cmd.primary and i % 12 < 11)
+			if pull:
 				shots += 1
 		await frames(1)
 	me.cmd.primary = false
