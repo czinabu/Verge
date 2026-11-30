@@ -69,8 +69,11 @@ static func ashland() -> PlanetType:
 	# Battle smoke low over the ground, and banks of it drifting across the
 	# field on the wind (on the graphics picks that draw ground smoke).
 	t.smoke = {"density": 0.012, "colour": Color(0.45, 0.44, 0.44), "depth": 18.0, "war": 0.6, "storm": 1.5,
-		"banks": {"count": 4, "cell": 80.0, "size": Vector3(50.0, 12.0, 32.0), "density": 0.14,
-			"drift": 1.2, "wind": 1.6}}
+		"banks": {"count": 4, "cell": 80.0, "size": Vector3(60.0, 14.0, 40.0), "density": 0.4,
+			"drift": 1.2, "wind": 1.6},
+		# Lit from within by the fires and the lava, glowing toward the sun,
+		# its shafts showing through the gaps in the banks.
+		"scatter": 0.55, "sun": 3.0, "glow": Color(0.1, 0.035, 0.01)}
 	t.terrain = {
 		"base_amp": 9.0, "base_freq": 0.006, "octaves": 4, "warp": 25.0,
 		"ridge_amp": 26.0, "ridge_freq": 0.005, "ridge_cover": 0.18,

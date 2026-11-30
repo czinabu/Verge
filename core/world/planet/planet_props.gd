@@ -144,10 +144,8 @@ static func mesh(kind: String, variant: int, type: PlanetType) -> Mesh:
 	return made
 
 
-## Whether a kind's variant is a scanned rock whose files are there (a fresh
-## checkout before Godot's import has none, and falls back to the made one).
 ## The scan a kind's variant wears: its own, or where that one is missing
-## (the Megascans cliffs are not in the public repository, see
+## (a fresh checkout before Godot's import, see
 ## `assets/props/debris/README.md`) the next of the kind's that is there;
 ## "" for the made rock.
 static func _scan_of(kind: String, variant: int) -> String:

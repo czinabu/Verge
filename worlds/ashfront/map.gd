@@ -2293,6 +2293,8 @@ func _dress_fires(art: Node3D) -> void:
 		if lit < 16:
 			lit += 1
 			var glow := Look.lamp(Color(1.0, 0.45, 0.15), 7.0, 22.0)
+			# The fire lights the smoke round it, so it burns through the haze.
+			glow.light_volumetric_fog_energy = 4.0
 			glow.position = at + Vector3(0, 1.2, 0)
 			art.add_child(glow)
 

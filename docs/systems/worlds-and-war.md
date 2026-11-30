@@ -90,7 +90,10 @@ date in the same PR.
   colours keep the hue). A type's `smoke` lays low battle smoke over the
   ground (`Planet.GroundSmoke`, a volumetric fog box that follows the
   camera, thicker with the war and in a storm), off with
-  `GameSettings.ground_smoke`. A type's `cycle` turns its light slowly
+  `GameSettings.ground_smoke`; its "scatter", "sun" and "glow" make it
+  glow toward the sun, show the sun's shafts and burn low down, and a
+  map's lamps light it with their own `light_volumetric_fog_energy`
+  (Ashfront's fires). A type's `cycle` turns its light slowly
   through phases and back (`Planet.SkyCycle`, view only, on the wall
   clock so every machine shows the same sky with nothing sent): each
   phase lays sky uniforms and calm mood keys over the type's own, blended

@@ -56,7 +56,11 @@ var weather := {"air": "", "storm": ""}
 ## shares of the calm density). With "banks" it also drifts in banks
 ## (`Planet.GroundSmoke`): "count" round the camera, "cell" metres apart,
 ## "size" (an ellipsoid), "density", "drift" (metres a second) and "wind"
-## (its heading, radians).
+## (its heading, radians). "scatter" (0 to 1, how much the smoke throws
+## light on forward, so it glows toward the sun; 0.3 if not given), "sun"
+## (how brightly the sun lights the smoke, so its shafts show through gaps
+## in the banks; 1 if not given) and "glow" (a colour the smoke gives off
+## low down, a burning world's underglow; none if not given).
 var smoke := {}
 ## What is scattered on the ground (`PlanetProps`): kind, how many per
 ## hectare, size range, and where (slope, height).
