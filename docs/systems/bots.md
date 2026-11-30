@@ -162,7 +162,30 @@ date in the same PR.
   does (`_start_attack`, `_carry_charge`), the weapon ability too
   (`_wants_ability`: a hammer pounds a crowd, a sword counters a swing
   coming, an axe hooks a raised guard, a knife steps behind and a hook
-  blade trips now and then; no bot vaults). A blade in reach beats a rifle
+  blade trips now and then; no bot vaults). How often a bot guards,
+  parries, holds a heavy, feints, kicks and dodges is its ring's chance
+  times its world's meta "melee_style" (`BotBrain.STYLE_KEYS`,
+  `_take_melee_style`; a world builds it from its doctrine and the kind
+  with `BotBrain.melee_style_of`, so the core names no kind; Ashfront's
+  `DOCTRINE` "melee" and `MELEE_KIND_STYLE`, the Dune Sea's and the Rift's
+  roster metas); a style scales a chance, so a ring the design keeps at 0
+  (outer-ring feints) stays 0. A swing a bot reads and means to meet holds
+  its own next swing until the guard has gone up (`_read_left`), a read
+  during its own charge lets the charge go for the guard, and against a
+  blade nothing else holds the guard back after a swing (`_guard_delay` is
+  for guns only), or the bot is always mid-windup when its guard is due.
+  Of the swings it reads, `parry_share` are met at `parry_lead` (a parry),
+  the rest at `guard_lead` (a timed block). A foe stepping in is met with
+  a swing at once only when the bot is not closing too, else a reaction
+  later (`stop_hit_delay`), or two closing together both swing on one tick
+  and only clash; for the same reason each swing
+  against a blade is let go at a distance of its own (`strike_at`, a share
+  of the reach rolled per swing; a gunner is struck as soon as it is in
+  reach).
+  Check by eye and in numbers with `visual_check.tscn -- <dir>
+  --melee-duel-only` (its `paths.csv` logs guards, charges, windups and
+  each parry, block, feint, clash and hit) and `melee_bot_style_tests.gd`.
+  A blade in reach beats a rifle
   (Caleb's call): an army gunner cut by a blade flinches
   (`BotBrain.melee_flinch`, its aim and trigger only, never a player's)
   and gives ground from one (`blade_backoff`). Measure with the duel

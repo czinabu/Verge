@@ -211,7 +211,9 @@ date in the same PR.
   past it. A blade shorter than its foe's by `short_reach` presses in
   under the longer one instead of keeping the measure (at that measure
   the longer, quicker blade won every exchange), and a foe stepping into
-  a bot's reach is met with a swing at `guard_skill`. It answers a
+  a bot's reach is met with a swing at `guard_skill` (at once when only the foe is closing,
+  else a reaction after, `stop_hit_delay`, so two stepping in together do
+  not swing on one tick and clash; how bots guard and mix their swings is in bots.md). It answers a
   clean cut once its stun ends (`_answer_struck`: a guard for
   `struck_guard` s at `guard_skill`, a dodge at `struck_dodge`, else a
   swing straight back). Checks: `melee_reaction_tests.gd`; see it with

@@ -133,12 +133,25 @@ const ARMIES := {
 ## one more hunter on a person, and a fireteam that loses a third of itself
 ## breaks off. "exo" and "heavy" scale the zone's chances; "special" is the
 ## army's own kind, rolled among its riflemen at "special_chance" by zone.
+## "melee" is how its blades fight (`BotBrain.STYLE_KEYS`, times the kind's
+## `MELEE_KIND_STYLE`): the Legion's drilled blades guard and parry more and
+## swing heavies less, the Tide's swing heavies and feint more and guard less.
 const DOCTRINE := {
 	"legion": {"range": 30.0, "reach": 55.0, "sight": 48.0, "exo": 1.35, "heavy": 0.6,
-			"special": "marksman", "special_chance": [0.12, 0.16, 0.2]},
+			"special": "marksman", "special_chance": [0.12, 0.16, 0.2],
+			"melee": {"guard": 1.3, "parry": 1.4, "heavy": 0.8, "feint": 0.8}},
 	"tide": {"range": 10.0, "reach": 30.0, "sight": 38.0, "exo": 0.65, "heavy": 1.35,
 			"special": "runner", "special_chance": [0.15, 0.2, 0.25],
-			"flankers": 2, "hunters": 1, "breaks_at": 0.33},
+			"flankers": 2, "hunters": 1, "breaks_at": 0.33,
+			"melee": {"guard": 0.85, "parry": 0.8, "heavy": 1.3, "feint": 1.3, "kick": 1.2}},
+}
+## How each blade kind fights, on top of its army's "melee": a heavy (the
+## parry-practice enemy) leans on held heavies and blocks rather than parries;
+## a runner feints and dodges and seldom winds up a heavy. A bot without a
+## row (a soldier fighting a duel with a blade) takes its army's alone.
+const MELEE_KIND_STYLE := {
+	"heavy": {"heavy": 1.8, "guard": 0.75, "parry": 0.5, "kick": 1.3, "dodge": 0.4},
+	"runner": {"heavy": 0.5, "feint": 1.8, "dodge": 2.0, "parry": 1.2},
 }
 ## The Legion marksman: a rifleman with a long, slow, hard-hitting rifle who
 ## keeps back, sees far and fires single aimed rounds. Plain soldier health:
@@ -677,6 +690,9 @@ func _take_doctrine(bot: Actor, doctrine: Dictionary, kind: String) -> void:
 		for key in ["flankers", "hunters", "breaks_at"]:
 			if doctrine.has(key):
 				bot.set_meta(key, doctrine[key])
+	var style := BotBrain.melee_style_of(doctrine.get("melee", {}), MELEE_KIND_STYLE.get(kind, {}))
+	if not style.is_empty():
+		bot.set_meta("melee_style", style)
 
 
 ## Dresses `actor` as one of an army's riflemen, the way `equip_bot` does,
@@ -755,7 +771,7 @@ func make_warlord(bot: Actor) -> void:
 		bot.set_meta("look", "warlord")
 	# A warlord fights for itself, not by its army's doctrine, and an army's
 	# own kind keeps only its weapon's sort (`DOCTRINE`, `_take_doctrine`).
-	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "breaks_at", "dash"]:
+	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "breaks_at", "dash", "melee_style"]:
 		bot.remove_meta(key)
 	if str(bot.get_meta("kind", "")) in ["marksman", "runner"]:
 		bot.walk_speed = 4.5
