@@ -152,14 +152,15 @@ var reach_pull_lift := 0.05
 ## (`head_clear_up` up it, `head_clear_radius` round, face and jaw inside),
 ## the carry moves straight away from the head's middle by the overlap
 ## (actor frame, m) for the next pose, at once by `head_clear_gain` of it,
-## and eases back at `head_clear_return` (m/s) once clear.
+## and eases back at `head_clear_return` (m/s) once clear, or while the gun
+## is looked over (`ActionPose.inspect`), which shows it close on purpose.
 var _head_clear := Vector3.ZERO
 var _head_clear_dt := 0.0
 var _head_bone := -2
 var head_clear_up := 0.09
 var head_clear_radius := 0.16
 var head_clear_gain := 0.7
-var head_clear_return := 0.08
+var head_clear_return := 0.25
 var head_clear_limit := 0.15
 
 var grip_bone := -1
@@ -1317,7 +1318,8 @@ func _keep_off_head(gun: Gun) -> void:
 	_head_clear_dt = 0.0
 	if _head_bone == -2:
 		_head_bone = skeleton.find_bone("Head")
-	if _head_bone < 0 or gun.is_sidearm or _pose().is_heavy_gun(gun) or _gun_carry <= 0.0:
+	# Not while it is looked over: shown up close to the eyes on purpose.
+	if _head_bone < 0 or gun.is_sidearm or _pose().is_heavy_gun(gun) or _gun_carry <= 0.0 or _pose().inspect > 0.0:
 		_head_clear = _head_clear.move_toward(Vector3.ZERO, head_clear_return * dt)
 		return
 	var head := skeleton.global_transform * skeleton.get_bone_global_pose(_head_bone)

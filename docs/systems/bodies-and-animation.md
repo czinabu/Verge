@@ -143,7 +143,8 @@ date in the same PR.
   jogging, strafing and sprinting). A carried long gun keeps off the head:
   where its model comes inside a ball over the head bone (`head_clear_up`,
   `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
-  moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`).
+  moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`;
+  not while the gun is looked over, which shows it close on purpose).
   Crouched, the carry comes out and up with the head (`carry_crouch_long`)
   so it stays in the view. `gun_hold_tests.gd` keeps a carried rifle and
   sidearm off the head in every move (not yet in a slide, or for the
