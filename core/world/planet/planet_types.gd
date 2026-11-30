@@ -51,11 +51,13 @@ static func ashland() -> PlanetType:
 	t.calm = {
 		"sky_tint": Color(0.75, 0.6, 0.55), "sky_energy": 0.95, "sky_saturation": 0.85,
 		"fog_color": Color(0.33, 0.29, 0.26), "fog_density": 0.85,
-		"fog_depth_begin": 32.0, "fog_depth_end": 400.0, "fog_depth_curve": 1.1,
+		"fog_depth_begin": 32.0, "fog_depth_end": 340.0, "fog_depth_curve": 1.1,
 		"fog_height": 5.0, "fog_height_density": 0.07, "haze_height": 0.28,
-		"sun_color": Color(0.95, 0.75, 0.62), "sun_energy": 1.7, "sun_angles": Vector3(-20, 38, 0),
-		"ambient_color": Color(0.5, 0.5, 0.52), "ambient_energy": 1.4,
-		"exposure": 1.25, "saturation": 0.65, "contrast": 1.15, "glow": 0.9,
+		# A low, heavy light (Caleb's "planet doom"): long shadows from a sun
+		# sunk in the smoke, deeper darks, so the fires and the moon's seams burn.
+		"sun_color": Color(0.95, 0.72, 0.58), "sun_energy": 1.5, "sun_angles": Vector3(-14, 38, 0),
+		"ambient_color": Color(0.5, 0.5, 0.52), "ambient_energy": 1.3,
+		"exposure": 1.2, "saturation": 0.65, "contrast": 1.22, "glow": 0.95,
 	}
 	t.storm = {
 		"sky_tint": Color(0.6, 0.5, 0.45), "sky_energy": 0.45, "fog_color": Color(0.32, 0.3, 0.28),
