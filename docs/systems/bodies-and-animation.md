@@ -372,7 +372,9 @@ date in the same PR.
   how far the armor stands off the chest (`_bulk`), and then a step a
   frame toward the least that clears it: the elbow's pole turned, the hand
   out, the shoulder forward round its collarbone (as anyone holding
-  something in both hands does), each eased back once not needed. Both
+  something in both hands does), each eased back once not needed. Only a
+  body posed every frame searches (`WeaponArm.fine`); one posed less often,
+  far off or out of frame, keeps what it last found and only eases. Both
   hands on a handle never move off it (the off arm could not follow),
   so a two-handed technique's keys (`ActionPose.techniques`: `cut`,
   `chop2`) keep both hands ahead of the chest themselves: a windup no

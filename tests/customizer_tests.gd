@@ -547,14 +547,20 @@ static func _run_mirror(t: Node) -> void:
 	var cam_at := controller.camera.global_position - me.global_position
 	cam_at.y = 0.0
 	var front := Basis(Vector3.UP, controller.yaw) * Vector3.FORWARD
-	t.check(controller.dressing > 0.99 and cam_at.normalized().dot(front) > 0.9,
-			"the camera stands in front of the character")
+	var square := cam_at.normalized().dot(front)
+	t.check(controller.dressing > 0.99 and square > 0.75 and square < 0.98,
+			"the camera stands off the character's front three-quarter, as a wardrobe screen frames it")
 	var seen := controller.camera.unproject_position(me.global_position + Vector3.UP)
 	var wide: float = controller.camera.get_viewport().get_visible_rect().size.x
 	t.check(not controller.camera.is_position_behind(me.global_position + Vector3.UP) and seen.x < wide * 0.5
 			and seen.x > 0.0, "looking at them, framed left of the middle clear of the hologram")
-	t.check(controller.camera.global_position.y - me.global_position.y > 1.45,
-			"from over the phone held at the chest, so it never hides the face")
+	var cam_high := controller.camera.global_position.y - me.global_position.y
+	var crown_seen := controller.camera.unproject_position(me.get_eye_position() + Vector3.UP * 0.2)
+	var feet_seen := controller.camera.unproject_position(me.global_position)
+	var tall: float = controller.camera.get_viewport().get_visible_rect().size.y
+	t.check(cam_high > 0.9 and cam_high < 1.4 and crown_seen.y > 0.0 and feet_seen.y < tall
+			and feet_seen.y - crown_seen.y > tall * 0.7,
+			"from chest height, the whole body in view and filling most of it")
 	var far_out := controller.camera.global_position.distance_to(me.get_eye_position())
 	main.phone.mirror_row = main.phone.wardrobe.pick_keys().find("style")
 	for i in 60:

@@ -9,6 +9,7 @@ extends VBoxContainer
 ##
 ## Load with `const InsurePanel := preload("res://core/economy/insure_panel.gd")`.
 
+const TerminalStyle := preload("res://core/ui/terminal_style.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
 const ItemCard := preload("res://core/ui/item_card.gd")
 
@@ -65,6 +66,7 @@ func _ready() -> void:
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, LIST_HEIGHT)
 	split.add_child(scroll)
+	TerminalStyle.hold_wheel(scroll)
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override("separation", 3)
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL

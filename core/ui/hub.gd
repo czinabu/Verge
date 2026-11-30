@@ -255,6 +255,7 @@ func _split(parent: Control, height: float) -> Array:
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, height)
 	split.add_child(scroll)
+	TerminalStyle.hold_wheel(scroll)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 4)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL

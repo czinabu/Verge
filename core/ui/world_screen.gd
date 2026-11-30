@@ -165,8 +165,29 @@ func forward_mouse(mouse: InputEventMouse, camera: Camera3D) -> bool:
 	var moved := mouse.duplicate() as InputEventMouse
 	moved.position = at
 	moved.global_position = at
+	var motion := moved as InputEventMouseMotion
+	if motion != null:
+		# The motion in the screen's own pixels too, so a slider, a scroll
+		# bar or a list dragged by it moves with the cursor, never ahead of
+		# it (Caleb's report on the phone, the same here).
+		var scale := _pixel_scale(mouse.position, camera, at)
+		motion.relative = motion.relative * scale
+		motion.screen_relative = motion.screen_relative * scale
+		motion.velocity = motion.velocity * scale
+		motion.screen_velocity = motion.screen_velocity * scale
 	viewport.push_input(moved, true)
 	return true
+
+
+## How many of the screen's pixels a pixel of the game's view at `mouse`
+## (landing at `at`) spans.
+func _pixel_scale(mouse: Vector2, camera: Camera3D, at: Vector2) -> float:
+	for reach: float in [8.0, -8.0]:
+		var near := mouse + Vector2(reach, 0.0)
+		var b := screen_point(camera.project_ray_origin(near), camera.project_ray_normal(near))
+		if b.x >= 0.0:
+			return absf(b.x - at.x) / absf(reach)
+	return 1.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
