@@ -517,6 +517,16 @@ func _input(event: InputEvent) -> void:
 		var moved := mouse.duplicate() as InputEventMouse
 		moved.position = at
 		moved.global_position = at
+		var motion := moved as InputEventMouseMotion
+		if motion != null:
+			# The motion in the phone's own pixels too, not the game
+			# screen's: a slider, a scroll bar or a list dragged by it moves
+			# with the cursor (Caleb: the sliders ran ahead of the mouse).
+			var scale := screen_scale(mouse.position)
+			motion.relative = motion.relative * scale
+			motion.screen_relative = motion.screen_relative * scale
+			motion.velocity = motion.velocity * scale
+			motion.screen_velocity = motion.screen_velocity * scale
 		_screen.push_input(moved, true)
 	elif event is InputEventKey:
 		_screen.push_input(event.duplicate(), true)
@@ -552,7 +562,14 @@ func _drag_preview(event: InputEvent) -> bool:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		get_viewport().set_input_as_handled()
-		_drag_slider.value += motion.relative.x * _drag_per_pixel
+		# The phone moves in the view while it previews: each motion is
+		# measured where the phone is now, so the knob stays under the
+		# cursor; off the phone, at the rate measured as the drag began.
+		var scale := screen_scale(motion.position, -1.0)
+		if scale > 0.0:
+			_drag_slider.value += motion.relative.x * scale * _drag_per_phone_pixel()
+		else:
+			_drag_slider.value += motion.relative.x * _drag_per_pixel
 		return true
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
@@ -565,6 +582,23 @@ func _drag_preview(event: InputEvent) -> bool:
 		_end_preview()
 		return true
 	return false
+
+
+## How far the dragged slider's value moves for a pixel of the phone's
+## screen: its range over its track.
+func _drag_per_phone_pixel() -> float:
+	return (_drag_slider.max_value - _drag_slider.min_value) / maxf(_drag_slider.size.x, 1.0)
+
+
+## How many of the phone's pixels a pixel of the game's screen at `mouse`
+## spans, measured across a few pixels round it; `miss` off the phone.
+func screen_scale(mouse: Vector2, miss := 1.0) -> float:
+	for reach: float in [8.0, -8.0]:
+		var a := screen_point(mouse)
+		var b := screen_point(mouse + Vector2(reach, 0.0))
+		if a.x >= 0.0 and b.x >= 0.0:
+			return absf(b.x - a.x) / absf(reach)
+	return miss
 
 
 ## A view setting's slider was grabbed: the view previews until it is let go.
@@ -1574,7 +1608,12 @@ func _hold(camera: Camera3D) -> void:
 		# your reflection), so the screen is thrown up beside it too.
 		var thrown := from_behind or (mirror_up and holder != null and is_instance_valid(holder)
 				and holder.has_method("get_eye_position"))
-		projection.step(camera, holder if thrown else null, _device, held() and thrown and _device != null and _device.is_visible_in_tree(),
+		# The Mirror's stand puts the phone out of the hand (Caleb's call): its
+		# screen stands beside you on its own, with no light running to it.
+		var standing := mirror_open() and holder is Actor and ActionPose.mirror_stand(holder as Actor)
+		projection.side = standing
+		projection.step(camera, holder if thrown else null, _device,
+				held() and thrown and (standing or (_device != null and _device.is_visible_in_tree())),
 				get_process_delta_time())
 		# Looking into the mirror from the eyes, the phone in your hand would
 		# stand in front of your reflection: this camera leaves it out, as it
@@ -1632,11 +1671,15 @@ func screen_point(mouse: Vector2) -> Vector2:
 		var at := local / scale
 		return at if Rect2(Vector2.ZERO, Vector2(screen_size)).has_point(at) else miss
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or _device == null or not _device.is_visible_in_tree():
+	if camera == null:
 		return miss
+	# The hologram first: in the Mirror's stand it stands with no phone in
+	# the hand at all.
 	if projection != null and projection.showing():
 		var on := projection.card_point(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
 		return Vector2(on.x * screen_size.x, on.y * screen_size.y) if on.x >= 0.0 else miss
+	if _device == null or not _device.is_visible_in_tree():
+		return miss
 	var target := _device
 	var to_local := target.global_transform.affine_inverse()
 	var o := to_local * camera.project_ray_origin(mouse)
@@ -2540,10 +2583,10 @@ func _draw_mirror() -> void:
 	if wardrobe == null:
 		_body.add_child(_label("Your wardrobe is not here.", 15, UiTheme.INK))
 		return
-	var line := "Scroll to a row. < > change it, or click the row and scroll."
+	var line := "< > or scroll to change."
 	if dressing:
-		line += " Drag beside the phone to turn round."
-	_body.add_child(_label(line, 14, Color(0.78, 0.78, 0.78)))
+		line += " Drag beside the phone to turn."
+	_body.add_child(_label(line, 13, Color(0.7, 0.7, 0.7)))
 	if mirror_up:
 		var lower := _button("Put the phone down to see it all", set_mirror_lowered.bind(true))
 		lower.focus_mode = Control.FOCUS_NONE
@@ -3109,6 +3152,12 @@ class HoloScreen extends Node3D:
 	## lower corner up this share of its height.
 	var beam_reach := 0.25
 	var backing := 1.0
+	## Standing beside you with nothing in your hand (the Mirror's stand):
+	## no device to throw it from, so it opens where it stands, with no
+	## beam, and stands this much further right (a share of the half width)
+	## clear of the body a wardrobe view frames left of the middle.
+	var side := false
+	var side_across := 0.12
 	## The scan lines' depth, faint so they never dim a line of text.
 	var line_depth := 0.05
 	var open_time := 0.15
@@ -3165,8 +3214,8 @@ class HoloScreen extends Node3D:
 		if _card == null:
 			return
 		open = move_toward(open, 1.0 if wanted else 0.0, delta / maxf(open_time, 0.001))
-		if open <= 0.0 or cam == null or holder == null or device == null or not is_instance_valid(device) \
-				or not is_inside_tree():
+		var thrower := device != null and is_instance_valid(device)
+		if open <= 0.0 or cam == null or holder == null or (not thrower and not side) or not is_inside_tree():
 			_card.visible = false
 			_beam.visible = false
 			return
@@ -3179,10 +3228,10 @@ class HoloScreen extends Node3D:
 		var half_wide := half_tall * (shown.x / maxf(shown.y, 1.0))
 		var high := 2.0 * half_tall * tall
 		var middle := half_tall * lift
-		var from := device.global_position
 		var size := Vector2(high * _aspect, high)
-		var x := minf(half_wide * across + size.x * 0.5, half_wide * 0.97 - size.x * 0.5)
+		var x := minf(half_wide * (across + (side_across if side else 0.0)) + size.x * 0.5, half_wide * 0.97 - size.x * 0.5)
 		var spot := view * Vector3(x, middle, -depth)
+		var from := spot if side or not thrower else device.global_position
 		var grow := ease(open, -2.0)
 		var at := from.lerp(spot, grow)
 		# Scaled along its own axes: `scaled` would stretch it along the
@@ -3191,7 +3240,10 @@ class HoloScreen extends Node3D:
 				Vector3(size.x * maxf(grow, 0.05), size.y * maxf(grow, 0.05), 1.0)), at)
 		_card.visible = true
 		(_card.material_override as ShaderMaterial).set_shader_parameter("open", open)
-		_draw_beam(from, size)
+		if side or not thrower:
+			_beam.visible = false
+		else:
+			_draw_beam(from, size)
 
 	## Light thrown from the device up to the card's lower edge, as the
 	## watch throws it to its card.

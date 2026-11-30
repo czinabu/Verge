@@ -18,6 +18,8 @@ const BaseHudScript := preload("res://core/ui/base_hud.gd")
 
 var _passed := 0
 var _failed := 0
+## Every failed check, repeated at the end so a long CI log's tail names them.
+var _failures: PackedStringArray = []
 
 
 func _ready() -> void:
@@ -49,6 +51,8 @@ func _ready() -> void:
 		get_tree().quit(0)
 		return
 	await _run_selected(args)
+	for line in _failures:
+		print("  FAIL  ", line)
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -275,6 +279,7 @@ func check(condition: bool, what: String) -> void:
 	else:
 		_failed += 1
 		print("  FAIL  ", what)
+		_failures.append(what)
 
 
 ## Stands every guard of a world of encounter pockets (`WorldDef.pocket_wake`)
