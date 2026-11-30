@@ -143,6 +143,25 @@ var _reach_pull := Vector3.ZERO
 var reach_pull_gain := 0.6
 var reach_pull_return := 0.05
 var reach_pull_limit := 0.2
+## How far the pull may lift a long gun (a heavy weapon, held low at the
+## hips, and a sidearm, with no stock, may come up the whole way).
+var reach_pull_lift := 0.05
+## A carried long gun keeps off the head (the playtest found a rifle's
+## stock in the jaw jogging, strafing and crouched, as the head bobs ahead
+## of the shoulders): where its model comes inside a ball over the head bone
+## (`head_clear_up` up it, `head_clear_radius` round, face and jaw inside),
+## the carry moves straight away from the head's middle by the overlap
+## (actor frame, m) for the next pose, at once by `head_clear_gain` of it,
+## and eases back at `head_clear_return` (m/s) once clear, or while the gun
+## is looked over (`ActionPose.inspect`), which shows it close on purpose.
+var _head_clear := Vector3.ZERO
+var _head_clear_dt := 0.0
+var _head_bone := -2
+var head_clear_up := 0.09
+var head_clear_radius := 0.16
+var head_clear_gain := 0.7
+var head_clear_return := 0.25
+var head_clear_limit := 0.15
 
 var grip_bone := -1
 ## Set by the skin while drawing or putting a weapon away: a point in the
@@ -581,6 +600,7 @@ func step(delta: float) -> void:
 	_clear_dt = delta
 	_hip_dt += delta
 	_off_slide_dt += delta
+	_head_clear_dt += delta
 	var melee := actor.get_active_weapon() as MeleeWeapon
 	var holding := melee != null and melee.visual != null and not _let_go()
 	var reaching := holding and shared.reach_weight > 0.0
@@ -821,7 +841,7 @@ func _reach_carry() -> void:
 	# lean, so the gun keeps its place in the view (leaned with the chest,
 	# "under the eyes" swung back toward the hips).
 	var upright := actor.global_basis.orthonormalized()
-	_carry_wrist = _hip_wrist.lerp(_carry_anchor(upright) + upright * (_pose().carry_point(gun) + _reach_pull), _gun_carry)
+	_carry_wrist = _hip_wrist.lerp(_carry_anchor(upright) + upright * (_pose().carry_point(gun) + _reach_pull + _head_clear), _gun_carry)
 	_carry_basis = (frame.basis * ActionPose.turn_basis(_pose().carry_turn(gun))).orthonormalized()
 	if _behind_someone():
 		# A passenger carries it muzzle up, clear of the rider in front.
@@ -1233,6 +1253,7 @@ func _steady_gun() -> void:
 	if _aim_wrist != null and turned > 0.0:
 		_turn_to_aim(_wrist, _held_wrist(gun), turned)
 	hold_weapon()
+	_keep_off_head(gun)
 	if _ads > 0.99:
 		var aimed := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch)
 		var miss := sight_target(gun, aimed) + _ads_bob() - actor.hand.global_transform * (gun.visual.transform * ActionPose.sight_local(gun))
@@ -1276,14 +1297,44 @@ func _steady_gun() -> void:
 		_off_slide_dt = 0.0
 		at -= back * minf(_off_slide, room)
 		# Still out of reach: the gun comes toward the off shoulder for
-		# the next pose (not in the sights, which back off along the eye).
+		# the next pose (not in the sights, which back off along the eye);
+		# a rifle in and across but hardly up (`reach_pull_lift`), which ran
+		# its long stock into the face.
 		var short := shoulder.distance_to(at) - length
 		var body := actor.global_basis.orthonormalized()
 		if short > 0.0 and _ads < 0.5:
 			_reach_pull = (_reach_pull + body.inverse() * (shoulder - at).normalized() * short * reach_pull_gain).limit_length(reach_pull_limit)
+			if not gun.is_sidearm and not _pose().is_heavy_gun(gun):
+				_reach_pull.y = minf(_reach_pull.y, reach_pull_lift)
 		elif short < -0.02:
 			_reach_pull = _reach_pull.move_toward(Vector3.ZERO, reach_pull_return * dt)
 	_off_target.global_position = _off_goal(at.lerp(watch_point(), _watch))
+
+
+## A carried long gun's model kept out of the head ball for the next pose
+## (`_head_clear`). Not a heavy weapon (carried at the hips) or a sidearm.
+func _keep_off_head(gun: Gun) -> void:
+	var dt := _head_clear_dt
+	_head_clear_dt = 0.0
+	if _head_bone == -2:
+		_head_bone = skeleton.find_bone("Head")
+	# Not while it is looked over: shown up close to the eyes on purpose.
+	if _head_bone < 0 or gun.is_sidearm or _pose().is_heavy_gun(gun) or _gun_carry <= 0.0 or _pose().inspect > 0.0:
+		_head_clear = _head_clear.move_toward(Vector3.ZERO, head_clear_return * dt)
+		return
+	var head := skeleton.global_transform * skeleton.get_bone_global_pose(_head_bone)
+	var middle := head.origin + head.basis.y.normalized() * head_clear_up
+	var to_gun := gun.visual.global_transform.affine_inverse()
+	var local := to_gun * middle
+	var box := ActionPose.model_box(gun)
+	var near := gun.visual.global_transform * local.clamp(box.position, box.end)
+	var away := near - middle
+	var depth := head_clear_radius - away.length()
+	if depth > 0.0 and away.length() > 0.001:
+		var body := actor.global_basis.orthonormalized()
+		_head_clear = (_head_clear + body.inverse() * away.normalized() * depth * head_clear_gain * _gun_carry).limit_length(head_clear_limit)
+	elif depth < -0.02:
+		_head_clear = _head_clear.move_toward(Vector3.ZERO, head_clear_return * dt)
 
 
 ## After the off arm has reached: its hand turns as the aim clip holds the

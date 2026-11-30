@@ -84,7 +84,7 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"heal": "Bandage", "pickup_high": "PickUp_Table", "pickup_low": "PickUp_Kneeling",
 	"pickup_crate": "Chest_Open", "sprint": "Sprint", "crouch_idle": "Crouch_Idle",
 	"crouch_fwd": "Crouch_Fwd", "crouch_back": "Crouch_Bwd", "crouch_left": "Crouch_Left",
-	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land"}
+	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land", "death_forward": "Death02"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
 const HUMAN_FEET := ["Foot.L", "Foot.R"]
@@ -428,13 +428,27 @@ const DEFAULT_SKIN := "raider"
 const GUN_MODELS := [
 	["hand_cannon", "Pistol_1.glb", 0.32],
 	["machine_pistol", "SMG_2.glb", 0.34],
-	["sidearm", "Pistol_1.glb", 0.24],
+	["sidearm", "Hero_Pistol.glb", 0.24],
 	["smg", "SMG_1.glb"],
-	["marksman", "Sniper_2.glb"],
+	["marksman", "Hero_Marksman.glb", 0.95],
 	["shotgun", "AR_6.glb"],
 	["starter", "AR_5.glb"],
-	["rifle", "AR_2.glb"],
+	["rifle", "Hero_Rifle.glb", 0.8],
 ]
+## Hero guns: bought-in models with their own painted, worn PBR materials,
+## kept in `HERO` (built there by `tools/hero_models`). Their license lets
+## them ship inside the game but not be handed out as loose files, so they
+## are committed only while the repository is private
+## (`assets/hero/README.md`); without them each falls back to its pack
+## model and length here. A hero gun keeps its own materials: no house
+## finish, no glowing kit, no emitter ring and no weathering on top, which
+## would strip its maps.
+const HERO := "res://assets/hero/"
+const HERO_GUNS := {
+	"Hero_Pistol.glb": ["Pistol_1.glb", 0.24],
+	"Hero_Marksman.glb": ["Sniper_2.glb", 0.72],
+	"Hero_Rifle.glb": ["AR_2.glb", 0.72],
+}
 const DEFAULT_GUN := "AR_3.glb"
 ## Where attachments sit on each gun model. The optic sits on top of the gun
 ## and the muzzle device on the end of the barrel, both found from the mesh;
@@ -447,6 +461,24 @@ const GUN_MOUNTS := {
 	"Sniper_2.glb": {"optic": 0.5, "grip": [0.72, 0.4], "magazine": [0.45, 0.32]},
 	"AR_6.glb": {"optic": 0.45, "grip": [0.8, 0.35], "magazine": [0.4, 0.3]},
 	"AR_3.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.55, 0.45]},
+	# A hero gun's "sight" is where the eye goes when aiming with nothing
+	# fitted, [along, up, irons]: on the pistol, where its own sights line
+	# up; on the Carbine, through its own sight window ("bore", see
+	# `_clear_sight`) with a lit dot this share of its length ahead [4th];
+	# on the DMR, plain iron sights (its scope's glass is not a real lens),
+	# the rear sight standing on the front of the scope.
+	# "hold" names where the hands go when the outline would mislead
+	# `_measure_hold` (see `_measure_mounts`).
+	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
+			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
+			"hold": [0.25, 0.29, 0.48, 0.5, 0.52, -0.3],
+			"carry": Vector3(0.0, 0.12, 0.06)},
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.64, 1.06, true],
+			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
+			"carry": Vector3(0.0, 0.12, 0.06)},
+	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
+			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
+			"carry": Vector3(0.0, 0.05, 0.0)},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
 ## wins. The warm (wood and leather) parts of the pack's models become glowing
@@ -595,6 +627,8 @@ var _folded := {}
 var _prop_sizes := {}
 ## Gun model file -> attachment slot -> mount point (see `mount_attachments`).
 var _gun_mounts := {}
+## Hero gun meshes with their sight bore cleared (`_clear_sight`), by mesh.
+var _bored := {}
 ## Map props are drawn out to this many metres for each metre of their size
 ## (`_limit_draw_distance`), never nearer than `draw_distance_min`; one that
 ## would reach `draw_distance_cap` is drawn as far as the camera sees.
@@ -3037,27 +3071,109 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			file = entry[1]
 			length = entry[2] if entry.size() > 2 else GUN_LENGTH
 			break
-	var model := _instance(WEAPONS + file)
+	var path := WEAPONS + file
+	var hero := false
+	if HERO_GUNS.has(file):
+		hero = ResourceLoader.exists(HERO + file)
+		if hero:
+			path = HERO + file
+		else:
+			length = HERO_GUNS[file][1]
+			file = HERO_GUNS[file][0]
+			path = WEAPONS + file
+	var model := _instance(path)
 	if model == null:
 		return null
 	var holder := Node3D.new()
 	holder.name = "Model"
+	# A hero gun held by its real grip sits further forward of the hand
+	# than a pack gun, so its low carry lifts it back into the view
+	# (`ActionPose.carry_point`).
+	if hero and GUN_MOUNTS.get(file, {}).has("carry"):
+		holder.set_meta("carry_lift", GUN_MOUNTS[file]["carry"])
 	holder.add_child(model)
-	_fit(model, WEAPONS + file, length, false)
-	for entry: Array in GUN_GLOW:
+	_fit(model, path, length, false)
+	for entry: Array in ([] if hero else GUN_GLOW):
 		if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, entry[0]):
 			var scrap := ItemDB.has_tag(weapon.item_id, "starter") and not ItemDB.has_tag(weapon.item_id, "sidearm")
 			_dress_gun(model, entry[1], scrap)
 			_energize(model, holder, entry[1])
 			_gun_kit(holder, model, weapon.item_id, entry[1], scrap)
 			break
-	_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+	if not hero:
+		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+	elif GUN_MOUNTS.get(file, {}).has("bore"):
+		_clear_sight(model, GUN_MOUNTS[file]["bore"])
 	# The packs point guns along +X. Hands hold them pointing along -Z.
 	holder.rotation.y = PI / 2.0
 	holder.position = Vector3(0, -0.1, -0.08)
 	holder.set_meta("gun_file", file)
 	holder.set_meta("gun_length", length)
 	return holder
+
+
+## A hero gun with a sight of its own to look through (`GUN_MOUNTS`
+## "bore": its axis from and to, and radius, in the model file's own
+## space): the parts inside the bore are taken out (the sight's inner
+## workings, which blocked the view) and its glass made clear. Each mesh is
+## cut once and shared.
+func _clear_sight(model: Node3D, bore: Array) -> void:
+	var from: Vector3 = bore[0]
+	var to: Vector3 = bore[1]
+	var radius: float = bore[2]
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		var mesh := mesh_node.mesh as ArrayMesh
+		if mesh == null:
+			continue
+		if not _bored.has(mesh):
+			_bored[mesh] = _cut_bore(mesh, from, to, radius)
+		mesh_node.mesh = _bored[mesh]
+
+
+func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		var mat := mesh.surface_get_material(i)
+		var glass := mat != null and mat.resource_name.to_lower().contains("glass")
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if not glass and not index.is_empty():
+			var kept := PackedInt32Array()
+			for t in range(0, index.size(), 3):
+				var mid := (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3.0
+				var on := Geometry3D.get_closest_point_to_segment(mid, from, to)
+				var inside := on.distance_to(mid) < radius and on != from and on != to
+				if not inside:
+					kept.append_array([index[t], index[t + 1], index[t + 2]])
+			arrays[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if glass and mat is StandardMaterial3D:
+			var clear := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			clear.albedo_color.a = 0.06
+			clear.metallic = 0.0
+			clear.roughness = 0.05
+			mat = clear
+		out.surface_set_material(i, mat)
+		out.surface_set_name(i, mesh.surface_get_name(i))
+	return out
+
+
+## A lit aiming dot inside a hero gun's own sight (`GUN_MOUNTS` "sight",
+## its fourth entry: how far ahead of the eye point, a share of the gun's
+## length), shown while no optic is fitted.
+func _sight_dot(visual: Node3D, shown: bool, at: Vector3) -> void:
+	var old := visual.get_node_or_null("SightDot")
+	if old != null:
+		old.free()
+	if not shown:
+		return
+	var dot := Weapon.make_part(Vector3(0.0016, 0.0016, 0.0008), at, Color(1.0, 0.25, 0.15), true)
+	dot.name = "SightDot"
+	dot.visibility_range_end = iron_sight_reach
+	visual.add_child(dot)
 
 
 ## Moves a gun's attachments (the "Attachments" child of `visual`, see
@@ -3117,7 +3233,15 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 	# The rear of the plain sights, where an eye looks along the gun when
 	# aiming without an optic (`ActionPose.sight_local`): just over whatever
 	# stands highest along the top, a little behind the optic's spot.
-	if mounts.has("optic"):
+	if mounts.has("sight"):
+		# A hero gun (`GUN_MOUNTS` "sight"): the eye goes where its own
+		# sights line up, or just over its housing or scope with plain iron
+		# sights added along its top ("irons").
+		_marker(visual, "IronSight").position = mounts["sight"]
+		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
+		_iron_sights(visual, optic == null and mounts.get("irons", false), mounts["sight"], at, float(mounts.get("stand", 0.0)))
+		_sight_dot(visual, optic == null and mounts.has("dot"), mounts["sight"] + Vector3(0.0, 0.0, -float(mounts.get("dot", 0.0))))
+	elif mounts.has("optic"):
 		_marker(visual, "IronSight").position = (mounts["optic"] as Vector3) + Vector3(0.0, 0.012, 0.06)
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
 		_iron_sights(visual, optic == null, _marker(visual, "IronSight").position, at)
@@ -3141,7 +3265,11 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 ## the same line, with a glowing dot on its tip, so aiming lays the dot in
 ## the notch on what you look at, in both views. An optic folds them away
 ## (real flip-up sights do the same).
-func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3) -> void:
+## How far under the sight line the rear sight's base ends (`_iron_sights`).
+const IRON_BASE_DROP := 0.02
+
+
+func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3, stand := 0.0) -> void:
 	var old := visual.get_node_or_null("IronSights")
 	if old != null:
 		old.free()
@@ -3156,6 +3284,10 @@ func _iron_sights(visual: Node3D, shown: bool, rear: Vector3, muzzle: Vector3) -
 	for side in [-1.0, 1.0]:
 		parts.append(Weapon.make_part(Vector3(0.006, 0.02, 0.01), rear + Vector3(side * 0.0095, -0.004, 0.0), dark))
 	parts.append(Weapon.make_part(Vector3(0.026, 0.008, 0.012), rear + Vector3(0.0, -0.016, 0.0), dark))
+	# Raised over a tall gun (a hero gun's sight housing), on a riser down
+	# to it, never floating.
+	if stand > 0.001:
+		parts.append(Weapon.make_part(Vector3(0.016, stand, 0.02), rear + Vector3(0.0, -IRON_BASE_DROP - stand * 0.5, 0.0), dark))
 	# The front post, a little behind the muzzle, from the barrel up to the
 	# line, with its dot just under the top.
 	var front_z := lerpf(muzzle.z, rear.z, 0.08)
@@ -3232,10 +3364,37 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		"rail": top if top > -INF else high.y,
 		"muzzle": Vector3(mid_x, (front_low + front_high) * 0.5 if front_high > -INF else low.y + height * 0.7, low.z),
 	}
+	if along.has("sight"):
+		var eye: Array = along["sight"]
+		out["sight"] = Vector3(mid_x, low.y + float(eye[1]) * height, high.z - float(eye[0]) * length)
+		out["irons"] = eye.size() > 2 and bool(eye[2])
+		if eye.size() > 3:
+			out["dot"] = float(eye[3]) * length
+		# Raised plain sights stand on the gun: how far the rear sight's
+		# base is over whatever is highest under it.
+		var under := -INF
+		for p in points:
+			if absf(p.z - (out["sight"] as Vector3).z) < length * 0.02:
+				under = maxf(under, p.y)
+		if under > -INF:
+			out["stand"] = maxf((out["sight"] as Vector3).y - IRON_BASE_DROP - under, 0.0)
 	for slot: String in ["grip", "magazine"]:
 		var spot: Array = along.get(slot, [0.6, 0.4])
 		out[slot] = Vector3(mid_x, low.y + float(spot[1]) * height, high.z - float(spot[0]) * length)
 	_measure_hold(points, low, high, out)
+	# A hero gun's outline can fool the guard search (a thumbhole stock, holes
+	# in a muzzle brake), so it names its hold: [grip along, trigger along,
+	# up, fore along, fore up, rake], fractions from the back and the bottom,
+	# and how far the grip leans back (`_measure_hold`'s slope, metres of
+	# length a metre of height, negative as it leans back).
+	if along.has("hold"):
+		var hold: Array = along["hold"]
+		var at := func(a: float, u: float) -> Vector3:
+			return Vector3(mid_x, low.y + u * height, high.z - a * length)
+		out["hold"] = at.call(float(hold[0]), float(hold[2]))
+		out["hold_up"] = Vector3(0.0, 1.0, float(hold[5])).normalized()
+		out["trigger"] = at.call(float(hold[1]), float(hold[2]))
+		out["fore"] = at.call(float(hold[3]), float(hold[4]))
 	return out
 
 
@@ -4755,6 +4914,9 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 	var wear := float(model.get_meta("wear", 0.7))
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
+		# A bought-in model keeps its own painted, worn materials.
+		if mesh_node.has_meta("own_look"):
+			continue
 		var source := mesh_node.mesh.surface_get_material(0) as StandardMaterial3D if mesh_node.mesh else null
 		if source == null:
 			continue

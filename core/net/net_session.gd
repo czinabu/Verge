@@ -4359,6 +4359,9 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 	if dead_kind != "":
 		if not actor.is_dead:
 			actor.global_position = at
+			# The killing hit's mark first, so the body falls the way it
+			# was pushed (`ActorSkin._death_fall`).
+			actor.hit_mark = int(entry[9])
 			actor.kill(dead_kind)
 		actor.set_sign_out_beacon(false)
 		return
