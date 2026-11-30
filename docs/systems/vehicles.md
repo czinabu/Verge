@@ -219,6 +219,37 @@ date in the same PR.
   `run_down_from` (`run_down_damage` a m/s) and is knocked down past
   `run_down_knock` (`_run_down`). A contact lasts several ticks and hurts
   each body once (`hurt_cooldown_ticks`; `tests/crash_damage_tests.gd`).
+- Vehicles take damage (Caleb's pick after the crashes; DESIGN.md
+  section 8's weaknesses), through `Combat.deal` like any hit
+  (`Combat._deal_vehicle`, then `Vehicle.take_hit`, authority only): the
+  world's rules are asked about its rider (or the vehicle itself when
+  nobody rides it), a safe zone refuses, anyone aboard with drop-in
+  protection shields it, and nobody hurts their own ride. A vehicle with
+  `max_health` (an item stat; 0 for none, and never an airship) blocks
+  shots on its hull: `Combat.sweep` and `Combat.trace` both ask
+  `Combat.vehicle_hit`, which tests each vehicle's box (`hull_box`, cut to
+  `hull_height` on the open-topped rover so its crew show over the sides)
+  and wheels by geometry, not by the physics layer, which shots still
+  ignore; lag compensation strikes a ridden one where its rider was seen.
+  A rider's own shots pass out through their own ride. Small arms (kind
+  "bullet" from anything but a "power" or "mounted" item) do
+  `small_arms_share`, everything else all of it; a mech's back
+  (`weak_mult`) takes extra; bursts reach it (`Gun.splash`) and its own
+  crashes wear it (`crash_wear` per m/s past `crash_hurt_from`). A rover's
+  four wheels (`wheel_health`, `wheel_point`) are struck on their own and
+  take a hit whole: each one out costs `wheel_loss` of top speed and push
+  and pulls the steering to its side (`wheel_share`, `wheel_drag`, in
+  `_drive`, so a client predicting its own ride agrees). At no health it
+  is a wreck (`_wreck`): everyone aboard is thrown off, it rolls to a stop,
+  cannot be ridden or packed, and the `Raid` clears it after `wreck_clear`
+  (`_tick_vehicles`, at its spot or not); whoever threw it loses it, as to
+  thin ice (Caleb's call: loot like any other; `Raid._on_vehicle_wrecked`). Packing one back onto the watch
+  repairs it; the watch's recharge is the price. `NetSession` sends health,
+  wheels and wrecks (`damage_state`) in one reliable packet a snapshot for
+  the vehicles hit since the last (`_vehicle_health`), and to a player who
+  joins. View only: under 40% it trails smoke, a wreck goes up in a burst
+  and smokes black, and a wheel shot out is gone from the model
+  (`_show_damage`; `tests/vehicle_damage_tests.gd`).
 - Toy vehicles: a vehicle a player owns in a world rides on their watch as
   a toy (`Raid.PlayerState.stowed`, read with `Raid.stowed_for`), never in
   the inventory. `Raid.throw_toy` throws one from the actor along their aim;

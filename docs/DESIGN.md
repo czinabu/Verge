@@ -1993,8 +1993,8 @@ Caleb's call: a hauler convoy, and roof guns on the rovers.
   rover, your own weapon back in hand. A raider on a roof gun watches all
   round, opens fire from farther out than its kind would, and never waits
   its turn in a group fight.
-- **Still to come.** Shooting out a rover's wheels (vehicles take no
-  damage yet), and the gun swung on a mount rather than held.
+- **Still to come.** The gun swung on a mount rather than held. (A rover's
+  wheels can now be shot out: vehicle health, `docs/systems/vehicles.md`.)
 
 ### The Basalt Rift (part one, built: the world and updrafts)
 
@@ -3372,7 +3372,8 @@ More on each:
   - Two up: 92% top speed, 85% acceleration and turn rate, and 60% of the
     gap float, back to full the moment the passenger gets off.
   - Rare, 1,400 scrip, loot only, 10 s watch recharge (the solo bike 8 s).
-    Durability waits for vehicle health, which no vehicle has yet.
+    It has 200 health against the Scrapper's 220, both taking 60% from
+    small arms (vehicle health: `docs/systems/vehicles.md`).
 - **Rover:** the squad vehicle. Passengers who can shoot are the reason to
   ride together instead of flying.
 - **Mech:** without a weak spot and a long recharge, a mech parked on a bank
