@@ -488,6 +488,23 @@ const GUN_LENGTH := 0.72
 ## False on a headless server: nothing is dressed and no art is loaded.
 var enabled := DisplayServer.get_name() != "headless"
 
+## How dark it is, 0 (day) to 1 (night): a planet's light cycle sets it
+## (`Planet.SkyCycle`), and every atmosphere starts it at its own "night"
+## (0 unless it says). Street lamps (`light_lamp`) and lit signs
+## (`neon_sign`) come on with it (`set_night`).
+var night := 0.0
+## Lights that come on at night: the group, each light's full energy in
+## the meta `NIGHT_ENERGY`.
+const NIGHT_GROUP := "night_light"
+const NIGHT_ENERGY := "night_energy"
+## How bright a night glow (`night_glow`) stays in full day, as a share.
+var night_glow_day := 0.2
+## How far a street lamp's pool of light and a sign's glow are lit: lights
+## further off fade out (`light_lamp`, `neon_sign`).
+var night_light_reach := 150.0
+## The night glows made so far, [material, full energy, share left by day].
+var _night_glows: Array = []
+
 ## Storm readability. A hot war may close the horizon in; it must not turn
 ## the fight into a brown wall. Depth fog (a mood that sets `fog_depth_end`)
 ## cannot start closer than `storm_fog_begin_min` and cannot be solid closer
@@ -1169,6 +1186,7 @@ func _noise_texture() -> NoiseTexture2D:
 ## 70 m but no closer.
 ## On a headless server this only adds a plain sun, which nothing sees.
 func atmosphere(parent: Node3D, p := {}, war := {}, storm := {}, close := {}) -> void:
+	set_night(float(p.get("night", 0.0)))
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = p.get("sun_angles", Vector3(-45, 30, 0))
@@ -1877,6 +1895,163 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 	_fit(model, PROPS + file, size, false)
 	_weather_model(model, wear, 0.3)
 	return holder
+
+
+## Sets how dark it is (`night`) and turns the night's lights to it: the
+## lamps and sign glows in `NIGHT_GROUP`, off once dark enough to miss, and
+## every `night_glow`.
+func set_night(value: float) -> void:
+	night = clampf(value, 0.0, 1.0)
+	if not enabled or not is_inside_tree():
+		return
+	for node: Node in get_tree().get_nodes_in_group(NIGHT_GROUP):
+		var light := node as Light3D
+		if light != null:
+			light.light_energy = float(light.get_meta(NIGHT_ENERGY, 1.0)) * night
+			light.visible = night > 0.02
+	for entry: Array in _night_glows:
+		var mat := entry[0] as StandardMaterial3D
+		mat.emission_energy_multiplier = float(entry[1]) * lerpf(float(entry[2]), 1.0, night)
+
+
+## A glowing material that brightens as night falls (`set_night`): a lamp's
+## lens or a sign's tubes. One per colour, energy and day share.
+func night_glow(color: Color, energy: float, day := -1.0) -> StandardMaterial3D:
+	var keep := night_glow_day if day < 0.0 else day
+	var key := "night_glow:%s:%s:%s" % [color.to_html(), energy, keep]
+	if _materials.has(key):
+		return _materials[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color.darkened(0.3)
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy * lerpf(keep, 1.0, night)
+	_materials[key] = m
+	_night_glows.append([m, energy, keep])
+	return m
+
+
+## Lights a street lamp model hung by `prop` (or `SolidProp.place`): its
+## lens ("Light" surfaces) glows `color` by night and a spot light under
+## its head throws a pool `reach` metres down, coming on with `night`. The
+## spot is the lens's middle, aimed down and a little along the model's +z
+## (where a road lamp's head leans), with no shadow, and fades
+## out past `night_light_reach`.
+func light_lamp(lamp: Node3D, color: Color, energy := 6.0, reach := 22.0) -> void:
+	if not enabled or lamp == null:
+		return
+	var lens := night_glow(color, 5.0, 0.05)
+	var centre := Vector3.ZERO
+	var found := 0
+	for node: Node in lamp.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat == null or not String(mat.resource_name).begins_with("Light"):
+				continue
+			mi.set_surface_override_material(i, lens)
+			var box := AABB()
+			var verts: PackedVector3Array = mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			if verts.is_empty():
+				continue
+			var to_lamp := lamp.global_transform.affine_inverse() * mi.global_transform \
+					if lamp.is_inside_tree() else _relative(lamp, mi)
+			box.position = to_lamp * verts[0]
+			for v: Vector3 in verts:
+				box = box.expand(to_lamp * v)
+			centre += box.get_center()
+			found += 1
+	if found == 0:
+		return
+	var spot := SpotLight3D.new()
+	spot.name = "Pool"
+	spot.light_color = color
+	spot.set_meta(NIGHT_ENERGY, energy)
+	spot.light_energy = energy * night
+	spot.visible = night > 0.02
+	spot.spot_range = reach
+	spot.spot_angle = 66.0
+	spot.spot_attenuation = 1.2
+	spot.shadow_enabled = false
+	spot.distance_fade_enabled = true
+	spot.distance_fade_begin = night_light_reach
+	spot.distance_fade_length = 40.0
+	spot.position = centre / found - Vector3(0, 0.3, 0)
+	# Down, leaning a little the way the head does (the model's +z).
+	spot.rotation_degrees = Vector3(-118, 0, 0)
+	spot.add_to_group(NIGHT_GROUP)
+	lamp.add_child(spot)
+
+
+## `node`'s transform in `root`'s space, out of the tree.
+func _relative(root: Node3D, node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var at: Node = node
+	while at != null and at != root:
+		if at is Node3D:
+			t = (at as Node3D).transform * t
+		at = at.get_parent()
+	return t
+
+
+## A lit sign `width` metres across on its own frame, its words in `color`
+## tubes that brighten at night (`night_glow`), with a soft glow thrown in
+## front of it. Built facing -Z (its words read from there), its bottom
+## edge at y = 0; the map stands it on posts and makes those solid.
+func neon_sign(text: String, color: Color, width: float, height := 2.8) -> Node3D:
+	if not enabled:
+		return null
+	var sign := Node3D.new()
+	sign.name = "NeonSign"
+	var back := StandardMaterial3D.new()
+	back.albedo_color = Color(0.04, 0.04, 0.05)
+	back.roughness = 0.6
+	var tube := night_glow(color, 5.0, 0.35)
+	var parts: Array = [
+		[Vector3(width, height, 0.25), Vector3(0, height * 0.5, 0.15), back],
+		[Vector3(width, 0.12, 0.1), Vector3(0, height, 0), tube],
+		[Vector3(width, 0.12, 0.1), Vector3(0, 0, 0), tube],
+		[Vector3(0.12, height, 0.1), Vector3(-width * 0.5, height * 0.5, 0), tube],
+		[Vector3(0.12, height, 0.1), Vector3(width * 0.5, height * 0.5, 0), tube],
+	]
+	for part: Array in parts:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[0]
+		box.material = part[2]
+		mi.mesh = box
+		mi.position = part[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign.add_child(mi)
+	var words := Label3D.new()
+	words.name = "Words"
+	words.text = text
+	words.font_size = 200
+	words.pixel_size = minf(0.016, width * 0.8 / maxf(float(text.length()) * 120.0, 1.0))
+	words.modulate = Color(color.r * 2.5, color.g * 2.5, color.b * 2.5)
+	words.outline_size = 0
+	words.shaded = false
+	words.double_sided = false
+	words.position = Vector3(0, height * 0.5, -0.05)
+	words.rotation_degrees = Vector3(0, 180, 0)
+	sign.add_child(words)
+	var glow := OmniLight3D.new()
+	glow.name = "Glow"
+	glow.light_color = color
+	glow.set_meta(NIGHT_ENERGY, 3.0)
+	glow.light_energy = 3.0 * night
+	glow.visible = night > 0.02
+	glow.omni_range = maxf(12.0, width * 1.3)
+	glow.shadow_enabled = false
+	glow.distance_fade_enabled = true
+	glow.distance_fade_begin = night_light_reach
+	glow.distance_fade_length = 40.0
+	glow.position = Vector3(0, height * 0.5, -1.8)
+	glow.add_to_group(NIGHT_GROUP)
+	sign.add_child(glow)
+	return sign
 
 
 ## Lighting for a closed room: a flat ambient fill and a dark backdrop, so an

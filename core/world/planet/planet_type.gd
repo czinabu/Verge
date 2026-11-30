@@ -24,6 +24,15 @@ var storm := {}
 ## Close air, a mood for where a map says the air shuts in (the marsh's
 ## forests), blended by the map's "close_here" meta, or empty for none.
 var close := {}
+## A slow turn of the light (`Planet.SkyCycle`, view only), or empty for a
+## sky that stays as `sky` and `calm` say. "phases" is a list, the first
+## the type's own sky and calm: each later one holds "sky" and "calm" keys
+## laid over them, and each has a "night" (0 to 1: how far the street
+## lights and lit signs a map hangs are on, `Look.night`). The light goes
+## out through them and back, one way and back taking "period" seconds of
+## the wall clock (so every machine shows the same sky), resting at each
+## phase for the "hold" share of its turn.
+var cycle := {}
 ## `PlanetTerrain`'s recipe.
 var terrain := {}
 ## `planet_ground.gdshader`'s uniforms.

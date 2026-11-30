@@ -3589,6 +3589,16 @@ launch works on the skyline (leaning launch towers with holo-ads, gantry
 cranes, a crashed booster stage, power pylons), searchlights sweeping the
 haze and camera drones pacing the racers.
 
+**Street racing at night (Caleb's pick: all four moods).** The sun only
+rocks on Meridian's horizon, and the light turns with it, one way and back
+over 40 minutes: the orange dusk, last light (a burnt red sky, sodium
+lamps coming on), blue hour (magenta to navy, the first stars) and night
+under the ringed giant, lit by it and by the circuit. Road lamps line
+Coilrun and lit signs and long boards stand back from it (diners, garages,
+fuel, the circuit's own slogans; our own words, never a film's). Every
+player sees the same sky at the same time. Still to come: a wet road that
+shines under the lamps, and low haze over the track.
+
 **No bare salt (Caleb's call: too much open space).** The works fill the
 pan between the tracks and the dunes, which close in to about 900 m out
 (`works.gd`). A belt of districts runs all round, each a slice of the
