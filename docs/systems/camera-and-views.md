@@ -220,7 +220,8 @@ date in the same PR.
   --graphics-only [--aa 0-4] [--ink 0|1]` and measure with the frame bench's
   `--aa` and `--ink`. For a slower graphics card the same tab offers
   Shadows (`GameSettings.SHADOWS`: High is the world as made), Render
-  scale (FSR 1) and Ambient occlusion; a world's sun and atmosphere take
+  scale (FSR 1), Ambient occlusion and Bounce light (screen-space
+  indirect light, `Look.bounce`, High only); a world's sun and atmosphere take
   them through `GameSettings.fit_sun(sun, reach)` and `fit_atmosphere`,
   so set a sun's shadow reach only through `fit_sun`. View distance
   (`GameSettings.VIEW_DISTANCE`, Caleb's ask: a short view spoils it;
@@ -234,6 +235,17 @@ date in the same PR.
   own with a visibility range, which the setting scales too; compare by
   eye with `visual_check.tscn -- <dir> --sightlines-only [levels]`, which
   writes each shot's draw calls beside it.
+- Light in the shade: an outdoor world's ambient comes from its sky
+  picture (`Environment.AMBIENT_SOURCE_SKY`), blended with the mood's
+  flat "ambient_color" by `Look.sky_fill` (a mood may set its own
+  "sky_fill"), so shapes read in shadow and faces turned to a bright
+  horizon are lit by it. It costs nothing new (the sky's radiance map is
+  already drawn for reflections) and is on at every pick. Rooms
+  (`Look.interior`) have no sky and keep a flat fill. The tone curve is
+  `Look.tonemapper` (ACES; AgX was tried and greys the worlds out).
+  Compare by eye with `visual_check.tscn -- <dir> --lighting-only
+  [world ...]`: each spot with the old flat fill, the sky fill with bounce
+  light, and that with AgX, side by side.
 - Laptops and low-end machines: one pick, Graphics quality
   (`GameSettings.GRAPHICS`: High, Medium, Low for laptops, Lowest), sets
   every performance row and the edge smoothing at once; changing one of
