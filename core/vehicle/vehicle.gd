@@ -306,11 +306,11 @@ var _felt_moving := Vector3.INF
 # they get off.
 var passenger_seat := false
 var seats: Array = []
-var pillion_offset := Vector3(0.0, 0.17, 0.76)
-var pillion_point := Vector3(0.0, 1.1, 0.76)
-var pillion_grips: Array[Vector3] = [Vector3(-0.24, 1.1, 0.56), Vector3(0.24, 1.1, 0.56)]
-var pillion_pegs: Array[Vector3] = [Vector3(-0.36, 0.8, 0.5), Vector3(0.36, 0.8, 0.5)]
-var pillion_lean := 0.25
+var pillion_offset := Vector3(0.0, 0.24, 0.95)
+var pillion_point := Vector3(0.0, 1.17, 0.95)
+var pillion_grips: Array[Vector3] = [Vector3(-0.25, 1.12, 0.86), Vector3(0.25, 1.12, 0.86)]
+var pillion_pegs: Array[Vector3] = [Vector3(-0.36, 0.8, 0.76), Vector3(0.36, 0.8, 0.76)]
+var pillion_lean := 0.0
 var pillion_exit := Vector3(-1.4, 0.1, 0.6)
 ## Two up it is heavier: these share of top speed, acceleration, turn rate
 ## and gap glide are what is left with a passenger aboard, and again for

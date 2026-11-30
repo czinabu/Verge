@@ -108,6 +108,11 @@ var off_hand_at := -0.16
 ## so the off hand reaches it too.
 var carry_point := Vector3(0.14, 1.1, -0.3)
 var carry_up := Vector3(-0.6, 0.75, -0.3)
+## How far (radians) a passenger's carried gun is turned up, muzzle toward
+## the sky, so a long gun does not reach into the rider in front of them.
+var pillion_carry_raise := 2.2
+## And how far its wrist comes in from the carry (actor's frame).
+var pillion_carry_back := Vector3(0.0, 0.0, 0.15)
 ## How far into that carry the arms are.
 var _carry := 0.0
 ## Where the off fist should close on a two-handed blade's handle this
@@ -813,8 +818,23 @@ func _reach_carry() -> void:
 	var upright := actor.global_basis.orthonormalized()
 	_carry_wrist = _hip_wrist.lerp(_carry_anchor(upright) + upright * (_pose().carry_point(gun) + _reach_pull), _gun_carry)
 	_carry_basis = (frame.basis * ActionPose.turn_basis(_pose().carry_turn(gun))).orthonormalized()
+	if _behind_someone():
+		# A passenger carries it muzzle up, clear of the rider in front.
+		_carry_basis = (Basis(upright.x, pillion_carry_raise) * _carry_basis).orthonormalized()
+		_carry_wrist += upright * pillion_carry_back * _gun_carry
 	_target.global_position = _carry_wrist
 	reach_ik.influence = 1.0
+
+
+## True for a passenger on a seat of their own (not a gunner's seat, whose
+## gun is the seat's): someone may sit in front of them.
+func _behind_someone() -> bool:
+	var ride: Node3D = actor.vehicle
+	if ride == null or not ride.has_method("seat_of"):
+		return false
+	var seat: int = ride.call("seat_of", actor)
+	var seats: Array = ride.get("seats")
+	return seat >= 0 and seat < seats.size() and not (seats[seat] as Dictionary).has("gun")
 
 
 ## The frame a carried gun is placed in: the actor's, riding the chest. Its

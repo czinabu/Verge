@@ -144,7 +144,13 @@ date in the same PR.
   `Vehicle.passengers`, `mount(actor, true)`, which takes the free seat
   nearest them; the seat's interact puts the next player there; a
   passenger is seated by the same riding pose from their seat's anchors,
-  `Vehicle.ride_anchor`, each makes it heavier, the `laden_*` shares, and
+  `Vehicle.ride_anchor` (the hoverbike's pillion sits 0.75 m behind the
+  rider, feet and hands back with it, so nobody's knees go through the
+  driver; `hoverbike_tests.gd` checks the room, and a new body keeps its
+  pillion pad, steps and fins round those anchors), and a passenger
+  carries a gun muzzle up (`WeaponArm.pillion_carry_raise`, not on a
+  gunner's seat) so a long one never reaches into the rider in front;
+  each makes it heavier, the `laden_*` shares, and
   only the server decides who sits where, sent in the ride state; check anything that asks whether a vehicle is free with
   `is_occupied`, never `rider` alone), `cargo_points` gives it cargo
   space for salvage crates, one a point (`Vehicle.cargo`; the rover four,
