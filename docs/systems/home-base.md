@@ -108,7 +108,16 @@ date in the same PR.
   view has drawn, never the noise of an empty one). The hub keeps the deploy
   area (the wall mirror, with room in front to open a portal) along the
   front wall right of the exit (`HomeBase.deploy_span`), the plan table in
-  the middle (Caleb's pick) and the rest of the floor clear. The shell is
+  the middle (Caleb's pick) and the rest of the floor clear. The exit in the
+  front wall is a portal, not a door (Caleb: "a straight portal to the
+  concourse"): a lit frame round a window onto where it leads
+  (`Look.gate_window` in the social world's colour, `HomeBase._build_door`),
+  named over it by `door_title` (set in `Main._update_door`: the social
+  world's name, "YOUR BASE" from a visit, "EXIT" in a lobby). You walk into
+  it as into a plaza gate (`HomeBase._tick_door`): standing in it
+  (`door_contains`) for `door_walk_in_time` emits `leave_requested`, as [F]
+  at it does at once; stepping out first cancels, and once it has taken
+  you it waits for you to step out. The spawn point never stands in it. The shell is
   steel, never bare rock: plated floors, ribbed wall panels and a ceiling
   grid (`HomeBase._floor`, `_wall`, `_ceiling`; a trim stands off a wall's
   face, never on it, or the two shimmer), so a new space builds with

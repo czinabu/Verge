@@ -16,6 +16,7 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	vc.add_child(view)
 	var lane := TitleBackdrop.new()
 	lane.amber_every = 2
+	lane.enclosed = true
 	view.add_child(lane)
 	var layer := CanvasLayer.new()
 	layer.layer = 90

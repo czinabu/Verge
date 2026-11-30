@@ -1,6 +1,6 @@
 extends RefCounted
 ## `--fp-flight-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --fp-flight-only [--move <name>]` (run with `--fixed-fps
+## `-- <output_dir> --fp-flight-only [--move <name>] [--world <id>]` (run with `--fixed-fps
 ## 60`) flies the flight rigs' moves from `flight.gd` in first person, with
 ## the HUD and the watch up: the view's bob and lean, the hologram the watch
 ## throws up, the visor's streaks and the rig at the edges of the view. Saves
@@ -19,16 +19,20 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var at := args.find("--move")
 	if at >= 0 and at + 1 < args.size():
 		only = args[at + 1]
+	var world := "ashfront"
+	at = args.find("--world")
+	if at >= 0 and at + 1 < args.size():
+		world = args[at + 1]
 	for move: String in MOVES:
 		if only == "" or only == move:
-			await _fly(v, out_dir, move)
+			await _fly(v, out_dir, move, world)
 
 
-static func _fly(v: Node, out_dir: String, move: String) -> void:
+static func _fly(v: Node, out_dir: String, move: String, world := "ashfront") -> void:
 	var spec: Dictionary = MOVES[move]
 	var raid := Raid.new()
 	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, ["rifle_carbine", spec["rig"], "frame_trooper", "visor_scav"])
+	raid.start(Worlds.get_world(world), 42, ["rifle_carbine", spec["rig"], "frame_trooper", "visor_scav"])
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -300, 0)

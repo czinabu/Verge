@@ -19,6 +19,7 @@ static func run(t: Node) -> void:
 	await _notices_stay_in_the_world(t, phone)
 	await _keys_rebind(t, phone)
 	_mirror_stance(t)
+	_glass_is_solid(t, phone)
 	phone.queue_free()
 	await t.frames(1)
 
@@ -67,7 +68,7 @@ static func _rows_keep_buttons(t: Node, phone: CanvasLayer) -> void:
 
 static func _notices_stay_in_the_world(t: Node, phone: CanvasLayer) -> void:
 	phone.show_notice("Vex invites you to their squad.")
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 	t.check(phone._notice_panel.visible and phone._glass.is_ancestor_of(phone._notice_panel),
 			"a pop-up drops in on the phone's own glass, never flat on the view")
 	t.check(phone._chassis.lit, "the chin's light is lit while there is news")
@@ -77,8 +78,17 @@ static func _notices_stay_in_the_world(t: Node, phone: CanvasLayer) -> void:
 	phone.drop_notice("")
 	phone._notice_left = 0.0
 	phone._notice_panel.visible = false
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 	t.check(not phone._chassis.lit, "the light goes dark with nothing new")
+
+
+## The chin's light follows the notice in the phone's `_process`, which runs
+## once a drawn frame; `t.frames` counts physics steps, and after a heavy
+## group several of those can pass in one drawn frame with no `_process` in
+## between (the order-dependent failure seen on main).
+static func _drawn_frames(t: Node, count: int) -> void:
+	for i in count:
+		await t.get_tree().process_frame
 
 
 static func _keys_rebind(t: Node, phone: CanvasLayer) -> void:
@@ -140,3 +150,12 @@ static func _mirror_stance(t: Node) -> void:
 	t.check(pose.emote_id == "" and pose.emote <= 0.0, "the stand never plays as an emote")
 	pose.free()
 	actor.free()
+
+
+## Third person's hologram is read against a base full of bright lights, so
+## nothing behind it may show through its words (Caleb's shots).
+static func _glass_is_solid(t: Node, phone: CanvasLayer) -> void:
+	var card: MeshInstance3D = phone.projection._card if phone.projection != null else null
+	var mat := card.material_override as ShaderMaterial if card != null else null
+	t.check(mat != null and float(mat.get_shader_parameter("backing")) >= 1.0,
+			"the third-person phone stands on solid glass, nothing behind it showing through")

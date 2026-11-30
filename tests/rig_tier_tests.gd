@@ -187,7 +187,8 @@ static func _climb_one(t: Node, actor: Actor, id: String, results: Dictionary) -
 	var step := func(count: int, move: String) -> void:
 		for i in count:
 			await t.get_tree().physics_frame
-			if not move.begins_with("!"):
+			# A press, and touching down, are no jolt.
+			if not move.begins_with("!") and not actor.is_on_floor():
 				jolt[0] = maxf(jolt[0], (actor.velocity - last[0]).length() * Engine.physics_ticks_per_second)
 			last[0] = actor.velocity
 	await t.frames(3)

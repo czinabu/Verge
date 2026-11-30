@@ -56,8 +56,10 @@ date in the same PR.
   `tall` of the view's height and square to the camera so its text reads
   (scaled along its own axes, `scaled_local`: `Basis.scaled` stretches
   along the world's and skewed it whenever the view turned),
-  on dark glass the world shows through a little (`backing`, `TINT`,
-  Caleb's feedback). Where it stands follows Caleb's sketch: just right of
+  on solid dark glass (`backing` 1, `TINT`): at 0.75 a base's bright
+  lights showed through its words (Caleb's shots), so nothing behind it
+  shows now; it still reads as a hologram by its light, scan lines and the
+  beam. Where it stands follows Caleb's sketch: just right of
   the crosshair, its middle a little over the view's (`across`, `lift`), and
   the light runs from the device into its near edge like a projector's cone
   (`beam_reach`); clicks are cast onto it (`HoloScreen.card_point`)
