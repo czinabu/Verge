@@ -46,11 +46,21 @@ const BOARD := Vector3(100, 0, 160)
 const STAND := Vector3(10, 0, 112.5)
 const STAND_LENGTH := 120.0
 const STAND_ROWS := 12
-## The street dressing, as Coilrun's (map.gd `LAMP_EVERY`): lamps every
-## `LAMP_EVERY` metres on alternate sides and lit signs from their own seed.
-const LAMP_EVERY := 40.0
-const LAMP_OFF := 2.6
+## The street dressing, as Coilrun's: road lamps spaced and set out as
+## map.gd's `LAMP_EVERY` and `LAMP_OFF` say, on alternate sides, and lit
+## signs from their own seed.
 const STREET_SEED := 5303
+## A circuit's floodlights (Caleb: "night time tracks need more light"):
+## `FLOOD_COUNT` masts round the lap, `FLOOD_BACK` metres back from the
+## road on the outside of the bend, `FLOOD_HEIGHT` tall, each throwing a
+## wide pool on the road at night (`dress`). The mast is solid on every
+## machine (a spectacle box); its light only where `Look` is on.
+const FLOOD_COUNT := 16
+const FLOOD_BACK := 14.0
+const FLOOD_HEIGHT := 22.0
+const FLOOD_ENERGY := 14.0
+const FLOOD_REACH := 80.0
+const FLOOD_COLOR := Color(0.92, 0.95, 1.0)
 const SIGN_COUNT := 14
 const BOARD_COUNT := 3
 const SIGN_WORDS := ["DYNAMO", "HIGH VOLTAGE", "AMPS", "LIVE WIRE", "GRID", "CHARGE", "SPARK PLUGS", "MOTEL",
@@ -61,6 +71,8 @@ const BOARD_WORDS := ["FOUR WHEELS · NO MERCY", "DYNAMO NIGHTS", "CIRCUIT CLASS
 const CRANE := Vector3(360, 0, -200)
 const CRANE_CLEAR := 60.0
 const LIME := Color(0.55, 1.0, 0.35)
+## Centre line samples in each piece of the road's drawn top.
+const ROAD_PIECE := 40
 const KESTREL := Color(0.95, 0.55, 0.2)
 const BASTION := Color(0.3, 0.8, 0.75)
 
@@ -101,10 +113,14 @@ func build(p_track: RaceTrack) -> void:
 
 
 func _build_road() -> void:
-	var road := Look.surface("asphalt", {"tint": Color(0.56, 0.56, 0.6), "grime": 0.25, "scale": 0.25})
-	Look.wet_at_night(road, 0.85)
-	var top := SurfaceTool.new()
-	top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var road := Look.surface("asphalt", {"tint": Color(1.0, 1.0, 1.05), "grime": 0.1, "scale": 0.25, "blend": "concrete", "blend_amount": 0.45})
+	# Damp, not soaked: a soaked road mirrors the black sky and the lamps
+	# and floodlights pool on it unseen (Caleb: "hard to see").
+	Look.wet_at_night(road, 0.35)
+	# The road's top in pieces of `ROAD_PIECE` samples, so each piece is
+	# lit by the lamps and floodlights near it (a renderer that lights an
+	# object by a few lights only would leave one long road dark).
+	var tops: Array[SurfaceTool] = []
 	var lines := SurfaceTool.new()
 	lines.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var kerb_lit := SurfaceTool.new()
@@ -123,6 +139,10 @@ func _build_road() -> void:
 		var sa := track.side(i) * half
 		var sb := track.side(j) * half
 		var q := [a - sa, a + sa, b + sb, b - sb]
+		if i % ROAD_PIECE == 0:
+			tops.append(SurfaceTool.new())
+			tops.back().begin(Mesh.PRIMITIVE_TRIANGLES)
+		var top: SurfaceTool = tops.back()
 		for v: Vector3 in [q[0], q[2], q[1], q[0], q[3], q[2]]:
 			top.set_normal(Vector3.UP)
 			top.set_uv(Vector2(v.x, v.z) * 0.25)
@@ -163,11 +183,12 @@ func _build_road() -> void:
 	shape.set_faces(faces)
 	col.shape = shape
 	body.add_child(col)
-	top.generate_tangents()
-	var top_node := MeshInstance3D.new()
-	top_node.mesh = top.commit()
-	top_node.mesh.surface_set_material(0, road)
-	body.add_child(top_node)
+	for top in tops:
+		top.generate_tangents()
+		var top_node := MeshInstance3D.new()
+		top_node.mesh = top.commit()
+		top_node.mesh.surface_set_material(0, road)
+		body.add_child(top_node)
 	for spec: Array in [[lines, map.call("_glow", LIME, 2.5)], [kerb_lit, map.call("_glow", LIME, 1.6)],
 			[kerb_white, map.call("_glow", Color(0.9, 0.9, 0.95), 0.6)]]:
 		var mesh := (spec[0] as SurfaceTool).commit()
@@ -280,8 +301,8 @@ func _street_blocked(p: Vector3, near_track: float, near_other := 12.0) -> bool:
 func lamp_spots() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	var pts := track.points
-	var step := maxi(int(LAMP_EVERY / RaceTrack.STEP), 1)
-	var off := WIDTH * 0.5 + LAMP_OFF
+	var step := maxi(int(float(map.get("LAMP_EVERY")) / RaceTrack.STEP), 1)
+	var off := WIDTH * 0.5 + float(map.get("LAMP_OFF"))
 	var k := 0
 	for i in range(0, pts.size(), step):
 		k += 1
@@ -302,6 +323,8 @@ func sign_spots() -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = STREET_SEED
 	var lamps := lamp_spots()
+	for mast: Transform3D in flood_spots():
+		lamps.append(mast)
 	var pts := track.points
 	var neon: Array = map.get("NEON")
 	var tries := 0
@@ -341,6 +364,36 @@ func sign_spots() -> Array[Dictionary]:
 	return out
 
 
+## Where the floodlight masts stand, each facing the road (-z toward the
+## point it lights): spread evenly round the lap on the outside of the
+## bend, moved along a little where something is in the way, clear of the
+## lamps.
+func flood_spots() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	var pts := track.points
+	var n := pts.size()
+	var lamps := lamp_spots()
+	var off := WIDTH * 0.5 + FLOOD_BACK
+	for k in FLOOD_COUNT:
+		var base := int(float(k) / FLOOD_COUNT * n + n / (FLOOD_COUNT * 4))
+		for nudge: int in [0, 4, -4, 8, -8, 12, -12]:
+			var i := posmod(base + nudge, n)
+			var bend := track.forward(i).cross(track.forward((i + 6) % n)).y
+			var out_side := -1.0 if bend > 0.0 else 1.0
+			var at := Vector3(pts[i].x, 0.0, pts[i].z) + track.side(i) * out_side * off
+			if _street_blocked(at, off - 1.0, 10.0):
+				continue
+			var crowded := false
+			for lamp: Transform3D in lamps:
+				crowded = crowded or lamp.origin.distance_to(at) < 6.0
+			if crowded:
+				continue
+			var aim := Vector3(pts[i].x, 0.0, pts[i].z)
+			out.append(Transform3D(Basis.looking_at(aim - at), at))
+			break
+	return out
+
+
 # --- Decoration only -------------------------------------------------------------
 
 ## The stand along the straight, facing the pits, with its canopy and the
@@ -352,6 +405,40 @@ func dress(stands: RefCounted) -> void:
 	var top := 3.0 + STAND_ROWS * 0.9 + 6.0
 	stands.call("canopy", xf, STAND_LENGTH, depth, top, 5.0)
 	stands.call("label", "DYNAMO", xf * Transform3D(Basis(Vector3.UP, PI), Vector3(0, top + 5.0, -2.0)), 700, LIME, 0.025)
+	_dress_floods(stands)
 	for spec: Array in [["ARMATURE", Vector3(165, 14, 50), -PI * 0.5], ["COMMUTATOR", Vector3(45, 14, -175), 0.0],
 			["BRUSH HAIRPIN", Vector3(-170, 12, -15), PI * 0.5]]:
 		stands.call("section_sign", spec[0], Transform3D(Basis(Vector3.UP, spec[2]), AT + (spec[1] as Vector3)), LIME)
+
+
+## The floodlight masts: a lattice-dark pole with a bank of lamps at its
+## head, solid like every spectacle box, and where `Look` is on a wide
+## pool of light on the road that comes up with the dark.
+func _dress_floods(stands: RefCounted) -> void:
+	var dark: Material = stands.get("dark")
+	var lens: Material = Look.night_glow(FLOOD_COLOR, 6.0, 0.1) if Look.enabled else dark
+	var root: Node3D = stands.get("root")
+	for mast: Transform3D in flood_spots():
+		var foot := Transform3D(Basis(Vector3.UP, mast.basis.get_euler().y), mast.origin)
+		stands.call("box", Vector3(1.0, FLOOD_HEIGHT, 1.0), foot * Transform3D(Basis(), Vector3(0, FLOOD_HEIGHT * 0.5, 0)), dark)
+		stands.call("box", Vector3(5.0, 2.2, 0.6), foot * Transform3D(Basis(), Vector3(0, FLOOD_HEIGHT + 0.6, -0.4)), dark)
+		for x: float in [-1.6, 0.0, 1.6]:
+			for y: float in [-0.5, 0.5]:
+				stands.call("box", Vector3(1.3, 0.8, 0.1), foot * Transform3D(Basis(), Vector3(x, FLOOD_HEIGHT + 0.6 + y, -0.75)), lens)
+		if not Look.enabled or root == null:
+			continue
+		var spot := SpotLight3D.new()
+		spot.light_color = FLOOD_COLOR
+		spot.set_meta(Look.NIGHT_ENERGY, FLOOD_ENERGY)
+		spot.light_energy = FLOOD_ENERGY * Look.night
+		spot.visible = Look.night > 0.02
+		spot.spot_range = FLOOD_REACH
+		spot.spot_angle = 38.0
+		spot.spot_attenuation = 0.7
+		spot.shadow_enabled = false
+		spot.add_to_group(Look.NIGHT_GROUP)
+		root.add_child(spot)
+		var head := mast.origin + Vector3(0, FLOOD_HEIGHT + 0.6, 0)
+		# Aimed at the middle of the road it stands by.
+		var aim := mast.origin + (-mast.basis.z) * (WIDTH * 0.5 + FLOOD_BACK)
+		spot.transform = Transform3D(Basis.looking_at(aim - head), head)

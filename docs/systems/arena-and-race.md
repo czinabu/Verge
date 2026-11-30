@@ -158,7 +158,15 @@ date in the same PR.
   (`map.gd` `DESK_TRACKS`, the one list of tracks, their machines and
   colours a new track adds itself to), and it is lined with road lamps and
   lit signs like Coilrun (`Dynamo.lamp_spots`, `sign_spots`, from its own
-  seed, clear of every road, the pits, the stand and the crane). The
+  seed, clear of every road, the pits, the stand and the crane), and
+  floodlight masts round it (`flood_spots`, `FLOOD_*`; Caleb: "night time
+  tracks need more light"), solid spectacle boxes on every machine with a
+  wide pool on the road where `Look` is on, coming up with the dark
+  (`Look.NIGHT_GROUP`). Its drawn road top is in pieces (`ROAD_PIECE`) so
+  a renderer that lights an object by a few lights only still lights each
+  stretch by the lamps beside it, and its road is damp at night, not
+  soaked, so the pools show. Every track's camera drones (`skyline.gd`
+  `Drone`, `DRONES_PER_TRACK`) sweep a night spotlight over the road. The
   gantry spans the track's own width (`map.gd` `_build_gantry`). The works
   measure their clearance as if every road were `works.gd`
   `NOMINAL_HALF` wide each side, so a wider road counts nearer by its

@@ -131,6 +131,28 @@ static func _check_street(t: Node) -> void:
 		query.collision_mask = Actor.LAYER_WORLD
 		solid = solid and not space.intersect_point(query, 1).is_empty()
 	t.check(solid, "every road lamp's pole is solid")
+	var floods: Array = dynamo.call("flood_spots")
+	var flood_clear := true
+	for rt: RaceTrack in map.call("race_tracks"):
+		for mast: Transform3D in floods:
+			flood_clear = flood_clear and rt.offset(mast.origin, rt.locate(mast.origin)) > rt.width * 0.5 + 8.0
+	var lit := true
+	for mast: Transform3D in floods:
+		var aim: Vector3 = mast.origin - mast.basis.z * (dyn_width(map) * 0.5 + 14.0)
+		lit = lit and (map.call("race_tracks")[2] as RaceTrack).offset(aim, (map.call("race_tracks")[2] as RaceTrack).locate(aim)) < 4.0
+	t.check(floods.size() >= 8 and flood_clear and lit,
+			"%d floodlight masts stand back from every road, each aimed at Dynamo's" % floods.size())
+	var mast_solid := true
+	for mast: Transform3D in floods:
+		var query := PhysicsPointQueryParameters3D.new()
+		query.position = mast.origin + Vector3(0, 5.0, 0)
+		query.collision_mask = Actor.LAYER_WORLD
+		mast_solid = mast_solid and not space.intersect_point(query, 1).is_empty()
+	t.check(mast_solid, "and every mast is solid, on the server too")
 	map.queue_free()
 	again.queue_free()
 	await t.frames(2)
+
+
+static func dyn_width(map: Node3D) -> float:
+	return (map.call("race_tracks")[2] as RaceTrack).width
