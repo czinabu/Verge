@@ -40,7 +40,11 @@ const RADIUS := 240.0
 const PLAZA_RING := 40.0
 const PODIUM_RING := 13.0
 const PODIUMS := 6
-const ARRIVAL := Vector3(0, 0, 28)
+## Where people arrive: round the spire's foot, the heart of the Concourse
+## (Caleb: "come through the middle of the world"). Each arrival drops in
+## down a beam of light (`PlazaView`, the map's "arrival" meta).
+const ARRIVAL := Vector3.ZERO
+const ARRIVAL_RING := 9.6
 const LAYOUT_SEED := 707
 ## The shops come from the economy's shop list, read at runtime so the plaza
 ## still builds in a game without one.
@@ -412,13 +416,19 @@ func _build_spire() -> void:
 		_lamps.append(at + Vector3(0, 4.3, 0))
 
 
-## South of the spire: a ring of arrival points, so a crowd does not stack
-## on one spot.
+## Round the spire's foot, between it and the podiums: a ring of arrival
+## points, so a crowd does not stack on one spot, on a lit well. The view
+## drops each newcomer in down a beam of light (the "arrival" meta).
 func _build_arrival() -> void:
-	_slab_disc(9.0, PAVING, ARRIVAL)
-	_slab_ring(9.0, 0.4, 48, CYAN, 0.06, null, ARRIVAL)
+	_slab_ring(ARRIVAL_RING + 1.4, 0.3, 64, CYAN, 0.06, null, ARRIVAL)
+	_slab_ring(ARRIVAL_RING - 1.4, 0.12, 64, CYAN.darkened(0.3), 0.06, null, ARRIVAL)
 	for i in 12:
-		_add_marker("spawn_player", ARRIVAL + _at(5.0, 360.0 * i / 12.0) + Vector3(0, 0.2, 0))
+		var bearing := 360.0 * i / 12.0
+		_add_marker("spawn_player", ARRIVAL + _at(ARRIVAL_RING, bearing) + Vector3(0, 0.2, 0))
+		# A lit pad under each point.
+		_part(self, Vector3(1.4, 0.04, 1.4), ARRIVAL + _at(ARRIVAL_RING, bearing) + Vector3(0, 0.03, 0),
+				CYAN.darkened(0.2), true, -deg_to_rad(bearing))
+	set_meta("arrival", [ARRIVAL, ARRIVAL_RING + 2.5])
 
 
 ## Slim towers round the districts. Each has a landing deck at DECK_HEIGHT
@@ -1753,7 +1763,7 @@ func locals_layout() -> Dictionary:
 		"street": {"from": Vector3(0, 0, ROW_FROM + 3.0), "to": Vector3(0, 0, ROW_TO - 8.0), "lane": ROW_LANE},
 		"watch": watch,
 		"gather": [_at(23.4, 350.0), _at(30.5, 230.0), _at(36.0, 120.0), _at(24.0, 90.0), _at(31.0, 268.0),
-				ARRIVAL + Vector3(3.0, 0, 10.0), CIVIC + Vector3(-6.0, 0, 6.0), CIVIC + Vector3(4.0, 0, -8.0),
+				Vector3(3.0, 0, 27.0), CIVIC + Vector3(-6.0, 0, 6.0), CIVIC + Vector3(4.0, 0, -8.0),
 				RESIDENCES + Vector3(-2.0, 0, -9.0), RESIDENCES + Vector3(12.0, 0, 8.0),
 				Vector3(14.0, 0, -GATE_LINE + 12.0), Vector3(-20.0, 0, -GATE_LINE + 15.0),
 				_at(GARDEN_RING, 45.0) + Vector3(-3.0, 0, -3.0), _at(GARDEN_RING, 315.0) + Vector3(3.0, 0, 2.0)],

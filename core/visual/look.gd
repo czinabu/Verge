@@ -2115,6 +2115,69 @@ func gate_trim(strip: MeshInstance3D, color: Color, height: float) -> void:
 	GateLook.trim(strip, color, height)
 
 
+## Someone arriving in a safe zone: a column of light drops from high
+## overhead onto `at`'s spot, flares on the floor in a widening ring and
+## draws in to nothing, then frees itself. View only, no light cast;
+## `PlazaView` calls it for each newcomer. Null where `Look` is off.
+func arrival_beam(parent: Node3D, at: Vector3, color: Color, height := 70.0, time := 1.6) -> Node3D:
+	if not enabled or parent == null:
+		return null
+	var root := Node3D.new()
+	root.name = "ArrivalBeam"
+	parent.add_child(root)
+	root.global_position = at
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_fog = true
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.0)
+	var shaft := MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.2
+	tube.bottom_radius = 0.75
+	tube.height = height
+	tube.radial_segments = 16
+	tube.rings = 1
+	tube.cap_top = false
+	tube.cap_bottom = false
+	shaft.mesh = tube
+	shaft.material_override = mat
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# It falls: the column grows down from the sky to the floor.
+	shaft.position.y = height * 1.5
+	root.add_child(shaft)
+	var ring_mat := mat.duplicate() as StandardMaterial3D
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.55
+	torus.outer_radius = 0.7
+	torus.rings = 24
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.scale = Vector3(1.0, 0.1, 1.0)
+	ring.position.y = 0.05
+	ring.material_override = ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	var bright := Color(color.r, color.g, color.b, 0.85)
+	var gone := Color(color.r, color.g, color.b, 0.0)
+	var drop := time * 0.25
+	# Two steps: the fall, then the landing (the ring spreads, the column
+	# draws in and both fade).
+	var tween := root.create_tween()
+	tween.tween_property(shaft, "position:y", height * 0.5, drop).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(mat, "albedo_color", bright, drop * 0.6)
+	tween.tween_property(ring_mat, "albedo_color", bright, 0.06)
+	tween.tween_property(ring, "scale", Vector3(3.2, 0.1, 3.2), time - drop).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.parallel().tween_property(shaft, "scale", Vector3(0.05, 1.0, 0.05), time - drop).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(mat, "albedo_color", gone, time - drop).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(ring_mat, "albedo_color", gone, time - drop)
+	tween.tween_callback(root.queue_free)
+	return root
+
+
 func lamp(color: Color, energy: float, reach: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.light_color = color

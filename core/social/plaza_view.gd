@@ -45,6 +45,14 @@ var gate_pulse_time := 1.4
 var gate_walk_in_time := 0.0
 ## How often, in seconds, the gates look for someone stepping in.
 var gate_check_every := 0.2
+## The colour of the beam each newcomer drops in down, where the map has
+## an arrival well (its "arrival" meta, [centre, radius]).
+var arrival_color := Color(0.6, 0.95, 1.0)
+## The players already here, by instance id: anyone new in the arrival well
+## gets a beam (`_tick_arrivals`).
+var _seen := {}
+var _arrival_check_left := 0.0
+var _arrived_self := false
 ## The gear of the player you look at, floating over them.
 var tag: Label3D
 ## The people of the place (`PlazaLocals`), made only where `Look` draws.
@@ -228,6 +236,7 @@ func _process(delta: float) -> void:
 	_prompt.text = prompt_for(portal, routes, tour_closed)
 	_light_arch(portal)
 	_tick_gates(delta)
+	_tick_arrivals(delta)
 	var walked := step_walk_in(portal, delta)
 	_show_walk_in(portal)
 	if walked != "":
@@ -253,6 +262,46 @@ func _process(delta: float) -> void:
 	if target != null:
 		tag.text = gear_tag(target)
 		tag.global_position = target.global_position + Vector3(0, 2.35, 0)
+
+
+## Each player who appears in the map's arrival well (its "arrival" meta:
+## [centre, radius]) drops in down a beam of light (`Look.arrival_beam`):
+## you on arriving, and anyone after. Those already about when the view
+## starts were not seen arriving. A few looks a second, players only.
+func _tick_arrivals(delta: float) -> void:
+	if not Look.enabled or raid.map == null or not raid.map.has_meta("arrival"):
+		return
+	var well: Array = raid.map.get_meta("arrival")
+	var centre: Vector3 = raid.map.to_global(well[0])
+	var reach: float = well[1]
+	if not _arrived_self:
+		_arrived_self = true
+		for other: Variant in RaidRoster.players_in(raid):
+			if is_instance_valid(other):
+				_seen[(other as Node).get_instance_id()] = true
+		_beam_if_arriving(raid.player, centre, reach)
+	_arrival_check_left -= delta
+	if _arrival_check_left > 0.0:
+		return
+	_arrival_check_left = gate_check_every
+	var here := {}
+	for other: Variant in RaidRoster.players_in(raid):
+		if not is_instance_valid(other):
+			continue
+		var id := (other as Node).get_instance_id()
+		here[id] = true
+		if not _seen.has(id):
+			_beam_if_arriving(other as Actor, centre, reach)
+	_seen = here
+
+
+func _beam_if_arriving(who: Actor, centre: Vector3, reach: float) -> void:
+	if who == null or not is_instance_valid(who) or who.is_dead:
+		return
+	var gap := who.global_position - centre
+	gap.y = 0.0
+	if gap.length() <= reach:
+		Look.arrival_beam(raid, Vector3(who.global_position.x, centre.y, who.global_position.z), arrival_color)
 
 
 ## Walking into a portal that travels (`walks_in`) takes you through after

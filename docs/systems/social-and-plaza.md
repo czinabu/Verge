@@ -55,6 +55,17 @@ date in the same PR.
   uniforms, so the terrace costs a few dozen draws and no per-frame
   script work beyond a running pulse. Check by eye with
   `visual_check.tscn -- <dir> --gates-only [--playtest] [--low]`.
+  Whoever signs in to the Concourse arrives at its heart (Caleb: "come
+  through the middle of the world"): the spawn points ring the spire's
+  foot on a lit well (the map's `_build_arrival`, its "arrival" meta of
+  centre and reach), taken in turn so people land beside each other
+  (`Raid._free_spawn`). The view drops each newcomer in the well in down a
+  beam of light (`PlazaView._tick_arrivals`, a few looks a second over the
+  players; `Look.arrival_beam`, which frees itself): you as you arrive, and
+  anyone after; those already about when the view starts are not. A
+  return through a doorway still lands outside that doorway
+  (`Raid.arrival_point`). Check by eye with
+  `visual_check.tscn -- <dir> --arrival-well-only`.
   You walk into a portal that travels to go (`PlazaView.walks_in`: an open
   world gate and the lift home), and it takes you at once, straight into
   the lane between worlds (Caleb: "instant like you walk into them and get
