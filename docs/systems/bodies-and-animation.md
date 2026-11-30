@@ -127,7 +127,16 @@ date in the same PR.
   at the hip draws it in and tips it up instead of letting it through
   (`WeaponArm._check_wall`, one ray against the world every other pose
   step, only for a body being posed with its gun up; `ActionPose.blocked`,
-  `wall_back`, `wall_tip`). Skins exist only where `Look` runs, so none of
+  `wall_back`, `wall_tip`). A heavy weapon (`heavy_tags`) must look heavy
+  (Caleb's call): with one in hand (`ActionPose.heavy`) the sway spring is
+  softer and slower and lags further (`heavy_sway`, `heavy_stiffness`,
+  `heavy_damping`), footfalls drop it harder (`heavy_bob`), it comes up out
+  of a carry or a lowered hold slower (`heavy_raise`), held still it heaves
+  with the breath (`heavy_heave`), and on foot out of a sprint the hips
+  sink and the body leans back against it (`Locomotion.heavy_drop`,
+  `heavy_lean_back`); `tests/heavy_weight_tests.gd` sets each against a
+  rifle, and `visual_check -- --heavy-weight-only` films a jog, a stop, a
+  turn and standing still for a rifle beside two heavies. Skins exist only where `Look` runs, so none of
   it costs a server anything. All of it is read from velocity and the command, so
   remote players match, and it is the same body in both views.
   Keeping guns out of the body: the long guns' grip sits about half a

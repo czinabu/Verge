@@ -144,14 +144,20 @@ var fight := 0.0
 ## the Storm Cannon), standing still the feet set the other way round from
 ## the gun clips' stance (Caleb's call): the left foot `brace_set` m ahead
 ## of the body and the right as far behind, wherever the clip had them, apart by
-## `brace_width` more, the knees bent (`brace_drop`) and the chest leaning
-## into the gun (`brace_lean`). `brace` is how far into it the body is, eased
+## `brace_width` more and the knees bent (`brace_drop`, with
+## `brace_lean` on top of the heavy lean back). `brace` is how far into it the body is, eased
 ## at `fight_rate`. View only, so every view agrees.
 var brace_set := 0.13
 var brace_width := 0.04
 var brace_drop := 0.04
-var brace_lean := 0.06
+var brace_lean := 0.0
 var brace := 0.0
+## Any heavy weapon in hand (`ActionPose.heavy`, Caleb: heavy weapons must
+## look heavy): the hips sink `heavy_drop` m onto bent knees and the body
+## leans back from them `heavy_lean_back` radians against the weight held
+## out in front, on foot and out of a sprint.
+var heavy_drop := 0.035
+var heavy_lean_back := 0.07
 var foot_reach := 0.13
 ## Crouched, the walk's feet stay this much as far from their average spot
 ## (a short, careful step), so the bent legs reach them without splaying.
@@ -1332,10 +1338,15 @@ func _fight_pose() -> void:
 	_sink(fight_drop + absf(stepped) * 0.15, fight_lean + stepped * 0.6, weight)
 
 
-## The braced stance (`brace`): standing still, the left (lead) foot steps
-## forward and the right (trailing) one back, the knees bend and the chest
-## leans into the gun. Less of it in a crouch.
+## The weight of a heavy weapon (`heavy_drop`, `heavy_lean_back`), then the
+## braced stance (`brace`): standing still, the left (lead) foot steps
+## forward and the right (trailing) one back and the knees bend. Less of it
+## in a crouch.
 func _brace_pose() -> void:
+	var shared := ActionPose.of(actor)
+	var loaded := smoothstep(0.0, 1.0, shared.heavy) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) \
+			* (1.0 - shared.sprint) * (0.0 if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0 else 1.0)
+	_sink(heavy_drop, -heavy_lean_back, loaded)
 	var weight := smoothstep(0.0, 1.0, brace) * (1.0 - smoothstep(0.0, 1.0, actor.crouch))
 	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
 		return
