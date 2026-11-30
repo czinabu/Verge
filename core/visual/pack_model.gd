@@ -21,10 +21,10 @@ const G := preload("res://core/visual/gear_shapes.gd")
 ## is, over the belt, over the carrier below the chest plate, and over the
 ## front and outside of the thigh.
 const OVER_BELT := {"": 0.016, "light": 0.046, "medium": 0.046, "heavy": 0.046}
-const OVER_BELLY := {"": 0.014, "light": 0.03, "medium": 0.032, "heavy": 0.058}
+const OVER_BELLY := {"": 0.014, "light": 0.03, "medium": 0.032, "heavy": 0.034}
 ## The same over the sides of the trunk (the cummerbund, a cuirass's side
 ## plates), where the chest rig's wing pouches go.
-const OVER_SIDE := {"": 0.016, "light": 0.04, "medium": 0.064, "heavy": 0.076}
+const OVER_SIDE := {"": 0.016, "light": 0.04, "medium": 0.064, "heavy": 0.064}
 const OVER_THIGH := {"": 0.01, "light": 0.03, "medium": 0.04, "heavy": 0.054}
 
 
@@ -125,9 +125,14 @@ static func _chest(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_nam
 	var b := ArmorModel.Trunk.new(build_name, "Chest")
 	var mags := int(lay.get("chest", 3))
 	var gap: float = OVER_BELLY[weight]
-	# Under the chest plate as it hangs (`ArmorModel.DRAPE`), over the belly.
-	var low := 0.26
-	var high := 0.42
+	# Over the belly, clear of everything the frame has up front: the
+	# chest plate (down to f 0.42 on a cuirass, 0.5 otherwise), the top
+	# belly lame and the admin pouch above, the belt (to f 0.19) below (`ArmorModel.torso`
+	# drops a cuirass's lower lames under a chest rig). Hung as the plate is
+	# (`ArmorModel.DRAPE`).
+	# A cuirass's top lame reaches down to f 0.35, so its rig sits lower.
+	var low := 0.21 if weight == "heavy" else 0.24
+	var high := 0.33 if weight == "heavy" else 0.36
 	var w := 0.2 + mags * 0.11
 	ArmorModel.plate(root, "Placard", b.wrap(low, high, -w, w, gap, 0.0, 0.004, 0.0, ArmorModel.DRAPE), 0.012, m.fabric, 14, 4)
 	ArmorModel.plate(root, "PlacardEdge", b.wrap(high - 0.012, high, -w + 0.02, w - 0.02, gap + 0.012, 0.0, 0.0, 0.0, ArmorModel.DRAPE),
@@ -136,14 +141,16 @@ static func _chest(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_nam
 	for i in mags:
 		var a := (i - (mags - 1) * 0.5) * 0.3
 		var at := b.at((low + high) * 0.5, a, face, ArmorModel.DRAPE)
-		ArmorModel.pouch(root, m, Vector3(0.054, 0.085, 0.032), at, b.out(a))
+		ArmorModel.pouch(root, m, Vector3(0.054, 0.07, 0.032), at, b.out(a))
 		ArmorModel.on(root, "Gauge", Vector3(0.02, 0.005, 0.004), m.dim, at + b.out(a) * 0.032 + Vector3(0, -0.012, 0), b.out(a), 0.001)
 	if int(lay.get("wings", 0)) > 0:
 		for side: float in [-1.0, 1.0]:
+			# On the cummerbund's webbing, below a cuirass's side plates.
 			var a := side * 1.55
-			ArmorModel.pouch(root, m, Vector3(0.06, 0.095, 0.034), b.at(0.36, a, OVER_SIDE[weight], ArmorModel.DRAPE), b.out(a))
+			ArmorModel.pouch(root, m, Vector3(0.06, 0.085, 0.034), b.at(0.3, a, OVER_SIDE[weight], ArmorModel.DRAPE), b.out(a))
 	if weight == "":
-		# Straps over the shoulders to a cross strap at the back.
+		# Straps over the shoulders to a band round the back at the
+		# placard's height, its ends meeting the placard's.
 		var joint := absf(ArmorModel.BodyFit.bone(build_name, "UpperArm").x)
 		for side: float in [-1.0, 1.0]:
 			var from := Vector3(side * joint * 0.55, b.y(0.8), ArmorModel.BodyFit.axis_z())
@@ -151,7 +158,7 @@ static func _chest(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_nam
 				var phi := lerpf(0.4, PI - 0.5, v)
 				return b.cast(from + Vector3((u - 0.5) * 0.04, 0.0, 0.0), Vector3(0.0, sin(phi), -cos(phi)), 0.006)
 			ArmorModel.plate(root, "RigStrap", strap, 0.006, m.strap, 2, 14)
-		ArmorModel.plate(root, "RigBand", b.wrap(0.44, 0.48, w, TAU - w, 0.014, 0.0, 0.0, 0.0, ArmorModel.DRAPE), 0.006, m.strap, 16, 1)
+		ArmorModel.plate(root, "RigBand", b.wrap(high - 0.04, high, w, TAU - w, gap, 0.0, 0.0, 0.0, ArmorModel.DRAPE), 0.006, m.strap, 16, 1)
 	return G.merge(root)
 
 
@@ -182,9 +189,10 @@ static func _thigh(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_nam
 static func _lumbar(m: ArmorModel.Kit, build_name: String) -> Node3D:
 	var root := ArmorModel._root("PackLumbar")
 	var b := ArmorModel.Trunk.new(build_name, "Hips")
-	# Built snug on the skin: `ActorSkin._fit_worn` moves it back over the
-	# frame's belt and back plate, whatever the frame.
-	var gap := 0.012
+	# Built snug over a bare belt (`_hips`' band): `ActorSkin._fit_worn`
+	# moves it back over a frame's belt and back plate, before a flight
+	# rig is fitted over it.
+	var gap := 0.02
 	var half := 0.45
 	var high := 0.34
 	var low := 0.1

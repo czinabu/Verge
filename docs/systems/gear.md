@@ -561,12 +561,17 @@ date in the same PR.
   side pouches on the chest rig and a small lumbar pack low on the back,
   under any rig's harness, never up the back. Pieces are built like the
   armor, over the body's measured shape and stood out over the frame worn
-  by its weight (`OVER_BELT`, `OVER_BELLY`, `OVER_THIGH`), in the frame's
+  by its weight (`OVER_BELT`, `OVER_BELLY`, `OVER_SIDE`, `OVER_THIGH`), and
+  never over a piece the frame has there: the placard sits over the belly
+  between the belt and the chest plate (lower on a cuirass, whose two
+  lower belly lames are left off under a chest rig), the side pouches
+  below a cuirass's side plates, in the frame's
   colours (Trooper's with none, plus a slim belt of its own). `ActorSkin._update_pack` hangs each on the bone
   it moves with (hips, chest, the left thigh), rebuilt when the pack or the
   frame changes; only the lumbar pack is moved back by `_fit_worn`, over
-  whatever is there, and what is fitted after it (a helmet on the belt)
-  goes over the other pieces. A gun slung on the back is strapped over the
+  the frame's belt and back plate, and it is fitted before a flight rig,
+  which goes over it (fitted after, it was pushed out behind the rig);
+  what is fitted after (a helmet on the belt) goes over the other pieces. A gun slung on the back is strapped over the
   lumbar pack (`_wears_pack`). Merged like other worn pieces, shadowless
   when far, taught to the weapon arm with the frame (`_teach_arm`), and
   checked by `tools/armor_fit/gear_check.tscn` ("pack:<piece>"). The gear

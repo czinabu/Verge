@@ -360,7 +360,9 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 			plate(root, "SidePlate", b.wrap(0.44, 0.62, side * 1.5 - 0.26, side * 1.5 + 0.26, 0.048, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
 		# Edge to edge down from the chest plate, over the carrier; the
 		# lowest stops above the belt.
-		for k in 3:
+		# Under a chest rig (no `mags`) only the top lame, so the rig's
+		# placard sits on the carrier where the others were, never over them.
+		for k in 3 if mags else 1:
 			var top := chest_low - k * 0.075
 			var w := 1.05 - k * 0.08
 			plate(root, "Belly" if k == 0 else "Belly%d" % k, b.wrap(top - 0.073, top - 0.002, -w, w, 0.027 + k * 0.004, 0.0, 0.004, 0.0, DRAPE),

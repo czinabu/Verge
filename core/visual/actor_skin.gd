@@ -4450,9 +4450,9 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 	var out := {"rig": Vector3.ZERO, "pack": Vector3.ZERO, "clip": Vector3.ZERO, "stowed": [], "straps": [], "widen": []}
 	# The storage rig's belt, chest and thigh pieces are built over the frame:
 	# what is fitted after goes over them. The chest rig (with no frame, its
-	# straps run down the back) before a rig's harness; the belt and thigh
-	# pieces after it, so belt pouches behind the hips never push a harness
-	# (and the straps laid down the chest) back.
+	# straps run down the back) and the lumbar pack before a rig's harness;
+	# the belt and thigh pieces after it, so belt pouches behind the hips
+	# never push a harness (and the straps laid down the chest) back.
 	var low_pieces: Array[Node3D] = []
 	for part in _pack_extra:
 		if not is_instance_valid(part):
@@ -4461,6 +4461,14 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 			shape.add_points(_hung_points(part, [], true))
 		else:
 			low_pieces.append(part)
+	if _pack_part != null and is_instance_valid(_pack_part):
+		# The lumbar pack, snug on the frame's belt and back plate, under a
+		# flight rig's harness (Caleb's "Tiered" pick): the rig goes over it,
+		# never the pack out behind the rig (playtest: it hung a hand's width
+		# off the back). Over its faces: it curves round the body.
+		var points := _hung_points(_pack_part, [], true)
+		out["pack"] = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear))
+		shape.add_points(_moved(points, out["pack"]))
 	var rig_holder := _rig_holder()
 	var rig_move := Vector3.ZERO
 	if rig_holder:
@@ -4521,11 +4529,6 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 		if (stowed[i][1] as Node).get_meta("fit") == "rail":
 			moves[i] = rig_move
 			shape.add_points(_moved(_hung_points(stowed[i][1]), rig_move))
-	if _pack_part != null and is_instance_valid(_pack_part):
-		# The lumbar pack curves round the body: its faces, not its box.
-		var points := _hung_points(_pack_part, [], true)
-		out["pack"] = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear))
-		shape.add_points(_moved(points, out["pack"]))
 	for kind: String in ["back", "right", "left"]:
 		for i in stowed.size():
 			if (stowed[i][1] as Node).get_meta("fit") != kind:
