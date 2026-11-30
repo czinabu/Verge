@@ -171,8 +171,12 @@ static func run(t: Node) -> void:
 				and PlazaView.portal_at(main.raid, Vector3(0, 0, 20)) == null, "standing in a gate offers the trip")
 		t.check(gate != null and PlazaView.prompt_for(gate, main.net.routes).begins_with("[F]")
 				and PlazaView.prompt_for(gate, {}).contains("closed"), "a gate to a world the server lacks is closed")
+		# Up once the place stands (a client's Concourse is built a step a
+		# frame under the lane).
+		await t._wait_until(func() -> bool:
+			var up: Label3D = main.plaza_view.heat_signs.get("ashfront")
+			return up != null and up.visible, 240)
 		var heat: Label3D = main.plaza_view.heat_signs.get("ashfront")
-		await t._wait_until(func() -> bool: return heat != null and heat.visible, 240)
 		t.check(heat != null and heat.visible and heat.text.begins_with("QUIET") and gate != null
 				and heat.global_position.y > gate.global_position.y + 3.0,
 				"the sign over the gate says how that world is doing")
