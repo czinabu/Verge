@@ -24,6 +24,11 @@ class Hook extends SkeletonModifier3D:
 var actor: Actor
 var skeleton: Skeleton3D
 var look: Node
+## False while the body is posed less than every frame (far off or out of
+## frame, `ActorSkin.detail_step`): the searches that steer a swinging arm
+## clear of the trunk (`_keep_clear`, `_swivel_clear`) then keep what they
+## last found, which is never seen at that size, and the arm only eases.
+var fine := true
 
 ## From the grip bone to where the weapon's handle sits, in the hand's space.
 var grip_offset := Vector3.ZERO
@@ -1687,8 +1692,10 @@ func _swivel_clear() -> void:
 			var now: float = _swivel[which]
 			var turned := s + (e - s).rotated(line, now)
 			want = now
-			var here := _posed_depth(s, turned, w, chest)
-			if here > 0.0:
+			var here := _posed_depth(s, turned, w, chest) if fine else 0.0
+			if not fine:
+				pass
+			elif here > 0.0:
 				# The nearest turn from where it is that clears it, the way
 				# it turned last first, as far as it can swing in a frame;
 				# else the clearest of those.
@@ -1832,7 +1839,7 @@ func _keep_clear(which: int) -> void:
 		# each eased back off once it is not needed.
 		var args := [shoulder, root, hand, pole, out, up, forth, upper_len, fore_len, chest]
 		var best := _clear_cost(want, args)
-		for round in CLEAR_ROUNDS:
+		for round in (CLEAR_ROUNDS if fine else 0):
 			if best <= _clear_quiet(want) and want == Vector3i.ZERO:
 				break
 			var from_want := want
