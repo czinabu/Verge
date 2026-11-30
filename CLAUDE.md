@@ -76,7 +76,11 @@ when a PR closes a row.
   frame affordable, all view only: a far body is posed every few frames
   (`ActorSkin.detail_step`, scaled by the camera's zoom, which steps its
   animation and skeleton by hand while it is far), a body out of frame
-  every `offscreen_step` frames (posed at once when it comes into view),
+  every `offscreen_step` frames (posed at once when it comes into view;
+  close by, where its shadow shows, every `offscreen_near_step`), all
+  those far poses sharing `far_poses_per_frame` a frame (none waits past
+  twice its step), the arm's clear-of-the-trunk searches only on a body
+  posed every frame (`WeaponArm.fine`),
   its arm placed only with its poses (`WeaponArm.step`), and its weapons,
   helmet and plates cast no shadow; a body's sun shadow is one
   shadow-only copy of its showing parts on the same skeleton

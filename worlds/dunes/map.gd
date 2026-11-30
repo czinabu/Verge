@@ -126,8 +126,10 @@ func bake_navigation() -> void:
 		navmesh.geometry_collision_mask = Actor.LAYER_WORLD
 		navmesh.cell_size = 1.0
 		navmesh.cell_height = 0.5
-		navmesh.agent_radius = 0.5
-		navmesh.agent_height = 1.75
+		# Whole cells: a bake rounds the agent up to them anyway (a 0.5 m
+		# radius baked as 1 m, 1.75 m tall as 2 m) and warns that it did.
+		navmesh.agent_radius = 1.0
+		navmesh.agent_height = 2.0
 		navmesh.agent_max_climb = 0.5
 		navmesh.agent_max_slope = 42.0
 		nav_region.navigation_mesh = navmesh

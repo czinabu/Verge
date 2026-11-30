@@ -69,11 +69,15 @@ date in the same PR.
   mipmaps), and its scan lines are faint (`HoloScreen.line_depth`) so they
   never dim a line of text. While the Mirror app is up (a mirror in first
   person, the dressing room in third) the body stops reading the phone and
-  stands to be looked at (Caleb's call): the phone low at the right hip,
-  head and chest up (`Locomotion.phone_low_wrist`, `ActionPose.phone_low`),
-  sent as the held "mirror" stance after the emotes (`Emotes.POSES`,
+  stands as it is to be looked at (Caleb's call): the phone out of the
+  hand and the arms easy at the sides, the weapon still worn
+  (`ActionPose.mirror_stand`, the plain `idle` clip), sent as the held
+  "mirror" stance after the emotes (`Emotes.POSES`,
   `PlayerController.mirror_pose`), so every view, the glass and other
-  players see the same stand; the hologram stays where it is. The Mirror app (Caleb's pick): in first person a
+  players see the same stand. With nothing in the hand the screen stands
+  on its own right of the body, a little further out
+  (`HoloScreen.side`, `side_across`), opening where it stands, with no
+  beam (Caleb: the projection was in the way). The Mirror app (Caleb's pick): in first person a
   mirror stands square in front of the body, never along the camera, close
   enough that you stand large in it (`Mirror.distance`), and wide enough
   to fill the view behind both you and the phone's screen
@@ -91,19 +95,36 @@ date in the same PR.
   meanwhile, as your head is, so it never stands in front of your
   reflection (`Phone._keep_device_from_eyes`), and the hologram is kept out
   of the mirror's camera. In third person there is no mirror
-  but a dressing room: the camera swings round in front of the character
-  (`PlayerController.dressing_room`, `_dress_view`) from over the phone
-  held at the chest (`dressing_height`, so it never hides the face), with
-  the body framed left of the middle, the phone stays up with its hologram
-  on the right. Choosing a face row (hairstyle, facial hair, hair colour,
+  but a dressing room, framed as a game's wardrobe screen is (Caleb's "the
+  angle is weird"): the camera swings round to the character's front
+  three-quarter (`PlayerController.dressing_room`, `_dress_view`,
+  `dressing_angle`), out at chest height (`dressing_distance`,
+  `dressing_height`), and narrows its field of view until the whole body
+  stands `dressing_fill` of the view, left of the middle (`dressing_left`)
+  with the phone's screen on the right; a long lens from further off keeps
+  the body in proportion, and a wall behind keeps the camera closer and
+  widens the view to fit. Where it stands is found by sweeping a sphere
+  wider than the camera out from the body (`_dress_clear`,
+  `dressing_clearance`, never nearer than `dressing_near`), so a pillar or
+  the wardrobe's own edge just beside the line pulls it in too instead of
+  sliding across the near side of the frame as the view is turned. On the
+  way in and out the camera swings round the body on an arc, angle,
+  distance and height each eased and never nearer than
+  `dressing_swing_clear`, not in a straight line, which cut through the
+  head (playtest round 2's one frame of a giant face);
+  `tests/dressing_room_tests.gd` checks both at the base's wardrobe. The base's wardrobe in third person turns you
+  from its glass first (`Main._use_wardrobe`), so the camera has the room
+  to stand in. Choosing a face row (hairstyle, facial hair, hair colour,
   eyes: `Phone.FACE_PICKS`, `mirror_on_face`) brings either view in close
   on the face (`PlayerController.mirror_focus`, `dressing_close`), and the
   page says how to use it at the top,
   and a drag beside the hologram turns the view round you
   (`Phone.dressing`, `dressing_dragged`, `dressing_turn`). Switching view
   with the app up swaps one for the other (`Main._keep_mirror_view`), and
-  either way a soft light stands in front of you so the outfit shows
-  whatever the sun does (`Main._make_dressing_light`, view only). The Mirror app's wheel works like a watch icon:
+  either way a key light stands high off your front three-quarter and a
+  fainter rim light behind the other shoulder, so the outfit shows and
+  stands off a dark room whatever the sun does
+  (`Main._make_dressing_light`, `dressing_rim_energy`, view only). The Mirror app's wheel works like a watch icon:
   it moves between rows, a click opens one for the wheel to turn, a right
   click closes it (`Phone._mirror_mouse`), and the page scrolls to keep
   the chosen row in view (`Phone._keep_in_view`, once the redrawn rows are
@@ -276,7 +297,23 @@ date in the same PR.
   `dress(root)` once built, which lights every title as a heading. Plates
   have cut corners (`TerminalStyle.plate`), amber where you can act, cyan
   where something is shown; a new screen of this kind uses them, never
-  plain boxes.
+  plain boxes. A list that scrolls inside a screen that scrolls (the item lists
+  beside their card) keeps the mouse wheel to itself
+  (`TerminalStyle.hold_wheel`, also applied by `dress` to any nested
+  scroll): over it the wheel moves only the list, even at its end, so the
+  page never jumps under the cursor (Caleb: two scroll bars fought); a new
+  nested list calls it too.
+- Mouse on a screen in the world (the phone, its hologram, a station's
+  screen): a click or a drag is cast onto the screen and sent on in the
+  screen's own pixels, its motion (`relative`, `velocity`) scaled by how
+  many of them a pixel of the view spans (`Phone.screen_scale`,
+  `WorldScreen._pixel_scale`), so a slider, a scroll bar or a list moves
+  with the cursor. A view setting's slider that previews (the phone moves
+  in the view meanwhile) is moved by the phone's own code, measured where
+  the phone is at each motion (`Phone._drag_preview`), so its knob stays
+  under the cursor (Caleb: the sliders ran ahead of the mouse). Clicks
+  find the hologram before the hand, since the Mirror's stand holds no
+  phone (`Phone.screen_point`). Checked in `tests/phone_input_tests.gd`.
 - The watch and the phone split the job (Caleb's rule, revised: the watch no
   longer carries vitals, heat and ammo; see DESIGN.md section 3). Vitals,
   flight heat and ammo are always in view on the visor and the gear (health
