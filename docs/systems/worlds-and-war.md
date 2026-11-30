@@ -175,7 +175,9 @@ date in the same PR.
   server already told it (`Strongpoint.viewer_holds`, war intensity).
   An arrival with no choice lands at the spawn furthest from everyone,
   and a fresh player (`WorldDef.fresh_gear_value`) furthest from strong
-  ones (`strong_gear_value`, `Raid._safest_spawn`).
+  ones (`strong_gear_value`, `Raid._safest_spawn`). In a safe zone there
+  is no fighting to keep away from: an arrival takes the first spawn point
+  nobody stands on (`Raid._free_spawn`), so people land beside each other.
   Arriving in a safe zone is just as fixed: a `p_drop` of
   "from:<destination>" ("home", "arena", "world:<id>") lands you just
   outside the plaza doorway that leads there (`Raid.arrival_point`), the

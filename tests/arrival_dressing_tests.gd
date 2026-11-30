@@ -3,8 +3,12 @@ extends RefCounted
 ## frame. Its decoration (`Look.dressing`) is built a slice at a time while
 ## the lane between worlds covers the view (`Look.spread_dressing`,
 ## `Look.breathe`), and the lane runs on until it is done before it jumps
-## and clears onto the place (`Main._still_dressing`).
+## and clears onto the place (`Main._still_dressing`). A safe zone's people
+## count too (`PlazaLocals._populate`): each is a dressed body, so they stand
+## up one slice at a time under the lane, never all in one frame.
 ## The test runner finds this file by itself.
+
+const PlazaLocals := preload("res://core/social/plaza_locals.gd")
 
 
 static func run(t: Node) -> void:
@@ -47,6 +51,84 @@ static func run(t: Node) -> void:
 	map.queue_free()
 	await t.frames(3)
 	t.check(not left[0] and not Look.is_dressing(), "a map freed while it is being dressed stops it, and is forgotten")
+
+	# A safe zone's people: at once off the lane, a slice at a time on it,
+	# and the same crowd either way.
+	var plaza := Raid.new()
+	t.add_child(plaza)
+	plaza.start_server(Worlds.social_world(), 5)
+	Look.spread_dressing = false
+	var at_once := PlazaLocals.new()
+	at_once.clock_override = 1000.0
+	at_once.setup(plaza)
+	plaza.add_child(at_once)
+	var full := at_once.locals.size()
+	t.check(full >= 20 and not Look.is_dressing(), "off the lane a safe zone's people stand up at once (%d)" % full)
+	Look.spread_dressing = true
+	var spread := PlazaLocals.new()
+	spread.clock_override = 1000.0
+	spread.setup(plaza)
+	plaza.add_child(spread)
+	await t.frames(2)
+	t.check(spread.process_mode == Node.PROCESS_MODE_DISABLED,
+			"while they stand up under the lane they hold still, so frames do not grow with the crowd")
+	t.check(Look.is_dressing() and spread.locals.size() < full,
+			"under the lane they come a few a frame (%d of %d so far), counted as the place being dressed" % [spread.locals.size(), full])
+	var waited := 0
+	var waking := false
+	while Look.is_dressing() and waited < 400:
+		await t.frames(1)
+		waited += 1
+		if spread.locals.size() == full and spread.process_mode == Node.PROCESS_MODE_INHERIT:
+			var awake := spread.locals.filter(func(e: Dictionary) -> bool:
+				return (e.actor as Node).process_mode != Node.PROCESS_MODE_DISABLED).size()
+			waking = waking or (awake > 0 and awake < full)
+	var same := spread.locals.size() == full and spread.talkers.size() == at_once.talkers.size()
+	for i in mini(full, spread.locals.size()):
+		var mine: Dictionary = spread.locals[i]
+		var theirs: Dictionary = at_once.locals[i]
+		same = same and is_equal_approx(float(mine.offset), float(theirs.offset)) \
+				and mine.routine.sample(1000.0).pos.is_equal_approx(theirs.routine.sample(1000.0).pos)
+	t.check(not Look.is_dressing() and same, "then all of them, the same crowd as at once (%d frames)" % waited)
+	t.check(spread.process_mode == Node.PROCESS_MODE_INHERIT, "and once all are up they live their day")
+	t.check(waking and spread.locals.all(func(e: Dictionary) -> bool:
+			return (e.actor as Node).process_mode == Node.PROCESS_MODE_INHERIT),
+			"woken a few a frame, never the whole crowd's first pose in one frame")
+	Look.spread_dressing = false
+	plaza.queue_free()
+	await t.frames(2)
+
+	# The Concourse arriving over the network (a client's copy, built from
+	# the server's word): under the lane it is built a step a frame, the
+	# lane held up until it stands, the deck to stand on there at once
+	# (Caleb's 1.6 s frame, the whole place built inside one message).
+	var whole := Raid.new()
+	t.add_child(whole)
+	whole.start_client(Worlds.social_world())
+	var portals_whole := whole.map.find_children("*", "", true, false).filter(func(n: Node) -> bool:
+		return n.is_in_group("portal")).size()
+	t.check(not Look.is_building(whole.map) and portals_whole > 0,
+			"off the lane a client's Concourse is built at once (%d portals)" % portals_whole)
+	whole.queue_free()
+	await t.frames(2)
+	Look.spread_dressing = true
+	var stepped := Raid.new()
+	t.add_child(stepped)
+	stepped.start_client(Worlds.social_world())
+	var ground := stepped.map.get_node_or_null("Geometry")
+	t.check(Look.is_building(stepped.map) and Look.is_dressing() and ground != null and ground.get_child_count() > 0,
+			"under the lane it is built a step a frame, counted as the place being dressed, the deck there at once")
+	var frames := 0
+	while Look.is_building(stepped.map) and frames < 100:
+		await t.frames(1)
+		frames += 1
+	var portals := stepped.map.find_children("*", "", true, false).filter(func(n: Node) -> bool:
+		return n.is_in_group("portal")).size()
+	t.check(frames >= 5 and not Look.is_building(stepped.map) and portals == portals_whole,
+			"then it stands, the same place as at once (%d frames, %d portals)" % [frames, portals])
+	Look.spread_dressing = false
+	stepped.queue_free()
+	await t.frames(2)
 	Look.dress_slice_ms = slice
 	Look.spread_dressing = false
 
@@ -71,7 +153,7 @@ static func run(t: Node) -> void:
 	Look.dressed(dressing)
 	await t.frames(3)
 	t.check(main._lane._jumping and not Look.spread_dressing,
-			"dressed, the lane jumps, and anything still to build is built at once")
+			"dressed, the lane jumps, and spreading ends with the decoration")
 	t.check(await t._wait_until(func() -> bool: return cover.color.a < 0.01,
 			int((main.arrival_hold + main.arrival_fade) * 60.0) + 30), "then it clears onto the place")
 
@@ -83,7 +165,11 @@ static func run(t: Node) -> void:
 	main.go_home()
 	t.check(await t._wait_until(func() -> bool: return main._lane._jumping, 60),
 			"past `dress_wait` the lane clears anyway")
+	await t.frames(5)
+	t.check(Look.spread_dressing, "and what is left goes on a slice a frame, never all in one frame")
 	Look.dressed(stuck)
+	await t.frames(3)
+	t.check(not Look.spread_dressing, "once it is dressed, spreading ends")
 	holder.queue_free()
 	await t.frames(70)
 	main.queue_free()
