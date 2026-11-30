@@ -533,6 +533,13 @@ var night := 0.0
 ## the meta `NIGHT_ENERGY`.
 const NIGHT_GROUP := "night_light"
 const NIGHT_ENERGY := "night_energy"
+## A night light's energy by day, if it shines then too (a headlight), and
+## a spot's reach (day, night) if it throws further in the dark.
+const NIGHT_DAY := "night_day"
+const NIGHT_RANGE := "night_range"
+## A vehicle's headlights: energy and reach by day and at full night.
+var headlight_day := Vector2(6.0, 26.0)
+var headlight_night := Vector2(18.0, 55.0)
 ## How bright a night glow (`night_glow`) stays in full day, as a share.
 var night_glow_day := 0.2
 ## How far a street lamp's pool of light and a sign's glow are lit: lights
@@ -541,11 +548,15 @@ var night_light_reach := 150.0
 ## The night glows made so far, [material, full energy, share left by day].
 var _night_glows: Array = []
 ## Surfaces that are wet by night (`wet_at_night`): [material, wetness at
-## full night, its rough_mult by day].
+## full night, its rough_mult by day, its tint by day].
 var _night_wet: Array = []
 ## How much of its roughness a wet-at-night surface keeps at full night: a
 ## sheen for the lamps to catch between the puddles.
 var night_sheen := 0.55
+## How much lighter a wet-at-night road is drawn at full night, so the
+## driving line reads under the lamps and the giant's light (Caleb: "hard
+## to see"); dark asphalt would otherwise stay black.
+var night_road_lift := 2.2
 
 ## Storm readability. A hot war may close the horizon in; it must not turn
 ## the fight into a brown wall. Depth fog (a mood that sets `fog_depth_end`)
@@ -2054,8 +2065,12 @@ func set_night(value: float) -> void:
 	for node: Node in get_tree().get_nodes_in_group(NIGHT_GROUP):
 		var light := node as Light3D
 		if light != null:
-			light.light_energy = float(light.get_meta(NIGHT_ENERGY, 1.0)) * night
-			light.visible = night > 0.02
+			var day := float(light.get_meta(NIGHT_DAY, 0.0))
+			light.light_energy = lerpf(day, float(light.get_meta(NIGHT_ENERGY, 1.0)), night)
+			light.visible = light.light_energy > 0.02
+			if light.has_meta(NIGHT_RANGE) and light is SpotLight3D:
+				var reach: Vector2 = light.get_meta(NIGHT_RANGE)
+				(light as SpotLight3D).spot_range = lerpf(reach.x, reach.y, night)
 	for entry: Array in _night_glows:
 		var mat := entry[0] as StandardMaterial3D
 		mat.emission_energy_multiplier = float(entry[1]) * lerpf(float(entry[2]), 1.0, night)
@@ -2063,10 +2078,12 @@ func set_night(value: float) -> void:
 		var wet := entry[0] as ShaderMaterial
 		wet.set_shader_parameter("wetness", float(entry[1]) * night)
 		wet.set_shader_parameter("rough_mult", float(entry[2]) * lerpf(1.0, night_sheen, night))
+		wet.set_shader_parameter("tint", (entry[3] as Color) * lerpf(1.0, night_road_lift, night))
 
 
 ## Makes a `surface` wet as night falls (`set_night`): puddles up to
-## `amount` and a sheen, so a road shines under its lamps. A surface is
+## `amount`, a sheen, and drawn lighter (`night_road_lift`), so a road
+## shines under its lamps and reads in the dark. A surface is
 ## shared by everything with the same options, so a map asks for its own.
 func wet_at_night(mat: Material, amount := 0.8) -> void:
 	var sm := mat as ShaderMaterial
@@ -2076,8 +2093,12 @@ func wet_at_night(mat: Material, amount := 0.8) -> void:
 		if entry[0] == sm:
 			return
 	var rough: Variant = sm.get_shader_parameter("rough_mult")
-	_night_wet.append([sm, amount, float(rough) if rough != null else 1.0])
+	var tint: Variant = sm.get_shader_parameter("tint")
+	_night_wet.append([sm, amount, float(rough) if rough != null else 1.0,
+			tint if tint is Color else Color.WHITE])
 	sm.set_shader_parameter("wetness", amount * night)
+	if tint is Color:
+		sm.set_shader_parameter("tint", (tint as Color) * lerpf(1.0, night_road_lift, night))
 
 
 ## A glowing material that brightens as night falls (`set_night`): a lamp's
@@ -2138,7 +2159,7 @@ func light_lamp(lamp: Node3D, color: Color, energy := 6.0, reach := 22.0) -> voi
 	spot.light_energy = energy * night
 	spot.visible = night > 0.02
 	spot.spot_range = reach
-	spot.spot_angle = 66.0
+	spot.spot_angle = 78.0
 	spot.spot_attenuation = 1.2
 	spot.shadow_enabled = false
 	spot.distance_fade_enabled = true
@@ -4933,11 +4954,16 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 			var lit := source.duplicate() as StandardMaterial3D
 			lit.emission_energy_multiplier = 4.0
 			mesh_node.material_override = lit
+			# Brighter and further as night falls (`set_night`).
 			var beam := SpotLight3D.new()
 			beam.light_color = Color(1.0, 0.9, 0.7)
-			beam.light_energy = 6.0
-			beam.spot_range = 26.0
-			beam.spot_angle = 28.0
+			beam.set_meta(NIGHT_DAY, headlight_day.x)
+			beam.set_meta(NIGHT_ENERGY, headlight_night.x)
+			beam.set_meta(NIGHT_RANGE, Vector2(headlight_day.y, headlight_night.y))
+			beam.light_energy = lerpf(headlight_day.x, headlight_night.x, night)
+			beam.spot_range = lerpf(headlight_day.y, headlight_night.y, night)
+			beam.add_to_group(NIGHT_GROUP)
+			beam.spot_angle = 30.0
 			beam.shadow_enabled = false
 			beam.position = mesh_node.position + Vector3(0, 0, -0.1)
 			model.add_child(beam)
