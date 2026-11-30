@@ -66,7 +66,7 @@ static func build(size: int, weight: String, style: Dictionary, build_name := "m
 	if int(lay.get("thigh", 0)) > 0:
 		out["thigh"] = _thigh(lay, m, weight, build_name)
 	if int(lay.get("lumbar", 0)) > 0:
-		out["lumbar"] = _lumbar(m, weight, build_name)
+		out["lumbar"] = _lumbar(m, build_name)
 	return out
 
 
@@ -151,7 +151,7 @@ static func _chest(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_nam
 				var phi := lerpf(0.4, PI - 0.5, v)
 				return b.cast(from + Vector3((u - 0.5) * 0.04, 0.0, 0.0), Vector3(0.0, sin(phi), -cos(phi)), 0.006)
 			ArmorModel.plate(root, "RigStrap", strap, 0.006, m.strap, 2, 14)
-		ArmorModel.plate(root, "RigBand", b.wrap(0.36, 0.4, w, TAU - w, 0.014, 0.0, 0.0, 0.0, ArmorModel.DRAPE), 0.006, m.strap, 16, 1)
+		ArmorModel.plate(root, "RigBand", b.wrap(0.44, 0.48, w, TAU - w, 0.014, 0.0, 0.0, 0.0, ArmorModel.DRAPE), 0.006, m.strap, 16, 1)
 	return G.merge(root)
 
 
@@ -179,18 +179,20 @@ static func _thigh(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_nam
 
 ## A small pack low on the back, below a flight rig's harness and over the
 ## belt: a curved body, a lid, compression straps and grab handle.
-static func _lumbar(m: ArmorModel.Kit, weight: String, build_name: String) -> Node3D:
+static func _lumbar(m: ArmorModel.Kit, build_name: String) -> Node3D:
 	var root := ArmorModel._root("PackLumbar")
 	var b := ArmorModel.Trunk.new(build_name, "Hips")
-	var gap: float = OVER_BELT[weight] + 0.004
-	var half := 0.68
-	var high := 0.36
-	var low := 0.06
+	# Built snug on the skin: `ActorSkin._fit_worn` moves it back over the
+	# frame's belt and back plate, whatever the frame.
+	var gap := 0.012
+	var half := 0.45
+	var high := 0.34
+	var low := 0.1
 	var thick := 0.065
 	ArmorModel.plate(root, "Lumbar", b.wrap(low, high, PI - half, PI + half, gap, 0.0, 0.012), thick, m.fabric, 14, 6)
 	ArmorModel.plate(root, "LumbarLid", b.wrap(high - 0.05, high + 0.008, PI - half + 0.03, PI + half - 0.03, gap + thick - 0.004, 0.0, 0.012),
 			0.012, m.strap, 14, 2)
-	for x: float in [-0.25, 0.25]:
+	for x: float in [-0.2, 0.2]:
 		ArmorModel.plate(root, "Compression", b.wrap(low + 0.01, high - 0.02, PI + x - 0.025, PI + x + 0.025, gap + thick + 0.012, 0.0, 0.0),
 				0.005, m.strap, 1, 6)
 	ArmorModel.on(root, "LumbarTag", Vector3(0.05, 0.008, 0.004), m.dim, b.at(high - 0.12, PI, gap + thick + 0.014), b.out(PI), 0.001)
