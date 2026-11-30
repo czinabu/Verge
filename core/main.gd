@@ -230,11 +230,13 @@ var ahead_retry := 30.0
 ## arrival, how long the lane's jump builds before the new place shows, and
 ## how long it then takes to clear onto it.
 var travel_quiet := 1.2
-var arrival_hold := 0.5
+var arrival_hold := 0.3
 var arrival_fade := 0.5
 ## A trip loaded here in the game itself (solo, or home to your own base)
-## takes no time at all; the lane still runs this long so it reads as a trip.
-var quick_trip := 0.7
+## takes no time at all; the lane runs only this long, the walk through the
+## portal being the trip (Caleb: "the portal is only as long as it takes
+## to load the world").
+var quick_trip := 0.2
 ## On arrival the lane runs on while the new place's decoration is still
 ## being built a slice at a time under it (`Look.spread_dressing`), so the
 ## world stands without a long frame; past this many seconds it clears
@@ -540,7 +542,7 @@ func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: Mesh
 		veil = Look.portal_through(place, surface, _lane_view.get_texture(), light, through_time)
 		if veil != null:
 			var me: Actor = base.player if base != null else (raid.player if raid != null else null)
-			veil.set("fade_body", me if me != null and is_instance_valid(me) else null)
+			veil.set("carry_body", me if me != null and is_instance_valid(me) else null)
 	if veil == null:
 		veil = Look.portal_veil(place, Look.PortalVeil.IN, at, size, _lane_view.get_texture(), light, plunge_time)
 	if veil == null:

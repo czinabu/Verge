@@ -106,16 +106,18 @@ static func _through(t: Node, lane: Texture2D) -> void:
 	door.set_meta("oval", true)
 	t.add_child(door)
 	door.global_position = Vector3(0, 1.3, 0)
-	# Your body, standing between the camera and the door (third person).
+	# Your body, standing between the camera and the door (third person):
+	# an actor stays where it is, its look ("Skin") is what flies.
 	var body := Node3D.new()
 	var skin := MeshInstance3D.new()
+	skin.name = "Skin"
 	skin.mesh = BoxMesh.new()
 	body.add_child(skin)
 	t.add_child(body)
 	body.global_position = Vector3(0.6, 0.0, 1.5)
 	var veil: Node3D = PortalVeil.new()
 	veil.setup_through(door.global_transform, quad.size, true, lane, Color(1, 0.6, 0.3), 0.4)
-	veil.fade_body = body
+	veil.carry_body = body
 	var ended := [0]
 	var at_end := [Transform3D.IDENTITY]
 	veil.finished.connect(func() -> void:
@@ -139,11 +141,14 @@ static func _through(t: Node, lane: Texture2D) -> void:
 	t.check(ended[0] == 1, "it plays out and says so (%d frames)" % waited)
 	t.check(mix_half > 0.1, "the surface turns into the lane as you go (%.2f a few frames in)" % mix_half)
 	var view: Transform3D = at_end[0]
-	t.check(view.origin.z > 0.0 and view.origin.z < 0.2 and Vector2(view.origin.x, view.origin.y - 1.3).length() < 0.2,
-			"the camera is carried right up to the surface's middle, still on your side (%.2f m off it)" % view.origin.z)
-	t.check((-view.basis.z).dot(Vector3.FORWARD) > 0.95, "looking straight through it")
+	t.check(view.origin.z > 0.0 and view.origin.z < 0.2 and Vector2(view.origin.x, view.origin.y - 1.3).length() < 1.0,
+			"the camera follows on up to the surface, inside it, still on your side (%.2f m off it)" % view.origin.z)
+	var heading := Basis.from_euler(Vector3(0, 0.6, 0)) * Vector3.FORWARD
+	t.check((-view.basis.z).dot(heading) > 0.9,
+			"never swung round square on: it looks much as you were looking (Caleb: \"rather than just getting dragged aside\")")
 	t.check(float(mat.get_shader_parameter("lane_mix")) >= 1.0, "where the surface is all lane, as the view between places is")
-	t.check(skin.transparency > 0.9 or not body.visible, "your own body fades as the camera goes through it, never a close-up of your back (%.2f)" % skin.transparency)
+	t.check(skin.global_position.z < -0.3 and body.global_position.is_equal_approx(Vector3(0.6, 0.0, 1.5)),
+			"your body has flown on through ahead of the camera (its look %.1f m beyond), the actor itself left where it stood" % -skin.global_position.z)
 	await t.frames(3)
 	t.check(ended[0] == 1, "and says so once")
 	veil.queue_free()

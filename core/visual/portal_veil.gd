@@ -11,8 +11,9 @@ extends Node3D
 ## filled by the lane, with the world seen through a hole straight ahead
 ## that grows until you are through it. The way through a portal with a surface
 ## (`THROUGH`, `setup_through`): its surface turns from the portal's own
-## light into the lane, and the camera is carried through it, square on,
-## the hand-over coming the moment the camera reaches it (Caleb: "it doesnt
+## light into the lane, and your body flies on through it with the camera
+## following as it was, the hand-over coming the moment the camera reaches
+## it (Caleb: "it doesnt
 ## feel like im actually walking through the portal"). `progress` runs 0 to
 ## 1 over `time`; `finished` is emitted once, at 1 (`THROUGH`: on reaching
 ## the surface).
@@ -45,12 +46,19 @@ var _done := false
 var _surface := Transform3D.IDENTITY
 var _facing := Vector3.BACK
 var _started := false
-## THROUGH: your own body, faded out as the camera is carried through it (a
-## third-person view walks in behind it), as a wall pressing the camera in
-## fades it (`PlayerController.close_fade_from`, `close_fade_to`).
-var fade_body: Node3D = null
-var fade_from := 1.8
-var fade_to := 0.8
+## THROUGH: your own body (an actor; its "Skin" is moved, never the
+## actor), carried on through the surface ahead of the camera (Caleb: "if
+## im in third person already i fly through the portal").
+var carry_body: Node3D = null
+## How far it leans into the dive (degrees) and rises on the way (m).
+var dive_lean := 18.0
+var dive_lift := 0.25
+var _travel := Vector3.ZERO
+var _skin: Node3D = null
+var _skin_local := Transform3D.IDENTITY
+## Where the game last placed the view, and where this passage put it.
+var _from := Transform3D.IDENTITY
+var _placed := Transform3D.IDENTITY
 
 
 ## The way through the portal surface `surface` (a sheet `size_m` metres,
@@ -176,29 +184,54 @@ func is_done() -> bool:
 ## surface fills the view.
 func _go_through() -> void:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if camera == null or _sheet == null:
+	if camera == null or _sheet == null or _done:
 		return
+	# The view as the game placed it this frame; the passage carries it on.
+	# A frame nobody placed it again starts from where the game last did.
+	var from := camera.global_transform
+	if _started and from.is_equal_approx(_placed):
+		from = _from
+	_from = from
 	if not _started:
 		_started = true
 		# Its face toward where the camera stands.
-		var side := signf(_surface.basis.z.dot(camera.global_position - _surface.origin))
+		var side := signf(_surface.basis.z.dot(from.origin - _surface.origin))
 		_facing = _surface.basis.z * (side if side != 0.0 else 1.0)
 		_sheet.global_transform = Transform3D(_surface.basis, _surface.origin + _facing * 0.02)
-	# The view as the game placed it this frame; the passage takes it over.
-	var from := camera.global_transform
+		# Straight on from where you are, never swung round to square on
+		# (Caleb: "rather than just getting dragged aside"): level, toward
+		# the surface's middle, far enough that the camera reaches it.
+		var to_middle := _surface.origin - from.origin
+		to_middle.y = 0.0
+		var dir := to_middle.normalized() if to_middle.length() > 0.01 else -_facing
+		var closing := maxf(-_facing.dot(dir), 0.2)
+		var gap := maxf(_facing.dot(from.origin - _surface.origin), 0.0)
+		_travel = dir * (gap / closing + 0.05)
+	if _skin == null and carry_body != null and is_instance_valid(carry_body):
+		# Its look as the game posed it, where the actor stands.
+		_skin = carry_body.get_node_or_null("Skin") as Node3D
+		if _skin != null:
+			_skin_local = carry_body.global_transform.affine_inverse() * _skin.global_transform
 	var t := progress
 	var carry := t * t * (3.0 - 2.0 * t)
-	carry *= carry
-	# Square on to the surface, looking through it, right up to its middle
-	# (never past it: what is behind the portal is never seen).
-	var into := Basis.looking_at(-_facing, Vector3.UP)
-	var beyond := _surface.origin + _facing * camera.near * 2.0
-	var spot := from.origin.lerp(beyond, carry)
-	var turn := from.basis.orthonormalized().get_rotation_quaternion().slerp(into.get_rotation_quaternion(), minf(carry * 1.6, 1.0))
+	# The body flies on through, the camera with it as it was (behind it in
+	# third person, at its eyes in first): it goes in first, the camera
+	# after.
+	var moved := _travel * carry
+	# Never past the surface: what is behind the portal is never seen.
+	var past := camera.near * 2.0 - _facing.dot(from.origin + moved - _surface.origin)
+	if past > 0.0 and _travel.length() > 0.01:
+		moved -= _travel.normalized() * past / maxf(-_facing.dot(_travel.normalized()), 0.2)
+	var spot := from.origin + moved
+	# Turned gently along the way it goes, no more.
+	var along := Basis.looking_at(_travel.normalized() if _travel.length() > 0.01 else -_facing, Vector3.UP)
+	var view := from.basis.orthonormalized().get_rotation_quaternion()
+	var turn := view.slerp(Quaternion(along.orthonormalized()), carry * 0.35)
 	camera.global_transform = Transform3D(Basis(turn), spot)
+	_placed = camera.global_transform
+	_carry_body(moved, carry)
 	_mat.set_shader_parameter("lane_mix", clampf(t / 0.45, 0.0, 1.0))
 	_mat.set_shader_parameter("flare", 0.9 * clampf((t - 0.4) / 0.6, 0.0, 1.0))
-	_fade_own_body(spot)
 	var ahead := _facing.dot(spot - _surface.origin)
 	if (ahead <= camera.near * 3.0 or progress >= 1.0) and not _done:
 		_mat.set_shader_parameter("lane_mix", 1.0)
@@ -207,20 +240,14 @@ func _go_through() -> void:
 		finished.emit()
 
 
-## Fades `fade_body` by how near the camera at `eye` is to it (feet to
-## head), leaving its shadow-only copy alone so the shadow stays.
-func _fade_own_body(eye: Vector3) -> void:
-	if fade_body == null or not is_instance_valid(fade_body):
+## The body's look, carried `moved` on from where it stands, leaning into
+## the dive as it goes (`carry` 0 to 1). View only: the actor stays put.
+func _carry_body(moved: Vector3, carry: float) -> void:
+	if _skin == null or not is_instance_valid(_skin) or carry_body == null or not is_instance_valid(carry_body):
 		return
-	var foot := fade_body.global_position + Vector3.UP * 0.3
-	var head := fade_body.global_position + Vector3.UP * 1.6
-	var near := Geometry3D.get_closest_point_to_segment(eye, foot, head)
-	var alpha := smoothstep(fade_to, fade_from, eye.distance_to(near))
-	if alpha <= 0.0:
-		# Gone: all of it, whatever it holds or wears.
-		fade_body.visible = false
-		return
-	for node in fade_body.find_children("*", "GeometryInstance3D", true, false):
-		var piece := node as GeometryInstance3D
-		if piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-			piece.transparency = maxf(piece.transparency, 1.0 - alpha)
+	var placed := carry_body.global_transform * _skin_local
+	var lean_axis := Vector3.UP.cross(_travel.normalized()) if _travel.length() > 0.01 else Vector3.RIGHT
+	var lean := Basis(lean_axis.normalized(), deg_to_rad(dive_lean) * minf(carry * 2.0, 1.0)) if lean_axis.length() > 0.01 else Basis.IDENTITY
+	var pivot := placed.origin + Vector3.UP * 1.0
+	var origin := pivot + lean * (placed.origin - pivot) + moved + Vector3.UP * dive_lift * sin(carry * PI)
+	_skin.global_transform = Transform3D(lean * placed.basis, origin)
