@@ -1949,7 +1949,12 @@ func _solid(size: Vector3, at: Vector3, material: Material, yaw := 0.0, collide 
 			_solid_body.name = "Solid"
 			_solid_body.collision_layer = Actor.LAYER_WORLD
 			_solid_body.collision_mask = 0
-			nav_region.add_child(_solid_body)
+			# It joins the map once the build has put every shape in it
+			# (`_flush_seams`): a shape added to a body already in the world
+			# makes the body take all its shapes over again, so hundreds
+			# added one by one cost the build a long frame.
+			if _flushed:
+				nav_region.add_child(_solid_body)
 		var shape := BoxShape3D.new()
 		shape.size = size
 		var col := CollisionShape3D.new()
@@ -1986,6 +1991,8 @@ func _add_seams(centre: Vector3, size: Vector3, yaw: float, color: Color, spacin
 
 
 func _flush_seams() -> void:
+	if _solid_body != null and _solid_body.get_parent() == null:
+		nav_region.add_child(_solid_body)
 	for color: Color in _seams:
 		_batch_sized(_seams[color], _glow(color))
 	_seams.clear()
@@ -2011,8 +2018,9 @@ func _batch_sized(parts: Array, material: Material) -> void:
 		return
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# One box resized for every part, not a new one each time.
+	var box := BoxMesh.new()
 	for part: Array in parts:
-		var box := BoxMesh.new()
 		box.size = part[0]
 		tool.append_from(box, 0, part[1])
 	var mesh := tool.commit()

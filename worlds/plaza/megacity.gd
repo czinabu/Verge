@@ -444,7 +444,7 @@ func _crown(at: Vector3, size: Vector3, top: float, turn: Basis, color: Color, m
 
 
 func _flush(art: Node = null) -> void:
-	_mesh(_boxes, _material)
+	await _mesh(_boxes, _material, art)
 	for color: Color in _lights:
 		if not await _go_on(art):
 			return
@@ -452,26 +452,32 @@ func _flush(art: Node = null) -> void:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = color * 2.4
 		mat.disable_fog = true
-		_mesh(_lights[color], mat)
+		await _mesh(_lights[color], mat, art)
 	for color: Color in _signs:
 		var sign_mat := ShaderMaterial.new()
 		sign_mat.shader = SIGN_SHADER
 		sign_mat.set_shader_parameter("color", color)
 		sign_mat.set_shader_parameter("seed", rng.randf() * 10.0)
-		_mesh(_signs[color], sign_mat)
+		await _mesh(_signs[color], sign_mat, art)
 	_boxes.clear()
 	_lights.clear()
 	_signs.clear()
 
 
-func _mesh(parts: Array, material: Material) -> void:
+## One mesh of `parts`; with `art` it breathes every few dozen parts, so a
+## city's worth of boxes never lands in one frame.
+func _mesh(parts: Array, material: Material, art: Node = null) -> void:
 	if parts.is_empty():
 		return
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var box := BoxMesh.new()
 	var rounds := {}
+	var count := 0
 	for part: Array in parts:
+		count += 1
+		if count % 48 == 0 and not await _go_on(art):
+			return
 		if part.size() > 2:
 			# A round or many-sided tower: [size, transform, sides].
 			var sides: int = part[2]

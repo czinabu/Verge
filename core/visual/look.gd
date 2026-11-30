@@ -19,6 +19,7 @@ const GEAR_SHADER := preload("res://assets/shaders/gear.gdshader")
 const MELEE_SHADER := preload("res://assets/shaders/melee.gdshader")
 const ActorSkin := preload("res://core/visual/actor_skin.gd")
 const Human := preload("res://core/visual/human.gd")
+const SuitShape := preload("res://core/visual/suit_shape.gd")
 const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
 const EDGE_INK_SHADER := preload("res://assets/shaders/edge_ink.gdshader")
 const SKYLINE_SHADER := preload("res://assets/shaders/skyline.gdshader")
@@ -600,6 +601,36 @@ func _ready() -> void:
 	get_tree().process_frame.connect(_on_frame)
 	if enabled:
 		UiTheme.apply()
+		warm_people()
+
+
+## People's bodies loaded on a thread, ahead of anyone being dressed: the
+## first person a place stands up otherwise loads each body file in the
+## frame it is dressed in, the longest frame of an arrival in a crowded
+## place. Kept here once loaded, so the first dressing finds them cached.
+var _warm: Array[Resource] = []
+var _warming: Array[String] = []
+
+
+func warm_people() -> void:
+	if not enabled or not _warming.is_empty() or not _warm.is_empty():
+		return
+	for build: String in Human.BUILDS:
+		var paths: Array[String] = [Human.rig_path(build)]
+		for part: String in SuitShape.PARTS:
+			paths.append(SuitShape.baked_path(build, part))
+		for path in paths:
+			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_warming.append(path)
+	while not _warming.is_empty():
+		await get_tree().process_frame
+		for path: String in _warming.duplicate():
+			var status := ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				_warm.append(ResourceLoader.load_threaded_get(path))
+				_warming.erase(path)
+			elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				_warming.erase(path)
 
 
 func _on_frame() -> void:

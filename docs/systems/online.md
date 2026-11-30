@@ -242,9 +242,17 @@ date in the same PR.
   body, so `PlazaLocals._populate` stands them up one at a time, dressing
   each at once (`Look.dress_actor_now`, never the end-of-frame dressing
   that built them all in one frame, the Concourse's 2.4 s stall) and
-  breathing between them; the Concourse's megacity is spread the same way
-  (`Megacity.build` with its `art`). A crowd anything spawns under the lane
-  does the same.
+  breathing between them, and holding still (not processed) until the last
+  is up, so the frames do not grow with the crowd; the Concourse's
+  megacity is spread the same way (`Megacity.build` with its `art`, its
+  mesh building breathing every few dozen boxes). A crowd anything spawns
+  under the lane does the same. People's body files load on a thread when
+  the game starts (`Look.warm_people`), so the first body dressed never
+  loads them in its frame (it was the longest frame of an arrival in the
+  Concourse and Frostline). A map that collects many collision shapes in
+  one body adds the body once they are all in (the Concourse's
+  `_solid_body`): shapes added one by one to a body already in the world
+  cost the build a long frame.
   `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
   safe zone with its people, and the frame after the build
   (`*_first_frame`); `--world <id>` measures one.

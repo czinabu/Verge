@@ -117,9 +117,13 @@ func _ready() -> void:
 ## frames while the lane between worlds covers the view, counted as the
 ## place's decoration (`Look.dressing`) so the lane waits for them. Off the
 ## lane it all happens at once, as before. The crowd's RNG runs in the same
-## order either way.
+## order either way. Under the lane nobody sees them, so they stand still
+## (not processed) until the last is up: otherwise every frame poses and
+## steers all those already standing, and the frames grow as the crowd does.
 func _populate() -> void:
 	var art := Look.dressing(self)
+	if Look.spread_dressing:
+		process_mode = Node.PROCESS_MODE_DISABLED
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CROWD_SEED
 	for plan in plan_crowd(layout, rng, {"strollers": strollers, "shoppers": shoppers, "watchers": watchers,
@@ -158,6 +162,7 @@ func _populate() -> void:
 		add_child(panel)
 		panel.global_position = marker.global_position + Vector3(0, 2.15, 0)
 		panels[id] = panel
+	process_mode = Node.PROCESS_MODE_INHERIT
 	Look.dressed(art)
 
 

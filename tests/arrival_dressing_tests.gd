@@ -70,6 +70,8 @@ static func run(t: Node) -> void:
 	spread.setup(plaza)
 	plaza.add_child(spread)
 	await t.frames(2)
+	t.check(spread.process_mode == Node.PROCESS_MODE_DISABLED,
+			"while they stand up under the lane they hold still, so frames do not grow with the crowd")
 	t.check(Look.is_dressing() and spread.locals.size() < full,
 			"under the lane they come a few a frame (%d of %d so far), counted as the place being dressed" % [spread.locals.size(), full])
 	var waited := 0
@@ -83,6 +85,7 @@ static func run(t: Node) -> void:
 		same = same and is_equal_approx(float(mine.offset), float(theirs.offset)) \
 				and mine.routine.sample(1000.0).pos.is_equal_approx(theirs.routine.sample(1000.0).pos)
 	t.check(not Look.is_dressing() and same, "then all of them, the same crowd as at once (%d frames)" % waited)
+	t.check(spread.process_mode == Node.PROCESS_MODE_INHERIT, "and once all are up they live their day")
 	Look.spread_dressing = false
 	plaza.queue_free()
 	await t.frames(2)
