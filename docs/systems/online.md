@@ -116,7 +116,11 @@ date in the same PR.
   comes in. The online frame bench
   (`tests/frame_bench.gd --mode online`) starts its server with
   `ARES_FIGHT_DROP=1`, which makes its "Into the fight" drop land right
-  beside the thickest fighting (`Raid._fight_spot`); nothing else sets it.
+  beside the thickest fighting (`Raid._fight_spot`), and
+  `ARES_STEADY_ARMY=1`, which takes the world's war reinforcements away as
+  the solo bench does (a body arriving is dressed in one frame, the
+  commonest hitch, so the two must see the same arrivals); nothing else
+  sets either.
 - Lag compensation: each input also carries the server tick the client's view
   had reached, and the server keeps half a second of past positions. The
   player aimed at the frame drawn before that tick's step, so the server

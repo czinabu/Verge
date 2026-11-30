@@ -759,6 +759,10 @@ func _start_server_raid() -> void:
 		raid.rewind = _seen_positions
 	if bot_count >= 0:
 		world.bot_count = bot_count
+	if OS.get_environment("ARES_STEADY_ARMY") == "1":
+		# The online frame bench's server only: no war reinforcements on top
+		# of the army, as the bench's solo world has none (`tests/frame_bench.gd`).
+		world.war_reinforcements = 0
 		# No bots asked for: no pockets either.
 		if bot_count == 0:
 			world.pocket_wake = 0.0

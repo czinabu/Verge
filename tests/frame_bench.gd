@@ -229,6 +229,8 @@ func _start_online(bots: int, warmup: float) -> bool:
 	# "Into the fight" lands right beside the thickest fighting on this
 	# server, so the client measures a real battle (`Raid._fight_spot`).
 	OS.set_environment("ARES_FIGHT_DROP", "1")
+	# The same steady army as solo (`world.war_reinforcements = 0` above).
+	OS.set_environment("ARES_STEADY_ARMY", "1")
 	var args := PackedStringArray(["--headless", "--log-file", _server_log, "--path", ProjectSettings.globalize_path("res://"),
 			"--", "--server", "--world", _world_id, "--no-plaza", "--no-arena", "--port", str(PORT),
 			"--bots", str(bots), "--accounts", accounts])
@@ -375,6 +377,13 @@ func _measure(mode: String, seconds: float) -> void:
 		OS.remove_logger(_join_errors)
 	_errors = ErrorCount.new()
 	OS.add_logger(_errors)
+	# Bodies that arrive while measured: each is dressed in the frame after
+	# it arrives (`Look._dress_actor`), the commonest hitch in a battle.
+	var arrived := {"count": 0}
+	var count_arrival := func(node: Node) -> void:
+		if node is Actor:
+			arrived.count += 1
+	get_tree().node_added.connect(count_arrival)
 	_server_log_from = _server_log_lines().size()
 	# What came down in each second online: a server that stops sending
 	# shows as zeros from the second it stopped.
@@ -407,6 +416,7 @@ func _measure(mode: String, seconds: float) -> void:
 			each_second.append("%.1f" % ((_down_total - before) / 1024.0 / ((now - second_began) / 1000000.0)))
 			second_began = now
 	OS.remove_logger(_errors)
+	get_tree().node_added.disconnect(count_arrival)
 	var wall := (Time.get_ticks_usec() - began) / 1000000.0
 	var n := maxi(samples, 1)
 	if Engine.has_meta("prof"):
@@ -424,8 +434,8 @@ func _measure(mode: String, seconds: float) -> void:
 			"third person" if _main.controller.is_third_person() else "first person",
 			_count_near(raid, Vector3.ZERO, INF), near_sum / n])
 	var hitches := frame_ms.filter(func(ms: float) -> bool: return ms >= HITCH_MS).size()
-	print("  frames: %d in %.1f s -> %.1f fps average, median %.2f ms, 1%% worst %.2f ms, %d over %.0f ms" % [samples,
-			wall, samples / wall, p50, p99, hitches, HITCH_MS])
+	print("  frames: %d in %.1f s -> %.1f fps average, median %.2f ms, 1%% worst %.2f ms, %d over %.0f ms; %d bodies arrived" % [samples,
+			wall, samples / wall, p50, p99, hitches, HITCH_MS, arrived.count])
 	_result = {"median_ms": p50, "worst_ms": p99, "fps": samples / wall, "hitches": hitches}
 	# Godot reports the slowest frame and tick of each second for these.
 	print("  slowest each second: process %.2f ms, physics tick %.2f ms (navigation %.2f ms)"
