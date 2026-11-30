@@ -456,10 +456,11 @@ const GUN_MOUNTS := {
 	"AR_6.glb": {"optic": 0.45, "grip": [0.8, 0.35], "magazine": [0.4, 0.3]},
 	"AR_3.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.55, 0.45]},
 	# A hero gun's "sight" is where the eye goes when aiming with nothing
-	# fitted, [along, up]: just behind and over its own sight housing or
-	# scope, looking along its top.
-	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.18, 1.05]},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.18, 1.06]},
+	# fitted, [along, up, irons]: on the pistol, where its own sights line
+	# up; on the long guns, behind and over the sight housing or scope (whose
+	# glass is not a real lens), with plain iron sights added along the top.
+	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.16, 1.13, true]},
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.16, 1.12, true]},
 	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04]},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
@@ -2643,10 +2644,12 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 	# aiming without an optic (`ActionPose.sight_local`): just over whatever
 	# stands highest along the top, a little behind the optic's spot.
 	if mounts.has("sight"):
-		# A model with sights of its own (a hero gun, `GUN_MOUNTS` "sight"):
-		# the eye goes where they line up, and no iron sights are added.
+		# A hero gun (`GUN_MOUNTS` "sight"): the eye goes where its own
+		# sights line up, or just over its housing or scope with plain iron
+		# sights added along its top ("irons").
 		_marker(visual, "IronSight").position = mounts["sight"]
-		_iron_sights(visual, false, mounts["sight"], at)
+		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
+		_iron_sights(visual, optic == null and mounts.get("irons", false), mounts["sight"], at)
 	elif mounts.has("optic"):
 		_marker(visual, "IronSight").position = (mounts["optic"] as Vector3) + Vector3(0.0, 0.012, 0.06)
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
@@ -2765,6 +2768,7 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 	if along.has("sight"):
 		var eye: Array = along["sight"]
 		out["sight"] = Vector3(mid_x, low.y + float(eye[1]) * height, high.z - float(eye[0]) * length)
+		out["irons"] = eye.size() > 2 and bool(eye[2])
 	for slot: String in ["grip", "magazine"]:
 		var spot: Array = along.get(slot, [0.6, 0.4])
 		out[slot] = Vector3(mid_x, low.y + float(spot[1]) * height, high.z - float(spot[0]) * length)
