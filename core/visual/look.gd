@@ -531,6 +531,13 @@ var night := 0.0
 ## the meta `NIGHT_ENERGY`.
 const NIGHT_GROUP := "night_light"
 const NIGHT_ENERGY := "night_energy"
+## A night light's energy by day, if it shines then too (a headlight), and
+## a spot's reach (day, night) if it throws further in the dark.
+const NIGHT_DAY := "night_day"
+const NIGHT_RANGE := "night_range"
+## A vehicle's headlights: energy and reach by day and at full night.
+var headlight_day := Vector2(6.0, 26.0)
+var headlight_night := Vector2(18.0, 55.0)
 ## How bright a night glow (`night_glow`) stays in full day, as a share.
 var night_glow_day := 0.2
 ## How far a street lamp's pool of light and a sign's glow are lit: lights
@@ -1950,8 +1957,12 @@ func set_night(value: float) -> void:
 	for node: Node in get_tree().get_nodes_in_group(NIGHT_GROUP):
 		var light := node as Light3D
 		if light != null:
-			light.light_energy = float(light.get_meta(NIGHT_ENERGY, 1.0)) * night
-			light.visible = night > 0.02
+			var day := float(light.get_meta(NIGHT_DAY, 0.0))
+			light.light_energy = lerpf(day, float(light.get_meta(NIGHT_ENERGY, 1.0)), night)
+			light.visible = light.light_energy > 0.02
+			if light.has_meta(NIGHT_RANGE) and light is SpotLight3D:
+				var reach: Vector2 = light.get_meta(NIGHT_RANGE)
+				(light as SpotLight3D).spot_range = lerpf(reach.x, reach.y, night)
 	for entry: Array in _night_glows:
 		var mat := entry[0] as StandardMaterial3D
 		mat.emission_energy_multiplier = float(entry[1]) * lerpf(float(entry[2]), 1.0, night)
@@ -2034,7 +2045,7 @@ func light_lamp(lamp: Node3D, color: Color, energy := 6.0, reach := 22.0) -> voi
 	spot.light_energy = energy * night
 	spot.visible = night > 0.02
 	spot.spot_range = reach
-	spot.spot_angle = 66.0
+	spot.spot_angle = 78.0
 	spot.spot_attenuation = 1.2
 	spot.shadow_enabled = false
 	spot.distance_fade_enabled = true
@@ -4704,11 +4715,16 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 			var lit := source.duplicate() as StandardMaterial3D
 			lit.emission_energy_multiplier = 4.0
 			mesh_node.material_override = lit
+			# Brighter and further as night falls (`set_night`).
 			var beam := SpotLight3D.new()
 			beam.light_color = Color(1.0, 0.9, 0.7)
-			beam.light_energy = 6.0
-			beam.spot_range = 26.0
-			beam.spot_angle = 28.0
+			beam.set_meta(NIGHT_DAY, headlight_day.x)
+			beam.set_meta(NIGHT_ENERGY, headlight_night.x)
+			beam.set_meta(NIGHT_RANGE, Vector2(headlight_day.y, headlight_night.y))
+			beam.light_energy = lerpf(headlight_day.x, headlight_night.x, night)
+			beam.spot_range = lerpf(headlight_day.y, headlight_night.y, night)
+			beam.add_to_group(NIGHT_GROUP)
+			beam.spot_angle = 30.0
 			beam.shadow_enabled = false
 			beam.position = mesh_node.position + Vector3(0, 0, -0.1)
 			model.add_child(beam)

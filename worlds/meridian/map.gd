@@ -69,10 +69,17 @@ const FAR_CLEAR := 800.0
 ## their own seeded RNG), so the server and a client stand the same solid
 ## poles. They come on as Meridian's light turns to night (the Salt Flat's
 ## cycle, `Planet.SkyCycle`, `Look.night`).
-const LAMP_EVERY := 36.0
+const LAMP_EVERY := 24.0
 const LAMP_OFF := 2.6
 const LAMP_SIZE := 10.0
 const LAMP_COLOR := Color(1.0, 0.62, 0.28)
+## Each lamp's pool at full night and how far down it reaches: bright enough
+## to drive by (Caleb: "night time tracks need more light").
+const LAMP_ENERGY := 16.0
+## How long each drawn piece of Coilrun's road is (`_build_road`), so each
+## is lit by the few lamps over it on every renderer.
+const ROAD_PIECE := 80.0
+const LAMP_REACH := 34.0
 const STREET_SEED := 4417
 const SIGN_WORDS := ["VOLT", "NIGHT SHIFT", "COIL CITY", "24H FUEL", "REDLINE", "NOODLES", "PARTS",
 		"OVERDRIVE", "HOTEL", "GARAGE", "ARCADE", "TIRES", "DINER", "NITRO BAR"]
@@ -290,15 +297,18 @@ func _build_far_land(half: float) -> void:
 	await PlanetProps.scatter(self, planet, height_of, half, LAYOUT_SEED + 3, clear)
 
 
-## The road: one mesh along the centre line, with collision, glowing edge
+## The road: drawn in pieces along the centre line, one collision, glowing edge
 ## lines, and an embankment under the Crest.
 func _build_road() -> void:
 	var road := Look.surface("asphalt", {"tint": Color(0.62, 0.6, 0.62), "grime": 0.3, "scale": 0.25})
 	# Wet by night, so the street lamps and signs shine in it (`_build_street`).
 	Look.wet_at_night(road, 0.85)
 	var bank := Look.surface("concrete", {"tint": Color(0.7, 0.62, 0.55), "grime": 0.5})
-	var top := SurfaceTool.new()
-	top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# The top is drawn in pieces `ROAD_PIECE` metres long: a renderer that
+	# lights each mesh by only a few lights (Mobile and Compatibility take 8)
+	# would leave one long road black under most of its lamps.
+	var tops: Array[SurfaceTool] = []
+	var per_piece := maxi(int(ROAD_PIECE / RaceTrack.STEP), 1)
 	var sides := SurfaceTool.new()
 	sides.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lines := SurfaceTool.new()
@@ -316,6 +326,12 @@ func _build_road() -> void:
 		var sa := _track.side(i) * TRACK_W * 0.5
 		var sb := _track.side(j) * TRACK_W * 0.5
 		var q := [a - sa, a + sa, b + sb, b - sb]
+		var piece := i / per_piece
+		while tops.size() <= piece:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tops.append(st)
+		var top := tops[piece]
 		for v: Vector3 in [q[0], q[2], q[1], q[0], q[3], q[2]]:
 			top.set_normal(Vector3.UP)
 			top.set_uv(Vector2(v.x, v.z) * 0.25)
@@ -350,11 +366,12 @@ func _build_road() -> void:
 	shape.set_faces(faces)
 	col.shape = shape
 	body.add_child(col)
-	top.generate_tangents()
-	var top_mesh := MeshInstance3D.new()
-	top_mesh.mesh = top.commit()
-	top_mesh.mesh.surface_set_material(0, road)
-	body.add_child(top_mesh)
+	for top: SurfaceTool in tops:
+		top.generate_tangents()
+		var top_node := MeshInstance3D.new()
+		top_node.mesh = top.commit()
+		top_node.mesh.surface_set_material(0, road)
+		body.add_child(top_node)
 	sides.generate_normals()
 	var side_mesh := sides.commit()
 	if side_mesh != null and side_mesh.get_surface_count() > 0:
@@ -916,7 +933,7 @@ func _dress() -> void:
 ## The lamps' light and the signs' faces (`_build_street`).
 func _dress_street(art: Node3D) -> void:
 	for lamp: Node3D in _lamps:
-		Look.light_lamp(lamp, LAMP_COLOR, 8.0, 28.0)
+		Look.light_lamp(lamp, LAMP_COLOR, LAMP_ENERGY, LAMP_REACH)
 	var frame := _metal(Color(0.12, 0.12, 0.14), 0.5)
 	for sign: Dictionary in _signs:
 		var holder := Node3D.new()
