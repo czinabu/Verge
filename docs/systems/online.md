@@ -296,7 +296,10 @@ date in the same PR.
   `through_time`, and carries the camera, square on, up to its middle
   (never past it), running after the view is placed each frame
   (`process_priority`); the view between places takes over the frame the
-  camera reaches it. Headless, or with no camera, the trip goes at once and the
+  camera reaches it. The way out shows the lane to where you are: `_emerge`
+  aims it at the place you arrive in, and a reconnect keeps it aimed at
+  the place you are going back to (unaimed, it is the start screen's
+  lane, every world's name in turn). Headless, or with no camera, the trip goes at once and the
   view fades as before. `--portal-passage-only [--view third]`
   (`tests/visual/portal_passage.gd`) shoots it frame by frame.
   Outside a trip the lane is neither drawn nor run. One

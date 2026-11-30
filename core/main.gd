@@ -566,6 +566,11 @@ func _emerge() -> bool:
 	var place: Node = raid if raid != null else base
 	if camera == null or place == null or not Look.enabled or not camera.is_inside_tree():
 		return false
+	# The lane you come out of is the one to where you are, whatever the
+	# trip was last aimed at on the way (a reconnect asks for no place).
+	if raid != null and raid.world != _travel_to:
+		_travel_to = raid.world
+		_aim_lane()
 	var type: PlanetType = _travel_to.planet_type() if _travel_to != null else null
 	var ahead := camera.global_position - camera.global_basis.z * 4.0
 	var veil := Look.portal_veil(place, Look.PortalVeil.OUT, ahead, 2.0, _lane_view.get_texture(),
@@ -878,10 +883,10 @@ func _go_online_from_phone(address: String) -> void:
 	phone.close()
 	_arrive_from = "home"
 	if address == "":
-		_show_travel("Starting a server...")
+		_show_travel("Starting a server...", Worlds.social_world())
 		host_and_join()
 	else:
-		_show_travel("Connecting to %s..." % address)
+		_show_travel("Connecting to %s..." % address, Worlds.social_world())
 		join_online(address)
 	if net == null and raid == null:
 		# It never got going (no server could start): back to the base,
@@ -3559,6 +3564,9 @@ func _on_online_disconnected() -> void:
 	var was_safe := raid != null and raid.world.safe_zone
 	var at_stake := raid != null and not was_safe and not in_arena
 	var replaced := net != null and net.replaced
+	# Back to the same place: the lane keeps pointing at it (unaimed, it
+	# showed every world's name on the way to the Concourse).
+	var back_to: WorldDef = raid.world if raid != null else _travel_to
 	_leave_raid()
 	_reconnect_note = ("Lost the connection to the server." if not at_stake
 			else "Lost the connection to the server. Your body stays in the world for a moment. "
@@ -3570,7 +3578,7 @@ func _on_online_disconnected() -> void:
 		return
 	_reconnect_body = at_stake
 	_reconnect_until = Time.get_ticks_msec() + int(reconnect_window * 1000.0)
-	_show_travel("Connection lost. Reconnecting...")
+	_show_travel("Connection lost. Reconnecting...", back_to)
 	_begin_join(_join_address, _join_port, 1)
 
 
