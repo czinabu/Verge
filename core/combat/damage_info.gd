@@ -32,6 +32,8 @@ var headshot := false
 ## Which of the target's hit zones a shot struck (`HitBody`: "head", "body",
 ## "limb" or "weak"), or "" for a hit that is not a shot's.
 var zone := ""
+## Which part of a vehicle's zone it struck (a rover's wheel, `Vehicle.hull_hit`), or -1.
+var part := -1
 var parried := false
 ## Set by the target's health: plates soaked part of this hit, and this hit
 ## was the one that left them empty. The hit marker reads both.
