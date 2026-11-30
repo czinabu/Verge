@@ -4628,7 +4628,9 @@ func _client_late_tick() -> void:
 
 
 func _is_connected() -> bool:
-	return _api.multiplayer_peer != null \
+	# After `close` the peer is an `OfflineMultiplayerPeer`, which counts as
+	# connected (to itself): anything sent then would be a call on itself.
+	return _api.multiplayer_peer != null and not _api.multiplayer_peer is OfflineMultiplayerPeer \
 			and _api.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
