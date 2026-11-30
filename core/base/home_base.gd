@@ -162,10 +162,11 @@ var door_text := "Head out: play online"
 ## The name over the way out (`Main._update_door`): the social world's from
 ## your own base, "YOUR BASE" from a visit.
 var door_title := ""
-## Seconds you stand in the way out before it takes you through, as a gate
-## does in the plaza (Caleb's ask: walk in like a teleporter, with a moment
-## to step back out). [F] still goes at once.
-var door_walk_in_time := 1.2
+## Seconds you stand in the way out before it takes you through: none, as
+## with the plaza's gates (`PlazaView.gate_walk_in_time`), so walking in
+## takes you straight into the lane. Above 0 it counts down over the opening
+## and stepping out first cancels. [F] goes at once.
+var door_walk_in_time := 0.0
 ## How far in front of the way out's face counts as standing in it (metres,
 ## into the room), and half its width.
 var door_reach := Vector2(1.05, 1.0)
@@ -175,7 +176,8 @@ var _door_counting := false
 var _door_done := false
 var _door_label: Label3D
 var _door_count: Label3D
-var _door_glimpse: GeometryInstance3D
+## The door's portal surface (with art): what the way through starts from.
+var _door_sheet: MeshInstance3D
 
 ## Where each station stands and which way it faces (local +Z toward whoever
 ## uses it), in the space of the room it stands in ("room": a `BasePlan` room,
@@ -3131,22 +3133,16 @@ func _build_door() -> void:
 	_add_collision(door, size, Vector3.ZERO)
 	var outside := Worlds.social_world()
 	var type: PlanetType = outside.planet_type() if outside != null else null
-	var frame := Color(0.16, 0.17, 0.19)
 	var accent := Look.gate_color(type)
-	door.add_child(_part(Vector3(2.7, 0.3, 0.36), Vector3(0, 1.45, 0), frame))
-	for side: float in [-1.0, 1.0]:
-		door.add_child(_part(Vector3(0.25, 2.9, 0.36), Vector3(side * 1.22, 0.15, 0), frame))
-		# Lit jambs either side of the opening.
-		door.add_child(_part(Vector3(0.05, 2.56, 0.05), Vector3(side * 1.08, 0.0, 0.17), accent, true))
-	door.add_child(_part(Vector3(2.2, 0.06, 0.05), Vector3(0, 1.36, 0.17), accent, true))
-	door.add_child(_part(Vector3(2.2, 0.05, 0.05), Vector3(0, -1.28, 0.17), accent, true))
 	if Look.enabled:
-		var glimpse := Look.gate_window(type, Vector2(2.16, 2.56), accent, 5.0)
-		glimpse.set_instance_shader_parameter("lit", 1.0)
-		glimpse.position = Vector3(0, 0, 0.12)
-		door.add_child(glimpse)
-		_door_glimpse = glimpse
+		# Just the portal: a standing oval of moving light, no frame round it.
+		_door_sheet = Look.portal_surface(Vector2(2.0, 2.6), accent)
+		door.add_child(_door_sheet)
 	else:
+		var frame := Color(0.16, 0.17, 0.19)
+		door.add_child(_part(Vector3(2.7, 0.3, 0.36), Vector3(0, 1.45, 0), frame))
+		for side: float in [-1.0, 1.0]:
+			door.add_child(_part(Vector3(0.25, 2.9, 0.36), Vector3(side * 1.22, 0.15, 0), frame))
 		door.add_child(_part(Vector3(2.16, 2.56, 0.12), Vector3.ZERO, accent.darkened(0.6), true))
 	door_title = outside.display_name.to_upper() if outside != null else "EXIT"
 	_door_label = _label(door_title, accent, 0.3)
@@ -3158,6 +3154,12 @@ func _build_door() -> void:
 	_door_count.visible = false
 	door.add_child(_door_count)
 	add_child(door)
+
+
+## The door's portal surface, the sheet the way through it starts from
+## (`PortalVeil.THROUGH`); null without art.
+func door_surface() -> MeshInstance3D:
+	return _door_sheet if _door_sheet != null and is_instance_valid(_door_sheet) else null
 
 
 ## Whether `point` (global) stands in the way out: just in front of its face.
@@ -3193,8 +3195,8 @@ func _tick_door(delta: float) -> void:
 		_door_count.visible = progress >= 0.0
 		if progress >= 0.0:
 			_door_count.text = "%.1f" % maxf(_door_left, 0.0)
-	if _door_glimpse != null:
-		_door_glimpse.set_instance_shader_parameter("lit", 1.0 + maxf(progress, 0.0) * 0.8)
+	if _door_sheet != null:
+		(_door_sheet.material_override as ShaderMaterial).set_shader_parameter("glow", 1.0 + maxf(progress, 0.0) * 0.8)
 
 
 ## How far the walk-in countdown at the way out has run, 0 to 1, or -1.

@@ -37,12 +37,22 @@ var tour_closed: Array = []
 var heat_sign_height := 10.25
 ## How long, in seconds, a pulse takes to run up a gate's panels.
 var gate_pulse_time := 1.4
-## Seconds you stand in an open world gate before it takes you through
-## (Caleb's ask: walk in like a teleporter, with a moment to step back out).
-## [F] still goes at once.
-var gate_walk_in_time := 1.2
+## Seconds you stand in a portal that travels (an open world gate, the lift
+## home) before it takes you through: none, so walking in takes you
+## straight into the lane between worlds (Caleb: "you walk into them and get
+## transported into the portal effect in real time"). Above 0 it counts down
+## on the gate's face and stepping out first cancels. [F] goes at once.
+var gate_walk_in_time := 0.0
 ## How often, in seconds, the gates look for someone stepping in.
 var gate_check_every := 0.2
+## The colour of the beam each newcomer drops in down, where the map has
+## an arrival well (its "arrival" meta, [centre, radius]).
+var arrival_color := Color(0.6, 0.95, 1.0)
+## The players already here, by instance id: anyone new in the arrival well
+## gets a beam (`_tick_arrivals`).
+var _seen := {}
+var _arrival_check_left := 0.0
+var _arrived_self := false
 ## The gear of the player you look at, floating over them.
 var tag: Label3D
 ## The people of the place (`PlazaLocals`), made only where `Look` draws.
@@ -67,6 +77,9 @@ var _gate_check_left := 0.0
 var _walk_in_portal: Node3D = null
 var _walk_in_left := 0.0
 var _walk_in_done: Node3D = null
+## No portal takes you until you have stood outside one: arriving in a
+## portal's reach never sends you straight back out.
+var _walk_in_armed := false
 ## The countdown on the gate's face while you stand in it.
 var _walk_in_sign: Label3D
 
@@ -98,16 +111,34 @@ func _ready() -> void:
 	tag.top_level = true
 	tag.visible = false
 	add_child(tag)
+	# A map still being built a step a frame (`Look.building`) has its
+	# people and the War Room set up once it stands.
+	# Each on a frame of its own while the place is built under the lane
+	# (`Look.spread_dressing`): all three at once were a long frame.
+	var waited := false
+	while raid != null and is_instance_valid(raid) and raid.map != null and Look.is_building(raid.map):
+		waited = true
+		await get_tree().process_frame
+	if raid == null or not is_instance_valid(raid) or not is_inside_tree():
+		return
 	if Look.enabled and raid != null and raid.map != null and raid.map.has_method("locals_layout"):
 		locals = PlazaLocals.new()
 		locals.name = "Locals"
 		locals.setup(raid)
 		add_child(locals)
+	if waited or Look.spread_dressing:
+		await get_tree().process_frame
+		if raid == null or not is_instance_valid(raid) or not is_inside_tree():
+			return
 	if Look.enabled and raid != null and raid.map != null:
 		war_room = WarRoom.new()
 		war_room.name = "WarRoom"
 		war_room.setup(raid, world_status)
 		add_child(war_room)
+	if waited or Look.spread_dressing:
+		await get_tree().process_frame
+		if raid == null or not is_instance_valid(raid) or not is_inside_tree():
+			return
 	refresh_heat()
 
 
@@ -223,6 +254,7 @@ func _process(delta: float) -> void:
 	_prompt.text = prompt_for(portal, routes, tour_closed)
 	_light_arch(portal)
 	_tick_gates(delta)
+	_tick_arrivals(delta)
 	var walked := step_walk_in(portal, delta)
 	_show_walk_in(portal)
 	if walked != "":
@@ -250,14 +282,57 @@ func _process(delta: float) -> void:
 		tag.global_position = target.global_position + Vector3(0, 2.35, 0)
 
 
-## Walking into an open world gate takes you through after
-## `gate_walk_in_time` seconds; stepping out first cancels it. Returns the
-## destination on the step it fires, otherwise "". A gate to a world this
-## server lacks, or one the tour keeps closed (`tour_closed`), never
-## counts down, and a gate that already fired waits for you to step out.
+## Each player who appears in the map's arrival well (its "arrival" meta:
+## [centre, radius]) drops in down a beam of light (`Look.arrival_beam`):
+## you on arriving, and anyone after. Those already about when the view
+## starts were not seen arriving. A few looks a second, players only.
+func _tick_arrivals(delta: float) -> void:
+	if not Look.enabled or raid.map == null or not raid.map.has_meta("arrival"):
+		return
+	var well: Array = raid.map.get_meta("arrival")
+	var centre: Vector3 = raid.map.to_global(well[0])
+	var reach: float = well[1]
+	if not _arrived_self:
+		_arrived_self = true
+		for other: Variant in RaidRoster.players_in(raid):
+			if is_instance_valid(other):
+				_seen[(other as Node).get_instance_id()] = true
+		_beam_if_arriving(raid.player, centre, reach)
+	_arrival_check_left -= delta
+	if _arrival_check_left > 0.0:
+		return
+	_arrival_check_left = gate_check_every
+	var here := {}
+	for other: Variant in RaidRoster.players_in(raid):
+		if not is_instance_valid(other):
+			continue
+		var id := (other as Node).get_instance_id()
+		here[id] = true
+		if not _seen.has(id):
+			_beam_if_arriving(other as Actor, centre, reach)
+	_seen = here
+
+
+func _beam_if_arriving(who: Actor, centre: Vector3, reach: float) -> void:
+	if who == null or not is_instance_valid(who) or who.is_dead:
+		return
+	var gap := who.global_position - centre
+	gap.y = 0.0
+	if gap.length() <= reach:
+		Look.arrival_beam(raid, Vector3(who.global_position.x, centre.y, who.global_position.z), arrival_color)
+
+
+## Walking into a portal that travels (`walks_in`) takes you through after
+## `gate_walk_in_time` seconds (none: at once); stepping out first cancels
+## it. Returns the destination on the step it fires, otherwise "". A gate to
+## a world this server lacks, or one the tour keeps closed (`tour_closed`),
+## never takes you, a gate that already fired waits for you to step out,
+## and none fires before you have stood outside every portal once.
 func step_walk_in(portal: Node3D, delta: float) -> String:
+	if portal == null:
+		_walk_in_armed = true
 	var destination := str(portal.get_meta("destination", "")) if portal != null else ""
-	var walkable := destination.begins_with("world:") and is_open(destination, routes) \
+	var walkable := _walk_in_armed and walks_in(destination) and is_open(destination, routes) \
 			and not destination.trim_prefix("world:") in tour_closed
 	if portal != _walk_in_done:
 		_walk_in_done = null
@@ -273,6 +348,13 @@ func step_walk_in(portal: Node3D, delta: float) -> String:
 	_walk_in_portal = null
 	_walk_in_done = portal
 	return destination
+
+
+## Whether a portal to `destination` takes you by walking in: the ones that
+## travel, a world's gate and the lift home. Doors to a shop, a terminal or
+## someone to talk to wait for [F].
+static func walks_in(destination: String) -> bool:
+	return destination.begins_with("world:") or destination == "home"
 
 
 ## How far the walk-in countdown has run, 0 to 1, or -1 for none.

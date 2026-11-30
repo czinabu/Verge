@@ -605,7 +605,7 @@ var heavy_tags: Array[String] = ["power"]
 ## in both hands (`WeaponArm`), this much lower and further tipped down
 ## than on the move (`at_ease`), out of the view and off the body.
 var carry_rest := Vector3(0.0, -0.1, -0.02)
-var carry_rest_turn := Vector3(-0.1, 0.0, 0.0)
+var carry_rest_turn := Vector3(-0.25, -0.45, -0.2)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
