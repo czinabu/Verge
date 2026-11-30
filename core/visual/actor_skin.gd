@@ -486,17 +486,31 @@ var return_time := 0.2
 ## 60 m off is about 20 pixels tall on a 1080p screen, 120 m off about 10
 ## and 200 m off about 6, so a pose a few frames old there never shows,
 ## and those far bodies are most of a big battle's (posing one costs about
-## 0.2 ms of processor time with its arm and legs).
+## 0.6 ms of processor time with its arm and legs, measured with 120 bots).
 var detail_ranges: Array[float] = [30.0, 60.0, 120.0, 200.0]
 var detail_steps: Array[int] = [1, 2, 4, 8, 12]
 ## The field of view the ranges are for. A narrower view counts as closer.
 var detail_fov := 80.0
 ## A body the camera does not frame, past the first range, is posed this
-## many frames apart (inside it, where its shadow may well be in view, it
-## keeps the first step, so a body at the frame's edge never flips its
-## animation between running by itself and by hand). It is posed at once
-## when it comes into frame. View only.
+## many frames apart. It is posed at once when it comes into frame. View
+## only.
 var offscreen_step := 12
+## A body the camera does not frame inside the first range, where its
+## shadow may well be in view, is posed this many frames apart: often
+## enough that its shadow never looks stiff, and no longer every frame,
+## since in a big fight the bodies behind the camera were a third of all
+## the posing (measured with 120 bots).
+var offscreen_near_step := 3
+## How many bodies posed less than every frame (`detail_steps` past the
+## first, or out of frame) may take their step in one frame, shared by
+## every body (`_budget_left`), so a crowd of distant bodies costs a fixed
+## amount however many there are, as `BotBrain.PATHS_PER_TICK` does for
+## paths. A body due over this waits for the next frame, but never past
+## twice its own step, so none is left standing. Bodies posed every frame,
+## and one coming into frame, are never held back. View only.
+var far_poses_per_frame := 8
+static var _budget_frame := -1
+static var _budget_left := 0
 
 var look: Node
 var actor: Actor
@@ -996,6 +1010,10 @@ func _process(delta: float) -> void:
 		if arm != null and _skeleton != null:
 			arm.hold_shown()
 		return
+	if _detail_every > 1 and not arrived and not _take_pose_budget():
+		if arm != null and _skeleton != null:
+			arm.hold_shown()
+		return
 	var step := _detail_delta
 	_detail_delta = 0.0
 	_detail_wait = 0
@@ -1004,6 +1022,10 @@ func _process(delta: float) -> void:
 		# Bodies a turn of the view brings in all come in on one frame;
 		# spread their next poses out again, as `_set_detail` does.
 		_detail_wait = int(get_instance_id() % _detail_every)
+	if arm != null:
+		# The arm's finer work (steering a swinging arm clear of the trunk)
+		# only shows on a body posed every frame.
+		arm.fine = _detail_every == 1
 	_update(step)
 	if held and _player:
 		_player.speed_scale *= impact_slow
@@ -1014,6 +1036,20 @@ func _process(delta: float) -> void:
 			_skeleton.advance(step)
 	if arm != null:
 		arm.step(step)
+
+
+## A body posed less than every frame, due now: whether this frame's share
+## of such poses (`far_poses_per_frame`) still has room for it, or it has
+## waited twice its step already.
+func _take_pose_budget() -> bool:
+	var frame := Engine.get_process_frames()
+	if frame != _budget_frame:
+		_budget_frame = frame
+		_budget_left = far_poses_per_frame
+	if _budget_left <= 0 and _detail_wait < _detail_every * 2:
+		return false
+	_budget_left -= 1
+	return true
 
 
 ## How many frames apart this body is posed, from how far it is from the
@@ -1030,7 +1066,7 @@ func detail_step() -> int:
 			* tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(detail_fov) * 0.5)
 	if not framed_by(camera):
 		_offscreen = true
-		return detail_steps[0] if seen < detail_ranges[0] else offscreen_step
+		return offscreen_near_step if seen < detail_ranges[0] else offscreen_step
 	for i in detail_ranges.size():
 		if seen < detail_ranges[i]:
 			return detail_steps[mini(i, detail_steps.size() - 1)]
@@ -1653,6 +1689,9 @@ func _update_air(delta: float, airborne: bool) -> void:
 ## or a gun raised while the actor shoots or aims and for `aim_hold` after.
 ## Skins without the gun clips fall back to plain `idle`.
 func stand_key(weapon: Weapon) -> String:
+	if phone_up() and ActionPose.mirror_stand(actor):
+		# The Mirror's stand: empty hands, the weapon worn.
+		return "idle"
 	if phone_up() and _anims.has("idle_gun"):
 		# The fist of a gun held low closes round the phone's grip.
 		return "idle_gun"

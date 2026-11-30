@@ -498,7 +498,9 @@ static func _torso_details(root: Node3D, m: Kit, b: Trunk, out: float, light: bo
 		on(root, "Radio", Vector3(0.05, 0.11, 0.04), m.fabric, b.at(0.45, a, 0.034), b.out(a), 0.008)
 		on(root, "RadioHead", Vector3(0.035, 0.03, 0.045), m.plate2, b.at(0.45 + up, a, 0.038), b.out(a), 0.005)
 		on(root, "RadioLight", Vector3(0.006, 0.006, 0.006), m.glow, b.at(0.45 + up, a, 0.062), b.out(a), 0.001)
-		G.cyl(root, "Antenna", 0.003, 0.32, m.rubber, b.at(0.86, -2.85, out + 0.01) + Vector3(0, 0.14, 0), Basis(Vector3.BACK, 0.04), 6)
+		# Short enough that, laid flat in a glide, it stays behind the eyes
+		# (a longer whip crossed the first-person view, Caleb's playtest).
+		G.cyl(root, "Antenna", 0.003, 0.2, m.rubber, b.at(0.86, -2.85, out + 0.01) + Vector3(0, 0.08, 0), Basis(Vector3.BACK, 0.04), 6)
 	if "admin" in d:
 		# An admin pouch over the mags, its tag lit.
 		var at := b.at(0.53, 0.0, out + 0.002)

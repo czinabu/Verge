@@ -3,11 +3,14 @@ extends RefCounted
 ## `-- <output_dir> --rig-close-only [--rigs a,b]` shoots each flight rig close up on a
 ## worn body, from behind and from the back quarter, so its panel lines,
 ## lit accents, vents and thruster detail can be judged:
-## `rig_close/<rig>_<view>.png`.
+## `rig_close/<rig>_<view>.png`. Wings are shot folded and again spread
+## (`spread_back`, `spread_quarter`), and every tier is shot by default so
+## the Mk1, Mk2 and Mk3 looks can be compared side by side.
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
-	var rigs := ["jetpack_mk1", "jetpack_mk3", "wings_glide", "boots_thruster"]
+	var rigs := ["jetpack_mk1", "jetpack_mk2", "jetpack_mk3", "wings_glide", "wings_glide_mk2", "wings_glide_mk3",
+			"boots_thruster", "boots_thruster_mk2", "boots_thruster_mk3"]
 	var at_arg := args.find("--rigs")
 	if at_arg >= 0 and at_arg + 1 < args.size():
 		rigs = Array(args[at_arg + 1].split(","))
@@ -45,6 +48,17 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			camera.look_at_from_position(views[view], at)
 			await v._settle(3)
 			await v._shot(out_dir.path_join("rig_close/%s_%s.png" % [id, view]))
+		if id.begins_with("wings"):
+			# Spread, as in a glide: the skin opens them while the rig says
+			# it glides (nothing else steps it, physics being off here).
+			p.flight.is_gliding = true
+			await v._settle(40)
+			var wide := {"spread_back": at - fwd * 3.2 + Vector3(0, 0.6, 0),
+					"spread_quarter": at - fwd * 2.4 + side * 1.9 + Vector3(0, 0.9, 0)}
+			for view: String in wide:
+				camera.look_at_from_position(wide[view], at)
+				await v._settle(3)
+				await v._shot(out_dir.path_join("rig_close/%s_%s.png" % [id, view]))
 		p.queue_free()
 		await v._settle(3)
 	raid.queue_free()

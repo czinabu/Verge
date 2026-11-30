@@ -86,7 +86,14 @@ date in the same PR.
   only the stats in the rig's `ItemDB.RIG_STRENGTH` list by
   `RIG_TIER_STEP` (about 15% a tier, a charge a tier for boots): a tier
   improves the rig's strength, never its weakness, and the heat bar stays
-  100. A rig's `ceiling` is measured
+  100. Each tier's strength includes something felt in the air, not only
+  a longer bar (Caleb's ask): the jetpack's climb (`max_rise_speed`,
+  `thrust_accel`), the boots' dash and sideways kick (`air_dash_speed`,
+  `burst_push`), the wings' turn and climbing boost (`glide_turn_rate`,
+  `glide_boost_climb`). Each tier also looks more advanced
+  (`RigModel.tier_look`): a Mk2 darker, a Mk3 near-black lit in its
+  rarity's colour with extra lit detail; the extras stay inside the
+  shapes the fit and rail checks measure. A rig's `ceiling` is measured
   from the world's ground, never a roof (`Actor.ground_level`: the map's
   `ground_height`, else its origin; the home base is its own ground),
   unless the world has that rig count from the floor its wearer last stood
