@@ -27,7 +27,7 @@ const DEBRIS_TALL := 0.35
 
 
 ## One mesh of `marks` draped on the ground. Each mark is a Dictionary:
-## "at" (Vector2), "radius", "color" (Color), and optionally "kind" (PLAIN,
+## "at" (Vector2), "radius", "color" (Color, sRGB like any other), and optionally "kind" (PLAIN,
 ## BURNT, GLAZED), "strength" (0 to 1, how far its middle covers) and
 ## "stretch" (Vector2, x along "turn" radians, for a long drift or a
 ## skid) and "lift" (metres over the ground, `MARK_LIFT` by default: one

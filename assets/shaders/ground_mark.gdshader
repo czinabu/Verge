@@ -46,7 +46,10 @@ void fragment() {
 	vec3 scan = texture(detail_albedo, duv).rgb;
 	float avg = max(dot(textureLod(detail_albedo, vec2(0.5), 12.0).rgb, vec3(0.333)), 0.05);
 	float lum = clamp(dot(scan, vec3(0.333)) / avg, 0.3, 1.8);
-	vec3 col = COLOR.rgb * mix(1.0, lum, detail_strength) * mix(0.8, 1.12, fine);
+	// The mark's colour is given like any Color in Godot, in sRGB.
+	vec3 c = COLOR.rgb;
+	vec3 tint = mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
+	vec3 col = tint * mix(1.0, lum, detail_strength) * mix(0.8, 1.12, fine);
 	// The rim blends into what is under it by darkening less, never by alpha.
 	ALBEDO = col * mix(1.15, 1.0, body);
 	vec3 tn = unpack(texture(detail_normal, duv));

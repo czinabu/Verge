@@ -2646,7 +2646,7 @@ func _dress_scars(art: Node3D) -> void:
 		var at := Vector2(rng.randf_range(-FIELD, FIELD), rng.randf_range(-FIELD, FIELD))
 		if at.length() < CORE_RADIUS or _crack_blocked(at, 4.0):
 			continue
-		var grey := rng.randf_range(0.36, 0.5)
+		var grey := rng.randf_range(0.3, 0.4)
 		marks.append({"at": at, "radius": rng.randf_range(7.0, 18.0), "stretch": Vector2(rng.randf_range(1.6, 2.8), 1.0),
 				"turn": wind.angle() + rng.randf_range(-0.3, 0.3), "color": Color(grey, grey * 0.97, grey * 0.95),
 				"strength": rng.randf_range(0.55, 0.9), "lift": 0.05})
@@ -2656,8 +2656,8 @@ func _dress_scars(art: Node3D) -> void:
 		var at: Vector2 = crater["at"]
 		var radius: float = crater["radius"]
 		# The thrown-out ring, then the burnt bowl over it.
-		marks.append({"at": at, "radius": radius * 1.75, "color": Color(0.33, 0.31, 0.3), "strength": 0.75, "lift": 0.07})
-		marks.append({"at": at, "radius": radius * 1.05, "color": Color(0.055, 0.047, 0.043), "kind": GroundDress.BURNT,
+		marks.append({"at": at, "radius": radius * 1.75, "color": Color(0.36, 0.33, 0.31), "strength": 0.75, "lift": 0.07})
+		marks.append({"at": at, "radius": radius * 1.05, "color": Color(0.2, 0.18, 0.17), "kind": GroundDress.BURNT,
 				"strength": 1.0, "lift": 0.1})
 		# Clods and chunks flung over the lip.
 		for k in int(radius * 1.6):
@@ -2685,7 +2685,7 @@ func _dress_scars(art: Node3D) -> void:
 		# A burn on the ground where the building was hit.
 		if rng.randf() < 0.5:
 			var burn := Vector2(center.x, center.z) + Vector2(rng.randf_range(-1, 1) * reach.x, reach.y + 2.0).rotated(rng.randi() % 4 * PI * 0.5)
-			marks.append({"at": burn, "radius": rng.randf_range(2.5, 5.0), "color": Color(0.07, 0.06, 0.055), "kind": GroundDress.BURNT,
+			marks.append({"at": burn, "radius": rng.randf_range(2.5, 5.0), "color": Color(0.24, 0.21, 0.2), "kind": GroundDress.BURNT,
 					"strength": 0.9, "lift": 0.12})
 	# Scrap round the wrecks, and the oil and burns under them.
 	for wreck: Dictionary in _wrecks:
@@ -2697,7 +2697,7 @@ func _dress_scars(art: Node3D) -> void:
 		var size: Vector3 = wreck["size"]
 		var at := Vector2(base.x, base.z)
 		var reach := maxf(size.x, size.z) * 0.5
-		marks.append({"at": at, "radius": reach + 3.0, "color": Color(0.05, 0.045, 0.045), "kind": GroundDress.GLAZED,
+		marks.append({"at": at, "radius": reach + 3.0, "color": Color(0.19, 0.18, 0.18), "kind": GroundDress.GLAZED,
 				"strength": 0.8, "stretch": Vector2(1.3, 0.8), "turn": float(wreck.get("yaw", 0.0)), "lift": 0.11})
 		for k in int(14 + reach * 3.0):
 			var spot := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(reach * 0.7, reach + 7.0)
@@ -2707,7 +2707,7 @@ func _dress_scars(art: Node3D) -> void:
 		var at := Vector2(rng.randf_range(-FIELD, FIELD), rng.randf_range(-FIELD, FIELD))
 		if _crack_blocked(at, 2.0):
 			continue
-		marks.append({"at": at, "radius": rng.randf_range(1.4, 3.6), "color": Color(0.06, 0.052, 0.048), "kind": GroundDress.BURNT,
+		marks.append({"at": at, "radius": rng.randf_range(1.4, 3.6), "color": Color(0.22, 0.2, 0.19), "kind": GroundDress.BURNT,
 				"strength": rng.randf_range(0.7, 1.0), "lift": 0.12})
 		for k in rng.randi_range(2, 6):
 			var spot := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 5.0)
