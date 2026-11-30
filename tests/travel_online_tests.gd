@@ -33,7 +33,14 @@ static func run(t: Node) -> void:
 		return
 	t.check("dmr_longshot" in me.gear_items and "frame_bulwark" in me.gear_items and not "rifle_scrap" in me.gear_items,
 			"base to hub: you arrive wearing the loadout you left your base with")
+	# A client builds the plaza a step a frame (`PlazaMap._spread`), the
+	# quarters a few steps in: wait for its door rather than read it early.
+	await t._wait_until(func() -> bool: return _door(t, main, "home") != null, 600)
 	var home_door := _door(t, main, "home")
+	t.check(home_door != null, "the plaza builds its quarters door")
+	if home_door == null:
+		await _done(t, main)
+		return
 	var off := me.global_position - home_door.global_position
 	t.check(Vector2(off.x, off.z).length() < float(home_door.get_meta("radius", 2.0)) + 4.0,
 			"and you come out at the quarters door, the way back to your base (%.1f m)" % Vector2(off.x, off.z).length())
