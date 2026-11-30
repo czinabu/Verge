@@ -179,7 +179,11 @@ static func run(t: Node) -> void:
 		for entry: Array in Look.GUN_MODELS:
 			if entry[0] == tag:
 				picks[entry[1]] = true
-				t.check(ResourceLoader.exists(Look.WEAPONS + entry[1]), "a '%s' has a model" % tag)
+				# A hero model may be missing: then the gun wears its pack model.
+				var file: String = entry[1]
+				if Look.HERO_GUNS.has(file):
+					file = Look.HERO_GUNS[file][0]
+				t.check(ResourceLoader.exists(Look.WEAPONS + file), "a '%s' has a model" % tag)
 	t.check(picks.size() == 4, "each gun type has its own model")
 
 	# Melee models, also by tag, standing blade-up with the grip at the hand.
@@ -288,6 +292,11 @@ static func run(t: Node) -> void:
 		gun.item_id = id
 		var model := Look.weapon_model(gun)
 		gun.free()
+		# A hero gun keeps its own look, no kit or tones over it
+		# (`hero_models_tests.gd`).
+		if Look.HERO_GUNS.has(str(model.get_meta("gun_file", ""))):
+			model.free()
+			continue
 		var kit := model.get_node_or_null("Kit")
 		kits = kits and kit != null and kit.get_child_count() > 0
 		var colors := {}
@@ -670,7 +679,10 @@ static func _check_carry(t: Node, tag: String, player: Actor, skin: Node) -> voi
 			tag + "a carried gun runs with the plain run, not the run-and-shoot arms")
 	await t.frames(2)
 	var low: Vector3 = muzzle.call()
-	t.check(low.y < -0.1 and low.z < -0.6, tag + "at a low ready the muzzle points down ahead of the feet (%s)" % low)
+	# Carried across the chest (Caleb's pick): the muzzle down, ahead and
+	# across toward the off hip.
+	t.check(low.y < -0.1 and low.z < -0.4 and low.x < -0.3,
+			tag + "at a low ready the muzzle points down and across toward the off hip (%s)" % low)
 	t.check(skin.arm._support > 0.99, tag + "both hands stay on a carried rifle")
 
 	player.velocity = player.global_basis * Vector3(0, 0, -player.sprint_speed)

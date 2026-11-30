@@ -1963,8 +1963,8 @@ func _test_phone_view() -> void:
 		if child is PanelContainer and child.find_children("*", "HSlider", true, false).size() > 0:
 			sliders += 1
 	check(phone.settings_tab == "view" and sliders == 7, "the View tab has the fields of view, the camera distance, the first-person pullback, the flight camera motion and the crosshair's size and opacity (%d sliders)" % sliders)
-	phone.open_app("news")
-	check(not phone._tabs.visible, "other apps have no tabs")
+	phone.open_app("contacts")
+	check(not phone._tabs.visible, "other apps have no tabs (News has its own: updates and roadmap)")
 	phone.open_app("settings")
 	phone.change_setting("field_of_view", 95.0)
 	check(is_equal_approx(GameSettings.field_of_view, 95.0) and "settings" in events, "settings change from the phone")

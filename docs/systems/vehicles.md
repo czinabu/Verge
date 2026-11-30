@@ -60,8 +60,17 @@ date in the same PR.
   "pontoon" (the first Raider), "manta" (a wide flat wing) and "lancer" (a
   needle nose and two engine nacelles). Caleb picked the Scrapper's and
   the Raider's; the rest are kept for new bikes, which are then only data.
-  Every body is built round the item's own seat, grips and pegs, so any
-  bike's tuning can wear any of its model's bodies; a bike stands on its
+  The Scrapper now wears "enduro", a bought-in model with its own painted,
+  worn materials (`assets/hero/Enduro.glb`, Fab Standard License:
+  committed only while the repository is private; `assets/hero/README.md`,
+  `tools/hero_models`).
+  `Look` leaves its materials alone (the "own_look" meta), its front end
+  ("Fork", cut out of the body by the tool) steers with the front wheel,
+  and since its bars stand higher than the greybox bodies' it hands the
+  vehicle its own grips (the model's "grip_points" meta, applied in
+  `Vehicle.build_visual`, view only). Without the file it wears the
+  scrambler. Every other body is built round the item's own seat, grips
+  and pegs, so any bike's tuning can wear any of its model's bodies; a bike stands on its
   wheels and a hover hangs nothing below its cushion
   (`tests/vehicle_bodies_tests.gd`). About 20 draws a Scrapper, 18 a
   Raider.
