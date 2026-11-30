@@ -64,6 +64,9 @@ var two_hand_follow := 2.0
 ## A two-hander's recovery keeps the follow-through for this share of it
 ## before hauling the weapon back up, so a heavy swing ends in its weight.
 const TWO_HAND_RECOVER_HOLD := 0.35
+## A one-hander keeps its follow-through for this share of the recovery,
+## so a light flows back to the guard instead of snapping to it.
+const ONE_HAND_RECOVER_HOLD := 0.15
 ## A windup keeps drawing back as it goes on, by up to this share of its
 ## reach and turn (`MeleeWeapon.windup_coil`), so it never freezes.
 var windup_coil := 0.18
@@ -76,6 +79,19 @@ var arm_back := Vector3(0.12, -0.3, 0.38)
 var turn_back := Vector2(-0.7, 0.1)
 ## A dash-strike leans the body forward (radians) as it closes in.
 var dash_lean := 0.35
+## The fighting stance is never still (Caleb: the stances looked stiff):
+## at ready the shoulders sway side to side (`stance_sway.x`, radians of
+## turn) and the chest rises and settles with the breath (`.y`), slowly
+## (`stance_sway_hz`), and behind a guard half as much. View only, the same
+## body in both views.
+var stance_sway := Vector2(0.05, 0.02)
+var stance_sway_hz := 0.45
+## How fast (a second) the arm and shoulders settle back into the ready
+## hold once a cut is over (a windup, a guard or a swing follow faster).
+var settle_rate := 9.0
+var _last_cut := Basis.IDENTITY
+var _cut_hold := 0.0
+var guard_sway_share := 0.5
 ## Thrown off balance (`Actor.stagger_left`: a parried swing, a broken
 ## guard, an interrupt): the weapon hand is knocked out wide and back
 ## (`reel_reach`, in the arm's offset frame) and the chest twists away and
@@ -96,7 +112,7 @@ var reel := 0.0
 ## a little (`step_guard`) and a reel steps the trailing foot back
 ## (`step_reel`). Followed on a spring (`step_rate`). View only.
 var step_windup := -0.06
-var step_light := 0.12
+var step_light := 0.16
 var step_heavy := 0.24
 var step_guard := -0.04
 var step_reel := -0.22
@@ -199,9 +215,9 @@ var techniques := {
 			],
 		},
 		"turns": {
-			D_RIGHT: [Vector2(-0.45, 0.05), Vector2(0.45, -0.12)],
-			D_LEFT: [Vector2(0.45, 0.05), Vector2(-0.45, -0.12)],
-			D_OVERHEAD: [Vector2(-0.1, 0.18), Vector2(0.05, -0.3)],
+			D_RIGHT: [Vector2(-0.55, 0.05), Vector2(0.6, -0.16)],
+			D_LEFT: [Vector2(0.55, 0.05), Vector2(-0.6, -0.16)],
+			D_OVERHEAD: [Vector2(-0.1, 0.2), Vector2(0.05, -0.36)],
 			"heavy": [Vector2(-0.35, 0.05), Vector2(0.15, -0.35)],
 		},
 		"guards": {
@@ -866,10 +882,20 @@ func advance(delta: float) -> void:
 	reach_weight = move_toward(reach_weight, 0.0 if wanted == null else 1.0, delta * 9.0)
 	# A swing is over in a few frames, so it is followed much more tightly.
 	var tight := holding and (melee.swing_arc() >= 0.0 or bind_left > 0.0)
-	var follow := 1.0 - exp(-(70.0 if tight else 26.0) * delta)
+	# Back to the ready hold the arm and shoulders settle more slowly, so
+	# the end of a cut flows into the stance rather than snapping to it.
+	var calm := holding and not tight and not melee.is_winding_up() and not melee.is_guard_shown() \
+			and charge_amount(melee) < 0.0 and reel <= 0.0 and not melee.is_kicking()
+	var follow := 1.0 - exp(-(70.0 if tight else (settle_rate if calm else 26.0)) * delta)
 	if wanted != null:
 		reach = wanted if reach_weight < 0.15 else reach.lerp(wanted, follow)
 	turn = turn.lerp(body_turn(melee) if holding else Vector2.ZERO, follow)
+	var cut_now: Variant = _technique_blade(melee) if holding else null
+	if cut_now != null:
+		_last_cut = cut_now
+		_cut_hold = 1.0
+	else:
+		_cut_hold *= exp(-settle_rate * delta) if holding else 0.0
 	held_ready = lerpf(held_ready, ready_amount(melee) if holding else 0.0, follow)
 	elbow_raise = lerpf(elbow_raise, elbow_wanted(melee) if holding else 0.0, follow)
 	var both := holding and both_hands(melee) and not melee.showing_back_strike()
@@ -1557,7 +1583,22 @@ func body_turn(melee: MeleeWeapon) -> Vector2:
 		turned = turned.lerp(reel_turn, ease(reel, -1.8))
 	if melee._dashing and melee.is_lunging():
 		turned.y -= dash_lean
-	return turned
+	return turned + stance_breath(melee)
+
+
+## The fighting stance's slow sway and breath (`stance_sway`), full at
+## ready, less behind a guard, none through a swing, a windup, a charge or
+## a reel.
+func stance_breath(melee: MeleeWeapon) -> Vector2:
+	if reel > 0.0 or melee.is_kicking() or melee.swing_arc() >= 0.0 or melee.is_winding_up() \
+			or melee.is_charging() or _follow_left > 0.0:
+		return Vector2.ZERO
+	var share := 1.0 - recover_left(melee)
+	if melee.is_guard_shown():
+		share *= guard_sway_share
+	# Each body breathes on its own beat.
+	var phase := _heave_time * TAU * stance_sway_hz + float(actor.get_instance_id() % 97) * 0.37
+	return Vector2(sin(phase) * stance_sway.x, sin(phase * 2.0 + 0.7) * stance_sway.y) * share
 
 
 func _body_turn(melee: MeleeWeapon) -> Vector2:
@@ -1722,6 +1763,17 @@ func keyed_reach(melee: MeleeWeapon, dir: int, done: float) -> Vector3:
 ## back strike its own). Both views turn the weapon hand by it
 ## (`WeaponArm._blade_turn`).
 func technique_blade(melee: MeleeWeapon) -> Variant:
+	var raw: Variant = _technique_blade(melee)
+	if raw != null or _cut_hold <= 0.01 or melee == null or actor.is_dead:
+		return raw
+	# Back at ready the blade settles from where the cut left it into the
+	# hold, rather than snapping round in the fist (`settle_rate`).
+	var hold := ready_hold(melee)
+	var rest := Basis(Quaternion(Vector3.UP, (hold[1] as Vector3).normalized())) if not hold.is_empty() else Basis.IDENTITY
+	return _blend(rest, _last_cut, _cut_hold)
+
+
+func _technique_blade(melee: MeleeWeapon) -> Variant:
 	if melee == null or actor.is_dead or melee.showing_back_strike() or melee.is_kicking() or rolling():
 		return null
 	if melee._slamming:
@@ -1828,7 +1880,7 @@ static func recover_left(melee: MeleeWeapon) -> float:
 	# flows straight into its windup, rather than going back to the guard.
 	if melee._queued:
 		return 1.0
-	var hold := TWO_HAND_RECOVER_HOLD if melee.is_two_handed() else 0.0
+	var hold := TWO_HAND_RECOVER_HOLD if melee.is_two_handed() else ONE_HAND_RECOVER_HOLD
 	return 1.0 - smoothstep(hold, 1.0, done)
 
 
