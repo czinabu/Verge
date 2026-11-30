@@ -5590,6 +5590,12 @@ func hold_impact(time: float) -> void:
 
 
 func _on_damaged(_info: DamageInfo) -> void:
+	# Seen from inside (first person, `worn_view`) your own arms and knees
+	# are right under the eyes: flashed white they read as jagged white and
+	# black shards across the view (playtest round 2, a crash in the saddle).
+	# The HUD already tells you you were hit.
+	if worn_view:
+		return
 	_flash_left = 0.07
 	_set_flash(0.8)
 

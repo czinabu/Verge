@@ -289,3 +289,8 @@ date in the same PR.
   eye and graphics card time with `visual_check.tscn -- <dir>
   --graphics-presets-only [world ...]`. The "Linux Client" export preset
   is the playtest build for Linux, built beside the Windows one.
+- In first person (`ActorSkin.worn_view`) your own body never takes the
+  white hit flash (`ActorSkin._on_damaged`): the arms and knees under the
+  eyes flashed into white and black shards across the view in a crash
+  (playtest round 2). The HUD shows the hit. Sparks and crash debris keep
+  clear of the eyes too (`Fx._past_eyes`, `docs/systems/vehicles.md`).
