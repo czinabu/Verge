@@ -9,7 +9,9 @@ extends RefCounted
 ## is cold. Both ways must give the same decoration (`*_pieces`, the nodes
 ## under its `Dressing`). Add `--prepared` to work out each world's ground ahead first
 ## (`WorldDef.prepare_map`), as a trip through a gate does. Writes
-## `arrival.json` to the output folder.
+## `arrival.json` to the output folder, and, with a display (not
+## `--headless`), one picture of each world as it stands after the second
+## pass, `arrival_<world>.png`, from its first player spawn.
 
 
 static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
@@ -45,6 +47,8 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 					times["spread_worst_frame"] = worst
 					times["spread_frames"] = frames
 					times["spread_dressed_ms"] = (Time.get_ticks_usec() - dressing) / 1000.0
+				if spread and pass_index == 1:
+					await _picture(vc, raid, out_dir.path_join("arrival_%s.png" % world.id))
 				raid.queue_free()
 				await vc._settle(3)
 			Look.spread_dressing = false
@@ -53,3 +57,26 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	var file := FileAccess.open(out_dir.path_join("arrival.json"), FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(out, "\t"))
+
+
+## One picture of the world just stood up, from its first player spawn. Needs
+## a display: a headless run draws nothing, so it says so and goes on.
+static func _picture(vc: Node, raid: Raid, path: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		print("arrival: no display, no picture of ", raid.world.id)
+		return
+	var spawns := raid._map_nodes("spawn_player")
+	var from := Vector3(0, 1.7, 0)
+	if not spawns.is_empty():
+		from = spawns[0].global_position + Vector3(0, 1.7, 0)
+	var cam := Camera3D.new()
+	cam.fov = 70.0
+	cam.far = 1500.0
+	raid.add_child(cam)
+	cam.current = true
+	var aim := Vector3(0, from.y, 0)
+	if aim.distance_to(from) < 1.0:
+		aim = from + Vector3(0, 0, -10)
+	cam.look_at_from_position(from, aim)
+	await vc._settle(5)
+	await vc._shot(path)

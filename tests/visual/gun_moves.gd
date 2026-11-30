@@ -65,7 +65,9 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 				gun._aiming = step[4]
 				# The camera keeps pace from three-quarters ahead and to the gun side.
 				var at := p.global_position + Vector3(0, 1.3, 0)
-				cam.global_position = at + p.global_basis * Vector3(1.1, 0.2, -1.5)
+				# Never from inside a wall (the swept ball the player's camera uses).
+				cam.global_position = PlayerController.clear_spot(p.get_world_3d().direct_space_state, at,
+						at + p.global_basis * Vector3(1.1, 0.2, -1.5))
 				cam.look_at(at)
 				await v.get_tree().process_frame
 				var dt := v.get_process_delta_time()

@@ -120,7 +120,9 @@ date in the same PR.
   since the ride pose exists only inside the skeleton's update), so a new
   vehicle's `seat_offset` keeps the actor's eyes (aim, head hitbox) near that
   head, and anything the rider looks through is see-through glass
-  (`Vehicle._clear_glass`, a material override `Look` leaves alone). A new
+  (the model's `glass`, a material override `Look` leaves alone: a faint
+  tint, a soft sheen and only the near face drawn, so it stays clear from
+  the seat; playtest round 2 found the rover's murky). A new
   vehicle type sets those anchor points for its model. Check by eye:
   `visual_check.tscn -- <dir> --ride-only` (`RIDE_VEHICLE=<item id>` for
   another vehicle). Every vehicle is that one class, picked by data: the
@@ -217,8 +219,38 @@ date in the same PR.
   sparks (`Fx.sparks`: one shared mesh, no lights) on the side the blow
   came from, and counts it (`crash_count`, `crash_strength`, `crash_dir`),
   which the rider's `PlayerController._feel_ride_crash` turns into a jolt
-  of the view (`ride_crash_kick_deg` to `ride_crash_kick_max_deg`), never
-  the aim (`tests/crash_feel_tests.gd`).
+  of the view (`ride_crash_kick_deg` to `ride_crash_kick_max_deg`, then a
+  rattle dying over `ride_crash_rattle_time`), never the aim
+  (`tests/crash_feel_tests.gd`), and the riding pose into a lurch of the
+  back the way it threw them (`ActorSkin.crash_lurch`,
+  `Locomotion.ride_lurch`). A smash (`crash_strength` past 0.3) also throws
+  chunks of the machine and a soft dust cloud (`Fx.debris`, `Fx.dust`:
+  round billboard puffs that grow, drift up and fade; the flat `Fx.puff`
+  wedge read as a placeholder in third person, playtest round 5), the dust
+  left out when the camera is within 3.5 m so it never fogs the first-person
+  view. No spark or
+  chunk flies within `Fx.NEAR_EYES` of the camera (`Fx._past_eyes`):
+  against the eyes one filled the first-person view as a black and white
+  shard (playtest round 2). A hard landing is a crash too: a fall faster
+  than `land_crash_from` m/s sets `_land_jolt`, felt the same way and
+  hurting those aboard as a jolt of the fall past it. The crash camera
+  `visual_check.tscn -- <dir> --crash-only` (`CRASH_VEHICLE=<id>`) drives
+  one into a wall with the real controls and shoots it frame by frame.
+- A smash crumples: a wall or a vehicle hit springs it back with
+  `bump_bounce` up to `bump_soft_speed` m/s, falling to `bump_bounce_hard`
+  at `bump_hard_speed` (`_bounce`; the playtest's 32 m/s bike came off a
+  wall at 9.6 m/s, now about 2.5). A crash jolting a bike or hoverbike by
+  `throw_off_from` m/s or more (about 25 m/s head on) throws everyone
+  aboard off over the front and knocks them down (`throws_off`,
+  `_throw_off`, signal `thrown_off`; Caleb's call: a rover's or a mech's
+  crew stay inside). Only the authority throws, and only when the crash
+  could hurt them (`Combat.deal` let it), so a race or a safe zone throws
+  nobody; getting off travels in the ride state like any other
+  (`tests/crash_throw_tests.gd`). The thrown rider's own camera pulls back
+  into a wide follow view behind and above the body along the machine's
+  heading while they are knocked down (`PlayerController.thrown_view_back`,
+  `thrown_view_up`, `_thrown_view`), easing in and out, so third person is
+  never cramped over the body or under the bike's frame (playtest round 5).
 - Crashes hurt (Caleb's pick after the collisions), through `Combat.deal`
   like any hit, so a world's rules refuse it (a race world has no
   weapons, a safe zone none), and only out in a world (`Raid.of`), never

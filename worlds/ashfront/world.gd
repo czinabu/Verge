@@ -133,12 +133,25 @@ const ARMIES := {
 ## one more hunter on a person, and a fireteam that loses a third of itself
 ## breaks off. "exo" and "heavy" scale the zone's chances; "special" is the
 ## army's own kind, rolled among its riflemen at "special_chance" by zone.
+## "melee" is how its blades fight (`BotBrain.STYLE_KEYS`, times the kind's
+## `MELEE_KIND_STYLE`): the Legion's drilled blades guard and parry more and
+## swing heavies less, the Tide's swing heavies and feint more and guard less.
 const DOCTRINE := {
 	"legion": {"range": 30.0, "reach": 55.0, "sight": 48.0, "exo": 1.35, "heavy": 0.6,
-			"special": "marksman", "special_chance": [0.12, 0.16, 0.2]},
+			"special": "marksman", "special_chance": [0.12, 0.16, 0.2],
+			"melee": {"guard": 1.3, "parry": 1.4, "heavy": 0.8, "feint": 0.8}},
 	"tide": {"range": 10.0, "reach": 30.0, "sight": 38.0, "exo": 0.65, "heavy": 1.35,
 			"special": "runner", "special_chance": [0.15, 0.2, 0.25],
-			"flankers": 2, "hunters": 1, "breaks_at": 0.33},
+			"flankers": 2, "hunters": 1, "breaks_at": 0.33,
+			"melee": {"guard": 0.85, "parry": 0.8, "heavy": 1.3, "feint": 1.3, "kick": 1.2}},
+}
+## How each blade kind fights, on top of its army's "melee": a heavy (the
+## parry-practice enemy) leans on held heavies and blocks rather than parries;
+## a runner feints and dodges and seldom winds up a heavy. A bot without a
+## row (a soldier fighting a duel with a blade) takes its army's alone.
+const MELEE_KIND_STYLE := {
+	"heavy": {"heavy": 1.8, "guard": 0.75, "parry": 0.5, "kick": 1.3, "dodge": 0.4},
+	"runner": {"heavy": 0.5, "feint": 1.8, "dodge": 2.0, "parry": 1.2},
 }
 ## The Legion marksman: a rifleman with a long, slow, hard-hitting rifle who
 ## keeps back, sees far and fires single aimed rounds. Plain soldier health:
@@ -247,6 +260,31 @@ const CONTRACTS := {
 			"kind": "weekly", "scrip": 900, "items": ["upgrade_data"]},
 }
 
+## The jobs an army's recruiter hands a contractor (DESIGN.md "Army
+## contracts", `WorldDef.army_jobs`): hunting the other army, its heavies,
+## exos and walkers, the warlord, or bringing in what the war runs on.
+## Paid into what the contractor carries when done. The officer and the
+## walker wait for Trusted with the army, the warlord for Veteran
+## (`ArmyStanding.RANKS`), and they earn more standing.
+const ARMY_JOBS: Array[Dictionary] = [
+	{"id": "army_cull", "title": "Kill {n} of {rival}'s soldiers", "stat": "kills:{rival}", "goal": 6,
+			"scrip": 220},
+	{"id": "army_heavies", "title": "Bring down {n} of {rival}'s heavies", "stat": "kind:{rival}:heavy",
+			"goal": 2, "scrip": 280},
+	{"id": "army_exos", "title": "Kill {n} of {rival}'s exo troopers", "stat": "kind:{rival}:exo", "goal": 2,
+			"scrip": 280},
+	{"id": "army_walker", "title": "Destroy one of {rival}'s Kiln Walkers", "stat": "kind:{rival}:walker",
+			"goal": 1, "scrip": 400, "items": ["upgrade_data"], "rank": 1, "standing": 2},
+	{"id": "army_officer", "title": "Hunt down an officer of {rival}", "stat": "officer", "goal": 1,
+			"scrip": 380, "items": ["upgrade_data"], "officer": true, "rank": 1, "standing": 2},
+	{"id": "army_warlord", "title": "Take down a warlord", "stat": "warlords", "goal": 1, "scrip": 450,
+			"items": ["upgrade_data"], "rank": 2, "standing": 3},
+	{"id": "army_cells", "title": "Hand in {n} Power Cells", "stat": "hand:power_cell", "goal": 2,
+			"scrip": 340},
+	{"id": "army_boards", "title": "Hand in {n} Circuit Boards", "stat": "hand:circuit_board", "goal": 3,
+			"scrip": 300},
+]
+
 ## Rival raiders' kits, a pick from each list. Base-level gear only (no Mk2
 ## rigs or helmets: those are crafted), so killing one pays like a player
 ## who came in geared, not like a warlord.
@@ -328,6 +366,10 @@ func _init() -> void:
 	bots_contest_sites = true
 	# Each army remembers who has been killing its soldiers, for one life.
 	grudge_factions.assign(["legion", "tide"])
+	# A player can sign on with either army for a life (DESIGN.md "Army
+	# contracts"), at its recruiter in any gate outpost.
+	contract_armies.assign(["legion", "tide"])
+	army_paints = {"legion": "paint_legion", "tide": "paint_tide"}
 	# Battles follow the ground (DESIGN.md "The enemy AI pass", step 4).
 	ground_styles = GROUND_STYLES
 	line_share = 0.2
@@ -392,6 +434,10 @@ func faction_color(faction: String) -> Color:
 
 func contract_jobs() -> Dictionary:
 	return CONTRACTS
+
+
+func army_jobs() -> Array[Dictionary]:
+	return ARMY_JOBS
 
 
 func create_map() -> Node3D:
@@ -677,6 +723,9 @@ func _take_doctrine(bot: Actor, doctrine: Dictionary, kind: String) -> void:
 		for key in ["flankers", "hunters", "breaks_at"]:
 			if doctrine.has(key):
 				bot.set_meta(key, doctrine[key])
+	var style := BotBrain.melee_style_of(doctrine.get("melee", {}), MELEE_KIND_STYLE.get(kind, {}))
+	if not style.is_empty():
+		bot.set_meta("melee_style", style)
 
 
 ## Dresses `actor` as one of an army's riflemen, the way `equip_bot` does,
@@ -755,7 +804,7 @@ func make_warlord(bot: Actor) -> void:
 		bot.set_meta("look", "warlord")
 	# A warlord fights for itself, not by its army's doctrine, and an army's
 	# own kind keeps only its weapon's sort (`DOCTRINE`, `_take_doctrine`).
-	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "breaks_at", "dash"]:
+	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "breaks_at", "dash", "melee_style"]:
 		bot.remove_meta(key)
 	if str(bot.get_meta("kind", "")) in ["marksman", "runner"]:
 		bot.walk_speed = 4.5

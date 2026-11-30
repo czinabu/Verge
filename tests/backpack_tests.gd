@@ -2,11 +2,12 @@ extends RefCounted
 ## Checks for bigger backpacks (Caleb's call: four sizes, 12/16/20/24, each
 ## bigger one weighing a little more, bought from the Outfitter): the
 ## items, `Loadout.wear_pack`, what is at stake, the shop, the gear room's
-## hooks and the model worn on the back.
+## hooks and the storage rig worn for it on the body.
 
 const Economy := preload("res://core/economy/economy.gd")
 const BaseLayout := preload("res://core/base/base_layout.gd")
 const SkinScript := preload("res://core/visual/actor_skin.gd")
+const PackModel := preload("res://core/visual/pack_model.gd")
 const KIT: Array[String] = ["rifle_scrap", "blade_scrap", "pistol_service", "jetpack_mk1", "plate_light"]
 const PACKS: Array[String] = ["pack_rucksack", "pack_hauler", "pack_mule"]
 
@@ -85,20 +86,50 @@ static func _worn(t: Node) -> void:
 
 
 static func _model(t: Node) -> void:
-	print("Backpacks: the model on the back")
-	var heights: Array[float] = []
-	var depths: Array[float] = []
+	print("Backpacks: worn as a storage rig on the body, each tier adding a piece")
+	var style: Dictionary = SkinScript.FRAME_STYLES["trooper"]
+	var kinds: Array = []
 	for size in [1, 2, 3]:
-		var model := SkinScript.build_backpack(size, Color(0.33, 0.31, 0.24))
-		var box := AABB()
-		var first := true
-		for node in model.find_children("*", "MeshInstance3D", true, false):
-			var part := node as MeshInstance3D
-			var piece := part.transform * AABB(Vector3(-0.5, -0.5, -0.5), Vector3.ONE)
-			box = piece if first else box.merge(piece)
-			first = false
-		heights.append(box.size.y)
-		depths.append(box.position.z)
-		model.free()
-	t.check(heights[0] < heights[1] and heights[1] < heights[2], "each size stands taller on the back: %s" % str(heights))
-	t.check(depths.all(func(z: float) -> bool: return z > -0.05), "and all of it sits behind the back (+Z), none in the body")
+		var lay := PackModel.layout(size)
+		kinds.append(lay.keys().filter(func(k: String) -> bool: return int(lay[k]) > 0))
+	t.check(kinds[0].has("belt") and kinds[0].has("thigh") and not kinds[0].has("chest") and not kinds[0].has("lumbar"),
+			"the rucksack is belt pouches and a thigh rig: %s" % str(kinds[0]))
+	t.check(kinds[1].has("chest") and not kinds[1].has("lumbar"), "the hauler adds a chest rig: %s" % str(kinds[1]))
+	t.check(kinds[2].has("wings") and kinds[2].has("lumbar"), "the mule adds side pouches and a lumbar pack: %s" % str(kinds[2]))
+	t.check(not PackModel.has_chest(1) and PackModel.has_chest(2) and PackModel.has_chest(3)
+			and not PackModel.has_lumbar(2) and PackModel.has_lumbar(3), "and the frame's own mag row gives way to the chest rig")
+	# Nothing reaches up the back where a flight rig sits: the lumbar pack
+	# stays low, under the rig's harness, on every build and frame.
+	for build in ["m", "f"]:
+		var chest_y := PackModel.ArmorModel.BodyFit.bone(build, "Chest").y - PackModel.ArmorModel.BodyFit.bone(build, "Hips").y
+		for weight in ["", "light", "medium", "heavy"]:
+			var pieces := PackModel.build(3, weight, style, build)
+			t.check(pieces.has("hips") and pieces.has("chest") and pieces.has("thigh") and pieces.has("lumbar"),
+					"%s %s: the mule's rig has all four pieces" % [build, weight if weight != "" else "no frame"])
+			var top := _box(pieces["lumbar"]).end.y
+			t.check(top < chest_y, "%s %s: the lumbar pack tops out %.2f m over the hips, under the chest (%.2f)"
+					% [build, weight if weight != "" else "no frame", top, chest_y])
+			var lumbar := _box(pieces["lumbar"])
+			t.check(lumbar.position.z > PackModel.ArmorModel.BodyFit.axis_z() - PackModel.ArmorModel.BodyFit.bone(build, "Hips").z,
+					"%s %s: and sits behind the hips (+Z)" % [build, weight if weight != "" else "no frame"])
+			for piece: Node in pieces.values():
+				piece.free()
+	# Over a frame, everything stands further out than with none.
+	var bare := _box(PackModel.build(2, "", style)["chest"])
+	var heavy := _box(PackModel.build(2, "heavy", style)["chest"])
+	t.check(heavy.position.z < bare.position.z, "a chest rig over a heavy cuirass stands further out than over the suit")
+	var shown := PackModel.display(3, style)
+	t.check(shown.get_child_count() == 4, "the gear room shows the whole rig as worn: %d pieces" % shown.get_child_count())
+	shown.free()
+
+
+## The box round every mesh under `root`, in its frame.
+static func _box(root: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		var piece := part.transform * part.get_aabb()
+		box = piece if first else box.merge(piece)
+		first = false
+	return box

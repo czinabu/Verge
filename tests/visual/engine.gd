@@ -32,7 +32,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			a.global_position = at.call(spots[i])
 			var look: Vector3 = at.call(face) - a.global_position
 			a.rotation.y = atan2(-look.x, -look.z)
-	var guards: Array = raid._guards.map(func(g: Dictionary) -> Variant: return g.bot)
+	var guards: Array = raid._guards.map(func(g: Dictionary) -> Variant: return g.bot).filter(
+			func(b: Variant) -> bool: return b != null and is_instance_valid(b))
 	var cam := Camera3D.new()
 	cam.fov = 64.0
 	cam.far = 1500.0
