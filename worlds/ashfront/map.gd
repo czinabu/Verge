@@ -2693,6 +2693,10 @@ func _dress_scars(art: Node3D) -> void:
 			var d := radius * rng.randf_range(0.95, 1.7)
 			var spot := at + Vector2.from_angle(a) * d
 			pieces.append([["chunk", "chunk", "slab", "rod"][rng.randi() % 4], _debris_at(spot, rng, rng.randf_range(0.25, 0.6))])
+		# A heap thrown up on the lip.
+		if rng.randf() < 0.6:
+			var lip := at + Vector2.from_angle(rng.randf() * TAU) * radius * rng.randf_range(1.0, 1.3)
+			pieces.append(["pile", _pile_at(lip, rng, clampf(radius * 0.45, 1.6, 3.6))])
 	# Rubble spilled round every building, deepest at the walls.
 	for building: Dictionary in _buildings:
 		if not await Look.breathe(art):
@@ -2710,6 +2714,17 @@ func _dress_scars(art: Node3D) -> void:
 			if _road_distance(spot) < ROAD_CLEAR * 0.5:
 				continue
 			pieces.append([["chunk", "slab", "slab", "brick", "brick", "rod"][rng.randi() % 6], _debris_at(spot, rng, rng.randf_range(0.3, 0.9))])
+		# Heaps of what came down, against the walls.
+		for k in rng.randi_range(2, 4):
+			var side := rng.randi() % 4
+			var along := rng.randf_range(-0.8, 0.8)
+			var out := rng.randf_range(0.6, 1.8)
+			var offset := Vector2(along * reach.x, (reach.y + out) * (1.0 if side == 0 else -1.0)) if side < 2 \
+					else Vector2((reach.x + out) * (1.0 if side == 2 else -1.0), along * reach.y)
+			var spot := Vector2(center.x, center.z) + offset
+			if _road_distance(spot) < ROAD_CLEAR * 0.5:
+				continue
+			pieces.append(["pile", _pile_at(spot, rng, rng.randf_range(2.0, 4.2))])
 		# A burn on the ground where the building was hit.
 		if rng.randf() < 0.5:
 			var burn := Vector2(center.x, center.z) + Vector2(rng.randf_range(-1, 1) * reach.x, reach.y + 2.0).rotated(rng.randi() % 4 * PI * 0.5)
@@ -2748,7 +2763,9 @@ func _dress_scars(art: Node3D) -> void:
 	var looks := {
 		"chunk": COVER_CONCRETE, "slab": COVER_CONCRETE,
 		"brick": Look.surface("brick", {"tint": Color(0.9, 0.7, 0.6), "grime": 0.8, "scale": 1.2}),
-		"plate": HULL_RUST, "rod": HULL,
+		"plate": HULL_RUST, "rod": HULL, "pile": COVER_CONCRETE,
+		# The scanned pieces' own colours, dulled by the ash.
+		"scan_tint": Color(0.78, 0.74, 0.72),
 	}
 	art.add_child(GroundDress.debris(pieces, looks))
 
@@ -2760,6 +2777,13 @@ func _debris_at(spot: Vector2, rng: RandomNumberGenerator, size: float) -> Trans
 	var flat := minf(size, GroundDress.DEBRIS_TALL / 0.45)
 	var basis := tip.scaled_local(Vector3(size, flat, size))
 	return Transform3D(basis, terrain.on_ground(spot.x, spot.y) - Vector3(0, 0.06 * size, 0))
+
+
+## A heap of rubble at `spot`, `size` across, turned any way and sunk a
+## little; `GroundDress` keeps it under a step.
+func _pile_at(spot: Vector2, rng: RandomNumberGenerator, size: float) -> Transform3D:
+	var tip := Basis.from_euler(Vector3(rng.randf_range(-0.06, 0.06), rng.randf() * TAU, rng.randf_range(-0.06, 0.06)))
+	return Transform3D(tip.scaled_local(Vector3.ONE * size), terrain.on_ground(spot.x, spot.y) - Vector3(0, 0.03 * size, 0))
 
 
 ## Cracks of molten metal running in from the field to the core's rim, so

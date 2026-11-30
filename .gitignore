@@ -16,3 +16,11 @@ Thumbs.db
 # (see assets/sounds/README.md).
 assets/sounds/*.ogg
 assets/sounds/*.ogg.import
+# Free Megascans (Fab Standard License: may ship inside the game, may not be
+# handed out as loose files), converted by tools/megascans: kept out of this
+# public repository (see assets/props/debris/README.md).
+assets/props/debris/*.glb
+assets/props/debris/*.glb.import
+assets/props/debris/*.jpg
+assets/props/debris/*.jpg.import
+assets/props/rocks/cliff_*

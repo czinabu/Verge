@@ -107,8 +107,11 @@ date in the same PR.
   and all), or it stands over the map's edge; `smooth` blurs it for a
   ground of short, sharp features (dunes, terraces). Check by eye with
   `planet_check.tscn -- <dir> [type ids]`.
-  Rocks a type scatters (`boulder`, `slab`, `outcrop`) are CC0 scans
-  where `PlanetProps.SCANS` names one (`assets/props/rocks/`, made with
+  Rocks a type scatters (`boulder`, `slab`, `outcrop`) are scans
+  where `PlanetProps.SCANS` names one (CC0 from Poly Haven, and the
+  outcrops' `cliff_*` free Megascans kept out of the public repository,
+  `PlanetProps._scan_of` falling back to the kind's other scans;
+  `assets/props/rocks/`, made with
   `tools/rocks/ph_to_glb.py` and thinned with `tools/rocks/rock_lods.gd`
   to a metre across, standing on y = 0, at most about 5,000 triangles),
   and the made rock where it is missing. A scan wears the ground's own
@@ -136,8 +139,15 @@ date in the same PR.
   only): marks draped over open ground (burnt earth, ash drifts, oil,
   frost glaze; `marks`, one opaque mesh for all of a map's marks, its
   torn rims cut by noise rather than faded, so nothing sorts) and fields
-  of small debris (`debris`, one MultiMesh a kind, never taller than
-  `DEBRIS_TALL`, so it is walked over). Both carry "walk_through". A mark
+  of small debris (`debris`, never taller than `DEBRIS_TALL`, so it is
+  walked over: a piece scaled taller is squashed). Debris kinds are
+  "chunk", "slab", "plate", "rod", "brick" and "pile" (a low heap); a
+  kind wears the free Megascans `GroundDress.SCANS` names
+  (`tools/megascans`, in their own maps tinted by the looks'
+  "scan_tint"), which are not in the public repository
+  (`assets/props/debris/README.md`), and its made piece where they are
+  missing. A field is one MultiMesh a kind, scan and `DEBRIS_CELL`
+  square, drawn only within `DEBRIS_REACH`. Both carry "walk_through". A mark
   laid over another lies a little higher ("lift"), or the two flicker.
   A map builds them in its decoration from its own RNG.
 - Collision: nothing you can see standing in a world is a ghost you walk

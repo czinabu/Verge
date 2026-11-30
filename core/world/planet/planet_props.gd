@@ -26,8 +26,9 @@ const SCANS := {
 	"boulder": ["moon_rock_02", "moon_rock_03", "moon_rock_06", "rock_07"],
 	"slab": ["rock_09", "moon_rock_04", "moon_rock_01", "moon_rock_07"],
 	# Great broken faces of rock standing out of a slope (a type asks for
-	# them with "min_slope", so they stand where the ground already breaks).
-	"outcrop": ["rock_face_01", "rock_face_02", "rock_face_01", "rock_face_02"],
+	# them with "min_slope", so they stand where the ground already breaks):
+	# the cliffs are free Megascans (`tools/megascans`).
+	"outcrop": ["cliff_sharp", "rock_face_01", "cliff_quarry", "rock_face_02"],
 }
 
 static var _meshes := {}
@@ -101,8 +102,8 @@ static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half:
 			var node := MultiMeshInstance3D.new()
 			node.name = "%s_%d" % [kind, v]
 			node.multimesh = mm
-			if _scanned(kind, v):
-				node.material_override = Planet.scan_material(type, SCANS[kind][v])
+			if _scan_of(kind, v) != "":
+				node.material_override = Planet.scan_material(type, _scan_of(kind, v))
 			elif kind in ["boulder", "slab", "spire", "outcrop"]:
 				node.material_override = Planet.ground_material(type)
 			# Small things fade out first; landmarks stay.
@@ -126,8 +127,8 @@ static func mesh(kind: String, variant: int, type: PlanetType) -> Mesh:
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 1.0
 	var made: Mesh
-	if _scanned(kind, variant):
-		made = _scan_mesh(SCANS[kind][variant])
+	if _scan_of(kind, variant) != "":
+		made = _scan_mesh(_scan_of(kind, variant))
 		if made != null:
 			_meshes[key] = made
 			return made
@@ -145,9 +146,17 @@ static func mesh(kind: String, variant: int, type: PlanetType) -> Mesh:
 
 ## Whether a kind's variant is a scanned rock whose files are there (a fresh
 ## checkout before Godot's import has none, and falls back to the made one).
-static func _scanned(kind: String, variant: int) -> bool:
-	return SCANS.has(kind) and variant < SCANS[kind].size() \
-			and ResourceLoader.exists(ROCKS + String(SCANS[kind][variant]) + ".glb")
+## The scan a kind's variant wears: its own, or where that one is missing
+## (the Megascans cliffs are not in the public repository, see
+## `assets/props/debris/README.md`) the next of the kind's that is there;
+## "" for the made rock.
+static func _scan_of(kind: String, variant: int) -> String:
+	var list: Array = SCANS.get(kind, [])
+	for k in list.size():
+		var rock: String = list[(variant + k) % list.size()]
+		if ResourceLoader.exists(ROCKS + rock + ".glb"):
+			return rock
+	return ""
 
 
 ## A scanned rock's mesh, from its GLB (loaded, never preloaded).

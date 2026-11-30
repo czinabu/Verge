@@ -78,8 +78,8 @@ func _planet(type: PlanetType) -> void:
 			var kind := "boulder" if v < 2 else "slab"
 			var rock := MeshInstance3D.new()
 			rock.mesh = PlanetProps.mesh(kind, v, type)
-			if PlanetProps._scanned(kind, v):
-				rock.material_override = Planet.scan_material(type, PlanetProps.SCANS[kind][v])
+			if PlanetProps._scan_of(kind, v) != "":
+				rock.material_override = Planet.scan_material(type, PlanetProps._scan_of(kind, v))
 			var at := spot + fwd * (6.0 + v * 2.5) + side * (v - 1.5) * 2.6
 			at.y = terrain.height_at(at.x, at.z) - 0.2
 			rock.transform = Transform3D(Basis(Vector3.UP, v * 1.3).scaled(Vector3.ONE * (2.4 - v * 0.2)), at)
