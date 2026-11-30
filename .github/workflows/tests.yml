@@ -11,10 +11,10 @@ name: Tests
 # it only covers the offline tier, and says so.
 #
 # Where the jobs run: GitHub's hosted Ubuntu runners, unless the repository
-# variable CI_RUNS_ON is set. It holds a runs-on value as JSON, for example
-# ["self-hosted","windows","verge-pc"] for the runner on Caleb's PC (used
-# while the hosted minutes are spent). That runner takes one job at a time,
-# so every job of every PR queues there. Delete the variable to go back.
+# variable CI_RUNS_ON is set (to anything): then the self-hosted runner
+# labelled verge-pc on Caleb's PC, used while the hosted minutes are spent.
+# That runner takes one job at a time, so every job of every PR queues
+# there. Delete the variable to go back.
 # Steps run in pwsh, which both kinds of runner have.
 
 on:
@@ -45,7 +45,7 @@ jobs:
     name: Offline tests
     # Some other label added: nothing changed, so nothing to run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     # The tier takes about thirteen minutes on a hosted runner now (it was
     # nine), and slow runners were cut off at fifteen with every test
     # passing so far, which turned main red.
@@ -63,7 +63,7 @@ jobs:
       && (github.event_name != 'pull_request'
       || !github.event.pull_request.draft
       || contains(github.event.pull_request.labels.*.name, 'full-ci'))
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -79,7 +79,7 @@ jobs:
     name: Tests passed
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') }}
     needs: [offline, net]
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     steps:
       - name: Check results
         env:
