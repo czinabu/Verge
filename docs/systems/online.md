@@ -76,7 +76,11 @@ date in the same PR.
   smooth them either. Keep `Actor` movement
   deterministic from its `ActorCommand` so prediction keeps matching.
 - Lag compensation: each input also carries the server tick the client's view
-  had reached, and the server keeps half a second of past positions. Attacks
+  had reached, and the server keeps half a second of past positions. The
+  player aimed at the frame drawn before that tick's step, so the server
+  tests targets one tick earlier (`NetSession._seen_positions`); a tick off
+  puts a running body some 10 cm from where it was drawn, which a person's
+  hit zones (`HitBody`) notice. Attacks
   judge targets at `Combat.positions_seen_by(attacker)` (shots via
   `Combat.trace`), never by reading other actors' `global_position` directly,
   so a lagging player hits what was on their screen. A vehicle the local

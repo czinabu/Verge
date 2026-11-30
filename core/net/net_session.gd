@@ -2256,11 +2256,15 @@ func _server_early_tick() -> void:
 
 
 ## `Combat.rewind` on a server: where everyone else was on `attacker`'s screen
-## when their current input was made.
+## when their current input was made. An input carries the view tick its
+## step moved the others to, but the player aimed at the frame drawn before
+## that step: the tick before. (Off by that one tick, a strafing body was
+## tested 10 cm or so from where it was drawn, which hit zones the width of
+## a person's trunk notice.)
 func _seen_positions(attacker: Actor) -> Dictionary:
 	if not _seen_tick.has(attacker):
 		return {}
-	var tick := maxi(int(_seen_tick[attacker]), _tick - MAX_REWIND_TICKS)
+	var tick := maxi(int(_seen_tick[attacker]) - 1, _tick - MAX_REWIND_TICKS)
 	if tick >= _tick:
 		return {}
 	return _past.get(tick, {})
