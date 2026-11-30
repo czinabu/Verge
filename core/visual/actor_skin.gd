@@ -130,14 +130,17 @@ var backstroke_look := -0.7
 ## direction per leg in the actor's frame (x right, y up, z back), the lead
 ## leg first. Leaping: lead knee up, the other leg trailing. Falling: both
 ## knees a little up and apart, ready to land. Hanging (jets lit or
-## thrusting): legs nearly straight under the body, toes pointed, the
-## second leg trailing a little behind the first.
+## thrusting): held, not dangling (Caleb: flight felt ragdolly), legs
+## straight and together under the body, toes pointed, the second leg a
+## touch behind the first. The arms are held too while the hands are free
+## (`hover_arm`): a little out from the sides and back, steadying the body
+## like a suit flier's palms, never hanging loose.
 var air_grace := 0.12
 var air_blend := 6.0
 var air_toes := 0.9
 var leap_legs := [Vector3(0.05, -1.0, -0.75), Vector3(0.0, -1.0, 0.7), Vector3(0.05, -1.0, 0.3), Vector3(0.0, -1.0, 0.55)]
 var fall_legs := [Vector3(0.22, -1.0, -0.45), Vector3(0.0, -1.0, 0.5), Vector3(0.2, -1.0, -0.15), Vector3(0.0, -1.0, 0.6)]
-var hang_legs := [Vector3(0.05, -1.0, -0.04), Vector3(0.0, -1.0, 0.16), Vector3(0.05, -1.0, 0.14), Vector3(0.0, -1.0, 0.34)]
+var hang_legs := [Vector3(0.05, -1.0, -0.03), Vector3(0.0, -1.0, 0.08), Vector3(0.05, -1.0, 0.03), Vector3(0.0, -1.0, 0.13)]
 ## Taking off, the legs first push straight down off the ground, toes
 ## pointed, for `takeoff_time` seconds before they tuck into the leap. A
 ## running takeoff also leans into the jump, by up to `leap_lean` radians at
@@ -169,6 +172,7 @@ var air_rise_speed := 4.0
 ## A jetpack boost flies the same way with the arms held down along the
 ## sides, a little off the body (Caleb's call: never reaching out ahead).
 var boost_arm := Vector3(0.3, -1.0, 0.08)
+var hover_arm := Vector3(0.42, -1.0, 0.2)
 ## How fast the body follows a change of attitude, and the most it banks into
 ## a turn, in radians. The bank is the real one for the turn: tan = v * w / g.
 var attitude_follow := 8.0
@@ -318,19 +322,20 @@ var takeoff_poses := {
 			"shin": [Vector3(0.0, -1.0, 0.2), Vector3(0.0, -1.0, 0.2)], "lean": 0.45, "toes": 1.0, "head": -0.35},
 }
 ## Secondary motion in flight (Caleb's ask: the body moves with every turn
-## and change of speed, never holding one stiff pose). The limbs carry on a
-## little as the body speeds up, slows, climbs or turns: the pull is the
-## acceleration turned round, in g, on a spring a little bouncy so the limbs
-## settle with some life (`sway_stiffness`, `sway_damping`). The arms swing
-## `sway_arms` of it and the legs `sway_legs` (the shins half as much
-## again); while the arms are free of a weapon the chest leads a turn by up
+## and change of speed, never holding one stiff pose; and later: it must not
+## feel ragdolly, the flyer holds the body). The limbs give a little as the
+## body speeds up, slows, climbs or turns: the pull is the acceleration
+## turned round, in g, on a spring damped so it settles without swinging
+## back (`sway_stiffness`, `sway_damping`). The arms give `sway_arms` of it
+## and the legs `sway_legs`, the shins with the thighs, so a leg never
+## whips; while the arms are free of a weapon the chest leads a turn by up
 ## to `sway_twist` radians (full at `sway_turn_full` radians a second) and
 ## sits back or forward against a change of speed by `sway_pitch` a g. View
 ## only, read from velocity, so remote players match.
 var sway_stiffness := 60.0
-var sway_damping := 11.0
-var sway_arms := 0.5
-var sway_legs := 0.4
+var sway_damping := 15.5
+var sway_arms := 0.2
+var sway_legs := 0.12
 var sway_twist := 0.3
 var sway_turn_full := 2.0
 var sway_pitch := 0.12
@@ -353,7 +358,12 @@ var sway_pitch := 0.12
 ## view off the flight path into a full turn, anything else
 ## `lead_turn_rate` radians a second of view turning. Arms and chest only
 ## while they are free of a weapon being aimed, and only `lead_armed` of
-## the arms' lead with one in hand. View only.
+## the arms' lead with one in hand. The legs take only `lead_powered` of
+## theirs, held together in every flight, and on thrust (a jetpack or
+## boots, not a glide) so do the arms: the
+## flyer steers with the core and small moves of the hands, like a suit
+## flier, the limbs held rather than flung (Caleb: it felt ragdolly). A
+## glide keeps it all, a bird of prey working its wings. View only.
 var lead_rate := 14.0
 var lead_armed := 0.4
 var lead_lean := 0.16
@@ -371,6 +381,7 @@ var lead_hand_flex := 0.35
 var lead_legs := 0.2
 var lead_turn_angle := 0.6
 var lead_turn_rate := 2.5
+var lead_powered := 0.35
 
 ## Riding, the head turns at most this far (radians) toward the aim; the
 ## body stays facing along the vehicle.
@@ -6350,7 +6361,7 @@ func _heading_to_body(v: Vector3) -> Vector3:
 ## sweep back to dive and forward to pull up, and the hands tip like
 ## ailerons and flex with the climb.
 func _pose_lead_arms() -> void:
-	var w := smoothstep(0.0, 1.0, _lead_w) * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
+	var w := smoothstep(0.0, 1.0, _lead_w) * (1.0 - smoothstep(0.0, 1.0, _flight_hold)) * _limb_lead()
 	# A weapon in hand keeps the arms closer to its hold.
 	if _in_hand != null:
 		w *= lead_armed
@@ -6388,7 +6399,13 @@ func _pose_lead_arms() -> void:
 func _leg_lead() -> Vector3:
 	if _lead_w <= 0.0:
 		return Vector3.ZERO
-	return _heading_to_body(-Vector3(_lead_reach.x, 0.0, _lead_reach.z) * lead_legs * _lead_w)
+	return _heading_to_body(-Vector3(_lead_reach.x, 0.0, _lead_reach.z) * lead_legs * _lead_w * lead_powered)
+
+
+## How much of the lead the limbs take: all of it in a glide, `lead_powered`
+## of it on thrust.
+func _limb_lead() -> float:
+	return lerpf(lead_powered, 1.0, smoothstep(0.0, 1.0, _limb_glide()) * (1.0 - smoothstep(0.0, 1.0, _boost)))
 
 
 # --- Limbs clear of the rig ------------------------------------------------------
@@ -6797,14 +6814,17 @@ func _pose_air() -> void:
 			toes = lerpf(toes, boot_toes, bw)
 		var swing := _limb_sway(sway_legs) + _leg_lead()
 		_pose_leg(limb, to_skeleton * (Vector3(thigh.x * limb[3], thigh.y, thigh.z) + swing), right, w,
-				to_skeleton * (Vector3(shin.x * limb[3], shin.y, shin.z) + swing * 1.5), toes)
-	var arm_w := w * smoothstep(0.0, 1.0, _boot_w) * _boot_hero * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
+				to_skeleton * (Vector3(shin.x * limb[3], shin.y, shin.z) + swing), toes)
+	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
+	var arm_w := w * maxf(hero, smoothstep(0.0, 1.0, _air_hang)) * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
 	if arm_w > 0.001:
-		# Lying out, the arms ride by the sides until there is aiming to do.
+		# Held on the jets, or lying out, the arms ride by the sides until
+		# there is aiming to do.
+		var arm := hover_arm.lerp(boot_arm, hero)
 		for limb: Array in _glide_arms:
 			if limb.is_empty():
 				continue
-			var wanted := to_skeleton * (Vector3(boot_arm.x * limb[3], boot_arm.y, boot_arm.z) + _limb_sway(sway_arms))
+			var wanted := to_skeleton * (Vector3(arm.x * limb[3], arm.y, arm.z) + _limb_sway(sway_arms))
 			_aim_bone(limb[0], limb[1], wanted, arm_w)
 			_aim_bone(limb[1], limb[2], wanted, arm_w)
 	if _boot_w > 0.0 and _glide_neck >= 0:
