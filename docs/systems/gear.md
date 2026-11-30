@@ -153,8 +153,9 @@ date in the same PR.
   or nothing would hold you up). Off the
   ground (`ActorSkin.is_airborne`, from `Actor.airborne_time`) the legs
   never play a gait: a stand plays under an air pose (leap, fall, or
-  hanging from lit jets: legs nearly straight under the body, toes
-  pointed, one a little behind the other, `hang_legs`). Leaving the ground starts with a short push-off
+  hanging from lit jets: held, not dangling, legs straight and together
+  under the body, toes pointed, one a touch behind the other, `hang_legs`,
+  and the free arms held a little out and back, `hover_arm`). Leaving the ground starts with a short push-off
   and a running jump leans into it; a touchdown (`Actor.landed`) bends the
   knees by how hard it was (`Locomotion.squat`). All of it is view only. A boost keeps the arms down at the sides, never
   reaching ahead (Caleb's call). Check it by eye:
@@ -195,10 +196,13 @@ date in the same PR.
   (`skate_stride`), a kick off a skate spins the body once round
   (`kick_spin_time`, not while aiming) and an air dash tucks the knees
   (`dash_tuck`). On every rig the body moves with each change of speed and
-  turn, never one stiff pose (Caleb's ask, `ActorSkin._update_sway`): the
-  pull of the acceleration rides a spring (`sway_stiffness`,
-  `sway_damping`, stepped in short slices) that swings the arms
-  (`sway_arms`) and legs (`sway_legs`, the shins more), and while the arms
+  turn, never one stiff pose (Caleb's ask, `ActorSkin._update_sway`), yet
+  never ragdolly (Caleb's later call: the flyer holds the body, the way a
+  suit or jetpack hero flies): the pull of the acceleration rides a spring
+  damped so it settles without swinging back (`sway_stiffness`,
+  `sway_damping`, stepped in short slices) that gives the arms a little
+  (`sway_arms`) and the legs less (`sway_legs`, the shins with the
+  thighs, so a leg never whips), and while the arms
   are free of a weapon the chest leads a turn and sits back against a
   change of speed (`_pose_spine`, `sway_twist`, `sway_pitch`), so a
   weapon held up is never pulled off its aim. The flyer leads the rig
@@ -210,7 +214,11 @@ date in the same PR.
   and the outside lifts, the arms reach the way the stick points, the hands
   tip like ailerons, the legs swing to balance, and the body leans or banks
   a little ahead (`lead_*` tuning, `_pose_lead_arms`, `_leg_lead`; the arms
-  only `lead_armed` of it with a weapon in hand). A check of a posed bone
+  only `lead_armed` of it with a weapon in hand). The legs take only
+  `lead_powered` of their lead, held together in every flight, and on
+  thrust (a jetpack or boots, not a glide) so do the arms: the flyer
+  steers with the core and small moves of the hands, while a glide keeps
+  the whole lead, a bird working its wings. A check of a posed bone
   must read it from a modifier after them all, since the skeleton puts its
   poses back once drawn (`rig_style_tests._probe`). No limb sinks into a
   rig (Caleb's rule): last in the flight pose (`ActorSkin._keep_clear_of_rig`,
