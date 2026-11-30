@@ -106,8 +106,16 @@ static func _through(t: Node, lane: Texture2D) -> void:
 	door.set_meta("oval", true)
 	t.add_child(door)
 	door.global_position = Vector3(0, 1.3, 0)
+	# Your body, standing between the camera and the door (third person).
+	var body := Node3D.new()
+	var skin := MeshInstance3D.new()
+	skin.mesh = BoxMesh.new()
+	body.add_child(skin)
+	t.add_child(body)
+	body.global_position = Vector3(0.6, 0.0, 1.5)
 	var veil: Node3D = PortalVeil.new()
 	veil.setup_through(door.global_transform, quad.size, true, lane, Color(1, 0.6, 0.3), 0.4)
+	veil.fade_body = body
 	var ended := [0]
 	var at_end := [Transform3D.IDENTITY]
 	veil.finished.connect(func() -> void:
@@ -135,8 +143,10 @@ static func _through(t: Node, lane: Texture2D) -> void:
 			"the camera is carried right up to the surface's middle, still on your side (%.2f m off it)" % view.origin.z)
 	t.check((-view.basis.z).dot(Vector3.FORWARD) > 0.95, "looking straight through it")
 	t.check(float(mat.get_shader_parameter("lane_mix")) >= 1.0, "where the surface is all lane, as the view between places is")
+	t.check(skin.transparency > 0.9 or not body.visible, "your own body fades as the camera goes through it, never a close-up of your back (%.2f)" % skin.transparency)
 	await t.frames(3)
 	t.check(ended[0] == 1, "and says so once")
 	veil.queue_free()
+	body.queue_free()
 	door.queue_free()
 	camera.queue_free()

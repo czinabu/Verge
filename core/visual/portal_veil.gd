@@ -45,6 +45,12 @@ var _done := false
 var _surface := Transform3D.IDENTITY
 var _facing := Vector3.BACK
 var _started := false
+## THROUGH: your own body, faded out as the camera is carried through it (a
+## third-person view walks in behind it), as a wall pressing the camera in
+## fades it (`PlayerController.close_fade_from`, `close_fade_to`).
+var fade_body: Node3D = null
+var fade_from := 1.8
+var fade_to := 0.8
 
 
 ## The way through the portal surface `surface` (a sheet `size_m` metres,
@@ -192,9 +198,29 @@ func _go_through() -> void:
 	camera.global_transform = Transform3D(Basis(turn), spot)
 	_mat.set_shader_parameter("lane_mix", clampf(t / 0.45, 0.0, 1.0))
 	_mat.set_shader_parameter("flare", 0.9 * clampf((t - 0.4) / 0.6, 0.0, 1.0))
+	_fade_own_body(spot)
 	var ahead := _facing.dot(spot - _surface.origin)
 	if (ahead <= camera.near * 3.0 or progress >= 1.0) and not _done:
 		_mat.set_shader_parameter("lane_mix", 1.0)
 		_mat.set_shader_parameter("flare", 0.9)
 		_done = true
 		finished.emit()
+
+
+## Fades `fade_body` by how near the camera at `eye` is to it (feet to
+## head), leaving its shadow-only copy alone so the shadow stays.
+func _fade_own_body(eye: Vector3) -> void:
+	if fade_body == null or not is_instance_valid(fade_body):
+		return
+	var foot := fade_body.global_position + Vector3.UP * 0.3
+	var head := fade_body.global_position + Vector3.UP * 1.6
+	var near := Geometry3D.get_closest_point_to_segment(eye, foot, head)
+	var alpha := smoothstep(fade_to, fade_from, eye.distance_to(near))
+	if alpha <= 0.0:
+		# Gone: all of it, whatever it holds or wears.
+		fade_body.visible = false
+		return
+	for node in fade_body.find_children("*", "GeometryInstance3D", true, false):
+		var piece := node as GeometryInstance3D
+		if piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			piece.transparency = maxf(piece.transparency, 1.0 - alpha)

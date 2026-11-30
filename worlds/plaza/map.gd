@@ -236,6 +236,10 @@ var _parts := {}
 ## Solid walls, counters and shelves: one body holds every shape, and the
 ## boxes are drawn as one mesh per material (`_solid`, `_flush_seams`).
 var _solid_body: StaticBody3D
+## True while a client's copy is built a little a frame under the lane.
+var _spread := false
+## Machines on show waiting to be built, while `_spread`: [id, at, yaw].
+var _vehicle_shows: Array = []
 var _solid_parts := {}
 var _flushed := false
 ## Where the street lamps and shop lights hang; `_dress` lights each.
@@ -287,23 +291,38 @@ func _ready() -> void:
 	add_child(nav_region)
 	_build_ground()
 	# A client arriving under the lane between worlds builds the rest a
-	# step a frame (`Look.breathe`), the lane held up until it stands
+	# little a frame (`_pause`), the lane held up until it stands
 	# (`Look.building`): built in one go it was the one long frame of the
 	# trip (Caleb's 1.6 s). The deck to stand on is there from the start.
-	var spread := Look.spread_dressing and get_parent() is Raid \
+	_spread = Look.spread_dressing and get_parent() is Raid \
 			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
-	if spread:
+	if _spread:
 		Look.building(self)
+		if not await _pause():
+			return
 	for step: Callable in [_build_spire, _build_arrival, _build_towers, _build_gates, _build_market_row,
 			_build_transit, _build_civic_square, _build_residences, _build_arena_gate, _build_rc_yard,
 			_build_gardens, _build_boulevards, _build_talkers]:
-		step.call()
-		if spread and not await Look.breathe(self):
+		await step.call()
+		if not await _pause():
 			return
+	for show: Array in _vehicle_shows:
+		_show_vehicle(show[0], show[1], show[2])
+		# One a frame, whatever room the frame had left.
+		_seal_solids()
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	_vehicle_shows.clear()
 	_flush_seams()
 	set_meta("view_far", MEGACITY.VIEW_FAR)
-	if spread:
+	if _spread:
+		# What is built on it (the crowd, the War Room) and its decoration
+		# start on a frame of their own.
+		if not await _pause():
+			return
 		Look.built(self)
+		_spread = false
 	_dress_view()
 
 
@@ -852,6 +871,8 @@ func _build_market_row() -> void:
 		# West side faces east (+X), east side faces west.
 		var yaw := PI / 2.0 if side < 0.0 else -PI / 2.0
 		_build_shop(listed[i], at, yaw)
+		if not await _pause():
+			return
 
 
 ## One shopfront: a unit with display windows either side of its door, its
@@ -1130,6 +1151,19 @@ func _display_vehicle(id: String, at: Vector3, yaw: float) -> void:
 	if not Look.enabled:
 		vehicle.free()
 		return
+	if _spread:
+		# A machine on show is over a hundred nodes: built a frame each,
+		# once the place stands (`_vehicle_shows`).
+		vehicle.free()
+		_vehicle_shows.append([id, at, yaw])
+		return
+	_show_vehicle(id, at, yaw)
+
+
+## A machine on show's look, its own greybox body painted by `Look`.
+func _show_vehicle(id: String, at: Vector3, yaw: float) -> void:
+	var vehicle: Node3D = VehicleScript.new()
+	vehicle.setup(id)
 	var visual: Node3D = vehicle.build_visual()
 	vehicle.free()
 	var display := Node3D.new()
@@ -1474,9 +1508,10 @@ func _build_gardens() -> void:
 ## eat at the standing tables beside them and walk on (`locals_layout`).
 ## No signs: a cart says what it is by what is on it.
 func _build_boulevards() -> void:
-	_build_food_court()
-	_build_fountain()
-	_build_bike_corner()
+	for part: Callable in [_build_food_court, _build_fountain, _build_bike_corner]:
+		part.call()
+		if not await _pause():
+			return
 	var green := Color(0.35, 1.0, 0.75)
 	for bearing: float in GARDENS:
 		var yaw := -deg_to_rad(bearing)
@@ -1489,6 +1524,8 @@ func _build_boulevards() -> void:
 		for ring: float in [70.0, 123.0, 137.0]:
 			var side := 1.0 if int(ring) % 2 == 0 else -1.0
 			_bench(_at(ring, bearing) + across * side * (TREE_SIDE - 0.4), yaw - PI / 2.0 * side)
+		if not await _pause():
+			return
 
 
 ## East, on the way to the civic square: two carts either side of the lane,
@@ -2015,6 +2052,26 @@ func _add_seams(centre: Vector3, size: Vector3, yaw: float, color: Color, spacin
 		for cz: float in [-1.0, 1.0]:
 			var corner := Vector3(cx * (size.x * 0.5 + 0.02), 0, cz * (size.z * 0.5 + 0.02))
 			list.append([Vector3(0.1, size.y, 0.1), Transform3D(turn, centre + turn * corner)])
+
+
+## Built a little a frame (`_spread`): the collision so far goes in
+## (`_seal_solids`) and the build waits for the next frame once this one's
+## slice is used (`Look.breathe`). False if the map went meanwhile. Built
+## at once, it carries straight on.
+func _pause() -> bool:
+	if not _spread:
+		return true
+	_seal_solids()
+	return await Look.breathe(self)
+
+
+## The collision built so far joins the map as one body, and the next
+## solid starts a new one: a build spread over frames adds its shapes a
+## step at a time, each body still filled before it enters the world.
+func _seal_solids() -> void:
+	if _solid_body != null and _solid_body.get_parent() == null:
+		nav_region.add_child(_solid_body)
+	_solid_body = null
 
 
 func _flush_seams() -> void:

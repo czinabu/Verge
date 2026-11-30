@@ -8,7 +8,9 @@ extends RefCounted
 ## drawn frame through the way in (`passage_in_NN.png`) and the way out
 ## (`passage_out_NN.png`), and a few of the lane between
 ## (`passage_lane_NN.png`). The passage steps by at most a 30th of a second
-## a frame, so a slow computer still shows every step of it.
+## a frame, so a slow computer still shows every step of it. `--from gate`
+## then walks into a Concourse gate to a world (`Main.use_portal`) and
+## shoots that way in too (`gate_in_NN.png`, `gate_lane_NN.png`).
 
 const ACCOUNTS := "user://passage_shot_accounts"
 const PORT := 24995
@@ -18,6 +20,7 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	var third := args.find("--view") >= 0 and args.find("--view") + 1 < args.size() and args[args.find("--view") + 1] == "third"
 	var tree := vc.get_tree()
 	_wipe(ACCOUNTS)
+	Profile.tour_on_reset = false
 	Profile.reset()
 	Profile.home_server = ""
 	Profile.player_name = "Wren"
@@ -78,9 +81,75 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		await tree.process_frame
 	await _shot(vc, out_dir, "passage_out_%02d" % out)
 	print("passage: %d frames in, %d out" % [shot, out + 1])
+	if args.find("--from") >= 0 and args.find("--from") + 1 < args.size() and args[args.find("--from") + 1] == "gate":
+		await _through_gate(vc, main, out_dir, third)
 	main.queue_free()
 	for i in 10:
 		await tree.process_frame
+
+
+## In the Concourse once it stands: up to a gate to a world this server
+## runs, and through it.
+static func _through_gate(vc: Node, main: Node, out_dir: String, third: bool) -> void:
+	var tree := vc.get_tree()
+	var began := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - began < 60_000 and (main._travelling or Look.is_dressing() or main._veil != null):
+		await tree.process_frame
+	var raid: Raid = main.raid
+	if raid == null or raid.player == null:
+		print("passage: no Concourse to walk through a gate in")
+		return
+	var gate: Node3D = null
+	var sheet: Node3D = null
+	for node in tree.get_nodes_in_group("portal"):
+		var portal := node as Node3D
+		var where: String = portal.get_meta("destination", "")
+		if portal != null and raid.map.is_ancestor_of(portal) and where.begins_with("world:") \
+				and not main._route(where.trim_prefix("world:")).is_empty() and portal.get_node_or_null("Glimpse") != null:
+			gate = portal
+			sheet = portal.get_node("Glimpse")
+			break
+	if gate == null:
+		print("passage: no open gate")
+		return
+	var view := _controller(main)
+	if third and view != null and not view.is_third_person():
+		view.toggle_view()
+	# Walked up to it (the server places your body online, so it is walked,
+	# not put there), steering at its doorway, the last steps into it shot.
+	var target := gate.global_position
+	var going := str(gate.get_meta("destination", ""))
+	var walked := Time.get_ticks_msec()
+	var first := true
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	while Time.get_ticks_msec() - walked < 90_000 and main._veil == null and main._cover.color.a < 0.99:
+		var gap := target - raid.player.global_position
+		gap.y = 0.0
+		if view != null and gap.length() > 0.3:
+			view.yaw = atan2(-gap.x, -gap.z)
+			view.pitch = 0.0
+		if gap.length() < 9.0 and first:
+			first = false
+			Input.action_release("sprint")
+			await _shot(vc, out_dir, "gate_in_00")
+		await tree.process_frame
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	if main._veil == null:
+		print("passage: never reached the gate")
+		return
+	var shot := 1
+	while shot < 40:
+		await _shot(vc, out_dir, "gate_in_%02d" % shot)
+		shot += 1
+		if main._cover.color.a >= 0.99 and (main._veil == null or not is_instance_valid(main._veil)):
+			break
+	for i in 2:
+		for f in 20:
+			await tree.process_frame
+		await _shot(vc, out_dir, "gate_lane_%02d" % i)
+	print("passage: through the %s gate, %d frames in" % [going, shot])
 
 
 static func _shot(vc: Node, out_dir: String, name: String) -> void:

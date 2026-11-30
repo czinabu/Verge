@@ -242,11 +242,17 @@ date in the same PR.
   The Concourse a client builds from the server's word (`Raid.start_client`
   inside `NetSession._welcome`, one network message) was the trip's one
   long frame (Caleb's 1.6 s, 3,300 nodes): under the lane its map builds
-  its deck at once and the rest a step a frame (`Look.breathe`), counted
-  as being dressed until it stands (`Look.building`, `Look.built`,
-  `Look.is_building`), and `PlazaView` sets up the crowd and the War Room
-  once it does. A server's copy, and any copy built off the lane, is built
-  at once.
+  its deck at once and the rest a little a frame (`_pause`, through
+  `Look.breathe`): a step, a shop or an avenue at a time, each step's
+  collision as a body of its own (`_seal_solids`), and each machine on
+  show on a frame of its own once the place stands (`_vehicle_shows`). It
+  counts as being dressed until it stands (`Look.building`, `Look.built`,
+  `Look.is_building`), and `PlazaView` then sets up the crowd, the War
+  Room and the gates' signs a frame apart. A server's copy, and any copy
+  built off the lane, is built at once. While spreading, the end-of-frame
+  dressing (`Look._dress_when_ready`) dresses at most `dress_per_frame`
+  nodes a frame: one shop display's model is over a hundred nodes. The
+  trip bench names where each long frame's nodes went (`N under <path>`).
   A safe zone's people count as its decoration: each local is a dressed
   body, so `PlazaLocals._populate` stands them up one at a time, dressing
   each at once (`Look.dress_actor_now`, never the end-of-frame dressing
@@ -296,7 +302,12 @@ date in the same PR.
   `through_time`, and carries the camera, square on, up to its middle
   (never past it), running after the view is placed each frame
   (`process_priority`); the view between places takes over the frame the
-  camera reaches it. The way out shows the lane to where you are: `_emerge`
+  camera reaches it, your own body fading as the camera passes through it
+  (`fade_body`, as a wall pressing the camera in fades it). The view you
+  had (first or third person) goes with you to each place
+  (`Main._view_mode`), so a third-person way out opens behind your body.
+  `--portal-passage-only --from gate` walks on through a Concourse gate.
+  The way out shows the lane to where you are: `_emerge`
   aims it at the place you arrive in, and a reconnect keeps it aimed at
   the place you are going back to (unaimed, it is the start screen's
   lane, every world's name in turn). Headless, or with no camera, the trip goes at once and the

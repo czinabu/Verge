@@ -113,7 +113,11 @@ func _ready() -> void:
 	add_child(tag)
 	# A map still being built a step a frame (`Look.building`) has its
 	# people and the War Room set up once it stands.
+	# Each on a frame of its own while the place is built under the lane
+	# (`Look.spread_dressing`): all three at once were a long frame.
+	var waited := false
 	while raid != null and is_instance_valid(raid) and raid.map != null and Look.is_building(raid.map):
+		waited = true
 		await get_tree().process_frame
 	if raid == null or not is_instance_valid(raid) or not is_inside_tree():
 		return
@@ -122,11 +126,19 @@ func _ready() -> void:
 		locals.name = "Locals"
 		locals.setup(raid)
 		add_child(locals)
+	if waited or Look.spread_dressing:
+		await get_tree().process_frame
+		if raid == null or not is_instance_valid(raid) or not is_inside_tree():
+			return
 	if Look.enabled and raid != null and raid.map != null:
 		war_room = WarRoom.new()
 		war_room.name = "WarRoom"
 		war_room.setup(raid, world_status)
 		add_child(war_room)
+	if waited or Look.spread_dressing:
+		await get_tree().process_frame
+		if raid == null or not is_instance_valid(raid) or not is_inside_tree():
+			return
 	refresh_heat()
 
 

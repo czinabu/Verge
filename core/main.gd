@@ -250,6 +250,9 @@ var through_time := 0.6
 var emerge_time := 0.7
 ## The portal's way in or out playing now, or null.
 var _veil: Node3D = null
+## The on-foot view (first or third person) last used, kept across places
+## and lives, so a third-person trip comes out behind your body.
+var _view_mode := PlayerController.ViewMode.FIRST
 var _dress_waited := 0.0
 var _trip_work := Callable()
 ## The start screen's flare until your view stands (`_lift_opening`).
@@ -407,6 +410,8 @@ func _ready() -> void:
 ## Between places the hub's travel screen fills the window; anywhere else it
 ## is only ever seen on a station's screen.
 func _process(delta: float) -> void:
+	if controller != null and is_instance_valid(controller):
+		_view_mode = controller.view_mode
 	if controller != null and is_instance_valid(controller) and phone != null:
 		controller.mirror_focus = 1.0 if phone.mirror_on_face() else 0.0
 	if _server_pid > 0:
@@ -533,6 +538,9 @@ func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: Mesh
 	var veil: Node3D = null
 	if surface != null and is_instance_valid(surface):
 		veil = Look.portal_through(place, surface, _lane_view.get_texture(), light, through_time)
+		if veil != null:
+			var me: Actor = base.player if base != null else (raid.player if raid != null else null)
+			veil.set("fade_body", me if me != null and is_instance_valid(me) else null)
 	if veil == null:
 		veil = Look.portal_veil(place, Look.PortalVeil.IN, at, size, _lane_view.get_texture(), light, plunge_time)
 	if veil == null:
@@ -763,7 +771,7 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 func _attach_base_view() -> void:
 	if base == null:
 		return
-	var view_third := false
+	var view_third := _view_mode == PlayerController.ViewMode.THIRD
 	if controller != null and is_instance_valid(controller):
 		view_third = controller.is_third_person()
 		controller.get_parent().remove_child(controller)
@@ -790,8 +798,7 @@ func _attach_base_view() -> void:
 	if base.wall_mirror != null:
 		base.wall_mirror.setup(controller.actor, controller.camera)
 	# The view is the player's choice: a change of gear keeps it.
-	if view_third != controller.is_third_person():
-		controller.toggle_view()
+	controller.view_mode = PlayerController.ViewMode.THIRD if view_third else PlayerController.ViewMode.FIRST
 
 
 ## Closes the base, whatever comes next.
@@ -1295,6 +1302,8 @@ func _attach_player_view() -> void:
 		# Solo: every new life wears the chosen look. Online the server sends it.
 		Look.set_appearance(raid.player, _my_look())
 	controller = PlayerController.new()
+	# The view you had (first or third person) goes with you to each place.
+	controller.view_mode = _view_mode
 	controller.phone_out = phone != null and phone.held()
 	controller.setup(raid.player)
 	if phone != null:

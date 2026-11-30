@@ -619,6 +619,11 @@ var iron_sight_reach := 15.0
 var spread_dressing := false
 var dress_slice_ms := 12.0
 var _frame_began := 0
+## Nodes dressed at the end of their frame (`_dress_when_ready`) this frame.
+var _dressed_in_frame := 0
+## While spreading, how many may be dressed a frame: one shop's display
+## model is over a hundred nodes, and a few at once were a long frame.
+var dress_per_frame := 1
 ## The decoration nodes still being built (`dressing`, `dressed`), by id.
 var _dressing := {}
 
@@ -663,6 +668,7 @@ func warm_people() -> void:
 
 func _on_frame() -> void:
 	_frame_began = Time.get_ticks_usec()
+	_dressed_in_frame = 0
 
 
 ## Starts a map's decoration: the `Dressing` node its pieces go under,
@@ -777,8 +783,10 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	# A place built a slice at a time (`spread_dressing`) dresses its bodies,
 	# displays and props within the frame's slice too: a plaza's shop
 	# displays all dressed on its first frame were a long one.
-	while spread_dressing and Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0):
+	while spread_dressing and (Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0)
+			or _dressed_in_frame >= dress_per_frame):
 		await get_tree().process_frame
+	_dressed_in_frame += 1
 	var node := instance_from_id(id)
 	if node != null:
 		dress.call(node)

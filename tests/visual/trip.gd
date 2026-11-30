@@ -118,6 +118,14 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 				marks.gaps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 				for gap: Array in marks.gaps.slice(0, 5):
 					split += "\n      %.0f ms before %s" % gap
+				# Where they went: the busiest branches of the tree.
+				var where: Array = []
+				for place: String in marks.places:
+					where.append([int(marks.places[place]), place])
+				where.sort()
+				where.reverse()
+				for entry: Array in where.slice(0, 4):
+					split += "\n      %d under %s" % entry
 			marks.added = 0
 			frames.append({"split": split, "t": t_ms, "ms": ms, "phase": phase, "pipelines": compiled - pipelines,
 					"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
@@ -239,14 +247,24 @@ class Marks extends RefCounted:
 	## the node's path]. What ran in the wait built or loaded what came next.
 	var gaps: Array = []
 
+	## Nodes added in this stretch by branch (the path's first few names
+	## under Main).
+	var places := {}
+
 	func on_node_added(node: Node) -> void:
 		var now := Time.get_ticks_usec()
 		if added == 0:
 			first_added = now
 			gaps.clear()
+			places.clear()
 		else:
 			var wait := (now - last_added) / 1000.0
 			if wait >= 20.0:
 				gaps.append([wait, str(node.get_path()).right(90)])
 		last_added = now
 		added += 1
+		var path := str(node.get_path()).split("/", false)
+		var at := path.find("Main")
+		# Deep enough to tell one part of a map from another.
+		var branch := "/".join(path.slice(at + 1, mini(at + 6, path.size() - 1))) if at >= 0 else "/".join(path.slice(0, 4))
+		places[branch] = int(places.get(branch, 0)) + 1
