@@ -516,6 +516,20 @@ var column_clear_far := 36.0
 var column_particles := 80
 var column_card := 12.0
 var column_glow := 1.8
+## Lighting. The shade is filled from the sky picture itself (its radiance),
+## not one flat colour, so a face turned to the bright horizon is lit warmer
+## than one turned to the dark zenith and shapes read in shadow. `sky_fill`
+## is the share of the ambient taken from the sky (the rest is the mood's
+## "ambient_color"); a mood may set its own "sky_fill". Rooms have no sky
+## and keep the flat fill (`interior`).
+var sky_fill := 0.55
+## Bounce light (`GameSettings.bounce_light`, screen-space indirect light):
+## how strong, and how far in metres a lit surface throws its colour.
+var bounce_intensity := 1.3
+var bounce_radius := 5.0
+## The curve that turns the lit scene into screen colours, for every
+## outdoor world and room.
+var tonemapper := Environment.TONE_MAPPER_ACES
 
 var _storm_globals_ready := false
 ## A storm crossing the map (DESIGN.md "Weather: ash storms") lowers those
@@ -1180,10 +1194,9 @@ func atmosphere(parent: Node3D, p := {}, war := {}, storm := {}, close := {}) ->
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_sky_contribution = 0.5
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_mode = tonemapper
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
@@ -1195,6 +1208,7 @@ func atmosphere(parent: Node3D, p := {}, war := {}, storm := {}, close := {}) ->
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.6
 	env.ssao_power = 1.6
+	bounce(env)
 	env.glow_enabled = true
 	env.glow_bloom = 0.08
 	env.glow_hdr_threshold = 1.1
@@ -1228,6 +1242,15 @@ func atmosphere(parent: Node3D, p := {}, war := {}, storm := {}, close := {}) ->
 	if not war.is_empty():
 		mood.column = _war_column()
 		mood.add_child(mood.column)
+
+
+## Sets up `env`'s bounce light (screen-space indirect light); whether it
+## is on is `GameSettings.bounce_light`, through `fit_atmosphere`.
+func bounce(env: Environment) -> void:
+	env.ssil_intensity = bounce_intensity
+	env.ssil_radius = bounce_radius
+	env.ssil_normal_rejection = 1.0
+	env.ssil_sharpness = 0.98
 
 
 ## The edge ink over an outdoor map (`assets/shaders/edge_ink.gdshader`): a
@@ -1266,6 +1289,7 @@ func mood_values(p: Dictionary, fallback := {}) -> Dictionary:
 		"sun_color": Color.WHITE, "sun_energy": 1.0,
 		"ambient_color": fog.lerp(Color.WHITE, 0.4), "ambient_energy": 1.0,
 		"exposure": 1.0, "saturation": 0.9, "contrast": 1.08, "glow": 0.7,
+		"sky_fill": sky_fill,
 	}
 	var out := {}
 	for key: String in base:
@@ -1290,6 +1314,7 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 	apply_fog(env, m)
 	env.ambient_light_color = m.ambient_color
 	env.ambient_light_energy = m.ambient_energy
+	env.ambient_light_sky_contribution = m.sky_fill
 	env.tonemap_exposure = m.exposure
 	env.glow_intensity = m.glow
 	env.adjustment_saturation = m.saturation
@@ -1866,6 +1891,7 @@ func interior(parent: Node3D, ambient: Color, energy: float) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
 	env.ssao_enabled = true
+	bounce(env)
 	var world_env := WorldEnvironment.new()
 	world_env.name = "Interior"
 	world_env.environment = env
