@@ -887,11 +887,13 @@ static func apply_bindings() -> void:
 
 ## Binds `event` (a key or a mouse button) to `action` in place of its
 ## binding of that kind. An action already on it gets `action`'s old one,
-## so no two actions ever share a key. Saved at once.
-static func rebind(action: String, event: InputEvent) -> void:
+## so no two actions ever share a key. Saved at once. Returns the action
+## that was on that key and was swapped over ("" when none was).
+static func rebind(action: String, event: InputEvent) -> String:
 	var code := bind_code(event)
 	if code == "" or action not in InputSetupScript.actions():
-		return
+		return ""
+	var swapped := ""
 	var kind := code.left(1)
 	var old: InputEvent = null
 	for each: InputEvent in InputMap.action_get_events(action):
@@ -903,12 +905,42 @@ static func rebind(action: String, event: InputEvent) -> void:
 			continue
 		for each: InputEvent in InputMap.action_get_events(other):
 			if bind_code(each) == code:
+				swapped = other
 				InputMap.action_erase_event(other, each)
 				if old != null:
 					InputMap.action_add_event(other, old)
 	if old != null:
 		InputMap.action_erase_event(action, old)
 	InputMap.action_add_event(action, _bind_event(code))
+	_save_bindings()
+	return swapped
+
+
+## Whether `action` is bound other than it came.
+static func binding_changed(action: String) -> bool:
+	var now: Array[String] = []
+	for each: InputEvent in InputMap.action_get_events(action) if InputMap.has_action(action) else []:
+		now.append(bind_code(each))
+	var was: Array[String] = []
+	for each: InputEvent in InputSetupScript.default_events(action):
+		was.append(bind_code(each))
+	now.sort()
+	was.sort()
+	return now != was
+
+
+## Puts one action back on the keys it came with. An action that has
+## taken one of them since swaps over (`rebind`), so still no two share.
+static func reset_binding(action: String) -> void:
+	if not InputMap.has_action(action):
+		return
+	var kinds: Array[String] = []
+	for each: InputEvent in InputSetupScript.default_events(action):
+		kinds.append(bind_code(each).left(1))
+		rebind(action, each)
+	for each: InputEvent in InputMap.action_get_events(action):
+		if bind_code(each).left(1) not in kinds:
+			InputMap.action_erase_event(action, each)
 	_save_bindings()
 
 

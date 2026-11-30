@@ -54,8 +54,43 @@ static func run(t: Node) -> void:
 		lost += 0 if _body_shown(controller.camera, me) else 1
 	t.check(controller.dressing <= 0.0 and lost == 0,
 			"putting the phone away swings back behind you, you in frame all the way (%d frames without)" % lost)
+	# Left on a hair row last time, the Mirror opens on the whole body again.
+	main.open_station("wardrobe")
+	for i in 40:
+		await t.get_tree().process_frame
+	main.phone.mirror_row = main.phone.wardrobe.pick_keys().find("style")
+	for i in 60:
+		await t.get_tree().process_frame
+	var close := not _feet_shown(controller.camera, me)
+	main.phone.close()
+	for i in 60:
+		await t.get_tree().process_frame
+	main.open_station("wardrobe")
+	for i in 90:
+		await t.get_tree().process_frame
+	t.check(close and main.phone.mirror_row == 0 and _feet_shown(controller.camera, me) and _body_shown(controller.camera, me),
+			"reopened after a hair row, the wardrobe starts on the whole outfit, boots to hair")
+	var outfit := PackedStringArray()
+	for key: String in ["body", "legs", "feet", "top", "bottom"]:
+		main.phone.mirror_row = main.phone.wardrobe.pick_keys().find(key)
+		for i in 40:
+			await t.get_tree().process_frame
+		if not (_feet_shown(controller.camera, me) and _body_shown(controller.camera, me)):
+			outfit.append(key)
+	t.check(outfit.is_empty(), "changing any part of the outfit keeps the whole body in view %s" % [outfit])
+	main.phone.close()
+	for i in 4:
+		await t.get_tree().process_frame
 	main.queue_free()
 	await t.frames(1)
+
+
+## Whether the feet stand inside the picture.
+static func _feet_shown(camera: Camera3D, me: Actor) -> bool:
+	if camera.is_position_behind(me.global_position):
+		return false
+	var seen := camera.unproject_position(me.global_position)
+	return seen.y > 0.0 and seen.y < camera.get_viewport().get_visible_rect().size.y
 
 
 ## What, if anything, stands in the frame nearer than the body: rays through
