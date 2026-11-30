@@ -129,23 +129,39 @@ var _phone_look := 0.0
 ## The mirror standing in front of you for the phone's Mirror app (`Main`),
 ## or null; the eyes drop less to see yourself in it.
 var phone_mirror: Node3D
-## The Mirror app in third person is a dressing room (Caleb's pick): the
-## camera swings round in front of the character, `dressing_distance` out,
-## looking at `dressing_look` metres over the feet, with the body framed left
-## of the middle (`dressing_side`, metres) so the phone's hologram on the
-## right never covers it. Dragging turns it round the body
-## (`dressing_turn`, radians, 0 square in front). View only, set by `Main`.
+## The Mirror app in third person is a dressing room (Caleb's pick), framed
+## the way a game's wardrobe screen is (Caleb's "the angle is weird"): the
+## camera stands off the character's front three-quarter (`dressing_angle`
+## radians round from square on), `dressing_distance` out at chest height
+## (`dressing_height`), and narrows its field of view until the whole body
+## stands `dressing_fill` of the view's height, left of the middle
+## (`dressing_left`, a share of the half width) so the phone's hologram on
+## the right never covers it. A face row brings it in close
+## (`dressing_close`) on the head and face. A long lens from further off
+## keeps the body in proportion, where a wide one up close stretched it.
+## Dragging turns it round the body (`dressing_turn`, radians from the
+## three-quarter view). View only, set by `Main`.
 var dressing_room := false
 var dressing_turn := 0.0
-var dressing_distance := 2.3
-var dressing_look := 1.05
-var dressing_side := 0.45
-## The camera stands this high (m over the feet), over the phone held at the
-## chest, so it looks down past it at the face instead of up into the phone.
-var dressing_height := 1.6
-## Close on the face (`mirror_focus`): this far out, framing the face.
-var dressing_close := 0.95
+var dressing_angle := 0.45
+var dressing_distance := 3.4
+var dressing_height := 1.1
+var dressing_fill := 0.84
+var dressing_left := 0.36
+## Close on the face (`mirror_focus`): this far out, framing the head.
+var dressing_close := 1.3
 var dressing_rate := 4.0
+## How wide a space the dressing camera keeps clear of walls and pillars
+## (metres, a sphere swept from the body), so nothing slides across the near
+## side of the frame as you turn.
+var dressing_clearance := 0.35
+## The closest the dressing camera is pulled in by a wall (metres).
+var dressing_near := 0.6
+## The least distance from the body the camera keeps while it swings into
+## or out of the dressing view (metres), so it never passes through you.
+var dressing_swing_clear := 1.2
+## The field of view (degrees) that frames the character this frame.
+var _dress_fov := 40.0
 ## How far into the dressing-room view the camera is now (0..1).
 var dressing := 0.0
 ## How far behind the eyes the third-person camera sits, in meters: a view
@@ -172,7 +188,23 @@ var camera_radius := 0.2
 ## Pulled in by a wall the camera comes in at once; it backs out again at
 ## this many metres a second, so it never pops back and forth along a wall.
 var wall_return := 3.0
+## How quickly that easing settles (a second): it slows as it arrives.
+var wall_ease := 6.0
+## Pressed in close to its own body by a wall (third person), the body fades
+## out of the camera: fully drawn at `close_fade_from` metres from the eyes,
+## gone at `close_fade_to`, so the camera never looks out through the inside
+## of its own head or shoulder. View only, and never in first person.
+var close_fade_from := 0.9
+var close_fade_to := 0.4
+## How short of a touch the camera's sweep stops (metres).
+const CLEAR_SKIN := 0.01
 var _shoulder_aim := 0.0
+## How much of the shoulder offset the walls leave now (0 to 1, eased out).
+var _side_free := 1.0
+## How far the camera would stand from the eyes with no wall in the way.
+var _open_reach := 0.0
+## How much of the own body is drawn now (the close fade, 0 to 1).
+var close_alpha := 1.0
 ## How much of `_cam_dist` a wall is taking away now (metres).
 var _wall_pull := 0.0
 ## The view used while riding. It starts in third-person and V switches it,
@@ -198,7 +230,24 @@ var blast_kick_deg := 2.4
 ## this much (degrees) for a knock to `ride_crash_kick_max_deg` for a smash,
 ## by the vehicle's `crash_strength`, thrown the way the blow threw you.
 var ride_crash_kick_deg := 0.8
-var ride_crash_kick_max_deg := 4.0
+var ride_crash_kick_max_deg := 9.0
+## After a crash the view rattles a while: up to this much (degrees) at a
+## smash, dying away over `ride_crash_rattle_time` s, by `crash_strength`.
+var ride_crash_rattle_deg := 1.6
+var ride_crash_rattle_time := 0.45
+var _rattle_left := 0.0
+## Thrown off a crashing machine, the view pulls out to a wide follow from
+## behind and above the body (`thrown_view_back`, `thrown_view_up` m), kept
+## off the ground and walls, for as long as the body is down: from the eyes
+## or the shoulder it sat cramped over a body on its back and the wreck fell
+## across it (playtest round 5).
+var thrown_view_back := 4.5
+var thrown_view_up := 2.2
+var _thrown_left := 0.0
+var _thrown_for := 0.0
+var _thrown_yaw := 0.0
+var _off_frames := 0
+var _rattle_size := 0.0
 var _ride_crashes := -1
 var _ride_crash_on: Variant = null
 var blast_feel_reach := 70.0
@@ -491,6 +540,9 @@ var kill_streak := 0
 var _last_kill_at := -100.0
 var _sway_amount := 0.0
 var _sway_now := Vector2.ZERO
+## Drawn frames left in which the view starts settled rather than eased, and
+## mouse motion (the jump of the capture's warp) does not turn it.
+var _settle_frames := 3
 
 
 func setup(p_actor: Actor) -> void:
@@ -551,7 +603,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if emote_wheel_open and _wheel_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseMotion and captured:
+	if event is InputEventMouseMotion and captured and _settle_frames > 0:
+		# Capturing the mouse as the view is made warps it to the middle
+		# of the window, and the jump arrives as motion: not a turn.
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and captured:
 		# Zoomed in (a scope or binoculars), the mouse turns the view less, so
 		# a target moves across the screen at the same speed as without it.
 		var turn := mouse_sensitivity * _zoom_scale()
@@ -1636,7 +1692,14 @@ func _process(delta: float) -> void:
 	var target_dist := 0.0
 	if _wants_third_person():
 		target_dist = view_distance(aiming)
-	_cam_dist = lerpf(_cam_dist, target_dist, 1.0 - exp(-12.0 * delta))
+	# The first frames after the view is made start settled: the field of
+	# view, the eyes and the camera's distance stand where they belong, and
+	# the settings applied just after it (`Main._apply_settings`) are not
+	# eased into (a playtest saw the login's first frames swing and zoom).
+	var settling := _settle_frames > 0
+	if settling and delta > 0.0:
+		_settle_frames -= 1
+	_cam_dist = target_dist if settling else lerpf(_cam_dist, target_dist, 1.0 - exp(-12.0 * delta))
 	if absf(_cam_dist - target_dist) < 0.01:
 		_cam_dist = target_dist
 
@@ -1665,10 +1728,17 @@ func _process(delta: float) -> void:
 	_shoulder_aim = move_toward(_shoulder_aim, 1.0 if aiming else 0.0, shoulder_rate * delta)
 	var desired := pivot + _third_person_offset(look, pivot, delta)
 	camera.global_transform = Transform3D(look * Basis(Vector3.BACK, _flight_roll * _eyes_weight), desired)
+	var thrown := _thrown_weight(delta)
+	if thrown > 0.0:
+		camera.global_transform = camera.global_transform.interpolate_with(_thrown_view(), thrown)
+		desired = camera.global_position
 	_dress_view(delta)
 	peek_fade.update(actor, camera, peek_rule_applies() and is_third_person(), delta)
 	_update_air_rush()
-	var first_person := not actor.is_dead and pivot.distance_to(desired) <= 0.7
+	# First person is the view chosen, not a wall pressing the third-person
+	# camera in: that stays a third-person view, with the body faded.
+	var first_person := not actor.is_dead and _open_reach <= 0.7
+	_update_close_fade(_reach_to_body(look, pivot), first_person, delta)
 	var skin := actor.get_node_or_null("Skin")
 	# First person looks out of the model's own eyes (`ActorSkin.eye_point`),
 	# which sit a little ahead of the actor's eye point; aim is still judged
@@ -1689,7 +1759,7 @@ func _process(delta: float) -> void:
 		var upright := (skin as Node3D).global_basis.y.normalized().dot(Vector3.UP) if skin is Node3D else 1.0
 		pull *= smoothstep(cos(pullback_fade_tilt), cos(pullback_fade_tilt * 0.3), upright)
 		offset += ahead * (down * look_down_lean - pull)
-	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person else offset
+	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person and not settling else offset
 	# The easing may only trail the eyes so far: a quick move of the head (a
 	# hard landing, springing up from it, a dive pulled out of, the view
 	# swung) left the camera inside the neck or the armor's collar.
@@ -1707,7 +1777,7 @@ func _process(delta: float) -> void:
 	# The field of view, from where the camera has ended up (the phone's zoom
 	# measures the phone from there).
 	var speeding := 0.0 if aiming or _zoom() > 1.0 else speed_fov_for(_view_speed())
-	_speed_fov_now = lerpf(_speed_fov_now, speeding, 1.0 - exp(-4.0 * delta))
+	_speed_fov_now = speeding if settling else lerpf(_speed_fov_now, speeding, 1.0 - exp(-4.0 * delta))
 	var fov := aim_fov(weapon) if aiming else wanted_base_fov() + _speed_fov_now
 	if _zoom() > 1.0:
 		fov = zoomed_fov(wanted_base_fov(), _zoom())
@@ -1715,7 +1785,9 @@ func _process(delta: float) -> void:
 		fov = minf(fov, phone_fit_fov())
 	if _mirror_look > 0.0:
 		fov = lerpf(fov, minf(fov, _mirror_frame.z), smoothstep(0.0, 1.0, _mirror_look))
-	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-14.0 * delta))
+	if dressing > 0.0:
+		fov = lerpf(fov, _dress_fov, smoothstep(0.0, 1.0, dressing))
+	camera.fov = fov if settling else lerpf(camera.fov, fov, 1.0 - exp(-14.0 * delta))
 	# First and third person differ only in where the camera is (Caleb's
 	# rule): your own body is drawn and posed the same in both, holding the
 	# same weapon in the same hand. First person only leaves your head out of
@@ -1723,9 +1795,12 @@ func _process(delta: float) -> void:
 	# mirror's camera still sees it.
 	if actor.body_mesh:
 		actor.body_mesh.visible = true
-	camera.cull_mask = 0xFFFFF & ~(1 << (MirrorScript.HEAD_LAYER - 1)) if first_person else 0xFFFFF
+	# A third-person camera a wall has pressed into the head leaves it out
+	# too, whatever the renderer makes of the fade.
+	var headless := first_person or close_alpha < 0.5
+	camera.cull_mask = 0xFFFFF & ~(1 << (MirrorScript.HEAD_LAYER - 1)) if headless else 0xFFFFF
 	if skin != null and skin.has_method("hide_head"):
-		skin.hide_head(first_person or screen_view_up())
+		skin.hide_head(headless or screen_view_up())
 	if skin != null and "worn_view" in skin:
 		skin.set("worn_view", first_person)
 	ActionPose.of(actor).advance(delta)
@@ -2058,7 +2133,22 @@ func _update_air_rush() -> void:
 ## the view is jolted toward where the blow threw you, harder the harder the
 ## hit. Getting on a vehicle only takes its count, so old crashes are not felt.
 func _feel_ride_crash() -> void:
+	if _rattle_left > 0.0:
+		var share := _rattle_left / ride_crash_rattle_time
+		_rattle_left = maxf(0.0, _rattle_left - get_process_delta_time())
+		kick_view(Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * _rattle_size * share * 0.25)
 	var on: Variant = actor.vehicle if actor != null and is_instance_valid(actor) else null
+	if on == null and _ride_crash_on != null and is_instance_valid(_ride_crash_on) and _off_frames > 0:
+		# Thrown off by the crash: the machine just left is felt a few frames
+		# more, since its crash may be read after the rider is off it.
+		_off_frames -= 1
+		on = _ride_crash_on
+		if actor.knocked_left > 0.0 and _thrown_left <= 0.0:
+			_thrown_for = actor.knocked_left + 0.6
+			_thrown_left = _thrown_for
+			_thrown_yaw = float((on as Node3D).get("heading"))
+	elif on != null:
+		_off_frames = 10
 	if on == null or not is_instance_valid(on):
 		_ride_crash_on = null
 		return
@@ -2077,6 +2167,38 @@ func _feel_ride_crash() -> void:
 	var side := (facing.inverse() * thrown).x
 	var deg := lerpf(ride_crash_kick_deg, ride_crash_kick_max_deg, strength)
 	kick_view(Vector2(-side * 0.7 + _rng.randf_range(-0.2, 0.2), -0.6 - 0.4 * strength) * deg_to_rad(deg))
+	if strength > 0.2:
+		_rattle_left = ride_crash_rattle_time
+		_rattle_size = deg_to_rad(ride_crash_rattle_deg) * strength
+
+
+## How far into the wide view after a throw (see `thrown_view_back`): in
+## quickly, out over the last moment as the body gets up.
+func _thrown_weight(delta: float) -> float:
+	if _thrown_left <= 0.0:
+		return 0.0
+	if actor.vehicle != null or actor.is_dead:
+		_thrown_left = 0.0
+		return 0.0
+	_thrown_left = maxf(0.0, _thrown_left - delta)
+	return smoothstep(0.0, 0.6, _thrown_left) * smoothstep(0.0, 0.25, _thrown_for - _thrown_left)
+
+
+## The wide follow on a thrown body: behind it along the way the machine
+## was going and up, looking down at it, pulled in short of the world.
+func _thrown_view() -> Transform3D:
+	var target := actor.global_position + Vector3.UP * 0.5
+	var back := Basis(Vector3.UP, _thrown_yaw) * Vector3(0.0, thrown_view_up, thrown_view_back)
+	var at := target + back
+	var space := actor.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(target, at, Actor.LAYER_WORLD)
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty():
+		at = target + (hit.position - target) * 0.85
+	var view := Transform3D(Basis.IDENTITY, at)
+	if not at.is_equal_approx(target):
+		view = view.looking_at(target, Vector3.UP)
+	return view
 
 
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.
@@ -2189,36 +2311,91 @@ func ride_scale() -> float:
 
 ## Where the third-person camera stands from the eyes (`pivot`), looking
 ## along `look`: out over the shoulder (`shoulder`, `shoulder_aim`), then back
-## `_cam_dist`, both fading in together as the camera leaves the eyes. A wall
-## in the way stops it short, swept as a ball (`camera_radius`) so it never
-## looks through an edge, and it eases back out (`wall_return`).
+## `_cam_dist`, both fading in together as the camera leaves the eyes. The
+## camera never ends inside anything solid: its way out is swept as a ball
+## (`camera_radius`, `clear_run`) from inside the body's own collision, up to
+## the eyes, out to the shoulder and back, so it stops short of every wall,
+## ceiling and slope. A wall pulls it in at once; it eases back out
+## (`wall_return`, `wall_ease`), sideways as well as back.
 func _third_person_offset(look: Basis, pivot: Vector3, delta: float) -> Vector3:
 	var out := clampf(_cam_dist / maxf(third_person_distance * aim_distance_ratio, 0.1), 0.0, 1.0)
 	out = smoothstep(0.0, 1.0, out)
 	var side := shoulder.lerp(shoulder_aim, smoothstep(0.0, 1.0, _shoulder_aim)) * out
 	var offset := look * Vector3(side.x, side.y, _cam_dist)
+	_open_reach = offset.length()
 	if _cam_dist <= 0.05 or not actor.is_inside_tree():
 		_wall_pull = 0.0
+		_side_free = 1.0
 		return offset
 	var space := actor.get_world_3d().direct_space_state
-	var ball := SphereShape3D.new()
-	ball.radius = camera_radius
+	# Up the body's middle to the eyes first: the body's own collision is
+	# kept out of the world, so the sweep starts somewhere clear, and a
+	# ceiling or lintel the eyes are pressed under stops it there.
+	var core := actor.global_position + Vector3.UP * minf(actor.body_radius, pivot.y - actor.global_position.y)
+	var head := pivot
+	if not _ball_stuck(space, core, camera_radius):
+		head = core + (pivot - core) * clear_run(space, core, pivot - core, camera_radius)
+	# Out to the shoulder, then back from it: the camera never ends up on the
+	# far side of a wall the shoulder is pressed against.
+	var shoulder_at := look * Vector3(side.x, side.y, 0.0)
+	var free_side := clear_run(space, head, shoulder_at, camera_radius)
+	_side_free = free_side if free_side < _side_free else _ease_out(_side_free, free_side, shoulder_at.length(), delta)
+	var at := head + shoulder_at * _side_free
+	var back := look * Vector3(0.0, 0.0, _cam_dist)
+	var pull: float = (1.0 - clear_run(space, at, back, camera_radius)) * _cam_dist
+	_wall_pull = pull if pull > _wall_pull else _ease_out(_wall_pull, pull, 1.0, delta)
+	return at + back.normalized() * maxf(_cam_dist - _wall_pull, 0.0) - pivot
+
+
+## Steps `now` toward `to` on the way back out from a wall: eased, so it
+## settles without a bump, and never faster than `wall_return` metres a
+## second (`span` metres to one unit of `now`).
+func _ease_out(now: float, to: float, span: float, delta: float) -> float:
+	var step := absf(to - now) * (1.0 - exp(-wall_ease * delta))
+	return move_toward(now, to, minf(step, wall_return * delta / maxf(span, 0.01)))
+
+
+## How far along `motion` (0 to 1) a ball `radius` wide at `from` can go
+## before it touches the world, a little short of it. A ball that starts
+## inside something gets nowhere: Jolt's sweep answers 1 for a shape that
+## starts overlapping, which sent the camera straight through the wall.
+static func clear_run(space: PhysicsDirectSpaceState3D, from: Vector3, motion: Vector3, radius: float) -> float:
+	if _ball_stuck(space, from, radius):
+		return 0.0
+	var length := motion.length()
+	if length < 0.0001:
+		return 1.0
 	var query := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = radius
 	query.shape = ball
 	query.collision_mask = Actor.LAYER_WORLD
-	# Out to the shoulder first, then back from it: the camera never ends up
-	# on the far side of a wall the shoulder is pressed against.
-	var shoulder_at := look * Vector3(side.x, side.y, 0.0)
-	query.transform = Transform3D(Basis.IDENTITY, pivot)
-	query.motion = shoulder_at
-	var free_side: float = space.cast_motion(query)[0]
-	shoulder_at *= free_side
-	var back := look * Vector3(0.0, 0.0, _cam_dist)
-	query.transform = Transform3D(Basis.IDENTITY, pivot + shoulder_at)
-	query.motion = back
-	var pull: float = (1.0 - space.cast_motion(query)[0]) * _cam_dist
-	_wall_pull = pull if pull > _wall_pull else move_toward(_wall_pull, pull, wall_return * delta)
-	return shoulder_at + back.normalized() * maxf(_cam_dist - _wall_pull, 0.0)
+	query.transform = Transform3D(Basis.IDENTITY, from)
+	query.motion = motion
+	var run: float = space.cast_motion(query)[0]
+	if run >= 1.0:
+		return 1.0
+	# A hair short of the touch, so the next sweep starts clear of it.
+	return maxf(run - CLEAR_SKIN / length, 0.0)
+
+
+## Whether a ball `radius` wide at `at` is already inside the world.
+static func _ball_stuck(space: PhysicsDirectSpaceState3D, at: Vector3, radius: float) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = radius
+	query.shape = ball
+	query.collision_mask = Actor.LAYER_WORLD
+	query.transform = Transform3D(Basis.IDENTITY, at)
+	return not space.intersect_shape(query, 1).is_empty()
+
+
+## Where a camera that wants to stand at `want` can stand, coming out from
+## `from` (a point known to be clear) as a ball `radius` wide: short of
+## anything solid in between. For cameras with no controller of their own
+## (the captures' chase cameras).
+static func clear_spot(space: PhysicsDirectSpaceState3D, from: Vector3, want: Vector3, radius := 0.2) -> Vector3:
+	return from + (want - from) * clear_run(space, from, want - from, radius)
 
 
 func wanted_base_fov() -> float:
@@ -2230,29 +2407,124 @@ func is_third_person() -> bool:
 
 
 ## Swings the third-person camera round in front of the character while the
-## Mirror app is up (`dressing_room`), and back after.
+## Mirror app is up (`dressing_room`), and back after: a wardrobe screen's
+## view (see `dressing_angle`), the whole body or the face.
 func _dress_view(delta: float) -> void:
 	var wanted := dressing_room and _wants_third_person() and not actor.is_dead and actor.is_inside_tree()
 	dressing = move_toward(dressing, 1.0 if wanted else 0.0, dressing_rate * delta)
 	if dressing <= 0.0:
 		return
 	var f := smoothstep(0.0, 1.0, _mirror_focus_now)
-	var face := actor.get_eye_position().y - actor.global_position.y - 0.04
-	var centre := actor.global_position + Vector3.UP * lerpf(dressing_look, face, f)
-	var high := actor.global_position + Vector3.UP * lerpf(dressing_height, face + 0.04, f)
-	var out := Basis(Vector3.UP, yaw + dressing_turn) * Vector3.FORWARD
+	var feet := actor.global_position
+	var eyes := actor.get_eye_position().y - feet.y
+	# What to fit: feet to the top of the head, or the head and shoulders
+	# with room over the hair.
+	var bottom := lerpf(-0.04, eyes - 0.5, f)
+	var top := eyes + lerpf(0.2, 0.3, f)
+	var centre := feet + Vector3.UP * (bottom + top) * 0.5
+	var high := feet + Vector3.UP * lerpf(dressing_height, eyes, f)
+	var out := Basis(Vector3.UP, yaw + dressing_angle + dressing_turn) * Vector3.FORWARD
 	var far := lerpf(dressing_distance, dressing_close, f)
-	var reach := far
-	var space := actor.get_world_3d().direct_space_state
-	var ray := PhysicsRayQueryParameters3D.create(high, high + out * (far + camera_radius), Actor.LAYER_WORLD)
-	var hit := space.intersect_ray(ray)
-	if not hit.is_empty():
-		reach = clampf(high.distance_to(hit.position) - camera_radius, 0.6, far)
-	var spot := high + out * reach
+	var spot := high + out * _dress_clear(high, out, far)
+	# Narrow until the span stands `dressing_fill` of the view (widening
+	# again when a wall keeps the camera close), allowing for the camera
+	# standing above or below its middle.
+	var flat := Vector2(spot.x - centre.x, spot.z - centre.z).length()
+	var half_span := (top - bottom) * 0.5 + absf(high.y - centre.y) * 0.5
+	var half_tall := half_span / maxf(dressing_fill, 0.1)
+	_dress_fov = clampf(rad_to_deg(2.0 * atan(half_tall / maxf(flat, 0.3))), 18.0, wanted_base_fov())
+	# Turn off the character so it stands `dressing_left` of the half width
+	# left of the middle.
+	var shown := camera.get_viewport().get_visible_rect().size if camera.get_viewport() else Vector2(16.0, 9.0)
+	var aspect := shown.x / maxf(shown.y, 1.0)
+	var half_wide := atan(tan(deg_to_rad(_dress_fov) * 0.5) * aspect)
 	var facing := Basis.looking_at(centre - spot, Vector3.UP)
-	var aim_at := centre + facing.x * dressing_side * reach / dressing_distance
-	var front := Transform3D(Basis.looking_at(aim_at - spot, Vector3.UP), spot)
-	camera.global_transform = camera.global_transform.interpolate_with(front, smoothstep(0.0, 1.0, dressing))
+	var aim_at := centre + facing.x * flat * tan(half_wide * dressing_left)
+	if dressing >= 1.0:
+		camera.global_transform = Transform3D(Basis.looking_at(aim_at - spot, Vector3.UP), spot)
+		return
+	# On the way in or out, swing round the body on an arc (angle, distance
+	# and height each eased) rather than in a straight line, which would cut
+	# through the head on the way from behind to in front.
+	var s := smoothstep(0.0, 1.0, dressing)
+	var from := camera.global_transform
+	var a := from.origin - high
+	var b := spot - high
+	var r_a := Vector2(a.x, a.z).length()
+	var r_b := Vector2(b.x, b.z).length()
+	var turn := lerp_angle(atan2(a.x, a.z), atan2(b.x, b.z), s)
+	var round_out := Vector3(sin(turn), 0.0, cos(turn))
+	var radius := maxf(lerpf(r_a, r_b, s), minf(minf(r_a, r_b), dressing_swing_clear))
+	var lift := lerpf(a.y, b.y, s)
+	var level := Vector3(round_out.x * radius, lift, round_out.z * radius)
+	var along := level.length()
+	var at := high + level.normalized() * _dress_clear(high, level.normalized(), along)
+	# Keep the body where each end has it on screen: each end's turn away
+	# from looking straight at the body, eased between them, applied to
+	# looking at the body from where the camera is now. Easing the aim point
+	# instead left frames looking off down the room with the body cut off.
+	var end_a := Basis.looking_at(high - from.origin, Vector3.UP)
+	var end_b := Basis.looking_at(high - spot, Vector3.UP)
+	var off_a := (end_a.inverse() * from.basis.orthonormalized()).get_rotation_quaternion()
+	var off_b := (end_b.inverse() * Basis.looking_at(aim_at - spot, Vector3.UP)).get_rotation_quaternion()
+	var now := Basis.looking_at(high - at, Vector3.UP) * Basis(off_a.slerp(off_b, s))
+	camera.global_transform = Transform3D(now, at)
+
+
+## How far from `from` along `out` the dressing room's camera can stand, up
+## to `far`: a sphere wider than the camera is swept out so a pillar or
+## wall edge just beside the line, which would fill the near side of the
+## frame, pulls it in too, and the camera is never left inside anything.
+func _dress_clear(from: Vector3, out: Vector3, far: float) -> float:
+	if far <= 0.0:
+		return 0.0
+	var space := actor.get_world_3d().direct_space_state
+	var ball := SphereShape3D.new()
+	ball.radius = dressing_clearance
+	var cast := PhysicsShapeQueryParameters3D.new()
+	cast.shape = ball
+	cast.transform = Transform3D(Basis.IDENTITY, from)
+	cast.motion = out * far
+	cast.collision_mask = Actor.LAYER_WORLD
+	cast.exclude = [actor.get_rid()]
+	var safe := space.cast_motion(cast)
+	if safe.is_empty():
+		return far
+	return clampf(far * safe[0], minf(dressing_near, far), far)
+
+
+## How near the camera stands to its own body as drawn: to the eyes, the
+## drawn head and the spine from it to the hips. In flight the body is laid
+## out ahead of the eyes, so a camera a wall had pressed in to them stood
+## inside the drawn head.
+func _reach_to_body(look: Basis, pivot: Vector3) -> float:
+	var at := camera.global_position
+	var hips := actor.global_position + Vector3.UP * minf(0.95, pivot.y - actor.global_position.y)
+	var reach := at.distance_to(Geometry3D.get_closest_point_to_segment(at, hips, pivot))
+	var skin := actor.get_node_or_null("Skin")
+	var eyes: Variant = skin.eye_point(look) if skin != null and skin.has_method("eye_point") else null
+	if eyes is Vector3:
+		reach = minf(reach, at.distance_to(Geometry3D.get_closest_point_to_segment(at, hips, eyes)))
+	return reach
+
+
+## Fades the own body out of a third-person camera a wall has pressed in
+## close to it (`close_fade_from`, `close_fade_to`), and back in as it eases
+## out. View only: it sets each drawn piece's `transparency`, as `PeekFade`
+## does for others, and leaves the shadow-only body alone so the shadow stays.
+func _update_close_fade(reach: float, first_person: bool, delta: float) -> void:
+	var want := 1.0
+	if not first_person and not actor.is_dead and dressing <= 0.0:
+		want = smoothstep(close_fade_to, close_fade_from, reach)
+	# In at once with the camera, back gently.
+	var alpha := want if want < close_alpha else move_toward(close_alpha, want, 4.0 * delta)
+	if alpha >= 1.0 and close_alpha >= 1.0:
+		return
+	close_alpha = alpha
+	for node in actor.find_children("*", "GeometryInstance3D", true, false):
+		var piece := node as GeometryInstance3D
+		if piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			piece.transparency = 1.0 - alpha
 
 
 ## Whether the view is zoomed in on the phone in the hand (`phone_zoom`):

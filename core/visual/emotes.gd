@@ -11,11 +11,11 @@ extends RefCounted
 const IDS: Array[String] = ["wave", "salute", "point", "cheer", "sit", "lean", "dance", "taunt"]
 
 ## Stances that are not on the wheel but travel the same way, numbered
-## after `IDS`: "mirror" is the relaxed stand while the Mirror app is up,
-## the phone low at the hip and the head up (Caleb's call), so you, a
-## mirror and everyone else see the face and the suit, not someone reading
-## a phone. A pose shows only with the phone out (`ActionPose.phone_low`,
-## `Locomotion.phone_pose`); it never plays as an emote.
+## after `IDS`: "mirror" is the stand while the Mirror app is up: the
+## phone out of the hand and the arms easy at the sides (Caleb's call), so
+## you, a mirror and everyone else see the face and the suit, not someone
+## reading a phone. A pose shows only with the phone out
+## (`ActionPose.mirror_stand`); it never plays as an emote.
 const POSES: Array[String] = ["mirror"]
 
 ## What the watch calls each.

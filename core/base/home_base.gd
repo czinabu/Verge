@@ -89,6 +89,7 @@ const BasePlan := preload("res://core/base/base_plan.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const SkinScript := preload("res://core/visual/actor_skin.gd")
+const PackModel := preload("res://core/visual/pack_model.gd")
 
 # Room tuning.
 ## The hub, inside its walls: width (x), height (y) and depth (z), set from
@@ -3707,12 +3708,13 @@ func _fill(display: Display) -> void:
 			box = Vector3(0.7, 0.8, 0.6)
 			plate_at = Vector3(0, 0.42, 0)
 		"pack_hooks":
-			# A hook off the wall, the pack hanging from it by its top: the
-			# model worn on the back (`ActorSkin.build_backpack`).
+			# A hook off the wall, the storage rig hanging from it as worn
+			# (`PackModel.display`, the pieces `ActorSkin._update_pack` hangs),
+			# its front out from the wall: the model's front is -Z, the display's +Z.
 			model.add_child(_part(Vector3(0.06, 0.06, 0.2), Vector3(0, 0.36, 0.1), Color(0.3, 0.3, 0.32)))
-			var pack := SkinScript.build_backpack(int(ItemDB.item_stats(id).get("pack_size", 1)), Color(0.33, 0.31, 0.24))
-			# Its back faces the wall; the model's front is -Z, the display's +Z.
-			pack.position = Vector3(0, 0.05, 0.02)
+			var pack := PackModel.display(int(ItemDB.item_stats(id).get("pack_size", 1)), SkinScript.FRAME_STYLES["trooper"])
+			pack.basis = Basis(Vector3.UP, PI)
+			pack.position = Vector3(0, -0.12, 0.16)
 			model.add_child(pack)
 			box = Vector3(0.6, 0.8, 0.5)
 			box_at = Vector3(0, 0.05, 0.2)

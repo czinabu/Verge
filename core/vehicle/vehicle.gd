@@ -30,6 +30,8 @@ signal dismounted(actor: Actor)
 signal damaged
 ## It was wrecked (`_wreck`): `info` is the hit that did it.
 signal wrecked_by(info: DamageInfo)
+## A hard crash threw `actor` off (`_throw_off`).
+signal thrown_off(actor: Actor)
 
 ## Physics layer 4, "vehicles". Bullets and the camera ignore it, so the rider
 ## stays exposed and the camera never snaps in against the bike.
@@ -128,8 +130,15 @@ var weight := 0.3
 var step_height := 0.3
 ## Share of the speed along a wall it keeps scraping past it.
 var bump_keep := 0.85
-## Share of the speed into a wall or another vehicle it bounces back with.
+## Share of the speed into a wall or another vehicle it bounces back with:
+## `bump_bounce` for a knock up to `bump_soft_speed` m/s, falling to
+## `bump_bounce_hard` for a smash at `bump_hard_speed` or more (a crash
+## crumples, it does not spring back; playtest: a bike at 32 m/s came off a
+## wall at 9.6).
 var bump_bounce := 0.3
+var bump_bounce_hard := 0.08
+var bump_soft_speed := 10.0
+var bump_hard_speed := 28.0
 ## How readily a hit off centre spins the body (1 is a solid box's).
 var bump_spin := 0.1
 ## The fastest a bump may spin it, radians per second.
@@ -158,6 +167,18 @@ var run_down_from := 5.0
 var run_down_damage := 4.0
 var run_down_knock := 9.0
 var run_down_knock_time := 1.2
+## A crash this hard (m/s of jolt, about 25 m/s head-on into a wall or a
+## parked vehicle) throws everyone off a bike or hoverbike (`throws_off`,
+## Caleb's call: a rover's or a mech's crew stay inside): on over the
+## front with `throw_keep` of the speed it had, up at `throw_lift` m/s,
+## and down on the ground for `throw_knock_time` s. Hurt as any crash.
+var throw_off_from := 28.0
+var throw_keep := 0.45
+var throw_lift := 4.5
+var throw_knock_time := 1.6
+## Landing from a fall faster than this (m/s down) is a crash too, its jolt
+## the fall speed past it (counted from `crash_hurt_from`), felt as one.
+var land_crash_from := 13.0
 ## Physics ticks before the same body can be hurt by this vehicle again
 ## (a contact lasts several ticks).
 var hurt_cooldown_ticks := 30
@@ -290,6 +311,8 @@ var crash_from := 4.0
 var crash_full := 14.0
 ## Crashes felt so far, and how hard the last one was (0 to 1).
 var crash_count := 0
+## The fall speed of a hard landing this tick, for `_feel_crash` (0 if none).
+var _land_jolt := 0.0
 var crash_strength := 0.0
 ## Which way the last crash threw it (flat, unit): the blow came from the other side.
 var crash_dir := Vector3.ZERO
@@ -306,11 +329,11 @@ var _felt_moving := Vector3.INF
 # they get off.
 var passenger_seat := false
 var seats: Array = []
-var pillion_offset := Vector3(0.0, 0.17, 0.76)
-var pillion_point := Vector3(0.0, 1.1, 0.76)
-var pillion_grips: Array[Vector3] = [Vector3(-0.24, 1.1, 0.56), Vector3(0.24, 1.1, 0.56)]
-var pillion_pegs: Array[Vector3] = [Vector3(-0.36, 0.8, 0.5), Vector3(0.36, 0.8, 0.5)]
-var pillion_lean := 0.25
+var pillion_offset := Vector3(0.0, 0.24, 0.95)
+var pillion_point := Vector3(0.0, 1.17, 0.95)
+var pillion_grips: Array[Vector3] = [Vector3(-0.25, 1.12, 0.86), Vector3(0.25, 1.12, 0.86)]
+var pillion_pegs: Array[Vector3] = [Vector3(-0.36, 0.8, 0.76), Vector3(0.36, 0.8, 0.76)]
+var pillion_lean := 0.0
 var pillion_exit := Vector3(-1.4, 0.1, 0.6)
 ## Two up it is heavier: these share of top speed, acceleration, turn rate
 ## and gap glide are what is left with a passenger aboard, and again for
@@ -812,14 +835,17 @@ func _puff_slide(delta: float) -> void:
 		Fx.puff(get_parent(), at, 0.35 + absf(slip) * 0.5, color)
 
 
-## A crash, read from the motion jumping between frames (see `crash_from`).
+## A crash, read from the motion jumping between frames (see `crash_from`),
+## or a hard landing (`_land_jolt`, from the move that set it down).
 func _feel_crash() -> void:
 	var now := moving_velocity()
 	var was := _felt_moving
 	_felt_moving = now
+	var landed := _land_jolt
+	_land_jolt = 0.0
 	if was == Vector3.INF or floats:
 		return
-	var change := now - was
+	var change := now - was + Vector3.UP * landed
 	var hit := change.length()
 	if hit < crash_from:
 		return
@@ -828,15 +854,25 @@ func _feel_crash() -> void:
 	crash_count += 1
 	if not is_inside_tree():
 		return
-	# Where it hit: the side the blow came from, at the body's middle height.
+	# Where it hit: the side the blow came from, at the body's middle height
+	# (under it for a landing).
 	var half := Vector3(body_size.x * 0.5, 0.0, body_size.z * 0.5) if model != "bike" and model != "hoverbike" \
 			else Vector3(0.35, 0.0, 1.0)
 	var local := Basis(Vector3.UP, heading).inverse() * -crash_dir
-	var at := global_position + Basis(Vector3.UP, heading) * Vector3(local.x * half.x, 0.55, local.z * half.z)
-	Sfx.play("impact_metal", at, lerpf(-6.0, 4.0, crash_strength), 70.0)
+	var height := 0.55 if landed < hit * 0.7 else 0.1
+	var at := global_position + Basis(Vector3.UP, heading) * Vector3(local.x * half.x, height, local.z * half.z)
+	Sfx.play("impact_metal", at, lerpf(-6.0, 6.0, crash_strength), 70.0)
 	if crash_strength > 0.4:
-		Sfx.play("slam", at, lerpf(-10.0, 0.0, crash_strength), 70.0)
-	Fx.sparks(get_parent(), at, crash_dir, 6 + int(crash_strength * 12.0))
+		Sfx.play("slam", at, lerpf(-10.0, 3.0, crash_strength), 90.0)
+	Fx.sparks(get_parent(), at, crash_dir, 8 + int(crash_strength * 20.0))
+	if crash_strength > 0.3:
+		# A smash throws bits of the machine and a cloud of dust.
+		Fx.debris(get_parent(), at, crash_dir, 4 + int(crash_strength * 10.0), body_color)
+		# The dust is for those watching: from the saddle it would only fog
+		# the view the debris is flying through.
+		var eye := get_viewport().get_camera_3d()
+		if eye == null or eye.global_position.distance_to(at) > 3.5:
+			Fx.dust(get_parent(), at, 1.2 + 2.0 * crash_strength, Color(0.62, 0.56, 0.5, 0.55))
 
 
 ## A hover bobs gently on its cushion and its thrusters burn brighter with
@@ -1141,6 +1177,7 @@ func _physics_process(delta: float) -> void:
 		# already in it; only a rebuilt one (driving, flying) takes it again.
 		_shake_off(on_floor or flying, delta)
 	var moving := Vector3(velocity.x, 0.0, velocity.z)
+	var falling := -velocity.y if not on_floor and not flying and not floats else 0.0
 	# The seated rider's body overlaps the bike. The collision exception keeps
 	# it out of the slide, but not out of every query the move makes (the
 	# floor snap found it under Jolt), so the rider leaves the actors layer
@@ -1177,6 +1214,11 @@ func _physics_process(delta: float) -> void:
 		if not on_floor:
 			# Landing: keep whatever speed still points along the bike.
 			speed = horizontal.dot(forward)
+			if falling > land_crash_from:
+				# Down hard from a height: a crash, felt (`_feel_crash`) and
+				# hurting those aboard as one.
+				_land_jolt = falling
+				_hurt_aboard(crash_hurt_from + falling - land_crash_from, null, global_position)
 	else:
 		if airborne_time == 0.0 and hovers:
 			# Just left the ground: off a lip the cushion damps the climb, and
@@ -1283,12 +1325,17 @@ func _collide(moving: Vector3, on_floor: bool, delta: float) -> void:
 		# A scrape: it slides on along the wall, unspun.
 		_take(after, Vector3.ZERO, wall_at)
 		return
-	after += wall * into * bump_bounce
+	after += wall * into * _bounce(into)
 	# A drift that hits something is no clean exit.
 	drift_charge = 0.0
 	_boost_left = 0.0
 	_take(after, after - moving, wall_at)
-	_hurt_aboard((after - moving).length(), null, wall_at)
+	_hurt_aboard((after - moving).length(), null, wall_at, moving)
+
+
+## The share of `into` (m/s) a hit springs back with (see `bump_bounce`).
+func _bounce(into: float) -> float:
+	return lerpf(bump_bounce, bump_bounce_hard, smoothstep(bump_soft_speed, bump_hard_speed, into))
 
 
 ## Drives over a lip under `step_height`: up, on by this tick's move, and
@@ -1325,7 +1372,7 @@ func _bump_body(other: Node, n: Vector3, at: Vector3, moving: Vector3) -> void:
 		return
 	var mine_w := maxf(weight, 0.01)
 	var their_w := maxf(float(other.get("weight")), 0.01) if is_vehicle else person_weight
-	var push := (1.0 + bump_bounce) * closing / (1.0 / mine_w + 1.0 / their_w)
+	var push := (1.0 + _bounce(closing)) * closing / (1.0 / mine_w + 1.0 / their_w)
 	var change := n * push / mine_w
 	_take(moving + change, change, at)
 	if is_vehicle and (Combat.authoritative or local_only):
@@ -1339,7 +1386,7 @@ func _bump_body(other: Node, n: Vector3, at: Vector3, moving: Vector3) -> void:
 	# Whoever drove into the other is the one who hurt it.
 	var i_rammed := -moving.dot(n) >= theirs.dot(n)
 	var their_rider: Node = other.get("rider")
-	_hurt_aboard(change.length(), null if i_rammed else their_rider, at)
+	_hurt_aboard(change.length(), null if i_rammed else their_rider, at, moving)
 	if Combat.authoritative or local_only:
 		other.call("_hurt_aboard", push / their_w, rider if i_rammed else null, at)
 
@@ -1347,10 +1394,11 @@ func _bump_body(other: Node, n: Vector3, at: Vector3, moving: Vector3) -> void:
 ## Everyone aboard takes a crash's jolt (m/s change of this vehicle's
 ## motion) past `crash_hurt_from`, as kind "crash" from `source` (the rider
 ## who rammed it, or nobody).
-func _hurt_aboard(jolt: float, source: Node, at: Vector3) -> void:
+func _hurt_aboard(jolt: float, source: Node, at: Vector3, moving := Vector3.ZERO) -> void:
 	var amount := (jolt - crash_hurt_from) * crash_damage
 	if amount <= 0.0 or not Combat.authoritative or Raid.of(self) == null:
 		return
+	var thrown := throws_off() and jolt >= throw_off_from and moving.length() > 1.0
 	if source != null and not is_instance_valid(source):
 		source = null
 	if max_health > 0.0 and _hurt_ready(self):
@@ -1361,7 +1409,32 @@ func _hurt_aboard(jolt: float, source: Node, at: Vector3) -> void:
 		if one == null or not is_instance_valid(one) or not _hurt_ready(one):
 			continue
 		var info := DamageInfo.make(amount, source, "crash", at)
-		Combat.deal(one, info)
+		# Only a crash the world lets hurt them throws them (not in a race).
+		if Combat.deal(one, info) and thrown:
+			_throw_off(one, moving)
+
+
+## True for a machine that throws its riders off in a hard crash (bikes
+## and hoverbikes: nothing round them holds them in).
+func throws_off() -> bool:
+	return model == "bike" or model == "hoverbike"
+
+
+## Throws `actor` off over the front in a crash at `moving` (see
+## `throw_off_from`). The authority's call: getting off travels in the
+## ride state, and the flight and the fall in the body's own.
+func _throw_off(actor: Actor, moving: Vector3) -> void:
+	if not is_instance_valid(actor) or actor.is_dead or actor.vehicle != self:
+		return
+	var seat: Vector3 = seat_point if actor == rider else (seats[seat_of(actor)] as Dictionary).get("point", seat_point)
+	_let_off(actor)
+	# Up off the seat, clear of the machine, and flung on the way it went.
+	actor.global_position = global_position + Basis(Vector3.UP, heading) * (seat + Vector3(0.0, 0.25, 0.0))
+	var flung := moving * throw_keep
+	actor.velocity = Vector3(flung.x, throw_lift, flung.z)
+	actor.shove(flung, 0.5)
+	actor.knock_down(throw_knock_time)
+	thrown_off.emit(actor)
 
 
 ## A person on foot run into at `closing` m/s: hurt past `run_down_from` by

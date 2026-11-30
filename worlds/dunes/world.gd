@@ -30,13 +30,15 @@ const ROSTER := {
 			"interval": 0.75, "metas": {"sight": 70.0, "reach": 70.0, "range": 45.0, "burst": Vector2(0.12, 0.9)}},
 	"brute": {"name": "Scrap Brute", "look": "scrap_brute", "chance": 1.5, "health": 225.0, "armor": 0.0,
 			"walk": 5.2, "sprint": 9.0, "weapon": "blade", "blade": "Cleaver", "damage": 48.0, "windup": 0.5,
-			"heavy_windup": 0.9, "heavy_mult": 1.25, "reach": 2.6, "metas": {"melee_tempo": 0.85}},
+			"heavy_windup": 0.9, "heavy_mult": 1.25, "reach": 2.6, "metas": {"melee_tempo": 0.85,
+				"melee_style": {"heavy": 1.8, "guard": 0.75, "parry": 0.5, "kick": 1.3, "dodge": 0.4}}},
 	# Light and quick: it runs in on a flank, dodging, while the rifles
 	# keep you down, and guts you with a knife.
 	"runner": {"name": "Salvage Runner", "look": "salvage_runner", "chance": 2.0, "health": 150.0, "armor": 0.0,
 			"walk": 5.6, "sprint": 10.5, "weapon": "blade", "blade": "Salvage Knife", "damage": 34.0, "windup": 0.32,
 			"reach": 2.2, "item": "knife_gutter",
-			"metas": {"dash": 0.7, "hunters": 2, "flankers": 2, "feint_chance": 0.3, "melee_tempo": 1.1}},
+			"metas": {"dash": 0.7, "hunters": 2, "flankers": 2, "feint_chance": 0.3, "melee_tempo": 1.1,
+				"melee_style": {"heavy": 0.5, "feint": 1.8, "dodge": 2.0, "parry": 1.2}}},
 }
 ## A Dune Burrower: an ambusher that lies under the sand at its post, sees
 ## (feels) only what comes close, comes up with a lunge and a heavy bite,
@@ -337,7 +339,7 @@ func make_warlord(bot: Actor) -> void:
 	bot.set_meta("look", "baron")
 	# It fights for itself, not as its kind's doctrine (Ashfront's warlord
 	# numbers, DESIGN.md "Enemy balance": a squad fight, 10-35% one on one).
-	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "dash", "feint_chance"]:
+	for key in ["range", "reach", "sight", "burst", "flankers", "hunters", "dash", "feint_chance", "melee_style"]:
 		bot.remove_meta(key)
 	bot.walk_speed = maxf(bot.walk_speed, 4.5)
 	bot.sprint_speed = maxf(bot.sprint_speed, 7.0)

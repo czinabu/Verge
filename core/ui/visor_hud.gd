@@ -569,6 +569,10 @@ func compass_marks(p: Actor) -> Array[Dictionary]:
 			nearest = depot
 	if nearest != null:
 		marks.append({"kind": "depot", "at": nearest.global_position, "label": "DEPOT"})
+	if p.field_job.get("near") is Vector3:
+		# An army job's officer hunt: where to look, on the officer up close.
+		marks.append({"kind": "hot", "at": p.field_job.near,
+				"label": "OFFICER" if float(p.field_job.get("ring", 99.0)) < 10.0 else "HUNT"})
 	if raid != null and raid.weather.active():
 		marks.append({"kind": "storm", "at": raid.weather.centre + Vector3(0.0, p.global_position.y, 0.0),
 				"label": raid.world.weather_name.to_upper().left(10)})

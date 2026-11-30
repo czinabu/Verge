@@ -150,12 +150,16 @@ func _setup(vehicle) -> void:
 	lamp.emission_enabled = true
 	lamp.emission = Color(1.0, 0.88, 0.6)
 	lamp.emission_energy_multiplier = 2.0
+	# Clear glass the driver looks through: a faint tint, a soft sheen and
+	# only the side facing you drawn, so a pane reads as glass from outside
+	# without fogging the view from the seat (playtest: the rover's was murky).
 	glass = StandardMaterial3D.new()
-	glass.albedo_color = Color(0.55, 0.78, 0.9, 0.16)
+	glass.albedo_color = Color(0.6, 0.8, 0.92, 0.07)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass.metallic = 0.4
-	glass.roughness = 0.05
+	glass.cull_mode = BaseMaterial3D.CULL_BACK
+	glass.metallic = 0.0
+	glass.metallic_specular = 0.3
+	glass.roughness = 0.1
 
 
 # --- Street (the first Scrapper) -------------------------------------------------
@@ -268,10 +272,10 @@ func _pontoon() -> Node3D:
 		_into(rudder, fin)
 		# Foot pads on the pontoons: the rider's, and the pillion's on a step.
 		root.add_child(_box(Vector3(0.12, 0.03, 0.14), Vector3(side * 0.37, b + 0.255, -0.04), trim))
-		root.add_child(_box(Vector3(0.1, 0.09, 0.1), Vector3(side * 0.37, b + 0.28, 0.5), trim))
+		root.add_child(_box(Vector3(0.1, 0.09, 0.1), Vector3(side * 0.37, b + 0.28, 0.76), trim))
 		# Grab rails for the pillion, on posts off the hull.
-		root.add_child(_strut(Vector3(side * 0.23, b + 0.66, 0.5), Vector3(side * 0.23, b + 0.66, 0.86), Vector2(0.035, 0.035), steel))
-		root.add_child(_strut(Vector3(side * 0.23, b + 0.66, 0.86), Vector3(side * 0.2, b + 0.56, 0.98), Vector2(0.035, 0.035), steel))
+		root.add_child(_strut(Vector3(side * 0.25, b + 0.67, 0.6), Vector3(side * 0.25, b + 0.67, 0.9), Vector2(0.035, 0.035), steel))
+		root.add_child(_strut(Vector3(side * 0.25, b + 0.67, 0.9), Vector3(side * 0.2, b + 0.54, 1.02), Vector2(0.035, 0.035), steel))
 		# A lit seam down the hull's flank.
 		root.add_child(_strut(Vector3(side * 0.203, b + 0.36, -1.15), Vector3(side * 0.203, b + 0.32, 0.4), Vector2(0.006, 0.022), seam))
 	# The arms that carry the pontoons: two swept plates under the hull.
@@ -288,8 +292,8 @@ func _pontoon() -> Node3D:
 	_paneled(root, hull, 0.4, 0.0, paint, [-0.76, -0.12, 0.52], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.32, "x", trim))  # rider's seat
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.58), Vector2(0.6, b + 0.66), Vector2(0.94, b + 0.66),
-			Vector2(1.0, b + 0.6)], 0.02), 0.3, "x", trim))  # pillion seat
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.58), Vector2(0.63, b + 0.72), Vector2(1.08, b + 0.72),
+			Vector2(1.16, b + 0.53)], 0.02), 0.3, "x", trim))  # pillion seat
 	# The tail's thruster, and the nose's lamp under a dark visor line.
 	var exhaust := _box(Vector3(0.24, 0.1, 0.02), Vector3(0, b + 0.4, 1.29), energy)
 	exhaust.name = "Exhaust"
@@ -667,14 +671,14 @@ func _ducted() -> Node3D:
 	_paneled(root, hull, 0.34, 0.0, paint, [-0.7, -0.1, 0.5], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.32, "x", trim))
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.58), Vector2(0.6, b + 0.66), Vector2(0.94, b + 0.66),
-			Vector2(1.0, b + 0.6)], 0.02), 0.3, "x", trim))
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.58), Vector2(0.63, b + 0.72), Vector2(1.08, b + 0.72),
+			Vector2(1.16, b + 0.53)], 0.02), 0.3, "x", trim))
 	for side: float in [-1.0, 1.0]:
 		# Outrigger footboards from the hull, and the pillion's steps.
 		root.add_child(_strut(Vector3(side * 0.16, b + 0.28, -0.04), Vector3(side * 0.42, b + 0.27, -0.04), Vector2(0.05, 0.06), trim))
 		root.add_child(_box(Vector3(0.16, 0.03, 0.2), Vector3(side * 0.37, b + 0.28, -0.04), paint))
-		root.add_child(_box(Vector3(0.12, 0.08, 0.12), Vector3(side * 0.36, b + 0.32, 0.5), trim))
-		root.add_child(_strut(Vector3(side * 0.16, b + 0.3, 0.5), Vector3(side * 0.36, b + 0.32, 0.5), Vector2(0.04, 0.05), trim))
+		root.add_child(_box(Vector3(0.12, 0.08, 0.12), Vector3(side * 0.36, b + 0.32, 0.76), trim))
+		root.add_child(_strut(Vector3(side * 0.16, b + 0.3, 0.76), Vector3(side * 0.36, b + 0.32, 0.76), Vector2(0.04, 0.05), trim))
 		# Canards at the nose.
 		var canard := _extrude(PackedVector2Array([Vector2(0.0, -1.0), Vector2(0.3, -0.86), Vector2(0.3, -0.74), Vector2(0.0, -0.7)]), 0.03, "y", paint)
 		canard.position = Vector3(0, b + 0.42, 0)
@@ -682,8 +686,8 @@ func _ducted() -> Node3D:
 		root.add_child(canard)
 		root.add_child(_strut(Vector3(side * 0.172, b + 0.36, -1.1), Vector3(side * 0.172, b + 0.33, 0.4), Vector2(0.006, 0.022), seam))
 	# One tall rudder over the rear fan.
-	var rudder := _pivot(root, "Fin0", Vector3(0, b + 0.6, 1.0), Vector3.UP, -0.5)
-	_into(rudder, _extrude(RoundedPath.of([Vector2(0.95, b + 0.58), Vector2(1.18, b + 1.02), Vector2(1.32, b + 1.02), Vector2(1.3, b + 0.5)], 0.02), 0.03, "x", paint))
+	var rudder := _pivot(root, "Fin0", Vector3(0, b + 0.5, 1.2), Vector3.UP, -0.5)
+	_into(rudder, _extrude(RoundedPath.of([Vector2(1.17, b + 0.52), Vector2(1.3, b + 0.9), Vector2(1.4, b + 0.9), Vector2(1.36, b + 0.4)], 0.02), 0.03, "x", paint))
 	var exhaust := _box(Vector3(0.22, 0.08, 0.02), Vector3(0, b + 0.38, 1.33), energy)
 	exhaust.name = "Exhaust"
 	root.add_child(exhaust)
@@ -697,7 +701,47 @@ func _ducted() -> Node3D:
 	_into(bars, _strut(Vector3(-0.34, 1.3, -0.42), Vector3(0.34, 1.3, -0.42), Vector2(0.032, 0.032), steel))
 	for side: float in [-1.0, 1.0]:
 		_into(bars, _box(Vector3(0.12, 0.045, 0.045), Vector3(side * 0.3, 1.3, -0.42), trim))
+	_ducted_kit(root, b)
 	return root
+
+
+## The Raider's working detail: a guard grille over each fan, cooling fins
+## down the hull's flanks, a bevelled saddle, a nose cone with a sensor
+## eye, lit lift nozzles under the hull, a tail light bar and an aerial, so
+## it reads as a machine from close by and as itself from far off.
+func _ducted_kit(root: Node3D, b: float) -> void:
+	for z: float in [-0.78, 0.82]:
+		var rr := 0.42 if z < 0 else 0.46
+		# A guard grille: a ring of bars across the duct's mouth.
+		for k in 4:
+			var bar := _box(Vector3(0.016, 0.016, rr * 2.0 - 0.06), Vector3(0, b + 0.225, z), steel)
+			bar.rotation.y = k * PI / 4.0 + PI / 8.0
+			root.add_child(bar)
+		root.add_child(_ring(Vector3(0, b + 0.226, z), rr * 0.42, rr * 0.47, steel))
+	for side: float in [-1.0, 1.0]:
+		# Cooling fins down each flank of the hull.
+		for k in 5:
+			var fin := _box(Vector3(0.025, 0.12, 0.06), Vector3(side * 0.18, b + 0.4, -0.3 + k * 0.1), trim)
+			root.add_child(fin)
+		# A side panel bevelled over the fins' ends.
+		var flank := RoundedPath.of([Vector2(-0.45, b + 0.3), Vector2(0.3, b + 0.3), Vector2(0.24, b + 0.48), Vector2(-0.38, b + 0.5)], 0.03)
+		_add(root, _extrude(flank, 0.02, "x", paint), Vector3(side * 0.183, 0, 0))
+		# Lift nozzles under the hull, lit.
+		root.add_child(_cyl(0.05, 0.07, 0.06, Vector3(side * 0.12, b + 0.19, -1.05), energy))
+		root.add_child(_cyl(0.05, 0.07, 0.06, Vector3(side * 0.12, b + 0.19, 1.15), energy))
+		# The tail lamps either side of the exhaust.
+		root.add_child(_box(Vector3(0.06, 0.04, 0.02), Vector3(side * 0.13, b + 0.45, 1.315), tail))
+	# The saddle: a padded bench over the hull's middle, stitched in two.
+	var saddle := RoundedPath.of([Vector2(-0.06, b + 0.62), Vector2(0.44, b + 0.62), Vector2(0.48, b + 0.68), Vector2(0.0, b + 0.7)], 0.03)
+	_add(root, _extrude(saddle, 0.26, "x", _mat(Color(0.12, 0.11, 0.1), 0.85, 0.0)))
+	root.add_child(_box(Vector3(0.27, 0.012, 0.012), Vector3(0, b + 0.705, 0.2), steel))
+	# The nose cone and its sensor eye.
+	var cone := _cyl(0.0, 0.12, 0.28, Vector3(0, b + 0.4, -1.42), paint, Vector3(-PI / 2.0, 0, 0), 12)
+	root.add_child(cone)
+	root.add_child(_box(Vector3(0.08, 0.025, 0.02), Vector3(0, b + 0.47, -1.36), seam))
+	# An aerial off the tail, its tip lit.
+	root.add_child(_strut(Vector3(0.1, b + 0.6, 1.2), Vector3(0.14, b + 1.4, 1.32), Vector2(0.012, 0.012), steel))
+	root.add_child(_box(Vector3(0.03, 0.03, 0.03), Vector3(0.14, b + 1.41, 1.32), tail))
 
 
 # --- Raider B: the Manta -------------------------------------------------------
@@ -731,7 +775,7 @@ func _manta() -> Node3D:
 		blade.position.x = side * 0.88
 		_into(fin, blade)
 		root.add_child(_box(Vector3(0.14, 0.04, 0.22), Vector3(side * 0.37, b + 0.25, -0.04), trim))
-		root.add_child(_box(Vector3(0.12, 0.1, 0.12), Vector3(side * 0.36, b + 0.29, 0.5), trim))
+		root.add_child(_box(Vector3(0.12, 0.1, 0.12), Vector3(side * 0.36, b + 0.29, 0.76), trim))
 		var slot := _box(Vector3(0.14, 0.05, 0.02), Vector3(side * 0.24, b + 0.2, 1.23), energy)
 		slot.name = "Exhaust%d" % root.get_child_count()
 		root.add_child(slot)
@@ -742,8 +786,8 @@ func _manta() -> Node3D:
 	_paneled(root, spine, 0.3, 0.0, paint, [-0.62, -0.1, 0.52], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.3, "x", trim))
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.6), Vector2(0.6, b + 0.68), Vector2(0.94, b + 0.68),
-			Vector2(1.0, b + 0.62)], 0.02), 0.28, "x", trim))
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.6), Vector2(0.63, b + 0.72), Vector2(1.08, b + 0.72),
+			Vector2(1.14, b + 0.56)], 0.02), 0.28, "x", trim))
 	root.add_child(_box(Vector3(0.3, 0.025, 0.03), Vector3(0, b + 0.24, -1.28), lamp))
 	var screen := _strut(Vector3(0, b + 0.58, -0.62), Vector3(0, b + 0.82, -0.5), Vector2(0.3, 0.012), glass)
 	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -770,8 +814,8 @@ func _lancer() -> Node3D:
 	_paneled(root, hull, 0.3, 0.0, paint, [-0.9, -0.1, 0.52], 0.014)
 	_add(root, _extrude(RoundedPath.of([Vector2(-0.07, b + 0.5), Vector2(-0.04, b + 0.58), Vector2(0.42, b + 0.58),
 			Vector2(0.48, b + 0.5)], 0.02), 0.3, "x", trim))
-	_add(root, _extrude(RoundedPath.of([Vector2(0.57, b + 0.6), Vector2(0.6, b + 0.68), Vector2(0.92, b + 0.68),
-			Vector2(0.97, b + 0.62)], 0.02), 0.28, "x", trim))
+	_add(root, _extrude(RoundedPath.of([Vector2(0.58, b + 0.6), Vector2(0.63, b + 0.72), Vector2(1.06, b + 0.72),
+			Vector2(1.13, b + 0.54)], 0.02), 0.28, "x", trim))
 	# The nose pod: a ducted lift ring slung under the hull on a pylon.
 	root.add_child(_strut(Vector3(0, b + 0.3, -1.0), Vector3(0, b + 0.16, -0.95), Vector2(0.08, 0.2), trim))
 	root.add_child(_cyl(0.26, 0.26, 0.14, Vector3(0, b + 0.1, -0.95), paint, Vector3.ZERO, 24))
@@ -830,7 +874,9 @@ func _rover() -> Node3D:
 	var root := Node3D.new()
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.35, 1.35]:
-			_wheel_set(root, Vector3(x, 0.52, z), 0.52, 0.4, energy, x * 0.21, z < 0.0)
+			var wheel := _wheel_set(root, Vector3(x, 0.52, z), 0.52, 0.4, energy, x * 0.21, z < 0.0)
+			# Chunky off-road tread, so the wheels read as tyres, not discs.
+			_lugs(wheel, 0.52, 0.4, 20)
 			# An armored pod over the wheel: an angular arch.
 			var pod := PackedVector2Array([Vector2(z - 0.8, 0.84), Vector2(z - 0.62, 1.12), Vector2(z - 0.32, 1.2),
 					Vector2(z + 0.32, 1.2), Vector2(z + 0.62, 1.12), Vector2(z + 0.8, 0.84), Vector2(z + 0.68, 0.84),
@@ -934,7 +980,67 @@ func _rover() -> Node3D:
 		root.add_child(_cyl(0.105, 0.105, 0.03, Vector3(x, 1.2, 2.04), energy, Vector3(0, 0, PI / 2.0), 16))
 	root.add_child(_strut(Vector3(-0.95, 0.72, 2.25), Vector3(0.95, 0.72, 2.25), Vector2(0.18, 0.16), trim))  # bumper
 	root.add_child(_strut(Vector3(0.78, 1.16, 2.0), Vector3(0.84, 2.3, 2.12), Vector2(0.02, 0.02), steel))  # antenna
+	_rover_kit(root)
 	return root
+
+
+## What makes the rover a working machine rather than a shape: a skid plate
+## under its belly, a bull bar and grille slats on the nose, vents in the
+## hood, armour plates bolted on its flanks, a lamp bar of lit bulbs on the
+## roll hoop, mirrors, exhaust stacks behind the cab, and a spare wheel and
+## jerrycans on the tail. All still pieces, merged by `Look` with the rest.
+func _rover_kit(root: Node3D) -> void:
+	# The skid plate: a bevelled tray under the nose and belly.
+	var skid := PackedVector2Array([Vector2(-2.28, 0.5), Vector2(-2.1, 0.36), Vector2(1.9, 0.36), Vector2(2.05, 0.5)])
+	_add(root, _extrude(RoundedPath.of(Array(skid), 0.05), 1.3, "x", steel))
+	# The bull bar: two uprights off the ram and a hoop across, and grille
+	# slats between the lamps.
+	for x: float in [-0.62, 0.62]:
+		root.add_child(_strut(Vector3(x, 0.62, -2.36), Vector3(x * 0.95, 1.08, -2.3), Vector2(0.07, 0.07), steel))
+	root.add_child(_strut(Vector3(-0.6, 1.08, -2.3), Vector3(0.6, 1.08, -2.3), Vector2(0.07, 0.07), steel))
+	for k in 6:
+		var x := -0.3 + k * 0.12
+		root.add_child(_box(Vector3(0.035, 0.22, 0.04), Vector3(x, 0.8, -2.245), trim))
+	# Two vents in the hood, each a dark well with slats over it.
+	for x: float in [-0.48, 0.48]:
+		var vent := _box(Vector3(0.36, 0.02, 0.5), Vector3(x, 1.2, -1.4), trim)
+		vent.rotation.x = 0.13
+		root.add_child(vent)
+		for k in 4:
+			var slat := _box(Vector3(0.38, 0.018, 0.05), Vector3(x, 1.215 + 0.0, -1.58 + k * 0.12), steel)
+			slat.rotation.x = 0.13
+			root.add_child(slat)
+	for x: float in [-1.0, 1.0]:
+		# A bolted armour plate on each flank, its bolts standing proud.
+		var plate := RoundedPath.of([Vector2(-0.55, 0.74), Vector2(0.62, 0.74), Vector2(0.55, 1.08), Vector2(-0.48, 1.12)], 0.04)
+		_add(root, _extrude(plate, 0.03, "x", paint), Vector3(x * 0.955, 0, 0))
+		for z: float in [-0.45, -0.05, 0.4]:
+			for y: float in [0.8, 1.02]:
+				root.add_child(_box(Vector3(0.03, 0.035, 0.035), Vector3(x * 0.975, y, z), steel))
+		# A mirror on an arm off the windscreen's pillar.
+		root.add_child(_strut(Vector3(x * 0.8, 1.42, -0.66), Vector3(x * 1.02, 1.5, -0.7), Vector2(0.025, 0.025), steel))
+		root.add_child(_box(Vector3(0.05, 0.12, 0.18), Vector3(x * 1.05, 1.5, -0.7), trim))
+		# An exhaust stack up behind the cab, a heat shield round its foot.
+		root.add_child(_cyl(0.05, 0.05, 0.9, Vector3(x * 0.88, 1.6, 0.66), steel))
+		root.add_child(_cyl(0.075, 0.075, 0.35, Vector3(x * 0.88, 1.38, 0.66), trim))
+	# The lamp bar: a row of lit bulbs on the roll hoop (a lit override, so
+	# no extra beams), in a dark housing.
+	root.add_child(_box(Vector3(1.1, 0.12, 0.12), Vector3(0, 2.22, 0.74), trim))
+	for k in 5:
+		root.add_child(_box(Vector3(0.14, 0.08, 0.02), Vector3(-0.44 + k * 0.22, 2.22, 0.675), _glow(Color(1.0, 0.92, 0.75), 2.4)))
+	# The spare wheel on the tail, standing upright behind the cargo bay.
+	var spare := _cyl(0.44, 0.44, 0.26, Vector3(0, 1.35, 2.38), trim, Vector3(PI / 2.0, 0, 0), 20)
+	root.add_child(spare)
+	root.add_child(_cyl(0.26, 0.26, 0.28, Vector3(0, 1.35, 2.38), steel, Vector3(PI / 2.0, 0, 0), 14))
+	for k in 12:
+		var a := TAU * k / 12.0
+		var lug := _box(Vector3(0.07, 0.05, 0.28), Vector3(cos(a) * 0.44, 1.35 + sin(a) * 0.44, 2.38), trim)
+		lug.rotation.z = a
+		root.add_child(lug)
+	# Jerrycans strapped either side of it.
+	for x: float in [-0.62, 0.62]:
+		root.add_child(_box(Vector3(0.2, 0.36, 0.28), Vector3(x, 1.3, 2.12), _mat(Color(0.32, 0.36, 0.22), 0.7, 0.2)))
+		root.add_child(_box(Vector3(0.21, 0.03, 0.29), Vector3(x, 1.38, 2.12), trim))
 
 
 # --- Mech ------------------------------------------------------------------------

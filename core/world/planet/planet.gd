@@ -44,6 +44,8 @@ static func atmosphere(parent: Node3D, type: PlanetType, war := {}) -> void:
 	Look.apply_mood(Look.mood_values(type.calm), env_node.environment, sky_mat, sun)
 	if not type.smoke.is_empty():
 		parent.add_child(GroundSmoke.make(type.smoke, env_node.environment))
+	if not type.cycle.is_empty():
+		parent.add_child(SkyCycle.make(type, env_node.environment, sky_mat, sun, mood))
 	# Far ground is part of the planet now, so the sun's shadows reach further
 	# out, in fewer, cheaper splits beyond the fight.
 	if sun != null:
@@ -265,6 +267,134 @@ static func weather(parent: Node3D, kind: String, extent := 40.0, height := 24.0
 ## it, thicker as the war heats up and in a storm (the map's "war_intensity"
 ## and "weather_here" metas, as `Look.WarMood` reads them). View only, and
 ## off with `GameSettings.ground_smoke`.
+## Where a cycle (`PlanetType.cycle`) stands `seconds` into its turn: the
+## phase it leaves, the one it heads for and how far between them
+## (eased), as (from, to, t). Rests at each phase for the cycle's "hold"
+## share of each leg; out through the phases and back again.
+static func cycle_at(cycle: Dictionary, seconds: float) -> Vector3:
+	var count: int = (cycle.get("phases", []) as Array).size()
+	if count < 2:
+		return Vector3.ZERO
+	var legs := (count - 1) * 2
+	var period := maxf(float(cycle.get("period", 600.0)), 1.0)
+	var at := fposmod(seconds, period) / period * legs
+	var leg := mini(int(at), legs - 1)
+	var hold := clampf(float(cycle.get("hold", 0.0)), 0.0, 0.95)
+	var t := clampf((at - leg - hold) / (1.0 - hold), 0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	var from := leg if leg < count - 1 else legs - leg
+	var to := from + 1 if leg < count - 1 else from - 1
+	return Vector3(from, to, t)
+
+
+## How dark a cycle is at `seconds` (`Look.night`): its phases' "night",
+## blended as the light is.
+static func cycle_night(cycle: Dictionary, seconds: float) -> float:
+	var phases: Array = cycle.get("phases", [])
+	if phases.is_empty():
+		return 0.0
+	var at := cycle_at(cycle, seconds)
+	var a := float((phases[int(at.x)] as Dictionary).get("night", 0.0))
+	var b := float((phases[int(at.y)] as Dictionary).get("night", 0.0))
+	return lerpf(a, b, at.z)
+
+
+## The clock a cycle keeps: the wall clock, so every machine shows the same
+## sky with nothing sent.
+static func cycle_clock() -> float:
+	return fmod(Time.get_unix_time_from_system(), 1000000.0)
+
+
+## Turns a planet's light through its cycle (`PlanetType.cycle`): the sky's
+## uniforms, the calm mood (handed to the `WarMood` when there is one, so a
+## storm still lays over it) and the sun's angle, written only when the
+## blend has moved a visible step (every write redraws the sky's light
+## map), and `Look.night` for the lamps. View only: made where `Look` is on.
+class SkyCycle:
+	extends Node
+
+	## Seconds between looks at the clock: the light turns over minutes.
+	const STEP_TIME := 1.0
+	## The smallest move in the blend worth writing.
+	const BLEND_STEP := 0.004
+
+	var cycle := {}
+	## Each phase's sky uniforms and calm mood, whole.
+	var skies: Array[Dictionary] = []
+	var moods: Array[Dictionary] = []
+	var suns: Array[Quaternion] = []
+	var env: Environment
+	var sky_mat: ShaderMaterial
+	var sun: DirectionalLight3D
+	var war_mood: Node
+	## Set to hold the cycle at a time of its own (shots, tests); NAN
+	## follows the wall clock.
+	var fixed_time := NAN
+	var _wait := 0.0
+	var _applied := Vector3(-1.0, -1.0, -1.0)
+
+	static func make(type: PlanetType, p_env: Environment, p_sky: ShaderMaterial, p_sun: DirectionalLight3D,
+			p_mood: Node) -> SkyCycle:
+		var node := SkyCycle.new()
+		node.name = "SkyCycle"
+		node.cycle = type.cycle
+		node.env = p_env
+		node.sky_mat = p_sky
+		node.sun = p_sun
+		node.war_mood = p_mood
+		for phase: Dictionary in type.cycle.get("phases", []):
+			var sky := type.sky.duplicate()
+			sky.merge(phase.get("sky", {}), true)
+			node.skies.append(sky)
+			var calm := type.calm.duplicate()
+			calm.merge(phase.get("calm", {}), true)
+			node.moods.append(Look.mood_values(calm))
+			var angles: Vector3 = calm.get("sun_angles", Vector3(-45, 30, 0))
+			node.suns.append(Basis.from_euler(angles * (PI / 180.0)).get_rotation_quaternion())
+		return node
+
+	func _ready() -> void:
+		show_at(_now())
+
+	func _process(delta: float) -> void:
+		_wait -= delta
+		if _wait > 0.0:
+			return
+		_wait = STEP_TIME
+		show_at(_now())
+
+	func _now() -> float:
+		return fixed_time if not is_nan(fixed_time) else Planet.cycle_clock()
+
+	## Shows the light `seconds` into the cycle.
+	func show_at(seconds: float) -> void:
+		Look.set_night(Planet.cycle_night(cycle, seconds))
+		var at := Planet.cycle_at(cycle, seconds)
+		if at.x == _applied.x and at.y == _applied.y and absf(at.z - _applied.z) < BLEND_STEP \
+				and not (at.z != _applied.z and (at.z == 0.0 or at.z == 1.0)):
+			return
+		_applied = at
+		var a := int(at.x)
+		var b := int(at.y)
+		for key: String in skies[a]:
+			var from: Variant = skies[a][key]
+			var to: Variant = skies[b].get(key, from)
+			sky_mat.set_shader_parameter(key, lerp(from, to, at.z) if typeof(from) == typeof(to) \
+					and typeof(from) in [TYPE_FLOAT, TYPE_COLOR, TYPE_VECTOR3, TYPE_VECTOR2] else to)
+		var mood := Look.blend_moods(moods[a], moods[b], at.z)
+		if sun != null:
+			sun.quaternion = suns[a].slerp(suns[b], at.z)
+		if war_mood != null and is_instance_valid(war_mood):
+			# The calm is what a storm lays over; a world with no war mood of
+			# its own uses its calm for that too.
+			if war_mood.war == war_mood.calm:
+				war_mood.war = mood
+			war_mood.calm = mood
+			war_mood.show_intensity(war_mood.shown, get_parent().get_meta("war_centre", Vector3.ZERO))
+		elif sun != null:
+			Look.apply_mood(mood, env, sky_mat, sun)
+
+
 class GroundSmoke:
 	extends Node3D
 

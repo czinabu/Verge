@@ -40,6 +40,11 @@ var guard_reaction := 0.22
 ## drained) through its whole windup.
 var guard_lead := 0.28
 var guard_lead_jitter := 0.08
+## Of the swings it reads, the share a bot times for a parry: its guard goes
+## up only `parry_lead` before the swing lands (inside
+## `MeleeWeapon.parry_window`), the rest at `guard_lead` for a timed block.
+var parry_share := 0.4
+var parry_lead := 0.1
 ## Melee bots fight like people (DESIGN.md "Melee bots"): a share of their
 ## attacks are held heavies (more against a raised guard, which a heavy
 ## breaks), some charges are feints that hang on the charge to draw an
@@ -57,6 +62,13 @@ const RING_HEAVY := [0.05, 0.2, 0.3]
 const RING_KICK := [0.0, 0.25, 0.4]
 const RING_HEAVY_FEINT := [0.0, 0.15, 0.3]
 const RING_DODGE := [0.0, 0.15, 0.3]
+## How a kind and its army fight with a blade (the world's meta
+## "melee_style", a Dictionary of multipliers on the ring's chances above,
+## missing keys 1): "guard" (`guard_skill`), "parry" (`parry_share`),
+## "heavy" (`heavy_share` and `heavy_vs_guard`), "feint" (`feint_chance`
+## and `heavy_feint_chance`), "kick" and "dodge". A world builds it from
+## its doctrine and the kind (`melee_style_of`), so the core names no kind.
+const STYLE_KEYS := ["guard", "parry", "heavy", "feint", "kick", "dodge"]
 var kick_chance := 0.25
 ## A weapon ability (`MeleeWeapon.weapon_ability`) is used when it is ready
 ## and the fight calls for it (`_wants_ability`): the hammer's pound when two
@@ -95,6 +107,14 @@ var step_out_chance := 0.35
 ## How much shorter a blade's reach must be than its foe's for it to press
 ## in under the longer one rather than keep its measure.
 var short_reach := 0.15
+## A foe stepping into a bot's reach is met with a swing (as often as
+## `guard_skill`): at once when only the foe is closing, else this long
+## after (a reaction, seconds, rolled between the two).
+var stop_hit_delay := Vector2(0.12, 0.28)
+## Walking in to strike, a bot lets its swing go once the foe is within
+## this share of its reach, rolled again for every swing.
+var strike_at := Vector2(0.76, 0.9)
+var _strike_at := 0.9
 var sprint_past := 2.0
 ## Cut by a blade, a melee bot answers once the hit stun ends
 ## (`_on_damaged`): a guard raised for `struck_guard` s (`guard_skill` of
@@ -518,8 +538,37 @@ func _ready() -> void:
 	# the marsh's stalkers circle and feint before they strike).
 	if actor.has_meta("feint_chance"):
 		feint_chance = float(actor.get_meta("feint_chance"))
+	_take_melee_style(actor.get_meta("melee_style", {}))
 	actor.health.damaged.connect(_on_damaged)
 	actor.heard.connect(_on_heard)
+
+
+## Scales the blade fight's chances by the kind's and army's style (see
+## `STYLE_KEYS`).
+func _take_melee_style(style: Dictionary) -> void:
+	if style.is_empty():
+		return
+	guard_skill = clampf(guard_skill * float(style.get("guard", 1.0)), 0.0, 0.9)
+	parry_share = clampf(parry_share * float(style.get("parry", 1.0)), 0.0, 0.9)
+	var heavy := float(style.get("heavy", 1.0))
+	heavy_share = clampf(heavy_share * heavy, 0.0, 0.8)
+	heavy_vs_guard = clampf(heavy_vs_guard * heavy, 0.0, 0.9)
+	var feint := float(style.get("feint", 1.0))
+	feint_chance = clampf(feint_chance * feint, 0.0, 0.6)
+	heavy_feint_chance = clampf(heavy_feint_chance * feint, 0.0, 0.6)
+	kick_chance = clampf(kick_chance * float(style.get("kick", 1.0)), 0.0, 0.8)
+	melee_dodge_chance = clampf(melee_dodge_chance * float(style.get("dodge", 1.0)), 0.0, 0.6)
+
+
+## Multiplies two styles key by key (a doctrine's and a kind's), for a
+## world building "melee_style".
+static func melee_style_of(a: Dictionary, b: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in STYLE_KEYS:
+		var v := float(a.get(key, 1.0)) * float(b.get(key, 1.0))
+		if not is_equal_approx(v, 1.0):
+			out[key] = v
+	return out
 
 
 ## Sends the bot to hold a place: it walks there and patrols around it from
@@ -914,6 +963,13 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	_guard_delay = maxf(0.0, _guard_delay - delta)
 	_dash_wait = maxf(0.0, _dash_wait - delta)
 	if _hold_left > 0.0:
+		# A swing read coming while it charges: the guard goes up and the
+		# charge is let go without a swing, as a person would.
+		var foe_now := target.get_active_weapon() as MeleeWeapon
+		if foe_now != null and _guard_against(cmd, blade, foe_now, dist, delta):
+			_hold_left = 0.0
+			_feint_heavy = false
+			return
 		_carry_charge(cmd, blade, delta, dist)
 		return
 	if _answer_struck(cmd, blade, delta):
@@ -950,6 +1006,10 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	var foe_blade := target.get_active_weapon() as MeleeWeapon
 	if _guard_against(cmd, blade, foe_blade, dist, delta):
 		return
+	# A swing it has read and means to meet: it waits on its guard rather
+	# than starting a swing of its own that would leave it no guard to raise.
+	if _read_left >= 0.0 and not blade.is_busy():
+		return
 
 	# A kick read in time is answered with a swing, which beats it.
 	var kicking := foe_blade != null and foe_blade.is_kicking() and foe_blade._windup_left > 0.0
@@ -968,13 +1028,28 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 			or (foe_blade != null and foe_blade.recover_progress() >= 0.0 and foe_blade.recover_progress() < 0.6)
 	# A foe stepping into its reach is met with a swing, as often as this
 	# bot reads a coming blow: walking in on a waiting blade has a price.
+	# Only a foe doing the stepping is met at once; when this bot is walking
+	# in too the swing comes a reaction later (`stop_hit_delay`), or two
+	# stepping in together would both swing on one tick and only clash.
 	var in_reach := dist <= blade.reach * 0.9
 	if duel and in_reach and not _foe_in_reach and _melee_wait > 0.0 \
 			and not (foe_blade != null and foe_blade.is_winding_up()) and _rng.randf() < guard_skill:
-		_melee_wait = 0.0
+		var to_me := actor.global_position - target.global_position
+		to_me.y = 0.0
+		var along := to_me.normalized() if to_me.length() > 0.01 else Vector3.ZERO
+		var foe_closing := target.velocity.dot(along)
+		var me_closing := -actor.velocity.dot(along)
+		if foe_closing > maxf(me_closing, 0.5):
+			_melee_wait = 0.0
+		else:
+			_melee_wait = minf(_melee_wait, _rng.randf_range(stop_hit_delay.x, stop_hit_delay.y))
 	_foe_in_reach = in_reach
 	var may_swing := _melee_wait <= 0.0 or opening
-	if dist <= blade.reach * 0.9 and may_swing and _seen_time >= reaction_time and not blade.is_busy():
+	# Against a blade each swing is let go at its own distance (`strike_at`),
+	# so two walking in on each other do not both cross one line on the
+	# same tick; a gunner is struck as soon as it is in reach.
+	var strike_dist := blade.reach * (_strike_at if duel and not opening else 0.9)
+	if dist <= strike_dist and may_swing and _seen_time >= reaction_time and not blade.is_busy():
 		_start_attack(cmd, blade, opening)
 		return
 	# Between swings against a gun the guard stays up: rounds cost no held
@@ -1066,7 +1141,10 @@ func _guard_against(cmd: ActorCommand, blade: MeleeWeapon, foe_blade: MeleeWeapo
 	var threatened := foe_blade != null and foe_blade.threat_dir() >= 0 and dist <= foe_blade.reach * 1.5
 	if threatened and not _threat_seen:
 		_read_left = guard_reaction if _rng.randf() < guard_skill else -1.0
-		_lead_now = guard_lead + _rng.randf_range(-guard_lead_jitter, guard_lead_jitter)
+		if _rng.randf() < parry_share:
+			_lead_now = parry_lead + _rng.randf_range(-guard_lead_jitter, guard_lead_jitter) * 0.5
+		else:
+			_lead_now = guard_lead + _rng.randf_range(-guard_lead_jitter, guard_lead_jitter)
 		# A heavy read in time may be dodged rather than met.
 		if _read_left >= 0.0 and foe_blade._windup_kind == "heavy" and _rng.randf() < melee_dodge_chance \
 				and actor.stamina >= actor.dash_stamina:
@@ -1082,8 +1160,9 @@ func _guard_against(cmd: ActorCommand, blade: MeleeWeapon, foe_blade: MeleeWeapo
 	_read_left = maxf(0.0, _read_left - delta)
 	if _read_left > 0.0:
 		return false
-	if not blade.is_blocking() and foe_blade._windup_left > _lead_now:
-		# Read, but too early to raise it: wait for the swing.
+	if not blade.is_blocking() and (foe_blade.is_charging() or foe_blade._windup_left > _lead_now):
+		# Read, but too early to raise it: wait for the swing (a charge has
+		# its windup still to come).
 		return false
 	cmd.secondary = true
 	return true
@@ -1093,12 +1172,14 @@ func _guard_against(cmd: ActorCommand, blade: MeleeWeapon, foe_blade: MeleeWeapo
 ## guard or a stagger), or a feint.
 func _start_attack(cmd: ActorCommand, blade: MeleeWeapon, opening: bool) -> void:
 	_melee_wait = _rng.randf_range(1.0, 1.7) * melee_tempo
+	_strike_at = _rng.randf_range(strike_at.x, strike_at.y)
 	if uses_kit:
 		# A person chains the three-hit combo, then breathes.
 		_melee_wait = _rng.randf_range(0.3, 0.45) if blade.combo_step < 2 else _rng.randf_range(0.8, 1.2)
-	# Against a blade the guard comes back up as soon as a swing is read;
+	# Against a blade the guard comes back up as soon as a swing is read
+	# (its own windup still holds it, and a charge is let go for it);
 	# against a gun a guard straight back up only costs the combo its pace.
-	_guard_delay = 0.75 if target.get_active_weapon() is Gun else 0.3
+	_guard_delay = 0.75 if target.get_active_weapon() is Gun else 0.0
 	var guarded := false
 	var foe_blade := target.get_active_weapon() as MeleeWeapon
 	if foe_blade != null:
@@ -1166,7 +1247,7 @@ func _wants_pound(blade: MeleeWeapon) -> bool:
 		return false
 	for node in get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
-		if other == null or other == actor or other == target or other.is_dead or other.faction == actor.faction:
+		if other == null or other == actor or other == target or other.is_dead or friendly(other):
 			continue
 		if other.global_position.distance_to(actor.global_position) <= ring:
 			return true
@@ -1316,6 +1397,20 @@ func _plan_search() -> void:
 		var spot := guess + Vector3(cos(angle), 0.0, sin(angle)) * search_spread * _rng.randf_range(0.5, 1.0)
 		if _within_leash(spot):
 			_search.append(spot)
+
+
+## `about` is on its side now (signed on with its army, `Raid.sign_on`):
+## it stops looking for them and lets them go.
+func forget(about: Actor) -> void:
+	if about == null or not is_instance_valid(about):
+		return
+	if target == about:
+		target = null
+		if _hunting:
+			SquadBoard.stop_hunt(about.get_instance_id(), get_instance_id())
+			_hunting = false
+	if _contact_id == about.get_instance_id():
+		_end_search()
 
 
 ## Done looking: back to its ground, facing where it lost them for a moment.
@@ -1697,6 +1792,13 @@ func _look_along(cmd: ActorCommand, dir: Vector3) -> void:
 	cmd.pitch = asin(clampf(dir.y, -1.0, 1.0))
 
 
+## On this bot's side: its own faction, or a player signed on with its army
+## for this life (`Actor.allegiance`, DESIGN.md "Army contracts"). Never
+## targeted, hunted or searched for.
+func friendly(other: Actor) -> bool:
+	return other.faction == actor.faction or (other.allegiance != "" and other.allegiance == actor.faction)
+
+
 func _find_target() -> Actor:
 	var best: Actor = null
 	var best_score := INF
@@ -1718,7 +1820,7 @@ func _find_target() -> Actor:
 	_heard_from = null
 	for node in get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
-		if other == null or other == actor or other.is_dead or other.faction == actor.faction:
+		if other == null or other == actor or other.is_dead or friendly(other):
 			continue
 		# Distance first: it is the cheapest way to rule most of a big field out.
 		var chest := other.global_position + Vector3(0, other.body_height() * 0.6, 0)
@@ -1810,7 +1912,7 @@ func _sniff(delta: float) -> void:
 	var best := 40.0
 	for node in get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
-		if other == null or other.is_dead or other.faction == actor.faction or not is_person(other):
+		if other == null or other.is_dead or friendly(other) or not is_person(other):
 			continue
 		if not Raid.together(actor, other) or (world and not world.can_damage(actor, other, null)):
 			continue
@@ -1923,7 +2025,7 @@ func hunt_grudge(at: Vector3, about: Actor) -> void:
 ## turns to face it for `alert_time`. Hearing is rough: the place is off by
 ## up to a tenth of the distance. `sure` (a hit, a callout) is exact.
 func _sensed(at: Vector3, source: Actor, noise: bool, sure: bool) -> void:
-	if source == null or not is_instance_valid(source) or source.faction == actor.faction:
+	if source == null or not is_instance_valid(source) or friendly(source):
 		return
 	if state == State.ATTACK:
 		return

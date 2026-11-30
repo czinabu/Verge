@@ -90,7 +90,19 @@ date in the same PR.
   colours keep the hue). A type's `smoke` lays low battle smoke over the
   ground (`Planet.GroundSmoke`, a volumetric fog box that follows the
   camera, thicker with the war and in a storm), off with
-  `GameSettings.ground_smoke`. A map's far ring (`Planet.horizon`) is
+  `GameSettings.ground_smoke`. A type's `cycle` turns its light slowly
+  through phases and back (`Planet.SkyCycle`, view only, on the wall
+  clock so every machine shows the same sky with nothing sent): each
+  phase lays sky uniforms and calm mood keys over the type's own, blended
+  in steps only when the blend has moved a visible step (a write redraws
+  the sky's light map), handed to the `WarMood` as its calm so a storm
+  still lays over it, and sets `Look.night`. Lights that come on at night
+  are in `Look.NIGHT_GROUP` (full energy in the meta `Look.NIGHT_ENERGY`)
+  and glows are `Look.night_glow`; a map lights a lamp model with
+  `Look.light_lamp`, hangs lit signs with `Look.neon_sign` and wets a
+  road surface by night with `Look.wet_at_night`, and makes
+  their posts solid itself. Each night light fades out past
+  `Look.night_light_reach` and casts no shadow. A map's far ring (`Planet.horizon`) is
   built from the same `PlanetTerrain` as the map's own ground (its `field`
   and all), or it stands over the map's edge; `smooth` blurs it for a
   ground of short, sharp features (dunes, terraces). Check by eye with
@@ -107,6 +119,14 @@ date in the same PR.
   Rootways go down through them). Ashfront's map
   (`worlds/ashfront/map.gd`) works its ground and navigation mesh out once
   per run and shares them between copies (`_shared`), so a new copy is cheap.
+- Ground dressing (`core/visual/ground_dress.gd`, `GroundDress`, view
+  only): marks draped over open ground (burnt earth, ash drifts, oil,
+  frost glaze; `marks`, one opaque mesh for all of a map's marks, its
+  torn rims cut by noise rather than faded, so nothing sorts) and fields
+  of small debris (`debris`, one MultiMesh a kind, never taller than
+  `DEBRIS_TALL`, so it is walked over). Both carry "walk_through". A mark
+  laid over another lies a little higher ("lift"), or the two flicker.
+  A map builds them in its decoration from its own RNG.
 - Collision: nothing you can see standing in a world is a ghost you walk
   (or a bot walks, unseen) through. Collision is gameplay, so it is built in
   the map's gameplay pass on the server and the client alike, never by

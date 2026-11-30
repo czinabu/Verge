@@ -259,8 +259,9 @@ func _process(delta: float) -> void:
 			"abandon": controller.abandon_progress()} \
 			if controller != null else {"life_time": life_time}
 	picks["objective"] = objective
+	var jobs := with_field_job(contracts, p)
 	if controller != null:
-		controller.missions = mission_entries(contracts, objective)
+		controller.missions = mission_entries(jobs, objective)
 	race_line = Race.run_line((raid as Race).view_run()) if raid is Race else ""
 	if raid is Race:
 		_guide_to_pits((raid as Race).view_run())
@@ -269,7 +270,7 @@ func _process(delta: float) -> void:
 		controller.map_targets = targets
 	picks["targets"] = targets
 	picks["waypoint"] = waypoint
-	var slots := watch_slots(raid, p, picked, pack_name, leaving, banking, picks, contracts)
+	var slots := watch_slots(raid, p, picked, pack_name, leaving, banking, picks, jobs)
 	var opened := controller.watch_open if controller != null else ""
 	mark_open(slots, opened)
 	var focus := default_focus(slots)
@@ -570,6 +571,10 @@ static func map_marks(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> Dic
 		marks.war = to_map.call(p_raid.war.centre)
 	if p_raid.weather.active():
 		marks.storm = {"at": to_map.call(p_raid.weather.centre), "radius": p_raid.weather.radius / half}
+	# An army job's officer hunt (DESIGN.md "Army contracts"): a ring round
+	# somewhere near the officer, on the officer once you are close.
+	if p.field_job.get("near") is Vector3:
+		marks["hunt"] = {"at": to_map.call(p.field_job.near), "radius": float(p.field_job.get("ring", 0.0)) / half}
 	var zones := PackedByteArray()
 	var varied := false
 	for row in MAP_GRID:
@@ -633,6 +638,8 @@ static func map_targets(p_raid: Raid, p: Actor, pings: Array[Vector3] = []) -> A
 		out.append({"kind": "hot", "title": "The fighting", "at": p_raid.war.centre})
 	if p_raid.event.get("at") is Vector3:
 		out.append({"kind": "event", "title": str(p_raid.event.get("title", "Event")), "at": p_raid.event.at})
+	if p.field_job.get("near") is Vector3:
+		out.append({"kind": "event", "title": "Your officer hunt", "at": p.field_job.near})
 	for at in pings:
 		out.append({"kind": "ping", "title": "Ping", "at": at})
 	return out
@@ -716,6 +723,10 @@ static func standing_page(p_raid: Raid, p: Actor, page: int, jobs: Array[Diction
 			var job := contract_slot(jobs, p.tally)
 			if not job.empty:
 				lines.append(job.detail)
+			# Working for an army (DESIGN.md "Army contracts"): whom, and your rank with it.
+			if p.allegiance != "" and p_raid != null:
+				lines.append("Working for %s · %s" % [p_raid.world.faction_title(p.allegiance),
+						Raid.ArmyStanding.rank_name(Raid.ArmyStanding.rank_of(int(p.army_standing.get(p.allegiance, 0))))])
 	return lines
 
 
@@ -962,6 +973,20 @@ static func portal_slot(choices: Array[String], picked := 0, signs_out := false)
 		line += " · signs you out"
 	var hints: Array = ["click"] if choices.size() == 1 else ["wheel", "click"]
 	return _slot("portal", "", line, hints, -1.0, false, false, choices.size(), at)
+
+
+## The jobs held with a contractor's army job first (DESIGN.md "Army
+## contracts", `Actor.field_job`): it counts as it goes, so its progress is
+## its own ("have") and nothing is added from the tally ("stat" "field").
+static func with_field_job(held: Array[Dictionary], p: Actor) -> Array[Dictionary]:
+	if p == null or p.field_job.is_empty():
+		return held
+	var out: Array[Dictionary] = []
+	out.append({"id": "field", "title": "%s: %s" % [str(Worlds.of(p).faction_title(p.allegiance)).capitalize() \
+			if Worlds.of(p) != null else p.allegiance.capitalize(), p.field_job.get("title", "")],
+			"have": int(p.field_job.get("have", 0)), "goal": int(p.field_job.get("goal", 1)), "stat": "field"})
+	out.append_array(held)
+	return out
 
 
 ## The contract icon: how many jobs are held, and the one nearest done as its
@@ -3296,6 +3321,13 @@ void fragment() {
 				for k in 6:
 					var a := spin + TAU * k / 6.0
 					draw_arc(at.call(storm.at), r, a, a + TAU / 10.0, 8, Color(0.95, 0.72, 0.55, 0.8), 2.0, true)
+			var hunt: Variant = map.get("hunt")
+			if hunt is Dictionary:
+				# An officer hunt: a red ring where to look, with a dot.
+				var pulse := 0.6 + 0.4 * sin(_time * 4.0)
+				var hr := maxf(float(hunt.radius) * half, 4.0)
+				draw_arc(at.call(hunt.at), hr, 0.0, TAU, 28, Color(1.0, 0.3, 0.25, 0.55 + 0.35 * pulse), 2.0, true)
+				draw_circle(at.call(hunt.at), 2.5, Color(1.0, 0.3, 0.25, 0.9))
 			var war: Variant = map.get("war")
 			if war is Vector2:
 				var pulse := 0.5 + 0.5 * sin(_time * 3.0)

@@ -62,6 +62,24 @@ const LAYOUT_SEED := 7071
 const FAR_CENTRE := Vector3(-40, 0, 100)
 const FAR_CLEAR := 800.0
 
+## The street race dressing (`_build_street`): road lamps along Coilrun,
+## `LAMP_EVERY` metres apart on alternate sides, `LAMP_OFF` metres out from
+## the road's edge, `LAMP_SIZE` tall, in sodium `LAMP_COLOR`; and lit signs
+## and boards back from the road. Placed from the track alone (signs by
+## their own seeded RNG), so the server and a client stand the same solid
+## poles. They come on as Meridian's light turns to night (the Salt Flat's
+## cycle, `Planet.SkyCycle`, `Look.night`).
+const LAMP_EVERY := 36.0
+const LAMP_OFF := 2.6
+const LAMP_SIZE := 10.0
+const LAMP_COLOR := Color(1.0, 0.62, 0.28)
+const STREET_SEED := 4417
+const SIGN_WORDS := ["VOLT", "NIGHT SHIFT", "COIL CITY", "24H FUEL", "REDLINE", "NOODLES", "PARTS",
+		"OVERDRIVE", "HOTEL", "GARAGE", "ARCADE", "TIRES", "DINER", "NITRO BAR"]
+const BOARD_WORDS := ["LAST LAP WINS", "RUN THE MERIDIAN", "COILRUN AFTER DARK", "FULL THROTTLE"]
+const NEON := [Color(1.0, 0.2, 0.6), Color(0.2, 0.9, 1.0), Color(0.65, 0.35, 1.0), Color(1.0, 0.7, 0.15)]
+const SIGN_COUNT := 22
+const BOARD_COUNT := 4
 const CYAN := Color(0.3, 0.85, 1.0)
 const AMBER := Color(1.0, 0.6, 0.2)
 const SkyhookScript := preload("res://worlds/meridian/skyhook.gd")
@@ -113,6 +131,10 @@ var _rng := RandomNumberGenerator.new()
 var _art_rng := RandomNumberGenerator.new()
 ## The breakers' yard's storage cans, [foot, height] each (`_build_set_pieces`).
 var _yard_cans: Array = []
+## The road lamps' bodies (`_build_street`), lit by the dressing.
+var _lamps: Array[Node3D] = []
+## The signs and boards: {at, yaw, width, lift, text, color, posts} each.
+var _signs: Array[Dictionary] = []
 
 
 func _init() -> void:
@@ -138,6 +160,7 @@ func _ready() -> void:
 	_skyhook.call("build", race_tracks()[1])
 	_build_race_control()
 	_build_set_pieces()
+	_build_street()
 	_dress()
 
 
@@ -271,6 +294,8 @@ func _build_far_land(half: float) -> void:
 ## lines, and an embankment under the Crest.
 func _build_road() -> void:
 	var road := Look.surface("asphalt", {"tint": Color(0.62, 0.6, 0.62), "grime": 0.3, "scale": 0.25})
+	# Wet by night, so the street lamps and signs shine in it (`_build_street`).
+	Look.wet_at_night(road, 0.85)
 	var bank := Look.surface("concrete", {"tint": Color(0.7, 0.62, 0.55), "grime": 0.5})
 	var top := SurfaceTool.new()
 	top.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -737,6 +762,104 @@ func _build_set_pieces() -> void:
 		x += 22.0
 
 
+## Coilrun's road lamps and lit signs (see `LAMP_EVERY`): solid poles here,
+## their light and the signs' faces in the dressing (`_dress_street`).
+func _build_street() -> void:
+	for spot: Transform3D in lamp_spots():
+		_lamps.append(SolidProp.place(nav_region, "Light_Street_1.glb", LAMP_SIZE, spot.origin,
+				spot.basis.get_euler().y, 0.3))
+	_signs = sign_spots()
+	for sign: Dictionary in _signs:
+		var basis := Basis(Vector3.UP, sign.yaw)
+		for x: float in sign.posts:
+			var foot: Vector3 = sign.at + basis * Vector3(x, 0, 0.3)
+			SolidProp.box(nav_region, Vector3(0.45, sign.lift, 0.45), Transform3D(basis, foot + Vector3(0, sign.lift * 0.5, 0)))
+
+
+## Whether a street piece at `p` would stand in something already there:
+## the jump's channel, the Rail's coil rings, a gate's arch, the pylons,
+## the pits' lamps, or a stretch of road other than the one it lines.
+func _street_blocked(p: Vector3, near_track: float) -> bool:
+	if _in_gap(p) or absf(p.z - CHANNEL_Z) < CHANNEL_W:
+		return true
+	if p.x > RAIL_FROM - 20.0 and p.x < RAIL_TO + 20.0 and absf(p.z) < 26.0:
+		return true
+	for gate: Vector3 in CHECKPOINTS + [LINE]:
+		if p.distance_to(gate) < TRACK_W + 6.0:
+			return true
+	for pylon: Vector3 in PYLONS:
+		if p.distance_to(pylon) < 9.0:
+			return true
+	if p.distance_to(TOWER_AT) < float(TOWER_PARTS[0][0]) + 6.0:
+		return true
+	return _dist_to_track(p) < near_track
+
+
+## Where Coilrun's road lamps stand: every `LAMP_EVERY` metres along the
+## line, on alternate sides, each turned so its head leans out over the road.
+func lamp_spots() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	var pts := _track.points
+	var step := maxi(int(LAMP_EVERY / RaceTrack.STEP), 1)
+	var off := TRACK_W * 0.5 + LAMP_OFF
+	var k := 0
+	for i in range(0, pts.size(), step):
+		k += 1
+		var side := _track.side(i) * (1.0 if k % 2 == 0 else -1.0)
+		var at := Vector3(pts[i].x, 0.0, pts[i].z) + side * off
+		if _street_blocked(at, off - 0.6):
+			continue
+		# The head leans along the model's +z: toward the road.
+		out.append(Transform3D(Basis(Vector3.UP, atan2(-side.x, -side.z)), at))
+	return out
+
+
+## Coilrun's lit signs and long boards, back from the road and facing it,
+## from their own seeded RNG (`STREET_SEED`), clear of the lamps and of
+## each other.
+func sign_spots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = STREET_SEED
+	var lamps := lamp_spots()
+	var pts := _track.points
+	var tries := 0
+	while out.size() < SIGN_COUNT + BOARD_COUNT and tries < 2000:
+		tries += 1
+		var board := out.size() < BOARD_COUNT
+		var i := rng.randi_range(0, pts.size() - 1)
+		var side := _track.side(i) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var width := rng.randf_range(24.0, 30.0) if board else rng.randf_range(6.0, 11.0)
+		var back := TRACK_W * 0.5 + (rng.randf_range(12.0, 18.0) if board else rng.randf_range(6.0, 12.0))
+		var at := Vector3(pts[i].x, 0.0, pts[i].z) + side * back
+		var lift := rng.randf_range(6.0, 8.0) if board else rng.randf_range(4.5, 11.0)
+		var pick := rng.randi()
+		if _street_blocked(at, back - 1.0):
+			continue
+		# The whole face must stand clear of the road too.
+		var along := _track.forward(i) * width * 0.5
+		if _dist_to_track(at + along) < back - 3.0 or _dist_to_track(at - along) < back - 3.0:
+			continue
+		var crowded := false
+		for lamp: Transform3D in lamps:
+			crowded = crowded or lamp.origin.distance_to(at) < width * 0.5 + 4.0
+		for other: Dictionary in out:
+			crowded = crowded or (other.at as Vector3).distance_to(at) < (width + float(other.width)) * 0.5 + 6.0
+		if crowded:
+			continue
+		var posts: Array[float] = [0.0]
+		if board:
+			posts = [-width * 0.4, 0.0, width * 0.4]
+		elif width > 8.0:
+			posts = [-width * 0.3, width * 0.3]
+		out.append({
+			"at": at, "yaw": atan2(side.x, side.z), "width": width, "lift": lift, "posts": posts,
+			"text": BOARD_WORDS[out.size() % BOARD_WORDS.size()] if board else SIGN_WORDS[pick % SIGN_WORDS.size()],
+			"color": NEON[pick % NEON.size()],
+		})
+	return out
+
+
 ## One static body holding `shape` at `at`, under the map's geometry.
 func _solid_shape(shape: Shape3D, at: Transform3D) -> void:
 	var body := StaticBody3D.new()
@@ -787,6 +910,29 @@ func _dress() -> void:
 	_dress_tower(art)
 	_dress_pylons(art)
 	_dress_spectacle(art)
+	_dress_street(art)
+
+
+## The lamps' light and the signs' faces (`_build_street`).
+func _dress_street(art: Node3D) -> void:
+	for lamp: Node3D in _lamps:
+		Look.light_lamp(lamp, LAMP_COLOR, 8.0, 28.0)
+	var frame := _metal(Color(0.12, 0.12, 0.14), 0.5)
+	for sign: Dictionary in _signs:
+		var holder := Node3D.new()
+		holder.position = sign.at
+		holder.rotation.y = sign.yaw
+		art.add_child(holder)
+		for x: float in sign.posts:
+			var post := MeshInstance3D.new()
+			post.mesh = BoxMesh.new()
+			post.mesh.size = Vector3(0.45, sign.lift, 0.45)
+			post.mesh.material = frame
+			post.position = Vector3(x, sign.lift * 0.5, 0.3)
+			holder.add_child(post)
+		var face := Look.neon_sign(sign.text, sign.color, sign.width, 3.4 if sign.width > 20.0 else 2.8)
+		face.position = Vector3(0, sign.lift, 0)
+		holder.add_child(face)
 
 
 func _ring(parent: Node3D, inner: float, outer: float, at: Vector3, rot: Vector3, mat: Material, segments := 8) -> void:

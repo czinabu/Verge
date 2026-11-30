@@ -34,6 +34,7 @@ extends Node3D
 
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const MEGACITY := preload("res://worlds/plaza/megacity.gd")
+const PLAZA_DRESS := preload("res://worlds/plaza/plaza_dress.gd")
 
 ## The balcony rail, where the deck ends.
 const RADIUS := 240.0
@@ -242,6 +243,9 @@ var _foot_lights: Array[Vector3] = []
 var _tower_glass: Material
 ## Each cart's customers, for the locals: see `locals_layout`'s "stops".
 var _stops: Array[Dictionary] = []
+## The planters' places and colours, and the stages', for `PLAZA_DRESS`.
+var _planters: Array = []
+var _stages: Array = []
 
 ## The deck reads as pale brushed alloy under the twilight: mostly diffuse
 ## (low metal, rougher), so it catches the lamps and the glow strips instead
@@ -258,9 +262,10 @@ var _stops: Array[Dictionary] = []
 @onready var STEEL := Look.surface("metal", {"tint": Color(0.52, 0.55, 0.62), "grime": 0.2, "scale": 0.3,
 		"metal": 0.5, "rough_mult": 1.2})
 ## Podiums, planters and stages: darker than the deck so they stand out, but
-## not so metallic that they turn into black holes against the floor.
-@onready var DARK := Look.surface("metal", {"tint": Color(0.4, 0.44, 0.52), "grime": 0.2, "scale": 0.3,
-		"metal": 0.4, "rough_mult": 1.2})
+## never black. Plated, mostly diffuse: as plain metal they still mirrored
+## the night sky and read as black slabs in the playtest.
+@onready var DARK := Look.surface("panels", {"tint": Color(0.62, 0.66, 0.78), "grime": 0.25, "scale": 0.3,
+		"metal": 0.2, "rough_mult": 1.15})
 ## The near towers' feet: sci-fi plate, dark, so the lit glass above reads.
 @onready var CLADDING := Look.surface("panels", {"tint": Color(0.62, 0.66, 0.8), "grime": 0.15, "scale": 0.16,
 		"metal": 0.55, "rough_mult": 1.0})
@@ -400,8 +405,16 @@ func _build_spire() -> void:
 	# lamps behind them so the floor people stand on is lit from close by.
 	for bearing: float in [150.0, 210.0]:
 		var at := _at(33.0, bearing)
-		_box(Vector3(12, 0.4, 8), at + Vector3(0, 0.2, 0), DARK, -deg_to_rad(bearing))
+		var yaw := -deg_to_rad(bearing)
+		_box(Vector3(12, 0.4, 8), at + Vector3(0, 0.2, 0), DARK, yaw)
 		_add_marker("stage", at + Vector3(0, 0.45, 0))
+		# The lighting rig's posts at the back corners (`PLAZA_DRESS._stage`
+		# draws the rig): solid, they stand on the deck.
+		var turn := Basis(Vector3.UP, yaw)
+		for side: float in [-1.0, 1.0]:
+			SolidProp.box(nav_region, Vector3(0.3, PLAZA_DRESS.STAGE_RIG, 0.3), Transform3D(turn,
+					at + turn * Vector3(side * 5.6, 0.4 + PLAZA_DRESS.STAGE_RIG * 0.5, -3.6)))
+		_stages.append([at + Vector3(0, 0.2, 0), yaw, Vector3(12, 0.4, 8)])
 	for i in 8:
 		var bearing := 360.0 * i / 8.0 + 22.5
 		_box(Vector3(4.0, 0.5, 1.0), _at(21.0, bearing) + Vector3(0, 0.25, 0), STEEL, -deg_to_rad(bearing))
@@ -1714,13 +1727,15 @@ func _water() -> StandardMaterial3D:
 
 
 ## A planter with a light rim and glowing reeds of different heights.
+## A planter: a dark box with a steel lip and a thin lit line under it,
+## soil, and a clump of arching leaves whose tips glow faintly in `color`
+## (`PLAZA_DRESS.greenery`), not a slab with glowing sticks standing in it.
 func _planter(at: Vector3, yaw: float, color: Color) -> void:
 	_solid(Vector3(2.6, 0.8, 2.6), at + Vector3(0, 0.4, 0), DARK, yaw)
-	_part(self, Vector3(2.7, 0.06, 2.7), at + Vector3(0, 0.82, 0), color.darkened(0.2), true, yaw)
-	for k in 5:
-		var stem := at + Basis(Vector3.UP, yaw + k * 1.3) * Vector3(0.7, 0, 0) * (0.3 + 0.15 * k)
-		var tall := 1.4 + 0.35 * ((k * 3 + int(absf(at.x))) % 4)
-		_part(self, Vector3(0.07, tall, 0.07), stem + Vector3(0, 0.8 + tall * 0.5, 0), Color(0.35, 1.0, 0.75), true)
+	_part(self, Vector3(2.72, 0.07, 2.72), at + Vector3(0, 0.82, 0), Color(0.3, 0.32, 0.37), false, yaw)
+	_part(self, Vector3(2.64, 0.03, 2.64), at + Vector3(0, 0.76, 0), color.darkened(0.35), true, yaw)
+	_part(self, Vector3(2.3, 0.04, 2.3), at + Vector3(0, 0.84, 0), Color(0.07, 0.05, 0.04), false, yaw)
+	_planters.append([at + Vector3(0, 0.84, 0), yaw, color])
 
 
 ## Where the Concourse's locals spend their day, as plain data for
@@ -1913,6 +1928,15 @@ func _dress() -> void:
 	var arena := Look.lamp(Color(1.0, 0.4, 0.35), 4.0, 14.0)
 	arena.position = _at(DISTRICT_RING - 3.0, ARENA_BEARING) + Vector3(0, 5.0, 0)
 	art.add_child(arena)
+	# The finish: greenery, the stages' rigs, Market Row's lights and the
+	# signs that point the way out of the plaza.
+	var ways := [
+		[_at(PLAZA_RING + 6.0, 8.0), 0.0, "THE GATES", Color(0.6, 0.95, 1.0)],
+		[_at(PLAZA_RING + 6.0, 98.0), -PI / 2.0, "CIVIC SQUARE", Color(0.85, 0.6, 1.0)],
+		[_at(PLAZA_RING + 6.0, 188.0), PI, "MARKET ROW", Color(1.0, 0.6, 0.9)],
+		[_at(PLAZA_RING + 6.0, 278.0), PI / 2.0, "RESIDENCES", Color(0.55, 1.0, 0.8)],
+	]
+	PLAZA_DRESS.dress(art, _planters, _stages, {"from": ROW_FROM + 6.0, "to": ROW_TO - 4.0, "half": STREET_HALF, "height": 6.8}, ways)
 
 
 ## A point `radius` metres out on compass `bearing` (degrees, 0 north, clockwise).

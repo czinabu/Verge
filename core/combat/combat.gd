@@ -30,6 +30,11 @@ static func deal(target: Object, info: DamageInfo) -> bool:
 	var mate := info.source as Actor
 	if mate and is_instance_valid(mate) and mate != actor and mate.clan != "" and mate.clan == actor.clan:
 		return false
+	# An army never hurts a player signed on with it (DESIGN.md "Army
+	# contracts"). The other way round is allowed: it is a betrayal
+	# (`Raid._on_army_hurt`).
+	if mate and is_instance_valid(mate) and actor.allegiance != "" and mate.faction == actor.allegiance:
+		return false
 	# Attacking gives up your own drop-in protection, and nothing gets
 	# through someone else's.
 	var striker := info.source as Actor

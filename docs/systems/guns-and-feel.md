@@ -102,7 +102,12 @@ date in the same PR.
   Mortar, Storm Cannon), still plain `Gun` data: stats such as
   `charge_time`, `pierce`, `projectile` ("rocket"/"grenade", flown by
   `Gun.Round`), `splash_radius`, `heat_seek_cone` and `spin_up` pick the
-  behavior, and `Gun.splash` sends every blast through `Combat.deal`. They
+  behavior (the Storm Cannon is a rotary gun built in code,
+  `Look._minigun`: its "Barrels" node turns with `Gun.spin_fraction`,
+  wound up and coasting down in `ActorSkin._update_barrels`, view only and
+  the same in both views; `tests/minigun_tests.gd`, and
+  `visual_check -- --minigun-only [gif]` films a spin from outside, close,
+  third person and the eyes), and `Gun.splash` sends every blast through `Combat.deal`. They
   are found in a PvP world, not bought: `PowerArmory` (`core/war/power_armory.gd`,
   `Raid.armory`, authority only) puts them on power racks (a `LootContainer`
   labelled `LootContainer.RACK_LABEL`) at strongpoints, beside supply pods

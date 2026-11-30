@@ -542,6 +542,10 @@ func _ready() -> void:
 			"Black and gold, stripped off a fallen warlord. Only Ashfront's warlords carry it.", Rarity.RELIC)
 	_paint_item("paint_warden", "Heart Warden Paint", 1500, "warden",
 			"Ice white and frozen blue, from the Heart Warden's vault deep in the Engine.", Rarity.RELIC)
+	_paint_item("paint_legion", "Legion Paint", 1500, "legion",
+			"Navy and gunmetal. The Legion gives it only to the contractors it calls Champion.", Rarity.RELIC)
+	_paint_item("paint_tide", "Tide Paint", 1500, "tide",
+			"Rust and dust. The Tide gives it only to the contractors it calls Champion.", Rarity.RELIC)
 	_paint_item("paint_spore", "Spore Paint", 1500, "spore",
 			"Moss green and glowing gills, taken off the Grey Matriarch in the Spore Marsh.", Rarity.RELIC)
 

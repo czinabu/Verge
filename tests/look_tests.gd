@@ -28,8 +28,10 @@ static func run(t: Node) -> void:
 	t.check(Look.surface("concrete", {"tint": Color(0.5, 0.5, 0.5)}) == concrete, "equal surfaces are shared")
 	for kind: String in Look.SURFACES:
 		var dir: String = Look.TEXTURES + Look.SURFACES[kind]["tex"] + "/"
-		t.check(ResourceLoader.exists(dir + "Color.jpg") and ResourceLoader.exists(dir + "NormalGL.jpg")
-				and ResourceLoader.exists(dir + "Roughness.jpg"), "surface '%s' has its textures" % kind)
+		# A roughness map is optional: a scan shipped without one (Rock060,
+		# Ground110, also the ground's detail) keeps the surface's own roughness.
+		t.check(ResourceLoader.exists(dir + "Color.jpg") and ResourceLoader.exists(dir + "NormalGL.jpg"),
+				"surface '%s' has its textures" % kind)
 	for skin: String in Look.SKINS:
 		for scene: String in Look.SKINS[skin].get("scenes", []):
 			t.check(ResourceLoader.exists(Look.CHARACTERS + scene), "skin '%s' has its model %s" % [skin, scene])
