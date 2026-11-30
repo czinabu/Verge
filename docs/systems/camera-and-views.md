@@ -102,7 +102,10 @@ date in the same PR.
   (`ActorSkin.eye_point`, pulled back level by `GameSettings.eye_pullback`,
   which eases off as the view tips down while the eyes lean ahead,
   `PlayerController.look_down_lean`, so looking down sees the chest, never
-  the shoulders from behind)
+  the shoulders from behind, and as the body leans off upright,
+  `pullback_fade_tilt`: pulled back level from a body leaning into a hover
+  or laid flat in a glide, the camera sat in its back, the collar filling
+  the view from inside and what stands up the back crossing it)
   from the head as drawn, in every pose (`ActorSkin._head_local`, the
   posed head; its steadying trails it by at most `eye_steady_reach`, the
   controller's easing by at most `eye_lag_reach`, and `head_posed` carries
