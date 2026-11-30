@@ -401,6 +401,11 @@ var _crouch_was := ""
 var _crouch_was_sign := 1.0
 var _crouch_mix := 1.0
 var _sprint_name := ""
+## Dead, the whole body turns by `death_turn` (radians, toward the left;
+## set by the skin) over the first `death_turn_time` s of the fall.
+var death_turn := 0.0
+var death_turn_time := 0.3
+var _dead_time := 0.0
 ## The landing with the pack's clip: see `_land_legs`.
 var landing := -1.0
 var land_from := 0.12
@@ -919,6 +924,7 @@ func update(delta: float) -> void:
 	brace = move_toward(brace, 1.0 if bracing else 0.0, fight_rate * delta)
 	if _stand_anim and _stand_anim.length > 0.0:
 		_stand_time = fposmod(_stand_time + delta, _stand_anim.length)
+	_dead_time = _dead_time + delta if actor.is_dead else 0.0
 	_advance_slide(delta)
 	_advance_crouch(delta)
 	_advance_flinch(delta)
@@ -2341,6 +2347,7 @@ func _hold_upper_still() -> void:
 ## Turns the whole model about the actor's middle toward where it is going,
 ## then turns the spine back so the chest still faces the aim.
 func _turn_lower() -> void:
+	_turn_dead()
 	if absf(twist) < 0.001 or actor == null:
 		return
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
@@ -2357,6 +2364,21 @@ func _turn_lower() -> void:
 		var pose := skeleton.get_bone_global_pose(bone)
 		pose.basis = back * pose.basis
 		skeleton.set_bone_global_pose(bone, pose)
+
+
+## Turns the whole falling body (`death_turn`, eased in over
+## `death_turn_time`), spine and all, so it goes down away from the shot.
+func _turn_dead() -> void:
+	if actor == null or not actor.is_dead or absf(death_turn) < 0.001:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	var up := (to_skeleton * Vector3.UP).normalized()
+	var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
+	var turn := death_turn * smoothstep(0.0, 1.0, _dead_time / maxf(death_turn_time, 0.01))
+	var about := Transform3D(Basis.IDENTITY, pivot) * Transform3D(Basis(up, turn), Vector3.ZERO) \
+			* Transform3D(Basis.IDENTITY, -pivot)
+	for bone in _roots:
+		skeleton.set_bone_global_pose(bone, about * skeleton.get_bone_global_pose(bone))
 
 
 func _is_under(bone: int, ancestor: int) -> bool:
