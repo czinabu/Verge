@@ -240,6 +240,14 @@ var quick_trip := 0.7
 ## world stands without a long frame; past this many seconds it clears
 ## anyway and what is left goes on being built a slice a frame in view.
 var dress_wait := 6.0
+## Walking into a portal, how long its way in (`PortalVeil.IN`) takes to open
+## and bring the lane up to fill the view before the trip starts; arriving,
+## how long the way out (`PortalVeil.OUT`) takes to open the world through
+## the lane. Both play in the world, against whichever camera draws.
+var plunge_time := 0.45
+var emerge_time := 0.7
+## The portal's way in or out playing now, or null.
+var _veil: Node3D = null
 var _dress_waited := 0.0
 var _trip_work := Callable()
 ## The start screen's flare until your view stands (`_lift_opening`).
@@ -454,11 +462,7 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		_cover.color.a = 1.0
 		_lane.cruise()
 		_aim_lane()
-		var window := get_viewport().get_visible_rect().size
-		if window.y > 0.0:
-			# Drawn at most at 1280 wide: a lane of glowing lines needs no more.
-			var scale := minf(1.0, 1280.0 / window.x)
-			_lane_view.size = Vector2i(maxi(int(window.x * scale), 64), maxi(int(window.y * scale), 36))
+		_size_lane_view()
 	elif travelling:
 		_cover.color.a = 1.0
 	elif _travelling:
@@ -471,7 +475,8 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		var step := minf(delta, 1.0 / 30.0)
 		_arrive_time += step
 		if _arrive_time > arrival_hold:
-			_cover.color.a = move_toward(_cover.color.a, 0.0, step / maxf(arrival_fade, 0.01))
+			if not _emerge():
+				_cover.color.a = move_toward(_cover.color.a, 0.0, step / maxf(arrival_fade, 0.01))
 	_travelling = travelling
 	# Spreading ends with the decoration, not with the lane: a place still
 	# being dressed when `dress_wait` runs out goes on a slice a frame in
@@ -479,13 +484,15 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 	# 562 ms Concourse frame on a slower computer).
 	if not travelling and Look.spread_dressing and not Look.is_dressing():
 		Look.spread_dressing = false
-	# Out of the lane nothing of it is drawn or run.
+	# Out of the lane nothing of it is drawn or run (a portal's way in or out
+	# draws it too, out in the world).
+	var veiled := _veil != null and is_instance_valid(_veil)
 	var showing := _cover.color.a > 0.0
-	if not showing and _cover.visible:
+	if not showing and not veiled and (_cover.visible or _lane.process_mode != Node.PROCESS_MODE_DISABLED):
 		_lane.hush()
 	_cover.visible = showing
-	_lane.process_mode = Node.PROCESS_MODE_INHERIT if showing else Node.PROCESS_MODE_DISABLED
-	_lane_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if showing else SubViewport.UPDATE_DISABLED
+	_lane.process_mode = Node.PROCESS_MODE_INHERIT if showing or veiled else Node.PROCESS_MODE_DISABLED
+	_lane_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if showing or veiled else SubViewport.UPDATE_DISABLED
 	_travel_time += delta
 	_travel_text.visible = travelling and _travel_time > travel_quiet
 	if mat != null and showing:
@@ -493,6 +500,85 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		# the flare rises with it to swallow the view.
 		var flare := 0.9 * exp(-_travel_time * 5.0) if travelling else pow(clampf(_arrive_time / maxf(arrival_hold, 0.01), 0.0, 1.0), 2.0)
 		mat.set_shader_parameter("flare", flare)
+
+
+## Walking into a portal at `at` (a portal `size` metres across) to `to`
+## (null for home): its way in plays out in the world (`PortalVeil.IN`),
+## the lane opening in the portal and coming up to fill the view, and on the
+## frame it fills it the view between places takes over and `go` starts the
+## trip. Without a camera or art (headless) `go` runs at once. A second
+## step in while one plays is ignored.
+func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable) -> void:
+	if _veil != null and is_instance_valid(_veil):
+		if _veil.mode == Look.PortalVeil.IN:
+			return
+		_veil.queue_free()
+		_veil = null
+	var camera := get_viewport().get_camera_3d()
+	var place: Node = raid if raid != null else base
+	if camera == null or _cover == null or place == null or not Look.enabled:
+		go.call()
+		return
+	_travel_to = to
+	_lane.cruise()
+	_aim_lane()
+	_size_lane_view()
+	var type: PlanetType = to.planet_type() if to != null else null
+	var veil := Look.portal_veil(place, Look.PortalVeil.IN, at, size, _lane_view.get_texture(),
+			Look.GateLook.world_light(type), plunge_time)
+	if veil == null:
+		go.call()
+		return
+	_veil = veil
+	veil.finished.connect(_plunged.bind(veil, go), CONNECT_ONE_SHOT)
+
+
+## The way in has filled the view: the view between places is up on this
+## same frame, showing the same picture, and the trip goes.
+func _plunged(veil: Node3D, go: Callable) -> void:
+	if is_instance_valid(veil):
+		veil.queue_free()
+	if _veil == veil:
+		_veil = null
+	_cover.color.a = 1.0
+	_cover.visible = true
+	(_cover.material as ShaderMaterial).set_shader_parameter("flare", 0.9)
+	go.call()
+
+
+## Arriving, once the lane has flared: the way out of the lane plays out in
+## the new place (`PortalVeil.OUT`), the world opening through a hole ahead
+## of you as you come through, instead of the view between places fading.
+## False (and it fades) without a camera or art.
+func _emerge() -> bool:
+	if _veil != null and is_instance_valid(_veil):
+		return _veil.mode == Look.PortalVeil.OUT
+	var camera := get_viewport().get_camera_3d()
+	var place: Node = raid if raid != null else base
+	if camera == null or place == null or not Look.enabled or not camera.is_inside_tree():
+		return false
+	var type: PlanetType = _travel_to.planet_type() if _travel_to != null else null
+	var ahead := camera.global_position - camera.global_basis.z * 4.0
+	var veil := Look.portal_veil(place, Look.PortalVeil.OUT, ahead, 2.0, _lane_view.get_texture(),
+			Look.GateLook.world_light(type), emerge_time)
+	if veil == null:
+		return false
+	_veil = veil
+	veil.finished.connect(func() -> void:
+		if _veil == veil:
+			_veil = null
+		veil.queue_free(), CONNECT_ONE_SHOT)
+	_cover.color.a = 0.0
+	return true
+
+
+## The lane's viewport at the window's shape, drawn at most 1280 wide: a
+## lane of glowing lines needs no more.
+func _size_lane_view() -> void:
+	var window := get_viewport().get_visible_rect().size
+	if window.y > 0.0:
+		var scale := minf(1.0, 1280.0 / window.x)
+		_lane_view.size = Vector2i(maxi(int(window.x * scale), 64), maxi(int(window.y * scale), 36))
 
 
 ## True while a trip has reached its place but the place's decoration is
@@ -509,6 +595,8 @@ func _still_dressing(delta: float) -> bool:
 func passage_open() -> float:
 	if _cover == null or _travelling:
 		return 0.0
+	if _veil != null and is_instance_valid(_veil) and _veil.mode == Look.PortalVeil.OUT:
+		return _veil.progress
 	return 1.0 - _cover.color.a
 
 
@@ -722,8 +810,14 @@ func _update_door() -> void:
 
 ## The door: home from a visit, out of a server's lobby, or out into the
 ## plaza from your own base.
-func _on_base_door() -> void:
+func _on_base_door(through := false) -> void:
 	if base == null:
+		return
+	if not through:
+		# Its way in plays out first, through the door's portal (`_plunge`).
+		var door: Node3D = base.door
+		var at := door.global_position if door != null else base.global_position
+		_plunge(at, 1.3, null if base.read_only else Worlds.social_world(), _on_base_door.bind(true))
 		return
 	if base.read_only:
 		_lane_trip("Going home...", null, go_home)
@@ -3070,16 +3164,33 @@ func _on_online_joined(p_raid: Raid) -> void:
 
 
 ## A player in the plaza stepped into a portal and asked to go.
-func use_portal(destination: String) -> void:
+func use_portal(destination: String, through := false) -> void:
 	if net == null or raid == null or not raid.world.safe_zone:
+		return
+	if not through and (destination.begins_with("world:") or destination in ["home", "leave"]):
+		var world := Worlds.get_world(destination.trim_prefix("world:")) if destination.begins_with("world:") else null
+		if destination.begins_with("world:"):
+			# Refused: said so, with no way in played.
+			if world == null or _route(destination.trim_prefix("world:")).is_empty():
+				plaza_view.show_notice("That world is not running on this server.")
+				return
+			if _tour_refuses(world):
+				return
+		if destination == "home" and _home_route().is_empty():
+			return
+		# A trip: its way in plays out first, through the portal you stepped
+		# into (`_plunge`).
+		var gate := PlazaViewScript.portal_at(raid, raid.player.global_position) \
+				if raid.player != null and is_instance_valid(raid.player) else null
+		var at := gate.global_position + Vector3(0, 1.6, 0) if gate != null else \
+				(raid.player.global_position + Vector3(0, 1.6, 0) if raid.player != null and is_instance_valid(raid.player) else Vector3.ZERO)
+		_plunge(at, 1.6, world, use_portal.bind(destination, true))
 		return
 	if destination.begins_with("world:"):
 		var world := Worlds.get_world(destination.trim_prefix("world:"))
 		var way := _route(destination.trim_prefix("world:"))
 		if world == null or way.is_empty():
 			plaza_view.show_notice("That world is not running on this server.")
-			return
-		if _tour_refuses(world):
 			return
 		_leave_raid()
 		_show_travel("Travelling to %s..." % world.display_name, world)

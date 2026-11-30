@@ -268,6 +268,21 @@ date in the same PR.
   the drawing, the main view's drawing on the processor and the graphics
   card, render pipelines compiled). `--trips N` goes home through the
   Concourse's door and out again.
+  A portal's way in and out play in the world, never as a cut or a flat
+  fade (Caleb: "an immersive transition in and out of a portal"): walking
+  into a portal that starts a trip (a gate, the quarters door, the base's
+  door) runs `Main._plunge` first, which opens the lane inside the portal
+  and brings it up to fill the view over `plunge_time` (`PortalVeil.IN`,
+  `Look.portal_veil`); arriving, once the lane has flared, `Main._emerge`
+  opens the new place through the lane ahead of you over `emerge_time`
+  (`PortalVeil.OUT`) instead of fading the view between places. The veil
+  reads the lane's own viewport at the screen's place with the same edge
+  and flare as `gate_transit.gdshader`, so the hand-over to the view
+  between places (or from it) shows the same picture on the same frame.
+  It is placed against whichever camera draws, so first and third person
+  play it alike. Headless, or with no camera, the trip goes at once and the
+  view fades as before. `--portal-passage-only [--view third]`
+  (`tests/visual/portal_passage.gd`) shoots it frame by frame.
   Outside a trip the lane is neither drawn nor run. One
   small line at the foot of the view says what a trip slower than
   `travel_quiet` waits for.

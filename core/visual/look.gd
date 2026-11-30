@@ -29,6 +29,7 @@ const LAVA_SHADER := preload("res://assets/shaders/lava.gdshader")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const GateLook := preload("res://core/visual/gate_look.gd")
+const PortalVeil := preload("res://core/visual/portal_veil.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
@@ -2322,6 +2323,24 @@ func _keep(key: String, mat: Material) -> Material:
 
 
 ## A small light with no shadow, for lamps and fires.
+## The way through a portal out in the world (`PortalVeil`): `mode`
+## `PortalVeil.IN` opens the lane at `at` (a portal `size` metres across)
+## and brings it up to fill the view; `PortalVeil.OUT` starts with the view
+## filled by the lane and opens the world through it at `at`. `lane` is the
+## view between places' own texture, `tint` its light. Added under `parent`
+## (anything in the world the camera draws); frees itself once played.
+## Null when headless.
+func portal_veil(parent: Node, mode: int, at: Vector3, size: float, lane: Texture2D, tint: Color, time: float) -> Node3D:
+	if not enabled or parent == null or not parent.is_inside_tree():
+		return null
+	var veil: Node3D = PortalVeil.new()
+	veil.name = "PortalVeil"
+	veil.size = size
+	veil.setup(mode, at, lane, tint, time)
+	parent.add_child(veil)
+	return veil
+
+
 ## The view between places (`GateLook.transit`): the lane drawn from
 ## `lane`, and pointing its flare at a destination's planet.
 func gate_transit(lane: Texture2D) -> ShaderMaterial:
