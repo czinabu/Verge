@@ -245,9 +245,9 @@ var techniques := {
 			],
 		},
 		"turns": {
-			D_RIGHT: [Vector2(-0.5, 0.15), Vector2(0.45, -0.25)],
-			D_LEFT: [Vector2(0.45, 0.15), Vector2(-0.45, -0.25)],
-			D_OVERHEAD: [Vector2(-0.1, 0.25), Vector2(0.05, -0.4)],
+			D_RIGHT: [Vector2(-0.55, 0.2), Vector2(0.55, -0.32)],
+			D_LEFT: [Vector2(0.5, 0.2), Vector2(-0.55, -0.32)],
+			D_OVERHEAD: [Vector2(-0.1, 0.3), Vector2(0.05, -0.48)],
 		},
 		"guards": {
 			D_RIGHT: [Vector3(-0.1, 0.16, -0.16), Vector3(0.1, 1.0, -0.2), Vector3.RIGHT],
@@ -274,9 +274,9 @@ var techniques := {
 			],
 		},
 		"turns": {
-			D_RIGHT: [Vector2(-0.35, 0.0), Vector2(0.35, -0.1)],
-			D_LEFT: [Vector2(0.35, 0.0), Vector2(-0.35, -0.1)],
-			D_OVERHEAD: [Vector2(-0.15, 0.1), Vector2(0.1, -0.3)],
+			D_RIGHT: [Vector2(-0.4, 0.0), Vector2(0.45, -0.14)],
+			D_LEFT: [Vector2(0.4, 0.0), Vector2(-0.45, -0.14)],
+			D_OVERHEAD: [Vector2(-0.15, 0.12), Vector2(0.1, -0.34)],
 		},
 		"guards": {
 			# Short: the knife up in front of the face on that side, point
@@ -306,9 +306,9 @@ var techniques := {
 			],
 		},
 		"turns": {
-			D_RIGHT: [Vector2(-0.35, 0.05), Vector2(0.25, -0.3)],
-			D_LEFT: [Vector2(-0.2, 0.05), Vector2(0.3, -0.3)],
-			D_OVERHEAD: [Vector2(-0.3, 0.05), Vector2(0.25, -0.3)],
+			D_RIGHT: [Vector2(-0.4, 0.05), Vector2(0.35, -0.38)],
+			D_LEFT: [Vector2(-0.25, 0.05), Vector2(0.4, -0.38)],
+			D_OVERHEAD: [Vector2(-0.35, 0.05), Vector2(0.3, -0.38)],
 		},
 	},
 	"chop2": {
@@ -330,9 +330,9 @@ var techniques := {
 			],
 		},
 		"turns": {
-			D_RIGHT: [Vector2(-0.45, 0.15), Vector2(0.4, -0.25)],
-			D_LEFT: [Vector2(0.4, 0.15), Vector2(-0.45, -0.25)],
-			D_OVERHEAD: [Vector2(-0.05, 0.3), Vector2(0.0, -0.45)],
+			D_RIGHT: [Vector2(-0.5, 0.2), Vector2(0.45, -0.32)],
+			D_LEFT: [Vector2(0.45, 0.2), Vector2(-0.5, -0.32)],
+			D_OVERHEAD: [Vector2(-0.05, 0.38), Vector2(0.0, -0.55)],
 		},
 		"guards": {
 			# The haft held up across the side, both hands on it.
@@ -365,10 +365,10 @@ var techniques := {
 			],
 		},
 		"turns": {
-			D_RIGHT: [Vector2(-0.35, 0.05), Vector2(0.25, -0.15)],
-			D_LEFT: [Vector2(-0.15, 0.05), Vector2(0.35, -0.15)],
-			D_OVERHEAD: [Vector2(-0.25, 0.1), Vector2(0.2, -0.2)],
-			"heavy": [Vector2(-0.45, 0.08), Vector2(0.35, -0.35)],
+			D_RIGHT: [Vector2(-0.4, 0.05), Vector2(0.35, -0.2)],
+			D_LEFT: [Vector2(-0.2, 0.05), Vector2(0.42, -0.2)],
+			D_OVERHEAD: [Vector2(-0.3, 0.1), Vector2(0.28, -0.26)],
+			"heavy": [Vector2(-0.5, 0.1), Vector2(0.45, -0.42)],
 		},
 		"guards": {
 			# The shaft held across the threatened side.
@@ -402,10 +402,10 @@ var techniques := {
 			],
 		},
 		"turns": {
-			D_RIGHT: [Vector2(-0.35, 0.05), Vector2(0.4, -0.15)],
-			D_LEFT: [Vector2(0.35, 0.05), Vector2(-0.4, -0.15)],
-			D_OVERHEAD: [Vector2(0.0, 0.18), Vector2(0.0, -0.3)],
-			"heavy": [Vector2(-0.2, 0.05), Vector2(0.05, -0.35)],
+			D_RIGHT: [Vector2(-0.42, 0.06), Vector2(0.5, -0.2)],
+			D_LEFT: [Vector2(0.42, 0.06), Vector2(-0.5, -0.2)],
+			D_OVERHEAD: [Vector2(0.0, 0.22), Vector2(0.0, -0.38)],
+			"heavy": [Vector2(-0.25, 0.05), Vector2(0.08, -0.42)],
 		},
 		"guards": {
 			# Both hands on the handle: the blade up across that side, or
