@@ -602,7 +602,7 @@ func _build_environment() -> void:
 		"sky_tint": Color(0.32, 0.18, 0.15),
 		"sky_saturation": 0.38,
 		"sky_energy": 0.38,
-		"fog_color": Color(0.2, 0.19, 0.19),
+		"fog_color": Color(0.42, 0.3, 0.24),
 		"fog_density": 0.86,
 		"fog_depth_begin": 28.0,
 		"fog_depth_end": 120.0,

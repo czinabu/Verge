@@ -28,8 +28,11 @@ static func ashland() -> PlanetType:
 	t.display_name = "Ashland"
 	t.blurb = "Burnt plains under a smoke ceiling, lit by fires and a dull sun."
 	t.sky = {
-		"zenith_color": Color(0.32, 0.17, 0.13), "horizon_color": Color(0.78, 0.42, 0.28),
-		"horizon_fall": 2.5, "sun_disc": 0.035, "sun_glow": 0.55, "sun_glow_width": 4.0,
+		# A bright smoky glow low round the horizon, brightest toward the sun
+		# (Caleb's call, after his Helldivers and Space Marine shots): the
+		# fight stands dark against it.
+		"zenith_color": Color(0.32, 0.17, 0.13), "horizon_color": Color(1.0, 0.62, 0.38),
+		"horizon_fall": 3.5, "sun_disc": 0.035, "sun_glow": 1.4, "sun_glow_width": 9.0,
 		"cloud_cover": 0.62, "cloud_scale": 0.3, "cloud_color": Color(0.55, 0.32, 0.24),
 		"cloud_shade": Color(0.17, 0.1, 0.08),
 		# The shattered moon (Caleb's "planet doom"): a broken body a sixth
@@ -50,7 +53,9 @@ static func ashland() -> PlanetType:
 	# silhouettes in a warm brown haze, while a fight at 30 m stays clear.
 	t.calm = {
 		"sky_tint": Color(0.75, 0.6, 0.55), "sky_energy": 0.95, "sky_saturation": 0.85,
-		"fog_color": Color(0.33, 0.29, 0.26), "fog_density": 0.85,
+		# The distance fades into a lit haze, not into the dark, so each
+		# layer back is paler and the rim stands as silhouettes against it.
+		"fog_color": Color(0.56, 0.42, 0.32), "fog_density": 0.85, "sun_scatter": 0.45,
 		"fog_depth_begin": 32.0, "fog_depth_end": 340.0, "fog_depth_curve": 1.1,
 		"fog_height": 5.0, "fog_height_density": 0.07, "haze_height": 0.28,
 		# A low, heavy light (Caleb's "planet doom"): long shadows from a sun
