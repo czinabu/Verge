@@ -40,6 +40,14 @@ runs:
         path: .godot
         key: godot-import-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
         restore-keys: godot-import-${{ env.GODOT_VERSION }}-${{ runner.os }}-
+    # On Windows the first import of a fresh checkout can end with exit 1
+    # partway through (seen on the self-hosted runner) and finish cleanly
+    # when run again, so a failed import gets one more go.
     - name: Import project
       shell: pwsh
-      run: '& $env:GODOT --headless --path . --import'
+      run: |
+        & $env:GODOT --headless --path . --import
+        if ($LASTEXITCODE -ne 0) {
+          Write-Output "Import exited $LASTEXITCODE; running it once more."
+          & $env:GODOT --headless --path . --import
+        }
