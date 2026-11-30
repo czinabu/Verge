@@ -339,7 +339,8 @@ func _ready() -> void:
 	# whoever signs out riding it takes it home. Stats tune Vehicle.
 	register("bike_scrapper", "Scrapper Bike", Rarity.UNCOMMON, 600, ["vehicle", "vendor"],
 			{"body": "scrambler", "rider_hang": 0.4, "max_speed": 24.0, "boost_speed": 32.0, "body_color": Color(0.6, 0.45, 0.3),
-			"cargo_points": [Vector3(0.0, 0.92, 0.95)] as Array[Vector3], "race": RACE_SCRAPPER},
+			"cargo_points": [Vector3(0.0, 0.92, 0.95)] as Array[Vector3], "race": RACE_SCRAPPER,
+			"max_health": 220.0, "small_arms_share": 0.6},
 			"Rattly motorbike. Fast, loud, and no cover for the rider.")
 	# The Raider is a hoverbike: the "hover" tag floats it (`Vehicle`, "Hover").
 	# Against the Scrapper it is a little quicker and glides over rough ground
@@ -356,11 +357,12 @@ func _ready() -> void:
 			"peg_points": [Vector3(-0.36, 0.74, -0.04), Vector3(0.36, 0.74, -0.04)] as Array[Vector3],
 			"passenger_seat": true, "body_color": Color(0.85, 0.2, 0.15),
 			"cargo_points": [Vector3(0.0, 0.95, 1.25)] as Array[Vector3],
-			"footprint": Vector3(1.3, 1.3, 2.8), "watch_recharge": 10.0, "race": RACE_RAIDER},
+			"footprint": Vector3(1.3, 1.3, 2.8), "watch_recharge": 10.0, "race": RACE_RAIDER,
+			"max_health": 200.0, "small_arms_share": 0.6},
 			"Two-seat hoverbike. Floats over rough ground and short gaps and drifts through turns. "
 			+ "Brakes and climbs worse than wheels, and carries a passenger behind you.")
-	# The rest of the agreed roster (DESIGN.md section 8), at a first,
-	# drivable level: no turret, passengers, armor or missiles yet.
+	# The rest of the agreed roster (DESIGN.md section 8). `max_health` and
+	# the rest of the damage stats are `Vehicle`'s (its "Damage").
 	# `watch_recharge` is the watch's wait after one is thrown (heavier is
 	# slower), `footprint` the clear ground it needs to unpack, and
 	# `bay_scale` how small it parks in the base's garage bay, and `weight`
@@ -381,7 +383,10 @@ func _ready() -> void:
 			# Four salvage crates: two on the tail deck, one on each flank rack.
 			"cargo_points": [Vector3(-0.48, 0.95, 1.95), Vector3(0.48, 0.95, 1.95),
 					Vector3(-1.32, 0.55, -0.6), Vector3(1.32, 0.55, -0.6)] as Array[Vector3],
-			"footprint": Vector3(2.3, 1.4, 4.4), "watch_recharge": 30.0, "bay_scale": 0.6, "weight": 3.0},
+			"footprint": Vector3(2.3, 1.4, 4.4), "watch_recharge": 30.0, "bay_scale": 0.6, "weight": 3.0,
+			# Armored low and open on top (the crew show over the sides), so small
+			# arms barely scratch it; its wheels are what they can break.
+			"max_health": 900.0, "small_arms_share": 0.2, "hull_height": 1.0, "wheel_health": 150.0},
 			"Armored four-wheeler. Slow to turn and needs open ground, but it shrugs off rough terrain.")
 	register("mech_bulwark", "Bulwark Mech", Rarity.EPIC, 4200, ["vehicle", "walker"],
 			{"model": "mech", "max_speed": 9.0, "boost_speed": 13.0, "accel": 8.0, "turn_rate": 1.2,
@@ -391,7 +396,8 @@ func _ready() -> void:
 			"grip_points": [Vector3(-0.25, 2.5, -0.38), Vector3(0.25, 2.5, -0.38)] as Array[Vector3],
 			"peg_points": [Vector3(-0.16, 2.08, -0.5), Vector3(0.16, 2.08, -0.5)] as Array[Vector3],
 			"exit_offset": Vector3(1.8, 0.1, 0.0), "body_color": Color(0.55, 0.52, 0.45),
-			"footprint": Vector3(2.0, 3.0, 2.0), "watch_recharge": 60.0, "bay_scale": 0.6, "weight": 6.0},
+			"footprint": Vector3(2.0, 3.0, 2.0), "watch_recharge": 60.0, "bay_scale": 0.6, "weight": 6.0,
+			"max_health": 1000.0, "small_arms_share": 0.15, "weak_mult": 2.5},
 			"Compact walker. Slow and heavy, turns on the spot and hops on jump-jets. Its power unit "
 			+ "sits exposed on its back.")
 	register("jet_kestrel", "Kestrel Jet", Rarity.EPIC, 4600, ["vehicle", "aircraft"],
@@ -402,7 +408,8 @@ func _ready() -> void:
 			"grip_points": [Vector3(-0.22, 1.47, -1.05), Vector3(0.22, 1.47, -1.05)] as Array[Vector3],
 			"peg_points": [Vector3(-0.15, 0.9, -1.6), Vector3(0.15, 0.9, -1.6)] as Array[Vector3],
 			"exit_offset": Vector3(1.6, 0.1, -0.5), "body_color": Color(0.6, 0.65, 0.72),
-			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5},
+			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
+			"max_health": 320.0, "small_arms_share": 0.5},
 			"Starfighter. Fast across the map and fragile; it cannot hover, and only flies in worlds with open skies.")
 
 	# Blueprints (DESIGN.md section 10). Found in the PvP world and at stake
@@ -785,13 +792,15 @@ const JETPACK_MK1 := {
 }
 
 ## Thruster boots: ground agility and stealth. No heat: 4 charges pay for
-## kicks (up to a 10 m ceiling) and 14 m/s air dashes, one back every
+## kicks (14.5 m/s up, about 5 m each, to a 10 m ceiling, and 14 m/s the
+## way you steer; Caleb's call, more bounce under the same ceiling and
+## charges) and 14 m/s air dashes, one back every
 ## 1.5 s. A 1.5 s skim per jump, and an 18 m/s skate on held Shift for about
 ## 20 s of heat (`skate_heat`), cooled on the ground in 4 s. 15% faster on foot, no fall damage, a
 ## 0.2 s graze window on every dash, steady aim mid-dash, full use indoors,
 ## seen only 30 m away on scans and thermal.
 const BOOTS_MK1 := {
-	"thrust_accel": 0.0, "burst_velocity": 12.0, "burst_heat": 0.0, "burst_push": 11.0,
+	"thrust_accel": 0.0, "burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
 	"max_charges": 4, "charge_time": 1.5, "skim_speed": 12.0, "skim_time": 1.5,
 	"skim_mid_heat": 0.0, "skim_high_heat": 0.0, "air_dash_speed": 14.0, "air_dash_time": 0.3,
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,

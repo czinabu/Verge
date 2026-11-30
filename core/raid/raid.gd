@@ -1848,6 +1848,11 @@ func _tick_vehicles(delta: float) -> void:
 			_idle[vehicle] = 0.0
 			continue
 		_idle[vehicle] = _idle.get(vehicle, 0.0) + delta
+		if bool(vehicle.get("wrecked")):
+			# A wreck burns out where it stands, at its spot or not.
+			if _idle[vehicle] >= float(vehicle.get("wreck_clear")):
+				remove_vehicle(vehicle)
+			continue
 		if _idle[vehicle] >= world.vehicle_respawn_time and not parked.has(vehicle):
 			remove_vehicle(vehicle)
 	for spot in _parking:
@@ -4284,8 +4289,21 @@ func spawn_vehicle(id: String, at: Vector3, heading: float, unpacking := false) 
 		vehicle.unpack()
 	vehicles.append(vehicle)
 	vehicle.mounted.connect(_on_vehicle_mounted.bind(vehicle))
+	vehicle.wrecked_by.connect(_on_vehicle_wrecked.bind(vehicle))
 	vehicle_spawned.emit(vehicle)
 	return vehicle
+
+
+## A vehicle shot or crashed to a wreck (`Vehicle._wreck`, authority): it
+## is nobody's any more, the same as one lost through the ice, and burns
+## out where it stands (`_tick_vehicles`, `Vehicle.wreck_clear`).
+func _on_vehicle_wrecked(_info: DamageInfo, vehicle: Node3D) -> void:
+	_idle[vehicle] = 0.0
+	for state in players:
+		if vehicle in state.parked:
+			state.parked.erase(vehicle)
+			if is_instance_valid(state.actor) and not state.finished:
+				state.actor.notice.emit("Your %s was wrecked" % ItemDB.item_name(vehicle.get("item_id")))
 
 
 ## Each vehicle a player gets on counts once a life toward contracts.
@@ -4871,6 +4889,8 @@ func pack_vehicle(actor: Actor) -> String:
 	var why := ""
 	if vehicle == null or vehicle not in vehicles:
 		why = "Look at a vehicle to pack it"
+	elif bool(vehicle.get("wrecked")):
+		why = "It is a wreck"
 	elif vehicle.call("is_occupied") or float(vehicle.get("unpack_left")) > 0.0:
 		why = "Someone is riding it"
 	elif state.stowed.size() >= watch_capacity:

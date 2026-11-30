@@ -303,7 +303,7 @@ static func _test_takeoffs(t: Node) -> void:
 			hud._rig_takeoff_tip(p)
 		for m: Dictionary in hud._messages:
 			said.append(m.text)
-		var keys := "W boosts, S airbrakes" if kind == "wings" else ("right mouse hovers" if kind == "jetpack" else "kicks")
+		var keys := "W dives, S climbs" if kind == "wings" else ("right mouse hovers" if kind == "jetpack" else "kicks")
 		t.check(said.size() == hud.takeoff_tips and said[0].contains(keys),
 				"taking off, the watch shows the %s's controls, the first %d times only (%s)" % [kind, said.size(), said[0] if said.size() > 0 else ""])
 		hud.free()
@@ -442,8 +442,11 @@ static func _test_view(t: Node) -> void:
 	t.check(holo.visible and mesh.get_surface_count() > 0, "the hologram draws the body from its posed bones")
 	var wrist := camera.global_position + camera.global_basis * Vector3(-0.2, -0.25, -0.45)
 	var ahead_left := camera.global_basis.inverse() * (holo.global_position - camera.global_position)
-	t.check(ahead_left.x < -0.1 and ahead_left.y > 0.05 and ahead_left.z < -0.4,
+	t.check(ahead_left.x < -0.1 and ahead_left.z < -0.4,
 			"it is beamed from the watch to a spot ahead and to the left of the eyes (%s)" % ahead_left)
+	var on_screen := camera.unproject_position(holo.global_position) / camera.get_viewport().get_visible_rect().size
+	t.check(on_screen.x < 0.3 and on_screen.y > 0.45 and on_screen.y < 0.7,
+			"left of the middle, under the visor's minimap and over the vitals (%s)" % on_screen)
 	holo.update(p, camera, true, Vector3.INF, 1.0 / 30.0)
 	t.check(not holo.visible, "with no watch on the wrist there is nothing to throw it up")
 	for i in 20:

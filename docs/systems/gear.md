@@ -114,14 +114,14 @@ date in the same PR.
   speed is momentum, a turn costs speed, a bank sinks faster, pulling up in a
   turn tightens it, and below the stall speed the wings stall
   (`Actor.glide_stalled`: they barely turn and drop at `stall_sink` until the
-  nose drops and the speed comes back). The nose follows the view's pitch
-  (Caleb's call, `Actor.glide_trim` from `cmd.pitch`: `glide_pitch_dead`
-  either side of level holds it, `glide_pitch_full` dives or pulls up all
-  the way). Gliding, Shift or a fresh press of W is a wing boost instead
-  of a dash (`FlightRig.glide_boost`, `Actor._glide_w_pressed`; W held from
-  the ground into a glide never fires one): it thrusts you the way you
+  nose drops and the speed comes back). Jump held while falling keeps
+  the wings spread and letting go folds them; W and S pitch them like a
+  stick (Caleb's call, over the view's pitch; `Actor.glide_trim` from
+  `cmd.move.y`): W held dives, S held pulls up, neither holds level,
+  eased over `Actor.glide_trim_time` so it never snaps. Gliding, Shift is a wing boost instead
+  of a dash (`FlightRig.glide_boost`): it thrusts you the way you
   face and the glide keeps that speed, or boosts upward
-  (`glide_boost_climb`) while the nose is pulled well up; S held is the
+  (`glide_boost_climb`) with S held; C held (descend) is the
   airbrake (`Actor.glide_braking`, `FlightRig.glide_brake`), bleeding the
   speed down to the stall, never pitching. Wings never dash sideways. The
   first `Hud.takeoff_tips` takeoffs on each rig put its controls on the
@@ -212,7 +212,10 @@ date in the same PR.
   the box round its own pieces, leaving out the wings, the generic straps
   and anything hung off a marker such as flames; each visible wing as a
   plate of its built outline, `RigModel.WING_THICK`; a boot's heel
-  thruster as a box only the other leg avoids), and a limb sunk in is
+  thruster as a box only the other leg avoids, and only in the air off a
+  skate, `_boots_clear`: on the ground and skating a stride swings each
+  leg past the other's heel, and pushing it off every step knocked the
+  boots together, Caleb's report), and a limb sunk in is
   turned out at its shoulder or hip, up to four times, to stand
   `rig_clear_arm` or `rig_clear_leg` off (a plate is left toward the
   limb's own side). One body, so both views. `rig_intrusion` measures it;
@@ -395,7 +398,7 @@ date in the same PR.
   undersuit, and on the base's armor stands (`HomeBase._build_armor`).
   Plates are fitted, never boxes (Caleb's call): each piece is laid over
   the measured body (`GearShapes.sheet` over `body_fit.gd`'s reach), so
-  it follows that build ("m" or "f") with no gap and no clipping. Each
+  it follows that build (any of `Human.BUILDS`) with no gap and no clipping. Each
   `Human.BUILDS` body is measured by `tools/body_fit` into
   `body_fit_data.gd`: the trunk in every stance a person stands in, put
   back where the bone its piece hangs on stands at rest (the widest of
@@ -403,7 +406,18 @@ date in the same PR.
   again whenever the bodies change. Pieces are built in the rig's own
   metres and scaled with the body (`ActorSkin._body_scale`), and cached
   per build. Straps and collars go over the tops of the shoulders by a
-  ray cast (`Trunk.cast`), a shoulder cap lifts off the trunk in every
+  ray cast (`Trunk.cast`), pushed out over the carrier where it hangs off
+  a flat back (`Trunk.over`: the Regular man's), the light frame's elastic
+  hangs as the carrier does, a heavy thigh's back plate keeps its inner
+  edge back from the other leg, and on a build whose ankles stand close
+  (`ArmorModel.TIGHT_ANKLES`, the Regular man) a heavy greave and calf
+  plate leave the inside of the leg open. A boot thruster's cuff widened
+  round the leg and its armor counts only its own leg (`WornFit.widen`,
+  `middle_round` and `back_of` alike), and where it would still reach past
+  `RigModel.CUFF_PARTING` from the middle between the feet it is moved out
+  across instead (`ActorSkin._work_out_fit`, the move turned into the
+  holder's frame, since the boot hangs turned with its foot), so two cuffs
+  never meet. A shoulder cap lifts off the trunk in every
   stance its arm hangs in (`Limb.wrap` `clear`), a shoulder pad on an
   arm slimmer than Build A's stands off it by the difference
   (`ArmorModel.arm_shortfall`), so it is as broad on every build instead
@@ -422,7 +436,7 @@ date in the same PR.
   order (carrier, then straps, then plates, then what is mounted on
   them) so none cuts through another. `tools/armor_fit/clip_check.tscn`
   tests every piece against every other piece, against the body and
-  plate against plate within a piece, on both builds in every stance,
+  plate against plate within a piece, on every build in every stance,
   and must report 0 clashes after any change to the armor or the bodies.
   An arm meeting the armor in a stance is the stance's to keep clear, so
   it is counted apart (`--arms`). Everything else worn goes over the body
@@ -453,7 +467,7 @@ date in the same PR.
   body in each frame are measured once each; a new kit costs a few tens
   of milliseconds once, at most one a frame. `tools/armor_fit/gear_check.tscn`
   wears every frame (and none) with every kind of rig, the weapons put
-  away, a backpack and a helmet on the belt on both builds, tests every
+  away, a backpack and a helmet on the belt on every build, tests every
   piece of gear against the armor, the body and the other gear, and must
   report 0 clashes after any change to gear, armor or where gear is worn
   (a hand or the weapon in it is counted apart, `--arms`). It needs a
@@ -503,7 +517,14 @@ date in the same PR.
   is merged as it is hung (`ActorSkin._merge_rig`): one mesh per material
   at each level that moves on its own (the pack, a nozzle, a wing's
   panel, the heel), leaving named pieces (the cuff a body widens, a wing's
-  tip light) alone. A new piece reuses a colour already on the rig where
+  tip light) alone. A boot thruster's cuff is fitted to the leg it is on
+  (`ActorSkin._work_out_fit`, `RigModel.fit_boot`): centred on the leg's
+  middle there (`WornFit.middle_round`; the ankle bone sits behind the
+  shin, and a cuff round the bone stood off the leg all round, Caleb's
+  report), then opened at its foot and at its top apart (`WornFit.widen`)
+  so it follows the leg's taper close all the way up, and its heel
+  thruster stands behind the back of the leg over its height
+  (`WornFit.back_of`, `RigModel.HEEL_SPAN`, `heel_gap`). A new piece reuses a colour already on the rig where
   it can, since each new material is a draw; `flight_immersion` holds a
   worn rig to 28 draws. Check close up with `--rig-close-only`.
 - Thruster trails (DESIGN.md "Thruster trails"): `RigTrail`

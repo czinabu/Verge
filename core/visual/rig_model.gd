@@ -58,6 +58,14 @@ const CUFF_INNER := 0.05
 const CUFF_DEPTH := 1.15
 const CUFF_Z := 0.01
 const CUFF_TOP := 0.15
+## The heel thruster's pod: how far back of the boot's origin its middle is,
+## its radius, and how far down and up the leg it runs.
+const HEEL_Z := 0.085
+const HEEL_R := 0.039
+const HEEL_SPAN := Vector2(-0.05, 0.14)
+## How far from the middle between the feet a boot's cuff stops, metres:
+## a cuff that would reach further is moved out (`ActorSkin._work_out_fit`).
+const CUFF_PARTING := 0.006
 
 ## How much of each wing's span stays out of the pack when it is retracted,
 ## as a share of the full span: the wing is hidden there anyway.
@@ -466,7 +474,7 @@ func _boot(id: String, side: float) -> Node3D:
 	var heel := Node3D.new()
 	heel.name = "Heel"
 	root.add_child(heel)
-	var pod_z := 0.085
+	var pod_z := HEEL_Z
 	heel.add_child(_capsule(0.036, 0.15, Vector3(0, 0.06, pod_z), _mat(DARK)))
 	heel.add_child(_cylinder(0.039, 0.039, 0.012, Vector3(0, 0.1, pod_z), _mat(STEEL), Vector3.ZERO, 16))
 	heel.add_child(_cylinder(0.026, 0.04, 0.04, Vector3(0, -0.025, pod_z), _mat(STEEL), Vector3.ZERO, 16))
@@ -492,19 +500,35 @@ func _boot(id: String, side: float) -> Node3D:
 	return root
 
 
-## Opens a boot thruster's cuff `grow` wider (metres across, front to back)
-## round a leg or shin armor bigger than it was made for: the cuff and its
-## strap rebuilt that much wider, the lit side moved out and the heel
-## thruster moved back with them.
-static func fit_boot(boot: Node3D, side: float, grow: Vector2) -> void:
+## Opens a boot thruster's cuff wider (metres across, front to back) round
+## a leg or shin armor bigger than it was made for, `grow` at its foot and
+## `grow_top` at its top, so it follows the leg's taper close all the way up
+## instead of standing off a thin ankle as wide as the calf (Caleb's ask):
+## the cuff and its strap rebuilt to that shape, the lit side moved out and
+## the heel thruster moved back with them.
+static func fit_boot(boot: Node3D, side: float, grow: Vector2, grow_top: Variant = null) -> void:
 	var cuff := boot.get_node_or_null("Cuff") as MeshInstance3D
 	var strap := boot.get_node_or_null("CuffStrap") as MeshInstance3D
 	if cuff == null or strap == null:
 		return
-	cuff.mesh = _cuff(CUFF_RADIUS, CUFF_INNER, 0.02, CUFF_TOP - 0.005, cuff.material_override, grow).mesh
-	strap.mesh = _cuff(CUFF_RADIUS + 0.004, CUFF_RADIUS - 0.004, 0.047, 0.063, strap.material_override, grow).mesh
-	(boot.get_node("Side") as Node3D).position = Vector3(side * grow.x, 0.0, 0.0)
-	(boot.get_node("Heel") as Node3D).position = Vector3(0.0, 0.0, grow.y)
+	var top: Vector2 = grow if grow_top == null else grow_top
+	cuff.mesh = _cuff(CUFF_RADIUS, CUFF_INNER, 0.02, CUFF_TOP - 0.005, cuff.material_override, grow, top).mesh
+	strap.mesh = _cuff(CUFF_RADIUS + 0.004, CUFF_RADIUS - 0.004, 0.047, 0.063, strap.material_override,
+			_cuff_grow(0.047, grow, top), _cuff_grow(0.063, grow, top)).mesh
+	(boot.get_node("Side") as Node3D).position = Vector3(side * _cuff_grow(0.11, grow, top).x, 0.0, 0.0)
+	(boot.get_node("Heel") as Node3D).position = Vector3(0.0, 0.0, _cuff_grow(0.06, grow, top).y)
+
+
+## How much the cuff is opened at `y` up it, between `grow` at its foot and
+## `grow_top` at its top.
+static func _cuff_grow(y: float, grow: Vector2, grow_top: Vector2) -> Vector2:
+	return grow.lerp(grow_top, clampf((y - 0.02) / (CUFF_TOP - 0.025), 0.0, 1.0))
+
+
+## How far across a cuff opened `grow` wider reaches from its middle: its
+## strap's outer edge.
+static func cuff_reach(grow: Vector2) -> float:
+	return CUFF_RADIUS + 0.004 + grow.x
 
 
 # --- Parts ----------------------------------------------------------------------
@@ -513,7 +537,9 @@ static func fit_boot(boot: Node3D, side: float, grow: Vector2) -> void:
 ## front to back by `CUFF_DEPTH`, its middle `CUFF_Z` back) from `low` to
 ## `high` up, its edges rounded over, opened `grow` wider (across, front to
 ## back).
-static func _cuff(outer: float, inner: float, low: float, high: float, mat: Material, grow := Vector2.ZERO) -> MeshInstance3D:
+static func _cuff(outer: float, inner: float, low: float, high: float, mat: Material, grow := Vector2.ZERO,
+		grow_top: Variant = null) -> MeshInstance3D:
+	var top: Vector2 = grow if grow_top == null else grow_top
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 28
@@ -528,7 +554,9 @@ static func _cuff(outer: float, inner: float, low: float, high: float, mat: Mate
 		for k in section.size():
 			var p: Vector2 = section[k]
 			var q: Vector2 = section[(k + 1) % section.size()]
-			var v := [_cuff_at(p, a0, grow), _cuff_at(q, a0, grow), _cuff_at(q, a1, grow), _cuff_at(p, a1, grow)]
+			var gp := grow.lerp(top, clampf((p.y - low) / maxf(high - low, 0.001), 0.0, 1.0))
+			var gq := grow.lerp(top, clampf((q.y - low) / maxf(high - low, 0.001), 0.0, 1.0))
+			var v := [_cuff_at(p, a0, gp), _cuff_at(q, a0, gq), _cuff_at(q, a1, gq), _cuff_at(p, a1, gp)]
 			st.add_vertex(v[0])
 			st.add_vertex(v[2])
 			st.add_vertex(v[1])

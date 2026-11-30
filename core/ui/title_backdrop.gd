@@ -24,6 +24,12 @@ extends Node3D
 ## takes the lane back from a jump for the next trip, and `hush` stops its
 ## sound. Nothing here names a world: it all comes from the `WorldDef` and
 ## its `PlanetType`.
+##
+## On a trip (`enclosed`, set before it enters the tree) the lane is a closed
+## tunnel (`_tunnel`, `lane_tunnel.gdshader`): walls in the destination's
+## sky with its light running along them toward you, so the view is held in
+## and led to the light at the end, where a lit rim frames the window onto
+## the world. The start screen keeps its open lane.
 
 ## Cruise speed down the lane (m/s) and the top speed of a jump.
 var cruise_speed := 22.0
@@ -108,6 +114,14 @@ var bed_jump_db := 6.0
 
 const GateLook := preload("res://core/visual/gate_look.gd")
 const LIGHT_SHADER := preload("res://assets/shaders/lane_light.gdshader")
+const TUNNEL_SHADER := preload("res://assets/shaders/lane_tunnel.gdshader")
+## A closed tunnel round the lane (a trip's), set before it enters the tree.
+var enclosed := false
+## How far out from the gates the tunnel's walls stand (metres).
+var tunnel_margin := Vector2(1.1, 0.9)
+var _tunnel: MeshInstance3D
+var _tunnel_mat: ShaderMaterial
+var _scroll := 0.0
 ## How each kind of weather (`GateLook.WEATHER`) drifts through the lane: a
 ## piece's size, its drift (m/s, before the lane's own flow), how bright it
 ## is and how much it wanders.
@@ -156,7 +170,12 @@ func _ready() -> void:
 	_build_streaks()
 	_build_ribs()
 	_build_motes()
-	_build_rails()
+	# A trip's tunnel walls give the lane its depth; the open lane's guide
+	# lines would only read as spokes over them.
+	if enclosed:
+		_build_tunnel()
+	else:
+		_build_rails()
 
 
 func _process(delta: float) -> void:
@@ -180,6 +199,10 @@ func _process(delta: float) -> void:
 ## pass behind it go round to the far end.
 func advance(distance: float) -> void:
 	var lane := gate_spacing * gate_count
+	_scroll = fmod(_scroll + distance, 8.5 * 60.0 * 26.0)
+	if _tunnel_mat != null:
+		_tunnel_mat.set_shader_parameter("scroll", _scroll)
+		_tunnel_mat.set_shader_parameter("rush", jump_amount)
 	for i in _gates.size():
 		var gate := _gates[i]
 		gate.position.z += distance
@@ -224,6 +247,13 @@ func aim(world: WorldDef, color: Color) -> void:
 		var base := _rail_base[i]
 		_rail_mats[i].albedo_color = base if world == null else Color(color.r, color.g, color.b) * (base.b / CYAN.b)
 	end_light = GateLook.world_light(type)
+	if _tunnel_mat != null:
+		var sky := VOID * 2.4
+		if not params.is_empty():
+			var top: Color = params["zenith"]
+			sky = Color(top.r, top.g, top.b) * 0.22
+		_tunnel_mat.set_shader_parameter("tint", Color(color.r, color.g, color.b) if world != null else end_light.lerp(CYAN, 0.35))
+		_tunnel_mat.set_shader_parameter("base", sky)
 	if _env != null:
 		if params.is_empty():
 			_env.background_color = VOID
@@ -273,10 +303,17 @@ func _build_end(type: PlanetType, trip: bool) -> void:
 		var window := Look.gate_window(type, gate_size * 0.86, end_light, 3.0)
 		window.set_instance_shader_parameter("lit", 1.0)
 		_end.add_child(window)
+	if enclosed:
+		# A lit rim round the way out, in the world's light.
+		var rim := Node3D.new()
+		rim.name = "Rim"
+		_frame(rim, gate_size.x * 0.92, gate_size.y * 0.92, gate_chamfer * 0.9, 0.22, _glow(end_light, 2.2))
+		rim.position.z = 0.2
+		_end.add_child(rim)
 	var glow := MeshInstance3D.new()
 	glow.name = "Light"
 	var quad := QuadMesh.new()
-	quad.size = Vector2(70.0, 70.0)
+	quad.size = Vector2(110.0, 110.0) if enclosed else Vector2(70.0, 70.0)
 	glow.mesh = quad
 	var mat := ShaderMaterial.new()
 	mat.shader = LIGHT_SHADER
@@ -291,6 +328,9 @@ func _build_end(type: PlanetType, trip: bool) -> void:
 
 ## The light draws nearer as the trip runs, and the jump throws you into it.
 func _draw_near(_delta: float) -> void:
+	if _tunnel_mat != null:
+		_tunnel_mat.set_shader_parameter("end_at", -_end.position.z if _end != null else 100000.0)
+		_tunnel_mat.set_shader_parameter("end_light", end_light)
 	if _end == null:
 		return
 	if _jumping:
@@ -481,23 +521,11 @@ func _build_gate(index: int) -> Node3D:
 		_lit_mats.append(lit)
 	var dark := _glow(Color(0.04, 0.05, 0.08), 0.0)
 	var c := gate_chamfer
+	_frame(gate, w, h, c, bar, lit)
 	for side: float in [-1.0, 1.0]:
-		# Straight sides, shortened by the corner cuts, with a dark collar behind each.
-		_bar(gate, Vector3(bar, h - 2.0 * c, bar), Vector3(side * w * 0.5, 0, 0), lit)
+		# A dark collar behind each straight side.
 		_bar(gate, Vector3(0.9, h - 2.0 * c + 1.0, 0.6), Vector3(side * (w * 0.5 + 0.55), 0, 0), dark)
-		_bar(gate, Vector3(w - 2.0 * c, bar, bar), Vector3(0, side * h * 0.5, 0), lit)
 		_bar(gate, Vector3(w - 2.0 * c + 1.0, 0.7, 0.6), Vector3(0, side * (h * 0.5 + 0.45), 0), dark)
-		# The four corner cuts, set at 45 degrees.
-		for end: float in [-1.0, 1.0]:
-			var corner := Vector3(end * (w * 0.5 - c * 0.5), side * (h * 0.5 - c * 0.5), 0)
-			var cut := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(c * 1.4142, bar, bar)
-			cut.mesh = box
-			cut.material_override = lit
-			cut.position = corner
-			cut.rotation.z = deg_to_rad(45.0) * end * side * -1.0
-			gate.add_child(cut)
 	var sign := Label3D.new()
 	sign.name = "Sign"
 	var face := FontVariation.new()
@@ -679,6 +707,69 @@ func _drift_motes(delta: float) -> void:
 		_mote_spots[i] = spot
 		var wander := Vector3(sin(_time * 0.4 + i) * 0.4, cos(_time * 0.33 + i * 1.7) * 0.3, 0.0)
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, spot + wander))
+
+
+## A gate's lit outline, `w` by `h` with its corners cut `c` at 45 degrees,
+## in bars `bar` thick.
+func _frame(parent: Node3D, w: float, h: float, c: float, bar: float, lit: Material) -> void:
+	for side: float in [-1.0, 1.0]:
+		_bar(parent, Vector3(bar, h - 2.0 * c, bar), Vector3(side * w * 0.5, 0, 0), lit)
+		_bar(parent, Vector3(w - 2.0 * c, bar, bar), Vector3(0, side * h * 0.5, 0), lit)
+		for end: float in [-1.0, 1.0]:
+			var corner := Vector3(end * (w * 0.5 - c * 0.5), side * (h * 0.5 - c * 0.5), 0)
+			var cut := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(c * 1.4142, bar, bar)
+			cut.mesh = box
+			cut.material_override = lit
+			cut.position = corner
+			cut.rotation.z = deg_to_rad(45.0) * end * side * -1.0
+			parent.add_child(cut)
+
+
+## The tunnel round a trip's lane: the gates' own outline, a little wider,
+## run the length of the lane as one mesh facing in. `UV.x` goes round it,
+## `UV.y` is metres down it.
+func _build_tunnel() -> void:
+	var hw := gate_size.x * 0.5 + tunnel_margin.x
+	var hh := gate_size.y * 0.5 + tunnel_margin.y
+	var c := gate_chamfer + (tunnel_margin.x + tunnel_margin.y) * 0.3
+	var ring: Array[Vector2] = [Vector2(-hw + c, hh), Vector2(hw - c, hh), Vector2(hw, hh - c), Vector2(hw, -hh + c),
+			Vector2(hw - c, -hh), Vector2(-hw + c, -hh), Vector2(-hw, -hh + c), Vector2(-hw, hh - c)]
+	var round_len := 0.0
+	var at: Array[float] = [0.0]
+	for i in ring.size():
+		round_len += ring[i].distance_to(ring[(i + 1) % ring.size()])
+		at.append(round_len)
+	var length := gate_spacing * gate_count
+	var near := 12.0
+	var steps := gate_count
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in steps:
+		var z0 := near - (length + near) * float(k) / steps
+		var z1 := near - (length + near) * float(k + 1) / steps
+		for i in ring.size():
+			var a := ring[i]
+			var b := ring[(i + 1) % ring.size()]
+			var u0 := at[i] / round_len
+			var u1 := at[i + 1] / round_len
+			var quad := [[a, u0, z0], [b, u1, z0], [b, u1, z1], [a, u0, z0], [b, u1, z1], [a, u0, z1]]
+			for corner: Array in quad:
+				var p: Vector2 = corner[0]
+				st.set_uv(Vector2(corner[1], -float(corner[2])))
+				st.add_vertex(Vector3(p.x, p.y, corner[2]))
+	_tunnel_mat = ShaderMaterial.new()
+	_tunnel_mat.shader = TUNNEL_SHADER
+	_tunnel_mat.set_shader_parameter("tint", accent)
+	_tunnel_mat.set_shader_parameter("base", VOID * 2.4)
+	_tunnel = MeshInstance3D.new()
+	_tunnel.name = "Tunnel"
+	_tunnel.mesh = st.commit()
+	_tunnel.material_override = _tunnel_mat
+	_tunnel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tunnel.extra_cull_margin = 16.0
+	add_child(_tunnel)
 
 
 func _bar(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> void:
