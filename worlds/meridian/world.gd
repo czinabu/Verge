@@ -1,6 +1,7 @@
 extends WorldDef
-## Meridian: a tidally locked launch world where the sun never leaves the
-## horizon. The war made its mass driver worthless; now the Meridian Circuit
+## Meridian: a tidally locked launch world where the sun only rocks on the
+## horizon, so its light turns from dusk to night and back (the Salt Flat's
+## cycle). The war made its mass driver worthless; now the Meridian Circuit
 ## races through the dead launch works. Nobody fights here and nobody loses
 ## gear: you race the track's stock machines against the clock and your own
 ## ghost (DESIGN.md section 9). Run by `Race`.

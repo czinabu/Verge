@@ -1154,6 +1154,7 @@ func start_raid(world_id: String, drop := "") -> void:
 	var kit := Profile.checkout_loadout(world)
 	raid.start(world, raid_seed, kit, Profile.mastery.active_picks(),
 			LOCAL_OWNER, Profile.renown, drop, Profile.insured_in(kit))
+	raid.set_standing(raid.player, Profile.army_standing)
 	_attach_player_view()
 	raid.player_finished.connect(_on_solo_finished)
 	raid.player_banked.connect(func(actor: Actor, _items: Array) -> void:
@@ -1362,8 +1363,9 @@ func _on_redeploy_requested(drop := "") -> void:
 		return
 	Profile.apply_dev_mode()  # DEV MODE
 	var kit := Profile.checkout_loadout(raid.world)
-	raid.add_player(kit, Profile.mastery.active_picks(), "You",
+	var actor := raid.add_player(kit, Profile.mastery.active_picks(), "You",
 			LOCAL_OWNER, Profile.renown, drop, Profile.insured_in(kit))
+	raid.set_standing(actor, Profile.army_standing)
 	_attach_player_view()
 
 

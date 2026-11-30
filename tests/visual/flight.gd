@@ -94,7 +94,8 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 		if spec.get("side", false):
 			want = mid + right * 5.0 + Vector3(0, 0.2, 0)
 		follow = want if tick == 0 else follow.lerp(want, 0.6)
-		cam.global_position = follow
+		# Never from inside a wall (the swept ball the player's camera uses).
+		cam.global_position = PlayerController.clear_spot(p.get_world_3d().direct_space_state, mid, follow)
 		cam.look_at(mid)
 		await RenderingServer.frame_post_draw
 		var frame := v.get_viewport().get_texture().get_image()
