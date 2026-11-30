@@ -103,7 +103,16 @@ date in the same PR.
   stands `dressing_fill` of the view, left of the middle (`dressing_left`)
   with the phone's screen on the right; a long lens from further off keeps
   the body in proportion, and a wall behind keeps the camera closer and
-  widens the view to fit. The base's wardrobe in third person turns you
+  widens the view to fit. Where it stands is found by sweeping a sphere
+  wider than the camera out from the body (`_dress_clear`,
+  `dressing_clearance`, never nearer than `dressing_near`), so a pillar or
+  the wardrobe's own edge just beside the line pulls it in too instead of
+  sliding across the near side of the frame as the view is turned. On the
+  way in and out the camera swings round the body on an arc, angle,
+  distance and height each eased and never nearer than
+  `dressing_swing_clear`, not in a straight line, which cut through the
+  head (playtest round 2's one frame of a giant face);
+  `tests/dressing_room_tests.gd` checks both at the base's wardrobe. The base's wardrobe in third person turns you
   from its glass first (`Main._use_wardrobe`), so the camera has the room
   to stand in. Choosing a face row (hairstyle, facial hair, hair colour,
   eyes: `Phone.FACE_PICKS`, `mirror_on_face`) brings either view in close

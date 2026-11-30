@@ -151,6 +151,15 @@ var dressing_left := 0.36
 ## Close on the face (`mirror_focus`): this far out, framing the head.
 var dressing_close := 1.3
 var dressing_rate := 4.0
+## How wide a space the dressing camera keeps clear of walls and pillars
+## (metres, a sphere swept from the body), so nothing slides across the near
+## side of the frame as you turn.
+var dressing_clearance := 0.35
+## The closest the dressing camera is pulled in by a wall (metres).
+var dressing_near := 0.6
+## The least distance from the body the camera keeps while it swings into
+## or out of the dressing view (metres), so it never passes through you.
+var dressing_swing_clear := 1.2
 ## The field of view (degrees) that frames the character this frame.
 var _dress_fov := 40.0
 ## How far into the dressing-room view the camera is now (0..1).
@@ -2240,13 +2249,7 @@ func _dress_view(delta: float) -> void:
 	var high := feet + Vector3.UP * lerpf(dressing_height, eyes, f)
 	var out := Basis(Vector3.UP, yaw + dressing_angle + dressing_turn) * Vector3.FORWARD
 	var far := lerpf(dressing_distance, dressing_close, f)
-	var reach := far
-	var space := actor.get_world_3d().direct_space_state
-	var ray := PhysicsRayQueryParameters3D.create(high, high + out * (far + camera_radius), Actor.LAYER_WORLD)
-	var hit := space.intersect_ray(ray)
-	if not hit.is_empty():
-		reach = clampf(high.distance_to(hit.position) - camera_radius, 0.6, far)
-	var spot := high + out * reach
+	var spot := high + out * _dress_clear(high, out, far)
 	# Narrow until the span stands `dressing_fill` of the view (widening
 	# again when a wall keeps the camera close), allowing for the camera
 	# standing above or below its middle.
@@ -2261,8 +2264,50 @@ func _dress_view(delta: float) -> void:
 	var half_wide := atan(tan(deg_to_rad(_dress_fov) * 0.5) * aspect)
 	var facing := Basis.looking_at(centre - spot, Vector3.UP)
 	var aim_at := centre + facing.x * flat * tan(half_wide * dressing_left)
-	var front := Transform3D(Basis.looking_at(aim_at - spot, Vector3.UP), spot)
-	camera.global_transform = camera.global_transform.interpolate_with(front, smoothstep(0.0, 1.0, dressing))
+	if dressing >= 1.0:
+		camera.global_transform = Transform3D(Basis.looking_at(aim_at - spot, Vector3.UP), spot)
+		return
+	# On the way in or out, swing round the body on an arc (angle, distance
+	# and height each eased) rather than in a straight line, which would cut
+	# through the head on the way from behind to in front.
+	var s := smoothstep(0.0, 1.0, dressing)
+	var from := camera.global_transform
+	var a := from.origin - high
+	var b := spot - high
+	var r_a := Vector2(a.x, a.z).length()
+	var r_b := Vector2(b.x, b.z).length()
+	var turn := lerp_angle(atan2(a.x, a.z), atan2(b.x, b.z), s)
+	var round_out := Vector3(sin(turn), 0.0, cos(turn))
+	var radius := maxf(lerpf(r_a, r_b, s), minf(minf(r_a, r_b), dressing_swing_clear))
+	var lift := lerpf(a.y, b.y, s)
+	var level := Vector3(round_out.x * radius, lift, round_out.z * radius)
+	var along := level.length()
+	var at := high + level.normalized() * _dress_clear(high, level.normalized(), along)
+	var look_a := from.origin - from.basis.z * maxf(a.length(), 0.5)
+	var look := look_a.lerp(aim_at, s)
+	camera.global_transform = Transform3D(Basis.looking_at(look - at, Vector3.UP), at)
+
+
+## How far from `from` along `out` the dressing room's camera can stand, up
+## to `far`: a sphere wider than the camera is swept out so a pillar or
+## wall edge just beside the line, which would fill the near side of the
+## frame, pulls it in too, and the camera is never left inside anything.
+func _dress_clear(from: Vector3, out: Vector3, far: float) -> float:
+	if far <= 0.0:
+		return 0.0
+	var space := actor.get_world_3d().direct_space_state
+	var ball := SphereShape3D.new()
+	ball.radius = dressing_clearance
+	var cast := PhysicsShapeQueryParameters3D.new()
+	cast.shape = ball
+	cast.transform = Transform3D(Basis.IDENTITY, from)
+	cast.motion = out * far
+	cast.collision_mask = Actor.LAYER_WORLD
+	cast.exclude = [actor.get_rid()]
+	var safe := space.cast_motion(cast)
+	if safe.is_empty():
+		return far
+	return clampf(far * safe[0], minf(dressing_near, far), far)
 
 
 ## Whether the view is zoomed in on the phone in the hand (`phone_zoom`):
