@@ -297,6 +297,9 @@ var phone_in_hand := Vector3.ZERO
 var _roots: Array[int] = []
 var _spine: Array[int] = []
 var _overlay_anim: Animation
+## Every track of `_overlay_anim` by bone, to work out how the gun run
+## turns the chest (`_square_chest`).
+var _overlay_all := {}
 ## Bone -> rotation track in `_overlay_anim`.
 var _overlay_tracks := {}
 ## Leg bones whose swing is stretched, and the feet moved with them.
@@ -467,6 +470,7 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 				_means[anims[key]] = _average_pose(player.get_animation(anims[key]))
 	if player and anims.has("move_gun") and not _spine.is_empty():
 		_overlay_anim = player.get_animation(anims["move_gun"])
+		_overlay_all = _tracks_by_bone(_overlay_anim)
 		for track in _overlay_anim.get_track_count():
 			if _overlay_anim.track_get_type(track) != Animation.TYPE_ROTATION_3D:
 				continue
@@ -1960,7 +1964,47 @@ func _overlay_upper() -> void:
 		for bone: int in _overlay_tracks:
 			var pose: Quaternion = _overlay_anim.rotation_track_interpolate(_overlay_tracks[bone], time)
 			skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(pose, overlay_weight))
+		_square_chest(time)
 	_hold_upper_still()
+
+
+## With the gun up over a strafe or a backpedal, the spine turns the chest
+## to sit the way it does in the gun run at the same point in the stride
+## (the hips and legs stay the strafe's).
+## The strafe clips swing the trunk toward the way they step (mirrored, the
+## strafe right turned the chest away from the gun and the off hand lost the
+## fore end by 14 cm, 30 on the Storm Cannon); the gun's hold needs the
+## same chest whichever way the legs go.
+func _square_chest(time: float) -> void:
+	if _spine.is_empty():
+		return
+	var chest := _spine[_spine.size() - 1]
+	var wanted := _bone_basis(chest, _overlay_anim, _overlay_all, time)
+	var now := skeleton.get_bone_global_pose(chest).basis.orthonormalized()
+	var turn := (wanted * now.inverse()).get_rotation_quaternion()
+	if turn.w < 0.0:
+		turn = -turn
+	if turn.get_angle() < 0.001:
+		return
+	var step := Basis(Quaternion.IDENTITY.slerp(turn, overlay_weight / _spine.size()))
+	for bone in _spine:
+		var pose := skeleton.get_bone_global_pose(bone)
+		pose.basis = step * pose.basis
+		skeleton.set_bone_global_pose(bone, pose)
+
+
+## How a bone is turned in skeleton space at a time in a clip (see
+## `_bone_position`).
+func _bone_basis(bone: int, anim: Animation, tracks: Dictionary, time: float) -> Basis:
+	var at := Basis.IDENTITY
+	var up := bone
+	while up >= 0:
+		var own: Dictionary = tracks.get(up, {})
+		var rotation: Quaternion = anim.rotation_track_interpolate(own[Animation.TYPE_ROTATION_3D], time) \
+				if own.has(Animation.TYPE_ROTATION_3D) else skeleton.get_bone_rest(up).basis.get_rotation_quaternion()
+		at = Basis(rotation) * at
+		up = skeleton.get_bone_parent(up)
+	return at.orthonormalized()
 
 
 ## While aimed, the upper body follows the gait with a lag (`aim_still_time`).
