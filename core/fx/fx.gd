@@ -254,6 +254,113 @@ static func burst(parent: Node, at: Vector3, radius: float, color: Color) -> voi
 	tween.tween_callback(node.queue_free)
 
 
+## Sparks off metal striking something: `count` hot specks thrown from
+## `at` around `away` (the way the struck body went) and up, falling and
+## shrinking out within half a second. One shared mesh, no lights, so a
+## pile-up costs a few dozen tiny draws for a moment.
+static var _spark_mesh: BoxMesh
+
+static func sparks(parent: Node, at: Vector3, away: Vector3, count: int) -> void:
+	if _headless(parent) or count <= 0:
+		return
+	var camera := parent.get_viewport().get_camera_3d()
+	if camera and camera.global_position.distance_to(at) > IMPACT_RANGE:
+		return
+	if _spark_mesh == null:
+		_spark_mesh = BoxMesh.new()
+		_spark_mesh.size = Vector3(0.025, 0.025, 0.16)
+		_spark_mesh.material = _glow_mat(Color(1.0, 0.72, 0.3))
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var out := Vector3(away.x, 0.0, away.z).normalized() if Vector2(away.x, away.z).length() > 0.01 else Vector3.UP
+	for i in count:
+		var spark := MeshInstance3D.new()
+		spark.mesh = _spark_mesh
+		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(spark)
+		spark.global_position = at
+		var side := out.cross(Vector3.UP).normalized() if out != Vector3.UP else Vector3.RIGHT
+		var dir := (-out * rng.randf_range(0.2, 1.0) + side * rng.randf_range(-1.0, 1.0)
+				+ Vector3.UP * rng.randf_range(0.3, 1.2)).normalized()
+		var fly := rng.randf_range(1.0, 3.0)
+		var life := rng.randf_range(0.25, 0.5)
+		var end := at + dir * fly + Vector3.DOWN * 0.6
+		if dir.cross(Vector3.UP).length() > 0.01:
+			spark.look_at_from_position(at, at + dir, Vector3.UP)
+		var tween := spark.create_tween()
+		tween.tween_property(spark, "global_position", end, life).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(spark, "scale", Vector3.ONE * 0.1, life).set_ease(Tween.EASE_IN)
+		tween.tween_callback(spark.queue_free)
+
+
+## Effects' own dice (decoration never moves the gameplay's).
+static var _rng := RandomNumberGenerator.new()
+
+
+## A blade landing on a body: a white-hot streak along the cut (`along`,
+## the way the edge travels), a spray of sparks thrown on through the body
+## (`away`, from the striker), and a flash of light, all gone in a fifth of a
+## second. `weight` 0 is a light; a heavy (1, more for a two-hander) is
+## longer, brighter and throws more. Too far from the camera, skipped.
+static func slash(parent: Node, at: Vector3, along: Vector3, away: Vector3, color: Color, weight := 0.0) -> void:
+	if _headless(parent):
+		return
+	var camera := parent.get_viewport().get_camera_3d()
+	if camera and camera.global_position.distance_to(at) > IMPACT_RANGE:
+		return
+	along = along.normalized() if along.length() > 0.01 else Vector3.RIGHT
+	away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
+	var size := 1.0 + weight * 0.5
+	# The streak: thin and bright, snapping out along the cut, then thinning.
+	var length := 0.7 * size
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.035, 0.035, 1.0)
+	var mat := shot_material(Color(1.0, 0.95, 0.85), 1.0)
+	mesh.material = mat
+	var streak := MeshInstance3D.new()
+	streak.mesh = mesh
+	streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(streak)
+	var up := Vector3.RIGHT if absf(along.y) > 0.99 else Vector3.UP
+	streak.look_at_from_position(at - along * length * 0.15, at + along, up)
+	streak.scale = Vector3(1.0, 1.0, length * 0.3)
+	var tween := streak.create_tween()
+	tween.tween_property(streak, "scale", Vector3(1.0, 1.0, length), 0.05).set_ease(Tween.EASE_OUT)
+	tween.tween_property(streak, "scale", Vector3(0.15, 0.15, length * 1.15), 0.12)
+	tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.12)
+	tween.tween_callback(streak.queue_free)
+	# The sparks: short hot shards flung on through and out along the cut.
+	for i in int(6 + weight * 4):
+		var dir := (away * 0.9 + along * _rng.randf_range(-0.2, 0.9) + Vector3(
+				_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.1, 0.7), _rng.randf_range(-0.5, 0.5))).normalized()
+		var spark_mesh := BoxMesh.new()
+		spark_mesh.size = Vector3(0.018, 0.018, 0.12 * size)
+		var spark_mat := shot_material(color, 1.0)
+		spark_mesh.material = spark_mat
+		var spark := MeshInstance3D.new()
+		spark.mesh = spark_mesh
+		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(spark)
+		var to := at + dir * _rng.randf_range(0.35, 0.8) * size + Vector3.DOWN * 0.12
+		spark.look_at_from_position(at, at + dir, Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP)
+		var life := _rng.randf_range(0.14, 0.24)
+		var fly := spark.create_tween()
+		fly.tween_property(spark, "global_position", to, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		fly.parallel().tween_property(spark_mat, "albedo_color:a", 0.0, life)
+		fly.tween_callback(spark.queue_free)
+	# A short flash of light on the two of them.
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 3.0 + weight * 2.0
+	light.omni_range = 2.0
+	light.shadow_enabled = false
+	parent.add_child(light)
+	light.global_position = at - away * 0.2
+	var fade := light.create_tween()
+	fade.tween_property(light, "light_energy", 0.0, 0.14)
+	fade.tween_callback(light.queue_free)
+
+
 ## A ring of light that sweeps out flat to `radius` and fades: a pulse that
 ## reaches everyone inside it (an artifact's Static Bloom).
 static func ring(parent: Node, at: Vector3, radius: float, color: Color, life := 0.9, additive := true) -> void:

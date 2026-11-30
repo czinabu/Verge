@@ -45,10 +45,10 @@ func _planet(type: PlanetType) -> void:
 	terrain.build(Planet.ground_material(type))
 	map.add_child(terrain)
 	var built := Time.get_ticks_msec()
-	map.add_child(Planet.horizon(type, ground, HALF))
+	map.add_child(await Planet.horizon(type, ground, HALF))
 	var height_of := func(x: float, z: float) -> float:
 		return terrain.height_at(x, z) if maxf(absf(x), absf(z)) < HALF else ground.height_at(x, z)
-	PlanetProps.scatter(map, type, height_of, HALF, 11)
+	await PlanetProps.scatter(map, type, height_of, HALF, 11)
 	var air := Planet.weather(map, type.weather.get("air", ""))
 	print("%s: ground %d ms, dressing %d ms" % [type.id, built - started, Time.get_ticks_msec() - built])
 

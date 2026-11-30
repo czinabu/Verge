@@ -52,9 +52,34 @@ date in the same PR.
   `skate_carve_roll`, `boost_rumble_deg`), read from the skin
   (`ActorSkin.flight_bank`, `skate_carve`, `stride_phase`, `boost_push`).
   Camera only and first person only (`_eyes_weight`): the body is the same
-  in both views and third person sees it roll. The phone's "Camera motion
+  in both views and third person sees it roll. It also leans with the
+  turn the body leads into in a hover or skate (`ActorSkin.flight_lean`,
+  `flight_lean_roll`), and the eyes bob on a spring stepped in short
+  slices (`_update_flight_bob`: sunk by a hard push up, `flight_bob_gain`
+  up to `flight_bob_max`, a hover's slow breath `hover_bob`, a skate's
+  stride `skate_bob`). The phone's "Camera motion
   in flight" slider (`GameSettings.flight_camera_motion`) scales it, down
   to none.
+- The watch's flight hologram (`FlightHolo`, `core/ui/flight_holo.gd`,
+  mounted by `Hud.Wrist._mount_flight_holo`): first person only, while
+  flying (`FlightHolo.flying`: in the air or skating with a working rig),
+  not with the phone out, the card up or the sights up, and only with the
+  phone's "Flight hologram" toggle (`GameSettings.flight_hologram`). It
+  is drawn in one draw a frame, an unshaded line mesh with no depth test,
+  from the body's own bones as posed this frame (read by a probe modifier
+  added after all the others), so it is never a second model or pose. It
+  is the watch's projection (Caleb's call): a faint beam runs to it from
+  the watch on the wrist (`Wrist.watch_position`; no watch, no
+  hologram), and since the wrist is out of view while flying it stands
+  `ahead` of the eyes at a share of the screen (`corner`) worked
+  out from the field of view, seen from `view_down` above and `view_side`
+  round, against a ring level with the world. It stands left of the
+  middle, a little under it (Caleb's ask): clear of the visor's minimap in
+  the top left corner and the vitals in the bottom left. Every stroke is
+  laid over a wider dark edge (`outline`, `outline_alpha`; all the edges
+  first, then the strokes, in the same draw) so it reads on bright sand
+  and snow, the Dune Sea's glare included. The skin's `rig_marks` give
+  the wingtips and lit flames, `bones` the skeleton.
 - Bodies are shown between physics ticks (Caleb plays at 144 Hz):
   `ShownMotion` (`core/visual/shown_motion.gd`, added by `Look` to every
   actor and vehicle it dresses, so a server has none) puts its parent
@@ -101,7 +126,9 @@ date in the same PR.
   off hand takes the "ForeGrip" (or cups a sidearm), sliding back along
   the gun where the arm cannot reach. A sight out of the gun arm's reach
   comes back toward the eye (`ActionPose.relief_now`, which first person
-  follows). Both wrists turn as the `aim_gun` clip holds the gun, turned
+  follows; behind plain iron sights the first-person eye stays at least
+  `PlayerController.iron_eye_min` back, so the rear notch is seen round
+  the front post instead of cut by the near plane). Both wrists turn as the `aim_gun` clip holds the gun, turned
   with the aim (`WeaponArm._turn_to_aim`), so neither twists round it, and
   the shoulders take a stance (`ActionPose.ads_stance`: a long gun bladed,
   a sidearm squared up). Bone poses are only final inside the skeleton's

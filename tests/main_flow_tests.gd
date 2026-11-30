@@ -216,9 +216,9 @@ static func run(t: Node) -> void:
 		if w is Gun:
 			gun = w
 	if gun != null and gun.visual != null:
-		var counter := gun.visual.get_node_or_null(Hud.AMMO_COUNTER) as Label3D
-		t.check(counter != null and counter.text == Hud.ammo_text(gun) and counter.text.begins_with(str(gun.ammo_in_mag)),
-				"the gun counts its own rounds")
+		var counter := gun.visual.get_node_or_null(Hud.AMMO_COUNTER) as Hud.AmmoScreen
+		t.check(counter != null and counter.digits.text == str(gun.ammo_in_mag)
+				and counter.reserve.text == str(gun.reserve_ammo), "the gun counts its own rounds")
 	# A jetpack's screen bay shows its heat. Headless there is no skin to
 	# build the model, so a bay is fitted by hand as the rig model names it.
 	var bay := Marker3D.new()

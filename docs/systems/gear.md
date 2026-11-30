@@ -37,8 +37,10 @@ date in the same PR.
   (Caleb's call, DESIGN.md "Cruising"): the jetpack's boost is its cruise;
   boots skate (`Actor._wants_skate`, `_skate_velocity`,
   `_simulate_skate`, `FlightRig.is_skating`: `skate_height` over whatever
-  the ray finds below, within `skate_reach`, at `skate_speed`, for
-  nothing; a skate that touches down lifts straight off again, back brakes
+  the ray finds below, within `skate_reach`, at `skate_speed`, building
+  `skate_heat` a second (about 20 s on a Mk1, Caleb's call that every rig
+  has a fair limit; overheated, the skate drops you until the heat is back
+  under `recover_heat`, and it cools on the ground); a skate that touches down lifts straight off again, back brakes
   out); wings soar (`FlightRig.is_soaring`, `soar_accel`, `soar_climb`:
   held sprint keeps a glide going with jump let go, level at glide speed,
   on glide stamina). All three are read from the command, so clients
@@ -68,7 +70,7 @@ date in the same PR.
   `sprint_out_time` as out of a sprint, and free look (E) holds the boost's
   heading (`_boost_yaw`) like the wings'; it is loud and clumsy under a roof;
   the boots are ground agility and stealth: no heat, `max_charges` pay for
-  kicks and dashes, a short skim (`skim_time`), a free skate, faster on foot
+  kicks and dashes, a short skim (`skim_time`), a skate on heat, faster on foot
   (`ground_speed_mult`), no fall damage, a graze window on every dash
   (`Actor.graze_left`, checked in `Actor.modify_incoming`), but a 10 m
   ceiling; the wings are distance and speed: a launch, a fast glide on glide
@@ -112,10 +114,18 @@ date in the same PR.
   speed is momentum, a turn costs speed, a bank sinks faster, pulling up in a
   turn tightens it, and below the stall speed the wings stall
   (`Actor.glide_stalled`: they barely turn and drop at `stall_sink` until the
-  nose drops and the speed comes back). Gliding, Shift is a wing boost
-  instead of a dash (`FlightRig.glide_boost`): it thrusts you the way you
-  face and the glide keeps that speed, and Shift + S boosts upward
-  (`glide_boost_climb`); wings never dash sideways. The glide's attitude is
+  nose drops and the speed comes back). Jump held while falling keeps
+  the wings spread and letting go folds them; W and S pitch them like a
+  stick (Caleb's call, over the view's pitch; `Actor.glide_trim` from
+  `cmd.move.y`): W held dives, S held pulls up, neither holds level,
+  eased over `Actor.glide_trim_time` so it never snaps. Gliding, Shift is a wing boost instead
+  of a dash (`FlightRig.glide_boost`): it thrusts you the way you
+  face and the glide keeps that speed, or boosts upward
+  (`glide_boost_climb`) with S held; C held (descend) is the
+  airbrake (`Actor.glide_braking`, `FlightRig.glide_brake`), bleeding the
+  speed down to the stall, never pitching. Wings never dash sideways. The
+  first `Hud.takeoff_tips` takeoffs on each rig put its controls on the
+  watch (`FlightRig.takeoff_hint`, `Hud._rig_takeoff_tip`). The glide's attitude is
   held in the world while the view turns, so spinning the camera never
   drags the body round (`ActorSkin._update_glide`). And a jetpack boost
   runs along the view's heading, climbing only on jump and descend, never
@@ -149,8 +159,12 @@ date in the same PR.
   heavy gunship, the boots a skater and free-runner, the wings a bird of
   prey. Gameplay, simulated from the command like the rest: a wing swoop
   (`Actor._glide_velocity`: pulled up with speed past the glide's, the
-  climb pays only `glide_climb_cost`, no drag on top, so a 30 m/s dive
-  pulls back up about 20 m and never above where the dive began; at the
+  climb pays only `glide_climb_cost` (10, about gravity's own: Caleb's
+  call for more height), no drag on top, so a dive gives back all the
+  height it spent, and never more: a pull-up rises no faster than would
+  carry it to `Actor._glide_high` (where the glide last flew at its own
+  speed, raised by what a boost bought) and is slowed past it at
+  `glide_climb_over` g; at the
   glide's speed a pull-up bleeds speed as before), and the boots' wall kick
   (`Actor._wall_kick`, `wall_beside`, `FlightRig.wall_kick` and
   `wall_kick_push`: jump in the air beside a wall kicks up and away from
@@ -191,12 +205,41 @@ date in the same PR.
   a little ahead (`lead_*` tuning, `_pose_lead_arms`, `_leg_lead`; the arms
   only `lead_armed` of it with a weapon in hand). A check of a posed bone
   must read it from a modifier after them all, since the skeleton puts its
-  poses back once drawn (`rig_style_tests._probe`). Each rig has its own voice from the body, heard by
+  poses back once drawn (`rig_style_tests._probe`). No limb sinks into a
+  rig (Caleb's rule): last in the flight pose (`ActorSkin._keep_clear_of_rig`,
+  airborne only), points along each arm (with the hand) and leg are
+  tested against the rig as posed this frame (`_rig_shapes`: the pack as
+  the box round its own pieces, leaving out the wings, the generic straps
+  and anything hung off a marker such as flames; each visible wing as a
+  plate of its built outline, `RigModel.WING_THICK`; a boot's heel
+  thruster as a box only the other leg avoids, and only in the air off a
+  skate, `_boots_clear`: on the ground and skating a stride swings each
+  leg past the other's heel, and pushing it off every step knocked the
+  boots together, Caleb's report), and a limb sunk in is
+  turned out at its shoulder or hip, up to four times, to stand
+  `rig_clear_arm` or `rig_clear_leg` off (a plate is left toward the
+  limb's own side). One body, so both views. `rig_intrusion` measures it;
+  `tests/flight_immersion_tests.gd` flies every rig model's poses on both
+  builds (about 10 cm deep without it, under 1 cm with it). Each rig
+  takes off in its own pose (Caleb's ask, `ActorSkin._pose_takeoff`,
+  `takeoff_poses`, `rig_takeoff_time`): started when the rig's flight
+  lights within a moment of leaving the ground (`_update_takeoff`; the
+  wings' launch a little later) or a kick or launch fires off the ground
+  (`_on_burst`), laid over the flight pose before the keep-clear pass, the
+  arms keeping a weapon's hold; `takeoff_weight` says how far in it is. Each rig has its own voice from the body, heard by
   everyone as far as its `noise_range` (`ActorSkin._update_rig_voice`:
   the jetpack's roar with its throttle, the wings' rush with the airspeed,
   the skate's hum, a pop on each boots kick and dash), and the player hears
-  the wind past their ears at speed (`PlayerController._update_air_rush`).
-  The first-person camera's share of it is in `camera-and-views.md`.
+  the wind past their ears at speed (`PlayerController._update_air_rush`:
+  from `air_rush_from` to `air_rush_full` m/s, its level on the square
+  root of the share so it is heard early, its pitch rising, and a
+  wavering buffet past `air_rush_buffet_from`). Worn in first person
+  (`ActorSkin.worn_view`, set by the controller) the rig is heard whole
+  from inside it, not as a sound beside the ear that swings round as the
+  head turns: its voice barely pans (`worn_pan`), does not fall off with
+  distance and sits `worn_db` lower, and the boots' pops play flat
+  (`_boot_pop`). The first-person camera's share of it is in
+  `camera-and-views.md`.
   Checked by `tests/rig_style_tests.gd`.
 - Helmets are items tagged `helmet` in the `helmet` loadout slot, and data
   like abilities: `Visor` (`core/abilities/visor.gd`, `Actor.visor`) is one
@@ -246,8 +289,14 @@ date in the same PR.
   the same clan, or everyone where `WorldDef.players_allied`; never a bot or
   an enemy), the side's pings and the nearest depot, plus each helmet's own
   finds (Spotter tags, Seeker scan snapshots, Warden the war's hot zone).
-  The same marks are plotted round you on a small contact scope top left
-  (`scope_points`; never ground or walls, it is not a map), with the
+  The same marks are plotted round you on a minimap top left (Caleb's
+  call; `VisorHud._draw_scope`): turning with you with north marked,
+  `scope_range` metres round,
+  over the ground and the buildings seen from above (`MapPicture`, shared
+  with the watch's map, built once per map from its collision and
+  `ground_height`, view only), with the strongpoints (filled where your
+  side holds one, warm while contested, named), the gate outposts, a cone
+  for where you look and the marks above (`scope_points`), with the
   helmet's name, role and system beside it; the contracts held and the
   tour's step are an objective block top right (`objective_lines`, from
   `hud.contracts` and `hud.objective`); faint pitch ticks run up both edges.
@@ -349,7 +398,7 @@ date in the same PR.
   undersuit, and on the base's armor stands (`HomeBase._build_armor`).
   Plates are fitted, never boxes (Caleb's call): each piece is laid over
   the measured body (`GearShapes.sheet` over `body_fit.gd`'s reach), so
-  it follows that build ("m" or "f") with no gap and no clipping. Each
+  it follows that build (any of `Human.BUILDS`) with no gap and no clipping. Each
   `Human.BUILDS` body is measured by `tools/body_fit` into
   `body_fit_data.gd`: the trunk in every stance a person stands in, put
   back where the bone its piece hangs on stands at rest (the widest of
@@ -357,7 +406,18 @@ date in the same PR.
   again whenever the bodies change. Pieces are built in the rig's own
   metres and scaled with the body (`ActorSkin._body_scale`), and cached
   per build. Straps and collars go over the tops of the shoulders by a
-  ray cast (`Trunk.cast`), a shoulder cap lifts off the trunk in every
+  ray cast (`Trunk.cast`), pushed out over the carrier where it hangs off
+  a flat back (`Trunk.over`: the Regular man's), the light frame's elastic
+  hangs as the carrier does, a heavy thigh's back plate keeps its inner
+  edge back from the other leg, and on a build whose ankles stand close
+  (`ArmorModel.TIGHT_ANKLES`, the Regular man) a heavy greave and calf
+  plate leave the inside of the leg open. A boot thruster's cuff widened
+  round the leg and its armor counts only its own leg (`WornFit.widen`,
+  `middle_round` and `back_of` alike), and where it would still reach past
+  `RigModel.CUFF_PARTING` from the middle between the feet it is moved out
+  across instead (`ActorSkin._work_out_fit`, the move turned into the
+  holder's frame, since the boot hangs turned with its foot), so two cuffs
+  never meet. A shoulder cap lifts off the trunk in every
   stance its arm hangs in (`Limb.wrap` `clear`), a shoulder pad on an
   arm slimmer than Build A's stands off it by the difference
   (`ArmorModel.arm_shortfall`), so it is as broad on every build instead
@@ -376,14 +436,27 @@ date in the same PR.
   order (carrier, then straps, then plates, then what is mounted on
   them) so none cuts through another. `tools/armor_fit/clip_check.tscn`
   tests every piece against every other piece, against the body and
-  plate against plate within a piece, on both builds in every stance,
+  plate against plate within a piece, on every build in every stance,
   and must report 0 clashes after any change to the armor or the bodies.
   An arm meeting the armor in a stance is the stance's to keep clear, so
   it is counted apart (`--arms`). Everything else worn goes over the body
   and the armor as they are (`ActorSkin._fit_worn`, `worn_fit.gd`): a
   back rig is moved back until it sits snug over the back or the armor,
   with its shoulder straps laid over whatever is there in place of the
-  rig model's own ("Straps"), then a backpack, then the weapons slung on
+  rig model's own ("Straps"): the fitted straps are one skinned mesh on
+  the skeleton ("FitStraps", `ActorSkin._lay_straps`), riding the chest
+  bone and, over the top of each shoulder, that side's shoulder bone, never
+  hung stiff on the pack, which sways off the chest in flight (they looked
+  stretched and floated off the body); they cast no shadow, go when the rig
+  does, and `tests/visual/straps.gd` shows them close up (`STRAPS_OFF=1`
+  adds shots without them, `STRAPS_BARE=1` puts them on the bare body).
+  Over an armor frame the rig docks to the carrier's back plate: the
+  straps run up the back and clip on under its collar (`strap_dock_drop`),
+  since over the shoulder they stood up off the collar's rim beside the
+  jaw. On a body with no armor they cross the shoulder at
+  `strap_over_x`, in from the deltoid that a raised arm lifts, in one
+  smooth curve (the cast is smoothed so it never shows a sawtooth), and
+  run straight down the chest to the buckle. Then a backpack, then the weapons slung on
   the back, each pushed back over what came before; a weapon clamped to
   a rig's rail moves with the rig, and a sidearm, a hip blade and a
   clipped helmet are pushed out to their side. Worked out once per kit
@@ -394,7 +467,7 @@ date in the same PR.
   body in each frame are measured once each; a new kit costs a few tens
   of milliseconds once, at most one a frame. `tools/armor_fit/gear_check.tscn`
   wears every frame (and none) with every kind of rig, the weapons put
-  away, a backpack and a helmet on the belt on both builds, tests every
+  away, a backpack and a helmet on the belt on every build, tests every
   piece of gear against the armor, the body and the other gear, and must
   report 0 clashes after any change to gear, armor or where gear is worn
   (a hand or the weapon in it is counted apart, `--arms`). It needs a
@@ -435,6 +508,25 @@ date in the same PR.
   reads as a gap between the back and the pack in a side view. Check by
   eye with `GEAR_BUILD=m` and `f` on `--gear-only`, and run
   `tools/armor_fit/gear_check.tscn` (0 clashes) after a rig model change.
+  Their look is tactical sci-fi, to sit with the armor (Caleb's ask):
+  panel lines cut into the plates (`RigModel.SEAM`), bolts at the corners,
+  thin lit rails and wing locks in the rig's glow, vent grilles, clamp
+  bands and a coolant line tying a jetpack's pods to its core, cooling fins
+  and a heat-blued lip on the nozzles, and a hazard band (`RigModel.HAZARD`)
+  over every thruster. Detail like this is cheap only because a worn rig
+  is merged as it is hung (`ActorSkin._merge_rig`): one mesh per material
+  at each level that moves on its own (the pack, a nozzle, a wing's
+  panel, the heel), leaving named pieces (the cuff a body widens, a wing's
+  tip light) alone. A boot thruster's cuff is fitted to the leg it is on
+  (`ActorSkin._work_out_fit`, `RigModel.fit_boot`): centred on the leg's
+  middle there (`WornFit.middle_round`; the ankle bone sits behind the
+  shin, and a cuff round the bone stood off the leg all round, Caleb's
+  report), then opened at its foot and at its top apart (`WornFit.widen`)
+  so it follows the leg's taper close all the way up, and its heel
+  thruster stands behind the back of the leg over its height
+  (`WornFit.back_of`, `RigModel.HEEL_SPAN`, `heel_gap`). A new piece reuses a colour already on the rig where
+  it can, since each new material is a draw; `flight_immersion` holds a
+  worn rig to 28 draws. Check close up with `--rig-close-only`.
 - Thruster trails (DESIGN.md "Thruster trails"): `RigTrail`
   (`core/visual/rig_trail.gd`) colours the flames of every rig worn, a
   glow and a core held in a safe range (`RigTrail.SAFE`), and never a stat

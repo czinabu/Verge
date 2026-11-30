@@ -146,6 +146,11 @@ var ads_zoom := 1.0
 ## the zoomed view on the lens of the real scope and leaves the world around
 ## it as it is, never the whole screen (Caleb's call).
 var scope_lens := false
+## How far a scoped aim drifts, in degrees each way (an optic's "sway" stat):
+## the figure-eight a held rifle traces, magnified by the scope. Holding the
+## breath steadies it for a few seconds (`PlayerController` moves the view,
+## so the aim the server is sent drifts with it). 0 holds dead still.
+var sway_deg := 0.0
 ## A suppressed gun leaves no tracer or muzzle flash and is much quieter.
 var quiet := false
 ## How far a shot is heard (`Combat.noise`), and a suppressed one. Bots on
@@ -196,6 +201,7 @@ func fit(ids: Array) -> void:
 		ads_zoom = maxf(ads_zoom, float(stats.get("zoom", 1.0)))
 		quiet = quiet or bool(stats.get("quiet", false))
 		scope_lens = scope_lens or bool(stats.get("lens", false))
+		sway_deg = maxf(sway_deg, float(stats.get("sway", 0.0)))
 		var mult: Dictionary = stats.get("mult", {})
 		for key: String in mult:
 			if not key in self:
@@ -219,6 +225,14 @@ func attachment_in(slot: String) -> String:
 
 func aim_zoom() -> float:
 	return ads_zoom
+
+
+## How far this gun's aim sways right now, in degrees: its `sway_deg` as it
+## comes up to the eye, steadier crouched and looser on the move.
+func sway_now() -> float:
+	if sway_deg <= 0.0 or _aim_in <= 0.0:
+		return 0.0
+	return sway_deg * _aim_in * _steadiness() * (1.0 + move_share())
 
 
 func build_visual() -> Node3D:
@@ -442,6 +456,8 @@ func controls_hint() -> String:
 		return "Hold left mouse to charge, it fires when full"
 	if spin_up > 0.0:
 		return "Hold left mouse to spin up and fire   Right mouse keeps it spinning"
+	if sway_deg > 0.0:
+		return "Left mouse fire   Right mouse aim   Shift (aimed) hold breath   R reload"
 	return "Left mouse fire   Right mouse aim   R reload"
 
 
@@ -789,7 +805,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 	var walls_left := wall_pierce
 	var struck: Array[Actor] = []
 	for step in 1 + pierce + wall_pierce:
-		var hit := Combat.trace(actor, start, end)
+		var hit := Combat.trace(actor, start, end, struck)
 		if hit.is_empty():
 			return end
 		var at: Vector3 = hit.position
@@ -802,6 +818,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 				var info := DamageInfo.make(amount * range_mult(from.distance_to(at)), actor, damage_kind, at)
 				info.weapon_id = item_id
 				info.armor_pierce = armor_pierce
+				info.zone = hit.get("zone", "")
 				if Combat.is_headshot(hit):
 					info.headshot = true
 					info.amount *= headshot_mult
@@ -809,9 +826,16 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			if bodies_left <= 0:
 				return at
 			bodies_left -= 1
-			# Step past the body's far side before tracing again.
-			start = at + dir * (Actor.BODY_RADIUS * 2.0 + 0.05)
+			# Go on from where it went in: the bodies it struck are passed through.
+			start = at + dir * 0.05
 		else:
+			if hit.collider is Node and (hit.collider as Node).is_in_group("vehicles"):
+				# A vehicle's hull (or a wheel) takes the round like a wall that can break.
+				var info := DamageInfo.make(amount * range_mult(from.distance_to(at)), actor, damage_kind, at)
+				info.weapon_id = item_id
+				info.zone = hit.get("zone", "")
+				info.part = int(hit.get("part", -1))
+				Combat.deal(hit.collider, info)
 			if walls_left <= 0:
 				return at
 			walls_left -= 1
@@ -904,6 +928,24 @@ static func splash(source: Actor, at: Vector3, radius: float, amount: float, kin
 			# The blast throws people about a little.
 			var push := (chest - at).normalized() if dist > 0.01 else Vector3.UP
 			other.add_impulse((push + Vector3.UP * 0.6) * 6.0 * share)
+	# Vehicles in reach take it on the hull (a wheel can be shot, not burst).
+	for node in space_owner.get_tree().get_nodes_in_group("vehicles"):
+		if not node is Node3D or not bool(node.call("can_be_hurt")):
+			continue
+		if source != null and is_instance_valid(source):
+			if not Raid.together(source, node):
+				continue
+		elif not Raid.together(space_owner, node):
+			continue
+		var middle := (node as Node3D).global_position + Vector3(0.0, (node.call("hull_box") as AABB).get_center().y, 0.0)
+		var reach := at.distance_to(middle) - float(node.call("hull_reach")) * 0.5
+		if reach > radius:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(at, middle, Actor.LAYER_WORLD)
+		if not space.intersect_ray(query).is_empty():
+			continue
+		var share := lerpf(1.0, 1.0 / 3.0, clampf(reach / radius, 0.0, 1.0))
+		Combat.deal(node, DamageInfo.make(amount * share, source if is_instance_valid(source) else null, kind, middle))
 	return hurt
 
 
@@ -961,16 +1003,17 @@ class Round extends Node3D:
 		velocity.y -= gravity * delta
 		var from := global_position
 		var to := from + velocity * delta
-		var mask := Actor.LAYER_WORLD | Actor.LAYER_ACTORS
-		var query := PhysicsRayQueryParameters3D.create(from, to, mask)
 		# A round never hits its own shooter on the way out of the barrel.
-		if gun_shooter != null and is_instance_valid(gun_shooter):
-			query.exclude = [gun_shooter.get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		# Bodies are struck on their hit zones (`HitBody`), as a hitscan round.
+		var hit := Combat.sweep(self, from, to, gun_shooter if is_instance_valid(gun_shooter) else null)
 		if not hit.is_empty():
 			var body := hit.collider as Actor
 			if body != null:
-				_burst(hit.position, body)
+				_burst(hit.position, body, hit.get("zone", ""))
+				return
+			if hit.collider is Node and (hit.collider as Node).is_in_group("vehicles"):
+				# Bursts on the hull: the direct hit is the vehicle's, the splash everyone's.
+				_burst(hit.position, null, "", hit.collider, int(hit.get("part", -1)), str(hit.get("zone", "")))
 				return
 			if kind == "grenade" and bounces_left > 0:
 				bounces_left -= 1
@@ -984,11 +1027,18 @@ class Round extends Node3D:
 		if _age >= fuse:
 			_burst(global_position, null)
 
-	func _burst(at: Vector3, struck: Actor) -> void:
+	func _burst(at: Vector3, struck: Actor, zone := "", ride: Node = null, part := -1, ride_zone := "") -> void:
 		_done = true
 		var source := gun_shooter if is_instance_valid(gun_shooter) else null
 		if struck != null and direct_damage > 0.0:
-			Combat.deal(struck, DamageInfo.make(direct_damage, source, damage_kind, at))
+			var info := DamageInfo.make(direct_damage, source, damage_kind, at)
+			info.zone = zone
+			Combat.deal(struck, info)
+		if ride != null and is_instance_valid(ride) and direct_damage > 0.0:
+			var hull := DamageInfo.make(direct_damage, source, damage_kind, at)
+			hull.zone = ride_zone
+			hull.part = part
+			Combat.deal(ride, hull)
 		Gun.splash(source, at, splash_radius, splash_damage, damage_kind, self)
 		Fx.burst(get_parent(), at, splash_radius, color)
 		Sfx.play("plasma_burst", at)

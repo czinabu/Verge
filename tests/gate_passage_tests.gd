@@ -64,6 +64,8 @@ static func run(t: Node) -> void:
 			and lane._env.background_color == TitleBackdrop.VOID, "aimed at no world, it is the start screen's lane again")
 	lane.queue_free()
 
+	t.check(lane.get_node_or_null("Tunnel") == null, "the start screen's lane stays open")
+
 	# The lane is the start screen's, turned toward one world.
 	lane = TitleBackdrop.new()
 	lane.amber_every = 2
@@ -106,6 +108,12 @@ static func run(t: Node) -> void:
 			"it is the lane to %s, its light at the end" % target.id)
 	t.check(float(shader.get_shader_parameter("flare")) > 0.3, "the step in flares")
 	t.check(not main._travel_text.visible, "a quick trip says nothing")
+	t.check(main._lane.enclosed and main._lane.get_node_or_null("Tunnel") != null
+			and main._lane.get_node_or_null("EndLight/Rim") != null,
+			"it is a closed tunnel, with a lit rim round the way out at its end")
+	var tunnel_mat := (main._lane.get_node("Tunnel") as MeshInstance3D).material_override as ShaderMaterial
+	t.check(Color(tunnel_mat.get_shader_parameter("tint")).is_equal_approx(Color(color.r, color.g, color.b)),
+			"its walls carry %s's light" % target.id)
 	await t.frames(30)
 	t.check(float(shader.get_shader_parameter("flare")) < 0.1 and cover.color.a >= 0.99,
 			"then the lane runs on, never fading to a flat screen while waiting")

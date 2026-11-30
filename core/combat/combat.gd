@@ -14,6 +14,8 @@ static var rewind := Callable()
 
 
 static func deal(target: Object, info: DamageInfo) -> bool:
+	if target is Node and (target as Node).is_in_group("vehicles"):
+		return _deal_vehicle(target as Node, info)
 	var actor := target as Actor
 	if actor == null or actor.is_dead or not authoritative:
 		return false
@@ -49,6 +51,36 @@ static func deal(target: Object, info: DamageInfo) -> bool:
 	return true
 
 
+## A hit on a vehicle (`Vehicle.take_hit`). The world's rules are asked
+## about its rider (whoever's machine it is, the same as hurting them), or
+## about the vehicle itself when nobody rides it; a rider's drop-in
+## protection and a clan's shield it too, and nobody hurts their own ride.
+static func _deal_vehicle(vehicle: Node, info: DamageInfo) -> bool:
+	if not authoritative or not vehicle.call("can_be_hurt"):
+		return false
+	if Raid.of(vehicle) == null:
+		return false
+	var crew: Array[Actor] = []
+	for one: Variant in [vehicle.get("rider")] + (vehicle.get("passengers") as Array):
+		if one != null and is_instance_valid(one) and not (one as Actor).is_dead:
+			crew.append(one)
+	var world := Worlds.of(vehicle)
+	var stand_in: Node = crew[0] if not crew.is_empty() else vehicle
+	if world and (world.safe_zone or not world.can_damage(info.source, stand_in, info)):
+		return false
+	if info.source is Node and Raid.of(info.source) != null and not Raid.together(info.source, vehicle):
+		return false
+	var striker := info.source as Actor
+	for one in crew:
+		if one == striker or one.protected_left > 0.0:
+			return false
+		if striker and is_instance_valid(striker) and striker.clan != "" and striker.clan == one.clan:
+			return false
+	if striker and is_instance_valid(striker):
+		striker.protected_left = 0.0
+	return bool(vehicle.call("take_hit", info))
+
+
 ## `source` made a noise at `at` heard `radius` metres away: every other actor
 ## in its raid within that range is told (`Actor.heard`). Only a person's
 ## noise counts (a bot has a "Brain"), so bot battles never pull patrols
@@ -75,15 +107,12 @@ static func noise(source: Actor, at: Vector3, radius: float) -> void:
 		other.heard.emit(at, source)
 
 
-## True when a hit from `trace` landed on an actor's head: within
-## `Actor.HEAD_SIZE` of the top of the body (lower while crouched), where
-## the shooter saw it.
+## True when a hit from `trace` landed on an actor's head: in its "head"
+## zone (`HitBody`), where the shooter saw it.
 static func is_headshot(hit: Dictionary) -> bool:
-	if hit.is_empty() or not hit.collider is Actor:
+	if hit.is_empty() or not hit.get("collider") is Actor:
 		return false
-	var target := hit.collider as Actor
-	var feet: Vector3 = hit.get("feet", target.global_position)
-	return hit.position.y >= feet.y + target.body_height() - Actor.HEAD_SIZE
+	return hit.get("zone", "") == "head"
 
 
 ## Where `attacker` saw the other actors, as {Actor: Vector3}. Attacks look up
@@ -102,43 +131,128 @@ static func positions_seen_by(attacker: Actor) -> Dictionary:
 	return seen if seen is Dictionary else {}
 
 
-## Traces a shot from `from` to `to` by `shooter`. Returns {"position", "collider"}
-## (and "feet", where a hit actor stood) for the first thing hit, or an empty Dictionary for a miss. Actors are hit
-## where the shooter saw them (`positions_seen_by`).
-static func trace(shooter: Actor, from: Vector3, to: Vector3) -> Dictionary:
-	var space := shooter.get_world_3d().direct_space_state
+## Traces a shot from `from` to `to` by `shooter`. Returns {"position",
+## "collider", "normal"} for the first thing hit, with "feet" (where a hit
+## actor stood) and "zone" (the `HitBody` zone it struck: "head", "body",
+## "limb" or "weak") for an actor, or an empty Dictionary for a miss. Actors
+## are hit where the shooter saw them (`positions_seen_by`), on the shapes
+## of their models (`HitBody`), not their capsules. Actors in `ignore`
+## (a round's bodies already pierced) are passed through.
+static func trace(shooter: Actor, from: Vector3, to: Vector3, ignore: Array = []) -> Dictionary:
 	var seen := positions_seen_by(shooter)
 	if seen.is_empty():
-		var query := PhysicsRayQueryParameters3D.create(from, to, Actor.LAYER_WORLD | Actor.LAYER_ACTORS)
-		query.exclude = [shooter.get_rid()]
-		var hit := space.intersect_ray(query)
-		if hit.is_empty():
-			return {}
-		var out := {"position": hit.position, "collider": hit.collider, "normal": hit.normal}
-		if hit.collider is Actor:
-			out["feet"] = (hit.collider as Actor).global_position
-		return out
+		return sweep(shooter, from, to, shooter, ignore)
 	# Rewound bodies cannot be moved inside the physics engine for one query,
-	# so walls come from the engine and bodies are tested as their capsules.
+	# so walls come from the engine and bodies are tested where they were.
+	var space := shooter.get_world_3d().direct_space_state
 	var result := {}
 	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, Actor.LAYER_WORLD))
 	if not wall.is_empty():
 		to = wall.position
 		result = {"position": wall.position, "collider": wall.collider, "normal": wall.normal}
 	var nearest := from.distance_to(to)
+	var hull := vehicle_hit(shooter, from, to, shooter, seen)
+	if not hull.is_empty() and hull.distance < nearest:
+		nearest = hull.distance
+		result = hull
 	for node in shooter.get_tree().get_nodes_in_group("actors"):
 		var other := node as Actor
-		if other == null or other == shooter or other.is_dead or not Raid.together(shooter, other):
+		if other == null or other == shooter or other.is_dead or not Raid.together(shooter, other) or other in ignore:
 			continue
 		var at: Vector3 = seen.get(other, other.global_position)
-		var entry := capsule_entry(from, to, at, other.body_height(), other.body_radius)
-		if entry.is_empty():
+		var bound := HitBody.bounds(other)
+		var centre: Vector3 = at + Basis(Vector3.UP, other.global_rotation.y) * (bound[0] as Vector3)
+		if Geometry3D.get_closest_point_to_segment(centre, from, to).distance_to(centre) > bound[1]:
 			continue
-		var dist := from.distance_to(entry[0])
-		if dist < nearest:
-			nearest = dist
-			result = {"position": entry[0], "collider": other, "feet": at}
+		var hit := HitBody.ray(other, from, to, at)
+		if hit.is_empty() or hit["distance"] >= nearest:
+			continue
+		nearest = hit["distance"]
+		result = {"position": hit["position"], "collider": other, "feet": at, "zone": hit["zone"],
+				"normal": -(to - from).normalized()}
 	return result
+
+
+## The first thing on the segment `from`-`to` as bodies stand now: walls
+## from the physics engine, bodies on their hit zones (found by their
+## `HitBody.HitArea`, then tested shape by shape). The same answer as
+## `trace` without lag compensation, for anything that is not a shooter's
+## aim: a flying round, a crosshair, a beam. `space_of` gives the world and
+## `skip` (an actor, or null) is never hit, nor any actor in `ignore`.
+static func sweep(space_of: Node3D, from: Vector3, to: Vector3, skip: Actor = null, ignore: Array = []) -> Dictionary:
+	if not space_of.is_inside_tree():
+		return {}
+	var space := space_of.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(from, to, Actor.LAYER_WORLD | Actor.LAYER_HITS)
+	query.collide_with_areas = true
+	# Shot from inside a big body's ball still finds it.
+	query.hit_from_inside = true
+	var exclude: Array[RID] = []
+	if skip != null and is_instance_valid(skip):
+		exclude.append(skip.get_rid())
+		if skip.hit_area() != null:
+			exclude.append(skip.hit_area().get_rid())
+	for other: Variant in ignore:
+		if other is Actor and is_instance_valid(other) and (other as Actor).hit_area() != null:
+			exclude.append((other as Actor).hit_area().get_rid())
+	var best := vehicle_hit(space_of, from, to, skip)
+	var best_d: float = best.distance if not best.is_empty() else INF
+	# Each ball the ray passes is tested and set aside, nearest first, until
+	# a wall or a struck zone is nearer than the next ball.
+	for i in 24:
+		query.exclude = exclude
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			break
+		var d := from.distance_to(hit.position)
+		if d >= best_d:
+			break
+		var area := hit.collider as HitBody.HitArea
+		if area == null:
+			return {"position": hit.position, "collider": hit.collider, "normal": hit.normal}
+		exclude.append(hit.rid)
+		var other := area.actor
+		if other == null or not is_instance_valid(other) or other.is_dead:
+			continue
+		var struck := HitBody.ray(other, from, to)
+		if struck.is_empty() or struck["distance"] >= best_d:
+			continue
+		best_d = struck["distance"]
+		best = {"position": struck["position"], "collider": other, "feet": other.global_position,
+				"zone": struck["zone"], "normal": -(to - from).normalized()}
+	return best
+
+
+## The nearest vehicle hull on the segment `from`-`to` (`Vehicle.hull_hit`)
+## in `space_of`'s raid, as a hit with "collider" the vehicle, "zone" and
+## "part" (a wheel), "distance", or {}. The ride `skip` sits on is passed
+## through; with `seen` (lag compensation) a ridden vehicle is struck where
+## the shooter saw its rider. An airship is never struck: its weak spots are.
+static func vehicle_hit(space_of: Node, from: Vector3, to: Vector3, skip: Actor = null, seen := {}) -> Dictionary:
+	if not space_of.is_inside_tree():
+		return {}
+	var own: Node = skip.vehicle if skip != null and is_instance_valid(skip) else null
+	var best := {}
+	var best_d := INF
+	for node in space_of.get_tree().get_nodes_in_group("vehicles"):
+		if node == own or not node is Node3D or bool(node.get("floats")) or float(node.get("max_health")) <= 0.0:
+			continue
+		if not Raid.together(space_of, node):
+			continue
+		var shift := Vector3.ZERO
+		var rider: Variant = node.get("rider")
+		if not seen.is_empty() and rider != null and is_instance_valid(rider) and seen.has(rider):
+			shift = (seen[rider] as Vector3) - (rider as Actor).global_position
+		var centre := (node as Node3D).global_position + shift
+		if Geometry3D.get_closest_point_to_segment(centre, from, to).distance_to(centre) > float(node.call("hull_reach")):
+			continue
+		var hit: Dictionary = node.call("hull_hit", from, to, shift)
+		if hit.is_empty() or hit.distance >= best_d:
+			continue
+		best_d = hit.distance
+		best = {"position": hit.position, "collider": node, "zone": hit.zone, "part": hit.wheel,
+				"distance": hit.distance, "normal": -(to - from).normalized()}
+	return best
 
 
 ## Where the segment `from`-`to` enters an actor body standing at `feet`,

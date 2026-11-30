@@ -77,6 +77,28 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	phone.open_app("settings")
 	await v._settle(20)
 	await v._shot(out_dir.path_join("phone_settings_third.png"))
+	# Bright lit strips behind the card, as a base's lights are (Caleb's
+	# shot): none of them should show through the glass or its words.
+	var strips := Node3D.new()
+	raid.add_child(strips)
+	var strip_view := controller.camera.global_transform
+	for i in 3:
+		var strip := MeshInstance3D.new()
+		var bar := BoxMesh.new()
+		bar.size = Vector3(6.0, 0.08, 0.08) if i < 2 else Vector3(0.08, 4.0, 0.08)
+		strip.mesh = bar
+		var lit := StandardMaterial3D.new()
+		lit.albedo_color = Color(1.0, 0.75, 0.2) if i != 1 else Color(1.0, 0.2, 0.15)
+		lit.emission_enabled = true
+		lit.emission = lit.albedo_color
+		lit.emission_energy_multiplier = 4.0
+		strip.material_override = lit
+		strips.add_child(strip)
+		var at: Vector3 = [Vector3(1.6, 0.9, -6.0), Vector3(1.6, 0.2, -6.0), Vector3(1.8, 0.0, -6.0)][i]
+		strip.global_transform = Transform3D(strip_view.basis, strip_view * at)
+	await v._settle(10)
+	await v._shot(out_dir.path_join("phone_third_bright.png"))
+	strips.queue_free()
 	phone.go_home()
 	# The Mirror app's mirror, in third person and then first: you should see
 	# yourself in it past the phone in your hand.
@@ -144,6 +166,17 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		cam.look_at_from_position(eye, me.global_position + Vector3(0, 1.15, 0))
 		await v._settle(40)
 		await v._shot(out_dir.path_join(view[0]))
+	# The Mirror's relaxed stand, as the glass and everyone else see it: the
+	# phone low at the hip, the head up (the dressing room's held pose).
+	controller.dressing_room = true
+	cam.make_current()
+	for view: Array in [["phone_mirror_pose.png", Vector3(0.0, 1.35, -2.4)], ["phone_mirror_pose_side.png", Vector3(2.2, 1.4, -0.9)]]:
+		var eye: Vector3 = me.global_position + facing * (view[1] as Vector3)
+		cam.look_at_from_position(eye, me.global_position + Vector3(0, 1.05, 0))
+		await v._settle(40)
+		await v._shot(out_dir.path_join(view[0]))
+	controller.dressing_room = false
+	cam.make_current()
 	# From the eyes, as first person shows the real body: a camera at the
 	# eye point looking where the head looks, past the head itself.
 	# The head is left out, as first person leaves it out of its camera.

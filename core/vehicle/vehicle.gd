@@ -25,6 +25,11 @@ const VehicleModel := preload("res://core/vehicle/vehicle_model.gd")
 
 signal mounted(actor: Actor)
 signal dismounted(actor: Actor)
+## Its health (or a wheel's) changed, or it was wrecked: `NetSession` tells
+## the clients.
+signal damaged
+## It was wrecked (`_wreck`): `info` is the hit that did it.
+signal wrecked_by(info: DamageInfo)
 
 ## Physics layer 4, "vehicles". Bullets and the camera ignore it, so the rider
 ## stays exposed and the camera never snaps in against the bike.
@@ -135,6 +140,69 @@ var knock_decay := 3.0
 var bump_min := 1.0
 ## Tonnes a person on foot counts for when a vehicle runs into them.
 var person_weight := 0.09
+
+# Crash damage (`_hurt_aboard`, `_run_down`), through `Combat.deal` like any
+# hit, so a world's rules (a race, a safe zone) can refuse it, and only out
+# in a world (`Raid.of`), never the home base. Everyone aboard is hurt by
+# how hard their own vehicle's motion was jolted past `crash_hurt_from`;
+# a vehicle that rams another names its rider as the one who hurt the
+# riders it hit (the one rammed hurts nobody). A person on foot run into
+# is hurt by the closing speed past `run_down_from`, by whoever rides the
+# vehicle, and knocked down from `run_down_knock`.
+## Jolt (m/s) a crash must pass to hurt those aboard, and damage per m/s past it.
+var crash_hurt_from := 12.0
+var crash_damage := 2.0
+## Closing speed (m/s) a vehicle must pass to hurt a person it runs into,
+## damage per m/s past it, and the speed that knocks them down too.
+var run_down_from := 5.0
+var run_down_damage := 4.0
+var run_down_knock := 9.0
+var run_down_knock_time := 1.2
+## Physics ticks before the same body can be hurt by this vehicle again
+## (a contact lasts several ticks).
+var hurt_cooldown_ticks := 30
+var _hurt_at := {}
+
+# Damage to the vehicle itself (DESIGN.md section 8, the roster's
+# weaknesses), through `Combat.deal` like any hit (`take_hit`): a world's
+# rules and a rider's drop-in protection still apply. Shots strike its hull
+# (`hull_hit`, a box of `body_size`, cut to `hull_height` for an open-topped
+# rover so the crew show over it), splash bursts reach it (`Gun.splash`)
+# and its own crashes wear it (`_hurt_aboard`, `crash_wear`). Small arms
+# do `small_arms_share` of their damage; heavy weapons ("power" or
+# "mounted" items) and bursts do it all. A rover's wheels are zones of
+# their own (`wheel_health`): each shot out costs `wheel_loss` of its
+# speed and pulls it to that side. A mech's back (`weak_mult`) takes extra.
+# At no health it is a wreck (`_wreck`): everyone aboard is thrown off, it
+# rolls to a stop, smokes, can no longer be ridden or packed, and the
+# `Raid` clears it after `wreck_clear`.
+## Its health; 0 (an airship, a race machine) means it takes no damage.
+var max_health := 0.0
+var health := 0.0
+## Share of a small-arms hit it takes (a heavy weapon's or a burst's: all).
+var small_arms_share := 1.0
+## Height of the hull a shot strikes, 0 for all of `body_size`.
+var hull_height := 0.0
+## Health of each wheel, as zones a shot can strike; 0 for none.
+var wheel_health := 0.0
+var wheels_left: Array[float] = []
+## Share of top speed and pull each wheel shot out costs, and the steer it
+## pulls towards the side that lost it.
+var wheel_loss := 0.2
+var wheel_pull := 0.15
+## Where its wheels stand, in its frame, and how big a ball a shot strikes.
+var wheel_radius := 0.5
+## Times the damage a shot into its back takes (a mech's power unit), 0 for none.
+var weak_mult := 0.0
+## Damage a crash does it for each m/s of jolt past `crash_hurt_from`.
+var crash_wear := 3.0
+## True once its health ran out.
+var wrecked := false
+## Seconds a wreck stands before the `Raid` clears it.
+var wreck_clear := 20.0
+var _smoke_wait := 0.0
+var _shown_wrecked := false
+var _shown_wheels_out := 0
 ## Turn rate in radians per second at a standstill. A walker turns on the
 ## spot; wheels cannot (0).
 var pivot_turn := 0.0
@@ -210,6 +278,22 @@ var _boost_left := 0.0
 var _world: WorldDef
 ## Seconds to the next puff of tyre smoke or spray (view only).
 var _puff_wait := 0.0
+
+# Crash feel (view only, `_feel_crash`, on every machine): a hit is read from
+# how the vehicle's motion jumps (`moving_velocity`, which a client keeps
+# for every vehicle from the server's state, so a crash across the street
+# is seen and heard too), never from the simulation's own bump. A jump of
+# `crash_from` m/s or more in one frame is a crash, full strength at
+# `crash_full`: a metal crunch, sparks where it hit, and for the rider a
+# jolt of the view (`PlayerController`, by `crash_count`).
+var crash_from := 4.0
+var crash_full := 14.0
+## Crashes felt so far, and how hard the last one was (0 to 1).
+var crash_count := 0
+var crash_strength := 0.0
+## Which way the last crash threw it (flat, unit): the blow came from the other side.
+var crash_dir := Vector3.ZERO
+var _felt_moving := Vector3.INF
 
 # Seats for passengers (`passenger_seat`). Each seat's anchors work like the
 # rider's (`seat_offset`, `seat_point`, `grip_points`, `peg_points`,
@@ -374,6 +458,12 @@ var _accel_seen := 0.0
 var _was_grounded := true
 ## The hover's bob, added to the body's heave.
 var _bob := 0.0
+## A vehicle nobody rides that has stood still this many frames rests its
+## pose too (view only): its lean and spring have settled by then, and a
+## battle's parked machines would otherwise each be posed every frame.
+var rest_after_frames := 90
+var _still_frames := 0
+var _still_at := Transform3D()
 
 # Moving parts (view only, `_turn_parts`): wheels spin with the speed,
 # steering wheels, forks, bars and a hover's rudders turn with the steering.
@@ -418,6 +508,11 @@ func setup(p_item_id: String) -> void:
 			push_warning("Vehicle: no property '%s' for %s" % [key, p_item_id])
 	_fill_seats()
 	cargo.resize(cargo_points.size())
+	health = max_health
+	wheels_left.clear()
+	if wheel_health > 0.0:
+		for i in 4:
+			wheels_left.append(wheel_health)
 	if contact_span.x < 0.0 or contact_span.y < 0.0:
 		contact_span = _default_span()
 
@@ -618,8 +713,61 @@ func _process(delta: float) -> void:
 		_animate_hover(delta)
 	if floats and _model != null:
 		_show_parts()
+	_show_damage(delta)
+	if _at_rest():
+		return
 	_puff_slide(delta)
+	_feel_crash()
 	_pose_model(delta)
+
+
+## View only, on every machine: a badly hurt vehicle trails grey smoke, a
+## wreck goes up in a burst and then smokes black, and a wheel shot out is
+## gone from the model.
+func _show_damage(delta: float) -> void:
+	if max_health <= 0.0 or _model == null or Fx._headless(self):
+		return
+	if wrecked != _shown_wrecked:
+		_shown_wrecked = wrecked
+		if wrecked:
+			var middle := global_position + Vector3.UP * hull_box().get_center().y
+			Fx.burst(get_parent(), middle, 3.0, Color(1.0, 0.55, 0.2))
+			Sfx.play("plasma_burst", middle, 2.0, 120.0)
+	var out := 0
+	for left in wheels_left:
+		if left <= 0.0:
+			out += 1
+	if out != _shown_wheels_out and _wheels.size() >= wheels_left.size():
+		_shown_wheels_out = out
+		for i in wheels_left.size():
+			var spot := wheel_point(i)
+			var nearest: Node3D = null
+			for wheel in _wheels:
+				if nearest == null or wheel.position.distance_to(spot) < nearest.position.distance_to(spot):
+					nearest = wheel
+			if nearest != null:
+				nearest.visible = wheels_left[i] > 0.0
+	if not wrecked and health_share() > 0.4:
+		return
+	_smoke_wait -= delta
+	if _smoke_wait > 0.0:
+		return
+	_smoke_wait = 0.12 if wrecked else lerpf(0.15, 0.5, health_share() / 0.4)
+	var top := global_position + Basis(Vector3.UP, heading) * Vector3(0.0, hull_box().end.y, hull_box().get_center().z)
+	var shade := 0.12 if wrecked else 0.45
+	Fx.puff(get_parent(), top, 1.6 if wrecked else 1.0, Color(shade, shade, shade, 0.7))
+
+
+## True once it has stood still, empty, for `rest_after_frames` frames; any
+## move or rider wakes it. A hover bobs and an airship drifts, so never.
+func _at_rest() -> bool:
+	if hovers or floats or unpack_left > 0.0 or absf(speed) > 0.01 or is_occupied() \
+			or not global_transform.is_equal_approx(_still_at):
+		_still_frames = 0
+		_still_at = global_transform
+		return false
+	_still_frames += 1
+	return _still_frames > rest_after_frames
 
 
 ## An airship's weak spots: a seat's piece ("Part<n>") shows broken
@@ -659,6 +807,33 @@ func _puff_slide(delta: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		var at := global_position + Basis(Vector3.UP, heading) * Vector3(side * body_size.x * 0.4, 0.15, back)
 		Fx.puff(get_parent(), at, 0.35 + absf(slip) * 0.5, color)
+
+
+## A crash, read from the motion jumping between frames (see `crash_from`).
+func _feel_crash() -> void:
+	var now := moving_velocity()
+	var was := _felt_moving
+	_felt_moving = now
+	if was == Vector3.INF or floats:
+		return
+	var change := now - was
+	var hit := change.length()
+	if hit < crash_from:
+		return
+	crash_strength = clampf((hit - crash_from) / maxf(crash_full - crash_from, 0.1), 0.0, 1.0)
+	crash_dir = change / hit
+	crash_count += 1
+	if not is_inside_tree():
+		return
+	# Where it hit: the side the blow came from, at the body's middle height.
+	var half := Vector3(body_size.x * 0.5, 0.0, body_size.z * 0.5) if model != "bike" and model != "hoverbike" \
+			else Vector3(0.35, 0.0, 1.0)
+	var local := Basis(Vector3.UP, heading).inverse() * -crash_dir
+	var at := global_position + Basis(Vector3.UP, heading) * Vector3(local.x * half.x, 0.55, local.z * half.z)
+	Sfx.play("impact_metal", at, lerpf(-6.0, 4.0, crash_strength), 70.0)
+	if crash_strength > 0.4:
+		Sfx.play("slam", at, lerpf(-10.0, 0.0, crash_strength), 70.0)
+	Fx.sparks(get_parent(), at, crash_dir, 6 + int(crash_strength * 12.0))
 
 
 ## A hover bobs gently on its cushion and its thrusters burn brighter with
@@ -705,6 +880,8 @@ func _show_unpack() -> void:
 
 
 func get_prompt() -> String:
+	if wrecked:
+		return "%s (wrecked)" % display_name
 	if rider == null:
 		return "[F] Ride %s" % display_name
 	if free_seat() >= 0:
@@ -751,7 +928,7 @@ func seat_of(actor: Actor) -> int:
 ## `seat` if given, else the empty one nearest them. Returns false if that
 ## seat is taken or they cannot ride.
 func mount(actor: Actor, behind := false, seat := -1) -> bool:
-	if actor == null or actor.is_dead or actor.vehicle != null or unpack_left > 0.0:
+	if actor == null or actor.is_dead or actor.vehicle != null or unpack_left > 0.0 or wrecked:
 		return false
 	if not behind and rider == null:
 		rider = actor
@@ -910,6 +1087,8 @@ func _physics_process(delta: float) -> void:
 		elif aboard.cmd.interact_pressed and (Combat.authoritative or local_only):
 			aboard.cmd.interact_pressed = false
 			_let_off(aboard)
+	if wrecked:
+		dismount_all()
 	if rider != null:
 		var cmd := rider.cmd
 		if cmd.interact_pressed and (Combat.authoritative or local_only):
@@ -1106,6 +1285,7 @@ func _collide(moving: Vector3, on_floor: bool, delta: float) -> void:
 	drift_charge = 0.0
 	_boost_left = 0.0
 	_take(after, after - moving, wall_at)
+	_hurt_aboard((after - moving).length(), null, wall_at)
 
 
 ## Drives over a lip under `step_height`: up, on by this tick's move, and
@@ -1150,6 +1330,211 @@ func _bump_body(other: Node, n: Vector3, at: Vector3, moving: Vector3) -> void:
 	if closing >= bump_min:
 		drift_charge = 0.0
 		_boost_left = 0.0
+	if not is_vehicle:
+		_run_down(other as Actor, closing, at)
+		return
+	# Whoever drove into the other is the one who hurt it.
+	var i_rammed := -moving.dot(n) >= theirs.dot(n)
+	var their_rider: Node = other.get("rider")
+	_hurt_aboard(change.length(), null if i_rammed else their_rider, at)
+	if Combat.authoritative or local_only:
+		other.call("_hurt_aboard", push / their_w, rider if i_rammed else null, at)
+
+
+## Everyone aboard takes a crash's jolt (m/s change of this vehicle's
+## motion) past `crash_hurt_from`, as kind "crash" from `source` (the rider
+## who rammed it, or nobody).
+func _hurt_aboard(jolt: float, source: Node, at: Vector3) -> void:
+	var amount := (jolt - crash_hurt_from) * crash_damage
+	if amount <= 0.0 or not Combat.authoritative or Raid.of(self) == null:
+		return
+	if source != null and not is_instance_valid(source):
+		source = null
+	if max_health > 0.0 and _hurt_ready(self):
+		Combat.deal(self, DamageInfo.make((jolt - crash_hurt_from) * crash_wear, source, "crash", at))
+	var aboard: Array = [rider]
+	aboard.append_array(passengers)
+	for one in aboard:
+		if one == null or not is_instance_valid(one) or not _hurt_ready(one):
+			continue
+		var info := DamageInfo.make(amount, source, "crash", at)
+		Combat.deal(one, info)
+
+
+## A person on foot run into at `closing` m/s: hurt past `run_down_from` by
+## whoever rides this (kind "rammed"), and knocked down past `run_down_knock`.
+func _run_down(person: Actor, closing: float, at: Vector3) -> void:
+	if person == null or not is_instance_valid(person) or person.is_dead or closing < run_down_from \
+			or not Combat.authoritative or Raid.of(self) == null or not _hurt_ready(person):
+		return
+	var driver: Node = rider if rider != null and is_instance_valid(rider) else null
+	var hurt := Combat.deal(person, DamageInfo.make((closing - run_down_from) * run_down_damage, driver, "rammed", at))
+	if hurt and closing >= run_down_knock and not person.is_dead:
+		person.knock_down(run_down_knock_time)
+
+
+## The hull a shot from `from` to `to` strikes, as {"distance", "position",
+## "zone" ("hull", "wheel" or "weak") and "wheel" (which, or -1)}, or {} for
+## a miss. `shift` moves it first (where a shooter saw it, `Combat.trace`).
+## Its frame turns with the heading only: the lean and bounce are the
+## model's.
+func hull_hit(from: Vector3, to: Vector3, shift := Vector3.ZERO) -> Dictionary:
+	var frame := Transform3D(Basis(Vector3.UP, heading), global_position + shift)
+	var back := frame.affine_inverse()
+	var a := back * from
+	var b := back * to
+	var best := {}
+	var best_d := INF
+	var box := hull_box()
+	var entry: Variant = box.intersects_segment(a, b)
+	if entry is Vector3:
+		var point := frame * (entry as Vector3)
+		best_d = from.distance_to(point)
+		var zone := "hull"
+		if weak_mult > 0.0 and (entry as Vector3).z >= box.end.z - 0.4 and (entry as Vector3).y >= box.size.y * 0.4:
+			zone = "weak"
+		best = {"distance": best_d, "position": point, "zone": zone, "wheel": -1}
+	for i in wheels_left.size():
+		var ball := Geometry3D.segment_intersects_sphere(a, b, wheel_point(i), wheel_radius)
+		if ball.is_empty():
+			continue
+		var point := frame * ball[0]
+		var d := from.distance_to(point)
+		if d < best_d:
+			best_d = d
+			best = {"distance": d, "position": point, "zone": "wheel", "wheel": i}
+	return best
+
+
+## The box a shot strikes, in its frame (x right, y up, z back).
+func hull_box() -> AABB:
+	match model:
+		"bike":
+			return AABB(Vector3(-0.25, 0.15, -0.95), Vector3(0.5, 0.75, 1.9))
+		"hoverbike":
+			return AABB(Vector3(-0.4, 0.3, -1.15), Vector3(0.8, 0.6, 2.3))
+	var tall := hull_height if hull_height > 0.0 else body_size.y
+	return AABB(Vector3(-body_size.x * 0.5, 0.0, -body_size.z * 0.5), Vector3(body_size.x, tall, body_size.z))
+
+
+## How far from its middle a shot can strike it, for a quick check first.
+func hull_reach() -> float:
+	return hull_box().size.length() * 0.5 + wheel_radius + 0.5
+
+
+## Wheel `i`'s hub in its frame: front left, front right, back left, back right.
+func wheel_point(i: int) -> Vector3:
+	var side := -1.0 if i % 2 == 0 else 1.0
+	var end := -1.0 if i < 2 else 1.0
+	return Vector3(side * contact_span.x, wheel_radius, end * contact_span.y)
+
+
+## True while it can take damage: it has health, it is out in the world
+## and not yet a wreck.
+func can_be_hurt() -> bool:
+	return max_health > 0.0 and not wrecked and not floats and not local_only and unpack_left <= 0.0
+
+
+## Takes a hit `Combat.deal` let through (authority only). A small-arms
+## round does `small_arms_share` of its damage, a heavy weapon's or a
+## burst all of it; a wheel takes it whole on its own health and a mech's
+## back takes `weak_mult` times. Returns whether it was hurt.
+func take_hit(info: DamageInfo) -> bool:
+	if not can_be_hurt() or info.amount <= 0.0:
+		return false
+	var amount := info.amount
+	if info.kind == "bullet" and not _heavy(info.weapon_id):
+		amount *= small_arms_share
+	if info.zone == "wheel" and info.part >= 0 and info.part < wheels_left.size():
+		var i := info.part
+		if wheels_left[i] <= 0.0:
+			return false
+		wheels_left[i] = maxf(0.0, wheels_left[i] - info.amount)
+		if wheels_left[i] <= 0.0:
+			for one in [rider] + passengers:
+				if one != null and is_instance_valid(one):
+					(one as Actor).notice.emit("A wheel is shot out")
+		damaged.emit()
+		return true
+	if info.zone == "weak" and weak_mult > 0.0:
+		amount *= weak_mult
+	info.amount = amount
+	health = maxf(0.0, health - amount)
+	if health <= 0.0:
+		_wreck(info)
+	damaged.emit()
+	return true
+
+
+static func _heavy(weapon_id: String) -> bool:
+	return weapon_id != "" and (ItemDB.has_tag(weapon_id, "power") or ItemDB.has_tag(weapon_id, "mounted"))
+
+
+## Out of health: everyone aboard is thrown off, and it is a wreck.
+func _wreck(info: DamageInfo) -> void:
+	if wrecked:
+		return
+	for one in [rider] + passengers:
+		if one != null and is_instance_valid(one):
+			(one as Actor).notice.emit("%s is wrecked" % display_name)
+	wrecked = true
+	health = 0.0
+	dismount_all()
+	_rest_at = Vector3.INF
+	wrecked_by.emit(info)
+
+
+## Share of its top speed and push left with its wheels shot out.
+func wheel_share() -> float:
+	var out := 0
+	for left in wheels_left:
+		if left <= 0.0:
+			out += 1
+	return maxf(0.1, 1.0 - wheel_loss * out)
+
+
+## Steer pulling it towards the side whose wheels are out (positive: right).
+func wheel_drag() -> float:
+	var pull := 0.0
+	for i in wheels_left.size():
+		if wheels_left[i] <= 0.0:
+			pull += wheel_pull * (-1.0 if i % 2 == 0 else 1.0)
+	return pull
+
+
+## Health, wheels and whether it is a wreck, as the server sends them.
+func damage_state() -> Array:
+	return [health, wheels_left.duplicate(), wrecked]
+
+
+## A client takes the server's word (`NetSession._vehicle_health`).
+func set_damage_state(state: Array) -> void:
+	health = float(state[0])
+	var wheels: Array = state[1]
+	for i in mini(wheels.size(), wheels_left.size()):
+		wheels_left[i] = float(wheels[i])
+	if bool(state[2]) and not wrecked:
+		wrecked = true
+		_rest_at = Vector3.INF
+	damaged.emit()
+
+
+## Share of its health left (1 for one that takes no damage).
+func health_share() -> float:
+	return health / max_health if max_health > 0.0 else 1.0
+
+
+## True once per `hurt_cooldown_ticks` for each body: a crash's contact
+## lasts several ticks and hurts once.
+func _hurt_ready(body: Node) -> bool:
+	var now := Engine.get_physics_frames()
+	var id := body.get_instance_id()
+	if now - int(_hurt_at.get(id, -1000000)) < hurt_cooldown_ticks:
+		return false
+	if _hurt_at.size() > 32:
+		_hurt_at.clear()
+	_hurt_at[id] = now
+	return true
 
 
 ## Takes a bump from another vehicle: `change` to its flat velocity at the
@@ -1299,10 +1684,13 @@ func _hanging(on_floor: bool) -> bool:
 
 
 func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: float) -> void:
-	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed)
+	# Each wheel shot out drags it back and pulls it to that side.
+	var wheels := wheel_share()
+	steer = clampf(steer + wheel_drag(), -1.0, 1.0)
+	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed) * wheels
 	var surface := _surface_grip()
 	# A slick surface gives the wheels less to push and brake against.
-	var push := accel * _laden(laden_accel) * surface
+	var push := accel * _laden(laden_accel) * surface * wheels
 	var was_drifting := drifting
 	drifting = hand and speed >= drift_min_speed
 	if drifting:

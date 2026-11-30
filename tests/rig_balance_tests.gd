@@ -547,7 +547,8 @@ static func _fly_course(t: Node, base: HomeBase, id: String) -> float:
 			"wings_glide":
 				# Fold the wings once the tower top is a moment's flight away.
 				var flat := Vector2(p.velocity.x, p.velocity.z).length()
-				var over := stage < 2 and h < maxf(1.5, flat * 0.3) and above
+				var drop := sqrt(2.0 * maxf(lp.y - target.y, 0.0) / 9.8)
+				var over := stage < 2 and h < maxf(1.5, flat * drop * 0.8) and above
 				var air := not p.is_on_floor()
 				p.cmd.sprint = not air
 				p.cmd.move = Vector2.ZERO if (air or over) else Vector2(0, 1)
@@ -557,9 +558,11 @@ static func _fly_course(t: Node, base: HomeBase, id: String) -> float:
 					# Jump off, launch, and glide; let go over the tower to land.
 					p.cmd.jump = not over
 					p.cmd.jump_pressed = (p.is_on_floor() or not f.launched) and i % 2 == 0
+					p.cmd.descend = false
 					if air and f.is_gliding:
-						# Pull up to bleed speed coming in to land.
-						p.cmd.move = Vector2(0, -1) if stage == 1 and h < 12.0 else Vector2.ZERO
+						# The airbrake (C) to bleed speed coming in to land.
+						p.cmd.move = Vector2.ZERO
+						p.cmd.descend = stage == 1 and h < 20.0
 		if OS.get_environment("COURSE_DEBUG") != "" and i % 20 == 0:
 			print("  %s t=%.2f stage=%d lp=%s v=%s floor=%s charges=%d glide=%s" % [id, float(i) / tps, base.course_stage,
 					str(lp.snapped(Vector3.ONE * 0.1)), str(p.velocity.snapped(Vector3.ONE * 0.1)), p.is_on_floor(), f.charges, f.is_gliding])

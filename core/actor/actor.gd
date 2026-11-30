@@ -44,6 +44,9 @@ const LAYER_INTERACT := 4
 ## Vehicles (`vehicle.gd`): a person walks into a parked bike rather than
 ## through it, and its rider is let through by a collision exception.
 const LAYER_VEHICLES := 8
+## Where shots find bodies (`HitBody.HitArea`): a ball round each body's hit
+## zones, which nothing moves against.
+const LAYER_HITS := 16
 ## The body's capsule. `Combat.trace` tests rewound bodies against the same shape.
 const BODY_RADIUS := 0.4
 const BODY_HEIGHT := 1.8
@@ -131,10 +134,16 @@ var stand_height := BODY_HEIGHT
 ## big target fatter (a Sky Leviathan's engine pod) when it equips the bot;
 ## the capsule and `Combat.trace` follow it (`set_body_radius`).
 var body_radius := BODY_RADIUS
-## A weak spot: hits from behind (and from steeply above) are multiplied by
-## this, in `modify_incoming`. 1 for no weak spot. Set by the world when it
-## equips a bot, so it is the same on every machine.
+## A weak spot: hits on it are multiplied by this, in `modify_incoming`. 1
+## for no weak spot. Set by the world when it equips a bot, so it is the
+## same on every machine. A shot that strikes a body with a baked weak zone
+## (`HitBody`, "weak") is paid on that zone alone; a blade, a blast, or any
+## hit on a body whose weak spot is not drawn as a zone is paid when it
+## comes from behind (or from steeply above).
 var rear_damage_mult := 1.0
+## What a hit on a weak zone is multiplied by on a body whose world set no
+## `rear_damage_mult`.
+const WEAK_SPOT_MULT := 1.5
 ## Every hit is divided by this, in `modify_incoming`: a boss that grows
 ## tougher with the players round it (`WorldDef.boss_party_scale`). Only the
 ## authority sets it, since only the authority deals damage.
@@ -259,6 +268,18 @@ const CHILL_SHARE := 0.35
 ## in the state, so everyone sees the same flinch. View only: nothing in
 ## the simulation reads it.
 var hit_mark := 0
+## The last reach into a container (`LootContainer`): a count that
+## changes with every one, times four, plus what was reached into
+## (`REACH_UP`, `REACH_BAG`, `REACH_CRATE`): a bag or a crate standing
+## under `REACH_LOW` m above the feet, else something up at hand height.
+## The authority sets it as it loots and every client gets it in the
+## state, so everyone sees the hands go out for it (`Locomotion`). View
+## only.
+var reach_mark := 0
+const REACH_LOW := 0.5
+const REACH_UP := 0
+const REACH_BAG := 1
+const REACH_CRATE := 2
 const HIT_CHEST := 1
 const HIT_HEAD := 2
 const HIT_STOMACH := 3
@@ -408,6 +429,13 @@ var air_dash_left := 0.0
 var graze_left := 0.0
 var air_dash_side := 0.0
 var _air_dash_vel := Vector3.ZERO
+## A shove from a blow (`shove`): the push, the seconds it has left and its
+## whole length, and the part of it added to the velocity last tick (taken
+## back off next tick, like the air dash, so walking resumes underneath).
+var _shove_vel := Vector3.ZERO
+var _shove_left := 0.0
+var _shove_time := 0.0
+var _shove_applied := Vector3.ZERO
 var _air_dash_dir := Vector3.ZERO
 var _air_dash_cd := 0.0
 ## Wings: how far the bank has rolled in, -1 to 1. It follows the strafe keys
@@ -419,6 +447,11 @@ var _glide_launch := true
 ## Wings: the first spread since leaving the ground has not happened yet, so
 ## the launch carries the glide all the way to cruise (see `_glide_velocity`).
 var _first_spread := true
+## Where a swoop may climb back to: the height the glide last flew at its
+## own speed (where a dive began), raised by what a boost bought. A pull-up
+## climbs on its speed up to it and is slowed past it (`glide_climb_over`),
+## so a swoop gives back the height a dive spent and never more.
+var _glide_high := -INF
 ## Boots: whether this time in the air has had its wall kick (`_wall_kick`).
 var _wall_kicked := false
 ## How far past the body's edge a wall still takes a boots' wall kick.
@@ -445,6 +478,7 @@ var _stamina_wait := 0.0
 var _flash_left := 0.0
 var _healing_with := ""
 var _base_material: Material
+var _hit_area: HitBody.HitArea
 var _body_shape: CapsuleShape3D
 var _body_col: CollisionShape3D
 
@@ -476,6 +510,10 @@ func _ready() -> void:
 	collision_mask = LAYER_WORLD | LAYER_ACTORS | LAYER_VEHICLES
 	floor_snap_length = 0.3
 	_build_body()
+	_hit_area = HitBody.HitArea.new(self)
+	add_child(_hit_area)
+	# A world equips a bot after it enters the tree: sized once it is dressed.
+	fit_hit_area.call_deferred()
 	health.died.connect(_on_health_died)
 	health.damaged.connect(_on_health_damaged)
 	inventory.changed.connect(mark_carry)
@@ -576,6 +614,11 @@ func _physics_process(delta: float) -> void:
 			# Hands full: the crate goes into what you look at, or down.
 			raid.set_down_crate(self, target)
 		elif target:
+			if target is LootContainer and not (target as LootContainer).pile:
+				var kind := REACH_UP
+				if target.global_position.y - global_position.y < REACH_LOW:
+					kind = REACH_BAG if (target as LootContainer).is_bag else REACH_CRATE
+				reach_mark = (((reach_mark >> 2) + 1) % 4096 << 2) | kind
 			target.interact(self)
 	if global_position.y < WorldDef.VOID_Y_MAX and _below_world():
 		kill("void")
@@ -645,9 +688,26 @@ func pause_stamina_regen() -> void:
 	_stamina_wait = maxf(_stamina_wait, 0.2)
 
 
-func stagger(duration: float) -> void:
+## Throws this body off balance for `duration`: an attack in progress is
+## cut off and the guard drops. `quiet` (a light's hit stun) says nothing.
+func stagger(duration: float, quiet := false) -> void:
 	stagger_left = maxf(stagger_left, duration)
-	notice.emit("Staggered")
+	if not quiet:
+		notice.emit("Staggered")
+
+
+## Pushes this body along `push` (m/s, flat), easing off over `time` s: the
+## jolt of a blow landing (`MeleeWeapon._react`). A newer, harder shove
+## replaces a weaker one still going. The authority's call; clients see
+## it in the positions it sends.
+func shove(push: Vector3, time: float) -> void:
+	push.y = 0.0
+	var now := _shove_vel * (_shove_left / maxf(_shove_time, 0.001)) if _shove_left > 0.0 else Vector3.ZERO
+	if push.length() < now.length() or time <= 0.0:
+		return
+	_shove_vel = push
+	_shove_time = time
+	_shove_left = time
 
 
 ## Knocks this body off its feet for `duration` (the hammer's ground
@@ -695,7 +755,12 @@ func modify_incoming(info: DamageInfo) -> void:
 	# Boots: a round that lands in a dash's graze window only grazes.
 	if graze_left > 0.0 and info.kind == "bullet":
 		info.amount *= flight.graze_mult
-	if rear_damage_mult != 1.0 and hit_from_behind(info):
+	if info.zone == "weak":
+		# Struck on the weak spot itself: it reads as a critical hit, with the
+		# head's marker and sound.
+		info.amount *= rear_damage_mult if rear_damage_mult != 1.0 else WEAK_SPOT_MULT
+		info.headshot = true
+	elif rear_damage_mult != 1.0 and not (info.zone != "" and HitBody.has_weak(self)) and hit_from_behind(info):
 		info.amount *= rear_damage_mult
 	if toughness > 1.0:
 		info.amount /= toughness
@@ -764,6 +829,10 @@ func _simulate_movement(delta: float) -> void:
 		var dir := _air_dash_vel.normalized()
 		horizontal -= dir * clampf(horizontal.dot(dir), 0.0, _air_dash_vel.length())
 		_air_dash_vel = Vector3.ZERO
+	if _shove_applied != Vector3.ZERO:
+		var dir := _shove_applied.normalized()
+		horizontal -= dir * clampf(horizontal.dot(dir), 0.0, _shove_applied.length())
+		_shove_applied = Vector3.ZERO
 	if on_floor:
 		flight.launched = false
 		_first_spread = true
@@ -773,17 +842,20 @@ func _simulate_movement(delta: float) -> void:
 	_measure_indoors(on_floor)
 	# A boost cut by the trigger flares upright into a hover while it is held.
 	_boost_flare = cmd.primary and not on_floor and (_boost_flare or flight.is_boosting)
-	# Gliding: holding jump while falling with wings carries you forward.
-	# Once gliding you stay gliding while you climb on your speed.
-	# Soaring (held sprint), the wings keep gliding with jump let go.
+	# Gliding: holding jump while falling with wings carries you forward,
+	# and letting go folds them (Caleb's call). Once gliding you stay
+	# gliding while you climb on your speed. Soaring (held sprint), the
+	# wings keep gliding with jump let go.
 	flight.is_gliding = flight.can_glide() and not on_floor and not staggered \
 			and (cmd.jump or (flight.is_gliding and cmd.sprint and flight.can_soar())) \
 			and (velocity.y < 0.0 or flight.is_gliding)
 	flight.is_soaring = flight.is_gliding and cmd.sprint and flight.can_soar() and not flight.overheated
+	_ease_glide_trim(delta)
 	flight.is_skating = _wants_skate(on_floor, staggered)
 	_was_skating = flight.is_skating
 	flight.is_skimming = flight.skim_ready() and cmd.jump and not on_floor and not staggered and not flight.is_skating
 	if not flight.is_gliding:
+		_glide_high = -INF
 		if not _glide_launch:
 			_first_spread = false
 		_bank = 0.0
@@ -829,6 +901,11 @@ func _simulate_movement(delta: float) -> void:
 	_simulate_crouch(delta)
 
 	horizontal += _air_dash(wish, yaw_basis, on_floor, staggered, delta)
+	if _shove_left > 0.0:
+		# Eases off over its length: a jolt, then the feet catch it.
+		_shove_applied = _shove_vel * (_shove_left / maxf(_shove_time, 0.001))
+		horizontal += _shove_applied
+		_shove_left -= delta
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
@@ -895,6 +972,13 @@ func _simulate_movement(delta: float) -> void:
 				if flight.is_soaring:
 					lift = minf(lift, flight.soar_climb)
 				caught = maxf(caught, minf(lift, velocity.y + (gravity + flight.glide_lift_accel) * delta))
+			if caught > 0.0 and not flight.is_soaring and _glide_high > -INF:
+				# A pull-up rises no faster than would carry it just up to the
+				# glide's high point: a swoop gives back what the dive spent
+				# (and a boost bought), never more.
+				var rise := sqrt(2.0 * gravity * maxf(_glide_high - global_position.y, 0.0))
+				if caught > rise:
+					caught = move_toward(caught, rise, gravity * flight.glide_climb_over * delta)
 			velocity.y = caught
 	_take_gusts(on_floor, delta)
 	velocity.y = maxf(velocity.y, -max_fall_speed)
@@ -1026,7 +1110,7 @@ func _simulate_hover(delta: float) -> void:
 ## in the air, or on from a skate that touched down, within `skate_reach`
 ## of a surface. Back held brakes out of it.
 func _wants_skate(on_floor: bool, staggered: bool) -> bool:
-	if not flight.can_skate() or staggered or not cmd.sprint or cmd.move.y < -0.1:
+	if not flight.can_skate() or flight.overheated or staggered or not cmd.sprint or cmd.move.y < -0.1:
 		return false
 	if on_floor and not _was_skating:
 		return false
@@ -1238,6 +1322,14 @@ func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool,
 			return Vector3.ZERO
 		_air_dash_cd = flight.air_dash_time + flight.air_dash_cooldown
 		air_dash_side = 0.0
+		if boost != 0:
+			# What a boost buys may be climbed on: the high point a swoop
+			# rises to goes up by the height its push is worth.
+			var push := flight.glide_boost_climb if boost < 0 else flight.glide_boost
+			var flat := Vector2(velocity.x, velocity.z).length()
+			var worth := push * push / (2.0 * gravity) if boost < 0 \
+					else ((flat + push) * (flat + push) - flat * flat) / (2.0 * maxf(flight.glide_climb_cost, 1.0))
+			_glide_high = maxf(_glide_high, global_position.y) + worth
 		if boost < 0:
 			# Wings pulled up (back held): the boost climbs instead of going
 			# backwards (Caleb's call), keeping the airspeed like a pulse.
@@ -1261,14 +1353,15 @@ func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool,
 	return _air_dash_vel
 
 
-## What a sprint press does in a glide on a rig with a wing boost
-## (`FlightRig.glide_boost`): -1 climbs (Shift + S), 1 thrusts the way you
-## face (Shift with any other key: wings never dash sideways), 0 is the
-## ordinary air dash (not gliding).
+## What a boost press (Shift) does in a glide on a rig with a wing
+## boost (`FlightRig.glide_boost`): -1 climbs (looking well up, the nose
+## pulled up), 1 thrusts the way you face (wings never dash sideways), 0
+## is the ordinary air dash (not gliding).
 func _glide_boost_kind() -> int:
 	if not flight.is_gliding or flight.glide_boost <= 0.0:
 		return 0
-	return -1 if cmd.move.y < -0.1 and absf(cmd.move.x) <= absf(cmd.move.y) else 1
+	# The keys' intent, not the eased nose: Shift + S climbs at once.
+	return -1 if _glide_trim_wanted() < -0.5 else 1
 
 
 ## Wings: touching down fast turns into a slide that keeps the speed.
@@ -1319,17 +1412,45 @@ func glide_steer(heading: Vector3, yaw_basis: Basis) -> float:
 	return -clampf(off / maxf(flight.glide_align_angle, 0.01), -1.0, 1.0)
 
 
-## How far the glide is tipped, from the forward and back keys: 1 a full
-## dive (forward), -1 a full flare (back).
+## How far the glide is tipped: 1 a full dive, -1 a full pull up. W and S
+## pitch the wings like a stick (Caleb's call, over the mouse's pitch): W
+## held dives, S held pulls up, neither holds level. The mouse still turns
+## them.
+## The keys swing the nose over `glide_trim_time` seconds rather than in
+## one tick, so a pull-up comes on smoothly (`_ease_glide_trim`).
 func glide_trim() -> float:
+	return _glide_trim
+
+
+## Where W and S want the nose: 1 down, -1 up, 0 level.
+func _glide_trim_wanted() -> float:
 	return clampf(cmd.move.y, -1.0, 1.0)
+
+
+## Steps the nose toward where the keys want it (level off the wings).
+func _ease_glide_trim(delta: float) -> void:
+	var wanted := _glide_trim_wanted() if flight.is_gliding else 0.0
+	_glide_trim = move_toward(_glide_trim, wanted, delta / maxf(glide_trim_time, 0.01))
+
+
+## Wings: seconds the nose takes to swing from level to a full pull-up or dive.
+var glide_trim_time := 0.35
+var _glide_trim := 0.0
+
+
+
+
+## Wings: the airbrake (C held; W and S are the pitch).
+func glide_braking() -> bool:
+	return flight.is_gliding and cmd.descend
 
 
 ## A glide flies like a wing: it only ever goes the way it points, and its
 ## speed is momentum. The wings bank round onto where you look
 ## (`glide_steer`) and the heading turns with the bank, at up to
-## `FlightRig.glide_turn_rate`; forward dives for speed and back pulls up
-## (`glide_trim`), never the mouse's pitch. Like an airplane:
+## `FlightRig.glide_turn_rate`; W dives for speed and S pulls up
+## (`glide_trim`, Caleb's call; Shift is the boost and C the airbrake,
+## `glide_braking`). Like an airplane:
 ## - a turn costs speed (`glide_turn_drag` at full bank), and pulling up in a
 ##   bank tightens the turn (`glide_pull_turn`) rather than climbing, so it
 ##   costs more;
@@ -1366,6 +1487,7 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 		if air_speed < cruise:
 			air_speed = move_toward(air_speed, cruise, flight.glide_recover * delta)
 	else:
+		var under_high := global_position.y < _glide_high
 		if velocity.y > 0.0:
 			# Height is paid for in speed.
 			air_speed -= flight.glide_climb_cost * velocity.y / maxf(air_speed, 1.0) * delta
@@ -1376,7 +1498,13 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 		# pays for its height in the climb's cost alone, not in drag on top
 		# (Caleb's call, the style pass); at the glide's speed or under, a
 		# pull-up bleeds speed as before.
-		var swooping := pull > 0.0 and velocity.y > 0.0 and air_speed > cruise and not flight.is_soaring
+		var swooping := pull > 0.0 and velocity.y > 0.0 and air_speed > cruise and not flight.is_soaring \
+				and under_high
+		if not swooping and velocity.y <= 0.0 and air_speed <= cruise + 0.5:
+			# Gliding along at its own speed: the high point a later swoop
+			# may climb back to is where it is now (a glide's slow sink is
+			# never bought back).
+			_glide_high = global_position.y
 		if air_speed > hold and not swooping:
 			air_speed = move_toward(air_speed, hold, flight.glide_drag * delta)
 		elif pull <= 0.0:
@@ -1386,6 +1514,9 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 		var floor_speed := stall * (0.6 if pull > 0.0 else 1.0)
 		if air_speed < floor_speed:
 			air_speed = move_toward(air_speed, floor_speed, flight.stall_recover * delta)
+	if glide_braking() and not _glide_launch:
+		# The airbrake: speed bled off, never under the stall.
+		air_speed = move_toward(air_speed, minf(air_speed, stall), flight.glide_brake * delta)
 	if not _glide_launch:
 		# A turn costs speed, and a tight one, pulled in, costs more.
 		air_speed -= flight.glide_turn_drag * absf(_bank) * (1.0 + pull) * delta
@@ -1471,6 +1602,19 @@ func set_stand_height(height: float, eye_drop := 0.2) -> void:
 	stand_height = height
 	eye_height = height - eye_drop
 	_fit_body()
+	fit_hit_area()
+
+
+## Sizes the ball shots find this body by (`HitBody.HitArea`) for its look
+## and height as they are now.
+func fit_hit_area() -> void:
+	if _hit_area != null and is_instance_valid(_hit_area):
+		_hit_area.fit()
+
+
+## The ball shots find this body by, or null before it enters the tree.
+func hit_area() -> Area3D:
+	return _hit_area
 
 
 ## Makes the body `radius` wide (and at least twice that tall).
@@ -1481,6 +1625,7 @@ func set_body_radius(radius: float) -> void:
 	if _body_shape != null:
 		_body_shape.radius = radius
 	_fit_body()
+	fit_hit_area()
 
 
 ## Whether the full standing body fits where the actor is: nothing of the
@@ -2025,6 +2170,10 @@ func _mark_hit(info: DamageInfo) -> int:
 		way = posmod(roundi(atan2(from.x, -from.z) / TAU * 32.0), 32)
 	var hard := info.amount / maxf(health.max_health, 1.0)
 	var strength := 0 if hard < 0.1 else (1 if hard < 0.2 else (2 if hard < 0.35 else 3))
+	if info.kind == "melee":
+		# A blade lands with the body behind it: it rocks a step harder
+		# than a round of the same damage (the reactive melee pass).
+		strength = mini(strength + 1, 3)
 	return (((hit_mark >> 10) + 1) % 1024 << 10) | strength << 8 | zone << 5 | way
 
 

@@ -561,7 +561,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	world = p_world
 	Worlds.current = world
 	# The world's music, or the music fading out for the war (view only).
-	Sfx.music(world.music)
+	Sfx.music(world.music, world.music_gap)
 	if p_seed >= 0:
 		rng.seed = p_seed
 	else:
@@ -1834,21 +1834,42 @@ func _order(bot: Actor, point: Strongpoint, at := Vector3.INF, radius := 0.0) ->
 
 ## Vehicles nobody rides are cleared away, and empty parking spots get a new one.
 func _tick_vehicles(delta: float) -> void:
+	# Which vehicles stand at their spots, found once a tick (asking
+	# `_is_parked` of each would scan every spot for every vehicle).
+	var present := {}
+	for vehicle in vehicles:
+		present[vehicle] = true
+	var parked := {}
+	for spot in _parking:
+		if _at_spot(spot) and present.has(spot.vehicle):
+			parked[spot.vehicle] = true
 	for vehicle in vehicles.duplicate():
 		if vehicle.call("is_occupied"):
 			_idle[vehicle] = 0.0
 			continue
 		_idle[vehicle] = _idle.get(vehicle, 0.0) + delta
-		if _idle[vehicle] >= world.vehicle_respawn_time and not _is_parked(vehicle):
+		if bool(vehicle.get("wrecked")):
+			# A wreck burns out where it stands, at its spot or not.
+			if _idle[vehicle] >= float(vehicle.get("wreck_clear")):
+				remove_vehicle(vehicle)
+			continue
+		if _idle[vehicle] >= world.vehicle_respawn_time and not parked.has(vehicle):
 			remove_vehicle(vehicle)
 	for spot in _parking:
-		if _is_parked(spot.vehicle):
+		if parked.has(spot.vehicle):
 			spot.empty_for = 0.0
 			continue
 		spot.empty_for += delta
 		if spot.empty_for >= float((spot.marker as Node3D).get_meta("respawn", world.vehicle_respawn_time)):
 			spot.empty_for = 0.0
 			spot.vehicle = _park_vehicle(spot.marker, spot.source)
+
+
+## True while `spot`'s own vehicle stands on it.
+func _at_spot(spot: Dictionary) -> bool:
+	var vehicle: Variant = spot.vehicle
+	return vehicle != null and is_instance_valid(vehicle) \
+			and (vehicle as Node3D).global_position.distance_to((spot.marker as Node3D).global_position) < PARKED_DISTANCE
 
 
 func _is_parked(vehicle: Variant) -> bool:
@@ -4268,8 +4289,21 @@ func spawn_vehicle(id: String, at: Vector3, heading: float, unpacking := false) 
 		vehicle.unpack()
 	vehicles.append(vehicle)
 	vehicle.mounted.connect(_on_vehicle_mounted.bind(vehicle))
+	vehicle.wrecked_by.connect(_on_vehicle_wrecked.bind(vehicle))
 	vehicle_spawned.emit(vehicle)
 	return vehicle
+
+
+## A vehicle shot or crashed to a wreck (`Vehicle._wreck`, authority): it
+## is nobody's any more, the same as one lost through the ice, and burns
+## out where it stands (`_tick_vehicles`, `Vehicle.wreck_clear`).
+func _on_vehicle_wrecked(_info: DamageInfo, vehicle: Node3D) -> void:
+	_idle[vehicle] = 0.0
+	for state in players:
+		if vehicle in state.parked:
+			state.parked.erase(vehicle)
+			if is_instance_valid(state.actor) and not state.finished:
+				state.actor.notice.emit("Your %s was wrecked" % ItemDB.item_name(vehicle.get("item_id")))
 
 
 ## Each vehicle a player gets on counts once a life toward contracts.
@@ -4855,6 +4889,8 @@ func pack_vehicle(actor: Actor) -> String:
 	var why := ""
 	if vehicle == null or vehicle not in vehicles:
 		why = "Look at a vehicle to pack it"
+	elif bool(vehicle.get("wrecked")):
+		why = "It is a wreck"
 	elif vehicle.call("is_occupied") or float(vehicle.get("unpack_left")) > 0.0:
 		why = "Someone is riding it"
 	elif state.stowed.size() >= watch_capacity:

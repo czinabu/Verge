@@ -76,7 +76,9 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
 	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle",
 	"hit_chest": "Hit_Chest", "hit_head": "Hit_Head", "hit_stomach": "Hit_Stomach",
-	"hit_left": "Hit_Shoulder_L", "hit_right": "Hit_Shoulder_R"}
+	"hit_left": "Hit_Shoulder_L", "hit_right": "Hit_Shoulder_R",
+	"heal": "Bandage", "pickup_high": "PickUp_Table", "pickup_low": "PickUp_Kneeling",
+	"pickup_crate": "Chest_Open"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
 const HUMAN_FEET := ["Foot.L", "Foot.R"]
@@ -565,11 +567,81 @@ var shadow_min_size := 0.6
 var iron_sight_reach := 15.0
 
 
+## A world's decoration (the `Dressing` under its map) can be built a slice
+## at a time, so standing a world up is never one long frame: while
+## `spread_dressing` is on (`Main` turns it on while the lane between worlds
+## covers the view), `breathe` waits for the next frame once this one has run
+## `dress_slice_ms`, counted from the frame's start. Off, it never waits and
+## a map is dressed as it is built.
+var spread_dressing := false
+var dress_slice_ms := 12.0
+var _frame_began := 0
+## The decoration nodes still being built (`dressing`, `dressed`), by id.
+var _dressing := {}
+
+
 func _ready() -> void:
 	_add_storm_globals()
 	get_tree().node_added.connect(_on_node_added)
+	get_tree().process_frame.connect(_on_frame)
 	if enabled:
 		UiTheme.apply()
+
+
+func _on_frame() -> void:
+	_frame_began = Time.get_ticks_usec()
+
+
+## Starts a map's decoration: the `Dressing` node its pieces go under,
+## counted as still being dressed (`is_dressing`) until `dressed` is called
+## for it or it is freed. A map dresses itself like this:
+##
+##     var art := Look.dressing(self)
+##     for step: Callable in [_dress_this, _dress_that]:
+##         if not await Look.breathe(art):
+##             return
+##         await step.call(art)
+##     Look.dressed(art)
+##
+## and a step with a long loop breathes in it (`breathe`) too. Every step is
+## awaited in turn, so the decoration's own RNG runs in the same order
+## however many frames it takes. View only: nothing solid goes in it.
+func dressing(map: Node3D) -> Node3D:
+	var art := Node3D.new()
+	art.name = "Dressing"
+	map.add_child(art)
+	_dressing[art.get_instance_id()] = true
+	return art
+
+
+## Ends a map's decoration. If the map's draw distances were already set
+## (`_limit_draw_distance`, the frame after it stood), the decoration's
+## pieces get theirs now.
+func dressed(art: Node3D) -> void:
+	_dressing.erase(art.get_instance_id())
+	var map := art.get_parent() as Node3D
+	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
+		_draw_bases(art)
+		fit_draw_distance(art)
+
+
+## True while some map's decoration is still being built.
+func is_dressing() -> bool:
+	for id: int in _dressing.keys():
+		if not is_instance_valid(instance_from_id(id)):
+			_dressing.erase(id)
+	return not _dressing.is_empty()
+
+
+## Called in a decoration's loops, and awaited: carries on at once, unless
+## decoration is spread (`spread_dressing`) and this frame has had its
+## slice, then it waits for the next frame. False if `art` went meanwhile
+## (the map was freed), and the loop must stop.
+func breathe(art: Node) -> bool:
+	if not spread_dressing or Time.get_ticks_usec() - _frame_began < int(dress_slice_ms * 1000.0):
+		return is_instance_valid(art)
+	await get_tree().process_frame
+	return is_instance_valid(art)
 
 
 ## A dark backdrop with a warm glow low in the frame, for menu screens.
@@ -629,7 +701,15 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 func _limit_draw_distance(map: Node3D) -> void:
 	if not is_instance_valid(map):
 		return
-	for node in map.find_children("*", "GeometryInstance3D", true, false):
+	_draw_bases(map)
+	map.add_to_group(GameSettings.DRAWN_MAP_GROUP)
+	fit_draw_distance(map)
+
+
+## Gives each mesh under `root` that has none yet its draw distance for its
+## size (`DRAW_BASE`), and takes the sun shadow off the smallest.
+func _draw_bases(root: Node3D) -> void:
+	for node in root.find_children("*", "GeometryInstance3D", true, false):
 		var shape := node as GeometryInstance3D
 		if not (shape is MeshInstance3D or shape is MultiMeshInstance3D) or shape.has_meta(DRAW_BASE):
 			continue
@@ -649,8 +729,6 @@ func _limit_draw_distance(map: Node3D) -> void:
 			var reach := maxf(size.x, maxf(size.y, size.z)) * draw_distance_per_metre
 			base = maxf(reach, draw_distance_min) if reach < draw_distance_cap else 0.0
 		shape.set_meta(DRAW_BASE, base)
-	map.add_to_group(GameSettings.DRAWN_MAP_GROUP)
-	fit_draw_distance(map)
 
 
 ## The meta `_limit_draw_distance` keeps a mesh's own draw distance in.
@@ -2224,6 +2302,10 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 				mat.set_shader_parameter("suit_cut", suit["cut"])
 				mat.set_shader_parameter("suit_material", suit["material"])
 				mat.set_shader_parameter("suit_second", suit["second"])
+				mat.set_shader_parameter("suit_gear", suit["gear"])
+				var boots := Human.boot_for(chosen)
+				mat.set_shader_parameter("suit_boot", boots["boot"])
+				mat.set_shader_parameter("suit_boot_color", boots["color"])
 				var marks := Human.body_marks(chosen.get("build", "m"))
 				for mark: String in marks:
 					mat.set_shader_parameter(mark, marks[mark])

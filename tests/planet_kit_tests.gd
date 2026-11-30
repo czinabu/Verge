@@ -107,7 +107,7 @@ static func run(t: Node) -> void:
 
 	# The horizon: one mesh of fixed size, never collision or a shadow.
 	var type := PlanetTypes.get_type("dunes")
-	var ring := Planet.horizon(type, PlanetTerrain.new(type.terrain, 1), 320.0)
+	var ring: MeshInstance3D = await Planet.horizon(type, PlanetTerrain.new(type.terrain, 1), 320.0)
 	var verts: int = ring.mesh.surface_get_array_len(0)
 	t.check(verts < 30000, "the horizon ring stays under 30,000 vertices (%d)" % verts)
 	t.check(ring.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and ring.get_child_count() == 0,
@@ -119,7 +119,7 @@ static func run(t: Node) -> void:
 		var map := Node3D.new()
 		t.add_child(map)
 		Planet.atmosphere(map, type)
-		PlanetProps.scatter(map, type, func(_x: float, _z: float) -> float: return 0.0, 100.0, 1)
+		await PlanetProps.scatter(map, type, func(_x: float, _z: float) -> float: return 0.0, 100.0, 1)
 		t.check(Planet.weather(map, "rain") == null, "no weather headless")
 		var kinds_made: Array[String] = []
 		for child in map.get_children():

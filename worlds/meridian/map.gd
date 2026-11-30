@@ -259,12 +259,12 @@ func _build_far_land(half: float) -> void:
 	if not Look.enabled:
 		return
 	var land := PlanetTerrain.new(planet.terrain, LAYOUT_SEED)
-	add_child(Planet.horizon(planet, land, half))
+	add_child(await Planet.horizon(planet, land, half))
 	var height_of := func(x: float, z: float) -> float:
 		return 0.0 if maxf(absf(x), absf(z)) < half else land.height_at(x, z)
 	var clear := func(x: float, z: float) -> bool:
 		return Vector2(x - FAR_CENTRE.x, z - FAR_CENTRE.z).length() > FAR_CLEAR
-	PlanetProps.scatter(self, planet, height_of, half, LAYOUT_SEED + 3, clear)
+	await PlanetProps.scatter(self, planet, height_of, half, LAYOUT_SEED + 3, clear)
 
 
 ## The road: one mesh along the centre line, with collision, glowing edge

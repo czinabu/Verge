@@ -395,6 +395,7 @@ var _container_ids := {} # LootContainer -> id
 var _vehicles := {}      # vehicle id -> vehicle node
 ## Vehicle id -> whether it was parked, nobody aboard, when last sent.
 var _vehicle_parked := {}
+var _vehicle_hurt := {}   # vehicle id -> true: hit since the last snapshot (server)
 var _vehicle_ids := {}   # vehicle node -> id
 var _crates := {}        # crate id -> SalvageCrate
 var _crate_ids := {}     # SalvageCrate -> id
@@ -1178,8 +1179,13 @@ func _on_server_vehicle_spawned(vehicle: Node3D) -> void:
 	_next_id += 1
 	_vehicles[id] = vehicle
 	_vehicle_ids[vehicle] = id
+	vehicle.damaged.connect(_on_server_vehicle_damaged.bind(id))
 	for peer in _joined_peers:
 		_send_vehicle(peer, id)
+
+
+func _on_server_vehicle_damaged(id: int) -> void:
+	_vehicle_hurt[id] = true
 
 
 func _on_server_vehicle_removed(vehicle: Node3D) -> void:
@@ -1189,6 +1195,7 @@ func _on_server_vehicle_removed(vehicle: Node3D) -> void:
 	_vehicle_ids.erase(vehicle)
 	_vehicles.erase(id)
 	_vehicle_parked.erase(id)
+	_vehicle_hurt.erase(id)
 	for peer in _joined_peers:
 		_vehicle_gone.rpc_id(peer, id)
 
@@ -1305,6 +1312,9 @@ func _send_vehicle(peer: int, id: int) -> void:
 	var vehicle: Node3D = _vehicles[id]
 	_vehicle.rpc_id(peer, id, vehicle.get("item_id"), vehicle.global_position, vehicle.get("heading"),
 			float(vehicle.get("unpack_left")) > 0.0)
+	if float(vehicle.get("health")) < float(vehicle.get("max_health")) or bool(vehicle.get("wrecked")) \
+			or float(vehicle.call("wheel_share")) < 1.0:
+		_vehicle_health.rpc_id(peer, [[id] + vehicle.call("damage_state")])
 
 
 ## Tells a player what is on their watch and how long until the next throw.
@@ -2306,6 +2316,17 @@ func _server_late_tick(_delta: float) -> void:
 				var part := rides.slice(at, at + VEHICLES_PER_PACKET)
 				for peer in _joined_peers:
 					_vehicle_state.rpc_id(peer, part)
+		if not _vehicle_hurt.is_empty():
+			# Hits on vehicles since the last snapshot, one packet for all of them.
+			var hurt: Array = []
+			for id: int in _vehicle_hurt:
+				var vehicle: Variant = _vehicles.get(id)
+				if vehicle != null and is_instance_valid(vehicle):
+					hurt.append([id] + (vehicle as Node3D).call("damage_state"))
+			_vehicle_hurt.clear()
+			if not hurt.is_empty():
+				for peer in _joined_peers:
+					_vehicle_health.rpc_id(peer, hurt)
 	_send_boards()
 	for state in raid.players:
 		var id: int = _ids.get(state.actor, -1)
@@ -2443,7 +2464,7 @@ func _send_states() -> void:
 
 
 ## Raise it when what a state entry carries changes (`NetManifest`).
-const WIRE_ACTOR_STATE := 2
+const WIRE_ACTOR_STATE := 3
 
 
 ## One actor's state as it goes out to viewers of `tier`, with the presses
@@ -2456,11 +2477,12 @@ func _state_entry(id: int, tier: int) -> Array:
 			| (ActorCommand.STATE_SHELTERED if actor.weapons_locked else 0) \
 			| (ActorCommand.STATE_SIGN_OUT_BEACON if actor.sign_out_beacon else 0) \
 			| (ActorCommand.STATE_CHILLED if actor.shivering else 0) \
-			| (ActorCommand.STATE_KNOCKED_DOWN if actor.knocked_left > 0.0 else 0)
+			| (ActorCommand.STATE_KNOCKED_DOWN if actor.knocked_left > 0.0 else 0) \
+			| (ActorCommand.STATE_HEALING if actor.heal_time_left > 0.0 else 0)
 	cmd[ActorCommand.SWITCH_INDEX] = _switches[tier].get(id, -1)
 	return [id, actor.global_position, actor.velocity, cmd, actor.health.health,
 			actor.health.armor, actor.stagger_left, _dead_kind.get(id, ""), _applied_seq.get(id, 0),
-			actor.hit_mark]
+			actor.hit_mark, actor.reach_mark]
 
 
 # ---------------------------------------------------------------- client ----
@@ -3410,8 +3432,8 @@ func _receive_state(tick: int, entries: Array) -> void:
 		var id: int = entry[0]
 		entries_received[id] = int(entries_received.get(id, 0)) + 1
 		# The server has your inputs up to here: stop resending those.
-		if id == my_actor_id and entry.size() > 10:
-			_acked_seq = maxi(_acked_seq, int(entry[10]))
+		if id == my_actor_id and entry.size() > 11:
+			_acked_seq = maxi(_acked_seq, int(entry[11]))
 		# Presses from an update we have not applied yet must not be lost.
 		if _latest.has(id):
 			var cmd: Array = entry[3]
@@ -3464,6 +3486,16 @@ func _vehicle(id: int, item_id: String, at: Vector3, heading: float, unpacking: 
 	# The server drives it. Here it only follows the reported position.
 	vehicle.set_physics_process(false)
 	_vehicles[id] = vehicle
+
+
+## A vehicle's health, wheels and whether it is a wreck (`Vehicle.damage_state`),
+## for each vehicle hit since the last snapshot: [[id, health, wheels, wrecked], ...].
+@rpc("authority", "call_remote", "reliable")
+func _vehicle_health(entries: Array) -> void:
+	for entry: Array in entries:
+		var vehicle: Variant = _vehicles.get(int(entry[0]))
+		if vehicle != null and is_instance_valid(vehicle):
+			(vehicle as Node3D).call("set_damage_state", entry.slice(1))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -4252,9 +4284,11 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 	if not raid.world.safe_zone and raid.world.weapons_free:
 		actor.weapons_locked = typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE \
 				and int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])) & ActorCommand.STATE_SHELTERED != 0
-	# So is the cold (`Raid._tick_cold`): everyone sees who shivers.
-	# And the last hit, so everyone sees the body flinch (`Actor.hit_mark`).
+	# The last hit, so everyone sees the body flinch (`Actor.hit_mark`), and
+	# the last reach into a container (`Actor.reach_mark`).
 	actor.hit_mark = int(entry[9])
+	actor.reach_mark = int(entry[10])
+	# So is the cold (`Raid._tick_cold`): everyone sees who shivers.
 	actor.shivering = typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE \
 			and int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])) & ActorCommand.STATE_CHILLED != 0
 	# And a knockdown (`Actor.knock_down`): down for what is left of the
@@ -4266,6 +4300,16 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 		actor.knocked_time = actor.stagger_left
 	elif not down:
 		actor.knocked_left = 0.0
+	# And a heal under way (`Actor._simulate_heal`): someone else's pack is
+	# not on this machine, so their heal is started and stopped from here;
+	# your own runs from your own press.
+	if not mine:
+		var healing: bool = typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE \
+				and int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])) & ActorCommand.STATE_HEALING != 0
+		if healing and actor.heal_time_left <= 0.0:
+			actor.heal_time_left = actor.heal_duration
+		elif not healing:
+			actor.heal_time_left = 0.0
 	var id: int = entry[0]
 	if actor.vehicle != null:
 		# A rider goes where their vehicle goes.

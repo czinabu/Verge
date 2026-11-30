@@ -85,7 +85,7 @@ var dash_lean := 0.35
 var reel_reach := Vector3(0.38, 0.24, 0.42)
 var reel_turn := Vector2(0.45, 0.4)
 var reel_in := 14.0
-var reel_ease := 0.35
+var reel_ease := 0.2
 ## How far into the reel the body is shown (0 to 1).
 var reel := 0.0
 ## Footwork (Caleb's ask: melee with good footwork): how far the feet move
@@ -524,7 +524,7 @@ var hip_pitch := Vector2(-0.8, 0.7)
 var hip_stance_share := 0.8
 ## The share of the aiming stance a long gun carried at a low ready blades
 ## the body by, so the off hand reaches the fore end.
-var carry_stance_share := 0.6
+var carry_stance_share := 0.15
 ## Inspecting what is in the hand (`ActorCommand.inspect`, the inspect key):
 ## the hand brings it in closer, a little up and toward the middle of the
 ## body, and turns it through `INSPECT_TURNS` so each side shows, then it
@@ -573,12 +573,18 @@ const INSPECT_TURNS := [
 ## (on the new body the chest-set carries hung half a metre under the eyes
 ## and out of view), and from the shoulders, so both arms reach it however
 ## far a run or a crouch puts the head forward.
-var carry_low_long := Vector3(0.1, -0.34, -0.24)
-var carry_low_long_turn := Vector3(-0.25, 0.12, 0.05)
+## A long gun's carry is angled across the front of the chest (Caleb's
+## pick, after the relaxed carry of well-liked shooters): the grip in front
+## of the gun side of the chest, the stock up by the gun shoulder but out in
+## front of it, the muzzle down toward the off hip, both hands on it and
+## the elbows out. Square to the way the body faces, so it never runs back
+## into the shoulder.
+var carry_low_long := Vector3(0.08, -0.38, -0.44)
+var carry_low_long_turn := Vector3(-0.4, 0.7, 0.35)
 var carry_port_long := Vector3(0.13, -0.4, -0.42)
 var carry_port_long_turn := Vector3(0.75, 1.0, 0.6)
-var carry_low_sidearm := Vector3(0.03, -0.31, -0.28)
-var carry_low_sidearm_turn := Vector3(-0.2, 0.1, 0.0)
+var carry_low_sidearm := Vector3(0.0, -0.36, -0.4)
+var carry_low_sidearm_turn := Vector3(-0.45, 0.4, 0.2)
 var carry_port_sidearm := Vector3(0.16, -0.3, -0.4)
 var carry_port_sidearm_turn := Vector3(-0.6, 0.15, 0.15)
 ## A heavy weapon (`heavy_tags`) is too heavy to throw across the chest at
@@ -588,8 +594,8 @@ var heavy_tags: Array[String] = ["power"]
 ## Standing at ease out of a fight the gun is held at the low ready too,
 ## in both hands (`WeaponArm`), this much lower and further tipped down
 ## than on the move (`at_ease`), out of the view and off the body.
-var carry_rest := Vector3(0.0, -0.1, 0.03)
-var carry_rest_turn := Vector3(-0.25, 0.0, 0.0)
+var carry_rest := Vector3(0.0, -0.1, -0.02)
+var carry_rest_turn := Vector3(-0.1, 0.0, 0.0)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
@@ -612,9 +618,41 @@ var carry_body_follow := 0.25
 ## The bob of a carried gun with each stride: the run's footfalls drop it
 ## twice a cycle and it swings side to side once, metres at a jog and at a
 ## sprint, and a little tip of the muzzle with the drop (radians).
-var bob_drop := Vector2(0.004, 0.008)
-var bob_swing := Vector2(0.006, 0.015)
-var bob_tip := 0.006
+var bob_drop := Vector2(0.009, 0.014)
+var bob_swing := Vector2(0.008, 0.016)
+var bob_tip := 0.012
+## With each stride the gun also rolls a little with the swing (radians at
+## a full stride), the way a gun held in two hands rocks with the shoulders.
+var bob_roll := 0.025
+## The stride's bob reaches a gun held up at the hip by `hip_bob_share` of
+## the carry's, and one in the sights by `ads_bob_share` (the eye rides the
+## sight there, so in first person the view bobs a little, not the sights).
+var hip_bob_share := 0.7
+var ads_bob_share := 0.25
+## Moving any way (Caleb's stance pass: every gun natural to hold running
+## any way, or aiming on the move). The gun answers the way the body moves,
+## not only its changes of speed (`sway`): strafing it trails a little to
+## the far side and cants toward the way you go, backpedalling it comes up
+## and in toward the chest, going ahead it rides a touch low and out. Read
+## from the actor's velocity in its own frame, in walk speeds, eased at
+## `lean_rate`, so a remote player's gun leans the same. `lean_shift` is
+## metres at a full walk speed (x the trail, y the drop, z in or out),
+## `lean_roll` the cant (radians) and `lean_yaw` how far the muzzle turns
+## the way you go. Held up at the hip it takes `hip_lean_share`; in the
+## sights only the cant, by `ads_lean_share`, so the sight stays on the eye.
+var lean_shift := Vector3(0.022, 0.008, 0.02)
+var lean_roll := 0.09
+var lean_yaw := 0.05
+var lean_rate := 7.0
+var hip_lean_share := 0.7
+var ads_lean_share := 0.3
+## A heavy weapon (`heavy_tags`) has the mass to swing less: its lean is
+## this share of a rifle's.
+var heavy_lean_share := 0.5
+var _lean_scale := 1.0
+## The body's velocity in its own frame in walk speeds, eased (x right,
+## z back), as the gun leans with it.
+var lean := Vector3.ZERO
 ## Inertia: a carried gun lags behind the body as it speeds up, stops or
 ## turns, on a damped spring. `sway_gain` is metres per m/s² of the body's
 ## change of speed, `sway_turn` metres per radian a second of turning,
@@ -670,6 +708,10 @@ var _watch_raise := 0.0
 ## How far the phone is up in the right hand (0..1), from the actor's
 ## command (`ActorCommand.phone`), so everyone who sees them agrees.
 var phone := 0.0
+## How far the phone is down at the hip for the Mirror's relaxed stand
+## (0..1, the held "mirror" pose, `Emotes.POSES`), so every view and
+## every machine shows you standing to be looked at.
+var phone_low := 0.0
 ## The helmet coming off onto the hip or going back on, as shown: the
 ## simulated `Actor.helmet_stow` (0 on the head, 1 on the hip) followed
 ## smoothly between ticks. `helmet_hand`, `helmet_carry` and `helmet_place`
@@ -820,6 +862,8 @@ func advance(delta: float) -> void:
 	# Riding too: the rider takes a hand off the bar for it (`Locomotion.phone_pose`).
 	var phone_wanted := actor.cmd != null and actor.cmd.phone and not actor.is_dead
 	phone = move_toward(phone, 1.0 if phone_wanted else 0.0, phone_rate * delta)
+	var at_hip := phone_wanted and Emotes.id_of(actor.cmd.emote) == "mirror"
+	phone_low = move_toward(phone_low, 1.0 if at_hip else 0.0, phone_rate * delta)
 	if actor.visor.enabled:
 		helmet = move_toward(helmet, actor.helmet_stow, 1.5 * delta / maxf(actor.helmet_stow_time, 0.01))
 	else:
@@ -838,6 +882,47 @@ func advance(delta: float) -> void:
 	carry = move_toward(carry, 1.0 if carried else 0.0, delta * (carry_in_rate if carried else carry_out_rate))
 	sprint = move_toward(sprint, clampf(sprint_wanted, 0.0, 1.0), delta * sprint_rate)
 	_update_sway(delta)
+	_update_lean(delta)
+
+
+## Eases `lean` toward the body's velocity in its own frame, in walk speeds.
+func _update_lean(delta: float) -> void:
+	var local := Vector3.ZERO
+	if not actor.is_dead and actor.vehicle == null:
+		local = actor.global_basis.orthonormalized().inverse() * actor.velocity / maxf(actor.walk_speed, 0.1)
+		local.y = 0.0
+		local = local.clamp(Vector3(-1.5, 0.0, -1.5), Vector3(1.5, 0.0, 1.5))
+	lean = lean.lerp(local, 1.0 - exp(-lean_rate * maxf(delta, 0.0)))
+	var gun := actor.get_active_weapon() as Gun
+	_lean_scale = heavy_lean_share if is_heavy_gun(gun) else 1.0
+
+
+## Where moving puts the gun (`lean`), in the actor's frame: trailing a
+## strafe, low and out going ahead, up and in going back. Less in a sprint,
+## where the carry at port has its own place.
+func lean_offset() -> Vector3:
+	var side := clampf(lean.x, -1.0, 1.0)
+	var ahead := clampf(-lean.z, 0.0, 1.0)
+	var back := clampf(lean.z, 0.0, 1.0)
+	var shift := Vector3(-side * lean_shift.x,
+			-(absf(side) * 0.5 + ahead) * lean_shift.y + back * lean_shift.y,
+			-ahead * lean_shift.z * 0.5 + back * lean_shift.z)
+	return shift * (1.0 - 0.6 * sprint) * _lean_scale
+
+
+## How moving turns the gun (`lean`), as pitch, yaw and roll like
+## `carry_turn`: canted toward a strafe (the top toward the way you go),
+## the muzzle turned a little that way, tipped up a touch going back.
+func lean_turn() -> Vector3:
+	var side := clampf(lean.x, -1.0, 1.0)
+	var back := clampf(lean.z, 0.0, 1.0)
+	return Vector3(back * lean_yaw * 0.6, -side * lean_yaw, -side * lean_roll) * (1.0 - 0.6 * sprint) * _lean_scale
+
+
+## The cant of a gun held up at the hip or in the sights from moving
+## (`lean_turn`'s roll), by `share`, as a turn about the aim line.
+func lean_cant(share: float) -> Basis:
+	return Basis(Vector3.BACK, lean_turn().z * share)
 
 
 ## Where the feet want the body this frame (see `footwork`).
@@ -987,7 +1072,7 @@ func carry_point(gun: Gun) -> Vector3:
 	if gun != null and shoulders_never(gun):
 		low_at = carry_low_braced
 	var port_at := carry_port_sidearm if side else (carry_port_heavy if heavy else carry_port_long)
-	return low_at.lerp(port_at, sprint) + carry_rest * at_ease() + carry_bob() + sway
+	return low_at.lerp(port_at, sprint) + carry_rest * at_ease() + carry_bob() + sway + lean_offset()
 
 
 ## How far the gun is held at ease: lowered out of a fight and standing
@@ -1002,7 +1087,9 @@ func carry_turn(gun: Gun) -> Vector3:
 	var low_turn := carry_low_sidearm_turn if side else (carry_low_heavy_turn if heavy else carry_low_long_turn)
 	var port_turn := carry_port_sidearm_turn if side else (carry_port_heavy_turn if heavy else carry_port_long_turn)
 	var drop := cos(TAU * 2.0 * stride_phase) * stride_amount
-	return low_turn.lerp(port_turn, sprint) + carry_rest_turn * at_ease() + Vector3(-bob_tip * drop, 0.0, 0.0)
+	var rock := sin(TAU * stride_phase) * stride_amount
+	return low_turn.lerp(port_turn, sprint) + carry_rest_turn * at_ease() \
+			+ Vector3(-bob_tip * drop, 0.0, bob_roll * rock) + lean_turn()
 
 
 ## A turn given as pitch (up), yaw (toward the off side) and roll (top
@@ -1046,6 +1133,8 @@ func carry_bob() -> Vector3:
 ## command says, so a late packet never sits a body on a bike.
 func advance_emote(delta: float) -> void:
 	var wanted := Emotes.id_of(actor.cmd.emote) if actor.cmd != null else ""
+	if wanted in Emotes.POSES:
+		wanted = ""
 	if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.15 or (actor.cmd != null and actor.cmd.phone):
 		wanted = ""
 	if wanted != "" and wanted != emote_id:
@@ -1234,7 +1323,8 @@ static func model_box(gun: Gun) -> AABB:
 	var to_visual := gun.visual.global_transform.affine_inverse()
 	for node in gun.visual.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
-		if mesh.mesh == null or not mesh.visible:
+		# Readouts hung on the gun (its ammo screen) are not the gun.
+		if mesh.mesh == null or not mesh.visible or mesh.has_meta("readout"):
 			continue
 		var part: AABB = (to_visual * mesh.global_transform) * mesh.get_aabb()
 		box = part if first else box.merge(part)

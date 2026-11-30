@@ -961,7 +961,8 @@ both in the game's own low-poly style, neither a copy of any film's machine.
   fliers well. Its tell is a thin tracking beam: the cannon fires only
   after the beam has held a target in sight for a second, so a flier who
   sees it can break the line. Its heat vent glows the Foundry's molten
-  orange on its back, and hits from behind or from steeply above do double.
+  orange on its back, and a shot on the vent does double (a blade or blast
+  from behind or from steeply above does too).
   Beaten by circling it, going over the top, or two players. Middle ring
   and core only, at most one at each landmark (`WorldDef.bot_allowed`),
   never a warlord. It drops power cells and alloy, and a core walker has
@@ -1237,8 +1238,8 @@ its war"). Each has no army and its own enemy budget of 12
   hound pack (five, one fight). The mesas are 85 m apart; the perches
   stay empty, for events.
 - **Ashfront keeps its war**: its armies roam and fight as before, under
-  a budget of its own, 16 for now (24 once far bots cost less: at 24 a
-  5070 holds about 48 fps), so a battle in view has both sides in it.
+  a budget of its own, 24 (a 5070 holds about 58 fps there), so a battle
+  in view has both sides in it.
 - Frostline keeps the project's 8 for now.
 
 ### Own rosters for the Dune Sea and the Rift (Caleb's call)
@@ -1706,7 +1707,7 @@ and a fight is short. The planet's mist lies low over everything (its
   forest's heart, and they circle out of reach and feint more than an
   army's blades do (the bot's "feint_chance"). Shellbacks are slow grazers
   under a plated dome, 80 armor, with a heavy bash from the front and a
-  soft rear: hits from behind do three times as much. Bloaters are slow
+  soft rear: a shot on it, or a blade from behind, does three times as much. Bloaters are slow
   sacs of spores with a weak slap. Each wears a beast's own body built in
   code on the walker's skeleton (`ActorSkin._build_creature`), with nothing
   in its hand: the claws and the bash are its own.
@@ -1858,7 +1859,7 @@ Each is laid out alike; each keeper fights in its own way.
 - **The Rootmother.** The Westwood Rootway's keeper: the brood's mother, a
   brood keeper grown to 3.4 m, 1,200 health, 45 armor, slow, her hooks on
   a long windup you can parry, and the egg sacs on her back her weak spot
-  (twice the damage from behind). Made for one player, she grows tougher
+  (twice the damage for a shot on them, or a blade from behind). Made for one player, she grows tougher
   with company like every boss. She has a body of her own (Look's
   "brood_mother"), not a scaled brood keeper: a swollen abdomen of lit
   eggs, six woody roots arching from her back to the ground, and a crown
@@ -1874,7 +1875,7 @@ Each is laid out alike; each keeper fights in its own way.
 - **The Shellback Elder** (Caleb's pick). The Gillwood Rootway's keeper:
   the oldest grazer, a shellback grown to 3.2 m, 1,600 health and 120
   armor, its dome a battering ram, its soft rear its weak spot (2.5 times
-  the damage from behind). Its fight is positioning, not adds: it calls
+  the damage for a shot on it, or a blade from behind). Its fight is positioning, not adds: it calls
   nothing out of the walls. It charges: from a sprint it lowers its ram and
   runs 16 m on a 1.1 s windup at whoever it hunts, and runs its whole
   length whether they are still there or not, so a player who steps aside
@@ -1992,8 +1993,8 @@ Caleb's call: a hauler convoy, and roof guns on the rovers.
   rover, your own weapon back in hand. A raider on a roof gun watches all
   round, opens fire from farther out than its kind would, and never waits
   its turn in a group fight.
-- **Still to come.** Shooting out a rover's wheels (vehicles take no
-  damage yet), and the gun swung on a mount rather than held.
+- **Still to come.** The gun swung on a mount rather than held. (A rover's
+  wheels can now be shot out: vehicle health, `docs/systems/vehicles.md`.)
 
 ### The Basalt Rift (part one, built: the world and updrafts)
 
@@ -2116,7 +2117,7 @@ in action. Raised with X; it comes up by itself when you go down.
 | --- | --- | --- |
 | Health, armor, stamina | A thin arc at the visor edge (the existing health arc, widened to cover armor and stamina). | The strip and system light on the back of the helmet (already built). |
 | Flight heat | A gauge at the visor edge, only while a flight rig is worn (section 5). | The screen on the back of the pack and glowing vents on the rig (section 5). |
-| Ammo | On the gun's own display, where you already look down the sight. | The same display on the gun, seen on the model. |
+| Ammo | On a small screen beside the gun's receiver, read at a glance from the hip; it fades away as the sights come up, so it never covers them (Caleb's call). | The same screen on the gun, seen on the model. |
 
 These follow the visor rules: thin projected light that rests dim and never
 frames or tints the view, and the same readings with no helmet worn appear
@@ -2187,10 +2188,12 @@ the storage behind it.
     loot (one per outing) and attachments wait for the gunsmith bench.
   - **Status (Caleb's call: its icons open with a click):** the map and
     where the war is, and your standing and the hunted warning.
-    - **The map** shows a small map on the card. Opened, a tabletop
-      hologram of the ground rises off the wrist with its relief, the
-      wheel turns through the nearest depot, gate outpost (safe zone) and
-      strongpoint, the war's hot zone, the world event and your squad's
+    - **The map** shows a small map on the card. Opened, the card grows
+      and a big flat map of the ground and buildings from above, with the
+      places named, sits beside the list of places (Caleb's call, in place
+      of a tabletop hologram); the wheel turns through the nearest depot,
+      gate outpost (safe zone), every strongpoint (held or under attack),
+      the war's hot zone, the world event and your squad's
       pings, each with a line from you, its distance and direction, and a
       click sets the picked one as your waypoint: a column of light and a
       mark on the visor's heading strip that only you see, gone once you
@@ -2441,7 +2444,12 @@ A fight should be read by ear and at a glance, the same in both views:
   a mark on a wall for a few seconds.
 - The hit marker says what the hit did: white for flesh, steel blue when
   plates soaked it, a wide cyan when the plates broke, gold for a head and
-  red for a kill, each with its own sound.
+  red for a kill, each with its own sound: a tick for flesh, a sharp
+  doubled tink for a head, a deep thud for a kill that climbs with a streak.
+- A scope sways: aimed through one, the view drifts in a slow figure-eight
+  (more for a stronger scope, less crouched). Hold the sprint key to hold
+  your breath and still it for a few seconds; hold it too long and you are
+  winded and sway worse until you get it back.
 - The crosshair is small, angular and honest, in the systems cyan: its
   blades sit where your shots can land right now, opening as you move or
   spray and closing as you aim. It turns red and brackets an enemy you can
@@ -2689,6 +2697,22 @@ gun (no held drain there). Against the core heavy at 12 and 25 m it now
 wins about a quarter of its duels (2-10% before), since a bot no longer
 holds a free guard.
 
+After the reactive melee pass (30 fights, seed 1, 12 m / 25 m): fights
+against gunners are unchanged within the bench's noise (outer soldier
+83/70%, core soldier 47/33%, exo 60/60%, walkers still 0-3%), since a
+gunner cut only flinches as before and a walker is too big to rock.
+Against the blades it rises: the outer heavy 73/50% (47/40% before), the
+core heavy 53/63% (20/47%), the Tide's runners 57-70% (3-27%), because a
+clean light now stuns an enemy blade for `hit_stun`. `hit_stun`,
+`light_shove`, `one_hand_stagger` and `BotBrain.circle_speed` are the
+dials to tune by play.
+
+With the footwork at measure (same bench): the gunners are unchanged, the
+outer heavy 80/83%, the core heavy 77/77% and the Tide's runners 47-67%.
+Keeping the longer blade's measure on both sides first sent every blade
+row to 93-100%, since the reference's longer, quicker blade won each step
+in; the shorter blade now presses in under it (`short_reach`).
+
 Before the pass a blade won none of these against soldiers, even from 3 m:
 a rifle killed in 2.6 s while the bot reference swung about once a second.
 The gun duel rows stay in their bands; the outer heavy at 12 m now sits at
@@ -2724,8 +2748,27 @@ movement keys are for moving and dodging.
   before (`light_tell`), so it can be seen and timed.
 - **Interrupts.** A blow that lands on someone winding up or charging a
   swing cuts it off and holds them a moment (`interrupt_stagger`): the
-  quicker blade wins a trade. A blow on someone standing ready never holds
-  them, so a landed light never locks anyone up.
+  quicker blade wins a trade. A blow on a person standing ready never
+  holds them, so a landed light never locks a player up.
+- **Hits land on the foe (Caleb's call, the reactive melee pass).** Every
+  clean hit shoves the foe a step along the cut (about 0.3 m for a light,
+  0.65 m for a heavy, more from a two-hander). A clean light rocks an
+  enemy bot back for 0.2 s (`hit_stun`), shorter than a light's own swing,
+  so it cancels what the bot was doing without locking it up; people, and
+  bots that play like people, are never stunned by a light. A
+  one-hander's clean heavy staggers too (0.35 s, `one_hand_stagger`), a
+  two-hander's longer. The blow is heard where it lands (a cut, a clank on
+  armor plates, a heavy's crunch), the struck body holds still with the
+  blade's hitstop, and a heavy kicks the view harder.
+- **Melee bots move and answer (Caleb's calls).** Against a blade a melee
+  bot fights at its measure, just outside the longer reach of the two,
+  circling and drifting in and out of it; it steps in to strike and back
+  out once the swing is spent, and steps out of a swing it reads about a
+  third of the time, never standing planted or hugging its foe. The
+  shorter blade of the two presses in under the longer one's measure
+  instead, and a foe stepping into reach is met with a swing. A cut is
+  answered once its stun ends: a guard raised a
+  moment, a dodge back out, or a swing straight back.
 - **Clashes.** Two strikes about to land together clash: neither cuts,
   both are knocked back and the blades meet.
 - **The kick (V).** Unblockable and breaks a held guard open, but its
@@ -2840,7 +2883,7 @@ measures them.
 | Climb | 8 m/s | kicks (about 6 m/s on average) | none of their own |
 | Max height | 40 m | 10 m | their launch height |
 | Hover | 8 s | 1.5 s skim per jump | none |
-| Fuel | Heat: hover 1x (12.5 a second), climb 1.3x, cruise 0.18x (about 45 s, 720 m a bar) | 4 charges for kicks and dashes; the skate is free | about 62 s of glide stamina (gliding or soaring) |
+| Fuel | Heat: hover 1x (12.5 a second), climb 1.3x, cruise 0.18x (about 45 s, 720 m a bar) | 4 charges for kicks and dashes; the skate runs on heat, about 20 s from cold, cooled on the ground in 4 s (Caleb's call: every rig has a fair limit) | about 62 s of glide stamina (gliding or soaring) |
 | Recharge | 4 s on the ground (coasting cools too) | 1 charge per 1.5 s, anywhere | 5 s, on the ground only |
 | Cross Ashfront (550 m) | about 36 s cruising (measured 35) | about 32 s skating (measured 31) | about 25 s from a 30 m perch (measured 26) |
 | Air aim spread | +10% with the jets lit | +0% mid-dash or skimming low | +50% gliding |
@@ -2851,7 +2894,7 @@ measures them.
 | Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | cannot open |
 
 The wings keep their boost (Caleb's call): two a flight, each +8 m/s ahead
-or a small lift (Shift + S), refilled only on the ground. That launches them
+or a small lift (looking up), refilled only on the ground. That launches them
 off flat ground or saves a dying glide, but it never climbs for long, so the
 jetpack keeps vertical play. A launch is free, once per time in the air.
 
@@ -2874,8 +2917,10 @@ Each rig flies with a character of its own, seen, heard and felt:
   wings sweep back and the arms tuck, the tips bend up in a hard turn, a
   stall shudders them, and the wingtips stream vapor when fast or pulling
   hard. Pulled up out of a dive, the speed past 22 m/s buys height back (a
-  swoop): a 30 m/s dive pulls back up about 20 m, never above where the
-  dive began, so the jetpack still owns height. A rush of air heard 30 m
+  swoop): a dive gives back all the height it spent (Caleb's call; a dive
+  from 35 m to 12 m swoops back to 35 m), never above where it began, and a
+  boost's speed swooped climbs a few metres above where the boost was
+  fired, so the jetpack still owns height. A rush of air heard 30 m
   away.
 
 On every rig the flyer leads and the rig answers (Caleb's ask): the
@@ -2885,8 +2930,30 @@ way you push, the hands tip like ailerons and the legs swing to balance,
 before the flight itself bends; then the arms and legs swing on with
 each change of speed and settle. Wind rushes past your ears at speed on every rig. In first person the view
 rolls with a third of the wings' bank and a little with a skate's carve,
-and rumbles in a boost; the phone's "Camera motion in flight" turns it
-down or off. The vapor is off on the Low and Lowest graphics.
+and rumbles in a boost, leans with a hover's or skate's turn, and bobs
+with the push (a hard climb sinks the eyes, a hover breathes, a skate's
+strides bounce); the phone's "Camera motion in flight" turns it down or
+off. The vapor is off on the Low and Lowest graphics.
+
+First person flight (Caleb's ask): the watch throws a small hologram of
+your own body into the top left corner of the view, drawn from the same
+bones the body is posed with this frame, seen from behind and above
+against a level ring, so pitch, roll and the limbs read from outside while
+you look out of your own eyes; the rig shows as its wingtips and lit
+flames, a line shows where you are really going, and a faint beam runs to
+it from the watch, so it is the watch's projection in the world, not a
+screen overlay (Caleb's call: the wrist is out of view while flying, so
+the watch beams it ahead and to the left; the phone's "Flight hologram"
+turns it off). Each rig takes off in a pose of its own, the same in both
+views: the jetpack lifts with the knees giving as the jets catch and the
+arms pressed down and back, the boots spring off one leg with a knee
+driven up and the arms thrown forward, and the wings launch with the arms
+swept back and the body pitched into the dive. Your own rig is heard whole from inside it rather than
+panning round your ears, the wind grows with speed, and flying fast
+through a storm or the cold streaks the visor glass with the weather. No
+limb ever sinks into a rig: any arm or leg a flight pose would put into
+the pack, a spread wing or the other boot is turned out of it at the
+shoulder or hip, in both views.
 
 ### Cruising (Caleb's call)
 
@@ -2930,7 +2997,7 @@ Strengths and weaknesses:
   is the slowest cruise of the three.
 - **Boots:** the fastest on foot, the only rig with a dodge, quiet, and they
   work anywhere, the Foundry's buildings included; their skate cruises low
-  for as long as you like. But they top out at 10 m, so jetpacks shoot down
+  for about 20 s on a bar of heat, then drops you until it cools. But they top out at 10 m, so jetpacks shoot down
   at them and wings outrun them.
 - **Wings:** the fastest across the map, great for flanking and escaping.
   But they cannot hover, they climb only slowly in a soar, aim is poor in
@@ -2970,7 +3037,9 @@ a tier.
 Measured from the street (`feel_bench.tscn`): the jetpack reaches its
 ceiling in one climb from cool (Mk1 about 6 s, Mk2 about 6 s, Mk3 about
 7 s; held on the ceiling the jets cost only the hover's heat); boots kick
-to their 10 m ceiling in about 2 s; wings launch to about 5 m and go no
+to their 10 m ceiling in about 1 s, two kicks of about 5 m each (Caleb's
+call: each kick should clearly lift you, the ceiling and the charges hold
+them down); wings launch to about 5 m and go no
 higher on their own, and the first spread after a launch bites in about
 1 s at every tier.
 
@@ -2997,9 +3066,16 @@ trigger ends it: the body eases up out of prone into a hover over about
 half a second (never a snap). Wings are the exception to the mouse only looking: they fly
 where you look, like a bird, with momentum (hold E to free look while
 they fly straight on). Turns cost speed and pulling up
-hard in a turn stalls them. Gliding, Shift is a wing boost that thrusts you
-the way you face and keeps the speed, and Shift + S boosts upward; wings
-never dash sideways. Q and E fly nothing (E holds free look). Every rig dashes, so the dash is not an
+hard in a turn stalls them. Space held keeps them spread and letting go
+folds them (Caleb's call). W and S pitch them like a stick, over the
+mouse's pitch: W held dives for speed, S held pulls up, and neither holds
+level, the nose swinging over about a third of a second so a pull-up
+never snaps. Shift is the wing boost: it thrusts you the way you face and
+keeps the speed, or boosts upward with S held. C is the airbrake,
+bleeding the speed down to the stall but never pulling up. Wings never
+dash sideways.
+The first few takeoffs on each rig put its controls on the watch, since
+each flies its own way. Q and E fly nothing (E holds free look). Every rig dashes, so the dash is not an
 edge by itself: boots dash furthest (14 m/s for 0.3 s, on a charge, with
 the graze window), jetpacks middling (16 m/s for 0.25 s, 15 heat), wings
 shortest (12 m/s for 0.25 s, on a boost charge, a barrel roll sideways).
@@ -3301,7 +3377,8 @@ More on each:
   - Two up: 92% top speed, 85% acceleration and turn rate, and 60% of the
     gap float, back to full the moment the passenger gets off.
   - Rare, 1,400 scrip, loot only, 10 s watch recharge (the solo bike 8 s).
-    Durability waits for vehicle health, which no vehicle has yet.
+    It has 200 health against the Scrapper's 220, both taking 60% from
+    small arms (vehicle health: `docs/systems/vehicles.md`).
 - **Rover:** the squad vehicle. Passengers who can shoot are the reason to
   ride together instead of flying.
 - **Mech:** without a weak spot and a long recharge, a mech parked on a bank
@@ -4036,8 +4113,8 @@ the watch, the phone, a vehicle or a death.
 Caleb's ask (19 November 2026): keys that go straight to the watch icon or
 phone app you want, so the social tools are a press away. They only raise
 the same watch or take out the same phone, in the hand, never a menu of
-their own; each is an input action, so the Controls app names whatever it
-is bound to. B brings up the quick emote wheel (below) and N plays the
+their own; each is an input action, so Settings › Input names whatever it
+is bound to, and rebinds it. B brings up the quick emote wheel (below) and N plays the
 emote last picked (again to stop it); M raises it onto the map; the middle
 mouse button pings where you look with the watch down; Y takes the phone
 out at the squad's chat (Messages with no squad) and U at Contacts (friends,

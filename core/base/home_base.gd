@@ -159,6 +159,23 @@ var read_only := false
 ## What the door says it does. Whoever owns the base sets it to where the door
 ## leads from here (online, back to the plaza, home from a visit).
 var door_text := "Head out: play online"
+## The name over the way out (`Main._update_door`): the social world's from
+## your own base, "YOUR BASE" from a visit.
+var door_title := ""
+## Seconds you stand in the way out before it takes you through, as a gate
+## does in the plaza (Caleb's ask: walk in like a teleporter, with a moment
+## to step back out). [F] still goes at once.
+var door_walk_in_time := 1.2
+## How far in front of the way out's face counts as standing in it (metres,
+## into the room), and half its width.
+var door_reach := Vector2(1.05, 1.0)
+var _door_left := 0.0
+var _door_counting := false
+## The way out already took you: it waits for you to step out of it.
+var _door_done := false
+var _door_label: Label3D
+var _door_count: Label3D
+var _door_glimpse: GeometryInstance3D
 
 ## Where each station stands and which way it faces (local +Z toward whoever
 ## uses it), in the space of the room it stands in ("room": a `BasePlan` room,
@@ -847,7 +864,12 @@ func suit_up() -> void:
 		return
 	var kit := suit_kit()
 	if player != null and is_instance_valid(player) and player.is_inside_tree() and not player.is_dead:
+		var first_time := not suited
 		Loadout.refit(player, kit)
+		# Arriving in the base, never armed until they choose to be (Caleb's
+		# call); a later change of loadout leaves the hand as it is.
+		if first_time:
+			Loadout.arrive_unarmed(player)
 		suited_kit = kit
 		_suit_locked(player)
 		suited = true
@@ -858,6 +880,8 @@ func suit_up() -> void:
 	# Equipped once it stands in the room: the hand holds weapons in the world.
 	suited_kit = kit
 	Loadout.equip(fresh, suited_kit)
+	# Never armed until they choose to be (Caleb's call), as in every world.
+	Loadout.arrive_unarmed(fresh)
 	_suit_locked(fresh)
 	suited = true
 	player_replaced.emit(fresh)
@@ -918,6 +942,7 @@ func _tick_portal(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_portal(delta)
+	_tick_door(delta)
 	_tick_toy_throws(delta)
 	_range_time += delta
 	for target in targets:
@@ -3091,6 +3116,10 @@ func _build_deploy_area() -> void:
 	add_child(_part(Vector3(width, 0.014, 0.05), Vector3(mid_x, 0.007, wall_z - DEPLOY_DEPTH), Color(0.3, 0.31, 0.33)))
 
 
+## The way out: a portal in a heavy frame, a window onto where it leads
+## (the social world, `Worlds.social_world()`) in its colour, which you walk
+## into as you would a gate in the plaza (`_tick_door`). Where `Look` does
+## not draw, the window is a plain sheet.
 func _build_door() -> void:
 	door = Door.new()
 	door.name = "Door"
@@ -3100,22 +3129,79 @@ func _build_door() -> void:
 	door.rotation.y = PI
 	var size := Vector3(2.2, 2.6, 0.3)
 	_add_collision(door, size, Vector3.ZERO)
-	# A pair of steel leaves in a heavy frame, with a lit seam between them
-	# and a lit header: a door, not a glowing slab.
-	var steel := Color(0.3, 0.32, 0.35)
+	var outside := Worlds.social_world()
+	var type: PlanetType = outside.planet_type() if outside != null else null
 	var frame := Color(0.16, 0.17, 0.19)
-	var accent := Color(1.0, 0.62, 0.22)
+	var accent := Look.gate_color(type)
 	door.add_child(_part(Vector3(2.7, 0.3, 0.36), Vector3(0, 1.45, 0), frame))
 	for side: float in [-1.0, 1.0]:
 		door.add_child(_part(Vector3(0.25, 2.9, 0.36), Vector3(side * 1.22, 0.15, 0), frame))
-		door.add_child(_part(Vector3(1.04, 2.56, 0.12), Vector3(side * 0.54, 0.0, 0), steel))
-		door.add_child(_part(Vector3(0.6, 0.08, 0.02), Vector3(side * 0.54, 0.2, 0.07), frame))
-	door.add_child(_part(Vector3(0.04, 2.56, 0.13), Vector3.ZERO, accent, true))
+		# Lit jambs either side of the opening.
+		door.add_child(_part(Vector3(0.05, 2.56, 0.05), Vector3(side * 1.08, 0.0, 0.17), accent, true))
 	door.add_child(_part(Vector3(2.2, 0.06, 0.05), Vector3(0, 1.36, 0.17), accent, true))
-	var sign_label := _label("EXIT", accent, 0.3)
-	sign_label.position = Vector3(0, 1.85, 0.06)
-	door.add_child(sign_label)
+	door.add_child(_part(Vector3(2.2, 0.05, 0.05), Vector3(0, -1.28, 0.17), accent, true))
+	if Look.enabled:
+		var glimpse := Look.gate_window(type, Vector2(2.16, 2.56), accent, 5.0)
+		glimpse.set_instance_shader_parameter("lit", 1.0)
+		glimpse.position = Vector3(0, 0, 0.12)
+		door.add_child(glimpse)
+		_door_glimpse = glimpse
+	else:
+		door.add_child(_part(Vector3(2.16, 2.56, 0.12), Vector3.ZERO, accent.darkened(0.6), true))
+	door_title = outside.display_name.to_upper() if outside != null else "EXIT"
+	_door_label = _label(door_title, accent, 0.3)
+	_door_label.position = Vector3(0, 1.85, 0.06)
+	door.add_child(_door_label)
+	_door_count = _label("", Color(1.0, 0.95, 0.8), 0.22)
+	_door_count.name = "WalkIn"
+	_door_count.position = Vector3(0, 0.95, 0.35)
+	_door_count.visible = false
+	door.add_child(_door_count)
 	add_child(door)
+
+
+## Whether `point` (global) stands in the way out: just in front of its face.
+func door_contains(point: Vector3) -> bool:
+	if door == null or not is_instance_valid(door):
+		return false
+	var local := door.to_local(point)
+	return absf(local.x) < door_reach.y and local.z > -0.3 and local.z < door_reach.x and local.y > -1.6 and local.y < 1.4
+
+
+## Standing in the way out takes you through after `door_walk_in_time`
+## seconds, as `leave_requested` (what [F] at it asks too); stepping out
+## first cancels it, and once it has taken you it waits for you to step out.
+## Its countdown shows over the opening and its window brightens.
+func _tick_door(delta: float) -> void:
+	if _door_label != null and _door_label.text != door_title and door_title != "":
+		_door_label.text = door_title
+	var inside := player != null and is_instance_valid(player) and door_contains(player.global_position)
+	if not inside:
+		_door_counting = false
+		_door_done = false
+	elif not _door_done:
+		if not _door_counting:
+			_door_counting = true
+			_door_left = door_walk_in_time
+		_door_left -= delta
+		if _door_left <= 0.0:
+			_door_counting = false
+			_door_done = true
+			leave_requested.emit()
+	var progress := door_walk_in_progress()
+	if _door_count != null:
+		_door_count.visible = progress >= 0.0
+		if progress >= 0.0:
+			_door_count.text = "%.1f" % maxf(_door_left, 0.0)
+	if _door_glimpse != null:
+		_door_glimpse.set_instance_shader_parameter("lit", 1.0 + maxf(progress, 0.0) * 0.8)
+
+
+## How far the walk-in countdown at the way out has run, 0 to 1, or -1.
+func door_walk_in_progress() -> float:
+	if not _door_counting or door_walk_in_time <= 0.0:
+		return -1.0
+	return clampf(1.0 - _door_left / door_walk_in_time, 0.0, 1.0)
 
 
 func _build_stations() -> void:

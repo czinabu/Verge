@@ -132,11 +132,11 @@ func _ready() -> void:
 			{"model": "reflex", "zoom": 1.35, "mult": {"ads_spread_mult": 0.8}},
 			"Red dot in a small window. A little zoom, and steadier when aimed.")
 	_attachment("optic_scope", "4x Ranger Scope", Rarity.RARE, 700, "optic", false,
-			{"model": "scope", "zoom": 2.6, "lens": true, "mult": {"ads_spread_mult": 0.55, "spread_deg": 1.15}},
-			"Four times zoom and very steady when aimed. Looser from the hip.")
+			{"model": "scope", "zoom": 2.6, "lens": true, "sway": 0.35, "mult": {"ads_spread_mult": 0.55, "spread_deg": 1.15}},
+			"Four times zoom and very steady when aimed, though it sways: hold your breath to still it. Looser from the hip.")
 	_attachment("optic_longscope", "8x Longscope", Rarity.EPIC, 1400, "optic", false,
-			{"model": "longscope", "zoom": 4.6, "lens": true, "mult": {"ads_spread_mult": 0.4, "spread_deg": 1.3}},
-			"Eight times zoom for picking off targets across the map. Clumsy up close.")
+			{"model": "longscope", "zoom": 4.6, "lens": true, "sway": 0.5, "mult": {"ads_spread_mult": 0.4, "spread_deg": 1.3}},
+			"Eight times zoom for picking off targets across the map. Sways more: hold your breath for the shot. Clumsy up close.")
 	_attachment("muzzle_compensator", "Compensator", Rarity.UNCOMMON, 240, "muzzle", true,
 			{"model": "compensator", "mult": {"recoil_kick_deg": 0.7, "recoil_side_deg": 0.75, "spread_deg": 1.08}},
 			"Vents gas upward: much less kick, slightly wider spread.")
@@ -260,11 +260,11 @@ func _ready() -> void:
 	_rig_tier("jetpack_mk3", "Mk3 Jetpack", Rarity.EPIC, 2200, "jetpack_mk1", 3,
 			"The longest hover and the highest ceiling of any rig. Still the slowest cruise, loud and bright.")
 	register("boots_thruster", "Mk1 Thruster Boots", Rarity.UNCOMMON, 1000, ["flight_rig", "vendor"], BOOTS_MK1.duplicate(),
-			"Ground agility and stealth. 15% faster on foot, no fall damage, and 4 charges for kicks and dashes, each dash a brief window where rounds only graze. Hold Shift in the air to skate low over the ground at 18 m/s for as long as you like. Quiet and dim on scans, and they work indoors. Top out at 10 m.")
+			"Ground agility and stealth. 15% faster on foot, no fall damage, and 4 charges for kicks and dashes, each dash a brief window where rounds only graze. Hold Shift in the air to skate low over the ground at 18 m/s for about 20 seconds, cooling on the ground. Quiet and dim on scans, and they work indoors. Top out at 10 m.")
 	_rig_tier("boots_thruster_mk2", "Mk2 Thruster Boots", Rarity.RARE, 1300, "boots_thruster", 2,
-			"One more charge and a faster refill. Still top out at 10 m.")
+			"One more charge, a faster refill and a longer skate. Still top out at 10 m.")
 	_rig_tier("boots_thruster_mk3", "Mk3 Thruster Boots", Rarity.EPIC, 2200, "boots_thruster", 3,
-			"Two more charges than the Mk1 and the fastest refill. Still top out at 10 m.")
+			"Two more charges than the Mk1, the fastest refill and the longest skate. Still top out at 10 m.")
 	register("wings_glide", "Mk1 Glide Wings", Rarity.RARE, 1000, ["flight_rig"], WINGS_MK1.duplicate(),
 			"Distance and speed. Launch, then glide at 22 m/s and dive at 30, or hold Shift to soar level and climb slowly, for about a minute of glide stamina that refills on the ground, with two boosts a flight. The fastest across the map, but no hover, poor aim, sidearm only while spread, and they cannot open indoors.")
 	_rig_tier("wings_glide_mk2", "Mk2 Glide Wings", Rarity.RARE, 1400, "wings_glide", 2,
@@ -339,7 +339,8 @@ func _ready() -> void:
 	# whoever signs out riding it takes it home. Stats tune Vehicle.
 	register("bike_scrapper", "Scrapper Bike", Rarity.UNCOMMON, 600, ["vehicle", "vendor"],
 			{"body": "scrambler", "rider_hang": 0.4, "max_speed": 24.0, "boost_speed": 32.0, "body_color": Color(0.6, 0.45, 0.3),
-			"cargo_points": [Vector3(0.0, 0.92, 0.95)] as Array[Vector3], "race": RACE_SCRAPPER},
+			"cargo_points": [Vector3(0.0, 0.92, 0.95)] as Array[Vector3], "race": RACE_SCRAPPER,
+			"max_health": 220.0, "small_arms_share": 0.6},
 			"Rattly motorbike. Fast, loud, and no cover for the rider.")
 	# The Raider is a hoverbike: the "hover" tag floats it (`Vehicle`, "Hover").
 	# Against the Scrapper it is a little quicker and glides over rough ground
@@ -356,11 +357,12 @@ func _ready() -> void:
 			"peg_points": [Vector3(-0.36, 0.74, -0.04), Vector3(0.36, 0.74, -0.04)] as Array[Vector3],
 			"passenger_seat": true, "body_color": Color(0.85, 0.2, 0.15),
 			"cargo_points": [Vector3(0.0, 0.95, 1.25)] as Array[Vector3],
-			"footprint": Vector3(1.3, 1.3, 2.8), "watch_recharge": 10.0, "race": RACE_RAIDER},
+			"footprint": Vector3(1.3, 1.3, 2.8), "watch_recharge": 10.0, "race": RACE_RAIDER,
+			"max_health": 200.0, "small_arms_share": 0.6},
 			"Two-seat hoverbike. Floats over rough ground and short gaps and drifts through turns. "
 			+ "Brakes and climbs worse than wheels, and carries a passenger behind you.")
-	# The rest of the agreed roster (DESIGN.md section 8), at a first,
-	# drivable level: no turret, passengers, armor or missiles yet.
+	# The rest of the agreed roster (DESIGN.md section 8). `max_health` and
+	# the rest of the damage stats are `Vehicle`'s (its "Damage").
 	# `watch_recharge` is the watch's wait after one is thrown (heavier is
 	# slower), `footprint` the clear ground it needs to unpack, and
 	# `bay_scale` how small it parks in the base's garage bay, and `weight`
@@ -381,7 +383,10 @@ func _ready() -> void:
 			# Four salvage crates: two on the tail deck, one on each flank rack.
 			"cargo_points": [Vector3(-0.48, 0.95, 1.95), Vector3(0.48, 0.95, 1.95),
 					Vector3(-1.32, 0.55, -0.6), Vector3(1.32, 0.55, -0.6)] as Array[Vector3],
-			"footprint": Vector3(2.3, 1.4, 4.4), "watch_recharge": 30.0, "bay_scale": 0.6, "weight": 3.0},
+			"footprint": Vector3(2.3, 1.4, 4.4), "watch_recharge": 30.0, "bay_scale": 0.6, "weight": 3.0,
+			# Armored low and open on top (the crew show over the sides), so small
+			# arms barely scratch it; its wheels are what they can break.
+			"max_health": 900.0, "small_arms_share": 0.2, "hull_height": 1.0, "wheel_health": 150.0},
 			"Armored four-wheeler. Slow to turn and needs open ground, but it shrugs off rough terrain.")
 	register("mech_bulwark", "Bulwark Mech", Rarity.EPIC, 4200, ["vehicle", "walker"],
 			{"model": "mech", "max_speed": 9.0, "boost_speed": 13.0, "accel": 8.0, "turn_rate": 1.2,
@@ -391,7 +396,8 @@ func _ready() -> void:
 			"grip_points": [Vector3(-0.25, 2.5, -0.38), Vector3(0.25, 2.5, -0.38)] as Array[Vector3],
 			"peg_points": [Vector3(-0.16, 2.08, -0.5), Vector3(0.16, 2.08, -0.5)] as Array[Vector3],
 			"exit_offset": Vector3(1.8, 0.1, 0.0), "body_color": Color(0.55, 0.52, 0.45),
-			"footprint": Vector3(2.0, 3.0, 2.0), "watch_recharge": 60.0, "bay_scale": 0.6, "weight": 6.0},
+			"footprint": Vector3(2.0, 3.0, 2.0), "watch_recharge": 60.0, "bay_scale": 0.6, "weight": 6.0,
+			"max_health": 1000.0, "small_arms_share": 0.15, "weak_mult": 2.5},
 			"Compact walker. Slow and heavy, turns on the spot and hops on jump-jets. Its power unit "
 			+ "sits exposed on its back.")
 	register("jet_kestrel", "Kestrel Jet", Rarity.EPIC, 4600, ["vehicle", "aircraft"],
@@ -402,7 +408,8 @@ func _ready() -> void:
 			"grip_points": [Vector3(-0.22, 1.47, -1.05), Vector3(0.22, 1.47, -1.05)] as Array[Vector3],
 			"peg_points": [Vector3(-0.15, 0.9, -1.6), Vector3(0.15, 0.9, -1.6)] as Array[Vector3],
 			"exit_offset": Vector3(1.6, 0.1, -0.5), "body_color": Color(0.6, 0.65, 0.72),
-			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5},
+			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
+			"max_health": 320.0, "small_arms_share": 0.5},
 			"Starfighter. Fast across the map and fragile; it cannot hover, and only flies in worlds with open skies.")
 
 	# Blueprints (DESIGN.md section 10). Found in the PvP world and at stake
@@ -785,24 +792,27 @@ const JETPACK_MK1 := {
 }
 
 ## Thruster boots: ground agility and stealth. No heat: 4 charges pay for
-## kicks (up to a 10 m ceiling) and 14 m/s air dashes, one back every
-## 1.5 s. A 1.5 s skim per jump, and a free 18 m/s skate on held Shift. 15% faster on foot, no fall damage, a
+## kicks (14.5 m/s up, about 5 m each, to a 10 m ceiling, and 14 m/s the
+## way you steer; Caleb's call, more bounce under the same ceiling and
+## charges) and 14 m/s air dashes, one back every
+## 1.5 s. A 1.5 s skim per jump, and an 18 m/s skate on held Shift for about
+## 20 s of heat (`skate_heat`), cooled on the ground in 4 s. 15% faster on foot, no fall damage, a
 ## 0.2 s graze window on every dash, steady aim mid-dash, full use indoors,
 ## seen only 30 m away on scans and thermal.
 const BOOTS_MK1 := {
-	"thrust_accel": 0.0, "burst_velocity": 12.0, "burst_heat": 0.0, "burst_push": 11.0,
+	"thrust_accel": 0.0, "burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
 	"max_charges": 4, "charge_time": 1.5, "skim_speed": 12.0, "skim_time": 1.5,
 	"skim_mid_heat": 0.0, "skim_high_heat": 0.0, "air_dash_speed": 14.0, "air_dash_time": 0.3,
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
-	"ceiling": 10.0, "gust_mult": 0.25, "skate_speed": 18.0, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"ceiling": 10.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 5.0, "wall_kick": 9.0, "wall_kick_push": 7.0,
 	"noise_range": 12.0, "tier": 1, "weight": 2.0,
 }
 
 ## Glide wings: distance and speed. A free launch, then a 22 m/s glide that
 ## dives to 30, held level on Shift (a soar, `soar_accel`), on about 62 s
-## of glide stamina (`glide_heat`) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift on
-## Shift + S), refilled on the ground. No hover and no climb of their own,
+## of glide stamina (`glide_heat`) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift
+## looking up), refilled on the ground. No hover and no climb of their own,
 ## poor aim (+50% spread), sidearm only, 5% slower on foot, no fall damage
 ## out of a glide, cannot open indoors, seen 80 m away.
 const WINGS_MK1 := {
@@ -825,6 +835,6 @@ const WINGS_MK1 := {
 ## a Mk3's boost keeps pace with one for a moment.
 const RIG_STRENGTH := {
 	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling"],
-	"boots_thruster": ["max_charges", "-charge_time"],
+	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat"],
 	"wings_glide": ["glide_boost", "-glide_heat"],
 }

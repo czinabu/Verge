@@ -35,7 +35,7 @@ func _ready() -> void:
 	var frames: Array = FRAMES
 	var rigs: Array = RIGS
 	var kits: Array = range(KITS.size())
-	var builds: Array = ["m", "f"]
+	var builds: Array = ClipCheck.Human.BUILDS
 	var args := OS.get_cmdline_user_args()
 	for i in args.size() - 1:
 		var list := Array(args[i + 1].split(","))
@@ -186,6 +186,21 @@ func _groups(actor: Actor, skin: Node) -> Dictionary:
 	for part: Variant in skin._rig_holders:
 		if is_instance_valid(part):
 			out["rig:" + str((part as Node).name)] = _meshes(part, to_actor)
+	# A back rig's fitted straps ride the skeleton (`ActorSkin._lay_straps`)
+	# but are the rig's: they come out of its harness plate, so they are
+	# tested with it against the armor and the body, never against it.
+	var straps: Variant = skin._fit_straps
+	if straps != null and is_instance_valid(straps) and skin._rig_back != null:
+		for part: Variant in skin._rig_holders:
+			if is_instance_valid(part) and (part as Node).is_ancestor_of(skin._rig_back):
+				var key := "rig:" + str((part as Node).name)
+				var laid := _skin(sk, to_actor, straps)
+				var group: Array = out[key]
+				var tris: PackedVector3Array = group[0]
+				var names: PackedStringArray = group[1]
+				tris.append_array(laid[0])
+				names.append_array(laid[1])
+				out[key] = [tris, names]
 	for weapon: Variant in skin._stowed:
 		var root: Variant = skin._stowed[weapon]
 		if is_instance_valid(weapon) and root != null and is_instance_valid(root):
@@ -230,7 +245,7 @@ func _meshes(root: Node, to_actor: Transform3D) -> Array:
 
 ## The body as posed now, each triangle named by the bone that moves its
 ## first corner most.
-func _skin(sk: Skeleton3D, to_actor: Transform3D) -> Array:
+func _skin(sk: Skeleton3D, to_actor: Transform3D, only: MeshInstance3D = null) -> Array:
 	var pose := {}
 	for bi in sk.get_bone_count():
 		pose[bi] = sk.get_bone_global_pose(bi)
@@ -238,6 +253,8 @@ func _skin(sk: Skeleton3D, to_actor: Transform3D) -> Array:
 	var parts := PackedStringArray()
 	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
 		if mi.skin == null or mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		if (only != null and mi != only) or (only == null and str(mi.name) == "FitStraps"):
 			continue
 		var at_sk := to_actor * sk.global_transform
 		var binds := {}
