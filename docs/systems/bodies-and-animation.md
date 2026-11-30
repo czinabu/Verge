@@ -11,7 +11,14 @@ date in the same PR.
   aim. Remote players work the same way from their replicated velocity.
   Past a relaxed cadence a run lengthens its stride (feet stretched about
   their average spot, legs solved to reach them) rather than only spinning
-  faster: that is the sprint. A slide (`Actor.slide_left`, `Actor.slide_low`)
+  faster. Running flat out (`ActorSkin._sprinting`: past `sprint_from`'s
+  start of the jog's pace, going ahead, no gun up) the legs play the
+  pack's own sprint ("Sprint", `HUMAN_ANIMS["sprint"]`), picked by
+  `Locomotion.choose`'s `sprint` within `sprint_cone` of straight ahead
+  and measured over the whole time its feet are down (`measure`'s
+  `ground_share`, `sprint_ground`: they touch only a moment a step); it
+  leans in already, so the stride stretch adds no lean over it. That is
+  the sprint. A slide (`Actor.slide_left`, `Actor.slide_low`)
   is simulated from `ActorCommand.slide` like a dash, so it predicts and
   replicates; the skin lays the pack's feet-first slide, mirrored to lead with the left leg ("Slide_L",
   `HUMAN_ANIMS["slide"]`) over the hips, legs and spine up to the chest
@@ -30,7 +37,14 @@ date in the same PR.
   legs take the pack's jump ("Jump", `HUMAN_ANIMS["air_legs"]`, leg
   rotations below the hips only) over the stand that plays in the air,
   eased in and out at `Locomotion.air_legs_rate`, so a running jump does
-  not snap the stride into a stand and back. A skid (`Locomotion.skid`, a
+  not snap the stride into a stand and back. Touching down, the landing
+  squat (`ActorSkin._on_landed`, deeper the harder you come down) plays
+  the pack's landing ("Jump_Land", `HUMAN_ANIMS["jump_land"]`,
+  `Locomotion._land_legs`, set through `Locomotion.landing`): its legs
+  from the touchdown on (`land_from`) over the squat's life, the hips as
+  deep as the squat puts them and the legs reaching the clip's feet, eased
+  in and out by `land_ease`; not under a glide's run-out, a slide or the
+  crouched walk. The takeoff keeps the skin's own push pose. A skid (`Locomotion.skid`, a
   flight landing's run-out) stands in for the slide while it shows
   (`slide_shown`) and braces the legs on the feet.
   The crouch key (C) slides from a sprint and otherwise toggles the crouch
@@ -48,7 +62,22 @@ date in the same PR.
   model onto bent knees from `Actor.crouch` (`Locomotion._crouch_pose`, the
   landing squat's `_sink`, heels up onto the balls of the feet, a short step,
   the chest leant in) under the stand or walk, so gun carries, ADS and
-  melee holds come down with the chest, in both views.
+  melee holds come down with the chest, in both views. A person's body
+  (one whose clips include the pack's crouch) instead lays the pack's
+  crouched walk under the hips while crouched on the ground
+  (`Locomotion.crouch_legs`, set by the skin; `_crouch_legs_clip`): a
+  clip each way ("Crouch_Fwd", "Crouch_Bwd", "Crouch_Left",
+  "Crouch_Right", `CROUCH_KEYS`) picked and timed from velocity the way a
+  run is (`_advance_crouch`, `crouch_gaits`, its own lower-body turn
+  `crouch_twist`), crossing over in `crouch_cross`, and the crouched
+  stand ("Crouch_Idle") standing still. The pack's crouch is far deeper
+  than the game's (its hips come down by half), so the hips are put
+  `crouch_drop` below the stand and the legs reach the clip's feet from
+  there (`_lift_hips`), and the bottom of the spine is turned back to the
+  stand's (`_keep_trunk`) so the upper body and whatever it holds only
+  come down with the hips; `_crouch_pose` then adds only the lean. The
+  head comes down with the eyes as before, so the baked crouched hit
+  zones still fit.
   Standing still is a relaxed stand (`idle`); a gun is held low (`idle_gun`)
   over the relaxed stand's legs and raised (`aim_gun`) only while shooting
   or aiming and briefly after.
@@ -333,7 +362,9 @@ date in the same PR.
   how far the armor stands off the chest (`_bulk`), and then a step a
   frame toward the least that clears it: the elbow's pole turned, the hand
   out, the shoulder forward round its collarbone (as anyone holding
-  something in both hands does), each eased back once not needed. Both
+  something in both hands does), each eased back once not needed. Only a
+  body posed every frame searches (`WeaponArm.fine`); one posed less often,
+  far off or out of frame, keeps what it last found and only eases. Both
   hands on a handle never move off it (the off arm could not follow),
   so a two-handed technique's keys (`ActionPose.techniques`: `cut`,
   `chop2`) keep both hands ahead of the chest themselves: a windup no
