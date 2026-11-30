@@ -459,14 +459,16 @@ const GUN_MOUNTS := {
 	"AR_3.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.55, 0.45]},
 	# A hero gun's "sight" is where the eye goes when aiming with nothing
 	# fitted, [along, up, irons]: on the pistol, where its own sights line
-	# up; on the long guns, behind and over the sight housing or scope (whose
-	# glass is not a real lens), with plain iron sights added along the top.
+	# up; on the long guns, plain iron sights added along the top (the
+	# scope's glass is not a real lens): the rear sight standing on the front
+	# of the sight housing or scope, so the housing shows under the sight
+	# line as the gun, and the front post near the muzzle.
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
-	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.36, 1.1, true],
+	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.5, 1.06, true],
 			"hold": [0.25, 0.29, 0.48, 0.5, 0.52, -0.3],
 			"carry": Vector3(0.0, 0.12, 0.06)},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.34, 1.1, true],
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.64, 1.06, true],
 			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
 			"carry": Vector3(0.0, 0.12, 0.06)},
 	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
