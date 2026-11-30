@@ -41,7 +41,11 @@ const RADIUS := 240.0
 const PLAZA_RING := 40.0
 const PODIUM_RING := 13.0
 const PODIUMS := 6
-const ARRIVAL := Vector3(0, 0, 28)
+## Where people arrive: round the spire's foot, the heart of the Concourse
+## (Caleb: "come through the middle of the world"). Each arrival drops in
+## down a beam of light (`PlazaView`, the map's "arrival" meta).
+const ARRIVAL := Vector3.ZERO
+const ARRIVAL_RING := 9.6
 const LAYOUT_SEED := 707
 ## The shops come from the economy's shop list, read at runtime so the plaza
 ## still builds in a game without one.
@@ -232,6 +236,10 @@ var _parts := {}
 ## Solid walls, counters and shelves: one body holds every shape, and the
 ## boxes are drawn as one mesh per material (`_solid`, `_flush_seams`).
 var _solid_body: StaticBody3D
+## True while a client's copy is built a little a frame under the lane.
+var _spread := false
+## Machines on show waiting to be built, while `_spread`: [id, at, yaw].
+var _vehicle_shows: Array = []
 var _solid_parts := {}
 var _flushed := false
 ## Where the street lamps and shop lights hang; `_dress` lights each.
@@ -282,22 +290,40 @@ func _ready() -> void:
 	nav_region.name = "Geometry"
 	add_child(nav_region)
 	_build_ground()
-	_build_spire()
-	_build_arrival()
-	_build_towers()
-	_build_gates()
-	_build_market_row()
-	_build_transit()
-	_build_civic_square()
-	_build_residences()
-	_build_arena_gate()
-	_build_rc_yard()
-	_build_gardens()
-	_build_boulevards()
-	_build_talkers()
-	_build_city_below()
+	# A client arriving under the lane between worlds builds the rest a
+	# little a frame (`_pause`), the lane held up until it stands
+	# (`Look.building`): built in one go it was the one long frame of the
+	# trip (Caleb's 1.6 s). The deck to stand on is there from the start.
+	_spread = Look.spread_dressing and get_parent() is Raid \
+			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
+	if _spread:
+		Look.building(self)
+		if not await _pause():
+			return
+	for step: Callable in [_build_spire, _build_arrival, _build_towers, _build_gates, _build_market_row,
+			_build_transit, _build_civic_square, _build_residences, _build_arena_gate, _build_rc_yard,
+			_build_gardens, _build_boulevards, _build_talkers]:
+		await step.call()
+		if not await _pause():
+			return
+	for show: Array in _vehicle_shows:
+		_show_vehicle(show[0], show[1], show[2])
+		# One a frame, whatever room the frame had left.
+		_seal_solids()
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	_vehicle_shows.clear()
 	_flush_seams()
-	_dress()
+	set_meta("view_far", MEGACITY.VIEW_FAR)
+	if _spread:
+		# What is built on it (the crowd, the War Room) and its decoration
+		# start on a frame of their own.
+		if not await _pause():
+			return
+		Look.built(self)
+		_spread = false
+	_dress_view()
 
 
 func _build_environment() -> void:
@@ -425,13 +451,19 @@ func _build_spire() -> void:
 		_lamps.append(at + Vector3(0, 4.3, 0))
 
 
-## South of the spire: a ring of arrival points, so a crowd does not stack
-## on one spot.
+## Round the spire's foot, between it and the podiums: a ring of arrival
+## points, so a crowd does not stack on one spot, on a lit well. The view
+## drops each newcomer in down a beam of light (the "arrival" meta).
 func _build_arrival() -> void:
-	_slab_disc(9.0, PAVING, ARRIVAL)
-	_slab_ring(9.0, 0.4, 48, CYAN, 0.06, null, ARRIVAL)
+	_slab_ring(ARRIVAL_RING + 1.4, 0.3, 64, CYAN, 0.06, null, ARRIVAL)
+	_slab_ring(ARRIVAL_RING - 1.4, 0.12, 64, CYAN.darkened(0.3), 0.06, null, ARRIVAL)
 	for i in 12:
-		_add_marker("spawn_player", ARRIVAL + _at(5.0, 360.0 * i / 12.0) + Vector3(0, 0.2, 0))
+		var bearing := 360.0 * i / 12.0
+		_add_marker("spawn_player", ARRIVAL + _at(ARRIVAL_RING, bearing) + Vector3(0, 0.2, 0))
+		# A lit pad under each point.
+		_part(self, Vector3(1.4, 0.04, 1.4), ARRIVAL + _at(ARRIVAL_RING, bearing) + Vector3(0, 0.03, 0),
+				CYAN.darkened(0.2), true, -deg_to_rad(bearing))
+	set_meta("arrival", [ARRIVAL, ARRIVAL_RING + 2.5])
 
 
 ## Slim towers round the districts. Each has a landing deck at DECK_HEIGHT
@@ -839,6 +871,8 @@ func _build_market_row() -> void:
 		# West side faces east (+X), east side faces west.
 		var yaw := PI / 2.0 if side < 0.0 else -PI / 2.0
 		_build_shop(listed[i], at, yaw)
+		if not await _pause():
+			return
 
 
 ## One shopfront: a unit with display windows either side of its door, its
@@ -1117,6 +1151,19 @@ func _display_vehicle(id: String, at: Vector3, yaw: float) -> void:
 	if not Look.enabled:
 		vehicle.free()
 		return
+	if _spread:
+		# A machine on show is over a hundred nodes: built a frame each,
+		# once the place stands (`_vehicle_shows`).
+		vehicle.free()
+		_vehicle_shows.append([id, at, yaw])
+		return
+	_show_vehicle(id, at, yaw)
+
+
+## A machine on show's look, its own greybox body painted by `Look`.
+func _show_vehicle(id: String, at: Vector3, yaw: float) -> void:
+	var vehicle: Node3D = VehicleScript.new()
+	vehicle.setup(id)
 	var visual: Node3D = vehicle.build_visual()
 	vehicle.free()
 	var display := Node3D.new()
@@ -1461,9 +1508,10 @@ func _build_gardens() -> void:
 ## eat at the standing tables beside them and walk on (`locals_layout`).
 ## No signs: a cart says what it is by what is on it.
 func _build_boulevards() -> void:
-	_build_food_court()
-	_build_fountain()
-	_build_bike_corner()
+	for part: Callable in [_build_food_court, _build_fountain, _build_bike_corner]:
+		part.call()
+		if not await _pause():
+			return
 	var green := Color(0.35, 1.0, 0.75)
 	for bearing: float in GARDENS:
 		var yaw := -deg_to_rad(bearing)
@@ -1476,6 +1524,8 @@ func _build_boulevards() -> void:
 		for ring: float in [70.0, 123.0, 137.0]:
 			var side := 1.0 if int(ring) % 2 == 0 else -1.0
 			_bench(_at(ring, bearing) + across * side * (TREE_SIDE - 0.4), yaw - PI / 2.0 * side)
+		if not await _pause():
+			return
 
 
 ## East, on the way to the civic square: two carts either side of the lane,
@@ -1768,7 +1818,7 @@ func locals_layout() -> Dictionary:
 		"street": {"from": Vector3(0, 0, ROW_FROM + 3.0), "to": Vector3(0, 0, ROW_TO - 8.0), "lane": ROW_LANE},
 		"watch": watch,
 		"gather": [_at(23.4, 350.0), _at(30.5, 230.0), _at(36.0, 120.0), _at(24.0, 90.0), _at(31.0, 268.0),
-				ARRIVAL + Vector3(3.0, 0, 10.0), CIVIC + Vector3(-6.0, 0, 6.0), CIVIC + Vector3(4.0, 0, -8.0),
+				Vector3(3.0, 0, 27.0), CIVIC + Vector3(-6.0, 0, 6.0), CIVIC + Vector3(4.0, 0, -8.0),
 				RESIDENCES + Vector3(-2.0, 0, -9.0), RESIDENCES + Vector3(12.0, 0, 8.0),
 				Vector3(14.0, 0, -GATE_LINE + 12.0), Vector3(-20.0, 0, -GATE_LINE + 15.0),
 				_at(GARDEN_RING, 45.0) + Vector3(-3.0, 0, -3.0), _at(GARDEN_RING, 315.0) + Vector3(3.0, 0, 2.0)],
@@ -1871,28 +1921,35 @@ func _build_tiles() -> void:
 	_batch_sized(parts, mat)
 
 
+## What is only seen, in the map's decoration (`Look.dressing`): the lamps
+## (`_dress`), then the megacity (`_build_city_below`), spread over frames
+## while the lane between worlds covers the view.
+func _dress_view() -> void:
+	if not Look.enabled:
+		return
+	var art := Look.dressing(self)
+	_dress(art)
+	if not await Look.breathe(art):
+		return
+	await _build_city_below(art)
+	if is_instance_valid(art):
+		Look.dressed(art)
+
+
 ## The megacity round the deck (`megacity.gd`): towers from a canyon far
 ## below up past the top of the view, skyways and air traffic. Scenery only,
 ## no collision, out of reach, from its own RNG so it never shifts the
 ## layout; the view is drawn far enough to see it (the "view_far" meta).
-func _build_city_below() -> void:
-	set_meta("view_far", MEGACITY.VIEW_FAR)
-	if not Look.enabled:
-		return
+func _build_city_below(art: Node3D) -> void:
 	var city: Node3D = MEGACITY.new(LAYOUT_SEED + 1, RADIUS)
-	add_child(city)
+	art.add_child(city)
 	var near: Array = []
 	for i in TOWER_HEIGHTS.size():
 		near.append([_at(TOWER_RING, 360.0 * (i + 0.5) / TOWER_HEIGHTS.size()), TOWER_HEIGHTS[i]])
-	city.build(near)
+	await city.build(near, art)
 
 
-func _dress() -> void:
-	if not Look.enabled:
-		return
-	var art := Node3D.new()
-	art.name = "Dressing"
-	add_child(art)
+func _dress(art: Node3D) -> void:
 	# Few real lights: the glow strips carry the look, lamps only where people
 	# stand to read something or go in somewhere.
 	var beacon := Look.lamp(Color(0.6, 0.95, 1.0), 10.0, 60.0)
@@ -1956,7 +2013,12 @@ func _solid(size: Vector3, at: Vector3, material: Material, yaw := 0.0, collide 
 			_solid_body.name = "Solid"
 			_solid_body.collision_layer = Actor.LAYER_WORLD
 			_solid_body.collision_mask = 0
-			nav_region.add_child(_solid_body)
+			# It joins the map once the build has put every shape in it
+			# (`_flush_seams`): a shape added to a body already in the world
+			# makes the body take all its shapes over again, so hundreds
+			# added one by one cost the build a long frame.
+			if _flushed:
+				nav_region.add_child(_solid_body)
 		var shape := BoxShape3D.new()
 		shape.size = size
 		var col := CollisionShape3D.new()
@@ -1992,7 +2054,29 @@ func _add_seams(centre: Vector3, size: Vector3, yaw: float, color: Color, spacin
 			list.append([Vector3(0.1, size.y, 0.1), Transform3D(turn, centre + turn * corner)])
 
 
+## Built a little a frame (`_spread`): the collision so far goes in
+## (`_seal_solids`) and the build waits for the next frame once this one's
+## slice is used (`Look.breathe`). False if the map went meanwhile. Built
+## at once, it carries straight on.
+func _pause() -> bool:
+	if not _spread:
+		return true
+	_seal_solids()
+	return await Look.breathe(self)
+
+
+## The collision built so far joins the map as one body, and the next
+## solid starts a new one: a build spread over frames adds its shapes a
+## step at a time, each body still filled before it enters the world.
+func _seal_solids() -> void:
+	if _solid_body != null and _solid_body.get_parent() == null:
+		nav_region.add_child(_solid_body)
+	_solid_body = null
+
+
 func _flush_seams() -> void:
+	if _solid_body != null and _solid_body.get_parent() == null:
+		nav_region.add_child(_solid_body)
 	for color: Color in _seams:
 		_batch_sized(_seams[color], _glow(color))
 	_seams.clear()
@@ -2018,8 +2102,9 @@ func _batch_sized(parts: Array, material: Material) -> void:
 		return
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# One box resized for every part, not a new one each time.
+	var box := BoxMesh.new()
 	for part: Array in parts:
-		var box := BoxMesh.new()
 		box.size = part[0]
 		tool.append_from(box, 0, part[1])
 	var mesh := tool.commit()
