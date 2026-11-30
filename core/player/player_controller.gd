@@ -277,6 +277,10 @@ var _eyes_skin: Node
 var eye_pullback := 0.15
 ## How far down (radians) the view tips before the pullback is gone.
 var pullback_fade_pitch := 0.45
+## How far (radians) the body leans off upright before the pullback is
+## gone: a body leaning into a hover or laid flat in flight has its back
+## where the camera would be pulled back to.
+var pullback_fade_tilt := 0.35
 ## First person: how far the eyes move ahead, level, looking straight down,
 ## as a head bowing forward does, so the chest is seen from the front and
 ## never from over the shoulders.
@@ -1694,6 +1698,12 @@ func _process(delta: float) -> void:
 		var ahead := Basis(Vector3.UP, yaw) * Vector3.FORWARD
 		var down := clampf(-sin(view_pitch), 0.0, 1.0)
 		var pull := eye_pullback * (1.0 - smoothstep(0.0, sin(pullback_fade_pitch), down))
+		# Pulled back level from a body that is not upright (leaning into a
+		# hover, laid flat in a glide or a boost) the camera went into the
+		# back: the armor's collar filled the view's foot from inside, and
+		# what stands up the back crossed it as dark bars (Caleb's playtest).
+		var upright := (skin as Node3D).global_basis.y.normalized().dot(Vector3.UP) if skin is Node3D else 1.0
+		pull *= smoothstep(cos(pullback_fade_tilt), cos(pullback_fade_tilt * 0.3), upright)
 		offset += ahead * (down * look_down_lean - pull)
 	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person else offset
 	# The easing may only trail the eyes so far: a quick move of the head (a
