@@ -506,6 +506,16 @@ func _input(event: InputEvent) -> void:
 		var moved := mouse.duplicate() as InputEventMouse
 		moved.position = at
 		moved.global_position = at
+		var motion := moved as InputEventMouseMotion
+		if motion != null:
+			# The motion in the phone's own pixels too, not the game
+			# screen's: a slider, a scroll bar or a list dragged by it moves
+			# with the cursor (Caleb: the sliders ran ahead of the mouse).
+			var scale := screen_scale(mouse.position)
+			motion.relative = motion.relative * scale
+			motion.screen_relative = motion.screen_relative * scale
+			motion.velocity = motion.velocity * scale
+			motion.screen_velocity = motion.screen_velocity * scale
 		_screen.push_input(moved, true)
 	elif event is InputEventKey:
 		_screen.push_input(event.duplicate(), true)
@@ -541,7 +551,14 @@ func _drag_preview(event: InputEvent) -> bool:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		get_viewport().set_input_as_handled()
-		_drag_slider.value += motion.relative.x * _drag_per_pixel
+		# The phone moves in the view while it previews: each motion is
+		# measured where the phone is now, so the knob stays under the
+		# cursor; off the phone, at the rate measured as the drag began.
+		var scale := screen_scale(motion.position, -1.0)
+		if scale > 0.0:
+			_drag_slider.value += motion.relative.x * scale * _drag_per_phone_pixel()
+		else:
+			_drag_slider.value += motion.relative.x * _drag_per_pixel
 		return true
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
@@ -554,6 +571,23 @@ func _drag_preview(event: InputEvent) -> bool:
 		_end_preview()
 		return true
 	return false
+
+
+## How far the dragged slider's value moves for a pixel of the phone's
+## screen: its range over its track.
+func _drag_per_phone_pixel() -> float:
+	return (_drag_slider.max_value - _drag_slider.min_value) / maxf(_drag_slider.size.x, 1.0)
+
+
+## How many of the phone's pixels a pixel of the game's screen at `mouse`
+## spans, measured across a few pixels round it; `miss` off the phone.
+func screen_scale(mouse: Vector2, miss := 1.0) -> float:
+	for reach: float in [8.0, -8.0]:
+		var a := screen_point(mouse)
+		var b := screen_point(mouse + Vector2(reach, 0.0))
+		if a.x >= 0.0 and b.x >= 0.0:
+			return absf(b.x - a.x) / absf(reach)
+	return miss
 
 
 ## A view setting's slider was grabbed: the view previews until it is let go.
@@ -1589,11 +1623,15 @@ func screen_point(mouse: Vector2) -> Vector2:
 		var at := local / scale
 		return at if Rect2(Vector2.ZERO, Vector2(screen_size)).has_point(at) else miss
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or _device == null or not _device.is_visible_in_tree():
+	if camera == null:
 		return miss
+	# The hologram first: in the Mirror's stand it stands with no phone in
+	# the hand at all.
 	if projection != null and projection.showing():
 		var on := projection.card_point(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
 		return Vector2(on.x * screen_size.x, on.y * screen_size.y) if on.x >= 0.0 else miss
+	if _device == null or not _device.is_visible_in_tree():
+		return miss
 	var target := _device
 	var to_local := target.global_transform.affine_inverse()
 	var o := to_local * camera.project_ray_origin(mouse)

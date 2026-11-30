@@ -288,7 +288,23 @@ date in the same PR.
   `dress(root)` once built, which lights every title as a heading. Plates
   have cut corners (`TerminalStyle.plate`), amber where you can act, cyan
   where something is shown; a new screen of this kind uses them, never
-  plain boxes.
+  plain boxes. A list that scrolls inside a screen that scrolls (the item lists
+  beside their card) keeps the mouse wheel to itself
+  (`TerminalStyle.hold_wheel`, also applied by `dress` to any nested
+  scroll): over it the wheel moves only the list, even at its end, so the
+  page never jumps under the cursor (Caleb: two scroll bars fought); a new
+  nested list calls it too.
+- Mouse on a screen in the world (the phone, its hologram, a station's
+  screen): a click or a drag is cast onto the screen and sent on in the
+  screen's own pixels, its motion (`relative`, `velocity`) scaled by how
+  many of them a pixel of the view spans (`Phone.screen_scale`,
+  `WorldScreen._pixel_scale`), so a slider, a scroll bar or a list moves
+  with the cursor. A view setting's slider that previews (the phone moves
+  in the view meanwhile) is moved by the phone's own code, measured where
+  the phone is at each motion (`Phone._drag_preview`), so its knob stays
+  under the cursor (Caleb: the sliders ran ahead of the mouse). Clicks
+  find the hologram before the hand, since the Mirror's stand holds no
+  phone (`Phone.screen_point`). Checked in `tests/phone_input_tests.gd`.
 - The watch and the phone split the job (Caleb's rule, revised: the watch no
   longer carries vitals, heat and ammo; see DESIGN.md section 3). Vitals,
   flight heat and ammo are always in view on the visor and the gear (health
