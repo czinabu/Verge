@@ -185,6 +185,59 @@ static func saltflat() -> PlanetType:
 		"sun_color": Color(1.0, 0.65, 0.45), "sun_energy": 1.0,
 		"ambient_color": Color(0.62, 0.5, 0.5), "ambient_energy": 1.6, "saturation": 0.75, "contrast": 1.0,
 	}
+	# The sun rocks on the horizon (the planet's libration): from the dusk
+	# above, down through last light and blue hour to a night lit by the
+	# ringed giant, and back up (Caleb's pick of the four moods).
+	t.cycle = {
+		"period": 2400.0, "hold": 0.4,
+		"phases": [
+			{"night": 0.0},
+			{
+				"night": 0.45,
+				"sky": {
+					"zenith_color": Color(0.07, 0.06, 0.2), "horizon_color": Color(1.0, 0.42, 0.22),
+					"horizon_fall": 3.2, "sun_glow": 0.8, "sun_glow_width": 7.0, "cloud_color": Color(1.0, 0.5, 0.35),
+					"cloud_shade": Color(0.25, 0.16, 0.3), "stars": 0.25, "body_daylight": 0.6,
+				},
+				"calm": {
+					"sun_color": Color(1.0, 0.45, 0.25), "sun_energy": 1.3, "sun_angles": Vector3(-3, -58, 0),
+					"ambient_color": Color(0.45, 0.36, 0.48), "ambient_energy": 0.45, "sky_fill": 0.3,
+					"fog_color": Color(0.5, 0.3, 0.32), "glow": 1.1, "contrast": 1.15,
+				},
+			},
+			{
+				"night": 0.85,
+				"sky": {
+					"zenith_color": Color(0.03, 0.04, 0.14), "horizon_color": Color(0.85, 0.3, 0.42),
+					"horizon_fall": 4.5, "sun_disc": 0.002, "sun_glow": 0.6, "sun_glow_width": 3.0,
+					"cloud_color": Color(0.55, 0.3, 0.5), "cloud_shade": Color(0.1, 0.1, 0.22),
+					"stars": 0.7, "body_daylight": 0.35,
+				},
+				"calm": {
+					"sun_color": Color(0.75, 0.4, 0.7), "sun_energy": 0.35, "sun_angles": Vector3(-6, -58, 0),
+					"ambient_color": Color(0.3, 0.34, 0.6), "ambient_energy": 0.3, "sky_fill": 0.2,
+					"fog_color": Color(0.2, 0.16, 0.3), "exposure": 1.15, "glow": 1.4, "contrast": 1.18,
+					"saturation": 1.1,
+				},
+			},
+			{
+				"night": 1.0,
+				"sky": {
+					"zenith_color": Color(0.01, 0.01, 0.04), "horizon_color": Color(0.35, 0.08, 0.12),
+					"horizon_fall": 6.0, "sun_disc": 0.002, "sun_glow": 0.25, "cloud_cover": 0.1,
+					"cloud_color": Color(0.2, 0.12, 0.2), "cloud_shade": Color(0.03, 0.03, 0.06),
+					"stars": 1.0, "body_daylight": 0.15, "body1_glow": Color(0.4, 0.5, 0.9),
+				},
+				# The light at night is the giant's, from where it hangs.
+				"calm": {
+					"sun_color": Color(0.55, 0.65, 1.0), "sun_energy": 0.15, "sun_angles": Vector3(-18, 54, 0),
+					"ambient_color": Color(0.2, 0.22, 0.4), "ambient_energy": 0.2, "sky_fill": 0.1,
+					"fog_color": Color(0.06, 0.05, 0.1), "exposure": 1.25, "glow": 1.6, "contrast": 1.2,
+					"saturation": 1.15,
+				},
+			},
+		],
+	}
 	t.terrain = {
 		"base_amp": 1.2, "base_freq": 0.004, "octaves": 3,
 		"ridge_amp": 70.0, "ridge_freq": 0.003, "ridge_cover": 0.05,

@@ -32,6 +32,19 @@ date in the same PR.
   artifact) goes through `Arena.Bank.prize`, once a week per account
   (`arena_prize_week`): `Profile.arena_prize` solo, the sure
   `StashService.arena_prize` online, which checks the week again.
+- Meridian's street race night (DESIGN.md "The race world: Meridian"):
+  the Salt Flat's light cycle (`PlanetType.cycle`) goes from its own dusk
+  through last light and blue hour to night and back, 40 minutes the
+  round trip on the wall clock. Coilrun's road lamps
+  (`Light_Street_1.glb`, `lamp_spots`) and lit signs and boards
+  (`sign_spots`, their own seeded RNG) are placed from the track alone
+  and stand solid on the server and the client alike (`_build_street`:
+  `SolidProp.place` for a lamp, `SolidProp.box` per sign post), kept out
+  of the Spillway, the Rail's coil rings, the arches, the pylons and the
+  tower, and off the road; their light and faces are dressing
+  (`_dress_street`). Sign and board words are our own, never a film's or
+  a brand's. `tests/meridian_night_tests.gd`; see each phase with
+  `visual_check.tscn -- <dir> --meridian-night-only [phase ...]`.
 - The race world (`worlds/meridian`, DESIGN.md section 9) is run by `Race`
   (`core/race/race.gd`, a `Raid` subclass from `WorldDef.new_raid`), on a
   map that offers `race_track()` (a `RaceTrack`: the centre line, gates,
