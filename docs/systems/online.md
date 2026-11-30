@@ -160,7 +160,16 @@ date in the same PR.
   with your own name and secret), and every account snapshot that comes back
   while you are not deployed becomes your profile again
   (`Main._keep_profile_in_step`, `Profile.adopt_account`). What is handed is
-  `StashRules.CARRIED`, whole, never merged. Anyone else's server keeps a
+  `StashRules.CARRIED`, whole, never merged. Your own server starts in the
+  background while you are home (`Main._warm_server`, Caleb's pick: for
+  `warm_world`, once a second checking you are in your base, not read-only,
+  with no home server of your own set), so heading out joins a server that
+  is already up (`_join_local_server`) instead of waiting `server_boot`
+  seconds for one. Before every join the client writes your profile again
+  (`_hand_over_profile`, `HOST_PROFILE`), and a server kept running reads
+  it once at your sign-in (`StashService.host_profile_file`,
+  `_adopt_host_profile`: your own name and secret only, then the file is
+  deleted), so gear changed at home since it started goes out with you. Anyone else's server keeps a
   stash of its own. The hub shows the server's account snapshot while
   in a lobby (`Hub.enter_lobby`). Stash rules live once, in `core/account/stash_rules.gd`,
   shared by `Profile` and the service.
@@ -270,10 +279,12 @@ date in the same PR.
   under the lane does the same. While spreading, the end-of-frame dressing
   of bodies, shop displays and other pieces (`Look._dress_when_ready`)
   also waits for a frame with room left in its slice (the Concourse's
-  displays, all dressed on its first frame, were 170 ms). People's body files load on a thread when
-  the game starts (`Look.warm_people`), so the first body dressed never
-  loads them in its frame (it was the longest frame of an arrival in the
-  Concourse and Frostline). A map that collects many collision shapes in
+  displays, all dressed on its first frame, were 170 ms). People's body files, and the hero
+  models (the hero guns, the Scrapper bike), load on a thread when
+  the game starts (`Look.warm_people`), so the first body, rack or showroom
+  dressed never loads them in its frame (a body was the longest frame of
+  an arrival in the Concourse and Frostline; a hero gun on a shop rack was
+  1.2 s, the Scrapper on show 1 s). A map that collects many collision shapes in
   one body adds the body once they are all in (the Concourse's
   `_solid_body`): shapes added one by one to a body already in the world
   cost the build a long frame.
@@ -285,7 +296,11 @@ date in the same PR.
   the lane is gone, and for each long frame what it went to (the scripts,
   the drawing, the main view's drawing on the processor and the graphics
   card, render pipelines compiled). `--trips N` goes home through the
-  Concourse's door and out again.
+  Concourse's door and out again. It waits `--home-wait` seconds (20) at
+  home before each trip, as a player would, so the background server is
+  up; `--cold` turns the background server off and times a trip that
+  starts the server too, and `--full-server` goes through the door with
+  the whole server rather than the plaza and one world.
   A portal's way in and out play in the world, never as a cut or a flat
   fade (Caleb: "an immersive transition in and out of a portal"): walking
   into a portal that starts a trip (a gate, the quarters door, the base's

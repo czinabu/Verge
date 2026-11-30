@@ -671,7 +671,7 @@ func _ready() -> void:
 		warm_people()
 
 
-## People's bodies loaded on a thread, ahead of anyone being dressed: the
+## People's bodies and the hero models loaded on a thread, ahead of anyone being dressed: the
 ## first person a place stands up otherwise loads each body file in the
 ## frame it is dressed in, the longest frame of an arrival in a crowded
 ## place. Kept here once loaded, so the first dressing finds them cached.
@@ -689,6 +689,15 @@ func warm_people() -> void:
 		for path in paths:
 			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 				_warming.append(path)
+	# The hero models too (the guns, the Scrapper bike): each is 300 ms to a
+	# second of painted textures, which the first rack, hand or showroom that
+	# shows one otherwise loads in its frame.
+	var heroes: Array[String] = [HERO + "Enduro.glb"]  # `VehicleModel.ENDURO`
+	for file: String in HERO_GUNS:
+		heroes.append(HERO + file)
+	for path in heroes:
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			_warming.append(path)
 	while not _warming.is_empty():
 		await get_tree().process_frame
 		for path: String in _warming.duplicate():

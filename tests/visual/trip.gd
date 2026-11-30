@@ -11,6 +11,10 @@ extends RefCounted
 ## The server started runs the plaza and one world, so a slow computer is
 ## not timed starting every world; `--full-server` goes through the door
 ## itself, with the whole server.
+## Your server starts in the background while you are home
+## (`Main._warm_server`), so the bench stands in the base `--home-wait`
+## seconds (default 20) before each trip out, as a player would; `--cold`
+## turns that off and times a trip that starts the server too.
 ## Uses accounts of its own (`user://trip_bench_accounts`) and never saves
 ## the profile (`visual_check` turns `Profile.persist` off).
 
@@ -37,6 +41,13 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.host_port = PORT
 	main.host_args = PackedStringArray(["--accounts", ACCOUNTS, "--bots", "0"])
+	var cold := "--cold" in args
+	main.warm_server = not cold
+	if not full_server:
+		main.warm_world = Worlds.raid_worlds()[0].id
+	var home_wait := 20.0
+	if args.find("--home-wait") >= 0 and args.find("--home-wait") + 1 < args.size():
+		home_wait = float(args[args.find("--home-wait") + 1])
 	vc.add_child(main)
 	var first := Stamp.new()
 	first.process_priority = -100000
@@ -61,6 +72,11 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		if main.base == null:
 			print("trip %d: not at home, so it cannot head out" % (trip + 1))
 			break
+		if not cold:
+			# Home a while first, the server starting in the background.
+			var home_from := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - home_from < int(home_wait * 1000.0):
+				await tree.process_frame
 		print("trip %d: heading out" % (trip + 1))
 		var frames: Array = []
 		var phase := "door"

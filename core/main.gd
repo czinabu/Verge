@@ -255,6 +255,18 @@ var _veil: Node3D = null
 ## The on-foot view (first or third person) last used, kept across places
 ## and lives, so a third-person trip comes out behind your body.
 var _view_mode := PlayerController.ViewMode.FIRST
+## Whether a server of your own starts in the background while you are in
+## your base (`_warm_server`), how long one takes to start, and the one
+## running: its plaza's port, the world it runs ("" every world) and when
+## it was started.
+var warm_server := true
+## The world a server started ahead runs ("" every world, what the door asks).
+var warm_world := ""
+var server_boot := 20.0
+var _server_port := -1
+var _server_for := ""
+var _server_started := 0
+var _warm_check := 0.0
 var _dress_waited := 0.0
 var _trip_work := Callable()
 ## The start screen's flare until your view stands (`_lift_opening`).
@@ -416,6 +428,10 @@ func _process(delta: float) -> void:
 		_view_mode = controller.view_mode
 	if controller != null and is_instance_valid(controller) and phone != null:
 		controller.mirror_focus = 1.0 if phone.mirror_on_face() else 0.0
+	_warm_check -= delta
+	if _warm_check <= 0.0:
+		_warm_check = 1.0
+		_warm_server()
 	if _server_pid > 0:
 		_beat_left -= delta
 		if _beat_left <= 0.0:
@@ -2461,6 +2477,10 @@ func _run_dedicated_server(args: PackedStringArray) -> void:
 		# the shared accounts are never fed from a local save.
 		if data is Dictionary and not net.stash.is_remote():
 			net.stash.host_profile = data
+	if handed != "" and not net.stash.is_remote():
+		# Handed again before every join (`_hand_over_profile`), so a server
+		# started ahead takes the profile as it is when you head out.
+		net.stash.host_profile_file = handed
 	if dev_host and not net.stash.is_remote() and not net.stash.host_profile.is_empty():  # DEV MODE
 		net.stash.dev_host = true
 		print("Server: dev mode for the host (accounts in %s)" % accounts)
@@ -2740,11 +2760,30 @@ func host_and_join(world_id := "") -> void:
 	_door_fallback = false
 	_remember_address = ""
 	_host_restarts_left = HOST_RESTARTS
+	if _server_pid > 0 and _server_for == world_id and OS.is_process_running(_server_pid):
+		# Started ahead in the background (`_warm_server`), or still up from
+		# the last trip: no waiting for it to start (Caleb's pick).
+		_join_local_server()
+		return
 	_start_local_server(world_id)
 
 
-## Starts the server for `host_and_join` (again, on a retry) and joins it.
-func _start_local_server(world_id: String) -> void:
+## Starts a server of your own in the background while you are in your base
+## (Caleb: trips out took 14 s starting it each time), so heading out only
+## joins it. Not in a visited base, a lobby, a game that heads out to a
+## remembered server, or headless (tests start their own).
+func _warm_server() -> void:
+	if not warm_server or _server_pid > 0 and OS.is_process_running(_server_pid):
+		return
+	if base == null or base.read_only or raid != null or net != null or hub.in_lobby() \
+			or Profile.home_server != "" or DisplayServer.get_name() == "headless":
+		return
+	_start_local_server(warm_world, false)
+
+
+## Starts the server for `host_and_join` (again, on a retry) and, unless
+## `join` is false (started ahead, `_warm_server`), joins it.
+func _start_local_server(world_id: String, join := true) -> void:
 	_host_world = world_id
 	_stop_local_server()
 	# A server an earlier game left running (stopped from the editor, or a
@@ -2763,23 +2802,43 @@ func _start_local_server(world_id: String) -> void:
 		args.append_array(["--world", world_id])
 	if DevMode.active():  # DEV MODE: your account gets everything on your own server
 		args.append("--dev-host")
+	_hand_over_profile()
+	args.append_array(["--host-profile", ProjectSettings.globalize_path(HOST_PROFILE)])
+	_server_pid = OS.create_process(OS.get_executable_path(), args)
+	if _server_pid <= 0:
+		if join:
+			hub.set_online_status("Could not start a server on this computer.")
+		return
+	_server_port = port
+	_server_for = world_id
+	_server_started = Time.get_ticks_msec()
+	if join:
+		_join_local_server()
+
+
+## Joins the server of your own started for this game, handing it your
+## profile as it is now.
+func _join_local_server() -> void:
+	_hand_over_profile()
+	# Still starting (up to `server_boot` seconds): the line says so.
+	var booting := Time.get_ticks_msec() - _server_started < int(server_boot * 1000.0)
+	hub.set_online_status("Starting a server..." if booting else "Heading out...")
+	_join_deadline = Time.get_ticks_msec() + int(HOST_JOIN_DEADLINE * 1000.0)
+	_begin_join("127.0.0.1", _server_port, HOST_JOIN_ATTEMPTS)
+
+
+## On your own server you are the player you are at home: it takes on your
+## profile (loadout, stash, scrip...) each time you sign in, and hands it
+## back as you play. Written fresh before every join, so a server started
+## ahead (`_warm_server`) never takes an old copy.
+func _hand_over_profile() -> void:
 	# The save this server's snapshots may go back into (see `_keep_profile_in_step`).
 	_hosted_save = Profile.save_path
-	# On your own server you are the player you are at home: it takes on your
-	# profile (loadout, stash, scrip...), and hands it back as you play.
 	Profile.get_online_secret()
 	var handoff := FileAccess.open(HOST_PROFILE, FileAccess.WRITE)
 	if handoff != null:
 		handoff.store_string(JSON.stringify(Profile.to_dict()))
 		handoff.close()
-		args.append_array(["--host-profile", ProjectSettings.globalize_path(HOST_PROFILE)])
-	_server_pid = OS.create_process(OS.get_executable_path(), args)
-	if _server_pid <= 0:
-		hub.set_online_status("Could not start a server on this computer.")
-		return
-	hub.set_online_status("Starting a server...")
-	_join_deadline = Time.get_ticks_msec() + int(HOST_JOIN_DEADLINE * 1000.0)
-	_begin_join("127.0.0.1", port, HOST_JOIN_ATTEMPTS)
 
 
 ## The ports a server of your own listens on from `port`: the plaza, every
@@ -3787,6 +3846,8 @@ func _stop_local_server() -> void:
 	if _server_pid > 0:
 		OS.kill(_server_pid)
 		_server_pid = -1
+	_server_port = -1
+	_server_for = ""
 
 
 static func _arg(args: PackedStringArray, flag: String, fallback: String) -> String:
