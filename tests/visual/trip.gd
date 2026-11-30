@@ -47,9 +47,14 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	for i in 60:
 		await tree.process_frame
 	var out := {}
+	# The drawing's own cost, on the processor and on the graphics card.
+	var view := vc.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, true)
 	for trip in trips:
 		if main.base == null:
+			print("trip %d: not at home, so it cannot head out" % (trip + 1))
 			break
+		print("trip %d: heading out" % (trip + 1))
 		var frames: Array = []
 		var phase := "door"
 		var began := Time.get_ticks_usec()
@@ -66,7 +71,7 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		var arrived_at := -1.0
 		var dressed_at := -1.0
 		var open_at := -1.0
-		while Time.get_ticks_usec() - began < 180_000_000:
+		while Time.get_ticks_usec() - began < 120_000_000:
 			await tree.process_frame
 			var now := Time.get_ticks_usec()
 			var ms := (now - last) / 1000.0
@@ -91,7 +96,9 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 			var split := "awaited and deferred work %.0f ms, nodes' process %.0f ms, physics %.0f ms, drawing %.0f ms" % [
 					(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
 					(last_stamp.phys_at - first.phys_at) / 1000.0, (Look._frame_began - last_stamp.at) / 1000.0]
-			frames.append({"split": split, "t": t_ms, "ms": ms, "phase": phase, "pipelines": compiled - pipelines})
+			frames.append({"split": split, "t": t_ms, "ms": ms, "phase": phase, "pipelines": compiled - pipelines,
+					"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
+					"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(view)})
 			pipelines = compiled
 			var now_status: String = main.hub.online_status() if main.hub != null else ""
 			if now_status != status:
@@ -118,8 +125,8 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		print("trip %d: standing %.0f ms, dressed %.0f ms, lane gone %.0f ms, worst frame %.1f ms (after the lane %.1f ms)" % [
 				trip + 1, arrived_at, dressed_at, open_at, worst, worst_after])
 		for f: Dictionary in long:
-			print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled; the frame before: %s" % [
-					f.ms, f.t, f.phase, f.pipelines, f.split])
+			print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled, drawing %.1f ms on the processor and %.1f ms on the graphics card; the frame before: %s" % [
+					f.ms, f.t, f.phase, f.pipelines, f.render_cpu, f.render_gpu, f.split])
 		out["trip_%d" % (trip + 1)] = result
 		# Written after every trip, so a run cut short still leaves its numbers.
 		var file := FileAccess.open(out_dir.path_join("trip.json"), FileAccess.WRITE)
@@ -133,11 +140,13 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		# Home again for the next trip.
 		if trip + 1 < trips:
 			# Out of the Concourse by its door home, as a player leaves.
+			print("trip %d: going home" % (trip + 1))
 			main.use_portal("leave")
-			var waited := 0
-			while (main.base == null or main.net != null) and waited < 3600:
+			var home_by := Time.get_ticks_msec() + 60_000
+			while (main.base == null or main.net != null) and Time.get_ticks_msec() < home_by:
 				await tree.process_frame
-				waited += 1
+			if main.base == null or main.net != null:
+				print("trip %d: not home after 60 s (base %s, still online %s)" % [trip + 1, main.base != null, main.net != null])
 			for i in 60:
 				await tree.process_frame
 	main.queue_free()

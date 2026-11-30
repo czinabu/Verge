@@ -265,7 +265,9 @@ date in the same PR.
   (`tests/visual/trip.gd`) times the real trip out of the base to the
   Concourse through a server of your own, every frame from the door until
   the lane is gone, and for each long frame what it went to (the scripts,
-  the drawing, render pipelines compiled).
+  the drawing, the main view's drawing on the processor and the graphics
+  card, render pipelines compiled). `--trips N` goes home through the
+  Concourse's door and out again.
   Outside a trip the lane is neither drawn nor run. One
   small line at the foot of the view says what a trip slower than
   `travel_quiet` waits for.

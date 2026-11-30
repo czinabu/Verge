@@ -9,6 +9,11 @@ date in the same PR.
   over clip speed, the clip nearest the direction of travel is picked, and the
   lower body turns the rest of the way while the spine keeps the chest on the
   aim. Remote players work the same way from their replicated velocity.
+  What a clip gives on a rig (the bones it moves, a foot's path, a gait's
+  mean leg pose) is worked out once for every body of that rig
+  (`Locomotion._clip_facts`, keyed by the clip and `rig_key`, the bone
+  names and rests); only the turn into the body's own space (its scale) is
+  each body's. Worked out per body, it was 10 ms and more a person dressed.
   Past a relaxed cadence a run lengthens its stride (feet stretched about
   their average spot, legs solved to reach them) rather than only spinning
   faster. Running flat out (`ActorSkin._sprinting`: past `sprint_from`'s
