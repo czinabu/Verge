@@ -101,7 +101,7 @@ static func _check_without_skin(t: Node) -> void:
 	blade.attack_dir = MeleeWeapon.Dir.RIGHT
 	blade._recover_total = 1.0
 	blade._cooldown = 0.9
-	t.check(is_equal_approx(ActionPose.recover_left(blade), 1.0 - smoothstep(0.0, 1.0, 0.1)),
+	t.check(is_equal_approx(ActionPose.recover_left(blade), 1.0 - smoothstep(ActionPose.ONE_HAND_RECOVER_HOLD, 1.0, 0.1)),
 			"just after a strike the arm still holds most of its follow-through")
 	blade._cooldown = 0.05
 	t.check(ActionPose.recover_left(blade) < 0.02, "and is nearly back once the blade is ready")
