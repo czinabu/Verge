@@ -285,7 +285,9 @@ const FINISHES := {
 ## through, made from its ORM by `tools/materials/make_mask.py`): there the
 ## bare metal (`CHIP_COLOR`) is laid over after the paint's tint, so a chip
 ## reads bright and grey on any paint, not as a dark speck of it.
-const CHIP_COLOR := Color(0.72, 0.73, 0.74)
+## Its alpha is how much of the metal shows through: a chip keeps a little
+## of the paint's shade, so dark paints wear without sparkling.
+const CHIP_COLOR := Color(0.5, 0.51, 0.52, 0.65)
 ## Whether finishes are laid on (the "Fine surface detail" setting, off on
 ## the Low and Lowest picks: the flat colours then cost nothing).
 static var detail := true
