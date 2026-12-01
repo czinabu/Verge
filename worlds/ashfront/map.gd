@@ -249,6 +249,7 @@ const FAR_SIGHT := 2000.0
 ## skyline on the far side of the field from anywhere in it.
 const VIEW_FAR := 1400.0
 ## The Colossus and the capital ship past the rim (view only).
+const GameSettings := preload("res://core/settings/game_settings.gd")
 const GIANTS := preload("res://worlds/ashfront/giants.gd")
 const SKYFIRE := preload("res://worlds/ashfront/skyfire.gd")
 const BATTLE := preload("res://worlds/ashfront/battle.gd")
@@ -257,11 +258,15 @@ const DOOM := preload("res://worlds/ashfront/doom.gd")
 const LOWSKY := preload("res://worlds/ashfront/lowsky.gd")
 const HORDE := preload("res://worlds/ashfront/horde.gd")
 const FLARES := preload("res://worlds/ashfront/flares.gd")
+const BARRAGE := preload("res://worlds/ashfront/barrage.gd")
 const RIM_FORT := preload("res://worlds/ashfront/rim_fort.gd")
 const KIT_DRESS := preload("res://worlds/ashfront/kit_dress.gd")
 ## The burning horizon: a ring of fire-glow this far out, behind the
 ## skyline, glowing this much when quiet and in all-out war.
 const GLOW_RING := 560.0
+## The thick air kept round the camera (`Look.weather` "flakes" and
+## "sparks"): half its width and its height (m).
+const NEAR_AIR := Vector2(14.0, 10.0)
 const GLOW_STRENGTH := Vector2(0.35, 0.75)
 ## The Ashland's land past the rim (DESIGN.md "Planet kit"): its rise and
 ## ridges near the map, kept under the skyline's floor.
@@ -346,6 +351,8 @@ var _cover_pieces: Array[StaticBody3D] = []
 var _solids: Array[Dictionary] = []
 var _weather: Node3D
 var _ash: GPUParticles3D
+## The thick air at the camera ("flakes" and "sparks", `NEAR_AIR`).
+var _near_air: Array[GPUParticles3D] = []
 var _beacon: MeshInstance3D
 var _beacon_light: OmniLight3D
 ## The war seen from far off: flashes past the rim, more as it heats up, and
@@ -413,6 +420,7 @@ func _ready() -> void:
 		add_child(doom)
 		var battle := make_battle()
 		add_child(battle)
+		add_child(make_barrage(battle))
 		add_child(make_horde())
 		add_child(make_rim_fort())
 		add_child(FLARES.new())
@@ -429,6 +437,18 @@ func make_battle() -> Node3D:
 	battle.flats = shelf_flats()
 	battle.ground_at = scenery_height
 	return battle
+
+
+## The big guns' shells landing past the rim (view only, `barrage.gd`): on
+## the battle shelves or the far land, never the field.
+func make_barrage(battle: Node3D) -> Node3D:
+	var barrage: Node3D = BARRAGE.new()
+	barrage.shelves = SHELVES
+	barrage.flats = shelf_flats()
+	barrage.ground_at = scenery_height
+	barrage.soundscape = _soundscape
+	barrage.battle = battle
+	return barrage
 
 
 ## The horde on the battle shelves (view only, `horde.gd`).
@@ -580,6 +600,12 @@ func _process(delta: float) -> void:
 	if camera != null and is_instance_valid(_ash):
 		_ash.global_position = Vector3(camera.global_position.x, camera.global_position.y + 6.0,
 				camera.global_position.z)
+	for near: GPUParticles3D in _near_air:
+		if camera != null:
+			near.global_position = camera.global_position
+		# As thick as the far war's share (the "Far battle scenery" row),
+		# and thinned inside a storm, whose own ash takes over.
+		near.amount_ratio = GameSettings.war_share() * (1.0 - Look.weather_cover * 0.7)
 	_tick_distant_war(delta)
 	# The beacon breathes, slowly, like a warning light.
 	if is_instance_valid(_beacon_light):
@@ -629,6 +655,16 @@ func _build_environment() -> void:
 		_ash = get_node_or_null("Weather") as GPUParticles3D
 		if _ash != null:
 			_ash.amount = 2600
+			_ash.name = "Ash"
+		# And thick right at your face (Caleb's pick, "Thick air around
+		# you"): big ash flakes fluttering down and sparks rising, kept in a
+		# small box round the camera so they read up close.
+		for kind: String in ["flakes", "sparks"]:
+			Look.weather(self, kind, NEAR_AIR.x, NEAR_AIR.y)
+			var near := get_node_or_null("Weather") as GPUParticles3D
+			if near != null:
+				near.name = "Near" + kind.capitalize()
+				_near_air.append(near)
 
 
 # --- Layout ---------------------------------------------------------------------

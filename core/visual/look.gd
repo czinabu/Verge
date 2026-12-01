@@ -1951,7 +1951,10 @@ func weather_kit(kind: String) -> Dictionary:
 
 
 ## Drifting particles that fill the air over the whole map: "embers", "snow"
-## or "ash". Purely visual.
+## or "ash". Or, kept close round the camera so the air at your face is
+## thick (a world moves them with the camera): "flakes", big soft ash
+## flakes fluttering down, and "sparks", bright embers rising on the heat.
+## Purely visual.
 func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> void:
 	if not enabled:
 		return
@@ -1999,6 +2002,34 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.scale_min = 0.5
 			mat.scale_max = 1.5
 			quad.size = Vector2(0.07, 0.07)
+		"flakes":
+			particles.amount = 1400
+			particles.lifetime = 7.0
+			mat.gravity = Vector3(0.5, -0.55, 0.25)
+			mat.initial_velocity_max = 0.4
+			mat.turbulence_noise_scale = 2.5
+			mat.turbulence_influence_min = 0.25
+			mat.turbulence_influence_max = 0.55
+			mat.color = Color(0.4, 0.37, 0.35, 0.6)
+			mat.scale_min = 0.5
+			mat.scale_max = 1.7
+			quad.size = Vector2(0.1, 0.1)
+		"sparks":
+			particles.amount = 260
+			particles.lifetime = 3.5
+			mat.gravity = Vector3(0.7, 0.9, 0.3)
+			mat.initial_velocity_min = 0.4
+			mat.initial_velocity_max = 1.8
+			mat.direction = Vector3(0.3, 1, 0.1)
+			mat.spread = 70.0
+			mat.turbulence_noise_scale = 2.0
+			mat.turbulence_influence_min = 0.3
+			mat.turbulence_influence_max = 0.6
+			mat.color = Color(4.0, 1.4, 0.3)
+			mat.scale_min = 0.5
+			mat.scale_max = 1.3
+			quad.size = Vector2(0.04, 0.04)
+			draw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_:
 			particles.amount = 700
 			particles.lifetime = 12.0
