@@ -1629,9 +1629,12 @@ func hold_weapon() -> void:
 		# Carried on the move, it turns the way the carry holds it.
 		if _gun_carry > 0.0:
 			turn = turn.orthonormalized().slerp(_carry_basis, _gun_carry)
-		# Lowered at the side in one hand, it turns the way that hold has it.
+		# Lowered at the side in one hand, it turns with the fist that holds
+		# it (`hold_side` turned the wrist to the hold; the flight's lead
+		# may have swung the arm on since).
 		if side_weight > 0.0:
-			turn = turn.orthonormalized().slerp(side_turn.orthonormalized(), side_weight)
+			var fist := _follow_turn(_wrist, _held_wrist(gun)) if _aim_wrist != null and _wrist >= 0 else side_turn
+			turn = turn.orthonormalized().slerp(fist, side_weight)
 		actor.hand.global_basis = turn * pose.gun_offset().basis
 	elif melee != null and shared and _ready_forearm != null:
 		actor.hand.global_basis = _blade_turn(aimed)

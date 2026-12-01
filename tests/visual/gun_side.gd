@@ -6,7 +6,6 @@ extends RefCounted
 ## (`gun_side_<gun>.png`), a row a state, from the side, behind and in first
 ## person.
 
-const MirrorScript := preload("res://core/visual/mirror.gd")
 const GUNS := ["rifle_carbine", "pistol_service"]
 ## Each state: a label, the rig (or a vehicle), how many ticks the controls
 ## run, and whether aim is held at the end.
@@ -56,8 +55,21 @@ static func _state(v: Node, sheet: Image, row: int, gun: String) -> void:
 		bot.global_position += Vector3(0, -300, 0)
 	var p := raid.player
 	p.protected_left = 0.0
-	v._armed(raid)
-	await v._settle(20)
+	# The game's own camera, for the first-person column; the test flies.
+	var controller := PlayerController.new()
+	controller.setup(p)
+	raid.add_child(controller)
+	await v._settle(30)
+	controller.set_physics_process(false)
+	controller.view_mode = PlayerController.ViewMode.FIRST
+	controller.ride_view = PlayerController.ViewMode.FIRST
+	# Drawn by hand, as the ride sheet does: the kit starts holstered.
+	for i in p.weapons.size():
+		if p.weapons[i] is Gun:
+			p.active_weapon_index = i
+			break
+	p._refresh_weapon_visuals()
+	await v._settle(40)
 	p.global_position += Vector3(0, 30.0, 0)
 	var deck: StaticBody3D = null
 	if riding or spec[2] == "boots":
@@ -95,11 +107,11 @@ static func _state(v: Node, sheet: Image, row: int, gun: String) -> void:
 	var cam := Camera3D.new()
 	cam.fov = 45.0
 	raid.add_child(cam)
-	cam.make_current()
 	var skin: Node3D = p.get_node("Skin")
 	for c in 3:
 		var mid := p.global_position + p.global_basis.y * 1.0
-		var body := skin.global_basis.orthonormalized() * Basis(Vector3.UP, PI)
+		if c < 2:
+			cam.make_current()
 		if c == 0:
 			cam.cull_mask = 0xFFFFF
 			cam.fov = 40.0
@@ -109,12 +121,12 @@ static func _state(v: Node, sheet: Image, row: int, gun: String) -> void:
 			cam.global_position = mid + (p.global_basis.z * 3.6 - p.global_basis.x * 1.6) + Vector3(0, 1.0, 0)
 			cam.look_at(mid)
 		else:
-			# First person: from the eyes along the aim, the head left out.
-			cam.cull_mask = 0xFFFFF & ~(1 << (MirrorScript.HEAD_LAYER - 1))
-			cam.fov = 75.0
-			var look := p.global_basis.orthonormalized() * Basis(Vector3.RIGHT, p.cmd.pitch)
-			var eye: Variant = skin.call("eye_point", look)
-			cam.global_transform = Transform3D(look, eye if eye != null else p.get_eye_position())
+			# First person: the game's own camera, looking a little down.
+			controller.yaw = p.cmd.yaw
+			controller.pitch = -0.35
+			p.cmd.pitch = -0.35
+			controller.camera.make_current()
+		await v.get_tree().process_frame
 		await v.get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var frame := v.get_viewport().get_texture().get_image()
@@ -127,7 +139,10 @@ static func _state(v: Node, sheet: Image, row: int, gun: String) -> void:
 		cut.convert(Image.FORMAT_RGBA8)
 		sheet.blit_rect(cut, Rect2i(Vector2i.ZERO, CELL), Vector2i(c * CELL.x, row * CELL.y))
 		if c == 0:
-			print("%s %s: side hold %.2f" % [gun, spec[0], float(skin.call("side_hold"))])
+			var held: Weapon = p.get_active_weapon()
+			print("%s %s: drawn %s, side hold %.2f" % [gun, spec[0], held != null and held.visual != null and held.visual.visible,
+					float(skin.call("side_hold")) if skin.has_method("side_hold") else -1.0])
+	cam.queue_free()
 	raid.queue_free()
 	await v._settle(2)
 

@@ -6332,9 +6332,11 @@ func _pose_glide() -> void:
 	_pose_spine()
 	_pose_air()
 	_pose_flat()
+	# Before the lead and the takeoff, which swing the gun arm too (by
+	# `lead_armed`), so it still leads a turn holding the gun.
+	_pose_side_hold()
 	_pose_lead_arms()
 	_pose_takeoff()
-	_pose_side_hold()
 	if rig_clear_on:
 		_keep_clear_of_rig()
 	if _side_w > 0.001 and arm != null:
@@ -6345,8 +6347,9 @@ func _pose_glide() -> void:
 
 ## The gun hand holds the gun lowered at its side (`side_hold`): the arm
 ## down along the body, the forearm a little forward, the gun's muzzle down
-## and ahead, gripped in the fist. Last of the poses on the arm, so it is
-## the same however the flight or the seat set the arms.
+## and ahead, gripped in the fist. After the flight's own arm poses, so it
+## is the same however the flight or the seat set the arms; the lead into a
+## turn and a takeoff still swing it a little after.
 func _pose_side_hold() -> void:
 	if _side_w <= 0.001 or arm == null or _glide_arms.size() < 2 or (_glide_arms[1] as Array).is_empty():
 		return
