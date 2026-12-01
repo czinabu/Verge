@@ -100,10 +100,14 @@ date in the same PR.
   in steps only when the blend has moved a visible step (a write redraws
   the sky's light map), handed to the `WarMood` as its calm so a storm
   still lays over it, and sets `Look.night`. Lights that come on at night
-  are in `Look.NIGHT_GROUP` (full energy in the meta `Look.NIGHT_ENERGY`)
+  are in `Look.NIGHT_GROUP` (full energy in the meta `Look.NIGHT_ENERGY`;
+  one that also shines by day, a vehicle's headlight, keeps its day energy
+  in `Look.NIGHT_DAY` and a spot's day and night reach in
+  `Look.NIGHT_RANGE`, so headlights throw further in the dark)
   and glows are `Look.night_glow`; a map lights a lamp model with
   `Look.light_lamp`, hangs lit signs with `Look.neon_sign` and wets a
-  road surface by night with `Look.wet_at_night`, and makes
+  road surface by night with `Look.wet_at_night` (drawn lighter too,
+  `Look.night_road_lift`, so the road reads in the dark), and makes
   their posts solid itself. Each night light fades out past
   `Look.night_light_reach` and casts no shadow. A map's far ring (`Planet.horizon`) is
   built from the same `PlanetTerrain` as the map's own ground (its `field`

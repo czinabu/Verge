@@ -1463,8 +1463,13 @@ a person at once from both sides (a pincer, `SquadBoard.flank`'s cap and
 `flank_side`), one more of it may hunt a person, and a fireteam that loses
 a third of itself breaks off for 12 s (`BotBrain.set_team`, `ally_down`,
 told by `Raid._tell_team`). The Tide fields a third more blades and its
-**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 150-175
-health and a quick hooked knife that dash-strikes the last metres. A
+**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 85-120
+health and a quick hooked knife that dash-strikes the last metres, with a
+longer pause between swings than a heavy's. (It had 150-175 health and
+hit harder until the hit zones were baked from each model: the runner's
+slim model is far harder to shoot, and the reference won only a quarter
+to a half of its duels. Retuned into its bands: outer 87-97%, core
+67-83% over seeds 1 and 2.) A
 warlord drops its army's doctrine. 23 of 28 rows sit in their bands; the
 four edge rows of the baseline are still on the edge, plus a core runner
 at 12 m (90%, band 65-85) and a core soldier at 12 m (87%, where a Legion
@@ -2837,6 +2842,15 @@ movement keys are for moving and dodging.
   instead, and a foe stepping into reach is met with a swing. A cut is
   answered once its stun ends: a guard raised a
   moment, a dodge back out, or a swing straight back.
+- **Melee bots read you (Caleb's ask).** A bot remembers your last few
+  swings, and the more of them were the same kind (a light, a heavy, a
+  kick), the more often it reads and parries that one: open the same way
+  every time and it gets answered, mix it up and it falls back on its own
+  skill. Blades waiting their turn on you keep a ring just outside reach,
+  fanned across your front where you can see them, never behind you.
+  With the habits in (melee bench, seed 1): the outer heavy 43/47%, the
+  core heavy 70/60%, the Tide's runners 40-67%, since the bench's
+  reference always opens with a light.
 - **Clashes.** Two strikes about to land together clash: neither cuts,
   both are knocked back and the blades meet.
 - **The kick (V).** Unblockable and breaks a held guard open, but its
@@ -3522,7 +3536,13 @@ nothing of your own and take nothing home, and nobody can hurt anybody.
 
 - **Classes.** Every track names a class, and only that class's machines
   race it. The first is Street: the Scrapper Bike and the Raider Hoverbike.
-  Rovers and mechs, and sky courses for rigs, are classes still to come.
+  The second is Circuit (Caleb's go-ahead, with every recommendation of
+  its plan): two race cars, the light open-wheel Kestrel that wins in the
+  corners and the heavy Bastion grand tourer that wins on the straights,
+  on a circuit of their own about 20 m wide, lit like Coilrun at night.
+  The cars are Meridian's only, move the one racing rating like any race,
+  and a hover-car waits until these two race well. Rovers and mechs, and
+  sky courses for rigs, are classes still to come.
 - **Stock machines, race profiles.** The machines are the track's, waiting
   in the pit bays, never the rider's own (toys stay on the watch here). Each
   vehicle item carries a race profile (`ItemDB.RACE_*`, its `race` stat)
@@ -3666,7 +3686,11 @@ haze and camera drones pacing the racers.
 rocks on Meridian's horizon, and the light turns with it, one way and back
 over 40 minutes: the orange dusk, last light (a burnt red sky, sodium
 lamps coming on), blue hour (magenta to navy, the first stars) and night
-under the ringed giant, lit by it and by the circuit. Road lamps line
+under the ringed giant, lit by it and by the circuit. Night must stay easy
+to drive (Caleb: "night time tracks need more light"): the giant lights
+the salt like a strong moon, the road is drawn lighter after dark so the
+line reads, the lamps stand 24 m apart with wide pools, and headlights
+reach further after dark. Road lamps line
 Coilrun and lit signs and long boards stand back from it (diners, garages,
 fuel, the circuit's own slogans; our own words, never a film's). The road
 turns wet as night falls, so the lamps and signs shine in it. Every player

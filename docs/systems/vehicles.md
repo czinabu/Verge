@@ -74,6 +74,22 @@ date in the same PR.
   wheels and a hover hangs nothing below its cushion
   (`tests/vehicle_bodies_tests.gd`). About 20 draws a Scrapper, 18 a
   Raider.
+- A car (`model` "car", the Circuit class's, Caleb's call: DESIGN.md
+  section 9) wears "dart" (the Kestrel: an open-wheel single-seater, every
+  wheel on its wishbones in view, a front and a rear wing, the driver's
+  head out of the tub) or "tourer" (the Bastion: a grand tourer with a
+  long bonnet, a cabin under a fastback, flared arches and a ducktail,
+  the driver on the left behind a wheel). Caleb picked both from the
+  concept sheet. A car is the rover's driving with its own tuning: four
+  wheels, the handbrake's drift, its crew kept aboard in a crash
+  (`throws_off` is bikes only), and a body that barely rolls
+  (`lean_amount` near 0). Downforce is `aero_turn`: the share of
+  `turn_rate` added as the speed rises to `boost_speed`
+  (`Vehicle.turn_rate_at`), which the AI's corner speed counts
+  (`RaceDriver.corner_speed`). Cars are tagged "track": a race track's
+  own machines, never stored (`StashRules.storable`), sold or carried on
+  the watch, and held at launch (`LaunchScope.HELD_TAGS`)
+  (`tests/race_car_tests.gd`).
 - The rover and the Raider are dressed in still detail built in code
   (`VehicleModel._rover_kit`, `_ducted_kit`): the rover a skid plate, bull
   bar, grille, hood vents, bolted flank plates, mirrors, exhaust stacks, a

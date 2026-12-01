@@ -142,7 +142,14 @@ date in the same PR.
   Every machine in a class stays within 3% of the class average round
   every track: check with
   `godot --headless --fixed-fps 60 --path . res://tests/race_bench.tscn`
-  and tune the race profiles, never the combat stats.
+  (`-- --class circuit` for one class) and tune the race profiles, never
+  the combat stats. The classes are Street (the Scrapper and the Raider)
+  and Circuit (the Kestrel and the Bastion cars, `RACE_KESTREL`,
+  `RACE_BASTION`). A class with no bays on a track is benched there from
+  a bay of the track's own (`race_bench.gd` `drive`), so the cars are
+  measured on Coilrun and Skyhook until their own circuit is built:
+  Kestrel +2.13%, Bastion −2.13% on Coilrun; +2.39% and −2.39% on
+  Skyhook.
 - The launch scope (`docs/systems/launch-scope.md`) holds back the arena
   ("arena": no arena session, no way in) and Meridian (not offered), so a
   release build has neither until it is lifted.

@@ -388,6 +388,34 @@ func _ready() -> void:
 			# arms barely scratch it; its wheels are what they can break.
 			"max_health": 900.0, "small_arms_share": 0.2, "hull_height": 1.0, "wheel_health": 150.0},
 			"Armored four-wheeler. Slow to turn and needs open ground, but it shrugs off rough terrain.")
+	# The Circuit class's cars (DESIGN.md section 9, Meridian): a race
+	# track's own machines, tagged "track", so nobody owns, stores or
+	# carries one (`StashRules.storable`); they wait in a car track's pit
+	# bays and race only cars. They take no damage (a race refuses it
+	# anyway) and keep their crew in a crash, like a rover.
+	register("car_kestrel", "Kestrel", Rarity.RARE, 0, ["vehicle", "car", "track"],
+			{"model": "car", "body": "dart", "max_speed": 32.0, "boost_speed": 39.0, "accel": 19.0,
+			"turn_rate": 2.6, "full_turn_speed": 5.0, "brake_decel": 34.0, "coast_decel": 4.0,
+			"lean_amount": -0.02, "rider_lean": -0.15, "weight": 0.7,
+			"body_size": Vector3(1.9, 0.95, 4.0), "seat_offset": Vector3(0.0, -0.5, 0.1),
+			"seat_point": Vector3(0.0, 0.32, 0.1),
+			"grip_points": [Vector3(-0.15, 0.6, -0.34), Vector3(0.15, 0.6, -0.34)] as Array[Vector3],
+			"peg_points": [Vector3(-0.12, 0.3, -0.78), Vector3(0.12, 0.3, -0.78)] as Array[Vector3],
+			"exit_offset": Vector3(1.5, 0.1, 0.1), "body_color": Color(0.9, 0.48, 0.2),
+			"contact_span": Vector2(0.8, 1.28), "race": RACE_KESTREL},
+			"Light open-wheel racer. Brakes late, turns in sharp and slides early: it wins in the corners.")
+	register("car_bastion", "Bastion", Rarity.RARE, 0, ["vehicle", "car", "track"],
+			{"model": "car", "body": "tourer", "max_speed": 33.0, "boost_speed": 41.0, "accel": 13.0,
+			"turn_rate": 1.9, "aero_turn": 0.15, "full_turn_speed": 6.0, "brake_decel": 26.0,
+			"coast_decel": 3.0, "lean_amount": -0.04, "rider_lean": 0.0, "weight": 1.4,
+			"body_size": Vector3(2.0, 1.2, 4.8), "seat_offset": Vector3(-0.36, -0.42, 0.26),
+			"seat_point": Vector3(-0.36, 0.4, 0.26),
+			"grip_points": [Vector3(-0.52, 0.7, -0.24), Vector3(-0.2, 0.7, -0.24)] as Array[Vector3],
+			"peg_points": [Vector3(-0.46, 0.32, -0.7), Vector3(-0.26, 0.32, -0.7)] as Array[Vector3],
+			"exit_offset": Vector3(-1.7, 0.1, 0.1), "body_color": Color(0.3, 0.72, 0.7),
+			"contact_span": Vector2(0.84, 1.48), "race": RACE_BASTION},
+			"Heavy grand tourer. Pulls away on the straights, holds fast bends on its downforce and shoves "
+			+ "lighter cars aside: it wins on the straights.")
 	register("mech_bulwark", "Bulwark Mech", Rarity.EPIC, 4200, ["vehicle", "walker"],
 			{"model": "mech", "max_speed": 9.0, "boost_speed": 13.0, "accel": 8.0, "turn_rate": 1.2,
 			"pivot_turn": 1.0, "full_turn_speed": 3.0, "jump_speed": 9.0, "handbrake": false, "lean_amount": -0.03,
@@ -785,6 +813,17 @@ const RACE_SCRAPPER := {
 const RACE_RAIDER := {
 	"max_speed": 28.0, "boost_speed": 35.0, "accel": 16.0, "turn_rate": 2.4,
 	"full_turn_speed": 5.0, "brake_decel": 22.0, "coast_decel": 2.5,
+}
+## The Circuit class: the Kestrel corners and brakes harder, the Bastion
+## is quicker flat out and holds fast bends on its downforce (`aero_turn`).
+## Held within 3% of each other by `tests/race_bench.gd`.
+const RACE_KESTREL := {
+	"max_speed": 32.0, "boost_speed": 39.0, "accel": 19.0, "turn_rate": 2.6,
+	"full_turn_speed": 5.0, "brake_decel": 34.0, "coast_decel": 4.0,
+}
+const RACE_BASTION := {
+	"max_speed": 33.0, "boost_speed": 41.0, "accel": 13.0, "turn_rate": 1.9, "aero_turn": 0.15,
+	"full_turn_speed": 6.0, "brake_decel": 26.0, "coast_decel": 3.0,
 }
 
 const JETPACK_MK1 := {
