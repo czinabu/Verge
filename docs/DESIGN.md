@@ -2977,15 +2977,23 @@ Every rig runs on the same 100 heat bar, cooling on the ground in about
 4 s, and keeps its dash. Mk2 and Mk3 still add about 15% to the rig's lean
 only (`ItemDB.RIG_STRENGTH`), and the tier shows most in the special.
 
-**Specials (Caleb's call: one each, themed to the rig).** Each fires from
-the rig's own key (which key is still to be picked), on a cooldown, with
-a counter, and grows by tier (Mk1 basic, Mk3 the flashy version):
+**Specials (Caleb's call: movement that fights, not weapons).** One each,
+themed to the rig, fired from the rig's own key (which key is still to be
+picked). A special moves you first: it can create a fight or get you out
+of one, and any hit it lands is a knockback or a stagger through
+`Combat.deal`, never a kill on its own. Damage stays with guns, melee, the
+ability chips and the artifacts. Each has a visible windup or a sound so
+people can react, a long cooldown, and grows by tier in cooldown and
+flourish, never in damage (Mk1 basic, Mk3 the flashy version):
 
-| Rig | Special | Mk1 | Counter |
-|---|---|---|---|
-| Jetpack | Rocket swarm: a burst of small homing rockets from the pack at what you aim at | 6 rockets, 25 s cooldown; Mk3 10 and a quicker lock | a lock warning on the target's visor; cover breaks the lock |
-| Boots | Palm blast: a short burst from the palms that knocks back whoever is in front | 8 m cone, light damage, 15 s; Mk3 wider and staggers | a visible windup; a blade parry or a dodge beats it |
-| Wings | Scout drone: a small drone flies out along the aim and marks enemies for the squad | 60 m out, marks for 8 s, 30 s; Mk3 further and longer | it can be shot down; marks show only to the owner's squad |
+| Rig | Special | Mk1 | The fight in it | Counter |
+|---|---|---|---|---|
+| Jetpack | Hard burn: a sudden rocket burst straight up or sideways along the stick | about 12 m in 0.6 s, 20 s cooldown | breaks aim and grabs height; the exhaust scorches and knocks back anyone right under you | the burn's roar and flare give it away; it spends a big slice of heat |
+| Boots | Afterburner lunge: a fast dash any way, with a dodge window | about 10 m in 0.35 s, 12 s cooldown | engage or escape up close; whoever you clip is shoved and staggered | a visible crouch before it; a parry or a dodge beats the shove |
+| Wings | Power dive: fold and drop at a spot, then swoop back up or land | dives at up to 34 m/s, 20 s cooldown | an entry from above; landing knocks down anyone close round you | the wings' shriek as they fold; you land in the middle of them |
+
+The rocket swarm, palm blast and scout drone first proposed here are kept
+as ideas for ability chips.
 
 Build order: the shared hover and cruise, then the boots (the furthest from
 their hero), then the wings, then the jetpack; each rig's special lands
