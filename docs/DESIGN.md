@@ -3074,6 +3074,44 @@ hands feel stuck. The rules, each one checked in numbers:
   0.12 s of a punch's hit point, and a full three-punch string in under a
   second.
 
+#### It must not look janky (Caleb's call)
+
+Smooth to play is half of it; the other half is that it looks like real
+fighting from every angle. The bar, each one checked by eye and by test:
+
+- **Punches come from the body.** A jab snaps out from the shoulder with
+  the chest barely turning; a cross drives off the rear foot, the heel
+  turning and the hips and chest rotating through; a hook swings with the
+  body turning behind it; an uppercut dips the knees and rises. The arms
+  never move alone like a puppet's.
+- **Nothing snaps.** No pose jumps from one frame to the next: every key
+  eases in and out, a string flows from where the last punch ended, and a
+  guard raised mid-punch blends up from where the fist is.
+- **No sliding or clipping.** The feet plant and step with the punches
+  (`ActionPose.footwork`), never skating, and the arms keep clear of worn
+  armor (`WeaponArm._keep_clear`) so no fist passes through a chest plate
+  or a helmet. `--swing-clip-only` runs over every punch in every frame.
+- **The hands are fists.** Closed tight through every punch and guard,
+  knuckles leading (the fists' striking face, as a blade's edge leads),
+  and the wrist straight at the hit.
+- **The struck body answers the blow.** A jab to the head snaps the head
+  back, a body shot folds the trunk, a hook turns the head away, a heavy
+  staggers the feet, so the target sells every hit (on the one body, in
+  every view).
+- **First person shows real fists.** From the eyes you see your own
+  forearms and fists come up into the guard at the bottom of the view and
+  drive out into the middle on each punch, the same pose third person
+  shows from behind. The guard frames the view without covering the
+  middle of it.
+- **Close fights stay smooth at any distance.** A body in a fist fight
+  near you is posed every frame; a far one may step its pose, but never
+  skips the hit or the reaction, so a punch seen from across the street
+  still reads.
+- **Reviewed before it is called done.** Each pass ships with filmed
+  clips for Caleb (a string, a block, a parry and riposte, a throw into a
+  wall, from the side, behind and the eyes; `visual_check.tscn` frames
+  and turntable gifs) and is not merged until he has seen them.
+
 #### Sifu as the reference (Caleb's pick)
 
 Sifu is the hand-to-hand fighting to aim for (Caleb's call): quick,
