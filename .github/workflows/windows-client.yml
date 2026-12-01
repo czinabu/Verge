@@ -87,8 +87,12 @@ jobs:
         # Builds of main also carry the bug report webhook
         # (BugReport.WEBHOOK_SETTING) from the repository secret; a pull
         # request's build keeps its reports on the tester's computer.
+        # They also carry the crash reporting address (CrashReport.DSN_SETTING)
+        # from the repository secret SENTRY_DSN; a build without it reports
+        # nothing.
         env:
           REPORT_WEBHOOK: ${{ github.event_name == 'push' && secrets.BUG_REPORT_WEBHOOK || '' }}
+          SENTRY_DSN: ${{ github.event_name == 'push' && secrets.SENTRY_DSN || '' }}
         run: |
           printf '\n[ares]\n\nbuild/number=%s\nbuild/commit="%s"\n' \
             "$GITHUB_RUN_NUMBER" "$(git rev-parse --short HEAD)" >> project.godot
@@ -96,6 +100,11 @@ jobs:
             https://discord.com/api/webhooks/*) printf 'report/webhook="%s"\n' "$REPORT_WEBHOOK" >> project.godot ;;
             "") echo "No bug report webhook for this build" ;;
             *) echo "::warning::BUG_REPORT_WEBHOOK is not a Discord webhook URL; reports stay on the tester's computer" ;;
+          esac
+          case "$SENTRY_DSN" in
+            https://*@*/*) printf 'report/sentry_dsn="%s"\n' "$SENTRY_DSN" >> project.godot ;;
+            "") echo "No crash reporting address for this build" ;;
+            *) echo "::warning::SENTRY_DSN does not look like a Sentry DSN (https://<key>@<host>/<project>); crash reports are off" ;;
           esac
       - name: Export
         run: |

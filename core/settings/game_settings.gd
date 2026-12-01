@@ -192,6 +192,10 @@ const SCHEMA := [
 			"range": Vector2(0.0, 1.0), "step": 0.05, "format": "percent"},
 	{"key": "music_volume", "tab": "system", "kind": "slider", "label": "Music", "default": 0.8,
 			"range": Vector2(0.0, 1.0), "step": 0.05, "format": "percent"},
+	# Read by `CrashReport` (core/report/crash_report.gd) from the saved file
+	# before each report, so turning it off holds from the next report on.
+	{"key": "crash_reports", "tab": "system", "kind": "toggle",
+			"label": "Send crash reports to the developers (nothing personal)", "default": true},
 	# Kept but not on a Settings tab ("tab" ""): the watch's mission log.
 	{"key": "untracked", "tab": "", "kind": "list", "default": []},
 	{"key": "main_mission", "tab": "", "kind": "text", "default": ""},
@@ -255,6 +259,11 @@ static var master_volume: float:
 static var music_volume: float:
 	get: return _values["music_volume"]
 	set(v): _values["music_volume"] = v
+## Whether errors and crashes are reported (`CrashReport`), on unless the
+## player turns it off.
+static var crash_reports: bool:
+	get: return _values.get("crash_reports", true)
+	set(v): _values["crash_reports"] = v
 static var fullscreen: bool:
 	get: return _values["fullscreen"]
 	set(v): _values["fullscreen"] = v
