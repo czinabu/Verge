@@ -3024,6 +3024,41 @@ Shadow Step and Counter Stance, weighted in the balance like them.
   grab is only ever the throw. Whether a downed person can be finished
   sooner is an open decision below.
 
+#### Sifu as the reference (Caleb's pick)
+
+Sifu is the hand-to-hand fighting to aim for (Caleb's call): quick,
+readable blows, a guard that breaks under pressure, and the room itself
+used as a weapon. Three ideas come from it and two from games beside it.
+
+- **Throws use the world (Sifu).** The throw goes where you look, and what
+  it lands on changes it. Into a wall or a solid prop (`SolidProp`), the
+  foe slams against it, stays pinned a moment and staggers longer, open
+  to a follow-up. Over a ledge, a roof edge or a rail, they go over, and
+  the fall is theirs to survive (fall damage, or a rig to catch them).
+  Into another foe, both go down. Into open ground it is the plain
+  knockdown. Only geometry the server already knows decides it, so it
+  predicts the same everywhere.
+- **A broken guard is shown on the body (Sifu's structure).** Our stamina
+  is the structure: blocked blows, parries taken and kicks wear it down,
+  and a fighter whose stamina breaks under a blow is guard broken
+  (`guard_break_stagger`). Instead of a bar, the body shows it: the guard
+  sags and the chest heaves as stamina runs low, and a broken guard
+  stumbles open. A grab on a guard-broken foe is a takedown on an
+  ordinary enemy bot and a longer throw on anyone else.
+- **The sweep (Sifu).** The kick from a crouch is a low sweep: a slower,
+  readable windup, a short reach, and a knockdown on a hit. A guard does
+  not stop it, a jump or a dodge does, and a swing still beats it.
+- **The disarm (Mirror's Edge, Dishonored).** A grab on an army gunner
+  in front of you, or a parry of an army blade, knocks the weapon out of
+  its hands: it stands empty handed for a few seconds, fights with fists
+  if pressed, and goes to pick its weapon back up. Enemy bots only, as an
+  open decision below; a person never loses a weapon to it.
+- **The flying kick (Dying Light).** The kick started in a boots dash or
+  an air dash is a flying kick: about 3 m of reach, a knockdown in place of
+  the guard break, more stamina, and a whiff leaves you landing in a
+  slide. It works with any weapon in hand, so it is the boots' answer up
+  close whatever you carry.
+
 #### Flight rigs, armor and load
 
 - **Jetpack.** Punches work while hovering. The air heavy is the flying
@@ -3031,7 +3066,7 @@ Shadow Step and Counter Stance, weighted in the balance like them.
   below, weaker than a blade's.
 - **Thruster boots.** The duelist's rig is the brawler's pick: a heavy
   started in a boots dash is a dash-strike at about 6 m (a blade's is 9),
-  and the boots' kick shoves half again as far.
+  and a kick in a boots dash is the flying kick (above).
 - **Wings.** Gliding holds the arms in the wings, so no punches or grabs
   while gliding, the same as long guns (`Actor.wings_block`). On the ground
   fists work as normal.
@@ -3085,8 +3120,12 @@ Shadow Step and Counter Stance, weighted in the balance like them.
   the scrap blade's score, below every melee item), the duel bench with
   `--melee fists`, `view_match_tests.gd` for the "box" technique, and the
   screen sweep for errors.
+- Throws read the ground and props where the foe will land (a short cast
+  along the throw), on the authority only, sent as the knockdown already
+  is; the disarm reuses the summon's weapon put-away on the bot.
 - Order: fists and their technique first (the fallback), then the kick
-  with any weapon, then the grab and takedown, then the rig and frame
+  with any weapon and the sweep, then the grab, throws into the world and
+  the takedown, then the disarm, the flying kick and the rig and frame
   touches.
 
 #### Open decisions (Caleb)
@@ -3102,6 +3141,9 @@ Shadow Step and Counter Stance, weighted in the balance like them.
    blades and boots.
 5. Mastery: fists are not gear, so proposed no mastery for them (it pays
    for using gear).
+6. The disarm on people: enemy bots only (proposed), or may a timed grab
+   knock a player's weapon to the ground too (it would be lootable, a big
+   swing in a full-loot game)?
 
 ### Gadgets
 
@@ -4483,7 +4525,8 @@ Caleb's calls, still open:
 - Should the armies' bots fly? (Rival raiders do, section 2.)
 - Which gadgets to build first from the list in section 4.
 - Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
-  takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
+  takedowns on people, fist weapons, a bare knuckle arena rule, mastery,
+  and whether the disarm works on people.
 - Progression numbers (section 10), all TBD:
   - What a weapon gains per Mk, and how small the gap must stay. Rigs gain
     height and range, never speed; should weapons gain any damage at all, or
