@@ -6,7 +6,8 @@ extends SceneTree
 ##
 ## It stands in for the editor's debugger: it listens on a local port,
 ## starts a second Godot running `tests/frame_bench.tscn` with
-## `--remote-debug` pointed at it (its output shows as usual), and
+## `--remote-debug` pointed at it (its output shows as usual; on Windows,
+## where it reaches only the debugger, it is printed with "game> "), and
 ## switches the profiler on only while the bench measures (the bench sends
 ## `ares_bench:measure` and `ares_bench:done`). It then writes a report of
 ## every script function by its own time and by its time with what it
@@ -133,6 +134,12 @@ func _handle(message: Array) -> void:
 		_thread = message[1]
 	var data: Array = message[message.size() - 1] if message[message.size() - 1] is Array else []
 	match name:
+		"output":
+			# On Windows the game's own prints reach only the debugger, so
+			# they are passed through here (elsewhere they show already).
+			if OS.get_name() == "Windows" and data.size() > 0:
+				for line: String in data[0]:
+					print("game> " + line.strip_edges(false, true))
 		"debug_enter":
 			# A script error stopped the game in the debugger: carry on, as
 			# a game without the debugger would.

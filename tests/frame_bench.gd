@@ -739,6 +739,10 @@ func _report_server() -> void:
 
 
 func _finish(code: int) -> void:
+	# Under `tools/profile/profile.gd` the output goes through the debugger,
+	# which flushes once a frame: a few frames more so the result gets out.
+	if EngineDebugger.is_active():
+		await _frames(10)
 	# The game leaves the server before the server stops: sending a goodbye
 	# to a port nobody listens on any more is an error.
 	if _main != null and is_instance_valid(_main) and _main.net != null and is_instance_valid(_main.net):
