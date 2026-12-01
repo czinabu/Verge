@@ -807,6 +807,10 @@ var _ads_raise := 0.0
 ## stride is (`stride_phase`, 0..1 through the gait clip) and how hard the
 ## body is moving (`stride_amount`, 0 standing to 1 at a sprint).
 var carry_wanted := false
+## How far the gun is held lowered at the side in the gun hand alone (0..1),
+## flying or riding out of a fight: set by the skin each frame
+## (`ActorSkin.side_hold`); the off hand lets go of it.
+var side := 0.0
 var sprint_wanted := 0.0
 var stride_phase := 0.0
 var stride_amount := 0.0
