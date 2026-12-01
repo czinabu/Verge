@@ -173,6 +173,25 @@ var air_rise_speed := 4.0
 ## sides, a little off the body (Caleb's call: never reaching out ahead).
 var boost_arm := Vector3(0.3, -1.0, 0.08)
 var hover_arm := Vector3(0.42, -1.0, 0.2)
+## Flying with a gun drawn but not in use (Caleb's call: no shooting or
+## aiming, no reload), the gun is held lowered at the side in the gun hand,
+## the off arm free for the flight pose; shooting or aiming raises it.
+## Riding it is the same, lowered beside the seat. The upper arm and the
+## forearm point along these (body frame, x out to the gun side, y up, z
+## back) and the gun turns this way from straight ahead (pitch up, yaw
+## toward the off side, roll toward the off side, radians), its grip in the
+## fist (`WeaponArm.hold_side`). In flat flight the body frame lies with
+## the body, so the gun runs back along the side toward the feet.
+var side_upper := Vector3(0.2, -1.0, 0.05)
+var side_fore := Vector3(0.12, -0.75, -0.6)
+var side_turn := Vector3(-1.05, -0.12, 0.0)
+var ride_side_upper := Vector3(0.35, -1.0, 0.1)
+var ride_side_fore := Vector3(0.3, -0.85, -0.35)
+var ride_side_turn := Vector3(-1.2, -0.3, 0.0)
+## How fast a rider's gun goes down to the side out of a fight, and comes
+## back up for one (per second).
+var side_in_rate := 3.5
+var side_out_rate := 9.0
 ## How fast the body follows a change of attitude, and the most it banks into
 ## a turn, in radians. The bank is the real one for the turn: tan = v * w / g.
 var attitude_follow := 8.0
@@ -684,6 +703,11 @@ var _air := 0.0
 ## how far the arms have come off the sides to hold it (0 sides, 1 holding).
 var _flight_draw_left := 0.0
 var _flight_hold := 0.0
+## Riding: how far the gun is down at the side (0 up toward the aim, 1
+## lowered); and how far the gun hand holds it lowered at the side this
+## frame, flying or riding (`side_hold`).
+var _ride_side := 0.0
+var _side_w := 0.0
 var _air_fall := 0.0
 var _air_hang := 0.0
 ## Boots (see `boot_drag`): the velocity lagging behind the real one (world
@@ -1207,8 +1231,12 @@ func _update(delta: float) -> void:
 		_flash_left -= delta
 		if _flash_left <= 0.0:
 			_set_flash(0.0)
-	_flight_draw_left = aim_hold if actor.cmd.primary or actor.cmd.secondary else maxf(_flight_draw_left - delta, 0.0)
+	# A reload needs both hands on the gun, as shooting and aiming do.
+	var reloading := actor.get_active_weapon() is Gun and (actor.get_active_weapon() as Gun).is_reloading()
+	_flight_draw_left = aim_hold if actor.cmd.primary or actor.cmd.secondary or reloading \
+			else maxf(_flight_draw_left - delta, 0.0)
 	_flight_hold = move_toward(_flight_hold, 1.0 if _flight_draw_left > 0.0 else 0.0, glide_blend * delta)
+	_update_side_hold(delta)
 	_update_boot_thrust(delta)
 	_update_sway(delta)
 	_update_rig(delta)
@@ -1408,15 +1436,41 @@ func _update_carry(weapon: Weapon, gait: Dictionary, airborne: bool) -> void:
 		pose.stride_amount = 0.0
 
 
-## True while the body lies flat in flight (gliding or boosting) and is not
-## shooting or aiming: the weapon in hand is shown worn. View only; first
-## person puts it away too, since both views show the same body.
-func flies_stowed() -> bool:
-	if actor.is_dead or actor.vehicle != null:
-		return false
-	if not (actor.flight.is_gliding or actor.flight.is_boosting):
-		return false
-	return _flight_draw_left <= 0.0
+## How far the gun hand holds the gun lowered at its side this frame (0..1):
+## flying with the flight pose on the arms, or riding, with a gun drawn and
+## no shooting, aiming or reloading (`side_upper`). View only, from the
+## command and the gun, so a remote body holds it the same; both views
+## show this one body.
+func side_hold() -> float:
+	return _side_w
+
+
+func _update_side_hold(delta: float) -> void:
+	var gun := actor.get_active_weapon() as Gun
+	var drawn := gun != null and gun.visual != null and not actor.is_dead and not phone_up() \
+			and not toy_up() and not healing()
+	# A gunner's seat's gun is the seat's, worked from the seat.
+	var riding := drawn and actor.vehicle != null and not ItemDB.has_tag(gun.item_id, "mounted")
+	var lowered := riding and not in_fight(gun) and not actor.cmd.primary and not actor.cmd.secondary
+	_ride_side = move_toward(_ride_side, 1.0 if lowered else 0.0, (side_in_rate if lowered else side_out_rate) * delta)
+	if not riding:
+		_ride_side = 0.0
+	var w := 0.0
+	if riding and locomotion != null:
+		w = smoothstep(0.0, 1.0, _ride_side) * smoothstep(0.0, 1.0, locomotion.ride_weight)
+	elif drawn and actor.vehicle == null:
+		w = _flight_arm_share() * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
+	_side_w = w
+	ActionPose.of(actor).side = w
+
+
+## How much the flight poses hold the arms (0..1): hanging on the jets, the
+## boots' forward flight, or lying flat in a glide or a boost.
+func _flight_arm_share() -> float:
+	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
+	var air := smoothstep(0.0, 1.0, _air) * (1.0 - smoothstep(0.0, 1.0, _limb_glide())) \
+			* maxf(hero, smoothstep(0.0, 1.0, _air_hang))
+	return maxf(air, smoothstep(0.0, 1.0, _limb_glide()))
 
 
 ## First person looks out from inside the head, so the head and whatever
@@ -1857,9 +1911,7 @@ func _update_stowed() -> void:
 ## its place: the one in hand on the hand, the rest where they are worn.
 func _update_switch(delta: float) -> void:
 	var active := actor.get_active_weapon()
-	# Flying flat with the arms at the sides, the weapon is worn, not left
-	# hanging in the air where the hands were. Shooting or aiming draws it.
-	if flies_stowed() or phone_up() or toy_up() or healing():
+	if phone_up() or toy_up() or healing():
 		active = null
 	# A freed weapon compares equal to null, so `_in_hand != null` cannot
 	# guard this: a heavy banked from the saddle was freed in the hand and the
@@ -6282,8 +6334,34 @@ func _pose_glide() -> void:
 	_pose_flat()
 	_pose_lead_arms()
 	_pose_takeoff()
+	_pose_side_hold()
 	if rig_clear_on:
 		_keep_clear_of_rig()
+	if _side_w > 0.001 and arm != null:
+		# The arm has gone where the flight or the seat put it: the gun
+		# goes with the hand, never left where the arm's own hold was.
+		arm.hold_weapon()
+
+
+## The gun hand holds the gun lowered at its side (`side_hold`): the arm
+## down along the body, the forearm a little forward, the gun's muzzle down
+## and ahead, gripped in the fist. Last of the poses on the arm, so it is
+## the same however the flight or the seat set the arms.
+func _pose_side_hold() -> void:
+	if _side_w <= 0.001 or arm == null or _glide_arms.size() < 2 or (_glide_arms[1] as Array).is_empty():
+		return
+	var limb: Array = _glide_arms[1]
+	var side: float = limb[3]
+	var riding := actor.vehicle != null
+	var upper := ride_side_upper if riding else side_upper
+	var fore := ride_side_fore if riding else side_fore
+	var to_skeleton := _skeleton.basis.orthonormalized().inverse() * _model_basis_inverse() * Basis(Vector3.UP, PI)
+	_aim_bone(limb[0], limb[1], to_skeleton * Vector3(upper.x * side, upper.y, upper.z), _side_w)
+	_aim_bone(limb[1], limb[2], to_skeleton * Vector3(fore.x * side, fore.y, fore.z), _side_w)
+	var turn := ride_side_turn if riding else side_turn
+	# The body's frame in the world: the skin faces half round from it.
+	var body := global_basis.orthonormalized() * Basis(Vector3.UP, PI)
+	arm.hold_side(body * ActionPose.turn_basis(turn), _side_w)
 
 
 ## The flat flying pose of `_pose_glide`, while the glide or a boost has it.
