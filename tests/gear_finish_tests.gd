@@ -1,0 +1,59 @@
+extends RefCounted
+## Checks for gear finishes (`GearShapes.FINISHES`): the Material Maker
+## textures laid over armor, helmets and packs, the flat colours they fall
+## back to, and the "Fine surface detail" setting that switches them.
+
+const GameSettings := preload("res://core/settings/game_settings.gd")
+const G := preload("res://core/visual/gear_shapes.gd")
+const ArmorModel := preload("res://core/visual/armor_model.gd")
+
+
+static func run(t: Node) -> void:
+	for finish: String in G.FINISHES:
+		for map: String in ["Color", "NormalGL", "ORM"]:
+			t.check(ResourceLoader.exists(G.FINISH_DIR + finish + "/" + map + ".png"),
+					"the %s finish has its %s map" % [finish, map])
+
+	var col := GameSettings.GRAPHICS_KEYS.find("surface_detail") + 1
+	t.check(col > 0 and bool(GameSettings.GRAPHICS[GameSettings.GRAPHICS_HIGH][col])
+			and bool(GameSettings.GRAPHICS[GameSettings.GRAPHICS_MEDIUM][col]),
+			"High and Medium lay the finishes on")
+	t.check(not bool(GameSettings.GRAPHICS[GameSettings.GRAPHICS_LOW][col])
+			and not bool(GameSettings.GRAPHICS[GameSettings.GRAPHICS_LOWEST][col]),
+			"Low and Lowest keep gear in flat colours, which cost nothing")
+
+	var was_drawn := G.drawn
+	var was_detail := G.detail
+	G.drawn = true
+	G.set_detail(true)
+	var paint := Color(0.3, 0.36, 0.24)
+	var plate := G.mat(paint, 0.62, 0.15, "plate")
+	var flat := G.mat(paint, 0.62, 0.15)
+	t.check(flat != plate and flat.albedo_texture == null, "a finish is its own material, apart from the flat one")
+	t.check(plate.albedo_texture != null and plate.normal_texture != null and plate.uv1_triplanar,
+			"a plate is textured, projected in its own space so it needs no UVs")
+	var def: Dictionary = G.FINISHES["plate"]
+	var shown := Color(plate.albedo_color.r * float(def["albedo"]), plate.albedo_color.g * float(def["albedo"]),
+			plate.albedo_color.b * float(def["albedo"]))
+	t.check(absf(shown.r - paint.r) < 0.02 and absf(shown.g - paint.g) < 0.02 and absf(shown.b - paint.b) < 0.02,
+			"on average a finished plate keeps its paint's colour")
+	var kit := ArmorModel.Kit.new({"plate": paint, "plate2": paint.darkened(0.3), "fabric": paint,
+			"strap": paint.darkened(0.5), "metal": Color(0.5, 0.5, 0.5), "accent": Color(1.0, 0.5, 0.2)})
+	t.check(kit.plate.albedo_texture != null and kit.fabric.albedo_texture != null
+			and kit.strap.albedo_texture != null and kit.rubber.albedo_texture != null
+			and kit.glow.albedo_texture == null,
+			"an armor frame's plates, fabric, straps and rubber wear finishes, its glow does not")
+
+	G.set_detail(false)
+	t.check(plate.albedo_texture == null and not plate.uv1_triplanar and plate.albedo_color == paint
+			and is_equal_approx(plate.roughness, 0.62),
+			"switching surface detail off turns materials already built back to their flat colour")
+	G.set_detail(true)
+	t.check(plate.albedo_texture != null, "and back on again")
+
+	G.drawn = false
+	G.set_detail(false)
+	G.set_detail(true)
+	t.check(plate.albedo_texture == null, "a headless server loads no finish textures")
+	G.drawn = was_drawn
+	G.set_detail(was_detail)

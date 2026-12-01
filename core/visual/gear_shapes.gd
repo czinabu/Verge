@@ -243,8 +243,10 @@ static func const_of(v: float) -> Callable:
 ## ---------------------------------------------------------------- materials
 
 ## A matte or metal finish, shared by everything asking for the same one.
-static func mat(color: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
-	var key := "m%s/%.2f/%.2f" % [color.to_html(), rough, metal]
+## `finish` (a key of `FINISHES`, or "" for none) lays that surface's
+## texture over the colour (`dress_finish`).
+static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> StandardMaterial3D:
+	var key := "m%s/%.2f/%.2f/%s" % [color.to_html(), rough, metal, finish]
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
@@ -252,8 +254,95 @@ static func mat(color: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
 	m.roughness = rough
 	m.metallic = metal
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if finish != "":
+		m.set_meta("finish", [finish, color, rough, metal])
+		dress_finish(m)
 	_mats[key] = m
 	return m
+
+
+## ---------------------------------------------------------------- finishes
+
+## Surface textures for worn gear, made in Material Maker from the graphs in
+## `tools/materials/` (see its README): painted plate with chips and
+## scratches, woven nylon, webbing and rubber. Each is a neutral grey the
+## finish's colour (a frame's paint) tints, projected three ways in the
+## piece's own space (`uv1_triplanar`), so the built pieces need no UVs and
+## a texture rides with the bone a piece hangs on. Folder under
+## `FINISH_DIR`, metres one texture covers, and the texture's mean albedo,
+## roughness (ORM green) and metalness (ORM blue): the colour, roughness and
+## metal asked for are divided by those, so a finish keeps the look its
+## flat colour had on average and only adds detail.
+const FINISH_DIR := "res://assets/textures/gear/"
+const FINISHES := {
+	"plate": {"tile": 0.45, "albedo": 0.5, "rough": 0.55, "metal": 0.15},
+	"fabric": {"tile": 0.12, "albedo": 0.5, "rough": 0.9, "metal": 0.0},
+	"webbing": {"tile": 0.1, "albedo": 0.5, "rough": 0.85, "metal": 0.0},
+	"rubber": {"tile": 0.25, "albedo": 0.5, "rough": 0.9, "metal": 0.0},
+}
+## Whether finishes are laid on (the "Fine surface detail" setting, off on
+## the Low and Lowest picks: the flat colours then cost nothing).
+static var detail := true
+## False on a headless server, which draws nothing (a test may set it).
+static var drawn := DisplayServer.get_name() != "headless"
+static var _finish_tex := {}
+
+
+## Lays the finish recorded on `m` on it, or takes it off without `detail`
+## or on a headless server (which draws nothing).
+static func dress_finish(m: StandardMaterial3D) -> void:
+	var meta: Array = m.get_meta("finish")
+	var def: Dictionary = FINISHES[meta[0]]
+	var color: Color = meta[1]
+	var on := detail and drawn and _finish_ready(meta[0])
+	m.albedo_texture = _finish_tex[meta[0] + "/Color"] if on else null
+	m.normal_enabled = on
+	m.normal_texture = _finish_tex[meta[0] + "/NormalGL"] if on else null
+	m.roughness_texture = _finish_tex[meta[0] + "/ORM"] if on else null
+	m.metallic_texture = m.roughness_texture
+	m.ao_enabled = on
+	m.ao_texture = m.roughness_texture
+	m.uv1_triplanar = on
+	m.uv1_triplanar_sharpness = 4.0
+	var scale := 1.0 / float(def["tile"])
+	m.uv1_scale = Vector3(scale, scale, scale) if on else Vector3.ONE
+	if on:
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		var lift := 1.0 / maxf(float(def["albedo"]), 0.05)
+		m.albedo_color = Color(minf(color.r * lift, 1.0), minf(color.g * lift, 1.0), minf(color.b * lift, 1.0), color.a)
+		m.roughness = clampf(float(meta[2]) / maxf(float(def["rough"]), 0.05), 0.0, 1.0)
+		var mean_metal := float(def["metal"])
+		m.metallic = clampf(float(meta[3]) / mean_metal, 0.0, 1.0) if mean_metal > 0.01 else 0.0
+	else:
+		m.albedo_color = color
+		m.roughness = meta[2]
+		m.metallic = meta[3]
+
+
+## Turns finishes on or off on every material built so far, so the bodies
+## already dressed change at once (`GameSettings.apply_graphics`).
+static func set_detail(on: bool) -> void:
+	if on == detail:
+		return
+	detail = on
+	for m: Variant in _mats.values():
+		if m is StandardMaterial3D and (m as StandardMaterial3D).has_meta("finish"):
+			dress_finish(m)
+
+
+static func _finish_ready(finish: String) -> bool:
+	if _finish_tex.has(finish + "/Color"):
+		return true
+	var dir := FINISH_DIR + finish + "/"
+	for map: String in ["Color", "NormalGL", "ORM"]:
+		if not ResourceLoader.exists(dir + map + ".png"):
+			return false
+	# Loaded at runtime, not preloaded: a fresh checkout has not imported them.
+	for map: String in ["Color", "NormalGL", "ORM"]:
+		_finish_tex[finish + "/" + map] = load(dir + map + ".png")
+	return true
 
 
 ## A lit part: an accent, a seam, a gauge.
