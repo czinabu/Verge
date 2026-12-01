@@ -203,7 +203,8 @@ date in the same PR.
   reaching ahead (Caleb's call). A gun drawn but not in use (no shooting,
   aiming or reload, nor `aim_hold` after) is held lowered at the side in
   the gun hand alone, whatever the flight pose: hanging on the jets, the
-  boots' flight, a glide or a boost (Caleb's call; it is never put away
+  boots' flight or skate (the off arm out for balance, `skate_off_arm`), a
+  glide or a boost (Caleb's call; it is never put away
   in flight). The upper arm and forearm point along `side_upper` and
   `side_fore` in the body's frame, so lying flat it runs back along the
   side, the gun is turned to `side_turn` (muzzle down and ahead) with its
