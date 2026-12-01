@@ -20,3 +20,9 @@ VERGE - playtest build for Linux
 
 Report bugs with: what you did, what happened, what you expected, where, and
 the build number (the start screen's corner).
+
+If the game crashes or hits an error, it sends the developers a short crash
+report on its own (the error, the build, your system and graphics card, and
+the end of the game's log). Nothing personal goes with it: no name, account,
+address or computer name, and folder paths are blanked. To turn it off: phone
+(P) > Settings > System > "Send crash reports to the developers".

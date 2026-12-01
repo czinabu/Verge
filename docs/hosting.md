@@ -318,6 +318,23 @@ not stop the bill; Hetzner still charges for a machine that exists. To stop
 paying, delete the server in the Hetzner console. Setting it up again later
 takes the same steps.
 
+## Crash reports
+
+The servers report their errors and crashes to the same Sentry project as
+the game (`core/report/crash_report.gd`), once they know where it is: put
+the project's DSN in the `.env` beside `compose.official.yaml`
+
+```
+echo "VERGE_SENTRY_DSN=https://<key>@<host>/<project>" >> .env
+docker compose -f compose.official.yaml up -d
+```
+
+Without it they report nothing. A world that crashes sends its report when
+Docker starts it again, with the end of its log. A server started from the
+installed game (`tools/host/host_playtest.bat`) already carries the address
+the release build was given, so it needs nothing more. Reports carry no
+player's name, account or address.
+
 ## If something goes wrong
 
 - **Friends cannot connect, but the log says it is running.** Check that the

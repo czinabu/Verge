@@ -1761,6 +1761,8 @@ func _setup_phone() -> void:
 	add_child(bug_report)
 	bug_report.finished.connect(func(ok: bool, note: String) -> void: phone.set_report_status(note, ok))
 	phone.report_requested.connect(func(text: String) -> void: bug_report.send(text, report_context()))
+	# Crash and error reports (`CrashReport`) carry the same plain facts.
+	CrashReport.context_source = report_context
 	# DEV MODE: the dev tools' keys (performance capture, bug snapshot).
 	dev_tools = DevToolsScript.new()  # DEV MODE
 	dev_tools.name = "DevTools"  # DEV MODE
@@ -1774,7 +1776,18 @@ func _setup_phone() -> void:
 ## DEV MODE: a command typed on the phone's Console app.
 func _run_console(line: String) -> void:
 	var body: Actor = controller.actor if controller != null and is_instance_valid(controller) else null
-	phone.add_console_lines(DevConsole.run(line, raid, body, net != null))
+	phone.add_console_lines(DevConsole.run(line, raid, body, net != null, self))
+
+
+## DEV MODE: the console's `range`: from your own base solo, down the lane to
+## the Test Range (`WorldDef.dev_only`, never offered to players). False
+## where it cannot go.
+func open_test_range() -> bool:
+	var world := Worlds.get_world("range")
+	if world == null or net != null or raid != null or base == null or base.read_only:
+		return false
+	_lane_trip("Travelling to %s..." % world.display_name, world, start_raid.bind(world.id))
+	return true
 
 
 ## DEV MODE: a dev tool's line, on whichever HUD is up.
