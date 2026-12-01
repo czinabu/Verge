@@ -467,19 +467,22 @@ const GUN_MOUNTS := {
 	# `_clear_sight`) with a lit dot this share of its length ahead [4th];
 	# on the DMR, through its own scope.
 	# "scope" is an optic built into the model: [the middle of its
-	# eyepiece, its glass's radius, in the model file's own space, and
-	# whether it is closed (no view through it but a lens picture)]. A
+	# eyepiece, the radius of the clear glass inside its rim, in the model
+	# file's own space, whether it is closed (no view through it but a lens
+	# picture), and how far behind the eyepiece the eye sits with an optic
+	# fitted (metres in the game, as fitted: the DMR's eye sits back so
+	# the gun is held off the shoulder, as a fitted scope was)]. A
 	# fitted optic shows no model of its own on such a gun: it works
 	# through the gun's own scope (`_builtin_scope`).
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
 	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
 			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
-			"scope": [Vector3(-0.223, 0.2986, 0.0), 0.0118, false],
+			"scope": [Vector3(-0.223, 0.2986, 0.0), 0.0085, false, 0.06],
 			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
 			"carry": Vector3(0.0, 0.08, -0.04)},
 	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.26, 0.83, false],
-			"scope": [Vector3(-0.222, 0.068, 0.0), 0.016, true],
+			"scope": [Vector3(-0.222, 0.068, 0.0), 0.016, true, 0.14],
 			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
 			"carry": Vector3(0.0, 0.08, -0.04)},
 	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
@@ -3253,19 +3256,12 @@ func mount_attachments(visual: Node3D) -> void:
 			merge_pieces(part as Node3D, true, true)
 
 
-## How far behind a gun's own scope the eye sits with an optic fitted
-## (`_builtin_scope`): a lens scope's eye relief (as `Gun.build_attachment`
-## puts it), and a reflex's, which is looked through from further back.
-var builtin_scope_relief := 0.09
-var builtin_reflex_relief := 0.12
-
-
 ## A gun whose model has an optic of its own (`GUN_MOUNTS` "scope": the
 ## Carbine's sight, the DMR's scope) is never fitted with a second one on
 ## top. A fitted optic keeps its node, so it is still fitted (its stats,
 ## its slot, its item), but its model is taken off: it works through the
-## gun's own scope. Its "Sight" eye point goes a relief behind that
-## eyepiece, on its axis. Where a picture is wanted (a fitted lens scope,
+## gun's own scope. Its "Sight" eye point goes the scope's relief behind
+## that eyepiece, on its axis. Where a picture is wanted (a fitted lens scope,
 ## or a closed scope with nothing to see through) the eyepiece gets a
 ## "Lens" glass, which `PlayerController._update_scope` draws the view on.
 ## Safe to call more than once.
@@ -3281,8 +3277,7 @@ func _builtin_scope(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 		var sight := Marker3D.new()
 		sight.name = "Sight"
 		optic.add_child(sight)
-		var relief := builtin_scope_relief if lens_scope or bool(mounts["scope_closed"]) else builtin_reflex_relief
-		sight.position = eyepiece + Vector3(0.0, 0.0, relief) - optic.position
+		sight.position = eyepiece + Vector3(0.0, 0.0, float(mounts["scope_relief"])) - optic.position
 	var old := visual.get_node_or_null("Lens")
 	if old != null:
 		old.free()
@@ -3468,6 +3463,7 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		out["scope"] = to_visual * (scope[0] as Vector3)
 		out["scope_radius"] = float(scope[1]) * to_visual.basis.get_scale().x
 		out["scope_closed"] = bool(scope[2])
+		out["scope_relief"] = float(scope[3])
 	if along.has("sight"):
 		var eye: Array = along["sight"]
 		out["sight"] = Vector3(mid_x, low.y + float(eye[1]) * height, high.z - float(eye[0]) * length)

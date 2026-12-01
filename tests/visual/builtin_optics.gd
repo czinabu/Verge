@@ -2,8 +2,8 @@ extends RefCounted
 ## `--builtin_optics-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --builtin_optics-only` shoots the hero guns that carry an
 ## optic of their own (the Ashfront Carbine's sight window, the Longshot
-## DMR's scope: `Look.GUN_MOUNTS` "builtin") with no optic fitted, a reflex
-## sight and the 4x scope: from the side in third person, aimed in third
+## DMR's scope: `Look.GUN_MOUNTS` "scope") with no optic fitted, a reflex
+## sight and the 4x scope, aimed in each: from the side in third person, in third
 ## person, and aimed in first person. A fitted optic shows no model of its
 ## own on them; it works through the gun's own sight.
 ## Saves `builtin_optics.png` and each shot under `builtin_optics/`.
@@ -69,12 +69,13 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			controller.camera.current = col != 0
 			for k in 40:
 				p.active_weapon_index = p.weapons.find(gun)
-				p.cmd.secondary = col != 0
-				gun._aiming = col != 0
+				# Aimed in every shot, so the side view sees the gun up.
+				p.cmd.secondary = true
+				gun._aiming = true
 				if col == 0:
-					var at := gun.visual.global_position
-					outside.global_position = at + p.global_basis * Vector3(-1.1, 0.12, -0.1)
-					outside.look_at(at + p.global_basis * Vector3(0.0, 0.03, -0.12))
+					var at := p.global_position + Vector3(0, 1.45, 0)
+					outside.global_position = at + p.global_basis * Vector3(-1.4, 0.15, -0.3)
+					outside.look_at(at + p.global_basis * Vector3(0.0, 0.0, -0.3))
 				await v.get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			var frame := v.get_viewport().get_texture().get_image()
