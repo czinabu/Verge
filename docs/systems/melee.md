@@ -174,7 +174,13 @@ date in the same PR.
   to `light_windup_floor`). A heavy lunges at the foe in front and stops at
   striking distance (`heavy_lunge` is its speed through the windup); in the
   air, at an airborne foe in the aim cone, it is the magnetic air-lunge
-  (`air_lunge_range`) instead of a slam. Lunges are held by
+  (`air_lunge_range`) instead of a slam. A light steps you in through its
+  windup to the foe in front further than `light_close` of `reach` (at most
+  `light_close_step` metres, over at least `light_close_time`), so the cut is
+  seen to meet the body: `reach` is forgiving, well past where the blade's
+  edge is drawn, and a hit that lands with the blade visibly short was the
+  armed melee's biggest jank (filmed on Caleb's PC; Sifu steps into every
+  strike). `tests/melee_step_in_tests.gd`. Lunges are held by
   `MeleeWeapon._carry_lunge` from the command and the foe's position as the
   attacker saw it (`Combat.positions_seen_by`), so they predict online.
   A strike that reaches someone emits `MeleeWeapon.contact` on every machine
