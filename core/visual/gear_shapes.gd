@@ -269,16 +269,17 @@ static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> Stand
 ## finish's colour (a frame's paint) tints, projected three ways in the
 ## piece's own space (`uv1_triplanar`), so the built pieces need no UVs and
 ## a texture rides with the bone a piece hangs on. Folder under
-## `FINISH_DIR`, metres one texture covers, and the texture's mean albedo,
-## roughness (ORM green) and metalness (ORM blue): the colour, roughness and
+## `FINISH_DIR`, metres one texture covers, and the texture's mean albedo
+## (linear, as the shader sees it), roughness (ORM green) and metalness
+## (ORM blue), measured by `tools/materials/texcheck.ps1`: the colour, roughness and
 ## metal asked for are divided by those, so a finish keeps the look its
 ## flat colour had on average and only adds detail.
 const FINISH_DIR := "res://assets/textures/gear/"
 const FINISHES := {
-	"plate": {"tile": 0.45, "albedo": 0.5, "rough": 0.55, "metal": 0.15},
-	"fabric": {"tile": 0.12, "albedo": 0.5, "rough": 0.9, "metal": 0.0},
-	"webbing": {"tile": 0.1, "albedo": 0.5, "rough": 0.85, "metal": 0.0},
-	"rubber": {"tile": 0.25, "albedo": 0.5, "rough": 0.9, "metal": 0.0},
+	"plate": {"tile": 0.45, "albedo": 0.2401, "rough": 0.534, "metal": 0.1474},
+	"fabric": {"tile": 0.12, "albedo": 0.2222, "rough": 0.8938, "metal": 0.0},
+	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
+	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
 }
 ## Whether finishes are laid on (the "Fine surface detail" setting, off on
 ## the Low and Lowest picks: the flat colours then cost nothing).
@@ -310,8 +311,11 @@ static func dress_finish(m: StandardMaterial3D) -> void:
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-		var lift := 1.0 / maxf(float(def["albedo"]), 0.05)
-		m.albedo_color = Color(minf(color.r * lift, 1.0), minf(color.g * lift, 1.0), minf(color.b * lift, 1.0), color.a)
+		# The texture multiplies the colour in linear light; dividing by its
+		# mean there (above 1 is fine) keeps the paint's average shade.
+		var lin := color.srgb_to_linear() * (1.0 / maxf(float(def["albedo"]), 0.05))
+		lin.a = color.a
+		m.albedo_color = lin.linear_to_srgb()
 		m.roughness = clampf(float(meta[2]) / maxf(float(def["rough"]), 0.05), 0.0, 1.0)
 		var mean_metal := float(def["metal"])
 		m.metallic = clampf(float(meta[3]) / mean_metal, 0.0, 1.0) if mean_metal > 0.01 else 0.0

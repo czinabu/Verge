@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cysfmwcc0t0h7"
+path="res://.godot/imported/armor_plate.glsl-dbeb71e2565a6e353aa606d8401c085e.res"
+
+[deps]
+
+source_file="res://tools/materials/src/armor_plate.glsl"
+dest_files=["res://.godot/imported/armor_plate.glsl-dbeb71e2565a6e353aa606d8401c085e.res"]
+
+[params]
+

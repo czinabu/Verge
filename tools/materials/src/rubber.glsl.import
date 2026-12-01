@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dnpmgcwlsc0h"
+path="res://.godot/imported/rubber.glsl-a1ae189a72feb0010af828cc2c2a75f0.res"
+
+[deps]
+
+source_file="res://tools/materials/src/rubber.glsl"
+dest_files=["res://.godot/imported/rubber.glsl-a1ae189a72feb0010af828cc2c2a75f0.res"]
+
+[params]
+

@@ -25,6 +25,8 @@ static func run(t: Node) -> void:
 	var was_drawn := G.drawn
 	var was_detail := G.detail
 	G.drawn = true
+	# Off and on again: materials built headless by earlier groups get dressed.
+	G.set_detail(false)
 	G.set_detail(true)
 	var paint := Color(0.3, 0.36, 0.24)
 	var plate := G.mat(paint, 0.62, 0.15, "plate")
@@ -33,9 +35,9 @@ static func run(t: Node) -> void:
 	t.check(plate.albedo_texture != null and plate.normal_texture != null and plate.uv1_triplanar,
 			"a plate is textured, projected in its own space so it needs no UVs")
 	var def: Dictionary = G.FINISHES["plate"]
-	var shown := Color(plate.albedo_color.r * float(def["albedo"]), plate.albedo_color.g * float(def["albedo"]),
-			plate.albedo_color.b * float(def["albedo"]))
-	t.check(absf(shown.r - paint.r) < 0.02 and absf(shown.g - paint.g) < 0.02 and absf(shown.b - paint.b) < 0.02,
+	var shown := plate.albedo_color.srgb_to_linear() * float(def["albedo"])
+	var want := paint.srgb_to_linear()
+	t.check(absf(shown.r - want.r) < 0.01 and absf(shown.g - want.g) < 0.01 and absf(shown.b - want.b) < 0.01,
 			"on average a finished plate keeps its paint's colour")
 	var kit := ArmorModel.Kit.new({"plate": paint, "plate2": paint.darkened(0.3), "fabric": paint,
 			"strap": paint.darkened(0.5), "metal": Color(0.5, 0.5, 0.5), "accent": Color(1.0, 0.5, 0.2)})
