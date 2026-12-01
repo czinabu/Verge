@@ -435,6 +435,10 @@ static func _skyline(t: Node, raid: Raid) -> void:
 		closest = minf(closest, sky.near_miss(ship, sky.WING_MISS.x, n / 12.0, fmod(n * 0.37, 1.0)).distance_to(ship))
 	t.check(closest > sky.WING_MISS.x - 0.1, "flak bursts round a passing dropship but never on it")
 	t.check(Look.trim("tracer") != null and Look.trim("flak_smoke") != null, "tracers and flak smoke have their own finishes")
+	var overhead: Vector3 = sky.flak_target(0.0, 0.3, 0.5, 0.0, 38.0)
+	var past: Vector3 = sky.flak_target(0.99, 0.3, 0.0, 0.0, 38.0)
+	t.check(Vector2(overhead.x, overhead.z).length() < 320.0 and overhead.y >= 38.0 + sky.OVERHEAD_HEIGHT.x and Vector2(past.x, past.z).length() >= sky.FLAK_REACH.x,
+			"some flak bursts high over the field, the rest far out past the rim")
 	# Sunlight through the smoke: view only, timed by the wall clock.
 	var shafts: Script = map.get_script().get_script_constant_map()["SUNSHAFTS"]
 	t.check(map.get_node_or_null("SunShafts") == null, "a map without a view draws no sun shafts")

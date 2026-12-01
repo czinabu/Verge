@@ -135,6 +135,25 @@ date in the same PR.
   the camera like its weather). A shot that wants a fall in view sets
   `toward`. Check with `--ashfront-only` (its "doom" view) and
   `planet_check.tscn -- <dir> ashland` (`ashland_body`).
+  The air at the camera is thick too (Caleb's pick, "Thick air around
+  you"): `Look.weather`'s "flakes" (big soft ash flakes) and "sparks" kept
+  in a small box round the camera (the map's `NEAR_AIR`, `_near_air`), as
+  thick as `war_share` allows and thinned in a storm.
+  The big guns past the rim are view only too (`worlds/ashfront/barrage.gd`,
+  the map's `make_barrage`, Caleb's pick, "Big lit explosions"): heavy
+  shells land on the battle shelves or the far land past the map's square
+  (never the field), each a flash, a wide glow in the haze, a light (at
+  most `LIGHTS` at once), a fireball and a dark column
+  (`ShellView.blast_cloud` at `size` times a shell, at most `CLOUDS`
+  hanging), its boom late through the `Soundscape`, and any scenery
+  soldier under it drops (`battle.shell_landed`). The rate follows the
+  war, `war_share` and a storm's cover; of a few spots each shell takes
+  the one most in front of the camera, so they are seen. Check with
+  `--ashfront-only` (its "blasts" view).
+  The flak over the far lines (`worlds/ashfront/skyfire.gd`) bursts
+  overhead too (Caleb's pick, "The war overhead"): `OVERHEAD_SHARE` of
+  its clusters burst high over the field (`OVERHEAD_HEIGHT`, over the
+  fighters' height), never low enough to read as a hit near anyone.
   The fortress line on the rim (`worlds/ashfront/rim_fort.gd`, the map's
   `make_rim_fort`) is view only too: it stands on the crest between the
   edge walls and the terrain's end (`LINE`, 317 m out), where
