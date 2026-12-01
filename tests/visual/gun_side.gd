@@ -63,6 +63,9 @@ static func _state(v: Node, sheet: Image, row: int, gun: String) -> void:
 	controller.set_physics_process(false)
 	controller.view_mode = PlayerController.ViewMode.FIRST
 	controller.ride_view = PlayerController.ViewMode.FIRST
+	# A gate outpost locks weapons away (the drop-in can be inside one;
+	# it locks only on the way in, so once is enough).
+	p.weapons_locked = false
 	# Drawn by hand, as the ride sheet does: the kit starts holstered.
 	for i in p.weapons.size():
 		if p.weapons[i] is Gun:

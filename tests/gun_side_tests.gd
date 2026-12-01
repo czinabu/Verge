@@ -31,6 +31,8 @@ static func _check_flight(t: Node) -> void:
 		raid.queue_free()
 		return
 	p.protected_left = 0.0
+	# A gate outpost locks weapons away (the drop-in can be inside one).
+	p.weapons_locked = false
 	if p.get_active_weapon() == null:
 		p._draw_weapon(p.weapon_for_key(1))
 	await t.frames(30)
@@ -89,6 +91,8 @@ static func _check_ride(t: Node) -> void:
 		raid.queue_free()
 		return
 	p.protected_left = 0.0
+	# A gate outpost locks weapons away (the drop-in can be inside one).
+	p.weapons_locked = false
 	if p.get_active_weapon() == null:
 		p._draw_weapon(p.weapon_for_key(1))
 	await t.frames(30)
