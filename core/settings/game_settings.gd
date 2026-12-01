@@ -11,6 +11,7 @@ extends RefCounted
 
 const SAVE_PATH := "user://settings.json"
 const SafeFile := preload("res://core/account/safe_file.gd")
+const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const SENSITIVITY_RANGE := Vector2(0.0005, 0.006)
 const FOV_RANGE := Vector2(60.0, 110.0)
 ## How far behind the character the third-person camera sits, in meters.
@@ -84,14 +85,14 @@ const VIEW_DISTANCE_DEFAULT := 1
 ## last row, which sets nothing). A weak graphics card is spotted on the
 ## first launch and given a lower one (`detect_graphics`).
 const GRAPHICS := [
-	["High", 0, 0, 1, true, true, 2, true, true, 0, true, true],
-	["Medium", 1, 1, 1, false, true, 2, true, true, 0, false, false],
-	["Low (laptops)", 2, RENDER_SCALE_AUTO, 2, false, false, 1, true, false, 1, false, false],
-	["Lowest", 3, 3, 3, false, false, 1, false, false, 2, false, false],
+	["High", 0, 0, 1, true, true, 2, true, true, 0, true, true, true],
+	["Medium", 1, 1, 1, false, true, 2, true, true, 0, false, false, true],
+	["Low (laptops)", 2, RENDER_SCALE_AUTO, 2, false, false, 1, true, false, 1, false, false, false],
+	["Lowest", 3, 3, 3, false, false, 1, false, false, 2, false, false, false],
 	["Custom"],
 ]
 const GRAPHICS_KEYS := ["shadows", "render_scale", "view_distance", "ambient_occlusion", "ground_smoke",
-		"anti_aliasing", "edge_ink", "bloom", "war_scenery", "bounce_light", "fine_smoke"]
+		"anti_aliasing", "edge_ink", "bloom", "war_scenery", "bounce_light", "fine_smoke", "surface_detail"]
 ## How busy a world's far, view-only war is (Ashfront's scenery army, flak,
 ## low sky, the horde past the rim, the air's embers): [name on the phone,
 ## share of the action kept]. Everything of it keeps happening on every
@@ -152,6 +153,8 @@ const SCHEMA := [
 			"label": "Battle smoke over the ground", "default": true},
 	{"key": "fine_smoke", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Fine smoke detail", "default": true},
+	{"key": "surface_detail", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
+			"label": "Fine surface detail on gear", "default": true},
 	{"key": "bloom", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Glow around bright lights", "default": true},
 	{"key": "war_scenery", "tab": "view", "section": "PERFORMANCE", "kind": "choice",
@@ -309,6 +312,11 @@ static var ground_smoke: bool:
 static var fine_smoke: bool:
 	get: return _values["fine_smoke"]
 	set(v): _values["fine_smoke"] = v
+## Worn and woven textures on armor, helmets and packs
+## (`GearShapes.FINISHES`); off, they keep their flat colours.
+static var surface_detail: bool:
+	get: return _values["surface_detail"]
+	set(v): _values["surface_detail"] = v
 ## The fog grid's cells across and deep with `fine_smoke`, and without.
 const FINE_SMOKE_GRID := Vector2i(160, 128)
 const PLAIN_SMOKE_GRID := Vector2i(64, 64)
@@ -654,6 +662,7 @@ static func apply_graphics() -> void:
 		smoke.call("show_smoke", ground_smoke)
 	var grid := FINE_SMOKE_GRID if fine_smoke else PLAIN_SMOKE_GRID
 	RenderingServer.environment_set_volumetric_fog_volume_size(grid.x, grid.y)
+	GearShapes.set_detail(surface_detail)
 	tree.root.mesh_lod_threshold = VIEW_DISTANCE[view_distance][4]
 	for map: Node in tree.get_nodes_in_group(DRAWN_MAP_GROUP):
 		Look.fit_draw_distance(map as Node3D)
