@@ -2856,7 +2856,12 @@ void fragment() {
 		card.tabs = tabs
 		card.bars = bars
 		card.note = notes[-1] if not notes.is_empty() else ""
-		card.queue_redraw()
+		# Drawn only while it can be seen: with the watch down the card is
+		# folded away (`_holo` hidden), and redrawing its text every frame
+		# cost about 0.2 ms for nothing (`Card.shown`).
+		card.shown = _holo.visible
+		if card.shown:
+			card.queue_redraw()
 		# The watch face shows health even with the card down: cyan when
 		# well, red when low.
 		face_color = face_tint(clampf(health, 0.0, 1.0))
@@ -3121,10 +3126,14 @@ void fragment() {
 		## none grown, the line under them naming what the tab holds.
 		var tabs := false
 		var _time := 0.0
+		## False while the card is folded away with the watch down: it is
+		## not redrawn then (`Wrist.show_card`).
+		var shown := true
 
 		func _process(delta: float) -> void:
 			_time += delta
-			queue_redraw()
+			if shown:
+				queue_redraw()
 
 		func focused_id() -> String:
 			return slots[focus].id if focus < slots.size() else ""
