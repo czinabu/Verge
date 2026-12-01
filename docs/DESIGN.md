@@ -3024,6 +3024,56 @@ Shadow Step and Counter Stance, weighted in the balance like them.
   grab is only ever the throw. Whether a downed person can be finished
   sooner is an open decision below.
 
+#### Flow: how punches, combos and guards feel (Caleb's call: the most important part)
+
+Fists live or die on feel: throwing punches, linking them into combos and
+switching to a parry or block must be smooth, with nothing that makes the
+hands feel stuck. The rules, each one checked in numbers:
+
+- **The press answers at once.** A punch starts moving on the tick it is
+  pressed, on your own screen too (it is predicted locally, like a blade's
+  `contact`), and its windup is short but always visible. No punch waits
+  on an animation to finish blending.
+- **Presses are never lost.** A press made during a punch is kept
+  (`press_buffer`) and thrown the moment it can be, so mashing in rhythm
+  and timing a combo both come out as the same smooth string.
+- **Every punch flows from the last.** Each strike starts where the last
+  one ended (jab hand back to guard as the cross goes out), never snapping
+  back to a set ready pose between hits, and the string has more than one
+  path (Sifu's branches): light, light, light is jab, cross, hook; a hold
+  after one or two lights is a body shot or an uppercut that comes out
+  quicker (`combo_heavy_speed`); a kick or a grab in the middle of a string
+  carries on from it. A pause longer than `combo_window` starts the string
+  over.
+- **Guard cancels recovery.** Once a punch has passed its hit point, a
+  guard press cuts the rest of its recovery short and the forearms come
+  straight up. A punch never locks you out of defending for more than a
+  moment, so attacking and defending trade back and forth like a real
+  exchange.
+- **Block into parry.** A guard can be dropped and raised again to parry
+  the next blow of a string (the rearm, `guard_rearm`, only bites on a
+  guard that met nothing), so reading a combo and parrying its last hit is
+  the skill, as in Sifu.
+- **A parry pays at once.** A parried fighter reels and your next punch is
+  a riposte, thrown quicker and harder, so parry then punch is one motion.
+  Parries feel distinct: a sharp crack, a short hitstop on both, the
+  attacker's arm knocked wide.
+- **Hits read as hits.** Every landed punch has its hitstop, a thud, the
+  struck body snapping with the blow and the view nudged the way the fist
+  went; a blocked punch a duller knock with the forearms taking it. You
+  always know whether a punch landed, was blocked or was parried without
+  looking at anything but the bodies.
+- **The feet keep moving.** Punching never roots you: you can step,
+  circle and back off through a string (with a little slowdown on a heavy),
+  and the fight stance follows the feet.
+- **Measured, not guessed.** A fists row in the feel bench
+  (`feel_bench.tscn`) prints the time from press to motion, from press to
+  hit for each step of the string, the longest a punch keeps you from
+  guarding, and from a parry to the riposte landing, on a client too.
+  Targets to start from: motion on the press's tick, any guard up within
+  0.12 s of a punch's hit point, and a full three-punch string in under a
+  second.
+
 #### Sifu as the reference (Caleb's pick)
 
 Sifu is the hand-to-hand fighting to aim for (Caleb's call): quick,
