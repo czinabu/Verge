@@ -1,0 +1,379 @@
+"""Keys a clip on the game's skeleton from a spec written as data, and bakes
+it to plain bone keys the game can play.
+
+A spec (see `clips/`) says where the weapon hand goes and which way the blade
+points, where the empty hand goes, how the trunk turns and how the hips shift,
+each as keys on frames. Everything is given in the game's actor frame, the
+one `ActionPose` and `Actor.HAND_REST` use: x to the right, y up, z back,
+metres from the ground under the body. Between keys, positions run on a
+centripetal Catmull-Rom curve (so a cut travels in an arc through its keys,
+not in straight lines between them) and directions turn on the matching
+spherical path; each key names the ease into it.
+
+The trunk turns from the ground up: the hips take a turn `LEAD` frames before
+the chest does, so the body drives the swing and the arm follows. Hands are
+placed with Blender's IK (elbow poles keyed like the hands) and the feet stay
+planted where the base pose puts them unless keyed. Then the whole thing is
+baked to forward keys on every bone, every frame, and the helpers are removed.
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Matrix, Quaternion, Vector
+
+sys.path.insert(0, os.path.dirname(__file__))
+import vb  # noqa: E402
+
+## Trunk bones in order from the ground up, the share of a turn each takes,
+## and how many frames ahead of the turn's curve each one runs (the hips
+## lead, the chest trails).
+TRUNK = [("Hips", 0.25, 2.0), ("Abdomen", 0.2, 1.0), ("Torso", 0.2, 0.0), ("Chest", 0.35, -1.0)]
+## The head turns back against the trunk's yaw by this share, so the eyes
+## stay on the target while the body winds up and unwinds.
+HEAD_KEEP = 0.85
+SIDES = {"R": "R", "L": "L"}
+
+
+# -- frames ------------------------------------------------------------------
+
+def to_blender(v) -> Vector:
+	"""Actor frame (x right, y up, z back) -> Blender's (the body faces -Y,
+	its left is +X)."""
+	return Vector((-v[0], v[2], v[1]))
+
+
+def frame_from(blade, edge) -> Matrix:
+	"""A grip frame (3x3, Blender space) from the blade's direction and the
+	edge's (actor frame): Z along the blade, Y the edge's lead, X across."""
+	z = to_blender(blade).normalized()
+	y = to_blender(edge)
+	y = (y - z * y.dot(z)).normalized()
+	x = y.cross(z).normalized()
+	return Matrix((x, y, z)).transposed()
+
+
+# -- curves ------------------------------------------------------------------
+
+EASES = {
+	"linear": lambda t: t,
+	"in": lambda t: t ** 1.5,
+	"in2": lambda t: t * t,
+	"out": lambda t: 1.0 - (1.0 - t) ** 1.5,
+	"out2": lambda t: 1.0 - (1.0 - t) ** 2,
+	"inout": lambda t: t * t * (3.0 - 2.0 * t),
+}
+
+
+def _segment(keys: list, frame: float):
+	"""The key pair around `frame`: (index of the first, eased share)."""
+	if frame <= keys[0][0]:
+		return 0, 0.0
+	for i in range(len(keys) - 1):
+		f0, f1 = keys[i][0], keys[i + 1][0]
+		if frame <= f1:
+			t = (frame - f0) / max(f1 - f0, 1e-6)
+			ease = keys[i + 1][2] if len(keys[i + 1]) > 2 else "inout"
+			return i, EASES[ease](t)
+	return len(keys) - 2, 1.0
+
+
+def _catmull(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: float) -> Vector:
+	"""Centripetal Catmull-Rom between p1 and p2."""
+	def knot(a: Vector, b: Vector, k: float) -> float:
+		return k + max((b - a).length, 1e-4) ** 0.5
+	t0 = 0.0
+	t1 = knot(p0, p1, t0)
+	t2 = knot(p1, p2, t1)
+	t3 = knot(p2, p3, t2)
+	u = t1 + (t2 - t1) * t
+	a1 = p0 * ((t1 - u) / (t1 - t0)) + p1 * ((u - t0) / (t1 - t0))
+	a2 = p1 * ((t2 - u) / (t2 - t1)) + p2 * ((u - t1) / (t2 - t1))
+	a3 = p2 * ((t3 - u) / (t3 - t2)) + p3 * ((u - t2) / (t3 - t2))
+	b1 = a1 * ((t2 - u) / (t2 - t0)) + a2 * ((u - t0) / (t2 - t0))
+	b2 = a2 * ((t3 - u) / (t3 - t1)) + a3 * ((u - t1) / (t3 - t1))
+	return b1 * ((t2 - u) / (t2 - t1)) + b2 * ((u - t1) / (t2 - t1))
+
+
+def sample_point(keys: list, frame: float) -> Vector:
+	"""A position on the curve through `keys` ((frame, (x, y, z), ease)...)."""
+	if len(keys) == 1:
+		return Vector(keys[0][1])
+	i, t = _segment(keys, frame)
+	pts = [Vector(k[1]) for k in keys]
+	p1, p2 = pts[i], pts[i + 1]
+	p0 = pts[i - 1] if i > 0 else p1 * 2.0 - p2
+	p3 = pts[i + 2] if i + 2 < len(pts) else p2 * 2.0 - p1
+	if (p2 - p1).length < 1e-5:
+		return p1.copy()
+	return _catmull(p0, p1, p2, p3, t)
+
+
+def sample_value(keys: list, frame: float) -> float:
+	return sample_point([(k[0], (k[1], 0.0, 0.0)) + tuple(k[2:]) for k in keys], frame).x
+
+
+def sample_frame(keys: list, frame: float) -> Matrix:
+	"""A grip frame along keys of (frame, blade, edge, ease)."""
+	if len(keys) == 1:
+		return frame_from(keys[0][1], keys[0][2])
+	i, t = _segment([(k[0], None, k[3] if len(k) > 3 else "inout") for k in keys], frame)
+	a = frame_from(keys[i][1], keys[i][2]).to_quaternion()
+	b = frame_from(keys[i + 1][1], keys[i + 1][2]).to_quaternion()
+	if a.dot(b) < 0.0:
+		b.negate()
+	return a.slerp(b, t).to_matrix()
+
+
+# -- the rig -----------------------------------------------------------------
+
+def _empty(name: str) -> bpy.types.Object:
+	o = bpy.data.objects.new(name, None)
+	bpy.context.scene.collection.objects.link(o)
+	return o
+
+
+def _ik(arm, bone: str, target, pole, chain: int) -> bpy.types.Constraint:
+	c = arm.pose.bones[bone].constraints.new("IK")
+	c.target = target
+	c.chain_count = chain
+	c.use_tail = True
+	c.use_rotation = True
+	if pole is not None:
+		c.pole_target = pole
+	return c
+
+
+def _tail_goal(arm, bone: str, world: Matrix) -> Matrix:
+	"""The IK target for a bone whose head should sit at `world`: the same
+	turn, moved out to where its tail would be."""
+	m = world.copy()
+	m.translation = world.translation + world.to_3x3() @ Vector((0, arm.pose.bones[bone].length, 0))
+	return m
+
+
+def _calibrate_pole(arm, c: bpy.types.Constraint, check: str, want: Vector) -> None:
+	"""Finds the pole angle that leaves `check`'s head nearest `want` with
+	the target on the base pose (bone rolls differ per body)."""
+	best = (1e9, 0.0)
+	for deg in range(-180, 180, 5):
+		c.pole_angle = math.radians(deg)
+		bpy.context.view_layer.update()
+		err = (vb.bone_world(arm, check).translation - want).length
+		if err < best[0]:
+			best = (err, deg)
+	for deg10 in range(best[1] * 10 - 40, best[1] * 10 + 41, 5):
+		c.pole_angle = math.radians(deg10 / 10.0)
+		bpy.context.view_layer.update()
+		err = (vb.bone_world(arm, check).translation - want).length
+		if err < best[0]:
+			best = (err, deg10 / 10.0)
+	c.pole_angle = math.radians(best[1])
+	bpy.context.view_layer.update()
+
+
+def _pose_from(arm, clip: str, frame: int, bones=None) -> dict:
+	"""Every bone's local pose (matrix_basis) on a frame of a library clip."""
+	vb.play(arm, clip)
+	bpy.context.scene.frame_set(frame)
+	return {b.name: b.matrix_basis.copy() for b in arm.pose.bones if bones is None or b.name in bones}
+
+
+FINGERS = ("Index", "Middle", "Ring", "Pinky", "Thumb")
+
+
+def build(spec: dict, body: str = "m", weapon: str = "sword") -> tuple:
+	"""Keys and bakes `spec` on `body`; returns (armature, action, held
+	weapon). The action is named `spec["name"]`."""
+	vb.fresh()
+	arm = vb.load_body(body)
+	scene = bpy.context.scene
+	# The base pose: the stand for the body and legs, the grip's fist for
+	# the fingers.
+	base = _pose_from(arm, spec.get("base", "Idle_Neutral"), spec.get("base_frame", 0))
+	fist = _pose_from(arm, spec.get("fist", "Sword_Idle"), 0,
+			[b.name for b in arm.pose.bones if b.name.startswith(FINGERS)])
+	base.update(fist)
+	action = bpy.data.actions.new(spec["name"])
+	arm.animation_data.action = action
+	for b in arm.pose.bones:
+		b.rotation_mode = "QUATERNION"
+		b.matrix_basis = base[b.name]
+	scene.frame_start, scene.frame_end = 0, spec["frames"]
+	bpy.context.view_layer.update()
+	rest_world = {b.name: vb.bone_world(arm, b.name) for b in arm.pose.bones}
+	# The fist's grip frame inside the wrist, measured on the base pose.
+	held = vb.hold(arm, weapon) if weapon else None
+	grip_in_wrist = {}
+	for s in ("R", "L"):
+		g = _grip_world(arm, s)
+		grip_in_wrist[s] = rest_world["Wrist." + s].inverted() @ g
+
+	# Controls.
+	goals = {}
+	poles = {}
+	cons = []
+	for s in ("R", "L"):
+		goals[s] = _empty("hand_goal." + s)
+		poles[s] = _empty("elbow_pole." + s)
+		goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, rest_world["Wrist." + s])
+		poles[s].location = rest_world["LowerArm." + s].translation + Vector((-0.4 if s == "R" else 0.4, 0.4, -0.3))
+		c = _ik(arm, "Wrist." + s, goals[s], poles[s], 3)
+		cons.append(c)
+		bpy.context.view_layer.update()
+		_calibrate_pole(arm, c, "LowerArm." + s, rest_world["LowerArm." + s].translation)
+	feet = {}
+	for s in ("R", "L"):
+		feet[s] = _empty("foot_goal." + s)
+		knee = _empty("knee_pole." + s)
+		feet[s].matrix_world = _tail_goal(arm, "Foot." + s, rest_world["Foot." + s])
+		knee.location = rest_world["LowerLeg." + s].translation + Vector((0, -0.6, 0))
+		c = _ik(arm, "Foot." + s, feet[s], knee, 3)
+		cons.append(c)
+		bpy.context.view_layer.update()
+		_calibrate_pole(arm, c, "LowerLeg." + s, rest_world["LowerLeg." + s].translation)
+
+	keys = spec["keys"]
+	trunk_base = {name: base[name].copy() for name, _, _ in TRUNK}
+	for name in ("Neck", "Head"):
+		trunk_base[name] = base[name].copy()
+	hip_rest = rest_world["Hips"].translation.copy()
+	for frame in range(0, spec["frames"] + 1):
+		scene.frame_set(frame)
+		# Trunk: reset to the base, then turn each bone about its own head
+		# by its share of the turn, sampled `lead` frames ahead.
+		for name, base_m in trunk_base.items():
+			arm.pose.bones[name].matrix_basis = base_m.copy()
+		bpy.context.view_layer.update()
+		shift = sample_point(keys["hips"], frame) if "hips" in keys else Vector()
+		hips = arm.pose.bones["Hips"]
+		m = hips.matrix.copy()
+		m.translation = m.translation + _vec_to_arm(arm, to_blender(shift))
+		hips.matrix = m
+		bpy.context.view_layer.update()
+		yaw_total = 0.0
+		for name, share, lead in TRUNK:
+			turn = sample_point(keys["turn"], frame + lead) if "turn" in keys else Vector()
+			yaw, pitch, roll = turn.x * share, turn.y * share, turn.z * share
+			yaw_total += yaw
+			_turn_bone(arm, name, yaw, pitch, roll)
+		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, 0.0, 0.0)
+		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, 0.0, 0.0)
+		# Hands: the grip frame from the keys, turned into the wrist goal.
+		for s, key in (("R", "hand"), ("L", "off")):
+			if key not in keys:
+				continue
+			k = keys[key]
+			pos = sample_point([(f, p, e) for f, p, _b, _e, e in k], frame)
+			rot = sample_frame([(f, b, ed, e) for f, _p, b, ed, e in k], frame)
+			grip = rot.to_4x4()
+			grip.translation = arm.matrix_world @ to_blender(pos)
+			wrist = grip @ grip_in_wrist[s].inverted()
+			goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, wrist)
+			pole_key = "elbow" if s == "R" else "off_elbow"
+			if pole_key in keys:
+				poles[s].location = arm.matrix_world @ to_blender(sample_point(keys[pole_key], frame))
+		for s in ("R", "L"):
+			fk = "foot_" + s
+			if fk in keys:
+				off = to_blender(sample_point(keys[fk], frame))
+				m = rest_world["Foot." + s].copy()
+				m.translation = m.translation + off
+				feet[s].matrix_world = _tail_goal(arm, "Foot." + s, m)
+		bpy.context.view_layer.update()
+		for name in list(trunk_base.keys()):
+			pb = arm.pose.bones[name]
+			pb.keyframe_insert("rotation_quaternion", frame=frame)
+			pb.keyframe_insert("location", frame=frame)
+		for o in list(goals.values()) + list(poles.values()) + list(feet.values()):
+			o.keyframe_insert("location", frame=frame)
+			o.keyframe_insert("rotation_euler", frame=frame)
+		# Bones the spec leaves alone keep the base pose.
+		if frame in (0, spec["frames"]):
+			for b in arm.pose.bones:
+				if b.name not in trunk_base:
+					b.keyframe_insert("rotation_quaternion", frame=frame)
+					b.keyframe_insert("location", frame=frame)
+	_bake(arm, spec)
+	for o in list(goals.values()) + list(poles.values()) + list(feet.values()):
+		bpy.data.objects.remove(o)
+	for o in [o for o in bpy.data.objects if o.name.startswith("knee_pole")]:
+		bpy.data.objects.remove(o)
+	return arm, arm.animation_data.action, held
+
+
+def _grip_world(arm, s: str) -> Matrix:
+	"""The closed fist's grip frame, as `vb.hold` finds it."""
+	idx = vb.bone_world(arm, "Index1." + s).translation
+	pin = vb.bone_world(arm, "Pinky1." + s).translation
+	mid = vb.bone_world(arm, "Middle2." + s).translation
+	wrist = vb.bone_world(arm, "Wrist." + s).translation
+	up = (idx - pin).normalized()
+	palm = (mid - wrist).normalized()
+	side = palm.cross(up).normalized()
+	fwd = up.cross(side).normalized()
+	m = Matrix((side, fwd, up)).transposed().to_4x4()
+	m.translation = ((idx + pin) * 0.5).lerp(mid, 0.6)
+	return m
+
+
+def _vec_to_arm(arm, v: Vector) -> Vector:
+	return arm.matrix_world.to_3x3().inverted() @ v
+
+
+def _turn_bone(arm, name: str, yaw: float, pitch: float, roll: float) -> None:
+	"""Turns a bone about its head by body-frame angles: yaw about up
+	(positive turns the chest to the left), pitch about the body's right
+	(positive leans back), roll about its forward."""
+	if abs(yaw) + abs(pitch) + abs(roll) < 1e-6:
+		return
+	pb = arm.pose.bones[name]
+	q = Quaternion(Vector((0, 0, 1)), yaw) @ Quaternion(Vector((-1, 0, 0)), pitch) @ Quaternion(Vector((0, -1, 0)), roll)
+	m = pb.matrix.copy()
+	head = m.translation.copy()
+	r = q.to_matrix().to_4x4()
+	pb.matrix = Matrix.Translation(head) @ r @ Matrix.Translation(-head) @ m
+	bpy.context.view_layer.update()
+
+
+def _bake(arm, spec: dict) -> None:
+	"""Bakes what the constraints show into plain keys on every bone, then
+	drops the constraints."""
+	bpy.context.view_layer.objects.active = arm
+	for o in bpy.context.view_layer.objects:
+		o.select_set(o == arm)
+	bpy.ops.object.mode_set(mode="POSE")
+	for b in arm.pose.bones:
+		if hasattr(b, "select"):
+			b.select = True
+		else:
+			b.bone.select = True
+	bpy.ops.nla.bake(frame_start=0, frame_end=spec["frames"], only_selected=True, visual_keying=True,
+			clear_constraints=True, use_current_action=True, bake_types={"POSE"})
+	bpy.ops.object.mode_set(mode="OBJECT")
+	arm.animation_data.action.name = spec["name"]
+
+
+def check(arm, spec: dict) -> dict:
+	"""Measures a baked clip against the melee rules: the weapon grip's
+	worst share of the arm's reach, and frames where the grip comes into the
+	zone in front of the eyes (`_clear_of_face` in the game)."""
+	scene = bpy.context.scene
+	reach = sum(arm.pose.bones[b].length for b in ("UpperArm.R", "LowerArm.R")) + 0.08
+	worst = 0.0
+	off_worst = 0.0
+	in_face = []
+	for frame in range(0, spec["frames"] + 1):
+		scene.frame_set(frame)
+		shoulder = vb.bone_world(arm, "UpperArm.R").translation
+		grip = _grip_world(arm, "R").translation
+		worst = max(worst, (grip - shoulder).length / reach)
+		off = (_grip_world(arm, "L").translation - vb.bone_world(arm, "UpperArm.L").translation).length
+		off_worst = max(off_worst, off / reach)
+		g = grip - vb.eye_point(arm)
+		# Actor frame: x right = -X, y up = Z, ahead = -Y.
+		right, up, ahead = -g.x, g.z, -g.y
+		if -0.3 < up < 0.12 and -0.3 < right < 0.15 and 0.0 < ahead < 0.45:
+			in_face.append(frame)
+	return {"reach_share_max": round(worst, 3), "off_reach_share_max": round(off_worst, 3), "frames_in_face": in_face}

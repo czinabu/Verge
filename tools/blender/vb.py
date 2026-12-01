@@ -201,11 +201,10 @@ def aim(cam: bpy.types.Object, at: Vector, target: Vector) -> None:
 
 
 ## Views: where the camera stands for each, against the body standing at the
-## origin facing -Y. "eyes" is placed every frame at the head, looking ahead
-## the way the game's first-person camera does: from the actor's eyes, which
-## the simulation places (not the head bone, so a lunge or crouch in a clip
-## moves the body under a steady view), looking along the aim with the
-## game's view (`PlayerController.base_fov`, 80 degrees tall).
+## origin facing -Y. "eyes" is placed every frame where the game's
+## first-person camera is (`ActorSkin.eye_point`): `EYE_UP` over the head
+## bone and `EYE_AHEAD` in front of it along the aim, looking straight ahead,
+## with the game's view (`PlayerController.base_fov`, 80 degrees tall).
 VIEWS = {
 	"side": (Vector((-3.6, -0.6, 1.1)), Vector((0, -0.3, 1.0)), 50.0),
 	"front": (Vector((0.5, -3.8, 1.3)), Vector((0, -0.3, 1.0)), 50.0),
@@ -219,10 +218,13 @@ VIEWS = {
 FIRST_PERSON_HIDDEN = ("PartHead", "Hair_")
 
 
-## Where the eyes sit on a standing body, in its frame (the head bone's rest
-## is 1.60 m up; the eyes are a little above and ahead of it).
-EYE = (0.0, -0.1, 1.66)
+EYE_UP = 0.08
+EYE_AHEAD = 0.12
 EYE_FOV = 80.0
+
+
+def eye_point(arm: bpy.types.Object) -> Vector:
+	return bone_world(arm, "Head").translation + Vector((0, -EYE_AHEAD, EYE_UP))
 
 
 def place_view(cam: bpy.types.Object, view: str, arm: bpy.types.Object) -> None:
@@ -235,8 +237,8 @@ def place_view(cam: bpy.types.Object, view: str, arm: bpy.types.Object) -> None:
 	if view == "eyes":
 		cam.data.sensor_fit = "VERTICAL"
 		cam.data.angle = math.radians(EYE_FOV)
-		eye = arm.matrix_world @ Vector(EYE)
-		aim(cam, eye, eye + Vector((0, -1, -0.05)))
+		eye = eye_point(arm)
+		aim(cam, eye, eye + Vector((0, -1, 0)))
 	else:
 		aim(cam, at, target)
 
