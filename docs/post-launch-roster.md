@@ -185,10 +185,10 @@ pick the effect.
   at once, and the effect has a short windup (0.4 to 1.0 s by artifact).
   Taking damage during the windup interrupts it, unless the artifact says
   otherwise.
-- **Loss.** Still one per outing and it still dies with you: on death the
-  object drops in the bag with everything else. It is never stolen out of
-  your hand. Open questions for Caleb: can it be knocked out of the hand by
-  a heavy hit or a parry, and may a thief use one picked from a bag at once.
+- **Loss.** Still one per outing. Being shot while it is in your hand and
+  not yet used (Caleb's call) makes you drop it: it lands on the ground as
+  a pickup, unused, and anyone can take it. Dying drops it in the bag as
+  before. Open question: may whoever picks one up use it at once.
 - **Chip tie-in.** Chips stay on a key. Artifacts are the deliberate,
   visible, in-hand tools; chips are the reflexes.
 - **Build notes.** Data: a `held` artifact stat (model, hand, windup, put
