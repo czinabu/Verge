@@ -2915,6 +2915,194 @@ as well from the eyes as from behind: one body, both views.
   fighting stance: knees bent, the body leant in, and standing still the
   feet staggered, lead foot forward (`Locomotion.fight`).
 
+### Unarmed (proposal, not built; Caleb to confirm)
+
+Empty hands should still fight. Today a person with nothing in hand can only
+draw (a pull of the trigger brings out the last weapon), and the V kick
+works only with a blade drawn. This proposal adds fists, a grab and a
+takedown, built on the melee system that is already there, so the same
+rules hold: every attack keeps a visible windup that can be parried, all
+damage goes through `Combat.deal`, and one body is posed the same in both
+views.
+
+**The rule for its place.** Fists are the fallback, never a build. Any
+melee weapon is a straight upgrade on them, and a gun wins at range as it
+does against a blade. What fists are good at is control: they are the
+quickest to start and recover, they shove and stagger, and they alone can
+grab and throw. They should win a fight against someone caught empty
+handed or off balance, and lose to anyone who is ready with a blade.
+
+#### When fists are used
+
+- **Nothing left to draw.** When every weapon is lost, stored or spent (a
+  power weapon thrown away, the carousel emptied), the hands come up as
+  fists by themselves, and a pull of the trigger punches. This is the case
+  that matters most in a full-loot game: a life never ends with nothing to
+  fight with.
+- **By choice.** Proposed: the weapon wheel gets a Fists entry, and a
+  double tap of Z (holster) raises them, so the arrival rule stays as it
+  is (arriving unarmed, a pull of the trigger only draws key 1's weapon).
+  Fists are put away and a weapon drawn exactly as today (a number key, Z,
+  the wheel). See the open decision below.
+- **Quick melee with a gun in hand.** The V kick works with any weapon in
+  hand, guns included, not only a blade. It is the same kick (slow windup,
+  goes through a guard, loses to a swing), so a rifleman caught at arm's
+  length has one answer without swapping. No separate rifle-butt strike:
+  one quick melee, one key.
+- **Out of ammo.** A dry gun keeps its current behaviour (it stays in hand
+  and clicks, and the visor asks for a reload). With nothing left to load,
+  the visor line adds the way to fists ("Out of ammo: Z Z for fists"),
+  rather than turning a pull into a punch, which would surprise.
+- **Never where weapons are locked.** `Actor.weapons_locked` (safe zones,
+  gate outposts) locks fists too, so the Concourse stays peaceful, and
+  `fire_safe` in the base takes the punch like the trigger. A "blades"
+  arena bout does not count fists as a melee weapon.
+
+#### The moves
+
+They share the one-button scheme with every melee weapon:
+
+| Input | Fists | Notes |
+| --- | --- | --- |
+| Tap fire | Jab, cross, hook (a three-hit string) | The string runs lead hand, rear hand, then a hook finisher, like a blade's right, left, over the top |
+| Hold fire | Haymaker (a heavy) | Full visible windup, lunges a short way to the foe, staggers on a clean hit |
+| Hold fire, in the air | Flying punch, or a short dive slam | The air-lunge at a third less range than a blade's |
+| Alt fire | High guard (both forearms up) | Parry and timed block work as for blades; no bullet deflect |
+| V | The kick | Unchanged |
+| Q | Grab (the fists' ability) | See below |
+| Alt (dash) | The dodge | Unchanged |
+
+Proposed starting numbers, to tune by play (the scrap blade for
+comparison):
+
+| | Fists | Scrap blade |
+| --- | --- | --- |
+| Light damage | 10, 12, then 18 for the hook | 28 |
+| Heavy damage | 30 | 65 |
+| Light windup (with its tell) | 0.08 + 0.15 s | 0.1 + 0.2 s |
+| Light recover | 0.2 s | 0.28 s |
+| Reach | 1.9 m | 2.8 m |
+| Arc | 60 degrees | 110 degrees |
+| Light stamina | 6 | 10 |
+| Through armor plates | No, plates soak a punch like a round | Yes (`armor_pierce`) |
+| Bullet deflect | None | 0.3 s window |
+
+So an unarmored person takes about six clean punches, and no heavy comes
+near a one-blow kill. A light from fists never stuns a player (the
+existing rule); it stuns an enemy bot for `hit_stun` like a blade's.
+
+- **The guard.** Bare forearms parry like a blade (same `parry_window`),
+  since timing is the skill. A timed or held block costs twice the stamina
+  of a blade's, and a held block lets a quarter of a blade's damage
+  through. Forearms never deflect rounds.
+- **Interrupts, clashes, feints, strings.** As for any melee weapon. Fists
+  start quickest, so in a trade of windups they usually interrupt first,
+  which is their edge against a slow two-hander up close.
+- **Silent.** Like blades, punches make no noise for `Combat.noise`.
+
+#### The grab and the takedown
+
+The fists' Q ability, so it sits in the same slot as the Ground Pound,
+Shadow Step and Counter Stance, weighted in the balance like them.
+
+- **The grab.** Both hands reach out over a visible windup (about 0.35 s)
+  to a foe within about 1.6 m in front. It goes through a guard, a dodge
+  slips it, and any swing landing on its windup interrupts it, so the
+  triangle holds: attack beats grab, grab beats guard, guard beats attack
+  (the kick keeps its own place beside it). A cooldown of about 8 s and 20
+  stamina.
+- **The throw.** A grab that lands throws the foe down the way you look:
+  a little damage through `Combat.deal`, then the existing knockdown
+  (`Actor.knock_down`, about 1.2 s, the same fall and rise in every view).
+  It is a melee hit, so protection on drop-in (`protected_left`) and each
+  world's PvP rules still decide whether it lands.
+- **The takedown (PvE only).** A grab from behind on an enemy bot that is
+  unaware, staggered or reeling finishes an ordinary soldier silently.
+  Heavies, exos, walkers, wildlife above a set size and bosses cannot be
+  taken down or thrown: on them the grab is a shove and a short stagger.
+- **Never an instant kill on a person.** On players and rival raiders the
+  grab is only ever the throw. Whether a downed person can be finished
+  sooner is an open decision below.
+
+#### Flight rigs, armor and load
+
+- **Jetpack.** Punches work while hovering. The air heavy is the flying
+  punch (the air-lunge at about 4 m) or a short dive slam onto someone
+  below, weaker than a blade's.
+- **Thruster boots.** The duelist's rig is the brawler's pick: a heavy
+  started in a boots dash is a dash-strike at about 6 m (a blade's is 9),
+  and the boots' kick shoves half again as far.
+- **Wings.** Gliding holds the arms in the wings, so no punches or grabs
+  while gliding, the same as long guns (`Actor.wings_block`). On the ground
+  fists work as normal.
+- **Armor frames.** Plates soak punches (fists are blunt, not edged), so
+  fists are weak against armor, as they should be. An exo frame adds a
+  frame stat for punches (about a quarter more damage and half again the
+  shove), as item data read by `Loadout.equip`.
+- **Hit zones.** A punch to the head zone counts as any melee hit to the
+  head does (through `Combat.sweep`).
+- **Load.** Heavy loads slow punches the same way they slow blades
+  (whatever `docs/systems/carry-weight.md` sets for melee).
+
+#### Poses and feel
+
+- **One body, both views.** The fists are a technique of their own, a
+  "box" table in `ActionPose.techniques`: jab and cross from a high guard,
+  a hook round the side, an uppercut or overhand for the heavy, and the
+  high guard with both forearms in front of the face. Both arms are
+  weapon arms here, placed by `WeaponArm` on the one skeleton, and the
+  closed fist is the one `WeaponArm` already learns. Every strike meets
+  the foe in front of the chest, where the eyes see it, so first person
+  shows your own fists and forearms from the same pose third person shows
+  from behind. No first-person-only arms.
+- **Clips as reference.** The bodies already hold the library's unarmed
+  combos (Punch_Jab, Punch_Cross, the kicks); the keys are drawn from
+  them, but the strikes are keyed like every other technique so they flow
+  into guards, binds and reels.
+- **The stance.** The fight stance for the legs (`Locomotion.fight`), a
+  touch narrower and lighter on the feet than with a blade.
+- **Feel.** A thud where it lands (a new "melee_punch" voice, a duller one
+  on plates), a short hitstop, the view kicked the way the fist travelled,
+  dust instead of sparks, and no cut streak.
+
+#### How it is built (when approved)
+
+- Fists are data: a `fists` item in `ItemDB` with an "unarmed" tag and its
+  `MeleeWeapon` stats (`swing_style` "box"), never in the stash, never in
+  a slot, never dropped in a bag, never on the carousel and never lootable.
+  Every actor has one, and drawing it is a weapon index like any other
+  (sent in the state, so a new `PROTOCOL`).
+- The grab is a new `ability` value on `MeleeWeapon` ("grab"), like the
+  others, with `BotBrain._wants_ability` taught to use it.
+- The V kick moves from `MeleeWeapon.handle_input` to something any
+  weapon in hand can call, keeping its numbers.
+- Bots: a rival raider or any bot that plays like a person and has lost
+  its weapons fights with fists; army soldiers do not change.
+- Checks: `tests/unarmed_tests.gd` (fists come up with nothing to draw,
+  never in a locked zone, the string, the guard, the grab's triangle, no
+  takedown on a person or a big body, nothing dropped on death),
+  `melee_balance_tests.gd` given a band of its own for fists (about half
+  the scrap blade's score, below every melee item), the duel bench with
+  `--melee fists`, `view_match_tests.gd` for the "box" technique, and the
+  screen sweep for errors.
+- Order: fists and their technique first (the fallback), then the kick
+  with any weapon, then the grab and takedown, then the rig and frame
+  touches.
+
+#### Open decisions (Caleb)
+
+1. How fists are raised by choice: a wheel entry and a double tap of Z
+   (proposed), a key of their own, or only when there is nothing to draw.
+2. Takedowns on people: the throw only (proposed), or may a person on the
+   ground be finished faster (a ground strike)?
+3. Fist weapons later: knuckles or gauntlets as melee items that use the
+   "box" technique and spend the blade budget like any weapon, with rarity
+   buying traits. Yes, or keep unarmed as bare hands only?
+4. A "bare knuckle" arena rule (fists only) beside open, blades, and
+   blades and boots.
+5. Mastery: fists are not gear, so proposed no mastery for them (it pays
+   for using gear).
+
 ### Gadgets
 
 The slot exists with three chips (Phase Step, Kinetic Barrier, Shock Pulse).
@@ -4294,6 +4482,8 @@ Caleb's calls, still open:
   the playtest, on the base's flight course.
 - Should the armies' bots fly? (Rival raiders do, section 2.)
 - Which gadgets to build first from the list in section 4.
+- Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
+  takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
 - Progression numbers (section 10), all TBD:
   - What a weapon gains per Mk, and how small the gap must stay. Rigs gain
     height and range, never speed; should weapons gain any damage at all, or
