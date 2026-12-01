@@ -26,7 +26,7 @@ static func _aimed(t: Node, frame_id: String) -> Dictionary:
 	Look.enabled = true
 	var raid := Raid.new()
 	t.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, ["rifle_carbine", frame_id])
+	raid.start(Worlds.get_world("range"), 42, ["rifle_carbine", frame_id])
 	await t.frames(10)
 	var p := raid.player
 	var skin := p.get_node_or_null("Skin")

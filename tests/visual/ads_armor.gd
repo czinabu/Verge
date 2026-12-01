@@ -17,7 +17,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			frame_id = arg.substr(6)
 	var raid := Raid.new()
 	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, [gun_id, frame_id])
+	raid.start(Worlds.get_world("range"), 42, [gun_id, frame_id])
 	for bot_now in raid.bots:
 		bot_now.get_node("Brain").set_physics_process(false)
 		bot_now.global_position += Vector3(0, -500, 0)
