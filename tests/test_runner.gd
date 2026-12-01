@@ -878,7 +878,7 @@ func _check_jetpack_cruise(p: Actor) -> void:
 	p.cmd.secondary = false
 
 
-## Boots skimming, dashing, grazing, the 10 m ceiling and the ground speed.
+## Boots hovering, dashing, grazing, the ceiling and the ground speed.
 ## `p` stands on open ground with thruster boots.
 func _check_boot_skim(p: Actor) -> void:
 	# Feet on the ground: the open ground is a heightfield, not a solid.
@@ -900,29 +900,25 @@ func _check_boot_skim(p: Actor) -> void:
 	p.cmd.sprint = false
 	p.cmd.move = Vector2.ZERO
 	await frames(30)
+	# Hero flight (DESIGN.md): a kick up, then held aim hovers on the heel
+	# jets, holding the height on heat, steady to aim from.
 	p.cmd.jump_pressed = true
-	p.cmd.jump = true
 	await frames(1)
 	p.cmd.jump_pressed = false
+	await frames(12)
+	p.cmd.secondary = true
 	await frames(30)
-	check(p.flight.is_skimming and not p.is_on_floor() and absf(p.velocity.y) < 0.5,
-			"holding jump off a jump skims, holding the height")
-	check(p.flight.skim_band() == 0 and p.air_aim() == 0.0, "skimming low aims steady")
-	p.cmd.move = Vector2(0, 1)
-	await frames(20)
-	var speed := Vector2(p.velocity.x, p.velocity.z).length()
-	check(absf(speed - p.flight.skim_speed) < 0.5, "boots skim at %.1f m/s" % speed)
-	p.cmd.move = Vector2.ZERO
-	await frames(60)
-	check(not p.flight.is_skimming and p.velocity.y < 0.0 and is_zero_approx(p.flight.heat),
-			"the skim runs out after %.1f s and you drop, with no heat" % p.flight.skim_time)
-	p.cmd.jump = false
-	for i in 200:
+	var held := p.global_position.y
+	await frames(30)
+	check(p.flight.is_hovering and not p.is_on_floor() and absf(p.global_position.y - held) < 0.3
+			and p.flight.heat > 0.0, "held aim in the air hovers the boots, holding the height on heat")
+	check(p.air_aim() == 0.0, "hovering, the boots aim steady")
+	p.cmd.secondary = false
+	for i in 300:
 		await get_tree().physics_frame
 		if p.is_on_floor():
 			break
 	await frames(2)
-	check(is_equal_approx(p.flight.skim_left, p.flight.skim_time), "landing refills the skim")
 	check(Hud.rig_text(p).begins_with("dashes "), "the watch shows the dash charges (%s)" % Hud.rig_text(p))
 	# A dash on a charge, not stamina, with a graze window and steady aim.
 	p.flight.fill()
