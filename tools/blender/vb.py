@@ -172,6 +172,7 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Objec
 	frame = Matrix((side, fwd, up)).transposed().to_4x4()
 	frame.translation = grip_at - up * (grip * 1.0)
 	holder = bpy.data.objects.new("Grip_" + weapon, None)
+	holder["grip"] = grip
 	bpy.context.scene.collection.objects.link(holder)
 	holder.matrix_world = frame
 	root.parent = holder
