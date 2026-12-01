@@ -196,6 +196,32 @@ pick the effect.
   vehicle toy path on the watch and the carry poses in
   `docs/systems/bodies-and-animation.md`. Server decides the effect, as now.
 
+### Chip feedback (Caleb's calls, 1 December 2026)
+
+Chips stay simple: a press on command and a plain cooldown. The engagement
+comes from feedback, none of it a flat overlay.
+
+- **Cooldown on the helmet display.** The visor (`Visor`, the wearer's
+  display) shows each chip's cooldown as a ring around its icon and a ready
+  chime and glint when it returns. Helmet-less, the same ring shows on the
+  watch. Nothing is drawn as a screen overlay.
+- **Effects other players see.** Each chip has its own color, sound and
+  body effect, readable from across a street, so it can be baited and
+  countered. It is simulated from the command, so it shows the same online.
+  Silent and invisible on a headless server (`Fx` and `Sfx` rule).
+- **Per chip.** Phase Step: afterimage trail and landing ripple. Kinetic
+  Barrier: hex shell that flashes on hits and cracks as it ends. Shock Pulse:
+  ground ring, thrown dust and a bass thump. Patch Burst: green motes. Snap
+  Shield: a panel unfolding from the forearm. Smoke Veil: lit swirling cloud.
+  Gravity Well: dust pulled inward. Second Wind: time-slow flash and a
+  heartbeat.
+- **Armor reacts** while a chip is active: panels open, vents flare, trim
+  lights pulse, the same in first and third person.
+- **Cosmetic effect skins** (colors and trails per chip) can be sold later
+  through the cosmetics economy.
+- **Build notes.** Effect data per chip (color, sound, trail) on the item,
+  dressed by `Look` and `Fx`; no gameplay change.
+
 ## Suggested first release order
 
 1. Common and Uncommon fillers (Revolver, Scattergun, Pipe SMG, Marksman Rifle,
