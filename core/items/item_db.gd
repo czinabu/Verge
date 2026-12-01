@@ -266,7 +266,7 @@ func _ready() -> void:
 	_rig_tier("boots_thruster_mk3", "Mk3 Thruster Boots", Rarity.EPIC, 2200, "boots_thruster", 3,
 			"Two more charges than the Mk1, the fastest refill, the longest cruise, the hardest dashes and the soonest lunge.")
 	register("wings_glide", "Mk1 Glide Wings", Rarity.RARE, 1000, ["flight_rig"], WINGS_MK1.duplicate(),
-			"Distance and speed. Launch, then glide at 22 m/s and dive at 30, or hold Shift to soar level and climb slowly, for about a minute of glide stamina that refills on the ground, with two boosts a flight. Hold right mouse in the air to hover on hard flaps, indoors too, where they cannot glide. The fastest across the map, but poor aim and sidearm only while gliding.")
+			"Distance and speed. Launch, then glide at 20 m/s and dive at 28, or hold Shift to soar level and climb slowly, for about 45 s of glide stamina that refills on the ground, with two boosts a flight. Hold right mouse in the air to hover on hard flaps, indoors too, where they cannot glide. The fastest across the map, but poor aim and sidearm only while gliding.")
 	_rig_tier("wings_glide_mk2", "Mk2 Glide Wings", Rarity.RARE, 1400, "wings_glide", 2,
 			"Stronger boosts, longer glide stamina and a tighter turn.")
 	_rig_tier("wings_glide_mk3", "Mk3 Glide Wings", Rarity.EPIC, 2200, "wings_glide", 3,
@@ -862,9 +862,9 @@ const BOOTS_MK1 := {
 	"tier": 1, "weight": 2.0,
 }
 
-## Glide wings: distance and speed. A free launch, then a 22 m/s glide that
-## dives to 30, held level on Shift (a soar, `soar_accel`), on about 62 s
-## of glide stamina (`glide_heat`) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift
+## Glide wings: distance and speed. A free launch, then a 20 m/s glide that
+## dives to 28 (DESIGN.md "Hero flight": the fastest cruise), held level on
+## Shift (a soar, `soar_accel`), on about 45 s of glide stamina (`glide_heat`) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift
 ## looking up), refilled on the ground. Aim held in the air flaps a hover
 ## (`flap_hover`) on the same stamina, about 6.5 s of it, Space climbing at
 ## 7 m/s, +20% spread, any gun; indoors that hover is all they do (no
@@ -872,8 +872,8 @@ const BOOTS_MK1 := {
 ## slower on foot, no fall damage out of a glide, seen 80 m away.
 const WINGS_MK1 := {
 	"burst_velocity": 14.0, "burst_heat": 0.0, "launch_once": true,
-	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 1.6, "glide_cool": 0.0, "soar_accel": 8.0,
-	"glide_fall_speed": 1.2, "glide_speed": 22.0, "glide_dive_gain": 0.364, "glide_turn_rate": 2.4,
+	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 2.22, "glide_cool": 0.0, "soar_accel": 8.0,
+	"glide_fall_speed": 1.2, "glide_speed": 20.0, "glide_dive_gain": 0.4, "glide_turn_rate": 2.4,
 	"stall_sink": 6.0, "air_dash_speed": 12.0, "air_dash_heat": 0.0, "air_dash_cooldown": 1.0,
 	"glide_boost": 8.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
 	"max_charges": 2, "charge_time": 1.0, "charge_on_ground": true,
@@ -893,7 +893,7 @@ const WINGS_MK1 := {
 ## and height, and climb faster; boots one more charge, a faster refill and
 ## harder dashes and sideways kicks; wings a stronger boost, more glide time
 ## and a tighter turn, but never a faster glide (Caleb's call): every
-## tier cruises at 22 m/s, so over a long run a bike stays faster, and only
+## tier cruises at 20 m/s, so over a long run a bike stays faster, and only
 ## a Mk3's boost keeps pace with one for a moment.
 const RIG_STRENGTH := {
 	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown"],

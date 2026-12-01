@@ -1761,6 +1761,8 @@ func _setup_phone() -> void:
 	add_child(bug_report)
 	bug_report.finished.connect(func(ok: bool, note: String) -> void: phone.set_report_status(note, ok))
 	phone.report_requested.connect(func(text: String) -> void: bug_report.send(text, report_context()))
+	# Crash and error reports (`CrashReport`) carry the same plain facts.
+	CrashReport.context_source = report_context
 	# DEV MODE: the dev tools' keys (performance capture, bug snapshot).
 	dev_tools = DevToolsScript.new()  # DEV MODE
 	dev_tools.name = "DevTools"  # DEV MODE

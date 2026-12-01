@@ -51,7 +51,7 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 	var spec: Dictionary = MOVES[move]
 	var raid := Raid.new()
 	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, ["rifle_carbine", spec["rig"], "frame_trooper"])
+	raid.start(Worlds.get_world("range"), 42, ["rifle_carbine", spec["rig"], "frame_trooper"])
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -300, 0)
