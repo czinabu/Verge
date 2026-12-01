@@ -183,11 +183,13 @@ def _pose_from(arm, clip: str, frame: int, bones=None) -> dict:
 FINGERS = ("Index", "Middle", "Ring", "Pinky", "Thumb")
 
 
-def build(spec: dict, body: str = "m", weapon: str = "sword") -> tuple:
-	"""Keys and bakes `spec` on `body`; returns (armature, action, held
+def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple:
+	"""Keys and bakes `spec` on `body` (or on `arm`, a body already loaded,
+	keeping the clips built on it before); returns (armature, action, held
 	weapon). The action is named `spec["name"]`."""
-	vb.fresh()
-	arm = vb.load_body(body)
+	if arm is None:
+		vb.fresh()
+		arm = vb.load_body(body)
 	scene = bpy.context.scene
 	# The base pose: the stand for the body and legs, the grip's fist for
 	# the fingers.
@@ -377,3 +379,25 @@ def check(arm, spec: dict) -> dict:
 		if -0.3 < up < 0.12 and -0.3 < right < 0.15 and 0.0 < ahead < 0.45:
 			in_face.append(frame)
 	return {"reach_share_max": round(worst, 3), "off_reach_share_max": round(off_worst, 3), "frames_in_face": in_face}
+
+
+def export(arm, actions: list, path: str, marks: dict) -> None:
+	"""Writes the armature with only `actions` (no meshes) to a glTF binary
+	at `path`, and the clips' timing marks to `<path>.marks.json` (frames at
+	`vb.FPS`), since glTF keeps no markers."""
+	import json
+	for a in list(bpy.data.actions):
+		if a not in actions:
+			bpy.data.actions.remove(a)
+	for o in bpy.context.view_layer.objects:
+		o.select_set(o == arm)
+	bpy.context.view_layer.objects.active = arm
+	arm.animation_data.action = None
+	os.makedirs(os.path.dirname(path), exist_ok=True)
+	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
+			export_animations=True, export_animation_mode="ACTIONS", export_force_sampling=True,
+			export_frame_step=1, export_anim_single_armature=True, export_skins=True,
+			export_def_bones=False, export_optimize_animation_size=False)
+	with open(path + ".marks.json", "w") as f:
+		json.dump({"fps": vb.FPS, "clips": marks}, f, indent="\t", sort_keys=True)
+		f.write("\n")
