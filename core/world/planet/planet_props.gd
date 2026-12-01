@@ -1,9 +1,10 @@
 class_name PlanetProps
 extends RefCounted
 ## What lies on a planet's ground (DESIGN.md "Planet kit"): boulders, slabs,
-## spires and buttes, ice shards, glowing crystals and fungal stalks, made
-## in code from noise rather than loaded, so every planet type has its own
-## without new art files.
+## spires and buttes, ice shards, glowing crystals and fungal stalks. Most
+## are made in code from noise, so every planet type has its own without new
+## art files; boulders and slabs are scanned rocks (`SCANS`) worn in the
+## type's own ground, so they still match it.
 ##
 ## Cheap by construction: each kind is made in a few variants once per run
 ## (`_meshes`, shared by every copy of a map and every world on the type),
@@ -16,6 +17,19 @@ extends RefCounted
 ## enough to matter for cover is a map's business, built as a solid.
 
 const VARIANTS := 4
+const ROCKS := "res://assets/props/rocks/"
+## Kinds drawn from scanned rocks (Poly Haven, CC0, thinned by
+## `tools/rocks`), one rock a variant, in place of the noise-made ones:
+## real breaks and ledges instead of a lumpy ball. Each is 1 m across its
+## longest side and stands on y = 0, like the made ones.
+const SCANS := {
+	"boulder": ["moon_rock_02", "moon_rock_03", "moon_rock_06", "rock_07"],
+	"slab": ["rock_09", "moon_rock_04", "moon_rock_01", "moon_rock_07"],
+	# Great broken faces of rock standing out of a slope (a type asks for
+	# them with "min_slope", so they stand where the ground already breaks):
+	# the cliffs are free Megascans (`tools/megascans`).
+	"outcrop": ["cliff_sharp", "rock_face_01", "cliff_quarry", "rock_face_02"],
+}
 
 static var _meshes := {}
 
@@ -59,7 +73,7 @@ static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half:
 			var h: float = height_of.call(x, z)
 			var slope := Vector2(float(height_of.call(x + 2.0, z)) - float(height_of.call(x - 2.0, z)),
 					float(height_of.call(x, z + 2.0)) - float(height_of.call(x, z - 2.0))).length() / 4.0
-			if slope > float(entry.get("max_slope", 0.6)):
+			if slope > float(entry.get("max_slope", 0.6)) or slope < float(entry.get("min_slope", 0.0)):
 				continue
 			if entry.has("low") and h > float(entry["low"]):
 				continue
@@ -70,8 +84,9 @@ static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half:
 			var basis := Basis(Vector3.UP, rng.randf() * TAU)
 			basis = Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(),
 					rng.randf_range(0.0, 0.12)) * basis
-			# Sunk a little, so nothing sits on the ground like a dropped toy.
-			var at := Vector3(x, h - s * 0.12, z)
+			# Sunk a little, so nothing sits on the ground like a dropped toy
+			# (an outcrop deep, so it rises out of the slope).
+			var at := Vector3(x, h - s * float(entry.get("sink", 0.12)), z)
 			places[rng.randi() % VARIANTS].append(Transform3D(basis.scaled(Vector3.ONE * s), at))
 		for v in VARIANTS:
 			if places[v].is_empty():
@@ -87,10 +102,12 @@ static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half:
 			var node := MultiMeshInstance3D.new()
 			node.name = "%s_%d" % [kind, v]
 			node.multimesh = mm
-			if kind in ["boulder", "slab", "spire"]:
+			if _scan_of(kind, v) != "":
+				node.material_override = Planet.scan_material(type, _scan_of(kind, v))
+			elif kind in ["boulder", "slab", "spire", "outcrop"]:
 				node.material_override = Planet.ground_material(type)
 			# Small things fade out first; landmarks stay.
-			var fade := {"boulder": 220.0, "slab": 320.0, "crystal": 160.0, "shard": 400.0}
+			var fade := {"boulder": 220.0, "slab": 320.0, "crystal": 160.0, "shard": 400.0, "outcrop": 900.0}
 			if fade.has(kind):
 				node.visibility_range_end = fade[kind]
 				node.visibility_range_end_margin = 30.0
@@ -110,6 +127,11 @@ static func mesh(kind: String, variant: int, type: PlanetType) -> Mesh:
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 1.0
 	var made: Mesh
+	if _scan_of(kind, variant) != "":
+		made = _scan_mesh(_scan_of(kind, variant))
+		if made != null:
+			_meshes[key] = made
+			return made
 	match kind:
 		"boulder": made = _rock(noise, Vector3(1.0, 0.68, 0.85), 3, 0.32)
 		"slab": made = _rock(noise, Vector3(1.0, 0.32, 0.7), 4, 0.18)
@@ -120,6 +142,33 @@ static func mesh(kind: String, variant: int, type: PlanetType) -> Mesh:
 		_: made = _rock(noise, Vector3.ONE, 2, 0.3)
 	_meshes[key] = made
 	return made
+
+
+## The scan a kind's variant wears: its own, or where that one is missing
+## (a fresh checkout before Godot's import, see
+## `assets/props/debris/README.md`) the next of the kind's that is there;
+## "" for the made rock.
+static func _scan_of(kind: String, variant: int) -> String:
+	var list: Array = SCANS.get(kind, [])
+	for k in list.size():
+		var rock: String = list[(variant + k) % list.size()]
+		if ResourceLoader.exists(ROCKS + rock + ".glb"):
+			return rock
+	return ""
+
+
+## A scanned rock's mesh, from its GLB (loaded, never preloaded).
+static func _scan_mesh(rock: String) -> Mesh:
+	var scene := load(ROCKS + rock + ".glb") as PackedScene
+	if scene == null:
+		return null
+	var root := scene.instantiate()
+	var found: Mesh = null
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		found = (node as MeshInstance3D).mesh
+		break
+	root.free()
+	return found
 
 
 ## A boulder: an icosphere pushed out by noise, squashed, cut by a few

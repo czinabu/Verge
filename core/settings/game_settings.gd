@@ -84,14 +84,14 @@ const VIEW_DISTANCE_DEFAULT := 1
 ## last row, which sets nothing). A weak graphics card is spotted on the
 ## first launch and given a lower one (`detect_graphics`).
 const GRAPHICS := [
-	["High", 0, 0, 1, true, true, 2, true, true, 0, true],
-	["Medium", 1, 1, 1, false, true, 2, true, true, 0, false],
-	["Low (laptops)", 2, RENDER_SCALE_AUTO, 2, false, false, 1, true, false, 1, false],
-	["Lowest", 3, 3, 3, false, false, 1, false, false, 2, false],
+	["High", 0, 0, 1, true, true, 2, true, true, 0, true, true],
+	["Medium", 1, 1, 1, false, true, 2, true, true, 0, false, false],
+	["Low (laptops)", 2, RENDER_SCALE_AUTO, 2, false, false, 1, true, false, 1, false, false],
+	["Lowest", 3, 3, 3, false, false, 1, false, false, 2, false, false],
 	["Custom"],
 ]
 const GRAPHICS_KEYS := ["shadows", "render_scale", "view_distance", "ambient_occlusion", "ground_smoke",
-		"anti_aliasing", "edge_ink", "bloom", "war_scenery", "bounce_light"]
+		"anti_aliasing", "edge_ink", "bloom", "war_scenery", "bounce_light", "fine_smoke"]
 ## How busy a world's far, view-only war is (Ashfront's scenery army, flak,
 ## low sky, the horde past the rim, the air's embers): [name on the phone,
 ## share of the action kept]. Everything of it keeps happening on every
@@ -150,6 +150,8 @@ const SCHEMA := [
 			"label": "Bounce light", "default": true},
 	{"key": "ground_smoke", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Battle smoke over the ground", "default": true},
+	{"key": "fine_smoke", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
+			"label": "Fine smoke detail", "default": true},
 	{"key": "bloom", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Glow around bright lights", "default": true},
 	{"key": "war_scenery", "tab": "view", "section": "PERFORMANCE", "kind": "choice",
@@ -301,6 +303,15 @@ static var bounce_light: bool:
 static var ground_smoke: bool:
 	get: return _values["ground_smoke"]
 	set(v): _values["ground_smoke"] = v
+## The battle smoke worked out on a finer grid (`FINE_SMOKE_GRID` instead
+## of Godot's 64 by 64): sharp edges to its banks and shafts of light
+## through it, not soft blotches, at a cost only High pays.
+static var fine_smoke: bool:
+	get: return _values["fine_smoke"]
+	set(v): _values["fine_smoke"] = v
+## The fog grid's cells across and deep with `fine_smoke`, and without.
+const FINE_SMOKE_GRID := Vector2i(160, 128)
+const PLAIN_SMOKE_GRID := Vector2i(64, 64)
 ## The soft glow around bright and glowing things (the atmosphere's glow,
 ## `Look.atmosphere`): a few blurred copies of the frame, so a weak
 ## graphics card can do without.
@@ -641,6 +652,8 @@ static func apply_graphics() -> void:
 		fit_atmosphere(atmosphere as WorldEnvironment)
 	for smoke: Node in tree.get_nodes_in_group("ground_smoke"):
 		smoke.call("show_smoke", ground_smoke)
+	var grid := FINE_SMOKE_GRID if fine_smoke else PLAIN_SMOKE_GRID
+	RenderingServer.environment_set_volumetric_fog_volume_size(grid.x, grid.y)
 	tree.root.mesh_lod_threshold = VIEW_DISTANCE[view_distance][4]
 	for map: Node in tree.get_nodes_in_group(DRAWN_MAP_GROUP):
 		Look.fit_draw_distance(map as Node3D)

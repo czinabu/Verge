@@ -44,6 +44,8 @@ static func atmosphere(parent: Node3D, type: PlanetType, war := {}) -> void:
 	Look.apply_mood(Look.mood_values(type.calm), env_node.environment, sky_mat, sun)
 	if not type.smoke.is_empty():
 		parent.add_child(GroundSmoke.make(type.smoke, env_node.environment))
+		if sun != null:
+			sun.light_volumetric_fog_energy = float(type.smoke.get("sun", 1.0))
 	if not type.cycle.is_empty():
 		parent.add_child(SkyCycle.make(type, env_node.environment, sky_mat, sun, mood))
 	# Far ground is part of the planet now, so the sun's shadows reach further
@@ -94,6 +96,25 @@ static func ground_material(type: PlanetType) -> Material:
 			sm.set_shader_parameter(key, type.ground[key])
 		mat = sm
 	_grounds[type.id] = mat
+	return mat
+
+
+## The ground's material for one scanned rock (`PlanetProps.SCANS`): the
+## same layers and settings, over the rock's own scan (its normal map and
+## grain, `assets/props/rocks/<rock>_*.jpg`). Cached per type and rock.
+static func scan_material(type: PlanetType, rock: String) -> Material:
+	var key := type.id + ":" + rock
+	if _grounds.has(key):
+		return _grounds[key]
+	var ground := ground_material(type)
+	var mat := ground
+	if ground is ShaderMaterial:
+		var sm: ShaderMaterial = ground.duplicate()
+		sm.set_shader_parameter("scan_on", 1.0)
+		sm.set_shader_parameter("scan_albedo", load(PlanetProps.ROCKS + rock + "_Color.jpg"))
+		sm.set_shader_parameter("scan_normal", load(PlanetProps.ROCKS + rock + "_NormalGL.jpg"))
+		mat = sm
+	_grounds[key] = mat
 	return mat
 
 
@@ -428,6 +449,7 @@ class GroundSmoke:
 		smoke.material = FogMaterial.new()
 		smoke.material.albedo = p.get("colour", Color(0.45, 0.44, 0.44))
 		smoke.material.height_falloff = 0.15
+		smoke.material.emission = p.get("glow", Color.BLACK)
 		smoke.material.edge_fade = 0.2
 		var noise := FastNoiseLite.new()
 		noise.frequency = 0.025
@@ -449,7 +471,7 @@ class GroundSmoke:
 		smoke.add_to_group("ground_smoke")
 		p_env.volumetric_fog_density = 0.0
 		p_env.volumetric_fog_albedo = smoke.material.albedo
-		p_env.volumetric_fog_anisotropy = 0.3
+		p_env.volumetric_fog_anisotropy = float(p.get("scatter", 0.3))
 		p_env.volumetric_fog_length = 200.0
 		p_env.volumetric_fog_detail_spread = 2.0
 		p_env.volumetric_fog_gi_inject = 1.0

@@ -97,12 +97,27 @@ uniform float vast_from = 350.0;
 uniform float vast_tile = 45.0;
 uniform float vast_relief = 1.6;
 
+// A scanned rock (`PlanetProps`, `Planet.scan_material`) wears the ground's
+// layers like the slopes round it, over its own scan: the scan's normal map
+// gives it its cracks and ledges (and so where snow and scree lie on it),
+// and the scan's brightness its grain. Off (0) for the ground itself.
+uniform float scan_on = 0.0;
+uniform sampler2D scan_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D scan_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float scan_grain = 0.8;
+
 varying vec3 wpos;
 varying vec3 wnrm;
+varying vec3 wtan;
+varying vec3 wbin;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (scan_on > 0.5) {
+		wtan = normalize(mat3(MODEL_MATRIX) * TANGENT);
+		wbin = normalize(mat3(MODEL_MATRIX) * BINORMAL);
+	}
 }
 
 // A normal map texel as a tangent-space normal. The map may be stored as
@@ -153,6 +168,14 @@ vec3 scan_detail(sampler2D t, vec3 p, vec3 n, float tile_m, float far) {
 
 void fragment() {
 	vec3 n = normalize(wnrm);
+	float grain = 1.0;
+	if (scan_on > 0.5) {
+		vec3 t = unpack(texture(scan_normal, UV));
+		n = normalize(normalize(wtan) * t.x + normalize(wbin) * t.y + n * t.z);
+		vec3 sa = texture(scan_albedo, UV).rgb;
+		float avg = max(dot(textureLod(scan_albedo, vec2(0.5), 12.0).rgb, vec3(0.333)), 0.04);
+		grain = clamp(mix(1.0, dot(sa, vec3(0.333)) / avg, scan_grain), 0.3, 1.8);
+	}
 	float dist = length(wpos - CAMERA_POSITION_WORLD);
 	float near = 1.0 - smoothstep(detail_fade * 0.5, detail_fade, dist);
 	float far = smoothstep(detail_fade * 0.25, detail_fade * 1.5, dist);
@@ -274,7 +297,7 @@ void fragment() {
 	}
 	nrm = normalize(nrm);
 
-	vec3 col = base * w_base + pc * w_patch + rc * w_rock + cc * w_cap;
+	vec3 col = (base * w_base + pc * w_patch + rc * w_rock + cc * w_cap) * grain;
 	float rough = base_rough * w_base + mix(patch_rough, 0.08, patch_wet) * w_patch
 		+ rock_rough * w_rock + cap_rough * w_cap;
 	EMISSION += crack_glow * crack_energy * crack * smoothstep(0.62, 0.8, big) * w_base;
