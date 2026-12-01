@@ -10,11 +10,11 @@ static func run(t: Node) -> void:
 		await t.frames(1)
 		a.cmd.jump_pressed = false
 
-	# Thruster boots: kicks and dashes on charges, a short skim, no heat.
+	# Thruster boots: kicks and dashes on charges, and a hover on heat.
 	var raid: Raid = await t._kit_raid(60, ["rifle_scrap", "blade_scrap", "boots_thruster", "plate_light"])
 	var p := raid.player
 	t.check(p.flight.display_name == "Mk1 Thruster Boots" and p.flight.burst_velocity > 0.0
-			and is_zero_approx(p.flight.thrust_accel) and p.flight.can_skim(), "boots stats come from the item")
+			and p.flight.is_boots() and p.flight.can_hover(), "boots stats come from the item")
 	t.check(p.flight.max_charges == 4 and p.flight.charges == 4, "Mk1 boots carry 4 charges, full when put on")
 	await press_jump.call(p)
 	await t.frames(10)
@@ -38,10 +38,6 @@ static func run(t: Node) -> void:
 	t.check(p.velocity.y <= vy, "boots out of charges do nothing")
 	await t.frames(int(p.flight.charge_time * 60.0) + 2)
 	t.check(p.flight.charges == 1, "a charge comes back every %.1f s, even in the air" % p.flight.charge_time)
-	p.cmd.jump = true
-	await t.frames(2)
-	t.check(not p.flight.is_hovering, "boots cannot hover")
-	p.cmd.jump = false
 	for i in 400:
 		await t.get_tree().physics_frame
 		if p.is_on_floor():

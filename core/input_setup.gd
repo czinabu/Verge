@@ -14,6 +14,9 @@ const KEY_ACTIONS := {
 	"crouch": KEY_C,
 	"kick": KEY_V,
 	"weapon_ability": KEY_Q,
+	# The flight rig's special (DESIGN.md "Hero flight"): a free key under
+	# the little finger, beside Shift and Space, the other flight keys.
+	"rig_special": KEY_CTRL,
 	"interact": KEY_F,
 	"reload": KEY_R,
 	"heal": KEY_H,
@@ -48,6 +51,7 @@ const MOUSE_ACTIONS := {
 	"ping": MOUSE_BUTTON_MIDDLE,
 	# The thumb button too, for a mouse that has one.
 	"weapon_ability": MOUSE_BUTTON_XBUTTON1,
+	"rig_special": MOUSE_BUTTON_XBUTTON2,
 }
 
 
