@@ -237,7 +237,10 @@ date in the same PR.
   signs in ahead with a second `NetSession` (`ahead`, `Main._tick_ahead`,
   `_trip_ahead` says where a doorway, an open portal or a sign-out leads;
   a sign-out through a portal out of a world leads where that portal does)
-  and the trip adopts it (`Main._take_ahead` in `_try_join`). A session
+  and the trip adopts it (`Main._take_ahead` in `_try_join`). One that has
+  not connected within `ahead_give_up` seconds is dropped like a failed one
+  (`Main._give_up_ahead`): on Windows a server that is not there is never
+  refused, and ENet would wait out its own long timeout. A session
   that is ahead never shows anything, never deploys and is never given a
   body: the server reclaims a body left standing only at the join
   (`NetSession._request_join`), keeps `lobby_room` connections spare for

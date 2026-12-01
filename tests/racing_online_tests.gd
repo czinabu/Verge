@@ -35,11 +35,17 @@ static func run(t: Node) -> void:
 	var race := rhea.raid as Race
 	var me := race.player
 	t.check(me.weapons_locked and race.track != null, "weapons are locked and the client has the track")
+	# The bays' machines reach a client with the world's state, which can
+	# land a few frames after its own body: wait for them.
 	var bike: Node3D = null
-	for v: Node3D in race.vehicles:
-		if v.get("item_id") == "bike_scrapper" and v.get("rider") == null and (bike == null
-				or v.global_position.distance_to(me.global_position) < bike.global_position.distance_to(me.global_position)):
-			bike = v
+	for wait in 240:
+		for v: Node3D in race.vehicles:
+			if v.get("item_id") == "bike_scrapper" and v.get("rider") == null and (bike == null
+					or v.global_position.distance_to(me.global_position) < bike.global_position.distance_to(me.global_position)):
+				bike = v
+		if bike != null:
+			break
+		await t.frames(1)
 	t.check(bike != null and is_equal_approx(float(bike.get("max_speed")), float(ItemDB.RACE_SCRAPPER.max_speed)),
 			"the client's bay machines run on their race profile too")
 	if bike == null:
