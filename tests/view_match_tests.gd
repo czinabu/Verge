@@ -219,11 +219,13 @@ static func _check_with_skin(t: Node) -> void:
 			"the switch ends with the new weapon in hand")
 	p.active_weapon_index = gun_at
 	await t.frames(60)
-	# Flying flat puts the weapon away.
+	# Flying flat keeps the gun in hand, lowered at the side.
 	p.flight.is_boosting = true
 	p.flight.enabled = true
 	skin._flight_draw_left = 0.0
-	t.check(skin.flies_stowed(), "boosting with nothing to shoot, the weapon is put away")
+	await t.frames(40)
+	t.check(gun.visual.visible and skin.side_hold() > 0.5,
+			"boosting with nothing to shoot, the gun stays in hand, lowered at the side (%.2f)" % skin.side_hold())
 	p.flight.is_boosting = false
 	await t.frames(30)
 

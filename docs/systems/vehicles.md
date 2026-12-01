@@ -121,7 +121,12 @@ date in the same PR.
   first and third person see the same body (`tests/rider_hang_tests.gd`).
   The left hand keeps its grip; the
   right takes its grip only with nothing in it, holds a gun out toward the
-  aim, and leaves a blade to its usual hold, so melee windups still show.
+  aim while shooting or aiming (or `aim_hold` after), and otherwise holds
+  it lowered at the side beside the seat in that hand alone, as flying
+  does (`ActorSkin.side_hold`, `ride_side_upper`, `ride_side_fore`,
+  `ride_side_turn`; a passenger too, a gunner's seat's mounted gun
+  excepted; `tests/gun_side_tests.gd`); a blade keeps its usual hold, so
+  melee windups still show.
   The phone works riding too (Caleb's bug: it was unusable on a vehicle):
   with it out, the right hand leaves its grip to hold it, measured from the
   seated neck, the left keeps the bar (`Locomotion.phone_pose`), and the

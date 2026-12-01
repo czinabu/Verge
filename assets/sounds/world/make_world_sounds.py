@@ -571,18 +571,11 @@ def _t(*layers, lp=None, cut=None):
 
 
 VOICES = {
-    # Melee: a blade through the air, a blade meeting a guard, the bright
-    # ring of a parry, a heavy weapon slamming the ground.
+    # Melee: a blade through the air and a dash (the blows that land, the
+    # guards and the slam are in `PUNCH`).
     "swing": [_t(("woosh%d" % i, 1.0, 1.0, 0.0)) for i in range(1, 9)],
     "dash": [_t(("woosh%d" % i, 0.8, 1.0, 0.0), lp=2500) for i in (2, 3, 7, 8)],
-    "block": [_t(("swordMetal%d" % i, 0.85, 1.0, 0.0), ("impactPunch_medium_00%d" % (i - 1), 0.9, 0.5, 0.0))
-            for i in range(1, 5)],
-    "parry": [_t(("swordMetal%d" % i, 1.12, 1.0, 0.0), ("hitHelmet%d" % (i - 3), 1.3, 0.35, 0.01))
-            for i in range(5, 8)],
-    "slam": [_t(("impactPunch_heavy_00%d" % i, 0.75, 1.0, 0.0), ("impactSoft_heavy_00%d" % i, 0.7, 0.8, 0.0),
-            ("stonesHit%d" % (i % 2 + 1), 1.0, 0.4, 0.03)) for i in range(3)],
-    # Taking a hit, and a body going down (a thud with its gear rattling).
-    "hurt": [_t(("impactPunch_medium_00%d" % i, 1.0, 1.0, 0.0)) for i in range(5)],
+    # A body going down (a thud with its gear rattling).
     "death": [_t(("impactSoft_heavy_00%d" % i, 0.85, 1.0, 0.0), ("platesHit%d" % (i + 1), 0.9, 0.45, 0.07),
             ("dropLeather", 1.0, 0.5, 0.12)) for i in range(3)],
     # A reload: the mag coming out and going home, and a dry click.
@@ -594,8 +587,8 @@ VOICES = {
     # Something going into the pack.
     "loot": [_t(("cloth2", 1.0, 1.0, 0.0), cut=0.35), _t(("cloth4", 1.0, 1.0, 0.0)),
             _t(("handleSmallLeather", 1.0, 1.0, 0.0)), _t(("handleSmallLeather2", 1.0, 1.0, 0.0))],
-    # A round striking: a body, hard ground and walls, metal, soft ground, wood.
-    "impact_flesh": [_t(("impactPunch_medium_00%d" % i, 1.15, 1.0, 0.0), cut=0.22) for i in range(5)],
+    # A round striking hard ground and walls, metal, soft ground, wood (a
+    # body is `PUNCH`'s "impact_flesh").
     "impact_hard": [_t(("impactGeneric_light_00%d" % i, 1.0, 1.0, 0.0)) for i in range(5)],
     "impact_metal": [_t(("impactMetal_medium_00%d" % i, 1.0, 1.0, 0.0), cut=0.25) for i in range(5)],
     "impact_soft": [_t(("impactSoft_medium_00%d" % i, 1.0, 1.0, 0.0)) for i in range(5)],
@@ -650,41 +643,179 @@ def make_voices(kenney, only=None):
             write_ogg("%s_%d" % (voice, n + 1), norm(y, 0.9), FX_SR, 3)
 
 
-## A blade landing (`MeleeWeapon._contact`): layered from the voices above,
-## which are already in this folder, so no pack is needed. Each layer is
-## (voice take, pitch, gain, delay s, high-pass Hz). "melee_hit" is a light
-## cut (a wet slap with the swing's hiss through it), "melee_heavy" a heavy
-## blow's crunch (the slam's weight under a low slap), "melee_armor" a cut
-## that meets armor plates (a clank over a muffled slap).
-MELEE = {
-    "melee_hit": [[("impact_flesh_%d" % i, 0.9, 1.0, 0.0, 0), ("swing_%d" % (i + 2), 1.4, 0.3, 0.0, 2200),
-            ("hurt_%d" % i, 0.8, 0.45, 0.005, 0)] for i in (1, 2, 3, 4)],
-    "melee_heavy": [[("slam_%d" % i, 1.05, 0.7, 0.0, 0), ("impact_flesh_%d" % i, 0.7, 1.0, 0.0, 0),
-            ("hurt_%d" % (i + 1), 0.62, 0.7, 0.01, 0)] for i in (1, 2, 3)],
-    "melee_armor": [[("impact_metal_%d" % i, 0.85, 0.9, 0.0, 0), ("impact_flesh_%d" % (i % 5 + 1), 0.8, 0.55, 0.004, 0)]
-            for i in (1, 2, 3, 4)],
+# --------------------------------------------------------------------------
+# The fight's hits, layered for punch
+# --------------------------------------------------------------------------
+
+## Every sound of a blow landing is built the way a game's hit is cut
+## together, each layer lined up on the same instant so the loudest moment
+## is the first few milliseconds, where the eye sees the contact:
+##
+##   snap    a 2-4 ms crack of bright noise (made here): the "it landed"
+##   detail  what struck what, from Kenney's CC0 packs (a blade through
+##           flesh, a plate ringing, two blades meeting)
+##   body    a punch's thud (Kenney's `impactPunch_*`): the weight
+##   sub     a sine falling fast in pitch (made here): the hit in the chest
+##   crunch  bone and grit (Kenney's `explosionCrunch_*`, high-passed)
+##
+## then a little saturation glues them and a fade cuts the tail short, at
+## the full 44.1 kHz so the crack keeps its edge. The older voices were made
+## at 22 kHz and their loudest moment came 15 to 280 ms after the contact.
+PUNCH_SR = 44100
+
+
+def _snap(rng, gain, bright=2200.0, length=0.004):
+    n = int(0.03 * PUNCH_SR)
+    t = np.arange(n) / PUNCH_SR
+    x = rng.standard_normal(n) * np.exp(-t / length)
+    x[:3] += np.array([1.0, -0.7, 0.3]) * 3.0
+    return norm(fft_filter(x, PUNCH_SR, low=bright, slope=1.5), 1.0) * gain
+
+
+def _sub(gain, start_hz, end_hz, decay, drop=0.025):
+    n = int((decay * 5 + 0.02) * PUNCH_SR)
+    t = np.arange(n) / PUNCH_SR
+    f = end_hz + (start_hz - end_hz) * np.exp(-t / drop)
+    x = np.sin(2 * np.pi * np.cumsum(f) / PUNCH_SR) * np.exp(-t / decay) * np.clip(t / 0.0008, 0, 1)
+    return x * gain
+
+
+def _ring(gain, freqs, decay):
+    n = int(decay * 5 * PUNCH_SR)
+    t = np.arange(n) / PUNCH_SR
+    x = sum(np.sin(2 * np.pi * f * t) * np.exp(-t / (decay * (1.0 - 0.15 * i))) for i, f in enumerate(freqs))
+    return x * np.clip(t / 0.0005, 0, 1) * gain / len(freqs)
+
+
+def _cut(kenney, name, gain, pitch=1.0, high_pass=0.0, low_pass=None, length=None):
+    x = read(_find(kenney, name), int(round(PUNCH_SR / pitch)))
+    x = trim(x, PUNCH_SR, floor=0.05, tail=0.01)
+    # Start at the take's own strike (2 ms before its peak): a soft swell
+    # into it would put the loudest moment after the contact.
+    x = x[max(int(np.argmax(np.abs(x))) - int(0.002 * PUNCH_SR), 0):]
+    if length and len(x) > int(length * PUNCH_SR):
+        k = int(length * PUNCH_SR)
+        x = x[:k] * np.linspace(1.0, 0.0, k) ** 2
+    if high_pass or low_pass:
+        x = fft_filter(x, PUNCH_SR, low=high_pass, high=low_pass, slope=1.5)
+    return norm(x, 1.0) * gain
+
+
+## Each voice: a function of (kenney, rng, take) giving its layers as
+## (samples, delay s), with the take's length and drive.
+def _hit_takes(kenney, rng, i):
+    slices = ["knifeSlice", "knifeSlice2", "chop", "knifeSlice", "chop"]
+    return [(_snap(rng, 0.7), 0.0),
+            (_cut(kenney, slices[i], 0.75, rng.uniform(0.9, 1.1), high_pass=900.0, length=0.14), 0.0),
+            (_cut(kenney, "impactPunch_heavy_00%d" % i, 1.0, rng.uniform(0.95, 1.08), high_pass=90.0), 0.0),
+            (_sub(0.25, 150.0, 60.0, 0.05), 0.0)]
+
+
+def _heavy_takes(kenney, rng, i):
+    return [(_snap(rng, 0.6, 1600.0, 0.005), 0.0),
+            (_cut(kenney, "impactPunch_heavy_00%d" % (4 - i), 1.0, rng.uniform(0.78, 0.86), high_pass=70.0), 0.0),
+            (_cut(kenney, "impactSoft_heavy_00%d" % i, 0.4, 0.8, high_pass=60.0), 0.0),
+            (_cut(kenney, "explosionCrunch_00%d" % i, 0.55, 1.1, high_pass=1400.0, length=0.12), 0.003),
+            (_sub(0.4, 125.0, 45.0, 0.12, 0.035), 0.0),
+            (_cut(kenney, "stonesHit%d" % (i % 2 + 1), 0.22, 0.9, low_pass=3000.0), 0.035)]
+
+
+def _armor_takes(kenney, rng, i):
+    return [(_snap(rng, 0.5, 2800.0), 0.0),
+            (_cut(kenney, "platesHit%d" % (i * 2 + 1), 0.85, rng.uniform(0.88, 0.96)), 0.0),
+            (_cut(kenney, "impactMetal_heavy_00%d" % i, 0.55, 1.0, length=0.3), 0.0),
+            (_cut(kenney, "impactPunch_medium_00%d" % i, 0.7, 0.85), 0.0),
+            (_sub(0.3, 160.0, 65.0, 0.045), 0.0)]
+
+
+def _block_takes(kenney, rng, i):
+    return [(_snap(rng, 0.45, 2500.0), 0.0),
+            (_cut(kenney, "swordMetal%d" % (i + 1), 0.85, 0.85, length=0.35), 0.0),
+            (_cut(kenney, "impactPlate_medium_00%d" % i, 0.6, 0.9), 0.0),
+            (_sub(0.3, 170.0, 80.0, 0.04), 0.0)]
+
+
+def _parry_takes(kenney, rng, i):
+    return [(_snap(rng, 0.7, 3200.0, 0.003), 0.0),
+            (_cut(kenney, "swordMetal%d" % (i + 5), 0.8, 1.12, length=0.45), 0.0),
+            (_cut(kenney, "hitHelmet%d" % (i + 2), 0.4, 1.3), 0.0),
+            (_ring(0.35, [1800.0 * (1 + 0.03 * i), 2700.0, 3650.0], 0.09), 0.0),
+            (_sub(0.25, 220.0, 90.0, 0.035), 0.0)]
+
+
+def _hurt_takes(kenney, rng, i):
+    return [(_snap(rng, 0.45, 1800.0), 0.0),
+            (_cut(kenney, "impactPunch_medium_00%d" % i, 1.0, 0.9, high_pass=80.0), 0.0),
+            (_sub(0.35, 110.0, 50.0, 0.06), 0.0)]
+
+
+def _flesh_takes(kenney, rng, i):
+    return [(_snap(rng, 0.45, 3000.0, 0.003), 0.0),
+            (_cut(kenney, "impactPunch_medium_00%d" % i, 1.0, 1.15), 0.0),
+            (_sub(0.25, 150.0, 70.0, 0.03), 0.0)]
+
+
+def _slam_takes(kenney, rng, i):
+    return [(_snap(rng, 0.5, 1500.0, 0.006), 0.0),
+            (_cut(kenney, "stoneHit%d" % (i + 1), 0.9, 0.8, high_pass=150.0), 0.0),
+            (_cut(kenney, "impactPunch_heavy_00%d" % i, 0.9, 0.75), 0.0),
+            (_cut(kenney, "impactSoft_heavy_00%d" % i, 0.8, 0.7), 0.0),
+            (_sub(0.55, 95.0, 38.0, 0.16, 0.04), 0.0),
+            (_cut(kenney, "stonesHit%d" % (i % 2 + 1), 0.35, 1.0), 0.03)]
+
+
+## voice: (layers, takes, length s, drive, sustain). "melee_hit" a light cut,
+## "melee_heavy" a heavy blow's crunch, "melee_armor" a cut on plates (the
+## clank over the thud, so it still lands), "block" a guard taking it,
+## "parry" its bright ring, "hurt" a blow you take, "impact_flesh" a round
+## into a body, "slam" a heavy weapon into the ground.
+PUNCH = {
+    "melee_hit": (_hit_takes, 5, 0.32, 1.8, 0.4),
+    "melee_heavy": (_heavy_takes, 4, 0.6, 2.0, 0.3),
+    "melee_armor": (_armor_takes, 4, 0.4, 1.6, 0.5),
+    "block": (_block_takes, 4, 0.38, 1.6, 0.5),
+    "parry": (_parry_takes, 3, 0.55, 1.4, 0.35),
+    "hurt": (_hurt_takes, 5, 0.28, 1.8, 0.4),
+    "impact_flesh": (_flesh_takes, 5, 0.2, 1.6, 0.4),
+    "slam": (_slam_takes, 3, 0.7, 2.0, 0.3),
 }
-MELEE_CUT = {"melee_hit": 0.35, "melee_heavy": 0.6, "melee_armor": 0.4}
 
 
-def make_melee():
-    for voice, takes in MELEE.items():
-        for n, layers in enumerate(takes):
-            parts = []
-            for name, pitch, gain, delay, high_pass in layers:
-                x = read(os.path.join(HERE, name + ".ogg"), int(round(FX_SR / pitch)))
-                x = trim(x, FX_SR)
-                if high_pass:
-                    x = fft_filter(x, FX_SR, low=float(high_pass))
-                parts.append((norm(x, 1.0) * gain, int(delay * FX_SR)))
-            length = max(len(x) + d for x, d in parts)
-            y = np.zeros(length)
-            for x, d in parts:
-                y[d:d + len(x)] += x
-            k = int(MELEE_CUT[voice] * FX_SR)
-            if len(y) > k:
-                y = y[:k] * np.linspace(1.0, 0.0, k) ** 1.5
-            write_ogg("%s_%d" % (voice, n + 1), norm(np.tanh(y * 1.4), 0.9), FX_SR, 3)
+def make_punch(kenney, only=None):
+    for voice, (layers, takes, length, drive, sustain) in PUNCH.items():
+        if only and voice not in only:
+            continue
+        for old in range(takes + 1, 13):
+            stale = os.path.join(HERE, "%s_%d.ogg" % (voice, old))
+            for path in (stale, stale + ".import"):
+                if os.path.exists(path):
+                    os.remove(path)
+        rng = np.random.default_rng(sum(map(ord, voice)))
+        for i in range(takes):
+            parts = layers(kenney, rng, i)
+            n = int(length * PUNCH_SR)
+            y = np.zeros(n)
+            for x, delay in parts:
+                d = int(delay * PUNCH_SR)
+                k = min(len(x), n - d)
+                if k > 0:
+                    y[d:d + k] += x[:k]
+            # Glue: a soft clip that thickens the body without dulling the snap.
+            y = np.tanh(norm(y, 1.0) * drive) / np.tanh(drive)
+            # A transient designer: past the first 10 ms the sound is let
+            # down by up to `sustain` (a ring that swells late is held under
+            # the contact), so the hit is the front and the rest its tail.
+            t = np.arange(n) / PUNCH_SR
+            y *= 1.0 - sustain * (1.0 - np.exp(-np.maximum(t - 0.01, 0.0) / 0.03))
+            fade = int(0.35 * n)
+            y[-fade:] *= np.linspace(1.0, 0.0, fade) ** 2
+            # The whole point: the loudest moment (its loudest 5 ms) is the
+            # contact itself.
+            w = int(0.005 * PUNCH_SR)
+            loudness = np.sqrt(np.convolve(y * y, np.ones(w) / w, "valid"))
+            peak_ms = np.argmax(loudness) / PUNCH_SR * 1000.0
+            assert peak_ms < 12.0, "%s_%d peaks %.0f ms late" % (voice, i + 1, peak_ms)
+            write_ogg("%s_%d" % (voice, i + 1), norm(y, 0.95), PUNCH_SR, 5)
 
 
 ## A tyre squealing while a machine drifts (`EngineSound`): from code, a
@@ -824,14 +955,14 @@ def main(argv):
     names = names or ["steps", "engines", "voices", "melee", "claps", "dance", "murmur", "skid", "wind", "music",
             "ashfront_music", "frostline_music"]
     for name in names:
-        if name in ("steps", "engines", "voices") and kenney is None:
+        if name in ("steps", "engines", "voices", "melee") and kenney is None:
             print("skipping %s: pass --kenney DIR with the Kenney packs' .ogg files" % name)
             continue
         if name == "murmur" and voices is None:
             print("skipping murmur: pass --voices DIR with Kenney's Voiceover Pack")
             continue
         {"steps": lambda: make_steps(kenney), "engines": lambda: make_engines(kenney),
-                "voices": lambda: make_voices(kenney), "melee": make_melee, "claps": make_claps, "dance": make_dance,
+                "voices": lambda: make_voices(kenney), "melee": lambda: make_punch(kenney), "claps": make_claps, "dance": make_dance,
                 "murmur": lambda: make_murmur(voices), "skid": make_skid,
                 "wind": make_wind, "music": make_music, "ashfront_music": make_ashfront_music,
                 "frostline_music": make_frostline_music}[name]()

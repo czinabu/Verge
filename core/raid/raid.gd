@@ -359,7 +359,8 @@ const POCKET_EVERY := 0.5
 const POCKET_SLEEP_MARGIN := 40.0
 const POCKET_SLEEP_AFTER := 15.0
 ## A fallen guard of an awake pocket comes back only with no player this
-## near its marker (out of sight).
+## near its marker (out of sight); a marker's own "refill_clear" meta
+## overrides it (the Test Range's dummies stand again in plain view).
 const POCKET_REFILL_CLEAR := 60.0
 ## Short of room, an awake pocket sleeps for a waking one only when every
 ## player is at least this much further from it (metres).
@@ -2687,7 +2688,8 @@ func _tick_pocket_guards(delta: float) -> void:
 			continue
 		var pocket: Dictionary = guard.pocket
 		if pocket.awake and not guard.get("queued", false) and _pocket_room() > 0 \
-				and _nearest_player(guard.marker.global_position) > POCKET_REFILL_CLEAR:
+				and _nearest_player(guard.marker.global_position) \
+					> float(guard.marker.get_meta("refill_clear", POCKET_REFILL_CLEAR)):
 			guard.bot = _add_guard(guard.marker)
 			changed = true
 	_pocket_in -= delta

@@ -52,10 +52,23 @@ static func run(t: Node) -> void:
 		if NavigationServer3D.map_get_closest_point(nav_map, Vector3(0, 0, 250)) != Vector3.ZERO:
 			break
 		await t.frames(1)
-	var path := NavigationServer3D.map_get_path(nav_map,
-			Vector3(MapScript_Frost.centre(230.0), map.call("ground_height", MapScript_Frost.centre(230.0), 230.0), 230.0),
-			Vector3(MapScript_Frost.shelf_point(150.0, -1.0).x, 0, 150.0) + Vector3(0, map.call("ground_height",
-					MapScript_Frost.shelf_point(150.0, -1.0).x, 150.0), 0), true)
+	# More regions may still be landing after the first (on a slow runner
+	# the shelf's came later and the path stopped on the floor): ask again
+	# until the map stops changing.
+	var path := PackedVector3Array()
+	var settled := -1
+	for i in 600:
+		path = NavigationServer3D.map_get_path(nav_map,
+				Vector3(MapScript_Frost.centre(230.0), map.call("ground_height", MapScript_Frost.centre(230.0), 230.0), 230.0),
+				Vector3(MapScript_Frost.shelf_point(150.0, -1.0).x, 0, 150.0) + Vector3(0, map.call("ground_height",
+						MapScript_Frost.shelf_point(150.0, -1.0).x, 150.0), 0), true)
+		var iteration := NavigationServer3D.map_get_iteration_id(nav_map)
+		if path.size() > 1 and path[path.size() - 1].y > outside + 10.0:
+			break
+		if iteration == settled and i > 60:
+			break
+		settled = iteration
+		await t.frames(5)
 	t.check(path.size() > 1 and path[path.size() - 1].y > outside + 10.0,
 			"a ramp leads up from the floor to the shelf (path ends at %s)" % (path[path.size() - 1] if path.size() > 0 else "nowhere"))
 	if factions.has("warden") and factions.has("feral"):

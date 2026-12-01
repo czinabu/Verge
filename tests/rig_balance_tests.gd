@@ -246,7 +246,7 @@ static func _test_scan_reach(t: Node) -> void:
 	bare.free()
 
 
-## Under a roof: wings cannot open, a jetpack climbs and flies at half
+## Under a roof: wings cannot glide, a jetpack climbs and flies at half
 ## speed, boots work as in the open.
 static func _test_roofs(t: Node) -> void:
 	var arena := _arena(t, Vector3(0, 0, 11400))
@@ -279,8 +279,8 @@ static func _test_roofs(t: Node) -> void:
 	await t.frames(1)
 	wings.cmd.jump_pressed = false
 	boots.cmd.jump_pressed = false
-	t.check(wings.flight.indoors and not wings.flight.launched and not wings.flight.can_glide(),
-			"under a roof the wings cannot launch or open")
+	t.check(wings.flight.indoors and not wings.flight.can_glide(),
+			"under a roof the wings cannot open to glide (they hover there on flaps, `wing_hover_tests`)")
 	t.check(boots.flight.charges == boots.flight.max_charges - 1 and not boots.flight.indoors,
 			"boots kick under a roof as in the open")
 	await t.frames(30)
@@ -328,7 +328,7 @@ static func _test_fall_damage(t: Node) -> void:
 
 
 ## Every rig crosses the map flown its own way, all at once: the wings off
-## a perch (they cannot climb), the jetpack cruising and coasting to cool,
+## a perch (gliding, never hovering), the jetpack cruising and coasting to cool,
 ## the boots running. Each lands near the design's time, and the order is
 ## wings, then jetpack, then boots.
 static func _test_cross(t: Node) -> void:
@@ -398,7 +398,7 @@ static func _cross_one(t: Node, p: Actor, id: String, results: Dictionary) -> vo
 		if start - p.global_position.z >= CROSS_DISTANCE:
 			results[id] = float(i) / tps
 			break
-		if f.can_hover():
+		if f.can_hover() and not f.flap_hover:
 			# Off the ground, up a few meters, then the cruise on Shift.
 			var height := p.global_position.y - p.ground_level()
 			p.cmd.sprint_pressed = false
@@ -523,7 +523,8 @@ static func _fly_course(t: Node, base: HomeBase, id: String) -> float:
 		p.cmd.jump_pressed = false
 		p.cmd.sprint_pressed = false
 		match id:
-			"jetpack_mk1":
+			"jetpack_mk1", "boots_thruster":
+				# Both fly on thrust (DESIGN.md "Hero flight"): aim hovers, jump climbs.
 				var over := stage < 2 and h < 1.2 and above
 				p.cmd.secondary = not over and not f.overheated
 				p.cmd.jump = not over and lp.y < target.y + 2.0
@@ -532,18 +533,6 @@ static func _fly_course(t: Node, base: HomeBase, id: String) -> float:
 				var flat := Vector2(p.velocity.x, p.velocity.z).length()
 				var brake := flat * flat / (2.0 * f.fly_accel) + 0.6
 				p.cmd.move = Vector2(0, 1) if (above or lp.y > target.y + 1.0 or h > 6.0) and h > brake else Vector2.ZERO
-			"boots_thruster":
-				# Sprint on the ground only: held in the air it would skate.
-				p.cmd.sprint = p.is_on_floor()
-				var over := stage < 2 and h < 2.5 and above
-				p.cmd.move = Vector2(0, -1) if over and Vector2(p.velocity.x, p.velocity.z).length() > 2.0 \
-						else (Vector2.ZERO if over else Vector2(0, 1))
-				if stage == 1 and p.is_on_floor() and f.charges < f.max_charges:
-					# Gather the charges on the tower before the gap.
-					p.cmd.move = Vector2.ZERO
-				elif stage < 2 and not above and (h > 2.8 or lp.y < target.y - 0.5):
-					var want_kick := (p.is_on_floor() and (h < 5.0 or stage == 1)) or (not p.is_on_floor() and p.velocity.y <= 0.0)
-					p.cmd.jump_pressed = want_kick and i % 2 == 0
 			"wings_glide":
 				# Fold the wings once the tower top is a moment's flight away.
 				var flat := Vector2(p.velocity.x, p.velocity.z).length()
