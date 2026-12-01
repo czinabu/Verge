@@ -3744,7 +3744,11 @@ haze and camera drones pacing the racers.
 rocks on Meridian's horizon, and the light turns with it, one way and back
 over 40 minutes: the orange dusk, last light (a burnt red sky, sodium
 lamps coming on), blue hour (magenta to navy, the first stars) and night
-under the ringed giant, lit by it and by the circuit. Road lamps line
+under the ringed giant, lit by it and by the circuit. Night must stay easy
+to drive (Caleb: "night time tracks need more light"): the giant lights
+the salt like a strong moon, the road is drawn lighter after dark so the
+line reads, the lamps stand 24 m apart with wide pools, and headlights
+reach further after dark. Road lamps line
 Coilrun and lit signs and long boards stand back from it (diners, garages,
 fuel, the circuit's own slogans; our own words, never a film's). The road
 turns wet as night falls, so the lamps and signs shine in it. Every player

@@ -214,8 +214,8 @@ static func saltflat() -> PlanetType:
 					"stars": 0.7, "body_daylight": 0.35,
 				},
 				"calm": {
-					"sun_color": Color(0.75, 0.4, 0.7), "sun_energy": 0.35, "sun_angles": Vector3(-6, -58, 0),
-					"ambient_color": Color(0.3, 0.34, 0.6), "ambient_energy": 0.3, "sky_fill": 0.2,
+					"sun_color": Color(0.75, 0.4, 0.7), "sun_energy": 0.55, "sun_angles": Vector3(-6, -58, 0),
+					"ambient_color": Color(0.3, 0.34, 0.6), "ambient_energy": 0.5, "sky_fill": 0.25,
 					"fog_color": Color(0.2, 0.16, 0.3), "exposure": 1.15, "glow": 1.4, "contrast": 1.18,
 					"saturation": 1.1,
 				},
@@ -228,10 +228,11 @@ static func saltflat() -> PlanetType:
 					"cloud_color": Color(0.2, 0.12, 0.2), "cloud_shade": Color(0.03, 0.03, 0.06),
 					"stars": 1.0, "body_daylight": 0.15, "body1_glow": Color(0.4, 0.5, 0.9),
 				},
-				# The light at night is the giant's, from where it hangs.
+				# The light at night is the giant's, from where it hangs: bright
+				# enough to read the road by (Caleb: "hard to see").
 				"calm": {
-					"sun_color": Color(0.55, 0.65, 1.0), "sun_energy": 0.15, "sun_angles": Vector3(-18, 54, 0),
-					"ambient_color": Color(0.2, 0.22, 0.4), "ambient_energy": 0.2, "sky_fill": 0.1,
+					"sun_color": Color(0.55, 0.65, 1.0), "sun_energy": 0.5, "sun_angles": Vector3(-18, 54, 0),
+					"ambient_color": Color(0.26, 0.28, 0.48), "ambient_energy": 0.5, "sky_fill": 0.2,
 					"fog_color": Color(0.06, 0.05, 0.1), "exposure": 1.25, "glow": 1.6, "contrast": 1.2,
 					"saturation": 1.15,
 				},

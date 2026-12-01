@@ -226,6 +226,10 @@ var _prepared := {}      # world id -> true once its ground was worked out ahead
 var ahead_range := 16.0
 var ahead_linger := 20.0
 var ahead_retry := 30.0
+## Seconds a connection ahead may take to connect before it is given up. On
+## Windows a server that is not there is not refused at once (ENet waits out
+## its own long timeout), so the game gives up on its own clock.
+var ahead_give_up := 6.0
 ## Seconds a trip runs before the lane says what is taking so long; on
 ## arrival, how long the lane's jump builds before the new place shows, and
 ## how long it then takes to clear onto it.
@@ -3080,6 +3084,18 @@ func _connect_ahead(host: String, port: int, world_id := "") -> void:
 	_ahead_unused = 0.0
 	if session.join(host, port) != OK:
 		_on_ahead_lost("", session.get_instance_id())
+		return
+	get_tree().create_timer(ahead_give_up, true, false, true).timeout.connect(
+			_give_up_ahead.bind(session.get_instance_id()))
+
+
+## A connection ahead that has not connected after `ahead_give_up` seconds
+## is dropped like one that failed.
+func _give_up_ahead(session: int) -> void:
+	if _ahead == null or not is_instance_valid(_ahead) or _ahead.get_instance_id() != session:
+		return
+	if not _ahead._is_connected():
+		_on_ahead_lost("", session)
 
 
 ## The session connected ahead could not get in, or lost its connection:
