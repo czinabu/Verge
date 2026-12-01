@@ -67,11 +67,13 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			controller.view_mode = PlayerController.ViewMode.FIRST if col == 2 else PlayerController.ViewMode.THIRD
 			outside.current = col == 0
 			controller.camera.current = col != 0
-			for k in 40:
+			# Each shot lowers the gun and brings it up afresh, so no shot
+			# inherits the last one's pose.
+			for k in 80:
 				p.active_weapon_index = p.weapons.find(gun)
 				# Aimed in every shot, so the side view sees the gun up.
-				p.cmd.secondary = true
-				gun._aiming = true
+				p.cmd.secondary = k >= 20
+				gun._aiming = k >= 20
 				if col == 0:
 					var at := p.global_position + Vector3(0, 1.45, 0)
 					outside.global_position = at + p.global_basis * Vector3(-1.4, 0.15, -0.3)
