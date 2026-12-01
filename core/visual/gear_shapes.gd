@@ -276,11 +276,16 @@ static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> Stand
 ## flat colour had on average and only adds detail.
 const FINISH_DIR := "res://assets/textures/gear/"
 const FINISHES := {
-	"plate": {"tile": 0.45, "albedo": 0.2401, "rough": 0.534, "metal": 0.1474},
+	"plate": {"tile": 0.45, "albedo": 0.2385, "rough": 0.5363, "metal": 0.139, "chips": true},
 	"fabric": {"tile": 0.12, "albedo": 0.2222, "rough": 0.8938, "metal": 0.0},
 	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
 	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
 }
+## A finish with "chips" has a `Mask.png` (white where the paint is worn
+## through, made from its ORM by `tools/materials/make_mask.py`): there the
+## bare metal (`CHIP_COLOR`) is laid over after the paint's tint, so a chip
+## reads bright and grey on any paint, not as a dark speck of it.
+const CHIP_COLOR := Color(0.72, 0.73, 0.74)
 ## Whether finishes are laid on (the "Fine surface detail" setting, off on
 ## the Low and Lowest picks: the flat colours then cost nothing).
 static var detail := true
@@ -304,7 +309,14 @@ static func dress_finish(m: StandardMaterial3D) -> void:
 	m.ao_enabled = on
 	m.ao_texture = m.roughness_texture
 	m.uv1_triplanar = on
-	m.uv1_triplanar_sharpness = 4.0
+	# Sharp: a face between two axes takes mostly one, not a smeared blend.
+	m.uv1_triplanar_sharpness = 10.0
+	var chips: bool = on and bool(def.get("chips", false))
+	m.detail_enabled = chips
+	m.detail_mask = _finish_tex[meta[0] + "/Mask"] if chips else null
+	m.detail_albedo = _chip_texture() if chips else null
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
 	var scale := 1.0 / float(def["tile"])
 	m.uv1_scale = Vector3(scale, scale, scale) if on else Vector3.ONE
 	if on:
@@ -340,13 +352,25 @@ static func _finish_ready(finish: String) -> bool:
 	if _finish_tex.has(finish + "/Color"):
 		return true
 	var dir := FINISH_DIR + finish + "/"
-	for map: String in ["Color", "NormalGL", "ORM"]:
+	var maps: Array[String] = ["Color", "NormalGL", "ORM"]
+	if FINISHES[finish].get("chips", false):
+		maps.append("Mask")
+	for map: String in maps:
 		if not ResourceLoader.exists(dir + map + ".png"):
 			return false
 	# Loaded at runtime, not preloaded: a fresh checkout has not imported them.
-	for map: String in ["Color", "NormalGL", "ORM"]:
+	for map: String in maps:
 		_finish_tex[finish + "/" + map] = load(dir + map + ".png")
 	return true
+
+
+## Bare metal for chips: one colour, so a tiny texture.
+static func _chip_texture() -> Texture2D:
+	if not _finish_tex.has("chip"):
+		var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		img.fill(CHIP_COLOR)
+		_finish_tex["chip"] = ImageTexture.create_from_image(img)
+	return _finish_tex["chip"]
 
 
 ## A lit part: an accent, a seam, a gauge.

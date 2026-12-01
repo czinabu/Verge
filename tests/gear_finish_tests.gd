@@ -13,6 +13,8 @@ static func run(t: Node) -> void:
 		for map: String in ["Color", "NormalGL", "ORM"]:
 			t.check(ResourceLoader.exists(G.FINISH_DIR + finish + "/" + map + ".png"),
 					"the %s finish has its %s map" % [finish, map])
+		if G.FINISHES[finish].get("chips", false):
+			t.check(ResourceLoader.exists(G.FINISH_DIR + finish + "/Mask.png"), "the %s finish has its chip mask" % finish)
 
 	var col := GameSettings.GRAPHICS_KEYS.find("surface_detail") + 1
 	t.check(col > 0 and bool(GameSettings.GRAPHICS[GameSettings.GRAPHICS_HIGH][col])
@@ -34,6 +36,8 @@ static func run(t: Node) -> void:
 	t.check(flat != plate and flat.albedo_texture == null, "a finish is its own material, apart from the flat one")
 	t.check(plate.albedo_texture != null and plate.normal_texture != null and plate.uv1_triplanar,
 			"a plate is textured, projected in its own space so it needs no UVs")
+	t.check(plate.detail_enabled and plate.detail_mask != null and plate.detail_albedo != null
+			and fabric_chips_off(G), "a plate's chips are bare metal laid over its paint; fabric has none")
 	var def: Dictionary = G.FINISHES["plate"]
 	var shown := plate.albedo_color.srgb_to_linear() * float(def["albedo"])
 	var want := paint.srgb_to_linear()
@@ -59,3 +63,8 @@ static func run(t: Node) -> void:
 	t.check(plate.albedo_texture == null, "a headless server loads no finish textures")
 	G.drawn = was_drawn
 	G.set_detail(was_detail)
+
+
+static func fabric_chips_off(g: GDScript) -> bool:
+	var fabric: StandardMaterial3D = g.mat(Color(0.4, 0.4, 0.4), 0.9, 0.0, "fabric")
+	return not fabric.detail_enabled and fabric.albedo_texture != null

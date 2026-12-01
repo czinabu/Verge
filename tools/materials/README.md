@@ -80,7 +80,14 @@ grey, so it equals each channel.
 
 | Finish    | Albedo (luma) | AO (ORM R) | Roughness (ORM G) | Metalness (ORM B) |
 |-----------|---------------|------------|-------------------|-------------------|
-| `plate`   | 0.5261        | 0.9934     | 0.5340            | 0.1474            |
+| `plate`   | 0.5246        | 0.9942     | 0.5363            | 0.1390            |
 | `fabric`  | 0.5084        | 0.9554     | 0.8938            | 0.0000            |
 | `webbing` | 0.5071        | 0.9824     | 0.8428            | 0.0000            |
 | `rubber`  | 0.4681        | 0.9679     | 0.8972            | 0.0000            |
+
+`GearShapes.FINISHES` takes the albedo mean in linear light instead (the
+shader multiplies there): plate 0.2385, fabric 0.2222, webbing 0.2209,
+rubber 0.1858. After re-exporting the plate (or any finish with chips), run
+`python tools/materials/make_mask.py assets/textures/gear/plate` to remake
+its `Mask.png`, the worn-through areas where the game lays bare metal over
+the paint.
