@@ -176,14 +176,19 @@ static func _check_last_run(t: Node) -> void:
 	var own: String = CrashReportScript.write_marker(DIR)
 	t.check(FileAccess.file_exists(own) and own.ends_with("run-%d.json" % OS.get_process_id()),
 			"a running game leaves a marker of its own")
+	var now := Time.get_unix_time_from_system()
 	t.check(CrashReportScript.stale_markers(DIR, -1).is_empty(),
-			"a marker of a process still running is not a crash")
+			"a marker touched lately is a run still going, not a crash")
+	t.check(CrashReportScript.stale_markers(DIR, -1, "", now + 3600.0).size() == 1,
+			"a marker nobody touched for a while is a dead run's")
 	t.check(CrashReportScript.stale_markers(DIR, OS.get_process_id()).size() == 1,
-			"a marker under this run's own id is an earlier, dead run's")
+			"before this run writes its own, a marker under its process id is an earlier, dead run's")
+	t.check(CrashReportScript.stale_markers(DIR, OS.get_process_id(), own, now + 3600.0).is_empty(),
+			"this run's own marker is never taken for a dead one")
 	DirAccess.remove_absolute(own)
 	_write(DIR.path_join("run-%d.json" % DEAD_PID), JSON.stringify({"pid": DEAD_PID, "started": 20.0, "build": 7}))
 	_write(DIR.path_join("run-%d.json" % (DEAD_PID + 1)), JSON.stringify({"pid": DEAD_PID + 1, "started": 10.0}))
-	var stale: Array[Dictionary] = CrashReportScript.stale_markers(DIR, OS.get_process_id())
+	var stale: Array[Dictionary] = CrashReportScript.stale_markers(DIR, -1, "", now + 3600.0)
 	t.check(stale.size() == 2 and stale[1].get("build", 0) == 7, "dead runs' markers are found, newest last")
 
 	var current := LOGS.path_join("godot.log")
@@ -201,17 +206,17 @@ static func _check_last_run(t: Node) -> void:
 	reporter.settings_path = settings
 	reporter.environment = "playtest"
 	reporter._dsn = CrashReportScript.parse_dsn("http://k@127.0.0.1:9/1")
-	reporter.check_last_run()
+	reporter.check_last_run(now + 3600.0)
 	t.check(reporter._outbox.size() == 1 and CrashReportScript.stale_markers(DIR, OS.get_process_id()).is_empty(),
 			"the next launch reports the dead run once and clears its markers")
 	_write(DIR.path_join("run-%d.json" % DEAD_PID), JSON.stringify({"pid": DEAD_PID, "started": 20.0}))
 	_write(settings, JSON.stringify({"crash_reports": false}))
-	reporter.check_last_run()
+	reporter.check_last_run(now + 3600.0)
 	t.check(reporter._outbox.size() == 1 and CrashReportScript.stale_markers(DIR, OS.get_process_id()).is_empty(),
 			"a player who turned reports off sends nothing, and the marker still goes")
 	reporter.environment = "server"
 	_write(DIR.path_join("run-%d.json" % DEAD_PID), JSON.stringify({"pid": DEAD_PID, "started": Time.get_unix_time_from_system() + 3600.0}))
-	reporter.check_last_run()
+	reporter.check_last_run(now + 3600.0)
 	t.check(reporter._outbox.size() == 1, "a server stopped without a crash sends nothing")
 	reporter.free()
 	_clear(DIR)

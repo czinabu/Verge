@@ -227,12 +227,16 @@ date in the same PR.
 - Crash reports (`core/report/crash_report.gd`, the `CrashReport`
   autoload, right after `Updater`): errors the engine or a script logs (a
   `Logger`, `CrashReport.Watch`) and crashes go to Sentry on their own, as
-  Sentry envelopes over plain HTTPS from GDScript, so no native library
+  Sentry envelopes over plain HTTPS from GDScript (never the global random
+  numbers, which a map's layout may draw from), so no native library
   ships and the self-updater carries it. Each spot once a run, at most
   `max_events` a run, one every `send_every`. A crash is found on the next
   launch: each process keeps a marker under `RUN_DIR` (by process id, so a
-  server and a game on one PC keep apart) that a clean exit removes, and a
-  dead run's marker sends a fatal report with Godot's crash banner parsed
+  server and a game on one PC keep apart) that a clean exit removes and
+  that is touched every `heartbeat_every` while it runs (Godot can only ask
+  whether its own children run, so an untouched marker, past
+  `ALIVE_WINDOW`, is a dead run's; a second look comes once that window has
+  passed, for a run that died just before), and a dead run's marker sends a fatal report with Godot's crash banner parsed
   from that run's log and the log attached (a client's run that ended with
   no banner is one grouped warning; a server's is nothing, since stopping a
   container ends it the same way). `always_track_call_stacks` is on so a

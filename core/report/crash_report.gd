@@ -15,7 +15,10 @@ extends Node
 ##   spot is sent once a run, at most `max_events` a run and one every
 ##   `send_every` seconds, so an error that repeats every frame is one report.
 ## - A crash: a run that never shut down leaves its marker under `RUN_DIR`
-##   (one per process, so a server and a game on one computer keep apart).
+##   (one per process, so a server and a game on one computer keep apart),
+##   touched every `heartbeat_every` seconds while it runs. A marker nobody
+##   has touched for `ALIVE_WINDOW` seconds is a dead run's (Godot can only
+##   ask whether its own child processes run).
 ##   The next launch finds it, reads the crashed run's log (Godot writes its
 ##   crash backtrace there) and sends it as a fatal report with that log
 ##   attached. A game closed without a crash banner (killed while frozen, the
@@ -54,6 +57,8 @@ const SETTINGS_PATH := "user://settings.json"
 ## One marker per running process (`run-<pid>.json`), removed on a clean exit.
 const RUN_DIR := "user://crash"
 const CLIENT := "verge-crash-report/1.0"
+## Seconds a marker may go untouched before its run counts as dead.
+const ALIVE_WINDOW := 30.0
 ## How much of a crashed run's log goes with its report, from its end.
 const CRASH_LOG_TAIL := 256_000
 ## How much of this run's log goes with an error's report.
@@ -66,6 +71,8 @@ const KINDS := ["Engine error", "Warning", "Script error", "Shader error"]
 ## Most reports one run sends, and seconds between two.
 var max_events := 25
 var send_every := 2.0
+## Seconds between touches of this run's marker, well inside `ALIVE_WINDOW`.
+var heartbeat_every := 10.0
 ## Seconds to hold off after Sentry says too many (429) with no Retry-After.
 var back_off := 60.0
 ## Plain facts about where the player is (`Main.report_context`), added to
@@ -86,6 +93,10 @@ var _next_send := 0.0
 var _outbox: Array[PackedByteArray] = []
 var _http: HTTPRequest
 var _marker := ""
+var _next_beat := 0.0
+## Whether the second look for dead runs (one that died just before this
+## launch, whose marker was still fresh) is still to come.
+var _look_again := true
 var _tags := {}
 
 
@@ -253,6 +264,12 @@ func _process(_delta: float) -> void:
 					_queue(error_event(error, _context()), {"this-run.log": _log_tail(current_log(), ERROR_LOG_TAIL)})
 			_watch.quiet = false
 	var now := Time.get_ticks_msec() / 1000.0
+	if _marker != "" and now >= _next_beat:
+		_next_beat = now + heartbeat_every
+		touch_marker(_marker)
+		if _look_again and now > ALIVE_WINDOW + heartbeat_every:
+			_look_again = false
+			check_last_run()
 	if _http == null and not _outbox.is_empty() and now >= _next_send:
 		_post(_outbox.pop_front())
 		_next_send = now + send_every
@@ -310,8 +327,9 @@ func _on_posted(result: int, code: int, headers: PackedStringArray, _body: Packe
 
 ## Looks for a run that never shut down and reports it. Each marker left by
 ## a process no longer running is removed; the newest is reported.
-func check_last_run() -> void:
-	var stale := stale_markers(run_dir, OS.get_process_id())
+## `now` (Unix seconds) stands in for the time, for tests.
+func check_last_run(now := -1.0) -> void:
+	var stale := stale_markers(run_dir, OS.get_process_id(), _marker, now)
 	if stale.is_empty():
 		return
 	var newest: Dictionary = stale[stale.size() - 1]
@@ -348,10 +366,24 @@ static func write_marker(dir: String) -> String:
 	return path
 
 
-## Markers under `dir` left by processes no longer running, oldest first,
-## each with its "path". A marker of `own_pid` is a dead run's (this run has
-## not written its own yet, and a container reuses process ids).
-static func stale_markers(dir: String, own_pid: int) -> Array[Dictionary]:
+## Tells later launches this run is still going: the marker's file is
+## written again as it is, which moves its time.
+static func touch_marker(path: String) -> void:
+	var text := FileAccess.get_file_as_string(path)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(text)
+		file.close()
+
+
+## Markers under `dir` left by runs no longer going (untouched for
+## `ALIVE_WINDOW` seconds at `now`), oldest first, each with its "path".
+## `own_path`, this run's own marker, is never one. Before this run has
+## written its own, a marker of `own_pid` is a dead run's however fresh (a
+## container restarted at once reuses process ids).
+static func stale_markers(dir: String, own_pid: int, own_path := "", now := -1.0) -> Array[Dictionary]:
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
 	var out: Array[Dictionary] = []
 	if not DirAccess.dir_exists_absolute(dir):
 		return out
@@ -359,10 +391,13 @@ static func stale_markers(dir: String, own_pid: int) -> Array[Dictionary]:
 		if not name.begins_with("run-") or not name.ends_with(".json"):
 			continue
 		var path := dir.path_join(name)
+		if path == own_path:
+			continue
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		var marker: Dictionary = data if typeof(data) == TYPE_DICTIONARY else {}
 		var pid := int(marker.get("pid", name.trim_prefix("run-").trim_suffix(".json").to_int()))
-		if pid != own_pid and pid > 0 and OS.is_process_running(pid):
+		var fresh := float(FileAccess.get_modified_time(path)) >= now - ALIVE_WINDOW
+		if fresh and (pid != own_pid or own_path != ""):
 			continue
 		marker["path"] = path
 		out.append(marker)
@@ -504,9 +539,8 @@ static func _frame(function: Variant, file: Variant, line: Variant) -> Dictionar
 
 
 static func new_event(level: String) -> Dictionary:
-	var id := ""
-	for i in 4:
-		id += "%08x" % randi()
+	# Never the global random numbers: a map laid out from them would shift.
+	var id := Crypto.new().generate_random_bytes(16).hex_encode()
 	return {"event_id": id, "timestamp": Time.get_unix_time_from_system(), "platform": "other",
 			"level": level, "logger": "godot"}
 
