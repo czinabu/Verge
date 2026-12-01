@@ -14,7 +14,9 @@ var _worlds := {}
 ## holding them stays good; it is only never listed, offered or travelled to
 ## (`all`, `raid_worlds`, `social_world`). With the launch scope on
 ## (`LaunchScope`, the release build's one switch) the playtest build offers
-## the launch's worlds (`ares/release/launch_worlds`) instead.
+## the launch's worlds (`ares/release/launch_worlds`) instead. A dev-only
+## world (`WorldDef.dev_only`) is offered in no build: only `get_world`
+## finds it.
 var playtest := false
 var _offered := {}
 
@@ -54,6 +56,9 @@ func choose_offered(as_playtest: bool) -> void:
 	if LaunchScope.on:
 		ready = LaunchScope.worlds()
 	for id: String in _worlds:
+		# A dev-only world (the Test Range) is never offered, in any build.
+		if (_worlds[id] as WorldDef).dev_only:
+			continue
 		if not as_playtest or id in ready:
 			_offered[id] = true
 

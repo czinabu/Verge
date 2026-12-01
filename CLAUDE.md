@@ -163,6 +163,7 @@ A new system gets a new file and a line here.
 - `docs/systems/launch-scope.md`: The first release's scope: the one switch (`LaunchScope`), the launch worlds, and the features and items it holds back.
 - `docs/systems/audio.md`: Footsteps, engines, each world's ambience, the music and its volume, and keeping sound light on a laptop.
 - `docs/systems/rift.md`: The Basalt Rift: its map of basalt over lava, the lava that burns and what floats on it, updrafts, the Sky Leviathan and its rig rewards.
+- `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
 
 ## Conventions
 
@@ -237,6 +238,13 @@ To see it rendered (needs a display or xvfb):
 ```
 godot --path . res://tests/visual_check.tscn -- /some/output/dir
 ```
+
+For a render or a test that needs a body, gear, a vehicle or a few enemies
+but no real world, use the Test Range (`Worlds.get_world("range")`, see
+`docs/systems/test-range.md`): it starts in about a second where Ashfront
+can stall a cloud render. Before-and-after shots, first and third person:
+`visual_check.tscn -- <dir> --range-only --tag before`, then `--tag after
+--against before` on your branch.
 
 A `--<name>-only` mode is a file of its own, `tests/visual/<name>.gd` with
 a `static func shoot(v, out_dir, args)`, found by `visual_check.gd` by
