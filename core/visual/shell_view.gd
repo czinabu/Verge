@@ -162,31 +162,43 @@ func _cloud(at: Vector3) -> void:
 		var old: Dictionary = _clouds.pop_front()
 		if is_instance_valid(old.node):
 			(old.node as Node3D).queue_free()
+	var node := blast_cloud(self, at, _rng, _smoke_shader)
+	_clouds.append({"node": node, "mat": node.get_meta("mat"), "age": 0.0})
+
+
+## A blast's cloud of puffs under `parent` (thrown dirt, the fireball and
+## the dark column), `size` times a shell's and lasting `life` seconds, as
+## one MultiMesh drawn with `shader` (`shell_smoke.gdshader`). Its material
+## is the node's "mat" meta: step its "age" to play it, and free the node
+## once `life` is up. Also used for blasts too far off to be shells
+## (Ashfront's barrage past the rim).
+static func blast_cloud(parent: Node3D, at: Vector3, rng: RandomNumberGenerator, shader: Shader,
+		size := 1.0, life := CLOUD_LIFE) -> MultiMeshInstance3D:
 	var puffs: Array[Array] = []
 	for i in DIRT:
-		var up := _rng.randf_range(3.0, 22.0)
-		var side := _rng.randf() * TAU
-		var out := up * _rng.randf_range(0.1, 0.5)
-		puffs.append([at + Vector3(sin(side) * out, up, cos(side) * out), _rng.randf_range(2.5, 5.5),
-				Color(0.1, 0.075, 0.055, 0.92), Color(_rng.randf(), 0.25, -0.4, _rng.randf_range(4.0, 7.0))])
+		var up := rng.randf_range(3.0, 22.0) * size
+		var side := rng.randf() * TAU
+		var out := up * rng.randf_range(0.1, 0.5)
+		puffs.append([at + Vector3(sin(side) * out, up, cos(side) * out), rng.randf_range(2.5, 5.5) * size,
+				Color(0.1, 0.075, 0.055, 0.92), Color(rng.randf(), 0.25, -0.4 * size, rng.randf_range(4.0, 7.0))])
 	for i in FIREBALL:
-		var dir := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0.2, 1.0), _rng.randf_range(-1, 1)).normalized()
-		puffs.append([at + Vector3(0.0, 2.0, 0.0) + dir * _rng.randf_range(1.0, 4.0), _rng.randf_range(4.5, 7.5),
-				Color(0.3, 0.14, 0.06, 0.95), Color(_rng.randf(), 3.5, 0.8, _rng.randf_range(2.5, 4.0))])
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.0), rng.randf_range(-1, 1)).normalized()
+		puffs.append([at + (Vector3(0.0, 2.0, 0.0) + dir * rng.randf_range(1.0, 4.0)) * size, rng.randf_range(4.5, 7.5) * size,
+				Color(0.3, 0.14, 0.06, 0.95), Color(rng.randf(), 3.5, 0.8 * size, rng.randf_range(2.5, 4.0))])
 	for i in COLUMN_PUFFS:
-		var high := _rng.randf_range(1.0, 18.0)
+		var high := rng.randf_range(1.0, 18.0)
 		var wide := 1.5 + high * 0.2
-		puffs.append([at + Vector3(_rng.randf_range(-wide, wide), high, _rng.randf_range(-wide, wide)),
-				4.0 + high * 0.3, Color(0.075, 0.065, 0.06, 0.85),
-				Color(_rng.randf(), 0.45, _rng.randf_range(0.8, 1.6), CLOUD_LIFE * _rng.randf_range(0.7, 1.0))])
+		puffs.append([at + Vector3(rng.randf_range(-wide, wide), high, rng.randf_range(-wide, wide)) * size,
+				(4.0 + high * 0.3) * size, Color(0.075, 0.065, 0.06, 0.85),
+				Color(rng.randf(), 0.45, rng.randf_range(0.8, 1.6) * size, life * rng.randf_range(0.7, 1.0))])
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
 	multimesh.use_custom_data = true
 	var quad := QuadMesh.new()
 	var mat := ShaderMaterial.new()
-	mat.shader = _smoke_shader
-	mat.set_shader_parameter("centre", at + Vector3(0.0, 1.0, 0.0))
+	mat.shader = shader
+	mat.set_shader_parameter("centre", at + Vector3(0.0, 1.0, 0.0) * size)
 	mat.set_shader_parameter("age", 0.0)
 	quad.material = mat
 	multimesh.mesh = quad
@@ -199,7 +211,8 @@ func _cloud(at: Vector3) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = multimesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	node.set_meta("mat", mat)
+	parent.add_child(node)
 	node.global_position = Vector3.ZERO
-	node.custom_aabb = AABB(at + Vector3(-40.0, -10.0, -40.0), Vector3(80.0, 80.0, 80.0))
-	_clouds.append({"node": node, "mat": mat, "age": 0.0})
+	node.custom_aabb = AABB(at + Vector3(-40.0, -10.0, -40.0) * size, Vector3(80.0, 80.0, 80.0) * size)
+	return node

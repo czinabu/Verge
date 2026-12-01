@@ -29,12 +29,14 @@ const COMMANDS := {
 	"heal": ["heal", "full health and armor"],
 	"give": ["give <item id> [n]", "put an item in your pack"],
 	"vehicle": ["vehicle <item id>", "a vehicle 6 m ahead of you"],
+	"range": ["range", "go to the Test Range, a flat dev world (from home)"],
 }
 
 
 ## Runs one line. `raid` and `body` are what the player is in and drives
-## (either may be null); `online` is true when a server decides.
-static func run(line: String, raid: Raid, body: Actor, online: bool) -> Array[String]:
+## (either may be null); `online` is true when a server decides. `game` is
+## what can travel (`Main`, for `range`), or null.
+static func run(line: String, raid: Raid, body: Actor, online: bool, game: Node = null) -> Array[String]:
 	var words := line.strip_edges().split(" ", false)
 	if words.is_empty():
 		return []
@@ -50,6 +52,8 @@ static func run(line: String, raid: Raid, body: Actor, online: bool) -> Array[St
 		return ["Dev mode is off (Settings, Dev tab)."]
 	if online:
 		return ["Solo only: online the server decides."]
+	if command == "range":
+		return _range(raid, game)
 	if raid == null or not is_instance_valid(raid) or raid.mode != Raid.Mode.SOLO:
 		return ["Only out in a world (solo). Deploy first."]
 	var alive := body != null and is_instance_valid(body) and not body.is_dead
@@ -69,6 +73,18 @@ static func run(line: String, raid: Raid, body: Actor, online: bool) -> Array[St
 		"give": return _give(body, args) if alive else ["No body."]
 		"vehicle": return _vehicle(raid, body, args) if alive else ["No body."]
 	return []
+
+
+## The Test Range (docs/systems/test-range.md) opens only from home: out in
+## a world a life ends only by its sign-out, never by a trip.
+static func _range(raid: Raid, game: Node) -> Array[String]:
+	if raid != null and is_instance_valid(raid):
+		if raid.world != null and raid.world.dev_only:
+			return ["Already on the range. Sign out to go home."]
+		return ["Sign out first: the range opens from home."]
+	if game == null or not game.has_method("open_test_range") or not bool(game.call("open_test_range")):
+		return ["The range opens only from your own base."]
+	return ["Off to the Test Range."]
 
 
 static func help() -> Array[String]:

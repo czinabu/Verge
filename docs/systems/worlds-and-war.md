@@ -258,7 +258,8 @@ date in the same PR.
   `_remove_actor`, with no body, loot or respawn timer, and stand again
   whole. A fallen guard counts down `guard_respawn_time` asleep or awake,
   and in an awake pocket comes back only with nobody within
-  `POCKET_REFILL_CLEAR` of its post. Pockets hold no room back from the
+  `POCKET_REFILL_CLEAR` of its post (marker meta "refill_clear" overrides
+  it: the Test Range's dummies stand again in plain view). Pockets hold no room back from the
   army (`army_size`), and a world of pockets may have no army
   (`_fields_enemies`); `--bots 0` turns pockets off too
   (`NetSession`). Everything stays on the authority: clients see guards

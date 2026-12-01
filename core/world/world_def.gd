@@ -114,7 +114,9 @@ extends RefCounted
 ##     the guards are encounter pockets: markers with the same "pocket"
 ##     meta (a name) wake together when a player comes within
 ##     `pocket_wake` metres (a marker's own "wake" meta overrides it) and
-##     sleep when nobody is near (see `pocket_wake`).
+##     sleep when nobody is near (see `pocket_wake`); a fallen one comes
+##     back only with nobody within the marker's "refill_clear" metres
+##     (`Raid.POCKET_REFILL_CLEAR` by default).
 ##   - Marker3D nodes in group "lift_stop": a lift's two stops (meta "lift",
 ##     the lift's id; "radius" metres). Once it is powered, a player who
 ##     stands `lift_wait` in one stop's ring is carried to the other.
@@ -165,6 +167,11 @@ var bot_count := 8
 var max_players := 8
 ## A social space with no combat and nothing at stake. See "Safe zones" above.
 var safe_zone := false
+## A world for development only (the Test Range, docs/systems/test-range.md):
+## `Worlds` never lists, offers or travels to it in any build, so players
+## never meet it. Tests, benches and visual checks start it by id
+## (`Worlds.get_world`), and in a dev run the phone's Console opens it.
+var dev_only := false
 var bot_respawn_time := 45.0
 ## Seconds an emptied cache takes to fill again.
 var cache_refill_time := 240.0

@@ -14,7 +14,8 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   CC0 packs, the combat, looting and screen voices layered from them
   (`VOICES`: a few takes each, `<voice>_N.ogg`, listed in
   `Sfx.WORLD_VOICES`; one named like a synthesized voice replaces it), the
-  cold wind, the tyre squeal and the plaza's music made from code (CC0). Each
+  cold wind, the tyre squeal and the plaza's music made from code (CC0),
+  and the hits layered for punch (see Punch, below). Each
   is optional in code: a checkout without one goes without it. A new file is
   recorded in `assets/LICENSES.md` (CC0, or a royalty-free license that
   needs no credit, Caleb's call). The Sonniss clips of `assets/sounds/`
@@ -55,9 +56,17 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   sound detail, so a big fight costs no more than a small one.
 - Blades landing (`MeleeWeapon._contact`): a clean blow plays
   "melee_hit", "melee_armor" (on plates) or "melee_heavy" where it lands,
-  heard by everyone near (the striker's in their ears). They are layered
-  from the takes already in the folder (`make_world_sounds.py melee`), so
-  they need no pack.
+  heard by everyone near (the striker's in their ears).
+- Punch. Every sound of a blow landing ("melee_hit", "melee_heavy",
+  "melee_armor", "block", "parry", "hurt", "impact_flesh", "slam") is built
+  by `make_world_sounds.py melee` (`PUNCH`) from layers lined up on one
+  instant: a few milliseconds of bright crack (made in code), the detail
+  of what struck what and a punch's thud (Kenney's CC0 packs), a sine
+  falling fast in pitch for the weight and, on a heavy, a bone crunch. Its
+  loudest moment is in the first few milliseconds, never later, because
+  it plays on the frame of contact (with the hitstop) and a peak that
+  comes late reads as lag. They are kept at 44.1 kHz so the crack keeps
+  its edge. A new hit sound follows the same recipe.
 - Looting, banking and signing out. NetSession plays "loot" for a
   "Looted " notice online; the wrist (`Hud.notice_sound`) plays "bank" for
   "Banked ", "sign_out_start" for "Signing out" and "sign_out_cancel" for
