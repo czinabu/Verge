@@ -1,10 +1,12 @@
 // armor_plate: painted composite/steel plate. Height output is in millimetres (+0.5 offset).
-const float ARES_CHIP_T = 0.185;
+// Chips: the chip field above ARES_CHIP_T is bare metal. Frequencies are 1.5x the first version's
+// (chips about two-thirds the size) and the threshold is higher (fewer chips): lightly worn at body scale.
+const float ARES_CHIP_T = 0.20;
 float ares_plate_chipfield(vec2 uv) {
-	vec2 w = vec2(ares_fbm(uv, vec2(6.0), 3, 0.5, 11.0), ares_fbm(uv, vec2(6.0), 3, 0.5, 12.0));
-	vec2 q = uv + w * 0.03;
-	float lo = ares_fbm(q, vec2(4.0), 3, 0.5, 13.0);
-	float hi = ares_fbm(q, vec2(28.0), 4, 0.55, 14.0);
+	vec2 w = vec2(ares_fbm(uv, vec2(9.0), 3, 0.5, 11.0), ares_fbm(uv, vec2(9.0), 3, 0.5, 12.0));
+	vec2 q = uv + w * 0.02;
+	float lo = ares_fbm(q, vec2(6.0), 3, 0.5, 13.0);
+	float hi = ares_fbm(q, vec2(42.0), 4, 0.55, 14.0);
 	return lo * 0.6 + hi;
 }
 void ares_plate(vec2 uv, out float alb, out float met, out float rgh, out float ao, out float h) {
