@@ -190,6 +190,9 @@ var hover_arm := Vector3(0.42, -1.0, 0.2)
 var side_upper := Vector3(0.2, -1.0, 0.05)
 var side_fore := Vector3(0.12, -0.75, -0.6)
 var side_turn := Vector3(-1.05, -0.12, 0.0)
+## Skating (the boots' cruise) the gun is held at the side too, and the off
+## arm, which no flight pose holds there, rides out along this for balance.
+var skate_off_arm := Vector3(0.45, -0.9, -0.15)
 var ride_side_upper := Vector3(0.35, -1.0, 0.1)
 var ride_side_fore := Vector3(0.3, -0.85, -0.35)
 var ride_side_turn := Vector3(-1.2, -0.3, 0.0)
@@ -237,8 +240,10 @@ var twist_speed := 7.0
 ## goes and into a turn as a skater carves (up to `skate_bank` radians, read
 ## from how fast the heading swings, so remote players match), the lead leg
 ## reaches ahead with its knee bent and the other trails (`skate_legs`:
-## thigh and shin of each, body frame as `leap_legs`), and the arms stay on
-## the gun. The heel flames fire down under the feet.
+## thigh and shin of each, body frame as `leap_legs`); the gun is held at
+## the side out of a fight as in flight (`side_upper`, `skate_off_arm`),
+## both arms on it when shooting or aiming. The heel flames fire down under
+## the feet.
 var skate_lean := 0.42
 var skate_bank := 0.55
 var skate_legs: Array[Vector3] = [Vector3(0.1, -0.88, -0.42), Vector3(0.04, -0.9, 0.3),
@@ -714,6 +719,7 @@ var _flight_hold := 0.0
 ## lowered); and how far the gun hand holds it lowered at the side this
 ## frame, flying or riding (`side_hold`).
 var _ride_side := 0.0
+var _skate_w := 0.0
 var _side_w := 0.0
 var _air_fall := 0.0
 var _air_hang := 0.0
@@ -1455,6 +1461,8 @@ func side_hold() -> float:
 
 
 func _update_side_hold(delta: float) -> void:
+	var skating := actor.flight.enabled and actor.flight.is_skating and not actor.is_dead and actor.vehicle == null
+	_skate_w = move_toward(_skate_w, 1.0 if skating else 0.0, air_blend * delta)
 	var gun := actor.get_active_weapon() as Gun
 	var drawn := gun != null and gun.visual != null and not actor.is_dead and not phone_up() \
 			and not toy_up() and not healing()
@@ -1479,7 +1487,13 @@ func _flight_arm_share() -> float:
 	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
 	var air := smoothstep(0.0, 1.0, _air) * (1.0 - smoothstep(0.0, 1.0, _limb_glide())) \
 			* maxf(hero, smoothstep(0.0, 1.0, _air_hang))
-	return maxf(air, smoothstep(0.0, 1.0, _limb_glide()))
+	return maxf(maxf(air, smoothstep(0.0, 1.0, _limb_glide())), _skate_share())
+
+
+## How far into a skate the body is (the boots' cruise): its own stance,
+## not a flight pose, so the side hold poses the free off arm too.
+func _skate_share() -> float:
+	return smoothstep(0.0, 1.0, _skate_w)
 
 
 ## First person looks out from inside the head, so the head and whatever
@@ -6391,6 +6405,13 @@ func _pose_side_hold() -> void:
 	var to_skeleton := _skeleton.basis.orthonormalized().inverse() * _model_basis_inverse() * Basis(Vector3.UP, PI)
 	_aim_bone(limb[0], limb[1], to_skeleton * Vector3(upper.x * side, upper.y, upper.z), _side_w)
 	_aim_bone(limb[1], limb[2], to_skeleton * Vector3(fore.x * side, fore.y, fore.z), _side_w)
+	# Skating no flight pose holds the off arm: it rides out for balance.
+	var off: Array = _glide_arms[0]
+	var skate := _side_w * _skate_share() if not riding else 0.0
+	if skate > 0.001 and not off.is_empty():
+		var out := Vector3(skate_off_arm.x * float(off[3]), skate_off_arm.y, skate_off_arm.z)
+		_aim_bone(off[0], off[1], to_skeleton * out, skate)
+		_aim_bone(off[1], off[2], to_skeleton * out, skate)
 	var turn := ride_side_turn if riding else side_turn
 	# The body's frame in the world: the skin faces half round from it.
 	var body := global_basis.orthonormalized() * Basis(Vector3.UP, PI)

@@ -49,7 +49,7 @@ static func _state(v: Node, sheet: Image, row: int, gun: String) -> void:
 		kit.append(rig)
 	var raid := Raid.new()
 	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, kit)
+	raid.start(Worlds.get_world("range"), 42, kit)
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -300, 0)

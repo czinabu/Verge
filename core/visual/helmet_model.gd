@@ -70,12 +70,12 @@ class Kit:
 		# Worn with an armor frame, the shell takes the frame's colours (its
 		# paint too), so helmet and plates read as one kit.
 		base = colors.get("plate", base)
-		plate = G.mat(base, rough, 0.15 if mode != "" else 0.35)
-		plate2 = G.mat(colors.get("plate2", base.darkened(0.42)), 0.7, 0.2)
-		fabric = G.mat(colors.get("fabric", base.darkened(0.3).lerp(Color(0.3, 0.28, 0.24), 0.5)), 0.97)
+		plate = G.mat(base, rough, 0.15 if mode != "" else 0.35, "plate")
+		plate2 = G.mat(colors.get("plate2", base.darkened(0.42)), 0.7, 0.2, "plate")
+		fabric = G.mat(colors.get("fabric", base.darkened(0.3).lerp(Color(0.3, 0.28, 0.24), 0.5)), 0.97, 0.0, "fabric")
 		metal = G.mat(Color(0.55, 0.56, 0.57), 0.32, 0.85)
-		rubber = G.mat(Color(0.05, 0.05, 0.055), 0.92)
-		hood = G.mat(Color(0.05, 0.05, 0.055), 0.95)
+		rubber = G.mat(Color(0.05, 0.05, 0.055), 0.92, 0.0, "rubber")
+		hood = G.mat(Color(0.05, 0.05, 0.055), 0.95, 0.0, "fabric")
 		glow = G.glow(accent, 2.6)
 		dim = G.glow(accent, 0.9)
 		visor = G.glow(accent, 1.2)
