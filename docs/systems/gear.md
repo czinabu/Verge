@@ -69,11 +69,16 @@ date in the same PR.
   `_boost_flare`, the jets held while the trigger is) and a gun waits out
   `sprint_out_time` as out of a sprint, and free look (E) holds the boost's
   heading (`_boost_yaw`) like the wings'; it is loud and clumsy under a roof;
-  the boots are ground agility and stealth: no heat, `max_charges` pay for
-  kicks and dashes, a short skim (`skim_time`), a skate on heat, faster on foot
-  (`ground_speed_mult`), no fall damage, a graze window on every dash
-  (`Actor.graze_left`, checked in `Actor.modify_incoming`), but a 10 m
-  ceiling; the wings are distance and speed: a launch, a fast glide on glide
+  the boots are the first rig rebuilt for hero flight (DESIGN.md "Hero
+  flight"): the quickest rig, flying on the same thrust model as the
+  jetpack (aim hovers, Space climbs to a 36 m ceiling, held Shift high up is
+  a flat 18 m/s hero cruise, `boost_speed`, and within `skate_reach` of the
+  ground the skate instead, `Actor._wants_boost`), with `max_charges` still
+  paying for kicks and dashes, faster on foot (`ground_speed_mult`), no fall
+  damage, steady aim and a graze window on every dash
+  (`Actor.graze_left`, checked in `Actor.modify_incoming`); the boots and
+  the jetpack are told apart for looks and sound by
+  `FlightRig.is_boots` and `is_jetpack`, never by whether they hover; the wings are distance and speed: a launch, a fast glide on glide
   stamina (`glide_heat`, refilled on the ground only), a level soar on it
   and two boosts a flight, but no hover and only a slow climb in a soar, poor aim, sidearm only, and
   no use indoors. A rig's `scan_range` is how far scans and thermal pick

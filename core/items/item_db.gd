@@ -834,21 +834,26 @@ const JETPACK_MK1 := {
 	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0, "tier": 1, "weight": 6.0,
 }
 
-## Thruster boots: ground agility and stealth. No heat: 4 charges pay for
-## kicks (14.5 m/s up, about 5 m each, to a 10 m ceiling, and 14 m/s the
-## way you steer; Caleb's call, more bounce under the same ceiling and
-## charges) and 14 m/s air dashes, one back every
-## 1.5 s. A 1.5 s skim per jump, and an 18 m/s skate on held Shift for about
-## 20 s of heat (`skate_heat`), cooled on the ground in 4 s. 15% faster on foot, no fall damage, a
-## 0.2 s graze window on every dash, steady aim mid-dash, full use indoors,
-## seen only 30 m away on scans and thermal.
+## Thruster boots: the suit flier (DESIGN.md "Hero flight", Caleb's call):
+## the quickest rig. Held aim in the air hovers on the heel jets (about 7 s
+## of heat), held Space climbs at 7.5 m/s to a 36 m ceiling, and held Shift
+## cruises: high up a flat, fast 18 m/s hero dive (`boost_speed`, about
+## 45 s a bar), within `skate_reach` of the ground the 18 m/s skate (about
+## 45 s too). The kicks stay: 4 charges for hops (14.5 m/s up, 14 m/s the
+## way you steer) and 14 m/s air dashes, one back every 1.5 s. 15% faster on
+## foot, no fall damage, a 0.2 s graze window on every dash, +10% spread
+## hovering, full use indoors, quiet, seen only 30 m away on scans and
+## thermal.
 const BOOTS_MK1 := {
-	"thrust_accel": 0.0, "burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
-	"max_charges": 4, "charge_time": 1.5, "skim_speed": 12.0, "skim_time": 1.5,
-	"skim_mid_heat": 0.0, "skim_high_heat": 0.0, "air_dash_speed": 14.0, "air_dash_time": 0.3,
+	"thrust_accel": 36.0, "max_rise_speed": 7.5, "fly_speed": 14.0, "boost_speed": 18.0,
+	"heat_per_sec": 14.3, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
+	"boost_heat_mult": 0.155, "cool_per_sec": 25.0, "coast_cool": 25.0,
+	"burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
+	"max_charges": 4, "charge_time": 1.5,
+	"air_dash_speed": 14.0, "air_dash_time": 0.3,
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
-	"ceiling": 10.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 5.0, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"ceiling": 36.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 2.2, "wall_kick": 9.0, "wall_kick_push": 7.0,
 	"noise_range": 12.0, "tier": 1, "weight": 2.0,
 }
 

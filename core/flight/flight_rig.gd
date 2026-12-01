@@ -559,6 +559,16 @@ func _heat(amount: float) -> float:
 
 
 ## True if the rig can hold you up and fly you about (it has thrust).
+## True for thruster boots (kicks on charges, no wings), and for a
+## jetpack: the two thrust rigs, told apart for how they look and sound.
+func is_boots() -> bool:
+	return working() and max_charges > 0 and glide_fall_speed <= 0.0
+
+
+func is_jetpack() -> bool:
+	return working() and thrust_accel > 0.0 and not is_boots()
+
+
 func can_hover() -> bool:
 	return working() and thrust_accel > 0.0
 
@@ -576,6 +586,8 @@ func takeoff_hint() -> String:
 		return ""
 	if glide_fall_speed > 0.0:
 		return "%s: hold Space to fly the wings (let go folds them), W dives, S climbs, Shift boosts, C airbrakes, hold Shift to soar" % display_name
+	if is_boots():
+		return "%s: Space in the air kicks, hold Space to climb, right mouse hovers, hold Shift to cruise (a skate near the ground)" % display_name
 	if thrust_accel > 0.0:
 		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts" % display_name
 	return "%s: Space in the air kicks, hold Shift near the ground to skate, C sinks, S brakes" % display_name

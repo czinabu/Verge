@@ -2966,9 +2966,9 @@ readable.
 | Mk1 target | Jetpack | Boots | Wings |
 |---|---|---|---|
 | Lean | Steadiest: longest hover, highest ceiling, best aim | Quickest: sharpest turns and starts, best indoors | Fastest: quickest cruise and dives |
-| Hover (held aim) | 8 s a bar, +10% spread | 7 s, +10% spread | 6.5 s (wing-flaps), +20% spread |
-| Climb, ceiling | 8 m/s to 40 m | 7.5 m/s to 36 m | 7 m/s to 34 m |
-| Cruise (held Shift) | 16 m/s, about 45 s a bar | 18 m/s, about 45 s (the skate near the ground) | 20 m/s, about 45 s, dives to 28 |
+| Hover (held aim) | 8 s a bar, +10% spread | 7 s, steady aim (built) | 6.5 s (wing-flaps), +20% spread |
+| Climb, ceiling | 8 m/s to 40 m | 7.5 m/s to 36 m (built) | 7 m/s to 34 m |
+| Cruise (held Shift) | 16 m/s, about 45 s a bar | 18 m/s, about 45 s (the skate near the ground; built) | 20 m/s, about 45 s, dives to 28 |
 | Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | hover only, no cruise |
 | Noise and glow (hard rule) | loud, bright: heard 60 m off | quiet, dim: heard 12 m off | rush of air, wing trails: heard 30 m off, seen far |
 | Thermal and scan range | 120 m | 30 m | 80 m |

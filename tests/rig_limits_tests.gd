@@ -13,7 +13,7 @@ static func run(t: Node) -> void:
 	await _test_boost_swoop(t)
 
 
-## A Mk1 skate lasts about 20 s from cold, then drops off overheated until
+## A Mk1 skate lasts about 45 s from cold (DESIGN.md "Hero flight"), then drops off overheated until
 ## it cools; every rig flies on a limit.
 static func _test_skate_heat(t: Node) -> void:
 	var rig := _rig("boots_thruster")
@@ -26,8 +26,8 @@ static func _test_skate_heat(t: Node) -> void:
 		if not rig.is_skating:
 			break
 		lasted += 0.1
-	t.check(lasted > 15.0 and lasted < 25.0 and rig.overheated,
-			"a Mk1 skate lasts about 20 s, then the boots overheat (%.1f s)" % lasted)
+	t.check(lasted > 40.0 and lasted < 50.0 and rig.overheated,
+			"a Mk1 skate lasts about 45 s, then the boots overheat (%.1f s)" % lasted)
 	var cooled := 0.0
 	rig.aloft = false
 	while rig.overheated and cooled < 20.0:

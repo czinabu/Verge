@@ -1256,9 +1256,9 @@ static func rig_text(p: Actor) -> String:
 		if rig.max_charges > 0:
 			pulse += "   boosts %d" % rig.charges
 		return "Air %d m/s%s%s" % [roundi(air), "  STALL" if air < stall - 0.5 else "", pulse]
-	if rig.can_skim() and rig.max_charges > 0:
-		var skim := "skim %.1fs" % rig.skim_left if rig.is_skimming else ("" if rig.skim_left > 0.0 else "skim spent")
-		return ("dashes %d/%d   %s" % [rig.charges, rig.max_charges, skim]).strip_edges()
+	if rig.is_boots() and rig.max_charges > 0:
+		var state := "boost" if rig.is_boosting else ("skate" if rig.is_skating else ("jets lit" if rig.is_hovering else ""))
+		return ("dashes %d/%d   %s" % [rig.charges, rig.max_charges, state]).strip_edges()
 	if rig.can_skim() and (rig.is_skimming or p.airborne_time > 0.3):
 		var dashes := floori((rig.max_heat * (1.0 + FlightRig.BURST_SLACK) - rig.heat) / maxf(rig.air_dash_heat, 1.0))
 		var band: String = ["low, cooling", "warm", "BURNING"][rig.skim_band()] if rig.is_skimming else "falling"

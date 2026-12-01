@@ -523,7 +523,8 @@ static func _fly_course(t: Node, base: HomeBase, id: String) -> float:
 		p.cmd.jump_pressed = false
 		p.cmd.sprint_pressed = false
 		match id:
-			"jetpack_mk1":
+			"jetpack_mk1", "boots_thruster":
+				# Both fly on thrust (DESIGN.md "Hero flight"): aim hovers, jump climbs.
 				var over := stage < 2 and h < 1.2 and above
 				p.cmd.secondary = not over and not f.overheated
 				p.cmd.jump = not over and lp.y < target.y + 2.0
@@ -532,18 +533,6 @@ static func _fly_course(t: Node, base: HomeBase, id: String) -> float:
 				var flat := Vector2(p.velocity.x, p.velocity.z).length()
 				var brake := flat * flat / (2.0 * f.fly_accel) + 0.6
 				p.cmd.move = Vector2(0, 1) if (above or lp.y > target.y + 1.0 or h > 6.0) and h > brake else Vector2.ZERO
-			"boots_thruster":
-				# Sprint on the ground only: held in the air it would skate.
-				p.cmd.sprint = p.is_on_floor()
-				var over := stage < 2 and h < 2.5 and above
-				p.cmd.move = Vector2(0, -1) if over and Vector2(p.velocity.x, p.velocity.z).length() > 2.0 \
-						else (Vector2.ZERO if over else Vector2(0, 1))
-				if stage == 1 and p.is_on_floor() and f.charges < f.max_charges:
-					# Gather the charges on the tower before the gap.
-					p.cmd.move = Vector2.ZERO
-				elif stage < 2 and not above and (h > 2.8 or lp.y < target.y - 0.5):
-					var want_kick := (p.is_on_floor() and (h < 5.0 or stage == 1)) or (not p.is_on_floor() and p.velocity.y <= 0.0)
-					p.cmd.jump_pressed = want_kick and i % 2 == 0
 			"wings_glide":
 				# Fold the wings once the tower top is a moment's flight away.
 				var flat := Vector2(p.velocity.x, p.velocity.z).length()

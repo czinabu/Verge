@@ -102,7 +102,7 @@ static func kind_for(id: String) -> String:
 	var stats := ItemDB.item_stats(id)
 	if float(stats.get("glide_fall_speed", 0.0)) > 0.0:
 		return "wings"
-	if float(stats.get("thrust_accel", 1.0)) <= 0.0:
+	if int(stats.get("max_charges", 0)) > 0:
 		return "boots"
 	return "jetpack"
 

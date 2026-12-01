@@ -233,6 +233,8 @@ var boot_gimbal := 0.6
 var boot_toes := 0.0
 var boot_flame_min := 0.8
 var boot_flame_max := 2.0
+## The speed (m/s) a boot flight counts as cruising from, for the hero pose.
+var boot_cruise_ref := 12.0
 ## The style pass (Caleb's call: each rig flies its own way). All view only,
 ## read from the simulated actor, so remote players match and both views
 ## show the same body.
@@ -5731,11 +5733,11 @@ func _update_rig(delta: float) -> void:
 	_burst_left = maxf(0.0, _burst_left - delta)
 	var burning := not actor.is_dead and (actor.flight.is_thrusting or actor.flight.is_skimming
 			or actor.flight.is_skating or _burst_left > 0.0)
-	var jets := actor.flight.can_hover()
+	var jets := actor.flight.is_jetpack()
 	for i in _flames.size():
 		var flame := _flames[i]
 		flame.visible = burning
-		if burning and actor.flight.can_skim():
+		if burning and actor.flight.is_boots():
 			_aim_flame(flame)
 		elif burning and jets:
 			_aim_jet_flame(flame, i)
@@ -5763,7 +5765,7 @@ func _update_rig(delta: float) -> void:
 ## a kick or a dash. View only: a server has no voice.
 func _update_rig_voice(burning: bool) -> void:
 	var f := actor.flight
-	var dashing := f.can_skim() and actor.air_dash_left > 0.0
+	var dashing := f.is_boots() and actor.air_dash_left > 0.0
 	if dashing and not _was_dashing and not actor.is_dead:
 		_boot_pop(-4.0)
 	_was_dashing = dashing
@@ -5779,7 +5781,7 @@ func _update_rig_voice(burning: bool) -> void:
 	var on := false
 	var volume := -80.0
 	var pitch := 1.0
-	if f.can_hover():
+	if f.is_jetpack():
 		on = burning and f.is_thrusting
 		volume = lerpf(-14.0, -1.0, clampf(_jet_throttle / 1.6, 0.0, 1.0))
 		pitch = 0.75 + 0.2 * clampf(_jet_throttle, 0.0, 2.0) + (0.12 if f.is_boosting else 0.0)
@@ -5789,7 +5791,7 @@ func _update_rig_voice(burning: bool) -> void:
 		volume = lerpf(-22.0, -3.0, share)
 		pitch = 0.8 + 0.5 * share
 	else:
-		on = f.is_skating and not actor.is_dead
+		on = (f.is_skating or f.is_thrusting) and not actor.is_dead
 		volume = -12.0
 		pitch = 0.9 + 0.2 * clampf(air / maxf(f.skate_speed, 1.0), 0.0, 1.0)
 	if on and not _rig_voice.playing:
@@ -6029,14 +6031,14 @@ func _update_glide(delta: float) -> void:
 		if not actor.flight.is_gliding:
 			# A boost: between the hover's lean (or none) and flat out.
 			var upright := Vector3.ZERO
-			if actor.flight.is_hovering and not actor.flight.is_boosting:
+			if actor.flight.is_hovering and not actor.flight.is_boosting and not actor.flight.is_boots():
 				upright = _jet_lean()
 			tilt = upright.lerp(tilt, prone_w)
 			face *= prone_w
 			bank *= prone_w
 	else:
 		_has_heading = false
-		if alive and actor.flight.is_hovering:
+		if alive and actor.flight.is_hovering and not actor.flight.is_boots():
 			tilt = _jet_lean()
 		elif alive and actor.flight.is_skating:
 			tilt = _skate_tilt(speed, delta)
@@ -6892,12 +6894,13 @@ func _aim_bone(bone: int, child: int, dir: Vector3, weight: float) -> void:
 func _update_boot_thrust(delta: float) -> void:
 	var v := actor.velocity
 	_vel_lag = _vel_lag.lerp(v, 1.0 - exp(-boot_accel_rate * delta)) if delta > 0.0 else v
-	var boots := actor.flight.enabled and actor.flight.can_skim()
-	if actor.flight.enabled and actor.flight.can_hover():
+	var boots := actor.flight.enabled and actor.flight.is_boots()
+	if actor.flight.enabled and actor.flight.is_jetpack():
 		_update_jet_thrust(delta)
 	_tuck = move_toward(_tuck, 1.0 if boots and actor.air_dash_left > 0.0 else 0.0, air_blend * 1.5 * delta)
 	var burning := boots and not actor.is_dead and actor.vehicle == null and is_airborne() \
-			and (actor.flight.is_skimming or actor.flight.is_skating or actor.air_dash_left > 0.0 or _burst_left > 0.0)
+			and (actor.flight.is_skimming or actor.flight.is_skating or actor.flight.is_thrusting or actor.flight.is_hovering
+				or actor.air_dash_left > 0.0 or _burst_left > 0.0)
 	_boot_w = move_toward(_boot_w, 1.0 if burning else 0.0, air_blend * delta)
 	if not boots:
 		_boot_hero = 0.0
@@ -6914,7 +6917,7 @@ func _update_boot_thrust(delta: float) -> void:
 	_thrust_g = lerpf(_thrust_g, push.length() / 9.8, follow)
 	# Forward flying: how much of the speed is ahead, at cruise speed or more.
 	var ahead := -local.z
-	var cruise := maxf(actor.flight.skim_speed, 1.0)
+	var cruise := boot_cruise_ref
 	var lined := clampf(ahead / maxf(level.length(), 0.1), 0.0, 1.0)
 	# Skating keeps the skater's stance (`skate_legs`), never the flying one.
 	var hero := smoothstep(0.45, 0.9, ahead / cruise) * lined * lined if burning and not actor.flight.is_skating else 0.0
@@ -6990,7 +6993,7 @@ func _boot_tilt() -> Vector3:
 	if push.length() > 0.001:
 		lean = push.normalized() * minf(atan2(push.length(), -_exhaust.y), boot_max_lean)
 	var ahead := -(actor.global_basis.inverse() * actor.velocity).z
-	var cruise := maxf(actor.flight.skim_speed, 1.0)
+	var cruise := boot_cruise_ref
 	var pitch := lerpf(boot_hero_pitch, boot_hero_max,
 			clampf((ahead - cruise) / maxf(actor.flight.air_dash_speed, 1.0), 0.0, 1.0))
 	pitch *= 1.0 - boot_aim_ease * smoothstep(0.0, 1.0, _flight_hold)
@@ -7040,7 +7043,7 @@ func _aim_flame(flame: Node3D) -> void:
 
 func _on_burst() -> void:
 	_burst_left = burst_burn
-	if actor.flight.can_skim() and not actor.is_dead:
+	if actor.flight.is_boots() and not actor.is_dead:
 		_boot_pop(-2.0)
 	if _rig_id != "" and actor.airborne_time < 0.6 and not actor.flight.is_skating and not actor.is_dead:
 		# A kick or launch straight off the ground is the rig's takeoff.

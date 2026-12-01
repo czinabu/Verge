@@ -4654,7 +4654,7 @@ func _build_rig(model: Node3D, id: String, color: Color) -> void:
 			wing.rotation.z = x * 0.35
 			model.add_child(wing)
 		model.add_child(_part(Vector3(0.24, 0.4, 0.2), Vector3(0, 1.3, 0), dark))
-	elif float(stats.get("thrust_accel", 1.0)) <= 0.0:
+	elif int(stats.get("max_charges", 0)) > 0:
 		for x: float in [-0.16, 0.16]:
 			model.add_child(_part(Vector3(0.18, 0.4, 0.34), Vector3(x, 0.3, 0.1), color))
 			model.add_child(_part(Vector3(0.1, 0.08, 0.1), Vector3(x, 0.1, -0.02), flame, true))

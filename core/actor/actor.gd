@@ -1074,6 +1074,8 @@ func _wants_boost(on_floor: bool, staggered: bool) -> bool:
 		return false
 	if cmd.secondary or cmd.primary:
 		return false
+	if flight.can_skate() and height_above_ground(flight.skate_reach) < flight.skate_reach:
+		return false  # Boots near the ground skate instead (`_wants_skate`).
 	if not cmd.sprint or not (cmd.move.y > 0.0 or cmd.move.length() < 0.1):
 		return false
 	return cmd.sprint_pressed or flight.is_hovering
