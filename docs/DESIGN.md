@@ -3139,8 +3139,8 @@ used as a weapon. Three ideas come from it and two from games beside it.
 - **The disarm (Mirror's Edge, Dishonored).** A grab on an army gunner
   in front of you, or a parry of an army blade, knocks the weapon out of
   its hands: it stands empty handed for a few seconds, fights with fists
-  if pressed, and goes to pick its weapon back up. Enemy bots only, as an
-  open decision below; a person never loses a weapon to it.
+  if pressed, and goes to pick its weapon back up. Enemy bots only
+  (Caleb's call): a person never loses a weapon to it.
 - **The flying kick (Dying Light).** The kick started in a boots dash or
   an air dash is a flying kick: about 3 m of reach, a knockdown in place of
   the guard break, more stamina, and a whiff leaves you landing in a
@@ -3208,6 +3208,17 @@ used as a weapon. Three ideas come from it and two from games beside it.
   the scrap blade's score, below every melee item), the duel bench with
   `--melee fists`, `view_match_tests.gd` for the "box" technique, and the
   screen sweep for errors.
+- **What our bodies need that they lack.** The arm code (`WeaponArm`,
+  `ActionPose.techniques`) keys only the weapon hand and holds the off
+  hand at a fixed guard spot (`ActionPose.off_guard`), so punching first
+  needs the off hand keyed as a striking arm too (lead hand jabs, rear
+  hand crosses). The struck body today holds, shoves and flinches; reacting
+  by where it was hit (head snaps, body folds) is new, drawn from the
+  library's Hit_Head and Hit_Chest clips. No paired animations for grabs
+  and throws: two bodies locked into one shared clip slide and snap online
+  when the two ends disagree, so a throw is a short reach and a shove, and
+  each body is posed from its own state (the thrower's follow-through, the
+  thrown one's knockdown), as the knockdown already is.
 - Throws read the ground and props where the foe will land (a short cast
   along the throw), on the authority only, sent as the knockdown already
   is; the disarm reuses the summon's weapon put-away on the bot.
@@ -3229,9 +3240,6 @@ used as a weapon. Three ideas come from it and two from games beside it.
    blades and boots.
 5. Mastery: fists are not gear, so proposed no mastery for them (it pays
    for using gear).
-6. The disarm on people: enemy bots only (proposed), or may a timed grab
-   knock a player's weapon to the ground too (it would be lootable, a big
-   swing in a full-loot game)?
 
 ### Gadgets
 
@@ -4613,8 +4621,7 @@ Caleb's calls, still open:
 - Should the armies' bots fly? (Rival raiders do, section 2.)
 - Which gadgets to build first from the list in section 4.
 - Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
-  takedowns on people, fist weapons, a bare knuckle arena rule, mastery,
-  and whether the disarm works on people.
+  takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
 - Progression numbers (section 10), all TBD:
   - What a weapon gains per Mk, and how small the gap must stay. Rigs gain
     height and range, never speed; should weapons gain any damage at all, or
