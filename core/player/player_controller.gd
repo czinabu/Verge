@@ -1347,6 +1347,7 @@ func _physics_process(delta: float) -> void:
 	cmd.dash = Input.is_action_just_pressed("dash")
 	cmd.kick_pressed = Input.is_action_just_pressed("kick")
 	cmd.weapon_ability_pressed = Input.is_action_just_pressed("weapon_ability")
+	cmd.rig_special_pressed = captured and Input.is_action_just_pressed("rig_special")
 	cmd.descend = Input.is_action_pressed("crouch")
 	crouch_key(Input.is_action_just_pressed("crouch"))
 	cmd.free_look = Input.is_action_pressed("free_look")

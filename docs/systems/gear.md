@@ -69,14 +69,56 @@ date in the same PR.
   `_boost_flare`, the jets held while the trigger is) and a gun waits out
   `sprint_out_time` as out of a sprint, and free look (E) holds the boost's
   heading (`_boost_yaw`) like the wings'; it is loud and clumsy under a roof;
-  the boots are ground agility and stealth: no heat, `max_charges` pay for
-  kicks and dashes, a short skim (`skim_time`), a skate on heat, faster on foot
-  (`ground_speed_mult`), no fall damage, a graze window on every dash
-  (`Actor.graze_left`, checked in `Actor.modify_incoming`), but a 10 m
-  ceiling; the wings are distance and speed: a launch, a fast glide on glide
+  the boots are the first rig rebuilt for hero flight (DESIGN.md "Hero
+  flight"): the quickest rig, flying on the same thrust model as the
+  jetpack (aim hovers, Space climbs to a 36 m ceiling, held Shift high up is
+  a flat 18 m/s hero cruise, `boost_speed`, and within `skate_reach` of the
+  ground the skate instead, `Actor._wants_boost`), with `max_charges` still
+  paying for kicks and dashes, faster on foot (`ground_speed_mult`), no fall
+  damage, steady aim and a graze window on every dash
+  (`Actor.graze_left`, checked in `Actor.modify_incoming`); the boots and
+  the jetpack are told apart for looks and sound by
+  `FlightRig.is_boots` and `is_jetpack`, never by whether they hover.
+  Each rig's special (`FlightRig.special`, its numbers `special_*`) fires
+  on its own key, `rig_special` (Left Ctrl, or the mouse's forward thumb
+  button), sent as `ActorCommand.rig_special_pressed`, and waits
+  `special_cooldown`, the stat a higher tier shortens (never a harder
+  hit). The boots' is the afterburner lunge (`Actor._rig_special`): a
+  crouch of `special_windup` everyone sees (`special_windup_left`, which
+  drives `Actor.crouch`; the skin tucks and the boots spool), then
+  `special_distance` in `special_time` the way the keys point or the aim,
+  through a dodge window (`evade_left`, `graze_left`). The first body it
+  meets is hit on the authority (`_special_contact`, lag compensated)
+  through `Combat.deal` as a "melee" hit of no damage, so a dodge lets it
+  pass, a guard stops it and a parry staggers the lunger; otherwise they
+  are shoved on and staggered, and the lunge stops on them, back at the
+  speed it set off with. The wings' is the power dive, only in the air
+  (`_dive_step`): the wings fold for `special_windup` with a shriek (the
+  tell), then it drops down the aim's line (at least `dive_least_drop`
+  down), speeding up to `special_speed` and turning after the aim;
+  striking the ground (`_dive_landed`, `special_landed`) knocks down
+  everyone within `special_radius` through `Combat.deal` as a "slam" of
+  no damage, the diver landing as softly as out of a glide; Space held
+  once under way pulls out into a glide on the speed, which swoops back up
+  no higher than the dive began. The jetpack's is the hard burn: after a
+  `special_windup` flare (the roar and flare are the tell) a rocket burst
+  of `special_distance` in `special_time` the way the keys point, or
+  straight up with none (`climb_room` keeps it under the ceiling), on
+  `special_heat`; as it lights, whoever is right under the nozzles
+  (`special_radius` across, `Actor.burn_reach` down) is knocked out from
+  under it and staggered through `Combat.deal`, for no damage
+  (`Actor._burn_blast`). A special moves first and never kills. The wings hover too
+  (`FlightRig.flap_hover`): aim held in the air flaps a hover on the
+  glide's stamina (`heat_per_sec`, about 6.5 s), Space climbing in it and
+  never from a fall (that is the glide), at `hover_aim` spread with any
+  gun (sidearm only is the glide's rule); under a roof, where they cannot
+  glide, the hover keeps `indoor_hover` of its climb and drift
+  (`FlightRig.hover_factor`), so the wings open in the base. The skin
+  spreads them and beats them (`ActorSkin.flap_rate`), with no flame. The
+  wings are distance and speed: a launch, a fast glide on glide
   stamina (`glide_heat`, refilled on the ground only), a level soar on it
-  and two boosts a flight, but no hover and only a slow climb in a soar, poor aim, sidearm only, and
-  no use indoors. A rig's `scan_range` is how far scans and thermal pick
+  and two boosts a flight, with only a slow climb in a soar, and in a glide
+  poor aim, sidearm only and no use indoors. A rig's `scan_range` is how far scans and thermal pick
   its wearer up (`Visor.reach_to`), `indoor_mult` how well it flies with a
   roof overhead (`FlightRig.indoors`, probed by `Actor._measure_indoors`),
   `flight_aim` its air spread in its own flight (`Actor.air_aim`) and

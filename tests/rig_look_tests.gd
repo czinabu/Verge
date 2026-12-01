@@ -290,7 +290,7 @@ static func run(t: Node) -> void:
 	# exhaust and swivel the flames along it; flying forward the body lies
 	# out like a diver, never quite flat, and a dash flattens it further.
 	_equip(p, "boots_thruster")
-	p.flight.skim_speed = 15.0
+	p.flight.max_charges = 4
 	p.flight.air_dash_speed = 20.0
 	# The skin rebuilds its rig on a posed frame, which may be a few frames
 	# off while the body is out of the camera's frame: wait for the boots'
@@ -309,10 +309,11 @@ static func run(t: Node) -> void:
 		return p.global_basis.inverse() * -(heel_flames[0].global_basis.y.normalized())
 	var body_pitch := func() -> float:
 		return (p.global_basis.inverse() * (skin as Node3D).global_basis.y).angle_to(Vector3.UP)
-	p.flight.is_skimming = true
+	p.flight.is_hovering = true
+	p.flight.is_thrusting = true
 	p.velocity = Vector3.ZERO
 	await t.get_tree().create_timer(0.8).timeout
-	t.check(body_pitch.call() < 0.15, "skimming in place, the boots hold the body upright (%.2f rad)" % body_pitch.call())
+	t.check(body_pitch.call() < 0.15, "hovering in place, the boots hold the body upright (%.2f rad)" % body_pitch.call())
 	t.check(heel_flames.size() == 2 and heel_flames.all(func(f: Node3D) -> bool: return f.visible)
 			and exhaust.call().y < -0.9, "and the heel flames fire straight down")
 	p.velocity = -p.global_basis.z * 15.0
@@ -320,7 +321,7 @@ static func run(t: Node) -> void:
 	var cruise_pitch: float = body_pitch.call()
 	var cruise_axis := p.global_basis.inverse() * (skin as Node3D).global_basis.y
 	t.check(cruise_axis.z < -0.8 and cruise_pitch > 1.0 and cruise_pitch < 1.45,
-			"skimming forward, the body lies out head first but never flat (%.2f rad)" % cruise_pitch)
+			"flying forward, the body lies out head first but never flat (%.2f rad)" % cruise_pitch)
 	var cruise_exhaust: Vector3 = exhaust.call()
 	t.check(cruise_exhaust.y < -0.4 and cruise_exhaust.z > 0.4,
 			"the heel flames fire down and back: holding you up and driving you on (%s)" % cruise_exhaust)
@@ -351,14 +352,16 @@ static func run(t: Node) -> void:
 	await t.get_tree().create_timer(0.9).timeout
 	var strafe_axis := p.global_basis.inverse() * (skin as Node3D).global_basis.y
 	t.check(strafe_axis.x > 0.4 and body_pitch.call() < skin.boot_max_lean + 0.05,
-			"skimming sideways, the body rolls into the push (%s)" % strafe_axis)
+			"flying sideways, the body rolls into the push (%s)" % strafe_axis)
 	t.check(exhaust.call().x < -0.3, "and the flames blow the other way")
 	p.velocity = p.global_basis.z * 15.0
 	await t.get_tree().create_timer(0.9).timeout
 	var back_axis := p.global_basis.inverse() * (skin as Node3D).global_basis.y
 	t.check(back_axis.z > 0.4 and body_pitch.call() < skin.boot_max_lean + 0.05,
-			"skimming backward, the body leans back, never lying out (%s)" % back_axis)
-	p.flight.is_skimming = false
+			"flying backward, the body leans back, never lying out (%s)" % back_axis)
+	p.flight.is_hovering = false
+	p.flight.is_thrusting = false
+	p.flight.max_charges = 0
 	p.velocity = Vector3.ZERO
 	await t.get_tree().create_timer(0.9).timeout
 	t.check((skin as Node3D).transform.basis.y.y > 0.99 and skin._boot_w < 0.01, "letting go of the boots stands the body up")
