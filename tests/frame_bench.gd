@@ -24,7 +24,7 @@ extends Node
 ## is off without a screen), to measure what posing them costs the game's
 ## own processing; `--seed <n>` starts the world from a fixed seed, so two
 ## builds can be compared on the same battle (with `--fixed-fps 60` the
-## steadiest).
+## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
 ##
 ## Pass lines: a hitch is a frame over `HITCH_MS`, and `--max-hitches <n>`
 ## fails the run (exit 1) on more than that. `--save <file.json>` keeps the
@@ -111,6 +111,12 @@ func _ready() -> void:
 	OS.set_environment("ARES_ENEMY_CAP", _arg(args, "--enemy-cap", "0"))
 	if "--look" in args:
 		Look.enabled = true
+	# `--helmet <id>` wears that helmet (a fresh profile has none), so the
+	# visor's readouts are drawn and measured as on a player's own profile.
+	var helmet := _arg(args, "--helmet", "")
+	if helmet != "":
+		Profile.stash.append(helmet)
+		Profile.loadout["helmet"] = helmet
 	var fixed_seed := int(_arg(args, "--seed", "-1"))
 	if fixed_seed >= 0:
 		seed(fixed_seed)

@@ -325,7 +325,13 @@ date in the same PR.
   projected light, never a frame, a tint or a mask over the view (playtest
   feedback: the first visors were in the way): it rests dim, trails the
   head, wakes on trouble (`VisorHud.alert`) and closes on what is aimed at
-  (`VisorHud.lock`). Neither view is better informed (Caleb's call): in
+  (`VisorHud.lock`). Its dearest parts, the vitals, pitch ticks, heading
+  strip and minimap, sit on layers of their own (`VisorHud.Layer`) that are
+  redrawn only when what they show changes (`_layer_key`, rounded to what can
+  be seen; something that moves on its own adds the time), and trail the
+  head by moving, not redrawing; the glass's drawing goes through `_c`, so a
+  new readout drawn on a layer needs its inputs in that layer's key.
+  Neither view is better informed (Caleb's call): in
   third person the glass itself (its rim, a scrap visor's cracks, the trail
   behind your turns) is gone, but every readout it carries is drawn flat
   in the same places (`VisorHud.flat_shown`), thermal included, and the helmet wears
