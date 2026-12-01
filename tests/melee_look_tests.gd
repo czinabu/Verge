@@ -15,7 +15,7 @@ static func run(t: Node) -> void:
 	Look.enabled = true
 	var raid := Raid.new()
 	t.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, ["blade_scrap", "frame_trooper"])
+	raid.start(Worlds.get_world("range"), 42, ["blade_scrap", "frame_trooper"])
 	await t.frames(10)
 	var p := raid.player
 	for bot in raid.bots:
