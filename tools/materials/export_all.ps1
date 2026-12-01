@@ -21,7 +21,7 @@ python -I (Join-Path $here 'build_ptex.py')
 if ($LASTEXITCODE) { throw "build_ptex.py failed" }
 
 # graph name -> finish folder used by core/visual/gear_shapes.gd
-$finishes = [ordered]@{ armor_plate = 'plate'; fabric_weave = 'fabric'; webbing = 'webbing'; rubber = 'rubber' }
+$finishes = [ordered]@{ armor_plate = 'plate'; fabric_weave = 'fabric'; webbing = 'webbing'; rubber = 'rubber'; gunmetal = 'gunmetal'; polymer = 'polymer' }
 $mats = @($finishes.Keys)
 if ($Only.Count) { $mats = $mats | Where-Object { $Only -contains $_ } }
 $failed = @()
