@@ -185,10 +185,17 @@ pick the effect.
   at once, and the effect has a short windup (0.4 to 1.0 s by artifact).
   Taking damage during the windup interrupts it, unless the artifact says
   otherwise.
-- **Loss.** Still one per outing. Being shot while it is in your hand and
-  not yet used (Caleb's call) makes you drop it: it lands on the ground as
-  a pickup, unused, and anyone can take it. Dying drops it in the bag as
-  before. Open question: may whoever picks one up use it at once.
+- **One use, then gone (Caleb's call).** An artifact is spent when used:
+  the object is consumed and does not come back from the watch. Use it
+  whenever you like once you have it, so the choice is when to spend it.
+  This replaces the cooldowns and charges in the table above (Cloak,
+  Overclock and Bloom had cooldowns), so those become single uses; the
+  `watch_recharge` wait no longer applies. A used artifact is not lost on
+  signing out: only an unused one carries home or drops.
+- **Loss.** Being shot while it is in your hand and not yet used makes you
+  drop it: it lands on the ground unused and anyone can take it, and
+  whoever picks it up may use it at once. Dying drops it in the bag as
+  before.
 - **Chip tie-in.** Chips stay on a key. Artifacts are the deliberate,
   visible, in-hand tools; chips are the reflexes.
 - **Build notes.** Data: a `held` artifact stat (model, hand, windup, put
