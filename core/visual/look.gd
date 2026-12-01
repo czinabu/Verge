@@ -3283,6 +3283,13 @@ func _builtin_scope(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 			sight.name = "Sight"
 			optic.add_child(sight)
 			sight.position = eyepiece + Vector3(0.0, 0.0, float(mounts["scope_relief"])) - optic.position
+	# Nothing fitted on a closed scope: still looked through, from the same
+	# eye point as with an optic.
+	var bare := visual.get_node_or_null("ScopeSight")
+	if bare != null:
+		bare.free()
+	if optic == null and bool(mounts["scope_closed"]):
+		_marker(visual, "ScopeSight").position = eyepiece + Vector3(0.0, 0.0, float(mounts["scope_relief"]))
 	var old := visual.get_node_or_null("Lens")
 	if old != null:
 		old.free()

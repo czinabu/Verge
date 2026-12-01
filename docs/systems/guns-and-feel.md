@@ -54,7 +54,8 @@ date in the same PR.
   stats and slot) and puts its "Sight" a relief behind the gun's own
   eyepiece, on its axis. A lens scope (4x, 8x) gets a "Lens" on that
   eyepiece for its picture; so does the DMR's closed scope with nothing
-  or a reflex fitted, drawn with no zoom of its own (the view carries a
+  or a reflex fitted (its eye point then the visual's "ScopeSight", which
+  `ActionPose.optic_sight` takes like a fitted optic's), drawn with no zoom of its own (the view carries a
   reflex's zoom, `PlayerController._update_scope`); the Carbine's sight is
   clear, so with nothing or a reflex fitted you look through it at its
   lit dot. Their outlines fool the

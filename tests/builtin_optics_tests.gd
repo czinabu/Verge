@@ -66,6 +66,9 @@ static func _check(t: Node, gun_id: String, optic: String) -> void:
 			var iron := visual.get_node_or_null("IronSight") as Node3D
 			t.check(iron != null and iron.position.distance_to(eyepiece) < 0.001,
 					"%s: aimed with nothing fitted, the eye looks through its own scope" % what)
+			var bare := visual.get_node_or_null("ScopeSight") as Node3D
+			t.check(bare != null and bare.position.distance_to(eyepiece + Vector3(0.0, 0.0, float(measured["scope_relief"]))) < 0.001,
+					"%s: and from the same eye point as with an optic fitted" % what)
 	var lens := visual.get_node_or_null("Lens") as MeshInstance3D
 	var wants_lens := lens_scope or closed
 	t.check((lens != null) == wants_lens, "%s: %s" % [what, "a lens picture on its eyepiece" if wants_lens else "looked through, no lens picture"])
