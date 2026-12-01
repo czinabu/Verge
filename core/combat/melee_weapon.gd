@@ -56,7 +56,11 @@ const SWING_TIME := 0.16
 ## `SWING_LEAD_SHARE` of the windup), so the blade accelerates into the hit
 ## and arrives as the damage does, then eases out through the follow-through
 ## (`swing_arc`). View only: the strike still lands when the windup ends.
-const SWING_LEAD := 0.09
+const SWING_LEAD := 0.13
+## How sharply the shown swing speeds into the hit (the arc goes as this
+## power of the lead's share): high enough that it accelerates, low enough
+## that the cut is seen on its way, never one jump from windup to hit.
+const SWING_EASE_IN := 1.5
 const SWING_LEAD_SHARE := 0.6
 ## A two-hander's swing leads and follows through this much slower, so it
 ## shows its weight.
@@ -125,6 +129,14 @@ var lunge_stop := 0.6
 var lunge_cone_deg := 60.0
 ## A light attack steps in up to this far when the foe is just out of reach.
 var light_step := 0.3
+## A light at a foe further than this share of `reach` steps you in to it
+## through the windup, so the blade is seen to meet the body: `reach` is
+## forgiving, well past where the blade's edge is drawn (Sifu's step into
+## every strike). The step is at most `light_close_step` metres, taken over
+## at least `light_close_time` seconds.
+var light_close := 0.5
+var light_close_step := 1.2
+var light_close_time := 0.16
 ## The magnetic air-lunge: a heavy in the air at an airborne foe within this
 ## range and cone pulls you to them (design doc, "Melee air-lunge").
 var air_lunge_range := 6.0
@@ -1169,12 +1181,14 @@ func _light_attack(held: float) -> void:
 	_back_strike = _backing and back_strike_mult > 0.0 and _foe_behind()
 	if _back_strike:
 		return
-	# Just out of reach: step in so the cut lands.
+	# Step in through the windup so the cut meets the body where the blade
+	# is drawn, from just out of reach too.
 	var foe := _lunge_target(reach + light_step)
 	if foe.size() > 0:
-		var gap: float = foe[1] - reach * 0.85
+		var gap := minf(foe[1] - reach * light_close, light_close_step)
 		if gap > 0.0:
-			_start_lunge(foe[2] * (gap / maxf(windup, 0.12)), maxf(windup, 0.12))
+			var time := maxf(windup, light_close_time)
+			_start_lunge(foe[2] * (gap / time), time)
 
 
 func _heavy_attack() -> void:
@@ -1553,7 +1567,7 @@ func swing_arc() -> float:
 			return -1.0
 		var into := 1.0 - _windup_left / _swing_lead
 		# The pound is driven all the way down by the time it lands.
-		return into * into if _shown_kind == "pound" else 0.5 * into * into
+		return into * into if _shown_kind == "pound" else 0.5 * pow(into, SWING_EASE_IN)
 	if _swing_left > 0.0:
 		if _shown_kind == "pound":
 			return 1.0
