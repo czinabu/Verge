@@ -662,7 +662,8 @@ date in the same PR.
   the bone), and the colour, roughness and metal are divided by each map's
   measured mean, so a paint keeps its average shade and only gains detail.
   A plate's chips (its `Mask.png`) are bare metal laid over after the
-  paint's tint, so they read bright on any paint. Finishes are view only:
+  paint's tint, so they read bright on any paint, and wear about half as
+  much on near-black paints (`GearShapes.chip_strength`). Finishes are view only:
   a headless server loads none (`GearShapes.drawn`). The "Fine surface
   detail on gear" setting (`GameSettings.surface_detail`, off on the Low and
   Lowest picks) switches them on every material at once

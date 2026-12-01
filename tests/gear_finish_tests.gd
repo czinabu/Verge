@@ -38,6 +38,9 @@ static func run(t: Node) -> void:
 			"a plate is textured, projected in its own space so it needs no UVs")
 	t.check(plate.detail_enabled and plate.detail_mask != null and plate.detail_albedo != null
 			and fabric_chips_off(G), "a plate's chips are bare metal laid over its paint; fabric has none")
+	t.check(G.chip_strength(Color(0.05, 0.05, 0.06)) <= G.CHIP_COLOR.a * 0.55
+			and is_equal_approx(G.chip_strength(Color(0.68, 0.7, 0.72)), G.CHIP_COLOR.a),
+			"chips wear less on near-black paint, where any metal reads as speckle, and fully on light paint")
 	var def: Dictionary = G.FINISHES["plate"]
 	var shown := plate.albedo_color.srgb_to_linear() * float(def["albedo"])
 	var want := paint.srgb_to_linear()
