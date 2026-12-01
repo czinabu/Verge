@@ -4,8 +4,8 @@ Each graph is: one custom shader node (albedo, metallic, roughness, AO, height i
 -> Material Maker's library normal_map2 node (height -> normal) -> the Material node.
 
 Normal strength: normal_map2 (Sobel) produces slope = amount / 16 * dh/duv. With height in mm
-and the tile covering TILE_M metres, the physically correct amount is 16 / (TILE_M * 1000).
-NORMAL_EXAGGERATION scales that.
+and the tile covering tile_m metres, the physically correct amount is 16 / (tile_m * 1000).
+The per-material exaggeration scales that.
 
 Usage: python -I build_ptex.py            (writes the *.ptex graphs next to this script)
 """
@@ -14,14 +14,16 @@ import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE / "src"
-TILE_M = 0.5
+TILE_M = 0.5  # default tile size in metres, for the normal strength
 
 MATERIALS = {
-    # name: normal exaggeration over physical
-    "armor_plate": 2.0,
-    "fabric_weave": 1.5,
-    "webbing": 1.5,
-    "rubber": 2.0,
+    # name: (normal exaggeration over physical, metres the tile covers)
+    "armor_plate": (2.0, TILE_M),
+    "fabric_weave": (1.5, TILE_M),
+    "webbing": (1.5, TILE_M),
+    "rubber": (2.0, TILE_M),
+    "gunmetal": (2.0, 0.25),
+    "polymer": (1.5, 0.15),
 }
 
 
@@ -72,9 +74,9 @@ def material_node() -> dict:
     }
 
 
-def build(name: str, exaggeration: float) -> dict:
+def build(name: str, exaggeration: float, tile_m: float = TILE_M) -> dict:
     glsl = (SRC / "common.glsl").read_text() + "\n" + (SRC / f"{name}.glsl").read_text()
-    amount = 16.0 / (TILE_M * 1000.0) * exaggeration
+    amount = 16.0 / (tile_m * 1000.0) * exaggeration
     normal = {
         "name": "normal_map",
         "node_position": {"x": -100, "y": 200},
@@ -104,7 +106,7 @@ def build(name: str, exaggeration: float) -> dict:
 
 
 if __name__ == "__main__":
-    for mat, ex in MATERIALS.items():
+    for mat, (ex, tile_m) in MATERIALS.items():
         out = HERE / f"{mat}.ptex"
-        out.write_text(json.dumps(build(mat, ex), indent="\t"))
+        out.write_text(json.dumps(build(mat, ex, tile_m), indent="\t"))
         print("wrote", out)
