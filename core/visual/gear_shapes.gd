@@ -281,8 +281,8 @@ const FINISHES := {
 	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
 	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
 	# Pack guns (`Look.GUN_FINISHES`, drawn by `gear.gdshader`).
-	"gunmetal": {"tile": 0.25, "albedo": 0.3, "rough": 0.4, "metal": 0.85},
-	"polymer": {"tile": 0.15, "albedo": 0.22, "rough": 0.75, "metal": 0.0},
+	"gunmetal": {"tile": 0.25, "albedo": 0.2575, "rough": 0.4205, "metal": 0.8482},
+	"polymer": {"tile": 0.15, "albedo": 0.2038, "rough": 0.7654, "metal": 0.0},
 }
 ## A finish with "chips" has a `Mask.png` (white where the paint is worn
 ## through, made from its ORM by `tools/materials/make_mask.py`): there the
