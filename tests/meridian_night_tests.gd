@@ -67,6 +67,19 @@ static func _check_night_lights(t: Node) -> void:
 	Look.set_night(0.0)
 	t.check(not lamp.visible and is_equal_approx(glow.emission_energy_multiplier, 1.0),
 			"by day the light is off and the glow keeps its day share")
+	# A headlight shines by day too, and brighter and further at night.
+	var beam := SpotLight3D.new()
+	beam.set_meta(Look.NIGHT_DAY, 6.0)
+	beam.set_meta(Look.NIGHT_ENERGY, 18.0)
+	beam.set_meta(Look.NIGHT_RANGE, Vector2(26.0, 55.0))
+	beam.add_to_group(Look.NIGHT_GROUP)
+	t.add_child(beam)
+	Look.set_night(0.0)
+	var by_day := beam.visible and is_equal_approx(beam.light_energy, 6.0) and is_equal_approx(beam.spot_range, 26.0)
+	Look.set_night(1.0)
+	t.check(by_day and is_equal_approx(beam.light_energy, 18.0) and is_equal_approx(beam.spot_range, 55.0),
+			"a headlight shines by day and brighter and further at night")
+	beam.free()
 	lamp.free()
 	Look.enabled = was_on
 	Look.set_night(was_night)
@@ -84,7 +97,7 @@ static func _check_street(t: Node) -> void:
 	t.add_child(again)
 	var lamps: Array = map.call("lamp_spots")
 	var signs: Array = map.call("sign_spots")
-	t.check(lamps.size() >= 20, "Coilrun is lined with road lamps (%d)" % lamps.size())
+	t.check(lamps.size() >= 35, "Coilrun is lined with road lamps (%d)" % lamps.size())
 	t.check(signs.size() >= 16, "and lit signs and boards stand back from it (%d)" % signs.size())
 	t.check(lamps == again.call("lamp_spots") and str(signs) == str(again.call("sign_spots")),
 			"every machine stands them in the same places")
