@@ -1411,11 +1411,17 @@ static func model_box(gun: Gun) -> AABB:
 	return box
 
 
-## The fitted optic's eye point, or null for plain sights.
+## The fitted optic's eye point (or a closed built-in scope's), or null
+## for plain sights.
 static func optic_sight(gun: Gun) -> Node3D:
 	if gun == null or gun.visual == null:
 		return null
-	return gun.visual.get_node_or_null("Attachments/optic/Sight") as Node3D
+	var sight := gun.visual.get_node_or_null("Attachments/optic/Sight") as Node3D
+	if sight == null:
+		# A closed scope built into the gun's model is looked through like
+		# a fitted one, with nothing fitted (`Look._builtin_scope`).
+		sight = gun.visual.get_node_or_null("ScopeSight") as Node3D
+	return sight
 
 
 ## Where you look along `gun` from, in the space of its visual: an optic's

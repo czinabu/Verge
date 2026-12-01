@@ -12,6 +12,7 @@ static func run(t: Node) -> void:
 			["rifle_carbine", "plain sights"],
 			["rifle_carbine,optic_reflex", "a reflex sight"],
 			["rifle_carbine,optic_scope", "a scope"],
+			["dmr_longshot", "a DMR's own scope"],
 			["dmr_longshot,optic_longscope", "an 8x scope"],
 			["pistol_service", "a sidearm"],
 			["power_rail_lance", "a power weapon"]]:
