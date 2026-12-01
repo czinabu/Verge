@@ -70,7 +70,8 @@ date in the same PR.
   AI racers on the grid from the start (`_fill_grid`, a person who joins
   takes one's place, `_bump_ai`), filled to `GRID_SIZE`. While anyone is
   in the world a track nobody rides runs an AI-only race (`Heat.ambient`,
-  `_tick_ambient`, `AMBIENT_FIELD`; Caleb's ask, so the world is never
+  `_tick_ambient`, `AMBIENT_FIELD`, every track at once, `AMBIENT_TRACKS`,
+  Dynamo's in cars; Caleb's ask, so the world is never
   dead), which moves no league; asking to race there calls its field to
   the grid (`_call_to_grid`), and an empty world runs none. A person who
   gets off out on the track is set down on pit row (`_off_machine`).
@@ -78,7 +79,13 @@ date in the same PR.
   An AI racer is a bot (meta "race_ai") on a machine of its own, driven
   only through its `ActorCommand` by a `RaceDriver`, which is also the
   bench's driver; never give one speed, grip or a rule a player lacks, and
-  never put its laps on the board. Since machines bump and spin each
+  never put its laps on the board. It passes with room for its machine's
+  width (`RaceDriver.pass_width`, `pass_look`, `edge_room`, from the
+  machines' `body_size`; a bike keeps `PASS_WIDTH`, `PASS_LOOK` and
+  `EDGE_ROOM`, a car gets more), and the best AI drift where a drift
+  pays, so `race_bench -- --ai` holds them to the faster of the bench's
+  grip and drifting laps (`tests/race_car_live_tests.gd` races a full
+  grid of cars round Dynamo). Since machines bump and spin each
   other (`docs/systems/vehicles.md`), one stopped against a wall or a
   machine (under `RaceDriver.STUCK_SPEED` for `STUCK_TIME` while racing)
   backs off for `BACK_TIME`, steering against the way it would drive on so
