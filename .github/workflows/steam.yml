@@ -60,8 +60,17 @@ jobs:
             templates/linux_release.x86_64 templates/linux_debug.x86_64 templates/version.txt -d "$dest"
       - name: Stamp the build
         # The commit shows in the game's corner and in bug reports. No build
-        # number: the updater never runs in a Steam copy.
-        run: printf '\n[ares]\n\nbuild/commit="%s"\n' "$(git rev-parse --short HEAD)" >> project.godot
+        # number: the updater never runs in a Steam copy. The crash
+        # reporting address (CrashReport.DSN_SETTING) comes from the
+        # repository secret SENTRY_DSN; without it the build reports nothing.
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          printf '\n[ares]\n\nbuild/commit="%s"\n' "$(git rev-parse --short HEAD)" >> project.godot
+          case "$SENTRY_DSN" in
+            https://*@*/*) printf 'report/sentry_dsn="%s"\n' "$SENTRY_DSN" >> project.godot ;;
+            *) echo "No crash reporting address for this build" ;;
+          esac
       - name: Export
         run: |
           mkdir -p build/steam/windows build/steam/linux

@@ -155,7 +155,7 @@ A new system gets a new file and a line here.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.
 - `docs/systems/online.md`: Sign-in, encryption, input and movement netcode, lag compensation, the account service, server stashes, several sessions in one process, one program per world and travel.
 - `docs/systems/social-and-plaza.md`: Clans, the Concourse's megacity and people, the War Room, squads and friends, safe zones and squad portals.
-- `docs/systems/ui-phone-watch.md`: The phone and its settings, emotes and shortcut keys, bug reports, the new player's tour, opening in the world, menus in the world and the watch.
+- `docs/systems/ui-phone-watch.md`: The phone and its settings, emotes and shortcut keys, bug and crash reports, the new player's tour, opening in the world, menus in the world and the watch.
 - `docs/systems/home-base.md`: The modular base, its rooms, the plan table, the bench, the range and course, and upgrades.
 - `docs/systems/arena-and-race.md`: The arena venue and its rules, and Meridian's races, league, ghosts and tuning.
 - `docs/systems/updates-and-dev-mode.md`: The self-updater, the installer, the temporary dev mode and its tools (capture and snapshot keys, the phone's console).
