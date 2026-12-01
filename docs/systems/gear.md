@@ -92,8 +92,16 @@ date in the same PR.
   through `Combat.deal` as a "melee" hit of no damage, so a dodge lets it
   pass, a guard stops it and a parry staggers the lunger; otherwise they
   are shoved on and staggered, and the lunge stops on them, back at the
-  speed it set off with. A special moves first and never kills; the
-  wings' and the jetpack's are still to come. The wings hover too
+  speed it set off with. The wings' is the power dive, only in the air
+  (`_dive_step`): the wings fold for `special_windup` with a shriek (the
+  tell), then it drops down the aim's line (at least `dive_least_drop`
+  down), speeding up to `special_speed` and turning after the aim;
+  striking the ground (`_dive_landed`, `special_landed`) knocks down
+  everyone within `special_radius` through `Combat.deal` as a "slam" of
+  no damage, the diver landing as softly as out of a glide; Space held
+  once under way pulls out into a glide on the speed, which swoops back up
+  no higher than the dive began. A special moves first and never kills;
+  the jetpack's is still to come. The wings hover too
   (`FlightRig.flap_hover`): aim held in the air flaps a hover on the
   glide's stamina (`heat_per_sec`, about 6.5 s), Space climbing in it and
   never from a fall (that is the glide), at `hover_aim` spread with any

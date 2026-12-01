@@ -885,6 +885,7 @@ func _ready() -> void:
 	actor.hit_confirmed.connect(_on_hit_confirmed)
 	actor.flight.burst_fired.connect(_on_burst)
 	actor.flight.special_fired.connect(_on_special)
+	actor.special_landed.connect(_on_special_landed)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
 
@@ -5755,7 +5756,9 @@ func _update_rig(delta: float) -> void:
 		_stride = wrapf(_stride + TAU * skate_stride * clampf(going, 0.3, 1.2) * delta, 0.0, TAU)
 	if _rig_back and _rig_back.has_node("WingL"):
 		var gliding := actor.flight.is_gliding and not actor.is_dead
-		var want := 1.0 if gliding or flapping else 0.0
+		# Folded for a power dive, from its windup on.
+		var diving := actor.special_kind == "dive" and (actor.special_windup_left > 0.0 or actor.special_left > 0.0)
+		var want := 1.0 if (gliding or flapping) and not diving else 0.0
 		var was := _spread
 		_spread = move_toward(_spread, want, wing_speed * delta)
 		_update_wing_air(gliding, delta)
@@ -6005,7 +6008,9 @@ class _Vapor extends MeshInstance3D:
 ## The arms and legs are posed by `_pose_glide`, last in the skeleton's order.
 func _update_glide(delta: float) -> void:
 	var alive := not actor.is_dead and actor.vehicle == null
-	var flat := alive and (actor.flight.is_gliding or actor.flight.is_boosting)
+	# A power dive lies along its line, head first, as a glide does.
+	var diving := actor.special_kind == "dive" and actor.special_left > 0.0
+	var flat := alive and (actor.flight.is_gliding or actor.flight.is_boosting or diving)
 	_glide = move_toward(_glide, 1.0 if flat else 0.0, glide_blend * delta)
 	_boost = move_toward(_boost, 1.0 if alive and actor.flight.is_boosting else 0.0, boost_ease * delta)
 	# Out of a boost the body keeps flying the prone attitude, eased back to
@@ -7065,8 +7070,26 @@ func _aim_flame(flame: Node3D) -> void:
 ## The rig's special set off: its tell, a soft spool of the boots before
 ## the lunge springs, heard by whoever is near (the crouch is the other).
 func _on_special() -> void:
-	if actor.flight.is_boots() and not actor.is_dead:
+	if actor.is_dead:
+		return
+	if actor.flight.is_boots():
 		_boot_pop(-10.0)
+	elif actor.flight.special == "dive":
+		# The wings fold with a shriek: the dive's tell, heard far.
+		_rig_sound("shell_whistle", -2.0, 45.0)
+
+
+## A power dive struck the ground.
+func _on_special_landed() -> void:
+	_rig_sound("slam", 0.0, 40.0)
+
+
+## A rig sound from this body, whole and flat when it is your own.
+func _rig_sound(sound: String, volume_db: float, reach: float) -> void:
+	if worn_view:
+		Sfx.play(sound, null, volume_db + worn_db)
+		return
+	Sfx.play(sound, global_position + Vector3(0, 0.8, 0), volume_db, reach, reach / 6.0)
 
 
 func _on_burst() -> void:

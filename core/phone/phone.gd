@@ -140,6 +140,8 @@ const CONTROLS := [
 	["FLYING: EVERY RIG", [
 		["Dash the way you steer, on heat (in the air)", "{sprint} + {move_forward} {move_left} {move_back} {move_right}"],
 		["Dash forward (in the air)", "Tap {sprint}"],
+		["Hover (in the air; every rig)", "Hold {alt_fire}"],
+		["The rig's special: the boots' lunge, the wings' power dive", "{rig_special}"],
 	]],
 	["FLYING: JETPACK", [
 		["Climb (in the air)", "Hold {jump}"],
@@ -150,7 +152,9 @@ const CONTROLS := [
 	]],
 	["FLYING: THRUSTER BOOTS", [
 		["Kick up and the way you steer (three reach a roof)", "{jump} in the air"],
-		["Skim low (cools near a street or a roof)", "Hold {jump} in the air"],
+		["Climb (in the air)", "Hold {jump}"],
+		["Cruise high up, or skate low over the ground", "Hold {sprint} in the air"],
+		["Afterburner lunge: a shove for whoever you hit", "{rig_special}"],
 	]],
 	["FLYING: GLIDE WINGS", [
 		["Launch", "{jump} in the air"],
@@ -163,6 +167,8 @@ const CONTROLS := [
 		["Boost ahead the way you face", "{sprint}"],
 		["Airbrake", "Hold {crouch}"],
 		["Boost upward (pulled up)", "Hold {move_back}, then {sprint}"],
+		["Hover on flaps (indoors too), climbing on {jump}", "Hold {alt_fire} in the air"],
+		["Power dive where you look; {jump} pulls out", "{rig_special} in the air"],
 	]],
 	["WEAPONS", [
 		["Fire", "{fire}"],

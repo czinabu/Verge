@@ -3,7 +3,9 @@ extends RefCounted
 ## movement that fights, never a weapon). The boots' afterburner lunge:
 ## its own key, a crouch before it, about 10 m in 0.35 s, a 12 s wait, and
 ## whoever it runs into is shoved and staggered for no damage, unless they
-## dodge it or parry it.
+## dodge it or parry it. The wings' power dive: in the air only, folded
+## after a shriek, down the aim's line to 34 m/s; striking the ground knocks
+## down whoever is close, for no damage, and Space pulls out into a swoop.
 ## Run from the main test runner. Nothing here starts a server.
 
 const RigStyle := preload("res://tests/rig_style_tests.gd")
@@ -16,6 +18,8 @@ static func run(t: Node) -> void:
 	await _test_lunge_moves(t)
 	await _test_lunge_shoves(t)
 	await _test_lunge_dodged(t)
+	await _test_dive_lands(t)
+	await _test_dive_pulls_out(t)
 
 
 static func _rig(id: String) -> FlightRig:
@@ -41,6 +45,13 @@ static func _test_stats(t: Node) -> void:
 	t.check(mk1.special_ready(), "and is ready again after it, in the air too")
 	mk1.free()
 	mk3.free()
+	var wings := _rig("wings_glide")
+	t.check(wings.special == "dive" and is_equal_approx(wings.special_cooldown, 20.0)
+			and is_equal_approx(wings.special_speed, 34.0), "the wings' special is the power dive, to 34 m/s, every 20 s")
+	var wings3 := _rig("wings_glide_mk3")
+	t.check(wings3.special_cooldown < wings.special_cooldown, "a higher tier dives sooner")
+	wings.free()
+	wings3.free()
 	var none := _rig("jetpack_mk1")
 	t.check(not none.special_ready() and not none.try_special(), "a rig whose special is not built yet has none")
 	none.free()
@@ -146,4 +157,64 @@ static func _test_lunge_dodged(t: Node) -> void:
 		await p.get_tree().physics_frame
 		dodged = dodged or foe.stagger_left > 0.0
 	t.check(not dodged, "a dodge lets the lunge pass, unshoved")
+	arena.queue_free()
+
+
+## Off a height, looking down: a press folds the wings, the dive runs up
+## to 34 m/s, and striking the ground knocks down whoever is near, for no
+## damage. On the ground the key does nothing.
+static func _test_dive_lands(t: Node) -> void:
+	var arena := RigStyle._arena(t, Vector3(-4500, 0, 14000))
+	var p := RigStyle._actor(arena, ["wings_glide"])
+	var foe := RigStyle._actor(arena, [])
+	foe.position = Vector3(2.0, 0.05, -1.0)
+	var far := RigStyle._actor(arena, [])
+	far.position = Vector3(0.0, 0.05, -12.0)
+	await t.frames(10)
+	await _press(p)
+	t.check(p.special_windup_left <= 0.0 and p.special_left <= 0.0 and p.flight.special_wait <= 0.0,
+			"on the ground the dive key does nothing")
+	p.global_position.y = 40.0
+	p.velocity = Vector3(0, 0, -8)
+	p.cmd.aim_dir = Vector3(0, -1, -0.05).normalized()
+	await t.frames(2)
+	await _press(p)
+	t.check(p.special_kind == "dive" and p.special_windup_left > 0.0, "in the air a press folds the wings first: the tell")
+	var top := 0.0
+	var landed := false
+	for i in 300:
+		await p.get_tree().physics_frame
+		if p.special_left > 0.0:
+			top = maxf(top, p.velocity.length())
+		if p.is_on_floor():
+			landed = true
+			break
+	t.check(landed and top > 30.0 and top <= 34.5, "the dive drops at up to 34 m/s (%.1f)" % top)
+	await t.frames(2)
+	t.check(foe.knocked_left > 0.0, "striking the ground knocks down whoever is close")
+	t.check(far.knocked_left <= 0.0, "but not those further off")
+	t.check(is_equal_approx(foe.health.health, foe.health.max_health), "for no damage")
+	p.cmd.aim_dir = Vector3.ZERO
+	arena.queue_free()
+
+
+## Space held once under way pulls out: the wings open on the speed.
+static func _test_dive_pulls_out(t: Node) -> void:
+	var arena := RigStyle._arena(t, Vector3(-4900, 0, 14000))
+	var p := RigStyle._actor(arena, ["wings_glide"])
+	await t.frames(10)
+	p.global_position.y = 60.0
+	p.velocity = Vector3(0, 0, -8)
+	p.cmd.aim_dir = Vector3(0, -0.6, -0.8).normalized()
+	await t.frames(2)
+	await _press(p)
+	await t.frames(50)
+	t.check(p.special_left > 0.0, "the dive runs on while Space is off")
+	p.cmd.jump = true
+	await t.frames(3)
+	var speed := p.velocity.length()
+	t.check(p.special_left <= 0.0 and p.flight.is_gliding and speed > 24.0,
+			"Space pulls out into a glide, keeping the dive's speed (%.1f m/s)" % speed)
+	p.cmd.jump = false
+	p.cmd.aim_dir = Vector3.ZERO
 	arena.queue_free()

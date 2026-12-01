@@ -880,6 +880,8 @@ const WINGS_MK1 := {
 	"flap_hover": true, "thrust_accel": 30.0, "max_rise_speed": 7.0, "heat_per_sec": 15.4,
 	"hover_heat_mult": 1.0, "climb_heat_mult": 1.3, "fly_speed": 6.0, "coast_cool": 0.0,
 	"indoor_hover": 1.0, "hover_aim": 1.2,
+	"special": "dive", "special_cooldown": 20.0, "special_windup": 0.25, "special_time": 3.0,
+	"special_speed": 34.0, "special_accel": 40.0, "special_radius": 3.5, "special_stagger": 0.9,
 	"tier": 1, "weight": 4.0,
 }
 
@@ -893,5 +895,5 @@ const WINGS_MK1 := {
 const RIG_STRENGTH := {
 	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel"],
 	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push", "-special_cooldown"],
-	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb"],
+	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb", "-special_cooldown"],
 }

@@ -2990,7 +2990,7 @@ flourish, never in damage (Mk1 basic, Mk3 the flashy version):
 |---|---|---|---|---|
 | Jetpack | Hard burn: a sudden rocket burst straight up or sideways along the stick | about 12 m in 0.6 s, 20 s cooldown | breaks aim and grabs height; the exhaust scorches and knocks back anyone right under you | the burn's roar and flare give it away; it spends a big slice of heat |
 | Boots | Afterburner lunge: a fast dash any way, with a dodge window (built) | about 10 m in 0.35 s, 12 s cooldown | engage or escape up close; whoever you clip is shoved and staggered | a visible crouch before it; a parry or a dodge beats the shove |
-| Wings | Power dive: fold and drop at a spot, then swoop back up or land | dives at up to 34 m/s, 20 s cooldown | an entry from above; landing knocks down anyone close round you | the wings' shriek as they fold; you land in the middle of them |
+| Wings | Power dive: fold and drop at a spot, then swoop back up or land (built) | dives at up to 34 m/s, 20 s cooldown | an entry from above; landing knocks down anyone close round you | the wings' shriek as they fold; you land in the middle of them |
 
 The rocket swarm, palm blast and scout drone first proposed here are kept
 as ideas for ability chips.

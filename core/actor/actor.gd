@@ -7,6 +7,8 @@ extends CharacterBody3D
 
 signal died(actor: Actor, info: DamageInfo)
 signal landed(impact_speed: float)
+## A power dive struck the ground (`_dive_landed`). Cosmetic.
+signal special_landed
 ## Short messages for whoever is watching this actor (the HUD for the player).
 signal notice(text: String)
 ## This actor's attack landed on `target`. Drives hit markers and sounds.
@@ -463,6 +465,16 @@ var special_windup_left := 0.0
 var special_crouch := 0.6
 var special_reach := 1.1
 var special_carry_rise := 4.0
+## The wings' power dive: the least it drops (the line's downward share, 0
+## to 1), the speed it sets off at, how fast it turns after the aim
+## (rad/s), and how long before Space pulls out of it into a glide.
+var dive_least_drop := 0.45
+var dive_entry_speed := 14.0
+var dive_turn_rate := 1.6
+var dive_pull_after := 0.3
+## Which special is under way ("lunge", "dive"), for views too.
+var special_kind := ""
+var _dive_top := 0.0
 var special_left := 0.0
 var _special_vel := Vector3.ZERO
 var _special_applied := Vector3.ZERO
@@ -1025,7 +1037,10 @@ func _simulate_movement(delta: float) -> void:
 			velocity.y = caught
 	_take_gusts(on_floor, delta)
 	velocity.y = maxf(velocity.y, -max_fall_speed)
-	if special_left > 0.0:
+	if special_left > 0.0 and special_kind == "dive":
+		# The dive flies its whole line, over the glide and gravity.
+		velocity = _special_vel
+	elif special_left > 0.0:
 		# The lunge flies its own line, up or down too, over gravity.
 		velocity.y = _special_vel.y
 
@@ -1035,6 +1050,7 @@ func _simulate_movement(delta: float) -> void:
 	velocity.y += rise
 	var fall_speed := -velocity.y
 	var gliding := flight.is_gliding
+	var diving := special_left > 0.0 and special_kind == "dive"
 	if tick_every > 1:
 		# One longer step: the engine moves a body by one tick of velocity.
 		velocity *= tick_every
@@ -1051,7 +1067,9 @@ func _simulate_movement(delta: float) -> void:
 	if now_on_floor and not _was_on_floor:
 		_slide_landing()
 		landed.emit(maxf(fall_speed, 0.0))
-		_hurt_by_fall(fall_speed, gliding)
+		if diving:
+			_dive_landed()
+		_hurt_by_fall(fall_speed, gliding or diving)
 	_was_on_floor = now_on_floor
 
 
@@ -1417,9 +1435,12 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 		special_left = 0.0
 		return Vector3.ZERO
 	if cmd.rig_special_pressed and special_windup_left <= 0.0 and special_left <= 0.0 \
-			and flight.special == "lunge" and flight.try_special():
+			and (flight.special == "lunge" or (flight.special == "dive" and not on_floor)) and flight.try_special():
+		special_kind = flight.special
 		special_windup_left = flight.special_windup
 		_special_hit.clear()
+		if special_kind == "dive":
+			return Vector3.ZERO
 		# Fixed now, as the crouch shows it: where the keys point, or the aim.
 		var aim := get_aim_dir()
 		var dir := wish.normalized() if wish.length() > 0.1 else aim
@@ -1438,14 +1459,22 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 			return Vector3.ZERO
 		special_left = flight.special_time
 		_special_before = Vector3(velocity.x, 0.0, velocity.z)
-		evade_left = maxf(evade_left, flight.special_time * evade_share)
-		graze_left = maxf(graze_left, flight.special_time)
-		if on_floor and _special_vel.y <= 0.0:
-			# Off the ground in a low skim rather than along the dirt.
-			_special_vel.y = 1.5
+		if special_kind == "dive":
+			# Folded: off down the line of the aim, from the speed in hand.
+			_special_vel = _dive_line(get_aim_dir()) * maxf(velocity.length(), dive_entry_speed)
+			_dive_top = global_position.y
+		else:
+			evade_left = maxf(evade_left, flight.special_time * evade_share)
+			graze_left = maxf(graze_left, flight.special_time)
+			if on_floor and _special_vel.y <= 0.0:
+				# Off the ground in a low skim rather than along the dirt.
+				_special_vel.y = 1.5
 	if special_left <= 0.0:
 		return Vector3.ZERO
 	special_left -= delta
+	if special_kind == "dive":
+		_dive_step(delta)
+		return Vector3.ZERO
 	if Combat.authoritative:
 		_special_contact()
 	if special_left <= 0.0 and _special_vel.y > 0.0:
@@ -1453,6 +1482,58 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 		velocity.y = minf(_special_vel.y, special_carry_rise)
 	_special_applied = Vector3(_special_vel.x, 0.0, _special_vel.z)
 	return _special_applied
+
+
+## The wings' power dive: the line of the aim, but always well down.
+func _dive_line(aim: Vector3) -> Vector3:
+	var line := aim.normalized()
+	if line.y > -dive_least_drop:
+		var flat := Vector2(line.x, line.z).normalized() * sqrt(1.0 - dive_least_drop * dive_least_drop)
+		line = Vector3(flat.x, -dive_least_drop, flat.y)
+	return line.normalized()
+
+
+## One tick of a power dive: speeding up to `FlightRig.special_speed`
+## (`special_accel`) and turning after the aim (`dive_turn_rate`). It ends
+## on the ground (`_dive_landed`), against a wall, or on Space held once
+## under way: the wings open on the speed and the glide swoops up on it.
+func _dive_step(delta: float) -> void:
+	var speed := move_toward(_special_vel.length(), flight.special_speed, flight.special_accel * delta)
+	var line := _special_vel.normalized()
+	var want := _dive_line(get_aim_dir())
+	var angle := line.angle_to(want)
+	if angle > 0.001:
+		line = line.slerp(want, minf(1.0, dive_turn_rate * delta / angle)).normalized()
+	_special_vel = line * speed
+	if is_on_wall() or (cmd.jump and flight.special_time - special_left > dive_pull_after):
+		special_left = 0.0
+		velocity = _special_vel
+		# The wings open on the dive's speed: a swoop climbs back up to
+		# where the dive began, never higher (as any glide's, `_glide_high`).
+		_glide_high = _dive_top
+		_glide_launch = false
+
+
+## A power dive struck the ground: everyone close round is knocked off
+## their feet through `Combat.deal`, for no damage (a dodge lets it pass).
+## The authority's call; the diver lands softly, as out of a glide.
+func _dive_landed() -> void:
+	special_left = 0.0
+	special_landed.emit()
+	if not Combat.authoritative or not is_inside_tree():
+		return
+	var seen := Combat.positions_seen_by(self)
+	for node: Variant in get_tree().get_nodes_in_group("actors"):
+		if not is_instance_valid(node):
+			continue
+		var other := node as Actor
+		if other == null or other == self or other.is_dead:
+			continue
+		var at: Vector3 = seen.get(other, other.global_position)
+		if at.distance_to(global_position) > flight.special_radius or other.evade_left > 0.0:
+			continue
+		if Combat.deal(other, DamageInfo.make(0.0, self, "slam", at)) and not other.is_dead:
+			other.knock_down(flight.special_stagger)
 
 
 ## Whoever the lunge runs into this tick, as the server saw them

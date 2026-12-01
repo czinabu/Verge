@@ -316,6 +316,13 @@ var gust_mult := 0.6
 ##             (`special_shove` m/s) and staggered (`special_stagger` s)
 ##             through `Combat.deal`, for no damage; a guard blocks it and a
 ##             parry staggers the one lunging (`Actor._rig_special`).
+##   "dive"  - wings' power dive, only in the air: the wings fold for
+##             `special_windup` s (their shriek is the tell), then drop down
+##             the aim's line, speeding up to `special_speed` m/s at
+##             `special_accel`, for up to `special_time` s. Striking the
+##             ground knocks down everyone within `special_radius` m for
+##             `special_stagger` s, for no damage; Space held pulls out
+##             into a glide that swoops up on the speed (`Actor._dive_step`).
 ## Each waits `special_cooldown` s before the next and costs `special_heat`.
 var special := ""
 var special_cooldown := 12.0
@@ -325,6 +332,9 @@ var special_time := 0.35
 var special_shove := 9.0
 var special_stagger := 0.6
 var special_heat := 0.0
+var special_speed := 34.0
+var special_accel := 40.0
+var special_radius := 3.5
 ## Seconds before the special can go again (0: ready).
 var special_wait := 0.0
 
@@ -539,6 +549,8 @@ func special_name() -> String:
 	match special:
 		"lunge":
 			return "Afterburner lunge"
+		"dive":
+			return "Power dive"
 	return ""
 
 
@@ -653,7 +665,7 @@ func takeoff_hint() -> String:
 		return ""
 	if glide_fall_speed > 0.0:
 		return "%s: hold Space to fly the wings (let go folds them), W dives, S climbs, Shift boosts, C airbrakes, hold Shift to soar%s" \
-				% [display_name, ", right mouse hovers on flaps" if flap_hover else ""]
+				% [display_name, (", right mouse hovers on flaps" if flap_hover else "") + (", Ctrl power dives" if special == "dive" else "")]
 	if is_boots():
 		return "%s: Space in the air kicks, hold Space to climb, right mouse hovers, hold Shift to cruise (a skate near the ground), Ctrl lunges" % display_name
 	if thrust_accel > 0.0:
@@ -684,6 +696,9 @@ func controls_hint() -> String:
 				else ("hold Shift near the ground to skate" if skate_speed > 0.0 else "hold Shift in a glide to soar level"))
 	if special == "lunge":
 		parts.append("Ctrl lunges the way you move or look (a shove, then %d s to wait)" % roundi(special_cooldown))
+	elif special == "dive":
+		parts.append("Ctrl in the air folds the wings into a power dive where you look (Space pulls out; landing knocks down those near, then %d s to wait)"
+				% roundi(special_cooldown))
 	if air_dash_speed > 0.0:
 		parts.append("Shift + a move key dashes that way in the air%s" % (" (gliding, Shift boosts ahead, with S held it climbs)" if can_glide() else ""))
 	return ", ".join(parts)
