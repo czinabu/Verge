@@ -171,6 +171,10 @@ var override_weight := 0.0
 ## Set by the skin while riding: how closed each hand (left, right) is round
 ## a handlebar grip.
 var ride_grip := Vector2.ZERO
+## The gun held lowered at the side in one hand (`ActorSkin.side_hold`),
+## set late each frame by `hold_side`: how far, and how the gun turns (world).
+var side_weight := 0.0
+var side_turn := Basis.IDENTITY
 var reach_ik: TwoBoneIK3D
 var off_ik: TwoBoneIK3D
 
@@ -615,6 +619,7 @@ func step(delta: float) -> void:
 		return
 	var shared := _pose()
 	shared.advance(delta)
+	side_weight = 0.0
 	_steady_dt += delta
 	_clear_dt = delta
 	_step_flinch(delta)
@@ -673,7 +678,8 @@ func step(delta: float) -> void:
 		# clip (which ran the gun through the arm).
 		_gun_carry = maxf(shared.carry, shared.low) if _weight <= 0.001 else 0.0
 		raised = lerpf(raised, shared.carry_support(gun), _gun_carry)
-	_support = maxf(_ads, raised)
+	# Held lowered at the side, the gun is in the gun hand alone.
+	_support = maxf(_ads, raised) * (1.0 - shared.side)
 	var in_hand := gun != null and gun.visual != null and gun.visual.visible and not _let_go()
 	_gun_fist = move_toward(_gun_fist, 1.0 if in_hand else 0.0, delta * 8.0)
 	# Held up at the hip the body blades part way into the aiming stance, so
@@ -681,7 +687,8 @@ func step(delta: float) -> void:
 	var hip_up := 0.0
 	if gun != null and gun.visual != null and gun.visual.visible and not _let_go() and override_weight <= 0.001 \
 			and _weight <= 0.001:
-		hip_up = (1.0 - shared.low) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun")) * (1.0 - _gun_carry)
+		hip_up = (1.0 - shared.low) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun")) * (1.0 - _gun_carry) \
+				* (1.0 - shared.side)
 	# Carried at a low ready in both hands it blades a little too; at port in
 	# a sprint the gun is across the chest and the shoulders stay square.
 	var carried_low := 0.0
@@ -1546,6 +1553,27 @@ func _held_wrist(gun: Gun) -> Basis:
 	return Basis(bend) * calibrated
 
 
+## Holds the gun lowered at the side (`ActorSkin.side_hold`), by `weight`:
+## turns the gun hand's wrist so the fist holds the gun's grip with the gun
+## turned to `turn` (world), and keeps both for `hold_weapon`, which the
+## skin calls once the arms are posed. Runs after the arm's own hook, so
+## it is reset each `step`.
+func hold_side(turn: Basis, weight: float) -> void:
+	var gun := actor.get_active_weapon() as Gun
+	if gun == null or gun.visual == null or _wrist < 0 or weight <= 0.0:
+		return
+	side_turn = turn.orthonormalized()
+	side_weight = clampf(weight, 0.0, 1.0)
+	if _aim_wrist == null:
+		return
+	var wanted := _turned_basis(side_turn, _held_wrist(gun))
+	var pose := skeleton.get_bone_global_pose(_wrist)
+	var now := pose.basis.orthonormalized()
+	pose.basis = Basis(now.get_rotation_quaternion().slerp(wanted.get_rotation_quaternion(), side_weight)) \
+			* Basis.from_scale(pose.basis.get_scale())
+	skeleton.set_bone_global_pose(_wrist, pose)
+
+
 ## Before the gun is placed: bend the gun hand's wrist from how the clip
 ## holds it to how it holds this gun's grip (`_held_wrist`). The gun itself
 ## still points where the clip and the aim say; only the hand turns on it.
@@ -1682,6 +1710,12 @@ func hold_weapon() -> void:
 		# Carried on the move, it turns the way the carry holds it.
 		if _gun_carry > 0.0:
 			turn = turn.orthonormalized().slerp(_carry_basis, _gun_carry)
+		# Lowered at the side in one hand, it turns with the fist that holds
+		# it (`hold_side` turned the wrist to the hold; the flight's lead
+		# may have swung the arm on since).
+		if side_weight > 0.0:
+			var fist := _follow_turn(_wrist, _held_wrist(gun)) if _aim_wrist != null and _wrist >= 0 else side_turn
+			turn = turn.orthonormalized().slerp(fist, side_weight)
 		actor.hand.global_basis = turn * pose.gun_offset().basis
 	elif melee != null and shared and _ready_forearm != null:
 		actor.hand.global_basis = _blade_turn(aimed)

@@ -124,8 +124,10 @@ date in the same PR.
   turns the off hand to hold it that way (`WeaponArm._support_turn`), as
   the Storm Cannon's carry handle does (held from above); a heavy weapon (`heavy_tags`, the power weapons) is carried level
   across the hips and never thrown up to port (`carry_low_heavy`,
-  `carry_port_heavy`). A gun held on a vehicle keeps the clip's wrist
-  averaged over a stride. Out of a fight (moving or stood, not aiming or
+  `carry_port_heavy`). A gun held up on a vehicle keeps the clip's wrist
+  averaged over a stride; out of a fight on a vehicle or in flight it is
+  held lowered at the side in one hand instead (`ActorSkin.side_hold`,
+  `docs/systems/gear.md` and `vehicles.md`). Out of a fight (moving or stood, not aiming or
   shooting) a long gun is carried at a relaxed low ready across the
   chest (Caleb's call, the reference he gave): the stock in front of the
   gun shoulder, never through it, the muzzle angled down toward the off

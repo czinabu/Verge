@@ -1,7 +1,8 @@
 extends Node3D
 ## The war in the sky past the rim (DESIGN.md "Scale you can see"): flak
 ## guns on the far battle lines hosing tracer up into the smoke, shells
-## bursting high over the horizon and leaving dark puffs hanging, and, while
+## bursting high over the horizon and over the field (`OVERHEAD_SHARE`)
+## and leaving dark puffs hanging, and, while
 ## a dropship wing is up, bursts chasing it (never hitting). More of all of
 ## it as the war heats up (the map's "war_intensity"), and a storm's ash
 ## hides it (`Look.weather_cover`). View only: the map adds it only where
@@ -10,7 +11,7 @@ extends Node3D
 const GameSettings := preload("res://core/settings/game_settings.gd")
 
 ## How many flak batteries fire, quiet and in all-out war.
-const BATTERIES := Vector2i(1, 6)
+const BATTERIES := Vector2i(2, 9)
 ## Rounds kept in flight per battery, and the time between them in a burst.
 const ROUNDS := 22
 const ROUND_EVERY := 0.07
@@ -27,11 +28,18 @@ const TRACER_SIZE := Vector3(2.2, 2.2, 20.0)
 ## Where the batteries stand: past the rim, from the map's middle.
 const BATTERY_REACH := Vector2(420.0, 620.0)
 ## Flak clusters a second, quiet and in all-out war, and shells in each.
-const FLAK_RATE := Vector2(0.08, 1.1)
+const FLAK_RATE := Vector2(0.15, 1.8)
 const FLAK_CLUSTER := Vector2i(3, 6)
 ## Where flak bursts: how far out and how high over the floor.
 const FLAK_REACH := Vector2(380.0, 700.0)
 const FLAK_HEIGHT := Vector2(160.0, 360.0)
+## The war overhead (Caleb's pick, "The war overhead"): this share of the
+## clusters bursts high over the field itself instead, this far from the
+## middle and this high over the floor, well over anything that flies
+## there, so it reads as the sky's war and never as a hit near anyone.
+const OVERHEAD_SHARE := 0.4
+const OVERHEAD_REACH := Vector2(40.0, 300.0)
+const OVERHEAD_HEIGHT := Vector2(170.0, 280.0)
 ## How close a burst comes to a passing dropship (m), and the share of
 ## clusters that go after it while a wing is up.
 const WING_MISS := Vector2(45.0, 110.0)
@@ -83,12 +91,24 @@ func _ready() -> void:
 	# Out past the batteries, so the whole sky stays in one box.
 	_tracers.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 900, 1800))
 	add_child(_tracers)
-	for i in 18:
+	for i in 30:
 		_bursts.append(_quad("flash"))
 		_burst_left.append(0.0)
-	for i in 30:
+	for i in 54:
 		_smoke.append(_quad("flak_smoke"))
 		_smoke_left.append(0.0)
+
+
+## Where a cluster not after a dropship bursts, from four rolls (0 to 1):
+## overhead the field (`OVERHEAD_SHARE` of them) or far out past the rim.
+static func flak_target(pick: float, turn: float, out: float, up: float, floor_height: float) -> Vector3:
+	var angle := turn * TAU
+	var reach := lerpf(FLAK_REACH.x, FLAK_REACH.y, out)
+	var high := lerpf(FLAK_HEIGHT.x, FLAK_HEIGHT.y, up)
+	if pick < OVERHEAD_SHARE:
+		reach = lerpf(OVERHEAD_REACH.x, OVERHEAD_REACH.y, out)
+		high = lerpf(OVERHEAD_HEIGHT.x, OVERHEAD_HEIGHT.y, up)
+	return Vector3(cos(angle) * reach, floor_height + high, sin(angle) * reach)
 
 
 ## How many batteries fire at war intensity `heat` (0 to 1).
@@ -197,9 +217,7 @@ func _fire_flak(delta: float, heat: float) -> void:
 		target = lead
 	var shells := _rng.randi_range(FLAK_CLUSTER.x, FLAK_CLUSTER.y)
 	if not target.is_finite():
-		var angle := _rng.randf() * TAU
-		var reach := _rng.randf_range(FLAK_REACH.x, FLAK_REACH.y)
-		target = Vector3(cos(angle) * reach, floor_y + _rng.randf_range(FLAK_HEIGHT.x, FLAK_HEIGHT.y), sin(angle) * reach)
+		target = flak_target(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf(), floor_y)
 	for s in shells:
 		var miss := _rng.randf_range(WING_MISS.x, WING_MISS.y)
 		_queued.append([s * _rng.randf_range(0.12, 0.3), near_miss(target, miss, _rng.randf(), _rng.randf())])

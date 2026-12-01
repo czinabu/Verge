@@ -20,6 +20,8 @@ extends Node
 
 ## An air jump went off. Cosmetic: the model fires its nozzles for a moment.
 signal burst_fired
+## The rig's special was set off (`try_special`): its windup starts.
+signal special_fired
 
 ## The jetpack's level flying speed (m/s), the default `fly_speed`.
 const CRUISE_SPEED := 14.0
@@ -290,9 +292,57 @@ var scan_range := 0.0
 ## Under a roof (`indoors`): the share of flying speed and climb left. 1
 ## works fully, 0 cannot fly at all (wings cannot open).
 var indoor_mult := 1.0
+## Wings: a hover held by hard flaps (DESIGN.md "Hero flight"). With it the
+## rig's thrust works only in a hover (aim held), never a climb on Space
+## from a fall, which is the glide's; Space climbs inside the hover.
+var flap_hover := false
+## Under a roof, the share of a hover's climb and drift left (below 0:
+## `indoor_mult`, as for everything else). Wings flap a hover indoors
+## though they cannot glide there.
+var indoor_hover := -1.0
+## The air spread in a hover, against 1 for a plain fall (below 0:
+## `flight_aim`, the rig's own; see `Actor.air_aim`).
+var hover_aim := -1.0
 ## How hard a storm's gusts push this rig in the air (`Weather.gust_at`):
 ## wings catch the wind worst, boots barely.
 var gust_mult := 0.6
+## The rig's special (DESIGN.md "Hero flight", Caleb's call: movement that
+## fights, never a weapon), fired on its own key
+## (`ActorCommand.rig_special_pressed`). `special` picks it, "" for none:
+##   "lunge" - boots' afterburner lunge: after a crouch of `special_windup`
+##             s, `special_distance` m any way in `special_time` s (the move
+##             keys' way, or where you look with none held), a dodge window
+##             on the way, and whoever it runs into is shoved
+##             (`special_shove` m/s) and staggered (`special_stagger` s)
+##             through `Combat.deal`, for no damage; a guard blocks it and a
+##             parry staggers the one lunging (`Actor._rig_special`).
+##   "dive"  - wings' power dive, only in the air: the wings fold for
+##             `special_windup` s (their shriek is the tell), then drop down
+##             the aim's line, speeding up to `special_speed` m/s at
+##             `special_accel`, for up to `special_time` s. Striking the
+##             ground knocks down everyone within `special_radius` m for
+##             `special_stagger` s, for no damage; Space held pulls out
+##             into a glide that swoops up on the speed (`Actor._dive_step`).
+##   "burn"  - jetpack's hard burn: after a flare of `special_windup` s, a
+##             rocket burst `special_distance` m in `special_time` s, the
+##             way the move keys point or straight up with none (no higher
+##             than the ceiling). Whoever is right under you as it lights
+##             (`special_radius` across) is knocked back and staggered, for
+##             no damage (`Actor._burn_blast`). It takes `special_heat`.
+## Each waits `special_cooldown` s before the next and costs `special_heat`.
+var special := ""
+var special_cooldown := 12.0
+var special_windup := 0.15
+var special_distance := 10.0
+var special_time := 0.35
+var special_shove := 9.0
+var special_stagger := 0.6
+var special_heat := 0.0
+var special_speed := 34.0
+var special_accel := 40.0
+var special_radius := 3.5
+## Seconds before the special can go again (0: ready).
+var special_wait := 0.0
 
 var heat := 0.0
 var overheated := false
@@ -428,6 +478,7 @@ func skim_ready() -> bool:
 ## Every tick: a rig on charges refills them (only on the ground with
 ## `charge_on_ground`), and landing refills the skim.
 func refill(delta: float, on_floor: bool) -> void:
+	special_wait = maxf(0.0, special_wait - delta)
 	if on_floor:
 		skim_left = skim_time
 	if max_charges <= 0 or charges >= max_charges:
@@ -444,6 +495,7 @@ func refill(delta: float, on_floor: bool) -> void:
 ## Full charges and skim, as a rig is put on.
 func fill() -> void:
 	charges = max_charges
+	special_wait = 0.0
 	skim_left = skim_time
 	_charge_wait = 0.0
 
@@ -451,6 +503,11 @@ func fill() -> void:
 ## The share of flying speed and climb left here (see `indoor_mult`).
 func indoor_factor() -> float:
 	return indoor_mult if indoors else 1.0
+
+
+## The share of a hover's climb and drift left here (see `indoor_hover`).
+func hover_factor() -> float:
+	return (indoor_hover if indoor_hover >= 0.0 else indoor_mult) if indoors else 1.0
 
 
 ## Pays for a kick, dash or boost: a charge on a rig that runs on them,
@@ -476,6 +533,35 @@ func try_air_dash(cost := -1.0) -> bool:
 	return true
 
 
+## True if the special is there and ready: worn, working, not overheated,
+## off its cooldown, and with room to fly where the rig is (`indoor_factor`).
+func special_ready() -> bool:
+	return special != "" and working() and not overheated and special_wait <= 0.0 and indoor_factor() > 0.0
+
+
+## Starts the special's cooldown and pays its heat. True if it goes off.
+func try_special() -> bool:
+	if not special_ready():
+		return false
+	if special_heat > 0.0 and not _spend(special_heat):
+		return false
+	special_wait = special_cooldown
+	special_fired.emit()
+	return true
+
+
+## The special's name for the HUD and the takeoff hint ("" for none).
+func special_name() -> String:
+	match special:
+		"lunge":
+			return "Afterburner lunge"
+		"dive":
+			return "Power dive"
+		"burn":
+			return "Hard burn"
+	return ""
+
+
 func _recover() -> void:
 	if overheated and heat <= recover_heat:
 		overheated = false
@@ -485,7 +571,8 @@ func _recover() -> void:
 ## burst, is overheated or is too close under its ceiling (`cap`, from
 ## `lift_cap`: the speed is cut so the jump tops out on the ceiling).
 func try_burst(cap := INF) -> float:
-	if not working() or overheated or burst_velocity <= 0.0 or (launch_once and launched) or indoor_factor() <= 0.0:
+	if not working() or overheated or burst_velocity <= 0.0 or (launch_once and launched) \
+			or maxf(indoor_factor(), hover_factor() if flap_hover else 0.0) <= 0.0:
 		return 0.0
 	if minf(cap, burst_velocity) < MIN_LIFT or not (_spend(burst_heat) if launch_once else _pay(burst_heat)):
 		return 0.0
@@ -559,6 +646,16 @@ func _heat(amount: float) -> float:
 
 
 ## True if the rig can hold you up and fly you about (it has thrust).
+## True for thruster boots (kicks on charges, no wings), and for a
+## jetpack: the two thrust rigs, told apart for how they look and sound.
+func is_boots() -> bool:
+	return working() and max_charges > 0 and glide_fall_speed <= 0.0
+
+
+func is_jetpack() -> bool:
+	return working() and thrust_accel > 0.0 and not is_boots() and glide_fall_speed <= 0.0
+
+
 func can_hover() -> bool:
 	return working() and thrust_accel > 0.0
 
@@ -575,9 +672,13 @@ func takeoff_hint() -> String:
 	if not enabled:
 		return ""
 	if glide_fall_speed > 0.0:
-		return "%s: hold Space to fly the wings (let go folds them), W dives, S climbs, Shift boosts, C airbrakes, hold Shift to soar" % display_name
+		return "%s: hold Space to fly the wings (let go folds them), W dives, S climbs, Shift boosts, C airbrakes, hold Shift to soar%s" \
+				% [display_name, (", right mouse hovers on flaps" if flap_hover else "") + (", Ctrl power dives" if special == "dive" else "")]
+	if is_boots():
+		return "%s: Space in the air kicks, hold Space to climb, right mouse hovers, hold Shift to cruise (a skate near the ground), Ctrl lunges" % display_name
 	if thrust_accel > 0.0:
-		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts" % display_name
+		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts%s" \
+				% [display_name, ", Ctrl hard burns" if special == "burn" else ""]
 	return "%s: Space in the air kicks, hold Shift near the ground to skate, C sinks, S brakes" % display_name
 
 
@@ -586,7 +687,9 @@ func controls_hint() -> String:
 	if not enabled:
 		return "Space jump"
 	var parts: Array[String] = ["Space jump"]
-	if thrust_accel > 0.0:
+	if flap_hover:
+		parts.append("hold right mouse in the air to hover on flaps, Space climbing (indoors too)")
+	elif thrust_accel > 0.0:
 		parts.append("hold to climb, hold right mouse in the air to hover (C coasts down to cool%s)"
 				% (", Shift in the air to boost" if boost_speed > 0.0 else ""))
 	if burst_velocity > 0.0:
@@ -600,6 +703,14 @@ func controls_hint() -> String:
 	if boost_speed > 0.0 or skate_speed > 0.0 or soar_accel > 0.0:
 		parts.append("hold Shift in the air to cruise" if skate_speed <= 0.0 and soar_accel <= 0.0
 				else ("hold Shift near the ground to skate" if skate_speed > 0.0 else "hold Shift in a glide to soar level"))
+	if special == "lunge":
+		parts.append("Ctrl lunges the way you move or look (a shove, then %d s to wait)" % roundi(special_cooldown))
+	elif special == "burn":
+		parts.append("Ctrl is a hard burn, up or the way you move (knocks back whoever is under you; %d heat, then %d s to wait)"
+				% [roundi(special_heat), roundi(special_cooldown)])
+	elif special == "dive":
+		parts.append("Ctrl in the air folds the wings into a power dive where you look (Space pulls out; landing knocks down those near, then %d s to wait)"
+				% roundi(special_cooldown))
 	if air_dash_speed > 0.0:
 		parts.append("Shift + a move key dashes that way in the air%s" % (" (gliding, Shift boosts ahead, with S held it climbs)" if can_glide() else ""))
 	return ", ".join(parts)

@@ -260,17 +260,17 @@ func _ready() -> void:
 	_rig_tier("jetpack_mk3", "Mk3 Jetpack", Rarity.EPIC, 2200, "jetpack_mk1", 3,
 			"The longest hover, the fastest climb and the highest ceiling of any rig. Still the slowest cruise, loud and bright.")
 	register("boots_thruster", "Mk1 Thruster Boots", Rarity.UNCOMMON, 1000, ["flight_rig", "vendor"], BOOTS_MK1.duplicate(),
-			"Ground agility and stealth. 15% faster on foot, no fall damage, and 4 charges for kicks and dashes, each dash a brief window where rounds only graze. Hold Shift in the air to skate low over the ground at 18 m/s for about 20 seconds, cooling on the ground. Quiet and dim on scans, and they work indoors. Top out at 10 m.")
+			"The suit flier: thrust from the feet. Hover on right mouse, climb to 36 m, hold Shift to cruise at 18 m/s (a skate near the ground). 15% faster on foot, no fall damage, 4 charges for kicks and dashes, each dash a window where rounds only graze. Ctrl is the afterburner lunge: 10 m in a blink, shoving whoever you hit, every 12 s. Quiet and dim on scans, and full use indoors.")
 	_rig_tier("boots_thruster_mk2", "Mk2 Thruster Boots", Rarity.RARE, 1300, "boots_thruster", 2,
-			"One more charge, a faster refill, a longer skate and harder dashes and sideways kicks. Still top out at 10 m.")
+			"One more charge, a faster refill, a longer cruise, harder dashes and kicks, and a sooner lunge.")
 	_rig_tier("boots_thruster_mk3", "Mk3 Thruster Boots", Rarity.EPIC, 2200, "boots_thruster", 3,
-			"Two more charges than the Mk1, the fastest refill, the longest skate and the hardest dashes. Still top out at 10 m.")
+			"Two more charges than the Mk1, the fastest refill, the longest cruise, the hardest dashes and the soonest lunge.")
 	register("wings_glide", "Mk1 Glide Wings", Rarity.RARE, 1000, ["flight_rig"], WINGS_MK1.duplicate(),
-			"Distance and speed. Launch, then glide at 22 m/s and dive at 30, or hold Shift to soar level and climb slowly, for about a minute of glide stamina that refills on the ground, with two boosts a flight. The fastest across the map, but no hover, poor aim, sidearm only while spread, and they cannot open indoors.")
+			"Distance and speed. Launch, then glide at 22 m/s and dive at 30, or hold Shift to soar level and climb slowly, for about a minute of glide stamina that refills on the ground, with two boosts a flight. Hold right mouse in the air to hover on hard flaps, indoors too, where they cannot glide. The fastest across the map, but poor aim and sidearm only while gliding.")
 	_rig_tier("wings_glide_mk2", "Mk2 Glide Wings", Rarity.RARE, 1400, "wings_glide", 2,
-			"Stronger boosts, longer glide stamina and a tighter turn. Still no hover or climb.")
+			"Stronger boosts, longer glide stamina and a tighter turn.")
 	_rig_tier("wings_glide_mk3", "Mk3 Glide Wings", Rarity.EPIC, 2200, "wings_glide", 3,
-			"The strongest boosts, the longest glide and the tightest turn of any wings. Still no hover or climb.")
+			"The strongest boosts, the longest glide and the tightest turn of any wings.")
 
 	# Abilities
 	register("chip_blink", "Phase Step", Rarity.RARE, 900, ["ability", "blink"],
@@ -831,35 +831,47 @@ const JETPACK_MK1 := {
 	"heat_per_sec": 12.5, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
 	"boost_heat_mult": 0.18, "cool_per_sec": 25.0, "coast_cool": 25.0, "ceiling": 40.0,
 	"flight_aim": 0.1, "fall_damage_mult": 0.5, "scan_range": 120.0, "indoor_mult": 0.5,
-	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0, "tier": 1, "weight": 6.0,
+	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0,
+	"special": "burn", "special_cooldown": 20.0, "special_windup": 0.1, "special_distance": 12.0,
+	"special_time": 0.6, "special_heat": 30.0, "special_radius": 2.5, "special_shove": 10.0, "special_stagger": 0.6,
+	"tier": 1, "weight": 6.0,
 }
 
-## Thruster boots: ground agility and stealth. No heat: 4 charges pay for
-## kicks (14.5 m/s up, about 5 m each, to a 10 m ceiling, and 14 m/s the
-## way you steer; Caleb's call, more bounce under the same ceiling and
-## charges) and 14 m/s air dashes, one back every
-## 1.5 s. A 1.5 s skim per jump, and an 18 m/s skate on held Shift for about
-## 20 s of heat (`skate_heat`), cooled on the ground in 4 s. 15% faster on foot, no fall damage, a
-## 0.2 s graze window on every dash, steady aim mid-dash, full use indoors,
-## seen only 30 m away on scans and thermal.
+## Thruster boots: the suit flier (DESIGN.md "Hero flight", Caleb's call):
+## the quickest rig. Held aim in the air hovers on the heel jets (about 7 s
+## of heat), held Space climbs at 7.5 m/s to a 36 m ceiling, and held Shift
+## cruises: high up a flat, fast 18 m/s hero dive (`boost_speed`, about
+## 45 s a bar), within `skate_reach` of the ground the 18 m/s skate (about
+## 45 s too). The kicks stay: 4 charges for hops (14.5 m/s up, 14 m/s the
+## way you steer) and 14 m/s air dashes, one back every 1.5 s. 15% faster on
+## foot, no fall damage, a 0.2 s graze window on every dash, +10% spread
+## hovering, full use indoors, quiet, seen only 30 m away on scans and
+## thermal.
 const BOOTS_MK1 := {
-	"thrust_accel": 0.0, "burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
-	"max_charges": 4, "charge_time": 1.5, "skim_speed": 12.0, "skim_time": 1.5,
-	"skim_mid_heat": 0.0, "skim_high_heat": 0.0, "air_dash_speed": 14.0, "air_dash_time": 0.3,
+	"thrust_accel": 36.0, "max_rise_speed": 7.5, "fly_speed": 14.0, "boost_speed": 18.0,
+	"heat_per_sec": 14.3, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
+	"boost_heat_mult": 0.155, "cool_per_sec": 25.0, "coast_cool": 25.0,
+	"burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
+	"max_charges": 4, "charge_time": 1.5,
+	"air_dash_speed": 14.0, "air_dash_time": 0.3,
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
-	"ceiling": 10.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 5.0, "wall_kick": 9.0, "wall_kick_push": 7.0,
-	"noise_range": 12.0, "tier": 1, "weight": 2.0,
+	"ceiling": 36.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 2.2, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"noise_range": 12.0, "special": "lunge", "special_cooldown": 12.0, "special_windup": 0.15,
+	"special_distance": 10.0, "special_time": 0.35, "special_shove": 9.0, "special_stagger": 0.6,
+	"tier": 1, "weight": 2.0,
 }
 
 ## Glide wings: distance and speed. A free launch, then a 22 m/s glide that
 ## dives to 30, held level on Shift (a soar, `soar_accel`), on about 62 s
 ## of glide stamina (`glide_heat`) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift
-## looking up), refilled on the ground. No hover and no climb of their own,
-## poor aim (+50% spread), sidearm only, 5% slower on foot, no fall damage
-## out of a glide, cannot open indoors, seen 80 m away.
+## looking up), refilled on the ground. Aim held in the air flaps a hover
+## (`flap_hover`) on the same stamina, about 6.5 s of it, Space climbing at
+## 7 m/s, +20% spread, any gun; indoors that hover is all they do (no
+## glide). Poor aim gliding (+50% spread), sidearm only while gliding, 5%
+## slower on foot, no fall damage out of a glide, seen 80 m away.
 const WINGS_MK1 := {
-	"thrust_accel": 0.0, "burst_velocity": 14.0, "burst_heat": 0.0, "launch_once": true,
+	"burst_velocity": 14.0, "burst_heat": 0.0, "launch_once": true,
 	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 1.6, "glide_cool": 0.0, "soar_accel": 8.0,
 	"glide_fall_speed": 1.2, "glide_speed": 22.0, "glide_dive_gain": 0.364, "glide_turn_rate": 2.4,
 	"stall_sink": 6.0, "air_dash_speed": 12.0, "air_dash_heat": 0.0, "air_dash_cooldown": 1.0,
@@ -867,7 +879,13 @@ const WINGS_MK1 := {
 	"max_charges": 2, "charge_time": 1.0, "charge_on_ground": true,
 	"glide_sidearm_only": true, "slide_landing_speed": 18.0, "ground_speed_mult": 0.95,
 	"flight_aim": 1.5, "fall_damage_mult": 1.0, "scan_range": 80.0, "indoor_mult": 0.0,
-	"ceiling": 40.0, "gust_mult": 1.0, "noise_range": 30.0, "tier": 1, "weight": 4.0,
+	"ceiling": 34.0, "gust_mult": 1.0, "noise_range": 30.0,
+	"flap_hover": true, "thrust_accel": 30.0, "max_rise_speed": 7.0, "heat_per_sec": 15.4,
+	"hover_heat_mult": 1.0, "climb_heat_mult": 1.3, "fly_speed": 6.0, "coast_cool": 0.0,
+	"indoor_hover": 1.0, "hover_aim": 1.2,
+	"special": "dive", "special_cooldown": 20.0, "special_windup": 0.25, "special_time": 3.0,
+	"special_speed": 34.0, "special_accel": 40.0, "special_radius": 3.5, "special_stagger": 0.9,
+	"tier": 1, "weight": 4.0,
 }
 
 ## What a higher tier improves on each rig: its strength only (see
@@ -878,7 +896,7 @@ const WINGS_MK1 := {
 ## tier cruises at 22 m/s, so over a long run a bike stays faster, and only
 ## a Mk3's boost keeps pace with one for a moment.
 const RIG_STRENGTH := {
-	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel"],
-	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push"],
-	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb"],
+	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown"],
+	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push", "-special_cooldown"],
+	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb", "-special_cooldown"],
 }

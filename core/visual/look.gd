@@ -465,15 +465,26 @@ const GUN_MOUNTS := {
 	# fitted, [along, up, irons]: on the pistol, where its own sights line
 	# up; on the Carbine, through its own sight window ("bore", see
 	# `_clear_sight`) with a lit dot this share of its length ahead [4th];
-	# on the DMR, plain iron sights (its scope's glass is not a real lens),
-	# the rear sight standing on the front of the scope.
+	# on the DMR, through its own scope.
+	# "scope" is an optic built into the model: [the middle of its
+	# eyepiece, the radius of the clear glass inside its rim, in the model
+	# file's own space, whether it is closed (no view through it but a lens
+	# picture), and how far behind the eyepiece the eye sits with a lens
+	# scope fitted, and with anything else (metres in the game, as fitted:
+	# a fitted scope's eye relief; the Carbine's sight is small, so a scope's
+	# picture brings the eye closer, and a reflex is aimed from where its
+	# bare sight is)]. A
+	# fitted optic shows no model of its own on such a gun: it works
+	# through the gun's own scope (`_builtin_scope`).
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
 	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
 			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
+			"scope": [Vector3(-0.223, 0.2986, 0.0), 0.0085, false, 0.06, 0.12],
 			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
 			"carry": Vector3(0.0, 0.08, -0.04)},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.64, 1.06, true],
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.26, 0.83, false],
+			"scope": [Vector3(-0.222, 0.068, 0.0), 0.016, true, 0.09, 0.09],
 			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
 			"carry": Vector3(0.0, 0.08, -0.04)},
 	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
@@ -1951,7 +1962,10 @@ func weather_kit(kind: String) -> Dictionary:
 
 
 ## Drifting particles that fill the air over the whole map: "embers", "snow"
-## or "ash". Purely visual.
+## or "ash". Or, kept close round the camera so the air at your face is
+## thick (a world moves them with the camera): "flakes", big soft ash
+## flakes fluttering down, and "sparks", bright embers rising on the heat.
+## Purely visual.
 func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> void:
 	if not enabled:
 		return
@@ -1999,6 +2013,34 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.scale_min = 0.5
 			mat.scale_max = 1.5
 			quad.size = Vector2(0.07, 0.07)
+		"flakes":
+			particles.amount = 2000
+			particles.lifetime = 7.0
+			mat.gravity = Vector3(0.5, -0.55, 0.25)
+			mat.initial_velocity_max = 0.4
+			mat.turbulence_noise_scale = 2.5
+			mat.turbulence_influence_min = 0.25
+			mat.turbulence_influence_max = 0.55
+			mat.color = Color(0.5, 0.46, 0.43, 0.7)
+			mat.scale_min = 0.5
+			mat.scale_max = 1.7
+			quad.size = Vector2(0.16, 0.16)
+		"sparks":
+			particles.amount = 360
+			particles.lifetime = 3.5
+			mat.gravity = Vector3(0.7, 0.9, 0.3)
+			mat.initial_velocity_min = 0.4
+			mat.initial_velocity_max = 1.8
+			mat.direction = Vector3(0.3, 1, 0.1)
+			mat.spread = 70.0
+			mat.turbulence_noise_scale = 2.0
+			mat.turbulence_influence_min = 0.3
+			mat.turbulence_influence_max = 0.6
+			mat.color = Color(4.0, 1.4, 0.3)
+			mat.scale_min = 0.5
+			mat.scale_max = 1.3
+			quad.size = Vector2(0.06, 0.06)
+			draw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_:
 			particles.amount = 700
 			particles.lifetime = 12.0
@@ -3226,12 +3268,14 @@ func mount_attachments(visual: Node3D) -> void:
 			if part is Node3D and mounts.has(part.name):
 				(part as Node3D).position = mounts[part.name]
 				part.set_meta("mounted", true)
+	if mounts.has("scope"):
+		_builtin_scope(visual, fitted, mounts)
 	_place_muzzle(visual, fitted, mounts)
 	if fitted == null:
 		return
 	# An optic raised to see over the front sight stands on a riser.
 	var optic := fitted.get_node_or_null("optic") as Node3D
-	if optic and mounts.has("rail") and not optic.has_node("Riser"):
+	if optic and mounts.has("rail") and not mounts.has("scope") and not optic.has_node("Riser"):
 		var rise: float = optic.position.y - float(mounts["rail"])
 		if rise > 0.003:
 			var riser := Weapon.make_part(Vector3(0.026, rise, 0.07), Vector3(0, -rise * 0.5, 0), Color(0.1, 0.11, 0.13))
@@ -3243,6 +3287,60 @@ func mount_attachments(visual: Node3D) -> void:
 	for part in fitted.get_children():
 		if part is Node3D:
 			merge_pieces(part as Node3D, true, true)
+
+
+## A gun whose model has an optic of its own (`GUN_MOUNTS` "scope": the
+## Carbine's sight, the DMR's scope) is never fitted with a second one on
+## top. A fitted optic keeps its node, so it is still fitted (its stats,
+## its slot, its item), but its model is taken off: it works through the
+## gun's own scope. Its "Sight" eye point goes the scope's relief behind
+## that eyepiece, on its axis. Where a picture is wanted (a fitted lens scope,
+## or a closed scope with nothing to see through) the eyepiece gets a
+## "Lens" glass, which `PlayerController._update_scope` draws the view on.
+## Safe to call more than once.
+func _builtin_scope(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
+	var eyepiece: Vector3 = mounts["scope"]
+	var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
+	var lens_scope := false
+	if optic != null:
+		var id := str(optic.get_meta("attachment", ""))
+		lens_scope = bool(ItemDB.item_stats(id).get("lens", false))
+		for child in optic.get_children():
+			child.free()
+		var sight := Marker3D.new()
+		sight.name = "Sight"
+		optic.add_child(sight)
+		var relief := float(mounts["scope_relief"]) if lens_scope else float(mounts["reflex_relief"])
+		sight.position = eyepiece + Vector3(0.0, 0.0, relief) - optic.position
+	# Nothing fitted on a closed scope: still looked through, from the same
+	# eye point as with an optic.
+	var bare := visual.get_node_or_null("ScopeSight")
+	if bare != null:
+		bare.free()
+	if optic == null and bool(mounts["scope_closed"]):
+		_marker(visual, "ScopeSight").position = eyepiece + Vector3(0.0, 0.0, float(mounts["reflex_relief"]))
+	var old := visual.get_node_or_null("Lens")
+	if old != null:
+		old.free()
+	if not (lens_scope or bool(mounts["scope_closed"])):
+		return
+	# Just behind the eyepiece's rim, nearer the eye than any of the scope,
+	# and inside it, so no edge of the scope crosses the picture.
+	var size := float(mounts["scope_radius"]) * 2.0 * 0.97
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(size, size)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.25, 0.4, 0.45, 0.35)
+	glass.metallic_specular = 1.0
+	glass.roughness = 0.05
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material = glass
+	var lens := MeshInstance3D.new()
+	lens.name = "Lens"
+	lens.mesh = mesh
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lens.position = eyepiece + Vector3(0.0, 0.0, 0.002)
+	visual.add_child(lens)
 
 
 ## Puts a "Muzzle" marker on the gun's visual where shots leave it: the front
@@ -3270,7 +3368,10 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 		_marker(visual, "IronSight").position = mounts["sight"]
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
 		_iron_sights(visual, optic == null and mounts.get("irons", false), mounts["sight"], at, float(mounts.get("stand", 0.0)))
-		_sight_dot(visual, optic == null and mounts.has("dot"), mounts["sight"] + Vector3(0.0, 0.0, -float(mounts.get("dot", 0.0))))
+		# A gun's own sight keeps its dot under a fitted sight that has no
+		# lens picture (a reflex works through it); a scope's reticle is drawn on its lens.
+		var dotted := optic == null or (mounts.has("scope") and not visual.has_node("Lens"))
+		_sight_dot(visual, dotted and mounts.has("dot"), mounts["sight"] + Vector3(0.0, 0.0, -float(mounts.get("dot", 0.0))))
 	elif mounts.has("optic"):
 		_marker(visual, "IronSight").position = (mounts["optic"] as Vector3) + Vector3(0.0, 0.012, 0.06)
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
@@ -3394,9 +3495,23 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		"rail": top if top > -INF else high.y,
 		"muzzle": Vector3(mid_x, (front_low + front_high) * 0.5 if front_high > -INF else low.y + height * 0.7, low.z),
 	}
+	if along.has("scope"):
+		# Read through the model's own placing (`_fit`), the file's space
+		# to the gun's visual.
+		var glb := model.get_child(0) as Node3D
+		var to_visual := model.transform * glb.transform
+		var scope: Array = along["scope"]
+		out["scope"] = to_visual * (scope[0] as Vector3)
+		out["scope_radius"] = float(scope[1]) * to_visual.basis.get_scale().x
+		out["scope_closed"] = bool(scope[2])
+		out["scope_relief"] = float(scope[3])
+		out["reflex_relief"] = float(scope[4])
 	if along.has("sight"):
 		var eye: Array = along["sight"]
 		out["sight"] = Vector3(mid_x, low.y + float(eye[1]) * height, high.z - float(eye[0]) * length)
+		if out.has("scope") and bool(out["scope_closed"]):
+			# Looked through a closed scope: the eye lines up with its axis.
+			out["sight"] = out["scope"]
 		out["irons"] = eye.size() > 2 and bool(eye[2])
 		if eye.size() > 3:
 			out["dot"] = float(eye[3]) * length
