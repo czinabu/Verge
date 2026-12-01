@@ -163,6 +163,39 @@ Epic artifacts as lesser versions, so Relic is a prize, not the only tier.
 Needs a mechanic: Second Wind (a death hook), Tether Stone (damage link),
 World Lens (wall reveal for all), Gravity Well (pull), Grapple Line (hook points).
 
+### Artifacts as held items (Caleb's call, 1 December 2026)
+
+An artifact becomes a physical object that starts on the watch and is
+spawned into the hand and used there, the way a toy vehicle is thrown from
+the watch. This replaces "one effect on a button"; the stats above still
+pick the effect.
+
+- **Spawn.** Pick it on the watch (the same carousel as the toy vehicles).
+  It appears in the dominant hand and the weapon holsters, as with a carry.
+  Put away, it folds back to the watch. A watch recharge follows each use,
+  scaled by weight like vehicles (`watch_recharge`), on top of the artifact's
+  own cooldown.
+- **Use.** The use is a visible action with the object in hand: lift the
+  Rewind lens, crush the Bloom core, raise the Cloak charm. The windup is
+  readable, so it can be interrupted and countered. Cancelling puts it away
+  with no charge spent.
+- **Same in both views.** One model and one pose set, only the camera
+  differs (project rule).
+- **While held.** It uses a hand, so you cannot shoot or swing and use it
+  at once, and the effect has a short windup (0.4 to 1.0 s by artifact).
+  Taking damage during the windup interrupts it, unless the artifact says
+  otherwise.
+- **Loss.** Still one per outing and it still dies with you: on death the
+  object drops in the bag with everything else. It is never stolen out of
+  your hand. Open questions for Caleb: can it be knocked out of the hand by
+  a heavy hit or a parry, and may a thief use one picked from a bag at once.
+- **Chip tie-in.** Chips stay on a key. Artifacts are the deliberate,
+  visible, in-hand tools; chips are the reflexes.
+- **Build notes.** Data: a `held` artifact stat (model, hand, windup, put
+  away time). Needs new code for the hand spawn, which should reuse the
+  vehicle toy path on the watch and the carry poses in
+  `docs/systems/bodies-and-animation.md`. Server decides the effect, as now.
+
 ## Suggested first release order
 
 1. Common and Uncommon fillers (Revolver, Scattergun, Pipe SMG, Marksman Rifle,
