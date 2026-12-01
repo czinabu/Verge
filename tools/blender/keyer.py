@@ -241,6 +241,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	for name in ("Neck", "Head"):
 		trunk_base[name] = base[name].copy()
 	hip_rest = rest_world["Hips"].translation.copy()
+	cut = _cut_plane(spec)
 	for frame in range(0, spec["frames"] + 1):
 		scene.frame_set(frame)
 		# Trunk: reset to the base, then turn each bone about its own head
@@ -269,6 +270,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			k = keys[key]
 			pos = sample_point([(f, p, e) for f, p, _b, _e, e in k], frame)
 			rot = sample_frame([(f, b, ed, e) for f, _p, b, ed, e in k], frame)
+			if s == "R" and cut is not None:
+				rot = _in_cut(rot, cut, frame)
 			grip = rot.to_4x4()
 			grip.translation = arm.matrix_world @ to_blender(pos)
 			wrist = grip @ grip_in_wrist[s].inverted()
@@ -303,6 +306,59 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	for o in [o for o in bpy.data.objects if o.name.startswith("knee_pole")]:
 		bpy.data.objects.remove(o)
 	return arm, arm.animation_data.action, held
+
+
+def _cut_plane(spec: dict):
+	"""A cut's plane, if the spec names one ("cut": (first frame, last
+	frame)): the plane the blade sweeps through between those frames (the
+	average of its turn from frame to frame), and which way it turns. Over
+	the cut the edge is laid in that plane, leading, so the blade does not
+	roll about its own length as it swings (Caleb saw the keyed edges twist
+	it some 110 degrees through one cut)."""
+	if "cut" not in spec or "hand" not in spec["keys"]:
+		return None
+	first, last = spec["cut"]
+	k = spec["keys"]["hand"]
+	blades = [sample_frame([(f, b, ed, e) for f, _p, b, ed, e in k], f).col[2].copy() for f in range(first, last + 1)]
+	normal = Vector()
+	for a, b in zip(blades, blades[1:]):
+		normal += a.cross(b)
+	if normal.length < 1e-6:
+		return None
+	# The edge rolls onto the plane over the whole windup into the cut, and
+	# back off it over the whole recovery, so the roll is slow and hidden in
+	# moves that already turn the blade.
+	frames = [f for f, *_rest in k]
+	before = max([f for f in frames if f < first], default=first - 2)
+	after = min([f for f in frames if f > last], default=last + 2)
+	return (normal.normalized(), first, last, before, after)
+
+
+def _in_cut(rot: Matrix, cut: tuple, frame: float) -> Matrix:
+	"""`rot` with its edge laid into the cut's plane (leading the sweep),
+	eased in from the hand key before the cut and out to the one after."""
+	normal, first, last, before, after = cut
+	if frame <= before or frame >= after:
+		return rot
+	blade = rot.col[2].copy()
+	edge = normal.cross(blade)
+	if edge.length < 1e-6:
+		return rot
+	edge.normalize()
+	flat = frame_from(_from_blender(blade), _from_blender(edge)).to_quaternion()
+	share = 1.0
+	if frame < first:
+		share = EASES["inout"]((frame - before) / float(first - before))
+	elif frame > last:
+		share = EASES["inout"]((after - frame) / float(after - last))
+	q = rot.to_quaternion()
+	if q.dot(flat) < 0.0:
+		flat.negate()
+	return q.slerp(flat, share).to_matrix()
+
+
+def _from_blender(v: Vector) -> tuple:
+	return (-v.x, v.z, v.y)
 
 
 def _grip_world(arm, s: str) -> Matrix:
@@ -359,18 +415,29 @@ def _bake(arm, spec: dict) -> None:
 
 def check(arm, spec: dict) -> dict:
 	"""Measures a baked clip against the melee rules: the weapon grip's
-	worst share of the arm's reach, and frames where the grip comes into the
-	zone in front of the eyes (`_clear_of_face` in the game)."""
+	worst share of the arm's reach, frames where the grip comes into the
+	zone in front of the eyes (`_clear_of_face` in the game), and how far
+	the blade rolls about its length through the cut."""
 	scene = bpy.context.scene
 	reach = sum(arm.pose.bones[b].length for b in ("UpperArm.R", "LowerArm.R")) + 0.08
 	worst = 0.0
 	off_worst = 0.0
 	in_face = []
+	roll = 0.0
+	last_edge = None
+	first, last = spec.get("cut", (-1, -1))
 	for frame in range(0, spec["frames"] + 1):
 		scene.frame_set(frame)
 		shoulder = vb.bone_world(arm, "UpperArm.R").translation
 		grip = _grip_world(arm, "R").translation
 		worst = max(worst, (grip - shoulder).length / reach)
+		blade_m = _grip_world(arm, "R").to_3x3()
+		if first <= frame <= last:
+			if last_edge is not None and frame > first:
+				was = last_edge - blade_m.col[2] * last_edge.dot(blade_m.col[2])
+				if was.length > 1e-6:
+					roll += math.degrees(was.normalized().angle(blade_m.col[1]))
+			last_edge = blade_m.col[1].copy()
 		off = (_grip_world(arm, "L").translation - vb.bone_world(arm, "UpperArm.L").translation).length
 		off_worst = max(off_worst, off / reach)
 		g = grip - vb.eye_point(arm)
@@ -378,7 +445,8 @@ def check(arm, spec: dict) -> dict:
 		right, up, ahead = -g.x, g.z, -g.y
 		if -0.3 < up < 0.12 and -0.3 < right < 0.15 and 0.0 < ahead < 0.45:
 			in_face.append(frame)
-	return {"reach_share_max": round(worst, 3), "off_reach_share_max": round(off_worst, 3), "frames_in_face": in_face}
+	return {"reach_share_max": round(worst, 3), "off_reach_share_max": round(off_worst, 3), "frames_in_face": in_face,
+			"cut_roll_degrees": round(roll, 1)}
 
 
 def export(arm, actions: list, path: str, marks: dict) -> None:

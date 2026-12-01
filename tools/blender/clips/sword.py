@@ -13,7 +13,8 @@ Every clip follows the melee rules the game holds its swings to
 stays inside 0.9 of the arm's reach), the empty hand is a loose fist bent
 up in front of the chest, a backhand windup passes low across the chest
 (never in front of the eyes), and the cut is in view for its last 0.13 s
-before the hit. Marks: windup start, the swing's lead (when the cut starts
+before the hit. "cut" names the frames the blade sweeps one plane, edge
+first, so it never rolls about its length mid-swing. Marks: windup start, the swing's lead (when the cut starts
 toward the hit), the hit, the end of the follow-through, back at ready.
 """
 
@@ -28,6 +29,9 @@ LIGHT_RIGHT = {
 	"name": "Verge_Sword_Light_R",
 	"frames": 26,
 	"marks": {"windup_start": 0, "lead": 8, "hit": 12, "follow_end": 17, "ready": 26},
+	# The blade sweeps through one plane from the end of the windup to the
+	# end of the follow-through, its edge leading.
+	"cut": (8, 17),
 	"keys": {
 		"hand": [
 			(0, READY, READY_BLADE, READY_EDGE, "inout"),

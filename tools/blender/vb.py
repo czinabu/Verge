@@ -209,6 +209,9 @@ VIEWS = {
 	"side": (Vector((-3.6, -0.6, 1.1)), Vector((0, -0.3, 1.0)), 50.0),
 	"front": (Vector((0.5, -3.8, 1.3)), Vector((0, -0.3, 1.0)), 50.0),
 	"back": (Vector((0.9, 3.0, 1.75)), Vector((0, -0.6, 1.25)), 40.0),
+	# Close on the weapon hand from ahead and to its side, to judge a blade's
+	# turn in the hand.
+	"close": (Vector((-1.2, -1.9, 1.6)), Vector((-0.05, -0.3, 1.35)), 35.0),
 	"eyes": (None, None, 20.0),
 }
 
