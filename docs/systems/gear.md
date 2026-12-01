@@ -158,7 +158,19 @@ date in the same PR.
   and the free arms held a little out and back, `hover_arm`). Leaving the ground starts with a short push-off
   and a running jump leans into it; a touchdown (`Actor.landed`) bends the
   knees by how hard it was (`Locomotion.squat`). All of it is view only. A boost keeps the arms down at the sides, never
-  reaching ahead (Caleb's call). Check it by eye:
+  reaching ahead (Caleb's call). A gun drawn but not in use (no shooting,
+  aiming or reload, nor `aim_hold` after) is held lowered at the side in
+  the gun hand alone, whatever the flight pose: hanging on the jets, the
+  boots' flight, a glide or a boost (Caleb's call; it is never put away
+  in flight). The upper arm and forearm point along `side_upper` and
+  `side_fore` in the body's frame, so lying flat it runs back along the
+  side, the gun is turned to `side_turn` (muzzle down and ahead) with its
+  grip in the fist (`WeaponArm.hold_side`), and the gun is placed again
+  after the flight poses so it never stays where the arm's own hold put
+  it (`ActorSkin._pose_side_hold`, `side_hold`). The off arm is free for
+  the flight pose (`ActionPose.side` takes the off hand off the gun).
+  Shooting or aiming raises it (`_flight_hold`). Same in both views, one
+  body (`tests/gun_side_tests.gd`; by eye `--gun-side-only`). Check it by eye:
   `visual_check.tscn -- <dir> --flight-only` (or `--takeoff-only`), or
   quicker while tuning, `--air-only`: one sheet of the hover, a drift, a
   boost, a glide, boots and a fall, taking `name=value` overrides of the
