@@ -50,11 +50,6 @@ static func _check(t: Node, gun_id: String, optic: String) -> void:
 		t.check(fitted != null and fitted.find_children("*", "MeshInstance3D", true, false).is_empty(),
 				"%s: no second optic stands over the gun's own" % what)
 		var sight := visual.get_node_or_null("Attachments/optic/Sight") as Node3D
-		if not lens_scope and not closed:
-			t.check(sight == null, "%s: aimed from the gun's own eye point, as with nothing fitted" % what)
-			visual.free()
-			gun.free()
-			return
 		t.check(sight != null, "%s: the eye point is the gun's own scope" % what)
 		if sight != null:
 			var at := (fitted.get_parent() as Node3D).transform * fitted.transform * sight.position
@@ -67,7 +62,7 @@ static func _check(t: Node, gun_id: String, optic: String) -> void:
 			t.check(iron != null and iron.position.distance_to(eyepiece) < 0.001,
 					"%s: aimed with nothing fitted, the eye looks through its own scope" % what)
 			var bare := visual.get_node_or_null("ScopeSight") as Node3D
-			t.check(bare != null and bare.position.distance_to(eyepiece + Vector3(0.0, 0.0, float(measured["scope_relief"]))) < 0.001,
+			t.check(bare != null and bare.position.distance_to(eyepiece + Vector3(0.0, 0.0, float(measured["reflex_relief"]))) < 0.001,
 					"%s: and from the same eye point as with an optic fitted" % what)
 	var lens := visual.get_node_or_null("Lens") as MeshInstance3D
 	var wants_lens := lens_scope or closed
