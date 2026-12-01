@@ -30,6 +30,10 @@ const MOVES := {
 	# swoop: a dive, a pull back up and a carve.
 	"jetpack_hover": {"rig": "jetpack_mk1", "lift": 0.0, "ticks": 330},
 	"wings_swoop": {"rig": "wings_glide", "lift": 30.0, "ticks": 360},
+	# Hero flight: the wings' flap hover (a launch, a climb on flaps, a
+	# drift) and the boots' afterburner lunge out of a hover.
+	"wings_hover": {"rig": "wings_glide", "lift": 0.0, "ticks": 300},
+	"boots_lunge": {"rig": "boots_thruster", "lift": 0.0, "ticks": 200},
 }
 
 
@@ -47,7 +51,7 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 	var spec: Dictionary = MOVES[move]
 	var raid := Raid.new()
 	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, ["rifle_carbine", spec["rig"], "frame_trooper"])
+	raid.start(Worlds.get_world("range"), 42, ["rifle_carbine", spec["rig"], "frame_trooper"])
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -300, 0)
@@ -114,6 +118,7 @@ static func _controls(cmd: ActorCommand, move: String, tick: int) -> void:
 	cmd.sprint = false
 	cmd.secondary = false
 	cmd.slide = false
+	cmd.rig_special_pressed = false
 	cmd.move = Vector2.ZERO
 	if move.begins_with("wings"):
 		# The wings' nose follows the view (W and S are the boost and brake).
@@ -175,6 +180,22 @@ static func _controls(cmd: ActorCommand, move: String, tick: int) -> void:
 				cmd.move = Vector2(0, 1.0)
 			elif tick >= 220 and tick < 280:
 				cmd.move = Vector2(1.0, 0.0)
+		"wings_hover":
+			# A hop and the launch, then aim held: the flaps hold it, Space
+			# climbs on them, then a drift ahead and a stop.
+			cmd.jump_pressed = tick == 10 or tick == 24
+			cmd.jump = (tick >= 10 and tick < 14) or (tick >= 60 and tick < 110)
+			cmd.secondary = tick >= 30
+			if tick >= 150 and tick < 220:
+				cmd.move = Vector2(0, 1.0)
+		"boots_lunge":
+			# Up into a hover, then the lunge ahead, and the hover again.
+			cmd.secondary = tick >= 10
+			cmd.jump_pressed = tick == 10
+			cmd.jump = tick >= 10 and tick < 50
+			cmd.rig_special_pressed = tick == 90
+			if tick >= 88 and tick < 92:
+				cmd.move = Vector2(0, 1.0)
 		"wings_swoop":
 			# Off a height: the glide, a dive for speed, a pull back up.
 			cmd.jump = tick >= 15

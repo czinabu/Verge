@@ -40,12 +40,12 @@ class Kit:
 
 	func _init(style: Dictionary) -> void:
 		var rough: float = style.get("rough", 0.62)
-		plate = G.mat(style["plate"], rough, style.get("metal_finish", 0.15))
-		plate2 = G.mat(style["plate2"], minf(1.0, rough + 0.08), 0.2)
-		fabric = G.mat(style["fabric"], 0.97)
-		strap = G.mat(style["strap"], 0.95)
+		plate = G.mat(style["plate"], rough, style.get("metal_finish", 0.15), "plate")
+		plate2 = G.mat(style["plate2"], minf(1.0, rough + 0.08), 0.2, "plate")
+		fabric = G.mat(style["fabric"], 0.97, 0.0, "fabric")
+		strap = G.mat(style["strap"], 0.95, 0.0, "webbing")
 		metal = G.mat(style["metal"], 0.32, 0.85)
-		rubber = G.mat(Color(0.05, 0.05, 0.055), 0.92)
+		rubber = G.mat(Color(0.05, 0.05, 0.055), 0.92, 0.0, "rubber")
 		glow = G.glow(style["accent"], style.get("glow", 2.6))
 		dim = G.glow(style["accent"], style.get("glow", 2.6) * 0.35)
 		details = style.get("details", [])

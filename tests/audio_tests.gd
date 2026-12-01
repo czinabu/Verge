@@ -190,6 +190,16 @@ static func _voices(t: Node) -> void:
 			long.append(voice)
 	t.check(missing.is_empty(), "every combat, looting and screen sound is there %s" % [missing])
 	t.check(long.is_empty(), "each is a short sound %s" % [long])
+	# The blows that land are layered for punch (`make_world_sounds.py
+	# melee`) and kept at full rate, so the crack at their front keeps its
+	# edge (the script itself checks that their peak is at the front).
+	var dull: Array[String] = []
+	for voice: String in ["melee_hit", "melee_heavy", "melee_armor", "block", "parry", "hurt", "impact_flesh", "slam"]:
+		var path: String = Sfx.WORLD_DIR + voice + "_1.ogg"
+		var take := load(path) as AudioStreamOggVorbis if ResourceLoader.exists(path) else null
+		if take == null or take.packet_sequence == null or take.packet_sequence.sampling_rate < 44100.0:
+			dull.append(voice)
+	t.check(dull.is_empty(), "every hit is kept at full rate for its crack %s" % [dull])
 	t.check(Sfx.impact_voice(null, true) == "impact_flesh", "a round into a body sounds like it")
 	t.check(Sfx.impact_voice(null, false) == "impact_hard", "a round into anything built is hard")
 	var crate := Node3D.new()

@@ -4,6 +4,7 @@ extends RefCounted
 ## spots: a gate looking in, the open field, the middle ring, the core's
 ## edge and from high over a corner, to compare the dressing before and after,
 ## and toward the shattered moon with the planet's doom going on ("doom"),
+## shells of the big guns landing on a battle shelf ("blasts"),
 ## and rubble against a building from a few steps off ("rubble"), a
 ## barricade from behind ("cover") and a heap of scrap in the field
 ## ("scrap").
@@ -74,6 +75,29 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			doom.call("_start_fall")
 		await v._settle(8)
 		await v._shot(out_dir.path_join("ashfront_doom.png"))
+	# The big guns past the rim (`barrage.gd`): from the middle toward the
+	# east battle shelf, three shells landed a moment apart, and the thick
+	# air (ash flakes, sparks) at the camera.
+	if only == "" or "blasts" in only.split(","):
+		var barrage := raid.map.get_node_or_null("Barrage")
+		var eye := Vector3(80, ground.call(80.0, 150.0) + 2.0, 150)
+		camera.look_at_from_position(eye, Vector3(480, 75, 175))
+		if barrage != null:
+			barrage.set_process(false)
+			var high := func(x: float, z: float) -> Vector3: return Vector3(x, raid.map.call("scenery_height", x, z), z)
+			barrage.call("land", high.call(450.0, 140.0))
+			for i in 50:
+				barrage.call("_step", 1.0 / 60.0)
+				await v.get_tree().process_frame
+			barrage.call("land", high.call(530.0, 230.0))
+			for i in 12:
+				barrage.call("_step", 1.0 / 60.0)
+				await v.get_tree().process_frame
+			barrage.call("land", high.call(520.0, 110.0))
+			for i in 3:
+				barrage.call("_step", 1.0 / 60.0)
+				await v.get_tree().process_frame
+		await v._shot(out_dir.path_join("ashfront_blasts.png"))
 	# Rubble close up (`GroundDress`, scanned where the Megascans are in):
 	# heaps and pieces spilled against a building, from a few steps off.
 	if only == "" or "rubble" in only.split(","):

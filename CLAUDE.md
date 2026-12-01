@@ -155,7 +155,7 @@ A new system gets a new file and a line here.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.
 - `docs/systems/online.md`: Sign-in, encryption, input and movement netcode, lag compensation, the account service, server stashes, several sessions in one process, one program per world and travel.
 - `docs/systems/social-and-plaza.md`: Clans, the Concourse's megacity and people, the War Room, squads and friends, safe zones and squad portals.
-- `docs/systems/ui-phone-watch.md`: The phone and its settings, emotes and shortcut keys, bug reports, the new player's tour, opening in the world, menus in the world and the watch.
+- `docs/systems/ui-phone-watch.md`: The phone and its settings, emotes and shortcut keys, bug and crash reports, the new player's tour, opening in the world, menus in the world and the watch.
 - `docs/systems/home-base.md`: The modular base, its rooms, the plan table, the bench, the range and course, and upgrades.
 - `docs/systems/arena-and-race.md`: The arena venue and its rules, and Meridian's races, league, ghosts and tuning.
 - `docs/systems/updates-and-dev-mode.md`: The self-updater, the installer, the temporary dev mode and its tools (capture and snapshot keys, the phone's console).
@@ -163,6 +163,7 @@ A new system gets a new file and a line here.
 - `docs/systems/launch-scope.md`: The first release's scope: the one switch (`LaunchScope`), the launch worlds, and the features and items it holds back.
 - `docs/systems/audio.md`: Footsteps, engines, each world's ambience, the music and its volume, and keeping sound light on a laptop.
 - `docs/systems/rift.md`: The Basalt Rift: its map of basalt over lava, the lava that burns and what floats on it, updrafts, the Sky Leviathan and its rig rewards.
+- `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
 
 ## Conventions
 
@@ -237,6 +238,13 @@ To see it rendered (needs a display or xvfb):
 ```
 godot --path . res://tests/visual_check.tscn -- /some/output/dir
 ```
+
+For a render or a test that needs a body, gear, a vehicle or a few enemies
+but no real world, use the Test Range (`Worlds.get_world("range")`, see
+`docs/systems/test-range.md`): it starts in about a second where Ashfront
+can stall a cloud render. Before-and-after shots, first and third person:
+`visual_check.tscn -- <dir> --range-only --tag before`, then `--tag after
+--against before` on your branch.
 
 A `--<name>-only` mode is a file of its own, `tests/visual/<name>.gd` with
 a `static func shoot(v, out_dir, args)`, found by `visual_check.gd` by
