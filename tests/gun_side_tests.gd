@@ -19,7 +19,7 @@ static func _check_flight(t: Node) -> void:
 	Look.enabled = true
 	var raid := Raid.new()
 	t.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 33, ["rifle_carbine", "jetpack_mk1", "frame_trooper"])
+	raid.start(Worlds.get_world("range"), 33, ["rifle_carbine", "jetpack_mk1", "frame_trooper"])
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -300, 0)
@@ -80,7 +80,7 @@ static func _check_ride(t: Node) -> void:
 	Look.enabled = true
 	var raid := Raid.new()
 	t.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 34, ["rifle_carbine", "frame_trooper"])
+	raid.start(Worlds.get_world("range"), 34, ["rifle_carbine", "frame_trooper"])
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -300, 0)
@@ -122,7 +122,7 @@ static func _check_skate(t: Node) -> void:
 	Look.enabled = true
 	var raid := Raid.new()
 	t.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 35, ["rifle_carbine", "frame_trooper", "boots_thruster"])
+	raid.start(Worlds.get_world("range"), 35, ["rifle_carbine", "frame_trooper", "boots_thruster"])
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -300, 0)
