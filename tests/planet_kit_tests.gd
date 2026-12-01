@@ -25,7 +25,7 @@ static func run(t: Node) -> void:
 					var path := Planet.surface_path(folder, map)
 					t.check(ResourceLoader.exists(path) and load(path) is Texture2D,
 							"%s's %s surface %s has its %s map" % [id, layer, folder, map])
-		var kinds := ["boulder", "slab", "spire", "shard", "crystal", "stalk"]
+		var kinds := ["boulder", "slab", "spire", "shard", "crystal", "stalk", "outcrop"]
 		for entry: Dictionary in type.props:
 			t.check(entry.get("kind", "") in kinds, "%s scatters only kinds the kit makes" % id)
 

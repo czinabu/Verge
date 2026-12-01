@@ -9,7 +9,7 @@ extends RefCounted
 
 const CHUNK := 200.0
 const THIN := 0.1
-## A cone's sides, for its hull.
+## A cone's sides, for its hull, when the caller gives none.
 const SIDES := 10
 
 var parent: Node3D
@@ -34,7 +34,9 @@ func box(size: Vector3, xf: Transform3D) -> void:
 	_add(shape, xf.orthonormalized())
 
 
-func cyl(r_top: float, r_bottom: float, h: float, xf: Transform3D) -> void:
+## `sides` matches the drawn `CylinderMesh.radial_segments`, so a wide
+## cone's hull meets its drawn walls instead of cutting inside them.
+func cyl(r_top: float, r_bottom: float, h: float, xf: Transform3D, sides := SIDES) -> void:
 	if maxf(r_top, r_bottom) * 2.0 < THIN or h < THIN:
 		return
 	if is_equal_approx(r_top, r_bottom):
@@ -45,9 +47,10 @@ func cyl(r_top: float, r_bottom: float, h: float, xf: Transform3D) -> void:
 		return
 	var hull := ConvexPolygonShape3D.new()
 	var points := PackedVector3Array()
-	for k in SIDES:
-		var a := TAU * k / SIDES
-		var out := Vector3(cos(a), 0, sin(a))
+	for k in sides:
+		var a := TAU * k / sides
+		# Laid out as `CylinderMesh` lays its rim, so the corners line up.
+		var out := Vector3(sin(a), 0, cos(a))
 		points.append(out * r_top + Vector3(0, h * 0.5, 0))
 		points.append(out * r_bottom - Vector3(0, h * 0.5, 0))
 	hull.points = points

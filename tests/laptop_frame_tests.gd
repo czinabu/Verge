@@ -47,6 +47,12 @@ static func run(t: Node) -> void:
 	t.check(not is_instance_valid(auto) and is_equal_approx(root.scaling_3d_scale, 1.0),
 			"picking a fixed scale stops Auto and draws at that scale")
 
+	# Fine smoke detail: only High works the smoke out on the finer grid.
+	var fine: Array = []
+	for pick in [GameSettings.GRAPHICS_HIGH, GameSettings.GRAPHICS_MEDIUM, GameSettings.GRAPHICS_LOW, GameSettings.GRAPHICS_LOWEST]:
+		fine.append(GameSettings.GRAPHICS[pick][GameSettings.GRAPHICS_KEYS.find("fine_smoke") + 1])
+	t.check(fine == [true, false, false, false], "only High works the smoke out on the finer grid")
+
 	# Glow follows its switch on a world's atmosphere.
 	var atmosphere := WorldEnvironment.new()
 	atmosphere.environment = Environment.new()

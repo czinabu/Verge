@@ -9,6 +9,10 @@ extends RefCounted
 ##
 ## Each call makes one mesh (marks) or one MultiMesh per kind of piece
 ## (debris), so a map's thousands of pieces cost a handful of draws.
+## Debris is scanned where `SCANS` names a scan for its kind (free
+## Megascans, `tools/megascans`), each scan its own MultiMesh in its own
+## maps, and a field is cut into `DEBRIS_CELL` squares drawn only within
+## `DEBRIS_REACH`, so the scans' detail costs nothing far off.
 
 const MARK_SHADER := preload("res://assets/shaders/ground_mark.gdshader")
 
@@ -24,6 +28,29 @@ const MARK_STEP := 1.4
 const MARK_LIFT := 0.08
 ## Nothing in a debris field stands taller than this.
 const DEBRIS_TALL := 0.35
+## Where the scanned debris lives, and the scans of each kind (a kind with
+## none, or a scan that is missing, falls back to the made piece). A
+## field's pieces of a kind take its scans in turn.
+const DEBRIS_DIR := "res://assets/props/debris/"
+const SCANS := {
+	"chunk": ["chunk_concrete_a", "chunk_concrete_b", "chunk_cinder"],
+	"slab": ["slab_concrete", "slab_asphalt"],
+	"plate": ["plate_sheet", "plate_scrap"],
+	"rod": ["rod_bar", "rod_beam"],
+	"pile": ["pile_bricks", "pile_construction", "pile_concrete", "pile_ruin"],
+	# Flat spills of broken concrete and brick, and litter: each litter
+	# kind one scan, so a map can lay it at its real size.
+	"spill": ["pile_spill", "pile_brick_spill"],
+	"ammo": ["litter_ammo"],
+	"box": ["litter_box"],
+	"crate": ["litter_crate"],
+	"crate_long": ["litter_crate_long"],
+	"wheel": ["litter_wheel"],
+	"tank": ["litter_tank"],
+}
+## Metres a side of a debris field's squares, and how far one is drawn.
+const DEBRIS_CELL := 96.0
+const DEBRIS_REACH := 150.0
 
 
 ## One mesh of `marks` draped on the ground. Each mark is a Dictionary:
@@ -126,41 +153,108 @@ static func _mark_vertex(p: Vector2, height_of: Callable, lift: float, verts: Pa
 
 ## A field of debris: `pieces` is an Array of [kind, Transform3D] with kind
 ## one of "chunk" (a broken lump of concrete), "slab" (a flat shard of
-## it), "plate" (a bent scrap of hull plate), "rod" (rebar or a pipe) and
-## "brick". `looks` maps a kind to its material. One MultiMesh a kind.
+## it), "plate" (a bent scrap of hull plate), "rod" (rebar or a pipe),
+## "brick" and "pile" (a low heap of rubble, a metre across at scale 1).
+## `looks` maps a kind to its material for the made pieces, and
+## "scan_tint" to a colour the scans are worn in (white by default). One
+## MultiMesh a kind, scan and square; a piece is squashed where its scale
+## would stand it taller than `DEBRIS_TALL`.
 static func debris(pieces: Array, looks: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Debris"
 	root.set_meta("walk_through", "debris smaller than a step")
-	var by_kind := {}
+	var groups := {}
+	var turn := {}
 	for piece: Array in pieces:
 		var kind: String = piece[0]
-		if not by_kind.has(kind):
-			by_kind[kind] = []
-		by_kind[kind].append(piece[1])
-	for kind: String in by_kind:
-		var list: Array = by_kind[kind]
+		var xf: Transform3D = piece[1]
+		var variant := 0
+		var count := scans_of(kind).size()
+		if count > 0:
+			variant = int(turn.get(kind, 0)) % count
+			turn[kind] = int(turn.get(kind, 0)) + 1
+		var tall := debris_mesh(kind, variant).get_aabb().size.y * xf.basis.get_scale().y
+		if tall > DEBRIS_TALL:
+			xf.basis = xf.basis.scaled_local(Vector3(1.0, DEBRIS_TALL / tall, 1.0))
+		var cell := Vector2i(floori(xf.origin.x / DEBRIS_CELL), floori(xf.origin.z / DEBRIS_CELL))
+		var key := [kind, variant, cell]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(xf)
+	var tint: Color = looks.get("scan_tint", Color.WHITE)
+	for key: Array in groups:
+		var kind: String = key[0]
+		var variant: int = key[1]
+		var list: Array = groups[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = debris_mesh(kind)
-		mm.mesh.surface_set_material(0, looks.get(kind, looks.get("chunk")))
+		mm.mesh = debris_mesh(kind, variant)
+		var scans := scans_of(kind)
+		var look: Material = scan_material(scans[variant], tint) if not scans.is_empty() \
+				else looks.get(kind, looks.get("chunk"))
+		mm.mesh.surface_set_material(0, look)
 		mm.instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i])
 		var node := MultiMeshInstance3D.new()
-		node.name = "Debris_" + kind
+		node.name = "Debris_%s_%d" % [kind, variant]
 		node.multimesh = mm
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = DEBRIS_REACH + DEBRIS_CELL * 0.7
 		root.add_child(node)
 	return root
+
+
+## The scans of a kind that are there (none headless or on a checkout
+## without them: the made pieces stand in).
+static func scans_of(kind: String) -> Array:
+	var out := []
+	for name: String in SCANS.get(kind, []):
+		if ResourceLoader.exists(DEBRIS_DIR + name + ".glb"):
+			out.append(name)
+	return out
+
+
+static var _scan_materials := {}
+
+
+## A scan's own maps: its colour (times `tint`), normal, roughness and,
+## for metal, metalness, from `dir` (the debris by default; `ScanProps`
+## keeps its set pieces apart).
+static func scan_material(name: String, tint := Color.WHITE, dir := DEBRIS_DIR) -> StandardMaterial3D:
+	var key := "%s%s:%s" % [dir, name, tint.to_html()]
+	if _scan_materials.has(key):
+		return _scan_materials[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(dir + name + "_Color.jpg")
+	m.albedo_color = tint
+	m.normal_enabled = true
+	m.normal_texture = load(dir + name + "_NormalGL.jpg")
+	m.roughness_texture = load(dir + name + "_Rough.jpg")
+	m.roughness = 1.0
+	if ResourceLoader.exists(dir + name + "_Metal.jpg"):
+		m.metallic_texture = load(dir + name + "_Metal.jpg")
+		m.metallic = 1.0
+	_scan_materials[key] = m
+	return m
 
 
 static var _debris_meshes := {}
 
 
-## One piece of debris, about a unit across, its foot at y = 0: a lump
-## with its corners knocked off, not a box.
-static func debris_mesh(kind: String) -> ArrayMesh:
+## One piece of debris, about a unit across, its foot at y = 0: the
+## kind's `variant`th scan, or else a lump with its corners knocked off,
+## not a box.
+static func debris_mesh(kind: String, variant := 0) -> ArrayMesh:
+	var scans := scans_of(kind)
+	if not scans.is_empty():
+		var name: String = scans[variant % scans.size()]
+		if not _debris_meshes.has(name):
+			var scene: Node = (load(DEBRIS_DIR + name + ".glb") as PackedScene).instantiate()
+			var found := scene.find_children("*", "MeshInstance3D", true, false)
+			_debris_meshes[name] = (found[0] as MeshInstance3D).mesh
+			scene.free()
+		return (_debris_meshes[name] as ArrayMesh).duplicate()
 	if _debris_meshes.has(kind):
 		return (_debris_meshes[kind] as ArrayMesh).duplicate()
 	var st := SurfaceTool.new()
@@ -178,6 +272,10 @@ static func debris_mesh(kind: String) -> ArrayMesh:
 			_lump(st, Vector3(0.05, 0.05, 1.0), 0.0, 3)
 		"brick":
 			_lump(st, Vector3(0.24, 0.08, 0.12), 0.15, 5)
+		"pile":
+			_lump(st, Vector3(1.0, 0.3, 0.8), 0.4, 13)
+		"spill":
+			_lump(st, Vector3(1.0, 0.08, 0.9), 0.4, 17)
 		_:
 			_lump(st, Vector3(0.7, 0.45, 0.6), 0.35, 7)
 	st.generate_normals()

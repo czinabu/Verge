@@ -124,6 +124,17 @@ date in the same PR.
   only scenery fights (`may_rake`: as far from everyone as a fight is
   placed) and wrecks come down only past the rim; check with
   `--sky-only`.
+  The planet doom over it is view only too (`worlds/ashfront/doom.gd`,
+  added by the map after the sunshafts): the ashland sky hangs a
+  shattered moon (`body1_cracks`, see the planet kit) and pieces of it
+  fall burning past the rim (`fall_every`, sooner with the war, thinned by
+  `GameSettings.war_share` like the rest of the far war) and land with a
+  flash, a boom delayed by distance and a small kick of the view
+  (`PlayerController.kick_view`); dry lightning flashes in the low cloud
+  (`bolt_every`). Ash falls with the embers (the map's `_ash`, following
+  the camera like its weather). A shot that wants a fall in view sets
+  `toward`. Check with `--ashfront-only` (its "doom" view) and
+  `planet_check.tscn -- <dir> ashland` (`ashland_body`).
   The fortress line on the rim (`worlds/ashfront/rim_fort.gd`, the map's
   `make_rim_fort`) is view only too: it stands on the crest between the
   edge walls and the terrain's end (`LINE`, 317 m out), where
@@ -161,7 +172,16 @@ date in the same PR.
   are placed in the gameplay pass with their own seed (`_add_clutter`,
   after everything else, asking nothing of `_pads`), each standing in a
   `SolidProp.box` cut to it, and drawn by `_dress_clutter` in the kit's
-  prop textures (`KitMesh.prop_trims`).
+  prop textures (`KitMesh.prop_trims`), its barrels in scanned rust where
+  the scans are there. Heaps of scanned scrap, broken concrete and burnt
+  trees (`SCRAP`, `SCRAP_HEAPS`) stand about the open field the same way
+  (`_add_scrap`, its own seed, after the clutter, clear of the barricades
+  and of each other), each piece a `SolidProp.box` its scanned size (a
+  burnt tree only its trunk), drawn by `_dress_scrap` through `ScanProps`
+  (plain boxes where the scans are missing). The barricades
+  (`_dress_cover`) wear the scanned concrete barrier, sandbag wall and
+  corrugated sheet wall stretched to their boxes (`_cover_scan`), which
+  stay the cover, and fall back to the made courses, foot and stripes.
   The giants (`giants.gd`) gather each moving part's hull (the body,
   head, each hip, knee and foot, the capital ship, each dropship) into
   one `KitMesh` node named "Hull" (`_merge_hulls`): the big boxes that
@@ -184,7 +204,10 @@ date in the same PR.
   where shells fell and oil under the wrecks, all as marks draped on the
   ground in one mesh (`GroundDress.marks`), and rubble spilled round every
   building, wreck, crater lip and burn (`GroundDress.debris`, one
-  MultiMesh a kind, nothing taller than a step). Its own RNG, so the rest
+  MultiMesh a kind, nothing taller than a step), with litter at its real
+  size (`_litter`, `LITTER_SIZE`, its own seed: ammo cans, boxes and
+  crates behind the barricades, wheels and tanks by the wrecks) and flat
+  spills of broken concrete by the buildings and craters. Its own RNG, so the rest
   of the dressing never shifts. The roads, ruts and scorched beds under the
   cracks wear scanned ground (`Look.trim` "track", "rut", "scorch"), not
   flat paint. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a

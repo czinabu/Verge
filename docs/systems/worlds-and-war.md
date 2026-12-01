@@ -90,7 +90,10 @@ date in the same PR.
   colours keep the hue). A type's `smoke` lays low battle smoke over the
   ground (`Planet.GroundSmoke`, a volumetric fog box that follows the
   camera, thicker with the war and in a storm), off with
-  `GameSettings.ground_smoke`. A type's `cycle` turns its light slowly
+  `GameSettings.ground_smoke`; its "scatter", "sun" and "glow" make it
+  glow toward the sun, show the sun's shafts and burn low down, and a
+  map's lamps light it with their own `light_volumetric_fog_energy`
+  (Ashfront's fires). A type's `cycle` turns its light slowly
   through phases and back (`Planet.SkyCycle`, view only, on the wall
   clock so every machine shows the same sky with nothing sent): each
   phase lays sky uniforms and calm mood keys over the type's own, blended
@@ -111,6 +114,22 @@ date in the same PR.
   and all), or it stands over the map's edge; `smooth` blurs it for a
   ground of short, sharp features (dunes, terraces). Check by eye with
   `planet_check.tscn -- <dir> [type ids]`.
+  Rocks a type scatters (`boulder`, `slab`, `outcrop`) are scans
+  where `PlanetProps.SCANS` names one (CC0 from Poly Haven, and the
+  outcrops' `cliff_*` free Megascans (committed only while the repository is private),
+  `PlanetProps._scan_of` falling back to the kind's other scans;
+  `assets/props/rocks/`, made with
+  `tools/rocks/ph_to_glb.py` and thinned with `tools/rocks/rock_lods.gd`
+  to a metre across, standing on y = 0, at most about 5,000 triangles),
+  and the made rock where it is missing. A scan wears the ground's own
+  material plus its own normal map and grain (`Planet.scan_material`),
+  so it takes the planet's colour, snow and ash. An entry's `min_slope`
+  keeps a prop to steep ground and `sink` buries its foot; an `outcrop`
+  is a cliff-sized rock and stands only past the map's edge (`out`
+  >= 1), where nobody walks into it, so it needs no collision. A sky
+  body with `body1_cracks` is drawn broken: rifts that burn, a bite out
+  of its edge and a ring of dark debris. Check the rocks close up with
+  the `<type>_rocks` shot and the body with `<type>_body`.
 - Open ground is a `Terrain` (`core/world/terrain.gd`): a heightfield with
   collision and a mesh that knows nothing about any world. A map on one
   offers `ground_height(x, z)` and the `Raid` stands spawning actors on it
@@ -127,8 +146,21 @@ date in the same PR.
   only): marks draped over open ground (burnt earth, ash drifts, oil,
   frost glaze; `marks`, one opaque mesh for all of a map's marks, its
   torn rims cut by noise rather than faded, so nothing sorts) and fields
-  of small debris (`debris`, one MultiMesh a kind, never taller than
-  `DEBRIS_TALL`, so it is walked over). Both carry "walk_through". A mark
+  of small debris (`debris`, never taller than `DEBRIS_TALL`, so it is
+  walked over: a piece scaled taller is squashed). Debris kinds are
+  "chunk", "slab", "plate", "rod", "brick", "pile" (a low heap),
+  "spill" (a flat one) and litter, one scan a kind so a map lays it at its
+  real size ("ammo", "box", "crate", "crate_long", "wheel", "tank"); a
+  kind wears the free Megascans `GroundDress.SCANS` names
+  (`tools/megascans`, in their own maps tinted by the looks'
+  "scan_tint", committed only while the repository is private,
+  `assets/props/debris/README.md`), and its made piece where they are
+  missing. Bigger scanned set pieces (`ScanProps`, `assets/props/scans`)
+  keep their size in metres; a map gives each its collision in its
+  gameplay pass from sizes it holds itself, never from the scan, and
+  draws them with `ScanProps.draw` (one MultiMesh a scan and square, drawn
+  only within reach, plain boxes where a scan is missing). A field is one MultiMesh a kind, scan and `DEBRIS_CELL`
+  square, drawn only within `DEBRIS_REACH`. Both carry "walk_through". A mark
   laid over another lies a little higher ("lift"), or the two flicker.
   A map builds them in its decoration from its own RNG.
 - Collision: nothing you can see standing in a world is a ghost you walk
