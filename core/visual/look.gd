@@ -2716,13 +2716,16 @@ static func model_bounds(root: Node3D) -> AABB:
 ## With `finished` (a gun from the pack), its surfaces also wear gear
 ## finishes (`GUN_FINISHES`): light shells polymer, dark frames gunmetal.
 func _weather_model(model: Node3D, wear: float, metal: float, finished := false) -> void:
-	# Repeats of a finish per model unit: the finish's tile is in metres,
-	# and the model is scaled to its length (`_fit`).
-	var unit := absf(model.scale.x) if finished else 1.0
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null:
 			continue
+		# Metres one unit of the mesh's own space spans: the finish's tile is
+		# in metres, the model is scaled to its length (`_fit`), and the pack's
+		# meshes sit under nodes of their own scale (100 in the guns).
+		var unit := 1.0
+		if finished:
+			unit = absf(_relative(model.get_parent() if model.get_parent() else model, mesh_node).basis.get_scale().x)
 		for i in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(i) as BaseMaterial3D
 			if source == null:

@@ -67,6 +67,7 @@ static func run(t: Node) -> void:
 	G.drawn = was_drawn
 	G.set_detail(was_detail)
 	run_guns(t)
+	run_gun_scale(t)
 
 
 static func fabric_chips_off(g: GDScript) -> bool:
@@ -84,3 +85,34 @@ static func run_guns(t: Node) -> void:
 		names.append(u["name"])
 	t.check(names.has("finish_on") and names.has("finish_albedo") and names.has("finish_scale"),
 			"the worn-gear shader takes a finish")
+
+
+## A pack gun's finish is scaled to the mesh's own units, not the model's:
+## the pack's meshes sit under nodes scaled 100, so a tile must still span
+## its metres on the gun as held.
+static func run_gun_scale(t: Node) -> void:
+	var was_drawn := G.drawn
+	G.drawn = true
+	var was := Look.enabled
+	Look.enabled = true
+	var gun := Gun.new()
+	gun.item_id = "smg_stinger"
+	var holder: Node3D = Look.weapon_model(gun)
+	Look.enabled = was
+	G.drawn = was_drawn
+	var checked := false
+	for node in holder.find_children("*", "MeshInstance3D", true, false):
+		var m := node as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var mat := m.get_surface_override_material(i) as ShaderMaterial
+			if mat == null or mat.get_shader_parameter("finish_on") == null or float(mat.get_shader_parameter("finish_on")) < 0.5:
+				continue
+			var span := absf(Look._relative(holder, m).basis.get_scale().x)
+			var tile: float = 1.0 / float(mat.get_shader_parameter("finish_scale")) * span
+			var want: float = G.FINISHES["gunmetal"]["tile"] if float(mat.get_shader_parameter("finish_metal_mean")) > 0.01 \
+					else G.FINISHES["polymer"]["tile"]
+			t.check(absf(tile - want) < want * 0.05, "a pack gun's finish tile spans %.2f m as held (%.3f)" % [want, tile])
+			checked = true
+	t.check(checked, "a pack gun wears a finish")
+	holder.free()
+	gun.free()
