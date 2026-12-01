@@ -668,6 +668,11 @@ date in the same PR.
   detail on gear" setting (`GameSettings.surface_detail`, off on the Low and
   Lowest picks) switches them on every material at once
   (`GearShapes.set_detail`); off, gear is its old flat colours at no cost.
+  Pack guns wear two more, through `gear.gdshader` (`Look.GUN_FINISHES`,
+  `Look._weather_model` with `finished`): their dark frames gunmetal, their
+  light shells polymer, scaled to the gun's fitted size and switched by the
+  same setting (the `gear_detail` shader global, `Look.set_gear_detail`).
+  Hero guns keep their own baked maps.
   Adding a finish: a new graph, its maps, a `FINISHES` row with the means
   `texcheck.ps1` measures (albedo in linear light), and pass its name to
   `GearShapes.mat`.

@@ -663,6 +663,7 @@ static func apply_graphics() -> void:
 	var grid := FINE_SMOKE_GRID if fine_smoke else PLAIN_SMOKE_GRID
 	RenderingServer.environment_set_volumetric_fog_volume_size(grid.x, grid.y)
 	GearShapes.set_detail(surface_detail)
+	Look.set_gear_detail(surface_detail)
 	tree.root.mesh_lod_threshold = VIEW_DISTANCE[view_distance][4]
 	for map: Node in tree.get_nodes_in_group(DRAWN_MAP_GROUP):
 		Look.fit_draw_distance(map as Node3D)

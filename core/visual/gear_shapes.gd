@@ -280,6 +280,9 @@ const FINISHES := {
 	"fabric": {"tile": 0.12, "albedo": 0.2222, "rough": 0.8938, "metal": 0.0},
 	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
 	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
+	# Pack guns (`Look.GUN_FINISHES`, drawn by `gear.gdshader`).
+	"gunmetal": {"tile": 0.25, "albedo": 0.3, "rough": 0.4, "metal": 0.85},
+	"polymer": {"tile": 0.15, "albedo": 0.22, "rough": 0.75, "metal": 0.0},
 }
 ## A finish with "chips" has a `Mask.png` (white where the paint is worn
 ## through, made from its ORM by `tools/materials/make_mask.py`): there the
@@ -349,6 +352,18 @@ static func set_detail(on: bool) -> void:
 	for m: Variant in _mats.values():
 		if m is StandardMaterial3D and (m as StandardMaterial3D).has_meta("finish"):
 			dress_finish(m)
+
+
+## A finish's maps by name ("Color", "NormalGL", "ORM", and "Mask" for
+## one with chips), or empty when they are missing or nothing is drawn.
+static func finish_maps(finish: String) -> Dictionary:
+	if not drawn or not FINISHES.has(finish) or not _finish_ready(finish):
+		return {}
+	var maps := {}
+	for map: String in ["Color", "NormalGL", "ORM", "Mask"]:
+		if _finish_tex.has(finish + "/" + map):
+			maps[map] = _finish_tex[finish + "/" + map]
+	return maps
 
 
 static func _finish_ready(finish: String) -> bool:

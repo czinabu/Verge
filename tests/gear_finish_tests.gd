@@ -66,8 +66,21 @@ static func run(t: Node) -> void:
 	t.check(plate.albedo_texture == null, "a headless server loads no finish textures")
 	G.drawn = was_drawn
 	G.set_detail(was_detail)
+	run_guns(t)
 
 
 static func fabric_chips_off(g: GDScript) -> bool:
 	var fabric: StandardMaterial3D = g.mat(Color(0.4, 0.4, 0.4), 0.9, 0.0, "fabric")
 	return not fabric.detail_enabled and fabric.albedo_texture != null
+
+
+## Pack guns wear the gunmetal and polymer finishes through `gear.gdshader`.
+static func run_guns(t: Node) -> void:
+	t.check(Look.GUN_FINISHES.size() == 2 and G.FINISHES.has(Look.GUN_FINISHES[0])
+			and G.FINISHES.has(Look.GUN_FINISHES[1]), "a pack gun's frame and shell finishes are gear finishes")
+	var shader: Shader = load("res://assets/shaders/gear.gdshader")
+	var names := []
+	for u: Dictionary in shader.get_shader_uniform_list():
+		names.append(u["name"])
+	t.check(names.has("finish_on") and names.has("finish_albedo") and names.has("finish_scale"),
+			"the worn-gear shader takes a finish")
