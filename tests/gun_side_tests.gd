@@ -12,6 +12,7 @@ static func run(t: Node) -> void:
 	print("Guns held at the side flying and riding")
 	await _check_flight(t)
 	await _check_ride(t)
+	await _check_skate(t)
 
 
 static func _check_flight(t: Node) -> void:
@@ -111,6 +112,55 @@ static func _check_ride(t: Node) -> void:
 	bike.dismount()
 	await t.frames(40)
 	t.check(skin.side_hold() < 0.05, "off the vehicle it is held as on foot")
+	Look.enabled = false
+	raid.queue_free()
+	await t.frames(2)
+
+
+## The boots' skate (their cruise along the ground) holds it at the side too.
+static func _check_skate(t: Node) -> void:
+	Look.enabled = true
+	var raid := Raid.new()
+	t.add_child(raid)
+	raid.start(Worlds.get_world("ashfront"), 35, ["rifle_carbine", "frame_trooper", "boots_thruster"])
+	for bot in raid.bots:
+		bot.get_node("Brain").set_physics_process(false)
+		bot.global_position += Vector3(0, -300, 0)
+	await t.frames(20)
+	var p := raid.player
+	var skin := p.get_node_or_null("Skin")
+	if skin == null or skin.arm == null:
+		Look.enabled = false
+		raid.queue_free()
+		return
+	p.weapons_locked = false
+	if p.get_active_weapon() == null:
+		p._draw_weapon(p.weapon_for_key(1))
+	await t.frames(30)
+	# A flat deck in the air, clear of the map.
+	p.global_position += Vector3(0, 30, 0)
+	var deck := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(400, 1, 400)
+	deck.add_child(shape)
+	raid.add_child(deck)
+	deck.global_position = p.global_position - Vector3(0, 0.5, 0)
+	for tick in 120:
+		p.cmd.sprint = tick >= 5
+		p.cmd.move = Vector2(0, 1)
+		p.cmd.jump_pressed = tick == 40
+		p.cmd.jump = p.cmd.jump_pressed
+		await t.get_tree().physics_frame
+		await t.get_tree().process_frame
+	p.cmd.jump_pressed = false
+	await t.frames(3)
+	t.check(p.flight.is_skating, "the boots skate")
+	t.check(skin.side_hold() > 0.9, "skating, not shooting, the gun is held at the side (%.2f)" % skin.side_hold())
+	_check_low(t, p, skin, "skating")
+	p.cmd.secondary = true
+	await t.frames(40)
+	t.check(skin.side_hold() < 0.1, "aiming on a skate raises it (%.2f)" % skin.side_hold())
 	Look.enabled = false
 	raid.queue_free()
 	await t.frames(2)
