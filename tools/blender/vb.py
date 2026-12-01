@@ -91,9 +91,20 @@ def bone_world(arm: bpy.types.Object, bone: str) -> Matrix:
 	return arm.matrix_world @ arm.pose.bones[bone].matrix
 
 
+## Slices a weapon is measured in along its length, to find a blade's guard
+## or a haft's head.
+STATIONS = 20
+## Weapons with a guard to close the fist under.
+BLADES = ("sword", "katana", "knife")
+## From the middle of a closed fist to the edge of the index finger along the
+## grip (the fist is about 9 cm across the knuckles).
+FIST_HALF = 0.05
+
+
 def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Object:
-	"""Puts a melee model in the hand the way the game holds it: the grip
-	(`WEAPONS`' share up from the pommel) in the closed fist, the blade out of
+	"""Puts a melee model in the hand: a blade's fist closed just under its
+	guard (found from the model's shape), a haft's at `WEAPONS`' grip up from
+	the butt, the blade out of
 	the thumb side along the line from the little finger's knuckle to the
 	index finger's. Placed from the pose of the current frame and then
 	parented to the wrist, so it follows the hand from there."""
@@ -109,17 +120,36 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Objec
 	axis = spans.index(max(spans))
 	lo = min(p[axis] for p in pts)
 	hi = max(p[axis] for p in pts)
-	# The pommel is the narrower end: measure each end's girth.
-	def girth(at: float) -> float:
-		near = [p for p in pts if abs(p[axis] - at) < (hi - lo) * 0.08]
-		return max((p - Vector([p[0] if a == axis else 0 for a in range(3)])).length for p in near) if near else 0.0
 	root = bpy.data.objects.new("Held_" + weapon, None)
 	bpy.context.scene.collection.objects.link(root)
 	for o in parts:
 		if o.parent is None:
 			o.parent = root
 	scale = length / (hi - lo)
-	pommel_hi = girth(hi) < girth(lo) if weapon in ("sword", "katana", "knife") else False
+	# The model's width along its length, in `STATIONS` slices from `lo`.
+	others = [a for a in range(3) if a != axis]
+	widths = []
+	for i in range(STATIONS):
+		a0 = lo + (hi - lo) * i / STATIONS
+		a1 = lo + (hi - lo) * (i + 1) / STATIONS
+		near = [p for p in pts if a0 <= p[axis] <= a1]
+		widths.append(max(max(p[k] for p in near) - min(p[k] for p in near) for k in others) if near else 0.0)
+	widest = widths.index(max(widths))
+	if weapon in BLADES:
+		# A blade's widest slice is its guard, and the pommel is the end
+		# nearer it; the fist closes just under the guard, its index finger
+		# against it (Caleb saw the fist at the foot of the hilt).
+		pommel_hi = widest >= STATIONS / 2
+		from_pommel = list(reversed(widths)) if pommel_hi else widths
+		guard = (STATIONS - 1 - widest) if pommel_hi else widest
+		# Down to the guard's pommel side: the first slice still over half
+		# its width.
+		while guard > 0 and from_pommel[guard - 1] > from_pommel[guard] * 0.5:
+			guard -= 1
+		grip = guard * length / STATIONS - FIST_HALF
+	else:
+		# A hafted weapon's widest slice is its head, at the far end.
+		pommel_hi = widest < STATIONS / 2
 	pommel = hi if pommel_hi else lo
 	# Turn the model so its length runs along +Z from the pommel at the origin.
 	along = Vector([1.0 if a == axis else 0.0 for a in range(3)]) * (-1.0 if pommel_hi else 1.0)
