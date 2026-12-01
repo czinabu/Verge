@@ -8,6 +8,7 @@ extends WorldDef
 
 const MapScript := preload("res://worlds/meridian/map.gd")
 const SkyhookScript := preload("res://worlds/meridian/skyhook.gd")
+const DynamoScript := preload("res://worlds/meridian/dynamo.gd")
 
 
 var _feed_tracks: Array[RaceTrack] = []
@@ -20,7 +21,7 @@ func _init() -> void:
 	planet_grip = 1.0
 	id = "meridian"
 	display_name = "Meridian"
-	description = "The racing world. Time trials on Coilrun and Skyhook in stock street machines. Nobody fights, nobody loses gear."
+	description = "The racing world. Time trials on Coilrun and Skyhook in stock street machines, and on Dynamo in race cars. Nobody fights, nobody loses gear."
 	gear_at_risk = false
 	weapons_free = false
 	bot_count = 0
@@ -49,10 +50,10 @@ func new_raid() -> Raid:
 	return Race.new()
 
 
-## Coilrun and Skyhook, for the War Room's track cam.
+## Coilrun, Skyhook and Dynamo, for the War Room's track cam.
 func feed_tracks() -> Array[RaceTrack]:
 	if _feed_tracks.is_empty():
-		_feed_tracks = [MapScript.build_coilrun(), SkyhookScript.build_track()]
+		_feed_tracks = [MapScript.build_coilrun(), SkyhookScript.build_track(), DynamoScript.build_track()]
 	return _feed_tracks
 
 
@@ -63,6 +64,10 @@ func roll_loot(source: String, _rng: RandomNumberGenerator) -> Array[String]:
 			return ["bike_scrapper"] as Array[String]
 		"bay_raider":
 			return ["bike_raider"] as Array[String]
+		"bay_kestrel":
+			return ["car_kestrel"] as Array[String]
+		"bay_bastion":
+			return ["car_bastion"] as Array[String]
 	return [] as Array[String]
 
 

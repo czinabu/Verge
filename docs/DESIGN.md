@@ -3539,7 +3539,7 @@ nothing of your own and take nothing home, and nobody can hurt anybody.
   The second is Circuit (Caleb's go-ahead, with every recommendation of
   its plan): two race cars, the light open-wheel Kestrel that wins in the
   corners and the heavy Bastion grand tourer that wins on the straights,
-  on a circuit of their own about 20 m wide, lit like Coilrun at night.
+  on Dynamo, a circuit of their own 20 m wide, lit like Coilrun at night.
   The cars are Meridian's only, move the one racing rating like any race,
   and a hover-car waits until these two race well. Rovers and mechs, and
   sky courses for rigs, are classes still to come.

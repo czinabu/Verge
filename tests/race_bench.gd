@@ -1,6 +1,7 @@
 extends Node
 ## The time-trial bench (DESIGN.md section 9, "Balance"): a driver bot runs
-## three laps of every race track on each machine of the track's class, on
+## three laps of every race track on each machine of the track's class
+## (`RaceTrack.race_class`: Coilrun and Skyhook street, Dynamo circuit), on
 ## its race profile, and prints each lap. A machine whose best lap is more
 ## than `TOLERANCE` off its class's average is flagged, and the bench exits
 ## 1 so a change that breaks the class shows up. Tune the race profiles
@@ -31,8 +32,9 @@ extends Node
 ## With `-- --ai` each machine is also driven by the AI racers' driver
 ## (`RaceDriver`) at a rookie's, a middling and the best skill, and the
 ## bench is flagged if any AI laps faster than the bench's own driver, which
-## drives at the limit: an AI racer must never beat a perfect run by more
-## than a lap's own noise (`AI_NOISE`).
+## drives at the limit (drifting too, where that is faster, as the best AI
+## do): an AI racer must never beat a perfect run by more than a lap's own
+## noise (`AI_NOISE`).
 
 const WORLDS: Array[String] = ["meridian"]
 const CLASSES := {"street": ["bike_scrapper", "bike_raider"], "circuit": ["car_kestrel", "car_bastion"]}
@@ -74,9 +76,10 @@ func _ready() -> void:
 		return
 	for world_id in WORLDS:
 		var world := Worlds.get_world(world_id)
-		for track_index in _track_count(world):
+		var classes := _track_classes(world)
+		for track_index in classes.size():
 			for race_class: String in CLASSES:
-				if _only_class == "" or race_class == _only_class:
+				if race_class == classes[track_index] and (_only_class == "" or race_class == _only_class):
 					await _bench_class(world, track_index, race_class)
 	print("Race bench: %s" % ("a machine is out of its class" if _failed else "every machine is in its class"))
 	get_tree().quit(1 if _failed else 0)
@@ -90,6 +93,20 @@ static func _track_count(world: WorldDef) -> int:
 		count = (map.call("race_tracks") as Array).size()
 	map.free()
 	return count
+
+
+## The class each of `world`'s tracks is raced in (`RaceTrack.race_class`):
+## a machine is benched only on its own class's tracks.
+static func _track_classes(world: WorldDef) -> Array[String]:
+	var map: Node3D = world.create_map()
+	var out: Array[String] = []
+	if map.has_method("race_tracks"):
+		for rt: RaceTrack in map.call("race_tracks"):
+			out.append(rt.race_class)
+	else:
+		out.append("street")
+	map.free()
+	return out
 
 
 ## How far each stat in `SWEEP` moves each machine's best lap, on every
@@ -128,9 +145,20 @@ func _bench_class(world: WorldDef, track_index: int, race_class: String) -> void
 		if not result.finished:
 			_failed = true
 		if _ai:
+			# The limit the AI is held to: the faster of the run above and,
+			# for a machine the best AI drift in (`RaceDriver.DRIFTS_FROM`),
+			# a run that drifts too (a car's handbrake pays on Dynamo).
+			var limit := float(result.best)
+			if not _drift:
+				_drift = true
+				var drifted := await drive(self, world, machine, track_index)
+				_drift = false
+				if drifted.best > 0.0 and (limit <= 0.0 or drifted.best < limit):
+					limit = drifted.best
+					print("  drifting, the limit is %s" % Race.format_time(limit))
 			for skill in AI_SKILLS:
 				var driven := await drive(self, world, machine, track_index, RaceDriver.make(skill, 7))
-				var faster: bool = driven.best > 0.0 and result.best > 0.0 and driven.best < float(result.best) * (1.0 - AI_NOISE)
+				var faster: bool = driven.best > 0.0 and limit > 0.0 and driven.best < limit * (1.0 - AI_NOISE)
 				print("  AI skill %.1f    laps %s  best %s%s" % [skill,
 						", ".join(driven.laps.map(func(l: Array) -> String:
 							return Race.format_time(l[0]) + ("" if l[1] else " (off)"))),
@@ -179,8 +207,8 @@ static func drive(host: Node, world: WorldDef, machine: String, track_index := 0
 			bike = v
 			break
 	if bike == null:
-		# A class with no bays on this track (the cars, till their own
-		# circuit is built): its machine takes the place of a bay's.
+		# A machine with no bay on this track (the sweep's, or one tried
+		# out on another class's track): it takes the place of a bay's.
 		for v: Node3D in race.vehicles:
 			if v.get("rider") == null and race.track_near(v.global_position) == track:
 				var at := v.global_position
