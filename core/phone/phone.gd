@@ -3145,6 +3145,12 @@ func _draw_setting_rows(tab: String) -> void:
 			"choice":
 				_body.add_child(_label(row["label"], 14, UiTheme.INK))
 				var pick := OptionButton.new()
+				# Sized by the glass, not by its longest choice: text is
+				# measured a little wider on Windows, and a long choice
+				# ("Best (MSAA 4x + SMAA)") pushed the page past the edge.
+				pick.fit_to_longest_item = false
+				pick.clip_text = true
+				pick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				for choice: Array in row["choices"]:
 					pick.add_item(choice[0])
 				pick.select(int(value))
