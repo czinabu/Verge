@@ -472,6 +472,8 @@ var dive_least_drop := 0.45
 var dive_entry_speed := 14.0
 var dive_turn_rate := 1.6
 var dive_pull_after := 0.3
+## A jetpack's hard burn reaches this far down under the nozzles (m).
+var burn_reach := 4.0
 ## Which special is under way ("lunge", "dive"), for views too.
 var special_kind := ""
 var _dive_top := 0.0
@@ -1435,14 +1437,18 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 		special_left = 0.0
 		return Vector3.ZERO
 	if cmd.rig_special_pressed and special_windup_left <= 0.0 and special_left <= 0.0 \
-			and (flight.special == "lunge" or (flight.special == "dive" and not on_floor)) and flight.try_special():
+			and (flight.special in ["lunge", "burn"] or (flight.special == "dive" and not on_floor)) \
+			and flight.try_special():
 		special_kind = flight.special
 		special_windup_left = flight.special_windup
 		_special_hit.clear()
 		if special_kind == "dive":
 			return Vector3.ZERO
-		# Fixed now, as the crouch shows it: where the keys point, or the aim.
+		# Fixed now, as the crouch shows it: where the keys point, or the aim
+		# (a hard burn with no key held goes straight up).
 		var aim := get_aim_dir()
+		if special_kind == "burn" and wish.length() <= 0.1:
+			aim = Vector3.UP
 		var dir := wish.normalized() if wish.length() > 0.1 else aim
 		if on_floor and dir.y < 0.0:
 			dir.y = 0.0
@@ -1463,6 +1469,9 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 			# Folded: off down the line of the aim, from the speed in hand.
 			_special_vel = _dive_line(get_aim_dir()) * maxf(velocity.length(), dive_entry_speed)
 			_dive_top = global_position.y
+		elif special_kind == "burn":
+			if Combat.authoritative:
+				_burn_blast()
 		else:
 			evade_left = maxf(evade_left, flight.special_time * evade_share)
 			graze_left = maxf(graze_left, flight.special_time)
@@ -1475,13 +1484,41 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 	if special_kind == "dive":
 		_dive_step(delta)
 		return Vector3.ZERO
-	if Combat.authoritative:
+	if Combat.authoritative and special_kind == "lunge":
 		_special_contact()
 	if special_left <= 0.0 and _special_vel.y > 0.0:
 		# Spent: no zoom on upward, the rest is the rig's own flight.
 		velocity.y = minf(_special_vel.y, special_carry_rise)
 	_special_applied = Vector3(_special_vel.x, 0.0, _special_vel.z)
 	return _special_applied
+
+
+## A jetpack's hard burn lights: whoever is right under the nozzles
+## (`FlightRig.special_radius` across, `burn_reach` down) is knocked back
+## out from under it and staggered through `Combat.deal`, for no damage. A
+## dodge lets it pass. The authority's call.
+func _burn_blast() -> void:
+	if not is_inside_tree():
+		return
+	var seen := Combat.positions_seen_by(self)
+	for node: Variant in get_tree().get_nodes_in_group("actors"):
+		if not is_instance_valid(node):
+			continue
+		var other := node as Actor
+		if other == null or other == self or other.is_dead or other.evade_left > 0.0:
+			continue
+		var at: Vector3 = seen.get(other, other.global_position)
+		var below := global_position.y - at.y
+		var flat := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+		if below < -0.5 or below > burn_reach or flat.length() > flight.special_radius:
+			continue
+		if not Combat.deal(other, DamageInfo.make(0.0, self, "slam", at)) or other.is_dead:
+			continue
+		var away := flat.normalized() if flat.length() > 0.2 else Vector3(_special_vel.x, 0.0, _special_vel.z).normalized() * -1.0
+		if away.length() < 0.1:
+			away = -global_basis.z
+		other.shove(away * flight.special_shove, 0.4)
+		other.stagger(flight.special_stagger)
 
 
 ## The wings' power dive: the line of the aim, but always well down.

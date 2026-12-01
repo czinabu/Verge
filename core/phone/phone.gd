@@ -141,7 +141,7 @@ const CONTROLS := [
 		["Dash the way you steer, on heat (in the air)", "{sprint} + {move_forward} {move_left} {move_back} {move_right}"],
 		["Dash forward (in the air)", "Tap {sprint}"],
 		["Hover (in the air; every rig)", "Hold {alt_fire}"],
-		["The rig's special: the boots' lunge, the wings' power dive", "{rig_special}"],
+		["The rig's special: the jetpack's hard burn, the boots' lunge, the wings' power dive", "{rig_special}"],
 	]],
 	["FLYING: JETPACK", [
 		["Climb (in the air)", "Hold {jump}"],

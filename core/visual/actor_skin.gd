@@ -5741,7 +5741,8 @@ func _update_rig(delta: float) -> void:
 	# Wings hover on flaps, not on their launch nozzles.
 	var flapping := actor.flight.flap_hover and actor.flight.is_hovering and not actor.is_dead
 	var burning := not actor.is_dead and ((actor.flight.is_thrusting and not flapping) or actor.flight.is_skimming
-			or actor.flight.is_skating or _burst_left > 0.0)
+			or actor.flight.is_skating or _burst_left > 0.0
+			or (actor.special_kind == "burn" and actor.special_left > 0.0))
 	var jets := actor.flight.is_jetpack()
 	for i in _flames.size():
 		var flame := _flames[i]
@@ -7077,6 +7078,10 @@ func _on_special() -> void:
 	elif actor.flight.special == "dive":
 		# The wings fold with a shriek: the dive's tell, heard far.
 		_rig_sound("shell_whistle", -2.0, 45.0)
+	elif actor.flight.special == "burn":
+		# The hard burn's roar and flare give it away.
+		_rig_sound("plasma_burst", 0.0, 60.0)
+		_jet_kick_left = jet_kick_time * 2.0
 
 
 ## A power dive struck the ground.

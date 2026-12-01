@@ -831,7 +831,10 @@ const JETPACK_MK1 := {
 	"heat_per_sec": 12.5, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
 	"boost_heat_mult": 0.18, "cool_per_sec": 25.0, "coast_cool": 25.0, "ceiling": 40.0,
 	"flight_aim": 0.1, "fall_damage_mult": 0.5, "scan_range": 120.0, "indoor_mult": 0.5,
-	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0, "tier": 1, "weight": 6.0,
+	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0,
+	"special": "burn", "special_cooldown": 20.0, "special_windup": 0.1, "special_distance": 12.0,
+	"special_time": 0.6, "special_heat": 30.0, "special_radius": 2.5, "special_shove": 10.0, "special_stagger": 0.6,
+	"tier": 1, "weight": 6.0,
 }
 
 ## Thruster boots: the suit flier (DESIGN.md "Hero flight", Caleb's call):
@@ -893,7 +896,7 @@ const WINGS_MK1 := {
 ## tier cruises at 22 m/s, so over a long run a bike stays faster, and only
 ## a Mk3's boost keeps pace with one for a moment.
 const RIG_STRENGTH := {
-	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel"],
+	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown"],
 	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push", "-special_cooldown"],
 	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb", "-special_cooldown"],
 }

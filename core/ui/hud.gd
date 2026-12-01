@@ -1267,7 +1267,8 @@ static func rig_text(p: Actor) -> String:
 	if rig.can_hover() and rig.is_hovering:
 		var state := "coasting" if rig.is_coasting else ("boost" if rig.is_boosting else "jets lit")
 		var lockable := rig.is_thrusting or rig.heat >= rig.max_heat * 0.3
-		return "%s  %s%s" % [rig.display_name, state, "   LOCKABLE" if lockable else ""]
+		return "%s  %s%s%s" % [rig.display_name, state, "   LOCKABLE" if lockable else "",
+				("   " + special_cue(rig)).rstrip(" ") if rig.special != "" else ""]
 	return ""
 
 

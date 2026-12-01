@@ -6,6 +6,8 @@ extends RefCounted
 ## dodge it or parry it. The wings' power dive: in the air only, folded
 ## after a shriek, down the aim's line to 34 m/s; striking the ground knocks
 ## down whoever is close, for no damage, and Space pulls out into a swoop.
+## The jetpack's hard burn: about 12 m up (or the way the keys point) in
+## 0.6 s, knocking back whoever is right under it.
 ## Run from the main test runner. Nothing here starts a server.
 
 const RigStyle := preload("res://tests/rig_style_tests.gd")
@@ -20,6 +22,7 @@ static func run(t: Node) -> void:
 	await _test_lunge_dodged(t)
 	await _test_dive_lands(t)
 	await _test_dive_pulls_out(t)
+	await _test_burn(t)
 
 
 static func _rig(id: String) -> FlightRig:
@@ -52,9 +55,12 @@ static func _test_stats(t: Node) -> void:
 	t.check(wings3.special_cooldown < wings.special_cooldown, "a higher tier dives sooner")
 	wings.free()
 	wings3.free()
-	var none := _rig("jetpack_mk1")
-	t.check(not none.special_ready() and not none.try_special(), "a rig whose special is not built yet has none")
-	none.free()
+	var jet := _rig("jetpack_mk1")
+	t.check(jet.special == "burn" and is_equal_approx(jet.special_cooldown, 20.0) and jet.special_heat >= 25.0,
+			"the jetpack's special is the hard burn, every 20 s, on a big slice of heat")
+	jet.heat = jet.max_heat - 10.0
+	t.check(not jet.try_special(), "with too little heat left it will not light")
+	jet.free()
 
 
 ## The key travels as a one-shot press of its own.
@@ -217,4 +223,47 @@ static func _test_dive_pulls_out(t: Node) -> void:
 			"Space pulls out into a glide, keeping the dive's speed (%.1f m/s)" % speed)
 	p.cmd.jump = false
 	p.cmd.aim_dir = Vector3.ZERO
+	arena.queue_free()
+
+
+## Straight up with no key held, about 12 m in 0.6 s; whoever stands right
+## under is knocked out from under it, for no damage, and one off to the
+## side is not.
+static func _test_burn(t: Node) -> void:
+	var arena := RigStyle._arena(t, Vector3(-5300, 0, 14000))
+	var p := RigStyle._actor(arena, ["jetpack_mk1"])
+	await t.frames(10)
+	# Up into a hover over a foe.
+	p.cmd.jump_pressed = true
+	p.cmd.jump = true
+	p.cmd.secondary = true
+	await t.frames(1)
+	p.cmd.jump_pressed = false
+	await t.frames(12)
+	p.cmd.jump = false
+	await t.frames(30)
+	var foe := RigStyle._actor(arena, [])
+	foe.position = Vector3(p.position.x + 0.5, 0.05, p.position.z)
+	var aside := RigStyle._actor(arena, [])
+	aside.position = Vector3(p.position.x + 8.0, 0.05, p.position.z)
+	await t.frames(5)
+	var from := p.global_position
+	var heat := p.flight.heat
+	await _press(p)
+	var ticks := 0
+	while ticks < 120 and (p.special_windup_left > 0.0 or p.special_left > 0.0):
+		await p.get_tree().physics_frame
+		ticks += 1
+	var rose := p.global_position.y - from.y
+	t.check(rose > 10.0 and rose < 14.5 and absf(p.global_position.x - from.x) < 1.0,
+			"with no key held the hard burn goes straight up about 12 m (%.1f m in %.2f s)"
+			% [rose, ticks / float(Engine.physics_ticks_per_second)])
+	t.check(p.flight.heat > heat + 20.0, "it spends a big slice of heat (%.0f to %.0f)" % [heat, p.flight.heat])
+	t.check(foe.stagger_left > 0.0 or foe.global_position.distance_to(Vector3(from.x, foe.global_position.y, from.z)) > 1.5,
+			"whoever is right under it is knocked out from under it")
+	t.check(is_equal_approx(foe.health.health, foe.health.max_health), "for no damage")
+	t.check(aside.stagger_left <= 0.0, "one off to the side is not")
+	await t.frames(20)
+	t.check(p.velocity.y < 6.0, "and it lets the climb go after (%.1f m/s)" % p.velocity.y)
+	p.cmd = ActorCommand.new()
 	arena.queue_free()

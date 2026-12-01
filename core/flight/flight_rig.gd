@@ -323,6 +323,12 @@ var gust_mult := 0.6
 ##             ground knocks down everyone within `special_radius` m for
 ##             `special_stagger` s, for no damage; Space held pulls out
 ##             into a glide that swoops up on the speed (`Actor._dive_step`).
+##   "burn"  - jetpack's hard burn: after a flare of `special_windup` s, a
+##             rocket burst `special_distance` m in `special_time` s, the
+##             way the move keys point or straight up with none (no higher
+##             than the ceiling). Whoever is right under you as it lights
+##             (`special_radius` across) is knocked back and staggered, for
+##             no damage (`Actor._burn_blast`). It takes `special_heat`.
 ## Each waits `special_cooldown` s before the next and costs `special_heat`.
 var special := ""
 var special_cooldown := 12.0
@@ -551,6 +557,8 @@ func special_name() -> String:
 			return "Afterburner lunge"
 		"dive":
 			return "Power dive"
+		"burn":
+			return "Hard burn"
 	return ""
 
 
@@ -669,7 +677,8 @@ func takeoff_hint() -> String:
 	if is_boots():
 		return "%s: Space in the air kicks, hold Space to climb, right mouse hovers, hold Shift to cruise (a skate near the ground), Ctrl lunges" % display_name
 	if thrust_accel > 0.0:
-		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts" % display_name
+		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts%s" \
+				% [display_name, ", Ctrl hard burns" if special == "burn" else ""]
 	return "%s: Space in the air kicks, hold Shift near the ground to skate, C sinks, S brakes" % display_name
 
 
@@ -696,6 +705,9 @@ func controls_hint() -> String:
 				else ("hold Shift near the ground to skate" if skate_speed > 0.0 else "hold Shift in a glide to soar level"))
 	if special == "lunge":
 		parts.append("Ctrl lunges the way you move or look (a shove, then %d s to wait)" % roundi(special_cooldown))
+	elif special == "burn":
+		parts.append("Ctrl is a hard burn, up or the way you move (knocks back whoever is under you; %d heat, then %d s to wait)"
+				% [roundi(special_heat), roundi(special_cooldown)])
 	elif special == "dive":
 		parts.append("Ctrl in the air folds the wings into a power dive where you look (Space pulls out; landing knocks down those near, then %d s to wait)"
 				% roundi(special_cooldown))

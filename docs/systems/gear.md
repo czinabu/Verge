@@ -100,8 +100,14 @@ date in the same PR.
   everyone within `special_radius` through `Combat.deal` as a "slam" of
   no damage, the diver landing as softly as out of a glide; Space held
   once under way pulls out into a glide on the speed, which swoops back up
-  no higher than the dive began. A special moves first and never kills;
-  the jetpack's is still to come. The wings hover too
+  no higher than the dive began. The jetpack's is the hard burn: after a
+  `special_windup` flare (the roar and flare are the tell) a rocket burst
+  of `special_distance` in `special_time` the way the keys point, or
+  straight up with none (`climb_room` keeps it under the ceiling), on
+  `special_heat`; as it lights, whoever is right under the nozzles
+  (`special_radius` across, `Actor.burn_reach` down) is knocked out from
+  under it and staggered through `Combat.deal`, for no damage
+  (`Actor._burn_blast`). A special moves first and never kills. The wings hover too
   (`FlightRig.flap_hover`): aim held in the air flaps a hover on the
   glide's stamina (`heat_per_sec`, about 6.5 s), Space climbing in it and
   never from a fall (that is the glide), at `hover_aim` spread with any
