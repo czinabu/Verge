@@ -1845,6 +1845,10 @@ func _update_scope(gun: Gun) -> void:
 	var lens: MeshInstance3D = null
 	if gun != null and gun.scope_lens and gun.visual != null:
 		lens = gun.visual.find_child("Lens", true, false) as MeshInstance3D
+	elif gun != null and gun.visual != null:
+		# A closed scope built into the gun's model (`Look._builtin_scope`)
+		# is looked through with no zoom of its own.
+		lens = gun.visual.get_node_or_null("Lens") as MeshInstance3D
 	if lens != _scope_lens:
 		if _scope_lens != null and is_instance_valid(_scope_lens):
 			_scope_lens.material_override = null
@@ -1874,7 +1878,8 @@ func _update_scope(gun: Gun) -> void:
 	var ahead := -eye.basis.z.normalized()
 	var reach := maxf((glass.origin - eye.origin).dot(ahead), scope_min_reach)
 	var half := (lens.mesh as QuadMesh).size.y * 0.5 * glass.basis.get_scale().y
-	var zoom := maxf(gun.aim_zoom(), 1.0)
+	# Without a lens scope the view itself carries any zoom (`aim_fov`).
+	var zoom := maxf(gun.aim_zoom(), 1.0) if gun.scope_lens else 1.0
 	# The picture looks where the eye aims, turned with the glass it is drawn
 	# on, so a canted scope never shows the world tipped inside its lens.
 	var up := glass.basis.y - ahead * glass.basis.y.dot(ahead)
@@ -1904,9 +1909,10 @@ func _zoom_scale() -> float:
 	if camera == null:
 		return 1.0
 	var scale := tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(wanted_base_fov()) * 0.5)
-	if scoped():
+	var held: Weapon = actor.get_active_weapon() if actor else null
+	if scoped() and held is Gun and (held as Gun).scope_lens:
 		# Aim through the lens as steadily as the view it magnifies.
-		scale /= maxf(actor.get_active_weapon().aim_zoom(), 1.0) if actor and actor.get_active_weapon() else 1.0
+		scale /= maxf(held.aim_zoom(), 1.0)
 	return clampf(scale, 0.05, 1.0)
 
 

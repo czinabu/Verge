@@ -47,19 +47,29 @@ date in the same PR.
   is private; see its `README.md` and `tools/hero_models`). `Look.weapon_model` gives them
   no house finish, glowing kit, emitter ring or weathering, which would
   strip their maps. The DMR's model has its own scope and the Carbine its
-  own sight, so a fitted optic stands over them. Their outlines fool the
+  own sight (`GUN_MOUNTS` "scope": the eyepiece's middle and glass radius
+  in the file's own space, and whether the scope is closed), so a fitted
+  optic never stands over them: `Look._builtin_scope` takes the
+  attachment's model off (the node stays, so it is still fitted, with its
+  stats and slot) and puts its "Sight" a relief behind the gun's own
+  eyepiece, on its axis. A lens scope (4x, 8x) gets a "Lens" on that
+  eyepiece for its picture; so does the DMR's closed scope with nothing
+  or a reflex fitted, drawn with no zoom of its own (the view carries a
+  reflex's zoom, `PlayerController._update_scope`); the Carbine's sight is
+  clear, so with nothing or a reflex fitted you look through it at its
+  lit dot. Their outlines fool the
   grip search (`Look._measure_hold`: thumbhole stocks, holes in a muzzle
   brake), so each names its hold in `GUN_MOUNTS` ("hold") and its eye
   point ("sight"): the Carbine is aimed through its own sight window (its
   "bore": the inner parts there cut out once per mesh and the glass made
-  clear by `Look._clear_sight`, with a lit dot), the DMR over its scope
-  with plain iron sights on a riser down to it (a scope picture on its
-  glass would change its zoom and sway, which is gameplay). Held by a real
+  clear by `Look._clear_sight`, with a lit dot), the DMR through its own
+  scope at no zoom (zoom and sway stay the fitted optic's, which is
+  gameplay; the picture is view only). Held by a real
   grip they sit further forward of the hand than a pack gun, so their low
   carry is lifted back into the first-person view ("carry", added in
   `ActionPose.carry_point`). Without the files each falls back to its pack
-  model. Check by eye with `--hero_models-only` and
-  `--arsenal-only`.
+  model. Check by eye with `--hero_models-only`, `--builtin_optics-only`
+  and `--arsenal-only`.
 - Attachments are items tagged "attachment" plus their slot tag ("optic",
   "muzzle", "grip", "magazine"), each an optional loadout slot
   (`Loadout.ATTACHMENT_SLOTS`). They fit every primary and never a sidearm
