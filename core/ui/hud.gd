@@ -1258,7 +1258,7 @@ static func rig_text(p: Actor) -> String:
 		return "Air %d m/s%s%s" % [roundi(air), "  STALL" if air < stall - 0.5 else "", pulse]
 	if rig.is_boots() and rig.max_charges > 0:
 		var state := "boost" if rig.is_boosting else ("skate" if rig.is_skating else ("jets lit" if rig.is_hovering else ""))
-		return ("dashes %d/%d   %s" % [rig.charges, rig.max_charges, state]).strip_edges()
+		return ("dashes %d/%d   %s%s" % [rig.charges, rig.max_charges, special_cue(rig), state]).strip_edges()
 	if rig.can_skim() and (rig.is_skimming or p.airborne_time > 0.3):
 		var dashes := floori((rig.max_heat * (1.0 + FlightRig.BURST_SLACK) - rig.heat) / maxf(rig.air_dash_heat, 1.0))
 		var band: String = ["low, cooling", "warm", "BURNING"][rig.skim_band()] if rig.is_skimming else "falling"
@@ -1268,6 +1268,17 @@ static func rig_text(p: Actor) -> String:
 		var lockable := rig.is_thrusting or rig.heat >= rig.max_heat * 0.3
 		return "%s  %s%s" % [rig.display_name, state, "   LOCKABLE" if lockable else ""]
 	return ""
+
+
+## The rig special's state, for the cue: "lunge ready" or the seconds left
+## of its cooldown, with spaces after it ("" for a rig with no special).
+static func special_cue(rig: FlightRig) -> String:
+	if rig.special == "":
+		return ""
+	var word := rig.special_name().get_slice(" ", rig.special_name().get_slice_count(" ") - 1).to_lower()
+	if rig.special_wait > 0.0:
+		return "%s %ds   " % [word, ceili(rig.special_wait)]
+	return "%s ready   " % word
 
 
 ## The vitals: health, armor and stamina from 0 to 1, flight heat (-1 with

@@ -48,7 +48,7 @@ static func _test_boost_swoop(t: Node) -> void:
 	var arena := RigStyle._arena(t, Vector3(-1700, 0, 14000))
 	var p := RigStyle._actor(arena, ["wings_glide"])
 	await t.frames(5)
-	p.global_position.y = 36.0
+	p.global_position.y = 26.0
 	p.velocity = Vector3(0, -1, -22)
 	p.cmd.jump = true
 	await t.frames(40)

@@ -263,6 +263,7 @@ const KEY_GROUPS := [
 		["weapon_ability", "Weapon ability"],
 	]],
 	["GEAR", [
+		["rig_special", "Flight rig special"],
 		["visor", "Visor"],
 		["helmet", "Helmet"],
 		["lamp", "Helmet lamp"],

@@ -78,10 +78,33 @@ date in the same PR.
   damage, steady aim and a graze window on every dash
   (`Actor.graze_left`, checked in `Actor.modify_incoming`); the boots and
   the jetpack are told apart for looks and sound by
-  `FlightRig.is_boots` and `is_jetpack`, never by whether they hover; the wings are distance and speed: a launch, a fast glide on glide
+  `FlightRig.is_boots` and `is_jetpack`, never by whether they hover.
+  Each rig's special (`FlightRig.special`, its numbers `special_*`) fires
+  on its own key, `rig_special` (Left Ctrl, or the mouse's forward thumb
+  button), sent as `ActorCommand.rig_special_pressed`, and waits
+  `special_cooldown`, the stat a higher tier shortens (never a harder
+  hit). The boots' is the afterburner lunge (`Actor._rig_special`): a
+  crouch of `special_windup` everyone sees (`special_windup_left`, which
+  drives `Actor.crouch`; the skin tucks and the boots spool), then
+  `special_distance` in `special_time` the way the keys point or the aim,
+  through a dodge window (`evade_left`, `graze_left`). The first body it
+  meets is hit on the authority (`_special_contact`, lag compensated)
+  through `Combat.deal` as a "melee" hit of no damage, so a dodge lets it
+  pass, a guard stops it and a parry staggers the lunger; otherwise they
+  are shoved on and staggered, and the lunge stops on them, back at the
+  speed it set off with. A special moves first and never kills; the
+  wings' and the jetpack's are still to come. The wings hover too
+  (`FlightRig.flap_hover`): aim held in the air flaps a hover on the
+  glide's stamina (`heat_per_sec`, about 6.5 s), Space climbing in it and
+  never from a fall (that is the glide), at `hover_aim` spread with any
+  gun (sidearm only is the glide's rule); under a roof, where they cannot
+  glide, the hover keeps `indoor_hover` of its climb and drift
+  (`FlightRig.hover_factor`), so the wings open in the base. The skin
+  spreads them and beats them (`ActorSkin.flap_rate`), with no flame. The
+  wings are distance and speed: a launch, a fast glide on glide
   stamina (`glide_heat`, refilled on the ground only), a level soar on it
-  and two boosts a flight, but no hover and only a slow climb in a soar, poor aim, sidearm only, and
-  no use indoors. A rig's `scan_range` is how far scans and thermal pick
+  and two boosts a flight, with only a slow climb in a soar, and in a glide
+  poor aim, sidearm only and no use indoors. A rig's `scan_range` is how far scans and thermal pick
   its wearer up (`Visor.reach_to`), `indoor_mult` how well it flies with a
   roof overhead (`FlightRig.indoors`, probed by `Actor._measure_indoors`),
   `flight_aim` its air spread in its own flight (`Actor.air_aim`) and

@@ -246,7 +246,7 @@ static func _test_scan_reach(t: Node) -> void:
 	bare.free()
 
 
-## Under a roof: wings cannot open, a jetpack climbs and flies at half
+## Under a roof: wings cannot glide, a jetpack climbs and flies at half
 ## speed, boots work as in the open.
 static func _test_roofs(t: Node) -> void:
 	var arena := _arena(t, Vector3(0, 0, 11400))
@@ -279,8 +279,8 @@ static func _test_roofs(t: Node) -> void:
 	await t.frames(1)
 	wings.cmd.jump_pressed = false
 	boots.cmd.jump_pressed = false
-	t.check(wings.flight.indoors and not wings.flight.launched and not wings.flight.can_glide(),
-			"under a roof the wings cannot launch or open")
+	t.check(wings.flight.indoors and not wings.flight.can_glide(),
+			"under a roof the wings cannot open to glide (they hover there on flaps, `wing_hover_tests`)")
 	t.check(boots.flight.charges == boots.flight.max_charges - 1 and not boots.flight.indoors,
 			"boots kick under a roof as in the open")
 	await t.frames(30)
@@ -328,7 +328,7 @@ static func _test_fall_damage(t: Node) -> void:
 
 
 ## Every rig crosses the map flown its own way, all at once: the wings off
-## a perch (they cannot climb), the jetpack cruising and coasting to cool,
+## a perch (gliding, never hovering), the jetpack cruising and coasting to cool,
 ## the boots running. Each lands near the design's time, and the order is
 ## wings, then jetpack, then boots.
 static func _test_cross(t: Node) -> void:
@@ -398,7 +398,7 @@ static func _cross_one(t: Node, p: Actor, id: String, results: Dictionary) -> vo
 		if start - p.global_position.z >= CROSS_DISTANCE:
 			results[id] = float(i) / tps
 			break
-		if f.can_hover():
+		if f.can_hover() and not f.flap_hover:
 			# Off the ground, up a few meters, then the cruise on Shift.
 			var height := p.global_position.y - p.ground_level()
 			p.cmd.sprint_pressed = false

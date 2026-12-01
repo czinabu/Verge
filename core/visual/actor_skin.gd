@@ -91,6 +91,11 @@ var back_drop := -0.02
 var boot_offset := Vector3(0, 0.0, 0.0)
 ## How fast wings spread and fold, in full swings per second.
 var wing_speed := 3.5
+## Wings hovering: beats a second of the hard back-flaps that hold it
+## (more on a climb), and how far into the flapping the wings are.
+var flap_rate := 2.2
+var _flap_w := 0.0
+var _flap_phase := 0.0
 ## How long nozzles burn after an air jump, in seconds.
 var burst_burn := 0.3
 ## Gliding, the body lies out flat, head first: how far it tips forward
@@ -879,6 +884,7 @@ func _ready() -> void:
 	actor.health.damaged.connect(_on_damaged)
 	actor.hit_confirmed.connect(_on_hit_confirmed)
 	actor.flight.burst_fired.connect(_on_burst)
+	actor.flight.special_fired.connect(_on_special)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
 
@@ -5731,7 +5737,9 @@ func _update_rig(delta: float) -> void:
 	if _rig_holders.is_empty():
 		return
 	_burst_left = maxf(0.0, _burst_left - delta)
-	var burning := not actor.is_dead and (actor.flight.is_thrusting or actor.flight.is_skimming
+	# Wings hover on flaps, not on their launch nozzles.
+	var flapping := actor.flight.flap_hover and actor.flight.is_hovering and not actor.is_dead
+	var burning := not actor.is_dead and ((actor.flight.is_thrusting and not flapping) or actor.flight.is_skimming
 			or actor.flight.is_skating or _burst_left > 0.0)
 	var jets := actor.flight.is_jetpack()
 	for i in _flames.size():
@@ -5747,16 +5755,25 @@ func _update_rig(delta: float) -> void:
 		_stride = wrapf(_stride + TAU * skate_stride * clampf(going, 0.3, 1.2) * delta, 0.0, TAU)
 	if _rig_back and _rig_back.has_node("WingL"):
 		var gliding := actor.flight.is_gliding and not actor.is_dead
-		var want := 1.0 if gliding else 0.0
+		var want := 1.0 if gliding or flapping else 0.0
 		var was := _spread
 		_spread = move_toward(_spread, want, wing_speed * delta)
 		_update_wing_air(gliding, delta)
+		# A hover is held by hard back-flaps: the wings beat, flared, faster
+		# on a climb.
+		_flap_w = move_toward(_flap_w, 1.0 if flapping else 0.0, wing_speed * delta)
+		if flapping:
+			var beat := flap_rate * (1.4 if actor.cmd.jump else 1.0)
+			_flap_phase = wrapf(_flap_phase + TAU * beat * delta, 0.0, TAU)
 		if _spread != was or _spread > 0.0:
 			# Flaring for a landing, the wings tip up to brake.
 			var trim := lerpf(actor.glide_trim(), -1.0, smoothstep(0.0, 1.0, _flare))
 			var flutter := _wing_stall * stall_shudder * sin(Time.get_ticks_msec() * 0.06)
-			RigModel.set_wing_spread(_rig_back, _spread, clampf(-_bank / max_bank, -1.0, 1.0), trim,
-					smoothstep(0.0, 1.0, _wing_fast), _wing_load, flutter)
+			var stroke := sin(_flap_phase)
+			trim = lerpf(trim, -0.7 + 0.5 * stroke, _flap_w)
+			var load := lerpf(_wing_load, 0.5 + 0.5 * stroke, _flap_w)
+			RigModel.set_wing_spread(_rig_back, _spread, clampf(-_bank / max_bank, -1.0, 1.0) * (1.0 - _flap_w), trim,
+					smoothstep(0.0, 1.0, _wing_fast) * (1.0 - _flap_w), load, flutter)
 
 
 ## The rig's voice, heard by everyone near as far as it carries (its
@@ -5765,9 +5782,10 @@ func _update_rig(delta: float) -> void:
 ## a kick or a dash. View only: a server has no voice.
 func _update_rig_voice(burning: bool) -> void:
 	var f := actor.flight
-	var dashing := f.is_boots() and actor.air_dash_left > 0.0
+	var dashing := f.is_boots() and (actor.air_dash_left > 0.0 or actor.special_left > 0.0)
 	if dashing and not _was_dashing and not actor.is_dead:
-		_boot_pop(-4.0)
+		# A lunge's afterburner is the louder pop.
+		_boot_pop(0.0 if actor.special_left > 0.0 else -4.0)
 	_was_dashing = dashing
 	if _rig_voice == null:
 		return
@@ -6897,10 +6915,13 @@ func _update_boot_thrust(delta: float) -> void:
 	var boots := actor.flight.enabled and actor.flight.is_boots()
 	if actor.flight.enabled and actor.flight.is_jetpack():
 		_update_jet_thrust(delta)
-	_tuck = move_toward(_tuck, 1.0 if boots and actor.air_dash_left > 0.0 else 0.0, air_blend * 1.5 * delta)
-	var burning := boots and not actor.is_dead and actor.vehicle == null and is_airborne() \
+	# A dash, and a lunge from its crouch on, pull the knees up.
+	var tucked := actor.air_dash_left > 0.0 or actor.special_windup_left > 0.0 or actor.special_left > 0.0
+	_tuck = move_toward(_tuck, 1.0 if boots and tucked else 0.0, air_blend * 1.5 * delta)
+	var burning := boots and not actor.is_dead and actor.vehicle == null \
+			and (is_airborne() or actor.special_left > 0.0) \
 			and (actor.flight.is_skimming or actor.flight.is_skating or actor.flight.is_thrusting or actor.flight.is_hovering
-				or actor.air_dash_left > 0.0 or _burst_left > 0.0)
+				or actor.air_dash_left > 0.0 or actor.special_left > 0.0 or _burst_left > 0.0)
 	_boot_w = move_toward(_boot_w, 1.0 if burning else 0.0, air_blend * delta)
 	if not boots:
 		_boot_hero = 0.0
@@ -7039,6 +7060,13 @@ func _aim_flame(flame: Node3D) -> void:
 	var stretch := clampf(_thrust_g, boot_flame_min, boot_flame_max)
 	var swivel := Basis(Quaternion(Vector3.DOWN, dir.normalized())) if angle > 0.001 else Basis.IDENTITY
 	flame.basis = swivel * Basis.from_scale(Vector3(sqrt(stretch), stretch, sqrt(stretch)))
+
+
+## The rig's special set off: its tell, a soft spool of the boots before
+## the lunge springs, heard by whoever is near (the crouch is the other).
+func _on_special() -> void:
+	if actor.flight.is_boots() and not actor.is_dead:
+		_boot_pop(-10.0)
 
 
 func _on_burst() -> void:
