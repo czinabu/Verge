@@ -129,7 +129,10 @@ date in the same PR.
   while `DevMode.active()`) hands `Main` a typed line, and
   `core/dev/dev_console.gd` runs it on a solo `Raid` (teleport, bots, war
   heat, storms, events, shells, timers, heal, items, vehicles; `help`
-  lists them). It refuses online, where the server decides, and changes the
+  lists them). `range` is the one command that runs from home: it takes a
+  solo player from their own base to the Test Range
+  (`Main.open_test_range`, docs/systems/test-range.md), the only way into
+  that dev-only world in the game. It refuses online, where the server decides, and changes the
   world only through what the `Raid` itself calls (its spawns, events and
   weather). A new command is a `COMMANDS` row and its function there. Check
   by eye with `visual_check.tscn -- <dir> --console-only`.
