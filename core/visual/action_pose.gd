@@ -45,7 +45,7 @@ var ready_holds := {
 ## Where the empty hand is held as a guard beside a one-handed weapon
 ## (`ready_holds`): up in front of the chest, left of the middle, the elbow
 ## bent and down, in the actor's frame.
-var off_guard := Vector3(-0.14, 1.32, -0.36)
+var off_guard := Vector3(-0.12, 1.3, -0.3)
 ## The weapon shoulder, in the actor's frame like `Actor.HAND_REST`: a
 ## thrown toy's arc turns about it.
 var shoulder := Vector3(0.2, 1.45, -0.05)
@@ -66,7 +66,7 @@ var two_hand_follow := 2.0
 const TWO_HAND_RECOVER_HOLD := 0.35
 ## A one-hander keeps its follow-through for this share of the recovery,
 ## so a light flows back to the guard instead of snapping to it.
-const ONE_HAND_RECOVER_HOLD := 0.15
+const ONE_HAND_RECOVER_HOLD := 0.05
 ## A windup keeps drawing back as it goes on, by up to this share of its
 ## reach and turn (`MeleeWeapon.windup_coil`), so it never freezes.
 var windup_coil := 0.18

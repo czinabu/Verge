@@ -56,7 +56,11 @@ const SWING_TIME := 0.16
 ## `SWING_LEAD_SHARE` of the windup), so the blade accelerates into the hit
 ## and arrives as the damage does, then eases out through the follow-through
 ## (`swing_arc`). View only: the strike still lands when the windup ends.
-const SWING_LEAD := 0.09
+const SWING_LEAD := 0.13
+## How sharply the shown swing speeds into the hit (the arc goes as this
+## power of the lead's share): high enough that it accelerates, low enough
+## that the cut is seen on its way, never one jump from windup to hit.
+const SWING_EASE_IN := 1.5
 const SWING_LEAD_SHARE := 0.6
 ## A two-hander's swing leads and follows through this much slower, so it
 ## shows its weight.
@@ -1553,7 +1557,7 @@ func swing_arc() -> float:
 			return -1.0
 		var into := 1.0 - _windup_left / _swing_lead
 		# The pound is driven all the way down by the time it lands.
-		return into * into if _shown_kind == "pound" else 0.5 * into * into
+		return into * into if _shown_kind == "pound" else 0.5 * pow(into, SWING_EASE_IN)
 	if _swing_left > 0.0:
 		if _shown_kind == "pound":
 			return 1.0

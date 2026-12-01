@@ -128,7 +128,9 @@ date in the same PR.
   move; a new melee model needs its face and an entry in both.
   `ActionPose.windup_reach`/`follow_reach` and
   `MeleeWeapon._animate` read `style_now()`. The shown swing starts
-  `SWING_LEAD` before the strike and speeds into it, half its arc at the
+  `SWING_LEAD` before the strike and speeds into it (as the
+  `SWING_EASE_IN` power of the lead's share: seen on its way, never one
+  jump from windup to hit), half its arc at the
   hit, then eases out (`MeleeWeapon.swing_arc`; both views read it); a
   windup keeps coiling back (`windup_coil`); two-handers swing slower and
   turn the body more, hold their follow-through longer (`ActionPose.two_hand_follow`,
