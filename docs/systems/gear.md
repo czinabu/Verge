@@ -200,7 +200,20 @@ date in the same PR.
   and the free arms held a little out and back, `hover_arm`). Leaving the ground starts with a short push-off
   and a running jump leans into it; a touchdown (`Actor.landed`) bends the
   knees by how hard it was (`Locomotion.squat`). All of it is view only. A boost keeps the arms down at the sides, never
-  reaching ahead (Caleb's call). Check it by eye:
+  reaching ahead (Caleb's call). A gun drawn but not in use (no shooting,
+  aiming or reload, nor `aim_hold` after) is held lowered at the side in
+  the gun hand alone, whatever the flight pose: hanging on the jets, the
+  boots' flight or skate (the off arm out for balance, `skate_off_arm`), a
+  glide or a boost (Caleb's call; it is never put away
+  in flight). The upper arm and forearm point along `side_upper` and
+  `side_fore` in the body's frame, so lying flat it runs back along the
+  side, the gun is turned to `side_turn` (muzzle down and ahead) with its
+  grip in the fist (`WeaponArm.hold_side`), and the gun is placed again
+  after the flight poses so it never stays where the arm's own hold put
+  it (`ActorSkin._pose_side_hold`, `side_hold`). The off arm is free for
+  the flight pose (`ActionPose.side` takes the off hand off the gun).
+  Shooting or aiming raises it (`_flight_hold`). Same in both views, one
+  body (`tests/gun_side_tests.gd`; by eye `--gun-side-only`). Check it by eye:
   `visual_check.tscn -- <dir> --flight-only` (or `--takeoff-only`), or
   quicker while tuning, `--air-only`: one sheet of the hover, a drift, a
   boost, a glide, boots and a fall, taking `name=value` overrides of the
@@ -642,3 +655,24 @@ date in the same PR.
   room hangs the whole rig as worn on hooks (`PackModel.display`,
   `BaseLayout` kind `pack_hooks`). Sold by the Outfitter (`ShopDB`). By
   eye: `--backpacks-only`.
+
+- Gear finishes. Armor frames, helmets and packs are built from flat
+  materials (`GearShapes.mat`); a material asked for with a finish ("plate",
+  "fabric", "webbing", "rubber", `GearShapes.FINISHES`) gets that surface's
+  texture laid over its colour: painted plate with scratches, dents and
+  chips worn through to bare metal, woven nylon, strap webbing, rubber.
+  The maps are made in Material Maker from the graphs in `tools/materials/`
+  (its README says how to re-export them) and live in
+  `assets/textures/gear/<finish>/`. They are neutral grey, projected three
+  ways in the piece's own space (no UVs needed, and the texture rides with
+  the bone), and the colour, roughness and metal are divided by each map's
+  measured mean, so a paint keeps its average shade and only gains detail.
+  A plate's chips (its `Mask.png`) are bare metal laid over after the
+  paint's tint, so they read bright on any paint. Finishes are view only:
+  a headless server loads none (`GearShapes.drawn`). The "Fine surface
+  detail on gear" setting (`GameSettings.surface_detail`, off on the Low and
+  Lowest picks) switches them on every material at once
+  (`GearShapes.set_detail`); off, gear is its old flat colours at no cost.
+  Adding a finish: a new graph, its maps, a `FINISHES` row with the means
+  `texcheck.ps1` measures (albedo in linear light), and pass its name to
+  `GearShapes.mat`.

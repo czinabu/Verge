@@ -178,8 +178,14 @@ static func _check_console(t: Node) -> void:
 	DevConsole.run("vehicle bike_scrapper", raid, me, false)
 	t.check(raid.vehicles.size() == vehicles + 1, "vehicle puts one in front of you")
 	t.check(DevConsole.run("nonsense", raid, me, false)[0].begins_with("Unknown"), "an unknown command says so")
+	# The Test Range opens only from home: a life out here ends by its sign-out.
+	t.check(DevConsole.run("range", raid, me, false)[0].begins_with("Sign out first"),
+			"range refuses out in a world")
 	raid.queue_free()
 	await t.frames(1)
+	t.check(DevConsole.run("range", null, null, false, null)[0].contains("only from your own base"),
+			"range needs the game to travel from home")
+	t.check(DevConsole.run("range", null, null, true)[0].begins_with("Solo only"), "range refuses online")
 	DevMode.enabled = was
 	DevMode.persist = persisted
 

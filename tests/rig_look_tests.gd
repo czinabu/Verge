@@ -263,13 +263,15 @@ static func run(t: Node) -> void:
 				"boosting, the arms lie back along the sides, not out ahead")
 	var held := p.get_active_weapon()
 	if held and held.visual:
-		t.check(skin.flies_stowed() and not held.visual.visible, "boosting, the weapon is worn instead of hanging where the hands were")
+		# Caleb's call: not put away, held lowered at the side in one hand.
+		t.check(held.visual.visible and skin.side_hold() > 0.9,
+				"boosting, the gun stays in hand, lowered at the side (%.2f)" % skin.side_hold())
 		p.cmd.secondary = true
 		await t.get_tree().create_timer(0.8).timeout
-		t.check(held.visual.visible and skin._flight_hold > 0.9, "aiming in a boost draws it again")
+		t.check(held.visual.visible and skin._flight_hold > 0.9 and skin.side_hold() < 0.1, "aiming in a boost raises it")
 		p.cmd.secondary = false
 		await t.get_tree().create_timer(2.6).timeout
-		t.check(not held.visual.visible, "and it goes back when you stop")
+		t.check(held.visual.visible and skin.side_hold() > 0.9, "and it goes back down to the side when you stop")
 	var belly := p.global_basis.inverse() * (skin as Node3D).global_basis.z
 	p.air_dash_side = 1.0
 	p.air_dash_left = p.flight.air_dash_time
