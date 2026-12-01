@@ -35,6 +35,8 @@ and add a row for each new source. The one exception is `assets/hero`
 | `assets/fonts` | Oxanium (variable, the title screen and splash), license in `assets/fonts/OFL-Oxanium.txt` | Severin Meyer | SIL OFL 1.1 | https://github.com/google/fonts/tree/main/ofl/oxanium |
 | `assets/fonts` | Rajdhani SemiBold | Indian Type Foundry | SIL OFL 1.1, see `assets/fonts/OFL.txt` | https://github.com/google/fonts/tree/main/ofl/rajdhani |
 
+`assets/textures/gear` (the gear finishes: plate, fabric, webbing and rubber maps) were made for this project in Material Maker from the graphs in `tools/materials/` and are CC0: nothing to credit.
+
 `assets/branding` (the placeholder logo: `icon.png`, `icon.ico`, `splash.png`) was made for this project by `assets/branding/make_logo.py` and is CC0; the splash sets its name in Oxanium.
 
 ## Hero models (Fab Standard License)
