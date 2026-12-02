@@ -2105,8 +2105,36 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 		return holder
 	holder.add_child(model)
 	_fit(model, PROPS + file, size, false)
-	_weather_model(model, wear, 0.3)
+	# A big prop wears its finish larger, so a wreck's few weathered patches
+	# don't repeat across its hull in a grid.
+	_weather_model(model, wear, 0.3, prop_finishes(file), maxf(1.0, size / PROP_TILE_SIZE))
 	return holder
+
+
+## The prop size, metres, past which its finish's tile grows with it.
+const PROP_TILE_SIZE := 2.5
+
+
+## The finishes a pack prop's surfaces wear, dark then light
+## (`GearShapes.FINISHES`): painted metal gone to rust for most of the kit,
+## cloth for tents and bags, plastic for screens and boxes. Empty for a prop
+## left plain (a bonfire).
+static func prop_finishes(file: String) -> Array:
+	return PROP_FINISHES.get(file.get_file(), DEFAULT_PROP_FINISHES)
+
+
+const DEFAULT_PROP_FINISHES := ["rustpaint", "rustpaint"]
+const PROP_FINISHES := {
+	"Bonfire.glb": [],
+	"Tent.glb": ["fabric", "fabric"],
+	"Backpack.glb": ["fabric", "fabric"],
+	"Computer.glb": ["rustpaint", "polymer"],
+	"Computer_Large.glb": ["rustpaint", "polymer"],
+	"TV_1.glb": ["polymer", "polymer"],
+	"TV_2.glb": ["polymer", "polymer"],
+	"Cable_Long.glb": ["rubber", "rubber"],
+	"Cable_Thick.glb": ["rubber", "rubber"],
+}
 
 
 ## Sets how dark it is (`night`) and turns the night's lights to it: the
@@ -2713,9 +2741,11 @@ static func model_bounds(root: Node3D) -> AABB:
 
 
 ## Swaps a model's clean pack materials for worn ones that keep its colors.
-## With `finished` (a gun from the pack), its surfaces also wear gear
-## finishes (`GUN_FINISHES`): light shells polymer, dark frames gunmetal.
-func _weather_model(model: Node3D, wear: float, metal: float, finished := false) -> void:
+## With `finishes` (dark, light: `GUN_FINISHES` for a pack gun, light shells
+## polymer and dark frames gunmetal; `prop_finishes` for a prop), its
+## surfaces also wear gear finishes, each tile `tile_scale` times its size.
+func _weather_model(model: Node3D, wear: float, metal: float, finishes: Array = [], tile_scale := 1.0) -> void:
+	var finished := finishes.size() == 2
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null:
@@ -2725,14 +2755,14 @@ func _weather_model(model: Node3D, wear: float, metal: float, finished := false)
 		# meshes sit under nodes of their own scale (100 in the guns).
 		var unit := 1.0
 		if finished:
-			unit = absf(_relative(model.get_parent() if model.get_parent() else model, mesh_node).basis.get_scale().x)
+			unit = absf(_relative(model.get_parent() if model.get_parent() else model, mesh_node).basis.get_scale().x) / tile_scale
 		for i in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(i) as BaseMaterial3D
 			if source == null:
 				continue
 			var finish := ""
 			if finished and not source.emission_enabled:
-				finish = GUN_FINISHES[1] if source.albedo_color.get_luminance() > 0.3 else GUN_FINISHES[0]
+				finish = finishes[1] if source.albedo_color.get_luminance() > 0.3 else finishes[0]
 			mesh_node.set_surface_override_material(i, _worn(source, wear, metal, finish, unit))
 
 
@@ -2764,7 +2794,6 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float, finish := "", unit
 		mat.set_shader_parameter("finish_normal", maps["NormalGL"])
 		mat.set_shader_parameter("finish_orm", maps["ORM"])
 		mat.set_shader_parameter("finish_scale", unit / float(def["tile"]))
-		mat.set_shader_parameter("finish_albedo_mean", def["albedo"])
 		mat.set_shader_parameter("finish_rough_mean", def["rough"])
 		mat.set_shader_parameter("finish_metal_mean", def["metal"])
 	_bind_storm(mat)
@@ -3214,7 +3243,7 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			_gun_kit(holder, model, weapon.item_id, entry[1], scrap)
 			break
 	if not hero:
-		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75, true)
+		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75, GUN_FINISHES)
 	elif GUN_MOUNTS.get(file, {}).has("bore"):
 		_clear_sight(model, GUN_MOUNTS[file]["bore"])
 	# The packs point guns along +X. Hands hold them pointing along -Z.
@@ -5260,6 +5289,19 @@ func _dress_rig_stand(model: Node3D, id: String) -> void:
 			model.add_child(boot)
 
 
+## The gear finish a vehicle's surface wears (`GearShapes.FINISHES`): bare
+## steel brushed metal, the rough trim plastic, glass none, and the paint
+## clear-coated car paint.
+static func vehicle_finish(source: BaseMaterial3D) -> String:
+	if source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return ""
+	if source.metallic >= 0.75:
+		return "gunmetal"
+	if source.roughness >= 0.65:
+		return "polymer"
+	return "carpaint"
+
+
 func _dress_vehicle(vehicle: Node3D) -> void:
 	if not is_instance_valid(vehicle):
 		return
@@ -5296,7 +5338,8 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 			beam.position = mesh_node.position + Vector3(0, 0, -0.1)
 			model.add_child(beam)
 		else:
-			mesh_node.material_override = _worn(source, wear, 0.7)
+			mesh_node.material_override = _worn(source, wear, 0.7, vehicle_finish(source),
+					absf(_relative(model, mesh_node).basis.get_scale().x))
 	# A parked vehicle was a draw for every panel, strut and bolt (about fifty
 	# a bike): its still pieces are one mesh per material now. Named pieces
 	# (thrusters, engines, the canopy) and anything under a moving part (a
