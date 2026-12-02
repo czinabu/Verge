@@ -33,6 +33,8 @@ TRUNK = [("Hips", 0.25, 2.0), ("Abdomen", 0.2, 1.0), ("Torso", 0.2, 0.0), ("Ches
 ## The head turns back against the trunk's yaw by this share, so the eyes
 ## stay on the target while the body winds up and unwinds.
 HEAD_KEEP = 0.85
+## Frames the elbow's pole runs ahead of the hand.
+ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
 
 
@@ -243,7 +245,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 
 	keys = spec["keys"]
 	trunk_base = {name: base[name].copy() for name, _, _ in TRUNK}
-	for name in ("Neck", "Head"):
+	for name in ("Neck", "Head", "Shoulder.R", "Shoulder.L"):
 		trunk_base[name] = base[name].copy()
 	hip_rest = rest_world["Hips"].translation.copy()
 	cut = _cut_plane(spec)
@@ -268,6 +270,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			_turn_bone(arm, name, yaw, pitch, roll)
 		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, 0.0, 0.0)
 		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, 0.0, 0.0)
+		# The collarbones: "shoulder" / "off_shoulder" keys (forward, raise)
+		# reach the shoulder out with the arm and lift it with a high hand,
+		# so shoulder, elbow and hand work as one chain.
+		for s, key in (("R", "shoulder"), ("L", "off_shoulder")):
+			if key in keys:
+				fwd, raise_ = sample_point(keys[key], frame).to_tuple()[:2]
+				side = 1.0 if s == "R" else -1.0
+				_turn_bone(arm, "Shoulder." + s, fwd * side, 0.0, -raise_ * side)
 		# Hands: the grip frame from the keys, turned into the wrist goal.
 		for s, key in (("R", "hand"), ("L", "off")):
 			if key not in keys:
@@ -283,13 +293,23 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, wrist)
 			pole_key = "elbow" if s == "R" else "off_elbow"
 			if pole_key in keys:
-				poles[s].location = arm.matrix_world @ to_blender(sample_point(keys[pole_key], frame))
+				# The elbow runs a little ahead of the hand, so it leads the
+				# cut and the forearm follows.
+				poles[s].location = arm.matrix_world @ to_blender(sample_point(keys[pole_key], frame + ELBOW_LEAD))
 		for s in ("R", "L"):
 			fk = "foot_" + s
 			if fk in keys:
 				off = to_blender(sample_point(keys[fk], frame))
 				m = rest_world["Foot." + s].copy()
 				m.translation = m.translation + off
+				if fk + "_turn" in keys:
+					# (yaw, heel up): the foot pivots on its ball as the hips
+					# turn and the heel lifts as the weight leaves it.
+					yaw, heel = sample_point(keys[fk + "_turn"], frame).to_tuple()[:2]
+					r = Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(heel, 4, "X")
+					at = m.translation.copy()
+					m = Matrix.Translation(at) @ r @ Matrix.Translation(-at) @ m
+					m.translation.z += heel * 0.06
 				feet[s].matrix_world = _tail_goal(arm, "Foot." + s, m)
 		bpy.context.view_layer.update()
 		for name in list(trunk_base.keys()):
@@ -477,7 +497,7 @@ def check(arm, spec: dict) -> dict:
 		last_tip = tip
 		for upper, lower in (("UpperArm.R", "LowerArm.R"), ("LowerArm.R", "Wrist.R")):
 			a, b = vb.bone_world(arm, upper).translation, vb.bone_world(arm, lower).translation
-			if any(_inside_trunk(arm, a.lerp(b, k / 4.0), 0.1) for k in range(1, 5)):
+			if any(_inside_trunk(arm, a.lerp(b, k / 4.0), 0.14) for k in range(1, 5)):
 				arm_in_body.append(frame)
 				break
 		points = [grip + blade_m.col[2] * (BLADE_LENGTH * k / 5.0) for k in range(1, 6)]

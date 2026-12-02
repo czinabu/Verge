@@ -58,7 +58,7 @@ LIGHT_RIGHT = {
 			(10, (0.42, 1.6, -0.28), (0.2, 0.6, -0.78), (-0.9, -0.3, -0.1), "in"),
 			(12, (0.1, 1.38, -0.43), (-0.6, 0.15, -0.78), (-0.6, -0.6, 0.4), "in"),
 			(14, (-0.14, 1.15, -0.41), (-0.8, -0.35, -0.45), (-0.2, -0.9, 0.3), "out"),
-			(17, (-0.24, 1.0, -0.34), (-0.7, -0.65, -0.1), (-0.2, -0.9, 0.3), "out2"),
+			(17, (-0.28, 1.02, -0.38), (-0.7, -0.65, -0.1), (-0.2, -0.9, 0.3), "out2"),
 			(26, READY, READY_BLADE, READY_EDGE, "inout"),
 		],
 		# The empty hand reaches toward the target on the windup and pulls
@@ -130,8 +130,8 @@ OVERHEAD = {
 			(9, (0.22, 1.95, 0.08), (0.05, 0.5, 0.86), (0.0, 0.86, -0.5), "out2"),
 			(11, (0.2, 1.74, -0.33), (0.02, 0.85, -0.5), (0.0, 0.5, 0.86), "in"),
 			(13, (0.14, 1.4, -0.48), (0.0, 0.3, -0.95), (0.0, -0.95, -0.3), "in"),
-			(15, (0.1, 1.12, -0.46), (0.0, -0.3, -0.95), (0.0, -0.95, 0.3), "out"),
-			(18, (0.08, 0.98, -0.36), (0.0, -0.6, -0.8), (0.0, -0.8, 0.6), "out2"),
+			(15, (0.15, 1.12, -0.47), (0.0, -0.3, -0.95), (0.0, -0.95, 0.3), "out"),
+			(18, (0.16, 1.0, -0.4), (0.0, -0.6, -0.8), (0.0, -0.8, 0.6), "out2"),
 			(28, READY, READY_BLADE, READY_EDGE, "inout"),
 		],
 		"off": [
@@ -140,8 +140,8 @@ OVERHEAD = {
 			(14, (-0.18, 1.2, -0.16), (0.1, 1.0, 0.1), OFF_KNUCKLES, "inout"),
 			(28, OFF_GUARD, OFF_UP, OFF_KNUCKLES, "inout"),
 		],
-		"elbow": [(0, (0.6, 0.9, 0.2), "inout"), (9, (0.8, 1.6, 0.2), "inout"), (13, (0.6, 0.8, 0.1), "in"),
-				(18, (0.5, 0.7, 0.2), "out"), (28, (0.6, 0.9, 0.2), "inout")],
+		"elbow": [(0, (0.6, 0.9, 0.2), "inout"), (9, (0.8, 1.6, 0.2), "inout"), (13, (0.9, 1.0, 0.0), "in"),
+				(18, (0.9, 0.9, 0.0), "out"), (28, (0.6, 0.9, 0.2), "inout")],
 		"off_elbow": [(0, (-0.6, 0.8, 0.1), "inout")],
 		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (9, (-0.15, 0.22, 0.0), "out2"), (13, (0.05, -0.2, 0.0), "in"),
 				(18, (0.08, -0.4, 0.0), "out"), (28, (0.0, 0.0, 0.0), "inout")],
@@ -160,9 +160,10 @@ HEAVY = {
 	"keys": {
 		"hand": [
 			(0, READY, READY_BLADE, READY_EDGE, "inout"),
-			(14, (0.38, 1.12, 0.08), (-0.08, 0.12, -0.99), (1.0, 0.0, 0.0), "out2"),
-			(18, (0.1, 1.32, -0.7), (-0.02, 0.04, -1.0), (1.0, 0.0, 0.0), "in2"),
-			(25, (0.08, 1.3, -0.68), (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), "out"),
+			(14, (0.36, 1.44, 0.02), (-0.1, -0.08, -0.99), (1.0, 0.0, 0.0), "out2"),
+			(18, (0.24, 1.32, -0.7), (-0.04, 0.04, -1.0), (1.0, 0.0, 0.0), "in2"),
+			(25, (0.23, 1.3, -0.68), (-0.02, 0.0, -1.0), (1.0, 0.0, 0.0), "out"),
+			(31, (0.34, 1.24, -0.42), (-0.1, 0.4, -0.9), (1.0, 0.0, 0.0), "inout"),
 			(38, READY, READY_BLADE, READY_EDGE, "inout"),
 		],
 		"off": [
@@ -171,11 +172,11 @@ HEAVY = {
 			(18, (-0.3, 1.2, -0.42), (0.1, 1.0, 0.1), OFF_KNUCKLES, "in"),
 			(38, OFF_GUARD, OFF_UP, OFF_KNUCKLES, "inout"),
 		],
-		"elbow": [(0, (0.6, 0.9, 0.2), "inout"), (14, (0.8, 1.0, 0.4), "inout"), (18, (0.8, 0.8, 0.2), "in"),
+		"elbow": [(0, (0.6, 0.9, 0.2), "inout"), (14, (0.95, 1.35, 0.3), "inout"), (18, (1.0, 1.2, -0.1), "in"), (25, (1.0, 1.2, -0.1), "inout"), (31, (0.9, 1.0, 0.1), "inout"),
 				(38, (0.6, 0.9, 0.2), "inout")],
 		"off_elbow": [(0, (-0.6, 0.8, 0.1), "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (14, (-0.35, 0.05, 0.0), "out2"), (18, (0.2, -0.2, 0.0), "in2"),
-				(25, (0.2, -0.22, 0.0), "out"), (38, (0.0, 0.0, 0.0), "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (14, (-0.35, 0.05, 0.0), "out2"), (18, (0.05, -0.2, 0.0), "in2"),
+				(25, (0.05, -0.22, 0.0), "out"), (38, (0.0, 0.0, 0.0), "inout")],
 		"hips": [(0, HIPS_SET, "inout"), (14, (0.02, -0.04, 0.07), "out2"), (18, (0.0, -0.06, -0.24), "in2"),
 				(25, (0.0, -0.06, -0.24), "out"), (38, HIPS_SET, "inout")],
 		# The front foot steps in on the drive and back on the recovery.
@@ -240,6 +241,56 @@ PARRY = {
 		"hips": [(0, (0.0, -0.035, 0.02), "inout"), (2, (0.03, -0.04, -0.03), "out2"), (14, (0.0, -0.035, 0.02), "inout")],
 	},
 }
+
+
+# Footwork and the collarbones. Every attack moves the legs: the weight
+# rocks back onto the rear foot in the windup (the front heel light), the
+# front foot steps in on the cut, the rear foot pivots on its ball and its
+# heel lifts as the hips turn through, and the feet come back to the stance
+# on the recovery. "shoulder" keys (forward, raise) reach the collarbone
+# with the arm. Foot turns are (yaw left, heel up) in radians.
+def _step(lead: int, hit: int, follow: int, ready: int, reach: tuple, pivot: float, heel: float) -> dict:
+	back = (FOOT_R[0], FOOT_R[1], FOOT_R[2] - 0.05)
+	return {
+		"foot_L": [(0, FOOT_L, "inout"), (lead, FOOT_L, "inout"),
+				(lead + (hit - lead) // 2, (FOOT_L[0] + reach[0] * 0.5, 0.06, FOOT_L[2] + reach[2] * 0.6), "out"),
+				(hit, (FOOT_L[0] + reach[0], 0.0, FOOT_L[2] + reach[2]), "in"),
+				(follow + 3, (FOOT_L[0] + reach[0], 0.0, FOOT_L[2] + reach[2]), "inout"),
+				(ready - 3, FOOT_L, "inout"), (ready, FOOT_L, "inout")],
+		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (lead, (0.0, -0.25, 0.0), "out2"),
+				(hit, (0.0, 0.0, 0.0), "in"), (ready, (0.0, 0.0, 0.0), "inout")],
+		"foot_R": [(0, FOOT_R, "inout"), (hit, FOOT_R, "inout"), (follow, back, "out"),
+				(ready - 2, FOOT_R, "inout"), (ready, FOOT_R, "inout")],
+		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (lead, (0.0, 0.0, 0.0), "inout"),
+				(hit, (pivot, heel, 0.0), "in"), (follow, (pivot * 1.1, heel, 0.0), "out"),
+				(ready - 2, (0.0, 0.0, 0.0), "inout"), (ready, (0.0, 0.0, 0.0), "inout")],
+	}
+
+
+LIGHT_RIGHT["keys"].update(_step(8, 12, 17, 26, (-0.04, 0.0, -0.16), 0.45, 0.35))
+LIGHT_RIGHT["keys"]["hips"] = [(0, HIPS_SET, "inout"), (8, (0.04, -0.02, 0.07), "out2"), (12, (-0.03, -0.04, -0.12), "in"),
+		(18, (-0.05, -0.05, -0.14), "out"), (23, (0.0, -0.03, -0.05), "inout"), (26, HIPS_SET, "inout")]
+LIGHT_RIGHT["keys"]["shoulder"] = [(0, (0.0, 0.0, 0.0), "inout"), (8, (-0.2, 0.3, 0.0), "out2"), (12, (0.3, 0.05, 0.0), "in"),
+		(17, (0.35, -0.1, 0.0), "out"), (26, (0.0, 0.0, 0.0), "inout")]
+LIGHT_LEFT["keys"].update(_step(8, 12, 17, 26, (0.06, 0.0, -0.14), -0.4, 0.3))
+LIGHT_LEFT["keys"]["hips"] = [(0, HIPS_SET, "inout"), (8, (-0.03, -0.02, 0.06), "out2"), (12, (0.03, -0.04, -0.11), "in"),
+		(18, (0.05, -0.05, -0.13), "out"), (23, (0.0, -0.03, -0.05), "inout"), (26, HIPS_SET, "inout")]
+LIGHT_LEFT["keys"]["shoulder"] = [(0, (0.0, 0.0, 0.0), "inout"), (8, (0.35, 0.1, 0.0), "out2"), (12, (0.15, 0.0, 0.0), "in"),
+		(17, (-0.15, 0.15, 0.0), "out"), (26, (0.0, 0.0, 0.0), "inout")]
+OVERHEAD["keys"].update(_step(9, 13, 18, 28, (0.0, 0.0, -0.2), 0.15, 0.45))
+OVERHEAD["keys"]["hips"] = [(0, HIPS_SET, "inout"), (9, (0.0, -0.01, 0.07), "out2"), (13, (0.0, -0.05, -0.14), "in"),
+		(19, (0.0, -0.06, -0.16), "out"), (24, (0.0, -0.03, -0.06), "inout"), (28, HIPS_SET, "inout")]
+OVERHEAD["keys"]["shoulder"] = [(0, (0.0, 0.0, 0.0), "inout"), (9, (0.0, 0.35, 0.0), "out2"), (13, (0.15, 0.05, 0.0), "in"),
+		(18, (0.1, -0.05, 0.0), "out"), (28, (0.0, 0.0, 0.0), "inout")]
+HEAVY["keys"]["foot_R_turn"] = [(0, (0.0, 0.0, 0.0), "inout"), (14, (0.0, 0.0, 0.0), "inout"), (18, (0.35, 0.5, 0.0), "in2"),
+		(26, (0.35, 0.45, 0.0), "inout"), (36, (0.0, 0.0, 0.0), "inout"), (38, (0.0, 0.0, 0.0), "inout")]
+HEAVY["keys"]["foot_L_turn"] = [(0, (0.0, 0.0, 0.0), "inout"), (14, (0.0, -0.2, 0.0), "out2"), (18, (0.0, 0.0, 0.0), "in"),
+		(38, (0.0, 0.0, 0.0), "inout")]
+HEAVY["keys"]["shoulder"] = [(0, (0.0, 0.0, 0.0), "inout"), (14, (-0.3, 0.05, 0.0), "out2"), (18, (0.2, 0.05, 0.0), "in2"),
+		(25, (0.2, 0.05, 0.0), "out"), (38, (0.0, 0.0, 0.0), "inout")]
+PARRY["keys"]["shoulder"] = [(0, (0.0, 0.0, 0.0), "inout"), (2, (0.2, 0.1, 0.0), "out2"), (14, (0.0, 0.0, 0.0), "inout")]
+PARRY["keys"]["foot_R_turn"] = [(0, (0.0, 0.0, 0.0), "inout"), (2, (-0.15, 0.2, 0.0), "out2"), (14, (0.0, 0.0, 0.0), "inout")]
+
 
 CLIPS = [LIGHT_RIGHT, LIGHT_LEFT, OVERHEAD, HEAVY, GUARD_R, GUARD_L, GUARD_UP, PARRY]
 for _clip in CLIPS:
