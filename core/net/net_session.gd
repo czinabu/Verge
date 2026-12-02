@@ -2623,7 +2623,9 @@ func _send_states() -> void:
 
 
 ## Raise it when what a state entry carries changes (`NetManifest`).
-const WIRE_ACTOR_STATE := 3
+## 4: the entry carries what is drawn (`active_weapon_index`) after the
+## reach mark, so a viewer whose update with the switch was lost catches up.
+const WIRE_ACTOR_STATE := 4
 
 
 ## One actor's state as it goes out to viewers of `tier`, with the presses
@@ -2641,7 +2643,7 @@ func _state_entry(id: int, tier: int) -> Array:
 	cmd[ActorCommand.SWITCH_INDEX] = _switches[tier].get(id, -1)
 	return [id, actor.global_position, actor.velocity, cmd, actor.health.health,
 			actor.health.armor, actor.stagger_left, _dead_kind.get(id, ""), _applied_seq.get(id, 0),
-			actor.hit_mark, actor.reach_mark]
+			actor.hit_mark, actor.reach_mark, actor.active_weapon_index]
 
 
 # ---------------------------------------------------------------- client ----
@@ -3663,15 +3665,16 @@ func _receive_state(tick: int, entries: Array) -> void:
 		var id: int = entry[0]
 		entries_received[id] = int(entries_received.get(id, 0)) + 1
 		# The server has your inputs up to here: stop resending those.
-		if id == my_actor_id and entry.size() > 11:
-			_acked_seq = maxi(_acked_seq, int(entry[11]))
+		if id == my_actor_id and entry.size() > 12:
+			_acked_seq = maxi(_acked_seq, int(entry[12]))
 		# Presses from an update we have not applied yet must not be lost.
 		if _latest.has(id):
 			var cmd: Array = entry[3]
 			var earlier: Array = _latest[id][3]
 			cmd[ActorCommand.FLAGS_INDEX] = int(cmd[ActorCommand.FLAGS_INDEX]) \
 					| (int(earlier[ActorCommand.FLAGS_INDEX]) & ActorCommand.ONE_SHOT_MASK)
-			if int(cmd[ActorCommand.SWITCH_INDEX]) < 0:
+			# Only -1 is "no switch": `HOLSTER` and `FISTS` are below it.
+			if int(cmd[ActorCommand.SWITCH_INDEX]) == -1:
 				cmd[ActorCommand.SWITCH_INDEX] = earlier[ActorCommand.SWITCH_INDEX]
 		_latest[id] = entry
 		_latest_tick[id] = tick
@@ -4423,6 +4426,25 @@ func _client_early_tick() -> void:
 	_client_move_vehicles()
 
 
+## Someone else's body shows what the server says is drawn. A switch
+## travels as a press in one update (`_switches`), and updates are sent
+## unreliably, so the one carrying it can be lost (seen under load: Eli
+## never saw Dana's fists come up). An update with a switch of its own is
+## left to play it.
+func _follow_drawn(actor: Actor, entry: Array) -> void:
+	if entry.size() <= 11 or actor.cmd.switch_weapon != -1:
+		return
+	var drawn := int(entry[11])
+	if drawn == actor.active_weapon_index:
+		return
+	if drawn == Actor.FISTS:
+		if actor.fists == null:
+			return
+	elif drawn < -1 or drawn >= actor.weapons.size():
+		return
+	actor.draw_weapon(drawn)
+
+
 ## Moves the view on a tick. Everyone else is shown as a state left them,
 ## moved on by local simulation, so the screen shows a server tick: the one
 ## after the newest state when updates come evenly. Attacks made now are
@@ -4599,6 +4621,7 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 		return
 	actor.cmd.apply_array(entry[3])
 	actor.flight.is_hovering = _hovering_in(entry[3])
+	_follow_drawn(actor, entry)
 	# Looting is decided by the server, never replayed here.
 	actor.cmd.interact_pressed = false
 	# Like your own position, another player's is from the past when its
