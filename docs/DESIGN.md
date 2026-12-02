@@ -1615,6 +1615,17 @@ built: the Sky Leviathan)")
 - You fight with your own loadout, locked once the bout starts. No healing
   items, no vehicles, no heavy weapons.
 - Nobody loses gear; a beaten fighter yields.
+- **Arriving (Caleb's call: walk in to the event, like a big stadium).**
+  Everyone arrives outside, in the forecourt's car park facing the bowl,
+  and walks about thirteen seconds to the turnstiles: past the ticket
+  windows (fights, challenges, tournaments), a fan square under a big
+  screen showing the bout, the bookmakers' hall (bets) on one side and
+  the hall of champions (the last result, the tournament, the next bout)
+  on the other, then up a ramp through a gate in the rim onto the top
+  tier. Anyone back within ten minutes lands at the turnstiles instead.
+  The bookmakers in the stands stay, so a spectator can still bet
+  between bouts. A called fighter is brought into their tunnel from
+  wherever they are, as before.
 - **The Pit** is a 40 m floor sunk below tiered stands, laid out for blades,
   guns and flight alike and mirrored so neither side has an edge: a low dais
   in the middle, four tall pillars with perches, a high platform per side, a
@@ -3925,6 +3936,13 @@ Racing's first home is a world of its own, Meridian: salt flats round an old
 power station, reached through the plaza's gates and portals like any world.
 Nothing is at stake there (`gear_at_risk` and `weapons_free` off): you bring
 nothing of your own and take nothing home, and nobody can hurt anybody.
+
+- **Arriving (Caleb's call: walk in to the event).** You arrive in a fans'
+  car park west of race control and walk about eleven seconds through the
+  lit paddock arch, down a street of food trucks, tables, people and the
+  league wall, to race control's desks, where you sign on. Anyone back
+  within ten minutes lands just inside the arch instead. Race betting is
+  not built (Caleb's open call; a tote board would go on the street).
 
 - **Classes.** Every track names a class, and only that class's machines
   race it. The first is Street: the Scrapper Bike and the Raider Hoverbike.

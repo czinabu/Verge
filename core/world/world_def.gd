@@ -321,6 +321,11 @@ var combat_log_time := 30.0
 var combat_time := 6.0
 ## Seconds a player who just dropped in cannot be hurt. Ends when they attack.
 var spawn_protection := 4.0
+## Seconds after a player was last here that they count as coming back: they
+## land at the map's "spawn_return" markers (by the event's gate) instead of
+## its "spawn_player" arrival. 0 (the default) never does. The event venues'
+## quick way back in (the arena's forecourt, Meridian's paddock).
+var return_window := 0.0
 ## Death stakes. False is full loot: a dead player drops everything. True is
 ## a gentler world: the gear they had equipped goes back to their stash and
 ## only the backpack drops.

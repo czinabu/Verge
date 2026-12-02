@@ -32,6 +32,35 @@ date in the same PR.
   artifact) goes through `Arena.Bank.prize`, once a week per account
   (`arena_prize_week`): `Profile.arena_prize` solo, the sure
   `StashService.arena_prize` online, which checks the week again.
+- Arriving at an event (Caleb's call: walk in, like a big stadium). Both
+  venues set you down outside and let you walk in. The Pit's forecourt
+  (`core/arena/forecourt.gd`, built by `Pit` with its own helpers, so its
+  still boxes join the venue's merged meshes and bodies, its glow and six
+  lights only where `Look` is on) is south of the bowl: the car park's
+  "spawn_player" markers, ticket and betting windows (more "arena_booth"
+  markers with a meta "kind", "tickets" or "bets", which `ArenaHud`
+  narrows its screen to; the stands' booths keep everything), a fan
+  square under one more "arena_board" face (the big screen, scaled 2x),
+  the hall of champions ("arena_results" labels the view writes), and
+  the turnstiles at the foot of a ramp through the rim's gate (the rim
+  segment due south has no wall below `Forecourt.RIM_GATE_TOP`) onto the
+  top tier. The stands' spots are "arena_seat" now: `Arena._to_stands`
+  puts a stray spectator or a fighter after a bout there, never the car
+  park; anyone who falls off the forecourt's edge goes back to the car
+  park. Meridian's paddock (`worlds/meridian/paddock.gd`) is west of race
+  control: `Paddock.markers` (gameplay, every machine) and
+  `Paddock.dress` (through the stands' builder, solid everywhere, drawn
+  where `Look` is on; `Paddock.KEEP_OUT` is in `WORKS_KEEP_OUT`). Keep
+  both walks between 10 and 20 seconds (`tests/arena_forecourt_tests.gd`,
+  `tests/paddock_tests.gd`). A spawn marker with a meta "yaw" turns the
+  arrival that way (`Raid.add_player`). The quick way back:
+  `WorldDef.return_window` (600 s for both, 0 elsewhere): `Raid` notes
+  when each player was last in such a world (`_note_seen`, on removal and
+  when the raid goes, kept in a static for the whole program under the
+  account, "solo" solo) and `is_returning` lands them at the map's
+  "spawn_return" markers instead. Tests clear it with
+  `Raid.forget_visits()`. Renders: `visual_check.tscn -- <dir>
+  --forecourt-only` and `--paddock-only`.
 - Meridian's street race night (DESIGN.md "The race world: Meridian"):
   the Salt Flat's light cycle (`PlanetType.cycle`) goes from its own dusk
   through last light and blue hour to night and back, 40 minutes the
