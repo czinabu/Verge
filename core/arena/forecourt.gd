@@ -383,6 +383,8 @@ func _dress() -> void:
 	for at: Vector3 in [Vector3(-12, 0, 63), Vector3(12, 0, 63), Vector3(-12, 0, 77), Vector3(12, 0, 77)]:
 		pit.call("_glow", Vector3(3.6, 0.1, 0.1), Transform3D(Basis.IDENTITY, at + Vector3(0, 2.6, 1.4)),
 				RED if at.x < 0.0 else BLUE, 2.5)
+	pit.call("_glow", Vector3(0.1, 0.06, HALL_Z.y - HALL_Z.x - 1.0), Transform3D(Basis.IDENTITY,
+			Vector3(HALL_X - 2.9, 4.02, (HALL_Z.x + HALL_Z.y) * 0.5)), WARM_WHITE, 4.0)
 	_dress_facade()
 	_dress_skyline()
 	# The walk's lamp heads.
@@ -406,8 +408,13 @@ func _dress() -> void:
 		spots.append([Vector3(side * 11.0, 4.6, TICKETS_Z + 4.0), WARM_WHITE, 5.0, 16.0])
 	spots.append_array([[Vector3(0, 12, 72), WARM_WHITE, 10.0, 48.0], [Vector3(0, 8, TURNSTILE_Z + 3.0), AMBER, 6.0, 22.0],
 			[Vector3(0, 15, venue.OUTER_RADIUS + 6.0), WARM_WHITE, 8.0, 34.0],
-			[Vector3(HALL_X - 6.0, 6, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 6.0, 24.0],
-			[Vector3(-HALL_X - 2.0, 5, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 6.0, 24.0]])
+			[Vector3(-HALL_X - 6.0, 5, (HALL_Z.x + HALL_Z.y) * 0.5), WARM_WHITE, 6.0, 16.0]])
+	# The halls' fronts along the square and their ends toward the car park,
+	# washed from in front so they don't stand black against the lit square.
+	for side: float in [-1.0, 1.0]:
+		for hz: float in [HALL_Z.x + 4.0, HALL_Z.y - 4.0]:
+			spots.append([Vector3(side * (HALL_X - 5.0), 4.5, hz), AMBER if side > 0.0 else WARM_WHITE, 6.0, 16.0])
+		spots.append([Vector3(side * (HALL_X + 8.0), 5.0, HALL_Z.y + 5.0), WARM_WHITE, 6.0, 16.0])
 	for spot: Array in spots:
 		var lamp := Look.lamp(spot[1], spot[2], spot[3])
 		lamp.distance_fade_enabled = true
