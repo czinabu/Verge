@@ -434,7 +434,7 @@ const GUN_MODELS := [
 	["smg", "Verge_SMG.glb", 0.0],
 	["marksman", "Verge_Marksman.glb", 0.0],
 	["shotgun", "Verge_Shotgun.glb", 0.0],
-	["starter", "AR_5.glb"],
+	["starter", "Verge_Scrap.glb", 0.0],
 	["rifle", "Verge_Carbine.glb", 0.0],
 ]
 ## Bought-in hero models with their own painted maps (`assets/hero`,
@@ -455,7 +455,6 @@ const OWN_CARRY_SIDEARM := Vector3(0.0, 0.05, 0.0)
 ## this gives how far along the gun the optic goes (0 at the stock, 1 at the
 ## muzzle), and the grip and magazine mounts as [along, up from the bottom].
 const GUN_MOUNTS := {
-	"AR_5.glb": {"optic": 0.55, "grip": [0.82, 0.32], "magazine": [0.36, 0.3]},
 	"AR_2.glb": {"optic": 0.5, "grip": [0.82, 0.62], "magazine": [0.6, 0.5]},
 	"SMG_1.glb": {"optic": 0.62, "grip": [0.66, 0.62], "magazine": [0.84, 0.55]},
 	"Sniper_2.glb": {"optic": 0.5, "grip": [0.72, 0.4], "magazine": [0.45, 0.32]},

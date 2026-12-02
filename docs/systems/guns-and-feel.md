@@ -40,12 +40,15 @@ date in the same PR.
   partly past armor (`Gun.armor_pierce`). Measure a change with
   `godot --headless --path . res://tests/gun_bench.tscn`, which prints
   every gun's time to kill by range and armor.
-- Our own guns: every firearm but the scrap rifle wears a model built in
+- Our own guns: every firearm wears a model built in
   Blender for this game (`tools/blender/guns`, exported by
   `tools/blender/build_guns.py` to `assets/weapons/verge/Verge_*.glb`,
   CC0): the bullpup Carbine and Longshot DMR, the Stinger SMG, the
-  Breacher pump shotgun, the Service Pistol, the Machine Pistol and the
-  Warden revolver. They are built round the game's body, measured with
+  Breacher pump shotgun, the Service Pistol, the Machine Pistol, the
+  Warden revolver and the free Scrap Rifle (`guns/scrap.py`: the
+  conventional rifle's frame, grip and markers dressed in salvage, a
+  folded sheet stock, a drilled pipe fore end, tape and a taped-on cell,
+  in the same seven-material budget). They are built round the game's body, measured with
   `tools/gun_fit` (length of pull, grip rake, sight height, the off hand's
   reach): every long gun shares the carbine's grip, trigger, stock and
   sight line, every sidearm the pistol's grip and trigger, so the same
