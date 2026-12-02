@@ -11,7 +11,12 @@ date in the same PR.
   and an airship (it drifts) never rest. `Raid._tick_vehicles` finds which
   vehicles stand at their spots once a tick rather than scanning every
   spot for every vehicle.
-- A vehicle's model is dressed once by `Look._dress_vehicle`, which then
+- A vehicle's model is dressed once by `Look._dress_vehicle`: each plain
+  surface becomes a worn one wearing a gear finish by its material
+  (`Look.vehicle_finish`, see "Gear finishes" in `gear.md`), so a vehicle's
+  own materials should keep to the paint, trim and steel `VehicleModel`
+  makes (rough 0.65 or more reads as plastic, metal 0.75 or more as bare
+  steel). It then
   merges its still pieces into one mesh per material
   (`Look.merge_pieces(model, true)`): a parked bike is a few draws, not
   fifty. Pieces given a name of their own (thrusters, engines, the canopy)

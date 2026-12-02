@@ -675,10 +675,17 @@ date in the same PR.
   Lowest picks) switches them on every material at once
   (`GearShapes.set_detail`); off, gear is its old flat colours at no cost.
   Pack guns wear two more, through `gear.gdshader` (`Look.GUN_FINISHES`,
-  `Look._weather_model` with `finished`): their dark frames gunmetal, their
+  `Look._weather_model` with `finishes`): their dark frames gunmetal, their
   light shells polymer, scaled to the gun's fitted size and switched by the
   same setting (the `gear_detail` shader global, `Look.set_gear_detail`).
-  Hero guns keep their own baked maps.
+  Hero guns keep their own baked maps. The same shader dresses pack props
+  (`Look.prop`, `Look.prop_finishes`: "rustpaint", painted metal gone to
+  rust, unless `PROP_FINISHES` names cloth, plastic or rubber, or nothing)
+  and vehicles (`Look.vehicle_finish`: paint "carpaint", bare steel
+  gunmetal, rough trim polymer, glass none). A finish's tile is in metres
+  as the piece stands: the scale is taken from the mesh's own space
+  (`Look._relative`), so a fitted prop or a gun under a node scaled 100
+  still tiles true.
   Adding a finish: a new graph, its maps, a `FINISHES` row with the means
   `texcheck.ps1` measures (albedo in linear light), and pass its name to
   `GearShapes.mat`.

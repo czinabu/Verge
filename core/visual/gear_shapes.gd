@@ -283,6 +283,9 @@ const FINISHES := {
 	# Pack guns (`Look.GUN_FINISHES`, drawn by `gear.gdshader`).
 	"gunmetal": {"tile": 0.25, "albedo": 0.2575, "rough": 0.4205, "metal": 0.8482},
 	"polymer": {"tile": 0.15, "albedo": 0.2038, "rough": 0.7654, "metal": 0.0},
+	# Vehicles and pack props (`Look.vehicle_finish`, `Look.prop_finishes`).
+	"carpaint": {"tile": 1.0, "albedo": 0.2936, "rough": 0.29, "metal": 0.3474},
+	"rustpaint": {"tile": 1.5, "albedo": 0.1756, "rough": 0.6911, "metal": 0.1193},
 }
 ## A finish with "chips" has a `Mask.png` (white where the paint is worn
 ## through, made from its ORM by `tools/materials/make_mask.py`): there the
