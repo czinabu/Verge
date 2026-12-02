@@ -15,6 +15,7 @@ const WornFit := preload("res://core/visual/worn_fit.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
 const Human := preload("res://core/visual/human.gd")
+const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const Locomotion := preload("res://core/visual/locomotion.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
@@ -807,6 +808,8 @@ var _phone_prop: Node3D
 var phone_screen: Material
 ## Matches the legs to the actor's speed and direction.
 var locomotion: Node
+## A person's hand-keyed melee clips (`MeleeClips`), null for any other body.
+var clips: Node
 ## Frames between poses now (see `detail_ranges`), frames since the last one
 ## and the time they add up to.
 var _detail_every := 1
@@ -897,6 +900,18 @@ func _ready() -> void:
 					_player.get_animation(_anims["idle_melee"]) if _anims.has("idle_melee") else null)
 		# After the arm has put the hand on the model's hand.
 		skeleton.skeleton_updated.connect(_carry_moving)
+		if _appearance.has("build"):
+			var keyed := MeleeClips.new()
+			keyed.name = "MeleeClips"
+			keyed.actor = actor
+			keyed.skeleton = skeleton
+			keyed.arm = arm
+			keyed.locomotion = locomotion
+			add_child(keyed)
+			if keyed.setup(body_build(), look):
+				clips = keyed
+			else:
+				keyed.queue_free()
 	if skeleton:
 		# Last, so the phone has the right hand whatever the arm was doing.
 		locomotion.add_phone_hook()
@@ -1134,6 +1149,8 @@ func _process(delta: float) -> void:
 			_skeleton.advance(step)
 	if arm != null:
 		arm.step(step)
+	if clips != null:
+		clips.step(step)
 
 
 ## A body posed less than every frame, due now: whether this frame's share
@@ -1447,7 +1464,10 @@ func _update(delta: float) -> void:
 		_current = ""
 		_play("kick", _player.get_animation(_anims["kick"]).length / maxf(kick_time, 0.05))
 		_player.seek(0.0, true)
-	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0:
+	# A person's sword cuts are the hand-keyed clips' (`MeleeClips`), laid
+	# over whatever the legs are doing.
+	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0 \
+			and (clips == null or not clips.covers(melee)):
 		_attack_left = 0.6
 		_current = ""
 		_play("attack", 1.3)
@@ -1852,6 +1872,11 @@ func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: Mele
 		if skin != null and not skin.get("worn_view") and skin.get("arm") != null and skin.arm.has_method("flinch"):
 			skin.arm.flinch(blade.cut_along(), 1.0 + blade.contact_weight)
 		return
+	if outcome == "parry":
+		# The defender's blade beats the strike aside (`MeleeClips.parried`).
+		var guarded := target.get_node_or_null("Skin")
+		if guarded != null and guarded.get("clips") != null:
+			guarded.clips.parried()
 	var at := bind_point(actor, target, blade.attack_dir)
 	ActionPose.of(actor).bind(at)
 	ActionPose.of(target).bind(at)

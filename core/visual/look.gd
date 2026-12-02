@@ -4209,6 +4209,40 @@ func grip_clip(build: String, clip: String) -> Animation:
 	return _grips[build].get(clip)
 
 
+## The hand-keyed melee clips made in Blender (`tools/blender/clips/<set>.py`,
+## exported by `build_clips.py`), one file a body build like the grips,
+## since each clip is keyed on that body's own bones. `%s` is the set, then
+## the build.
+const MELEE_CLIPS := "res://assets/characters/humans/clips/verge_%s_%s.glb"
+## "set@build" -> {"anims": {clip name -> Animation}, "marks": {clip name ->
+## {mark -> frame}}, "fps": frames a second}, loaded the first time asked.
+var _melee_clips := {}
+
+
+## The clip set `set` (as "sword") made for a body of `build`, as
+## {"anims", "marks", "fps"}, or {} when there is none (another body).
+func melee_clips(set_name: String, build: String) -> Dictionary:
+	var key := set_name + "@" + build
+	if not _melee_clips.has(key):
+		var found := {}
+		var path := MELEE_CLIPS % [set_name, build]
+		if ResourceLoader.exists(path):
+			var scene := load(path) as PackedScene
+			var root: Node = scene.instantiate() if scene != null else null
+			var player: AnimationPlayer = root.find_child("AnimationPlayer", true, false) if root != null else null
+			var anims := {}
+			if player != null:
+				for clip: StringName in player.get_animation_list():
+					anims[String(clip)] = player.get_animation(clip)
+			if root != null:
+				root.free()
+			var marks: JSON = load(path + ".marks.json") if ResourceLoader.exists(path + ".marks.json") else null
+			if not anims.is_empty() and marks != null and marks.data is Dictionary:
+				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30))}
+		_melee_clips[key] = found
+	return _melee_clips[key]
+
+
 ## Where the handle runs through the fitted grip `clip` of a `build` body:
 ## [middle, direction toward the blade] in the hand's frame
 ## (`WeaponArm._hand_frame`), or [] when there is none.

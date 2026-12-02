@@ -1,0 +1,119 @@
+extends RefCounted
+## `--sword-clips-only`, a mode `visual_check.gd` finds by itself: the
+## hand-keyed sword clips (`MeleeClips`) in the game on the Test Range,
+## each move shot frame by frame from the side, the front and the player's
+## own eyes, one sheet a move.
+##
+##   godot --path . res://tests/visual_check.tscn -- <dir> --sword-clips-only \
+##       [moves=light_right,light_left,overhead,heavy,guard] [views=side,front,first] [frames=12] [every=3]
+##
+## Run it with `--fixed-fps 60` so each column is `every` ticks apart.
+##
+## Saves `<dir>/sword_clips/<move>.png`, a row a view, a column a frame
+## (every `every` frames from the press), and prints the clip and frame
+## each column showed.
+
+const MOVES := ["light_right", "light_left", "overhead", "heavy", "guard"]
+const VIEWS := ["side", "front", "first"]
+const TILE := Vector2i(320, 360)
+const RangeShots := preload("res://tests/visual/range.gd")
+
+
+static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	var moves: Array = MOVES.duplicate()
+	var views: Array = VIEWS.duplicate()
+	var frames := 12
+	var every := 3
+	for arg in args:
+		if arg.begins_with("moves="):
+			moves = Array(arg.substr(6).split(","))
+		elif arg.begins_with("views="):
+			views = Array(arg.substr(6).split(","))
+		elif arg.begins_with("frames="):
+			frames = int(arg.substr(7))
+		elif arg.begins_with("every="):
+			every = int(arg.substr(6))
+	var dir := out_dir.path_join("sword_clips")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var staged := await RangeShots.stage(v, ["blade_scrap"])
+	var p: Actor = staged.player
+	var controller: PlayerController = staged.controller
+	(staged.hud as CanvasLayer).visible = false
+	var blade: MeleeWeapon = null
+	for i in p.weapons.size():
+		if p.weapons[i] is MeleeWeapon:
+			blade = p.weapons[i]
+			p._draw_weapon(i)
+	p.weapons_locked = false
+	p.set_physics_process(true)
+	await v._settle(40)
+	var skin := p.get_node_or_null("Skin")
+	if blade == null or skin == null or skin.get("clips") == null:
+		print("sword clips: no blade, skin or clips")
+		(staged.raid as Node).queue_free()
+		return
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	(staged.raid as Node).add_child(cam)
+	var start := p.global_transform
+	for move: String in moves:
+		var sheet := Image.create(TILE.x * frames, TILE.y * views.size(), false, Image.FORMAT_RGBA8)
+		var shown := PackedStringArray()
+		for row in views.size():
+			var view: String = views[row]
+			p.global_transform = start
+			p.velocity = Vector3.ZERO
+			p.cmd.secondary = false
+			blade.light_stamina = 0.0
+			blade.heavy_stamina = 0.0
+			p.stamina = p.max_stamina
+			await v._settle(45)
+			_press(p, blade, move)
+			# The tick after this signal reads the press.
+			await v.get_tree().physics_frame
+			for col in frames:
+				for k in every:
+					await v.get_tree().physics_frame
+					# Pressed for one tick, so a light is not taken for two.
+					p.cmd.primary_pressed = false
+					p.cmd.tertiary_pressed = false
+				p.global_position = start.origin
+				var chest := p.global_position + Vector3.UP * 1.25
+				if view == "first":
+					controller.view_mode = PlayerController.ViewMode.FIRST
+					controller.camera.make_current()
+				else:
+					var off := p.global_basis.x if view == "side" else -p.global_basis.z
+					cam.look_at_from_position(chest + off * 3.2 + Vector3.UP * 0.2, chest)
+					cam.make_current()
+				await v.get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				var image := v.get_viewport().get_texture().get_image()
+				image.convert(Image.FORMAT_RGBA8)
+				var size := image.get_size()
+				# The middle of the frame, to the tile's shape.
+				var w := mini(size.x, int(size.y * float(TILE.x) / TILE.y))
+				var crop := image.get_region(Rect2i((size.x - w) / 2, 0, w, size.y))
+				crop.resize(TILE.x, TILE.y)
+				sheet.blit_rect(crop, Rect2i(Vector2i.ZERO, TILE), Vector2i(col * TILE.x, row * TILE.y))
+				if row == 0:
+					shown.append("%s@%.1f w%.2f" % [skin.clips.clip, skin.clips.frame, skin.clips.weight])
+			p.cmd.secondary = false
+		var path := dir.path_join(move + ".png")
+		sheet.save_png(path)
+		print("sword clips  %-12s %s" % [move, " | ".join(shown)])
+		print("saved ", path)
+	(staged.raid as Node).queue_free()
+
+
+static func _press(p: Actor, blade: MeleeWeapon, move: String) -> void:
+	match move:
+		"guard":
+			p.cmd.secondary = true
+		"heavy":
+			blade.combo_step = 0
+			p.cmd.tertiary_pressed = true
+		_:
+			blade.combo_step = {"light_right": 0, "light_left": 1, "overhead": 2}.get(move, 0)
+			blade._combo_timer = 1.0 if blade.combo_step > 0 else 0.0
+			p.cmd.primary_pressed = true

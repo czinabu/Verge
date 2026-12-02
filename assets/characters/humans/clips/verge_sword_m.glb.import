@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bhcvhci2b2c0s"
-path="res://.godot/imported/verge_sword.glb-790119fdfbd652cb31bfd0756b52f8ef.scn"
+uid="uid://t6u5biapex4b"
+path="res://.godot/imported/verge_sword_m.glb-23a68c36a4f05b8bb219e87d9a87bfa9.scn"
 
 [deps]
 
-source_file="res://assets/characters/humans/clips/verge_sword.glb"
-dest_files=["res://.godot/imported/verge_sword.glb-790119fdfbd652cb31bfd0756b52f8ef.scn"]
+source_file="res://assets/characters/humans/clips/verge_sword_m.glb"
+dest_files=["res://.godot/imported/verge_sword_m.glb-23a68c36a4f05b8bb219e87d9a87bfa9.scn"]
 
 [params]
 
@@ -33,7 +33,7 @@ skins/use_named_skins=true
 animation/import=true
 animation/fps=30
 animation/trimming=false
-animation/remove_immutable_tracks=true
+animation/remove_immutable_tracks=false
 animation/import_rest_as_RESET=false
 import_script/path=""
 materials/extract=0
