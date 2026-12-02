@@ -38,7 +38,7 @@ static func run(t: Node) -> void:
 		OS.kill(pid)
 		return
 	var table := {}
-	for lag: float in [0.0, 0.05]:
+	for lag: float in [0.05, 0.0]:
 		dana.simulated_lag = lag
 		eli.simulated_lag = lag
 		await t.frames(60)
@@ -52,6 +52,13 @@ static func run(t: Node) -> void:
 				d = eli.raid.player
 				var seen := dana.actor_for(eli.my_actor_id)
 				if seen == null or d.is_dead or seen.global_position.distance_to(a.global_position) > 3.0:
+					# Killed by the cuts that got through: back in, then over.
+					if d.is_dead:
+						await t._wait_until(func() -> bool: return eli._can_redeploy, 600)
+						await t.frames(int(eli.raid.world.redeploy_delay * 60.0) + 30)
+						eli.deploy()
+						await t._wait_until(func() -> bool:
+							return eli.raid.player != null and not eli.raid.player.is_dead, 600)
 					await t._wait_until(func() -> bool:
 						return (eli.raid.player != null and not eli.raid.player.is_dead
 								and dana.actor_for(eli.my_actor_id) != null), 600)
@@ -116,6 +123,12 @@ static func _face_off(t: Node, a: Actor, d: Actor, dana: NetSession, eli: NetSes
 	a.cmd.move = Vector2.ZERO
 	d.cmd.move = Vector2.ZERO
 	if not met:
+		if OS.get_environment("PARRY_DEBUG") != "":
+			var sd := dana.actor_for(eli.my_actor_id)
+			var sa := eli.actor_for(dana.my_actor_id)
+			print("    no face-off: d dead %s, dana sees eli %s, eli sees dana %s, apart %.1f" % [
+					d.is_dead if is_instance_valid(d) else "freed", sd != null, sa != null,
+					a.global_position.distance_to(eli.raid.player.global_position) if eli.raid.player != null else -1.0])
 		return false
 	await t.frames(30)
 	return a.get_active_weapon() is MeleeWeapon and d.get_active_weapon() is MeleeWeapon
