@@ -74,8 +74,9 @@ var visor_level := 0
 ## reads it; it travels with the held keys so everyone sees a raised watch
 ## (`ActorSkin._update_watch_glow`, and the arm lift).
 var watch_up := false
-## Index of the weapon to switch to, -1 to keep the current one, or
-## `HOLSTER` to put the weapon in hand away.
+## Index of the weapon to switch to, -1 to keep the current one,
+## `HOLSTER` to put the weapon in hand away, or `FISTS` to raise the bare
+## hands (`Actor.fists`).
 var switch_weapon := -1
 ## Held: the phone is out. Nothing in the simulation reads it; it travels
 ## with the held keys so everyone else's view shows the player looking at
@@ -96,6 +97,7 @@ var helmet_off := false
 var lamp := false
 
 const HOLSTER := -2
+const FISTS := -3
 
 
 ## Clears everything that should only last a single tick.
@@ -232,7 +234,7 @@ func flags() -> int:
 ## fields change. The bits themselves are in the manifest by their names
 ## (`WIRE_ALSO`), so a new flag needs nothing here.
 const WIRE_COMMAND := 1
-const WIRE_ALSO := ["FLAG_", "STATE_", "EMOTE_", "VISOR_LEVEL_", "MAX_EMOTE", "ARRAY_SIZE", "HOLSTER"]
+const WIRE_ALSO := ["FLAG_", "STATE_", "EMOTE_", "VISOR_LEVEL_", "MAX_EMOTE", "ARRAY_SIZE", "HOLSTER", "FISTS"]
 
 
 func to_array() -> Array:
@@ -287,7 +289,7 @@ func apply_array(data: Array) -> void:
 	var held := maxi(int(_number(data[STANCE_INDEX])), 0)
 	stance = clampi(held & 3, 0, 2)
 	emote = clampi(held >> EMOTE_SHIFT, 0, MAX_EMOTE)
-	switch_weapon = clampi(int(_number(data[SWITCH_INDEX])), HOLSTER, 8)
+	switch_weapon = clampi(int(_number(data[SWITCH_INDEX])), FISTS, 8)
 
 
 static func _number(value: Variant) -> float:
