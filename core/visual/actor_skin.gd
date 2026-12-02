@@ -1246,6 +1246,44 @@ func far_key() -> String:
 			actor.body_color.to_html(), _helmet_id, _frame_id, _pack_key.get_slice("|", 0), held]
 
 
+## This body's own colours for a baked copy drawn in them (`FarBodies`,
+## `far_body.gdshader`): its undersuit's top, its legs' and its skin tone,
+## each sRGB packed as 1 + r * 65536 + g * 256 + b (0 to 255 each), which a
+## 32-bit float holds exactly; 0 for one it does not have (the copy keeps
+## the baked one). Alpha 1.
+func far_colours() -> Color:
+	var top := _part_suit("PartBody")
+	var legs := _part_suit("PartLegs")
+	if legs.a <= 0.0:
+		legs = top
+	var skin := Color(0, 0, 0, 0)
+	for mat in _materials:
+		if int(mat.get_shader_parameter("surface_kind") if mat.get_shader_parameter("surface_kind") != null else 0) == 1:
+			var tone: Variant = mat.get_shader_parameter("recolor")
+			if tone is Color:
+				skin = Color(tone.r, tone.g, tone.b, 1.0)
+				break
+	return Color(_packed(top), _packed(legs), _packed(skin), 1.0)
+
+
+static func _packed(colour: Color) -> float:
+	return 1.0 + colour.r8 * 65536 + colour.g8 * 256 + colour.b8 if colour.a > 0.0 else 0.0
+
+
+func _part_suit(part: String) -> Color:
+	var mi := find_child(part, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null or mi.mesh.get_surface_count() == 0:
+		return Color(0, 0, 0, 0)
+	var mat := mi.get_active_material(0) as ShaderMaterial
+	if mat == null:
+		return Color(0, 0, 0, 0)
+	var suit: Variant = mat.get_shader_parameter("suit")
+	var colour: Variant = mat.get_shader_parameter("suit_color")
+	if not (suit is float or suit is int) or float(suit) <= 0.0 or not colour is Color:
+		return Color(0, 0, 0, 0)
+	return Color(colour.r, colour.g, colour.b, 1.0)
+
+
 ## Put out of sight and left unposed while a baked copy stands in for it
 ## (`FarBodies`): its animation, skeleton, arm and shown motion all stop.
 func go_far() -> void:

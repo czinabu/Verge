@@ -48,6 +48,22 @@ static func run(t: Node) -> void:
 	t.check(result.has("meshes") and (result.meshes as Array).size() == PoseBaker.POSES
 			and (result.meshes as Array).all(func(m: Variant) -> bool: return m is Mesh),
 			"its look is baked into every pose (%d frames)" % waited)
+	# Bodies alike but for their clothes and skin share a bake: the vertices
+	# say which are suit and which bare skin, and each copy carries its own.
+	var colours: PackedColorArray = (result.meshes[0] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var marked := {}
+	for c in colours:
+		marked[snappedf(c.a, 0.01)] = true
+	t.check(marked.has(snappedf(PoseBaker.SKIN_MARK, 0.01)) and marked.has(snappedf(PoseBaker.SUIT_MARK, 0.01)),
+			"its copy marks bare skin and the undersuit (%s)" % [marked.keys()])
+	var own: Color = skin.far_colours()
+	var packed := int(own.b - 1.0)
+	var tone := Color8(packed >> 16, (packed >> 8) & 255, packed & 255)
+	var skin_mat: Array = (skin._materials as Array).filter(func(m: ShaderMaterial) -> bool:
+			return m.get_shader_parameter("surface_kind") == 1)
+	var real_tone: Color = skin_mat[0].get_shader_parameter("recolor") if not skin_mat.is_empty() else Color.BLACK
+	t.check(own.r >= 1.0 and own.b >= 1.0 and own.a == 1.0 and tone.is_equal_approx(Color8(real_tone.r8, real_tone.g8, real_tone.b8)),
+			"and it is drawn in its own suit and skin tone (%s against %s)" % [tone, real_tone])
 	t.check(skin.far and not skin.visible and not skin.is_processing() and not bot.hand.visible,
 			"110 m off it is out of sight and not posed")
 	await t.frames(2)
@@ -97,5 +113,5 @@ static func _drawn(bodies: FarBodies) -> Array[Vector3]:
 				continue
 			var buffer: PackedFloat32Array = look.buffers[p]
 			for i in multimesh.visible_instance_count:
-				out.append(Vector3(buffer[i * 12 + 3], buffer[i * 12 + 7], buffer[i * 12 + 11]))
+				out.append(Vector3(buffer[i * 16 + 3], buffer[i * 16 + 7], buffer[i * 16 + 11]))
 	return out

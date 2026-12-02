@@ -23,13 +23,24 @@ const AIM := RUN_FRAMES + 1
 const KNEEL := RUN_FRAMES + 2
 const DEAD := RUN_FRAMES + 3
 const POSES := RUN_FRAMES + 4
-## Triangles a far copy keeps (a full body has over ten thousand).
+## With `marks` on, a baked vertex's alpha says what it is, so a copy can
+## be drawn in another body's colours (`far_body.gdshader` reads them): the
+## undersuit on the legs' part, the undersuit anywhere else, bare skin
+## (its red then the texture's own brightness, not a colour), or 0 for the
+## rest, kept as baked.
+const LEGS_MARK := 1.0
+const SUIT_MARK := 2.0 / 3.0
+const SKIN_MARK := 1.0 / 3.0
+## Triangles a far copy keeps unless asked for another number (a full body
+## has over ten thousand; Ashfront's scenery army, hundreds of metres off,
+## keeps this many).
 const FAR_TRIANGLES := 900
 
 ## What each key was baked to: {"meshes": Array of `POSES` meshes, "cycle":
 ## metres the run covers in one cycle}, or {} where it could not be baked.
 static var baked := {}
-## Keys asked for and not yet baked, in order: [key, host, dress, done].
+## Keys asked for and not yet baked, in order: [key, host, dress, done,
+## triangles, marks].
 static var _queue: Array = []
 ## Bakes running now, at most `AT_ONCE`.
 static var _running: Array = []
@@ -42,6 +53,9 @@ signal finished(result: Dictionary)
 ## after (its gear), as `Raid.spawn_bot` does a bot.
 var dress := Callable()
 var triangles := FAR_TRIANGLES
+## Whether vertices are marked as suit or skin (`SKIN_MARK`); off, every
+## vertex carries its own colour, ready to draw as it is.
+var marks := false
 var key := ""
 var _actor: Actor
 var _skin: Node
@@ -50,6 +64,7 @@ var _meshes: Array = []
 var _want := -1
 var _run_anim := ""
 var _images := {}
+var _colour_cache := {}
 var _wraps: Array[Vector3] = []
 ## Poses caught (their simplifying may still be running) and the threads
 ## simplifying them: pose to [task id, result].
@@ -59,11 +74,14 @@ var _last_phase := -1.0
 
 
 ## Asks for `key`'s poses: `done` is called with the result once they are
-## baked (at once if they already are), the stand-in dressed by `dress`.
+## baked (at once if they already are), the stand-in dressed by `dress`,
+## each pose kept to about `most` triangles, its vertices marked if
+## `p_marks` (`marks`).
 ## The baker runs under `host`; a host freed first drops its request.
 ## `done` and `dress` should be bound to a node, never a lambda holding one,
 ## since a bake outlives frames.
-static func request(host: Node, p_key: String, p_dress: Callable, done: Callable) -> void:
+static func request(host: Node, p_key: String, p_dress: Callable, done: Callable, most := FAR_TRIANGLES,
+		p_marks := false) -> void:
 	if baked.has(p_key):
 		if done.is_valid():
 			done.call(baked[p_key])
@@ -78,7 +96,7 @@ static func request(host: Node, p_key: String, p_dress: Callable, done: Callable
 				if done.is_valid():
 					done.call(result))
 			return
-	_queue.append([p_key, weakref(host), p_dress, [done]])
+	_queue.append([p_key, weakref(host), p_dress, [done], most, p_marks])
 	_next()
 
 
@@ -105,6 +123,8 @@ static func _next() -> void:
 		var baker := PoseBaker.new()
 		baker.key = job[0]
 		baker.dress = job[2]
+		baker.triangles = job[4]
+		baker.marks = job[5]
 		for done: Callable in job[3]:
 			baker.finished.connect(func(result: Dictionary) -> void:
 				if done.is_valid():
@@ -321,14 +341,27 @@ func merge(body: Node3D) -> Array:
 				up.resize(v.size())
 				up.fill(Vector3.UP)
 				normals.append_array(up)
-			colours.append_array(_colours(mi.get_active_material(s), arrays))
+			# The same part's colours in every pose: worked out once.
+			var material := mi.get_active_material(s)
+			var known := "%d:%d:%d:%d" % [mi.get_instance_id(), s, material.get_instance_id() if material else 0, v.size()]
+			if not _colour_cache.has(known):
+				_colour_cache[known] = _colours(material, arrays, LEGS_MARK if mi.name == &"PartLegs" else SUIT_MARK)
+			colours.append_array(_colour_cache[known])
 			var idx: Variant = arrays[Mesh.ARRAY_INDEX]
-			if idx is PackedInt32Array and not (idx as PackedInt32Array).is_empty():
-				for i: int in idx:
-					indices.append(base + i)
-			else:
-				for i in v.size():
-					indices.append(base + i)
+			var list: PackedInt32Array = idx if idx is PackedInt32Array and not (idx as PackedInt32Array).is_empty() \
+					else PackedInt32Array(range(v.size()))
+			var from := indices.size()
+			indices.resize(from + list.size())
+			# A part placed mirrored (a left-hand piece made from a right one)
+			# has its triangles wound the other way round: turned back, so
+			# the copy's faces all face out.
+			var mirrored := xf.basis.determinant() < 0.0
+			for i in list.size():
+				var j := i
+				if mirrored and i % 3 != 0:
+					# The second and third corners swapped.
+					j = i + 1 if i % 3 == 1 else i - 1
+				indices[from + i] = base + list[j]
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
@@ -338,55 +371,120 @@ func merge(body: Node3D) -> Array:
 	return out
 
 
-## A surface's colour at each vertex: its material's colour times its
-## texture where the vertex's UV falls.
-func _colours(material: Material, arrays: Array) -> PackedColorArray:
+## A surface's colour at each vertex (sRGB), worked out as its material
+## draws it: a plain material's colour times its texture where the
+## vertex's UV falls; a person's (`character.gdshader`) recoloured, dressed
+## in the side's tint and covered by the undersuit as the shader does, in
+## linear light; gear's (`gear.gdshader`) its base colour. With `marks`
+## on, alpha says what the vertex is (`SKIN_MARK`), `mark` being the
+## suit's on this part.
+func _colours(material: Material, arrays: Array, mark := SUIT_MARK) -> PackedColorArray:
 	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var colour := Color(0.5, 0.5, 0.5)
-	var texture: Texture2D = null
-	if material is ShaderMaterial:
-		var sm := material as ShaderMaterial
-		var base: Variant = sm.get_shader_parameter("base_color")
-		if base is Color:
-			colour = base
-		elif base is Vector3:
-			colour = Color(base.x, base.y, base.z)
-		else:
-			colour = Color.WHITE
-		var tint: Variant = sm.get_shader_parameter("tint")
-		if tint is Color:
-			colour *= tint
-		var tex: Variant = sm.get_shader_parameter("base_tex")
-		if tex is Texture2D:
-			texture = tex
-	elif material is BaseMaterial3D:
-		colour = (material as BaseMaterial3D).albedo_color
-		texture = (material as BaseMaterial3D).albedo_texture
-	colour.a = 1.0
 	var out := PackedColorArray()
 	out.resize(v.size())
-	out.fill(colour)
 	var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
-	if texture == null or not uvs is PackedVector2Array or (uvs as PackedVector2Array).size() != v.size():
+	var uv_list: PackedVector2Array = uvs if uvs is PackedVector2Array and (uvs as PackedVector2Array).size() == v.size() \
+			else PackedVector2Array()
+	if material is BaseMaterial3D:
+		var colour := (material as BaseMaterial3D).albedo_color
+		colour.a = 0.0 if marks else 1.0
+		out.fill(colour)
+		var image := _image((material as BaseMaterial3D).albedo_texture)
+		if image != null and not uv_list.is_empty():
+			for i in v.size():
+				out[i] = colour * _texel(image, uv_list[i])
 		return out
+	if not material is ShaderMaterial:
+		out.fill(Color(0.5, 0.5, 0.5, 0.0 if marks else 1.0))
+		return out
+	var sm := material as ShaderMaterial
+	var base := _param_colour(sm, "base_color", Color.WHITE)
+	var image := _image(sm.get_shader_parameter("base_tex") as Texture2D)
+	if sm.get_shader_parameter("has_rest") == null and sm.get_shader_parameter("recolor") == null:
+		# Not a person's material: its colour and tint over its texture.
+		var colour := base * _param_colour(sm, "tint", Color.WHITE)
+		colour.a = 0.0 if marks else 1.0
+		out.fill(colour)
+		if image != null and not uv_list.is_empty():
+			for i in v.size():
+				out[i] = colour * _texel(image, uv_list[i])
+		return out
+	# A person's: the shader's own steps, in linear light.
+	var base_l := base.srgb_to_linear()
+	var recolor := _param_colour(sm, "recolor", Color.WHITE).srgb_to_linear()
+	var recolor_amount := _param_float(sm, "recolor_amount", 0.0)
+	var recolor_shading := _param_float(sm, "recolor_shading", 0.0)
+	var tint := _param_colour(sm, "tint", Color.WHITE).srgb_to_linear()
+	var saturation := _param_float(sm, "saturation", 0.35)
+	var brightness := _param_float(sm, "brightness", 0.8)
+	var kind := int(_param_float(sm, "surface_kind", 0.0))
+	var person := _param_float(sm, "has_rest", 0.0) > 0.5
+	var suit := _param_float(sm, "suit", 0.0)
+	var bare_skin := 0.0
+	if person:
+		bare_skin = 1.0 if kind == 1 else (1.0 - suit if kind == 2 else 0.0)
+	var suited := suit if person and kind == 2 else 0.0
+	var suit_colour := _param_colour(sm, "suit_color", Color(0.075, 0.08, 0.09)).srgb_to_linear()
+	for i in v.size():
+		var c := base_l
+		if image != null and not uv_list.is_empty():
+			c = _texel(image, uv_list[i]).srgb_to_linear() * base_l
+		var own := c.get_luminance()
+		if marks and bare_skin > 0.5 and suited <= 0.5:
+			# Bare skin: only how light the texture is here; the copy's own
+			# skin tone is laid over it when drawn.
+			out[i] = Color(own, own, own, SKIN_MARK)
+			continue
+		c = c.lerp(recolor * lerpf(1.0, 0.45 + 1.1 * own, recolor_shading), recolor_amount)
+		var l := c.get_luminance()
+		var grey := Color(l, l, l)
+		var dressed := grey.lerp(c, saturation) * tint * brightness
+		var skin := grey.lerp(c, 0.85) * 0.82
+		c = dressed.lerp(skin, bare_skin)
+		if suited > 0.0:
+			c = c.lerp(suit_colour, suited)
+		c = c.linear_to_srgb()
+		c.a = mark if marks and suited > 0.5 else (0.0 if marks else 1.0)
+		out[i] = c
+	return out
+
+
+static func _param_colour(sm: ShaderMaterial, param: String, fallback: Color) -> Color:
+	var value: Variant = sm.get_shader_parameter(param)
+	if value is Color:
+		return value
+	if value is Vector3:
+		return Color(value.x, value.y, value.z)
+	return fallback
+
+
+static func _param_float(sm: ShaderMaterial, param: String, fallback: float) -> float:
+	var value: Variant = sm.get_shader_parameter(param)
+	return float(value) if value is float or value is int else fallback
+
+
+## A texture's image, small, to read colours from (null for none).
+func _image(texture: Texture2D) -> Image:
+	if texture == null:
+		return null
 	var image: Image = _images.get(texture)
 	if image == null:
 		image = texture.get_image()
 		if image == null:
-			return out
+			return null
 		if image.is_compressed():
 			image.decompress()
 		if image.get_width() > 128:
 			image.resize(128, maxi(1, image.get_height() * 128 / image.get_width()))
 		_images[texture] = image
-	var w := image.get_width() - 1
-	var h := image.get_height() - 1
-	var uv_list: PackedVector2Array = uvs
-	for i in v.size():
-		var uv := uv_list[i]
-		var texel := image.get_pixel(int(fposmod(uv.x, 1.0) * w), int(fposmod(uv.y, 1.0) * h))
-		out[i] = Color(colour.r * texel.r, colour.g * texel.g, colour.b * texel.b, 1.0)
-	return out
+	return image
+
+
+static func _texel(image: Image, uv: Vector2) -> Color:
+	var texel := image.get_pixel(int(fposmod(uv.x, 1.0) * (image.get_width() - 1)),
+			int(fposmod(uv.y, 1.0) * (image.get_height() - 1)))
+	texel.a = 1.0
+	return texel
 
 
 ## The far copy: the merged body's arrays simplified to about `most`

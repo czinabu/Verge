@@ -22,8 +22,9 @@ extends Node3D
 ## without `Look`, and nothing here touches the simulation.
 
 ## Seen metres past which a bot is drawn as a baked copy (a person 60 m off
-## is about 20 pixels tall on a 1080p screen).
-var far_range := 60.0
+## is about 20 pixels tall on a 1080p screen): the second of the shared
+## distance tiers (`ViewBudget.RANGES`).
+var far_range := ViewBudget.RANGES[1]
 ## It turns back into a real body this much nearer, so one walking along
 ## the line does not flicker between the two.
 var near_margin := 6.0
@@ -40,11 +41,14 @@ var rekey_every := 30
 ## Seconds off the ground before a far body is a real one again (a jump is
 ## drawn in its run; a flight is not).
 var air_limit := 0.6
-## The field of view `far_range` is for, as `ActorSkin.detail_fov`.
-var detail_fov := 80.0
+## Triangles each baked pose keeps: enough that a thin arm or leg is not
+## simplified away 60 m off.
+var triangles := 3000
+## The field of view `far_range` is for (`ViewBudget.FOV`).
+var detail_fov := ViewBudget.FOV
 
 ## One entry a body: {"skin", "far", "key", "phase", "air", "since", "dead",
-## "rekey"}.
+## "suit", "rekey"}.
 var _bodies: Array[Dictionary] = []
 ## Per look: {"meshes", "cycle", "multimeshes", "buffers", "counts"}.
 var _looks := {}
@@ -87,7 +91,7 @@ func add(skin: Node) -> void:
 		if entry.skin == skin:
 			return
 	_bodies.append({"skin": skin, "far": false, "key": "", "phase": randf(), "air": 0.0, "since": 0.0,
-			"dead": false, "rekey": randi() % maxi(rekey_every, 1)})
+			"dead": false, "suit": Color(0, 0, 0, 0), "rekey": randi() % maxi(rekey_every, 1)})
 
 
 ## How many bodies are drawn as baked copies now.
@@ -133,6 +137,7 @@ func _process(delta: float) -> void:
 			if key == "" or not _baked(key, actor):
 				continue
 			entry.key = key
+			entry.suit = skin.far_colours()
 			entry.far = true
 			entry.air = 0.0
 			entry.since = 0.0
@@ -153,6 +158,7 @@ func _process(delta: float) -> void:
 					if key != entry.key:
 						keep = key != "" and _baked(key, actor)
 						entry.key = key
+					entry.suit = skin.far_colours()
 			if not keep:
 				entry.far = false
 				skin.come_near()
@@ -182,7 +188,7 @@ func _baked(key: String, actor: Actor) -> bool:
 	var done: Variant = PoseBaker.baked.get(key)
 	if done == null:
 		if not PoseBaker.asked(key):
-			PoseBaker.request(self, key, _dress.bind(_spec(actor)), _on_baked.bind(key))
+			PoseBaker.request(self, key, _dress.bind(_spec(actor)), _on_baked.bind(key), triangles, true)
 		return false
 	if (done as Dictionary).is_empty():
 		return false
@@ -263,15 +269,18 @@ func _place(entry: Dictionary, skin: Node, actor: Actor, delta: float) -> void:
 	# Taken out while it is written, so the write is in place, not a copy.
 	var buffer: PackedFloat32Array = look.buffers[pose]
 	look.buffers[pose] = PackedFloat32Array()
-	if buffer.size() < (n + 1) * 12:
-		buffer.resize(maxi(12 * 8, buffer.size() * 2))
+	if buffer.size() < (n + 1) * 16:
+		buffer.resize(maxi(16 * 8, buffer.size() * 2))
 	var xf := actor.global_transform
 	# Grown or shrunk from the baked body's height to this one's.
 	var b := xf.basis * (float(skin.get("_body_scale")) / float(look.scale))
-	var o := n * 12
+	var suit: Color = entry.suit
+	var o := n * 16
 	buffer[o] = b.x.x; buffer[o + 1] = b.y.x; buffer[o + 2] = b.z.x; buffer[o + 3] = xf.origin.x
 	buffer[o + 4] = b.x.y; buffer[o + 5] = b.y.y; buffer[o + 6] = b.z.y; buffer[o + 7] = xf.origin.y
 	buffer[o + 8] = b.x.z; buffer[o + 9] = b.y.z; buffer[o + 10] = b.z.z; buffer[o + 11] = xf.origin.z
+	# Its own suit and skin colours, over the baked body's (`far_body.gdshader`).
+	buffer[o + 12] = suit.r; buffer[o + 13] = suit.g; buffer[o + 14] = suit.b; buffer[o + 15] = suit.a
 	look.buffers[pose] = buffer
 	counts[pose] = n + 1
 
@@ -287,6 +296,7 @@ func _hand_over(look: Dictionary) -> void:
 				continue
 			multimesh = MultiMesh.new()
 			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.use_custom_data = true
 			multimesh.mesh = look.meshes[p]
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multimesh
@@ -296,7 +306,7 @@ func _hand_over(look: Dictionary) -> void:
 			add_child(node)
 			look.multimeshes[p] = multimesh
 		var buffer: PackedFloat32Array = look.buffers[p]
-		var room := buffer.size() / 12
+		var room := buffer.size() / 16
 		if multimesh.instance_count != room and n > 0:
 			multimesh.instance_count = room
 		if n > 0:
