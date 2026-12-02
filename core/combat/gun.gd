@@ -12,6 +12,9 @@ extends Weapon
 
 signal fired(from: Vector3, to: Vector3)
 
+## The gun's Mk (`ItemDB._weapon_tier`): 2 and 3 are crafted and handle a
+## little better, never hitting harder.
+var tier := 1
 var damage := 20.0
 ## Fires once per trigger pull instead of while the trigger is held.
 var semi_auto := false
