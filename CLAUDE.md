@@ -214,6 +214,7 @@ godot --headless --fixed-fps 60 --path . res://tests/frame_bench.tscn -- --look 
 godot --headless --path . res://tests/server_bench.tscn -- --plaza 10 --per-world 7 --arena 4   # the whole server at once: tick time per session, travel against 3 s
 godot --headless --path . res://tests/server_bench.tscn -- --cluster --plaza 10 --per-world 7 --arena 4   # the same with one program per world; times a trip made on a connection opened ahead
 godot --headless --path . -s res://tools/profile/profile.gd -- --out <dir> -- --world <id> --look --seed 7   # which script functions the frame bench's frame goes to (Godot's profiler without the editor; add --window --visual on a real GPU for the renderer's passes)
+python3 tools/perf_gate/perf_gate.py --godot <godot> --base <older checkout> --head .   # the perf gate: the benches on two builds side by side, fails when the head is slower (nightly in .github/workflows/perf.yml, and on a PR labelled perf)
 godot --headless --fixed-fps 60 --path . res://tests/feel_bench.tscn   # how each rig answers, in numbers
 godot --headless --fixed-fps 60 --path . res://tests/duel_bench.tscn   # how each enemy type fights a reference player (DESIGN.md "Enemy balance")
 godot --headless --path . res://tests/gun_bench.tscn   # every gun's time to kill by range and armor (DESIGN.md "Gun roles")
