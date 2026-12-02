@@ -682,7 +682,8 @@ func _build_environment() -> void:
 		"ambient_energy": 2.1,
 		"exposure": 1.55,
 		"saturation": 0.82,
-		"contrast": 1.22,
+		# Less crush: at 1.22 everything out of the light went to black.
+		"contrast": 1.12,
 		"glow": 0.9,
 	})
 	Look.weather(self, "embers", 45.0)
