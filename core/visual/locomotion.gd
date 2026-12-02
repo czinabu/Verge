@@ -116,6 +116,31 @@ var stride_lift := 0.6
 ## How far the body leans into the longest stride, in radians.
 var sprint_lean := 0.25
 var stride_rate := 3.0
+## The run settled (Caleb: it looked hoppy, and what is on the back swung
+## about). Over a run or sprint clip on the ground (`_settle_run`,
+## `_settle_trunk`): the hips keep `settle_bounce` of their rise and fall
+## about the clip's average height; both feet off the ground at once, the
+## lower one comes `1 - settle_flight` of the way back down (its heel or
+## toe, whichever is lower, past `settle_heel` m), the legs bent to reach;
+## and the chest keeps `settle_trunk` of its turn about the clip's average
+## lie, the whole trunk turned back from the bottom of the spine, which
+## calms the arms, the head and whatever hangs on the back with it. The
+## sprint (`_sprint_name`) has its own shares, since the pack's sprint is
+## not calmed when the rig is built. Eased in at `settle_rate` a second.
+var settle_bounce := 0.5
+var settle_bounce_sprint := 0.4
+var settle_flight := 0.25
+var settle_flight_sprint := 0.3
+var settle_heel := 0.03
+var settle_trunk := 0.55
+var settle_trunk_sprint := 0.4
+var settle_rate := 5.0
+var settle_weight := 0.0
+## The clips the settle works on, by name: the runs and the sprint.
+var _settle_clips := {}
+## Each foot's toe (its first child bone, -1 without), in `_feet`'s order:
+## a foot's lowest point is its heel or its toe.
+var _toes: Array[int] = []
 ## The slide pose: how far the hips drop (m) and the body leans back (radians),
 ## and where each leg points, in the actor's space along the slide (x right,
 ## y up, z back). The lead leg reaches out in front; the trailing one folds under.
@@ -523,6 +548,9 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 			gaits[key] = travel
 	if gaits.has("sprint"):
 		_sprint_name = anims["sprint"]
+	for key: String in RUN_KEYS + SPRINT_KEYS:
+		if player and gaits.has(key) and anims.has(key) and player.has_animation(anims[key]):
+			_settle_clips[anims[key]] = player.get_animation(anims[key])
 	if skeleton == null:
 		return
 	for bone in skeleton.get_bone_count():
@@ -537,6 +565,8 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 		if leg.size() == 3:
 			_legs.append_array(leg.slice(0, 2))
 			_feet.append(leg[2])
+			var toes := skeleton.get_bone_children(leg[2])
+			_toes.append(toes[0] if toes.size() > 0 else -1)
 			_foot_on_shin[leg[2]] = skeleton.get_bone_global_rest(leg[1]).affine_inverse() \
 					* skeleton.get_bone_global_rest(leg[2])
 	for chain_key: String in ["off_arm", "arm"]:
@@ -640,10 +670,20 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	upper.name = "GunUpperBody"
 	upper.run = _overlay_upper
 	skeleton.add_child(upper)
+	# The chest calmed before the stride's lean, which it would undo; the
+	# hips and feet after the stride's stretch, which lifts the feet.
+	var trunk := WeaponArm.Hook.new()
+	trunk.name = "RunTrunk"
+	trunk.run = _settle_trunk
+	skeleton.add_child(trunk)
 	var stretch := WeaponArm.Hook.new()
 	stretch.name = "SprintStride"
 	stretch.run = _stretch_stride
 	skeleton.add_child(stretch)
+	var settle := WeaponArm.Hook.new()
+	settle.name = "RunSettle"
+	settle.run = _settle_run
+	skeleton.add_child(settle)
 	var legs := WeaponArm.Hook.new()
 	legs.name = "LegsToTravel"
 	legs.run = _turn_lower
@@ -949,6 +989,9 @@ func update(delta: float) -> void:
 	overlay_weight = move_toward(overlay_weight, 1.0 if overlay and not _overlay_tracks.is_empty() else 0.0,
 			overlay_rate * delta)
 	stride = move_toward(stride, stride_target, stride_rate * delta)
+	var settling := _settle_clips.has(current_anim) and not actor.is_dead and actor.vehicle == null \
+			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not actor.crouched
+	settle_weight = move_toward(settle_weight, 1.0 if settling else 0.0, settle_rate * delta)
 	stand_legs_weight = move_toward(stand_legs_weight, 1.0 if stand_legs and not _stand_tracks.is_empty() else 0.0,
 			stand_legs_rate * delta)
 	air_legs_weight = move_toward(air_legs_weight, 1.0 if air_legs and not _air_tracks.is_empty() else 0.0,
@@ -1235,6 +1278,140 @@ func _slide_clip() -> void:
 		else:
 			var at := anim.position_track_interpolate(entry[1], time)
 			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(at, weight))
+
+
+## What the settle needs from a run clip, in skeleton space along `up`:
+## the hips' average height, the lowest either ankle gets, the ankles'
+## average height and the chest's average lie. {} without the bones.
+func _settle_facts(anim: Animation, up: Vector3) -> Dictionary:
+	var hips := skeleton.find_bone(_hip_name)
+	if anim == null or anim.length <= 0.0 or hips < 0 or _spine.is_empty() or _feet.size() != 2:
+		return {}
+	var chest: int = _spine[_spine.size() - 1]
+	var key := _clip_key("settle", anim, [hips, chest, _feet, up.snapped(Vector3.ONE * 0.001)])
+	var known: Variant = _clip_facts.get(key)
+	if known != null:
+		return known
+	var tracks := _tracks_by_bone(anim)
+	var steps := 32
+	var hip_sum := 0.0
+	var foot_sum := 0.0
+	var ground := INF
+	var turn := Vector4.ZERO
+	var first := Quaternion.IDENTITY
+	for i in steps:
+		var time := anim.length * i / steps
+		hip_sum += _bone_global(hips, anim, tracks, time).origin.dot(up)
+		for side in _feet.size():
+			var at := _bone_global(_feet[side], anim, tracks, time)
+			var h := at.origin.dot(up)
+			if _toes[side] >= 0:
+				h = minf(h, (at * skeleton.get_bone_rest(_toes[side])).origin.dot(up))
+			foot_sum += h
+			ground = minf(ground, h)
+		var q := _bone_global(chest, anim, tracks, time).basis.get_rotation_quaternion()
+		if i == 0:
+			first = q
+		elif q.dot(first) < 0.0:
+			q = -q
+		turn += Vector4(q.x, q.y, q.z, q.w)
+	turn = turn.normalized()
+	var out := {"hips": hip_sum / steps, "feet": foot_sum / (steps * 2), "ground": ground,
+			"chest": Quaternion(turn.x, turn.y, turn.z, turn.w)}
+	_clip_facts[key] = out
+	return out
+
+
+## The skeleton's up and the facts for the clip playing, or {} when the
+## settle has nothing to do.
+func _settle_now() -> Dictionary:
+	if settle_weight <= 0.0 or not _settle_clips.has(current_anim) or _lead.size() != 3 or _trail.size() != 3 \
+			or _toes.size() != 2:
+		return {}
+	var anim: Animation = _settle_clips[current_anim]
+	if anim == null:
+		return {}
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	var up := (to_skeleton * Vector3.UP).normalized()
+	var facts := _settle_facts(anim, up)
+	if facts.is_empty():
+		return {}
+	return {"up": up, "facts": facts}
+
+
+## Turns the trunk back toward the run clip's average lie (`settle_trunk`).
+func _settle_trunk() -> void:
+	var now := _settle_now()
+	if now.is_empty():
+		return
+	var keep := settle_trunk_sprint if _sprint_clip() else settle_trunk
+	var chest: int = _spine[_spine.size() - 1]
+	var lie := skeleton.get_bone_global_pose(chest).basis.get_rotation_quaternion()
+	var mean: Quaternion = now["facts"]["chest"]
+	var fix := mean * lie.inverse()
+	if fix.w < 0.0:
+		fix = -fix
+	fix = Quaternion.IDENTITY.slerp(fix.normalized(), (1.0 - keep) * settle_weight)
+	var base := skeleton.get_bone_global_pose(_spine[0])
+	base.basis = Basis(fix) * base.basis
+	skeleton.set_bone_global_pose(_spine[0], base)
+
+
+## Takes the hop out of the run (`settle_bounce`, `settle_flight`): the
+## hips nearer their average height, the lower foot nearer the ground while
+## both are up, the legs reaching for the feet.
+func _settle_run() -> void:
+	var now := _settle_now()
+	if now.is_empty():
+		return
+	var hips := skeleton.find_bone(_hip_name)
+	var up: Vector3 = now["up"]
+	var facts: Dictionary = now["facts"]
+	var sprint := _sprint_clip()
+	var w := settle_weight
+	var meter := 1.0 / skeleton.global_basis.get_scale().y
+	# The stride's stretch lifts the feet about their average height, so
+	# the ground it reaches moves with it.
+	var lift_scale := 1.0 + (stride - 1.0) * stride_lift if stride > 1.001 else 1.0
+	var ground: float = facts["feet"] + (float(facts["ground"]) - float(facts["feet"])) * lift_scale
+	var feet: Array[Transform3D] = [skeleton.get_bone_global_pose(_lead[2]), skeleton.get_bone_global_pose(_trail[2])]
+	var low := INF
+	for i in 2:
+		low = minf(low, feet[i].origin.dot(up))
+		if _toes[i] >= 0:
+			low = minf(low, skeleton.get_bone_global_pose(_toes[i]).origin.dot(up))
+	var off := maxf(0.0, low - ground - settle_heel * meter)
+	var drop := off * (1.0 - (settle_flight_sprint if sprint else settle_flight)) * w
+	var pose := skeleton.get_bone_global_pose(hips)
+	var height := pose.origin.dot(up)
+	var keep := settle_bounce_sprint if sprint else settle_bounce
+	pose.origin -= up * (height - float(facts["hips"])) * (1.0 - keep) * w
+	skeleton.set_bone_global_pose(hips, pose)
+	var legs := [_lead, _trail]
+	for i in 2:
+		var leg: Array[int] = legs[i]
+		feet[i].origin -= up * drop
+		_reach(leg, feet[i].origin)
+		skeleton.set_bone_global_pose(leg[2], feet[i])
+
+
+## Where a bone is in skeleton space at a time in a clip (its whole
+## transform), from the clip's tracks and the rest pose.
+func _bone_global(bone: int, anim: Animation, tracks: Dictionary, time: float) -> Transform3D:
+	var at := Transform3D.IDENTITY
+	var up := bone
+	while up >= 0:
+		var rest := skeleton.get_bone_rest(up)
+		var own: Dictionary = tracks.get(up, {})
+		var position: Vector3 = anim.position_track_interpolate(own[Animation.TYPE_POSITION_3D], time) \
+				if own.has(Animation.TYPE_POSITION_3D) else rest.origin
+		var rotation: Quaternion = anim.rotation_track_interpolate(own[Animation.TYPE_ROTATION_3D], time) \
+				if own.has(Animation.TYPE_ROTATION_3D) else rest.basis.get_rotation_quaternion()
+		var size: Vector3 = anim.scale_track_interpolate(own[Animation.TYPE_SCALE_3D], time) \
+				if own.has(Animation.TYPE_SCALE_3D) else rest.basis.get_scale()
+		at = Transform3D(Basis(rotation) * Basis.from_scale(size), position) * at
+		up = skeleton.get_bone_parent(up)
+	return at
 
 
 ## Lengthens the stride: each leg bone swings further from its average pose
