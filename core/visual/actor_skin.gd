@@ -5830,8 +5830,12 @@ func _stow(weapon: Weapon) -> Node3D:
 	var model: Node3D = look.weapon_model(weapon)
 	if model == null:
 		return null
-	# Worn folded away, so a blade does not stick out from the hip.
+	# Worn folded away, so a blade does not stick out from the hip, and a
+	# gun of ours with its flip-up iron sights down, so a rail's clamps
+	# hold its top and not the tip of its rear sight.
 	look.set_extend(model, 0.0)
+	for node in model.find_children("Iron*", "MeshInstance3D", true, false):
+		(node as Node3D).visible = false
 	var place := stow_place(weapon)
 	var pivot := Node3D.new()
 	pivot.add_child(model)
@@ -5875,7 +5879,7 @@ func _near_side(model: Node3D, upright: Basis, side: float) -> float:
 	var near := -INF
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null:
+		if mesh_node.mesh == null or not mesh_node.visible:
 			continue
 		var xform := mesh_node.transform
 		var up := mesh_node.get_parent()

@@ -166,14 +166,24 @@ static func _check_skate(t: Node) -> void:
 	await t.frames(2)
 
 
-## Held at the side: the muzzle down, the hand low beside the body. (Where
-## the fist closes is checked by eye: the bones read outside the skeleton's
-## update are the clip's, not the posed ones.)
+## Held at the side: the muzzle down, the hand low beside the body, read at
+## the gun's grip. (Where the fingers close is checked by eye: the bones
+## read outside the skeleton's update are the clip's, not the posed ones.)
 static func _check_low(t: Node, p: Actor, skin: Node, what: String) -> void:
 	var muzzle := -(p.hand.global_basis.z.normalized())
 	var body := (skin as Node3D).global_basis.orthonormalized() * Basis(Vector3.UP, PI)
 	var local := body.inverse() * muzzle
 	t.check(local.y < -0.6, "%s the muzzle points down (%.2f)" % [what, local.y])
 	var eyes := p.get_eye_position()
-	var at := body.inverse() * (p.hand.global_position - eyes)
-	t.check(at.y < -0.5 and at.x > 0.05, "%s the hand is low at the gun side (%s)" % [what, at])
+	# The fist: the gun's grip where the hand node holds it (`WeaponArm`
+	# puts the grip in the fist), so a gun whose model sits further along
+	# from its grip reads the same.
+	var fist := p.hand.global_position
+	var gun := p.get_active_weapon() as Gun
+	var hold: Variant = ActionPose.hold_local(gun) if gun != null and gun.visual != null else null
+	if hold != null:
+		fist = p.hand.global_transform * (gun.visual.transform * (hold as Transform3D).origin)
+	var at := body.inverse() * (fist - eyes)
+	# The fist hangs by the hip, some half a metre under the eyes (the
+	# skate's lean brings it up to 0.49).
+	t.check(at.y < -0.45 and at.x > 0.05, "%s the hand is low at the gun side (%s)" % [what, at])

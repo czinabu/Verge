@@ -58,3 +58,24 @@ fist until the rest of the finger would touch the handle's surface. A flat or
 ridged handle counts as round at most of its width (`GRIP_SHARE`), since the
 game rolls a blade in the fist through a cut. Run it again after changing a
 melee model, its length, `Look.grip_radius` or `Look._fit_hands`.
+
+## Guns and attachments
+
+The game's own guns are built from code in `guns/` with the kit in
+`gunkit.py` (parts as extruded profiles, sections and tubes with bevels,
+a small palette of materials, and the named markers the game reads).
+Every gun is laid out along +X, butt at x 0 and bore at z 0, its
+measurements taken from the body the game poses (`tools/gun_fit`).
+
+```
+tools/blender/run.sh tools/blender/build_guns.py -- --guns carbine,marksman,smg,shotgun,pistol,machine_pistol,hand_cannon --out /tmp/guns --export assets/weapons/verge
+tools/blender/run.sh tools/blender/build_guns.py -- --attachments all --out /tmp/guns --export assets/weapons/verge/attachments
+tools/blender/run.sh tools/blender/build_guns.py -- --guns carbine --out /tmp/guns --fit reflex+vertical_grip,scope+drum   # fitted concept shots
+godot --headless --path . res://tools/gun_fit/gun_fit.tscn -- --guns rifle_carbine --dump /tmp/held   # how the body holds it, in numbers
+tools/blender/run.sh tools/blender/render_held.py -- --dump /tmp/held --out /tmp/held/png   # and rendered as the game poses it
+```
+
+Variants import their base and change its constants (`marksman.py` from
+`carbine.py`, `smg.py` and `shotgun.py` from `conventional.py`,
+`machine_pistol.py` and `hand_cannon.py` from `pistol.py`), so a family
+keeps one grip, trigger and sight line.

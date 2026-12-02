@@ -425,16 +425,17 @@ const SKINS := {
 const DEFAULT_SKIN := "raider"
 
 ## Gun models picked by item tag, first match wins. Tags, never ids. An
-## optional third value is the length in meters (default `GUN_LENGTH`).
+## optional third value is the length in meters (default `GUN_LENGTH`); 0
+## keeps the size it was built at (our own guns, `OWN_GUNS`).
 const GUN_MODELS := [
-	["hand_cannon", "Pistol_1.glb", 0.32],
-	["machine_pistol", "SMG_2.glb", 0.34],
-	["sidearm", "Hero_Pistol.glb", 0.24],
-	["smg", "SMG_1.glb"],
-	["marksman", "Hero_Marksman.glb", 0.95],
-	["shotgun", "AR_6.glb"],
+	["hand_cannon", "Verge_HandCannon.glb", 0.0],
+	["machine_pistol", "Verge_MachinePistol.glb", 0.0],
+	["sidearm", "Verge_Pistol.glb", 0.0],
+	["smg", "Verge_SMG.glb", 0.0],
+	["marksman", "Verge_Marksman.glb", 0.0],
+	["shotgun", "Verge_Shotgun.glb", 0.0],
 	["starter", "AR_5.glb"],
-	["rifle", "Hero_Rifle.glb", 0.8],
+	["rifle", "Verge_Carbine.glb", 0.0],
 ]
 ## Hero guns: bought-in models with their own painted, worn PBR materials,
 ## kept in `HERO` (built there by `tools/hero_models`). Their license lets
@@ -451,6 +452,15 @@ const HERO_GUNS := {
 	"Hero_Rifle.glb": ["AR_2.glb", 0.72],
 }
 const DEFAULT_GUN := "AR_3.glb"
+## Guns built for this game in Blender (`tools/blender/build_guns.py`):
+## files named `Verge_*`, kept here. Each carries its own materials and
+## named markers for the hands and attachments (`_read_markers`).
+const OWN_GUNS := "res://assets/weapons/verge/"
+const OWN_GUN_PREFIX := "Verge_"
+## Our own guns are held by their real grip, like a hero gun, so their low
+## carry is lifted the same way (`ActionPose.carry_point`).
+const OWN_CARRY := Vector3(0.0, 0.05, -0.02)
+const OWN_CARRY_SIDEARM := Vector3(0.0, 0.05, 0.0)
 ## Where attachments sit on each gun model. The optic sits on top of the gun
 ## and the muzzle device on the end of the barrel, both found from the mesh;
 ## this gives how far along the gun the optic goes (0 at the stock, 1 at the
@@ -3219,7 +3229,12 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			break
 	var path := WEAPONS + file
 	var hero := false
-	if HERO_GUNS.has(file):
+	# Our own guns (`tools/blender/build_guns.py`) come with their own
+	# materials and markers, like a hero gun.
+	if file.begins_with(OWN_GUN_PREFIX) and ResourceLoader.exists(OWN_GUNS + file):
+		path = OWN_GUNS + file
+		hero = true
+	elif HERO_GUNS.has(file):
 		hero = ResourceLoader.exists(HERO + file)
 		if hero:
 			path = HERO + file
@@ -3237,7 +3252,12 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	# (`ActionPose.carry_point`).
 	if hero and GUN_MOUNTS.get(file, {}).has("carry"):
 		holder.set_meta("carry_lift", GUN_MOUNTS[file]["carry"])
+	elif hero and file.begins_with(OWN_GUN_PREFIX):
+		holder.set_meta("carry_lift", OWN_CARRY_SIDEARM if weapon is Gun and (weapon as Gun).is_sidearm else OWN_CARRY)
 	holder.add_child(model)
+	if length <= 0.0:
+		var built := model_bounds(model).size
+		length = maxf(built.x, maxf(built.y, built.z))
 	_fit(model, path, length, false)
 	for entry: Array in ([] if hero else GUN_GLOW):
 		if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, entry[0]):
@@ -3341,7 +3361,17 @@ func mount_attachments(visual: Node3D) -> void:
 		for part in fitted.get_children():
 			if part is Node3D and mounts.has(part.name):
 				(part as Node3D).position = mounts[part.name]
+				if part.name == "magazine" and mounts.has("magazine_up"):
+					(part as Node3D).basis = Basis(Quaternion(Vector3.UP, mounts["magazine_up"]))
 				part.set_meta("mounted", true)
+	if mounts.get("marked", false):
+		_fold_own_parts(model, fitted)
+	if fitted != null:
+		for part in fitted.get_children():
+			if part is Node3D and part.name == "magazine" and mounts.get("no_magazine", false):
+				(part as Node3D).visible = false
+			elif part is Node3D and not (part.name == "optic" and mounts.has("scope")):
+				dress_attachment(part as Node3D)
 	if mounts.has("scope"):
 		_builtin_scope(visual, fitted, mounts)
 	_place_muzzle(visual, fitted, mounts)
@@ -3361,6 +3391,71 @@ func mount_attachments(visual: Node3D) -> void:
 	for part in fitted.get_children():
 		if part is Node3D:
 			merge_pieces(part as Node3D, true, true)
+
+
+## Our own attachment models (`tools/blender/guns/attachments.py`), one for
+## each attachment `model` stat: `Verge_Att_<model>.glb`. Built like our
+## guns (along Blender +X, origin where it mounts) and in the same kit.
+const OWN_ATTACHMENTS := "res://assets/weapons/verge/attachments/"
+
+
+## Swaps an attachment's greybox (`Gun.build_attachment`) for its own model,
+## when it has one. Its "Sight" eye point moves to the model's "Sight"
+## marker, and a scope's "Lens" glass (`PlayerController._update_scope`) to
+## its "Eyepiece", sized to the eyepiece's glass. The model's parts are
+## hung straight under the attachment, unnamed, so `merge_pieces` folds
+## them into one mesh per material like the greybox's boxes. Safe to call
+## more than once; does nothing headless or for an attachment with no model.
+func dress_attachment(part: Node3D) -> void:
+	if not enabled or part == null or part.has_meta("dressed"):
+		return
+	var id := str(part.get_meta("attachment", ""))
+	var path := OWN_ATTACHMENTS + "Verge_Att_%s.glb" % str(ItemDB.item_stats(id).get("model", ""))
+	if id == "" or not ResourceLoader.exists(path):
+		return
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return
+	part.set_meta("dressed", true)
+	var model := scene.instantiate() as Node3D
+	var lens := part.get_node_or_null("Lens") as MeshInstance3D
+	var sight := part.get_node_or_null("Sight") as Node3D
+	for child in part.get_children():
+		if child != lens and child != sight:
+			part.remove_child(child)
+			child.queue_free()
+	# Built along Blender +X, which comes in as +X: a quarter turn points it
+	# along -Z like the gun.
+	var turn := Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3.ZERO)
+	for node in model.find_children("*", "Node3D", true, false):
+		var xform := turn * _under(node as Node3D, model)
+		if node is MeshInstance3D:
+			var source := node as MeshInstance3D
+			if str(source.name) == "Eyeglass" and lens != null:
+				var aabb := source.get_aabb()
+				var glass := minf(aabb.size.y, aabb.size.z) * 0.97
+				(lens.mesh as QuadMesh).size = Vector2(glass, glass)
+			var piece := MeshInstance3D.new()
+			piece.mesh = source.mesh
+			piece.transform = xform
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part.add_child(piece)
+		elif str(node.name) == "Sight" and sight != null:
+			sight.position = xform.origin
+		elif str(node.name) == "Eyepiece" and lens != null:
+			lens.position = xform.origin
+	model.free()
+
+
+## `node`'s transform in `top`'s space.
+static func _under(node: Node3D, top: Node3D) -> Transform3D:
+	var xform := node.transform
+	var up := node.get_parent()
+	while up != null and up != top:
+		if up is Node3D:
+			xform = (up as Node3D).transform * xform
+		up = up.get_parent()
+	return xform
 
 
 ## A gun whose model has an optic of its own (`GUN_MOUNTS` "scope": the
@@ -3614,7 +3709,75 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		out["hold_up"] = Vector3(0.0, 1.0, float(hold[5])).normalized()
 		out["trigger"] = at.call(float(hold[1]), float(hold[2]))
 		out["fore"] = at.call(float(hold[3]), float(hold[4]))
+	_read_markers(model, out)
 	return out
+
+
+## On one of our own guns, a fitted optic folds its iron sights away (parts
+## named `Iron*`) and a fitted magazine takes the place of its own
+## (`Magazine*`).
+func _fold_own_parts(model: Node3D, fitted: Node3D) -> void:
+	var optic := fitted != null and fitted.has_node("optic")
+	var mag := fitted != null and fitted.has_node("magazine")
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var part := node as Node3D
+		if part.name.begins_with("Iron"):
+			part.visible = not optic
+		elif part.name.begins_with("Magazine"):
+			part.visible = not mag
+
+
+## A gun built in Blender for this game (`tools/blender/gunkit.py`) says
+## where everything goes with named markers, so nothing is guessed from its
+## outline: they override what was measured (in the gun's visual space).
+## The fist closes on the "Grip" marker, the off hand's fist sits
+## `FORE_CUP` under the "ForeGrip" palm, the eye looks along "Sight", and
+## the attachments go on "Optic", "Muzzle", "Underbarrel" and "Mag".
+func _read_markers(model: Node3D, out: Dictionary) -> void:
+	var grip := model.find_child("Grip", true, false) as Node3D
+	if grip == null:
+		return
+	var to_visual := func(node: Node3D) -> Transform3D:
+		var xform := node.transform
+		var up := node.get_parent()
+		while up != null and up != model.get_parent():
+			if up is Node3D:
+				xform = (up as Node3D).transform * xform
+			up = up.get_parent()
+		return xform
+	var spot := func(name: String) -> Variant:
+		var node := model.find_child(name, true, false) as Node3D
+		return null if node == null else (to_visual.call(node) as Transform3D)
+	var g: Transform3D = to_visual.call(grip)
+	out["hold"] = g.origin
+	out["hold_up"] = g.basis.y.normalized()
+	out["marked"] = true
+	for pair: Array in [["Trigger", "trigger"], ["Optic", "optic"], ["Muzzle", "muzzle"], ["Underbarrel", "grip"],
+			["Mag", "magazine"]]:
+		var at: Variant = spot.call(pair[0])
+		if at != null:
+			out[pair[1]] = (at as Transform3D).origin
+	# A gun of ours with no "Mag" marker takes no box magazine (the pump
+	# shotgun feeds from its tube): a fitted one still counts, unseen.
+	if spot.call("Mag") == null:
+		out.erase("magazine")
+		out["no_magazine"] = true
+	# A magazine hangs the way the gun's own goes in, raked like it (a
+	# grip magazine down the grip).
+	var well: Variant = spot.call("MagWell")
+	if well != null and out.has("magazine"):
+		out["magazine_up"] = (well as Transform3D).basis.y.normalized()
+	var fore: Variant = spot.call("ForeGrip")
+	if fore != null:
+		var f: Transform3D = fore
+		out["fore"] = f.origin - f.basis.y.normalized() * FORE_CUP * f.basis.get_scale().y
+	var optic: Variant = spot.call("Optic")
+	if optic != null:
+		out["rail"] = (optic as Transform3D).origin.y
+	var sight: Variant = spot.call("Sight")
+	if sight != null:
+		out["sight"] = (sight as Transform3D).origin
+		out["irons"] = false
 
 
 ## Where the hands go on a gun model, read off its side outline (the mesh

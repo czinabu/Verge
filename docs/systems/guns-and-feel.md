@@ -40,8 +40,30 @@ date in the same PR.
   partly past armor (`Gun.armor_pierce`). Measure a change with
   `godot --headless --path . res://tests/gun_bench.tscn`, which prints
   every gun's time to kill by range and armor.
-- Hero guns: the "rifle", "marksman" and "sidearm" tags (the Ashfront
-  Carbine, the Longshot DMR and the Service Pistol) wear bought-in models
+- Our own guns: every firearm but the scrap rifle wears a model built in
+  Blender for this game (`tools/blender/guns`, exported by
+  `tools/blender/build_guns.py` to `assets/weapons/verge/Verge_*.glb`,
+  CC0): the bullpup Carbine and Longshot DMR, the Stinger SMG, the
+  Breacher pump shotgun, the Service Pistol, the Machine Pistol and the
+  Warden revolver. They are built round the game's body, measured with
+  `tools/gun_fit` (length of pull, grip rake, sight height, the off hand's
+  reach): every long gun shares the carbine's grip, trigger, stock and
+  sight line, every sidearm the pistol's grip and trigger, so the same
+  pose holds each family. Each carries named markers (`gunkit.MARKERS`:
+  "Grip", "Trigger", "ForeGrip", "Sight", "MagWell", "Optic", "Muzzle",
+  "Underbarrel", "Mag" and the rest) that `Look._read_markers` takes over
+  anything measured from the outline, keeps its own materials like a hero
+  gun and its built size (length 0 in `GUN_MODELS`). A fitted optic folds
+  its "Iron*" parts away and a fitted magazine its "Magazine*" parts
+  (`Look._fold_own_parts`); put away, its flip-up irons fold down
+  (`ActorSkin._stow`), so a rig's rail clamps hold the gun's top, not
+  the tip of its rear sight. Their optics co-witness: an optic's line sits
+  `OPTIC_LINE` over the rail, on the irons' line. Change one by editing
+  its file in `tools/blender/guns` and re-exporting; `own_guns_tests.gd`
+  checks the markers.
+- Hero guns: bought-in models for the "rifle", "marksman" and "sidearm"
+  tags, now replaced by our own above and no longer picked (kept until
+  Caleb decides to remove them). They wear bought-in models
   with their own painted, worn PBR materials (`Look.HERO_GUNS`, files in
   `assets/hero`, Fab Standard License: committed only while the repository
   is private; see its `README.md` and `tools/hero_models`). `Look.weapon_model` gives them
@@ -79,8 +101,18 @@ date in the same PR.
   stats are data ("mult" scales the gun's tuning vars, "zoom" sets
   `Gun.ads_zoom`, "quiet" suppresses, "model" picks the shape). They go in
   `gear_items`, so they drop and come home with the gun. `Gun.build_attachment`
-  builds each shape with its origin at the mount; `Look.mount_attachments`
-  moves them onto the real model (`Look.GUN_MOUNTS`) and merges each
+  builds each greybox shape with its origin at the mount; `Look.mount_attachments`
+  moves them onto the real model (`Look.GUN_MOUNTS`), and
+  `Look.dress_attachment` swaps each greybox for its own model,
+  `assets/weapons/verge/attachments/Verge_Att_<model stat>.glb` (built by
+  `build_guns.py --attachments all` from `tools/blender/guns/attachments.py`,
+  every "model" stat must have one: `own_guns_tests.gd`), moving the
+  "Sight" to the model's "Sight" marker and a scope's "Lens" to its
+  "Eyepiece", sized to its glass. A magazine hangs raked the way the gun's
+  own goes in (its "MagWell" marker's +Y, `magazine_up`), so it curves on
+  forward like the gun's own, or down the grip of a grip-fed gun; a gun of
+  ours with no "Mag" marker (the tube-fed pump shotgun) keeps a fitted
+  magazine's stats but does not show it and merges each
   attachment's unnamed parts that are set alike into one mesh per look
   (`merge_pieces` with `alike`: an optic was some thirty draws on every
   gun in the world); named parts (the scope's "Lens") and markers stay. An optic's "Sight"
