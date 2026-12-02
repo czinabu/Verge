@@ -42,11 +42,11 @@ const CHARACTERS := "res://assets/characters/"
 
 ## Texture sets. `scale` is tiles per meter.
 const SURFACES := {
-	"concrete": {"tex": "Concrete012", "scale": 0.22},
+	"concrete": {"tex": "ConcreteCast", "scale": 0.22},
 	"asphalt": {"tex": "Asphalt021", "scale": 0.3},
 	"road": {"tex": "Road001", "scale": 0.2},
 	"brick": {"tex": "Bricks066", "scale": 0.35},
-	"metal": {"tex": "Metal063", "scale": 0.4, "metal": 0.85},
+	"metal": {"tex": "SteelWorn", "scale": 0.4, "metal": 0.85},
 	"panels": {"tex": "MetalPlates015A", "scale": 0.18, "metal": 0.6},
 	"ground": {"tex": "Ground037", "scale": 0.25},
 	"rock": {"tex": "Rock060", "scale": 0.12},
