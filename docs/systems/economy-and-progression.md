@@ -50,7 +50,7 @@ date in the same PR.
   to a stash, or a blueprint is stored instead of learned. A recipe
   (`Crafting.RECIPES`) makes one item from a known blueprint for scrip,
   parts and, for a higher Mk, the item `upgrade_data`; what it makes is
-  ordinary gear. Crafting is done at the fabricator on the gunsmith bench
+  ordinary gear. Crafting is done at the fabricator in the base's workshop
   (`HomeBase.CraftConsole`, the hub's "craft" section, `craft_panel.gd`):
   `Profile.craft` solo, `NetSession.craft` online, where only
   `StashService.craft` decides. Each world has its own job (DESIGN.md

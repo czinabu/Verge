@@ -1,13 +1,14 @@
 extends RefCounted
 ## `--bench-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --bench-only` shoots the gunsmith's workshop off the
-## armory and the bench in use: at rest, turning through the guns, and
-## turning through an attachment slot, as the player sees it.
+## `-- <output_dir> --bench-only` shoots the gunsmith bench where it stands
+## (the range's lobby, or the starter bunker's test lane), the workshop with
+## its fabricator, and the bench in use: at rest, turning through the guns,
+## and turning through an attachment slot, as the player sees it.
 
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 
 
-## The gunsmith's workshop off the armory, and the bench in use.
+## The workshop and the bench where it stands, and the bench in use.
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var every: Array = ["rifle_carbine", "smg_stinger", "dmr_longshot"]
 	for id: String in ItemDB.all_ids():
@@ -30,10 +31,16 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(shop * Vector3(0, 2.4, 5.0), shop * Vector3(0, 1.4, -6.0))
 		await v._settle(4)
 		await v._shot(out_dir.path_join("bench_%s_way_in.png" % tag))
-		# Inside the workshop, at the bench.
-		camera.look_at_from_position(shop * Vector3(2.5, 2.2, -2.5), base.bench_transform() * Vector3(0, 1.3, 0))
+		# The bench where it stands, from behind and beside whoever uses it,
+		# looking downrange over it.
+		var at_bench := base.bench_transform()
+		if full:
+			camera.look_at_from_position(at_bench * Vector3(1.6, 2.1, 3.2), at_bench * Vector3(0, 1.1, -2.5))
+		else:
+			# The test lane is 3 m wide: from across it, up the lane.
+			camera.look_at_from_position(at_bench * Vector3(1.2, 2.0, 2.2), at_bench * Vector3(-1.5, 1.0, -0.5))
 		await v._settle(4)
-		await v._shot(out_dir.path_join("bench_%s_workshop.png" % tag))
+		await v._shot(out_dir.path_join("bench_%s_range.png" % tag))
 		if full:
 			var view: Node3D = load("res://core/ui/bench_view.gd").new()
 			view.base = base

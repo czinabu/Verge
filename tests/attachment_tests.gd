@@ -205,8 +205,9 @@ static func _bench(t: Node) -> void:
 	t.check(bench != null and bench.get_prompt().begins_with("[F] Gunsmith bench"), "the bench offers itself to use")
 	t._face_display(base.player, bench)
 	await t.frames(2)
-	t.check(base.player.find_interactable() == bench and base.in_workshop(base.to_local(base.player.global_position)),
-			"the bench can be walked up to from inside the workshop and looked at")
+	var stood := base.to_local(base.player.global_position)
+	t.check(base.player.find_interactable() == bench and (base.in_range(stood) or base.in_lane(stood)),
+			"the bench can be walked up to on the range (or the test lane) and looked at")
 	await t._use(base.player)
 	t.check(used[0] == 1 and base.bench_open and base.bench_picking and base.bench_row == 0
 			and base.bench_choice == "rifle_carbine", "using the bench starts on your gun, ready to turn")
