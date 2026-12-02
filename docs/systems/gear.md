@@ -685,7 +685,12 @@ date in the same PR.
   gunmetal, rough trim polymer, glass none). A finish's tile is in metres
   as the piece stands: the scale is taken from the mesh's own space
   (`Look._relative`), so a fitted prop or a gun under a node scaled 100
-  still tiles true.
+  still tiles true. A prop bigger than `Look.PROP_TILE_SIZE` wears its
+  tile that much larger, so a wreck's weathered patches don't repeat in a
+  grid. Rusted paint's colour, roughness and metal are divided by its
+  paint's means, not the rust's; in `gear.gdshader` the colour is divided by
+  the map's own last mip, read the same way as the map, so it keeps its
+  shade on every renderer.
   Adding a finish: a new graph, its maps, a `FINISHES` row with the means
   `texcheck.ps1` measures (albedo in linear light), and pass its name to
   `GearShapes.mat`.

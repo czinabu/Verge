@@ -151,6 +151,22 @@ static func run_props(t: Node) -> void:
 			checked = true
 	t.check(checked, "a pack prop wears a finish")
 	holder.free()
+	Look.enabled = true
+	G.drawn = true
+	var wreck: Node3D = Look.prop("Wreck_Tank.glb", 8.8)
+	Look.enabled = was
+	G.drawn = was_drawn
+	var grown := false
+	for node in wreck.find_children("*", "MeshInstance3D", true, false):
+		var m := node as MeshInstance3D
+		var mat := m.get_surface_override_material(0) as ShaderMaterial
+		if mat == null or mat.get_shader_parameter("finish_on") == null or float(mat.get_shader_parameter("finish_on")) < 0.5:
+			continue
+		var tile: float = absf(Look._relative(wreck, m).basis.get_scale().x) / float(mat.get_shader_parameter("finish_scale"))
+		grown = absf(tile - G.FINISHES["rustpaint"]["tile"] * 8.8 / Look.PROP_TILE_SIZE) < 0.05
+		break
+	t.check(grown, "a big prop wears its finish larger")
+	wreck.free()
 
 
 ## A vehicle's paint wears car paint, its bare steel brushed metal, its rough

@@ -2105,8 +2105,14 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 		return holder
 	holder.add_child(model)
 	_fit(model, PROPS + file, size, false)
-	_weather_model(model, wear, 0.3, prop_finishes(file))
+	# A big prop wears its finish larger, so a wreck's few weathered patches
+	# don't repeat across its hull in a grid.
+	_weather_model(model, wear, 0.3, prop_finishes(file), maxf(1.0, size / PROP_TILE_SIZE))
 	return holder
+
+
+## The prop size, metres, past which its finish's tile grows with it.
+const PROP_TILE_SIZE := 2.5
 
 
 ## The finishes a pack prop's surfaces wear, dark then light
@@ -2737,8 +2743,8 @@ static func model_bounds(root: Node3D) -> AABB:
 ## Swaps a model's clean pack materials for worn ones that keep its colors.
 ## With `finishes` (dark, light: `GUN_FINISHES` for a pack gun, light shells
 ## polymer and dark frames gunmetal; `prop_finishes` for a prop), its
-## surfaces also wear gear finishes.
-func _weather_model(model: Node3D, wear: float, metal: float, finishes: Array = []) -> void:
+## surfaces also wear gear finishes, each tile `tile_scale` times its size.
+func _weather_model(model: Node3D, wear: float, metal: float, finishes: Array = [], tile_scale := 1.0) -> void:
 	var finished := finishes.size() == 2
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
@@ -2749,7 +2755,7 @@ func _weather_model(model: Node3D, wear: float, metal: float, finishes: Array = 
 		# meshes sit under nodes of their own scale (100 in the guns).
 		var unit := 1.0
 		if finished:
-			unit = absf(_relative(model.get_parent() if model.get_parent() else model, mesh_node).basis.get_scale().x)
+			unit = absf(_relative(model.get_parent() if model.get_parent() else model, mesh_node).basis.get_scale().x) / tile_scale
 		for i in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(i) as BaseMaterial3D
 			if source == null:

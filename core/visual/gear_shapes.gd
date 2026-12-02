@@ -286,8 +286,8 @@ const FINISHES := {
 	# Vehicles and pack props (`Look.vehicle_finish`, `Look.prop_finishes`).
 	# Rusted paint's means are the paint's alone (not the rust's), so the
 	# paint keeps its own shade and the rust only darkens it.
-	"carpaint": {"tile": 1.0, "albedo": 0.2885, "rough": 0.2662, "metal": 0.3565},
-	"rustpaint": {"tile": 0.6, "albedo": 0.2104, "rough": 0.6487, "metal": 0.0985},
+	"carpaint": {"tile": 1.0, "albedo": 0.2881, "rough": 0.2662, "metal": 0.3565},
+	"rustpaint": {"tile": 0.6, "albedo": 0.2237, "rough": 0.6425, "metal": 0.0985},
 }
 ## A finish with "chips" has a `Mask.png` (white where the paint is worn
 ## through, made from its ORM by `tools/materials/make_mask.py`): there the
