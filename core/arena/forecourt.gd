@@ -75,8 +75,10 @@ func build(p_pit: Node3D) -> void:
 	_art.seed = SEED + 1
 	_ground = Look.surface("asphalt", {"tint": Color(0.3, 0.3, 0.33), "grime": 0.3, "scale": 0.25})
 	_paving = Look.surface("concrete", {"tint": Color(0.5, 0.49, 0.52), "grime": 0.15, "scale": 0.3, "saturation": 0.4})
-	_wall = Look.surface("metal", {"tint": Color(0.58, 0.56, 0.58), "grime": 0.3, "scale": 0.2})
-	_trim = Look.surface("metal", {"tint": Color(0.16, 0.16, 0.18), "grime": 0.2, "scale": 0.3})
+	# Painted metal, mostly matte: bare metal (0.85) gives back almost no
+	# lamp light, so the halls' fronts stood black beside the lit square.
+	_wall = Look.surface("metal", {"tint": Color(0.58, 0.56, 0.58), "grime": 0.3, "scale": 0.2, "metal": 0.15})
+	_trim = Look.surface("metal", {"tint": Color(0.22, 0.22, 0.24), "grime": 0.2, "scale": 0.3, "metal": 0.3})
 	_paint = _flat(Color(0.75, 0.74, 0.7))
 	for tint: Color in [Color(0.55, 0.12, 0.1), Color(0.12, 0.2, 0.42), Color(0.5, 0.5, 0.52), Color(0.1, 0.1, 0.11),
 			Color(0.6, 0.42, 0.12)]:
