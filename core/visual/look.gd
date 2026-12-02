@@ -4007,6 +4007,10 @@ func _melee_model(weapon: Weapon) -> Node3D:
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
 	_fit_hands(holder, key, is_two_handed(weapon))
+	slim_handle(holder, key, WEAPONS + pick[1])
+	# The weapon hand closes round this handle with a grip fitted to it
+	# (`grip_clip`, `WeaponArm.use_grip`).
+	holder.set_meta("grip_clip", grip_name(pick[1], pick[2]))
 	if is_two_handed(weapon) and not holder.has_meta("off_grip"):
 		# No handle read off the shape (the katana's runs into its blade with
 		# no guard to mark it): the off hand closes a hand's width under the
@@ -4022,6 +4026,174 @@ func _melee_model(weapon: Weapon) -> Node3D:
 			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), {"mode": pick[4]},
 			not ItemDB.has_tag(weapon.item_id, "hammer"))
 	return holder
+
+
+## The fitted grip of the weapon hand on each melee model, one finger pose
+## a model, made in Blender against the handle where `_fit_hands` closes the
+## hand (`tools/blender/make_grips.py`). One file per body build, since a
+## finger pose is turned from that body's own rest.
+const GRIPS := "res://assets/characters/humans/clips/verge_grips_%s.glb"
+## Where the handle runs through each fitted grip, in the hand's own frame
+## (`WeaponArm._hand_frame`), one file a build beside the clips.
+const GRIP_LINES := "res://assets/characters/humans/clips/verge_grips_%s.tres"
+## build -> {clip name -> Animation}, loaded the first time a build asks.
+var _grips := {}
+var _grip_lines := {}
+
+
+## How thick a melee handle is drawn where hands hold it, as a radius: the
+## models come scaled to their length with handles 5 to 10 cm thick, which
+## no hand closes round. View only; the weapon's reach is its own.
+var grip_radius := 0.0175
+## How far up into the guard or head the slimming fades out, in metres.
+var grip_slim_fade := 0.015
+## key -> slimmed meshes, one entry a mesh under the model (null: as it was).
+var _slim_meshes := {}
+var _slim_scenes := {}
+
+
+## Draws a melee model's handle (`_fit_hands` measured it) no thicker than
+## `grip_radius`, from its foot to its guard or head, fading out into those,
+## so the fitted grip (`grip_clip`) closes round it. Each model's slimmed
+## meshes are made once and shared. A handle already that slim is left be.
+func slim_handle(holder: Node3D, key: String, path: String) -> void:
+	var handle: Dictionary = _handles.get(key, {})
+	if handle.is_empty():
+		# No handle read off the shape (the katana's): its foot up to a
+		# little past where the weapon hand closes.
+		handle = {"bottom": 0.0, "top": -holder.position.y + HAND_WIDTH * 0.5,
+				"centre": Vector2(-holder.position.x, -holder.position.z)}
+	var meshes := holder.find_children("*", "MeshInstance3D", true, false)
+	if not _slim_meshes.has(key):
+		# The model's scene is kept, so every model of this kind shares its
+		# materials (now overrides on the slimmed meshes, which carry none)
+		# and the finishes made from them (`_tech_material`).
+		_slim_scenes[key] = load(path)
+		_slim_meshes[key] = _slimmed(holder, meshes, handle, -holder.position.y)
+	var made: Array = _slim_meshes[key]
+	if made.size() != meshes.size():
+		return
+	for i in meshes.size():
+		if made[i] == null:
+			continue
+		var node := meshes[i] as MeshInstance3D
+		# The slimmed mesh is shared by every model of this kind, so it
+		# carries no materials: each surface keeps its own as an override,
+		# where `_tech_melee` reads it.
+		for surface in node.mesh.get_surface_count():
+			if node.get_surface_override_material(surface) == null:
+				node.set_surface_override_material(surface, node.mesh.surface_get_material(surface))
+		node.mesh = made[i]
+		node.add_child(SlimGuard.new())
+
+
+## Lets go of a slimmed mesh before its node goes: a mesh made at runtime
+## left the renderer holding the node's materials (a fold's own copy) after
+## they were freed, an error each time a model was freed.
+class SlimGuard extends Node:
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE and get_parent() is MeshInstance3D:
+			(get_parent() as MeshInstance3D).mesh = null
+
+
+func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: float) -> Array:
+	var bottom: float = handle["bottom"]
+	var top: float = handle["top"]
+	var centre: Vector2 = handle["centre"]
+	var xforms: Array[Transform3D] = []
+	for node in meshes:
+		var xform := (node as Node3D).transform
+		var up := node.get_parent()
+		while up != null and up != holder:
+			if up is Node3D:
+				xform = (up as Node3D).transform * xform
+			up = up.get_parent()
+		xforms.append(xform)
+	# How thick it is where the hand closes: most of the way out, not its
+	# furthest corner (a flat or ridged handle is not one width).
+	var radii: Array[float] = []
+	for i in meshes.size():
+		var mesh := (meshes[i] as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		# Along every edge, since a low-poly haft has corners only at its ends.
+		var faces := mesh.get_faces()
+		for f in range(0, faces.size() - 2, 3):
+			for e in 3:
+				var a := xforms[i] * faces[f + e]
+				var b := xforms[i] * faces[f + (e + 1) % 3]
+				for step in 9:
+					var q := a.lerp(b, step / 8.0)
+					if absf(q.y - grip) < 0.03:
+						radii.append(Vector2(q.x - centre.x, q.z - centre.y).length())
+	var out := []
+	out.resize(meshes.size())
+	if radii.is_empty():
+		return out
+	radii.sort()
+	var thick := radii[int(radii.size() * 0.6)]
+	if thick <= grip_radius * 1.05:
+		return out
+	var squeeze := grip_radius / thick
+	for i in meshes.size():
+		var mesh := (meshes[i] as MeshInstance3D).mesh
+		if mesh == null or mesh.get_blend_shape_count() > 0:
+			continue
+		var inverse := xforms[i].affine_inverse()
+		var made := ArrayMesh.new()
+		var touched := false
+		for surface in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(surface)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for k in points.size():
+				var q := xforms[i] * points[k]
+				var w := clampf((top + grip_slim_fade - q.y) / grip_slim_fade, 0.0, 1.0) if q.y > top else 1.0
+				if q.y < bottom or w <= 0.0:
+					continue
+				var across := Vector2(q.x - centre.x, q.z - centre.y) * lerpf(1.0, squeeze, w)
+				points[k] = inverse * Vector3(centre.x + across.x, q.y, centre.y + across.y)
+				touched = true
+			arrays[Mesh.ARRAY_VERTEX] = points
+			made.add_surface_from_arrays(mesh.surface_get_primitive_type(surface), arrays)
+		if touched:
+			out[i] = made
+	return out
+
+
+## The name of the fitted grip clip for a melee model file at a length
+## (as `tools/blender/make_grips.py` names it).
+static func grip_name(file: String, length: float) -> String:
+	return "Grip_%s_%d" % [file.get_basename(), roundi(length * 100.0)]
+
+
+## The fitted grip clip `clip` for a body of `build` (`Human.BUILDS`), or
+## null when there is none (another body, a model with no fitted grip).
+func grip_clip(build: String, clip: String) -> Animation:
+	if not _grips.has(build):
+		var found := {}
+		var path := GRIPS % build
+		if ResourceLoader.exists(path):
+			var scene := load(path) as PackedScene
+			var root: Node = scene.instantiate() if scene != null else null
+			var player: AnimationPlayer = root.find_child("AnimationPlayer", true, false) if root != null else null
+			if player != null:
+				for name: StringName in player.get_animation_list():
+					found[String(name)] = player.get_animation(name)
+			if root != null:
+				root.free()
+		_grips[build] = found
+	return _grips[build].get(clip)
+
+
+## Where the handle runs through the fitted grip `clip` of a `build` body:
+## [middle, direction toward the blade] in the hand's frame
+## (`WeaponArm._hand_frame`), or [] when there is none.
+func grip_line(build: String, clip: String) -> Array:
+	if not _grip_lines.has(build):
+		var path := GRIP_LINES % build
+		var res: Resource = load(path) if ResourceLoader.exists(path) else null
+		_grip_lines[build] = res.get_meta("lines", {}) if res != null else {}
+	return _grip_lines[build].get(clip, [])
 
 
 ## How a melee model is turned about its length (+Y) so the striking face

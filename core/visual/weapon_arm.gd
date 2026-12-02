@@ -229,6 +229,19 @@ var _hold_point: Variant = null
 var _off_hold_point: Variant = null
 ## The middle of the weapon hand's closed fist, where a blade's handle runs.
 var _ring_point: Variant = null
+## The body's build (`Human.BUILDS`) when it is a person's, for the grip
+## fitted to each melee model (`Look.grip_clip`); "" keeps the one fist.
+var build := ""
+## The weapon hand's fist learnt from the skin's fist clip, kept to go back
+## to: [fist, grip axis, ring point, hold point]. A fitted grip changes the
+## first three; a gun's hold point stays the own fist's.
+var _own_grip: Array = []
+## The fitted grip in use (`Look.grip_clip` name), "" for the own fist, and
+## the model it was picked for.
+var _grip_clip := ""
+var _grip_model := 0
+## Fitted grips worked out once each: clip name -> [fist, axis, ring].
+var _fitted := {}
 ## The off hand's own axes in its wrist's space: from the wrist out along
 ## the fingers, and out of the palm. Null when the rig lacks the joints.
 var _off_fingers: Variant = null
@@ -539,6 +552,7 @@ func _learn_fist(animation: Animation, wrist_name: String, off_wrist_name: Strin
 	if ring != Vector3.INF and _grip_axis != Vector3.ZERO:
 		var index := _fist_point(["Index2", "Index1"])
 		_hold_point = ring + _grip_axis * (index - ring).dot(_grip_axis) if index != Vector3.INF else ring
+	_own_grip = [_fist, _grip_axis, _ring_point, _hold_point]
 	if off_wrist >= 0:
 		var off_ring := _fist_ring(_off_fist, off_wrist)
 		if off_ring != Vector3.INF:
@@ -550,6 +564,97 @@ func _learn_fist(animation: Animation, wrist_name: String, off_wrist_name: Strin
 				if palm.length() > 0.001:
 					_off_fingers = fingers
 					_off_palm = palm.normalized()
+
+
+## Closes the weapon hand with the grip fitted to the melee model in it
+## (`Look.grip_clip`), or the skin's own fist for anything else. Only the
+## weapon hand changes; the off hand keeps its fist. Asked each pose, but
+## works only when the model in hand changes.
+func _pick_grip() -> void:
+	if build == "" or _own_grip.is_empty():
+		return
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	var model: Node = melee.visual.get_node_or_null("Model") if melee != null and melee.visual != null else null
+	var id := model.get_instance_id() if model != null else 0
+	if id == _grip_model:
+		return
+	_grip_model = id
+	use_grip(str(model.get_meta("grip_clip", "")) if model != null else "")
+
+
+## Puts the weapon hand's fist to the fitted grip `clip` ("" or one this
+## body has none of: the skin's own fist). The handle then runs where it
+## was fitted (`Look.grip_line`), not through the own fist's middle.
+func use_grip(clip: String) -> void:
+	if _own_grip.is_empty():
+		return
+	if clip != "" and not _fitted.has(clip):
+		_fitted[clip] = _learn_grip(look.grip_clip(build, clip), look.grip_line(build, clip)) if look != null else []
+	var fitted: Array = _fitted.get(clip, [])
+	if clip == "" or fitted.is_empty():
+		_grip_clip = ""
+		_fist = _own_grip[0]
+		_grip_axis = _own_grip[1]
+		_ring_point = _own_grip[2]
+		_hold_point = _own_grip[3]
+		return
+	_grip_clip = clip
+	_fist = fitted[0]
+	_grip_axis = fitted[1]
+	_ring_point = fitted[2]
+	_hold_point = _own_grip[3]
+
+
+## The fitted grip in use, "" for the skin's own fist.
+func grip_in_use() -> String:
+	return _grip_clip
+
+
+## A fitted grip's [fist, axis, ring] in the weapon wrist's space, or []
+## when the clip is missing or does not close this hand. Where the handle
+## runs comes with the clip (`Look.grip_line`), in a frame built from the
+## fitted joints, so it lands the same here as where it was fitted.
+func _learn_grip(animation: Animation, line: Array) -> Array:
+	if animation == null or line.size() != 2:
+		return []
+	var fist := {}
+	for track in animation.get_track_count():
+		if animation.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+			continue
+		var bone := skeleton.find_bone(String(animation.track_get_path(track)).get_slice(":", 1))
+		if bone >= 0 and _is_under(bone, _wrist):
+			fist[bone] = animation.rotation_track_interpolate(track, 0.0)
+	var frame := _hand_frame(fist)
+	if frame.is_empty():
+		return []
+	var width: float = frame[1]
+	var axes := Basis(frame[2], frame[3], frame[4])
+	var middle: Vector3 = frame[0] + axes * (line[0] as Vector3) * width
+	var along := (axes * (line[1] as Vector3)).normalized()
+	return [fist, along, middle]
+
+
+## The hand's frame a fitted grip's handle line is kept in
+## (`tools/blender/make_grips.py` `hand_frame`), in the weapon wrist's space:
+## [origin, hand width, x, y, z]. Origin the middle finger's knuckle, x from
+## the little finger's knuckle to the first finger's, y out along the middle
+## finger (closed as `fist` has it), z across them; [] without the joints.
+func _hand_frame(fist: Dictionary) -> Array:
+	var knuckle := _fist_point(["Middle1"], fist, _wrist)
+	var first := _fist_point(["Index1"], fist, _wrist)
+	var little := _fist_point(["Pinky1"], fist, _wrist)
+	var out := _fist_point(["Middle2"], fist, _wrist)
+	if Vector3.INF in [knuckle, first, little, out]:
+		return []
+	var width := first.distance_to(little)
+	if width < 0.0001:
+		return []
+	var x := (first - little) / width
+	var y := (out - knuckle) - x * (out - knuckle).dot(x)
+	if y.length() < 0.0001:
+		return []
+	y = y.normalized()
+	return [knuckle, width, x, y, x.cross(y)]
 
 
 ## The middle of a closed fist's ring of fingers, in wrist space: the
@@ -1237,6 +1342,7 @@ func _rotate_bone(bone: int, by: Basis) -> void:
 ## physics tick, so the weapon has to be placed here, before the off arm
 ## reaches for it.
 func _place_weapon() -> void:
+	_pick_grip()
 	_off_spot = Vector3.INF
 	if _off_weight <= 0.0 and _hilt <= 0.0:
 		_off_fix = Vector3.ZERO
