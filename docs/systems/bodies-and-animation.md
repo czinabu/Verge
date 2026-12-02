@@ -24,26 +24,30 @@ date in the same PR.
   `ground_share`, `sprint_ground`: they touch only a moment a step); it
   leans in already, so the stride stretch adds no lean over it. That is
   the sprint. The run and the sprint are settled as they play (Caleb: the
-  run looked hoppy and what is on the back swung about; `Locomotion`'s
-  `_settle_run` and `_settle_trunk`, `tests/run_feel_tests.gd`, by eye
-  with `--run-feel-only`): on the ground the hips keep `settle_bounce`
-  (`settle_bounce_sprint`) of their rise and fall about the clip's
-  average height; while both feet are off the ground the lower one, heel
-  or toe, comes back down to all but `settle_flight`
-  (`settle_flight_sprint`) of its lift, the legs bent to reach; and the
-  trunk is turned back from the bottom of the spine toward the clip's
-  average lie of the chest, keeping `settle_trunk` (`settle_trunk_sprint`)
-  of its swing, so the arms, the head and everything worn on the chest
-  (the slung weapons, a jetpack or wing pack) swing with it the less. The
-  clip's facts (average hips, ground, average chest) are worked out once a
-  rig (`_settle_facts`). It is one body for both views, so the first
-  person view bobs the less too. The shares are set from real running
-  (Caleb: make it look like real jogging and running): the body rises
-  and falls about 6 cm at the jog (real runners 6 to 9 cm) and 5 cm
-  flat out, a foot is down about three quarters of a jog (real joggers
-  70 to 80%) and about 60% of a sprint, and the chest turns about 9
-  and 13 degrees either side of its average (real thoraxes 15 to 25
-  degrees end to end). A slide (`Actor.slide_left`, `Actor.slide_low`)
+  run looked hoppy, what is on the back swung about, and then the knees
+  snapped; `Locomotion`'s `_settle_run` and `_settle_trunk`,
+  `tests/run_feel_tests.gd`, by eye with `--run-feel-only`): on the
+  ground the hips keep `settle_bounce` (`settle_bounce_sprint`) of their
+  rise and fall about the clip's average height; while both feet are off
+  the ground the lower one, heel or toe, comes back down to all but
+  `settle_flight` (`settle_flight_sprint`) of its lift, the hips coming
+  down `settle_hips_follow` of that with it; each leg's reach is eased
+  past `settle_knee_from` of its length up to `settle_reach`
+  (`_soft_reach`), so a knee keeps about a 20 degree bend and never locks
+  straight (the clips lock it at the push-off, and pulling the feet down
+  locked it most of the stride); and the trunk is turned back from the
+  bottom of the spine toward the clip's average lie of the chest, keeping
+  `settle_trunk` (`settle_trunk_sprint`) of its swing, so the arms, the
+  head and everything worn on the chest (the slung weapons, a jetpack or
+  wing pack) swing with it the less. Set against real running: the body
+  rises and falls about 5 cm (real runners 6 to 9 cm at a jog, about 6 cm
+  faster), the chest turns about 9 and 13 degrees either side of its
+  average (real thoraxes 15 to 25 degrees end to end). The clips keep a
+  foot down only about 30% of a jog (real joggers 70 to 80%); bringing
+  the feet down further straightens the legs, so that needs a retimed
+  clip. The clip's facts (average hips, ground, average chest) are worked
+  out once a rig (`_settle_facts`). It is one body for both views, so
+  the first person view bobs the less too. A slide (`Actor.slide_left`, `Actor.slide_low`)
   is simulated from `ActorCommand.slide` like a dash, so it predicts and
   replicates; the skin lays the pack's feet-first slide, mirrored to lead with the left leg ("Slide_L",
   `HUMAN_ANIMS["slide"]`) over the hips, legs and spine up to the chest

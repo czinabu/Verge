@@ -118,8 +118,9 @@ var sprint_lean := 0.25
 var stride_rate := 3.0
 ## The run settled (Caleb: it looked hoppy, and what is on the back swung
 ## about). Over a run or sprint clip on the ground (`_settle_run`,
-## `_settle_trunk`): the hips keep `settle_bounce` of their rise and fall
-## about the clip's average height; both feet off the ground at once, the
+## `_settle_trunk`): the hips keep `settle_bounce` of their rise above the
+## clip's average height (never raised, which would straighten the leg
+## standing on the ground); both feet off the ground at once, the
 ## lower one comes `1 - settle_flight` of the way back down (its heel or
 ## toe, whichever is lower, past `settle_heel` m), the legs bent to reach;
 ## and the chest keeps `settle_trunk` of its turn about the clip's average
@@ -127,11 +128,20 @@ var stride_rate := 3.0
 ## calms the arms, the head and whatever hangs on the back with it. The
 ## sprint (`_sprint_name`) has its own shares, since the pack's sprint is
 ## not calmed when the rig is built. Eased in at `settle_rate` a second.
-var settle_bounce := 0.75
+var settle_bounce := 0.6
 var settle_bounce_sprint := 0.4
-var settle_flight := 0.13
+var settle_flight := 0.3
 var settle_flight_sprint := 0.3
 var settle_heel := 0.01
+## The most of its length a running leg reaches, and from how far it
+## starts to ease toward that (`_soft_reach`): the knee keeps about a 20
+## degree bend at full stretch and never locks straight. Real runners land
+## and push off with the knee bent 15 to 45 degrees.
+var settle_reach := 0.985
+var settle_knee_from := 0.93
+## How much of the lower foot's drop the hips come down with, so the legs
+## can reach down without straightening.
+var settle_hips_follow := 0.4
 var settle_trunk := 0.55
 var settle_trunk_sprint := 0.4
 var settle_rate := 5.0
@@ -1385,14 +1395,39 @@ func _settle_run() -> void:
 	var pose := skeleton.get_bone_global_pose(hips)
 	var height := pose.origin.dot(up)
 	var keep := settle_bounce_sprint if sprint else settle_bounce
-	pose.origin -= up * (height - float(facts["hips"])) * (1.0 - keep) * w
+	pose.origin -= up * ((height - float(facts["hips"])) * (1.0 - keep) * w + drop * settle_hips_follow)
 	skeleton.set_bone_global_pose(hips, pose)
 	var legs := [_lead, _trail]
 	for i in 2:
 		var leg: Array[int] = legs[i]
-		feet[i].origin -= up * drop
-		_reach(leg, feet[i].origin)
+		var hip_at := skeleton.get_bone_global_pose(leg[0]).origin
+		var want := feet[i].origin - up * drop
+		# Past `settle_knee_from` of its length a leg reaches out ever more
+		# slowly toward `settle_reach`: the knee keeps a bend and eases into
+		# it, never snapping straight (the clips lock it at the push-off).
+		var length := _leg_length(leg)
+		var out := want.distance_to(hip_at) / length
+		var soft := lerpf(out, _soft_reach(out), w)
+		if soft < out:
+			want = hip_at + (want - hip_at) * (soft / out)
+		feet[i].origin = want
+		_reach(leg, want)
 		skeleton.set_bone_global_pose(leg[2], feet[i])
+
+
+## A leg's reach (a share of its length) eased in past `settle_knee_from`
+## so it comes up to `settle_reach` and never past.
+func _soft_reach(out: float) -> float:
+	var room := settle_reach - settle_knee_from
+	if out <= settle_knee_from or room <= 0.0:
+		return out
+	return settle_knee_from + room * (1.0 - exp(-(out - settle_knee_from) / room))
+
+
+## A leg's length from hip to ankle, straight ([thigh, shin, foot]).
+func _leg_length(leg: Array[int]) -> float:
+	var scale := skeleton.get_bone_global_pose(leg[0]).basis.get_scale().y
+	return (skeleton.get_bone_rest(leg[1]).origin.length() + (_foot_on_shin[leg[2]] as Transform3D).origin.length()) * scale
 
 
 ## Where a bone is in skeleton space at a time in a clip (its whole

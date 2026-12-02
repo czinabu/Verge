@@ -9,17 +9,21 @@ extends RefCounted
 
 const ArmScript := preload("res://core/visual/weapon_arm.gd")
 
-## Upper bounds, in metres and degrees, and the least share of the time a
-## foot is down, for the jog and the sprint, set from real running (Caleb:
-## make it look like real running and jogging): the body rises and falls
-## about 6 to 9 cm at a jog and about 6 cm faster, a jogger has a foot
-## down about 70 to 80% of the time and a sprinter about half, and the
-## chest turns about 15 to 25 deg end to end. Before the settle the jog
-## measured 0.077 m, 0.30 m, 17 deg, 0.045 m and 27%, the sprint 0.122 m,
-## 0.235 m, 32 deg, 0.067 m and 34%.
+## Upper bounds, in metres and degrees, for the jog and the sprint, set
+## against real running: the body rises and falls about 6 to 9 cm at a
+## jog and about 6 cm faster, and the chest turns about 15 to 25 deg end
+## to end. A running knee keeps a bend (real runners land and push off
+## with it bent 15 to 45 deg), so it never comes within `knee` deg of
+## straight and never turns more than `snap` deg in a frame (Caleb saw the
+## knees snapping). Before the settle the jog measured 0.077 m, 0.30 m,
+## 17 deg, 0.045 m, a knee straight (5 deg) and 24 deg a frame; the sprint
+## 0.122 m, 0.235 m, 32 deg, 0.067 m, 5 deg and 48 deg a frame. The clips
+## keep a foot down only about 30% of the time (a real jog 70 to 80%):
+## bringing the feet down further would straighten the legs, which only a
+## retimed clip can fix.
 const LIMITS := {
-	"jog": {"hips": 0.07, "flight": 0.08, "chest": 12.0, "back": 0.04, "ground": 0.65},
-	"sprint": {"hips": 0.065, "flight": 0.12, "chest": 17.0, "back": 0.045, "ground": 0.5},
+	"jog": {"hips": 0.065, "flight": 0.17, "chest": 12.0, "back": 0.035, "knee": 12.0, "snap": 28.0},
+	"sprint": {"hips": 0.06, "flight": 0.14, "chest": 17.0, "back": 0.035, "knee": 12.0, "snap": 34.0},
 }
 
 
@@ -46,13 +50,15 @@ static func run(t: Node) -> void:
 		var speed: float = p.walk_speed if gait == "jog" else p.sprint_speed
 		var got := await measure(t, p, skin, speed)
 		var limits: Dictionary = LIMITS[gait]
-		print("  %s: hips %.3f m, flight %.3f m, chest %.1f deg, back %.3f m, a foot down %.0f%% (%s)" % [gait,
-				got["hips"], got["flight"], got["chest"], got["back"], got["ground"] * 100.0, got["clip"]])
+		print("  %s: hips %.3f m, flight %.3f m, chest %.1f deg, back %.3f m, a foot down %.0f%%, knee jumps %.1f deg a frame, straightest %.0f deg (%s)" % [gait,
+				got["hips"], got["flight"], got["chest"], got["back"], got["ground"] * 100.0, got["snap"], got["straightest"], got["clip"]])
 		t.check(got["hips"] <= limits["hips"], "%s: the hips rise and fall %.3f m (at most %.2f)" % [gait, got["hips"], limits["hips"]])
 		t.check(got["flight"] <= limits["flight"], "%s: both feet leave the ground by %.3f m (at most %.2f)" % [gait, got["flight"], limits["flight"]])
 		t.check(got["chest"] <= limits["chest"], "%s: the chest turns %.1f deg about its average (at most %.0f)" % [gait, got["chest"], limits["chest"]])
-		t.check(got["ground"] >= limits["ground"], "%s: a foot is down %.0f%% of the time (at least %.0f%%)" % [gait,
-				got["ground"] * 100.0, limits["ground"] * 100.0])
+		t.check(got["straightest"] >= limits["knee"], "%s: the knees keep a bend, %.0f deg at the straightest (at least %.0f)" % [gait,
+				got["straightest"], limits["knee"]])
+		t.check(got["snap"] <= limits["snap"], "%s: a knee turns at most %.1f deg a frame (at most %.0f)" % [gait,
+				got["snap"], limits["snap"]])
 		t.check(got["back"] <= limits["back"], "%s: what is on the back travels %.3f m (at most %.2f)" % [gait, got["back"], limits["back"]])
 	Look.enabled = false
 	raid.queue_free()
@@ -70,6 +76,9 @@ static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 		feet.append_array(skeleton.get_bone_children(foot))
 	p.velocity = -p.global_basis.z * speed
 	await t.frames(60)
+	var knees := [[skeleton.find_bone("UpperLeg.L"), skeleton.find_bone("LowerLeg.L"), skeleton.find_bone("Foot.L")],
+			[skeleton.find_bone("UpperLeg.R"), skeleton.find_bone("LowerLeg.R"), skeleton.find_bone("Foot.R")]]
+	var knee_bends: Array = []
 	var hip_y: Array[float] = []
 	var low_y: Array[float] = []
 	var chests: Array[Basis] = []
@@ -86,6 +95,13 @@ static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 			low = minf(low, (to_actor * skeleton.get_bone_global_pose(foot)).origin.y)
 		low_y.append(low)
 		chests.append((to_actor * skeleton.get_bone_global_pose(chest)).basis.orthonormalized())
+		var bends: Array[float] = []
+		for leg: Array in knees:
+			var hip_at := skeleton.get_bone_global_pose(leg[0]).origin
+			var knee_at := skeleton.get_bone_global_pose(leg[1]).origin
+			var ankle_at := skeleton.get_bone_global_pose(leg[2]).origin
+			bends.append(rad_to_deg((knee_at - hip_at).angle_to(ankle_at - knee_at)))
+		knee_bends.append(bends)
 	skeleton.add_child(probe)
 	for i in 90:
 		await t.frames(1)
@@ -120,6 +136,18 @@ static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 	var clip: String = skin.locomotion.current_anim if skin.locomotion else ""
 	p.velocity = Vector3.ZERO
 	await t.frames(30)
+	# How far a knee bends (degrees off straight) and the most it changes
+	# in a frame: a knee that snaps straight jumps.
+	var snap := 0.0
+	var straightest := 180.0
+	for i in knee_bends.size():
+		for side in 2:
+			straightest = minf(straightest, knee_bends[i][side])
+			if i > 0:
+				snap = maxf(snap, absf(knee_bends[i][side] - knee_bends[i - 1][side]))
+	if OS.get_environment("KNEE_DUMP") != "":
+		for i in knee_bends.size():
+			print("    knee %d  L %.0f  R %.0f  low %.3f" % [i, knee_bends[i][0], knee_bends[i][1], low_y[i]])
 	# A foot is down while the lowest point of either is within 4 cm of
 	# the lowest it gets.
 	var floor_y: float = low_y.min()
@@ -128,4 +156,4 @@ static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 		if y <= floor_y + 0.04:
 			down += 1
 	return {"hips": hip_y.max() - hip_y.min(), "flight": low_y.max() - low_y.min(), "chest": turn, "back": travel,
-			"ground": float(down) / maxf(low_y.size(), 1), "clip": clip}
+			"ground": float(down) / maxf(low_y.size(), 1), "snap": snap, "straightest": straightest, "clip": clip}

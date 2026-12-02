@@ -34,8 +34,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	if "--unsettled" in args and skin.locomotion:
 		var loco: Object = skin.locomotion
 		for share in ["settle_bounce", "settle_bounce_sprint", "settle_flight", "settle_flight_sprint",
-				"settle_trunk", "settle_trunk_sprint"]:
+				"settle_trunk", "settle_trunk_sprint", "settle_reach", "settle_knee_from"]:
 			loco.set(share, 1.0)
+		loco.set("settle_hips_follow", 0.0)
 	var cam := Camera3D.new()
 	raid.add_child(cam)
 	cam.current = true
