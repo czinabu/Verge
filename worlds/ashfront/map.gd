@@ -621,18 +621,21 @@ func _build_environment() -> void:
 	# the thick of an ash storm. The war mood is Ashfront's own.
 	Planet.atmosphere(self, planet, {
 		# All-out war: a blood-red and black sky, the horizon closing in and
-		# the sun all but gone, but fog does not start inside 28 m and is not
-		# solid before 120 m, so a fight at 30–50 m stays readable.
-		# Look.soften_storm enforces that floor even if these numbers are
-		# pushed. The column of smoke is overhead, not a wall at eye level.
+		# the sun all but gone, but fog does not start inside 30 m and is
+		# full only past the rim, so a fight at 30–50 m stays readable and
+		# the walls and the city still stand as dark shapes in a dark red
+		# smoke (Caleb's playtest: solid by 120 m in a pale brown turned
+		# them to flat glowing cutouts). Look.soften_storm enforces the
+		# floor even if these numbers are pushed. The column of smoke is
+		# overhead, not a wall at eye level.
 		"sky_tint": Color(0.32, 0.18, 0.15),
 		"sky_saturation": 0.38,
 		"sky_energy": 0.38,
-		"fog_color": Color(0.42, 0.3, 0.24),
-		"fog_density": 0.86,
-		"fog_depth_begin": 28.0,
-		"fog_depth_end": 120.0,
-		"fog_depth_curve": 1.0,
+		"fog_color": Color(0.34, 0.18, 0.13),
+		"fog_density": 0.84,
+		"fog_depth_begin": 30.0,
+		"fog_depth_end": 280.0,
+		"fog_depth_curve": 0.9,
 		"fog_height": 1.1,
 		"fog_height_density": 0.12,
 		"haze_height": 0.4,
@@ -2369,7 +2372,7 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	draw.vertex_color_use_as_albedo = true
-	draw.albedo_texture = Look._soft_dot()
+	draw.albedo_texture = Look.smoke_puff()
 	quad.material = draw
 	smoke.process_material = mat
 	smoke.draw_pass_1 = quad

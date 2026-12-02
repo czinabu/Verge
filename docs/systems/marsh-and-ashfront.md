@@ -137,9 +137,17 @@ date in the same PR.
   `toward`. Check with `--ashfront-only` (its "doom" view) and
   `planet_check.tscn -- <dir> ashland` (`ashland_body`).
   The air at the camera is thick too (Caleb's pick, "Thick air around
-  you"): `Look.weather`'s "flakes" (big soft ash flakes) and "sparks" kept
+  you"): `Look.weather`'s "flakes" (small grey ash flakes) and "sparks" kept
   in a small box round the camera (the map's `NEAR_AIR`, `_near_air`), as
-  thick as `war_share` allows and thinned in a storm.
+  thick as `war_share` allows and thinned in a storm. No speck of any
+  weather drifts right at the lens: each fades in from
+  `Look.weather_clear_near` to `weather_clear_far` metres off, the flakes
+  from `flakes_clear_near` to `flakes_clear_far` (past a third person
+  camera's own figure), after Caleb's playtest where big pale flakes up
+  close read as snow or spots on the lens. Smoke cards (plumes, flak puffs,
+  the war column) use `Look.smoke_puff`, a fine eased puff, never the small
+  dot magnified. Check the air with `--ash-air-only` (each view quiet and
+  in all-out war; `ASH_AIR_VIEWS` picks some).
   The big guns past the rim are view only too (`worlds/ashfront/barrage.gd`,
   the map's `make_barrage`, Caleb's pick, "Big lit explosions"): heavy
   shells land on the battle shelves or the far land past the map's square
