@@ -4239,6 +4239,47 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 	return _melee_clips[key]
 
 
+## The run cycles keyed in Blender (`tools/blender/clips/gait.py`, the
+## "gait" set in the same files as the melee clips): the body's clip -> the
+## clip that takes its place. The library's jog kept a foot down only about
+## a quarter of the time and locked the knees; these keep one down most of
+## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
+const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint"}
+
+
+## Puts the Blender run cycles in place of the library's in `rig`'s
+## AnimationPlayer, a body of `build`. The library is the body file's own,
+## shared by every body of that build, so this swaps it once; the rest of
+## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
+## reads "Run" and "Sprint" as before.
+func use_gait(rig: Node, build: String) -> void:
+	var found := melee_clips("gait", build)
+	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if found.is_empty() or player == null or not player.has_animation_library(""):
+		return
+	var library := player.get_animation_library("")
+	for clip: String in GAIT_CLIPS:
+		var anim: Animation = found["anims"].get(GAIT_CLIPS[clip])
+		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):
+			continue
+		_trim_clip(anim)
+		if library.has_animation(clip):
+			library.remove_animation(clip)
+		library.add_animation(clip, anim)
+
+
+## Keeps what a body clip from the library has: a turn for each bone and a
+## place for the hips. Blender writes a place and a size for every bone and
+## keys the root, which the body sets itself; each would be a track to play.
+static func _trim_clip(anim: Animation) -> void:
+	for track in range(anim.get_track_count() - 1, -1, -1):
+		var type := anim.track_get_type(track)
+		var bone := String(anim.track_get_path(track)).get_slice(":", 1)
+		var keep := type == Animation.TYPE_ROTATION_3D or (type == Animation.TYPE_POSITION_3D and bone == "Hips")
+		if not keep or bone == "Root":
+			anim.remove_track(track)
+
+
 ## Where the handle runs through the fitted grip `clip` of a `build` body:
 ## [middle, direction toward the blade] in the hand's frame
 ## (`WeaponArm._hand_frame`), or [] when there is none.
