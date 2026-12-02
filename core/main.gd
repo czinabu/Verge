@@ -480,6 +480,12 @@ func _cap_catch_up() -> void:
 		Engine.max_physics_steps_per_frame = steps
 
 
+## The cap is the whole program's: put back as it was when Main goes (a
+## test that made one and freed it must not leave the next with it).
+func _exit_tree() -> void:
+	Engine.max_physics_steps_per_frame = ENGINE_CATCH_UP
+
+
 ## The start screen's flare, left up over the change of scene
 ## (`Start.OPENING_CURTAIN`), goes the moment your view stands: the first
 ## process step with your camera placed, so the next frame drawn is the base
