@@ -4430,6 +4430,8 @@ func use_gait(rig: Node, build: String) -> void:
 		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):
 			continue
 		_trim_clip(anim)
+		# Grounded as keyed: `Locomotion`'s settle leaves it whole.
+		anim.set_meta("grounded", true)
 		if library.has_animation(clip):
 			library.remove_animation(clip)
 		library.add_animation(clip, anim)
