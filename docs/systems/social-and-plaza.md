@@ -152,7 +152,12 @@ date in the same PR.
   world someone is in (`world_of`) is shown only to friends (contacts who
   saved each other) and squadmates, and the phone's Join goes there through
   `Main.join_world` (the squad portal's way), never from a world where gear
-  is at stake.
+  is at stake. A squadmate's contact card has Visit base: you drop in on
+  their base without an invite (`NetSession.visit_base`, checked by
+  `SocialService.visit`, the "visit" action: squadmates only, never one who
+  blocked you), and only while they are in it on this server; it then goes
+  like an accepted base invite (`_send_base_visit`, see
+  docs/systems/home-base.md "Shared visits").
 - Safe zones: a world with `WorldDef.safe_zone` (the plaza, `worlds/plaza`)
   is a social space run by the same `Raid` and `NetSession`. `Combat.deal`
   refuses every hit there, `Actor.weapons_locked` stops attacks, abilities

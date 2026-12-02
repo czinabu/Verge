@@ -83,6 +83,13 @@ date in the same PR.
   jittery connection; feel it with `--jitter`). Nothing is held back to
   smooth them either. Keep `Actor` movement
   deterministic from its `ActorCommand` so prediction keeps matching.
+- Weapon switches seen by others: a switch reaches viewers as a press in
+  one state update (`NetSession._switches`), and updates go unreliably, so
+  every entry also carries what is drawn (`active_weapon_index`, after the
+  reach mark) and a viewer's copy of someone else follows it when no
+  switch of its own is in that update (`_follow_drawn`). Two updates that
+  land before one is applied keep the switch (`_receive_state`); only -1
+  is "no switch", since `HOLSTER` and `FISTS` are below it.
 - Dropping in: a client builds the whole world in the frame `_welcome`
   arrives and draws it in the next few, which takes seconds on a slow
   machine or a first run that compiles its shaders. Three things keep that
