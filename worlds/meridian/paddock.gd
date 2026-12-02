@@ -30,8 +30,13 @@ const RETURN_AT := Vector3(-207.0, 0.3, -28.0)
 const FACING := -PI * 0.5
 ## The middle of race control's row of desks (`map.gd` `_build_race_control`).
 const DESKS := Vector3(-180.0, 0.0, -37.5)
-## The car park's two lamp masts, at the aisle's edges.
-const MASTS := [Vector3(-238.0, 0, -34.5), Vector3(-229.0, 0, -21.5)]
+## The car park's lamp masts, at the aisle's edges.
+const MASTS := [Vector3(-250.0, 0, -21.5), Vector3(-238.0, 0, -34.5), Vector3(-229.0, 0, -21.5),
+		Vector3(-226.0, 0, -34.5)]
+## The street's lamp posts, along both sides clear of the trucks, tables
+## and the league wall.
+const STREET_LAMPS := [Vector3(-210.0, 0, -40.0), Vector3(-195.0, 0, -40.0), Vector3(-187.0, 0, -40.0),
+		Vector3(-214.0, 0, -16.0), Vector3(-195.0, 0, -16.0), Vector3(-187.0, 0, -16.0)]
 ## What the works keep clear of here: [centre, radius, fence distance].
 const KEEP_OUT := [Vector3(-232, 0, -28), 42.0, 30.0]
 
@@ -172,6 +177,12 @@ static func _street(st: RefCounted, _rng: RandomNumberGenerator, dark: Material,
 	rows.modulate = Color(0.6, 0.9, 1.0)
 	rows.position = wall + Vector3(0, 4.2, 0.35)
 	(st.get("root") as Node3D).add_child(rows)
+	# Lamp posts, heads leaning over the street.
+	for post: Vector3 in STREET_LAMPS:
+		var lean := signf(-28.0 - post.z) * 0.5
+		_box(st, Vector3(0.22, 6.0, 0.22), post + Vector3(0, 3.0, 0), dark)
+		_box(st, Vector3(0.4, 0.2, 1.2), post + Vector3(0, 6.0, lean), dark)
+		_box(st, Vector3(0.3, 0.06, 1.0), post + Vector3(0, 5.88, lean), st.call("glow", WARM, 4.0))
 	# Lit kerbs along the way, pointing at race control.
 	var x := ARCH_X + 2.0
 	while x < DESKS.x - 16.0:
@@ -184,15 +195,29 @@ static func _street(st: RefCounted, _rng: RandomNumberGenerator, dark: Material,
 	st.call("fill_deck", Transform3D(Basis(), Vector3((PARK_X.x + PARK_X.y) * 0.5, 0, ARRIVAL.z)), Vector2(10.0, 2.0), 8)
 
 
-## Two real lights over the car park, coming up with the dark. View only.
+## Real lights, none casting shadows, coming up with the dark: under every
+## mast and street lamp, the arch, the trucks' hatches and the league wall.
+## View only.
 static func lights(art: Node3D) -> void:
+	var spots: Array = []
 	for mast: Vector3 in MASTS:
+		spots.append([mast + Vector3(0, 9.4, -signf(mast.z - ARRIVAL.z) * 1.2), WARM, 6.0, 28.0])
+	for post: Vector3 in STREET_LAMPS:
+		spots.append([post + Vector3(0, 5.5, signf(-28.0 - post.z) * 0.6), WARM, 5.0, 16.0])
+	for z: float in [STREET_Z.x + 1.0, STREET_Z.y - 1.0]:
+		spots.append([Vector3(ARCH_X - 2.0, 7.0, z), CYAN if z < -28.0 else MAGENTA, 5.0, 18.0])
+	for k in 2:
+		spots.append([Vector3(ARCH_X + 5.4 + k * 8.0, 2.6, STREET_Z.y - 2.0), AMBER if k == 0 else MAGENTA, 4.0, 12.0])
+	spots.append([Vector3(ARCH_X + 9.0, 6.0, STREET_Z.x + 4.0), Color(0.75, 0.9, 1.0), 5.0, 18.0])
+	for spot: Array in spots:
 		var lamp := OmniLight3D.new()
-		lamp.light_color = WARM
-		lamp.light_energy = 3.0
-		lamp.omni_range = 26.0
+		lamp.light_color = spot[1]
+		lamp.set_meta(Look.NIGHT_ENERGY, spot[2])
+		lamp.light_energy = float(spot[2]) * Look.night
+		lamp.visible = lamp.light_energy > 0.02
+		lamp.omni_range = spot[3]
 		lamp.omni_attenuation = 1.2
 		lamp.shadow_enabled = false
-		lamp.position = mast + Vector3(0, 9.4, -signf(mast.z - ARRIVAL.z) * 1.2)
+		lamp.position = spot[0]
 		lamp.add_to_group(Look.NIGHT_GROUP)
 		art.add_child(lamp)

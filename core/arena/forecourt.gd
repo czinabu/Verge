@@ -91,6 +91,7 @@ func build(p_pit: Node3D) -> void:
 	_build_fan_square()
 	_build_tickets()
 	_build_car_park()
+	_build_walk_lamps()
 	_markers()
 	if Look.enabled:
 		_dress()
@@ -255,6 +256,19 @@ func _build_car_park() -> void:
 			_add(Vector3(1.6, 0.25, 0.5), Vector3(x, 8.0, z), _trim)
 
 
+## Lamp posts either side of the walk, from the gate to the car park, clear
+## of the ticket blocks.
+const WALK_LAMPS_X := 7.8
+const WALK_LAMPS_Z: Array[float] = [60.0, 70.0, 80.0, 100.0]
+
+
+func _build_walk_lamps() -> void:
+	for side: float in [-1.0, 1.0]:
+		for z: float in WALK_LAMPS_Z:
+			_add(Vector3(0.22, 6.0, 0.22), Vector3(side * WALK_LAMPS_X, 3.0, z), _trim)
+			_add(Vector3(1.2, 0.2, 0.4), Vector3(side * (WALK_LAMPS_X - 0.45), 6.0, z), _trim)
+
+
 ## A parked machine: a body and a cabin on top, nose to `nose` (+1 south).
 func _car(at: Vector3, nose: float) -> void:
 	var paint: Material = _car_paints[_rng.randi() % _car_paints.size()]
@@ -331,7 +345,7 @@ func _window(at: Vector3, yaw: float, kind: String, label: String, title: String
 
 # --- Dressing ----------------------------------------------------------------
 
-## Lit edges, lamp heads, a dark city round the ground and four real lights.
+## Lit edges, lamp heads, a dark city round the ground and the real lights.
 func _dress() -> void:
 	var venue: GDScript = pit.get("_venue")
 	# The walk's edges and the ramp's rails glow amber, leading you in.
@@ -371,12 +385,27 @@ func _dress() -> void:
 				RED if at.x < 0.0 else BLUE, 2.5)
 	_dress_facade()
 	_dress_skyline()
-	# Six real lights: two over the car park, one over the square, one at
-	# the gate and one before each hall. The rest is glow.
-	for spot: Array in [[Vector3(-24, 9, PARK_Z.x + 17), WARM_WHITE, 7.0, 46.0], [Vector3(24, 9, PARK_Z.x + 17), WARM_WHITE, 7.0, 46.0],
-			[Vector3(0, 12, 72), WARM_WHITE, 6.0, 40.0], [Vector3(0, 8, TURNSTILE_Z + 3.0), AMBER, 4.0, 18.0],
-			[Vector3(HALL_X - 6.0, 6, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 4.0, 22.0],
-			[Vector3(-HALL_X - 2.0, 5, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 4.0, 22.0]]:
+	# The walk's lamp heads.
+	for side: float in [-1.0, 1.0]:
+		for lz: float in WALK_LAMPS_Z:
+			pit.call("_glow", Vector3(1.0, 0.06, 0.3), Transform3D(Basis.IDENTITY,
+					Vector3(side * (WALK_LAMPS_X - 0.45), 5.86, lz)), WARM_WHITE, 4.0)
+	# Real lights, none casting shadows: one under every lamp head in the
+	# car park and along the walk, the gate, the halls, the ticket windows,
+	# the square, and a flood off the big screen onto the gate.
+	var spots: Array = []
+	for x: float in [-36.0, -12.0, 12.0, 36.0]:
+		for lz: float in [PARK_Z.x + 9.5, PARK_Z.y - 9.5]:
+			spots.append([Vector3(x, 7.4, lz), WARM_WHITE, 6.0, 24.0])
+	for side: float in [-1.0, 1.0]:
+		for lz: float in WALK_LAMPS_Z:
+			spots.append([Vector3(side * (WALK_LAMPS_X - 0.6), 5.5, lz), WARM_WHITE, 5.0, 16.0])
+		spots.append([Vector3(side * 11.0, 4.6, TICKETS_Z + 4.0), WARM_WHITE, 5.0, 16.0])
+	spots.append_array([[Vector3(0, 12, 72), WARM_WHITE, 7.0, 40.0], [Vector3(0, 8, TURNSTILE_Z + 3.0), AMBER, 6.0, 22.0],
+			[Vector3(0, 15, venue.OUTER_RADIUS + 6.0), WARM_WHITE, 8.0, 34.0],
+			[Vector3(HALL_X - 6.0, 6, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 6.0, 24.0],
+			[Vector3(-HALL_X - 2.0, 5, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 6.0, 24.0]])
+	for spot: Array in spots:
 		var lamp := Look.lamp(spot[1], spot[2], spot[3])
 		lamp.position = spot[0]
 		root.add_child(lamp)
