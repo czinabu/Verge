@@ -615,6 +615,11 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	beacons = _map_nodes("beacon")
 	warmth = _map_nodes("warmth")
 	rooms = _map_nodes("indoors")
+	# Smoke a map keeps standing hides people from bots for good (`Smoke`).
+	smoke.clear()
+	for marker in _map_nodes("smoke_screen"):
+		smoke.add_standing(marker.global_position, float(marker.get_meta("radius", 6.0)),
+				float(marker.get_meta("height", 6.0)))
 	_find_keepers()
 	tracks.clear()
 	tracks.lifetime = world.track_lifetime

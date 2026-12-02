@@ -15,6 +15,14 @@ static func run(t: Node) -> void:
 	var raid := Raid.new()
 	t.add_child(raid)
 	raid.start(Worlds.get_world("ashfront"), 43, ["blade_scrap", "plate_light"])
+	# Nobody comes by: a bot that found the player mid-test shot it, and a
+	# body flinching from hits has its hands off the grip.
+	var enemies_were := Raid.enemies
+	Raid.enemies = false
+	for bot in raid.bots:
+		bot.get_node("Brain").set_physics_process(false)
+		bot.set_physics_process(false)
+		bot.global_position = Vector3(500, 0, 500)
 	await t.frames(10)
 	var p := raid.player
 	var skin := p.get_node_or_null("Skin")
@@ -22,6 +30,7 @@ static func run(t: Node) -> void:
 			"the player's model knows where a handle runs through its fist")
 	if skin == null or skin.arm == null or skin.arm._hold_point == null:
 		Look.enabled = false
+		Raid.enemies = enemies_were
 		raid.queue_free()
 		return
 	p.set_physics_process(false)
@@ -149,5 +158,6 @@ static func run(t: Node) -> void:
 			# that lands right on 7 cm on Windows.
 			t.check(reach < 0.04 and apart > 0.065, "%s: the off hand closes on the handle beside the weapon hand (%.3f m off, %.3f m apart)" % [id, reach, apart])
 	Look.enabled = false
+	Raid.enemies = enemies_were
 	raid.queue_free()
 	await t.frames(2)

@@ -20,6 +20,10 @@ var max_clouds := 24
 ## Each cloud: "at" (its foot), "radius" (fully grown), "height", "life"
 ## (seconds it hides for), "age".
 var clouds: Array[Dictionary] = []
+## Smoke that stands for good (a map's smoke screen, a burning oil pool):
+## "at", "radius", "height" each, never aged or pushed out by
+## `max_clouds`. Laid by the `Raid` from a map's "smoke_screen" markers.
+var standing: Array[Dictionary] = []
 
 
 ## A cloud rises from `at`: `radius` wide once grown (it grows over its first
@@ -28,6 +32,11 @@ func add(at: Vector3, radius: float, height: float, life: float) -> void:
 	clouds.append({"at": at, "radius": radius, "height": height, "life": life, "age": 0.0})
 	while clouds.size() > max_clouds:
 		clouds.pop_front()
+
+
+## Smoke that never clears, `radius` wide and `height` tall from `at`.
+func add_standing(at: Vector3, radius: float, height: float) -> void:
+	standing.append({"at": at, "radius": radius, "height": height})
 
 
 func tick(delta: float) -> void:
@@ -42,6 +51,7 @@ func tick(delta: float) -> void:
 
 func clear() -> void:
 	clouds.clear()
+	standing.clear()
 
 
 ## How wide a cloud is now: it billows out over its first few seconds and
@@ -55,8 +65,12 @@ static func width_of(cloud: Dictionary) -> float:
 
 ## Whether smoke stands between `from` and `to`.
 func blocks(from: Vector3, to: Vector3) -> bool:
-	if clouds.is_empty() or from.distance_to(to) <= see_through:
+	if (clouds.is_empty() and standing.is_empty()) or from.distance_to(to) <= see_through:
 		return false
+	for screen: Dictionary in standing:
+		var base: Vector3 = screen.at
+		if segment_gap(from, to, base, base + Vector3(0.0, float(screen.height), 0.0)) < float(screen.radius):
+			return true
 	for cloud: Dictionary in clouds:
 		var foot: Vector3 = cloud.at
 		var top := foot + Vector3(0.0, float(cloud.height), 0.0)

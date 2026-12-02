@@ -112,7 +112,9 @@ date in the same PR.
   into one (`BotBrain.in_warmth`, `_outside_warmth`). Any gun with a
   "lock_time" meta draws its tracking beam. Smoke hides people from bots as it hides them from
   eyes: anything a player cannot see through is a cloud in `Raid.smoke`
-  (`Smoke.add`, authority only; a shell leaves one), and bot sight asks
+  (`Smoke.add`, authority only; a shell leaves one; a map's
+  "smoke_screen" markers stand for good, `Smoke.add_standing`, laid by the
+  `Raid` at the start), and bot sight asks
   `Smoke.blocks`, never a view. An army remembers a player for one life
   (`WorldDef.grudge_factions`, `Raid.grudges`, authority only): hurting
   its bots raises its grudge, time fades it, death clears it, and over
@@ -215,3 +217,12 @@ date in the same PR.
   (`BotBrain.melee_flinch`, its aim and trigger only, never a player's)
   and gives ground from one (`blade_backoff`). Measure with the duel
   bench's `--melee <blade id>`.
+  A blade that plays like a person (`uses_kit`: the reference, a rival
+  raider) closing on a gunner bounds from cover to cover (`_bound`,
+  `_find_bound`, Caleb's pick "Cover to close the gap"): it sprints for a
+  spot the gunner's eyes cannot see crouched (the far side of a body near
+  the way, found with one shape query; a dip in the ground; a smoke
+  screen), at least `bound_gain` nearer and at most `bound_reach` away,
+  ducks there `bound_pause` and goes on; inside `bound_until`, or with
+  nowhere nearer, it charges. It looks again at most every 0.5 s, never a
+  tick. Measure with the duel bench's `--group 3 --cover`.
