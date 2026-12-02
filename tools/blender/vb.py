@@ -188,23 +188,42 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R", as_game=None) -> b
 	return _hang(arm, root, Matrix.Scale(scale, 4) @ turn @ offset, grip, hand, weapon)
 
 
-def _hang(arm, root, placed: Matrix, grip: float, hand: str, weapon: str) -> bpy.types.Object:
-	"""Puts the holder (its +Z the handle, the pommel at its origin, `root`
-	at `placed` in it) at the fist, `grip` metres up the handle."""
-	# Where it goes: the fist's grip point and the thumb-side axis.
+## How far the handle leans across the palm toward the fingers (degrees):
+## a real grip runs the handle diagonally from the index finger's knuckle
+## to the heel of the hand, so the blade leaves the fist angled forward of
+## the forearm rather than square to it, and a straight wrist already
+## points it out ahead (Caleb saw wrists bent 90 degrees to aim the blade).
+GRIP_TILT = 40.0
+
+
+def grip_frame(arm: bpy.types.Object, hand: str = "R") -> Matrix:
+	"""The closed fist's grip frame (world): Z the handle's line out of the
+	thumb side, Y the knuckles' way (where the edge faces), at the grip
+	point in the fist."""
 	s = "." + hand
 	idx = bone_world(arm, "Index1" + s).translation
 	pin = bone_world(arm, "Pinky1" + s).translation
 	mid = bone_world(arm, "Middle2" + s).translation
 	wrist = bone_world(arm, "Wrist" + s).translation
-	up = (idx - pin).normalized()
-	center = (idx + pin) * 0.5
+	across = (idx - pin).normalized()
 	palm = (mid - wrist).normalized()
-	grip_at = center.lerp(mid, 0.6) - up * 0.0
-	side = palm.cross(up).normalized()
+	side = palm.cross(across).normalized()
+	knuckles = across.cross(side).normalized()
+	t = math.radians(GRIP_TILT)
+	up = (across * math.cos(t) + knuckles * math.sin(t)).normalized()
 	fwd = up.cross(side).normalized()
 	frame = Matrix((side, fwd, up)).transposed().to_4x4()
-	frame.translation = grip_at - up * (grip * 1.0)
+	frame.translation = ((idx + pin) * 0.5).lerp(mid, 0.6)
+	return frame
+
+
+def _hang(arm, root, placed: Matrix, grip: float, hand: str, weapon: str) -> bpy.types.Object:
+	"""Puts the holder (its +Z the handle, the pommel at its origin, `root`
+	at `placed` in it) at the fist, `grip` metres up the handle."""
+	# Where it goes: the fist's grip point and the thumb-side axis.
+	frame = grip_frame(arm, hand)
+	up = frame.col[2].to_3d()
+	frame.translation = frame.translation - up * (grip * 1.0)
 	holder = bpy.data.objects.new("Grip_" + weapon, None)
 	holder["grip"] = grip
 	bpy.context.scene.collection.objects.link(holder)
@@ -216,7 +235,7 @@ def _hang(arm, root, placed: Matrix, grip: float, hand: str, weapon: str) -> bpy
 	world = holder.matrix_world.copy()
 	holder.parent = arm
 	holder.parent_type = "BONE"
-	holder.parent_bone = "Wrist" + s
+	holder.parent_bone = "Wrist." + hand
 	bpy.context.view_layer.update()
 	holder.matrix_world = world
 	return holder
