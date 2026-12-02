@@ -3676,13 +3676,13 @@ class ScripHolo:
 	var read_at := 0.6
 	## Seconds after the scrip grows before the count starts (the chits are
 	## still in the air), and the longest the count takes.
-	var lag := 0.25
-	var tick_time := 0.9
+	var lag := 0.15
+	var tick_time := 0.6
 	## How long the total holds once counted, and fades.
 	var hold_time := 1.6
 	var fade_time := 0.4
 	## Seconds between the counter's clicks.
-	var click_every := 0.05
+	var click_every := 0.035
 
 	## The total shown now (counting up to `target`).
 	var count := 0.0

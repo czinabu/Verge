@@ -71,9 +71,9 @@ var grab_slack := 2.5
 ## The stream: each chit leaves `stagger` seconds after the last, flies for
 ## `stream_time` (a range), swirling `swirl_turns` times round the taker as
 ## it closes on their chest, arcing up to `swirl_lift` on the way.
-var stagger := 0.03
-var stream_time := Vector2(0.5, 0.75)
-var swirl_turns := 1.15
+var stagger := 0.015
+var stream_time := Vector2(0.32, 0.45)
+var swirl_turns := 0.9
 var swirl_lift := 0.5
 ## A chime every `chime_every` chits landing, and how loud.
 var chime_every := 3
