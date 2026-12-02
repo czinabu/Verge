@@ -33,7 +33,7 @@ func _process(_delta: float) -> bool:
 		holder.position.y = -pick[3]
 		var key := "%s@%.2f" % [pick[1], pick[2]]
 		look._fit_hands(holder, key, false)
-		look.slim_handle(holder, key)
+		look.slim_handle(holder, key, look.WEAPONS + pick[1])
 		# The model as drawn (its handle slimmed), its foot at the origin on
 		# the handle's line, y up the handle: the hand closes `grip` metres
 		# up that line.

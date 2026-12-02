@@ -3957,7 +3957,7 @@ func _melee_model(weapon: Weapon) -> Node3D:
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
 	_fit_hands(holder, key, is_two_handed(weapon))
-	slim_handle(holder, key)
+	slim_handle(holder, key, WEAPONS + pick[1])
 	# The weapon hand closes round this handle with a grip fitted to it
 	# (`grip_clip`, `WeaponArm.use_grip`).
 	holder.set_meta("grip_clip", grip_name(pick[1], pick[2]))
@@ -3999,13 +3999,14 @@ var grip_radius := 0.0175
 var grip_slim_fade := 0.015
 ## key -> slimmed meshes, one entry a mesh under the model (null: as it was).
 var _slim_meshes := {}
+var _slim_scenes := {}
 
 
 ## Draws a melee model's handle (`_fit_hands` measured it) no thicker than
 ## `grip_radius`, from its foot to its guard or head, fading out into those,
 ## so the fitted grip (`grip_clip`) closes round it. Each model's slimmed
 ## meshes are made once and shared. A handle already that slim is left be.
-func slim_handle(holder: Node3D, key: String) -> void:
+func slim_handle(holder: Node3D, key: String, path: String) -> void:
 	var handle: Dictionary = _handles.get(key, {})
 	if handle.is_empty():
 		# No handle read off the shape (the katana's): its foot up to a
@@ -4014,13 +4015,35 @@ func slim_handle(holder: Node3D, key: String) -> void:
 				"centre": Vector2(-holder.position.x, -holder.position.z)}
 	var meshes := holder.find_children("*", "MeshInstance3D", true, false)
 	if not _slim_meshes.has(key):
+		# The model's scene is kept, so every model of this kind shares its
+		# materials (now overrides on the slimmed meshes, which carry none)
+		# and the finishes made from them (`_tech_material`).
+		_slim_scenes[key] = load(path)
 		_slim_meshes[key] = _slimmed(holder, meshes, handle, -holder.position.y)
 	var made: Array = _slim_meshes[key]
 	if made.size() != meshes.size():
 		return
 	for i in meshes.size():
-		if made[i] != null:
-			(meshes[i] as MeshInstance3D).mesh = made[i]
+		if made[i] == null:
+			continue
+		var node := meshes[i] as MeshInstance3D
+		# The slimmed mesh is shared by every model of this kind, so it
+		# carries no materials: each surface keeps its own as an override,
+		# where `_tech_melee` reads it.
+		for surface in node.mesh.get_surface_count():
+			if node.get_surface_override_material(surface) == null:
+				node.set_surface_override_material(surface, node.mesh.surface_get_material(surface))
+		node.mesh = made[i]
+		node.add_child(SlimGuard.new())
+
+
+## Lets go of a slimmed mesh before its node goes: a mesh made at runtime
+## left the renderer holding the node's materials (a fold's own copy) after
+## they were freed, an error each time a model was freed.
+class SlimGuard extends Node:
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE and get_parent() is MeshInstance3D:
+			(get_parent() as MeshInstance3D).mesh = null
 
 
 func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: float) -> Array:
@@ -4082,7 +4105,6 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 				touched = true
 			arrays[Mesh.ARRAY_VERTEX] = points
 			made.add_surface_from_arrays(mesh.surface_get_primitive_type(surface), arrays)
-			made.surface_set_material(surface, mesh.surface_get_material(surface))
 		if touched:
 			out[i] = made
 	return out
