@@ -11,7 +11,7 @@ extends RefCounted
 ## hit shows does not. In the suite it runs the 100 ms pass alone, short;
 ## `PARRY_BENCH=1` in the environment runs the whole table, both lags.
 
-const PORT := 24891
+const PORT := 26711
 ## Leads (seconds before the hit shows on the defender's screen) tried.
 const LEADS := [0.12, 0.06, 0.02]
 const TRIES := 4
