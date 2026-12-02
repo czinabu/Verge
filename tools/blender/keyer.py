@@ -239,11 +239,13 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		feet[s] = _empty("foot_goal." + s)
 		knee = _empty("knee_pole." + s)
 		feet[s].matrix_world = _tail_goal(arm, "Foot." + s, rest_world["Foot." + s])
-		knee.location = rest_world["LowerLeg." + s].translation + Vector((0, -0.6, 0))
+		# The knee points over the toes, a little in (Caleb saw the knees
+		# bowed out like a sumo squat).
+		knee.location = rest_world["LowerLeg." + s].translation + Vector((0.12 if s == "R" else -0.12, -0.6, 0))
 		c = _ik(arm, "Foot." + s, feet[s], knee, 3)
 		cons.append(c)
 		bpy.context.view_layer.update()
-		_calibrate_pole(arm, c, "LowerLeg." + s, rest_world["LowerLeg." + s].translation)
+		_calibrate_pole(arm, c, "LowerLeg." + s, rest_world["LowerLeg." + s].translation + Vector((0.05 if s == "R" else -0.05, -0.02, 0)))
 
 	keys = spec["keys"]
 	trunk_base = {name: base[name].copy() for name, _, _ in TRUNK}
@@ -326,7 +328,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				feet[s].matrix_world = _tail_goal(arm, "Foot." + s, m)
 		bpy.context.view_layer.update()
 		if "arm" in keys:
-			_pose_arm(arm, keys["arm"], frame, goals["R"], poles["R"], grip_in_wrist["R"], chest_rest)
+			_pose_arm(arm, keys["arm"], frame, goals["R"], poles["R"], grip_in_wrist["R"], chest_rest, spec.get("cut"))
 			_keep_wrist(arm, goals["L"], "L")
 			bpy.context.view_layer.update()
 		else:
@@ -515,7 +517,23 @@ WRIST_ULNAR = 35.0
 WRIST_RADIAL = 25.0
 
 
-def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, chest_rest: Matrix) -> None:
+def _arm_ways(arm, k: list, frame: float, chest: Matrix) -> tuple:
+	way = lambda i: (chest @ to_blender(sample_point([(kk[0], kk[1 + i], kk[4]) for kk in k], frame))).normalized()
+	return way(0), way(1), way(2)
+
+
+def _arm_tip(arm, k: list, frame: float, chest: Matrix, shoulder: Vector) -> Vector:
+	"""Where the keys put the blade's tip on `frame` (for the edge's lead)."""
+	upper, fore, blade = _arm_ways(arm, k, frame, chest)
+	return shoulder + upper * arm.pose.bones["UpperArm.R"].length + fore * arm.pose.bones["LowerArm.R"].length + blade * TIP
+
+
+## How far the wrist's bend toward the palm or the back of the hand may roll
+## the edge round the blade (degrees).
+WRIST_FLEX = 50.0
+
+
+def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, chest_rest: Matrix, cut=None) -> None:
 	"""Poses the weapon arm from joint keys, the way an animator does: each
 	key (frame, upper arm's way, forearm's way, the blade's wished way,
 	ease), in the chest's frame so the arm rides the body's turn. The elbow
@@ -525,10 +543,7 @@ def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, che
 	within a real wrist's range, so the blade follows the arm (Caleb saw
 	wrists bent 90 degrees to aim it)."""
 	chest = vb.bone_world(arm, "Chest").to_3x3().normalized() @ chest_rest.inverted()
-	way = lambda i: (chest @ to_blender(sample_point([(kk[0], kk[1 + i], kk[4]) for kk in k], frame))).normalized()
-	upper = way(0)
-	fore = way(1)
-	blade = way(2)
+	upper, fore, blade = _arm_ways(arm, k, frame, chest)
 	shoulder = vb.bone_world(arm, "UpperArm.R").translation
 	elbow = shoulder + upper * arm.pose.bones["UpperArm.R"].length
 	wrist_at = elbow + fore * arm.pose.bones["LowerArm.R"].length
@@ -559,6 +574,28 @@ def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, che
 	hand = fa @ wrist_in_fa
 	if axis.length > 1e-6:
 		hand = Matrix.Rotation(math.radians(tip), 3, axis.normalized()) @ hand
+	# Through the cut the wrist bends (toward the palm or the back of the
+	# hand) to roll an edge onto the tip's path, so the sword cuts with an
+	# edge, never the flat, within a wrist's range.
+	if cut is not None and cut[0] - 2 <= frame <= cut[1] + 2:
+		at = min(max(frame, cut[0]), cut[1])
+		way_ = _arm_tip(arm, k, at + 0.5, chest, shoulder) - _arm_tip(arm, k, at - 0.5, chest, shoulder)
+		grip = hand @ (wrist_in_fa.inverted() @ grip_in_fa)
+		b_now = grip @ Vector((0, 0, 1))
+		edge_now = grip @ Vector((0, 1, 0))
+		want = way_ - b_now * way_.dot(b_now)
+		if want.length > 1e-4:
+			roll = edge_now.angle(want.normalized())
+			if edge_now.cross(want).dot(b_now) < 0.0:
+				roll = -roll
+			# Either edge will do: the nearer one.
+			if roll > math.pi * 0.5:
+				roll -= math.pi
+			elif roll < -math.pi * 0.5:
+				roll += math.pi
+			share = 1.0 if cut[0] <= frame <= cut[1] else 0.5
+			roll = max(-math.radians(WRIST_FLEX), min(math.radians(WRIST_FLEX), roll)) * share
+			hand = Matrix.Rotation(roll, 3, b_now) @ hand
 	m = hand.to_4x4()
 	m.translation = wrist_at
 	goal.matrix_world = _tail_goal(arm, "Wrist.R", m)
@@ -663,7 +700,8 @@ def check(arm, spec: dict) -> dict:
 			if last_edge is not None and frame > first:
 				was = last_edge - blade_m.col[2] * last_edge.dot(blade_m.col[2])
 				if was.length > 1e-6:
-					roll += math.degrees(was.normalized().angle(blade_m.col[1]))
+					turned = math.degrees(was.normalized().angle(blade_m.col[1]))
+					roll += min(turned, 180.0 - turned)
 			last_edge = blade_m.col[1].copy()
 		off = (_grip_world(arm, "L").translation - vb.bone_world(arm, "UpperArm.L").translation).length
 		off_worst = max(off_worst, off / reach)
@@ -677,7 +715,9 @@ def check(arm, spec: dict) -> dict:
 			way = tip - last_tip
 			way = way - blade_m.col[2] * way.dot(blade_m.col[2])
 			if way.length > 0.01 and way.length > (tip - last_tip).length * 0.3:
-				edge_off = max(edge_off, math.degrees(way.normalized().angle(blade_m.col[1])))
+				off = math.degrees(way.normalized().angle(blade_m.col[1]))
+				# A double edge: either edge leading is a cut.
+				edge_off = max(edge_off, min(off, 180.0 - off))
 		last_tip = tip
 		for upper, lower in (("UpperArm.R", "LowerArm.R"), ("LowerArm.R", "Wrist.R")):
 			a, b = vb.bone_world(arm, upper).translation, vb.bone_world(arm, lower).translation

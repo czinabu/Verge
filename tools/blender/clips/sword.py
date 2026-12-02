@@ -278,6 +278,66 @@ LIGHT_RIGHT["keys"]["arm"] = [
 LIGHT_RIGHT["loose_fist"] = 0.75
 
 
+LIGHT_LEFT["keys"]["arm"] = [
+	_arm(0, ARM_READY),
+	# Cocked by the left shoulder: the upper arm across the chest, the
+	# forearm up beside the left ear, the blade back over that shoulder.
+	_arm(8, ((-0.5, -0.15, -0.85), (-0.7, 0.4, 0.55), (-0.3, 0.5, 0.8)), "out2"),
+	_arm(10, ((-0.2, 0.2, -0.97), (0.0, 0.75, -0.65), (0.2, 0.9, -0.35)), "in"),
+	# The hit: the arm long ahead, the cut running out to the right.
+	_arm(12, ((0.1, 0.0, -1.0), (0.45, -0.05, -0.9), (0.6, 0.2, -0.75)), "in"),
+	_arm(14, ((0.35, -0.3, -0.9), (0.75, -0.3, -0.6), (0.85, -0.2, -0.45)), "out"),
+	# Carried through past the right hip.
+	_arm(17, ((0.55, -0.6, -0.55), (0.8, -0.5, -0.3), (0.75, -0.45, 0.3)), "out2"),
+	_arm(26, ARM_READY),
+]
+OVERHEAD["keys"]["arm"] = [
+	_arm(0, ARM_READY),
+	# The high guard: the upper arm up, the hand over the head, the blade
+	# up and back.
+	_arm(9, ((0.5, 0.85, 0.0), (-0.2, 0.2, 0.95), (0.05, 0.6, 0.8)), "out2"),
+	_arm(11, ((0.3, 0.75, -0.6), (0.05, 0.9, -0.4), (0.0, 0.85, -0.5)), "in"),
+	# Straight down the middle, the arm long at the hit.
+	_arm(13, ((0.2, 0.1, -0.97), (-0.05, -0.05, -1.0), (0.0, 0.2, -0.98)), "in"),
+	_arm(15, ((0.12, -0.3, -0.95), (-0.05, -0.3, -0.95), (0.0, -0.1, -1.0)), "out"),
+	_arm(18, ((0.1, -0.6, -0.8), (-0.05, -0.55, -0.83), (0.0, -0.45, -0.9)), "out2"),
+	_arm(28, ARM_READY),
+]
+HEAVY["keys"]["arm"] = [
+	_arm(0, ARM_READY),
+	# Drawn back: the elbow back and out, the forearm and blade level along
+	# the line of the thrust.
+	_arm(14, ((0.5, -0.6, 0.6), (0.0, 0.25, -0.97), (-0.05, 0.05, -1.0)), "out2"),
+	# Driven out along the line, the elbow soft.
+	_arm(18, ((0.15, -0.1, -0.98), (-0.05, 0.05, -1.0), (-0.03, 0.05, -1.0)), "in2"),
+	_arm(25, ((0.15, -0.1, -0.98), (-0.05, 0.05, -1.0), (-0.03, 0.05, -1.0)), "out"),
+	_arm(31, ((0.2, -0.5, -0.85), (0.0, 0.2, -0.98), (-0.05, 0.35, -0.94)), "inout"),
+	_arm(38, ARM_READY),
+]
+
+
+def _arm_guard(spec: dict, pose: tuple) -> None:
+	spec["keys"].pop("hand")
+	spec["keys"].pop("elbow")
+	spec["keys"]["arm"] = [_arm(0, ARM_READY), _arm(6, pose, "out2"), _arm(12, pose)]
+
+
+# The guards: the blade upright over the side it covers, or flat over the
+# head, the hand where the forearm puts it.
+_arm_guard(GUARD_R, ((0.45, -0.7, -0.55), (0.15, 0.6, -0.8), (0.15, 1.0, -0.1)))
+_arm_guard(GUARD_L, ((-0.1, -0.6, -0.8), (-0.6, 0.5, -0.6), (-0.25, 1.0, -0.05)))
+_arm_guard(GUARD_UP, ((0.5, 0.85, -0.2), (-0.65, 0.6, -0.45), (-1.0, 0.15, -0.2)))
+_PARRY_SET = ((0.45, -0.7, -0.55), (0.15, 0.6, -0.8), (0.15, 1.0, -0.1))
+_PARRY_BEAT = ((0.55, -0.5, -0.65), (0.55, 0.5, -0.65), (0.75, 0.6, -0.25))
+PARRY["keys"].pop("hand")
+PARRY["keys"].pop("elbow")
+PARRY["keys"]["arm"] = [_arm(0, _PARRY_SET), _arm(2, _PARRY_BEAT, "out2"), _arm(4, _PARRY_BEAT, "out"),
+		_arm(14, _PARRY_SET)]
+for _clip in (LIGHT_LEFT, OVERHEAD, HEAVY):
+	_clip["keys"].pop("hand")
+	_clip["keys"].pop("elbow")
+
+
 # Footwork and the collarbones. Every attack moves the legs: the weight
 # rocks back onto the rear foot in the windup (the front heel light), the
 # front foot steps in on the cut, the rear foot pivots on its ball and its
