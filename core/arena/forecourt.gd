@@ -73,9 +73,9 @@ func build(p_pit: Node3D) -> void:
 	pit.add_child(root)
 	_rng.seed = SEED
 	_art.seed = SEED + 1
-	_ground = Look.surface("asphalt", {"tint": Color(0.2, 0.2, 0.23), "grime": 0.3, "scale": 0.25})
-	_paving = Look.surface("concrete", {"tint": Color(0.34, 0.33, 0.36), "grime": 0.15, "scale": 0.3, "saturation": 0.4})
-	_wall = Look.surface("metal", {"tint": Color(0.42, 0.4, 0.42), "grime": 0.3, "scale": 0.2})
+	_ground = Look.surface("asphalt", {"tint": Color(0.3, 0.3, 0.33), "grime": 0.3, "scale": 0.25})
+	_paving = Look.surface("concrete", {"tint": Color(0.5, 0.49, 0.52), "grime": 0.15, "scale": 0.3, "saturation": 0.4})
+	_wall = Look.surface("metal", {"tint": Color(0.58, 0.56, 0.58), "grime": 0.3, "scale": 0.2})
 	_trim = Look.surface("metal", {"tint": Color(0.16, 0.16, 0.18), "grime": 0.2, "scale": 0.3})
 	_paint = _flat(Color(0.75, 0.74, 0.7))
 	for tint: Color in [Color(0.55, 0.12, 0.1), Color(0.12, 0.2, 0.42), Color(0.5, 0.5, 0.52), Color(0.1, 0.1, 0.11),
@@ -398,15 +398,21 @@ func _dress() -> void:
 		for lz: float in [PARK_Z.x + 9.5, PARK_Z.y - 9.5]:
 			spots.append([Vector3(x, 7.4, lz), WARM_WHITE, 6.0, 24.0])
 	for side: float in [-1.0, 1.0]:
-		for lz: float in WALK_LAMPS_Z:
-			spots.append([Vector3(side * (WALK_LAMPS_X - 0.6), 5.5, lz), WARM_WHITE, 5.0, 16.0])
+		# Every other lamp along the walk, staggered across it: a few strong
+		# lights rather than many keep it cheap to draw.
+		for k in WALK_LAMPS_Z.size():
+			if (k % 2 == 0) == (side < 0.0):
+				spots.append([Vector3(side * (WALK_LAMPS_X - 0.6), 5.5, WALK_LAMPS_Z[k]), WARM_WHITE, 7.0, 20.0])
 		spots.append([Vector3(side * 11.0, 4.6, TICKETS_Z + 4.0), WARM_WHITE, 5.0, 16.0])
-	spots.append_array([[Vector3(0, 12, 72), WARM_WHITE, 7.0, 40.0], [Vector3(0, 8, TURNSTILE_Z + 3.0), AMBER, 6.0, 22.0],
+	spots.append_array([[Vector3(0, 12, 72), WARM_WHITE, 10.0, 48.0], [Vector3(0, 8, TURNSTILE_Z + 3.0), AMBER, 6.0, 22.0],
 			[Vector3(0, 15, venue.OUTER_RADIUS + 6.0), WARM_WHITE, 8.0, 34.0],
 			[Vector3(HALL_X - 6.0, 6, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 6.0, 24.0],
 			[Vector3(-HALL_X - 2.0, 5, (HALL_Z.x + HALL_Z.y) * 0.5), AMBER, 6.0, 24.0]])
 	for spot: Array in spots:
 		var lamp := Look.lamp(spot[1], spot[2], spot[3])
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 120.0
+		lamp.distance_fade_length = 30.0
 		lamp.position = spot[0]
 		root.add_child(lamp)
 

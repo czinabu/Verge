@@ -33,10 +33,11 @@ const DESKS := Vector3(-180.0, 0.0, -37.5)
 ## The car park's lamp masts, at the aisle's edges.
 const MASTS := [Vector3(-250.0, 0, -21.5), Vector3(-238.0, 0, -34.5), Vector3(-229.0, 0, -21.5),
 		Vector3(-226.0, 0, -34.5)]
-## The street's lamp posts, along both sides clear of the trucks, tables
-## and the league wall.
-const STREET_LAMPS := [Vector3(-210.0, 0, -40.0), Vector3(-195.0, 0, -40.0), Vector3(-187.0, 0, -40.0),
-		Vector3(-214.0, 0, -16.0), Vector3(-195.0, 0, -16.0), Vector3(-187.0, 0, -16.0)]
+## Where strings of lights cross the street, a post at each side clear of
+## the trucks, tables and the league wall, a lamp over the middle.
+const STREET_SPANS: Array[float] = [-206.0, -196.0, -186.0]
+## The street's sides the spans' posts stand at.
+const SPAN_Z := Vector2(-40.0, -16.0)
 ## What the works keep clear of here: [centre, radius, fence distance].
 const KEEP_OUT := [Vector3(-232, 0, -28), 42.0, 30.0]
 
@@ -76,7 +77,7 @@ static func dress(st: RefCounted) -> void:
 	for tint: Color in [Color(0.5, 0.1, 0.12), Color(0.1, 0.18, 0.4), Color(0.55, 0.55, 0.58), Color(0.08, 0.08, 0.09),
 			Color(0.6, 0.45, 0.1), Color(0.3, 0.1, 0.4)]:
 		paints.append(Look.surface("metal", {"metal": 0.4, "tint": tint, "grime": 0.2, "scale": 0.5}))
-	var asphalt := Look.surface("asphalt", {"tint": Color(0.16, 0.16, 0.18), "grime": 0.3, "scale": 0.25})
+	var asphalt := Look.surface("asphalt", {"tint": Color(0.26, 0.26, 0.28), "grime": 0.3, "scale": 0.25})
 	_car_park(st, rng, paints, asphalt, dark)
 	_arch(st, dark, steel)
 	_street(st, rng, dark, steel)
@@ -140,7 +141,7 @@ static func _arch(st: RefCounted, dark: Material, steel: Material) -> void:
 ## north side, the league wall on the south, people standing about.
 static func _street(st: RefCounted, _rng: RandomNumberGenerator, dark: Material, steel: Material) -> void:
 	# Paving from the arch to race control, a hair above the salt.
-	var paving := Look.surface("concrete", {"tint": Color(0.3, 0.3, 0.34), "grime": 0.2, "scale": 0.3})
+	var paving := Look.surface("concrete", {"tint": Color(0.46, 0.45, 0.48), "grime": 0.2, "scale": 0.3})
 	_box(st, Vector3(DESKS.x - 4.0 - ARCH_X, 0.04, STREET_Z.y - STREET_Z.x),
 			Vector3((ARCH_X + DESKS.x - 4.0) * 0.5, 0.02, (STREET_Z.x + STREET_Z.y) * 0.5), paving)
 	# Food trucks backed onto the north edge, serving hatch to the street.
@@ -177,12 +178,18 @@ static func _street(st: RefCounted, _rng: RandomNumberGenerator, dark: Material,
 	rows.modulate = Color(0.6, 0.9, 1.0)
 	rows.position = wall + Vector3(0, 4.2, 0.35)
 	(st.get("root") as Node3D).add_child(rows)
-	# Lamp posts, heads leaning over the street.
-	for post: Vector3 in STREET_LAMPS:
-		var lean := signf(-28.0 - post.z) * 0.5
-		_box(st, Vector3(0.22, 6.0, 0.22), post + Vector3(0, 3.0, 0), dark)
-		_box(st, Vector3(0.4, 0.2, 1.2), post + Vector3(0, 6.0, lean), dark)
-		_box(st, Vector3(0.3, 0.06, 1.0), post + Vector3(0, 5.88, lean), st.call("glow", WARM, 4.0))
+	# Strings of lights across the street, each with a lamp over the middle.
+	var bulb: Material = st.call("glow", WARM, 4.0)
+	for x: float in STREET_SPANS:
+		for z: float in [SPAN_Z.x, SPAN_Z.y]:
+			_box(st, Vector3(0.22, 6.6, 0.22), Vector3(x, 3.3, z), dark)
+		_box(st, Vector3(0.05, 0.05, SPAN_Z.y - SPAN_Z.x), Vector3(x, 6.4, (SPAN_Z.x + SPAN_Z.y) * 0.5), dark)
+		var z := SPAN_Z.x + 1.5
+		while z < SPAN_Z.y - 1.0:
+			_box(st, Vector3(0.18, 0.18, 0.18), Vector3(x, 6.25 - 0.25 * sin(PI * (z - SPAN_Z.x) / (SPAN_Z.y - SPAN_Z.x)), z), bulb)
+			z += 1.5
+		_box(st, Vector3(1.4, 0.3, 1.4), Vector3(x, 6.2, (SPAN_Z.x + SPAN_Z.y) * 0.5), dark)
+		_box(st, Vector3(1.2, 0.06, 1.2), Vector3(x, 6.03, (SPAN_Z.x + SPAN_Z.y) * 0.5), st.call("glow", WARM, 5.0))
 	# Lit kerbs along the way, pointing at race control.
 	var x := ARCH_X + 2.0
 	while x < DESKS.x - 16.0:
@@ -195,19 +202,17 @@ static func _street(st: RefCounted, _rng: RandomNumberGenerator, dark: Material,
 	st.call("fill_deck", Transform3D(Basis(), Vector3((PARK_X.x + PARK_X.y) * 0.5, 0, ARRIVAL.z)), Vector2(10.0, 2.0), 8)
 
 
-## Real lights, none casting shadows, coming up with the dark: under every
-## mast and street lamp, the arch, the trucks' hatches and the league wall.
-## View only.
+## Real lights, none casting shadows, coming up with the dark: a few strong
+## ones rather than many, so the paddock stays cheap to draw: under every
+## mast, over the middle of the street at each string of lights, under the
+## arch and at the league wall. View only.
 static func lights(art: Node3D) -> void:
 	var spots: Array = []
 	for mast: Vector3 in MASTS:
-		spots.append([mast + Vector3(0, 9.4, -signf(mast.z - ARRIVAL.z) * 1.2), WARM, 6.0, 28.0])
-	for post: Vector3 in STREET_LAMPS:
-		spots.append([post + Vector3(0, 5.5, signf(-28.0 - post.z) * 0.6), WARM, 5.0, 16.0])
-	for z: float in [STREET_Z.x + 1.0, STREET_Z.y - 1.0]:
-		spots.append([Vector3(ARCH_X - 2.0, 7.0, z), CYAN if z < -28.0 else MAGENTA, 5.0, 18.0])
-	for k in 2:
-		spots.append([Vector3(ARCH_X + 5.4 + k * 8.0, 2.6, STREET_Z.y - 2.0), AMBER if k == 0 else MAGENTA, 4.0, 12.0])
+		spots.append([mast + Vector3(0, 9.4, -signf(mast.z - ARRIVAL.z) * 1.2), WARM, 7.0, 30.0])
+	for x: float in STREET_SPANS:
+		spots.append([Vector3(x, 5.6, (SPAN_Z.x + SPAN_Z.y) * 0.5), WARM, 8.0, 20.0])
+	spots.append([Vector3(ARCH_X - 1.5, 7.5, (STREET_Z.x + STREET_Z.y) * 0.5), Color(1.0, 0.75, 0.9), 6.0, 20.0])
 	spots.append([Vector3(ARCH_X + 9.0, 6.0, STREET_Z.x + 4.0), Color(0.75, 0.9, 1.0), 5.0, 18.0])
 	for spot: Array in spots:
 		var lamp := OmniLight3D.new()
@@ -218,6 +223,9 @@ static func lights(art: Node3D) -> void:
 		lamp.omni_range = spot[3]
 		lamp.omni_attenuation = 1.2
 		lamp.shadow_enabled = false
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 120.0
+		lamp.distance_fade_length = 30.0
 		lamp.position = spot[0]
 		lamp.add_to_group(Look.NIGHT_GROUP)
 		art.add_child(lamp)
