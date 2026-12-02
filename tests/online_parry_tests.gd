@@ -188,7 +188,9 @@ static func _exchange(t: Node, a: Actor, d: Actor, dana: NetSession, eli: NetSes
 		if heard.outcome != "":
 			break
 	await t.frames(20)
-	if OS.get_environment("PARRY_DEBUG") != "":
+	# An exchange nobody heard is printed always, so a CI run that loses one
+	# says why (no windup seen, no guard, or too far apart).
+	if OS.get_environment("PARRY_DEBUG") != "" or heard.outcome == "":
 		print("    lead %.2f guarded %s heard %s gap %.2f" % [lead, guarded, heard.outcome,
 				a.global_position.distance_to(seen_d.global_position) if seen_d != null else -1.0])
 	d.cmd.secondary = false
