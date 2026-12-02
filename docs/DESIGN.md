@@ -180,7 +180,7 @@ residences and Sola at the arena, besides:
   corridor that runs back to the firing range and flight course. Six rooms
   stand in them, one each: the **Armory** (every weapon on one rack: long
   guns, sidearms, melee, and the heavy weapon wall), the **Workshop**
-  (gunsmith bench and fabricator), the **Garage** (your vehicles), **Ops**
+  (the fabricator; the gunsmith bench stands on the range), the **Garage** (your vehicles), **Ops**
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies and trophies).
   A plate over each doorway names its room; there are no other signs.
@@ -216,6 +216,19 @@ residences and Sola at the arena, besides:
   trim) and **Blackout** (matte black with lit strips). A finish is bought
   once and then goes on any room. Designs change how the base looks, never
   what it holds.
+- **The Ready Room** (Caleb's pick of three squad concepts, 2 December
+  2026): the hub's floor is where a squad gathers before heading out. Four
+  ready pads lie in a row across it in front of the door, one per
+  squadmate; stepping onto one lights it and puts a card over it with your
+  name, your first weapon, your armor, your load and READY. Built so far
+  for the base's owner; the rest of the concept is planned: squadmates in
+  your base together (the base run on the server like the plaza, their
+  pads filling as they step on, the portal from the watch taking everyone
+  on the pads), the plan table doubling as the squad's war table (the
+  destination picked on the watch and each squadmate's kit), a guest
+  locker where a visitor changes their own loadout from their own stash,
+  and the armory and workshop opening onto each other where they stand
+  side by side.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at
   its near edge. Walk up and use it and the view moves in over the screen,
@@ -240,6 +253,10 @@ residences and Sola at the arena, besides:
 - **No launch pad, gate screens or portal frames** (Caleb's call: they
   cluttered the room). You leave for a world through a squad portal opened
   from the watch (section 3, Mission tab).
+- The gunsmith bench stands on the firing range, in the lobby behind the
+  firing line (Caleb's pick, 2 December 2026): fit a gun, step up to the
+  line and fire it. In the starter bunker it stands in the test lane before
+  its counter.
 - The gunsmith bench holds one gun at a time. Walk up and use it and the view
   moves in to the bench: the mouse wheel turns through the guns you own, a
   click picks one, then the wheel moves between its attachment slots and
@@ -291,7 +308,8 @@ has. Prices are placeholders until a playtest measures scrip per life.
 
 Crafting tiers are not gated by the bench upgrades: any bench crafts Mk2 and
 Mk3 for a small scrip fee per craft (section 10). The crafting console, the
-fabricator, stands beside the bench in the workshop.
+fabricator, stands in the workshop, where the bench stood before it moved
+to the range.
 
 The bigger upgrades, which turn the base from a display room into a
 headquarters, in the order they are built:

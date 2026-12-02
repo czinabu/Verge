@@ -274,10 +274,8 @@ static func _at_the_bench(t: Node) -> void:
 	var console := base.station(HomeBase.CRAFT_ID)
 	t.check(console != null and console.screen != null and console.get_prompt().begins_with("[F] Fabricator"),
 			"the starter bunker's bench has a fabricator")
-	var bench := base.bench_transform()
-	var beside := bench.affine_inverse() * console.position
-	t.check(base.in_workshop(console.position) and absf(beside.x) > 1.2 and beside.distance_to(Vector3.ZERO) < 3.0,
-			"it stands beside the bench in the workshop, out of the rack's way")
+	t.check(base.in_workshop(console.position) and console.transform.is_equal_approx(base.craft_transform()),
+			"it stands in the workshop at the workshop's spot, out of the rack's way")
 	console.interact(base.player)
 	await t.frames(2)
 	var hub: Hub = main.hub
