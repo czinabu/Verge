@@ -2788,7 +2788,6 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float, finish := "", unit
 		mat.set_shader_parameter("finish_normal", maps["NormalGL"])
 		mat.set_shader_parameter("finish_orm", maps["ORM"])
 		mat.set_shader_parameter("finish_scale", unit / float(def["tile"]))
-		mat.set_shader_parameter("finish_albedo_mean", def["albedo"])
 		mat.set_shader_parameter("finish_rough_mean", def["rough"])
 		mat.set_shader_parameter("finish_metal_mean", def["metal"])
 	_bind_storm(mat)
