@@ -622,8 +622,10 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   is not solid there; figures and their gear keep less of that fog up close
   and take the full fog once they are far, with a faction rim in the same
   teal / pink energy glow as the guns, which carries out to about 90 m so
-  a soldier in the haze still shows its army (the playthrough of 2 Dec:
-  at 40 to 60 m they read as grey on brown). Shots ignore the fog so a tracer
+  a soldier in the haze still shows its army where the haze lets any
+  light through (the playthrough of 2 Dec: at 40 to 60 m they read as
+  grey on brown); the fog itself still takes a body by 72 m, so an ash
+  storm's heart hides it by 70 m (Caleb's pick). Shots ignore the fog so a tracer
   still shows who fired. The knobs live on `Look` (`storm_fog_begin_min`,
   `storm_fog_solid_min`, `storm_depth_amount_cap`, `storm_fog_density_cap`,
   `storm_fog_height_max`, `storm_height_density_cap`, `storm_follow`,
