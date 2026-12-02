@@ -220,11 +220,15 @@ residences and Sola at the arena, besides:
   2026): the hub's floor is where a squad gathers before heading out. Four
   ready pads lie in a row across it in front of the door, one per
   squadmate; stepping onto one lights it and puts a card over it with your
-  name, your first weapon, your armor, your load and READY. Built so far
-  for the base's owner; the rest of the concept is planned: squadmates in
-  your base together (the base run on the server like the plaza, their
-  pads filling as they step on, the portal from the watch taking everyone
-  on the pads), the plan table doubling as the squad's war table (the
+  name, your first weapon, your armor, your load and READY. Friends who
+  accept your base invite are in your base with you, online: each game
+  builds the base from your account and the server passes along who is
+  there, what they wear and where each stands (a shared room, not a base
+  run on the server; Caleb's pick, 2 December 2026, since nothing in a base
+  settles a result), and their pads light as they step on. Your changes
+  reach them as you make them. Still planned: joining a squadmate's base
+  from the phone without an invite, the portal from the watch taking
+  everyone on the pads, the plan table doubling as the squad's war table (the
   destination picked on the watch and each squadmate's kit), a guest
   locker where a visitor changes their own loadout from their own stash,
   and the armory and workshop opening onto each other where they stand
@@ -322,8 +326,8 @@ headquarters, in the order they are built:
 2. **Squad visits** (was the squad teleporter pad, now replaced by squad
    portals from the watch). Your squadmates (up to three) visit your base
    together and look over your armory wall and garage, then leave through a
-   portal one of you opens. Needs online base visits where everyone is in
-   the same base at once.
+   portal one of you opens. Online, everyone in a base is in it together
+   (see "The Ready Room").
 3. **Trophies and blueprint pedestals** (later). Beating PvE bosses and
    winning arena brackets earns miniature statues and holographic boss
    trophies to place around the base. They come with those bosses and
