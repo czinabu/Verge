@@ -674,9 +674,13 @@ func _build_environment() -> void:
 		"haze_height": 0.4,
 		"sun_color": Color(0.95, 0.68, 0.55),
 		"sun_energy": 1.35,
-		"ambient_color": Color(0.5, 0.4, 0.38),
-		"ambient_energy": 1.75,
-		"exposure": 1.35,
+		# The shade filled a little cool and brighter, so a soldier out of
+		# the firelight still reads against the red (Caleb: all-out war was
+		# too dark to see in; his Helldivers night shots keep blue shadows
+		# under warm fire).
+		"ambient_color": Color(0.42, 0.44, 0.56),
+		"ambient_energy": 2.1,
+		"exposure": 1.55,
 		"saturation": 0.82,
 		"contrast": 1.22,
 		"glow": 0.9,
