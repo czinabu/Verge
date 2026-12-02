@@ -10,7 +10,7 @@ under them at an even pace (the game reads the run's speed off that
 planted foot, `Locomotion`), peels off heel first behind, and swings
 through high and folded; the hips are lowest at mid-stance and highest in
 the short flight, the trunk turns a little against the legs, and the arms
-swing loosely, bent near 90 deg, each against its own side's leg.
+swing loosely, bent near 90 deg, each against the opposite leg.
 
 Frames at 30 a second, the actor frame (x right, y up, z back). A cycle
 starts with the left foot landing; the right foot runs half a cycle
@@ -38,7 +38,8 @@ def _phase_foot(t: float, duty: float, front: float, back: float, lift: float, h
 	s = (t - duty) / (1.0 - duty)
 	# Swung forward on an eased path, folded high under the hips mid-swing.
 	z = back - (front + back) * (0.5 - 0.5 * math.cos(math.pi * s))
-	y = lift * math.sin(math.pi * s) ** 1.2
+	# Off the ground quickly behind, set down gently in front.
+	y = lift * math.sin(math.pi * s ** 0.75) ** 1.1
 	# The heel stays up as the foot leaves, then the toes come up to land.
 	h = heel * (1.0 - s) ** 2 - toe_up * max(0.0, (s - 0.8) / 0.2)
 	return (0.0, y, z), (0.0, h)
@@ -96,13 +97,23 @@ def _cycle(name: str, frames: int, duty: float, front: float, back: float, lift:
 	}
 
 
-# The jog: a foot down about three quarters of the time, landing a little
-# ahead of the hips with the knee bent, a low quick swing.
-RUN = _cycle("Verge_Run", 22, duty=0.38, front=0.26, back=0.3, lift=0.2, heel=0.6, toe_up=0.15,
-		drop=0.035, bounce=0.06, lean=0.08, twist=0.12, swing=0.2, width=0.035)
+# The game runs fast (`Actor.walk_speed` 6 m/s, `sprint_speed` 9.5), so
+# `Locomotion` plays a run faster than keyed and lengthens the stride up
+# to 1.7 times to cover the ground. Each cycle is keyed longer and shorter
+# than it shows: the jog plays in about 0.6 s (about 195 steps a minute,
+# a quick runner's cadence at that speed) and the sprint in about 0.42 s
+# (a sprinter's), each planted foot stretched to cover 1.3 to 1.6 m.
+# Measured in the game (`tests/run_feel_tests.gd`), a foot is down about
+# 70% of the jog and 55% of the sprint.
+
+# The jog: a foot down about 70% of the time at the game's 6 m/s (a
+# slower jog keeps one down longer), landing a little ahead of the hips
+# with the knee bent, a low quick swing.
+RUN = _cycle("Verge_Run", 35, duty=0.34, front=0.36, back=0.44, lift=0.18, heel=0.6, toe_up=0.15,
+		drop=0.035, bounce=0.075, lean=0.08, twist=0.12, swing=0.2, width=0.035)
 # The sprint: a foot down a bit over half the time, a longer reach and push
 # behind, the heel kicked up high under the hips, more lean and arm drive.
-SPRINT = _cycle("Verge_Sprint", 18, duty=0.29, front=0.3, back=0.38, lift=0.34, heel=0.9, toe_up=0.1,
+SPRINT = _cycle("Verge_Sprint", 30, duty=0.27, front=0.4, back=0.55, lift=0.3, heel=0.9, toe_up=0.1,
 		drop=0.05, bounce=0.05, lean=0.2, twist=0.16, swing=0.3, width=0.03)
 
 CLIPS = [RUN, SPRINT]
