@@ -13,6 +13,10 @@ static func run(t: Node) -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	t.add_child(main)
 	await t.frames(5)
+	# Main sets the cap in its own _process: wait out a whole drawn frame,
+	# since the physics ticks above can all fall inside the first one.
+	await t.get_tree().process_frame
+	await t.get_tree().process_frame
 	t.check(Engine.max_physics_steps_per_frame == main.solo_catch_up and main.solo_catch_up < main.ENGINE_CATCH_UP,
 			"solo, a frame catches up on at most %d ticks" % Engine.max_physics_steps_per_frame)
 	var session := NetSession.new()
