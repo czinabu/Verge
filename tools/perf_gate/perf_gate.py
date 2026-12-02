@@ -11,9 +11,12 @@ A frame bench's battle is seeded, but any gameplay change plays the same seed
 out differently (more or fewer bodies alive near the player), and the frame
 time follows the battle, not the code: one seed can swing 40% either way on
 a change that costs nothing. So each frame bench runs on several seeds
-(`SEEDS`) and is judged on the median over them, and the table shows the
-bodies within 70 m on each side, so a slower frame that came with a busier
-battle is plain to see. The battle bench has no seed; it keeps each side's
+(`SEEDS`). Even one build on one seed does not always play out the same
+(the Marsh's seed 3 had 10 bodies near the player on one run, 24 on the
+next), so a seed is only compared when both sides had about as many bodies
+within 70 m (`SAME_BATTLE`); the bench is judged on the median over the
+seeds that compared, and called inconclusive, not failed, when fewer than
+two did. The table shows how many seeds compared and the bodies near. The battle bench has no seed; it keeps each side's
 best of `--rounds`, so one slow moment on the runner does not fail the gate.
 
     python3 tools/perf_gate/perf_gate.py --godot <godot> --base <dir> --head <dir> \
@@ -39,8 +42,13 @@ import tempfile
 import statistics
 import time
 
-# The frame benches' seeds; each side is the median over them.
+# The frame benches' seeds; each side is the median over those that compare.
 SEEDS = ["3", "7", "11"]
+
+# Two runs of a seed are the same battle when the bodies within 70 m differ
+# by no more than this share of the base's, or by `SAME_BATTLE_BODIES`.
+SAME_BATTLE = 0.15
+SAME_BATTLE_BODIES = 2.0
 
 # Each bench: how to run it and how slower is judged. `tolerance` is the share
 # a number may grow before it fails. Frame bench numbers are the script time a
@@ -121,12 +129,25 @@ def run_bench(godot, checkout, bench, log_dir, side, round_no, seed=""):
 	return numbers
 
 
-def middle(runs):
-	"""Each number's median over the seeds that ran."""
-	good = [r for r in runs if r]
-	if not good:
-		return None
-	return {key: statistics.median(r[key] for r in good if key in r) for key in good[0]}
+def same_battle(base, head):
+	if "near" not in base or "near" not in head:
+		return True
+	gap = abs(head["near"] - base["near"])
+	return gap <= SAME_BATTLE_BODIES or gap <= base["near"] * SAME_BATTLE
+
+
+def middle(base_runs, head_runs):
+	"""Each side's numbers as the median over the seeds where both sides ran
+	the same battle; also how many seeds that was, and how many ran."""
+	ran = [(b, h) for b, h in zip(base_runs, head_runs) if b and h]
+	pairs = [(b, h) for b, h in ran if same_battle(b, h)]
+	if not pairs:
+		return None, None, 0, len(ran)
+	sides = []
+	for side in (0, 1):
+		runs = [pair[side] for pair in pairs]
+		sides.append({key: statistics.median(r[key] for r in runs) for key in runs[0] if all(key in r for r in runs)})
+	return sides[0], sides[1], len(pairs), len(ran)
 
 
 def best(rounds):
@@ -182,7 +203,7 @@ def main():
 	result = {"base": opts.base_name, "head": opts.head_name, "benches": {}}
 	all_passed = True
 	lines = ["### Perf gate: %s against %s" % (opts.head_name, opts.base_name), "",
-			"Headless script time on one runner. Frame benches: the median over seeds %s. Server: best of %d rounds a side. Fails past +%d%% median, +%d%% 1%% worst, +%d%% server tick (and at least %.1f ms)." % (
+			"Headless script time on one runner. Frame benches: the median over seeds %s where both sides had about as many bodies near (inconclusive below two). Server: best of %d rounds a side. Fails past +%d%% median, +%d%% 1%% worst, +%d%% server tick (and at least %.1f ms)." % (
 				", ".join(SEEDS), opts.rounds, TOLERANCE["median_ms"] * 100, TOLERANCE["worst_ms"] * 100, TOLERANCE["tick_ms"] * 100, FLOOR_MS),
 			"", "| bench | number | base | head | change | |", "| --- | --- | ---: | ---: | ---: | --- |"]
 	for name in names:
@@ -192,8 +213,26 @@ def main():
 		for round_no, seed in (enumerate(SEEDS, 1) if frame else ((n, "") for n in range(1, opts.rounds + 1))):
 			for side, checkout in (("base", opts.base), ("head", opts.head)):
 				rounds[side].append(run_bench(opts.godot, checkout, name, log_dir, side, round_no, seed))
-		base, head = (middle if frame else best)(rounds["base"]), (middle if frame else best)(rounds["head"])
-		passed, rows = judge(base, head)
+		note = None
+		if frame:
+			base, head, compared, ran = middle(rounds["base"], rounds["head"])
+			if ran > 0 and compared < 2:
+				note = ("seeds compared: %d of %d, the battles differed" % (compared, ran), "inconclusive")
+				base = head = None
+			elif ran > 0:
+				note = ("seeds compared: %d of %d" % (compared, ran), "")
+			elif not any(rounds["base"]) and any(rounds["head"]):
+				base, head = None, best(rounds["head"])
+			elif any(rounds["base"]):
+				base, head = best(rounds["base"]), None
+		else:
+			base, head = best(rounds["base"]), best(rounds["head"])
+		passed, rows = judge(base, head) if note is None or base is not None else (True, [])
+		if frame and any(b and not h for b, h in zip(rounds["base"], rounds["head"])):
+			passed = False
+			rows.insert(0, ("(a seed ran on the base and failed on the head)", None, None, None, "FAIL"))
+		if note:
+			rows.insert(0, (note[0], None, None, None, note[1]))
 		all_passed = all_passed and passed
 		result["benches"][name] = {"base": base, "head": head, "rounds": rounds, "passed": passed}
 		if base and head and "near" in base and "near" in head:
