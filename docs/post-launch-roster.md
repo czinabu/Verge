@@ -106,128 +106,93 @@ Needs a mechanic: water driving (Marsh Amphibian), tracked handling, ice grip
 exemption, a walker shield, seat-borne artillery, hover on aircraft. The first
 batch to ship should be the data-only ones.
 
-## Abilities and artifacts
+## Abilities and artifacts (reorganised, 2 December 2026)
 
-Today: three ability chips (`chip_barrier` Uncommon, `chip_blink` and
-`chip_pulse` Rare, all in `Ability`, effect picked by stats), six melee
-techniques that ride on weapons (counter stance, ground pound, guard hook,
-shadow step, trip, vault), and four artifacts, all Relic (Time Rewind, Phase
-Cloak, Overclock Core, Static Bloom). Gaps: no Common or Epic chip, no
-Relic chip, no chip that works with guns or flight, and artifacts have no
-tier below Relic, so there is no step up to them.
+Four lanes, each with one job, so nothing overlaps. This replaces the first
+pass at chips and artifacts, and builds on DESIGN.md sections 4 (Gadgets)
+and 6 (Artifacts).
 
-### Ability chips
-
-| Name | Rarity | Role | Stat sketch | Fits |
-| --- | --- | --- | --- | --- |
-| Patch Burst | Common | Self heal, short | heal 20 over 3 s, cooldown 30 s, cancels if hit for over 30 | Any |
-| Dash Pad | Common | Short sprint burst | +40% speed 1.5 s, cooldown 12 s, stamina 15 | Tide, raiders |
-| Snap Shield | Uncommon | Frontal block, no stamina | 3 s, blocks 70% from the front only, cooldown 18 s; Barrier is 60% from all sides, 20 s | Legion |
-| Smoke Veil | Uncommon | Cover for a push or sign-out | smoke cloud 6 m for 8 s, cooldown 24 s, blocks bot senses | Frostline Wardens |
-| Grapple Line | Rare | Pull to a surface or pull a small target | range 25, pulls you at 20 m/s, cooldown 14 s; needs a hook point | Ashfront ruins, Rift |
-| Overwatch Ping | Rare | Squad intel, reveal on hit | marks anyone you shoot for 6 s for your squad, cooldown 20 s | Any |
-| Static Decoy | Rare | Body double that draws bot fire | 8 s, 120 health, cooldown 25 s | Any |
-| Gravity Well | Epic | Crowd control | 5 m pull for 2 s, 40 damage, cooldown 30 s; Shock Pulse is stagger only | Rift |
-| Phase Step Mk2 | Epic | Blink with a short invulnerable frame | 12 m range, cooldown 10 s, 0.2 s hit immunity, loud flash at both ends | Any |
-| Rally Beacon | Epic | Squad buff | 8 m aura for 10 s, +15% damage reduction and stamina regen, cooldown 45 s | Squads |
-| Second Wind | Relic | Once per life, survive a lethal hit | at 1 health, heal 40% and 1.5 s immunity; the chip burns out | Any |
-
-### Melee techniques (new `ability` values on weapons)
-
-| Name | Weapon fit | Effect |
+| Lane | Job | Rules |
 | --- | --- | --- |
-| Riposte | Cutlass, Arc Blade | Parry window opens a free counter heavy on a clean block |
-| Whirl | Glaive, Greatsword | Spin hit around you, 60 damage, long recovery |
-| Chain Pull | Chain Whip | Yank a target one step in, stagger 0.5 s |
-| Cold Snap | Frost Pick | Next hit slows 30% for 3 s |
-| Leap Strike | Strider-class weapons | Air-lunge extended with a slam on landing |
+| Chips (gadgets) | Your repeatable tactical tool | A plain press on command and a regular cooldown. Pairs with a flight rig or answers one. Always has a visible effect and a counter. Data on `Ability`. |
+| Artifacts | A rare, one-time moment | One per outing, one use then gone, held in the hand. Changes a fight in a way no chip can. Earned, never sold. |
+| Visors and helmets | Information | Scan, thermal, zoom, threat sense. No chip or artifact gives general reveals. |
+| Melee techniques | Weapon identity | Ride on the weapon (counter stance, ground pound, vault and so on). |
 
-### Artifacts
+### Chips: five roles
 
-Artifacts stay earned, never sold, one per outing. Proposal: add Rare and
-Epic artifacts as lesser versions, so Relic is a prize, not the only tier.
+Each role has at most two chips at launch of this list. Rarity: a chip
+climbs through upgrade tiers (Common to Epic) so it keeps its job; it does
+not become a different chip.
 
-| Name | Rarity | Role | Stat sketch | Fits |
-| --- | --- | --- | --- | --- |
-| Echo Lantern | Rare | Reveal | shows heat trails of anyone within 25 m for 8 s, cooldown 90 s | Marsh, Frostline |
-| Ember Seed | Rare | Self revive lite | at 0 health, return at 25% once per outing | Any |
-| Decoy Shell | Rare | Escape | cloak-like decoy for 4 s, you are visible, cooldown 120 s | Raiders |
-| Gale Core | Epic | Flight | refunds all rig heat once, plus a 4 s burst climb; Overclock is 10 s of no heat | Rift |
-| Tether Stone | Epic | Squad | links you to a squadmate for 15 s, shared damage 50% | Squads |
-| Dead Mans Signal | Epic | Last stand | on death, drops a loud beacon and your bag glows for 20 s so squad can recover it | Any |
-| Frost Core | Epic | Zone | freezes ground in 8 m for 10 s: slippery for enemies, 35% grip | Frostline |
-| Singularity Seed | Relic | Space control | collapses 10 m of space, pulling bodies in, then bursts 120 damage; rare boss drop | Rift |
-| World Lens | Relic | Total info | shows every actor within 60 m through walls for 5 s, cooldown 150 s | Any boss drop |
-| Warden Heart | Relic | Survival | 8 s of immunity to melee and 50% to bullets, cooldown 180 s | Frostline Heart Warden |
+| Role | Job | Today | To add |
+| --- | --- | --- | --- |
+| Mobility | Reposition fast | Phase Step (Rare) | Grapple Line (Rare): hook a surface or wreck, pull yourself on it; pairs with wings |
+| Defense | Survive a hit | Kinetic Barrier (Uncommon) | none; a front Snap Shield becomes a Barrier tier |
+| Control | Own a space | Shock Pulse (Rare) | Gravity Well (Epic, DESIGN.md): drags fliers and vehicles down and slows them; the anti-air and anti-vehicle counter |
+| Support | Help a squad | none | Field Patch (Uncommon): slow heal for you and a nearby squadmate |
+| Counter | Answer a threat | none | Later: Flare (breaks heat-seeker locks), Harpoon Tether (drags a flier) |
 
-Needs a mechanic: Second Wind (a death hook), Tether Stone (damage link),
-World Lens (wall reveal for all), Gravity Well (pull), Grapple Line (hook points).
+Launch list: 3 existing plus Gravity Well, Grapple Line, Field Patch.
 
-### Artifacts as held items (Caleb's call, 1 December 2026)
+**Chip feedback (Caleb's calls).** A press on command and a plain cooldown.
+- The cooldown shows on the visor (`Visor`) as a ring around the icon with a
+  ready chime and glint; with no helmet it shows on the watch. No screen
+  overlay.
+- Every chip has its own color, sound and body effect that other players
+  see, so it can be baited and countered. Simulated from the command, silent
+  and invisible on a headless server (`Fx`, `Sfx`).
+- Armor reacts while a chip is active (panels, vents, trim lights), the
+  same in first and third person. Cosmetic effect skins can come later.
+- Per chip: Phase Step leaves an afterimage trail and a landing ripple;
+  Barrier is a hex shell that flashes on hits and cracks as it ends; Shock
+  Pulse is a ground ring with thrown dust; Field Patch is green motes;
+  Gravity Well pulls dust inward; Grapple Line is a visible taut line.
 
-An artifact becomes a physical object that starts on the watch and is
-spawned into the hand and used there, the way a toy vehicle is thrown from
-the watch. This replaces "one effect on a button"; the stats above still
-pick the effect.
+### Artifacts: held, one use
 
-- **Spawn.** Pick it on the watch (the same carousel as the toy vehicles).
-  It appears in the dominant hand and the weapon holsters, as with a carry.
-  Put away, it folds back to the watch. A watch recharge follows each use,
-  scaled by weight like vehicles (`watch_recharge`), on top of the artifact's
-  own cooldown.
-- **Use.** The use is a visible action with the object in hand: lift the
-  Rewind lens, crush the Bloom core, raise the Cloak charm. The windup is
-  readable, so it can be interrupted and countered. Cancelling puts it away
-  with no charge spent.
-- **Same in both views.** One model and one pose set, only the camera
-  differs (project rule).
-- **While held.** It uses a hand, so you cannot shoot or swing and use it
-  at once, and the effect has a short windup (0.4 to 1.0 s by artifact).
-  Taking damage during the windup interrupts it, unless the artifact says
-  otherwise.
-- **One use, then gone (Caleb's call).** An artifact is spent when used:
-  the object is consumed and does not come back from the watch. Use it
-  whenever you like once you have it, so the choice is when to spend it.
-  This replaces the cooldowns and charges in the table above (Cloak,
-  Overclock and Bloom had cooldowns), so those become single uses; the
-  `watch_recharge` wait no longer applies. A used artifact is not lost on
-  signing out: only an unused one carries home or drops.
-- **Loss.** Being shot while it is in your hand and not yet used makes you
-  drop it: it lands on the ground unused and anyone can take it, and
-  whoever picks it up may use it at once. Dying drops it in the bag as
-  before.
-- **Chip tie-in.** Chips stay on a key. Artifacts are the deliberate,
-  visible, in-hand tools; chips are the reflexes.
-- **Build notes.** Data: a `held` artifact stat (model, hand, windup, put
-  away time). Needs new code for the hand spawn, which should reuse the
-  vehicle toy path on the watch and the carry poses in
-  `docs/systems/bodies-and-animation.md`. Server decides the effect, as now.
+An artifact starts on the watch, spawns into the hand like a toy vehicle
+and is used there (Caleb's calls, 1 December 2026).
 
-### Chip feedback (Caleb's calls, 1 December 2026)
+- **Spawn.** Pick it on the watch carousel; it appears in the dominant
+  hand and the weapon holsters. Put away, it folds back to the watch.
+- **Use.** A visible action with a readable windup (0.4 to 1.0 s), so it
+  can be interrupted. Same model and poses in first and third person.
+- **One use, then gone.** It is consumed when used. Use it whenever you
+  like; the choice is when to spend it. Replaces the cooldowns the built
+  Cloak, Overclock and Bloom have today. An unused one carries home on
+  sign-out (assumed, Caleb to confirm).
+- **Dropped when shot.** Shot while it is in hand and unused, you drop it:
+  it lands on the ground unused, and whoever picks it up may use it at
+  once. Death drops it in the bag as before.
+- **Build.** Data: a `held` stat (model, hand, windup, put-away time).
+  New code for the hand spawn, reusing the toy-vehicle watch path and the
+  carry poses. The server decides the effect.
 
-Chips stay simple: a press on command and a plain cooldown. The engagement
-comes from feedback, none of it a flat overlay.
+Artifact list. Launch list is 6: the four built plus two from the design
+doc. The rest is parked.
 
-- **Cooldown on the helmet display.** The visor (`Visor`, the wearer's
-  display) shows each chip's cooldown as a ring around its icon and a ready
-  chime and glint when it returns. Helmet-less, the same ring shows on the
-  watch. Nothing is drawn as a screen overlay.
-- **Effects other players see.** Each chip has its own color, sound and
-  body effect, readable from across a street, so it can be baited and
-  countered. It is simulated from the command, so it shows the same online.
-  Silent and invisible on a headless server (`Fx` and `Sfx` rule).
-- **Per chip.** Phase Step: afterimage trail and landing ripple. Kinetic
-  Barrier: hex shell that flashes on hits and cracks as it ends. Shock Pulse:
-  ground ring, thrown dust and a bass thump. Patch Burst: green motes. Snap
-  Shield: a panel unfolding from the forearm. Smoke Veil: lit swirling cloud.
-  Gravity Well: dust pulled inward. Second Wind: time-slow flash and a
-  heartbeat.
-- **Armor reacts** while a chip is active: panels open, vents flare, trim
-  lights pulse, the same in first and third person.
-- **Cosmetic effect skins** (colors and trails per chip) can be sold later
-  through the cosmetics economy.
-- **Build notes.** Effect data per chip (color, sound, trail) on the item,
-  dressed by `Look` and `Fx`; no gameplay change.
+| Artifact | Tier | Moment it creates | Status |
+| --- | --- | --- | --- |
+| Time Rewind | Relic | Undo the last 4 s | Built |
+| Phase Cloak | Relic | Near-invisible for 6 s | Built, needs single use |
+| Overclock Core | Relic | 10 s of no heat, then burnout | Built, needs single use |
+| Static Bloom | Relic | Shuts off every rig within 14 m | Built, needs single use |
+| Mirror Plate | Epic | Sends the next missile or rail shot back | Launch list (new) |
+| Ghost Uplink | Epic | Bank loot from anywhere, with a marker on you | Launch list (new) |
+| Tether Anchor, Squad Link, Echo Recorder, Scrap Forge, Holo-Decoys | Rare to Epic | See DESIGN.md section 6 | Parked |
+| Second Wind | Relic | Survive one lethal hit once | Parked (moved from chips) |
+| Ember Seed, Dead Mans Signal | Rare, Epic | Revive lite, loud last-stand beacon | Parked |
+
+### Parked and cut from the first pass
+
+- Moved to tiers of an existing chip: Phase Step Mk2, Snap Shield, Patch
+  Burst (a Field Patch tier), Dash Pad (a Phase Step tier at Common).
+- Parked for later chips: Smoke Veil, Rally Beacon.
+- Cut because the visor owns information: World Lens, Overwatch Ping, Echo
+  Lantern. Cut as a duplicate of Holo-Decoys: Static Decoy.
+- Melee techniques stay as the table of five from the weapon list:
+  Riposte, Whirl, Chain Pull, Cold Snap, Leap Strike.
 
 ## Suggested first release order
 
