@@ -1,0 +1,129 @@
+{
+	"name": "carpaint",
+	"label": "Graph",
+	"type": "graph",
+	"node_position": {
+		"x": 0,
+		"y": 0
+	},
+	"parameters": {},
+	"nodes": [
+		{
+			"name": "ares_surface",
+			"node_position": {
+				"x": -400,
+				"y": 0
+			},
+			"parameters": {},
+			"type": "shader",
+			"shader_model": {
+				"name": "Ares carpaint",
+				"code": "",
+				"global": "// ---- Ares common helpers (all noise is periodic over UV 0..1, so every output tiles) ----\nuint ares_pcg(uint v) {\n\tuint s = v * 747796405u + 2891336453u;\n\tuint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;\n\treturn (w >> 22u) ^ w;\n}\nfloat ares_h1(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\treturn float(ares_pcg(uint(q.x) + ares_pcg(uint(q.y)))) / 4294967295.0;\n}\nvec2 ares_h2(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\tuint a = ares_pcg(uint(q.x) + ares_pcg(uint(q.y)));\n\tuint b = ares_pcg(a ^ 0x9E3779B9u);\n\treturn vec2(float(a), float(b)) / 4294967295.0;\n}\n// Periodic gradient noise. p in cell units, per = period in cells (integers). Output roughly -0.7..0.7.\nfloat ares_gn(vec2 p, vec2 per, float salt) {\n\tvec2 i = floor(p);\n\tvec2 f = p - i;\n\tvec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n\tvec2 s = vec2(salt * 4099.0, salt * 1031.0);\n\tvec2 g00 = ares_h2(mod(i, per) + s) * 2.0 - 1.0;\n\tvec2 g10 = ares_h2(mod(i + vec2(1.0, 0.0), per) + s) * 2.0 - 1.0;\n\tvec2 g01 = ares_h2(mod(i + vec2(0.0, 1.0), per) + s) * 2.0 - 1.0;\n\tvec2 g11 = ares_h2(mod(i + vec2(1.0, 1.0), per) + s) * 2.0 - 1.0;\n\tfloat n00 = dot(g00, f);\n\tfloat n10 = dot(g10, f - vec2(1.0, 0.0));\n\tfloat n01 = dot(g01, f - vec2(0.0, 1.0));\n\tfloat n11 = dot(g11, f - vec2(1.0, 1.0));\n\treturn mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);\n}\n// Periodic fBm over uv 0..1. freq must be integers. Signed, roughly -0.5..0.5.\nfloat ares_fbm(vec2 uv, vec2 freq, int oct, float gain, float salt) {\n\tfloat s = 0.0;\n\tfloat a = 1.0;\n\tfloat n = 0.0;\n\tvec2 f = freq;\n\tfor (int k = 0; k < oct; k++) {\n\t\ts += a * ares_gn(uv * f, f, salt + float(k) * 3.0);\n\t\tn += a;\n\t\ta *= gain;\n\t\tf *= 2.0;\n\t}\n\treturn s / n;\n}\nfloat ares_seg(vec2 p, vec2 a, vec2 b) {\n\tvec2 pa = p - a;\n\tvec2 ba = b - a;\n\tfloat h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);\n\treturn length(pa - ba * h);\n}\n// Thin random line marks on an n x n periodic cell grid (n integer). Returns (mask, deep mask).\n// tex_px = output resolution, used to keep line width in pixels and anti-alias.\nvec2 ares_scratches(vec2 uv, float n, int per_cell, float width_px, float min_len, float max_len, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat px = n / 1024.0;\n\tfloat m = 0.0;\n\tfloat deep = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tfor (int k = 0; k < per_cell; k++) {\n\t\t\t\tvec2 sk = vec2(salt * 977.0 + float(k) * 131.0, salt * 613.0 + float(k) * 29.0);\n\t\t\t\tvec2 r0 = ares_h2(cw + sk);\n\t\t\t\tvec2 r1 = ares_h2(cw + sk + vec2(53.0, 17.0));\n\t\t\t\tvec2 r2 = ares_h2(cw + sk + vec2(7.0, 91.0));\n\t\t\t\tvec2 ctr = c + r0;\n\t\t\t\tfloat ang = r1.x * 6.2831853;\n\t\t\t\tfloat len = mix(min_len, max_len, r1.y);\n\t\t\t\tvec2 d = vec2(cos(ang), sin(ang)) * len * 0.5;\n\t\t\t\tvec2 a = ctr - d;\n\t\t\t\tvec2 ab = 2.0 * d;\n\t\t\t\tfloat t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);\n\t\t\t\tfloat dist = length(p - a - ab * t);\n\t\t\t\tfloat taper = sqrt(max(sin(3.14159265 * t), 0.0));\n\t\t\t\tfloat w = width_px * px * mix(0.6, 1.2, r2.x) * taper;\n\t\t\t\tfloat s = (1.0 - smoothstep(w * 0.5, w * 0.5 + px * 0.9, dist)) * mix(0.25, 1.0, r2.y) * taper;\n\t\t\t\tm = max(m, s);\n\t\t\t\tdeep = max(deep, s * step(0.88, r2.y));\n\t\t\t}\n\t\t}\n\t}\n\treturn vec2(m, deep);\n}\n// Sparse round dents on an n x n periodic grid. Returns 0 (flat) .. about -1 (deepest).\nfloat ares_dents(vec2 uv, float n, float prob, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat h = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tvec2 r = ares_h2(cw + vec2(salt * 311.0, salt * 173.0));\n\t\t\tvec2 r2 = ares_h2(cw + vec2(salt * 311.0 + 31.0, salt * 173.0 + 7.0));\n\t\t\tif (r2.x < prob) {\n\t\t\t\tvec2 ctr = c + r;\n\t\t\t\tfloat rad = mix(0.12, 0.35, r2.y);\n\t\t\t\tfloat d = length(p - ctr) / rad;\n\t\t\t\tfloat k = max(0.0, 1.0 - d * d);\n\t\t\t\th = min(h, -k * k * mix(0.4, 1.0, fract(r2.x * 17.0)));\n\t\t\t}\n\t\t}\n\t}\n\treturn h;\n}\n\n// carpaint: a race car's clear-coated metal-flake paint. Mostly smooth: a very faint orange peel,\n// a few fine swirl scratches in the clear coat, light road dust settling in random patches (lighter,\n// rougher, less metallic) and rare small stone chips down to grey primer. The tile covers about 1.0 m\n// (about 1 mm per pixel at 1024). Height output is in millimetres (+0.5 offset).\n\n// Fine circular-arc scratches (buffer swirls) on an n x n periodic cell grid. Returns 0..1.\nfloat ares_swirls(vec2 uv, float n, float prob, float width_px, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat px = n / 1024.0;\n\tfloat m = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tvec2 r0 = ares_h2(cw + vec2(salt * 977.0, salt * 613.0));\n\t\t\tvec2 r1 = ares_h2(cw + vec2(salt * 977.0 + 53.0, salt * 613.0 + 17.0));\n\t\t\tvec2 r2 = ares_h2(cw + vec2(salt * 977.0 + 7.0, salt * 613.0 + 91.0));\n\t\t\tif (r2.y > prob) { continue; }\n\t\t\tvec2 ctr = c + r0;\n\t\t\tfloat rad = mix(0.25, 0.8, r1.x);\n\t\t\tvec2 d = p - ctr;\n\t\t\tfloat ang = atan(d.y, d.x);\n\t\t\tfloat a0 = r1.y * 6.2831853;\n\t\t\tfloat span = mix(0.5, 1.6, r2.x);\n\t\t\t// Position along the arc 0..1 (angle measured from a0, wrapped).\n\t\t\tfloat t = mod(ang - a0, 6.2831853) / span;\n\t\t\tif (t > 1.0) { continue; }\n\t\t\tfloat taper = sqrt(max(sin(3.14159265 * t), 0.0));\n\t\t\tfloat dist = abs(length(d) - rad);\n\t\t\tfloat w = width_px * px * taper;\n\t\t\tfloat s = (1.0 - smoothstep(w * 0.5, w * 0.5 + px * 0.9, dist)) * taper * mix(0.35, 1.0, fract(r2.x * 13.0));\n\t\t\tm = max(m, s);\n\t\t}\n\t}\n\treturn m;\n}\n\n// Small irregular stone chips on an n x n periodic grid. Returns (chip 0..1, rim 0..1).\nvec2 ares_stonechips(vec2 uv, float n, float prob, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat px = n / 1024.0;\n\tfloat best = 1e3;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tvec2 r = ares_h2(cw + vec2(salt * 311.0, salt * 173.0));\n\t\t\tvec2 r2 = ares_h2(cw + vec2(salt * 311.0 + 31.0, salt * 173.0 + 7.0));\n\t\t\tif (r2.x < prob) {\n\t\t\t\tvec2 ctr = c + r * 0.6 + 0.2;\n\t\t\t\t// 1.5 .. 5 mm across at 1 mm per pixel (n = 64 cells of 16 px).\n\t\t\t\tfloat rad = mix(0.05, 0.16, r2.y);\n\t\t\t\tvec2 d = p - ctr;\n\t\t\t\tfloat ang = atan(d.y, d.x);\n\t\t\t\tfloat wob = 1.0 + 0.25 * sin(ang * 3.0 + r.x * 6.28) + 0.15 * sin(ang * 5.0 + r.y * 6.28);\n\t\t\t\tbest = min(best, length(d) / (rad * wob));\n\t\t\t}\n\t\t}\n\t}\n\tfloat e = px * 0.8 / 0.1;\n\tfloat chip = 1.0 - smoothstep(1.0 - e, 1.0 + e, best);\n\tfloat rim = clamp((1.0 - smoothstep(1.0, 1.35, best)) - chip, 0.0, 1.0);\n\treturn vec2(chip, rim);\n}\n\nvoid ares_carpaint(vec2 uv, out float alb, out float met, out float rgh, out float ao, out float h) {\n\t// Orange peel: soft bumps a few millimetres across, very shallow.\n\tfloat peel = ares_fbm(uv, vec2(160.0), 2, 0.5, 81.0);\n\t// Metal flake: per-pixel sparkle in the base coat (tiny albedo and roughness jitter).\n\tfloat flake = ares_gn(uv * 512.0, vec2(512.0), 82.0);\n\t// Swirl scratches in the clear coat: a light and a fainter set.\n\tfloat sw = max(ares_swirls(uv, 12.0, 0.55, 1.0, 83.0), 0.6 * ares_swirls(uv, 20.0, 0.4, 0.8, 84.0));\n\t// Road dust: random patches with soft edges, fine speckle inside.\n\tfloat df = ares_fbm(uv, vec2(3.0), 4, 0.55, 85.0) + 0.35 * ares_fbm(uv, vec2(24.0), 3, 0.5, 86.0);\n\tfloat speck = ares_gn(uv * 256.0, vec2(256.0), 87.0);\n\tfloat dust = smoothstep(0.02, 0.24, df) * clamp(0.75 + speck * 0.6, 0.0, 1.0);\n\t// Rare stone chips down to grey primer.\n\tvec2 sc = ares_stonechips(uv, 64.0, 0.05, 88.0);\n\tfloat chip = sc.x;\n\tfloat rim = sc.y;\n\tfloat mott = ares_fbm(uv, vec2(2.0), 3, 0.5, 89.0);\n\n\tfloat paint_a = 0.575 + mott * 0.012 + flake * 0.012 + sw * 0.035 + dust * 0.06;\n\tfloat primer_a = 0.66 + speck * 0.02;\n\talb = mix(paint_a, primer_a, chip);\n\tmet = mix(clamp(0.36 - dust * 0.12 + flake * 0.03 - sw * 0.05, 0.0, 1.0), 0.0, chip);\n\trgh = mix(clamp(0.265 + flake * 0.02 + peel * 0.02 + sw * 0.15 + dust * 0.32, 0.0, 1.0), 0.72, chip);\n\th = 0.5 + peel * 0.03 - sw * 0.002 + dust * 0.0015 - chip * 0.12 + rim * 0.004;\n\tao = clamp(1.0 - chip * 0.08, 0.0, 1.0);\n}\nvec3 ares_out_albedo(vec2 uv) { float a; float m; float r; float o; float h; ares_carpaint(uv, a, m, r, o, h); return vec3(a); }\nfloat ares_out_metallic(vec2 uv) { float a; float m; float r; float o; float h; ares_carpaint(uv, a, m, r, o, h); return m; }\nfloat ares_out_roughness(vec2 uv) { float a; float m; float r; float o; float h; ares_carpaint(uv, a, m, r, o, h); return r; }\nfloat ares_out_ao(vec2 uv) { float a; float m; float r; float o; float h; ares_carpaint(uv, a, m, r, o, h); return o; }\nfloat ares_out_height(vec2 uv) { float a; float m; float r; float o; float h; ares_carpaint(uv, a, m, r, o, h); return h; }\n",
+				"instance": "",
+				"inputs": [],
+				"parameters": [],
+				"outputs": [
+					{
+						"type": "rgb",
+						"rgb": "ares_out_albedo($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_metallic($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_roughness($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_ao($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_height($uv)"
+					}
+				]
+			}
+		},
+		{
+			"name": "normal_map",
+			"node_position": {
+				"x": -100,
+				"y": 200
+			},
+			"type": "normal_map2",
+			"parameters": {
+				"buffer": 1,
+				"param2": 0,
+				"size": 10,
+				"strength": 0.048
+			}
+		},
+		{
+			"name": "Material",
+			"node_position": {
+				"x": 200,
+				"y": 0
+			},
+			"type": "material",
+			"parameters": {
+				"albedo_color": {
+					"a": 1,
+					"b": 1,
+					"g": 1,
+					"r": 1,
+					"type": "Color"
+				},
+				"ao_light_affect": 1,
+				"depth_scale": 1,
+				"emission_energy": 1,
+				"metallic": 1,
+				"normal_scale": 1,
+				"resolution": 1,
+				"roughness": 1,
+				"size": 10,
+				"subsurf_scatter_strength": 0
+			}
+		}
+	],
+	"connections": [
+		{
+			"from": "ares_surface",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 0
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 1,
+			"to": "Material",
+			"to_port": 1
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 2,
+			"to": "Material",
+			"to_port": 2
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 3,
+			"to": "Material",
+			"to_port": 5
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 4,
+			"to": "normal_map",
+			"to_port": 0
+		},
+		{
+			"from": "normal_map",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 4
+		}
+	]
+}

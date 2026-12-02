@@ -1,5 +1,5 @@
 # Checks the exported gear finishes (value ranges, tiling seams, chip coverage) and builds a preview sheet.
-# Reads <Dir>\<finish>\Color.png, NormalGL.png and ORM.png for plate, fabric, webbing, rubber, gunmetal and polymer.
+# Reads <Dir>\<finish>\Color.png, NormalGL.png and ORM.png for plate, fabric, webbing, rubber, gunmetal, polymer, carpaint and rustpaint.
 # Usage: pwsh -File tools\materials\texcheck.ps1 [-Dir assets\textures\gear] [-Preview <png>] [-NoPreview]
 param(
     [string]$Dir = (Join-Path $PSScriptRoot '..\..\assets\textures\gear'),
@@ -117,7 +117,7 @@ public static class AresTex {
 }
 
 $Dir = (Resolve-Path $Dir).Path
-$mats = 'plate', 'fabric', 'webbing', 'rubber', 'gunmetal', 'polymer'
+$mats = 'plate', 'fabric', 'webbing', 'rubber', 'gunmetal', 'polymer', 'carpaint', 'rustpaint'
 $shaded = @{}
 foreach ($m in $mats) {
     $fa = Join-Path $Dir "$m\Color.png"
@@ -126,6 +126,12 @@ foreach ($m in $mats) {
     Write-Host "== $m ($($alb.W)x$($alb.H))"
     Write-Host ("  albedo    " + [AresTex]::Stats($alb.R) + "   " + [AresTex]::Seam($alb, $alb.R))
     Write-Host ("  albedo linear mean {0:F4}" -f [AresTex]::LinMean($alb.R))
+    # Coloured finishes (rustpaint's rust): per channel, and the Rec. 709 luma of the linear means.
+    $lr = [AresTex]::LinMean($alb.R); $lg = [AresTex]::LinMean($alb.G); $lb = [AresTex]::LinMean($alb.B)
+    if ([math]::Abs($lr - $lb) -gt 0.002) {
+        Write-Host ("  albedo linear mean RGB {0:F4} {1:F4} {2:F4}  luma {3:F4}" -f $lr, $lg, $lb, (0.2126 * $lr + 0.7152 * $lg + 0.0722 * $lb))
+        Write-Host ("  rust (metal > 0.15): {0:P2}" -f [AresTex]::Frac($orm.B, 0.15))
+    }
     Write-Host ("  AO        " + [AresTex]::Stats($orm.R) + "   " + [AresTex]::Seam($orm, $orm.R))
     Write-Host ("  roughness " + [AresTex]::Stats($orm.G) + "   " + [AresTex]::Seam($orm, $orm.G))
     Write-Host ("  metallic  " + [AresTex]::Stats($orm.B) + "   metal>0.5: {0:P2}" -f [AresTex]::Frac($orm.B, 0.5))
