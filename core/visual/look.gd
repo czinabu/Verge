@@ -3354,6 +3354,10 @@ func mount_attachments(visual: Node3D) -> void:
 				part.set_meta("mounted", true)
 	if mounts.get("marked", false):
 		_fold_own_parts(model, fitted)
+	if fitted != null:
+		for part in fitted.get_children():
+			if part is Node3D and not (part.name == "optic" and mounts.has("scope")):
+				dress_attachment(part as Node3D)
 	if mounts.has("scope"):
 		_builtin_scope(visual, fitted, mounts)
 	_place_muzzle(visual, fitted, mounts)
@@ -3373,6 +3377,71 @@ func mount_attachments(visual: Node3D) -> void:
 	for part in fitted.get_children():
 		if part is Node3D:
 			merge_pieces(part as Node3D, true, true)
+
+
+## Our own attachment models (`tools/blender/guns/attachments.py`), one for
+## each attachment `model` stat: `Verge_Att_<model>.glb`. Built like our
+## guns (along Blender +X, origin where it mounts) and in the same kit.
+const OWN_ATTACHMENTS := "res://assets/weapons/verge/attachments/"
+
+
+## Swaps an attachment's greybox (`Gun.build_attachment`) for its own model,
+## when it has one. Its "Sight" eye point moves to the model's "Sight"
+## marker, and a scope's "Lens" glass (`PlayerController._update_scope`) to
+## its "Eyepiece", sized to the eyepiece's glass. The model's parts are
+## hung straight under the attachment, unnamed, so `merge_pieces` folds
+## them into one mesh per material like the greybox's boxes. Safe to call
+## more than once; does nothing headless or for an attachment with no model.
+func dress_attachment(part: Node3D) -> void:
+	if not enabled or part == null or part.has_meta("dressed"):
+		return
+	var id := str(part.get_meta("attachment", ""))
+	var path := OWN_ATTACHMENTS + "Verge_Att_%s.glb" % str(ItemDB.item_stats(id).get("model", ""))
+	if id == "" or not ResourceLoader.exists(path):
+		return
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return
+	part.set_meta("dressed", true)
+	var model := scene.instantiate() as Node3D
+	var lens := part.get_node_or_null("Lens") as MeshInstance3D
+	var sight := part.get_node_or_null("Sight") as Node3D
+	for child in part.get_children():
+		if child != lens and child != sight:
+			part.remove_child(child)
+			child.queue_free()
+	# Built along Blender +X, which comes in as +X: a quarter turn points it
+	# along -Z like the gun.
+	var turn := Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3.ZERO)
+	for node in model.find_children("*", "Node3D", true, false):
+		var xform := turn * _under(node as Node3D, model)
+		if node is MeshInstance3D:
+			var source := node as MeshInstance3D
+			if str(source.name) == "Eyeglass" and lens != null:
+				var aabb := source.get_aabb()
+				var glass := minf(aabb.size.y, aabb.size.z) * 0.97
+				(lens.mesh as QuadMesh).size = Vector2(glass, glass)
+			var piece := MeshInstance3D.new()
+			piece.mesh = source.mesh
+			piece.transform = xform
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part.add_child(piece)
+		elif str(node.name) == "Sight" and sight != null:
+			sight.position = xform.origin
+		elif str(node.name) == "Eyepiece" and lens != null:
+			lens.position = xform.origin
+	model.free()
+
+
+## `node`'s transform in `top`'s space.
+static func _under(node: Node3D, top: Node3D) -> Transform3D:
+	var xform := node.transform
+	var up := node.get_parent()
+	while up != null and up != top:
+		if up is Node3D:
+			xform = (up as Node3D).transform * xform
+		up = up.get_parent()
+	return xform
 
 
 ## A gun whose model has an optic of its own (`GUN_MOUNTS` "scope": the

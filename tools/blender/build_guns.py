@@ -2,6 +2,11 @@
 their fit numbers, exports them and renders concept shots.
 
   tools/blender/run.sh tools/blender/build_guns.py -- --guns carbine,pistol --out /tmp/guns [--export assets/weapons/verge] [--norender]
+  tools/blender/run.sh tools/blender/build_guns.py -- --attachments all --out /tmp/guns [--export assets/weapons/verge/attachments]
+
+`--attachments` builds the attachments instead (`guns/attachments.py`, all or
+a comma list), each exported as `Verge_Att_<model>.glb`, the name the game
+looks for.
 """
 
 import importlib
@@ -98,16 +103,46 @@ def fit(root, names: list) -> None:
 			bpy.data.objects.remove(att)
 			continue
 		att.matrix_world = Matrix.Translation(marks[mount].matrix_world.translation)
-		if mount == "Optic":
+		fold = {"Optic": "Iron", "Mag": "Magazine"}.get(mount)
+		if fold:
 			for o in gun_root.children:
-				if o.name.startswith("Iron"):
+				if o.name.startswith(fold):
 					o.hide_render = True
+
+
+def build_attachments(a: dict, out: str) -> None:
+	import attachments
+	names = list(attachments.ALL) if a["attachments"] == "all" else str(a["attachments"]).split(",")
+	for name in names:
+		vb.fresh()
+		root = attachments.ALL[name][0]()
+		bpy.context.view_layer.update()
+		if "export" in a:
+			os.makedirs(a["export"], exist_ok=True)
+			gunkit.export(os.path.join(a["export"], "Verge_Att_%s.glb" % name))
+		if not a.get("norender"):
+			studio()
+			zs = [(o.matrix_world @ Vector(c)).z for o in root.children_recursive if o.type == "MESH" for c in o.bound_box]
+			xs = [(o.matrix_world @ Vector(c)).x for o in root.children_recursive if o.type == "MESH" for c in o.bound_box]
+			size = max(max(xs) - min(xs), (max(zs) - min(zs)) * 1.6)
+			centre = Vector(((max(xs) + min(xs)) / 2, 0.0, (max(zs) + min(zs)) / 2))
+			cam = vb.camera("Cam")
+			cam.data.lens = 50
+			vb.aim(cam, centre + Vector((0.9, -1.0, 0.55)) * size * 1.3, centre)
+			scene = bpy.context.scene
+			scene.render.resolution_x = int(a.get("size", 640))
+			scene.render.resolution_y = int(a.get("size", 640) * 0.75)
+			scene.render.filepath = os.path.join(out, "att_%s.png" % name)
+			bpy.ops.render.render(write_still=True)
 
 
 def main() -> None:
 	a = vb.args()
 	out = a.get("out", "/tmp/guns")
 	os.makedirs(out, exist_ok=True)
+	if "attachments" in a:
+		build_attachments(a, out)
+		return
 	report = {}
 	for gun in str(a.get("guns", "carbine")).split(","):
 		vb.fresh()

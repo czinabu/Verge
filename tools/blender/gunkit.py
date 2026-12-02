@@ -35,7 +35,7 @@ from mathutils import Matrix, Vector
 ##   Underbarrel  the underside rail where a fore grip mounts
 ##   Mag          where a fitted magazine's top seats (the well's mouth)
 MARKERS = ("Grip", "Trigger", "TriggerRest", "ForeGrip", "Stock", "Sight", "MagWell", "Charge", "ThumbRest",
-		"Optic", "Muzzle", "Underbarrel", "Mag")
+		"Optic", "Muzzle", "Underbarrel", "Mag", "Eyepiece")
 
 ## Gun space to Blender: gun +X (right) is Blender -Y, gun +Y (up) is
 ## Blender +Z, gun -Z (toward the muzzle) is Blender +X.
@@ -63,6 +63,8 @@ PALETTE = {
 	"Glow": ((0.25, 0.9, 1.0), 0.0, 0.3, 6.0),
 	# Glass: optics.
 	"Glass": ((0.05, 0.12, 0.14), 0.0, 0.05, 0.0),
+	# A red warning light: a long scope's ranging lamp.
+	"Warn": ((1.0, 0.18, 0.1), 0.0, 0.4, 5.0),
 }
 
 
