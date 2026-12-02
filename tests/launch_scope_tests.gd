@@ -86,6 +86,9 @@ static func _held(t: Node) -> void:
 		paid[Contracts.reward_for("blueprint", i)] = true
 	t.check(not paid.keys().any(func(id: String) -> bool: return LaunchScope.holds_item(id)),
 			"no job pays a held blueprint, the Marsh blades' included")
+	t.check("relic" not in Contracts.ids("daily") and "cull" in Contracts.ids("daily")
+			and not range(30).any(func(day: int) -> bool: return "relic" in Contracts.offers_for(day)),
+			"the board never offers a job that needs an artifact")
 	t.check("mech_bulwark" not in Crafting.ids() and "jet_kestrel" not in Crafting.ids() and "jetpack_mk2" in Crafting.ids(),
 			"the fabricator offers no mech or jet")
 	t.check(Crafting.blocked(["reactor_core", "alloy_ingot", "alloy_ingot", "alloy_ingot", "power_cell", "power_cell"],
@@ -136,6 +139,6 @@ static func _restored(t: Node) -> void:
 	t.check(not LaunchScope.on and Worlds.all().size() >= 7 and "arena" in Portal.destinations(),
 			"the dev build offers every world and the Pit again")
 	t.check(not HELD_ITEMS.any(func(id: String) -> bool: return LaunchScope.holds_item(id))
-			and "mech_bulwark" in Crafting.ids() and "lounge" in BasePlan.rooms()
+			and "mech_bulwark" in Crafting.ids() and "lounge" in BasePlan.rooms() and "relic" in Contracts.ids("daily")
 			and BaseLayout.spots("trophy", BaseUpgrades.full()) > 0 and "artifact" in Hud.Wrist.row("summon"),
 			"and everything held back")
