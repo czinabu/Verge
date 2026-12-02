@@ -24,7 +24,7 @@ extends Node
 ## is off without a screen), to measure what posing them costs the game's
 ## own processing; `--seed <n>` starts the world from a fixed seed, so two
 ## builds can be compared on the same battle (with `--fixed-fps 60` the
-## steadiest).
+## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
 ##
 ## Pass lines: a hitch is a frame over `HITCH_MS`, and `--max-hitches <n>`
 ## fails the run (exit 1) on more than that. `--save <file.json>` keeps the
@@ -111,6 +111,12 @@ func _ready() -> void:
 	OS.set_environment("ARES_ENEMY_CAP", _arg(args, "--enemy-cap", "0"))
 	if "--look" in args:
 		Look.enabled = true
+	# `--helmet <id>` wears that helmet (a fresh profile has none), so the
+	# visor's readouts are drawn and measured as on a player's own profile.
+	var helmet := _arg(args, "--helmet", "")
+	if helmet != "":
+		Profile.stash.append(helmet)
+		Profile.loadout["helmet"] = helmet
 	var fixed_seed := int(_arg(args, "--seed", "-1"))
 	if fixed_seed >= 0:
 		seed(fixed_seed)
@@ -389,6 +395,9 @@ func _measure(mode: String, seconds: float) -> void:
 	# shows as zeros from the second it stopped.
 	var each_second: Array[String] = []
 	var second_began := Time.get_ticks_usec()
+	# `tools/profile/profile.gd` profiles only what is measured.
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("ares_bench:measure", [])
 	var began := Time.get_ticks_usec()
 	var last := began
 	while Time.get_ticks_usec() - began < seconds * 1000000.0:
@@ -415,6 +424,8 @@ func _measure(mode: String, seconds: float) -> void:
 			_take_stats(net)
 			each_second.append("%.1f" % ((_down_total - before) / 1024.0 / ((now - second_began) / 1000000.0)))
 			second_began = now
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("ares_bench:done", [])
 	OS.remove_logger(_errors)
 	get_tree().node_added.disconnect(count_arrival)
 	var wall := (Time.get_ticks_usec() - began) / 1000000.0
@@ -734,6 +745,10 @@ func _report_server() -> void:
 
 
 func _finish(code: int) -> void:
+	# Under `tools/profile/profile.gd` the output goes through the debugger,
+	# which flushes once a frame: a few frames more so the result gets out.
+	if EngineDebugger.is_active():
+		await _frames(10)
 	# The game leaves the server before the server stops: sending a goodbye
 	# to a port nobody listens on any more is an error.
 	if _main != null and is_instance_valid(_main) and _main.net != null and is_instance_valid(_main.net):

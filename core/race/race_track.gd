@@ -133,9 +133,13 @@ func locate(pos: Vector3, hint := -1) -> int:
 	var best := -1
 	var best_d := INF
 	if hint >= 0:
+		# Called for every machine every tick: the distance is worked out
+		# here rather than through `_flat`, as a call per sample was most
+		# of what a race tick cost (the profiler's 1,700 calls a frame).
 		for k in range(-LOCATE_WINDOW, LOCATE_WINDOW + 1):
 			var i := posmod(hint + k, n)
-			var d := _flat(points[i] - pos)
+			var p := points[i]
+			var d := (p.x - pos.x) * (p.x - pos.x) + (p.z - pos.z) * (p.z - pos.z)
 			if d < best_d:
 				best_d = d
 				best = i
@@ -145,8 +149,9 @@ func locate(pos: Vector3, hint := -1) -> int:
 	# (Skyhook's flyover and Corkscrew) the level you are on wins.
 	best_d = INF
 	for i in n:
-		var dy := points[i].y - pos.y
-		var d := _flat(points[i] - pos) + dy * dy * 4.0
+		var p := points[i]
+		var dy := p.y - pos.y
+		var d := (p.x - pos.x) * (p.x - pos.x) + (p.z - pos.z) * (p.z - pos.z) + dy * dy * 4.0
 		if d < best_d:
 			best_d = d
 			best = i

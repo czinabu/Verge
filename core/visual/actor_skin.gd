@@ -1733,6 +1733,10 @@ func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: Mele
 		var skin := target.get_node_or_null("Skin")
 		if skin != null and skin.has_method("hold_impact") and not target.is_player:
 			skin.call("hold_impact", MeleeWeapon.HITSTOP * (1.0 + blade.contact_weight))
+		# And it is knocked away from the blow, chest and head (never a body
+		# seen from inside it).
+		if skin != null and not skin.get("worn_view") and skin.get("arm") != null and skin.arm.has_method("flinch"):
+			skin.arm.flinch(blade.cut_along(), 1.0 + blade.contact_weight)
 		return
 	var at := bind_point(actor, target, blade.attack_dir)
 	ActionPose.of(actor).bind(at)

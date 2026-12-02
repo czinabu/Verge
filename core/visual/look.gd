@@ -12,6 +12,7 @@ extends Node
 ##   - skins by name, set with `actor.set_meta("look", "<skin>")`, see `SKINS`
 ##   - an atmosphere described by a dictionary, see `atmosphere`
 
+const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const SURFACE_SHADER := preload("res://assets/shaders/surface.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const STORM_COLUMN_SHADER := preload("res://assets/shaders/storm_column.gdshader")
@@ -1726,10 +1727,21 @@ func _add_storm_globals() -> void:
 		["storm_fog_curve", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
 		["storm_fog_height", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["storm_fog_height_density", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
+		["gear_detail", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
 	]
 	for spec: Array in specs:
 		RenderingServer.global_shader_parameter_add(spec[0], spec[1], spec[2])
 	_storm_globals_ready = true
+
+
+## The "Fine surface detail on gear" setting for the gun finishes drawn by
+## `gear.gdshader` (`GameSettings.apply_graphics`; armor's finishes are
+## `GearShapes.set_detail`).
+func set_gear_detail(on: bool) -> void:
+	if not enabled:
+		return
+	_add_storm_globals()
+	RenderingServer.global_shader_parameter_set("gear_detail", 1.0 if on else 0.0)
 
 
 func _push_storm_fog(use_depth: bool, color: Color, density: float, begin: float, end: float, curve: float,
@@ -2701,20 +2713,35 @@ static func model_bounds(root: Node3D) -> AABB:
 
 
 ## Swaps a model's clean pack materials for worn ones that keep its colors.
-func _weather_model(model: Node3D, wear: float, metal: float) -> void:
+## With `finished` (a gun from the pack), its surfaces also wear gear
+## finishes (`GUN_FINISHES`): light shells polymer, dark frames gunmetal.
+func _weather_model(model: Node3D, wear: float, metal: float, finished := false) -> void:
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null:
 			continue
+		# Metres one unit of the mesh's own space spans: the finish's tile is
+		# in metres, the model is scaled to its length (`_fit`), and the pack's
+		# meshes sit under nodes of their own scale (100 in the guns).
+		var unit := 1.0
+		if finished:
+			unit = absf(_relative(model.get_parent() if model.get_parent() else model, mesh_node).basis.get_scale().x)
 		for i in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(i) as BaseMaterial3D
 			if source == null:
 				continue
-			mesh_node.set_surface_override_material(i, _worn(source, wear, metal))
+			var finish := ""
+			if finished and not source.emission_enabled:
+				finish = GUN_FINISHES[1] if source.albedo_color.get_luminance() > 0.3 else GUN_FINISHES[0]
+			mesh_node.set_surface_override_material(i, _worn(source, wear, metal, finish, unit))
 
 
-func _worn(source: BaseMaterial3D, wear: float, metal: float) -> ShaderMaterial:
-	var key := "%d/%.2f/%.2f" % [source.get_instance_id(), wear, metal]
+## The finishes a pack gun's frame and shell wear (`GearShapes.FINISHES`).
+const GUN_FINISHES: Array[String] = ["gunmetal", "polymer"]
+
+
+func _worn(source: BaseMaterial3D, wear: float, metal: float, finish := "", unit := 1.0) -> ShaderMaterial:
+	var key := "%d/%.2f/%.2f/%s/%.3f" % [source.get_instance_id(), wear, metal, finish, unit]
 	if _gear_materials.has(key):
 		return _gear_materials[key]
 	var mat := ShaderMaterial.new()
@@ -2729,6 +2756,17 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float) -> ShaderMaterial:
 	mat.set_shader_parameter("grime_rough", load(dir + "Roughness.jpg"))
 	mat.set_shader_parameter("wear", wear)
 	mat.set_shader_parameter("metal", metal)
+	var maps := GearShapes.finish_maps(finish) if finish != "" else {}
+	if not maps.is_empty():
+		var def: Dictionary = GearShapes.FINISHES[finish]
+		mat.set_shader_parameter("finish_on", 1.0)
+		mat.set_shader_parameter("finish_albedo", maps["Color"])
+		mat.set_shader_parameter("finish_normal", maps["NormalGL"])
+		mat.set_shader_parameter("finish_orm", maps["ORM"])
+		mat.set_shader_parameter("finish_scale", unit / float(def["tile"]))
+		mat.set_shader_parameter("finish_albedo_mean", def["albedo"])
+		mat.set_shader_parameter("finish_rough_mean", def["rough"])
+		mat.set_shader_parameter("finish_metal_mean", def["metal"])
 	_bind_storm(mat)
 	_gear_materials[key] = mat
 	return mat
@@ -3173,7 +3211,7 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			_gun_kit(holder, model, weapon.item_id, entry[1], scrap)
 			break
 	if not hero:
-		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75, true)
 	elif GUN_MOUNTS.get(file, {}).has("bore"):
 		_clear_sight(model, GUN_MOUNTS[file]["bore"])
 	# The packs point guns along +X. Hands hold them pointing along -Z.

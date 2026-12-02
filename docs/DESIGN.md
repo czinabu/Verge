@@ -2915,6 +2915,332 @@ as well from the eyes as from behind: one body, both views.
   fighting stance: knees bent, the body leant in, and standing still the
   feet staggered, lead foot forward (`Locomotion.fight`).
 
+### Unarmed (proposal, not built; Caleb to confirm)
+
+Empty hands should still fight. Today a person with nothing in hand can only
+draw (a pull of the trigger brings out the last weapon), and the V kick
+works only with a blade drawn. This proposal adds fists, a grab and a
+takedown, built on the melee system that is already there, so the same
+rules hold: every attack keeps a visible windup that can be parried, all
+damage goes through `Combat.deal`, and one body is posed the same in both
+views.
+
+**The rule for its place.** Fists are the fallback, never a build. Any
+melee weapon is a straight upgrade on them, and a gun wins at range as it
+does against a blade. What fists are good at is control: they are the
+quickest to start and recover, they shove and stagger, and they alone can
+grab and throw. They should win a fight against someone caught empty
+handed or off balance, and lose to anyone who is ready with a blade.
+
+#### When fists are used
+
+- **Nothing left to draw.** When every weapon is lost, stored or spent (a
+  power weapon thrown away, the carousel emptied), the hands come up as
+  fists by themselves, and a pull of the trigger punches. This is the case
+  that matters most in a full-loot game: a life never ends with nothing to
+  fight with.
+- **By choice.** Proposed: the weapon wheel gets a Fists entry, and a
+  double tap of Z (holster) raises them, so the arrival rule stays as it
+  is (arriving unarmed, a pull of the trigger only draws key 1's weapon).
+  Fists are put away and a weapon drawn exactly as today (a number key, Z,
+  the wheel). See the open decision below.
+- **Quick melee with a gun in hand.** The V kick works with any weapon in
+  hand, guns included, not only a blade. It is the same kick (slow windup,
+  goes through a guard, loses to a swing), so a rifleman caught at arm's
+  length has one answer without swapping. No separate rifle-butt strike:
+  one quick melee, one key.
+- **Out of ammo.** A dry gun keeps its current behaviour (it stays in hand
+  and clicks, and the visor asks for a reload). With nothing left to load,
+  the visor line adds the way to fists ("Out of ammo: Z Z for fists"),
+  rather than turning a pull into a punch, which would surprise.
+- **Never where weapons are locked.** `Actor.weapons_locked` (safe zones,
+  gate outposts) locks fists too, so the Concourse stays peaceful, and
+  `fire_safe` in the base takes the punch like the trigger. A "blades"
+  arena bout does not count fists as a melee weapon.
+
+#### The moves
+
+They share the one-button scheme with every melee weapon:
+
+| Input | Fists | Notes |
+| --- | --- | --- |
+| Tap fire | Jab, cross, hook (a three-hit string) | The string runs lead hand, rear hand, then a hook finisher, like a blade's right, left, over the top |
+| Hold fire | Haymaker (a heavy) | Full visible windup, lunges a short way to the foe, staggers on a clean hit |
+| Hold fire, in the air | Flying punch, or a short dive slam | The air-lunge at a third less range than a blade's |
+| Alt fire | High guard (both forearms up) | Parry and timed block work as for blades; no bullet deflect |
+| V | The kick | Unchanged |
+| Q | Grab (the fists' ability) | See below |
+| Alt (dash) | The dodge | Unchanged |
+
+Proposed starting numbers, to tune by play (the scrap blade for
+comparison):
+
+| | Fists | Scrap blade |
+| --- | --- | --- |
+| Light damage | 10, 12, then 18 for the hook | 28 |
+| Heavy damage | 30 | 65 |
+| Light windup (with its tell) | 0.08 + 0.15 s | 0.1 + 0.2 s |
+| Light recover | 0.2 s | 0.28 s |
+| Reach | 1.9 m | 2.8 m |
+| Arc | 60 degrees | 110 degrees |
+| Light stamina | 6 | 10 |
+| Through armor plates | No, plates soak a punch like a round | Yes (`armor_pierce`) |
+| Bullet deflect | None | 0.3 s window |
+
+So an unarmored person takes about six clean punches, and no heavy comes
+near a one-blow kill. A light from fists never stuns a player (the
+existing rule); it stuns an enemy bot for `hit_stun` like a blade's.
+
+- **The guard.** Bare forearms parry like a blade (same `parry_window`),
+  since timing is the skill. A timed or held block costs twice the stamina
+  of a blade's, and a held block lets a quarter of a blade's damage
+  through. Forearms never deflect rounds.
+- **Interrupts, clashes, feints, strings.** As for any melee weapon. Fists
+  start quickest, so in a trade of windups they usually interrupt first,
+  which is their edge against a slow two-hander up close.
+- **Silent.** Like blades, punches make no noise for `Combat.noise`.
+
+#### The grab and the takedown
+
+The fists' Q ability, so it sits in the same slot as the Ground Pound,
+Shadow Step and Counter Stance, weighted in the balance like them.
+
+- **The grab.** Both hands reach out over a visible windup (about 0.35 s)
+  to a foe within about 1.6 m in front. It goes through a guard, a dodge
+  slips it, and any swing landing on its windup interrupts it, so the
+  triangle holds: attack beats grab, grab beats guard, guard beats attack
+  (the kick keeps its own place beside it). A cooldown of about 8 s and 20
+  stamina.
+- **The throw.** A grab that lands throws the foe down the way you look:
+  a little damage through `Combat.deal`, then the existing knockdown
+  (`Actor.knock_down`, about 1.2 s, the same fall and rise in every view).
+  It is a melee hit, so protection on drop-in (`protected_left`) and each
+  world's PvP rules still decide whether it lands.
+- **The takedown (PvE only).** A grab from behind on an enemy bot that is
+  unaware, staggered or reeling finishes an ordinary soldier silently.
+  Heavies, exos, walkers, wildlife above a set size and bosses cannot be
+  taken down or thrown: on them the grab is a shove and a short stagger.
+- **Never an instant kill on a person.** On players and rival raiders the
+  grab is only ever the throw. Whether a downed person can be finished
+  sooner is an open decision below.
+
+#### Flow: how punches, combos and guards feel (Caleb's call: the most important part)
+
+Fists live or die on feel: throwing punches, linking them into combos and
+switching to a parry or block must be smooth, with nothing that makes the
+hands feel stuck. The rules, each one checked in numbers:
+
+- **The press answers at once.** A punch starts moving on the tick it is
+  pressed, on your own screen too (it is predicted locally, like a blade's
+  `contact`), and its windup is short but always visible. No punch waits
+  on an animation to finish blending.
+- **Presses are never lost.** A press made during a punch is kept
+  (`press_buffer`) and thrown the moment it can be, so mashing in rhythm
+  and timing a combo both come out as the same smooth string.
+- **Every punch flows from the last.** Each strike starts where the last
+  one ended (jab hand back to guard as the cross goes out), never snapping
+  back to a set ready pose between hits, and the string has more than one
+  path (Sifu's branches): light, light, light is jab, cross, hook; a hold
+  after one or two lights is a body shot or an uppercut that comes out
+  quicker (`combo_heavy_speed`); a kick or a grab in the middle of a string
+  carries on from it. A pause longer than `combo_window` starts the string
+  over.
+- **Guard cancels recovery.** Once a punch has passed its hit point, a
+  guard press cuts the rest of its recovery short and the forearms come
+  straight up. A punch never locks you out of defending for more than a
+  moment, so attacking and defending trade back and forth like a real
+  exchange.
+- **Block into parry.** A guard can be dropped and raised again to parry
+  the next blow of a string (the rearm, `guard_rearm`, only bites on a
+  guard that met nothing), so reading a combo and parrying its last hit is
+  the skill, as in Sifu.
+- **A parry pays at once.** A parried fighter reels and your next punch is
+  a riposte, thrown quicker and harder, so parry then punch is one motion.
+  Parries feel distinct: a sharp crack, a short hitstop on both, the
+  attacker's arm knocked wide.
+- **Hits read as hits.** Every landed punch has its hitstop, a thud, the
+  struck body snapping with the blow and the view nudged the way the fist
+  went; a blocked punch a duller knock with the forearms taking it. You
+  always know whether a punch landed, was blocked or was parried without
+  looking at anything but the bodies.
+- **The feet keep moving.** Punching never roots you: you can step,
+  circle and back off through a string (with a little slowdown on a heavy),
+  and the fight stance follows the feet.
+- **Measured, not guessed.** A fists row in the feel bench
+  (`feel_bench.tscn`) prints the time from press to motion, from press to
+  hit for each step of the string, the longest a punch keeps you from
+  guarding, and from a parry to the riposte landing, on a client too.
+  Targets to start from: motion on the press's tick, any guard up within
+  0.12 s of a punch's hit point, and a full three-punch string in under a
+  second.
+
+#### It must not look janky (Caleb's call)
+
+Smooth to play is half of it; the other half is that it looks like real
+fighting from every angle. The bar, each one checked by eye and by test:
+
+- **Punches come from the body.** A jab snaps out from the shoulder with
+  the chest barely turning; a cross drives off the rear foot, the heel
+  turning and the hips and chest rotating through; a hook swings with the
+  body turning behind it; an uppercut dips the knees and rises. The arms
+  never move alone like a puppet's.
+- **Nothing snaps.** No pose jumps from one frame to the next: every key
+  eases in and out, a string flows from where the last punch ended, and a
+  guard raised mid-punch blends up from where the fist is.
+- **No sliding or clipping.** The feet plant and step with the punches
+  (`ActionPose.footwork`), never skating, and the arms keep clear of worn
+  armor (`WeaponArm._keep_clear`) so no fist passes through a chest plate
+  or a helmet. `--swing-clip-only` runs over every punch in every frame.
+- **The hands are fists.** Closed tight through every punch and guard,
+  knuckles leading (the fists' striking face, as a blade's edge leads),
+  and the wrist straight at the hit.
+- **The struck body answers the blow.** A jab to the head snaps the head
+  back, a body shot folds the trunk, a hook turns the head away, a heavy
+  staggers the feet, so the target sells every hit (on the one body, in
+  every view).
+- **First person shows real fists.** From the eyes you see your own
+  forearms and fists come up into the guard at the bottom of the view and
+  drive out into the middle on each punch, the same pose third person
+  shows from behind. The guard frames the view without covering the
+  middle of it.
+- **Close fights stay smooth at any distance.** A body in a fist fight
+  near you is posed every frame; a far one may step its pose, but never
+  skips the hit or the reaction, so a punch seen from across the street
+  still reads.
+- **Reviewed before it is called done.** Each pass ships with filmed
+  clips for Caleb (a string, a block, a parry and riposte, a throw into a
+  wall, from the side, behind and the eyes; `visual_check.tscn` frames
+  and turntable gifs) and is not merged until he has seen them.
+
+#### Sifu as the reference (Caleb's pick)
+
+Sifu is the hand-to-hand fighting to aim for (Caleb's call): quick,
+readable blows, a guard that breaks under pressure, and the room itself
+used as a weapon. Three ideas come from it and two from games beside it.
+
+- **Throws use the world (Sifu).** The throw goes where you look, and what
+  it lands on changes it. Into a wall or a solid prop (`SolidProp`), the
+  foe slams against it, stays pinned a moment and staggers longer, open
+  to a follow-up. Over a ledge, a roof edge or a rail, they go over, and
+  the fall is theirs to survive (fall damage, or a rig to catch them).
+  Into another foe, both go down. Into open ground it is the plain
+  knockdown. Only geometry the server already knows decides it, so it
+  predicts the same everywhere.
+- **A broken guard is shown on the body (Sifu's structure).** Our stamina
+  is the structure: blocked blows, parries taken and kicks wear it down,
+  and a fighter whose stamina breaks under a blow is guard broken
+  (`guard_break_stagger`). Instead of a bar, the body shows it: the guard
+  sags and the chest heaves as stamina runs low, and a broken guard
+  stumbles open. A grab on a guard-broken foe is a takedown on an
+  ordinary enemy bot and a longer throw on anyone else.
+- **The sweep (Sifu).** The kick from a crouch is a low sweep: a slower,
+  readable windup, a short reach, and a knockdown on a hit. A guard does
+  not stop it, a jump or a dodge does, and a swing still beats it.
+- **The disarm (Mirror's Edge, Dishonored).** A grab on an army gunner
+  in front of you, or a parry of an army blade, knocks the weapon out of
+  its hands: it stands empty handed for a few seconds, fights with fists
+  if pressed, and goes to pick its weapon back up. Enemy bots only
+  (Caleb's call): a person never loses a weapon to it.
+- **The flying kick (Dying Light).** The kick started in a boots dash or
+  an air dash is a flying kick: about 3 m of reach, a knockdown in place of
+  the guard break, more stamina, and a whiff leaves you landing in a
+  slide. It works with any weapon in hand, so it is the boots' answer up
+  close whatever you carry.
+
+#### Flight rigs, armor and load
+
+- **Jetpack.** Punches work while hovering. The air heavy is the flying
+  punch (the air-lunge at about 4 m) or a short dive slam onto someone
+  below, weaker than a blade's.
+- **Thruster boots.** The duelist's rig is the brawler's pick: a heavy
+  started in a boots dash is a dash-strike at about 6 m (a blade's is 9),
+  and a kick in a boots dash is the flying kick (above).
+- **Wings.** Gliding holds the arms in the wings, so no punches or grabs
+  while gliding, the same as long guns (`Actor.wings_block`). On the ground
+  fists work as normal.
+- **Armor frames.** Plates soak punches (fists are blunt, not edged), so
+  fists are weak against armor, as they should be. An exo frame adds a
+  frame stat for punches (about a quarter more damage and half again the
+  shove), as item data read by `Loadout.equip`.
+- **Hit zones.** A punch to the head zone counts as any melee hit to the
+  head does (through `Combat.sweep`).
+- **Load.** Heavy loads slow punches the same way they slow blades
+  (whatever `docs/systems/carry-weight.md` sets for melee).
+
+#### Poses and feel
+
+- **One body, both views.** The fists are a technique of their own, a
+  "box" table in `ActionPose.techniques`: jab and cross from a high guard,
+  a hook round the side, an uppercut or overhand for the heavy, and the
+  high guard with both forearms in front of the face. Both arms are
+  weapon arms here, placed by `WeaponArm` on the one skeleton, and the
+  closed fist is the one `WeaponArm` already learns. Every strike meets
+  the foe in front of the chest, where the eyes see it, so first person
+  shows your own fists and forearms from the same pose third person shows
+  from behind. No first-person-only arms.
+- **Clips as reference.** The bodies already hold the library's unarmed
+  combos (Punch_Jab, Punch_Cross, the kicks); the keys are drawn from
+  them, but the strikes are keyed like every other technique so they flow
+  into guards, binds and reels.
+- **The stance.** The fight stance for the legs (`Locomotion.fight`), a
+  touch narrower and lighter on the feet than with a blade.
+- **Feel.** A thud where it lands (a new "melee_punch" voice, a duller one
+  on plates), a short hitstop, the view kicked the way the fist travelled,
+  dust instead of sparks, and no cut streak.
+
+#### How it is built (when approved)
+
+- Fists are data: a `fists` item in `ItemDB` with an "unarmed" tag and its
+  `MeleeWeapon` stats (`swing_style` "box"), never in the stash, never in
+  a slot, never dropped in a bag, never on the carousel and never lootable.
+  Every actor has one, and drawing it is a weapon index like any other
+  (sent in the state, so a new `PROTOCOL`).
+- The grab is a new `ability` value on `MeleeWeapon` ("grab"), like the
+  others, with `BotBrain._wants_ability` taught to use it.
+- The V kick moves from `MeleeWeapon.handle_input` to something any
+  weapon in hand can call, keeping its numbers.
+- Bots: a rival raider or any bot that plays like a person and has lost
+  its weapons fights with fists; army soldiers do not change.
+- Checks: `tests/unarmed_tests.gd` (fists come up with nothing to draw,
+  never in a locked zone, the string, the guard, the grab's triangle, no
+  takedown on a person or a big body, nothing dropped on death),
+  `melee_balance_tests.gd` given a band of its own for fists (about half
+  the scrap blade's score, below every melee item), the duel bench with
+  `--melee fists`, `view_match_tests.gd` for the "box" technique, and the
+  screen sweep for errors.
+- **What our bodies need that they lack.** The arm code (`WeaponArm`,
+  `ActionPose.techniques`) keys only the weapon hand and holds the off
+  hand at a fixed guard spot (`ActionPose.off_guard`), so punching first
+  needs the off hand keyed as a striking arm too (lead hand jabs, rear
+  hand crosses). The struck body today holds, shoves and flinches; reacting
+  by where it was hit (head snaps, body folds) is new, drawn from the
+  library's Hit_Head and Hit_Chest clips. No paired animations for grabs
+  and throws: two bodies locked into one shared clip slide and snap online
+  when the two ends disagree, so a throw is a short reach and a shove, and
+  each body is posed from its own state (the thrower's follow-through, the
+  thrown one's knockdown), as the knockdown already is.
+- Throws read the ground and props where the foe will land (a short cast
+  along the throw), on the authority only, sent as the knockdown already
+  is; the disarm reuses the summon's weapon put-away on the bot.
+- Order: fists and their technique first (the fallback), then the kick
+  with any weapon and the sweep, then the grab, throws into the world and
+  the takedown, then the disarm, the flying kick and the rig and frame
+  touches.
+
+#### Open decisions (Caleb)
+
+1. How fists are raised by choice: a wheel entry and a double tap of Z
+   (proposed), a key of their own, or only when there is nothing to draw.
+2. Takedowns on people: the throw only (proposed), or may a person on the
+   ground be finished faster (a ground strike)?
+3. Fist weapons later: knuckles or gauntlets as melee items that use the
+   "box" technique and spend the blade budget like any weapon, with rarity
+   buying traits. Yes, or keep unarmed as bare hands only?
+4. A "bare knuckle" arena rule (fists only) beside open, blades, and
+   blades and boots.
+5. Mastery: fists are not gear, so proposed no mastery for them (it pays
+   for using gear).
+
 ### Gadgets
 
 The slot exists with three chips (Phase Step, Kinetic Barrier, Shock Pulse).
@@ -4360,6 +4686,8 @@ Caleb's calls, still open:
   the playtest, on the base's flight course.
 - Should the armies' bots fly? (Rival raiders do, section 2.)
 - Which gadgets to build first from the list in section 4.
+- Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
+  takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
 - Progression numbers (section 10), all TBD:
   - What a weapon gains per Mk, and how small the gap must stay. Rigs gain
     height and range, never speed; should weapons gain any damage at all, or

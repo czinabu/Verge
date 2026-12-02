@@ -211,7 +211,15 @@ date in the same PR.
   camera stay on them) and the head tips with them at the neck
   (`cheek_long`, `WeaponArm.cheek`), so the butt meets the shoulder
   instead of the neck; far enough over (`cheek_eye.x`) that the butt
-  sits in the shoulder pocket outside the collar. A launcher
+  sits in the shoulder pocket outside the collar. Armor whose upper front
+  stands proud of the chest further than light kit (the Bulwark's chest
+  plate) would show at the bottom of the sights' view, so in the sights the
+  eyes come forward over it on the stock (`WeaponArm.ads_forward`, from
+  `_front_off` measured with the trunk's outline, `ads_front_from`,
+  `ads_front_ahead`); the trooper frame and plates keep the eyes where they
+  are. It is the eye point, so both views share it, and the first-person
+  camera still hides only the head (`tests/ads_armor_tests.gd`, filmed by
+  `--ads_armor-only gun=<id> frame=<id>`). A launcher
   (`shoulder_fired_tags`, the Helion) takes no cheek weld: its tube rests
   on top of the gun shoulder beside the head, its sight
   `ActionPose.shoulder_fired` from the eyes (`sight_aside`, used by
@@ -413,11 +421,29 @@ date in the same PR.
   piece hung off the arms, pulled in where the arms at rest lie). Before
   each arm reaches (`_keep_clear`) the weapon hand rides the chest's lunge
   (`_ride`: a step in leans the chest into where the hand was), a free off
-  hand rides its turn too (`_ride_off`), a hand in front is held out by
+  hand rides its turn too (`_ride_off`, every frame, cleared or not: held
+  in the actor's frame it was left behind as the chest leaned into a cut
+  and folded into the shoulder), a hand in front is held out by
   how far the armor stands off the chest (`_bulk`), and then a step a
   frame toward the least that clears it: the elbow's pole turned, the hand
   out, the shoulder forward round its collarbone (as anyone holding
-  something in both hands does), each eased back once not needed. Only a
+  something in both hands does), each eased back once not needed. No arm
+  locks out straight (Caleb: the melee looked janky, a puppet's stiff
+  arms): past `soft_from` of its length a hand is eased in toward
+  `soft_most` (the weapon hand) or `soft_most_off` (a free off hand), never
+  past it (`WeaponArm._soft_reach`), except the weapon arm through the cut
+  itself (`_cutting`, from the swing's lead to well past the hit), which
+  drives out as far as the cut takes it so its path keeps the edge
+  leading, and an empty off hand held up as a
+  guard closes into a loose fist (`guard_curl`), never a flat open palm.
+  A weapon hand asked for right in front of the face (a backhand's windup
+  drawn across the chin) is taken down under it (`WeaponArm._clear_of_face`,
+  a zone in the eyes' frame, `face_clear_*`, eased at every edge), so the
+  forearm never fills the view from the eyes; the same pose in every
+  view. A body struck by a blade is knocked away from the blow, chest and
+  head, and springs back (`WeaponArm.flinch`, a spring stepped in short
+  slices, `flinch_kick`, `flinch_stiffness`, `flinch_damping`), never a
+  body seen from inside it (`ActorSkin.worn_view`). Only a
   body posed every frame searches (`WeaponArm.fine`); one posed less often,
   far off or out of frame, keeps what it last found and only eases. Both
   hands on a handle never move off it (the off arm could not follow),
