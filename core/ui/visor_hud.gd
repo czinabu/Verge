@@ -243,6 +243,14 @@ const LAYERS: Array[String] = ["vitals", "pitch", "compass", "scope"]
 var _layers: Array[Layer] = []
 ## The weapon in hand last frame, and seconds since it changed.
 var _last_weapon: Weapon
+## Frames apart the visor works out who is around and which of them carry
+## a mark (`_around_job`), and what the strip and minimap mark
+## (`shown_marks`). View only (`ViewBudget`).
+var around_step := 3
+var marks_step := 3
+var _around_job := ViewBudget.job("visor")
+var _marks_job := ViewBudget.job("visor")
+var _marks: Array[Dictionary] = []
 var _since_switch := 99.0
 
 
@@ -461,18 +469,29 @@ func _process(delta: float) -> void:
 		return
 	_read_range(p, delta)
 	_sync_ghosts(p)
-	# One pass over everyone in the wearer's world, shared by what follows.
-	var around: Array[Actor] = []
-	for node in get_tree().get_nodes_in_group("actors"):
-		var other := node as Actor
-		if other != null and Raid.together(other, p):
-			around.append(other)
-	squad.clear()
-	for other in around:
-		if squadmate(raid, p, other):
-			squad.append(other)
-	_sync_actors(p, around)
-	_sync_heat(p, around)
+	# Who is around, and which of them carry a mark, is one pass over
+	# everyone in the world: worked out every `around_step` frames
+	# (`ViewBudget`), while the marks it found follow their bodies every
+	# frame.
+	if _around_job.ready(around_step, delta):
+		var around: Array[Actor] = []
+		for node in get_tree().get_nodes_in_group("actors"):
+			var other := node as Actor
+			if other != null and Raid.together(other, p):
+				around.append(other)
+		squad.clear()
+		for other in around:
+			if squadmate(raid, p, other):
+				squad.append(other)
+		_sync_actors(p, around)
+		_sync_heat(p, around)
+		_around_job.done()
+	else:
+		# One who leaves the squad (a fall, a clan left) leaves the strip
+		# at once: a check of the few on it, not of everyone.
+		squad = squad.filter(func(other: Variant) -> bool:
+			return is_instance_valid(other) and squadmate(raid, p, other))
+	_place_actor_marks(p)
 	_tick_rings(delta)
 	queue_redraw()
 	_update_layers()
@@ -536,6 +555,13 @@ func _on_pinged(pinger: Actor, at: Vector3) -> void:
 	if pinger != p and raid.mode != Raid.Mode.CLIENT and not Visor.allied(p, pinger):
 		return
 	pings.append({"at": at, "left": raid.ping_time})
+	marks_changed()
+
+
+## Something the strip or the minimap marks has just changed (a ping, the
+## waypoint): they are worked out again at once (`shown_marks`).
+func marks_changed() -> void:
+	_marks_job.poke()
 
 
 ## True if `other` is on the wearer's squad: another living player in the
@@ -629,6 +655,21 @@ func compass_marks(p: Actor) -> Array[Dictionary]:
 		if is_instance_valid(mate):
 			marks.append({"kind": "squad", "at": mate.global_position, "label": mate.display_name.left(8).to_upper()})
 	return marks
+
+
+## What the heading strip and the minimap show (`compass_marks`), worked
+## out every `marks_step` frames (`ViewBudget`): where a depot, a pile or
+## a ping is moves far slower than the view turns, and the strip places
+## each mark from the wearer's yaw every frame. Asked again at once when a
+## ping or the waypoint changes.
+func shown_marks(p: Actor) -> Array[Dictionary]:
+	if not _glass_on(p):
+		_marks = []
+		return _marks
+	if _marks_job.ready(marks_step, get_process_delta_time()):
+		_marks = compass_marks(p)
+		_marks_job.done()
+	return _marks
 
 
 ## The scrip piles within the world's `pile_seen_range` of `p`, nearest
@@ -742,6 +783,18 @@ func _sync_actors(p: Actor, around: Array[Actor]) -> void:
 	_sync_marks(_glints, glinting, _new_glint)
 	_sync_marks(_embers, embers, _new_ember)
 	_sync_marks(_threat_marks, sensed, _new_threat_mark)
+
+
+## Every frame: the marks `_sync_actors` and `_sync_heat` keep stay on
+## the bodies they follow. Only the few marked bodies, never everyone.
+## A body freed since it was marked takes its mark with it.
+func _place_actor_marks(_p: Actor) -> void:
+	var camera := get_viewport().get_camera_3d()
+	for marks: Dictionary in [_embers, _threat_marks, _tag_marks, _glints, _heat]:
+		for key: Variant in marks.keys():
+			if not is_instance_valid(key):
+				marks[key].queue_free()
+				marks.erase(key)
 	for other: Actor in _embers:
 		_embers[other].global_position = other.get_eye_position() + other.get_aim_dir() * 0.3
 	for other: Actor in _threat_marks:
@@ -749,11 +802,18 @@ func _sync_actors(p: Actor, around: Array[Actor]) -> void:
 	for target: Actor in _tag_marks:
 		_tag_marks[target].global_position = target.global_position + Vector3(0.0, 2.5, 0.0)
 	for other: Actor in _glints:
+		if camera == null:
+			continue
 		var glint: MeshInstance3D = _glints[other]
-		glint.global_position = glinting[other]
+		var eye := other.get_eye_position()
+		var to_me := camera.global_position - eye
+		glint.global_position = eye + to_me.normalized() * 0.4
 		# Far away a glint would be a single pixel: it grows with distance.
 		var away: float = camera.global_position.distance_to(glint.global_position)
 		glint.scale = Vector3.ONE * clampf(away * 0.03, 1.0, 9.0) * (0.8 + 0.2 * sin(_time * 23.0))
+	for other: Actor in _heat:
+		var shell: MeshInstance3D = _heat[other]
+		shell.global_position = other.global_position + Vector3(0.0, Actor.BODY_HEIGHT * 0.5, 0.0)
 
 
 ## Keeps one node in `marks` for every key of `wanted`, built by `make`.
@@ -829,7 +889,6 @@ func _sync_heat(p: Actor, around: Array[Actor]) -> void:
 	_sync_marks(_heat, warm, _new_heat_shell)
 	for other: Actor in _heat:
 		var shell: MeshInstance3D = _heat[other]
-		shell.global_position = other.global_position + Vector3(0.0, Actor.BODY_HEIGHT * 0.5, 0.0)
 		var mat: StandardMaterial3D = shell.mesh.material
 		mat.albedo_color.a = clampf(0.35 + 0.45 * Visor.heat_of(other), 0.0, 1.0)
 
@@ -983,7 +1042,7 @@ func _glass_on(p: Actor) -> bool:
 ## whose picture has changed.
 func _update_layers() -> void:
 	var p := _player()
-	var marks: Array[Dictionary] = compass_marks(p) if _glass_on(p) else ([] as Array[Dictionary])
+	var marks := shown_marks(p)
 	# Read as the layers draw: without the trail, which is their position.
 	var trailed := sway
 	sway = Vector2.ZERO
@@ -2009,7 +2068,7 @@ func _draw_compass(p: Actor, ink: Color) -> void:
 	_text(mid + Vector2(0.0, 22.0), "%03d" % roundi(heading), _lit(ink, 0.95), HORIZONTAL_ALIGNMENT_CENTER, 52.0, 15)
 	# Marks off the strip queue at its ends, inward, so they never sit on each other.
 	var queued := {-1.0: 0, 1.0: 0}
-	for mark in compass_marks(p):
+	for mark in _marks:
 		var off := rad_to_deg(angle_to(mark.at, p.global_position, p.cmd.yaw))
 		var waiting := 0
 		if absf(off) > strip_reach:
@@ -2029,12 +2088,12 @@ func scope_rect() -> Rect2:
 ## Where each of the heading strip's marks lands on the contact scope: the
 ## wearer at the middle facing up, `scope_range` metres to the rim; further
 ## off it sits on the rim. {"mark", "at" (Vector2), "inside" (bool)}.
-func scope_points(p: Actor) -> Array[Dictionary]:
+func scope_points(p: Actor, marks: Variant = null) -> Array[Dictionary]:
 	var rect := scope_rect()
 	var centre := rect.get_center()
 	var radius := rect.size.x * 0.5
 	var out: Array[Dictionary] = []
-	for mark in compass_marks(p):
+	for mark: Dictionary in (marks if marks is Array else compass_marks(p)):
 		var flat := Vector2(mark.at.x - p.global_position.x, mark.at.z - p.global_position.z)
 		var away := flat.length()
 		var angle := angle_to(mark.at, p.global_position, p.cmd.yaw)
@@ -2089,7 +2148,7 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 			_c.draw_line(at + Vector2(6, 3), at + Vector2(6, 7), color, 2.0)
 	_c.draw_colored_polygon(PackedVector2Array([centre + Vector2(0, -8), centre + Vector2(6, 6),
 			centre + Vector2(0, 3), centre + Vector2(-6, 6)]), _lit(ink, 1.0, false))
-	for point in scope_points(p):
+	for point in scope_points(p, _marks):
 		var mark: Dictionary = point.mark
 		var tint: Color = {"squad": SQUAD_INK, "ping": PING_INK, "hot": HOT_INK, "tag": TAG_INK, "waypoint": WAYPOINT_INK, "storm": STORM_INK, "pile": PILE_INK, "bounty": BOUNTY_INK}.get(mark.kind, ink)
 		var color := _lit(tint, 0.95 if point.inside else 0.55, mark.kind not in ["tag", "contact", "ping"])

@@ -343,7 +343,10 @@ date in the same PR.
   redrawn only when what they show changes (`_layer_key`, rounded to what can
   be seen; something that moves on its own adds the time), and trail the
   head by moving, not redrawing; the glass's drawing goes through `_c`, so a
-  new readout drawn on a layer needs its inputs in that layer's key.
+  new readout drawn on a layer needs its inputs in that layer's key. Who is
+  around and which bodies carry a mark, and what the strip and minimap mark,
+  are worked out every few frames (`docs/systems/view-budget.md`); the marks
+  themselves follow their bodies every frame.
   Neither view is better informed (Caleb's call): in
   third person the glass itself (its rim, a scrap visor's cracks, the trail
   behind your turns) is gone, but every readout it carries is drawn flat

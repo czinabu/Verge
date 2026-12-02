@@ -2346,6 +2346,9 @@ func _server_early_tick() -> void:
 			actor.cmd.apply_array(input[1])
 			# Never later than now: a client cannot see the future.
 			_seen_tick[actor] = mini(input[2], _tick)
+			# How far behind the server this player acted: a guard they
+			# raise is judged against the hit as they saw it.
+			actor.view_behind = float(_tick - int(_seen_tick[actor])) / float(Engine.physics_ticks_per_second)
 		elif _seen_tick.has(actor):
 			# A held trigger keeps firing at what the player is watching move on.
 			_seen_tick[actor] = mini(int(_seen_tick[actor]) + 1, _tick)

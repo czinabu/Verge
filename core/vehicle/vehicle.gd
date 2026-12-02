@@ -491,6 +491,15 @@ var _bob := 0.0
 var rest_after_frames := 90
 var _still_frames := 0
 var _still_at := Transform3D()
+## Frames apart its view (pose, wheels, legs, bob, smoke) is brought up to
+## date by distance from the camera, one per `ViewBudget.RANGES` tier plus
+## one past the last (`ViewBudget.step_at`), and while out of frame past
+## the first. A machine 60 m off is a few dozen pixels long, so a lean a
+## few frames old there never shows; a race's field and a battle's
+## machines are most of the vehicles on screen. View only.
+var view_steps: Array[int] = [1, 2, 3, 6, 10]
+var view_offscreen_step := 10
+var _view_job := ViewBudget.job("vehicle")
 
 # Moving parts (view only, `_turn_parts`): wheels spin with the speed,
 # steering wheels, forks, bars and a hover's rudders turn with the steering.
@@ -739,18 +748,33 @@ func _process(delta: float) -> void:
 	if unpack_left > 0.0:
 		unpack_left = maxf(0.0, unpack_left - delta)
 		_show_unpack()
+	var resting := _at_rest()
+	# Its legs, bob, damage and pose are the view's upkeep, shared out by
+	# `ViewBudget`: every frame close by, fewer far off or out of frame.
+	if not _view_job.ready(_view_step(), delta):
+		return
+	var step := _view_job.elapsed
 	if not _legs.is_empty():
-		_animate_legs(delta)
+		_animate_legs(step)
 	if hovers and _model != null:
-		_animate_hover(delta)
+		_animate_hover(step)
 	if floats and _model != null:
 		_show_parts()
-	_show_damage(delta)
-	if _at_rest():
-		return
-	_puff_slide(delta)
-	_feel_crash()
-	_pose_model(delta)
+	_show_damage(step)
+	if not resting:
+		_puff_slide(step)
+		_feel_crash()
+		_pose_model(step)
+	_view_job.done()
+
+
+## How many frames apart this vehicle's view is brought up to date
+## (`view_steps` by its distance from the camera, so the one the camera
+## rides with is every frame): every frame while it unpacks.
+func _view_step() -> int:
+	if unpack_left > 0.0:
+		return 1
+	return ViewBudget.step_at(self, view_steps, view_offscreen_step, body_size.length() * 0.5 + 1.0)
 
 
 ## View only, on every machine: a badly hurt vehicle trails grey smoke, a
