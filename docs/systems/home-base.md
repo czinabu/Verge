@@ -78,8 +78,15 @@ date in the same PR.
   Every weapon goes on the one armory rack (`BaseLayout.ARMORY`, Caleb's
   call): its sections hang on the armory's walls (`HomeBase.in_armory`).
   Each weapon hangs on a lit mount (`HomeBase._build_mount`). The gunsmith
-  bench and the fabricator beside it stand in the workshop
-  (`in_workshop`), a room of their own, in the starter bunker too. The
+  bench stands where its guns are fired (Caleb's pick, the Ready Room):
+  in the firing range's lobby behind the firing line, left of the walk to
+  the line, facing downrange (`BENCH_RANGE_AT`), and in the starter bunker
+  against the test lane's left wall before its counter, facing across the
+  lane (the counter stands `lane_counter` in to leave it room). Ask
+  `bench_transform`, which follows the range upgrade, never a room. The
+  fabricator stays in the workshop (`in_workshop`, `craft_transform`), on
+  the spot each workshop style gives the bench (`style_spot("workshop",
+  "bench", ...)`). The
   locker stands in the hub by the way out. The bench holds one gun at a
   time and nothing else is on show there (Caleb's call: no pegboard of
   attachments). At rest it is the primary (its rack pegs stand empty) with
@@ -108,7 +115,19 @@ date in the same PR.
   view has drawn, never the noise of an empty one). The hub keeps the deploy
   area (the wall mirror, with room in front to open a portal) along the
   front wall right of the exit (`HomeBase.deploy_span`), the plan table in
-  the middle (Caleb's pick) and the rest of the floor clear. The exit in the
+  the middle (Caleb's pick), the ready pads between them and the rest of the
+  floor clear. The ready pads (the Ready Room, Caleb's pick of the squad
+  concepts) are one per place in a squad (`READY_PADS` is
+  `SocialService.MAX_SQUAD`), flat in the floor in a row across the hub
+  `READY_PAD_IN` from its front wall, either side of the walk to the door
+  (`ready_pad_spots`, packed closer in a narrow hub; built with the shell by
+  `_build_ready_pads`, so ask those, never fixed numbers). A pad lights
+  while someone stands on it, with a card over it naming them and saying
+  what they carry (`pad_card`); `_tick_ready_pads` checks `pad_people()`
+  (the player now, squadmates once visits are shared) and changes a pad
+  only when who stands on it or what they carry changes. `on_pads` and
+  `pad_of` say who stands where. The pads are view and floor only: no
+  collision, no station, nothing sent anywhere. The exit in the
   front wall is a portal, not a door (Caleb: "a straight portal to the
   concourse"), and only the portal, no frame round it (Caleb: "restyle
   the door so its just the portal"): an upright oval of moving light in
@@ -135,7 +154,7 @@ date in the same PR.
   range goes through `Combat.deal` or pays mastery, because nothing there is
   real damage; never add an Actor target that takes some.
   The starter bunker has no range: the same door opens on a small test
-  lane (`HomeBase._build_test_lane`, `in_lane`), 3 m by 15 m, a counter and
+  lane (`HomeBase._build_test_lane`, `in_lane`), 3 m by 17 m, the gunsmith bench, a counter and
   three plates at 4, 8 and 12 m that drop and pop back up, a hit counter on
   its end wall, sealed at the far end by the firing range's bulkhead.
   Buying the range removes the lane. Nothing there is real damage either.
