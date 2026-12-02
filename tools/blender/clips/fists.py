@@ -23,12 +23,16 @@ follow-through, back at ready.
 # sits behind the lead shoulder.
 FOOT_L = (-0.12, 0.0, -0.2)
 FOOT_R = (0.15, 0.0, 0.18)
-HIPS_SET = (0.0, -0.06, 0.025)
+HIPS_SET = (0.0, -0.06, -0.02)
 # The side-on turn of the stance (yaw, right) and the back heel's lift,
 # both added under every clip's own keys so every clip starts, ends and
 # chains from the same stance.
 BLADE = -0.3
 HEEL_UP = 0.35
+# The trunk leaned a little forward over the hips (pitch, forward), the hips
+# set under the shoulders, so the back stays straight with the chin down
+# rather than arched with the hips pushed back.
+STOOP = -0.04
 
 # Home: fists up by the cheekbones, the lead one a little out, thumbs back
 # toward the face and knuckles up and forward, elbows down over the ribs.
@@ -53,7 +57,7 @@ def stance(keys: dict, frames: int) -> dict:
 	keys.setdefault("hips", [(0, HIPS_SET, "inout"), (frames, HIPS_SET, "inout")])
 	keys.setdefault("turn", [(0, (0.0, 0.0, 0.0), "inout"), (frames, (0.0, 0.0, 0.0), "inout")])
 	keys.setdefault("foot_R_turn", [(0, (0.0, 0.0, 0.0), "inout"), (frames, (0.0, 0.0, 0.0), "inout")])
-	keys["turn"] = [(f, (v[0] + BLADE, v[1], v[2]), e) for f, v, e in keys["turn"]]
+	keys["turn"] = [(f, (v[0] + BLADE, v[1] + STOOP, v[2]), e) for f, v, e in keys["turn"]]
 	# The back heel stays up; a pivot lifts it further.
 	keys["foot_R_turn"] = [(f, (v[0], max(v[1], HEEL_UP), v[2]), e) for f, v, e in keys["foot_R_turn"]]
 	return keys
@@ -260,5 +264,9 @@ CLIPS = [JAB, CROSS, HOOK, HAYMAKER, GUARD, PARRY]
 for _clip in CLIPS:
 	# Both hands shut tight: the sword grip's curl carried on to a fist.
 	_clip["fist_tight"] = 1.7
+	_clip["knees_follow"] = True
+	_clip["knee_out"] = 0.5
+	# The pelvis tucked under: a flat lower back, not a swayback.
+	_clip["tuck"] = 0.3
 	_clip["loose_fist"] = 1.0
 	stance(_clip["keys"], _clip["frames"])

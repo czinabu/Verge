@@ -248,6 +248,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		bpy.context.view_layer.update()
 		_calibrate_pole(arm, c, "LowerArm." + s, rest_world["LowerArm." + s].translation)
 	feet = {}
+	knees = {}
+	knee_rest = {}
 	for s in ("R", "L"):
 		feet[s] = _empty("foot_goal." + s)
 		knee = _empty("knee_pole." + s)
@@ -255,6 +257,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		# The knee points over the toes, a little in (Caleb saw the knees
 		# bowed out like a sumo squat).
 		knee.location = rest_world["LowerLeg." + s].translation + Vector((0.12 if s == "R" else -0.12, -0.6, 0))
+		knees[s] = knee
+		knee_rest[s] = knee.location.copy()
 		c = _ik(arm, "Foot." + s, feet[s], knee, 3)
 		cons.append(c)
 		bpy.context.view_layer.update()
@@ -289,6 +293,12 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			yaw, pitch, roll = turn.x * share, turn.y * share, turn.z * share
 			yaw_total += yaw
 			_turn_bone(arm, name, yaw, pitch, roll)
+		# "tuck" (radians): the pelvis tilted back under the trunk and the
+		# spine over it given the tilt back, so the lower back stays flat
+		# instead of arching with the hips pushed out behind.
+		if "tuck" in spec:
+			_turn_bone(arm, "Hips", 0.0, spec["tuck"], 0.0)
+			_turn_bone(arm, "Abdomen", 0.0, -spec["tuck"], 0.0)
 		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, 0.0, 0.0)
 		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, 0.0, 0.0)
 		# The collarbones: "shoulder" / "off_shoulder" keys (forward, raise)
@@ -330,6 +340,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				off = to_blender(sample_point(keys[fk], frame))
 				m = rest_world["Foot." + s].copy()
 				m.translation = m.translation + off
+				# The knee's pole goes with the foot (sideways and along), so a
+				# foot set wide or stepped in keeps its knee over the toes
+				# instead of caving in toward where the foot stood at rest.
+				# "knee_out" (metres) leads the pole further out still, so the
+				# knee opens over the toes of a foot set wide.
+				if spec.get("knees_follow", False):
+					out = spec.get("knee_out", 0.0) * (1.0 if s == "L" else -1.0)
+					knees[s].location = knee_rest[s] + Vector((off.x * 2.0 + out, off.y, 0.0))
 				if fk + "_turn" in keys:
 					# (yaw, heel up): the foot pivots on its ball as the hips
 					# turn and the heel lifts as the weight leaves it.
@@ -354,7 +372,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			pb = arm.pose.bones[name]
 			pb.keyframe_insert("rotation_quaternion", frame=frame)
 			pb.keyframe_insert("location", frame=frame)
-		for o in list(goals.values()) + list(poles.values()) + list(feet.values()):
+		for o in list(goals.values()) + list(poles.values()) + list(feet.values()) + list(knees.values()):
 			o.keyframe_insert("location", frame=frame)
 			o.keyframe_insert("rotation_euler", frame=frame)
 		# Bones the spec leaves alone keep the base pose.
