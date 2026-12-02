@@ -1209,6 +1209,12 @@ func answer_invite(invite_id: int, accept: bool) -> void:
 		net.answer_invite(invite_id, accept)
 
 
+## Drop in on a squadmate's base, no invite needed.
+func visit_base(owner_id: String) -> void:
+	if online():
+		net.visit_base(owner_id)
+
+
 func change_contact(action: String, other: String) -> void:
 	if online():
 		net.change_contact(action, other)
@@ -1988,6 +1994,8 @@ func _draw_contacts() -> void:
 			row3.add_theme_constant_override("v_separation", 4)
 			if not entry.get("squad", false):
 				row3.add_child(_button("Invite to squad", send_invite.bind(entry.id, "squad")))
+			elif not LaunchScope.holds("base_visits"):
+				row3.add_child(_button("Visit base", visit_base.bind(entry.id)))
 			if str(entry.get("world", "")) != "":
 				row3.add_child(_button("Join", join_world.bind(str(entry.world))))
 			if row3.get_child_count() > 0:

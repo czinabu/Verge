@@ -91,6 +91,16 @@ date in the same PR.
   (`LootContainer.scrip`); a depot moves it to `scrip_banked`. It reaches an
   account only through the result (`scrip`, `scrip_banked`) and
   `Economy.payout`, never directly, and nothing is paid for kills alone.
+- A scrip pile's show (`ScripCoins`, made by `Look._dress_pile`) is view
+  only: it reads the pile and the bodies near it and never changes either.
+  It lives beside the pile, not in it, so its chits outlive the pile while
+  they stream; who took it is worked out on each machine as the nearest
+  living player in reach (`pile_reach` plus `grab_slack`), so nothing new
+  is sent. Only a pile dressed after `Look.pile_burst_after` seconds of the
+  world bursts (one handed to a client on arriving is already hovering).
+  Its chits are two draws (`MultiMesh`), and a hovering swarm past
+  `still_range` holds still. The watch's count (`Hud.ScripHolo`) follows
+  `Actor.scrip`: a rise counts up, a fall (banked, died) is taken quietly.
 - Army standing (`core/economy/army_standing.gd`, static rules like
   `Contracts`, DESIGN.md "Army contracts"): points with each army kept on
   the account (`Account.army_standing`, `Profile.army_standing`, in the
