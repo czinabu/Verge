@@ -55,7 +55,9 @@ date in the same PR.
   anything measured from the outline, keeps its own materials like a hero
   gun and its built size (length 0 in `GUN_MODELS`). A fitted optic folds
   its "Iron*" parts away and a fitted magazine its "Magazine*" parts
-  (`Look._fold_own_parts`). Their optics co-witness: an optic's line sits
+  (`Look._fold_own_parts`); put away, its flip-up irons fold down
+  (`ActorSkin._stow`), so a rig's rail clamps hold the gun's top, not
+  the tip of its rear sight. Their optics co-witness: an optic's line sits
   `OPTIC_LINE` over the rail, on the irons' line. Change one by editing
   its file in `tools/blender/guns` and re-exporting; `own_guns_tests.gd`
   checks the markers.
