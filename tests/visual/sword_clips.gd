@@ -8,7 +8,9 @@ extends RefCounted
 ##       [moves=light_right,light_left,overhead,heavy,guard] [views=side,front,first] [frames=12] [every=3] [fists]
 ##
 ## `fists` shoots the bare hands' set instead (`clips/fists.py`), its moves
-## jab, cross, hook, heavy and guard, saved as `fists_<move>.png`.
+## jab, cross, hook, heavy and guard, saved as `fists_<move>.png`. The move
+## `combo` (either set) throws the three-blow combo, each press `chain`
+## ticks after the last (default 16).
 ##
 ## Run it with `--fixed-fps 60` so each column is `every` ticks apart.
 ##
@@ -30,6 +32,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var views: Array = VIEWS.duplicate()
 	var frames := 12
 	var every := 3
+	var chain := 16
 	var bare := "fists" in args
 	if bare:
 		moves = FIST_MOVES.duplicate()
@@ -42,6 +45,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			frames = int(arg.substr(7))
 		elif arg.begins_with("every="):
 			every = int(arg.substr(6))
+		elif arg.begins_with("chain="):
+			chain = int(arg.substr(6))
 	var dir := out_dir.path_join("sword_clips")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var staged := await RangeShots.stage(v, ["blade_scrap"])
@@ -87,12 +92,17 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			_press(p, blade, move)
 			# The tick after this signal reads the press.
 			await v.get_tree().physics_frame
+			var ticks := 0
 			for col in frames:
 				for k in every:
 					await v.get_tree().physics_frame
 					# Pressed for one tick, so a light is not taken for two.
 					p.cmd.primary_pressed = false
 					p.cmd.tertiary_pressed = false
+					ticks += 1
+					# The combo's next blows, pressed while the last recovers.
+					if move == "combo" and ticks % chain == 0 and ticks <= chain * 2:
+						p.cmd.primary_pressed = true
 				p.global_position = start.origin
 				var chest := p.global_position + Vector3.UP * 1.25
 				if view == "first":

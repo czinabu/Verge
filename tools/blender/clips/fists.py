@@ -15,15 +15,25 @@ Marks as the sword's: windup start, lead (the punch leaves), hit, end of the
 follow-through, back at ready.
 """
 
-# The fighting stance (the sword's feet): left foot a short step ahead.
-FOOT_L = (-0.03, 0.0, -0.13)
-FOOT_R = (0.06, 0.0, 0.15)
-HIPS_SET = (0.0, -0.035, 0.0)
+# The boxer's stance (orthodox, from boxing coaching references: expertboxing
+# "The perfect boxing stance"): the feet a little wider than the shoulders,
+# the left a step ahead, the back heel up on the ball of the foot, the
+# knees bent and the weight a touch onto the back leg, the shoulders
+# turned a little side-on so the lead arm covers the body and the chin
+# sits behind the lead shoulder.
+FOOT_L = (-0.12, 0.0, -0.2)
+FOOT_R = (0.15, 0.0, 0.18)
+HIPS_SET = (0.0, -0.06, 0.025)
+# The side-on turn of the stance (yaw, right) and the back heel's lift,
+# both added under every clip's own keys so every clip starts, ends and
+# chains from the same stance.
+BLADE = -0.3
+HEEL_UP = 0.35
 
 # Home: fists up by the cheekbones, the lead one a little out, thumbs back
 # toward the face and knuckles up and forward, elbows down over the ribs.
 HOME_R = (0.13, 1.6, -0.2)
-HOME_L = (-0.1, 1.61, -0.3)
+HOME_L = (-0.08, 1.6, -0.36)
 HOME_THUMB_R = (-0.25, 0.35, 0.9)
 HOME_THUMB_L = (0.25, 0.35, 0.9)
 HOME_KNUCKLES = (0.0, 0.93, -0.36)
@@ -41,6 +51,11 @@ def stance(keys: dict, frames: int) -> dict:
 	keys.setdefault("foot_L", [(0, FOOT_L, "inout"), (frames, FOOT_L, "inout")])
 	keys.setdefault("foot_R", [(0, FOOT_R, "inout"), (frames, FOOT_R, "inout")])
 	keys.setdefault("hips", [(0, HIPS_SET, "inout"), (frames, HIPS_SET, "inout")])
+	keys.setdefault("turn", [(0, (0.0, 0.0, 0.0), "inout"), (frames, (0.0, 0.0, 0.0), "inout")])
+	keys.setdefault("foot_R_turn", [(0, (0.0, 0.0, 0.0), "inout"), (frames, (0.0, 0.0, 0.0), "inout")])
+	keys["turn"] = [(f, (v[0] + BLADE, v[1], v[2]), e) for f, v, e in keys["turn"]]
+	# The back heel stays up; a pivot lifts it further.
+	keys["foot_R_turn"] = [(f, (v[0], max(v[1], HEEL_UP), v[2]), e) for f, v, e in keys["foot_R_turn"]]
 	return keys
 
 
@@ -74,17 +89,19 @@ JAB = {
 		"off_elbow": [(0, ELBOW_L, "inout"), (5, (-0.5, 1.35, -0.3), "in"), (9, (-0.45, 1.2, -0.2), "out"),
 				(14, ELBOW_L, "inout")],
 		"elbow": [(0, ELBOW_R, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (2, (0.08, 0.0, 0.0), "out"), (5, (-0.5, -0.1, -0.06), "in2"),
-				(8, (-0.48, -0.08, -0.05), "out"), (12, (0.06, 0.02, 0.0), "out2"), (14, (0.0, 0.0, 0.0), "inout")],
-		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (5, (0.5, 0.18, 0.0), "in2"), (8, (0.45, 0.15, 0.0), "out"),
+		# The jab keeps the hips square (turning them in would make it a
+		# left cross and slow the right that follows): the lead shoulder
+		# alone turns in and lifts to cover the chin, the weight left on
+		# the back leg to drive the cross.
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (2, (0.05, 0.0, 0.0), "out"), (5, (-0.32, -0.08, -0.04), "in2"),
+				(8, (-0.3, -0.07, -0.04), "out"), (12, (0.05, 0.02, 0.0), "out2"), (14, (0.0, 0.0, 0.0), "inout")],
+		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (5, (0.55, 0.28, 0.0), "in2"), (8, (0.5, 0.25, 0.0), "out"),
 				(14, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (2, (0.0, -0.05, 0.02), "out"), (5, (-0.02, -0.07, -0.1), "in"),
-				(9, (-0.02, -0.065, -0.09), "out"), (12, (0.0, -0.025, 0.0), "out2"), (14, HIPS_SET, "inout")],
+		"hips": [(0, HIPS_SET, "inout"), (2, (0.0, -0.07, 0.03), "out"), (5, (-0.01, -0.075, -0.05), "in"),
+				(9, (-0.01, -0.075, -0.045), "out"), (12, (0.0, -0.055, 0.03), "out2"), (14, HIPS_SET, "inout")],
 		"foot_L": [(0, FOOT_L, "inout"), (2, (FOOT_L[0], 0.05, FOOT_L[2] - 0.05), "out"),
 				(5, (FOOT_L[0], 0.0, FOOT_L[2] - 0.13), "in"), (10, (FOOT_L[0], 0.0, FOOT_L[2] - 0.13), "inout"),
 				(14, FOOT_L, "inout")],
-		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (5, (0.15, 0.15, 0.0), "in"), (10, (0.1, 0.1, 0.0), "out"),
-				(14, (0.0, 0.0, 0.0), "inout")],
 	},
 }
 
@@ -141,12 +158,12 @@ HOOK = {
 			(15, (-0.12, 1.6, -0.34), HOME_THUMB_L, HOME_KNUCKLES, "out2"),
 			_home_l(18),
 		],
-		"hand": [_home_r(0), (8, (0.11, 1.62, -0.2), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(18)],
+		"hand": [_home_r(0), (8, (0.17, 1.62, -0.26), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(18)],
+		"elbow": [(0, ELBOW_R, "inout"), (8, (0.45, 1.15, -0.1), "inout"), (18, ELBOW_R, "inout")],
 		"off_elbow": [(0, ELBOW_L, "inout"), (4, (-0.7, 1.25, -0.1), "out"), (8, (-0.62, 1.62, -0.35), "in"),
 				(11, (-0.5, 1.55, -0.2), "out"), (18, ELBOW_L, "inout")],
-		"elbow": [(0, ELBOW_R, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.4, 0.02, 0.1), "out"), (8, (-0.85, -0.06, -0.08), "in"),
-				(11, (-0.9, -0.06, -0.08), "out"), (16, (0.06, 0.0, 0.0), "out2"), (18, (0.0, 0.0, 0.0), "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.4, 0.02, 0.1), "out"), (8, (-0.6, -0.06, -0.08), "in"),
+				(11, (-0.62, -0.06, -0.08), "out"), (16, (0.06, 0.0, 0.0), "out2"), (18, (0.0, 0.0, 0.0), "inout")],
 		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (4, (-0.15, 0.0, 0.0), "out"), (8, (0.4, 0.2, 0.0), "in"),
 				(11, (0.35, 0.18, 0.0), "out"), (18, (0.0, 0.0, 0.0), "inout")],
 		"hips": [(0, HIPS_SET, "inout"), (4, (-0.05, -0.075, 0.01), "out"), (8, (0.03, -0.06, -0.05), "in"),
@@ -181,8 +198,8 @@ HAYMAKER = {
 		"elbow": [(0, ELBOW_R, "inout"), (10, (0.5, 1.05, 0.4), "out"), (15, (0.65, 1.4, -0.2), "in"),
 				(19, (0.3, 1.2, -0.45), "out"), (30, ELBOW_R, "inout")],
 		"off_elbow": [(0, ELBOW_L, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.8, 0.05, 0.0), "out2"), (15, (0.75, -0.1, 0.0), "in"),
-				(19, (1.05, -0.16, 0.0), "out"), (25, (0.4, -0.06, 0.0), "inout"), (30, (0.0, 0.0, 0.0), "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.5, 0.05, 0.0), "out2"), (15, (0.85, -0.1, 0.0), "in"),
+				(19, (1.1, -0.16, 0.0), "out"), (25, (0.4, -0.06, 0.0), "inout"), (30, (0.0, 0.0, 0.0), "inout")],
 		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.35, 0.0, 0.0), "out2"), (15, (0.4, 0.05, 0.0), "in"),
 				(19, (0.45, 0.0, 0.0), "out"), (30, (0.0, 0.0, 0.0), "inout")],
 		"hips": [(0, HIPS_SET, "inout"), (11, (0.05, -0.055, 0.08), "out2"), (15, (-0.04, -0.08, -0.12), "in"),
