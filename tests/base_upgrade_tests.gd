@@ -85,9 +85,9 @@ static func _rules(t: Node) -> void:
 ## The starter bunker's test lane: three plates that drop when hit and pop
 ## back up, a hit counter, free weapons, and a sealed far end.
 static func _test_lane(t: Node, base: HomeBase, p: Actor) -> void:
-	t.check(base.lane_targets.size() == 3 and base.lane_size.x <= 3.0 and base.lane_size.z <= 15.0
+	t.check(base.lane_targets.size() == 3 and base.lane_size.x <= 3.0 and base.lane_size.z <= 17.0
 			and base.lane_targets.all(func(target: HomeBase.RangeTarget) -> bool:
-				return base.in_lane(target.home)), "three plates stand in a lane 3 m wide and 15 m long at most")
+				return base.in_lane(target.home)), "three plates stand in a lane 3 m wide and 17 m long at most")
 	var counter_z := -base.range_from() - base.lane_counter
 	var metres: Array[int] = []
 	for target in base.lane_targets:
@@ -288,9 +288,12 @@ static func _bunker(t: Node) -> void:
 			var local := armory_frame * display.position
 			in_nook = in_nook and base.in_armory(display.position) and local.z > -base.small_depth
 	t.check(in_nook and all_inside, "the starter rack hangs in the armory's small form, in front of its sealed wall")
-	t.check(base.in_workshop(base.bench_transform().origin) and base.inside(base.bench_transform().origin)
+	var lane_bench := base.bench_transform()
+	t.check(base.in_lane(lane_bench.origin) and base.inside(lane_bench.origin)
+			and lane_bench.origin.z > -base.range_from() - base.lane_counter + 1.0
+			and base.in_lane(lane_bench * Vector3(0, 0.1, 1.0))
 			and base.in_workshop(base.station(HomeBase.CRAFT_ID).position),
-			"the starter bunker's bench and fabricator already stand in the workshop")
+			"the starter bunker's bench stands on the test lane before its counter, facing into the lane, and the fabricator in the workshop")
 	# Walk from the hub into the workshop, and into the armory up to its
 	# sealed wall, never past it.
 	var p := base.player
@@ -434,8 +437,10 @@ static func _buying(t: Node) -> void:
 			"showing the gear again without naming upgrades keeps the base as it is")
 	base.show_gear(stash, {}, ["armory_alcove", "bay_second", "gear_hall", "firing_range", "ops_consoles"])
 	await t.frames(3)
-	t.check(_count(base, "rack_melee") > 2 and base.in_workshop(base.bench_transform().origin),
-			"the armory alcove opens the full rack, and the bench stays in the workshop (%d melee)" % _count(base, "rack_melee"))
+	var range_bench := base.bench_transform().origin
+	t.check(_count(base, "rack_melee") > 2 and base.in_range(range_bench)
+			and range_bench.z > -base.range_from() - base.firing_line and absf(range_bench.x) > 2.0,
+			"the armory alcove opens the full rack, and the bought range takes the bench into its lobby, off the walk to the line (%d melee)" % _count(base, "rack_melee"))
 	var heavy := base.bulkhead("heavy_wall")
 	t.check(heavy != null and heavy.get_prompt() == "[F] Buy Heavy weapon wall: 4,000 scrip"
 			and base.bulkhead("armory_alcove") == null,
@@ -778,11 +783,11 @@ static func _styles(t: Node) -> void:
 	await t.frames(3)
 	var gun := base.display_for("smg_stinger")
 	var cases := base.find_children("Case_*", "", true, false)
-	var bench := base.room_transform("workshop").affine_inverse() * base.bench_transform()
+	var bench := base.room_transform("workshop").affine_inverse() * base.craft_transform()
 	t.check(gun != null and base.in_armory(gun.position) and absf(gun.basis.x.y) > 0.9 and cases.size() == 12,
 			"the gallery armory stands each long gun upright in a case of its own")
-	t.check(base.in_workshop(base.bench_transform().origin) and absf(bench.basis.z.x) > 0.9,
-			"the pit workshop stands the bench along its side wall, and the bench goes with it")
+	t.check(base.in_workshop(base.station(HomeBase.CRAFT_ID).position) and absf(bench.basis.z.x) > 0.9,
+			"the pit workshop stands the fabricator along its side wall, and the fabricator goes with it")
 	var frame := base.display_for("frame_runner")
 	t.check(frame != null and base.room_at(frame.position) == "gear" and base.has_node("Room_N1/Dais"),
 			"the ring gear hall stands its armor round the dais")
