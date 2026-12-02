@@ -431,7 +431,9 @@ date in the same PR.
   tab, not a new line of text; something that only matters now and then is
   a pop-up line (`Wrist.show_card`'s `popup`), not a slot. The summon
   carousel (Caleb's call) shows only what is carried, never the stash:
-  `Hud.weapon_entries` is only the weapons worn (Caleb's call), and gear in
+  `Hud.weapon_entries` is only the weapons worn (Caleb's call; out in a
+  world `PlayerController.watch_weapons` adds a last Fists entry that raises
+  or lowers the bare hands, DESIGN.md "Unarmed"), and gear in
   the pack comes out through the pack's list (`Hud.pack_slot`, which shows
   the watch's rest as a ring): picking a weapon there asks the authority's
   `Raid.summon` (`NetSession.summon`

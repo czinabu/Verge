@@ -65,6 +65,13 @@ var _want := -1
 var _run_anim := ""
 var _images := {}
 var _colour_cache := {}
+## The merged triangle list for a body whose parts showed in this order (a
+## key per part and surface): the same in every pose, so built once.
+var _index_cache := {}
+## The frame (`Engine.get_process_frames`) in which some baker last merged a
+## pose: merging takes a few milliseconds on the main thread, so bakers
+## running side by side take turns, one merge a frame.
+static var _merged_frame := -1
 var _wraps: Array[Vector3] = []
 ## Poses caught (their simplifying may still be running) and the threads
 ## simplifying them: pose to [task id, result].
@@ -289,6 +296,10 @@ func _grab() -> void:
 		pose = int(round(phase)) % RUN_FRAMES
 	if _taken.has(pose):
 		return
+	var frame := Engine.get_process_frames()
+	if _merged_frame == frame:
+		return
+	_merged_frame = frame
 	var merged := merge(_actor)
 	if merged.size() > Mesh.ARRAY_INDEX and (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3:
 		# Simplified on another thread: it takes tens of milliseconds a pose.
@@ -305,6 +316,8 @@ func merge(body: Node3D) -> Array:
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
 	var indices := PackedInt32Array()
+	var layout := ""
+	var parts: Array = []
 	var inv := body.global_transform.affine_inverse()
 	for node in body.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
@@ -347,21 +360,15 @@ func merge(body: Node3D) -> Array:
 			if not _colour_cache.has(known):
 				_colour_cache[known] = _colours(material, arrays, LEGS_MARK if mi.name == &"PartLegs" else SUIT_MARK)
 			colours.append_array(_colour_cache[known])
-			var idx: Variant = arrays[Mesh.ARRAY_INDEX]
-			var list: PackedInt32Array = idx if idx is PackedInt32Array and not (idx as PackedInt32Array).is_empty() \
-					else PackedInt32Array(range(v.size()))
-			var from := indices.size()
-			indices.resize(from + list.size())
 			# A part placed mirrored (a left-hand piece made from a right one)
 			# has its triangles wound the other way round: turned back, so
 			# the copy's faces all face out.
 			var mirrored := xf.basis.determinant() < 0.0
-			for i in list.size():
-				var j := i
-				if mirrored and i % 3 != 0:
-					# The second and third corners swapped.
-					j = i + 1 if i % 3 == 1 else i - 1
-				indices[from + i] = base + list[j]
+			layout += "%s:%d:%d;" % [known, base, int(mirrored)]
+			parts.append([arrays[Mesh.ARRAY_INDEX], v.size(), base, mirrored])
+	if not _index_cache.has(layout):
+		_index_cache[layout] = _merged_indices(parts)
+	indices = _index_cache[layout]
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
@@ -369,6 +376,27 @@ func merge(body: Node3D) -> Array:
 	out[Mesh.ARRAY_COLOR] = colours
 	out[Mesh.ARRAY_INDEX] = indices
 	return out
+
+
+## The merged body's triangle list from each surface's [index list,
+## vertex count, first vertex, mirrored].
+static func _merged_indices(parts: Array) -> PackedInt32Array:
+	var indices := PackedInt32Array()
+	for part: Array in parts:
+		var idx: Variant = part[0]
+		var list: PackedInt32Array = idx if idx is PackedInt32Array and not (idx as PackedInt32Array).is_empty() \
+				else PackedInt32Array(range(int(part[1])))
+		var base: int = part[2]
+		var mirrored: bool = part[3]
+		var from := indices.size()
+		indices.resize(from + list.size())
+		for i in list.size():
+			var j := i
+			if mirrored and i % 3 != 0:
+				# The second and third corners swapped.
+				j = i + 1 if i % 3 == 1 else i - 1
+			indices[from + i] = base + list[j]
+	return indices
 
 
 ## A surface's colour at each vertex (sRGB), worked out as its material

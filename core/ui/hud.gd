@@ -899,6 +899,10 @@ static func weapon_slot(p_raid: Raid, p: Actor, picked := 0) -> Dictionary:
 	var name := ItemDB.item_name(entry.id)
 	var hints: Array = ["wheel"] if entries.size() > 1 else []
 	var value := "%d/%d" % [at + 1, entries.size()]
+	if int(entry.index) == ActorCommand.FISTS:
+		if p.fists_up():
+			return _slot("weapon", value, "%s · in hand" % name, hints + ["click"], -1.0, false, false, entries.size(), at)
+		return _slot("weapon", value, name, hints + ["click"], -1.0, false, false, entries.size(), at)
 	if int(entry.index) >= 0:
 		var worn := p.weapons[entry.index]
 		var gun := worn as Gun
@@ -2996,7 +3000,7 @@ void fragment() {
 		elif ItemDB.has_tag(id, "armor"):
 			# A frame shows the plates it is worn as.
 			model = SkinScript.build_frame(id)
-		else:
+		elif not ItemDB.has_tag(id, "unarmed"):
 			var weapon: Weapon = MeleeWeapon.new() if ItemDB.has_tag(id, "melee") else Gun.new()
 			weapon.item_id = id
 			model = Look.weapon_model(weapon) if DisplayServer.get_name() != "headless" else null
