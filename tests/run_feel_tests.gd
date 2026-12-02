@@ -10,7 +10,7 @@ extends RefCounted
 const ArmScript := preload("res://core/visual/weapon_arm.gd")
 
 ## Upper bounds, in metres and degrees, for the jog and the sprint, set
-## against real running: the body rises and falls about 6 to 9 cm at a
+## against real running (Caleb wanted a little bounce back for it): the body rises and falls about 6 to 9 cm at a
 ## jog and about 6 cm faster, and the chest turns about 15 to 25 deg end
 ## to end. A running knee keeps a bend (real runners land and push off
 ## with it bent 15 to 45 deg), so it never comes within `knee` deg of
@@ -22,8 +22,8 @@ const ArmScript := preload("res://core/visual/weapon_arm.gd")
 ## bringing the feet down further would straighten the legs, which only a
 ## retimed clip can fix.
 const LIMITS := {
-	"jog": {"hips": 0.065, "flight": 0.17, "chest": 12.0, "back": 0.035, "knee": 12.0, "snap": 28.0},
-	"sprint": {"hips": 0.06, "flight": 0.14, "chest": 17.0, "back": 0.035, "knee": 12.0, "snap": 34.0},
+	"jog": {"hips": 0.08, "flight": 0.23, "chest": 12.0, "back": 0.045, "knee": 12.0, "snap": 31.0},
+	"sprint": {"hips": 0.075, "flight": 0.2, "chest": 17.0, "back": 0.045, "knee": 12.0, "snap": 36.0},
 }
 
 

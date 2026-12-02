@@ -40,8 +40,8 @@ date in the same PR.
   `settle_trunk` (`settle_trunk_sprint`) of its swing, so the arms, the
   head and everything worn on the chest (the slung weapons, a jetpack or
   wing pack) swing with it the less. Set against real running: the body
-  rises and falls about 5 cm (real runners 6 to 9 cm at a jog, about 6 cm
-  faster), the chest turns about 9 and 13 degrees either side of its
+  rises and falls about 7 cm at the jog and 6 cm flat out (real runners
+  6 to 9 cm at a jog, about 6 cm faster; Caleb wanted that bounce kept), the chest turns about 9 and 13 degrees either side of its
   average (real thoraxes 15 to 25 degrees end to end). The clips keep a
   foot down only about 30% of a jog (real joggers 70 to 80%); bringing
   the feet down further straightens the legs, so that needs a retimed

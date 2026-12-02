@@ -128,8 +128,8 @@ var stride_rate := 3.0
 ## calms the arms, the head and whatever hangs on the back with it. The
 ## sprint (`_sprint_name`) has its own shares, since the pack's sprint is
 ## not calmed when the rig is built. Eased in at `settle_rate` a second.
-var settle_bounce := 0.6
-var settle_bounce_sprint := 0.4
+var settle_bounce := 0.9
+var settle_bounce_sprint := 0.5
 var settle_flight := 0.3
 var settle_flight_sprint := 0.3
 var settle_heel := 0.01
@@ -141,7 +141,7 @@ var settle_reach := 0.985
 var settle_knee_from := 0.93
 ## How much of the lower foot's drop the hips come down with, so the legs
 ## can reach down without straightening.
-var settle_hips_follow := 0.4
+var settle_hips_follow := 0.0
 var settle_trunk := 0.55
 var settle_trunk_sprint := 0.4
 var settle_rate := 5.0
