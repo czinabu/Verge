@@ -160,9 +160,26 @@ static func ids(kind: String, tag := "") -> Array[String]:
 	var out: Array[String] = []
 	var all := jobs()
 	for id: String in all:
-		if all[id].kind == kind and str(all[id].get("world_tag", "")) == tag:
+		if all[id].kind == kind and str(all[id].get("world_tag", "")) == tag and not held_back(id):
 			out.append(id)
 	return out
+
+
+## Stats that need items of a tag to be done at all, by that tag.
+const STAT_NEEDS_TAG := {"artifacts": "artifact"}
+
+
+## Whether a job cannot be done while the launch holds something back
+## (`LaunchScope`): artifact uses with no artifacts, or bringing home an item
+## or a tag that never turns up. Never offered then.
+static func held_back(id: String) -> bool:
+	var stat := str(job(id).get("stat", ""))
+	var kind := stat.get_slice(":", 0)
+	if STAT_NEEDS_TAG.has(stat) and LaunchScope.holds_tag(STAT_NEEDS_TAG[stat]):
+		return true
+	if kind == "carry" and LaunchScope.holds_tag(stat.get_slice(":", 1)):
+		return true
+	return kind == "item" and LaunchScope.holds_item(stat.get_slice(":", 1))
 
 
 ## The world tags that have jobs of their own, in order.

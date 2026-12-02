@@ -180,7 +180,7 @@ residences and Sola at the arena, besides:
   corridor that runs back to the firing range and flight course. Six rooms
   stand in them, one each: the **Armory** (every weapon on one rack: long
   guns, sidearms, melee, and the heavy weapon wall), the **Workshop**
-  (gunsmith bench and fabricator), the **Garage** (your vehicles), **Ops**
+  (the fabricator; the gunsmith bench stands on the range), the **Garage** (your vehicles), **Ops**
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies and trophies).
   A plate over each doorway names its room; there are no other signs.
@@ -216,6 +216,19 @@ residences and Sola at the arena, besides:
   trim) and **Blackout** (matte black with lit strips). A finish is bought
   once and then goes on any room. Designs change how the base looks, never
   what it holds.
+- **The Ready Room** (Caleb's pick of three squad concepts, 2 December
+  2026): the hub's floor is where a squad gathers before heading out. Four
+  ready pads lie in a row across it in front of the door, one per
+  squadmate; stepping onto one lights it and puts a card over it with your
+  name, your first weapon, your armor, your load and READY. Built so far
+  for the base's owner; the rest of the concept is planned: squadmates in
+  your base together (the base run on the server like the plaza, their
+  pads filling as they step on, the portal from the watch taking everyone
+  on the pads), the plan table doubling as the squad's war table (the
+  destination picked on the watch and each squadmate's kit), a guest
+  locker where a visitor changes their own loadout from their own stash,
+  and the armory and workshop opening onto each other where they stand
+  side by side.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at
   its near edge. Walk up and use it and the view moves in over the screen,
@@ -240,6 +253,10 @@ residences and Sola at the arena, besides:
 - **No launch pad, gate screens or portal frames** (Caleb's call: they
   cluttered the room). You leave for a world through a squad portal opened
   from the watch (section 3, Mission tab).
+- The gunsmith bench stands on the firing range, in the lobby behind the
+  firing line (Caleb's pick, 2 December 2026): fit a gun, step up to the
+  line and fire it. In the starter bunker it stands in the test lane before
+  its counter.
 - The gunsmith bench holds one gun at a time. Walk up and use it and the view
   moves in to the bench: the mouse wheel turns through the guns you own, a
   click picks one, then the wheel moves between its attachment slots and
@@ -291,7 +308,8 @@ has. Prices are placeholders until a playtest measures scrip per life.
 
 Crafting tiers are not gated by the bench upgrades: any bench crafts Mk2 and
 Mk3 for a small scrip fee per craft (section 10). The crafting console, the
-fabricator, stands beside the bench in the workshop.
+fabricator, stands in the workshop, where the bench stood before it moved
+to the range.
 
 The bigger upgrades, which turn the base from a display room into a
 headquarters, in the order they are built:
@@ -4220,9 +4238,15 @@ to find and what it sells for, never raw power. Mk tier is how much was
 invested in it. Mastery is how well you know a gear type (sidegrades only).
 Relic is reserved for prestige items from hard feats in either world.
 
-**Weapon Mk cap.** A Mk2 or Mk3 weapon gains handling, never raw damage:
-magazine, recoil, range and reload speed, about +10% effective in total at
-Mk3 over Mk1. Rigs keep their 15% a tier, in strength only.
+**Weapon Mk cap (Caleb's call, 2 December 2026).** A Mk2 or Mk3 weapon
+gains handling, never raw damage or rate of fire: magazine, recoil, range
+and reload speed, about +10% effective in total at Mk3 over Mk1. Rigs keep
+their 15% a tier, in strength only. Built: each handling stat improves 5% a
+tier (`ItemDB.WEAPON_TIER_STEP`, `WEAPON_HANDLING`, `_weapon_tier`), the
+magazine rounding and a Mk3 holding at least one more round. The Longshot
+DMR and the Breacher Shotgun, the two guns with blueprints, come as Mk2
+and Mk3, crafted from the same blueprint like a rig. Other guns gain tiers
+when they get blueprints.
 
 **Loot split.** Blueprints and most parts come from Frostline. Ashfront keeps
 a light trickle of common parts and pays scrip, upgrade data, rare gear,
@@ -4339,6 +4363,8 @@ shared by solo and online play like the money rules.
 | Mk3 jetpack, boots or wings | That rig's (the same one) | 8 | 2 alloy ingots, 1 reactor core, 2 glacial alloy, 1 engine coil | 1,200 |
 | Longshot DMR | Its own | none | 1 alloy ingot, 2 circuit boards | 300 |
 | Breacher Shotgun | Its own | none | 1 alloy ingot, 3 scrap metal | 300 |
+| Mk2 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 3 | 2 power cells, 1 alloy ingot, 1 cryo core | 400 |
+| Mk3 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 8 | 2 alloy ingots, 1 reactor core, 2 glacial alloy, 1 engine coil | 1,200 |
 | Bulwark Mech | Its own | none | 1 reactor core, 3 alloy ingots, 2 power cells | 2,000 |
 | Kestrel Jet | Its own | none | 1 reactor core, 2 alloy ingots, 4 circuit boards | 2,000 |
 | Thermal Frame | Its own (Frostline) | none | 1 glacial alloy, 1 cryo core, 2 scrap metal | 350 |
@@ -4346,9 +4372,8 @@ shared by solo and online play like the money rules.
 
 Every number in the table and every drop chance is a placeholder until the
 playtest. Not built yet: the mastery gate (rigs have no mastery track to
-gate on yet), Mk2 and Mk3 weapons (what a weapon gains per Mk is still
-open, so the two guns are crafted at base level), Mk2 helmets, salvage and
-insurance.
+gate on yet), Mk2 and Mk3 of the guns without a blueprint, and Mk2
+helmets.
 
 **Rig tiers (Caleb's call, moved to crafting).** The rig tiers in section 5
 (Mk1 to Mk3, each with a higher ceiling and cooler running, never faster)
@@ -4425,7 +4450,12 @@ take, drop and reroll them (`core/economy/contracts.gd` holds the rules,
 `contract_panel.gd` the screen). It offers 3 dailies and 1 weekly from small
 pools, picked by the date (UTC) so everyone sees the same board; a reroll
 changes only your own dailies. Jobs live on the online account, so the board
-is the server's; solo launch-pad runs count nothing yet. A life counts kills,
+is the server's. Solo play is offline play (Caleb's call, 2 December 2026):
+the base's records board carries a contract board of its own, kept in the
+solo profile (`Profile.contracts`, `Profile.contract`) by the same rules,
+counted and paid by a solo sign-out (`Profile.record_raid`). It never moves
+to an online account, since a local file can be edited, and the phone's
+Servers app says so while offline. A life counts kills,
 warlords, strongpoints taken, vehicles ridden (each once) and artifact uses
 (`Raid._count`), plus the loot value and items by tag that came home; only a
 sign-out counts them, and an "extract" needs at least 100 scrip of loot home
@@ -4448,6 +4478,17 @@ extracts gets paid. *Built:* the bounty (50 per player kill in the streak,
 from three kills) pays its killer the same in scrip (Caleb's call), into
 the scrip they carry, so it only counts once banked at a depot or carried
 out alive. Upgrade data on top is still open.
+
+### Seasons (Caleb's call, 2 December 2026)
+
+Seasons are designed before the Early Access launch and ship with the first
+content update, about 6 to 8 weeks after it, once the friends playtest has
+set the pacing. Each season of 8 to 10 weeks is a war campaign built on a
+persistent war (fronts and a war score kept between days, a weekly result
+that changes something). A free cosmetic track is fed by contracts and army
+standing, with season leaderboards, and only session renown is reset.
+Nothing is built yet. Whether there is ever a paid track is a separate open
+decision (section 13).
 
 ### Safety nets
 
@@ -4701,12 +4742,11 @@ Caleb's calls, still open:
   the playtest, on the base's flight course.
 - Should the armies' bots fly? (Rival raiders do, section 2.)
 - Which gadgets to build first from the list in section 4.
+- Seasons (section 10): whether there is ever a paid track beside the free
+  one.
 - Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
   takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
 - Progression numbers (section 10), all TBD:
-  - What a weapon gains per Mk, and how small the gap must stay. Rigs gain
-    height and range, never speed; should weapons gain any damage at all, or
-    only handling, range and magazine?
   - How much upgrade data each step costs, and the materials or scrip on
     top. (Placeholders are in: 3 and 6 data, 400 and 900 scrip, see the
     table in section 10.)
