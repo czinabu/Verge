@@ -6,7 +6,7 @@ extends Raid
 ## server runs it, replicates it and lag compensates it exactly like a raid.
 ## Like `Raid` it has no camera, HUD or input code and runs headless.
 ##
-## Everyone arrives in the stands. Bouts run one at a time from a queue:
+## Everyone arrives outside, in the forecourt's car park, and walks in. Bouts run one at a time from a queue:
 ##   CALLING   the next bout is announced and the crowd places wagers
 ##   COUNTDOWN the two fighters are in the pit at their gates, refreshed
 ##   FIGHT     until one yields (drops to 1 health) or the clock runs out
@@ -833,10 +833,18 @@ func _keep_crowd_out() -> void:
 			continue
 		if ArenaVenue.in_bounds(a.global_position):
 			_to_stands(a)
+		elif a.global_position.y < -15.0:
+			# Flown off the forecourt's edge: back to the car park.
+			var spawns := _map_nodes("spawn_player")
+			if not spawns.is_empty():
+				a.global_position = spawns[rng.randi() % spawns.size()].global_position
+				a.velocity = Vector3.ZERO
 
 
 func _to_stands(actor: Actor) -> void:
-	var spots := _map_nodes("spawn_player")
+	var spots := _map_nodes("arena_seat")
+	if spots.is_empty():
+		spots = _map_nodes("spawn_player")
 	if spots.is_empty():
 		return
 	var spot := spots[rng.randi() % spots.size()]

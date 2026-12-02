@@ -38,6 +38,8 @@ func _init() -> void:
 	sign_out_air_time = 3.0
 	spawn_protection = 0.0
 	max_players = 16
+	# Back within ten minutes: in at the paddock's arch, not the car park.
+	return_window = 600.0
 
 
 func create_map() -> Node3D:
