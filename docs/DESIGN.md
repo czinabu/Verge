@@ -4201,6 +4201,16 @@ kill still pays and the pile is still a risk to grab.
 - **Bounties go in the pile.** Killing a wanted player drops their bounty in
   their pile instead of the killer's scrip: a bigger, redder pile with a
   taller column of light, a line on the war feed, for whoever gets there.
+- **Picking one up feels like a jackpot** (Caleb's ask, 2 December 2026;
+  `ScripCoins`, view only). A fresh pile bursts out of the body as a
+  shower of glowing six-sided chits that arc out, bounce and float back up
+  into a slow ring over the spot. Walking up draws the ring towards you
+  and spins it faster; the grab pours the chits into you in a tightening
+  swirl, each few landing with a glassy chime a step up a scale, the last
+  with a flash and a chord, and piles taken one after another keep the
+  scale climbing. The watch throws `+N` over your carried total and counts
+  it up with a ticking click while its face glows gold (`Hud.ScripHolo`).
+  Grabbing is unchanged (`pile_reach`): only the show is new.
 - **Visors mark piles near you** (`WorldDef.pile_seen_range`, 80 m): a coin
   on the heading tape and the contact scope, a bounty's marked apart, so a
   fresh kill draws third parties.

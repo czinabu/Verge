@@ -2359,6 +2359,8 @@ void fragment() {
 	var raise_amount := 0.0
 	## The colour the watch face glows now (see `face_tint`).
 	var face_color := Color.WHITE
+	## How gold the face glows while scrip counts up (`ScripHolo.glow`).
+	var scrip_glow := 0.0
 
 	## Toy vehicles over the card: how far above its top edge they stand,
 	## how far apart, and how big next to a thrown toy.
@@ -2589,6 +2591,8 @@ void fragment() {
 		_worn = attach
 
 	var _emote_holo: EmoteHolo
+	## The carried scrip counting up off the watch (`ScripHolo`).
+	var scrip_holo: ScripHolo
 	var _flight_holo: FlightHolo
 
 	## The hologram of yourself the watch throws while you fly in first
@@ -2624,6 +2628,17 @@ void fragment() {
 		_emote_holo.visible = true
 		_emote_holo.show_wheel(p, controller, watch_position(p))
 
+	## The scrip counter thrown off the watch while what you carry counts up
+	## (`ScripHolo`), and the face glowing gold with it.
+	func _mount_scrip_holo(p: Actor, shown: bool, delta: float) -> void:
+		if scrip_holo == null or not is_instance_valid(scrip_holo):
+			scrip_holo = ScripHolo.new()
+			scrip_holo.name = "ScripHolo"
+			add_child(scrip_holo)
+		scrip_holo.update(p, watch_position(p), delta)
+		scrip_holo.visible = shown and scrip_holo.shown > 0.0
+		scrip_glow = scrip_holo.glow()
+
 	## Where the watch is in the world, third person: on the wrist bone, or
 	## where a left wrist would be when there is no skin.
 	func watch_position(p: Actor) -> Vector3:
@@ -2635,6 +2650,7 @@ void fragment() {
 	## closes the card towards `raised`. Hidden with the HUD.
 	func mount(p: Actor, controller: PlayerController, shown: bool, delta := 0.0) -> void:
 		_mount_emote_holo(p, controller, shown)
+		_mount_scrip_holo(p, shown, delta)
 		_mount_flight_holo(p, controller, shown, delta)
 		# The card rises off the watch on your own wrist in both views: first
 		# and third person differ only in where the camera is (Caleb's rule).
@@ -2897,6 +2913,8 @@ void fragment() {
 			face_color = face_color.lerp(Card.WARM, 0.45 + 0.25 * sin(_rest_time * 5.0))
 		else:
 			_rest_time = 0.0
+		if scrip_glow > 0.0:
+			face_color = face_color.lerp(ScripHolo.INK, scrip_glow)
 		for watch: Node in [_worn.get_child(0) if _worn != null and is_instance_valid(_worn) and _worn.get_child_count() > 0 else null]:
 			var face := watch.get_node_or_null("Face") as MeshInstance3D if watch != null else null
 			if face:
@@ -3638,6 +3656,162 @@ static func emote_wheel_holo(p: Actor, controller: PlayerController) -> bool:
 ## stands in the world, from the body's own eyes and aim, so it is the same
 ## in both views; a camera further off sees it grown to read the same.
 ## View only.
+## The scrip you carry counting up, thrown off the watch whenever it grows
+## (Caleb's ask: a pickup should feel great): `+N` over the running total,
+## ticking up with a small click while the chits of a pile stream in
+## (`ScripCoins`), then holding a moment and fading. It stands where the
+## emote wheel does, ahead of you, low and to the left along your heading,
+## with a beam down to the watch, so it is the watch's light in the world,
+## the same in either view. The watch face glows gold while it counts.
+## View only: it reads `Actor.scrip` and changes nothing.
+class ScripHolo:
+	extends Node3D
+
+	const INK := Color(1.0, 0.78, 0.3)
+	## Where it stands from the eyes: ahead, down and to the left (metres).
+	var ahead := 0.6
+	var down := 0.22
+	var left := 0.36
+	## Seen from further than this, it grows to read as big.
+	var read_at := 0.6
+	## Seconds after the scrip grows before the count starts (the chits are
+	## still in the air), and the longest the count takes.
+	var lag := 0.25
+	var tick_time := 0.9
+	## How long the total holds once counted, and fades.
+	var hold_time := 1.6
+	var fade_time := 0.4
+	## Seconds between the counter's clicks.
+	var click_every := 0.05
+
+	## The total shown now (counting up to `target`).
+	var count := 0.0
+	var target := 0
+	## What this run of pickups added, shown as `+N`.
+	var gain := 0
+	## How far in it is, 0 to 1.
+	var shown := 0.0
+	var _wait := 0.0
+	var _hold := 0.0
+	var _click := 0.0
+	var _speed := 0.0
+	var _pop := 0.0
+	var _known := false
+	var _gain_label: Label3D
+	var _total_label: Label3D
+	var _lines: MeshInstance3D
+	var _mesh: ImmediateMesh
+
+	func _ready() -> void:
+		top_level = true
+		_gain_label = _label(64)
+		_total_label = _label(40)
+		_mesh = ImmediateMesh.new()
+		_lines = MeshInstance3D.new()
+		_lines.mesh = _mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.no_depth_test = true
+		mat.vertex_color_use_as_albedo = true
+		mat.render_priority = 1
+		_lines.material_override = mat
+		_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lines.top_level = true
+		add_child(_lines)
+
+	func _label(size: int) -> Label3D:
+		var label := Label3D.new()
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.shaded = false
+		label.double_sided = true
+		label.font_size = size
+		label.outline_size = 8
+		label.outline_modulate = Color(0.08, 0.04, 0.0, 0.7)
+		label.pixel_size = 0.0006
+		label.render_priority = 2
+		label.outline_render_priority = 1
+		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(label)
+		return label
+
+	## How gold the watch face is now, 0 to 1.
+	func glow() -> float:
+		return shown * (0.55 + 0.45 * _pop)
+
+	## Follows `p`'s carried scrip: counts a rise up, takes a fall (banked,
+	## lost) at once and quietly.
+	func track(scrip: int, delta: float) -> void:
+		if not _known:
+			_known = true
+			count = scrip
+			target = scrip
+		if scrip > target:
+			if _hold <= 0.0 and shown <= 0.0:
+				gain = 0
+				_wait = lag
+			gain += scrip - target
+			target = scrip
+			_speed = maxf((target - count) / tick_time, 12.0)
+			_hold = hold_time
+		elif scrip < target:
+			target = scrip
+			count = scrip
+			if shown <= 0.0:
+				gain = 0
+		_pop = maxf(0.0, _pop - delta * 4.0)
+		if _wait > 0.0:
+			_wait -= delta
+		elif count < target:
+			var before := int(count)
+			count = minf(count + _speed * delta, target)
+			_click -= delta
+			if int(count) != before and _click <= 0.0:
+				_click = click_every
+				_pop = 1.0
+				Sfx.play("scrip_tick", null, -14.0, 90.0, Sfx.UNIT_SIZE, 1.0 + 0.4 * (count - (target - gain)) / maxf(gain, 1.0))
+		elif _hold > 0.0:
+			_hold -= delta
+		var on := gain > 0 and (_hold > 0.0 or count < target)
+		shown = move_toward(shown, 1.0 if on else 0.0, delta / maxf(fade_time, 0.001))
+
+	## Counts and places it for `p`, its beam running down to the watch at
+	## `wrist`.
+	func update(p: Actor, wrist: Vector3, delta: float) -> void:
+		track(p.scrip if not p.is_dead else 0, delta)
+		if shown <= 0.0:
+			_mesh.clear_surfaces()
+			return
+		var aim := p.get_aim_dir()
+		var heading := Vector3(aim.x, 0.0, aim.z)
+		heading = heading.normalized() if heading.length() > 0.01 else -p.global_basis.z
+		var side := heading.cross(Vector3.UP).normalized()
+		var middle := p.get_eye_position() + heading * ahead + Vector3.DOWN * down - side * left
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		var grow := 1.0
+		var up := Vector3.UP
+		if cam != null:
+			grow = clampf(cam.global_position.distance_to(middle) / read_at, 1.0, 5.0)
+			up = cam.global_basis.orthonormalized().y
+		var ink := Color(INK.r, INK.g, INK.b, shown)
+		_gain_label.text = "+%d" % gain
+		_gain_label.modulate = ink
+		_gain_label.pixel_size = 0.0006 * grow * (1.0 + 0.18 * _pop)
+		_gain_label.global_position = middle + up * 0.04 * grow
+		_total_label.text = "%d SCRIP" % int(count)
+		_total_label.modulate = Color(1.0, 0.93, 0.75, shown * 0.9)
+		_total_label.pixel_size = 0.0006 * grow
+		_total_label.global_position = middle - up * 0.008 * grow
+		_mesh.clear_surfaces()
+		_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+		_mesh.surface_set_color(Color(INK.r, INK.g, INK.b, 0.45 * shown))
+		_mesh.surface_add_vertex(wrist)
+		_mesh.surface_set_color(Color(INK.r, INK.g, INK.b, 0.05 * shown))
+		_mesh.surface_add_vertex(middle - up * 0.03 * grow)
+		_mesh.surface_end()
+
+
 class EmoteHolo:
 	extends Node3D
 
