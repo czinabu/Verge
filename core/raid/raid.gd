@@ -5496,7 +5496,9 @@ func _publish_standing() -> void:
 		actor.exposed = renown.is_exposed(state.owner)
 		actor.marked = state.owner == top
 		if actor.marked and top != _marked_owner:
-			war_feed.emit("%s is now the Marked" % actor.display_name)
+			# Solo the player is called "You" ("You is now the Marked").
+			war_feed.emit("You are now the Marked" if actor.display_name == "You"
+					else "%s is now the Marked" % actor.display_name)
 	_marked_owner = top
 
 
