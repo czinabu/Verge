@@ -229,8 +229,10 @@ date in the same PR.
   `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
 - Melee is timing, not sides (Caleb's call, DESIGN.md "Melee duels"): the
   blade picks its own sides (`MeleeWeapon.next_stance`: a light combo runs
-  right, left, over the top; a heavy comes over the top, or from the side
-  straight off a light), and a guard turns to meet whatever comes from the
+  right, left, over the top; thrown while strafing past `strafe_side`, a
+  light comes from the side you move toward instead, Caleb's call,
+  `tests/melee_strafe_side_tests.gd`; a heavy comes over the top, or from
+  the side straight off a light), and a guard turns to meet whatever comes from the
   front (`_guard_toward`, `guard_dir` set by the hit), so nothing matches a
   side and `ActorCommand.stance` is unused. A swing still goes toward its
   stance (`attack_dir` is `swing_from(stance)`), and windup and guard poses

@@ -127,6 +127,9 @@ var heavy_step := 1.0
 var lunge_stop := 0.6
 ## Foes within this cone of the aim are lunged at.
 var lunge_cone_deg := 60.0
+## How far sideways the move must lean (of 1) for a light to come from
+## that side instead of the combo's next (`next_stance`).
+var strafe_side := 0.5
 ## A light attack steps in up to this far when the foe is just out of reach.
 var light_step := 0.3
 ## A light at a foe further than this share of `reach` steps you in to it
@@ -545,10 +548,10 @@ func tick(delta: float) -> void:
 
 func handle_input(cmd: ActorCommand, delta: float) -> void:
 	# Sides are the blade's own (Caleb's call: melee is timing, not
-	# matching a side): lights run through the combo's sides, and the guard
-	# turns to meet whatever comes.
+	# matching a side): lights run through the combo's sides, or come from
+	# the side you strafe toward, and the guard turns to meet whatever comes.
 	if not is_busy():
-		stance = next_stance() as Dir
+		stance = next_stance(cmd.move.x) as Dir
 	_sprinting = cmd.sprint
 	_backing = cmd.move.y < -0.5
 	if cmd.secondary and not _aim_was:
@@ -913,9 +916,16 @@ func facing_blade() -> bool:
 	return blade
 
 
-## The side the next swing goes toward: a combo runs left, right, then
-## overhead (each swing starting on the other side, `swing_from`).
-func next_stance() -> int:
+## The side the next swing goes toward: standing (or moving straight), a
+## combo runs left, right, then overhead (each swing starting on the other
+## side, `swing_from`); strafing past `strafe_side` (the command's
+## sideways move, -1 left to 1 right) the swing comes from the side you
+## move toward (Caleb's call), so it goes toward the other.
+func next_stance(strafe := 0.0) -> int:
+	if strafe <= -strafe_side:
+		return mirror(Dir.LEFT)
+	if strafe >= strafe_side:
+		return mirror(Dir.RIGHT)
 	return [Dir.LEFT, Dir.RIGHT, Dir.OVERHEAD][combo_step % 3]
 
 
