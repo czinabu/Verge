@@ -3197,6 +3197,9 @@ func _power_cyl(parent: Node3D, radius: float, length: float, at: Vector3, mat: 
 
 ## The model for a held weapon, or null to keep the greybox one.
 func weapon_model(weapon: Weapon) -> Node3D:
+	# The bare hands are the body's own: nothing is held (`Actor.fists`).
+	if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, "unarmed"):
+		return null
 	if weapon is MeleeWeapon:
 		return _melee_model(weapon)
 	if not weapon is Gun:

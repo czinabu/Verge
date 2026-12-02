@@ -54,6 +54,16 @@ tiers, and one cap on what they may take together in a frame.
   (`frame_bench.tscn -- --no-view-budget`). `ViewBudget.stats()` keeps, per
   job name, the runs, the times the cap held it back and the time spent;
   the frame bench prints them a frame ("view budget a frame: ...").
+- **Catch-up ticks.** When a frame runs long, Godot runs several game
+  ticks in the next one to keep up, and a tick that costs most of its
+  16.7 ms snowballs: a 120-bot Ashfront on a fast PC sat at about 7 ticks
+  a frame and 10 fps. With no server involved (solo and the base) `Main`
+  caps it at `Main.solo_catch_up` (2) ticks a frame
+  (`Engine.max_physics_steps_per_frame`), so a heavy fight runs a little
+  slower than real time at a playable frame rate. Online, the client and
+  the server keep Godot's default (8): the server plays one input a tick,
+  so a client that fell behind would have its inputs guessed. What a tick
+  costs is the fix there (`tests/catch_up_tests.gd`).
 
 ## Who uses it
 

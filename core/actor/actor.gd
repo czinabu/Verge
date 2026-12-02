@@ -218,6 +218,13 @@ var helmet_stow_time := 1.1
 const HELMET_LIFTED := 0.3
 var weapons: Array[Weapon] = []
 var active_weapon_index := 0
+## The bare hands (DESIGN.md "Unarmed"): a melee weapon every actor has but
+## never carries, so it is not in `weapons` (never in a slot, a bag, the
+## carousel or the load). Drawn as `active_weapon_index` `FISTS`, by choice
+## (the watch's Fists entry, Z Z) or by a pull of the trigger with nothing
+## left to draw. Built from the "fists" item's stats.
+var fists: MeleeWeapon
+const FISTS := ActorCommand.FISTS
 ## Item ids of equipped gear (weapons, rig, armor). Dropped on death.
 var gear_items: Array[String] = []
 var frame_name := "No armor"
@@ -565,6 +572,20 @@ func _ready() -> void:
 	health.died.connect(_on_health_died)
 	health.damaged.connect(_on_health_damaged)
 	inventory.changed.connect(mark_carry)
+	_make_fists()
+
+
+func _make_fists() -> void:
+	if fists != null:
+		return
+	fists = MeleeWeapon.new()
+	Loadout._setup_weapon(fists, "fists", ItemDB.item_stats("fists"))
+	fists.actor = self
+	_watch_attacks(fists)
+	add_child(fists)
+	fists.visual = fists.build_visual()
+	hand.add_child(fists.visual)
+	fists.visual.visible = active_weapon_index == FISTS
 
 
 func _build_body() -> void:
@@ -1937,6 +1958,8 @@ func _simulate_weapons(delta: float) -> void:
 	_reload_ask = reload_buffer if cmd.reload_pressed else maxf(0.0, _reload_ask - delta)
 	for w in weapons:
 		w.tick(delta)
+	if fists != null:
+		fists.tick(delta)
 	if flight.glide_sidearm_only and flight.is_gliding:
 		_wing_stow = flight.glide_stow_time
 	else:
@@ -1945,24 +1968,30 @@ func _simulate_weapons(delta: float) -> void:
 	var drew_on_pull := false
 	var switch_to := cmd.switch_weapon
 	if switch_to == ActorCommand.HOLSTER:
-		switch_to = -1 if active_weapon_index >= 0 else -2
+		switch_to = -1 if active_weapon_index != -1 else -2
 	# Weapons come out only where they are free (Caleb's call): while locked
 	# (a safe zone, a gate outpost, the base off the range) a weapon in hand
 	# is put away and nothing can be drawn.
 	if weapons_locked or crate != null:
-		if active_weapon_index >= 0 and _storing == null:
+		if active_weapon_index != -1 and _storing == null:
 			_draw_weapon(-1)
 		switch_to = -2
-	elif cmd.primary and cmd.switch_weapon == -1 and active_weapon_index < 0 and _storing == null \
-			and last_drawn >= 0 and last_drawn < weapons.size() and toy_in_hand == "":
-		# Empty hands and a pull of the trigger: the weapon last held comes
-		# out. That pull only draws it.
-		_draw_weapon(last_drawn)
-		drew_on_pull = true
+	elif cmd.primary and cmd.switch_weapon == -1 and active_weapon_index == -1 and _storing == null \
+			and toy_in_hand == "":
+		if last_drawn >= 0 and last_drawn < weapons.size() and not slot_order().is_empty():
+			# Empty hands and a pull of the trigger: the weapon last held
+			# comes out. That pull only draws it.
+			_draw_weapon(last_drawn)
+			drew_on_pull = true
+		elif slot_order().is_empty() and fists != null:
+			# Nothing left to draw (lost, stored or spent): the fists come
+			# up and that pull punches, so a life never ends with nothing to
+			# fight with (DESIGN.md "Unarmed").
+			_draw_weapon(FISTS)
 	if guns_locked and switch_to >= 0 and switch_to < weapons.size() and weapons[switch_to] is Gun:
 		switch_to = -2
-	if cmd.switch_weapon != -1 and switch_to >= -1 and switch_to < weapons.size() \
-			and switch_to != active_weapon_index and _storing == null:
+	if cmd.switch_weapon != -1 and (switch_to >= -1 or (switch_to == FISTS and fists != null)) \
+			and switch_to < weapons.size() and switch_to != active_weapon_index and _storing == null:
 		_draw_weapon(switch_to)
 	if guns_locked and get_active_weapon() is Gun and _storing == null:
 		_draw_weapon(blade_index())
@@ -2091,7 +2120,9 @@ func _draw_weapon(index: int) -> void:
 	var old := get_active_weapon()
 	if old:
 		old.on_holster()
-		last_drawn = active_weapon_index
+		# The holster key draws a weapon again, never the bare hands.
+		if active_weapon_index >= 0:
+			last_drawn = active_weapon_index
 	active_weapon_index = index
 	# What was still materializing stays behind with its hand: the weapon
 	# drawn instead is ready at once, unless it materializes itself below.
@@ -2174,7 +2205,14 @@ static func _slot_rank(w: Weapon) -> int:
 func get_active_weapon() -> Weapon:
 	if active_weapon_index >= 0 and active_weapon_index < weapons.size():
 		return weapons[active_weapon_index]
+	if active_weapon_index == FISTS:
+		return fists
 	return null
+
+
+## True while the bare hands are up (`fists`).
+func fists_up() -> bool:
+	return active_weapon_index == FISTS and fists != null
 
 
 func equip_weapon(weapon: Weapon) -> void:
@@ -2263,6 +2301,8 @@ func _refresh_weapon_visuals() -> void:
 	for i in weapons.size():
 		if weapons[i].visual:
 			weapons[i].visual.visible = i == active_weapon_index
+	if fists != null and fists.visual != null:
+		fists.visual.visible = active_weapon_index == FISTS
 
 
 func add_impulse(impulse: Vector3) -> void:

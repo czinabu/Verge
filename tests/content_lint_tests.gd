@@ -22,6 +22,7 @@ const TARGETS := [
 	["mounted", "gun"],
 	["firearm", "gun"],
 	["melee", "melee"],
+	["unarmed", "melee"],  # the bare hands, `Actor.fists`
 	["flight_rig", "flight_rig"],
 	["ability", "ability"],
 	["artifact", "artifact"],

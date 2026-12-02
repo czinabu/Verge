@@ -283,6 +283,8 @@ static func refit(actor: Actor, kit: Array) -> void:
 	actor.weapons = ordered
 	if held != null and held in ordered:
 		actor.active_weapon_index = ordered.find(held)
+	elif held != null and held == actor.fists:
+		pass  # The bare hands stay up: they are never part of a kit.
 	elif held != null or actor.active_weapon_index >= 0:
 		# What was in hand came off: the first weapon worn takes its place.
 		actor.active_weapon_index = 0 if not ordered.is_empty() else -1

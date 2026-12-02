@@ -612,7 +612,11 @@ date in the same PR.
   raider kit, a warlord made one) is posed off in a world of its own, and
   each pose merged into one mesh coloured per vertex and simplified to
   `FarBodies.triangles` on a worker thread. A few bake at once
-  (`PoseBaker.AT_ONCE`); until its look is baked a bot stays a real body.
+  (`PoseBaker.AT_ONCE`), but merging a pose costs a few milliseconds on
+  the main thread, so they take turns, one merge a frame
+  (`PoseBaker._merged_frame`), and a body's triangle list, the same in
+  every pose, is built once (`_index_cache`); until its look is baked a
+  bot stays a real body.
   Build and height are not part of the look: a copy is scaled to the
   body's height. Clothes and skin are not either: the vertices mark the
   undersuit (top and legs) and bare skin, and each instance carries the

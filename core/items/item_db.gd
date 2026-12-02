@@ -236,6 +236,19 @@ func _ready() -> void:
 			"ability_lift": 11.0, "ability_cooldown": 12.0, "ability_stamina": 20.0},
 			"A light spear of marsh reed and chitin. Long reach and quick to move with, but it hits softer.")
 	# New weapons made by `tools/new_item` go in above this line.
+	# The bare hands (DESIGN.md "Unarmed"): every actor has them
+	# (`Actor.fists`), nobody carries them. Tagged "unarmed", not "weapon"
+	# or "melee", so no slot, stash, bag, shop, loot table or mastery track
+	# ever lists them. Quick, short and weak, blunt (plates soak a punch),
+	# with a guard that parries in time but stops no round.
+	register("fists", "Fists", Rarity.COMMON, 0, ["unarmed", "one_handed"],
+			{"light_damage": 11.0, "combo_finisher_mult": 1.6, "heavy_damage": 30.0, "reach": 1.9, "arc_deg": 60.0,
+			"light_windup": 0.08, "light_tell": 0.15, "light_recover": 0.2, "heavy_windup": 0.32,
+			"heavy_recover": 0.4, "heavy_lunge": 7.0, "light_stamina": 6.0, "heavy_stamina": 18.0,
+			"armor_pierce": 0.0, "stops_bullets": false, "block_stamina_per_damage": 1.2, "guard_stop": 0.75,
+			"slam_damage": 25.0, "slam_radius": 2.5, "air_lunge_range": 4.0, "dash_range": 6.0,
+			"swing_style": "box", "swing_scale": 0.6},
+			"Bare hands. Quick to throw and to guard, weak against anyone armed or armored.")
 
 	# Backpacks (Caleb's call: four sizes, bought from the Outfitter). None
 	# worn is the 12-slot field pack everyone has; each bigger one carries
