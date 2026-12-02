@@ -192,7 +192,7 @@ func _process(delta: float) -> void:
 	camera.position = Vector3(sin(_time * TAU / 17.0) * drift.x, cos(_time * TAU / 13.0) * drift.y, 0.0) * (1.0 - jump_amount)
 	camera.fov = lerpf(fov, jump_fov, ease(jump_amount, 2.4))
 	if _env:
-		_env.glow_intensity = lerpf(0.7 + 0.15 * sin(_time * TAU / pulse_period), 2.6, jump_amount)
+		_env.glow_intensity = lerpf(0.7 + 0.15 * sin(_time * TAU / pulse_period), 1.3, jump_amount)
 
 
 ## Moves the lane `distance` metres past the camera. Gates and streaks that
@@ -301,13 +301,13 @@ func _build_end(type: PlanetType, trip: bool) -> void:
 	add_child(_end)
 	if type != null:
 		var window := Look.gate_window(type, gate_size * 0.86, end_light, 3.0)
-		window.set_instance_shader_parameter("lit", 1.0)
+		window.set_instance_shader_parameter("lit", 0.4)
 		_end.add_child(window)
 	if enclosed:
 		# A lit rim round the way out, in the world's light.
 		var rim := Node3D.new()
 		rim.name = "Rim"
-		_frame(rim, gate_size.x * 0.92, gate_size.y * 0.92, gate_chamfer * 0.9, 0.22, _glow(end_light, 2.2))
+		_frame(rim, gate_size.x * 0.92, gate_size.y * 0.92, gate_chamfer * 0.9, 0.22, _glow(end_light, 1.4))
 		rim.position.z = 0.2
 		_end.add_child(rim)
 	var glow := MeshInstance3D.new()
@@ -318,7 +318,7 @@ func _build_end(type: PlanetType, trip: bool) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = LIGHT_SHADER
 	mat.set_shader_parameter("light", end_light)
-	mat.set_shader_parameter("energy", 2.4)
+	mat.set_shader_parameter("energy", 1.6)
 	glow.material_override = mat
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glow.position.z = -0.5
@@ -491,7 +491,7 @@ func _build_environment() -> void:
 	_env.glow_enabled = true
 	_env.glow_intensity = 0.9
 	_env.glow_bloom = 0.05
-	_env.glow_hdr_threshold = 0.9
+	_env.glow_hdr_threshold = 1.1
 	_env.fog_enabled = true
 	# The far end glows faintly, so the lane leads somewhere.
 	_env.fog_light_color = Color(0.015, 0.06, 0.1)
