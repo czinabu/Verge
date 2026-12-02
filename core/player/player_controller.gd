@@ -439,6 +439,10 @@ var _fire_held_back := false
 var _aim_held_back := false
 var _cam_dist := 0.0
 var _pending_switch := -1
+## A second press of the holster key within this long of the first raises
+## the fists (Z Z, DESIGN.md "Unarmed"), whatever the first did.
+var fists_double_tap := 0.3
+var _holster_tap_at := -1.0
 ## The zoom level asked of a helmet with binoculars. The visor key steps it.
 var _visor_level := 0
 var _rng := RandomNumberGenerator.new()
@@ -845,6 +849,9 @@ func watch_weapons() -> Array[Dictionary]:
 		for id in base.watch_weapons():
 			if not entries.any(func(e: Dictionary) -> bool: return e.id == id):
 				entries.append({"id": id, "index": -1})
+	elif actor.fists != null:
+		# Out in a world the bare hands are always there to raise.
+		entries.append({"id": "fists", "index": ActorCommand.FISTS})
 	return entries
 
 
@@ -988,7 +995,10 @@ func take_picked_weapon() -> void:
 	if entries.is_empty():
 		return
 	var entry := entries[clampi(weapon_pick, 0, entries.size() - 1)]
-	if int(entry.index) >= 0 and int(entry.index) == actor.active_weapon_index \
+	if int(entry.index) == ActorCommand.FISTS:
+		# Raise the bare hands, or lower them if they are up.
+		_pending_switch = ActorCommand.HOLSTER if actor.fists_up() else ActorCommand.FISTS
+	elif int(entry.index) >= 0 and int(entry.index) == actor.active_weapon_index \
 			and actor.get_active_weapon() != null and Loadout.summonable(entry.id):
 		# The one in hand: put it back into the pack (the summon in reverse).
 		store_requested.emit(entry.id)
@@ -1396,10 +1406,17 @@ func _physics_process(delta: float) -> void:
 	elif Input.is_action_just_pressed("holster"):
 		# Put the weapon away, or draw the one last put away. Sent as an
 		# index, not a toggle, so a repeated or late packet lands the same.
-		if actor.get_active_weapon():
-			cmd.switch_weapon = ActorCommand.HOLSTER
-		elif not actor.weapons.is_empty():
-			cmd.switch_weapon = clampi(actor.last_drawn, 0, actor.weapons.size() - 1)
+		# A quick second press raises the fists instead.
+		var now := Time.get_ticks_msec() / 1000.0
+		if _holster_tap_at >= 0.0 and now - _holster_tap_at <= fists_double_tap:
+			cmd.switch_weapon = ActorCommand.FISTS
+			_holster_tap_at = -1.0
+		else:
+			_holster_tap_at = now
+			if actor.get_active_weapon():
+				cmd.switch_weapon = ActorCommand.HOLSTER
+			elif not actor.weapons.is_empty():
+				cmd.switch_weapon = clampi(actor.last_drawn, 0, actor.weapons.size() - 1)
 	elif _pending_switch != -1:
 		cmd.switch_weapon = _pending_switch
 	_pending_switch = -1
