@@ -230,5 +230,11 @@ date in the same PR.
   but the plaza, relayed as `_base_portal`; `HomeBase.open_shared_portal`),
   so the squad walks through together, each on their own kit
   (`Main.go_through_portal`). Tests: `tests/base_guest_tests.gd` (offline) and
-  `tests/online_base_visit_tests.gd` (a server). Not yet: a room across
-  programs in cluster mode (both must be signed in to one program).
+  `tests/online_base_visit_tests.gd` (a server). A room lives in one
+  program. With one program per world, a squadmate dropping in on a base
+  that is on another program is told which (`_base_visit_elsewhere`, from
+  `SocialService.visit`'s "world" and "at_home"); their game goes to that
+  program's lobby the way the phone's Join goes to a world, without
+  deploying, and asks again there (`Main._on_base_visit_elsewhere`,
+  `_pending_visit`). Tested in `tests/world_cluster_tests.gd` (`_drop_in`).
+  An invite still reaches only a visitor on the owner's program.

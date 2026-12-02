@@ -376,6 +376,7 @@ static func _for_real(t: Node) -> void:
 		await t._wait_until(func() -> bool: return not notices.is_empty(), 600)
 		t.check(notices == ["Ben: come back in one piece"], "and a message from the plaza reaches them there (%s)" % str(notices))
 
+	await _drop_in(t, first)
 	await _game_travels(t, first)
 
 	# One world's program stops: the rest carry on, and it is started again.
@@ -392,6 +393,45 @@ static func _for_real(t: Node) -> void:
 	await t._leave(ben)
 	await t._leave(ahead)
 	await _stop(t, cluster, dir)
+
+
+## Dropping in on a squadmate's base on another program: the server says
+## which world's program the base is on, and asked there, it lets you in.
+static func _drop_in(t: Node, first: String) -> void:
+	var cal: NetSession = await t._sign_in("Cal", CLUSTER_PORT + 1)
+	var dee: NetSession = await t._sign_in("Dee", CLUSTER_PORT)
+	t.check(cal != null and dee != null, "two squadmates sign in on different programs")
+	if cal == null or dee == null:
+		await t._leave(cal)
+		await t._leave(dee)
+		return
+	cal.open_base_room(false)
+	await t._wait_until(func() -> bool: return cal.base_room.size() == 1, 600)
+	cal.send_invite("dee", "squad")
+	await t._wait_until(func() -> bool: return not dee.social_state.get("invites", []).is_empty(), 600)
+	var invites: Array = dee.social_state.get("invites", [])
+	if not invites.is_empty():
+		dee.answer_invite(int(invites[0].id), true)
+	await t._wait_until(func() -> bool:
+		return dee.social_state.get("contacts", []).any(func(c: Dictionary) -> bool: return c.id == "cal" and c.get("squad", false)), 600)
+	var sent: Array = []
+	dee.base_visit_elsewhere.connect(func(owner: String, world_id: String) -> void: sent.append([owner, world_id]))
+	dee.visit_base("cal")
+	await t._wait_until(func() -> bool: return not sent.is_empty(), 600)
+	t.check(sent == [["cal", first]], "a squadmate's base on another program: the game is told which (%s)" % str(sent))
+	var there: NetSession = await t._sign_in("Dee", CLUSTER_PORT + 1)
+	var visits: Array = []
+	if there != null:
+		there.base_visit_requested.connect(func(owner: String, _s: Array, _l: Dictionary, _u: Array, _p: Dictionary) -> void:
+			visits.append(owner))
+		there.visit_base("cal")
+		await t._wait_until(func() -> bool: return not visits.is_empty(), 600)
+		there.open_base_room(true)
+		await t._wait_until(func() -> bool: return cal.base_room.size() == 2, 600)
+	t.check(visits == ["Cal"] and cal.base_room.size() == 2, "and asked again there, they walk into it together")
+	await t._leave(there)
+	await t._leave(dee)
+	await t._leave(cal)
 
 
 ## The game itself: into the plaza, connected ahead to the world behind the
