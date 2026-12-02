@@ -302,6 +302,13 @@ var pose: ActionPose
 ## `clear_swivel_rate`), so nothing pops. `keep_clear` off leaves the arms
 ## alone, to compare.
 var keep_clear := true
+## Armor whose upper front stands off the chest further than
+## `ads_front_from` (skeleton units; the trooper frame and light plates stay
+## under it) would show at the bottom of the sights' view: the eyes come
+## forward over it on the stock, `ads_front_ahead` times the excess
+## (`_front_off`).
+var ads_front_from := 0.088
+var ads_front_ahead := 6.0
 ## How far a hand reaches before it is eased in (or 0.12 short of the most,
 ## if that is less), and the most it reaches, as shares of the arm's length
 ## (`_soft_reach`): the weapon hand at a
@@ -357,6 +364,9 @@ var _clear_dt := 0.0
 var _clear_reach := 0.0
 ## How far (m) the armor worn stands off the chest (`learn_trunk`).
 var _bulk := 0.0
+## How far the armor stands off the upper chest at the front, at most
+## (skeleton units; see `ads_front_from`).
+var _front_off := 0.0
 ## Per arm: the elbow's swing round its shoulder-to-wrist line
 ## (`_swivel_clear`), radians.
 var _swivel: Array[float] = [0.0, 0.0]
@@ -700,6 +710,9 @@ func step(delta: float) -> void:
 	var weld := _ads if _ads > 0.0 and shared.cheeks(gun) else 0.0
 	cheek = shared.cheek_long * weld
 	cheek_eye = shared.cheek_eye * weld
+	# Bulky armor stands proud of the upper chest: the eyes come forward over
+	# it on the stock, so its plates stay under the sights' view.
+	cheek_eye += Vector3(0.0, 0.0, -ads_forward()) * _ads
 
 	reach_ik.influence = _weight
 	var aim := Basis(Vector3.RIGHT, actor.cmd.pitch)
@@ -1827,6 +1840,13 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 			added += _trunk[i] - bare[i]
 			covered += 1
 	_bulk = added / covered / _unit() if covered > 0 else 0.0
+	# The upper chest's front half (the skeleton faces +Z): what stands
+	# proudest there shows under the sights.
+	_front_off = 0.0
+	for i in _trunk.size():
+		var slice := clear_low + (i / clear_bins + 0.5) * clear_band
+		if slice > -0.12 and i % clear_bins >= clear_bins / 2 and bare[i] > 0.0:
+			_front_off = maxf(_front_off, _trunk[i] - bare[i])
 	# Round the shoulders the arms at rest are clear: what the outline took
 	# in from a shoulder's own bulk (an armpit, a collar's edge) is no
 	# body for the arm beside it to keep out of.
@@ -1861,6 +1881,12 @@ func _is_arm_bone(bone: String) -> bool:
 		if bone.begins_with(arm):
 			return true
 	return false
+
+
+## How far forward (metres) the eyes come over the armor in the sights,
+## fully aimed.
+func ads_forward() -> float:
+	return maxf(0.0, _front_off - ads_front_from) * ads_front_ahead * _unit()
 
 
 ## Takes a point (the chest's rest frame) into the outline.

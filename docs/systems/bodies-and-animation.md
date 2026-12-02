@@ -211,7 +211,15 @@ date in the same PR.
   camera stay on them) and the head tips with them at the neck
   (`cheek_long`, `WeaponArm.cheek`), so the butt meets the shoulder
   instead of the neck; far enough over (`cheek_eye.x`) that the butt
-  sits in the shoulder pocket outside the collar. A launcher
+  sits in the shoulder pocket outside the collar. Armor whose upper front
+  stands proud of the chest further than light kit (the Bulwark's chest
+  plate) would show at the bottom of the sights' view, so in the sights the
+  eyes come forward over it on the stock (`WeaponArm.ads_forward`, from
+  `_front_off` measured with the trunk's outline, `ads_front_from`,
+  `ads_front_ahead`); the trooper frame and plates keep the eyes where they
+  are. It is the eye point, so both views share it, and the first-person
+  camera still hides only the head (`tests/ads_armor_tests.gd`, filmed by
+  `--ads_armor-only gun=<id> frame=<id>`). A launcher
   (`shoulder_fired_tags`, the Helion) takes no cheek weld: its tube rests
   on top of the gun shoulder beside the head, its sight
   `ActionPose.shoulder_fired` from the eyes (`sight_aside`, used by
