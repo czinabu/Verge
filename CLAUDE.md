@@ -163,6 +163,7 @@ A new system gets a new file and a line here.
 - `docs/systems/launch-scope.md`: The first release's scope: the one switch (`LaunchScope`), the launch worlds, and the features and items it holds back.
 - `docs/systems/audio.md`: Footsteps, engines, each world's ambience, the music and its volume, and keeping sound light on a laptop.
 - `docs/systems/rift.md`: The Basalt Rift: its map of basalt over lava, the lava that burns and what floats on it, updrafts, the Sky Leviathan and its rig rewards.
+- `docs/systems/view-budget.md`: The view's shared update budget (`ViewBudget`): distance tiers, the per-frame cap, and the vehicles, watch, visor and race control upkeep that use it.
 - `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
 
 ## Conventions

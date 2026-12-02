@@ -529,4 +529,7 @@ date in the same PR.
 - The watch's card (`Hud.Wrist.Card`) is redrawn every frame only while it
   is unfolded (`Card.shown`, set from the hologram's visibility in
   `Wrist.show_card`); folded away with the watch down it is not drawn at all
-  (`tests/frame_cost_tests.gd`).
+  (`tests/frame_cost_tests.gd`). What it shows (`watch_slots` and the
+  rest) is worked out every frame only while the card can be seen, and
+  every `Hud.watch_down_step` frames with the watch down
+  (`docs/systems/view-budget.md`).

@@ -1136,7 +1136,9 @@ static func _strip(t: Node) -> void:
 	t.check(not VisorHud.squadmate(raid, p, other), "a player of another clan is never marked")
 	other.clan = "wolves"
 	t.check(VisorHud.squadmate(raid, p, other), "a clanmate is on the squad")
-	glass._process(0.016)
+	# Who is around is worked out every `around_step` frames (`ViewBudget`).
+	for i in glass.around_step:
+		glass._process(0.016)
 	t.check(other in glass.squad and "squad" in kinds.call(), "and the strip marks where they are")
 	other.health.health = 0.0
 	other.is_dead = true
