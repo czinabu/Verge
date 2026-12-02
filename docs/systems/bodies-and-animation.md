@@ -587,6 +587,46 @@ date in the same PR.
   customizer and on the server. Better outfits are bought or earned, never
   added to the starter list. Bots use `Human.sanitize` and can wear anything.
 
+## Far bodies
+
+- A bot past `FarBodies.far_range` (60 m seen, the second of
+  `ViewBudget.RANGES`, scaled by the camera's zoom so a scope brings the
+  real body back) is drawn as a baked copy (`core/visual/far_bodies.gd`):
+  its skin is put out of sight and stops posing (`ActorSkin.go_far`: no
+  `_process`, its animation and skeleton on manual and not stepped, its
+  hand and `ShownMotion` off), and it is one instance of a baked pose in a
+  MultiMesh per look and pose. The pose follows what it does: a frame of
+  the run cycle stepped by how far it moves (`PoseBaker` measures how far a
+  cycle carries the body), standing, aiming (a gun in hand), kneeling
+  (crouched) or fallen (dead). It is a real body again, posed at once
+  (`come_near`), `near_margin` nearer, or when it does something the poses
+  do not show (`ActorSkin.can_go_far`: riding, a dodge, knocked down,
+  cloaked, a weapon materializing, the phone, a toy, a bandage, a blow's
+  hold; `air_limit` seconds off the ground). Players are never copies,
+  only bots (`FarBodies.enlist`, a bot of the raid's `bot_seeds`).
+- What a bot looks like (`ActorSkin.far_key`: its skin, uniform, colour,
+  worn helmet, frame and pack, and the weapon in its hands) is baked once a
+  run by `PoseBaker` (`core/visual/pose_baker.gd`, shared with Ashfront's
+  scenery army): a stand-in made the way a client makes the same bot
+  (`Raid.spawn_bot`: the world's `equip_bot` with the bot's seed, or its
+  raider kit, a warlord made one) is posed off in a world of its own, and
+  each pose merged into one mesh coloured per vertex and simplified to
+  `FarBodies.triangles` on a worker thread. A few bake at once
+  (`PoseBaker.AT_ONCE`); until its look is baked a bot stays a real body.
+  Build and height are not part of the look: a copy is scaled to the
+  body's height. Clothes and skin are not either: the vertices mark the
+  undersuit (top and legs) and bare skin, and each instance carries the
+  body's own suit colours and skin tone (`ActorSkin.far_colours`,
+  `far_body.gdshader`), so a copy never shows a person in another's skin.
+- Headless (no skeleton on the renderer to pose from) a skinned part is
+  baked in its rest pose: everything still runs, so tests and headless
+  benches measure it.
+- `visual_check.tscn -- <dir> --far-bodies-only` renders a row of range
+  bots real and as copies, far and close up, side by side. The cloud's
+  OpenGL fallback draws the copies' colours wrong; check them with Vulkan
+  (Forward+, as the game runs; in the cloud, lavapipe:
+  `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`).
+
 ## Enemy bodies
 
 - No stock robot model stands in any world (`tests/enemy_bodies_tests.gd`).

@@ -93,4 +93,6 @@ poke the job when what it shows changes. Give it a name of its own in
 `ViewBudget.job(name)` so the frame bench shows it. Body posing
 (`ActorSkin.detail_step`, `far_poses_per_frame`) and the drawn-between-ticks
 motion (`ShownMotion`) keep their own budgets for now; they are the
-frame-rate work's to move over.
+frame-rate work's to move over. Bots past the second range are not posed
+at all but drawn as baked copies (`FarBodies`, its `far_range` is
+`RANGES[1]`; docs/systems/bodies-and-animation.md "Far bodies").
