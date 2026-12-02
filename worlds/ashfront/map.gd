@@ -661,9 +661,11 @@ func _build_environment() -> void:
 		# them to flat glowing cutouts). Look.soften_storm enforces the
 		# floor even if these numbers are pushed. The column of smoke is
 		# overhead, not a wall at eye level.
-		"sky_tint": Color(0.32, 0.18, 0.15),
-		"sky_saturation": 0.38,
-		"sky_energy": 0.38,
+		# The sky keeps some of its smoky red cloud (Caleb: the top half of
+		# the screen went to dead black), the horizon still burning hottest.
+		"sky_tint": Color(0.45, 0.24, 0.18),
+		"sky_saturation": 0.5,
+		"sky_energy": 0.6,
 		"fog_color": Color(0.36, 0.12, 0.07),
 		"fog_density": 0.84,
 		"fog_depth_begin": 30.0,
@@ -678,8 +680,12 @@ func _build_environment() -> void:
 		# the firelight still reads against the red (Caleb: all-out war was
 		# too dark to see in; his Helldivers night shots keep blue shadows
 		# under warm fire).
-		"ambient_color": Color(0.42, 0.44, 0.56),
+		# Mostly this cool fill rather than the red sky's, so the shade is
+		# a clear blue-violet against the orange fire (colour contrast, not
+		# one red over everything).
+		"ambient_color": Color(0.36, 0.38, 0.66),
 		"ambient_energy": 2.1,
+		"sky_fill": 0.25,
 		"exposure": 1.55,
 		"saturation": 0.82,
 		# Less crush: at 1.22 everything out of the light went to black.
@@ -2667,6 +2673,11 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	draw.vertex_color_use_as_albedo = true
 	draw.albedo_texture = Look.smoke_puff()
+	# Smoke never smears right across the lens: a card fades in from 3 m to
+	# 10 m from the camera (Caleb's playtest shots).
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = 3.0
+	draw.distance_fade_max_distance = 10.0
 	quad.material = draw
 	smoke.process_material = mat
 	smoke.draw_pass_1 = quad
@@ -3623,6 +3634,11 @@ func _dress_horizon(art: Node3D) -> void:
 func _plume(at: Vector3, width: float) -> GPUParticles3D:
 	var plume := _smoke(at, width)
 	(plume.draw_pass_1 as QuadMesh).size = Vector2(40, 40)
+	# Far plumes stand dark with the skyline (which keeps out of the fog
+	# too): through the fog and the lit ground smoke they turned pale cream.
+	var far_draw := ((plume.draw_pass_1 as QuadMesh).material as StandardMaterial3D).duplicate() as StandardMaterial3D
+	far_draw.disable_fog = true
+	(plume.draw_pass_1 as QuadMesh).material = far_draw
 	var mat := plume.process_material as ParticleProcessMaterial
 	mat.initial_velocity_min = 7.0
 	mat.initial_velocity_max = 10.0
