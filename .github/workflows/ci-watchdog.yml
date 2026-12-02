@@ -2,10 +2,12 @@ name: CI watchdog
 
 # Keeps the Tests workflow moving when GitHub or a runner drops the ball.
 # Every 10 minutes it:
-#   1. cancels a Tests run that has sat queued or pending for over 30 minutes
-#      (a job waiting for a runner that is offline, like the self-hosted PC
-#      runner, can otherwise hold its concurrency group for a day), or that
-#      has been running for over 90 minutes;
+#   1. cancels a Tests run that holds a job waiting for the self-hosted PC
+#      runner for over 15 minutes (an offline runner can otherwise hold the
+#      run's concurrency group for a day), any run queued over 60 minutes,
+#      or one running over 90 minutes. A run merely waiting for a busy hosted
+#      runner is left alone under an hour, and "pending" runs (waiting
+#      behind another run in their group) clear once that run goes;
 #   2. starts Tests by hand on main, or an open PR, whose newest commit has no Tests
 #      run at all 5 minutes after it was pushed (GitHub sometimes drops the
 #      pull_request event during an Actions incident). A draft without the
@@ -35,7 +37,8 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            const QUEUED_LIMIT_MIN = 30;
+            const SELF_HOSTED_LIMIT_MIN = 15;
+            const QUEUED_LIMIT_MIN = 60;
             const RUNNING_LIMIT_MIN = 90;
             const MISSED_GRACE_MIN = 5;
             const { owner, repo } = context.repo;
@@ -43,7 +46,7 @@ jobs:
             const minutesSince = (t) => (now - new Date(t).getTime()) / 60000;
 
             // 1. Stuck runs.
-            for (const status of ['queued', 'pending', 'waiting', 'in_progress']) {
+            for (const status of ['queued', 'waiting', 'in_progress']) {
               const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
                 owner, repo, workflow_id: 'tests.yml', status, per_page: 100,
               });
@@ -52,7 +55,14 @@ jobs:
                 // an old run keeps the old start time until it really queues.
                 const age = minutesSince(status === 'in_progress'
                   ? (run.run_started_at || run.created_at) : run.updated_at);
-                const limit = status === 'in_progress' ? RUNNING_LIMIT_MIN : QUEUED_LIMIT_MIN;
+                let limit = status === 'in_progress' ? RUNNING_LIMIT_MIN : QUEUED_LIMIT_MIN;
+                if (status !== 'in_progress' && age >= SELF_HOSTED_LIMIT_MIN && age < limit) {
+                  const jobs = await github.rest.actions.listJobsForWorkflowRun({
+                    owner, repo, run_id: run.id, per_page: 50,
+                  });
+                  const onPc = jobs.data.jobs.some((j) => j.status === 'queued' && j.labels.includes('self-hosted'));
+                  if (onPc) limit = SELF_HOSTED_LIMIT_MIN;
+                }
                 if (age < limit) continue;
                 core.notice(`Cancelling Tests run ${run.id} on ${run.head_branch}: ${status} for ${Math.round(age)} min`);
                 try {
