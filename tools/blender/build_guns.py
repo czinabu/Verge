@@ -60,13 +60,18 @@ def render(root, out_dir: str, size: int, length: float) -> list:
 	cam = vb.camera("Cam")
 	paths = []
 	mid = length / 2
+	# Frame the whole gun: a pistol's grip hangs well below its bore.
+	zs = [(o.matrix_world @ Vector(c)).z for o in root.children_recursive if o.type == "MESH" and not o.hide_render
+			for c in o.bound_box]
+	zc = (min(zs) + max(zs)) / 2 if zs else 0.0
 	for name, (at, target, lens, ortho) in SHOTS.items():
 		k = length / 0.8
 		at = Vector((mid + (at.x - 0.4) * k, at.y * k, at.z * k))
-		target = Vector((mid + (target.x - 0.4) * k, target.y, target.z))
+		target = Vector((mid + (target.x - 0.4) * k, target.y, target.z + zc))
+		at.z += zc
 		if ortho > 0:
 			cam.data.type = "ORTHO"
-			cam.data.ortho_scale = ortho * k
+			cam.data.ortho_scale = max(ortho * k, (max(zs) - min(zs)) * 2.2 if zs else 0.0)
 		else:
 			cam.data.type = "PERSP"
 			cam.data.lens = lens

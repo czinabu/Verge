@@ -30,6 +30,9 @@ RR = T - 0.165       # the receiver's back
 FX = GRIP_X + FORE   # the off hand's palm
 MZ = T + 0.34        # the muzzle
 MAG_X = T - 0.15     # the magazine's middle, behind the grip
+HG_END = None        # where the fore end stops (default: just short of the muzzle)
+MAG_LEN = 0.12       # how far the magazine hangs
+BARREL_R = 0.0105
 
 
 def _grip_points() -> list:
@@ -94,7 +97,7 @@ def build():
 	pts_f, pts_b = [], []
 	for i in range(9):
 		u = i / 8
-		t = 0.12 * u
+		t = MAG_LEN * u
 		cx = MAG_X - math.sin(math.radians(4 + 6 * u)) * t
 		cz = -0.05 - math.cos(math.radians(4 + 6 * u)) * t
 		pts_f.append((cx + 0.03, cz))
@@ -117,7 +120,7 @@ def build():
 	# Fore end: a deep faceted shell from the guard to the muzzle shroud, the
 	# palm's place on a short underside rail with a hand stop ahead of it,
 	# vents and lit strips forward of the hand.
-	h0, h1 = front, MZ - 0.04
+	h0, h1 = front, (HG_END if HG_END else MZ - 0.04)
 	hg = k.section("Handguard", [(-0.026, -0.016), (-0.017, -0.032), (0.017, -0.032), (0.026, -0.016), (0.026, 0.028),
 			(0.019, 0.0405), (-0.019, 0.0405), (-0.026, 0.028)], h0, h1, "Shell", bevel=0.0015, taper=0.96)
 	x = FX + 0.065
@@ -131,8 +134,8 @@ def build():
 	k.rail("UnderRail", FX - 0.035, FX + 0.07, -0.032, down=True)
 	k.side("HandStop", [(FX + 0.073, -0.032), (FX + 0.086, -0.032), (FX + 0.086, -0.038), (FX + 0.078, -0.046)], 0.026,
 			"Metal", bevel=0.0015)
-	k.tube("Shroud", 0.019, h1, MZ - 0.022, "Metal", sides=8)
-	k.tube("Barrel", 0.0105, MZ - 0.03, MZ - 0.008, "Metal", sides=20)
+	k.tube("Shroud", 0.019, h1, min(h1 + 0.03, MZ - 0.022), "Metal", sides=8)
+	k.tube("Barrel", BARREL_R, h1, MZ - 0.008, "Metal", sides=20)
 	k.tube("Crown", 0.0135, MZ - 0.022, MZ, "Steel", sides=6, inner=0.0055)
 	# A raised spine along the top carries the rail up to the sight line.
 	rail0, rail1 = 0.07, h1 - 0.005

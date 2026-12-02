@@ -428,12 +428,12 @@ const DEFAULT_SKIN := "raider"
 ## optional third value is the length in meters (default `GUN_LENGTH`); 0
 ## keeps the size it was built at (our own guns, `OWN_GUNS`).
 const GUN_MODELS := [
-	["hand_cannon", "Pistol_1.glb", 0.32],
-	["machine_pistol", "SMG_2.glb", 0.34],
+	["hand_cannon", "Verge_HandCannon.glb", 0.0],
+	["machine_pistol", "Verge_MachinePistol.glb", 0.0],
 	["sidearm", "Verge_Pistol.glb", 0.0],
-	["smg", "SMG_1.glb"],
-	["marksman", "Hero_Marksman.glb", 0.95],
-	["shotgun", "AR_6.glb"],
+	["smg", "Verge_SMG.glb", 0.0],
+	["marksman", "Verge_Marksman.glb", 0.0],
+	["shotgun", "Verge_Shotgun.glb", 0.0],
 	["starter", "AR_5.glb"],
 	["rifle", "Verge_Carbine.glb", 0.0],
 ]
