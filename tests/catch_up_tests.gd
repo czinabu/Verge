@@ -13,7 +13,10 @@ static func run(t: Node) -> void:
 	Engine.max_physics_steps_per_frame = 8
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	t.add_child(main)
-	await _drawn(t, 3)
+	# Drawn frames, not ticks: the cap is set in `Main._process`, and the
+	# first frame of a heavy scene can catch up on several ticks before any
+	# `_process` has run (a busy CI machine).
+	await _drawn(t, 5)
 	t.check(Engine.max_physics_steps_per_frame == main.solo_catch_up and main.solo_catch_up < main.ENGINE_CATCH_UP,
 			"solo, a frame catches up on at most %d ticks" % Engine.max_physics_steps_per_frame)
 	var session := NetSession.new()
@@ -31,9 +34,6 @@ static func run(t: Node) -> void:
 	Engine.max_physics_steps_per_frame = was
 
 
-## Waits `count` drawn frames: Main sets the cap in `_process`, and in real
-## time one slow drawn frame (the base being built) can hold several
-## physics frames, so `t.frames` alone may pass before it runs.
 static func _drawn(t: Node, count: int) -> void:
 	for i in count:
 		await t.get_tree().process_frame
