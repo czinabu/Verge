@@ -25,7 +25,7 @@ MATERIALS = {
     "gunmetal": (2.0, 0.25),
     "polymer": (1.5, 0.15),
     "carpaint": (3.0, 1.0),
-    "rustpaint": (1.5, 1.5),
+    "rustpaint": (1.5, 0.6),
 }
 
 

@@ -77,13 +77,13 @@ void ares_carpaint(vec2 uv, out float alb, out float met, out float rgh, out flo
 	float speck = ares_gn(uv * 256.0, vec2(256.0), 87.0);
 	float dust = smoothstep(0.12, 0.38, df) * clamp(0.75 + speck * 0.6, 0.0, 1.0);
 	// Rare stone chips down to grey primer.
-	vec2 sc = ares_stonechips(uv, 64.0, 0.05, 88.0);
+	vec2 sc = ares_stonechips(uv, 64.0, 0.02, 88.0);
 	float chip = sc.x;
 	float rim = sc.y;
 	float mott = ares_fbm(uv, vec2(2.0), 3, 0.5, 89.0);
 
 	float paint_a = 0.575 + mott * 0.012 + flake * 0.012 + sw * 0.035 + dust * 0.03;
-	float primer_a = 0.66 + speck * 0.02;
+	float primer_a = 0.35 + speck * 0.02;
 	alb = mix(paint_a, primer_a, chip);
 	met = mix(clamp(0.36 - dust * 0.06 + flake * 0.03 - sw * 0.05, 0.0, 1.0), 0.0, chip);
 	rgh = mix(clamp(0.265 + flake * 0.02 + peel * 0.02 + sw * 0.15 + dust * 0.2, 0.0, 1.0), 0.72, chip);
