@@ -128,7 +128,9 @@ date in the same PR.
   move; a new melee model needs its face and an entry in both.
   `ActionPose.windup_reach`/`follow_reach` and
   `MeleeWeapon._animate` read `style_now()`. The shown swing starts
-  `SWING_LEAD` before the strike and speeds into it, half its arc at the
+  `SWING_LEAD` before the strike and speeds into it (as the
+  `SWING_EASE_IN` power of the lead's share: seen on its way, never one
+  jump from windup to hit), half its arc at the
   hit, then eases out (`MeleeWeapon.swing_arc`; both views read it); a
   windup keeps coiling back (`windup_coil`); two-handers swing slower and
   turn the body more, hold their follow-through longer (`ActionPose.two_hand_follow`,
@@ -172,7 +174,13 @@ date in the same PR.
   to `light_windup_floor`). A heavy lunges at the foe in front and stops at
   striking distance (`heavy_lunge` is its speed through the windup); in the
   air, at an airborne foe in the aim cone, it is the magnetic air-lunge
-  (`air_lunge_range`) instead of a slam. Lunges are held by
+  (`air_lunge_range`) instead of a slam. A light steps you in through its
+  windup to the foe in front further than `light_close` of `reach` (at most
+  `light_close_step` metres, over at least `light_close_time`), so the cut is
+  seen to meet the body: `reach` is forgiving, well past where the blade's
+  edge is drawn, and a hit that lands with the blade visibly short was the
+  armed melee's biggest jank (filmed on Caleb's PC; Sifu steps into every
+  strike). `tests/melee_step_in_tests.gd`. Lunges are held by
   `MeleeWeapon._carry_lunge` from the command and the foe's position as the
   attacker saw it (`Combat.positions_seen_by`), so they predict online.
   A strike that reaches someone emits `MeleeWeapon.contact` on every machine
