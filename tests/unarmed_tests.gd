@@ -34,6 +34,7 @@ static func _data(t: Node) -> void:
 	t.check(fists.reach < blade.reach and fists.armor_pierce == 0.0 and not fists.stops_round("rifle_scrap"),
 			"shorter, blunt against plates, and the forearms stop no round")
 	t.check(fists.swing_style == "box", "they fight in their own technique, box")
+	t.check(fists.is_blunt() and not blade.is_blunt(), "a punch is blunt: it thuds and leaves no cut")
 	fists.free()
 	blade.free()
 	var cmd := ActorCommand.new()
