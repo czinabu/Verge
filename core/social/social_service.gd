@@ -439,7 +439,10 @@ func answer_invite(account_id: String, invite_id: int, accept: bool, now := -1.0
 ## Whether `account_id` may walk into `owner`'s base without an invite:
 ## only a squadmate, never someone the owner blocked. Answers like an
 ## accepted base invite ({"ok", "invite": {"kind", "from", "from_name"}}),
-## so the server lets them in the same way.
+## so the server lets them in the same way, with the world the owner is
+## signed in to ("world") and whether they are in a lobby, where their base
+## is ("at_home"): with one program per world, the visitor may first have
+## to go there.
 func visit(account_id: String, owner: String) -> Dictionary:
 	if LaunchScope.holds("base_visits"):
 		return _fail("Base visits are not open yet.")
@@ -450,7 +453,8 @@ func visit(account_id: String, owner: String) -> Dictionary:
 		return _fail("Only your squad can drop in on a base.")
 	if has_blocked(owner, account_id):
 		return _fail("%s is not taking visitors." % name_of(owner))
-	return {"ok": true, "invite": {"kind": "base", "from": owner, "from_name": name_of(owner)}}
+	return {"ok": true, "invite": {"kind": "base", "from": owner, "from_name": name_of(owner)},
+			"world": world_of(owner), "at_home": is_online(owner) and where(owner) in ["lobby", "base"]}
 
 
 func squad_of(account_id: String) -> String:

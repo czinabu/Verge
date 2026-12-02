@@ -240,3 +240,29 @@ date in the same PR.
   cracks wear scanned ground (`Look.trim` "track", "rut", "scorch"), not
   flat paint. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a
   few views).
+- Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather
+  than weaken guns up close, break up the open ground so a blade can close
+  on a group of shooters). No open spot of the field (off the roads, sites,
+  the Works, drop points and camps) should be more than `APPROACH_GAP`
+  (15 m) from something that hides a crouching body: anything solid a
+  crouch tall, a trench or sap, a deep crater's bowl or a smoke screen
+  (the map's `cover_gaps`, the grid every check reads). The saps are dug
+  first, in `_plan` (`_plan_saps`, `SAPS` zigzag trenches in from the outer
+  field between the drop points, their own seed, kept in `_saps` apart
+  from `_trenches` so nothing placed with the layout's numbers moves); then,
+  after everything else stands, `_add_approach_cover` drops small tank
+  wrecks (tanks only: the other kinds' dressing is drawn for big wrecks)
+  and barricade lots on the spots furthest from cover,
+  widest first, at most `APPROACH_MAX`, lending `_add_wreck` and
+  `_add_cover` its own RNG. Only those that hold a screen burn (a fire is a light and a plume). The first `SMOKE_SCREENS` wrecks at least
+  `SCREEN_APART` apart burn oil and hold a smoke screen: a "smoke_screen"
+  marker (meta "radius", "height") that the `Raid` turns into standing smoke
+  (`Smoke.add_standing`, which hides people from bots for good), drawn as a
+  low bank of the same size (`_dress_screens`, `_smoke_bank`) so eyes and
+  bots agree. It must not become a melee map: long sightlines over open
+  ground (25 to 60 m, eye to eye) stay at least half clear (66% before,
+  about 59% now), and a new piece of cover on the field goes through the same
+  grid rather than a hand-placed list. Checks: `approach_cover_tests.gd`;
+  measure a blade against a group with the duel bench's `--cover` (the same
+  rule laid between the fighters, `--smoke` for a screen); see it with
+  `visual_check.tscn -- <dir> --approach-only`.

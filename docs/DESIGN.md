@@ -228,11 +228,11 @@ residences and Sola at the arena, besides:
   settles a result), and their pads light as they step on. Your changes
   reach them as you make them. A squadmate can drop in from the phone
   (Visit base) without an invite, and the portal you open from the watch
-  opens for everyone in your base, so the squad heads out together. Still
+  opens for everyone in your base, so the squad heads out together. The
+  locker by the door is a guest locker for visitors: they change their own
+  loadout there, from their own stash, and everyone sees the change. Still
   planned: the plan table doubling as the squad's war table (the
-  destination picked on the watch and each squadmate's kit), a guest
-  locker where a visitor changes their own loadout from their own stash,
-  and the armory and workshop opening onto each other where they stand
+  destination picked on the watch and each squadmate's kit), and the armory and workshop opening onto each other where they stand
   side by side.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at
@@ -2778,6 +2778,29 @@ deflect). Bots fight to that rule, and like people:
 - **Soldiers give ground.** An army gunner with a blade inside 9 m drops its
   sights and backs off at a walk, angling away, so reaching it is the
   challenge.
+- **Cover to close the gap (Caleb's pick, 2 Dec).** Guns are not weakened
+  up close; the ground is broken up instead. On Ashfront no open spot is
+  more than 15 m from something that hides a crouching body (saps dug in
+  from the outer field, wrecks and barricades dropped into the open ground,
+  and eight burning wrecks holding smoke screens that hide people from bots
+  as from eyes; docs/systems/marsh-and-ashfront.md "Approach cover"). A
+  blade that plays like a person runs cover to cover on the way in. It
+  stays a shooting map: over half the 25-60 m sightlines across open ground
+  are still clear (two thirds before).
+
+**Measured against a group (`duel_bench.tscn -- --melee blade_scrap --group
+3`, 30 fights, seed 1; `--cover` lays the same rule between the fighters).**
+On open ground the blade reaches the group every time, with about 80% of
+its health; what kills it is fighting three at once. Cover lets it arrive
+fuller and fight longer, and it then wins about as often as a rifle does in
+the same cover. Three core soldiers are a squad fight for anyone.
+
+| Against 3 | Blade, open | Blade, cover | Rifle, open | Rifle, cover |
+| --- | --- | --- | --- | --- |
+| Outer soldiers, 10 / 20 / 35 m | 0 / 0 / 0% | 7 / 27 / 10% | 3 / 0 / 10% | 23 / 13 / 3% |
+| Core soldiers, 10 / 20 / 35 m | 0 / 0 / 0% | 3 / 0 / 0% | 0 / 0 / 0% | 0 / 0 / 0% |
+| Outer heavies, 10 / 20 / 35 m | 20 / 17 / 3% | 17 / 23 / 7% | | |
+| Core runners, 10 / 20 / 35 m | 20 / 17 / 17% | 27 / 13 / 13% | | |
 
 **Measured (melee bench, `duel_bench.tscn -- --melee blade_scrap`, 40
 fights, seed 11).** The reference fights with the scrap blade only: a
