@@ -8,6 +8,8 @@ param(
     [string[]]$Only = @()
 )
 $ErrorActionPreference = 'Stop'
+# pwsh -File passes "a,b" as one string: split it so -Only works from the command line too.
+$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $here = $PSScriptRoot
 if (-not (Test-Path $MaterialMaker)) { throw "Material Maker not found at $MaterialMaker (pass -MaterialMaker)" }
 $mmExe = (Resolve-Path $MaterialMaker).Path -replace '\\', '/'
@@ -21,7 +23,7 @@ python -I (Join-Path $here 'build_ptex.py')
 if ($LASTEXITCODE) { throw "build_ptex.py failed" }
 
 # graph name -> finish folder used by core/visual/gear_shapes.gd
-$finishes = [ordered]@{ armor_plate = 'plate'; fabric_weave = 'fabric'; webbing = 'webbing'; rubber = 'rubber'; gunmetal = 'gunmetal'; polymer = 'polymer' }
+$finishes = [ordered]@{ armor_plate = 'plate'; fabric_weave = 'fabric'; webbing = 'webbing'; rubber = 'rubber'; gunmetal = 'gunmetal'; polymer = 'polymer'; carpaint = 'carpaint'; rustpaint = 'rustpaint' }
 $mats = @($finishes.Keys)
 if ($Only.Count) { $mats = $mats | Where-Object { $Only -contains $_ } }
 $failed = @()

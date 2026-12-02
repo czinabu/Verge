@@ -283,6 +283,11 @@ const FINISHES := {
 	# Pack guns (`Look.GUN_FINISHES`, drawn by `gear.gdshader`).
 	"gunmetal": {"tile": 0.25, "albedo": 0.2575, "rough": 0.4205, "metal": 0.8482},
 	"polymer": {"tile": 0.15, "albedo": 0.2038, "rough": 0.7654, "metal": 0.0},
+	# Vehicles and pack props (`Look.vehicle_finish`, `Look.prop_finishes`).
+	# Rusted paint's means are the paint's alone (not the rust's), so the
+	# paint keeps its own shade and the rust only darkens it.
+	"carpaint": {"tile": 1.0, "albedo": 0.2881, "rough": 0.2662, "metal": 0.3565},
+	"rustpaint": {"tile": 0.6, "albedo": 0.2237, "rough": 0.6425, "metal": 0.0985},
 }
 ## A finish with "chips" has a `Mask.png` (white where the paint is worn
 ## through, made from its ORM by `tools/materials/make_mask.py`): there the

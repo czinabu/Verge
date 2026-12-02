@@ -9,6 +9,7 @@ extends RefCounted
 
 const NET_ACCOUNTS := "user://test_accounts_net"
 const StashService := preload("res://core/account/stash_service.gd")
+const Paddock := preload("res://worlds/meridian/paddock.gd")
 
 
 static func run(t: Node) -> void:
@@ -40,8 +41,10 @@ static func run(t: Node) -> void:
 	var bike: Node3D = null
 	for wait in 240:
 		for v: Node3D in race.vehicles:
-			if v.get("item_id") == "bike_scrapper" and v.get("rider") == null and (bike == null
-					or v.global_position.distance_to(me.global_position) < bike.global_position.distance_to(me.global_position)):
+			# One of the client's own track's bays: the run is that track's.
+			if v.get("item_id") != "bike_scrapper" or v.get("rider") != null or race.track_near(v.global_position) != race.track:
+				continue
+			if bike == null or v.global_position.distance_to(me.global_position) < bike.global_position.distance_to(me.global_position):
 				bike = v
 		if bike != null:
 			break
@@ -52,9 +55,16 @@ static func run(t: Node) -> void:
 		await t._leave(rhea)
 		OS.kill(pid)
 		return
-	for step in 600:
-		var to := bike.global_position - me.global_position
+	# Everyone arrives in the paddock's car park: walk in through the arch
+	# and down the street first, then over to the bike.
+	var stops: Array = [Vector3(Paddock.ARCH_X - 3.0, 0, Paddock.ARRIVAL.z), Paddock.RETURN_AT, null]
+	for step in 3000:
+		var goal: Vector3 = bike.global_position if stops[0] == null else stops[0]
+		var to := goal - me.global_position
 		to.y = 0.0
+		if stops[0] != null and to.length() < 2.0:
+			stops.pop_front()
+			continue
 		me.cmd.yaw = atan2(-to.x, -to.z)
 		me.cmd.move = Vector2(0, 1) if to.length() > 1.8 else Vector2.ZERO
 		if to.length() <= 1.8:

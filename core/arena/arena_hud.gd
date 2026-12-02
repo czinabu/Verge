@@ -51,6 +51,10 @@ var _stake_index := 0
 ## (`Arena.RULES`).
 var _rules_index := 0
 var _board_mounted := false
+## What the booth in use offers, from its meta "kind": "tickets" (fights,
+## challenges, tournaments), "bets" (wagers) or "" (all of it, the stands'
+## bookmakers).
+var _kind := ""
 
 
 ## A booth's screen: Esc puts it down.
@@ -196,6 +200,9 @@ func open_booth(booth: Node3D) -> void:
 	mount.add_child(booth_screen)
 	booth_screen.focus()
 	booth_open = true
+	_kind = str(booth.get_meta("kind", ""))
+	_shown = ""
+	_refresh_left = 0.0
 	_prompt.text = ""
 	booth_changed.emit(true)
 
@@ -228,10 +235,32 @@ func _process(delta: float) -> void:
 	key.erase("phase_left")
 	if key.has("tournament") and not key.tournament.is_empty():
 		key.tournament.erase("starts_in")
-	var text := JSON.stringify(key) + str(_stake_index) + str(_rules_index)
+	var text := JSON.stringify(key) + str(_stake_index) + str(_rules_index) + _kind
 	if text != _shown:
 		_shown = text
 		_rebuild(b)
+		_write_results(b)
+
+
+## The forecourt's hall of champions: the last result, the tournament and
+## the next bout on its plinths ("arena_results" labels, meta "slot").
+func _write_results(b: Dictionary) -> void:
+	if arena.map == null:
+		return
+	var t: Dictionary = b.get("tournament", {})
+	var queue: Array = b.get("queue", [])
+	var last := str(b.get("last_result", ""))
+	var lines := [
+		"LAST BOUT\n%s" % (last if last != "" else "No bouts yet tonight"),
+		"TOURNAMENT\n%s" % ("Under way, pot %d" % int(t.get("pot", 0)) if t.get("running", false)
+				else ("Starts soon, pot %d" % int(t.get("pot", 0)) if not t.is_empty() else "Sign up at the ticket windows")),
+		"UP NEXT\n%s" % (str(queue[0]) if not queue.is_empty() else "Challenge someone at the ticket windows"),
+	]
+	for node in get_tree().get_nodes_in_group("arena_results"):
+		var label := node as Label3D
+		if label == null or not arena.map.is_ancestor_of(label):
+			continue
+		label.text = lines[int(label.get_meta("slot", 0)) % lines.size()]
 
 
 ## The prompt for a booth you are standing at, and F to use it.
@@ -292,12 +321,16 @@ func _rebuild(b: Dictionary) -> void:
 	for child in _panel.get_children():
 		child.queue_free()
 	var you: Dictionary = b.get("you", {})
-	_label(_panel, "BOOKMAKER", 26, GOLD)
+	var bets := _kind != "tickets"
+	var fights := _kind != "bets"
+	_label(_panel, {"tickets": "TICKETS", "bets": "BOOKMAKER"}.get(_kind, "BOOKMAKER"), 26, GOLD)
 	_label(_panel, "Scrip: %d" % int(you.get("scrip", 0)), 18, Color.WHITE)
 	_label(_panel, "Nobody loses gear here. Beaten fighters yield.", 15, Color(0.65, 0.65, 0.65))
 
 	var bout: Dictionary = b.get("bout", {})
-	if b.get("phase", "") == "calling" and not bout.is_empty() and not you.get("fighting", false):
+	if bets and b.get("phase", "") != "calling":
+		_label(_panel, "Bets open when the next bout is called.", 13, Color(0.75, 0.75, 0.75))
+	if bets and b.get("phase", "") == "calling" and not bout.is_empty() and not you.get("fighting", false):
 		_label(_panel, "BET ON THIS BOUT", 15, GOLD)
 		if you.has("bet"):
 			_label(_panel, "You have %d on %s" % [int(you.bet), "red" if int(you.bet_side) == 0 else "blue"],
@@ -315,7 +348,7 @@ func _rebuild(b: Dictionary) -> void:
 				_button(row, str(amount), func() -> void: arena.ask("bet", {"side": side, "amount": amount}))
 
 	var challenges: Array = b.get("challenges", [])
-	if not challenges.is_empty():
+	if fights and not challenges.is_empty():
 		_label(_panel, "CHALLENGES", 15, GOLD)
 		for c: Dictionary in challenges:
 			var stake := " for %d" % int(c.stake) if int(c.stake) > 0 else ""
@@ -333,7 +366,7 @@ func _rebuild(b: Dictionary) -> void:
 				_label(_panel, "You challenged %s%s" % [c.to, stake], 13, Color(0.75, 0.75, 0.75))
 
 	var rules: String = Arena.RULES[_rules_index]
-	if not you.get("busy", false):
+	if fights and not you.get("busy", false):
 		_label(_panel, "FIGHT", 15, GOLD)
 		_button(_panel, "Rules: %s (change)" % Arena.RULE_NAMES[rules], func() -> void:
 			_rules_index = (_rules_index + 1) % Arena.RULES.size())
@@ -351,26 +384,27 @@ func _rebuild(b: Dictionary) -> void:
 					arena.ask("challenge", {"to": node, "stake": STAKES[_stake_index], "rules": rules}))
 
 	var t: Dictionary = b.get("tournament", {})
-	var t_blades := Arena.is_blades(Arena.clean_rules(t.get("rules", rules)))
-	_label(_panel, "BLADE TOURNAMENT" if t_blades else "TOURNAMENT", 15, GOLD)
-	if t_blades:
-		_label(_panel, "This week's prize: you hold the trophy" if you.get("prized", false)
-				else "Weekly prize: the Blade Champion trophy and a chance at an artifact", 12, Color(0.85, 0.75, 0.5))
-	if t.is_empty():
-		var start := "Start a Blade Tournament" if Arena.is_blades(rules) else "Start a tournament"
-		_button(_panel, "%s (entry %d)" % [start, int(b.get("fee", 0))], func() -> void:
-			arena.ask("join_tournament", {"rules": rules}))
-	else:
-		var entrants: Array = t.get("entrants", [])
-		if t.get("running", false):
-			_label(_panel, "Under way, pot %d. %s" % [int(t.pot), ", ".join(entrants)], 13, Color.WHITE)
+	if fights:
+		var t_blades := Arena.is_blades(Arena.clean_rules(t.get("rules", rules)))
+		_label(_panel, "BLADE TOURNAMENT" if t_blades else "TOURNAMENT", 15, GOLD)
+		if t_blades:
+			_label(_panel, "This week's prize: you hold the trophy" if you.get("prized", false)
+					else "Weekly prize: the Blade Champion trophy and a chance at an artifact", 12, Color(0.85, 0.75, 0.5))
+		if t.is_empty():
+			var start := "Start a Blade Tournament" if Arena.is_blades(rules) else "Start a tournament"
+			_button(_panel, "%s (entry %d)" % [start, int(b.get("fee", 0))], func() -> void:
+				arena.ask("join_tournament", {"rules": rules}))
 		else:
-			_label(_panel, "Starts in %ds, pot %d: %s" % [int(t.starts_in), int(t.pot), ", ".join(entrants)],
-					13, Color.WHITE)
-			if you.get("entered", false):
-				_button(_panel, "Drop out (refund)", func() -> void: arena.ask("leave_tournament"))
+			var entrants: Array = t.get("entrants", [])
+			if t.get("running", false):
+				_label(_panel, "Under way, pot %d. %s" % [int(t.pot), ", ".join(entrants)], 13, Color.WHITE)
 			else:
-				_button(_panel, "Join (entry %d)" % int(b.get("fee", 0)), func() -> void: arena.ask("join_tournament"))
+				_label(_panel, "Starts in %ds, pot %d: %s" % [int(t.starts_in), int(t.pot), ", ".join(entrants)],
+						13, Color.WHITE)
+				if you.get("entered", false):
+					_button(_panel, "Drop out (refund)", func() -> void: arena.ask("leave_tournament"))
+				else:
+					_button(_panel, "Join (entry %d)" % int(b.get("fee", 0)), func() -> void: arena.ask("join_tournament"))
 
 	var queue: Array = b.get("queue", [])
 	if not queue.is_empty():

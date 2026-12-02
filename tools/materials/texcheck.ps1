@@ -1,5 +1,5 @@
 # Checks the exported gear finishes (value ranges, tiling seams, chip coverage) and builds a preview sheet.
-# Reads <Dir>\<finish>\Color.png, NormalGL.png and ORM.png for plate, fabric, webbing, rubber, gunmetal and polymer.
+# Reads <Dir>\<finish>\Color.png, NormalGL.png and ORM.png for plate, fabric, webbing, rubber, gunmetal, polymer, carpaint and rustpaint.
 # Usage: pwsh -File tools\materials\texcheck.ps1 [-Dir assets\textures\gear] [-Preview <png>] [-NoPreview]
 param(
     [string]$Dir = (Join-Path $PSScriptRoot '..\..\assets\textures\gear'),
@@ -51,6 +51,17 @@ public static class AresTex {
     public static double LinMean(float[] v) {
         double s = 0; foreach (var f in v) s += f <= 0.04045 ? f / 12.92 : Math.Pow((f + 0.055) / 1.055, 2.4);
         return s / v.Length;
+    }
+    // Means over the pixels whose mask value is at most 'max' (rustpaint's paint: ORM metal <= 0.15).
+    public static double LinMeanWhere(float[] v, float[] mask, float max) {
+        double s = 0; int c = 0;
+        for (int i = 0; i < v.Length; i++) if (mask[i] <= max) { float f = v[i]; s += f <= 0.04045 ? f / 12.92 : Math.Pow((f + 0.055) / 1.055, 2.4); c++; }
+        return s / Math.Max(1, c);
+    }
+    public static double MeanWhere(float[] v, float[] mask, float max) {
+        double s = 0; int c = 0;
+        for (int i = 0; i < v.Length; i++) if (mask[i] <= max) { s += v[i]; c++; }
+        return s / Math.Max(1, c);
     }
     public static double Frac(float[] v, float above) { int c = 0; foreach (var f in v) if (f > above) c++; return (double)c / v.Length; }
     // Tiling check. The mean step across the wrap seam (last column -> first column, last row -> first row) is ranked
@@ -117,7 +128,7 @@ public static class AresTex {
 }
 
 $Dir = (Resolve-Path $Dir).Path
-$mats = 'plate', 'fabric', 'webbing', 'rubber', 'gunmetal', 'polymer'
+$mats = 'plate', 'fabric', 'webbing', 'rubber', 'gunmetal', 'polymer', 'carpaint', 'rustpaint'
 $shaded = @{}
 foreach ($m in $mats) {
     $fa = Join-Path $Dir "$m\Color.png"
@@ -126,6 +137,16 @@ foreach ($m in $mats) {
     Write-Host "== $m ($($alb.W)x$($alb.H))"
     Write-Host ("  albedo    " + [AresTex]::Stats($alb.R) + "   " + [AresTex]::Seam($alb, $alb.R))
     Write-Host ("  albedo linear mean {0:F4}" -f [AresTex]::LinMean($alb.R))
+    # Coloured finishes (rustpaint's rust): per channel, and the Rec. 709 luma of the linear means.
+    $lr = [AresTex]::LinMean($alb.R); $lg = [AresTex]::LinMean($alb.G); $lb = [AresTex]::LinMean($alb.B)
+    if ([math]::Abs($lr - $lb) -gt 0.002) {
+        Write-Host ("  albedo linear mean RGB {0:F4} {1:F4} {2:F4}  luma {3:F4}" -f $lr, $lg, $lb, (0.2126 * $lr + 0.7152 * $lg + 0.0722 * $lb))
+        Write-Host ("  rust (metal > 0.15): {0:P2}" -f [AresTex]::Frac($orm.B, 0.15))
+        # Paint only (metal <= 0.15): what the game divides by, so the paint keeps its shade and the rust only darkens.
+        $pr = [AresTex]::LinMeanWhere($alb.R, $orm.B, 0.15); $pg = [AresTex]::LinMeanWhere($alb.G, $orm.B, 0.15); $pb = [AresTex]::LinMeanWhere($alb.B, $orm.B, 0.15)
+        Write-Host ("  paint only: albedo linear RGB {0:F4} {1:F4} {2:F4}  luma {3:F4}  roughness {4:F4}  metallic {5:F4}" -f $pr, $pg, $pb,
+            (0.2126 * $pr + 0.7152 * $pg + 0.0722 * $pb), [AresTex]::MeanWhere($orm.G, $orm.B, 0.15), [AresTex]::MeanWhere($orm.B, $orm.B, 0.15))
+    }
     Write-Host ("  AO        " + [AresTex]::Stats($orm.R) + "   " + [AresTex]::Seam($orm, $orm.R))
     Write-Host ("  roughness " + [AresTex]::Stats($orm.G) + "   " + [AresTex]::Seam($orm, $orm.G))
     Write-Host ("  metallic  " + [AresTex]::Stats($orm.B) + "   metal>0.5: {0:P2}" -f [AresTex]::Frac($orm.B, 0.5))

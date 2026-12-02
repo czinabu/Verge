@@ -327,6 +327,11 @@ static var zone_rules := true
 ## `--bots N`) or the environment (`ARES_ENEMIES`); see `enemies_wanted`. Code that
 ## builds its own `Raid` (the tests, the benches) keeps them on.
 static var enemies := true
+## When each player was last in each world with a return window
+## (`WorldDef.return_window`): "world id|player key" -> ticks in msec. Kept
+## for the whole program, so it outlives a solo raid that is rebuilt on the
+## next visit and a server's restarts of none.
+static var _last_seen := {}
 ## The enemy budget (Caleb: enemies must never overwhelm the frame rate or
 ## the player). `enemy_cap` is the most enemies one world holds at once,
 ## everything counted (army, bosses, guards, raiders, an event's); 0 is no
@@ -1950,6 +1955,11 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 		state.insured = p_insured
 	state.picks = p_mastery
 	var spawns := _map_nodes("spawn_player")
+	# Back soon after being here: in by the gate, not at the far arrival.
+	if is_returning(world, _return_key(p_owner)):
+		var back := _map_nodes("spawn_return")
+		if not back.is_empty():
+			spawns = back
 	var marker := 0
 	# Anyone arriving in a world that is already running lands away from the
 	# fighting, and cannot be hurt for a moment.
@@ -2006,6 +2016,10 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	if mode == Mode.SERVER and doorway == null:
 		at += Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
 	actor.global_position = _stand(at)
+	# A marker that says which way to face turns the arrival that way.
+	if not spawns.is_empty() and spawns[marker].has_meta("yaw") and doorway == null and forward == null \
+			and p_drop != PORTAL_DROP:
+		actor.cmd.yaw = float(spawns[marker].get_meta("yaw"))
 	Loadout.equip(actor, state.kit)
 	Loadout.arrive_unarmed(actor)
 	actor.weapons_locked = world.safe_zone or not world.weapons_free
@@ -5474,6 +5488,7 @@ func _remove_actor(actor: Actor) -> void:
 	_drop_hauled(actor)
 	var state := state_for(actor)
 	if state != null:
+		_note_seen(state)
 		players.erase(state)
 		if is_instance_valid(state.mastery):
 			state.mastery.queue_free()
@@ -6012,6 +6027,41 @@ func _map_nodes(group: String) -> Array[Node3D]:
 func _exit_tree() -> void:
 	if Worlds.current == world:
 		Worlds.current = null
+	for state in players:
+		_note_seen(state)
+
+
+# --- Coming back -------------------------------------------------------------
+
+## The key a player's visits are remembered under: their account, or the
+## one local player solo. Empty for anyone who has neither (a test's extra).
+func _return_key(owner_key: String) -> String:
+	if mode == Mode.SOLO:
+		return "solo"
+	return owner_key if owner_key != "" and not owner_key.begins_with("#") else ""
+
+
+## Remembers that a player was here just now, for `is_returning`.
+func _note_seen(state: PlayerState) -> void:
+	if world == null or world.return_window <= 0.0 or mode == Mode.CLIENT:
+		return
+	var key := _return_key(state.owner)
+	if key != "":
+		_last_seen["%s|%s" % [world.id, key]] = Time.get_ticks_msec()
+
+
+## True if the player under `key` was in `p_world` within its return window.
+static func is_returning(p_world: WorldDef, key: String) -> bool:
+	if p_world == null or p_world.return_window <= 0.0 or key == "":
+		return false
+	var seen: Variant = _last_seen.get("%s|%s" % [p_world.id, key])
+	return seen != null and Time.get_ticks_msec() - int(seen) <= int(p_world.return_window * 1000.0)
+
+
+## Forgets every visit (tests, so one group's visit never moves the next
+## group's arrival).
+static func forget_visits() -> void:
+	_last_seen.clear()
 
 
 ## One life of a player: who they are, what they brought, and how they are doing.

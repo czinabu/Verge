@@ -32,6 +32,7 @@ static func run(t: Node) -> void:
 
 	# Solo: you, the stands and bot gladiators.
 	Profile.reset()
+	Raid.forget_visits()
 	var stash_before := Profile.stash.duplicate()
 	var arena := Arena.new()
 	t.add_child(arena)
@@ -42,8 +43,9 @@ static func run(t: Node) -> void:
 	arena.start_solo(["rifle_carbine", "blade_scrap", "plate_light", "medkit", "bike_scrapper"])
 	await t.frames(5)
 	var me := arena.player
-	t.check(me != null and not Arena.ArenaVenue.in_pit(me.global_position) and me.global_position.y > 2.0,
-			"you arrive in the stands")
+	t.check(me != null and not Arena.ArenaVenue.in_bounds(me.global_position)
+			and me.global_position.z > Arena.ArenaVenue.Forecourt.PARK_Z.x,
+			"you arrive outside, in the forecourt's car park")
 	t.check(me.weapons.size() == 2 and "medkit" not in me.gear_items and arena.vehicles.is_empty(),
 			"you bring your own weapons, but no healing or vehicles into the arena")
 	t.check(not Combat.deal(me, DamageInfo.make(30.0, null, "bullet")) and is_equal_approx(me.health.health, me.health.max_health),
@@ -111,11 +113,11 @@ static func run(t: Node) -> void:
 	await t.frames(20)
 	var faces := t.get_tree().get_nodes_in_group("arena_board").filter(func(face: Node) -> bool:
 		return main.raid.map.is_ancestor_of(face))
-	t.check(faces.size() == Arena.ArenaVenue.BOARD_FACES and faces.all(func(face: Node) -> bool:
+	t.check(faces.size() == Arena.ArenaVenue.BOARD_FACES + 1 and faces.all(func(face: Node) -> bool:
 			return face.get_children().any(func(c: Node) -> bool: return c is WorldScreen)),
 			"the bout is shown on the big board over the pit, on every side")
 	var booths := t.get_tree().get_nodes_in_group("arena_booth").filter(func(b: Node) -> bool:
-		return main.raid.map.is_ancestor_of(b))
+		return main.raid.map.is_ancestor_of(b) and str(b.get_meta("kind", "")) == "")
 	t.check(booths.size() == Arena.ArenaVenue.BOOTHS, "the stands have bookmakers' booths")
 	var booth: Node3D = booths[0]
 	t.check(hud.booth_at(main.raid, booth.global_position + Vector3(0.3, 0.1, 0)) == booth
