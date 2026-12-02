@@ -26,6 +26,9 @@ MATERIALS = {
     "polymer": (1.5, 0.15),
     "carpaint": (3.0, 1.0),
     "rustpaint": (1.5, 0.6),
+    # World surfaces (assets/textures/<Name>, exported by export_surfaces.ps1)
+    "concrete_cast": (1.5, 4.5),
+    "steel_worn": (2.0, 2.5),
 }
 
 

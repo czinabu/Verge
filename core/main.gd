@@ -872,6 +872,14 @@ func _on_base_presence(account_id: String, data: Array) -> void:
 		base.guest_moved(account_id, data[0], data[1], data[2])
 
 
+## The owner of the base you are in opened a portal: it opens here too, and
+## walking through takes you where it goes on your own kit.
+func _on_base_portal(destination: String, at: Transform3D) -> void:
+	if base != null and base.read_only and base.open_shared_portal(destination, at) and base_hud:
+		base_hud.show_notice("%s opened a portal to %s. Walk through it to go together." % [base.owner_name,
+				Portal.title_of(destination)])
+
+
 ## The owner of the base you are visiting changed it: see it as it is now.
 func _on_base_gear_changed(owner_stash: Array, owner_loadout: Dictionary, owner_upgrades: Array,
 		owner_plan: Dictionary) -> void:
@@ -1710,6 +1718,9 @@ func _on_portal_requested(destination: String) -> void:
 		return
 	if raid == null and base != null:
 		why = base.open_portal(destination)
+		if why == "" and destination != Portal.PLAZA and net != null and is_instance_valid(net) and base.portal != null:
+			# Whoever is in your base with you sees it open and may follow.
+			net.share_base_portal(destination, base.portal.transform)
 		if base_hud:
 			base_hud.show_notice(why if why != "" else "Portal to %s open. Walk through it." % Portal.title_of(destination))
 		return
@@ -3070,6 +3081,7 @@ func _try_join() -> void:
 	net.base_room_changed.connect(_on_base_room_changed)
 	net.base_presence_received.connect(_on_base_presence)
 	net.base_gear_changed.connect(_on_base_gear_changed)
+	net.base_portal_opened.connect(_on_base_portal)
 	net.portal_travel.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
 	phone.set_session(net)
 	if ahead == null:

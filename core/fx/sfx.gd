@@ -69,6 +69,14 @@ func _ready() -> void:
 	_streams["parry"] = _tones([1800.0, 2700.0, 3650.0], 0.35, 11.0, 0.45)
 	_streams["ability"] = _tones([520.0, 1040.0, 1560.0], 0.3, 9.0, 0.4)
 	_streams["loot"] = _tones([660.0, 990.0], 0.14, 20.0, 0.3)
+	# Scrip (`ScripCoins`): a pile spilling out of a body is a quick cascade
+	# of small clinks; each few chits that land in you ring a glassy bell,
+	# played a step higher each time up a scale, and the last lands with a
+	# bright chord.
+	_streams["scrip_spill"] = _clinks(0.6, 18)
+	_streams["scrip_chime"] = _bell([1046.5], 0.45, 0.32)
+	_streams["scrip_tick"] = _tones([3600.0, 5400.0], 0.03, 110.0, 0.2)
+	_streams["scrip_cash"] = _bell([1046.5, 1318.5, 1568.0, 2093.0], 0.9, 0.3)
 	_streams["thrust"] = _thrust_loop(0.6)
 	# Each flight rig's own voice, heard by everyone near (`ActorSkin`, the
 	# style pass): a jetpack's deep roar with a crackle in it, the air
@@ -704,6 +712,44 @@ func _tones(freqs: Array, duration: float, decay: float, gain: float) -> AudioSt
 		for f: float in freqs:
 			v += sin(TAU * f * t)
 		samples.append(v / freqs.size() * exp(-t * decay) * gain)
+	return _to_stream(samples, false)
+
+
+## A struck bell on each of `freqs`: the note with a few brighter,
+## slightly out-of-tune partials that die away faster than it does, and a
+## tiny click at the strike, so it rings like glass or a small coin.
+func _bell(freqs: Array, duration: float, gain: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * RATE)
+	var partials := [[1.0, 1.0, 6.0], [2.0, 0.5, 9.0], [2.76, 0.35, 14.0], [5.4, 0.18, 24.0]]
+	for i in count:
+		var t := float(i) / RATE
+		var v := 0.0
+		for f: float in freqs:
+			for part: Array in partials:
+				v += sin(TAU * f * float(part[0]) * t) * float(part[1]) * exp(-t * float(part[2]))
+		var strike := exp(-t * 900.0) * 0.6
+		var fade := clampf((duration - t) / 0.05, 0.0, 1.0)
+		samples.append((v / (freqs.size() * 2.0) + strike) * gain * fade)
+	return _to_stream(samples, false)
+
+
+## `count` small clinks scattered over `duration`, thick at first and
+## thinning out, each a short high bell at its own pitch.
+func _clinks(duration: float, count: int) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(duration * RATE))
+	samples.fill(0.0)
+	for k in count:
+		var start := int(pow(_rng.randf(), 2.0) * (duration - 0.12) * RATE)
+		var hz := _rng.randf_range(2200.0, 4200.0)
+		var loud := _rng.randf_range(0.08, 0.2)
+		for i in int(0.1 * RATE):
+			var t := float(i) / RATE
+			var at := start + i
+			if at >= samples.size():
+				break
+			samples[at] += (sin(TAU * hz * t) + 0.4 * sin(TAU * hz * 2.7 * t)) * exp(-t * 60.0) * loud
 	return _to_stream(samples, false)
 
 

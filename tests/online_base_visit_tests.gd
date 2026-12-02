@@ -92,6 +92,20 @@ static func run(t: Node) -> void:
 	t.check(ben.base_room.any(func(m: Dictionary) -> bool: return m.owner and m.loadout.get("primary", "") == "rifle_carbine"),
 			"and what she wears")
 
+	# Her squad portal opens for Ben too, where she put it; only the owner opens one.
+	var portals: Array = []
+	ben.base_portal_opened.connect(func(destination: String, at: Transform3D) -> void: portals.append([destination, at]))
+	var ana_portals: Array = []
+	ana.base_portal_opened.connect(func(destination: String, _at: Transform3D) -> void: ana_portals.append(destination))
+	var spot := Transform3D(Basis(Vector3.UP, 0.5), Vector3(1.0, 0.0, 3.0))
+	ana.share_base_portal("ashfront", spot)
+	ben.share_base_portal("ashfront", spot)
+	await t._wait_until(func() -> bool: return not portals.is_empty(), 240)
+	await t.frames(20)
+	t.check(portals.size() == 1 and portals[0][0] == "ashfront" and portals[0][1].origin.is_equal_approx(spot.origin),
+			"the owner's portal opens for the visitor where she put it")
+	t.check(ana_portals.is_empty(), "a visitor cannot open the room's portal")
+
 	# Leaving, or dropping off, takes you out of the room.
 	ben.close_base_room()
 	await t._wait_until(func() -> bool: return ana.base_room.size() == 1, 240)
@@ -101,6 +115,29 @@ static func run(t: Node) -> void:
 	await t._leave(ben)
 	await t._wait_until(func() -> bool: return ana.base_room.size() == 1, 300)
 	t.check(ana.base_room.size() == 1, "a visitor whose connection drops is gone from the room")
+
+	# A squadmate drops in without an invite; someone outside the squad cannot.
+	var cy_errors: Array[String] = []
+	cy.social_error.connect(func(reason: String) -> void: cy_errors.append(reason))
+	var cy_visits: Array = []
+	cy.base_visit_requested.connect(func(owner: String, _s: Array, _l: Dictionary, _u: Array, _p: Dictionary) -> void:
+		cy_visits.append(owner))
+	cy.visit_base("ana")
+	await t._wait_until(func() -> bool: return not cy_errors.is_empty(), 240)
+	t.check(not cy_errors.is_empty() and cy_visits.is_empty(), "someone outside your squad cannot drop in")
+	ana.send_invite("cass", "squad")
+	await t._wait_until(func() -> bool: return not cy.social_state.get("invites", []).is_empty(), 240)
+	var squad_invites: Array = cy.social_state.get("invites", [])
+	if not squad_invites.is_empty():
+		cy.answer_invite(int(squad_invites[0].id), true)
+	await t._wait_until(func() -> bool:
+		return cy.social_state.get("contacts", []).any(func(c: Dictionary) -> bool: return c.id == "ana" and c.get("squad", false)), 240)
+	cy.visit_base("ana")
+	await t._wait_until(func() -> bool: return not cy_visits.is_empty(), 240)
+	t.check(cy_visits == ["Ana"], "a squadmate drops in on your base without an invite")
+	cy.open_base_room(true)
+	await t._wait_until(func() -> bool: return ana.base_room.size() == 2, 240)
+	t.check(ana.base_room.size() == 2, "and joins you there")
 
 	await t._leave(cy)
 	await t._leave(ana)
