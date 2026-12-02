@@ -460,6 +460,12 @@ func is_two_handed() -> bool:
 	return is_two_handed_id(item_id)
 
 
+## True for a weapon with no edge (the bare hands, "box"): it thuds and
+## leaves no cut streak.
+func is_blunt() -> bool:
+	return swing_style == "box"
+
+
 func move_speed_mult() -> float:
 	if move_mult > 0.0:
 		return move_mult
@@ -1207,8 +1213,11 @@ func _light_attack(held: float) -> void:
 		return
 	combo_step = combo_step % 3 + 1
 	var finisher := combo_step == 3
-	# The hold before the release was already part of the windup.
-	var tell := light_tell if facing_blade() else 0.0
+	# The hold before the release was already part of the windup. A
+	# riposte drops the tell: the foe is reeling from the parry, so the
+	# answer comes as quick as the weapon can throw it (Sifu's parry and
+	# punch as one motion), still with the weapon's own windup.
+	var tell := light_tell if facing_blade() and actor.riposte_left <= 0.0 else 0.0
 	var windup := maxf(light_windup + tell - held, light_windup * light_windup_floor)
 	_combo_timer = combo_window + windup
 	_cooldown = windup + light_recover * (1.6 if finisher else 1.0)
@@ -1589,13 +1598,18 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 	if outcome == "hit":
 		# The blow is heard where it lands, by everyone (yours in your
 		# ears): a cut, the crunch of a heavy, or a clank on armor plates.
-		Sfx.play(impact_voice(other, contact_weight > 0.0), null if actor.is_player else chest,
+		Sfx.play(impact_voice(other, contact_weight > 0.0, is_blunt()), null if actor.is_player else chest,
 				2.0 if contact_weight > 0.0 else 0.0)
 	if actor.is_inside_tree() and outcome == "hit":
 		# A cut's streak and sparks where it lands (a guard's spark is
 		# struck where the blades meet, `ActorSkin`).
 		var away := other.global_position - actor.global_position
 		away.y = 0.0
+		if is_blunt():
+			# A punch leaves no cut: a puff of dust where it lands.
+			Fx.burst(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.6, 0.0) - away.normalized() * 0.2,
+					0.18 + 0.1 * contact_weight, Color(0.75, 0.7, 0.62))
+			return
 		Fx.slash(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.55, 0.0) - away.normalized() * 0.3,
 				cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
 
@@ -1618,7 +1632,10 @@ func cut_along() -> Vector3:
 
 ## What a clean blow on `other` sounds like: "melee_heavy" for a heavy,
 ## "melee_armor" for a light on someone wearing plates, else "melee_hit".
-static func impact_voice(other: Actor, heavy: bool) -> String:
+static func impact_voice(other: Actor, heavy: bool, blunt := false) -> String:
+	if blunt:
+		# A fist thuds into a body and knocks dully off plates.
+		return "impact_hard" if other.health.armor > 0.0 else "impact_flesh"
 	if heavy:
 		return "melee_heavy"
 	return "melee_armor" if other.health.armor > 0.0 else "melee_hit"
