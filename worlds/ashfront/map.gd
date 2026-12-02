@@ -240,7 +240,7 @@ const TRENCHES := [
 ## `APPROACH_GAP` metres from something that hides a crouching body. First
 ## saps, short zigzag trenches dug from the outer field toward the middle
 ## (`SAPS` of them, `_plan_saps`, own seed, `_saps`), then, once everything
-## else stands, wrecks and barricades dropped into whatever open ground is
+## else stands, tank wrecks and barricades dropped into whatever open ground is
 ## still left, the widest first (`_add_approach_cover`, own seed, at most
 ## `APPROACH_MAX`). The first `SMOKE_SCREENS` of those wrecks burn oil and
 ## keep a bank of smoke standing that hides people from bots and from eyes
@@ -756,7 +756,8 @@ func _plan_saps() -> void:
 
 
 func _sap_clear(at: Vector2) -> bool:
-	if maxf(absf(at.x), absf(at.y)) > FIELD - 24.0 or _in_works(at, 8.0):
+	# Well clear of the Works: its street runs out to a mouth a bike climbs.
+	if maxf(absf(at.x), absf(at.y)) > FIELD - 24.0 or _in_works(at, 40.0):
 		return false
 	if _road_distance(at) < ROAD_CLEAR + 6.0:
 		return false
@@ -1416,12 +1417,16 @@ func _add_approach_cover() -> void:
 		var roll := rng.randf()
 		var reach := 4.0
 		if roll < 0.6:
-			var kind := 0 if roll < 0.45 else 2
+			# Tanks only: a dropship's dressing is drawn for the big
+			# wrecks of the pushes, and a small one's would stand off its boxes.
+			var kind := 0
 			var big := rng.randf_range(0.75, 0.95)
 			_add_wreck(at, kind, _facing(-at) + rng.randf_range(-0.9, 0.9), big)
 			var wreck: Dictionary = _wrecks.back()
 			wreck["approach"] = true
-			reach = 3.0 if kind == 0 else 3.5
+			# Only a screen's wreck burns: a fire is a light and a plume.
+			wreck["burning"] = false
+			reach = 3.0
 			if screens < SMOKE_SCREENS and _screen_clear(at):
 				wreck["burning"] = true
 				var foot := _ground(at + Vector2.from_angle(rng.randf() * TAU) * 3.0)
