@@ -37,7 +37,13 @@ date in the same PR.
   (the slung weapons, a jetpack or wing pack) swing with it the less. The
   clip's facts (average hips, ground, average chest) are worked out once a
   rig (`_settle_facts`). It is one body for both views, so the first
-  person view bobs the less too. A slide (`Actor.slide_left`, `Actor.slide_low`)
+  person view bobs the less too. The shares are set from real running
+  (Caleb: make it look like real jogging and running): the body rises
+  and falls about 6 cm at the jog (real runners 6 to 9 cm) and 5 cm
+  flat out, a foot is down about three quarters of a jog (real joggers
+  70 to 80%) and about 60% of a sprint, and the chest turns about 9
+  and 13 degrees either side of its average (real thoraxes 15 to 25
+  degrees end to end). A slide (`Actor.slide_left`, `Actor.slide_low`)
   is simulated from `ActorCommand.slide` like a dash, so it predicts and
   replicates; the skin lays the pack's feet-first slide, mirrored to lead with the left leg ("Slide_L",
   `HUMAN_ANIMS["slide"]`) over the hips, legs and spine up to the chest

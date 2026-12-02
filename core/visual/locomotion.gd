@@ -127,11 +127,11 @@ var stride_rate := 3.0
 ## calms the arms, the head and whatever hangs on the back with it. The
 ## sprint (`_sprint_name`) has its own shares, since the pack's sprint is
 ## not calmed when the rig is built. Eased in at `settle_rate` a second.
-var settle_bounce := 0.5
+var settle_bounce := 0.75
 var settle_bounce_sprint := 0.4
-var settle_flight := 0.25
+var settle_flight := 0.13
 var settle_flight_sprint := 0.3
-var settle_heel := 0.03
+var settle_heel := 0.01
 var settle_trunk := 0.55
 var settle_trunk_sprint := 0.4
 var settle_rate := 5.0
