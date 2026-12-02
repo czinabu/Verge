@@ -1,20 +1,20 @@
 name: CI watchdog
 
 # Keeps the Tests workflow moving when GitHub or a runner drops the ball.
-# Every 15 minutes it:
-#   1. cancels a Tests run that has sat queued or pending for over 45 minutes
+# Every 10 minutes it:
+#   1. cancels a Tests run that has sat queued or pending for over 30 minutes
 #      (a job waiting for a runner that is offline, like the self-hosted PC
 #      runner, can otherwise hold its concurrency group for a day), or that
 #      has been running for over 90 minutes;
 #   2. starts Tests by hand on main, or an open PR, whose newest commit has no Tests
-#      run at all 10 minutes after it was pushed (GitHub sometimes drops the
+#      run at all 5 minutes after it was pushed (GitHub sometimes drops the
 #      pull_request event during an Actions incident). A draft without the
 #      full-ci label gets the offline tier only, as a push would.
 # The repository is public, so these runs cost no Actions minutes.
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "2,12,22,32,42,52 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -35,9 +35,9 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            const QUEUED_LIMIT_MIN = 45;
+            const QUEUED_LIMIT_MIN = 30;
             const RUNNING_LIMIT_MIN = 90;
-            const MISSED_GRACE_MIN = 10;
+            const MISSED_GRACE_MIN = 5;
             const { owner, repo } = context.repo;
             const now = Date.now();
             const minutesSince = (t) => (now - new Date(t).getTime()) / 60000;

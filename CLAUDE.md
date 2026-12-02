@@ -240,9 +240,9 @@ the offline tier ran). A group that starts a server must still pass when run
 alone (`-- --groups name`), since shards split the groups up. After adding a
 slow group, refresh `tests/group_times.json` with `-- --tier net --times-out`
 so the shards stay balanced; a missing entry just counts as an average group.
-A watchdog (`.github/workflows/ci-watchdog.yml`, every 15 minutes) cancels
-a Tests run stuck queued over 45 minutes or running over 90, and starts Tests
-by hand on main or an open PR whose newest commit got no run within 10 minutes; if
+A watchdog (`.github/workflows/ci-watchdog.yml`, every 10 minutes) cancels
+a Tests run stuck queued over 30 minutes or running over 90, and starts Tests
+by hand on main or an open PR whose newest commit got no run within 5 minutes; if
 your push shows no run, wait for it or start Tests yourself (workflow_dispatch).
 
 To see it rendered (needs a display or xvfb):
