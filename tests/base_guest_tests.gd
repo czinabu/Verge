@@ -59,6 +59,11 @@ static func run(t: Node) -> void:
 	await t.frames(4)
 	t.check(visit.suited and visit.player.frame_name != "" and visit.suited_kit.has("rifle_carbine"),
 			"a visitor wears their own gear in a friend's base")
+	# The owner's portal opens in the base you visit, where they put it.
+	var at := Transform3D(Basis(Vector3.UP, 0.4), Vector3(1.0, 0.0, 2.0))
+	t.check(visit.open_shared_portal("ashfront", at) and visit.portal != null
+			and visit.portal.position.is_equal_approx(at.origin), "the owner's portal opens for a visitor")
+	t.check(not visit.open_shared_portal("nowhere", at), "only to a place a base's portal goes")
 	visit.queue_free()
 	base.queue_free()
 	await t.frames(2)
