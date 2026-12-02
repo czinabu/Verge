@@ -10,6 +10,7 @@ static func run(t: Node) -> void:
 	var was := Engine.max_physics_steps_per_frame
 	Profile.reset()
 	Profile.welcome_granted = true
+	Engine.max_physics_steps_per_frame = 8
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	t.add_child(main)
 	await _drawn(t, 3)
@@ -26,6 +27,7 @@ static func run(t: Node) -> void:
 	t.check(Engine.max_physics_steps_per_frame == main.solo_catch_up, "and back to few once there are none")
 	main.queue_free()
 	await t.frames(5)
+	t.check(Engine.max_physics_steps_per_frame == 8, "and the engine's default (8) again once the game is gone")
 	Engine.max_physics_steps_per_frame = was
 
 
