@@ -1,5 +1,5 @@
 # Checks the exported gear finishes (value ranges, tiling seams, chip coverage) and builds a preview sheet.
-# Reads <Dir>\<finish>\Color.png, NormalGL.png and ORM.png for plate, fabric, webbing and rubber.
+# Reads <Dir>\<finish>\Color.png, NormalGL.png and ORM.png for plate, fabric, webbing, rubber, gunmetal and polymer.
 # Usage: pwsh -File tools\materials\texcheck.ps1 [-Dir assets\textures\gear] [-Preview <png>] [-NoPreview]
 param(
     [string]$Dir = (Join-Path $PSScriptRoot '..\..\assets\textures\gear'),
@@ -46,6 +46,11 @@ public static class AresTex {
         Func<double, float> pc = p => s[(int)Math.Min(s.Length - 1, p * s.Length)];
         return String.Format("mean {0:F3}  p1 {1:F3}  p50 {2:F3}  p99 {3:F3}  min {4:F3}  max {5:F3}",
             sum / s.Length, pc(0.01), pc(0.5), pc(0.99), s[0], s[s.Length - 1]);
+    }
+    // Mean in linear light of an sRGB-encoded channel (what GearShapes.FINISHES takes as "albedo").
+    public static double LinMean(float[] v) {
+        double s = 0; foreach (var f in v) s += f <= 0.04045 ? f / 12.92 : Math.Pow((f + 0.055) / 1.055, 2.4);
+        return s / v.Length;
     }
     public static double Frac(float[] v, float above) { int c = 0; foreach (var f in v) if (f > above) c++; return (double)c / v.Length; }
     // Tiling check. The mean step across the wrap seam (last column -> first column, last row -> first row) is ranked
@@ -112,7 +117,7 @@ public static class AresTex {
 }
 
 $Dir = (Resolve-Path $Dir).Path
-$mats = 'plate', 'fabric', 'webbing', 'rubber'
+$mats = 'plate', 'fabric', 'webbing', 'rubber', 'gunmetal', 'polymer'
 $shaded = @{}
 foreach ($m in $mats) {
     $fa = Join-Path $Dir "$m\Color.png"
@@ -120,6 +125,7 @@ foreach ($m in $mats) {
     $alb = [AresImg]::Load($fa); $orm = [AresImg]::Load((Join-Path $Dir "$m\ORM.png")); $nrm = [AresImg]::Load((Join-Path $Dir "$m\NormalGL.png"))
     Write-Host "== $m ($($alb.W)x$($alb.H))"
     Write-Host ("  albedo    " + [AresTex]::Stats($alb.R) + "   " + [AresTex]::Seam($alb, $alb.R))
+    Write-Host ("  albedo linear mean {0:F4}" -f [AresTex]::LinMean($alb.R))
     Write-Host ("  AO        " + [AresTex]::Stats($orm.R) + "   " + [AresTex]::Seam($orm, $orm.R))
     Write-Host ("  roughness " + [AresTex]::Stats($orm.G) + "   " + [AresTex]::Seam($orm, $orm.G))
     Write-Host ("  metallic  " + [AresTex]::Stats($orm.B) + "   metal>0.5: {0:P2}" -f [AresTex]::Frac($orm.B, 0.5))

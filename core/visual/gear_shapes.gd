@@ -280,13 +280,17 @@ const FINISHES := {
 	"fabric": {"tile": 0.12, "albedo": 0.2222, "rough": 0.8938, "metal": 0.0},
 	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
 	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
+	# Pack guns (`Look.GUN_FINISHES`, drawn by `gear.gdshader`).
+	"gunmetal": {"tile": 0.25, "albedo": 0.2575, "rough": 0.4205, "metal": 0.8482},
+	"polymer": {"tile": 0.15, "albedo": 0.2038, "rough": 0.7654, "metal": 0.0},
 }
 ## A finish with "chips" has a `Mask.png` (white where the paint is worn
 ## through, made from its ORM by `tools/materials/make_mask.py`): there the
 ## bare metal (`CHIP_COLOR`) is laid over after the paint's tint, so a chip
 ## reads bright and grey on any paint, not as a dark speck of it.
-## Its alpha is how much of the metal shows through: a chip keeps a little
-## of the paint's shade, so dark paints wear without sparkling.
+## Its alpha is how much of the metal shows through at most: a chip keeps a
+## little of the paint's shade. Dark paints wear less (`chip_strength`):
+## any metal shows against black, so full wear there reads as speckle.
 const CHIP_COLOR := Color(0.5, 0.51, 0.52, 0.65)
 ## Whether finishes are laid on (the "Fine surface detail" setting, off on
 ## the Low and Lowest picks: the flat colours then cost nothing).
@@ -316,7 +320,7 @@ static func dress_finish(m: StandardMaterial3D) -> void:
 	var chips: bool = on and bool(def.get("chips", false))
 	m.detail_enabled = chips
 	m.detail_mask = _finish_tex[meta[0] + "/Mask"] if chips else null
-	m.detail_albedo = _chip_texture() if chips else null
+	m.detail_albedo = _chip_texture(chip_strength(color)) if chips else null
 	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
 	var scale := 1.0 / float(def["tile"])
@@ -350,6 +354,18 @@ static func set_detail(on: bool) -> void:
 			dress_finish(m)
 
 
+## A finish's maps by name ("Color", "NormalGL", "ORM", and "Mask" for
+## one with chips), or empty when they are missing or nothing is drawn.
+static func finish_maps(finish: String) -> Dictionary:
+	if not drawn or not FINISHES.has(finish) or not _finish_ready(finish):
+		return {}
+	var maps := {}
+	for map: String in ["Color", "NormalGL", "ORM", "Mask"]:
+		if _finish_tex.has(finish + "/" + map):
+			maps[map] = _finish_tex[finish + "/" + map]
+	return maps
+
+
 static func _finish_ready(finish: String) -> bool:
 	if _finish_tex.has(finish + "/Color"):
 		return true
@@ -367,12 +383,24 @@ static func _finish_ready(finish: String) -> bool:
 
 
 ## Bare metal for chips: one colour, so a tiny texture.
-static func _chip_texture() -> Texture2D:
-	if not _finish_tex.has("chip"):
+## How much a chip shows on `paint`: `CHIP_COLOR`'s alpha on mid and light
+## paints, about half that on near-black ones (by the paint's linear luma).
+static func chip_strength(paint: Color) -> float:
+	var lin := paint.srgb_to_linear()
+	var luma := lin.r * 0.2126 + lin.g * 0.7152 + lin.b * 0.0722
+	return CHIP_COLOR.a * lerpf(0.5, 1.0, smoothstep(0.01, 0.2, luma))
+
+
+## Bare metal for chips at `strength`: one colour, so a tiny texture, kept
+## per strength in steps of a twentieth.
+static func _chip_texture(strength: float) -> Texture2D:
+	var step := roundi(clampf(strength, 0.0, 1.0) * 20.0)
+	var key := "chip/%d" % step
+	if not _finish_tex.has(key):
 		var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
-		img.fill(CHIP_COLOR)
-		_finish_tex["chip"] = ImageTexture.create_from_image(img)
-	return _finish_tex["chip"]
+		img.fill(Color(CHIP_COLOR.r, CHIP_COLOR.g, CHIP_COLOR.b, step / 20.0))
+		_finish_tex[key] = ImageTexture.create_from_image(img)
+	return _finish_tex[key]
 
 
 ## A lit part: an accent, a seam, a gauge.

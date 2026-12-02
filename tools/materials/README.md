@@ -20,6 +20,8 @@ seamlessly. The exported maps live in `assets/textures/gear/<finish>/`:
 | `fabric`      | `fabric_weave`   | 500D Cordura-style 2x2 basket weave, 256 yarns across the tile.                              |
 | `webbing`     | `webbing`        | Woven nylon strap (MOLLE webbing): fine ribs along U, 256 across the tile.                   |
 | `rubber`      | `rubber`         | Matte rubber with fine grain and faint scuffs.                                               |
+| `gunmetal`    | `gunmetal`       | Machined steel/aluminium (gun receivers): fine brushing along U, a few tiny tool marks, slight burnished wear spots; metallic about 0.85. Tile about 0.25 m. |
+| `polymer`     | `polymer`        | Injection-moulded gun polymer: fine grip stipple, faint mould mottling, a few light scuffs. Tile about 0.15 m. |
 
 ## Files
 
@@ -30,7 +32,8 @@ seamlessly. The exported maps live in `assets/textures/gear/<finish>/`:
   `ares_out_ao` and `ares_out_height` (height in millimetres).
 - `build_ptex.py`: writes `<graph>.ptex` next to itself from the GLSL. Each
   graph is one custom shader node, Material Maker's `normal_map2` node (height
-  to normal, strength set from a 0.5 m tile and a per-material exaggeration),
+  to normal, strength set from the metres the tile covers (0.5 m unless the
+  material gives its own) and a per-material exaggeration),
   and the Material node.
 - `<graph>.ptex`: the generated graphs (open them in Material Maker to look
   around; edit the GLSL, not the graph).
@@ -84,10 +87,13 @@ grey, so it equals each channel.
 | `fabric`  | 0.5084        | 0.9554     | 0.8938            | 0.0000            |
 | `webbing` | 0.5071        | 0.9824     | 0.8428            | 0.0000            |
 | `rubber`  | 0.4681        | 0.9679     | 0.8972            | 0.0000            |
+| `gunmetal`| 0.5443        | 0.9980     | 0.4205            | 0.8482            |
+| `polymer` | 0.4887        | 0.9316     | 0.7654            | 0.0000            |
 
 `GearShapes.FINISHES` takes the albedo mean in linear light instead (the
 shader multiplies there): plate 0.2385, fabric 0.2222, webbing 0.2209,
-rubber 0.1858. After re-exporting the plate (or any finish with chips), run
+rubber 0.1858, gunmetal 0.2575, polymer 0.2038 (`texcheck.ps1` prints it as
+"albedo linear mean"). After re-exporting the plate (or any finish with chips), run
 `python tools/materials/make_mask.py assets/textures/gear/plate` to remake
 its `Mask.png`, the worn-through areas where the game lays bare metal over
 the paint.
