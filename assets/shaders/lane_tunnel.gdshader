@@ -48,6 +48,6 @@ void fragment() {
 	// The mouth: the walls lit by the light at the end, brightest beside it.
 	float to_end = end_at - UV.y;
 	float mouth = exp(-abs(to_end) / (to_end > 0.0 ? 16.0 : 6.0));
-	col += end_light * (mouth * 0.7 + mouth * mouth * mouth * 1.6);
+	col += end_light * (mouth * 0.55 + mouth * mouth * mouth * 0.9);
 	ALBEDO = col;
 }

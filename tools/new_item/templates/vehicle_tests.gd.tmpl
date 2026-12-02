@@ -1,0 +1,46 @@
+extends RefCounted
+## __NAME__ (`__ID__`), made by `tools/new_item` as a copy of `__LIKE__`:
+## its stats, seats and race profile are all read, it is parked in its own
+## bay on the Test Range, and it takes a rider and drives. Add a check here
+## for each thing it does that `__LIKE__` does not. The runner finds this
+## file by itself.
+
+const ID := "__ID__"
+const ContentLint := preload("res://tests/content_lint_tests.gd")
+
+
+static func run(t: Node) -> void:
+	print("__NAME__: a new vehicle on the Test Range")
+	t.check(ItemDB.has_item(ID) and ItemDB.has_tag(ID, "vehicle"), "__ID__: ItemDB knows it, as a vehicle")
+	if not ItemDB.has_item(ID):
+		return
+	var probes := ContentLint._probes()
+	var problems := ContentLint.item_problems_of(ID, ItemDB.get_item(ID).tags, ItemDB.item_stats(ID), probes)
+	problems.append_array(ContentLint.vehicle_problems_of(ID, ItemDB.item_stats(ID), probes))
+	t.check(problems.is_empty(), "__ID__: every stat, seat and race key is read by something %s" % [problems])
+	var world := Worlds.get_world("range")
+	var raid := world.new_raid()
+	t.add_child(raid)
+	raid.apply_to_profile = false
+	raid.start(world, 7)
+	await t.frames(5)
+	var ride: Node3D = null
+	for vehicle: Node3D in raid.vehicles:
+		if vehicle.get("item_id") == ID:
+			ride = vehicle
+	t.check(ride != null, "__ID__: it is parked in a bay of the range's vehicle row")
+	if ride == null:
+		await t._end_raid(raid)
+		return
+	var me := raid.player
+	me.global_position = ride.global_position + Vector3(2, 0, 0)
+	await t.frames(2)
+	t.check(ride.call("mount", me) and ride.get("rider") == me, "__ID__: it takes a rider")
+	var from := ride.global_position
+	me.cmd.move = Vector2(0, 1)
+	var moved: bool = await t._wait_until(func() -> bool:
+		return ride.global_position.distance_to(from) > 1.0, 240)
+	me.cmd.move = Vector2.ZERO
+	t.check(moved, "__ID__: it drives (%.1f m)" % ride.global_position.distance_to(from))
+	ride.call("dismount")
+	await t._end_raid(raid)

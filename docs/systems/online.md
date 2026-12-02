@@ -135,6 +135,19 @@ date in the same PR.
   `speed`, `slip` and a bump's `knock` and `spin` fixed at once (only the
   server moves a vehicle yours runs into, so a bump is often first seen in
   the correction).
+- The guard is judged from the defender's side the same way: the server
+  keeps how far behind it each player's latest input was made
+  (`Actor.view_behind`, from the seen tick), and a melee cut reaching a
+  player whose guard is down waits up to that long (at most
+  `MeleeWeapon.parry_slack`, 0.15 s) for a guard they had already raised on
+  their screen (`MeleeWeapon._late_hits`). One that rises in that time is
+  judged as raised `view_behind` before it came (a parry inside
+  `parry_window`); one raised after the cut showed there is too late. The
+  claimed lag is capped at the slack, so an old view tick buys a cheat no
+  more than honest lag gets. Without it a guard 0.12 s early failed every
+  time at 100 ms of round trip (`tests/online_parry_tests.gd`, a bench
+  that prints its table; `tests/melee_late_guard_tests.gd` checks the rule
+  without a network).
 - The account service (DESIGN.md section 14): official servers share one
   set of accounts, kept by one headless program, `-- --account-service`
   (`core/account/account_service.gd`: the same `StashService` on SQLite,

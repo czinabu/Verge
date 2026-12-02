@@ -219,6 +219,7 @@ func _ready() -> void:
 			"ability": "vault", "ability_windup": 0.25, "ability_recover": 0.2, "ability_knock": 7.0,
 			"ability_lift": 11.0, "ability_cooldown": 12.0, "ability_stamina": 20.0},
 			"A light spear of marsh reed and chitin. Long reach and quick to move with, but it hits softer.")
+	# New weapons made by `tools/new_item` go in above this line.
 
 	# Backpacks (Caleb's call: four sizes, bought from the Outfitter). None
 	# worn is the 12-slot field pack everyone has; each bigger one carries
@@ -439,6 +440,7 @@ func _ready() -> void:
 			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
 			"max_health": 320.0, "small_arms_share": 0.5},
 			"Starfighter. Fast across the map and fragile; it cannot hover, and only flies in worlds with open skies.")
+	# New vehicles made by `tools/new_item` go in above this line.
 
 	# Blueprints (DESIGN.md section 10). Found in the PvP world and at stake
 	# until they are home; once in a stash a blueprint is learned for good
