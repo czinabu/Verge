@@ -662,11 +662,17 @@ date in the same PR.
   the bone), and the colour, roughness and metal are divided by each map's
   measured mean, so a paint keeps its average shade and only gains detail.
   A plate's chips (its `Mask.png`) are bare metal laid over after the
-  paint's tint, so they read bright on any paint. Finishes are view only:
+  paint's tint, so they read bright on any paint, and wear about half as
+  much on near-black paints (`GearShapes.chip_strength`). Finishes are view only:
   a headless server loads none (`GearShapes.drawn`). The "Fine surface
   detail on gear" setting (`GameSettings.surface_detail`, off on the Low and
   Lowest picks) switches them on every material at once
   (`GearShapes.set_detail`); off, gear is its old flat colours at no cost.
+  Pack guns wear two more, through `gear.gdshader` (`Look.GUN_FINISHES`,
+  `Look._weather_model` with `finished`): their dark frames gunmetal, their
+  light shells polymer, scaled to the gun's fitted size and switched by the
+  same setting (the `gear_detail` shader global, `Look.set_gear_detail`).
+  Hero guns keep their own baked maps.
   Adding a finish: a new graph, its maps, a `FINISHES` row with the means
   `texcheck.ps1` measures (albedo in linear light), and pass its name to
   `GearShapes.mat`.
