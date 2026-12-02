@@ -274,6 +274,9 @@ var _warm_check := 0.0
 ## Online: seconds to the next report of where you stand in a shared base.
 var _base_presence_left := 0.0
 const BASE_PRESENCE_EVERY := 0.1
+## Online: a squadmate's base to drop in on once signed in to the program
+## their base is on (`_on_base_visit_elsewhere`), by account id, or "".
+var _pending_visit := ""
 var _dress_waited := 0.0
 var _trip_work := Callable()
 ## The start screen's flare until your view stands (`_lift_opening`).
@@ -794,8 +797,10 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.owner_name = owner_name
 	base.read_only = owner_name != ""
 	if base.read_only:
-		# A visitor wears their own loadout, as their friends see them.
+		# A visitor wears their own loadout, as their friends see them, and
+		# online may change it at the locker by the door (the guest locker).
 		base.wear = hub.current_loadout()
+		base.guest_locker = net != null and is_instance_valid(net) and hub.in_lobby()
 	if not base.read_only:
 		base.paints = _my_look().get("paints", {})
 		base.trail = RigTrail.clean(_my_look().get("trail", ""))
@@ -870,6 +875,26 @@ func _on_base_room_changed(members: Array) -> void:
 func _on_base_presence(account_id: String, data: Array) -> void:
 	if base != null and data.size() == 3:
 		base.guest_moved(account_id, data[0], data[1], data[2])
+
+
+## Dropping in on a squadmate whose base is on another of this server's
+## programs (one per world): the game goes to that program's lobby the way
+## the phone's Join goes to a world, without deploying, and asks there.
+func _on_base_visit_elsewhere(owner_id: String, world_id: String) -> void:
+	var world := Worlds.get_world(world_id)
+	if raid != null or world == null:
+		return
+	var way := _route(world_id)
+	if way.is_empty():
+		phone.show_notice("Their base is on a part of this server you cannot reach.")
+		return
+	_pending_visit = owner_id
+	phone.close()
+	leave_base()
+	net.queue_free()
+	net = null
+	_show_travel("On the way to your squadmate's base...", world)
+	_begin_join(way[0], way[1], 3)
 
 
 ## The owner of the base you are in opened a portal: it opens here too, and
@@ -1114,7 +1139,7 @@ func _on_bench_closed() -> void:
 
 ## A station in your base opens its screen over the room.
 func open_station(id: String) -> void:
-	if base == null or base.read_only:
+	if base == null or (base.read_only and not base.guest_may_use(id)):
 		return
 	var console := base.station(id)
 	if console == null:
@@ -1122,7 +1147,7 @@ func open_station(id: String) -> void:
 	if id == "wardrobe":
 		_use_wardrobe()
 		return
-	hub.open_station(id, base.also_shows(id))
+	hub.open_station(id, [] if base.read_only else base.also_shows(id))
 	if not hub.visible:
 		return
 	# The screen comes up on the console itself and the view moves in to it.
@@ -1322,6 +1347,10 @@ func _on_base_trail(trail: String) -> void:
 
 ## Shows the base whatever the hub would show now.
 func _refresh_base() -> void:
+	if base and base.read_only:
+		# A visitor changed their loadout at the guest locker: they wear it.
+		base.wear = hub.current_loadout()
+		base.suit_up()
 	if base and not base.read_only:
 		base.show_paints(_my_look().get("paints", {}))
 		base.show_trail(_my_look().get("trail", ""))
@@ -3082,6 +3111,7 @@ func _try_join() -> void:
 	net.base_presence_received.connect(_on_base_presence)
 	net.base_gear_changed.connect(_on_base_gear_changed)
 	net.base_portal_opened.connect(_on_base_portal)
+	net.base_visit_elsewhere.connect(_on_base_visit_elsewhere)
 	net.portal_travel.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
 	phone.set_session(net)
 	if ahead == null:
@@ -3341,6 +3371,12 @@ func _on_online_signed_in(account: Dictionary) -> void:
 		_expect_arrival()
 		return
 	go_home()
+	if _pending_visit != "":
+		# Here to drop in on a squadmate's base: ask again, on this program.
+		net.visit_base(_pending_visit)
+		_pending_visit = ""
+		_back_notice = ""
+		return
 	if base_hud:
 		var text := _back_notice if _back_notice != "" else \
 				"Connected to %s. Open a portal from your watch to deploy." % world.display_name
@@ -3700,6 +3736,7 @@ func _at_plaza() -> bool:
 ## Could not connect or sign in, or the connection dropped in the lobby.
 func _on_online_failed(reason: String) -> void:
 	_recovery_code = ""
+	_pending_visit = ""
 	var was_refused := net != null and (net.refused or net.outdated != "" or not net.identity_changed.is_empty())
 	if net:
 		if net.refused:

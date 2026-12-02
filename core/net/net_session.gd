@@ -97,6 +97,10 @@ signal base_gear_changed(stash: Array, loadout: Dictionary, upgrades: Array, pla
 ## Client: the owner of the base you are in opened a squad portal to
 ## `destination`, standing at `at` (base-local).
 signal base_portal_opened(destination: String, at: Transform3D)
+## Client: the squadmate whose base you asked to drop in on is in it on
+## another of this server's programs, the one running `world_id` (one
+## program per world): go there, then ask again (`Main._on_base_visit_elsewhere`).
+signal base_visit_elsewhere(owner_id: String, world_id: String)
 ## Client: the server made this account a new recovery code (`recovery_code`),
 ## "ABCD-EFGH-JKMN-PQRS", or "" with `error` set if it could not.
 signal recovery_code_received(code: String, error: String)
@@ -4915,7 +4919,12 @@ func _request_visit_base(owner_id: String) -> void:
 		return
 	var room: Dictionary = _base_rooms.get(str(result.invite.from), {})
 	if room.is_empty() or not room.has(str(result.invite.from)):
-		_social_error.rpc_id(peer, "%s is not in their base right now." % str(result.invite.from_name))
+		var there := str(result.get("world", ""))
+		if result.get("at_home", false) and there != "" and there != world_id and Worlds.get_world(there) != null:
+			# In their base on another program: the visitor's game goes there.
+			_base_visit_elsewhere.rpc_id(peer, str(result.invite.from), there)
+		else:
+			_social_error.rpc_id(peer, "%s is not in their base right now." % str(result.invite.from_name))
 		return
 	if room.size() >= SocialService.MAX_SQUAD and not room.has(account_id):
 		_social_error.rpc_id(peer, "That base is full.")
@@ -5060,6 +5069,12 @@ func _request_base_portal(destination: String, at: Transform3D) -> void:
 		var session: Variant = entry[0]
 		if other != account_id and is_instance_valid(session) and session._here(entry[1]):
 			session._base_portal.rpc_id(entry[1], destination, at.orthonormalized())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _base_visit_elsewhere(owner_id: String, there: String) -> void:
+	if Worlds.get_world(there) != null:
+		base_visit_elsewhere.emit(owner_id, there)
 
 
 @rpc("authority", "call_remote", "reliable")
