@@ -203,8 +203,16 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	# The base pose: the stand for the body and legs, the grip's fist for
 	# the fingers.
 	base = _pose_from(arm, spec.get("base", "Idle_Neutral"), spec.get("base_frame", 0))
-	fist = _pose_from(arm, spec.get("fist", "Sword_Idle"), 0,
+	fist = _pose_from(arm, spec.get("fist", "Sword_Idle"), spec.get("fist_frame", 0),
 			[b.name for b in arm.pose.bones if b.name.startswith(FINGERS)])
+	if "fist_tight" in spec:
+		# A fist with nothing in it: the grip's curl carried further, the
+		# fingers (and less the thumb) shut tight on the palm.
+		for name, m in fist.items():
+			axis, angle = m.to_quaternion().to_axis_angle()
+			share = spec["fist_tight"] if not name.startswith("Thumb") else 1.0 + (spec["fist_tight"] - 1.0) * 0.4
+			q = Quaternion(axis, angle * share)
+			fist[name] = Matrix.Translation(m.to_translation()) @ q.to_matrix().to_4x4()
 	base.update(fist)
 	action = bpy.data.actions.new(spec["name"])
 	arm.animation_data.action = action

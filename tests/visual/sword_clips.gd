@@ -5,7 +5,10 @@ extends RefCounted
 ## own eyes, one sheet a move.
 ##
 ##   godot --path . res://tests/visual_check.tscn -- <dir> --sword-clips-only \
-##       [moves=light_right,light_left,overhead,heavy,guard] [views=side,front,first] [frames=12] [every=3]
+##       [moves=light_right,light_left,overhead,heavy,guard] [views=side,front,first] [frames=12] [every=3] [fists]
+##
+## `fists` shoots the bare hands' set instead (`clips/fists.py`), its moves
+## jab, cross, hook, heavy and guard, saved as `fists_<move>.png`.
 ##
 ## Run it with `--fixed-fps 60` so each column is `every` ticks apart.
 ##
@@ -14,6 +17,9 @@ extends RefCounted
 ## each column showed.
 
 const MOVES := ["light_right", "light_left", "overhead", "heavy", "guard"]
+const FIST_MOVES := ["jab", "cross", "hook", "heavy", "guard"]
+## A move's place in the combo (`MeleeWeapon.combo_step`).
+const STEPS := {"light_right": 0, "light_left": 1, "overhead": 2, "jab": 0, "cross": 1, "hook": 2}
 const VIEWS := ["side", "front", "first"]
 const TILE := Vector2i(320, 360)
 const RangeShots := preload("res://tests/visual/range.gd")
@@ -24,6 +30,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var views: Array = VIEWS.duplicate()
 	var frames := 12
 	var every := 3
+	var bare := "fists" in args
+	if bare:
+		moves = FIST_MOVES.duplicate()
 	for arg in args:
 		if arg.begins_with("moves="):
 			moves = Array(arg.substr(6).split(","))
@@ -41,11 +50,18 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	(staged.hud as CanvasLayer).visible = false
 	var blade: MeleeWeapon = null
 	for i in p.weapons.size():
-		if p.weapons[i] is MeleeWeapon:
+		if p.weapons[i] is MeleeWeapon and not bare:
 			blade = p.weapons[i]
 			p._draw_weapon(i)
 	p.weapons_locked = false
 	p.set_physics_process(true)
+	if bare:
+		p.cmd.switch_weapon = ActorCommand.HOLSTER
+		await v._settle(30)
+		p.cmd.switch_weapon = ActorCommand.FISTS
+		await v._settle(3)
+		p.cmd.switch_weapon = -1
+		blade = p.fists
 	await v._settle(40)
 	var skin := p.get_node_or_null("Skin")
 	if blade == null or skin == null or skin.get("clips") == null:
@@ -99,7 +115,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 				if row == 0:
 					shown.append("%s@%.1f w%.2f" % [skin.clips.clip, skin.clips.frame, skin.clips.weight])
 			p.cmd.secondary = false
-		var path := dir.path_join(move + ".png")
+		var path := dir.path_join(("fists_" if bare else "") + move + ".png")
 		sheet.save_png(path)
 		print("sword clips  %-12s %s" % [move, " | ".join(shown)])
 		print("saved ", path)
@@ -114,6 +130,6 @@ static func _press(p: Actor, blade: MeleeWeapon, move: String) -> void:
 			blade.combo_step = 0
 			p.cmd.tertiary_pressed = true
 		_:
-			blade.combo_step = {"light_right": 0, "light_left": 1, "overhead": 2}.get(move, 0)
+			blade.combo_step = STEPS.get(move, 0)
 			blade._combo_timer = 1.0 if blade.combo_step > 0 else 0.0
 			p.cmd.primary_pressed = true

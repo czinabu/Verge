@@ -19,7 +19,8 @@ clip_set = importlib.import_module("clips." + str(a.get("set", "sword")))
 only = str(a["only"]).split(",") if "only" in a else None
 out = os.path.abspath(str(a.get("out", "blender_out")))
 views = str(a.get("views", "side,front,eyes")).split(",")
-weapon = str(a.get("weapon", a.get("set", "sword")))
+# A set holding nothing (the fists) says so with `WEAPON = ""`.
+weapon = str(a.get("weapon", getattr(clip_set, "WEAPON", a.get("set", "sword"))))
 built = []
 for spec in clip_set.CLIPS:
 	if only and spec["name"] not in only:
