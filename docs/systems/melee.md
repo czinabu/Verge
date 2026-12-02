@@ -307,7 +307,17 @@ date in the same PR.
   `timed_window` for `timed_block_cost` of the stamina, and a guard held
   longer drains (`_drain_held_guard`); a guard raised straight after one
   that met nothing is not timed (`guard_rearm`), one that met its hit in
-  time rearms at once (`_guard_paid`). A blow landing on a windup
+  time rearms at once (`_guard_paid`). A parry leaves a riposte ready
+  (`Actor.riposte_left`): the next strike lands `riposte_mult` harder and
+  drops the blade-on-blade tell (`light_tell`), so parry then strike is one
+  quick motion (Sifu's), still with the weapon's own windup. How it all
+  flows is measured in `tests/melee_flow_tests.gd`, for fists and a blade:
+  motion on the press's tick (the arm draws back on the press,
+  `ActionPose.charge_amount`), a guard up within 0.12 s of a strike
+  landing, a mashed string with no press lost, and a riposte no slower than
+  a plain light. Fists are blunt (`is_blunt`, the "box" style): a punch
+  thuds (`impact_flesh`, `impact_hard` on plates) and puffs dust instead of
+  a cut's streak. A blow landing on a windup
   interrupts it (`interrupt_stagger`); strikes landing together clash
   (`clashes_with`); the kick (`ActorCommand.kick_pressed`, V,
   `MeleeWeapon.kick`) goes through a guard and breaks it open but loses to
