@@ -969,6 +969,21 @@ func open_portal(destination: String) -> String:
 	return ""
 
 
+## A portal the owner of this base opened, as their game placed it
+## (base-local), so everyone in the base with them can walk through it
+## (shared visits). Only to a place a base's portal may go.
+func open_shared_portal(destination: String, at: Transform3D) -> bool:
+	if destination not in Portal.from_base() or not at.origin.is_finite():
+		return false
+	close_portal()
+	portal = Portal.new()
+	portal.name = "Portal"
+	portal.destination = destination
+	add_child(portal)
+	portal.transform = at.orthonormalized()
+	return true
+
+
 func close_portal() -> void:
 	if portal != null and is_instance_valid(portal):
 		portal.queue_free()

@@ -226,9 +226,10 @@ residences and Sola at the arena, besides:
   there, what they wear and where each stands (a shared room, not a base
   run on the server; Caleb's pick, 2 December 2026, since nothing in a base
   settles a result), and their pads light as they step on. Your changes
-  reach them as you make them. Still planned: joining a squadmate's base
-  from the phone without an invite, the portal from the watch taking
-  everyone on the pads, the plan table doubling as the squad's war table (the
+  reach them as you make them. A squadmate can drop in from the phone
+  (Visit base) without an invite, and the portal you open from the watch
+  opens for everyone in your base, so the squad heads out together. Still
+  planned: the plan table doubling as the squad's war table (the
   destination picked on the watch and each squadmate's kit), a guest
   locker where a visitor changes their own loadout from their own stash,
   and the armory and workshop opening onto each other where they stand

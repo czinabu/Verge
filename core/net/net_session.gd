@@ -94,6 +94,9 @@ signal base_presence_received(account_id: String, data: Array)
 ## Client: the owner of the base you are visiting changed their gear,
 ## upgrades or plan; show the base as it now is.
 signal base_gear_changed(stash: Array, loadout: Dictionary, upgrades: Array, plan: Dictionary)
+## Client: the owner of the base you are in opened a squad portal to
+## `destination`, standing at `at` (base-local).
+signal base_portal_opened(destination: String, at: Transform3D)
 ## Client: the server made this account a new recovery code (`recovery_code`),
 ## "ABCD-EFGH-JKMN-PQRS", or "" with `error` set if it could not.
 signal recovery_code_received(code: String, error: String)
@@ -4856,16 +4859,45 @@ func _request_answer_invite(invite_id: int, accept: bool) -> void:
 		return
 	var invite: Dictionary = result.invite
 	if invite.get("kind", "") == "base":
-		# A base is a view of the owner's gear and upgrades, so send just that.
-		var owner: Dictionary = await stash.fetch(str(invite.get("from", "")))
-		if not _here(peer):
-			return
-		# They may now join the owner's shared base (`_request_base_room`).
-		_base_grant[peer] = str(invite.get("from", ""))
-		_base_visit.rpc_id(peer, str(invite.get("from_name", "")), owner.get("stash", []), owner.get("loadout", {}),
-				owner.get("base_upgrades", []), owner.get("base_plan", {}))
+		await _send_base_visit(peer, invite)
 	else:
 		_world_invite_accepted.rpc_id(peer, invite)
+
+
+## Server: lets `peer` into the base an accepted invite (or a squadmate's
+## drop-in) names: they may join its shared room (`_request_base_room`),
+## and get the owner's gear, upgrades and plan to build it from.
+func _send_base_visit(peer: int, invite: Dictionary) -> void:
+	var owner: Dictionary = await stash.fetch(str(invite.get("from", "")))
+	if not _here(peer):
+		return
+	_base_grant[peer] = str(invite.get("from", ""))
+	_base_visit.rpc_id(peer, str(invite.get("from_name", "")), owner.get("stash", []), owner.get("loadout", {}),
+			owner.get("base_upgrades", []), owner.get("base_plan", {}))
+
+
+## Phone: drop in on a squadmate who is in their base right now, without
+## an invite. The social service says whether you may (`SocialService.visit`);
+## the owner must be in their base on this server.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_visit_base(owner_id: String) -> void:
+	if not _allow("social"):
+		return
+	var account_id := _social_sender()
+	if account_id == "":
+		return
+	var peer := _api.get_remote_sender_id()
+	var result: Dictionary = await _social_do("visit", account_id, [owner_id.left(64)])
+	if not _social_answer(peer, result):
+		return
+	var room: Dictionary = _base_rooms.get(str(result.invite.from), {})
+	if room.is_empty() or not room.has(str(result.invite.from)):
+		_social_error.rpc_id(peer, "%s is not in their base right now." % str(result.invite.from_name))
+		return
+	if room.size() >= SocialService.MAX_SQUAD and not room.has(account_id):
+		_social_error.rpc_id(peer, "That base is full.")
+		return
+	await _send_base_visit(peer, result.invite)
 
 
 ## `action` is "leave" (the only thing done to a squad from the phone; one is
@@ -4978,6 +5010,39 @@ func _request_base_room(visiting: bool) -> void:
 	room[account_id] = [self, peer]
 	_base_room_in[peer] = room_owner
 	_send_base_room(room_owner)
+
+
+## Client: you opened a squad portal in your own base; whoever is in it
+## with you sees it too.
+func share_base_portal(destination: String, at: Transform3D) -> void:
+	if base_room.size() > 1 and _is_connected() and not account.is_empty():
+		_request_base_portal.rpc_id(1, destination, at)
+
+
+## Server: only the owner of a room opens its portal, only to a place a
+## base's portal may go, and only within reach of the base.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_base_portal(destination: String, at: Transform3D) -> void:
+	if not _allow("social"):
+		return
+	var peer := _api.get_remote_sender_id()
+	var account_id: String = _peer_account.get(peer, "")
+	if account_id == "" or _base_room_in.get(peer, "") != account_id or destination not in Portal.from_base():
+		return
+	if not at.origin.is_finite() or absf(at.origin.x) > HomeBase.GUEST_REACH or absf(at.origin.z) > HomeBase.GUEST_REACH:
+		return
+	var room: Dictionary = _base_rooms.get(account_id, {})
+	for other: String in room:
+		var entry: Array = room[other]
+		var session: Variant = entry[0]
+		if other != account_id and is_instance_valid(session) and session._here(entry[1]):
+			session._base_portal.rpc_id(entry[1], destination, at.orthonormalized())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _base_portal(destination: String, at: Transform3D) -> void:
+	if destination in Portal.from_base():
+		base_portal_opened.emit(destination, at)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -5103,6 +5168,12 @@ func send_invite(to: String, kind: String) -> void:
 func answer_invite(invite_id: int, accept: bool) -> void:
 	if _is_connected() and not account.is_empty():
 		_request_answer_invite.rpc_id(1, invite_id, accept)
+
+
+## Phone: drop in on a squadmate's base (they must be in it).
+func visit_base(owner_id: String) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_visit_base.rpc_id(1, owner_id)
 
 
 ## Phone: leave the squad you are in.
