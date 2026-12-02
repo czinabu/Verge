@@ -36,11 +36,13 @@ sets beside them: `assets/textures/<Name>/Color.jpg` (sRGB),
 quality 90. `export_surfaces.ps1` exports them and `convert_surfaces.py`
 turns Material Maker's PNGs into that layout, scales the colour map so its
 mean lands on the set's target exactly, and prints its means, luminance
-spread, roughness and a seam check.
+spread, roughness and a seam check. A set can name a base scan: then the graph's albedo is a colour
+multiplier (stored halved), its roughness an offset around 0.5, and its normal
+is blended over the scan's.
 
 | Set            | Graph           | Tile   | Size | What it is |
 |----------------|-----------------|--------|------|------------|
-| `ConcreteCast` | `concrete_cast` | 4.5 m  | 2048 | Weathered cast-in-place concrete (for the `concrete` kind, in place of Concrete012, with its mean colour: linear 0.249, 0.216, 0.163). Formwork panels on a 1.5 m grid, set half a panel in from the tile edge: faint joint lines with a little spalling, each panel its own shade (+-4 %) with a slight drift top to bottom, tie holes near some panel corners. Hairline cracks in a few places, a rare patch repair, short water stains dripping down from stretches of the horizontal joints (down the wall is towards smaller V) and faint run-off. Fine pores and aggregate kept subtle. Roughness about 0.81 to 0.88, stains a little smoother. |
+| `ConcreteCast` | `concrete_cast` | 4.5 m  | 2048 | Weathered cast-in-place concrete (for the `concrete` kind) on the ambientCG Concrete012 scan: the scan, tiled once per 4.5 m as it was used before and upscaled, gives the base colour, pores, aggregate and roughness; the graph lays the structure over it. Formwork panels on a 1.5 m grid, set half a panel in from the tile edge: faint joint lines with a little spalling, each panel one flat shade (+-3 %), tie holes near some panel corners, hairline cracks in a few places and short water stains dripping down from stretches of the horizontal joints (down the wall is towards smaller V; a little smoother). The mean is Concrete012's (linear 0.249, 0.216, 0.163). |
 | `SteelWorn`    | `steel_worn`    | 2.5 m  | 1024 | Worn painted steel (for the `metal` kind): near-neutral grey paint (sRGB mean 0.43, worlds tint it), faintly mottled, soft wear patches to darker bare steel, small light scratches (a few through to the steel), a faint brown-grey rust bloom and a few shallow dents. Roughness about 0.74 to 0.8 on paint, 0.5 on bare steel. |
 
 ```
