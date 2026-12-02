@@ -526,3 +526,7 @@ date in the same PR.
   Racing app and the "Invite to base" button, and leaves the artifact icon
   off the watch: ask `Hud.Wrist.row(tab)` and `tab_line`, never `TAB_SLOTS`
   directly, for the icons a tab shows.
+- The watch's card (`Hud.Wrist.Card`) is redrawn every frame only while it
+  is unfolded (`Card.shown`, set from the hologram's visibility in
+  `Wrist.show_card`); folded away with the watch down it is not drawn at all
+  (`tests/frame_cost_tests.gd`).
