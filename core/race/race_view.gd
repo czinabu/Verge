@@ -60,7 +60,12 @@ var _benches: Array[Node3D] = []
 ## Online: the account's racing state (`RaceLeague`), for the pit benches'
 ## words; `Main` sets it. Solo the race's own is read.
 var league_source := Callable()
-var _desk_in := 0.0
+## Frames apart race control's words are brought up to date, and how far
+## off (metres, at `ViewBudget.FOV`) a desk's or bench's words are kept
+## up to date at all. View only (`ViewBudget`).
+var words_step := 20
+var words_range := 60.0
+var _words_job := ViewBudget.job("race")
 var _hud: CanvasLayer
 var _prompt: Label
 var _caption: Label
@@ -73,7 +78,6 @@ var _list_in := 0.0
 ## The frame watching stopped on, so the same press does not start it again.
 var _stopped_frame := -1
 var _go_flash := 0.0
-var _board_in := 0.0
 var _was_phase := ""
 
 
@@ -144,16 +148,19 @@ func _process(delta: float) -> void:
 			if _splits.has(g):
 				_splits[g].text = ""
 	_update_ghost(view)
-	_update_desks(delta)
-	_update_watch(delta)
-	# A forming race's countdown on the board.
-	_board_in -= delta
-	if _board_in <= 0.0:
-		_board_in = 0.5
+	# Race control's words on its desks, benches and boards are the view's
+	# upkeep (`ViewBudget`): brought up to date every `words_step` frames,
+	# and only on the desks and benches near enough to read.
+	if _words_job.ready(words_step, delta):
+		_update_words()
+		# A forming race's countdown on the board.
 		for t in race.circuits:
 			if str(race.heat_view(t.id).get("phase", "")) == "forming":
 				_draw_board()
 				break
+		_words_job.done()
+	_update_desks()
+	_update_watch(delta)
 	_was_phase = str(view.get("phase", ""))
 
 
@@ -286,24 +293,35 @@ static func desk_prompt(machine: String, heat: Dictionary) -> String:
 	return "%s  Start the next race (AI fill the grid)" % key()
 
 
-func _update_desks(delta: float) -> void:
-	_desk_in -= delta
-	if _desk_in <= 0.0:
-		_desk_in = 0.5
-		for desk in _desks:
-			var label := desk.get_node_or_null("Status") as Label3D
-			if label == null:
-				continue
-			if not desk.has_meta("title"):
-				desk.set_meta("title", label.text)
-			var heat := race.heat_view(str(desk.get_meta("track", "")))
-			label.text = desk_text(str(desk.get_meta("title")), heat) if str(desk.get_meta("machine", "")) != "" \
-					else str(desk.get_meta("title"))
-		var league := my_league()
-		for bench in _benches:
-			var label := bench.get_node_or_null("Status") as Label3D
-			if label != null:
-				label.text = bench_text(str(bench.get_meta("machine", "")), league)
+## The desks' and benches' "Status" words, on those within `words_range`
+## of the camera (further off a label is too small to read, and is put
+## right as it comes near).
+func _update_words() -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	for desk in _desks:
+		var label := desk.get_node_or_null("Status") as Label3D
+		if label == null or not _readable(camera, desk):
+			continue
+		if not desk.has_meta("title"):
+			desk.set_meta("title", label.text)
+		var heat := race.heat_view(str(desk.get_meta("track", "")))
+		label.text = desk_text(str(desk.get_meta("title")), heat) if str(desk.get_meta("machine", "")) != "" \
+				else str(desk.get_meta("title"))
+	var league := {}
+	for bench in _benches:
+		var label := bench.get_node_or_null("Status") as Label3D
+		if label != null and _readable(camera, bench):
+			if league.is_empty():
+				league = my_league()
+			label.text = bench_text(str(bench.get_meta("machine", "")), league)
+
+
+func _readable(camera: Camera3D, node: Node3D) -> bool:
+	return camera == null or not node.is_inside_tree() \
+			or ViewBudget.seen_distance(camera, node.global_position) <= words_range
+
+
+func _update_desks() -> void:
 	var desk := desk_here() if watching == "" else null
 	var bench := bench_here() if watching == "" and desk == null else null
 	if desk != null:
@@ -318,7 +336,7 @@ func _update_desks(delta: float) -> void:
 			use_desk(desk)
 		else:
 			race.ask("tune:%s" % str(bench.get_meta("machine", "")))
-			_desk_in = 0.3
+			_words_job.poke()
 
 
 ## Uses a desk: signs up for its race, or watches its track.
