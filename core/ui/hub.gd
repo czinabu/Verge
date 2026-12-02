@@ -24,6 +24,8 @@ signal online_sell_requested(item_id: String, count: int)
 signal online_craft_requested(item_id: String)
 ## In a server's lobby: "insure" a stash item or "cancel" the policy.
 signal online_insure_requested(action: String, item_id: String)
+## In a server's lobby: "take" or "drop" a contract, or "reroll" the offers.
+signal online_contract_requested(action: String, job_id: String)
 ## The line on going online changed (`set_online_status`). The phone's
 ## Servers app shows it too.
 signal online_status_changed(text: String)
@@ -41,6 +43,7 @@ const ShopPanel := preload("res://core/economy/shop_panel.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const CraftPanel := preload("res://core/progression/craft_panel.gd")
 const InsurePanel := preload("res://core/economy/insure_panel.gd")
+const ContractPanel := preload("res://core/economy/contract_panel.gd")
 const ItemCard := preload("res://core/ui/item_card.gd")
 const TerminalStyle := preload("res://core/ui/terminal_style.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
@@ -53,7 +56,9 @@ const SCREEN_WIDTH := 1180.0
 const STATIONS := {
 	"locker": {"sections": ["loadout"]},
 	"mastery": {"sections": ["mastery"]},
-	"records": {"sections": ["records"]},
+	# The records board also carries a contract board: the solo profile's
+	# jobs solo (`Profile.contract`), the server's in its lobby.
+	"records": {"sections": ["records", "jobs"]},
 	"trader": {"sections": ["shop"]},
 	# The fabricator on the gunsmith bench (`HomeBase.CraftConsole`).
 	# Insurance is taken out there too, beside the crafting (`InsurePanel`).
@@ -79,6 +84,8 @@ var _mastery: MasteryPanel
 var _shop: ShopPanel
 var _craft: CraftPanel
 var _insure: InsurePanel
+var _jobs: ContractPanel
+var _jobs_note: Label
 var character: CharacterPanel
 var _online_status: Label
 var _stash_title: Label
@@ -215,6 +222,13 @@ func _ready() -> void:
 		online_insure_requested.emit(action, item_id))
 	_insure.changed.connect(_refresh_gear)
 	_section(box, "insure").add_child(_insure)
+
+	var jobs := _section(box, "jobs")
+	_jobs_note = _text("", 13, Color(0.65, 0.65, 0.65))
+	jobs.add_child(_jobs_note)
+	_jobs = ContractPanel.new()
+	_jobs.asked.connect(_on_job_asked)
+	jobs.add_child(_jobs)
 
 	_online_status = _text("", 14, Color(1.0, 0.8, 0.4))
 	_section(box, "status").add_child(_online_status)
@@ -390,9 +404,31 @@ func _refresh_gear() -> void:
 	_shop.refresh()
 	_craft.refresh()
 	_insure.refresh()
+	_refresh_jobs()
 	# Clothing in the stash unlocks its outfits in the customizer.
 	character.owned = Economy.unlocked_outfits(stash_items())
 	character.set_appearance(Profile.appearance)
+
+
+## The records board's contract board: the server's jobs in its lobby, the
+## solo profile's otherwise.
+func _refresh_jobs() -> void:
+	if _jobs == null:
+		return
+	_jobs.account = account if in_lobby() else {"contracts": Profile.contracts_state()}
+	_jobs_note.text = "Jobs held on this server. The full board is in the Concourse." if in_lobby() \
+			else "Offline play: these jobs, their pay and your standing stay in your solo profile on this computer. They never move to an online account."
+	_jobs.refresh()
+
+
+func _on_job_asked(action: String, job_id: String) -> void:
+	if in_lobby():
+		online_contract_requested.emit(action, job_id)
+		return
+	var result := Profile.contract(action, job_id)
+	_refresh_jobs()
+	if not result.get("ok", false):
+		_jobs.show_message(str(result.get("error", "")))
 
 
 ## Rank and lifetime renown, as shown under the stash.

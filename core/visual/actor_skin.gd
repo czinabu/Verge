@@ -2060,12 +2060,15 @@ func _update_switch(delta: float) -> void:
 	# A freed weapon compares equal to null, so `_in_hand != null` cannot
 	# guard this: a heavy banked from the saddle was freed in the hand and the
 	# riding pose then cast it (Caleb's crash depositing on the Dune Sea).
-	if not is_instance_valid(_in_hand) or not _in_hand in actor.weapons:
+	# The bare fists are held too, though they are not in `actor.weapons`:
+	# dropping them here restarted the switch every frame, so a weapon drawn
+	# before the fists came up never left the hand.
+	if not _still_held(_in_hand):
 		_in_hand = null
-	if not is_instance_valid(_plan_for) or not _plan_for in actor.weapons:
+	if not _still_held(_plan_for):
 		_plan_for = null
 	for i in range(_plan.size() - 1, -1, -1):
-		if not is_instance_valid(_plan[i]) or not _plan[i] in actor.weapons:
+		if not _still_held(_plan[i]):
 			_plan.remove_at(i)
 	_moving = null
 	_moving_weight = 0.0
@@ -2106,6 +2109,12 @@ func _update_switch(delta: float) -> void:
 		if worn:
 			worn.visible = weapon != _in_hand and weapon.visual != null and not actor.is_dead
 	_update_fold(delta)
+
+
+## True while `weapon` is still one the actor can hold: one of its weapons,
+## or its bare fists. Typed Variant, since it can be a freed weapon.
+func _still_held(weapon: Variant) -> bool:
+	return is_instance_valid(weapon) and (weapon in actor.weapons or weapon == actor.fists)
 
 
 ## A blade slides out of its hilt once it is in hand and back in as the hand

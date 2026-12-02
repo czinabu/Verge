@@ -83,6 +83,17 @@ signal base_visit_requested(owner_name: String, stash: Array, loadout: Dictionar
 ## Client: you walked through a squad portal your side may use; go to
 ## `destination` (a world id or the arena's). The server decided.
 signal portal_travel(destination: String)
+## Client: who is in the home base you are in with you online (shared
+## visits), you among them: a list of {"id" (account id), "name", "look",
+## "loadout", "owner"}. Empty when you are in no shared base.
+signal base_room_changed(members: Array)
+## Client: where someone in your base stands and what they are doing:
+## [base-local position, velocity, `ActorCommand.to_array()`], checked by
+## the server.
+signal base_presence_received(account_id: String, data: Array)
+## Client: the owner of the base you are visiting changed their gear,
+## upgrades or plan; show the base as it now is.
+signal base_gear_changed(stash: Array, loadout: Dictionary, upgrades: Array, plan: Dictionary)
 ## Client: the server made this account a new recovery code (`recovery_code`),
 ## "ABCD-EFGH-JKMN-PQRS", or "" with `error` set if it could not.
 signal recovery_code_received(code: String, error: String)
@@ -408,6 +419,10 @@ var _built_frames := 0
 const BUILT_AFTER_FRAMES := 3
 var _peer_account := {}  # peer id -> account id (server)
 var _peer_look := {}  # peer id -> appearance (server). Cosmetic only.
+var _base_grant := {}  # peer id -> owner account id of the base invite they accepted (server)
+var _base_room_in := {}  # peer id -> owner account id of the shared base they are in (server)
+## Client: who is in your shared base, as `base_room_changed` last said.
+var base_room: Array = []
 var _market_viewers: Array[int] = [] # peers with the market kiosk open (server)
 var _signing_in := {}    # peer id -> true while the accounts are asked who they are (server)
 var _deploying := {}     # peer id -> true while the accounts are asked for their kit (server)
@@ -488,6 +503,9 @@ var _join_modes: Array[String] = [] # client: connection modes still to try (`Se
 var _join_mode := ""     # client: the mode of the connection being made
 ## Every session hosting in this process, so a safe zone can ask the others.
 static var _hosting: Array[NetSession] = []
+## Server: the shared home bases, across every session of this program
+## (shared visits): owner account id -> {account id: [session, peer]}.
+static var _base_rooms := {}
 var _died_at := {}       # peer id -> msec when their last life ended in a death (server)
 var _missed := {}        # account id -> outcome of a life that ended while they were away (server)
 ## Client: back after a dropped connection, the server is putting you in the
@@ -1129,6 +1147,8 @@ func _on_peer_disconnected(peer: int) -> void:
 	_leaving = peer
 	_social_left(peer)
 	_leaving = 0
+	_leave_base_room(peer)
+	_base_grant.erase(peer)
 	var left: String = _peer_account.get(peer, "")
 	_peer_account.erase(peer)
 	_signing_in.erase(peer)
@@ -1479,7 +1499,9 @@ func _on_server_sign_out_changed(actor: Actor, seconds_left: float) -> void:
 
 func _send_account(peer: int) -> void:
 	if _here(peer):
-		_account.rpc_id(peer, stash.snapshot(_peer_account[peer]))
+		var snapshot: Dictionary = stash.snapshot(_peer_account[peer])
+		_account.rpc_id(peer, snapshot)
+		_base_account_changed(peer, snapshot)
 
 
 ## Server: answers a lobby request: why it was refused, if it was, and the
@@ -1812,7 +1834,10 @@ func _request_look(p_look: Dictionary) -> void:
 	# Only clothing the account owns: the stash decides, not the client.
 	var owned := Economy.unlocked_outfits(stash.snapshot(_peer_account[peer]).get("stash", []))
 	var cleaned := Look.clean_appearance(p_look, owned)
+	var was: Dictionary = _peer_look.get(peer, {})
 	_peer_look[peer] = cleaned
+	if was != cleaned and _base_room_in.has(peer):
+		_send_base_room(_base_room_in[peer])
 	# Already in this world (changed in front of the phone's mirror): everyone
 	# here sees it now, the player included, so their game shows what passed.
 	var actor: Actor = _peer_actor.get(peer)
@@ -4835,6 +4860,8 @@ func _request_answer_invite(invite_id: int, accept: bool) -> void:
 		var owner: Dictionary = await stash.fetch(str(invite.get("from", "")))
 		if not _here(peer):
 			return
+		# They may now join the owner's shared base (`_request_base_room`).
+		_base_grant[peer] = str(invite.get("from", ""))
 		_base_visit.rpc_id(peer, str(invite.get("from_name", "")), owner.get("stash", []), owner.get("loadout", {}),
 				owner.get("base_upgrades", []), owner.get("base_plan", {}))
 	else:
@@ -4896,6 +4923,168 @@ func _world_invite_accepted(invite: Dictionary) -> void:
 func _base_visit(owner_name: String, owner_stash: Array, owner_loadout: Dictionary, owner_upgrades: Array,
 		owner_plan: Dictionary) -> void:
 	base_visit_requested.emit(owner_name, owner_stash, owner_loadout, owner_upgrades, owner_plan)
+
+
+# ------------------------------------------------------ shared home bases ----
+# Online, a home base is built on each player's own machine from the owner's
+# account, and nothing in it settles a result, so the server simulates none
+# of it. It keeps a room per owner (the owner and up to three visitors who
+# accepted their base invite, across this program's sessions) and passes
+# along who is in it, what they wear and look like, and where each stands,
+# checked and only to the others in that room (docs/systems/home-base.md).
+
+## Client: you are in a home base: your own (`visiting` false) or the one
+## whose invite you accepted.
+func open_base_room(visiting: bool) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_base_room.rpc_id(1, visiting)
+
+
+## Client: you left the base.
+func close_base_room() -> void:
+	base_room = []
+	if _is_connected() and not account.is_empty():
+		_request_leave_base_room.rpc_id(1)
+
+
+## Client: where you stand in the base and what you are doing: [base-local
+## position, velocity, `ActorCommand.to_array()`]. Sent only while someone
+## else is in the room with you.
+func send_base_presence(data: Array) -> void:
+	if base_room.size() > 1 and _is_connected() and not account.is_empty():
+		_request_base_presence.rpc_id(1, data)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_base_room(visiting: bool) -> void:
+	if not _allow("social"):
+		return
+	var peer := _api.get_remote_sender_id()
+	var account_id: String = _peer_account.get(peer, "")
+	if account_id == "":
+		return
+	var room_owner := account_id
+	if visiting:
+		room_owner = _base_grant.get(peer, "")
+		if room_owner == "" or room_owner == account_id:
+			return
+	_leave_base_room(peer)
+	var room: Dictionary = _base_rooms.get_or_add(room_owner, {})
+	if not room.has(account_id) and room.size() >= SocialService.MAX_SQUAD:
+		_social_error.rpc_id(peer, "That base is full.")
+		if room.is_empty():
+			_base_rooms.erase(room_owner)
+		return
+	room[account_id] = [self, peer]
+	_base_room_in[peer] = room_owner
+	_send_base_room(room_owner)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_leave_base_room() -> void:
+	if not _allow("social"):
+		return
+	_leave_base_room(_api.get_remote_sender_id())
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _request_base_presence(data: Array) -> void:
+	if not _allow("base"):
+		return
+	var peer := _api.get_remote_sender_id()
+	var room_owner: String = _base_room_in.get(peer, "")
+	var from: String = _peer_account.get(peer, "")
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	if from == "" or room.size() < 2:
+		return
+	var clean := HomeBase.clean_presence(data)
+	if clean.is_empty():
+		return
+	for other: String in room:
+		var entry: Array = room[other]
+		var session: Variant = entry[0]
+		if other != from and is_instance_valid(session) and session._here(entry[1]):
+			session._base_presence.rpc_id(entry[1], from, clean)
+
+
+## Server: takes `peer` out of the shared base they are in, if any, and
+## tells whoever is left.
+func _leave_base_room(peer: int) -> void:
+	var room_owner: String = _base_room_in.get(peer, "")
+	_base_room_in.erase(peer)
+	if room_owner == "":
+		return
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	for other: String in room.keys():
+		var entry: Array = room[other]
+		if entry[0] == self and entry[1] == peer:
+			room.erase(other)
+	if room.is_empty():
+		_base_rooms.erase(room_owner)
+	else:
+		_send_base_room(room_owner)
+	# A player out of every room hears that, so their game drops the others.
+	if _here(peer):
+		_base_room.rpc_id(peer, [])
+
+
+## Server: tells everyone in `room_owner`'s base who is there, what they
+## wear and how they look. Anyone whose connection is gone is let go first.
+static func _send_base_room(room_owner: String) -> void:
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	for other: String in room.keys():
+		var entry: Array = room[other]
+		var session: Variant = entry[0]
+		if not is_instance_valid(session) or not session._here(entry[1]):
+			room.erase(other)
+	if room.is_empty():
+		_base_rooms.erase(room_owner)
+		return
+	var members := []
+	for other: String in room:
+		var session: NetSession = room[other][0]
+		var peer: int = room[other][1]
+		members.append({"id": other, "name": session.stash.name_of(other), "look": session.look_for_peer(peer),
+				"loadout": session.stash.snapshot(other).get("loadout", {}), "owner": other == room_owner})
+	for other: String in room:
+		var session: NetSession = room[other][0]
+		session._base_room.rpc_id(room[other][1], members)
+
+
+## Server: `peer`'s account changed (an equip, an upgrade, a room placed).
+## Visitors in their base see it, and anyone in a room with them sees what
+## they now wear.
+func _base_account_changed(peer: int, snapshot: Dictionary) -> void:
+	var account_id: String = _peer_account.get(peer, "")
+	var room_owner: String = _base_room_in.get(peer, "")
+	if room_owner == "" or not snapshot.get("ok", false):
+		return
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	if room_owner == account_id:
+		for other: String in room:
+			var entry: Array = room[other]
+			var session: Variant = entry[0]
+			if other != account_id and is_instance_valid(session) and session._here(entry[1]):
+				session._base_gear.rpc_id(entry[1], snapshot.get("stash", []), snapshot.get("loadout", {}),
+						snapshot.get("base_upgrades", []), snapshot.get("base_plan", {}))
+	if room.size() > 1:
+		_send_base_room(room_owner)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _base_room(members: Array) -> void:
+	base_room = members
+	base_room_changed.emit(members)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _base_presence(from: String, data: Array) -> void:
+	base_presence_received.emit(from, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _base_gear(owner_stash: Array, owner_loadout: Dictionary, owner_upgrades: Array, owner_plan: Dictionary) -> void:
+	base_gear_changed.emit(owner_stash, owner_loadout, owner_upgrades, owner_plan)
 
 
 ## Phone: message a player on this server, or a saved contact.
@@ -5173,6 +5362,7 @@ class RequestLimits:
 		"lobby": [0.25, 60.0],   # 15 a second
 		"world": [0.25, 40.0],   # 15 a second
 		"social": [0.05, 12.0],  # 3 a second
+		"base": [0.25, 40.0],    # 15 a second; a game sends 10
 		"input": [1.5, 120.0],   # 90 a second; a game sends 60
 	}
 	## Refused requests within KICK_WINDOW ticks that drop the connection.

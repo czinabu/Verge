@@ -37,7 +37,11 @@ date in the same PR.
   `PlayerController.fists_double_tap`), or by a pull of the trigger when
   nothing is left to draw (`slot_order` empty), and that pull punches.
   Holstering them never changes `last_drawn`, so Z still draws the last
-  weapon. Where weapons are locked they are locked too. Fists are blunt
+  weapon. Since they are not in `Actor.weapons`, anything that drops a
+  weapon it no longer finds there must keep the fists too: the skin's
+  switch (`ActorSkin._still_held`) once dropped them every frame, so a
+  weapon drawn before the fists came up stayed in the hand
+  (`tests/fists_switch_tests.gd`). Where weapons are locked they are locked too. Fists are blunt
   (`armor_pierce` 0, plates soak a punch), their guard stops no round
   (`stops_bullets` false) and a held or timed block lets a quarter of a
   blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
