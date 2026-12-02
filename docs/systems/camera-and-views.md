@@ -249,8 +249,10 @@ date in the same PR.
   --graphics-only [--aa 0-4] [--ink 0|1]` and measure with the frame bench's
   `--aa` and `--ink`. For a slower graphics card the same tab offers
   Shadows (`GameSettings.SHADOWS`: High is the world as made), Render
-  scale (FSR 1), Ambient occlusion and Bounce light (screen-space
-  indirect light, `Look.bounce`, High only); a world's sun and atmosphere take
+  scale (FSR 1), Ambient occlusion, Bounce light (screen-space
+  indirect light, `Look.bounce`, High only) and Fine smoke detail (the
+  volumetric fog's grid, `FINE_SMOKE_GRID` against Godot's 64 by 64, set
+  for the whole renderer in `apply_graphics`, High only); a world's sun and atmosphere take
   them through `GameSettings.fit_sun(sun, reach)` and `fit_atmosphere`,
   so set a sun's shadow reach only through `fit_sun`. View distance
   (`GameSettings.VIEW_DISTANCE`, Caleb's ask: a short view spoils it;

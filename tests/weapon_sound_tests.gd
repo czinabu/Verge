@@ -15,8 +15,8 @@ static func run(t: Node) -> void:
 	_check_quiet_headless(t)
 
 
-## Every firearm names a voice that exists, and no two guns share one: a
-## fight can be read by ear.
+## Every firearm names a voice that exists, and no two guns share one (a
+## gun's crafted Mks keep its own): a fight can be read by ear.
 static func _check_voices(t: Node) -> void:
 	var owner := {}
 	var all_named := true
@@ -24,6 +24,9 @@ static func _check_voices(t: Node) -> void:
 	for id: String in ItemDB.all_ids():
 		# Other checks register made-up guns ("test_..."); only real ones count.
 		if not ItemDB.has_tag(id, "firearm") or id.begins_with("test_"):
+			continue
+		# A crafted Mk2 or Mk3 is the same gun as its Mk1 and keeps its voice.
+		if int(ItemDB.item_stats(id).get("tier", 1)) > 1:
 			continue
 		var voice := Sfx.gun_voice(str(ItemDB.item_stats(id).get("shot_sound", "shot")))
 		if not Sfx.GUN_VOICES.has(voice):

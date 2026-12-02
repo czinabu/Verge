@@ -47,6 +47,9 @@ var kick_pressed := false
 ## Pressed this tick: the weapon in hand's own ability (its own key, Q or
 ## the mouse's thumb button; `MeleeWeapon.weapon_ability`).
 var weapon_ability_pressed := false
+## Pressed this tick: the flight rig's special (its own key, Left Ctrl or
+## the mouse's forward thumb button; `FlightRig.special`).
+var rig_special_pressed := false
 var reload_pressed := false
 ## Unused since melee became timing based (the blade picks its own sides,
 ## `MeleeWeapon.next_stance`); kept so the packet layout stays the same.
@@ -71,8 +74,9 @@ var visor_level := 0
 ## reads it; it travels with the held keys so everyone sees a raised watch
 ## (`ActorSkin._update_watch_glow`, and the arm lift).
 var watch_up := false
-## Index of the weapon to switch to, -1 to keep the current one, or
-## `HOLSTER` to put the weapon in hand away.
+## Index of the weapon to switch to, -1 to keep the current one,
+## `HOLSTER` to put the weapon in hand away, or `FISTS` to raise the bare
+## hands (`Actor.fists`).
 var switch_weapon := -1
 ## Held: the phone is out. Nothing in the simulation reads it; it travels
 ## with the held keys so everyone else's view shows the player looking at
@@ -93,6 +97,7 @@ var helmet_off := false
 var lamp := false
 
 const HOLSTER := -2
+const FISTS := -3
 
 
 ## Clears everything that should only last a single tick.
@@ -106,6 +111,7 @@ func clear_one_shots() -> void:
 	tertiary_pressed = false
 	kick_pressed = false
 	weapon_ability_pressed = false
+	rig_special_pressed = false
 	reload_pressed = false
 	interact_pressed = false
 	heal_pressed = false
@@ -177,6 +183,8 @@ const FLAG_LAMP := 1 << 31
 ## Past the first 32 bits: `NetSession.pack_inputs` sends the bits above
 ## them in a byte of their own.
 const FLAG_WEAPON_ABILITY_PRESSED := 1 << 32
+## Also in the byte above the first 32 bits (33 and 34 are states).
+const FLAG_RIG_SPECIAL_PRESSED := 1 << 35
 ## Flags that describe a held key, and flags that last a single tick.
 const HELD_MASK := FLAG_SPRINT | FLAG_JUMP | FLAG_PRIMARY | FLAG_SECONDARY | VISOR_LEVEL_MASK \
 		| FLAG_DESCEND | FLAG_PHONE | FLAG_FREE_LOOK | FLAG_WATCH_UP | FLAG_INSPECT | FLAG_CROUCH \
@@ -184,7 +192,7 @@ const HELD_MASK := FLAG_SPRINT | FLAG_JUMP | FLAG_PRIMARY | FLAG_SECONDARY | VIS
 const ONE_SHOT_MASK := FLAG_JUMP_PRESSED | FLAG_DASH | FLAG_PRIMARY_PRESSED | FLAG_SECONDARY_PRESSED \
 		| FLAG_TERTIARY_PRESSED | FLAG_RELOAD_PRESSED | FLAG_INTERACT_PRESSED | FLAG_HEAL_PRESSED \
 		| FLAG_ABILITY_PRESSED | FLAG_SLIDE | FLAG_VISOR_PRESSED | FLAG_SPRINT_PRESSED | FLAG_ARTIFACT_PRESSED \
-		| FLAG_KICK_PRESSED | FLAG_WEAPON_ABILITY_PRESSED
+		| FLAG_KICK_PRESSED | FLAG_WEAPON_ABILITY_PRESSED | FLAG_RIG_SPECIAL_PRESSED
 
 
 ## Every button, held or pressed, packed into one integer.
@@ -215,6 +223,7 @@ func flags() -> int:
 	if crouch: out |= FLAG_CROUCH
 	if kick_pressed: out |= FLAG_KICK_PRESSED
 	if weapon_ability_pressed: out |= FLAG_WEAPON_ABILITY_PRESSED
+	if rig_special_pressed: out |= FLAG_RIG_SPECIAL_PRESSED
 	if helmet_off: out |= FLAG_HELMET_OFF
 	if lamp: out |= FLAG_LAMP
 	out |= clampi(visor_level, 0, 3) << VISOR_LEVEL_SHIFT
@@ -225,7 +234,7 @@ func flags() -> int:
 ## fields change. The bits themselves are in the manifest by their names
 ## (`WIRE_ALSO`), so a new flag needs nothing here.
 const WIRE_COMMAND := 1
-const WIRE_ALSO := ["FLAG_", "STATE_", "EMOTE_", "VISOR_LEVEL_", "MAX_EMOTE", "ARRAY_SIZE", "HOLSTER"]
+const WIRE_ALSO := ["FLAG_", "STATE_", "EMOTE_", "VISOR_LEVEL_", "MAX_EMOTE", "ARRAY_SIZE", "HOLSTER", "FISTS"]
 
 
 func to_array() -> Array:
@@ -272,6 +281,7 @@ func apply_array(data: Array) -> void:
 	crouch = bits & FLAG_CROUCH != 0
 	kick_pressed = bits & FLAG_KICK_PRESSED != 0
 	weapon_ability_pressed = bits & FLAG_WEAPON_ABILITY_PRESSED != 0
+	rig_special_pressed = bits & FLAG_RIG_SPECIAL_PRESSED != 0
 	helmet_off = bits & FLAG_HELMET_OFF != 0
 	lamp = bits & FLAG_LAMP != 0
 	visor_level = (bits & VISOR_LEVEL_MASK) >> VISOR_LEVEL_SHIFT
@@ -279,7 +289,7 @@ func apply_array(data: Array) -> void:
 	var held := maxi(int(_number(data[STANCE_INDEX])), 0)
 	stance = clampi(held & 3, 0, 2)
 	emote = clampi(held >> EMOTE_SHIFT, 0, MAX_EMOTE)
-	switch_weapon = clampi(int(_number(data[SWITCH_INDEX])), HOLSTER, 8)
+	switch_weapon = clampi(int(_number(data[SWITCH_INDEX])), FISTS, 8)
 
 
 static func _number(value: Variant) -> float:

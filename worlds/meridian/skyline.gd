@@ -32,6 +32,11 @@ const SEARCHLIGHTS := [[Vector3(-150, 0, 75), 0.0], [Vector3(-40, 0, 75), 1.7], 
 const LAMP_RADIUS := 1.4
 const LAMP_HEIGHT := 1.6
 ## Where the fallen booster lies (`booster_parts`).
+## The camera drones over each track (`Drone`), and their night spotlights.
+const DRONES_PER_TRACK := 3
+const SPOT_COLOR := Color(0.85, 0.93, 1.0)
+const SPOT_ENERGY := 12.0
+const SPOT_REACH := 30.0
 const BOOSTER_AT := Vector3(-300, 0, 640)
 const BOOSTER_YAW := -0.6
 
@@ -51,10 +56,10 @@ func build(tracks: Array) -> void:
 		light.phase = spec[1]
 		root.add_child(light)
 	for track: RaceTrack in tracks:
-		for k in 2:
+		for k in DRONES_PER_TRACK:
 			var drone := Drone.new()
 			drone.track = track
-			drone.offset = 0.25 + 0.5 * k
+			drone.offset = (0.25 + k) / DRONES_PER_TRACK
 			root.add_child(drone)
 
 
@@ -246,7 +251,10 @@ class SearchLight:
 
 
 ## A camera drone pacing round a track a few metres up, its lamp blinking,
-## drifting on the air. Where it is comes from the clock alone.
+## drifting on the air, and at night (Caleb: "drones that fly around and
+## have spotlights") a spotlight under it sweeping the road beside it, which
+## comes up with the dark (`Look.NIGHT_GROUP`). Where it is comes from the
+## clock alone.
 class Drone:
 	extends Node3D
 
@@ -256,6 +264,7 @@ class Drone:
 	## Metres a second along the line.
 	var pace := 22.0
 	var _lamp: StandardMaterial3D
+	var _spot: SpotLight3D
 
 	func _ready() -> void:
 		var body := MeshInstance3D.new()
@@ -286,6 +295,17 @@ class Drone:
 		lamp.mesh.material = _lamp
 		lamp.position = Vector3(0, -0.25, -0.6)
 		add_child(lamp)
+		_spot = SpotLight3D.new()
+		_spot.light_color = SPOT_COLOR
+		_spot.set_meta(Look.NIGHT_ENERGY, SPOT_ENERGY)
+		_spot.light_energy = SPOT_ENERGY * Look.night
+		_spot.visible = Look.night > 0.02
+		_spot.spot_range = SPOT_REACH
+		_spot.spot_angle = 24.0
+		_spot.spot_attenuation = 0.6
+		_spot.shadow_enabled = false
+		_spot.add_to_group(Look.NIGHT_GROUP)
+		add_child(_spot)
 
 	func _process(_delta: float) -> void:
 		if track == null or track.points.is_empty():
@@ -300,3 +320,8 @@ class Drone:
 		position = p + side * (track.width * 0.5 + 4.0) + Vector3(0, 9.0 + sin(t * 0.9 + offset * 9.0) * 0.8, 0)
 		rotation.y = track.heading(i)
 		_lamp.emission_energy_multiplier = 8.0 if fmod(t + offset, 1.0) < 0.15 else 0.5
+		if _spot.visible:
+			# Swept across the road a little ahead.
+			var ahead := track.points[(i + 8) % n]
+			var aim := ahead + track.side((i + 8) % n) * sin(t * 0.7 + offset * 11.0) * track.width * 0.35
+			_spot.global_transform = Transform3D(Basis.looking_at(aim - global_position), global_position + Vector3(0, -0.3, 0))

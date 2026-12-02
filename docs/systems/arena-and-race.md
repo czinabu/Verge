@@ -32,6 +32,35 @@ date in the same PR.
   artifact) goes through `Arena.Bank.prize`, once a week per account
   (`arena_prize_week`): `Profile.arena_prize` solo, the sure
   `StashService.arena_prize` online, which checks the week again.
+- Arriving at an event (Caleb's call: walk in, like a big stadium). Both
+  venues set you down outside and let you walk in. The Pit's forecourt
+  (`core/arena/forecourt.gd`, built by `Pit` with its own helpers, so its
+  still boxes join the venue's merged meshes and bodies, its glow and six
+  lights only where `Look` is on) is south of the bowl: the car park's
+  "spawn_player" markers, ticket and betting windows (more "arena_booth"
+  markers with a meta "kind", "tickets" or "bets", which `ArenaHud`
+  narrows its screen to; the stands' booths keep everything), a fan
+  square under one more "arena_board" face (the big screen, scaled 2x),
+  the hall of champions ("arena_results" labels the view writes), and
+  the turnstiles at the foot of a ramp through the rim's gate (the rim
+  segment due south has no wall below `Forecourt.RIM_GATE_TOP`) onto the
+  top tier. The stands' spots are "arena_seat" now: `Arena._to_stands`
+  puts a stray spectator or a fighter after a bout there, never the car
+  park; anyone who falls off the forecourt's edge goes back to the car
+  park. Meridian's paddock (`worlds/meridian/paddock.gd`) is west of race
+  control: `Paddock.markers` (gameplay, every machine) and
+  `Paddock.dress` (through the stands' builder, solid everywhere, drawn
+  where `Look` is on; `Paddock.KEEP_OUT` is in `WORKS_KEEP_OUT`). Keep
+  both walks between 10 and 20 seconds (`tests/arena_forecourt_tests.gd`,
+  `tests/paddock_tests.gd`). A spawn marker with a meta "yaw" turns the
+  arrival that way (`Raid.add_player`). The quick way back:
+  `WorldDef.return_window` (600 s for both, 0 elsewhere): `Raid` notes
+  when each player was last in such a world (`_note_seen`, on removal and
+  when the raid goes, kept in a static for the whole program under the
+  account, "solo" solo) and `is_returning` lands them at the map's
+  "spawn_return" markers instead. Tests clear it with
+  `Raid.forget_visits()`. Renders: `visual_check.tscn -- <dir>
+  --forecourt-only` and `--paddock-only`.
 - Meridian's street race night (DESIGN.md "The race world: Meridian"):
   the Salt Flat's light cycle (`PlanetType.cycle`) goes from its own dusk
   through last light and blue hour to night and back, 40 minutes the
@@ -70,7 +99,8 @@ date in the same PR.
   AI racers on the grid from the start (`_fill_grid`, a person who joins
   takes one's place, `_bump_ai`), filled to `GRID_SIZE`. While anyone is
   in the world a track nobody rides runs an AI-only race (`Heat.ambient`,
-  `_tick_ambient`, `AMBIENT_FIELD`; Caleb's ask, so the world is never
+  `_tick_ambient`, `AMBIENT_FIELD`, every track at once, `AMBIENT_TRACKS`,
+  Dynamo's in cars; Caleb's ask, so the world is never
   dead), which moves no league; asking to race there calls its field to
   the grid (`_call_to_grid`), and an empty world runs none. A person who
   gets off out on the track is set down on pit row (`_off_machine`).
@@ -78,7 +108,13 @@ date in the same PR.
   An AI racer is a bot (meta "race_ai") on a machine of its own, driven
   only through its `ActorCommand` by a `RaceDriver`, which is also the
   bench's driver; never give one speed, grip or a rule a player lacks, and
-  never put its laps on the board. Since machines bump and spin each
+  never put its laps on the board. It passes with room for its machine's
+  width (`RaceDriver.pass_width`, `pass_look`, `edge_room`, from the
+  machines' `body_size`; a bike keeps `PASS_WIDTH`, `PASS_LOOK` and
+  `EDGE_ROOM`, a car gets more), and the best AI drift where a drift
+  pays, so `race_bench -- --ai` holds them to the faster of the bench's
+  grip and drifting laps (`tests/race_car_live_tests.gd` races a full
+  grid of cars round Dynamo). Since machines bump and spin each
   other (`docs/systems/vehicles.md`), one stopped against a wall or a
   machine (under `RaceDriver.STUCK_SPEED` for `STUCK_TIME` while racing)
   backs off for `BACK_TIME`, steering against the way it would drive on so
@@ -107,7 +143,9 @@ date in the same PR.
   person onto the next race on a fresh machine (`Race.sign_up`, asked as
   "signup:<track>:<machine>", which the authority decides, standing within
   `DESK_REACH`); a desk with no machine is a watch desk, `RaceView.watch`,
-  a camera only. A done run is guided to the track's `RaceTrack.pit`
+  a camera only. The desks' and benches' words are rewritten every
+  `RaceView.words_step` frames, only within `words_range` of the camera
+  (`docs/systems/view-budget.md`). A done run is guided to the track's `RaceTrack.pit`
   (`Hud._guide_to_pits`) and the authority sets the racer down there
   (`Race.set_down`, within `PIT_RADIUS` or after `PIT_TIME`); a machine a
   desk made goes when its racer gets off. Tuning kits
@@ -142,7 +180,37 @@ date in the same PR.
   Every machine in a class stays within 3% of the class average round
   every track: check with
   `godot --headless --fixed-fps 60 --path . res://tests/race_bench.tscn`
-  and tune the race profiles, never the combat stats.
+  (`-- --class circuit` for one class) and tune the race profiles, never
+  the combat stats. The classes are Street (the Scrapper and the Raider)
+  and Circuit (the Kestrel and the Bastion cars, `RACE_KESTREL`,
+  `RACE_BASTION`). A track's class is its `RaceTrack.race_class`, and the
+  bench runs a class only on its own tracks: Street on Coilrun and
+  Skyhook, Circuit on Dynamo (Kestrel +0.88%, Bastion −0.88%). A machine
+  with no bay on a track (the sweep's) takes the place of a bay's there
+  (`race_bench.gd` `drive`).
+- Dynamo (`worlds/meridian/dynamo.gd`) is the Circuit class's track: flat,
+  20 m wide so cars pass, north-east of Coilrun's hairpin, with a long
+  straight for the Bastion and a tight infield (the Spark esses, Brush
+  Hairpin) for the Kestrel. Its pits hold four of each car ("bay_kestrel",
+  "bay_bastion"), race control has a desk for each car and a watch desk
+  (`map.gd` `DESK_TRACKS`, the one list of tracks, their machines and
+  colours a new track adds itself to), and it is lined with road lamps and
+  lit signs like Coilrun (`Dynamo.lamp_spots`, `sign_spots`, from its own
+  seed, clear of every road, the pits, the stand and the crane), and
+  floodlight masts round it (`flood_spots`, `FLOOD_*`; Caleb: "night time
+  tracks need more light"), solid spectacle boxes on every machine with a
+  wide pool on the road where `Look` is on, coming up with the dark
+  (`Look.NIGHT_GROUP`). Its drawn road top is in pieces (`ROAD_PIECE`) so
+  a renderer that lights an object by a few lights only still lights each
+  stretch by the lamps beside it, and its road is damp at night, not
+  soaked, so the pools show. Every track's camera drones (`skyline.gd`
+  `Drone`, `DRONES_PER_TRACK`) sweep a night spotlight over the road. The
+  gantry spans the track's own width (`map.gd` `_build_gantry`). The works
+  measure their clearance as if every road were `works.gd`
+  `NOMINAL_HALF` wide each side, so a wider road counts nearer by its
+  extra width (`track_dist`), and a fence's rails stay off the road on
+  the inside of a tight bend. `tests/dynamo_tests.gd`,
+  `--dynamo-only` renders.
 - The launch scope (`docs/systems/launch-scope.md`) holds back the arena
   ("arena": no arena session, no way in) and Meridian (not offered), so a
   release build has neither until it is lifted.

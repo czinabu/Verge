@@ -124,8 +124,10 @@ date in the same PR.
   turns the off hand to hold it that way (`WeaponArm._support_turn`), as
   the Storm Cannon's carry handle does (held from above); a heavy weapon (`heavy_tags`, the power weapons) is carried level
   across the hips and never thrown up to port (`carry_low_heavy`,
-  `carry_port_heavy`). A gun held on a vehicle keeps the clip's wrist
-  averaged over a stride. Out of a fight (moving or stood, not aiming or
+  `carry_port_heavy`). A gun held up on a vehicle keeps the clip's wrist
+  averaged over a stride; out of a fight on a vehicle or in flight it is
+  held lowered at the side in one hand instead (`ActorSkin.side_hold`,
+  `docs/systems/gear.md` and `vehicles.md`). Out of a fight (moving or stood, not aiming or
   shooting) a long gun is carried at a relaxed low ready across the
   chest (Caleb's call, the reference he gave): the stock in front of the
   gun shoulder, never through it, the muzzle angled down toward the off
@@ -209,7 +211,15 @@ date in the same PR.
   camera stay on them) and the head tips with them at the neck
   (`cheek_long`, `WeaponArm.cheek`), so the butt meets the shoulder
   instead of the neck; far enough over (`cheek_eye.x`) that the butt
-  sits in the shoulder pocket outside the collar. A launcher
+  sits in the shoulder pocket outside the collar. Armor whose upper front
+  stands proud of the chest further than light kit (the Bulwark's chest
+  plate) would show at the bottom of the sights' view, so in the sights the
+  eyes come forward over it on the stock (`WeaponArm.ads_forward`, from
+  `_front_off` measured with the trunk's outline, `ads_front_from`,
+  `ads_front_ahead`); the trooper frame and plates keep the eyes where they
+  are. It is the eye point, so both views share it, and the first-person
+  camera still hides only the head (`tests/ads_armor_tests.gd`, filmed by
+  `--ads_armor-only gun=<id> frame=<id>`). A launcher
   (`shoulder_fired_tags`, the Helion) takes no cheek weld: its tube rests
   on top of the gun shoulder beside the head, its sight
   `ActionPose.shoulder_fired` from the eyes (`sight_aside`, used by
@@ -383,7 +393,16 @@ date in the same PR.
   stands spread the new bodies' feet wide and bow the knees, so a gun held
   low and a blade out stand on the relaxed stand's legs
   (`ActorSkin.LEGS_FROM_STAND`); the blade's ready stance is the fighting
-  pose's stagger on top (`Locomotion.fight_*`). A swing plays the old
+  pose's stagger on top (`Locomotion.fight_*`). The fighting stance is never
+  still (Caleb: the stances looked stiff): at ready the shoulders sway and
+  the chest breathes (`ActionPose.stance_breath`, `stance_sway`, each body
+  on its own beat), half as much behind a guard and not at all through a
+  windup, swing or reel. A light's follow-through is held for
+  `ONE_HAND_RECOVER_HOLD` of the recovery, and once a cut is over the arm,
+  the shoulders and the blade in the fist settle back to the ready hold at
+  `settle_rate` rather than snapping to it (`_cut_hold`); a light cut turns
+  the shoulders further and steps in further (`step_light`), so the body
+  commits to it. Checks: `melee_stance_tests.gd`. A swing plays the old
   body's slash clip for its arms only: its legs are the relaxed stand's
   too, stepped by the footwork (the old clip's legs flared one out). Any
   knee `_sink` bends (the crouch, the fighting stance, a landing) bends
@@ -402,11 +421,29 @@ date in the same PR.
   piece hung off the arms, pulled in where the arms at rest lie). Before
   each arm reaches (`_keep_clear`) the weapon hand rides the chest's lunge
   (`_ride`: a step in leans the chest into where the hand was), a free off
-  hand rides its turn too (`_ride_off`), a hand in front is held out by
+  hand rides its turn too (`_ride_off`, every frame, cleared or not: held
+  in the actor's frame it was left behind as the chest leaned into a cut
+  and folded into the shoulder), a hand in front is held out by
   how far the armor stands off the chest (`_bulk`), and then a step a
   frame toward the least that clears it: the elbow's pole turned, the hand
   out, the shoulder forward round its collarbone (as anyone holding
-  something in both hands does), each eased back once not needed. Only a
+  something in both hands does), each eased back once not needed. No arm
+  locks out straight (Caleb: the melee looked janky, a puppet's stiff
+  arms): past `soft_from` of its length a hand is eased in toward
+  `soft_most` (the weapon hand) or `soft_most_off` (a free off hand), never
+  past it (`WeaponArm._soft_reach`), except the weapon arm through the cut
+  itself (`_cutting`, from the swing's lead to well past the hit), which
+  drives out as far as the cut takes it so its path keeps the edge
+  leading, and an empty off hand held up as a
+  guard closes into a loose fist (`guard_curl`), never a flat open palm.
+  A weapon hand asked for right in front of the face (a backhand's windup
+  drawn across the chin) is taken down under it (`WeaponArm._clear_of_face`,
+  a zone in the eyes' frame, `face_clear_*`, eased at every edge), so the
+  forearm never fills the view from the eyes; the same pose in every
+  view. A body struck by a blade is knocked away from the blow, chest and
+  head, and springs back (`WeaponArm.flinch`, a spring stepped in short
+  slices, `flinch_kick`, `flinch_stiffness`, `flinch_damping`), never a
+  body seen from inside it (`ActorSkin.worn_view`). Only a
   body posed every frame searches (`WeaponArm.fine`); one posed less often,
   far off or out of frame, keeps what it last found and only eases. Both
   hands on a handle never move off it (the off arm could not follow),
@@ -549,6 +586,50 @@ date in the same PR.
   `Human.player_look(raw, owned)` enforces it on the profile, in the
   customizer and on the server. Better outfits are bought or earned, never
   added to the starter list. Bots use `Human.sanitize` and can wear anything.
+
+## Far bodies
+
+- A bot past `FarBodies.far_range` (60 m seen, the second of
+  `ViewBudget.RANGES`, scaled by the camera's zoom so a scope brings the
+  real body back) is drawn as a baked copy (`core/visual/far_bodies.gd`):
+  its skin is put out of sight and stops posing (`ActorSkin.go_far`: no
+  `_process`, its animation and skeleton on manual and not stepped, its
+  hand and `ShownMotion` off), and it is one instance of a baked pose in a
+  MultiMesh per look and pose. The pose follows what it does: a frame of
+  the run cycle stepped by how far it moves (`PoseBaker` measures how far a
+  cycle carries the body), standing, aiming (a gun in hand), kneeling
+  (crouched) or fallen (dead). It is a real body again, posed at once
+  (`come_near`), `near_margin` nearer, or when it does something the poses
+  do not show (`ActorSkin.can_go_far`: riding, a dodge, knocked down,
+  cloaked, a weapon materializing, the phone, a toy, a bandage, a blow's
+  hold; `air_limit` seconds off the ground). Players are never copies,
+  only bots (`FarBodies.enlist`, a bot of the raid's `bot_seeds`).
+- What a bot looks like (`ActorSkin.far_key`: its skin, uniform, colour,
+  worn helmet, frame and pack, and the weapon in its hands) is baked once a
+  run by `PoseBaker` (`core/visual/pose_baker.gd`, shared with Ashfront's
+  scenery army): a stand-in made the way a client makes the same bot
+  (`Raid.spawn_bot`: the world's `equip_bot` with the bot's seed, or its
+  raider kit, a warlord made one) is posed off in a world of its own, and
+  each pose merged into one mesh coloured per vertex and simplified to
+  `FarBodies.triangles` on a worker thread. A few bake at once
+  (`PoseBaker.AT_ONCE`), but merging a pose costs a few milliseconds on
+  the main thread, so they take turns, one merge a frame
+  (`PoseBaker._merged_frame`), and a body's triangle list, the same in
+  every pose, is built once (`_index_cache`); until its look is baked a
+  bot stays a real body.
+  Build and height are not part of the look: a copy is scaled to the
+  body's height. Clothes and skin are not either: the vertices mark the
+  undersuit (top and legs) and bare skin, and each instance carries the
+  body's own suit colours and skin tone (`ActorSkin.far_colours`,
+  `far_body.gdshader`), so a copy never shows a person in another's skin.
+- Headless (no skeleton on the renderer to pose from) a skinned part is
+  baked in its rest pose: everything still runs, so tests and headless
+  benches measure it.
+- `visual_check.tscn -- <dir> --far-bodies-only` renders a row of range
+  bots real and as copies, far and close up, side by side. The cloud's
+  OpenGL fallback draws the copies' colours wrong; check them with Vulkan
+  (Forward+, as the game runs; in the cloud, lavapipe:
+  `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`).
 
 ## Enemy bodies
 

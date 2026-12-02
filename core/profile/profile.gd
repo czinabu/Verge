@@ -101,6 +101,11 @@ var blueprints: Array[String] = []
 ## Standing with each army a contractor has worked for ({army: points},
 ## `ArmyStanding`). Never lost.
 var army_standing := {}
+## The contract board's jobs played solo (`Contracts`: offers, held jobs and
+## their progress), taken at the records board in the base. Solo play is
+## offline play: these count only here and never move to an online account
+## (Caleb's call, 2 December 2026). Online, the server keeps its own.
+var contracts := {}
 ## The insurance policy (`SafetyNets`): {"item", "ready_at"}.
 var insurance := SafetyNets.fresh()
 ## The racing league (`RaceLeague`): rating, league, rivals beaten and
@@ -181,6 +186,7 @@ func reset() -> void:
 	base_plan = BasePlan.clean(null)
 	blueprints.clear()
 	army_standing = {}
+	contracts = {}
 	insurance = SafetyNets.fresh()
 	onboarding = Onboarding.fresh() if tour_on_reset else Onboarding.finished()
 
@@ -415,7 +421,42 @@ func record_raid(result: Dictionary) -> void:
 	var ranked := ArmyStanding.settle(army_standing, result, stash)
 	if not (ranked.items as Array).is_empty():
 		add_to_stash(ranked.items)
+	# The solo contract board's jobs count a sign-out and pay at once, as
+	# the server's do (`StashService.settle`).
+	var paid := Contracts.settle(contracts_state(), result, Contracts.today(), blueprints)
+	scrip = Economy.add(scrip, int(paid.scrip))
+	if not (paid.items as Array).is_empty():
+		add_to_stash(paid.items)
+	if not (paid.finished as Array).is_empty():
+		# For the player's own report, as the server adds it online.
+		result["contracts_finished"] = paid.finished
+		result["contract_scrip"] = paid.scrip
 	validate_loadout()
+
+
+## The solo contract board, cleaned and brought up to today.
+func contracts_state() -> Dictionary:
+	contracts = Contracts.clean(contracts, Contracts.today())
+	return contracts
+
+
+## The solo contract board: "take" or "drop" job `job_id`, or "reroll"
+## today's offers, by the same rules as the server's (`StashService.contract`).
+func contract(action: String, job_id: String = "") -> Dictionary:
+	var state := contracts_state()
+	var result: Dictionary
+	match action:
+		"take":
+			result = Contracts.take(state, job_id, Contracts.today())
+		"drop":
+			result = Contracts.drop(state, job_id, Contracts.today())
+		"reroll":
+			result = Contracts.reroll(state, Contracts.today())
+		_:
+			return {"ok": false, "error": "Unknown request."}
+	if result.get("ok", false):
+		save()
+	return result
 
 
 func stash_value() -> int:
@@ -475,6 +516,7 @@ func to_dict() -> Dictionary:
 		"base_plan": base_plan,
 		"blueprints": blueprints,
 		"army_standing": army_standing,
+		"contracts": contracts,
 		"insurance": insurance,
 		"onboarding": onboarding,
 	}.duplicate(true)
@@ -553,6 +595,7 @@ func load_dict(data: Dictionary) -> void:
 	blueprints = Crafting.clean(data.get("blueprints"))
 	Crafting.learn(stash, blueprints)
 	army_standing = ArmyStanding.clean(data.get("army_standing"))
+	contracts = data.get("contracts", {}).duplicate(true) if typeof(data.get("contracts")) == TYPE_DICTIONARY else {}
 	insurance = SafetyNets.clean(data.get("insurance"))
 	validate_loadout()
 	# A save from before the tour existed gets it only if it is a brand new

@@ -327,6 +327,11 @@ static var zone_rules := true
 ## `--bots N`) or the environment (`ARES_ENEMIES`); see `enemies_wanted`. Code that
 ## builds its own `Raid` (the tests, the benches) keeps them on.
 static var enemies := true
+## When each player was last in each world with a return window
+## (`WorldDef.return_window`): "world id|player key" -> ticks in msec. Kept
+## for the whole program, so it outlives a solo raid that is rebuilt on the
+## next visit and a server's restarts of none.
+static var _last_seen := {}
 ## The enemy budget (Caleb: enemies must never overwhelm the frame rate or
 ## the player). `enemy_cap` is the most enemies one world holds at once,
 ## everything counted (army, bosses, guards, raiders, an event's); 0 is no
@@ -359,7 +364,8 @@ const POCKET_EVERY := 0.5
 const POCKET_SLEEP_MARGIN := 40.0
 const POCKET_SLEEP_AFTER := 15.0
 ## A fallen guard of an awake pocket comes back only with no player this
-## near its marker (out of sight).
+## near its marker (out of sight); a marker's own "refill_clear" meta
+## overrides it (the Test Range's dummies stand again in plain view).
 const POCKET_REFILL_CLEAR := 60.0
 ## Short of room, an awake pocket sleeps for a waking one only when every
 ## player is at least this much further from it (metres).
@@ -969,6 +975,30 @@ func drop_choices(owner := "") -> Array[Dictionary]:
 		if mine and not point.contested and point.taker == "":
 			out.append({"id": "point:%d" % point.index, "title": point.title, "note": "a strongpoint you hold"})
 	return out
+
+
+## 18 m out from the bot with the most other bots within 50 m: beside the
+## thickest fighting (the online frame bench's drop, `ARES_FIGHT_DROP`).
+func _fight_spot() -> Vector3:
+	var best := Vector3.ZERO
+	var most := -1
+	for a: Variant in bots:
+		if not is_instance_valid(a) or (a as Actor).is_dead:
+			continue
+		var near := 0
+		for b: Variant in bots:
+			if is_instance_valid(b) and not (b as Actor).is_dead \
+					and (a as Actor).global_position.distance_squared_to((b as Actor).global_position) < 2500.0:
+				near += 1
+		if near > most:
+			most = near
+			best = (a as Actor).global_position
+	var flat := Vector3(best.x, 0.0, best.z)
+	var out := flat.normalized() if flat.length() > 1.0 else Vector3.FORWARD
+	var at := best + out * 18.0
+	if map != null and map.has_method("ground_height"):
+		at.y = float(map.call("ground_height", at.x, at.z))
+	return at
 
 
 ## The spawn marker nearest a place.
@@ -1925,6 +1955,11 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 		state.insured = p_insured
 	state.picks = p_mastery
 	var spawns := _map_nodes("spawn_player")
+	# Back soon after being here: in by the gate, not at the far arrival.
+	if is_returning(world, _return_key(p_owner)):
+		var back := _map_nodes("spawn_return")
+		if not back.is_empty():
+			spawns = back
 	var marker := 0
 	# Anyone arriving in a world that is already running lands away from the
 	# fighting, and cannot be hurt for a moment.
@@ -1953,7 +1988,12 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	elif arriving and p_owner != "":
 		var side := _player_side(p_owner)
 		var offered := drop_choices(p_owner).map(func(c: Dictionary) -> String: return c.id)
-		if p_drop == "hot" and "hot" in offered and not spawns.is_empty() and not squad_spawn:
+		if p_drop == "hot" and OS.get_environment("ARES_FIGHT_DROP") == "1" and not bots.is_empty():
+			# The online frame bench's server only: "hot" lands right beside
+			# the thickest fighting, offered or not, so the client it measures
+			# stands in a real battle (`tests/frame_bench.gd`).
+			at = _fight_spot()
+		elif p_drop == "hot" and "hot" in offered and not spawns.is_empty() and not squad_spawn:
 			at = spawns[_nearest_spawn(spawns, war.centre)].global_position
 		elif p_drop.begins_with("point:") and p_drop in offered:
 			forward = strongpoints[int(p_drop.trim_prefix("point:"))]
@@ -1976,6 +2016,10 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	if mode == Mode.SERVER and doorway == null:
 		at += Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
 	actor.global_position = _stand(at)
+	# A marker that says which way to face turns the arrival that way.
+	if not spawns.is_empty() and spawns[marker].has_meta("yaw") and doorway == null and forward == null \
+			and p_drop != PORTAL_DROP:
+		actor.cmd.yaw = float(spawns[marker].get_meta("yaw"))
 	Loadout.equip(actor, state.kit)
 	Loadout.arrive_unarmed(actor)
 	actor.weapons_locked = world.safe_zone or not world.weapons_free
@@ -2658,7 +2702,8 @@ func _tick_pocket_guards(delta: float) -> void:
 			continue
 		var pocket: Dictionary = guard.pocket
 		if pocket.awake and not guard.get("queued", false) and _pocket_room() > 0 \
-				and _nearest_player(guard.marker.global_position) > POCKET_REFILL_CLEAR:
+				and _nearest_player(guard.marker.global_position) \
+					> float(guard.marker.get_meta("refill_clear", POCKET_REFILL_CLEAR)):
 			guard.bot = _add_guard(guard.marker)
 			changed = true
 	_pocket_in -= delta
@@ -5443,6 +5488,7 @@ func _remove_actor(actor: Actor) -> void:
 	_drop_hauled(actor)
 	var state := state_for(actor)
 	if state != null:
+		_note_seen(state)
 		players.erase(state)
 		if is_instance_valid(state.mastery):
 			state.mastery.queue_free()
@@ -5981,6 +6027,41 @@ func _map_nodes(group: String) -> Array[Node3D]:
 func _exit_tree() -> void:
 	if Worlds.current == world:
 		Worlds.current = null
+	for state in players:
+		_note_seen(state)
+
+
+# --- Coming back -------------------------------------------------------------
+
+## The key a player's visits are remembered under: their account, or the
+## one local player solo. Empty for anyone who has neither (a test's extra).
+func _return_key(owner_key: String) -> String:
+	if mode == Mode.SOLO:
+		return "solo"
+	return owner_key if owner_key != "" and not owner_key.begins_with("#") else ""
+
+
+## Remembers that a player was here just now, for `is_returning`.
+func _note_seen(state: PlayerState) -> void:
+	if world == null or world.return_window <= 0.0 or mode == Mode.CLIENT:
+		return
+	var key := _return_key(state.owner)
+	if key != "":
+		_last_seen["%s|%s" % [world.id, key]] = Time.get_ticks_msec()
+
+
+## True if the player under `key` was in `p_world` within its return window.
+static func is_returning(p_world: WorldDef, key: String) -> bool:
+	if p_world == null or p_world.return_window <= 0.0 or key == "":
+		return false
+	var seen: Variant = _last_seen.get("%s|%s" % [p_world.id, key])
+	return seen != null and Time.get_ticks_msec() - int(seen) <= int(p_world.return_window * 1000.0)
+
+
+## Forgets every visit (tests, so one group's visit never moves the next
+## group's arrival).
+static func forget_visits() -> void:
+	_last_seen.clear()
 
 
 ## One life of a player: who they are, what they brought, and how they are doing.

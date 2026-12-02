@@ -352,8 +352,9 @@ static func _card(t: Node) -> void:
 	for i in 5:
 		controller.scroll(1)
 	await t.frames(2)
-	t.check(hud.wrist.focused_id() == "weapon" and controller.weapon_pick == Hud.weapon_entries(p).size() - 1,
-			"an opened list stops at its end; the wheel never leaves it")
+	t.check(hud.wrist.focused_id() == "weapon" and controller.weapon_pick == controller.watch_weapons().size() - 1
+			and controller.watch_weapons()[-1].id == "fists",
+			"an opened list stops at its end, the Fists entry; the wheel never leaves it")
 	controller.close_watch_icon()
 	# A weapon in the pack comes out through the pack's list.
 	controller.watch_focus = Hud.Wrist.SLOTS.find("pack")

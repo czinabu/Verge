@@ -243,8 +243,10 @@ static func const_of(v: float) -> Callable:
 ## ---------------------------------------------------------------- materials
 
 ## A matte or metal finish, shared by everything asking for the same one.
-static func mat(color: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
-	var key := "m%s/%.2f/%.2f" % [color.to_html(), rough, metal]
+## `finish` (a key of `FINISHES`, or "" for none) lays that surface's
+## texture over the colour (`dress_finish`).
+static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> StandardMaterial3D:
+	var key := "m%s/%.2f/%.2f/%s" % [color.to_html(), rough, metal, finish]
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
@@ -252,8 +254,158 @@ static func mat(color: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
 	m.roughness = rough
 	m.metallic = metal
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if finish != "":
+		m.set_meta("finish", [finish, color, rough, metal])
+		dress_finish(m)
 	_mats[key] = m
 	return m
+
+
+## ---------------------------------------------------------------- finishes
+
+## Surface textures for worn gear, made in Material Maker from the graphs in
+## `tools/materials/` (see its README): painted plate with chips and
+## scratches, woven nylon, webbing and rubber. Each is a neutral grey the
+## finish's colour (a frame's paint) tints, projected three ways in the
+## piece's own space (`uv1_triplanar`), so the built pieces need no UVs and
+## a texture rides with the bone a piece hangs on. Folder under
+## `FINISH_DIR`, metres one texture covers, and the texture's mean albedo
+## (linear, as the shader sees it), roughness (ORM green) and metalness
+## (ORM blue), measured by `tools/materials/texcheck.ps1`: the colour, roughness and
+## metal asked for are divided by those, so a finish keeps the look its
+## flat colour had on average and only adds detail.
+const FINISH_DIR := "res://assets/textures/gear/"
+const FINISHES := {
+	"plate": {"tile": 0.45, "albedo": 0.2385, "rough": 0.5363, "metal": 0.139, "chips": true},
+	"fabric": {"tile": 0.12, "albedo": 0.2222, "rough": 0.8938, "metal": 0.0},
+	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
+	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
+	# Pack guns (`Look.GUN_FINISHES`, drawn by `gear.gdshader`).
+	"gunmetal": {"tile": 0.25, "albedo": 0.2575, "rough": 0.4205, "metal": 0.8482},
+	"polymer": {"tile": 0.15, "albedo": 0.2038, "rough": 0.7654, "metal": 0.0},
+	# Vehicles and pack props (`Look.vehicle_finish`, `Look.prop_finishes`).
+	# Rusted paint's means are the paint's alone (not the rust's), so the
+	# paint keeps its own shade and the rust only darkens it.
+	"carpaint": {"tile": 1.0, "albedo": 0.2881, "rough": 0.2662, "metal": 0.3565},
+	"rustpaint": {"tile": 0.6, "albedo": 0.2237, "rough": 0.6425, "metal": 0.0985},
+}
+## A finish with "chips" has a `Mask.png` (white where the paint is worn
+## through, made from its ORM by `tools/materials/make_mask.py`): there the
+## bare metal (`CHIP_COLOR`) is laid over after the paint's tint, so a chip
+## reads bright and grey on any paint, not as a dark speck of it.
+## Its alpha is how much of the metal shows through at most: a chip keeps a
+## little of the paint's shade. Dark paints wear less (`chip_strength`):
+## any metal shows against black, so full wear there reads as speckle.
+const CHIP_COLOR := Color(0.5, 0.51, 0.52, 0.65)
+## Whether finishes are laid on (the "Fine surface detail" setting, off on
+## the Low and Lowest picks: the flat colours then cost nothing).
+static var detail := true
+## False on a headless server, which draws nothing (a test may set it).
+static var drawn := DisplayServer.get_name() != "headless"
+static var _finish_tex := {}
+
+
+## Lays the finish recorded on `m` on it, or takes it off without `detail`
+## or on a headless server (which draws nothing).
+static func dress_finish(m: StandardMaterial3D) -> void:
+	var meta: Array = m.get_meta("finish")
+	var def: Dictionary = FINISHES[meta[0]]
+	var color: Color = meta[1]
+	var on := detail and drawn and _finish_ready(meta[0])
+	m.albedo_texture = _finish_tex[meta[0] + "/Color"] if on else null
+	m.normal_enabled = on
+	m.normal_texture = _finish_tex[meta[0] + "/NormalGL"] if on else null
+	m.roughness_texture = _finish_tex[meta[0] + "/ORM"] if on else null
+	m.metallic_texture = m.roughness_texture
+	m.ao_enabled = on
+	m.ao_texture = m.roughness_texture
+	m.uv1_triplanar = on
+	# Sharp: a face between two axes takes mostly one, not a smeared blend.
+	m.uv1_triplanar_sharpness = 10.0
+	var chips: bool = on and bool(def.get("chips", false))
+	m.detail_enabled = chips
+	m.detail_mask = _finish_tex[meta[0] + "/Mask"] if chips else null
+	m.detail_albedo = _chip_texture(chip_strength(color)) if chips else null
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+	var scale := 1.0 / float(def["tile"])
+	m.uv1_scale = Vector3(scale, scale, scale) if on else Vector3.ONE
+	if on:
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		# The texture multiplies the colour in linear light; dividing by its
+		# mean there (above 1 is fine) keeps the paint's average shade.
+		var lin := color.srgb_to_linear() * (1.0 / maxf(float(def["albedo"]), 0.05))
+		lin.a = color.a
+		m.albedo_color = lin.linear_to_srgb()
+		m.roughness = clampf(float(meta[2]) / maxf(float(def["rough"]), 0.05), 0.0, 1.0)
+		var mean_metal := float(def["metal"])
+		m.metallic = clampf(float(meta[3]) / mean_metal, 0.0, 1.0) if mean_metal > 0.01 else 0.0
+	else:
+		m.albedo_color = color
+		m.roughness = meta[2]
+		m.metallic = meta[3]
+
+
+## Turns finishes on or off on every material built so far, so the bodies
+## already dressed change at once (`GameSettings.apply_graphics`).
+static func set_detail(on: bool) -> void:
+	if on == detail:
+		return
+	detail = on
+	for m: Variant in _mats.values():
+		if m is StandardMaterial3D and (m as StandardMaterial3D).has_meta("finish"):
+			dress_finish(m)
+
+
+## A finish's maps by name ("Color", "NormalGL", "ORM", and "Mask" for
+## one with chips), or empty when they are missing or nothing is drawn.
+static func finish_maps(finish: String) -> Dictionary:
+	if not drawn or not FINISHES.has(finish) or not _finish_ready(finish):
+		return {}
+	var maps := {}
+	for map: String in ["Color", "NormalGL", "ORM", "Mask"]:
+		if _finish_tex.has(finish + "/" + map):
+			maps[map] = _finish_tex[finish + "/" + map]
+	return maps
+
+
+static func _finish_ready(finish: String) -> bool:
+	if _finish_tex.has(finish + "/Color"):
+		return true
+	var dir := FINISH_DIR + finish + "/"
+	var maps: Array[String] = ["Color", "NormalGL", "ORM"]
+	if FINISHES[finish].get("chips", false):
+		maps.append("Mask")
+	for map: String in maps:
+		if not ResourceLoader.exists(dir + map + ".png"):
+			return false
+	# Loaded at runtime, not preloaded: a fresh checkout has not imported them.
+	for map: String in maps:
+		_finish_tex[finish + "/" + map] = load(dir + map + ".png")
+	return true
+
+
+## Bare metal for chips: one colour, so a tiny texture.
+## How much a chip shows on `paint`: `CHIP_COLOR`'s alpha on mid and light
+## paints, about half that on near-black ones (by the paint's linear luma).
+static func chip_strength(paint: Color) -> float:
+	var lin := paint.srgb_to_linear()
+	var luma := lin.r * 0.2126 + lin.g * 0.7152 + lin.b * 0.0722
+	return CHIP_COLOR.a * lerpf(0.5, 1.0, smoothstep(0.01, 0.2, luma))
+
+
+## Bare metal for chips at `strength`: one colour, so a tiny texture, kept
+## per strength in steps of a twentieth.
+static func _chip_texture(strength: float) -> Texture2D:
+	var step := roundi(clampf(strength, 0.0, 1.0) * 20.0)
+	var key := "chip/%d" % step
+	if not _finish_tex.has(key):
+		var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		img.fill(Color(CHIP_COLOR.r, CHIP_COLOR.g, CHIP_COLOR.b, step / 20.0))
+		_finish_tex[key] = ImageTexture.create_from_image(img)
+	return _finish_tex[key]
 
 
 ## A lit part: an accent, a seam, a gauge.

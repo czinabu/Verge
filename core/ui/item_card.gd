@@ -214,7 +214,7 @@ const KINDS := [
 	["power", "heavy weapon"], ["mounted", "mounted gun"], ["railgun", "rail gun"], ["marksman", "marksman rifle"],
 	["shotgun", "shotgun"], ["smg", "submachine gun"], ["machine_pistol", "machine pistol"],
 	["hand_cannon", "revolver"], ["pistol", "pistol"], ["rifle", "assault rifle"],
-	["knife", "knife"], ["axe", "axe"], ["hammer", "two-handed hammer"], ["spear", "spear"],
+	["unarmed", "pair of fists"], ["knife", "knife"], ["axe", "axe"], ["hammer", "two-handed hammer"], ["spear", "spear"],
 	["blade", "sword"], ["frame_light", "light armor frame"], ["frame_medium", "medium armor frame"],
 	["frame_heavy", "heavy armor frame"], ["helmet", "helmet"], ["attachment", "weapon attachment"],
 	["ability", "ability chip"], ["artifact", "artifact"], ["backpack", "backpack"], ["vehicle", "vehicle"], ["airship", "airship"],
@@ -270,7 +270,7 @@ static func facts(id: String) -> Array[String]:
 	var stats := ItemDB.item_stats(id)
 	if ItemDB.has_tag(id, "firearm") or ItemDB.has_tag(id, "mounted"):
 		out.append_array(_gun_facts(id, stats))
-	elif ItemDB.has_tag(id, "melee"):
+	elif ItemDB.has_tag(id, "melee") or ItemDB.has_tag(id, "unarmed"):
 		out.append_array(_melee_facts(id, stats))
 	elif ItemDB.has_tag(id, "armor"):
 		out.append("Armor: %d" % int(stats.get("armor", 0.0)))

@@ -113,11 +113,12 @@ var range_size := Vector3(12.0, 10.0, 50.0)
 var range_door := Vector2(1.6, 3.0)
 ## The starter bunker's test lane, in the first stretch of the range's hall
 ## behind the same door: width (x), height (y) and length (z) from the back
-## wall's face, a counter `lane_counter` in from the wall, and a plate this
+## wall's face, a counter `lane_counter` in from the wall (room before it
+## for the gunsmith bench along the left wall), and a plate this
 ## far past the counter for each of `lane_plates`. A plate that is hit drops
 ## and stands again after `lane_pop`. Buying the firing range takes it away.
-var lane_size := Vector3(3.0, 3.5, 15.0)
-var lane_counter := 1.5
+var lane_size := Vector3(3.0, 3.5, 17.0)
+var lane_counter := 3.2
 var lane_plates: Array[float] = [4.0, 8.0, 12.0]
 var lane_pop := 1.5
 ## The flight course (Caleb's balance pass): an open-topped yard past the
@@ -156,6 +157,9 @@ var rib_spacing := 2.5
 var owner_name := ""
 ## True when visiting someone else's base: gear can be looked at, not equipped.
 var read_only := false
+## In a base you visit, the loadout you wear there: your own, as you would
+## deploy with it. Empty, you stay as you came.
+var wear := {}
 ## What the door says it does. Whoever owns the base sets it to where the door
 ## leads from here (online, back to the plaza, home from a visit).
 var door_text := "Head out: play online"
@@ -192,20 +196,23 @@ const STATIONS := {
 	"trader": {"prompt": "Buy and sell", "title": "Trader", "room": "ops", "at": Vector3(4.2, 0.0, -2.5), "yaw": -PI / 2.0, "color": Color(0.45, 1.0, 0.6)},
 }
 
-## The gunsmith bench: where it stands in the workshop and which way it faces
-## (local +Z is where you stand to use it), against the workshop's back wall.
-## One gun sits on it at a time: using the bench brings the view to it, where
-## the wheel turns through your guns and then each attachment slot's choices,
-## shown on the gun as you go (`bench_used`).
+## The gunsmith bench stands where its guns are fired (Caleb's pick, the
+## Ready Room): on the firing range, in the lobby behind the firing line,
+## this far left of the walk to the line and this far back from it (local
+## +Z, where you stand to use it, toward the hub, so you face downrange
+## over it). In the starter bunker it stands against the test lane's left
+## wall before the counter, facing across the lane (`bench_transform`).
+## One gun sits on it at a time: using the bench brings the view to it,
+## where the wheel turns through your guns and then each attachment slot's
+## choices, shown on the gun as you go (`bench_used`).
 const BENCH_AT := Vector3(-1.2, 0.0, -9.1)
 const BENCH_YAW := 0.0
-## The fabricator: the crafting console beside the bench, in the bench's own
-## space (local +Z is where you stand to use the bench). It faces across the
-## workshop toward the bench.
+const BENCH_RANGE_AT := Vector2(-3.75, 2.2)
+## The fabricator: the crafting console. It stays in the workshop, where
+## the bench stood before it moved to the range (`craft_transform`), facing
+## whoever comes in.
 const CRAFT_ID := "craft"
 const CRAFT_TITLE := "Fabricator"
-const CRAFT_AT := Vector3(2.7, 0.0, 0.9)
-const CRAFT_YAW := -PI / 2.0
 const CRAFT_COLOR := Color(0.3, 0.9, 1.0)
 ## Until the ops consoles are bought, each of these stations also shows the
 ## stations named beside it, which have no console of their own yet. The
@@ -223,6 +230,17 @@ const MIRROR_YAW := PI
 const DEPLOY_FROM_X := 2.2
 const DEPLOY_TO_X := 10.6
 const DEPLOY_DEPTH := 4.4
+## The ready pads (DESIGN.md "Home base", the Ready Room): one lit pad on
+## the hub's floor for each of a squad (`SocialService.MAX_SQUAD`), in a row
+## this far in from the front wall, either side of the walk to the door.
+## Whoever stands on one is shown over it on a small card: their name, their
+## first weapon, their armor and their load. Gap is the most between
+## two pads' middles; a narrow hub (the spine) packs them closer.
+const READY_PADS := 4
+const READY_PAD_IN := 5.5
+const READY_PAD_GAP := 3.0
+const READY_PAD_RADIUS := 0.7
+const READY_PAD_COLORS: Array[Color] = [Color(0.35, 0.85, 1.0), Color(0.4, 1.0, 0.6), Color(1.0, 0.75, 0.3), Color(0.8, 0.6, 1.0)]
 ## The plan table: where it stands in the hub, its top this high, and how far
 ## across its round top is.
 const PLAN_AT := Vector3(0.0, 0.0, 0.0)
@@ -378,6 +396,20 @@ var plan_hover := {}
 var plan_focus := ""
 ## The table in the hub.
 var plan_table: PlanTable
+## The ready pads, in order left to right as you face the door
+## (`_build_ready_pads`), and who stands on each (an `Actor`, or null).
+var ready_pads: Array[Node3D] = []
+var pad_standing: Array = []
+## Online, whoever else is in this base with you (shared visits): account id
+## -> their body here. Each is driven by what their own game reports
+## (`guest_moved`), never by this one, and can never fire.
+var guests := {}
+## Where each guest's game last said they were: account id -> [base-local
+## position, velocity, msec it arrived].
+var _guest_goal := {}
+## How far a guest may drift from where their game says before they are put
+## there at once, in metres; inside it they are eased toward it.
+var guest_snap := 2.5
 
 var _display_root := Node3D.new()
 ## The room `_build_rooms` is building into (see `_target`), or null.
@@ -745,6 +777,7 @@ func _build_static() -> void:
 	_build_range()
 	_build_course()
 	_build_door()
+	_build_ready_pads()
 	for child in get_children():
 		if not before.has(child):
 			_static_nodes.append(child)
@@ -826,6 +859,14 @@ func station_title(id: String) -> String:
 ## Where the gunsmith bench stands in the base and which way it faces: at the
 ## back of the workshop, wherever the workshop stands.
 func bench_transform() -> Transform3D:
+	var start := range_from()
+	if owns("firing_range"):
+		return _spot(Vector3(BENCH_RANGE_AT.x, 0.0, -start - firing_line + BENCH_RANGE_AT.y), 0.0)
+	return _spot(Vector3(-lane_size.x * 0.5 + 0.42, 0.0, -start - 1.6), PI / 2.0)
+
+
+## Where the fabricator stands: the workshop's bench spot in its style.
+func craft_transform() -> Transform3D:
 	return room_transform("workshop") * style_spot("workshop", "bench", _spot(BENCH_AT, BENCH_YAW))
 
 
@@ -844,9 +885,14 @@ static func commas(amount: int) -> String:
 ## the shelf, and a heavy stays on the wall: only what is worn or carried
 ## in hand. A PvP deploy is what puts the heavy in the chamber.
 func suit_kit() -> Array[String]:
+	return worn_kit(wear if read_only else loadout)
+
+
+## What a body wears in a base for this loadout (see `suit_kit`).
+static func worn_kit(p_loadout: Dictionary) -> Array[String]:
 	var kit: Array[String] = []
 	for slot: String in Loadout.SLOTS:
-		var id: String = loadout.get(slot, "")
+		var id: String = str(p_loadout.get(slot, ""))
 		# A heavy stays on the wall until a PvP deploy puts it in the chamber.
 		# The base is not a world that carries one.
 		if id != "" and slot != "power" and not ItemDB.has_tag(id, "vehicle"):
@@ -862,7 +908,7 @@ func suit_kit() -> Array[String]:
 ## is). Called whenever the loadout changes, so your own base always shows
 ## you in what you will deploy with; a base you visit leaves you as you came.
 func suit_up() -> void:
-	if read_only or not is_inside_tree() or (suited and suited_kit == suit_kit()):
+	if (read_only and wear.is_empty()) or not is_inside_tree() or (suited and suited_kit == suit_kit()):
 		return
 	var kit := suit_kit()
 	if player != null and is_instance_valid(player) and player.is_inside_tree() and not player.is_dead:
@@ -946,6 +992,8 @@ func _physics_process(delta: float) -> void:
 	_tick_portal(delta)
 	_tick_door(delta)
 	_tick_toy_throws(delta)
+	_tick_guests()
+	_tick_ready_pads()
 	_range_time += delta
 	for target in targets:
 		target.place(_range_time)
@@ -3106,6 +3154,253 @@ func _trim(size: Vector3, at: Vector3, inward: Vector3) -> void:
 		_target().add_child(_part(span.call(0.16, size.y - 0.4, 0.08), rib_at + Vector3(0, 0.05, 0), rib))
 
 
+## Where each ready pad's middle is, in the base's space: a row across the
+## hub this far in from its front wall, centred on the walk to the door.
+func ready_pad_spots() -> Array[Vector3]:
+	var gap := minf(READY_PAD_GAP, (front_half() * 2.0 - 2.0) / float(READY_PADS))
+	var z := room_size.z * 0.5 - READY_PAD_IN
+	var spots: Array[Vector3] = []
+	for i in READY_PADS:
+		spots.append(Vector3((float(i) - (READY_PADS - 1) * 0.5) * gap, 0.0, z))
+	return spots
+
+
+## The ready pads: a dark disc in the floor with a ring round it that lights
+## in the pad's colour while someone stands on it, and a card over it,
+## turned to face whoever looks, saying who that is and what they carry.
+## Flat on the floor, so nothing stops you walking across them.
+func _build_ready_pads() -> void:
+	ready_pads.clear()
+	pad_standing.clear()
+	var spots := ready_pad_spots()
+	for i in spots.size():
+		var pad := Node3D.new()
+		pad.name = "ReadyPad_%d" % i
+		pad.position = spots[i]
+		var color: Color = READY_PAD_COLORS[i % READY_PAD_COLORS.size()]
+		var disc := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = READY_PAD_RADIUS
+		cyl.bottom_radius = READY_PAD_RADIUS
+		cyl.height = 0.02
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.12, 0.13, 0.15)
+		cyl.material = mat
+		disc.mesh = cyl
+		disc.position = Vector3(0, 0.012, 0)
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pad.add_child(disc)
+		var dim := _ring(READY_PAD_RADIUS, Vector3(0, 0.025, 0), Color(0.3, 0.31, 0.33), 0.025)
+		dim.name = "Dim"
+		pad.add_child(dim)
+		var lit := _ring(READY_PAD_RADIUS, Vector3(0, 0.03, 0), color, 0.05)
+		lit.name = "Lit"
+		lit.visible = false
+		pad.add_child(lit)
+		var card := _label("", color.lightened(0.55), 0.1)
+		card.name = "Card"
+		card.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		card.double_sided = true
+		card.position = Vector3(0, 2.35, 0)
+		card.visible = false
+		pad.add_child(card)
+		add_child(pad)
+		ready_pads.append(pad)
+		pad_standing.append(null)
+
+
+## Everyone in the base who can stand on a pad: the player now; squadmates
+## when a visit is shared.
+func pad_people() -> Array:
+	var people := [player] if player != null and is_instance_valid(player) else []
+	for who: Variant in guests.values():
+		if who != null and is_instance_valid(who):
+			people.append(who)
+	return people
+
+
+# --- Guests ------------------------------------------------------------------
+
+## Someone else in this base with you online: a body named `shown_name`
+## wearing `kit` (`worn_kit`), standing by the door until their game says
+## where they are. Its look is the caller's to put on (view only).
+func add_guest(id: String, shown_name: String, kit: Array[String]) -> Actor:
+	remove_guest(id)
+	var actor := _new_player(spawn_point)
+	actor.name = "Guest_%s" % id.validate_node_name()
+	actor.display_name = shown_name
+	add_child(actor)
+	Loadout.equip(actor, kit)
+	Loadout.arrive_unarmed(actor)
+	actor.set_meta("guest_kit", kit)
+	_lock_guest(actor)
+	guests[id] = actor
+	return actor
+
+
+## A guest changed what they wear: dressed in place, like your own body.
+func refit_guest(id: String, kit: Array[String]) -> void:
+	var actor: Variant = guests.get(id)
+	if actor == null or not is_instance_valid(actor) or actor.get_meta("guest_kit", []) == kit:
+		return
+	Loadout.refit(actor, kit)
+	actor.set_meta("guest_kit", kit)
+	_lock_guest(actor)
+
+
+func remove_guest(id: String) -> void:
+	var actor: Variant = guests.get(id)
+	guests.erase(id)
+	_guest_goal.erase(id)
+	if actor != null and is_instance_valid(actor):
+		actor.queue_free()
+
+
+## What a guest's game reports: where they stand in this base (base-local),
+## how fast they move, and what they are doing (`ActorCommand.to_array`).
+## Their body plays that command, so it walks, crouches, aims and emotes as
+## they do, and is eased toward where they are (`_tick_guests`).
+func guest_moved(id: String, at: Vector3, velocity: Vector3, command: Array) -> void:
+	var actor: Variant = guests.get(id)
+	if actor == null or not is_instance_valid(actor):
+		return
+	(actor as Actor).cmd.apply_array(command)
+	# Nothing a guest presses happens here: their shots, reaches and uses
+	# are their own game's.
+	_quiet_presses((actor as Actor).cmd)
+	if not _guest_goal.has(id):
+		(actor as Actor).position = at
+	_guest_goal[id] = [at, velocity, Time.get_ticks_msec()]
+
+
+## How far from a base's middle a guest's reported position may be, in metres.
+const GUEST_REACH := 120.0
+## How fast a guest may be said to move, in m/s.
+const GUEST_TOP_SPEED := 40.0
+
+
+## A presence report (shared visits) as a client sent it, checked: a position near
+## the base, a believable speed, and a command with nothing pressed (what a
+## visitor presses happens only in their own game). [] if it is malformed.
+static func clean_presence(data: Array) -> Array:
+	if data.size() != 3 or typeof(data[0]) != TYPE_VECTOR3 or typeof(data[1]) != TYPE_VECTOR3 \
+			or typeof(data[2]) != TYPE_ARRAY or (data[2] as Array).size() != ActorCommand.ARRAY_SIZE:
+		return []
+	var at: Vector3 = data[0]
+	var speed: Vector3 = data[1]
+	if not at.is_finite() or not speed.is_finite():
+		return []
+	at = Vector3(clampf(at.x, -GUEST_REACH, GUEST_REACH), clampf(at.y, -10.0, 40.0), clampf(at.z, -GUEST_REACH, GUEST_REACH))
+	speed = speed.limit_length(GUEST_TOP_SPEED)
+	var cmd := ActorCommand.new()
+	cmd.apply_array(data[2])
+	_quiet_presses(cmd)
+	return [at, speed, cmd.to_array()]
+
+
+static func _quiet_presses(cmd: ActorCommand) -> void:
+	cmd.primary = false
+	cmd.secondary = false
+	cmd.primary_pressed = false
+	cmd.secondary_pressed = false
+	cmd.tertiary_pressed = false
+	cmd.kick_pressed = false
+	cmd.weapon_ability_pressed = false
+	cmd.rig_special_pressed = false
+	cmd.reload_pressed = false
+	cmd.interact_pressed = false
+	cmd.heal_pressed = false
+	cmd.ability_pressed = false
+	cmd.artifact_pressed = false
+	cmd.visor_pressed = false
+	cmd.jump_pressed = false
+	cmd.sprint_pressed = false
+
+
+func _lock_guest(actor: Actor) -> void:
+	actor.weapons_locked = true
+	actor.fire_safe = true
+
+
+## Eases each guest toward where their game last put them, carried on by
+## their speed for as long as that report is old (at most a third of a
+## second), or puts them there when they are too far off.
+func _tick_guests() -> void:
+	for id: String in _guest_goal.keys():
+		var actor: Variant = guests.get(id)
+		if actor == null or not is_instance_valid(actor):
+			_guest_goal.erase(id)
+			continue
+		var goal: Array = _guest_goal[id]
+		var age := minf((Time.get_ticks_msec() - int(goal[2])) / 1000.0, 0.33)
+		var want: Vector3 = goal[0] + goal[1] * age
+		var gap := want - (actor as Actor).position
+		if gap.length() > guest_snap:
+			(actor as Actor).position = want
+			(actor as Actor).velocity = goal[1]
+		else:
+			(actor as Actor).position += gap * 0.2
+
+
+## The pad `actor` stands on, or -1.
+func pad_of(actor: Actor) -> int:
+	for i in pad_standing.size():
+		if pad_standing[i] == actor:
+			return i
+	return -1
+
+
+## Everyone standing on a pad, left to right.
+func on_pads() -> Array:
+	var standing := []
+	for who: Variant in pad_standing:
+		if who != null and is_instance_valid(who):
+			standing.append(who)
+	return standing
+
+
+## Who stands on each pad now; a pad's ring and card change only when that
+## does, or when what they carry does.
+func _tick_ready_pads() -> void:
+	if ready_pads.is_empty():
+		return
+	var people := pad_people()
+	for i in ready_pads.size():
+		var pad: Node3D = ready_pads[i]
+		if not is_instance_valid(pad):
+			continue
+		var found: Variant = null
+		for who: Variant in people:
+			if who == null or not is_instance_valid(who):
+				continue
+			var at: Vector3 = to_local((who as Actor).global_position) - pad.position
+			if Vector2(at.x, at.z).length() <= READY_PAD_RADIUS and absf(at.y) < 1.0:
+				found = who
+				break
+		var text := "" if found == null else pad_card(found)
+		var card := pad.get_node("Card") as Label3D
+		if pad_standing[i] == found and card.text == text:
+			continue
+		pad_standing[i] = found
+		pad.get_node("Lit").visible = found != null
+		pad.get_node("Dim").visible = found == null
+		card.text = text
+		card.visible = found != null
+
+
+## What a pad's card says about who stands on it: their name, the gun in
+## their first weapon, their armor and how heavy a load they carry, then READY.
+func pad_card(actor: Actor) -> String:
+	var who := actor.display_name if actor != player or owner_name != "" else "You"
+	var gun := "No gun"
+	for weapon: Variant in actor.weapons:
+		if weapon != null and is_instance_valid(weapon):
+			gun = (weapon as Weapon).display_name
+			break
+	var load := CarryLoad.tier(CarryLoad.of_actor(actor))
+	return "%s\n%s  ·  %s\n%s load\nREADY" % [who, gun, actor.frame_name, load.capitalize()]
+
+
 ## The deploy area along the hub's front wall, right of the door: a darker
 ## plate in the floor where the wall mirror hangs, with room in front to open
 ## a portal. No sign: the mirror says what it is for.
@@ -3838,14 +4133,14 @@ func _build_bench() -> void:
 		_keep(light)
 
 
-## The fabricator: a cabinet beside the bench, facing it across the
-## workshop, with a screen on top, where gear is crafted from blueprints.
+## The fabricator: a cabinet in the workshop with a screen on top, where
+## gear is crafted from blueprints.
 func _build_craft_console() -> void:
 	var console := CraftConsole.new()
 	console.name = "Station_%s" % CRAFT_ID
 	console.base = self
 	console.id = CRAFT_ID
-	console.transform = bench_transform() * _spot(CRAFT_AT, CRAFT_YAW)
+	console.transform = craft_transform()
 	_dress_console(console, CRAFT_COLOR, "Craft from blueprints", CRAFT_TITLE)
 	# A print bed beside the monitor post, lit like something is being made.
 	console.add_child(_part(Vector3(0.4, 0.03, 0.3), Vector3(0.36, 1.02, 0.05), CRAFT_COLOR, true))
@@ -4654,7 +4949,7 @@ func _build_rig(model: Node3D, id: String, color: Color) -> void:
 			wing.rotation.z = x * 0.35
 			model.add_child(wing)
 		model.add_child(_part(Vector3(0.24, 0.4, 0.2), Vector3(0, 1.3, 0), dark))
-	elif float(stats.get("thrust_accel", 1.0)) <= 0.0:
+	elif int(stats.get("max_charges", 0)) > 0:
 		for x: float in [-0.16, 0.16]:
 			model.add_child(_part(Vector3(0.18, 0.4, 0.34), Vector3(x, 0.3, 0.1), color))
 			model.add_child(_part(Vector3(0.1, 0.08, 0.1), Vector3(x, 0.1, -0.02), flame, true))

@@ -12,6 +12,7 @@ extends Node
 ##   - skins by name, set with `actor.set_meta("look", "<skin>")`, see `SKINS`
 ##   - an atmosphere described by a dictionary, see `atmosphere`
 
+const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const SURFACE_SHADER := preload("res://assets/shaders/surface.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const STORM_COLUMN_SHADER := preload("res://assets/shaders/storm_column.gdshader")
@@ -465,17 +466,28 @@ const GUN_MOUNTS := {
 	# fitted, [along, up, irons]: on the pistol, where its own sights line
 	# up; on the Carbine, through its own sight window ("bore", see
 	# `_clear_sight`) with a lit dot this share of its length ahead [4th];
-	# on the DMR, plain iron sights (its scope's glass is not a real lens),
-	# the rear sight standing on the front of the scope.
+	# on the DMR, through its own scope.
+	# "scope" is an optic built into the model: [the middle of its
+	# eyepiece, the radius of the clear glass inside its rim, in the model
+	# file's own space, whether it is closed (no view through it but a lens
+	# picture), and how far behind the eyepiece the eye sits with a lens
+	# scope fitted, and with anything else (metres in the game, as fitted:
+	# a fitted scope's eye relief; the Carbine's sight is small, so a scope's
+	# picture brings the eye closer, and a reflex is aimed from where its
+	# bare sight is)]. A
+	# fitted optic shows no model of its own on such a gun: it works
+	# through the gun's own scope (`_builtin_scope`).
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
 	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
 			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
-			"hold": [0.25, 0.29, 0.48, 0.5, 0.52, -0.3],
-			"carry": Vector3(0.0, 0.12, 0.06)},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.64, 1.06, true],
+			"scope": [Vector3(-0.223, 0.2986, 0.0), 0.0085, false, 0.06, 0.12],
+			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
+			"carry": Vector3(0.0, 0.08, -0.04)},
+	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.26, 0.83, false],
+			"scope": [Vector3(-0.222, 0.068, 0.0), 0.016, true, 0.09, 0.09],
 			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
-			"carry": Vector3(0.0, 0.12, 0.06)},
+			"carry": Vector3(0.0, 0.08, -0.04)},
 	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
 			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
 			"carry": Vector3(0.0, 0.05, 0.0)},
@@ -533,6 +545,13 @@ var night := 0.0
 ## the meta `NIGHT_ENERGY`.
 const NIGHT_GROUP := "night_light"
 const NIGHT_ENERGY := "night_energy"
+## A night light's energy by day, if it shines then too (a headlight), and
+## a spot's reach (day, night) if it throws further in the dark.
+const NIGHT_DAY := "night_day"
+const NIGHT_RANGE := "night_range"
+## A vehicle's headlights: energy and reach by day and at full night.
+var headlight_day := Vector2(6.0, 26.0)
+var headlight_night := Vector2(18.0, 55.0)
 ## How bright a night glow (`night_glow`) stays in full day, as a share.
 var night_glow_day := 0.2
 ## How far a street lamp's pool of light and a sign's glow are lit: lights
@@ -541,11 +560,15 @@ var night_light_reach := 150.0
 ## The night glows made so far, [material, full energy, share left by day].
 var _night_glows: Array = []
 ## Surfaces that are wet by night (`wet_at_night`): [material, wetness at
-## full night, its rough_mult by day].
+## full night, its rough_mult by day, its tint by day].
 var _night_wet: Array = []
 ## How much of its roughness a wet-at-night surface keeps at full night: a
 ## sheen for the lamps to catch between the puddles.
 var night_sheen := 0.55
+## How much lighter a wet-at-night road is drawn at full night, so the
+## driving line reads under the lamps and the giant's light (Caleb: "hard
+## to see"); dark asphalt would otherwise stay black.
+var night_road_lift := 2.2
 
 ## Storm readability. A hot war may close the horizon in; it must not turn
 ## the fight into a brown wall. Depth fog (a mood that sets `fog_depth_end`)
@@ -1704,10 +1727,21 @@ func _add_storm_globals() -> void:
 		["storm_fog_curve", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
 		["storm_fog_height", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["storm_fog_height_density", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
+		["gear_detail", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
 	]
 	for spec: Array in specs:
 		RenderingServer.global_shader_parameter_add(spec[0], spec[1], spec[2])
 	_storm_globals_ready = true
+
+
+## The "Fine surface detail on gear" setting for the gun finishes drawn by
+## `gear.gdshader` (`GameSettings.apply_graphics`; armor's finishes are
+## `GearShapes.set_detail`).
+func set_gear_detail(on: bool) -> void:
+	if not enabled:
+		return
+	_add_storm_globals()
+	RenderingServer.global_shader_parameter_set("gear_detail", 1.0 if on else 0.0)
 
 
 func _push_storm_fog(use_depth: bool, color: Color, density: float, begin: float, end: float, curve: float,
@@ -1940,7 +1974,10 @@ func weather_kit(kind: String) -> Dictionary:
 
 
 ## Drifting particles that fill the air over the whole map: "embers", "snow"
-## or "ash". Purely visual.
+## or "ash". Or, kept close round the camera so the air at your face is
+## thick (a world moves them with the camera): "flakes", big soft ash
+## flakes fluttering down, and "sparks", bright embers rising on the heat.
+## Purely visual.
 func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> void:
 	if not enabled:
 		return
@@ -1988,6 +2025,34 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.scale_min = 0.5
 			mat.scale_max = 1.5
 			quad.size = Vector2(0.07, 0.07)
+		"flakes":
+			particles.amount = 2000
+			particles.lifetime = 7.0
+			mat.gravity = Vector3(0.5, -0.55, 0.25)
+			mat.initial_velocity_max = 0.4
+			mat.turbulence_noise_scale = 2.5
+			mat.turbulence_influence_min = 0.25
+			mat.turbulence_influence_max = 0.55
+			mat.color = Color(0.5, 0.46, 0.43, 0.7)
+			mat.scale_min = 0.5
+			mat.scale_max = 1.7
+			quad.size = Vector2(0.16, 0.16)
+		"sparks":
+			particles.amount = 360
+			particles.lifetime = 3.5
+			mat.gravity = Vector3(0.7, 0.9, 0.3)
+			mat.initial_velocity_min = 0.4
+			mat.initial_velocity_max = 1.8
+			mat.direction = Vector3(0.3, 1, 0.1)
+			mat.spread = 70.0
+			mat.turbulence_noise_scale = 2.0
+			mat.turbulence_influence_min = 0.3
+			mat.turbulence_influence_max = 0.6
+			mat.color = Color(4.0, 1.4, 0.3)
+			mat.scale_min = 0.5
+			mat.scale_max = 1.3
+			quad.size = Vector2(0.06, 0.06)
+			draw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_:
 			particles.amount = 700
 			particles.lifetime = 12.0
@@ -2040,8 +2105,36 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 		return holder
 	holder.add_child(model)
 	_fit(model, PROPS + file, size, false)
-	_weather_model(model, wear, 0.3)
+	# A big prop wears its finish larger, so a wreck's few weathered patches
+	# don't repeat across its hull in a grid.
+	_weather_model(model, wear, 0.3, prop_finishes(file), maxf(1.0, size / PROP_TILE_SIZE))
 	return holder
+
+
+## The prop size, metres, past which its finish's tile grows with it.
+const PROP_TILE_SIZE := 2.5
+
+
+## The finishes a pack prop's surfaces wear, dark then light
+## (`GearShapes.FINISHES`): painted metal gone to rust for most of the kit,
+## cloth for tents and bags, plastic for screens and boxes. Empty for a prop
+## left plain (a bonfire).
+static func prop_finishes(file: String) -> Array:
+	return PROP_FINISHES.get(file.get_file(), DEFAULT_PROP_FINISHES)
+
+
+const DEFAULT_PROP_FINISHES := ["rustpaint", "rustpaint"]
+const PROP_FINISHES := {
+	"Bonfire.glb": [],
+	"Tent.glb": ["fabric", "fabric"],
+	"Backpack.glb": ["fabric", "fabric"],
+	"Computer.glb": ["rustpaint", "polymer"],
+	"Computer_Large.glb": ["rustpaint", "polymer"],
+	"TV_1.glb": ["polymer", "polymer"],
+	"TV_2.glb": ["polymer", "polymer"],
+	"Cable_Long.glb": ["rubber", "rubber"],
+	"Cable_Thick.glb": ["rubber", "rubber"],
+}
 
 
 ## Sets how dark it is (`night`) and turns the night's lights to it: the
@@ -2054,8 +2147,12 @@ func set_night(value: float) -> void:
 	for node: Node in get_tree().get_nodes_in_group(NIGHT_GROUP):
 		var light := node as Light3D
 		if light != null:
-			light.light_energy = float(light.get_meta(NIGHT_ENERGY, 1.0)) * night
-			light.visible = night > 0.02
+			var day := float(light.get_meta(NIGHT_DAY, 0.0))
+			light.light_energy = lerpf(day, float(light.get_meta(NIGHT_ENERGY, 1.0)), night)
+			light.visible = light.light_energy > 0.02
+			if light.has_meta(NIGHT_RANGE) and light is SpotLight3D:
+				var reach: Vector2 = light.get_meta(NIGHT_RANGE)
+				(light as SpotLight3D).spot_range = lerpf(reach.x, reach.y, night)
 	for entry: Array in _night_glows:
 		var mat := entry[0] as StandardMaterial3D
 		mat.emission_energy_multiplier = float(entry[1]) * lerpf(float(entry[2]), 1.0, night)
@@ -2063,10 +2160,12 @@ func set_night(value: float) -> void:
 		var wet := entry[0] as ShaderMaterial
 		wet.set_shader_parameter("wetness", float(entry[1]) * night)
 		wet.set_shader_parameter("rough_mult", float(entry[2]) * lerpf(1.0, night_sheen, night))
+		wet.set_shader_parameter("tint", (entry[3] as Color) * lerpf(1.0, night_road_lift, night))
 
 
 ## Makes a `surface` wet as night falls (`set_night`): puddles up to
-## `amount` and a sheen, so a road shines under its lamps. A surface is
+## `amount`, a sheen, and drawn lighter (`night_road_lift`), so a road
+## shines under its lamps and reads in the dark. A surface is
 ## shared by everything with the same options, so a map asks for its own.
 func wet_at_night(mat: Material, amount := 0.8) -> void:
 	var sm := mat as ShaderMaterial
@@ -2076,8 +2175,12 @@ func wet_at_night(mat: Material, amount := 0.8) -> void:
 		if entry[0] == sm:
 			return
 	var rough: Variant = sm.get_shader_parameter("rough_mult")
-	_night_wet.append([sm, amount, float(rough) if rough != null else 1.0])
+	var tint: Variant = sm.get_shader_parameter("tint")
+	_night_wet.append([sm, amount, float(rough) if rough != null else 1.0,
+			tint if tint is Color else Color.WHITE])
 	sm.set_shader_parameter("wetness", amount * night)
+	if tint is Color:
+		sm.set_shader_parameter("tint", (tint as Color) * lerpf(1.0, night_road_lift, night))
 
 
 ## A glowing material that brightens as night falls (`set_night`): a lamp's
@@ -2138,7 +2241,7 @@ func light_lamp(lamp: Node3D, color: Color, energy := 6.0, reach := 22.0) -> voi
 	spot.light_energy = energy * night
 	spot.visible = night > 0.02
 	spot.spot_range = reach
-	spot.spot_angle = 66.0
+	spot.spot_angle = 78.0
 	spot.spot_attenuation = 1.2
 	spot.shadow_enabled = false
 	spot.distance_fade_enabled = true
@@ -2638,20 +2741,37 @@ static func model_bounds(root: Node3D) -> AABB:
 
 
 ## Swaps a model's clean pack materials for worn ones that keep its colors.
-func _weather_model(model: Node3D, wear: float, metal: float) -> void:
+## With `finishes` (dark, light: `GUN_FINISHES` for a pack gun, light shells
+## polymer and dark frames gunmetal; `prop_finishes` for a prop), its
+## surfaces also wear gear finishes, each tile `tile_scale` times its size.
+func _weather_model(model: Node3D, wear: float, metal: float, finishes: Array = [], tile_scale := 1.0) -> void:
+	var finished := finishes.size() == 2
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null:
 			continue
+		# Metres one unit of the mesh's own space spans: the finish's tile is
+		# in metres, the model is scaled to its length (`_fit`), and the pack's
+		# meshes sit under nodes of their own scale (100 in the guns).
+		var unit := 1.0
+		if finished:
+			unit = absf(_relative(model.get_parent() if model.get_parent() else model, mesh_node).basis.get_scale().x) / tile_scale
 		for i in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(i) as BaseMaterial3D
 			if source == null:
 				continue
-			mesh_node.set_surface_override_material(i, _worn(source, wear, metal))
+			var finish := ""
+			if finished and not source.emission_enabled:
+				finish = finishes[1] if source.albedo_color.get_luminance() > 0.3 else finishes[0]
+			mesh_node.set_surface_override_material(i, _worn(source, wear, metal, finish, unit))
 
 
-func _worn(source: BaseMaterial3D, wear: float, metal: float) -> ShaderMaterial:
-	var key := "%d/%.2f/%.2f" % [source.get_instance_id(), wear, metal]
+## The finishes a pack gun's frame and shell wear (`GearShapes.FINISHES`).
+const GUN_FINISHES: Array[String] = ["gunmetal", "polymer"]
+
+
+func _worn(source: BaseMaterial3D, wear: float, metal: float, finish := "", unit := 1.0) -> ShaderMaterial:
+	var key := "%d/%.2f/%.2f/%s/%.3f" % [source.get_instance_id(), wear, metal, finish, unit]
 	if _gear_materials.has(key):
 		return _gear_materials[key]
 	var mat := ShaderMaterial.new()
@@ -2666,6 +2786,16 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float) -> ShaderMaterial:
 	mat.set_shader_parameter("grime_rough", load(dir + "Roughness.jpg"))
 	mat.set_shader_parameter("wear", wear)
 	mat.set_shader_parameter("metal", metal)
+	var maps := GearShapes.finish_maps(finish) if finish != "" else {}
+	if not maps.is_empty():
+		var def: Dictionary = GearShapes.FINISHES[finish]
+		mat.set_shader_parameter("finish_on", 1.0)
+		mat.set_shader_parameter("finish_albedo", maps["Color"])
+		mat.set_shader_parameter("finish_normal", maps["NormalGL"])
+		mat.set_shader_parameter("finish_orm", maps["ORM"])
+		mat.set_shader_parameter("finish_scale", unit / float(def["tile"]))
+		mat.set_shader_parameter("finish_rough_mean", def["rough"])
+		mat.set_shader_parameter("finish_metal_mean", def["metal"])
 	_bind_storm(mat)
 	_gear_materials[key] = mat
 	return mat
@@ -3067,6 +3197,9 @@ func _power_cyl(parent: Node3D, radius: float, length: float, at: Vector3, mat: 
 
 ## The model for a held weapon, or null to keep the greybox one.
 func weapon_model(weapon: Weapon) -> Node3D:
+	# The bare hands are the body's own: nothing is held (`Actor.fists`).
+	if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, "unarmed"):
+		return null
 	if weapon is MeleeWeapon:
 		return _melee_model(weapon)
 	if not weapon is Gun:
@@ -3110,7 +3243,7 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			_gun_kit(holder, model, weapon.item_id, entry[1], scrap)
 			break
 	if not hero:
-		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75)
+		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75, GUN_FINISHES)
 	elif GUN_MOUNTS.get(file, {}).has("bore"):
 		_clear_sight(model, GUN_MOUNTS[file]["bore"])
 	# The packs point guns along +X. Hands hold them pointing along -Z.
@@ -3205,12 +3338,14 @@ func mount_attachments(visual: Node3D) -> void:
 			if part is Node3D and mounts.has(part.name):
 				(part as Node3D).position = mounts[part.name]
 				part.set_meta("mounted", true)
+	if mounts.has("scope"):
+		_builtin_scope(visual, fitted, mounts)
 	_place_muzzle(visual, fitted, mounts)
 	if fitted == null:
 		return
 	# An optic raised to see over the front sight stands on a riser.
 	var optic := fitted.get_node_or_null("optic") as Node3D
-	if optic and mounts.has("rail") and not optic.has_node("Riser"):
+	if optic and mounts.has("rail") and not mounts.has("scope") and not optic.has_node("Riser"):
 		var rise: float = optic.position.y - float(mounts["rail"])
 		if rise > 0.003:
 			var riser := Weapon.make_part(Vector3(0.026, rise, 0.07), Vector3(0, -rise * 0.5, 0), Color(0.1, 0.11, 0.13))
@@ -3222,6 +3357,60 @@ func mount_attachments(visual: Node3D) -> void:
 	for part in fitted.get_children():
 		if part is Node3D:
 			merge_pieces(part as Node3D, true, true)
+
+
+## A gun whose model has an optic of its own (`GUN_MOUNTS` "scope": the
+## Carbine's sight, the DMR's scope) is never fitted with a second one on
+## top. A fitted optic keeps its node, so it is still fitted (its stats,
+## its slot, its item), but its model is taken off: it works through the
+## gun's own scope. Its "Sight" eye point goes the scope's relief behind
+## that eyepiece, on its axis. Where a picture is wanted (a fitted lens scope,
+## or a closed scope with nothing to see through) the eyepiece gets a
+## "Lens" glass, which `PlayerController._update_scope` draws the view on.
+## Safe to call more than once.
+func _builtin_scope(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
+	var eyepiece: Vector3 = mounts["scope"]
+	var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
+	var lens_scope := false
+	if optic != null:
+		var id := str(optic.get_meta("attachment", ""))
+		lens_scope = bool(ItemDB.item_stats(id).get("lens", false))
+		for child in optic.get_children():
+			child.free()
+		var sight := Marker3D.new()
+		sight.name = "Sight"
+		optic.add_child(sight)
+		var relief := float(mounts["scope_relief"]) if lens_scope else float(mounts["reflex_relief"])
+		sight.position = eyepiece + Vector3(0.0, 0.0, relief) - optic.position
+	# Nothing fitted on a closed scope: still looked through, from the same
+	# eye point as with an optic.
+	var bare := visual.get_node_or_null("ScopeSight")
+	if bare != null:
+		bare.free()
+	if optic == null and bool(mounts["scope_closed"]):
+		_marker(visual, "ScopeSight").position = eyepiece + Vector3(0.0, 0.0, float(mounts["reflex_relief"]))
+	var old := visual.get_node_or_null("Lens")
+	if old != null:
+		old.free()
+	if not (lens_scope or bool(mounts["scope_closed"])):
+		return
+	# Just behind the eyepiece's rim, nearer the eye than any of the scope,
+	# and inside it, so no edge of the scope crosses the picture.
+	var size := float(mounts["scope_radius"]) * 2.0 * 0.97
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(size, size)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.25, 0.4, 0.45, 0.35)
+	glass.metallic_specular = 1.0
+	glass.roughness = 0.05
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material = glass
+	var lens := MeshInstance3D.new()
+	lens.name = "Lens"
+	lens.mesh = mesh
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lens.position = eyepiece + Vector3(0.0, 0.0, 0.002)
+	visual.add_child(lens)
 
 
 ## Puts a "Muzzle" marker on the gun's visual where shots leave it: the front
@@ -3249,7 +3438,10 @@ func _place_muzzle(visual: Node3D, fitted: Node3D, mounts: Dictionary) -> void:
 		_marker(visual, "IronSight").position = mounts["sight"]
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
 		_iron_sights(visual, optic == null and mounts.get("irons", false), mounts["sight"], at, float(mounts.get("stand", 0.0)))
-		_sight_dot(visual, optic == null and mounts.has("dot"), mounts["sight"] + Vector3(0.0, 0.0, -float(mounts.get("dot", 0.0))))
+		# A gun's own sight keeps its dot under a fitted sight that has no
+		# lens picture (a reflex works through it); a scope's reticle is drawn on its lens.
+		var dotted := optic == null or (mounts.has("scope") and not visual.has_node("Lens"))
+		_sight_dot(visual, dotted and mounts.has("dot"), mounts["sight"] + Vector3(0.0, 0.0, -float(mounts.get("dot", 0.0))))
 	elif mounts.has("optic"):
 		_marker(visual, "IronSight").position = (mounts["optic"] as Vector3) + Vector3(0.0, 0.012, 0.06)
 		var optic := fitted.get_node_or_null("optic") as Node3D if fitted != null else null
@@ -3373,9 +3565,23 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		"rail": top if top > -INF else high.y,
 		"muzzle": Vector3(mid_x, (front_low + front_high) * 0.5 if front_high > -INF else low.y + height * 0.7, low.z),
 	}
+	if along.has("scope"):
+		# Read through the model's own placing (`_fit`), the file's space
+		# to the gun's visual.
+		var glb := model.get_child(0) as Node3D
+		var to_visual := model.transform * glb.transform
+		var scope: Array = along["scope"]
+		out["scope"] = to_visual * (scope[0] as Vector3)
+		out["scope_radius"] = float(scope[1]) * to_visual.basis.get_scale().x
+		out["scope_closed"] = bool(scope[2])
+		out["scope_relief"] = float(scope[3])
+		out["reflex_relief"] = float(scope[4])
 	if along.has("sight"):
 		var eye: Array = along["sight"]
 		out["sight"] = Vector3(mid_x, low.y + float(eye[1]) * height, high.z - float(eye[0]) * length)
+		if out.has("scope") and bool(out["scope_closed"]):
+			# Looked through a closed scope: the eye lines up with its axis.
+			out["sight"] = out["scope"]
 		out["irons"] = eye.size() > 2 and bool(eye[2])
 		if eye.size() > 3:
 			out["dot"] = float(eye[3]) * length
@@ -3821,6 +4027,10 @@ func _melee_model(weapon: Weapon) -> Node3D:
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
 	_fit_hands(holder, key, is_two_handed(weapon))
+	slim_handle(holder, key, WEAPONS + pick[1])
+	# The weapon hand closes round this handle with a grip fitted to it
+	# (`grip_clip`, `WeaponArm.use_grip`).
+	holder.set_meta("grip_clip", grip_name(pick[1], pick[2]))
 	if is_two_handed(weapon) and not holder.has_meta("off_grip"):
 		# No handle read off the shape (the katana's runs into its blade with
 		# no guard to mark it): the off hand closes a hand's width under the
@@ -3836,6 +4046,174 @@ func _melee_model(weapon: Weapon) -> Node3D:
 			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), {"mode": pick[4]},
 			not ItemDB.has_tag(weapon.item_id, "hammer"))
 	return holder
+
+
+## The fitted grip of the weapon hand on each melee model, one finger pose
+## a model, made in Blender against the handle where `_fit_hands` closes the
+## hand (`tools/blender/make_grips.py`). One file per body build, since a
+## finger pose is turned from that body's own rest.
+const GRIPS := "res://assets/characters/humans/clips/verge_grips_%s.glb"
+## Where the handle runs through each fitted grip, in the hand's own frame
+## (`WeaponArm._hand_frame`), one file a build beside the clips.
+const GRIP_LINES := "res://assets/characters/humans/clips/verge_grips_%s.tres"
+## build -> {clip name -> Animation}, loaded the first time a build asks.
+var _grips := {}
+var _grip_lines := {}
+
+
+## How thick a melee handle is drawn where hands hold it, as a radius: the
+## models come scaled to their length with handles 5 to 10 cm thick, which
+## no hand closes round. View only; the weapon's reach is its own.
+var grip_radius := 0.0175
+## How far up into the guard or head the slimming fades out, in metres.
+var grip_slim_fade := 0.015
+## key -> slimmed meshes, one entry a mesh under the model (null: as it was).
+var _slim_meshes := {}
+var _slim_scenes := {}
+
+
+## Draws a melee model's handle (`_fit_hands` measured it) no thicker than
+## `grip_radius`, from its foot to its guard or head, fading out into those,
+## so the fitted grip (`grip_clip`) closes round it. Each model's slimmed
+## meshes are made once and shared. A handle already that slim is left be.
+func slim_handle(holder: Node3D, key: String, path: String) -> void:
+	var handle: Dictionary = _handles.get(key, {})
+	if handle.is_empty():
+		# No handle read off the shape (the katana's): its foot up to a
+		# little past where the weapon hand closes.
+		handle = {"bottom": 0.0, "top": -holder.position.y + HAND_WIDTH * 0.5,
+				"centre": Vector2(-holder.position.x, -holder.position.z)}
+	var meshes := holder.find_children("*", "MeshInstance3D", true, false)
+	if not _slim_meshes.has(key):
+		# The model's scene is kept, so every model of this kind shares its
+		# materials (now overrides on the slimmed meshes, which carry none)
+		# and the finishes made from them (`_tech_material`).
+		_slim_scenes[key] = load(path)
+		_slim_meshes[key] = _slimmed(holder, meshes, handle, -holder.position.y)
+	var made: Array = _slim_meshes[key]
+	if made.size() != meshes.size():
+		return
+	for i in meshes.size():
+		if made[i] == null:
+			continue
+		var node := meshes[i] as MeshInstance3D
+		# The slimmed mesh is shared by every model of this kind, so it
+		# carries no materials: each surface keeps its own as an override,
+		# where `_tech_melee` reads it.
+		for surface in node.mesh.get_surface_count():
+			if node.get_surface_override_material(surface) == null:
+				node.set_surface_override_material(surface, node.mesh.surface_get_material(surface))
+		node.mesh = made[i]
+		node.add_child(SlimGuard.new())
+
+
+## Lets go of a slimmed mesh before its node goes: a mesh made at runtime
+## left the renderer holding the node's materials (a fold's own copy) after
+## they were freed, an error each time a model was freed.
+class SlimGuard extends Node:
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE and get_parent() is MeshInstance3D:
+			(get_parent() as MeshInstance3D).mesh = null
+
+
+func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: float) -> Array:
+	var bottom: float = handle["bottom"]
+	var top: float = handle["top"]
+	var centre: Vector2 = handle["centre"]
+	var xforms: Array[Transform3D] = []
+	for node in meshes:
+		var xform := (node as Node3D).transform
+		var up := node.get_parent()
+		while up != null and up != holder:
+			if up is Node3D:
+				xform = (up as Node3D).transform * xform
+			up = up.get_parent()
+		xforms.append(xform)
+	# How thick it is where the hand closes: most of the way out, not its
+	# furthest corner (a flat or ridged handle is not one width).
+	var radii: Array[float] = []
+	for i in meshes.size():
+		var mesh := (meshes[i] as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		# Along every edge, since a low-poly haft has corners only at its ends.
+		var faces := mesh.get_faces()
+		for f in range(0, faces.size() - 2, 3):
+			for e in 3:
+				var a := xforms[i] * faces[f + e]
+				var b := xforms[i] * faces[f + (e + 1) % 3]
+				for step in 9:
+					var q := a.lerp(b, step / 8.0)
+					if absf(q.y - grip) < 0.03:
+						radii.append(Vector2(q.x - centre.x, q.z - centre.y).length())
+	var out := []
+	out.resize(meshes.size())
+	if radii.is_empty():
+		return out
+	radii.sort()
+	var thick := radii[int(radii.size() * 0.6)]
+	if thick <= grip_radius * 1.05:
+		return out
+	var squeeze := grip_radius / thick
+	for i in meshes.size():
+		var mesh := (meshes[i] as MeshInstance3D).mesh
+		if mesh == null or mesh.get_blend_shape_count() > 0:
+			continue
+		var inverse := xforms[i].affine_inverse()
+		var made := ArrayMesh.new()
+		var touched := false
+		for surface in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(surface)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for k in points.size():
+				var q := xforms[i] * points[k]
+				var w := clampf((top + grip_slim_fade - q.y) / grip_slim_fade, 0.0, 1.0) if q.y > top else 1.0
+				if q.y < bottom or w <= 0.0:
+					continue
+				var across := Vector2(q.x - centre.x, q.z - centre.y) * lerpf(1.0, squeeze, w)
+				points[k] = inverse * Vector3(centre.x + across.x, q.y, centre.y + across.y)
+				touched = true
+			arrays[Mesh.ARRAY_VERTEX] = points
+			made.add_surface_from_arrays(mesh.surface_get_primitive_type(surface), arrays)
+		if touched:
+			out[i] = made
+	return out
+
+
+## The name of the fitted grip clip for a melee model file at a length
+## (as `tools/blender/make_grips.py` names it).
+static func grip_name(file: String, length: float) -> String:
+	return "Grip_%s_%d" % [file.get_basename(), roundi(length * 100.0)]
+
+
+## The fitted grip clip `clip` for a body of `build` (`Human.BUILDS`), or
+## null when there is none (another body, a model with no fitted grip).
+func grip_clip(build: String, clip: String) -> Animation:
+	if not _grips.has(build):
+		var found := {}
+		var path := GRIPS % build
+		if ResourceLoader.exists(path):
+			var scene := load(path) as PackedScene
+			var root: Node = scene.instantiate() if scene != null else null
+			var player: AnimationPlayer = root.find_child("AnimationPlayer", true, false) if root != null else null
+			if player != null:
+				for name: StringName in player.get_animation_list():
+					found[String(name)] = player.get_animation(name)
+			if root != null:
+				root.free()
+		_grips[build] = found
+	return _grips[build].get(clip)
+
+
+## Where the handle runs through the fitted grip `clip` of a `build` body:
+## [middle, direction toward the blade] in the hand's frame
+## (`WeaponArm._hand_frame`), or [] when there is none.
+func grip_line(build: String, clip: String) -> Array:
+	if not _grip_lines.has(build):
+		var path := GRIP_LINES % build
+		var res: Resource = load(path) if ResourceLoader.exists(path) else null
+		_grip_lines[build] = res.get_meta("lines", {}) if res != null else {}
+	return _grip_lines[build].get(clip, [])
 
 
 ## How a melee model is turned about its length (+Y) so the striking face
@@ -4911,6 +5289,19 @@ func _dress_rig_stand(model: Node3D, id: String) -> void:
 			model.add_child(boot)
 
 
+## The gear finish a vehicle's surface wears (`GearShapes.FINISHES`): bare
+## steel brushed metal, the rough trim plastic, glass none, and the paint
+## clear-coated car paint.
+static func vehicle_finish(source: BaseMaterial3D) -> String:
+	if source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return ""
+	if source.metallic >= 0.75:
+		return "gunmetal"
+	if source.roughness >= 0.65:
+		return "polymer"
+	return "carpaint"
+
+
 func _dress_vehicle(vehicle: Node3D) -> void:
 	if not is_instance_valid(vehicle):
 		return
@@ -4933,16 +5324,22 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 			var lit := source.duplicate() as StandardMaterial3D
 			lit.emission_energy_multiplier = 4.0
 			mesh_node.material_override = lit
+			# Brighter and further as night falls (`set_night`).
 			var beam := SpotLight3D.new()
 			beam.light_color = Color(1.0, 0.9, 0.7)
-			beam.light_energy = 6.0
-			beam.spot_range = 26.0
-			beam.spot_angle = 28.0
+			beam.set_meta(NIGHT_DAY, headlight_day.x)
+			beam.set_meta(NIGHT_ENERGY, headlight_night.x)
+			beam.set_meta(NIGHT_RANGE, Vector2(headlight_day.y, headlight_night.y))
+			beam.light_energy = lerpf(headlight_day.x, headlight_night.x, night)
+			beam.spot_range = lerpf(headlight_day.y, headlight_night.y, night)
+			beam.add_to_group(NIGHT_GROUP)
+			beam.spot_angle = 30.0
 			beam.shadow_enabled = false
 			beam.position = mesh_node.position + Vector3(0, 0, -0.1)
 			model.add_child(beam)
 		else:
-			mesh_node.material_override = _worn(source, wear, 0.7)
+			mesh_node.material_override = _worn(source, wear, 0.7, vehicle_finish(source),
+					absf(_relative(model, mesh_node).basis.get_scale().x))
 	# A parked vehicle was a draw for every panel, strut and bolt (about fifty
 	# a bike): its still pieces are one mesh per material now. Named pieces
 	# (thrusters, engines, the canopy) and anything under a moving part (a

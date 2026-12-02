@@ -39,7 +39,10 @@ market come in later updates, and "1.0" waits until they are in.
 - [ ] **A friends playtest** on the official server, to set the prices,
   drop rates and balance that are placeholders today.
 - [ ] **Progression.** The mastery gate on Mk2, Mk2 helmets, bounties paying
-  upgrade data, what weapons gain per Mk level. Needs Caleb's numbers.
+  upgrade data. Needs Caleb's numbers. (What weapons gain per Mk is decided
+  and built for the two guns with blueprints: handling only.)
+- [ ] **Seasons designed** (built for the first content update, DESIGN.md
+  "Seasons").
 - [ ] **The new player tour.** The last step's guide from the base and the
   plaza (in flight).
 - [x] **Crash-safe solo saves.** The profile and settings are written whole

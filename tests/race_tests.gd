@@ -472,7 +472,7 @@ static func _test_desks_and_pits(t: Node) -> void:
 			desks["%s|%s" % [node.get_meta("track"), node.get_meta("machine")]] = node
 	var all_there := true
 	for rt in race.circuits:
-		for machine in ["bike_scrapper", "bike_raider", ""]:
+		for machine: String in race.call("_class_machines", rt) + [""]:
 			all_there = all_there and desks.has("%s|%s" % [rt.id, machine])
 	t.check(all_there, "race control has a desk for each track's machines and one to watch from (%d)" % desks.size())
 	var raider_desk: Node3D = desks.get("%s|bike_raider" % track.id)
@@ -864,8 +864,8 @@ static func _test_skyhook(t: Node) -> void:
 	t.add_child(race)
 	race.start(world, 6, [Loadout.BARE] as Array[String])
 	await t.frames(5)
-	t.check(race.circuits.size() == 2 and race.circuits[1].id == "skyhook" and race.track.id == "coilrun",
-			"Meridian lays out Coilrun and Skyhook")
+	t.check(race.circuits.size() == 3 and race.circuits[1].id == "skyhook" and race.track.id == "coilrun",
+			"Meridian lays out Coilrun, Skyhook and Dynamo")
 	var sky: RaceTrack = race.track_by_id("skyhook")
 	t.check(sky != null and sky.gates.size() == 4 and sky.laps == 3, "Skyhook has the line and three checkpoints")
 	t.check(sky.length() > 1200.0 and sky.length() < 2000.0, "Skyhook runs %.0f m a lap" % sky.length())
@@ -1081,11 +1081,12 @@ static func _test_ambient_races(t: Node) -> void:
 	t.check(first != null and first.ambient and first.phase == "racing" and first.runs.size() == Race.AMBIENT_FIELD
 			and first.people() == 0, "soon after you arrive, the track by you has an AI race of %d on it" % Race.AMBIENT_FIELD)
 	await t.frames(3)
-	var both := race.circuits.all(func(rt: RaceTrack) -> bool:
+	# Every track, Dynamo's cars too.
+	var both := race.circuits.slice(0, Race.AMBIENT_TRACKS).all(func(rt: RaceTrack) -> bool:
 		var h: Race.Heat = race.heats.get(rt.id)
 		return h != null and h.ambient and h.phase == "racing")
-	t.check(both and race.heats.size() == race.circuits.size(),
-			"both tracks have an AI race going when you get there, one each")
+	t.check(both and race.heats.size() == Race.AMBIENT_TRACKS,
+			"every track has an AI race going when you get there, one each")
 	var view := race.heat_view(track.id)
 	t.check(bool(view.get("ambient", false)) and RaceView.heat_text(view).begins_with("AI RACE ON")
 			and RaceView.desk_prompt("bike_raider", view).begins_with(RaceView.key() + "  Race the AI"),

@@ -83,6 +83,44 @@ date in the same PR.
   jittery connection; feel it with `--jitter`). Nothing is held back to
   smooth them either. Keep `Actor` movement
   deterministic from its `ActorCommand` so prediction keeps matching.
+- Dropping in: a client builds the whole world in the frame `_welcome`
+  arrives and draws it in the next few, which takes seconds on a slow
+  machine or a first run that compiles its shaders. Three things keep that
+  stall from breaking the link (playtest round 6, where the server let go
+  of the client and refused everything it sent after as a broken
+  handshake):
+  - The server holds everything heavy until the client says it is done,
+    in two steps (`_world_built`, each sent `BUILT_AFTER_FRAMES` drawn
+    frames after the client built the map at `_welcome`, then after its
+    own body came in with the world; the server's `_building`, `_built`,
+    or `BUILD_WAIT_TICKS` at the most for each). Until the first, a new
+    arrival is not in `_joined_peers` (nothing the world tells everyone),
+    is not sent the world snapshot (`_send_world`) or its watch, and is
+    not pinged. Until the second, which follows the long frame of
+    spawning and dressing everyone in the snapshot, it gets no state
+    updates and is still not pinged. The
+    client's network buffer holds only 64 KB ("Buffer full, dropping
+    packets!" past that). Every reliable message answered only after the
+    stall makes ENet count the stall as its round trip and throttle the
+    link to one datagram at a time, so the world then took a minute to
+    arrive. Anything new that sends a peer a burst or a per-tick stream
+    must keep to this.
+  - Its body cannot be hurt meanwhile: drop-in protection stays full
+    until the world is built, then counts down as usual.
+  - Both ends let a link go quiet for `LINK_TIMEOUT_MIN_MS` (20 s, ENet's
+    own is 5 s) and let ENet's throttle recover within seconds
+    (`_hold_link`).
+
+  `tests/online_world_build_tests.gd` stalls a client nine seconds as it
+  builds the world beside a 150-bot battle, and three more as the world
+  comes in. The online frame bench
+  (`tests/frame_bench.gd --mode online`) starts its server with
+  `ARES_FIGHT_DROP=1`, which makes its "Into the fight" drop land right
+  beside the thickest fighting (`Raid._fight_spot`), and
+  `ARES_STEADY_ARMY=1`, which takes the world's war reinforcements away as
+  the solo bench does (a body arriving is dressed in one frame, the
+  commonest hitch, so the two must see the same arrivals); nothing else
+  sets either.
 - Lag compensation: each input also carries the server tick the client's view
   had reached, and the server keeps half a second of past positions. The
   player aimed at the frame drawn before that tick's step, so the server
@@ -97,6 +135,19 @@ date in the same PR.
   `speed`, `slip` and a bump's `knock` and `spin` fixed at once (only the
   server moves a vehicle yours runs into, so a bump is often first seen in
   the correction).
+- The guard is judged from the defender's side the same way: the server
+  keeps how far behind it each player's latest input was made
+  (`Actor.view_behind`, from the seen tick), and a melee cut reaching a
+  player whose guard is down waits up to that long (at most
+  `MeleeWeapon.parry_slack`, 0.15 s) for a guard they had already raised on
+  their screen (`MeleeWeapon._late_hits`). One that rises in that time is
+  judged as raised `view_behind` before it came (a parry inside
+  `parry_window`); one raised after the cut showed there is too late. The
+  claimed lag is capped at the slack, so an old view tick buys a cheat no
+  more than honest lag gets. Without it a guard 0.12 s early failed every
+  time at 100 ms of round trip (`tests/online_parry_tests.gd`, a bench
+  that prints its table; `tests/melee_late_guard_tests.gd` checks the rule
+  without a network).
 - The account service (DESIGN.md section 14): official servers share one
   set of accounts, kept by one headless program, `-- --account-service`
   (`core/account/account_service.gd`: the same `StashService` on SQLite,
@@ -199,7 +250,10 @@ date in the same PR.
   signs in ahead with a second `NetSession` (`ahead`, `Main._tick_ahead`,
   `_trip_ahead` says where a doorway, an open portal or a sign-out leads;
   a sign-out through a portal out of a world leads where that portal does)
-  and the trip adopts it (`Main._take_ahead` in `_try_join`). A session
+  and the trip adopts it (`Main._take_ahead` in `_try_join`). One that has
+  not connected within `ahead_give_up` seconds is dropped like a failed one
+  (`Main._give_up_ahead`): on Windows a server that is not there is never
+  refused, and ENet would wait out its own long timeout. A session
   that is ahead never shows anything, never deploys and is never given a
   body: the server reclaims a body left standing only at the join
   (`NetSession._request_join`), keeps `lobby_room` connections spare for

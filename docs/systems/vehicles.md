@@ -11,16 +11,23 @@ date in the same PR.
   and an airship (it drifts) never rest. `Raid._tick_vehicles` finds which
   vehicles stand at their spots once a tick rather than scanning every
   spot for every vehicle.
-- A vehicle's model is dressed once by `Look._dress_vehicle`, which then
+- A vehicle's model is dressed once by `Look._dress_vehicle`: each plain
+  surface becomes a worn one wearing a gear finish by its material
+  (`Look.vehicle_finish`, see "Gear finishes" in `gear.md`), so a vehicle's
+  own materials should keep to the paint, trim and steel `VehicleModel`
+  makes (rough 0.65 or more reads as plastic, metal 0.75 or more as bare
+  steel). It then
   merges its still pieces into one mesh per material
   (`Look.merge_pieces(model, true)`): a parked bike is a few draws, not
   fifty. Pieces given a name of their own (thrusters, engines, the canopy)
   and anything under a child node (a walker's legs, an airship's weak
   spots) are left alone, so a part the vehicle moves or finds by name must
   be named or sit under its own node.
-- A vehicle's body is posed in `Vehicle._pose_model`, view only, every
-  frame on every machine (a client poses vehicles the server moves the same
-  way), from where it is and which way it points, never from the rider's
+- A vehicle's body is posed in `Vehicle._pose_model`, view only, on every
+  machine (a client poses vehicles the server moves the same way): every
+  frame close to the camera, less often far off or out of frame, with its
+  legs, bob, smoke and wheels (`view_steps`, `ViewBudget`,
+  `docs/systems/view-budget.md`), from where it is and which way it points, never from the rider's
   keys: the lean into a turn comes from how fast the heading swings. On the
   ground it tips to the slope under its wheels (rays under each end, and
   each side for a wide body, `contact_span`; a bike only pitches and leans,
@@ -74,6 +81,22 @@ date in the same PR.
   wheels and a hover hangs nothing below its cushion
   (`tests/vehicle_bodies_tests.gd`). About 20 draws a Scrapper, 18 a
   Raider.
+- A car (`model` "car", the Circuit class's, Caleb's call: DESIGN.md
+  section 9) wears "dart" (the Kestrel: an open-wheel single-seater, every
+  wheel on its wishbones in view, a front and a rear wing, the driver's
+  head out of the tub) or "tourer" (the Bastion: a grand tourer with a
+  long bonnet, a cabin under a fastback, flared arches and a ducktail,
+  the driver on the left behind a wheel). Caleb picked both from the
+  concept sheet. A car is the rover's driving with its own tuning: four
+  wheels, the handbrake's drift, its crew kept aboard in a crash
+  (`throws_off` is bikes only), and a body that barely rolls
+  (`lean_amount` near 0). Downforce is `aero_turn`: the share of
+  `turn_rate` added as the speed rises to `boost_speed`
+  (`Vehicle.turn_rate_at`), which the AI's corner speed counts
+  (`RaceDriver.corner_speed`). Cars are tagged "track": a race track's
+  own machines, never stored (`StashRules.storable`), sold or carried on
+  the watch, and held at launch (`LaunchScope.HELD_TAGS`)
+  (`tests/race_car_tests.gd`).
 - The rover and the Raider are dressed in still detail built in code
   (`VehicleModel._rover_kit`, `_ducted_kit`): the rover a skid plate, bull
   bar, grille, hood vents, bolted flank plates, mirrors, exhaust stacks, a
@@ -105,7 +128,12 @@ date in the same PR.
   first and third person see the same body (`tests/rider_hang_tests.gd`).
   The left hand keeps its grip; the
   right takes its grip only with nothing in it, holds a gun out toward the
-  aim, and leaves a blade to its usual hold, so melee windups still show.
+  aim while shooting or aiming (or `aim_hold` after), and otherwise holds
+  it lowered at the side beside the seat in that hand alone, as flying
+  does (`ActorSkin.side_hold`, `ride_side_upper`, `ride_side_fore`,
+  `ride_side_turn`; a passenger too, a gunner's seat's mounted gun
+  excepted; `tests/gun_side_tests.gd`); a blade keeps its usual hold, so
+  melee windups still show.
   The phone works riding too (Caleb's bug: it was unusable on a vehicle):
   with it out, the right hand leaves its grip to hold it, measured from the
   seated neck, the left keeps the bar (`Locomotion.phone_pose`), and the

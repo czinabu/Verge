@@ -91,6 +91,11 @@ var back_drop := -0.02
 var boot_offset := Vector3(0, 0.0, 0.0)
 ## How fast wings spread and fold, in full swings per second.
 var wing_speed := 3.5
+## Wings hovering: beats a second of the hard back-flaps that hold it
+## (more on a climb), and how far into the flapping the wings are.
+var flap_rate := 2.2
+var _flap_w := 0.0
+var _flap_phase := 0.0
 ## How long nozzles burn after an air jump, in seconds.
 var burst_burn := 0.3
 ## Gliding, the body lies out flat, head first: how far it tips forward
@@ -130,14 +135,17 @@ var backstroke_look := -0.7
 ## direction per leg in the actor's frame (x right, y up, z back), the lead
 ## leg first. Leaping: lead knee up, the other leg trailing. Falling: both
 ## knees a little up and apart, ready to land. Hanging (jets lit or
-## thrusting): legs nearly straight under the body, toes pointed, the
-## second leg trailing a little behind the first.
+## thrusting): held, not dangling (Caleb: flight felt ragdolly), legs
+## straight and together under the body, toes pointed, the second leg a
+## touch behind the first. The arms are held too while the hands are free
+## (`hover_arm`): a little out from the sides and back, steadying the body
+## like a suit flier's palms, never hanging loose.
 var air_grace := 0.12
 var air_blend := 6.0
 var air_toes := 0.9
 var leap_legs := [Vector3(0.05, -1.0, -0.75), Vector3(0.0, -1.0, 0.7), Vector3(0.05, -1.0, 0.3), Vector3(0.0, -1.0, 0.55)]
 var fall_legs := [Vector3(0.22, -1.0, -0.45), Vector3(0.0, -1.0, 0.5), Vector3(0.2, -1.0, -0.15), Vector3(0.0, -1.0, 0.6)]
-var hang_legs := [Vector3(0.05, -1.0, -0.04), Vector3(0.0, -1.0, 0.16), Vector3(0.05, -1.0, 0.14), Vector3(0.0, -1.0, 0.34)]
+var hang_legs := [Vector3(0.05, -1.0, -0.03), Vector3(0.0, -1.0, 0.08), Vector3(0.05, -1.0, 0.03), Vector3(0.0, -1.0, 0.13)]
 ## Taking off, the legs first push straight down off the ground, toes
 ## pointed, for `takeoff_time` seconds before they tuck into the leap. A
 ## running takeoff also leans into the jump, by up to `leap_lean` radians at
@@ -169,6 +177,29 @@ var air_rise_speed := 4.0
 ## A jetpack boost flies the same way with the arms held down along the
 ## sides, a little off the body (Caleb's call: never reaching out ahead).
 var boost_arm := Vector3(0.3, -1.0, 0.08)
+var hover_arm := Vector3(0.42, -1.0, 0.2)
+## Flying with a gun drawn but not in use (Caleb's call: no shooting or
+## aiming, no reload), the gun is held lowered at the side in the gun hand,
+## the off arm free for the flight pose; shooting or aiming raises it.
+## Riding it is the same, lowered beside the seat. The upper arm and the
+## forearm point along these (body frame, x out to the gun side, y up, z
+## back) and the gun turns this way from straight ahead (pitch up, yaw
+## toward the off side, roll toward the off side, radians), its grip in the
+## fist (`WeaponArm.hold_side`). In flat flight the body frame lies with
+## the body, so the gun runs back along the side toward the feet.
+var side_upper := Vector3(0.2, -1.0, 0.05)
+var side_fore := Vector3(0.12, -0.75, -0.6)
+var side_turn := Vector3(-1.05, -0.12, 0.0)
+## Skating (the boots' cruise) the gun is held at the side too, and the off
+## arm, which no flight pose holds there, rides out along this for balance.
+var skate_off_arm := Vector3(0.45, -0.9, -0.15)
+var ride_side_upper := Vector3(0.35, -1.0, 0.1)
+var ride_side_fore := Vector3(0.3, -0.85, -0.35)
+var ride_side_turn := Vector3(-1.2, -0.3, 0.0)
+## How fast a rider's gun goes down to the side out of a fight, and comes
+## back up for one (per second).
+var side_in_rate := 3.5
+var side_out_rate := 9.0
 ## How fast the body follows a change of attitude, and the most it banks into
 ## a turn, in radians. The bank is the real one for the turn: tan = v * w / g.
 var attitude_follow := 8.0
@@ -209,8 +240,10 @@ var twist_speed := 7.0
 ## goes and into a turn as a skater carves (up to `skate_bank` radians, read
 ## from how fast the heading swings, so remote players match), the lead leg
 ## reaches ahead with its knee bent and the other trails (`skate_legs`:
-## thigh and shin of each, body frame as `leap_legs`), and the arms stay on
-## the gun. The heel flames fire down under the feet.
+## thigh and shin of each, body frame as `leap_legs`); the gun is held at
+## the side out of a fight as in flight (`side_upper`, `skate_off_arm`),
+## both arms on it when shooting or aiming. The heel flames fire down under
+## the feet.
 var skate_lean := 0.42
 var skate_bank := 0.55
 var skate_legs: Array[Vector3] = [Vector3(0.1, -0.88, -0.42), Vector3(0.04, -0.9, 0.3),
@@ -229,6 +262,8 @@ var boot_gimbal := 0.6
 var boot_toes := 0.0
 var boot_flame_min := 0.8
 var boot_flame_max := 2.0
+## The speed (m/s) a boot flight counts as cruising from, for the hero pose.
+var boot_cruise_ref := 12.0
 ## The style pass (Caleb's call: each rig flies its own way). All view only,
 ## read from the simulated actor, so remote players match and both views
 ## show the same body.
@@ -318,19 +353,20 @@ var takeoff_poses := {
 			"shin": [Vector3(0.0, -1.0, 0.2), Vector3(0.0, -1.0, 0.2)], "lean": 0.45, "toes": 1.0, "head": -0.35},
 }
 ## Secondary motion in flight (Caleb's ask: the body moves with every turn
-## and change of speed, never holding one stiff pose). The limbs carry on a
-## little as the body speeds up, slows, climbs or turns: the pull is the
-## acceleration turned round, in g, on a spring a little bouncy so the limbs
-## settle with some life (`sway_stiffness`, `sway_damping`). The arms swing
-## `sway_arms` of it and the legs `sway_legs` (the shins half as much
-## again); while the arms are free of a weapon the chest leads a turn by up
+## and change of speed, never holding one stiff pose; and later: it must not
+## feel ragdolly, the flyer holds the body). The limbs give a little as the
+## body speeds up, slows, climbs or turns: the pull is the acceleration
+## turned round, in g, on a spring damped so it settles without swinging
+## back (`sway_stiffness`, `sway_damping`). The arms give `sway_arms` of it
+## and the legs `sway_legs`, the shins with the thighs, so a leg never
+## whips; while the arms are free of a weapon the chest leads a turn by up
 ## to `sway_twist` radians (full at `sway_turn_full` radians a second) and
 ## sits back or forward against a change of speed by `sway_pitch` a g. View
 ## only, read from velocity, so remote players match.
 var sway_stiffness := 60.0
-var sway_damping := 11.0
-var sway_arms := 0.5
-var sway_legs := 0.4
+var sway_damping := 15.5
+var sway_arms := 0.2
+var sway_legs := 0.12
 var sway_twist := 0.3
 var sway_turn_full := 2.0
 var sway_pitch := 0.12
@@ -353,7 +389,12 @@ var sway_pitch := 0.12
 ## view off the flight path into a full turn, anything else
 ## `lead_turn_rate` radians a second of view turning. Arms and chest only
 ## while they are free of a weapon being aimed, and only `lead_armed` of
-## the arms' lead with one in hand. View only.
+## the arms' lead with one in hand. The legs take only `lead_powered` of
+## theirs, held together in every flight, and on thrust (a jetpack or
+## boots, not a glide) so do the arms: the
+## flyer steers with the core and small moves of the hands, like a suit
+## flier, the limbs held rather than flung (Caleb: it felt ragdolly). A
+## glide keeps it all, a bird of prey working its wings. View only.
 var lead_rate := 14.0
 var lead_armed := 0.4
 var lead_lean := 0.16
@@ -371,6 +412,7 @@ var lead_hand_flex := 0.35
 var lead_legs := 0.2
 var lead_turn_angle := 0.6
 var lead_turn_rate := 2.5
+var lead_powered := 0.35
 
 ## Riding, the head turns at most this far (radians) toward the aim; the
 ## body stays facing along the vehicle.
@@ -519,6 +561,12 @@ var offscreen_near_step := 3
 ## twice its own step, so none is left standing. Bodies posed every frame,
 ## and one coming into frame, are never held back. View only.
 var far_poses_per_frame := 8
+## Drawn as a baked copy now (`FarBodies`): out of sight and not posed.
+var far := false
+## Times this body has been posed, so a look is known before it is baked.
+var _poses_done := 0
+## Back from being a baked copy: posed on the next frame whatever the budget.
+var _returning := false
 static var _budget_frame := -1
 static var _budget_left := 0
 
@@ -673,6 +721,12 @@ var _air := 0.0
 ## how far the arms have come off the sides to hold it (0 sides, 1 holding).
 var _flight_draw_left := 0.0
 var _flight_hold := 0.0
+## Riding: how far the gun is down at the side (0 up toward the aim, 1
+## lowered); and how far the gun hand holds it lowered at the side this
+## frame, flying or riding (`side_hold`).
+var _ride_side := 0.0
+var _skate_w := 0.0
+var _side_w := 0.0
 var _air_fall := 0.0
 var _air_hang := 0.0
 ## Boots (see `boot_drag`): the velocity lagging behind the real one (world
@@ -833,6 +887,9 @@ func _ready() -> void:
 		arm.look = look
 		add_child(arm)
 		var fist: String = _anims.get("fist", _anims.get("idle_melee", ""))
+		# A person's body closes its hand with the grip fitted to each melee
+		# model (`Look.grip_clip`); any other body keeps its one fist.
+		arm.build = body_build() if _appearance.has("build") else ""
 		arm.setup(def, _player.get_animation(fist) if _player and fist != "" else null)
 		_teach_arm.call_deferred()
 		if _player:
@@ -866,8 +923,12 @@ func _ready() -> void:
 	actor.health.damaged.connect(_on_damaged)
 	actor.hit_confirmed.connect(_on_hit_confirmed)
 	actor.flight.burst_fired.connect(_on_burst)
+	actor.flight.special_fired.connect(_on_special)
+	actor.special_landed.connect(_on_special_landed)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
+	# A bot far off is drawn as a baked copy (`FarBodies`).
+	_enlist_far.call_deferred()
 
 
 ## A body is several skinned parts (head, body, legs, feet), each of a few
@@ -1037,7 +1098,8 @@ func _process(delta: float) -> void:
 		_aim_cannon()
 	_detail_delta += delta
 	_detail_wait += 1
-	var arrived := _offscreen and _comes_into_frame()
+	var arrived := _returning or (_offscreen and _comes_into_frame())
+	_returning = false
 	if _detail_wait < _detail_every and not arrived:
 		# The actor puts its hand back every tick; keep the weapon on the
 		# model's hand as it was last posed. The bones read back here are
@@ -1152,6 +1214,110 @@ func _set_detail(every: int) -> void:
 	_gear_shadows(every == 1)
 
 
+func _enlist_far() -> void:
+	FarBodies.enlist(self)
+
+
+## Whether this body can be drawn as a baked copy now (`FarBodies`): only
+## what the copy's poses show (on foot, standing, running, aiming, kneeling
+## or fallen), and nothing worn or held that a copy would leave out.
+func can_go_far() -> bool:
+	if worn_view or _impact_hold > 0.0 or actor.vehicle != null or actor.is_cloaked():
+		return false
+	if actor.is_dead:
+		return true
+	return actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.materialize_left <= 0.0 \
+			and not phone_up() and not toy_up() and not healing()
+
+
+## What this body looks like from far off, for its baked copy
+## (`FarBodies`): its skin, colours, worn gear and the weapon in its hands.
+## Bodies alike in all of these share their poses, whatever their build and
+## height (a copy is scaled to the body's height; at 20 pixels tall a build
+## does not show). "" before it has been dressed and posed.
+func far_key() -> String:
+	if _poses_done == 0 or _def.is_empty():
+		return ""
+	var weapon := actor.get_active_weapon()
+	var held := ""
+	if weapon != null:
+		held = "%d:%s:%s" % [actor.active_weapon_index, weapon.item_id, weapon.display_name]
+	return "%s|%d|%s|%s|%s|%s|%s" % [actor.get_meta("look", ""), str(actor.get_meta("uniform", {})).hash(),
+			actor.body_color.to_html(), _helmet_id, _frame_id, _pack_key.get_slice("|", 0), held]
+
+
+## This body's own colours for a baked copy drawn in them (`FarBodies`,
+## `far_body.gdshader`): its undersuit's top, its legs' and its skin tone,
+## each sRGB packed as 1 + r * 65536 + g * 256 + b (0 to 255 each), which a
+## 32-bit float holds exactly; 0 for one it does not have (the copy keeps
+## the baked one). Alpha 1.
+func far_colours() -> Color:
+	var top := _part_suit("PartBody")
+	var legs := _part_suit("PartLegs")
+	if legs.a <= 0.0:
+		legs = top
+	var skin := Color(0, 0, 0, 0)
+	for mat in _materials:
+		if int(mat.get_shader_parameter("surface_kind") if mat.get_shader_parameter("surface_kind") != null else 0) == 1:
+			var tone: Variant = mat.get_shader_parameter("recolor")
+			if tone is Color:
+				skin = Color(tone.r, tone.g, tone.b, 1.0)
+				break
+	return Color(_packed(top), _packed(legs), _packed(skin), 1.0)
+
+
+static func _packed(colour: Color) -> float:
+	return 1.0 + colour.r8 * 65536 + colour.g8 * 256 + colour.b8 if colour.a > 0.0 else 0.0
+
+
+func _part_suit(part: String) -> Color:
+	var mi := find_child(part, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null or mi.mesh.get_surface_count() == 0:
+		return Color(0, 0, 0, 0)
+	var mat := mi.get_active_material(0) as ShaderMaterial
+	if mat == null:
+		return Color(0, 0, 0, 0)
+	var suit: Variant = mat.get_shader_parameter("suit")
+	var colour: Variant = mat.get_shader_parameter("suit_color")
+	if not (suit is float or suit is int) or float(suit) <= 0.0 or not colour is Color:
+		return Color(0, 0, 0, 0)
+	return Color(colour.r, colour.g, colour.b, 1.0)
+
+
+## Put out of sight and left unposed while a baked copy stands in for it
+## (`FarBodies`): its animation, skeleton, arm and shown motion all stop.
+func go_far() -> void:
+	if far:
+		return
+	far = true
+	_set_detail(maxi(offscreen_step, 2))
+	set_process(false)
+	visible = false
+	actor.hand.visible = false
+	var shown := ShownMotion.of(actor)
+	if shown != null:
+		shown.restore()
+		shown.set_process(false)
+
+
+## A real body again, posed at once.
+func come_near() -> void:
+	if not far:
+		return
+	far = false
+	set_process(true)
+	visible = actor.body_mesh.visible if actor.body_mesh else true
+	actor.hand.visible = not actor.is_dead
+	var shown := ShownMotion.of(actor)
+	if shown != null:
+		shown.set_process(true)
+	# Posed on its next frame, by however long it has been far, at most a
+	# moment (its springs need no long step).
+	_detail_wait = 1 << 20
+	_detail_delta = minf(_detail_delta, 0.1)
+	_returning = true
+
+
 ## Weapons, a helmet and armor plates cast shadows only on a body posed
 ## every frame (close by): further out their shadow is a few pixels inside
 ## the body's own, but each costs a draw in every shadow split. Only what
@@ -1188,6 +1354,7 @@ func _gear_shadows(on: bool) -> void:
 
 
 func _update(delta: float) -> void:
+	_poses_done += 1
 	if actor.body_mesh:
 		visible = actor.body_mesh.visible
 	if actor.weapons.size() != _weapons_seen or _has_bare_weapon():
@@ -1196,8 +1363,12 @@ func _update(delta: float) -> void:
 		_flash_left -= delta
 		if _flash_left <= 0.0:
 			_set_flash(0.0)
-	_flight_draw_left = aim_hold if actor.cmd.primary or actor.cmd.secondary else maxf(_flight_draw_left - delta, 0.0)
+	# A reload needs both hands on the gun, as shooting and aiming do.
+	var reloading := actor.get_active_weapon() is Gun and (actor.get_active_weapon() as Gun).is_reloading()
+	_flight_draw_left = aim_hold if actor.cmd.primary or actor.cmd.secondary or reloading \
+			else maxf(_flight_draw_left - delta, 0.0)
 	_flight_hold = move_toward(_flight_hold, 1.0 if _flight_draw_left > 0.0 else 0.0, glide_blend * delta)
+	_update_side_hold(delta)
 	_update_boot_thrust(delta)
 	_update_sway(delta)
 	_update_rig(delta)
@@ -1397,15 +1568,49 @@ func _update_carry(weapon: Weapon, gait: Dictionary, airborne: bool) -> void:
 		pose.stride_amount = 0.0
 
 
-## True while the body lies flat in flight (gliding or boosting) and is not
-## shooting or aiming: the weapon in hand is shown worn. View only; first
-## person puts it away too, since both views show the same body.
-func flies_stowed() -> bool:
-	if actor.is_dead or actor.vehicle != null:
-		return false
-	if not (actor.flight.is_gliding or actor.flight.is_boosting):
-		return false
-	return _flight_draw_left <= 0.0
+## How far the gun hand holds the gun lowered at its side this frame (0..1):
+## flying with the flight pose on the arms, or riding, with a gun drawn and
+## no shooting, aiming or reloading (`side_upper`). View only, from the
+## command and the gun, so a remote body holds it the same; both views
+## show this one body.
+func side_hold() -> float:
+	return _side_w
+
+
+func _update_side_hold(delta: float) -> void:
+	var skating := actor.flight.enabled and actor.flight.is_skating and not actor.is_dead and actor.vehicle == null
+	_skate_w = move_toward(_skate_w, 1.0 if skating else 0.0, air_blend * delta)
+	var gun := actor.get_active_weapon() as Gun
+	var drawn := gun != null and gun.visual != null and not actor.is_dead and not phone_up() \
+			and not toy_up() and not healing()
+	# A gunner's seat's gun is the seat's, worked from the seat.
+	var riding := drawn and actor.vehicle != null and not ItemDB.has_tag(gun.item_id, "mounted")
+	var lowered := riding and not in_fight(gun) and not actor.cmd.primary and not actor.cmd.secondary
+	_ride_side = move_toward(_ride_side, 1.0 if lowered else 0.0, (side_in_rate if lowered else side_out_rate) * delta)
+	if not riding:
+		_ride_side = 0.0
+	var w := 0.0
+	if riding and locomotion != null:
+		w = smoothstep(0.0, 1.0, _ride_side) * smoothstep(0.0, 1.0, locomotion.ride_weight)
+	elif drawn and actor.vehicle == null:
+		w = _flight_arm_share() * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
+	_side_w = w
+	ActionPose.of(actor).side = w
+
+
+## How much the flight poses hold the arms (0..1): hanging on the jets, the
+## boots' forward flight, or lying flat in a glide or a boost.
+func _flight_arm_share() -> float:
+	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
+	var air := smoothstep(0.0, 1.0, _air) * (1.0 - smoothstep(0.0, 1.0, _limb_glide())) \
+			* maxf(hero, smoothstep(0.0, 1.0, _air_hang))
+	return maxf(maxf(air, smoothstep(0.0, 1.0, _limb_glide())), _skate_share())
+
+
+## How far into a skate the body is (the boots' cruise): its own stance,
+## not a flight pose, so the side hold poses the free off arm too.
+func _skate_share() -> float:
+	return smoothstep(0.0, 1.0, _skate_w)
 
 
 ## First person looks out from inside the head, so the head and whatever
@@ -1642,6 +1847,10 @@ func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: Mele
 		var skin := target.get_node_or_null("Skin")
 		if skin != null and skin.has_method("hold_impact") and not target.is_player:
 			skin.call("hold_impact", MeleeWeapon.HITSTOP * (1.0 + blade.contact_weight))
+		# And it is knocked away from the blow, chest and head (never a body
+		# seen from inside it).
+		if skin != null and not skin.get("worn_view") and skin.get("arm") != null and skin.arm.has_method("flinch"):
+			skin.arm.flinch(blade.cut_along(), 1.0 + blade.contact_weight)
 		return
 	var at := bind_point(actor, target, blade.attack_dir)
 	ActionPose.of(actor).bind(at)
@@ -1846,19 +2055,20 @@ func _update_stowed() -> void:
 ## its place: the one in hand on the hand, the rest where they are worn.
 func _update_switch(delta: float) -> void:
 	var active := actor.get_active_weapon()
-	# Flying flat with the arms at the sides, the weapon is worn, not left
-	# hanging in the air where the hands were. Shooting or aiming draws it.
-	if flies_stowed() or phone_up() or toy_up() or healing():
+	if phone_up() or toy_up() or healing():
 		active = null
 	# A freed weapon compares equal to null, so `_in_hand != null` cannot
 	# guard this: a heavy banked from the saddle was freed in the hand and the
 	# riding pose then cast it (Caleb's crash depositing on the Dune Sea).
-	if not is_instance_valid(_in_hand) or not _in_hand in actor.weapons:
+	# The bare fists are held too, though they are not in `actor.weapons`:
+	# dropping them here restarted the switch every frame, so a weapon drawn
+	# before the fists came up never left the hand.
+	if not _still_held(_in_hand):
 		_in_hand = null
-	if not is_instance_valid(_plan_for) or not _plan_for in actor.weapons:
+	if not _still_held(_plan_for):
 		_plan_for = null
 	for i in range(_plan.size() - 1, -1, -1):
-		if not is_instance_valid(_plan[i]) or not _plan[i] in actor.weapons:
+		if not _still_held(_plan[i]):
 			_plan.remove_at(i)
 	_moving = null
 	_moving_weight = 0.0
@@ -1899,6 +2109,12 @@ func _update_switch(delta: float) -> void:
 		if worn:
 			worn.visible = weapon != _in_hand and weapon.visual != null and not actor.is_dead
 	_update_fold(delta)
+
+
+## True while `weapon` is still one the actor can hold: one of its weapons,
+## or its bare fists. Typed Variant, since it can be a freed weapon.
+func _still_held(weapon: Variant) -> bool:
+	return is_instance_valid(weapon) and (weapon in actor.weapons or weapon == actor.fists)
 
 
 ## A blade slides out of its hilt once it is in hand and back in as the hand
@@ -5718,13 +5934,16 @@ func _update_rig(delta: float) -> void:
 	if _rig_holders.is_empty():
 		return
 	_burst_left = maxf(0.0, _burst_left - delta)
-	var burning := not actor.is_dead and (actor.flight.is_thrusting or actor.flight.is_skimming
-			or actor.flight.is_skating or _burst_left > 0.0)
-	var jets := actor.flight.can_hover()
+	# Wings hover on flaps, not on their launch nozzles.
+	var flapping := actor.flight.flap_hover and actor.flight.is_hovering and not actor.is_dead
+	var burning := not actor.is_dead and ((actor.flight.is_thrusting and not flapping) or actor.flight.is_skimming
+			or actor.flight.is_skating or _burst_left > 0.0
+			or (actor.special_kind == "burn" and actor.special_left > 0.0))
+	var jets := actor.flight.is_jetpack()
 	for i in _flames.size():
 		var flame := _flames[i]
 		flame.visible = burning
-		if burning and actor.flight.can_skim():
+		if burning and actor.flight.is_boots():
 			_aim_flame(flame)
 		elif burning and jets:
 			_aim_jet_flame(flame, i)
@@ -5734,16 +5953,27 @@ func _update_rig(delta: float) -> void:
 		_stride = wrapf(_stride + TAU * skate_stride * clampf(going, 0.3, 1.2) * delta, 0.0, TAU)
 	if _rig_back and _rig_back.has_node("WingL"):
 		var gliding := actor.flight.is_gliding and not actor.is_dead
-		var want := 1.0 if gliding else 0.0
+		# Folded for a power dive, from its windup on.
+		var diving := actor.special_kind == "dive" and (actor.special_windup_left > 0.0 or actor.special_left > 0.0)
+		var want := 1.0 if (gliding or flapping) and not diving else 0.0
 		var was := _spread
 		_spread = move_toward(_spread, want, wing_speed * delta)
 		_update_wing_air(gliding, delta)
+		# A hover is held by hard back-flaps: the wings beat, flared, faster
+		# on a climb.
+		_flap_w = move_toward(_flap_w, 1.0 if flapping else 0.0, wing_speed * delta)
+		if flapping:
+			var beat := flap_rate * (1.4 if actor.cmd.jump else 1.0)
+			_flap_phase = wrapf(_flap_phase + TAU * beat * delta, 0.0, TAU)
 		if _spread != was or _spread > 0.0:
 			# Flaring for a landing, the wings tip up to brake.
 			var trim := lerpf(actor.glide_trim(), -1.0, smoothstep(0.0, 1.0, _flare))
 			var flutter := _wing_stall * stall_shudder * sin(Time.get_ticks_msec() * 0.06)
-			RigModel.set_wing_spread(_rig_back, _spread, clampf(-_bank / max_bank, -1.0, 1.0), trim,
-					smoothstep(0.0, 1.0, _wing_fast), _wing_load, flutter)
+			var stroke := sin(_flap_phase)
+			trim = lerpf(trim, -0.7 + 0.5 * stroke, _flap_w)
+			var load := lerpf(_wing_load, 0.5 + 0.5 * stroke, _flap_w)
+			RigModel.set_wing_spread(_rig_back, _spread, clampf(-_bank / max_bank, -1.0, 1.0) * (1.0 - _flap_w), trim,
+					smoothstep(0.0, 1.0, _wing_fast) * (1.0 - _flap_w), load, flutter)
 
 
 ## The rig's voice, heard by everyone near as far as it carries (its
@@ -5752,9 +5982,10 @@ func _update_rig(delta: float) -> void:
 ## a kick or a dash. View only: a server has no voice.
 func _update_rig_voice(burning: bool) -> void:
 	var f := actor.flight
-	var dashing := f.can_skim() and actor.air_dash_left > 0.0
+	var dashing := f.is_boots() and (actor.air_dash_left > 0.0 or actor.special_left > 0.0)
 	if dashing and not _was_dashing and not actor.is_dead:
-		_boot_pop(-4.0)
+		# A lunge's afterburner is the louder pop.
+		_boot_pop(0.0 if actor.special_left > 0.0 else -4.0)
 	_was_dashing = dashing
 	if _rig_voice == null:
 		return
@@ -5768,7 +5999,7 @@ func _update_rig_voice(burning: bool) -> void:
 	var on := false
 	var volume := -80.0
 	var pitch := 1.0
-	if f.can_hover():
+	if f.is_jetpack():
 		on = burning and f.is_thrusting
 		volume = lerpf(-14.0, -1.0, clampf(_jet_throttle / 1.6, 0.0, 1.0))
 		pitch = 0.75 + 0.2 * clampf(_jet_throttle, 0.0, 2.0) + (0.12 if f.is_boosting else 0.0)
@@ -5778,7 +6009,7 @@ func _update_rig_voice(burning: bool) -> void:
 		volume = lerpf(-22.0, -3.0, share)
 		pitch = 0.8 + 0.5 * share
 	else:
-		on = f.is_skating and not actor.is_dead
+		on = (f.is_skating or f.is_thrusting) and not actor.is_dead
 		volume = -12.0
 		pitch = 0.9 + 0.2 * clampf(air / maxf(f.skate_speed, 1.0), 0.0, 1.0)
 	if on and not _rig_voice.playing:
@@ -5974,7 +6205,9 @@ class _Vapor extends MeshInstance3D:
 ## The arms and legs are posed by `_pose_glide`, last in the skeleton's order.
 func _update_glide(delta: float) -> void:
 	var alive := not actor.is_dead and actor.vehicle == null
-	var flat := alive and (actor.flight.is_gliding or actor.flight.is_boosting)
+	# A power dive lies along its line, head first, as a glide does.
+	var diving := actor.special_kind == "dive" and actor.special_left > 0.0
+	var flat := alive and (actor.flight.is_gliding or actor.flight.is_boosting or diving)
 	_glide = move_toward(_glide, 1.0 if flat else 0.0, glide_blend * delta)
 	_boost = move_toward(_boost, 1.0 if alive and actor.flight.is_boosting else 0.0, boost_ease * delta)
 	# Out of a boost the body keeps flying the prone attitude, eased back to
@@ -6018,14 +6251,14 @@ func _update_glide(delta: float) -> void:
 		if not actor.flight.is_gliding:
 			# A boost: between the hover's lean (or none) and flat out.
 			var upright := Vector3.ZERO
-			if actor.flight.is_hovering and not actor.flight.is_boosting:
+			if actor.flight.is_hovering and not actor.flight.is_boosting and not actor.flight.is_boots():
 				upright = _jet_lean()
 			tilt = upright.lerp(tilt, prone_w)
 			face *= prone_w
 			bank *= prone_w
 	else:
 		_has_heading = false
-		if alive and actor.flight.is_hovering:
+		if alive and actor.flight.is_hovering and not actor.flight.is_boots():
 			tilt = _jet_lean()
 		elif alive and actor.flight.is_skating:
 			tilt = _skate_tilt(speed, delta)
@@ -6269,10 +6502,46 @@ func _pose_glide() -> void:
 	_pose_spine()
 	_pose_air()
 	_pose_flat()
+	# Before the lead and the takeoff, which swing the gun arm too (by
+	# `lead_armed`), so it still leads a turn holding the gun.
+	_pose_side_hold()
 	_pose_lead_arms()
 	_pose_takeoff()
 	if rig_clear_on:
 		_keep_clear_of_rig()
+	if _side_w > 0.001 and arm != null:
+		# The arm has gone where the flight or the seat put it: the gun
+		# goes with the hand, never left where the arm's own hold was.
+		arm.hold_weapon()
+
+
+## The gun hand holds the gun lowered at its side (`side_hold`): the arm
+## down along the body, the forearm a little forward, the gun's muzzle down
+## and ahead, gripped in the fist. After the flight's own arm poses, so it
+## is the same however the flight or the seat set the arms; the lead into a
+## turn and a takeoff still swing it a little after.
+func _pose_side_hold() -> void:
+	if _side_w <= 0.001 or arm == null or _glide_arms.size() < 2 or (_glide_arms[1] as Array).is_empty():
+		return
+	var limb: Array = _glide_arms[1]
+	var side: float = limb[3]
+	var riding := actor.vehicle != null
+	var upper := ride_side_upper if riding else side_upper
+	var fore := ride_side_fore if riding else side_fore
+	var to_skeleton := _skeleton.basis.orthonormalized().inverse() * _model_basis_inverse() * Basis(Vector3.UP, PI)
+	_aim_bone(limb[0], limb[1], to_skeleton * Vector3(upper.x * side, upper.y, upper.z), _side_w)
+	_aim_bone(limb[1], limb[2], to_skeleton * Vector3(fore.x * side, fore.y, fore.z), _side_w)
+	# Skating no flight pose holds the off arm: it rides out for balance.
+	var off: Array = _glide_arms[0]
+	var skate := _side_w * _skate_share() if not riding else 0.0
+	if skate > 0.001 and not off.is_empty():
+		var out := Vector3(skate_off_arm.x * float(off[3]), skate_off_arm.y, skate_off_arm.z)
+		_aim_bone(off[0], off[1], to_skeleton * out, skate)
+		_aim_bone(off[1], off[2], to_skeleton * out, skate)
+	var turn := ride_side_turn if riding else side_turn
+	# The body's frame in the world: the skin faces half round from it.
+	var body := global_basis.orthonormalized() * Basis(Vector3.UP, PI)
+	arm.hold_side(body * ActionPose.turn_basis(turn), _side_w)
 
 
 ## The flat flying pose of `_pose_glide`, while the glide or a boost has it.
@@ -6350,7 +6619,7 @@ func _heading_to_body(v: Vector3) -> Vector3:
 ## sweep back to dive and forward to pull up, and the hands tip like
 ## ailerons and flex with the climb.
 func _pose_lead_arms() -> void:
-	var w := smoothstep(0.0, 1.0, _lead_w) * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
+	var w := smoothstep(0.0, 1.0, _lead_w) * (1.0 - smoothstep(0.0, 1.0, _flight_hold)) * _limb_lead()
 	# A weapon in hand keeps the arms closer to its hold.
 	if _in_hand != null:
 		w *= lead_armed
@@ -6388,7 +6657,13 @@ func _pose_lead_arms() -> void:
 func _leg_lead() -> Vector3:
 	if _lead_w <= 0.0:
 		return Vector3.ZERO
-	return _heading_to_body(-Vector3(_lead_reach.x, 0.0, _lead_reach.z) * lead_legs * _lead_w)
+	return _heading_to_body(-Vector3(_lead_reach.x, 0.0, _lead_reach.z) * lead_legs * _lead_w * lead_powered)
+
+
+## How much of the lead the limbs take: all of it in a glide, `lead_powered`
+## of it on thrust.
+func _limb_lead() -> float:
+	return lerpf(lead_powered, 1.0, smoothstep(0.0, 1.0, _limb_glide()) * (1.0 - smoothstep(0.0, 1.0, _boost)))
 
 
 # --- Limbs clear of the rig ------------------------------------------------------
@@ -6797,14 +7072,17 @@ func _pose_air() -> void:
 			toes = lerpf(toes, boot_toes, bw)
 		var swing := _limb_sway(sway_legs) + _leg_lead()
 		_pose_leg(limb, to_skeleton * (Vector3(thigh.x * limb[3], thigh.y, thigh.z) + swing), right, w,
-				to_skeleton * (Vector3(shin.x * limb[3], shin.y, shin.z) + swing * 1.5), toes)
-	var arm_w := w * smoothstep(0.0, 1.0, _boot_w) * _boot_hero * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
+				to_skeleton * (Vector3(shin.x * limb[3], shin.y, shin.z) + swing), toes)
+	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
+	var arm_w := w * maxf(hero, smoothstep(0.0, 1.0, _air_hang)) * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
 	if arm_w > 0.001:
-		# Lying out, the arms ride by the sides until there is aiming to do.
+		# Held on the jets, or lying out, the arms ride by the sides until
+		# there is aiming to do.
+		var arm := hover_arm.lerp(boot_arm, hero)
 		for limb: Array in _glide_arms:
 			if limb.is_empty():
 				continue
-			var wanted := to_skeleton * (Vector3(boot_arm.x * limb[3], boot_arm.y, boot_arm.z) + _limb_sway(sway_arms))
+			var wanted := to_skeleton * (Vector3(arm.x * limb[3], arm.y, arm.z) + _limb_sway(sway_arms))
 			_aim_bone(limb[0], limb[1], wanted, arm_w)
 			_aim_bone(limb[1], limb[2], wanted, arm_w)
 	if _boot_w > 0.0 and _glide_neck >= 0:
@@ -6872,12 +7150,16 @@ func _aim_bone(bone: int, child: int, dir: Vector3, weight: float) -> void:
 func _update_boot_thrust(delta: float) -> void:
 	var v := actor.velocity
 	_vel_lag = _vel_lag.lerp(v, 1.0 - exp(-boot_accel_rate * delta)) if delta > 0.0 else v
-	var boots := actor.flight.enabled and actor.flight.can_skim()
-	if actor.flight.enabled and actor.flight.can_hover():
+	var boots := actor.flight.enabled and actor.flight.is_boots()
+	if actor.flight.enabled and actor.flight.is_jetpack():
 		_update_jet_thrust(delta)
-	_tuck = move_toward(_tuck, 1.0 if boots and actor.air_dash_left > 0.0 else 0.0, air_blend * 1.5 * delta)
-	var burning := boots and not actor.is_dead and actor.vehicle == null and is_airborne() \
-			and (actor.flight.is_skimming or actor.flight.is_skating or actor.air_dash_left > 0.0 or _burst_left > 0.0)
+	# A dash, and a lunge from its crouch on, pull the knees up.
+	var tucked := actor.air_dash_left > 0.0 or actor.special_windup_left > 0.0 or actor.special_left > 0.0
+	_tuck = move_toward(_tuck, 1.0 if boots and tucked else 0.0, air_blend * 1.5 * delta)
+	var burning := boots and not actor.is_dead and actor.vehicle == null \
+			and (is_airborne() or actor.special_left > 0.0) \
+			and (actor.flight.is_skimming or actor.flight.is_skating or actor.flight.is_thrusting or actor.flight.is_hovering
+				or actor.air_dash_left > 0.0 or actor.special_left > 0.0 or _burst_left > 0.0)
 	_boot_w = move_toward(_boot_w, 1.0 if burning else 0.0, air_blend * delta)
 	if not boots:
 		_boot_hero = 0.0
@@ -6894,7 +7176,7 @@ func _update_boot_thrust(delta: float) -> void:
 	_thrust_g = lerpf(_thrust_g, push.length() / 9.8, follow)
 	# Forward flying: how much of the speed is ahead, at cruise speed or more.
 	var ahead := -local.z
-	var cruise := maxf(actor.flight.skim_speed, 1.0)
+	var cruise := boot_cruise_ref
 	var lined := clampf(ahead / maxf(level.length(), 0.1), 0.0, 1.0)
 	# Skating keeps the skater's stance (`skate_legs`), never the flying one.
 	var hero := smoothstep(0.45, 0.9, ahead / cruise) * lined * lined if burning and not actor.flight.is_skating else 0.0
@@ -6970,7 +7252,7 @@ func _boot_tilt() -> Vector3:
 	if push.length() > 0.001:
 		lean = push.normalized() * minf(atan2(push.length(), -_exhaust.y), boot_max_lean)
 	var ahead := -(actor.global_basis.inverse() * actor.velocity).z
-	var cruise := maxf(actor.flight.skim_speed, 1.0)
+	var cruise := boot_cruise_ref
 	var pitch := lerpf(boot_hero_pitch, boot_hero_max,
 			clampf((ahead - cruise) / maxf(actor.flight.air_dash_speed, 1.0), 0.0, 1.0))
 	pitch *= 1.0 - boot_aim_ease * smoothstep(0.0, 1.0, _flight_hold)
@@ -7018,9 +7300,38 @@ func _aim_flame(flame: Node3D) -> void:
 	flame.basis = swivel * Basis.from_scale(Vector3(sqrt(stretch), stretch, sqrt(stretch)))
 
 
+## The rig's special set off: its tell, a soft spool of the boots before
+## the lunge springs, heard by whoever is near (the crouch is the other).
+func _on_special() -> void:
+	if actor.is_dead:
+		return
+	if actor.flight.is_boots():
+		_boot_pop(-10.0)
+	elif actor.flight.special == "dive":
+		# The wings fold with a shriek: the dive's tell, heard far.
+		_rig_sound("shell_whistle", -2.0, 45.0)
+	elif actor.flight.special == "burn":
+		# The hard burn's roar and flare give it away.
+		_rig_sound("plasma_burst", 0.0, 60.0)
+		_jet_kick_left = jet_kick_time * 2.0
+
+
+## A power dive struck the ground.
+func _on_special_landed() -> void:
+	_rig_sound("slam", 0.0, 40.0)
+
+
+## A rig sound from this body, whole and flat when it is your own.
+func _rig_sound(sound: String, volume_db: float, reach: float) -> void:
+	if worn_view:
+		Sfx.play(sound, null, volume_db + worn_db)
+		return
+	Sfx.play(sound, global_position + Vector3(0, 0.8, 0), volume_db, reach, reach / 6.0)
+
+
 func _on_burst() -> void:
 	_burst_left = burst_burn
-	if actor.flight.can_skim() and not actor.is_dead:
+	if actor.flight.is_boots() and not actor.is_dead:
 		_boot_pop(-2.0)
 	if _rig_id != "" and actor.airborne_time < 0.6 and not actor.flight.is_skating and not actor.is_dead:
 		# A kick or launch straight off the ground is the rig's takeoff.

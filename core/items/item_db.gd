@@ -19,6 +19,11 @@ const RARITY_COLORS := [
 ## about 15% a tier, to the strength only, never the weakness). Mk2 is
 ## Mk1 times this, Mk3 times it twice. See `_rig_tier`.
 const RIG_TIER_STEP := 1.15
+## How much each Mk tier adds to a gun's handling (Caleb's call, 2 December
+## 2026: handling only, never damage or rate of fire, about +10% at Mk3).
+## Each stat in `WEAPON_HANDLING` improves by this share a tier above Mk1.
+## See `_weapon_tier`.
+const WEAPON_TIER_STEP := 0.05
 
 var _items := {}
 
@@ -67,6 +72,17 @@ func _ready() -> void:
 			"reserve_ammo": 36, "spread_deg": 4.5, "recoil_kick_deg": 2.4, "reload_time": 2.4,
 			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35},
 			"Eight pellets a shot. Devastating in reach of a blade.")
+
+	# Their crafted tiers (DESIGN.md section 10, "Weapon Mk cap"): the same
+	# gun handling a little better, from the same blueprint and upgrade data.
+	_weapon_tier("dmr_longshot_mk2", "Mk2 Longshot DMR", Rarity.RARE, 1400, "dmr_longshot", 2,
+			"The Longshot, reworked: an extra round, a quicker reload, a flatter kick and a longer reach. It hits no harder.")
+	_weapon_tier("dmr_longshot_mk3", "Mk3 Longshot DMR", Rarity.EPIC, 2200, "dmr_longshot", 3,
+			"The Longshot at its best: an extra round, the quickest reload, the flattest kick and the longest reach. It hits no harder.")
+	_weapon_tier("shotgun_breacher_mk2", "Mk2 Breacher Shotgun", Rarity.RARE, 1350, "shotgun_breacher", 2,
+			"The Breacher, reworked: a quicker reload, a softer kick and a tighter spread further out. It hits no harder.")
+	_weapon_tier("shotgun_breacher_mk3", "Mk3 Breacher Shotgun", Rarity.EPIC, 2200, "shotgun_breacher", 3,
+			"The Breacher at its best: an extra shell, the quickest reload, the softest kick and the longest reach. It hits no harder.")
 
 	# Sidearms: worn on the hip and drawn when the primary runs dry.
 	register("pistol_machine", "Hornet Machine Pistol", Rarity.UNCOMMON, 380,
@@ -219,6 +235,20 @@ func _ready() -> void:
 			"ability": "vault", "ability_windup": 0.25, "ability_recover": 0.2, "ability_knock": 7.0,
 			"ability_lift": 11.0, "ability_cooldown": 12.0, "ability_stamina": 20.0},
 			"A light spear of marsh reed and chitin. Long reach and quick to move with, but it hits softer.")
+	# New weapons made by `tools/new_item` go in above this line.
+	# The bare hands (DESIGN.md "Unarmed"): every actor has them
+	# (`Actor.fists`), nobody carries them. Tagged "unarmed", not "weapon"
+	# or "melee", so no slot, stash, bag, shop, loot table or mastery track
+	# ever lists them. Quick, short and weak, blunt (plates soak a punch),
+	# with a guard that parries in time but stops no round.
+	register("fists", "Fists", Rarity.COMMON, 0, ["unarmed", "one_handed"],
+			{"light_damage": 11.0, "combo_finisher_mult": 1.6, "heavy_damage": 30.0, "reach": 1.9, "arc_deg": 60.0,
+			"light_windup": 0.08, "light_tell": 0.15, "light_recover": 0.2, "heavy_windup": 0.32,
+			"heavy_recover": 0.4, "heavy_lunge": 7.0, "light_stamina": 6.0, "heavy_stamina": 18.0,
+			"armor_pierce": 0.0, "stops_bullets": false, "block_stamina_per_damage": 1.2, "guard_stop": 0.75,
+			"slam_damage": 25.0, "slam_radius": 2.5, "air_lunge_range": 4.0, "dash_range": 6.0,
+			"swing_style": "box", "swing_scale": 0.6},
+			"Bare hands. Quick to throw and to guard, weak against anyone armed or armored.")
 
 	# Backpacks (Caleb's call: four sizes, bought from the Outfitter). None
 	# worn is the 12-slot field pack everyone has; each bigger one carries
@@ -260,17 +290,17 @@ func _ready() -> void:
 	_rig_tier("jetpack_mk3", "Mk3 Jetpack", Rarity.EPIC, 2200, "jetpack_mk1", 3,
 			"The longest hover, the fastest climb and the highest ceiling of any rig. Still the slowest cruise, loud and bright.")
 	register("boots_thruster", "Mk1 Thruster Boots", Rarity.UNCOMMON, 1000, ["flight_rig", "vendor"], BOOTS_MK1.duplicate(),
-			"Ground agility and stealth. 15% faster on foot, no fall damage, and 4 charges for kicks and dashes, each dash a brief window where rounds only graze. Hold Shift in the air to skate low over the ground at 18 m/s for about 20 seconds, cooling on the ground. Quiet and dim on scans, and they work indoors. Top out at 10 m.")
+			"The suit flier: thrust from the feet. Hover on right mouse, climb to 36 m, hold Shift to cruise at 18 m/s (a skate near the ground). 15% faster on foot, no fall damage, 4 charges for kicks and dashes, each dash a window where rounds only graze. Ctrl is the afterburner lunge: 10 m in a blink, shoving whoever you hit, every 12 s. Quiet and dim on scans, and full use indoors.")
 	_rig_tier("boots_thruster_mk2", "Mk2 Thruster Boots", Rarity.RARE, 1300, "boots_thruster", 2,
-			"One more charge, a faster refill, a longer skate and harder dashes and sideways kicks. Still top out at 10 m.")
+			"One more charge, a faster refill, a longer cruise, harder dashes and kicks, and a sooner lunge.")
 	_rig_tier("boots_thruster_mk3", "Mk3 Thruster Boots", Rarity.EPIC, 2200, "boots_thruster", 3,
-			"Two more charges than the Mk1, the fastest refill, the longest skate and the hardest dashes. Still top out at 10 m.")
+			"Two more charges than the Mk1, the fastest refill, the longest cruise, the hardest dashes and the soonest lunge.")
 	register("wings_glide", "Mk1 Glide Wings", Rarity.RARE, 1000, ["flight_rig"], WINGS_MK1.duplicate(),
-			"Distance and speed. Launch, then glide at 22 m/s and dive at 30, or hold Shift to soar level and climb slowly, for about a minute of glide stamina that refills on the ground, with two boosts a flight. The fastest across the map, but no hover, poor aim, sidearm only while spread, and they cannot open indoors.")
+			"Distance and speed. Launch, then glide at 20 m/s and dive at 28, or hold Shift to soar level and climb slowly, for about 45 s of glide stamina that refills on the ground, with two boosts a flight. Hold right mouse in the air to hover on hard flaps, indoors too, where they cannot glide. The fastest across the map, but poor aim and sidearm only while gliding.")
 	_rig_tier("wings_glide_mk2", "Mk2 Glide Wings", Rarity.RARE, 1400, "wings_glide", 2,
-			"Stronger boosts, longer glide stamina and a tighter turn. Still no hover or climb.")
+			"Stronger boosts, longer glide stamina and a tighter turn.")
 	_rig_tier("wings_glide_mk3", "Mk3 Glide Wings", Rarity.EPIC, 2200, "wings_glide", 3,
-			"The strongest boosts, the longest glide and the tightest turn of any wings. Still no hover or climb.")
+			"The strongest boosts, the longest glide and the tightest turn of any wings.")
 
 	# Abilities
 	register("chip_blink", "Phase Step", Rarity.RARE, 900, ["ability", "blink"],
@@ -388,6 +418,34 @@ func _ready() -> void:
 			# arms barely scratch it; its wheels are what they can break.
 			"max_health": 900.0, "small_arms_share": 0.2, "hull_height": 1.0, "wheel_health": 150.0},
 			"Armored four-wheeler. Slow to turn and needs open ground, but it shrugs off rough terrain.")
+	# The Circuit class's cars (DESIGN.md section 9, Meridian): a race
+	# track's own machines, tagged "track", so nobody owns, stores or
+	# carries one (`StashRules.storable`); they wait in a car track's pit
+	# bays and race only cars. They take no damage (a race refuses it
+	# anyway) and keep their crew in a crash, like a rover.
+	register("car_kestrel", "Kestrel", Rarity.RARE, 0, ["vehicle", "car", "track"],
+			{"model": "car", "body": "dart", "max_speed": 32.0, "boost_speed": 39.0, "accel": 19.0,
+			"turn_rate": 2.6, "full_turn_speed": 5.0, "brake_decel": 34.0, "coast_decel": 4.0,
+			"lean_amount": -0.02, "rider_lean": -0.15, "weight": 0.7,
+			"body_size": Vector3(1.9, 0.95, 4.0), "seat_offset": Vector3(0.0, -0.5, 0.1),
+			"seat_point": Vector3(0.0, 0.32, 0.1),
+			"grip_points": [Vector3(-0.15, 0.6, -0.34), Vector3(0.15, 0.6, -0.34)] as Array[Vector3],
+			"peg_points": [Vector3(-0.12, 0.3, -0.78), Vector3(0.12, 0.3, -0.78)] as Array[Vector3],
+			"exit_offset": Vector3(1.5, 0.1, 0.1), "body_color": Color(0.9, 0.48, 0.2),
+			"contact_span": Vector2(0.8, 1.28), "race": RACE_KESTREL},
+			"Light open-wheel racer. Brakes late, turns in sharp and slides early: it wins in the corners.")
+	register("car_bastion", "Bastion", Rarity.RARE, 0, ["vehicle", "car", "track"],
+			{"model": "car", "body": "tourer", "max_speed": 33.0, "boost_speed": 41.0, "accel": 13.0,
+			"turn_rate": 1.9, "aero_turn": 0.15, "full_turn_speed": 6.0, "brake_decel": 26.0,
+			"coast_decel": 3.0, "lean_amount": -0.04, "rider_lean": 0.0, "weight": 1.4,
+			"body_size": Vector3(2.0, 1.2, 4.8), "seat_offset": Vector3(-0.36, -0.42, 0.26),
+			"seat_point": Vector3(-0.36, 0.4, 0.26),
+			"grip_points": [Vector3(-0.52, 0.7, -0.24), Vector3(-0.2, 0.7, -0.24)] as Array[Vector3],
+			"peg_points": [Vector3(-0.46, 0.32, -0.7), Vector3(-0.26, 0.32, -0.7)] as Array[Vector3],
+			"exit_offset": Vector3(-1.7, 0.1, 0.1), "body_color": Color(0.3, 0.72, 0.7),
+			"contact_span": Vector2(0.84, 1.48), "race": RACE_BASTION},
+			"Heavy grand tourer. Pulls away on the straights, holds fast bends on its downforce and shoves "
+			+ "lighter cars aside: it wins on the straights.")
 	register("mech_bulwark", "Bulwark Mech", Rarity.EPIC, 4200, ["vehicle", "walker"],
 			{"model": "mech", "max_speed": 9.0, "boost_speed": 13.0, "accel": 8.0, "turn_rate": 1.2,
 			"pivot_turn": 1.0, "full_turn_speed": 3.0, "jump_speed": 9.0, "handbrake": false, "lean_amount": -0.03,
@@ -411,6 +469,7 @@ func _ready() -> void:
 			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
 			"max_health": 320.0, "small_arms_share": 0.5},
 			"Starfighter. Fast across the map and fragile; it cannot hover, and only flies in worlds with open skies.")
+	# New vehicles made by `tools/new_item` go in above this line.
 
 	# Blueprints (DESIGN.md section 10). Found in the PvP world and at stake
 	# until they are home; once in a stash a blueprint is learned for good
@@ -423,9 +482,9 @@ func _ready() -> void:
 	_blueprint("bp_wings_glide", "Glide Wings Blueprint", Rarity.RARE, 300,
 			"Plans for the glide wings. Craft the Mk2 and Mk3 from it with upgrade data.")
 	_blueprint("bp_dmr_longshot", "Longshot DMR Blueprint", Rarity.RARE, 250,
-			"Plans for the Longshot DMR. Craft one whenever you have the parts.")
+			"Plans for the Longshot DMR. Craft one whenever you have the parts, and the Mk2 and Mk3 with upgrade data.")
 	_blueprint("bp_shotgun_breacher", "Breacher Shotgun Blueprint", Rarity.RARE, 250,
-			"Plans for the Breacher Shotgun. Craft one whenever you have the parts.")
+			"Plans for the Breacher Shotgun. Craft one whenever you have the parts, and the Mk2 and Mk3 with upgrade data.")
 	_blueprint("bp_mech_bulwark", "Bulwark Mech Blueprint", Rarity.EPIC, 1200,
 			"Plans for the Bulwark Mech. The only way to own one.")
 	_blueprint("bp_jet_kestrel", "Kestrel Jet Blueprint", Rarity.EPIC, 1200,
@@ -662,6 +721,39 @@ func _rig_tier(id: String, display_name: String, rarity: Rarity, value: int, bas
 	register(id, display_name, rarity, value, tags, stats, description)
 
 
+## A higher tier of a gun: the Mk1 `base` gun's stats with its handling
+## (`WEAPON_HANDLING`) improved by `WEAPON_TIER_STEP` once per tier above
+## Mk1. A stat the base leaves at the `Gun` default is read from there. The
+## magazine rounds, and a Mk3 always holds at least one round more; spare
+## rounds grow with it. Damage, rate of fire and spread never change.
+## Crafted, never sold or dropped, so "vendor" and "starter" are not copied.
+func _weapon_tier(id: String, display_name: String, rarity: Rarity, value: int, base: String, tier: int,
+		description: String) -> void:
+	var stats := item_stats(base).duplicate()
+	var probe := Gun.new()
+	var gain := 1.0 + WEAPON_TIER_STEP * (tier - 1)
+	for entry: String in WEAPON_HANDLING:
+		var shrink := entry.begins_with("-")
+		var stat := entry.trim_prefix("-")
+		var now := float(stats.get(stat, probe.get(stat)))
+		if now <= 0.0:
+			continue  # Not used by this gun (no falloff).
+		if stat == "mag_size":
+			var mag := int(now)
+			var grown := maxi(roundi(mag * gain), mag + (1 if tier >= 3 else 0))
+			var spare := int(stats.get("reserve_ammo", probe.reserve_ammo))
+			stats["mag_size"] = grown
+			stats["ammo_in_mag"] = grown
+			stats["reserve_ammo"] = roundi(spare * float(grown) / mag)
+		else:
+			stats[stat] = snappedf(now / gain if shrink else now * gain, 0.01)
+	probe.free()
+	stats["tier"] = tier
+	var tags: Array = get_item(base).get("tags", []).filter(func(tag: String) -> bool:
+			return tag != "vendor" and tag != "starter")
+	register(id, display_name, rarity, value, tags, stats, description)
+
+
 ## Tags also pick the mastery track an item trains: "rifle", "blink", "frame_heavy"
 ## and so on (see core/progression/mastery_db.gd).
 ## `stats` are applied to the weapon, rig or actor when the item is equipped.
@@ -786,49 +878,78 @@ const RACE_RAIDER := {
 	"max_speed": 28.0, "boost_speed": 35.0, "accel": 16.0, "turn_rate": 2.4,
 	"full_turn_speed": 5.0, "brake_decel": 22.0, "coast_decel": 2.5,
 }
+## The Circuit class: the Kestrel corners and brakes harder, the Bastion
+## is quicker flat out and holds fast bends on its downforce (`aero_turn`).
+## Held within 3% of each other by `tests/race_bench.gd`.
+const RACE_KESTREL := {
+	"max_speed": 32.0, "boost_speed": 39.0, "accel": 19.0, "turn_rate": 2.6,
+	"full_turn_speed": 5.0, "brake_decel": 34.0, "coast_decel": 4.0,
+}
+const RACE_BASTION := {
+	"max_speed": 33.0, "boost_speed": 41.0, "accel": 13.0, "turn_rate": 1.9, "aero_turn": 0.15,
+	"full_turn_speed": 6.0, "brake_decel": 26.0, "coast_decel": 3.0,
+}
 
 const JETPACK_MK1 := {
 	"thrust_accel": 36.0, "max_rise_speed": 8.0, "fly_speed": 14.0, "boost_speed": 16.0,
 	"heat_per_sec": 12.5, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
 	"boost_heat_mult": 0.18, "cool_per_sec": 25.0, "coast_cool": 25.0, "ceiling": 40.0,
 	"flight_aim": 0.1, "fall_damage_mult": 0.5, "scan_range": 120.0, "indoor_mult": 0.5,
-	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0, "tier": 1, "weight": 6.0,
+	"heavy_lift": true, "gust_mult": 0.6, "noise_range": 60.0,
+	"special": "burn", "special_cooldown": 20.0, "special_windup": 0.1, "special_distance": 12.0,
+	"special_time": 0.6, "special_heat": 30.0, "special_radius": 2.5, "special_shove": 10.0, "special_stagger": 0.6,
+	"tier": 1, "weight": 6.0,
 }
 
-## Thruster boots: ground agility and stealth. No heat: 4 charges pay for
-## kicks (14.5 m/s up, about 5 m each, to a 10 m ceiling, and 14 m/s the
-## way you steer; Caleb's call, more bounce under the same ceiling and
-## charges) and 14 m/s air dashes, one back every
-## 1.5 s. A 1.5 s skim per jump, and an 18 m/s skate on held Shift for about
-## 20 s of heat (`skate_heat`), cooled on the ground in 4 s. 15% faster on foot, no fall damage, a
-## 0.2 s graze window on every dash, steady aim mid-dash, full use indoors,
-## seen only 30 m away on scans and thermal.
+## Thruster boots: the suit flier (DESIGN.md "Hero flight", Caleb's call):
+## the quickest rig. Held aim in the air hovers on the heel jets (about 7 s
+## of heat), held Space climbs at 7.5 m/s to a 36 m ceiling, and held Shift
+## cruises: high up a flat, fast 18 m/s hero dive (`boost_speed`, about
+## 45 s a bar), within `skate_reach` of the ground the 18 m/s skate (about
+## 45 s too). The kicks stay: 4 charges for hops (14.5 m/s up, 14 m/s the
+## way you steer) and 14 m/s air dashes, one back every 1.5 s. 15% faster on
+## foot, no fall damage, a 0.2 s graze window on every dash, +10% spread
+## hovering, full use indoors, quiet, seen only 30 m away on scans and
+## thermal.
 const BOOTS_MK1 := {
-	"thrust_accel": 0.0, "burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
-	"max_charges": 4, "charge_time": 1.5, "skim_speed": 12.0, "skim_time": 1.5,
-	"skim_mid_heat": 0.0, "skim_high_heat": 0.0, "air_dash_speed": 14.0, "air_dash_time": 0.3,
+	"thrust_accel": 36.0, "max_rise_speed": 7.5, "fly_speed": 14.0, "boost_speed": 18.0,
+	"heat_per_sec": 14.3, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
+	"boost_heat_mult": 0.155, "cool_per_sec": 25.0, "coast_cool": 25.0,
+	"burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
+	"max_charges": 4, "charge_time": 1.5,
+	"air_dash_speed": 14.0, "air_dash_time": 0.3,
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
-	"ceiling": 10.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 5.0, "wall_kick": 9.0, "wall_kick_push": 7.0,
-	"noise_range": 12.0, "tier": 1, "weight": 2.0,
+	"ceiling": 36.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 2.2, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"noise_range": 12.0, "special": "lunge", "special_cooldown": 12.0, "special_windup": 0.15,
+	"special_distance": 10.0, "special_time": 0.35, "special_shove": 9.0, "special_stagger": 0.6,
+	"tier": 1, "weight": 2.0,
 }
 
-## Glide wings: distance and speed. A free launch, then a 22 m/s glide that
-## dives to 30, held level on Shift (a soar, `soar_accel`), on about 62 s
-## of glide stamina (`glide_heat`) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift
-## looking up), refilled on the ground. No hover and no climb of their own,
-## poor aim (+50% spread), sidearm only, 5% slower on foot, no fall damage
-## out of a glide, cannot open indoors, seen 80 m away.
+## Glide wings: distance and speed. A free launch, then a 20 m/s glide that
+## dives to 28 (DESIGN.md "Hero flight": the fastest cruise), held level on
+## Shift (a soar, `soar_accel`), on about 45 s of glide stamina (`glide_heat`) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift
+## looking up), refilled on the ground. Aim held in the air flaps a hover
+## (`flap_hover`) on the same stamina, about 6.5 s of it, Space climbing at
+## 7 m/s, +20% spread, any gun; indoors that hover is all they do (no
+## glide). Poor aim gliding (+50% spread), sidearm only while gliding, 5%
+## slower on foot, no fall damage out of a glide, seen 80 m away.
 const WINGS_MK1 := {
-	"thrust_accel": 0.0, "burst_velocity": 14.0, "burst_heat": 0.0, "launch_once": true,
-	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 1.6, "glide_cool": 0.0, "soar_accel": 8.0,
-	"glide_fall_speed": 1.2, "glide_speed": 22.0, "glide_dive_gain": 0.364, "glide_turn_rate": 2.4,
+	"burst_velocity": 14.0, "burst_heat": 0.0, "launch_once": true,
+	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 2.22, "glide_cool": 0.0, "soar_accel": 8.0,
+	"glide_fall_speed": 1.2, "glide_speed": 20.0, "glide_dive_gain": 0.4, "glide_turn_rate": 2.4,
 	"stall_sink": 6.0, "air_dash_speed": 12.0, "air_dash_heat": 0.0, "air_dash_cooldown": 1.0,
 	"glide_boost": 8.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
 	"max_charges": 2, "charge_time": 1.0, "charge_on_ground": true,
 	"glide_sidearm_only": true, "slide_landing_speed": 18.0, "ground_speed_mult": 0.95,
 	"flight_aim": 1.5, "fall_damage_mult": 1.0, "scan_range": 80.0, "indoor_mult": 0.0,
-	"ceiling": 40.0, "gust_mult": 1.0, "noise_range": 30.0, "tier": 1, "weight": 4.0,
+	"ceiling": 34.0, "gust_mult": 1.0, "noise_range": 30.0,
+	"flap_hover": true, "thrust_accel": 30.0, "max_rise_speed": 7.0, "heat_per_sec": 15.4,
+	"hover_heat_mult": 1.0, "climb_heat_mult": 1.3, "fly_speed": 6.0, "coast_cool": 0.0,
+	"indoor_hover": 1.0, "hover_aim": 1.2,
+	"special": "dive", "special_cooldown": 20.0, "special_windup": 0.25, "special_time": 3.0,
+	"special_speed": 34.0, "special_accel": 40.0, "special_radius": 3.5, "special_stagger": 0.9,
+	"tier": 1, "weight": 4.0,
 }
 
 ## What a higher tier improves on each rig: its strength only (see
@@ -836,10 +957,16 @@ const WINGS_MK1 := {
 ## and height, and climb faster; boots one more charge, a faster refill and
 ## harder dashes and sideways kicks; wings a stronger boost, more glide time
 ## and a tighter turn, but never a faster glide (Caleb's call): every
-## tier cruises at 22 m/s, so over a long run a bike stays faster, and only
+## tier cruises at 20 m/s, so over a long run a bike stays faster, and only
 ## a Mk3's boost keeps pace with one for a moment.
+## A gun's handling: what a higher Mk improves (`_weapon_tier`), a leading
+## "-" for a stat that shrinks (a wait or a kick). Never damage, rate of
+## fire or spread (DESIGN.md "Weapon Mk cap").
+const WEAPON_HANDLING: Array[String] = ["mag_size", "-reload_time", "-recoil_kick_deg", "max_range",
+	"falloff_start", "falloff_end"]
+
 const RIG_STRENGTH := {
-	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel"],
-	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push"],
-	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb"],
+	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown"],
+	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push", "-special_cooldown"],
+	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb", "-special_cooldown"],
 }

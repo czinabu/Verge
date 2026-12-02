@@ -234,9 +234,41 @@ var _look_known := false
 ## The actor whose signals the glass listens to. The home base swaps its
 ## actor out when it has to, so this is followed rather than set once.
 var _wired: Actor
+## Where the glass's drawing goes: the display itself, or one of its
+## `Layer`s while that layer is redrawn (`_draw_layer`).
+var _c: CanvasItem = self
+## The parts of the glass that are redrawn only when what they show has
+## changed (`Layer`, `_layer_key`), in drawing order.
+const LAYERS: Array[String] = ["vitals", "pitch", "compass", "scope"]
+var _layers: Array[Layer] = []
 ## The weapon in hand last frame, and seconds since it changed.
 var _last_weapon: Weapon
+## Frames apart the visor works out who is around and which of them carry
+## a mark (`_around_job`), and what the strip and minimap mark
+## (`shown_marks`). View only (`ViewBudget`).
+var around_step := 3
+var marks_step := 3
+var _around_job := ViewBudget.job("visor")
+var _marks_job := ViewBudget.job("visor")
+var _marks: Array[Dictionary] = []
 var _since_switch := 99.0
+
+
+## A part of the glass drawn on a layer of its own and redrawn only when
+## what it shows has changed (`_layer_key`). The vitals, pitch ticks, heading
+## strip and minimap were redrawn every frame whether or not anything had
+## moved, about 1 to 1.5 ms a frame on Caleb's PC (the 2026-12-01 profile).
+## A layer draws through the display's own helpers (`_draw_layer`), with the
+## trail behind your turns (`sway`) taken off and given back as the layer's
+## position, so trailing never redraws it.
+class Layer extends Node2D:
+	var hud: VisorHud
+	var part := ""
+	## What the part showed when last drawn (`VisorHud._layer_key`).
+	var key: Array = []
+
+	func _draw() -> void:
+		hud._draw_layer(self)
 
 
 func setup(p_raid: Raid, p_controller: PlayerController) -> void:
@@ -270,6 +302,13 @@ func _ready() -> void:
 	material.shader = shader
 	_thermal.material = material
 	add_child(_thermal)
+	for part in LAYERS:
+		var layer := Layer.new()
+		layer.name = "Glass_" + part
+		layer.hud = self
+		layer.part = part
+		add_child(layer)
+		_layers.append(layer)
 	_wire(_player())
 	if raid != null:
 		raid.pinged.connect(_on_pinged)
@@ -426,23 +465,36 @@ func _process(delta: float) -> void:
 	_animate(p, delta)
 	if p == null or _world == null or not _world.is_inside_tree():
 		queue_redraw()
+		_update_layers()
 		return
 	_read_range(p, delta)
 	_sync_ghosts(p)
-	# One pass over everyone in the wearer's world, shared by what follows.
-	var around: Array[Actor] = []
-	for node in get_tree().get_nodes_in_group("actors"):
-		var other := node as Actor
-		if other != null and Raid.together(other, p):
-			around.append(other)
-	squad.clear()
-	for other in around:
-		if squadmate(raid, p, other):
-			squad.append(other)
-	_sync_actors(p, around)
-	_sync_heat(p, around)
+	# Who is around, and which of them carry a mark, is one pass over
+	# everyone in the world: worked out every `around_step` frames
+	# (`ViewBudget`), while the marks it found follow their bodies every
+	# frame.
+	if _around_job.ready(around_step, delta):
+		var around: Array[Actor] = []
+		for node in get_tree().get_nodes_in_group("actors"):
+			var other := node as Actor
+			if other != null and Raid.together(other, p):
+				around.append(other)
+		squad.clear()
+		for other in around:
+			if squadmate(raid, p, other):
+				squad.append(other)
+		_sync_actors(p, around)
+		_sync_heat(p, around)
+		_around_job.done()
+	else:
+		# One who leaves the squad (a fall, a clan left) leaves the strip
+		# at once: a check of the few on it, not of everyone.
+		squad = squad.filter(func(other: Variant) -> bool:
+			return is_instance_valid(other) and squadmate(raid, p, other))
+	_place_actor_marks(p)
 	_tick_rings(delta)
 	queue_redraw()
+	_update_layers()
 
 
 ## Moves the display's own motion along: the sweep in, the trail behind
@@ -503,6 +555,13 @@ func _on_pinged(pinger: Actor, at: Vector3) -> void:
 	if pinger != p and raid.mode != Raid.Mode.CLIENT and not Visor.allied(p, pinger):
 		return
 	pings.append({"at": at, "left": raid.ping_time})
+	marks_changed()
+
+
+## Something the strip or the minimap marks has just changed (a ping, the
+## waypoint): they are worked out again at once (`shown_marks`).
+func marks_changed() -> void:
+	_marks_job.poke()
 
 
 ## True if `other` is on the wearer's squad: another living player in the
@@ -596,6 +655,21 @@ func compass_marks(p: Actor) -> Array[Dictionary]:
 		if is_instance_valid(mate):
 			marks.append({"kind": "squad", "at": mate.global_position, "label": mate.display_name.left(8).to_upper()})
 	return marks
+
+
+## What the heading strip and the minimap show (`compass_marks`), worked
+## out every `marks_step` frames (`ViewBudget`): where a depot, a pile or
+## a ping is moves far slower than the view turns, and the strip places
+## each mark from the wearer's yaw every frame. Asked again at once when a
+## ping or the waypoint changes.
+func shown_marks(p: Actor) -> Array[Dictionary]:
+	if not _glass_on(p):
+		_marks = []
+		return _marks
+	if _marks_job.ready(marks_step, get_process_delta_time()):
+		_marks = compass_marks(p)
+		_marks_job.done()
+	return _marks
 
 
 ## The scrip piles within the world's `pile_seen_range` of `p`, nearest
@@ -709,6 +783,18 @@ func _sync_actors(p: Actor, around: Array[Actor]) -> void:
 	_sync_marks(_glints, glinting, _new_glint)
 	_sync_marks(_embers, embers, _new_ember)
 	_sync_marks(_threat_marks, sensed, _new_threat_mark)
+
+
+## Every frame: the marks `_sync_actors` and `_sync_heat` keep stay on
+## the bodies they follow. Only the few marked bodies, never everyone.
+## A body freed since it was marked takes its mark with it.
+func _place_actor_marks(_p: Actor) -> void:
+	var camera := get_viewport().get_camera_3d()
+	for marks: Dictionary in [_embers, _threat_marks, _tag_marks, _glints, _heat]:
+		for key: Variant in marks.keys():
+			if not is_instance_valid(key):
+				marks[key].queue_free()
+				marks.erase(key)
 	for other: Actor in _embers:
 		_embers[other].global_position = other.get_eye_position() + other.get_aim_dir() * 0.3
 	for other: Actor in _threat_marks:
@@ -716,11 +802,18 @@ func _sync_actors(p: Actor, around: Array[Actor]) -> void:
 	for target: Actor in _tag_marks:
 		_tag_marks[target].global_position = target.global_position + Vector3(0.0, 2.5, 0.0)
 	for other: Actor in _glints:
+		if camera == null:
+			continue
 		var glint: MeshInstance3D = _glints[other]
-		glint.global_position = glinting[other]
+		var eye := other.get_eye_position()
+		var to_me := camera.global_position - eye
+		glint.global_position = eye + to_me.normalized() * 0.4
 		# Far away a glint would be a single pixel: it grows with distance.
 		var away: float = camera.global_position.distance_to(glint.global_position)
 		glint.scale = Vector3.ONE * clampf(away * 0.03, 1.0, 9.0) * (0.8 + 0.2 * sin(_time * 23.0))
+	for other: Actor in _heat:
+		var shell: MeshInstance3D = _heat[other]
+		shell.global_position = other.global_position + Vector3(0.0, Actor.BODY_HEIGHT * 0.5, 0.0)
 
 
 ## Keeps one node in `marks` for every key of `wanted`, built by `make`.
@@ -796,7 +889,6 @@ func _sync_heat(p: Actor, around: Array[Actor]) -> void:
 	_sync_marks(_heat, warm, _new_heat_shell)
 	for other: Actor in _heat:
 		var shell: MeshInstance3D = _heat[other]
-		shell.global_position = other.global_position + Vector3(0.0, Actor.BODY_HEIGHT * 0.5, 0.0)
 		var mat: StandardMaterial3D = shell.mesh.material
 		mat.albedo_color.a = clampf(0.35 + 0.45 * Visor.heat_of(other), 0.0, 1.0)
 
@@ -878,7 +970,7 @@ func _draw() -> void:
 	_draw_emote_wheel(ink, centre)
 	if v.mode == "":
 		# A scrap visor's projector is failing: the picture drops out now and then.
-		if sin(_time * 1.7) * sin(_time * 4.3) > 0.82:
+		if _flickered_out():
 			return
 		if not flat:
 			_draw_cracks(ink)
@@ -887,7 +979,8 @@ func _draw() -> void:
 		_draw_frost()
 		_draw_ash()
 		_draw_streaks()
-	_draw_vitals(p, ink)
+	# The vitals, pitch ticks, heading strip and minimap are drawn on their
+	# own layers (`Layer`), redrawn only when they change.
 	_draw_landing(p)
 	_draw_hunted(p)
 	_draw_weapon(p, ink)
@@ -896,9 +989,6 @@ func _draw() -> void:
 		_draw_heading(p, ink)
 	else:
 		_draw_reticle(ink, centre, v.mode)
-		_draw_pitch(p, ink)
-		_draw_compass(p, ink)
-		_draw_scope(p, ink)
 		_draw_objectives(p, ink)
 	match v.mode:
 		"zoom":
@@ -935,6 +1025,101 @@ func _draw() -> void:
 	_draw_slivers(p, centre, hit_marks, hit_mark_time, Color(1.0, 0.6, 0.1), 0.34)
 
 
+## True while a scrap visor's failing projector has dropped the picture.
+func _flickered_out() -> bool:
+	return sin(_time * 1.7) * sin(_time * 4.3) > 0.82
+
+
+## True while the glass's readouts are drawn at all (the gate at the top of
+## `_draw`, for the layers).
+func _glass_on(p: Actor) -> bool:
+	if p == null or not (glass_shown() or flat_shown()) or boot <= 0.0:
+		return false
+	return not (p.visor.mode == "" and _flickered_out())
+
+
+## Keeps each layer where the glass has trailed to, and redraws the ones
+## whose picture has changed.
+func _update_layers() -> void:
+	var p := _player()
+	var marks := shown_marks(p)
+	# Read as the layers draw: without the trail, which is their position.
+	var trailed := sway
+	sway = Vector2.ZERO
+	for layer in _layers:
+		layer.position = trailed
+		var key := _layer_key(layer.part, p, marks)
+		if key != layer.key:
+			layer.key = key
+			layer.queue_redraw()
+	sway = trailed
+
+
+## Everything a layer's picture depends on, rounded to what can be seen
+## (a tenth of a degree, a share of a percent): while it stays the same the
+## layer is not redrawn. Something that moves on its own (a beating health
+## cell, a storm's swirl) adds the time, so it is redrawn every frame then.
+func _layer_key(part: String, p: Actor, marks: Array[Dictionary]) -> Array:
+	if not _glass_on(p):
+		return [false]
+	var v := p.visor
+	var key: Array = [true, size, boot, roundi(alert * 32.0), flat_shown(), v.mode, v.glass_color]
+	if part != "vitals" and v.mode == "":
+		return key
+	match part:
+		"vitals":
+			for cell in vital_cells(p, v.glass_color):
+				key.append([cell.kind, cell.value, cell.label, cell.ink, cell.warn, snappedf(cell.share, 0.005)])
+				if cell.warn and cell.kind == "health":
+					key.append(_time)
+			if altitude >= 0.0:
+				key.append([roundi(altitude), snappedf(clampf(p.velocity.y / 12.0, -1.0, 1.0), 0.05)])
+		"pitch":
+			key.append(snappedf(rad_to_deg(p.cmd.pitch), 0.1))
+		"compass":
+			key.append(snappedf(bearing(p.cmd.yaw), 0.1))
+			for mark in marks:
+				var off := rad_to_deg(angle_to(mark.at, p.global_position, p.cmd.yaw))
+				key.append([mark.kind, mark.label, roundi((mark.at as Vector3).distance_to(p.global_position)),
+						snappedf(off, 0.1)])
+				if mark.kind in ["hot", "storm"]:
+					key.append(_time)
+		"scope":
+			key.append([snappedf(p.global_position.x, 0.25), snappedf(p.global_position.z, 0.25),
+					snappedf(bearing(p.cmd.yaw), 0.1), squad.size()])
+			for mark in marks:
+				key.append([mark.kind, snappedf(mark.at.x, 0.5), snappedf(mark.at.z, 0.5)])
+			for place in scope_places(p):
+				key.append([place.kind, place.label, place.held, place.contested,
+						(place.at as Vector2).snappedf(0.5), place.inside])
+	return key
+
+
+## Draws one layer's part of the glass onto that layer (`Layer`).
+func _draw_layer(layer: Layer) -> void:
+	var p := _player()
+	if not _glass_on(p):
+		return
+	var ink := p.visor.glass_color
+	var trailed := sway
+	sway = Vector2.ZERO
+	_c = layer
+	match layer.part:
+		"vitals":
+			_draw_vitals(p, ink)
+		"pitch":
+			if p.visor.mode != "":
+				_draw_pitch(p, ink)
+		"compass":
+			if p.visor.mode != "":
+				_draw_compass(p, ink)
+		"scope":
+			if p.visor.mode != "":
+				_draw_scope(p, ink)
+	_c = self
+	sway = trailed
+
+
 ## True while the quick emote wheel is drawn here, on the glass (or flat in
 ## third person, `flat_shown`): it is up and a helmet is working. Without
 ## one the wrist throws it as a hologram instead (`Hud.EmoteHolo`).
@@ -953,15 +1138,15 @@ func _draw_emote_wheel(ink: Color, centre: Vector2) -> void:
 	var picked := controller.emote_wheel_pick
 	var slice := TAU / float(count)
 	# A faint dark glass behind it, so the names read against a bright sky.
-	draw_circle(centre, radius * 1.4, Color(0.0, 0.02, 0.04, 0.28 * boot))
-	draw_arc(centre, radius * 0.32, 0.0, TAU, 48, _lit(ink, 0.35, false), 1.0, true)
-	draw_arc(centre, radius * 1.18, 0.0, TAU, 96, _lit(ink, 0.18, false), 1.0, true)
+	_c.draw_circle(centre, radius * 1.4, Color(0.0, 0.02, 0.04, 0.28 * boot))
+	_c.draw_arc(centre, radius * 0.32, 0.0, TAU, 48, _lit(ink, 0.35, false), 1.0, true)
+	_c.draw_arc(centre, radius * 1.18, 0.0, TAU, 96, _lit(ink, 0.18, false), 1.0, true)
 	# The picked slice of the ring: drawn round from the top, clockwise.
 	var mid := -PI * 0.5 + slice * float(picked)
-	draw_arc(centre, radius * 1.18, mid - slice * 0.42, mid + slice * 0.42, 16, _lit(ink, 0.95, false), 3.0, true)
+	_c.draw_arc(centre, radius * 1.18, mid - slice * 0.42, mid + slice * 0.42, 16, _lit(ink, 0.95, false), 3.0, true)
 	var pull := controller.emote_wheel_aim
 	if pull.length() >= controller.emote_wheel_dead:
-		draw_line(centre + pull.normalized() * radius * 0.32, centre + pull.normalized() * radius * 0.9,
+		_c.draw_line(centre + pull.normalized() * radius * 0.32, centre + pull.normalized() * radius * 0.9,
 				_lit(ink, 0.6, false), 1.5, true)
 	for i in count:
 		var id: String = Emotes.IDS[i]
@@ -1003,8 +1188,8 @@ func _text(at: Vector2, text: String, color: Color, align := HORIZONTAL_ALIGNMEN
 	var from := at if align == HORIZONTAL_ALIGNMENT_LEFT else at - Vector2(width * (0.5 if align
 			== HORIZONTAL_ALIGNMENT_CENTER else 1.0), 0.0)
 	var font := ThemeDB.fallback_font
-	draw_string_outline(font, from, shown, align, width, font_size, 3, Color(0.0, 0.02, 0.04, color.a * 0.45))
-	draw_string(font, from, shown, align, width, font_size, color)
+	_c.draw_string_outline(font, from, shown, align, width, font_size, 3, Color(0.0, 0.02, 0.04, color.a * 0.45))
+	_c.draw_string(font, from, shown, align, width, font_size, color)
 
 
 ## A band of short ticks along an arc, turned by `turn` radians.
@@ -1013,7 +1198,7 @@ func _ticks(centre: Vector2, radius: float, from: float, to: float, step: float,
 	var angle := from + fposmod(turn, step)
 	while angle <= to:
 		var dir := Vector2(cos(angle), sin(angle))
-		draw_line(centre + dir * radius, centre + dir * (radius + length), color, 1.0, true)
+		_c.draw_line(centre + dir * radius, centre + dir * (radius + length), color, 1.0, true)
 		angle += step
 
 
@@ -1043,7 +1228,7 @@ func _draw_reticle(ink: Color, centre: Vector2, mode := "") -> void:
 	var width := 2.0 if mode == "threat" else 1.0
 	for i in parts:
 		var from := turn + TAU * i / parts
-		draw_arc(centre, radius, from, from + TAU / parts - gap, 12, _lit(ink, 0.55 + 0.35 * lock), width, true)
+		_c.draw_arc(centre, radius, from, from + TAU / parts - gap, 12, _lit(ink, 0.55 + 0.35 * lock), width, true)
 
 
 ## A plain visor has seen better days.
@@ -1051,11 +1236,11 @@ func _draw_cracks(ink: Color) -> void:
 	var color := _lit(ink, 0.3)
 	var from := Vector2(size.x * 0.13, size.y * 0.1)
 	var unit := size.y * 0.05
-	draw_polyline(PackedVector2Array([from, from + Vector2(1.4, 0.9) * unit, from + Vector2(1.7, 2.2) * unit,
+	_c.draw_polyline(PackedVector2Array([from, from + Vector2(1.4, 0.9) * unit, from + Vector2(1.7, 2.2) * unit,
 			from + Vector2(3.0, 2.9) * unit]), color, 1.5, true)
-	draw_polyline(PackedVector2Array([from + Vector2(1.4, 0.9) * unit, from + Vector2(2.8, 0.7) * unit,
+	_c.draw_polyline(PackedVector2Array([from + Vector2(1.4, 0.9) * unit, from + Vector2(2.8, 0.7) * unit,
 			from + Vector2(3.6, 1.5) * unit]), color, 1.2, true)
-	draw_polyline(PackedVector2Array([from + Vector2(1.7, 2.2) * unit, from + Vector2(0.9, 3.3) * unit]),
+	_c.draw_polyline(PackedVector2Array([from + Vector2(1.7, 2.2) * unit, from + Vector2(0.9, 3.3) * unit]),
 			color, 1.2, true)
 
 
@@ -1076,12 +1261,12 @@ func _draw_frost() -> void:
 			var dir := (inward.normalized()).rotated(0.5 - k * 0.25)
 			var length := unit * (0.65 + 0.35 * sin(k * 2.3 + corner.x * 3.0 + corner.y * 5.0))
 			var tip := start + dir * length
-			draw_line(start, tip, color, 1.4, true)
+			_c.draw_line(start, tip, color, 1.4, true)
 			for b in 3:
 				var on := start + dir * length * (0.3 + b * 0.22)
 				var twig := length * (0.28 - b * 0.06)
-				draw_line(on, on + dir.rotated(0.7) * twig, color, 1.0, true)
-				draw_line(on, on + dir.rotated(-0.7) * twig, color, 1.0, true)
+				_c.draw_line(on, on + dir.rotated(0.7) * twig, color, 1.0, true)
+				_c.draw_line(on, on + dir.rotated(-0.7) * twig, color, 1.0, true)
 
 
 ## How much ash a storm of `kind` this `strength` (0 to 1) settles on the
@@ -1121,7 +1306,7 @@ func _draw_ash() -> void:
 	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
 		var at := Vector2(corner.x * size.x, corner.y * size.y)
 		for ring in 3:
-			draw_circle(at, size.y * (0.16 + ring * 0.1), Color(0.18, 0.14, 0.12, 0.07 * ash))
+			_c.draw_circle(at, size.y * (0.16 + ring * 0.1), Color(0.18, 0.14, 0.12, 0.07 * ash))
 	var shown := ash * ASH_SPECKS
 	for i in ASH_SPECKS:
 		if float(i) >= shown:
@@ -1135,10 +1320,10 @@ func _draw_ash() -> void:
 		if i % 23 == 0:
 			# A smear, dragged along by the wind across the glass.
 			var drag := Vector2(grain * 7.0, grain * (speck.z - 0.5) * 2.0)
-			draw_line(at - drag, at + drag, Color(dark, dark.a * 0.6), grain * 1.6, true)
-		draw_circle(at, grain, dark)
+			_c.draw_line(at - drag, at + drag, Color(dark, dark.a * 0.6), grain * 1.6, true)
+		_c.draw_circle(at, grain, dark)
 		# Lit grit catches the light on its upper edge.
-		draw_circle(at - Vector2(0, grain * 0.4), grain * 0.45, Color(0.85, 0.6, 0.45, 0.25 * landed))
+		_c.draw_circle(at - Vector2(0, grain * 0.4), grain * 0.45, Color(0.85, 0.6, 0.45, 0.25 * landed))
 
 
 ## How strong the streaks across the glass are for a wearer moving at
@@ -1193,7 +1378,7 @@ func _draw_streaks() -> void:
 		var b := half + Vector2(dir.x * half.x, dir.y * half.y) * (reach + length)
 		# Faint where it is born, strongest midway, gone at the rim.
 		var fade := sin(life * PI) * streaks
-		draw_line(a, b, Color(streak_ink, streak_ink.a * 0.8 * fade), 1.0 + rng.randf() * 1.2, true)
+		_c.draw_line(a, b, Color(streak_ink, streak_ink.a * 0.8 * fade), 1.0 + rng.randf() * 1.2, true)
 
 
 ## Where the curved heading strip is at `off` degrees from straight ahead:
@@ -1214,34 +1399,34 @@ func _draw_strip_mark(p: Actor, ink: Color, mark: Dictionary, off: float, waitin
 	var color := _lit(tint, 0.95 if not off_strip else 0.7, not urgent)
 	match mark.kind:
 		"squad":
-			draw_colored_polygon(PackedVector2Array([at + Vector2(-6, 4), at + Vector2(6, 4), at + Vector2(0, -6)]), color)
+			_c.draw_colored_polygon(PackedVector2Array([at + Vector2(-6, 4), at + Vector2(6, 4), at + Vector2(0, -6)]), color)
 		"depot":
-			draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), color, false, 1.5)
+			_c.draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), color, false, 1.5)
 		"hot":
 			var flicker := 0.7 + 0.3 * sin(_time * 4.0)
-			draw_arc(at, 6.0, 0.0, TAU, 16, Color(color, color.a * flicker), 2.0, true)
-			draw_circle(at, 2.0, color)
+			_c.draw_arc(at, 6.0, 0.0, TAU, 16, Color(color, color.a * flicker), 2.0, true)
+			_c.draw_circle(at, 2.0, color)
 		"storm":
 			# A slow swirl: two broken arcs turning.
 			var turn := _time * 1.5
-			draw_arc(at, 7.0, turn, turn + 2.2, 12, color, 1.5, true)
-			draw_arc(at, 7.0, turn + PI, turn + PI + 2.2, 12, color, 1.5, true)
-			draw_arc(at, 3.0, -turn, -turn + 2.6, 8, color, 1.5, true)
+			_c.draw_arc(at, 7.0, turn, turn + 2.2, 12, color, 1.5, true)
+			_c.draw_arc(at, 7.0, turn + PI, turn + PI + 2.2, 12, color, 1.5, true)
+			_c.draw_arc(at, 3.0, -turn, -turn + 2.6, 8, color, 1.5, true)
 		"contact":
-			draw_arc(at, 5.0, 0.0, TAU, 12, color, 1.5, true)
+			_c.draw_arc(at, 5.0, 0.0, TAU, 12, color, 1.5, true)
 		"pile", "bounty":
 			# A coin: a ring round a lit middle, a bounty's bigger.
 			var big := 7.0 if mark.kind == "bounty" else 5.0
-			draw_arc(at, big, 0.0, TAU, 14, color, 1.5, true)
-			draw_circle(at, big * 0.45, color)
+			_c.draw_arc(at, big, 0.0, TAU, 14, color, 1.5, true)
+			_c.draw_circle(at, big * 0.45, color)
 		_:
 			# Pings and tags are diamonds.
-			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6),
+			_c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6),
 					at + Vector2(-6, 0)]), color)
 	if off_strip:
 		# Waiting at the end of the strip: a chevron says which way to turn.
 		var side := signf(off)
-		draw_polyline(PackedVector2Array([at + Vector2(side * 9.0, -5.0), at + Vector2(side * 14.0, 0.0),
+		_c.draw_polyline(PackedVector2Array([at + Vector2(side * 9.0, -5.0), at + Vector2(side * 14.0, 0.0),
 				at + Vector2(side * 9.0, 5.0)]), color, 1.5, true)
 	var label: String = mark.label
 	label = "%d m" % away if label == "" else "%s %d m" % [label, away]
@@ -1272,12 +1457,12 @@ func _draw_ident(v: Visor, ink: Color) -> void:
 func _draw_glass(ink: Color) -> void:
 	var y := fposmod(_time / maxf(scanline_time, 0.1), 1.0) * size.y
 	var line := _lit(ink, 0.06)
-	draw_line(Vector2(0.0, y), Vector2(size.x * 0.2, y), line, 2.0)
-	draw_line(Vector2(size.x * 0.8, y), Vector2(size.x, y), line, 2.0)
+	_c.draw_line(Vector2(0.0, y), Vector2(size.x * 0.2, y), line, 2.0)
+	_c.draw_line(Vector2(size.x * 0.8, y), Vector2(size.x, y), line, 2.0)
 	var glint := _lit(Color(1.0, 1.0, 1.0), 0.05)
 	var radius := size.y * 0.9
-	draw_arc(Vector2(size.x * 0.5, size.y * 0.95) + sway * 0.5, radius, PI * 1.12, PI * 1.2, 24, glint, 2.0, true)
-	draw_arc(Vector2(size.x * 0.5, size.y * 0.95) + sway * 0.5, radius, PI * 1.8, PI * 1.88, 24, glint, 2.0, true)
+	_c.draw_arc(Vector2(size.x * 0.5, size.y * 0.95) + sway * 0.5, radius, PI * 1.12, PI * 1.2, 24, glint, 2.0, true)
+	_c.draw_arc(Vector2(size.x * 0.5, size.y * 0.95) + sway * 0.5, radius, PI * 1.8, PI * 1.88, 24, glint, 2.0, true)
 
 
 func _draw_range(ink: Color, centre: Vector2) -> void:
@@ -1313,8 +1498,8 @@ func _draw_lock(_p: Actor, ink: Color, note: String) -> void:
 	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
 		var at := box.position + box.size * corner
 		var inward := Vector2(1.0 - 2.0 * corner.x, 1.0 - 2.0 * corner.y)
-		draw_line(at, at + Vector2(arm * inward.x, 0.0), color, 1.5, true)
-		draw_line(at, at + Vector2(0.0, arm * inward.y), color, 1.5, true)
+		_c.draw_line(at, at + Vector2(arm * inward.x, 0.0), color, 1.5, true)
+		_c.draw_line(at, at + Vector2(0.0, arm * inward.y), color, 1.5, true)
 	if note != "" and lock > 0.8:
 		_text(Vector2(box.end.x + 8.0, box.position.y + 10.0), note, color)
 
@@ -1325,15 +1510,15 @@ func _draw_lock(_p: Actor, ink: Color, note: String) -> void:
 func _draw_binoculars(v: Visor, ink: Color, centre: Vector2) -> void:
 	var radius := size.y * 0.36 * lerpf(0.35, 1.0, ease(zoom_shown, 0.35))
 	var color := _lit(ink, 0.7 * zoom_shown, false)
-	draw_arc(centre, radius, 0.0, TAU, 96, _lit(ink, 0.35 * zoom_shown, false), 1.0, true)
+	_c.draw_arc(centre, radius, 0.0, TAU, 96, _lit(ink, 0.35 * zoom_shown, false), 1.0, true)
 	_ticks(centre, radius + 4.0, 0.0, TAU, TAU / 72.0, 5.0, _lit(ink, 0.45 * zoom_shown, false), _time * 0.12)
 	_ticks(centre, radius + 4.0, 0.0, TAU, TAU / 12.0, 11.0, color, _time * 0.12)
 	# Short hairlines at the ring only: the middle stays clear.
 	for dir: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		draw_line(centre + dir * radius * 0.72, centre + dir * radius, color, 1.0, true)
+		_c.draw_line(centre + dir * radius * 0.72, centre + dir * radius, color, 1.0, true)
 	for step in range(1, 5):
 		var down := radius * 0.14 * step
-		draw_line(centre + Vector2(-6.0 + step, down), centre + Vector2(6.0 - step, down), color, 1.0, true)
+		_c.draw_line(centre + Vector2(-6.0 + step, down), centre + Vector2(6.0 - step, down), color, 1.0, true)
 	_text(centre + Vector2(radius * 0.74, radius * 0.74), "%.1fx" % v.zoom_factor(), color)
 
 
@@ -1343,7 +1528,7 @@ func _draw_sweep(v: Visor, ink: Color, centre: Vector2) -> void:
 	var since := v.cooldown - v.cooldown_left
 	if v.cooldown_left > 0.0 and since < 0.6:
 		var done := since / 0.6
-		draw_arc(centre, size.y * 0.5 * ease(done, 0.5), 0.0, TAU, 96, _lit(ink, 0.8 * (1.0 - done), false),
+		_c.draw_arc(centre, size.y * 0.5 * ease(done, 0.5), 0.0, TAU, 96, _lit(ink, 0.8 * (1.0 - done), false),
 				2.0, true)
 	if not v.ghosts.is_empty():
 		_text(centre + Vector2(0.0, 58.0), "%d CONTACT%s" % [v.ghosts.size(), "" if v.ghosts.size() == 1 else "S"],
@@ -1359,8 +1544,8 @@ func _draw_slivers(p: Actor, centre: Vector2, marks: Array[Dictionary], life: fl
 		var alpha := clampf(mark.left / life, 0.0, 1.0)
 		var tint := Color(color.r, color.g, color.b, alpha)
 		var radius := size.y * radius_share * (1.0 + 0.06 * (1.0 - alpha))
-		draw_arc(centre, radius, angle - 0.16, angle + 0.16, 16, tint, 2.5, true)
-		draw_arc(centre, radius + 9.0, angle - 0.09, angle + 0.09, 12, Color(tint.r, tint.g, tint.b, alpha * 0.6),
+		_c.draw_arc(centre, radius, angle - 0.16, angle + 0.16, 16, tint, 2.5, true)
+		_c.draw_arc(centre, radius + 9.0, angle - 0.09, angle + 0.09, 12, Color(tint.r, tint.g, tint.b, alpha * 0.6),
 				1.5, true)
 
 
@@ -1375,14 +1560,14 @@ func _draw_target(ink: Color) -> void:
 	var at := Vector2(box.end.x + 22.0, box.position.y + 4.0)
 	var width := 110.0 * ease(lock, 0.4)
 	var health := read_target.health
-	draw_line(Vector2(box.end.x + 6.0, box.position.y + 10.0), at + Vector2(-4.0, 6.0), _lit(ink, 0.6, false), 1.0, true)
+	_c.draw_line(Vector2(box.end.x + 6.0, box.position.y + 10.0), at + Vector2(-4.0, 6.0), _lit(ink, 0.6, false), 1.0, true)
 	_text(at + Vector2(0.0, -4.0), read_target.display_name.to_upper(), _lit(ink, 0.95, false))
-	draw_rect(Rect2(at, Vector2(width, 3.0)), _lit(ink, 0.18, false))
-	draw_rect(Rect2(at, Vector2(width * clampf(health.health / maxf(health.max_health, 1.0), 0.0, 1.0), 3.0)),
+	_c.draw_rect(Rect2(at, Vector2(width, 3.0)), _lit(ink, 0.18, false))
+	_c.draw_rect(Rect2(at, Vector2(width * clampf(health.health / maxf(health.max_health, 1.0), 0.0, 1.0), 3.0)),
 			Color(1.0, 0.3, 0.22, 0.95 * boot))
 	if health.max_armor > 0.0:
-		draw_rect(Rect2(at + Vector2(0.0, 6.0), Vector2(width, 2.0)), _lit(ink, 0.18, false))
-		draw_rect(Rect2(at + Vector2(0.0, 6.0), Vector2(width * clampf(health.armor / health.max_armor, 0.0, 1.0),
+		_c.draw_rect(Rect2(at + Vector2(0.0, 6.0), Vector2(width, 2.0)), _lit(ink, 0.18, false))
+		_c.draw_rect(Rect2(at + Vector2(0.0, 6.0), Vector2(width * clampf(health.armor / health.max_armor, 0.0, 1.0),
 				2.0)), Color(0.45, 0.7, 1.0, 0.95 * boot))
 
 
@@ -1416,9 +1601,9 @@ func _draw_loot(p: Actor, ink: Color) -> void:
 			continue
 		var at := camera.unproject_position(spot)
 		var elbow := at + Vector2(26.0, -30.0)
-		draw_circle(at, 2.5, _lit(ink, 0.9, false))
-		draw_line(at, elbow, _lit(ink, 0.6, false), 1.0, true)
-		draw_line(elbow, elbow + Vector2(120.0, 0.0), _lit(ink, 0.6, false), 1.0, true)
+		_c.draw_circle(at, 2.5, _lit(ink, 0.9, false))
+		_c.draw_line(at, elbow, _lit(ink, 0.6, false), 1.0, true)
+		_c.draw_line(elbow, elbow + Vector2(120.0, 0.0), _lit(ink, 0.6, false), 1.0, true)
 		_text(elbow + Vector2(4.0, -5.0), text.to_upper(), _lit(ink, 0.95, false), HORIZONTAL_ALIGNMENT_LEFT, 300.0)
 
 
@@ -1501,13 +1686,13 @@ static func rarity_ink(rarity: int) -> Color:
 func _draw_verdict(verdict: String, at: Vector2, alpha: float) -> void:
 	match verdict:
 		"up":
-			draw_colored_polygon(PackedVector2Array([at + Vector2(-5.0, 3.0), at + Vector2(0.0, -4.0),
+			_c.draw_colored_polygon(PackedVector2Array([at + Vector2(-5.0, 3.0), at + Vector2(0.0, -4.0),
 					at + Vector2(5.0, 3.0)]), Color(SQUAD_INK, alpha))
 		"down":
-			draw_colored_polygon(PackedVector2Array([at + Vector2(-4.0, -3.0), at + Vector2(4.0, -3.0),
+			_c.draw_colored_polygon(PackedVector2Array([at + Vector2(-4.0, -3.0), at + Vector2(4.0, -3.0),
 					at + Vector2(0.0, 3.0)]), Color(1.0, 0.45, 0.35, alpha * 0.8))
 		"same":
-			draw_line(at + Vector2(-4.0, 0.0), at + Vector2(4.0, 0.0), Color(1.0, 1.0, 1.0, alpha * 0.6), 2.0)
+			_c.draw_line(at + Vector2(-4.0, 0.0), at + Vector2(4.0, 0.0), Color(1.0, 1.0, 1.0, alpha * 0.6), 2.0)
 
 
 ## The tag on the container you are looking at: a dot on it and a thin
@@ -1544,9 +1729,9 @@ func _draw_crate(p: Actor, ink: Color) -> void:
 	var top := clampf(anchor.y - 40.0, size.y * 0.16, size.y * 0.8 - tall)
 	var near := Vector2(x if right_side else x + wide, top + 8.0)
 	var line := _lit(ink, 0.6 * shown, false)
-	draw_circle(anchor, 2.5, _lit(ink, 0.9 * shown, false))
-	draw_line(anchor, near, line, 1.0, true)
-	draw_line(Vector2(x, top + 8.0), Vector2(x + wide * shown, top + 8.0), line, 1.0, true)
+	_c.draw_circle(anchor, 2.5, _lit(ink, 0.9 * shown, false))
+	_c.draw_line(anchor, near, line, 1.0, true)
+	_c.draw_line(Vector2(x, top + 8.0), Vector2(x + wide * shown, top + 8.0), line, 1.0, true)
 	var title := looked.label.to_upper()
 	var count := looked.items.size()
 	var note := "EMPTY" if count == 0 and looked.scrip <= 0 else "%d ITEM%s  ·  WORTH %d" % [count,
@@ -1565,7 +1750,7 @@ func _draw_crate(p: Actor, ink: Color) -> void:
 		if rise <= 0.0:
 			continue
 		var tint := rarity_ink(int(row.rarity))
-		draw_colored_polygon(hex_points(Vector2(cx + 7.0, y - 4.0), 5.0), Color(tint, 0.9 * rise * boot))
+		_c.draw_colored_polygon(hex_points(Vector2(cx + 7.0, y - 4.0), 5.0), Color(tint, 0.9 * rise * boot))
 		_text(Vector2(cx + 18.0, y), row_text(str(row.name), int(row.count)), Color(Color.WHITE.lerp(tint, 0.35),
 				0.95 * rise * boot), HORIZONTAL_ALIGNMENT_LEFT, col_w - 92.0, 13)
 		_text(Vector2(cx + col_w - 22.0, y), ItemDB.RARITY_NAMES[int(row.rarity)].to_upper(),
@@ -1573,7 +1758,7 @@ func _draw_crate(p: Actor, ink: Color) -> void:
 		_draw_verdict(str(row.verdict), Vector2(cx + col_w - 10.0, y - 4.0), rise * boot)
 	if looked.scrip > 0:
 		var y := y0 + listed * row_h
-		draw_circle(Vector2(x + 7.0, y - 4.0), 3.0, Color(HOT_INK, 0.9 * shown * boot))
+		_c.draw_circle(Vector2(x + 7.0, y - 4.0), 3.0, Color(HOT_INK, 0.9 * shown * boot))
 		_text(Vector2(x + 18.0, y), "%d SCRIP" % looked.scrip, Color(HOT_INK, 0.95 * shown * boot),
 				HORIZONTAL_ALIGNMENT_LEFT, col_w - 30.0, 13)
 
@@ -1606,8 +1791,8 @@ func _draw_pickups(p: Actor, ink: Color) -> void:
 		if verdict == "up":
 			_draw_verdict("up", Vector2(x - 5.0, y - 5.0), alpha)
 		var text_w := minf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, 320.0)
-		draw_line(Vector2(x - mark_room - text_w, y + 5.0), Vector2(x, y + 5.0), Color(tint, 0.35 * alpha), 1.0)
-		draw_colored_polygon(hex_points(Vector2(x - mark_room - text_w - 10.0, y - 5.0), 4.0), Color(tint, 0.9 * alpha))
+		_c.draw_line(Vector2(x - mark_room - text_w, y + 5.0), Vector2(x, y + 5.0), Color(tint, 0.35 * alpha), 1.0)
+		_c.draw_colored_polygon(hex_points(Vector2(x - mark_room - text_w - 10.0, y - 5.0), 4.0), Color(tint, 0.9 * alpha))
 
 
 # --- The layout around the edges --------------------------------------------------
@@ -1642,14 +1827,14 @@ func _hex_cell(at: Vector2, radius: float, share: float, color: Color, fill_alph
 	var hex := hex_points(at, radius)
 	var closed := hex.duplicate()
 	closed.append(hex[0])
-	draw_colored_polygon(hex, Color(color.r, color.g, color.b, color.a * 0.08))
+	_c.draw_colored_polygon(hex, Color(color.r, color.g, color.b, color.a * 0.08))
 	if share > 0.0:
 		var top := at.y + radius - 2.0 * radius * clampf(share, 0.0, 1.0)
 		var cut := PackedVector2Array([Vector2(at.x - radius * 2.0, top), Vector2(at.x + radius * 2.0, top),
 				Vector2(at.x + radius * 2.0, at.y + radius * 2.0), Vector2(at.x - radius * 2.0, at.y + radius * 2.0)])
 		for part in Geometry2D.intersect_polygons(hex_points(at, radius - 3.0), cut):
-			draw_colored_polygon(part, Color(color.r, color.g, color.b, color.a * fill_alpha))
-	draw_polyline(closed, color, 1.5, true)
+			_c.draw_colored_polygon(part, Color(color.r, color.g, color.b, color.a * fill_alpha))
+	_c.draw_polyline(closed, color, 1.5, true)
 
 
 ## A line glyph for a vitals cell, drawn in `color` around `at`.
@@ -1661,31 +1846,31 @@ func _glyph(kind: String, at: Vector2, unit: float, color: Color) -> void:
 		return out
 	match kind:
 		"health":
-			draw_polyline(pts.call([Vector2(-1, 0), Vector2(-0.35, 0), Vector2(-0.1, -0.7), Vector2(0.25, 0.7),
+			_c.draw_polyline(pts.call([Vector2(-1, 0), Vector2(-0.35, 0), Vector2(-0.1, -0.7), Vector2(0.25, 0.7),
 					Vector2(0.45, 0), Vector2(1, 0)]), color, 2.0, true)
 		"armor":
 			var shield: PackedVector2Array = pts.call([Vector2(0, -0.95), Vector2(0.8, -0.6), Vector2(0.65, 0.35),
 					Vector2(0, 0.95), Vector2(-0.65, 0.35), Vector2(-0.8, -0.6), Vector2(0, -0.95)])
-			draw_polyline(shield, color, 2.0, true)
+			_c.draw_polyline(shield, color, 2.0, true)
 		"stamina":
-			draw_polyline(pts.call([Vector2(0.35, -1), Vector2(-0.4, 0.1), Vector2(0.4, 0.1), Vector2(-0.35, 1)]),
+			_c.draw_polyline(pts.call([Vector2(0.35, -1), Vector2(-0.4, 0.1), Vector2(0.4, 0.1), Vector2(-0.35, 1)]),
 					color, 2.0, true)
 		"heat":
-			draw_polyline(pts.call([Vector2(-0.6, 0.8), Vector2(-0.7, 0.1), Vector2(-0.25, -0.35), Vector2(-0.1, 0.1),
+			_c.draw_polyline(pts.call([Vector2(-0.6, 0.8), Vector2(-0.7, 0.1), Vector2(-0.25, -0.35), Vector2(-0.1, 0.1),
 					Vector2(0.15, -0.95), Vector2(0.65, -0.1), Vector2(0.6, 0.8), Vector2(-0.6, 0.8)]), color, 2.0, true)
 		"body_heat":
 			# A snowflake: three crossed strokes with a tick at each end.
 			for k in 3:
 				var dir := Vector2.from_angle(PI / 2.0 + k * PI / 3.0)
-				draw_line(at - dir * unit * 0.9, at + dir * unit * 0.9, color, 2.0, true)
+				_c.draw_line(at - dir * unit * 0.9, at + dir * unit * 0.9, color, 2.0, true)
 				for end: float in [-1.0, 1.0]:
 					var tip := at + dir * unit * 0.6 * end
-					draw_line(tip, tip + dir.rotated(PI * 0.75 * end) * unit * 0.3 * end, color, 1.5, true)
-					draw_line(tip, tip + dir.rotated(-PI * 0.75 * end) * unit * 0.3 * end, color, 1.5, true)
+					_c.draw_line(tip, tip + dir.rotated(PI * 0.75 * end) * unit * 0.3 * end, color, 1.5, true)
+					_c.draw_line(tip, tip + dir.rotated(-PI * 0.75 * end) * unit * 0.3 * end, color, 1.5, true)
 		"ability":
-			draw_arc(at, unit * 0.8, 0.0, TAU, 20, color, 2.0, true)
-			draw_polyline(pts.call([Vector2(-0.4, 0), Vector2(0.45, 0)]), color, 2.0, true)
-			draw_polyline(pts.call([Vector2(0.15, -0.3), Vector2(0.45, 0), Vector2(0.15, 0.3)]), color, 2.0, true)
+			_c.draw_arc(at, unit * 0.8, 0.0, TAU, 20, color, 2.0, true)
+			_c.draw_polyline(pts.call([Vector2(-0.4, 0), Vector2(0.45, 0)]), color, 2.0, true)
+			_c.draw_polyline(pts.call([Vector2(0.15, -0.3), Vector2(0.45, 0), Vector2(0.15, 0.3)]), color, 2.0, true)
 
 
 ## What the vitals cells show, left to right: {"kind", "share" (0 to 1),
@@ -1771,7 +1956,7 @@ func _draw_vitals(p: Actor, ink: Color) -> void:
 		var top := cell_point(0.0) + Vector2(-radius, -radius * 2.6)
 		_text(top, "ALT %d m" % roundi(altitude), _lit(ink, 0.9, false), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 13)
 		var climb := clampf(p.velocity.y / 12.0, -1.0, 1.0)
-		draw_line(top + Vector2(-8.0, -4.0), top + Vector2(-8.0, -4.0 - 14.0 * climb), _lit(ink, 0.9, false), 2.0, true)
+		_c.draw_line(top + Vector2(-8.0, -4.0), top + Vector2(-8.0, -4.0 - 14.0 * climb), _lit(ink, 0.9, false), 2.0, true)
 
 
 ## The landing warning (DESIGN.md "Flight HUD"): chevrons pointing down
@@ -1789,7 +1974,7 @@ func _draw_landing(p: Actor) -> void:
 	for i in 3:
 		var tip := at + Vector2(0.0, (i - 1) * wide * 0.6)
 		var shade := Color(color, color.a * (0.45 + 0.275 * i))
-		draw_polyline(PackedVector2Array([tip + Vector2(-wide, -wide * 0.45), tip,
+		_c.draw_polyline(PackedVector2Array([tip + Vector2(-wide, -wide * 0.45), tip,
 				tip + Vector2(wide, -wide * 0.45)]), shade, 3.0, true)
 	var words := Hud.landing_reason(p.flight) + "   LAND"
 	if altitude >= 0.0:
@@ -1838,14 +2023,14 @@ func _draw_pitch(p: Actor, ink: Color) -> void:
 				var length := 16.0 if major else 7.0
 				var from := Vector2(edge, y)
 				var to := from + Vector2(-side * length, 0.0)
-				draw_line(from, to, _lit(ink, (0.5 if major else 0.3) * fade), 1.5 if major else 1.0, true)
+				_c.draw_line(from, to, _lit(ink, (0.5 if major else 0.3) * fade), 1.5 if major else 1.0, true)
 				if major and mark != 0:
 					_text(to + Vector2(-side * 6.0, 4.0), "%+d" % mark,
 							_lit(ink, 0.45 * fade), HORIZONTAL_ALIGNMENT_RIGHT if side > 0.0 else HORIZONTAL_ALIGNMENT_LEFT,
 							60.0, 11)
 			mark += 5
 		var caret := Vector2(edge - side * 22.0, mid)
-		draw_colored_polygon(PackedVector2Array([caret, caret + Vector2(-side * 9.0, -5.0),
+		_c.draw_colored_polygon(PackedVector2Array([caret, caret + Vector2(-side * 9.0, -5.0),
 				caret + Vector2(-side * 9.0, 5.0)]), _lit(SQUAD_INK, 0.85))
 		_text(caret + Vector2(-side * 14.0, 5.0), "%+d" % roundi(degrees),
 				_lit(SQUAD_INK, 0.85), HORIZONTAL_ALIGNMENT_RIGHT if side > 0.0 else HORIZONTAL_ALIGNMENT_LEFT, 60.0, 13)
@@ -1869,21 +2054,21 @@ func _draw_compass(p: Actor, ink: Color) -> void:
 		var color := _lit(ink, 0.85 * (1.0 - absf(off) / (strip_reach + 5.0)))
 		var at := _strip_point(off)
 		var major := posmod(mark, 15) == 0
-		draw_line(at, at + Vector2(0.0, 9.0 if major else 4.0), color, 1.5 if major else 1.0, true)
+		_c.draw_line(at, at + Vector2(0.0, 9.0 if major else 4.0), color, 1.5 if major else 1.0, true)
 		if major:
 			var name := compass_name(posmod(mark, 360)) if posmod(mark, 45) == 0 else "%03d" % posmod(mark, 360)
 			_text(at + Vector2(0.0, -5.0), name, color, HORIZONTAL_ALIGNMENT_CENTER, 60.0,
 					14 if posmod(mark, 45) == 0 else 11)
 	# The heading in a notch under the middle, a thin bracket open at the top.
 	var mid := _strip_point(0.0) + Vector2(0.0, 13.0)
-	draw_colored_polygon(PackedVector2Array([mid, mid + Vector2(-5.0, 6.0), mid + Vector2(5.0, 6.0)]), _lit(ink, 0.9))
+	_c.draw_colored_polygon(PackedVector2Array([mid, mid + Vector2(-5.0, 6.0), mid + Vector2(5.0, 6.0)]), _lit(ink, 0.9))
 	var notch := PackedVector2Array([mid + Vector2(-26.0, 8.0), mid + Vector2(-26.0, 26.0), mid + Vector2(26.0, 26.0),
 			mid + Vector2(26.0, 8.0)])
-	draw_polyline(notch, _lit(ink, 0.55), 1.0, true)
+	_c.draw_polyline(notch, _lit(ink, 0.55), 1.0, true)
 	_text(mid + Vector2(0.0, 22.0), "%03d" % roundi(heading), _lit(ink, 0.95), HORIZONTAL_ALIGNMENT_CENTER, 52.0, 15)
 	# Marks off the strip queue at its ends, inward, so they never sit on each other.
 	var queued := {-1.0: 0, 1.0: 0}
-	for mark in compass_marks(p):
+	for mark in _marks:
 		var off := rad_to_deg(angle_to(mark.at, p.global_position, p.cmd.yaw))
 		var waiting := 0
 		if absf(off) > strip_reach:
@@ -1903,12 +2088,12 @@ func scope_rect() -> Rect2:
 ## Where each of the heading strip's marks lands on the contact scope: the
 ## wearer at the middle facing up, `scope_range` metres to the rim; further
 ## off it sits on the rim. {"mark", "at" (Vector2), "inside" (bool)}.
-func scope_points(p: Actor) -> Array[Dictionary]:
+func scope_points(p: Actor, marks: Variant = null) -> Array[Dictionary]:
 	var rect := scope_rect()
 	var centre := rect.get_center()
 	var radius := rect.size.x * 0.5
 	var out: Array[Dictionary] = []
-	for mark in compass_marks(p):
+	for mark: Dictionary in (marks if marks is Array else compass_marks(p)):
 		var flat := Vector2(mark.at.x - p.global_position.x, mark.at.z - p.global_position.z)
 		var away := flat.length()
 		var angle := angle_to(mark.at, p.global_position, p.cmd.yaw)
@@ -1932,8 +2117,8 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 	var centre := rect.get_center()
 	var radius := rect.size.x * 0.5 * lerpf(0.4, 1.0, _swept())
 	_draw_scope_ground(p, centre, radius)
-	draw_arc(centre, radius, 0.0, TAU, 64, _lit(ink, 0.6), 2.0, true)
-	draw_arc(centre, radius * 0.5, 0.0, TAU, 48, _lit(ink, 0.14), 1.0, true)
+	_c.draw_arc(centre, radius, 0.0, TAU, 64, _lit(ink, 0.6), 2.0, true)
+	_c.draw_arc(centre, radius * 0.5, 0.0, TAU, 48, _lit(ink, 0.14), 1.0, true)
 	# Rim ticks turn with the heading; north gets its letter.
 	var turn := -deg_to_rad(bearing(p.cmd.yaw))
 	_ticks(centre, radius - 5.0, -PI, PI, TAU / 24.0, 5.0, _lit(ink, 0.35), turn - PI * 0.5)
@@ -1941,50 +2126,50 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 	_text(north + Vector2(-20.0, 5.0), "N", _lit(ink, 0.95), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 14)
 	# The view's cone.
 	for edge: float in [-0.6, 0.6]:
-		draw_line(centre, centre + Vector2(sin(edge), -cos(edge)) * radius, _lit(ink, 0.16), 1.0, true)
+		_c.draw_line(centre, centre + Vector2(sin(edge), -cos(edge)) * radius, _lit(ink, 0.16), 1.0, true)
 	for place in scope_places(p):
 		var at: Vector2 = place.at
 		var color := _lit(HOT_INK if place.contested else ink, 0.95 if place.inside else 0.55, false)
 		if not place.inside:
 			var dir := (at - centre).normalized()
-			draw_line(centre + dir * (radius - 2.0), centre + dir * (radius + 5.0), color, 2.0, true)
+			_c.draw_line(centre + dir * (radius - 2.0), centre + dir * (radius + 5.0), color, 2.0, true)
 			continue
 		if place.kind == "site":
 			var diamond := PackedVector2Array([at + Vector2(0, -7), at + Vector2(7, 0), at + Vector2(0, 7),
 					at + Vector2(-7, 0), at + Vector2(0, -7)])
 			if place.held:
-				draw_colored_polygon(diamond.slice(0, 4), Color(color, color.a * 0.55))
-			draw_polyline(diamond, color, 1.5, true)
+				_c.draw_colored_polygon(diamond.slice(0, 4), Color(color, color.a * 0.55))
+			_c.draw_polyline(diamond, color, 1.5, true)
 			_text(at + Vector2(-50.0, -10.0), str(place.label), Color(color, color.a * 0.9),
 					HORIZONTAL_ALIGNMENT_CENTER, 100.0, 11)
 		else:
-			draw_arc(at + Vector2(0, 3), 6.0, PI, TAU, 10, color, 2.0, true)
-			draw_line(at + Vector2(-6, 3), at + Vector2(-6, 7), color, 2.0)
-			draw_line(at + Vector2(6, 3), at + Vector2(6, 7), color, 2.0)
-	draw_colored_polygon(PackedVector2Array([centre + Vector2(0, -8), centre + Vector2(6, 6),
+			_c.draw_arc(at + Vector2(0, 3), 6.0, PI, TAU, 10, color, 2.0, true)
+			_c.draw_line(at + Vector2(-6, 3), at + Vector2(-6, 7), color, 2.0)
+			_c.draw_line(at + Vector2(6, 3), at + Vector2(6, 7), color, 2.0)
+	_c.draw_colored_polygon(PackedVector2Array([centre + Vector2(0, -8), centre + Vector2(6, 6),
 			centre + Vector2(0, 3), centre + Vector2(-6, 6)]), _lit(ink, 1.0, false))
-	for point in scope_points(p):
+	for point in scope_points(p, _marks):
 		var mark: Dictionary = point.mark
 		var tint: Color = {"squad": SQUAD_INK, "ping": PING_INK, "hot": HOT_INK, "tag": TAG_INK, "waypoint": WAYPOINT_INK, "storm": STORM_INK, "pile": PILE_INK, "bounty": BOUNTY_INK}.get(mark.kind, ink)
 		var color := _lit(tint, 0.95 if point.inside else 0.55, mark.kind not in ["tag", "contact", "ping"])
 		var at: Vector2 = point.at
 		if not point.inside:
 			var dir := (at - centre).normalized()
-			draw_line(centre + dir * (radius - 2.0), centre + dir * (radius + 5.0), color, 2.0, true)
+			_c.draw_line(centre + dir * (radius - 2.0), centre + dir * (radius + 5.0), color, 2.0, true)
 			continue
 		match mark.kind:
 			"squad":
-				draw_polyline(PackedVector2Array([at + Vector2(-5, 4), at + Vector2(5, 4), at + Vector2(0, -5),
+				_c.draw_polyline(PackedVector2Array([at + Vector2(-5, 4), at + Vector2(5, 4), at + Vector2(0, -5),
 						at + Vector2(-5, 4)]), color, 1.5, true)
 			"depot":
-				draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), color, false, 1.5)
+				_c.draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), color, false, 1.5)
 			"contact":
-				draw_arc(at, 4.0, 0.0, TAU, 10, color, 1.5, true)
+				_c.draw_arc(at, 4.0, 0.0, TAU, 10, color, 1.5, true)
 			"pile", "bounty":
-				draw_arc(at, 4.0, 0.0, TAU, 10, color, 1.5, true)
-				draw_circle(at, 1.8, color)
+				_c.draw_arc(at, 4.0, 0.0, TAU, 10, color, 1.5, true)
+				_c.draw_circle(at, 1.8, color)
 			_:
-				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -5), at + Vector2(5, 0), at + Vector2(0, 5),
+				_c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -5), at + Vector2(5, 0), at + Vector2(0, 5),
 						at + Vector2(-5, 0)]), color)
 	# The rim's readouts: the squad on the lower left of it, the range on the right.
 	var lower := centre + Vector2(0.0, radius + 18.0)
@@ -2048,7 +2233,7 @@ func _draw_scope_ground(p: Actor, centre: Vector2, radius: float) -> void:
 		var flat := turn * Vector3(screen.x, 0.0, screen.y) * scope_range * radius / maxf(radius - 6.0, 1.0)
 		uvs.append(MapPicture.uv(picture, Vector2(p.global_position.x + flat.x, p.global_position.z + flat.z)))
 		colors.append(tint)
-	draw_polygon(points, colors, uvs, picture.texture)
+	_c.draw_polygon(points, colors, uvs, picture.texture)
 
 
 ## Beside the scope: the helmet's name and role, and its system. How full the
@@ -2064,13 +2249,13 @@ func _draw_system(ink: Color, share: float, text: String, lit: bool) -> void:
 	_text(at + Vector2(0.0, 15.0), role_name(p.visor.mode) if p != null else "", _lit(ink, 0.5),
 			HORIZONTAL_ALIGNMENT_LEFT, 190.0, 11)
 	var bar := at + Vector2(0.0, 26.0)
-	draw_line(bar, bar + Vector2(width, 0.0), _lit(ink, 0.2), 3.0)
+	_c.draw_line(bar, bar + Vector2(width, 0.0), _lit(ink, 0.2), 3.0)
 	if share > 0.0:
-		draw_line(bar, bar + Vector2(width * clampf(share, 0.0, 1.0), 0.0), _lit(ink, 0.9 * glow, not lit), 3.0)
+		_c.draw_line(bar, bar + Vector2(width * clampf(share, 0.0, 1.0), 0.0), _lit(ink, 0.9 * glow, not lit), 3.0)
 	# Hash marks every tenth, so the bar reads as a gauge, not a loading bar.
 	for i in range(1, 10):
 		var x := bar.x + width * i / 10.0
-		draw_line(Vector2(x, bar.y + 3.0), Vector2(x, bar.y + 6.0), _lit(ink, 0.25), 1.0)
+		_c.draw_line(Vector2(x, bar.y + 3.0), Vector2(x, bar.y + 6.0), _lit(ink, 0.25), 1.0)
 	_text(bar + Vector2(0.0, 22.0), text, _lit(ink, 0.9, not lit), HORIZONTAL_ALIGNMENT_LEFT, 190.0, 13)
 
 
@@ -2138,10 +2323,10 @@ func _draw_objectives(p: Actor, ink: Color) -> void:
 	var tall := 34.0 + row * lines.size()
 	# The bracket: a rule along the top that runs out from the right, a tick
 	# down at its far end, and a line down the right edge.
-	draw_line(Vector2(right, top), Vector2(right - width * drawn, top), _lit(ink, 0.6), 1.5, true)
-	draw_line(Vector2(right - width * drawn, top), Vector2(right - width * drawn, top + 7.0), _lit(ink, 0.6), 1.5, true)
-	draw_line(Vector2(right, top), Vector2(right, top + tall * drawn), _lit(ink, 0.35), 1.0, true)
-	draw_line(Vector2(right - 6.0, top + tall * drawn), Vector2(right, top + tall * drawn), _lit(ink, 0.35), 1.0, true)
+	_c.draw_line(Vector2(right, top), Vector2(right - width * drawn, top), _lit(ink, 0.6), 1.5, true)
+	_c.draw_line(Vector2(right - width * drawn, top), Vector2(right - width * drawn, top + 7.0), _lit(ink, 0.6), 1.5, true)
+	_c.draw_line(Vector2(right, top), Vector2(right, top + tall * drawn), _lit(ink, 0.35), 1.0, true)
+	_c.draw_line(Vector2(right - 6.0, top + tall * drawn), Vector2(right, top + tall * drawn), _lit(ink, 0.35), 1.0, true)
 	var contracts := held.size()
 	_text(Vector2(right - width, top - 7.0), "OBJECTIVES" if contracts == 0 else "CONTRACTS", _lit(ink, 0.55),
 			HORIZONTAL_ALIGNMENT_LEFT, 200.0, 12)
@@ -2156,18 +2341,18 @@ func _draw_objectives(p: Actor, ink: Color) -> void:
 		var tint := SQUAD_INK if done else (PING_INK if tour else HOT_INK)
 		var bullet := hex_points(Vector2(x + 6.0, y - 5.0), 6.0)
 		if done:
-			draw_colored_polygon(bullet, _lit(tint, 0.9, false))
+			_c.draw_colored_polygon(bullet, _lit(tint, 0.9, false))
 		else:
 			var closed := bullet.duplicate()
 			closed.append(bullet[0])
-			draw_polyline(closed, _lit(tint, 0.95, false), 1.5, true)
+			_c.draw_polyline(closed, _lit(tint, 0.95, false), 1.5, true)
 			if tour:
-				draw_circle(Vector2(x + 6.0, y - 5.0), 2.0, _lit(tint, 0.95, false))
+				_c.draw_circle(Vector2(x + 6.0, y - 5.0), 2.0, _lit(tint, 0.95, false))
 		var title: String = line.title
 		var main: bool = line.get("main", false)
 		if main:
 			# The main mission: a lit tick beside its bullet, its title brighter.
-			draw_line(Vector2(x - 6.0, y - 15.0), Vector2(x - 6.0, y + 9.0), _lit(tint, 0.95, false), 2.5)
+			_c.draw_line(Vector2(x - 6.0, y - 15.0), Vector2(x - 6.0, y + 9.0), _lit(tint, 0.95, false), 2.5)
 		_text(Vector2(x + 20.0, y), title, _lit(SQUAD_INK if done else Color.WHITE.lerp(ink, 0.15 if main else 0.4),
 				1.0 if main else 0.92), HORIZONTAL_ALIGNMENT_LEFT, width - 80.0, 17 if main else 16)
 		if not tour:
@@ -2175,9 +2360,9 @@ func _draw_objectives(p: Actor, ink: Color) -> void:
 					_lit(SQUAD_INK if float(line.share) > 0.0 else ink, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 60.0, 15)
 			var bar := Vector2(x + 20.0, y + 8.0)
 			var long := (width - 34.0) * drawn
-			draw_line(bar, bar + Vector2(long, 0.0), _lit(ink, 0.18), 2.0)
+			_c.draw_line(bar, bar + Vector2(long, 0.0), _lit(ink, 0.18), 2.0)
 			if float(line.share) > 0.0:
-				draw_line(bar, bar + Vector2(long * float(line.share), 0.0), _lit(SQUAD_INK if done else ink, 0.85), 2.0)
+				_c.draw_line(bar, bar + Vector2(long * float(line.share), 0.0), _lit(SQUAD_INK if done else ink, 0.85), 2.0)
 		y += row
 
 
@@ -2199,7 +2384,7 @@ func _draw_comms(ink: Color) -> void:
 				HORIZONTAL_ALIGNMENT_RIGHT, width, 12)
 		_text(Vector2(right, y + 20.0), str(line.text), _lit(Color.WHITE.lerp(ink, 0.25), 0.95 * alpha, false),
 				HORIZONTAL_ALIGNMENT_RIGHT, width, 15)
-		draw_line(Vector2(right + 6.0, y - 10.0), Vector2(right + 6.0, y + 24.0), _lit(ink, 0.5 * alpha, false), 1.5)
+		_c.draw_line(Vector2(right + 6.0, y - 10.0), Vector2(right + 6.0, y + 24.0), _lit(ink, 0.5 * alpha, false), 1.5)
 		y += 50.0
 
 
@@ -2234,17 +2419,17 @@ func _draw_weapon(p: Actor, ink: Color) -> void:
 	var tint := Color(1.0, 0.3, 0.2) if low else ink
 	_text(Vector2(right, base - radius * 2.4), held.display_name.to_upper(), _lit(ink, 0.9 * level, false),
 			HORIZONTAL_ALIGNMENT_RIGHT, 300.0, 16)
-	draw_line(Vector2(right - 150.0 * _swept(), base - radius * 1.9), Vector2(right, base - radius * 1.9),
+	_c.draw_line(Vector2(right - 150.0 * _swept(), base - radius * 1.9), Vector2(right, base - radius * 1.9),
 			_lit(ink, 0.4 * level, false), 1.0, true)
-	draw_line(Vector2(right, base - radius * 1.9), Vector2(right, base - radius * 1.5),
+	_c.draw_line(Vector2(right, base - radius * 1.9), Vector2(right, base - radius * 1.5),
 			_lit(ink, 0.4 * level, false), 1.0, true)
 	if gun == null:
 		return
 	if gun.is_reloading():
 		var done := 1.0 - gun.reload_left() / maxf(gun.reload_time, 0.01)
 		_text(Vector2(right, base - 4.0), "RELOADING", _lit(ink, 0.95 * level, false), HORIZONTAL_ALIGNMENT_RIGHT, 220.0, 22)
-		draw_line(Vector2(right - 150.0, base + 8.0), Vector2(right, base + 8.0), _lit(ink, 0.2 * level, false), 3.0)
-		draw_line(Vector2(right - 150.0, base + 8.0), Vector2(right - 150.0 + 150.0 * done, base + 8.0),
+		_c.draw_line(Vector2(right - 150.0, base + 8.0), Vector2(right, base + 8.0), _lit(ink, 0.2 * level, false), 3.0)
+		_c.draw_line(Vector2(right - 150.0, base + 8.0), Vector2(right - 150.0 + 150.0 * done, base + 8.0),
 				_lit(ink, 0.9 * level, false), 3.0)
 		return
 	# The mag count large, the pack's rounds small beside it.
@@ -2267,9 +2452,9 @@ func _draw_weapon(p: Actor, ink: Color) -> void:
 		for i in gun.mag_size:
 			var x := row.x - i * step
 			var full := i < gun.ammo_in_mag
-			draw_line(Vector2(x, row.y), Vector2(x, row.y + 9.0), _lit(tint if full else ink, (0.95 if full else 0.2) * level,
+			_c.draw_line(Vector2(x, row.y), Vector2(x, row.y + 9.0), _lit(tint if full else ink, (0.95 if full else 0.2) * level,
 					false), 2.5)
 	else:
 		var share := clampf(float(gun.ammo_in_mag) / maxf(gun.mag_size, 1.0), 0.0, 1.0)
-		draw_line(row, row + Vector2(-150.0, 0.0), _lit(ink, 0.2 * level, false), 3.0)
-		draw_line(row, row + Vector2(-150.0 * share, 0.0), _lit(tint, 0.9 * level, false), 3.0)
+		_c.draw_line(row, row + Vector2(-150.0, 0.0), _lit(ink, 0.2 * level, false), 3.0)
+		_c.draw_line(row, row + Vector2(-150.0 * share, 0.0), _lit(tint, 0.9 * level, false), 3.0)

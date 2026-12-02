@@ -19,14 +19,17 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var overlay: CanvasLayer = preload("res://core/arena/arena_hud.gd").new()
 	overlay.setup(arena)
 	arena.add_child(overlay)
-	# Look down into the pit from where you stand.
+	# You arrive outside (`--forecourt-only`); take a seat in the stands and
+	# look down into the pit from there.
+	arena.player.global_position = (arena._map_nodes("arena_seat")[0] as Node3D).global_position
 	var to_center := -arena.player.global_position
 	controller.yaw = atan2(-to_center.x, -to_center.z)
 	controller.pitch = 0.1
 	await v._settle(60)
 	await v._shot(out_dir.path_join("arena_calling.png"))
 	# A bookmaker's booth in the stands, from its spot and then in use.
-	var booth: Node3D = v.get_tree().get_nodes_in_group("arena_booth")[0]
+	var booth: Node3D = v.get_tree().get_nodes_in_group("arena_booth").filter(func(b: Node) -> bool:
+		return str(b.get_meta("kind", "")) == "")[0]
 	var stood := arena.player.global_position
 	arena.player.global_position = booth.global_position + Vector3(0, 0.1, 0)
 	var to_booth: Vector3 = (booth.get_node("Screen") as Node3D).global_position - booth.global_position

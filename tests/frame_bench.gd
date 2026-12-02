@@ -7,9 +7,13 @@ extends Node
 ##   godot --path . res://tests/frame_bench.tscn -- --mode solo --bots 120
 ##   godot --path . res://tests/frame_bench.tscn -- --mode online --bots 120
 ##
-## Online it starts a dedicated server process, joins it as a client, waits
-## for the war to warm up and drops in beside the fighting, then reports the
-## client's frame rate and what the server sends it. Needs a display (or xvfb) to see rendering costs; it still
+## Online it starts a dedicated server process (its log in
+## `user://frame_bench_server.log`), joins it as a client once it listens,
+## waits for the war to warm up and drops in beside the fighting (the
+## server's `ARES_FIGHT_DROP`), then reports the client's frame rate, what
+## the server sends it each second, the link (round trip, packets lost),
+## whether the server is still running, and every error or warning either
+## side logged while measuring (none is the bar). Needs a display (or xvfb) to see rendering costs; it still
 ## runs headless, where only the game's own processing is measured.
 ## `--view third` measures third person; `--seconds` and `--warmup` set how
 ## long it measures and how long the armies march first. `--aa <0-4>` and
@@ -20,7 +24,9 @@ extends Node
 ## is off without a screen), to measure what posing them costs the game's
 ## own processing; `--seed <n>` starts the world from a fixed seed, so two
 ## builds can be compared on the same battle (with `--fixed-fps 60` the
-## steadiest).
+## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
+## `--no-view-budget` runs the view's upkeep every frame (`ViewBudget`), to
+## measure what the shared budget saves; the result lists what it ran.
 ##
 ## Pass lines: a hitch is a frame over `HITCH_MS`, and `--max-hitches <n>`
 ## fails the run (exit 1) on more than that. `--save <file.json>` keeps the
@@ -53,6 +59,39 @@ var _tour := false
 var _result := {}
 ## How many frames each `--probe-process` sample takes (`--probe-frames`).
 var _probe_frames := 120
+## Every error and warning this game logs while it is measured (`ErrorCount`).
+var _errors: ErrorCount
+## The started server's log (`--log-file`), read back for its errors.
+var _server_log := ""
+## Bytes the client took in and sent while measured (`_take_stats`).
+var _down_total := 0.0
+## Errors and warnings from joining to the end of the drop-in.
+var _join_errors: ErrorCount
+## The drop-in: how long until the body was here, and the longest frame.
+var _drop_took := 0
+var _longest_drop_frame := 0
+## How many lines the server's log held when the measuring began.
+var _server_log_from := 0
+var _up_total := 0.0
+
+
+## Counts errors and warnings (`OS.add_logger`), keeping the first few.
+class ErrorCount extends Logger:
+	var count := 0
+	var first: Array[String] = []
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, script_backtraces: Array[ScriptBacktrace]) -> void:
+		count += 1
+		if first.size() < 3:
+			var where := ""
+			for trace in script_backtraces:
+				if not trace.is_empty():
+					where += " " + trace.format().strip_edges().replace("\n", " <")
+			first.append("%s (%s:%d %s%s)" % [rationale if rationale != "" else code, file, line, function, where])
+
+	func _log_message(_message: String, _error: bool) -> void:
+		pass
 
 
 func _ready() -> void:
@@ -63,6 +102,9 @@ func _ready() -> void:
 	var warmup := float(_arg(args, "--warmup", "20"))
 	var third := _arg(args, "--view", "first") == "third"
 	Profile.persist = false
+	# `--no-view-budget`: the view's upkeep every frame, as before the
+	# shared budget (`ViewBudget.enabled`), to measure what it saves.
+	ViewBudget.enabled = "--no-view-budget" not in args
 	# A fresh profile is still on the new player's tour, which keeps it out
 	# of full-loot worlds (`Onboarding.locks`): the bench is past it.
 	preload("res://core/progression/onboarding.gd").skip(Profile.onboarding)
@@ -74,6 +116,12 @@ func _ready() -> void:
 	OS.set_environment("ARES_ENEMY_CAP", _arg(args, "--enemy-cap", "0"))
 	if "--look" in args:
 		Look.enabled = true
+	# `--helmet <id>` wears that helmet (a fresh profile has none), so the
+	# visor's readouts are drawn and measured as on a player's own profile.
+	var helmet := _arg(args, "--helmet", "")
+	if helmet != "":
+		Profile.stash.append(helmet)
+		Profile.loadout["helmet"] = helmet
 	var fixed_seed := int(_arg(args, "--seed", "-1"))
 	if fixed_seed >= 0:
 		seed(fixed_seed)
@@ -118,7 +166,9 @@ func _ready() -> void:
 	GameSettings.call("apply_graphics")
 	print("Frame bench: edge smoothing %s, outline %s" % [GameSettings.ANTI_ALIASING[GameSettings.get("anti_aliasing")][0],
 			"on" if GameSettings.call("ink_shown") else "off"])
-	if third and not _main.controller.is_third_person():
+	# The view asked for, either way: online the game can arrive in third
+	# person (the view a safe zone keeps), and solo and online must compare.
+	if third != _main.controller.is_third_person():
 		_main.controller.toggle_view()
 	# `--storm` puts the player in the thick of an ash storm (solo), to
 	# measure what the weather costs (DESIGN.md "Weather: ash storms").
@@ -183,17 +233,32 @@ func _start_online(bots: int, warmup: float) -> bool:
 	if DirAccess.dir_exists_absolute(accounts):
 		for file in DirAccess.get_files_at(accounts):
 			DirAccess.remove_absolute(accounts.path_join(file))
-	var args := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"),
+	# Its log goes to a file of its own, read back after the run for its
+	# errors (and its last lines, if it stopped).
+	_server_log = OS.get_user_data_dir().path_join("frame_bench_server.log")
+	DirAccess.remove_absolute(_server_log)
+	# "Into the fight" lands right beside the thickest fighting on this
+	# server, so the client measures a real battle (`Raid._fight_spot`).
+	OS.set_environment("ARES_FIGHT_DROP", "1")
+	# The same steady army as solo (`world.war_reinforcements = 0` above).
+	OS.set_environment("ARES_STEADY_ARMY", "1")
+	var args := PackedStringArray(["--headless", "--log-file", _server_log, "--path", ProjectSettings.globalize_path("res://"),
 			"--", "--server", "--world", _world_id, "--no-plaza", "--no-arena", "--port", str(PORT),
 			"--bots", str(bots), "--accounts", accounts])
 	_server_pid = OS.create_process(OS.get_executable_path(), args)
 	if _server_pid <= 0:
 		return false
-	# Joining while the server is still building its world times out; the
-	# game's own retry (as when hosting) keeps knocking until it answers.
-	await _seconds(3.0)
-	_main._begin_join("127.0.0.1", PORT, 20)
+	# Joined only once the server says it is listening: knocking on a port
+	# nobody answers yet logs a failed handshake each time.
 	var waited := 0.0
+	while waited < 60.0 and not "\nServer: running" in "\n" + "\n".join(_server_log_lines()):
+		await _seconds(0.25)
+		waited += 0.25
+	# Errors while joining and dropping in count too (`_report_join`).
+	_join_errors = ErrorCount.new()
+	OS.add_logger(_join_errors)
+	_main._begin_join("127.0.0.1", PORT, 20)
+	waited = 0.0
 	while (_main.net == null or _main.net.account.is_empty()) and waited < 60.0:
 		await _seconds(0.25)
 		waited += 0.25
@@ -205,10 +270,15 @@ func _start_online(bots: int, warmup: float) -> bool:
 	print("Frame bench: online, %d bots on the server, the armies march for %.0f s" % [bots, warmup])
 	await _seconds(warmup)
 	net.deploy("hot")
-	waited = 0.0
-	while (_main.raid == null or _main.raid.player == null) and waited < 20.0:
-		await _seconds(0.25)
-		waited += 0.25
+	# Frame by frame until the body is here: the longest frame is the
+	# world being built (and, on a first run, its shaders compiled).
+	var deployed_at := Time.get_ticks_msec()
+	var last := deployed_at
+	while (_main.raid == null or _main.raid.player == null) and Time.get_ticks_msec() - deployed_at < 40000:
+		await get_tree().process_frame
+		_longest_drop_frame = maxi(_longest_drop_frame, Time.get_ticks_msec() - last)
+		last = Time.get_ticks_msec()
+	_drop_took = Time.get_ticks_msec() - deployed_at
 	if _main.raid == null or _main.raid.player == null:
 		return false
 	await _seconds(3.0)
@@ -309,9 +379,31 @@ func _measure(mode: String, seconds: float) -> void:
 	var samples := 0
 	var net: NetSession = _main.net
 	_take_stats(net)
+	_down_total = 0.0
+	_up_total = 0.0
 	var cpu_began := _cpu_seconds(-1)
 	var server_began := _cpu_seconds(_server_pid)
 	var prof_began: Dictionary = (Engine.get_meta("prof") as Dictionary).duplicate() if Engine.has_meta("prof") else {}
+	if _join_errors != null:
+		OS.remove_logger(_join_errors)
+	_errors = ErrorCount.new()
+	OS.add_logger(_errors)
+	# Bodies that arrive while measured: each is dressed in the frame after
+	# it arrives (`Look._dress_actor`), the commonest hitch in a battle.
+	var arrived := {"count": 0}
+	var count_arrival := func(node: Node) -> void:
+		if node is Actor:
+			arrived.count += 1
+	get_tree().node_added.connect(count_arrival)
+	_server_log_from = _server_log_lines().size()
+	# What came down in each second online: a server that stops sending
+	# shows as zeros from the second it stopped.
+	var each_second: Array[String] = []
+	var second_began := Time.get_ticks_usec()
+	# `tools/profile/profile.gd` profiles only what is measured.
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("ares_bench:measure", [])
+	ViewBudget.reset_stats()
 	var began := Time.get_ticks_usec()
 	var last := began
 	while Time.get_ticks_usec() - began < seconds * 1000000.0:
@@ -333,6 +425,15 @@ func _measure(mode: String, seconds: float) -> void:
 		if raid.player != null and is_instance_valid(raid.player):
 			near_sum += _count_near(raid, raid.player.global_position, 70.0)
 		samples += 1
+		if now - second_began >= 1000000 and net != null and is_instance_valid(net):
+			var before := _down_total
+			_take_stats(net)
+			each_second.append("%.1f" % ((_down_total - before) / 1024.0 / ((now - second_began) / 1000000.0)))
+			second_began = now
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("ares_bench:done", [])
+	OS.remove_logger(_errors)
+	get_tree().node_added.disconnect(count_arrival)
 	var wall := (Time.get_ticks_usec() - began) / 1000000.0
 	var n := maxi(samples, 1)
 	if Engine.has_meta("prof"):
@@ -350,8 +451,8 @@ func _measure(mode: String, seconds: float) -> void:
 			"third person" if _main.controller.is_third_person() else "first person",
 			_count_near(raid, Vector3.ZERO, INF), near_sum / n])
 	var hitches := frame_ms.filter(func(ms: float) -> bool: return ms >= HITCH_MS).size()
-	print("  frames: %d in %.1f s -> %.1f fps average, median %.2f ms, 1%% worst %.2f ms, %d over %.0f ms" % [samples,
-			wall, samples / wall, p50, p99, hitches, HITCH_MS])
+	print("  frames: %d in %.1f s -> %.1f fps average, median %.2f ms, 1%% worst %.2f ms, %d over %.0f ms; %d bodies arrived" % [samples,
+			wall, samples / wall, p50, p99, hitches, HITCH_MS, arrived.count])
 	_result = {"median_ms": p50, "worst_ms": p99, "fps": samples / wall, "hitches": hitches}
 	# Godot reports the slowest frame and tick of each second for these.
 	print("  slowest each second: process %.2f ms, physics tick %.2f ms (navigation %.2f ms)"
@@ -360,11 +461,30 @@ func _measure(mode: String, seconds: float) -> void:
 			render_gpu / n, draws / n, objects / n, primitives / n / 1000.0])
 	var cpu := _cpu_seconds(-1) - cpu_began
 	print("  this process: %.0f%% of one core" % (cpu / wall * 100.0))
+	# The view's shared upkeep (`ViewBudget`): what each kind of job cost a
+	# frame, how often it ran and how often the frame's cap held it back.
+	var budget := ViewBudget.stats()
+	var rows: Array[String] = []
+	for key: String in budget:
+		rows.append("%s %.3f ms (%.1f runs, %.1f held)" % [key, budget[key].ms / samples,
+				float(budget[key].runs) / samples, float(budget[key].held) / samples])
+	print("  view budget a frame%s: %s" % ["" if ViewBudget.enabled else " (off)", ", ".join(rows) if not rows.is_empty() else "nothing"])
 	if _server_pid > 0:
 		print("  server process: %.0f%% of one core" % ((_cpu_seconds(_server_pid) - server_began) / wall * 100.0))
 	if net != null and is_instance_valid(net):
-		var stats := _take_stats(net)
-		print("  network: %.1f KB/s down, %.1f KB/s up" % [stats.x / 1024.0 / wall, stats.y / 1024.0 / wall])
+		_take_stats(net)
+		print("  network: %.1f KB/s down, %.1f KB/s up; down each second (KB/s): %s" % [_down_total / 1024.0 / wall,
+				_up_total / 1024.0 / wall, ", ".join(each_second)])
+		_report_link(net)
+	if _join_errors != null:
+		print("  dropping in: the body arrived %.1f s after asking, longest frame %d ms; errors and warnings from joining until measuring: %s"
+				% [_drop_took / 1000.0, _longest_drop_frame, "none" if _join_errors.count == 0
+				else "%d, first: %s" % [_join_errors.count, "; ".join(_join_errors.first)]])
+	print("  errors and warnings logged here while measured: %s" % ("none" if _errors.count == 0
+			else "%d, first: %s" % [_errors.count, "; ".join(_errors.first)]))
+	_result["errors"] = _errors.count
+	if _server_pid > 0:
+		_report_server()
 
 
 ## The pass lines (see the top of this file): prints one line for each
@@ -579,18 +699,76 @@ func _count_near(raid: Raid, at: Vector3, reach: float) -> int:
 
 
 ## Bytes received and sent by the client since the last call.
+## Bytes received and sent since the last call (ENet's counters reset as
+## they are read), also added to `_down_total` and `_up_total`.
 func _take_stats(net: NetSession) -> Vector2:
 	if net == null or not is_instance_valid(net) or net._api == null:
 		return Vector2.ZERO
 	var peer := net._api.multiplayer_peer as ENetMultiplayerPeer
 	if peer == null or peer.host == null:
 		return Vector2.ZERO
-	return Vector2(peer.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA),
+	var got := Vector2(peer.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA),
 			peer.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA))
+	_down_total += got.x
+	_up_total += got.y
+	return got
+
+
+## The client's link to the server at the end of the run: still connected,
+## the round trip and the share of packets ENet counts as lost.
+func _report_link(net: NetSession) -> void:
+	var peer := net._api.multiplayer_peer as ENetMultiplayerPeer
+	if peer == null:
+		print("  link: no connection")
+		return
+	var status: String = ["disconnected", "connecting", "connected"][peer.get_connection_status()]
+	var server := peer.get_peer(1)
+	if server == null:
+		print("  link: %s, no server peer" % status)
+		return
+	print("  link: %s, round trip %.0f ms, %.1f%% of packets lost" % [status,
+			server.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME),
+			server.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS) / float(ENetPacketPeer.PACKET_LOSS_SCALE) * 100.0])
+
+
+func _server_log_lines() -> PackedStringArray:
+	if _server_log == "" or not FileAccess.file_exists(_server_log):
+		return PackedStringArray()
+	return FileAccess.get_file_as_string(_server_log).split("\n", false)
+
+
+## Whether the server is still running, the errors and warnings its log
+## holds, and its last lines if it stopped.
+func _report_server() -> void:
+	var running := OS.is_process_running(_server_pid)
+	var lines := _server_log_lines()
+	var errors := 0
+	var first: Array[String] = []
+	for line in lines.slice(_server_log_from):
+		if line.begins_with("ERROR") or line.begins_with("WARNING") or line.begins_with("SCRIPT ERROR"):
+			errors += 1
+			if first.size() < 3 and line not in first:
+				first.append(line.strip_edges())
+	print("  server: %s, %d errors and warnings in its log while measured (%s)%s" % ["running" if running else "STOPPED",
+			errors, _server_log, "" if first.is_empty() else ", first: " + "; ".join(first)])
+	_result["server_running"] = running
+	if not running:
+		print("  the server's last lines:")
+		for i in range(maxi(lines.size() - 25, 0), lines.size()):
+			print("    " + lines[i])
 
 
 func _finish(code: int) -> void:
+	# Under `tools/profile/profile.gd` the output goes through the debugger,
+	# which flushes once a frame: a few frames more so the result gets out.
+	if EngineDebugger.is_active():
+		await _frames(10)
+	# The game leaves the server before the server stops: sending a goodbye
+	# to a port nobody listens on any more is an error.
+	if _main != null and is_instance_valid(_main) and _main.net != null and is_instance_valid(_main.net):
+		_main.net.close()
 	if _server_pid > 0:
+		await _seconds(0.2)
 		OS.kill(_server_pid)
 	get_tree().quit(code)
 

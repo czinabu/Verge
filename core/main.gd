@@ -226,6 +226,10 @@ var _prepared := {}      # world id -> true once its ground was worked out ahead
 var ahead_range := 16.0
 var ahead_linger := 20.0
 var ahead_retry := 30.0
+## Seconds a connection ahead may take to connect before it is given up. On
+## Windows a server that is not there is not refused at once (ENet waits out
+## its own long timeout), so the game gives up on its own clock.
+var ahead_give_up := 6.0
 ## Seconds a trip runs before the lane says what is taking so long; on
 ## arrival, how long the lane's jump builds before the new place shows, and
 ## how long it then takes to clear onto it.
@@ -267,6 +271,9 @@ var _server_port := -1
 var _server_for := ""
 var _server_started := 0
 var _warm_check := 0.0
+## Online: seconds to the next report of where you stand in a shared base.
+var _base_presence_left := 0.0
+const BASE_PRESENCE_EVERY := 0.1
 var _dress_waited := 0.0
 var _trip_work := Callable()
 ## The start screen's flare until your view stands (`_lift_opening`).
@@ -293,6 +300,17 @@ var _death_result := {}
 var _portal_deploy := false
 ## Time.get_ticks_msec() from which a dead player may drop back in.
 var _redeploy_at := 0
+## How many game ticks one drawn frame may catch up on when no server is
+## involved (solo and the base): a tick that costs most of its 16.7 ms
+## plus the frame's drawing otherwise snowballs into Godot's default of up
+## to 8 ticks a frame (a 120-bot Ashfront ran about 7 ticks a frame, 10
+## fps). At 2 a heavy fight runs a little slower than real time at a
+## playable frame rate instead. Online the client keeps the default: the
+## server plays one input a tick, so a client that fell behind would have
+## its inputs guessed. A server is headless and keeps it too.
+var solo_catch_up := 2
+## Godot's own default for the above.
+const ENGINE_CATCH_UP := 8
 ## How many items the server's account held at the last snapshot, so the
 ## tour can tell a depot banking (the stash grows mid-life). -1 unknown.
 var _tour_stash_size := -1
@@ -405,6 +423,9 @@ func _ready() -> void:
 	hub.online_insure_requested.connect(func(action: String, item_id: String) -> void:
 		if net:
 			net.insure(action, item_id))
+	hub.online_contract_requested.connect(func(action: String, job_id: String) -> void:
+		if net:
+			net.contract_ask(action, job_id))
 	_setup_phone()
 	hub.look_changed.connect(func(appearance: Dictionary) -> void:
 		Profile.set_appearance(appearance, hub.character.owned)
@@ -424,6 +445,7 @@ func _ready() -> void:
 ## Between places the hub's travel screen fills the window; anywhere else it
 ## is only ever seen on a station's screen.
 func _process(delta: float) -> void:
+	_cap_catch_up()
 	if controller != null and is_instance_valid(controller):
 		_view_mode = controller.view_mode
 	if controller != null and is_instance_valid(controller) and phone != null:
@@ -450,8 +472,25 @@ func _process(delta: float) -> void:
 		# Between places nobody sees a pop-up: it keeps its time for after.
 		phone.notices_paused = _cover != null and _cover.color.a > 0.5
 	_tour_guide_tick(delta)
+	_send_base_presence(delta)
 	_keep_mirror_view()
 	_lift_opening()
+
+
+## Godot's catch-up ticks a frame: `solo_catch_up` while nothing here
+## talks to a server (no client session, not hosting sessions), else the
+## engine's own default.
+func _cap_catch_up() -> void:
+	var online := sessions.size() > 0 or (net != null and is_instance_valid(net))
+	var steps := ENGINE_CATCH_UP if online else solo_catch_up
+	if Engine.max_physics_steps_per_frame != steps:
+		Engine.max_physics_steps_per_frame = steps
+
+
+## The cap is the whole program's: put back as it was when Main goes (a
+## test that made one and freed it must not leave the next with it).
+func _exit_tree() -> void:
+	Engine.max_physics_steps_per_frame = ENGINE_CATCH_UP
 
 
 ## The start screen's flare, left up over the change of scene
@@ -723,6 +762,8 @@ func go_home(result := {}) -> void:
 		_open_base(hub.stash_items(), hub.current_loadout(), "", hub.base_upgrades(), hub.base_plan())
 	else:
 		_refresh_base()
+		# Signed in with the base already open: others may now see you in it.
+		_join_base_room()
 	_update_door()
 	if not result.is_empty() and base_hud and hub.result_text() != "":
 		base_hud.show_notice(hub.result_text(), 8.0)
@@ -752,6 +793,9 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.name = "HomeBase"
 	base.owner_name = owner_name
 	base.read_only = owner_name != ""
+	if base.read_only:
+		# A visitor wears their own loadout, as their friends see them.
+		base.wear = hub.current_loadout()
 	if not base.read_only:
 		base.paints = _my_look().get("paints", {})
 		base.trail = RigTrail.clean(_my_look().get("trail", ""))
@@ -782,6 +826,72 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	_tour_check()
 	_tour_show()
 	_tour_remind()
+	_join_base_room()
+
+
+## Online: tells the server you are in this base, so whoever else is in it
+## with you sees you and you see them (shared visits).
+func _join_base_room() -> void:
+	if base == null or net == null or not is_instance_valid(net) or net.account.is_empty():
+		return
+	net.open_base_room(base.read_only)
+
+
+## Who is in this base with you changed: their bodies come and go, and put
+## on what they wear and how they look.
+func _on_base_room_changed(members: Array) -> void:
+	if base == null:
+		return
+	var mine: String = str(net.account.get("account_id", "")) if net != null else ""
+	var here := {}
+	for member: Variant in members:
+		if typeof(member) != TYPE_DICTIONARY:
+			continue
+		var id := str(member.get("id", ""))
+		if id == "" or id == mine:
+			continue
+		here[id] = true
+		var loadout: Dictionary = member.get("loadout", {}) if typeof(member.get("loadout")) == TYPE_DICTIONARY else {}
+		var kit := HomeBase.worn_kit(loadout)
+		var body: Variant = base.guests.get(id)
+		if body == null or not is_instance_valid(body):
+			body = base.add_guest(id, str(member.get("name", "Raider")), kit)
+		else:
+			base.refit_guest(id, kit)
+		var look: Variant = member.get("look", {})
+		if typeof(look) == TYPE_DICTIONARY and (body as Actor).get_meta("guest_look", null) != look:
+			(body as Actor).set_meta("guest_look", look)
+			Look.set_appearance(body, look)
+	for id: String in base.guests.keys():
+		if not here.has(id):
+			base.remove_guest(id)
+
+
+func _on_base_presence(account_id: String, data: Array) -> void:
+	if base != null and data.size() == 3:
+		base.guest_moved(account_id, data[0], data[1], data[2])
+
+
+## The owner of the base you are visiting changed it: see it as it is now.
+func _on_base_gear_changed(owner_stash: Array, owner_loadout: Dictionary, owner_upgrades: Array,
+		owner_plan: Dictionary) -> void:
+	if base != null and base.read_only:
+		base.show_gear(owner_stash, owner_loadout, owner_upgrades, owner_plan)
+
+
+## Online, ten times a second while anyone else is in your base: where you
+## stand and what you are doing.
+func _send_base_presence(delta: float) -> void:
+	_base_presence_left -= delta
+	if _base_presence_left > 0.0:
+		return
+	_base_presence_left = BASE_PRESENCE_EVERY
+	if base == null or net == null or not is_instance_valid(net) or net.base_room.size() < 2:
+		return
+	var me: Actor = base.player
+	if me == null or not is_instance_valid(me):
+		return
+	net.send_base_presence([base.to_local(me.global_position), me.velocity, me.cmd.to_array()])
 
 
 ## Gives the base's player a camera and controls. Called again whenever
@@ -823,6 +933,8 @@ func _attach_base_view() -> void:
 func leave_base() -> void:
 	if base == null:
 		return
+	if net != null and is_instance_valid(net):
+		net.close_base_room()
 	hub.close()
 	_unmount_station_screen()
 	base.queue_free()
@@ -1296,10 +1408,10 @@ func start_raid(world_id: String, drop := "") -> void:
 	_tour_check()
 
 
-## The contracts the account holds, for the watch. They live on the
-## server's account, so there are none solo.
+## The contracts held, for the watch: the server's account's online, the
+## solo board's (`Profile.contracts`) solo.
 func _held_contracts() -> Array[Dictionary]:
-	return Contracts.held(net.account.get("contracts")) if net != null else ([] as Array[Dictionary])
+	return Contracts.held(net.account.get("contracts")) if net != null else Contracts.held(Profile.contracts_state())
 
 
 ## The player's chosen look, limited to the clothing they own where they are:
@@ -1425,6 +1537,7 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 	_tour_life_ended(result)
 	_sign_out_sound(result)
 	_safety_net_news(result)
+	_contract_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return
@@ -1447,6 +1560,14 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 func _home_then_portal(result: Dictionary, door: String) -> void:
 	go_home(result)
 	go_through_portal(door)
+
+
+## A finished contract buzzes the phone with what it paid: the server's
+## online, the solo board's (`Profile.contract`) solo.
+func _contract_news(result: Dictionary) -> void:
+	var finished: Array = result.get("contracts_finished", [])
+	if not finished.is_empty() and phone != null:
+		phone.show_notice("Contract done: %s   +%d scrip" % [", ".join(finished), int(result.get("contract_scrip", 0))])
 
 
 ## The claims office (`SafetyNets`) messages the phone with what a death's
@@ -1757,6 +1878,8 @@ func _setup_phone() -> void:
 	add_child(bug_report)
 	bug_report.finished.connect(func(ok: bool, note: String) -> void: phone.set_report_status(note, ok))
 	phone.report_requested.connect(func(text: String) -> void: bug_report.send(text, report_context()))
+	# Crash and error reports (`CrashReport`) carry the same plain facts.
+	CrashReport.context_source = report_context
 	# DEV MODE: the dev tools' keys (performance capture, bug snapshot).
 	dev_tools = DevToolsScript.new()  # DEV MODE
 	dev_tools.name = "DevTools"  # DEV MODE
@@ -1770,7 +1893,18 @@ func _setup_phone() -> void:
 ## DEV MODE: a command typed on the phone's Console app.
 func _run_console(line: String) -> void:
 	var body: Actor = controller.actor if controller != null and is_instance_valid(controller) else null
-	phone.add_console_lines(DevConsole.run(line, raid, body, net != null))
+	phone.add_console_lines(DevConsole.run(line, raid, body, net != null, self))
+
+
+## DEV MODE: the console's `range`: from your own base solo, down the lane to
+## the Test Range (`WorldDef.dev_only`, never offered to players). False
+## where it cannot go.
+func open_test_range() -> bool:
+	var world := Worlds.get_world("range")
+	if world == null or net != null or raid != null or base == null or base.read_only:
+		return false
+	_lane_trip("Travelling to %s..." % world.display_name, world, start_raid.bind(world.id))
+	return true
 
 
 ## DEV MODE: a dev tool's line, on whichever HUD is up.
@@ -2933,6 +3067,9 @@ func _try_join() -> void:
 	net.run_finished.connect(_on_online_finished)
 	net.world_invite_accepted.connect(_on_world_invite_accepted)
 	net.base_visit_requested.connect(_on_base_visit_requested)
+	net.base_room_changed.connect(_on_base_room_changed)
+	net.base_presence_received.connect(_on_base_presence)
+	net.base_gear_changed.connect(_on_base_gear_changed)
 	net.portal_travel.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
 	phone.set_session(net)
 	if ahead == null:
@@ -3080,6 +3217,18 @@ func _connect_ahead(host: String, port: int, world_id := "") -> void:
 	_ahead_unused = 0.0
 	if session.join(host, port) != OK:
 		_on_ahead_lost("", session.get_instance_id())
+		return
+	get_tree().create_timer(ahead_give_up, true, false, true).timeout.connect(
+			_give_up_ahead.bind(session.get_instance_id()))
+
+
+## A connection ahead that has not connected after `ahead_give_up` seconds
+## is dropped like one that failed.
+func _give_up_ahead(session: int) -> void:
+	if _ahead == null or not is_instance_valid(_ahead) or _ahead.get_instance_id() != session:
+		return
+	if not _ahead._is_connected():
+		_on_ahead_lost("", session)
 
 
 ## The session connected ahead could not get in, or lost its connection:
@@ -3695,10 +3844,7 @@ func _on_online_finished(result: Dictionary) -> void:
 	_tour_life_ended(result)
 	_sign_out_sound(result)
 	_safety_net_news(result)
-	# A finished contract buzzes the phone with what it paid.
-	var finished: Array = result.get("contracts_finished", [])
-	if not finished.is_empty() and phone != null:
-		phone.show_notice("Contract done: %s   +%d scrip" % [", ".join(finished), int(result.get("contract_scrip", 0))])
+	_contract_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return

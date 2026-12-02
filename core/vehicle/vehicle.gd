@@ -39,10 +39,10 @@ const LAYER_VEHICLES := Actor.LAYER_VEHICLES
 
 var item_id := ""
 var display_name := "Vehicle"
-## Which greybox body to build: "bike", "hoverbike", "rover", "mech", "jet"
-## or "airship".
+## Which greybox body to build: "bike", "hoverbike", "car", "rover", "mech",
+## "jet" or "airship".
 var model := "bike"
-## Which of its model's bodies a bike or a hoverbike wears
+## Which of its model's bodies a bike, a hoverbike or a car wears
 ## (`VehicleModel.BODIES`, "" for the first): the Scrapper is an "enduro",
 ## the Raider a "ducted". A new bike can be another body and other tuning,
 ## all as item data.
@@ -78,6 +78,10 @@ var coast_decel := 5.0
 var turn_rate := 2.3
 ## Below this speed steering fades out, so the bike cannot spin in place.
 var full_turn_speed := 6.0
+## Downforce: the share of `turn_rate` added at `boost_speed`, rising with
+## the speed (`turn_rate_at`), so a car with wings holds a fast bend it would
+## otherwise brake for. 0 for none (every machine but the Circuit cars).
+var aero_turn := 0.0
 var gravity := 20.0
 var max_fall_speed := 50.0
 ## The steepest ground it can drive up, in degrees. Steeper is a wall.
@@ -487,6 +491,15 @@ var _bob := 0.0
 var rest_after_frames := 90
 var _still_frames := 0
 var _still_at := Transform3D()
+## Frames apart its view (pose, wheels, legs, bob, smoke) is brought up to
+## date by distance from the camera, one per `ViewBudget.RANGES` tier plus
+## one past the last (`ViewBudget.step_at`), and while out of frame past
+## the first. A machine 60 m off is a few dozen pixels long, so a lean a
+## few frames old there never shows; a race's field and a battle's
+## machines are most of the vehicles on screen. View only.
+var view_steps: Array[int] = [1, 2, 3, 6, 10]
+var view_offscreen_step := 10
+var _view_job := ViewBudget.job("vehicle")
 
 # Moving parts (view only, `_turn_parts`): wheels spin with the speed,
 # steering wheels, forks, bars and a hover's rudders turn with the steering.
@@ -551,6 +564,8 @@ func _default_span() -> Vector2:
 			return Vector2(0.0, 0.95)
 		"rover":
 			return Vector2(1.0, 1.35)
+		"car":
+			return Vector2(body_size.x * 0.42, body_size.z * 0.3)
 		"jet":
 			return Vector2(0.0, body_size.z * 0.3)
 	return Vector2.ZERO
@@ -733,18 +748,33 @@ func _process(delta: float) -> void:
 	if unpack_left > 0.0:
 		unpack_left = maxf(0.0, unpack_left - delta)
 		_show_unpack()
+	var resting := _at_rest()
+	# Its legs, bob, damage and pose are the view's upkeep, shared out by
+	# `ViewBudget`: every frame close by, fewer far off or out of frame.
+	if not _view_job.ready(_view_step(), delta):
+		return
+	var step := _view_job.elapsed
 	if not _legs.is_empty():
-		_animate_legs(delta)
+		_animate_legs(step)
 	if hovers and _model != null:
-		_animate_hover(delta)
+		_animate_hover(step)
 	if floats and _model != null:
 		_show_parts()
-	_show_damage(delta)
-	if _at_rest():
-		return
-	_puff_slide(delta)
-	_feel_crash()
-	_pose_model(delta)
+	_show_damage(step)
+	if not resting:
+		_puff_slide(step)
+		_feel_crash()
+		_pose_model(step)
+	_view_job.done()
+
+
+## How many frames apart this vehicle's view is brought up to date
+## (`view_steps` by its distance from the camera, so the one the camera
+## rides with is every frame): every frame while it unpacks.
+func _view_step() -> int:
+	if unpack_left > 0.0:
+		return 1
+	return ViewBudget.step_at(self, view_steps, view_offscreen_step, body_size.length() * 0.5 + 1.0)
 
 
 ## View only, on every machine: a badly hurt vehicle trails grey smoke, a
@@ -1788,7 +1818,7 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	_drift_exit(was_drifting, throttle, top, delta)
 
 	var turn_factor := clampf(absf(speed) / full_turn_speed, 0.0, 1.0)
-	var rate := turn_rate * _laden(laden_turn) * turn_factor
+	var rate := turn_rate_at(speed) * _laden(laden_turn) * turn_factor
 	var way := -1.0 if speed < -0.5 else 1.0
 	if drifting:
 		rate *= drift_turn
@@ -1817,8 +1847,19 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	var forward := Basis(Vector3.UP, heading + slip) * Vector3.FORWARD
 	# Follow the ground: up a ramp the bike gains upward speed, which is what
 	# launches it off the top.
-	var along := forward.slide(get_floor_normal()).normalized()
+	# (Off the ground for a tick the floor's normal is zero: keep level.)
+	var floor_normal := get_floor_normal()
+	var along := forward.slide(floor_normal).normalized() if floor_normal.is_normalized() else forward
 	velocity = along * speed
+
+
+## Its turn rate at `at_speed` m/s (radians a second at full steer, once
+## moving): `turn_rate`, plus the downforce's share (`aero_turn`) as the
+## speed rises to `boost_speed`.
+func turn_rate_at(at_speed: float) -> float:
+	if aero_turn <= 0.0:
+		return turn_rate
+	return turn_rate * (1.0 + aero_turn * clampf(absf(at_speed) / maxf(boost_speed, 1.0), 0.0, 1.0))
 
 
 ## The drift's charge and its exit boost. A drift held wide banks charge;

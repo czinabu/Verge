@@ -69,14 +69,56 @@ date in the same PR.
   `_boost_flare`, the jets held while the trigger is) and a gun waits out
   `sprint_out_time` as out of a sprint, and free look (E) holds the boost's
   heading (`_boost_yaw`) like the wings'; it is loud and clumsy under a roof;
-  the boots are ground agility and stealth: no heat, `max_charges` pay for
-  kicks and dashes, a short skim (`skim_time`), a skate on heat, faster on foot
-  (`ground_speed_mult`), no fall damage, a graze window on every dash
-  (`Actor.graze_left`, checked in `Actor.modify_incoming`), but a 10 m
-  ceiling; the wings are distance and speed: a launch, a fast glide on glide
+  the boots are the first rig rebuilt for hero flight (DESIGN.md "Hero
+  flight"): the quickest rig, flying on the same thrust model as the
+  jetpack (aim hovers, Space climbs to a 36 m ceiling, held Shift high up is
+  a flat 18 m/s hero cruise, `boost_speed`, and within `skate_reach` of the
+  ground the skate instead, `Actor._wants_boost`), with `max_charges` still
+  paying for kicks and dashes, faster on foot (`ground_speed_mult`), no fall
+  damage, steady aim and a graze window on every dash
+  (`Actor.graze_left`, checked in `Actor.modify_incoming`); the boots and
+  the jetpack are told apart for looks and sound by
+  `FlightRig.is_boots` and `is_jetpack`, never by whether they hover.
+  Each rig's special (`FlightRig.special`, its numbers `special_*`) fires
+  on its own key, `rig_special` (Left Ctrl, or the mouse's forward thumb
+  button), sent as `ActorCommand.rig_special_pressed`, and waits
+  `special_cooldown`, the stat a higher tier shortens (never a harder
+  hit). The boots' is the afterburner lunge (`Actor._rig_special`): a
+  crouch of `special_windup` everyone sees (`special_windup_left`, which
+  drives `Actor.crouch`; the skin tucks and the boots spool), then
+  `special_distance` in `special_time` the way the keys point or the aim,
+  through a dodge window (`evade_left`, `graze_left`). The first body it
+  meets is hit on the authority (`_special_contact`, lag compensated)
+  through `Combat.deal` as a "melee" hit of no damage, so a dodge lets it
+  pass, a guard stops it and a parry staggers the lunger; otherwise they
+  are shoved on and staggered, and the lunge stops on them, back at the
+  speed it set off with. The wings' is the power dive, only in the air
+  (`_dive_step`): the wings fold for `special_windup` with a shriek (the
+  tell), then it drops down the aim's line (at least `dive_least_drop`
+  down), speeding up to `special_speed` and turning after the aim;
+  striking the ground (`_dive_landed`, `special_landed`) knocks down
+  everyone within `special_radius` through `Combat.deal` as a "slam" of
+  no damage, the diver landing as softly as out of a glide; Space held
+  once under way pulls out into a glide on the speed, which swoops back up
+  no higher than the dive began. The jetpack's is the hard burn: after a
+  `special_windup` flare (the roar and flare are the tell) a rocket burst
+  of `special_distance` in `special_time` the way the keys point, or
+  straight up with none (`climb_room` keeps it under the ceiling), on
+  `special_heat`; as it lights, whoever is right under the nozzles
+  (`special_radius` across, `Actor.burn_reach` down) is knocked out from
+  under it and staggered through `Combat.deal`, for no damage
+  (`Actor._burn_blast`). A special moves first and never kills. The wings hover too
+  (`FlightRig.flap_hover`): aim held in the air flaps a hover on the
+  glide's stamina (`heat_per_sec`, about 6.5 s), Space climbing in it and
+  never from a fall (that is the glide), at `hover_aim` spread with any
+  gun (sidearm only is the glide's rule); under a roof, where they cannot
+  glide, the hover keeps `indoor_hover` of its climb and drift
+  (`FlightRig.hover_factor`), so the wings open in the base. The skin
+  spreads them and beats them (`ActorSkin.flap_rate`), with no flame. The
+  wings are distance and speed: a launch, a fast glide on glide
   stamina (`glide_heat`, refilled on the ground only), a level soar on it
-  and two boosts a flight, but no hover and only a slow climb in a soar, poor aim, sidearm only, and
-  no use indoors. A rig's `scan_range` is how far scans and thermal pick
+  and two boosts a flight, with only a slow climb in a soar, and in a glide
+  poor aim, sidearm only and no use indoors. A rig's `scan_range` is how far scans and thermal pick
   its wearer up (`Visor.reach_to`), `indoor_mult` how well it flies with a
   roof overhead (`FlightRig.indoors`, probed by `Actor._measure_indoors`),
   `flight_aim` its air spread in its own flight (`Actor.air_aim`) and
@@ -153,11 +195,25 @@ date in the same PR.
   or nothing would hold you up). Off the
   ground (`ActorSkin.is_airborne`, from `Actor.airborne_time`) the legs
   never play a gait: a stand plays under an air pose (leap, fall, or
-  hanging from lit jets: legs nearly straight under the body, toes
-  pointed, one a little behind the other, `hang_legs`). Leaving the ground starts with a short push-off
+  hanging from lit jets: held, not dangling, legs straight and together
+  under the body, toes pointed, one a touch behind the other, `hang_legs`,
+  and the free arms held a little out and back, `hover_arm`). Leaving the ground starts with a short push-off
   and a running jump leans into it; a touchdown (`Actor.landed`) bends the
   knees by how hard it was (`Locomotion.squat`). All of it is view only. A boost keeps the arms down at the sides, never
-  reaching ahead (Caleb's call). Check it by eye:
+  reaching ahead (Caleb's call). A gun drawn but not in use (no shooting,
+  aiming or reload, nor `aim_hold` after) is held lowered at the side in
+  the gun hand alone, whatever the flight pose: hanging on the jets, the
+  boots' flight or skate (the off arm out for balance, `skate_off_arm`), a
+  glide or a boost (Caleb's call; it is never put away
+  in flight). The upper arm and forearm point along `side_upper` and
+  `side_fore` in the body's frame, so lying flat it runs back along the
+  side, the gun is turned to `side_turn` (muzzle down and ahead) with its
+  grip in the fist (`WeaponArm.hold_side`), and the gun is placed again
+  after the flight poses so it never stays where the arm's own hold put
+  it (`ActorSkin._pose_side_hold`, `side_hold`). The off arm is free for
+  the flight pose (`ActionPose.side` takes the off hand off the gun).
+  Shooting or aiming raises it (`_flight_hold`). Same in both views, one
+  body (`tests/gun_side_tests.gd`; by eye `--gun-side-only`). Check it by eye:
   `visual_check.tscn -- <dir> --flight-only` (or `--takeoff-only`), or
   quicker while tuning, `--air-only`: one sheet of the hover, a drift, a
   boost, a glide, boots and a fall, taking `name=value` overrides of the
@@ -195,10 +251,13 @@ date in the same PR.
   (`skate_stride`), a kick off a skate spins the body once round
   (`kick_spin_time`, not while aiming) and an air dash tucks the knees
   (`dash_tuck`). On every rig the body moves with each change of speed and
-  turn, never one stiff pose (Caleb's ask, `ActorSkin._update_sway`): the
-  pull of the acceleration rides a spring (`sway_stiffness`,
-  `sway_damping`, stepped in short slices) that swings the arms
-  (`sway_arms`) and legs (`sway_legs`, the shins more), and while the arms
+  turn, never one stiff pose (Caleb's ask, `ActorSkin._update_sway`), yet
+  never ragdolly (Caleb's later call: the flyer holds the body, the way a
+  suit or jetpack hero flies): the pull of the acceleration rides a spring
+  damped so it settles without swinging back (`sway_stiffness`,
+  `sway_damping`, stepped in short slices) that gives the arms a little
+  (`sway_arms`) and the legs less (`sway_legs`, the shins with the
+  thighs, so a leg never whips), and while the arms
   are free of a weapon the chest leads a turn and sits back against a
   change of speed (`_pose_spine`, `sway_twist`, `sway_pitch`), so a
   weapon held up is never pulled off its aim. The flyer leads the rig
@@ -210,7 +269,11 @@ date in the same PR.
   and the outside lifts, the arms reach the way the stick points, the hands
   tip like ailerons, the legs swing to balance, and the body leans or banks
   a little ahead (`lead_*` tuning, `_pose_lead_arms`, `_leg_lead`; the arms
-  only `lead_armed` of it with a weapon in hand). A check of a posed bone
+  only `lead_armed` of it with a weapon in hand). The legs take only
+  `lead_powered` of their lead, held together in every flight, and on
+  thrust (a jetpack or boots, not a glide) so do the arms: the flyer
+  steers with the core and small moves of the hands, while a glide keeps
+  the whole lead, a bird working its wings. A check of a posed bone
   must read it from a modifier after them all, since the skeleton puts its
   poses back once drawn (`rig_style_tests._probe`). No limb sinks into a
   rig (Caleb's rule): last in the flight pose (`ActorSkin._keep_clear_of_rig`,
@@ -275,7 +338,16 @@ date in the same PR.
   projected light, never a frame, a tint or a mask over the view (playtest
   feedback: the first visors were in the way): it rests dim, trails the
   head, wakes on trouble (`VisorHud.alert`) and closes on what is aimed at
-  (`VisorHud.lock`). Neither view is better informed (Caleb's call): in
+  (`VisorHud.lock`). Its dearest parts, the vitals, pitch ticks, heading
+  strip and minimap, sit on layers of their own (`VisorHud.Layer`) that are
+  redrawn only when what they show changes (`_layer_key`, rounded to what can
+  be seen; something that moves on its own adds the time), and trail the
+  head by moving, not redrawing; the glass's drawing goes through `_c`, so a
+  new readout drawn on a layer needs its inputs in that layer's key. Who is
+  around and which bodies carry a mark, and what the strip and minimap mark,
+  are worked out every few frames (`docs/systems/view-budget.md`); the marks
+  themselves follow their bodies every frame.
+  Neither view is better informed (Caleb's call): in
   third person the glass itself (its rim, a scrap visor's cracks, the trail
   behind your turns) is gone, but every readout it carries is drawn flat
   in the same places (`VisorHud.flat_shown`), thermal included, and the helmet wears
@@ -586,3 +658,42 @@ date in the same PR.
   room hangs the whole rig as worn on hooks (`PackModel.display`,
   `BaseLayout` kind `pack_hooks`). Sold by the Outfitter (`ShopDB`). By
   eye: `--backpacks-only`.
+
+- Gear finishes. Armor frames, helmets and packs are built from flat
+  materials (`GearShapes.mat`); a material asked for with a finish ("plate",
+  "fabric", "webbing", "rubber", `GearShapes.FINISHES`) gets that surface's
+  texture laid over its colour: painted plate with scratches, dents and
+  chips worn through to bare metal, woven nylon, strap webbing, rubber.
+  The maps are made in Material Maker from the graphs in `tools/materials/`
+  (its README says how to re-export them) and live in
+  `assets/textures/gear/<finish>/`. They are neutral grey, projected three
+  ways in the piece's own space (no UVs needed, and the texture rides with
+  the bone), and the colour, roughness and metal are divided by each map's
+  measured mean, so a paint keeps its average shade and only gains detail.
+  A plate's chips (its `Mask.png`) are bare metal laid over after the
+  paint's tint, so they read bright on any paint, and wear about half as
+  much on near-black paints (`GearShapes.chip_strength`). Finishes are view only:
+  a headless server loads none (`GearShapes.drawn`). The "Fine surface
+  detail on gear" setting (`GameSettings.surface_detail`, off on the Low and
+  Lowest picks) switches them on every material at once
+  (`GearShapes.set_detail`); off, gear is its old flat colours at no cost.
+  Pack guns wear two more, through `gear.gdshader` (`Look.GUN_FINISHES`,
+  `Look._weather_model` with `finishes`): their dark frames gunmetal, their
+  light shells polymer, scaled to the gun's fitted size and switched by the
+  same setting (the `gear_detail` shader global, `Look.set_gear_detail`).
+  Hero guns keep their own baked maps. The same shader dresses pack props
+  (`Look.prop`, `Look.prop_finishes`: "rustpaint", painted metal gone to
+  rust, unless `PROP_FINISHES` names cloth, plastic or rubber, or nothing)
+  and vehicles (`Look.vehicle_finish`: paint "carpaint", bare steel
+  gunmetal, rough trim polymer, glass none). A finish's tile is in metres
+  as the piece stands: the scale is taken from the mesh's own space
+  (`Look._relative`), so a fitted prop or a gun under a node scaled 100
+  still tiles true. A prop bigger than `Look.PROP_TILE_SIZE` wears its
+  tile that much larger, so a wreck's weathered patches don't repeat in a
+  grid. Rusted paint's colour, roughness and metal are divided by its
+  paint's means, not the rust's; in `gear.gdshader` the colour is divided by
+  the map's own last mip, read the same way as the map, so it keeps its
+  shade on every renderer.
+  Adding a finish: a new graph, its maps, a `FINISHES` row with the means
+  `texcheck.ps1` measures (albedo in linear light), and pass its name to
+  `GearShapes.mat`.

@@ -19,7 +19,9 @@ void fragment() {
 	col *= 1.0 - edge * focus;
 	// The flare is brightest down the middle of the lane, where it leads.
 	float middle = 1.0 - smoothstep(0.0, 0.9, length((UV - 0.5) * vec2(1.6, 1.0)));
-	vec3 burn = tint * (0.7 + middle * 0.8) + vec3(0.35 + middle * 0.4);
-	col = mix(col, burn, clamp(flare * (0.55 + middle * 0.45), 0.0, 1.0));
+	// A soft wash in the destination's colour with only a hint of white, and
+	// never quite opaque, so the step in is not a blinding flash.
+	vec3 burn = tint * (0.55 + middle * 0.45) + vec3(0.06 + middle * 0.1);
+	col = mix(col, burn, clamp(flare * (0.5 + middle * 0.35), 0.0, 0.7));
 	COLOR = vec4(col, COLOR.a);
 }

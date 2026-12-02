@@ -2,7 +2,12 @@ extends RefCounted
 ## `--ashfront-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --ashfront-only` shoots Ashfront's look from fixed
 ## spots: a gate looking in, the open field, the middle ring, the core's
-## edge and from high over a corner, to compare the dressing before and after.
+## edge and from high over a corner, to compare the dressing before and after,
+## and toward the shattered moon with the planet's doom going on ("doom"),
+## shells of the big guns landing on a battle shelf ("blasts"),
+## and rubble against a building from a few steps off ("rubble"), a
+## barricade from behind ("cover") and a heap of scrap in the field
+## ("scrap").
 
 
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
@@ -57,6 +62,93 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, aim)
 		await v._settle(40)
 		await v._shot(out_dir.path_join("ashfront_%s.png" % view[0]))
+	# The planet's doom (`doom.gd`): toward the shattered moon from the
+	# middle, with a piece of it coming down and lightning in the cloud.
+	if only == "" or "doom" in only.split(","):
+		var doom := raid.map.get_node_or_null("Doom")
+		var eye := Vector3(80, ground.call(80.0, 150.0) + 2.0, 150)
+		var to_moon := Vector3(0.32, 0.25, -0.86).normalized()
+		camera.look_at_from_position(eye, eye + to_moon * 100.0)
+		if doom != null:
+			doom.set("toward", to_moon)
+			doom.call("_strike")
+			doom.call("_start_fall")
+		await v._settle(8)
+		await v._shot(out_dir.path_join("ashfront_doom.png"))
+	# The big guns past the rim (`barrage.gd`): from the middle toward the
+	# east battle shelf, three shells landed a moment apart, and the thick
+	# air (ash flakes, sparks) at the camera.
+	if only == "" or "blasts" in only.split(","):
+		var barrage := raid.map.get_node_or_null("Barrage")
+		var eye := Vector3(80, ground.call(80.0, 150.0) + 2.0, 150)
+		camera.look_at_from_position(eye, Vector3(480, 75, 175))
+		if barrage != null:
+			barrage.set_process(false)
+			var high := func(x: float, z: float) -> Vector3: return Vector3(x, raid.map.call("scenery_height", x, z), z)
+			barrage.call("land", high.call(450.0, 140.0))
+			for i in 50:
+				barrage.call("_step", 1.0 / 60.0)
+				await v.get_tree().process_frame
+			barrage.call("land", high.call(530.0, 230.0))
+			for i in 12:
+				barrage.call("_step", 1.0 / 60.0)
+				await v.get_tree().process_frame
+			barrage.call("land", high.call(520.0, 110.0))
+			for i in 3:
+				barrage.call("_step", 1.0 / 60.0)
+				await v.get_tree().process_frame
+		await v._shot(out_dir.path_join("ashfront_blasts.png"))
+	# Rubble close up (`GroundDress`, scanned where the Megascans are in):
+	# heaps and pieces spilled against a building, from a few steps off.
+	if only == "" or "rubble" in only.split(","):
+		# The plain building farthest out, seen from the open field side.
+		var buildings: Array = raid.map.get("_buildings")
+		var pick: Dictionary = {}
+		for b: Dictionary in buildings:
+			if b.has("landmark") or b.has("works") or b.has("wreck"):
+				continue
+			if pick.is_empty() or Vector2(b["center"].x, b["center"].z).length() > Vector2(pick["center"].x, pick["center"].z).length():
+				pick = b
+		var c: Vector3 = pick["center"]
+		var half: Vector3 = pick["size"] * 0.5
+		var out := Vector2(c.x, c.z).normalized()
+		var wall := Vector2(c.x, c.z) + out * (maxf(half.x, half.z) + 1.0)
+		var stand := wall + out * 9.0 + out.orthogonal() * 4.0
+		var eye := Vector3(stand.x, ground.call(stand.x, stand.y) + 1.7, stand.y)
+		camera.look_at_from_position(eye, Vector3(wall.x, ground.call(wall.x, wall.y) + 0.3, wall.y))
+		await v._settle(30)
+		await v._shot(out_dir.path_join("ashfront_rubble.png"))
+	# A barricade from behind, as someone holding it sees it: the lot
+	# nearest the field's west side with a jersey barrier in it.
+	if only == "" or "cover" in only.split(","):
+		var pieces: Array = raid.map.get("_cover_pieces")
+		var pick: Node3D = null
+		for p: Node3D in pieces:
+			if p.get_meta("cover", "") == "jersey" and (pick == null or p.position.distance_to(Vector3(-150, 0, 30)) < pick.position.distance_to(Vector3(-150, 0, 30))):
+				pick = p
+		if pick != null:
+			var out := Vector2(pick.position.x, pick.position.z).normalized()
+			var stand := Vector2(pick.position.x, pick.position.z) + out * 6.0 + out.orthogonal() * 3.0
+			var eye := Vector3(stand.x, ground.call(stand.x, stand.y) + 1.7, stand.y)
+			camera.look_at_from_position(eye, pick.position + Vector3(0, 0.3, 0))
+			await v._settle(30)
+			await v._shot(out_dir.path_join("ashfront_cover.png"))
+	# The scanned heap of scrap nearest the field view, from a few steps off.
+	if only == "" or "scrap" in only.split(","):
+		var scrap: Array = raid.map.get("_scrap")
+		var near := Vector3(-150, 0, 30)
+		var best: Array = []
+		for entry: Array in scrap:
+			var at: Vector3 = (entry[1] as Transform3D).origin
+			if str(entry[0]) == "scrap_fuel_tank" and (best.is_empty() or at.distance_to(near) < (best[1] as Transform3D).origin.distance_to(near)):
+				best = entry
+		if not best.is_empty():
+			var at: Vector3 = (best[1] as Transform3D).origin
+			var eye := at + Vector3(6.0, 2.0, 5.0)
+			eye.y = ground.call(eye.x, eye.z) + 1.8
+			camera.look_at_from_position(eye, at + Vector3(0, 0.6, 0))
+			await v._settle(30)
+			await v._shot(out_dir.path_join("ashfront_scrap.png"))
 	if only != "":
 		raid.queue_free()
 		return

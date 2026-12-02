@@ -26,6 +26,29 @@ date in the same PR.
   stat. A new or retuned weapon must fit the band; how a bot fights with each
   one: `duel_bench.tscn -- --melee <id>`. A weapon ability counts in the
   traits too (`ABILITY_WEIGHTS`).
+- The bare hands (DESIGN.md "Unarmed"). Every actor has fists,
+  `Actor.fists`: a `MeleeWeapon` built from the "fists" item's stats
+  (tagged "unarmed", never "weapon" or "melee", so no slot, stash, bag,
+  shop, loot table, carousel weight, mastery track or melee bench lists it).
+  It is not in `Actor.weapons`; it is drawn as `active_weapon_index`
+  `Actor.FISTS` (`ActorCommand.FISTS` in the command, so online it is a
+  switch like any other) and ticked beside the weapons. They come up by
+  choice (the watch's Fists entry, or a second press of Z within
+  `PlayerController.fists_double_tap`), or by a pull of the trigger when
+  nothing is left to draw (`slot_order` empty), and that pull punches.
+  Holstering them never changes `last_drawn`, so Z still draws the last
+  weapon. Since they are not in `Actor.weapons`, anything that drops a
+  weapon it no longer finds there must keep the fists too: the skin's
+  switch (`ActorSkin._still_held`) once dropped them every frame, so a
+  weapon drawn before the fists came up stayed in the hand
+  (`tests/fists_switch_tests.gd`). Where weapons are locked they are locked too. Fists are blunt
+  (`armor_pierce` 0, plates soak a punch), their guard stops no round
+  (`stops_bullets` false) and a held or timed block lets a quarter of a
+  blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
+  parry. Their technique is "box" (`swing_style`), keyed by the animation
+  work; until then the pose falls back to the one-handed slash with an
+  empty hand (`MeleeWeapon.build_visual` builds no blade for them, and
+  `Look.weapon_model` none). Checks: `tests/unarmed_tests.gd`.
 - Weapon abilities are data: the item's `ability` stat picks one on
   `MeleeWeapon`, fired by its own press (`ActorCommand.weapon_ability_pressed`,
   Q or the mouse's thumb button, `MeleeWeapon.weapon_ability`) and spent for
@@ -96,7 +119,27 @@ date in the same PR.
   ready hold, the hilt in front of the body's middle where the off hand
   can close on it, and the off hand never leaves the hilt. With no handle
   read off its shape, its off hand's place is a hand's width under the
-  table grip (`Look._melee_model`). The Marsh
+  table grip (`Look._melee_model`).
+- Fitted grips. A person's weapon hand closes round each melee model's own
+  handle, not with the one fist every handle used to get (Caleb saw fingers
+  through every handle). `tools/blender/make_grips.py` fits the fingers in
+  Blender, joint by joint, to the handle as the game draws it and where the
+  game closes the hand (`tools/blender/game_grips.gd` builds each holder the
+  way `Look._melee_model` does), for each body build, into
+  `assets/characters/humans/clips/verge_grips_<build>.glb` (one finger pose a
+  model, named by `Look.grip_name`) and `.tres` (where the handle runs, in
+  the hand's own frame). `Look._melee_model` names the grip on the model
+  ("grip_clip" meta); `WeaponArm.use_grip` closes the weapon hand with it
+  and runs the handle where it was fitted, and gives the one fist back for
+  a gun or a body that is not a person's (`WeaponArm.build` empty). The off
+  hand keeps its fist. Handles are drawn no thicker than
+  `Look.grip_radius` where hands hold them (`Look.slim_handle`, Caleb's
+  call: the models came 5 to 10 cm thick); view only. A new melee model, or
+  a change to a model, its length, `grip_radius` or `_fit_hands`, needs
+  `tools/blender/run.sh tools/blender/make_grips.py` again
+  (`tests/fitted_grip_tests.gd` fails on a model without one). Check by eye
+  with `visual_check.tscn -- <dir> --grips-only`.
+- The Marsh
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over
   the spine into a hook (`Look._hook_bits`), held and swung like a sword.
@@ -128,7 +171,9 @@ date in the same PR.
   move; a new melee model needs its face and an entry in both.
   `ActionPose.windup_reach`/`follow_reach` and
   `MeleeWeapon._animate` read `style_now()`. The shown swing starts
-  `SWING_LEAD` before the strike and speeds into it, half its arc at the
+  `SWING_LEAD` before the strike and speeds into it (as the
+  `SWING_EASE_IN` power of the lead's share: seen on its way, never one
+  jump from windup to hit), half its arc at the
   hit, then eases out (`MeleeWeapon.swing_arc`; both views read it); a
   windup keeps coiling back (`windup_coil`); two-handers swing slower and
   turn the body more, hold their follow-through longer (`ActionPose.two_hand_follow`,
@@ -172,7 +217,13 @@ date in the same PR.
   to `light_windup_floor`). A heavy lunges at the foe in front and stops at
   striking distance (`heavy_lunge` is its speed through the windup); in the
   air, at an airborne foe in the aim cone, it is the magnetic air-lunge
-  (`air_lunge_range`) instead of a slam. Lunges are held by
+  (`air_lunge_range`) instead of a slam. A light steps you in through its
+  windup to the foe in front further than `light_close` of `reach` (at most
+  `light_close_step` metres, over at least `light_close_time`), so the cut is
+  seen to meet the body: `reach` is forgiving, well past where the blade's
+  edge is drawn, and a hit that lands with the blade visibly short was the
+  armed melee's biggest jank (filmed on Caleb's PC; Sifu steps into every
+  strike). `tests/melee_step_in_tests.gd`. Lunges are held by
   `MeleeWeapon._carry_lunge` from the command and the foe's position as the
   attacker saw it (`Combat.positions_seen_by`), so they predict online.
   A strike that reaches someone emits `MeleeWeapon.contact` on every machine
@@ -221,17 +272,30 @@ date in the same PR.
   `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
 - Melee is timing, not sides (Caleb's call, DESIGN.md "Melee duels"): the
   blade picks its own sides (`MeleeWeapon.next_stance`: a light combo runs
-  right, left, over the top; a heavy comes over the top, or from the side
-  straight off a light), and a guard turns to meet whatever comes from the
+  right, left, over the top; thrown while strafing past `strafe_side`, a
+  light comes from the side you move toward instead, Caleb's call,
+  `tests/melee_strafe_side_tests.gd`; a heavy comes over the top, or from
+  the side straight off a light), and a guard turns to meet whatever comes from the
   front (`_guard_toward`, `guard_dir` set by the hit), so nothing matches a
   side and `ActorCommand.stance` is unused. A swing still goes toward its
   stance (`attack_dir` is `swing_from(stance)`), and windup and guard poses
   must show their side; `threat_dir()` is what a defender reads. What a
-  guard does is timing: a parry in `parry_window`, a timed block in
+  guard does is timing (online, judged by when it rose on the defender's
+  screen, `parry_slack`, see online.md): a parry in `parry_window`, a timed block in
   `timed_window` for `timed_block_cost` of the stamina, and a guard held
   longer drains (`_drain_held_guard`); a guard raised straight after one
   that met nothing is not timed (`guard_rearm`), one that met its hit in
-  time rearms at once (`_guard_paid`). A blow landing on a windup
+  time rearms at once (`_guard_paid`). A parry leaves a riposte ready
+  (`Actor.riposte_left`): the next strike lands `riposte_mult` harder and
+  drops the blade-on-blade tell (`light_tell`), so parry then strike is one
+  quick motion (Sifu's), still with the weapon's own windup. How it all
+  flows is measured in `tests/melee_flow_tests.gd`, for fists and a blade:
+  motion on the press's tick (the arm draws back on the press,
+  `ActionPose.charge_amount`), a guard up within 0.12 s of a strike
+  landing, a mashed string with no press lost, and a riposte no slower than
+  a plain light. Fists are blunt (`is_blunt`, the "box" style): a punch
+  thuds (`impact_flesh`, `impact_hard` on plates) and puffs dust instead of
+  a cut's streak. A blow landing on a windup
   interrupts it (`interrupt_stagger`); strikes landing together clash
   (`clashes_with`); the kick (`ActorCommand.kick_pressed`, V,
   `MeleeWeapon.kick`) goes through a guard and breaks it open but loses to

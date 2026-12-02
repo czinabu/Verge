@@ -76,10 +76,12 @@ static func _check_sending(t: Node) -> void:
 	sender.webhook_override = "http://127.0.0.1:9/api/webhooks/1/test"
 	heard.clear()
 	sender.send("Nobody hears this", {})
-	var frames := 0
-	while heard.is_empty() and frames < 600:
+	# Waited out in real time, not frames: Windows retries a refused
+	# connection for a couple of seconds, longer than 600 frames take at
+	# --fixed-fps.
+	var until := Time.get_ticks_msec() + 15000
+	while heard.is_empty() and Time.get_ticks_msec() < until:
 		await t.frames(1)
-		frames += 1
 	t.check(heard.size() == 1 and not heard[0][0] and str(heard[0][1]).contains("Kept on this computer")
 			and not sender.busy(), "a report that cannot be sent says so and is kept (%s)" % str(heard))
 	sender.queue_free()

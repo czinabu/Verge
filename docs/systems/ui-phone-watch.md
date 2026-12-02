@@ -224,6 +224,33 @@ date in the same PR.
   repository secret `BUG_REPORT_WEBHOOK` (`windows-client.yml`), and any
   other build only keeps the copy. A new fact worth having in a report is
   a key in `report_context`.
+- Crash reports (`core/report/crash_report.gd`, the `CrashReport`
+  autoload, right after `Updater`): errors the engine or a script logs (a
+  `Logger`, `CrashReport.Watch`) and crashes go to Sentry on their own, as
+  Sentry envelopes over plain HTTPS from GDScript (never the global random
+  numbers, which a map's layout may draw from), so no native library
+  ships and the self-updater carries it. Each spot once a run, at most
+  `max_events` a run, one every `send_every`. A crash is found on the next
+  launch: each process keeps a marker under `RUN_DIR` (by process id, so a
+  server and a game on one PC keep apart) that a clean exit removes and
+  that is touched every `heartbeat_every` while it runs (Godot can only ask
+  whether its own children run, so an untouched marker, past
+  `ALIVE_WINDOW`, is a dead run's; a second look comes once that window has
+  passed, for a run that died just before), and a dead run's marker sends a fatal report with Godot's crash banner parsed
+  from that run's log and the log attached (a client's run that ended with
+  no banner is one grouped warning; a server's is nothing, since stopping a
+  container ends it the same way). `always_track_call_stacks` is on so a
+  release build's reports have script stacks. Nothing personal: no player,
+  account or computer name, and `scrub` blanks home and save folder paths,
+  IP and email addresses from every text and log; a new field in a report
+  must stay that way. The phone's switch is `crash_reports` on Settings ›
+  System, read from the saved file before each report so it holds from a
+  launch's first report. The address (DSN) is never in the code: release
+  builds of main stamp `ares/report/sentry_dsn` from the repository secret
+  `SENTRY_DSN` (`windows-client.yml`, `steam.yml`) and a server can take
+  `VERGE_SENTRY_DSN` from its environment (`compose.official.yaml`); with
+  neither, nothing is watched or written. Reports carry `Main.report_context`
+  (less the last life).
 - The new player's tour (`core/progression/onboarding.gd`, static rules on
   a small dictionary in `Profile.onboarding`, run by `main.gd`'s "new
   player's tour" section): a handler contact messages a new player on the
@@ -404,7 +431,9 @@ date in the same PR.
   tab, not a new line of text; something that only matters now and then is
   a pop-up line (`Wrist.show_card`'s `popup`), not a slot. The summon
   carousel (Caleb's call) shows only what is carried, never the stash:
-  `Hud.weapon_entries` is only the weapons worn (Caleb's call), and gear in
+  `Hud.weapon_entries` is only the weapons worn (Caleb's call; out in a
+  world `PlayerController.watch_weapons` adds a last Fists entry that raises
+  or lowers the bare hands, DESIGN.md "Unarmed"), and gear in
   the pack comes out through the pack's list (`Hud.pack_slot`, which shows
   the watch's rest as a ring): picking a weapon there asks the authority's
   `Raid.summon` (`NetSession.summon`
@@ -499,3 +528,10 @@ date in the same PR.
   Racing app and the "Invite to base" button, and leaves the artifact icon
   off the watch: ask `Hud.Wrist.row(tab)` and `tab_line`, never `TAB_SLOTS`
   directly, for the icons a tab shows.
+- The watch's card (`Hud.Wrist.Card`) is redrawn every frame only while it
+  is unfolded (`Card.shown`, set from the hologram's visibility in
+  `Wrist.show_card`); folded away with the watch down it is not drawn at all
+  (`tests/frame_cost_tests.gd`). What it shows (`watch_slots` and the
+  rest) is worked out every frame only while the card can be seen, and
+  every `Hud.watch_down_step` frames with the watch down
+  (`docs/systems/view-budget.md`).

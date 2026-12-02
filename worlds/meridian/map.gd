@@ -14,8 +14,9 @@ extends Node3D
 ## Sweep, and the Pylon Chicane back onto the Rail.
 ##
 ## North of the pits is the second track, Skyhook (`skyhook.gd`), with its
-## own bays, gantry, arches and board; racers pick a track by walking to its
-## pit row from race control. Round both, decoration only: the stands, the
+## own bays, gantry, arches and board, and north-east of the hairpin the
+## Circuit class's track for the cars, Dynamo (`dynamo.gd`); racers pick a
+## track by walking to its pit row from race control, or at its desks. Round both, decoration only: the stands, the
 ## crowd and the rest of the spectacle (`stands.gd`).
 ##
 ## Map contract, beyond WorldDef's (see `Race`): `race_track()` and
@@ -69,10 +70,17 @@ const FAR_CLEAR := 800.0
 ## their own seeded RNG), so the server and a client stand the same solid
 ## poles. They come on as Meridian's light turns to night (the Salt Flat's
 ## cycle, `Planet.SkyCycle`, `Look.night`).
-const LAMP_EVERY := 36.0
+const LAMP_EVERY := 24.0
 const LAMP_OFF := 2.6
 const LAMP_SIZE := 10.0
 const LAMP_COLOR := Color(1.0, 0.62, 0.28)
+## Each lamp's pool at full night and how far down it reaches: bright enough
+## to drive by (Caleb: "night time tracks need more light").
+const LAMP_ENERGY := 16.0
+## How long each drawn piece of Coilrun's road is (`_build_road`), so each
+## is lit by the few lamps over it on every renderer.
+const ROAD_PIECE := 80.0
+const LAMP_REACH := 34.0
 const STREET_SEED := 4417
 const SIGN_WORDS := ["VOLT", "NIGHT SHIFT", "COIL CITY", "24H FUEL", "REDLINE", "NOODLES", "PARTS",
 		"OVERDRIVE", "HOTEL", "GARAGE", "ARCADE", "TIRES", "DINER", "NITRO BAR"]
@@ -83,10 +91,19 @@ const BOARD_COUNT := 4
 const CYAN := Color(0.3, 0.85, 1.0)
 const AMBER := Color(1.0, 0.6, 0.2)
 const SkyhookScript := preload("res://worlds/meridian/skyhook.gd")
+const DynamoScript := preload("res://worlds/meridian/dynamo.gd")
+## The tracks race control lists, in order: [id, colour, the machines its
+## desks hand out (the ones in its bays)].
+const DESK_TRACKS := [
+	[TRACK_ID, AMBER, ["bike_scrapper", "bike_raider"], "bays by the pit building"],
+	[SkyhookScript.TRACK_ID, Color(1.0, 0.3, 0.7), ["bike_scrapper", "bike_raider"], "bays to the north"],
+	[DynamoScript.TRACK_ID, DynamoScript.LIME, ["car_kestrel", "car_bastion"], "cars, bays to the north-east"],
+]
 const StandsScript := preload("res://worlds/meridian/stands.gd")
 const SkylineScript := preload("res://worlds/meridian/skyline.gd")
 const SpectacleSolid := preload("res://worlds/meridian/spectacle_solid.gd")
 const WorksScript := preload("res://worlds/meridian/works.gd")
+const Paddock := preload("res://worlds/meridian/paddock.gd")
 ## Half the salt pan's width: past it the dunes rise (`_build_far_land`),
 ## near enough that the works run up into them.
 const GROUND_HALF := 900.0
@@ -105,6 +122,8 @@ const WORKS_KEEP_OUT := [
 	[Vector3(-228, 0, -138), 50.0, 46.0], [Vector3(-145, 0, -100), 60.0, 40.0], [Vector3(430, 0, 300), 40.0],
 	[Vector3(-560, 0, 230), 40.0], [Vector3(160, 0, -470), 40.0], [Vector3(360, 0, -200), 35.0],
 	[Vector3(-520, 0, -300), 35.0], [Vector3(-300, 0, 640), 60.0],
+	[DynamoScript.AT + Vector3(50, 0, 160), 70.0, 40.0], [DynamoScript.AT + Vector3(10, 0, 95), 70.0, 30.0],
+	Paddock.KEEP_OUT,
 ]
 
 ## The relay pylons the chicane threads through.
@@ -127,6 +146,8 @@ var planet: PlanetType
 var _track: RaceTrack
 var _skyhook_track: RaceTrack
 var _skyhook: RefCounted
+var _dynamo_track: RaceTrack
+var _dynamo: RefCounted
 var _rng := RandomNumberGenerator.new()
 var _art_rng := RandomNumberGenerator.new()
 ## The breakers' yard's storage cans, [foot, height] each (`_build_set_pieces`).
@@ -158,6 +179,8 @@ func _ready() -> void:
 	_build_gates(_track)
 	_skyhook = SkyhookScript.new(self)
 	_skyhook.call("build", race_tracks()[1])
+	_dynamo = DynamoScript.new(self)
+	_dynamo.call("build", race_tracks()[2])
 	_build_race_control()
 	_build_set_pieces()
 	_build_street()
@@ -183,11 +206,13 @@ static func build_coilrun() -> RaceTrack:
 	return built
 
 
-## Coilrun first, then Skyhook.
+## Coilrun first, then Skyhook, then Dynamo.
 func race_tracks() -> Array[RaceTrack]:
 	if _skyhook_track == null:
 		_skyhook_track = SkyhookScript.build_track()
-	return [race_track(), _skyhook_track] as Array[RaceTrack]
+	if _dynamo_track == null:
+		_dynamo_track = DynamoScript.build_track()
+	return [race_track(), _skyhook_track, _dynamo_track] as Array[RaceTrack]
 
 
 ## Level salt flats: the road's own height only rises on the Crest.
@@ -290,15 +315,18 @@ func _build_far_land(half: float) -> void:
 	await PlanetProps.scatter(self, planet, height_of, half, LAYOUT_SEED + 3, clear)
 
 
-## The road: one mesh along the centre line, with collision, glowing edge
+## The road: drawn in pieces along the centre line, one collision, glowing edge
 ## lines, and an embankment under the Crest.
 func _build_road() -> void:
 	var road := Look.surface("asphalt", {"tint": Color(0.62, 0.6, 0.62), "grime": 0.3, "scale": 0.25})
 	# Wet by night, so the street lamps and signs shine in it (`_build_street`).
-	Look.wet_at_night(road, 0.85)
+	Look.wet_at_night(road, 0.6)
 	var bank := Look.surface("concrete", {"tint": Color(0.7, 0.62, 0.55), "grime": 0.5})
-	var top := SurfaceTool.new()
-	top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# The top is drawn in pieces `ROAD_PIECE` metres long: a renderer that
+	# lights each mesh by only a few lights (Mobile and Compatibility take 8)
+	# would leave one long road black under most of its lamps.
+	var tops: Array[SurfaceTool] = []
+	var per_piece := maxi(int(ROAD_PIECE / RaceTrack.STEP), 1)
 	var sides := SurfaceTool.new()
 	sides.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lines := SurfaceTool.new()
@@ -316,6 +344,12 @@ func _build_road() -> void:
 		var sa := _track.side(i) * TRACK_W * 0.5
 		var sb := _track.side(j) * TRACK_W * 0.5
 		var q := [a - sa, a + sa, b + sb, b - sb]
+		var piece := i / per_piece
+		while tops.size() <= piece:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tops.append(st)
+		var top := tops[piece]
 		for v: Vector3 in [q[0], q[2], q[1], q[0], q[3], q[2]]:
 			top.set_normal(Vector3.UP)
 			top.set_uv(Vector2(v.x, v.z) * 0.25)
@@ -350,11 +384,12 @@ func _build_road() -> void:
 	shape.set_faces(faces)
 	col.shape = shape
 	body.add_child(col)
-	top.generate_tangents()
-	var top_mesh := MeshInstance3D.new()
-	top_mesh.mesh = top.commit()
-	top_mesh.mesh.surface_set_material(0, road)
-	body.add_child(top_mesh)
+	for top: SurfaceTool in tops:
+		top.generate_tangents()
+		var top_node := MeshInstance3D.new()
+		top_node.mesh = top.commit()
+		top_node.mesh.surface_set_material(0, road)
+		body.add_child(top_node)
 	sides.generate_normals()
 	var side_mesh := sides.commit()
 	if side_mesh != null and side_mesh.get_surface_count() > 0:
@@ -483,19 +518,8 @@ func _build_pits() -> void:
 	# The tuning benches, behind each machine's bays.
 	_tune_bench(Vector3(-126.5, 0, PIT_Z - 3.0), TRACK_ID, "bike_scrapper", AMBER)
 	_tune_bench(Vector3(-90.5, 0, PIT_Z - 3.0), TRACK_ID, "bike_raider", CYAN)
-	# Where a racer arrives: by the pit building's door.
-	var spawn := Marker3D.new()
-	spawn.add_to_group("spawn_player")
-	spawn.position = Vector3(-160, 0.3, PIT_Z - 2.0)
-	add_child(spawn)
-	var pad := MeshInstance3D.new()
-	pad.mesh = CylinderMesh.new()
-	pad.mesh.top_radius = 2.6
-	pad.mesh.bottom_radius = 2.6
-	pad.mesh.height = 0.1
-	pad.mesh.material = _glow(AMBER, 1.5, 0.7)
-	pad.position = spawn.position + Vector3(0, -0.24, 0)
-	add_child(pad)
+	# Where a racer arrives: the paddock west of race control (`paddock.gd`).
+	Paddock.markers(self)
 	# Race control: a sign over the bays saying how a run starts.
 	var sign := Label3D.new()
 	sign.text = "RACE CONTROL · COILRUN\nTake a machine from a bay to start a time trial"
@@ -544,8 +568,8 @@ func _build_gantry(track: RaceTrack, tag := "", color := Color(0.6, 0.9, 1.0)) -
 	var yaw := track.heading(i)
 	var side := track.side(i)
 	for s: float in [-1.0, 1.0]:
-		_box(Vector3(1.2, 9, 1.2), at + side * s * (TRACK_W * 0.5 + 1.5) + Vector3(0, 4.5, 0), steel, yaw)
-	_box(Vector3(TRACK_W + 4.2, 1.8, 1.6), at + Vector3(0, 9.2, 0), steel, yaw, false)
+		_box(Vector3(1.2, 9, 1.2), at + side * s * (track.width * 0.5 + 1.5) + Vector3(0, 4.5, 0), steel, yaw)
+	_box(Vector3(track.width + 4.2, 1.8, 1.6), at + Vector3(0, 9.2, 0), steel, yaw, false)
 	for k in Race.LIGHTS:
 		var pod := MeshInstance3D.new()
 		pod.name = "%sLight%d" % [tag.capitalize(), k]
@@ -629,23 +653,24 @@ func _build_race_control() -> void:
 	var dark := _metal(Color(0.12, 0.12, 0.15), 0.2)
 	for x: float in [-4.5, 4.5]:
 		_box(Vector3(0.4, 6.5, 0.4), at + Vector3(x, 3.25, -0.3), dark)
-	_box(Vector3(13, 2.6, 0.3), at + Vector3(0, 5.2, -0.3), dark, 0.0, false)
-	for spec: Array in [["COILRUN · bays by the pit building", AMBER, 5.8],
-			["SKYHOOK · bays to the north", Color(1.0, 0.3, 0.7), 4.6]]:
+	_box(Vector3(13, 3.6, 0.3), at + Vector3(0, 5.2, -0.3), dark, 0.0, false)
+	var y := 6.3
+	for spec: Array in DESK_TRACKS:
 		var label := Label3D.new()
-		label.text = spec[0]
+		label.text = "%s · %s" % [desk_track_name(spec[0]).to_upper(), spec[3]]
 		label.font_size = 64
 		label.pixel_size = 0.01
 		label.modulate = spec[1]
-		label.position = at + Vector3(0, float(spec[2]), -0.1)
+		label.position = at + Vector3(0, y, -0.1)
 		add_child(label)
+		y -= 1.1
 	# The desks under it: race on each machine, or watch, for each track.
-	var x := -181.0
-	for spec: Array in [[TRACK_ID, AMBER], [SkyhookScript.TRACK_ID, Color(1.0, 0.3, 0.7)]]:
-		for machine: String in ["bike_scrapper", "bike_raider", ""]:
+	var x := -193.0
+	for spec: Array in DESK_TRACKS:
+		for machine: String in (spec[2] as Array) + [""]:
 			_desk(Vector3(x, 0, -37.5), str(spec[0]), machine, spec[1])
 			x += 4.0
-		x += 10.0
+		x += 8.0
 
 
 ## A desk at race control: a lit pedestal and the marker `RaceView` and the
@@ -692,16 +717,36 @@ func _tune_bench(at: Vector3, track_id: String, machine: String, color: Color, b
 	label.modulate = color
 	label.position = Vector3(0, 1.7, 1.0 * back)
 	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	label.text = "%s TUNING" % ("SCRAPPER" if machine == "bike_scrapper" else "RAIDER")
+	label.text = "%s TUNING" % machine_word(machine)
 	marker.add_child(label)
 
 
 ## A desk's own words, before `RaceView` adds the next race's.
 static func desk_title(track_id: String, machine: String) -> String:
-	var track_name := TRACK_NAME if track_id == TRACK_ID else SkyhookScript.TRACK_NAME
+	var track_name := desk_track_name(track_id)
 	if machine == "":
 		return "%s\nWATCH THE RACE" % track_name.to_upper()
-	return "%s · %s\nRACE" % [track_name.to_upper(), "SCRAPPER" if machine == "bike_scrapper" else "RAIDER"]
+	return "%s · %s\nRACE" % [track_name.to_upper(), machine_word(machine)]
+
+
+## A track's name by its id.
+static func desk_track_name(track_id: String) -> String:
+	match track_id:
+		SkyhookScript.TRACK_ID:
+			return SkyhookScript.TRACK_NAME
+		DynamoScript.TRACK_ID:
+			return DynamoScript.TRACK_NAME
+	return TRACK_NAME
+
+
+## A machine's word on a desk or bench: "SCRAPPER", "RAIDER", "KESTREL".
+static func machine_word(machine: String) -> String:
+	match machine:
+		"bike_scrapper":
+			return "SCRAPPER"
+		"bike_raider":
+			return "RAIDER"
+	return ItemDB.item_name(machine).to_upper()
 
 
 # --- Decoration only: no collision, nothing the game depends on ----------------------
@@ -762,13 +807,15 @@ func _build_set_pieces() -> void:
 		x += 22.0
 
 
-## Coilrun's road lamps and lit signs (see `LAMP_EVERY`): solid poles here,
-## their light and the signs' faces in the dressing (`_dress_street`).
+## Coilrun's and Dynamo's road lamps and lit signs (see `LAMP_EVERY`):
+## solid poles here, their light and the signs' faces in the dressing
+## (`_dress_street`).
 func _build_street() -> void:
-	for spot: Transform3D in lamp_spots():
+	for spot: Transform3D in lamp_spots() + (_dynamo.call("lamp_spots") as Array[Transform3D]):
 		_lamps.append(SolidProp.place(nav_region, "Light_Street_1.glb", LAMP_SIZE, spot.origin,
 				spot.basis.get_euler().y, 0.3))
 	_signs = sign_spots()
+	_signs.append_array(_dynamo.call("sign_spots"))
 	for sign: Dictionary in _signs:
 		var basis := Basis(Vector3.UP, sign.yaw)
 		for x: float in sign.posts:
@@ -911,12 +958,13 @@ func _dress() -> void:
 	_dress_pylons(art)
 	_dress_spectacle(art)
 	_dress_street(art)
+	Paddock.lights(art)
 
 
 ## The lamps' light and the signs' faces (`_build_street`).
 func _dress_street(art: Node3D) -> void:
 	for lamp: Node3D in _lamps:
-		Look.light_lamp(lamp, LAMP_COLOR, 8.0, 28.0)
+		Look.light_lamp(lamp, LAMP_COLOR, LAMP_ENERGY, LAMP_REACH)
 	var frame := _metal(Color(0.12, 0.12, 0.14), 0.5)
 	for sign: Dictionary in _signs:
 		var holder := Node3D.new()
@@ -1072,7 +1120,8 @@ func _dress_pylons(art: Node3D) -> void:
 ## the two-tier Meridian Grandstand along the Rail, stands round Breech
 ## Hairpin and the Spillway landing, terraces round the cooling tower, a
 ## footbridge over the run to the chicane, viewing barges over the infield,
-## race control's tower and big screen, Skyhook's stand and stilts, and the
+## race control's tower and big screen, Skyhook's stand and stilts, Dynamo's
+## stand, and the
 ## world round them: mesas, the dead launch works, searchlights and camera
 ## drones (`skyline.gd`), and the works' districts, roads, car parks, the
 ## infield festival and the trackside fences (`works.gd`).
@@ -1097,6 +1146,8 @@ func _dress_spectacle(art: Node3D) -> void:
 	_dress_barges(st)
 	_dress_control_tower(st)
 	_skyhook.call("dress", st)
+	_dynamo.call("dress", st)
+	Paddock.dress(st)
 	SkylineScript.new(st, LAYOUT_SEED + 2).call("build", race_tracks())
 	st.call("finish")
 	var works: RefCounted = WorksScript.new(art, LAYOUT_SEED + 4, WORKS_KEEP_OUT.duplicate(true))
@@ -1192,7 +1243,7 @@ func _dress_control_tower(st: RefCounted) -> void:
 	st.call("box", Vector3(50, 24, 1.5), Transform3D(Basis(), screen), dark)
 	st.call("box", Vector3(48, 22, 0.1), Transform3D(Basis(), screen + Vector3(0, 0, 0.8)),
 			st.call("glow", Color(0.02, 0.06, 0.1), 1.0))
-	st.call("label", "MERIDIAN  ·  COILRUN  ·  SKYHOOK", Transform3D(Basis(), screen + Vector3(0, 7.5, 0.9)), 300, AMBER, 0.012)
+	st.call("label", "MERIDIAN  ·  COILRUN  ·  SKYHOOK  ·  DYNAMO", Transform3D(Basis(), screen + Vector3(0, 7.5, 0.9)), 300, AMBER, 0.012)
 	# The board's times, shown big for the stand.
 	var rows := Label3D.new()
 	rows.add_to_group("race_board")

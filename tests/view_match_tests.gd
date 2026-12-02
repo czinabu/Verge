@@ -101,7 +101,7 @@ static func _check_without_skin(t: Node) -> void:
 	blade.attack_dir = MeleeWeapon.Dir.RIGHT
 	blade._recover_total = 1.0
 	blade._cooldown = 0.9
-	t.check(is_equal_approx(ActionPose.recover_left(blade), 1.0 - smoothstep(0.0, 1.0, 0.1)),
+	t.check(is_equal_approx(ActionPose.recover_left(blade), 1.0 - smoothstep(ActionPose.ONE_HAND_RECOVER_HOLD, 1.0, 0.1)),
 			"just after a strike the arm still holds most of its follow-through")
 	blade._cooldown = 0.05
 	t.check(ActionPose.recover_left(blade) < 0.02, "and is nearly back once the blade is ready")
@@ -219,11 +219,13 @@ static func _check_with_skin(t: Node) -> void:
 			"the switch ends with the new weapon in hand")
 	p.active_weapon_index = gun_at
 	await t.frames(60)
-	# Flying flat puts the weapon away.
+	# Flying flat keeps the gun in hand, lowered at the side.
 	p.flight.is_boosting = true
 	p.flight.enabled = true
 	skin._flight_draw_left = 0.0
-	t.check(skin.flies_stowed(), "boosting with nothing to shoot, the weapon is put away")
+	await t.frames(40)
+	t.check(gun.visual.visible and skin.side_hold() > 0.5,
+			"boosting with nothing to shoot, the gun stays in hand, lowered at the side (%.2f)" % skin.side_hold())
 	p.flight.is_boosting = false
 	await t.frames(30)
 

@@ -140,6 +140,8 @@ const CONTROLS := [
 	["FLYING: EVERY RIG", [
 		["Dash the way you steer, on heat (in the air)", "{sprint} + {move_forward} {move_left} {move_back} {move_right}"],
 		["Dash forward (in the air)", "Tap {sprint}"],
+		["Hover (in the air; every rig)", "Hold {alt_fire}"],
+		["The rig's special: the jetpack's hard burn, the boots' lunge, the wings' power dive", "{rig_special}"],
 	]],
 	["FLYING: JETPACK", [
 		["Climb (in the air)", "Hold {jump}"],
@@ -150,7 +152,9 @@ const CONTROLS := [
 	]],
 	["FLYING: THRUSTER BOOTS", [
 		["Kick up and the way you steer (three reach a roof)", "{jump} in the air"],
-		["Skim low (cools near a street or a roof)", "Hold {jump} in the air"],
+		["Climb (in the air)", "Hold {jump}"],
+		["Cruise high up, or skate low over the ground", "Hold {sprint} in the air"],
+		["Afterburner lunge: a shove for whoever you hit", "{rig_special}"],
 	]],
 	["FLYING: GLIDE WINGS", [
 		["Launch", "{jump} in the air"],
@@ -163,6 +167,8 @@ const CONTROLS := [
 		["Boost ahead the way you face", "{sprint}"],
 		["Airbrake", "Hold {crouch}"],
 		["Boost upward (pulled up)", "Hold {move_back}, then {sprint}"],
+		["Hover on flaps (indoors too), climbing on {jump}", "Hold {alt_fire} in the air"],
+		["Power dive where you look; {jump} pulls out", "{rig_special} in the air"],
 	]],
 	["WEAPONS", [
 		["Fire", "{fire}"],
@@ -263,6 +269,7 @@ const KEY_GROUPS := [
 		["weapon_ability", "Weapon ability"],
 	]],
 	["GEAR", [
+		["rig_special", "Flight rig special"],
 		["visor", "Visor"],
 		["helmet", "Helmet"],
 		["lamp", "Helmet lamp"],
@@ -2522,6 +2529,8 @@ func _draw_servers() -> void:
 
 	_body.add_child(_label("Play online: host a server here for your friends, or join theirs by its address.",
 			15, Color(0.75, 0.75, 0.75)))
+	_body.add_child(_label("Right now you are playing offline. Your solo stash, jobs and standing stay on this "
+			+ "computer and never move to an online account.", 13, DIM_INK))
 	if link_status != "":
 		_body.add_child(_label(link_status, 14, SYS))
 	if update_needed:
@@ -3145,6 +3154,12 @@ func _draw_setting_rows(tab: String) -> void:
 			"choice":
 				_body.add_child(_label(row["label"], 14, UiTheme.INK))
 				var pick := OptionButton.new()
+				# Sized by the glass, not by its longest choice: text is
+				# measured a little wider on Windows, and a long choice
+				# ("Best (MSAA 4x + SMAA)") pushed the page past the edge.
+				pick.fit_to_longest_item = false
+				pick.clip_text = true
+				pick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				for choice: Array in row["choices"]:
 					pick.add_item(choice[0])
 				pick.select(int(value))

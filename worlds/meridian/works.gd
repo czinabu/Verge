@@ -53,6 +53,8 @@ var paints: Array = []
 ## skyline already there; a third number keeps trackside fences that far off.
 var keep_out: Array = []
 var _noise := FastNoiseLite.new()
+## Half the road's width the works' clearances are measured from (Coilrun's).
+const NOMINAL_HALF := 7.0
 ## Track points by 40 m cell, for `track_dist`.
 var _cells := {}
 var _mats: Array[Material] = []
@@ -102,7 +104,8 @@ func build(tracks: Array) -> void:
 			# each cell's is taken out, added to and put back.
 			var c := _cell(p)
 			var cell: PackedVector3Array = _cells.get(c, PackedVector3Array())
-			cell.append(Vector3(p.x, 0, p.z))
+			# The road's width rides in y (`track_dist`).
+			cell.append(Vector3(p.x, track.width * 0.5 - NOMINAL_HALF, p.z))
 			_cells[c] = cell
 	_landmarks()
 	_belt()
@@ -120,7 +123,9 @@ func _cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / 40.0), floori(p.z / 40.0))
 
 
-## How far `p` is from the nearest road of either track, on the ground.
+## How far `p` is from the nearest road of any track, on the ground, as if
+## every road were `NOMINAL_HALF` wide each side of its line: a wider road
+## (Dynamo's) counts nearer by what it has over that.
 func track_dist(p: Vector3) -> float:
 	var c := _cell(p)
 	var best := 1e9
@@ -129,7 +134,7 @@ func track_dist(p: Vector3) -> float:
 			var k := c + Vector2i(dx, dz)
 			if _cells.has(k):
 				for q: Vector3 in _cells[k]:
-					best = minf(best, Vector2(q.x - p.x, q.z - p.z).length())
+					best = minf(best, Vector2(q.x - p.x, q.z - p.z).length() - q.y)
 	return best
 
 
@@ -218,7 +223,7 @@ func box(size: Vector3, xf: Transform3D, mat: Variant, fine := false) -> void:
 
 func cyl(r_top: float, r_bottom: float, h: float, xf: Transform3D, mat: Variant, sides := 16, fine := false) -> void:
 	if solid != null:
-		solid.call("cyl", r_top, r_bottom, h, xf)
+		solid.call("cyl", r_top, r_bottom, h, xf, sides)
 	if not drawn:
 		return
 	var mesh := CylinderMesh.new()
@@ -805,7 +810,12 @@ func _trackside(track: RaceTrack) -> void:
 		for s: float in [-1.0, 1.0]:
 			var q := p + side * s * (track.width * 0.5 + 7.0)
 			q.y = 0
-			if track_dist(q) < track.width * 0.5 + 5.0 or not _beside_free(q):
+			if track_dist(q) < NOMINAL_HALF + 5.0 or not _beside_free(q):
+				continue
+			# On the inside of a tight bend the rails' ends swing in toward
+			# the road (Dynamo's infield).
+			var reach := track.forward(i) * RaceTrack.STEP * spacing * 0.5
+			if track_dist(q + reach) < NOMINAL_HALF + 3.5 or track_dist(q - reach) < NOMINAL_HALF + 3.5:
 				continue
 			var xf := at(q, yaw)
 			box(Vector3(0.2, 4.0, 0.2), xf * at(Vector3(0, 2.0, 0)), dark, true)

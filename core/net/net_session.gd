@@ -83,6 +83,17 @@ signal base_visit_requested(owner_name: String, stash: Array, loadout: Dictionar
 ## Client: you walked through a squad portal your side may use; go to
 ## `destination` (a world id or the arena's). The server decided.
 signal portal_travel(destination: String)
+## Client: who is in the home base you are in with you online (shared
+## visits), you among them: a list of {"id" (account id), "name", "look",
+## "loadout", "owner"}. Empty when you are in no shared base.
+signal base_room_changed(members: Array)
+## Client: where someone in your base stands and what they are doing:
+## [base-local position, velocity, `ActorCommand.to_array()`], checked by
+## the server.
+signal base_presence_received(account_id: String, data: Array)
+## Client: the owner of the base you are visiting changed their gear,
+## upgrades or plan; show the base as it now is.
+signal base_gear_changed(stash: Array, loadout: Dictionary, upgrades: Array, plan: Dictionary)
 ## Client: the server made this account a new recovery code (`recovery_code`),
 ## "ABCD-EFGH-JKMN-PQRS", or "" with `error` set if it could not.
 signal recovery_code_received(code: String, error: String)
@@ -152,6 +163,27 @@ const UPDATE_URL := "https://github.com/czinabu/verge/releases/tag/latest"
 const BACK_IN_BODY := "body"
 ## Seconds a connection may take to sign in before it is dropped.
 const AUTH_TIMEOUT := 10.0
+## How long a connection may hear nothing before ENet drops it, in ms, at
+## least and at most (`ENetPacketPeer.set_timeout`, `_hold_link`). ENet's
+## own 5 s floor dropped a player whose game was still building the world
+## (one long frame, longer on a first run that compiles its shaders): the
+## server let go, the game still thought it was connected, and everything
+## it sent after was refused as a broken handshake (playtest round 6).
+const LINK_TIMEOUT_MIN_MS := 20000
+const LINK_TIMEOUT_MAX_MS := 40000
+## ENet's own factor of the round trip a reliable packet may wait (its default).
+const LINK_TIMEOUT_LIMIT := 32
+## How fast ENet's packet throttle recovers (`ENetPacketPeer.throttle_configure`,
+## in 32nds a step, a step every interval). After a long frame the round
+## trip jumps, the throttle falls to its floor, and ENet then lets only one
+## datagram of reliable data travel at a time: at its own pace (a step of
+## 2 every 5 s) the world snapshot that follows a drop-in took over a
+## minute to arrive. Here it is back to full within a few seconds.
+const THROTTLE_INTERVAL_MS := 1000
+const THROTTLE_ACCELERATION := 8
+const THROTTLE_DECELERATION := 2
+## ENet's own ping interval, in ms (`ENetPacketPeer.ping_interval`).
+const PING_INTERVAL_MS := 500
 ## The most bytes a sign-in or its answer may be. Read before anything else.
 const MAX_AUTH_BYTES := 4096
 ## The most bytes a server's answer may be: one that turns a game away for
@@ -174,6 +206,9 @@ const BACKUP_CHECK_TICKS := 600
 const BOARD_RESEND_TICKS := 60
 ## Server physics ticks between state updates (2 = 30 a second).
 const TICKS_PER_SNAPSHOT := 2
+## Server physics ticks a client that is building the world may take before
+## it gets state updates anyway (`_building`), if it never says it is done.
+const BUILD_WAIT_TICKS := 60 * 20
 ## Actors per state packet, to keep each one under the network's packet size.
 const ACTORS_PER_PACKET := 5
 ## Vehicles per ride state packet, for the same reason (a race world's
@@ -365,8 +400,29 @@ var _next_id := 1
 var _peer_actor := {}    # peer id -> Actor (server)
 var _actor_peer := {}    # Actor -> peer id (server)
 var _joined_peers: Array[int] = []
+## Server: peers still building the world after `_welcome`, as { tick they
+## were welcomed, whether the world is still to be sent }. Their game is
+## stuck in long frames meanwhile (seconds on a first run that compiles its
+## shaders). A big battle's state updates and the whole world at once would
+## pile up past what its network buffer holds (64 KB) and be dropped, and
+## every reliable message left waiting for that game's answer makes ENet
+## think the link has slowed to the length of the stall: it then lets one
+## datagram through at a time, and the world takes minutes to arrive. So
+## they get no state updates, and a new arrival is not in `_joined_peers`
+## (nothing the world tells everyone) and not sent the world (`_send_world`,
+## with its watch), until they say the world is built (`_world_built`) or
+## `BUILD_WAIT_TICKS` pass (`_built`).
+var _building := {}
+## Client: frames to draw before telling the server the world is built.
+var _built_frames := 0
+## How many: the frame that built it and the first ones that draw it.
+const BUILT_AFTER_FRAMES := 3
 var _peer_account := {}  # peer id -> account id (server)
 var _peer_look := {}  # peer id -> appearance (server). Cosmetic only.
+var _base_grant := {}  # peer id -> owner account id of the base invite they accepted (server)
+var _base_room_in := {}  # peer id -> owner account id of the shared base they are in (server)
+## Client: who is in your shared base, as `base_room_changed` last said.
+var base_room: Array = []
 var _market_viewers: Array[int] = [] # peers with the market kiosk open (server)
 var _signing_in := {}    # peer id -> true while the accounts are asked who they are (server)
 var _deploying := {}     # peer id -> true while the accounts are asked for their kit (server)
@@ -447,6 +503,9 @@ var _join_modes: Array[String] = [] # client: connection modes still to try (`Se
 var _join_mode := ""     # client: the mode of the connection being made
 ## Every session hosting in this process, so a safe zone can ask the others.
 static var _hosting: Array[NetSession] = []
+## Server: the shared home bases, across every session of this program
+## (shared visits): owner account id -> {account id: [session, peer]}.
+static var _base_rooms := {}
 var _died_at := {}       # peer id -> msec when their last life ended in a death (server)
 var _missed := {}        # account id -> outcome of a life that ended while they were away (server)
 ## Client: back after a dropped connection, the server is putting you in the
@@ -718,6 +777,10 @@ func _start_server_raid() -> void:
 		raid.rewind = _seen_positions
 	if bot_count >= 0:
 		world.bot_count = bot_count
+	if OS.get_environment("ARES_STEADY_ARMY") == "1":
+		# The online frame bench's server only: no war reinforcements on top
+		# of the army, as the bench's solo world has none (`tests/frame_bench.gd`).
+		world.war_reinforcements = 0
 		# No bots asked for: no pockets either.
 		if bot_count == 0:
 			world.pocket_wake = 0.0
@@ -998,6 +1061,9 @@ func _on_peer_connected(peer: int) -> void:
 	if not _peer_account.has(peer):
 		_api.disconnect_peer(peer)
 		return
+	var enet := _api.multiplayer_peer as ENetMultiplayerPeer
+	if enet != null:
+		_hold_link(enet.get_peer(peer))
 	var out := _routes_out()
 	if not out.is_empty():
 		_routes.rpc_id(peer, out)
@@ -1047,6 +1113,7 @@ func _reclaim(peer: int, actor: Actor) -> void:
 	_seen_tick.erase(actor)
 	_joined_peers.append(peer)
 	_social_moved(peer, "hub" if raid.world.safe_zone else "raid")
+	_building[peer] = {"tick": _tick, "world": false}
 	_welcome.rpc_id(peer, _ids[actor])
 	_send_world(peer)
 	var id: int = _ids[actor]
@@ -1074,11 +1141,14 @@ func _reclaim(peer: int, actor: Actor) -> void:
 
 func _on_peer_disconnected(peer: int) -> void:
 	_joined_peers.erase(peer)
+	_building.erase(peer)
 	_limits.forget(peer)
 	_ahead.erase(peer)
 	_leaving = peer
 	_social_left(peer)
 	_leaving = 0
+	_leave_base_room(peer)
+	_base_grant.erase(peer)
 	var left: String = _peer_account.get(peer, "")
 	_peer_account.erase(peer)
 	_signing_in.erase(peer)
@@ -1429,7 +1499,9 @@ func _on_server_sign_out_changed(actor: Actor, seconds_left: float) -> void:
 
 func _send_account(peer: int) -> void:
 	if _here(peer):
-		_account.rpc_id(peer, stash.snapshot(_peer_account[peer]))
+		var snapshot: Dictionary = stash.snapshot(_peer_account[peer])
+		_account.rpc_id(peer, snapshot)
+		_base_account_changed(peer, snapshot)
 
 
 ## Server: answers a lobby request: why it was refused, if it was, and the
@@ -1762,7 +1834,10 @@ func _request_look(p_look: Dictionary) -> void:
 	# Only clothing the account owns: the stash decides, not the client.
 	var owned := Economy.unlocked_outfits(stash.snapshot(_peer_account[peer]).get("stash", []))
 	var cleaned := Look.clean_appearance(p_look, owned)
+	var was: Dictionary = _peer_look.get(peer, {})
 	_peer_look[peer] = cleaned
+	if was != cleaned and _base_room_in.has(peer):
+		_send_base_room(_base_room_in[peer])
 	# Already in this world (changed in front of the phone's mirror): everyone
 	# here sees it now, the player included, so their game shows what passed.
 	var actor: Actor = _peer_actor.get(peer)
@@ -1876,7 +1951,7 @@ func _request_join(drop := "") -> void:
 		return
 	# A peer that is dropping back in already knows the world. It must hear
 	# which actor is its own before it hears that the actor exists.
-	var returning := peer in _joined_peers
+	var returning := peer in _joined_peers or _building.has(peer)
 	_joined_peers.erase(peer)
 	_joining_look = look_for_peer(peer)
 	var who: Dictionary = stash.snapshot(account_id)
@@ -1897,15 +1972,22 @@ func _request_join(drop := "") -> void:
 	_peer_actor[peer] = actor
 	_actor_peer[actor] = peer
 	_wire_player(actor)
-	_joined_peers.append(peer)
 	_social_moved(peer, "hub" if safe else "raid")
-	_welcome.rpc_id(peer, _ids[actor])
 	if returning:
+		_joined_peers.append(peer)
+		_welcome.rpc_id(peer, _ids[actor])
 		_send_spawn(peer, actor)
 		_send_watch(actor)
 		return
-	_send_world(peer)
-	_send_watch(actor)
+	# A new arrival joins what the world tells everyone, and hears the world
+	# itself, once its game has built the world (`_building`, `_built`).
+	_building[peer] = {"tick": _tick, "world": true}
+	# No pings while it builds either: one answered only after the stall
+	# would count as a round trip that long (see `_building`).
+	var link := _link(peer)
+	if link != null:
+		link.ping_interval(BUILD_WAIT_TICKS * 1000 / 60)
+	_welcome.rpc_id(peer, _ids[actor])
 
 
 ## Server: everything in the world a player who has just arrived must hear
@@ -2289,6 +2371,9 @@ func _server_early_tick() -> void:
 			actor.cmd.apply_array(input[1])
 			# Never later than now: a client cannot see the future.
 			_seen_tick[actor] = mini(input[2], _tick)
+			# How far behind the server this player acted: a guard they
+			# raise is judged against the hit as they saw it.
+			actor.view_behind = float(_tick - int(_seen_tick[actor])) / float(Engine.physics_ticks_per_second)
 		elif _seen_tick.has(actor):
 			# A held trigger keeps firing at what the player is watching move on.
 			_seen_tick[actor] = mini(int(_seen_tick[actor]) + 1, _tick)
@@ -2314,6 +2399,14 @@ func _seen_positions(attacker: Actor) -> Dictionary:
 func _server_late_tick(_delta: float) -> void:
 	if raid == null:
 		return
+	for peer: int in _building.keys():
+		# Nobody can hurt a body before its owner sees the world: drop-in
+		# protection starts once the world is built.
+		var body: Variant = _peer_actor.get(peer)
+		if is_instance_valid(body) and not (body as Actor).is_dead:
+			(body as Actor).protected_left = maxf((body as Actor).protected_left, raid.world.spawn_protection)
+		if _tick - int(_building[peer].tick) >= BUILD_WAIT_TICKS:
+			_built(peer)
 	for id: int in _actors:
 		var actor: Actor = _actors[id]
 		var pressed := actor.cmd.flags() & ActorCommand.ONE_SHOT_MASK
@@ -2360,7 +2453,8 @@ func _server_late_tick(_delta: float) -> void:
 			for at in range(0, rides.size(), VEHICLES_PER_PACKET):
 				var part := rides.slice(at, at + VEHICLES_PER_PACKET)
 				for peer in _joined_peers:
-					_vehicle_state.rpc_id(peer, part)
+					if not _building.has(peer):
+						_vehicle_state.rpc_id(peer, part)
 		if not _vehicle_hurt.is_empty():
 			# Hits on vehicles since the last snapshot, one packet for all of them.
 			var hurt: Array = []
@@ -2483,6 +2577,10 @@ func _send_states() -> void:
 		places[id] = (_actors[id] as Actor).global_position
 	var built: Array[Dictionary] = [{}, {}, {}]
 	for peer in _joined_peers:
+		if _building.has(peer):
+			if _tick - int(_building[peer].tick) < BUILD_WAIT_TICKS:
+				continue
+			_built(peer)
 		var viewer: Actor = _peer_actor.get(peer)
 		if viewer != null and is_instance_valid(viewer):
 			_view_at[peer] = viewer.global_position
@@ -2558,6 +2656,9 @@ func join(address: String, port := DEFAULT_PORT) -> Error:
 	_api.peer_authenticating.connect(func(id: int) -> void:
 		if id != 1:
 			return
+		var enet := _api.multiplayer_peer as ENetMultiplayerPeer
+		if enet != null:
+			_hold_link(enet.get_peer(1))
 		_api.send_auth(1, var_to_bytes(_hello())))
 	_api.peer_authentication_failed.connect(func(id: int) -> void:
 		if id == 1:
@@ -2611,8 +2712,26 @@ func _open_connection() -> Error:
 		peer.close()
 		return err
 	peer.host.compress(COMPRESSION)
+	# Only the timeout here: a throttle change is a message to the server,
+	# sent once the connection is up (`peer_authenticating`).
+	peer.get_peer(1).set_timeout(LINK_TIMEOUT_LIMIT, LINK_TIMEOUT_MIN_MS, LINK_TIMEOUT_MAX_MS)
 	_api.multiplayer_peer = peer
 	return OK
+
+
+## Server: the ENet link to a peer, or null.
+func _link(peer: int) -> ENetPacketPeer:
+	var enet := _api.multiplayer_peer as ENetMultiplayerPeer
+	return enet.get_peer(peer) if enet != null and peer in _api.get_peers() else null
+
+
+## Lets a connected link go quiet for up to `LINK_TIMEOUT_MIN_MS` before
+## ENet drops it (both ends set it, since each drops the other on its own),
+## and lets its throttle recover quickly after (`THROTTLE_INTERVAL_MS`).
+static func _hold_link(link: ENetPacketPeer) -> void:
+	if link != null:
+		link.set_timeout(LINK_TIMEOUT_LIMIT, LINK_TIMEOUT_MIN_MS, LINK_TIMEOUT_MAX_MS)
+		link.throttle_configure(THROTTLE_INTERVAL_MS, THROTTLE_ACCELERATION, THROTTLE_DECELERATION)
 
 
 ## Client: a connection could not be made (or its handshake failed). The
@@ -3306,6 +3425,7 @@ func _welcome(actor_id: int) -> void:
 		_latest.erase(my_actor_id)
 		_trails.erase(actor_id)
 		my_actor_id = actor_id
+		_built_frames = BUILT_AFTER_FRAMES
 		return
 	_clear_tables()
 	my_actor_id = actor_id
@@ -3320,6 +3440,41 @@ func _welcome(actor_id: int) -> void:
 	elif raid is Race:
 		raid.send_request = race_request
 		raid.send_ghost_ask = race_ghost_ask
+	_built_frames = BUILT_AFTER_FRAMES
+
+
+## Server: this client has built the world after `_welcome` and can take
+## state updates again (see `_building`).
+@rpc("any_peer", "call_remote", "reliable")
+func _world_built() -> void:
+	if not is_server or not _allow("lobby"):
+		return
+	_built(_api.get_remote_sender_id())
+
+
+## Server: this peer's world is built (or it took too long): it gets state
+## updates from now on, and the world if it is new here.
+func _built(peer: int) -> void:
+	var building: Variant = _building.get(peer)
+	_building.erase(peer)
+	if building == null or raid == null or peer not in _api.get_peers():
+		return
+	if not building.world:
+		# All in and drawn: pinged and sent state updates from now on.
+		var link := _link(peer)
+		if link != null:
+			link.ping_interval(PING_INTERVAL_MS)
+		return
+	# The world goes now; state updates wait until the client has taken it
+	# in and drawn it too (its second `_world_built`), since spawning and
+	# dressing everyone in it is another long frame.
+	_building[peer] = {"tick": _tick, "world": false}
+	if peer not in _joined_peers:
+		_joined_peers.append(peer)
+	_send_world(peer)
+	var actor: Variant = _peer_actor.get(peer)
+	if is_instance_valid(actor):
+		_send_watch(actor as Actor)
 
 
 ## Client: someone's power weapon slot changed (taken off a rack, swapped,
@@ -3443,6 +3598,9 @@ func _spawn(id: int, kind: String, shown_name: String, node_name: String, at: Ve
 	if id == my_actor_id:
 		raid.player = actor
 		joined.emit(raid)
+		# The world has come in with it: say so once it is drawn, and the
+		# battle's state updates start (`_built`).
+		_built_frames = BUILT_AFTER_FRAMES
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -4513,7 +4671,9 @@ func _client_late_tick() -> void:
 
 
 func _is_connected() -> bool:
-	return _api.multiplayer_peer != null \
+	# After `close` the peer is an `OfflineMultiplayerPeer`, which counts as
+	# connected (to itself): anything sent then would be a call on itself.
+	return _api.multiplayer_peer != null and not _api.multiplayer_peer is OfflineMultiplayerPeer \
 			and _api.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
@@ -4700,6 +4860,8 @@ func _request_answer_invite(invite_id: int, accept: bool) -> void:
 		var owner: Dictionary = await stash.fetch(str(invite.get("from", "")))
 		if not _here(peer):
 			return
+		# They may now join the owner's shared base (`_request_base_room`).
+		_base_grant[peer] = str(invite.get("from", ""))
 		_base_visit.rpc_id(peer, str(invite.get("from_name", "")), owner.get("stash", []), owner.get("loadout", {}),
 				owner.get("base_upgrades", []), owner.get("base_plan", {}))
 	else:
@@ -4763,6 +4925,168 @@ func _base_visit(owner_name: String, owner_stash: Array, owner_loadout: Dictiona
 	base_visit_requested.emit(owner_name, owner_stash, owner_loadout, owner_upgrades, owner_plan)
 
 
+# ------------------------------------------------------ shared home bases ----
+# Online, a home base is built on each player's own machine from the owner's
+# account, and nothing in it settles a result, so the server simulates none
+# of it. It keeps a room per owner (the owner and up to three visitors who
+# accepted their base invite, across this program's sessions) and passes
+# along who is in it, what they wear and look like, and where each stands,
+# checked and only to the others in that room (docs/systems/home-base.md).
+
+## Client: you are in a home base: your own (`visiting` false) or the one
+## whose invite you accepted.
+func open_base_room(visiting: bool) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_base_room.rpc_id(1, visiting)
+
+
+## Client: you left the base.
+func close_base_room() -> void:
+	base_room = []
+	if _is_connected() and not account.is_empty():
+		_request_leave_base_room.rpc_id(1)
+
+
+## Client: where you stand in the base and what you are doing: [base-local
+## position, velocity, `ActorCommand.to_array()`]. Sent only while someone
+## else is in the room with you.
+func send_base_presence(data: Array) -> void:
+	if base_room.size() > 1 and _is_connected() and not account.is_empty():
+		_request_base_presence.rpc_id(1, data)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_base_room(visiting: bool) -> void:
+	if not _allow("social"):
+		return
+	var peer := _api.get_remote_sender_id()
+	var account_id: String = _peer_account.get(peer, "")
+	if account_id == "":
+		return
+	var room_owner := account_id
+	if visiting:
+		room_owner = _base_grant.get(peer, "")
+		if room_owner == "" or room_owner == account_id:
+			return
+	_leave_base_room(peer)
+	var room: Dictionary = _base_rooms.get_or_add(room_owner, {})
+	if not room.has(account_id) and room.size() >= SocialService.MAX_SQUAD:
+		_social_error.rpc_id(peer, "That base is full.")
+		if room.is_empty():
+			_base_rooms.erase(room_owner)
+		return
+	room[account_id] = [self, peer]
+	_base_room_in[peer] = room_owner
+	_send_base_room(room_owner)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_leave_base_room() -> void:
+	if not _allow("social"):
+		return
+	_leave_base_room(_api.get_remote_sender_id())
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _request_base_presence(data: Array) -> void:
+	if not _allow("base"):
+		return
+	var peer := _api.get_remote_sender_id()
+	var room_owner: String = _base_room_in.get(peer, "")
+	var from: String = _peer_account.get(peer, "")
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	if from == "" or room.size() < 2:
+		return
+	var clean := HomeBase.clean_presence(data)
+	if clean.is_empty():
+		return
+	for other: String in room:
+		var entry: Array = room[other]
+		var session: Variant = entry[0]
+		if other != from and is_instance_valid(session) and session._here(entry[1]):
+			session._base_presence.rpc_id(entry[1], from, clean)
+
+
+## Server: takes `peer` out of the shared base they are in, if any, and
+## tells whoever is left.
+func _leave_base_room(peer: int) -> void:
+	var room_owner: String = _base_room_in.get(peer, "")
+	_base_room_in.erase(peer)
+	if room_owner == "":
+		return
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	for other: String in room.keys():
+		var entry: Array = room[other]
+		if entry[0] == self and entry[1] == peer:
+			room.erase(other)
+	if room.is_empty():
+		_base_rooms.erase(room_owner)
+	else:
+		_send_base_room(room_owner)
+	# A player out of every room hears that, so their game drops the others.
+	if _here(peer):
+		_base_room.rpc_id(peer, [])
+
+
+## Server: tells everyone in `room_owner`'s base who is there, what they
+## wear and how they look. Anyone whose connection is gone is let go first.
+static func _send_base_room(room_owner: String) -> void:
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	for other: String in room.keys():
+		var entry: Array = room[other]
+		var session: Variant = entry[0]
+		if not is_instance_valid(session) or not session._here(entry[1]):
+			room.erase(other)
+	if room.is_empty():
+		_base_rooms.erase(room_owner)
+		return
+	var members := []
+	for other: String in room:
+		var session: NetSession = room[other][0]
+		var peer: int = room[other][1]
+		members.append({"id": other, "name": session.stash.name_of(other), "look": session.look_for_peer(peer),
+				"loadout": session.stash.snapshot(other).get("loadout", {}), "owner": other == room_owner})
+	for other: String in room:
+		var session: NetSession = room[other][0]
+		session._base_room.rpc_id(room[other][1], members)
+
+
+## Server: `peer`'s account changed (an equip, an upgrade, a room placed).
+## Visitors in their base see it, and anyone in a room with them sees what
+## they now wear.
+func _base_account_changed(peer: int, snapshot: Dictionary) -> void:
+	var account_id: String = _peer_account.get(peer, "")
+	var room_owner: String = _base_room_in.get(peer, "")
+	if room_owner == "" or not snapshot.get("ok", false):
+		return
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	if room_owner == account_id:
+		for other: String in room:
+			var entry: Array = room[other]
+			var session: Variant = entry[0]
+			if other != account_id and is_instance_valid(session) and session._here(entry[1]):
+				session._base_gear.rpc_id(entry[1], snapshot.get("stash", []), snapshot.get("loadout", {}),
+						snapshot.get("base_upgrades", []), snapshot.get("base_plan", {}))
+	if room.size() > 1:
+		_send_base_room(room_owner)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _base_room(members: Array) -> void:
+	base_room = members
+	base_room_changed.emit(members)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _base_presence(from: String, data: Array) -> void:
+	base_presence_received.emit(from, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _base_gear(owner_stash: Array, owner_loadout: Dictionary, owner_upgrades: Array, owner_plan: Dictionary) -> void:
+	base_gear_changed.emit(owner_stash, owner_loadout, owner_upgrades, owner_plan)
+
+
 ## Phone: message a player on this server, or a saved contact.
 func send_message(to: String, text: String) -> void:
 	if _is_connected() and not account.is_empty():
@@ -4813,6 +5137,15 @@ static func world_for(id: String) -> WorldDef:
 func actor_for(id: int) -> Actor:
 	var actor: Actor = _actors.get(id)
 	return actor if actor != null and is_instance_valid(actor) else null
+
+
+## Client: says the world is built once a few frames have been drawn after
+## `_welcome` (a first run compiles its shaders in the first of them).
+func _process(_delta: float) -> void:
+	if _built_frames > 0:
+		_built_frames -= 1
+		if _built_frames == 0 and _is_connected():
+			_world_built.rpc_id(1)
 
 
 func _physics_process(_delta: float) -> void:
@@ -5029,6 +5362,7 @@ class RequestLimits:
 		"lobby": [0.25, 60.0],   # 15 a second
 		"world": [0.25, 40.0],   # 15 a second
 		"social": [0.05, 12.0],  # 3 a second
+		"base": [0.25, 40.0],    # 15 a second; a game sends 10
 		"input": [1.5, 120.0],   # 90 a second; a game sends 60
 	}
 	## Refused requests within KICK_WINDOW ticks that drop the connection.

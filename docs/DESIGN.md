@@ -180,7 +180,7 @@ residences and Sola at the arena, besides:
   corridor that runs back to the firing range and flight course. Six rooms
   stand in them, one each: the **Armory** (every weapon on one rack: long
   guns, sidearms, melee, and the heavy weapon wall), the **Workshop**
-  (gunsmith bench and fabricator), the **Garage** (your vehicles), **Ops**
+  (the fabricator; the gunsmith bench stands on the range), the **Garage** (your vehicles), **Ops**
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies and trophies).
   A plate over each doorway names its room; there are no other signs.
@@ -216,6 +216,23 @@ residences and Sola at the arena, besides:
   trim) and **Blackout** (matte black with lit strips). A finish is bought
   once and then goes on any room. Designs change how the base looks, never
   what it holds.
+- **The Ready Room** (Caleb's pick of three squad concepts, 2 December
+  2026): the hub's floor is where a squad gathers before heading out. Four
+  ready pads lie in a row across it in front of the door, one per
+  squadmate; stepping onto one lights it and puts a card over it with your
+  name, your first weapon, your armor, your load and READY. Friends who
+  accept your base invite are in your base with you, online: each game
+  builds the base from your account and the server passes along who is
+  there, what they wear and where each stands (a shared room, not a base
+  run on the server; Caleb's pick, 2 December 2026, since nothing in a base
+  settles a result), and their pads light as they step on. Your changes
+  reach them as you make them. Still planned: joining a squadmate's base
+  from the phone without an invite, the portal from the watch taking
+  everyone on the pads, the plan table doubling as the squad's war table (the
+  destination picked on the watch and each squadmate's kit), a guest
+  locker where a visitor changes their own loadout from their own stash,
+  and the armory and workshop opening onto each other where they stand
+  side by side.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at
   its near edge. Walk up and use it and the view moves in over the screen,
@@ -240,6 +257,10 @@ residences and Sola at the arena, besides:
 - **No launch pad, gate screens or portal frames** (Caleb's call: they
   cluttered the room). You leave for a world through a squad portal opened
   from the watch (section 3, Mission tab).
+- The gunsmith bench stands on the firing range, in the lobby behind the
+  firing line (Caleb's pick, 2 December 2026): fit a gun, step up to the
+  line and fire it. In the starter bunker it stands in the test lane before
+  its counter.
 - The gunsmith bench holds one gun at a time. Walk up and use it and the view
   moves in to the bench: the mouse wheel turns through the guns you own, a
   click picks one, then the wheel moves between its attachment slots and
@@ -291,7 +312,8 @@ has. Prices are placeholders until a playtest measures scrip per life.
 
 Crafting tiers are not gated by the bench upgrades: any bench crafts Mk2 and
 Mk3 for a small scrip fee per craft (section 10). The crafting console, the
-fabricator, stands beside the bench in the workshop.
+fabricator, stands in the workshop, where the bench stood before it moved
+to the range.
 
 The bigger upgrades, which turn the base from a display room into a
 headquarters, in the order they are built:
@@ -304,8 +326,8 @@ headquarters, in the order they are built:
 2. **Squad visits** (was the squad teleporter pad, now replaced by squad
    portals from the watch). Your squadmates (up to three) visit your base
    together and look over your armory wall and garage, then leave through a
-   portal one of you opens. Needs online base visits where everyone is in
-   the same base at once.
+   portal one of you opens. Online, everyone in a base is in it together
+   (see "The Ready Room").
 3. **Trophies and blueprint pedestals** (later). Beating PvE bosses and
    winning arena brackets earns miniature statues and holographic boss
    trophies to place around the base. They come with those bosses and
@@ -1463,8 +1485,13 @@ a person at once from both sides (a pincer, `SquadBoard.flank`'s cap and
 `flank_side`), one more of it may hunt a person, and a fireteam that loses
 a third of itself breaks off for 12 s (`BotBrain.set_team`, `ally_down`,
 told by `Raid._tell_team`). The Tide fields a third more blades and its
-**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 150-175
-health and a quick hooked knife that dash-strikes the last metres. A
+**Tide Runner**, one rifleman in seven to four: fast (10.5 m/s), 85-120
+health and a quick hooked knife that dash-strikes the last metres, with a
+longer pause between swings than a heavy's. (It had 150-175 health and
+hit harder until the hit zones were baked from each model: the runner's
+slim model is far harder to shoot, and the reference won only a quarter
+to a half of its duels. Retuned into its bands: outer 87-97%, core
+67-83% over seeds 1 and 2.) A
 warlord drops its army's doctrine. 23 of 28 rows sit in their bands; the
 four edge rows of the baseline are still on the edge, plus a core runner
 at 12 m (90%, band 65-85) and a core soldier at 12 m (87%, where a Legion
@@ -1610,6 +1637,17 @@ built: the Sky Leviathan)")
 - You fight with your own loadout, locked once the bout starts. No healing
   items, no vehicles, no heavy weapons.
 - Nobody loses gear; a beaten fighter yields.
+- **Arriving (Caleb's call: walk in to the event, like a big stadium).**
+  Everyone arrives outside, in the forecourt's car park facing the bowl,
+  and walks about thirteen seconds to the turnstiles: past the ticket
+  windows (fights, challenges, tournaments), a fan square under a big
+  screen showing the bout, the bookmakers' hall (bets) on one side and
+  the hall of champions (the last result, the tournament, the next bout)
+  on the other, then up a ramp through a gate in the rim onto the top
+  tier. Anyone back within ten minutes lands at the turnstiles instead.
+  The bookmakers in the stands stay, so a spectator can still bet
+  between bouts. A called fighter is brought into their tunnel from
+  wherever they are, as before.
 - **The Pit** is a 40 m floor sunk below tiered stands, laid out for blades,
   guns and flight alike and mirrored so neither side has an edge: a low dais
   in the middle, four tall pillars with perches, a high platform per side, a
@@ -2837,6 +2875,15 @@ movement keys are for moving and dodging.
   instead, and a foe stepping into reach is met with a swing. A cut is
   answered once its stun ends: a guard raised a
   moment, a dodge back out, or a swing straight back.
+- **Melee bots read you (Caleb's ask).** A bot remembers your last few
+  swings, and the more of them were the same kind (a light, a heavy, a
+  kick), the more often it reads and parries that one: open the same way
+  every time and it gets answered, mix it up and it falls back on its own
+  skill. Blades waiting their turn on you keep a ring just outside reach,
+  fanned across your front where you can see them, never behind you.
+  With the habits in (melee bench, seed 1): the outer heavy 43/47%, the
+  core heavy 70/60%, the Tide's runners 40-67%, since the bench's
+  reference always opens with a light.
 - **Clashes.** Two strikes about to land together clash: neither cuts,
   both are knocked back and the blades meet.
 - **The kick (V).** Unblockable and breaks a held guard open, but its
@@ -2901,6 +2948,329 @@ as well from the eyes as from behind: one body, both views.
   fighting stance: knees bent, the body leant in, and standing still the
   feet staggered, lead foot forward (`Locomotion.fight`).
 
+### Unarmed (approved by Caleb; being built)
+
+Empty hands should still fight. Today a person with nothing in hand can only
+draw (a pull of the trigger brings out the last weapon), and the V kick
+works only with a blade drawn. This proposal adds fists, a grab and a
+takedown, built on the melee system that is already there, so the same
+rules hold: every attack keeps a visible windup that can be parried, all
+damage goes through `Combat.deal`, and one body is posed the same in both
+views.
+
+**The rule for its place.** Fists are the fallback, never a build. Any
+melee weapon is a straight upgrade on them, and a gun wins at range as it
+does against a blade. What fists are good at is control: they are the
+quickest to start and recover, they shove and stagger, and they alone can
+grab and throw. They should win a fight against someone caught empty
+handed or off balance, and lose to anyone who is ready with a blade.
+
+#### When fists are used
+
+- **Nothing left to draw.** When every weapon is lost, stored or spent (a
+  power weapon thrown away, the carousel emptied), the hands come up as
+  fists by themselves, and a pull of the trigger punches. This is the case
+  that matters most in a full-loot game: a life never ends with nothing to
+  fight with.
+- **By choice (Caleb's call).** The weapon wheel gets a Fists entry, and a
+  double tap of Z (holster) raises them, so the arrival rule stays as it
+  is (arriving unarmed, a pull of the trigger only draws key 1's weapon).
+  Fists are put away and a weapon drawn exactly as today (a number key, Z,
+  the wheel).
+- **Quick melee with a gun in hand.** The V kick works with any weapon in
+  hand, guns included, not only a blade. It is the same kick (slow windup,
+  goes through a guard, loses to a swing), so a rifleman caught at arm's
+  length has one answer without swapping. No separate rifle-butt strike:
+  one quick melee, one key.
+- **Out of ammo.** A dry gun keeps its current behaviour (it stays in hand
+  and clicks, and the visor asks for a reload). With nothing left to load,
+  the visor line adds the way to fists ("Out of ammo: Z Z for fists"),
+  rather than turning a pull into a punch, which would surprise.
+- **Never where weapons are locked.** `Actor.weapons_locked` (safe zones,
+  gate outposts) locks fists too, so the Concourse stays peaceful, and
+  `fire_safe` in the base takes the punch like the trigger. A "blades"
+  arena bout does not count fists as a melee weapon.
+
+#### The moves
+
+They share the one-button scheme with every melee weapon:
+
+| Input | Fists | Notes |
+| --- | --- | --- |
+| Tap fire | Jab, cross, hook (a three-hit string) | The string runs lead hand, rear hand, then a hook finisher, like a blade's right, left, over the top |
+| Hold fire | Haymaker (a heavy) | Full visible windup, lunges a short way to the foe, staggers on a clean hit |
+| Hold fire, in the air | Flying punch, or a short dive slam | The air-lunge at a third less range than a blade's |
+| Alt fire | High guard (both forearms up) | Parry and timed block work as for blades; no bullet deflect |
+| V | The kick | Unchanged |
+| Q | Grab (the fists' ability) | See below |
+| Alt (dash) | The dodge | Unchanged |
+
+Proposed starting numbers, to tune by play (the scrap blade for
+comparison):
+
+| | Fists | Scrap blade |
+| --- | --- | --- |
+| Light damage | 10, 12, then 18 for the hook | 28 |
+| Heavy damage | 30 | 65 |
+| Light windup (with its tell) | 0.08 + 0.15 s | 0.1 + 0.2 s |
+| Light recover | 0.2 s | 0.28 s |
+| Reach | 1.9 m | 2.8 m |
+| Arc | 60 degrees | 110 degrees |
+| Light stamina | 6 | 10 |
+| Through armor plates | No, plates soak a punch like a round | Yes (`armor_pierce`) |
+| Bullet deflect | None | 0.3 s window |
+
+So an unarmored person takes about six clean punches, and no heavy comes
+near a one-blow kill. A light from fists never stuns a player (the
+existing rule); it stuns an enemy bot for `hit_stun` like a blade's.
+
+- **The guard.** Bare forearms parry like a blade (same `parry_window`),
+  since timing is the skill. A timed or held block costs twice the stamina
+  of a blade's, and a held block lets a quarter of a blade's damage
+  through. Forearms never deflect rounds.
+- **Interrupts, clashes, feints, strings.** As for any melee weapon. Fists
+  start quickest, so in a trade of windups they usually interrupt first,
+  which is their edge against a slow two-hander up close.
+- **Silent.** Like blades, punches make no noise for `Combat.noise`.
+
+#### The grab and the takedown
+
+The fists' Q ability, so it sits in the same slot as the Ground Pound,
+Shadow Step and Counter Stance, weighted in the balance like them.
+
+- **The grab.** Both hands reach out over a visible windup (about 0.35 s)
+  to a foe within about 1.6 m in front. It goes through a guard, a dodge
+  slips it, and any swing landing on its windup interrupts it, so the
+  triangle holds: attack beats grab, grab beats guard, guard beats attack
+  (the kick keeps its own place beside it). A cooldown of about 8 s and 20
+  stamina.
+- **The throw.** A grab that lands throws the foe down the way you look:
+  a little damage through `Combat.deal`, then the existing knockdown
+  (`Actor.knock_down`, about 1.2 s, the same fall and rise in every view).
+  It is a melee hit, so protection on drop-in (`protected_left`) and each
+  world's PvP rules still decide whether it lands.
+- **The takedown (PvE only).** A grab from behind on an enemy bot that is
+  unaware, staggered or reeling finishes an ordinary soldier silently.
+  Heavies, exos, walkers, wildlife above a set size and bosses cannot be
+  taken down or thrown: on them the grab is a shove and a short stagger.
+- **Never an instant kill on a person.** On players and rival raiders the
+  grab is only ever the throw, and a downed person cannot be finished
+  sooner (Caleb's call).
+
+#### Flow: how punches, combos and guards feel (Caleb's call: the most important part)
+
+Fists live or die on feel: throwing punches, linking them into combos and
+switching to a parry or block must be smooth, with nothing that makes the
+hands feel stuck. The rules, each one checked in numbers:
+
+- **The press answers at once.** A punch starts moving on the tick it is
+  pressed, on your own screen too (it is predicted locally, like a blade's
+  `contact`), and its windup is short but always visible. No punch waits
+  on an animation to finish blending.
+- **Presses are never lost.** A press made during a punch is kept
+  (`press_buffer`) and thrown the moment it can be, so mashing in rhythm
+  and timing a combo both come out as the same smooth string.
+- **Every punch flows from the last.** Each strike starts where the last
+  one ended (jab hand back to guard as the cross goes out), never snapping
+  back to a set ready pose between hits, and the string has more than one
+  path (Sifu's branches): light, light, light is jab, cross, hook; a hold
+  after one or two lights is a body shot or an uppercut that comes out
+  quicker (`combo_heavy_speed`); a kick or a grab in the middle of a string
+  carries on from it. A pause longer than `combo_window` starts the string
+  over.
+- **Guard cancels recovery.** Once a punch has passed its hit point, a
+  guard press cuts the rest of its recovery short and the forearms come
+  straight up. A punch never locks you out of defending for more than a
+  moment, so attacking and defending trade back and forth like a real
+  exchange.
+- **Block into parry.** A guard can be dropped and raised again to parry
+  the next blow of a string (the rearm, `guard_rearm`, only bites on a
+  guard that met nothing), so reading a combo and parrying its last hit is
+  the skill, as in Sifu.
+- **A parry pays at once.** A parried fighter reels and your next punch is
+  a riposte, thrown quicker and harder, so parry then punch is one motion.
+  Parries feel distinct: a sharp crack, a short hitstop on both, the
+  attacker's arm knocked wide.
+- **Hits read as hits.** Every landed punch has its hitstop, a thud, the
+  struck body snapping with the blow and the view nudged the way the fist
+  went; a blocked punch a duller knock with the forearms taking it. You
+  always know whether a punch landed, was blocked or was parried without
+  looking at anything but the bodies.
+- **The feet keep moving.** Punching never roots you: you can step,
+  circle and back off through a string (with a little slowdown on a heavy),
+  and the fight stance follows the feet.
+- **Measured, not guessed.** A fists row in the feel bench
+  (`feel_bench.tscn`) prints the time from press to motion, from press to
+  hit for each step of the string, the longest a punch keeps you from
+  guarding, and from a parry to the riposte landing, on a client too.
+  Targets to start from: motion on the press's tick, any guard up within
+  0.12 s of a punch's hit point, and a full three-punch string in under a
+  second.
+
+#### It must not look janky (Caleb's call)
+
+Smooth to play is half of it; the other half is that it looks like real
+fighting from every angle. The bar, each one checked by eye and by test:
+
+- **Punches come from the body.** A jab snaps out from the shoulder with
+  the chest barely turning; a cross drives off the rear foot, the heel
+  turning and the hips and chest rotating through; a hook swings with the
+  body turning behind it; an uppercut dips the knees and rises. The arms
+  never move alone like a puppet's.
+- **Nothing snaps.** No pose jumps from one frame to the next: every key
+  eases in and out, a string flows from where the last punch ended, and a
+  guard raised mid-punch blends up from where the fist is.
+- **No sliding or clipping.** The feet plant and step with the punches
+  (`ActionPose.footwork`), never skating, and the arms keep clear of worn
+  armor (`WeaponArm._keep_clear`) so no fist passes through a chest plate
+  or a helmet. `--swing-clip-only` runs over every punch in every frame.
+- **The hands are fists.** Closed tight through every punch and guard,
+  knuckles leading (the fists' striking face, as a blade's edge leads),
+  and the wrist straight at the hit.
+- **The struck body answers the blow.** A jab to the head snaps the head
+  back, a body shot folds the trunk, a hook turns the head away, a heavy
+  staggers the feet, so the target sells every hit (on the one body, in
+  every view).
+- **First person shows real fists.** From the eyes you see your own
+  forearms and fists come up into the guard at the bottom of the view and
+  drive out into the middle on each punch, the same pose third person
+  shows from behind. The guard frames the view without covering the
+  middle of it.
+- **Close fights stay smooth at any distance.** A body in a fist fight
+  near you is posed every frame; a far one may step its pose, but never
+  skips the hit or the reaction, so a punch seen from across the street
+  still reads.
+- **Reviewed before it is called done.** Each pass ships with filmed
+  clips for Caleb (a string, a block, a parry and riposte, a throw into a
+  wall, from the side, behind and the eyes; `visual_check.tscn` frames
+  and turntable gifs) and is not merged until he has seen them.
+
+#### Sifu as the reference (Caleb's pick)
+
+Sifu is the hand-to-hand fighting to aim for (Caleb's call): quick,
+readable blows, a guard that breaks under pressure, and the room itself
+used as a weapon. Three ideas come from it and two from games beside it.
+
+- **Throws use the world (Sifu).** The throw goes where you look, and what
+  it lands on changes it. Into a wall or a solid prop (`SolidProp`), the
+  foe slams against it, stays pinned a moment and staggers longer, open
+  to a follow-up. Over a ledge, a roof edge or a rail, they go over, and
+  the fall is theirs to survive (fall damage, or a rig to catch them).
+  Into another foe, both go down. Into open ground it is the plain
+  knockdown. Only geometry the server already knows decides it, so it
+  predicts the same everywhere.
+- **A broken guard is shown on the body (Sifu's structure).** Our stamina
+  is the structure: blocked blows, parries taken and kicks wear it down,
+  and a fighter whose stamina breaks under a blow is guard broken
+  (`guard_break_stagger`). Instead of a bar, the body shows it: the guard
+  sags and the chest heaves as stamina runs low, and a broken guard
+  stumbles open. A grab on a guard-broken foe is a takedown on an
+  ordinary enemy bot and a longer throw on anyone else.
+- **The sweep (Sifu).** The kick from a crouch is a low sweep: a slower,
+  readable windup, a short reach, and a knockdown on a hit. A guard does
+  not stop it, a jump or a dodge does, and a swing still beats it.
+- **The disarm (Mirror's Edge, Dishonored).** A grab on an army gunner
+  in front of you, or a parry of an army blade, knocks the weapon out of
+  its hands: it stands empty handed for a few seconds, fights with fists
+  if pressed, and goes to pick its weapon back up. Enemy bots only
+  (Caleb's call): a person never loses a weapon to it.
+- **The flying kick (Dying Light).** The kick started in a boots dash or
+  an air dash is a flying kick: about 3 m of reach, a knockdown in place of
+  the guard break, more stamina, and a whiff leaves you landing in a
+  slide. It works with any weapon in hand, so it is the boots' answer up
+  close whatever you carry.
+
+#### Flight rigs, armor and load
+
+- **Jetpack.** Punches work while hovering. The air heavy is the flying
+  punch (the air-lunge at about 4 m) or a short dive slam onto someone
+  below, weaker than a blade's.
+- **Thruster boots.** The duelist's rig is the brawler's pick: a heavy
+  started in a boots dash is a dash-strike at about 6 m (a blade's is 9),
+  and a kick in a boots dash is the flying kick (above).
+- **Wings.** Gliding holds the arms in the wings, so no punches or grabs
+  while gliding, the same as long guns (`Actor.wings_block`). On the ground
+  fists work as normal.
+- **Armor frames.** Plates soak punches (fists are blunt, not edged), so
+  fists are weak against armor, as they should be. An exo frame adds a
+  frame stat for punches (about a quarter more damage and half again the
+  shove), as item data read by `Loadout.equip`.
+- **Hit zones.** A punch to the head zone counts as any melee hit to the
+  head does (through `Combat.sweep`).
+- **Load.** Heavy loads slow punches the same way they slow blades
+  (whatever `docs/systems/carry-weight.md` sets for melee).
+
+#### Poses and feel
+
+- **One body, both views.** The fists are a technique of their own, a
+  "box" table in `ActionPose.techniques`: jab and cross from a high guard,
+  a hook round the side, an uppercut or overhand for the heavy, and the
+  high guard with both forearms in front of the face. Both arms are
+  weapon arms here, placed by `WeaponArm` on the one skeleton, and the
+  closed fist is the one `WeaponArm` already learns. Every strike meets
+  the foe in front of the chest, where the eyes see it, so first person
+  shows your own fists and forearms from the same pose third person shows
+  from behind. No first-person-only arms.
+- **Clips as reference.** The bodies already hold the library's unarmed
+  combos (Punch_Jab, Punch_Cross, the kicks); the keys are drawn from
+  them, but the strikes are keyed like every other technique so they flow
+  into guards, binds and reels.
+- **The stance.** The fight stance for the legs (`Locomotion.fight`), a
+  touch narrower and lighter on the feet than with a blade.
+- **Feel.** A thud where it lands (a new "melee_punch" voice, a duller one
+  on plates), a short hitstop, the view kicked the way the fist travelled,
+  dust instead of sparks, and no cut streak.
+
+#### How it is built (when approved)
+
+- Fists are data: a `fists` item in `ItemDB` with an "unarmed" tag and its
+  `MeleeWeapon` stats (`swing_style` "box"), never in the stash, never in
+  a slot, never dropped in a bag, never on the carousel and never lootable.
+  Every actor has one, and drawing it is a weapon index like any other
+  (sent in the state, so a new `PROTOCOL`).
+- The grab is a new `ability` value on `MeleeWeapon` ("grab"), like the
+  others, with `BotBrain._wants_ability` taught to use it.
+- The V kick moves from `MeleeWeapon.handle_input` to something any
+  weapon in hand can call, keeping its numbers.
+- Bots: a rival raider or any bot that plays like a person and has lost
+  its weapons fights with fists; army soldiers do not change.
+- Checks: `tests/unarmed_tests.gd` (fists come up with nothing to draw,
+  never in a locked zone, the string, the guard, the grab's triangle, no
+  takedown on a person or a big body, nothing dropped on death),
+  `melee_balance_tests.gd` given a band of its own for fists (about half
+  the scrap blade's score, below every melee item), the duel bench with
+  `--melee fists`, `view_match_tests.gd` for the "box" technique, and the
+  screen sweep for errors.
+- **What our bodies need that they lack.** The arm code (`WeaponArm`,
+  `ActionPose.techniques`) keys only the weapon hand and holds the off
+  hand at a fixed guard spot (`ActionPose.off_guard`), so punching first
+  needs the off hand keyed as a striking arm too (lead hand jabs, rear
+  hand crosses). The struck body today holds, shoves and flinches; reacting
+  by where it was hit (head snaps, body folds) is new, drawn from the
+  library's Hit_Head and Hit_Chest clips. No paired animations for grabs
+  and throws: two bodies locked into one shared clip slide and snap online
+  when the two ends disagree, so a throw is a short reach and a shove, and
+  each body is posed from its own state (the thrower's follow-through, the
+  thrown one's knockdown), as the knockdown already is.
+- Throws read the ground and props where the foe will land (a short cast
+  along the throw), on the authority only, sent as the knockdown already
+  is; the disarm reuses the summon's weapon put-away on the bot.
+- Order: fists and their technique first (the fallback), then the kick
+  with any weapon and the sweep, then the grab, throws into the world and
+  the takedown, then the disarm, the flying kick and the rig and frame
+  touches.
+
+#### Decisions (Caleb, all as proposed)
+
+1. Fists are raised by choice from a Fists entry on the weapon wheel and a
+   double tap of Z, and come up by themselves when there is nothing to draw.
+2. Takedowns on people: the throw only, no ground strike.
+3. Fist weapons later: yes, knuckles or gauntlets as melee items with the
+   "box" technique, spending the blade budget, rarity buying traits.
+4. A "bare knuckle" arena rule (fists only) beside open, blades, and
+   blades and boots.
+5. Mastery: none for fists (it pays for using gear).
+
 ### Gadgets
 
 The slot exists with three chips (Phase Step, Kinetic Barrier, Shock Pulse).
@@ -2921,6 +3291,72 @@ Every gadget is data on the one `Ability` class, with a cooldown, a visible
 effect and a counter.
 
 ## 5. Flight
+
+### Hero flight (Caleb's call, the hero pass: the target, being built)
+
+Every rig flies like a hero, and you pick the one whose feel you like
+(Caleb's call, replacing the balance pass's "one job, one weakness" below
+as the target; build toward this, rig by rig, and rewrite the rest of this
+section as each one lands). The heroes are the feel to aim for, never
+something to copy:
+
+- **Jetpack: a bounty hunter in armor** (think Din Djarin, Boba or Jango
+  Fett). A planted, upright hover under a big rocket flame; the cruise
+  leans forward behind the pack.
+- **Jet boots: a suit flier** (think Iron Man or Star-Lord). Thrust from
+  the feet, a hover with the arms held out to balance, and a flat, fast
+  cruise with the arms back, banking into turns; near the ground the
+  cruise becomes the skate.
+- **Wings: a winged soldier** (think the Falcon). A hover held by hard
+  back-flaps while you look down, and a sweeping, banking soar.
+
+The same verbs on every rig: hold aim in the air to hover, hold Shift in
+the air to cruise, and fire the rig's special on its own key. One shared
+flight model under all three, so polish on how flight feels lands on every
+rig at once. The rigs lean, they never lack: each is within about 10 to
+20% of the others on any number, and none is unable to hover, cruise or
+climb. The one hard difference kept from the balance pass is how loud and
+how visible each is, which costs nothing in feel and keeps a fight
+readable.
+
+| Mk1 target | Jetpack | Boots | Wings |
+|---|---|---|---|
+| Lean | Steadiest: longest hover, highest ceiling, best aim | Quickest: sharpest turns and starts, best indoors | Fastest: quickest cruise and dives |
+| Hover (held aim) | 8 s a bar, +10% spread | 7 s, steady aim (built) | 6.5 s (wing-flaps), +20% spread (built) |
+| Climb, ceiling | 8 m/s to 40 m (built) | 7.5 m/s to 36 m (built) | 7 m/s to 34 m, on flaps (built) |
+| Cruise (held Shift) | 16 m/s, about 45 s a bar (built) | 18 m/s, about 45 s (the skate near the ground; built) | 20 m/s, about 45 s, dives to 28 (built) |
+| Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | hover only, no cruise (built) |
+| Noise and glow (hard rule) | loud, bright: heard 60 m off | quiet, dim: heard 12 m off | rush of air, wing trails: heard 30 m off, seen far |
+| Thermal and scan range | 120 m | 30 m | 80 m |
+
+Every rig runs on the same 100 heat bar, cooling on the ground in about
+4 s, and keeps its dash. Mk2 and Mk3 still add about 15% to the rig's lean
+only (`ItemDB.RIG_STRENGTH`), and the tier shows most in the special.
+
+**Specials (Caleb's call: movement that fights, not weapons).** One each,
+themed to the rig, fired from the rig's own key (Left Ctrl, or the mouse's
+forward thumb button). A special moves you first: it can create a fight or get you out
+of one, and any hit it lands is a knockback or a stagger through
+`Combat.deal`, never a kill on its own. Damage stays with guns, melee, the
+ability chips and the artifacts. Each has a visible windup or a sound so
+people can react, a long cooldown, and grows by tier in cooldown and
+flourish, never in damage (Mk1 basic, Mk3 the flashy version):
+
+| Rig | Special | Mk1 | The fight in it | Counter |
+|---|---|---|---|---|
+| Jetpack | Hard burn: a sudden rocket burst straight up or sideways along the stick (built) | about 12 m in 0.6 s, 20 s cooldown | breaks aim and grabs height; the exhaust scorches and knocks back anyone right under you | the burn's roar and flare give it away; it spends a big slice of heat |
+| Boots | Afterburner lunge: a fast dash any way, with a dodge window (built) | about 10 m in 0.35 s, 12 s cooldown | engage or escape up close; whoever you clip is shoved and staggered | a visible crouch before it; a parry or a dodge beats the shove |
+| Wings | Power dive: fold and drop at a spot, then swoop back up or land (built) | dives at up to 34 m/s, 20 s cooldown | an entry from above; landing knocks down anyone close round you | the wings' shriek as they fold; you land in the middle of them |
+
+The rocket swarm, palm blast and scout drone first proposed here are kept
+as ideas for ability chips.
+
+Build order: the shared hover and cruise, then the boots (the furthest from
+their hero), then the wings, then the jetpack; each rig's special lands
+with it. Open for Caleb: the exact numbers after playtests, and the
+special's key.
+
+### The balance pass (today's rigs, being replaced by the hero pass)
 
 Each rig has one clear job and one clear weakness (Caleb's balance pass,
 which replaced the earlier aerial rig proposal and its shared cruise speed).
@@ -3099,7 +3535,7 @@ gunmetal or carbon lit in its rarity's colour, with glowing coil rings,
 vectoring shrouds round the jetpack's nozzles, lit ribs and edges on the
 wings and glowing straps on the boots (`RigModel.tier_look`).
 
-Wings never glide faster by tier (Caleb's call): every tier cruises at 22 m/s
+Wings never glide faster by tier (Caleb's call): every tier cruises at 20 m/s
 and dives at 30, so a bike stays faster over a long run, and only a Mk3's
 boost (22 + 10.6) keeps pace with the Scrapper's for a moment.
 
@@ -3520,9 +3956,22 @@ power station, reached through the plaza's gates and portals like any world.
 Nothing is at stake there (`gear_at_risk` and `weapons_free` off): you bring
 nothing of your own and take nothing home, and nobody can hurt anybody.
 
+- **Arriving (Caleb's call: walk in to the event).** You arrive in a fans'
+  car park west of race control and walk about eleven seconds through the
+  lit paddock arch, down a street of food trucks, tables, people and the
+  league wall, to race control's desks, where you sign on. Anyone back
+  within ten minutes lands just inside the arch instead. Race betting is
+  not built (Caleb's open call; a tote board would go on the street).
+
 - **Classes.** Every track names a class, and only that class's machines
   race it. The first is Street: the Scrapper Bike and the Raider Hoverbike.
-  Rovers and mechs, and sky courses for rigs, are classes still to come.
+  The second is Circuit (Caleb's go-ahead, with every recommendation of
+  its plan): two race cars, the light open-wheel Kestrel that wins in the
+  corners and the heavy Bastion grand tourer that wins on the straights,
+  on Dynamo, a circuit of their own 20 m wide, lit like Coilrun at night.
+  The cars are Meridian's only, move the one racing rating like any race,
+  and a hover-car waits until these two race well. Rovers and mechs, and
+  sky courses for rigs, are classes still to come.
 - **Stock machines, race profiles.** The machines are the track's, waiting
   in the pit bays, never the rider's own (toys stay on the watch here). Each
   vehicle item carries a race profile (`ItemDB.RACE_*`, its `race` stat)
@@ -3666,7 +4115,11 @@ haze and camera drones pacing the racers.
 rocks on Meridian's horizon, and the light turns with it, one way and back
 over 40 minutes: the orange dusk, last light (a burnt red sky, sodium
 lamps coming on), blue hour (magenta to navy, the first stars) and night
-under the ringed giant, lit by it and by the circuit. Road lamps line
+under the ringed giant, lit by it and by the circuit. Night must stay easy
+to drive (Caleb: "night time tracks need more light"): the giant lights
+the salt like a strong moon, the road is drawn lighter after dark so the
+line reads, the lamps stand 24 m apart with wide pools, and headlights
+reach further after dark. Road lamps line
 Coilrun and lit signs and long boards stand back from it (diners, garages,
 fuel, the circuit's own slogans; our own words, never a film's). The road
 turns wet as night falls, so the lamps and signs shine in it. Every player
@@ -3789,9 +4242,15 @@ to find and what it sells for, never raw power. Mk tier is how much was
 invested in it. Mastery is how well you know a gear type (sidegrades only).
 Relic is reserved for prestige items from hard feats in either world.
 
-**Weapon Mk cap.** A Mk2 or Mk3 weapon gains handling, never raw damage:
-magazine, recoil, range and reload speed, about +10% effective in total at
-Mk3 over Mk1. Rigs keep their 15% a tier, in strength only.
+**Weapon Mk cap (Caleb's call, 2 December 2026).** A Mk2 or Mk3 weapon
+gains handling, never raw damage or rate of fire: magazine, recoil, range
+and reload speed, about +10% effective in total at Mk3 over Mk1. Rigs keep
+their 15% a tier, in strength only. Built: each handling stat improves 5% a
+tier (`ItemDB.WEAPON_TIER_STEP`, `WEAPON_HANDLING`, `_weapon_tier`), the
+magazine rounding and a Mk3 holding at least one more round. The Longshot
+DMR and the Breacher Shotgun, the two guns with blueprints, come as Mk2
+and Mk3, crafted from the same blueprint like a rig. Other guns gain tiers
+when they get blueprints.
 
 **Loot split.** Blueprints and most parts come from Frostline. Ashfront keeps
 a light trickle of common parts and pays scrip, upgrade data, rare gear,
@@ -3908,6 +4367,8 @@ shared by solo and online play like the money rules.
 | Mk3 jetpack, boots or wings | That rig's (the same one) | 8 | 2 alloy ingots, 1 reactor core, 2 glacial alloy, 1 engine coil | 1,200 |
 | Longshot DMR | Its own | none | 1 alloy ingot, 2 circuit boards | 300 |
 | Breacher Shotgun | Its own | none | 1 alloy ingot, 3 scrap metal | 300 |
+| Mk2 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 3 | 2 power cells, 1 alloy ingot, 1 cryo core | 400 |
+| Mk3 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 8 | 2 alloy ingots, 1 reactor core, 2 glacial alloy, 1 engine coil | 1,200 |
 | Bulwark Mech | Its own | none | 1 reactor core, 3 alloy ingots, 2 power cells | 2,000 |
 | Kestrel Jet | Its own | none | 1 reactor core, 2 alloy ingots, 4 circuit boards | 2,000 |
 | Thermal Frame | Its own (Frostline) | none | 1 glacial alloy, 1 cryo core, 2 scrap metal | 350 |
@@ -3915,9 +4376,8 @@ shared by solo and online play like the money rules.
 
 Every number in the table and every drop chance is a placeholder until the
 playtest. Not built yet: the mastery gate (rigs have no mastery track to
-gate on yet), Mk2 and Mk3 weapons (what a weapon gains per Mk is still
-open, so the two guns are crafted at base level), Mk2 helmets, salvage and
-insurance.
+gate on yet), Mk2 and Mk3 of the guns without a blueprint, and Mk2
+helmets.
 
 **Rig tiers (Caleb's call, moved to crafting).** The rig tiers in section 5
 (Mk1 to Mk3, each with a higher ceiling and cooler running, never faster)
@@ -3994,7 +4454,12 @@ take, drop and reroll them (`core/economy/contracts.gd` holds the rules,
 `contract_panel.gd` the screen). It offers 3 dailies and 1 weekly from small
 pools, picked by the date (UTC) so everyone sees the same board; a reroll
 changes only your own dailies. Jobs live on the online account, so the board
-is the server's; solo launch-pad runs count nothing yet. A life counts kills,
+is the server's. Solo play is offline play (Caleb's call, 2 December 2026):
+the base's records board carries a contract board of its own, kept in the
+solo profile (`Profile.contracts`, `Profile.contract`) by the same rules,
+counted and paid by a solo sign-out (`Profile.record_raid`). It never moves
+to an online account, since a local file can be edited, and the phone's
+Servers app says so while offline. A life counts kills,
 warlords, strongpoints taken, vehicles ridden (each once) and artifact uses
 (`Raid._count`), plus the loot value and items by tag that came home; only a
 sign-out counts them, and an "extract" needs at least 100 scrip of loot home
@@ -4017,6 +4482,17 @@ extracts gets paid. *Built:* the bounty (50 per player kill in the streak,
 from three kills) pays its killer the same in scrip (Caleb's call), into
 the scrip they carry, so it only counts once banked at a depot or carried
 out alive. Upgrade data on top is still open.
+
+### Seasons (Caleb's call, 2 December 2026)
+
+Seasons are designed before the Early Access launch and ship with the first
+content update, about 6 to 8 weeks after it, once the friends playtest has
+set the pacing. Each season of 8 to 10 weeks is a war campaign built on a
+persistent war (fronts and a war score kept between days, a weekly result
+that changes something). A free cosmetic track is fed by contracts and army
+standing, with season leaderboards, and only session renown is reset.
+Nothing is built yet. Whether there is ever a paid track is a separate open
+decision (section 13).
 
 ### Safety nets
 
@@ -4270,10 +4746,11 @@ Caleb's calls, still open:
   the playtest, on the base's flight course.
 - Should the armies' bots fly? (Rival raiders do, section 2.)
 - Which gadgets to build first from the list in section 4.
+- Seasons (section 10): whether there is ever a paid track beside the free
+  one.
+- Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
+  takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
 - Progression numbers (section 10), all TBD:
-  - What a weapon gains per Mk, and how small the gap must stay. Rigs gain
-    height and range, never speed; should weapons gain any damage at all, or
-    only handling, range and magazine?
   - How much upgrade data each step costs, and the materials or scrip on
     top. (Placeholders are in: 3 and 6 data, 400 and 900 scrip, see the
     table in section 10.)

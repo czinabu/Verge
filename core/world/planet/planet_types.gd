@@ -28,12 +28,22 @@ static func ashland() -> PlanetType:
 	t.display_name = "Ashland"
 	t.blurb = "Burnt plains under a smoke ceiling, lit by fires and a dull sun."
 	t.sky = {
-		"zenith_color": Color(0.32, 0.17, 0.13), "horizon_color": Color(0.78, 0.42, 0.28),
-		"horizon_fall": 2.5, "sun_disc": 0.035, "sun_glow": 0.55, "sun_glow_width": 4.0,
+		# A bright smoky glow low round the horizon, brightest toward the sun
+		# (Caleb's call, after his Helldivers and Space Marine shots): the
+		# fight stands dark against it.
+		"zenith_color": Color(0.32, 0.17, 0.13), "horizon_color": Color(1.0, 0.62, 0.38),
+		"horizon_fall": 3.5, "sun_disc": 0.035, "sun_glow": 1.4, "sun_glow_width": 9.0,
 		"cloud_cover": 0.62, "cloud_scale": 0.3, "cloud_color": Color(0.55, 0.32, 0.24),
 		"cloud_shade": Color(0.17, 0.1, 0.08),
-		"body2_dir": Vector3(-0.6, 0.32, -0.7), "body2_size": 0.035, "body2_color": Color(0.85, 0.55, 0.4),
-		"body_daylight": 0.35,
+		# The shattered moon (Caleb's "planet doom"): a broken body a sixth
+		# of the sky across, burning along its seams, trailing a belt of its
+		# own pieces, hung over the field through the smoke.
+		"body1_dir": Vector3(0.32, 0.4, -0.86), "body1_size": 0.22,
+		"body1_color": Color(0.34, 0.29, 0.27), "body1_band": Color(0.34, 0.29, 0.27), "body1_bands": 0.0,
+		"body1_glow": Color(1.0, 0.45, 0.2), "body1_cracks": 6.0, "body1_crack_color": Color(1.0, 0.4, 0.1),
+		"body1_ring_axis": Vector3(0.35, 1.0, 0.25), "body1_ring": Vector2(1.12, 2.2),
+		"body1_ring_color": Color(0.55, 0.4, 0.32),
+		"body_daylight": 0.6,
 	}
 	# Ash-grey air and a neutral light, so the red lives in the sky's glow,
 	# the fires and the cracks and they stand out (Caleb's look pass, after
@@ -43,12 +53,16 @@ static func ashland() -> PlanetType:
 	# silhouettes in a warm brown haze, while a fight at 30 m stays clear.
 	t.calm = {
 		"sky_tint": Color(0.75, 0.6, 0.55), "sky_energy": 0.95, "sky_saturation": 0.85,
-		"fog_color": Color(0.33, 0.29, 0.26), "fog_density": 0.85,
-		"fog_depth_begin": 32.0, "fog_depth_end": 400.0, "fog_depth_curve": 1.1,
+		# The distance fades into a lit haze, not into the dark, so each
+		# layer back is paler and the rim stands as silhouettes against it.
+		"fog_color": Color(0.56, 0.42, 0.32), "fog_density": 0.85, "sun_scatter": 0.45,
+		"fog_depth_begin": 32.0, "fog_depth_end": 340.0, "fog_depth_curve": 1.1,
 		"fog_height": 5.0, "fog_height_density": 0.07, "haze_height": 0.28,
-		"sun_color": Color(0.95, 0.75, 0.62), "sun_energy": 1.7, "sun_angles": Vector3(-20, 38, 0),
-		"ambient_color": Color(0.5, 0.5, 0.52), "ambient_energy": 1.4,
-		"exposure": 1.25, "saturation": 0.65, "contrast": 1.15, "glow": 0.9,
+		# A low, heavy light (Caleb's "planet doom"): long shadows from a sun
+		# sunk in the smoke, deeper darks, so the fires and the moon's seams burn.
+		"sun_color": Color(0.95, 0.72, 0.58), "sun_energy": 1.5, "sun_angles": Vector3(-14, 38, 0),
+		"ambient_color": Color(0.5, 0.5, 0.52), "ambient_energy": 1.3,
+		"exposure": 1.2, "saturation": 0.65, "contrast": 1.22, "glow": 0.95,
 	}
 	t.storm = {
 		"sky_tint": Color(0.6, 0.5, 0.45), "sky_energy": 0.45, "fog_color": Color(0.32, 0.3, 0.28),
@@ -60,8 +74,11 @@ static func ashland() -> PlanetType:
 	# Battle smoke low over the ground, and banks of it drifting across the
 	# field on the wind (on the graphics picks that draw ground smoke).
 	t.smoke = {"density": 0.012, "colour": Color(0.45, 0.44, 0.44), "depth": 18.0, "war": 0.6, "storm": 1.5,
-		"banks": {"count": 4, "cell": 80.0, "size": Vector3(50.0, 12.0, 32.0), "density": 0.14,
-			"drift": 1.2, "wind": 1.6}}
+		"banks": {"count": 4, "cell": 80.0, "size": Vector3(60.0, 14.0, 40.0), "density": 0.4,
+			"drift": 1.2, "wind": 1.6},
+		# Lit from within by the fires and the lava, glowing toward the sun,
+		# its shafts showing through the gaps in the banks.
+		"scatter": 0.55, "sun": 3.0, "glow": Color(0.1, 0.035, 0.01)}
 	t.terrain = {
 		"base_amp": 9.0, "base_freq": 0.006, "octaves": 4, "warp": 25.0,
 		"ridge_amp": 26.0, "ridge_freq": 0.005, "ridge_cover": 0.18,
@@ -83,6 +100,7 @@ static func ashland() -> PlanetType:
 		{"kind": "boulder", "per_ha": 6.0, "size": Vector2(0.6, 2.4), "max_slope": 0.6},
 		{"kind": "slab", "per_ha": 1.5, "size": Vector2(2.5, 6.0), "max_slope": 0.4},
 		{"kind": "spire", "per_ha": 0.25, "size": Vector2(7.0, 16.0), "max_slope": 0.3, "out": 0.6},
+		{"kind": "outcrop", "per_ha": 0.25, "size": Vector2(9.0, 24.0), "min_slope": 0.22, "max_slope": 2.0, "sink": 0.3, "out": 1.02},
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 1.0, "shot_carry": 1.0}
 	t.footsteps = "dirt"
@@ -214,8 +232,8 @@ static func saltflat() -> PlanetType:
 					"stars": 0.7, "body_daylight": 0.35,
 				},
 				"calm": {
-					"sun_color": Color(0.75, 0.4, 0.7), "sun_energy": 0.35, "sun_angles": Vector3(-6, -58, 0),
-					"ambient_color": Color(0.3, 0.34, 0.6), "ambient_energy": 0.3, "sky_fill": 0.2,
+					"sun_color": Color(0.75, 0.4, 0.7), "sun_energy": 0.55, "sun_angles": Vector3(-6, -58, 0),
+					"ambient_color": Color(0.3, 0.34, 0.6), "ambient_energy": 0.5, "sky_fill": 0.25,
 					"fog_color": Color(0.2, 0.16, 0.3), "exposure": 1.15, "glow": 1.4, "contrast": 1.18,
 					"saturation": 1.1,
 				},
@@ -228,10 +246,11 @@ static func saltflat() -> PlanetType:
 					"cloud_color": Color(0.2, 0.12, 0.2), "cloud_shade": Color(0.03, 0.03, 0.06),
 					"stars": 1.0, "body_daylight": 0.15, "body1_glow": Color(0.4, 0.5, 0.9),
 				},
-				# The light at night is the giant's, from where it hangs.
+				# The light at night is the giant's, from where it hangs: bright
+				# enough to read the road by (Caleb: "hard to see").
 				"calm": {
-					"sun_color": Color(0.55, 0.65, 1.0), "sun_energy": 0.15, "sun_angles": Vector3(-18, 54, 0),
-					"ambient_color": Color(0.2, 0.22, 0.4), "ambient_energy": 0.2, "sky_fill": 0.1,
+					"sun_color": Color(0.55, 0.65, 1.0), "sun_energy": 0.5, "sun_angles": Vector3(-18, 54, 0),
+					"ambient_color": Color(0.26, 0.28, 0.48), "ambient_energy": 0.5, "sky_fill": 0.2,
 					"fog_color": Color(0.06, 0.05, 0.1), "exposure": 1.25, "glow": 1.6, "contrast": 1.2,
 					"saturation": 1.15,
 				},

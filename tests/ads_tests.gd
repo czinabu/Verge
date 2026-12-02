@@ -12,6 +12,7 @@ static func run(t: Node) -> void:
 			["rifle_carbine", "plain sights"],
 			["rifle_carbine,optic_reflex", "a reflex sight"],
 			["rifle_carbine,optic_scope", "a scope"],
+			["dmr_longshot", "a DMR's own scope"],
 			["dmr_longshot,optic_longscope", "an 8x scope"],
 			["pistol_service", "a sidearm"],
 			["power_rail_lance", "a power weapon"]]:
@@ -212,7 +213,11 @@ static func _check_with_skin(t: Node, kit: Array, what: String) -> void:
 				crossed = piece.name
 		t.check(crossed == "", "%s: nothing of the scope stands between the eye and its picture (%s)" % [what, crossed])
 		# The picture's zoom follows the lens as it is drawn, never where a
-		# physics tick parked the hand (Caleb's jumpy 4x and 8x picture).
+		# physics tick parked the hand (Caleb's jumpy 4x and 8x picture). Both
+		# are read now, from the hand as last posed: the frame's own zoom was
+		# worked out before this frame's pose, and on a slow machine the hand
+		# had moved that much further since.
+		controller._update_scope(gun)
 		var steady := controller._scope_cam.fov
 		var parked := p.hand.position
 		p.hand.position = Actor.HAND_REST
@@ -250,12 +255,29 @@ static func _check_with_skin(t: Node, kit: Array, what: String) -> void:
 ## Walking aimed (at the aiming walk, never a run), the first-person view
 ## must hold within a couple of centimetres of the eyes' steady line, and a
 ## run unaimed must not bob the view much more.
+##
+## On the Test Range's open floor, running west from the stage where nothing
+## stands in the way, and measured over a stretch of game time rather than a
+## count of frames: on a busy machine the frames are long, and a hundred of
+## them once carried the runner across Ashfront into something, so the view
+## settling as the body stopped was measured as the bob. A slow machine's
+## run (each frame held back `SLOW_FRAME_MS`) must bob the same.
+const SLOW_FRAME_MS := 40
+## The stretch measured, in seconds of running: the stride is under way by
+## its start, and the run never reaches the range's cover walls by its end.
+const BOB_FROM := 1.0
+const BOB_TO := 2.5
+
+
 static func _check_on_the_move(t: Node) -> void:
 	Look.enabled = true
-	for aim: bool in [true, false]:
+	var unaimed := Vector3.ZERO
+	for run: Array in [[true, 0], [false, 0], [false, SLOW_FRAME_MS]]:
+		var aim: bool = run[0]
+		var slow: int = run[1]
 		var raid := Raid.new()
 		t.add_child(raid)
-		raid.start(Worlds.get_world("ashfront"), 42, ["rifle_carbine", "optic_reflex", "blade_scrap", "plate_light"])
+		raid.start(Worlds.get_world("range"), 42, ["rifle_carbine", "optic_reflex", "blade_scrap", "plate_light"])
 		await t.frames(10)
 		var p := raid.player
 		for i in p.weapons.size():
@@ -267,48 +289,66 @@ static func _check_on_the_move(t: Node) -> void:
 		raid.add_child(controller)
 		controller.set_physics_process(false)
 		controller.view_mode = PlayerController.ViewMode.FIRST
+		# West, along the open floor (the dummies stand north of the stage).
+		controller.yaw = PI * 0.5
 		var cam: Camera3D = controller.camera
 		var span := [Vector3.INF, -Vector3.INF]
-		var seen := [0]
+		# Seconds run, and the slowest the body went while measured.
+		var clock := [0.0, INF]
 		# Read within the frame, after the camera is placed and while the body
 		# is still where it is shown (`ShownMotion`), so only the bob is left.
 		var probe := Probe.new()
-		probe.read = func() -> void:
-			seen[0] += 1
-			if seen[0] < 50:
+		probe.hold_ms = slow
+		probe.read = func(delta: float) -> void:
+			clock[0] += delta
+			if clock[0] < BOB_FROM or clock[0] > BOB_TO:
 				return
+			clock[1] = minf(clock[1], Vector2(p.velocity.x, p.velocity.z).length())
 			var aimed := p.global_basis.orthonormalized() * Basis(Vector3.RIGHT, p.cmd.pitch)
 			var offset := aimed.inverse() * (cam.global_position - p.get_eye_position())
 			span[0] = (span[0] as Vector3).min(offset)
 			span[1] = (span[1] as Vector3).max(offset)
 		raid.add_child(probe)
-		for i in 150:
+		while clock[0] <= BOB_TO:
+			p.cmd.yaw = controller.yaw
 			p.cmd.secondary = aim
 			p.cmd.move = Vector2(0, 1)
 			await t.get_tree().process_frame
 		probe.queue_free()
 		var swing: Vector3 = (span[1] - span[0]) * 1000.0
-		var speed := Vector2(p.velocity.x, p.velocity.z).length()
+		var slowest: float = clock[1]
 		if aim:
-			t.check(speed < p.walk_speed * 0.7, "aimed, you walk rather than run (%.1f m/s)" % speed)
+			t.check(slowest > 0.5 and slowest < p.walk_speed * 0.7, "aimed, you walk rather than run (%.1f m/s)" % slowest)
 			t.check(swing.x < 30.0 and swing.y < 30.0,
 					"aimed on the move, the view holds steady (%.0f mm side, %.0f mm up and down)" % [swing.x, swing.y])
-		else:
-			t.check(swing.x < 30.0 and swing.y < 50.0,
+		elif slow == 0:
+			unaimed = swing
+			t.check(slowest > p.walk_speed, "running, the body keeps running while measured (%.1f m/s at the slowest)" % slowest)
+			t.check(swing.x < 30.0 and swing.y < 30.0,
 					"running, the view bobs only a little (%.0f mm side, %.0f mm up and down)" % [swing.x, swing.y])
+		else:
+			t.check(slowest > p.walk_speed, "running on a slow machine, the body keeps running (%.1f m/s)" % slowest)
+			t.check(absf(swing.x - unaimed.x) < 8.0 and absf(swing.y - unaimed.y) < 8.0,
+					"running on a slow machine (%d ms a frame), the view bobs the same (%.0f mm side, %.0f mm up and down; %.0f and %.0f at full speed)" \
+					% [slow, swing.x, swing.y, unaimed.x, unaimed.y])
 		controller.queue_free()
 		raid.queue_free()
 		await t.frames(3)
 	Look.enabled = false
 
 
-## Calls `read` each frame after everything else has processed.
+## Calls `read` each frame, with the frame's delta, after everything else
+## has processed; with `hold_ms`, first holds the frame back that long (a slow
+## machine).
 class Probe extends Node:
 	var read := Callable()
+	var hold_ms := 0
 
 	func _ready() -> void:
 		process_priority = 10000
 
-	func _process(_delta: float) -> void:
+	func _process(delta: float) -> void:
+		if hold_ms > 0:
+			OS.delay_msec(hold_ms)
 		if read.is_valid():
-			read.call()
+			read.call(delta)
