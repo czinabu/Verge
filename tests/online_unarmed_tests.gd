@@ -3,7 +3,7 @@ extends RefCounted
 ## weapon switch in the command (`ActorCommand.FISTS`), so the server and
 ## the other player's view see them come up and go down again.
 
-const PORT := 24873
+const PORT := 24931
 
 
 static func run(t: Node) -> void:
