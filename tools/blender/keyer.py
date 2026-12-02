@@ -252,6 +252,9 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	hip_rest = rest_world["Hips"].translation.copy()
 	cut = _cut_plane(spec)
 	elbow_turn = None
+	chest_rest = rest_world["Chest"].to_3x3().normalized()
+	if "loose_fist" in spec or "arm" in keys:
+		_close_off_hand(arm, spec.get("loose_fist", 0.75))
 	for frame in range(0, spec["frames"] + 1):
 		scene.frame_set(frame)
 		# Trunk: reset to the base, then turn each bone about its own head
@@ -322,11 +325,16 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 					m.translation.z += heel * 0.06
 				feet[s].matrix_world = _tail_goal(arm, "Foot." + s, m)
 		bpy.context.view_layer.update()
-		elbow_turn = _choose_elbow(arm, poles["R"], "R", elbow_turn)
-		for _pass in range(3):
-			for s in ("R", "L"):
-				_keep_wrist(arm, goals[s], s)
+		if "arm" in keys:
+			_pose_arm(arm, keys["arm"], frame, goals["R"], poles["R"], grip_in_wrist["R"], chest_rest)
+			_keep_wrist(arm, goals["L"], "L")
 			bpy.context.view_layer.update()
+		else:
+			elbow_turn = _choose_elbow(arm, poles["R"], "R", elbow_turn)
+			for _pass in range(3):
+				for s in ("R", "L"):
+					_keep_wrist(arm, goals[s], s)
+				bpy.context.view_layer.update()
 		for name in list(trunk_base.keys()):
 			pb = arm.pose.bones[name]
 			pb.keyframe_insert("rotation_quaternion", frame=frame)
@@ -499,6 +507,83 @@ def _choose_elbow(arm, pole, s: str, last):
 	if os.environ.get("ELBOW_DEBUG"):
 		print("elbow", round(best[0], 1), round(math.degrees(best[1])), round(wrist_bend(arm, s), 1))
 	return best[1]
+
+
+## How far the wrist bends the blade toward the forearm's line (ulnar, the
+## little finger's side) and away from it (radial, the thumb's), degrees.
+WRIST_ULNAR = 35.0
+WRIST_RADIAL = 25.0
+
+
+def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, chest_rest: Matrix) -> None:
+	"""Poses the weapon arm from joint keys, the way an animator does: each
+	key (frame, upper arm's way, forearm's way, the blade's wished way,
+	ease), in the chest's frame so the arm rides the body's turn. The elbow
+	sits where the upper arm ends and the hand where the forearm ends; the
+	forearm turns (pronation) to bring the blade round toward its wished
+	way, and the wrist tips it toward or away from the forearm's line only
+	within a real wrist's range, so the blade follows the arm (Caleb saw
+	wrists bent 90 degrees to aim it)."""
+	chest = vb.bone_world(arm, "Chest").to_3x3().normalized() @ chest_rest.inverted()
+	way = lambda i: (chest @ to_blender(sample_point([(kk[0], kk[1 + i], kk[4]) for kk in k], frame))).normalized()
+	upper = way(0)
+	fore = way(1)
+	blade = way(2)
+	shoulder = vb.bone_world(arm, "UpperArm.R").translation
+	elbow = shoulder + upper * arm.pose.bones["UpperArm.R"].length
+	wrist_at = elbow + fore * arm.pose.bones["LowerArm.R"].length
+	# The hand in the forearm with the wrist straight, from the rest pose.
+	bones = arm.data.bones
+	fa_rest = bones["LowerArm.R"].matrix_local.to_3x3().normalized()
+	wr_rest = bones["Wrist.R"].matrix_local.to_3x3().normalized()
+	wrist_in_fa = fa_rest.inverted() @ wr_rest
+	grip_in_fa = wrist_in_fa @ grip_in_wrist.to_3x3().normalized()
+	b0 = grip_in_fa @ Vector((0, 0, 1))
+	fa = Vector((0, 1, 0)).rotation_difference(fore).to_matrix()
+	# Pronation: turn the forearm about its length so the blade swings
+	# round toward the wished way.
+	have = fa @ b0
+	have_p = have - fore * have.dot(fore)
+	want_p = blade - fore * blade.dot(fore)
+	if have_p.length > 1e-5 and want_p.length > 1e-5:
+		turn = have_p.normalized().angle(want_p.normalized())
+		if have_p.cross(want_p).dot(fore) < 0.0:
+			turn = -turn
+		fa = Matrix.Rotation(turn, 3, fore) @ fa
+	have = fa @ b0
+	# The wrist: tip the blade toward the forearm's line (ulnar) or away
+	# (radial), only as far as a wrist goes.
+	tip = math.degrees(have.angle(fore)) - math.degrees(blade.angle(fore))
+	tip = max(-WRIST_RADIAL, min(WRIST_ULNAR, tip))
+	axis = have.cross(fore)
+	hand = fa @ wrist_in_fa
+	if axis.length > 1e-6:
+		hand = Matrix.Rotation(math.radians(tip), 3, axis.normalized()) @ hand
+	m = hand.to_4x4()
+	m.translation = wrist_at
+	goal.matrix_world = _tail_goal(arm, "Wrist.R", m)
+	mid = shoulder.lerp(wrist_at, 0.5)
+	out = elbow - mid
+	pole.location = elbow + (out.normalized() if out.length > 1e-4 else Vector((0, 0, -1))) * 0.4
+	bpy.context.view_layer.update()
+
+
+def _close_off_hand(arm, amount: float) -> None:
+	"""Closes the empty hand into a loose fist: its finger bones take the
+	weapon hand's grip, mirrored, `amount` of the way (Caleb saw it held
+	open like a claw in every frame)."""
+	for pb in arm.pose.bones:
+		if pb.name.endswith(".L") and pb.name.startswith(FINGERS):
+			other = arm.pose.bones.get(pb.name[:-2] + ".R")
+			if other is None:
+				continue
+			q = other.matrix_basis.to_quaternion()
+			mirrored = Quaternion((q.w, q.x, -q.y, -q.z))
+			now = pb.matrix_basis.to_quaternion()
+			pb.rotation_mode = "QUATERNION"
+			pb.rotation_quaternion = now.slerp(mirrored, amount)
+			pb.keyframe_insert("rotation_quaternion", frame=0)
+	bpy.context.view_layer.update()
 
 
 def _keep_wrist(arm, goal, s: str) -> None:

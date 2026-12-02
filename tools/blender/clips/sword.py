@@ -243,6 +243,41 @@ PARRY = {
 }
 
 
+# -- joint-keyed clips -------------------------------------------------------
+# Keyed the way an animator keys an arm: the upper arm's way from the
+# shoulder, the forearm's way from the elbow, and the way the blade should
+# point, all in the chest's frame (x right, y up, z back) so the arm rides
+# the body's turn. The blade follows the arm; the wrist only tips it within
+# a real wrist's range (`keyer._pose_arm`).
+
+# The ready guard: the elbow down and in front of the hip, the forearm out
+# ahead, the point up at the throat of whoever stands in front.
+ARM_READY = ((0.15, -0.85, -0.45), (-0.12, 0.2, -0.97), (-0.1, 0.45, -0.89))
+
+
+def _arm(frame: int, pose: tuple, ease: str = "inout") -> tuple:
+	return (frame, pose[0], pose[1], pose[2], ease)
+
+
+LIGHT_RIGHT["keys"].pop("hand")
+LIGHT_RIGHT["keys"].pop("elbow")
+LIGHT_RIGHT["keys"]["arm"] = [
+	_arm(0, ARM_READY),
+	# Cocked over the right shoulder: the upper arm out and up, the forearm
+	# up beside the head, the blade laid back over the shoulder.
+	_arm(8, ((0.75, 0.45, 0.3), (0.05, 0.9, 0.3), (-0.2, 0.5, 0.85)), "out2"),
+	# Thrown forward, the elbow leading and the blade coming over.
+	_arm(10, ((0.6, 0.45, -0.65), (0.2, 0.55, -0.8), (-0.1, 0.9, -0.3)), "in"),
+	# The hit: the arm long out ahead, a soft elbow, the blade across.
+	_arm(12, ((0.25, 0.05, -0.97), (-0.25, -0.05, -0.97), (-0.6, 0.2, -0.75)), "in"),
+	_arm(14, ((0.0, -0.35, -0.94), (-0.5, -0.3, -0.8), (-0.75, -0.4, -0.5)), "out"),
+	# Carried through past the left hip, outside the body.
+	_arm(17, ((-0.2, -0.7, -0.65), (-0.6, -0.5, -0.6), (-0.6, -0.7, 0.3)), "out2"),
+	_arm(26, ARM_READY),
+]
+LIGHT_RIGHT["loose_fist"] = 0.75
+
+
 # Footwork and the collarbones. Every attack moves the legs: the weight
 # rocks back onto the rear foot in the windup (the front heel light), the
 # front foot steps in on the cut, the rear foot pivots on its ball and its
