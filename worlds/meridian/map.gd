@@ -103,6 +103,7 @@ const StandsScript := preload("res://worlds/meridian/stands.gd")
 const SkylineScript := preload("res://worlds/meridian/skyline.gd")
 const SpectacleSolid := preload("res://worlds/meridian/spectacle_solid.gd")
 const WorksScript := preload("res://worlds/meridian/works.gd")
+const Paddock := preload("res://worlds/meridian/paddock.gd")
 ## Half the salt pan's width: past it the dunes rise (`_build_far_land`),
 ## near enough that the works run up into them.
 const GROUND_HALF := 900.0
@@ -122,6 +123,7 @@ const WORKS_KEEP_OUT := [
 	[Vector3(-560, 0, 230), 40.0], [Vector3(160, 0, -470), 40.0], [Vector3(360, 0, -200), 35.0],
 	[Vector3(-520, 0, -300), 35.0], [Vector3(-300, 0, 640), 60.0],
 	[DynamoScript.AT + Vector3(50, 0, 160), 70.0, 40.0], [DynamoScript.AT + Vector3(10, 0, 95), 70.0, 30.0],
+	Paddock.KEEP_OUT,
 ]
 
 ## The relay pylons the chicane threads through.
@@ -516,19 +518,8 @@ func _build_pits() -> void:
 	# The tuning benches, behind each machine's bays.
 	_tune_bench(Vector3(-126.5, 0, PIT_Z - 3.0), TRACK_ID, "bike_scrapper", AMBER)
 	_tune_bench(Vector3(-90.5, 0, PIT_Z - 3.0), TRACK_ID, "bike_raider", CYAN)
-	# Where a racer arrives: by the pit building's door.
-	var spawn := Marker3D.new()
-	spawn.add_to_group("spawn_player")
-	spawn.position = Vector3(-160, 0.3, PIT_Z - 2.0)
-	add_child(spawn)
-	var pad := MeshInstance3D.new()
-	pad.mesh = CylinderMesh.new()
-	pad.mesh.top_radius = 2.6
-	pad.mesh.bottom_radius = 2.6
-	pad.mesh.height = 0.1
-	pad.mesh.material = _glow(AMBER, 1.5, 0.7)
-	pad.position = spawn.position + Vector3(0, -0.24, 0)
-	add_child(pad)
+	# Where a racer arrives: the paddock west of race control (`paddock.gd`).
+	Paddock.markers(self)
 	# Race control: a sign over the bays saying how a run starts.
 	var sign := Label3D.new()
 	sign.text = "RACE CONTROL · COILRUN\nTake a machine from a bay to start a time trial"
@@ -967,6 +958,7 @@ func _dress() -> void:
 	_dress_pylons(art)
 	_dress_spectacle(art)
 	_dress_street(art)
+	Paddock.lights(art)
 
 
 ## The lamps' light and the signs' faces (`_build_street`).
@@ -1155,6 +1147,7 @@ func _dress_spectacle(art: Node3D) -> void:
 	_dress_control_tower(st)
 	_skyhook.call("dress", st)
 	_dynamo.call("dress", st)
+	Paddock.dress(st)
 	SkylineScript.new(st, LAYOUT_SEED + 2).call("build", race_tracks())
 	st.call("finish")
 	var works: RefCounted = WorksScript.new(art, LAYOUT_SEED + 4, WORKS_KEEP_OUT.duplicate(true))

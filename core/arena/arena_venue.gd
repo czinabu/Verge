@@ -20,14 +20,19 @@ extends WorldDef
 ## faces in group "arena_board" (`BOARD_SIZE`, facing +Z) where the big board
 ## shows the bout; Marker3D nodes in group "arena_booth" where a spectator
 ## stands to use a bookmaker's booth, each with a child "Screen" (a
-## `WorldScreen` face, 1.6 by 0.9 metres, facing +Z); and a `set_stage(phase,
-## elapsed)` method the `Arena` calls every tick to move the doors and the
-## rising barriers.
+## `WorldScreen` face, 1.6 by 0.9 metres, facing +Z), with an optional meta
+## "kind" ("tickets" or "bets") that narrows what its screen offers;
+## Marker3D nodes in group "arena_seat" in the stands, where spectators who
+## stray into the pit and fighters after a bout are put; and a
+## `set_stage(phase, elapsed)` method the `Arena` calls every tick to move
+## the doors and the rising barriers. Everyone arrives outside, in the
+## forecourt (`forecourt.gd`), and walks in up a ramp through the rim.
 ##
 ## Load with `const ArenaVenue := preload("res://core/arena/arena_venue.gd")`.
 
 const ID := "arena"
 const ArenaScript := preload("res://core/arena/arena.gd")
+const Forecourt := preload("res://core/arena/forecourt.gd")
 
 ## Inside this radius from the center is the fighting floor. The stands start past the wall.
 const PIT_RADIUS := 20.0
@@ -123,6 +128,8 @@ func _init() -> void:
 	portal_home = false
 	# Nobody can be hurt outside a bout anyway, and fighters start together.
 	spawn_protection = 0.0
+	# Back within ten minutes: in at the turnstiles, not the car park.
+	return_window = 600.0
 
 
 func new_raid() -> Raid:
@@ -282,6 +289,7 @@ class Pit:
 		_spectator_spots()
 		_board()
 		_booths()
+		Forecourt.new().build(self)
 		_dress()
 		_flush()
 		set_stage("idle", -1.0)
@@ -405,7 +413,10 @@ class Pit:
 				_segment(i, inner + TIER_DEPTH * 0.5, TIER_DEPTH, bottom, top, mat, stands)
 		var rim_top := WALL_HEIGHT + STAND_TIERS * TIER_RISE + 4.0
 		for i in SEGMENTS:
-			_segment(i, OUTER_RADIUS + 0.5, 1.0, 0.0, rim_top, _wall_mat, stands)
+			# Due south the rim is open below its gate, where the
+			# forecourt's ramp comes in to the top tier.
+			var bottom := Forecourt.RIM_GATE_TOP if i == 0 else 0.0
+			_segment(i, OUTER_RADIUS + 0.5, 1.0, bottom, rim_top, _wall_mat, stands)
 
 	## An unseen lid over the floor: fighters fly under it, never over the stands' heads.
 	func _build_ceiling() -> void:
@@ -494,7 +505,9 @@ class Pit:
 			sign_label.position = Vector3(0, 0.66, 0)
 			screen.add_child(sign_label)
 
-	## Spectators arrive on the lower tiers, spread around the ring.
+	## Seats on the lower tiers, spread around the ring: where a spectator
+	## who strays into the pit is put back, and where fighters go after a
+	## bout. Everyone arrives outside, in the forecourt.
 	func _spectator_spots() -> void:
 		for tier in 2:
 			var radius := WALL_RADIUS + 0.3 + (tier + 0.5) * TIER_DEPTH
@@ -505,7 +518,7 @@ class Pit:
 				marker.position = Vector3(sin(angle) * radius, height, cos(angle) * radius)
 				# Facing the pit.
 				marker.rotation.y = angle
-				marker.add_to_group("spawn_player")
+				marker.add_to_group("arena_seat")
 				add_child(marker)
 
 	# --- Building blocks ------------------------------------------------------
@@ -836,6 +849,9 @@ class Pit:
 				var bearing := TAU * (i + _art_rng.randf() * 0.4) / count
 				# Leave the bookmakers' booths clear on the lowest tier.
 				if tier == 0 and _near_booth(bearing):
+					continue
+				# And the top tier where the ramp comes in through the rim.
+				if tier == STAND_TIERS - 1 and absf(wrapf(bearing, -PI, PI)) < 0.14:
 					continue
 				# The back of the tier: the front stays clear for real spectators.
 				var radius := inner + 1.9 + _art_rng.randf() * (TIER_DEPTH - 2.3)
