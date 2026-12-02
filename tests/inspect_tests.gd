@@ -134,7 +134,7 @@ static func _check_pose(t: Node) -> void:
 		var kind := "sidearm" if weapon is Gun and weapon.is_sidearm else ("gun" if weapon is Gun else "blade")
 		p.active_weapon_index = i
 		p.cmd.inspect = false
-		await t.frames(70)
+		await _drawn_frames(t, 70)
 		var eye := p.get_eye_position()
 		var ahead := -p.global_basis.z
 		var ready_at := weapon.visual.global_position
@@ -165,7 +165,7 @@ static func _check_pose(t: Node) -> void:
 				"%s: posed every few frames, it stays in the hand between poses" % kind)
 		skin._detail_every = 1
 		p.cmd.inspect = false
-		await t.frames(60)
+		await _drawn_frames(t, 60)
 		var back := rad_to_deg(Quaternion(ready_turn).angle_to(Quaternion(weapon.visual.global_basis.orthonormalized())))
 		t.check(weapon.visual.global_position.distance_to(ready_at) < 0.05 and back < 6.0 and pose.inspect <= 0.0,
 				"%s: back to the ready hold once done (%.2f m, %.0f degrees off)" % [kind,
@@ -196,3 +196,11 @@ static func _check_pose(t: Node) -> void:
 	Look.enabled = false
 	raid.queue_free()
 	await t.frames(2)
+
+
+## Waits `count` drawn frames, each of which poses the body. A busy machine
+## can run several physics ticks a drawn frame, so physics ticks alone may
+## leave the body posed only a few times and the gun still on its way.
+static func _drawn_frames(t: Node, count: int) -> void:
+	for i in count:
+		await t.get_tree().process_frame
