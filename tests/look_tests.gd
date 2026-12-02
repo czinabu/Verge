@@ -183,7 +183,8 @@ static func run(t: Node) -> void:
 				var file: String = entry[1]
 				if Look.HERO_GUNS.has(file):
 					file = Look.HERO_GUNS[file][0]
-				t.check(ResourceLoader.exists(Look.WEAPONS + file), "a '%s' has a model" % tag)
+				var folder := Look.OWN_GUNS if file.begins_with(Look.OWN_GUN_PREFIX) else Look.WEAPONS
+				t.check(ResourceLoader.exists(folder + file), "a '%s' has a model" % tag)
 	t.check(picks.size() == 4, "each gun type has its own model")
 
 	# Melee models, also by tag, standing blade-up with the grip at the hand.
@@ -292,9 +293,10 @@ static func run(t: Node) -> void:
 		gun.item_id = id
 		var model := Look.weapon_model(gun)
 		gun.free()
-		# A hero gun keeps its own look, no kit or tones over it
-		# (`hero_models_tests.gd`).
-		if Look.HERO_GUNS.has(str(model.get_meta("gun_file", ""))):
+		# A hero gun or one of our own keeps its own look, no kit or tones
+		# over it (`hero_models_tests.gd`, `own_guns_tests.gd`).
+		var gun_file := str(model.get_meta("gun_file", ""))
+		if Look.HERO_GUNS.has(gun_file) or gun_file.begins_with(Look.OWN_GUN_PREFIX):
 			model.free()
 			continue
 		var kit := model.get_node_or_null("Kit")

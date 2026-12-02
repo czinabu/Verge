@@ -106,7 +106,11 @@ date in the same PR.
   `build_guns.py --attachments all` from `tools/blender/guns/attachments.py`,
   every "model" stat must have one: `own_guns_tests.gd`), moving the
   "Sight" to the model's "Sight" marker and a scope's "Lens" to its
-  "Eyepiece", sized to its glass and merges each
+  "Eyepiece", sized to its glass. A magazine hangs raked the way the gun's
+  own goes in (its "MagWell" marker's +Y, `magazine_up`), so it curves on
+  forward like the gun's own, or down the grip of a grip-fed gun; a gun of
+  ours with no "Mag" marker (the tube-fed pump shotgun) keeps a fitted
+  magazine's stats but does not show it and merges each
   attachment's unnamed parts that are set alike into one mesh per look
   (`merge_pieces` with `alike`: an optic was some thirty draws on every
   gun in the world); named parts (the scope's "Lens") and markers stay. An optic's "Sight"

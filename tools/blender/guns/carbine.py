@@ -93,13 +93,14 @@ def build():
 	for s in (-1.0, 1.0):
 		k.side("Panel" + ("R" if s < 0 else "L"), [(0.07, low + 0.045), (0.07, 0.01), (mag0 - 0.01, 0.01), (mag0 - 0.01, -0.045)],
 				0.003, "Polymer", y=s * 0.0245, bevel=0.0008)
-	# The magazine, raked back a touch, with a lit window.
+	# The magazine, curving forward a touch like every box magazine (an
+	# extended one carries the same curve on), with a lit window.
 	pts_f, pts_b = [], []
 	for i in range(9):
 		u = i / 8
 		t = MAG_LEN * u
-		cx = MAG_X - math.sin(math.radians(4 + 6 * u)) * t
-		cz = -0.05 - math.cos(math.radians(4 + 6 * u)) * t
+		cx = MAG_X + math.sin(math.radians(2 + 5 * u)) * t
+		cz = -0.05 - math.cos(math.radians(2 + 5 * u)) * t
 		pts_f.append((cx + 0.03, cz))
 		pts_b.append((cx - 0.03, cz))
 	k.side("Magazine", pts_b[:1] + pts_f + list(reversed(pts_b)), 0.027, "Polymer", bevel=0.002)
@@ -170,7 +171,7 @@ def build():
 	k.marker("ForeGrip", (FX, 0.0, -0.032))
 	k.marker("Stock", (0.0, 0.0, -DROP))
 	k.marker("Sight", (rs, 0.0, SIGHT))
-	k.marker("MagWell", (MAG_X, 0.0, -0.052), up=k.gun_dir(math.sin(math.radians(4)), math.cos(math.radians(4))))
+	k.marker("MagWell", (MAG_X, 0.0, -0.052), up=k.gun_dir(-math.sin(math.radians(2)), math.cos(math.radians(2))))
 	k.marker("Mag", (MAG_X, 0.0, -0.052))
 	k.marker("Charge", (ch + 0.004, 0.037, 0.023))
 	k.marker("Optic", (0.3, 0.0, RAIL))

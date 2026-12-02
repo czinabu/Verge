@@ -100,9 +100,16 @@ def fit(root, names: list) -> None:
 		build, mount = attachments.ALL[name]
 		att = build()
 		if mount not in marks:
-			bpy.data.objects.remove(att)
+			for o in list(att.children_recursive) + [att]:
+				bpy.data.objects.remove(o)
 			continue
 		att.matrix_world = Matrix.Translation(marks[mount].matrix_world.translation)
+		if mount == "Mag" and "MagWell" in marks:
+			# Raked the way the gun's own magazine goes in: the well's +Y
+			# (gun space) is Blender's marker +Z after `EMPTY_FIX`.
+			up = (marks["MagWell"].matrix_world.to_3x3() @ gunkit.EMPTY_FIX.to_3x3().transposed() @ Vector((0, 1, 0)))
+			att.matrix_world = Matrix.Translation(marks[mount].matrix_world.translation) @ \
+					Vector((0, 0, 1)).rotation_difference(up.normalized()).to_matrix().to_4x4()
 		fold = {"Optic": "Iron", "Mag": "Magazine"}.get(mount)
 		if fold:
 			for o in gun_root.children:

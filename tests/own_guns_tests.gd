@@ -68,7 +68,19 @@ static func _check_gun(t: Node, gun_id: String) -> void:
 			visual.add_child(model)
 			Look.mount_attachments(visual)
 			var part := visual.get_node_or_null("Attachments/" + Loadout.attachment_slot(id)) as Node3D
+			if gun_id == "shotgun_breacher" and Loadout.attachment_slot(id) == "magazine":
+				# Fed from its tube: a box magazine counts but is not shown.
+				t.check(part != null and not part.visible, "%s: fitted but unseen on a tube-fed gun" % what)
+				visual.free()
+				gun.free()
+				continue
 			t.check(part != null and part.has_meta("dressed"), "%s: wears its own model" % what)
+			if part != null and Loadout.attachment_slot(id) == "magazine":
+				# It hangs the way the gun's own magazine goes in: straight
+				# down a rifle's well, down the grip of a grip-fed gun.
+				var down := -(part.basis * Vector3.UP)
+				var want := 0.25 if gun_id == "smg_stinger" else 0.0
+				t.check(down.y < -0.9 and absf(down.z - want) < 0.1, "%s: hangs raked with the gun's own (%s)" % [what, down])
 			if part != null:
 				var meshes := part.find_children("*", "MeshInstance3D", true, false)
 				t.check(not meshes.is_empty() and meshes.size() <= 8,

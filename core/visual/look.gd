@@ -457,6 +457,10 @@ const DEFAULT_GUN := "AR_3.glb"
 ## named markers for the hands and attachments (`_read_markers`).
 const OWN_GUNS := "res://assets/weapons/verge/"
 const OWN_GUN_PREFIX := "Verge_"
+## Our own guns are held by their real grip, like a hero gun, so their low
+## carry is lifted the same way (`ActionPose.carry_point`).
+const OWN_CARRY := Vector3(0.0, 0.08, -0.04)
+const OWN_CARRY_SIDEARM := Vector3(0.0, 0.05, 0.0)
 ## Where attachments sit on each gun model. The optic sits on top of the gun
 ## and the muzzle device on the end of the barrel, both found from the mesh;
 ## this gives how far along the gun the optic goes (0 at the stock, 1 at the
@@ -3244,6 +3248,8 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	# (`ActionPose.carry_point`).
 	if hero and GUN_MOUNTS.get(file, {}).has("carry"):
 		holder.set_meta("carry_lift", GUN_MOUNTS[file]["carry"])
+	elif hero and file.begins_with(OWN_GUN_PREFIX):
+		holder.set_meta("carry_lift", OWN_CARRY_SIDEARM if weapon is Gun and (weapon as Gun).is_sidearm else OWN_CARRY)
 	holder.add_child(model)
 	if length <= 0.0:
 		var built := model_bounds(model).size
@@ -3351,12 +3357,16 @@ func mount_attachments(visual: Node3D) -> void:
 		for part in fitted.get_children():
 			if part is Node3D and mounts.has(part.name):
 				(part as Node3D).position = mounts[part.name]
+				if part.name == "magazine" and mounts.has("magazine_up"):
+					(part as Node3D).basis = Basis(Quaternion(Vector3.UP, mounts["magazine_up"]))
 				part.set_meta("mounted", true)
 	if mounts.get("marked", false):
 		_fold_own_parts(model, fitted)
 	if fitted != null:
 		for part in fitted.get_children():
-			if part is Node3D and not (part.name == "optic" and mounts.has("scope")):
+			if part is Node3D and part.name == "magazine" and mounts.get("no_magazine", false):
+				(part as Node3D).visible = false
+			elif part is Node3D and not (part.name == "optic" and mounts.has("scope")):
 				dress_attachment(part as Node3D)
 	if mounts.has("scope"):
 		_builtin_scope(visual, fitted, mounts)
@@ -3743,6 +3753,16 @@ func _read_markers(model: Node3D, out: Dictionary) -> void:
 		var at: Variant = spot.call(pair[0])
 		if at != null:
 			out[pair[1]] = (at as Transform3D).origin
+	# A gun of ours with no "Mag" marker takes no box magazine (the pump
+	# shotgun feeds from its tube): a fitted one still counts, unseen.
+	if spot.call("Mag") == null:
+		out.erase("magazine")
+		out["no_magazine"] = true
+	# A magazine hangs the way the gun's own goes in, raked like it (a
+	# grip magazine down the grip).
+	var well: Variant = spot.call("MagWell")
+	if well != null and out.has("magazine"):
+		out["magazine_up"] = (well as Transform3D).basis.y.normalized()
 	var fore: Variant = spot.call("ForeGrip")
 	if fore != null:
 		var f: Transform3D = fore
