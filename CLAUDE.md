@@ -164,6 +164,7 @@ A new system gets a new file and a line here.
 - `docs/systems/audio.md`: Footsteps, engines, each world's ambience, the music and its volume, and keeping sound light on a laptop.
 - `docs/systems/rift.md`: The Basalt Rift: its map of basalt over lava, the lava that burns and what floats on it, updrafts, the Sky Leviathan and its rig rewards.
 - `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
+- `docs/systems/content-lint.md`: The content checker (every item stat, vehicle seat, world's loot, contract and bot meta is read by something) and the new-item starter (`tools/new_item`: a new weapon or vehicle copied from one that works, on the Test Range and under test).
 
 ## Conventions
 
@@ -218,6 +219,7 @@ godot --headless --path . res://tests/gun_bench.tscn   # every gun's time to kil
 godot --path . res://tests/equip_bench.tscn -- --walk   # what an equip costs in the base, and whether you keep moving
 godot --headless --fixed-fps 60 --path . res://tests/race_bench.tscn   # lap times per race machine, flags any 3% off its class
 godot --headless --path . res://tools/new_world/new_world.tscn -- --id <id> --name "<Name>" [--planet <type>]   # a new world's folder, map, roster, tests and rules file from the template
+godot --headless --path . res://tools/new_item/new_item.tscn -- --weapon|--vehicle --id <id> --name "<Name>" [--like <item id>]   # a new gun, blade or vehicle copied from one, on the Test Range with its own test
 ```
 
 CI (`.github/workflows/tests.yml`) runs the suite in two tiers. The offline

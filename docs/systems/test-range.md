@@ -62,7 +62,9 @@ All round the stage (`map.gd`'s `STAGE`), where players arrive facing north:
 - A roofed hall to the north-west, 24 by 24 m inside and 9 m to its roof,
   with its door toward the stage: hovering and flying under a roof
   (`range_hall` marker, an "indoors" room).
-- Racks beside the stage: caches of every flight rig ("rigs"), guns and kit.
+- Racks beside the stage: caches of every flight rig ("rigs"), guns, kit,
+  and "new": every weapon `tools/new_item` made, in hand at once
+  (docs/systems/content-lint.md).
 - A vehicle row to the south-east: one bay per vehicle `ItemDB` knows
   ("vehicle:<id>"), refilled `vehicle_respawn_time` (20 s) after one leaves.
 - The camera rig: "camera_rig" markers (meta "name" and "look") round the
