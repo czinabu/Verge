@@ -101,14 +101,21 @@ BLADES = ("sword", "katana", "knife")
 FIST_HALF = 0.05
 
 
-def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Object:
+def hold(arm: bpy.types.Object, weapon: str, hand: str = "R", as_game=None) -> bpy.types.Object:
 	"""Puts a melee model in the hand: a blade's fist closed just under its
 	guard (found from the model's shape), a haft's at `WEAPONS`' grip up from
 	the butt, the blade out of
 	the thumb side along the line from the little finger's knuckle to the
 	index finger's. Placed from the pose of the current frame and then
-	parented to the wrist, so it follows the hand from there."""
-	path, length, grip = WEAPONS[weapon]
+	parented to the wrist, so it follows the hand from there.
+
+	`as_game` (an entry of `tools/blender/game_grips.gd`'s file) holds a
+	model exactly the way `Look._melee_model` does instead: placed about the
+	handle's line as the game places it, the hand `grip` metres up it."""
+	if as_game is not None:
+		path, length, grip = as_game["glb"], as_game["length"], as_game["grip"]
+	else:
+		path, length, grip = WEAPONS[weapon]
 	before = set(bpy.data.objects)
 	bpy.ops.import_scene.gltf(filepath=os.path.join(REPO, path))
 	parts = [o for o in bpy.data.objects if o not in before]
@@ -117,7 +124,7 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Objec
 	# The model's long axis and its two ends, in world space after import.
 	pts = [o.matrix_world @ v.co for o in meshes for v in o.data.vertices]
 	spans = [max(p[a] for p in pts) - min(p[a] for p in pts) for a in range(3)]
-	axis = spans.index(max(spans))
+	axis = 2 if as_game is not None else spans.index(max(spans))
 	lo = min(p[axis] for p in pts)
 	hi = max(p[axis] for p in pts)
 	root = bpy.data.objects.new("Held_" + weapon, None)
@@ -125,6 +132,10 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Objec
 	for o in parts:
 		if o.parent is None:
 			o.parent = root
+	if as_game is not None:
+		# Written by the game already placed: its foot at the origin, the
+		# handle up its line (Blender's import turns Godot's y up to z).
+		return _hang(arm, root, Matrix.Identity(4), grip, hand, weapon)
 	scale = length / (hi - lo)
 	# The model's width along its length, in `STATIONS` slices from `lo`.
 	others = [a for a in range(3) if a != axis]
@@ -135,16 +146,18 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Objec
 		near = [p for p in pts if a0 <= p[axis] <= a1]
 		widths.append(max(max(p[k] for p in near) - min(p[k] for p in near) for k in others) if near else 0.0)
 	widest = widths.index(max(widths))
-	if weapon in BLADES:
+	if as_game is not None:
+		pommel_hi = False
+	elif weapon in BLADES:
 		# A blade's widest slice is its guard, and the pommel is the end
 		# nearer it; the fist closes just under the guard, its index finger
 		# against it (Caleb saw the fist at the foot of the hilt).
 		pommel_hi = widest >= STATIONS / 2
 		from_pommel = list(reversed(widths)) if pommel_hi else widths
 		guard = (STATIONS - 1 - widest) if pommel_hi else widest
-		# Down to the guard's pommel side: the first slice still over half
-		# its width.
-		while guard > 0 and from_pommel[guard - 1] > from_pommel[guard] * 0.5:
+		# Down to the guard's pommel side: the first slice still nearly as
+		# wide as it.
+		while guard > 0 and from_pommel[guard - 1] > from_pommel[guard] * 0.85:
 			guard -= 1
 		grip = guard * length / STATIONS - FIST_HALF
 	else:
@@ -157,6 +170,12 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Objec
 	offset = Matrix.Translation(-Vector([pommel if a == axis else 0.0 for a in range(3)]))
 	root.matrix_world = Matrix.Scale(scale, 4) @ turn @ offset
 	bpy.context.view_layer.update()
+	return _hang(arm, root, Matrix.Scale(scale, 4) @ turn @ offset, grip, hand, weapon)
+
+
+def _hang(arm, root, placed: Matrix, grip: float, hand: str, weapon: str) -> bpy.types.Object:
+	"""Puts the holder (its +Z the handle, the pommel at its origin, `root`
+	at `placed` in it) at the fist, `grip` metres up the handle."""
 	# Where it goes: the fist's grip point and the thumb-side axis.
 	s = "." + hand
 	idx = bone_world(arm, "Index1" + s).translation
@@ -177,7 +196,7 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R") -> bpy.types.Objec
 	holder.matrix_world = frame
 	root.parent = holder
 	root.matrix_parent_inverse = Matrix.Identity(4)
-	root.matrix_basis = Matrix.Scale(scale, 4) @ turn @ offset
+	root.matrix_basis = placed
 	# Hang the holder on the wrist bone, keeping where it is now.
 	world = holder.matrix_world.copy()
 	holder.parent = arm

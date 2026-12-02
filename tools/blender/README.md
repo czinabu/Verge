@@ -34,3 +34,27 @@ beside the clip in `assets/`.
 The eye view is placed where the game's first-person camera is
 (`ActorSkin.eye_point`), with the head and hair hidden as the game hides them,
 so a clip is checked from the eyes before it reaches the game.
+
+## Fitted grips
+
+`make_grips.py` fits the weapon hand's fingers to every melee model's handle,
+for each body build, and writes `assets/characters/humans/clips/verge_grips_<build>.glb`
+(one one-frame finger clip a model) and `.tres` (where the handle runs through
+each fitted hand, in a frame built from the knuckles, so it reads the same in
+Godot). It first runs the game (`godot` on the path, or `--godot <path>`) with
+`game_grips.gd`, which builds each model the way `Look._melee_model` does
+(handle slimmed by `Look.slim_handle`) and says where the hand closes on it,
+so the fit is made on exactly what the game shows.
+
+```
+tools/blender/run.sh tools/blender/make_grips.py --                          # all builds, into the game
+tools/blender/run.sh tools/blender/make_grips.py -- --builds m --out /tmp/g --render /tmp/g/r   # one build, with close-ups
+godot --headless --path . --import                                            # then import, and commit the .import files
+```
+
+The fit (`grip_check.wrap_grip`): the handle is seated against the palm, then
+each finger and the thumb close joint by joint from straight toward the game's
+fist until the rest of the finger would touch the handle's surface. A flat or
+ridged handle counts as round at most of its width (`GRIP_SHARE`), since the
+game rolls a blade in the fist through a cut. Run it again after changing a
+melee model, its length, `Look.grip_radius` or `Look._fit_hands`.

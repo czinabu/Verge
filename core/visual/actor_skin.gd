@@ -881,6 +881,9 @@ func _ready() -> void:
 		arm.look = look
 		add_child(arm)
 		var fist: String = _anims.get("fist", _anims.get("idle_melee", ""))
+		# A person's body closes its hand with the grip fitted to each melee
+		# model (`Look.grip_clip`); any other body keeps its one fist.
+		arm.build = body_build() if _appearance.has("build") else ""
 		arm.setup(def, _player.get_animation(fist) if _player and fist != "" else null)
 		_teach_arm.call_deferred()
 		if _player:

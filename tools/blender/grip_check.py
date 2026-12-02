@@ -15,18 +15,33 @@ import vb  # noqa: E402
 FINGERS = ("Thumb", "Index", "Middle", "Ring", "Pinky")
 
 
+def _surface_points(held) -> list:
+	"""Points over a model's surface (world): its vertices and points along
+	its edges, so a low-poly handle (a long box with corners only at its
+	ends) is measured along its whole length."""
+	pts = []
+	for o in held.children_recursive:
+		if o.type != "MESH":
+			continue
+		m = o.matrix_world
+		vs = [m @ v.co for v in o.data.vertices]
+		pts.extend(vs)
+		for e in o.data.edges:
+			a, b = vs[e.vertices[0]], vs[e.vertices[1]]
+			n = min(40, int((a - b).length / 0.004))
+			for i in range(1, n):
+				pts.append(a.lerp(b, i / n))
+	return pts
+
+
 def handle_radius(held, grip_axis: Vector, grip_at: Vector) -> float:
 	"""The handle's radius where the fist closes: the model's points within
 	3 cm of the fist along the handle, their farthest from its line."""
 	best = 0.0
-	for o in held.children_recursive:
-		if o.type != "MESH":
-			continue
-		for v in o.data.vertices:
-			p = o.matrix_world @ v.co
-			along = (p - grip_at).dot(grip_axis)
-			if abs(along) < 0.025:
-				best = max(best, ((p - grip_at) - grip_axis * along).length)
+	for p in _surface_points(held):
+		along = (p - grip_at).dot(grip_axis)
+		if abs(along) < 0.025:
+			best = max(best, ((p - grip_at) - grip_axis * along).length)
 	return best
 
 
@@ -57,17 +72,26 @@ def measure(arm, held_holder, weapon: str, hand: str = "R") -> dict:
 	at = grip.translation + axis * float(held_holder["grip"])
 	held = [c for c in held_holder.children if c.name.startswith("Held_")][0]
 	r = handle_radius(held, axis, at)
+	prof = radius_profile(held, axis, at, share=GRIP_SHARE)
 	skin = finger_skin(arm, hand)
 	report = {"handle_radius_cm": round(r * 100, 1)}
 	for f, pts in skin.items():
-		near = [p for p in pts if abs((p - at).dot(axis)) < 0.06]
-		if not near:
+		# Against the handle's own radius where each point is (a ridged or
+		# tapered handle is not one width).
+		gaps = []
+		for p in pts:
+			along = (p - at).dot(axis)
+			if abs(along) >= 0.06:
+				continue
+			k = int(round(along / 0.005))
+			local = max(prof.get(k - 1, 0.0), prof.get(k, 0.0), prof.get(k + 1, 0.0))
+			if local > 0.0:
+				gaps.append(((p - at) - axis * along).length - local)
+		if not gaps:
 			report[f] = None
 			continue
-		dists = [((p - at) - axis * (p - at).dot(axis)).length for p in near]
-		sink = max(0.0, r - min(dists))
-		gap = min(dists) - r
-		report[f] = {"sinks_cm": round(sink * 100, 1), "nearest_gap_cm": round(gap * 100, 1)}
+		gap = min(gaps)
+		report[f] = {"sinks_cm": round(max(0.0, -gap) * 100, 1), "nearest_gap_cm": round(gap * 100, 1)}
 	return report
 
 
@@ -98,18 +122,23 @@ def _finger_points(arm, finger: str, hand: str) -> list:
 	return finger_skin(arm, hand).get(finger, [])
 
 
-def radius_profile(held, axis: Vector, at: Vector, span: float = 0.08, bin_m: float = 0.005) -> dict:
-	"""The handle's radius along its length about the fist (bin -> metres)."""
-	prof: dict = {}
-	for o in held.children_recursive:
-		if o.type != "MESH":
-			continue
-		for v in o.data.vertices:
-			p = o.matrix_world @ v.co
-			along = (p - at).dot(axis)
-			if abs(along) <= span:
-				k = int(round(along / bin_m))
-				prof[k] = max(prof.get(k, 0.0), ((p - at) - axis * along).length)
+def radius_profile(held, axis: Vector, at: Vector, span: float = 0.08, bin_m: float = 0.005,
+		share: float = 1.0) -> dict:
+	"""The handle's radius along its length about the fist (bin -> metres).
+	`share` below 1 takes that share of the way up the surface's distances
+	in each slice instead of the furthest: a flat or oval handle's width as
+	a round one would grip it, whichever way it turns in the hand (the game
+	rolls a blade in the fist through a cut, so no one side can be fitted)."""
+	found: dict = {}
+	for p in _surface_points(held):
+		along = (p - at).dot(axis)
+		if abs(along) <= span:
+			k = int(round(along / bin_m))
+			found.setdefault(k, []).append(((p - at) - axis * along).length)
+	prof = {}
+	for k, ds in found.items():
+		ds.sort()
+		prof[k] = ds[min(len(ds) - 1, int(share * (len(ds) - 1) + 0.5))]
 	return prof
 
 
@@ -354,6 +383,11 @@ def fit_grip(arm, holder, hand: str, open_pose: dict, closed_pose: dict) -> dict
 FINGER_HALF = 0.008
 ## How far the knuckles' bone line sits behind the palm's skin.
 PALM_DEPTH = 0.014
+## How far up a slice's surface distances a handle counts as round (see
+## `radius_profile`).
+GRIP_SHARE = 0.6
+## How far past the fist's own bend a thumb joint may close.
+THUMB_MAX = 1.6
 
 
 def _chain_points(arm, bones: list) -> list:
@@ -394,8 +428,20 @@ def wrap_grip(arm, holder, hand: str, closed_pose: dict) -> dict:
 	axis = (grip.to_3x3() @ Vector((0, 0, 1))).normalized()
 	at = grip.translation + axis * float(holder["grip"])
 	held = [c for c in holder.children if c.name.startswith("Held_")][0]
-	prof = radius_profile(held, axis, at)
-	r = max(v for k, v in prof.items() if abs(k) <= 4)
+	prof = radius_profile(held, axis, at, share=GRIP_SHARE)
+	r = max(v for k, v in prof.items() if abs(k) <= 2)
+
+	def gap(pts: list) -> float:
+		# How far the nearest point stays off the handle's own surface there.
+		near = 1.0
+		for p in pts:
+			along = (p - at).dot(axis)
+			k = int(round(along / 0.005))
+			local = max(prof.get(k - 1, 0.0), prof.get(k, 0.0), prof.get(k + 1, 0.0))
+			if local <= 0.0:
+				continue
+			near = min(near, ((p - at) - axis * along).length - local)
+		return near
 	fingers = {f: sorted([b for b in arm.pose.bones if b.name.startswith(f) and b.name.endswith("." + hand)
 			and b.name[len(f)] in "123"], key=lambda b: b.name) for f in FINGERS}
 	# Where the closed fist rings, to know which way the palm faces.
@@ -419,7 +465,7 @@ def wrap_grip(arm, holder, hand: str, closed_pose: dict) -> dict:
 	holder.matrix_world = world
 	bpy.context.view_layer.update()
 	at = at + move
-	keep = r + FINGER_HALF
+	keep = FINGER_HALF
 	shares = {}
 	identity = Quaternion()
 	for f, bones in fingers.items():
@@ -436,35 +482,36 @@ def wrap_grip(arm, holder, hand: str, closed_pose: dict) -> dict:
 				mid = (lo + hi) * 0.5
 				_turn_toward(b, closed_q, identity, mid)
 				bpy.context.view_layer.update()
-				pts = _chain_points(arm, rest)
-				near = min(((p - at) - axis * (p - at).dot(axis)).length for p in pts)
-				if near < keep:
+				if gap(_chain_points(arm, rest)) < keep:
 					hi = mid
 				else:
 					lo = mid
 			_turn_toward(b, closed_q, identity, lo)
 			bpy.context.view_layer.update()
 			shares[b.name] = round(lo, 2)
-	# The thumb closes as the fist closes it, over the fingers, only as far
-	# as the handle lets its two outer joints come (its root lies in the
-	# palm, beside the handle, so it is not measured).
+	# The thumb closes joint by joint the same way, from its root in the
+	# palm: on a thin handle it ends over the fingers as the fist has it, on
+	# a thick one it lies along the handle's far side instead of sticking out.
+	# The root is measured by the joints past it only (it lies beside the
+	# handle).
 	thumb = fingers["Thumb"]
-	lo, hi = 0.0, 1.0
-	for _ in range(10):
-		mid = (lo + hi) * 0.5
-		for b in thumb:
-			_turn_toward(b, closed_pose[b.name].to_quaternion(), identity, mid)
-		bpy.context.view_layer.update()
-		pts = _chain_points(arm, thumb[1:])
-		near = min(((p - at) - axis * (p - at).dot(axis)).length for p in pts)
-		if near < keep:
-			hi = mid
-		else:
-			lo = mid
-	if hi == 1.0 and lo > 0.99:
-		lo = 1.0
 	for b in thumb:
-		_turn_toward(b, closed_pose[b.name].to_quaternion(), identity, lo)
+		b.rotation_quaternion = identity
+	bpy.context.view_layer.update()
+	for k, b in enumerate(thumb):
+		closed_q = closed_pose[b.name].to_quaternion()
+		rest = thumb[max(k, 1):]
+		lo, hi = 0.0, THUMB_MAX
+		for _ in range(10):
+			mid = (lo + hi) * 0.5
+			_turn_toward(b, closed_q, identity, mid)
+			bpy.context.view_layer.update()
+			if gap(_chain_points(arm, rest)) < keep:
+				hi = mid
+			else:
+				lo = mid
+		_turn_toward(b, closed_q, identity, lo)
+		bpy.context.view_layer.update()
 		shares[b.name] = round(lo, 2)
 	bpy.context.view_layer.update()
 	return {"handle_radius_cm": round(r * 100, 1), "move_cm": [round(v * 100, 1) for v in move], "shares": shares}

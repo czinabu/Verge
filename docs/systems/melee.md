@@ -96,7 +96,27 @@ date in the same PR.
   ready hold, the hilt in front of the body's middle where the off hand
   can close on it, and the off hand never leaves the hilt. With no handle
   read off its shape, its off hand's place is a hand's width under the
-  table grip (`Look._melee_model`). The Marsh
+  table grip (`Look._melee_model`).
+- Fitted grips. A person's weapon hand closes round each melee model's own
+  handle, not with the one fist every handle used to get (Caleb saw fingers
+  through every handle). `tools/blender/make_grips.py` fits the fingers in
+  Blender, joint by joint, to the handle as the game draws it and where the
+  game closes the hand (`tools/blender/game_grips.gd` builds each holder the
+  way `Look._melee_model` does), for each body build, into
+  `assets/characters/humans/clips/verge_grips_<build>.glb` (one finger pose a
+  model, named by `Look.grip_name`) and `.tres` (where the handle runs, in
+  the hand's own frame). `Look._melee_model` names the grip on the model
+  ("grip_clip" meta); `WeaponArm.use_grip` closes the weapon hand with it
+  and runs the handle where it was fitted, and gives the one fist back for
+  a gun or a body that is not a person's (`WeaponArm.build` empty). The off
+  hand keeps its fist. Handles are drawn no thicker than
+  `Look.grip_radius` where hands hold them (`Look.slim_handle`, Caleb's
+  call: the models came 5 to 10 cm thick); view only. A new melee model, or
+  a change to a model, its length, `grip_radius` or `_fit_hands`, needs
+  `tools/blender/run.sh tools/blender/make_grips.py` again
+  (`tests/fitted_grip_tests.gd` fails on a model without one). Check by eye
+  with `visual_check.tscn -- <dir> --grips-only`.
+- The Marsh
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over
   the spine into a hook (`Look._hook_bits`), held and swung like a sword.
