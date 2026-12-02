@@ -75,18 +75,18 @@ void ares_carpaint(vec2 uv, out float alb, out float met, out float rgh, out flo
 	// Road dust: random patches with soft edges, fine speckle inside.
 	float df = ares_fbm(uv, vec2(3.0), 4, 0.55, 85.0) + 0.35 * ares_fbm(uv, vec2(24.0), 3, 0.5, 86.0);
 	float speck = ares_gn(uv * 256.0, vec2(256.0), 87.0);
-	float dust = smoothstep(0.02, 0.24, df) * clamp(0.75 + speck * 0.6, 0.0, 1.0);
+	float dust = smoothstep(0.12, 0.38, df) * clamp(0.75 + speck * 0.6, 0.0, 1.0);
 	// Rare stone chips down to grey primer.
 	vec2 sc = ares_stonechips(uv, 64.0, 0.05, 88.0);
 	float chip = sc.x;
 	float rim = sc.y;
 	float mott = ares_fbm(uv, vec2(2.0), 3, 0.5, 89.0);
 
-	float paint_a = 0.575 + mott * 0.012 + flake * 0.012 + sw * 0.035 + dust * 0.06;
+	float paint_a = 0.575 + mott * 0.012 + flake * 0.012 + sw * 0.035 + dust * 0.03;
 	float primer_a = 0.66 + speck * 0.02;
 	alb = mix(paint_a, primer_a, chip);
-	met = mix(clamp(0.36 - dust * 0.12 + flake * 0.03 - sw * 0.05, 0.0, 1.0), 0.0, chip);
-	rgh = mix(clamp(0.265 + flake * 0.02 + peel * 0.02 + sw * 0.15 + dust * 0.32, 0.0, 1.0), 0.72, chip);
+	met = mix(clamp(0.36 - dust * 0.06 + flake * 0.03 - sw * 0.05, 0.0, 1.0), 0.0, chip);
+	rgh = mix(clamp(0.265 + flake * 0.02 + peel * 0.02 + sw * 0.15 + dust * 0.2, 0.0, 1.0), 0.72, chip);
 	h = 0.5 + peel * 0.03 - sw * 0.002 + dust * 0.0015 - chip * 0.12 + rim * 0.004;
 	ao = clamp(1.0 - chip * 0.08, 0.0, 1.0);
 }
