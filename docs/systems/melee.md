@@ -26,6 +26,25 @@ date in the same PR.
   stat. A new or retuned weapon must fit the band; how a bot fights with each
   one: `duel_bench.tscn -- --melee <id>`. A weapon ability counts in the
   traits too (`ABILITY_WEIGHTS`).
+- The bare hands (DESIGN.md "Unarmed"). Every actor has fists,
+  `Actor.fists`: a `MeleeWeapon` built from the "fists" item's stats
+  (tagged "unarmed", never "weapon" or "melee", so no slot, stash, bag,
+  shop, loot table, carousel weight, mastery track or melee bench lists it).
+  It is not in `Actor.weapons`; it is drawn as `active_weapon_index`
+  `Actor.FISTS` (`ActorCommand.FISTS` in the command, so online it is a
+  switch like any other) and ticked beside the weapons. They come up by
+  choice (the watch's Fists entry, or a second press of Z within
+  `PlayerController.fists_double_tap`), or by a pull of the trigger when
+  nothing is left to draw (`slot_order` empty), and that pull punches.
+  Holstering them never changes `last_drawn`, so Z still draws the last
+  weapon. Where weapons are locked they are locked too. Fists are blunt
+  (`armor_pierce` 0, plates soak a punch), their guard stops no round
+  (`stops_bullets` false) and a held or timed block lets a quarter of a
+  blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
+  parry. Their technique is "box" (`swing_style`), keyed by the animation
+  work; until then the pose falls back to the one-handed slash with an
+  empty hand (`MeleeWeapon.build_visual` builds no blade for them, and
+  `Look.weapon_model` none). Checks: `tests/unarmed_tests.gd`.
 - Weapon abilities are data: the item's `ability` stat picks one on
   `MeleeWeapon`, fired by its own press (`ActorCommand.weapon_ability_pressed`,
   Q or the mouse's thumb button, `MeleeWeapon.weapon_ability`) and spent for

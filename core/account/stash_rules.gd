@@ -92,7 +92,7 @@ static func upgrade_loadout(data: Dictionary, loadout: Dictionary) -> void:
 ## True if an item may be stored in a stash at all.
 static func storable(id: Variant) -> bool:
 	return typeof(id) == TYPE_STRING and ItemDB.has_item(id) and not ItemDB.has_tag(id, "starter") \
-			and not ItemDB.has_tag(id, "track")
+			and not ItemDB.has_tag(id, "track") and not ItemDB.has_tag(id, "unarmed")
 
 
 ## Adds the storable items in `ids` to `stash`. Returns how many were added.

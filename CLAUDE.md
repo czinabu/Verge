@@ -79,7 +79,10 @@ when a PR closes a row.
   every `offscreen_step` frames (posed at once when it comes into view;
   close by, where its shadow shows, every `offscreen_near_step`), all
   those far poses sharing `far_poses_per_frame` a frame (none waits past
-  twice its step), the arm's clear-of-the-trunk searches only on a body
+  twice its step), a bot past 60 m not posed at all but drawn as a baked
+  copy, one draw per look and pose (`FarBodies`, `PoseBaker`; a new thing
+  a body shows must either be in the copy or keep the body real,
+  `ActorSkin.can_go_far`), the arm's clear-of-the-trunk searches only on a body
   posed every frame (`WeaponArm.fine`),
   its arm placed only with its poses (`WeaponArm.step`), and its weapons,
   helmet and plates cast no shadow; a body's sun shadow is one

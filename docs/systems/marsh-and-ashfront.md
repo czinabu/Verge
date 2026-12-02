@@ -107,7 +107,8 @@ date in the same PR.
   `scenery_height`, not `ground_height`. `keep_off` stays as a last guard
   for a flier. Its soldiers are far copies of the armies' own riflemen
   (the world's `dress_extra`), baked once per run in a world of their own
-  (`_Baker`) into one mesh per pose and drawn one MultiMesh per pose
+  (`PoseBaker`, shared with the real bots far off, `FarBodies`) into one
+  mesh per pose and drawn one MultiMesh per pose
   (`extras.gdshader`: dithered fade, grown to `min_px` on screen, no fog,
   hidden by a storm through `veil`). A round from the local player's gun
   or a shell drops one on that screen only. The horde behind them

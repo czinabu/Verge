@@ -182,6 +182,11 @@ var hold_drain_ramp := 0.6
 var light_tell := 0.2
 ## A blade only turns aside part of a bullet.
 var bullet_block_fraction := 0.5
+## False for a guard that stops no round at all (bare forearms, `fists`).
+var stops_bullets := true
+## Share of a melee blow a held or timed block stops (bare forearms let some
+## through). A parry stops all of it.
+var guard_stop := 1.0
 ## Bullets from the front within this long of raising the guard are deflected
 ## outright, each costing `deflect_stamina`.
 var deflect_window := 0.3
@@ -433,6 +438,11 @@ var _step_foe: Actor = null
 
 func build_visual() -> Node3D:
 	var root := Node3D.new()
+	if item_id != "" and ItemDB.has_tag(item_id, "unarmed"):
+		# The bare hands hold nothing: an empty node where a blade would be,
+		# so the arm still has a grip to place.
+		root.rotation.x = REST_POSE
+		return root
 	root.add_child(Weapon.make_part(Vector3(0.05, 0.22, 0.05), Vector3(0, 0.0, 0), Color(0.15, 0.15, 0.15)))
 	root.add_child(Weapon.make_part(Vector3(0.2, 0.04, 0.06), Vector3(0, 0.12, 0), Color(0.3, 0.3, 0.3)))
 	root.add_child(Weapon.make_part(Vector3(0.06, 0.95, 0.015), Vector3(0, 0.62, 0), Color(0.45, 0.9, 1.0), true))
@@ -476,6 +486,8 @@ func armor_break_now() -> float:
 
 ## True when a guard can stop rounds from the gun `id`: small arms only.
 func stops_round(id: String) -> bool:
+	if not stops_bullets:
+		return false
 	for tag in undeflectable_tags:
 		if id != "" and ItemDB.has_tag(id, tag):
 			return false
@@ -1144,7 +1156,7 @@ func modify_incoming(info: DamageInfo) -> void:
 		Sfx.play("parry", null if actor.is_player else actor.global_position)
 		return
 
-	var stopped := info.amount if info.kind == "melee" else info.amount * bullet_block_fraction
+	var stopped := info.amount * guard_stop if info.kind == "melee" else info.amount * bullet_block_fraction
 	var cost := stopped * block_stamina_per_damage * info.guard_mult
 	var timed := in_timed_window()
 	if timed:

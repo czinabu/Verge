@@ -9,7 +9,8 @@ extends Node3D
 ## The extras are the armies' own riflemen, copied: once per run of the
 ## game a dressed soldier of each army is posed off in a world of its own
 ## (a run cycle, aiming, kneeling, fallen) and each pose is baked into one
-## plain mesh, simplified to a far copy (`_Baker`). Each frame every extra
+## plain mesh, simplified to a far copy (`PoseBaker`, shared with the real
+## bots far off, `FarBodies`). Each frame every extra
 ## is drawn as one instance of its pose's mesh (a MultiMesh per pose).
 ##
 ## Each fight is two squads facing across a line out on the battle shelves
@@ -64,16 +65,15 @@ var tracer_speed := 260.0
 var tracer_length := 12.0
 const TRACER_COLOURS := {"legion": Color(1.0, 0.42, 0.08), "tide": Color(0.15, 0.7, 1.0)}
 
-## The armies, west and east, and each one's poses: `RUN_FRAMES` frames of
-## the run cycle, then aiming, kneeling and fallen.
+## The armies, west and east, and each one's poses (`PoseBaker`):
+## `RUN_FRAMES` frames of the run cycle, then standing, aiming, kneeling and
+## fallen.
 const ARMIES := ["legion", "tide"]
-const RUN_FRAMES := 8
-const AIM := RUN_FRAMES
-const KNEEL := RUN_FRAMES + 1
-const DEAD := RUN_FRAMES + 2
-const POSES := RUN_FRAMES + 3
-## Triangles a far copy keeps (the full body has over ten thousand).
-const FAR_TRIANGLES := 900
+const RUN_FRAMES := PoseBaker.RUN_FRAMES
+const AIM := PoseBaker.AIM
+const KNEEL := PoseBaker.KNEEL
+const DEAD := PoseBaker.DEAD
+const POSES := PoseBaker.POSES
 ## The most of one army drawn at once.
 const CAP := 96
 
@@ -83,7 +83,6 @@ const FALLEN := 2
 
 ## The poses, baked once per run of the game: army id to an Array of meshes.
 static var baked := {}
-static var _baking := {}
 
 ## Set by the map: how far out the army can be (for culling), the battle
 ## shelves ({"out": Vector2 axis, "lateral": Vector2 range}, see the map's
@@ -618,259 +617,20 @@ func _draw_tracers() -> void:
 
 # --- Baking the far copies ----------------------------------------------
 
+## The army's poses, baked by the shared `PoseBaker` from a soldier dressed
+## as the map dresses its extras (`dress_extra`).
 func _bake(army: String) -> void:
-	if baked.has(army) or _baking.has(army):
+	if baked.has(army):
 		return
-	_baking[army] = true
-	var baker := _Baker.new()
-	baker.army = army
+	PoseBaker.request(self, "battle:" + army, _dress_extra.bind(army), _on_baked.bind(army))
+
+
+func _dress_extra(actor: Actor, in_world: bool, army: String) -> void:
 	var world: Variant = Worlds.of(self)
-	baker.dress = Callable(world, "dress_extra") if world != null and world.has_method("dress_extra") else Callable()
-	baker.done.connect(func(meshes: Array) -> void:
-		baked[army] = meshes
-		_baking.erase(army)
-		baker.queue_free())
-	add_child(baker)
+	if in_world and world != null and world.has_method("dress_extra"):
+		world.dress_extra(actor, army)
 
 
-## Poses one soldier of an army in a world of its own and bakes each pose
-## into a far copy. Frees itself when done.
-class _Baker:
-	extends SubViewport
-
-	signal done(meshes: Array)
-
-	var army := ""
-	var dress := Callable()
-	var _actor: Actor
-	var _skin: Node
-	var _player: AnimationPlayer
-	var _meshes: Array = []
-	var _want := -1
-	var _run_anim := ""
-	var _images := {}
-
-	func _ready() -> void:
-		own_world_3d = true
-		render_target_update_mode = SubViewport.UPDATE_DISABLED
-		size = Vector2i(2, 2)
-		_meshes.resize(POSES)
-		var ground := StaticBody3D.new()
-		ground.collision_layer = Actor.LAYER_WORLD
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(600, 2, 600)
-		shape.shape = box
-		ground.add_child(shape)
-		add_child(ground)
-		# Far off, so nothing it sounds (a footstep, its fall) is heard.
-		ground.position = Vector3(0, -1, -3000)
-		_actor = Actor.new()
-		_actor.name = "Extra"
-		add_child(_actor)
-		_actor.remove_from_group("actors")
-		_actor.collision_layer = 0
-		_actor.collision_mask = Actor.LAYER_WORLD
-		_actor.global_position = Vector3(0, 0.1, -3000)
-		if dress.is_valid():
-			dress.call(_actor, army)
-		_run()
-
-	func _run() -> void:
-		var tree := get_tree()
-		for i in 20:
-			await tree.process_frame
-		_skin = _actor.get_node_or_null("Skin")
-		var skeleton: Skeleton3D = _actor.find_child("Skeleton3D", true, false) as Skeleton3D
-		if _skin == null or skeleton == null:
-			push_warning("battle: no soldier to bake for %s" % army)
-			return
-		_skin.set("detail_ranges", [INF, INF, INF] as Array[float])
-		_player = _skin.get("_player") as AnimationPlayer
-		skeleton.skeleton_updated.connect(_grab)
-		# The run: forward, until each frame of a steady cycle is caught.
-		_actor.cmd.yaw = 0.0
-		_actor.cmd.move = Vector2(0, 1)
-		for i in 40:
-			await tree.process_frame
-		_run_anim = _player.current_animation if _player else ""
-		_want = 0
-		for i in 600:
-			await tree.process_frame
-			if _ready_count(RUN_FRAMES) >= RUN_FRAMES:
-				break
-		_want = -1
-		_actor.cmd.move = Vector2.ZERO
-		_actor.cmd.secondary = true
-		for i in 60:
-			await tree.process_frame
-		await _take(AIM)
-		_actor.cmd.crouch = true
-		for i in 50:
-			await tree.process_frame
-		await _take(KNEEL)
-		_actor.cmd.crouch = false
-		_actor.cmd.secondary = false
-		_actor.kill("shell")
-		for i in 150:
-			await tree.process_frame
-		await _take(DEAD)
-		for p in POSES:
-			if _meshes[p] == null:
-				_meshes[p] = _meshes[0] if _meshes[0] != null else BoxMesh.new()
-		done.emit(_meshes)
-
-	func _ready_count(upto: int) -> int:
-		var n := 0
-		for p in upto:
-			if _meshes[p] != null:
-				n += 1
-		return n
-
-	func _take(pose: int) -> void:
-		_want = pose
-		for i in 10:
-			await get_tree().process_frame
-			if _meshes[pose] != null:
-				break
-		_want = -1
-
-	func _grab() -> void:
-		if _want < 0:
-			return
-		var pose := _want
-		if _want < RUN_FRAMES:
-			if _player == null or _player.current_animation != _run_anim or _player.current_animation_length <= 0.0:
-				return
-			var phase := _player.current_animation_position / _player.current_animation_length * RUN_FRAMES
-			if absf(phase - round(phase)) > 0.3:
-				return
-			pose = int(round(phase)) % RUN_FRAMES
-		if _meshes[pose] != null:
-			return
-		var merged := _merge()
-		if merged.size() > Mesh.ARRAY_INDEX and (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3:
-			_meshes[pose] = _far(merged)
-
-	## Every visible mesh on the body, posed, as one mesh coloured per vertex.
-	func _merge() -> Array:
-		var verts := PackedVector3Array()
-		var normals := PackedVector3Array()
-		var colours := PackedColorArray()
-		var indices := PackedInt32Array()
-		var inv := _actor.global_transform.affine_inverse()
-		for node in _actor.find_children("*", "MeshInstance3D", true, false):
-			var mi := node as MeshInstance3D
-			# A shadow-only copy of the body is not drawn, so it is not baked.
-			if mi.mesh == null or not mi.is_visible_in_tree() \
-					or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-				continue
-			var mesh: Mesh = mi.mesh
-			if mi.skin != null:
-				# A skinned part with no skeleton on the renderer (not yet bound,
-				# or a headless run) cannot be baked, and asking logs an error.
-				var ref := mi.get_skin_reference()
-				if ref == null or not ref.get_skeleton().is_valid():
-					continue
-				mesh = mi.bake_mesh_from_current_skeleton_pose()
-			if mesh == null:
-				continue
-			var xf := inv * mi.global_transform
-			var turn := Transform3D(xf.basis.inverse().transposed(), Vector3.ZERO)
-			for s in mesh.get_surface_count():
-				if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
-					continue
-				var arrays := mesh.surface_get_arrays(s)
-				var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-				if v.is_empty():
-					continue
-				var base := verts.size()
-				verts.append_array(xf * v)
-				var n: Variant = arrays[Mesh.ARRAY_NORMAL]
-				if n is PackedVector3Array and (n as PackedVector3Array).size() == v.size():
-					normals.append_array(turn * (n as PackedVector3Array))
-				else:
-					var up := PackedVector3Array()
-					up.resize(v.size())
-					up.fill(Vector3.UP)
-					normals.append_array(up)
-				colours.append_array(_colours(mi.get_active_material(s), arrays))
-				var idx: Variant = arrays[Mesh.ARRAY_INDEX]
-				if idx is PackedInt32Array and not (idx as PackedInt32Array).is_empty():
-					for i: int in idx:
-						indices.append(base + i)
-				else:
-					for i in v.size():
-						indices.append(base + i)
-		var out := []
-		out.resize(Mesh.ARRAY_MAX)
-		out[Mesh.ARRAY_VERTEX] = verts
-		out[Mesh.ARRAY_NORMAL] = normals
-		out[Mesh.ARRAY_COLOR] = colours
-		out[Mesh.ARRAY_INDEX] = indices
-		return out
-
-	## A surface's colour at each vertex: its material's colour times its
-	## texture where the vertex's UV falls.
-	func _colours(material: Material, arrays: Array) -> PackedColorArray:
-		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var colour := Color(0.5, 0.5, 0.5)
-		var texture: Texture2D = null
-		if material is ShaderMaterial:
-			var sm := material as ShaderMaterial
-			var base: Variant = sm.get_shader_parameter("base_color")
-			if base is Color:
-				colour = base
-			elif base is Vector3:
-				colour = Color(base.x, base.y, base.z)
-			else:
-				colour = Color.WHITE
-			var tint: Variant = sm.get_shader_parameter("tint")
-			if tint is Color:
-				colour *= tint
-			var tex: Variant = sm.get_shader_parameter("base_tex")
-			if tex is Texture2D:
-				texture = tex
-		elif material is BaseMaterial3D:
-			colour = (material as BaseMaterial3D).albedo_color
-			texture = (material as BaseMaterial3D).albedo_texture
-		colour.a = 1.0
-		var out := PackedColorArray()
-		out.resize(v.size())
-		out.fill(colour)
-		var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
-		if texture == null or not uvs is PackedVector2Array or (uvs as PackedVector2Array).size() != v.size():
-			return out
-		var image: Image = _images.get(texture)
-		if image == null:
-			image = texture.get_image()
-			if image == null:
-				return out
-			if image.is_compressed():
-				image.decompress()
-			if image.get_width() > 128:
-				image.resize(128, maxi(1, image.get_height() * 128 / image.get_width()))
-			_images[texture] = image
-		var w := image.get_width() - 1
-		var h := image.get_height() - 1
-		var uv_list: PackedVector2Array = uvs
-		for i in v.size():
-			var uv := uv_list[i]
-			var texel := image.get_pixel(int(fposmod(uv.x, 1.0) * w), int(fposmod(uv.y, 1.0) * h))
-			out[i] = Color(colour.r * texel.r, colour.g * texel.g, colour.b * texel.b, 1.0)
-		return out
-
-	## The far copy: the merged body simplified to about `FAR_TRIANGLES`.
-	func _far(arrays: Array) -> ArrayMesh:
-		var importer := ImporterMesh.new()
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		importer.generate_lods(25.0, 60.0, [])
-		var out_arrays := importer.get_surface_arrays(0)
-		for l in importer.get_surface_lod_count(0):
-			var idx := importer.get_surface_lod_indices(0, l)
-			if idx.size() / 3 <= FAR_TRIANGLES:
-				out_arrays[Mesh.ARRAY_INDEX] = idx
-				break
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out_arrays)
-		return mesh
+func _on_baked(result: Dictionary, army: String) -> void:
+	if not result.is_empty():
+		baked[army] = result.meshes
