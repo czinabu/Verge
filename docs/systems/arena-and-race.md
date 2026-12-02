@@ -114,7 +114,9 @@ date in the same PR.
   person onto the next race on a fresh machine (`Race.sign_up`, asked as
   "signup:<track>:<machine>", which the authority decides, standing within
   `DESK_REACH`); a desk with no machine is a watch desk, `RaceView.watch`,
-  a camera only. A done run is guided to the track's `RaceTrack.pit`
+  a camera only. The desks' and benches' words are rewritten every
+  `RaceView.words_step` frames, only within `words_range` of the camera
+  (`docs/systems/view-budget.md`). A done run is guided to the track's `RaceTrack.pit`
   (`Hud._guide_to_pits`) and the authority sets the racer down there
   (`Race.set_down`, within `PIT_RADIUS` or after `PIT_TIME`); a machine a
   desk made goes when its racer gets off. Tuning kits

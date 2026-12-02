@@ -25,6 +25,8 @@ extends Node
 ## own processing; `--seed <n>` starts the world from a fixed seed, so two
 ## builds can be compared on the same battle (with `--fixed-fps 60` the
 ## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
+## `--no-view-budget` runs the view's upkeep every frame (`ViewBudget`), to
+## measure what the shared budget saves; the result lists what it ran.
 ##
 ## Pass lines: a hitch is a frame over `HITCH_MS`, and `--max-hitches <n>`
 ## fails the run (exit 1) on more than that. `--save <file.json>` keeps the
@@ -100,6 +102,9 @@ func _ready() -> void:
 	var warmup := float(_arg(args, "--warmup", "20"))
 	var third := _arg(args, "--view", "first") == "third"
 	Profile.persist = false
+	# `--no-view-budget`: the view's upkeep every frame, as before the
+	# shared budget (`ViewBudget.enabled`), to measure what it saves.
+	ViewBudget.enabled = "--no-view-budget" not in args
 	# A fresh profile is still on the new player's tour, which keeps it out
 	# of full-loot worlds (`Onboarding.locks`): the bench is past it.
 	preload("res://core/progression/onboarding.gd").skip(Profile.onboarding)
@@ -398,6 +403,7 @@ func _measure(mode: String, seconds: float) -> void:
 	# `tools/profile/profile.gd` profiles only what is measured.
 	if EngineDebugger.is_active():
 		EngineDebugger.send_message("ares_bench:measure", [])
+	ViewBudget.reset_stats()
 	var began := Time.get_ticks_usec()
 	var last := began
 	while Time.get_ticks_usec() - began < seconds * 1000000.0:
@@ -455,6 +461,14 @@ func _measure(mode: String, seconds: float) -> void:
 			render_gpu / n, draws / n, objects / n, primitives / n / 1000.0])
 	var cpu := _cpu_seconds(-1) - cpu_began
 	print("  this process: %.0f%% of one core" % (cpu / wall * 100.0))
+	# The view's shared upkeep (`ViewBudget`): what each kind of job cost a
+	# frame, how often it ran and how often the frame's cap held it back.
+	var budget := ViewBudget.stats()
+	var rows: Array[String] = []
+	for key: String in budget:
+		rows.append("%s %.3f ms (%.1f runs, %.1f held)" % [key, budget[key].ms / samples,
+				float(budget[key].runs) / samples, float(budget[key].held) / samples])
+	print("  view budget a frame%s: %s" % ["" if ViewBudget.enabled else " (off)", ", ".join(rows) if not rows.is_empty() else "nothing"])
 	if _server_pid > 0:
 		print("  server process: %.0f%% of one core" % ((_cpu_seconds(_server_pid) - server_began) / wall * 100.0))
 	if net != null and is_instance_valid(net):

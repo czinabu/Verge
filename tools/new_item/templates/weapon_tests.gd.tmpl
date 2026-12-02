@@ -1,0 +1,64 @@
+extends RefCounted
+## __NAME__ (`__ID__`), made by `tools/new_item` as a copy of `__LIKE__`:
+## its stats are all read, it waits on the Test Range's "new" rack, and on
+## the range it equips and hurts a dummy. Add a check here for each thing it
+## does that `__LIKE__` does not. The runner finds this file by itself.
+
+const ID := "__ID__"
+const ContentLint := preload("res://tests/content_lint_tests.gd")
+
+
+static func run(t: Node) -> void:
+	print("__NAME__: a new weapon on the Test Range")
+	t.check(ItemDB.has_item(ID) and ItemDB.has_tag(ID, "weapon"), "__ID__: ItemDB knows it, as a weapon")
+	if not ItemDB.has_item(ID):
+		return
+	var problems := ContentLint.item_problems_of(ID, ItemDB.get_item(ID).tags, ItemDB.item_stats(ID), ContentLint._probes())
+	t.check(problems.is_empty(), "__ID__: every stat is read by something %s" % [problems])
+	var world := Worlds.get_world("range")
+	t.check(ID in world.roll_loot("new", RandomNumberGenerator.new()), "__ID__: it waits on the range's rack of new weapons")
+	var raid := world.new_raid()
+	t.add_child(raid)
+	raid.apply_to_profile = false
+	raid.start(world, 7, [ID])
+	await t.frames(5)
+	var me := raid.player
+	var index := -1
+	for i in me.weapons.size():
+		if me.weapons[i].item_id == ID:
+			index = i
+	t.check(index >= 0, "__ID__: it equips")
+	if index < 0:
+		await t._end_raid(raid)
+		return
+	me.cmd.switch_weapon = index
+	await t.frames(2)
+	me.cmd.switch_weapon = -1
+	var drawn: bool = await t._wait_until(func() -> bool:
+		return me.get_active_weapon() == me.weapons[index] and me.materialize_left <= 0.0, 300)
+	t.check(drawn, "__ID__: it is drawn into the hand")
+	# The nearest dummy, in plain view on the range.
+	var dummy: Actor = null
+	for bot: Actor in raid.bots:
+		if bot.faction == "dummy" and not bot.is_dead and (dummy == null
+				or bot.global_position.distance_to(me.global_position) < dummy.global_position.distance_to(me.global_position)):
+			dummy = bot
+	var weapon := me.weapons[index]
+	if weapon is MeleeWeapon:
+		# A blade goes to the dummy: a step in front of it, facing it.
+		var toward := (me.global_position - dummy.global_position) * Vector3(1, 0, 1)
+		me.global_position = dummy.global_position + toward.normalized() * 1.6
+		await t.frames(2)
+	var before := dummy.health.health
+	var hurt: bool = await t._wait_until(func() -> bool:
+		me.cmd.aim_dir = (dummy.global_position + Vector3(0, 1.2, 0) - me.get_eye_position()).normalized()
+		me.cmd.yaw = atan2(-me.cmd.aim_dir.x, -me.cmd.aim_dir.z)
+		# Pulled again and again, so a semi-auto and a blade fire too.
+		var pull := Engine.get_physics_frames() % 20 == 0
+		me.cmd.primary = weapon is Gun
+		me.cmd.primary_pressed = pull
+		return dummy.is_dead or dummy.health.health < before, 600)
+	me.cmd.primary = false
+	me.cmd.primary_pressed = false
+	t.check(hurt, "__ID__: it hurts a dummy on the range")
+	await t._end_raid(raid)
