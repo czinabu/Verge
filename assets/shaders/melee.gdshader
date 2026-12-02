@@ -51,9 +51,9 @@ global uniform float storm_fog_curve = 1.0;
 global uniform float storm_fog_height = 0.0;
 global uniform float storm_fog_height_density = 0.0;
 uniform float storm_clear = 16.0;
-uniform float storm_full = 72.0;
+uniform float storm_full = 85.0;
 uniform float storm_keep_near = 0.2;
-uniform float storm_rim_strength = 0.75;
+uniform float storm_rim_strength = 1.0;
 uniform float storm_pop = 0.0;
 uniform vec3 storm_rim : source_color = vec3(0.3, 0.9, 1.0);
 uniform vec3 fold_origin = vec3(0.0);
@@ -125,7 +125,7 @@ void fragment() {
 	EMISSION = glow * energy;
 	float dist = length(VERTEX);
 	float storm_edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
-	float storm_band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(46.0, 76.0, dist));
+	float storm_band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(60.0, 95.0, dist));
 	EMISSION += storm_rim * storm_edge * storm_rim_strength * storm_pop * storm_band;
 	float amount = 0.0;
 	if (storm_fog_active > 0.5) {

@@ -2648,6 +2648,18 @@ func _dress_wrecks(art: Node3D) -> void:
 	_ground_strips(art, furrows, 2.2, Look.trim("scorch"), 0.04)
 
 
+## The greybox box a wall or cover piece was built from, or null when the
+## piece is gone or its box was already swapped for something else (the
+## dressing waits between pieces, so a piece can change under it).
+func _box_mesh(body: Variant) -> BoxMesh:
+	if not is_instance_valid(body):
+		return null
+	for child in (body as Node).get_children():
+		if child is MeshInstance3D and (child as MeshInstance3D).mesh is BoxMesh:
+			return (child as MeshInstance3D).mesh as BoxMesh
+	return null
+
+
 ## Every wall (outposts, camps, the breach line, the hill's ring, the drop
 ## points' cover) and every steel plate faced in kit wall panels, all in
 ## one mesh, the walls' tops decked where they are thick enough.
@@ -2655,17 +2667,23 @@ func _dress_walls(art: Node3D) -> void:
 	var kit := KitMesh.new()
 	var clad_rng := RandomNumberGenerator.new()
 	clad_rng.seed = LAYOUT_SEED + 31
-	for body in _walls:
+	for body: Variant in _walls:
 		if not await Look.breathe(art):
 			return
-		var size: Vector3 = ((body.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
-		KIT_DRESS.clad_box(kit, body.transform, size, clad_rng, KIT_DRESS.SHORT_PANELS.slice(0, 3), [], {}, 2.0)
-	for piece in _cover_pieces:
-		if not await Look.breathe(art):
-			return
-		if piece.get_meta("cover", "") != "plate":
+		var box := _box_mesh(body)
+		if box == null:
 			continue
-		var size: Vector3 = ((piece.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
+		var size: Vector3 = box.size
+		KIT_DRESS.clad_box(kit, body.transform, size, clad_rng, KIT_DRESS.SHORT_PANELS.slice(0, 3), [], {}, 2.0)
+	for piece: Variant in _cover_pieces:
+		if not await Look.breathe(art):
+			return
+		if not is_instance_valid(piece) or piece.get_meta("cover", "") != "plate":
+			continue
+		var box := _box_mesh(piece)
+		if box == null:
+			continue
+		var size: Vector3 = box.size
 		KIT_DRESS.clad_box(kit, piece.transform, size, clad_rng, [KIT_DRESS.SHORT_PANELS[3]], [], RUSTED, 1.0)
 	# The relay mast: a lattice of pipe-bundle columns up its box, a red
 	# lamp on top.

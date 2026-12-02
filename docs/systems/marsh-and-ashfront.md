@@ -138,7 +138,10 @@ date in the same PR.
   The air at the camera is thick too (Caleb's pick, "Thick air around
   you"): `Look.weather`'s "flakes" (big soft ash flakes) and "sparks" kept
   in a small box round the camera (the map's `NEAR_AIR`, `_near_air`), as
-  thick as `war_share` allows and thinned in a storm.
+  thick as `war_share` allows and thinned in a storm. A flake fades out
+  within `Look.flake_clear` of the lens (Caleb's call, 2 Dec: up close
+  they read as white blobs over what you aim at), so the air stays thick
+  around you without covering the view.
   The big guns past the rim are view only too (`worlds/ashfront/barrage.gd`,
   the map's `make_barrage`, Caleb's pick, "Big lit explosions"): heavy
   shells land on the battle shelves or the far land past the map's square

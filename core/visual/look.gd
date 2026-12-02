@@ -590,9 +590,9 @@ var storm_height_density_cap := 0.2
 ## far figure still disappears, so this is not a wallhack. The faction rim
 ## is strongest between those two distances.
 var actor_fog_clear := 16.0
-var actor_fog_full := 72.0
+var actor_fog_full := 85.0
 var actor_fog_min := 0.2
-var actor_rim_strength := 0.75
+var actor_rim_strength := 1.0
 ## Smoke over a fight fades out this close to the camera. The cards are
 ## `column_card` metres across; there are `column_particles` of them.
 var column_clear_near := 14.0
@@ -1973,6 +1973,11 @@ func weather_kit(kind: String) -> Dictionary:
 	return WEATHER_KITS.get(kind, WEATHER_KITS["ash"])
 
 
+## Ash flakes at the camera ("flakes") are gone this close (x) and fully
+## shown from this far (y), in metres.
+var flake_clear := Vector2(0.9, 2.6)
+
+
 ## Drifting particles that fill the air over the whole map: "embers", "snow"
 ## or "ash". Or, kept close round the camera so the air at your face is
 ## thick (a world moves them with the camera): "flakes", big soft ash
@@ -2033,10 +2038,17 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.turbulence_noise_scale = 2.5
 			mat.turbulence_influence_min = 0.25
 			mat.turbulence_influence_max = 0.55
-			mat.color = Color(0.5, 0.46, 0.43, 0.7)
+			mat.color = Color(0.5, 0.46, 0.43, 0.55)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.7
-			quad.size = Vector2(0.16, 0.16)
+			mat.scale_max = 1.4
+			quad.size = Vector2(0.1, 0.1)
+			# A flake right at the lens filled the view with a soft white
+			# blob (the playthrough of 2 Dec): flakes fade out as they come
+			# within `flake_clear` metres, so the air stays thick around
+			# you but never sits over what you aim at.
+			draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+			draw.distance_fade_min_distance = flake_clear.x
+			draw.distance_fade_max_distance = flake_clear.y
 		"sparks":
 			particles.amount = 360
 			particles.lifetime = 3.5
