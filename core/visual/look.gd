@@ -459,7 +459,7 @@ const OWN_GUNS := "res://assets/weapons/verge/"
 const OWN_GUN_PREFIX := "Verge_"
 ## Our own guns are held by their real grip, like a hero gun, so their low
 ## carry is lifted the same way (`ActionPose.carry_point`).
-const OWN_CARRY := Vector3(0.0, 0.08, -0.04)
+const OWN_CARRY := Vector3(0.0, 0.05, -0.02)
 const OWN_CARRY_SIDEARM := Vector3(0.0, 0.05, 0.0)
 ## Where attachments sit on each gun model. The optic sits on top of the gun
 ## and the muzzle device on the end of the barrel, both found from the mesh;
