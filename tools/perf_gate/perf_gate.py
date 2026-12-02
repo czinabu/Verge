@@ -5,8 +5,16 @@ on one machine, and fails when the newer one is slower.
 Comparing two builds on the same machine in the same job is what makes this
 work on a shared CI runner, whose speed changes from run to run: the noise is
 the same for both sides. Each bench runs `--rounds` times a side, the sides
-taking turns (base, head, base, head, ...), and each side keeps its best
-round, so one slow moment on the runner does not fail the gate.
+taking turns (base, head, base, head, ...).
+
+A frame bench's battle is seeded, but any gameplay change plays the same seed
+out differently (more or fewer bodies alive near the player), and the frame
+time follows the battle, not the code: one seed can swing 40% either way on
+a change that costs nothing. So each frame bench runs on several seeds
+(`SEEDS`) and is judged on the median over them, and the table shows the
+bodies within 70 m on each side, so a slower frame that came with a busier
+battle is plain to see. The battle bench has no seed; it keeps each side's
+best of `--rounds`, so one slow moment on the runner does not fail the gate.
 
     python3 tools/perf_gate/perf_gate.py --godot <godot> --base <dir> --head <dir> \
         [--rounds 2] [--only ashfront,battle] [--out result.json] [--summary summary.md]
@@ -28,7 +36,11 @@ import re
 import subprocess
 import sys
 import tempfile
+import statistics
 import time
+
+# The frame benches' seeds; each side is the median over them.
+SEEDS = ["3", "7", "11"]
 
 # Each bench: how to run it and how slower is judged. `tolerance` is the share
 # a number may grow before it fails. Frame bench numbers are the script time a
@@ -38,20 +50,20 @@ BENCHES = {
 	"ashfront": {
 		"kind": "frame",
 		"label": "Ashfront battle, 120 bots, bodies dressed (frame ms)",
-		"args": ["--fixed-fps", "60", "res://tests/frame_bench.tscn", "--", "--look", "--seed", "7",
+		"args": ["--fixed-fps", "60", "res://tests/frame_bench.tscn", "--", "--look",
 				"--seconds", "20", "--warmup", "20"],
 	},
 	"marsh": {
 		"kind": "frame",
 		"label": "Spore Marsh, bodies dressed (frame ms)",
 		"args": ["--fixed-fps", "60", "res://tests/frame_bench.tscn", "--", "--world", "marsh", "--look",
-				"--seed", "7", "--seconds", "15", "--warmup", "10"],
+				"--seconds", "15", "--warmup", "10"],
 	},
 	"meridian": {
 		"kind": "frame",
 		"label": "Meridian, bodies dressed (frame ms)",
 		"args": ["--fixed-fps", "60", "res://tests/frame_bench.tscn", "--", "--world", "meridian", "--look",
-				"--seed", "7", "--seconds", "15", "--warmup", "10"],
+				"--seconds", "15", "--warmup", "10"],
 	},
 	"battle": {
 		"kind": "battle",
@@ -69,17 +81,19 @@ TOLERANCE = {"median_ms": 0.10, "worst_ms": 0.20, "tick_ms": 0.10}
 FLOOR_MS = 0.5
 
 BATTLE_LINE = re.compile(r"Processor time: ([0-9.]+) ms a tick")
+NEAR_LINE = re.compile(r"actors in the world, ([0-9.]+) within 70 m")
 
 
-def run_bench(godot, checkout, bench, log_dir, side, round_no):
+def run_bench(godot, checkout, bench, log_dir, side, round_no, seed=""):
 	"""Runs one bench once; returns its numbers, or None if it failed."""
 	spec = BENCHES[bench]
-	log_path = os.path.join(log_dir, "%s_%s_%d.log" % (bench, side, round_no))
+	tag = "%s_%s_%s" % (bench, side, "seed" + seed if seed else str(round_no))
+	log_path = os.path.join(log_dir, tag + ".log")
 	args = [godot, "--headless", "--path", checkout] + spec["args"]
 	saved = None
 	if spec["kind"] == "frame":
-		saved = os.path.join(log_dir, "%s_%s_%d.json" % (bench, side, round_no))
-		args += ["--save", saved]
+		saved = os.path.join(log_dir, tag + ".json")
+		args += ["--seed", seed, "--save", saved]
 	began = time.time()
 	with open(log_path, "w") as log:
 		try:
@@ -93,15 +107,26 @@ def run_bench(godot, checkout, bench, log_dir, side, round_no):
 		if code == 0 and os.path.exists(saved):
 			data = json.load(open(saved))
 			numbers = {"median_ms": float(data["median_ms"]), "worst_ms": float(data["worst_ms"])}
+			near = NEAR_LINE.search(text)
+			if near:
+				numbers["near"] = float(near.group(1))
 	else:
 		# The battle bench exits 1 over its budget; that is a result, not a crash.
 		found = BATTLE_LINE.search(text)
 		if found:
 			numbers = {"tick_ms": float(found.group(1))}
-	print("  %-9s %-4s round %d: %s (%.0f s)" % (bench, side, round_no,
+	print("  %-9s %-4s %s: %s (%.0f s)" % (bench, side, "seed " + seed if seed else "round %d" % round_no,
 			", ".join("%s %.2f" % kv for kv in numbers.items()) if numbers else "FAILED, see " + log_path, took),
 			flush=True)
 	return numbers
+
+
+def middle(runs):
+	"""Each number's median over the seeds that ran."""
+	good = [r for r in runs if r]
+	if not good:
+		return None
+	return {key: statistics.median(r[key] for r in good if key in r) for key in good[0]}
 
 
 def best(rounds):
@@ -123,6 +148,8 @@ def judge(base, head):
 	passed = True
 	rows = []
 	for key, was in base.items():
+		if key not in TOLERANCE or key not in head:
+			continue
 		now = head[key]
 		change = now / max(was, 0.001) - 1.0
 		ok = change <= TOLERANCE[key] or now - was < FLOOR_MS
@@ -155,19 +182,22 @@ def main():
 	result = {"base": opts.base_name, "head": opts.head_name, "benches": {}}
 	all_passed = True
 	lines = ["### Perf gate: %s against %s" % (opts.head_name, opts.base_name), "",
-			"Best of %d rounds a side, headless script time on one runner. Fails past +%d%% median, +%d%% 1%% worst, +%d%% server tick (and at least %.1f ms)." % (
-				opts.rounds, TOLERANCE["median_ms"] * 100, TOLERANCE["worst_ms"] * 100, TOLERANCE["tick_ms"] * 100, FLOOR_MS),
+			"Headless script time on one runner. Frame benches: the median over seeds %s. Server: best of %d rounds a side. Fails past +%d%% median, +%d%% 1%% worst, +%d%% server tick (and at least %.1f ms)." % (
+				", ".join(SEEDS), opts.rounds, TOLERANCE["median_ms"] * 100, TOLERANCE["worst_ms"] * 100, TOLERANCE["tick_ms"] * 100, FLOOR_MS),
 			"", "| bench | number | base | head | change | |", "| --- | --- | ---: | ---: | ---: | --- |"]
 	for name in names:
 		print("%s:" % BENCHES[name]["label"], flush=True)
 		rounds = {"base": [], "head": []}
-		for round_no in range(1, opts.rounds + 1):
+		frame = BENCHES[name]["kind"] == "frame"
+		for round_no, seed in (enumerate(SEEDS, 1) if frame else ((n, "") for n in range(1, opts.rounds + 1))):
 			for side, checkout in (("base", opts.base), ("head", opts.head)):
-				rounds[side].append(run_bench(opts.godot, checkout, name, log_dir, side, round_no))
-		base, head = best(rounds["base"]), best(rounds["head"])
+				rounds[side].append(run_bench(opts.godot, checkout, name, log_dir, side, round_no, seed))
+		base, head = (middle if frame else best)(rounds["base"]), (middle if frame else best)(rounds["head"])
 		passed, rows = judge(base, head)
 		all_passed = all_passed and passed
 		result["benches"][name] = {"base": base, "head": head, "rounds": rounds, "passed": passed}
+		if base and head and "near" in base and "near" in head:
+			rows.append(("bodies within 70 m", base["near"], head["near"], head["near"] / max(base["near"], 0.001) - 1.0, "battle"))
 		for key, was, now, change, verdict in rows:
 			if was is None:
 				lines.append("| %s | %s | | | | %s |" % (name, key, verdict))
