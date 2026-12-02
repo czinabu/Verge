@@ -4644,6 +4644,9 @@ players far less than to bots.
 - Clans: one side in a warzone, a tag by the name.
 - Squads of three are the design target for flight pacing.
 
+A plan for solo play and the community (proposed, waiting for Caleb's
+calls) is in [solo-and-community.md](solo-and-community.md).
+
 ### Emotes
 
 Eight to start (Caleb's go-ahead, 19 November 2026): wave, salute, point,
