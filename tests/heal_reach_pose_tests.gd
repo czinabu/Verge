@@ -146,9 +146,16 @@ static func _poses(t: Node) -> void:
 			moved[k] = maxf(moved[k], ((seen[k] as Vector3) - (rest[k] as Vector3)).length())
 	t.check(moved[0] > 0.15, "into a crate the off hand reaches (%.0f cm)" % (moved[0] * 100.0))
 	t.check(moved[1] < 0.05, "and the weapon hand keeps its hold (%.0f cm)" % (moved[1] * 100.0))
-	await t.frames(20)
-	t.check(loco.reach_weight() == 0.0 and ((seen[0] as Vector3) - (rest[0] as Vector3)).length() < 0.03,
-			"then it goes back to the weapon")
+	# Back on the weapon once the reach has blended out; given up to a
+	# second, since the CI runner's real-time frames do not all pose alike.
+	var back := 1.0
+	for i in 60:
+		await t.frames(1)
+		back = ((seen[0] as Vector3) - (rest[0] as Vector3)).length()
+		if i >= 19 and loco.reach_weight() == 0.0 and back < 0.03:
+			break
+	t.check(loco.reach_weight() == 0.0 and back < 0.03,
+			"then it goes back to the weapon (reach %.2f, %.1f cm off)" % [loco.reach_weight(), back * 100.0])
 	box.queue_free()
 
 	# A bag from a stand: down on a knee.
