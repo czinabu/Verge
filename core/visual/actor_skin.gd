@@ -561,6 +561,12 @@ var offscreen_near_step := 3
 ## twice its own step, so none is left standing. Bodies posed every frame,
 ## and one coming into frame, are never held back. View only.
 var far_poses_per_frame := 8
+## Drawn as a baked copy now (`FarBodies`): out of sight and not posed.
+var far := false
+## Times this body has been posed, so a look is known before it is baked.
+var _poses_done := 0
+## Back from being a baked copy: posed on the next frame whatever the budget.
+var _returning := false
 static var _budget_frame := -1
 static var _budget_left := 0
 
@@ -921,6 +927,8 @@ func _ready() -> void:
 	actor.special_landed.connect(_on_special_landed)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
+	# A bot far off is drawn as a baked copy (`FarBodies`).
+	_enlist_far.call_deferred()
 
 
 ## A body is several skinned parts (head, body, legs, feet), each of a few
@@ -1090,7 +1098,8 @@ func _process(delta: float) -> void:
 		_aim_cannon()
 	_detail_delta += delta
 	_detail_wait += 1
-	var arrived := _offscreen and _comes_into_frame()
+	var arrived := _returning or (_offscreen and _comes_into_frame())
+	_returning = false
 	if _detail_wait < _detail_every and not arrived:
 		# The actor puts its hand back every tick; keep the weapon on the
 		# model's hand as it was last posed. The bones read back here are
@@ -1205,6 +1214,72 @@ func _set_detail(every: int) -> void:
 	_gear_shadows(every == 1)
 
 
+func _enlist_far() -> void:
+	FarBodies.enlist(self)
+
+
+## Whether this body can be drawn as a baked copy now (`FarBodies`): only
+## what the copy's poses show (on foot, standing, running, aiming, kneeling
+## or fallen), and nothing worn or held that a copy would leave out.
+func can_go_far() -> bool:
+	if worn_view or _impact_hold > 0.0 or actor.vehicle != null or actor.is_cloaked():
+		return false
+	if actor.is_dead:
+		return true
+	return actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.materialize_left <= 0.0 \
+			and not phone_up() and not toy_up() and not healing()
+
+
+## What this body looks like from far off, for its baked copy
+## (`FarBodies`): its skin, colours, worn gear and the weapon in its hands.
+## Bodies alike in all of these share their poses, whatever their build and
+## height (a copy is scaled to the body's height; at 20 pixels tall a build
+## does not show). "" before it has been dressed and posed.
+func far_key() -> String:
+	if _poses_done == 0 or _def.is_empty():
+		return ""
+	var weapon := actor.get_active_weapon()
+	var held := ""
+	if weapon != null:
+		held = "%d:%s:%s" % [actor.active_weapon_index, weapon.item_id, weapon.display_name]
+	return "%s|%d|%s|%s|%s|%s|%s" % [actor.get_meta("look", ""), str(actor.get_meta("uniform", {})).hash(),
+			actor.body_color.to_html(), _helmet_id, _frame_id, _pack_key.get_slice("|", 0), held]
+
+
+## Put out of sight and left unposed while a baked copy stands in for it
+## (`FarBodies`): its animation, skeleton, arm and shown motion all stop.
+func go_far() -> void:
+	if far:
+		return
+	far = true
+	_set_detail(maxi(offscreen_step, 2))
+	set_process(false)
+	visible = false
+	actor.hand.visible = false
+	var shown := ShownMotion.of(actor)
+	if shown != null:
+		shown.restore()
+		shown.set_process(false)
+
+
+## A real body again, posed at once.
+func come_near() -> void:
+	if not far:
+		return
+	far = false
+	set_process(true)
+	visible = actor.body_mesh.visible if actor.body_mesh else true
+	actor.hand.visible = not actor.is_dead
+	var shown := ShownMotion.of(actor)
+	if shown != null:
+		shown.set_process(true)
+	# Posed on its next frame, by however long it has been far, at most a
+	# moment (its springs need no long step).
+	_detail_wait = 1 << 20
+	_detail_delta = minf(_detail_delta, 0.1)
+	_returning = true
+
+
 ## Weapons, a helmet and armor plates cast shadows only on a body posed
 ## every frame (close by): further out their shadow is a few pixels inside
 ## the body's own, but each costs a draw in every shadow split. Only what
@@ -1241,6 +1316,7 @@ func _gear_shadows(on: bool) -> void:
 
 
 func _update(delta: float) -> void:
+	_poses_done += 1
 	if actor.body_mesh:
 		visible = actor.body_mesh.visible
 	if actor.weapons.size() != _weapons_seen or _has_bare_weapon():
