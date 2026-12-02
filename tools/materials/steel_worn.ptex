@@ -1,0 +1,129 @@
+{
+	"name": "steel_worn",
+	"label": "Graph",
+	"type": "graph",
+	"node_position": {
+		"x": 0,
+		"y": 0
+	},
+	"parameters": {},
+	"nodes": [
+		{
+			"name": "ares_surface",
+			"node_position": {
+				"x": -400,
+				"y": 0
+			},
+			"parameters": {},
+			"type": "shader",
+			"shader_model": {
+				"name": "Ares steel_worn",
+				"code": "",
+				"global": "// ---- Ares common helpers (all noise is periodic over UV 0..1, so every output tiles) ----\nuint ares_pcg(uint v) {\n\tuint s = v * 747796405u + 2891336453u;\n\tuint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;\n\treturn (w >> 22u) ^ w;\n}\nfloat ares_h1(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\treturn float(ares_pcg(uint(q.x) + ares_pcg(uint(q.y)))) / 4294967295.0;\n}\nvec2 ares_h2(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\tuint a = ares_pcg(uint(q.x) + ares_pcg(uint(q.y)));\n\tuint b = ares_pcg(a ^ 0x9E3779B9u);\n\treturn vec2(float(a), float(b)) / 4294967295.0;\n}\n// Periodic gradient noise. p in cell units, per = period in cells (integers). Output roughly -0.7..0.7.\nfloat ares_gn(vec2 p, vec2 per, float salt) {\n\tvec2 i = floor(p);\n\tvec2 f = p - i;\n\tvec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n\tvec2 s = vec2(salt * 4099.0, salt * 1031.0);\n\tvec2 g00 = ares_h2(mod(i, per) + s) * 2.0 - 1.0;\n\tvec2 g10 = ares_h2(mod(i + vec2(1.0, 0.0), per) + s) * 2.0 - 1.0;\n\tvec2 g01 = ares_h2(mod(i + vec2(0.0, 1.0), per) + s) * 2.0 - 1.0;\n\tvec2 g11 = ares_h2(mod(i + vec2(1.0, 1.0), per) + s) * 2.0 - 1.0;\n\tfloat n00 = dot(g00, f);\n\tfloat n10 = dot(g10, f - vec2(1.0, 0.0));\n\tfloat n01 = dot(g01, f - vec2(0.0, 1.0));\n\tfloat n11 = dot(g11, f - vec2(1.0, 1.0));\n\treturn mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);\n}\n// Periodic fBm over uv 0..1. freq must be integers. Signed, roughly -0.5..0.5.\nfloat ares_fbm(vec2 uv, vec2 freq, int oct, float gain, float salt) {\n\tfloat s = 0.0;\n\tfloat a = 1.0;\n\tfloat n = 0.0;\n\tvec2 f = freq;\n\tfor (int k = 0; k < oct; k++) {\n\t\ts += a * ares_gn(uv * f, f, salt + float(k) * 3.0);\n\t\tn += a;\n\t\ta *= gain;\n\t\tf *= 2.0;\n\t}\n\treturn s / n;\n}\nfloat ares_seg(vec2 p, vec2 a, vec2 b) {\n\tvec2 pa = p - a;\n\tvec2 ba = b - a;\n\tfloat h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);\n\treturn length(pa - ba * h);\n}\n// Thin random line marks on an n x n periodic cell grid (n integer). Returns (mask, deep mask).\n// tex_px = output resolution, used to keep line width in pixels and anti-alias.\nvec2 ares_scratches(vec2 uv, float n, int per_cell, float width_px, float min_len, float max_len, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat px = n / 1024.0;\n\tfloat m = 0.0;\n\tfloat deep = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tfor (int k = 0; k < per_cell; k++) {\n\t\t\t\tvec2 sk = vec2(salt * 977.0 + float(k) * 131.0, salt * 613.0 + float(k) * 29.0);\n\t\t\t\tvec2 r0 = ares_h2(cw + sk);\n\t\t\t\tvec2 r1 = ares_h2(cw + sk + vec2(53.0, 17.0));\n\t\t\t\tvec2 r2 = ares_h2(cw + sk + vec2(7.0, 91.0));\n\t\t\t\tvec2 ctr = c + r0;\n\t\t\t\tfloat ang = r1.x * 6.2831853;\n\t\t\t\tfloat len = mix(min_len, max_len, r1.y);\n\t\t\t\tvec2 d = vec2(cos(ang), sin(ang)) * len * 0.5;\n\t\t\t\tvec2 a = ctr - d;\n\t\t\t\tvec2 ab = 2.0 * d;\n\t\t\t\tfloat t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);\n\t\t\t\tfloat dist = length(p - a - ab * t);\n\t\t\t\tfloat taper = sqrt(max(sin(3.14159265 * t), 0.0));\n\t\t\t\tfloat w = width_px * px * mix(0.6, 1.2, r2.x) * taper;\n\t\t\t\tfloat s = (1.0 - smoothstep(w * 0.5, w * 0.5 + px * 0.9, dist)) * mix(0.25, 1.0, r2.y) * taper;\n\t\t\t\tm = max(m, s);\n\t\t\t\tdeep = max(deep, s * step(0.88, r2.y));\n\t\t\t}\n\t\t}\n\t}\n\treturn vec2(m, deep);\n}\n// Sparse round dents on an n x n periodic grid. Returns 0 (flat) .. about -1 (deepest).\nfloat ares_dents(vec2 uv, float n, float prob, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat h = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tvec2 r = ares_h2(cw + vec2(salt * 311.0, salt * 173.0));\n\t\t\tvec2 r2 = ares_h2(cw + vec2(salt * 311.0 + 31.0, salt * 173.0 + 7.0));\n\t\t\tif (r2.x < prob) {\n\t\t\t\tvec2 ctr = c + r;\n\t\t\t\tfloat rad = mix(0.12, 0.35, r2.y);\n\t\t\t\tfloat d = length(p - ctr) / rad;\n\t\t\t\tfloat k = max(0.0, 1.0 - d * d);\n\t\t\t\th = min(h, -k * k * mix(0.4, 1.0, fract(r2.x * 17.0)));\n\t\t\t}\n\t\t}\n\t}\n\treturn h;\n}\n\n// steel_worn: worn painted steel for world surfaces (assets/textures/SteelWorn, the \"metal\" kind).\n// The tile covers 2.5 m. Near-neutral grey paint (worlds tint it heavily), faintly mottled, with soft\n// edge-less wear patches where the paint has gone and darker bare steel shows, small scratches through\n// it, a faint rust bloom kept close to a neutral brown-grey, and a few shallow dents.\n// Height output is in millimetres (+0.5 offset).\nconst float SW_TILE = 2.5;\n\nvoid ares_steel(vec2 uv, out vec3 alb, out float met, out float rgh, out float ao, out float h) {\n\t// Paint: faint mottling over metres and a fine orange-peel grain.\n\tfloat mott = ares_fbm(uv, vec2(3.0), 4, 0.55, 201.0);\n\tfloat mott2 = ares_fbm(uv, vec2(14.0), 3, 0.5, 202.0);\n\tfloat peel = ares_gn(uv * 380.0, vec2(380.0), 203.0);\n\t// Wear patches: soft blobs (no edge wear: the surface has no edges), ragged at their rims.\n\tvec2 ww = vec2(ares_fbm(uv, vec2(6.0), 2, 0.5, 204.0), ares_fbm(uv, vec2(6.0), 2, 0.5, 205.0));\n\tfloat wf = ares_fbm(uv + ww * 0.04, vec2(4.0), 3, 0.55, 206.0) * 0.6 + ares_fbm(uv + ww * 0.02, vec2(12.0), 3, 0.55, 216.0) * 0.6\n\t\t+ ares_fbm(uv, vec2(48.0), 3, 0.6, 207.0) * 0.25;\n\tfloat wear = smoothstep(0.2, 0.235, wf);\n\tfloat thin = smoothstep(0.08, 0.2, wf) * (1.0 - wear);   // thinned, scuffed paint around the patches\n\t// Scratches: small, a few cm long, a few through to bare steel.\n\tvec2 sc = ares_scratches(uv, 30.0, 1, 1.1, 0.3, 1.1, 208.0);\n\tvec2 sc2 = ares_scratches(uv, 64.0, 1, 0.8, 0.2, 0.8, 209.0) * step(0.1, ares_fbm(uv, vec2(5.0), 2, 0.5, 217.0));\n\tfloat scr = max(sc.x, sc2.x * 0.7);\n\tfloat scr_bare = sc.y;\n\tfloat bare = clamp(max(wear, scr_bare), 0.0, 1.0);\n\t// Rust bloom: faint, in and around the bare patches and in a few blotches of its own.\n\tfloat rf = ares_fbm(uv, vec2(24.0), 4, 0.55, 210.0);\n\tfloat bloom = clamp(smoothstep(0.05, 0.3, rf + wear * 0.25 + thin * 0.1) * smoothstep(0.0, 0.25, ares_fbm(uv, vec2(4.0), 2, 0.5, 211.0) + 0.1), 0.0, 1.0);\n\t// Dents: shallow, wide.\n\tfloat dent = ares_dents(uv, 7.0, 0.35, 212.0) + ares_dents(uv, 19.0, 0.2, 213.0) * 0.5;\n\t// Steel: darker, faint mill scale and brushing.\n\tfloat mill = ares_fbm(uv, vec2(20.0, 6.0), 3, 0.5, 214.0);\n\tfloat brush = ares_gn(uv * vec2(600.0, 30.0), vec2(600.0, 30.0), 215.0);\n\n\th = 0.5 + peel * 0.006 + mott2 * 0.02 + dent * 3.5 - wear * 0.12 - thin * 0.03 - scr * 0.05 + brush * 0.004;\n\tvec3 paint = vec3(0.455) * (1.0 + mott * 0.4 + mott2 * 0.2 + peel * 0.012);\n\tpaint *= 1.0 + thin * 0.05;\n\tpaint = mix(paint, paint * 1.18, max(sc.x, sc2.x * 0.7) * (1.0 - scr_bare) * 0.8);\n\tvec3 steel = vec3(0.33, 0.328, 0.322) * (1.0 + mill * 0.12 + brush * 0.03);\n\tvec3 c = mix(paint, steel, bare);\n\tvec3 rust = c * vec3(1.04, 0.93, 0.84) * 0.88;   // brown-grey, mostly neutral\n\tc = mix(c, rust, bloom * mix(0.45, 0.55, bare));\n\talb = clamp(c, 0.0, 1.0);\n\tmet = mix(0.0, 0.8, bare);\n\trgh = clamp(mix(0.74 + mott2 * 0.04 + peel * 0.02 + thin * 0.03, 0.50 + mill * 0.06 + brush * 0.02, bare) + bloom * 0.08, 0.0, 1.0);\n\tao = clamp(1.0 + dent * 0.08 - scr * 0.05, 0.0, 1.0);\n}\nvec3 ares_out_albedo(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_steel(uv, a, m, r, o, h); return a; }\nfloat ares_out_metallic(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_steel(uv, a, m, r, o, h); return m; }\nfloat ares_out_roughness(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_steel(uv, a, m, r, o, h); return r; }\nfloat ares_out_ao(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_steel(uv, a, m, r, o, h); return o; }\nfloat ares_out_height(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_steel(uv, a, m, r, o, h); return h; }\n",
+				"instance": "",
+				"inputs": [],
+				"parameters": [],
+				"outputs": [
+					{
+						"type": "rgb",
+						"rgb": "ares_out_albedo($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_metallic($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_roughness($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_ao($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_height($uv)"
+					}
+				]
+			}
+		},
+		{
+			"name": "normal_map",
+			"node_position": {
+				"x": -100,
+				"y": 200
+			},
+			"type": "normal_map2",
+			"parameters": {
+				"buffer": 1,
+				"param2": 0,
+				"size": 10,
+				"strength": 0.0128
+			}
+		},
+		{
+			"name": "Material",
+			"node_position": {
+				"x": 200,
+				"y": 0
+			},
+			"type": "material",
+			"parameters": {
+				"albedo_color": {
+					"a": 1,
+					"b": 1,
+					"g": 1,
+					"r": 1,
+					"type": "Color"
+				},
+				"ao_light_affect": 1,
+				"depth_scale": 1,
+				"emission_energy": 1,
+				"metallic": 1,
+				"normal_scale": 1,
+				"resolution": 1,
+				"roughness": 1,
+				"size": 10,
+				"subsurf_scatter_strength": 0
+			}
+		}
+	],
+	"connections": [
+		{
+			"from": "ares_surface",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 0
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 1,
+			"to": "Material",
+			"to_port": 1
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 2,
+			"to": "Material",
+			"to_port": 2
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 3,
+			"to": "Material",
+			"to_port": 5
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 4,
+			"to": "normal_map",
+			"to_port": 0
+		},
+		{
+			"from": "normal_map",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 4
+		}
+	]
+}

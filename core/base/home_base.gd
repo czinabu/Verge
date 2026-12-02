@@ -157,6 +157,9 @@ var rib_spacing := 2.5
 var owner_name := ""
 ## True when visiting someone else's base: gear can be looked at, not equipped.
 var read_only := false
+## In a base you visit, the loadout you wear there: your own, as you would
+## deploy with it. Empty, you stay as you came.
+var wear := {}
 ## What the door says it does. Whoever owns the base sets it to where the door
 ## leads from here (online, back to the plaza, home from a visit).
 var door_text := "Head out: play online"
@@ -397,6 +400,16 @@ var plan_table: PlanTable
 ## (`_build_ready_pads`), and who stands on each (an `Actor`, or null).
 var ready_pads: Array[Node3D] = []
 var pad_standing: Array = []
+## Online, whoever else is in this base with you (shared visits): account id
+## -> their body here. Each is driven by what their own game reports
+## (`guest_moved`), never by this one, and can never fire.
+var guests := {}
+## Where each guest's game last said they were: account id -> [base-local
+## position, velocity, msec it arrived].
+var _guest_goal := {}
+## How far a guest may drift from where their game says before they are put
+## there at once, in metres; inside it they are eased toward it.
+var guest_snap := 2.5
 
 var _display_root := Node3D.new()
 ## The room `_build_rooms` is building into (see `_target`), or null.
@@ -872,9 +885,14 @@ static func commas(amount: int) -> String:
 ## the shelf, and a heavy stays on the wall: only what is worn or carried
 ## in hand. A PvP deploy is what puts the heavy in the chamber.
 func suit_kit() -> Array[String]:
+	return worn_kit(wear if read_only else loadout)
+
+
+## What a body wears in a base for this loadout (see `suit_kit`).
+static func worn_kit(p_loadout: Dictionary) -> Array[String]:
 	var kit: Array[String] = []
 	for slot: String in Loadout.SLOTS:
-		var id: String = loadout.get(slot, "")
+		var id: String = str(p_loadout.get(slot, ""))
 		# A heavy stays on the wall until a PvP deploy puts it in the chamber.
 		# The base is not a world that carries one.
 		if id != "" and slot != "power" and not ItemDB.has_tag(id, "vehicle"):
@@ -890,7 +908,7 @@ func suit_kit() -> Array[String]:
 ## is). Called whenever the loadout changes, so your own base always shows
 ## you in what you will deploy with; a base you visit leaves you as you came.
 func suit_up() -> void:
-	if read_only or not is_inside_tree() or (suited and suited_kit == suit_kit()):
+	if (read_only and wear.is_empty()) or not is_inside_tree() or (suited and suited_kit == suit_kit()):
 		return
 	var kit := suit_kit()
 	if player != null and is_instance_valid(player) and player.is_inside_tree() and not player.is_dead:
@@ -951,6 +969,21 @@ func open_portal(destination: String) -> String:
 	return ""
 
 
+## A portal the owner of this base opened, as their game placed it
+## (base-local), so everyone in the base with them can walk through it
+## (shared visits). Only to a place a base's portal may go.
+func open_shared_portal(destination: String, at: Transform3D) -> bool:
+	if destination not in Portal.from_base() or not at.origin.is_finite():
+		return false
+	close_portal()
+	portal = Portal.new()
+	portal.name = "Portal"
+	portal.destination = destination
+	add_child(portal)
+	portal.transform = at.orthonormalized()
+	return true
+
+
 func close_portal() -> void:
 	if portal != null and is_instance_valid(portal):
 		portal.queue_free()
@@ -974,6 +1007,7 @@ func _physics_process(delta: float) -> void:
 	_tick_portal(delta)
 	_tick_door(delta)
 	_tick_toy_throws(delta)
+	_tick_guests()
 	_tick_ready_pads()
 	_range_time += delta
 	for target in targets:
@@ -3193,7 +3227,134 @@ func _build_ready_pads() -> void:
 ## Everyone in the base who can stand on a pad: the player now; squadmates
 ## when a visit is shared.
 func pad_people() -> Array:
-	return [player] if player != null and is_instance_valid(player) else []
+	var people := [player] if player != null and is_instance_valid(player) else []
+	for who: Variant in guests.values():
+		if who != null and is_instance_valid(who):
+			people.append(who)
+	return people
+
+
+# --- Guests ------------------------------------------------------------------
+
+## Someone else in this base with you online: a body named `shown_name`
+## wearing `kit` (`worn_kit`), standing by the door until their game says
+## where they are. Its look is the caller's to put on (view only).
+func add_guest(id: String, shown_name: String, kit: Array[String]) -> Actor:
+	remove_guest(id)
+	var actor := _new_player(spawn_point)
+	actor.name = "Guest_%s" % id.validate_node_name()
+	actor.display_name = shown_name
+	add_child(actor)
+	Loadout.equip(actor, kit)
+	Loadout.arrive_unarmed(actor)
+	actor.set_meta("guest_kit", kit)
+	_lock_guest(actor)
+	guests[id] = actor
+	return actor
+
+
+## A guest changed what they wear: dressed in place, like your own body.
+func refit_guest(id: String, kit: Array[String]) -> void:
+	var actor: Variant = guests.get(id)
+	if actor == null or not is_instance_valid(actor) or actor.get_meta("guest_kit", []) == kit:
+		return
+	Loadout.refit(actor, kit)
+	actor.set_meta("guest_kit", kit)
+	_lock_guest(actor)
+
+
+func remove_guest(id: String) -> void:
+	var actor: Variant = guests.get(id)
+	guests.erase(id)
+	_guest_goal.erase(id)
+	if actor != null and is_instance_valid(actor):
+		actor.queue_free()
+
+
+## What a guest's game reports: where they stand in this base (base-local),
+## how fast they move, and what they are doing (`ActorCommand.to_array`).
+## Their body plays that command, so it walks, crouches, aims and emotes as
+## they do, and is eased toward where they are (`_tick_guests`).
+func guest_moved(id: String, at: Vector3, velocity: Vector3, command: Array) -> void:
+	var actor: Variant = guests.get(id)
+	if actor == null or not is_instance_valid(actor):
+		return
+	(actor as Actor).cmd.apply_array(command)
+	# Nothing a guest presses happens here: their shots, reaches and uses
+	# are their own game's.
+	_quiet_presses((actor as Actor).cmd)
+	if not _guest_goal.has(id):
+		(actor as Actor).position = at
+	_guest_goal[id] = [at, velocity, Time.get_ticks_msec()]
+
+
+## How far from a base's middle a guest's reported position may be, in metres.
+const GUEST_REACH := 120.0
+## How fast a guest may be said to move, in m/s.
+const GUEST_TOP_SPEED := 40.0
+
+
+## A presence report (shared visits) as a client sent it, checked: a position near
+## the base, a believable speed, and a command with nothing pressed (what a
+## visitor presses happens only in their own game). [] if it is malformed.
+static func clean_presence(data: Array) -> Array:
+	if data.size() != 3 or typeof(data[0]) != TYPE_VECTOR3 or typeof(data[1]) != TYPE_VECTOR3 \
+			or typeof(data[2]) != TYPE_ARRAY or (data[2] as Array).size() != ActorCommand.ARRAY_SIZE:
+		return []
+	var at: Vector3 = data[0]
+	var speed: Vector3 = data[1]
+	if not at.is_finite() or not speed.is_finite():
+		return []
+	at = Vector3(clampf(at.x, -GUEST_REACH, GUEST_REACH), clampf(at.y, -10.0, 40.0), clampf(at.z, -GUEST_REACH, GUEST_REACH))
+	speed = speed.limit_length(GUEST_TOP_SPEED)
+	var cmd := ActorCommand.new()
+	cmd.apply_array(data[2])
+	_quiet_presses(cmd)
+	return [at, speed, cmd.to_array()]
+
+
+static func _quiet_presses(cmd: ActorCommand) -> void:
+	cmd.primary = false
+	cmd.secondary = false
+	cmd.primary_pressed = false
+	cmd.secondary_pressed = false
+	cmd.tertiary_pressed = false
+	cmd.kick_pressed = false
+	cmd.weapon_ability_pressed = false
+	cmd.rig_special_pressed = false
+	cmd.reload_pressed = false
+	cmd.interact_pressed = false
+	cmd.heal_pressed = false
+	cmd.ability_pressed = false
+	cmd.artifact_pressed = false
+	cmd.visor_pressed = false
+	cmd.jump_pressed = false
+	cmd.sprint_pressed = false
+
+
+func _lock_guest(actor: Actor) -> void:
+	actor.weapons_locked = true
+	actor.fire_safe = true
+
+
+## Eases each guest toward where their game last put them, carried on by
+## their speed for as long as that report is old (at most a third of a
+## second), or puts them there when they are too far off.
+func _tick_guests() -> void:
+	for id: String in _guest_goal.keys():
+		var actor: Variant = guests.get(id)
+		if actor == null or not is_instance_valid(actor):
+			_guest_goal.erase(id)
+			continue
+		var goal: Array = _guest_goal[id]
+		var age := minf((Time.get_ticks_msec() - int(goal[2])) / 1000.0, 0.33)
+		var want: Vector3 = goal[0] + goal[1] * age
+		var gap := want - (actor as Actor).position
+		if gap.length() > guest_snap:
+			(actor as Actor).position = want
+			(actor as Actor).velocity = goal[1]
+		else:
+			(actor as Actor).position += gap * 0.2
 
 
 ## The pad `actor` stands on, or -1.

@@ -220,11 +220,16 @@ residences and Sola at the arena, besides:
   2026): the hub's floor is where a squad gathers before heading out. Four
   ready pads lie in a row across it in front of the door, one per
   squadmate; stepping onto one lights it and puts a card over it with your
-  name, your first weapon, your armor, your load and READY. Built so far
-  for the base's owner; the rest of the concept is planned: squadmates in
-  your base together (the base run on the server like the plaza, their
-  pads filling as they step on, the portal from the watch taking everyone
-  on the pads), the plan table doubling as the squad's war table (the
+  name, your first weapon, your armor, your load and READY. Friends who
+  accept your base invite are in your base with you, online: each game
+  builds the base from your account and the server passes along who is
+  there, what they wear and where each stands (a shared room, not a base
+  run on the server; Caleb's pick, 2 December 2026, since nothing in a base
+  settles a result), and their pads light as they step on. Your changes
+  reach them as you make them. A squadmate can drop in from the phone
+  (Visit base) without an invite, and the portal you open from the watch
+  opens for everyone in your base, so the squad heads out together. Still
+  planned: the plan table doubling as the squad's war table (the
   destination picked on the watch and each squadmate's kit), a guest
   locker where a visitor changes their own loadout from their own stash,
   and the armory and workshop opening onto each other where they stand
@@ -322,8 +327,8 @@ headquarters, in the order they are built:
 2. **Squad visits** (was the squad teleporter pad, now replaced by squad
    portals from the watch). Your squadmates (up to three) visit your base
    together and look over your armory wall and garage, then leave through a
-   portal one of you opens. Needs online base visits where everyone is in
-   the same base at once.
+   portal one of you opens. Online, everyone in a base is in it together
+   (see "The Ready Room").
 3. **Trophies and blueprint pedestals** (later). Beating PvE bosses and
    winning arena brackets earns miniature statues and holographic boss
    trophies to place around the base. They come with those bosses and
@@ -4201,6 +4206,16 @@ kill still pays and the pile is still a risk to grab.
 - **Bounties go in the pile.** Killing a wanted player drops their bounty in
   their pile instead of the killer's scrip: a bigger, redder pile with a
   taller column of light, a line on the war feed, for whoever gets there.
+- **Picking one up feels like a jackpot** (Caleb's ask, 2 December 2026;
+  `ScripCoins`, view only). A fresh pile bursts out of the body as a
+  shower of glowing six-sided chits that arc out, bounce and float back up
+  into a slow ring over the spot. Walking up draws the ring towards you
+  and spins it faster; the grab pours the chits into you in a tightening
+  swirl, each few landing with a glassy chime a step up a scale, the last
+  with a flash and a chord, and piles taken one after another keep the
+  scale climbing. The watch throws `+N` over your carried total and counts
+  it up with a ticking click while its face glows gold (`Hud.ScripHolo`).
+  Grabbing is unchanged (`pile_reach`): only the show is new.
 - **Visors mark piles near you** (`WorldDef.pile_seen_range`, 80 m): a coin
   on the heading tape and the contact scope, a bounty's marked apart, so a
   fresh kill draws third parties.
