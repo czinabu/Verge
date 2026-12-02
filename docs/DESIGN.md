@@ -781,7 +781,12 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   and redder, full only past the rim. After Caleb's playtest shots (the far
   city and walls went to flat glowing beige cutouts) the haze is never a
   pale tan, the low sun only warms it a little toward it, and the ground
-  smoke is lit gently, so no pale band lies along the horizon. Where
+  smoke is lit gently, so no pale band lies along the horizon. Haze and
+  smoke carry colour and never go neutral grey (Caleb, after Helldivers 2):
+  the haze and the ground smoke are a saturated ember red, the picture
+  keeps its saturation, smoke cards are warm browns, and the fires light
+  the smoke round them (their `light_volumetric_fog_energy`), so the smoke
+  makes the lights glow rather than washing them out. Where
   ground smoke is drawn (High and Medium), banks of smoke drift across the
   field on the wind as well. Depth fog costs nothing; the banks are a few
   more volumes in the ground smoke. Figures there take a faint rim of the

@@ -664,7 +664,7 @@ func _build_environment() -> void:
 		"sky_tint": Color(0.32, 0.18, 0.15),
 		"sky_saturation": 0.38,
 		"sky_energy": 0.38,
-		"fog_color": Color(0.34, 0.18, 0.13),
+		"fog_color": Color(0.36, 0.12, 0.07),
 		"fog_density": 0.84,
 		"fog_depth_begin": 30.0,
 		"fog_depth_end": 280.0,
@@ -674,10 +674,10 @@ func _build_environment() -> void:
 		"haze_height": 0.4,
 		"sun_color": Color(0.95, 0.68, 0.55),
 		"sun_energy": 1.35,
-		"ambient_color": Color(0.45, 0.45, 0.47),
+		"ambient_color": Color(0.5, 0.4, 0.38),
 		"ambient_energy": 1.75,
 		"exposure": 1.35,
-		"saturation": 0.6,
+		"saturation": 0.82,
 		"contrast": 1.22,
 		"glow": 0.9,
 	})
@@ -2564,7 +2564,7 @@ func _dress_fires(art: Node3D) -> void:
 			lit += 1
 			var glow := Look.lamp(Color(1.0, 0.45, 0.15), 7.0, 22.0)
 			# The fire lights the smoke round it, so it burns through the haze.
-			glow.light_volumetric_fog_energy = 4.0
+			glow.light_volumetric_fog_energy = 7.0
 			glow.position = at + Vector3(0, 1.2, 0)
 			art.add_child(glow)
 
@@ -2649,8 +2649,8 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.9, 0.35, 0.1, 0.0))
 	fade.add_point(0.06, Color(0.32, 0.14, 0.08, 0.6))
-	fade.add_point(0.4, Color(0.09, 0.08, 0.08, 0.5))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.06, 0.06, 0.0))
+	fade.add_point(0.4, Color(0.11, 0.06, 0.045, 0.5))
+	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.04, 0.035, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex

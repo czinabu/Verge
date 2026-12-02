@@ -1838,7 +1838,7 @@ func _war_column() -> Node3D:
 	fade.set_color(0, Color(0.55, 0.22, 0.08, 0.0))
 	fade.add_point(0.12, Color(0.42, 0.18, 0.08, 0.22))
 	fade.add_point(0.5, Color(0.14, 0.09, 0.07, 0.16))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.05, 0.05, 0.0))
+	fade.set_color(fade.get_point_count() - 1, Color(0.07, 0.04, 0.03, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex
@@ -2572,7 +2572,7 @@ func trim(kind: String) -> Material:
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mat.albedo_texture = smoke_puff()
-			mat.albedo_color = Color(0.26, 0.19, 0.16, 0.65)
+			mat.albedo_color = Color(0.24, 0.12, 0.08, 0.65)
 			mat.billboard_keep_scale = true
 		"hazard":
 			var stripes := Image.create(32, 32, false, Image.FORMAT_RGB8)

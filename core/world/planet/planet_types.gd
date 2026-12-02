@@ -58,8 +58,11 @@ static func ashland() -> PlanetType:
 		# A dim smoke red near the clouds' own colour, not a pale tan, and
 		# reaching full only past the rim (Caleb's playtest: the far city
 		# went to flat glowing beige cutouts), so the walls keep their shape
-		# and the sun only warms the haze toward it a little.
-		"fog_color": Color(0.44, 0.26, 0.19), "fog_density": 0.82, "sun_scatter": 0.18,
+		# and the sun only warms the haze toward it a little. Saturated, the
+		# colour of the fires' light in it, never a neutral grey: smoke
+		# should carry the colours and lights round it, not wash them out
+		# (Caleb, after his Helldivers 2 shots).
+		"fog_color": Color(0.48, 0.2, 0.11), "fog_density": 0.82, "sun_scatter": 0.18,
 		"fog_depth_begin": 32.0, "fog_depth_end": 460.0, "fog_depth_curve": 0.95,
 		"fog_height": 5.0, "fog_height_density": 0.07, "haze_height": 0.28,
 		# A faint rim of the haze's light round a figure's edges, so a dark
@@ -68,8 +71,8 @@ static func ashland() -> PlanetType:
 		# A low, heavy light (Caleb's "planet doom"): long shadows from a sun
 		# sunk in the smoke, deeper darks, so the fires and the moon's seams burn.
 		"sun_color": Color(0.95, 0.72, 0.58), "sun_energy": 1.5, "sun_angles": Vector3(-14, 38, 0),
-		"ambient_color": Color(0.5, 0.5, 0.52), "ambient_energy": 1.3,
-		"exposure": 1.2, "saturation": 0.65, "contrast": 1.22, "glow": 0.95,
+		"ambient_color": Color(0.56, 0.46, 0.42), "ambient_energy": 1.3,
+		"exposure": 1.2, "saturation": 0.85, "contrast": 1.22, "glow": 0.95,
 	}
 	t.storm = {
 		"sky_tint": Color(0.6, 0.5, 0.45), "sky_energy": 0.45, "fog_color": Color(0.32, 0.3, 0.28),
@@ -80,14 +83,14 @@ static func ashland() -> PlanetType:
 	}
 	# Battle smoke low over the ground, and banks of it drifting across the
 	# field on the wind (on the graphics picks that draw ground smoke).
-	t.smoke = {"density": 0.012, "colour": Color(0.34, 0.29, 0.27), "depth": 18.0, "war": 0.6, "storm": 1.5,
+	t.smoke = {"density": 0.012, "colour": Color(0.42, 0.24, 0.16), "depth": 18.0, "war": 0.6, "storm": 1.5,
 		"banks": {"count": 4, "cell": 80.0, "size": Vector3(60.0, 14.0, 40.0), "density": 0.26,
 			"drift": 1.2, "wind": 1.6},
 		# Lit from within by the fires and the lava, glowing toward the sun,
 		# its shafts showing through the gaps in the banks. Lit gently:
 		# three times the sun's light made a pale glowing band along the
 		# horizon that hid the skyline's foot (Caleb's playtest).
-		"scatter": 0.35, "sun": 1.2, "glow": Color(0.1, 0.035, 0.01)}
+		"scatter": 0.35, "sun": 1.2, "glow": Color(0.16, 0.05, 0.012)}
 	t.terrain = {
 		"base_amp": 9.0, "base_freq": 0.006, "octaves": 4, "warp": 25.0,
 		"ridge_amp": 26.0, "ridge_freq": 0.005, "ridge_cover": 0.18,

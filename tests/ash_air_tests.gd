@@ -12,6 +12,8 @@ static func run(t: Node) -> void:
 	var fog: Color = calm.fog_color
 	t.check(fog.get_luminance() < 0.33 and fog.r > fog.g and fog.g > fog.b,
 			"the Ashland's haze is a dim smoke red, not a pale tan (%s)" % fog)
+	t.check(fog.s >= 0.5 and float(calm.saturation) >= 0.8 and Color(ash.smoke.colour).s >= 0.4,
+			"and it carries colour, never a neutral grey: haze, smoke and the picture saturated")
 	t.check(float(ash.calm.get("sun_scatter", 0.0)) <= 0.25,
 			"and the low sun only warms it a little toward it")
 	# The rim stands about 330 m out from the middle of the field.
