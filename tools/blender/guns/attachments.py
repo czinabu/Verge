@@ -54,7 +54,7 @@ def scope(long: bool = False):
 	k.box("PodLens", (0.1, -0.003, axis + 0.021), (0.101, 0.003, axis + 0.027), "Glow", bevel=0.0)
 	k.box("TurretSide", (0.058, 0.013, axis - 0.004), (0.072, 0.02, axis + 0.004), "Metal", bevel=0.0012)
 	k.tube("Eyeglass", 0.0142, -0.046, -0.044, "Glass", sides=16, z=axis)
-	k.marker("Eyepiece", (-0.047, 0.0, axis))
+	k.marker("Eyepiece", (-0.0515, 0.0, axis))   # just behind the eye cup, nearest the eye
 	k.marker("Sight", (-0.13, 0.0, axis))
 	return k._root
 
@@ -76,7 +76,7 @@ def _longscope(axis: float):
 	k.box("PodLens", (0.14, -0.003, axis + 0.023), (0.141, 0.003, axis + 0.03), "Glow", bevel=0.0)
 	k.box("RangeLight", (0.13, -0.0066, axis + 0.024), (0.136, -0.0064, axis + 0.029), "Warn", bevel=0.0)
 	k.tube("Eyeglass", 0.0152, -0.063, -0.061, "Glass", sides=16, z=axis)
-	k.marker("Eyepiece", (-0.064, 0.0, axis))
+	k.marker("Eyepiece", (-0.0685, 0.0, axis))
 	k.marker("Sight", (-0.15, 0.0, axis))
 	return k._root
 
