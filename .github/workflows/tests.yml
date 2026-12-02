@@ -39,8 +39,11 @@ concurrency:
   # stuck waiting for a runner (a self-hosted runner gone offline) held the
   # group, and every merge after it sat pending until the next merge
   # cancelled it, so main went untested for a day.
+  # The group is the branch, so a run started by hand (or by the watchdog)
+  # and a late pull_request run for the same branch replace each other
+  # instead of both taking runners.
   group: >-
-    tests-${{ github.event.pull_request.number || github.ref }}${{
+    tests-${{ github.head_ref || github.ref_name }}${{
     github.event.action == 'labeled' && github.event.label.name != 'full-ci'
     && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
