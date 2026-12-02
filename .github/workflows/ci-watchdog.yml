@@ -100,8 +100,16 @@ jobs:
               if (runs.data.total_count > 0) continue;
               const full = !pr.draft || pr.labels.some((l) => l.name === 'full-ci');
               core.notice(`Starting Tests on #${pr.number} (${pr.head.ref}): no run for ${pr.head.sha.slice(0, 7)}${full ? '' : ', offline tier only'}`);
-              await github.rest.actions.createWorkflowDispatch({
-                owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,
-                inputs: { offline_only: full ? 'false' : 'true' },
-              });
+              try {
+                await github.rest.actions.createWorkflowDispatch({
+                  owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,
+                  inputs: { offline_only: full ? 'false' : 'true' },
+                });
+              } catch (e) {
+                // A branch from before the offline_only input: start it plain.
+                if (!/Unexpected inputs/.test(e.message)) { core.warning(`Dispatch on #${pr.number} failed: ${e.message}`); continue; }
+                await github.rest.actions.createWorkflowDispatch({
+                  owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,
+                }).catch((e2) => core.warning(`Dispatch on #${pr.number} failed: ${e2.message}`));
+              }
             }
