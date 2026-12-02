@@ -6,7 +6,7 @@ name: CI watchdog
 #      (a job waiting for a runner that is offline, like the self-hosted PC
 #      runner, can otherwise hold its concurrency group for a day), or that
 #      has been running for over 90 minutes;
-#   2. starts Tests by hand on an open PR whose newest commit has no Tests
+#   2. starts Tests by hand on main, or an open PR, whose newest commit has no Tests
 #      run at all 10 minutes after it was pushed (GitHub sometimes drops the
 #      pull_request event during an Actions incident). A draft without the
 #      full-ci label gets the offline tier only, as a push would.
@@ -63,7 +63,21 @@ jobs:
               }
             }
 
-            // 2. Open PRs whose newest commit never got a Tests run.
+            // 2. Main's newest commit, then open PRs' newest commits, that
+            // never got a Tests run.
+            const main = (await github.rest.repos.get({ owner, repo })).data.default_branch;
+            const head = await github.rest.repos.getCommit({ owner, repo, ref: main });
+            if (minutesSince(head.data.commit.committer.date) >= MISSED_GRACE_MIN) {
+              const runs = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'tests.yml', head_sha: head.data.sha, per_page: 1,
+              });
+              if (runs.data.total_count === 0) {
+                core.notice(`Starting Tests on ${main}: no run for ${head.data.sha.slice(0, 7)}`);
+                await github.rest.actions.createWorkflowDispatch({
+                  owner, repo, workflow_id: 'tests.yml', ref: main,
+                });
+              }
+            }
             const prs = await github.paginate(github.rest.pulls.list, {
               owner, repo, state: 'open', per_page: 100,
             });
