@@ -2117,6 +2117,145 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 
 ## The prop size, metres, past which its finish's tile grows with it.
 const PROP_TILE_SIZE := 2.5
+## Metres a side of the squares `prop_field` cuts a field of copies into.
+const PROP_FIELD_CELL := 160.0
+
+
+## Many copies of the pack prop `file` as `prop` would make each (`size`,
+## `wear`), placed by the transforms `placed` (a scale in one sizes that
+## copy), drawn together: the model baked in its rest pose into one mesh, a
+## surface a material, and one MultiMesh of it a `PROP_FIELD_CELL` square.
+## A field of them then costs a few draws, and shadow draws, instead of one
+## a surface a copy. Null when headless.
+func prop_field(file: String, size: float, wear: float, placed: Array[Transform3D]) -> Node3D:
+	if not enabled:
+		return null
+	var root := Node3D.new()
+	root.name = file.get_basename() + "Field"
+	var holder := Node3D.new()
+	var model := _instance(PROPS + file)
+	if model == null:
+		holder.free()
+		return root
+	holder.add_child(model)
+	_fit(model, PROPS + file, size, false)
+	var shape := MeshInstance3D.new()
+	shape.mesh = _baked_still(holder)
+	holder.free()
+	var turn := Node3D.new()
+	turn.add_child(shape)
+	_weather_model(turn, wear, 0.3, prop_finishes(file), maxf(1.0, size / PROP_TILE_SIZE))
+	var mesh := shape.mesh as ArrayMesh
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, shape.get_active_material(i))
+	turn.free()
+	var cells := {}
+	for at in placed:
+		var cell := Vector2i(floori(at.origin.x / PROP_FIELD_CELL), floori(at.origin.z / PROP_FIELD_CELL))
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(at)
+	for cell: Vector2i in cells:
+		var list: Array = cells[cell]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.name = "Cell_%d_%d" % [cell.x, cell.y]
+		node.multimesh = mm
+		root.add_child(node)
+	return root
+
+
+## Every mesh under `root` in `root`'s space as one mesh, a surface a
+## material, skinned pieces set in their skeleton's rest pose. Keeps
+## positions, normals, tangents and the first UVs.
+func _baked_still(root: Node3D) -> ArrayMesh:
+	var parts := {}
+	for found in root.find_children("*", "MeshInstance3D", true, false):
+		var piece := found as MeshInstance3D
+		if piece.mesh == null:
+			continue
+		var place := _relative(root, piece)
+		var skeleton: Skeleton3D = null
+		var binds: Array[Transform3D] = []
+		if piece.skin != null:
+			skeleton = piece.get_node_or_null(piece.skeleton) as Skeleton3D
+		if skeleton != null:
+			for b in piece.skin.get_bind_count():
+				var name := piece.skin.get_bind_name(b)
+				var bone := skeleton.find_bone(name) if name != &"" else piece.skin.get_bind_bone(b)
+				binds.append(skeleton.get_bone_global_rest(maxi(bone, 0)) * piece.skin.get_bind_pose(b))
+		for i in piece.mesh.get_surface_count():
+			var material := piece.get_active_material(i)
+			if not parts.has(material):
+				parts[material] = [PackedVector3Array(), PackedVector3Array(), PackedFloat32Array(), PackedVector2Array(), PackedInt32Array()]
+			var into: Array = parts[material]
+			var arrays := piece.mesh.surface_get_arrays(i)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+			var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
+			var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
+			var bones: Variant = arrays[Mesh.ARRAY_BONES] if not binds.is_empty() else null
+			var weights: Variant = arrays[Mesh.ARRAY_WEIGHTS]
+			var per := 0 if bones == null or weights == null else (bones as PackedInt32Array).size() / maxi(points.size(), 1)
+			# Packed arrays are values: worked on here and put back.
+			var verts: PackedVector3Array = into[0]
+			var norms: PackedVector3Array = into[1]
+			var tans: PackedFloat32Array = into[2]
+			var maps: PackedVector2Array = into[3]
+			var index: PackedInt32Array = into[4]
+			var base := verts.size()
+			for v in points.size():
+				var xform := place
+				if per > 0:
+					var blend := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+					var total := 0.0
+					for k in per:
+						var w: float = weights[v * per + k]
+						var b: int = bones[v * per + k]
+						if w <= 0.0 or b >= binds.size():
+							continue
+						var m := binds[b]
+						blend = Transform3D(Basis(blend.basis.x + m.basis.x * w, blend.basis.y + m.basis.y * w, blend.basis.z + m.basis.z * w), blend.origin + m.origin * w)
+						total += w
+					if total > 0.0:
+						xform = place * blend
+				verts.append(xform * points[v])
+				norms.append((xform.basis * (normals as PackedVector3Array)[v]).normalized() if normals != null else Vector3.UP)
+				if tangents != null:
+					var t: PackedFloat32Array = tangents
+					var along := (xform.basis * Vector3(t[v * 4], t[v * 4 + 1], t[v * 4 + 2])).normalized()
+					tans.append_array(PackedFloat32Array([along.x, along.y, along.z, t[v * 4 + 3]]))
+				else:
+					tans.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 1.0]))
+				maps.append((uvs as PackedVector2Array)[v] if uvs != null else Vector2.ZERO)
+			var own: Variant = arrays[Mesh.ARRAY_INDEX]
+			if own == null:
+				for v in points.size():
+					index.append(base + v)
+			else:
+				for v: int in own:
+					index.append(base + v)
+			parts[material] = [verts, norms, tans, maps, index]
+	var mesh := ArrayMesh.new()
+	for material: Material in parts:
+		var into: Array = parts[material]
+		if (into[4] as PackedInt32Array).is_empty():
+			continue
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = into[0]
+		out[Mesh.ARRAY_NORMAL] = into[1]
+		out[Mesh.ARRAY_TANGENT] = into[2]
+		out[Mesh.ARRAY_TEX_UV] = into[3]
+		out[Mesh.ARRAY_INDEX] = into[4]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	return mesh
 
 
 ## The finishes a pack prop's surfaces wear, dark then light

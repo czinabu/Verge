@@ -257,4 +257,10 @@ date in the same PR.
   grid rather than a hand-placed list. Checks: `approach_cover_tests.gd`;
   measure a blade against a group with the duel bench's `--cover` (the same
   rule laid between the fighters, `--smoke` for a screen); see it with
-  `visual_check.tscn -- <dir> --approach-only`.
+  `visual_check.tscn -- <dir> --approach-only`. It must stay cheap to
+  draw: the approach tanks are drawn together (`Look.prop_field`, the
+  model baked once and one MultiMesh a material and 160 m square, about 80
+  draws for all of them instead of one a surface a tank) and leave no
+  litter behind them (`_dress_field` reads only the layout's cover spots).
+  The approach cover once added about 1,600 surfaces to the dressed map
+  (2,935 to 4,536), and that showed up as a slower frame on a real GPU.
