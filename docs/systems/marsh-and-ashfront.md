@@ -252,7 +252,7 @@ date in the same PR.
   low bank of the same size (`_dress_screens`, `_smoke_bank`) so eyes and
   bots agree. It must not become a melee map: long sightlines over open
   ground (25 to 60 m, eye to eye) stay at least half clear (66% before,
-  about 56% now), and a new piece of cover on the field goes through the same
+  about 58% now), and a new piece of cover on the field goes through the same
   grid rather than a hand-placed list. Checks: `approach_cover_tests.gd`;
   measure a blade against a group with the duel bench's `--cover` (the same
   rule laid between the fighters, `--smoke` for a screen); see it with
