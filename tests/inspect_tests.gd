@@ -138,6 +138,7 @@ static func _check_pose(t: Node) -> void:
 		var eye := p.get_eye_position()
 		var ahead := -p.global_basis.z
 		var ready_at := weapon.visual.global_position
+		var ready_state := "low %.2f carry %.2f sprint %.2f side %.2f" % [pose.low, pose.carry, pose.sprint, pose.side]
 		var ready_turn := weapon.visual.global_basis.orthonormalized()
 		p.cmd.inspect = true
 		await t.frames(20)
@@ -167,9 +168,15 @@ static func _check_pose(t: Node) -> void:
 		p.cmd.inspect = false
 		await _drawn_frames(t, 60)
 		var back := rad_to_deg(Quaternion(ready_turn).angle_to(Quaternion(weapon.visual.global_basis.orthonormalized())))
-		t.check(weapon.visual.global_position.distance_to(ready_at) < 0.05 and back < 6.0 and pose.inspect <= 0.0,
-				"%s: back to the ready hold once done (%.2f m, %.0f degrees off)" % [kind,
-				weapon.visual.global_position.distance_to(ready_at), back])
+		var off := weapon.visual.global_position - ready_at
+		t.check(off.length() < 0.05 and back < 6.0 and pose.inspect <= 0.0,
+				"%s: back to the ready hold once done (%.2f m, %.0f degrees off)" % [kind, off.length(), back])
+		if off.length() >= 0.05:
+			# What the pose was doing either side, to tell a hold that moved
+			# from one still on its way.
+			print("    ready: %s; after: low %.2f carry %.2f sprint %.2f side %.2f inspect %.2f; off in the body %s" % [
+					ready_state, pose.low, pose.carry, pose.sprint, pose.side, pose.inspect,
+					p.global_basis.inverse() * off])
 	# A toy vehicle held up off the watch (`Actor.toy_in_hand`, which
 	# everyone sees): brought in and turned the same way.
 	p.active_weapon_index = -1
