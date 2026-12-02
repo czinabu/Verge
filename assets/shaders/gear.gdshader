@@ -16,14 +16,14 @@ uniform float metal = 0.6;
 // A gear finish (`GearShapes.FINISHES`) over the model's colours, on a gun:
 // projected three ways in object space like the grime, `finish_scale`
 // repeats a model unit, and the means it is divided by keep the colour,
-// roughness and metal as they were on average. `gear_detail` is the "Fine
+// roughness and metal as they were on average (the colour's from the map
+// itself). `gear_detail` is the "Fine
 // surface detail on gear" setting, so Low and Lowest skip the sampling.
 uniform float finish_on = 0.0;
 uniform sampler2D finish_albedo : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D finish_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D finish_orm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float finish_scale = 4.0;
-uniform float finish_albedo_mean = 0.25;
 uniform float finish_rough_mean = 0.5;
 uniform float finish_metal_mean = 0.0;
 global uniform float gear_detail = 1.0;
@@ -73,7 +73,11 @@ void fragment() {
 		vec3 fa = texture(finish_albedo, q.zy).rgb * w.x + texture(finish_albedo, q.xz).rgb * w.y + texture(finish_albedo, q.xy).rgb * w.z;
 		vec3 fo = texture(finish_orm, q.zy).rgb * w.x + texture(finish_orm, q.xz).rgb * w.y + texture(finish_orm, q.xy).rgb * w.z;
 		vec3 fn = texture(finish_normal, q.zy).rgb * w.x + texture(finish_normal, q.xz).rgb * w.y + texture(finish_normal, q.xy).rgb * w.z;
-		ALBEDO *= fa / max(finish_albedo_mean, 0.05);
+		// Divided by the map's own average (its last mip), read the same way
+		// as `fa`: a measured linear mean made the paint two or three times
+		// too bright where the map reaches the shader undecoded.
+		vec3 fmean = textureLod(finish_albedo, vec2(0.5), 12.0).rgb;
+		ALBEDO *= fa / max(fmean, vec3(0.02));
 		ROUGHNESS = clamp(ROUGHNESS * fo.g / max(finish_rough_mean, 0.05), 0.0, 1.0);
 		if (finish_metal_mean > 0.01) {
 			METALLIC = clamp(METALLIC * fo.b / finish_metal_mean, 0.0, 1.0);
