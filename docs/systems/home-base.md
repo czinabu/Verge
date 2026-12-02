@@ -208,7 +208,8 @@ date in the same PR.
   every session of a program), joined with `open_base_room(visiting)` as a
   base opens (`Main._join_base_room`) and left with `close_base_room` as it
   closes or when the connection drops. A visitor may join only the room of
-  the base invite they accepted (`_base_grant`). Each game still builds the
+  the base invite they accepted or the squadmate's base they dropped in on
+  (`_base_grant`, set by `_send_base_visit`). Each game still builds the
   base itself from the owner's account; the server simulates nothing in
   it, because nothing in a base settles a result. It passes along who is
   there (`_base_room`: account id, name, look, loadout, owner), the owner's
@@ -223,6 +224,11 @@ date in the same PR.
   kit (`worn_kit`) playing their command, eased toward where they are
   (`_tick_guests`, put there past `guest_snap`), weapons locked so a guest
   never fires in someone else's game, and counted by the ready pads.
-  Tests: `tests/base_guest_tests.gd` (offline) and
+  A squad portal the owner opens from the watch in their base opens in
+  each visitor's base too, where the owner's game put it
+  (`share_base_portal`, only the room's owner, only to `Portal.from_base`
+  but the plaza, relayed as `_base_portal`; `HomeBase.open_shared_portal`),
+  so the squad walks through together, each on their own kit
+  (`Main.go_through_portal`). Tests: `tests/base_guest_tests.gd` (offline) and
   `tests/online_base_visit_tests.gd` (a server). Not yet: a room across
   programs in cluster mode (both must be signed in to one program).

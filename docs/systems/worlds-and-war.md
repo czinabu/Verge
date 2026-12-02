@@ -130,6 +130,14 @@ date in the same PR.
   body with `body1_cracks` is drawn broken: rifts that burn, a bite out
   of its edge and a ring of dark debris. Check the rocks close up with
   the `<type>_rocks` shot and the body with `<type>_body`.
+- Built surfaces (walls, blocks, floors) are `Look.surface(kind)`: a
+  texture set from `Look.SURFACES` drawn world-space triplanar by
+  `surface.gdshader`, tinted per world. Most sets are CC0 scans; "concrete"
+  (`ConcreteCast`: formwork joints on a 1.5 m grid, tie holes, stains) and
+  "metal" (`SteelWorn`) are made for the project in Material Maker
+  (`tools/materials/`, its README), each with a roughness map, and keep the
+  average colour of the scan they replaced so every world's tints still
+  hold. Compare them with `visual_check.tscn -- <dir> --surfaces-only`.
 - Open ground is a `Terrain` (`core/world/terrain.gd`): a heightfield with
   collision and a mesh that knows nothing about any world. A map on one
   offers `ground_height(x, z)` and the `Raid` stands spawning actors on it

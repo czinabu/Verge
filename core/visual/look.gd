@@ -42,11 +42,11 @@ const CHARACTERS := "res://assets/characters/"
 
 ## Texture sets. `scale` is tiles per meter.
 const SURFACES := {
-	"concrete": {"tex": "Concrete012", "scale": 0.22},
+	"concrete": {"tex": "ConcreteCast", "scale": 0.22},
 	"asphalt": {"tex": "Asphalt021", "scale": 0.3},
 	"road": {"tex": "Road001", "scale": 0.2},
 	"brick": {"tex": "Bricks066", "scale": 0.35},
-	"metal": {"tex": "Metal063", "scale": 0.4, "metal": 0.85},
+	"metal": {"tex": "SteelWorn", "scale": 0.4, "metal": 0.85},
 	"panels": {"tex": "MetalPlates015A", "scale": 0.18, "metal": 0.6},
 	"ground": {"tex": "Ground037", "scale": 0.25},
 	"rock": {"tex": "Rock060", "scale": 0.12},
@@ -549,6 +549,10 @@ const NIGHT_ENERGY := "night_energy"
 ## a spot's reach (day, night) if it throws further in the dark.
 const NIGHT_DAY := "night_day"
 const NIGHT_RANGE := "night_range"
+## A scrip pile dressed after the world has run this many seconds bursts
+## out of the body (`ScripCoins`); one there from the start (what a client
+## is handed on arriving) is already hovering.
+var pile_burst_after := 3.0
 ## A vehicle's headlights: energy and reach by day and at full night.
 var headlight_day := Vector2(6.0, 26.0)
 var headlight_night := Vector2(18.0, 55.0)
@@ -4943,44 +4947,18 @@ func _dress_salvage_crate(crate: SalvageCrate) -> void:
 	merge_pieces(freight)
 
 
-## A scrip pile (DESIGN.md "Scrip piles"): a heap of glowing amber chits
-## with a short column of light over it, so a fresh kill draws eyes; a
-## bounty's heap is bigger, redder and taller. The game's marker stays as a
-## band round it in the bonus item's rarity. View only.
+## A scrip pile (DESIGN.md "Scrip piles"): a swarm of glowing amber chits
+## hovering over the spot (`ScripCoins`, which bursts them out of a fresh
+## kill and streams them into whoever takes it) with a short column of
+## light over it, so a fresh kill draws eyes; a bounty's swarm is bigger,
+## redder and taller. The game's marker stays as a band round it in the
+## bonus item's rarity. View only.
 func _dress_pile(pile: LootContainer, marker: MeshInstance3D, size: Vector3) -> void:
 	var heap := Node3D.new()
 	heap.name = "Crate"
 	pile.add_child(heap)
 	var hot := pile.bounty > 0
 	var color := LootContainer.PILE_BOUNTY_COLOR if hot else LootContainer.PILE_COLOR
-	var chit := StandardMaterial3D.new()
-	chit.albedo_color = color
-	chit.metallic = 0.8
-	chit.roughness = 0.3
-	chit.emission_enabled = true
-	chit.emission = color
-	chit.emission_energy_multiplier = 1.4 if hot else 0.8
-	var dice := RandomNumberGenerator.new()
-	dice.seed = hash(pile.label)
-	var count := 22 if hot else 14
-	var spread := size.x * (0.6 if hot else 0.45)
-	for k in count:
-		var coin := MeshInstance3D.new()
-		var disc := CylinderMesh.new()
-		disc.top_radius = 0.07
-		disc.bottom_radius = 0.07
-		disc.height = 0.02
-		disc.radial_segments = 10
-		disc.rings = 1
-		disc.material = chit
-		coin.mesh = disc
-		var reach := spread * sqrt(dice.randf())
-		var turn := dice.randf() * TAU
-		coin.position = Vector3(cos(turn) * reach, 0.02 + (1.0 - reach / spread) * 0.16 + dice.randf() * 0.03,
-				sin(turn) * reach)
-		coin.rotation = Vector3(dice.randf_range(-0.5, 0.5), dice.randf() * TAU, dice.randf_range(-0.5, 0.5))
-		coin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		heap.add_child(coin)
 	var column := MeshInstance3D.new()
 	var beam := CylinderMesh.new()
 	beam.top_radius = 0.03
@@ -5002,6 +4980,12 @@ func _dress_pile(pile: LootContainer, marker: MeshInstance3D, size: Vector3) -> 
 		light.position.y = 0.6
 		heap.add_child(light)
 	heap.visible = pile.scrip > 0
+	if pile.scrip > 0 and pile.get_parent() != null:
+		# A pile that drops while the world runs bursts out of the body; one
+		# already lying there when you arrive is simply hovering.
+		var raid := Raid.of(pile)
+		var fresh := raid != null and raid.clock > pile_burst_after
+		ScripCoins.make(pile, pile.get_parent(), fresh, heap)
 	var band := BoxMesh.new()
 	band.size = Vector3(size.x * 0.5, 0.04, size.z * 0.5)
 	marker.mesh = band
