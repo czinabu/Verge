@@ -393,6 +393,10 @@ var riposte_left := 0.0
 ## Seconds left of drop-in protection: nothing can hurt this actor. It ends
 ## early the moment they attack someone (see `Combat.deal`).
 var protected_left := 0.0
+## Server: how far (seconds) the world this player last acted on trailed the
+## server's, from their latest input's view tick (`NetSession`). 0 offline
+## and for bots. A late guard is judged by it (`MeleeWeapon.parry_slack`).
+var view_behind := 0.0
 ## DEV MODE: god mode, set by a solo `Raid` running `dev_cheats`. Checked in
 ## `Combat.deal`, like `protected_left`, so no hit gets through.
 var dev_invulnerable := false
