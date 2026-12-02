@@ -1,0 +1,129 @@
+{
+	"name": "concrete_cast",
+	"label": "Graph",
+	"type": "graph",
+	"node_position": {
+		"x": 0,
+		"y": 0
+	},
+	"parameters": {},
+	"nodes": [
+		{
+			"name": "ares_surface",
+			"node_position": {
+				"x": -400,
+				"y": 0
+			},
+			"parameters": {},
+			"type": "shader",
+			"shader_model": {
+				"name": "Ares concrete_cast",
+				"code": "",
+				"global": "// ---- Ares common helpers (all noise is periodic over UV 0..1, so every output tiles) ----\nuint ares_pcg(uint v) {\n\tuint s = v * 747796405u + 2891336453u;\n\tuint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;\n\treturn (w >> 22u) ^ w;\n}\nfloat ares_h1(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\treturn float(ares_pcg(uint(q.x) + ares_pcg(uint(q.y)))) / 4294967295.0;\n}\nvec2 ares_h2(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\tuint a = ares_pcg(uint(q.x) + ares_pcg(uint(q.y)));\n\tuint b = ares_pcg(a ^ 0x9E3779B9u);\n\treturn vec2(float(a), float(b)) / 4294967295.0;\n}\n// Periodic gradient noise. p in cell units, per = period in cells (integers). Output roughly -0.7..0.7.\nfloat ares_gn(vec2 p, vec2 per, float salt) {\n\tvec2 i = floor(p);\n\tvec2 f = p - i;\n\tvec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n\tvec2 s = vec2(salt * 4099.0, salt * 1031.0);\n\tvec2 g00 = ares_h2(mod(i, per) + s) * 2.0 - 1.0;\n\tvec2 g10 = ares_h2(mod(i + vec2(1.0, 0.0), per) + s) * 2.0 - 1.0;\n\tvec2 g01 = ares_h2(mod(i + vec2(0.0, 1.0), per) + s) * 2.0 - 1.0;\n\tvec2 g11 = ares_h2(mod(i + vec2(1.0, 1.0), per) + s) * 2.0 - 1.0;\n\tfloat n00 = dot(g00, f);\n\tfloat n10 = dot(g10, f - vec2(1.0, 0.0));\n\tfloat n01 = dot(g01, f - vec2(0.0, 1.0));\n\tfloat n11 = dot(g11, f - vec2(1.0, 1.0));\n\treturn mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);\n}\n// Periodic fBm over uv 0..1. freq must be integers. Signed, roughly -0.5..0.5.\nfloat ares_fbm(vec2 uv, vec2 freq, int oct, float gain, float salt) {\n\tfloat s = 0.0;\n\tfloat a = 1.0;\n\tfloat n = 0.0;\n\tvec2 f = freq;\n\tfor (int k = 0; k < oct; k++) {\n\t\ts += a * ares_gn(uv * f, f, salt + float(k) * 3.0);\n\t\tn += a;\n\t\ta *= gain;\n\t\tf *= 2.0;\n\t}\n\treturn s / n;\n}\nfloat ares_seg(vec2 p, vec2 a, vec2 b) {\n\tvec2 pa = p - a;\n\tvec2 ba = b - a;\n\tfloat h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);\n\treturn length(pa - ba * h);\n}\n// Thin random line marks on an n x n periodic cell grid (n integer). Returns (mask, deep mask).\n// tex_px = output resolution, used to keep line width in pixels and anti-alias.\nvec2 ares_scratches(vec2 uv, float n, int per_cell, float width_px, float min_len, float max_len, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat px = n / 1024.0;\n\tfloat m = 0.0;\n\tfloat deep = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tfor (int k = 0; k < per_cell; k++) {\n\t\t\t\tvec2 sk = vec2(salt * 977.0 + float(k) * 131.0, salt * 613.0 + float(k) * 29.0);\n\t\t\t\tvec2 r0 = ares_h2(cw + sk);\n\t\t\t\tvec2 r1 = ares_h2(cw + sk + vec2(53.0, 17.0));\n\t\t\t\tvec2 r2 = ares_h2(cw + sk + vec2(7.0, 91.0));\n\t\t\t\tvec2 ctr = c + r0;\n\t\t\t\tfloat ang = r1.x * 6.2831853;\n\t\t\t\tfloat len = mix(min_len, max_len, r1.y);\n\t\t\t\tvec2 d = vec2(cos(ang), sin(ang)) * len * 0.5;\n\t\t\t\tvec2 a = ctr - d;\n\t\t\t\tvec2 ab = 2.0 * d;\n\t\t\t\tfloat t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);\n\t\t\t\tfloat dist = length(p - a - ab * t);\n\t\t\t\tfloat taper = sqrt(max(sin(3.14159265 * t), 0.0));\n\t\t\t\tfloat w = width_px * px * mix(0.6, 1.2, r2.x) * taper;\n\t\t\t\tfloat s = (1.0 - smoothstep(w * 0.5, w * 0.5 + px * 0.9, dist)) * mix(0.25, 1.0, r2.y) * taper;\n\t\t\t\tm = max(m, s);\n\t\t\t\tdeep = max(deep, s * step(0.88, r2.y));\n\t\t\t}\n\t\t}\n\t}\n\treturn vec2(m, deep);\n}\n// Sparse round dents on an n x n periodic grid. Returns 0 (flat) .. about -1 (deepest).\nfloat ares_dents(vec2 uv, float n, float prob, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat h = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tvec2 r = ares_h2(cw + vec2(salt * 311.0, salt * 173.0));\n\t\t\tvec2 r2 = ares_h2(cw + vec2(salt * 311.0 + 31.0, salt * 173.0 + 7.0));\n\t\t\tif (r2.x < prob) {\n\t\t\t\tvec2 ctr = c + r;\n\t\t\t\tfloat rad = mix(0.12, 0.35, r2.y);\n\t\t\t\tfloat d = length(p - ctr) / rad;\n\t\t\t\tfloat k = max(0.0, 1.0 - d * d);\n\t\t\t\th = min(h, -k * k * mix(0.4, 1.0, fract(r2.x * 17.0)));\n\t\t\t}\n\t\t}\n\t}\n\treturn h;\n}\n\n// concrete_cast: weathered cast-in-place concrete for world surfaces (assets/textures/ConcreteCast).\n// The tile covers 4.5 m. Formwork panels on a 1.5 m grid (3 x 3 per tile) leave faint joint lines,\n// a slight tone change from panel to panel and a few tie holes near the panel corners. Fine pores\n// (bugholes) and exposed aggregate everywhere, a few hairline cracks, a rare trowelled patch repair, a\n// little spalling along the joints, and darker water stains running down from the horizontal joints.\n// On walls surface.gdshader maps world +Y to +V, so \"down\" the wall is towards smaller V (up the\n// image): the stains run that way. Height output is in millimetres (+0.5 offset).\nconst float CC_TILE = 4.5;   // metres per tile\nconst float CC_GRID = 3.0;   // formwork panels per tile (1.5 m)\n// The joints sit half a panel in from the tile's edges, so the edges are plain concrete.\nconst vec2 CC_SHIFT = vec2(0.5 / 3.0);\n// Distance in metres from p (uv) to the nearest formwork joint along one axis.\nfloat cc_joint_d(float u) { return abs(fract(u * CC_GRID + 0.5) - 0.5) / CC_GRID * CC_TILE; }\n\n// Field whose zero lines are the hairline cracks (warped so they wander).\nfloat cc_crack_field(vec2 uv, vec2 cw) { return ares_fbm(uv + cw * 0.025, vec2(5.0), 5, 0.6, 63.0); }\n\nvoid ares_concrete(vec2 uv, out vec3 alb, out float met, out float rgh, out float ao, out float h) {\n\tfloat px = CC_TILE / 2048.0; // metres per pixel at 2048\n\t// --- Formwork joints and panels ---\n\tfloat jx = cc_joint_d(uv.x);\n\tfloat jy = cc_joint_d(uv.y);\n\tfloat jd = min(jx, jy);\n\tfloat joint = 1.0 - smoothstep(px * 0.6, px * 1.8, jd);\n\tvec2 cell = mod(floor(uv * CC_GRID), vec2(CC_GRID));\n\tfloat ptone = ares_h1(cell + vec2(17.0, 3.0)) - 0.5; // per panel tone\n\t// Plywood face: very faint board grain along U inside each panel.\n\tfloat ply = ares_fbm(uv, vec2(6.0, 180.0), 2, 0.5, 11.0);\n\t// --- Tie holes: up to four around each grid intersection, 0.15 m in from the corner ---\n\tfloat tie = 0.0;\n\tfloat tie_ring = 0.0;\n\t{\n\t\tvec2 g = uv * CC_GRID;\n\t\tvec2 ic = floor(g + 0.5);              // nearest intersection\n\t\tvec2 d = (g - ic) / CC_GRID * CC_TILE;  // metres from it\n\t\tvec2 q = sign(d + 1e-6);\n\t\tvec2 hc = q * 0.15;\n\t\tfloat r = length(d - hc);\n\t\tvec2 icw = mod(ic, vec2(CC_GRID));\n\t\tfloat keep = step(0.55, ares_h1(icw * 7.0 + q * 2.0 + vec2(41.0, 5.0)));\n\t\ttie = keep * (1.0 - smoothstep(0.011, 0.011 + px, r));\n\t\ttie_ring = keep * (1.0 - smoothstep(0.016, 0.022, r)) * (1.0 - tie);\n\t}\n\t// --- Pores (bugholes) and aggregate ---\n\tfloat pore1 = ares_dents(uv, 300.0, 0.22, 21.0);   // 2-5 mm bugholes\n\tfloat pore2 = ares_dents(uv, 700.0, 0.18, 22.0);   // pinholes\n\tfloat pore = clamp(-(pore1 + pore2 * 0.7), 0.0, 1.0);\n\tfloat agg = ares_gn(uv * 900.0, vec2(900.0), 23.0) + ares_gn(uv * 1800.0, vec2(1800.0), 24.0) * 0.6;\n\tfloat sand = ares_gn(uv * 300.0, vec2(300.0), 26.0);\n\tfloat aggc = ares_gn(uv * 450.0, vec2(450.0), 25.0);\n\t// --- Mottling: cement tone drifting over metres ---\n\tfloat mott = ares_fbm(uv, vec2(3.0), 4, 0.55, 31.0);\n\tfloat mott2 = ares_fbm(uv, vec2(12.0), 3, 0.5, 32.0);\n\t// --- Patch repairs: a few trowelled blobs ---\n\tvec2 pw = vec2(ares_fbm(uv, vec2(8.0), 2, 0.5, 41.0), ares_fbm(uv, vec2(8.0), 2, 0.5, 42.0));\n\tfloat pf = ares_fbm(uv + pw * 0.03, vec2(4.0), 4, 0.55, 43.0);\n\tfloat patch_ = smoothstep(0.26, 0.275, pf);\n\tfloat patch_edge = smoothstep(0.245, 0.26, pf) - patch_;\n\t// --- Spalling: chips broken off along the joints ---\n\tfloat sn = ares_fbm(uv, vec2(60.0), 4, 0.55, 51.0);\n\tfloat sz = ares_fbm(uv, vec2(6.0), 2, 0.5, 52.0);\n\tfloat spall = (1.0 - smoothstep(0.012, 0.05, jd)) * smoothstep(0.16, 0.19, sn + sz * 0.5 - jd * 2.0);\n\tspall *= 1.0 - tie;\n\t// --- Hairline cracks: thin meandering zero lines of a warped field, only in a few places ---\n\tvec2 cw = vec2(ares_fbm(uv, vec2(10.0), 3, 0.5, 61.0), ares_fbm(uv, vec2(10.0), 3, 0.5, 62.0));\n\tfloat cf = cc_crack_field(uv, cw);\n\t// Distance to the zero line in pixels (value over gradient), so the crack keeps a hairline width.\n\tfloat ce = 1.0 / 2048.0;\n\tvec2 cg = vec2(cc_crack_field(uv + vec2(ce, 0.0), cw) - cf, cc_crack_field(uv + vec2(0.0, ce), cw) - cf);\n\tfloat cpx = abs(cf) / max(length(cg), 1e-6);\n\tfloat cmask = smoothstep(0.1, 0.2, ares_fbm(uv, vec2(2.0), 2, 0.5, 64.0));\n\tfloat crack = (1.0 - smoothstep(0.35, 1.1, cpx)) * cmask * mix(0.6, 1.0, smoothstep(-0.1, 0.1, ares_fbm(uv, vec2(16.0), 2, 0.5, 65.0)));\n\t// --- Water stains: vertical streaks running down (towards smaller v) from the horizontal joints ---\n\tfloat below = fract(-uv.y * CC_GRID) / CC_GRID * CC_TILE;  // metres below the joint above\n\tfloat slen = mix(0.15, 0.7, ares_fbm(uv, vec2(9.0, 1.0), 2, 0.5, 71.0) + 0.5);\n\t// Only some stretches of each joint drip: a sparse mask across U, then streaks within it.\n\tfloat drip = smoothstep(0.0, 0.12, ares_fbm(uv, vec2(7.0, 3.0), 3, 0.5, 73.0));\n\tfloat streak = drip * smoothstep(-0.03, 0.1, ares_fbm(uv, vec2(36.0, 2.0), 4, 0.55, 72.0));\n\tfloat stain_j = streak * exp(-below / slen) * smoothstep(0.0, 0.03, below + 0.004);\n\t// Broad run-off down the whole wall, faint and patchy.\n\tfloat stain_w = smoothstep(0.05, 0.16, ares_fbm(uv, vec2(16.0, 2.0), 3, 0.5, 74.0) * 0.6 + ares_fbm(uv, vec2(5.0), 3, 0.5, 75.0)) * 0.3;\n\tfloat stain = clamp(max(stain_j, stain_w), 0.0, 1.0) * (1.0 - patch_ * 0.5);\n\n\t// --- Height (mm) ---\n\th = 0.5\n\t\t+ mott2 * 0.6 + agg * 0.05 + ply * 0.08\n\t\t+ joint * 0.35                       // a faint fin where the form panels met\n\t\t- pore * 1.2\n\t\t- tie * 12.0 - tie_ring * 0.4\n\t\t- spall * (3.5 + sn * 3.0)\n\t\t- crack * 0.5\n\t\t+ patch_ * (0.4 + mott2 * 0.3) + patch_edge * 0.3;\n\t// --- Colour ---\n\tvec3 base = vec3(0.535, 0.500, 0.438);\n\tfloat mid = ares_fbm(uv, vec2(24.0), 3, 0.5, 33.0);\n\tfloat fine = ares_fbm(uv, vec2(64.0), 3, 0.5, 34.0);\n\t// Each pour panel: its own shade (+-4 %) and a slight top-to-bottom drift of its own.\n\tfloat pgrad = (ares_h1(cell + vec2(5.0, 29.0)) - 0.5) * (fract(uv.y * CC_GRID) - 0.5);\n\tfloat t = 1.0 + mott * 0.35 + mott2 * 0.55 + mid * 0.45 + fine * 0.25 + sand * 0.06 + ptone * 0.08 + pgrad * 0.06 + ply * 0.02;\n\tvec3 c = base * t;\n\t// Aggregate: small grains a touch lighter or darker, some warmer.\n\tc *= 1.0 + agg * 0.08;\n\tc = mix(c, c * vec3(1.05, 1.0, 0.92), smoothstep(0.1, 0.35, aggc) * 0.5);\n\tc *= 1.0 - pore * 0.28;\n\tc *= 1.0 - joint * 0.18;\n\t// Patch repairs: newer, greyer and a little lighter cement, smoother.\n\tvec3 pc = vec3(0.56, 0.535, 0.49) * (t * 0.5 + 0.5) * (1.0 + agg * 0.03);\n\tc = mix(c, pc, patch_);\n\tc *= 1.0 - patch_edge * 0.08;\n\t// Spalls: fresh, darker broken face with coarse aggregate.\n\tc = mix(c, base * (0.80 + agg * 0.12 + sn * 0.2), spall);\n\tc *= 1.0 - crack * 0.35;\n\tc = mix(c, vec3(0.16, 0.15, 0.14), tie);\n\tc *= 1.0 - tie_ring * 0.08;\n\t// Stains: darker, slightly cooler grey-brown.\n\tc = mix(c, c * vec3(0.70, 0.70, 0.72), stain * 0.75);\n\talb = clamp(c, 0.0, 1.0);\n\tmet = 0.0;\n\trgh = clamp(0.86 + mott2 * 0.05 + agg * 0.02 + pore * 0.06 + spall * 0.06 - patch_ * 0.06 - stain * 0.08 + tie * 0.08, 0.0, 1.0);\n\tao = clamp(1.0 - pore * 0.4 - tie * 0.6 - spall * 0.15 - crack * 0.3, 0.0, 1.0);\n}\nvec3 ares_out_albedo(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_concrete(uv + CC_SHIFT, a, m, r, o, h); return a; }\nfloat ares_out_metallic(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_concrete(uv + CC_SHIFT, a, m, r, o, h); return m; }\nfloat ares_out_roughness(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_concrete(uv + CC_SHIFT, a, m, r, o, h); return r; }\nfloat ares_out_ao(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_concrete(uv + CC_SHIFT, a, m, r, o, h); return o; }\nfloat ares_out_height(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_concrete(uv + CC_SHIFT, a, m, r, o, h); return h; }\n",
+				"instance": "",
+				"inputs": [],
+				"parameters": [],
+				"outputs": [
+					{
+						"type": "rgb",
+						"rgb": "ares_out_albedo($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_metallic($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_roughness($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_ao($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_height($uv)"
+					}
+				]
+			}
+		},
+		{
+			"name": "normal_map",
+			"node_position": {
+				"x": -100,
+				"y": 200
+			},
+			"type": "normal_map2",
+			"parameters": {
+				"buffer": 1,
+				"param2": 0,
+				"size": 10,
+				"strength": 0.005333333333333334
+			}
+		},
+		{
+			"name": "Material",
+			"node_position": {
+				"x": 200,
+				"y": 0
+			},
+			"type": "material",
+			"parameters": {
+				"albedo_color": {
+					"a": 1,
+					"b": 1,
+					"g": 1,
+					"r": 1,
+					"type": "Color"
+				},
+				"ao_light_affect": 1,
+				"depth_scale": 1,
+				"emission_energy": 1,
+				"metallic": 1,
+				"normal_scale": 1,
+				"resolution": 1,
+				"roughness": 1,
+				"size": 10,
+				"subsurf_scatter_strength": 0
+			}
+		}
+	],
+	"connections": [
+		{
+			"from": "ares_surface",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 0
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 1,
+			"to": "Material",
+			"to_port": 1
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 2,
+			"to": "Material",
+			"to_port": 2
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 3,
+			"to": "Material",
+			"to_port": 5
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 4,
+			"to": "normal_map",
+			"to_port": 0
+		},
+		{
+			"from": "normal_map",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 4
+		}
+	]
+}

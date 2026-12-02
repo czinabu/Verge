@@ -26,6 +26,27 @@ grey). The exported maps live in `assets/textures/gear/<finish>/`:
 | `carpaint`    | `carpaint`       | A race car's clear-coated metal-flake paint: very faint orange peel, a few fine swirl scratches, faint road dust in a few soft patches (slightly lighter and rougher, seen up close), rare small stone chips (about 2% of grid cells) to a mid-grey primer (about 0.35 sRGB). Metallic about 0.35. Tile about 1.0 m. |
 | `rustpaint`   | `rustpaint`      | Weathered painted metal for war-zone props: mostly clean faded grey paint (mottled about +-3%); a low-frequency mask picks a few weathered zones per tile, and only there does it break down into ragged flaking, clusters of small rust pits, scratches through to rust and short rust runs and stains along V, with a little grime. Rust is a dark, dull brown (about 8% of the tile, rough, metal 0.2). Tile about 0.6 m. |
 
+## World surfaces
+
+Two more graphs make tileable sets for built world surfaces, read by
+`assets/shaders/surface.gdshader` (world-space triplanar; the colour map is
+used as it is, times the world's tint). They are laid out like the ambientCG
+sets beside them: `assets/textures/<Name>/Color.jpg` (sRGB),
+`NormalGL.jpg` (OpenGL, green = +Y) and `Roughness.jpg` (greyscale), JPG
+quality 90. `export_surfaces.ps1` exports them and `convert_surfaces.py`
+turns Material Maker's PNGs into that layout, scales the colour map so its
+mean lands on the set's target exactly, and prints its means, luminance
+spread, roughness and a seam check.
+
+| Set            | Graph           | Tile   | Size | What it is |
+|----------------|-----------------|--------|------|------------|
+| `ConcreteCast` | `concrete_cast` | 4.5 m  | 2048 | Weathered cast-in-place concrete (for the `concrete` kind, in place of Concrete012, with its mean colour: linear 0.249, 0.216, 0.163). Formwork panels on a 1.5 m grid, set half a panel in from the tile edge: faint joint lines with a little spalling, each panel its own shade (+-4 %) with a slight drift top to bottom, tie holes near some panel corners. Hairline cracks in a few places, a rare patch repair, short water stains dripping down from stretches of the horizontal joints (down the wall is towards smaller V) and faint run-off. Fine pores and aggregate kept subtle. Roughness about 0.81 to 0.88, stains a little smoother. |
+| `SteelWorn`    | `steel_worn`    | 2.5 m  | 1024 | Worn painted steel (for the `metal` kind): near-neutral grey paint (sRGB mean 0.43, worlds tint it), faintly mottled, soft wear patches to darker bare steel, small light scratches (a few through to the steel), a faint brown-grey rust bloom and a few shallow dents. Roughness about 0.74 to 0.8 on paint, 0.5 on bare steel. |
+
+```
+pwsh -File tools\materials\export_surfaces.ps1 [-Only concrete_cast] [-Python <python with Pillow and numpy>]
+```
+
 ## Files
 
 - `src/common.glsl`: shared helpers. All noise is periodic over UV 0..1, so
@@ -38,6 +59,7 @@ grey). The exported maps live in `assets/textures/gear/<finish>/`:
   to normal, strength set from the metres the tile covers (0.5 m unless the
   material gives its own) and a per-material exaggeration),
   and the Material node.
+- `export_surfaces.ps1`, `convert_surfaces.py`: the world-surface export (above).
 - `<graph>.ptex`: the generated graphs (open them in Material Maker to look
   around; edit the GLSL, not the graph).
 - `export_all.ps1`: rebuilds the graphs, exports them and copies the maps
