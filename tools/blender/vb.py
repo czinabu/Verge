@@ -168,6 +168,21 @@ def hold(arm: bpy.types.Object, weapon: str, hand: str = "R", as_game=None) -> b
 	along = Vector([1.0 if a == axis else 0.0 for a in range(3)]) * (-1.0 if pommel_hi else 1.0)
 	turn = along.rotation_difference(Vector((0, 0, 1))).to_matrix().to_4x4()
 	offset = Matrix.Translation(-Vector([pommel if a == axis else 0.0 for a in range(3)]))
+	if weapon in BLADES:
+		# Turn the blade about its length so its width (the line from edge
+		# to edge) runs along the fist's knuckle line (the grip frame's Y):
+		# a cut then leads with the edge, never the flat (Caleb saw it hit
+		# flat-on).
+		placed = [turn @ offset @ p for p in pts]
+		top = max(q.z for q in placed)
+		blade = [q for q in placed if q.z > top * 0.45]
+		mx = sum(q.x for q in blade) / len(blade)
+		my = sum(q.y for q in blade) / len(blade)
+		sxx = sum((q.x - mx) ** 2 for q in blade)
+		syy = sum((q.y - my) ** 2 for q in blade)
+		sxy = sum((q.x - mx) * (q.y - my) for q in blade)
+		wide = 0.5 * math.atan2(2.0 * sxy, sxx - syy)
+		turn = Matrix.Rotation(math.pi * 0.5 - wide, 4, "Z") @ turn
 	root.matrix_world = Matrix.Scale(scale, 4) @ turn @ offset
 	bpy.context.view_layer.update()
 	return _hang(arm, root, Matrix.Scale(scale, 4) @ turn @ offset, grip, hand, weapon)

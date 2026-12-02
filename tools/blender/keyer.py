@@ -119,11 +119,16 @@ def sample_frame(keys: list, frame: float) -> Matrix:
 	if len(keys) == 1:
 		return frame_from(keys[0][1], keys[0][2])
 	i, t = _segment([(k[0], None, k[3] if len(k) > 3 else "inout") for k in keys], frame)
-	a = frame_from(keys[i][1], keys[i][2]).to_quaternion()
-	b = frame_from(keys[i + 1][1], keys[i + 1][2]).to_quaternion()
-	if a.dot(b) < 0.0:
-		b.negate()
-	return a.slerp(b, t).to_matrix()
+	# The blade turns on the short way between its keys by itself, so a
+	# keyed edge never drags it round the long way; the edge is carried
+	# with it from both keys and blended.
+	a = frame_from(keys[i][1], keys[i][2])
+	b = frame_from(keys[i + 1][1], keys[i + 1][2])
+	blade = a.col[2].slerp(b.col[2], t) if a.col[2].angle(b.col[2]) > 1e-4 else a.col[2].copy()
+	edge_a = a.col[2].rotation_difference(blade) @ a.col[1]
+	edge_b = b.col[2].rotation_difference(blade) @ b.col[1]
+	edge = edge_a.slerp(edge_b, t) if edge_a.angle(edge_b) < 3.1 else (edge_a if t < 0.5 else edge_b)
+	return frame_from(_from_blender(blade), _from_blender(edge))
 
 
 # -- the rig -----------------------------------------------------------------
@@ -309,40 +314,47 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 
 
 def _cut_plane(spec: dict):
-	"""A cut's plane, if the spec names one ("cut": (first frame, last
-	frame)): the plane the blade sweeps through between those frames (the
-	average of its turn from frame to frame), and which way it turns. Over
-	the cut the edge is laid in that plane, leading, so the blade does not
-	roll about its own length as it swings (Caleb saw the keyed edges twist
-	it some 110 degrees through one cut)."""
+	"""A cut's window, if the spec names one ("cut": (first frame, last
+	frame)): over it the edge is turned to lead the way the blade's tip
+	actually travels (the hand's path and the blade's turn together), so the
+	sword cuts with its edge, never the flat (Caleb saw it hit flat-on), and
+	does not roll about its length as it swings."""
 	if "cut" not in spec or "hand" not in spec["keys"]:
 		return None
 	first, last = spec["cut"]
 	k = spec["keys"]["hand"]
-	blades = [sample_frame([(f, b, ed, e) for f, _p, b, ed, e in k], f).col[2].copy() for f in range(first, last + 1)]
-	normal = Vector()
-	for a, b in zip(blades, blades[1:]):
-		normal += a.cross(b)
-	if normal.length < 1e-6:
-		return None
-	# The edge rolls onto the plane over the whole windup into the cut, and
-	# back off it over the whole recovery, so the roll is slow and hidden in
-	# moves that already turn the blade.
+	# The edge turns onto the tip's path over the whole windup into the cut
+	# and back off it over the whole recovery, so the roll is slow and
+	# hidden in moves that already turn the blade.
 	frames = [f for f, *_rest in k]
 	before = max([f for f in frames if f < first], default=first - 2)
 	after = min([f for f in frames if f > last], default=last + 2)
-	return (normal.normalized(), first, last, before, after)
+	return (k, first, last, before, after)
+
+
+## How far out along the blade the tip's path is measured (metres).
+TIP = 0.6
+
+
+def _tip(k: list, frame: float) -> Vector:
+	pos = to_blender(sample_point([(f, p, e) for f, p, _b, _e, e in k], frame))
+	blade = sample_frame([(f, b, ed, e) for f, _p, b, ed, e in k], frame).col[2]
+	return pos + blade * TIP
 
 
 def _in_cut(rot: Matrix, cut: tuple, frame: float) -> Matrix:
-	"""`rot` with its edge laid into the cut's plane (leading the sweep),
-	eased in from the hand key before the cut and out to the one after."""
-	normal, first, last, before, after = cut
+	"""`rot` with its edge leading the tip's path, eased in from the hand
+	key before the cut and out to the one after."""
+	k, first, last, before, after = cut
 	if frame <= before or frame >= after:
 		return rot
 	blade = rot.col[2].copy()
-	edge = normal.cross(blade)
-	if edge.length < 1e-6:
+	at = min(max(frame, first), last)
+	# Ahead from the cut's first frame (where the windup still drifts
+	# back), centred after it.
+	way = _tip(k, at + 1.0) - _tip(k, at) if at == first else _tip(k, min(at + 0.5, last)) - _tip(k, at - 0.5)
+	edge = way - blade * way.dot(blade)
+	if edge.length < 1e-4:
 		return rot
 	edge.normalize()
 	flat = frame_from(_from_blender(blade), _from_blender(edge)).to_quaternion()
@@ -426,6 +438,17 @@ def check(arm, spec: dict) -> dict:
 	roll = 0.0
 	last_edge = None
 	first, last = spec.get("cut", (-1, -1))
+	marks = spec.get("marks", {})
+	out_of_view = []
+	through_body = []
+	scene.frame_set(0)
+	hip_rest = vb.bone_world(arm, "Hips").translation.z
+	chest_rest = _yaw_of(arm, "Chest")
+	hips_low = 0.0
+	twist = 0.0
+	edge_off = 0.0
+	last_tip = None
+	arm_in_body = []
 	for frame in range(0, spec["frames"] + 1):
 		scene.frame_set(frame)
 		shoulder = vb.bone_world(arm, "UpperArm.R").translation
@@ -445,8 +468,73 @@ def check(arm, spec: dict) -> dict:
 		right, up, ahead = -g.x, g.z, -g.y
 		if -0.3 < up < 0.12 and -0.3 < right < 0.15 and 0.0 < ahead < 0.45:
 			in_face.append(frame)
+		tip = grip + blade_m.col[2] * BLADE_LENGTH
+		if "cut" in spec and marks.get("lead", first) < frame <= marks.get("hit", last - 2) + 2 and last_tip is not None:
+			way = tip - last_tip
+			way = way - blade_m.col[2] * way.dot(blade_m.col[2])
+			if way.length > 0.01 and way.length > (tip - last_tip).length * 0.3:
+				edge_off = max(edge_off, math.degrees(way.normalized().angle(blade_m.col[1])))
+		last_tip = tip
+		for upper, lower in (("UpperArm.R", "LowerArm.R"), ("LowerArm.R", "Wrist.R")):
+			a, b = vb.bone_world(arm, upper).translation, vb.bone_world(arm, lower).translation
+			if any(_inside_trunk(arm, a.lerp(b, k / 4.0), 0.1) for k in range(1, 5)):
+				arm_in_body.append(frame)
+				break
+		points = [grip + blade_m.col[2] * (BLADE_LENGTH * k / 5.0) for k in range(1, 6)]
+		if marks.get("lead", 99) <= frame <= marks.get("hit", -1) and not any(_seen(arm, q) for q in points):
+			out_of_view.append(frame)
+		if any(_inside_body(arm, q) for q in points[1:]):
+			through_body.append(frame)
+		hips_low = max(hips_low, hip_rest - vb.bone_world(arm, "Hips").translation.z)
+		twist = max(twist, abs(math.remainder(_yaw_of(arm, "Chest") - chest_rest, math.tau)))
 	return {"reach_share_max": round(worst, 3), "off_reach_share_max": round(off_worst, 3), "frames_in_face": in_face,
-			"cut_roll_degrees": round(roll, 1)}
+			"cut_roll_degrees": round(roll, 1), "cut_out_of_view": out_of_view, "blade_through_body": through_body,
+			"hips_drop": round(hips_low, 3), "twist_degrees": round(math.degrees(twist), 1),
+			"edge_off_cut_degrees": round(edge_off, 1), "arm_in_body": arm_in_body}
+
+
+## How long the checked blade is (metres from the grip), and the first-person
+## view it must stay in (`vb.EYE_FOV` tall, 16:9).
+BLADE_LENGTH = 0.7
+VIEW_ASPECT = 16.0 / 9.0
+
+
+def _seen(arm, q: Vector) -> bool:
+	g = q - vb.eye_point(arm)
+	right, up, ahead = -g.x, g.z, -g.y
+	if ahead <= 0.05:
+		return False
+	half = math.tan(math.radians(vb.EYE_FOV) * 0.5)
+	return abs(up / ahead) < half and abs(right / ahead) < half * VIEW_ASPECT
+
+
+def _segment_distance(q: Vector, a: Vector, b: Vector) -> float:
+	ab = b - a
+	t = max(0.0, min(1.0, (q - a).dot(ab) / max(ab.length_squared, 1e-9)))
+	return (q - (a + ab * t)).length
+
+
+def _inside_trunk(arm, q: Vector, radius: float) -> bool:
+	w = lambda b: vb.bone_world(arm, b).translation
+	return _segment_distance(q, w("Hips"), w("Neck")) < radius
+
+
+def _inside_body(arm, q: Vector) -> bool:
+	"""True where `q` is inside the trunk or a thigh (rough capsules)."""
+	w = lambda b: vb.bone_world(arm, b).translation
+	if _segment_distance(q, w("Hips"), w("Neck")) < 0.12:
+		return True
+	for s in ("L", "R"):
+		if _segment_distance(q, w("UpperLeg." + s), w("LowerLeg." + s)) < 0.075:
+			return True
+	return False
+
+
+def _yaw_of(arm, bone: str) -> float:
+	"""The bone's turn about up, from the way the body faces (-Y)."""
+	m = vb.bone_world(arm, bone).to_3x3()
+	side = m @ Vector((1, 0, 0))
+	return math.atan2(side.y, side.x)
 
 
 def export(arm, actions: list, path: str, marks: dict) -> None:
