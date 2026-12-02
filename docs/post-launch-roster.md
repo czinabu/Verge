@@ -161,7 +161,7 @@ and is used there (Caleb's calls, 1 December 2026).
 - **One use, then gone.** It is consumed when used. Use it whenever you
   like; the choice is when to spend it. Replaces the cooldowns the built
   Cloak, Overclock and Bloom have today. An unused one carries home on
-  sign-out (assumed, Caleb to confirm).
+  sign-out (decided: Caleb left it to the design, 2 December 2026).
 - **Dropped when shot.** Shot while it is in hand and unused, you drop it:
   it lands on the ground unused, and whoever picks it up may use it at
   once. Death drops it in the bag as before.
