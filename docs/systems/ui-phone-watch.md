@@ -355,6 +355,12 @@ date in the same PR.
   under the cursor (Caleb: the sliders ran ahead of the mouse). Clicks
   find the hologram before the hand, since the Mirror's stand holds no
   phone (`Phone.screen_point`). Checked in `tests/phone_input_tests.gd`.
+- Scrip you pick up is counted on the watch (`Hud.ScripHolo`, mounted by
+  `Hud.Wrist`): `+N` over the carried total, thrown from the watch to the
+  emote wheel's spot along your heading (the same in both views) with a
+  beam down to it, counting up with a click, holding a moment and fading,
+  and the watch face glows gold while it counts. It is not on the card, so
+  it shows with the watch down.
 - The watch and the phone split the job (Caleb's rule, revised: the watch no
   longer carries vitals, heat and ammo; see DESIGN.md section 3). Vitals,
   flight heat and ammo are always in view on the visor and the gear (health
