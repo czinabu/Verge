@@ -234,6 +234,34 @@ const TRENCHES := [
 	[Vector2(-84, 62), Vector2(-30, 74), Vector2(26, 66), Vector2(70, 80)],
 	[Vector2(96, -30), Vector2(110, 20), Vector2(100, 62)],
 ]
+## Approach cover (Caleb's pick "Cover to close the gap", 2 Dec): a blade
+## must be able to close on a group of shooters, so the open field is
+## broken up until no spot off the roads and sites is more than
+## `APPROACH_GAP` metres from something that hides a crouching body. First
+## saps, short zigzag trenches dug from the outer field toward the middle
+## (`SAPS` of them, `_plan_saps`, own seed, `_saps`), then, once everything
+## else stands, tank wrecks and barricades dropped into whatever open ground is
+## still left, the widest first (`_add_approach_cover`, own seed, at most
+## `APPROACH_MAX`). The first `SMOKE_SCREENS` of those wrecks burn oil and
+## keep a bank of smoke standing that hides people from bots and from eyes
+## ("smoke_screen" markers, `Smoke.add_standing`). Long sightlines stay: a
+## piece is a few metres across and they stand `APPROACH_GAP` apart or more.
+const APPROACH_GAP := 15.0
+const APPROACH_MAX := 150
+const APPROACH_GRID := 4.0
+const SAPS := 12
+## A sap: this many legs of this length, swinging this far either side of
+## the line in, starting this far out and dug where it is clear.
+const SAP_LEGS := 6
+const SAP_LEG := Vector2(16.0, 22.0)
+const SAP_SWING := 0.5
+const SAP_FROM := Vector2(222.0, 234.0)
+const SMOKE_SCREENS := 8
+## A smoke screen: how wide and tall the bank stands, and how far apart two
+## screens keep.
+const SCREEN_RADIUS := 6.0
+const SCREEN_HEIGHT := 7.0
+const SCREEN_APART := 60.0
 ## Skirmish lines (the enemy AI pass, step 4): each army keeps soldiers in
 ## the front's trenches on its own half of the field, this far apart along
 ## a line, on a "line_post" marker. A line well inside an army's half is
@@ -341,6 +369,11 @@ var _pads: Array[Dictionary] = []
 var _craters: Array[Dictionary] = []
 ## Trench lines as pairs of points.
 var _trenches: Array[PackedVector2Array] = []
+## The approach saps (`_plan_saps`): dug like the trenches, kept apart from
+## them so nothing placed with the layout's own numbers moves.
+var _saps: Array[PackedVector2Array] = []
+## The smoke screens standing on the field: [foot, radius] each.
+var _screens: Array = []
 var _buildings: Array[Dictionary] = []
 var _wrecks: Array[Dictionary] = []
 var _cover_spots: Array[Vector3] = []
@@ -691,6 +724,51 @@ func _plan() -> void:
 		var radius := _rng.randf_range(6.0, 15.0)
 		var at := _free_spot(radius, false)
 		_craters.append({"at": at, "radius": radius, "depth": radius * _rng.randf_range(0.16, 0.26)})
+	_plan_saps()
+
+
+## The approach saps: one between every two drop points, zigzagging in
+## from the outer field toward the middle, a leg at a time. A leg that
+## would cross something (a pad, a road, the Works, a trench) is left
+## undug and the sap goes on past it, so one line may be dug in pieces.
+func _plan_saps() -> void:
+	_saps.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 61
+	for i in SAPS:
+		var dir := Vector2.from_angle(TAU * float(i) / SAPS + rng.randf_range(-0.08, 0.08))
+		var at := dir * rng.randf_range(SAP_FROM.x, SAP_FROM.y)
+		var line := PackedVector2Array()
+		for k in SAP_LEGS:
+			var swing := SAP_SWING * (1.0 if (i + k) % 2 == 0 else -1.0) * rng.randf_range(0.7, 1.2)
+			var next := at + (-dir).rotated(swing) * rng.randf_range(SAP_LEG.x, SAP_LEG.y)
+			if _sap_clear(at) and _sap_clear(next) and _sap_clear(at.lerp(next, 0.5)):
+				if line.is_empty():
+					line.append(at)
+				line.append(next)
+			else:
+				if line.size() >= 2:
+					_saps.append(line)
+				line = PackedVector2Array()
+			at = next
+		if line.size() >= 2:
+			_saps.append(line)
+
+
+func _sap_clear(at: Vector2) -> bool:
+	# Well clear of the Works: its street runs out to a mouth a bike climbs.
+	if maxf(absf(at.x), absf(at.y)) > FIELD - 24.0 or _in_works(at, 40.0):
+		return false
+	if _road_distance(at) < ROAD_CLEAR + 6.0:
+		return false
+	for pad in _pads:
+		if at.distance_to(pad["at"]) < float(pad["radius"]) * 1.2 + 5.0:
+			return false
+	for line in _trenches:
+		for k in line.size() - 1:
+			if at.distance_to(Geometry2D.get_closest_point_to_segment(at, line[k], line[k + 1])) < 10.0:
+				return false
+	return true
 
 
 ## A random point on the field that is clear of every pad (and, when
@@ -768,7 +846,7 @@ func _shape_ground() -> void:
 				return h - float(crater["depth"]) * (1.0 - t * t)
 			# The thrown-up lip.
 			return h + float(crater["depth"]) * 0.25 * (1.0 - smoothstep(1.0, 1.5, t)))
-	for line in _trenches:
+	for line in _trenches + _saps:
 		for i in line.size() - 1:
 			_stamp_trench(line[i], line[i + 1])
 	for road: Array in ROADS:
@@ -1301,6 +1379,159 @@ func _build_field_kit() -> void:
 			SolidProp.place(nav_region, file, 3.2 if file == "Antenna_1.glb" else 1.5, at, roofs.randi() % 4 * PI / 2.0)
 	_add_clutter()
 	_add_scrap()
+	_add_approach_cover()
+
+
+## Approach cover (see `APPROACH_GAP`): how far every open spot of the
+## field is from cover is worked out on a grid, then wrecks and barricades
+## are dropped on the spots furthest from any, widest first, until none is
+## further than `APPROACH_GAP` (or `APPROACH_MAX` are down). Placed from
+## the layout alone with their own random numbers, so nothing else moves;
+## the first wrecks far enough apart burn and keep a smoke screen.
+func _add_approach_cover() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 67
+	var grid := cover_gaps()
+	var gaps: PackedFloat32Array = grid["gaps"]
+	var side: int = grid["side"]
+	var from: float = grid["from"]
+	var order: Array[int] = []
+	for i in gaps.size():
+		if gaps[i] > APPROACH_GAP:
+			order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool: return gaps[a] > gaps[b] or (gaps[a] == gaps[b] and a < b))
+	# `_add_wreck` and `_add_cover` draw from the layout's numbers: lend them
+	# this pass's own, so the layout after it stays put.
+	var layout_rng := _rng
+	_rng = rng
+	var placed := 0
+	var screens := 0
+	for i in order:
+		if placed >= APPROACH_MAX:
+			break
+		if gaps[i] <= APPROACH_GAP:
+			continue
+		var at := _cell_at(i, side, from)
+		if not _clutter_clear(at, 4.0):
+			continue
+		var roll := rng.randf()
+		var reach := 4.0
+		if roll < 0.6:
+			# Tanks only: a dropship's dressing is drawn for the big
+			# wrecks of the pushes, and a small one's would stand off its boxes.
+			var kind := 0
+			var big := rng.randf_range(0.75, 0.95)
+			_add_wreck(at, kind, _facing(-at) + rng.randf_range(-0.9, 0.9), big)
+			var wreck: Dictionary = _wrecks.back()
+			wreck["approach"] = true
+			# Only a screen's wreck burns: a fire is a light and a plume.
+			wreck["burning"] = false
+			reach = 3.0
+			if screens < SMOKE_SCREENS and _screen_clear(at):
+				wreck["burning"] = true
+				var foot := _ground(at + Vector2.from_angle(rng.randf() * TAU) * 3.0)
+				var marker := _add_marker("smoke_screen", foot)
+				marker.set_meta("radius", SCREEN_RADIUS)
+				marker.set_meta("height", SCREEN_HEIGHT)
+				_screens.append([foot, SCREEN_RADIUS])
+				screens += 1
+				reach = SCREEN_RADIUS + 1.0
+		else:
+			_add_cover(_ground(at))
+		placed += 1
+		_lower_gaps(gaps, side, from, at, reach)
+	_rng = layout_rng
+	set_meta("approach_placed", placed)
+
+
+func _screen_clear(at: Vector2) -> bool:
+	for screen: Array in _screens:
+		var foot: Vector3 = screen[0]
+		if at.distance_to(Vector2(foot.x, foot.z)) < SCREEN_APART:
+			return false
+	return true
+
+
+## How far each open spot of the field is from cover, on a grid
+## `APPROACH_GRID` apart: { "gaps" (row by row, -1 where nothing may
+## stand: roads, sites, the Works, the drop points and camps), "side",
+## "from" (the first row's and column's coordinate) }. Cover is anything
+## solid at least a crouch tall, a trench or sap, a deep crater's bowl and a
+## smoke screen; gaps are counted out to `APPROACH_GAP` * 3.
+func cover_gaps() -> Dictionary:
+	var reach := FIELD - 24.0
+	var side := int(reach * 2.0 / APPROACH_GRID) + 1
+	var from := -reach
+	var far := APPROACH_GAP * 3.0
+	var gaps := PackedFloat32Array()
+	gaps.resize(side * side)
+	for i in gaps.size():
+		gaps[i] = far if _open_field(_cell_at(i, side, from)) else -1.0
+	for cs: Node in nav_region.find_children("*", "CollisionShape3D", true, false):
+		var shape := cs as CollisionShape3D
+		if not shape.shape is BoxShape3D or shape.disabled:
+			continue
+		var size: Vector3 = (shape.shape as BoxShape3D).size
+		var box := shape.global_transform * AABB(-size * 0.5, size)
+		var mid := box.get_center()
+		if box.end.y - terrain.height_at(mid.x, mid.z) < 1.0:
+			continue
+		_lower_box(gaps, side, from, Rect2(box.position.x, box.position.z, box.size.x, box.size.z), far)
+	for line in _trenches + _saps:
+		for k in line.size() - 1:
+			var a := line[k]
+			var b := line[k + 1]
+			for i in _cells(side, from, Rect2(a, Vector2.ZERO).expand(b).grow(far)):
+				var at := _cell_at(i, side, from)
+				gaps[i] = minf(gaps[i], maxf(at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b)) - 2.5, 0.0))
+	for crater in _craters:
+		if float(crater["depth"]) > 1.3:
+			_lower_gaps(gaps, side, from, crater["at"], float(crater["radius"]) * 0.5)
+	for screen: Array in _screens:
+		var foot: Vector3 = screen[0]
+		_lower_gaps(gaps, side, from, Vector2(foot.x, foot.z), float(screen[1]))
+	return {"gaps": gaps, "side": side, "from": from}
+
+
+## Open field a person crosses on foot: not a road, a site, the Works, a
+## drop point or a camp, nor past the field's edge.
+func _open_field(at: Vector2) -> bool:
+	if _road_distance(at) < ROAD_CLEAR + 1.0 or _site_at(at, 4.0) or _in_works(at, 4.0):
+		return false
+	for pad in _pads:
+		if not pad.get("soft", false) and at.distance_to(pad["at"]) < float(pad["radius"]) + 2.0:
+			return false
+	return true
+
+
+func _lower_gaps(gaps: PackedFloat32Array, side: int, from: float, at: Vector2, reach: float) -> void:
+	for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + APPROACH_GAP * 3.0)):
+		gaps[i] = minf(gaps[i], maxf(_cell_at(i, side, from).distance_to(at) - reach, 0.0))
+
+
+func _lower_box(gaps: PackedFloat32Array, side: int, from: float, rect: Rect2, far: float) -> void:
+	for i in _cells(side, from, rect.grow(far)):
+		var p := _cell_at(i, side, from)
+		var dx := maxf(maxf(rect.position.x - p.x, p.x - rect.end.x), 0.0)
+		var dz := maxf(maxf(rect.position.y - p.y, p.y - rect.end.y), 0.0)
+		gaps[i] = minf(gaps[i], sqrt(dx * dx + dz * dz))
+
+
+## The grid cells inside `rect`.
+func _cells(side: int, from: float, rect: Rect2) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var x0 := maxi(int(ceilf((rect.position.x - from) / APPROACH_GRID)), 0)
+	var x1 := mini(int(floorf((rect.end.x - from) / APPROACH_GRID)), side - 1)
+	var z0 := maxi(int(ceilf((rect.position.y - from) / APPROACH_GRID)), 0)
+	var z1 := mini(int(floorf((rect.end.y - from) / APPROACH_GRID)), side - 1)
+	for iz in range(z0, z1 + 1):
+		for ix in range(x0, x1 + 1):
+			out.append(iz * side + ix)
+	return out
+
+
+func _cell_at(i: int, side: int, from: float) -> Vector2:
+	return Vector2(from + (i % side) * APPROACH_GRID, from + (i / side) * APPROACH_GRID)
 
 
 ## Supply piles: crates, tarped crates and barrels stacked behind each
@@ -1410,7 +1641,7 @@ func _clutter_clear(at: Vector2, reach: float) -> bool:
 		return false
 	if _road_distance(at) < reach + ROAD_CLEAR:
 		return false
-	for line in _trenches:
+	for line in _trenches + _saps:
 		for i in line.size() - 1:
 			if at.distance_to(Geometry2D.get_closest_point_to_segment(at, line[i], line[i + 1])) < reach + 5.0:
 				return false
@@ -1953,7 +2184,7 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
+	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -2333,6 +2564,64 @@ func _dress_fires(art: Node3D) -> void:
 			glow.light_volumetric_fog_energy = 4.0
 			glow.position = at + Vector3(0, 1.2, 0)
 			art.add_child(glow)
+
+
+## The smoke screens (`_add_approach_cover`): a bank of thick oil smoke
+## rolling low off a burning wreck, as wide and tall as the screen that
+## hides people from bots (`SCREEN_RADIUS`, `SCREEN_HEIGHT`), so what a
+## player sees through and what a bot sees through agree.
+func _dress_screens(art: Node3D) -> void:
+	for screen: Array in _screens:
+		if not await Look.breathe(art):
+			return
+		art.add_child(_smoke_bank(screen[0], float(screen[1])))
+
+
+func _smoke_bank(at: Vector3, radius: float) -> GPUParticles3D:
+	var bank := GPUParticles3D.new()
+	bank.name = "SmokeScreen"
+	bank.amount = 56
+	bank.lifetime = 9.0
+	bank.preprocess = 9.0
+	var mat := ParticleProcessMaterial.new()
+	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	mat.emission_sphere_radius = radius * 0.7
+	mat.direction = Vector3(0.2, 1, 0.1)
+	mat.spread = 35.0
+	mat.gravity = Vector3(0.25, 0.05, 0.1)
+	mat.initial_velocity_min = 0.3
+	mat.initial_velocity_max = 0.9
+	mat.scale_min = 0.8
+	mat.scale_max = 1.2
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.5))
+	grow.add_point(Vector2(1.0, 1.0))
+	var grow_tex := CurveTexture.new()
+	grow_tex.curve = grow
+	mat.scale_curve = grow_tex
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.16, 0.15, 0.14, 0.0))
+	fade.add_point(0.12, Color(0.16, 0.15, 0.14, 0.92))
+	fade.add_point(0.75, Color(0.2, 0.19, 0.18, 0.85))
+	fade.set_color(fade.get_point_count() - 1, Color(0.22, 0.21, 0.2, 0.0))
+	var fade_tex := GradientTexture1D.new()
+	fade_tex.gradient = fade
+	mat.color_ramp = fade_tex
+	var quad := QuadMesh.new()
+	quad.size = Vector2(radius * 1.3, radius * 1.3)
+	var draw := StandardMaterial3D.new()
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	draw.vertex_color_use_as_albedo = true
+	draw.albedo_texture = Look._soft_dot()
+	quad.material = draw
+	bank.process_material = mat
+	bank.draw_pass_1 = quad
+	bank.visibility_aabb = AABB(Vector3(-radius * 2.0, -2, -radius * 2.0), Vector3(radius * 4.0, SCREEN_HEIGHT * 2.0, radius * 4.0))
+	bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bank.position = at + Vector3(0, radius * 0.45, 0)
+	return bank
 
 
 func _smoke(at: Vector3, width: float) -> GPUParticles3D:

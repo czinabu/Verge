@@ -230,5 +230,17 @@ date in the same PR.
   but the plaza, relayed as `_base_portal`; `HomeBase.open_shared_portal`),
   so the squad walks through together, each on their own kit
   (`Main.go_through_portal`). Tests: `tests/base_guest_tests.gd` (offline) and
-  `tests/online_base_visit_tests.gd` (a server). Not yet: a room across
-  programs in cluster mode (both must be signed in to one program).
+  `tests/online_base_visit_tests.gd` (a server). A room lives in one
+  program. With one program per world, a squadmate dropping in on a base
+  that is on another program is told which (`_base_visit_elsewhere`, from
+  `SocialService.visit`'s "world" and "at_home"); their game goes to that
+  program's lobby the way the phone's Join goes to a world, without
+  deploying, and asks again there (`Main._on_base_visit_elsewhere`,
+  `_pending_visit`). Tested in `tests/world_cluster_tests.gd` (`_drop_in`).
+  An invite still reaches only a visitor on the owner's program. The
+  locker by the door is a guest locker online (`HomeBase.guest_locker`,
+  set by `Main._open_base` in a server's lobby; `guest_may_use` says it is
+  the only station a visitor may use): it opens the visitor's own locker
+  screen, equipping from their own stash on their own account, and
+  `Main._refresh_base` puts what they picked on them (`wear`, `suit_up`);
+  the server's account answer tells the room (`_base_account_changed`).
