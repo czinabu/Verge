@@ -797,8 +797,10 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.owner_name = owner_name
 	base.read_only = owner_name != ""
 	if base.read_only:
-		# A visitor wears their own loadout, as their friends see them.
+		# A visitor wears their own loadout, as their friends see them, and
+		# online may change it at the locker by the door (the guest locker).
 		base.wear = hub.current_loadout()
+		base.guest_locker = net != null and is_instance_valid(net) and hub.in_lobby()
 	if not base.read_only:
 		base.paints = _my_look().get("paints", {})
 		base.trail = RigTrail.clean(_my_look().get("trail", ""))
@@ -1137,7 +1139,7 @@ func _on_bench_closed() -> void:
 
 ## A station in your base opens its screen over the room.
 func open_station(id: String) -> void:
-	if base == null or base.read_only:
+	if base == null or (base.read_only and not base.guest_may_use(id)):
 		return
 	var console := base.station(id)
 	if console == null:
@@ -1145,7 +1147,7 @@ func open_station(id: String) -> void:
 	if id == "wardrobe":
 		_use_wardrobe()
 		return
-	hub.open_station(id, base.also_shows(id))
+	hub.open_station(id, [] if base.read_only else base.also_shows(id))
 	if not hub.visible:
 		return
 	# The screen comes up on the console itself and the view moves in to it.
@@ -1345,6 +1347,10 @@ func _on_base_trail(trail: String) -> void:
 
 ## Shows the base whatever the hub would show now.
 func _refresh_base() -> void:
+	if base and base.read_only:
+		# A visitor changed their loadout at the guest locker: they wear it.
+		base.wear = hub.current_loadout()
+		base.suit_up()
 	if base and not base.read_only:
 		base.show_paints(_my_look().get("paints", {}))
 		base.show_trail(_my_look().get("trail", ""))

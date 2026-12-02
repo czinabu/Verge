@@ -228,11 +228,11 @@ residences and Sola at the arena, besides:
   settles a result), and their pads light as they step on. Your changes
   reach them as you make them. A squadmate can drop in from the phone
   (Visit base) without an invite, and the portal you open from the watch
-  opens for everyone in your base, so the squad heads out together. Still
+  opens for everyone in your base, so the squad heads out together. The
+  locker by the door is a guest locker for visitors: they change their own
+  loadout there, from their own stash, and everyone sees the change. Still
   planned: the plan table doubling as the squad's war table (the
-  destination picked on the watch and each squadmate's kit), a guest
-  locker where a visitor changes their own loadout from their own stash,
-  and the armory and workshop opening onto each other where they stand
+  destination picked on the watch and each squadmate's kit), and the armory and workshop opening onto each other where they stand
   side by side.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at

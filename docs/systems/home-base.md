@@ -237,4 +237,10 @@ date in the same PR.
   program's lobby the way the phone's Join goes to a world, without
   deploying, and asks again there (`Main._on_base_visit_elsewhere`,
   `_pending_visit`). Tested in `tests/world_cluster_tests.gd` (`_drop_in`).
-  An invite still reaches only a visitor on the owner's program.
+  An invite still reaches only a visitor on the owner's program. The
+  locker by the door is a guest locker online (`HomeBase.guest_locker`,
+  set by `Main._open_base` in a server's lobby; `guest_may_use` says it is
+  the only station a visitor may use): it opens the visitor's own locker
+  screen, equipping from their own stash on their own account, and
+  `Main._refresh_base` puts what they picked on them (`wear`, `suit_up`);
+  the server's account answer tells the room (`_base_account_changed`).
