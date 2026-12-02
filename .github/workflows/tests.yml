@@ -14,7 +14,8 @@ name: Tests
 # variable CI_RUNS_ON is set (to anything): then the self-hosted runner
 # labelled verge-pc on Caleb's PC, used while the hosted minutes are spent.
 # That runner takes one job at a time, so every job of every PR queues
-# there. Delete the variable to go back.
+# there. Delete the variable to go back, and cancel any run still queued for
+# that runner: GitHub keeps a queued job waiting for up to a day.
 # Steps run in pwsh, which both kinds of runner have.
 
 on:
@@ -25,13 +26,17 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # A new push to a PR cancels the run it replaces. Adding some other label
-  # gets a group of its own, so it never cancels a real run.
+  # A new push cancels the run it replaces, on a PR and on main alike. Adding
+  # some other label gets a group of its own, so it never cancels a real run.
+  # Main cancels too: when it only queued behind the run before, one run
+  # stuck waiting for a runner (a self-hosted runner gone offline) held the
+  # group, and every merge after it sat pending until the next merge
+  # cancelled it, so main went untested for a day.
   group: >-
     tests-${{ github.event.pull_request.number || github.ref }}${{
     github.event.action == 'labeled' && github.event.label.name != 'full-ci'
     && format('-label-{0}', github.run_id) || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   GODOT_VERSION: "4.7"
