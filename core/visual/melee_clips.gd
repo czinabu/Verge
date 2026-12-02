@@ -168,8 +168,11 @@ func _under(bone: int, roots: Array) -> bool:
 ## True when the clips show `melee`'s attacks and guards, so the skin
 ## leaves its old whole-body swing clip out.
 func covers(melee: MeleeWeapon) -> bool:
-	return not _anims.is_empty() and melee != null and not melee.is_two_handed() \
-			and ActionPose.of(actor).technique(melee) in TECHNIQUES
+	# A weapon of its own style only (`MeleeWeapon.swing_style`): one with a
+	# style the techniques have no table for falls back to "slash" there,
+	# and an unarmed swing (no model in the hand) is never a sword's.
+	return not _anims.is_empty() and melee != null and melee.visual != null and not melee.is_two_handed() \
+			and melee.swing_style in TECHNIQUES and ActionPose.of(actor).technique(melee) in TECHNIQUES
 
 
 ## A blade this body holds turned a blow aside: the parry's beat plays.
