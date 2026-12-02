@@ -109,7 +109,7 @@ def _cycle(name: str, frames: int, duty: float, front: float, back: float, lift:
 # The jog: a foot down about 70% of the time at the game's 6 m/s (a
 # slower jog keeps one down longer), landing a little ahead of the hips
 # with the knee bent, a low quick swing.
-RUN = _cycle("Verge_Run", 35, duty=0.34, front=0.36, back=0.44, lift=0.18, heel=0.6, toe_up=0.15,
+RUN = _cycle("Verge_Run", 31, duty=0.34, front=0.4, back=0.5, lift=0.18, heel=0.6, toe_up=0.15,
 		drop=0.035, bounce=0.075, lean=0.08, twist=0.12, swing=0.2, width=0.035)
 # The sprint: a foot down a bit over half the time, a longer reach and push
 # behind, the heel kicked up high under the hips, more lean and arm drive.
