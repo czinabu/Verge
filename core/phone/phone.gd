@@ -2529,6 +2529,8 @@ func _draw_servers() -> void:
 
 	_body.add_child(_label("Play online: host a server here for your friends, or join theirs by its address.",
 			15, Color(0.75, 0.75, 0.75)))
+	_body.add_child(_label("Right now you are playing offline. Your solo stash, jobs and standing stay on this "
+			+ "computer and never move to an online account.", 13, DIM_INK))
 	if link_status != "":
 		_body.add_child(_label(link_status, 14, SYS))
 	if update_needed:
