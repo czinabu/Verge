@@ -11,16 +11,23 @@ date in the same PR.
   and an airship (it drifts) never rest. `Raid._tick_vehicles` finds which
   vehicles stand at their spots once a tick rather than scanning every
   spot for every vehicle.
-- A vehicle's model is dressed once by `Look._dress_vehicle`, which then
+- A vehicle's model is dressed once by `Look._dress_vehicle`: each plain
+  surface becomes a worn one wearing a gear finish by its material
+  (`Look.vehicle_finish`, see "Gear finishes" in `gear.md`), so a vehicle's
+  own materials should keep to the paint, trim and steel `VehicleModel`
+  makes (rough 0.65 or more reads as plastic, metal 0.75 or more as bare
+  steel). It then
   merges its still pieces into one mesh per material
   (`Look.merge_pieces(model, true)`): a parked bike is a few draws, not
   fifty. Pieces given a name of their own (thrusters, engines, the canopy)
   and anything under a child node (a walker's legs, an airship's weak
   spots) are left alone, so a part the vehicle moves or finds by name must
   be named or sit under its own node.
-- A vehicle's body is posed in `Vehicle._pose_model`, view only, every
-  frame on every machine (a client poses vehicles the server moves the same
-  way), from where it is and which way it points, never from the rider's
+- A vehicle's body is posed in `Vehicle._pose_model`, view only, on every
+  machine (a client poses vehicles the server moves the same way): every
+  frame close to the camera, less often far off or out of frame, with its
+  legs, bob, smoke and wheels (`view_steps`, `ViewBudget`,
+  `docs/systems/view-budget.md`), from where it is and which way it points, never from the rider's
   keys: the lean into a turn comes from how fast the heading swings. On the
   ground it tips to the slope under its wheels (rays under each end, and
   each side for a wide body, `contact_span`; a bike only pitches and leans,

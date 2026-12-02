@@ -26,6 +26,25 @@ date in the same PR.
   stat. A new or retuned weapon must fit the band; how a bot fights with each
   one: `duel_bench.tscn -- --melee <id>`. A weapon ability counts in the
   traits too (`ABILITY_WEIGHTS`).
+- The bare hands (DESIGN.md "Unarmed"). Every actor has fists,
+  `Actor.fists`: a `MeleeWeapon` built from the "fists" item's stats
+  (tagged "unarmed", never "weapon" or "melee", so no slot, stash, bag,
+  shop, loot table, carousel weight, mastery track or melee bench lists it).
+  It is not in `Actor.weapons`; it is drawn as `active_weapon_index`
+  `Actor.FISTS` (`ActorCommand.FISTS` in the command, so online it is a
+  switch like any other) and ticked beside the weapons. They come up by
+  choice (the watch's Fists entry, or a second press of Z within
+  `PlayerController.fists_double_tap`), or by a pull of the trigger when
+  nothing is left to draw (`slot_order` empty), and that pull punches.
+  Holstering them never changes `last_drawn`, so Z still draws the last
+  weapon. Where weapons are locked they are locked too. Fists are blunt
+  (`armor_pierce` 0, plates soak a punch), their guard stops no round
+  (`stops_bullets` false) and a held or timed block lets a quarter of a
+  blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
+  parry. Their technique is "box" (`swing_style`), keyed by the animation
+  work; until then the pose falls back to the one-handed slash with an
+  empty hand (`MeleeWeapon.build_visual` builds no blade for them, and
+  `Look.weapon_model` none). Checks: `tests/unarmed_tests.gd`.
 - Weapon abilities are data: the item's `ability` stat picks one on
   `MeleeWeapon`, fired by its own press (`ActorCommand.weapon_ability_pressed`,
   Q or the mouse's thumb button, `MeleeWeapon.weapon_ability`) and spent for
@@ -249,13 +268,16 @@ date in the same PR.
   `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
 - Melee is timing, not sides (Caleb's call, DESIGN.md "Melee duels"): the
   blade picks its own sides (`MeleeWeapon.next_stance`: a light combo runs
-  right, left, over the top; a heavy comes over the top, or from the side
-  straight off a light), and a guard turns to meet whatever comes from the
+  right, left, over the top; thrown while strafing past `strafe_side`, a
+  light comes from the side you move toward instead, Caleb's call,
+  `tests/melee_strafe_side_tests.gd`; a heavy comes over the top, or from
+  the side straight off a light), and a guard turns to meet whatever comes from the
   front (`_guard_toward`, `guard_dir` set by the hit), so nothing matches a
   side and `ActorCommand.stance` is unused. A swing still goes toward its
   stance (`attack_dir` is `swing_from(stance)`), and windup and guard poses
   must show their side; `threat_dir()` is what a defender reads. What a
-  guard does is timing: a parry in `parry_window`, a timed block in
+  guard does is timing (online, judged by when it rose on the defender's
+  screen, `parry_slack`, see online.md): a parry in `parry_window`, a timed block in
   `timed_window` for `timed_block_cost` of the stamina, and a guard held
   longer drains (`_drain_held_guard`); a guard raised straight after one
   that met nothing is not timed (`guard_rearm`), one that met its hit in

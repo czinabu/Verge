@@ -630,6 +630,23 @@ overwrites anything; `--dry` lists what it would write. Then:
 The watch's portal icon finds it automatically and offers it, and the
 "Every world plugs in" tests run a raid in it. No core code changes.
 
+## Add a weapon or a vehicle
+
+One command adds it as a copy of one that works:
+
+```
+godot --headless --path . res://tools/new_item/new_item.tscn -- --weapon --id rifle_ember --name "Ember Rifle" --like rifle_carbine
+godot --headless --path . res://tools/new_item/new_item.tscn -- --vehicle --id bike_ember --name "Ember Bike" --like bike_scrapper
+```
+
+It adds the item's `register` call to `core/items/item_db.gd` with every stat
+of the `--like` item written out to change, puts a weapon on the Test Range's
+"new" rack (a vehicle gets a bay there by itself) and writes
+`tests/<id>_tests.gd`, which equips it and hits a dummy, or drives it. The
+`content_lint` test group then checks every stat key is read by something,
+so a typo fails CI instead of being lost. See
+`docs/systems/content-lint.md`.
+
 ### Frostline
 
 A frozen river valley where the war ended long ago, the co-op expedition

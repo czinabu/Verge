@@ -1619,6 +1619,17 @@ built: the Sky Leviathan)")
 - You fight with your own loadout, locked once the bout starts. No healing
   items, no vehicles, no heavy weapons.
 - Nobody loses gear; a beaten fighter yields.
+- **Arriving (Caleb's call: walk in to the event, like a big stadium).**
+  Everyone arrives outside, in the forecourt's car park facing the bowl,
+  and walks about thirteen seconds to the turnstiles: past the ticket
+  windows (fights, challenges, tournaments), a fan square under a big
+  screen showing the bout, the bookmakers' hall (bets) on one side and
+  the hall of champions (the last result, the tournament, the next bout)
+  on the other, then up a ramp through a gate in the rim onto the top
+  tier. Anyone back within ten minutes lands at the turnstiles instead.
+  The bookmakers in the stands stay, so a spectator can still bet
+  between bouts. A called fighter is brought into their tunnel from
+  wherever they are, as before.
 - **The Pit** is a 40 m floor sunk below tiered stands, laid out for blades,
   guns and flight alike and mirrored so neither side has an edge: a low dais
   in the middle, four tall pillars with perches, a high platform per side, a
@@ -2919,7 +2930,7 @@ as well from the eyes as from behind: one body, both views.
   fighting stance: knees bent, the body leant in, and standing still the
   feet staggered, lead foot forward (`Locomotion.fight`).
 
-### Unarmed (proposal, not built; Caleb to confirm)
+### Unarmed (approved by Caleb; being built)
 
 Empty hands should still fight. Today a person with nothing in hand can only
 draw (a pull of the trigger brings out the last weapon), and the V kick
@@ -2943,11 +2954,11 @@ handed or off balance, and lose to anyone who is ready with a blade.
   fists by themselves, and a pull of the trigger punches. This is the case
   that matters most in a full-loot game: a life never ends with nothing to
   fight with.
-- **By choice.** Proposed: the weapon wheel gets a Fists entry, and a
+- **By choice (Caleb's call).** The weapon wheel gets a Fists entry, and a
   double tap of Z (holster) raises them, so the arrival rule stays as it
   is (arriving unarmed, a pull of the trigger only draws key 1's weapon).
   Fists are put away and a weapon drawn exactly as today (a number key, Z,
-  the wheel). See the open decision below.
+  the wheel).
 - **Quick melee with a gun in hand.** The V kick works with any weapon in
   hand, guns included, not only a blade. It is the same kick (slow windup,
   goes through a guard, loses to a swing), so a rifleman caught at arm's
@@ -3025,8 +3036,8 @@ Shadow Step and Counter Stance, weighted in the balance like them.
   Heavies, exos, walkers, wildlife above a set size and bosses cannot be
   taken down or thrown: on them the grab is a shove and a short stagger.
 - **Never an instant kill on a person.** On players and rival raiders the
-  grab is only ever the throw. Whether a downed person can be finished
-  sooner is an open decision below.
+  grab is only ever the throw, and a downed person cannot be finished
+  sooner (Caleb's call).
 
 #### Flow: how punches, combos and guards feel (Caleb's call: the most important part)
 
@@ -3231,19 +3242,16 @@ used as a weapon. Three ideas come from it and two from games beside it.
   the takedown, then the disarm, the flying kick and the rig and frame
   touches.
 
-#### Open decisions (Caleb)
+#### Decisions (Caleb, all as proposed)
 
-1. How fists are raised by choice: a wheel entry and a double tap of Z
-   (proposed), a key of their own, or only when there is nothing to draw.
-2. Takedowns on people: the throw only (proposed), or may a person on the
-   ground be finished faster (a ground strike)?
-3. Fist weapons later: knuckles or gauntlets as melee items that use the
-   "box" technique and spend the blade budget like any weapon, with rarity
-   buying traits. Yes, or keep unarmed as bare hands only?
+1. Fists are raised by choice from a Fists entry on the weapon wheel and a
+   double tap of Z, and come up by themselves when there is nothing to draw.
+2. Takedowns on people: the throw only, no ground strike.
+3. Fist weapons later: yes, knuckles or gauntlets as melee items with the
+   "box" technique, spending the blade budget, rarity buying traits.
 4. A "bare knuckle" arena rule (fists only) beside open, blades, and
    blades and boots.
-5. Mastery: fists are not gear, so proposed no mastery for them (it pays
-   for using gear).
+5. Mastery: none for fists (it pays for using gear).
 
 ### Gadgets
 
@@ -3929,6 +3937,13 @@ Racing's first home is a world of its own, Meridian: salt flats round an old
 power station, reached through the plaza's gates and portals like any world.
 Nothing is at stake there (`gear_at_risk` and `weapons_free` off): you bring
 nothing of your own and take nothing home, and nobody can hurt anybody.
+
+- **Arriving (Caleb's call: walk in to the event).** You arrive in a fans'
+  car park west of race control and walk about eleven seconds through the
+  lit paddock arch, down a street of food trucks, tables, people and the
+  league wall, to race control's desks, where you sign on. Anyone back
+  within ten minutes lands just inside the arch instead. Race betting is
+  not built (Caleb's open call; a tote board would go on the street).
 
 - **Classes.** Every track names a class, and only that class's machines
   race it. The first is Street: the Scrapper Bike and the Raider Hoverbike.

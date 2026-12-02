@@ -17,7 +17,7 @@ extends Node3D
 ##     "spawn_bot" markers of those factions;
 ##   - a vehicle row to the south-east, one bay per vehicle in `ItemDB`
 ##     ("spawn_vehicle", "vehicle:<id>"), and racks by the stage ("rigs",
-##     "guns", "kit" caches);
+##     "guns", "kit" and "new" caches);
 ##   - the camera rig: "camera_rig" markers round the stage (meta "name"),
 ##     fixed spots for before-and-after renders (`tests/visual/range.gd`).
 ## Gameplay shapes are plain boxes that `Look` dresses; the grid is view
@@ -132,7 +132,7 @@ func _build_floor() -> void:
 func _build_stage() -> void:
 	for i in 4:
 		_marker("spawn_player", STAGE + Vector3((i - 1.5) * 1.5, 0.05, 0.0))
-	var racks := ["rigs", "guns", "kit"]
+	var racks := ["rigs", "guns", "kit", "new"]
 	for i in racks.size():
 		_marker("spawn_cache", STAGE + Vector3(-6.0 + i * 1.6, 0.1, 5.0)).set_meta("loot_source", racks[i])
 

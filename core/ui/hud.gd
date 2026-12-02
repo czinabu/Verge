@@ -105,6 +105,16 @@ var waypoint := {}
 var _waypoint_mark: Node3D
 ## Seconds this life has lasted, for the Standing icon's "This life" page.
 var life_time := 0.0
+## Frames apart the watch card's icons are worked out while the watch is
+## down and only its face shows (`ViewBudget`). Raised, unfolding, or dead,
+## every frame. View only.
+var watch_down_step := 6
+## The card as last worked out (`_card_job`).
+var _card_job := ViewBudget.job("watch")
+var _card_slots: Array[Dictionary] = []
+var _card_focus := 0
+var _card_death := ""
+var _card_pack := ""
 
 
 func setup(p_raid: Raid, p_controller: PlayerController) -> void:
@@ -251,65 +261,74 @@ func _process(delta: float) -> void:
 		_prompt.text += "      Watch up, then click: pack it"
 	if not p.is_dead:
 		life_time += delta
-	var picks := {"weapon": controller.weapon_pick, "artifact": controller.artifact_pick, "portal": controller.portal_pick,
-			"map": controller.map_pick, "standing": controller.standing_pick, "pack": controller.pack_pick,
-			"race": controller.race_pick, "race_open": controller.watch_open == "contract",
-			"ghost": controller.ghost_pick, "life_time": life_time,
-			"mission": controller.mission_pick, "mission_open": controller.watch_open == "contract",
-			"abandon": controller.abandon_progress()} \
-			if controller != null else {"life_time": life_time}
-	picks["objective"] = objective
-	var jobs := with_field_job(contracts, p)
-	if controller != null:
-		controller.missions = mission_entries(jobs, objective)
 	race_line = Race.run_line((raid as Race).view_run()) if raid is Race else ""
 	if raid is Race:
 		_guide_to_pits((raid as Race).view_run())
-	var targets := map_targets(raid, p, ping_spots()) if wrist.raised and not p.is_dead else ([] as Array[Dictionary])
-	if controller != null:
-		controller.map_targets = targets
-	picks["targets"] = targets
-	picks["waypoint"] = waypoint
-	var slots := watch_slots(raid, p, picked, pack_name, leaving, banking, picks, jobs)
-	var opened := controller.watch_open if controller != null else ""
-	mark_open(slots, opened)
-	var focus := default_focus(slots)
-	if controller != null:
-		if controller.watch_focus_moved:
-			focus = clampi(controller.watch_focus, 0, slots.size() - 1)
-		else:
-			controller.watch_focus = focus
-	var death := death_text(_death_result, _redeploy_wait, drop_choices(raid, p),
-			controller.drop_pick if controller != null else 0) \
-			if p.is_dead and not _death_result.is_empty() else ""
+	wrist.objective = race_line if race_line != "" else (objective if GameSettings.is_tracked(GameSettings.TOUR_KEY) else "")
 	# Your vitals are on the visor's edges in either view (drawn flat in
 	# third person); with no helmet the card carries them in a thin strip.
 	var on_glass := visor != null and (visor.glass_shown() or visor.flat_shown())
-	wrist.objective = race_line if race_line != "" else (objective if GameSettings.is_tracked(GameSettings.TOUR_KEY) else "")
-	# The map is only worked out while it is the icon being read; opened, the
-	# card grows to read it (`Wrist.map_grow`) and lists its places.
-	var map_open: bool = wrist.raised and focus < slots.size() and slots[focus].id == "map"
-	wrist.map = map_marks(raid, p, ping_spots()) if map_open and not p.is_dead else {}
-	wrist.opened = opened if wrist.raised and focus < slots.size() and slots[focus].id == opened else ""
-	wrist.tabs = wrist.raised and not p.is_dead and controller != null and controller.watch_tabs
-	if not wrist.map.is_empty():
-		# Drawn over the world from above (`MapPicture`), with your
-		# waypoint, and once opened the place picked on the list.
-		wrist.map["picture"] = MapPicture.of(raid)
-		if not waypoint.is_empty():
-			wrist.map["way"] = map_point(wrist.map, waypoint.at)
-		if wrist.opened == "map" and not targets.is_empty():
-			var map_at := clampi(controller.map_pick if controller != null else 0, 0, targets.size() - 1)
-			wrist.map["target"] = map_point(wrist.map, targets[map_at].at)
+	# The card's icons are worked out every frame while it can be seen (up,
+	# unfolding, or dead), and only every `watch_down_step` frames with the
+	# watch down, where only the face shows (`ViewBudget`).
+	var card_seen := wrist.raised or wrist.card.shown or p.is_dead
+	if _card_job.ready(1 if card_seen else watch_down_step, delta):
+		var picks := {"weapon": controller.weapon_pick, "artifact": controller.artifact_pick, "portal": controller.portal_pick,
+				"map": controller.map_pick, "standing": controller.standing_pick, "pack": controller.pack_pick,
+				"race": controller.race_pick, "race_open": controller.watch_open == "contract",
+				"ghost": controller.ghost_pick, "life_time": life_time,
+				"mission": controller.mission_pick, "mission_open": controller.watch_open == "contract",
+				"abandon": controller.abandon_progress()} \
+				if controller != null else {"life_time": life_time}
+		picks["objective"] = objective
+		var jobs := with_field_job(contracts, p)
+		if controller != null:
+			controller.missions = mission_entries(jobs, objective)
+		var targets := map_targets(raid, p, ping_spots()) if wrist.raised and not p.is_dead else ([] as Array[Dictionary])
+		if controller != null:
+			controller.map_targets = targets
+		picks["targets"] = targets
+		picks["waypoint"] = waypoint
+		var slots := watch_slots(raid, p, picked, pack_name, leaving, banking, picks, jobs)
+		var opened := controller.watch_open if controller != null else ""
+		mark_open(slots, opened)
+		var focus := default_focus(slots)
+		if controller != null:
+			if controller.watch_focus_moved:
+				focus = clampi(controller.watch_focus, 0, slots.size() - 1)
+			else:
+				controller.watch_focus = focus
+		_card_death = death_text(_death_result, _redeploy_wait, drop_choices(raid, p),
+				controller.drop_pick if controller != null else 0) \
+				if p.is_dead and not _death_result.is_empty() else ""
+		# The map is only worked out while it is the icon being read; opened, the
+		# card grows to read it (`Wrist.map_grow`) and lists its places.
+		var map_open: bool = wrist.raised and focus < slots.size() and slots[focus].id == "map"
+		wrist.map = map_marks(raid, p, ping_spots()) if map_open and not p.is_dead else {}
+		wrist.opened = opened if wrist.raised and focus < slots.size() and slots[focus].id == opened else ""
+		wrist.tabs = wrist.raised and not p.is_dead and controller != null and controller.watch_tabs
+		if not wrist.map.is_empty():
+			# Drawn over the world from above (`MapPicture`), with your
+			# waypoint, and once opened the place picked on the list.
+			wrist.map["picture"] = MapPicture.of(raid)
+			if not waypoint.is_empty():
+				wrist.map["way"] = map_point(wrist.map, waypoint.at)
+			if wrist.opened == "map" and not targets.is_empty():
+				var map_at := clampi(controller.map_pick if controller != null else 0, 0, targets.size() - 1)
+				wrist.map["target"] = map_point(wrist.map, targets[map_at].at)
+		_card_slots = slots
+		_card_focus = focus
+		_card_pack = pack_text(p)
+		_card_job.done()
 	_update_waypoint(p)
 	var resting := not p.is_dead and raid.summon_wait(p) > 0.0
 	if _was_resting and not resting and not p.is_dead:
 		Sfx.play("watch_ready", null, -8.0)
 	_was_resting = resting
 	wrist.resting = resting
-	wrist.show_card(slots, focus, death, p.health.health / maxf(p.health.max_health, 1.0),
+	wrist.show_card(_card_slots, _card_focus, _card_death, p.health.health / maxf(p.health.max_health, 1.0),
 			wrist_bars(p) if not on_glass else ([] as Array[float]),
-			log_lines.slice(maxi(0, log_lines.size() - 1)), {"summon": pack_text(p)},
+			log_lines.slice(maxi(0, log_lines.size() - 1)), {"summon": _card_pack},
 			flight_popup(p) if not on_glass else "")
 	wrist.show_toys(raid.stowed_for(p) if not p.is_dead else ([] as Array[String]), picked,
 			raid.toy_wait(p) <= 0.0, delta)
@@ -317,7 +336,7 @@ func _process(delta: float) -> void:
 	if not p.is_dead:
 		for entry in weapon_entries(p):
 			carried.append(entry.id)
-	wrist.show_weapons(carried, int(picks.get("weapon", 0)), raid.summon_wait(p) <= 0.0, delta)
+	wrist.show_weapons(carried, controller.weapon_pick if controller != null else 0, raid.summon_wait(p) <= 0.0, delta)
 	_update_pings(delta)
 
 
@@ -812,6 +831,9 @@ func _on_map_target_clicked(index: int) -> void:
 ## see, and a mark on the visor's heading strip and scope.
 func set_waypoint(target: Dictionary) -> void:
 	waypoint = {"at": target.at, "title": target.title, "kind": target.get("kind", "")} if not target.is_empty() else {}
+	if visor != null and is_instance_valid(visor):
+		visor.marks_changed()
+	_card_job.poke()
 	if _waypoint_mark != null and is_instance_valid(_waypoint_mark):
 		_waypoint_mark.queue_free()
 	_waypoint_mark = null
@@ -877,6 +899,10 @@ static func weapon_slot(p_raid: Raid, p: Actor, picked := 0) -> Dictionary:
 	var name := ItemDB.item_name(entry.id)
 	var hints: Array = ["wheel"] if entries.size() > 1 else []
 	var value := "%d/%d" % [at + 1, entries.size()]
+	if int(entry.index) == ActorCommand.FISTS:
+		if p.fists_up():
+			return _slot("weapon", value, "%s · in hand" % name, hints + ["click"], -1.0, false, false, entries.size(), at)
+		return _slot("weapon", value, name, hints + ["click"], -1.0, false, false, entries.size(), at)
 	if int(entry.index) >= 0:
 		var worn := p.weapons[entry.index]
 		var gun := worn as Gun
@@ -2974,7 +3000,7 @@ void fragment() {
 		elif ItemDB.has_tag(id, "armor"):
 			# A frame shows the plates it is worn as.
 			model = SkinScript.build_frame(id)
-		else:
+		elif not ItemDB.has_tag(id, "unarmed"):
 			var weapon: Weapon = MeleeWeapon.new() if ItemDB.has_tag(id, "melee") else Gun.new()
 			weapon.item_id = id
 			model = Look.weapon_model(weapon) if DisplayServer.get_name() != "headless" else null

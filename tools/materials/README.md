@@ -4,7 +4,8 @@ Surface textures for worn gear: armor plates, helmets, packs, straps and
 rubber. They are laid on by `GearShapes.dress_finish`
 (`core/visual/gear_shapes.gd`), projected triplanar in the piece's own space,
 and tinted by the finish's colour. Every map is a neutral grey that tiles
-seamlessly. The exported maps live in `assets/textures/gear/<finish>/`:
+seamlessly (except rustpaint's rust, which is brown; its paint is
+grey). The exported maps live in `assets/textures/gear/<finish>/`:
 
 | File          | Contents                                                        |
 |---------------|-----------------------------------------------------------------|
@@ -22,6 +23,8 @@ seamlessly. The exported maps live in `assets/textures/gear/<finish>/`:
 | `rubber`      | `rubber`         | Matte rubber with fine grain and faint scuffs.                                               |
 | `gunmetal`    | `gunmetal`       | Machined steel/aluminium (gun receivers): fine brushing along U, a few tiny tool marks, slight burnished wear spots; metallic about 0.85. Tile about 0.25 m. |
 | `polymer`     | `polymer`        | Injection-moulded gun polymer: fine grip stipple, faint mould mottling, a few light scuffs. Tile about 0.15 m. |
+| `carpaint`    | `carpaint`       | A race car's clear-coated metal-flake paint: very faint orange peel, a few fine swirl scratches, faint road dust in a few soft patches (slightly lighter and rougher, seen up close), rare small stone chips (about 2% of grid cells) to a mid-grey primer (about 0.35 sRGB). Metallic about 0.35. Tile about 1.0 m. |
+| `rustpaint`   | `rustpaint`      | Weathered painted metal for war-zone props: mostly clean faded grey paint (mottled about +-3%); a low-frequency mask picks a few weathered zones per tile, and only there does it break down into ragged flaking, clusters of small rust pits, scratches through to rust and short rust runs and stains along V, with a little grime. Rust is a dark, dull brown (about 8% of the tile, rough, metal 0.2). Tile about 0.6 m. |
 
 ## Files
 
@@ -79,7 +82,7 @@ waits for the device before the export starts. Setup is in
 
 Means over every pixel of the 1024 x 1024 maps as committed, in the encoded
 0..1 values (albedo in sRGB). Albedo luma uses Rec. 709 weights; the maps are
-grey, so it equals each channel.
+grey, so it equals each channel (except rustpaint, whose rust is brown).
 
 | Finish    | Albedo (luma) | AO (ORM R) | Roughness (ORM G) | Metalness (ORM B) |
 |-----------|---------------|------------|-------------------|-------------------|
@@ -89,11 +92,20 @@ grey, so it equals each channel.
 | `rubber`  | 0.4681        | 0.9679     | 0.8972            | 0.0000            |
 | `gunmetal`| 0.5443        | 0.9980     | 0.4205            | 0.8482            |
 | `polymer` | 0.4887        | 0.9316     | 0.7654            | 0.0000            |
+| `carpaint`| 0.573         | 1.000      | 0.266             | 0.357             |
+| `rustpaint`| 0.490        | 0.993      | 0.660             | 0.106             |
 
 `GearShapes.FINISHES` takes the albedo mean in linear light instead (the
 shader multiplies there): plate 0.2385, fabric 0.2222, webbing 0.2209,
-rubber 0.1858, gunmetal 0.2575, polymer 0.2038 (`texcheck.ps1` prints it as
-"albedo linear mean"). After re-exporting the plate (or any finish with chips), run
+rubber 0.1858, gunmetal 0.2575, polymer 0.2038, carpaint 0.2881, rustpaint
+0.2081 (luma of the linear channel means R 0.2107, G 0.2076, B 0.2059)
+(`texcheck.ps1` prints it as "albedo linear mean", and per channel for a
+coloured finish, with the rust share: 8.2% for rustpaint). For rustpaint the
+game divides by the paint-only means instead (pixels with ORM metal <= 0.15), so
+the paint keeps its shade and the rust only darkens: albedo linear luma 0.2237
+(R 0.2247, G 0.2235, B 0.2226), roughness 0.6425, metalness 0.0985
+(`texcheck.ps1` prints them as "paint only").
+After re-exporting the plate (or any finish with chips), run
 `python tools/materials/make_mask.py assets/textures/gear/plate` to remake
 its `Mask.png`, the worn-through areas where the game lays bare metal over
 the paint.

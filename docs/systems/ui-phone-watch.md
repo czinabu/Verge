@@ -431,7 +431,9 @@ date in the same PR.
   tab, not a new line of text; something that only matters now and then is
   a pop-up line (`Wrist.show_card`'s `popup`), not a slot. The summon
   carousel (Caleb's call) shows only what is carried, never the stash:
-  `Hud.weapon_entries` is only the weapons worn (Caleb's call), and gear in
+  `Hud.weapon_entries` is only the weapons worn (Caleb's call; out in a
+  world `PlayerController.watch_weapons` adds a last Fists entry that raises
+  or lowers the bare hands, DESIGN.md "Unarmed"), and gear in
   the pack comes out through the pack's list (`Hud.pack_slot`, which shows
   the watch's rest as a ring): picking a weapon there asks the authority's
   `Raid.summon` (`NetSession.summon`
@@ -529,4 +531,7 @@ date in the same PR.
 - The watch's card (`Hud.Wrist.Card`) is redrawn every frame only while it
   is unfolded (`Card.shown`, set from the hologram's visibility in
   `Wrist.show_card`); folded away with the watch down it is not drawn at all
-  (`tests/frame_cost_tests.gd`).
+  (`tests/frame_cost_tests.gd`). What it shows (`watch_slots` and the
+  rest) is worked out every frame only while the card can be seen, and
+  every `Hud.watch_down_step` frames with the watch down
+  (`docs/systems/view-budget.md`).

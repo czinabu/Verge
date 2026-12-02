@@ -68,6 +68,8 @@ static func run(t: Node) -> void:
 	G.set_detail(was_detail)
 	run_guns(t)
 	run_gun_scale(t)
+	run_props(t)
+	run_vehicles(t)
 
 
 static func fabric_chips_off(g: GDScript) -> bool:
@@ -116,3 +118,71 @@ static func run_gun_scale(t: Node) -> void:
 	t.check(checked, "a pack gun wears a finish")
 	holder.free()
 	gun.free()
+
+
+## Props from the pack wear painted metal gone to rust (cloth, plastic or
+## rubber where the table says), scaled to metres as placed.
+static func run_props(t: Node) -> void:
+	var lists: Array = Look.PROP_FINISHES.values()
+	lists.append(Look.DEFAULT_PROP_FINISHES)
+	for finishes: Array in lists:
+		for finish: String in finishes:
+			t.check(G.FINISHES.has(finish), "the prop finish %s is a gear finish" % finish)
+	t.check(Look.prop_finishes("Bonfire.glb").is_empty(), "a bonfire is left plain")
+	t.check(Look.prop_finishes("Pipe_1.glb") == ["rustpaint", "rustpaint"], "a pipe is rusted paint")
+	var was_drawn := G.drawn
+	G.drawn = true
+	var was := Look.enabled
+	Look.enabled = true
+	var holder: Node3D = Look.prop("Pipe_1.glb", 2.4)
+	Look.enabled = was
+	G.drawn = was_drawn
+	var checked := false
+	for node in holder.find_children("*", "MeshInstance3D", true, false):
+		var m := node as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var mat := m.get_surface_override_material(i) as ShaderMaterial
+			if mat == null or mat.get_shader_parameter("finish_on") == null or float(mat.get_shader_parameter("finish_on")) < 0.5:
+				continue
+			var span := absf(Look._relative(holder, m).basis.get_scale().x)
+			var tile: float = 1.0 / float(mat.get_shader_parameter("finish_scale")) * span
+			var want: float = G.FINISHES["rustpaint"]["tile"]
+			t.check(absf(tile - want) < want * 0.05, "a prop's finish tile spans %.2f m as placed (%.3f)" % [want, tile])
+			checked = true
+	t.check(checked, "a pack prop wears a finish")
+	holder.free()
+	Look.enabled = true
+	G.drawn = true
+	var wreck: Node3D = Look.prop("Wreck_Tank.glb", 8.8)
+	Look.enabled = was
+	G.drawn = was_drawn
+	var grown := false
+	for node in wreck.find_children("*", "MeshInstance3D", true, false):
+		var m := node as MeshInstance3D
+		var mat := m.get_surface_override_material(0) as ShaderMaterial
+		if mat == null or mat.get_shader_parameter("finish_on") == null or float(mat.get_shader_parameter("finish_on")) < 0.5:
+			continue
+		var tile: float = absf(Look._relative(wreck, m).basis.get_scale().x) / float(mat.get_shader_parameter("finish_scale"))
+		grown = absf(tile - G.FINISHES["rustpaint"]["tile"] * 8.8 / Look.PROP_TILE_SIZE) < 0.05
+		break
+	t.check(grown, "a big prop wears its finish larger")
+	wreck.free()
+
+
+## A vehicle's paint wears car paint, its bare steel brushed metal, its rough
+## trim plastic and its glass nothing (`Look.vehicle_finish`), matching the
+## materials `VehicleModel` builds.
+static func run_vehicles(t: Node) -> void:
+	var made := func(rough: float, metal: float) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.roughness = rough
+		m.metallic = metal
+		return m
+	t.check(Look.vehicle_finish(made.call(0.55, 0.45)) == "carpaint", "a vehicle's paint is car paint")
+	t.check(Look.vehicle_finish(made.call(0.4, 0.8)) == "gunmetal", "a vehicle's steel is brushed metal")
+	t.check(Look.vehicle_finish(made.call(0.7, 0.3)) == "polymer", "a vehicle's trim is plastic")
+	var glass: StandardMaterial3D = made.call(0.1, 0.2)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	t.check(Look.vehicle_finish(glass) == "", "a vehicle's glass wears no finish")
+	for finish: String in ["carpaint", "gunmetal", "polymer"]:
+		t.check(G.FINISHES.has(finish), "the vehicle finish %s is a gear finish" % finish)

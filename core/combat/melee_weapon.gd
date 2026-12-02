@@ -127,6 +127,15 @@ var heavy_step := 1.0
 var lunge_stop := 0.6
 ## Foes within this cone of the aim are lunged at.
 var lunge_cone_deg := 60.0
+## How far sideways the move must lean (of 1) for a light to come from
+## that side instead of the combo's next (`next_stance`).
+var strafe_side := 0.5
+## Online, a cut reaching a player whose guard is down waits up to this
+## long (their `Actor.view_behind`) for the guard they may already have
+## raised on their own screen: one raised before the hit showed there is
+## judged as raised that long before it (a parry inside `parry_window`), one
+## raised after is too late. Offline and against bots it lands at once.
+var parry_slack := 0.15
 ## A light attack steps in up to this far when the foe is just out of reach.
 var light_step := 0.3
 ## A light at a foe further than this share of `reach` steps you in to it
@@ -173,6 +182,11 @@ var hold_drain_ramp := 0.6
 var light_tell := 0.2
 ## A blade only turns aside part of a bullet.
 var bullet_block_fraction := 0.5
+## False for a guard that stops no round at all (bare forearms, `fists`).
+var stops_bullets := true
+## Share of a melee blow a held or timed block stops (bare forearms let some
+## through). A parry stops all of it.
+var guard_stop := 1.0
 ## Bullets from the front within this long of raising the guard are deflected
 ## outright, each costing `deflect_stamina`.
 var deflect_window := 0.3
@@ -359,6 +373,11 @@ var _windup_damage := 0.0
 var _slamming := false
 var _blocking := false
 var _block_time := 0.0
+## How far behind the server its owner's view was when the guard went up.
+var _guard_behind := 0.0
+## Cuts held for a laggy defender's guard (`parry_slack`): [target, info,
+## kind, cut direction, stagger, was swinging, seconds since the hit, wait].
+var _late_hits: Array = []
 ## Seconds since the guard last dropped, for `guard_rearm`.
 var _since_guard := 99.0
 ## The guard now up was raised in time to parry or deflect.
@@ -419,6 +438,11 @@ var _step_foe: Actor = null
 
 func build_visual() -> Node3D:
 	var root := Node3D.new()
+	if item_id != "" and ItemDB.has_tag(item_id, "unarmed"):
+		# The bare hands hold nothing: an empty node where a blade would be,
+		# so the arm still has a grip to place.
+		root.rotation.x = REST_POSE
+		return root
 	root.add_child(Weapon.make_part(Vector3(0.05, 0.22, 0.05), Vector3(0, 0.0, 0), Color(0.15, 0.15, 0.15)))
 	root.add_child(Weapon.make_part(Vector3(0.2, 0.04, 0.06), Vector3(0, 0.12, 0), Color(0.3, 0.3, 0.3)))
 	root.add_child(Weapon.make_part(Vector3(0.06, 0.95, 0.015), Vector3(0, 0.62, 0), Color(0.45, 0.9, 1.0), true))
@@ -462,6 +486,8 @@ func armor_break_now() -> float:
 
 ## True when a guard can stop rounds from the gun `id`: small arms only.
 func stops_round(id: String) -> bool:
+	if not stops_bullets:
+		return false
 	for tag in undeflectable_tags:
 		if id != "" and ItemDB.has_tag(id, tag):
 			return false
@@ -540,15 +566,16 @@ func tick(delta: float) -> void:
 				_strike(_windup_damage, _windup_kind)
 			_windup_kind = ""
 	_carry_lunge(delta)
+	_tick_late_hits(delta)
 	_animate(delta)
 
 
 func handle_input(cmd: ActorCommand, delta: float) -> void:
 	# Sides are the blade's own (Caleb's call: melee is timing, not
-	# matching a side): lights run through the combo's sides, and the guard
-	# turns to meet whatever comes.
+	# matching a side): lights run through the combo's sides, or come from
+	# the side you strafe toward, and the guard turns to meet whatever comes.
 	if not is_busy():
-		stance = next_stance() as Dir
+		stance = next_stance(cmd.move.x) as Dir
 	_sprinting = cmd.sprint
 	_backing = cmd.move.y < -0.5
 	if cmd.secondary and not _aim_was:
@@ -557,6 +584,7 @@ func handle_input(cmd: ActorCommand, delta: float) -> void:
 	var wants_block := cmd.secondary and not _slamming and _windup_left <= 0.0 and actor.stamina > 0.0
 	if wants_block and not _blocking:
 		_block_time = 0.0
+		_guard_behind = actor.view_behind
 		_blade_check = 0.0
 		_guard_paid = false
 		guard_dir = _guard_toward() as Dir
@@ -913,9 +941,16 @@ func facing_blade() -> bool:
 	return blade
 
 
-## The side the next swing goes toward: a combo runs left, right, then
-## overhead (each swing starting on the other side, `swing_from`).
-func next_stance() -> int:
+## The side the next swing goes toward: standing (or moving straight), a
+## combo runs left, right, then overhead (each swing starting on the other
+## side, `swing_from`); strafing past `strafe_side` (the command's
+## sideways move, -1 left to 1 right) the swing comes from the side you
+## move toward (Caleb's call), so it goes toward the other.
+func next_stance(strafe := 0.0) -> int:
+	if strafe <= -strafe_side:
+		return mirror(Dir.LEFT)
+	if strafe >= strafe_side:
+		return mirror(Dir.RIGHT)
 	return [Dir.LEFT, Dir.RIGHT, Dir.OVERHEAD][combo_step % 3]
 
 
@@ -1121,7 +1156,7 @@ func modify_incoming(info: DamageInfo) -> void:
 		Sfx.play("parry", null if actor.is_player else actor.global_position)
 		return
 
-	var stopped := info.amount if info.kind == "melee" else info.amount * bullet_block_fraction
+	var stopped := info.amount * guard_stop if info.kind == "melee" else info.amount * bullet_block_fraction
 	var cost := stopped * block_stamina_per_damage * info.guard_mult
 	var timed := in_timed_window()
 	if timed:
@@ -1436,14 +1471,74 @@ func _strike(amount: float, kind: String) -> void:
 				actor.notice.emit("Clash")
 				other.notice.emit("Clash")
 			continue
-		if not Combat.deal(other, info) or info.blocked or info.parried or other.is_dead:
+		var wait := _guard_wait(other, foe_blade)
+		if wait > 0.0:
+			_late_hits.append([other, info, kind, forward, stagger, swinging, 0.0, wait])
 			continue
-		_react(other, forward, kind == "heavy")
-		if kind == "heavy" and stagger > 0.0:
-			other.stagger(stagger)
-		if swinging:
-			other.stagger(interrupt_stagger)
-			other.notice.emit("Interrupted")
+		_land(other, info, kind, forward, stagger, swinging)
+
+
+## Deals a cut that reached `other`, and what follows a clean one.
+func _land(other: Actor, info: DamageInfo, kind: String, forward: Vector3, stagger: float, swinging: bool) -> void:
+	if not Combat.deal(other, info) or info.blocked or info.parried or other.is_dead:
+		return
+	_react(other, forward, kind == "heavy")
+	if kind == "heavy" and stagger > 0.0:
+		other.stagger(stagger)
+	if swinging:
+		other.stagger(interrupt_stagger)
+		other.notice.emit("Interrupted")
+
+
+## How long a cut reaching `other` waits for a guard they may have raised on
+## their own screen already: on the server, for a player with a blade whose
+## guard is down and whose view trails it. 0 lands it now.
+func _guard_wait(other: Actor, foe_blade: MeleeWeapon) -> float:
+	if not Combat.authoritative or parry_slack <= 0.0 or foe_blade == null or foe_blade._blocking:
+		return 0.0
+	return minf(other.view_behind, parry_slack)
+
+
+## The held cuts: one lands once its defender's guard comes up (judged by
+## when it rose on their screen) or the wait runs out (unguarded).
+func _tick_late_hits(delta: float) -> void:
+	if _late_hits.is_empty():
+		return
+	var keep: Array = []
+	for late: Array in _late_hits:
+		var other: Variant = late[0]
+		if not is_instance_valid(other) or (other as Actor).is_dead:
+			continue
+		late[6] = float(late[6]) + delta
+		var blade := (other as Actor).get_active_weapon() as MeleeWeapon
+		var up := blade != null and blade._blocking
+		if not up and float(late[6]) < float(late[7]):
+			keep.append(late)
+			continue
+		_land_late(other as Actor, blade if up else null, late)
+	_late_hits = keep
+
+
+## Lands a held cut. With the guard up, it was raised `lead` seconds before
+## the hit showed on the defender's screen: the guard meets the cut as if
+## raised that long before it, or not at all if it rose after.
+func _land_late(other: Actor, blade: MeleeWeapon, late: Array) -> void:
+	if blade == null:
+		_land(other, late[1], late[2], late[3], late[4], late[5])
+		return
+	# Never more behind than the slack: a client claiming an old view can
+	# buy no more than an honest laggy one gets.
+	var lead: float = minf(blade._guard_behind, parry_slack) + blade._block_time - float(late[6])
+	var held := blade._block_time
+	if lead > 0.0:
+		blade._block_time = lead
+	else:
+		blade._blocking = false
+	_land(other, late[1], late[2], late[3], late[4], late[5])
+	if lead > 0.0:
+		blade._block_time = held
+	elif not blade._blocking:
+		blade._blocking = true
 
 
 ## A clean hit lands on `other`, cut along `along`: they are shoved along

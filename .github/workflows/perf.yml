@@ -1,0 +1,114 @@
+name: Perf gate
+
+# Runs the benches on two builds side by side on one runner and fails when the
+# newer one is slower (tools/perf_gate/perf_gate.py has the details and the
+# allowances). A shared runner's speed changes from run to run, so the two
+# builds are always measured in the same job, taking turns.
+#
+#   nightly    main against main as it was a day ago (skipped when nothing
+#              merged since). A red run means something merged that day made
+#              the game slower: the summary names the bench.
+#   PR         add the `perf` label: the PR against the main it would merge into.
+#   by hand    pick any two refs.
+#
+# Always on GitHub's hosted Linux runners, never the self-hosted one on
+# Caleb's PC (CI_RUNS_ON in tests.yml): a measurement needs the machine to
+# itself, and nobody should find their PC busy in the morning. It measures
+# script time headless (no GPU), which is where every world's frame goes today.
+
+on:
+  schedule:
+    # 09:00 UTC, 3 AM in Chicago.
+    - cron: "0 9 * * *"
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Older ref (default: main a day ago)"
+        required: false
+      head:
+        description: "Newer ref (default: main)"
+        required: false
+      only:
+        description: "Benches, comma-separated (default: all of ashfront,marsh,meridian,battle)"
+        required: false
+
+concurrency:
+  group: perf-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7"
+
+jobs:
+  perf:
+    name: Perf gate
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action == 'labeled' && github.event.label.name == 'perf')
+      || (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'perf'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.head || '' }}
+
+      - name: Pick the base
+        id: refs
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ -n "$INPUT_BASE" ]; then
+            base=$(git rev-parse "$INPUT_BASE")
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            # The checkout is the PR merged into main; its first parent is main.
+            base=$(git rev-parse HEAD^1)
+          else
+            base=$(git rev-list -1 --before="24 hours ago" HEAD)
+          fi
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if [ "$base" = "$head" ] || [ -z "$base" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "### Perf gate skipped: nothing new since $base" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "base $base, head $head"
+
+      - if: steps.refs.outputs.skip != 'true'
+        uses: ./.github/actions/setup-godot
+
+      - name: Check out and import the base
+        if: steps.refs.outputs.skip != 'true'
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "${{ steps.refs.outputs.base }}"
+          # Start from the head's imported files: only what differs reimports.
+          cp -r .godot "$RUNNER_TEMP/base/.godot"
+          "$GODOT" --headless --path "$RUNNER_TEMP/base" --import || "$GODOT" --headless --path "$RUNNER_TEMP/base" --import
+
+      - name: Run the benches
+        if: steps.refs.outputs.skip != 'true'
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          python3 tools/perf_gate/perf_gate.py --godot "$GODOT" \
+            --base "$RUNNER_TEMP/base" --head . \
+            --base-name "$(git rev-parse --short ${{ steps.refs.outputs.base }})" \
+            --head-name "$(git rev-parse --short ${{ steps.refs.outputs.head }})" \
+            --only "$ONLY" --rounds 2 \
+            --logs "$RUNNER_TEMP/perf-logs" --out "$RUNNER_TEMP/perf-logs/result.json" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the logs
+        if: always() && steps.refs.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-gate-${{ github.run_id }}
+          path: ${{ runner.temp }}/perf-logs
+          retention-days: 30

@@ -297,6 +297,17 @@ var _death_result := {}
 var _portal_deploy := false
 ## Time.get_ticks_msec() from which a dead player may drop back in.
 var _redeploy_at := 0
+## How many game ticks one drawn frame may catch up on when no server is
+## involved (solo and the base): a tick that costs most of its 16.7 ms
+## plus the frame's drawing otherwise snowballs into Godot's default of up
+## to 8 ticks a frame (a 120-bot Ashfront ran about 7 ticks a frame, 10
+## fps). At 2 a heavy fight runs a little slower than real time at a
+## playable frame rate instead. Online the client keeps the default: the
+## server plays one input a tick, so a client that fell behind would have
+## its inputs guessed. A server is headless and keeps it too.
+var solo_catch_up := 2
+## Godot's own default for the above.
+const ENGINE_CATCH_UP := 8
 ## How many items the server's account held at the last snapshot, so the
 ## tour can tell a depot banking (the stash grows mid-life). -1 unknown.
 var _tour_stash_size := -1
@@ -428,6 +439,7 @@ func _ready() -> void:
 ## Between places the hub's travel screen fills the window; anywhere else it
 ## is only ever seen on a station's screen.
 func _process(delta: float) -> void:
+	_cap_catch_up()
 	if controller != null and is_instance_valid(controller):
 		_view_mode = controller.view_mode
 	if controller != null and is_instance_valid(controller) and phone != null:
@@ -456,6 +468,16 @@ func _process(delta: float) -> void:
 	_tour_guide_tick(delta)
 	_keep_mirror_view()
 	_lift_opening()
+
+
+## Godot's catch-up ticks a frame: `solo_catch_up` while nothing here
+## talks to a server (no client session, not hosting sessions), else the
+## engine's own default.
+func _cap_catch_up() -> void:
+	var online := sessions.size() > 0 or (net != null and is_instance_valid(net))
+	var steps := ENGINE_CATCH_UP if online else solo_catch_up
+	if Engine.max_physics_steps_per_frame != steps:
+		Engine.max_physics_steps_per_frame = steps
 
 
 ## The start screen's flare, left up over the change of scene
