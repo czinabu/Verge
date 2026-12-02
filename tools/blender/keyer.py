@@ -35,6 +35,9 @@ TRUNK = [("Hips", 0.25, 2.0), ("Abdomen", 0.2, 1.0), ("Torso", 0.2, 0.0), ("Ches
 HEAD_KEEP = 0.85
 ## The farthest the grip goes from the shoulder, as a share of the arm.
 ARM_REACH = 0.95
+# The reach of the clip being built: a clip's own "arm_reach" (a punch
+# thrown out to the end of the arm), else `ARM_REACH`.
+_reach_most = ARM_REACH
 ## Frames the elbow's pole runs ahead of the hand.
 ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
@@ -196,6 +199,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	"""Keys and bakes `spec` on `body` (or on `arm`, a body already loaded,
 	keeping the clips built on it before); returns (armature, action, held
 	weapon). The action is named `spec["name"]`."""
+	global _reach_most
+	_reach_most = spec.get("arm_reach", ARM_REACH)
 	if arm is None:
 		vb.fresh()
 		arm = vb.load_body(body)
@@ -311,8 +316,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			shoulder = vb.bone_world(arm, "UpperArm." + s).translation
 			reach = sum(arm.pose.bones[b + s].length for b in ("UpperArm.", "LowerArm."))
 			out = wrist.translation - shoulder
-			if out.length > reach * ARM_REACH:
-				wrist.translation = shoulder + out.normalized() * reach * ARM_REACH
+			if out.length > reach * _reach_most:
+				wrist.translation = shoulder + out.normalized() * reach * _reach_most
 			goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, wrist)
 			pole_key = "elbow" if s == "R" else "off_elbow"
 			if pole_key in keys:
@@ -651,8 +656,8 @@ def _keep_wrist(arm, goal, s: str) -> None:
 	shoulder = vb.bone_world(arm, "UpperArm." + s).translation
 	reach = sum(arm.pose.bones[b + s].length for b in ("UpperArm.", "LowerArm."))
 	out = m.translation - shoulder
-	if out.length > reach * ARM_REACH:
-		m.translation = shoulder + out.normalized() * reach * ARM_REACH
+	if out.length > reach * _reach_most:
+		m.translation = shoulder + out.normalized() * reach * _reach_most
 	goal.matrix_world = _tail_goal(arm, "Wrist." + s, m)
 
 

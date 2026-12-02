@@ -52,130 +52,148 @@ def _home_l(frame: int, ease: str = "inout") -> tuple:
 	return (frame, HOME_L, HOME_THUMB_L, HOME_KNUCKLES, ease)
 
 
-# The jab: the lead fist straight out from the cheek and straight back, a
-# small turn of the lead shoulder in behind it and a half step in.
+# The jab: the lead fist snapped straight out to the end of the arm and
+# straight back, the lead shoulder and hip turned in behind it (the chin
+# tucked behind that shoulder), a half step in, and a little bounce back to
+# the stance.
 JAB = {
 	"name": "Verge_Fists_Jab",
 	"frames": 14,
+	"arm_reach": 0.99,
 	"marks": {"windup_start": 0, "lead": 2, "hit": 5, "follow_end": 7, "ready": 14},
 	"keys": {
 		"off": [
 			_home_l(0),
-			(2, (-0.1, 1.6, -0.36), (0.6, 0.2, 0.75), (0.0, 0.5, -0.86), "out"),
-			(5, (-0.05, 1.63, -0.66), JAB_THUMB, STRAIGHT, "in2"),
-			(7, (-0.05, 1.63, -0.64), JAB_THUMB, STRAIGHT, "out"),
+			(2, (-0.09, 1.6, -0.4), (0.6, 0.2, 0.75), (0.0, 0.5, -0.86), "out"),
+			(5, (-0.02, 1.6, -0.9), JAB_THUMB, STRAIGHT, "in2"),
+			(7, (-0.03, 1.6, -0.86), JAB_THUMB, STRAIGHT, "out"),
+			(11, (-0.1, 1.6, -0.36), HOME_THUMB_L, HOME_KNUCKLES, "out2"),
 			_home_l(14),
 		],
-		"hand": [_home_r(0), (5, (0.12, 1.61, -0.24), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(14)],
-		"off_elbow": [(0, ELBOW_L, "inout"), (5, (-0.45, 1.38, -0.2), "in"), (14, ELBOW_L, "inout")],
+		"hand": [_home_r(0), (5, (0.12, 1.6, -0.24), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(14)],
+		"off_elbow": [(0, ELBOW_L, "inout"), (5, (-0.5, 1.35, -0.3), "in"), (9, (-0.45, 1.2, -0.2), "out"),
+				(14, ELBOW_L, "inout")],
 		"elbow": [(0, ELBOW_R, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (2, (0.05, 0.0, 0.0), "out"), (5, (-0.28, -0.06, -0.04), "in2"),
-				(8, (-0.28, -0.06, -0.04), "out"), (14, (0.0, 0.0, 0.0), "inout")],
-		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (5, (0.35, 0.12, 0.0), "in2"), (8, (0.3, 0.1, 0.0), "out"),
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (2, (0.08, 0.0, 0.0), "out"), (5, (-0.5, -0.1, -0.06), "in2"),
+				(8, (-0.48, -0.08, -0.05), "out"), (12, (0.06, 0.02, 0.0), "out2"), (14, (0.0, 0.0, 0.0), "inout")],
+		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (5, (0.5, 0.18, 0.0), "in2"), (8, (0.45, 0.15, 0.0), "out"),
 				(14, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (5, (0.0, -0.05, -0.06), "in"), (9, (0.0, -0.05, -0.05), "out"),
-				(14, HIPS_SET, "inout")],
-		"foot_L": [(0, FOOT_L, "inout"), (2, (FOOT_L[0], 0.04, FOOT_L[2] - 0.04), "out"),
-				(5, (FOOT_L[0], 0.0, FOOT_L[2] - 0.1), "in"), (10, (FOOT_L[0], 0.0, FOOT_L[2] - 0.1), "inout"),
+		"hips": [(0, HIPS_SET, "inout"), (2, (0.0, -0.05, 0.02), "out"), (5, (-0.02, -0.07, -0.1), "in"),
+				(9, (-0.02, -0.065, -0.09), "out"), (12, (0.0, -0.025, 0.0), "out2"), (14, HIPS_SET, "inout")],
+		"foot_L": [(0, FOOT_L, "inout"), (2, (FOOT_L[0], 0.05, FOOT_L[2] - 0.05), "out"),
+				(5, (FOOT_L[0], 0.0, FOOT_L[2] - 0.13), "in"), (10, (FOOT_L[0], 0.0, FOOT_L[2] - 0.13), "inout"),
 				(14, FOOT_L, "inout")],
+		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (5, (0.15, 0.15, 0.0), "in"), (10, (0.1, 0.1, 0.0), "out"),
+				(14, (0.0, 0.0, 0.0), "inout")],
 	},
 }
 
-# The cross: the rear fist driven straight down the middle, the hips and
-# shoulders turning through and the rear heel coming up off the floor.
+# The cross: the rear fist driven straight down the middle to the end of
+# the arm, the rear hip and shoulder thrown through behind it, the rear heel
+# up and the foot pivoting on its ball, the weight onto the front leg.
 CROSS = {
 	"name": "Verge_Fists_Cross",
 	"frames": 16,
+	"arm_reach": 0.99,
 	"marks": {"windup_start": 0, "lead": 3, "hit": 6, "follow_end": 8, "ready": 16},
 	"keys": {
 		"hand": [
 			_home_r(0),
-			(3, (0.12, 1.59, -0.3), (-0.6, 0.2, 0.75), (0.0, 0.5, -0.86), "out"),
-			(6, (0.0, 1.63, -0.68), CROSS_THUMB, STRAIGHT, "in2"),
-			(8, (0.0, 1.63, -0.66), CROSS_THUMB, STRAIGHT, "out"),
+			(3, (0.13, 1.58, -0.3), (-0.6, 0.2, 0.75), (0.0, 0.5, -0.86), "out"),
+			(6, (-0.04, 1.6, -0.95), CROSS_THUMB, STRAIGHT, "in2"),
+			(8, (-0.03, 1.6, -0.9), CROSS_THUMB, STRAIGHT, "out"),
+			(13, (0.12, 1.6, -0.28), HOME_THUMB_R, HOME_KNUCKLES, "out2"),
 			_home_r(16),
 		],
 		# The lead fist comes home tight to the chin as the right goes out.
-		"off": [_home_l(0), (6, (-0.1, 1.63, -0.2), HOME_THUMB_L, HOME_KNUCKLES, "inout"), _home_l(16)],
-		"elbow": [(0, ELBOW_R, "inout"), (6, (0.45, 1.38, -0.25), "in"), (16, ELBOW_R, "inout")],
-		"off_elbow": [(0, ELBOW_L, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (3, (-0.08, 0.0, 0.0), "out"), (6, (0.55, -0.08, 0.04), "in2"),
-				(9, (0.55, -0.08, 0.04), "out"), (16, (0.0, 0.0, 0.0), "inout")],
-		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (6, (0.4, 0.12, 0.0), "in2"), (9, (0.35, 0.1, 0.0), "out"),
+		"off": [_home_l(0), (6, (-0.11, 1.62, -0.18), HOME_THUMB_L, HOME_KNUCKLES, "inout"), _home_l(16)],
+		"elbow": [(0, ELBOW_R, "inout"), (6, (0.5, 1.35, -0.4), "in"), (10, (0.45, 1.2, -0.2), "out"),
+				(16, ELBOW_R, "inout")],
+		"off_elbow": [(0, ELBOW_L, "inout"), (6, (-0.3, 1.15, -0.05), "inout"), (16, ELBOW_L, "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (3, (-0.15, 0.02, 0.0), "out"), (6, (0.95, -0.12, 0.06), "in2"),
+				(9, (0.92, -0.1, 0.05), "out"), (14, (-0.06, 0.0, 0.0), "out2"), (16, (0.0, 0.0, 0.0), "inout")],
+		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (6, (0.55, 0.15, 0.0), "in2"), (9, (0.5, 0.12, 0.0), "out"),
 				(16, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (6, (-0.02, -0.05, -0.07), "in"), (10, (-0.02, -0.05, -0.06), "out"),
-				(16, HIPS_SET, "inout")],
-		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (3, (0.0, 0.0, 0.0), "inout"), (6, (0.5, 0.45, 0.0), "in"),
-				(10, (0.5, 0.42, 0.0), "out"), (16, (0.0, 0.0, 0.0), "inout")],
+		"hips": [(0, HIPS_SET, "inout"), (3, (0.01, -0.045, 0.03), "out"), (6, (-0.04, -0.075, -0.12), "in"),
+				(10, (-0.04, -0.07, -0.11), "out"), (14, (0.0, -0.025, 0.0), "out2"), (16, HIPS_SET, "inout")],
+		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (3, (0.0, 0.0, 0.0), "inout"), (6, (0.75, 0.6, 0.0), "in"),
+				(10, (0.75, 0.55, 0.0), "out"), (16, (0.0, 0.0, 0.0), "inout")],
+		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (6, (0.2, 0.0, 0.0), "in"), (16, (0.0, 0.0, 0.0), "inout")],
 	},
 }
 
 # The hook: the lead fist round flat from the side at head height, the
-# elbow up level with it, the whole trunk turning it through; palm down.
+# elbow up level with it, the whole trunk turning it through from a load on
+# the lead hip; palm down, the lead foot pivoting with the hips.
 HOOK = {
 	"name": "Verge_Fists_Hook",
 	"frames": 18,
+	"arm_reach": 0.97,
 	"marks": {"windup_start": 0, "lead": 4, "hit": 8, "follow_end": 10, "ready": 18},
 	"keys": {
 		"off": [
 			_home_l(0),
-			# Loaded: dipped a little to the lead side, the fist turning over.
-			(4, (-0.3, 1.57, -0.3), (0.3, 0.2, 0.93), (0.6, 0.6, -0.5), "out"),
-			(6, (-0.22, 1.63, -0.48), (0.4, 0.0, 0.92), (0.92, 0.0, -0.4), "in"),
-			(8, (0.04, 1.63, -0.5), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0), "in"),
-			(10, (0.1, 1.61, -0.44), (-0.2, 0.0, 0.98), (0.98, 0.0, -0.2), "out"),
+			# Loaded: dipped to the lead side, the fist turning over.
+			(4, (-0.34, 1.54, -0.28), (0.3, 0.2, 0.93), (0.6, 0.6, -0.5), "out"),
+			(6, (-0.26, 1.6, -0.55), (0.4, 0.0, 0.92), (0.92, 0.0, -0.4), "in"),
+			(8, (0.06, 1.6, -0.58), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0), "in"),
+			(10, (0.14, 1.58, -0.5), (-0.2, 0.0, 0.98), (0.98, 0.0, -0.2), "out"),
+			(15, (-0.12, 1.6, -0.34), HOME_THUMB_L, HOME_KNUCKLES, "out2"),
 			_home_l(18),
 		],
-		"hand": [_home_r(0), (8, (0.11, 1.63, -0.22), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(18)],
-		"off_elbow": [(0, ELBOW_L, "inout"), (4, (-0.7, 1.33, -0.1), "out"), (8, (-0.6, 1.73, -0.2), "in"),
-				(11, (-0.5, 1.68, -0.1), "out"), (18, ELBOW_L, "inout")],
+		"hand": [_home_r(0), (8, (0.11, 1.62, -0.2), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(18)],
+		"off_elbow": [(0, ELBOW_L, "inout"), (4, (-0.7, 1.25, -0.1), "out"), (8, (-0.62, 1.62, -0.35), "in"),
+				(11, (-0.5, 1.55, -0.2), "out"), (18, ELBOW_L, "inout")],
 		"elbow": [(0, ELBOW_R, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.25, 0.0, 0.08), "out"), (8, (-0.45, -0.04, -0.06), "in"),
-				(11, (-0.5, -0.04, -0.06), "out"), (18, (0.0, 0.0, 0.0), "inout")],
-		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (4, (-0.1, 0.0, 0.0), "out"), (8, (0.3, 0.3, 0.0), "in"),
-				(11, (0.25, 0.25, 0.0), "out"), (18, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (4, (-0.04, -0.06, 0.0), "out"), (8, (0.02, -0.05, -0.03), "in"),
-				(12, (0.02, -0.05, -0.03), "out"), (18, HIPS_SET, "inout")],
-		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.0, 0.0, 0.0), "inout"), (8, (-0.45, 0.3, 0.0), "in"),
-				(12, (-0.45, 0.25, 0.0), "out"), (18, (0.0, 0.0, 0.0), "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.4, 0.02, 0.1), "out"), (8, (-0.85, -0.06, -0.08), "in"),
+				(11, (-0.9, -0.06, -0.08), "out"), (16, (0.06, 0.0, 0.0), "out2"), (18, (0.0, 0.0, 0.0), "inout")],
+		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (4, (-0.15, 0.0, 0.0), "out"), (8, (0.4, 0.2, 0.0), "in"),
+				(11, (0.35, 0.18, 0.0), "out"), (18, (0.0, 0.0, 0.0), "inout")],
+		"hips": [(0, HIPS_SET, "inout"), (4, (-0.05, -0.075, 0.01), "out"), (8, (0.03, -0.06, -0.05), "in"),
+				(12, (0.03, -0.06, -0.05), "out"), (16, (0.0, -0.03, 0.0), "out2"), (18, HIPS_SET, "inout")],
+		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.0, 0.0, 0.0), "inout"), (8, (-0.7, 0.4, 0.0), "in"),
+				(12, (-0.7, 0.35, 0.0), "out"), (18, (0.0, 0.0, 0.0), "inout")],
 	},
 }
 
-# The haymaker: the rear fist drawn back and low with the shoulders turned
-# away, then thrown in a wide flat loop with the whole body behind it, past
-# the middle and on across.
+# The haymaker: the rear fist cocked back by the ear with the shoulders
+# turned well away and the weight on the back foot, then thrown round in a
+# big flat arc at head height with the whole body behind it, the rear heel
+# up, and carried on across and down; the lead fist stays home.
 HAYMAKER = {
 	"name": "Verge_Fists_Haymaker",
 	"frames": 30,
+	"arm_reach": 0.97,
 	"marks": {"windup_start": 0, "lead": 11, "hit": 15, "follow_end": 19, "ready": 30},
 	"keys": {
 		"hand": [
 			_home_r(0),
-			(8, (0.38, 1.53, 0.05), (-0.3, 0.3, 0.9), (0.2, 0.3, -0.93), "out"),
-			(11, (0.42, 1.57, 0.04), (-0.2, 0.2, 0.96), (0.2, 0.0, -0.98), "out2"),
-			(13, (0.36, 1.63, -0.4), (-0.4, 0.0, 0.92), (-0.92, 0.0, -0.4), "in"),
-			(15, (0.02, 1.63, -0.56), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0), "in"),
-			(19, (-0.24, 1.51, -0.42), (0.3, -0.1, 0.95), (-0.9, -0.2, 0.3), "out"),
+			(8, (0.3, 1.47, 0.02), (-0.4, 0.3, 0.87), (0.1, 0.5, -0.86), "out"),
+			(11, (0.34, 1.45, 0.05), (-0.3, 0.2, 0.93), (0.2, 0.2, -0.96), "out2"),
+			(13, (0.42, 1.52, -0.36), (-0.4, 0.0, 0.92), (-0.92, 0.0, -0.4), "in"),
+			(15, (0.04, 1.54, -0.64), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0), "in"),
+			(19, (-0.24, 1.36, -0.4), (0.3, -0.2, 0.93), (-0.9, -0.3, 0.3), "out"),
+			(26, (0.14, 1.58, -0.26), HOME_THUMB_R, HOME_KNUCKLES, "out2"),
 			_home_r(30),
 		],
-		"off": [_home_l(0), (11, (-0.14, 1.63, -0.36), HOME_THUMB_L, HOME_KNUCKLES, "inout"),
-				(16, (-0.12, 1.63, -0.2), HOME_THUMB_L, HOME_KNUCKLES, "inout"), _home_l(30)],
-		"elbow": [(0, ELBOW_R, "inout"), (10, (0.75, 1.33, 0.35), "out"), (15, (0.65, 1.73, -0.25), "in"),
-				(19, (0.3, 1.53, -0.4), "out"), (30, ELBOW_R, "inout")],
+		"off": [_home_l(0), (11, (-0.14, 1.62, -0.38), HOME_THUMB_L, HOME_KNUCKLES, "inout"),
+				(16, (-0.13, 1.62, -0.2), HOME_THUMB_L, HOME_KNUCKLES, "inout"), _home_l(30)],
+		"elbow": [(0, ELBOW_R, "inout"), (10, (0.5, 1.05, 0.4), "out"), (15, (0.65, 1.4, -0.2), "in"),
+				(19, (0.3, 1.2, -0.45), "out"), (30, ELBOW_R, "inout")],
 		"off_elbow": [(0, ELBOW_L, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.6, 0.06, 0.08), "out2"), (15, (0.45, -0.1, -0.06), "in"),
-				(19, (0.75, -0.14, -0.08), "out"), (24, (0.6, -0.1, -0.05), "inout"), (30, (0.0, 0.0, 0.0), "inout")],
-		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.3, 0.1, 0.0), "out2"), (15, (0.35, 0.25, 0.0), "in"),
-				(19, (0.4, 0.15, 0.0), "out"), (30, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (11, (0.04, -0.04, 0.06), "out2"), (15, (-0.03, -0.06, -0.1), "in"),
-				(21, (-0.04, -0.06, -0.12), "out"), (30, HIPS_SET, "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.8, 0.05, 0.0), "out2"), (15, (0.75, -0.1, 0.0), "in"),
+				(19, (1.05, -0.16, 0.0), "out"), (25, (0.4, -0.06, 0.0), "inout"), (30, (0.0, 0.0, 0.0), "inout")],
+		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.35, 0.0, 0.0), "out2"), (15, (0.4, 0.05, 0.0), "in"),
+				(19, (0.45, 0.0, 0.0), "out"), (30, (0.0, 0.0, 0.0), "inout")],
+		"hips": [(0, HIPS_SET, "inout"), (11, (0.05, -0.055, 0.08), "out2"), (15, (-0.04, -0.08, -0.12), "in"),
+				(21, (-0.05, -0.08, -0.14), "out"), (27, (0.0, -0.03, -0.02), "inout"), (30, HIPS_SET, "inout")],
 		"foot_L": [(0, FOOT_L, "inout"), (11, FOOT_L, "inout"), (13, (FOOT_L[0], 0.05, FOOT_L[2] - 0.08), "out"),
-				(15, (FOOT_L[0] - 0.02, 0.0, FOOT_L[2] - 0.15), "in"), (24, (FOOT_L[0] - 0.02, 0.0, FOOT_L[2] - 0.15), "inout"),
+				(15, (FOOT_L[0] - 0.02, 0.0, FOOT_L[2] - 0.16), "in"), (24, (FOOT_L[0] - 0.02, 0.0, FOOT_L[2] - 0.16), "inout"),
 				(30, FOOT_L, "inout")],
-		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (0.0, -0.25, 0.0), "out2"), (15, (0.0, 0.0, 0.0), "in"),
+		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (0.0, -0.3, 0.0), "out2"), (15, (0.2, 0.0, 0.0), "in"),
 				(30, (0.0, 0.0, 0.0), "inout")],
-		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (0.0, 0.0, 0.0), "inout"), (15, (0.55, 0.5, 0.0), "in"),
-				(22, (0.6, 0.45, 0.0), "out"), (30, (0.0, 0.0, 0.0), "inout")],
+		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (0.0, 0.0, 0.0), "inout"), (15, (0.8, 0.6, 0.0), "in"),
+				(22, (0.85, 0.55, 0.0), "out"), (30, (0.0, 0.0, 0.0), "inout")],
 	},
 }
 
