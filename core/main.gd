@@ -409,6 +409,9 @@ func _ready() -> void:
 	hub.online_insure_requested.connect(func(action: String, item_id: String) -> void:
 		if net:
 			net.insure(action, item_id))
+	hub.online_contract_requested.connect(func(action: String, job_id: String) -> void:
+		if net:
+			net.contract_ask(action, job_id))
 	_setup_phone()
 	hub.look_changed.connect(func(appearance: Dictionary) -> void:
 		Profile.set_appearance(appearance, hub.character.owned)
@@ -1300,10 +1303,10 @@ func start_raid(world_id: String, drop := "") -> void:
 	_tour_check()
 
 
-## The contracts the account holds, for the watch. They live on the
-## server's account, so there are none solo.
+## The contracts held, for the watch: the server's account's online, the
+## solo board's (`Profile.contracts`) solo.
 func _held_contracts() -> Array[Dictionary]:
-	return Contracts.held(net.account.get("contracts")) if net != null else ([] as Array[Dictionary])
+	return Contracts.held(net.account.get("contracts")) if net != null else Contracts.held(Profile.contracts_state())
 
 
 ## The player's chosen look, limited to the clothing they own where they are:
@@ -1429,6 +1432,7 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 	_tour_life_ended(result)
 	_sign_out_sound(result)
 	_safety_net_news(result)
+	_contract_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return
@@ -1451,6 +1455,14 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 func _home_then_portal(result: Dictionary, door: String) -> void:
 	go_home(result)
 	go_through_portal(door)
+
+
+## A finished contract buzzes the phone with what it paid: the server's
+## online, the solo board's (`Profile.contract`) solo.
+func _contract_news(result: Dictionary) -> void:
+	var finished: Array = result.get("contracts_finished", [])
+	if not finished.is_empty() and phone != null:
+		phone.show_notice("Contract done: %s   +%d scrip" % [", ".join(finished), int(result.get("contract_scrip", 0))])
 
 
 ## The claims office (`SafetyNets`) messages the phone with what a death's
@@ -3724,10 +3736,7 @@ func _on_online_finished(result: Dictionary) -> void:
 	_tour_life_ended(result)
 	_sign_out_sound(result)
 	_safety_net_news(result)
-	# A finished contract buzzes the phone with what it paid.
-	var finished: Array = result.get("contracts_finished", [])
-	if not finished.is_empty() and phone != null:
-		phone.show_notice("Contract done: %s   +%d scrip" % [", ".join(finished), int(result.get("contract_scrip", 0))])
+	_contract_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return

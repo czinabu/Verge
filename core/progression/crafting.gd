@@ -55,6 +55,12 @@ const RECIPES := {
 	"wings_glide_mk3": {"blueprint": "bp_wings_glide", "tier": 3, "parts": MK3_PARTS},
 	"dmr_longshot": {"blueprint": "bp_dmr_longshot", "scrip": 300, "parts": {"alloy_ingot": 1, "circuit_board": 2}},
 	"shotgun_breacher": {"blueprint": "bp_shotgun_breacher", "scrip": 300, "parts": {"alloy_ingot": 1, "scrap_metal": 3}},
+	# A gun's higher Mks come from its own blueprint, like a rig's, and
+	# handle better only (`ItemDB._weapon_tier`).
+	"dmr_longshot_mk2": {"blueprint": "bp_dmr_longshot", "tier": 2, "parts": MK2_PARTS},
+	"dmr_longshot_mk3": {"blueprint": "bp_dmr_longshot", "tier": 3, "parts": MK3_PARTS},
+	"shotgun_breacher_mk2": {"blueprint": "bp_shotgun_breacher", "tier": 2, "parts": MK2_PARTS},
+	"shotgun_breacher_mk3": {"blueprint": "bp_shotgun_breacher", "tier": 3, "parts": MK3_PARTS},
 	"mech_bulwark": {"blueprint": "bp_mech_bulwark", "scrip": 2000,
 		"parts": {"reactor_core": 1, "alloy_ingot": 3, "power_cell": 2}},
 	"jet_kestrel": {"blueprint": "bp_jet_kestrel", "scrip": 2000,

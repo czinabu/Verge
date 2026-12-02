@@ -19,6 +19,11 @@ const RARITY_COLORS := [
 ## about 15% a tier, to the strength only, never the weakness). Mk2 is
 ## Mk1 times this, Mk3 times it twice. See `_rig_tier`.
 const RIG_TIER_STEP := 1.15
+## How much each Mk tier adds to a gun's handling (Caleb's call, 2 December
+## 2026: handling only, never damage or rate of fire, about +10% at Mk3).
+## Each stat in `WEAPON_HANDLING` improves by this share a tier above Mk1.
+## See `_weapon_tier`.
+const WEAPON_TIER_STEP := 0.05
 
 var _items := {}
 
@@ -67,6 +72,17 @@ func _ready() -> void:
 			"reserve_ammo": 36, "spread_deg": 4.5, "recoil_kick_deg": 2.4, "reload_time": 2.4,
 			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35},
 			"Eight pellets a shot. Devastating in reach of a blade.")
+
+	# Their crafted tiers (DESIGN.md section 10, "Weapon Mk cap"): the same
+	# gun handling a little better, from the same blueprint and upgrade data.
+	_weapon_tier("dmr_longshot_mk2", "Mk2 Longshot DMR", Rarity.RARE, 1400, "dmr_longshot", 2,
+			"The Longshot, reworked: an extra round, a quicker reload, a flatter kick and a longer reach. It hits no harder.")
+	_weapon_tier("dmr_longshot_mk3", "Mk3 Longshot DMR", Rarity.EPIC, 2200, "dmr_longshot", 3,
+			"The Longshot at its best: an extra round, the quickest reload, the flattest kick and the longest reach. It hits no harder.")
+	_weapon_tier("shotgun_breacher_mk2", "Mk2 Breacher Shotgun", Rarity.RARE, 1350, "shotgun_breacher", 2,
+			"The Breacher, reworked: a quicker reload, a softer kick and a tighter spread further out. It hits no harder.")
+	_weapon_tier("shotgun_breacher_mk3", "Mk3 Breacher Shotgun", Rarity.EPIC, 2200, "shotgun_breacher", 3,
+			"The Breacher at its best: an extra shell, the quickest reload, the softest kick and the longest reach. It hits no harder.")
 
 	# Sidearms: worn on the hip and drawn when the primary runs dry.
 	register("pistol_machine", "Hornet Machine Pistol", Rarity.UNCOMMON, 380,
@@ -453,9 +469,9 @@ func _ready() -> void:
 	_blueprint("bp_wings_glide", "Glide Wings Blueprint", Rarity.RARE, 300,
 			"Plans for the glide wings. Craft the Mk2 and Mk3 from it with upgrade data.")
 	_blueprint("bp_dmr_longshot", "Longshot DMR Blueprint", Rarity.RARE, 250,
-			"Plans for the Longshot DMR. Craft one whenever you have the parts.")
+			"Plans for the Longshot DMR. Craft one whenever you have the parts, and the Mk2 and Mk3 with upgrade data.")
 	_blueprint("bp_shotgun_breacher", "Breacher Shotgun Blueprint", Rarity.RARE, 250,
-			"Plans for the Breacher Shotgun. Craft one whenever you have the parts.")
+			"Plans for the Breacher Shotgun. Craft one whenever you have the parts, and the Mk2 and Mk3 with upgrade data.")
 	_blueprint("bp_mech_bulwark", "Bulwark Mech Blueprint", Rarity.EPIC, 1200,
 			"Plans for the Bulwark Mech. The only way to own one.")
 	_blueprint("bp_jet_kestrel", "Kestrel Jet Blueprint", Rarity.EPIC, 1200,
@@ -692,6 +708,39 @@ func _rig_tier(id: String, display_name: String, rarity: Rarity, value: int, bas
 	register(id, display_name, rarity, value, tags, stats, description)
 
 
+## A higher tier of a gun: the Mk1 `base` gun's stats with its handling
+## (`WEAPON_HANDLING`) improved by `WEAPON_TIER_STEP` once per tier above
+## Mk1. A stat the base leaves at the `Gun` default is read from there. The
+## magazine rounds, and a Mk3 always holds at least one round more; spare
+## rounds grow with it. Damage, rate of fire and spread never change.
+## Crafted, never sold or dropped, so "vendor" and "starter" are not copied.
+func _weapon_tier(id: String, display_name: String, rarity: Rarity, value: int, base: String, tier: int,
+		description: String) -> void:
+	var stats := item_stats(base).duplicate()
+	var probe := Gun.new()
+	var gain := 1.0 + WEAPON_TIER_STEP * (tier - 1)
+	for entry: String in WEAPON_HANDLING:
+		var shrink := entry.begins_with("-")
+		var stat := entry.trim_prefix("-")
+		var now := float(stats.get(stat, probe.get(stat)))
+		if now <= 0.0:
+			continue  # Not used by this gun (no falloff).
+		if stat == "mag_size":
+			var mag := int(now)
+			var grown := maxi(roundi(mag * gain), mag + (1 if tier >= 3 else 0))
+			var spare := int(stats.get("reserve_ammo", probe.reserve_ammo))
+			stats["mag_size"] = grown
+			stats["ammo_in_mag"] = grown
+			stats["reserve_ammo"] = roundi(spare * float(grown) / mag)
+		else:
+			stats[stat] = snappedf(now / gain if shrink else now * gain, 0.01)
+	probe.free()
+	stats["tier"] = tier
+	var tags: Array = get_item(base).get("tags", []).filter(func(tag: String) -> bool:
+			return tag != "vendor" and tag != "starter")
+	register(id, display_name, rarity, value, tags, stats, description)
+
+
 ## Tags also pick the mastery track an item trains: "rifle", "blink", "frame_heavy"
 ## and so on (see core/progression/mastery_db.gd).
 ## `stats` are applied to the weapon, rig or actor when the item is equipped.
@@ -897,6 +946,12 @@ const WINGS_MK1 := {
 ## and a tighter turn, but never a faster glide (Caleb's call): every
 ## tier cruises at 20 m/s, so over a long run a bike stays faster, and only
 ## a Mk3's boost keeps pace with one for a moment.
+## A gun's handling: what a higher Mk improves (`_weapon_tier`), a leading
+## "-" for a stat that shrinks (a wait or a kick). Never damage, rate of
+## fire or spread (DESIGN.md "Weapon Mk cap").
+const WEAPON_HANDLING: Array[String] = ["mag_size", "-reload_time", "-recoil_kick_deg", "max_range",
+	"falloff_start", "falloff_end"]
+
 const RIG_STRENGTH := {
 	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown"],
 	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push", "-special_cooldown"],
