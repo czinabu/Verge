@@ -701,7 +701,8 @@ func _build_environment() -> void:
 		Look.weather(self, "ash", 45.0)
 		_ash = get_node_or_null("Weather") as GPUParticles3D
 		if _ash != null:
-			_ash.amount = 2600
+			# Fewer specks: a thick cloud of them washed the view out.
+			_ash.amount = 1500
 			_ash.name = "Ash"
 		# And thick right at your face (Caleb's pick, "Thick air around
 		# you"): big ash flakes fluttering down and sparks rising, kept in a

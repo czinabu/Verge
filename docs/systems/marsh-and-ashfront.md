@@ -144,7 +144,12 @@ date in the same PR.
   `Look.weather_clear_near` to `weather_clear_far` metres off, the flakes
   from `flakes_clear_near` to `flakes_clear_far` (past a third person
   camera's own figure), after Caleb's playtest where big pale flakes up
-  close read as snow or spots on the lens. Smoke cards (plumes, flak puffs,
+  close read as snow or spots on the lens. The falling ash ("ash" and the near
+  "flakes") is charcoal, small sharp specks drifting slowly sideways and
+  fluttering, lit by the scene (`Look._charcoal`: sRGB colour, per-vertex
+  lit), so it is dark in shadow and catches the light only near fires and
+  toward the sun; the glow comes from the embers and sparks alone (Caleb's
+  playtest: grey specks washed the scene out). Smoke cards (plumes, flak puffs,
   the war column) use `Look.smoke_puff`, a fine eased puff, never the small
   dot magnified. A particle smoke card is `Look.smoke_card`: its colour
   ramp is read as sRGB, the colours written (read as linear, the default,

@@ -2082,19 +2082,21 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.scale_max = 1.5
 			quad.size = Vector2(0.07, 0.07)
 		"flakes":
-			# Grey ash, small and fewer than the air far off: big pale
-			# flakes this close looked like snow (Caleb's playtest).
-			particles.amount = 1100
-			particles.lifetime = 7.0
-			mat.gravity = Vector3(0.5, -0.55, 0.25)
-			mat.initial_velocity_max = 0.4
-			mat.turbulence_noise_scale = 2.5
-			mat.turbulence_influence_min = 0.25
-			mat.turbulence_influence_max = 0.55
-			mat.color = Color(0.34, 0.31, 0.29, 0.75)
+			# Charcoal ash, small, sharp and few, drifting sideways and
+			# fluttering: big pale flakes this close looked like snow
+			# (Caleb's playtest). Lit, see `_charcoal`.
+			particles.amount = 700
+			particles.lifetime = 8.0
+			mat.gravity = Vector3(0.7, -0.35, 0.3)
+			mat.initial_velocity_max = 0.3
+			mat.turbulence_noise_scale = 2.0
+			mat.turbulence_influence_min = 0.35
+			mat.turbulence_influence_max = 0.7
+			mat.color = Color(0.11, 0.1, 0.095, 0.9)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.4
-			quad.size = Vector2(0.09, 0.09)
+			mat.scale_max = 1.2
+			quad.size = Vector2(0.06, 0.06)
+			_charcoal(draw)
 			draw.distance_fade_min_distance = flakes_clear_near
 			draw.distance_fade_max_distance = flakes_clear_far
 		"sparks":
@@ -2114,16 +2116,19 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			quad.size = Vector2(0.06, 0.06)
 			draw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_:
+			# "ash": charcoal specks drifting slowly sideways, lit by the
+			# scene (`_charcoal`), never pale grey dots over the haze.
 			particles.amount = 700
 			particles.lifetime = 12.0
-			mat.gravity = Vector3(0.4, -0.35, 0.2)
-			mat.initial_velocity_max = 0.6
-			mat.turbulence_influence_min = 0.05
-			mat.turbulence_influence_max = 0.2
-			mat.color = Color(0.3, 0.28, 0.27, 0.7)
+			mat.gravity = Vector3(0.6, -0.25, 0.25)
+			mat.initial_velocity_max = 0.5
+			mat.turbulence_influence_min = 0.1
+			mat.turbulence_influence_max = 0.3
+			mat.color = Color(0.13, 0.115, 0.105, 0.85)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.6
-			quad.size = Vector2(0.06, 0.06)
+			mat.scale_max = 1.3
+			quad.size = Vector2(0.045, 0.045)
+			_charcoal(draw)
 	quad.material = draw
 	particles.process_material = mat
 	particles.draw_pass_1 = quad
@@ -2132,6 +2137,37 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 	particles.visibility_aabb = AABB(Vector3(-extent, -height, -extent), Vector3(extent, height, extent) * 2.0)
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(particles)
+
+
+## Dresses a falling ash speck: its colour read as written (sRGB, so a
+## charcoal colour draws charcoal, not the pale grey it drew read as
+## linear), lit by the scene (dark in shadow, catching the light only near
+## fires and toward the sun) and sharp-edged, a speck and not a soft blob.
+func _charcoal(draw: StandardMaterial3D) -> void:
+	draw.vertex_color_is_srgb = true
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	draw.albedo_texture = _speck()
+	draw.roughness = 1.0
+	draw.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+
+var _speck_tex: GradientTexture2D
+
+## A small speck with a solid core and a short soft rim.
+func _speck() -> GradientTexture2D:
+	if _speck_tex == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.add_point(0.55, Color(1, 1, 1, 0.9))
+		gradient.set_color(gradient.get_point_count() - 1, Color(1, 1, 1, 0))
+		_speck_tex = GradientTexture2D.new()
+		_speck_tex.gradient = gradient
+		_speck_tex.fill = GradientTexture2D.FILL_RADIAL
+		_speck_tex.fill_from = Vector2(0.5, 0.5)
+		_speck_tex.fill_to = Vector2(1.0, 0.5)
+		_speck_tex.width = 32
+		_speck_tex.height = 32
+	return _speck_tex
 
 
 var _dot: GradientTexture2D
