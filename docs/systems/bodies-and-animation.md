@@ -408,6 +408,24 @@ date in the same PR.
   the ground a step of the old trot did). It is narrowed too (Caleb found
   it too wide): each foot lands `JOG_NARROW` nearer the middle (15 cm
   apart, not 23) and the arms swing `JOG_ARMS_IN` closer to the sides.
+  The forward run and the sprint the game plays are not the pack's: they
+  are keyed in Blender (`tools/blender/clips/gait.py`, exported per build
+  as `verge_gait_<build>.glb` beside the melee clips) and put in place of
+  "Run" and "Sprint" in each body's library as it is built
+  (`Look.use_gait`, `GAIT_CLIPS`; Caleb wanted it grounded with a little
+  bounce). A foot is down about 70% of the jog and 55% of the sprint at
+  the game's speeds, the knees keep a bend the whole stride, and the
+  cadence is a real runner's (about 195 steps a minute at 6 m/s), so the
+  clips are keyed slower and shorter than they play: `Locomotion` runs
+  them at its relaxed cadence and stretches the stride to the speed.
+  They are marked "grounded", and `Locomotion`'s settle (made for the
+  pack's hopping clips) leaves them whole (`_settle_keep`). The fists
+  swing on an arc eased in short of the arm's reach (`soft_reach`) and
+  bend off the forearm eased toward the wrist's limit (`soft_wrist`):
+  clamped hard, the pumping arm stopped dead at either and then snapped
+  on, which `tests/hold_steady_tests.gd` caught as a twitch at a sprint.
+  Change them in `gait.py` and export again; `tests/run_feel_tests.gd`
+  measures them.
   The strafe right is the strafe
   left mirrored (`_mirror`): the pack's own steps shorter and measured at
   a third of the speed. The clips the game's gun poses are tuned on (the
@@ -728,3 +746,9 @@ date in the same PR.
   is dressed in its uniform instead: the bot's "uniform" meta ("top" and
   "bottom" `Human.CLOTH_COLORS`, Ashfront's `ARMIES`), merged into the
   appearance `Look.character` makes for anyone who has not chosen one.
+- What a body checks every frame it is posed stays cheap when nothing
+  changed. Its shadow body (`ActorSkin._update_shadow_body`) is looked at
+  again only when a part joins or leaves the skeleton or is shown or
+  hidden (signals mark it), and every `SHADOW_RECHECK` frames for anything
+  else, such as a swapped mesh. The worn-gear fit (`_fit_worn`) compares
+  its inputs as integers (`_fit_quick`) before it builds its key.

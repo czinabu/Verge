@@ -38,6 +38,12 @@ ARM_REACH = 0.95
 # The reach of the clip being built: a clip's own "arm_reach" (a punch
 # thrown out to the end of the arm), else `ARM_REACH`.
 _reach_most = ARM_REACH
+# Where a clip's reach starts easing in toward that most (a clip's
+# "soft_reach", a share of the arm), or None for a hard stop there.
+_reach_soft = None
+## A spec's `soft_wrist` (degrees): past it a free hand's bend off the
+## forearm eases toward `WRIST_BEND` instead of stopping dead there.
+_wrist_soft = None
 ## Frames the elbow's pole runs ahead of the hand.
 ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
@@ -201,6 +207,9 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	weapon). The action is named `spec["name"]`."""
 	global _reach_most
 	_reach_most = spec.get("arm_reach", ARM_REACH)
+	global _reach_soft, _wrist_soft
+	_reach_soft = spec.get("soft_reach")
+	_wrist_soft = spec.get("soft_wrist")
 	if arm is None:
 		vb.fresh()
 		arm = vb.load_body(body)
@@ -326,7 +335,13 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			shoulder = vb.bone_world(arm, "UpperArm." + s).translation
 			reach = sum(arm.pose.bones[b + s].length for b in ("UpperArm.", "LowerArm."))
 			out = wrist.translation - shoulder
-			if out.length > reach * _reach_most:
+			if _reach_soft is not None and out.length > reach * _reach_soft:
+				# Eased in toward the most (a clip's "soft_reach" share on):
+				# clamped hard, an arm swung out to it stopped dead there for
+				# frames, then snapped away (the run's arms).
+				over = (out.length / reach - _reach_soft) / (_reach_most - _reach_soft)
+				wrist.translation = shoulder + out.normalized() * reach * (_reach_soft + (_reach_most - _reach_soft) * math.tanh(over))
+			elif out.length > reach * _reach_most:
 				wrist.translation = shoulder + out.normalized() * reach * _reach_most
 			goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, wrist)
 			pole_key = "elbow" if s == "R" else "off_elbow"
@@ -656,19 +671,30 @@ def _close_off_hand(arm, amount: float) -> None:
 
 def _keep_wrist(arm, goal, s: str) -> None:
 	"""Turns the wrist goal so the hand bends no more than `WRIST_BEND` off
-	the forearm, about the wrist."""
+	the forearm, about the wrist (eased in from `soft_wrist`, when a spec
+	sets it)."""
 	fa = vb.bone_world(arm, "LowerArm." + s).to_3x3().normalized()
 	wm = vb.bone_world(arm, "Wrist." + s)
 	wr = wm.to_3x3().normalized()
 	y_fa = fa @ Vector((0, 1, 0))
 	y_hand = wr @ Vector((0, 1, 0))
 	bent = math.degrees(y_fa.angle(y_hand))
-	if bent <= WRIST_BEND:
+	# Clamped hard, a hand keyed still while the forearm swung (a run's
+	# pumping arm) stood still until the bend reached the limit and then
+	# turned with the forearm at once, a snap each swing: with
+	# `soft_wrist` the bend eases in toward the limit from there.
+	most = bent
+	if _wrist_soft is not None and bent > _wrist_soft:
+		room = WRIST_BEND - _wrist_soft
+		most = _wrist_soft + room * math.tanh((bent - _wrist_soft) / room)
+	elif bent > WRIST_BEND:
+		most = WRIST_BEND
+	if bent - most < 1e-4:
 		return
 	axis = y_hand.cross(y_fa)
 	if axis.length < 1e-6:
 		return
-	q = Quaternion(axis.normalized(), math.radians(bent - WRIST_BEND))
+	q = Quaternion(axis.normalized(), math.radians(bent - most))
 	m = (q.to_matrix() @ wr).to_4x4()
 	m.translation = wm.translation
 	shoulder = vb.bone_world(arm, "UpperArm." + s).translation

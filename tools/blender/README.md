@@ -59,6 +59,13 @@ ridged handle counts as round at most of its width (`GRIP_SHARE`), since the
 game rolls a blade in the fist through a cut. Run it again after changing a
 melee model, its length, `Look.grip_radius` or `Look._fit_hands`.
 
+## Melee weapons
+
+`melee.py` builds the sword, the Arc Blade, the knife, the axe and the
+hammer (`--only sword,axe`, `--export assets/weapons/verge/melee`). Each
+stands along +Z from its pommel, edge toward +X, at its size in the game.
+After changing one, run `make_grips.py` to re-fit the hand to it.
+
 ## Guns and attachments
 
 The game's own guns are built from code in `guns/` with the kit in

@@ -42,6 +42,8 @@ const PORT := 25790
 ## A frame this long or longer is a hitch the player feels (the
 ## checklist's bar: no hitch over 50 ms in a busy fight).
 const HITCH_MS := 50.0
+## The renderer's times are read one frame in this many while measuring.
+const RENDER_SAMPLE_EVERY := 15
 const MainScene := "res://scenes/main.tscn"
 
 var _main: Node
@@ -372,6 +374,7 @@ func _measure(mode: String, seconds: float) -> void:
 	var nav_ms := 0.0
 	var render_cpu := 0.0
 	var render_gpu := 0.0
+	var render_samples := 0
 	var draws := 0.0
 	var objects := 0.0
 	var primitives := 0.0
@@ -416,9 +419,14 @@ func _measure(mode: String, seconds: float) -> void:
 		process_ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 		physics_ms += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 		nav_ms += Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0
-		render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) \
-				+ RenderingServer.get_frame_setup_time_cpu()
-		render_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		# The renderer's own times are read one frame in `RENDER_SAMPLE_EVERY`:
+		# with the renderer on its own thread every read waits for it, and
+		# reading each frame held a 93 fps game to 48 (Caleb's PC).
+		if samples % RENDER_SAMPLE_EVERY == 0:
+			render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) \
+					+ RenderingServer.get_frame_setup_time_cpu()
+			render_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			render_samples += 1
 		draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		objects += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
 		primitives += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
@@ -457,8 +465,8 @@ func _measure(mode: String, seconds: float) -> void:
 	# Godot reports the slowest frame and tick of each second for these.
 	print("  slowest each second: process %.2f ms, physics tick %.2f ms (navigation %.2f ms)"
 			% [process_ms / n, physics_ms / n, nav_ms / n])
-	print("  rendering: cpu %.2f ms, gpu %.2f ms, %.0f draw calls, %.0f objects, %.0fk primitives" % [render_cpu / n,
-			render_gpu / n, draws / n, objects / n, primitives / n / 1000.0])
+	print("  rendering: cpu %.2f ms, gpu %.2f ms, %.0f draw calls, %.0f objects, %.0fk primitives" % [render_cpu / maxi(render_samples, 1),
+			render_gpu / maxi(render_samples, 1), draws / n, objects / n, primitives / n / 1000.0])
 	var cpu := _cpu_seconds(-1) - cpu_began
 	print("  this process: %.0f%% of one core" % (cpu / wall * 100.0))
 	# The view's shared upkeep (`ViewBudget`): what each kind of job cost a
@@ -684,7 +692,7 @@ func _probe_process() -> void:
 		rows.append([ref.x - off.x, ref.y - off.y, ref.z - off.z, key, nodes.size()])
 	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	for row: Array in rows:
-		print("    %-38s x%-4d frame -%.2f ms, process -%.2f ms, physics -%.2f ms" % [row[3], row[4], row[0], row[1], row[2]])
+		print("    %-38s x%-4d frame %+.2f ms, process %+.2f ms, physics %+.2f ms" % [row[3], row[4], -row[0], -row[1], -row[2]])
 
 
 ## The middle frame, process and physics time over a stretch of
