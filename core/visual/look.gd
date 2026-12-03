@@ -1034,6 +1034,100 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 			piece.free()
 
 
+## Still pieces hung on a skeleton's bones (`BoneAttachment3D`s, an exo
+## suit's struts and joints, a walker's hull) as one shadow-only skinned
+## surface: each piece's vertices placed where it sits on its bone and
+## bound to that bone alone, so the copy moves exactly as the pieces do.
+## [mesh, skin, the pieces used], or [] for fewer than two. Every piece
+## must stay put on its bone: one that moves on its own is left out by the
+## caller (`skip`: nodes whose pieces are left out). Only positions and normals are kept (the shadow pass's normal
+## bias reads them).
+static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = []) -> Array:
+	var used: Array[MeshInstance3D] = []
+	var skin := Skin.new()
+	var binds := {}
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	for node: Variant in attaches:
+		var attach := node as BoneAttachment3D
+		if attach == null or attach.get_parent() != skeleton or attach.use_external_skeleton:
+			continue
+		var bone := skeleton.find_bone(attach.bone_name)
+		if bone < 0:
+			continue
+		for found in attach.find_children("*", "MeshInstance3D", true, false):
+			var piece := found as MeshInstance3D
+			if not _hung_casts(piece, attach) or skip.any(func(n: Node) -> bool: return n == piece or n.is_ancestor_of(piece)):
+				continue
+			# Where the piece sits on its bone: its transforms up to the
+			# attachment, which follows the bone.
+			var place := Transform3D.IDENTITY
+			var at: Node = piece
+			while at != attach:
+				place = (at as Node3D).transform * place
+				at = at.get_parent()
+			var turn := place.basis.inverse().transposed()
+			if not binds.has(bone):
+				binds[bone] = skin.get_bind_count()
+				skin.add_bind(bone, Transform3D.IDENTITY)
+			var bind: int = binds[bone]
+			for s in piece.mesh.get_surface_count():
+				var arrays: Array = (piece.mesh as PrimitiveMesh).get_mesh_arrays() if piece.mesh is PrimitiveMesh \
+						else MeshArrays.of(piece.mesh, s)
+				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+				var has_normals := own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size()
+				var base := verts.size()
+				for v in points.size():
+					verts.append(place * points[v])
+					normals.append((turn * (own_normals as PackedVector3Array)[v]).normalized() if has_normals else Vector3.UP)
+					bones.append_array([bind, 0, 0, 0])
+					weights.append_array([1.0, 0.0, 0.0, 0.0])
+				var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
+				if own_index is PackedInt32Array and not (own_index as PackedInt32Array).is_empty():
+					for v: int in own_index:
+						indices.append(base + v)
+				else:
+					for v in points.size():
+						indices.append(base + v)
+			used.append(piece)
+	if used.size() < 2:
+		return []
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_BONES] = bones
+	out[Mesh.ARRAY_WEIGHTS] = weights
+	out[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return [mesh, skin, used]
+
+
+## Whether a hung piece is still and casts its own shadow, so it can be
+## folded into `hung_shadow`: drawn, triangles, not skinned, mirrored or
+## scripted, and nothing between it and its bone scripted either.
+static func _hung_casts(piece: MeshInstance3D, attach: Node) -> bool:
+	if piece.mesh == null or not piece.visible or piece.skin != null \
+			or piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
+			or piece.layers != 1 or piece.transparency != 0.0 or piece.get_script() != null:
+		return false
+	for s in piece.mesh.get_surface_count():
+		if piece.mesh is ArrayMesh and ((piece.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES \
+				or (piece.mesh as ArrayMesh).get_blend_shape_count() > 0):
+			return false
+	var at := piece.get_parent()
+	while at != attach:
+		if at == null or at.get_script() != null or not (at as Node3D).visible:
+			return false
+		at = at.get_parent()
+	return true
+
+
 ## Skinned parts on one skeleton merged into one surface with one skin, for
 ## a body's shadow (`ActorSkin._update_shadow_body`): [mesh, skin, the parts
 ## used], or [] when fewer than two surfaces would be saved. Only positions,
@@ -1198,6 +1292,7 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 		out[Mesh.ARRAY_COLOR] = colors
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	MeshArrays.keep(mesh, 0, out)
 	mesh.surface_set_material(0, mat)
 	return mesh
 
@@ -2246,6 +2341,145 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 
 ## The prop size, metres, past which its finish's tile grows with it.
 const PROP_TILE_SIZE := 2.5
+## Metres a side of the squares `prop_field` cuts a field of copies into.
+const PROP_FIELD_CELL := 160.0
+
+
+## Many copies of the pack prop `file` as `prop` would make each (`size`,
+## `wear`), placed by the transforms `placed` (a scale in one sizes that
+## copy), drawn together: the model baked in its rest pose into one mesh, a
+## surface a material, and one MultiMesh of it a `PROP_FIELD_CELL` square.
+## A field of them then costs a few draws, and shadow draws, instead of one
+## a surface a copy. Null when headless.
+func prop_field(file: String, size: float, wear: float, placed: Array[Transform3D]) -> Node3D:
+	if not enabled:
+		return null
+	var root := Node3D.new()
+	root.name = file.get_basename() + "Field"
+	var holder := Node3D.new()
+	var model := _instance(PROPS + file)
+	if model == null:
+		holder.free()
+		return root
+	holder.add_child(model)
+	_fit(model, PROPS + file, size, false)
+	var shape := MeshInstance3D.new()
+	shape.mesh = _baked_still(holder)
+	holder.free()
+	var turn := Node3D.new()
+	turn.add_child(shape)
+	_weather_model(turn, wear, 0.3, prop_finishes(file), maxf(1.0, size / PROP_TILE_SIZE))
+	var mesh := shape.mesh as ArrayMesh
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, shape.get_active_material(i))
+	turn.free()
+	var cells := {}
+	for at in placed:
+		var cell := Vector2i(floori(at.origin.x / PROP_FIELD_CELL), floori(at.origin.z / PROP_FIELD_CELL))
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(at)
+	for cell: Vector2i in cells:
+		var list: Array = cells[cell]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.name = "Cell_%d_%d" % [cell.x, cell.y]
+		node.multimesh = mm
+		root.add_child(node)
+	return root
+
+
+## Every mesh under `root` in `root`'s space as one mesh, a surface a
+## material, skinned pieces set in their skeleton's rest pose. Keeps
+## positions, normals, tangents and the first UVs.
+func _baked_still(root: Node3D) -> ArrayMesh:
+	var parts := {}
+	for found in root.find_children("*", "MeshInstance3D", true, false):
+		var piece := found as MeshInstance3D
+		if piece.mesh == null:
+			continue
+		var place := _relative(root, piece)
+		var skeleton: Skeleton3D = null
+		var binds: Array[Transform3D] = []
+		if piece.skin != null:
+			skeleton = piece.get_node_or_null(piece.skeleton) as Skeleton3D
+		if skeleton != null:
+			for b in piece.skin.get_bind_count():
+				var name := piece.skin.get_bind_name(b)
+				var bone := skeleton.find_bone(name) if name != &"" else piece.skin.get_bind_bone(b)
+				binds.append(skeleton.get_bone_global_rest(maxi(bone, 0)) * piece.skin.get_bind_pose(b))
+		for i in piece.mesh.get_surface_count():
+			var material := piece.get_active_material(i)
+			if not parts.has(material):
+				parts[material] = [PackedVector3Array(), PackedVector3Array(), PackedFloat32Array(), PackedVector2Array(), PackedInt32Array()]
+			var into: Array = parts[material]
+			var arrays := piece.mesh.surface_get_arrays(i)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+			var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
+			var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
+			var bones: Variant = arrays[Mesh.ARRAY_BONES] if not binds.is_empty() else null
+			var weights: Variant = arrays[Mesh.ARRAY_WEIGHTS]
+			var per := 0 if bones == null or weights == null else (bones as PackedInt32Array).size() / maxi(points.size(), 1)
+			# Packed arrays are values: worked on here and put back.
+			var verts: PackedVector3Array = into[0]
+			var norms: PackedVector3Array = into[1]
+			var tans: PackedFloat32Array = into[2]
+			var maps: PackedVector2Array = into[3]
+			var index: PackedInt32Array = into[4]
+			var base := verts.size()
+			for v in points.size():
+				var xform := place
+				if per > 0:
+					var blend := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+					var total := 0.0
+					for k in per:
+						var w: float = weights[v * per + k]
+						var b: int = bones[v * per + k]
+						if w <= 0.0 or b >= binds.size():
+							continue
+						var m := binds[b]
+						blend = Transform3D(Basis(blend.basis.x + m.basis.x * w, blend.basis.y + m.basis.y * w, blend.basis.z + m.basis.z * w), blend.origin + m.origin * w)
+						total += w
+					if total > 0.0:
+						xform = place * blend
+				verts.append(xform * points[v])
+				norms.append((xform.basis * (normals as PackedVector3Array)[v]).normalized() if normals != null else Vector3.UP)
+				if tangents != null:
+					var t: PackedFloat32Array = tangents
+					var along := (xform.basis * Vector3(t[v * 4], t[v * 4 + 1], t[v * 4 + 2])).normalized()
+					tans.append_array(PackedFloat32Array([along.x, along.y, along.z, t[v * 4 + 3]]))
+				else:
+					tans.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 1.0]))
+				maps.append((uvs as PackedVector2Array)[v] if uvs != null else Vector2.ZERO)
+			var own: Variant = arrays[Mesh.ARRAY_INDEX]
+			if own == null:
+				for v in points.size():
+					index.append(base + v)
+			else:
+				for v: int in own:
+					index.append(base + v)
+			parts[material] = [verts, norms, tans, maps, index]
+	var mesh := ArrayMesh.new()
+	for material: Material in parts:
+		var into: Array = parts[material]
+		if (into[4] as PackedInt32Array).is_empty():
+			continue
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = into[0]
+		out[Mesh.ARRAY_NORMAL] = into[1]
+		out[Mesh.ARRAY_TANGENT] = into[2]
+		out[Mesh.ARRAY_TEX_UV] = into[3]
+		out[Mesh.ARRAY_INDEX] = into[4]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	return mesh
 
 
 ## The finishes a pack prop's surfaces wear, dark then light
