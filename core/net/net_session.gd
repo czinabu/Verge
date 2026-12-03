@@ -5251,7 +5251,8 @@ func actor_for(id: int) -> Actor:
 ## Client: says the world is built once a few frames have been drawn after
 ## `_welcome` (a first run compiles its shaders in the first of them).
 func _process(_delta: float) -> void:
-	if _built_frames > 0:
+	# A map still being built a step a frame (`Look.building`) is not built.
+	if _built_frames > 0 and not (raid != null and is_instance_valid(raid.map) and Look.is_building(raid.map)):
 		_built_frames -= 1
 		if _built_frames == 0 and _is_connected():
 			_world_built.rpc_id(1)
