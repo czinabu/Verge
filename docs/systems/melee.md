@@ -248,6 +248,9 @@ date in the same PR.
   melee weapon is worn retracted) and
   slides out once drawn (`Look.set_extend`, timed by `ActorSkin._update_fold`).
   Folding is done in the shader's vertex step, so it is view-only.
+  Every material Look swaps onto a blade's mesh (folded, part drawn, storm
+  lit) is kept alive on that mesh node (`Look._hold_material`): one freed
+  before the node logs an error each time the blade is put away and freed.
 - Melee attacks share one button (Caleb's call): a tap of `ActorCommand.primary`
   is a light attack, released before `MeleeWeapon.hold_time`; holding past it
   starts the heavy (a dive slam in the air) with its full visible windup. A bare

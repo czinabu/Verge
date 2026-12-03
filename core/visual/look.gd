@@ -1691,10 +1691,12 @@ func mark_storm_readable(root: Node, accent: Color) -> void:
 					mat = mesh.mesh.surface_get_material(i) as ShaderMaterial
 				var popped := _pop_storm(mat, accent)
 				if popped != null and popped != mat:
-					mesh.set_surface_override_material(i, popped)
+					_swap_surface(mesh, i, popped)
 		var over := mesh.material_override as ShaderMaterial
 		var popped_over := _pop_storm(over, accent)
 		if popped_over != null and popped_over != over:
+			_hold_material(mesh, over)
+			_hold_material(mesh, popped_over)
 			mesh.material_override = popped_over
 
 
@@ -4946,11 +4948,40 @@ func set_extend(model: Node3D, extend: float) -> void:
 			elif extend <= 0.0:
 				pick = folded
 			else:
-				pick = mat if mat != full and mat != folded else full.duplicate() as ShaderMaterial
+				# One part-drawn copy per surface, kept on the node and reused.
+				var key := "tech_part_%d" % i
+				var part: ShaderMaterial = mesh_node.get_meta(key) if mesh_node.has_meta(key) else null
+				if part == null or part.get_meta("tech_full") != full:
+					part = full.duplicate() as ShaderMaterial
+					mesh_node.set_meta(key, part)
+				pick = part
 				pick.set_meta("tech_full", full)
 				pick.set_shader_parameter("extend", extend)
 			if pick != mat:
-				mesh_node.set_surface_override_material(i, pick)
+				_swap_surface(mesh_node, i, pick)
+
+
+## Sets a surface's material, keeping the one it replaces and the new one
+## alive as long as the mesh node (`_hold_material`).
+func _swap_surface(mesh_node: MeshInstance3D, surface: int, mat: Material) -> void:
+	_hold_material(mesh_node, mesh_node.get_surface_override_material(surface))
+	_hold_material(mesh_node, mat)
+	mesh_node.set_surface_override_material(surface, mat)
+
+
+## Keeps `mat` alive as long as `mesh_node`. A material Look swaps onto a
+## mesh (a folded or part-drawn blade, a storm-lit copy) can be held by
+## nothing else, and the renderer reads a drawn instance's materials once
+## more when it updates or frees it: a material freed first logs "Parameter
+## "material" is null" (folding blades put away and freed did, every time).
+## The node's metadata goes after its render instance does.
+func _hold_material(mesh_node: MeshInstance3D, mat: Material) -> void:
+	if mat == null:
+		return
+	var held: Dictionary = mesh_node.get_meta("held_materials", {})
+	if held.is_empty():
+		mesh_node.set_meta("held_materials", held)
+	held[mat.get_instance_id()] = mat
 
 
 ## Which part of a melee model a pack color is: 1 for bare light metal (an
