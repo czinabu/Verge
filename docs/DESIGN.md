@@ -4644,8 +4644,8 @@ players far less than to bots.
 - Clans: one side in a warzone, a tag by the name.
 - Squads of three are the design target for flight pacing.
 
-A plan for solo play and the community (proposed, waiting for Caleb's
-calls) is in [solo-and-community.md](solo-and-community.md).
+A plan for solo play and the community (Caleb's calls of 3 December
+2026, nothing built yet) is in [solo-and-community.md](solo-and-community.md).
 
 ### Emotes
 
@@ -4761,6 +4761,10 @@ Caleb's calls, still open:
 - Which gadgets to build first from the list in section 4.
 - Seasons (section 10): whether there is ever a paid track beside the free
   one.
+- Solo and community ([solo-and-community.md](solo-and-community.md)):
+  whether some worlds count offline (private Frostline expeditions on the
+  server, offline counting only what can't be traded, or both), and
+  whether hired hands go past an offline prototype.
 - Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
   takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
 - Progression numbers (section 10), all TBD:

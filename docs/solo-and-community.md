@@ -3,8 +3,9 @@
 Caleb's ask (2 December 2026): make Verge approachable and enjoyable for
 people who play alone, and make the audience feel like one big community
 that is encouraged to meet and talk. This is a plan only: nothing here is
-built, and every item waits for Caleb's yes. It builds on what exists, so
-each item names the system it grows out of.
+built yet. Caleb answered its decisions on 3 December 2026 (see "Caleb's
+calls" at the end); two stay open. It builds on what exists, so each item
+names the system it grows out of.
 
 Two of Caleb's standing rules shape every item:
 
@@ -54,20 +55,42 @@ risk to the community feel is simply never seeing anyone.
 
 ## Part 1: playing alone
 
-### 1.1 Offline solo and the online account (a decision first)
+### 1.1 Start online; which worlds count offline (Caleb's call, one part open)
 
 Solo is offline play with its own profile, and that profile never moves to
 an online account (Caleb's call, so a local file can't be edited into an
-account). That is right for safety, but it means a solo player who later
-wants to play online starts again from nothing, and the community this pass
-is about lives online.
+account). The community this pass is about lives online.
 
-Proposal: for Early Access, point new players at the online account by
-default, and make playing alone online feel good (everything below). The
-offline mode stays as it is, for practice, no internet, or a quiet evening,
-and the phone's Servers app says plainly that offline progress stays
-offline. Effort: small (wording, the tour's first step, the default on first
-start).
+**Caleb's call (3 December 2026): encourage new players online and start
+them there.** The first start signs in and drops a new player into the
+online base, and the tour runs there. Offline stays in the phone's Servers
+app for practice and no internet, and says plainly what it keeps. Effort:
+small (the default on first start, the tour's first step, the wording).
+
+**Open: some worlds counting offline.** Caleb asked whether some worlds
+could work offline and still count toward progress while others don't. The
+catch is trust: anything decided on the player's own machine can be edited,
+and the market means a forged Cryo Core or blueprint is a real one for
+everyone else. So the ways to do it are:
+
+- **A. Alone, but on the server (recommended).** A "private expedition" in
+  Frostline: the official server runs a Frostline session just for you (or
+  you and your squad), and everything counts in full because the server
+  decides it. Frostline suits it: no PvP, gentle death, solo already works
+  there, and it takes only eight players, so a session is cheap. It needs a
+  connection, but nothing else about it feels online. Ashfront stays shared
+  (it is the war). Effort: medium to large. Server work: starting and
+  closing a session per group, in the program-per-world setup; a careful
+  thread (see "Which threads need care").
+- **B. Offline counts only for what can't be traded.** Offline lives in any
+  world count toward things that carry no value for anyone else: the tour,
+  a world's records and titles, the base's look. Items, scrip, parts,
+  blueprints, mastery and standing stay offline. Effort: small to medium.
+- **C. Offline Frostline counts in full.** Not recommended: anyone can edit
+  the file and sell what they made on the market.
+
+A and B fit together: B costs little, and A is the real answer for people
+who want to play alone and keep what they earn.
 
 ### 1.2 A clear path for a lone player
 
@@ -116,6 +139,18 @@ gear comes home.
 - **Budget.** Each hand is a bot, counted against the world's bot budget
   (it replaces one raider while it is out), so the battle bench stays where
   it is.
+- **Not too strong (Caleb is on the fence; this is how it stays fair).**
+  A hand aims at the raider's skill (`raider_skill`, a little under a mid
+  kit), never better than a player. It carries only the gear you lend it,
+  which is at stake like yours, and no heavy weapon or artifact. It never
+  banks, takes no loot for you beyond the one cache you ping, and its kills
+  pay no bounty and count for no contract. It holds no squad portal and
+  cannot sign out without you. The test is a bench, not a feeling: in the
+  duel bench, a player with a hand should beat one mid-kit player more
+  often than alone, but lose to two players nearly as often as a lone
+  player does. If it beats two players, it is too strong.
+- **Prototype offline, then decide.** Build it offline first, measure it
+  on the bench and play it, and Caleb decides then whether it goes online.
 - **What it is built from.** `spawn_raider`, `raider_kit`, the brain's
   errands and hold (`BotBrain.go_to`, `holding`, `flies`), the side key
   from `Raid.set_team`, and the ping key. Offline first, where nothing has
@@ -148,9 +183,13 @@ apart. Solo help is information, routes, company and rewards, never armour.
 With a small Early Access audience the community has to be concentrated in
 time and place, or nobody sees anybody.
 
-- **Scheduled war events.** A few fixed times a week (for example the
-  Colossus every evening at 8 pm US Eastern, and a big Saturday event) that
-  the phone's news, Marlo and the War Room count down to. `WorldDef.clock_moments`
+- **Scheduled war events** (Caleb's call: as recommended). The official
+  servers are one US region, so the times are US evenings with a weekend
+  afternoon for Europe's evening: the Colossus every evening at 8 pm US
+  Eastern (7 pm Central), and a big event on Saturday and Sunday at 2 pm
+  Eastern (8 pm in Central Europe). The times follow US Eastern, daylight
+  saving included, not UTC, so they stay at the same hour for players. The
+  phone's news, Marlo and the War Room count down to them. `WorldDef.clock_moments`
   already runs set pieces by the wall clock, so this is data and some
   lines. Effort: small.
 - **The Concourse as a hangout.** Sit on any bench or at a cart's table
@@ -172,16 +211,17 @@ time and place, or nobody sees anybody.
 - **Proximity voice** for those who want it, off by default. Effort: large,
   and real-time audio over the network is netcode work. Later.
 
-### 2.3 Find a squad by walking up to it
+### 2.3 Find a squad at the gates (Caleb's call: as recommended)
 
-Instead of a looking-for-group menu, the muster ring: a lit ring on the
-floor of each open gate's terrace. Stand in it and you are listed as
-heading to that world; when two to four players stand in the same gate's
-ring, they are offered one squad (a single press each) and the gate takes
-them together. The phone's Contacts gets the same thing as a list, "Heading
-out now", for people already elsewhere, with a Join that takes you to the
-ring. No voice needed. Caleb's no-glowing-pads rule would need an exception
-here, or the ring can be a lit border on the terrace's existing paving.
+Instead of a looking-for-group menu, each open gate's console (the one
+beside the arch, group "gate_console") gets a muster: use it and you are
+listed as heading to that world, and the console shows who else is. When
+two to four players are listed at the same gate, each is offered one squad
+(a single press each) and the gate takes them together. The phone's
+Contacts gets the same list, "Heading out now", for people already
+elsewhere, with a Join that walks you to the console. Nothing new is drawn
+on the floor, so Caleb's no-glowing-pads rule stands; the console's screen
+and the arch's existing lit threshold carry it. No voice needed.
 
 Built from `SocialService` squads, `PlazaView`'s gate tracking and the gate
 console. Effort: medium. Server work: the `SocialService` keeps a list per
@@ -241,12 +281,12 @@ Blocking a contact exists. Before quick-chat, say nearby or voice, add:
 Effort: small to medium. Server work: a report store on the account
 service.
 
-### 2.9 Base visits at launch
+### 2.9 Base visits at launch (Caleb's call: yes)
 
 Shared base visits are built, and held back by the launch scope. They are a
 natural "come and see my base" moment between friends and cost nothing on
-the server. Proposal: ship them in Early Access. This is a one-line change
-to `LaunchScope.HELD` plus its test.
+the server. Caleb's call (3 December 2026): ship them in Early Access. This
+is a one-line change to `LaunchScope.HELD` plus its test.
 
 ### 2.10 Outside the game
 
@@ -268,19 +308,21 @@ changes what is sent and how.
 | # | Item | When | Effort | Server or netcode |
 | --- | --- | --- | --- | --- |
 | 2.8 | Mute, report, blocked never grouped | Early Access must-have | S-M | Server (account service) |
-| 1.1 | Online by default, offline stays separate | Early Access must-have | S | None |
+| 1.1 | Start new players online | Early Access must-have | S | None |
+| 1.1 | Offline counts for what can't be traded (B) | Early Access, if Caleb picks it | S-M | None |
+| 1.1 | Private Frostline expeditions (A) | First update, if Caleb picks it | M-L | Server (sessions) |
 | 1.2 | The lone player's path in the tour | Early Access must-have | S | None |
 | 2.1 | Scheduled war events | Early Access must-have | S | Server (data only) |
 | 2.4 | People you met (Recent tab) | Early Access must-have | S-M | Server |
 | 2.2 | Quick-chat lines over the head | Early Access must-have | M | Netcode (small: rides the command) |
-| 2.3 | Muster rings at the gates | Early Access must-have | M | Server |
+| 2.3 | Muster at the gate consoles | Early Access must-have | M | Server |
 | 1.4 | Lone-wolf jobs | Early Access, nice to have | S | Server (contracts) |
-| 2.9 | Base visits at launch | Early Access, nice to have | S | None |
+| 2.9 | Base visits at launch | Early Access must-have | S | None |
 | 1.3 | Quiet drops in Ashfront | Early Access, nice to have | M | Server (spawns) |
 | 2.5 | War calls and shared rewards | First update (with seasons) | M | Server |
 | 2.6 | Commendations and the hall of fame | First update (with seasons) | M | Server |
 | 1.6 | Thanks between strangers | First update | S | Rides on 2.2 |
-| 1.5 | Hired hands, offline | First update | L | None |
+| 1.5 | Hired hands, offline prototype | First update | L | None |
 | 1.5 | Hired hands, online | Later | M on top | Server and netcode |
 | 2.1 | The Concourse as a hangout | Later | M | None (view only) |
 | 2.2 | Say nearby (typed) | Later | M | Server |
@@ -293,36 +335,40 @@ changes what is sent and how.
 Per the project's model rules, Fable is for core networking and
 architecture where precision is critical. On that line:
 
-- **Fable (tell Caleb first):** proximity voice; the online step of hired
-  hands (who may command a bot, what reaches its owner, how it fits the
+- **Fable (tell Caleb first):** proximity voice; private Frostline
+  expeditions (a session started and closed per group, across the
+  program-per-world setup); the online step of hired hands (who may command a bot, what reaches its owner, how it fits the
   interest tiers and the bot budget).
 - **Opus, with the online test groups run:** quick-chat lines (they ride
-  the command, like emotes, but change what every peer is sent), muster
-  rings, the Recent tab, mute and report, war calls, the hall of fame.
+  the command, like emotes, but change what every peer is sent), the gate
+  muster, the Recent tab, mute and report, war calls, the hall of fame.
 - **Opus or Sonnet, no server change:** the tour's second leg, the online
   default, scheduled events as data, base visits at launch, the Concourse's
   seats and stage.
 
 Nothing here has been started.
 
-## Decisions for Caleb
+## Caleb's calls (3 December 2026)
 
-1. **Offline and online.** Point new players at the online account by
-   default, with offline solo kept for practice and no internet, and its
-   progress staying offline (as today)? Or should solo progress ever move
-   online?
-2. **Solo protection.** Agree that a lone player gets routes, jobs, company
-   and information, but no solo-only armour (no extra insurance, no shorter
-   sign-out), so squads can't farm it?
-3. **Hired hands.** Build them (offline first), and if so: one hand online
-   and two offline, hired with scrip each life, lent gear at stake?
-4. **Muster rings.** They are a lit mark on the floor at the gates, which
-   your "no glowing pads" call rules out. Allow this one exception, or keep
-   it to the gate console and the phone's "Heading out now" list?
-5. **Chat.** Quick-chat lines first and typed "say nearby" later, with
-   voice much later (or never)?
-6. **Base visits.** Ship them in Early Access?
-7. **Event times.** Which fixed times for scheduled war events (and in
-   which time zone, given the official servers are one US region)?
-8. **Early Access list.** Is the "Early Access must-have" set in the table
-   right, given the launch checklist?
+1. **Start online.** Yes: encourage new players online and start them
+   there (1.1). Whether some worlds count offline is still open, below.
+2. **No solo-only protection.** Agreed (1.7).
+3. **Hired hands.** On the fence; it depends on how strong they are. Open,
+   below.
+4. **Finding a squad.** As recommended: the gate consoles and the phone, no
+   mark on the floor (2.3).
+5. **Chat order.** Quick-chat lines first, typed "say nearby" later, voice
+   much later (2.2).
+6. **Base visits.** Ship them in Early Access (2.9).
+7. **Event times.** As recommended: 8 pm US Eastern daily, 2 pm Eastern on
+   weekends (2.1).
+8. **The Early Access list** in the table is right.
+
+## Still open
+
+1. **Offline worlds that count** (1.1): private Frostline expeditions on
+   the server (A), offline counting only for what can't be traded (B), both,
+   or neither.
+2. **Hired hands** (1.5): build the offline prototype, with the limits and
+   the bench test in 1.5, and decide on going further once it has been
+   measured and played?
