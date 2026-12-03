@@ -601,6 +601,14 @@ var column_clear_far := 36.0
 var column_particles := 80
 var column_card := 12.0
 var column_glow := 1.8
+## Weather specks (`weather`) fade in from `weather_clear_near` to
+## `weather_clear_far` metres from the camera; the big near ash flakes from
+## `flakes_clear_near` to `flakes_clear_far`, past a third person camera's
+## own figure.
+var weather_clear_near := 0.8
+var weather_clear_far := 2.5
+var flakes_clear_near := 1.5
+var flakes_clear_far := 4.5
 ## Lighting. The shade is filled from the sky picture itself (its radiance),
 ## not one flat colour, so a face turned to the bright horizon is lit warmer
 ## than one turned to the dark zenith and shapes read in shadow. `sky_fill`
@@ -638,6 +646,11 @@ var close_follow := 0.5
 var skyline_haze_clear := 0.42
 var skyline_haze_from := 0.66
 var skyline_haze_gone := 0.98
+## The skyline's foot wears the world fog's haze at this many metres
+## (`skyline_foot_haze`), never more than `skyline_foot_max` of it, and the
+## shader thins it out up the blocks so their tops still stand dark.
+var skyline_foot_distance := 700.0
+var skyline_foot_max := 0.92
 
 var _materials := {}
 var _noise: NoiseTexture2D
@@ -1334,7 +1347,10 @@ func _noise_texture() -> NoiseTexture2D:
 ##   fog_color, fog_density, fog_depth_begin, fog_depth_end, fog_depth_curve,
 ##   fog_height, fog_height_density, haze_height,
 ##   sun_color, sun_energy, sun_angles (degrees),
-##   ambient_color, ambient_energy, exposure, saturation, contrast, glow.
+##   ambient_color, ambient_energy, exposure, saturation, contrast, glow,
+##   actor_rim (a faint rim of the fog's colour round every figure's edges,
+##   up close as far off, so a dark suit against a bright haze keeps its
+##   outline; 0, none, unless a mood asks).
 ## `fog_depth_end` above `fog_depth_begin` selects depth fog: nothing until
 ## the begin distance, solid (times `fog_density`) at the end. Godot
 ## multiplies that curve by `fog_density`, so in depth mode density is an
@@ -1478,7 +1494,7 @@ func mood_values(p: Dictionary, fallback := {}) -> Dictionary:
 		"sun_color": Color.WHITE, "sun_energy": 1.0,
 		"ambient_color": fog.lerp(Color.WHITE, 0.4), "ambient_energy": 1.0,
 		"exposure": 1.0, "saturation": 0.9, "contrast": 1.08, "glow": 0.7,
-		"sky_fill": sky_fill,
+		"sky_fill": sky_fill, "actor_rim": 0.0,
 	}
 	var out := {}
 	for key: String in base:
@@ -1510,11 +1526,15 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 	env.adjustment_contrast = m.contrast
 	sun.light_color = m.sun_color
 	sun.light_energy = m.sun_energy
+	if _storm_globals_ready:
+		RenderingServer.global_shader_parameter_set("storm_haze_rim", float(m.actor_rim))
+	var foot := skyline_foot_haze(m)
 	for key: String in ["trim:distant", "trim:distant_lit", "trim:distant_relief", "trim:distant_window"]:
 		if _materials.has(key):
 			var skyline := _materials[key] as ShaderMaterial
 			skyline.set_shader_parameter("haze", m.fog_color)
 			skyline.set_shader_parameter("haze_amount", skyline_haze(float(m.fog_density)))
+			skyline.set_shader_parameter("foot_haze", foot)
 
 
 ## How much haze the far skyline wears for a mood's far fog: a veil on a
@@ -1522,6 +1542,19 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 func skyline_haze(fog_density: float) -> float:
 	var t := clampf(inverse_lerp(skyline_haze_from, skyline_haze_gone, fog_density), 0.0, 1.0)
 	return lerpf(skyline_haze_clear, 1.0, t * t)
+
+
+## How deep in the haze the skyline's foot stands for a mood: as deep as
+## the world's own fog has the far land at `skyline_foot_distance`, so the
+## rim and the land in front (drawn in that fog) never read paler than the
+## blocks behind them, which made the blocks look cut off and floating.
+func skyline_foot_haze(m: Dictionary) -> float:
+	var begin := float(m.fog_depth_begin)
+	var end := float(m.fog_depth_end)
+	var use_depth := end > begin + 1.0
+	var amount := fog_amount_at(skyline_foot_distance, 1000.0, float(m.fog_density), begin, end,
+			float(m.fog_depth_curve), use_depth, 0.0, 0.0)
+	return minf(amount, skyline_foot_max)
 
 
 ## Pulls a war mood back inside the readability caps. Depth fog cannot start
@@ -1727,6 +1760,7 @@ func _add_storm_globals() -> void:
 		["storm_fog_height", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["storm_fog_height_density", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["gear_detail", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
+		["storm_haze_rim", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 	]
 	for spec: Array in specs:
 		RenderingServer.global_shader_parameter_add(spec[0], spec[1], spec[2])
@@ -1761,6 +1795,7 @@ func _push_storm_fog(use_depth: bool, color: Color, density: float, begin: float
 func _clear_storm_fog() -> void:
 	if _storm_globals_ready:
 		RenderingServer.global_shader_parameter_set("storm_fog_active", 0.0)
+		RenderingServer.global_shader_parameter_set("storm_haze_rim", 0.0)
 
 
 ## Smoke, ash and red light standing over the heaviest fighting.
@@ -1797,8 +1832,8 @@ func _war_column() -> Node3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.55, 0.22, 0.08, 0.0))
 	fade.add_point(0.12, Color(0.42, 0.18, 0.08, 0.22))
-	fade.add_point(0.5, Color(0.14, 0.09, 0.07, 0.16))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.05, 0.05, 0.0))
+	fade.add_point(0.5, Color(0.2, 0.12, 0.09, 0.16))
+	fade.set_color(fade.get_point_count() - 1, Color(0.07, 0.04, 0.03, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex
@@ -1806,7 +1841,7 @@ func _war_column() -> Node3D:
 	quad.size = Vector2(column_card, column_card)
 	var draw := ShaderMaterial.new()
 	draw.shader = STORM_COLUMN_SHADER
-	draw.set_shader_parameter("soft_tex", _soft_dot())
+	draw.set_shader_parameter("soft_tex", smoke_puff())
 	draw.set_shader_parameter("clear_near", column_clear_near)
 	draw.set_shader_parameter("clear_far", column_clear_far)
 	quad.material = draw
@@ -1994,6 +2029,13 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	draw.vertex_color_use_as_albedo = true
 	draw.albedo_texture = _soft_dot()
+	# Nothing drifts right in front of the lens: a speck fades in from
+	# `weather_clear_near` to `weather_clear_far` metres from the camera, so
+	# the air reads as falling ash and not as snow or spots on the lens
+	# (Caleb's playtest). Both views alike, the same particles.
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = weather_clear_near
+	draw.distance_fade_max_distance = weather_clear_far
 	match kind:
 		"embers":
 			particles.amount = 900
@@ -2025,17 +2067,23 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.scale_max = 1.5
 			quad.size = Vector2(0.07, 0.07)
 		"flakes":
-			particles.amount = 2000
-			particles.lifetime = 7.0
-			mat.gravity = Vector3(0.5, -0.55, 0.25)
-			mat.initial_velocity_max = 0.4
-			mat.turbulence_noise_scale = 2.5
-			mat.turbulence_influence_min = 0.25
-			mat.turbulence_influence_max = 0.55
-			mat.color = Color(0.5, 0.46, 0.43, 0.7)
+			# Charcoal ash, small, sharp and few, drifting sideways and
+			# fluttering: big pale flakes this close looked like snow
+			# (Caleb's playtest). Lit, see `_charcoal`.
+			particles.amount = 700
+			particles.lifetime = 8.0
+			mat.gravity = Vector3(0.7, -0.35, 0.3)
+			mat.initial_velocity_max = 0.3
+			mat.turbulence_noise_scale = 2.0
+			mat.turbulence_influence_min = 0.35
+			mat.turbulence_influence_max = 0.7
+			mat.color = Color(0.11, 0.1, 0.095, 0.9)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.7
-			quad.size = Vector2(0.16, 0.16)
+			mat.scale_max = 1.2
+			quad.size = Vector2(0.06, 0.06)
+			_charcoal(draw)
+			draw.distance_fade_min_distance = flakes_clear_near
+			draw.distance_fade_max_distance = flakes_clear_far
 		"sparks":
 			particles.amount = 360
 			particles.lifetime = 3.5
@@ -2053,16 +2101,19 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			quad.size = Vector2(0.06, 0.06)
 			draw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_:
+			# "ash": charcoal specks drifting slowly sideways, lit by the
+			# scene (`_charcoal`), never pale grey dots over the haze.
 			particles.amount = 700
 			particles.lifetime = 12.0
-			mat.gravity = Vector3(0.4, -0.35, 0.2)
-			mat.initial_velocity_max = 0.6
-			mat.turbulence_influence_min = 0.05
-			mat.turbulence_influence_max = 0.2
-			mat.color = Color(0.3, 0.28, 0.27, 0.7)
+			mat.gravity = Vector3(0.6, -0.25, 0.25)
+			mat.initial_velocity_max = 0.5
+			mat.turbulence_influence_min = 0.1
+			mat.turbulence_influence_max = 0.3
+			mat.color = Color(0.13, 0.115, 0.105, 0.85)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.6
-			quad.size = Vector2(0.06, 0.06)
+			mat.scale_max = 1.3
+			quad.size = Vector2(0.045, 0.045)
+			_charcoal(draw)
 	quad.material = draw
 	particles.process_material = mat
 	particles.draw_pass_1 = quad
@@ -2071,6 +2122,37 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 	particles.visibility_aabb = AABB(Vector3(-extent, -height, -extent), Vector3(extent, height, extent) * 2.0)
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(particles)
+
+
+## Dresses a falling ash speck: its colour read as written (sRGB, so a
+## charcoal colour draws charcoal, not the pale grey it drew read as
+## linear), lit by the scene (dark in shadow, catching the light only near
+## fires and toward the sun) and sharp-edged, a speck and not a soft blob.
+func _charcoal(draw: StandardMaterial3D) -> void:
+	draw.vertex_color_is_srgb = true
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	draw.albedo_texture = _speck()
+	draw.roughness = 1.0
+	draw.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+
+var _speck_tex: GradientTexture2D
+
+## A small speck with a solid core and a short soft rim.
+func _speck() -> GradientTexture2D:
+	if _speck_tex == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.add_point(0.55, Color(1, 1, 1, 0.9))
+		gradient.set_color(gradient.get_point_count() - 1, Color(1, 1, 1, 0))
+		_speck_tex = GradientTexture2D.new()
+		_speck_tex.gradient = gradient
+		_speck_tex.fill = GradientTexture2D.FILL_RADIAL
+		_speck_tex.fill_from = Vector2(0.5, 0.5)
+		_speck_tex.fill_to = Vector2(1.0, 0.5)
+		_speck_tex.width = 32
+		_speck_tex.height = 32
+	return _speck_tex
 
 
 var _dot: GradientTexture2D
@@ -2088,6 +2170,50 @@ func _soft_dot() -> GradientTexture2D:
 		_dot.width = 32
 		_dot.height = 32
 	return _dot
+
+
+var _puff: GradientTexture2D
+
+## A soft round puff for smoke cards: finer than `_soft_dot` and eased
+## off at the rim, so a card many metres across shows no facets or hard
+## edge where it is magnified (Caleb's playtest: blocky smoke in the sky).
+func smoke_puff() -> GradientTexture2D:
+	if _puff == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.add_point(0.3, Color(1, 1, 1, 0.82))
+		gradient.add_point(0.6, Color(1, 1, 1, 0.38))
+		gradient.add_point(0.82, Color(1, 1, 1, 0.1))
+		gradient.set_color(gradient.get_point_count() - 1, Color(1, 1, 1, 0))
+		gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+		_puff = GradientTexture2D.new()
+		_puff.gradient = gradient
+		_puff.fill = GradientTexture2D.FILL_RADIAL
+		_puff.fill_from = Vector2(0.5, 0.5)
+		_puff.fill_to = Vector2(1.0, 0.5)
+		_puff.width = 128
+		_puff.height = 128
+	return _puff
+
+
+## The material for a smoke card a particle system draws: unshaded, soft,
+## and its colour ramp read as sRGB, the colours written. Read as linear
+## (the default) a dark smoke ramp drew pale grey-peach over the haze
+## (Caleb's playtest shots), and the compatibility renderer, which reads it
+## the other way, hid the difference. `clear_near` to `clear_far` metres
+## from the camera a card fades in, so smoke never smears across the lens.
+func smoke_card(clear_near := 3.0, clear_far := 10.0) -> StandardMaterial3D:
+	var draw := StandardMaterial3D.new()
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	draw.vertex_color_use_as_albedo = true
+	draw.vertex_color_is_srgb = true
+	draw.albedo_texture = smoke_puff()
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = clear_near
+	draw.distance_fade_max_distance = clear_far
+	return draw
 
 
 # --- Props --------------------------------------------------------------------
@@ -2401,6 +2527,10 @@ func trim(kind: String) -> Material:
 			shaft.set_shader_parameter("top_fade", 0.04)
 			shaft.set_shader_parameter("foot", 0.0)
 			shaft.set_shader_parameter("near_fade", 40.0)
+		else:
+			# Sunlight through smoke takes the smoke's colour: a deep amber,
+			# never a pale cream band across the haze.
+			shaft.set_shader_parameter("tint", Color(1.0, 0.5, 0.24))
 		_materials[key] = shaft
 		return shaft
 	if kind == "lava":
@@ -2496,8 +2626,8 @@ func trim(kind: String) -> Material:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.albedo_texture = _soft_dot()
-			mat.albedo_color = Color(0.3, 0.22, 0.18, 0.7)
+			mat.albedo_texture = smoke_puff()
+			mat.albedo_color = Color(0.24, 0.12, 0.08, 0.65)
 			mat.billboard_keep_scale = true
 		"hazard":
 			var stripes := Image.create(32, 32, false, Image.FORMAT_RGB8)

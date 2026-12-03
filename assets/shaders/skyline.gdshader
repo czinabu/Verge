@@ -15,6 +15,11 @@ render_mode unshaded, fog_disabled, shadows_disabled;
 uniform vec4 dark : source_color = vec4(0.07, 0.035, 0.03, 1.0);
 uniform vec4 haze : source_color = vec4(0.3, 0.15, 0.11, 1.0);
 uniform float haze_amount = 0.42;
+// The least haze at the foot (`Look.skyline_foot_haze`): what the world's
+// fog lays over the far land there, so the rim and the land in front never
+// read paler than the blocks standing behind them. It thins out up the
+// block over the same heights as the foot's extra haze.
+uniform float foot_haze = 0.0;
 // World heights between which the foot's extra haze thins out.
 uniform float low_from = 30.0;
 uniform float low_to = 160.0;
@@ -49,6 +54,7 @@ void fragment() {
 	float amount = clamp(haze_amount * (0.4 + 0.6 * low), 0.0, 1.0);
 	// The thicker the air overall, the more even it gets top to bottom.
 	amount = mix(amount, haze_amount, smoothstep(0.6, 1.0, haze_amount));
+	amount = max(amount, foot_haze * low);
 	vec3 colour = dark.rgb;
 	if (relief > 0.0) {
 		float face = 0.9 * max(normal_world.y, 0.0) + 0.45 * abs(normal_world.x) + 0.25 * abs(normal_world.z);
