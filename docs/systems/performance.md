@@ -178,3 +178,17 @@ The view (each frame, on the main thread):
   brought it to +0.19 ms (TP 10.92 against main's 10.73 over 5 runs each,
   FP 10.38 against 9.74 over 2), every line passed. Lights without
   shadows are cheap; the surfaces and meshes they come with are not.
+- Dec 2026, Frostline's baseline at its 8 enemies, reference PC, render
+  thread, 30 s, before its visual overhaul (the plan: walls, ice, Blender
+  buildings, the Engine's shell, sky, warm light, the floor). First person
+  4.50 ms median (222 fps), 1% worst 11.3 ms, 0 over 50 ms, 2,178 draws,
+  renderer CPU 2.51 ms; third person 4.25 ms, 1,674 draws. Sun shadows are
+  about half the draws (2,177 with, 949 without); the map's Geometry about
+  600 and its Dressing about 140. That leaves the overhaul roughly 300 draws
+  of room under the 2,500 Frostline aims for. Drawing the river's ice plates
+  and crack lines as one mesh a material (they were a box mesh each) cut 60
+  draws in first person, about 150 in third, and 0.25 ms of renderer CPU.
+  Two things over the budget, not from drawing: the slowest game tick is
+  about 10.5 ms (budget 9), and at 20 enemies (two and a half times the cap)
+  56 frames passed 50 ms, each where a body arrived (ticks up to 61 ms),
+  though the median held 5.3 ms. Both are for the tick, not the look.
