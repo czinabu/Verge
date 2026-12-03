@@ -17,13 +17,14 @@ const ArmScript := preload("res://core/visual/weapon_arm.gd")
 ## straight and never turns more than `snap` deg in a frame (Caleb saw the
 ## knees snapping). Before the settle the jog measured 0.077 m, 0.30 m,
 ## 17 deg, 0.045 m, a knee straight (5 deg) and 24 deg a frame; the sprint
-## 0.122 m, 0.235 m, 32 deg, 0.067 m, 5 deg and 48 deg a frame. The clips
-## keep a foot down only about 30% of the time (a real jog 70 to 80%):
-## bringing the feet down further would straighten the legs, which only a
-## retimed clip can fix.
+## 0.122 m, 0.235 m, 32 deg, 0.067 m, 5 deg and 48 deg a frame. Those
+## library clips kept a foot down only about 30% of the time. The run and
+## sprint are now keyed in Blender (`tools/blender/clips/gait.py`) to
+## keep a foot down `ground` of the time (a real runner at the game's 6 m/s
+## about 65 to 75%, a sprinter about half), so the settle leaves them whole.
 const LIMITS := {
-	"jog": {"hips": 0.08, "flight": 0.23, "chest": 12.0, "back": 0.045, "knee": 12.0, "snap": 31.0},
-	"sprint": {"hips": 0.075, "flight": 0.2, "chest": 17.0, "back": 0.045, "knee": 12.0, "snap": 36.0},
+	"jog": {"hips": 0.08, "flight": 0.23, "chest": 12.0, "back": 0.045, "knee": 12.0, "snap": 31.0, "ground": [0.65, 0.85]},
+	"sprint": {"hips": 0.075, "flight": 0.2, "chest": 17.0, "back": 0.045, "knee": 12.0, "snap": 36.0, "ground": [0.48, 0.65]},
 }
 
 
@@ -60,6 +61,9 @@ static func run(t: Node) -> void:
 		t.check(got["snap"] <= limits["snap"], "%s: a knee turns at most %.1f deg a frame (at most %.0f)" % [gait,
 				got["snap"], limits["snap"]])
 		t.check(got["back"] <= limits["back"], "%s: what is on the back travels %.3f m (at most %.2f)" % [gait, got["back"], limits["back"]])
+		var ground: Array = limits["ground"]
+		t.check(got["ground"] >= ground[0] and got["ground"] <= ground[1], "%s: a foot is down %.0f%% of the time (%.0f to %.0f%%)" % [gait,
+				got["ground"] * 100.0, ground[0] * 100.0, ground[1] * 100.0])
 	Look.enabled = false
 	raid.queue_free()
 

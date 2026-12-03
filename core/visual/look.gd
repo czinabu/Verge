@@ -493,7 +493,8 @@ const GUN_GLOW := [
 ]
 ## Melee models picked by item tag, first match wins: file, length in meters,
 ## how far up from the pommel the hand grips it, and how it folds away when holstered (see `set_extend`): "blade" draws the
-## blade into the hilt, "telescope" slides the shaft into itself, "" keeps
+## blade into the hilt, "telescope" slides the shaft or haft into itself
+## (`_haft_fold`), "" keeps
 ## its shape, and how it is held ready in one hand (a key of
 ## `ActionPose.ready_holds`; two-handed weapons are carried instead), and
 ## the way its striking face (an axe's bit, a hammer's face, a blade's edge)
@@ -505,15 +506,25 @@ const GUN_GLOW := [
 ## hammer sideways through their swings). `melee_orientation_tests.gd`
 ## checks each face against the model's shape.
 const MELEE_MODELS := [
-	["hammer", "Hammer.glb", 1.15, 0.3, "", "upright", Vector3(1, 0, 0)],
-	["knife", "Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(-1, 0, 0)],
-	["axe", "Axe.glb", 0.85, 0.12, "", "upright", Vector3(-1, 0, 0)],
+	["hammer", "Verge_Hammer.glb", 1.15, 0.3, "telescope", "upright", Vector3(1, 0, 0)],
+	["knife", "Verge_Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(1, 0, 0)],
+	["axe", "Verge_Axe.glb", 0.85, 0.12, "telescope", "upright", Vector3(1, 0, 0)],
 	["spear", "", 2.1, 0.75, "telescope", "upright", Vector3(1, 0, 0)],
-	["starter", "Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
-	["hookblade", "Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
-	["blade", "Katana.glb", 1.2, 0.14, "blade", "katana", Vector3(0, 0, 1)],
+	["starter", "Verge_Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
+	["hookblade", "Verge_Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
+	["blade", "Verge_ArcBlade.glb", 1.2, 0.14, "blade", "katana", Vector3(1, 0, 0)],
 ]
-const DEFAULT_MELEE := ["", "Sword.glb", 1.15, 0.13, "blade", "upright", Vector3(1, 0, 0)]
+const DEFAULT_MELEE := ["", "Verge_Sword.glb", 1.15, 0.13, "blade", "upright", Vector3(1, 0, 0)]
+## Melee weapons built for this game in Blender (`tools/blender/melee.py`),
+## files named `Verge_*`: each stands along +Y from its pommel with its
+## edge or face toward +X, and is dressed by `_tech_melee` like a pack
+## model (its "Edge", "Fitting" and "Wrap" parts read by lightness).
+const OWN_MELEE := "res://assets/weapons/verge/melee/"
+
+
+## Where a melee model's file is: ours (`OWN_MELEE`) or a pack's.
+static func melee_path(file: String) -> String:
+	return (OWN_MELEE if file.begins_with(OWN_GUN_PREFIX) else WEAPONS) + file
 ## Which way a melee model's striking face points once it is built (its
 ## holder's space; the length runs along +Y).
 const STRIKE_FACE := Vector3(0, 0, -1)
@@ -1794,10 +1805,12 @@ func mark_storm_readable(root: Node, accent: Color) -> void:
 					mat = mesh.mesh.surface_get_material(i) as ShaderMaterial
 				var popped := _pop_storm(mat, accent)
 				if popped != null and popped != mat:
-					mesh.set_surface_override_material(i, popped)
+					_swap_surface(mesh, i, popped)
 		var over := mesh.material_override as ShaderMaterial
 		var popped_over := _pop_storm(over, accent)
 		if popped_over != null and popped_over != over:
+			_hold_material(mesh, over)
+			_hold_material(mesh, popped_over)
 			mesh.material_override = popped_over
 
 
@@ -4530,20 +4543,21 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		# Its grip is wrapped where the weapon hand goes, so it keeps that spot.
 		_fit_hands(spear, "spear@%.2f" % pick[2], is_two_handed(weapon), pick[3])
 		return spear
-	var model := _instance(WEAPONS + pick[1])
+	var path := melee_path(pick[1])
+	var model := _instance(path)
 	if model == null:
 		return null
 	var holder := Node3D.new()
 	holder.name = "Model"
 	holder.add_child(model)
-	_fit(model, WEAPONS + pick[1], pick[2], true)
+	_fit(model, path, pick[2], true)
 	# Turned about its length so its striking face leads every swing.
 	var turn := strike_turn(pick[6])
 	model.transform = Transform3D(turn, Vector3.ZERO) * model.transform
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
 	_fit_hands(holder, key, is_two_handed(weapon))
-	slim_handle(holder, key, WEAPONS + pick[1])
+	slim_handle(holder, key, path)
 	# The weapon hand closes round this handle with a grip fitted to it
 	# (`grip_clip`, `WeaponArm.use_grip`).
 	holder.set_meta("grip_clip", grip_name(pick[1], pick[2]))
@@ -4559,9 +4573,27 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		_hook_bits(holder, _handles.get(key, {}), turn, pick[2])
 	# Scrap runs dim and worn: a faint edge on beaten metal.
 	_tech_melee(holder, energy_color(weapon.item_id), energy_strength(weapon.item_id) * (scrap_energy if scrap else 1.0),
-			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), {"mode": pick[4]},
+			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), _haft_fold(holder, key, pick),
 			not ItemDB.has_tag(weapon.item_id, "hammer"))
 	return holder
+
+
+## How a melee model folds away (`_tech_melee`'s `fold`). A hafted model
+## that telescopes (an axe, a hammer) slides the haft between the top of
+## the weapon hand and its head into itself, so the head comes down to just
+## over the fist; anything else folds by its mode.
+var haft_keep := 0.15
+
+
+func _haft_fold(holder: Node3D, key: String, pick: Array) -> Dictionary:
+	if pick[4] != "telescope":
+		return {"mode": pick[4]}
+	var handle: Dictionary = _handles.get(key, {})
+	var hilt := -holder.position.y + HAND_WIDTH * 0.6
+	var top: float = handle.get("top", float(pick[2]) * 0.7)
+	if top - hilt < 0.05:
+		return {}
+	return {"hilt": hilt, "slide": top - hilt, "keep": haft_keep}
 
 
 ## The fitted grip of the weapon hand on each melee model, one finger pose
@@ -4753,6 +4785,49 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30))}
 		_melee_clips[key] = found
 	return _melee_clips[key]
+
+
+## The run cycles keyed in Blender (`tools/blender/clips/gait.py`, the
+## "gait" set in the same files as the melee clips): the body's clip -> the
+## clip that takes its place. The library's jog kept a foot down only about
+## a quarter of the time and locked the knees; these keep one down most of
+## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
+const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint"}
+
+
+## Puts the Blender run cycles in place of the library's in `rig`'s
+## AnimationPlayer, a body of `build`. The library is the body file's own,
+## shared by every body of that build, so this swaps it once; the rest of
+## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
+## reads "Run" and "Sprint" as before.
+func use_gait(rig: Node, build: String) -> void:
+	var found := melee_clips("gait", build)
+	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if found.is_empty() or player == null or not player.has_animation_library(""):
+		return
+	var library := player.get_animation_library("")
+	for clip: String in GAIT_CLIPS:
+		var anim: Animation = found["anims"].get(GAIT_CLIPS[clip])
+		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):
+			continue
+		_trim_clip(anim)
+		# Grounded as keyed: `Locomotion`'s settle leaves it whole.
+		anim.set_meta("grounded", true)
+		if library.has_animation(clip):
+			library.remove_animation(clip)
+		library.add_animation(clip, anim)
+
+
+## Keeps what a body clip from the library has: a turn for each bone and a
+## place for the hips. Blender writes a place and a size for every bone and
+## keys the root, which the body sets itself; each would be a track to play.
+static func _trim_clip(anim: Animation) -> void:
+	for track in range(anim.get_track_count() - 1, -1, -1):
+		var type := anim.track_get_type(track)
+		var bone := String(anim.track_get_path(track)).get_slice(":", 1)
+		var keep := type == Animation.TYPE_ROTATION_3D or (type == Animation.TYPE_POSITION_3D and bone == "Hips")
+		if not keep or bone == "Root":
+			anim.remove_track(track)
 
 
 ## Where the handle runs through the fitted grip `clip` of a `build` body:
@@ -5169,11 +5244,40 @@ func set_extend(model: Node3D, extend: float) -> void:
 			elif extend <= 0.0:
 				pick = folded
 			else:
-				pick = mat if mat != full and mat != folded else copy_shader_material(full)
+				# One part-drawn copy per surface, kept on the node and reused.
+				var key := "tech_part_%d" % i
+				var part: ShaderMaterial = mesh_node.get_meta(key) if mesh_node.has_meta(key) else null
+				if part == null or part.get_meta("tech_full") != full:
+					part = copy_shader_material(full)
+					mesh_node.set_meta(key, part)
+				pick = part
 				pick.set_meta("tech_full", full)
 				pick.set_shader_parameter("extend", extend)
 			if pick != mat:
-				mesh_node.set_surface_override_material(i, pick)
+				_swap_surface(mesh_node, i, pick)
+
+
+## Sets a surface's material, keeping the one it replaces and the new one
+## alive as long as the mesh node (`_hold_material`).
+func _swap_surface(mesh_node: MeshInstance3D, surface: int, mat: Material) -> void:
+	_hold_material(mesh_node, mesh_node.get_surface_override_material(surface))
+	_hold_material(mesh_node, mat)
+	mesh_node.set_surface_override_material(surface, mat)
+
+
+## Keeps `mat` alive as long as `mesh_node`. A material Look swaps onto a
+## mesh (a folded or part-drawn blade, a storm-lit copy) can be held by
+## nothing else, and the renderer reads a drawn instance's materials once
+## more when it updates or frees it: a material freed first logs "Parameter
+## "material" is null" (folding blades put away and freed did, every time).
+## The node's metadata goes after its render instance does.
+func _hold_material(mesh_node: MeshInstance3D, mat: Material) -> void:
+	if mat == null:
+		return
+	var held: Dictionary = mesh_node.get_meta("held_materials", {})
+	if held.is_empty():
+		mesh_node.set_meta("held_materials", held)
+	held[mat.get_instance_id()] = mat
 
 
 ## Which part of a melee model a pack color is: 1 for bare light metal (an

@@ -959,15 +959,27 @@ func _ready() -> void:
 func _update_shadow_body() -> void:
 	if _skeleton == null:
 		return
+	# Looked at again only when a part came, went or was shown or hidden,
+	# and every `SHADOW_RECHECK` frames for anything else (a mesh swapped).
+	if _shadow_watch != _skeleton:
+		_watch_shadow_parts()
+	var frame := Engine.get_process_frames()
+	if not _shadow_dirty and frame < _shadow_check_at:
+		return
+	_shadow_dirty = false
+	_shadow_check_at = frame + SHADOW_RECHECK
 	var parts: Array[MeshInstance3D] = []
 	var key := 17
 	for node in _skeleton.get_children():
 		var part := node as MeshInstance3D
 		if part == null or part == _shadow_body or part.skin == null or part.mesh == null:
 			continue
-		if part.has_meta("shadow_merged") or (part.visible and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON):
-			key = hash([key, part.get_instance_id(), part.visible, part.mesh.get_rid().get_id()])
-			if part.visible:
+		var shown := part.visible
+		if shown and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON or part.has_meta("shadow_merged"):
+			# Run every frame: plain integer mixing, no array to hash.
+			key = (key * 1000003) ^ part.get_instance_id()
+			key = (key * 1000003) ^ (part.mesh.get_instance_id() * 2 + int(shown))
+			if shown:
 				parts.append(part)
 	if key == _shadow_parts and (_shadow_body == null or is_instance_valid(_shadow_body)):
 		return
@@ -1036,6 +1048,33 @@ var _hung_pieces: Array[MeshInstance3D] = []
 ## The shadow of the pieces hung on the bones (for checks), or null.
 func hung_shadow() -> MeshInstance3D:
 	return _skeleton.get_node_or_null("HungShadow") as MeshInstance3D if _skeleton else null
+
+
+## How many frames the shadow body goes without a look when nothing it
+## watches has changed (`_update_shadow_body`).
+const SHADOW_RECHECK := 30
+var _shadow_dirty := true
+var _shadow_check_at := 0
+var _shadow_watch: Skeleton3D
+
+
+func _watch_shadow_parts() -> void:
+	_shadow_watch = _skeleton
+	_shadow_dirty = true
+	_skeleton.child_entered_tree.connect(_on_skeleton_child)
+	_skeleton.child_exiting_tree.connect(_on_skeleton_child)
+	for node in _skeleton.get_children():
+		_on_skeleton_child(node)
+
+
+func _on_skeleton_child(node: Node) -> void:
+	_shadow_dirty = true
+	if node is MeshInstance3D and not node.visibility_changed.is_connected(_mark_shadow):
+		node.visibility_changed.connect(_mark_shadow)
+
+
+func _mark_shadow() -> void:
+	_shadow_dirty = true
 
 
 ## The body's one-piece shadow (for checks), or null.
@@ -4734,12 +4773,23 @@ func _fit_worn() -> void:
 	if _skeleton == null or _appearance.is_empty():
 		return
 	var stowed := []
+	# Run every frame: what the fit depends on, mixed as integers first, so
+	# an unchanged kit costs no string building (`_fit_key` below).
+	var quick := _frame_id.hash() ^ (_rig_id.hash() * 31) ^ (_pack_key.hash() * 961) ^ int(_body_scale * 1000.0)
 	for weapon in actor.weapons:
 		var root: Node3D = _stowed.get(weapon)
 		if root != null and is_instance_valid(root) and root.has_meta("fit"):
 			stowed.append([weapon.item_id, root])
+			quick = (quick * 1000003) ^ root.get_instance_id()
 	var clip: Node3D = _helmet_clip if _helmet_clip != null and is_instance_valid(_helmet_clip) \
 			and _helmet_model != null and is_instance_valid(_helmet_model) else null
+	quick = (quick * 1000003) ^ (clip.get_instance_id() if clip else 0)
+	quick = (quick * 1000003) ^ (_rig_back.get_instance_id() if _rig_back else 0)
+	quick = (quick * 1000003) ^ (_pack_part.get_instance_id() if _pack_part else 0)
+	quick = (quick * 1000003) ^ str(_appearance.get("build", "m")).hash() ^ (_helmet_id.hash() if clip else 0)
+	if quick == _fit_quick and _fit_key != "":
+		return
+	_fit_quick = quick
 	var key := "%s|%.3f|%s|%s|%s|%s" % [body_build(), _body_scale, _frame_id, _rig_id, _pack_key, _helmet_id if clip else ""]
 	var nodes := str(_rig_back.get_instance_id() if _rig_back else 0) + str(_pack_part.get_instance_id() if _pack_part else 0) \
 			+ str(clip.get_instance_id() if clip else 0)
@@ -4804,6 +4854,8 @@ var heel_gap := 0.012
 static var _fits := {}
 static var _fit_frame := -1
 var _fit_key := ""
+## `_fit_key`'s inputs mixed as integers, checked first.
+var _fit_quick := 0
 
 
 func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:

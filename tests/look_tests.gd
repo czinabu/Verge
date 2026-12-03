@@ -187,7 +187,7 @@ static func run(t: Node) -> void:
 	# Melee models, also by tag, standing blade-up with the grip at the hand.
 	for entry: Array in Look.MELEE_MODELS + [Look.DEFAULT_MELEE]:
 		if entry[1] != "":
-			t.check(ResourceLoader.exists(Look.WEAPONS + entry[1]), "melee model %s exists" % entry[1])
+			t.check(ResourceLoader.exists(Look.melee_path(entry[1])), "melee model %s exists" % entry[1])
 	var blade := MeleeWeapon.new()
 	var blade_model := Look.weapon_model(blade)
 	t.check(blade_model != null, "a blade gets a model")
@@ -327,7 +327,7 @@ static func run(t: Node) -> void:
 	t.check(breacher_mounts.has("hold") and breacher_mounts.has("trigger"), "the Breacher's grip and trigger are found on its model")
 	breacher_model.free()
 	# Swords and knives fold their blade into the hilt when holstered, the
-	# spear telescopes; the hammer and axe keep their shape.
+	# spear, the hammer and the axe telescope their haft.
 	var folding := {}
 	var swaps := true
 	for id: String in ["blade_scrap", "blade_arc", "hammer_breaker", "knife_gutter", "axe_splitter", "spear_lancer"]:
@@ -347,8 +347,8 @@ static func run(t: Node) -> void:
 					and half[i].get_shader_parameter("extend") == 0.5 and half[i] != held[i]
 		swaps = swaps and _fold_mats(model) == held
 		model.free()
-	t.check(folding.keys() == ["blade_scrap", "blade_arc", "knife_gutter", "spear_lancer"],
-			"blades and the spear fold away when holstered, the hammer and axe do not")
+	t.check(folding.keys() == ["blade_scrap", "blade_arc", "hammer_breaker", "knife_gutter", "axe_splitter", "spear_lancer"],
+			"every melee weapon folds away when holstered (%s)" % [folding.keys()])
 	t.check(swaps, "a model folds away, comes part way out and is fully out again")
 	blade.item_id = ""
 	var sword := Look.weapon_model(blade)
