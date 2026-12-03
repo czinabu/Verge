@@ -192,3 +192,11 @@ The view (each frame, on the main thread):
   about 10.5 ms (budget 9), and at 20 enemies (two and a half times the cap)
   56 frames passed 50 ms, each where a body arrived (ticks up to 61 ms),
   though the median held 5.3 ms. Both are for the tick, not the look.
+- Dec 2026, Frostline's walls (overhaul phase 2), reference PC, 8 enemies,
+  30 s. Cladding the wall slabs in scanned cliff faces (two a slab, a rim
+  row and six icefalls, `PlanetProps.field`) left the frame flat: first
+  person 4.58 ms against main's 4.54, third 4.46 against 4.75, draws 2,075
+  against 2,134 (the slabs' own meshes and shadows hidden; the faces, 48
+  batches, cost about 105 draws with their shadows), GPU +0.2 ms and
+  +138k primitives. A scan stretched one way to fit a box smeared into a
+  smooth sheet: scale scans evenly and stack them instead.
