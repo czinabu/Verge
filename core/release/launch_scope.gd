@@ -18,7 +18,7 @@ extends RefCounted
 ##     gate, portal, War Room deploy, server or race feed names them
 ##   - the features in `HELD` (the Pit and the hub's arena door, the Racing
 ##     app, the player market, the trophy shelf and artifact case, the base
-##     lounge and base visits): each place that offers one asks `holds`
+##     lounge): each place that offers one asks `holds`
 ##   - the items in `held_item` (the rover, mech and jet, their blueprints,
 ##     artifacts, and the Marsh's wildlife parts with the blades and
 ##     blueprints made from them): never sold, rolled as loot, paid by a job, crafted or
@@ -35,8 +35,10 @@ const WORLDS_SETTING := "ares/release/launch_worlds"
 ##   market       the player market (the Exchange on Market Row)
 ##   trophies     the trophy shelf in the stores and the artifact case
 ##   lounge       the base's lounge room
-##   base_visits  calling on a friend's base
-const HELD: Array[String] = ["arena", "races", "market", "trophies", "lounge", "base_visits"]
+##   base_visits  calling on a friend's base: ships at launch (Caleb's call,
+##                3 December 2026, docs/solo-and-community.md 2.9), so it is
+##                off the list; its checks stay, so holding it again is a word
+const HELD: Array[String] = ["arena", "races", "market", "trophies", "lounge"]
 
 ## Items with one of these tags are held back: the rover, the mech, the jet,
 ## the race cars, every artifact, and the wildlife's parts (nothing at launch
