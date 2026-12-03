@@ -9,6 +9,7 @@ const MirrorScript := preload("res://core/visual/mirror.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
+const FlightBody := preload("res://core/visual/flight_body.gd")
 const HelmetModel := preload("res://core/visual/helmet_model.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
@@ -101,9 +102,14 @@ var _flap_phase := 0.0
 var burst_burn := 0.3
 ## Gliding, the body lies out flat, head first: how far it tips forward
 ## (radians), the height it tips about, and how fast it goes in and out of
-## the pose (full changes per second). Arms trail back along the sides,
-## a little out and up like a diver's, and the legs stay straight together.
-## Directions are in the actor's frame before the tip: x right, y up, z back.
+## the pose (full changes per second). On wings a steady glide rests the
+## arms hanging under the chest, a little ahead (`glide_arm`); to steer,
+## they reach out under the wings' leading edge, a little ahead of the
+## shoulders and below the wings, guiding them like the Falcon's
+## (`glide_steer_arm`, eased in and out at `glide_steer_rate` a second;
+## Caleb's ask: out to steer, not all the time). A jetpack's boost keeps
+## them at the sides (`boost_arm`), and the legs stay straight together. Directions are in the actor's frame before the tip: x right,
+## y up, z back.
 var glide_pitch := 1.4
 var glide_pivot := 1.0
 var glide_blend := 3.0
@@ -116,12 +122,24 @@ var flare_height := 3.5
 var flare_full := 0.8
 var flare_pitch := 0.45
 var flare_rate := 5.0
-var glide_arm := Vector3(0.45, -1.0, 0.25)
+var glide_arm := Vector3(0.28, 0.35, -1.0)
+var glide_steer_arm := Vector3(1.0, 0.22, -0.14)
+var glide_steer_rate := 2.5
 var glide_leg := Vector3(0.06, -1.0, -0.06)
 ## How far the head tips back to look ahead while flying flat, and how far
-## the feet point, in radians.
-var glide_look := 1.0
+## the feet point, in radians. The head comes up only a little over the
+## body's line (Caleb: the head and neck "snaps back so much in prone
+## pose"), shared between the neck and the head (`head_share`) so it bends
+## rather than hinging at one joint, and the back's arch already lifts it.
+var glide_look := 0.38
 var glide_toes := 1.0
+## Lying out on boots, how far the head comes up per radian the body is
+## tipped forward, and at most.
+var boot_look := 0.35
+var boot_look_max := 0.4
+## Of a head turn up or down, the share the head bone takes (the rest the
+## neck).
+var head_share := 0.55
 ## Free look behind in a glide (a backstroke, see `_look_roll`): lying on
 ## the back, the arms open out wide to the sides and a little up for
 ## balance, the legs part a little, and the head comes up off the pack to
@@ -147,6 +165,12 @@ var air_toes := 0.9
 var leap_legs := [Vector3(0.05, -1.0, -0.75), Vector3(0.0, -1.0, 0.7), Vector3(0.05, -1.0, 0.3), Vector3(0.0, -1.0, 0.55)]
 var fall_legs := [Vector3(0.22, -1.0, -0.45), Vector3(0.0, -1.0, 0.5), Vector3(0.2, -1.0, -0.15), Vector3(0.0, -1.0, 0.6)]
 var hang_legs := [Vector3(0.05, -1.0, -0.03), Vector3(0.0, -1.0, 0.08), Vector3(0.05, -1.0, 0.03), Vector3(0.0, -1.0, 0.13)]
+## A jetpack hangs planted under its rockets, a bounty hunter's stance
+## (Caleb's references): the legs a little apart, the second knee bent
+## forward and its foot back, and the free off arm out wide for balance
+## (`jet_off_arm`, body frame as `hover_arm`). Same frame as `hang_legs`.
+var jet_hang_legs := [Vector3(0.12, -1.0, 0.02), Vector3(0.04, -1.0, 0.1), Vector3(0.1, -1.0, -0.38), Vector3(0.0, -1.0, 0.42)]
+var jet_off_arm := Vector3(0.9, -0.6, 0.05)
 ## Taking off, the legs first push straight down off the ground, toes
 ## pointed, for `takeoff_time` seconds before they tuck into the leap. A
 ## running takeoff also leans into the jump, by up to `leap_lean` radians at
@@ -178,6 +202,12 @@ var air_rise_speed := 4.0
 ## A jetpack boost flies the same way with the arms held down along the
 ## sides, a little off the body (Caleb's call: never reaching out ahead).
 var boost_arm := Vector3(0.3, -1.0, 0.08)
+## In a boost the legs ride a little under the body, toward its front, so
+## the jets' flames run clear behind them (Caleb: no thruster touches a
+## leg), and the back arches only `boost_arch` of a glide's: the pack rides
+## on it, and its nozzles would tip into the legs.
+var boost_leg := Vector3(0.05, -1.0, -0.26)
+var boost_arch := 0.25
 var hover_arm := Vector3(0.42, -1.0, 0.2)
 ## Flying with a gun drawn but not in use (Caleb's call: no shooting or
 ## aiming, no reload), the gun is held lowered at the side in the gun hand,
@@ -288,6 +318,10 @@ var jet_kick_time := 0.3
 ## shudder by `stall_shudder` radians and the arms reach out for balance
 ## (`stall_arm`). Same frame as `glide_arm`.
 var dive_arm := Vector3(0.14, -1.0, 0.08)
+## The tuck for a climb: from `x` m/s up to full at `y` m/s, and how fast
+## the wings and arms go into and out of a tuck (a share a second).
+var wing_tuck_climb := Vector2(1.0, 3.5)
+var wing_tuck_rate := 4.0
 var stall_arm := Vector3(0.9, -0.55, 0.05)
 var stall_shudder := 0.07
 ## Wingtip vapor: a thin streak off each tip that fades over `vapor_life`
@@ -680,6 +714,11 @@ var _was_boosting := false
 var _wing_fast := 0.0
 var _wing_stall := 0.0
 var _wing_load := 0.0
+## Wings: how far they and the arms are tucked in (0..1), for a dive past
+## the glide's speed or a climb (`wing_tuck_climb`).
+var _wing_tuck := 0.0
+## Wings: how far the arms reach out to steer them (0 resting, 1 spread).
+var _glide_steer := 0.0
 var _vapor: _Vapor
 ## The worn rig's voice, heard by everyone near (`_update_rig_voice`), and
 ## whether an air dash was running last frame (a boots' dash pops).
@@ -1473,6 +1512,8 @@ func _update(delta: float) -> void:
 	_update_sway(delta)
 	_update_rig(delta)
 	_update_glide(delta)
+	flight_body.step(delta, smoothstep(0.0, 1.0, _air_hang) * smoothstep(0.0, 1.0, _air) * (1.0 - smoothstep(0.0, 1.0, _limb_glide())),
+			actor.velocity, is_airborne() and not actor.is_dead and actor.vehicle == null)
 	_update_stowed()
 	_update_switch(delta)
 	_update_helmet()
@@ -1821,7 +1862,13 @@ func eye_steadying() -> Vector3:
 ## than `eye_steady_reach`, so the eyes stay in the drawn head.
 func _steady_offset(head: Vector3) -> Vector3:
 	var steady := lerpf(eye_steady, 1.0, ActionPose.of(actor).ads)
-	return ((_steady_head - head) * steady).limit_length(eye_steady_reach)
+	# Up and down and side to side only (the bob): trailing fore and aft,
+	# the eyes fell behind the head as it came forward out of a crouch,
+	# and the gun held up to them was drawn back into the chest
+	# (`tests/hold_steady_tests.gd`, crouched then aimed).
+	var off := (_steady_head - head) * steady
+	off.z = 0.0
+	return off.limit_length(eye_steady_reach)
 
 
 ## Follows the head (`_head_local`) with a lag of `aim_steady_time`, which
@@ -6069,7 +6116,7 @@ func _update_rig(delta: float) -> void:
 		var flame := _flames[i]
 		flame.visible = burning
 		if burning and actor.flight.is_boots():
-			_aim_flame(flame)
+			_aim_flame(flame, _rig_back != null and _rig_back.is_ancestor_of(flame))
 		elif burning and jets:
 			_aim_jet_flame(flame, i)
 	_update_rig_voice(burning)
@@ -6098,7 +6145,7 @@ func _update_rig(delta: float) -> void:
 			trim = lerpf(trim, -0.7 + 0.5 * stroke, _flap_w)
 			var load := lerpf(_wing_load, 0.5 + 0.5 * stroke, _flap_w)
 			RigModel.set_wing_spread(_rig_back, _spread, clampf(-_bank / max_bank, -1.0, 1.0) * (1.0 - _flap_w), trim,
-					smoothstep(0.0, 1.0, _wing_fast) * (1.0 - _flap_w), load, flutter)
+					smoothstep(0.0, 1.0, _wing_tuck) * (1.0 - _flap_w), load, flutter)
 
 
 ## The rig's voice, heard by everyone near as far as it carries (its
@@ -6162,6 +6209,21 @@ func _update_wing_air(gliding: bool, delta: float) -> void:
 	_wing_fast = lerpf(_wing_fast, fast, follow)
 	_wing_stall = lerpf(_wing_stall, stalled, follow)
 	_wing_load = lerpf(_wing_load, clampf(g - 1.0, 0.0, 1.0), follow)
+	# A climb tucks them in too (Caleb's ask, the Falcon's: in for speed
+	# diving or climbing), as far as it is steep.
+	var climb := smoothstep(wing_tuck_climb.x, wing_tuck_climb.y, actor.velocity.y) if gliding else 0.0
+	# A boost sweeps them back in a V while its thrust lasts.
+	var boost := 1.0 if gliding and actor.air_dash_left > 0.0 else 0.0
+	# A hard turn spreads them again to carry its load: fast through a
+	# banked turn, the wings stay out and the body banks on them.
+	var carry := 1.0 - smoothstep(0.0, 0.4, _wing_load)
+	_wing_tuck = lerpf(_wing_tuck, maxf(maxf(fast * carry, climb), boost), 1.0 - exp(-wing_tuck_rate * delta))
+	# The arms reach out under the wings only to steer them (Caleb: the
+	# Falcon does not hold them out all the time): into a turn, a pull, a
+	# flare or a stall; a steady glide rests them.
+	var steer := clampf(maxf(maxf(absf(_lead_turn) * 1.5, absf(_bank) / maxf(max_bank, 0.1) * 2.0),
+			maxf(pull * 1.5, maxf(_flare, stalled))), 0.0, 1.0) if gliding else 0.0
+	_glide_steer = move_toward(_glide_steer, steer, glide_steer_rate * delta)
 	var streaming := gliding and (air > vapor_speed or g > vapor_g)
 	if _vapor == null and streaming and _vapor_allowed():
 		_vapor = _Vapor.new()
@@ -6366,13 +6428,7 @@ func _update_glide(delta: float) -> void:
 			dir = Vector3.FORWARD
 		tilt = dir * clampf(lie - path, 0.0, PI * 0.95)
 		face = Locomotion.heading(dir)
-		# Bank for the turn being flown: how fast the heading is swinging.
-		var heading := atan2(-actor.velocity.x, -actor.velocity.z)
-		if _has_heading and speed > 2.0 and delta > 0.0:
-			var rate := wrapf(heading - _last_heading, -PI, PI) / delta
-			bank = clampf(atan(speed * rate / 9.8), -max_bank, max_bank)
-		_last_heading = heading
-		_has_heading = speed > 2.0
+		bank = _turn_bank(speed, delta)
 		if not actor.flight.is_gliding:
 			# A boost: between the hover's lean (or none) and flat out.
 			var upright := Vector3.ZERO
@@ -6382,7 +6438,12 @@ func _update_glide(delta: float) -> void:
 			face *= prone_w
 			bank *= prone_w
 	else:
-		_has_heading = false
+		# Flying forward on boots, the whole body banks into the turn too.
+		var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero if alive and is_airborne() and not actor.flight.is_skating else 0.0
+		if hero > 0.01:
+			bank = _turn_bank(speed, delta) * flight_body.hero_bank * hero
+		else:
+			_has_heading = false
 		if alive and actor.flight.is_hovering and not actor.flight.is_boots():
 			tilt = _jet_lean()
 		elif alive and actor.flight.is_skating:
@@ -6452,11 +6513,49 @@ func _update_glide(delta: float) -> void:
 	var turn := tip * Basis(Vector3.UP, _face - _bank - lead_banked + _twist + _look_roll + spin)
 	_body_turn = turn
 	var pivot := Vector3(0, glide_pivot, 0)
-	transform = Transform3D(turn * Basis(Vector3.UP, PI), pivot - turn * pivot)
+	transform = Transform3D(turn * Basis(Vector3.UP, PI), pivot - turn * pivot + Vector3(0.0, flight_body.bob(), 0.0))
 	var seated: Variant = ride_frame()
 	if seated != null and locomotion != null and locomotion.ride_weight > 0.0:
 		transform = transform.interpolate_with(seated, smoothstep(0.0, 1.0, locomotion.ride_weight))
 	_update_boarding(delta)
+
+
+## The bank (radians, positive in a left turn) for the turn being flown at
+## `speed`: the real one, tan = v * w / g, from how fast the heading swings.
+func _turn_bank(speed: float, delta: float) -> float:
+	var heading := atan2(-actor.velocity.x, -actor.velocity.z)
+	var bank := 0.0
+	if _has_heading and speed > 2.0 and delta > 0.0:
+		var rate := wrapf(heading - _last_heading, -PI, PI) / delta
+		bank = clampf(atan(speed * rate / 9.8), -max_bank, max_bank)
+	_last_heading = heading
+	_has_heading = speed > 2.0
+	return bank
+
+
+## The back arches with the flight (`FlightBody.arch`), spread over the
+## spine's bones so it bends rather than hinging, before anything is aimed
+## from it: the limbs are laid in the body's frame after, so they keep their
+## lines while the chest lifts.
+func _pose_arch() -> void:
+	if _spine_bones.is_empty() or actor.is_dead or actor.vehicle != null:
+		return
+	var flat := smoothstep(0.0, 1.0, _limb_glide()) * lerpf(1.0, boost_arch, smoothstep(0.0, 1.0, _boost))
+	var diving := 1.0 if actor.special_kind == "dive" and actor.special_left > 0.0 else 0.0
+	var dive := maxf(smoothstep(0.0, 1.0, _wing_fast), diving)
+	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
+	var hang := smoothstep(0.0, 1.0, _air_hang) * smoothstep(0.0, 1.0, _air)
+	var free := 1.0 - smoothstep(0.0, 1.0, _flight_hold)
+	var bend := flight_body.arch(flat, dive, hero, hang, free)
+	if absf(bend) < 0.0005:
+		return
+	var to_skeleton := _skeleton.basis.orthonormalized().inverse() * _model_basis_inverse() * Basis(Vector3.UP, PI)
+	var right := (to_skeleton * Vector3.RIGHT).normalized()
+	var share := bend / _spine_bones.size()
+	for bone in _spine_bones:
+		var pose := _skeleton.get_bone_global_pose(bone)
+		pose.basis = Basis(right, share) * pose.basis
+		_skeleton.set_bone_global_pose(bone, pose)
 
 
 ## Getting on and off (view only). The actor is put on its seat, or off
@@ -6624,6 +6723,7 @@ func _bone_chain(skeleton: Skeleton3D, names: Array, side: float) -> Array:
 func _pose_glide() -> void:
 	if _skeleton == null:
 		return
+	_pose_arch()
 	_pose_spine()
 	_pose_air()
 	_pose_flat()
@@ -6686,24 +6786,26 @@ func _pose_flat() -> void:
 	var right := (to_skeleton * Vector3.RIGHT).normalized()
 	# How far over onto the back free look has rolled the body.
 	var back := smoothstep(0.35, 0.9, absf(_look_roll) / PI)
-	for limb: Array in _glide_arms:
+	# A power dive folds the arms in with the wings.
+	var diving := 1.0 if actor.special_kind == "dive" and actor.special_left > 0.0 else 0.0
+	for k in _glide_arms.size():
+		var limb: Array = _glide_arms[k]
 		if limb.is_empty():
 			continue
-		var arm_dir := glide_arm.lerp(dive_arm, smoothstep(0.0, 1.0, _wing_fast)).lerp(stall_arm, _wing_stall) \
+		var arm_dir := glide_arm.lerp(glide_steer_arm, smoothstep(0.0, 1.0, _glide_steer)).lerp(dive_arm, smoothstep(0.0, 1.0, maxf(_wing_tuck, diving))).lerp(stall_arm, _wing_stall) \
 				.lerp(boost_arm, smoothstep(0.0, 1.0, _boost)).lerp(backstroke_arm, back)
-		var wanted := to_skeleton * (Vector3(arm_dir.x * limb[3], arm_dir.y, arm_dir.z) + _limb_sway(sway_arms))
+		var wanted := to_skeleton * (Vector3(arm_dir.x * limb[3], arm_dir.y, arm_dir.z) + _limb_sway(sway_arms) + flight_body.arm_offset(k))
 		# Shooting or aiming, the arms keep their hold on the weapon.
 		var arm_w := w * (1.0 - smoothstep(0.0, 1.0, _flight_hold))
 		_aim_bone(limb[0], limb[1], wanted, arm_w)
 		_aim_bone(limb[1], limb[2], wanted, arm_w)
-	for limb: Array in _glide_legs:
+	for k in _glide_legs.size():
+		var limb: Array = _glide_legs[k]
 		if not limb.is_empty():
-			var leg := glide_leg.lerp(backstroke_leg, back)
-			_pose_leg(limb, to_skeleton * (Vector3(leg.x * limb[3], leg.y, leg.z) + _limb_sway(sway_legs) + _leg_lead()), right, w)
-	if _glide_neck >= 0:
-		var pose := _skeleton.get_bone_global_pose(_glide_neck)
-		pose.basis = Basis((to_skeleton * Vector3.RIGHT).normalized(), lerpf(glide_look, backstroke_look, back) * w) * pose.basis
-		_skeleton.set_bone_global_pose(_glide_neck, pose)
+			var leg := glide_leg.lerp(boost_leg, smoothstep(0.0, 1.0, _boost)).lerp(backstroke_leg, back)
+			_pose_leg(limb, to_skeleton * (Vector3(leg.x * limb[3], leg.y, leg.z) + _limb_sway(sway_legs) + _leg_lead()
+					+ flight_body.leg_offset(k)), right, w)
+	_tip_head((to_skeleton * Vector3.RIGHT).normalized(), lerpf(glide_look, backstroke_look, back) * w)
 
 
 ## What the pilot is asking for (`lead_rate`), read from the command so a
@@ -6813,6 +6915,9 @@ var _takeoff := 0.0
 var _takeoff_kind := ""
 var _flew_last := false
 var _wing_shape := RigModel.new()
+## The whole body in flight: the arch, the float, the wind and the brake
+## (`FlightBody`), each body on its own beat.
+var flight_body := FlightBody.new(float(get_instance_id() % 997))
 
 
 func _rig_shapes() -> Array:
@@ -7188,9 +7293,10 @@ func _pose_air() -> void:
 			continue
 		var at := mini(i, 1) * 2
 		var push := smoothstep(0.0, 1.0, _air_push)
-		var thigh: Vector3 = (leap_legs[at] as Vector3).lerp(fall_legs[at], _air_fall).lerp(hang_legs[at], _air_hang) \
+		var hang: Array = jet_hang_legs if actor.flight.is_jetpack() else hang_legs
+		var thigh: Vector3 = (leap_legs[at] as Vector3).lerp(fall_legs[at], _air_fall).lerp(hang[at], _air_hang) \
 				.lerp(push_legs[at], push)
-		var shin: Vector3 = (leap_legs[at + 1] as Vector3).lerp(fall_legs[at + 1], _air_fall).lerp(hang_legs[at + 1], _air_hang) \
+		var shin: Vector3 = (leap_legs[at + 1] as Vector3).lerp(fall_legs[at + 1], _air_fall).lerp(hang[at + 1], _air_hang) \
 				.lerp(push_legs[at + 1], push)
 		var toes := lerpf(air_toes, push_toes, push)
 		if _boot_w > 0.0:
@@ -7200,7 +7306,7 @@ func _pose_air() -> void:
 			thigh = thigh.lerp(legs[0], bw)
 			shin = shin.lerp(legs[1], bw)
 			toes = lerpf(toes, boot_toes, bw)
-		var swing := _limb_sway(sway_legs) + _leg_lead()
+		var swing := _limb_sway(sway_legs) + _leg_lead() + flight_body.leg_offset(i)
 		_pose_leg(limb, to_skeleton * (Vector3(thigh.x * limb[3], thigh.y, thigh.z) + swing), right, w,
 				to_skeleton * (Vector3(shin.x * limb[3], shin.y, shin.z) + swing), toes)
 	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
@@ -7208,19 +7314,37 @@ func _pose_air() -> void:
 	if arm_w > 0.001:
 		# Held on the jets, or lying out, the arms ride by the sides until
 		# there is aiming to do.
-		var arm := hover_arm.lerp(boot_arm, hero)
-		for limb: Array in _glide_arms:
+		var arm := hover_arm.lerp(boot_arm, hero).lerp(flight_body.brake_arm, smoothstep(0.0, 1.0, flight_body.brake))
+		for k in _glide_arms.size():
+			var limb: Array = _glide_arms[k]
 			if limb.is_empty():
 				continue
-			var wanted := to_skeleton * (Vector3(arm.x * limb[3], arm.y, arm.z) + _limb_sway(sway_arms))
+			var dir := arm
+			if k == 0 and actor.flight.is_jetpack():
+				dir = jet_off_arm.lerp(flight_body.brake_arm, smoothstep(0.0, 1.0, flight_body.brake))
+			var wanted := to_skeleton * (Vector3(dir.x * limb[3], dir.y, dir.z) + _limb_sway(sway_arms) + flight_body.arm_offset(k))
 			_aim_bone(limb[0], limb[1], wanted, arm_w)
 			_aim_bone(limb[1], limb[2], wanted, arm_w)
-	if _boot_w > 0.0 and _glide_neck >= 0:
-		# Lying out, the head comes up to look where it flies.
-		var pose := _skeleton.get_bone_global_pose(_glide_neck)
-		var pitch := maxf(-_tilt.z, 0.0) * 0.75 * smoothstep(0.0, 1.0, _boot_w) * w
-		pose.basis = Basis(right, pitch) * pose.basis
-		_skeleton.set_bone_global_pose(_glide_neck, pose)
+	if _boot_w > 0.0:
+		# Lying out, the head comes up a little to look where it flies.
+		_tip_head(right, minf(maxf(-_tilt.z, 0.0) * boot_look, boot_look_max) * smoothstep(0.0, 1.0, _boot_w) * w)
+
+
+## Tips the head up (positive) or down about `right` by `angle` radians,
+## shared between the neck and the head bone (`head_share`) so the neck
+## curves instead of folding at one joint.
+func _tip_head(right: Vector3, angle: float) -> void:
+	if _glide_neck < 0 or absf(angle) < 0.0001:
+		return
+	var head := _skeleton.find_bone("Head")
+	var on_neck := angle if head < 0 or head == _glide_neck else angle * (1.0 - head_share)
+	var pose := _skeleton.get_bone_global_pose(_glide_neck)
+	pose.basis = Basis(right, on_neck) * pose.basis
+	_skeleton.set_bone_global_pose(_glide_neck, pose)
+	if head >= 0 and head != _glide_neck:
+		var top := _skeleton.get_bone_global_pose(head)
+		top.basis = Basis(right, angle - on_neck) * top.basis
+		_skeleton.set_bone_global_pose(head, top)
 
 
 ## Lays a leg along `dir`, or bends it: the thigh along `dir` and the shin
@@ -7248,7 +7372,9 @@ func _pose_leg(limb: Array, dir: Vector3, right: Vector3, w: float, shin_dir := 
 	# Turn the foot as the shin turned in all, then point the toes.
 	var whole := Quaternion(reach.normalized(), (Basis(turn) * now).normalized())
 	foot.origin = shin.origin + Basis(turn) * now
-	foot.basis = Basis(right, toes * w) * Basis(whole) * foot.basis
+	# Pointed: the toes turn down away from the shin's front (Caleb saw
+	# them cranked up toward the shin, the turn the wrong way round).
+	foot.basis = Basis(right, -toes * w) * Basis(whole) * foot.basis
 	_skeleton.set_bone_global_pose(limb[2], foot)
 
 
@@ -7349,7 +7475,7 @@ func _aim_jet_flame(flame: Node3D, i: int) -> void:
 	if nozzle == null:
 		return
 	var exhaust := -_jet_push.normalized() if _jet_push.length() > 0.01 else Vector3.DOWN
-	var want := (nozzle.global_basis.orthonormalized().inverse() * (actor.global_basis.orthonormalized() * exhaust)).normalized()
+	var want := _off_the_legs((nozzle.global_basis.orthonormalized().inverse() * (actor.global_basis.orthonormalized() * exhaust)).normalized())
 	var angle := Vector3.DOWN.angle_to(want)
 	var dir := Vector3.DOWN.slerp(want, minf(1.0, jet_gimbal / angle)) if angle > 0.001 else Vector3.DOWN
 	var kick := lerpf(1.0, jet_kick, _jet_kick_left / maxf(jet_kick_time, 0.01))
@@ -7357,6 +7483,18 @@ func _aim_jet_flame(flame: Node3D, i: int) -> void:
 	var stretch := clampf(_jet_throttle, jet_flame_min, jet_flame_max) * kick * flicker
 	var swivel := Basis(Quaternion(Vector3.DOWN, dir.normalized())) if angle > 0.001 else Basis.IDENTITY
 	flame.basis = swivel * Basis.from_scale(Vector3(lerpf(1.0, sqrt(stretch), 0.5), stretch, lerpf(1.0, sqrt(stretch), 0.5)))
+
+
+## A back nozzle's swivel (its own frame: down its bell, +Z the body's back)
+## kept from swinging toward the body's front, where the legs are: lying
+## out in a cruise the push holding you up would swing the flames down
+## onto the legs (Caleb: no thruster may touch a leg). It may swing back or
+## to the side, never in.
+func _off_the_legs(want: Vector3) -> Vector3:
+	if want.z >= 0.0:
+		return want
+	var kept := Vector3(want.x, want.y, 0.0)
+	return kept.normalized() if kept.length_squared() > 1e-6 else Vector3.DOWN
 
 
 ## The body's lean while skating, as `_update_glide` takes it: forward
@@ -7418,11 +7556,13 @@ func _boot_legs(i: int, side: float) -> Array:
 
 ## Swivels a boot flame to blow along the exhaust, as far as its nozzle can
 ## turn (`boot_gimbal`), and stretches it with the thrust.
-func _aim_flame(flame: Node3D) -> void:
+func _aim_flame(flame: Node3D, on_back := false) -> void:
 	var nozzle := flame.get_parent() as Node3D
 	if nozzle == null:
 		return
 	var want := (nozzle.global_basis.inverse() * (actor.global_basis * _exhaust)).normalized()
+	if on_back:
+		want = _off_the_legs(want)
 	var angle := Vector3.DOWN.angle_to(want)
 	var dir := Vector3.DOWN.slerp(want, minf(1.0, boot_gimbal / angle)) if angle > 0.001 else Vector3.DOWN
 	var stretch := clampf(_thrust_g, boot_flame_min, boot_flame_max)

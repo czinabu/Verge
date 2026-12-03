@@ -380,9 +380,9 @@ def fit_grip(arm, holder, hand: str, open_pose: dict, closed_pose: dict) -> dict
 
 ## How far a finger's bone line stays off a handle's surface: about half a
 ## finger's thickness, so the skin rests on the handle.
-FINGER_HALF = 0.008
+FINGER_HALF = 0.011
 ## How far the knuckles' bone line sits behind the palm's skin.
-PALM_DEPTH = 0.014
+PALM_DEPTH = 0.023
 ## How far up a slice's surface distances a handle counts as round (see
 ## `radius_profile`).
 GRIP_SHARE = 0.6
