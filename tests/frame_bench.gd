@@ -236,8 +236,8 @@ func _start_solo(warmup: float) -> bool:
 ## A safe zone (the Concourse) has no army: its load is its people. Solo
 ## it gets the view a client gets online (`PlazaView`, with the crowd of
 ## locals and the War Room) and `--players <n>` stand-ins (32 by default,
-## `Main.PLAZA_PLAYERS`) standing where people arrive, then the player
-## tours its districts (`SOCIAL_SPOTS`).
+## `Main.PLAZA_PLAYERS`) standing where people arrive, stepped as a client
+## steps far players, then the player tours its districts (`SOCIAL_SPOTS`).
 func _start_social(raid: Raid, warmup: float) -> bool:
 	var args := OS.get_cmdline_user_args()
 	var view: CanvasLayer = _main.PlazaViewScript.new()
@@ -262,6 +262,13 @@ func _start_social(raid: Raid, warmup: float) -> bool:
 		Loadout.equip(visitor, raid.world.starter_loadout())
 		Loadout.arrive_unarmed(visitor)
 		visitor.weapons_locked = true
+		_visitors.append(visitor)
+	# A client steps far players in longer steps (`NetSession._thin`).
+	var thin := Timer.new()
+	thin.wait_time = 0.5
+	thin.autostart = true
+	thin.timeout.connect(_thin_visitors.bind(raid))
+	add_child(thin)
 	print("Frame bench: %s with its locals and %d players, settling for %.0f s" % [raid.world.display_name,
 			maxi(players, 1), warmup])
 	await _seconds(warmup)
@@ -269,6 +276,25 @@ func _start_social(raid: Raid, warmup: float) -> bool:
 	_tour_spots.assign(SOCIAL_SPOTS)
 	print("Frame bench: touring %d spots in %s" % [_tour_spots.size(), _world_id])
 	return true
+
+
+var _visitors: Array[Actor] = []
+
+
+## The stand-ins thinned as a client thins far players (`NetSession._thin`).
+func _thin_visitors(raid: Raid) -> void:
+	var me := raid.player
+	if me == null or not is_instance_valid(me):
+		return
+	for i in _visitors.size():
+		var visitor: Variant = _visitors[i]
+		if not is_instance_valid(visitor):
+			continue
+		var apart := me.global_position.distance_to((visitor as Actor).global_position)
+		if apart <= NetSession.THIN_NEAR_RANGE:
+			(visitor as Actor).thin(1)
+		else:
+			(visitor as Actor).thin(2 if apart <= NetSession.THIN_FAR_RANGE else 4, i)
 
 
 ## Where a tour of a safe zone stands: the Concourse's arrival well, the

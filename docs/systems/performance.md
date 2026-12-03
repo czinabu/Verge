@@ -213,3 +213,10 @@ The view (each frame, on the main thread):
   19.3 ms with 32 players too, against Ashfront's 8.9 ms at 24 bots on the
   same machine. Its 140-odd bodies' skins and moves (`actor_skin.gd`,
   `actor.gd`) are most of it: the next thing to cut there.
+- Dec 2026, the Concourse's crowd, the same headless runs (two each, the
+  32 stand-ins stepped as a client steps far players). Locals stepped by
+  distance and frame (`PlazaLocals.thin_step`) and posed by half a body's
+  distances (`DETAIL_RANGES`): the locals alone went from a 9.4 to 9.9 ms
+  median frame to 7.5 (1% worst 19 to 20 ms down to 14.6, slowest tick
+  6.1 to 4.3 ms); with 32 players from 14.7 to 16.0 ms to 12.0 to 13.4.
+  What is left is near bodies' posing, the same per body as in any world.

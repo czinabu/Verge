@@ -22,6 +22,7 @@ static func run(t: Node) -> void:
 	_wanted_text(t)
 	await _bounty_and_wanted(t)
 	await _crowd(t)
+	_crowd_steps(t)
 	await _layout(t)
 
 
@@ -348,6 +349,23 @@ static func _crowd(t: Node) -> void:
 	t.check(locals.speaking == "", "a line can be taken down")
 	raid.queue_free()
 	await t.frames(2)
+
+
+## The crowd steps less the further it is and when it is out of frame
+## (`PlazaLocals.thin_step`), never less than every tick close by, where a
+## local looks at you and steps out of your way.
+static func _crowd_steps(t: Node) -> void:
+	var near := PlazaLocals.thin_step(PlazaLocals.FULL_RANGE - 1.0, false)
+	t.check(near == 1 and PlazaLocals.FULL_RANGE >= PlazaLocals.NOTICE * 2.0,
+			"crowd: a local near the camera steps every tick, seen or not")
+	var steps: Array[int] = []
+	for gap: float in [PlazaLocals.THIN_RANGE - 1.0, PlazaLocals.FAR_RANGE - 1.0, PlazaLocals.FAR_RANGE + 50.0]:
+		steps.append(PlazaLocals.thin_step(gap, true))
+	t.check(steps[0] > 1 and steps[0] < steps[1] and steps[1] < steps[2],
+			"crowd: further off, longer steps (%s)" % [steps])
+	t.check(PlazaLocals.thin_step(PlazaLocals.THIN_RANGE - 1.0, false) > steps[0]
+			and PlazaLocals.thin_step(PlazaLocals.FAR_RANGE + 50.0, false) <= PlazaLocals.UNSEEN_STEP,
+			"crowd: out of frame, longer still, up to a cap")
 
 
 ## The layout (DESIGN.md section 2, "The Concourse"): a big deck in
