@@ -10,7 +10,10 @@ extends RefCounted
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, [Loadout.BARE])
+	# ARMOR_WORLD=<id> shoots in that world; the Test Range by default, which
+	# loads in a moment and lights the armor plainly.
+	var world := OS.get_environment("ARMOR_WORLD")
+	raid.start(Worlds.get_world(world if world != "" else "range"), 42, [Loadout.BARE])
 	v._armed(raid)
 	var player := raid.player
 	# ARMOR_BUILD=<build> wears the kits on a body of that build (a bot's).
@@ -51,7 +54,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	lamp.light_energy = 1.4
 	cam.add_child(lamp)
 	lamp.position = Vector3(0.8, 0.6, 0)
-	var frames := ["", "plate_light", "frame_runner", "frame_trooper", "frame_thermal", "frame_bulwark"]
+	var frames := ["", "plate_light", "frame_runner", "frame_trooper", "frame_thermal", "frame_bulwark", "frame_ronin", "frame_apex"]
 	# ARMOR_HELMET=<item id> wears that helmet too, to see it take each frame's colours.
 	if OS.get_environment("ARMOR_HELMET") != "":
 		Loadout.wear_helmet(player, OS.get_environment("ARMOR_HELMET"))

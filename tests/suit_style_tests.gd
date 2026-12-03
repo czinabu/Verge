@@ -168,8 +168,16 @@ static func run(t: Node) -> void:
 	var suited: Array = skin._materials.filter(func(mat: ShaderMaterial) -> bool: return mat.has_meta("own_suit"))
 	Loadout.wear_frame(raid.player, "frame_trooper")
 	await t.frames(8)
-	t.check(not suited.is_empty() and suited.all(_keeps_style),
-			"under a frame the suit keeps its style, its panels a shade of the paint")
+	# Its second colour is the carrier's fabric (a dark suit's own second
+	# shade can be near white and read as a shirt through the armholes),
+	# but the boots keep their own.
+	var fabric: Color = skin.frame_style("frame_trooper", "")["fabric"].darkened(0.25)
+	t.check(not suited.is_empty() and suited.all(func(mat: ShaderMaterial) -> bool:
+			var own: Dictionary = mat.get_meta("own_suit")
+			var second: Color = fabric if mat.get_meta("suit_slot", "") != "feet" \
+					else Human.second_shade(mat.get_shader_parameter("suit_color"), own["contrast"])
+			return mat.get_shader_parameter("suit_cut") == own["cut"] and mat.get_shader_parameter("suit_second") == second),
+			"under a frame the suit keeps its style, its panels the carrier's fabric")
 	t.check(not suited.is_empty() and suited.all(func(mat: ShaderMaterial) -> bool:
 			return mat.get_shader_parameter("suit_gear_on") == Vector4(0, 0, 0, 1)),
 			"under a frame the collar, hood and cuffs go, so none pokes through it")
@@ -201,9 +209,3 @@ static func run(t: Node) -> void:
 	await t.frames(2)
 	# Later groups expect the art left as they found it.
 	Look.enabled = was_enabled
-
-
-static func _keeps_style(mat: ShaderMaterial) -> bool:
-	var own: Dictionary = mat.get_meta("own_suit")
-	return mat.get_shader_parameter("suit_cut") == own["cut"] and mat.get_shader_parameter("suit_second") \
-			== Human.second_shade(mat.get_shader_parameter("suit_color"), own["contrast"])

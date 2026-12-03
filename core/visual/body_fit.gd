@@ -27,9 +27,10 @@ static func bone(build: String, name: String) -> Vector3:
 
 ## How far out the trunk's skin reaches at height `y` (actor frame) toward
 ## angle `a` (0 toward -Z, PI/2 toward +X), from the upright axis through
-## (0, y, `axis_z()`): the widest of the neighbouring readings.
-static func reach(build: String, y: float, a: float) -> float:
-	var rows: Array = _hulled(build_of(build), "trunk")
+## (0, y, `axis_z()`): the widest of the neighbouring readings, its hollows
+## bridged unless `raw`.
+static func reach(build: String, y: float, a: float, raw := false) -> float:
+	var rows: Array = D.DATA[build_of(build)]["trunk"] if raw else _hulled(build_of(build), "trunk")
 	var fy := clampf((y - D.TRUNK_LOW) / D.TRUNK_STEP, 0.0, rows.size() - 1.001)
 	var j := int(fy)
 	var best := 0.0
@@ -43,12 +44,13 @@ static func reach(build: String, y: float, a: float) -> float:
 
 ## Whether `p` (actor frame) is inside the trunk's skin pushed out by
 ## `gap`: within its reach at that height and toward that side. Above or
-## below the measured trunk nothing is inside.
-static func inside(build: String, p: Vector3, gap := 0.0) -> bool:
+## below the measured trunk nothing is inside. `raw` reads the skin with
+## its hollows as they are (`reach`), not bridged.
+static func inside(build: String, p: Vector3, gap := 0.0, raw := false) -> bool:
 	if p.y < D.TRUNK_LOW or p.y > trunk_top(build):
 		return false
 	var d := Vector2(p.x, p.z - D.TRUNK_Z)
-	return d.length() < reach(build, p.y, atan2(p.x, -(p.z - D.TRUNK_Z))) + gap
+	return d.length() < reach(build, p.y, atan2(p.x, -(p.z - D.TRUNK_Z)), raw) + gap
 
 
 ## Where an upper arm's piece is carried, in each stance the trunk is

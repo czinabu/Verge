@@ -4376,7 +4376,7 @@ func _fill(display: Display) -> void:
 			# A bracket off the wall, the helmet resting on it as it is worn.
 			model.add_child(_part(Vector3(0.6, 0.05, 0.45), Vector3(0, -0.2, 0.1), Color(0.2, 0.2, 0.22)))
 			var stats := ItemDB.item_stats(id)
-			var helmet := SkinScript.build_helmet(str(stats.get("mode", "")), stats.get("glass_color", Color.WHITE),
+			var helmet := SkinScript.build_helmet(SkinScript.helmet_design(id, str(stats.get("mode", ""))), stats.get("glass_color", Color.WHITE),
 					Vector3(0.27, 0.31, 0.31), Color(0.22, 0.23, 0.25), int(stats.get("tier", 1)))
 			# Helmet models face -Z (the way a head does); a display faces
 			# +Z toward the room, so turn it round to look out at you.

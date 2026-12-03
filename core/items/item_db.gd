@@ -274,6 +274,15 @@ func _ready() -> void:
 	register("frame_bulwark", "Bulwark Frame", Rarity.RARE, 900, ["armor", "frame_heavy"],
 			{"armor": 125.0, "weight": 22.0, "heat_signature": 1.3},
 			"Heavy: 125 armor at 22 kg, enough to make most kits heavy: slower, and rigs run hotter (jetpacks carry it best). Bright on thermal.")
+	# Sets of their own look (`ActorSkin.FRAME_STYLES`): the Ronin's laced
+	# lamellar leaves the arms free under its hanging shoulder plates, the
+	# Apex is a light ceramic hardsuit that runs cool.
+	register("frame_ronin", "Ronin Frame", Rarity.RARE, 800, ["armor", "frame_medium", "vendor"],
+			{"armor": 80.0, "weight": 9.5},
+			"Medium: 80 armor at 9.5 kg. Laced lamellar plate that leaves the arms free.")
+	register("frame_apex", "Apex Frame", Rarity.UNCOMMON, 550, ["armor", "frame_light", "vendor"],
+			{"armor": 55.0, "weight": 6.0, "heat_signature": 0.85},
+			"Light: 55 armor at 6 kg, a sealed ceramic shell. A little dim on thermal.")
 	# Crafted only, from a blueprint found on an expedition. "insulation" is
 	# the share of the cold's drain it keeps out (`Raid._tick_cold`).
 	register("frame_thermal", "Thermal Frame", Rarity.UNCOMMON, 500, ["armor", "frame_medium"],
@@ -349,6 +358,15 @@ func _ready() -> void:
 			{"tier": 2, "mode": "scan", "cooldown": 21.0, "scan_radius": 48.0, "glass_color": Color(0.4, 1.0, 0.8)},
 			"A wider scan pulse, 48 meters, that is ready again sooner.")
 
+	# Helmets of the Ronin and Apex sets, modelled in Blender ("model",
+	# `HelmetModel.MODELS`): the kabuto reads threats like the Warden's, the
+	# racing shell scans like the Seeker's.
+	register("helm_ronin", "Ronin Kabuto", Rarity.RARE, 700, ["helmet", "tactical", "vendor"],
+			{"mode": "threat", "model": "ronin", "cooldown": 28.0, "threat_range": 60.0, "glass_color": Color(1.0, 0.68, 0.25)},
+			"A lacquered kabuto and menpo. Threat Sense outlines anyone aiming at you for five seconds.")
+	register("helm_apex", "Apex Helmet", Rarity.UNCOMMON, 560, ["helmet", "scanner", "vendor"],
+			{"mode": "scan", "model": "apex", "cooldown": 25.0, "scan_radius": 40.0, "glass_color": Color(1.0, 0.45, 0.15)},
+			"A sealed racing shell. A scan pulse shows where everyone within 40 meters stood. They hear it.")
 	register("helm_warden", "Warden Helmet", Rarity.UNCOMMON, 600, ["helmet", "tactical", "vendor"],
 			{"mode": "threat", "cooldown": 30.0, "threat_range": 60.0, "glass_color": Color(0.55, 0.8, 1.0)},
 			"Shows where a hit came from, the health of who you aim at, and what is in nearby loot. "

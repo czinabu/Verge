@@ -677,6 +677,9 @@ var _helmet_at := ""
 var _shadow_body: MeshInstance3D
 var _shadow_parts := 0
 var _frame_parts: Array[Node3D] = []
+## The frame's pieces as drawn, laid on the body (`_lay_on_body`), and its
+## yoke (`_lay_yoke`), skinned on the skeleton.
+var _frame_laid: Array = []
 ## The storage rig worn for the pack (`_update_pack`): its lumbar pack low
 ## on the back (null on the smaller tiers), moved clear of what is behind
 ## it by `_fit_worn`; its other pieces (belt pouches, chest rig, thigh rig),
@@ -1494,6 +1497,7 @@ func _gear_shadows(on: bool) -> void:
 
 func _update(delta: float) -> void:
 	_poses_done += 1
+	_finish_laying()
 	if actor.body_mesh:
 		visible = actor.body_mesh.visible
 	if actor.weapons.size() != _weapons_seen or _has_bare_weapon():
@@ -2474,7 +2478,7 @@ func _update_helmet() -> void:
 		return
 	var bone: String = "Head" if _skeleton and _skeleton.find_bone("Head") >= 0 else _def.get("neck", "")
 	# A skin's own "scrap" helmet is the Junker's bucket (mode "").
-	var mode := actor.visor.mode if own == "" else ("" if own == "scrap" else own)
+	var mode := helmet_design(actor.visor.item_id, actor.visor.mode) if own == "" else ("" if own == "scrap" else own)
 	var glass := actor.visor.glass_color if own == "" else actor.body_color.lightened(0.2)
 	var tier := actor.visor.tier if own == "" else 1
 	var own_frame: String = _def.get("frame", "")
@@ -2663,6 +2667,14 @@ func _unhide(root: Node) -> void:
 		if visual.layers == bit:
 			visual.layers = visual.get_meta("layers_before", 1)
 		_head_hidden.erase(visual)
+
+
+## Which helmet model the helmet item `id` is worn as: its "model" stat (a
+## design modelled in Blender, `HelmetModel.MODELS`), else its visor `mode`.
+static func helmet_design(id: String, mode: String) -> String:
+	if id == "" or not ItemDB.has_item(id):
+		return mode
+	return str(ItemDB.item_stats(id).get("model", mode))
 
 
 ## The helmet model for a visor `mode` (see `Visor`): a shell of `size` round
@@ -4610,28 +4622,47 @@ const FRAME_BULK := {
 ## olive carrier with a radio, admin and hydration pouches; the Thermal a
 ## white shell over a quilted liner with heat coils and a heater pack
 ## (bright on thermal); the Bulwark dark gunmetal with glowing back vents
-## (it runs hot) and hazard chevrons.
+## (it runs hot) and hazard chevrons. "cut" gives each its own silhouette
+## (`ArmorModel.Kit.cut_of`), so no two read alike from across a field:
+## Scrap one oversized pad on the left and a bare strapped right arm, the
+## Runner a narrow chest plate with slim armbands and no thigh plates, the
+## Trooper padded cloth shoulders and thighs, the Thermal quilted sleeves,
+## the Bulwark a ridge standing up along each pauldron.
 const FRAME_STYLES := {
 	"scrap": {"plate": Color(0.45, 0.28, 0.17), "plate2": Color(0.3, 0.2, 0.14), "fabric": Color(0.3, 0.27, 0.22),
 			"strap": Color(0.14, 0.12, 0.1), "suit": Color(0.11, 0.1, 0.09), "accent": Color(0.85, 0.55, 0.25),
-			"metal": Color(0.45, 0.44, 0.42), "rough": 0.9, "glow": 0.8, "details": ["patches"]},
+			"metal": Color(0.45, 0.44, 0.42), "rough": 0.9, "glow": 0.8, "details": ["patches"],
+			"cut": {"pad_L": "big", "pad_R": "strap", "tasset_R": "none"}},
 	"runner": {"plate": Color(0.48, 0.52, 0.58), "plate2": Color(0.26, 0.29, 0.33), "fabric": Color(0.3, 0.32, 0.35),
 			"strap": Color(0.14, 0.15, 0.17), "suit": Color(0.13, 0.14, 0.16), "accent": Color(0.3, 0.85, 1.0),
-			"metal": Color(0.5, 0.53, 0.56), "details": ["spine"]},
+			"metal": Color(0.5, 0.53, 0.56), "details": ["spine"],
+			"cut": {"pad": "band", "tasset": "none", "chest_w": 0.7}},
 	"trooper": {"plate": Color(0.36, 0.37, 0.27), "plate2": Color(0.24, 0.25, 0.19), "fabric": Color(0.46, 0.42, 0.31),
 			"strap": Color(0.2, 0.19, 0.15), "suit": Color(0.07, 0.07, 0.065), "accent": Color(1.0, 0.7, 0.28),
-			"metal": Color(0.48, 0.48, 0.46), "details": ["radio", "admin", "hydration"]},
+			"metal": Color(0.48, 0.48, 0.46), "details": ["radio", "admin", "hydration"],
+			"cut": {"pad": "soft", "tasset": "soft"}},
 	"thermal": {"plate": Color(0.54, 0.55, 0.54), "plate2": Color(0.36, 0.38, 0.4), "fabric": Color(0.4, 0.42, 0.45),
 			"strap": Color(0.24, 0.25, 0.27), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.45, 0.12),
-			"metal": Color(0.6, 0.62, 0.64), "rough": 0.78, "details": ["quilt", "coils", "heater"]},
+			"metal": Color(0.6, 0.62, 0.64), "rough": 0.78, "details": ["quilt", "coils", "heater"],
+			"cut": {"pad": "soft", "puffs": {"UpperArm": [0.4, 0.53, 0.66, 0.79]}}},
 	"bulwark": {"plate": Color(0.26, 0.27, 0.29), "plate2": Color(0.14, 0.145, 0.155), "fabric": Color(0.19, 0.19, 0.2),
 			"strap": Color(0.08, 0.08, 0.085), "suit": Color(0.045, 0.045, 0.05), "accent": Color(1.0, 0.42, 0.12),
-			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"]},
+			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"],
+			"cut": {"ridge": true}},
+	# The sets of their own vibe (`ArmorModel` "sets"): lacquered red lames
+	# laced in lit gold cord over an indigo suit, and pale ceramic and
+	# racing-orange muscle plates over a slate suit with lit seams.
+	"ronin": {"plate": Color(0.46, 0.07, 0.06), "plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22),
+			"strap": Color(0.07, 0.07, 0.12), "suit": Color(0.04, 0.04, 0.05), "accent": Color(1.0, 0.68, 0.25),
+			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "details": [], "cut": {"set": "ronin", "yoke": "plate2", "yoke_neck": -0.02}},
+	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
+			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
+			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "details": [], "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
 const FRAME_LOOKS := {"plate_light": "scrap", "frame_runner": "runner", "frame_trooper": "trooper",
-		"frame_thermal": "thermal", "frame_bulwark": "bulwark"}
+		"frame_thermal": "thermal", "frame_bulwark": "bulwark", "frame_ronin": "ronin", "frame_apex": "apex"}
 ## How far out armor of each weight holds the arms (`Locomotion.arm_clear`,
 ## metres at the elbow).
 const ARM_CLEAR := {"light": 0.025, "medium": 0.035, "heavy": 0.05}
@@ -4714,6 +4745,11 @@ func _update_frame() -> void:
 		if is_instance_valid(part):
 			part.queue_free()
 	_frame_parts.clear()
+	for laid: Variant in _frame_laid:
+		if is_instance_valid(laid):
+			(laid as Node).queue_free()
+	_frame_laid.clear()
+	_lay_jobs.clear()
 	_teach_arm.call_deferred()
 	if id == "" or _skeleton == null:
 		return
@@ -4723,11 +4759,13 @@ func _update_frame() -> void:
 	frame.scale = Vector3.ONE * _body_scale
 	_frame_parts.append(_hang(frame, "Frame", _def.get("back_bone", ""), frame_offset,
 			Vector3(0.0, height * 0.72, 0.0) + frame_offset, true))
+	var lay := [[_frame_parts[-1], "PartBody", ["Abdomen", "Torso", "Chest", "Neck", "Shoulder.L", "Shoulder.R"]]]
 	var hips: String = _def.get("hip_bone", "")
 	if hips != "" and _skeleton.find_bone(hips) >= 0:
 		var belt := build_belt(id, paint, build)
 		belt.scale = Vector3.ONE * _body_scale
 		_frame_parts.append(_hang(belt, "Belt", hips, Vector3.ZERO, Vector3.ZERO, true))
+		lay.append([_frame_parts[-1], "PartLegs", ["Hips", "Abdomen", "Torso"]])
 	for side: String in ["L", "R"]:
 		var out := -1.0 if side == "L" else 1.0
 		for limb: Array in [["UpperArm", "LowerArm", build_pad(id, out, paint, build), Vector3(pad_offset.x * out, pad_offset.y, pad_offset.z)],
@@ -4739,9 +4777,150 @@ func _update_frame() -> void:
 			if held == null:
 				piece.free()
 			else:
+				# A limb's pieces stay on their bone: a limb is one bone between
+				# its joints, and skinned, the lapped lames of a pad slid
+				# through each other.
 				_frame_parts.append(held)
+	for each: Array in lay:
+		_lay_on_body(each[0], each[1], each[2])
+	_lay_yoke(id, paint, build)
+	_finish_laying()
 	if _detail_every > 1:
 		_gear_shadows(false)
+
+
+## Draws a hung armor piece skinned to the body part under it
+## (`ArmorModel.conform`, on that part's skin, weighted by the skin of
+## `bones`), so it moves with the body instead of riding one bone stiffly,
+## and hides the hung one, which stays for what measures the armor (the
+## worn fit, the weapon arm). Left hung if the body has no such part.
+func _lay_on_body(held: Node3D, part_name: String, bones: Array) -> void:
+	var body := _skeleton.find_child(part_name, true, false) as MeshInstance3D
+	var attach := held as BoneAttachment3D
+	if body == null or body.skin == null or body.mesh == null or attach == null:
+		return
+	var bone := _skeleton.find_bone(attach.bone_name)
+	var holder := attach.get_child(0) as Node3D
+	if bone < 0 or holder == null:
+		return
+	var keep := PackedInt32Array()
+	for i in body.skin.get_bind_count():
+		var name := str(body.skin.get_bind_name(i))
+		if name == "" and body.skin.get_bind_bone(i) >= 0:
+			name = _skeleton.get_bone_name(body.skin.get_bind_bone(i))
+		if name in bones:
+			keep.append(i)
+	var at_rest := _skeleton.get_bone_global_rest(bone) * holder.transform
+	for node in holder.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or not mi.visible:
+			continue
+		var local := Transform3D.IDENTITY
+		var walk: Node = mi
+		while walk != holder:
+			local = (walk as Node3D).transform * local
+			walk = walk.get_parent()
+		var job := ArmorModel.conform_job(mi.mesh, at_rest * local, body.mesh, keep)
+		if job.has("done") and job["done"] == null:
+			continue
+		_lay_jobs.append([job, mi.get_instance_id(), body.get_instance_id(), "Laid" + str(held.name)])
+
+
+## Pieces waiting to be laid on the body (`_lay_on_body`): [job, the hung
+## mesh's instance id, the body part's, the name], and the worker on them.
+var _lay_jobs: Array = []
+var _lay_task := -1
+
+
+## Lays the pieces whose weights are worked out: each drawn skinned to the
+## body part in place of the hung one. A piece not laid before is worked out
+## on a worker thread first (a few hundred milliseconds a frame look), the
+## hung one shown till then. Run each frame while any wait.
+func _finish_laying() -> void:
+	if _lay_jobs.is_empty():
+		return
+	if _lay_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_lay_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_lay_task)
+		_lay_task = -1
+	var waiting := _lay_jobs.filter(func(each: Array) -> bool:
+			return not (each[0] as Dictionary).has("done") and not (each[0] as Dictionary).has("ran"))
+	if not waiting.is_empty():
+		_lay_task = WorkerThreadPool.add_task(_lay_run.bind(waiting), true, "lay armor")
+		return
+	var jobs := _lay_jobs
+	_lay_jobs = []
+	for each: Array in jobs:
+		var body := instance_from_id(each[2]) as MeshInstance3D
+		if body == null or not is_instance_valid(body) or _skeleton == null:
+			continue
+		if (each[0] as Dictionary).has("yoke_job"):
+			var shape := ArmorModel.yoke_finish(each[0])
+			if shape == null:
+				continue
+			var yoke := MeshInstance3D.new()
+			yoke.name = each[3]
+			yoke.mesh = shape
+			_skeleton.add_child(yoke)
+			yoke.skeleton = yoke.get_path_to(_skeleton)
+			yoke.skin = body.skin
+			_frame_laid.append(yoke)
+			look._weather_model(yoke, 0.5, 0.6)
+			continue
+		var mi := instance_from_id(each[1]) as MeshInstance3D
+		if mi == null or not is_instance_valid(mi):
+			continue
+		var mesh := ArmorModel.conform_finish(each[0])
+		if mesh == null:
+			continue
+		var laid := MeshInstance3D.new()
+		laid.name = each[3]
+		laid.mesh = mesh
+		laid.material_override = mi.material_override
+		laid.cast_shadow = mi.cast_shadow
+		for k in mi.get_surface_override_material_count():
+			laid.set_surface_override_material(k, mi.get_surface_override_material(k))
+		_skeleton.add_child(laid)
+		laid.skeleton = laid.get_path_to(_skeleton)
+		laid.skin = body.skin
+		mi.visible = false
+		_frame_laid.append(laid)
+
+
+## Works out the waiting pieces, on the worker. Static, so the task holds
+## nothing of a skin that is freed before it ends.
+static func _lay_run(waiting: Array) -> void:
+	for each: Array in waiting:
+		if (each[0] as Dictionary).has("yoke_job"):
+			ArmorModel.yoke_run(each[0])
+		else:
+			ArmorModel.conform_run(each[0])
+		(each[0] as Dictionary)["ran"] = true
+
+
+## A skin leaving the tree waits for its worker, so no task outlives it (an
+## unclaimed task at quit crashed the engine's shutdown).
+func _exit_tree() -> void:
+	if _lay_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_lay_task)
+		_lay_task = -1
+
+
+## The frame's yoke over the shoulders and collarbone (`ArmorModel.yoke`),
+## laid on the torso's own skin and drawn with its skin, so it rests there
+## and moves as the skin does in every pose.
+func _lay_yoke(id: String, paint: String, build: String) -> void:
+	var body := _skeleton.find_child("PartBody", true, false) as MeshInstance3D
+	if body == null or body.skin == null or body.mesh == null:
+		return
+	var job := ArmorModel.yoke_job(frame_weight(id), frame_style(id, paint), build, body.mesh)
+	if job.has("done") and job["done"] == null:
+		return
+	# Cut on a worker thread like the pieces laid on the body
+	# (`_finish_laying`), with no hung piece to hide.
+	job["yoke_job"] = true
+	_lay_jobs.append([job, 0, body.get_instance_id(), "FrameYoke"])
 
 
 ## Shows the weapon arm the trunk and what is hung on it, so it keeps
@@ -5343,7 +5522,8 @@ func _hang_limb(part: Node3D, bone: String, child: String, offset: Vector3) -> N
 
 
 ## Everyone wears the tactical suit (`Human.suit_for`); under a frame it
-## takes the frame look's colours, the cuffs lit in its accent, and keeps
+## takes the frame look's colours, the cuffs lit in its accent and its
+## second colour the carrier's fabric, and keeps
 ## its style (cut and cloth). `style`
 ## empty gives each part its own suit back. View only; the appearance is
 ## untouched.
@@ -5358,8 +5538,12 @@ func _wear_undersuit(style: Dictionary) -> void:
 			cloth = cloth.darkened(0.4)
 		mat.set_shader_parameter("suit_color", cloth)
 		mat.set_shader_parameter("suit_trim", style["accent"] if not style.is_empty() else own["trim"])
-		# The style stays; its second colour follows the paint.
-		mat.set_shader_parameter("suit_second", Human.second_shade(cloth, own.get("contrast", -0.5)))
+		# The style stays; its second colour follows the paint. Under a
+		# frame it is the carrier's fabric: a style's own second shade of
+		# the dark undersuit can be near white (the pressure suit's side
+		# panels), and read as a shirt through the plates' armholes.
+		mat.set_shader_parameter("suit_second", style["fabric"].darkened(0.25) if not style.is_empty() and not feet
+				else Human.second_shade(cloth, own.get("contrast", -0.5)))
 
 
 ## Turns the top style's collar, hood and cuffs (`Human.SUIT_GEAR`) off
