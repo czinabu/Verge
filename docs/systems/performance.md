@@ -46,6 +46,11 @@ a scenery army, a new prop kit):
    --seconds 30`, then the same with `--view third`, then `--bots` at
    two and a half times the budget. Windowed on the reference PC (with a
    heads-up to Caleb; frame-rate runs need the PC to themselves).
+   Always pass `--bots` and `--render-thread separate`: without them the
+   bench runs the 120-bot stress test on the editor's single render
+   thread, which is far over the budget in every world (Ashfront at 120
+   bots: about 4,900 draws and a 31 ms median) and says nothing about
+   whether a world meets it.
 2. `--probe` on the same run: what the draw calls go to (bodies, body
    shadow casters, far copies, sun shadows, and each big node of the map,
    "without <node>"). Anything over 500 draws gets a look.
