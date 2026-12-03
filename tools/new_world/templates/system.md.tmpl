@@ -12,3 +12,22 @@ do, and keep DESIGN.md's section for the world in step.
   `worlds/__ID__/world.gd`), one row a kind, built by `equip_bot`. Check
   it with `tests/__ID___tests.gd` and by eye with
   `visual_check.tscn -- <dir> --__ID__-only`.
+
+## Performance
+
+__NAME__ must meet the budget in `docs/systems/performance.md` before it
+is called done. Fill this in as the world is built and measured:
+
+- Measured on the reference PC with
+  `frame_bench.tscn -- --world __ID__ --look --seed 7` at the world's
+  enemy budget, in both views: median frame, 1% worst, frames over
+  50 ms, tick, draws and render CPU (add the numbers here and in the PR).
+- The profiler's top five script functions by own time
+  (`tools/profile/profile.gd`), and no errors or "RenderingServer
+  synchronizations" warnings while measuring.
+- Map dressing: drawn through `Look.prop_field`, a `MultiMeshInstance3D`
+  or `Look.merge_pieces`, never hundreds of separate meshes; small props
+  cast no shadow and fade by size.
+- Shadow casters (`--probe`): only the ground, buildings and big rocks.
+- New enemies built from pieces fold their still pieces into one shadow
+  (`ActorSkin._fold_hung_shadows`) and can go far (`ActorSkin.can_go_far`).
