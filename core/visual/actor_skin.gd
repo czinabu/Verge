@@ -6208,7 +6208,10 @@ func _update_wing_air(gliding: bool, delta: float) -> void:
 	var climb := smoothstep(wing_tuck_climb.x, wing_tuck_climb.y, actor.velocity.y) if gliding else 0.0
 	# A boost sweeps them back in a V while its thrust lasts.
 	var boost := 1.0 if gliding and actor.air_dash_left > 0.0 else 0.0
-	_wing_tuck = lerpf(_wing_tuck, maxf(maxf(fast, climb), boost), 1.0 - exp(-wing_tuck_rate * delta))
+	# A hard turn spreads them again to carry its load: fast through a
+	# banked turn, the wings stay out and the body banks on them.
+	var carry := 1.0 - smoothstep(0.0, 0.4, _wing_load)
+	_wing_tuck = lerpf(_wing_tuck, maxf(maxf(fast * carry, climb), boost), 1.0 - exp(-wing_tuck_rate * delta))
 	# The arms reach out under the wings only to steer them (Caleb: the
 	# Falcon does not hold them out all the time): into a turn, a pull, a
 	# flare or a stall; a steady glide rests them.

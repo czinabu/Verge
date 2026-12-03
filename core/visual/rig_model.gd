@@ -295,7 +295,9 @@ func _jetpack(id: String) -> Node3D:
 		# back so the flame clears the legs.
 		var nozzle_root := Node3D.new()
 		var bottom := -0.03 - pod_h * 0.5 - pod_r * 0.3
-		nozzle_root.position = Vector3(x, bottom, pod_z)
+		# Set a little forward, so the bell canted back stays in front of the
+		# weapon rails.
+		nozzle_root.position = Vector3(x, bottom, pod_z - 0.012)
 		nozzle_root.basis = Basis(Vector3.FORWARD, side * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_back_cant)
 		root.add_child(nozzle_root)
 		nozzle_root.add_child(_cylinder(pod_r * 0.62, pod_r * 0.75, 0.026, Vector3(0, -0.013, 0), _mat(trim), Vector3.ZERO, 16))
