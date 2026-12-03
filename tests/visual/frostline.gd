@@ -35,6 +35,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["engine", Vector2(mid.call(-160.0) + 10.0, -160.0), Vector2(mid.call(-235.0), -235.0), 2.0],
 		["rim_close", Vector2(mid.call(200.0) - 50.0, 200.0), Vector2(mid.call(200.0) - 90.0, 186.0), 1.8],
 		["high", Vector2(mid.call(240.0) + 60.0, 240.0), Vector2(mid.call(40.0), 40.0), 50.0],
+		# The east wall's foot away from any ramp, close: its clad faces.
+		["cliff", Vector2(mid.call(40.0) + 8.0, 40.0), Vector2(mid.call(18.0) + FrostMap.half_width(18.0) + 4.0, 18.0), 1.8],
 		# A heater hut's open front from the valley side of its shelf.
 		["hut", FrostMap.shelf_point(20.0, 1.0) - Vector2(8.0, -3.0), FrostMap.shelf_point(20.0, 1.0), 2.6],
 		# The frozen river close up, and the lake from its south shore.

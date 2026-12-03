@@ -135,7 +135,18 @@ date in the same PR.
   high cloud, soft long shadows and a blue haze that takes the far rim;
   the whiteout storm is unchanged. Its rock is matte (`rock_rough`), and
   the slabs along the walls wear the rock scan with snow on their ledges
-  (`ICE_WALL`, `Look.surface("rock")`), never polished concrete. Snow
+  (`ICE_WALL`, `Look.surface("rock")`), never polished concrete. Where
+  the view is drawn those slabs are clad (`_dress_walls`): each box stays
+  the solid, its mesh hidden, under two scanned cliff faces stacked up it
+  (`PlanetProps.field`, kind "cliff", worn in the Glacier's ground so snow
+  lies on their ledges), each scaled evenly (a scan stretched one way
+  smears into a smooth sheet), as wide as the gap to the next slab, no
+  deeper than the box and set back into the wall, so no face stands where
+  a body can walk; a row more is set into the steep slope under the rim's
+  lip (flight only). Six slabs are icefalls instead (`ICEFALLS`,
+  `_icefall`): fluted columns of blue ice inside the box, one mesh for all.
+  The faces are a few draws a stretch of wall (one batch a variant a
+  120 m cell), never a node each. Snow
   meets rock along a ragged line: the ground shader's `slope_noise` and
   `slope_blot` move the edge by wide noise blots, where the plain test
   followed the ground grid's steps as even white teeth along every cliff
@@ -144,7 +155,8 @@ date in the same PR.
   of grey glaze ice on the floor (`GroundDress.marks`), from its own RNG.
   The river's ice plates and the river's and lake's crack lines are drawn
   one mesh a material (`_deco`, `_flush_deco`), never a mesh each. Check
-  with `--frostline-only` (the mouth, a wall's foot, the shelf, the lake,
+  with `--frostline-only` (the mouth, a wall's foot, the east wall's
+  clad foot close up, the shelf, the lake,
   the Engine, the rim, from high up, a heater hut's front, the river close
   up, the lake from its shore and a body in third person on the shelf).
 - Performance (`docs/systems/performance.md`): Frostline aims under the

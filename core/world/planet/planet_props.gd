@@ -29,6 +29,9 @@ const SCANS := {
 	# them with "min_slope", so they stand where the ground already breaks):
 	# the cliffs are free Megascans (`tools/megascans`).
 	"outcrop": ["cliff_sharp", "rock_face_01", "cliff_quarry", "rock_face_02"],
+	# Faces of a cliff, broad and shallow, for a map to clad its walls with
+	# (`field`): the thinnest scans first.
+	"cliff": ["cliff_sharp", "cliff_quarry", "cliff_coast", "rock_face_02"],
 }
 
 static var _meshes := {}
@@ -102,19 +105,62 @@ static func scatter(parent: Node3D, type: PlanetType, height_of: Callable, half:
 			var node := MultiMeshInstance3D.new()
 			node.name = "%s_%d" % [kind, v]
 			node.multimesh = mm
-			if _scan_of(kind, v) != "":
-				node.material_override = Planet.scan_material(type, _scan_of(kind, v))
-			elif kind in ["boulder", "slab", "spire", "outcrop"]:
-				node.material_override = Planet.ground_material(type)
-			# Small things fade out first; landmarks stay.
-			var fade := {"boulder": 220.0, "slab": 320.0, "crystal": 160.0, "shard": 400.0, "outcrop": 900.0}
-			if fade.has(kind):
-				node.visibility_range_end = fade[kind]
-				node.visibility_range_end_margin = 30.0
-				node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			if kind in ["crystal"]:
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_wear(node, kind, v, type)
 			root.add_child(node)
+
+
+## Places one kind at spots a map chose (a cliff face clad along a wall,
+## say), where `scatter` picks its own: `placed` is a list of
+## `[variant, Transform3D]`, each transform standing a 1 m prop of the kind
+## (its mesh as `mesh` makes it, base at y 0) where it goes, scale and all.
+## Drawn like `scatter`'s: one `MultiMeshInstance3D` per variant per square
+## `cell` metres across, so a long wall is culled in pieces, worn in the
+## type's ground (`Planet.scan_material`), fading by the kind's size. View
+## only: no collision, the map keeps its own solids.
+static func field(parent: Node3D, type: PlanetType, kind: String, placed: Array, cell := 100.0) -> Node3D:
+	if not Look.enabled:
+		return null
+	var root := Node3D.new()
+	root.name = kind.capitalize() + "Field"
+	parent.add_child(root)
+	var groups := {}
+	for entry: Array in placed:
+		var at: Transform3D = entry[1]
+		var key := Vector3i(int(entry[0]) % VARIANTS, floori(at.origin.x / cell), floori(at.origin.z / cell))
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(at)
+	for key: Vector3i in groups:
+		var list: Array = groups[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh(kind, key.x, type)
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.name = "%s_%d_%d_%d" % [kind, key.x, key.y, key.z]
+		node.multimesh = mm
+		_wear(node, kind, key.x, type)
+		root.add_child(node)
+	return root
+
+
+## A kind's look on a placed `MultiMeshInstance3D`: its scan or the type's
+## ground, and how far it is drawn.
+static func _wear(node: MultiMeshInstance3D, kind: String, variant: int, type: PlanetType) -> void:
+	if _scan_of(kind, variant) != "":
+		node.material_override = Planet.scan_material(type, _scan_of(kind, variant))
+	elif kind in ["boulder", "slab", "spire", "outcrop", "cliff"]:
+		node.material_override = Planet.ground_material(type)
+	# Small things fade out first; landmarks stay.
+	var fade := {"boulder": 220.0, "slab": 320.0, "crystal": 160.0, "shard": 400.0, "outcrop": 900.0, "cliff": 900.0}
+	if fade.has(kind):
+		node.visibility_range_end = fade[kind]
+		node.visibility_range_end_margin = 30.0
+		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if kind in ["crystal"]:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## One variant of a kind, made once and kept.

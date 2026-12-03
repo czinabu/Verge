@@ -684,6 +684,11 @@ func _ground(at: Vector2) -> Vector3:
 ## Ice slabs stood along both walls in a steady rhythm, at the foot of the
 ## cliff and on the shelf's face: the same three sizes over and over. They
 ## are cover along the wall's foot, and they hide the heightfield's steps.
+## The slabs along the walls' feet (`_build_walls`): { body, size, side,
+## upper }. Their boxes are the solid; `_dress_walls` clads them.
+var _slabs: Array[Dictionary] = []
+
+
 func _build_walls() -> void:
 	var sizes := [Vector3(7, 15, 3), Vector3(5, 12, 3), Vector3(9, 17, 3.5)]
 	var z := 290.0
@@ -697,9 +702,11 @@ func _build_walls() -> void:
 			var low: Vector3 = sizes[(i + int(side > 0.0)) % 3]
 			var body := _box(low, Vector3(centre(z) + side * (w + 2.5), f + low.y * 0.4, z), ICE_WALL)
 			body.rotation = Vector3(0, PI / 2.0 + side * 0.06, side * 0.08)
+			_slabs.append({"body": body, "size": low, "side": side, "upper": false})
 			var high: Vector3 = sizes[(i + 1) % 3] * Vector3(1, 1.4, 1)
 			var upper := _box(high, Vector3(centre(z) + side * (w + SHELF_TO + 2.0), f + SHELF + high.y * 0.35, z), ICE_WALL)
 			upper.rotation = Vector3(0, PI / 2.0, side * 0.1)
+			_slabs.append({"body": upper, "size": high, "side": side, "upper": true})
 		z -= 13.0
 		i += 1
 
@@ -1722,7 +1729,8 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon, _dress_frost]:
+	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon, _dress_frost,
+			_dress_walls]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -1777,6 +1785,175 @@ func _dress_frost(art: Node3D) -> void:
 				"turn": rng.randf_range(1.3, 1.8), "color": Color(grey * 0.86, grey * 0.94, grey * 1.04),
 				"kind": GroundDress.GLAZED, "strength": rng.randf_range(0.6, 0.9), "lift": 0.09})
 	art.add_child(GroundDress.marks(marks, func(x: float, zz: float) -> float: return terrain.height_at(x, zz), "Snow008A", 0.7))
+
+
+## The walls' feet clad in scanned cliff faces, worn in the Glacier's own
+## ground so snow lies on their ledges and the rock bands match the slopes
+## (`PlanetProps.field`, a few draws a stretch of wall, not a box each).
+## Each slab's box stays the solid; its face is drawn a little wider than
+## the box, so the faces run on into one wall with no seams of bare
+## terrain, but no deeper than it, so nothing shows where a body can walk.
+## Here and there a slab is an icefall instead: blue glacial ice frozen
+## down the face (`_icefall`). Its own RNG, so nothing before it shifts.
+const ICEFALLS := 6
+## The scans' faces look along their -z (flip if a scan's back shows).
+const CLIFF_FRONT := 1.0
+
+
+func _dress_walls(art: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 91
+	# The icefalls: lower slabs spread down the valley, alternating sides.
+	var falls := {}
+	var lower: Array[int] = []
+	for k in _slabs.size():
+		if not _slabs[k]["upper"]:
+			lower.append(k)
+	for n in ICEFALLS:
+		var from := int((n + 0.5) / ICEFALLS * lower.size())
+		var want := 1.0 if n % 2 == 0 else -1.0
+		for j in range(from, mini(from + 4, lower.size())):
+			if float(_slabs[lower[j]]["side"]) == want:
+				falls[lower[j]] = true
+				break
+	var placed: Array = []
+	var ice := SurfaceTool.new()
+	ice.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in _slabs.size():
+		var slab := _slabs[k]
+		var body: Node3D = slab["body"]
+		var size: Vector3 = slab["size"]
+		var side: float = slab["side"]
+		var t := body.global_transform
+		for child in body.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+		var foot := t.origin - t.basis.y.normalized() * size.y * 0.5
+		if falls.has(k):
+			_icefall(ice, t, size, side, rng)
+			continue
+		# Two faces stacked up the slab, each scaled evenly (a scan stretched
+		# one way smears its ledges into a smooth sheet), as wide as the gap
+		# to the next slab, and squeezed front to back only as far as the
+		# box is deep.
+		var up := t.basis.y.normalized()
+		var rise := 0.0
+		for row in 2:
+			var variant := rng.randi() % PlanetProps.VARIANTS
+			var scan := PlanetProps.mesh("cliff", variant, planet).get_aabb()
+			var tall := size.y * (0.62 if row == 0 else 0.5) * rng.randf_range(0.95, 1.1)
+			var scale := tall / maxf(scan.size.y, 0.01)
+			scale = maxf(scale, size.x * rng.randf_range(1.15, 1.35) / maxf(scan.size.x, 0.01))
+			var depth := minf(scale, (size.z + 0.5) / maxf(scan.size.z, 0.01))
+			# Its face toward the valley, with a little wander.
+			var face := Basis(Vector3.UP, (0.0 if side * CLIFF_FRONT < 0.0 else PI) + rng.randf_range(-0.15, 0.15))
+			var basis := t.basis.orthonormalized() * face * Basis.from_scale(Vector3(scale, scale, depth))
+			var along := t.basis.x.normalized() * rng.randf_range(-0.12, 0.12) * size.x
+			# Set back into the wall a little, so between two slabs (where the
+			# slope is the solid) the face stands no further out than it.
+			var back := t.basis.z.normalized() * side * 0.6
+			placed.append([variant, Transform3D(basis, foot + up * (rise - 0.5) + along + back)])
+			rise += scan.size.y * scale * 0.82
+	# The rim's lip: the steep top of the wall over the shelf, where the
+	# ground's own triangles turned the snow line into even teeth. A row of
+	# faces set into the slope (the slope is the solid; these stand no more
+	# than a metre or two proud of it).
+	var z := 290.0
+	while z > -258.0:
+		for side: float in [-1.0, 1.0]:
+			var lip := Vector2(centre(z) + side * (half_width(z) + SHELF_TO + 4.5), z + rng.randf_range(-2.0, 2.0))
+			var variant := rng.randi() % PlanetProps.VARIANTS
+			var scan := PlanetProps.mesh("cliff", variant, planet).get_aabb()
+			var scale := rng.randf_range(14.0, 18.0) / maxf(scan.size.x, 0.01)
+			var depth := minf(scale, 3.0 / maxf(scan.size.z, 0.01))
+			var yaw := PI / 2.0 + (0.0 if side * CLIFF_FRONT < 0.0 else PI) + rng.randf_range(-0.2, 0.2)
+			var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(scale, scale, depth))
+			placed.append([variant, Transform3D(basis, Vector3(lip.x, terrain.height_at(lip.x, lip.y) - 2.0, lip.y))])
+		z -= rng.randf_range(11.0, 14.0)
+	if not placed.is_empty():
+		PlanetProps.field(art, planet, "cliff", placed, 120.0)
+	if not falls.is_empty():
+		ice.generate_normals()
+		var mesh := ice.commit()
+		mesh.surface_set_material(0, _ice_fall_material())
+		var node := MeshInstance3D.new()
+		node.name = "Icefalls"
+		node.mesh = mesh
+		art.add_child(node)
+
+
+## An icefall over one slab: a curtain of columns of blue ice, fat at the
+## top and running thin to the foot, some bunched into fluted pillars,
+## within the slab's box (so nobody walks into ice that isn't solid).
+func _icefall(tool: SurfaceTool, t: Transform3D, size: Vector3, side: float, rng: RandomNumberGenerator) -> void:
+	var b := t.basis.orthonormalized()
+	var top := t.origin + b.y * size.y * 0.5
+	# The face toward the valley: the slab's local -z on the east wall.
+	var out := -side
+	var columns := int(size.x * 1.3)
+	for c in columns:
+		var across := (float(c) + rng.randf_range(0.1, 0.9)) / columns - 0.5
+		# Most run down to the foot and flare where they pooled; a few in
+		# front are icicles that stopped short.
+		var short := rng.randf() < 0.25
+		var length := size.y * (rng.randf_range(0.35, 0.7) if short else rng.randf_range(0.92, 1.02))
+		var radius := rng.randf_range(0.5, 1.1)
+		var root := top + b.x * across * size.x * 0.95 + b.z * out * (size.z * 0.5 - radius * (0.4 if short else 1.0)) \
+				- b.y * rng.randf_range(0.0, 0.8)
+		_ice_column(tool, root, -b.y, radius * (0.6 if short else 1.0), length, not short, rng)
+
+
+## One column of ice hanging from `root` along `down`: fluted, wobbling,
+## eight-sided; a column that reached the ground (`flare`) swells where it
+## pooled, an icicle runs to a point.
+func _ice_column(tool: SurfaceTool, root: Vector3, down: Vector3, radius: float, length: float, flare: bool,
+		rng: RandomNumberGenerator) -> void:
+	var sides := 8
+	var rings := 8
+	var side_a := down.cross(Vector3.FORWARD if absf(down.z) < 0.9 else Vector3.RIGHT).normalized()
+	var side_b := down.cross(side_a).normalized()
+	var drift := Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.15, 0.15))
+	var ring_pts: Array[PackedVector3Array] = []
+	for r in rings + 1:
+		var f := float(r) / rings
+		var rr: float
+		if flare:
+			rr = radius * (0.85 + 0.25 * sin(f * 9.0 + radius * 7.0) * 0.4 + 0.9 * pow(f, 4.0))
+		else:
+			rr = radius * (1.0 - pow(f, 1.4))
+		rr *= rng.randf_range(0.9, 1.1)
+		var pts := PackedVector3Array()
+		var at := root + down * length * f + (side_a * drift.x + side_b * drift.y) * sin(f * PI)
+		for k in sides:
+			var a := TAU * k / sides
+			# Flutes: every other edge drawn in a little.
+			var flute := 1.0 if k % 2 == 0 else 0.82
+			pts.append(at + (side_a * cos(a) + side_b * sin(a)) * maxf(rr * flute, 0.02))
+		ring_pts.append(pts)
+	for r in rings:
+		for k in sides:
+			var a0 := ring_pts[r][k]
+			var a1 := ring_pts[r][(k + 1) % sides]
+			var b0 := ring_pts[r + 1][k]
+			var b1 := ring_pts[r + 1][(k + 1) % sides]
+			for v in [a0, b0, a1, a1, b0, b1]:
+				tool.add_vertex(v)
+
+
+## Glacial ice: pale blue, glossy, a little light through it.
+func _ice_fall_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.46, 0.68, 0.84)
+	m.roughness = 0.2
+	m.metallic_specular = 0.75
+	m.rim_enabled = true
+	m.rim = 0.4
+	m.rim_tint = 0.6
+	m.emission_enabled = true
+	m.emission = Color(0.12, 0.3, 0.48)
+	m.emission_energy_multiplier = 0.2
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
 
 
 ## The frozen river and lake: plates of clear ice over the channel, cracked,
