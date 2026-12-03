@@ -22,6 +22,9 @@ is called done. Fill this in as the world is built and measured:
   `frame_bench.tscn -- --world __ID__ --look --seed 7` at the world's
   enemy budget, in both views: median frame, 1% worst, frames over
   50 ms, tick, draws and render CPU (add the numbers here and in the PR).
+- The profiler's top five script functions by own time
+  (`tools/profile/profile.gd`), and no errors or "RenderingServer
+  synchronizations" warnings while measuring.
 - Map dressing: drawn through `Look.prop_field`, a `MultiMeshInstance3D`
   or `Look.merge_pieces`, never hundreds of separate meshes; small props
   cast no shadow and fade by size.

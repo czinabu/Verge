@@ -23,6 +23,7 @@ first and third person:
 | 1% worst frame | 25 ms or less | 20.7 ms, 22.9 ms |
 | frames over 50 ms in 30 s | 5 or fewer | 3 |
 | one game tick (`phys tick`, slowest of each second) | 9 ms or less | 8.5 ms |
+| third person against first | within 15% of first person's fps | 76.6 against 87.6 fps |
 | draw calls a frame | 3,500 or fewer | 3,270 |
 | renderer CPU a frame | 7 ms or less | 6.4 ms |
 | errors, warnings and renderer waits while playing | none | none |
@@ -153,3 +154,12 @@ The view (each frame, on the main thread):
   goes to the actors' movement (`move_and_slide`, about 40 µs a moving
   body a tick), the bots' thinking and posing the near bodies. Those are
   the next things to cut.
+- Dec 2026, Ashfront at 24 bots, render thread, 600 frames with
+  `--probe-process` (each kind of node switched off in turn): a 10.15 ms
+  frame is many small costs, none over 1.7 ms. The biggest were the
+  actors (1.7 ms for 26), the Doom's effects (1.5), the bodies' skins
+  (1.2), the visor's display (1.2), 21 parked vehicles (1.2), the battle
+  (1.1), engine sounds (0.8 for 21), 3D sound players (0.8 for 16), depots
+  (0.7 for 9), sun shafts (0.7), the barrage (0.6) and the scoreboard
+  (0.6). No single system is a hidden cost; the next gains come from
+  many systems each doing less, through `ViewBudget`.
