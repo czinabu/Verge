@@ -99,7 +99,7 @@ static func noise(source: Actor, at: Vector3, radius: float) -> void:
 	var reach := radius * radius
 	# Nearest first: only the nearest few bots go to look (`BotBrain.noise_lookers`).
 	var near: Array[Actor] = []
-	for node in source.get_tree().get_nodes_in_group("actors"):
+	for node: Variant in ActorIndex.near(source.get_tree(), at, radius):
 		var other := node as Actor
 		if other == null or other == source or other.is_dead:
 			continue

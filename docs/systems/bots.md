@@ -226,3 +226,18 @@ date in the same PR.
   ducks there `bound_pause` and goes on; inside `bound_until`, or with
   nowhere nearer, it charges. It looks again at most every 0.5 s, never a
   tick. Measure with the duel bench's `--group 3 --cover`.
+
+## Searching for who is near
+
+A bot's target search (`BotBrain._find_target`), its tracking (`_sniff`),
+the hammer's crowd check and the noise a shot makes (`Combat`, the nearest
+bots that go to look) ask `ActorIndex.near(tree, at, radius)` for the
+bodies round a point instead of scanning the whole "actors" group: the
+grid (`core/actor/actor_index.gd`, 24 m cells) is built once a tick on
+the first ask, rebuilt at once when an actor enters or leaves the tree,
+and hands bodies back in the group's own order with `SLACK` metres spare,
+so each caller keeps its own exact distance checks and tie breaks and
+finds what a full scan would. A new search by where bodies stand now uses
+it too; one by lag compensation's rewound positions (`Combat.sweep`'s
+`seen`) still scans the group. `ActorIndex.enabled = false` hands back the
+whole group, for comparisons (`tests/actor_index_tests.gd`).

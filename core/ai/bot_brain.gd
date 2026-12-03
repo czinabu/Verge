@@ -1307,7 +1307,7 @@ func _wants_pound(blade: MeleeWeapon) -> bool:
 	var ring := blade.ability_radius * 0.8
 	if target.global_position.distance_to(actor.global_position) > ring:
 		return false
-	for node in get_tree().get_nodes_in_group("actors"):
+	for node: Variant in ActorIndex.near(get_tree(), actor.global_position, ring):
 		var other := node as Actor
 		if other == null or other == actor or other == target or other.is_dead or friendly(other):
 			continue
@@ -1881,7 +1881,7 @@ func _find_target() -> Actor:
 	var heard_dist := INF
 	_heard_at = Vector3.INF
 	_heard_from = null
-	for node in get_tree().get_nodes_in_group("actors"):
+	for node: Variant in ActorIndex.near(get_tree(), eye, reach):
 		var other := node as Actor
 		if other == null or other == actor or other.is_dead or friendly(other):
 			continue
@@ -1973,7 +1973,7 @@ func _sniff(delta: float) -> void:
 	var world := Worlds.of(actor)
 	var maker: Actor = null
 	var best := 40.0
-	for node in get_tree().get_nodes_in_group("actors"):
+	for node: Variant in ActorIndex.near(get_tree(), at, best):
 		var other := node as Actor
 		if other == null or other.is_dead or friendly(other) or not is_person(other):
 			continue
