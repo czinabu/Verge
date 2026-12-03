@@ -509,8 +509,24 @@ date in the same PR.
   heavy (rising a little up the neck as a gorget) and on the sets; a
   look's cut picks it ("yoke", "yoke_neck", "yoke_front", "yoke_back",
   "yoke_scoop", "yoke_in"). It is built once per body mesh and look, and
-  `clip_check` lays it on each stance as well. The plates are cut round
-  each armpit (`Trunk.armhole`, `ARMHOLE`) so an arm brought across to
+  `clip_check` lays it on each stance as well. The torso's pieces and
+  the belt are drawn laid on the body the same way (Caleb: all the armor
+  attached to the body, not floating on it): built and hung on their bone
+  as before, then a copy skinned to the body part under them
+  (`ArmorModel.conform`: each vertex takes the skin's weights round the
+  point under it, smoothed over a hand's width and kept to the bones that
+  part moves, `ActorSkin._lay_on_body`) is drawn in their place, so they
+  bend with the spine and the shoulders instead of the body bending away
+  under them. That is why they sit close (carrier 6 mm, plates 2 cm off
+  the measured trunk). The hung copy stays, hidden, for what measures the
+  armor (the worn fit, the weapon arm). Limb pieces stay on their bone: a
+  limb is one bone between its joints, and skinned, a pad's lapped lames
+  slid through each other. `clip_check` lays and poses the torso and belt
+  as the game does, and `-- --gaps` prints how far each piece stands off
+  the skin. The plates are cut round
+  each armpit (`Trunk.armhole`, `ARMHOLE`, deep enough for an arm swinging
+  at the side in a walk), the heavy side plates sit behind the arm and the
+  cummerbund under the elbow, so an arm brought across to
   aim or hanging back at the low ready meets cloth, not a plate's corner,
   and come in toward the collarbone at the top (`Trunk.hug_by`); a piece
   laid by a ray cast (`Trunk.cast`) is pushed out over the carrier where
