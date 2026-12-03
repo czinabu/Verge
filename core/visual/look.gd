@@ -2136,11 +2136,8 @@ const PROP_FIELD_CELL := 160.0
 ## copy), drawn together: the model baked in its rest pose into one mesh, a
 ## surface a material, and one MultiMesh of it a `PROP_FIELD_CELL` square.
 ## A field of them then costs a few draws, and shadow draws, instead of one
-## a surface a copy. With `shadow_reach` the copies cast the sun's shadow
-## only within about that many metres of the camera (a shadow-only copy in
-## `PROP_FIELD_SHADOW_CELL` squares): a field across open ground otherwise
-## draws again in every shadow cascade it stands in. Null when headless.
-func prop_field(file: String, size: float, wear: float, placed: Array[Transform3D], shadow_reach := 0.0) -> Node3D:
+## a surface a copy. Null when headless.
+func prop_field(file: String, size: float, wear: float, placed: Array[Transform3D]) -> Node3D:
 	if not enabled:
 		return null
 	var root := Node3D.new()
@@ -2162,32 +2159,12 @@ func prop_field(file: String, size: float, wear: float, placed: Array[Transform3
 	for i in mesh.get_surface_count():
 		mesh.surface_set_material(i, shape.get_active_material(i))
 	turn.free()
-	for node in _field_cells(mesh, placed, PROP_FIELD_CELL):
-		if shadow_reach > 0.0:
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(node)
-	if shadow_reach > 0.0:
-		for node in _field_cells(mesh, placed, PROP_FIELD_SHADOW_CELL):
-			node.name = "Shadow" + node.name
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-			node.visibility_range_end = shadow_reach + PROP_FIELD_SHADOW_CELL * 0.7
-			root.add_child(node)
-	return root
-
-
-## Metres a side of the squares a field's near shadow is cut into.
-const PROP_FIELD_SHADOW_CELL := 40.0
-
-
-## One MultiMesh of `mesh` a `cell` square, of the copies `placed`.
-static func _field_cells(mesh: Mesh, placed: Array[Transform3D], cell_size: float) -> Array[MultiMeshInstance3D]:
 	var cells := {}
 	for at in placed:
-		var cell := Vector2i(floori(at.origin.x / cell_size), floori(at.origin.z / cell_size))
+		var cell := Vector2i(floori(at.origin.x / PROP_FIELD_CELL), floori(at.origin.z / PROP_FIELD_CELL))
 		if not cells.has(cell):
 			cells[cell] = []
 		cells[cell].append(at)
-	var out: Array[MultiMeshInstance3D] = []
 	for cell: Vector2i in cells:
 		var list: Array = cells[cell]
 		var mm := MultiMesh.new()
@@ -2199,8 +2176,8 @@ static func _field_cells(mesh: Mesh, placed: Array[Transform3D], cell_size: floa
 		var node := MultiMeshInstance3D.new()
 		node.name = "Cell_%d_%d" % [cell.x, cell.y]
 		node.multimesh = mm
-		out.append(node)
-	return out
+		root.add_child(node)
+	return root
 
 
 ## Every mesh under `root` in `root`'s space as one mesh, a surface a
