@@ -349,3 +349,7 @@ date in the same PR.
 - Only where `Raid.can_abandon`: out in a world where gear is at stake,
   alive, and playing the body (never a body a dropped connection left
   standing). Authority only; a client asks with `NetSession.abandon`.
+
+## Sign-out in PvE worlds
+
+`WorldDef.sign_out_combat_time` (negative by default, the PvP rule: no sign-out in a fight) turns on the quick PvE sign-out. Out of a fight it takes `sign_out_time` (the marsh sets 3 s, 6 s in the air); in one, `sign_out_combat_time`, and every hit given or taken restarts the count (`Raid._mark_combat`, `_sign_out_span`) so a boss or a wipe cannot be left behind. Beacon, gate and forced (disconnect) sign-outs are unchanged. The countdown shows on the watch icon and the crosshair ring as before.

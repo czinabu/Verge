@@ -165,6 +165,7 @@ rows marked **pre-playtest** come before the friends playtest.
 | Depots bank the chambered heavy weapon | Built | `Depot.bankable` includes the chamber. The upload takes it off the actor and into the stash. You keep playing. |
 | Sign-out anywhere | Built | 15 s on the ground (`WorldDef.sign_out_time`); a hit cancels it. A gate outpost stays at `outpost_sign_out_time` (3 s). |
 | 15 s on the ground | Built | `WorldDef.sign_out_time` is 15. The plaza keeps its 1 s sign-out. |
+| Quick sign-out in PvE worlds | Built | A world with `WorldDef.sign_out_combat_time` 0 or more (the marsh: 3 s on the ground, 6 s in the air, 8 s in a fight) lets a sign-out start in a fight, and each hit given or taken starts the count over (`Raid._mark_combat`) instead of cancelling it. PvP worlds keep 15 s and refuse it in a fight. Frostline keeps its beacons. |
 | Longer sign-out in the air, with a visible beacon column | Built | 25 s in the air (`sign_out_air_time`). Progress is kept when you land or lift off, so the seconds left follow the rate you are on. The server raises a column on the actor (`sign_out_beacon`, state bit `STATE_SIGN_OUT_BEACON`) with a sound bots hear. A disconnect and a gate sign-out do not. A cloak pauses the countdown and does not hide the column. |
 
 ## Vehicles
