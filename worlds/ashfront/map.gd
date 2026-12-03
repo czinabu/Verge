@@ -539,6 +539,8 @@ func prepare_shared() -> void:
 		terrain.free()
 		terrain = null
 	_ground_lock.unlock()
+	var grid := _gap_grid()
+	_fixed_open(grid[0], grid[1])
 
 
 func bake_navigation() -> void:
@@ -1459,14 +1461,25 @@ func _screen_clear(at: Vector2) -> bool:
 ## solid at least a crouch tall, a trench or sap, a deep crater's bowl and a
 ## smoke screen; gaps are counted out to `APPROACH_GAP` * 3.
 func cover_gaps() -> Dictionary:
-	var reach := FIELD - 24.0
-	var side := int(reach * 2.0 / APPROACH_GRID) + 1
-	var from := -reach
+	var grid := _gap_grid()
+	var side: int = grid[0]
+	var from: float = grid[1]
 	var far := APPROACH_GAP * 3.0
 	var gaps := PackedFloat32Array()
 	gaps.resize(side * side)
+	var fixed := _fixed_open(side, from)
 	for i in gaps.size():
-		gaps[i] = far if _open_field(_cell_at(i, side, from)) else -1.0
+		gaps[i] = far if fixed[i] == 1 else -1.0
+	# Nor a drop point or camp: each pad closes only the cells round it (as
+	# `_open_field` does, asked only of the cells near it).
+	for pad in _pads:
+		if pad.get("soft", false):
+			continue
+		var at: Vector2 = pad["at"]
+		var reach := float(pad["radius"]) + 2.0
+		for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + 1.0)):
+			if _cell_at(i, side, from).distance_to(at) < reach:
+				gaps[i] = -1.0
 	for cs: Node in nav_region.find_children("*", "CollisionShape3D", true, false):
 		var shape := cs as CollisionShape3D
 		if not shape.shape is BoxShape3D or shape.disabled:
@@ -1504,17 +1517,65 @@ func _open_field(at: Vector2) -> bool:
 	return true
 
 
+## The part of `_open_field` that never changes (roads, sites, the Works)
+## for every cell of `cover_gaps`' grid, 1 where open: worked out once, off
+## the main thread when the world is prepared ahead (`prepare_shared`).
+## `cover_gaps` asks each pad only of the cells near it: every pad of every
+## cell was a third of a second of Ashfront's arrival.
+func _fixed_open(side: int, from: float) -> PackedByteArray:
+	_ground_lock.lock()
+	var key := "open_%d_%s" % [side, from]
+	if not _ground_shared.has(key):
+		var mask := PackedByteArray()
+		mask.resize(side * side)
+		for i in mask.size():
+			var at := _cell_at(i, side, from)
+			mask[i] = 0 if _road_distance(at) < ROAD_CLEAR + 1.0 or _site_at(at, 4.0) or _in_works(at, 4.0) else 1
+		_ground_shared[key] = mask
+	var out: PackedByteArray = _ground_shared[key]
+	_ground_lock.unlock()
+	return out
+
+
+## The grid `cover_gaps` lays over the field: [side, from].
+static func _gap_grid() -> Array:
+	var reach := FIELD - 24.0
+	return [int(reach * 2.0 / APPROACH_GRID) + 1, -reach]
+
+
 func _lower_gaps(gaps: PackedFloat32Array, side: int, from: float, at: Vector2, reach: float) -> void:
 	for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + APPROACH_GAP * 3.0)):
 		gaps[i] = minf(gaps[i], maxf(_cell_at(i, side, from).distance_to(at) - reach, 0.0))
 
 
+## The same cells and distances as walking `_cells` with `_cell_at`, worked
+## out a row and a column at a time: over a thousand boxes, each reaching
+## hundreds of cells, made this most of Ashfront's arrival frame.
 func _lower_box(gaps: PackedFloat32Array, side: int, from: float, rect: Rect2, far: float) -> void:
-	for i in _cells(side, from, rect.grow(far)):
-		var p := _cell_at(i, side, from)
-		var dx := maxf(maxf(rect.position.x - p.x, p.x - rect.end.x), 0.0)
-		var dz := maxf(maxf(rect.position.y - p.y, p.y - rect.end.y), 0.0)
-		gaps[i] = minf(gaps[i], sqrt(dx * dx + dz * dz))
+	var grown := rect.grow(far)
+	var x0 := maxi(int(ceilf((grown.position.x - from) / APPROACH_GRID)), 0)
+	var x1 := mini(int(floorf((grown.end.x - from) / APPROACH_GRID)), side - 1)
+	var z0 := maxi(int(ceilf((grown.position.y - from) / APPROACH_GRID)), 0)
+	var z1 := mini(int(floorf((grown.end.y - from) / APPROACH_GRID)), side - 1)
+	if x1 < x0 or z1 < z0:
+		return
+	# Doubles, as the distances were worked out before: a rounding apart
+	# could reorder the gaps and move the approach cover.
+	var dx2: Array[float] = []
+	dx2.resize(x1 - x0 + 1)
+	for ix in range(x0, x1 + 1):
+		var px := from + ix * APPROACH_GRID
+		var dx := maxf(maxf(rect.position.x - px, px - rect.end.x), 0.0)
+		dx2[ix - x0] = dx * dx
+	for iz in range(z0, z1 + 1):
+		var pz := from + iz * APPROACH_GRID
+		var dz := maxf(maxf(rect.position.y - pz, pz - rect.end.y), 0.0)
+		var dz2 := dz * dz
+		var row := iz * side
+		for ix in range(x0, x1 + 1):
+			var d := sqrt(dx2[ix - x0] + dz2)
+			if d < gaps[row + ix]:
+				gaps[row + ix] = d
 
 
 ## The grid cells inside `rect`.

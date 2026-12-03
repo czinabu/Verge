@@ -146,6 +146,7 @@ static func _leg(vc: Node, main: Node, out_dir: String, out: Dictionary, label: 
 	var last := began
 	go.call()
 	var status := ""
+	var covering := ""
 	var pipelines := _pipelines()
 	var arrived_at := -1.0
 	var dressed_at := -1.0
@@ -205,6 +206,12 @@ static func _leg(vc: Node, main: Node, out_dir: String, out: Dictionary, label: 
 				"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
 				"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(view)})
 		pipelines = compiled
+		# When the lane starts and stops covering the view, and whether a
+		# world built now is spread over frames (`Look.spread_dressing`).
+		var cover := "lane %s, spread %s, hub %s %s" % [main._travelling, Look.spread_dressing, main.hub.visible, main.hub.station]
+		if cover != covering:
+			covering = cover
+			print("  %.0f ms: %s" % [t_ms, cover])
 		var now_status: String = main.hub.online_status() if main.hub != null else ""
 		if now_status != status:
 			status = now_status
@@ -234,6 +241,7 @@ static func _leg(vc: Node, main: Node, out_dir: String, out: Dictionary, label: 
 				f.ms, f.t, f.phase, f.pipelines, f.render_cpu, f.render_gpu, f.split])
 	out[label] = result
 	# Written after every trip, so a run cut short still leaves its numbers.
+	DirAccess.make_dir_recursive_absolute(out_dir)
 	var file := FileAccess.open(out_dir.path_join("trip.json"), FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(out, "\t"))

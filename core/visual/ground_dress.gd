@@ -173,7 +173,9 @@ static func debris(pieces: Array, looks: Dictionary) -> Node3D:
 		if count > 0:
 			variant = int(turn.get(kind, 0)) % count
 			turn[kind] = int(turn.get(kind, 0)) + 1
-		var tall := debris_mesh(kind, variant).get_aabb().size.y * xf.basis.get_scale().y
+		# The shared mesh, never a copy a piece: Ashfront lays thousands, and
+		# a copy of a scan each was a 10 s frame on the way in.
+		var tall := _debris_shared(kind, variant).get_aabb().size.y * xf.basis.get_scale().y
 		if tall > DEBRIS_TALL:
 			xf.basis = xf.basis.scaled_local(Vector3(1.0, DEBRIS_TALL / tall, 1.0))
 		var cell := Vector2i(floori(xf.origin.x / DEBRIS_CELL), floori(xf.origin.z / DEBRIS_CELL))
@@ -188,17 +190,18 @@ static func debris(pieces: Array, looks: Dictionary) -> Node3D:
 		var list: Array = groups[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = debris_mesh(kind, variant)
+		mm.mesh = _debris_shared(kind, variant)
 		var scans := scans_of(kind)
 		var look: Material = scan_material(scans[variant], tint) if not scans.is_empty() \
 				else looks.get(kind, looks.get("chunk"))
-		mm.mesh.surface_set_material(0, look)
 		mm.instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i])
 		var node := MultiMeshInstance3D.new()
 		node.name = "Debris_%s_%d" % [kind, variant]
 		node.multimesh = mm
+		# On the node, so every square shares the one mesh.
+		node.material_override = look
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end = DEBRIS_REACH + DEBRIS_CELL * 0.7
 		root.add_child(node)
@@ -207,12 +210,20 @@ static func debris(pieces: Array, looks: Dictionary) -> Node3D:
 
 ## The scans of a kind that are there (none headless or on a checkout
 ## without them: the made pieces stand in).
+## Looked up once a kind: asking the disk for every piece laid was most of
+## Ashfront's arrival on Windows.
 static func scans_of(kind: String) -> Array:
+	if _scans_found.has(kind):
+		return _scans_found[kind]
 	var out := []
 	for name: String in SCANS.get(kind, []):
 		if ResourceLoader.exists(DEBRIS_DIR + name + ".glb"):
 			out.append(name)
+	_scans_found[kind] = out
 	return out
+
+
+static var _scans_found := {}
 
 
 static var _scan_materials := {}
@@ -246,6 +257,12 @@ static var _debris_meshes := {}
 ## kind's `variant`th scan, or else a lump with its corners knocked off,
 ## not a box.
 static func debris_mesh(kind: String, variant := 0) -> ArrayMesh:
+	return _debris_shared(kind, variant).duplicate()
+
+
+## The one mesh of a piece, shared by everything that lays it: never change
+## it (`debris_mesh` gives a copy that may be).
+static func _debris_shared(kind: String, variant := 0) -> ArrayMesh:
 	var scans := scans_of(kind)
 	if not scans.is_empty():
 		var name: String = scans[variant % scans.size()]
@@ -254,9 +271,9 @@ static func debris_mesh(kind: String, variant := 0) -> ArrayMesh:
 			var found := scene.find_children("*", "MeshInstance3D", true, false)
 			_debris_meshes[name] = (found[0] as MeshInstance3D).mesh
 			scene.free()
-		return (_debris_meshes[name] as ArrayMesh).duplicate()
+		return _debris_meshes[name]
 	if _debris_meshes.has(kind):
-		return (_debris_meshes[kind] as ArrayMesh).duplicate()
+		return _debris_meshes[kind]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	match kind:
@@ -281,7 +298,7 @@ static func debris_mesh(kind: String, variant := 0) -> ArrayMesh:
 	st.generate_normals()
 	var mesh := st.commit()
 	_debris_meshes[kind] = mesh
-	return mesh.duplicate()
+	return mesh
 
 
 ## A box `size` with each corner pulled in by up to `chip` of its size, by
