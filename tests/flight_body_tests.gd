@@ -21,6 +21,8 @@ static func run(t: Node) -> void:
 	await _test_arch(t)
 	await _test_float(t)
 	await _test_wing_arms(t)
+	await _test_wing_tuck_steep(t)
+	await _test_wing_jet_hover(t)
 	await _test_flames_clear(t)
 	await _test_toes(t)
 
@@ -217,6 +219,69 @@ static func _test_wing_arms(t: Node) -> void:
 	await t.frames(2)
 
 
+## The wings fold in only flying near straight down or up (Caleb: "like
+## straight down or straight up", "or very close"): a level glide, a
+## steep-ish dive and an ordinary climb keep them out.
+static func _test_wing_tuck_steep(t: Node) -> void:
+	var was := Look.enabled
+	Look.enabled = true
+	var arena := Immersion._arena(t)
+	var p := await Immersion._flyer(t, arena, "m", "wings_glide")
+	var skin: Node = null
+	for child in p.get_children():
+		if child.get("flight_body") != null:
+			skin = child
+	p.flight.is_gliding = true
+	var tucks := {}
+	for case: Array in [["level", Vector3(0, -2, -22)], ["dive 45", Vector3(0, -16, -16)], ["climb 30", Vector3(0, 7, -12)],
+			["straight down", Vector3(0, -26, -2)], ["near straight up", Vector3(0, 14, -2.5)]]:
+		for i in 60:
+			p.velocity = case[1]
+			await t.get_tree().process_frame
+		tucks[case[0]] = float(skin.get("_wing_tuck"))
+	print("  wing tuck by path: %s" % [tucks])
+	t.check(tucks["level"] < 0.05 and tucks["dive 45"] < 0.05 and tucks["climb 30"] < 0.05,
+			"a level glide, a 45 degree dive and a 30 degree climb keep the wings out (%.2f, %.2f, %.2f)" % [tucks["level"], tucks["dive 45"], tucks["climb 30"]])
+	t.check(tucks["straight down"] > 0.8 and tucks["near straight up"] > 0.8,
+			"straight down and near straight up fold them in (%.2f, %.2f)" % [tucks["straight down"], tucks["near straight up"]])
+	p.flight.is_gliding = false
+	arena.queue_free()
+	Look.enabled = was
+	await t.frames(2)
+
+
+## The wings' hover runs on the pack's launch jet with the wings folded
+## away (Caleb: "retract the wings and just use the jetpack portion").
+static func _test_wing_jet_hover(t: Node) -> void:
+	var was := Look.enabled
+	Look.enabled = true
+	var arena := Immersion._arena(t)
+	var p := await Immersion._flyer(t, arena, "m", "wings_glide")
+	var skin: Node = null
+	for child in p.get_children():
+		if child.get("flight_body") != null:
+			skin = child
+	p.flight.is_hovering = true
+	p.velocity = Vector3.ZERO
+	await t.frames(60)
+	var lit := 0
+	for flame: Variant in skin.get("_flames"):
+		if is_instance_valid(flame) and (flame as Node3D).visible:
+			lit += 1
+	t.check(float(skin.get("_spread")) < 0.01, "hovering, the wings stay folded in the pack (%.2f spread)" % float(skin.get("_spread")))
+	t.check(lit > 0, "and the pack's jet burns to hold it (%d flame lit)" % lit)
+	p.flight.is_hovering = false
+	await t.frames(60)
+	lit = 0
+	for flame: Variant in skin.get("_flames"):
+		if is_instance_valid(flame) and (flame as Node3D).visible:
+			lit += 1
+	t.check(lit == 0, "the jet goes out with the hover")
+	arena.queue_free()
+	Look.enabled = was
+	await t.frames(2)
+
+
 ## [lowest, highest] `read` gives over `count` frames, read inside the
 ## skeleton's pose pass after every flight pose (a pose read from outside
 ## it is the clip's, before the modifiers).
@@ -247,7 +312,7 @@ static func _test_flames_clear(t: Node) -> void:
 	var worst := INF
 	var where := ""
 	for build: String in ["m", "f"]:
-		for rig: String in ["jetpack_mk1", "jetpack_mk3", "boots_thruster"]:
+		for rig: String in ["jetpack_mk1", "jetpack_mk3", "boots_thruster", "wings_glide"]:
 			var p := await Immersion._flyer(t, arena, build, rig)
 			var skin: Node = null
 			for child in p.get_children():

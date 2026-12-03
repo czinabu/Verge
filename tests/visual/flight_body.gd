@@ -20,6 +20,7 @@ const MOVES := {
 	"wings_swoop": {"rig": "wings_glide", "lift": 30.0, "ticks": 330, "as": "wings_swoop"},
 	"wings_soar_side": {"rig": "wings_glide", "lift": 20.0, "ticks": 240, "as": "wings_soar", "side": true},
 	"wings_launch_back": {"rig": "wings_glide", "lift": 0.0, "ticks": 150, "as": "wings_soar", "back": true},
+	"wings_hover_side": {"rig": "wings_glide", "lift": 0.0, "ticks": 300, "as": "wings_hover", "side": true},
 }
 
 
