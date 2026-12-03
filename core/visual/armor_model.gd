@@ -77,6 +77,16 @@ class Trunk:
 	## behind it, so an arm brought across the chest to aim or hanging back
 	## at the low ready meets cloth and skin, never a plate's corner.
 	var armhole := 0.0
+	## How the plates come in at the top (`at`): anything laid `hug_from`
+	## or further off the skin is brought `hug_by` closer as it rises from
+	## `hug_f.x` to `hug_f.y`, so a plate's top edge sits down on the
+	## collarbone instead of standing off it (Caleb: the top read as
+	## floating off the neck). What lies under the plates is left as it is.
+	var hug_from := 9.0
+	var hug_by := 0.0
+	var hug_f := Vector2(0.7, 0.9)
+	## Straps laid over the shoulders read the skin unbridged (`cast`).
+	var raw := false
 
 	func _init(b: String, bone: String, side := -1.0) -> void:
 		build = b
@@ -99,6 +109,8 @@ class Trunk:
 		for k in 4:
 			if drape != 0.0:
 				r = maxf(r, BodyFit.reach(build, y(f + drape * (k + 1) / 4.0), a))
+		if gap >= hug_from:
+			gap -= hug_by * smoothstep(hug_f.x, hug_f.y, f)
 		r += gap
 		return Vector3(r * sin(a), y(f), BodyFit.axis_z() - r * cos(a)) - origin
 
@@ -112,7 +124,7 @@ class Trunk:
 	## of a shoulder).
 	func cast(from: Vector3, dir: Vector3, gap: float) -> Vector3:
 		var d := 0.0
-		while d < 0.4 and BodyFit.inside(build, from + dir * d, gap):
+		while d < 0.4 and BodyFit.inside(build, from + dir * d, gap, raw):
 			d += 0.002
 		return from + dir * d - origin
 
@@ -374,6 +386,8 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	var m := Kit.new(style)
 	var b := Trunk.new(build, "Chest")
 	b.armhole = 1.0
+	b.hug_from = 0.03
+	b.hug_by = 0.012
 	match m.cut.get("set", ""):
 		"ronin":
 			return _ronin_torso(root, m, b)
@@ -386,9 +400,11 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	# The carrier (fabric) under the plates, front and back.
 	var cw := 1.1 if light else 1.25
 	var cg := 0.009
-	plate(root, "Carrier", b.wrap(0.36 if light else 0.3, 0.86, -cw, cw, cg, 0.07, 0.0, 0.0, DRAPE), 0.01, m.fabric)
+	# Its top kept under the plates' (and the straps start there): over the
+	# collarbone it stood off the body as a shelf (Caleb).
+	plate(root, "Carrier", b.wrap(0.36 if light else 0.3, 0.82, -cw, cw, cg, 0.07, 0.0, 0.0, DRAPE), 0.01, m.fabric)
 	var bw := cw * 0.78
-	plate(root, "Carrier", b.wrap(0.34 if light else 0.3, 0.88, PI - bw, PI + bw, cg, 0.03, 0.0, 0.18, 0.08), 0.01, m.fabric)
+	plate(root, "Carrier", b.wrap(0.34 if light else 0.3, 0.84, PI - bw, PI + bw, cg, 0.03, 0.0, 0.18, 0.08), 0.01, m.fabric)
 	# The hard plates: sculpted over the chest, thicker and further out the
 	# heavier the frame.
 	# Out past the carrier (and the straps' ends) under it.
@@ -436,9 +452,13 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 			_strap(root, m, points, 0.01, 0.004, m.plate2, "VLine")
 		# The gorget round the neck, edged in steel.
 		# Over the shoulder straps.
-		plate(root, "Collar", b.collar(0.25, 0.78, 1.9, 0.048), 0.014, m.plate2, 20, 5)
-		plate(root, "CollarEdge", b.collar(0.75, 0.79, 1.85, 0.063), 0.005, m.metal, 20, 1)
-	_shoulder_straps(root, m, b, heavy, cg)
+		# Laid on the neck and shoulders as they are (`Trunk.raw`), so it
+		# sits down on the collarbone rather than flaring off it.
+		b.raw = true
+		plate(root, "Collar", b.collar(0.25, 0.7, 1.9, 0.044), 0.014, m.plate2, 20, 5)
+		plate(root, "CollarEdge", b.collar(0.67, 0.71, 1.85, 0.059), 0.005, m.metal, 20, 1)
+		b.raw = false
+	_shoulder_straps(root, m, b, heavy, cg, true)
 	# The cummerbund round the sides with webbing rows; elastic on light.
 	for side: float in [-1.0, 1.0]:
 		var a0 := side * (cw - 0.15)
@@ -1002,19 +1022,46 @@ static func _apex_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 ## Shoulder straps from under the chest plate, over the top of each
 ## shoulder between the neck and the joint, to under the back plate, laid
 ## on the skin all the way across.
-static func _shoulder_straps(root: Node3D, m: Kit, b: Trunk, heavy: bool, cg: float) -> void:
+static func _shoulder_straps(root: Node3D, m: Kit, b: Trunk, heavy: bool, cg: float, ends_at_plates := false) -> void:
 	var joint := absf(BodyFit.bone(b.build, "UpperArm").x)
 	var sw := 0.055 if heavy else 0.045
 	for side: float in [-1.0, 1.0]:
-		var sx := side * joint * (0.55 if heavy else 0.6)
+		var sx := side * joint * 0.6
 		var from := Vector3(sx, b.y(0.8), BodyFit.axis_z())
+		# A cuirass's straps go under its gorget, which they hold up.
+		var cap := BodyFit.bone(b.build, "Shoulder").y + STRAP_OVER_SHOULDER - b.origin.y if not heavy else INF
 		# Over the carrier, tucked under the plates at each end; a cuirass's
 		# wider strap rises a little over the shoulder, clear of the carrier.
 		var strap := func(u: float, v: float) -> Vector3:
 			var phi := lerpf(0.12, PI - 0.12, v)
 			var p := b.cast(from + Vector3((u - 0.5) * sw, 0.0, 0.0), Vector3(0.0, sin(phi), -cos(phi)), cg + 0.015 + (0.002 * minf(1.0, v * 2.0) if heavy else 0.0))
-			return b.over(p, 0.3, 0.88, cg + 0.015, DRAPE, 0.08)
+			p = b.over(p, 0.3, 0.88, cg + 0.015, DRAPE, 0.08)
+			# Kept down on the top of the shoulder: the trunk is measured at
+			# its widest over every stance, shoulders shrugged by raised arms
+			# included, and a strap laid on that stood up off a resting
+			# shoulder beside the neck like a board (Caleb: floating).
+			p.y = minf(p.y, cap)
+			if not ends_at_plates:
+				return p
+			# Starting from the plates' top edges, where they come in to the
+			# collarbone (`Trunk.hug_by`), instead of tucked under them.
+			var q := p + b.origin
+			var f := (q.y - b.low) / (b.high - b.low)
+			var top := 0.89 if q.z < BodyFit.axis_z() else 0.91
+			if f < top:
+				var a := atan2(q.x, -(q.z - BodyFit.axis_z()))
+				return b.at(top, a, cg + 0.015)
+			return p
+		# Laid on the skin as it is over the shoulder, not on the trunk with
+		# its hollows bridged.
+		b.raw = true
 		plate(root, "Strap", strap, 0.008, m.fabric, 2, 14)
+		b.raw = false
+
+
+## How far over the shoulder bone a strap runs at its highest
+## (`_shoulder_straps`): on the trapezius of a body at rest.
+const STRAP_OVER_SHOULDER := 0.06
 
 
 ## Where a pad's dome starts in past the joint (`pauldron`'s), stood off by
