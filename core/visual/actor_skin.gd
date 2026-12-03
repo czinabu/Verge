@@ -4800,13 +4800,7 @@ func _finish_laying() -> void:
 	var waiting := _lay_jobs.filter(func(each: Array) -> bool:
 			return not (each[0] as Dictionary).has("done") and not (each[0] as Dictionary).has("ran"))
 	if not waiting.is_empty():
-		_lay_task = WorkerThreadPool.add_task(func() -> void:
-				for each: Array in waiting:
-					if (each[0] as Dictionary).has("yoke_job"):
-						ArmorModel.yoke_run(each[0])
-					else:
-						ArmorModel.conform_run(each[0])
-					(each[0] as Dictionary)["ran"] = true, true, "lay armor")
+		_lay_task = WorkerThreadPool.add_task(_lay_run.bind(waiting), true, "lay armor")
 		return
 	var jobs := _lay_jobs
 	_lay_jobs = []
@@ -4845,6 +4839,25 @@ func _finish_laying() -> void:
 		laid.skin = body.skin
 		mi.visible = false
 		_frame_laid.append(laid)
+
+
+## Works out the waiting pieces, on the worker. Static, so the task holds
+## nothing of a skin that is freed before it ends.
+static func _lay_run(waiting: Array) -> void:
+	for each: Array in waiting:
+		if (each[0] as Dictionary).has("yoke_job"):
+			ArmorModel.yoke_run(each[0])
+		else:
+			ArmorModel.conform_run(each[0])
+		(each[0] as Dictionary)["ran"] = true
+
+
+## A skin leaving the tree waits for its worker, so no task outlives it (an
+## unclaimed task at quit crashed the engine's shutdown).
+func _exit_tree() -> void:
+	if _lay_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_lay_task)
+		_lay_task = -1
 
 
 ## The frame's yoke over the shoulders and collarbone (`ArmorModel.yoke`),
