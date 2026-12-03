@@ -52,6 +52,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		# across the street, and the Foundry's tallest block.
 		["works_front", Vector2(6, 168), Vector2(-9, 140), 1.8],
 		["foundry_block", Vector2(36, 32), Vector2(15, -2), 2.5],
+		["carrier", Vector2(176, 168), Vector2(134, 132), 3.0],
 	]
 	# ASH_VIEWS=field,runway shoots only those, and skips the map and war
 	# shots after them.

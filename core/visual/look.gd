@@ -2363,9 +2363,34 @@ func building_model(path: String, looks := {}) -> Node3D:
 	return model
 
 
+## Many copies of one Blender building (`building_model`, `looks` the
+## same for all), placed by `placed`, drawn together: one MultiMesh, a draw
+## a material for them all. For a model that stands over and over (a
+## chimney stack), never for one of a kind. Casts no shadow, like the
+## model. Null when headless or when there is no such file.
+func building_field(path: String, placed: Array[Transform3D], looks := {}) -> MultiMeshInstance3D:
+	var model := building_model(path, looks)
+	if model == null:
+		return null
+	var holder := Node3D.new()
+	holder.add_child(model)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _baked_still(holder)
+	holder.free()
+	mm.instance_count = placed.size()
+	for i in placed.size():
+		mm.set_instance_transform(i, placed[i])
+	var node := MultiMeshInstance3D.new()
+	node.name = path.get_file().get_basename() + "Field"
+	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
 ## The kit's material for a face of a Blender building (`building_model`),
 ## by the name the model gives it: concrete, concrete_dark, metal, glass,
-## glass_lit, interior, soot, trim, hazard or glow.
+## glass_lit, interior, soot, rust, trim, hazard or glow.
 func building_material(kind: String) -> Material:
 	var key := "building:" + kind
 	if _materials.has(key):
@@ -2392,6 +2417,8 @@ func building_material(kind: String) -> Material:
 			mat = trim("teal")
 		"hazard":
 			mat = trim("hazard")
+		"rust":
+			mat = surface("metal", {"tint": Color(0.8, 0.45, 0.3), "grime": 0.9, "scale": 0.35})
 		_:
 			mat = surface("concrete", {"tint": Color(0.8, 0.74, 0.7), "grime": 0.8})
 	_materials[key] = mat

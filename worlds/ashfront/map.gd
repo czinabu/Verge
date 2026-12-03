@@ -19,6 +19,8 @@ const LAYOUT_SEED := 1337
 ## sized from `building_models`). A building whose model is missing keeps
 ## its plain dressed box.
 const BUILDINGS := "res://assets/buildings/ashfront/"
+## The Works' chimney stacks, all alike, as `building_models` lists them.
+const STACK_MODEL := {"kind": "stack", "file": "stack_22x140", "width": 2.2, "height": 14.0}
 ## Metres between ground samples, and how many there are along each edge.
 const CELL := 2.0
 const SIDE := 321
@@ -384,6 +386,9 @@ var _screens: Array = []
 var _buildings: Array[Dictionary] = []
 ## The Works' chimney stacks: [box, model entry] each.
 var _stacks: Array = []
+## Carrier Grave's wreck (hull sections, fin, wing): [box, model entry]
+## each, the model built round the box's middle and turned with it.
+var _hulls: Array = []
 var _wrecks: Array[Dictionary] = []
 var _cover_spots: Array[Vector3] = []
 ## Barricade pieces (jersey barriers, sandbag walls, plates, tank traps): the
@@ -1192,6 +1197,8 @@ func _build_carrier(at: Vector2) -> void:
 		var base := _ground(spot)
 		var body := _box(size, base + Vector3(0, size.y * 0.5 - 1.0, 0), HULL)
 		body.rotation = Vector3(0.05 * (i - 1), yaw, 0.08 * (1 - i))
+		_hulls.append([body, {"kind": "hull", "file": "hull_%s%s" % [_size_key(size), "_burning" if i == 1 else ""],
+				"w": size.x, "h": size.y, "d": size.z, "burning": i == 1}])
 		_wrecks.append({"at": base, "size": size, "burning": i == 1})
 		_buildings.append({"center": base, "size": Vector3(18.0, size.y, 21.0), "wreck": true})
 		var deck := _add_marker("spawn_cache", base + Vector3(0, size.y - 0.3, 0))
@@ -1199,9 +1206,11 @@ func _build_carrier(at: Vector2) -> void:
 	# The tail fin still stands over the wreck.
 	var fin := _box(Vector3(1.6, 22.0, 9.0), _ground(at + along * 27.0 - along.orthogonal() * 15.0) + Vector3(0, 13.0, 0), HULL_RUST)
 	fin.rotation = Vector3(-0.3, yaw, 0.1)
+	_hulls.append([fin, {"kind": "fin", "file": "fin_%s" % _size_key(Vector3(1.6, 22.0, 9.0)), "w": 1.6, "h": 22.0, "d": 9.0}])
 	# A wing, torn off and dug into the ground: a ramp onto the hull.
 	var wing := _box(Vector3(7.0, 0.6, 20.0), _ground(at - along.orthogonal() * 30.0) + Vector3(0, 2.6, 0), HULL_RUST)
 	wing.rotation = Vector3(0.28, yaw + PI * 0.5, 0.0)
+	_hulls.append([wing, {"kind": "wing", "file": "wing_%s" % _size_key(Vector3(7.0, 0.6, 20.0)), "w": 7.0, "h": 0.6, "d": 20.0}])
 	_carrier_boxes = _boxes_since(first)
 	_add_marker("spawn_cache", _open(at + along.orthogonal() * 12.0))
 	_add_cover(_ground(at + along.orthogonal() * 14.0 + along * 6.0))
@@ -1979,7 +1988,7 @@ func _build_works() -> void:
 			var corner := base + Vector3(side * (depth * 0.5 - 2.0), size.y, (length * 0.5 - 2.5) * (1.0 if k == 0 else -1.0))
 			var stack := _box(Vector3(2.2, 14.0, 2.2), corner + Vector3(0, 7.0, 0), WALL)
 			stack.set_meta("works_stack", true)
-			_stacks.append([stack, {"kind": "stack", "file": "stack_22x140", "width": 2.2, "height": 14.0}])
+			_stacks.append([stack, STACK_MODEL])
 	# The catwalks: one along each side's hall fronts.
 	for side: float in [-1.0, 1.0]:
 		var from := -INF
@@ -2064,12 +2073,16 @@ func _add_hall(base: Vector3, size: Vector3, shade: float, roof_cache: bool, sid
 func _add_shed(base: Vector3, size: Vector3, side: float) -> void:
 	var wall := 0.6
 	var back := base + Vector3(side * (size.x * 0.5 - wall * 0.5), 0, 0)
-	_box(Vector3(wall, size.y + 1.0, size.z), back + Vector3(0, size.y * 0.5 - 0.5, 0), WALL)
+	var body := _box(Vector3(wall, size.y + 1.0, size.z), back + Vector3(0, size.y * 0.5 - 0.5, 0), WALL)
+	var rest: Array[StaticBody3D] = []
 	for end: float in [-1.0, 1.0]:
 		var at := base + Vector3(0, 0, end * (size.z * 0.5 - wall * 0.5))
-		_box(Vector3(size.x, size.y + 1.0, wall), at + Vector3(0, size.y * 0.5 - 0.5, 0), WALL)
-	_box(Vector3(size.x, 0.6, size.z), base + Vector3(0, size.y - 0.3, 0), WALL)
-	_buildings.append({"center": base, "size": size, "works": true, "shed": true})
+		rest.append(_box(Vector3(size.x, size.y + 1.0, wall), at + Vector3(0, size.y * 0.5 - 0.5, 0), WALL))
+	rest.append(_box(Vector3(size.x, 0.6, size.z), base + Vector3(0, size.y - 0.3, 0), WALL))
+	var file := "shed_%s_%s" % [_size_key(size), "e" if side > 0.0 else "w"]
+	_buildings.append({"center": base, "size": size, "works": true, "shed": true, "body": body, "shadows": rest,
+			"tint": Color(0.45, 0.4, 0.38), "kind": "concrete",
+			"model": {"kind": "shed", "file": file, "depth": size.x, "length": size.z, "height": size.y, "side": side, "wall": wall}})
 	# Its walls are solids too wide for `_open` to find the floor between.
 	_add_marker("spawn_cache", base + Vector3(side * 2.0, 0, 0))
 
@@ -2091,6 +2104,8 @@ func building_models() -> Array[Dictionary]:
 			entries.append(b["model"])
 	for stack: Array in _stacks:
 		entries.append(stack[1])
+	for hull: Array in _hulls:
+		entries.append(hull[1])
 	for entry: Dictionary in entries:
 		if not seen.has(entry["file"]):
 			seen[entry["file"]] = true
@@ -2364,8 +2379,11 @@ func _dress_works(art: Node3D) -> void:
 		var length: float = float(hall["from"]) - float(hall["to"])
 		var base := Vector3(side * (WORKS_STREET + depth * 0.5), level, (float(hall["from"]) + float(hall["to"])) * 0.5)
 		if _hall_drawn(i):
-			# The model has its own band, windows, glazing and stacks; only
-			# the stacks' smoke is left to add.
+			# The model has its own band, windows, glazing, lamps and stacks;
+			# a shed's work light and the stacks' smoke are left to add.
+			if hall.get("shed", false):
+				art.add_child(_shed_light(base, depth, height, length))
+				continue
 			for k in int(hall.get("stacks", 0)):
 				var corner := base + Vector3(side * (depth * 0.5 - 2.0), height, (length * 0.5 - 2.5) * (1.0 if k == 0 else -1.0))
 				art.add_child(_smoke(corner + Vector3(0, 14.5, 0), 0.8))
@@ -2376,12 +2394,7 @@ func _dress_works(art: Node3D) -> void:
 			continue
 		if hall.get("shed", false):
 			# Work lights under the roof, and the open front's edge striped.
-			var lamp := OmniLight3D.new()
-			lamp.light_color = Color(1.0, 0.62, 0.32)
-			lamp.light_energy = 2.2
-			lamp.omni_range = maxf(depth, length) * 0.8
-			lamp.position = base + Vector3(0, height - 1.6, 0)
-			art.add_child(lamp)
+			art.add_child(_shed_light(base, depth, height, length))
 			for k in 3:
 				var at := base + Vector3(0, height - 0.9, (k - 1) * length * 0.3)
 				art.add_child(_slab(Vector3(depth * 0.5, 0.12, 0.35), at, lit))
@@ -2478,18 +2491,29 @@ func _dress_buildings(art: Node3D) -> void:
 		b["drawn"] = true
 		var shadows: Array = [b["body"]]
 		shadows.append_array(b.get("saw", []))
+		shadows.append_array(b.get("shadows", []))
 		for body: Variant in shadows:
 			if is_instance_valid(body):
 				(body as Node).get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	for stack: Array in _stacks:
-		var model := Look.building_model(BUILDINGS + str(stack[1]["file"]) + ".glb", {})
+	for hull: Array in _hulls:
+		var model := Look.building_model(BUILDINGS + str(hull[1]["file"]) + ".glb", {"metal": HULL, "concrete_dark": HULL_RUST})
 		if model == null:
 			continue
-		var body: StaticBody3D = stack[0]
-		model.position = body.position - Vector3(0, 7.0, 0)
+		var body: StaticBody3D = hull[0]
+		model.transform = body.transform
 		art.add_child(model)
 		body.get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		body.set_meta("drawn", true)
+	# The stacks are all alike: drawn together, a draw a material for all.
+	var placed: Array[Transform3D] = []
+	for stack: Array in _stacks:
+		placed.append(Transform3D(Basis.IDENTITY, (stack[0] as Node3D).position - Vector3(0, 7.0, 0)))
+	var stacks := Look.building_field(BUILDINGS + str(STACK_MODEL["file"]) + ".glb", placed) if not placed.is_empty() else null
+	if stacks != null:
+		art.add_child(stacks)
+		for stack: Array in _stacks:
+			var body: StaticBody3D = stack[0]
+			body.get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
 ## A modelled building's own walls: its concrete (or brick) in its own shade.
@@ -2501,6 +2525,16 @@ func _building_looks(b: Dictionary) -> Dictionary:
 		"metal": WORKS_METAL,
 		"trim": Look.trim("band"),
 	}
+
+
+## The work light under a shed's roof.
+func _shed_light(base: Vector3, depth: float, height: float, length: float) -> OmniLight3D:
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.62, 0.32)
+	lamp.light_energy = 2.2
+	lamp.omni_range = maxf(depth, length) * 0.8
+	lamp.position = base + Vector3(0, height - 1.6, 0)
+	return lamp
 
 
 ## Whether the Works hall `i` (of `WORKS_HALLS`) is drawn by its model.
@@ -3111,6 +3145,9 @@ func _dress_wrecks(art: Node3D) -> void:
 	for part: Array in _carrier_boxes:
 		if not await Look.breathe(art):
 			return
+		# A part Blender modelled (`_dress_buildings`) needs no cladding.
+		if (part[3] as Node).get_parent().has_meta("drawn"):
+			continue
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
 	if not approach_tanks.is_empty():
 		art.add_child(Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks))

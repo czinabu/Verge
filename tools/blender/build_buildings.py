@@ -26,9 +26,13 @@ from mathutils import Vector  # noqa: E402
 import bkit  # noqa: E402
 import block  # noqa: E402
 import hall  # noqa: E402
+import hull  # noqa: E402
+import shed  # noqa: E402
 import stack  # noqa: E402
 
-KINDS = {"block": block, "hall": hall, "stack": stack}
+## The archetypes by `kind`: a module's `build`, or a module and its builder.
+KINDS = {"block": block, "hall": hall, "shed": shed, "stack": stack, "hull": hull,
+		"fin": (hull, "build_fin"), "wing": (hull, "build_wing")}
 
 
 def args() -> dict:
@@ -47,14 +51,15 @@ def args() -> dict:
 
 
 def make(entry: dict):
-	mod = KINDS[entry["kind"]]
+	kind = KINDS[entry["kind"]]
+	builder = getattr(kind[0], kind[1]) if isinstance(kind, tuple) else kind.build
 	params = dict(entry)
 	params.pop("kind")
 	name = params.pop("file")
 	# Each building's own wear (which windows are lit or blown out, where
 	# its parapet fell) is seeded by its name, so a rebuild is the same.
 	params.setdefault("seed", zlib.crc32(name.encode()))
-	return mod.build(name, **params)
+	return builder(name, **params)
 
 
 def studio(obj, out_png: str, size: int = 900) -> None:

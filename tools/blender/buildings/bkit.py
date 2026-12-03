@@ -34,6 +34,7 @@ from mathutils import Vector
 ##   hazard         black-and-yellow striped steel
 ##   glow           a furnace's or a lamp's glowing face
 ##   soot           fire's black streak up a wall from a burnt-out window
+##   rust           steel gone to rust: a wreck's patches
 MATERIALS = {
 	"concrete": ((0.42, 0.38, 0.35), 0.0, 0.9, 0.0),
 	"concrete_dark": ((0.2, 0.18, 0.17), 0.0, 0.95, 0.0),
@@ -45,6 +46,7 @@ MATERIALS = {
 	"hazard": ((0.75, 0.55, 0.08), 0.4, 0.5, 0.0),
 	"glow": ((1.0, 0.45, 0.12), 0.0, 0.5, 6.0),
 	"soot": ((0.025, 0.02, 0.018), 0.0, 1.0, 0.0),
+	"rust": ((0.35, 0.16, 0.08), 0.5, 0.8, 0.0),
 }
 
 UP = Vector((0, 0, 1))
