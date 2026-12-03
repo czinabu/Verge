@@ -230,6 +230,11 @@ var engine_warmth := 6.0
 var engine_warmth_radius := 4.0
 ## Seconds a sign-out takes on the ground. Taking or dealing damage cancels it.
 var sign_out_time := 15.0
+## PvE worlds: seconds a sign-out takes while in a fight (a hit given or taken
+## in the last `combat_time`). Every hit starts it over, so a boss or a wipe
+## cannot be left behind. Negative (the default) refuses a sign-out in a fight,
+## as every PvP world does.
+var sign_out_combat_time := -1.0
 ## Warm beacons: whether a sign-out must start at a "beacon" marker (see the
 ## map contract above), how long one takes to power up, and how much each
 ## other player at the same beacon speeds it. Off by default.
