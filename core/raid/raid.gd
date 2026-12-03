@@ -2235,6 +2235,10 @@ func _sign_out_in_air(actor: Actor) -> bool:
 
 ## The sign-out length for where `actor` is now: ground, or the air time.
 func _sign_out_span(actor: Actor) -> float:
+	if world.sign_out_combat_time >= 0.0:
+		var state := state_for(actor)
+		if state != null and clock - state.last_combat < world.combat_time:
+			return world.sign_out_combat_time
 	if _sign_out_in_air(actor):
 		return world.sign_out_air_time
 	return world.sign_out_time
@@ -2271,7 +2275,7 @@ func begin_sign_out(actor: Actor, forced := false) -> bool:
 		actor.set_sign_out_beacon(false)
 	elif state.sign_out_left >= 0.0:
 		return true
-	elif fighting:
+	elif fighting and world.sign_out_combat_time < 0.0:
 		actor.notice.emit("You cannot sign out in a fight")
 		return false
 	elif _beacons_only():
@@ -2504,7 +2508,13 @@ func _beacon_rate(state: PlayerState) -> float:
 func _mark_combat(state: PlayerState) -> void:
 	state.last_combat = clock
 	if state.sign_out_left >= 0.0 and not state.finished:
-		cancel_sign_out(state.actor)
+		if world.sign_out_combat_time >= 0.0 and not state.sign_out_fixed and not state.sign_out_forced:
+			# A PvE world: a fight starts the count over, at the fight's pace.
+			state.sign_out_total = _sign_out_span(state.actor)
+			state.sign_out_left = state.sign_out_total
+			sign_out_changed.emit(state.actor, state.sign_out_left)
+		else:
+			cancel_sign_out(state.actor)
 
 
 func state_for(actor: Actor) -> PlayerState:
