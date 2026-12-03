@@ -174,7 +174,41 @@ date in the same PR.
   `reach_pull_limit`) instead of the hand stroking along it; a long gun
   is drawn in and across but hardly up (`reach_pull_lift`), since lifting
   it ran its long stock into the jaw (the playtest's rifle in the face
-  jogging, strafing and sprinting). A carried long gun keeps off the head:
+  jogging, strafing and sprinting). Caleb: no arm through the armor and
+  no twitch of an arm or elbow in any hold, and the off hand on the front
+  of the gun, not under the trigger. So with a gun out the arms are kept
+  out of the trunk as with a blade (`_keep_clear`), and a long gun's off hand holds its fore end
+  ("ForeGrip") with the elbow bent: its shoulder comes forward round the
+  collarbone until it reaches (`off_gun_reach`, up to
+  `gun_off_forth_steps`) before the gun is drawn in or the hand slides
+  (`pull_before_slide`), never at the arm's full length
+  (`_short_of_straight`, which flipped the elbow over), its pole eased in
+  the actor's frame (`_steady_off_pole`). In the sights the weapon hand
+  stays where the sights put it (`sighted`: taken over by the reach, the
+  sight sat 12 cm ahead of the eye and the aim's correction wound up to
+  its limit), kept clear by its elbow and its shoulder alone, which rolls
+  forward into the stock. Aimed over a strafe the chest keeps the aiming
+  stance's blade (`Locomotion._settle_trunk` leaves the gun's squared
+  chest alone; turned back toward the strafe's average it came round
+  into the gun hand). The steadied eyes and the aimed spine never trail
+  more than a stride's bob (`ActorSkin.eye_steady_reach`, fore and aft
+  not at all; `Locomotion.aim_still_reach`): left a crouch behind, the
+  gun held up to them sat in the chest for a second after standing. A free
+  off hand beside a sidearm is left to the clip (`off_free`), which the
+  keep-clear had taken and flicked. `tests/hold_steady_tests.gd` holds
+  every gun and one-handed blade standing, walking, jogging, sprinting,
+  strafing, crouch-walking, aiming and aiming on the move, and checks no
+  arm bone jumps (`LEAP`, a swing that grows faster than a smooth motion
+  does) or rolls over (`ROLL`) between frames, the arms stay out of the
+  trunk's outline, and a long gun's off hand stays on its fore end
+  (`FORE_SHORT`); `visual_check.tscn -- <dir> --hold-clip-only` measures
+  the same holds on the real meshes and armor (counting the armpit's
+  fold apart), and `--hold-film-only` films them close up. Still open:
+  the two-handed weapons and the heavy weapons (they keep the earlier
+  holds), and at the low ready and on the move the upper arm's root
+  grazes the chest plate's edge near the armpit, which the arm's outline
+  of the trunk (sampled from halfway down the upper arm) does not see.
+  A carried long gun keeps off the head:
   where its model comes inside a ball over the head bone (`head_clear_up`,
   `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
   moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`;
@@ -511,7 +545,18 @@ date in the same PR.
   how far the armor stands off the chest (`_bulk`), and then a step a
   frame toward the least that clears it: the elbow's pole turned, the hand
   out, the shoulder forward round its collarbone (as anyone holding
-  something in both hands does), each eased back once not needed. No arm
+  something in both hands does), each eased back once not needed; held
+  (out of a fight: no attack wound up, swung or just recovered from,
+  `_quick`, `fight_linger`) each comes in slower (`clear_hold_turn_rate`,
+  `clear_hold_push_rate`, `clear_hold_forth_rate`), the ride and the
+  armor's stand-off are the same whether the reach is easing in or not
+  (the stand-off comes in as far as the reach has: taken in whole, a
+  jogging guard's hand jumped by it the frame the reach began), and the
+  elbow's swing round out of the trunk (`_swivel_clear`) speeds up and
+  slows (`clear_swivel_accel`) rather than starting at full pace. Held in
+  tight, a hand is eased out to at least `fold_least` of the arm (from
+  `fold_from`): folded right in, the elbow swung wide for every
+  centimetre the hand moved. No arm
   locks out straight (Caleb: the melee looked janky, a puppet's stiff
   arms): past `soft_from` of its length a hand is eased in toward
   `soft_most` (the weapon hand) or `soft_most_off` (a free off hand), never
