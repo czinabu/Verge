@@ -103,6 +103,11 @@ when a PR closes a row.
   vehicle nobody rides rests instead of moving every tick. Every ENet
   packet is compressed (`NetSession.COMPRESSION`); changing it needs a new
   `PROTOCOL`.
+- Every world, new or changed, stays inside the performance budget in
+  `docs/systems/world-performance.md`: measured at its own `bot_count`
+  with the frame bench and `--probe`, no renderer readbacks while
+  playing, no errors, and the numbers written in its own file before it
+  ships.
 - Mastery pays for using gear, never for leaving alive, or signing out over
   and over would farm it.
 - Blocking and parrying happen in `Weapon.modify_incoming`, which `Combat.deal`
@@ -175,6 +180,7 @@ A new system gets a new file and a line here.
 - `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
 - `docs/systems/content-lint.md`: The content checker (every item stat, vehicle seat, world's loot, contract and bot meta is read by something) and the new-item starter (`tools/new_item`: a new weapon or vehicle copied from one that works, on the Test Range and under test).
 - `docs/systems/sim-cost.md`: What the game's own tick spends on bodies on a server and solo: measuring it, and standing bodies that skip their physics move (`Actor.rest_skip`).
+- `docs/systems/world-performance.md`: Every world's performance budget (frame time, draw calls, no renderer readbacks, no errors), how to measure a world, the rules for its props, shadows, bodies and effects, what a world's file must show before it ships, and what the frame-rate work has measured so far.
 
 ## Conventions
 

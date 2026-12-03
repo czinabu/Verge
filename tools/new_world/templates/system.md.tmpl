@@ -12,3 +12,17 @@ do, and keep DESIGN.md's section for the world in step.
   `worlds/__ID__/world.gd`), one row a kind, built by `equip_bot`. Check
   it with `tests/__ID___tests.gd` and by eye with
   `visual_check.tscn -- <dir> --__ID__-only`.
+
+## Performance
+
+Build it inside the budget in `docs/systems/world-performance.md` (read
+it before dressing the map) and fill this in before the world ships:
+
+- Frame bench at its `bot_count`, first and third person, with the
+  render thread (`frame_bench.tscn -- --world __ID__ --look --seed 7
+  --seconds 30 --bots <bot_count>`): fps, median, 1% worst, frames over
+  50 ms, render CPU and GPU, draw calls.
+- `--probe`: draw calls, body shadow casters, and each top-level map node.
+- The profiler's top five script functions by own time.
+- No errors and no "RenderingServer synchronizations" warnings while
+  measuring.
