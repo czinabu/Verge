@@ -2499,6 +2499,48 @@ Army soldiers aim at the chest and get no headshot bonus, so the enemy
 balance bands above hold (re-measured after this pass: every row still in
 band).
 
+### Ammo and energy cells (Caleb's call)
+
+Ammo is loot. Guns no longer start every life with a reserve of their own:
+rounds are items in the pack, shared by every gun of that kind, carried,
+fought over and lost like anything else.
+
+- **Four kinds.** Light rounds (pistol, machine pistol, SMG), rifle rounds
+  (rifle, carbine, marksman, hand cannon), shells (shotgun) and energy
+  cells (pulse, rail and arc guns that are not heavy weapons). Each gun's
+  stats name its kind (`ammo_kind`); an ammo item is tagged `ammo` and its
+  kind, so code reads tags, not ids.
+- **In the pack.** Rounds stack in the pack and count toward carry weight
+  (light, so a few hundred rounds is a choice, not a burden). A reload
+  takes from the stack of the gun's kind; a mag already in a gun stays with
+  that gun (dropping and picking it up never refills it). The gun's own
+  screen shows the mag and the rounds of its kind in the pack.
+- **Bringing it in.** You pack rounds from the stash like any other gear,
+  and they are at risk like any other gear: on a death they drop in the bag.
+  The scrap kit's safety net always brings one small stack for its gun, so
+  nobody deploys with nothing to load.
+- **Finding it.** Caches and bodies hold rounds (a bot drops some of the
+  kind it fired), ammo cans lie in the map litter, the fabricator crafts
+  each kind from scrap, and the market sells it. A Depot banks it like any
+  other loot.
+- **Energy guns recharge.** An energy gun's mag is a battery. It refills on
+  its own when the gun has not fired for a moment, slowly (a full battery
+  in tens of seconds), so it is never dead for good but a long fight drains
+  it. Loading a cell fills it at once and uses the cell. Bullet guns never
+  refill on their own.
+- **Running dry.** With no rounds of the kind left, the visor line says so
+  ("No rifle rounds") beside the way to fists, as in "Out of ammo".
+- **Readouts.** The gun's screen for the gun in hand; the watch's pack page
+  for how many of each kind you carry. No new menu.
+- **Unchanged.** Heavy weapons keep their own fixed shots on the watch and
+  dissolve when spent. The base range stays endless and spends nothing.
+  Online, the server keeps the pack counts and every reload is decided
+  there; a client only predicts it.
+
+Still open for Caleb: how much a round weighs and how big a stack is, how
+fast a battery recharges, and which kind launchers outside the heavy
+chamber use.
+
 ### Handling
 
 How a gun handles is the second half of its role. Every gun pays for
