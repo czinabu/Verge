@@ -614,8 +614,8 @@ static func belt(weight: String, style: Dictionary, build := "m") -> Node3D:
 	var f0 := 0.06
 	var f1 := 0.19
 	for half: float in [0.0, PI]:
-		plate(root, "BeltPad", b.wrap(f0, f1, half - PI * 0.5, half + PI * 0.5, 0.006), 0.014, m.fabric, 16, 3)
-		plate(root, "Belt", b.wrap(f0 + 0.025, f1 - 0.025, half - PI * 0.5, half + PI * 0.5, 0.028), 0.01, m.strap, 16, 2)
+		plate(root, "BeltPad", b.wrap(f0, f1, half - PI * 0.5, half + PI * 0.5, 0.006), 0.011, m.fabric, 16, 3)
+		plate(root, "Belt", b.wrap(f0 + 0.025, f1 - 0.025, half - PI * 0.5, half + PI * 0.5, 0.022), 0.01, m.strap, 16, 2)
 	var mid := (f0 + f1) * 0.5
 	on(root, "BeltBuckle", Vector3(0.075, 0.05, 0.014), m.metal, b.at(mid, 0.0, 0.03), Vector3.FORWARD, 0.004)
 	on(root, "BeltBuckle", Vector3(0.03, 0.022, 0.006), m.strap, b.at(mid, 0.0, 0.04), Vector3.FORWARD, 0.002)
@@ -637,7 +637,7 @@ static func belt(weight: String, style: Dictionary, build := "m") -> Node3D:
 	if weight == "heavy":
 		# Faulds: plates hung from the belt over the front of the hips.
 		for side: float in [-1.0, 1.0]:
-			plate(root, "Fauld", b.wrap(0.03, f0 + 0.01, minf(side * 0.18, side * 1.15), maxf(side * 0.18, side * 1.15), 0.045, 0.0, 0.006,
+			plate(root, "Fauld", b.wrap(0.03, f0 + 0.01, minf(side * 0.18, side * 1.15), maxf(side * 0.18, side * 1.15), 0.038, 0.0, 0.006,
 					-0.15), 0.016, m.plate, 10, 4)
 	return G.merge(root)
 
@@ -832,10 +832,10 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 			# plate over the back of the thigh.
 			for k in 3:
 				var top := 0.13 + k * 0.24
-				plate(root, "Tasset" if k == 0 else "Tasset%d" % k, leg.wrap(top, top + (0.24 if k < 2 else 0.26), centre, 1.3 - k * 0.08, 0.018 + (2 - k) * 0.004, 0.006),
+				plate(root, "Tasset" if k == 0 else "Tasset%d" % k, leg.wrap(top, top + (0.24 if k < 2 else 0.26), centre, 1.3 - k * 0.08, 0.014 + (2 - k) * 0.004, 0.006),
 						0.016, m.plate if k % 2 == 0 else m.plate2, 14, 5)
 				var end := top + (0.24 if k < 2 else 0.26)
-				plate(root, "LameEdge", leg.wrap(end - 0.02, end, centre, 1.25 - k * 0.08, 0.034 + (2 - k) * 0.004), 0.004, m.metal, 14, 1)
+				plate(root, "LameEdge", leg.wrap(end - 0.02, end, centre, 1.25 - k * 0.08, 0.03 + (2 - k) * 0.004), 0.004, m.metal, 14, 1)
 			# Its inner edge kept back from the other leg's (a slim build's
 			# thighs stand close), its outer edge round to the tassets.
 			plate(root, "ThighBack", leg.wrap(0.3, 0.74, PI - 0.11 * out, 0.94, 0.014, 0.006), 0.014, m.plate2, 12, 5)
@@ -844,10 +844,10 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 			# knee's top.
 			# Narrower than the leg is round, so the pads, not the thighs,
 			# carry the frame's width.
-			plate(root, "Tasset", leg.wrap(0.13, 0.5, centre, 0.95, 0.016, 0.006), 0.013, m.plate, 14, 5)
-			plate(root, "Tasset1", leg.wrap(0.51, 0.8, centre * 0.6, 0.88, 0.013, 0.005), 0.012, m.plate2, 12, 4)
+			plate(root, "Tasset", leg.wrap(0.13, 0.5, centre, 0.95, 0.012, 0.006), 0.013, m.plate, 14, 5)
+			plate(root, "Tasset1", leg.wrap(0.51, 0.8, centre * 0.6, 0.88, 0.01, 0.005), 0.012, m.plate2, 12, 4)
 		_:
-			plate(root, "Tasset", leg.wrap(0.13, 0.55, centre, 0.72, 0.012, 0.005), 0.009, m.plate, 12, 5)
+			plate(root, "Tasset", leg.wrap(0.13, 0.55, centre, 0.72, 0.009, 0.005), 0.009, m.plate, 12, 5)
 	if out > 0.0:
 		for k in 2:
 			var t := 0.32 + k * 0.2
