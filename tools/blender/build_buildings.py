@@ -26,13 +26,10 @@ from mathutils import Vector  # noqa: E402
 import bkit  # noqa: E402
 import block  # noqa: E402
 import hall  # noqa: E402
-import hull  # noqa: E402
 import shed  # noqa: E402
 import stack  # noqa: E402
 
-## The archetypes by `kind`: a module's `build`, or a module and its builder.
-KINDS = {"block": block, "hall": hall, "shed": shed, "stack": stack, "hull": hull,
-		"fin": (hull, "build_fin"), "wing": (hull, "build_wing")}
+KINDS = {"block": block, "hall": hall, "shed": shed, "stack": stack}
 
 
 def args() -> dict:
@@ -51,8 +48,7 @@ def args() -> dict:
 
 
 def make(entry: dict):
-	kind = KINDS[entry["kind"]]
-	builder = getattr(kind[0], kind[1]) if isinstance(kind, tuple) else kind.build
+	builder = KINDS[entry["kind"]].build
 	params = dict(entry)
 	params.pop("kind")
 	name = params.pop("file")

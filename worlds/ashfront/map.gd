@@ -386,9 +386,6 @@ var _screens: Array = []
 var _buildings: Array[Dictionary] = []
 ## The Works' chimney stacks: [box, model entry] each.
 var _stacks: Array = []
-## Carrier Grave's wreck (hull sections, fin, wing): [box, model entry]
-## each, the model built round the box's middle and turned with it.
-var _hulls: Array = []
 var _wrecks: Array[Dictionary] = []
 var _cover_spots: Array[Vector3] = []
 ## Barricade pieces (jersey barriers, sandbag walls, plates, tank traps): the
@@ -1197,8 +1194,6 @@ func _build_carrier(at: Vector2) -> void:
 		var base := _ground(spot)
 		var body := _box(size, base + Vector3(0, size.y * 0.5 - 1.0, 0), HULL)
 		body.rotation = Vector3(0.05 * (i - 1), yaw, 0.08 * (1 - i))
-		_hulls.append([body, {"kind": "hull", "file": "hull_%s%s" % [_size_key(size), "_burning" if i == 1 else ""],
-				"w": size.x, "h": size.y, "d": size.z, "burning": i == 1}])
 		_wrecks.append({"at": base, "size": size, "burning": i == 1})
 		_buildings.append({"center": base, "size": Vector3(18.0, size.y, 21.0), "wreck": true})
 		var deck := _add_marker("spawn_cache", base + Vector3(0, size.y - 0.3, 0))
@@ -1206,11 +1201,9 @@ func _build_carrier(at: Vector2) -> void:
 	# The tail fin still stands over the wreck.
 	var fin := _box(Vector3(1.6, 22.0, 9.0), _ground(at + along * 27.0 - along.orthogonal() * 15.0) + Vector3(0, 13.0, 0), HULL_RUST)
 	fin.rotation = Vector3(-0.3, yaw, 0.1)
-	_hulls.append([fin, {"kind": "fin", "file": "fin_%s" % _size_key(Vector3(1.6, 22.0, 9.0)), "w": 1.6, "h": 22.0, "d": 9.0}])
 	# A wing, torn off and dug into the ground: a ramp onto the hull.
 	var wing := _box(Vector3(7.0, 0.6, 20.0), _ground(at - along.orthogonal() * 30.0) + Vector3(0, 2.6, 0), HULL_RUST)
 	wing.rotation = Vector3(0.28, yaw + PI * 0.5, 0.0)
-	_hulls.append([wing, {"kind": "wing", "file": "wing_%s" % _size_key(Vector3(7.0, 0.6, 20.0)), "w": 7.0, "h": 0.6, "d": 20.0}])
 	_carrier_boxes = _boxes_since(first)
 	_add_marker("spawn_cache", _open(at + along.orthogonal() * 12.0))
 	_add_cover(_ground(at + along.orthogonal() * 14.0 + along * 6.0))
@@ -2104,8 +2097,6 @@ func building_models() -> Array[Dictionary]:
 			entries.append(b["model"])
 	for stack: Array in _stacks:
 		entries.append(stack[1])
-	for hull: Array in _hulls:
-		entries.append(hull[1])
 	for entry: Dictionary in entries:
 		if not seen.has(entry["file"]):
 			seen[entry["file"]] = true
@@ -2495,15 +2486,6 @@ func _dress_buildings(art: Node3D) -> void:
 		for body: Variant in shadows:
 			if is_instance_valid(body):
 				(body as Node).get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	for hull: Array in _hulls:
-		var model := Look.building_model(BUILDINGS + str(hull[1]["file"]) + ".glb", {"metal": HULL, "concrete_dark": HULL_RUST})
-		if model == null:
-			continue
-		var body: StaticBody3D = hull[0]
-		model.transform = body.transform
-		art.add_child(model)
-		body.get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		body.set_meta("drawn", true)
 	# The stacks are all alike: drawn together, a draw a material for all.
 	var placed: Array[Transform3D] = []
 	for stack: Array in _stacks:
@@ -3145,9 +3127,6 @@ func _dress_wrecks(art: Node3D) -> void:
 	for part: Array in _carrier_boxes:
 		if not await Look.breathe(art):
 			return
-		# A part Blender modelled (`_dress_buildings`) needs no cladding.
-		if (part[3] as Node).get_parent().has_meta("drawn"):
-			continue
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
 	if not approach_tanks.is_empty():
 		art.add_child(Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks))

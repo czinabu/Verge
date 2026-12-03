@@ -147,44 +147,6 @@
 			"file": "stack_22x140",
 			"width": 2.2,
 			"height": 14.0
-		},
-		{
-			"kind": "hull",
-			"file": "hull_140x100x190",
-			"w": 14.0,
-			"h": 10.0,
-			"d": 19.0,
-			"burning": false
-		},
-		{
-			"kind": "hull",
-			"file": "hull_140x150x190_burning",
-			"w": 14.0,
-			"h": 15.0,
-			"d": 19.0,
-			"burning": true
-		},
-		{
-			"kind": "hull",
-			"file": "hull_140x80x190",
-			"w": 14.0,
-			"h": 8.0,
-			"d": 19.0,
-			"burning": false
-		},
-		{
-			"kind": "fin",
-			"file": "fin_16x220x90",
-			"w": 1.6,
-			"h": 22.0,
-			"d": 9.0
-		},
-		{
-			"kind": "wing",
-			"file": "wing_70x6x200",
-			"w": 7.0,
-			"h": 0.6,
-			"d": 20.0
 		}
 	]
 }

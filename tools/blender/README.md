@@ -85,10 +85,9 @@ keeps one grip, trigger and sight line.
 A world's buildings are built from code in `buildings/` with the kit in
 `bkit.py` (faces built straight into one mesh: walls cut round their
 windows, recesses, ledges, parapets, soot, joints, lamps, pipes), one
-module an archetype (`block.py`, `hall.py`, `shed.py`, `stack.py`, and
-`hull.py` for a wreck's hull, fin and wing). Each is modelled round its
-footprint's middle on the ground its solid box stands on (a wreck's part
-round its box's middle), at that box's exact size; the faces only name a kit material (concrete,
+module an archetype (`block.py`, `hall.py`, `shed.py`, `stack.py`). Each
+is modelled round its footprint's middle on the ground its solid box
+stands on, at that box's exact size; the faces only name a kit material (concrete,
 concrete_dark, metal, glass, glass_lit, interior, soot, rust, trim,
 hazard, glow), which the game draws with its triplanar surfaces, so there are no
 UVs. Which buildings, and their sizes, come from the game:

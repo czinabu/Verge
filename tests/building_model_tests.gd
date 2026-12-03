@@ -37,9 +37,6 @@ static func _check_ashfront(t: Node) -> void:
 			continue
 		var size := _size(entry)
 		var box := _bounds(path)
-		# A wreck's parts are modelled round their box's middle, not its foot.
-		if str(entry["kind"]) in ["hull", "fin", "wing"]:
-			box.position.y += size.y * 0.5
 		var half := Vector2(size.x, size.z) * 0.5 + Vector2(PROUD, PROUD)
 		var fits := box.position.x >= -half.x and box.end.x <= half.x and box.position.z >= -half.y \
 				and box.end.z <= half.y and box.end.y <= size.y + OVER_ROOF and box.end.y >= size.y - 0.1 \
@@ -61,8 +58,6 @@ static func _size(entry: Dictionary) -> Vector3:
 			return Vector3(entry["depth"], entry["height"], entry["length"])
 		"stack":
 			return Vector3(entry["width"], entry["height"], entry["width"])
-		"hull", "fin", "wing":
-			return Vector3(entry["w"], entry["h"], entry["d"])
 	return Vector3(entry["w"], entry["h"], entry["d"])
 
 

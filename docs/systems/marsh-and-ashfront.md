@@ -260,10 +260,7 @@ date in the same PR.
   street front with shutters and ribbon windows, precast backs and ends,
   sawtooth roofs over the solid teeth), their open-fronted sheds
   (`shed.py`: worked insides, lamps, trusses under the roof), their stacks
-  (`stack.py`, all alike, so drawn together by `Look.building_field`) and
-  Carrier Grave's wreck (`hull.py`: plated hull sections torn open at
-  both ends, one burning inside, the fin and the wing; the model takes its
-  box's turn, and the kit cladding is left off it). The
+  (`stack.py`, all alike, so drawn together by `Look.building_field`). The
   game never loses its plain solid boxes: a model is the look only, built
   at its box's exact size (each a file named by it, `map.gd`
   `building_models`), filling it and standing no more than trims proud of
@@ -276,8 +273,9 @@ date in the same PR.
   levels of detail on import. A box whose model is missing keeps its old
   dressed look. After changing the layout, write the list again
   (`game_buildings.gd`) and rebuild (README "Buildings"). Still its own
-  build: the Forge (boxes clad by `kit_dress.gd`).
-  Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block,carrier`),
+  build: the Forge and Carrier Grave's wreck (boxes clad by `kit_dress.gd`,
+  which read better there than a first Blender hull did).
+  Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
   which prints each view's draws, objects and primitives.
 - Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather
   than weaken guns up close, break up the open ground so a blade can close
