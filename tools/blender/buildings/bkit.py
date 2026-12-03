@@ -71,9 +71,10 @@ def material(name: str) -> bpy.types.Material:
 	return mat
 
 
-# Face kinds folded into another's surface: lit glass is drawn with the
-# lamps' glow, soot with the dark of a gutted room.
-SAME_DRAW = {"glass_lit": "glow", "soot": "interior"}
+# Face kinds folded into another's surface: soot is drawn with the dark of
+# a gutted room. (Lit glass keeps its own: the game draws a lit room
+# behind it.)
+SAME_DRAW = {"soot": "interior"}
 
 
 class Builder:

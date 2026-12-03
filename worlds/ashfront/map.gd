@@ -2562,6 +2562,14 @@ func _dress_buildings(art: Node3D) -> void:
 		if not await Look.breathe(art):
 			return
 		model.position = b["center"]
+		# The rooms seen through its windows stand a storey high, as the
+		# model's floors do (`block.py`); a hall or shed is one tall room.
+		var size: Vector3 = b["size"]
+		var storey := size.y
+		if b["model"]["kind"] == "block":
+			storey = size.y / maxf(1.0, roundf(size.y / 3.3))
+		for found in model.find_children("*", "MeshInstance3D", true, false):
+			(found as GeometryInstance3D).set_instance_shader_parameter("storey", storey)
 		art.add_child(model)
 		b["drawn"] = true
 		var shadows: Array = [b["body"]]
@@ -2584,13 +2592,30 @@ func _dress_buildings(art: Node3D) -> void:
 
 ## A modelled building's own walls: its concrete (or brick) in its own shade.
 func _building_looks(b: Dictionary) -> Dictionary:
-	var tint: Color = b["tint"]
+	# The scans carry their own colour, so the box's grey shade is only
+	# leaned on lightly: a darker or paler wall, never a painted one.
+	var shade: float = (b["tint"] as Color).v
+	var tint := Color.WHITE.lerp(Color(shade, shade, shade), 0.35)
 	return {
-		"concrete": Look.surface(b["kind"], {"tint": tint, "grime": 0.8}),
-		"concrete_dark": Look.surface("concrete", {"tint": tint * 0.62, "grime": 1.0, "scale": 0.2}),
-		"metal": WORKS_METAL,
+		"concrete": Look.surface(_facade(b), {"tint": tint, "grime": 0.9}),
+		"concrete_dark": Look.surface("concrete_weathered", {"tint": tint * 0.6, "grime": 1.0}),
+		# A hall's steel is mostly its roller shutters: ribbed cladding.
+		"metal": Look.surface("cladding" if b.get("works", false) else "steel_rust",
+				{"tint": Color(0.75, 0.7, 0.66), "grime": 0.6}),
 		"trim": Look.trim("band"),
 	}
+
+
+## Which scanned wall a modelled building wears: the Works' halls are bare
+## weathered concrete; a low brick block old brick; the rest, by where they
+## stand, weathered concrete or old brick.
+func _facade(b: Dictionary) -> String:
+	if b.get("works", false):
+		return "concrete_weathered"
+	if b["kind"] == "brick":
+		return "brick_old"
+	var at: Vector3 = b["center"]
+	return ["concrete_weathered", "brick_old"][absi(int(at.x * 7.0 + at.z * 13.0)) % 2]
 
 
 ## The work light under a shed's roof.

@@ -301,8 +301,19 @@ date in the same PR.
   puddles with a cooled crust round them (`_puddle_mesh`, Look's "molten"
   trim), never flat discs; all the puddles' crusts are one mesh and all
   their slag another, and the work lamps' fixtures one more. Kinds the game
-  draws alike share a surface in the models (`bkit.SAME_DRAW`: lit glass
-  with the glow, soot with the gutted rooms), a draw less a building.
+  draws alike share a surface in the models (`bkit.SAME_DRAW`: soot with
+  the gutted rooms), a draw less a building.
+  Their walls are scans at true size (Look's "brick_old", "concrete_weathered",
+  "cladding" and "steel_rust" surfaces, a tile 1 / scale metres across, so a
+  brick is a brick's height): a block wears old brick or weathered concrete
+  by where it stands (`map.gd` `_facade`), a hall weathered concrete with
+  ribbed cladding on its shutters, the scan's own colour only shaded by the
+  box's tint. Their glass shows a room behind it (`window_rooms.gdshader`,
+  interior mapping: the eye's ray is followed to a back wall, floor or
+  ceiling a storey high, the storey set per building through the
+  `storey` instance parameter), lit or dark as the model says, some with a
+  desk or blinds, a few flickering; from past 25 m a lit room fades to a
+  plain lit window so it still reads across the field.
   Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
   which prints each view's draws, objects and primitives.
 - Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather
