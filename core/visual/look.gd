@@ -1034,6 +1034,100 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 			piece.free()
 
 
+## Still pieces hung on a skeleton's bones (`BoneAttachment3D`s, an exo
+## suit's struts and joints, a walker's hull) as one shadow-only skinned
+## surface: each piece's vertices placed where it sits on its bone and
+## bound to that bone alone, so the copy moves exactly as the pieces do.
+## [mesh, skin, the pieces used], or [] for fewer than two. Every piece
+## must stay put on its bone: one that moves on its own is left out by the
+## caller (`skip`: nodes whose pieces are left out). Only positions and normals are kept (the shadow pass's normal
+## bias reads them).
+static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = []) -> Array:
+	var used: Array[MeshInstance3D] = []
+	var skin := Skin.new()
+	var binds := {}
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	for node: Variant in attaches:
+		var attach := node as BoneAttachment3D
+		if attach == null or attach.get_parent() != skeleton or attach.use_external_skeleton:
+			continue
+		var bone := skeleton.find_bone(attach.bone_name)
+		if bone < 0:
+			continue
+		for found in attach.find_children("*", "MeshInstance3D", true, false):
+			var piece := found as MeshInstance3D
+			if not _hung_casts(piece, attach) or skip.any(func(n: Node) -> bool: return n == piece or n.is_ancestor_of(piece)):
+				continue
+			# Where the piece sits on its bone: its transforms up to the
+			# attachment, which follows the bone.
+			var place := Transform3D.IDENTITY
+			var at: Node = piece
+			while at != attach:
+				place = (at as Node3D).transform * place
+				at = at.get_parent()
+			var turn := place.basis.inverse().transposed()
+			if not binds.has(bone):
+				binds[bone] = skin.get_bind_count()
+				skin.add_bind(bone, Transform3D.IDENTITY)
+			var bind: int = binds[bone]
+			for s in piece.mesh.get_surface_count():
+				var arrays: Array = (piece.mesh as PrimitiveMesh).get_mesh_arrays() if piece.mesh is PrimitiveMesh \
+						else MeshArrays.of(piece.mesh, s)
+				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+				var has_normals := own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size()
+				var base := verts.size()
+				for v in points.size():
+					verts.append(place * points[v])
+					normals.append((turn * (own_normals as PackedVector3Array)[v]).normalized() if has_normals else Vector3.UP)
+					bones.append_array([bind, 0, 0, 0])
+					weights.append_array([1.0, 0.0, 0.0, 0.0])
+				var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
+				if own_index is PackedInt32Array and not (own_index as PackedInt32Array).is_empty():
+					for v: int in own_index:
+						indices.append(base + v)
+				else:
+					for v in points.size():
+						indices.append(base + v)
+			used.append(piece)
+	if used.size() < 2:
+		return []
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_BONES] = bones
+	out[Mesh.ARRAY_WEIGHTS] = weights
+	out[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return [mesh, skin, used]
+
+
+## Whether a hung piece is still and casts its own shadow, so it can be
+## folded into `hung_shadow`: drawn, triangles, not skinned, mirrored or
+## scripted, and nothing between it and its bone scripted either.
+static func _hung_casts(piece: MeshInstance3D, attach: Node) -> bool:
+	if piece.mesh == null or not piece.visible or piece.skin != null \
+			or piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
+			or piece.layers != 1 or piece.transparency != 0.0 or piece.get_script() != null:
+		return false
+	for s in piece.mesh.get_surface_count():
+		if piece.mesh is ArrayMesh and ((piece.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES \
+				or (piece.mesh as ArrayMesh).get_blend_shape_count() > 0):
+			return false
+	var at := piece.get_parent()
+	while at != attach:
+		if at == null or at.get_script() != null or not (at as Node3D).visible:
+			return false
+		at = at.get_parent()
+	return true
+
+
 ## Skinned parts on one skeleton merged into one surface with one skin, for
 ## a body's shadow (`ActorSkin._update_shadow_body`): [mesh, skin, the parts
 ## used], or [] when fewer than two surfaces would be saved. Only positions,
@@ -1198,6 +1292,7 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 		out[Mesh.ARRAY_COLOR] = colors
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	MeshArrays.keep(mesh, 0, out)
 	mesh.surface_set_material(0, mat)
 	return mesh
 

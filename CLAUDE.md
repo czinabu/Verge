@@ -89,7 +89,10 @@ when a PR closes a row.
   helmet and plates cast no shadow; a body's sun shadow is one
   shadow-only copy of its showing parts on the same skeleton
   (`ActorSkin._update_shadow_body`, `Look.shadow_body`), never a draw per
-  part and surface; worn models built of still pieces (a helmet, plates,
+  part and surface, and the still pieces a chassis hangs on its bones (an
+  exo suit's frame, a walker's hull, an android's shell) cast one more,
+  skinned to those bones (`ActorSkin._fold_hung_shadows`,
+  `Look.hung_shadow`; a piece that moves on its own is left out); worn models built of still pieces (a helmet, plates,
   exo parts, iron sights) are merged one mesh per material as they are
   hung (`Look.merge_pieces`), so a new worn model built from boxes costs a
   few draws, and a piece that must move on its own goes under a child
