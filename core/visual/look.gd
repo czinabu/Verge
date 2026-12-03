@@ -3434,9 +3434,11 @@ func _own_power_model(gun: Gun) -> Node3D:
 			if mat != null and mat.resource_name == "Glow":
 				mesh.set_surface_override_material(i, lit)
 	var fore := holder.get_node_or_null("ForeGrip") as Node3D
-	if fore != null and ItemDB.has_tag(gun.item_id, "minigun"):
-		# The carry handle is held from above, palm on the bar and fingers
-		# curled over its front (`WeaponArm._support_turn`).
+	var grip := holder.get_node_or_null("Grip") as Node3D
+	if fore != null and grip != null and fore.position.y > grip.position.y + 0.05:
+		# A fore grip above the gun hand is a carry handle on top (the
+		# Storm Cannon's, the Arc Mortar's), held from above, palm on the
+		# bar and fingers curled over its front (`WeaponArm._support_turn`).
 		fore.set_meta("fingers", Vector3(0.3, -0.35, -1.0))
 		fore.set_meta("palm", Vector3(0.0, -1.0, 0.0))
 	return holder

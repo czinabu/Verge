@@ -2,8 +2,9 @@
 launcher. A stub stock with a rubber pad, a rear frame carrying the raked
 pistol grip, a six-shot drum of arc charges turning between the frames
 (each chamber lit at its mouth, fluted between, half shrouded in
-ceramic), a front frame with the off hand's padded underside, and a
+ceramic) under a carry handle for the off hand, a front frame, and a
 short wide barrel ringed with three lit coils and a heavy muzzle collar.
+Braced at the hip like the Storm Cannon, the off hand over the handle.
 Stations follow the old box model's hand places (`power_parts`)."""
 
 import math
@@ -20,8 +21,9 @@ BORE_Z = 0.05      # the barrel's axis
 DRUM_Z = -0.025    # the drum's axis
 DRUM_R = 0.068
 D0, D1 = 0.035, 0.195   # the drum's back and front faces
-FX = 0.3
-SIGHT_Z = 0.124   # the eye line, over the drum's strap and the coils
+SIGHT_Z = 0.124   # the ladder's top
+HX = 0.11         # the carry handle's bar, where the off hand holds it
+HZ = 0.1
 
 
 def build():
@@ -50,8 +52,9 @@ def build():
 	k.tube("Spindle", 0.012, D0 - 0.01, D1 + 0.012, "Steel", sides=12, z=DRUM_Z)
 	# The ceramic shroud over the drum's top, and the top strap tying the
 	# frames together.
-	k.side("Strap", [(D0 - 0.01, 0.065), (D1 + 0.01, 0.065), (D1 + 0.01, 0.085), (D0 - 0.01, 0.085)], 0.05, "Metal",
-			bevel=0.002)
+	# (In two, leaving room under the carry handle for the fingers.)
+	for n, x0, x1 in (("StrapRear", D0 - 0.01, HX - 0.03), ("StrapFront", HX + 0.05, D1 + 0.01)):
+		k.side(n, [(x0, 0.065), (x1, 0.065), (x1, 0.085), (x0, 0.085)], 0.05, "Metal", bevel=0.002)
 	for s in (-1.0, 1.0):
 		k.side("Shroud" + ("L" if s > 0 else "R"), [(D0 + 0.005, DRUM_Z + 0.01), (D1 - 0.005, DRUM_Z + 0.01),
 				(D1 - 0.005, 0.066), (D0 + 0.005, 0.066)], 0.006, "Shell", y=s * (DRUM_R + 0.004), bevel=0.0015)
@@ -78,12 +81,19 @@ def build():
 	k.rail("TopRail", 0.21, 0.34, 0.1)
 	k.box("Ladder", (0.3, -0.018, 0.1), (0.306, 0.018, SIGHT_Z), "Metal", bevel=0.0008)
 	k.box("LadderLight", (0.299, -0.003, SIGHT_Z - 0.006), (0.307, 0.003, SIGHT_Z), "Glow", bevel=0.0)
-	# The rear notch on the rear cover: the eye looks over it to the ladder.
-	k.box("NotchBase", (-0.05, -0.014, 0.078), (-0.025, 0.014, SIGHT_Z - 0.008), "Metal", bevel=0.0015)
+	# The carry handle across the top, over the drum, for the off hand from
+	# above: braced at the hip like the Storm Cannon (`ActionPose.ads_hip_tags`).
 	for s in (-1.0, 1.0):
-		k.box("NotchEar" + ("L" if s > 0 else "R"), (-0.048, s * 0.01 - 0.003, SIGHT_Z - 0.01),
-				(-0.027, s * 0.01 + 0.003, SIGHT_Z + 0.008), "Metal", bevel=0.0008)
-	k.marker("Sight", (-0.037, 0.0, SIGHT_Z - 0.002))
-	k.marker("ForeGrip", (FX, 0.0, -0.078))
+		k.side("HandlePost" + ("L" if s > 0 else "R"), [(HX - 0.02, 0.03), (HX + 0.02, 0.03), (HX + 0.012, HZ),
+				(HX - 0.012, HZ)], 0.012, "Metal", y=s * 0.045, bevel=0.002)
+	_cross_bar("HandleBar", HX, HZ, 0.012, 0.11, "Steel")
+	_cross_bar("HandleWrap", HX, HZ, 0.0155, 0.07, "Rubber")
+	k.marker("ForeGrip", (HX, 0.04, HZ))
 	k.marker("Muzzle", (0.635, 0.0, BORE_Z))
 	return root
+
+
+def _cross_bar(name: str, x: float, z: float, r: float, length: float, mat: str):
+	"""A round bar across the gun (along Y) at (x, z)."""
+	pts = [(x + r * math.cos(2 * math.pi * i / 16), z + r * math.sin(2 * math.pi * i / 16)) for i in range(16)]
+	return k.side(name, pts, length, mat, bevel=0.001)

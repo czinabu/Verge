@@ -496,14 +496,15 @@ var sidearm_relief := 0.5
 var stock_ahead := 0.17
 var min_relief := 0.06
 ## Guns with any of these tags are braced at the hip, never shouldered
-## (a spinning cannon is too heavy to bring to the eye).
-var ads_hip_tags: Array[String] = ["minigun"]
+## (a spinning cannon or a grenade drum is too big and heavy to bring to
+## the eye).
+var ads_hip_tags: Array[String] = ["minigun", "grenade_launcher"]
 ## Guns with any of these tags are aimed on the shoulder, not at the cheek:
 ## a launcher's tube rests on top of the gun shoulder, beside the head, and
 ## the eye looks along its side. `shoulder_fired` is where its sight sits
 ## from the eyes (metres right, up and ahead, along the aim) in place of
 ## the sight line running through them.
-var shoulder_fired_tags: Array[String] = ["launcher"]
+var shoulder_fired_tags: Array[String] = ["launcher", "railgun"]
 var shoulder_fired := Vector3(0.17, -0.02, -0.1)
 ## Where the off hand's fist closes round a sidearm's grip, wrapped over
 ## the gun hand's fingers from the off side: from the grip spot
