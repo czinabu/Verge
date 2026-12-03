@@ -226,6 +226,15 @@ first person, `--look --seed 7`. Keep adding to this list.
 - **Off-thread posing:** baking far copies off the main thread cut the
   slowest process time a second from about 65 to 55 ms at 120 bots.
 - **Bot count:** 24 bots 87.6 fps, 60 bots 55.8, 120 bots 25.6.
-- **Still to find:** what the remaining process time at 24 bots is
-  (`--probe-process --probe-frames 600`), and the cost of the map's
-  Dressing and of sun shadows on Ashfront, the two biggest draw costs left.
+- **No single hidden cost at 24 bots:** the process probe over 600 frames
+  (render thread, frame 10.15 ms) found no one kind of node worth more
+  than about 1.7 ms of frame: actor.gd 1.7, doom.gd 1.5, actor_skin.gd
+  1.2, the visor HUD 1.2 and the 21 parked vehicles 1.2 (all their
+  scripts), battle.gd 1.1, engine sounds 0.8, 3D sound players 0.8. The
+  rest of a 24-bot frame is many small costs, so a world's own systems
+  each need to stay small too: anything per vehicle, per sound or per
+  map object adds up. Most of the gap between process and script time
+  in the earlier profile was the bench waiting on the renderer, since
+  fixed.
+- **Still to find:** the cost of the map's Dressing and of sun shadows on
+  Ashfront, the two biggest draw costs left.
