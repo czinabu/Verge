@@ -310,7 +310,8 @@ func _grab() -> void:
 
 
 ## Every visible mesh on `body`, posed, as one mesh coloured per vertex, in
-## the body's own frame (`snapshot` then `build`, on this thread).
+## the body's own frame (`snapshot` then `build`, on this thread). Called
+## outside `skeleton_updated`, the bones are without their modifiers' work.
 func merge(body: Node3D) -> Array:
 	return build(snapshot(body))
 
@@ -366,6 +367,9 @@ func snapshot(body: Node3D) -> Array:
 ## from its `Skeleton3D` as `Skeleton3D` itself works it out (each bind's
 ## bone's global pose times the bind pose), never read back from the
 ## renderer, which would wait on it. Null when there is no skeleton.
+## Read it in the skeleton's `skeleton_updated` (as `_grab` is): only then
+## do its bones hold the modifiers' work (`WeaponArm.Hook`), which the
+## skeleton puts back once the renderer has them.
 static func _bind_transforms(mi: MeshInstance3D) -> Variant:
 	var skeleton := mi.get_node_or_null(mi.skeleton) as Skeleton3D
 	if skeleton == null:

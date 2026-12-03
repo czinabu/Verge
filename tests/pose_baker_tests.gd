@@ -21,8 +21,45 @@ static func run(t: Node) -> void:
 	bot.cmd.move = Vector2(0, 1)
 	await t.frames(40)
 	var baker := PoseBaker.new()
-	var expected := _godot_merge(bot)
-	var parts := baker.snapshot(bot)
+	# The skeleton draws its modifiers' work (the arm, the legs) and then
+	# puts its bones back, so a pose is read as `PoseBaker._grab` reads it:
+	# in `skeleton_updated`. What the renderer was handed in that update is
+	# read once it is over (a deferred call, before the next update).
+	var skeleton := bot.find_child("Skeleton3D", true, false) as Skeleton3D
+	var parts: Array = []
+	var ours := {}
+	var expected: Array = []
+	var theirs := {}
+	var take := func() -> void:
+		if not parts.is_empty():
+			return
+		parts.append_array(baker.snapshot(bot))
+		for node in bot.find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if mi.skin != null and mi.get_skin_reference() != null and mi.get_skin_reference().get_skeleton().is_valid():
+				ours[mi] = PoseBaker._bind_transforms(mi)
+	var drawn := func() -> void:
+		if parts.is_empty() or not expected.is_empty():
+			return
+		expected.append_array(_godot_merge(bot))
+		for mi: MeshInstance3D in ours:
+			var rid := mi.get_skin_reference().get_skeleton()
+			var list: Array[Transform3D] = []
+			for i in (ours[mi] as Array).size():
+				list.append(RenderingServer.skeleton_bone_get_transform(rid, i))
+			theirs[mi] = list
+	if skeleton != null:
+		skeleton.skeleton_updated.connect(take)
+		skeleton.skeleton_updated.connect(drawn, CONNECT_DEFERRED)
+		for i in 30:
+			await t.frames(1)
+			if not expected.is_empty():
+				break
+		skeleton.skeleton_updated.disconnect(take)
+		skeleton.skeleton_updated.disconnect(drawn)
+	if expected.is_empty():
+		parts = baker.snapshot(bot)
+		expected = _godot_merge(bot)
 	var reads := MeshArrays.size()
 	var merged := PoseBaker.build(parts)
 	var got: PackedVector3Array = merged[Mesh.ARRAY_VERTEX]
@@ -41,15 +78,10 @@ static func run(t: Node) -> void:
 	# it (a question to the renderer waits on it).
 	var worst_bone := 0.0
 	var checked := 0
-	for node in bot.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.skin == null or mi.get_skin_reference() == null or not mi.get_skin_reference().get_skeleton().is_valid():
-			continue
-		var ours: Array[Transform3D] = PoseBaker._bind_transforms(mi)
-		var rid := mi.get_skin_reference().get_skeleton()
-		for i in ours.size():
-			var theirs := RenderingServer.skeleton_bone_get_transform(rid, i)
-			worst_bone = maxf(worst_bone, (ours[i].origin - theirs.origin).length())
+	for mi: MeshInstance3D in theirs:
+		var list: Array = ours[mi]
+		for i in list.size():
+			worst_bone = maxf(worst_bone, ((list[i] as Transform3D).origin - (theirs[mi][i] as Transform3D).origin).length())
 			checked += 1
 	if checked > 0:
 		t.check(worst_bone < 0.0001, "each bind's transform matches what the renderer holds (%d binds, %.6f m)" % [checked, worst_bone])
