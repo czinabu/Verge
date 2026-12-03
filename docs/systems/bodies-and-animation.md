@@ -295,6 +295,45 @@ date in the same PR.
   `_in_hand`, `_plan_for` and `_plan` with `is_instance_valid`, never a
   `!= null` test, since a freed weapon compares equal to null. Checked by
   `tests/bank_ride_tests.gd` (its skin half under a display).
+- One body moving together (Caleb: the limbs did not look joined through one
+  skeleton). The pack's clips never move a collarbone (the shoulder joint
+  stays within about 1 cm of its spot on the chest in every gait, armed or
+  not), so every arm swung and reached off a frozen shoulder. The shoulder
+  girdle (`core/visual/shoulder_girdle.gd`, owned by `WeaponArm` as
+  `girdle`, its hooks "ShoulderGirdle" and "OffShoulderGirdle" just before
+  each arm's reach) turns each collarbone after its arm, set against real
+  shoulders (scapulohumeral rhythm): up by `raise_share` of the upper arm's
+  raise past `raise_from` (ahead or out to the side; an arm swung back
+  tips the blade rather than shrugging it), forward or back by
+  `forth_share` of how far it points ahead or behind (a free arm swinging
+  with a gait about its average swing, so a runner's shoulders keep their
+  place on average), each capped and eased over `follow_time`. The
+  arm's direction is the elbow's, or the hand's goal as far as a reach has
+  the arm, and the reach is solved after it, so a hand still lands where it
+  is sent. Under a pose laid over the arms after their reach (flight: a glide's
+  swept arms, the hang under the jets, a takeoff) the collarbones go back
+  to the clip's (`release`, by `ActorSkin._flight_arm_share`, before the
+  limbs are kept clear of the rig): those poses are set whole per rig, and
+  a shoulder raised or drawn back with a glide's arms went into the wing
+  pack (`tests/flight_immersion_tests.gd`). A free arm swinging with a gait (no reach on it, on
+  foot, no melee stance) also closes its elbow as it swings ahead of its
+  average and opens it behind (`swing_bend`; real runners bend through 30
+  to 50 degrees, the pack's clips about 15, the keyed run about 33) and is brought in past `flare_most`
+  out from the trunk (plus what `Locomotion.arm_clear` gives armor; the
+  sprint clip flared the elbows 33 to 45 degrees). Left out, because their
+  own holds place the shoulders: the weapon arm in the sights, an arm whose
+  hand is on a gun (its free arm still follows, the pistol sprint's
+  pumping arm), and both arms while a melee weapon's arms are kept clear
+  of the trunk (`WeaponArm._keep_clear` turns the collar itself). It runs
+  on the one skeleton every view sees, for players and bots alike. Measured
+  against real running by `tests/body_unison_tests.gd` (each free arm
+  still swings against the leg on its side as much as the clip has it,
+  its elbow bends with the swing, its
+  shoulder travels with it, its elbow stays in, and the shoulders' average
+  spot stays the clip's; `girdle.enabled = false` gives the clips' own to
+  compare); see it with `visual_check.tscn -- <dir> --body-motion-only`
+  (every move bare and with each kind of weapon, `noclear` for no armor
+  clearance).
 - A hit makes the body flinch (Caleb's pick from the pack: the Universal
   Animation Library's hit clips, `Look.HUMAN_ANIMS` "hit_chest",
   "hit_head", "hit_stomach", "hit_left", "hit_right"). The authority marks
