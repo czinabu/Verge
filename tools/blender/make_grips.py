@@ -106,6 +106,10 @@ def write_lines(path: str, lines: dict) -> None:
 
 
 if __name__ == "__main__":
+	# The game's grip lines are square to the hand (`WeaponArm._learn_grip`,
+	# the melee tuning); `vb.GRIP_TILT` leans the handle across the palm
+	# only for keying clips in Blender.
+	vb.GRIP_TILT = 0.0
 	a = vb.args()
 	builds = str(a.get("builds", "m,f,rm,rf")).split(",")
 	out = os.path.abspath(str(a.get("out", os.path.join(vb.REPO, "assets/characters/humans/clips"))))

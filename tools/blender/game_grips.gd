@@ -23,17 +23,17 @@ func _process(_delta: float) -> bool:
 	for pick: Array in rows:
 		if pick[1] == "":
 			continue
-		var model: Node3D = look._instance(look.WEAPONS + pick[1])
+		var model: Node3D = look._instance(look.melee_path(pick[1]))
 		if model == null:
 			continue
 		var holder := Node3D.new()
 		holder.add_child(model)
-		look._fit(model, look.WEAPONS + pick[1], pick[2], true)
+		look._fit(model, look.melee_path(pick[1]), pick[2], true)
 		model.transform = Transform3D(look.strike_turn(pick[6]), Vector3.ZERO) * model.transform
 		holder.position.y = -pick[3]
 		var key := "%s@%.2f" % [pick[1], pick[2]]
 		look._fit_hands(holder, key, false)
-		look.slim_handle(holder, key, look.WEAPONS + pick[1])
+		look.slim_handle(holder, key, look.melee_path(pick[1]))
 		# The model as drawn (its handle slimmed), its foot at the origin on
 		# the handle's line, y up the handle: the hand closes `grip` metres
 		# up that line.

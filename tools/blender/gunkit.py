@@ -70,6 +70,12 @@ PALETTE = {
 	"Scrap": ((0.11, 0.105, 0.095), 0.7, 0.6, 0.0),
 	"Rust": ((0.11, 0.045, 0.022), 0.3, 0.85, 0.0),
 	"Tape": ((0.045, 0.042, 0.034), 0.0, 0.95, 0.0),
+	# Melee weapons (`melee.py`). `Look._tech_melee` reads each part's
+	# lightness (`Look.tech_part`): a light bare alloy is an edge or head
+	# (energy edge, folds away), a mid grey a fitting, a dark one a wrap.
+	"Edge": ((0.55, 0.56, 0.6), 1.0, 0.28, 0.0),
+	"Fitting": ((0.115, 0.115, 0.125), 0.9, 0.4, 0.0),
+	"Wrap": ((0.012, 0.012, 0.014), 0.0, 0.85, 0.0),
 }
 
 
