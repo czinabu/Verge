@@ -47,8 +47,37 @@ static func _check_ashfront(t: Node) -> void:
 			off.append("%s (%s against %s)" % [entry["file"], box, size])
 	t.check(missing.is_empty(), "every building has its model (missing: %s)" % ", ".join(missing))
 	t.check(off.is_empty(), "each model fills its solid box and stays within its trims (off: %s)" % ", ".join(off))
+	_check_notches(t, raid.map)
 	raid.queue_free()
 	await t.frames(2)
+
+
+## A tall block with a corner shot off (`map.gd` `_notch_for`): solid up
+## to its broken floor in the hole, and to its roof everywhere else, so
+## what is solid matches what the model shows.
+static func _check_notches(t: Node, map: Node3D) -> void:
+	var space := map.get_world_3d().direct_space_state
+	var notched := 0
+	var right := 0
+	for b: Dictionary in map.get("_buildings"):
+		if not b.has("notch"):
+			continue
+		notched += 1
+		var notch: Vector4 = b["notch"]
+		var size: Vector3 = b["size"]
+		var centre: Vector3 = b["center"]
+		var corner := Vector3(notch.x * (size.x * 0.5 - 0.5), 0, notch.y * (size.z * 0.5 - 0.5))
+		var floor_y := _drop(space, centre + corner + Vector3(0, size.y + 5.0, 0))
+		var roof_y := _drop(space, centre - corner + Vector3(0, size.y + 5.0, 0))
+		if absf(floor_y - (centre.y + size.y - notch.w)) < 0.05 and absf(roof_y - (centre.y + size.y)) < 0.05:
+			right += 1
+	t.check(notched >= 2 and right == notched,
+			"the tall blocks have a top corner shot off, solid to the broken floor in the hole and to the roof beside it (%d of %d)" % [right, notched])
+
+
+static func _drop(space: PhysicsDirectSpaceState3D, from: Vector3) -> float:
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3(0, 40, 0)))
+	return (hit["position"] as Vector3).y if not hit.is_empty() else -INF
 
 
 ## The solid box's size an entry was modelled for.

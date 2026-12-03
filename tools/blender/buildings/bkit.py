@@ -35,6 +35,7 @@ from mathutils import Vector
 ##   glow           a furnace's or a lamp's glowing face
 ##   soot           fire's black streak up a wall from a burnt-out window
 ##   rust           steel gone to rust: a wreck's patches
+##   ember          a fire still burning in the dark of a gutted room
 MATERIALS = {
 	"concrete": ((0.42, 0.38, 0.35), 0.0, 0.9, 0.0),
 	"concrete_dark": ((0.2, 0.18, 0.17), 0.0, 0.95, 0.0),
@@ -47,6 +48,7 @@ MATERIALS = {
 	"glow": ((1.0, 0.45, 0.12), 0.0, 0.5, 6.0),
 	"soot": ((0.025, 0.02, 0.018), 0.0, 1.0, 0.0),
 	"rust": ((0.35, 0.16, 0.08), 0.5, 0.8, 0.0),
+	"ember": ((0.5, 0.12, 0.03), 0.0, 1.0, 1.5),
 }
 
 UP = Vector((0, 0, 1))
@@ -78,6 +80,12 @@ class Builder:
 		self.faces: list = []
 		self.mats: list = []
 		self.names: list = []
+		## Boxes ((lo, hi)) knocked out of the building: a `box` running
+		## through one is cut short there (`_carve`).
+		self.voids: list = []
+
+	def in_void(self, p, margin: float = 0.0) -> bool:
+		return any(all(lo[i] - margin <= p[i] <= hi[i] + margin for i in range(3)) for (lo, hi) in self.voids)
 
 	def _mat(self, name: str) -> int:
 		if name not in self.names:
@@ -99,7 +107,13 @@ class Builder:
 
 	def box(self, lo, hi, mat: str, skip: tuple = (), top: str = None, bottom: str = None) -> None:
 		"""An axis-aligned box. `skip` names faces left out ("-x", "+z"...),
-		`top` and `bottom` give those faces their own material."""
+		`top` and `bottom` give those faces their own material. Cut short
+		where it runs through a void."""
+		pieces = self._carve(tuple(lo), tuple(hi))
+		if pieces is not None:
+			for (plo, phi) in pieces:
+				self.box(plo, phi, mat, skip, top, bottom)
+			return
 		x0, y0, z0 = lo
 		x1, y1, z1 = hi
 		c = Vector(((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5))
@@ -121,6 +135,29 @@ class Builder:
 				m = bottom
 			mid = sum((Vector(p) for p in pts), Vector()) / 4.0
 			self.face(pts, m, mid - c)
+
+	def _carve(self, lo, hi):
+		"""None when the box misses every void; else what is left of it.
+		A void covering the box across two axes cuts it along the third;
+		one that covers less leaves it whole."""
+		for (vlo, vhi) in self.voids:
+			if any(hi[i] <= vlo[i] or lo[i] >= vhi[i] for i in range(3)):
+				continue
+			covered = [vlo[i] <= lo[i] + 1e-6 and vhi[i] >= hi[i] - 1e-6 for i in range(3)]
+			if sum(covered) < 2:
+				continue
+			axis = covered.index(False) if not all(covered) else 2
+			out = []
+			if lo[axis] < vlo[axis]:
+				h2 = list(hi)
+				h2[axis] = vlo[axis]
+				out.append((lo, tuple(h2)))
+			if hi[axis] > vhi[axis]:
+				l2 = list(lo)
+				l2[axis] = vhi[axis]
+				out.append((tuple(l2), hi))
+			return out
+		return None
 
 	def turned_box(self, centre, size, yaw: float, mat: str, pitch: float = 0.0, roll: float = 0.0) -> None:
 		"""A box of `size` round `centre`, turned `yaw` about +Z (then
@@ -251,7 +288,7 @@ class Face:
 
 
 def window(b: Builder, f: Face, x0, z0, x1, z1, rng: random.Random, lit: float = 0.06, blown: float = 0.15,
-		depth: float = 0.28, mullions: int = 0, sill: bool = True) -> tuple:
+		depth: float = 0.28, mullions: int = 0, sill: bool = True, embers: float = 0.2) -> tuple:
 	"""A window in face `f`: its recess, glass (dark, now and then lit, or
 	blown out to the dark room behind), a steel frame's bars and a sill.
 	Returns the hole for `Face.wall`."""
@@ -276,7 +313,8 @@ def window(b: Builder, f: Face, x0, z0, x1, z1, rng: random.Random, lit: float =
 	else:
 		roll = rng.random()
 		if roll < blown:
-			f.recess(b, x0, z0, x1, z1, depth + 0.9, "interior")
+			# Gutted; now and then the fire is still going in there.
+			f.recess(b, x0, z0, x1, z1, depth + 0.9, "ember" if rng.random() < embers else "interior")
 			if rng.random() < 0.7:
 				soot(b, f, x0, x1, z1, rng)
 		else:
@@ -312,6 +350,47 @@ def soot(b: Builder, f: Face, x0: float, x1: float, z: float, rng: random.Random
 	centre = f.at(mid, z + 0.02, 0.012)
 	for i in range(len(pts) - 1):
 		b.face([centre, pts[i], pts[i + 1]], "soot", f.normal)
+
+
+def crater(b: Builder, f: Face, cx: float, cz: float, r: float, rng: random.Random, depth: float = 0.35) -> tuple:
+	"""Where a shell hit a wall and did not go through: a ragged bowl of
+	broken concrete `depth` deep, dark at its heart, soot round its lip.
+	Returns the square it cuts from the wall (for `Face.wall`)."""
+	n = 14
+	square = []
+	lip = []
+	bowl = []
+	for i in range(n):
+		a = math.tau * i / n
+		dx, dz = math.cos(a), math.sin(a)
+		k = r / max(abs(dx), abs(dz))
+		square.append((cx + dx * k, cz + dz * k))
+		j = r * rng.uniform(0.6, 0.9)
+		lip.append((cx + dx * j, cz + dz * j))
+		m = j * rng.uniform(0.35, 0.55)
+		bowl.append((cx + dx * m, cz + dz * m))
+	for i in range(n):
+		t = (i + 1) % n
+		# The chipped face round the hole, then the bowl going in.
+		b.face([f.at(*square[i], 0.0), f.at(*square[t], 0.0), f.at(*lip[t], -0.04), f.at(*lip[i], -0.04)], "soot", f.normal)
+		b.face([f.at(*lip[i], -0.04), f.at(*lip[t], -0.04), f.at(*bowl[t], -depth), f.at(*bowl[i], -depth)], "concrete_dark", f.normal)
+	b.face([f.at(x, z, -depth) for (x, z) in bowl], "interior", f.normal)
+	return (cx - r, cz - r, cx + r, cz + r)
+
+
+def craters(b: Builder, f: Face, holes: list, count: int, rng: random.Random, z_from: float, z_to: float) -> None:
+	"""Up to `count` shell craters on face `f`, clear of its `holes` (which
+	they join), between heights `z_from` and `z_to`."""
+	for _i in range(count * 6):
+		if count <= 0:
+			return
+		r = rng.uniform(0.5, 1.1)
+		cx = rng.uniform(r + 0.4, f.width - r - 0.4)
+		cz = rng.uniform(z_from + r, max(z_from + r, z_to - r))
+		if any(cx + r + 0.15 > h[0] and cx - r - 0.15 < h[2] and cz + r + 0.15 > h[1] and cz - r - 0.15 < h[3] for h in holes):
+			continue
+		holes.append(crater(b, f, cx, cz, r, rng))
+		count -= 1
 
 
 def joints(b: Builder, f: Face, xs: list, zs: list, holes: list, z_from: float, z_to: float) -> None:
@@ -409,7 +488,9 @@ def parapet(b: Builder, w: float, d: float, z: float, height: float, rng: random
 			top = height
 			if rng.random() < broken:
 				top = rng.uniform(0.05, height * 0.4)
-				rubble.append(a + along * ((s0 + s1) * 0.5) + inn * rng.uniform(0.8, 2.0))
+				spot = a + along * ((s0 + s1) * 0.5) + inn * rng.uniform(0.8, 2.0)
+				if not b.in_void(Vector((spot.x, spot.y, z + 0.1)), 1.0):
+					rubble.append(spot)
 			p0 = a + along * s0
 			p1 = a + along * s1
 			lo = Vector((min(p0.x, p1.x, (p0 + inn * thick).x, (p1 + inn * thick).x),
@@ -437,7 +518,7 @@ def roof_kit(b: Builder, w: float, d: float, z: float, rng: random.Random, keep_
 		if count <= 0:
 			break
 		at = Vector((rng.uniform(-w * 0.5 + 1.2, w * 0.5 - 1.2), rng.uniform(-d * 0.5 + 1.2, d * 0.5 - 1.2), z))
-		if any((at - p).to_2d().length < 1.6 for p in placed):
+		if any((at - p).to_2d().length < 1.6 for p in placed) or b.in_void(Vector((at.x, at.y, z + 0.1)), 1.2):
 			continue
 		placed.append(at)
 		count -= 1

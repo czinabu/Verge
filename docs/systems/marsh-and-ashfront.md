@@ -275,6 +275,19 @@ date in the same PR.
   (`game_buildings.gd`) and rebuild (README "Buildings"). Still its own
   build: the Forge and Carrier Grave's wreck (boxes clad by `kit_dress.gd`,
   which read better there than a first Blender hull did).
+  War damage you can see from afar, with the solid boxes reshaped to match
+  (Caleb's "yes", 3 Dec): a block 10 m or taller and 6 m or more a side has
+  one top corner shot off (`map.gd` `_notch_for`, the corner turning with
+  each building so the skyline varies). Its main box stops at the broken
+  floor, a storey and a half down, and two upper boxes make the L around
+  the hole (`_notched_top`), so a player can stand in the crater and take
+  cover behind its broken walls; rooftop props in the hole drop to its
+  floor. The model's file carries the corner (`block_<size>_n<e|w><s|n>`)
+  and shows the broken floor, rebar, torn slab edges and opened rooms
+  (`block.py` `_hole_inside`, cut through by `Builder.voids`). Shell
+  craters on walls (`bkit.craters`) are looks only, not holes, so the boxes
+  stay whole; some burnt-out windows and opened rooms smoulder with an
+  ember glow (the `ember` material). The test drops rays into each notch.
   Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
   which prints each view's draws, objects and primitives.
 - Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather

@@ -11,7 +11,7 @@ lamp each bay, and steel trusses under the roof (high over any head).
 
 import random
 
-from bkit import Builder, Face, joints, lamp, pipe, ring, roof_kit, window
+from bkit import Builder, Face, craters, joints, lamp, pipe, ring, roof_kit, window
 from mathutils import Vector
 
 SUNK = 1.0
@@ -41,6 +41,7 @@ def build(name: str, depth: float, length: float, height: float, side: float = 1
 		cx = bay * (i + 0.5)
 		if h > 7.0 and rng.random() < 0.75:
 			holes.append(window(b, f, cx - 1.1, SUNK + h - 3.4, cx + 1.1, SUNK + h - 2.3, rng, lit=0.15, blown=0.3, depth=0.22))
+	craters(b, f, holes, rng.choice((1, 2)), rng, SUNK + 1.0, SUNK + h - 1.6)
 	joints(b, f, [x for x in (3.0 * k for k in range(1, int(d / 3.0) + 1)) if 0.5 < x < d - 0.5
 			and all(abs(x - bay * i) > 0.6 for i in range(1, bays))], [SUNK + 3.0], holes, SUNK + 0.6, SUNK + h - 1.2)
 	pipe(b, f, 0.4, d - 0.4, SUNK + 3.8)

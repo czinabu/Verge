@@ -15,6 +15,8 @@ extends Node3D
 ## once per run of the game and shared by every copy of the map.
 
 const LAYOUT_SEED := 1337
+## Blocks this tall or taller have a top corner shot off (`_notch_for`).
+const NOTCH_FROM := 10.0
 ## Where the buildings' Blender models are (`tools/blender/build_buildings.py`,
 ## sized from `building_models`). A building whose model is missing keeps
 ## its plain dressed box.
@@ -1341,18 +1343,62 @@ func _add_building(at: Vector2, size: Vector3, lootable: bool) -> void:
 	var shade := _rng.randf_range(0.26, 0.4)
 	var tint := Color(shade, shade * 0.92, shade * 0.88) * 2.4
 	var kind := "brick" if size.y <= 6.0 and shade > 0.33 else "concrete"
+	var material := Look.surface(kind, {"tint": tint, "grime": 0.7})
+	var notch := _notch_for(size)
+	var lower := size.y - (notch.w if notch != Vector4.ZERO else 0.0)
 	# Sunk a little, so no slope shows daylight under a wall.
-	var body := _box(size + Vector3(0, 1.5, 0), base + Vector3(0, size.y * 0.5 - 0.75, 0),
-			Look.surface(kind, {"tint": tint, "grime": 0.7}))
+	var body := _box(Vector3(size.x, lower + 1.5, size.z), base + Vector3(0, lower * 0.5 - 0.75, 0), material)
 	Look.make_building(body.get_child(1), size, shade * 100.0)
 	var entry := {"center": base, "size": size, "body": body, "tint": tint, "kind": kind}
+	if notch != Vector4.ZERO:
+		# A shell took a top corner off: the storeys above `lower` stand as
+		# an L round the hole, whose broken floor a flyer can land on.
+		entry["notch"] = notch
+		entry["shadows"] = _notched_top(base, size, notch, material)
 	# A mast is drawn as a lattice tower, not a block.
 	if size.x >= 4.0 and size.z >= 4.0:
-		entry["model"] = {"kind": "block", "file": "block_%s" % _size_key(size), "w": size.x, "d": size.z, "h": size.y}
+		entry["model"] = {"kind": "block", "file": "block_%s%s" % [_size_key(size), ("_n" + ("e" if notch.x > 0.0 else "w") + ("s" if notch.y > 0.0 else "n")) if notch != Vector4.ZERO else ""],
+				"w": size.x, "d": size.z, "h": size.y}
+		if notch != Vector4.ZERO:
+			entry["model"]["notch"] = [notch.x, notch.y, notch.z, notch.w]
 	_buildings.append(entry)
 	if lootable and size.y >= 6.0:
 		var marker := _add_marker("spawn_cache", base + Vector3(0, size.y, 0))
 		marker.set_meta("loot_source", "rooftop")
+
+
+## Whether `at` stands over a notched block's hole (`_notch_for`).
+func _in_notch(b: Dictionary, at: Vector3) -> bool:
+	var notch: Vector4 = b["notch"]
+	var size: Vector3 = b["size"]
+	var local := at - (b["center"] as Vector3)
+	return local.x * notch.x > size.x * 0.5 - notch.z and local.z * notch.y > size.z * 0.5 - notch.z
+
+
+## The top corner a shell took off a tall block: (x side, z side, how far
+## in from each side, how deep down), or zero for a block left whole. Which
+## corner goes by how many buildings stand already, so no layout number is
+## drawn for it.
+func _notch_for(size: Vector3) -> Vector4:
+	if size.y < NOTCH_FROM or size.x < 6.0 or size.z < 6.0:
+		return Vector4.ZERO
+	var corner: Vector2 = [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)][_buildings.size() % 4]
+	var storey := size.y / roundf(size.y / 3.3)
+	return Vector4(corner.x, corner.y, minf(4.0, minf(size.x, size.z) * 0.4), snappedf(storey * 1.5, 0.1))
+
+
+## The storeys left round a notched block's hole (`_notch_for`): one box the
+## full width beside it and one beside that, the hole's corner left open.
+func _notched_top(base: Vector3, size: Vector3, notch: Vector4, material: Material) -> Array[StaticBody3D]:
+	var cut := notch.z
+	var deep := notch.w
+	var y := size.y - deep * 0.5
+	var along_x := Vector3(size.x, deep, size.z - cut)
+	var beside := Vector3(size.x - cut, deep, cut)
+	return [
+		_box(along_x, base + Vector3(0, y, -notch.y * cut * 0.5), material),
+		_box(beside, base + Vector3(-notch.x * cut * 0.5, y, notch.y * (size.z - cut) * 0.5), material),
+	]
 
 
 ## A length of wall, turned to `yaw`.
@@ -1430,6 +1476,9 @@ func _build_field_kit() -> void:
 		for i in roofs.randi_range(1, 3):
 			var file: String = ["AC.glb", "AC_Side.glb", "AC_Stacked.glb", "Antenna_1.glb", "Antenna_2.glb", "Tank.glb"][roofs.randi() % 6]
 			var at := top + Vector3(roofs.randf_range(-0.35, 0.35) * size.x, 0, roofs.randf_range(-0.35, 0.35) * size.z)
+			if b.has("notch") and _in_notch(b, at):
+				# On the broken floor in the hole, not over it.
+				at.y -= (b["notch"] as Vector4).w
 			SolidProp.place(nav_region, file, 3.2 if file == "Antenna_1.glb" else 1.5, at, roofs.randi() % 4 * PI / 2.0)
 	if not await _pause():
 		return

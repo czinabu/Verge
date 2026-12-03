@@ -14,7 +14,7 @@ glazing in each steep face; a flat roof gets a parapet and low clutter.
 import math
 import random
 
-from bkit import Builder, Face, box_faces, joints, lamp, parapet, pipe, ring, roof_kit, window
+from bkit import Builder, Face, box_faces, craters, joints, lamp, parapet, pipe, ring, roof_kit, window
 from mathutils import Vector
 
 SUNK = 1.5
@@ -124,6 +124,7 @@ def build(name: str, depth: float, length: float, height: float, side: float = 1
 				f.recess(b, cx - 0.6, SUNK, cx + 0.6, SUNK + 2.3, 0.25, "metal")
 				lamp(b, f, cx, SUNK + 2.7)
 				holes.append((cx - 0.6, SUNK, cx + 0.6, SUNK + 2.3))
+			craters(b, f, holes, rng.choice((1, 1, 2)), rng, SUNK + 1.0, SUNK + h - 1.6)
 			# Precast panels: a joint every 3 m and at the deck.
 			xs = [x for x in (3.0 * k for k in range(1, int(f.width / 3.0) + 1)) if 0.5 < x < f.width - 0.5
 					and all(abs(x - bay * i) > 0.6 for i in range(1, bays))]
