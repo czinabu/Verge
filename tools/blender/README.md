@@ -66,6 +66,18 @@ hammer (`--only sword,axe`, `--export assets/weapons/verge/melee`). Each
 stands along +Z from its pommel, edge toward +X, at its size in the game.
 After changing one, run `make_grips.py` to re-fit the hand to it.
 
+## Helmets
+
+`helmets.py` models the helmets the game loads instead of building them
+in code (`HelmetModel.MODELS`, picked by the item's "model" stat): the
+Ronin kabuto and the Apex helmet. Shells are superellipsoid patches given
+thickness and a subdivision surface; every material slot is named for the
+kit material it takes in the game, which swaps its own in by name, so
+the Blender colours are a preview only. Built at the size of the game's
+helmet frame (+Z up, face toward -Y in Blender, -Z in Godot).
+`tools/blender/run.sh tools/blender/helmets.py -- --out /tmp/helm --export assets/gear/helmets`
+renders a preview and writes `helm_<name>.glb`.
+
 ## Guns and attachments
 
 The game's own guns are built from code in `guns/` with the kit in
@@ -122,3 +134,19 @@ godot --headless --path . --import                                            # 
 
 Each building's wear (lit and burnt-out windows, where the parapet fell)
 is seeded by its file name, so a rebuild makes the same model.
+
+## Firing effects
+
+`fx/build_fx.py` builds the solid pieces of the firing effects
+(`ShotFx`, docs/systems/guns-and-feel.md "Firing effects"): the muzzle-flash
+shapes (star, cone, brake, ring; their UVs run from the bore out, read by
+`shot_flash.gdshader`), the spent cases (rifle, pistol, shotgun shell, the
+Rail Lance's cell) and the rounds that fly (the Helion's rocket, the Arc
+Mortar's charge, the rail slug). Each is one mesh at its size in the game,
+pointing along Godot's -Z.
+
+```
+tools/blender/run.sh tools/blender/fx/build_fx.py -- --export assets/weapons/verge/fx
+tools/blender/run.sh tools/blender/fx/build_fx.py -- --only round_rocket,casing_shell --render /tmp/fx
+godot --headless --path . --import                                            # then commit the .import files
+```

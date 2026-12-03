@@ -274,8 +274,8 @@ static func _at_the_bench(t: Node) -> void:
 	var console := base.station(HomeBase.CRAFT_ID)
 	t.check(console != null and console.screen != null and console.get_prompt().begins_with("[F] Fabricator"),
 			"the starter bunker's bench has a fabricator")
-	t.check(base.in_workshop(console.position) and console.transform.is_equal_approx(base.craft_transform()),
-			"it stands in the workshop at the workshop's spot, out of the rack's way")
+	t.check(base.room_at(console.position) == "stores" and console.transform.is_equal_approx(base.craft_transform()),
+			"it stands in the stores at its spot there")
 	console.interact(base.player)
 	await t.frames(2)
 	var hub: Hub = main.hub
@@ -301,8 +301,8 @@ static func _at_the_bench(t: Node) -> void:
 	base.show_gear(Profile.stash, Profile.loadout, ["armory_alcove"])
 	await t.frames(3)
 	var moved := base.station(HomeBase.CRAFT_ID)
-	t.check(moved != null and moved != console and base.in_workshop(base.to_local(moved.global_position))
-			and base.stations.count(moved) == 1, "the fabricator stays in the workshop when the alcove opens")
+	t.check(moved != null and moved != console and base.room_at(base.to_local(moved.global_position)) == "stores"
+			and base.stations.count(moved) == 1, "the fabricator stays in the stores when the alcove opens")
 	main.queue_free()
 	await t.frames(2)
 	Profile.reset()

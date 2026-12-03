@@ -3,6 +3,7 @@ extends Node
 ##   godot --headless --path . res://tests/test_runner.tscn
 ## Exits with code 0 when everything passes, 1 otherwise.
 
+const WarSchedule := preload("res://core/war/war_schedule.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const RaidRoster := preload("res://core/ui/raid_roster.gd")
@@ -36,6 +37,11 @@ func _ready() -> void:
 	Raid.enemies = true
 	OS.set_environment("ARES_ENEMIES", "1")
 	OS.set_environment("ARES_ENEMY_CAP", "0")
+	# The scheduled war events stand still at a Wednesday noon US Eastern, so
+	# no War night starts in the middle of a check (the schedule's own checks
+	# move the clock by hand); servers this starts inherit it.
+	WarSchedule.frozen_at = 1796230800
+	OS.set_environment(WarSchedule.CLOCK_ENV, str(WarSchedule.frozen_at))
 	# DEV MODE: tests never run on the dev save, whatever the machine has.
 	DevMode.persist = false
 	DevMode.enabled = false
@@ -2351,16 +2357,16 @@ func _test_armory(base: HomeBase) -> void:
 	check(spots > 14, "the rack holds more weapons than the old gun rack and blade wall did (%d spots)" % spots)
 	await _test_suit_up(base)
 	# The bench stands where its guns are fired (the range, or the starter's
-	# test lane) and the fabricator in the workshop, clear of the rack.
+	# test lane) and the fabricator in the stores, clear of the rack.
 	var bench_at := base.bench_transform().origin
 	var craft := base.station(HomeBase.CRAFT_ID)
 	var clear := true
 	for display in base.displays:
 		if BaseLayout.is_armory(display.kind):
-			clear = clear and not base.in_workshop(display.position)
+			clear = clear and base.room_at(display.position) != "stores"
 	check((base.in_range(bench_at) or base.in_lane(bench_at)) and not base.in_armory(bench_at)
-			and craft != null and base.in_workshop(craft.position) and clear,
-			"the gunsmith bench stands on the range and the fabricator in the workshop, clear of the rack")
+			and craft != null and base.room_at(craft.position) == "stores" and clear,
+			"the gunsmith bench stands on the range and the fabricator in the stores, clear of the rack")
 	var locker: Vector3 = HomeBase.STATIONS["locker"]["at"]
 	check(base.room_at(locker) == "" and base.inside(locker) and absf(locker.z - base.room_size.z * 0.5) < 1.0,
 			"the locker stands in the hub by the way out")

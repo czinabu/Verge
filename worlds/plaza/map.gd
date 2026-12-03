@@ -105,6 +105,8 @@ const KEEPERS := {
 }
 ## The back room's stall (a shop with "stall" in the shop list): down the
 ## alley between the first two fronts on the west side of Market Row.
+## How far a shop's goods on show are drawn (`_display`).
+const STILL_REACH := 45.0
 const STALL_AT := Vector3(-STREET_HALF, 0, 92.0)
 
 ## The civic square, east of the spire: the clan hall on its far side, the
@@ -1052,10 +1054,10 @@ func _fit_out(id: String, f: Transform3D, color: Color) -> void:
 			# Rigs on stands along the back, more in the windows.
 			var rigs := ["jetpack_mk1", "boots_thruster", "wings_glide"]
 			for k in rigs.size():
-				_display(rigs[k], f * Vector3(-4.0 + k * 4.0, 0.05, -d + 1.4), yaw)
+				_rig_stand(rigs[k], f * Vector3(-4.0 + k * 4.0, 0.05, -d + 1.4), yaw)
 			for s: float in [-1.0, 1.0]:
 				_solid(Vector3(3.4, 0.5, 1.4), f * Vector3(s * 4.9, 0.25, -1.1), DARK, yaw)
-				_display("jetpack_mk1" if s < 0.0 else "wings_glide", f * Vector3(s * 4.9, 0.5, -1.1), yaw)
+				_rig_stand("jetpack_mk1" if s < 0.0 else "wings_glide", f * Vector3(s * 4.9, 0.5, -1.1), yaw)
 			# Medical shelves on the side wall.
 			for k in 4:
 				_solid(Vector3(0.5, 0.05, 3.0), f * Vector3(7.3, 0.9 + k * 0.55, -4.6), STEEL, yaw)
@@ -1121,6 +1123,13 @@ func _mannequin(at: Vector3, yaw: float, color: Color) -> void:
 	_part(self, Vector3(0.2, 0.24, 0.2), at + Vector3(0, 1.9, 0), Color(0.75, 0.75, 0.78), false, yaw)
 
 
+## A flight rig on show on its mannequin (`Look._dress_rig_stand`), solid
+## like a mannequin, on the server too.
+func _rig_stand(id: String, at: Vector3, yaw: float) -> void:
+	SolidProp.box(nav_region, Vector3(0.6, 1.85, 0.5), Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, 0.95, 0)))
+	_display(id, at, yaw)
+
+
 ## Gear on show: a greybox stand-in `Look` swaps for the item's real model
 ## (`Look._dress_display`). Only where the game is drawn.
 func _display(id: String, at: Vector3, yaw: float, turn := Basis.IDENTITY, size := 1.0) -> void:
@@ -1128,6 +1137,9 @@ func _display(id: String, at: Vector3, yaw: float, turn := Basis.IDENTITY, size 
 		return
 	var display := Node3D.new()
 	display.set_meta("display_item", id)
+	# Goods on a shelf never move: baked to a few draws, no shadow, and
+	# drawn only from the street (`Look.bake_still`).
+	display.set_meta("still", STILL_REACH)
 	display.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	var model := Node3D.new()
 	model.name = "Model"
@@ -1168,6 +1180,10 @@ func _show_vehicle(id: String, at: Vector3, yaw: float) -> void:
 	vehicle.free()
 	var display := Node3D.new()
 	display.set_meta("display_item", id)
+	# Parked for good: baked like the goods on a shelf, seen from further,
+	# and big enough that its shadow grounds it.
+	display.set_meta("still", STILL_REACH * 2.0)
+	display.set_meta("still_shadow", true)
 	display.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	var model := Node3D.new()
 	model.name = "Model"

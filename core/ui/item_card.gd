@@ -452,7 +452,7 @@ static func model_for(id: String) -> Node3D:
 		weapon.free()
 		return model
 	if ItemDB.has_tag(id, "helmet"):
-		return SkinScript.build_helmet(str(stats.get("mode", "")), stats.get("glass_color", Color.WHITE),
+		return SkinScript.build_helmet(SkinScript.helmet_design(id, str(stats.get("mode", ""))), stats.get("glass_color", Color.WHITE),
 				Vector3(0.27, 0.31, 0.31), Color(0.22, 0.23, 0.25), int(stats.get("tier", 1)))
 	if ItemDB.has_tag(id, "armor"):
 		return SkinScript.build_frame(id)

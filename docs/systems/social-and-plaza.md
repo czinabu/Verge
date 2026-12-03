@@ -109,7 +109,12 @@ date in the same PR.
   head height or flush with the floor, so it blocks nobody and keeps clear
   of the locals' routes. The map's dark trim (`DARK`: podiums, planter
   lips, stage floors) is matte blue-grey panelling, never black polished
-  metal. Check with `--hub-only` (it prints draw calls).
+  metal. The goods on show in the shops and the machines in the bike bay
+  are baked once dressed (`map.gd` `_display`, `_show_vehicle`, the
+  display meta "still", `Look.bake_still`): one mesh per material, no
+  shadow on goods (a machine keeps one), goods drawn out to `STILL_REACH`.
+  Nothing on show may be picked up, moved or animated; a display that
+  must move needs its own look. Check with `--hub-only` (it prints draw calls).
 - The Concourse's people (DESIGN.md section 2, "Locals"):
   `core/social/plaza_locals.gd`, made by `PlazaView` only where `Look` is
   on, so a server runs none and sends nothing for them. Every client makes
@@ -118,7 +123,12 @@ date in the same PR.
   along a `Routine` timed by the wall clock. A local is an ordinary `Actor`
   driven only through its command, but out of the world: taken out of the
   "actors" group, no collision with people, never a child of the `Raid`
-  (so `RaidRoster` never lists one), thinned when far. They look at people
+  (so `RaidRoster` never lists one), thinned when far. The crowd is most
+  of a client's bodies there, so it is cheaper than a world's: a local
+  steps every tick only within `FULL_RANGE` of the camera, then every 2nd,
+  4th and `FAR_STEP`th tick, twice as long out of frame
+  (`PlazaLocals.thin_step`), and its skin is posed by half a body's
+  distances (`DETAIL_RANGES`, `ActorSkin.detail_ranges`). They look at people
   near them and step out of their way. The people you talk to stand at the
   map's "talker" markers; "talk:<id>" portals make them answer in a speech
   card over their head (`SpeechPanel`, in the world, never on the screen).
@@ -138,6 +148,10 @@ date in the same PR.
   ads or signs that do not match where they stand): an arch lights its
   "Lit" child while you stand in it (`PlazaView._light_arch`), and each
   district names itself on the building that holds it.
+  Marlo also names the next scheduled war event (`schedule_line`, from
+  `WarSchedule`'s wall clock) and tells a player going alone where to start
+  (the world that keeps your gear first, then the full-loot one); Dusk has
+  a word for the lone ones too (docs/solo-and-community.md 1.2).
   What they say comes only from what the client already knows:
   `world_status` (Dusk's rumours, Kade on the board) and the account's
   contracts (Rook). Rook's favours are contract jobs of kind "favor"
@@ -214,6 +228,6 @@ date in the same PR.
   one world straight into another (Caleb's call: it banks home first).
 - The launch scope (`docs/systems/launch-scope.md`) shutters the arena gate
   and the Exchange (`_shutter`, a solid front with "OPENING SOON"), leaves
-  the held worlds off the gate terrace and the War Room, and holds back base
-  visits; a talker whose lines are about something held says
+  the held worlds off the gate terrace and the War Room (base visits ship
+  at launch); a talker whose lines are about something held says
   `HELD_LINES` instead.

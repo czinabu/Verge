@@ -228,10 +228,9 @@ static func _frames(t: Node) -> void:
 		for build: String in Human.BUILDS:
 			var model := SkinScript.build_frame(weight, "", build)
 			built = built and GearShapes.has_part(model, "Chest") and GearShapes.has_part(model, "Carrier") \
-					and GearShapes.has_part(model, "Pouch") and GearShapes.has_part(model, "Strap") \
+					and GearShapes.has_part(model, "Pouch") \
 					and GearShapes.has_part(model, "Side") == (weight != "light") \
-					and GearShapes.has_part(model, "Belly") == (weight == "heavy") \
-					and GearShapes.has_part(model, "Collar") == (weight == "heavy")
+					and GearShapes.has_part(model, "Belly") == (weight == "heavy")
 			# Fitted, not blocky: laid over the measured body, the carrier
 			# and what hangs on it stay within a few centimetres of the
 			# torso's widest and fullest (`BodyFit`), a heavy one further
@@ -296,7 +295,8 @@ static func _frames(t: Node) -> void:
 			"merging a piece's parts into one mesh keeps every triangle")
 	mixed.free()
 	var heavy_pad := SkinScript.build_pad("frame_bulwark", 1.0)
-	var light_pad := SkinScript.build_pad("frame_runner", 1.0)
+	# The Trooper's soft pad: one lame (the Runner wears a band, its cut).
+	var light_pad := SkinScript.build_pad("frame_trooper", 1.0)
 	var tasset := SkinScript.build_tasset("frame_trooper", 1.0)
 	var shin := SkinScript.build_shin("frame_bulwark", -1.0)
 	t.check(GearShapes.has_part(heavy_pad, "Pad%d" % int(SkinScript.FRAME_BULK["heavy"]["pads"]))

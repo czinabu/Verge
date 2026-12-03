@@ -3,7 +3,7 @@ extends RefCounted
 ## the switch on, the release build offers only the home base, the
 ## Concourse, Ashfront and Frostline, and holds back the Pit, the Racing app,
 ## the player market, the trophy shelf and artifact case, the base lounge,
-## base visits, the rover, mech and jet and artifacts; the dev build (the
+## the rover, mech and jet and artifacts; the dev build (the
 ## switch never applies there) keeps everything.
 
 const Crafting := preload("res://core/progression/crafting.gd")
@@ -13,6 +13,7 @@ const BaseLayout := preload("res://core/base/base_layout.gd")
 const BasePlan := preload("res://core/base/base_plan.gd")
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
+const SocialService := preload("res://core/social/social_service.gd")
 
 const HELD_ITEMS: Array[String] = ["rover_warden", "mech_bulwark", "jet_kestrel", "bp_mech_bulwark", "bp_jet_kestrel",
 		"artifact_rewind", "artifact_cloak", "stalker_fang", "blade_hook", "bp_blade_hook", "bp_spear_reed"]
@@ -47,6 +48,12 @@ static func _held(t: Node) -> void:
 			"portals and the base's door lead only to the launch worlds, not the Pit (%s)" % ", ".join(places))
 	t.check(not WarRoom.segments({"meridian": {}}).any(func(s: String) -> bool: return s.begins_with("race:")),
 			"the War Room shows no race feed")
+	# Base visits ship at launch (Caleb's call, 3 December 2026).
+	var social := SocialService.new()
+	social.player_online("ana", "Ana")
+	social.player_online("ben", "Ben")
+	t.check(not LaunchScope.holds("base_visits") and social.invite("ana", "ben", "base", "", 10.0).ok,
+			"base visits are open at launch: a base invite goes out")
 
 	# Items: never sold, rolled, paid or crafted.
 	t.check(HELD_ITEMS.all(func(id: String) -> bool: return LaunchScope.holds_item(id))

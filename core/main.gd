@@ -807,6 +807,10 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.show_gear(stash, loadout, upgrades, plan)
 	if not base.read_only:
 		base.set_scrip(hub.scrip())
+	if net != null and is_instance_valid(net):
+		# The briefing room's world board reads the server's news of its
+		# worlds: the session's own dictionary, so it stays current.
+		base.world_status = net.world_status
 	add_child(base)
 	base.equip_requested.connect(_on_base_equip)
 	base.upgrade_requested.connect(_on_base_upgrade)
@@ -817,6 +821,8 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.station_requested.connect(open_station)
 	base.bench_used.connect(open_bench)
 	base.plan_used.connect(open_bench.bind("plan"))
+	base.war_used.connect(open_bench.bind("war"))
+	base.war_portal_requested.connect(_on_war_portal)
 	base.portal_entered.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
 	base.player_replaced.connect(func(_actor: Actor) -> void: _attach_base_view())
 	if not base.read_only:
@@ -1742,6 +1748,16 @@ func _on_ping_requested() -> void:
 		net.ping()
 	else:
 		raid.ping(raid.player)
+
+
+## A destination picked at the briefing room's war table: the view steps
+## back and the squad portal opens, as the watch's does (in the base both
+## open it inside the briefing room's way in, `HomeBase.war_portal_spot`).
+func _on_war_portal(destination: String) -> void:
+	if bench_view != null and is_instance_valid(bench_view):
+		bench_view.leave()
+	if base != null and is_instance_valid(base):
+		_on_portal_requested(destination)
 
 
 ## The player picked a destination on the watch's portal icon: a squad

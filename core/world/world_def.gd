@@ -397,6 +397,10 @@ var power_weapon_rate := 1.0
 var event_interval := 420.0
 ## Seconds an event stays before it is cleared away.
 var event_lifetime := 300.0
+## Whether this world takes part in the scheduled war events
+## (`core/war/war_schedule.gd`: War night every evening, the Weekend push):
+## at each slot's time the authority starts its event here at once.
+var scheduled_events := false
 ## How many bots march with a warlord.
 var warlord_escort := 2
 ## Convoys (DESIGN.md "The Dune Sea (part three)"): a world event of armed

@@ -408,6 +408,12 @@ const CLEAR_FORTH_STEPS := 4
 const CLEAR_ROUNDS := 2
 ## Where down the upper arm its depth is taken (its top is in the shoulder).
 const ARM_UPPER_AT: Array[float] = [0.75, 1.0]
+## And for the elbow's swing (`_swivel_clear`), which leaves the wrist
+## where it is: from a little over halfway, so an upper arm tucked into the
+## side of the chest on the move swings out. (Not for the hand's search:
+## there it moved the gun into the head on a strafe; nor from halfway,
+## where it flicked the forearm on a jog, `tests/hold_steady_tests.gd`.)
+const POSED_UPPER_AT: Array[float] = [0.55, 0.75, 1.0]
 const CLEAR_STEPS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0),
 		Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 ## The outline: `clear_bins` radii per slice, 0 where nothing reaches.
@@ -2296,7 +2302,7 @@ func _arm_depth(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, f
 func _posed_depth(shoulder: Vector3, elbow: Vector3, hand: Vector3, chest: Transform3D) -> float:
 	var worst := -INF
 	var unit := _unit()
-	for t: float in ARM_UPPER_AT:
+	for t: float in POSED_UPPER_AT:
 		worst = maxf(worst, _depth(shoulder.lerp(elbow, t), (upper_radius + _arm_extra.x) * unit, chest))
 	for t: float in [0.35, 0.7]:
 		worst = maxf(worst, _depth(elbow.lerp(hand, t), (fore_radius + _arm_extra.y) * unit, chest))

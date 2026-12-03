@@ -15,8 +15,10 @@ static func run(t: Node) -> void:
 	t.check(light["forward"] == 0.0,
 			"the trooper frame's plates stay out of the view as they are: the eyes keep their place (%.3f m)" % light["forward"])
 	var forward: float = light["cheek"].z - bulky["cheek"].z
-	t.check(forward > 0.1 and absf(forward - bulky["forward"]) < 0.01,
-			"aimed in the Bulwark the eyes come forward over its plates (%.3f m, want %.3f)" % [forward, bulky["forward"]])
+	# Since the plates were laid close on the body (and the gorget gave way
+	# to a yoke on the skin) the Bulwark may need no push at all.
+	t.check(forward >= 0.0 and absf(forward - bulky["forward"]) < 0.01,
+			"aimed in the Bulwark the eyes come forward only as far as its plates ask (%.3f m, want %.3f)" % [forward, bulky["forward"]])
 	for kit: Dictionary in [light, bulky]:
 		t.check(kit["off_line"] < 0.03,
 				"%s: the sight stays on the line of the eyes (%.3f m off)" % [kit["frame"], kit["off_line"]])

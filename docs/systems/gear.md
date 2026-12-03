@@ -481,7 +481,17 @@ date in the same PR.
   the Seeker a faceted face with three lit slits, ribbed ear plates and a
   crown emitter; the Warden an angular prow with a chevron visor, sensor
   eyes, swept blades and neck lames; the Ember a tall ceramic shell with
-  one thermal eye, a snout with hoses, fins and heat sinks. Glass is dark
+  one thermal eye, a snout with hoses, fins and heat sinks. The Ronin
+  kabuto and the Apex helmet are modelled in Blender
+  (`tools/blender/helmets.py`, exported to `assets/gear/helmets/`) and
+  picked by the item's "model" stat (`ActorSkin.helmet_design`,
+  `HelmetModel.MODELS`): each surface's material is named for a kit
+  material ("plate", "plate2", "metal", "rubber", "glow", "dim",
+  "visor", "glass") and dressed in the same colours as
+  the built ones, so they take the frame's paint too. The Ronin wears a
+  fluted bowl with lapped neck lames, a twin-blade crest and a face mask
+  with lit vents; the Apex a racing-visor shell with a chin bar, ear pods
+  and a spoiler. Glass is dark
   and reflective, never a glowing panel; a Mk2 (`Visor.tier`) wears a lit
   seam over the crown. Worn with an armor frame, every helmet but the
   scrap visor takes the frame's plate, trim and fabric colours in its
@@ -520,9 +530,43 @@ date in the same PR.
   them, its hollows bridged), and each limb along its bone at rest. Run it
   again whenever the bodies change. Pieces are built in the rig's own
   metres and scaled with the body (`ActorSkin._body_scale`), and cached
-  per build. Straps and collars go over the tops of the shoulders by a
-  ray cast (`Trunk.cast`), pushed out over the carrier where it hangs off
-  a flat back (`Trunk.over`: the Regular man's), the light frame's elastic
+  per build. Over the tops of the shoulders and the collarbone nothing is
+  hung on a bone: the trunk is measured at its widest over every stance,
+  shrugged shoulders included, so a gorget, collar or strap laid on that
+  stood off a resting shoulder (Caleb: "floating off the colorbone").
+  Every frame wears a yoke there instead (`ArmorModel.yoke`, laid by
+  `ActorSkin._lay_yoke`): cut from the torso part's own skin at rest
+  (`PartBody`, the undersuit's shape) by casting a grid over each
+  shoulder, its outline smooth curves (under the carrier's and plates'
+  tops, off the neck, in from the arm and following the armholes round),
+  with a rim down to the skin, and drawn with that part's skin and
+  weights, so it rests on the trapezius and collarbone in every pose and
+  moves as the skin does. Padded cloth on light and medium, plate on
+  heavy (rising a little up the neck as a gorget) and on the sets; a
+  look's cut picks it ("yoke", "yoke_neck", "yoke_front", "yoke_back",
+  "yoke_scoop", "yoke_in"). It is built once per body mesh and look, and
+  `clip_check` lays it on each stance as well. The torso's pieces and
+  the belt are drawn laid on the body the same way (Caleb: all the armor
+  attached to the body, not floating on it): built and hung on their bone
+  as before, then a copy skinned to the body part under them
+  (`ArmorModel.conform`: each vertex takes the skin's weights round the
+  point under it, smoothed over a hand's width and kept to the bones that
+  part moves, `ActorSkin._lay_on_body`) is drawn in their place, so they
+  bend with the spine and the shoulders instead of the body bending away
+  under them. That is why they sit close (carrier 6 mm, plates 2 cm off
+  the measured trunk). The hung copy stays, hidden, for what measures the
+  armor (the worn fit, the weapon arm). Limb pieces stay on their bone: a
+  limb is one bone between its joints, and skinned, a pad's lapped lames
+  slid through each other. `clip_check` lays and poses the torso and belt
+  as the game does, and `-- --gaps` prints how far each piece stands off
+  the skin. The plates are cut round
+  each armpit (`Trunk.armhole`, `ARMHOLE`, deep enough for an arm swinging
+  at the side in a walk), the heavy side plates sit behind the arm and the
+  cummerbund under the elbow, so an arm brought across to
+  aim or hanging back at the low ready meets cloth, not a plate's corner,
+  and come in toward the collarbone at the top (`Trunk.hug_by`); a piece
+  laid by a ray cast (`Trunk.cast`) is pushed out over the carrier where
+  it hangs off a flat back (`Trunk.over`: the Regular man's), the light frame's elastic
   hangs as the carrier does, a heavy thigh's back plate keeps its inner
   edge back from the other leg, and on a build whose ankles stand close
   (`ArmorModel.TIGHT_ANKLES`, the Regular man) a heavy greave and calf
@@ -566,9 +610,9 @@ date in the same PR.
   does, and `tests/visual/straps.gd` shows them close up (`STRAPS_OFF=1`
   adds shots without them, `STRAPS_BARE=1` puts them on the bare body).
   Over an armor frame the rig docks to the carrier's back plate: the
-  straps run up the back and clip on under its collar (`strap_dock_drop`),
-  since over the shoulder they stood up off the collar's rim beside the
-  jaw. On a body with no armor they cross the shoulder at
+  straps run up the back and clip on under the back plate's top
+  (`strap_dock_drop`), since over the shoulder they stood up off the
+  armor beside the jaw. On a body with no armor they cross the shoulder at
   `strap_over_x`, in from the deltoid that a raised arm lifts, in one
   smooth curve (the cast is smoothed so it never shows a sawtooth), and
   run straight down the chest to the buckle. Then a backpack, then the weapons slung on
@@ -588,7 +632,7 @@ date in the same PR.
   (a hand or the weapon in it is counted apart, `--arms`). It needs a
   display or xvfb: headless no body is dressed, and it exits 1 rather
   than report an empty 0; see it with
-  `visual_check.tscn -- <dir> --gear-only`. The kit: a fabric carrier with straps,
+  `visual_check.tscn -- <dir> --gear-only`. The kit: a fabric carrier under a padded yoke,
   webbing and pouches under curved, bevelled plates, a padded battle belt
   under a webbing belt on every frame, and nothing over the backside (no
   plates there, Caleb's call; the suit's own seat spans the cleft,
@@ -596,13 +640,24 @@ date in the same PR.
   tucked into it). Weight reads at a glance: the frame's weight tag
   picks its coverage (`ActorSkin.FRAME_BULK`), light a slim carrier,
   caps and knee pads, medium the full kit with a cummerbund and an upper
-  arm plate, heavy layered plate with abdominal lames, a gorget, faulds
+  arm plate, heavy layered plate with abdominal lames, a plated yoke, faulds
   and greaves that widens the shoulders, so a frame moved to another
   weight tier changes bulk with it. Each frame also has a look of its own
   that fits what it does (`FRAME_LOOKS` to `FRAME_STYLES`: plate,
   carrier, strap, undersuit, accent and metal colours, and details such
   as the Runner's cool back panel, the Trooper's radio and hydration
-  carrier or the Bulwark's hot back vents); a new frame gets a
+  carrier or the Bulwark's hot back vents), and a "cut" that changes the
+  silhouette piece by piece (`Kit.cut_of`, "<key>_L"/"<key>_R" over
+  "<key>"): Scrap's mismatched pads, the Runner's arm bands and bare
+  thighs, the Trooper's and Thermal's soft pads and quilted arms, the
+  Bulwark's ridged pads. Two looks are sets of their own feel (cut "set",
+  Caleb's ask for a different vibe that sits on the body as part of it):
+  no carrier or belt kit, every plate laid straight on the skin
+  (`SKIN_GAP`, the skin read with its hollows, `Trunk.raw`) and split
+  where the body bends. Ronin (`frame_ronin`) is lacquered scale, lapped
+  lames from the waist to the collar with lit cord on every third row and
+  an obi; Apex (`frame_apex`) a muscle-plated exosuit of separate
+  sculpted plates with lit seams between them. A new frame gets a
   `FRAME_LOOKS` entry (a test checks it). Frames can be painted
   (DESIGN.md "Armor paints", Caleb's call): `ArmorPaint`
   (`core/visual/armor_paint.gd`) is a row of the colour keys only, held in

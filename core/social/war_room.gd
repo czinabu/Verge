@@ -552,7 +552,7 @@ class Feed:
 			var head := "%s  %s" % [(world.display_name if world else str(moment.world)).to_upper(),
 					WarRoom.ago(maxi(0, unix - int(moment.get("at", unix))))]
 			draw_string(font, Vector2(side.position.x + 20, y), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 22,
-					AMBER if str(moment.get("kind", "")) in ["boss", "colossus"] else DIM)
+					AMBER if str(moment.get("kind", "")) in ["boss", "colossus", "schedule"] else DIM)
 			y += 34
 			draw_string(font, Vector2(side.position.x + 20, y), str(moment.text), HORIZONTAL_ALIGNMENT_LEFT,
 					side.size.x - 40, 28, INK)

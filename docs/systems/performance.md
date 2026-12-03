@@ -51,6 +51,10 @@ a scenery army, a new prop kit):
    thread, which is far over the budget in every world (Ashfront at 120
    bots: about 4,900 draws and a 31 ms median) and says nothing about
    whether a world meets it.
+   A safe zone has no enemies: its load is its people. `--world plaza
+   --bots 0` measures the Concourse with the client's crowd of locals
+   (`PlazaView`) and `--players <n>` stand-ins (32 by default, the plaza's
+   cap), touring its districts.
 2. `--probe` on the same run: what the draw calls go to (bodies, body
    shadow casters, far copies, sun shadows, and each big node of the map,
    "without <node>"). Anything over 500 draws gets a look.
@@ -80,6 +84,12 @@ Drawing (the renderer's CPU and the draw calls):
   `MultiMeshInstance3D` per mesh and material, or merged one mesh per
   material per area (`Look.merge_pieces`). Never place hundreds of separate
   `MeshInstance3D`s.
+- Things on show that never move (a shop's goods, a parked machine on
+  display) are baked whole once dressed: the display meta "still" (how
+  far it is drawn) makes `Look.bake_still` turn every mesh under it, however
+  deep, into one mesh per material with no shadow ("still_shadow" for a
+  machine big enough to need one). A gun's real model is thirty to eighty
+  meshes; on a rack it is a handful.
 - Small props fade out by their size (`Look._limit_draw_distance`). Open
   ground is drawn in tiles (`Terrain.tile_cells`).
 - Sun shadows cost about as many draws as everything else together (about
@@ -98,6 +108,11 @@ Drawing (the renderer's CPU and the draw calls):
   bake: test it with `tests/far_bodies_tests.gd`.
 - A world's far, view-only spectacle (a scenery army, skyfire, giants)
   scales with `GameSettings.war_share` and costs no simulation.
+- Firing effects (flashes, tracers, smoke, cases, sparks) never make a
+  node a shot: they go through `ShotFx`, one `MultiMesh` a layer drawn in
+  one call, with caps, ranges from the camera and a few shadowless flash
+  lights (guns-and-feel.md, "Firing effects"). A new effect that fires
+  often is a new layer or family there, not nodes and tweens.
 
 Never waiting on the renderer (it stops the frame every time, see "Waiting
 on the renderer" in `view-budget.md`):
@@ -200,3 +215,21 @@ The view (each frame, on the main thread):
   batches, cost about 105 draws with their shadows), GPU +0.2 ms and
   +138k primitives. A scan stretched one way to fit a box smeared into a
   smooth sheet: scale scans evenly and stack them instead.
+- Dec 2026, the Concourse, cloud renderer (`--hub-only`, the map alone).
+  Market Row's 28 displays were 1,007 meshes, 929 casting shadows: the
+  plaza view drew 3,099 calls, Market Row 2,399, the skyline 2,851. Baked
+  (`Look.bake_still`) they are 229 meshes and the views draw 1,309, 729 and
+  1,064. About 500 of what is left in each is the check's own test body;
+  the map's own shadows are about 430 in the plaza view. Headless
+  (`--fixed-fps 60 --look`, a 4-core cloud Xeon) the crowd is the
+  Concourse's real cost: 1.2 ms a frame with no locals, 11.4 ms with them,
+  19.3 ms with 32 players too, against Ashfront's 8.9 ms at 24 bots on the
+  same machine. Its 140-odd bodies' skins and moves (`actor_skin.gd`,
+  `actor.gd`) are most of it: the next thing to cut there.
+- Dec 2026, the Concourse's crowd, the same headless runs (two each, the
+  32 stand-ins stepped as a client steps far players). Locals stepped by
+  distance and frame (`PlazaLocals.thin_step`) and posed by half a body's
+  distances (`DETAIL_RANGES`): the locals alone went from a 9.4 to 9.9 ms
+  median frame to 7.5 (1% worst 19 to 20 ms down to 14.6, slowest tick
+  6.1 to 4.3 ms); with 32 players from 14.7 to 16.0 ms to 12.0 to 13.4.
+  What is left is near bodies' posing, the same per body as in any world.

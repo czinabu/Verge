@@ -259,7 +259,9 @@ static func _skin_tris(skin: Node, sk: Skeleton3D, arms: Array, trunk: Array) ->
 	for node in skin.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		# The body's own skin (not its shadow copy, hair or head).
-		if mi.skin == null or mi.mesh == null or not mi.is_visible_in_tree() or not String(mi.name) in ["PartBody", "PartLegs"]:
+		# (And the armor laid on it, skinned with it: `ActorSkin._lay_on_body`.)
+		var laid := String(mi.name).begins_with("Laid") or String(mi.name) == "FrameYoke"
+		if mi.skin == null or mi.mesh == null or not mi.is_visible_in_tree() or not (laid or String(mi.name) in ["PartBody", "PartLegs"]):
 			continue
 		var binds := {}
 		for i in mi.skin.get_bind_count():
@@ -305,7 +307,11 @@ static func _skin_tris(skin: Node, sk: Skeleton3D, arms: Array, trunk: Array) ->
 					for b: String in TRUNK_BONES:
 						if name.begins_with(b):
 							side = 2
-				if side == 1:
+				if laid:
+					for e in 3:
+						trunk_tris.append(at[index[i + e]])
+					trunk_names.append("armor:Chest")
+				elif side == 1:
 					for e in 3:
 						arm_tris.append(at[index[i + e]])
 					arm_names.append("skin:" + name)

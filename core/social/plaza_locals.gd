@@ -26,6 +26,7 @@ const Human := preload("res://core/visual/human.gd")
 const Contracts := preload("res://core/economy/contracts.gd")
 const RaidRoster := preload("res://core/ui/raid_roster.gd")
 const Economy := preload("res://core/economy/economy.gd")
+const WarSchedule := preload("res://core/war/war_schedule.gd")
 ## The loadout slots each shop's keeper looks you over for.
 const SHOP_SLOTS := {
 	"armory": ["primary", "sidearm", "melee"],
@@ -45,8 +46,23 @@ const NOTICE := 7.0
 const GIVE_WAY := 1.9
 ## A talker turns to face anyone this close.
 const FACE_RANGE := 4.5
-## Past this from the camera a local takes a step every few ticks.
+## How often a local steps, by how far it is from the camera (`_thin_far`):
+## every tick within `FULL_RANGE` (where it looks at you and steps out of
+## your way), every second tick to `THIN_RANGE`, every fourth to
+## `FAR_RANGE` and every `FAR_STEP`th past it. One out of frame takes
+## twice as long a step, up to `UNSEEN_STEP`. The crowd is a third of a
+## client's bodies in the Concourse, and walking every tick it cost more
+## than Ashfront's whole army (`docs/systems/performance.md`).
+const FULL_RANGE := 20.0
 const THIN_RANGE := 45.0
+const FAR_RANGE := 90.0
+const FAR_STEP := 6
+const UNSEEN_STEP := 8
+## Seen metres at which a local's skin is posed every second, fourth, eighth
+## and twelfth frame (`ActorSkin.detail_ranges`, half a player's or bot's):
+## a passer-by 20 m off posed every other frame does not show, and the
+## Concourse draws far more bodies at once than a world does.
+const DETAIL_RANGES: Array[float] = [15.0, 30.0, 60.0, 100.0]
 ## How long a line stays up, and how far you can walk off before it closes.
 const SPEECH_TIME := 9.0
 const SPEECH_RANGE := 8.0
@@ -206,6 +222,9 @@ func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	actor.weapons_locked = true
 	actor.cmd.yaw = float(start.yaw)
 	Look.dress_actor_now(actor)
+	var skin := actor.get_node_or_null("Skin")
+	if skin != null and skin.get("detail_ranges") != null:
+		skin.set("detail_ranges", DETAIL_RANGES.duplicate())
 	var entry := {"actor": actor, "routine": routine, "offset": float(plan.offset),
 			"speed": float(plan.speed), "side": float(plan.get("side", 0.0)), "talker": ""}
 	locals.append(entry)
@@ -323,10 +342,20 @@ func _thin_far() -> void:
 		var actor: Actor = locals[i].actor
 		if is_instance_valid(actor):
 			var gap := actor.global_position.distance_to(eye)
-			actor.thin(3 if gap > THIN_RANGE else 1, i % 3)
+			var every := thin_step(gap, camera.is_position_in_frustum(actor.global_position + Vector3(0, 1.0, 0)))
+			actor.thin(every, i % every)
 			if gap < murmur_range:
 				around += 1
 	_murmur_want = murmur_level(around, murmur_full, murmur_db)
+
+
+## How many ticks a local `gap` metres from the camera takes a step in,
+## and whether it is in frame (see `FULL_RANGE`).
+static func thin_step(gap: float, seen: bool) -> int:
+	if gap <= FULL_RANGE:
+		return 1
+	var every := 2 if gap <= THIN_RANGE else (4 if gap <= FAR_RANGE else FAR_STEP)
+	return every if seen else mini(every * 2, UNSEEN_STEP)
 
 
 ## The murmur's volume (dB) with `around` people near: silent (-80) with
@@ -511,7 +540,35 @@ static func dispatch_lines(world_status: Dictionary) -> Array[String]:
 			line += " There's a %s on." % event.to_lower()
 		out.append(line)
 	out.append("Pick an arch and walk through it. It lights when you're in it. Your kit goes with you.")
+	out.append(schedule_line(WarSchedule.now()))
+	# For someone going in alone (docs/solo-and-community.md 1.2), the worlds
+	# named by what they are, never by id.
+	var gentle := ""
+	var harsh := ""
+	for world in Worlds.raid_worlds():
+		if gentle == "" and world.keep_gear_on_death:
+			gentle = world.display_name
+		if harsh == "" and world.gear_at_risk and not world.keep_gear_on_death:
+			harsh = world.display_name
+	if gentle != "" and harsh != "":
+		out.append(("Going in alone? Learn in %s first: nobody there will shoot you, and you keep the kit you wear. "
+				+ "Then try %s in the scrap kit, and sign out early.") % [gentle, harsh])
 	return out
+
+
+## When the war next calls everyone in (`WarSchedule`), as the dispatcher
+## says it: the countdown in its last hour, else the day and time, Eastern.
+static func schedule_line(unix: int) -> String:
+	var next := WarSchedule.next_after(unix)
+	if next.is_empty():
+		return "No calls on the board. Odd."
+	var soon := WarSchedule.countdown_line(unix)
+	if soon != "":
+		return "%s. Everyone who goes gets a warlord to fight over." % soon
+	var title := str(next.slot.title)
+	var hour := int(next.slot.hour)
+	var clock := "%d %s Eastern" % [12 if hour % 12 == 0 else hour % 12, "pm" if hour >= 12 else "am"]
+	return "Next call is %s, %s. That's when everyone shows up." % [title, clock]
 
 
 ## Takes the line down.
@@ -616,7 +673,9 @@ static func rumours(world_status: Dictionary) -> Array[String]:
 			out.append("Someone in %s is carrying a %d bounty. Kade's got the name." % [name, int(status.bounty)])
 	out.append_array(["The Pit runs bouts all day. Nobody loses their gear in there, only their pride.",
 			"Bank at a depot before you get greedy. I've watched a lot of people get greedy.",
-			"You hear the guns before you see them. If it's gone quiet out there, something big is walking."])
+			"You hear the guns before you see them. If it's gone quiet out there, something big is walking.",
+			"The lone ones who last? They work the edges, take what they can carry, and leave before it's dark.",
+			"Every evening the war calls everyone in at once. Be there, and you won't be alone out there."])
 	return out
 
 

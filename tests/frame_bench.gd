@@ -25,6 +25,8 @@ extends Node
 ## own processing; `--seed <n>` starts the world from a fixed seed, so two
 ## builds can be compared on the same battle (with `--fixed-fps 60` the
 ## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
+## `--world plaza` measures the Concourse with its crowd and `--players <n>`
+## stand-ins (`_start_social`), touring its districts.
 ## `--no-view-budget` runs the view's upkeep every frame (`ViewBudget`), to
 ## measure what the shared budget saves; the result lists what it ran.
 ##
@@ -118,6 +120,8 @@ func _ready() -> void:
 	OS.set_environment("ARES_ENEMY_CAP", _arg(args, "--enemy-cap", "0"))
 	if "--look" in args:
 		Look.enabled = true
+		# The firing effects too, so their cost is measured (`ShotFx`).
+		ShotFx.enabled = true
 	# `--helmet <id>` wears that helmet (a fresh profile has none), so the
 	# visor's readouts are drawn and measured as on a player's own profile.
 	var helmet := _arg(args, "--helmet", "")
@@ -210,6 +214,8 @@ func _start_solo(warmup: float) -> bool:
 	if raid == null or raid.player == null:
 		return false
 	_toughen(raid.player)
+	if raid.world.safe_zone:
+		return await _start_social(raid, warmup)
 	print("Frame bench: solo, %d bots, marching for %.0f s" % [raid.bots.size(), warmup])
 	await _seconds(warmup)
 	if _tour:
@@ -227,6 +233,77 @@ func _start_solo(warmup: float) -> bool:
 	_face(hot)
 	await _seconds(2.0)
 	return true
+
+
+## A safe zone (the Concourse) has no army: its load is its people. Solo
+## it gets the view a client gets online (`PlazaView`, with the crowd of
+## locals and the War Room) and `--players <n>` stand-ins (32 by default,
+## `Main.PLAZA_PLAYERS`) standing where people arrive, stepped as a client
+## steps far players, then the player tours its districts (`SOCIAL_SPOTS`).
+func _start_social(raid: Raid, warmup: float) -> bool:
+	var args := OS.get_cmdline_user_args()
+	var view: CanvasLayer = _main.PlazaViewScript.new()
+	view.name = "PlazaView"
+	view.setup(raid)
+	raid.add_child(view)
+	_main.plaza_view = view
+	var players := int(_arg(args, "--players", str(_main.PLAZA_PLAYERS)))
+	# Solo a raid has one player (`add_player` replaces it), so the others
+	# are bodies of their own, kitted and standing about the arrival well as
+	# people who signed in do, which is what they cost a client's view.
+	var well: Vector3 = raid.map.get("ARRIVAL") if raid.map.get("ARRIVAL") != null else Vector3.ZERO
+	for i in maxi(players - 1, 0):
+		var visitor := Actor.new()
+		visitor.name = "Visitor%d" % (i + 1)
+		visitor.display_name = "Visitor %d" % (i + 1)
+		raid.add_child(visitor)
+		var bearing := TAU * i / maxf(players - 1, 1)
+		var reach := 12.0 + 6.0 * (i % 4)
+		visitor.global_position = well + Vector3(sin(bearing) * reach, 0.5, cos(bearing) * reach)
+		visitor.cmd.yaw = bearing
+		Loadout.equip(visitor, raid.world.starter_loadout())
+		Loadout.arrive_unarmed(visitor)
+		visitor.weapons_locked = true
+		_visitors.append(visitor)
+	# A client steps far players in longer steps (`NetSession._thin`).
+	var thin := Timer.new()
+	thin.wait_time = 0.5
+	thin.autostart = true
+	thin.timeout.connect(_thin_visitors.bind(raid))
+	add_child(thin)
+	print("Frame bench: %s with its locals and %d players, settling for %.0f s" % [raid.world.display_name,
+			maxi(players, 1), warmup])
+	await _seconds(warmup)
+	_tour = true
+	_tour_spots.assign(SOCIAL_SPOTS)
+	print("Frame bench: touring %d spots in %s" % [_tour_spots.size(), _world_id])
+	return true
+
+
+var _visitors: Array[Actor] = []
+
+
+## The stand-ins thinned as a client thins far players (`NetSession._thin`).
+func _thin_visitors(raid: Raid) -> void:
+	var me := raid.player
+	if me == null or not is_instance_valid(me):
+		return
+	for i in _visitors.size():
+		var visitor: Variant = _visitors[i]
+		if not is_instance_valid(visitor):
+			continue
+		var apart := me.global_position.distance_to((visitor as Actor).global_position)
+		if apart <= NetSession.THIN_NEAR_RANGE:
+			(visitor as Actor).thin(1)
+		else:
+			(visitor as Actor).thin(2 if apart <= NetSession.THIN_FAR_RANGE else 4, i)
+
+
+## Where a tour of a safe zone stands: the Concourse's arrival well, the
+## spire plaza, the fountain on the way to the gates, the gates, Market Row,
+## the food court, the civic square and the residences.
+const SOCIAL_SPOTS: Array[Vector3] = [Vector3(0, 1, 12), Vector3(9, 1, 30), Vector3(0, 1, -88), Vector3(0, 1, -160),
+		Vector3(0, 1, 70), Vector3(70, 1, 8), Vector3(120, 1, 10), Vector3(-120, 1, 6)]
 
 
 func _start_online(bots: int, warmup: float) -> bool:

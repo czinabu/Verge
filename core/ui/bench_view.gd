@@ -15,6 +15,11 @@ extends Node3D
 ## (or leaves when there is nothing to step back from) and Esc leaves
 ## (`leave_plan`).
 ##
+## The war table (`use_war`): set `target` to "war" and the view comes in
+## over the briefing room's table; the wheel turns through the places a
+## portal goes, shown on its hologram, a click (or F) opens the squad portal
+## there and a right click or Esc leaves.
+##
 ## Load with `preload("res://core/ui/bench_view.gd")`. Give it `base`, add it
 ## to the tree and call `focus()`. It frees itself and emits `closed` when the
 ## player leaves the bench.
@@ -32,8 +37,8 @@ var fov := 55.0
 var move_time := 0.35
 
 var base: HomeBase
-## What is being worked: "bench" (the gunsmith bench) or "plan" (the plan
-## table). Each has its calls on `HomeBase` named after it.
+## What is being worked: "bench" (the gunsmith bench), "plan" (the plan
+## table) or "war" (the briefing room's war table). Each has its calls on `HomeBase` named after it.
 var target := "bench":
 	set(value):
 		target = value
@@ -41,6 +46,11 @@ var target := "bench":
 			eye = Vector3(0.0, 2.09, 2.7)
 			look_at_point = Vector3(0.0, 1.03, 1.0)
 			fov = 70.0
+		elif value == "war":
+			# Standing back from the war table, its hologram's line in front.
+			eye = Vector3(0.0, 2.3, 2.7)
+			look_at_point = Vector3(0.0, 1.7, 0.0)
+			fov = 60.0
 
 var _camera: Camera3D
 var _previous: Camera3D
