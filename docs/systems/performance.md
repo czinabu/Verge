@@ -168,3 +168,13 @@ The view (each frame, on the main thread):
   (0.7 for 9), sun shafts (0.7), the barrage (0.6) and the scoreboard
   (0.6). No single system is a hidden cost; the next gains come from
   many systems each doing less, through `ViewBudget`.
+- Dec 2026, Ashfront at 24 bots, the Blender buildings' damage, lamps and
+  slag puddles (PR #565). The first cut cost third person 0.9 ms a frame
+  (render CPU +0.7 ms, about 120 draws), over the 11 ms median: every
+  building's extra material surfaces, a mesh per puddle and per lamp
+  fixture, and up to 4 real lights a building. Folding kinds drawn alike
+  into one surface (`bkit.SAME_DRAW`), merging the puddles and fixtures
+  into a mesh each and holding a building to 3 lights faded past 40 m
+  brought it to +0.19 ms (TP 10.92 against main's 10.73 over 5 runs each,
+  FP 10.38 against 9.74 over 2), every line passed. Lights without
+  shadows are cheap; the surfaces and meshes they come with are not.
