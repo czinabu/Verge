@@ -96,6 +96,10 @@ def _cycle(name: str, frames: int, duty: float, front: float, back: float, lift:
 		# keeps its bend and the arm never stops dead out straight.
 		"arm_reach": 0.85,
 		"soft_reach": 0.6,
+		# And the hand's bend off the forearm eased in from 20 degrees, so
+		# the pumping fist turns with the arm smoothly, never stopped dead
+		# at the wrist's limit and then snapped round.
+		"soft_wrist": 20.0,
 		"keys": keys,
 	}
 
