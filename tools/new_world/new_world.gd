@@ -81,6 +81,8 @@ static func make(id: String, display_name: String, planet: String, root: String,
 		"By hand: its DESIGN.md section and a docs/design-gaps.md row; the roster, loot",
 		"and rules in worlds/%s/world.gd; the places in worlds/%s/map.gd; new item ids" % [id, id],
 		"prefixed '%s_' in register_items; new art through Look's kits." % id,
+		"Before it ships: the performance budget (docs/systems/performance.md),",
+		"  godot --render-thread separate --path . res://tests/frame_bench.tscn -- --world %s --look --seed 7 --probe" % id,
 	])
 	return {"ok": true, "lines": lines, "files": written}
 

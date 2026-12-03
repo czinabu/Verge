@@ -1,0 +1,170 @@
+# Performance: every world's frame budget
+
+Rules for keeping every world, from now on, as fast as the work on
+Ashfront left it (Caleb's call: "every world from here on out as well
+optimized as possible"). They hold for every world, every new feature in
+a world and every new kind of body. A world is not finished until it meets
+the budget below, measured the way this file says. Where something here
+names a technique, the system file that owns it has the details; this file
+says when each one is required. Add what new measurements teach you here,
+in the same PR.
+
+## The budget
+
+Measured on the reference PC (Caleb's: RTX 5070 12 GB, Ryzen 7 5700G,
+32 GB), windowed, the shipped settings (High, the renderer on its own
+thread, `--render-thread separate` from the editor's program), at the
+world's own enemy budget (`WorldDef.enemy_cap`, or the project's), in both
+first and third person:
+
+| | target | where Ashfront stands (24 bots, Dec 2026) |
+|---|---|---|
+| median frame | 11 ms or less (90 fps) | 11.0 ms first person, 12.4 ms third |
+| 1% worst frame | 25 ms or less | 20.7 ms, 22.9 ms |
+| frames over 50 ms in 30 s | 5 or fewer | 3 |
+| one game tick (`phys tick`, slowest of each second) | 9 ms or less | 8.5 ms |
+| third person against first | within 15% of first person's fps | 76.6 against 87.6 fps |
+| draw calls a frame | 3,500 or fewer | 3,270 |
+| renderer CPU a frame | 7 ms or less | 6.4 ms |
+| errors, warnings and renderer waits while playing | none | none |
+
+At two and a half times the enemy budget (60 bots for Ashfront) a world
+must still hold 50 fps (Ashfront: 55.8). The 120-bot run is a stress test:
+track it (Ashfront: 25.6 fps), don't build to it. A server keeps the big
+battle bench's 16.7 ms a tick (CLAUDE.md, "Big battles must stay
+affordable"). These numbers are proposals until Caleb settles them; tighten
+them as the game gets faster, never loosen them to let a world through.
+
+## Measuring a world
+
+Before the PR that makes a world playable merges, and again for any PR
+that adds something drawn or simulated across the whole world (a weather,
+a scenery army, a new prop kit):
+
+1. `godot --render-thread separate --path . res://tests/frame_bench.tscn --
+   --mode solo --world <id> --bots <enemy budget> --look --seed 7
+   --seconds 30`, then the same with `--view third`, then `--bots` at
+   two and a half times the budget. Windowed on the reference PC (with a
+   heads-up to Caleb; frame-rate runs need the PC to themselves).
+   Always pass `--bots` and `--render-thread separate`: without them the
+   bench runs the 120-bot stress test on the editor's single render
+   thread, which is far over the budget in every world (Ashfront at 120
+   bots: about 4,900 draws and a 31 ms median) and says nothing about
+   whether a world meets it.
+2. `--probe` on the same run: what the draw calls go to (bodies, body
+   shadow casters, far copies, sun shadows, and each big node of the map,
+   "without <node>"). Anything over 500 draws gets a look.
+3. `tools/profile/profile.gd -- --out <dir> --window --visual -- --world
+   <id> --look --seed 7 --bots <budget>`: which script functions and
+   renderer passes the frame goes to.
+4. `battle_bench` and `server_bench` for the server side, as CLAUDE.md
+   says.
+5. Put the numbers in the PR, against the table above. Headless
+   `--fixed-fps 60` runs with `--save` and `--against` compare two builds
+   in the cloud, but only the reference PC says whether a world meets the
+   budget.
+
+The bench reads the renderer's own times one frame in 15
+(`frame_bench.RENDER_SAMPLE_EVERY`), because every read waits on the
+render thread. A bench or tool that reads them every frame measures its own
+waiting: reading them every frame once held a 93 fps game to 48.
+
+## What every world must do
+
+Drawing (the renderer's CPU and the draw calls):
+
+- Map decoration is the biggest draw cost a world has (Ashfront's
+  "Dressing", about 2,400 nodes, costs about 2,700 draws). Repeated props
+  (rocks, crates, debris, posts, wreckage) are drawn together: many copies
+  of one pack prop through `Look.prop_field`, hand-built repeats in a
+  `MultiMeshInstance3D` per mesh and material, or merged one mesh per
+  material per area (`Look.merge_pieces`). Never place hundreds of separate
+  `MeshInstance3D`s.
+- Small props fade out by their size (`Look._limit_draw_distance`). Open
+  ground is drawn in tiles (`Terrain.tile_cells`).
+- Sun shadows cost about as many draws as everything else together (about
+  3,500 of Ashfront's 6,100 at 120 bots). Small props and decoration cast
+  no shadow (`cast_shadow` off). Only the ground, buildings and big rocks
+  cast. The sun's shadow distance comes from the world
+  (`GameSettings.fit_sun` with the world's reach): keep it as short as the
+  world's look allows.
+- A body casts one shadow-only copy of its parts (`Look.shadow_body`),
+  plus one for the still pieces a chassis hangs on its bones
+  (`Look.hung_shadow`). A new enemy built from pieces gets the same:
+  build it in the chassis builders (`ActorSkin._build_*`), so the pieces
+  are folded, and keep a piece that moves on its own under a node that
+  is left out. Its weapons, helmet and plates cast none.
+- Far bodies are baked copies (`FarBodies`, `PoseBaker`). A new look must
+  bake: test it with `tests/far_bodies_tests.gd`.
+- A world's far, view-only spectacle (a scenery army, skyfire, giants)
+  scales with `GameSettings.war_share` and costs no simulation.
+
+Never waiting on the renderer (it stops the frame every time, see "Waiting
+on the renderer" in `view-budget.md`):
+
+- No `surface_get_arrays`, `get_image`, `ShaderMaterial.duplicate()` or
+  `RenderingServer` getters while playing. Mesh arrays come from
+  `MeshArrays.of`, and a mesh built in code hands its arrays over with
+  `MeshArrays.keep`. A shader material is copied with
+  `Look.copy_shader_material`.
+- A frame bench run on the reference PC with the render thread must log no
+  "causing RenderingServer synchronizations" warning while measuring.
+
+The game tick (it runs 60 times a second, whatever the frame rate):
+
+- A world's enemies stay within its budget (`WorldDef.enemy_cap`), with
+  encounter pockets that wake near players (`WorldDef.pocket_wake`) rather
+  than a map full of live bots.
+- Anything whose cost grows with the number of actors uses `ActorIndex.near`
+  for "who is near", asks `Actor.ticks_now()` before driving an actor, and
+  shares `PATHS_PER_TICK` for paths (CLAUDE.md, "Big battles").
+- A standing body skips its physics move (`Actor.rest_skip`,
+  `sim-cost.md`): don't put actors on moving platforms or give them
+  velocity they don't need.
+- World systems that tick (weather, events, heat) run on a timer of a
+  fraction of a second, never every tick, unless they move something.
+
+The view (each frame, on the main thread):
+
+- Every per-frame check on a body or a world system skips when nothing
+  changed: a dirty flag set by a signal (`ActorSkin._update_shadow_body`),
+  or integers compared before strings are built (`ActorSkin._fit_worn`).
+  No `hash([...])`, string formatting or `find_children` every frame.
+- View-only upkeep that grows with the world (vehicles, watch, visor,
+  markers) goes through `ViewBudget` by distance tier.
+- Bodies are posed by distance and visibility (`ActorSkin.detail_step`,
+  `offscreen_step`): never pose a new kind of body every frame
+  regardless. The player's own body and first and third person are always
+  the same; only the camera differs.
+
+## Checks that run by themselves
+
+- `tests/error_spam_tests.gd` and `tests/screen_sweep_tests.gd`: no errors
+  while playing, in every world.
+- `tests/hung_shadow_tests.gd`, `tests/pose_baker_tests.gd`,
+  `tests/far_bodies_tests.gd`, `tests/render_sync_tests.gd`: the shadow
+  copies, the bake and the material copy.
+- The perf gate (`tools/perf_gate`, nightly and on a PR labelled `perf`):
+  the benches on two builds side by side. Label a world's PR `perf`.
+- A new world from `tools/new_world` gets a "Performance" section in its
+  rules file to fill in with its measured numbers.
+
+## What has been measured (keep adding)
+
+- Dec 2026, Ashfront, reference PC. The separate render thread doubled the
+  frame rate at 24 bots (42.8 to 87.6 fps). Reading mesh and bone data back
+  from the renderer every pose had cost 30 ms hitches. Each exo suit,
+  walker and android cast about 40 shadows before its pieces shared one
+  copy (body shadow casters went from 623 to 172). At 120 bots the frame
+  goes to the actors' movement (`move_and_slide`, about 40 µs a moving
+  body a tick), the bots' thinking and posing the near bodies. Those are
+  the next things to cut.
+- Dec 2026, Ashfront at 24 bots, render thread, 600 frames with
+  `--probe-process` (each kind of node switched off in turn): a 10.15 ms
+  frame is many small costs, none over 1.7 ms. The biggest were the
+  actors (1.7 ms for 26), the Doom's effects (1.5), the bodies' skins
+  (1.2), the visor's display (1.2), 21 parked vehicles (1.2), the battle
+  (1.1), engine sounds (0.8 for 21), 3D sound players (0.8 for 16), depots
+  (0.7 for 9), sun shafts (0.7), the barrage (0.6) and the scoreboard
+  (0.6). No single system is a hidden cost; the next gains come from
+  many systems each doing less, through `ViewBudget`.
