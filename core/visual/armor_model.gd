@@ -378,8 +378,11 @@ const DRAPE := 0.15
 ## angle from the front (x), how wide it is round the trunk (y), and the
 ## height of its middle (z) and how far it reaches up and down (w), as
 ## shares of the trunk. Its top is past the shoulders, so the cut opens
-## out at the plate's top corners like a real carrier's.
-const ARMHOLE := Vector4(1.55, 0.85, 0.8, 0.32)
+## out at the plate's top corners like a real carrier's. Deep and wide
+## enough that an arm hanging at the side, swinging in a walk or a jog,
+## passes the plates' edges (the animation thread's measure: it crossed
+## them at the armpit on every frame).
+const ARMHOLE := Vector4(1.55, 0.95, 0.75, 0.4)
 
 
 static func torso(weight: String, style: Dictionary, build := "m", mags := true) -> Node3D:
@@ -431,7 +434,8 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 		# The cuirass closes down the sides, layered abdominal lames under it,
 		# each edged in steel.
 		for side: float in [-1.0, 1.0]:
-			plate(root, "SidePlate", b.wrap(0.42, 0.55, side * 1.5 - 0.26, side * 1.5 + 0.26, 0.03, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
+			# Behind the hanging arm, where it swings past, not under it.
+			plate(root, "SidePlate", b.wrap(0.42, 0.55, side * 1.85 - 0.18, side * 1.85 + 0.18, 0.03, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
 		# Edge to edge down from the chest plate, over the carrier; the
 		# lowest stops above the belt.
 		# Under a chest rig (no `mags`) only the top lame, so the rig's
@@ -463,15 +467,17 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 		var a0 := side * (cw - 0.15)
 		var a1 := side * (PI - cw + 0.15)
 		if light:
+			# Low on the ribs, under the elbow of a hanging arm.
 			for k in 2:
-				var f := 0.42 + k * 0.08
+				var f := 0.3 + k * 0.06
 				# Hung as the carrier is, so it rides over it where it drapes.
 				plate(root, "Elastic", b.wrap(f, f + 0.035, minf(a0, a1), maxf(a0, a1), 0.012, 0.0, 0.0, 0.0, DRAPE), 0.006, m.strap, 10, 1)
 			continue
 		# Over the carrier's edges.
-		plate(root, "Side", b.wrap(0.28, 0.5, minf(a0, a1), maxf(a0, a1), 0.015, 0.0, 0.0, 0.0, DRAPE), 0.007, m.fabric, 10, 4)
+		# Low on the ribs, under the elbow of a hanging arm.
+		plate(root, "Side", b.wrap(0.26, 0.41, minf(a0, a1), maxf(a0, a1), 0.015, 0.0, 0.0, 0.0, DRAPE), 0.007, m.fabric, 10, 4)
 		for k in 3:
-			var f := 0.32 + k * 0.07
+			var f := 0.285 + k * 0.042
 			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.023, 0.0, 0.0, 0.0, DRAPE), 0.004, m.strap, 10, 1)
 	# Magazine pouches across the front below the plate, each with its cell's
 	# lit gauge.
@@ -584,9 +590,9 @@ static func _torso_details(root: Node3D, m: Kit, b: Trunk, out: float, light: bo
 		for x: float in [-1.0, 1.0]:
 			on(root, "Chevron", Vector3(0.05, 0.008, 0.004), m.glow, b.at(0.66, x * 0.42, out), b.out(x * 0.42), 0.001, x * 0.35)
 	if "quilt" in d:
-		# Quilted rings at the waist (the yoke is quilted at the neck).
+		# Quilted rings at the waist.
 		# Between the belt and the carrier.
-		plate(root, "Quilt", b.wrap(0.205, 0.28, -PI, PI, 0.008, 0.0, 0.006), 0.012, m.fabric, 24, 2)
+		plate(root, "Quilt", b.wrap(0.2, 0.255, -PI, PI, 0.008, 0.0, 0.006), 0.012, m.fabric, 24, 2)
 	if "coils" in d:
 		# Heat coils glowing across the chest plate.
 		for k in 3:
