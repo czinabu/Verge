@@ -93,10 +93,10 @@ date in the same PR.
   `style_workshop_pit` the sunken table), so nothing an account bought is
   lost. Each style places the war table and the world board
   (`style_station_spot(room, "table" or "board", ...)`) and
-  `_furnish_briefing` builds them. The war table's hologram
-  (`briefing_header`, `briefing_cards`) says where the open portal leads
-  and shows a card for everyone in `pad_people()` (`kit_lines`, the same
-  as a ready pad's, then READY if they stand on one); the world board
+  `_furnish_briefing` builds them, and the ready pads before the table.
+  The war table's hologram (`briefing_header`) says where the open portal
+  leads, or how many of `pad_people()` stand on a pad (`ready_count`); the
+  world board
   (`board_cells`) has a column for each of `board_worlds()`
   (`board_text`), read from `HomeBase.world_status`, which `Main._open_base`
   sets to the session's own `NetSession.world_status` so it stays current
@@ -143,19 +143,26 @@ date in the same PR.
   view has drawn, never the noise of an empty one). The hub keeps the deploy
   area (the wall mirror, with room in front to open a portal) along the
   front wall right of the exit (`HomeBase.deploy_span`), the plan table in
-  the middle (Caleb's pick), the ready pads between them and the rest of the
-  floor clear. The ready pads (the Ready Room, Caleb's pick of the squad
-  concepts) are one per place in a squad (`READY_PADS` is
-  `SocialService.MAX_SQUAD`), flat in the floor in a row across the hub
-  `READY_PAD_IN` from its front wall, either side of the walk to the door
-  (`ready_pad_spots`, packed closer in a narrow hub; built with the shell by
-  `_build_ready_pads`, so ask those, never fixed numbers). A pad lights
+  the middle (Caleb's pick) and the rest of the floor clear. The ready pads
+  (the Ready Room, Caleb's pick of the squad concepts) are one per place in
+  a squad (`READY_PADS` is `SocialService.MAX_SQUAD`), flat in the floor of
+  the briefing room in a row before the war table, `READY_PAD_OUT` out
+  from its near edge and `READY_PAD_GAP` apart (Caleb's call, 3 December
+  2026: they moved there from the hub), clear of the table, the pit's rail
+  and the portal's spot in every style (`ready_pad_spots`, from
+  `war_transform` and `war_table_size`; built with the room by
+  `_build_ready_pads` from `_furnish_briefing`, so ask those, never fixed
+  numbers). A squad portal opens in the base only once everyone in it
+  stands on one (`ready_check`, asked by `open_portal`, which the watch
+  and the war table both go through), always at `war_portal_spot`, inside
+  the briefing room's way in. A pad lights
   while someone stands on it, with a card over it naming them and saying
   what they carry (`pad_card`); `_tick_ready_pads` checks `pad_people()`
   (the player and any guests) and changes a pad
   only when who stands on it or what they carry changes. `on_pads` and
-  `pad_of` say who stands where. The pads are view and floor only: no
-  collision, no station, nothing sent anywhere. The exit in the
+  `pad_of` say who stands where. The pads are floor only: no collision, no
+  station, nothing sent anywhere; online the owner's game, which opens the
+  portal, sees the guests where their games report them. The exit in the
   front wall is a portal, not a door (Caleb: "a straight portal to the
   concourse"), and only the portal, no frame round it (Caleb: "restyle
   the door so its just the portal"): an upright oval of moving light in

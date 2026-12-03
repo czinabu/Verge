@@ -245,15 +245,16 @@ const MIRROR_YAW := PI
 const DEPLOY_FROM_X := 2.2
 const DEPLOY_TO_X := 10.6
 const DEPLOY_DEPTH := 4.4
-## The ready pads (DESIGN.md "Home base", the Ready Room): one lit pad on
-## the hub's floor for each of a squad (`SocialService.MAX_SQUAD`), in a row
-## this far in from the front wall, either side of the walk to the door.
-## Whoever stands on one is shown over it on a small card: their name, their
-## first weapon, their armor and their load. Gap is the most between
-## two pads' middles; a narrow hub (the spine) packs them closer.
+## The ready pads (DESIGN.md "Home base", the Ready Room): one lit pad for
+## each of a squad (`SocialService.MAX_SQUAD`) on the briefing room's floor,
+## in a row before the war table (Caleb's call: the squad gathers there),
+## this far out from the table's near edge and this far apart. Whoever
+## stands on one is shown over it on a small card: their name, their first
+## weapon, their armor and their load. A squad portal opens in the base only
+## once everyone in it stands on one (`ready_check`).
 const READY_PADS := 4
-const READY_PAD_IN := 5.5
-const READY_PAD_GAP := 3.0
+const READY_PAD_OUT := 0.9
+const READY_PAD_GAP := 1.5
 const READY_PAD_RADIUS := 0.7
 const READY_PAD_COLORS: Array[Color] = [Color(0.35, 0.85, 1.0), Color(0.4, 1.0, 0.6), Color(1.0, 0.75, 0.3), Color(0.8, 0.6, 1.0)]
 ## The plan table: where it stands in the hub, its top this high, and how far
@@ -811,7 +812,6 @@ func _build_static() -> void:
 	_build_range()
 	_build_course()
 	_build_door()
-	_build_ready_pads()
 	for child in get_children():
 		if not before.has(child):
 			_static_nodes.append(child)
@@ -986,24 +986,23 @@ func _suit_locked(actor: Actor) -> void:
 ## one. The base is a safe space, so it always may. Returns "" if it opened,
 ## or why not. Online your squad joins you on the other side; only you are
 ## in your base.
-func open_portal(destination: String, at := Transform3D(), placed := false) -> String:
+func open_portal(destination: String) -> String:
 	if read_only:
 		return "Not your base"
 	if player == null or not is_instance_valid(player):
 		return "not now"
 	if destination not in Portal.from_base():
 		return "No portal goes there"
+	var why := ready_check()
+	if why != "":
+		return why
 	close_portal()
 	portal = Portal.new()
 	portal.name = "Portal"
 	portal.destination = destination
 	add_child(portal)
-	if placed:
-		# Where the base puts it (`war_portal_spot`), base-local.
-		portal.transform = at.orthonormalized()
-		return ""
-	portal.global_transform = Portal.spot(get_world_3d().direct_space_state, player.get_eye_position(),
-			player.get_aim_dir(), global_position.y, portal.distance, portal.wall_gap)
+	portal.transform = war_portal_spot()
+	_refresh_briefing()
 	return ""
 
 
@@ -2373,9 +2372,9 @@ const BOARD_COLUMNS := 4
 ## Each world's news as the server last told this game (`NetSession.world_status`,
 ## shared, so it stays current): world id -> its `Raid.status()`. Empty offline.
 var world_status := {}
-## The war table's hologram: the line over it, and a card for each of a squad.
+## The war table's hologram: the line over it. Who is ready shows on the
+## ready pads before it.
 var briefing_header: Label3D
-var briefing_cards: Array[Label3D] = []
 ## The world board: world id -> its column.
 var board_cells := {}
 var _briefing_wait := 0.0
@@ -2411,14 +2410,16 @@ func _furnish_briefing(room: String, style: String, whole: bool) -> void:
 			for edge: float in [-1.0, 1.0]:
 				_target().add_child(_part(Vector3(half * 2.0 + 0.1, 0.016, 0.1), at + Vector3(0, 0.008, edge * half), amber, true))
 				_target().add_child(_part(Vector3(0.1, 0.016, half * 2.0 + 0.1), at + Vector3(edge * half, 0.008, 0), amber, true))
+			# The side rails run only the back half, clear of the ready pads
+			# before the table.
 			for rail: Array in [[Vector3(0, 1.0, -half), Vector3(half * 2.0, 0.06, 0.06)],
-					[Vector3(-half, 1.0, 0), Vector3(0.06, 0.06, half * 2.0)], [Vector3(half, 1.0, 0), Vector3(0.06, 0.06, half * 2.0)]]:
+					[Vector3(-half, 1.0, -half * 0.5), Vector3(0.06, 0.06, half)], [Vector3(half, 1.0, -half * 0.5), Vector3(0.06, 0.06, half)]]:
 				_target().add_child(_part(rail[1], at + rail[0], steel))
-			for post: Vector3 in [Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(-half, 0, half), Vector3(half, 0, half),
-					Vector3(-half, 0, 0), Vector3(half, 0, 0)]:
+			for post: Vector3 in [Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(-half, 0, 0), Vector3(half, 0, 0)]:
 				_box(Vector3(0.08, 1.0, 0.08), at + post + Vector3(0, 0.5, 0), _shell("seal"))
-	_build_war_table(table, style == "theatre")
+	_build_war_table(table, style)
 	_build_world_board(board)
+	_build_ready_pads()
 	if Look.enabled:
 		var glow := Look.lamp(Color(0.5, 0.85, 1.0), 1.4, 4.0)
 		glow.position = table * Vector3(0, 2.0, 0)
@@ -2429,8 +2430,8 @@ func _furnish_briefing(room: String, style: String, whole: bool) -> void:
 ## The war table at `where` (room space): a dark top with a lit map grid, and
 ## over it the hologram's line and a card for each of a squad. `small` is the
 ## theatre's shorter table at the front.
-func _build_war_table(where: Transform3D, small: bool) -> void:
-	var size := WAR_TABLE_SIZE * (Vector2(0.85, 0.7) if small else Vector2.ONE)
+func _build_war_table(where: Transform3D, style: String) -> void:
+	var size := war_table_size(style)
 	var node := WarTable.new()
 	node.name = "WarTable"
 	node.base = self
@@ -2459,18 +2460,11 @@ func _build_war_table(where: Transform3D, small: bool) -> void:
 	briefing_header.double_sided = true
 	briefing_header.position = Vector3(0, WAR_TABLE_TOP + 1.05, 0)
 	node.add_child(briefing_header)
-	briefing_cards.clear()
-	for i in READY_PADS:
-		var card := _label("", READY_PAD_COLORS[i % READY_PAD_COLORS.size()].lightened(0.55), 0.09)
-		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.width = (size.x / float(READY_PADS) - 0.05) / card.pixel_size
-		card.name = "Card_%d" % i
-		card.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		card.double_sided = true
-		card.position = Vector3((float(i) - (READY_PADS - 1) * 0.5) * size.x / float(READY_PADS), WAR_TABLE_TOP + 0.45, 0)
-		card.visible = false
-		node.add_child(card)
-		briefing_cards.append(card)
+
+
+## The war table's top in `style`: the theatre's is smaller, at the front.
+func war_table_size(style: String) -> Vector2:
+	return WAR_TABLE_SIZE * (Vector2(0.85, 0.7) if style == "theatre" else Vector2.ONE)
 
 
 ## The world board at `where` (room space, facing the room): a dark lit panel
@@ -2529,16 +2523,15 @@ func briefing_header_text() -> String:
 			about = board_text(place, world_status.get(place, {}), not world_status.is_empty()).get_slice("\n", 1)
 		elif place != Portal.PLAZA:
 			about = "Fight in the arena"
-		return "WHERE TO?\n<  %s  >\n%s\nClick to open the portal" % [Portal.title_of(place).to_upper(), about]
+		var why := ready_check()
+		return "WHERE TO?\n<  %s  >\n%s\n%s" % [Portal.title_of(place).to_upper(), about,
+				"Click to open the portal" if why == "" else why]
 	if portal != null and is_instance_valid(portal) and portal.is_open():
 		return "PORTAL OPEN\n%s" % Portal.title_of(portal.destination).to_upper()
-	return "NO PORTAL OPEN\nUse this table or your watch"
-
-
-## A squadmate's card over the war table: who, their first gun, their armor
-## and load, and whether they stand on a ready pad.
-func briefing_card(actor: Actor) -> String:
-	return "%s\n%s" % [kit_lines(actor), "READY" if pad_of(actor) >= 0 else "Not on a pad"]
+	var count := ready_count()
+	if count[1] > 0 and count[0] >= count[1]:
+		return "SQUAD READY\nPick where at this table"
+	return "%d OF %d READY\nEveryone onto a ready pad" % [count[0], count[1]]
 
 
 ## What a world's column on the board says: its name, what is at stake there
@@ -2586,7 +2579,7 @@ func war_transform() -> Transform3D:
 ## room's way in, clear of the table and the seats in every style, facing
 ## into the room.
 func war_portal_spot() -> Transform3D:
-	return room_transform("briefing") * _spot(Vector3(0, 0, -1.6), PI)
+	return room_transform("briefing") * _spot(Vector3(0, 0, -1.2), PI)
 
 
 ## Takes up the war table: starts on where the open portal leads, else the
@@ -2647,14 +2640,6 @@ func _tick_briefing(delta: float) -> void:
 func _refresh_briefing() -> void:
 	if briefing_header != null and is_instance_valid(briefing_header):
 		_set_text(briefing_header, briefing_header_text())
-		var people := pad_people()
-		for i in briefing_cards.size():
-			var card: Label3D = briefing_cards[i]
-			if not is_instance_valid(card):
-				continue
-			var text := briefing_card(people[i]) if i < people.size() else ""
-			_set_text(card, text)
-			card.visible = text != ""
 	var online := not world_status.is_empty()
 	for id: String in board_cells:
 		var cell: Variant = board_cells[id]
@@ -3523,11 +3508,11 @@ func _trim(size: Vector3, at: Vector3, inward: Vector3) -> void:
 ## Where each ready pad's middle is, in the base's space: a row across the
 ## hub this far in from its front wall, centred on the walk to the door.
 func ready_pad_spots() -> Array[Vector3]:
-	var gap := minf(READY_PAD_GAP, (front_half() * 2.0 - 2.0) / float(READY_PADS))
-	var z := room_size.z * 0.5 - READY_PAD_IN
+	var table := war_transform()
+	var out := war_table_size(room_style("briefing")).y * 0.5 + READY_PAD_OUT
 	var spots: Array[Vector3] = []
 	for i in READY_PADS:
-		spots.append(Vector3((float(i) - (READY_PADS - 1) * 0.5) * gap, 0.0, z))
+		spots.append(table * Vector3((float(i) - (READY_PADS - 1) * 0.5) * READY_PAD_GAP, 0.0, out))
 	return spots
 
 
@@ -3536,6 +3521,11 @@ func ready_pad_spots() -> Array[Vector3]:
 ## turned to face whoever looks, saying who that is and what they carry.
 ## Flat on the floor, so nothing stops you walking across them.
 func _build_ready_pads() -> void:
+	for old: Variant in ready_pads:
+		if old != null and is_instance_valid(old):
+			if old.get_parent():
+				old.get_parent().remove_child(old)
+			old.queue_free()
 	ready_pads.clear()
 	pad_standing.clear()
 	var spots := ready_pad_spots()
@@ -3743,10 +3733,7 @@ func _tick_ready_pads() -> void:
 			continue
 		var found: Variant = null
 		for who: Variant in people:
-			if who == null or not is_instance_valid(who):
-				continue
-			var at: Vector3 = to_local((who as Actor).global_position) - pad.position
-			if Vector2(at.x, at.z).length() <= READY_PAD_RADIUS and absf(at.y) < 1.0:
+			if who != null and is_instance_valid(who) and _stands_on(who, pad):
 				found = who
 				break
 		var text := "" if found == null else pad_card(found)
@@ -3758,6 +3745,36 @@ func _tick_ready_pads() -> void:
 		pad.get_node("Dim").visible = found == null
 		card.text = text
 		card.visible = found != null
+
+
+## Whether `actor` stands on `pad`.
+func _stands_on(actor: Actor, pad: Node3D) -> bool:
+	var at: Vector3 = to_local(actor.global_position) - pad.position
+	return Vector2(at.x, at.z).length() <= READY_PAD_RADIUS and absf(at.y) < 1.0
+
+
+## How many of everyone in the base stand on a ready pad now, and how many
+## are in the base: [ready, all].
+func ready_count() -> Array[int]:
+	var people := pad_people()
+	var ready := 0
+	for who: Variant in people:
+		for pad: Variant in ready_pads:
+			if pad != null and is_instance_valid(pad) and _stands_on(who, pad):
+				ready += 1
+				break
+	return [ready, people.size()]
+
+
+## Whether a squad portal may open: "" once everyone in the base stands on a
+## ready pad (Caleb's call), else why not.
+func ready_check() -> String:
+	var count := ready_count()
+	if count[1] > 0 and count[0] >= count[1]:
+		return ""
+	if count[1] <= 1:
+		return "Stand on a ready pad by the war table first"
+	return "Everyone onto a ready pad first: %d of %d ready" % [count[0], count[1]]
 
 
 ## What a pad's card says about who stands on it: their name, the gun in

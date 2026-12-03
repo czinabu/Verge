@@ -27,9 +27,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		base.add_child(camera)
 		camera.make_current()
 		var room := base.room_transform("briefing")
-		# Stand the player at the war table so a card shows over it.
-		var table := room * base.style_station_spot("briefing", "table", style, true, Transform3D.IDENTITY)
-		base.player.global_position = base.to_global(table * Vector3(0, 0.1, 2.0 if style != "theatre" else 1.8))
+		# Stand the player on a ready pad before the war table.
+		base.player.global_position = base.to_global(base.ready_pad_spots()[1] + Vector3(0, 0.1, 0))
 		await v._settle(30)
 		camera.global_transform = base.global_transform * Transform3D(Basis.IDENTITY, room * Vector3(0, 2.6, 1.5))
 		camera.look_at(base.to_global(room * Vector3(0, 2.0, -7.0)))
@@ -44,7 +43,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			await v._settle(4)
 			await v._shot(out_dir.path_join("briefing_war_table_pick.png"))
 			base.leave_war()
-			base.open_portal(HomeBase.board_worlds()[0], base.war_portal_spot(), true)
+			base.open_portal(HomeBase.board_worlds()[0])
 			camera.global_transform = base.global_transform * Transform3D(Basis.IDENTITY, room * Vector3(2.5, 2.2, -6.5))
 			camera.look_at(base.to_global(room * Vector3(0, 1.4, -1.6)))
 			await v._settle(20)

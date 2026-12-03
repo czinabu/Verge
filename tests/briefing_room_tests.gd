@@ -3,7 +3,7 @@ extends RefCounted
 ## took the workshop's place once the gunsmith bench moved to the range: a
 ## plan saved with the workshop reads as the briefing room, every style
 ## builds the war table and the world board inside the room, the table shows
-## everyone in the base and where the open portal leads, the board a column
+## who stands on a ready pad and where the open portal leads, the board a column
 ## for every world with the server's news (none offline), and the fabricator
 ## stands in the stores. At the war table the wheel turns through the places
 ## a portal goes and a click opens the squad portal by the table. Called from the test runner (`-- --only briefing_room`).
@@ -74,16 +74,22 @@ static func _table_and_board(t: Node) -> void:
 	base.show_gear(["rifle_carbine", "frame_trooper"], {"primary": "rifle_carbine", "frame": "frame_trooper"})
 	t.add_child(base)
 	await t.frames(6)
-	t.check("NO PORTAL OPEN" in base.briefing_header.text, "with no portal open the table says to open one from the watch")
-	var card: Label3D = base.briefing_cards[0]
-	t.check(card.visible and card.text.begins_with("You") and base.player.frame_name in card.text
-			and "Not on a pad" in card.text, "the table shows your kit, and that you are not on a pad yet")
-	t.check(not base.briefing_cards[1].visible, "an empty place in the squad shows nothing")
+	t.check("0 OF 1 READY" in base.briefing_header.text, "the table counts who stands on a ready pad")
+	t.check(base.open_portal(Portal.PLAZA) != "" and base.portal == null,
+			"no squad portal opens while anyone in the base is off a pad")
 	base.player.global_position = base.to_global(base.ready_pad_spots()[0] + Vector3(0, 0.1, 0))
 	base.player.velocity = Vector3.ZERO
 	await t.frames(3)
 	base._refresh_briefing()
-	t.check("READY" in card.text, "stepping on a ready pad shows READY over the table")
+	t.check("SQUAD READY" in base.briefing_header.text, "once everyone is on one the table says the squad is ready")
+	var guest := base.add_guest("bo", "Bo", HomeBase.worn_kit({"primary": "rifle_carbine"}))
+	await t.frames(2)
+	base.guest_moved("bo", base.to_local(base.player.global_position) + Vector3(0, 0, 3.0), Vector3.ZERO, ActorCommand.new().to_array())
+	await t.frames(2)
+	t.check("1 of 2 ready" in base.open_portal(Portal.PLAZA) and base.portal == null,
+			"a squadmate off their pad holds the portal")
+	base.guest_moved("bo", base.ready_pad_spots()[2] + Vector3(0, 0.1, 0), Vector3.ZERO, ActorCommand.new().to_array())
+	await t.frames(3)
 	var world := HomeBase.board_worlds()[0]
 	var cell: Label3D = base.board_cells[world]
 	t.check(Worlds.get_world(world).display_name.to_upper() in cell.text and "No word offline" in cell.text,
@@ -95,9 +101,10 @@ static func _table_and_board(t: Node) -> void:
 	t.check(cell.modulate.r > cell.modulate.b, "a world at war reads hot on the board")
 	var other: Label3D = base.board_cells.get(HomeBase.board_worlds()[-1])
 	t.check(HomeBase.board_worlds().size() < 2 or "No news yet" in other.text, "a world the server said nothing of has no news yet")
-	base.player.global_position = base.to_global(base.spawn_point)
-	await t.frames(3)
-	t.check(base.open_portal(Portal.PLAZA) == "", "a portal opens in the hub")
+	t.check(base.open_portal(Portal.PLAZA) == "" and base.portal != null
+			and base.portal.transform.origin.distance_to(base.war_portal_spot().origin) < 0.01,
+			"with both on a pad it opens, inside the briefing room's way in")
+	base.remove_guest("bo")
 	base._refresh_briefing()
 	t.check("PORTAL OPEN" in base.briefing_header.text and Portal.title_of(Portal.PLAZA).to_upper() in base.briefing_header.text,
 			"the table says where the open portal leads")
@@ -124,6 +131,9 @@ static func _war_table_pick(t: Node) -> void:
 		main.queue_free()
 		await t.frames(2)
 		return
+	base.player.global_position = base.to_global(base.ready_pad_spots()[1] + Vector3(0, 0.1, 0))
+	base.player.velocity = Vector3.ZERO
+	await t.frames(3)
 	table.interact(base.player)
 	await t.frames(2)
 	t.check(base.war_open and main.bench_view != null and main.bench_view.target == "war",

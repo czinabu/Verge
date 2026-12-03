@@ -1751,24 +1751,24 @@ func _on_ping_requested() -> void:
 
 
 ## A destination picked at the briefing room's war table: the view steps
-## back and the squad portal opens by the table (`HomeBase.war_portal_spot`),
-## as the watch's would.
+## back and the squad portal opens, as the watch's does (in the base both
+## open it inside the briefing room's way in, `HomeBase.war_portal_spot`).
 func _on_war_portal(destination: String) -> void:
 	if bench_view != null and is_instance_valid(bench_view):
 		bench_view.leave()
 	if base != null and is_instance_valid(base):
-		_on_portal_requested(destination, base.war_portal_spot(), true)
+		_on_portal_requested(destination)
 
 
 ## The player picked a destination on the watch's portal icon: a squad
 ## portal opens in front of them, if this is a safe space. In your base the
 ## base opens it; in a world the world's authority does.
-func _on_portal_requested(destination: String, at := Transform3D(), placed := false) -> void:
+func _on_portal_requested(destination: String) -> void:
 	var why := ""
 	if _tour_refuses(Worlds.get_world(destination)):
 		return
 	if raid == null and base != null:
-		why = base.open_portal(destination, at, placed)
+		why = base.open_portal(destination)
 		if why == "" and destination != Portal.PLAZA and net != null and is_instance_valid(net) and base.portal != null:
 			# Whoever is in your base with you sees it open and may follow.
 			net.share_base_portal(destination, base.portal.transform)

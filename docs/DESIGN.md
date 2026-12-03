@@ -220,8 +220,9 @@ residences and Sola at the arena, besides:
   once and then goes on any room. Designs change how the base looks, never
   what it holds.
 - **The Ready Room** (Caleb's pick of three squad concepts, 2 December
-  2026): the hub's floor is where a squad gathers before heading out. Four
-  ready pads lie in a row across it in front of the door, one per
+  2026): the briefing room is where a squad gathers before heading out
+  (the pads moved there from the hub's floor, Caleb's call, 3 December
+  2026). Four ready pads lie in a row before its war table, one per
   squadmate; stepping onto one lights it and puts a card over it with your
   name, your first weapon, your armor, your load and READY. Friends who
   accept your base invite are in your base with you, online: each game
@@ -230,21 +231,24 @@ residences and Sola at the arena, besides:
   run on the server; Caleb's pick, 2 December 2026, since nothing in a base
   settles a result), and their pads light as they step on. Your changes
   reach them as you make them. A squadmate can drop in from the phone
-  (Visit base) without an invite, and the portal you open from the watch
-  opens for everyone in your base, so the squad heads out together. The
+  (Visit base) without an invite, and the portal you open opens for
+  everyone in your base, so the squad heads out together. In your base a
+  squad portal opens only once everyone in it stands on a ready pad
+  (Caleb's call): until then the war table and the watch say how many are
+  ready. The
   locker by the door is a guest locker for visitors: they change their own
   loadout there, from their own stash, and everyone sees the change.
 - **The briefing room** is where a squad looks over a trip before it goes
   (Caleb's pick, 3 December 2026, over a fabrication bay or folding the
   room into the armory). The **war table** in it shows, as a hologram over
-  its lit map, where the open portal leads (or that none is open) and a card
-  for everyone in the base: their name, first gun, armor and load, and
-  READY once they stand on a ready pad. Use the table (F) and the view
+  its lit map, where the open portal leads, or how many of the squad stand
+  on the ready pads before it. Use the table (F) and the view
   comes in over it: the mouse wheel turns through the places a portal goes
   (each world with what is at stake there, the arena, the plaza), a click
   opens the squad portal there, just inside the room's way in, and right
-  click or Esc steps back (Caleb's pick, 3 December 2026; the watch can
-  still open one anywhere). The
+  click or Esc steps back (Caleb's pick, 3 December 2026). The watch can
+  still open one, and in the base it opens in the same place, both only
+  once everyone is on a pad. The
   **world board** on its wall has a column for every world: what is at
   stake there and how many it takes, then its news from the server (war
   level, who is there, the top bounty, an event or storm), coloured toward
