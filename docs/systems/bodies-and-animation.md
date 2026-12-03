@@ -205,9 +205,14 @@ date in the same PR.
   the same holds on the real meshes and armor (counting the armpit's
   fold apart), and `--hold-film-only` films them close up. Still open:
   the two-handed weapons and the heavy weapons (they keep the earlier
-  holds), and at the low ready and on the move the upper arm's root
-  grazes the chest plate's edge near the armpit, which the arm's outline
-  of the trunk (sampled from halfway down the upper arm) does not see.
+  holds), and in a sprint the upper arm's pad still brushes the side of
+  the chest. The search that places the hand samples the upper arm from
+  three quarters of the way down (`ARM_UPPER_AT`: sampled higher, it
+  pushed the gun toward the head on a strafe and flicked the forearm on a
+  jog); the elbow's swing after it (`_swivel_clear`, which leaves the
+  wrist and the weapon where they are) samples it from just over halfway
+  down too (`POSED_UPPER_AT`), so an elbow tucked into the side of the
+  chest on the move swings out of it.
   A carried long gun keeps off the head:
   where its model comes inside a ball over the head bone (`head_clear_up`,
   `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
