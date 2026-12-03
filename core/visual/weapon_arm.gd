@@ -45,6 +45,10 @@ var gun_elbow := Vector3(1.0, 1.2, 0.2)
 ## How much sooner than its reach a hand's hold on the helmet is full: the
 ## hand is moved up its reach (`ActorSkin.helmet_reach`), not blended there.
 const HELMET_TAKE_UP := 4.0
+const ShoulderGirdle := preload("res://core/visual/shoulder_girdle.gd")
+## Each collarbone goes with its arm (`shoulder_girdle.gd`), turned just
+## before that arm's reach.
+var girdle := ShoulderGirdle.new(self)
 ## Taking the helmet off or putting it on (`ActionPose.helmet_hand`): where
 ## the off elbow points with the hand up at the head, and down at the hip
 ## clip (actor frame).
@@ -501,6 +505,10 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	gun_reach.name = "GunReach"
 	gun_reach.run = _reach_gun
 	skeleton.add_child(gun_reach)
+	var girdle_hook := Hook.new()
+	girdle_hook.name = "ShoulderGirdle"
+	girdle_hook.run = girdle.follow.bind(0)
+	skeleton.add_child(girdle_hook)
 	var clear := Hook.new()
 	clear.name = "ClearReach"
 	clear.run = _keep_clear.bind(0)
@@ -512,6 +520,10 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	skeleton.add_child(place)
 	var off_arm: Array = def.get("off_arm", [])
 	if off_arm.size() == 3 and off_arm.all(func(bone: String) -> bool: return skeleton.find_bone(bone) >= 0):
+		var girdle_off := Hook.new()
+		girdle_off.name = "OffShoulderGirdle"
+		girdle_off.run = girdle.follow.bind(1)
+		skeleton.add_child(girdle_off)
 		var clear_off := Hook.new()
 		clear_off.name = "ClearOffReach"
 		clear_off.run = _keep_clear.bind(1)
@@ -812,6 +824,7 @@ func step(delta: float) -> void:
 	side_weight = 0.0
 	_steady_dt += delta
 	_clear_dt = delta
+	girdle.step(delta)
 	_step_flinch(delta)
 	var swinging := actor.get_active_weapon() as MeleeWeapon
 	var arc := swinging.swing_arc() if swinging != null else -1.0

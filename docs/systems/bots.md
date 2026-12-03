@@ -241,3 +241,10 @@ finds what a full scan would. A new search by where bodies stand now uses
 it too; one by lag compensation's rewound positions (`Combat.sweep`'s
 `seen`) still scans the group. `ActorIndex.enabled = false` hands back the
 whole group, for comparisons (`tests/actor_index_tests.gd`).
+
+A bot searches every `BotBrain.THINK_EVERY` (0.2 s), and one nobody is
+near (its body thinned past `Raid.half_detail_range`, `tick_every` over
+2) every `far_think_every` (0.6 s): no player is close enough to see it
+react a moment later, and the search is a brain's dearest step (on a
+120-bot Ashfront it took the searches from 2.1 to 0.9 ms a frame).
+`tests/bot_think_rate_tests.gd` checks both.

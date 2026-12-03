@@ -35,6 +35,9 @@ date in the same PR.
   `Look.atmosphere` a second, war mood has its sky blend towards it. A world
   scales the meter with `WorldDef.war_scale` (0 keeps it quiet). New stakes
   that follow the war (reinforcements, events, loot) read `Raid.war`.
+  Only a player killing a player heats it as PvP (`player_kill_heat`); a
+  player killed by bots counts as a bot kill, so dying again and again in
+  a solo life cannot drive the war to all-out on its own.
 - Weather (DESIGN.md "Weather: ash storms"): a world with
   `WorldDef.weather_kind` ("ash" Ashfront, "snow" for Frostline's
   whiteouts, "rain" for the Spore Marsh's rain storms, "sand" for the Dune Sea's
@@ -213,6 +216,8 @@ date in the same PR.
   drop if the choice is no longer on offer. Online the client only sends the
   id with `NetSession.deploy(drop)`; a client lists its choices from what the
   server already told it (`Strongpoint.viewer_holds`, war intensity).
+  "Into the fight" lands at the spawn nearest the war's centre that is at
+  least `Raid.hot_drop_gap` (60 m) from it, so there is time to draw a gun.
   An arrival with no choice lands at the spawn furthest from everyone,
   and a fresh player (`WorldDef.fresh_gear_value`) furthest from strong
   ones (`strong_gear_value`, `Raid._safest_spawn`). In a safe zone there
