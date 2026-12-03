@@ -1054,10 +1054,10 @@ func _fit_out(id: String, f: Transform3D, color: Color) -> void:
 			# Rigs on stands along the back, more in the windows.
 			var rigs := ["jetpack_mk1", "boots_thruster", "wings_glide"]
 			for k in rigs.size():
-				_display(rigs[k], f * Vector3(-4.0 + k * 4.0, 0.05, -d + 1.4), yaw)
+				_rig_stand(rigs[k], f * Vector3(-4.0 + k * 4.0, 0.05, -d + 1.4), yaw)
 			for s: float in [-1.0, 1.0]:
 				_solid(Vector3(3.4, 0.5, 1.4), f * Vector3(s * 4.9, 0.25, -1.1), DARK, yaw)
-				_display("jetpack_mk1" if s < 0.0 else "wings_glide", f * Vector3(s * 4.9, 0.5, -1.1), yaw)
+				_rig_stand("jetpack_mk1" if s < 0.0 else "wings_glide", f * Vector3(s * 4.9, 0.5, -1.1), yaw)
 			# Medical shelves on the side wall.
 			for k in 4:
 				_solid(Vector3(0.5, 0.05, 3.0), f * Vector3(7.3, 0.9 + k * 0.55, -4.6), STEEL, yaw)
@@ -1121,6 +1121,13 @@ func _mannequin(at: Vector3, yaw: float, color: Color) -> void:
 	_part(self, Vector3(0.46, 0.66, 0.26), at + Vector3(0, 1.43, 0), color, false, yaw)
 	_part(self, Vector3(0.36, 0.5, 0.22), at + Vector3(0, 0.88, 0), color.darkened(0.35), false, yaw)
 	_part(self, Vector3(0.2, 0.24, 0.2), at + Vector3(0, 1.9, 0), Color(0.75, 0.75, 0.78), false, yaw)
+
+
+## A flight rig on show on its mannequin (`Look._dress_rig_stand`), solid
+## like a mannequin, on the server too.
+func _rig_stand(id: String, at: Vector3, yaw: float) -> void:
+	SolidProp.box(nav_region, Vector3(0.6, 1.85, 0.5), Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, 0.95, 0)))
+	_display(id, at, yaw)
 
 
 ## Gear on show: a greybox stand-in `Look` swaps for the item's real model
