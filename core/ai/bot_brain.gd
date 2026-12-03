@@ -225,6 +225,10 @@ var _has_dest := false
 var _last_seen := Vector3.ZERO
 var _lost_time := 0.0
 var _think_left := 0.0
+## Seconds between target searches (`_find_target`), and for a bot nobody is
+## near (its body thinned past `Raid.half_detail_range`, `Actor.thin`).
+const THINK_EVERY := 0.2
+var far_think_every := 0.6
 var _repath_left := 0.0
 var _path_to := Vector3.ZERO
 ## Where the path really ends: `_path_to` moved onto the walkable ground
@@ -495,7 +499,7 @@ func _ready() -> void:
 	_home = actor.global_position
 	actor.cmd.yaw = _rng.randf_range(-PI, PI)
 	# Not every bot thinks on the same tick.
-	_think_left = _rng.randf() * 0.2
+	_think_left = _rng.randf() * THINK_EVERY
 	if skill < 0.0:
 		skill = _rng.randf_range(skill_range.x, skill_range.y)
 	if actor.has_meta("melee_tempo"):
@@ -685,7 +689,11 @@ func _physics_process(delta: float) -> void:
 
 	_think_left -= delta
 	if _think_left <= 0.0:
-		_think_left = 0.2
+		# Past every player's half-detail range (the body steps every few
+		# ticks) the search runs less often: nobody is there to see a bot
+		# react a moment later, and the search is a brain's dearest step.
+		var every := far_think_every if actor.tick_every > 2 else THINK_EVERY
+		_think_left = every
 		var had := target
 		target = _find_target()
 		if target != had and had != null and is_instance_valid(had) and _hunting:
@@ -695,12 +703,12 @@ func _physics_process(delta: float) -> void:
 		if target == null and _heard_at.is_finite() and state != State.ATTACK:
 			_on_heard(_heard_at, _heard_from)
 		if target == null and tracker_range > 0.0 and state != State.ATTACK:
-			_sniff(0.2)
+			_sniff(every)
 		if not _falling_back and not uses_kit and _stands_ground() == false \
 				and actor.health.health < actor.health.max_health * fall_back_below:
 			_falling_back = true
 		if _broken_left > 0.0:
-			_broken_left -= 0.2
+			_broken_left -= every
 
 	if _dodge_left > 0.0:
 		_dodge_left -= delta
