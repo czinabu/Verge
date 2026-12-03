@@ -67,6 +67,12 @@ online base, and the tour runs there. Offline stays in the phone's Servers
 app for practice and no internet, and says plainly what it keeps. Effort:
 small (the default on first start, the tour's first step, the wording).
 
+*Waits for official servers.* The game boots into the solo base today, and
+walking out of the door goes online to the server it remembers or one it
+hosts itself. With no official servers yet (`ServerTrust.OFFICIAL_HOSTS` is
+empty), there is nowhere to sign a new player in, so starting them online
+is built with the official servers, not before.
+
 **Some worlds counting offline (Caleb's call, 3 December 2026: A and B,
 both).** Caleb asked whether some worlds
 could work offline and still count toward progress while others don't. The
@@ -93,7 +99,7 @@ everyone else. So the ways to do it are:
 A and B fit together: B costs little, and A is the real answer for people
 who want to play alone and keep what they earn. Caleb picked both.
 
-### 1.2 A clear path for a lone player
+### 1.2 A clear path for a lone player (built in part)
 
 The tour already leads a new player through the base and the Concourse.
 Add a short second leg that suggests an order for someone alone: a first
@@ -101,6 +107,11 @@ Frostline expedition (no PvP, so the controls and the loop are learned
 without being hunted), then an Ashfront life from a quiet drop (1.3) with
 the scrap kit. Rook's daily favour and Marlo at the gates can say the same.
 Effort: small (tour steps and talker lines).
+
+*Built (3 December 2026):* the tour's last message tells a player going
+alone how to start (the scrap kit, the edges, signing out early, the
+evening call), Marlo says where to learn first and Dusk has a line for the
+lone ones. The extra tour steps are still to come.
 
 ### 1.3 Quiet drops in Ashfront
 
@@ -112,7 +123,7 @@ Arrival points are already chosen by the `Raid` (`add_player`'s drop kinds,
 `Raid.PORTAL_DROP`), so this is one more drop kind and a few markers per
 map. Effort: medium. Server work: authority only, no netcode.
 
-### 1.4 Lone-wolf jobs
+### 1.4 Lone-wolf jobs (built)
 
 One daily on the board (and the solo board) is a lone-wolf job: it counts
 only on a life deployed with no squad, and pays a little more than a plain
@@ -120,6 +131,9 @@ daily. It is a reward for playing alone, not a shield, so a squad that splits
 up to farm it gains one daily. `Raid.squad_of` already knows the squad, so
 this is a contract flag and one check in `Contracts.counts_in`. Effort:
 small.
+
+*Built (3 December 2026):* three lone-wolf dailies, one on the board a
+day, counted only on a life with no phone squadmate in the world.
 
 ### 1.5 Hired hands (bot companions)
 
@@ -190,7 +204,10 @@ time and place, or nobody sees anybody.
   Eastern (7 pm Central), and a big event on Saturday and Sunday at 2 pm
   Eastern (8 pm in Central Europe). The times follow US Eastern, daylight
   saving included, not UTC, so they stay at the same hour for players. The
-  phone's news, Marlo and the War Room count down to them. `WorldDef.clock_moments`
+  phone's news, Marlo and the War Room count down to them.
+  *Built (3 December 2026):* Ashfront starts a warlord at each slot, the
+  War Room counts down in the last hour and Marlo names the next call. The
+  phone's news is still to come. `WorldDef.clock_moments`
   already runs set pieces by the wall clock, so this is data and some
   lines. Effort: small.
 - **The Concourse as a hangout.** Sit on any bench or at a cart's table
@@ -282,7 +299,7 @@ Blocking a contact exists. Before quick-chat, say nearby or voice, add:
 Effort: small to medium. Server work: a report store on the account
 service.
 
-### 2.9 Base visits at launch (Caleb's call: yes)
+### 2.9 Base visits at launch (Caleb's call: yes, built)
 
 Shared base visits are built, and held back by the launch scope. They are a
 natural "come and see my base" moment between friends and cost nothing on

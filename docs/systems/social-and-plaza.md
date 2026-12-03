@@ -148,6 +148,10 @@ date in the same PR.
   ads or signs that do not match where they stand): an arch lights its
   "Lit" child while you stand in it (`PlazaView._light_arch`), and each
   district names itself on the building that holds it.
+  Marlo also names the next scheduled war event (`schedule_line`, from
+  `WarSchedule`'s wall clock) and tells a player going alone where to start
+  (the world that keeps your gear first, then the full-loot one); Dusk has
+  a word for the lone ones too (docs/solo-and-community.md 1.2).
   What they say comes only from what the client already knows:
   `world_status` (Dusk's rumours, Kade on the board) and the account's
   contracts (Rook). Rook's favours are contract jobs of kind "favor"
@@ -224,6 +228,6 @@ date in the same PR.
   one world straight into another (Caleb's call: it banks home first).
 - The launch scope (`docs/systems/launch-scope.md`) shutters the arena gate
   and the Exchange (`_shutter`, a solid front with "OPENING SOON"), leaves
-  the held worlds off the gate terrace and the War Room, and holds back base
-  visits; a talker whose lines are about something held says
+  the held worlds off the gate terrace and the War Room (base visits ship
+  at launch); a talker whose lines are about something held says
   `HELD_LINES` instead.
