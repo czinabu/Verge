@@ -83,6 +83,9 @@ class Builder:
 		## Boxes ((lo, hi)) knocked out of the building: a `box` running
 		## through one is cut short there (`_carve`).
 		self.voids: list = []
+		# Where the game hangs a real light: (point, kind) each, exported
+		# as empties named light_<kind>_<n> (`Look.building_model`).
+		self.lights: list = []
 
 	def in_void(self, p, margin: float = 0.0) -> bool:
 		return any(all(lo[i] - margin <= p[i] <= hi[i] + margin for i in range(3)) for (lo, hi) in self.voids)
@@ -223,6 +226,11 @@ class Builder:
 			poly.use_smooth = False
 		obj = bpy.data.objects.new(self.name, mesh)
 		bpy.context.scene.collection.objects.link(obj)
+		for n, (at, kind) in enumerate(self.lights):
+			mark = bpy.data.objects.new("light_%s_%d" % (kind, n), None)
+			mark.location = tuple(at)
+			mark.parent = obj
+			bpy.context.scene.collection.objects.link(mark)
 		return obj
 
 
@@ -420,8 +428,11 @@ def joints(b: Builder, f: Face, xs: list, zs: list, holes: list, z_from: float, 
 			f.quad(b, x0, z - w, x1, z + w, 0.015, "concrete_dark")
 
 
-def lamp(b: Builder, f: Face, x: float, z: float) -> None:
-	"""A caged work lamp on a wall: a steel box, its glowing face down."""
+def lamp(b: Builder, f: Face, x: float, z: float, light: bool = True) -> None:
+	"""A caged work lamp on a wall: a steel box, its glowing face down.
+	With `light`, the game hangs a real light under it."""
+	if light:
+		b.lights.append((f.at(x, z - 0.5, 0.9), "lamp"))
 	f.slab(b, x - 0.2, z, x + 0.2, z + 0.25, 0.0, 0.35, "metal")
 	b.face([f.at(x - 0.15, z - 0.001, 0.05), f.at(x + 0.15, z - 0.001, 0.05), f.at(x + 0.15, z - 0.001, 0.3),
 			f.at(x - 0.15, z - 0.001, 0.3)], "glow", -UP)
@@ -552,6 +563,8 @@ def export(objs: list, path: str) -> None:
 	bpy.ops.object.select_all(action="DESELECT")
 	for obj in objs:
 		obj.select_set(True)
+		for child in obj.children:
+			child.select_set(True)
 	bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_apply=True, export_format="GLB",
 			export_yup=True, export_normals=True, export_texcoords=False, export_materials="EXPORT",
 			export_extras=True)

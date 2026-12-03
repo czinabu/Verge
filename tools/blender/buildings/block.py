@@ -74,7 +74,7 @@ def build(name: str, w: float, d: float, h: float, seed: int = 0, front: str = "
 				if cut_here and _overlaps((cx - win_w * 0.5, sill, cx + win_w * 0.5, sill + win_h), cut_here, 0.3):
 					continue
 				holes.append(window(b, f, cx - win_w * 0.5, sill, cx + win_w * 0.5, sill + win_h, rng,
-						lit=0.07, blown=blown, depth=0.3))
+						lit=0.3 if k == 0 else 0.07, blown=blown, depth=0.3))
 				# Now and then a wall unit hung under a window.
 				if k > 0 and rng.random() < 0.12:
 					f.slab(b, cx - 0.45, sill - 0.95, cx + 0.45, sill - 0.3, 0.0, 0.45, "metal")
@@ -164,6 +164,8 @@ def _hole_inside(b: Builder, hw, hd, h, hole, storey, rng):
 	fy0, fy1 = max(lo.y, -hd), min(hi.y, hd)
 	z = lo.z
 	b.face([(fx0, fy0, z), (fx1, fy0, z), (fx1, fy1, z), (fx0, fy1, z)], "concrete_dark", Vector((0, 0, 1)))
+	# The fire still going in the rooms the shell opened.
+	b.lights.append((Vector(((fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, z + 1.2)), "ember"))
 	# The two cut faces, standing on the inner edges of the hole and
 	# facing into it.
 	inner_x = lo.x if lo.x > -hw + 0.01 else hi.x

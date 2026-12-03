@@ -2498,6 +2498,31 @@ func _dress_works(art: Node3D) -> void:
 		var posts := maxi(int(along.length() / 2.5), 1)
 		for k in posts + 1:
 			art.add_child(_slab(Vector3(0.07, 1.05, 0.07), a.lerp(b, float(k) / posts) + Vector3(0, 0.52, 0), WORKS_METAL))
+	# Work lamps under the catwalks and gantries, so the street under them
+	# is lit, not a black band: a glowing fixture and a warm light each, no
+	# shadows, faded out with distance.
+	var fixture := Look.trim("orange")
+	var under: Array[Vector3] = []
+	for z: float in WORKS_GANTRIES:
+		under.append(Vector3(0, deck - 0.45, z))
+	for side: float in [-1.0, 1.0]:
+		var from := -INF
+		var to := INF
+		for hall: Dictionary in WORKS_HALLS:
+			if hall["side"] == side:
+				from = maxf(from, hall["from"])
+				to = minf(to, hall["to"])
+		var lamps := maxi(int((from - to) / 14.0), 1)
+		for k in lamps:
+			under.append(Vector3(side * (WORKS_STREET - WORKS_WALK * 0.5), deck - 0.45, lerpf(to, from, (k + 0.5) / lamps)))
+	for at: Vector3 in under:
+		art.add_child(_slab(Vector3(0.9, 0.12, 0.35), at, fixture))
+		var light := Look.lamp(Color(1.0, 0.64, 0.36), 2.4, 11.0)
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = Look.BUILDING_LIGHT_FADE
+		light.distance_fade_length = 20.0
+		light.position = at + Vector3(0, -0.4, 0)
+		art.add_child(light)
 	# The crane: striped beams, a band round each leg, a hook hanging over
 	# the crossroads and a warning lamp that can be seen across the field.
 	var cross_z := (WORKS_CROSS.x + WORKS_CROSS.y) * 0.5
@@ -2614,35 +2639,39 @@ func _dress_field(art: Node3D) -> void:
 ## between the works, a red glow under the smoke and heat haze over it all.
 ## Decoration only; the burn itself is `hazard_at` in the world.
 func _dress_core(art: Node3D) -> void:
-	var slag := StandardMaterial3D.new()
-	slag.albedo_color = Color(0.25, 0.06, 0.02)
-	slag.emission_enabled = true
-	slag.emission = Color(1.0, 0.36, 0.08)
-	slag.emission_energy_multiplier = 2.6
-	slag.roughness = 0.35
+	var molten := Look.trim("molten")
+	var crust := Look.trim("scorch")
 	for i in 16:
 		var at := Vector2.from_angle(_art_rng.randf() * TAU) * _art_rng.randf_range(8.0, CORE_RADIUS - 6.0)
 		if _under_building(at, 5.0):
 			continue
-		var pool := MeshInstance3D.new()
-		var disc := CylinderMesh.new()
 		var width := _art_rng.randf_range(2.5, 5.5)
-		disc.top_radius = width
-		disc.bottom_radius = width
-		disc.height = 0.1
-		disc.material = slag
-		pool.mesh = disc
-		pool.scale = Vector3(1.0, 1.0, _art_rng.randf_range(0.5, 1.0))
-		pool.rotation.y = _art_rng.randf() * TAU
-		pool.position = _ground(at) + Vector3(0, 0.06, 0)
-		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		art.add_child(pool)
+		var stretch := _art_rng.randf_range(0.5, 1.0)
+		var turn := _art_rng.randf() * TAU
+		# A puddle, never a disc: a ragged edge, a ring of cooled black
+		# crust round it, and the slag inside crusting over in seams.
+		var shape := RandomNumberGenerator.new()
+		shape.seed = hash(at)
+		var ground := _ground(at)
+		for layer in 2:
+			var pool := MeshInstance3D.new()
+			pool.mesh = _puddle_mesh(width * (1.3 if layer == 0 else 1.0), shape)
+			pool.material_override = crust if layer == 0 else molten
+			pool.scale = Vector3(1.0, 1.0, stretch)
+			pool.rotation.y = turn
+			pool.position = ground + Vector3(0, 0.05 + 0.03 * layer, 0)
+			pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			art.add_child(pool)
 		var glow := OmniLight3D.new()
 		glow.light_color = Color(1.0, 0.42, 0.15)
-		glow.light_energy = 2.2
+		glow.light_energy = 1.6
 		glow.omni_range = width * 3.0
-		glow.position = pool.position + Vector3(0, 1.2, 0)
+		glow.position = ground + Vector3(0, 1.2, 0)
 		art.add_child(glow)
+		if i % 3 == 0:
+			art.add_child(_smoke(ground + Vector3(0, 0.5, 0), 2.5))
+
+
 	for i in 4:
 		var at := Vector2.from_angle(TAU * i / 4.0 + 0.4) * CORE_RADIUS * 0.6
 		art.add_child(_smoke(_ground(at) + Vector3(0, 1.0, 0), 5.0))
@@ -2667,6 +2696,29 @@ func _dress_core(art: Node3D) -> void:
 		piece.rotation.y = -angle
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		art.add_child(piece)
+
+
+## A flat puddle `radius` across at most, its edge ragged: a fan of
+## points round the middle, each its own way out, smoothed with its
+## neighbours so it reads as poured, not torn.
+func _puddle_mesh(radius: float, rng: RandomNumberGenerator) -> ArrayMesh:
+	var points := 22
+	var reach: Array[float] = []
+	for k in points:
+		reach.append(rng.randf_range(0.6, 1.0))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for k in points:
+		var a := TAU * k / points
+		var b := TAU * (k + 1) / points
+		var ra := (reach[k] * 2.0 + reach[(k + points - 1) % points] + reach[(k + 1) % points]) * 0.25 * radius
+		var rb := (reach[(k + 1) % points] * 2.0 + reach[k] + reach[(k + 2) % points]) * 0.25 * radius
+		# Clockwise seen from above, so the face looks up.
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(Vector3(cos(a) * ra, 0, sin(a) * ra))
+		st.add_vertex(Vector3(cos(b) * rb, 0, sin(b) * rb))
+	return st.commit()
 
 
 ## Gate outposts read as a sheltered yard without any overlay: a sign hung

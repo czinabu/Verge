@@ -56,7 +56,7 @@ def build(name: str, depth: float, length: float, height: float, side: float = 1
 		fi.slab(b, x - 0.05, SUNK, x + 0.05, SUNK + roof_under, 0.06, 0.3, "metal")
 	for i in range(bays):
 		cx = ib * (i + 0.5)
-		lamp(b, fi, cx, SUNK + roof_under - 1.2)
+		lamp(b, fi, cx, SUNK + roof_under - 1.2, light=False)
 		if rng.random() < 0.6:
 			fi.recess(b, cx - 0.6, SUNK, cx + 0.6, SUNK + 2.3, 0.25, "metal")
 			inner.append((cx - 0.6, SUNK, cx + 0.6, SUNK + 2.3))
@@ -81,7 +81,7 @@ def build(name: str, depth: float, length: float, height: float, side: float = 1
 		fo.wall(b, hs, "concrete")
 		# Inside, facing in, from the back wall to the open front.
 		fe = _end_face(hw, y_in, -e, w - wall, roof_under, x_from_back=s)
-		lamp(b, fe, fe.width * 0.5, SUNK + roof_under - 1.6)
+		lamp(b, fe, fe.width * 0.5, SUNK + roof_under - 1.6, light=False)
 		fe.wall(b, [], "concrete")
 		# The open front's edge of the wall, and its column.
 		front = -s * hw

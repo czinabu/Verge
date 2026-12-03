@@ -2373,7 +2373,38 @@ func building_model(path: String, looks := {}) -> Node3D:
 			var named := shape.mesh.surface_get_material(i)
 			var kind := named.resource_name if named != null else "concrete"
 			shape.set_surface_override_material(i, looks[kind] if looks.has(kind) else building_material(kind))
+	_light_building(model)
 	return model
+
+
+## Hangs a real light at each mark a Blender building carries (an empty
+## named light_<kind>_<n>: under a wall lamp, in a burning room), so the
+## street level is lit where the model shows a lamp. No shadows, at most
+## `BUILDING_LIGHTS` a building, faded out past `BUILDING_LIGHT_FADE` m.
+func _light_building(model: Node3D) -> void:
+	var marks: Array[Node] = []
+	for node in model.find_children("light_*", "Node3D", true, false):
+		if not node is MeshInstance3D:
+			marks.append(node)
+	var step := maxf(1.0, float(marks.size()) / BUILDING_LIGHTS)
+	var i := 0.0
+	while int(i) < marks.size():
+		var mark := marks[int(i)] as Node3D
+		var ember := mark.name.begins_with("light_ember")
+		var light := lamp(Color(1.0, 0.4, 0.12) if ember else Color(1.0, 0.66, 0.38), 2.4 if ember else 2.2,
+				8.0 if ember else 10.0)
+		light.name = "Light"
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = BUILDING_LIGHT_FADE
+		light.distance_fade_length = 20.0
+		mark.add_child(light)
+		i += step
+
+
+## The most real lights one Blender building hangs (`_light_building`).
+const BUILDING_LIGHTS := 4
+## Metres from the camera past which a building's lights fade out.
+const BUILDING_LIGHT_FADE := 55.0
 
 
 ## Many copies of one Blender building (`building_model`, `looks` the
@@ -2827,7 +2858,8 @@ func interior(parent: Node3D, ambient: Color, energy: float) -> void:
 ## one kit instead of loose props: "teal" running lights, "band" (a teal
 ## strip turned down low enough to keep its colour on a lit wall), "orange" furnace
 ## light, "beacon" (a red light that cuts through the haze, never fogged),
-## "slag" (molten metal), "lava" (a sea of it, crust and drifting seams), "crack" (a dimmer glow for cracks in the ground),
+## "slag" (molten metal), "lava" (a sea of it, crust and drifting seams), "molten" (a puddle of
+## the same, its crust cut small), "crack" (a dimmer glow for cracks in the ground),
 ## "scorch" (charred ground), "track" (a packed gravel road), "rut" (a dark wheel rut), "hazard" (orange and black stripes),
 ## "sandbag", "halo" (a glow round a far light), "flash" (a far blast),
 ## "beam" (a searchlight), "lance" (an orbital strike's column), "distant" (skyline silhouettes), "distant_lit" (the same with lit windows and burning floors),
@@ -2883,11 +2915,18 @@ func trim(kind: String) -> Material:
 			shaft.set_shader_parameter("tint", Color(1.0, 0.5, 0.24))
 		_materials[key] = shaft
 		return shaft
-	if kind == "lava":
+	if kind == "lava" or kind == "molten":
 		# A sea of lava (`lava.gdshader`): crust broken by drifting seams.
+		# "molten" is a puddle's worth: the same, its crust and seams cut
+		# small enough to show in a few metres, and burning lower.
 		var lava := ShaderMaterial.new()
 		lava.shader = LAVA_SHADER
 		lava.set_shader_parameter("noise_tex", _noise_texture())
+		if kind == "molten":
+			lava.set_shader_parameter("scale", 0.14)
+			lava.set_shader_parameter("flow", 0.01)
+			lava.set_shader_parameter("glow", 1.7)
+			lava.set_shader_parameter("ember", 0.12)
 		_materials[key] = lava
 		return lava
 	if kind in ["distant", "distant_lit", "distant_relief", "distant_window", "horizon_glow"]:
