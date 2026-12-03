@@ -189,7 +189,7 @@ static func blast_cloud(parent: Node3D, at: Vector3, rng: RandomNumberGenerator,
 		var high := rng.randf_range(1.0, 18.0)
 		var wide := 1.5 + high * 0.2
 		puffs.append([at + Vector3(rng.randf_range(-wide, wide), high, rng.randf_range(-wide, wide)) * size,
-				(4.0 + high * 0.3) * size, Color(0.075, 0.065, 0.06, 0.85),
+				(4.0 + high * 0.3) * size, Color(0.08, 0.055, 0.045, 0.85),
 				Color(rng.randf(), 0.45, rng.randf_range(0.8, 1.6) * size, life * rng.randf_range(0.7, 1.0))])
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
