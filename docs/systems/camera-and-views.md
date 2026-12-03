@@ -176,7 +176,7 @@ date in the same PR.
   the shoulders take a stance (`ActionPose.ads_stance`: a long gun bladed,
   a sidearm squared up). Bone poses are only final inside the skeleton's
   `skeleton_updated`; a check of a posed bone reads it there. Guns tagged in
-  `ads_hip_tags` (the minigun) stay at the hip. First person then only
+  `ads_hip_tags` (the Storm Cannon and the Arc Mortar) stay at the hip. First person then only
   settles the camera on the sight line as it comes up; never move the gun
   to the camera. Aimed on the move the body holds the gun still rather
   than the view being steadied (playtest feedback: the sight bounced):
