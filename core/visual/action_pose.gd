@@ -606,7 +606,7 @@ var carry_low_long_turn := Vector3(-0.15, 1.0, 0.35)
 ## Crouched, the head comes forward over the shoulders (where the carry is
 ## set from), so a long gun's carry comes out and up with it, by this much
 ## at a full crouch: still clear of the face and still in the view.
-var carry_crouch_long := Vector3(0.02, 0.07, -0.09)
+var carry_crouch_long := Vector3(0.02, 0.15, -0.05)
 var carry_port_long := Vector3(0.13, -0.48, -0.44)
 var carry_port_long_turn := Vector3(0.6, 1.0, 0.6)
 var carry_low_sidearm := Vector3(0.0, -0.36, -0.4)

@@ -1821,7 +1821,13 @@ func eye_steadying() -> Vector3:
 ## than `eye_steady_reach`, so the eyes stay in the drawn head.
 func _steady_offset(head: Vector3) -> Vector3:
 	var steady := lerpf(eye_steady, 1.0, ActionPose.of(actor).ads)
-	return ((_steady_head - head) * steady).limit_length(eye_steady_reach)
+	# Up and down and side to side only (the bob): trailing fore and aft,
+	# the eyes fell behind the head as it came forward out of a crouch,
+	# and the gun held up to them was drawn back into the chest
+	# (`tests/hold_steady_tests.gd`, crouched then aimed).
+	var off := (_steady_head - head) * steady
+	off.z = 0.0
+	return off.limit_length(eye_steady_reach)
 
 
 ## Follows the head (`_head_local`) with a lag of `aim_steady_time`, which
