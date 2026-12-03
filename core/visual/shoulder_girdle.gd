@@ -108,8 +108,9 @@ func follow(which: int) -> void:
 	var target: Node3D = arm._target if which == 0 else arm._off_target
 	var reach := clampf(ik.influence, 0.0, 1.0) if ik != null and ik.active else 0.0
 	var free := 1.0 - reach
+	var gait := 0.0
 	if free > 0.0:
-		_shape_free(which, skeleton, actor, upper, fore, wrist, up, ahead, outward, free, dt)
+		gait = _shape_free(which, skeleton, actor, upper, fore, wrist, up, ahead, outward, free, dt)
 	# Where the upper arm points (a free arm's elbow), or, as far as a reach
 	# takes the arm over, toward the hand's goal (a reaching arm is near
 	# straight, and its elbow is not placed yet).
@@ -117,7 +118,11 @@ func follow(which: int) -> void:
 	if reach > 0.0 and target != null:
 		var goal := skeleton.global_transform.affine_inverse() * target.global_position
 		along = along.lerp((goal - shoulder).normalized(), reach)
-	var want := _want(along, up, ahead) * _weight(which, actor, reach) * (1.0 - _flying)
+	# A free arm swinging with a gait takes the shoulder forward and back
+	# about where it swings on average, never holding it forward the while
+	# (a runner's shoulders keep their place, the blades sliding with each
+	# swing).
+	var want := _want(along, up, ahead, _swing_mid[which] * gait) * _weight(which, actor, reach) * (1.0 - _flying)
 	_now[which] = _now[which].lerp(want, 1.0 - exp(-dt / maxf(follow_time, 0.001))) if dt > 0.0 else _now[which]
 	_applied[which] = _now[which]
 	_axes[which] = [up, ahead, outward]
@@ -152,13 +157,22 @@ func release(weight: float) -> void:
 		_applied[which] = to
 
 
-## The collarbone's (raise, forth) for an arm reaching along `d`.
-func _want(d: Vector3, up: Vector3, ahead: Vector3) -> Vector2:
+## The collarbone's (raise, forth) for an arm reaching along `d`; `mid` is
+## the swing (radians ahead) the forth is measured about.
+func _want(d: Vector3, up: Vector3, ahead: Vector3, mid := 0.0) -> Vector2:
 	if d.length() < 0.0001:
 		return Vector2.ZERO
 	d = d.normalized()
-	var raise := clampf((acos(clampf(d.dot(-up), -1.0, 1.0)) - raise_from) * raise_share, 0.0, raise_most)
-	var forth := clampf(asin(clampf(d.dot(ahead), -1.0, 1.0)) * forth_share, -back_most, forth_most)
+	# An arm swung back (extended) tips the shoulder blade forward rather
+	# than shrugging it: only how far it is raised out to the side counts.
+	var lift := d
+	if d.dot(ahead) < 0.0:
+		lift = d - ahead * d.dot(ahead)
+		if lift.length() < 0.0001:
+			lift = -up
+		lift = lift.normalized()
+	var raise := clampf((acos(clampf(lift.dot(-up), -1.0, 1.0)) - raise_from) * raise_share, 0.0, raise_most)
+	var forth := clampf((asin(clampf(d.dot(ahead), -1.0, 1.0)) - mid) * forth_share, -back_most, forth_most)
 	return Vector2(raise, forth)
 
 
@@ -196,9 +210,9 @@ func _weight(which: int, actor: Actor, reach := 0.0) -> float:
 ## A free arm swinging with a gait: bends at the elbow as it swings ahead,
 ## and is brought in toward the trunk past `flare_most`. Weighted by how
 ## free the arm is and how fast the body moves on foot, and left alone in a
-## melee stance (its keyed guards own the arms).
+## melee stance (its keyed guards own the arms). Returns that weight.
 func _shape_free(which: int, skeleton: Skeleton3D, actor: Actor, upper: int, fore: int, wrist: int,
-		up: Vector3, ahead: Vector3, outward: Vector3, free: float, dt: float) -> void:
+		up: Vector3, ahead: Vector3, outward: Vector3, free: float, dt: float) -> float:
 	var flat := Vector2(actor.velocity.x, actor.velocity.z).length()
 	var moving := clampf(flat / maxf(actor.walk_speed, 0.1), 0.0, 1.0)
 	if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0 or actor.get_active_weapon() is MeleeWeapon:
@@ -210,7 +224,7 @@ func _shape_free(which: int, skeleton: Skeleton3D, actor: Actor, upper: int, for
 	var swing := atan2(d.dot(ahead), -d.dot(up))
 	_swing_mid[which] = lerpf(_swing_mid[which], swing, 1.0 - exp(-dt / 0.8)) if dt > 0.0 else _swing_mid[which]
 	if weight <= 0.001:
-		return
+		return weight
 	# Brought in toward the trunk, about the shoulder, past the flare allowed.
 	var skin := actor.get_node_or_null("Skin")
 	var loco: Node = skin.get("locomotion") if skin != null else null
@@ -230,11 +244,12 @@ func _shape_free(which: int, skeleton: Skeleton3D, actor: Actor, upper: int, for
 	# behind it.
 	var bend := (swing - _swing_mid[which]) * swing_bend * weight
 	if absf(bend) < 0.001:
-		return
+		return weight
 	var hand := skeleton.get_bone_global_pose(wrist).origin
 	var hinge := d.cross((hand - elbow).normalized())
 	if hinge.length_squared() < 0.0001:
-		return
+		return weight
 	var fpose := skeleton.get_bone_global_pose(fore)
 	fpose.basis = Basis(hinge.normalized(), bend) * fpose.basis
 	skeleton.set_bone_global_pose(fore, fpose)
+	return weight
