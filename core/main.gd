@@ -1222,6 +1222,12 @@ func _on_station_closed() -> void:
 ## aimed at world `to` when the trip is to one (its colours), else plain.
 func _show_travel(text: String, to: WorldDef = null) -> void:
 	_travel_to = to
+	# From this moment a world that arrives is built a slice a frame, not
+	# only once the lane is up (`_fade_travel`, next process step): a trip
+	# whose connection was made ahead is welcomed into the world in the same
+	# frame, and Ashfront built at once was a frozen frame of seconds.
+	if Look.enabled and _cover != null:
+		Look.spread_dressing = true
 	if _travelling and _lane != null:
 		# Already between places, and the trip goes on somewhere else: the
 		# lane turns toward it.

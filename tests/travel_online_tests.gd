@@ -75,11 +75,21 @@ static func run(t: Node) -> void:
 	t.check(main.raid != null and not main.raid.portals.is_empty() and main.raid.portals[0].signs_out
 			and main.raid.portals[0].destination == next_id,
 			"the server opens the portal to %s as a sign-out, for everyone to see" % next_id)
+	# Its countdown over, it waits for you to walk through it (Caleb: "dont
+	# automatically transfer me there"): forward into the ring ahead.
+	await t._wait_until(func() -> bool:
+		return main.raid == null or main.raid.world.id == next_id or Hud.waiting_door(main.raid) == next_id, 3600)
+	if main.raid != null and main.raid.world.id != next_id:
+		await t.frames(60)
+		t.check(main.raid != null and main.raid.world.id == world_id and Hud.waiting_door(main.raid) == next_id,
+				"when the countdown ends you are still there, the portal open in front of you")
+		Input.action_press("move_forward")
 	await t._wait_until(func() -> bool:
 		return main.raid != null and main.raid.player != null and main.raid.world.id == next_id, 3600)
+	Input.action_release("move_forward")
 	var onward: Actor = main.raid.player if main.raid != null else null
 	t.check(onward != null and main.raid.world.id == next_id and main.base == null,
-			"a portal's sign-out goes on from home into %s" % next_id)
+			"walked through, a portal's sign-out goes on from home into %s" % next_id)
 	if onward != null:
 		t.check("rifle_carbine" in onward.gear_items and "frame_bulwark" in onward.gear_items,
 				"with the loadout as it stands at home")
