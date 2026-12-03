@@ -28,9 +28,9 @@ const GUNS := ["rifle_scrap", "rifle_carbine", "smg_stinger", "dmr_longshot", "s
 const TODAY := {
 	"rifle_scrap": [0.041, 0.042], "rifle_carbine": [0.041, 0.040], "smg_stinger": [0.041, 0.029],
 	"dmr_longshot": [0.041, 0.040], "shotgun_breacher": [0.041, 0.013], "pistol_service": [0.017, 0.017],
-	"pistol_machine": [0.017, 0.017], "pistol_hand_cannon": [0.017, 0.017], "blade_scrap": [0.042, SQUEEZE],
-	"blade_hook": [0.016, SQUEEZE], "blade_arc": [0.009, 0.016], "knife_gutter": [0.009, SQUEEZE],
-	"axe_splitter": [0.009, SQUEEZE], "hammer_breaker": [0.008, 0.018],
+	"pistol_machine": [0.017, 0.017], "pistol_hand_cannon": [0.017, 0.017], "blade_scrap": [0.013, SQUEEZE],
+	"blade_hook": [0.016, SQUEEZE], "blade_arc": [0.006, 0.016], "knife_gutter": [0.005, SQUEEZE],
+	"axe_splitter": [0.005, SQUEEZE], "hammer_breaker": [0.006, 0.018],
 }
 const MELEE := ["blade_scrap", "blade_hook", "blade_arc", "knife_gutter", "axe_splitter", "hammer_breaker"]
 
@@ -281,8 +281,12 @@ static func _deepest(sk: Skeleton3D, hand: Array, shape: Array) -> Array:
 		for q in near:
 			tri_box = tri_box.expand(q)
 		tri_box = tri_box.grow(reach)
+		# A point can be inside a part only within the part's own bounds; a
+		# thin part (a wire ring, a plate) would otherwise read a point
+		# beside its edge as deep inside it.
+		var solid := m.get_aabb().grow(0.0005)
 		for k in locals.size():
-			if not tri_box.has_point(locals[k]):
+			if not tri_box.has_point(locals[k]) or not solid.has_point(locals[k]):
 				continue
 			var sunk := -_signed(locals[k], near, near_n, reach) * scale
 			if sunk > deepest[0]:

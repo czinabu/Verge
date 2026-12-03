@@ -15,7 +15,7 @@ static func run(t: Node) -> void:
 			["dmr_longshot", "a DMR's own scope"],
 			["dmr_longshot,optic_longscope", "an 8x scope"],
 			["pistol_service", "a sidearm"],
-			["power_rail_lance", "a power weapon"]]:
+			["power_rail_lance", "a power weapon on the shoulder"]]:
 		await _check_with_skin(t, (kit[0] as String).split(","), kit[1])
 	await _check_on_the_move(t)
 
@@ -157,10 +157,13 @@ static func _check_with_skin(t: Node, kit: Array, what: String) -> void:
 	skel.skeleton_updated.disconnect(catch)
 	var eye: Vector3 = seen["eye"]
 	var sight := ActionPose.sight_shown(gun)
-	var off_line := (sight - eye) - ahead * (sight - eye).dot(ahead)
+	# A gun fired from the shoulder has its sight set off beside the eye
+	# (`ActionPose.sight_aside`): the eye looks along the line through it.
+	var sighted := sight - aimed * pose.sight_aside(gun)
+	var off_line := (sighted - eye) - ahead * (sighted - eye).dot(ahead)
 	t.check(off_line.length() < 0.015,
 			"%s: the sight is on the eye line (%.3f m off)" % [what, off_line.length()])
-	var relief := (sight - eye).dot(ahead)
+	var relief := (sighted - eye).dot(ahead)
 	t.check(absf(relief - pose.relief_now) < 0.03 and pose.relief_now <= pose.relief_for(gun) + 0.001,
 			"%s: the sight sits its relief in front of the eye (%.2f m)" % [what, relief])
 	# Held below the eyes, it comes up onto them (the eyes come down onto a
@@ -182,7 +185,7 @@ static func _check_with_skin(t: Node, kit: Array, what: String) -> void:
 		t.check(pose.relief_now > 0.15, "%s: a sidearm is held out in both hands (%.2f m)" % [what, pose.relief_now])
 	# First person looks straight down the sight.
 	var cam: Camera3D = controller.camera
-	var cam_off := (sight - cam.global_position) - ahead * (sight - cam.global_position).dot(ahead)
+	var cam_off := (sighted - cam.global_position) - ahead * (sighted - cam.global_position).dot(ahead)
 	t.check(cam_off.length() < 0.01 and controller.sighted,
 			"%s: first person looks down the sight (%.3f m off)" % [what, cam_off.length()])
 	if gun.scope_lens:
@@ -237,7 +240,7 @@ static func _check_with_skin(t: Node, kit: Array, what: String) -> void:
 	await t.frames(30)
 	var third_local: Transform3D = p.hand.get_meta("shown_local")
 	t.check(third_local.origin.distance_to(shown_local.origin) < 0.01,
-			"%s: third person holds the gun exactly where first person does" % what)
+			"%s: third person holds the gun exactly where first person does (%.3f m apart)" % [what, third_local.origin.distance_to(shown_local.origin)])
 	t.check(cam.global_position.distance_to(eye) > 0.5, "%s: third person, the camera is behind" % what)
 	_aim(p, gun, false)
 	await t.frames(40)
