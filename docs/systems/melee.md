@@ -223,7 +223,17 @@ date in the same PR.
   wears its own kit (`Look._gun_kit`: coils, cells, a drum, a shell carrier),
   under a "Kit" node that `_measure_mounts` skips, so a kit never moves a
   grip, a sight or the muzzle. Power weapons are built in the same finish
-  (`_power_model`). Compare every weapon side on with
+  (`_power_model`). The melee models are our own (`tools/blender/melee.py`,
+  `assets/weapons/verge/melee`, `Look.OWN_MELEE`, `Look.melee_path`): the
+  sword (scrap blade, hookblade and the plain blade, one file scaled), the
+  Arc Blade, the knife, the axe and the hammer, each standing along +Y from
+  its pommel with its edge or face toward +X, in three materials ("Edge",
+  "Fitting", "Wrap") that `_tech_melee` reads by lightness. Each keeps its
+  old length, and its guard sits where the old pack model's hand closed, so
+  the holds and clips keep their reach; a folding blade's guard is one
+  piece with its pommel, so the fold takes only the blade. After changing
+  one, re-fit the hand (`tools/blender/make_grips.py`, which fits with the
+  handle square to the hand, `vb.GRIP_TILT` 0). Compare every weapon side on with
   `visual_check.tscn -- <dir> --arsenal-only` (`ARSENAL_IDS` picks rows). The scrap kit's blade
   (`starter`) is a sword made from scrap (Caleb's call): `Look._scrap_bits`
   welds crooked patch plates and rivets on the blade, winds wire round the
