@@ -49,6 +49,9 @@ when a PR closes a row.
   `NetSession._owner_peer(actor)`, never a peer id kept from the deploy,
   because a body outlives the connection that deployed it.
 - Drop-in protection is `Actor.protected_left`, checked in `Combat.deal`.
+- Every world meets the frame budget in `docs/systems/performance.md`
+  before it is called done, and every PR that adds a world, an enemy or
+  map dressing puts its measured numbers against that budget in the PR.
 - Big battles must stay affordable; measure with
   `godot --headless --path . res://tests/battle_bench.tscn -- --bots 150 --players 32`
   (processor time a tick, against the 16.7 ms budget). Three things keep
@@ -174,6 +177,7 @@ A new system gets a new file and a line here.
 - `docs/systems/view-budget.md`: The view's shared update budget (`ViewBudget`): distance tiers, the per-frame cap, and the vehicles, watch, visor and race control upkeep that use it.
 - `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
 - `docs/systems/content-lint.md`: The content checker (every item stat, vehicle seat, world's loot, contract and bot meta is read by something) and the new-item starter (`tools/new_item`: a new weapon or vehicle copied from one that works, on the Test Range and under test).
+- `docs/systems/performance.md`: Every world's frame budget: the targets on the reference PC, how to measure a world, and what every world must do to stay fast (drawing, shadows, never waiting on the renderer, tick and view costs), with a log of what was measured.
 - `docs/systems/sim-cost.md`: What the game's own tick spends on bodies on a server and solo: measuring it, and standing bodies that skip their physics move (`Actor.rest_skip`).
 
 ## Conventions
