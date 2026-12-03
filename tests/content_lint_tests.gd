@@ -39,6 +39,7 @@ const READ_ELSEWHERE := {
 	"attachment": ["model", "zoom", "mult", "lens", "sway", "quiet"],  # Gun.fit, the attachment's model
 	"furniture": ["footprint", "color"],  # HomeBase, placing furniture
 	"cosmetic": ["outfits", "paint", "trail"],  # ActorSkin and RigTrail, wearing it
+	"helmet": ["model"],  # ActorSkin.helmet_design, a helmet modelled in Blender
 }
 ## What a vehicle seat (`Vehicle.seats`) may hold.
 ## "part", "piece" and "turn" make the seat an airship's weak spot (`Raid`,

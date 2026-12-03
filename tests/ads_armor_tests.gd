@@ -15,7 +15,8 @@ static func run(t: Node) -> void:
 	t.check(light["forward"] == 0.0,
 			"the trooper frame's plates stay out of the view as they are: the eyes keep their place (%.3f m)" % light["forward"])
 	var forward: float = light["cheek"].z - bulky["cheek"].z
-	t.check(forward > 0.1 and absf(forward - bulky["forward"]) < 0.01,
+	# A few centimetres since the gorget gave way to a yoke laid on the skin.
+	t.check(forward > 0.01 and absf(forward - bulky["forward"]) < 0.01,
 			"aimed in the Bulwark the eyes come forward over its plates (%.3f m, want %.3f)" % [forward, bulky["forward"]])
 	for kit: Dictionary in [light, bulky]:
 		t.check(kit["off_line"] < 0.03,

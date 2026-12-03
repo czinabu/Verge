@@ -45,6 +45,13 @@ func _ready() -> void:
 		if args[i] == "--builds":
 			builds = Array(args[i + 1].split(","))
 	show_arms = "--arms" in args
+	if "--gaps" in args:
+		for build: String in builds:
+			var rest: Dictionary = _bodies(build)[0]
+			for id: String in frames:
+				_gaps(build, id, rest)
+		get_tree().quit(0)
+		return
 	GearShapes.keep_parts = true
 	var total := 0
 	for build: String in builds:
@@ -85,7 +92,7 @@ func _bodies(build: String) -> Array:
 			var bi := sk.find_bone(bone)
 			move[bone] = to_actor * (pose[bi] as Transform3D) * sk.get_bone_global_rest(bi).affine_inverse() * to_actor.affine_inverse()
 		out.append({"name": stance, "skin": _skin(sk, pose, to_actor), "move": move, "first": out.is_empty(),
-				"torso": _torso_binds(sk, pose, to_actor, build)})
+				"torso": _torso_binds(sk, pose, to_actor, build), "legs": _torso_binds(sk, pose, to_actor, build, "PartLegs")})
 	rig.free()
 	return out
 
@@ -93,8 +100,8 @@ func _bodies(build: String) -> Array:
 ## The torso part's skin binds as the stance poses them, and the mesh the
 ## game draws for it (the undersuit's shape, `SuitShape`), which the yoke
 ## is laid on (`ArmorModel.yoke`).
-func _torso_binds(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D, build: String) -> Dictionary:
-	var mi := sk.find_child("PartBody", true, false) as MeshInstance3D
+func _torso_binds(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D, build: String, part := "PartBody") -> Dictionary:
+	var mi := sk.find_child(part, true, false) as MeshInstance3D
 	if mi == null or mi.skin == null:
 		return {}
 	var binds := {}
@@ -102,9 +109,13 @@ func _torso_binds(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D, build
 		var bn := mi.skin.get_bind_name(i)
 		var bone := sk.find_bone(bn) if bn != "" else mi.skin.get_bind_bone(i)
 		binds[i] = to_actor * (pose[bone] as Transform3D) * mi.skin.get_bind_pose(i)
-	var path := SuitShape.baked_path(build, "PartBody")
+	var path := SuitShape.baked_path(build, part)
 	var mesh: Mesh = load(path) as Mesh if ResourceLoader.exists(path) else mi.mesh
-	return {"binds": binds, "mesh": mesh}
+	var names := {}
+	for i in mi.skin.get_bind_count():
+		var bn := str(mi.skin.get_bind_name(i))
+		names[bn if bn != "" else sk.get_bone_name(mi.skin.get_bind_bone(i))] = i
+	return {"binds": binds, "mesh": mesh, "names": names, "to_rig": to_actor.affine_inverse()}
 
 
 ## The frame's yoke posed as the stance poses the skin under it.
@@ -184,12 +195,17 @@ func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D) -> Array:
 
 ## Each piece of frame `id` on `build`: [triangles in the actor frame, the
 ## part each triangle belongs to].
-func _pieces(build: String, id: String, move: Dictionary) -> Dictionary:
+## Each piece is laid on the body as `ActorSkin._lay_on_body` lays it: put
+## where it hangs at rest, skinned to the part under it, and posed as the
+## stance poses that skin.
+func _pieces(build: String, id: String, pose: Dictionary) -> Dictionary:
 	var weight := SkinScript.frame_weight(id)
 	var style := SkinScript.frame_style(id, "")
 	var out := {}
-	out["torso"] = _tris(ArmorModel.torso(weight, style, build), move["Chest"] * Transform3D(Basis.IDENTITY, BodyFit.bone(build, "Chest")))
-	out["belt"] = _tris(ArmorModel.belt(weight, style, build), move["Hips"] * Transform3D(Basis.IDENTITY, BodyFit.bone(build, "Hips")))
+	out["torso"] = _tris(ArmorModel.torso(weight, style, build), Transform3D(Basis.IDENTITY, BodyFit.bone(build, "Chest")),
+			_laid(pose["torso"], ["Abdomen", "Torso", "Chest", "Neck", "Shoulder.L", "Shoulder.R"]))
+	out["belt"] = _tris(ArmorModel.belt(weight, style, build), Transform3D(Basis.IDENTITY, BodyFit.bone(build, "Hips")),
+			_laid(pose["legs"], ["Hips", "Abdomen", "Torso"]))
 	for side: float in [-1.0, 1.0]:
 		var tag := "L" if side < 0.0 else "R"
 		for limb: Array in [["UpperArm", "LowerArm", ArmorModel.pauldron(weight, style, side, build), "pad"],
@@ -202,11 +218,41 @@ func _pieces(build: String, id: String, move: Dictionary) -> Dictionary:
 			var up := (a - b).normalized()
 			var front := Vector3.FORWARD - up * up.dot(Vector3.FORWARD)
 			front = front.normalized() if front.length() > 0.1 else Vector3.FORWARD
-			out[limb[3] + "." + tag] = _tris(limb[2], move[limb[0] + "." + tag] * Transform3D(Basis(up.cross(-front).normalized(), up, -front), a))
+			out[limb[3] + "." + tag] = _tris(limb[2], pose["move"][limb[0] + "." + tag] * Transform3D(Basis(up.cross(-front).normalized(), up, -front), a))
 	return out
 
 
-func _tris(root: Node3D, at: Transform3D) -> Array:
+func _laid(part: Dictionary, bones: Array) -> Dictionary:
+	if part.is_empty():
+		return {}
+	var keep := PackedInt32Array()
+	for b: String in bones:
+		if part["names"].has(b):
+			keep.append(part["names"][b])
+	var out := part.duplicate()
+	out["keep"] = keep
+	return out
+
+
+## A mesh skinned to the body (`ArmorModel.conform`) as the stance poses it.
+func _posed(mesh: Mesh, binds: Dictionary, s: int) -> PackedVector3Array:
+	var arr := mesh.surface_get_arrays(s)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var at := PackedVector3Array()
+	at.resize(verts.size())
+	for k in verts.size():
+		var p := Vector3.ZERO
+		for j in 4:
+			var w := weights[k * 4 + j]
+			if w > 0.0:
+				p += w * ((binds[bones[k * 4 + j]] as Transform3D) * verts[k])
+		at[k] = p
+	return at
+
+
+func _tris(root: Node3D, at: Transform3D, laid := {}) -> Array:
 	var tris := PackedVector3Array()
 	var parts := PackedStringArray()
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
@@ -225,18 +271,95 @@ func _tris(root: Node3D, at: Transform3D) -> Array:
 		# marked "+" and only checked against other pieces and the skin.
 		var part: String = mi.get_meta("part", str(mi.name))
 		part += "" if mi.get_meta("sheet", false) and not part in TRIMS else "+"
+		var skinned: Mesh = ArmorModel.conform(mi.mesh, (laid["to_rig"] as Transform3D) * xf, laid["mesh"], laid["keep"]) \
+				if not laid.is_empty() else null
 		for s in mi.mesh.get_surface_count():
 			var arr := mi.mesh.surface_get_arrays(s)
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var index := PackedInt32Array(arr[Mesh.ARRAY_INDEX]) if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 			if index.is_empty():
 				index = PackedInt32Array(range(verts.size()))
+			if skinned != null:
+				var posed := _posed(skinned, laid["binds"], s)
+				for i in index.size():
+					tris.append(posed[index[i]])
+				for i in index.size() / 3:
+					parts.append(part)
+				continue
 			for i in index.size():
 				tris.append(xf * verts[index[i]])
 			for i in index.size() / 3:
 				parts.append(part)
 	root.free()
 	return [tris, parts]
+
+
+## How far each piece stands off the skin in the first stance (`--gaps`):
+## for every part, the median and the 90th percentile of its vertices'
+## distance to the nearest skin, in millimetres.
+func _gaps(build: String, id: String, pose: Dictionary) -> void:
+	var pieces := _pieces(build, id, pose)
+	pieces["yoke"] = _yoke(build, id, pose["torso"])
+	var skin: PackedVector3Array = pose["skin"][0]
+	var grid := {}
+	for t in range(0, skin.size(), 3):
+		var c := (skin[t] + skin[t + 1] + skin[t + 2]) / 3.0
+		var key := Vector3i((c / GAP_CELL).floor())
+		if not grid.has(key):
+			grid[key] = PackedInt32Array()
+		grid[key].append(t)
+	for name: String in pieces:
+		var tris: PackedVector3Array = pieces[name][0]
+		var parts: PackedStringArray = pieces[name][1]
+		var by_part := {}
+		for t in range(0, tris.size(), 3):
+			var part := parts[t / 3]
+			if part in TRIMS:
+				continue
+			if not by_part.has(part):
+				by_part[part] = PackedFloat32Array()
+			for k in 3:
+				by_part[part].append(_skin_distance(tris[t + k], skin, grid))
+		for part: String in by_part:
+			var d: PackedFloat32Array = by_part[part]
+			d.sort()
+			print("gaps %s %s %s/%s: median %d mm, 90%% %d mm" % [build, id, name, part,
+					roundi(d[d.size() / 2] * 1000.0), roundi(d[mini(d.size() - 1, d.size() * 9 / 10)] * 1000.0)])
+
+
+const GAP_CELL := 0.05
+
+
+func _skin_distance(p: Vector3, skin: PackedVector3Array, grid: Dictionary) -> float:
+	var best := INF
+	var at := Vector3i((p / GAP_CELL).floor())
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for z in range(-1, 2):
+				var key := at + Vector3i(x, y, z)
+				if not grid.has(key):
+					continue
+				for t: int in grid[key]:
+					var q := _closest_on_triangle(p, skin[t], skin[t + 1], skin[t + 2])
+					best = minf(best, p.distance_to(q))
+	return best if best < INF else GAP_CELL * 1.5
+
+
+static func _closest_on_triangle(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:
+	var n := (b - a).cross(c - a)
+	if n.length_squared() < 1e-14:
+		return a
+	n = n.normalized()
+	var q := p - n * (p - a).dot(n)
+	# Inside: q; otherwise the nearest point on an edge.
+	if (b - a).cross(q - a).dot(n) >= 0.0 and (c - b).cross(q - b).dot(n) >= 0.0 and (a - c).cross(q - c).dot(n) >= 0.0:
+		return q
+	var best := a
+	for e: Array in [[a, b], [b, c], [c, a]]:
+		var s: Vector3 = Geometry3D.get_closest_point_to_segment(p, e[0], e[1])
+		if p.distance_squared_to(s) < p.distance_squared_to(best):
+			best = s
+	return best
 
 
 ## Triangles bucketed by the cells their bounds cover.
@@ -310,7 +433,7 @@ func _bounds(tris: PackedVector3Array) -> AABB:
 
 
 func _check(build: String, id: String, pose: Dictionary) -> int:
-	var pieces := _pieces(build, id, pose["move"])
+	var pieces := _pieces(build, id, pose)
 	pieces["yoke"] = _yoke(build, id, pose["torso"])
 	pieces["skin"] = pose["skin"]
 	var boxes := {}

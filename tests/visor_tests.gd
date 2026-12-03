@@ -295,7 +295,8 @@ static func _frames(t: Node) -> void:
 			"merging a piece's parts into one mesh keeps every triangle")
 	mixed.free()
 	var heavy_pad := SkinScript.build_pad("frame_bulwark", 1.0)
-	var light_pad := SkinScript.build_pad("frame_runner", 1.0)
+	# The Trooper's soft pad: one lame (the Runner wears a band, its cut).
+	var light_pad := SkinScript.build_pad("frame_trooper", 1.0)
 	var tasset := SkinScript.build_tasset("frame_trooper", 1.0)
 	var shin := SkinScript.build_shin("frame_bulwark", -1.0)
 	t.check(GearShapes.has_part(heavy_pad, "Pad%d" % int(SkinScript.FRAME_BULK["heavy"]["pads"]))

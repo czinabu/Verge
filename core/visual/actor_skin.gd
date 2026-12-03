@@ -645,6 +645,8 @@ var _shadow_parts := 0
 var _frame_parts: Array[Node3D] = []
 ## The frame's yoke (`_lay_yoke`), skinned on the skeleton.
 var _frame_yoke: MeshInstance3D
+## The frame's pieces as drawn, laid on the body (`_lay_on_body`).
+var _frame_laid: Array = []
 ## The storage rig worn for the pack (`_update_pack`): its lumbar pack low
 ## on the back (null on the smaller tiers), moved clear of what is behind
 ## it by `_fit_worn`; its other pieces (belt pouches, chest rig, thigh rig),
@@ -4605,10 +4607,10 @@ const FRAME_STYLES := {
 	# racing-orange muscle plates over a slate suit with lit seams.
 	"ronin": {"plate": Color(0.46, 0.07, 0.06), "plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22),
 			"strap": Color(0.07, 0.07, 0.12), "suit": Color(0.04, 0.04, 0.05), "accent": Color(1.0, 0.68, 0.25),
-			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "cut": {"set": "ronin", "yoke": "plate2", "yoke_neck": -0.02}},
+			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "details": [], "cut": {"set": "ronin", "yoke": "plate2", "yoke_neck": -0.02}},
 	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
 			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
-			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
+			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "details": [], "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
@@ -4699,6 +4701,10 @@ func _update_frame() -> void:
 	if _frame_yoke != null and is_instance_valid(_frame_yoke):
 		_frame_yoke.queue_free()
 	_frame_yoke = null
+	for laid: Variant in _frame_laid:
+		if is_instance_valid(laid):
+			(laid as Node).queue_free()
+	_frame_laid.clear()
 	_teach_arm.call_deferred()
 	if id == "" or _skeleton == null:
 		return
@@ -4708,11 +4714,13 @@ func _update_frame() -> void:
 	frame.scale = Vector3.ONE * _body_scale
 	_frame_parts.append(_hang(frame, "Frame", _def.get("back_bone", ""), frame_offset,
 			Vector3(0.0, height * 0.72, 0.0) + frame_offset, true))
+	var lay := [[_frame_parts[-1], "PartBody", ["Abdomen", "Torso", "Chest", "Neck", "Shoulder.L", "Shoulder.R"]]]
 	var hips: String = _def.get("hip_bone", "")
 	if hips != "" and _skeleton.find_bone(hips) >= 0:
 		var belt := build_belt(id, paint, build)
 		belt.scale = Vector3.ONE * _body_scale
 		_frame_parts.append(_hang(belt, "Belt", hips, Vector3.ZERO, Vector3.ZERO, true))
+		lay.append([_frame_parts[-1], "PartLegs", ["Hips", "Abdomen", "Torso"]])
 	for side: String in ["L", "R"]:
 		var out := -1.0 if side == "L" else 1.0
 		for limb: Array in [["UpperArm", "LowerArm", build_pad(id, out, paint, build), Vector3(pad_offset.x * out, pad_offset.y, pad_offset.z)],
@@ -4724,10 +4732,63 @@ func _update_frame() -> void:
 			if held == null:
 				piece.free()
 			else:
+				# A limb's pieces stay on their bone: a limb is one bone between
+				# its joints, and skinned, the lapped lames of a pad slid
+				# through each other.
 				_frame_parts.append(held)
+	for each: Array in lay:
+		_lay_on_body(each[0], each[1], each[2])
 	_lay_yoke(id, paint, build)
 	if _detail_every > 1:
 		_gear_shadows(false)
+
+
+## Draws a hung armor piece skinned to the body part under it
+## (`ArmorModel.conform`, on that part's skin, weighted by the skin of
+## `bones`), so it moves with the body instead of riding one bone stiffly,
+## and hides the hung one, which stays for what measures the armor (the
+## worn fit, the weapon arm). Left hung if the body has no such part.
+func _lay_on_body(held: Node3D, part_name: String, bones: Array) -> void:
+	var body := _skeleton.find_child(part_name, true, false) as MeshInstance3D
+	var attach := held as BoneAttachment3D
+	if body == null or body.skin == null or body.mesh == null or attach == null:
+		return
+	var bone := _skeleton.find_bone(attach.bone_name)
+	var holder := attach.get_child(0) as Node3D
+	if bone < 0 or holder == null:
+		return
+	var keep := PackedInt32Array()
+	for i in body.skin.get_bind_count():
+		var name := str(body.skin.get_bind_name(i))
+		if name == "" and body.skin.get_bind_bone(i) >= 0:
+			name = _skeleton.get_bone_name(body.skin.get_bind_bone(i))
+		if name in bones:
+			keep.append(i)
+	var at_rest := _skeleton.get_bone_global_rest(bone) * holder.transform
+	for node in holder.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or not mi.visible:
+			continue
+		var local := Transform3D.IDENTITY
+		var walk: Node = mi
+		while walk != holder:
+			local = (walk as Node3D).transform * local
+			walk = walk.get_parent()
+		var mesh := ArmorModel.conform(mi.mesh, at_rest * local, body.mesh, keep)
+		if mesh == null:
+			continue
+		var laid := MeshInstance3D.new()
+		laid.name = "Laid" + str(held.name)
+		laid.mesh = mesh
+		laid.material_override = mi.material_override
+		laid.cast_shadow = mi.cast_shadow
+		for k in mi.get_surface_override_material_count():
+			laid.set_surface_override_material(k, mi.get_surface_override_material(k))
+		_skeleton.add_child(laid)
+		laid.skeleton = laid.get_path_to(_skeleton)
+		laid.skin = body.skin
+		mi.visible = false
+		_frame_laid.append(laid)
 
 
 ## The frame's yoke over the shoulders and collarbone (`ArmorModel.yoke`),

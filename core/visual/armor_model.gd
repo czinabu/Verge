@@ -387,8 +387,8 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	var m := Kit.new(style)
 	var b := Trunk.new(build, "Chest")
 	b.armhole = 1.0
-	b.hug_from = 0.03
-	b.hug_by = 0.012
+	b.hug_from = 0.015
+	b.hug_by = 0.008
 	match m.cut.get("set", ""):
 		"ronin":
 			return _ronin_torso(root, m, b)
@@ -400,17 +400,21 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	var skew := 0.08 if "patches" in m.details else 0.0
 	# The carrier (fabric) under the plates, front and back.
 	var cw := 1.1 if light else 1.25
-	var cg := 0.009
-	# Its top kept under the plates' (and the straps start there): over the
-	# collarbone it stood off the body as a shelf (Caleb).
-	plate(root, "Carrier", b.wrap(0.36 if light else 0.3, 0.82, -cw, cw, cg, 0.07, 0.0, 0.0, DRAPE), 0.01, m.fabric)
+	# Close on the body (Caleb: armor attached to the body, not floating on
+	# it): the carrier and plates are laid on the skin and move with it
+	# (`conform`, `ActorSkin._lay_on_body`), so they need no room for the
+	# body to bend away under them, only their layers' own.
+	var cg := 0.006
+	# Its top kept under the plates': over the collarbone it stood off the
+	# body as a shelf (Caleb).
+	plate(root, "Carrier", b.wrap(0.36 if light else 0.3, 0.82, -cw, cw, cg, 0.07, 0.0, 0.0, DRAPE), 0.006, m.fabric)
 	var bw := cw * 0.78
-	plate(root, "Carrier", b.wrap(0.34 if light else 0.3, 0.84, PI - bw, PI + bw, cg, 0.03, 0.0, 0.18, 0.08), 0.01, m.fabric)
+	plate(root, "Carrier", b.wrap(0.34 if light else 0.3, 0.84, PI - bw, PI + bw, cg, 0.03, 0.0, 0.18, 0.08), 0.006, m.fabric)
 	# The hard plates: sculpted over the chest, thicker and further out the
 	# heavier the frame.
 	# Out past the carrier (and the straps' ends) under it.
 	# (A cuirass a little further: its high neckline goes over the straps.)
-	var pg := 0.036 if heavy else 0.034
+	var pg := 0.022 if heavy else 0.02
 	var pt: float = {"light": 0.012, "medium": 0.016, "heavy": 0.018}[weight]
 	var pw: float = m.cut.get("chest_w", {"light": 0.85, "medium": 0.98, "heavy": 1.12}[weight])
 	var chest_low := 0.42 if heavy else 0.5
@@ -427,7 +431,7 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 		# The cuirass closes down the sides, layered abdominal lames under it,
 		# each edged in steel.
 		for side: float in [-1.0, 1.0]:
-			plate(root, "SidePlate", b.wrap(0.42, 0.55, side * 1.5 - 0.26, side * 1.5 + 0.26, 0.048, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
+			plate(root, "SidePlate", b.wrap(0.42, 0.55, side * 1.5 - 0.26, side * 1.5 + 0.26, 0.03, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
 		# Edge to edge down from the chest plate, over the carrier; the
 		# lowest stops above the belt.
 		# Under a chest rig (no `mags`) only the top lame, so the rig's
@@ -435,10 +439,10 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 		for k in 3 if mags else 1:
 			var top := chest_low - k * 0.075
 			var w := 1.05 - k * 0.08
-			plate(root, "Belly" if k == 0 else "Belly%d" % k, b.wrap(top - 0.073, top - 0.002, -w, w, 0.027 + k * 0.004, 0.0, 0.004, 0.0, DRAPE),
+			plate(root, "Belly" if k == 0 else "Belly%d" % k, b.wrap(top - 0.073, top - 0.002, -w, w, 0.017 + k * 0.004, 0.0, 0.004, 0.0, DRAPE),
 					pt * 0.8,
 					m.plate2 if k % 2 else m.plate, 16, 4)
-			plate(root, "LameEdge", b.wrap(top - 0.078, top - 0.063, -w + 0.04, w - 0.04, 0.027 + pt * 0.8 + k * 0.004, 0.0, 0.0, 0.0, DRAPE), 0.004,
+			plate(root, "LameEdge", b.wrap(top - 0.078, top - 0.063, -w + 0.04, w - 0.04, 0.017 + pt * 0.8 + k * 0.004, 0.0, 0.0, 0.0, DRAPE), 0.004,
 					m.metal, 16, 1)
 		# A keel down the middle of the cuirass, and a pressed V from each
 		# shoulder to it, so the chest reads sculpted, not boxed.
@@ -462,13 +466,13 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 			for k in 2:
 				var f := 0.42 + k * 0.08
 				# Hung as the carrier is, so it rides over it where it drapes.
-				plate(root, "Elastic", b.wrap(f, f + 0.035, minf(a0, a1), maxf(a0, a1), 0.025, 0.0, 0.0, 0.0, DRAPE), 0.006, m.strap, 10, 1)
+				plate(root, "Elastic", b.wrap(f, f + 0.035, minf(a0, a1), maxf(a0, a1), 0.012, 0.0, 0.0, 0.0, DRAPE), 0.006, m.strap, 10, 1)
 			continue
 		# Over the carrier's edges.
-		plate(root, "Side", b.wrap(0.28, 0.5, minf(a0, a1), maxf(a0, a1), 0.023, 0.0, 0.0, 0.0, DRAPE), 0.009, m.fabric, 10, 4)
+		plate(root, "Side", b.wrap(0.28, 0.5, minf(a0, a1), maxf(a0, a1), 0.015, 0.0, 0.0, 0.0, DRAPE), 0.007, m.fabric, 10, 4)
 		for k in 3:
 			var f := 0.32 + k * 0.07
-			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.034, 0.0, 0.0, 0.0, DRAPE), 0.004, m.strap, 10, 1)
+			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.023, 0.0, 0.0, 0.0, DRAPE), 0.004, m.strap, 10, 1)
 	# Magazine pouches across the front below the plate, each with its cell's
 	# lit gauge.
 	var mag_count := (2 if light else 3) if mags else 0
@@ -551,8 +555,8 @@ static func _torso_details(root: Node3D, m: Kit, b: Trunk, out: float, light: bo
 		# Behind the arm, so the arm hanging by the side never meets it.
 		var a := -2.35
 		var up := 0.07 / (b.high - b.low)
-		on(root, "Radio", Vector3(0.05, 0.11, 0.04), m.fabric, b.at(0.45, a, 0.034), b.out(a), 0.008)
-		on(root, "RadioHead", Vector3(0.035, 0.03, 0.045), m.plate2, b.at(0.45 + up, a, 0.038), b.out(a), 0.005)
+		on(root, "Radio", Vector3(0.05, 0.11, 0.04), m.fabric, b.at(0.45, a, 0.025), b.out(a), 0.008)
+		on(root, "RadioHead", Vector3(0.035, 0.03, 0.045), m.plate2, b.at(0.45 + up, a, 0.029), b.out(a), 0.005)
 		on(root, "RadioLight", Vector3(0.006, 0.006, 0.006), m.glow, b.at(0.45 + up, a, 0.062), b.out(a), 0.001)
 		# Short enough that, laid flat in a glide, it stays behind the eyes
 		# (a longer whip crossed the first-person view, Caleb's playtest).
@@ -671,7 +675,8 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	var big := kind == "big"
 	var soft := kind == "soft"
 	var lames: int = {"light": 1, "medium": 2, "heavy": 3}[weight] + (1 if big else 0)
-	var gap: float = {"light": 0.006, "medium": 0.009, "heavy": 0.01}[weight]
+	# Close on the arm (Caleb: armor attached to the body, not floating).
+	var gap: float = {"light": 0.004, "medium": 0.006, "heavy": 0.007}[weight]
 	var thick: float = {"light": 0.009, "medium": 0.012, "heavy": 0.014}[weight]
 	var spread: float = {"light": 1.3, "medium": 1.5, "heavy": 1.5}[weight] + (0.15 if big else 0.0)
 	var shell := m.fabric if soft else m.plate
@@ -687,7 +692,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	# Stood off the arm and reaching further down it than the arm's own
 	# shape asks, by weight (Caleb's proportions pass: the shoulders carry
 	# the silhouette, and a heavy frame reads heavy from across a field).
-	var stand := arm_shortfall(build) + float({"light": 0.008, "medium": 0.013, "heavy": 0.01}[weight]) + (0.004 if big else 0.0)
+	var stand := arm_shortfall(build) + float({"light": 0.004, "medium": 0.006, "heavy": 0.006}[weight]) + (0.004 if big else 0.0)
 	gap += stand
 	# The cap: over the top of the shoulder, from in past the joint out
 	# over the deltoid, swelling at its crown.
@@ -1423,3 +1428,163 @@ class Yoke:
 		st.set_bones(bi)
 		st.set_weights(bw)
 		st.add_vertex(pt[0] + pt[1] * off)
+
+
+# Laid on the body -------------------------------------------------------------
+
+## A piece's mesh skinned to the body under it (Caleb: all of the armor
+## should be attached to the body, not floating on top of it): each vertex
+## takes the bone weights of the skin under it (`Bind`, smoothed over a
+## hand's width so a plate bends gently, never creases), so the piece moves
+## with the skin in every pose instead of riding one bone stiffly while the
+## body bends away under it. `keep` (the body skin's bind indices) limits
+## the skin it is laid on to what those bones move most, so a shoulder pad
+## takes the arm's weights, never the ribs' beside it. `to_body` puts the mesh where it sits at rest in
+## the body's mesh space (the skeleton's); the result is drawn with the
+## torso part's skin and skeleton. Built once per mesh, place and body.
+static func conform(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := PackedInt32Array()) -> ArrayMesh:
+	if mesh == null or body == null or body.get_surface_count() == 0:
+		return null
+	var key := "%d|%s|%d|%s" % [mesh.get_instance_id(), str(to_body), body.get_instance_id(), str(keep)]
+	if _conformed.has(key):
+		return _conformed[key]
+	var bind: Bind = _binds.get(body.get_instance_id())
+	if bind == null:
+		bind = Bind.new(body)
+		_binds[body.get_instance_id()] = bind
+	var out := ArrayMesh.new()
+	if bind.verts.is_empty():
+		_conformed[key] = null
+		return null
+	var normal_basis := to_body.basis.inverse().transposed()
+	for s in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		bones.resize(v.size() * 4)
+		weights.resize(v.size() * 4)
+		for i in v.size():
+			v[i] = to_body * v[i]
+			var w: Array = bind.at(v[i], keep)
+			for k in 4:
+				bones[i * 4 + k] = w[0][k]
+				weights[i * 4 + k] = w[1][k]
+		arr[Mesh.ARRAY_VERTEX] = v
+		if arr[Mesh.ARRAY_NORMAL] != null:
+			var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			for i in n.size():
+				n[i] = (normal_basis * n[i]).normalized()
+			arr[Mesh.ARRAY_NORMAL] = n
+		if arr[Mesh.ARRAY_TANGENT] != null:
+			var t: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT]
+			for i in t.size() / 4:
+				var d := (to_body.basis * Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])).normalized()
+				t[i * 4] = d.x
+				t[i * 4 + 1] = d.y
+				t[i * 4 + 2] = d.z
+			arr[Mesh.ARRAY_TANGENT] = t
+		arr[Mesh.ARRAY_BONES] = bones
+		arr[Mesh.ARRAY_WEIGHTS] = weights
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(s))
+	_conformed[key] = out
+	return out
+
+
+static var _conformed := {}
+static var _binds := {}
+
+
+## The skin's weights anywhere near it (`conform`): the weights of the skin's
+## vertices round a point, by how near each is, the four heaviest bones.
+class Bind:
+	## How far round a point the skin's weights are mixed, metres.
+	const REACH := 0.045
+	const CELL := 0.05
+	var verts := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var per := 4
+	var grid := {}
+	## Each vertex's heaviest bone.
+	var main := PackedInt32Array()
+
+	func _init(body: Mesh) -> void:
+		for s in body.get_surface_count():
+			var arr := body.surface_get_arrays(s)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			if v.is_empty() or arr[Mesh.ARRAY_BONES] == null:
+				continue
+			per = (arr[Mesh.ARRAY_BONES] as PackedInt32Array).size() / v.size()
+			verts.append_array(v)
+			bones.append_array(arr[Mesh.ARRAY_BONES])
+			weights.append_array(arr[Mesh.ARRAY_WEIGHTS])
+		main.resize(verts.size())
+		for i in verts.size():
+			var top := 0.0
+			for j in per:
+				if weights[i * per + j] > top:
+					top = weights[i * per + j]
+					main[i] = bones[i * per + j]
+		for i in verts.size():
+			var key := Vector3i((verts[i] / CELL).floor())
+			if not grid.has(key):
+				grid[key] = PackedInt32Array()
+			grid[key].append(i)
+
+	## [bones, weights] at `p`, four each.
+	func at(p: Vector3, keep := PackedInt32Array()) -> Array:
+		var by_bone := {}
+		var reach := REACH
+		var near := -1
+		var nearest := INF
+		var cell := Vector3i((p / CELL).floor())
+		# The nearest skin first, then everything within reach of it, so a
+		# piece standing off the body takes the skin under it.
+		for ring in 3:
+			for x in range(-ring, ring + 1):
+				for y in range(-ring, ring + 1):
+					for z in range(-ring, ring + 1):
+						if maxi(absi(x), maxi(absi(y), absi(z))) != ring:
+							continue
+						for i: int in grid.get(cell + Vector3i(x, y, z), PackedInt32Array()):
+							if not keep.is_empty() and not keep.has(main[i]):
+								continue
+							var d := p.distance_squared_to(verts[i])
+							if d < nearest:
+								nearest = d
+								near = i
+			if near >= 0 and sqrt(nearest) < ring * CELL:
+				break
+		if near < 0:
+			return [PackedInt32Array([0, 0, 0, 0]), PackedFloat32Array([1.0, 0.0, 0.0, 0.0])]
+		var centre := verts[near]
+		var at_cell := Vector3i((centre / CELL).floor())
+		for x in range(-1, 2):
+			for y in range(-1, 2):
+				for z in range(-1, 2):
+					for i: int in grid.get(at_cell + Vector3i(x, y, z), PackedInt32Array()):
+						if not keep.is_empty() and not keep.has(main[i]):
+							continue
+						var d := centre.distance_to(verts[i])
+						if d > reach:
+							continue
+						var share := 1.0 - d / reach
+						share *= share
+						for j in per:
+							var w := weights[i * per + j]
+							if w > 0.0:
+								by_bone[bones[i * per + j]] = by_bone.get(bones[i * per + j], 0.0) + w * share
+		var ranked := by_bone.keys()
+		ranked.sort_custom(func(a: int, b: int) -> bool: return by_bone[a] > by_bone[b])
+		var bi := PackedInt32Array([0, 0, 0, 0])
+		var bw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		var total := 0.0
+		for k in mini(4, ranked.size()):
+			bi[k] = ranked[k]
+			bw[k] = by_bone[ranked[k]]
+			total += bw[k]
+		for k in 4:
+			bw[k] /= maxf(total, 1e-6)
+		return [bi, bw]
