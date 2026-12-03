@@ -65,7 +65,8 @@ when a PR closes a row.
   the rest in turn (`detail_tier`, `detail_due`), and keeps presses per tier
   so a far viewer still gets them; a client thins far actors the same way.
   A new per-tick cost that grows with the number of actors (a scan of the
-  "actors" group, something sent to every peer) needs the same treatment.
+  "actors" group, something sent to every peer) needs the same treatment:
+  a search for who is near a point asks `ActorIndex.near` (`docs/systems/bots.md`).
   A world sets how many players it takes with `WorldDef.max_players`.
   The player's frame rate is measured with
   `godot --path . res://tests/frame_bench.tscn -- --mode solo --bots 120`
