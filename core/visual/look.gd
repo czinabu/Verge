@@ -699,6 +699,13 @@ var dress_per_frame := 1
 var _dressing := {}
 
 
+## Leaving at quit: empties the armor's mesh caches before the renderer
+## shuts down (`ArmorModel.release`).
+func _exit_tree() -> void:
+	# Asked by path: `ArmorModel` names `Look`, so naming it here would be a cycle.
+	(load("res://core/visual/armor_model.gd") as Script).call("release")
+
+
 func _ready() -> void:
 	_add_storm_globals()
 	get_tree().node_added.connect(_on_node_added)

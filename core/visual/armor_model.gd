@@ -1146,8 +1146,8 @@ static func yoke_job(weight: String, style: Dictionary, build: String, body: Mes
 	if body == null or body.get_surface_count() == 0:
 		return {"done": null}
 	var key := "%d|%s|%d|%s" % [body.get_instance_id(), weight, str(style).hash(), build]
-	if _yokes.has(key) and _kept(_yokes[key]):
-		return {"done": _kept_mesh(_yokes[key])}
+	if _yokes.has(key):
+		return {"done": _yokes[key]}
 	return {"key": key, "yoke": Yoke.new(body, build, Kit.new(style), weight)}
 
 
@@ -1158,8 +1158,8 @@ static func yoke_run(job: Dictionary) -> void:
 static func yoke_finish(job: Dictionary) -> ArrayMesh:
 	if job.has("done"):
 		return job["done"]
-	if _yokes.has(job["key"]) and _kept(_yokes[job["key"]]):
-		return _kept_mesh(_yokes[job["key"]])
+	if _yokes.has(job["key"]):
+		return _yokes[job["key"]]
 	var parts: Array = job.get("parts", [])
 	var mesh: ArrayMesh = null
 	if not parts.is_empty():
@@ -1167,28 +1167,21 @@ static func yoke_finish(job: Dictionary) -> ArrayMesh:
 		for part: Array in parts:
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[0])
 			mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
-	_yokes[job["key"]] = _keep(mesh)
+	_yokes[job["key"]] = mesh
 	return mesh
 
 
-## Yokes cut, by body, weight, style and build: each held weakly
-## (`_keep`), so the cache never holds a mesh nothing wears (it would
-## outlive the renderer at quit, which aborts the engine's shutdown).
+## Yokes cut, by body, weight, style and build.
 static var _yokes := {}
 
 
-## A made mesh as the caches keep it: weakly, or null for "nothing to make".
-static func _keep(mesh: ArrayMesh) -> Variant:
-	return weakref(mesh) if mesh != null else null
-
-
-## Whether a cached entry still answers: "nothing to make", or a mesh still worn.
-static func _kept(entry: Variant) -> bool:
-	return entry == null or (entry as WeakRef).get_ref() != null
-
-
-static func _kept_mesh(entry: Variant) -> ArrayMesh:
-	return (entry as WeakRef).get_ref() as ArrayMesh if entry != null else null
+## Lets go of every yoke and laid piece kept (`Look` calls it as it leaves
+## at quit): a mesh kept in a static past the renderer's shutdown aborts
+## the engine's.
+static func release() -> void:
+	_yokes.clear()
+	_conformed.clear()
+	_binds.clear()
 
 
 ## How a yoke is cut and laid (`yoke`).
@@ -1519,8 +1512,8 @@ static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Pa
 	for v: Vector3 in [to_body.basis.x, to_body.basis.y, to_body.basis.z, to_body.origin]:
 		place.append_array([snappedf(v.x, 0.0005), snappedf(v.y, 0.0005), snappedf(v.z, 0.0005)])
 	var key := "%d|%s|%d|%s" % [mesh.get_instance_id(), str(place), body.get_instance_id(), str(keep)]
-	if _conformed.has(key) and _kept(_conformed[key]):
-		return {"done": _kept_mesh(_conformed[key])}
+	if _conformed.has(key):
+		return {"done": _conformed[key]}
 	var bind: Bind = _binds.get(body.get_instance_id())
 	if bind == null:
 		bind = Bind.new(body)
@@ -1580,17 +1573,17 @@ static func conform_run(job: Dictionary) -> void:
 static func conform_finish(job: Dictionary) -> ArrayMesh:
 	if job.has("done"):
 		return job["done"]
-	if _conformed.has(job["key"]) and _kept(_conformed[job["key"]]):
-		return _kept_mesh(_conformed[job["key"]])
+	if _conformed.has(job["key"]):
+		return _conformed[job["key"]]
 	var out := ArrayMesh.new()
 	for s in (job["surfaces"] as Array).size():
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job["surfaces"][s])
 		out.surface_set_material(s, job["materials"][s])
-	_conformed[job["key"]] = _keep(out)
+	_conformed[job["key"]] = out
 	return out
 
 
-## Pieces laid, held weakly as `_yokes` is.
+## Pieces laid, by piece, place, body and bones.
 static var _conformed := {}
 static var _binds := {}
 
