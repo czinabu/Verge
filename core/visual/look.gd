@@ -2339,6 +2339,65 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 	return holder
 
 
+## A building modelled in Blender (`tools/blender/build_buildings.py`): the
+## model at `path`, standing on its origin, each face dressed by the kit
+## material it is named for (`building_material`), `looks` (name to
+## material) overriding any of them, such as a building's own shade of
+## concrete. A world keeps the building's solid box and turns it into the
+## model's shadow (one plain draw a split), so the model casts none. Null
+## when headless or when there is no such file, so a world falls back to
+## its dressed box.
+func building_model(path: String, looks := {}) -> Node3D:
+	if not enabled or not ResourceLoader.exists(path):
+		return null
+	var model := _instance(path)
+	if model == null:
+		return null
+	for found in model.find_children("*", "MeshInstance3D", true, false):
+		var shape := found as MeshInstance3D
+		shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in shape.mesh.get_surface_count():
+			var named := shape.mesh.surface_get_material(i)
+			var kind := named.resource_name if named != null else "concrete"
+			shape.set_surface_override_material(i, looks[kind] if looks.has(kind) else building_material(kind))
+	return model
+
+
+## The kit's material for a face of a Blender building (`building_model`),
+## by the name the model gives it: concrete, concrete_dark, metal, glass,
+## glass_lit, interior, soot, trim, hazard or glow.
+func building_material(kind: String) -> Material:
+	var key := "building:" + kind
+	if _materials.has(key):
+		return _materials[key]
+	var mat: Material
+	match kind:
+		"concrete_dark":
+			mat = surface("concrete", {"tint": Color(0.5, 0.45, 0.42), "grime": 1.0, "scale": 0.2})
+		"metal":
+			mat = surface("metal", {"tint": Color(0.52, 0.48, 0.45), "grime": 0.8, "scale": 0.3})
+		"glass", "interior", "soot":
+			var dark := StandardMaterial3D.new()
+			dark.albedo_color = {"glass": Color(0.03, 0.035, 0.04), "interior": Color(0.012, 0.01, 0.01),
+					"soot": Color(0.035, 0.03, 0.028)}[kind]
+			# Glass a little lighter and mirror-smooth, so it shows the sky's glow.
+			if kind == "glass":
+				dark.albedo_color = Color(0.07, 0.075, 0.08)
+			dark.metallic = 0.85 if kind == "glass" else 0.0
+			dark.roughness = 0.06 if kind == "glass" else 1.0
+			mat = dark
+		"glass_lit", "glow":
+			mat = trim("orange")
+		"trim":
+			mat = trim("teal")
+		"hazard":
+			mat = trim("hazard")
+		_:
+			mat = surface("concrete", {"tint": Color(0.8, 0.74, 0.7), "grime": 0.8})
+	_materials[key] = mat
+	return mat
+
+
 ## The prop size, metres, past which its finish's tile grows with it.
 const PROP_TILE_SIZE := 2.5
 ## Metres a side of the squares `prop_field` cuts a field of copies into.

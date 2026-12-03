@@ -15,6 +15,10 @@ extends Node3D
 ## once per run of the game and shared by every copy of the map.
 
 const LAYOUT_SEED := 1337
+## Where the buildings' Blender models are (`tools/blender/build_buildings.py`,
+## sized from `building_models`). A building whose model is missing keeps
+## its plain dressed box.
+const BUILDINGS := "res://assets/buildings/ashfront/"
 ## Metres between ground samples, and how many there are along each edge.
 const CELL := 2.0
 const SIDE := 321
@@ -374,7 +378,12 @@ var _trenches: Array[PackedVector2Array] = []
 var _saps: Array[PackedVector2Array] = []
 ## The smoke screens standing on the field: [foot, radius] each.
 var _screens: Array = []
+## Every building's footprint middle on the ground ("center"), its size and
+## what it is. One with a "model" (what `building_models` lists for Blender)
+## keeps its solid box in "body" and is drawn by that model when dressed.
 var _buildings: Array[Dictionary] = []
+## The Works' chimney stacks: [box, model entry] each.
+var _stacks: Array = []
 var _wrecks: Array[Dictionary] = []
 var _cover_spots: Array[Vector3] = []
 ## Barricade pieces (jersey barriers, sandbag walls, plates, tank traps): the
@@ -1334,7 +1343,11 @@ func _add_building(at: Vector2, size: Vector3, lootable: bool) -> void:
 	var body := _box(size + Vector3(0, 1.5, 0), base + Vector3(0, size.y * 0.5 - 0.75, 0),
 			Look.surface(kind, {"tint": tint, "grime": 0.7}))
 	Look.make_building(body.get_child(1), size, shade * 100.0)
-	_buildings.append({"center": base, "size": size})
+	var entry := {"center": base, "size": size, "body": body, "tint": tint, "kind": kind}
+	# A mast is drawn as a lattice tower, not a block.
+	if size.x >= 4.0 and size.z >= 4.0:
+		entry["model"] = {"kind": "block", "file": "block_%s" % _size_key(size), "w": size.x, "d": size.z, "h": size.y}
+	_buildings.append(entry)
 	if lootable and size.y >= 6.0:
 		var marker := _add_marker("spawn_cache", base + Vector3(0, size.y, 0))
 		marker.set_meta("loot_source", "rooftop")
@@ -1406,7 +1419,7 @@ func _build_field_kit() -> void:
 	var roofs := RandomNumberGenerator.new()
 	roofs.seed = LAYOUT_SEED + 11
 	for b in _buildings:
-		if b.get("wreck", false) or b.get("landmark", false) or b.get("saw", false):
+		if b.get("wreck", false) or b.get("landmark", false) or b.has("saw"):
 			continue
 		var size: Vector3 = b["size"]
 		var top: Vector3 = b["center"] + Vector3(0, size.y, 0)
@@ -1957,14 +1970,16 @@ func _build_works() -> void:
 		if hall.get("shed", false):
 			_add_shed(base, size, side)
 		else:
-			_add_hall(base, size, 0.28 + 0.03 * (i % 4), hall.get("roof_cache", false))
+			_add_hall(base, size, 0.28 + 0.03 * (i % 4), hall.get("roof_cache", false), side, hall["roof"])
+		_buildings[_buildings.size() - 1]["hall"] = i
 		if hall["roof"] == "saw":
-			_add_sawtooth(base + Vector3(0, size.y, 0), size)
-			_buildings[_buildings.size() - 1]["saw"] = true
+			_buildings[_buildings.size() - 1]["saw"] = _add_sawtooth(base + Vector3(0, size.y, 0), size)
 		# Stacks stand on the back corners, away from the street.
 		for k in int(hall.get("stacks", 0)):
 			var corner := base + Vector3(side * (depth * 0.5 - 2.0), size.y, (length * 0.5 - 2.5) * (1.0 if k == 0 else -1.0))
-			_box(Vector3(2.2, 14.0, 2.2), corner + Vector3(0, 7.0, 0), WALL).set_meta("works_stack", true)
+			var stack := _box(Vector3(2.2, 14.0, 2.2), corner + Vector3(0, 7.0, 0), WALL)
+			stack.set_meta("works_stack", true)
+			_stacks.append([stack, {"kind": "stack", "file": "stack_22x140", "width": 2.2, "height": 14.0}])
 	# The catwalks: one along each side's hall fronts.
 	for side: float in [-1.0, 1.0]:
 		var from := -INF
@@ -2013,8 +2028,9 @@ func _build_works() -> void:
 
 ## A sawtooth roof on a hall: teeth across it, each a tilted slab rising
 ## toward the street's inner end with a steep face behind it. Solid, so a
-## flyer lands on what they see.
-func _add_sawtooth(top: Vector3, size: Vector3) -> void:
+## flyer lands on what they see. Returns its boxes.
+func _add_sawtooth(top: Vector3, size: Vector3) -> Array[StaticBody3D]:
+	var boxes: Array[StaticBody3D] = []
 	var pitch := 6.0
 	var rise := 2.4
 	var teeth := maxi(int(size.z / pitch), 1)
@@ -2023,16 +2039,21 @@ func _add_sawtooth(top: Vector3, size: Vector3) -> void:
 		var z0 := top.z + size.z * 0.5 - k * step
 		var slab := _box(Vector3(size.x, 0.35, Vector2(step, rise).length()), Vector3(top.x, top.y + rise * 0.5, z0 - step * 0.5), WALL)
 		slab.rotation.x = atan2(rise, step)
-		_box(Vector3(size.x, rise, 0.3), Vector3(top.x, top.y + rise * 0.5, z0 - step + 0.15), WORKS_METAL)
+		boxes.append(slab)
+		boxes.append(_box(Vector3(size.x, rise, 0.3), Vector3(top.x, top.y + rise * 0.5, z0 - step + 0.15), WORKS_METAL))
+	return boxes
 
 
 ## A solid factory hall: a block, its roof for whoever can fly up there.
-func _add_hall(base: Vector3, size: Vector3, shade: float, roof_cache: bool) -> void:
+func _add_hall(base: Vector3, size: Vector3, shade: float, roof_cache: bool, side: float, roof: String) -> void:
 	var tint := Color(shade, shade * 0.92, shade * 0.88) * 2.4
 	var body := _box(size + Vector3(0, 1.5, 0), base + Vector3(0, size.y * 0.5 - 0.75, 0),
 			Look.surface("concrete", {"tint": tint, "grime": 0.8}))
 	Look.make_building(body.get_child(1), size, shade * 100.0)
-	_buildings.append({"center": base, "size": size, "works": true})
+	var file := "hall_%s_%s%s" % [_size_key(size), "e" if side > 0.0 else "w", "_saw" if roof == "saw" else ""]
+	_buildings.append({"center": base, "size": size, "works": true, "body": body, "tint": tint, "kind": "concrete",
+			"model": {"kind": "hall", "file": file, "depth": size.x, "length": size.z, "height": size.y,
+				"side": side, "roof": roof, "deck": WORKS_DECK}})
 	if roof_cache:
 		var marker := _add_marker("spawn_cache", base + Vector3(0, size.y, 0))
 		marker.set_meta("loot_source", "rooftop")
@@ -2051,6 +2072,30 @@ func _add_shed(base: Vector3, size: Vector3, side: float) -> void:
 	_buildings.append({"center": base, "size": size, "works": true, "shed": true})
 	# Its walls are solids too wide for `_open` to find the floor between.
 	_add_marker("spawn_cache", base + Vector3(side * 2.0, 0, 0))
+
+
+## A size as a file name's part: decimetres, "95x160x101".
+static func _size_key(size: Vector3) -> String:
+	return "%dx%dx%d" % [roundi(size.x * 10.0), roundi(size.y * 10.0), roundi(size.z * 10.0)]
+
+
+## What Blender models for this map (`tools/blender/game_buildings.gd` writes
+## it out for `build_buildings.py`): each building's archetype, file name
+## and size, once per file.
+func building_models() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen := {}
+	var entries: Array = []
+	for b: Dictionary in _buildings:
+		if b.has("model"):
+			entries.append(b["model"])
+	for stack: Array in _stacks:
+		entries.append(stack[1])
+	for entry: Dictionary in entries:
+		if not seen.has(entry["file"]):
+			seen[entry["file"]] = true
+			out.append(entry)
+	return out
 
 
 ## The heading a wreck has when its nose points along `dir`.
@@ -2294,7 +2339,7 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
+	for step: Callable in [_dress_buildings, _dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -2311,12 +2356,24 @@ func _dress_works(art: Node3D) -> void:
 	var teal := Look.trim("band")
 	var hazard := Look.trim("hazard")
 	var lit := Look.trim("orange")
-	for hall: Dictionary in WORKS_HALLS:
+	for i in WORKS_HALLS.size():
+		var hall: Dictionary = WORKS_HALLS[i]
 		var side: float = hall["side"]
 		var depth: float = hall["depth"]
 		var height: float = hall["height"]
 		var length: float = float(hall["from"]) - float(hall["to"])
 		var base := Vector3(side * (WORKS_STREET + depth * 0.5), level, (float(hall["from"]) + float(hall["to"])) * 0.5)
+		if _hall_drawn(i):
+			# The model has its own band, windows, glazing and stacks; only
+			# the stacks' smoke is left to add.
+			for k in int(hall.get("stacks", 0)):
+				var corner := base + Vector3(side * (depth * 0.5 - 2.0), height, (length * 0.5 - 2.5) * (1.0 if k == 0 else -1.0))
+				art.add_child(_smoke(corner + Vector3(0, 14.5, 0), 0.8))
+			# The draws its lit windows made, so the dressing after it stays put.
+			for row in int((height - WORKS_DECK - 2.5) / 3.0):
+				for k in int(length / 4.0):
+					_art_rng.randf()
+			continue
 		if hall.get("shed", false):
 			# Work lights under the roof, and the open front's edge striped.
 			var lamp := OmniLight3D.new()
@@ -2403,9 +2460,60 @@ func _dress_works(art: Node3D) -> void:
 
 
 
+## The buildings Blender modelled (`BUILDINGS`): each drawn by its model,
+## its solid box (and a sawtooth's teeth, a stack's box) kept only for the
+## sun's shadow, one plain draw a split where the model's detail would be
+## many. A building whose model is missing keeps its dressed box.
+func _dress_buildings(art: Node3D) -> void:
+	for b: Dictionary in _buildings:
+		if not b.has("model"):
+			continue
+		var model := Look.building_model(BUILDINGS + str(b["model"]["file"]) + ".glb", _building_looks(b))
+		if model == null:
+			continue
+		if not await Look.breathe(art):
+			return
+		model.position = b["center"]
+		art.add_child(model)
+		b["drawn"] = true
+		var shadows: Array = [b["body"]]
+		shadows.append_array(b.get("saw", []))
+		for body: Variant in shadows:
+			if is_instance_valid(body):
+				(body as Node).get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	for stack: Array in _stacks:
+		var model := Look.building_model(BUILDINGS + str(stack[1]["file"]) + ".glb", {})
+		if model == null:
+			continue
+		var body: StaticBody3D = stack[0]
+		model.position = body.position - Vector3(0, 7.0, 0)
+		art.add_child(model)
+		body.get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		body.set_meta("drawn", true)
+
+
+## A modelled building's own walls: its concrete (or brick) in its own shade.
+func _building_looks(b: Dictionary) -> Dictionary:
+	var tint: Color = b["tint"]
+	return {
+		"concrete": Look.surface(b["kind"], {"tint": tint, "grime": 0.8}),
+		"concrete_dark": Look.surface("concrete", {"tint": tint * 0.62, "grime": 1.0, "scale": 0.2}),
+		"metal": WORKS_METAL,
+		"trim": Look.trim("band"),
+	}
+
+
+## Whether the Works hall `i` (of `WORKS_HALLS`) is drawn by its model.
+func _hall_drawn(i: int) -> bool:
+	for b: Dictionary in _buildings:
+		if b.get("hall", -1) == i:
+			return b.get("drawn", false)
+	return false
+
+
 func _dress_rooftops(art: Node3D) -> void:
 	for b in _buildings:
-		if b.get("wreck", false) or b.get("landmark", false) or b.get("saw", false):
+		if b.get("wreck", false) or b.get("landmark", false) or b.has("saw") or b.get("drawn", false):
 			continue
 		var size: Vector3 = b["size"]
 		var top: Vector3 = b["center"] + Vector3(0, size.y, 0)

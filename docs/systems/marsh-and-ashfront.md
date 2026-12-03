@@ -252,6 +252,28 @@ date in the same PR.
   cracks wear scanned ground (`Look.trim` "track", "rut", "scorch"), not
   flat paint. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a
   few views).
+- Ashfront's buildings are modelled in Blender, from code
+  (`tools/blender/build_buildings.py`, the kit in `tools/blender/buildings`):
+  the Foundry's, Signal Hill's and the Breach's blocks (`block.py`: storeys,
+  ledges, piers, deep-set windows lit, dark or burnt out with soot over
+  them, a broken parapet), the Works' halls (`hall.py`: a steel-framed
+  street front with shutters and ribbon windows, precast backs and ends,
+  sawtooth roofs over the solid teeth) and their stacks (`stack.py`). The
+  game never loses its plain solid boxes: a model is the look only, built
+  at its box's exact size (each a file named by it, `map.gd`
+  `building_models`), filling it and standing no more than trims proud of
+  it (`tests/building_model_tests.gd`). Dressed by `_dress_buildings`
+  (`Look.building_model`): the model casts no shadow and the box (and a
+  sawtooth's teeth, a stack's box) turns shadow-only, one plain draw a
+  shadow split where the model would be many; faces are named for kit
+  materials (`Look.building_material`) on the world-space triplanar
+  surfaces, so models carry no UVs or textures, and Godot makes their
+  levels of detail on import. A box whose model is missing keeps its old
+  dressed look. After changing the layout, write the list again
+  (`game_buildings.gd`) and rebuild (README "Buildings"). Still boxes:
+  the Forge (clad by `kit_dress.gd`), the Works' sheds, the carrier hull.
+  Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
+  which prints each view's draws, objects and primitives.
 - Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather
   than weaken guns up close, break up the open ground so a blade can close
   on a group of shooters). No open spot of the field (off the roads, sites,
