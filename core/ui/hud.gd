@@ -224,7 +224,11 @@ func _process(delta: float) -> void:
 	elif leaving >= 0.0:
 		var state := raid.state_for(p)
 		var left := ceili(state.sign_out_left) if state != null and state.sign_out_left >= 0.0 else 0
-		_prompt.text = ("Signing out  %d s   L to cancel" % left) if left > 0 else "Signing out...   L to cancel"
+		var door := waiting_door(raid) if left <= 0 else ""
+		if door != "":
+			_prompt.text = "Walk through the portal to %s   L to cancel" % Portal.title_of(door)
+		else:
+			_prompt.text = ("Signing out  %d s   L to cancel" % left) if left > 0 else "Signing out...   L to cancel"
 	elif banking > 0.0:
 		_prompt.text = "Banking your backpack  %d%%" % roundi(banking * 100.0)
 	elif p.heal_time_left > 0.0:
@@ -983,6 +987,18 @@ static func base_watch_slots(base_name: String, loadout: Dictionary, held: Array
 	slots.append(_slot("leave", "", "Home", [], -1.0, true, false))
 	slots.append(_slot("abandon", "", "Nothing to abandon at home", [], -1.0, true, false))
 	return slots
+
+
+## Where the portal you signed out through leads, when your sign-out has run
+## out and waits for you to walk through it (`Raid._waits_at_door`): an open
+## portal out of the world your side may use that goes on to another place.
+## "" otherwise.
+static func waiting_door(raid: Raid) -> String:
+	for portal in raid.portals:
+		if is_instance_valid(portal) and portal.signs_out and portal.usable and Portal.goes_on(portal.destination) \
+				and portal.openness() >= 1.0:
+			return portal.destination
+	return ""
 
 
 ## The squad portal icon: a carousel of where a portal can lead from here

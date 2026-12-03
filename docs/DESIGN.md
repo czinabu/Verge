@@ -2353,8 +2353,12 @@ other place too, by way of a sign-out).
   column in the air. A fight or a bounty still refuses it, and a hit
   cancels it, folding the ring away. The ring unfolds over the countdown
   where everyone in the world can see it, so it marks you as clearly as the
-  beacon does. When it ends everything you carry goes home like any
-  sign-out. A portal home then lands you in your base (online too, rather
+  beacon does. A portal home ends the sign-out when the countdown does. A
+  portal anywhere else then stays open, unfolded, until you walk through
+  it (Caleb: "dont automatically transfer me there. keep the portal open
+  until i walk through it"); a fight still cancels it while you wait, and
+  the watch's sign-out key calls it off. When you go, everything you
+  carry goes home like any sign-out. A portal home then lands you in your base (online too, rather
   than the plaza); a portal to somewhere else carries straight on from
   there, with the loadout as it now stands at home, landing at the other
   world's gate outpost, in the arena or in the plaza. Carried gear never
