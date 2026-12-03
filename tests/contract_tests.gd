@@ -26,7 +26,7 @@ static func run(t: Node) -> void:
 ## How many jobs the board offers: the ones that count anywhere, and each
 ## world tag's own.
 static func _board_size() -> int:
-	return Contracts.DAILY_OFFERS + Contracts.WEEKLY_OFFERS + Contracts.FAVOR_OFFERS \
+	return Contracts.DAILY_OFFERS + Contracts.WEEKLY_OFFERS + Contracts.FAVOR_OFFERS + Contracts.LONE_OFFERS \
 			+ Contracts.tags().size() * (Contracts.TAGGED_DAILY_OFFERS + Contracts.TAGGED_WEEKLY_OFFERS)
 
 

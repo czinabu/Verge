@@ -46,7 +46,7 @@ const READ_ELSEWHERE := {
 const SEAT_KEYS := ["offset", "point", "grips", "pegs", "lean", "exit", "gun", "part", "piece", "turn"]
 ## What a contract row may hold (`core/economy/contracts.gd`; a favor's
 ## "ask" is what Rook says, `PlazaLocals`), and must.
-const CONTRACT_KEYS := ["title", "stat", "goal", "kind", "scrip", "items", "reward_tag", "ask"]
+const CONTRACT_KEYS := ["title", "stat", "goal", "kind", "scrip", "items", "reward_tag", "ask", "alone"]
 const CONTRACT_NEEDS := ["title", "stat", "goal", "kind", "scrip"]
 const CONTRACT_KINDS := ["daily", "weekly", "favor"]
 ## A contract's "stat", whole or before the colon, that `Contracts.amount`

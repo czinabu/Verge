@@ -1793,8 +1793,9 @@ The Early Access launch is narrower (Caleb's call, 25 November 2026): the
 home base, the Concourse, Ashfront and Frostline, with Ashfront capped at 24
 players a copy and Frostline at 8, on official servers in one US region. It
 ships what is built for those places and holds back the player market, the
-rover, mech and jet, artifacts, the trophy shelf, the base lounge and squad
-base visits until each has a real purpose; the hub's arena door and race
+rover, mech and jet, artifacts, the trophy shelf and the base lounge until
+each has a real purpose (squad base visits ship after all, Caleb's call,
+3 December 2026); the hub's arena door and race
 feed are shuttered. The Spore Marsh and the Pit come first after launch,
 then the Dune Sea, the Basalt Rift and Meridian. The full plan is in the
 pitch doc (https://claude.ai/artifact/GBtminDmWRUmERSaecvihH). When the Marsh

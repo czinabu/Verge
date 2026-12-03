@@ -90,8 +90,13 @@ const STEPS: Array[Dictionary] = [
 ]
 
 ## Sent when the last step is done.
+## It also leaves a player going alone with a way in (docs/solo-and-community.md
+## 1.2): the scrap kit, the quiet edges, an early sign-out, the evening call.
 const DONE_MESSAGE := ("That's the basics, and it's all yours now. {harsh} is open to you, but be warned: "
-		+ "it's full loot. Die there and everything you carried stays behind. Good luck out there.")
+		+ "it's full loot. Die there and everything you carried stays behind. "
+		+ "If you're going in alone, take the scrap kit first, keep to the edges away from the fighting, "
+		+ "and sign out while you're ahead. {gentle} is always there when you want a run with no players to fear, "
+		+ "and every evening the war calls everyone in at once, so you won't be alone for long. Good luck out there.")
 ## The pop-up for the ending, short enough for one line.
 const DONE_TITLE := "That's the basics. {harsh} is open to you"
 ## Said when a full-loot world is closed to a player still on the tour.
