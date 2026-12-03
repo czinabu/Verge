@@ -63,7 +63,9 @@ var _player: AnimationPlayer
 var _meshes: Array = []
 var _want := -1
 var _run_anim := ""
-var _images := {}
+## Each texture's small image, by the texture's id: [WeakRef, Image]. Kept
+## for every baker, since reading an image back waits on the renderer.
+static var _images := {}
 var _colour_cache := {}
 ## The frame (`Engine.get_process_frames`) in which some baker last caught a
 ## pose: catching one (`snapshot`) still costs a little on the main thread, so bakers
@@ -582,7 +584,8 @@ static func _param_float(sm: ShaderMaterial, param: String, fallback: float) -> 
 func _image(texture: Texture2D) -> Image:
 	if texture == null:
 		return null
-	var image: Image = _images.get(texture)
+	var known: Variant = _images.get(texture.get_instance_id())
+	var image: Image = known[1] if known != null and (known[0] as WeakRef).get_ref() == texture else null
 	if image == null:
 		image = texture.get_image()
 		if image == null:
@@ -591,7 +594,7 @@ func _image(texture: Texture2D) -> Image:
 			image.decompress()
 		if image.get_width() > 128:
 			image.resize(128, maxi(1, image.get_height() * 128 / image.get_width()))
-		_images[texture] = image
+		_images[texture.get_instance_id()] = [weakref(texture), image]
 	return image
 
 
