@@ -65,7 +65,8 @@ when a PR closes a row.
   the rest in turn (`detail_tier`, `detail_due`), and keeps presses per tier
   so a far viewer still gets them; a client thins far actors the same way.
   A new per-tick cost that grows with the number of actors (a scan of the
-  "actors" group, something sent to every peer) needs the same treatment.
+  "actors" group, something sent to every peer) needs the same treatment:
+  a search for who is near a point asks `ActorIndex.near` (`docs/systems/bots.md`).
   A world sets how many players it takes with `WorldDef.max_players`.
   The player's frame rate is measured with
   `godot --path . res://tests/frame_bench.tscn -- --mode solo --bots 120`
@@ -169,6 +170,7 @@ A new system gets a new file and a line here.
 - `docs/systems/view-budget.md`: The view's shared update budget (`ViewBudget`): distance tiers, the per-frame cap, and the vehicles, watch, visor and race control upkeep that use it.
 - `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
 - `docs/systems/content-lint.md`: The content checker (every item stat, vehicle seat, world's loot, contract and bot meta is read by something) and the new-item starter (`tools/new_item`: a new weapon or vehicle copied from one that works, on the Test Range and under test).
+- `docs/systems/sim-cost.md`: What the game's own tick spends on bodies on a server and solo: measuring it, and standing bodies that skip their physics move (`Actor.rest_skip`).
 
 ## Conventions
 

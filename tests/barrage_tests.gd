@@ -64,7 +64,9 @@ static func run(t: Node) -> void:
 	Look.enabled = true
 	var holder := Node3D.new()
 	t.add_child(holder)
-	for pair: Array in [["flakes", 0.1], ["sparks", 0.02]]:
+	# Flakes are few now (Caleb's playtest: a thick cloud of them washed the
+	# view out), but still there: a speck or so every twenty cubic metres.
+	for pair: Array in [["flakes", 0.05], ["sparks", 0.02]]:
 		var kind: String = pair[0]
 		Look.weather(holder, kind, AshfrontMap.NEAR_AIR.x, AshfrontMap.NEAR_AIR.y)
 		var near := holder.get_node_or_null("Weather") as GPUParticles3D
