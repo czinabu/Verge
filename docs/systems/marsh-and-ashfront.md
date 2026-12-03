@@ -258,7 +258,9 @@ date in the same PR.
   ledges, piers, deep-set windows lit, dark or burnt out with soot over
   them, a broken parapet), the Works' halls (`hall.py`: a steel-framed
   street front with shutters and ribbon windows, precast backs and ends,
-  sawtooth roofs over the solid teeth), their open-fronted sheds
+  sawtooth roofs over the solid teeth, or a flat roof with only a low lip
+  and skylights, since nothing taller may stand ghost-like on the box),
+  their open-fronted sheds
   (`shed.py`: worked insides, lamps, trusses under the roof), their stacks
   (`stack.py`, all alike, so drawn together by `Look.building_field`). The
   game never loses its plain solid boxes: a model is the look only, built

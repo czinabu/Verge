@@ -8,13 +8,13 @@ windows in steel mullions above, the world's trim band under the cornice.
 The back and ends are plain concrete with piers and a row of high windows.
 A sawtooth roof (`roof` "saw") is modelled on the game's solid teeth
 (`map.gd` `_add_sawtooth`, rising toward +y here, -z in the game) with
-glazing in each steep face; a flat roof gets a parapet and low clutter.
+glazing in each steep face; a flat roof gets a low lip and skylights.
 """
 
 import math
 import random
 
-from bkit import Builder, Face, box_faces, craters, joints, lamp, parapet, pipe, ring, roof_kit, window
+from bkit import Builder, Face, box_faces, craters, joints, lamp, parapet, pipe, ring, window
 from mathutils import Vector
 
 SUNK = 1.5
@@ -142,9 +142,22 @@ def build(name: str, depth: float, length: float, height: float, side: float = 1
 		_sawtooth(b, w, d, h)
 	else:
 		b.box((-w * 0.5, -d * 0.5, h - 0.01), (w * 0.5, d * 0.5, h), "concrete_dark", skip=("-z", "-x", "+x", "-y", "+y"))
-		rubble = parapet(b, w, d, h, 0.6, rng, thick=0.3, broken=0.2)
-		roof_kit(b, w, d, h, rng, rubble, count=3 + int(w * d / 60.0))
+		# Only a low lip and flush skylights: the box under a hall's roof
+		# is its only collision, so nothing on it may stand taller than
+		# the walk-through check's skin (tests/collision_tests.gd).
+		parapet(b, w, d, h, 0.24, rng, thick=0.3)
+		_skylights(b, w, d, h)
 	return b.build()
+
+
+def _skylights(b, w, d, h):
+	"""Glazed strips laid along a flat roof, set in low metal curbs."""
+	rows = max(1, int(d / 5.0))
+	for k in range(rows):
+		y = -d * 0.5 + d * (k + 0.5) / rows
+		x0, x1 = -w * 0.5 + 1.5, w * 0.5 - 1.5
+		b.box((x0, y - 0.7, h), (x1, y + 0.7, h + 0.18), "metal", skip=("-z",))
+		b.box((x0 + 0.12, y - 0.58, h + 0.18), (x1 - 0.12, y + 0.58, h + 0.2), "glass", skip=("-z",))
 
 
 def _sawtooth(b, w, d, h):
