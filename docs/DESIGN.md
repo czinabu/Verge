@@ -4762,8 +4762,6 @@ Caleb's calls, still open:
 - Seasons (section 10): whether there is ever a paid track beside the free
   one.
 - Solo and community ([solo-and-community.md](solo-and-community.md)):
-  whether some worlds count offline (private Frostline expeditions on the
-  server, offline counting only what can't be traded, or both), and
   whether hired hands go past an offline prototype.
 - Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
   takedowns on people, fist weapons, a bare knuckle arena rule, mastery.

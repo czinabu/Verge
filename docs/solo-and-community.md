@@ -55,7 +55,7 @@ risk to the community feel is simply never seeing anyone.
 
 ## Part 1: playing alone
 
-### 1.1 Start online; which worlds count offline (Caleb's call, one part open)
+### 1.1 Start online; which worlds count offline (Caleb's calls)
 
 Solo is offline play with its own profile, and that profile never moves to
 an online account (Caleb's call, so a local file can't be edited into an
@@ -67,7 +67,8 @@ online base, and the tour runs there. Offline stays in the phone's Servers
 app for practice and no internet, and says plainly what it keeps. Effort:
 small (the default on first start, the tour's first step, the wording).
 
-**Open: some worlds counting offline.** Caleb asked whether some worlds
+**Some worlds counting offline (Caleb's call, 3 December 2026: A and B,
+both).** Caleb asked whether some worlds
 could work offline and still count toward progress while others don't. The
 catch is trust: anything decided on the player's own machine can be edited,
 and the market means a forged Cryo Core or blueprint is a real one for
@@ -90,7 +91,7 @@ everyone else. So the ways to do it are:
   the file and sell what they made on the market.
 
 A and B fit together: B costs little, and A is the real answer for people
-who want to play alone and keep what they earn.
+who want to play alone and keep what they earn. Caleb picked both.
 
 ### 1.2 A clear path for a lone player
 
@@ -309,8 +310,8 @@ changes what is sent and how.
 | --- | --- | --- | --- | --- |
 | 2.8 | Mute, report, blocked never grouped | Early Access must-have | S-M | Server (account service) |
 | 1.1 | Start new players online | Early Access must-have | S | None |
-| 1.1 | Offline counts for what can't be traded (B) | Early Access, if Caleb picks it | S-M | None |
-| 1.1 | Private Frostline expeditions (A) | First update, if Caleb picks it | M-L | Server (sessions) |
+| 1.1 | Offline counts for what can't be traded (B) | Early Access | S-M | None |
+| 1.1 | Private Frostline expeditions (A) | First update | M-L | Server (sessions) |
 | 1.2 | The lone player's path in the tour | Early Access must-have | S | None |
 | 2.1 | Scheduled war events | Early Access must-have | S | Server (data only) |
 | 2.4 | People you met (Recent tab) | Early Access must-have | S-M | Server |
@@ -351,7 +352,9 @@ Nothing here has been started.
 ## Caleb's calls (3 December 2026)
 
 1. **Start online.** Yes: encourage new players online and start them
-   there (1.1). Whether some worlds count offline is still open, below.
+   there (1.1). Some worlds count offline both ways: private Frostline
+   expeditions on the server, and offline play counting only toward what
+   can't be traded (1.1).
 2. **No solo-only protection.** Agreed (1.7).
 3. **Hired hands.** On the fence; it depends on how strong they are. Open,
    below.
@@ -366,9 +369,6 @@ Nothing here has been started.
 
 ## Still open
 
-1. **Offline worlds that count** (1.1): private Frostline expeditions on
-   the server (A), offline counting only for what can't be traded (B), both,
-   or neither.
-2. **Hired hands** (1.5): build the offline prototype, with the limits and
+1. **Hired hands** (1.5): build the offline prototype, with the limits and
    the bench test in 1.5, and decide on going further once it has been
    measured and played?
