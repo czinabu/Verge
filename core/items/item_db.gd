@@ -358,6 +358,15 @@ func _ready() -> void:
 			{"tier": 2, "mode": "scan", "cooldown": 21.0, "scan_radius": 48.0, "glass_color": Color(0.4, 1.0, 0.8)},
 			"A wider scan pulse, 48 meters, that is ready again sooner.")
 
+	# Helmets of the Ronin and Apex sets, modelled in Blender ("model",
+	# `HelmetModel.MODELS`): the kabuto reads threats like the Warden's, the
+	# racing shell scans like the Seeker's.
+	register("helm_ronin", "Ronin Kabuto", Rarity.RARE, 700, ["helmet", "tactical", "vendor"],
+			{"mode": "threat", "model": "ronin", "cooldown": 28.0, "threat_range": 60.0, "glass_color": Color(1.0, 0.68, 0.25)},
+			"A lacquered kabuto and menpo. Threat Sense outlines anyone aiming at you for five seconds.")
+	register("helm_apex", "Apex Helmet", Rarity.UNCOMMON, 560, ["helmet", "scanner", "vendor"],
+			{"mode": "scan", "model": "apex", "cooldown": 25.0, "scan_radius": 40.0, "glass_color": Color(1.0, 0.45, 0.15)},
+			"A sealed racing shell. A scan pulse shows where everyone within 40 meters stood. They hear it.")
 	register("helm_warden", "Warden Helmet", Rarity.UNCOMMON, 600, ["helmet", "tactical", "vendor"],
 			{"mode": "threat", "cooldown": 30.0, "threat_range": 60.0, "glass_color": Color(0.55, 0.8, 1.0)},
 			"Shows where a hit came from, the health of who you aim at, and what is in nearby loot. "

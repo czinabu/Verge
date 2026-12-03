@@ -24,6 +24,9 @@ extends RefCounted
 ## - Ember ("thermal"): a tall ceramic shell and faceplate with one thermal
 ##   eye ("Lens"), a snout with hoses, crown fins, heat sinks and exhaust.
 ## - "slit": an army exo's closed helm, the Warden's shape in its colours.
+## - Ronin and Apex (`MODELS`), modelled in Blender: a fluted kabuto with a
+##   lapped neck guard, twin crest blades and a lit menpo; a tall racing
+##   shell with a wraparound visor, ear pods and a spoiler.
 ## Worn with an armor frame, every helmet but the scrap visor takes the
 ## frame's plate, trim and fabric colours. Sized to the head per axis
 ## (`ActorSkin.helmet_size`).
@@ -91,6 +94,8 @@ const PALETTE := {
 	"scan": Color(0.36, 0.37, 0.27),
 	"threat": Color(0.26, 0.27, 0.29),
 	"thermal": Color(0.54, 0.55, 0.54),
+	"ronin": Color(0.46, 0.07, 0.06),
+	"apex": Color(0.8, 0.81, 0.8),
 }
 
 
@@ -108,6 +113,8 @@ static func build(mode: String, glass: Color, size: Vector3, shell_color: Color,
 	_hood(root, m)
 	N = {"": 2.2, "zoom": 2.6, "scan": 2.7, "threat": 3.0, "thermal": 2.6, "slit": 3.0}.get(mode, 2.4)
 	match mode:
+		"ronin", "apex":
+			_from_model(root, m, MODELS[mode])
 		"zoom":
 			_spotter(root, m)
 		"scan":
@@ -118,13 +125,51 @@ static func build(mode: String, glass: Color, size: Vector3, shell_color: Color,
 			_ember(root, m)
 		_:
 			_scav(root, m)
-	if tier >= 2 and mode != "slit" and mode != "":
+	if tier >= 2 and mode != "slit" and mode != "" and not MODELS.has(mode):
 		# A lit seam from the brow over the crown to the nape.
 		var seam := _r * 1.04
 		G.add(root, "Mk2Trim", hc(seam, G.const_of(0.12), G.const_of(1.15), -0.03, 0.03, 0.004, 2, 6), m.trim)
 		G.add(root, "Mk2TrimBack", hc(seam, G.const_of(0.12), G.const_of(1.6), PI - 0.03, PI + 0.03, 0.004, 2, 6), m.trim)
 	N = 2.0
 	return G.merge(root)
+
+
+## The helmets modelled in Blender (`tools/blender/helmets.py`), by design
+## (an item's "model" stat, `ActorSkin.helmet_design`): the Ronin's kabuto
+## and menpo, the Apex's racing shell.
+const MODELS := {
+	"ronin": "res://assets/gear/helmets/helm_ronin.glb",
+	"apex": "res://assets/gear/helmets/helm_apex.glb",
+}
+
+
+## Hangs a Blender helmet's parts on `root`, each surface in the kit's
+## material its slot is named for ("plate", "glass", ...), so it is painted
+## in the worn frame's colours and merged like any other helmet. Loaded at
+## run time (an import a fresh checkout may not have yet).
+static func _from_model(root: Node3D, m: Kit, path: String) -> void:
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return
+	var inst := scene.instantiate() as Node3D
+	var kit := {"plate": m.plate, "plate2": m.plate2, "metal": m.metal, "rubber": m.rubber, "glow": m.glow, "dim": m.dim,
+			"visor": m.visor, "glass": m.glass, "fabric": m.fabric, "hood": m.hood}
+	for node in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var xform := Transform3D.IDENTITY
+		var at: Node = mi
+		while at != inst and at is Node3D:
+			xform = (at as Node3D).transform * xform
+			at = at.get_parent()
+		# "Lace.001" (Blender's copies) is a "Lace".
+		var part := str(mi.name).get_slice(".", 0).get_slice("_0", 0)
+		for i in mi.mesh.get_surface_count():
+			var source := mi.mesh.surface_get_material(i)
+			var slot := source.resource_name.get_slice(".", 0) if source != null else "plate"
+			var one := ArrayMesh.new()
+			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mi.mesh.surface_get_arrays(i))
+			G.add(root, part, one, kit.get(slot, m.plate), xform.origin, xform.basis)
+	inst.free()
 
 
 static func hc(r: Vector3, top: Callable, bot: Callable, from: float, to: float, thick: float,

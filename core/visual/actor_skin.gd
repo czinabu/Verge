@@ -2427,7 +2427,7 @@ func _update_helmet() -> void:
 		return
 	var bone: String = "Head" if _skeleton and _skeleton.find_bone("Head") >= 0 else _def.get("neck", "")
 	# A skin's own "scrap" helmet is the Junker's bucket (mode "").
-	var mode := actor.visor.mode if own == "" else ("" if own == "scrap" else own)
+	var mode := helmet_design(actor.visor.item_id, actor.visor.mode) if own == "" else ("" if own == "scrap" else own)
 	var glass := actor.visor.glass_color if own == "" else actor.body_color.lightened(0.2)
 	var tier := actor.visor.tier if own == "" else 1
 	var own_frame: String = _def.get("frame", "")
@@ -2616,6 +2616,14 @@ func _unhide(root: Node) -> void:
 		if visual.layers == bit:
 			visual.layers = visual.get_meta("layers_before", 1)
 		_head_hidden.erase(visual)
+
+
+## Which helmet model the helmet item `id` is worn as: its "model" stat (a
+## design modelled in Blender, `HelmetModel.MODELS`), else its visor `mode`.
+static func helmet_design(id: String, mode: String) -> String:
+	if id == "" or not ItemDB.has_item(id):
+		return mode
+	return str(ItemDB.item_stats(id).get("model", mode))
 
 
 ## The helmet model for a visor `mode` (see `Visor`): a shell of `size` round
