@@ -1783,7 +1783,7 @@ static func rounded_slab(size: Vector2, depth: float, radius: float, steps := 8)
 ## The pop-up is never flat on the view (the immersion rule): it drops in
 ## as a banner across the top of the phone's own glass, read there while
 ## the phone is out, and while it is away the same words are thrown up
-## as a small hologram beside you (`NoticeHolo`), view only, your own.
+## as a hologram beside you (`NoticeHolo`), view only, your own.
 ## The chin's light shows amber while there is news.
 func _build_notice() -> void:
 	_notice_panel = PanelContainer.new()
@@ -1793,8 +1793,9 @@ func _build_notice() -> void:
 	_notice_panel.offset_left = 10.0
 	_notice_panel.offset_right = -10.0
 	_notice_panel.offset_top = 40.0
-	var box := _flat_box(Color(0.02, 0.03, 0.036, 0.97), Color(MARK, 0.9), 2, 12)
-	box.border_width_left = 5
+	# Plain glass with a hairline round it, the way the phone's own
+	# banners look: no accent bar down one side (Caleb's call).
+	var box := _flat_box(Color(0.02, 0.03, 0.036, 0.97), Color(SYS, 0.35), 1, 12)
 	_notice_panel.add_theme_stylebox_override("panel", box)
 	_notice_label = _label("", 16, UiTheme.INK)
 	_notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3635,68 +3636,157 @@ class AppIcon extends Control:
 				draw_arc(c, 6.0 * k, 0.0, TAU, 16, ink, w, true)
 
 
-## A pop-up while the phone is away: its words on a small dark card with
-## an amber edge, thrown up a little ahead, above and right of the eyes
-## (`ahead`, `up`, `right`), square to the camera and drawn over the world,
-## the same way the emote wheel stands off the wrist (`Hud.EmoteHolo`).
-## Seen from further off (third person) it grows so it reads the same
-## (`read_at`). View only, your own phone only, and never in a mirror.
+## A pop-up while the phone is away, thrown up as a hologram rather than
+## laid on a card (Caleb's "come in more immersively, lose the border on
+## the left"): no panel, no edge bar, just light. It arrives the way the
+## watch's card does: a hairline of light draws out (`_rule`), the words'
+## plane unfolds upward off it (`open_time`) and the words decode in left
+## to right (`type_rate`), behind a soft haze that only darkens the world
+## enough to read them, with no edge of its own (`HAZE_SHADER`). It leaves
+## by folding back into the line, which then draws in.
+##
+## First person it stands a little ahead, above and right of the eyes
+## (`ahead`, `up`, `right`), along the body's heading so it stays put as you
+## look up, the same way the emote wheel stands off the wrist
+## (`Hud.EmoteHolo`). Third person the eyes are near the middle of the view
+## and the same spot sat on the crosshair (Caleb's shot), so there it stands
+## just past the head in the view's upper right (`tp_across`, `tp_lift`,
+## like `HoloScreen`), the same size to the eye. Square to the camera,
+## drawn over the world, view only, your own phone only, never in a mirror.
 class NoticeHolo extends Node3D:
+	const TINT := Color(0.78, 1.0, 1.0)
+	## Over 1, so the words read as light even against a bright sky.
+	const GLOW := 1.35
+	## The soft dark behind the words: strongest under them and fading to
+	## nothing well before the quad's edge, so no card shows. `open` folds it
+	## onto its base, `alpha` fades it, and faint scan lines run through it.
+	const HAZE_SHADER := """
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, cull_disabled, blend_mix, shadows_disabled;
+uniform vec3 glow : source_color = vec3(0.35, 0.95, 1.0);
+uniform float alpha = 1.0;
+uniform float open = 1.0;
+void fragment() {
+	// A soft rounded pool, densest under the words and gone well before
+	// the quad's edge, so no outline ever shows.
+	vec2 d = abs(UV - 0.5) * 2.0;
+	float r = pow(pow(d.x, 4.0) + pow(d.y, 4.0), 0.25);
+	float shade = 1.0 - smoothstep(0.25, 1.0, r);
+	shade *= shade;
+	float lines = 0.5 + 0.5 * sin(UV.y * 160.0 - TIME * 6.0);
+	float sweep = smoothstep(0.1, 0.0, abs(fract(TIME * 0.35) * 1.6 - 0.3 - UV.x));
+	ALBEDO = mix(vec3(0.0, 0.015, 0.025), glow, 0.06 * lines + 0.08 * sweep);
+	ALPHA = shade * 0.85 * alpha * open;
+}
+"""
+	## The hairline the words stand on: bright at the end it draws out from,
+	## thinning along its length, with a small glowing point where the light
+	## comes from. `reach` is how much of it is drawn, 0 to 1.
+	const RULE_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_test_disabled, cull_disabled, shadows_disabled;
+uniform vec3 glow : source_color = vec3(0.35, 0.95, 1.0);
+uniform float alpha = 1.0;
+uniform float reach = 1.0;
+void fragment() {
+	float along = UV.x;
+	float across = abs(UV.y - 0.5) * 2.0;
+	float drawn = smoothstep(reach, reach - 0.04, along);
+	float core = 1.0 - smoothstep(0.0, 0.35, across);
+	float halo = (1.0 - across) * 0.35;
+	float fade = mix(1.0, 0.25, along);
+	float node = smoothstep(0.03, 0.0, along) * 1.5;
+	float flick = 0.92 + 0.08 * sin(TIME * 47.0);
+	ALBEDO = glow * (core + halo) * (fade + node) * drawn * alpha * flick;
+}
+"""
+	const SCRAMBLE := "#%&*+=/<>?0123456789"
 	var ahead := 0.6
 	var up := 0.17
 	var right := 0.2
 	var read_at := 0.6
-	## The card's text width, metres at arm's length.
+	## Third person: how far (m) past the head from the camera it stands, and
+	## where its left edge and its middle sit, as shares of the view's half
+	## width right of the crosshair and half height above it.
+	var tp_behind := 0.25
+	var tp_across := 0.3
+	var tp_lift := 0.55
+	## The words' width, metres at arm's length.
 	var width := 0.3
 	var pixel := 0.00055
+	## Seconds for the line to draw out, for the words' plane to unfold, and
+	## characters decoded a second once it has.
+	var draw_time := 0.14
+	var open_time := 0.16
+	var type_rate := 70.0
+	## 0 the line, 1 fully up; and how much of the line is drawn.
+	var open := 0.0
+	var reach := 0.0
 	var _label: Label3D
-	var _card: MeshInstance3D
-	var _edge: MeshInstance3D
-	var _card_mat: StandardMaterial3D
-	var _edge_mat: StandardMaterial3D
+	var _measure: Label3D
+	var _haze: MeshInstance3D
+	var _rule: MeshInstance3D
+	var _haze_mat: ShaderMaterial
+	var _rule_mat: ShaderMaterial
+	var _text := ""
+	var _age := 0.0
+	var _last_frame := -10
+	var _rng := RandomNumberGenerator.new()
 
 	func _ready() -> void:
 		top_level = true
-		_card_mat = _material(Color(0.015, 0.025, 0.03, 0.82), 1)
-		_edge_mat = _material(Color(MARK, 0.95), 2)
-		_card = _quad(_card_mat)
-		_edge = _quad(_edge_mat)
-		_label = Label3D.new()
-		_label.name = "Words"
-		_label.no_depth_test = true
-		_label.shaded = false
-		_label.double_sided = true
-		_label.font_size = 40
-		_label.outline_size = 0
-		_label.modulate = UiTheme.INK
-		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_label.render_priority = 3
-		_label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_label)
-		for part: VisualInstance3D in [_card, _edge, _label]:
+		_haze_mat = _shader(HAZE_SHADER, 1)
+		_rule_mat = _shader(RULE_SHADER, 2)
+		_haze = _quad(_haze_mat, "Haze")
+		_rule = _quad(_rule_mat, "Rule")
+		_label = _words("Words")
+		_measure = _words("Measure")
+		_measure.visible = false
+		for part: VisualInstance3D in [_haze, _rule, _label]:
 			part.layers = 1 << (MirrorScript.MIRROR_LAYER - 1)
 
-	func _material(color: Color, priority: int) -> StandardMaterial3D:
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.no_depth_test = true
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_color = color
+	func _process(delta: float) -> void:
+		if visible:
+			_age += delta
+
+	func _words(part_name: String) -> Label3D:
+		var label := Label3D.new()
+		label.name = part_name
+		label.no_depth_test = true
+		label.shaded = false
+		label.double_sided = true
+		label.font_size = 40
+		label.outline_size = 10
+		label.outline_modulate = Color(0.0, 0.04, 0.06, 0.7)
+		label.modulate = TINT
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.render_priority = 3
+		label.outline_render_priority = 2
+		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(label)
+		return label
+
+	func _shader(code: String, priority: int) -> ShaderMaterial:
+		var shader := Shader.new()
+		shader.code = code
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
 		mat.render_priority = priority
 		return mat
 
-	func _quad(mat: StandardMaterial3D) -> MeshInstance3D:
+	func _quad(mat: ShaderMaterial, part_name: String) -> MeshInstance3D:
 		var part := MeshInstance3D.new()
+		part.name = part_name
 		part.mesh = QuadMesh.new()
 		part.material_override = mat
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(part)
 		return part
 
-	## Where the card's left edge stands for `who`: from the eyes along the
-	## aim's heading (never its pitch, so it stays put as you look up).
+	## Where the words' left edge stands for `who` in first person: from the
+	## eyes along the aim's heading (never its pitch, so it stays put as you
+	## look up).
 	func spot_for(who: Node3D) -> Vector3:
 		var aim: Vector3 = who.call("get_aim_dir")
 		var heading := Vector3(aim.x, 0.0, aim.z)
@@ -3704,30 +3794,90 @@ class NoticeHolo extends Node3D:
 		var side := heading.cross(Vector3.UP).normalized()
 		return (who.call("get_eye_position") as Vector3) + heading * ahead + Vector3.UP * up + side * right
 
+	## Third person: the same, but in the view's upper right just past the
+	## head (`tp_behind`), and how much it grows there to read the same.
+	func third_person_spot(who: Node3D, cam: Camera3D) -> Array:
+		var view := cam.global_transform
+		var head := view.affine_inverse() * (who.call("get_eye_position") as Vector3)
+		var depth := maxf(-head.z, 0.5) + tp_behind
+		var half_tall := depth * tan(deg_to_rad(cam.fov) * 0.5)
+		var shown := cam.get_viewport().get_visible_rect().size if cam.get_viewport() else Vector2(16.0, 9.0)
+		var half_wide := half_tall * (shown.x / maxf(shown.y, 1.0))
+		return [view * Vector3(half_wide * tp_across, half_tall * tp_lift, -depth), depth / read_at]
+
+	## True while the words are still arriving (the line drawing, the plane
+	## unfolding or the words decoding).
+	func arriving() -> bool:
+		return _age < draw_time + open_time + _text.length() / type_rate
+
+	## The words as shown `_age` into the arrival: decoded up to a point that
+	## runs left to right, a couple of scrambled characters just ahead of it.
+	func shown_words() -> String:
+		var start := draw_time * 0.6 + open_time * 0.5
+		var count := int(maxf(_age - start, 0.0) * type_rate)
+		if count >= _text.length():
+			return _text
+		var out := _text.left(count)
+		for i in range(count, mini(count + 2, _text.length())):
+			var ch := _text[i]
+			out += ch if ch == " " else SCRAMBLE[_rng.randi() % SCRAMBLE.length()]
+		return out
+
 	func show_text(text: String, alpha: float, who: Node3D, cam: Camera3D) -> void:
+		var frame := Engine.get_process_frames()
+		if text != _text or frame - _last_frame > 2:
+			_text = text
+			_age = 0.0
+			_measure.text = text
+			Sfx.play("watch_tick", null, -16.0)
+		_last_frame = frame
 		var at := spot_for(who)
 		var grow := 1.0
 		var facing := Basis.IDENTITY
 		if cam != null:
-			grow = clampf(cam.global_position.distance_to(at) / read_at, 1.0, 6.0)
 			facing = cam.global_basis.orthonormalized()
+			if cam.global_position.distance_to(who.call("get_eye_position") as Vector3) >= HoloScreen.THIRD_PERSON_AT:
+				var spot := third_person_spot(who, cam)
+				at = spot[0]
+				grow = spot[1]
+			else:
+				grow = clampf(cam.global_position.distance_to(at) / read_at, 1.0, 6.0)
 		global_transform = Transform3D(facing.scaled_local(Vector3.ONE * grow), at)
-		if _label.text != text:
-			_label.text = text
-		_label.pixel_size = pixel
-		_label.width = width / pixel
-		var box := _label.get_aabb()
-		var pad := 0.012
-		var bar := 0.006
-		var size := Vector2(maxf(box.size.x, 0.05) + bar, maxf(box.size.y, 0.02)) + Vector2(pad, pad) * 2.0
-		# The amber bar down the left edge, the words just right of it.
-		_label.position = Vector3(-size.x * 0.5 + bar + pad - box.position.x, -(box.position.y + box.size.y * 0.5), 0.0)
-		(_card.mesh as QuadMesh).size = size
-		(_edge.mesh as QuadMesh).size = Vector2(bar, size.y)
-		_edge.position = Vector3(-size.x * 0.5 + bar * 0.5, 0, 0)
-		_card_mat.albedo_color.a = 0.82 * alpha
-		_edge_mat.albedo_color.a = 0.95 * alpha
-		_label.modulate.a = alpha
+		# Arriving: the line draws out, then the plane unfolds off it.
+		# Leaving (`alpha` falling over the pop-up's last moments): the
+		# plane folds back down first, then the line draws in.
+		var arrive_reach := ease(clampf(_age / draw_time, 0.0, 1.0), 0.4)
+		var arrive_open := ease(clampf((_age - draw_time * 0.6) / open_time, 0.0, 1.0), 0.4)
+		reach = minf(arrive_reach, clampf(alpha / 0.45, 0.0, 1.0))
+		open = minf(arrive_open, clampf((alpha - 0.35) / 0.65, 0.0, 1.0))
+		_label.text = shown_words()
+		for label: Label3D in [_label, _measure]:
+			label.pixel_size = pixel
+			label.width = width / pixel
+		var box := _measure.get_aabb()
+		var pad := Vector2(0.03, 0.012)
+		var size := Vector2(maxf(box.size.x, 0.05), maxf(box.size.y, 0.02))
+		var base := -size.y * 0.5 - pad.y * 0.6
+		# The words stand on the line; the plane they are on unfolds upward
+		# from it, and the haze round them with it.
+		var left := -size.x * 0.5
+		_label.position = Vector3(left - box.position.x, base + pad.y * 0.6 - box.position.y * open, 0.0)
+		_label.scale = Vector3(1.0, maxf(open, 0.001), 1.0)
+		_label.visible = open > 0.02
+		var flicker := 1.0 if not arriving() else 0.8 + 0.2 * _rng.randf()
+		_label.modulate = Color(TINT * GLOW, alpha * flicker)
+		_label.outline_modulate.a = 0.7 * alpha
+		var haze_size := Vector2(size.x * 1.45 + pad.x * 2.0, size.y * 2.6 + pad.y * 2.0)
+		(_haze.mesh as QuadMesh).size = haze_size
+		_haze.position = Vector3(0.0, base + (pad.y * 0.6 + size.y * 0.5) * open, 0.0)
+		_haze.scale = Vector3(1.0, maxf(open, 0.001), 1.0)
+		_haze_mat.set_shader_parameter("alpha", alpha)
+		_haze_mat.set_shader_parameter("open", open)
+		var rule_size := Vector2(size.x + pad.x, 0.007)
+		(_rule.mesh as QuadMesh).size = rule_size
+		_rule.position = Vector3(left - pad.x * 0.5 + rule_size.x * 0.5, base, 0.0)
+		_rule_mat.set_shader_parameter("reach", reach)
+		_rule_mat.set_shader_parameter("alpha", alpha)
 
 
 ## A live reading on the home screen (the link, the inbox, the latest
