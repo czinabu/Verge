@@ -5889,7 +5889,7 @@ func _near_side(model: Node3D, upright: Basis, side: float) -> float:
 			up = up.get_parent()
 		xform = Transform3D(upright, Vector3.ZERO) * xform
 		for i in mesh_node.mesh.get_surface_count():
-			var verts: PackedVector3Array = mesh_node.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			var verts: PackedVector3Array = MeshArrays.of(mesh_node.mesh, i)[Mesh.ARRAY_VERTEX]
 			for v in verts:
 				var p := xform * v
 				if absf(p.y + mount_rise) <= band:

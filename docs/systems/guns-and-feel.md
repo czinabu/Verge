@@ -40,12 +40,15 @@ date in the same PR.
   partly past armor (`Gun.armor_pierce`). Measure a change with
   `godot --headless --path . res://tests/gun_bench.tscn`, which prints
   every gun's time to kill by range and armor.
-- Our own guns: every firearm but the scrap rifle wears a model built in
+- Our own guns: every firearm wears a model built in
   Blender for this game (`tools/blender/guns`, exported by
   `tools/blender/build_guns.py` to `assets/weapons/verge/Verge_*.glb`,
   CC0): the bullpup Carbine and Longshot DMR, the Stinger SMG, the
-  Breacher pump shotgun, the Service Pistol, the Machine Pistol and the
-  Warden revolver. They are built round the game's body, measured with
+  Breacher pump shotgun, the Service Pistol, the Machine Pistol, the
+  Warden revolver and the free Scrap Rifle (`guns/scrap.py`: the
+  conventional rifle's frame, grip and markers dressed in salvage, a
+  folded sheet stock, a drilled pipe fore end, tape and a taped-on cell,
+  in the same seven-material budget). They are built round the game's body, measured with
   `tools/gun_fit` (length of pull, grip rake, sight height, the off hand's
   reach): every long gun shares the carbine's grip, trigger, stock and
   sight line, every sidearm the pistol's grip and trigger, so the same
@@ -61,38 +64,16 @@ date in the same PR.
   `OPTIC_LINE` over the rail, on the irons' line. Change one by editing
   its file in `tools/blender/guns` and re-exporting; `own_guns_tests.gd`
   checks the markers.
-- Hero guns: bought-in models for the "rifle", "marksman" and "sidearm"
-  tags, now replaced by our own above and no longer picked (kept until
-  Caleb decides to remove them). They wear bought-in models
-  with their own painted, worn PBR materials (`Look.HERO_GUNS`, files in
-  `assets/hero`, Fab Standard License: committed only while the repository
-  is private; see its `README.md` and `tools/hero_models`). `Look.weapon_model` gives them
-  no house finish, glowing kit, emitter ring or weathering, which would
-  strip their maps. The DMR's model has its own scope and the Carbine its
-  own sight (`GUN_MOUNTS` "scope": the eyepiece's middle and glass radius
-  in the file's own space, and whether the scope is closed), so a fitted
-  optic never stands over them: `Look._builtin_scope` takes the
-  attachment's model off (the node stays, so it is still fitted, with its
-  stats and slot) and puts its "Sight" a relief behind the gun's own
-  eyepiece, on its axis. A lens scope (4x, 8x) gets a "Lens" on that
-  eyepiece for its picture; so does the DMR's closed scope with nothing
-  or a reflex fitted (its eye point then the visual's "ScopeSight", which
-  `ActionPose.optic_sight` takes like a fitted optic's), drawn with no zoom of its own (the view carries a
-  reflex's zoom, `PlayerController._update_scope`); the Carbine's sight is
-  clear, so with nothing or a reflex fitted you look through it at its
-  lit dot. Their outlines fool the
-  grip search (`Look._measure_hold`: thumbhole stocks, holes in a muzzle
-  brake), so each names its hold in `GUN_MOUNTS` ("hold") and its eye
-  point ("sight"): the Carbine is aimed through its own sight window (its
-  "bore": the inner parts there cut out once per mesh and the glass made
-  clear by `Look._clear_sight`, with a lit dot), the DMR through its own
-  scope at no zoom (zoom and sway stay the fitted optic's, which is
-  gameplay; the picture is view only). Held by a real
-  grip they sit further forward of the hand than a pack gun, so their low
-  carry is lifted back into the first-person view ("carry", added in
-  `ActionPose.carry_point`). Without the files each falls back to its pack
-  model. Check by eye with `--hero_models-only`, `--builtin_optics-only`
-  and `--arsenal-only`.
+- A gun model with its own optic or odd outline can say so in
+  `Look.GUN_MOUNTS` (no gun uses these since the bought-in hero guns were
+  removed, but `Look` still honours them): "scope" (the eyepiece's middle
+  and glass radius in the file's own space, and whether it is closed) has
+  `Look._builtin_scope` take a fitted optic's model off and look through
+  the gun's own scope instead, with a "Lens" for a lens scope's picture;
+  "bore" clears a sight window (`Look._clear_sight`); "hold" and "sight"
+  name the hands and eye point where `Look._measure_hold` would be fooled;
+  "carry" lifts the low carry back into the first-person view. Check
+  guns by eye with `--arsenal-only`.
 - Attachments are items tagged "attachment" plus their slot tag ("optic",
   "muzzle", "grip", "magazine"), each an optional loadout slot
   (`Loadout.ATTACHMENT_SLOTS`). They fit every primary and never a sidearm

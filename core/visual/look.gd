@@ -434,23 +434,12 @@ const GUN_MODELS := [
 	["smg", "Verge_SMG.glb", 0.0],
 	["marksman", "Verge_Marksman.glb", 0.0],
 	["shotgun", "Verge_Shotgun.glb", 0.0],
-	["starter", "AR_5.glb"],
+	["starter", "Verge_Scrap.glb", 0.0],
 	["rifle", "Verge_Carbine.glb", 0.0],
 ]
-## Hero guns: bought-in models with their own painted, worn PBR materials,
-## kept in `HERO` (built there by `tools/hero_models`). Their license lets
-## them ship inside the game but not be handed out as loose files, so they
-## are committed only while the repository is private
-## (`assets/hero/README.md`); without them each falls back to its pack
-## model and length here. A hero gun keeps its own materials: no house
-## finish, no glowing kit, no emitter ring and no weathering on top, which
-## would strip its maps.
+## Bought-in hero models with their own painted maps (`assets/hero`,
+## built by `tools/hero_models`): now only the Scrapper's enduro.
 const HERO := "res://assets/hero/"
-const HERO_GUNS := {
-	"Hero_Pistol.glb": ["Pistol_1.glb", 0.24],
-	"Hero_Marksman.glb": ["Sniper_2.glb", 0.72],
-	"Hero_Rifle.glb": ["AR_2.glb", 0.72],
-}
 const DEFAULT_GUN := "AR_3.glb"
 ## Guns built for this game in Blender (`tools/blender/build_guns.py`):
 ## files named `Verge_*`, kept here. Each carries its own materials and
@@ -466,7 +455,6 @@ const OWN_CARRY_SIDEARM := Vector3(0.0, 0.05, 0.0)
 ## this gives how far along the gun the optic goes (0 at the stock, 1 at the
 ## muzzle), and the grip and magazine mounts as [along, up from the bottom].
 const GUN_MOUNTS := {
-	"AR_5.glb": {"optic": 0.55, "grip": [0.82, 0.32], "magazine": [0.36, 0.3]},
 	"AR_2.glb": {"optic": 0.5, "grip": [0.82, 0.62], "magazine": [0.6, 0.5]},
 	"SMG_1.glb": {"optic": 0.62, "grip": [0.66, 0.62], "magazine": [0.84, 0.55]},
 	"Sniper_2.glb": {"optic": 0.5, "grip": [0.72, 0.4], "magazine": [0.45, 0.32]},
@@ -489,18 +477,6 @@ const GUN_MOUNTS := {
 	# through the gun's own scope (`_builtin_scope`).
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
-	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
-			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
-			"scope": [Vector3(-0.223, 0.2986, 0.0), 0.0085, false, 0.06, 0.12],
-			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
-			"carry": Vector3(0.0, 0.08, -0.04)},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.26, 0.83, false],
-			"scope": [Vector3(-0.222, 0.068, 0.0), 0.016, true, 0.09, 0.09],
-			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
-			"carry": Vector3(0.0, 0.08, -0.04)},
-	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
-			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
-			"carry": Vector3(0.0, 0.05, 0.0)},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
 ## wins. The warm (wood and leather) parts of the pack's models become glowing
@@ -739,12 +715,10 @@ func warm_people() -> void:
 		for path in paths:
 			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 				_warming.append(path)
-	# The hero models too (the guns, the Scrapper bike): each is 300 ms to a
-	# second of painted textures, which the first rack, hand or showroom that
-	# shows one otherwise loads in its frame.
+	# The hero model too (the Scrapper's bike): 300 ms to a second of
+	# painted textures, which the first showroom that shows it otherwise
+	# loads in its frame.
 	var heroes: Array[String] = [HERO + "Enduro.glb"]  # `VehicleModel.ENDURO`
-	for file: String in HERO_GUNS:
-		heroes.append(HERO + file)
 	for path in heroes:
 		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 			_warming.append(path)
@@ -838,6 +812,25 @@ func breathe(art: Node) -> bool:
 	await get_tree().process_frame
 	_since_breath = Time.get_ticks_usec()
 	return is_instance_valid(art)
+
+
+## Works `job` out and returns what it gives: on another thread while
+## decoration is spread under the lane (`spread_dressing`), the frames going
+## on meanwhile, else at once. For plain data only (mesh arrays, numbers):
+## `job` may read the map but never touch the scene tree. Null if `art` went
+## meanwhile, and the caller must stop.
+func off_thread(art: Node, job: Callable) -> Variant:
+	if not spread_dressing:
+		return job.call()
+	var out := []
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	_since_breath = Time.get_ticks_usec()
+	if not is_instance_valid(art) or out.is_empty():
+		return null
+	return out[0]
 
 
 ## Benches (`tests/visual/trip.gd`) turn this on: a build step or an
@@ -1013,7 +1006,7 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 		if keep_named and not str(piece.name).begins_with("@"):
 			continue
 		var mat := _piece_material(piece)
-		var layout := _layout(piece.mesh.surface_get_arrays(0))
+		var layout := _layout(MeshArrays.of(piece.mesh, 0))
 		if mat == null or layout == "":
 			continue
 		var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
@@ -1097,7 +1090,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 					skin.add_bind(bone, pose)
 			remap.append(binds[bind_key])
 		for i in part.mesh.get_surface_count():
-			var arrays := part.mesh.surface_get_arrays(i)
+			var arrays := MeshArrays.of(part.mesh, i)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null or points.is_empty():
 				continue
@@ -1154,14 +1147,14 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var first: Array = (pieces[0] as MeshInstance3D).mesh.surface_get_arrays(0)
+	var first: Array = MeshArrays.of((pieces[0] as MeshInstance3D).mesh, 0)
 	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
 	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
 	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
 	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
 	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
 	for piece: MeshInstance3D in pieces:
-		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		var arrays: Array = MeshArrays.of(piece.mesh, 0)
 		var xform := piece.transform
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
@@ -1731,13 +1724,13 @@ func _pop_storm(mat: ShaderMaterial, accent: Color) -> ShaderMaterial:
 			return lit
 		if extend <= 0.0:
 			return _folded_copy(lit)
-		var part := lit.duplicate() as ShaderMaterial
+		var part := copy_shader_material(lit)
 		part.set_meta("tech_full", lit)
 		part.set_shader_parameter("extend", extend)
 		return part
 	var use := mat
 	if float(pop) < 0.5:
-		use = mat.duplicate() as ShaderMaterial
+		use = copy_shader_material(mat)
 		use.set_shader_parameter("storm_pop", 1.0)
 	use.set_shader_parameter("storm_rim", Vector3(accent.r, accent.g, accent.b))
 	_bind_storm(use)
@@ -3364,14 +3357,6 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	if file.begins_with(OWN_GUN_PREFIX) and ResourceLoader.exists(OWN_GUNS + file):
 		path = OWN_GUNS + file
 		hero = true
-	elif HERO_GUNS.has(file):
-		hero = ResourceLoader.exists(HERO + file)
-		if hero:
-			path = HERO + file
-		else:
-			length = HERO_GUNS[file][1]
-			file = HERO_GUNS[file][0]
-			path = WEAPONS + file
 	var model := _instance(path)
 	if model == null:
 		return null
@@ -4950,7 +4935,7 @@ func set_extend(model: Node3D, extend: float) -> void:
 			elif extend <= 0.0:
 				pick = folded
 			else:
-				pick = mat if mat != full and mat != folded else full.duplicate() as ShaderMaterial
+				pick = mat if mat != full and mat != folded else copy_shader_material(full)
 				pick.set_meta("tech_full", full)
 				pick.set_shader_parameter("extend", extend)
 			if pick != mat:
@@ -5044,6 +5029,48 @@ func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: 
 	return mat
 
 
+## The uniforms each shader declares, by its code (no renderer asked):
+## [code length, names].
+static var _uniforms := {}
+static var _uniform_regex: RegEx
+
+
+## A copy of `mat` as `duplicate()` makes it (shader, priority, next pass,
+## every parameter set on it, its metadata), without the property list
+## `duplicate()` reads, which asks the renderer for the shader's uniforms
+## and their defaults and so waits on it (every frame under a separate
+## render thread). A parameter never set keeps the shader's default, as it
+## would in a duplicate.
+static func copy_shader_material(mat: ShaderMaterial) -> ShaderMaterial:
+	var copy := ShaderMaterial.new()
+	copy.shader = mat.shader
+	copy.render_priority = mat.render_priority
+	copy.next_pass = mat.next_pass
+	for param: String in _uniform_names(mat.shader):
+		var value: Variant = mat.get_shader_parameter(param)
+		if value != null:
+			copy.set_shader_parameter(param, value)
+	for key: StringName in mat.get_meta_list():
+		copy.set_meta(key, mat.get_meta(key))
+	return copy
+
+
+static func _uniform_names(shader: Shader) -> PackedStringArray:
+	if shader == null:
+		return PackedStringArray()
+	var code := shader.code
+	var known: Variant = _uniforms.get(shader.get_instance_id())
+	if known != null and int(known[0]) == code.length():
+		return known[1]
+	if _uniform_regex == null:
+		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
+	var names := PackedStringArray()
+	for found in _uniform_regex.search_all(code):
+		names.append(found.get_string(1))
+	_uniforms[shader.get_instance_id()] = [code.length(), names]
+	return names
+
+
 ## The folded copy of the drawn-out material `full` (one marked "tech_fold"),
 ## made the first time it is asked for. Every drawn-out material has one,
 ## including copies of it (a storm-lit one, `_pop_storm`), so `set_extend`
@@ -5053,7 +5080,7 @@ func _folded_copy(full: ShaderMaterial) -> ShaderMaterial:
 	var known: WeakRef = _folded.get(id)
 	var folded: ShaderMaterial = known.get_ref() if known != null else null
 	if folded == null:
-		folded = full.duplicate() as ShaderMaterial
+		folded = copy_shader_material(full)
 		folded.set_shader_parameter("extend", 0.0)
 		folded.set_meta("tech_full", full)
 		_folded[id] = weakref(folded)

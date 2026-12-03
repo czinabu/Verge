@@ -638,12 +638,23 @@ date in the same PR.
   (`Raid.spawn_bot`: the world's `equip_bot` with the bot's seed, or its
   raider kit, a warlord made one) is posed off in a world of its own, and
   each pose merged into one mesh coloured per vertex and simplified to
-  `FarBodies.triangles` on a worker thread. A few bake at once
-  (`PoseBaker.AT_ONCE`), but merging a pose costs a few milliseconds on
-  the main thread, so they take turns, one merge a frame
-  (`PoseBaker._merged_frame`), and a body's triangle list, the same in
-  every pose, is built once (`_index_cache`); until its look is baked a
-  bot stays a real body.
+  `FarBodies.triangles` on a worker thread. The main thread only catches
+  a pose (`PoseBaker.snapshot`: each skinned part's bind transforms,
+  worked out from its skeleton as `Skeleton3D` works them out, its place
+  in the body and its colours); posing the parts, merging and simplifying
+  (`build`, `simplified`) run on the worker, which poses a skinned part
+  exactly as `bake_mesh_from_current_skeleton_pose` does. The pose is
+  caught in the skeleton's `skeleton_updated` (`PoseBaker._grab`): only
+  then do its bones hold the modifiers' work (`WeaponArm.Hook`), which
+  the skeleton puts back once the renderer has them, so a pose read
+  between frames lacks the arm and the planted feet. Nothing is asked of
+  the renderer once a pose: a mesh's arrays are read once a run
+  (`MeshArrays.of`) and a texture's image once (`PoseBaker._image`),
+  since a read-back waits on the graphics card (baking used to cost
+  Ashfront a 30 ms hitch every few frames; see "Waiting on the renderer"
+  in `view-budget.md`). A few bake at once (`PoseBaker.AT_ONCE`), catching one pose a
+  frame between them (`PoseBaker._merged_frame`); until its look is baked
+  a bot stays a real body (`tests/pose_baker_tests.gd`).
   Build and height are not part of the look: a copy is scaled to the
   body's height. Clothes and skin are not either: the vertices mark the
   undersuit (top and legs) and bare skin, and each instance carries the

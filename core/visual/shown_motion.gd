@@ -29,6 +29,7 @@ var _to := Transform3D.IDENTITY
 var _true := Transform3D.IDENTITY
 var _shown := Transform3D.IDENTITY
 var _swapped := false
+var _skin: Node
 
 
 func _ready() -> void:
@@ -64,26 +65,42 @@ func _process(_delta: float) -> void:
 func show_at(ticks: int, fraction: float) -> void:
 	if _body == null or not is_instance_valid(_body) or not _body.is_inside_tree():
 		return
-	var now := _true if _swapped and _body.global_transform.is_equal_approx(_shown) else _body.global_transform
+	var at_shown := _swapped and _body.global_transform.is_equal_approx(_shown)
+	var now := _true if at_shown else _body.global_transform
 	_swapped = false
 	if ticks != _tick:
 		var steady := ticks == _tick + 1 and _to.origin.distance_to(now.origin) < JUMP
 		_from = _to if steady else now
 		_to = now
 		_tick = ticks
-	var thinned: bool = _body is Actor and (_body as Actor).tick_every > 1
+	# A thinned body steps several ticks at once, and one drawn as a far
+	# copy (`ActorSkin.far`, past 60 m) shows nothing a tick's step would
+	# move visibly: both are shown where they stand.
+	var thinned: bool = _body is Actor and ((_body as Actor).tick_every > 1 or _drawn_far())
 	var shown := now if thinned else _from.interpolate_with(_to, clampf(fraction, 0.0, 1.0))
 	if not is_nan(live_yaw):
 		shown.basis = Basis(Vector3.UP, live_yaw).scaled(now.basis.get_scale())
 		live_yaw = NAN
 	if shown.is_equal_approx(now):
-		_body.global_transform = now
+		# Setting a body's place tells every node under it, its whole skin:
+		# only when it is not already there.
+		if at_shown:
+			_body.global_transform = now
 		return
 	_true = now
 	_shown = shown
 	_body.global_transform = shown
 	_shown = _body.global_transform
 	_swapped = true
+
+
+## Whether the body's skin is drawn as a far copy (`FarBodies`) just now.
+func _drawn_far() -> bool:
+	if _skin == null or not is_instance_valid(_skin):
+		_skin = _body.get_node_or_null("Skin")
+		if _skin == null:
+			return false
+	return _skin.get("far") == true
 
 
 ## The shown motion of `body`, or null where nothing dresses it.
