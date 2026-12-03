@@ -105,6 +105,8 @@ const KEEPERS := {
 }
 ## The back room's stall (a shop with "stall" in the shop list): down the
 ## alley between the first two fronts on the west side of Market Row.
+## How far a shop's goods on show are drawn (`_display`).
+const STILL_REACH := 45.0
 const STALL_AT := Vector3(-STREET_HALF, 0, 92.0)
 
 ## The civic square, east of the spire: the clan hall on its far side, the
@@ -1128,6 +1130,9 @@ func _display(id: String, at: Vector3, yaw: float, turn := Basis.IDENTITY, size 
 		return
 	var display := Node3D.new()
 	display.set_meta("display_item", id)
+	# Goods on a shelf never move: baked to a few draws, no shadow, and
+	# drawn only from the street (`Look.bake_still`).
+	display.set_meta("still", STILL_REACH)
 	display.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	var model := Node3D.new()
 	model.name = "Model"
@@ -1168,6 +1173,10 @@ func _show_vehicle(id: String, at: Vector3, yaw: float) -> void:
 	vehicle.free()
 	var display := Node3D.new()
 	display.set_meta("display_item", id)
+	# Parked for good: baked like the goods on a shelf, seen from further,
+	# and big enough that its shadow grounds it.
+	display.set_meta("still", STILL_REACH * 2.0)
+	display.set_meta("still_shadow", true)
 	display.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	var model := Node3D.new()
 	model.name = "Model"
