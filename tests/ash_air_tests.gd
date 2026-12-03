@@ -31,6 +31,9 @@ static func run(t: Node) -> void:
 	t.check(Look.skyline_foot_haze(thick) > foot, "and deeper when war closes the horizon in")
 	t.check(float(ash.smoke.get("sun", 1.0)) <= 1.5 and float(ash.smoke.get("scatter", 0.0)) <= 0.4,
 			"the ground smoke is lit gently, so it is no pale band along the horizon")
+	var shafts: GDScript = load("res://worlds/ashfront/sunshafts.gd")
+	t.check(float(shafts.call("strength", 1.0, 0.0)) <= 0.15,
+			"all-out war closes the sky: sun shafts all but gone, no pale streaks")
 	# A rim of the haze's light round figures, only where a mood asks.
 	t.check(float(calm.actor_rim) > 0.0 and is_zero_approx(float(Look.mood_values({}).actor_rim)),
 			"Ashland figures take a rim of the haze's light; other moods none unless they ask")

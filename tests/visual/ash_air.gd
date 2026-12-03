@@ -7,12 +7,16 @@ extends RefCounted
 ## ("ash_air_<view>_quiet.png", "..._war.png"), on High graphics so the
 ## ground smoke is drawn. The "player" views stand the player in front of
 ## the camera, third person, so how dark a body reads against the haze shows.
-## ASH_AIR_VIEWS=player_city,low shoots only those.
+## ASH_AIR_VIEWS=player_city,low shoots only those, ASH_AIR_STEPS=war only
+## that step. ASH_AIR_HIDE=volumetric,glow,particles,skyfire,sunshafts turns those off
+## (or any node whose script file has that name),
+## to find what a pale patch in a shot comes from.
 
 const GameSettings := preload("res://core/settings/game_settings.gd")
 
 
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
 	GameSettings.persist = false
 	GameSettings.set_value("graphics", GameSettings.GRAPHICS_HIGH)
 	var raid := Raid.new()
@@ -45,9 +49,14 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var mood := raid.map.get_node_or_null("WarMood")
 	if mood != null:
 		mood.set("follow", 100.0)
+	var steps := OS.get_environment("ASH_AIR_STEPS")
+	var hide := OS.get_environment("ASH_AIR_HIDE").split(",", false)
 	for step: Array in [[0.0, "quiet"], [1.0, "war"]]:
+		if steps != "" and str(step[1]) not in steps.split(","):
+			continue
 		raid.war.intensity = step[0]
 		await v._settle(30)
+		_hide(raid, hide)
 		for view: Array in views:
 			if only != "" and str(view[0]) not in only.split(","):
 				continue
@@ -82,3 +91,22 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			await v._settle(200)
 			await v._shot(out_dir.path_join("ash_air_sky_%s.png" % step[1]))
 	raid.queue_free()
+
+
+## Turns off what `ASH_AIR_HIDE` names, to see what a patch in a shot is.
+static func _hide(raid: Node, hide: PackedStringArray) -> void:
+	if hide.is_empty():
+		return
+	var env := (raid.get_tree().get_first_node_in_group(GameSettings.ATMOSPHERE_GROUP) as WorldEnvironment)
+	if env != null:
+		if "volumetric" in hide:
+			env.environment.volumetric_fog_enabled = false
+		if "glow" in hide:
+			env.environment.glow_enabled = false
+	for node: Node in raid.find_children("*", "", true, false):
+		if "particles" in hide and node is GPUParticles3D:
+			(node as GPUParticles3D).visible = false
+		var script := node.get_script() as Script
+		var file := script.resource_path.get_file().get_basename() if script != null else ""
+		if file in hide and node is Node3D:
+			(node as Node3D).visible = false

@@ -2476,6 +2476,10 @@ func trim(kind: String) -> Material:
 			shaft.set_shader_parameter("top_fade", 0.04)
 			shaft.set_shader_parameter("foot", 0.0)
 			shaft.set_shader_parameter("near_fade", 40.0)
+		else:
+			# Sunlight through smoke takes the smoke's colour: a deep amber,
+			# never a pale cream band across the haze.
+			shaft.set_shader_parameter("tint", Color(1.0, 0.5, 0.24))
 		_materials[key] = shaft
 		return shaft
 	if kind == "lava":
