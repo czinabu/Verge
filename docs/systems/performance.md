@@ -98,6 +98,11 @@ Drawing (the renderer's CPU and the draw calls):
   bake: test it with `tests/far_bodies_tests.gd`.
 - A world's far, view-only spectacle (a scenery army, skyfire, giants)
   scales with `GameSettings.war_share` and costs no simulation.
+- Firing effects (flashes, tracers, smoke, cases, sparks) never make a
+  node a shot: they go through `ShotFx`, one `MultiMesh` a layer drawn in
+  one call, with caps, ranges from the camera and a few shadowless flash
+  lights (guns-and-feel.md, "Firing effects"). A new effect that fires
+  often is a new layer or family there, not nodes and tweens.
 
 Never waiting on the renderer (it stops the frame every time, see "Waiting
 on the renderer" in `view-budget.md`):

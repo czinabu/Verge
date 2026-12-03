@@ -106,6 +106,9 @@ const SUPPRESSED_REACH := 45.0
 const MODEL_KICK_AIMED := 0.4
 ## Effects. Power weapons use these to look and sound like what they are.
 var tracer_color := Color(1.0, 0.85, 0.4)
+## The gun's firing effects (`ShotFx.FAMILIES`): its flash, smoke, casing,
+## tracer and what its rounds do where they land. Data on the item ("fx").
+var fx := "rifle"
 var shot_sound := "shot"
 ## "bullet" for ordinary rounds. Power weapons name their own ("rail",
 ## "plasma", "arc") so feeds and guards can tell them apart.
@@ -685,6 +688,8 @@ func _fire() -> void:
 	var air_bloom := lerpf(1.0, actor.air_bloom_mult, actor.air_aim())
 	_bloom = minf(max_bloom * air_bloom, _bloom + bloom_per_shot * air_bloom)
 	var to := from + aim * max_range
+	# The shot is judged from the eyes; what is drawn leaves the barrel.
+	var drawn_from := muzzle_point(from + aim * 0.8 - Vector3(0, 0.15, 0))
 	for i in pellets:
 		var dir := spread_dir(aim, spread, _rng.randf(), _rng.randf())
 		var muzzle := from + dir * 0.8 - Vector3(0, 0.15, 0)
@@ -692,12 +697,12 @@ func _fire() -> void:
 			_launch(muzzle, dir)
 			continue
 		to = _trace_shot(from, dir)
-		# The shot is judged from the eyes; what is drawn leaves the barrel.
-		var drawn_from := muzzle_point(muzzle)
 		if beam_time > 0.0:
-			Fx.beam(actor.get_parent(), drawn_from, to, tracer_color, beam_time)
+			ShotFx.tracer(actor.get_parent(), fx, drawn_from, to, tracer_color, beam_time)
 		elif not quiet:
-			Fx.tracer(actor.get_parent(), drawn_from, to, tracer_color)
+			ShotFx.tracer(actor.get_parent(), fx, drawn_from, to, tracer_color)
+	ShotFx.muzzle(actor.get_parent(), fx, drawn_from, aim, tracer_color, ejection_point(drawn_from, aim),
+			actor.global_position.y + 0.02, actor.is_player, quiet)
 	fired.emit(from, to)
 	if projectile == "":
 		Sfx.pass_by(from, to, actor)
@@ -751,6 +756,23 @@ func muzzle_point(fallback: Vector3) -> Vector3:
 	if hand != null and hand.has_meta("shown"):
 		at = (hand.get_meta("shown") as Transform3D) * (hand.global_transform.affine_inverse() * at)
 	return at
+
+
+## Where a spent case leaves the gun as it is drawn: the "Grip" marker's
+## point carried a third of the way to the muzzle and up onto the
+## receiver, so it is the same place on the gun in either view. View
+## only. `muzzle` is where the shot is drawn from (`muzzle_point`).
+func ejection_point(muzzle: Vector3, aim: Vector3) -> Vector3:
+	var grip := visual.get_node_or_null("Grip") as Node3D if visual != null else null
+	if grip == null and visual != null:
+		grip = visual.get_node_or_null("Model/Grip") as Node3D
+	if grip == null or not grip.is_inside_tree():
+		return muzzle - aim * 0.4 + Vector3.UP * 0.04
+	var at := grip.global_position
+	var hand := actor.hand if actor != null else null
+	if hand != null and hand.has_meta("shown"):
+		at = (hand.get_meta("shown") as Transform3D) * (hand.global_transform.affine_inverse() * at)
+	return at.lerp(muzzle, 0.3) + Vector3.UP * 0.06
 
 
 ## The patterned kick (up, side; degrees) of the `shot`th shot of a spray,
@@ -816,7 +838,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			return end
 		var at: Vector3 = hit.position
 		var body := hit.collider as Actor
-		Fx.impact(actor.get_parent(), at, hit.get("normal", Vector3.ZERO), body != null)
+		ShotFx.impact(actor.get_parent(), fx, at, hit.get("normal", Vector3.ZERO), body != null, tracer_color)
 		Sfx.impact(at, hit.collider, body != null, actor)
 		if body != null:
 			if not body in struck:
@@ -979,21 +1001,29 @@ class Round extends Node3D:
 	var turn_rate := 2.0
 	var _age := 0.0
 	var _done := false
+	var _body: MeshInstance3D
+	## The charge's slow tumble as it flies, radians a second.
+	const TUMBLE := 7.0
+
+	## Turns the model nose first along its flight (a charge tumbles).
+	func _face_along() -> void:
+		if _body == null or velocity.length_squared() < 0.0001:
+			return
+		var dir := velocity.normalized()
+		if kind == "grenade":
+			_body.rotation = Vector3(_age * TUMBLE, _age * TUMBLE * 0.6, 0.0)
+			return
+		_body.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
 
 	func _ready() -> void:
 		if splash_radius > 0.0:
 			Gun.live_rounds.append(self)
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.14 if kind == "grenade" else 0.18
-		mesh.height = mesh.radius * 2.0
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = color
-		mesh.material = mat
-		var body := MeshInstance3D.new()
-		body.mesh = mesh
-		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(body)
+		# The Blender model of the round (`ShotFx.round_model`), view only:
+		# none on a headless server.
+		_body = ShotFx.round_model(kind)
+		if _body != null:
+			add_child(_body)
+			_face_along()
 
 	func _exit_tree() -> void:
 		Gun.live_rounds.erase(self)
@@ -1029,7 +1059,8 @@ class Round extends Node3D:
 			_burst(hit.position, null)
 			return
 		global_position = to
-		Fx.trail(get_parent(), from, to, color)
+		_face_along()
+		ShotFx.exhaust(get_parent(), kind, from, to, color)
 		if _age >= fuse:
 			_burst(global_position, null)
 
@@ -1047,5 +1078,6 @@ class Round extends Node3D:
 			Combat.deal(ride, hull)
 		Gun.splash(source, at, splash_radius, splash_damage, damage_kind, self)
 		Fx.burst(get_parent(), at, splash_radius, color)
+		ShotFx.blast(get_parent(), at, splash_radius, color)
 		Sfx.play("plasma_burst", at)
 		queue_free()
