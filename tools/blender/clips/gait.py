@@ -73,8 +73,8 @@ def _cycle(name: str, frames: int, duty: float, front: float, back: float, lift:
 			s = a * sign
 			# On an arc about the shoulder, the elbow held near 90 deg: up to
 			# the chest and in toward the middle in front, down past the hip
-			# pocket behind.
-			hand = (side_x * (0.95 - 0.2 * s), 1.2 + 0.6 * swing * s + 0.25 * swing * s * s,
+			# pocket behind (clear of it, not brushing the hip).
+			hand = (side_x * (1.0 - 0.25 * s), 1.2 + 0.6 * swing * s + 0.25 * swing * s * s,
 					-0.1 - swing * s)
 			# A loose fist, thumb up and the knuckles forward, tipping in as
 			# it comes forward.
@@ -121,6 +121,6 @@ RUN = _cycle("Verge_Run", 31, duty=0.34, front=0.4, back=0.5, lift=0.18, heel=0.
 # The sprint: a foot down a bit over half the time, a longer reach and push
 # behind, the heel kicked up high under the hips, more lean and arm drive.
 SPRINT = _cycle("Verge_Sprint", 30, duty=0.27, front=0.4, back=0.55, lift=0.3, heel=0.9, toe_up=0.1,
-		drop=0.05, bounce=0.05, lean=0.2, twist=0.16, swing=0.3, width=0.03)
+		drop=0.05, bounce=0.05, lean=0.2, twist=0.16, swing=0.25, width=0.03)
 
 CLIPS = [RUN, SPRINT]
