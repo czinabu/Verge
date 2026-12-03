@@ -524,6 +524,24 @@ var _boost_yaw := NAN
 var _slide_dir := Vector3.ZERO
 var _slide_from := 0.0
 var _was_on_floor := true
+## Standing still on solid ground (`_rest_move`): a body that asks for no
+## move and stood unmoved on a plain static floor after its last real move
+## gets that move's outcome again instead of a new physics move, which is
+## the costliest thing an actor does a tick (about half of a battle's
+## bodies are standing at any time). A real move still runs every
+## `REST_RECHECK` ticks, and at once whenever anything differs: it was moved
+## from outside (a teleport, a vehicle seat), it wants to move or jump, it
+## rides an updraft, a dash or a lunge, or its floor is anything but a plain
+## `StaticBody3D` (a lift, a vehicle, another body). Off with `rest_skip`.
+static var rest_skip := true
+const REST_RECHECK := 8
+## Where the last real move left the body, the vertical speed it left, and
+## how many moves have been skipped since; `_rest_ok` says that move stood
+## still on a plain static floor.
+var _rest_at := Vector3.INF
+var _rest_vy := 0.0
+var _rest_skipped := 0
+var _rest_ok := false
 ## Where the feet last stood, and whether the worn rig counts its ceiling
 ## from there (`_ceiling_from_floor`, asked again when the rig changes).
 var _floor_y := NAN
@@ -559,8 +577,17 @@ func _init() -> void:
 	add_child(hand)
 
 
+func _enter_tree() -> void:
+	ActorIndex.changed()
+
+
+func _exit_tree() -> void:
+	ActorIndex.changed()
+
+
 func _ready() -> void:
 	add_to_group("actors")
+	ActorIndex.changed()
 	collision_layer = LAYER_ACTORS
 	collision_mask = LAYER_WORLD | LAYER_ACTORS | LAYER_VEHICLES
 	floor_snap_length = 0.3
@@ -854,6 +881,34 @@ func hit_from_behind(info: DamageInfo) -> bool:
 	var facing := Basis(Vector3.UP, cmd.yaw) * Vector3.FORWARD
 	return facing.angle_to(flat.normalized()) >= PI - deg_to_rad(rear_arc_deg)
 
+## Whether this tick's move can be the last one's again (`rest_skip`):
+## asked with the velocity set for the move, before it.
+func _can_rest(rise: float) -> bool:
+	if not rest_skip or not _rest_ok or _rest_skipped >= REST_RECHECK or rise != 0.0:
+		return false
+	if velocity.x != 0.0 or velocity.z != 0.0 or velocity.y > 0.0:
+		return false
+	return global_position == _rest_at
+
+
+## Notes what a real move did, for `_can_rest`: whether the body stood
+## still on a plain static floor, touching nothing else.
+func _after_move(from: Vector3) -> void:
+	_rest_skipped = 0
+	_rest_at = global_position
+	_rest_vy = velocity.y
+	_rest_ok = false
+	if not is_on_floor() or not from.is_equal_approx(global_position):
+		return
+	if velocity.x != 0.0 or velocity.z != 0.0 or get_platform_velocity() != Vector3.ZERO:
+		return
+	for i in get_slide_collision_count():
+		var collider := get_slide_collision(i).get_collider()
+		if not (collider is StaticBody3D) or collider is AnimatableBody3D:
+			return
+	_rest_ok = true
+
+
 func _simulate_movement(delta: float) -> void:
 	var on_floor := is_on_floor()
 	var yaw_basis := Basis(Vector3.UP, cmd.yaw)
@@ -1078,13 +1133,19 @@ func _simulate_movement(delta: float) -> void:
 	var fall_speed := -velocity.y
 	var gliding := flight.is_gliding
 	var diving := special_left > 0.0 and special_kind == "dive"
-	if tick_every > 1:
-		# One longer step: the engine moves a body by one tick of velocity.
-		velocity *= tick_every
-		move_and_slide()
-		velocity /= tick_every
+	if _can_rest(rise):
+		_rest_skipped += 1
+		velocity.y = _rest_vy
 	else:
-		move_and_slide()
+		var from := global_position
+		if tick_every > 1:
+			# One longer step: the engine moves a body by one tick of velocity.
+			velocity *= tick_every
+			move_and_slide()
+			velocity /= tick_every
+		else:
+			move_and_slide()
+		_after_move(from)
 	if rise != 0.0:
 		# Landed or bumped a roof: the slide already took the speed off.
 		velocity.y = minf(velocity.y, 0.0) if is_on_floor() or is_on_ceiling() else velocity.y - rise

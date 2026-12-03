@@ -654,28 +654,42 @@ func _build_environment() -> void:
 	# the thick of an ash storm. The war mood is Ashfront's own.
 	Planet.atmosphere(self, planet, {
 		# All-out war: a blood-red and black sky, the horizon closing in and
-		# the sun all but gone, but fog does not start inside 28 m and is not
-		# solid before 120 m, so a fight at 30–50 m stays readable.
-		# Look.soften_storm enforces that floor even if these numbers are
-		# pushed. The column of smoke is overhead, not a wall at eye level.
-		"sky_tint": Color(0.32, 0.18, 0.15),
-		"sky_saturation": 0.38,
-		"sky_energy": 0.38,
-		"fog_color": Color(0.42, 0.3, 0.24),
-		"fog_density": 0.86,
-		"fog_depth_begin": 28.0,
-		"fog_depth_end": 120.0,
-		"fog_depth_curve": 1.0,
+		# the sun all but gone, but fog does not start inside 30 m and is
+		# full only past the rim, so a fight at 30–50 m stays readable and
+		# the walls and the city still stand as dark shapes in a dark red
+		# smoke (Caleb's playtest: solid by 120 m in a pale brown turned
+		# them to flat glowing cutouts). Look.soften_storm enforces the
+		# floor even if these numbers are pushed. The column of smoke is
+		# overhead, not a wall at eye level.
+		# The sky keeps some of its smoky red cloud (Caleb: the top half of
+		# the screen went to dead black), the horizon still burning hottest.
+		"sky_tint": Color(0.45, 0.24, 0.18),
+		"sky_saturation": 0.5,
+		"sky_energy": 0.6,
+		"fog_color": Color(0.36, 0.12, 0.07),
+		"fog_density": 0.84,
+		"fog_depth_begin": 30.0,
+		"fog_depth_end": 280.0,
+		"fog_depth_curve": 0.9,
 		"fog_height": 1.1,
 		"fog_height_density": 0.12,
 		"haze_height": 0.4,
 		"sun_color": Color(0.95, 0.68, 0.55),
 		"sun_energy": 1.35,
-		"ambient_color": Color(0.45, 0.45, 0.47),
-		"ambient_energy": 1.75,
-		"exposure": 1.35,
-		"saturation": 0.6,
-		"contrast": 1.22,
+		# The shade filled a little cool and brighter, so a soldier out of
+		# the firelight still reads against the red (Caleb: all-out war was
+		# too dark to see in; his Helldivers night shots keep blue shadows
+		# under warm fire).
+		# Mostly this cool fill rather than the red sky's, so the shade is
+		# a clear blue-violet against the orange fire (colour contrast, not
+		# one red over everything).
+		"ambient_color": Color(0.36, 0.38, 0.66),
+		"ambient_energy": 2.1,
+		"sky_fill": 0.25,
+		"exposure": 1.55,
+		"saturation": 0.82,
+		# Less crush: at 1.22 everything out of the light went to black.
+		"contrast": 1.12,
 		"glow": 0.9,
 	})
 	Look.weather(self, "embers", 45.0)
@@ -687,7 +701,8 @@ func _build_environment() -> void:
 		Look.weather(self, "ash", 45.0)
 		_ash = get_node_or_null("Weather") as GPUParticles3D
 		if _ash != null:
-			_ash.amount = 2600
+			# Fewer specks: a thick cloud of them washed the view out.
+			_ash.amount = 1500
 			_ash.name = "Ash"
 		# And thick right at your face (Caleb's pick, "Thick air around
 		# you"): big ash flakes fluttering down and sparks rising, kept in a
@@ -2561,7 +2576,7 @@ func _dress_fires(art: Node3D) -> void:
 			lit += 1
 			var glow := Look.lamp(Color(1.0, 0.45, 0.15), 7.0, 22.0)
 			# The fire lights the smoke round it, so it burns through the haze.
-			glow.light_volumetric_fog_energy = 4.0
+			glow.light_volumetric_fog_energy = 7.0
 			glow.position = at + Vector3(0, 1.2, 0)
 			art.add_child(glow)
 
@@ -2645,21 +2660,19 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	mat.scale_curve = grow_tex
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.9, 0.35, 0.1, 0.0))
-	fade.add_point(0.06, Color(0.32, 0.14, 0.08, 0.6))
-	fade.add_point(0.4, Color(0.09, 0.08, 0.08, 0.5))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.06, 0.06, 0.0))
+	# sRGB (`Look.smoke_card`): fire-lit at the root, then a dark brown
+	# that stands against the haze and still reads against the black sky.
+	fade.add_point(0.06, Color(0.45, 0.2, 0.1, 0.6))
+	fade.add_point(0.4, Color(0.2, 0.12, 0.09, 0.5))
+	fade.set_color(fade.get_point_count() - 1, Color(0.12, 0.08, 0.07, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex
 	var quad := QuadMesh.new()
 	quad.size = Vector2(13, 13)
-	var draw := StandardMaterial3D.new()
-	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	draw.vertex_color_use_as_albedo = true
-	draw.albedo_texture = Look._soft_dot()
-	quad.material = draw
+	# Its ramp is read as the colours written, and a card fades in from 3 m
+	# to 10 m from the camera so smoke never smears across the lens.
+	quad.material = Look.smoke_card(3.0, 10.0)
 	smoke.process_material = mat
 	smoke.draw_pass_1 = quad
 	smoke.visibility_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 90, 80))
@@ -3615,6 +3628,11 @@ func _dress_horizon(art: Node3D) -> void:
 func _plume(at: Vector3, width: float) -> GPUParticles3D:
 	var plume := _smoke(at, width)
 	(plume.draw_pass_1 as QuadMesh).size = Vector2(40, 40)
+	# Far plumes stand dark with the skyline (which keeps out of the fog
+	# too): through the fog and the lit ground smoke they turned pale cream.
+	var far_draw := ((plume.draw_pass_1 as QuadMesh).material as StandardMaterial3D).duplicate() as StandardMaterial3D
+	far_draw.disable_fog = true
+	(plume.draw_pass_1 as QuadMesh).material = far_draw
 	var mat := plume.process_material as ParticleProcessMaterial
 	mat.initial_velocity_min = 7.0
 	mat.initial_velocity_max = 10.0
