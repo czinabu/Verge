@@ -211,14 +211,51 @@ date in the same PR.
   (`ActorSkin._update_weapon_hum`), a draw as the hand takes the weapon,
   all heard out to `Gun.SHOT_REACH`, a round
   passing close is heard going by (`Sfx.pass_by`), a round leaves a puff
-  and a wall a mark for a few seconds (`Fx.impact`, at most `Fx.MAX_MARKS`;
-  `Combat.trace` gives the face's `normal`), the hit marker and its sound
+  and a wall a mark for a few seconds (`ShotFx.impact`, the mark at most
+  `Fx.MAX_MARKS`; `Combat.trace` gives the face's `normal`), the hit marker and its sound
   tell a head, plates soaking it (`DamageInfo.armored`, set by
   `HealthComponent`), plates breaking (`armor_broke`) and a kill apart
   (`Hud.HitMarker.kind_of`; online they ride `NetSession._hit_feedback`),
   and a round jolts the view (`PlayerController.bullet_flinch`), never the
   aim. Who shot you is not shown: that is the tactical visor's job.
   Check by eye with `visual_check.tscn -- <dir> --impacts-only`.
+- Firing effects (`core/fx/shot_fx.gd`, view only, nothing on a headless
+  server): every gun belongs to one effect family, named by its item's
+  "fx" stat (`Gun.fx`, "rifle" when unset; `ShotFx.FAMILIES`: rifle, smg,
+  pistol, marksman, shotgun, hand_cannon, rail, pulse, launcher, mortar).
+  The family sets the muzzle flash's shape and size, its glow and light,
+  the smoke, the spent case thrown out, the tracer (its width, length and
+  speed: a tracer flies from the muzzle to where the round stopped, the
+  hit itself still hitscan and judged from the eyes) and what a round does
+  where it lands ("dust", "plasma", "arc", "rail"). A new gun picks a
+  family as data; a new family is a new entry, never new effect code.
+  Everyday guns flash in powder's yellow, energy families in the gun's own
+  `tracer_color`. A suppressed gun (`quiet`) shows no flash, light or
+  tracer, only a wisp of smoke and its case.
+  The solid pieces are modelled in Blender (`tools/blender/fx/build_fx.py`,
+  in `assets/weapons/verge/fx/`): the flash shapes (star, cone, brake and
+  ring, drawn by `shot_flash.gdshader` from their UVs), the spent cases
+  (rifle, pistol, shotgun shell, the Rail Lance's glowing cell), the
+  Helion's rocket, the Arc Mortar's charge and the rail slug
+  (`ShotFx.round_model`, on `Gun.Round`). The rest is shaders on plain
+  quads: `shot_streak` (tracers, beams, sparks), `shot_glow` and
+  `shot_smoke`.
+  One view, one code path: every effect starts at `Gun.muzzle_point` (the
+  case at `Gun.ejection_point`), where the gun is drawn in whichever view,
+  and is drawn in the world, so first and third person show the same
+  flash, smoke, case and tracer.
+  Cheap at scale: one `ShotFx` node a world, a few layers each drawn as
+  one `MultiMesh` however many shots are live, stepped and written once a
+  frame; nothing is made or freed a shot, and each layer has a cap
+  (`ShotFx.CAPS`, a new particle replacing a live one past it). Past
+  `FLASH_RANGE` a flash is only its glow, held a few pixels across so a
+  far fight still shows; smoke, cases and impacts are made only within
+  `SMOKE_RANGE`, `CASING_RANGE` and `IMPACT_RANGE` of the camera; at most
+  `LIGHTS` flash lights burn at once, without shadows, the camera holder's
+  own shot always getting one. `tests/shot_fx_tests.gd` holds these;
+  check by eye with `visual_check.tscn -- <dir> --shots-only` (each family
+  firing on the Test Range, first and third person and from the side;
+  `--against <tag>` makes a before-and-after sheet).
   The hit marker is four tapered blades that snap in at the diagonals:
   pale cyan for flesh, steel blue for plates soaking it, bright cyan with
   shards flying off for plates breaking, amber with a diamond round the

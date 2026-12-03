@@ -120,6 +120,8 @@ func _ready() -> void:
 	OS.set_environment("ARES_ENEMY_CAP", _arg(args, "--enemy-cap", "0"))
 	if "--look" in args:
 		Look.enabled = true
+		# The firing effects too, so their cost is measured (`ShotFx`).
+		ShotFx.enabled = true
 	# `--helmet <id>` wears that helmet (a fresh profile has none), so the
 	# visor's readouts are drawn and measured as on a player's own profile.
 	var helmet := _arg(args, "--helmet", "")

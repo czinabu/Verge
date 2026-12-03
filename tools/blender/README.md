@@ -134,3 +134,19 @@ godot --headless --path . --import                                            # 
 
 Each building's wear (lit and burnt-out windows, where the parapet fell)
 is seeded by its file name, so a rebuild makes the same model.
+
+## Firing effects
+
+`fx/build_fx.py` builds the solid pieces of the firing effects
+(`ShotFx`, docs/systems/guns-and-feel.md "Firing effects"): the muzzle-flash
+shapes (star, cone, brake, ring; their UVs run from the bore out, read by
+`shot_flash.gdshader`), the spent cases (rifle, pistol, shotgun shell, the
+Rail Lance's cell) and the rounds that fly (the Helion's rocket, the Arc
+Mortar's charge, the rail slug). Each is one mesh at its size in the game,
+pointing along Godot's -Z.
+
+```
+tools/blender/run.sh tools/blender/fx/build_fx.py -- --export assets/weapons/verge/fx
+tools/blender/run.sh tools/blender/fx/build_fx.py -- --only round_rocket,casing_shell --render /tmp/fx
+godot --headless --path . --import                                            # then commit the .import files
+```

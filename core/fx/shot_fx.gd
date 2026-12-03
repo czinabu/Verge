@@ -1,0 +1,832 @@
+class_name ShotFx
+extends Node3D
+## The firing effects: muzzle flashes, the light they throw, smoke, spent
+## casings, tracers on their way, rail beams, rounds in flight and what a
+## round does where it lands (docs/systems/guns-and-feel.md "Firing effects").
+##
+## View only, and skipped entirely on a headless server: nothing here
+## touches the simulation. Every gun belongs to one effect family (its
+## item's "fx" stat, `FAMILIES`), so a new gun picks a family as data and
+## never needs new effect code. The same calls draw a shot in the first
+## and the third person: they start at `Gun.muzzle_point`, wherever the
+## gun is drawn, and are drawn in the world, never on the camera.
+##
+## Cheap at scale (docs/systems/performance.md): one `ShotFx` node per
+## world holds a few layers, each one `MultiMesh` drawn in one call however
+## many shots are live, with the particles stepped here and written into
+## its buffer once a frame. Nothing is made or freed per shot. Each layer
+## has a cap; past it a new particle takes the place of a live one. What a
+## far shot would add that nobody could see (smoke, casings, sparks) is
+## never made (`SMOKE_RANGE`, `CASING_RANGE`, `IMPACT_RANGE`), and the few
+## flash lights (`LIGHTS`, no shadows) go to the flashes nearest the camera.
+
+## Effect families. Every gun's item names one with its "fx" stat
+## ("rifle" when it names none). Lengths in metres, times in seconds.
+##   flash          the Blender flash shape ("star", "cone", "brake",
+##                  "ring", or "" for none), `flash_len` long and
+##                  `flash_width` wide, lasting `flash_life`
+##   glow           the radius of the bloom at the muzzle
+##   light          the flash light's energy (0 for none)
+##   smoke          puffs left at the muzzle, `smoke_size` across
+##   casing         the spent case thrown out ("rifle", "pistol", "shell",
+##                  "cell", or "" when the gun keeps it)
+##   tracer_*       the tracer: its width and length, and how fast it
+##                  flies (0 draws the whole line at once, a beam)
+##   core           how white-hot the tracer's middle is
+##   energy         true: the flash and the glow take the gun's own colour
+##                  (`Gun.tracer_color`), not the hot yellow of powder
+##   impact         what a round does where it lands: "dust" (puffs,
+##                  sparks off the world, a mark), "plasma", "arc" or "rail"
+##   backblast      puffs thrown out behind (a launcher)
+const FAMILIES := {
+	"rifle": {"flash": "star", "flash_len": 0.42, "flash_width": 0.26, "flash_life": 0.05, "glow": 0.22,
+		"light": 2.4, "smoke": 1, "smoke_size": 0.12, "casing": "rifle", "tracer_width": 0.03,
+		"tracer_len": 7.0, "tracer_speed": 420.0, "core": 0.7, "impact": "dust"},
+	"smg": {"flash": "star", "flash_len": 0.34, "flash_width": 0.24, "flash_life": 0.04, "glow": 0.17,
+		"light": 1.6, "smoke": 1, "smoke_size": 0.09, "casing": "pistol", "tracer_width": 0.024,
+		"tracer_len": 5.0, "tracer_speed": 380.0, "core": 0.6, "impact": "dust"},
+	"pistol": {"flash": "star", "flash_len": 0.28, "flash_width": 0.24, "flash_life": 0.045, "glow": 0.16,
+		"light": 1.6, "smoke": 1, "smoke_size": 0.09, "casing": "pistol", "tracer_width": 0.026,
+		"tracer_len": 5.0, "tracer_speed": 360.0, "core": 0.6, "impact": "dust"},
+	"marksman": {"flash": "brake", "flash_len": 0.75, "flash_width": 0.75, "flash_life": 0.065, "glow": 0.3,
+		"light": 3.2, "smoke": 3, "smoke_size": 0.2, "casing": "rifle", "tracer_width": 0.04,
+		"tracer_len": 12.0, "tracer_speed": 620.0, "core": 0.9, "impact": "dust"},
+	"shotgun": {"flash": "cone", "flash_len": 0.55, "flash_width": 0.55, "flash_life": 0.06, "glow": 0.34,
+		"light": 3.4, "smoke": 3, "smoke_size": 0.22, "casing": "shell", "tracer_width": 0.016,
+		"tracer_len": 2.5, "tracer_speed": 300.0, "core": 0.4, "impact": "dust"},
+	"hand_cannon": {"flash": "cone", "flash_len": 0.48, "flash_width": 0.46, "flash_life": 0.06, "glow": 0.3,
+		"light": 3.0, "smoke": 2, "smoke_size": 0.16, "casing": "", "tracer_width": 0.036,
+		"tracer_len": 8.0, "tracer_speed": 460.0, "core": 0.8, "impact": "dust"},
+	"rail": {"flash": "ring", "flash_len": 0.05, "flash_width": 0.3, "flash_life": 0.18, "glow": 0.5,
+		"light": 5.0, "smoke": 0, "smoke_size": 0.0, "casing": "cell", "tracer_width": 0.07,
+		"tracer_len": 0.0, "tracer_speed": 0.0, "core": 1.0, "energy": true, "impact": "rail"},
+	"pulse": {"flash": "ring", "flash_len": 0.05, "flash_width": 0.16, "flash_life": 0.05, "glow": 0.24,
+		"light": 1.6, "smoke": 0, "smoke_size": 0.0, "casing": "", "tracer_width": 0.07,
+		"tracer_len": 3.2, "tracer_speed": 170.0, "core": 0.7, "energy": true, "impact": "plasma"},
+	"launcher": {"flash": "cone", "flash_len": 0.55, "flash_width": 0.7, "flash_life": 0.08, "glow": 0.45,
+		"light": 4.0, "smoke": 2, "smoke_size": 0.25, "casing": "", "tracer_width": 0.0,
+		"tracer_len": 0.0, "tracer_speed": 0.0, "core": 0.0, "energy": true, "impact": "plasma",
+		"backblast": 6},
+	"mortar": {"flash": "ring", "flash_len": 0.05, "flash_width": 0.3, "flash_life": 0.1, "glow": 0.35,
+		"light": 2.6, "smoke": 2, "smoke_size": 0.18, "casing": "", "tracer_width": 0.0,
+		"tracer_len": 0.0, "tracer_speed": 0.0, "core": 0.0, "energy": true, "impact": "arc"},
+}
+## Powder's flash, before a gun's own colour.
+const POWDER := Color(1.0, 0.62, 0.26)
+
+## Past this from the camera a flash is only its glow (a far gunfight still
+## sparkles), past `GLOW_RANGE` not even that; tracers are always drawn.
+const FLASH_RANGE := 120.0
+const GLOW_RANGE := 400.0
+## How far from the camera smoke, casings and impacts are made at all.
+const SMOKE_RANGE := 40.0
+const CASING_RANGE := 14.0
+const IMPACT_RANGE := 70.0
+## A flash or glow nearer the camera than `NEAR_DIM` is dimmed toward
+## `NEAR_DIM_MIN` of its brightness, so one at the eyes (anyone's, in either
+## view) never whites out the screen.
+const NEAR_DIM := 1.6
+const NEAR_DIM_MIN := 0.4
+## Flash lights: how many, and how far from the camera one is worth lighting.
+const LIGHTS := 4
+const LIGHT_RANGE := 40.0
+## Each layer's cap: past it a new particle replaces a live one.
+const CAPS := {"streak": 256, "glow": 256, "smoke": 128, "flash": 48, "rifle": 32, "pistol": 32,
+		"shell": 16, "cell": 8, "slug": 8}
+## The pieces modelled in Blender (`tools/blender/fx/build_fx.py`).
+const MODEL_DIR := "res://assets/weapons/verge/fx/"
+const FLASH_MODELS := {"star": "flash_star", "cone": "flash_cone", "brake": "flash_brake", "ring": "flash_ring"}
+const CASING_MODELS := {"rifle": "casing_rifle", "pistol": "casing_pistol", "shell": "casing_shell", "cell": "casing_cell"}
+const ROUND_MODELS := {"rocket": "round_rocket", "grenade": "round_arc", "slug": "round_slug"}
+
+## False on a headless server: every call is then a no-op. Tests may turn
+## it on to step the effects without drawing them.
+static var enabled := DisplayServer.get_name() != "headless"
+## Shapes loaded from `MODEL_DIR`, shared by every world (null: not there).
+static var _models := {}
+
+## Where the camera was this frame (effects far from it are skipped).
+var _cam := Vector3.ZERO
+var _has_cam := false
+var _layers := {}
+var _lights: Array[OmniLight3D] = []
+var _light_life: PackedFloat32Array = PackedFloat32Array()
+var _light_age: PackedFloat32Array = PackedFloat32Array()
+var _light_energy: PackedFloat32Array = PackedFloat32Array()
+var _rng := RandomNumberGenerator.new()
+## Live particles a frame ago, all layers together (for tests and benches).
+var live := 0
+
+
+# ------------------------------------------------------------- public calls
+
+## The effects host of the world `parent` is in, made the first time
+## (null when effects are off). One per world, freed with it.
+static func of(parent: Node) -> ShotFx:
+	if not enabled or parent == null or not parent.is_inside_tree():
+		return null
+	var raid := Raid.of(parent)
+	var home: Node = raid if raid != null else parent
+	var host := home.get_node_or_null("ShotFx") as ShotFx
+	if host == null:
+		host = ShotFx.new()
+		host.name = "ShotFx"
+		home.add_child(host)
+	return host
+
+
+## The family a gun's "fx" stat names, "rifle" when unknown.
+static func family(name: String) -> Dictionary:
+	return FAMILIES.get(name, FAMILIES["rifle"])
+
+
+## A shot leaving the muzzle at `at` along `dir`: the flash, its glow and
+## light, the smoke, and the spent case thrown out at `eject` (to the
+## right of `dir`), bouncing on `floor_y`. `color` is the gun's
+## (`Gun.tracer_color`); `own` marks the camera holder's own shot, whose
+## flash always gets a light; `quiet` (a suppressor) shows no flash.
+static func muzzle(parent: Node, fx: String, at: Vector3, dir: Vector3, color: Color, eject: Vector3,
+		floor_y: float, own := false, quiet := false) -> void:
+	var host := of(parent)
+	if host != null:
+		host._muzzle(family(fx), at, dir, color, eject, floor_y, own, quiet)
+
+
+## A round's tracer from `from` to `to`, flying at the family's speed (or
+## drawn at once and left to fade over `life` for a beam).
+static func tracer(parent: Node, fx: String, from: Vector3, to: Vector3, color: Color, life := 0.0) -> void:
+	var host := of(parent)
+	if host != null:
+		host._tracer(family(fx), from, to, color, life)
+
+
+## Where a round struck: what the family's "impact" makes, on a body or
+## on the world (the face's `normal`, zero when unknown). A wall keeps a
+## mark (`Fx`).
+static func impact(parent: Node, fx: String, at: Vector3, normal: Vector3, on_body: bool, color: Color) -> void:
+	var host := of(parent)
+	if host != null:
+		host._impact(family(fx), at, normal, on_body, color)
+
+
+## A round in flight's exhaust between two ticks: a rocket's fire and
+## smoke, an arc charge's crackle.
+static func exhaust(parent: Node, kind: String, from: Vector3, to: Vector3, color: Color) -> void:
+	var host := of(parent)
+	if host != null:
+		host._exhaust(kind, from, to, color)
+
+
+## A burst's fire, sparks and smoke, `radius` across (with `Fx.burst`'s ball).
+static func blast(parent: Node, at: Vector3, radius: float, color: Color) -> void:
+	var host := of(parent)
+	if host != null:
+		host._blast(at, radius, color)
+
+
+## The model of a round in flight ("rocket", "grenade" or "slug"), pointing
+## along -Z, or null when effects are off. One shared mesh.
+static func round_model(kind: String) -> MeshInstance3D:
+	if not enabled:
+		return null
+	var mesh := model(str(ROUND_MODELS.get(kind, "")))
+	if mesh == null:
+		return null
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+## The mesh of Blender piece `piece` (`MODEL_DIR`), or null when it is not
+## there (a fresh checkout before Godot has imported it).
+static func model(piece: String) -> Mesh:
+	if piece == "":
+		return null
+	if _models.has(piece):
+		return _models[piece]
+	var mesh: Mesh = null
+	var path := MODEL_DIR + piece + ".glb"
+	if ResourceLoader.exists(path):
+		var scene := load(path) as PackedScene
+		if scene != null:
+			var root := scene.instantiate()
+			var found := root.find_children("*", "MeshInstance3D", true, false)
+			if root is MeshInstance3D:
+				mesh = (root as MeshInstance3D).mesh
+			elif not found.is_empty():
+				mesh = (found[0] as MeshInstance3D).mesh
+			root.free()
+	_models[piece] = mesh
+	return mesh
+
+
+# ------------------------------------------------------------------ layers
+
+## One kind of particle drawn as one `MultiMesh`.
+class Layer:
+	enum Kind { STREAK, GLOW, SMOKE, FLASH, BODY }
+	const STRIDE := 20
+	var kind: Kind
+	var cap := 0
+	var count := 0
+	var node: MultiMeshInstance3D
+	var mm: MultiMesh
+	var buffer := PackedFloat32Array()
+	var pos := PackedVector3Array()
+	var vel := PackedVector3Array()
+	## STREAK: the far end; FLASH: the way it points; BODY: the spin axis.
+	var a := PackedVector3Array()
+	## BODY: the length's direction at the start.
+	var b := PackedVector3Array()
+	var age := PackedFloat32Array()
+	var life := PackedFloat32Array()
+	## Size at the start and the end of its life (STREAK: width; a
+	## travelling tracer keeps its speed in `s0`, its length in `s1` and
+	## its width in `spin`).
+	var s0 := PackedFloat32Array()
+	var s1 := PackedFloat32Array()
+	var col := PackedColorArray()
+	var seed := PackedFloat32Array()
+	var spin := PackedFloat32Array()
+	## STREAK: 0 a spark stretched by its speed, 1 a tracer on its way,
+	## 2 a beam fading in place. BODY: 0 thrown (falls, bounces), 1 flies
+	## straight along `vel` (a slug). Otherwise unused.
+	var mode := PackedInt32Array()
+	## STREAK: the white core's share. GLOW: how star-shaped. FLASH: unused.
+	var shape := PackedFloat32Array()
+	var drag := PackedFloat32Array()
+	var gravity := PackedFloat32Array()
+	var floor_y := PackedFloat32Array()
+	var drawn := PackedByteArray()
+	var _was_live := false
+
+	func _init(host: Node3D, layer_kind: Kind, mesh: Mesh, material: Material, layer_cap: int) -> void:
+		kind = layer_kind
+		cap = layer_cap
+		mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = cap
+		mm.visible_instance_count = 0
+		buffer.resize(cap * STRIDE)
+		node = MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if material != null:
+			node.material_override = material
+		# The shaders place the streaks and sprites themselves: never cull.
+		node.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+		host.add_child(node)
+		for arr: Variant in [pos, vel, a, b, age, life, s0, s1, col, seed, spin, mode, shape, drag, gravity, floor_y, drawn]:
+			arr.resize(cap)
+
+	## A new particle's index: the next free one, or a live one taken over.
+	func take(rng: RandomNumberGenerator) -> int:
+		var i := count
+		if count < cap:
+			count += 1
+		else:
+			i = rng.randi_range(0, cap - 1)
+		age[i] = 0.0
+		drawn[i] = 0
+		vel[i] = Vector3.ZERO
+		drag[i] = 0.0
+		gravity[i] = 0.0
+		mode[i] = 0
+		spin[i] = 0.0
+		shape[i] = 0.0
+		seed[i] = rng.randf()
+		return i
+
+	func _kill(i: int) -> void:
+		count -= 1
+		if i == count:
+			return
+		pos[i] = pos[count]; vel[i] = vel[count]; a[i] = a[count]; b[i] = b[count]
+		age[i] = age[count]; life[i] = life[count]; s0[i] = s0[count]; s1[i] = s1[count]
+		col[i] = col[count]; seed[i] = seed[count]; spin[i] = spin[count]; mode[i] = mode[count]
+		shape[i] = shape[count]; drag[i] = drag[count]; gravity[i] = gravity[count]
+		floor_y[i] = floor_y[count]; drawn[i] = drawn[count]
+
+	func step(delta: float) -> void:
+		var i := 0
+		while i < count:
+			# A particle's life starts the frame it is first drawn, so a flash
+			# shows at full however long the frame it was fired in.
+			if drawn[i] == 0:
+				i += 1
+				continue
+			age[i] += delta
+			if age[i] >= life[i]:
+				_kill(i)
+				continue
+			if kind == Kind.SMOKE or kind == Kind.GLOW or (kind == Kind.STREAK and mode[i] == 0):
+				var v := vel[i]
+				v *= maxf(0.0, 1.0 - drag[i] * delta)
+				v.y -= gravity[i] * delta
+				vel[i] = v
+				pos[i] += v * delta
+			elif kind == Kind.BODY:
+				var v := vel[i]
+				if mode[i] == 0:
+					v.y -= 9.8 * delta
+				var p := pos[i] + v * delta
+				if mode[i] == 0 and p.y < floor_y[i] and v.y < 0.0:
+					# A casing rings off the ground once or twice, then lies still.
+					p.y = floor_y[i]
+					v = Vector3(v.x * 0.55, -v.y * 0.32, v.z * 0.55)
+					spin[i] *= 0.5
+					if v.y < 0.4:
+						v = Vector3.ZERO
+						spin[i] = 0.0
+				vel[i] = v
+				pos[i] = p
+			i += 1
+
+	func write() -> void:
+		if count == 0 and not _was_live:
+			return
+		_was_live = count > 0
+		if kind == Kind.GLOW or kind == Kind.SMOKE:
+			_write_sprites()
+			return
+		for i in count:
+			drawn[i] = 1
+			var t := clampf(age[i] / maxf(life[i], 0.0001), 0.0, 1.0)
+			var c := col[i]
+			match kind:
+				Kind.STREAK:
+					_write_streak(i, t, c)
+				Kind.FLASH:
+					var fwd := a[i]
+					var basis := Basis.looking_at(fwd, Vector3.UP if absf(fwd.y) < 0.98 else Vector3.RIGHT)
+					basis = basis.rotated(fwd, seed[i] * TAU)
+					var grow := 0.7 + 0.5 * t
+					c.a *= 1.0 - t * t
+					# The shape's length runs along its -Z: `s1` long, `s0` wide.
+					_put(i, basis.x * s0[i] * grow, basis.y * s0[i] * grow, basis.z * s1[i] * grow, pos[i], c,
+							seed[i], t)
+				Kind.BODY:
+					var axis := a[i]
+					var roll := spin[i] * age[i]
+					var length_dir := b[i] if mode[i] == 0 else vel[i].normalized()
+					var basis := Basis.looking_at(length_dir, Vector3.UP if absf(length_dir.y) < 0.98 else Vector3.RIGHT)
+					if mode[i] == 0 and absf(roll) > 0.0:
+						basis = Basis(axis, roll) * basis
+					_put(i, basis.x, basis.y, basis.z, pos[i], c, 0.0, 0.0)
+		mm.buffer = buffer
+		mm.visible_instance_count = count
+
+	## Glows and smoke, the most numerous, written straight into the buffer:
+	## a sprite needs only its middle, its size, colour and turn.
+	func _write_sprites() -> void:
+		var buf := buffer
+		var smoke := kind == Kind.SMOKE
+		for i in count:
+			drawn[i] = 1
+			var t := clampf(age[i] / maxf(life[i], 0.0001), 0.0, 1.0)
+			var c := col[i]
+			var size: float
+			if smoke:
+				size = lerpf(s0[i], s1[i], 1.0 - (1.0 - t) * (1.0 - t))
+				c.a *= minf(1.0, t * 8.0) * (1.0 - t)
+			else:
+				size = lerpf(s0[i], s1[i], t)
+				c.a *= (1.0 - t) * (1.0 - t)
+			var o := pos[i]
+			var k := i * STRIDE
+			buf[k] = size; buf[k + 1] = 0.0; buf[k + 2] = 0.0; buf[k + 3] = o.x
+			buf[k + 4] = 0.0; buf[k + 5] = size; buf[k + 6] = 0.0; buf[k + 7] = o.y
+			buf[k + 8] = 0.0; buf[k + 9] = 0.0; buf[k + 10] = size; buf[k + 11] = o.z
+			buf[k + 12] = c.r; buf[k + 13] = c.g; buf[k + 14] = c.b; buf[k + 15] = c.a
+			buf[k + 16] = seed[i] * TAU + spin[i] * age[i]; buf[k + 17] = seed[i] if smoke else shape[i]
+		buffer = buf
+		mm.buffer = buf
+		mm.visible_instance_count = count
+
+	func _write_streak(i: int, t: float, c: Color) -> void:
+		var tail := pos[i]
+		var head := a[i]
+		var width := s0[i]
+		match mode[i]:
+			0:
+				# A spark: stretched along its way by its speed.
+				var v := vel[i]
+				var speed := v.length()
+				head = pos[i]
+				tail = head - (v / maxf(speed, 0.001)) * clampf(speed * 0.025, 0.03, 0.4)
+				width = lerpf(s0[i], s1[i], t)
+				c.a *= 1.0 - t
+			1:
+				# A tracer on its way: the stretch of `s1` behind its head.
+				var whole := pos[i].distance_to(a[i])
+				var dir := (a[i] - pos[i]) / maxf(whole, 0.001)
+				var head_d := minf(age[i] * s0[i], whole)
+				var tail_d := clampf(head_d - s1[i], 0.0, whole)
+				head = pos[i] + dir * head_d
+				tail = pos[i] + dir * tail_d
+				width = lerpf(spin[i], spin[i] * 0.7, t)
+				if head_d >= whole:
+					# Arrived: what is left of it runs into the mark and is gone.
+					c.a *= clampf(1.0 - (tail_d / maxf(whole, 0.001) - 0.98) * 50.0, 0.0, 1.0)
+			2:
+				width = lerpf(s0[i], s1[i], t)
+				c.a *= (1.0 - t) * (1.0 - t * 0.5)
+		var axis := head - tail
+		var side := axis.cross(Vector3.UP)
+		if side.length_squared() < 1e-8:
+			side = axis.cross(Vector3.RIGHT)
+		side = side.normalized() * width
+		var third := axis.cross(side).normalized() * width
+		_put(i, axis, side, third, (head + tail) * 0.5, c, shape[i], 0.6 if mode[i] == 1 else 0.2)
+
+	func _put(i: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, c: Color, cu_x: float, cu_y: float) -> void:
+		var k := i * STRIDE
+		buffer[k] = x.x; buffer[k + 1] = y.x; buffer[k + 2] = z.x; buffer[k + 3] = o.x
+		buffer[k + 4] = x.y; buffer[k + 5] = y.y; buffer[k + 6] = z.y; buffer[k + 7] = o.y
+		buffer[k + 8] = x.z; buffer[k + 9] = y.z; buffer[k + 10] = z.z; buffer[k + 11] = o.z
+		buffer[k + 12] = c.r; buffer[k + 13] = c.g; buffer[k + 14] = c.b; buffer[k + 15] = c.a
+		buffer[k + 16] = cu_x; buffer[k + 17] = cu_y; buffer[k + 18] = 0.0; buffer[k + 19] = 0.0
+
+
+func _ready() -> void:
+	top_level = true
+	global_transform = Transform3D.IDENTITY
+	_rng.randomize()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	_layers["streak"] = Layer.new(self, Layer.Kind.STREAK, quad, _shader_mat("shot_streak"), CAPS["streak"])
+	_layers["glow"] = Layer.new(self, Layer.Kind.GLOW, quad, _shader_mat("shot_glow"), CAPS["glow"])
+	_layers["smoke"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_smoke"), CAPS["smoke"])
+	for i in LIGHTS:
+		var light := OmniLight3D.new()
+		light.shadow_enabled = false
+		light.visible = false
+		light.omni_attenuation = 1.6
+		add_child(light)
+		_lights.append(light)
+	_light_life.resize(LIGHTS)
+	_light_age.resize(LIGHTS)
+	_light_energy.resize(LIGHTS)
+
+
+## The flash layer for shape `shape`, made on first use.
+func _flash_layer(shape: String) -> Layer:
+	var key := "flash_" + shape
+	if not _layers.has(key):
+		var mesh := model(str(FLASH_MODELS.get(shape, "")))
+		if mesh == null:
+			# Not imported yet: a crossed pair of quads stands in.
+			mesh = _crossed_quads()
+		_layers[key] = Layer.new(self, Layer.Kind.FLASH, mesh, _shader_mat("shot_flash"), CAPS["flash"])
+	return _layers[key]
+
+
+## The layer of solid piece `piece` (a casing or a slug), null without its model.
+func _body_layer(piece: String, cap_key: String) -> Layer:
+	var key := "body_" + piece
+	if not _layers.has(key):
+		var mesh := model(piece)
+		if mesh == null:
+			_layers[key] = null
+		else:
+			_layers[key] = Layer.new(self, Layer.Kind.BODY, mesh, null, CAPS[cap_key])
+	return _layers[key]
+
+
+static var _materials := {}
+
+static func _shader_mat(shader: String) -> ShaderMaterial:
+	if not _materials.has(shader):
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://assets/shaders/%s.gdshader" % shader) as Shader
+		_materials[shader] = mat
+	return _materials[shader]
+
+
+static func _crossed_quads() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side: Vector3 in [Vector3.RIGHT, Vector3.UP]:
+		var pts := [Vector3.ZERO - side * 0.5, Vector3.ZERO + side * 0.5, Vector3(0, 0, -1) + side * 0.2, Vector3(0, 0, -1) - side * 0.2]
+		var uvs := [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)]
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.set_uv(uvs[k])
+			st.add_vertex(pts[k])
+	return st.commit()
+
+
+func _process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	_has_cam = camera != null
+	if _has_cam:
+		_cam = camera.global_position
+	delta = minf(delta, 0.1)
+	var total := 0
+	for key: String in _layers:
+		var layer: Variant = _layers[key]
+		if layer == null:
+			continue
+		(layer as Layer).step(delta)
+		(layer as Layer).write()
+		total += (layer as Layer).count
+	live = total
+	for i in LIGHTS:
+		var light := _lights[i]
+		if not light.visible:
+			continue
+		_light_age[i] += delta
+		var t := _light_age[i] / maxf(_light_life[i], 0.001)
+		if t >= 1.0:
+			light.visible = false
+		else:
+			light.light_energy = _light_energy[i] * (1.0 - t) * (1.0 - t)
+
+
+func _far(at: Vector3) -> float:
+	return _cam.distance_to(at) if _has_cam else 0.0
+
+
+# ------------------------------------------------------------------ makers
+
+func _muzzle(fam: Dictionary, at: Vector3, dir: Vector3, color: Color, eject: Vector3, floor_at: float,
+		own: bool, quiet: bool) -> void:
+	var far := _far(at)
+	var hot: Color = color if bool(fam.get("energy", false)) else POWDER
+	var dim := lerpf(NEAR_DIM_MIN, 1.0, smoothstep(0.3, NEAR_DIM, far)) if _has_cam else 1.0
+	dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector3.FORWARD
+	if not quiet and far < GLOW_RANGE:
+		var shape := str(fam.get("flash", ""))
+		if shape != "" and far < FLASH_RANGE:
+			var layer := _flash_layer(shape)
+			var i := layer.take(_rng)
+			layer.pos[i] = at
+			layer.a[i] = dir
+			layer.life[i] = float(fam.flash_life)
+			if shape == "ring":
+				# A ring stands across the bore (the shape lies across its -Z) and swells.
+				layer.s0[i] = float(fam.flash_width)
+				layer.s1[i] = float(fam.flash_width)
+			else:
+				var jitter := _rng.randf_range(0.8, 1.15)
+				layer.s0[i] = float(fam.flash_width) * jitter
+				layer.s1[i] = float(fam.flash_len) * jitter
+			layer.col[i] = Color(hot.r, hot.g, hot.b, 1.8 * dim)
+		# The bloom round the muzzle, seen from anywhere.
+		var g := _glow(at + dir * 0.04, float(fam.glow), float(fam.glow) * 1.4,
+				maxf(0.05, float(fam.flash_life) * 1.3), Color(hot.r, hot.g, hot.b, (1.4 * dim) if far < FLASH_RANGE else 2.4))
+		if far >= FLASH_RANGE:
+			# Far off the glow alone carries the flash: keep it a few pixels across.
+			(_layers["glow"] as Layer).s0[g] = maxf(float(fam.glow), far * 0.004)
+			(_layers["glow"] as Layer).s1[g] = (_layers["glow"] as Layer).s0[g]
+		if float(fam.get("light", 0.0)) > 0.0 and far < LIGHT_RANGE:
+			_light(at + dir * 0.2, hot, float(fam.light), float(fam.flash_life) * 1.6, own)
+	if far < SMOKE_RANGE:
+		var puffs := int(fam.get("smoke", 0))
+		if quiet:
+			puffs = maxi(puffs, 1)
+		for k in puffs:
+			var s := _smoke(at + dir * (0.05 + 0.08 * k), float(fam.smoke_size) * _rng.randf_range(0.6, 1.0),
+					float(fam.smoke_size) * _rng.randf_range(2.6, 3.8), _rng.randf_range(0.7, 1.3),
+					Color(0.62, 0.6, 0.57, 0.28))
+			(_layers["smoke"] as Layer).vel[s] = dir * _rng.randf_range(1.0, 3.0) + _rand_dir() * 0.25 + Vector3.UP * 0.2
+			(_layers["smoke"] as Layer).drag[s] = 3.0
+			(_layers["smoke"] as Layer).gravity[s] = -0.35
+		for k in int(fam.get("backblast", 0)):
+			var s := _smoke(at - dir * 0.9, 0.2, _rng.randf_range(0.8, 1.3), _rng.randf_range(0.9, 1.6),
+					Color(0.55, 0.53, 0.5, 0.4))
+			(_layers["smoke"] as Layer).vel[s] = -dir * _rng.randf_range(4.0, 9.0) + _rand_dir() * 1.5
+			(_layers["smoke"] as Layer).drag[s] = 2.5
+			(_layers["smoke"] as Layer).gravity[s] = -0.3
+	var case := str(fam.get("casing", ""))
+	if case != "" and far < CASING_RANGE:
+		_casing(case, eject, dir, floor_at, color)
+
+
+func _casing(case: String, at: Vector3, dir: Vector3, floor_at: float, color: Color) -> void:
+	var layer := _body_layer(str(CASING_MODELS.get(case, "")), case)
+	if layer == null:
+		return
+	var right := dir.cross(Vector3.UP)
+	right = right.normalized() if right.length_squared() > 0.0001 else Vector3.RIGHT
+	var i := layer.take(_rng)
+	layer.pos[i] = at
+	layer.vel[i] = right * _rng.randf_range(2.2, 3.4) + Vector3.UP * _rng.randf_range(1.4, 2.4) \
+			- dir * _rng.randf_range(0.0, 0.8)
+	layer.a[i] = (_rand_dir() + Vector3(0.01, 0.0, 0.0)).normalized()
+	layer.b[i] = right
+	layer.spin[i] = _rng.randf_range(14.0, 26.0)
+	layer.life[i] = 1.2
+	layer.floor_y[i] = floor_at
+	layer.mode[i] = 0
+	if case == "cell":
+		# A spent rail cell sheds a last glow as it falls.
+		_glow(at, 0.05, 0.02, 0.4, Color(color.r, color.g, color.b, 1.2))
+
+
+func _tracer(fam: Dictionary, from: Vector3, to: Vector3, color: Color, life: float) -> void:
+	var streaks: Layer = _layers["streak"]
+	var whole := from.distance_to(to)
+	if whole < 0.1:
+		return
+	var speed := float(fam.get("tracer_speed", 0.0))
+	var width := float(fam.get("tracer_width", 0.03))
+	if width <= 0.0:
+		return
+	var i := streaks.take(_rng)
+	streaks.pos[i] = from
+	streaks.a[i] = to
+	streaks.shape[i] = float(fam.get("core", 0.6))
+	streaks.col[i] = Color(color.r, color.g, color.b, 1.6)
+	if speed > 0.0 and life <= 0.0:
+		streaks.mode[i] = 1
+		streaks.s0[i] = speed
+		streaks.spin[i] = width
+		streaks.s1[i] = float(fam.tracer_len)
+		streaks.life[i] = whole / speed + float(fam.tracer_len) / speed
+		return
+	# A beam: the whole line at once, thinning as it fades, a wide soft
+	# sheath round a white core, and motes winding round it.
+	life = maxf(life, 0.08)
+	streaks.mode[i] = 2
+	streaks.s0[i] = width
+	streaks.s1[i] = width * 0.25
+	streaks.life[i] = life
+	streaks.col[i] = Color(color.r, color.g, color.b, 2.5)
+	var sheath := streaks.take(_rng)
+	streaks.pos[sheath] = from
+	streaks.a[sheath] = to
+	streaks.mode[sheath] = 2
+	streaks.s0[sheath] = width * 4.0
+	streaks.s1[sheath] = width * 7.0
+	streaks.life[sheath] = life * 0.7
+	streaks.shape[sheath] = 0.0
+	streaks.col[sheath] = Color(color.r, color.g, color.b, 0.5)
+	var dir := (to - from) / whole
+	var side := dir.cross(Vector3.UP)
+	side = side.normalized() if side.length_squared() > 0.0001 else Vector3.RIGHT
+	var up := side.cross(dir).normalized()
+	var motes := mini(90, int(whole / 0.7))
+	var glows: Layer = _layers["glow"]
+	for k in motes:
+		var s := whole * (float(k) + _rng.randf()) / float(maxi(motes, 1))
+		var turn := s * 2.4
+		var round_at := (side * cos(turn) + up * sin(turn))
+		var g := _glow(from + dir * s + round_at * 0.11, 0.05, 0.12, life * _rng.randf_range(0.5, 1.0),
+				Color(color.r, color.g, color.b, 0.9))
+		glows.vel[g] = round_at * 0.25
+		glows.drag[g] = 0.5
+	# The slug itself, gone down the line in a blink.
+	var slugs := _body_layer("round_slug", "slug")
+	if slugs != null:
+		var j := slugs.take(_rng)
+		slugs.pos[j] = from
+		slugs.vel[j] = dir * 900.0
+		slugs.mode[j] = 1
+		slugs.life[j] = whole / 900.0
+
+
+func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color: Color) -> void:
+	if _far(at) > IMPACT_RANGE:
+		return
+	var kind := str(fam.get("impact", "dust"))
+	var out := normal if not normal.is_zero_approx() else Vector3.UP
+	match kind:
+		"dust":
+			if on_body:
+				_glow(at, 0.05, 0.14, 0.12, Color(1.0, 0.5, 0.22, 1.4))
+				_sparks(at, out, 3, Color(1.0, 0.55, 0.25), 3.0)
+			else:
+				_glow(at + out * 0.03, 0.04, 0.1, 0.06, Color(1.0, 0.7, 0.4, 1.4))
+				if _far(at) < SMOKE_RANGE:
+					var s := _smoke(at + out * 0.05, 0.05, _rng.randf_range(0.24, 0.36), _rng.randf_range(0.5, 0.9),
+							Color(0.66, 0.62, 0.55, 0.45))
+					(_layers["smoke"] as Layer).vel[s] = (out * _rng.randf_range(1.2, 2.4) + _rand_dir() * 0.5)
+					(_layers["smoke"] as Layer).drag[s] = 4.0
+					(_layers["smoke"] as Layer).gravity[s] = 0.4
+				if _rng.randf() < 0.6:
+					_sparks(at, out, _rng.randi_range(1, 3), Color(1.0, 0.72, 0.35), 5.0)
+		"plasma", "arc":
+			var c := color
+			_glow(at + out * 0.05, 0.1, 0.28, 0.14, Color(c.r, c.g, c.b, 1.8))
+			_sparks(at, out, 4 if kind == "plasma" else 6, c, 4.0)
+		"rail":
+			_glow(at + out * 0.05, 0.2, 0.6, 0.35, Color(color.r, color.g, color.b, 2.4))
+			_sparks(at, out, 10, color.lerp(Color.WHITE, 0.4), 7.0)
+			var s := _smoke(at + out * 0.1, 0.15, 0.6, 1.2, Color(0.6, 0.62, 0.65, 0.4))
+			(_layers["smoke"] as Layer).vel[s] = out * 1.2
+			(_layers["smoke"] as Layer).drag[s] = 2.0
+	if not on_body and not normal.is_zero_approx() and is_inside_tree():
+		Fx.leave_mark(get_parent(), at, normal)
+
+
+func _exhaust(kind: String, from: Vector3, to: Vector3, color: Color) -> void:
+	var far := _far(to)
+	if far > GLOW_RANGE:
+		return
+	var back := (from - to)
+	var step := back.length()
+	back = back / maxf(step, 0.001)
+	if kind == "rocket":
+		_glow(to + back * 0.32, 0.14, 0.05, 0.08, Color(color.r, color.g, color.b, 2.0))
+		if far < SMOKE_RANGE * 2.0:
+			for k in 2:
+				var s := _smoke(to + back * (0.35 + step * 0.5 * k), 0.08, _rng.randf_range(0.4, 0.7),
+						_rng.randf_range(0.9, 1.5), Color(0.58, 0.56, 0.54, 0.35))
+				(_layers["smoke"] as Layer).vel[s] = _rand_dir() * 0.4
+				(_layers["smoke"] as Layer).drag[s] = 1.5
+				(_layers["smoke"] as Layer).gravity[s] = -0.15
+	else:
+		_glow(to, 0.12, 0.04, 0.18, Color(color.r, color.g, color.b, 1.2))
+		if _rng.randf() < 0.5:
+			_sparks(to, _rand_dir(), 1, color.lerp(Color.WHITE, 0.3), 2.5)
+
+
+func _blast(at: Vector3, radius: float, color: Color) -> void:
+	if _far(at) > GLOW_RANGE:
+		return
+	_glow(at, radius * 0.3, radius * 0.9, 0.3, Color(color.r, color.g, color.b, 2.0))
+	_light(at, color, 7.0, 0.4, true)
+	if _far(at) > IMPACT_RANGE:
+		return
+	_sparks(at, Vector3.UP, 18, color.lerp(Color.WHITE, 0.3), 9.0)
+	for k in 6:
+		var s := _smoke(at + _rand_dir() * radius * 0.2, radius * 0.15, radius * _rng.randf_range(0.4, 0.6),
+				_rng.randf_range(1.4, 2.4), Color(0.4, 0.38, 0.37, 0.5))
+		(_layers["smoke"] as Layer).vel[s] = _rand_dir() * radius * 0.6 + Vector3.UP * 0.8
+		(_layers["smoke"] as Layer).drag[s] = 2.2
+		(_layers["smoke"] as Layer).gravity[s] = -0.4
+
+
+# ------------------------------------------------------------------ pieces
+
+func _glow(at: Vector3, from_size: float, to_size: float, life: float, color: Color) -> int:
+	var layer: Layer = _layers["glow"]
+	var i := layer.take(_rng)
+	layer.pos[i] = at
+	layer.s0[i] = from_size
+	layer.s1[i] = to_size
+	layer.life[i] = life
+	layer.col[i] = color
+	return i
+
+
+func _smoke(at: Vector3, from_size: float, to_size: float, life: float, color: Color) -> int:
+	var layer: Layer = _layers["smoke"]
+	var i := layer.take(_rng)
+	layer.pos[i] = at
+	layer.s0[i] = from_size
+	layer.s1[i] = to_size
+	layer.life[i] = life
+	layer.col[i] = color
+	layer.spin[i] = _rng.randf_range(-0.6, 0.6)
+	return i
+
+
+func _sparks(at: Vector3, out: Vector3, count: int, color: Color, speed: float) -> void:
+	var layer: Layer = _layers["streak"]
+	for k in count:
+		var i := layer.take(_rng)
+		layer.mode[i] = 0
+		layer.pos[i] = at
+		layer.vel[i] = (out + _rand_dir() * 0.8).normalized() * speed * _rng.randf_range(0.5, 1.2)
+		layer.gravity[i] = 9.8
+		layer.drag[i] = 1.5
+		layer.s0[i] = 0.012
+		layer.s1[i] = 0.004
+		layer.life[i] = _rng.randf_range(0.2, 0.45)
+		layer.shape[i] = 0.8
+		layer.col[i] = Color(color.r, color.g, color.b, 2.0)
+
+
+func _light(at: Vector3, color: Color, energy: float, life: float, own: bool) -> void:
+	# The free light, else the one nearest its end; the camera holder's own
+	# flash always takes one, anyone else's only a free or fading one.
+	var pick := -1
+	var best := -1.0
+	for i in LIGHTS:
+		if not _lights[i].visible:
+			pick = i
+			break
+		var left := _light_age[i] / maxf(_light_life[i], 0.001)
+		if left > best:
+			best = left
+			pick = i
+	if pick < 0 or (not own and _lights[pick].visible and best < 0.5):
+		return
+	var light := _lights[pick]
+	light.global_position = at
+	light.light_color = color
+	light.omni_range = 4.0 + energy
+	light.light_energy = energy
+	light.visible = true
+	_light_age[pick] = 0.0
+	_light_life[pick] = maxf(life, 0.05)
+	_light_energy[pick] = energy
+
+
+func _rand_dir() -> Vector3:
+	return Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).limit_length(1.0)

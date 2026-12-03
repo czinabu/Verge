@@ -18,25 +18,6 @@ static func shot_material(color: Color, alpha := 1.0) -> StandardMaterial3D:
 	return mat
 
 
-static func tracer(parent: Node, from: Vector3, to: Vector3, color := Color(1.0, 0.85, 0.4)) -> void:
-	if parent == null or not parent.is_inside_tree() or DisplayServer.get_name() == "headless":
-		return
-	var length := from.distance_to(to)
-	if length < 0.1:
-		return
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.03, 0.03, length)
-	mesh.material = shot_material(color)
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
-	var dir := (to - from).normalized()
-	var up := Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP
-	node.look_at_from_position((from + to) * 0.5, to, up)
-	parent.get_tree().create_timer(0.05).timeout.connect(node.queue_free)
-
-
 ## The most bullet marks left on walls at once; the oldest goes first.
 const MAX_MARKS := 48
 ## How long a bullet mark stays on a wall, in seconds.
@@ -53,36 +34,17 @@ static var _mark_mesh: QuadMesh
 static var _puff_mesh: SphereMesh
 
 
-## Where a round struck: a quick puff off the surface, dust off the world or
-## a hot spark off a body, and on the world a dark mark that stays a few
-## seconds. `normal` is the face it struck (zero when unknown).
+## Where a round struck, as an everyday round does (`ShotFx.impact`, the
+## "rifle" family): a puff off the surface, a spark off a body, and on the
+## world a dark mark that stays a few seconds. `normal` is the face it
+## struck (zero when unknown).
 static func impact(parent: Node, at: Vector3, normal: Vector3, on_body: bool) -> void:
+	ShotFx.impact(parent, "rifle", at, normal, on_body, Color(1.0, 0.85, 0.4))
+
+
+## A dark mark on a wall where a round struck, fading after `MARK_LIFE`.
+static func leave_mark(parent: Node, at: Vector3, normal: Vector3) -> void:
 	if _headless(parent):
-		return
-	# Too far to be seen: a big battle fires thousands of rounds nobody sees land.
-	var camera := parent.get_viewport().get_camera_3d()
-	if camera and camera.global_position.distance_to(at) > IMPACT_RANGE:
-		return
-	if _puff_mesh == null:
-		_puff_mesh = SphereMesh.new()
-		_puff_mesh.radius = 1.0
-		_puff_mesh.height = 2.0
-		_puff_mesh.radial_segments = 8
-		_puff_mesh.rings = 4
-	var color := Color(1.0, 0.55, 0.25, 0.9) if on_body else Color(0.72, 0.68, 0.6, 0.7)
-	var mat := _glow_mat(color)
-	var puff := MeshInstance3D.new()
-	puff.mesh = _puff_mesh
-	puff.material_override = mat
-	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	puff.scale = Vector3.ONE * 0.04
-	parent.add_child(puff)
-	puff.global_position = at + normal * 0.05
-	var tween := puff.create_tween()
-	tween.tween_property(puff, "scale", Vector3.ONE * (0.12 if on_body else 0.2), 0.16).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.22)
-	tween.tween_callback(puff.queue_free)
-	if on_body or normal.is_zero_approx():
 		return
 	_leave_mark(parent, at, normal)
 
@@ -139,59 +101,6 @@ static func _glow_mat(color: Color) -> StandardMaterial3D:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = color
 	return mat
-
-
-## A charged shot's beam: thick, bright and slow to fade, so everyone can
-## see where it came from.
-static func beam(parent: Node, from: Vector3, to: Vector3, color: Color, life := 0.6) -> void:
-	if _headless(parent):
-		return
-	var length := from.distance_to(to)
-	if length < 0.1:
-		return
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.06
-	mesh.bottom_radius = 0.06
-	mesh.height = length
-	mesh.radial_segments = 6
-	mesh.rings = 1
-	var mat := shot_material(color, 0.9)
-	mesh.material = mat
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
-	var dir := (to - from).normalized()
-	var up := Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP
-	node.look_at_from_position((from + to) * 0.5, to, up)
-	node.rotate_object_local(Vector3.RIGHT, PI / 2.0)
-	var tween := node.create_tween()
-	tween.tween_property(mat, "albedo_color:a", 0.0, life)
-	tween.parallel().tween_property(node, "scale", Vector3(0.2, 1.0, 0.2), life)
-	tween.tween_callback(node.queue_free)
-
-
-## A short glowing streak behind a round in flight.
-static func trail(parent: Node, from: Vector3, to: Vector3, color: Color) -> void:
-	if _headless(parent):
-		return
-	var length := from.distance_to(to)
-	if length < 0.05:
-		return
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.08, 0.08, length)
-	var mat := shot_material(color, 0.7)
-	mesh.material = mat
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
-	var dir := (to - from).normalized()
-	var up := Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP
-	node.look_at_from_position((from + to) * 0.5, to, up)
-	var tween := node.create_tween()
-	tween.tween_property(mat, "albedo_color:a", 0.0, 0.25)
-	tween.tween_callback(node.queue_free)
 
 
 ## A soft puff of smoke, snow or spray that swells to `size` and fades as it
