@@ -140,11 +140,18 @@ static func _poses(t: Node) -> void:
 	# Measured from the weapon hand once it has settled back from the heal
 	# (on a slow real-time runner it could still be drawing the weapon, and
 	# that drift counted as the reach's, 8 cm on CI), up to two seconds.
+	# Still means within 2 mm of where the run of still frames began, not
+	# 2 mm a frame: the tail of a slow ease moves less than that a frame
+	# and still drifted 6 cm on CI after being taken as settled.
 	var still := 0
+	var anchor: Vector3 = seen[1]
 	for i in 120:
-		var was: Vector3 = seen[1]
 		await t.frames(1)
-		still = still + 1 if ((seen[1] as Vector3) - was).length() < 0.002 else 0
+		if ((seen[1] as Vector3) - anchor).length() < 0.002:
+			still += 1
+		else:
+			still = 0
+			anchor = seen[1]
 		if still >= 10:
 			break
 	var rest: Array = seen.duplicate()
