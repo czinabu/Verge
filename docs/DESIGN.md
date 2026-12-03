@@ -4815,9 +4815,6 @@ Caleb's calls, still open:
   - The mastery level that gates Mk2, and whether Mk3 has a higher gate.
   - Contract and bounty payouts, and how a bounty's size grows.
   - Which prestige vehicles and rigs come from which feats.
-- VR (section 15): a separate PvP queue or label for VR players if the
-  numbers call for it, room-scale play at first or only seated and
-  standing, and which headsets to test on.
 - Two worlds, one loop (section 10), proposed numbers to confirm:
   - Should Ashfront drop any parts at all, or only scrip and upgrade data?
   - What share of Mk3's upgrade data may Frostline supply?
@@ -5052,9 +5049,9 @@ target and the few rules below that keep new work from making VR harder.
   windups, parrying (`Weapon.modify_incoming`) and balance against flat
   players all stay as they are. Free physical swings are not planned.
 - **Moving:** stick movement from the hand, with snap or smooth turning
-  (the player's choice). Room-scale steps move the body, up to what the
-  body could reach; walking into a wall does not push your head through it
-  (the view fades instead).
+  (the player's choice). Played seated or standing in place at first; a
+  small lean or step moves the head, and pushing your head into a wall
+  fades the view instead of going through it. Walking the room is later.
 - **Flight, vehicles and comfort.** Flight is the heart of the game and the
   part most likely to make people sick, so comfort comes first:
   - The horizon never rolls unless the player turns that on. The body and
@@ -5130,10 +5127,13 @@ These are cheap today and expensive to undo later:
 4. **Flight and vehicles** tuned for comfort, then measured in every
    launch world against the VR budget.
 
-### Still open (Caleb's calls)
+### Decided (Caleb's calls, 3 December 2026)
 
-- Whether VR players get a separate PvP queue or label if the numbers show
-  a big gap either way.
-- Whether standing room-scale play is supported at launch of VR, or seated
-  and standing in place only.
-- Which headsets to test on before calling it done.
+- **No separate queue or label for VR players.** Everyone plays together,
+  and the life log records which kind of player each life was. A label is
+  added only if the numbers show a clear gap.
+- **Seated and standing in place first.** Walking around the room
+  (room-scale) comes later, once the rest feels right.
+- **Test headsets:** a Quest 3 over Steam Link or Virtual Desktop (the
+  most common PC VR setup), and a Steam Frame (native SteamVR). VR is not
+  called done until it plays well on both.
