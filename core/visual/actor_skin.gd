@@ -863,6 +863,7 @@ func _ready() -> void:
 	_lurk_base = model.position.y
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	_skeleton = skeleton
+	var hung_from := skeleton.get_child_count() if skeleton else 0
 	if def.get("chassis", "") == "walker":
 		_build_walker()
 	if def.get("creature", "") != "":
@@ -871,6 +872,7 @@ func _ready() -> void:
 		_build_exo_suit()
 	if def.get("chassis", "") == "android":
 		_build_android(def.get("heavy_chassis", false), def.get("core_chassis", false))
+	_fold_hung_shadows(hung_from)
 	if def.get("regalia", "") != "":
 		_build_regalia(str(def["regalia"]))
 	if def.get("gear", "") != "":
@@ -992,6 +994,48 @@ func _update_shadow_body() -> void:
 	for part: MeshInstance3D in shaped[2]:
 		part.set_meta("shadow_merged", true)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## A walker's hull, an exo suit's frame and an android's shell are dozens
+## of still pieces hung on bones, and each cast its own shadow in every sun
+## shadow split (about 40 draws a body, a split). They cast one instead:
+## a shadow-only skinned copy on the same bones (`Look.hung_shadow`), the
+## pieces themselves none. Only what the chassis builders hung (from
+## skeleton child `from` on) is folded, never a piece that moves on its
+## own (the walker's cannon pitches with the aim). View only.
+func _fold_hung_shadows(from: int) -> void:
+	if _skeleton == null or look == null:
+		return
+	var attaches: Array = []
+	for i in range(from, _skeleton.get_child_count()):
+		var attach := _skeleton.get_child(i) as BoneAttachment3D
+		if attach == null:
+			continue
+		attaches.append(attach)
+	if attaches.is_empty():
+		return
+	var shaped: Array = look.hung_shadow(_skeleton, attaches, [_cannon] if _cannon != null else [])
+	if shaped.is_empty():
+		return
+	var shadow := MeshInstance3D.new()
+	shadow.name = "HungShadow"
+	shadow.mesh = shaped[0]
+	shadow.skin = shaped[1]
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_skeleton.add_child(shadow)
+	shadow.skeleton = shadow.get_path_to(_skeleton)
+	_hung_pieces = shaped[2]
+	for piece: MeshInstance3D in shaped[2]:
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The pieces folded into the hung shadow, in its order (for checks).
+var _hung_pieces: Array[MeshInstance3D] = []
+
+
+## The shadow of the pieces hung on the bones (for checks), or null.
+func hung_shadow() -> MeshInstance3D:
+	return _skeleton.get_node_or_null("HungShadow") as MeshInstance3D if _skeleton else null
 
 
 ## The body's one-piece shadow (for checks), or null.

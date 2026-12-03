@@ -549,6 +549,43 @@ func _probe() -> void:
 	holders.sort_custom(func(a: String, b: String) -> bool: return per_holder[a] > per_holder[b])
 	for key: String in holders.slice(0, 8):
 		print("    %5d  %s" % [per_holder[key], key])
+	# What casts the bodies' sun shadows: each surface is a draw in every
+	# shadow split it falls in.
+	var casters := {}
+	var surfaces := 0
+	var real := 0
+	for skin in skins:
+		var own_skin := skin.get_node_or_null("Skin")
+		if own_skin != null and own_skin.get("far") != true and (own_skin as Node3D).is_visible_in_tree():
+			real += 1
+		for node in skin.find_children("*", "GeometryInstance3D", true, false):
+			var shape := node as GeometryInstance3D
+			if not shape.is_visible_in_tree() or shape.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				continue
+			var mesh: Mesh = (shape as MeshInstance3D).mesh if shape is MeshInstance3D else null
+			if shape is MeshInstance3D and mesh == null:
+				continue
+			var n := mesh.get_surface_count() if mesh != null else 1
+			surfaces += n
+			var key := "%s %s under %s" % [shape.get_class(), str(shape.name).rstrip("0123456789@"), shape.get_parent().name.rstrip("0123456789@")]
+			casters[key] = casters.get(key, 0) + n
+	print("  body shadow casters: %d surfaces, %d real bodies of %d" % [surfaces, real, skins.size()])
+	var caster_keys := casters.keys()
+	caster_keys.sort_custom(func(a: String, b: String) -> bool: return casters[a] > casters[b])
+	for key: String in caster_keys.slice(0, 12):
+		print("    %5d  %s" % [casters[key], key])
+	var far_nodes: Array[GeometryInstance3D] = []
+	var far_bodies := FarBodies.of(raid)
+	if far_bodies != null:
+		for node in far_bodies.find_children("*", "GeometryInstance3D", true, false):
+			var shape := node as GeometryInstance3D
+			if shape.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				far_nodes.append(shape)
+				shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		await _probe_line("far copies no shadow")
+		for shape in far_nodes:
+			if is_instance_valid(shape):
+				shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var shadowed := {}
 	for skin in skins:
 		for node in skin.find_children("*", "GeometryInstance3D", true, false):
