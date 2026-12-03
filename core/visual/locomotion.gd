@@ -348,6 +348,9 @@ var _air_time := 0.0
 ## reach comes after, so a hand on a gun still finds its grip.
 var arm_clear := 0.0
 var stand_legs_weight := 0.0
+## How far a hand-keyed clip has the legs (`MeleeClips`): its own footwork
+## and stance, so the fight stance's step and sink give way to it.
+var clip_legs := 0.0
 ## True while the phone is up; `phone_weight` is how far, read from the
 ## actor's shared `ActionPose.phone` so every view holds it the same way.
 var phone_up := false
@@ -1997,7 +2000,7 @@ func _crouch_pose() -> void:
 ## bends the knees already.
 func _fight_pose() -> void:
 	_brace_pose()
-	var weight := smoothstep(0.0, 1.0, fight) * (1.0 - smoothstep(0.0, 1.0, actor.crouch))
+	var weight := smoothstep(0.0, 1.0, fight) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - clip_legs)
 	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
 		return
 	var still := 1.0 - clampf(Vector2(velocity.x, velocity.z).length() / 1.5, 0.0, 1.0)
