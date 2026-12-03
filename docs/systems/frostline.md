@@ -142,4 +142,12 @@ date in the same PR.
   lip. `_dress_frost` banks drifts along each wall's foot and along the lip of
   every shelf and the rim (cornices that blur the edge), and lays patches
   of grey glaze ice on the floor (`GroundDress.marks`), from its own RNG.
-  Check with `--frostline-only`.
+  The river's ice plates and the river's and lake's crack lines are drawn
+  one mesh a material (`_deco`, `_flush_deco`), never a mesh each. Check
+  with `--frostline-only` (the mouth, a wall's foot, the shelf, the lake,
+  the Engine, the rim, from high up, a heater hut's front, the river close
+  up, the lake from its shore and a body in third person on the shelf).
+- Performance (`docs/systems/performance.md`): Frostline aims under the
+  game's budget, at 2,500 draws or fewer and a 10 ms median at its 8
+  enemies, since it is the solo and casual home. Measured before its
+  visual overhaul: 4.5 ms first person, 2,178 draws.

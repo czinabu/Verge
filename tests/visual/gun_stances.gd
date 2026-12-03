@@ -11,7 +11,8 @@ extends RefCounted
 ## `guns=` picks the guns (default: a rifle, a sidearm, a marksman rifle,
 ## the Storm Cannon and the Helion), `moves=` the moves by label with `_`
 ## for spaces (`moves=strafe_left,sights_strafe`), `views=` the views
-## (`front`, square in front on the chest, is there too, not by default).
+## (`front`, square in front on the chest, is there too, not by default),
+## `world=` the world (default Ashfront; `world=range` loads in a moment).
 
 const GUNS := ["rifle_carbine", "pistol_service", "dmr_longshot", "power_storm_cannon", "power_helion"]
 const VIEWS := ["side", "third", "first"]
@@ -41,6 +42,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var gif := false
 	var moves: Array = MOVES
 	var views: Array = VIEWS
+	var world := "ashfront"
 	for arg in args:
 		if arg.begins_with("guns="):
 			guns = Array(arg.trim_prefix("guns=").split(","))
@@ -49,21 +51,24 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			moves = MOVES.filter(func(m: Array) -> bool: return m[0] in picked)
 		elif arg.begins_with("views="):
 			views = Array(arg.trim_prefix("views=").split(","))
+		elif arg.begins_with("world="):
+			world = arg.trim_prefix("world=")
 		elif arg == "gif":
 			gif = true
 	DirAccess.make_dir_recursive_absolute(out_dir.path_join("gun_stances"))
 	for id: String in guns:
 		var cells := {}
 		for view: String in views:
-			await _film(v, out_dir, id, view, gif, cells, moves)
+			await _film(v, out_dir, id, view, gif, cells, moves, world)
 		_sheet(cells, out_dir.path_join("gun_stances/%s.png" % id), moves, views)
 		print("saved gun_stances/%s.png" % id)
 
 
-static func _film(v: Node, out_dir: String, id: String, view: String, gif: bool, cells: Dictionary, moves: Array) -> void:
+static func _film(v: Node, out_dir: String, id: String, view: String, gif: bool, cells: Dictionary, moves: Array,
+		world: String) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, [id, "plate_light"])
+	raid.start(Worlds.get_world(world), 42, [id, "plate_light"])
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -500, 0)

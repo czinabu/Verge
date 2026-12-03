@@ -159,8 +159,13 @@ date in the same PR.
   `WorldDef.carries_power_weapons` (a PvP world); the arena, Frostline and
   safe zones leave the chamber empty. They sell back at the trader for 40%
   and are never shop stock. Online the swap
-  reaches clients as `Actor.power_changed` through `NetSession`. Their art is
-  `Look._power_model` and `_dress_power_rack`; check by eye with
+  reaches clients as `Actor.power_changed` through `NetSession`. Their art is our own
+  Blender models (`tools/blender/guns/`, loaded by `Look._own_power_model`:
+  one mesh per material, "Glow" parts lit in `Gun.tracer_color`, the
+  Storm Cannon's barrels under "Barrels" for `ActorSkin._update_barrels`,
+  no `gun_file` meta so attachments leave them alone), with
+  `Look._power_model`'s shapes kept as the fallback, and
+  `_dress_power_rack`; check by eye with
   `visual_check.tscn -- <dir> --power-only`.
 - Feel is measured, not guessed: `godot --headless --fixed-fps 60 --path .
   res://tests/feel_bench.tscn` flies every rig through set moves and prints

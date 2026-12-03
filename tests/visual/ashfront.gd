@@ -56,6 +56,9 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		# The Foundry's blown-out top corners, from a rooftop's height.
 		["foundry_damage", Vector2(-34, 12), Vector2(-15, -11), 22.0],
 		["foundry_damage2", Vector2(30, 10), Vector2(13, -15), 18.0],
+		# A block's walls and windows from across the street, close enough to
+		# see the scans' grain and the rooms behind the glass.
+		["block_close", Vector2(26, 12), Vector2(14, -4), 1.7],
 	]
 	# ASH_VIEWS=field,runway shoots only those, and skips the map and war
 	# shots after them.

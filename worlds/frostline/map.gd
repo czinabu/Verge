@@ -1779,7 +1779,8 @@ func _dress_frost(art: Node3D) -> void:
 	art.add_child(GroundDress.marks(marks, func(x: float, zz: float) -> float: return terrain.height_at(x, zz), "Snow008A", 0.7))
 
 
-## The frozen river and lake: plates of clear ice over the channel, cracked.
+## The frozen river and lake: plates of clear ice over the channel, cracked,
+## merged into one mesh a material.
 func _dress_ice(art: Node3D) -> void:
 	var ice := StandardMaterial3D.new()
 	ice.albedo_color = Color(0.42, 0.6, 0.72)
@@ -1794,14 +1795,12 @@ func _dress_ice(art: Node3D) -> void:
 	var z := 290.0
 	while z > -40.0:
 		var c := centre(z - 3.0)
-		var plate := _visual_box(Vector3(18.0, 0.1, 6.4), Vector3(c, terrain.height_at(c, z - 3.0) + 0.04, z - 3.0), ice)
-		plate.rotation = Vector3(atan2(floor_at(z) - floor_at(z - 6.0), 6.0), atan2(centre(z - 6.0) - centre(z), -6.0) + PI, 0)
-		art.add_child(plate)
+		var tilt := Basis.from_euler(Vector3(atan2(floor_at(z) - floor_at(z - 6.0), 6.0), atan2(centre(z - 6.0) - centre(z), -6.0) + PI, 0))
+		_deco(Vector3(18.0, 0.1, 6.4), Vector3(c, terrain.height_at(c, z - 3.0) + 0.04, z - 3.0), ice, tilt)
 		if _art_rng.randf() < 0.35:
-			var line := _visual_box(Vector3(_art_rng.randf_range(4, 9), 0.12, 0.12),
-					Vector3(c + _art_rng.randf_range(-5, 5), terrain.height_at(c, z - 3.0) + 0.06, z - 3.0), crack)
-			line.rotation.y = _art_rng.randf() * TAU
-			art.add_child(line)
+			var size := Vector3(_art_rng.randf_range(4, 9), 0.12, 0.12)
+			var at := Vector3(c + _art_rng.randf_range(-5, 5), terrain.height_at(c, z - 3.0) + 0.06, z - 3.0)
+			_deco(size, at, crack, Basis(Vector3.UP, _art_rng.randf() * TAU))
 		z -= 6.0
 	var lake_at := Vector3(centre(LAKE_Z), floor_at(LAKE_Z) - 0.56, LAKE_Z)
 	var lake := MeshInstance3D.new()
@@ -1833,10 +1832,12 @@ func _dress_ice(art: Node3D) -> void:
 	for k in 24:
 		var a := _art_rng.randf() * TAU
 		var r := _art_rng.randf_range(0.1, 0.9)
-		var line := _visual_box(Vector3(_art_rng.randf_range(5, 14), 0.12, 0.14),
-				lake_at + Vector3(cos(a) * r * LAKE_RADIUS.x, 0.06, sin(a) * r * LAKE_RADIUS.y), crack)
-		line.rotation.y = _art_rng.randf() * TAU
-		art.add_child(line)
+		var size := Vector3(_art_rng.randf_range(5, 14), 0.12, 0.14)
+		var at := lake_at + Vector3(cos(a) * r * LAKE_RADIUS.x, 0.06, sin(a) * r * LAKE_RADIUS.y)
+		_deco(size, at, crack, Basis(Vector3.UP, _art_rng.randf() * TAU))
+	# The river's plates and every crack line, one mesh a material (was a
+	# mesh each, about 80 draws).
+	_flush_deco(art, Transform3D.IDENTITY)
 
 
 func _visual_box(size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
