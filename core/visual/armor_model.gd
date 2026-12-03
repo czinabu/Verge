@@ -60,6 +60,11 @@ class Trunk:
 	var origin: Vector3
 	var low: float
 	var high: float
+	## How deep the armholes are cut (0 none, 1 full): a plate laid by
+	## `wrap` keeps out of an ellipse round each armpit, in front of it and
+	## behind it, so an arm brought across the chest to aim or hanging back
+	## at the low ready meets cloth and skin, never a plate's corner.
+	var armhole := 0.0
 
 	func _init(b: String, bone: String, side := -1.0) -> void:
 		build = b
@@ -137,6 +142,18 @@ class Trunk:
 		var n := (at(f + e, a, gap) - at(f - e, a, gap)).cross(at(f, a + e, gap) - at(f, a - e, gap))
 		return n.normalized() if n.length() > 0.000001 else out(a)
 
+	## The armhole's edges at height `f`: how far round from the front a
+	## front piece may reach (`x`) and how near the back a back piece
+	## (`y`, measured from the back), so the angles between stay open.
+	## Past the ellipse (`ARMHOLE`) nothing is cut.
+	func armhole_edges(f: float) -> Vector2:
+		var e: Vector4 = ARMHOLE
+		var dy := (f - e.z) / (e.w * armhole) if armhole > 0.0 else 9.0
+		if absf(dy) >= 1.0:
+			return Vector2(PI, PI)
+		var half := e.y * sqrt(1.0 - dy * dy)
+		return Vector2(e.x - half, PI - (e.x + half))
+
 	## A plate's inner face for `GearShapes.sheet`: from `f0` to `f1` up the
 	## trunk and angle `a0` to `a1` round it, `gap` off the skin. `scoop`
 	## lowers the top edge in the middle (a neckline), `bulge` swells the
@@ -146,10 +163,22 @@ class Trunk:
 		return func(u: float, v: float) -> Vector3:
 			var mid := (a0 + a1) * 0.5
 			var half := (a1 - a0) * 0.5 * (1.0 - maxf(taper, 0.0) * v - maxf(-taper, 0.0) * (1.0 - v))
-			var a := mid + (u * 2.0 - 1.0) * half
 			var w := 1.0 - absf(u * 2.0 - 1.0)
 			var top := f1 - scoop * w * w
 			var f := lerpf(f0, top, v)
+			# Kept out of the armholes: a front piece narrows to the front
+			# edge, a back piece to the back edge, row by row.
+			var row := half
+			if armhole > 0.0:
+				var edge := armhole_edges(f)
+				var off := absf(wrapf(mid, -PI, PI))
+				# A piece round the side (a cummerbund) is kept below the
+				# armhole by its own heights instead.
+				if off < 0.6:
+					row = minf(half, maxf(edge.x - off, 0.02))
+				elif off > PI - 0.6:
+					row = minf(half, maxf(edge.y - (PI - off), 0.02))
+			var a := mid + (u * 2.0 - 1.0) * row
 			# Never hung from as high as the shoulders: below them, every
 			# plate hangs from the same fullest point, so layers stay layered.
 			return at(f, a, gap + bulge * sin(PI * u) * sin(PI * v), clampf(minf(drape, 0.9 - f), 0.0, drape))
@@ -320,12 +349,19 @@ static func pouch(root: Node3D, m: Kit, size: Vector3, at: Vector3, out: Vector3
 ## enough to fall from the chest, not so much a plate drops from the bust
 ## like a slab.
 const DRAPE := 0.15
+## The armhole each torso is cut round (`Trunk.armhole`): its middle's
+## angle from the front (x), how wide it is round the trunk (y), and the
+## height of its middle (z) and how far it reaches up and down (w), as
+## shares of the trunk. Its top is past the shoulders, so the cut opens
+## out at the plate's top corners like a real carrier's.
+const ARMHOLE := Vector4(1.55, 0.85, 0.8, 0.32)
 
 
 static func torso(weight: String, style: Dictionary, build := "m", mags := true) -> Node3D:
 	var root := _root("FrameModel")
 	var m := Kit.new(style)
 	var b := Trunk.new(build, "Chest")
+	b.armhole = 1.0
 	var heavy := weight == "heavy"
 	var light := weight == "light"
 	# Scrap is strapped on crooked.
@@ -350,14 +386,14 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 			DRAPE), pt, m.plate, 20, 9)
 	# The back plate stays between the shoulder blades and narrows to the
 	# top, so from behind it never reads wider than the back.
-	var back_w: float = {"light": 0.68, "medium": 0.76, "heavy": 0.98}[weight]
+	var back_w: float = {"light": 0.68, "medium": 0.76, "heavy": 0.88}[weight]
 	plate(root, "Back", b.wrap(0.44 if heavy else 0.48, 0.9, PI - back_w, PI + back_w, pg, 0.03, 0.004, 0.2, 0.2), pt, m.plate, 20, 9)
 	_plate_lines(root, m, b, chest_low, pw, pg + pt, heavy, back_w)
 	if heavy:
 		# The cuirass closes down the sides, layered abdominal lames under it,
 		# each edged in steel.
 		for side: float in [-1.0, 1.0]:
-			plate(root, "SidePlate", b.wrap(0.44, 0.62, side * 1.5 - 0.26, side * 1.5 + 0.26, 0.048, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
+			plate(root, "SidePlate", b.wrap(0.42, 0.55, side * 1.5 - 0.26, side * 1.5 + 0.26, 0.048, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
 		# Edge to edge down from the chest plate, over the carrier; the
 		# lowest stops above the belt.
 		# Under a chest rig (no `mags`) only the top lame, so the rig's
@@ -377,7 +413,9 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 			var points := []
 			for k in 5:
 				var s := float(k) / 4.0
-				points.append(b.at(lerpf(0.84, 0.6, s), side * lerpf(0.95, 0.08, s), pg + pt - 0.001))
+				var vf := lerpf(0.84, 0.6, s)
+				# Starting in from the armhole's edge, on the plate.
+				points.append(b.at(vf, side * lerpf(minf(0.95, b.armhole_edges(vf).x - 0.1), 0.08, s), pg + pt - 0.001))
 			_strap(root, m, points, 0.01, 0.004, m.plate2, "VLine")
 		# The gorget round the neck, edged in steel.
 		# Over the shoulder straps.
@@ -389,7 +427,7 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	var joint := absf(BodyFit.bone(build, "UpperArm").x)
 	var sw := 0.055 if heavy else 0.045
 	for side: float in [-1.0, 1.0]:
-		var sx := side * joint * 0.6
+		var sx := side * joint * (0.55 if heavy else 0.6)
 		var from := Vector3(sx, b.y(0.8), BodyFit.axis_z())
 		# Over the carrier, tucked under the plates at each end; a cuirass's
 		# wider strap rises a little over the shoulder, clear of the carrier.
@@ -409,7 +447,7 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 				plate(root, "Elastic", b.wrap(f, f + 0.035, minf(a0, a1), maxf(a0, a1), 0.025, 0.0, 0.0, 0.0, DRAPE), 0.006, m.strap, 10, 1)
 			continue
 		# Over the carrier's edges.
-		plate(root, "Side", b.wrap(0.28, 0.55, minf(a0, a1), maxf(a0, a1), 0.023, 0.0, 0.0, 0.0, DRAPE), 0.009, m.fabric, 10, 4)
+		plate(root, "Side", b.wrap(0.28, 0.5, minf(a0, a1), maxf(a0, a1), 0.023, 0.0, 0.0, 0.0, DRAPE), 0.009, m.fabric, 10, 4)
 		for k in 3:
 			var f := 0.32 + k * 0.07
 			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.034, 0.0, 0.0, 0.0, DRAPE), 0.004, m.strap, 10, 1)
