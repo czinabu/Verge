@@ -21,6 +21,8 @@ static func run(t: Node) -> void:
 	await _test_arch(t)
 	await _test_float(t)
 	await _test_wing_arms(t)
+	await _test_flames_clear(t)
+	await _test_toes(t)
 
 
 ## The layer on its own: the arch, the float, the wind and the brake.
@@ -112,7 +114,7 @@ static func _test_arch(t: Node) -> void:
 	var was := Look.enabled
 	Look.enabled = true
 	var arena := Immersion._arena(t)
-	var p := await Immersion._flyer(t, arena, "m", "jetpack_mk1")
+	var p := await Immersion._flyer(t, arena, "m", "wings_glide")
 	var skin: Node = p.get_node_or_null("ActorSkin")
 	if skin == null:
 		for child in p.get_children():
@@ -131,9 +133,9 @@ static func _test_arch(t: Node) -> void:
 		var c := skeleton.get_bone_global_pose(chest).basis.y.normalized()
 		var h := skeleton.get_bone_global_pose(hips).basis.y.normalized() if hips >= 0 else Vector3.UP
 		return c.angle_to(h)
-	# A jetpack boost, held flat out.
-	p.flight.is_boosting = true
-	p.velocity = Vector3(0, 0, -16)
+	# A glide, held flat out.
+	p.flight.is_gliding = true
+	p.velocity = Vector3(0, -2, -20)
 	await t.frames(40)
 	var arched: float = (await _posed(t, skeleton, lean, 2))[1]
 	var fb: RefCounted = skin.get("flight_body")
@@ -141,7 +143,7 @@ static func _test_arch(t: Node) -> void:
 	fb.set("float_chest", 0.0)
 	var straight: float = (await _posed(t, skeleton, lean, 2))[1]
 	t.check(arched > straight + 0.15, "lying out, the chest arches up off the hips (%.2f rad against %.2f)" % [arched, straight])
-	p.flight.is_boosting = false
+	p.flight.is_gliding = false
 	arena.queue_free()
 	Look.enabled = was
 	await t.frames(2)
@@ -230,6 +232,138 @@ static func _posed(t: Node, skeleton: Skeleton3D, read: Callable, count: int) ->
 		await t.get_tree().process_frame
 	probe.free()
 	return seen
+
+
+## No rocket flame or nozzle touches a leg (Caleb's ask): a jetpack's two
+## flames, and the boots' stabilizers', in every pose of their flight: a
+## still hover (the planted stance), a drift, a climb, the prone cruise. The
+## flame is its cone from the nozzle to its tip, as long as it is drawn this
+## frame (stretched with the throttle), and a leg is the line through hip,
+## knee and ankle with its thickness.
+static func _test_flames_clear(t: Node) -> void:
+	var was := Look.enabled
+	Look.enabled = true
+	var arena := Immersion._arena(t)
+	var worst := INF
+	var where := ""
+	for build: String in ["m", "f"]:
+		for rig: String in ["jetpack_mk1", "jetpack_mk3", "boots_thruster"]:
+			var p := await Immersion._flyer(t, arena, build, rig)
+			var skin: Node = null
+			for child in p.get_children():
+				if child.get("flight_body") != null:
+					skin = child
+			var skeleton: Skeleton3D = skin.get("_skeleton")
+			var legs: Array = skin.get("_glide_legs")
+			var flames: Array = skin.get("_flames")
+			var back: Node3D = skin.get("_rig_back")
+			var poses := [{"name": "hover", "hover": true}, {"name": "drift", "hover": true, "speed": 7.0},
+					{"name": "climb", "thrust": true, "rise": 6.0}, {"name": "cruise", "boost": true, "speed": 16.0}]
+			for pose: Dictionary in poses:
+				var f := p.flight
+				f.is_hovering = pose.get("hover", false)
+				f.is_thrusting = pose.get("hover", false) or pose.get("thrust", false) or pose.get("boost", false)
+				f.is_boosting = pose.get("boost", false)
+				var forward := -p.global_basis.z
+				var gap := [INF]
+				var probe: SkeletonModifier3D = WeaponArmScript.Hook.new()
+				probe.set("run", func() -> void:
+					for limb: Array in legs:
+						if limb.is_empty():
+							continue
+						var hip := skeleton.global_transform * skeleton.get_bone_global_pose(limb[0]).origin
+						var knee := skeleton.global_transform * skeleton.get_bone_global_pose(limb[1]).origin
+						var ankle := skeleton.global_transform * skeleton.get_bone_global_pose(limb[2]).origin
+						for flame: Variant in flames:
+							if not is_instance_valid(flame) or not (flame as Node3D).visible or not back.is_ancestor_of(flame):
+								continue
+							var fl := flame as Node3D
+							var nozzle := fl.get_parent() as Node3D
+							var size: Vector2 = nozzle.get_meta("flame", Vector2(0.05, 0.5))
+							var from := fl.global_position
+							var tip := fl.global_transform * Vector3(0, -size.y, 0)
+							for k in 9:
+								# Along the cone, its radius narrowing to the tip.
+								var share := k / 8.0
+								var at := from.lerp(tip, share)
+								var radius := size.x * (1.0 - share) * fl.global_basis.x.length()
+								var d := minf(_to_segment(at, hip, knee), _to_segment(at, knee, ankle)) - radius - leg_radius
+								gap[0] = minf(gap[0], d))
+				skeleton.add_child(probe)
+				for i in 50:
+					p.velocity = forward * float(pose.get("speed", 0.0)) + Vector3.UP * float(pose.get("rise", 0.0))
+					await t.get_tree().process_frame
+				probe.free()
+				if gap[0] < worst:
+					worst = gap[0]
+					where = "%s body, %s, %s" % [build, rig, pose.name]
+			p.flight.is_hovering = false
+			p.flight.is_thrusting = false
+			p.flight.is_boosting = false
+			p.queue_free()
+			await t.frames(2)
+	print("  rocket flames to the legs: %.3f m at the closest (%s)" % [worst, where])
+	t.check(worst > 0.0 and worst < INF, "no back thruster's flame or nozzle touches a leg in any pose (%.3f m clear at the closest: %s)" % [worst, where])
+	arena.queue_free()
+	Look.enabled = was
+	await t.frames(2)
+
+
+## Toes point down in flight on the jetpack and the wings (Caleb: "our toes
+## should be pointed downward instead of upward", "besides jet boots which
+## are a special case"): heel to toe runs within 50 degrees of the shin's
+## line, where a standing foot is near square to it. Boots keep the foot flat
+## under the sole, as they stand on their jets.
+static func _test_toes(t: Node) -> void:
+	var was := Look.enabled
+	Look.enabled = true
+	var arena := Immersion._arena(t)
+	var angles := {}
+	for rig: String in ["jetpack_mk1", "wings_glide", "boots_thruster"]:
+		var p := await Immersion._flyer(t, arena, "m", rig)
+		var skin: Node = null
+		for child in p.get_children():
+			if child.get("flight_body") != null:
+				skin = child
+		var skeleton: Skeleton3D = skin.get("_skeleton")
+		var legs: Array = skin.get("_glide_legs")
+		var limb: Array = legs[0]
+		p.flight.is_hovering = true
+		p.flight.is_thrusting = true
+		var toe := -1
+		for b in skeleton.get_bone_count():
+			if skeleton.get_bone_parent(b) == limb[2]:
+				toe = b
+		# Settled into the hover first, then read.
+		await t.frames(40)
+		var seen := await _posed(t, skeleton, func() -> float:
+			var knee := skeleton.get_bone_global_pose(limb[1]).origin
+			var foot := skeleton.get_bone_global_pose(limb[2]).origin
+			var tip := skeleton.get_bone_global_pose(toe).origin
+			return rad_to_deg((foot - knee).angle_to(tip - foot)), 10)
+		angles[rig] = seen[1]
+		p.flight.is_hovering = false
+		p.flight.is_thrusting = false
+		p.queue_free()
+		await t.frames(2)
+	print("  foot to shin line: %s" % [angles])
+	t.check(angles.jetpack_mk1 < 50.0, "a jetpack's toes point down, along the shin (%.0f deg off its line)" % angles.jetpack_mk1)
+	t.check(angles.wings_glide < 50.0, "the wings' toes point down, along the shin (%.0f deg off its line)" % angles.wings_glide)
+	t.check(angles.boots_thruster > angles.jetpack_mk1 + 20.0, "jet boots keep the foot flat under the sole (%.0f deg)" % angles.boots_thruster)
+	arena.queue_free()
+	Look.enabled = was
+	await t.frames(2)
+
+
+## How thick a leg is taken to be round its bone line (metres), suit and
+## armor included.
+const leg_radius := 0.075
+
+
+static func _to_segment(at: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var share := clampf((at - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+	return at.distance_to(a + ab * share)
 
 
 static func _range(values: PackedFloat32Array) -> float:

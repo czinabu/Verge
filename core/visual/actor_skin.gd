@@ -192,6 +192,12 @@ var air_rise_speed := 4.0
 ## A jetpack boost flies the same way with the arms held down along the
 ## sides, a little off the body (Caleb's call: never reaching out ahead).
 var boost_arm := Vector3(0.3, -1.0, 0.08)
+## In a boost the legs ride a little under the body, toward its front, so
+## the jets' flames run clear behind them (Caleb: no thruster touches a
+## leg), and the back arches only `boost_arch` of a glide's: the pack rides
+## on it, and its nozzles would tip into the legs.
+var boost_leg := Vector3(0.05, -1.0, -0.26)
+var boost_arch := 0.25
 var hover_arm := Vector3(0.42, -1.0, 0.2)
 ## Flying with a gun drawn but not in use (Caleb's call: no shooting or
 ## aiming, no reload), the gun is held lowered at the side in the gun hand,
@@ -6094,7 +6100,7 @@ func _update_rig(delta: float) -> void:
 		var flame := _flames[i]
 		flame.visible = burning
 		if burning and actor.flight.is_boots():
-			_aim_flame(flame)
+			_aim_flame(flame, _rig_back != null and _rig_back.is_ancestor_of(flame))
 		elif burning and jets:
 			_aim_jet_flame(flame, i)
 	_update_rig_voice(burning)
@@ -6515,7 +6521,7 @@ func _turn_bank(speed: float, delta: float) -> float:
 func _pose_arch() -> void:
 	if _spine_bones.is_empty() or actor.is_dead or actor.vehicle != null:
 		return
-	var flat := smoothstep(0.0, 1.0, _limb_glide())
+	var flat := smoothstep(0.0, 1.0, _limb_glide()) * lerpf(1.0, boost_arch, smoothstep(0.0, 1.0, _boost))
 	var diving := 1.0 if actor.special_kind == "dive" and actor.special_left > 0.0 else 0.0
 	var dive := maxf(smoothstep(0.0, 1.0, _wing_fast), diving)
 	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
@@ -6772,7 +6778,7 @@ func _pose_flat() -> void:
 	for k in _glide_legs.size():
 		var limb: Array = _glide_legs[k]
 		if not limb.is_empty():
-			var leg := glide_leg.lerp(backstroke_leg, back)
+			var leg := glide_leg.lerp(boost_leg, smoothstep(0.0, 1.0, _boost)).lerp(backstroke_leg, back)
 			_pose_leg(limb, to_skeleton * (Vector3(leg.x * limb[3], leg.y, leg.z) + _limb_sway(sway_legs) + _leg_lead()
 					+ flight_body.leg_offset(k)), right, w)
 	if _glide_neck >= 0:
@@ -7331,7 +7337,9 @@ func _pose_leg(limb: Array, dir: Vector3, right: Vector3, w: float, shin_dir := 
 	# Turn the foot as the shin turned in all, then point the toes.
 	var whole := Quaternion(reach.normalized(), (Basis(turn) * now).normalized())
 	foot.origin = shin.origin + Basis(turn) * now
-	foot.basis = Basis(right, toes * w) * Basis(whole) * foot.basis
+	# Pointed: the toes turn down away from the shin's front (Caleb saw
+	# them cranked up toward the shin, the turn the wrong way round).
+	foot.basis = Basis(right, -toes * w) * Basis(whole) * foot.basis
 	_skeleton.set_bone_global_pose(limb[2], foot)
 
 
@@ -7432,7 +7440,7 @@ func _aim_jet_flame(flame: Node3D, i: int) -> void:
 	if nozzle == null:
 		return
 	var exhaust := -_jet_push.normalized() if _jet_push.length() > 0.01 else Vector3.DOWN
-	var want := (nozzle.global_basis.orthonormalized().inverse() * (actor.global_basis.orthonormalized() * exhaust)).normalized()
+	var want := _off_the_legs((nozzle.global_basis.orthonormalized().inverse() * (actor.global_basis.orthonormalized() * exhaust)).normalized())
 	var angle := Vector3.DOWN.angle_to(want)
 	var dir := Vector3.DOWN.slerp(want, minf(1.0, jet_gimbal / angle)) if angle > 0.001 else Vector3.DOWN
 	var kick := lerpf(1.0, jet_kick, _jet_kick_left / maxf(jet_kick_time, 0.01))
@@ -7440,6 +7448,18 @@ func _aim_jet_flame(flame: Node3D, i: int) -> void:
 	var stretch := clampf(_jet_throttle, jet_flame_min, jet_flame_max) * kick * flicker
 	var swivel := Basis(Quaternion(Vector3.DOWN, dir.normalized())) if angle > 0.001 else Basis.IDENTITY
 	flame.basis = swivel * Basis.from_scale(Vector3(lerpf(1.0, sqrt(stretch), 0.5), stretch, lerpf(1.0, sqrt(stretch), 0.5)))
+
+
+## A back nozzle's swivel (its own frame: down its bell, +Z the body's back)
+## kept from swinging toward the body's front, where the legs are: lying
+## out in a cruise the push holding you up would swing the flames down
+## onto the legs (Caleb: no thruster may touch a leg). It may swing back or
+## to the side, never in.
+func _off_the_legs(want: Vector3) -> Vector3:
+	if want.z >= 0.0:
+		return want
+	var kept := Vector3(want.x, want.y, 0.0)
+	return kept.normalized() if kept.length_squared() > 1e-6 else Vector3.DOWN
 
 
 ## The body's lean while skating, as `_update_glide` takes it: forward
@@ -7501,11 +7521,13 @@ func _boot_legs(i: int, side: float) -> Array:
 
 ## Swivels a boot flame to blow along the exhaust, as far as its nozzle can
 ## turn (`boot_gimbal`), and stretches it with the thrust.
-func _aim_flame(flame: Node3D) -> void:
+func _aim_flame(flame: Node3D, on_back := false) -> void:
 	var nozzle := flame.get_parent() as Node3D
 	if nozzle == null:
 		return
 	var want := (nozzle.global_basis.inverse() * (actor.global_basis * _exhaust)).normalized()
+	if on_back:
+		want = _off_the_legs(want)
 	var angle := Vector3.DOWN.angle_to(want)
 	var dir := Vector3.DOWN.slerp(want, minf(1.0, boot_gimbal / angle)) if angle > 0.001 else Vector3.DOWN
 	var stretch := clampf(_thrust_g, boot_flame_min, boot_flame_max)

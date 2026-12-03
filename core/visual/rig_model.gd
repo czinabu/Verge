@@ -97,9 +97,11 @@ var wing_sweep := 0.22
 var mount_lean := deg_to_rad(6.0)
 var mount_turn := deg_to_rad(90.0)
 var rail_length := 0.3
-## How far a jetpack's nozzles cant out (and a little back) from straight
-## down, so the flames clear the legs.
+## How far a jetpack's nozzles cant out and back from straight down, so the
+## flames clear the legs (Caleb: no thruster may touch a leg, measured in
+## `tests/flight_body_tests.gd`).
 var nozzle_cant := 0.16
+var nozzle_back_cant := 0.3
 ## How far behind the wing slots a wing pack's weapon rails stand: spread,
 ## the wings sweep back a little, and a clamped weapon must stay behind them.
 var wing_rail_standoff := 0.11
@@ -294,7 +296,7 @@ func _jetpack(id: String) -> Node3D:
 		var nozzle_root := Node3D.new()
 		var bottom := -0.03 - pod_h * 0.5 - pod_r * 0.3
 		nozzle_root.position = Vector3(x, bottom, pod_z)
-		nozzle_root.basis = Basis(Vector3.FORWARD, side * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_cant * 0.7)
+		nozzle_root.basis = Basis(Vector3.FORWARD, side * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_back_cant)
 		root.add_child(nozzle_root)
 		nozzle_root.add_child(_cylinder(pod_r * 0.62, pod_r * 0.75, 0.026, Vector3(0, -0.013, 0), _mat(trim), Vector3.ZERO, 16))
 		nozzle_root.add_child(_cylinder(pod_r * 0.6, pod_r * 0.9, 0.06, Vector3(0, -0.055, 0), _mat(STEEL), Vector3.ZERO, 16))
@@ -441,7 +443,7 @@ func _kicker(id: String) -> Node3D:
 		# Built on the plate itself in the pod's cant, so it merges with the
 		# rest instead of costing draws of its own; only the flame's marker
 		# hangs off the pod's frame.
-		var pod := Transform3D(Basis(Vector3.FORWARD, side * 0.22), Vector3(side * 0.07, -0.02, pod_z))
+		var pod := Transform3D(Basis(Vector3.FORWARD, side * 0.22) * Basis(Vector3.RIGHT, -nozzle_back_cant), Vector3(side * 0.07, -0.02, pod_z))
 		for part: MeshInstance3D in [_capsule(pod_r, 0.13, Vector3.ZERO, _mat(paint)),
 				_box(Vector3(0.004, 0.05, 0.004), Vector3(side * pod_r * 0.6, 0.0, pod_r * 0.75), _mat(glow, 2.0)),
 				_cylinder(pod_r * 0.55, pod_r * 0.85, 0.03, Vector3(0, -0.075, 0), _mat(DARK), Vector3.ZERO, 12),

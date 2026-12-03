@@ -320,7 +320,14 @@ date in the same PR.
   (`RigModel.set_wing_spread`, `WING_DEPLOY_SWEEP`). The boots carry two
   small stabilizer pods between the shoulder blades whose nozzles burn with
   the boots (`RigModel._kicker`; small by Caleb's call, so the jetpack stays
-  the rig with a real pack). Check with `visual_check.tscn -- <dir>
+  the rig with a real pack). No back thruster's flame touches a leg: the
+  nozzles cant back off the body (`RigModel.nozzle_back_cant`), a flame on
+  the back never swings toward the belly side (`ActorSkin._off_the_legs`),
+  and lying out on a boost the legs trail toward the front and the arch
+  eases (`boost_leg`, `boost_arch`). In flight the toes point down along
+  the shin on the jetpack and the wings (`glide_toes`, `air_toes`, turned
+  in `ActorSkin._pose_leg`); jet boots keep the foot flat on its jets
+  (`boot_toes`). Check with `visual_check.tscn -- <dir>
   --flight-body-only [--move <tour>] [--tag <tag>]` on the Test Range;
   `tests/flight_body_tests.gd`. Each rig has its own voice from the body, heard by
   everyone as far as its `noise_range` (`ActorSkin._update_rig_voice`:
