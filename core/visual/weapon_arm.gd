@@ -176,7 +176,7 @@ var clip_weight := 0.0
 const CLIP_GRIP_TILT := deg_to_rad(40.0)
 var _clip_fist: Array[int] = []
 ## Which way round the clip's fist holds the blade: 1 its striking face
-## toward the knuckles, -1 away (a backhand, `MeleeClips.BACKHANDS`).
+## toward the knuckles, -1 away (a backhand, a set's "backhands" in `MeleeClips.SETS`).
 var clip_edge := 1.0
 ## Through a cut the forearm rolls the striking face onto the way the tip
 ## travels (radians at most), for a clip whose keyed roll leaves it off.
@@ -1873,7 +1873,8 @@ func clip_hands(weight: float) -> void:
 		skeleton.set_bone_global_pose(wrists[which], pose)
 	var melee := actor.get_active_weapon() as MeleeWeapon
 	var frame: Array = _clip_frame()
-	if melee == null or frame.is_empty():
+	# Bare hands carry no edge to lead with: the fist lands as keyed.
+	if melee == null or melee.swing_style == "box" or frame.is_empty():
 		_clip_tip = Vector3.INF
 		return
 	var up: Vector3 = frame[0]
