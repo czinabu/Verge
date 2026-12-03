@@ -38,8 +38,15 @@ static func run(t: Node) -> void:
 	t.check(ids.call("acct-d") == ["safe", "hot"], "once a battle is on you may land beside it")
 	var d := raid.add_player([], {}, "Delta", "acct-d", 0, "hot")
 	d.set_physics_process(false)
-	t.check(d.global_position.distance_to(raid.war.centre) < 12.0 and d.protected_left > 0.0,
-			"that lands you at the nearest drop point to the fighting, still protected (%.0f m)" % d.global_position.distance_to(raid.war.centre))
+	var spawn_gaps: Array = raid._map_nodes("spawn_player").map(func(s: Node3D) -> float:
+		return s.global_position.distance_to(raid.war.centre))
+	var nearest_far := INF
+	for gap: float in spawn_gaps:
+		if gap >= raid.hot_drop_gap:
+			nearest_far = minf(nearest_far, gap)
+	var landed := d.global_position.distance_to(raid.war.centre)
+	t.check(landed >= raid.hot_drop_gap - 6.0 and landed < nearest_far + 6.0 and d.protected_left > 0.0,
+			"that lands you at the nearest drop point at least %.0f m from the fighting, still protected (%.0f m)" % [raid.hot_drop_gap, landed])
 	raid.war.intensity = 0.0
 	var e := raid.add_player([], {}, "Echo", "acct-e", 0, "hot")
 	e.set_physics_process(false)

@@ -265,6 +265,9 @@ var weather := Weather.new()
 var _assault_in := 0.0
 ## War intensity from which a player may choose to land beside the fighting.
 var hot_drop_from := 0.2
+## How far from the war's centre a drop "into the fight" lands at the least:
+## near enough to run in, far enough to draw a gun before it finds you.
+var hot_drop_gap := 60.0
 ## The world event going on, or {}: { kind ("supply_pod", "warlord",
 ## "convoy" or "airship"),
 ## title, at, ends (on `clock`) }. One at a time.
@@ -1028,6 +1031,18 @@ func _fight_spot() -> Vector3:
 	if map != null and map.has_method("ground_height"):
 		at.y = float(map.call("ground_height", at.x, at.z))
 	return at
+
+
+## The spawn marker nearest the war's centre that is at least
+## `hot_drop_gap` from it, or the nearest one when none is that far.
+func _hot_spawn(spawns: Array[Node3D], centre: Vector3) -> int:
+	var best := -1
+	var gap := hot_drop_gap * hot_drop_gap
+	for i in spawns.size():
+		var d := spawns[i].global_position.distance_squared_to(centre)
+		if d >= gap and (best < 0 or d < spawns[best].global_position.distance_squared_to(centre)):
+			best = i
+	return best if best >= 0 else _nearest_spawn(spawns, centre)
 
 
 ## The spawn marker nearest a place.
@@ -2023,7 +2038,7 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 			# stands in a real battle (`tests/frame_bench.gd`).
 			at = _fight_spot()
 		elif p_drop == "hot" and "hot" in offered and not spawns.is_empty() and not squad_spawn:
-			at = spawns[_nearest_spawn(spawns, war.centre)].global_position
+			at = spawns[_hot_spawn(spawns, war.centre)].global_position
 		elif p_drop.begins_with("point:") and p_drop in offered:
 			forward = strongpoints[int(p_drop.trim_prefix("point:"))]
 		elif p_drop != "safe":
@@ -5450,9 +5465,12 @@ func _on_actor_died(actor: Actor, info: DamageInfo) -> void:
 		if warlords.has(actor) or _bosses.any(func(boss: Dictionary) -> bool: return boss.bot == actor):
 			note_moment("boss", "%s brought down %s" % [killer.actor.display_name, actor.display_name]
 					if killer != null else "%s is down" % actor.display_name)
-		# Only kills that players are part of count as the war.
+		# Only kills that players are part of count as the war. Only a
+		# player killing a player heats it like PvP: a player falling to
+		# bots counts as any bot kill, or every death in a solo life would
+		# push the war higher for the next (the death spiral).
 		if state != null or killer != null:
-			war.report_kill(actor.global_position, state != null)
+			war.report_kill(actor.global_position, state != null and killer != null)
 	if killer != null:
 		killer.kills += 1
 		if killer.actor == player:
@@ -5564,7 +5582,9 @@ func _publish_standing() -> void:
 		actor.exposed = renown.is_exposed(state.owner)
 		actor.marked = state.owner == top
 		if actor.marked and top != _marked_owner:
-			war_feed.emit("%s is now the Marked" % actor.display_name)
+			# Solo the player is called "You" ("You is now the Marked").
+			war_feed.emit("You are now the Marked" if actor.display_name == "You"
+					else "%s is now the Marked" % actor.display_name)
 	_marked_owner = top
 
 

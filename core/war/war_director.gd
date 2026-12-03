@@ -11,7 +11,8 @@ extends RefCounted
 ## Names for stretches of the meter, lowest first: [starts at, name].
 const LEVELS := [[0.0, "Quiet"], [0.2, "Skirmish"], [0.5, "Battle"], [0.8, "All-out war"]]
 
-## How much a kill adds. Fights between players count for the most.
+## How much a kill adds. Fights between players count for the most: a
+## player killed by bots adds only `bot_kill_heat` (`Raid` decides).
 var bot_kill_heat := 0.03
 var player_kill_heat := 0.14
 ## How much a strongpoint changing hands adds.

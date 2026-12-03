@@ -103,7 +103,7 @@ global uniform float storm_haze_rim = 0.0;
 uniform float storm_clear = 16.0;
 uniform float storm_full = 72.0;
 uniform float storm_keep_near = 0.2;
-uniform float storm_rim_strength = 0.75;
+uniform float storm_rim_strength = 1.0;
 uniform float storm_pop = 1.0;
 uniform vec3 storm_rim : source_color = vec3(0.3, 0.9, 1.0);
 
@@ -885,7 +885,7 @@ void fragment() {
 	EMISSION = emission_color + glow + vec3(flash) * 1.5;
 	float dist = length(VERTEX);
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
-	float band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(46.0, 76.0, dist));
+	float band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(60.0, 95.0, dist));
 	EMISSION += storm_rim * edge * storm_rim_strength * storm_pop * band;
 	// The haze's own light round a figure's edges, near or far (a mood's
 	// "actor_rim", `Look.apply_mood`): backlit by the bright smoke, a dark
