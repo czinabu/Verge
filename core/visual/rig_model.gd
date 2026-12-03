@@ -12,16 +12,20 @@ extends RefCounted
 ## and more advanced"): a Mk1 is plain field kit, a Mk2 darker and finned,
 ## and a Mk3 dark gunmetal or carbon lit in its rarity's colour, with glowing
 ## coil rings, vectoring shrouds, winglets and lit edges (`tier_look`).
-##   boots   - a slim cuff and a heel thruster faired into it on each foot.
-##   wings   - a slim rounded back pack with two wings that retract into it,
-##             and slide out of slots in its sides to glide.
+##   boots   - a slim cuff and a heel thruster faired into it on each foot,
+##             and two small stabilizer pods between the shoulder blades
+##             (Caleb's ask, the suit flier's: small, so the jetpack stays
+##             the rig with a real pack) whose short nozzles burn with them.
+##   wings   - a slim rounded back pack with two wings that retract into it:
+##             they slide out of slots in its sides swept back along the
+##             flanks, then swing out from the shoulders to glide.
 ##
 ## Every model is built for a wearer facing -Z, the Actor's forward, so the
 ## back is +Z. Back models put their origin on the spine at chest height;
 ## boots put theirs at the ankle. Named children the skin uses:
 ##   "Nozzle*"     Marker3D, flame start, pointing down (-Y). Its meta
 ##                 "flame" is Vector2(radius, length) for the flame.
-##   "WingL/R"     Node3D hinges; `set_wing_spread` slides them in and out.
+##   "WingL/R"     Node3D hinges; `set_wing_spread` opens and folds them.
 ##   "HeatDisplay" Marker3D on a jetpack or wing pack: a clear flat face, looking back (+Z),
 ##                 kept free for an in-world heat readout. Its meta "size"
 ##                 (Vector2, meters) is the room there is.
@@ -52,6 +56,13 @@ const STRAP_WIDTH := 0.05
 const HARNESS_TOP := 0.15
 ## How thick a spread wing is at its spar, for keeping limbs off it.
 const WING_THICK := 0.03
+## How far back along the flank (radians from spread) a wing is swept as it
+## slides out of its slot, before it swings forward to open; how far a tuck
+## sweeps it back past its spread for a dive or a climb, and how much of its
+## span stays out then.
+const WING_DEPLOY_SWEEP := 1.0
+const WING_TUCK_SWEEP := 0.85
+const WING_TUCK_SPAN := 0.8
 ## A boot thruster's cuff round the ankle: its radius across outside and
 ## inside, how much
 ## deeper it is front to back, where its middle is behind the ankle, and
@@ -86,12 +97,16 @@ var wing_sweep := 0.22
 var mount_lean := deg_to_rad(6.0)
 var mount_turn := deg_to_rad(90.0)
 var rail_length := 0.3
-## How far a jetpack's nozzles cant out (and a little back) from straight
-## down, so the flames clear the legs.
+## How far a jetpack's nozzles cant out and back from straight down, so the
+## flames clear the legs (Caleb: no thruster may touch a leg, measured in
+## `tests/flight_body_tests.gd`).
 var nozzle_cant := 0.16
+var nozzle_back_cant := 0.3
 ## How far behind the wing slots a wing pack's weapon rails stand: spread,
 ## the wings sweep back a little, and a clamped weapon must stay behind them.
 var wing_rail_standoff := 0.11
+## The radius of the boots' two little stabilizer pods.
+var kicker_pod_radius := 0.022
 
 
 ## Which model an item gets: "jetpack", "boots", "wings", or "" if it is not a
@@ -130,6 +145,8 @@ static func build_back(id: String) -> Node3D:
 			return maker._jetpack(id)
 		"wings":
 			return maker._wing_pack(id)
+		"boots":
+			return maker._kicker(id)
 	return null
 
 
@@ -141,31 +158,40 @@ static func build_boot(id: String, side: float) -> Node3D:
 	return Self.new()._boot(id, side)
 
 
-## Poses a wing pack: 0 retracted into the pack, 1 spread to glide. On the
-## way out each wing slides out of its slot, then its tip lifts.
+## Poses a wing pack: 0 retracted into the pack, 1 spread to glide. Each
+## wing opens like a bird's (Caleb's ask, the Falcon's): it slides out of
+## its slot swept back along the flank (`WING_DEPLOY_SWEEP`), then swings
+## forward and out from the shoulder to its spread, and its tip lifts last;
+## folding away runs the other way.
 ## `roll` (-1..1, positive banking right) twists the two wings opposite ways
 ## like ailerons, and `trim` (-1 flare .. 1 dive) pitches both together.
 ## The rest is how the wings answer the air (the style pass, Caleb's call):
-## `sweep` (0..1) folds them further back as the speed builds past the
-## glide, `flex` (0..1) bends the tips up under load in a hard turn or
-## pull, and `flutter` (radians) shakes them, as near a stall.
+## `sweep` (0..1) tucks them in, swept back along the body and drawn part
+## way in (`WING_TUCK_SWEEP`, `WING_TUCK_SPAN`), for a dive or a climb,
+## as a falcon's stoop; `flex` (0..1) bends the tips up under load in a
+## hard turn or pull, and `flutter` (radians) shakes them, as near a stall.
 static func set_wing_spread(back: Node3D, amount: float, roll := 0.0, trim := 0.0,
 		sweep := 0.0, flex := 0.0, flutter := 0.0) -> void:
 	if back == null:
 		return
 	var t := clampf(amount, 0.0, 1.0)
+	var out := smoothstep(0.0, 0.45, t)
+	var open := smoothstep(0.35, 1.0, t)
+	var turn := smoothstep(0.6, 1.0, t)
+	var tuck := clampf(sweep, 0.0, 1.0)
 	for wing_name: String in ["WingL", "WingR"]:
 		var hinge := back.get_node_or_null(wing_name) as Node3D
 		if hinge == null:
 			continue
 		var stowed: Quaternion = hinge.get_meta("stowed")
 		var spread: Quaternion = hinge.get_meta("spread")
-		var span: float = lerpf(hinge.get_meta("stowed_span"), 1.0, smoothstep(0.0, 0.6, t))
-		var turn := smoothstep(0.4, 1.0, t)
+		var span: float = lerpf(hinge.get_meta("stowed_span"), 1.0, out) * lerpf(1.0, WING_TUCK_SPAN, tuck * open)
 		var side := -1.0 if wing_name == "WingL" else 1.0
 		var twist := (side * roll * 0.35 - trim * 0.22 + flutter * side) * turn
-		# Swept further back in a dive and at speed, spread wide in a flare.
-		var back_sweep := Basis(Vector3.UP, -side * (maxf(trim, -0.4) * 0.3 + clampf(sweep, 0.0, 1.0) * 0.45) * turn)
+		# Swept back along the flank while it opens, tucked back in a dive or
+		# a climb, spread wide in a flare.
+		var fold := WING_DEPLOY_SWEEP * (1.0 - open) + (maxf(trim, -0.4) * 0.3 + tuck * WING_TUCK_SWEEP) * turn
+		var back_sweep := Basis(Vector3.UP, -side * fold)
 		# Loaded up in a hard turn, the tips bend up off the back.
 		var bend := Basis(Vector3.BACK, side * clampf(flex, 0.0, 1.0) * 0.28 * turn)
 		hinge.basis = Basis(stowed.slerp(spread, turn)) * back_sweep * bend * Basis(Vector3.RIGHT, twist) \
@@ -269,8 +295,10 @@ func _jetpack(id: String) -> Node3D:
 		# back so the flame clears the legs.
 		var nozzle_root := Node3D.new()
 		var bottom := -0.03 - pod_h * 0.5 - pod_r * 0.3
-		nozzle_root.position = Vector3(x, bottom, pod_z)
-		nozzle_root.basis = Basis(Vector3.FORWARD, side * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_cant * 0.7)
+		# Set a little forward, so the bell canted back stays in front of the
+		# weapon rails.
+		nozzle_root.position = Vector3(x, bottom, pod_z - 0.012)
+		nozzle_root.basis = Basis(Vector3.FORWARD, side * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_back_cant)
 		root.add_child(nozzle_root)
 		nozzle_root.add_child(_cylinder(pod_r * 0.62, pod_r * 0.75, 0.026, Vector3(0, -0.013, 0), _mat(trim), Vector3.ZERO, 16))
 		nozzle_root.add_child(_cylinder(pod_r * 0.6, pod_r * 0.9, 0.06, Vector3(0, -0.055, 0), _mat(STEEL), Vector3.ZERO, 16))
@@ -385,6 +413,52 @@ func _harness(root: Node3D, width: float, height: float) -> void:
 		straps.add_child(_capsule(0.014, 0.05, Vector3(x, -0.08, -0.237), _mat(STEEL), Vector3(0, 0, PI / 2.0)))
 	# A waist strap clip.
 	root.add_child(_box(Vector3(width * 0.9, 0.036, 0.026), Vector3(0, -0.29, 0.02), _mat(STRAP)))
+
+
+## The boots' stabilizers: a slim plate between the shoulder blades with a
+## small thruster pod either side of the spine, canted out, each with a
+## short nozzle that burns with the boots (Caleb's call: small, stabilizers,
+## so the jetpack stays the rig with a real pack). The weapon rails ride on
+## the pods' backs like every back rig's.
+func _kicker(id: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Stabilizers"
+	var tier := int(ItemDB.item_stats(id).get("tier", 1))
+	var look := tier_look(id)
+	var paint: Color = look["paint"]
+	var glow: Color = look["glow"]
+	var pod_r := kicker_pod_radius
+	var pod_z := 0.05
+	# Its own slim harness: the plate is the dark core, sat on the back,
+	# no waist clip, so the whole unit is a handful of draws.
+	var straps := Node3D.new()
+	straps.name = "Straps"
+	root.add_child(straps)
+	for x: float in [-STRAP_X, STRAP_X]:
+		straps.add_child(_box(Vector3(STRAP_WIDTH, 0.026, 0.26), Vector3(x, 0.13, -0.1), _mat(STRAP)))
+		straps.add_child(_box(Vector3(STRAP_WIDTH, 0.24, 0.02), Vector3(x, 0.02, -0.225), _mat(STRAP)))
+	_pillow(root, Vector2(0.11, 0.19), 0.05, 0.035, Vector3(0, -0.02, 0.035), _mat(DARK))
+	root.add_child(_box(Vector3(0.005, 0.09, 0.004), Vector3(0, -0.02, 0.062), _mat(glow, 2.0)))
+	for i in tier:
+		root.add_child(_box(Vector3(0.012, 0.005, 0.003), Vector3(0.0, 0.045 + i * 0.01, 0.061), _mat(glow, 2.0)))
+	for side: float in [-1.0, 1.0]:
+		# Built on the plate itself in the pod's cant, so it merges with the
+		# rest instead of costing draws of its own; only the flame's marker
+		# hangs off the pod's frame.
+		var pod := Transform3D(Basis(Vector3.FORWARD, side * 0.22) * Basis(Vector3.RIGHT, -nozzle_back_cant), Vector3(side * 0.07, -0.02, pod_z))
+		for part: MeshInstance3D in [_capsule(pod_r, 0.13, Vector3.ZERO, _mat(paint)),
+				_box(Vector3(0.004, 0.05, 0.004), Vector3(side * pod_r * 0.6, 0.0, pod_r * 0.75), _mat(glow, 2.0)),
+				_cylinder(pod_r * 0.55, pod_r * 0.85, 0.03, Vector3(0, -0.075, 0), _mat(DARK), Vector3.ZERO, 12),
+				_cylinder(pod_r * 0.6, pod_r * 0.6, 0.004, Vector3(0, -0.091, 0), _mat(glow, 2.0), Vector3.ZERO, 12)]:
+			part.transform = pod * part.transform
+			root.add_child(part)
+		var nozzle := Marker3D.new()
+		nozzle.name = "Nozzle" + ("L" if side < 0.0 else "R")
+		nozzle.transform = pod * Transform3D(Basis.IDENTITY, Vector3(0, -0.093, 0))
+		nozzle.set_meta("flame", Vector2(pod_r * 0.6, 0.2))
+		root.add_child(nozzle)
+		_weapon_rail(root, side, Vector3(side * 0.075, -0.02, pod_z), pod_r, glow)
+	return root
 
 
 # --- Wings ----------------------------------------------------------------------

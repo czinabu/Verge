@@ -296,7 +296,43 @@ date in the same PR.
   lights within a moment of leaving the ground (`_update_takeoff`; the
   wings' launch a little later) or a kick or launch fires off the ground
   (`_on_burst`), laid over the flight pose before the keep-clear pass, the
-  arms keeping a weapon's hold; `takeoff_weight` says how far in it is. Each rig has its own voice from the body, heard by
+  arms keeping a weapon's hold; `takeoff_weight` says how far in it is.
+  The whole body flies (Caleb's ask: dynamic, smooth flight that uses the
+  whole skeleton; `core/visual/flight_body.gd`, one per skin, view only and
+  read from the simulated actor): the back arches over the spine's bones
+  before the limbs are laid (`ActorSkin._pose_arch`; a skydiver's arch
+  lying out, cupped in a dive, the chest lifting into the boots' forward
+  lean, a little proud on the jets, and only `0.3` of it while aiming so
+  the gun stays on the aim); a hover held still floats on each body's own
+  beat (the chest breathes, the body bobs `float_bob`, the legs paddle
+  against each other and the free arms drift), the limbs shake in the
+  airstream past `buffet_from` m/s, the free arms flare out wide to brake a
+  hard stop on the jets (`brake_arm`), and flying forward on boots the
+  whole body banks into a turn as a glide does (`hero_bank`,
+  `ActorSkin._turn_bank`). On wings the arms rest hanging under the chest
+  in a steady glide (`glide_arm`) and reach out under the wings' leading
+  edge only to steer them (`glide_steer_arm`, `_glide_steer`: a turn, a
+  pull, a flare or a stall; Caleb's Falcon references), and a dive past
+  the glide's speed, a climb or a boost tucks the wings back in a V and the
+  arms in (`_wing_tuck`, `wing_tuck_climb`, `RigModel.WING_TUCK_SWEEP`).
+  The wings open like a bird's: out of the slot swept back along the
+  flank, then forward from the shoulder, the tip lifting last
+  (`RigModel.set_wing_spread`, `WING_DEPLOY_SWEEP`). The boots carry two
+  small stabilizer pods between the shoulder blades whose nozzles burn with
+  the boots (`RigModel._kicker`; small by Caleb's call, so the jetpack stays
+  the rig with a real pack). No back thruster's flame touches a leg: the
+  nozzles cant back off the body (`RigModel.nozzle_back_cant`), a flame on
+  the back never swings toward the belly side (`ActorSkin._off_the_legs`),
+  and lying out on a boost the legs trail toward the front and the arch
+  eases (`boost_leg`, `boost_arch`). In flight the toes point down along
+  the shin on the jetpack and the wings (`glide_toes`, `air_toes`, turned
+  in `ActorSkin._pose_leg`); jet boots keep the foot flat on its jets
+  (`boot_toes`). Lying out, the head lifts only a little over the body's
+  line and bends through the neck and head together (`glide_look`,
+  `boot_look`, `head_share`, `ActorSkin._tip_head`; Caleb found it snapped
+  back too far). Check with `visual_check.tscn -- <dir>
+  --flight-body-only [--move <tour>] [--tag <tag>]` on the Test Range;
+  `tests/flight_body_tests.gd`. Each rig has its own voice from the body, heard by
   everyone as far as its `noise_range` (`ActorSkin._update_rig_voice`:
   the jetpack's roar with its throttle, the wings' rush with the airspeed,
   the skate's hum, a pop on each boots kick and dash), and the player hears
