@@ -367,8 +367,8 @@ static func pouch(root: Node3D, m: Kit, size: Vector3, at: Vector3, out: Vector3
 ## ---------------------------------------------------------------- torso
 
 ## The torso round the chest bone. Named plates: "Chest" and "Back" always,
-## "Carrier" under them, "Strap" over the shoulders, "Side" for a
-## cummerbund (not light), "Collar" (the gorget) and "Belly" lames on heavy.
+## "Carrier" under them, "Side" for a cummerbund (not light) and "Belly"
+## lames on heavy. Over the shoulders is the yoke, laid on the skin (`yoke`).
 ## How far down the trunk the front pieces hang straight from the fullest
 ## point above them (a share of it) before following the body in again:
 ## enough to fall from the chest, not so much a plate drops from the bust
@@ -451,15 +451,9 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 				# Starting in from the armhole's edge, on the plate.
 				points.append(b.at(vf, side * lerpf(minf(0.95, b.armhole_edges(vf).x - 0.1), 0.08, s), pg + pt - 0.001))
 			_strap(root, m, points, 0.01, 0.004, m.plate2, "VLine")
-		# The gorget round the neck, edged in steel.
-		# Over the shoulder straps.
-		# Laid on the neck and shoulders as they are (`Trunk.raw`), so it
-		# sits down on the collarbone rather than flaring off it.
-		b.raw = true
-		plate(root, "Collar", b.collar(0.25, 0.7, 1.9, 0.044), 0.014, m.plate2, 20, 5)
-		plate(root, "CollarEdge", b.collar(0.67, 0.71, 1.85, 0.059), 0.005, m.metal, 20, 1)
-		b.raw = false
-	_shoulder_straps(root, m, b, heavy, cg, true)
+	# No gorget or shoulder straps: the yoke laid on the skin over the
+	# shoulders and collarbone (`yoke`) takes their place, so the frame rests
+	# there instead of standing off it.
 	# The cummerbund round the sides with webbing rows; elastic on light.
 	for side: float in [-1.0, 1.0]:
 		var a0 := side * (cw - 0.15)
@@ -586,8 +580,7 @@ static func _torso_details(root: Node3D, m: Kit, b: Trunk, out: float, light: bo
 		for x: float in [-1.0, 1.0]:
 			on(root, "Chevron", Vector3(0.05, 0.008, 0.004), m.glow, b.at(0.66, x * 0.42, out), b.out(x * 0.42), 0.001, x * 0.35)
 	if "quilt" in d:
-		# A padded collar and quilted rings at the waist.
-		plate(root, "Quilt", b.collar(0.55, 0.85, PI, 0.05), 0.016, m.fabric, 24, 4)
+		# Quilted rings at the waist (the yoke is quilted at the neck).
 		# Between the belt and the carrier.
 		plate(root, "Quilt", b.wrap(0.205, 0.28, -PI, PI, 0.008, 0.0, 0.006), 0.012, m.fabric, 24, 2)
 	if "coils" in d:
@@ -903,51 +896,6 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 	return G.merge(root)
 
 
-## Shoulder straps from under the chest plate, over the top of each
-## shoulder between the neck and the joint, to under the back plate, laid
-## on the skin all the way across.
-static func _shoulder_straps(root: Node3D, m: Kit, b: Trunk, heavy: bool, cg: float, ends_at_plates := false) -> void:
-	var joint := absf(BodyFit.bone(b.build, "UpperArm").x)
-	var sw := 0.055 if heavy else 0.045
-	for side: float in [-1.0, 1.0]:
-		var sx := side * joint * 0.6
-		var from := Vector3(sx, b.y(0.8), BodyFit.axis_z())
-		# A cuirass's straps go under its gorget, which they hold up.
-		var cap := BodyFit.bone(b.build, "Shoulder").y + STRAP_OVER_SHOULDER - b.origin.y if not heavy else INF
-		# Over the carrier, tucked under the plates at each end; a cuirass's
-		# wider strap rises a little over the shoulder, clear of the carrier.
-		var strap := func(u: float, v: float) -> Vector3:
-			var phi := lerpf(0.12, PI - 0.12, v)
-			var p := b.cast(from + Vector3((u - 0.5) * sw, 0.0, 0.0), Vector3(0.0, sin(phi), -cos(phi)), cg + 0.015 + (0.002 * minf(1.0, v * 2.0) if heavy else 0.0))
-			p = b.over(p, 0.3, 0.88, cg + 0.015, DRAPE, 0.08)
-			# Kept down on the top of the shoulder: the trunk is measured at
-			# its widest over every stance, shoulders shrugged by raised arms
-			# included, and a strap laid on that stood up off a resting
-			# shoulder beside the neck like a board (Caleb: floating).
-			p.y = minf(p.y, cap)
-			if not ends_at_plates:
-				return p
-			# Starting from the plates' top edges, where they come in to the
-			# collarbone (`Trunk.hug_by`), instead of tucked under them.
-			var q := p + b.origin
-			var f := (q.y - b.low) / (b.high - b.low)
-			var top := 0.89 if q.z < BodyFit.axis_z() else 0.91
-			if f < top:
-				var a := atan2(q.x, -(q.z - BodyFit.axis_z()))
-				return b.at(top, a, cg + 0.015)
-			return p
-		# Laid on the skin as it is over the shoulder, not on the trunk with
-		# its hollows bridged.
-		b.raw = true
-		plate(root, "Strap", strap, 0.008, m.fabric, 2, 14)
-		b.raw = false
-
-
-## How far over the shoulder bone a strap runs at its highest
-## (`_shoulder_straps`): on the trapezius of a body at rest.
-const STRAP_OVER_SHOULDER := 0.06
-
-
 ## Where a pad's dome starts in past the joint (`pauldron`'s), stood off by
 ## `stand`.
 static func _pad_start(arm: Limb, build: String, stand: float) -> float:
@@ -1003,9 +951,6 @@ static func _ronin_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 			for back: float in [0.0, PI]:
 				var w := 1.0 if back == 0.0 else 0.9
 				plate(root, "Lace", b.wrap(f0 + 0.004, f0 + 0.01, back - w, back + w, g + 0.0062), 0.002, m.dim, 18, 1)
-	# A tight standing collar, edged in lit cord.
-	plate(root, "Collar", b.collar(0.35, 0.75, 1.5, 0.012), 0.008, m.plate2, 18, 3)
-	plate(root, "CollarEdge", b.collar(0.72, 0.76, 1.45, 0.021), 0.003, m.dim, 18, 1)
 	# A lit crest high on the chest, turned as a diamond.
 	var out := SKIN_GAP + 0.0007 * rows + 0.006
 	on(root, "Mon", Vector3(0.03, 0.03, 0.004), m.metal, b.at(0.8, 0.0, out), Vector3.FORWARD, 0.002, PI * 0.25)
@@ -1054,9 +999,6 @@ static func _apex_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 	plate(root, "Seam", b.wrap(0.3, 0.9, PI - 0.018, PI + 0.018, g + 0.001), 0.003, m.glow, 1, 10)
 	for side: float in [-1.0, 1.0]:
 		plate(root, "Seam", b.wrap(0.585, 0.595, minf(side * 0.1, side * 0.95), maxf(side * 0.1, side * 0.95), g + 0.001), 0.003, m.glow, 10, 1)
-	# A tight neck seal.
-	plate(root, "Collar", b.collar(0.35, 0.8, PI, 0.012), 0.008, m.plate2, 24, 3)
-	plate(root, "CollarEdge", b.collar(0.78, 0.81, PI, 0.021), 0.003, m.glow, 24, 1)
 	b.raw = false
 	return G.merge(root)
 
@@ -1158,3 +1100,326 @@ static func _set_shin(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 	else:
 		plate(root, "GreaveRidge", leg.wrap(0.18, 0.8, 0.0, 0.02, SKIN_GAP + 0.008), 0.003, m.glow, 1, 7)
 	return G.merge(root)
+
+
+# The yoke ------------------------------------------------------------------
+
+## A frame's yoke: the piece over the top of the shoulders and collarbone,
+## from under the chest and back plates' tops up to the neck and out to the
+## shoulder's point. Everything else is hung on a bone and laid over the
+## widest the body gets in any stance, so up here, where a shrug lifts the
+## shoulders, it stood off the resting body (Caleb: "the top part looks like
+## its floating off the colorbone"). The yoke is laid on the body's own skin
+## instead (the torso part shown, `PartBody`, at rest) and skinned with the
+## skin's own weights, so it rests on the trapezius and collarbone in every
+## pose and moves with them, as the skin under it does. Cut out of a grid of
+## points cast down onto the skin over the top of each shoulder, its edges
+## smooth curves (`_clip_cell`), with a rim down to the skin round them.
+## The skin's mesh space: +Z front. Returns an ArrayMesh with the body's
+## bone indices, to be drawn with that part's skin and skeleton; null with
+## no skin to lay it on.
+static func yoke(weight: String, style: Dictionary, build: String, body: Mesh) -> ArrayMesh:
+	if body == null or body.get_surface_count() == 0:
+		return null
+	var key := "%d|%s|%d|%s" % [body.get_instance_id(), weight, str(style).hash(), build]
+	if _yokes.has(key):
+		return _yokes[key]
+	var made := Yoke.new(body, build, Kit.new(style), weight).make()
+	_yokes[key] = made
+	return made
+
+
+static var _yokes := {}
+
+
+## How a yoke is cut and laid (`yoke`).
+class Yoke:
+	## Grid columns across the shoulders, rows over them.
+	const COLS := 44
+	const ROWS := 64
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var per := 4
+	var tris := PackedInt32Array()
+	var m: Kit
+	var weight: String
+	var build: String
+	## Where the rays start (y, z), the neck's axis (z) and reach, the
+	## lowest the yoke comes front and back, how far out it goes.
+	var from := Vector2.ZERO
+	var neck_z := 0.0
+	var neck_r := 0.0
+	var neck_low := 0.0
+	var front_low := 0.0
+	var back_low := 0.0
+	var side_x := 0.0
+	## The height its sides start coming in from, and by how much a metre.
+	var side_y := 0.0
+	var taper := 0.7
+	## How much lower its neckline dips in front.
+	var scoop := 0.0
+	## Off the skin: its face, and its rim's foot.
+	var face := 0.009
+	var foot := 0.003
+
+	func _init(body: Mesh, b: String, kit: Kit, w: String) -> void:
+		m = kit
+		weight = w
+		build = b
+		for s in body.get_surface_count():
+			var arr := body.surface_get_arrays(s)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bo: PackedInt32Array = arr[Mesh.ARRAY_BONES] if arr[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+			var we: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS] if arr[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+			if bo.is_empty() or v.is_empty():
+				continue
+			per = bo.size() / v.size()
+			var base := verts.size()
+			verts.append_array(v)
+			normals.append_array(arr[Mesh.ARRAY_NORMAL])
+			bones.append_array(bo)
+			weights.append_array(we)
+			var index: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			for i in index:
+				tris.append(base + i)
+		var trunk := Trunk.new(build, "Chest")
+		var neck := BodyFit.bone(build, "Neck")
+		var arm := BodyFit.bone(build, "UpperArm")
+		# The neck's middle and reach, from the skin a little above its bone.
+		var sum := Vector2.ZERO
+		var n := 0
+		for p in verts:
+			if p.y > neck.y + 0.02 and p.y < neck.y + 0.05 and absf(p.x) < 0.08:
+				sum += Vector2(p.x, p.z)
+				n += 1
+		neck_z = sum.y / maxi(1, n)
+		var reach := 0.0
+		for p in verts:
+			if p.y > neck.y + 0.02 and p.y < neck.y + 0.05 and absf(p.x) < 0.08:
+				reach += Vector2(p.x, p.z - neck_z).length()
+		neck_r = reach / maxi(1, n) + float(m.cut.get("yoke_collar", 0.012))
+		# How far up the neck it climbs: a heavy one rises into a gorget.
+		neck_low = neck.y + float(m.cut.get("yoke_neck", -0.02 if weight == "heavy" else -0.04))
+		from = Vector2(trunk.y(0.7), neck_z)
+		# Down under the carrier's and the plates' tops.
+		front_low = trunk.y(float(m.cut.get("yoke_front", 0.79)))
+		back_low = trunk.y(float(m.cut.get("yoke_back", 0.81)))
+		side_x = absf(arm.x) - float(m.cut.get("yoke_in", 0.045))
+		side_y = BodyFit.bone(build, "Shoulder").y
+		scoop = float(m.cut.get("yoke_scoop", 0.01))
+		var thick: float = {"light": 0.006, "medium": 0.008, "heavy": 0.011}.get(weight, 0.008)
+		face = foot + thick
+
+	## How far inside the yoke's outline a point of skin is (metres; below
+	## 0 outside): above the plates' tops, off the neck, in from the arm.
+	func inside(p: Vector3, front: bool) -> float:
+		var low := p.y - (front_low if front else back_low)
+		var collar := maxf(Vector2(p.x, p.z - neck_z).length() - neck_r - (scoop if front else 0.0), neck_low - p.y)
+		# In from the arm, more so lower down, so its sides follow the
+		# armholes round instead of ending square.
+		var side := side_x - absf(p.x) - maxf(0.0, side_y - p.y) * taper
+		return minf(minf(low, collar), side)
+
+	## The skin under the grid: for each point [place, normal, {vertex: share}]
+	## or null where the ray finds no skin.
+	func _cast() -> Array:
+		var grid := []
+		var tri_count := tris.size() / 3
+		# Only the trunk's top is ever met.
+		var near := PackedInt32Array()
+		for t in tri_count:
+			var hi := -INF
+			for k in 3:
+				hi = maxf(hi, verts[tris[t * 3 + k]].y)
+			if hi > from.y - 0.05:
+				near.append(t)
+		for c in COLS:
+			var x := lerpf(-side_x - 0.03, side_x + 0.03, c / (COLS - 1.0))
+			# The skin's outline in the plane at x: segments, each end a
+			# point between two vertices.
+			var segs := []
+			for t in near:
+				var ends := []
+				for k in 3:
+					var i := tris[t * 3 + k]
+					var j := tris[t * 3 + (k + 1) % 3]
+					var a := verts[i]
+					var b := verts[j]
+					if (a.x - x) * (b.x - x) < 0.0 or (a.x == x and b.x != x):
+						var u := (x - a.x) / (b.x - a.x)
+						ends.append([a.lerp(b, u), i, j, u])
+				if ends.size() == 2:
+					segs.append(ends)
+			var column := []
+			for r in ROWS:
+				var phi := lerpf(-0.35, PI + 0.35, r / (ROWS - 1.0))
+				var dir := Vector2(sin(phi), cos(phi))
+				var best := -INF
+				var hit: Variant = null
+				for seg: Array in segs:
+					var p0: Vector3 = seg[0][0]
+					var p1: Vector3 = seg[1][0]
+					var a := Vector2(p0.y, p0.z) - from
+					var e := Vector2(p1.y - p0.y, p1.z - p0.z)
+					var den := dir.x * e.y - dir.y * e.x
+					if absf(den) < 1e-9:
+						continue
+					# from + dir s = p0 + e w
+					var s := (a.x * e.y - a.y * e.x) / den
+					var w := (a.x * dir.y - a.y * dir.x) / den
+					if w < 0.0 or w > 1.0 or s <= best:
+						continue
+					best = s
+					hit = [seg, w]
+				if hit == null:
+					column.append(null)
+					continue
+				var shares := {}
+				for end_i in 2:
+					var end: Array = hit[0][end_i]
+					var share: float = (1.0 - hit[1]) if end_i == 0 else hit[1]
+					shares[end[1]] = shares.get(end[1], 0.0) + share * (1.0 - end[3])
+					shares[end[2]] = shares.get(end[2], 0.0) + share * end[3]
+				column.append(_point(shares, phi < PI * 0.5))
+			grid.append(column)
+		return grid
+
+	## A point of skin from its vertices' shares: [place, normal, shares,
+	## how far inside].
+	func _point(shares: Dictionary, front: bool) -> Array:
+		var p := Vector3.ZERO
+		var nn := Vector3.ZERO
+		for i: int in shares:
+			p += verts[i] * shares[i]
+			nn += normals[i] * shares[i]
+		return [p, nn.normalized(), shares, inside(p, front)]
+
+	## Between two points of skin, `u` of the way.
+	func _between(a: Array, b: Array, u: float) -> Array:
+		var shares := {}
+		for i: int in a[2]:
+			shares[i] = shares.get(i, 0.0) + a[2][i] * (1.0 - u)
+		for i: int in b[2]:
+			shares[i] = shares.get(i, 0.0) + b[2][i] * u
+		var out := _point(shares, (a[0] as Vector3).z > neck_z)
+		out[3] = 0.0
+		return out
+
+	## The part of a grid cell inside the outline, as a polygon, and which of
+	## its edges are cut (the yoke's edge there).
+	func _clip_cell(corners: Array) -> Array:
+		var poly := []
+		var cut := []
+		for k in 4:
+			var a: Array = corners[k]
+			var b: Array = corners[(k + 1) % 4]
+			var ia: bool = a[3] >= 0.0
+			var ib: bool = b[3] >= 0.0
+			if ia:
+				poly.append(a)
+			if ia != ib:
+				var u: float = a[3] / (a[3] - b[3])
+				poly.append(_between(a, b, u))
+				# Leaving: the edge from here to where it comes back in is cut.
+				if ia:
+					cut.append(poly.size() - 1)
+		return [poly, cut]
+
+	func make() -> ArrayMesh:
+		if verts.is_empty():
+			return null
+		var grid := _cast()
+		var top := _surface()
+		var rim := _surface()
+		for c in COLS - 1:
+			for r in ROWS - 1:
+				var corners := [grid[c][r], grid[c + 1][r], grid[c + 1][r + 1], grid[c][r + 1]]
+				if corners.has(null):
+					continue
+				var clipped := _clip_cell(corners)
+				var poly: Array = clipped[0]
+				if poly.size() < 3:
+					continue
+				for k in range(1, poly.size() - 1):
+					_tri(top, [poly[0], poly[k], poly[k + 1]], face)
+				for k: int in clipped[1]:
+					_wall(rim, poly[k], poly[(k + 1) % poly.size()])
+		var mesh := ArrayMesh.new()
+		# Padded cloth on a carrier, plate on a cuirass or a set, its rim in
+		# the frame's metal.
+		var kind := str(m.cut.get("yoke", "plate" if weight == "heavy" else "fabric"))
+		var faced: Material = {"plate": m.plate, "plate2": m.plate2}.get(kind, m.fabric)
+		for part: Array in [[top, faced], [rim, m.strap if kind == "fabric" else m.metal]]:
+			var st: SurfaceTool = part[0]
+			if not st.has_meta("used"):
+				continue
+			st.generate_tangents()
+			st.commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
+		return mesh
+
+	func _surface() -> SurfaceTool:
+		var st := SurfaceTool.new()
+		st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS)
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		return st
+
+	## A triangle of the face, `off` out from the skin, facing out.
+	func _tri(st: SurfaceTool, pts: Array, off: float) -> void:
+		var a: Vector3 = pts[0][0] + pts[0][1] * off
+		var b: Vector3 = pts[1][0] + pts[1][1] * off
+		var c: Vector3 = pts[2][0] + pts[2][1] * off
+		if (b - a).cross(c - a).length_squared() < 1e-14:
+			return
+		var outward: Vector3 = pts[0][1] + pts[1][1] + pts[2][1]
+		# Godot's front faces wind clockwise.
+		var order := [0, 2, 1] if (b - a).cross(c - a).dot(outward) > 0.0 else [0, 1, 2]
+		for k: int in order:
+			_vertex(st, pts[k], off, pts[k][1])
+
+	## The rim from the face down to the skin along an edge, both ways round.
+	func _wall(st: SurfaceTool, a: Array, b: Array) -> void:
+		var along: Vector3 = b[0] - a[0]
+		if along.length_squared() < 1e-12:
+			return
+		var out: Vector3 = along.cross(a[1] + b[1]).normalized()
+		for side: float in [1.0, -1.0]:
+			var nrm: Vector3 = out * side
+			var quad := [[a, face], [b, face], [b, foot], [a, face], [b, foot], [a, foot]]
+			var p0: Vector3 = a[0] + a[1] * face
+			var p1: Vector3 = b[0] + b[1] * face
+			var p2: Vector3 = b[0] + b[1] * foot
+			var flip := (p1 - p0).cross(p2 - p0).dot(nrm) > 0.0
+			for k in 6:
+				var q: Array = quad[k if not flip else [0, 2, 1, 3, 5, 4][k]]
+				_vertex(st, q[0], q[1], nrm)
+
+	func _vertex(st: SurfaceTool, pt: Array, off: float, nrm: Vector3) -> void:
+		# The skin's weights at this point: its vertices' bones, by share,
+		# the four heaviest.
+		var by_bone := {}
+		for i: int in pt[2]:
+			for j in per:
+				var w := weights[i * per + j] * float(pt[2][i])
+				if w > 0.0:
+					var bone := bones[i * per + j]
+					by_bone[bone] = by_bone.get(bone, 0.0) + w
+		var ranked := by_bone.keys()
+		ranked.sort_custom(func(x: int, y: int) -> bool: return by_bone[x] > by_bone[y])
+		var bi := PackedInt32Array([0, 0, 0, 0])
+		var bw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		var total := 0.0
+		for k in mini(4, ranked.size()):
+			bi[k] = ranked[k]
+			bw[k] = by_bone[ranked[k]]
+			total += bw[k]
+		for k in 4:
+			bw[k] /= maxf(total, 1e-6)
+		st.set_meta("used", true)
+		st.set_normal(nrm)
+		st.set_uv(Vector2((pt[0] as Vector3).x, (pt[0] as Vector3).y) * 4.0)
+		st.set_bones(bi)
+		st.set_weights(bw)
+		st.add_vertex(pt[0] + pt[1] * off)

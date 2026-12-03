@@ -228,10 +228,9 @@ static func _frames(t: Node) -> void:
 		for build: String in Human.BUILDS:
 			var model := SkinScript.build_frame(weight, "", build)
 			built = built and GearShapes.has_part(model, "Chest") and GearShapes.has_part(model, "Carrier") \
-					and GearShapes.has_part(model, "Pouch") and GearShapes.has_part(model, "Strap") \
+					and GearShapes.has_part(model, "Pouch") \
 					and GearShapes.has_part(model, "Side") == (weight != "light") \
-					and GearShapes.has_part(model, "Belly") == (weight == "heavy") \
-					and GearShapes.has_part(model, "Collar") == (weight == "heavy")
+					and GearShapes.has_part(model, "Belly") == (weight == "heavy")
 			# Fitted, not blocky: laid over the measured body, the carrier
 			# and what hangs on it stay within a few centimetres of the
 			# torso's widest and fullest (`BodyFit`), a heavy one further

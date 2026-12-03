@@ -22,6 +22,7 @@ const SkinScript := preload("res://core/visual/actor_skin.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const BodyFitTool := preload("res://tools/body_fit/body_fit.gd")
+const SuitShape := preload("res://core/visual/suit_shape.gd")
 ## Thin trims laid along a plate's face or edge, inset into it by design.
 const TRIMS := ["PlateRim", "PanelLine", "VLine", "Keel", "Coil", "LameEdge", "PadEdge", "BracerEdge", "GreaveRidge", "CollarEdge"]
 const CELL := 0.02
@@ -83,9 +84,59 @@ func _bodies(build: String) -> Array:
 				"LowerLeg.L", "LowerLeg.R"]:
 			var bi := sk.find_bone(bone)
 			move[bone] = to_actor * (pose[bi] as Transform3D) * sk.get_bone_global_rest(bi).affine_inverse() * to_actor.affine_inverse()
-		out.append({"name": stance, "skin": _skin(sk, pose, to_actor), "move": move, "first": out.is_empty()})
+		out.append({"name": stance, "skin": _skin(sk, pose, to_actor), "move": move, "first": out.is_empty(),
+				"torso": _torso_binds(sk, pose, to_actor, build)})
 	rig.free()
 	return out
+
+
+## The torso part's skin binds as the stance poses them, and the mesh the
+## game draws for it (the undersuit's shape, `SuitShape`), which the yoke
+## is laid on (`ArmorModel.yoke`).
+func _torso_binds(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D, build: String) -> Dictionary:
+	var mi := sk.find_child("PartBody", true, false) as MeshInstance3D
+	if mi == null or mi.skin == null:
+		return {}
+	var binds := {}
+	for i in mi.skin.get_bind_count():
+		var bn := mi.skin.get_bind_name(i)
+		var bone := sk.find_bone(bn) if bn != "" else mi.skin.get_bind_bone(i)
+		binds[i] = to_actor * (pose[bone] as Transform3D) * mi.skin.get_bind_pose(i)
+	var path := SuitShape.baked_path(build, "PartBody")
+	var mesh: Mesh = load(path) as Mesh if ResourceLoader.exists(path) else mi.mesh
+	return {"binds": binds, "mesh": mesh}
+
+
+## The frame's yoke posed as the stance poses the skin under it.
+func _yoke(build: String, id: String, torso: Dictionary) -> Array:
+	var tris := PackedVector3Array()
+	var parts := PackedStringArray()
+	if torso.is_empty():
+		return [tris, parts]
+	var mesh := ArmorModel.yoke(SkinScript.frame_weight(id), SkinScript.frame_style(id, ""), build, torso["mesh"])
+	if mesh == null:
+		return [tris, parts]
+	var binds: Dictionary = torso["binds"]
+	for s in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var index: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(verts.size()))
+		var at := PackedVector3Array()
+		at.resize(verts.size())
+		for k in verts.size():
+			var p := Vector3.ZERO
+			for j in 4:
+				var w := weights[k * 4 + j]
+				if w > 0.0:
+					p += w * ((binds[bones[k * 4 + j]] as Transform3D) * verts[k])
+			at[k] = p
+		for i in index.size():
+			tris.append(at[index[i]])
+		for i in range(0, index.size(), 3):
+			parts.append("Yoke" if s == 0 else "YokeRim")
+	return [tris, parts]
 
 
 func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D) -> Array:
@@ -260,6 +311,7 @@ func _bounds(tris: PackedVector3Array) -> AABB:
 
 func _check(build: String, id: String, pose: Dictionary) -> int:
 	var pieces := _pieces(build, id, pose["move"])
+	pieces["yoke"] = _yoke(build, id, pose["torso"])
 	pieces["skin"] = pose["skin"]
 	var boxes := {}
 	for name: String in pieces.keys():

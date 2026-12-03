@@ -643,6 +643,8 @@ var _helmet_at := ""
 var _shadow_body: MeshInstance3D
 var _shadow_parts := 0
 var _frame_parts: Array[Node3D] = []
+## The frame's yoke (`_lay_yoke`), skinned on the skeleton.
+var _frame_yoke: MeshInstance3D
 ## The storage rig worn for the pack (`_update_pack`): its lumbar pack low
 ## on the back (null on the smaller tiers), moved clear of what is behind
 ## it by `_fit_worn`; its other pieces (belt pouches, chest rig, thigh rig),
@@ -4603,10 +4605,10 @@ const FRAME_STYLES := {
 	# racing-orange muscle plates over a slate suit with lit seams.
 	"ronin": {"plate": Color(0.46, 0.07, 0.06), "plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22),
 			"strap": Color(0.07, 0.07, 0.12), "suit": Color(0.04, 0.04, 0.05), "accent": Color(1.0, 0.68, 0.25),
-			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "cut": {"set": "ronin"}},
+			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "cut": {"set": "ronin", "yoke": "plate2", "yoke_neck": -0.02}},
 	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
 			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
-			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "cut": {"set": "apex"}},
+			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
@@ -4694,6 +4696,9 @@ func _update_frame() -> void:
 		if is_instance_valid(part):
 			part.queue_free()
 	_frame_parts.clear()
+	if _frame_yoke != null and is_instance_valid(_frame_yoke):
+		_frame_yoke.queue_free()
+	_frame_yoke = null
 	_teach_arm.call_deferred()
 	if id == "" or _skeleton == null:
 		return
@@ -4720,8 +4725,29 @@ func _update_frame() -> void:
 				piece.free()
 			else:
 				_frame_parts.append(held)
+	_lay_yoke(id, paint, build)
 	if _detail_every > 1:
 		_gear_shadows(false)
+
+
+## The frame's yoke over the shoulders and collarbone (`ArmorModel.yoke`),
+## laid on the torso's own skin and drawn with its skin, so it rests there
+## and moves as the skin does in every pose.
+func _lay_yoke(id: String, paint: String, build: String) -> void:
+	var body := _skeleton.find_child("PartBody", true, false) as MeshInstance3D
+	if body == null or body.skin == null or body.mesh == null:
+		return
+	var mesh := ArmorModel.yoke(frame_weight(id), frame_style(id, paint), build, body.mesh)
+	if mesh == null:
+		return
+	var yoke := MeshInstance3D.new()
+	yoke.name = "FrameYoke"
+	yoke.mesh = mesh
+	_skeleton.add_child(yoke)
+	yoke.skeleton = yoke.get_path_to(_skeleton)
+	yoke.skin = body.skin
+	_frame_yoke = yoke
+	look._weather_model(yoke, 0.5, 0.6)
 
 
 ## Shows the weapon arm the trunk and what is hung on it, so it keeps
