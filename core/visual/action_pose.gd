@@ -1425,7 +1425,8 @@ static func optic_sight(gun: Gun) -> Node3D:
 
 
 ## Where you look along `gun` from, in the space of its visual: an optic's
-## eye point, else the rear of the plain sights, the top of the model a
+## eye point, else the rear of the plain sights (or a model's own
+## "IronSight"), the top of the model a
 ## little way in from its back end (worked out once and kept).
 static func sight_local(gun: Gun) -> Vector3:
 	var optic := optic_sight(gun)
@@ -1434,6 +1435,11 @@ static func sight_local(gun: Gun) -> Vector3:
 	var iron := gun.visual.get_node_or_null("IronSight") as Node3D
 	if iron != null:
 		return iron.position
+	# A model of ours with its own sight line (a power weapon's "IronSight").
+	var own := gun.visual.get_node_or_null("Model/IronSight") as Node3D
+	if own != null:
+		var model := own.get_parent_node_3d()
+		return (model.get_meta("held_at", model.transform) as Transform3D) * own.position
 	var box := model_box(gun)
 	if box.size == Vector3.ZERO:
 		return Vector3(0.0, 0.08, 0.0)

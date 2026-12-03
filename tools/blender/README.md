@@ -86,3 +86,14 @@ Variants import their base and change its constants (`marksman.py` from
 `carbine.py`, `smg.py` and `shotgun.py` from `conventional.py`,
 `machine_pistol.py` and `hand_cannon.py` from `pistol.py`), so a family
 keeps one grip, trigger and sight line.
+
+The four power weapons are built the same way (`rail_lance.py`,
+`helion.py`, `arc_mortar.py`, `storm_cannon.py`, sharing the raked grip,
+rings and frames in `power_parts.py`), their hand places kept where the old
+box models had them. Parts marked "Glow" are lit in the weapon's own colour
+by the game, and the Storm Cannon's barrels hang under a "Barrels" empty on
+the spin axis so the game can turn them.
+
+```
+tools/blender/run.sh tools/blender/build_guns.py -- --guns rail_lance,helion,arc_mortar,storm_cannon --out /tmp/power --export assets/weapons/verge
+```

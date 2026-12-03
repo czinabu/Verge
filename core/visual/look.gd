@@ -3358,6 +3358,90 @@ func clean_appearance(raw: Variant, owned: Array = []) -> Dictionary:
 	return Human.player_look(raw, owned)
 
 
+## Power weapons built for this game in Blender (`tools/blender/guns/`:
+## `rail_lance.py`, `helion.py`, `arc_mortar.py`, `storm_cannon.py`), picked
+## by tag, first match wins. Each keeps the hand places of the box model it
+## replaced (`_power_model`, still the fallback), so holds and recoil read
+## the same.
+const POWER_MODELS := [
+	["railgun", "Verge_RailLance.glb"],
+	["launcher", "Verge_Helion.glb"],
+	["grenade_launcher", "Verge_ArcMortar.glb"],
+	["minigun", "Verge_StormCannon.glb"],
+]
+
+
+## One of our own power weapon models, laid out like `_power_model`'s: a
+## "Model" node pointing along -Z with every piece and marker as its own
+## child (the still pieces merged one mesh per material), its "Glow" parts
+## lit in the weapon's colour (`Gun.tracer_color`), a rotary gun's barrels
+## under a "Barrels" node on the spin axis, and no shadows. Null when the
+## weapon has no model of ours.
+func _own_power_model(gun: Gun) -> Node3D:
+	var file := ""
+	for entry: Array in POWER_MODELS:
+		if ItemDB.has_tag(gun.item_id, entry[0]):
+			file = entry[1]
+			break
+	if file == "" or not ResourceLoader.exists(OWN_GUNS + file):
+		return null
+	var model := _instance(OWN_GUNS + file)
+	if model == null:
+		return null
+	var holder := Node3D.new()
+	holder.name = "Model"
+	# Built along +X like our other guns; held along -Z.
+	model.rotation.y = PI / 2.0
+	holder.add_child(model)
+	var glow: Color = gun.tracer_color
+	var lit := _power_mat(glow, 0.0, 0.4, glow, 1.4)
+	var spin: Node3D = null
+	var from_spin := model.find_child("Barrels", true, false) as Node3D
+	if from_spin != null:
+		spin = Node3D.new()
+		spin.name = "Barrels"
+		holder.add_child(spin)
+	for node in model.find_children("*", "Node3D", true, false):
+		var piece := node as Node3D
+		var mesh := piece as MeshInstance3D
+		if mesh == null and not piece.name in ["Grip", "Trigger", "TriggerRest", "ForeGrip", "Muzzle", "Stock", "Sight"]:
+			continue
+		var at := _relative(holder, piece)
+		var to: Node3D = spin if spin != null and from_spin.is_ancestor_of(piece) else holder
+		var marker: Node3D = piece
+		if mesh != null:
+			mesh.get_parent().remove_child(mesh)
+			mesh.transform = at
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			to.add_child(mesh)
+		else:
+			# A marker comes out as a plain node with its frame.
+			marker = Marker3D.new()
+			# The rear sight is where the eye looks along it (`ActionPose.sight_local`).
+			marker.name = "IronSight" if piece.name == "Sight" else piece.name
+			marker.transform = at
+			to.add_child(marker)
+	model.free()
+	if spin != null:
+		merge_pieces(spin)
+	merge_pieces(holder)
+	# Lit in the weapon's own colour, once merged (an override keeps a piece
+	# out of a merge).
+	for node in holder.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		for i in mesh.mesh.get_surface_count():
+			var mat := mesh.get_active_material(i)
+			if mat != null and mat.resource_name == "Glow":
+				mesh.set_surface_override_material(i, lit)
+	var fore := holder.get_node_or_null("ForeGrip") as Node3D
+	if fore != null and ItemDB.has_tag(gun.item_id, "minigun"):
+		# The carry handle is held from above, palm on the bar and fingers
+		# curled over its front (`WeaponArm._support_turn`).
+		fore.set_meta("fingers", Vector3(0.3, -0.35, -1.0))
+		fore.set_meta("palm", Vector3(0.0, -1.0, 0.0))
+	return holder
+
+
 ## Power weapons are sci-fi through and through: dark armoured bodies
 ## with glowing coils, cells and vents in the weapon's own colour
 ## (`Gun.tracer_color`). Built from shapes, picked by tag, pointing along -Z.
@@ -3589,7 +3673,8 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	if not weapon is Gun:
 		return null
 	if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, "power"):
-		return _power_model(weapon as Gun)
+		var own := _own_power_model(weapon as Gun)
+		return own if own != null else _power_model(weapon as Gun)
 	var file := DEFAULT_GUN
 	var length := GUN_LENGTH
 	for entry: Array in GUN_MODELS:
