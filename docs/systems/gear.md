@@ -327,7 +327,10 @@ date in the same PR.
   eases (`boost_leg`, `boost_arch`). In flight the toes point down along
   the shin on the jetpack and the wings (`glide_toes`, `air_toes`, turned
   in `ActorSkin._pose_leg`); jet boots keep the foot flat on its jets
-  (`boot_toes`). Check with `visual_check.tscn -- <dir>
+  (`boot_toes`). Lying out, the head lifts only a little over the body's
+  line and bends through the neck and head together (`glide_look`,
+  `boot_look`, `head_share`, `ActorSkin._tip_head`; Caleb found it snapped
+  back too far). Check with `visual_check.tscn -- <dir>
   --flight-body-only [--move <tour>] [--tag <tag>]` on the Test Range;
   `tests/flight_body_tests.gd`. Each rig has its own voice from the body, heard by
   everyone as far as its `noise_range` (`ActorSkin._update_rig_voice`:

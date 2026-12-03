@@ -127,9 +127,19 @@ var glide_steer_arm := Vector3(1.0, 0.22, -0.14)
 var glide_steer_rate := 2.5
 var glide_leg := Vector3(0.06, -1.0, -0.06)
 ## How far the head tips back to look ahead while flying flat, and how far
-## the feet point, in radians.
-var glide_look := 1.0
+## the feet point, in radians. The head comes up only a little over the
+## body's line (Caleb: the head and neck "snaps back so much in prone
+## pose"), shared between the neck and the head (`head_share`) so it bends
+## rather than hinging at one joint, and the back's arch already lifts it.
+var glide_look := 0.38
 var glide_toes := 1.0
+## Lying out on boots, how far the head comes up per radian the body is
+## tipped forward, and at most.
+var boot_look := 0.35
+var boot_look_max := 0.4
+## Of a head turn up or down, the share the head bone takes (the rest the
+## neck).
+var head_share := 0.55
 ## Free look behind in a glide (a backstroke, see `_look_roll`): lying on
 ## the back, the arms open out wide to the sides and a little up for
 ## balance, the legs part a little, and the head comes up off the pack to
@@ -6781,10 +6791,7 @@ func _pose_flat() -> void:
 			var leg := glide_leg.lerp(boost_leg, smoothstep(0.0, 1.0, _boost)).lerp(backstroke_leg, back)
 			_pose_leg(limb, to_skeleton * (Vector3(leg.x * limb[3], leg.y, leg.z) + _limb_sway(sway_legs) + _leg_lead()
 					+ flight_body.leg_offset(k)), right, w)
-	if _glide_neck >= 0:
-		var pose := _skeleton.get_bone_global_pose(_glide_neck)
-		pose.basis = Basis((to_skeleton * Vector3.RIGHT).normalized(), lerpf(glide_look, backstroke_look, back) * w) * pose.basis
-		_skeleton.set_bone_global_pose(_glide_neck, pose)
+	_tip_head((to_skeleton * Vector3.RIGHT).normalized(), lerpf(glide_look, backstroke_look, back) * w)
 
 
 ## What the pilot is asking for (`lead_rate`), read from the command so a
@@ -7304,12 +7311,26 @@ func _pose_air() -> void:
 			var wanted := to_skeleton * (Vector3(dir.x * limb[3], dir.y, dir.z) + _limb_sway(sway_arms) + flight_body.arm_offset(k))
 			_aim_bone(limb[0], limb[1], wanted, arm_w)
 			_aim_bone(limb[1], limb[2], wanted, arm_w)
-	if _boot_w > 0.0 and _glide_neck >= 0:
-		# Lying out, the head comes up to look where it flies.
-		var pose := _skeleton.get_bone_global_pose(_glide_neck)
-		var pitch := maxf(-_tilt.z, 0.0) * 0.75 * smoothstep(0.0, 1.0, _boot_w) * w
-		pose.basis = Basis(right, pitch) * pose.basis
-		_skeleton.set_bone_global_pose(_glide_neck, pose)
+	if _boot_w > 0.0:
+		# Lying out, the head comes up a little to look where it flies.
+		_tip_head(right, minf(maxf(-_tilt.z, 0.0) * boot_look, boot_look_max) * smoothstep(0.0, 1.0, _boot_w) * w)
+
+
+## Tips the head up (positive) or down about `right` by `angle` radians,
+## shared between the neck and the head bone (`head_share`) so the neck
+## curves instead of folding at one joint.
+func _tip_head(right: Vector3, angle: float) -> void:
+	if _glide_neck < 0 or absf(angle) < 0.0001:
+		return
+	var head := _skeleton.find_bone("Head")
+	var on_neck := angle if head < 0 or head == _glide_neck else angle * (1.0 - head_share)
+	var pose := _skeleton.get_bone_global_pose(_glide_neck)
+	pose.basis = Basis(right, on_neck) * pose.basis
+	_skeleton.set_bone_global_pose(_glide_neck, pose)
+	if head >= 0 and head != _glide_neck:
+		var top := _skeleton.get_bone_global_pose(head)
+		top.basis = Basis(right, angle - on_neck) * top.basis
+		_skeleton.set_bone_global_pose(head, top)
 
 
 ## Lays a leg along `dir`, or bends it: the thigh along `dir` and the shin
