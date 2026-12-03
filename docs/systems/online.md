@@ -349,6 +349,17 @@ date in the same PR.
   one body adds the body once they are all in (the Concourse's
   `_solid_body`): shapes added one by one to a body already in the world
   cost the build a long frame.
+  Spreading starts the moment a trip is shown (`Main._show_travel` sets
+  `Look.spread_dressing`), not when the lane's next step brings it up: a
+  trip whose connection was made ahead is welcomed into the world in the
+  same frame, and Ashfront built at once was a 15 s frozen frame on
+  Caleb's PC. Anything a map lays by the thousand shares its meshes and
+  looks things up once (`GroundDress.debris` lays one shared mesh a piece
+  with the look on the node, `scans_of` asks the disk once a kind: a copy
+  of a scan and a disk check each piece were 10 s of that frame), and a
+  grid worked out over the whole field asks each thing only of the cells
+  near it, the parts that never change worked out once in `prepare_map`
+  (Ashfront's `cover_gaps`, `_fixed_open`).
   `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
   safe zone with its people, and the frame after the build
   (`*_first_frame`); `--world <id>` measures one. `--trip-only`
@@ -361,7 +372,10 @@ date in the same PR.
   home before each trip, as a player would, so the background server is
   up; `--cold` turns the background server off and times a trip that
   starts the server too, and `--full-server` goes through the door with
-  the whole server rather than the plaza and one world.
+  the whole server rather than the plaza and one world. `--to <world id>`
+  goes on from the Concourse through that world's gate (one trip a run:
+  a world has no door home), and each leg prints when the lane comes and
+  goes and whether a world built then is spread.
   A portal's way in and out play in the world, never as a cut or a flat
   fade (Caleb: "an immersive transition in and out of a portal"): walking
   into a portal that starts a trip (a gate, the quarters door, the base's
