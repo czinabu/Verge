@@ -38,6 +38,9 @@ ARM_REACH = 0.95
 # The reach of the clip being built: a clip's own "arm_reach" (a punch
 # thrown out to the end of the arm), else `ARM_REACH`.
 _reach_most = ARM_REACH
+# Where a clip's reach starts easing in toward that most (a clip's
+# "soft_reach", a share of the arm), or None for a hard stop there.
+_reach_soft = None
 ## Frames the elbow's pole runs ahead of the hand.
 ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
@@ -201,6 +204,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	weapon). The action is named `spec["name"]`."""
 	global _reach_most
 	_reach_most = spec.get("arm_reach", ARM_REACH)
+	global _reach_soft
+	_reach_soft = spec.get("soft_reach")
 	if arm is None:
 		vb.fresh()
 		arm = vb.load_body(body)
@@ -326,7 +331,13 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			shoulder = vb.bone_world(arm, "UpperArm." + s).translation
 			reach = sum(arm.pose.bones[b + s].length for b in ("UpperArm.", "LowerArm."))
 			out = wrist.translation - shoulder
-			if out.length > reach * _reach_most:
+			if _reach_soft is not None and out.length > reach * _reach_soft:
+				# Eased in toward the most (a clip's "soft_reach" share on):
+				# clamped hard, an arm swung out to it stopped dead there for
+				# frames, then snapped away (the run's arms).
+				over = (out.length / reach - _reach_soft) / (_reach_most - _reach_soft)
+				wrist.translation = shoulder + out.normalized() * reach * (_reach_soft + (_reach_most - _reach_soft) * math.tanh(over))
+			elif out.length > reach * _reach_most:
 				wrist.translation = shoulder + out.normalized() * reach * _reach_most
 			goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, wrist)
 			pole_key = "elbow" if s == "R" else "off_elbow"

@@ -92,7 +92,10 @@ def _cycle(name: str, frames: int, duty: float, front: float, back: float, lift:
 		"knees_follow": True,
 		"knee_out": 0.6,
 		"tuck": 0.08,
-		"arm_reach": 0.9,
+		# The hands' arc eased in short of the arm's length, so the elbow
+		# keeps its bend and the arm never stops dead out straight.
+		"arm_reach": 0.85,
+		"soft_reach": 0.6,
 		"keys": keys,
 	}
 
