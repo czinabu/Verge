@@ -109,7 +109,12 @@ date in the same PR.
   head height or flush with the floor, so it blocks nobody and keeps clear
   of the locals' routes. The map's dark trim (`DARK`: podiums, planter
   lips, stage floors) is matte blue-grey panelling, never black polished
-  metal. Check with `--hub-only` (it prints draw calls).
+  metal. The goods on show in the shops and the machines in the bike bay
+  are baked once dressed (`map.gd` `_display`, `_show_vehicle`, the
+  display meta "still", `Look.bake_still`): one mesh per material, no
+  shadow on goods (a machine keeps one), goods drawn out to `STILL_REACH`.
+  Nothing on show may be picked up, moved or animated; a display that
+  must move needs its own look. Check with `--hub-only` (it prints draw calls).
 - The Concourse's people (DESIGN.md section 2, "Locals"):
   `core/social/plaza_locals.gd`, made by `PlazaView` only where `Look` is
   on, so a server runs none and sends nothing for them. Every client makes

@@ -1052,6 +1052,116 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 			piece.free()
 
 
+## A thing on show that never moves (a gun on a shop's rack, a machine in
+## a showroom) baked whole: every visible mesh under `root`, however deep,
+## becomes part of one mesh per material, which casts a shadow only with
+## `shadows` (a machine big enough to need one under it) and, with `reach`
+## over 0, is drawn only that far. A gun on a rack was eighty-odd
+## draws in every pass, its shadows included; baked it is a handful. Only
+## pieces `merge_pieces` would take are baked (no skin, overlay, fade or
+## hidden piece; a piece's own draw distance gives way to `reach`); a piece
+## left out stays as it is, its shadow off unless `shadows`. Pieces whose
+## materials are set alike share a mesh even when each was given its own
+## copy (a rig's worn parts, `_bake_key`). Lights,
+## labels and other nodes are left alone. Call it once the thing is
+## dressed; nothing under `root` may move afterwards. View only.
+static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
+	if root == null:
+		return
+	var groups := {}
+	var order: Array[String] = []
+	var taken: Array[MeshInstance3D] = []
+	for found in root.find_children("*", "MeshInstance3D", true, false):
+		var piece := found as MeshInstance3D
+		if not shadows:
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not _still_piece(piece, root):
+			continue
+		var place := Transform3D.IDENTITY
+		var at: Node = piece
+		while at != root:
+			place = (at as Node3D).transform * place
+			at = at.get_parent()
+		if place.basis.determinant() <= 0.0:
+			continue
+		var surfaces: Array = []
+		for s in piece.mesh.get_surface_count():
+			if piece.mesh is ArrayMesh and (piece.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+				break
+			var mat := piece.material_override
+			if mat == null:
+				mat = piece.get_surface_override_material(s)
+			if mat == null:
+				mat = piece.mesh.surface_get_material(s)
+			var arrays := MeshArrays.of(piece.mesh, s)
+			var layout := _layout(arrays)
+			if mat == null or layout == "":
+				break
+			surfaces.append(["%s:%s" % [_bake_key(mat), layout], mat, arrays])
+		if surfaces.size() != piece.mesh.get_surface_count():
+			continue
+		for surface: Array in surfaces:
+			var key: String = surface[0]
+			if not groups.has(key):
+				groups[key] = [surface[1], []]
+				order.append(key)
+			(groups[key][1] as Array).append([surface[2], place])
+		taken.append(piece)
+	for key in order:
+		var group: Array = groups[key]
+		var merged := MeshInstance3D.new()
+		merged.name = "Still%d" % order.find(key)
+		merged.mesh = _joined_mesh(group[1], group[0])
+		merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if reach > 0.0:
+			merged.visibility_range_end = reach
+			merged.visibility_range_end_margin = reach * 0.1
+			merged.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		root.add_child(merged)
+	# A piece holding others (a gun's body with its sights under it) only
+	# stops drawing; a bare one goes.
+	for piece: MeshInstance3D in taken:
+		if piece.get_child_count() > 0:
+			piece.mesh = null
+		else:
+			piece.get_parent().remove_child(piece)
+			piece.free()
+
+
+## A material by what it is set to, so copies set alike bake together: a
+## plain one as `_material_key`, a shader one by its shader and every
+## parameter it was given.
+static func _bake_key(mat: Material) -> String:
+	var shader := mat as ShaderMaterial
+	if shader == null:
+		return _material_key(mat)
+	var parts := PackedStringArray([str(shader.shader.get_instance_id()) if shader.shader else "-",
+			str(shader.next_pass.get_instance_id()) if shader.next_pass else "-", str(shader.render_priority)])
+	for prop: Dictionary in shader.get_property_list():
+		var name := str(prop["name"])
+		if name.begins_with("shader_parameter/"):
+			var value: Variant = shader.get(name)
+			parts.append(name + "=" + (str(value.get_instance_id()) if value is Object else var_to_str(value)))
+	return "|".join(parts)
+
+
+static func _still_piece(piece: MeshInstance3D, root: Node3D) -> bool:
+	if piece.mesh == null or not piece.is_visible_in_tree() or piece.skin != null \
+			or piece.material_overlay != null or piece.transparency != 0.0 or piece.layers != 1 \
+			or piece.get_script() != null:
+		return false
+	if piece.mesh is ArrayMesh and (piece.mesh as ArrayMesh).get_blend_shape_count() > 0:
+		return false
+	# Under a skeleton it is posed, never still.
+	var at: Node = piece.get_parent()
+	while at != null and at != root:
+		if at is Skeleton3D or at is BoneAttachment3D or not at is Node3D:
+			return false
+		at = at.get_parent()
+	return at == root
+
+
 ## Still pieces hung on a skeleton's bones (`BoneAttachment3D`s, an exo
 ## suit's struts and joints, a walker's hull) as one shadow-only skinned
 ## surface: each piece's vertices placed where it sits on its bone and
@@ -1252,6 +1362,15 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 ## inverse transpose (so a stretched cylinder stays lit as it was) and
 ## tangents turned with the piece.
 static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
+	var parts: Array = []
+	for piece: MeshInstance3D in pieces:
+		parts.append([MeshArrays.of(piece.mesh, 0), piece.transform])
+	return _joined_mesh(parts, mat)
+
+
+## One mesh in `mat` from `parts`, each [a surface's arrays, where it sits].
+## Every part must carry the same arrays (`_layout`).
+static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tangents := PackedFloat32Array()
@@ -1259,15 +1378,15 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var first: Array = MeshArrays.of((pieces[0] as MeshInstance3D).mesh, 0)
+	var first: Array = parts[0][0]
 	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
 	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
 	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
 	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
 	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
-	for piece: MeshInstance3D in pieces:
-		var arrays: Array = MeshArrays.of(piece.mesh, 0)
-		var xform := piece.transform
+	for part: Array in parts:
+		var arrays: Array = part[0]
+		var xform: Transform3D = part[1]
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -6115,10 +6234,20 @@ func _dress_depot(zone: Depot) -> void:
 ## Something on show (a home base display): a node with the meta
 ## "display_item" (an item id) and a "Model" child holding its greybox shape.
 ## Weapons get their real model, laid out the way the greybox one was;
-## vehicles get the worn paint they have in a raid.
+## vehicles get the worn paint they have in a raid. One that will never be
+## picked up or moved (a shop's goods, the meta "still": how far it is
+## drawn, 0 for as far as the map draws it; "still_shadow" for one big
+## enough to cast a shadow) is then baked (`bake_still`).
 func _dress_display(display: Node3D) -> void:
 	if not is_instance_valid(display):
 		return
+	_dress_display_model(display)
+	if is_instance_valid(display) and display.has_meta("still"):
+		bake_still(display.get_node_or_null("Model") as Node3D, float(display.get_meta("still")),
+				bool(display.get_meta("still_shadow", false)))
+
+
+func _dress_display_model(display: Node3D) -> void:
 	var model := display.get_node_or_null("Model") as Node3D
 	if model == null or model.has_meta("dressed"):
 		return
