@@ -205,10 +205,23 @@ date in the same PR.
   covered between places (`notices_paused`, set by `main.gd`) the one up
   keeps its time. A new kind of news that can go stale sends a key.
   A pop-up is never flat on the view (the immersion rule): it drops in as
-  a banner across the top of the phone's own glass, and while the phone
-  is away the same words stand as a small hologram ahead, above and right
-  of your eyes (`Phone.NoticeHolo`, view only, your own, never in a
-  mirror, grown with distance so third person reads it too). The chin's
+  a banner across the top of the phone's own glass (plain glass with a
+  hairline round it, no accent bar down one side), and while the phone
+  is away the same words are thrown up as a hologram (`Phone.NoticeHolo`,
+  view only, your own, never in a mirror). Caleb's "come in more
+  immersively, lose the border on the left": it is light, never a card.
+  No panel and no edge bar, only the words in the hologram tint over a
+  soft haze with no edge of its own (`HAZE_SHADER`) and a hairline of
+  light they stand on (`RULE_SHADER`). It arrives as the watch's card
+  does: the line draws out (`draw_time`), the words' plane unfolds up off
+  it (`open_time`) and the words decode in left to right (`type_rate`),
+  with a quiet `watch_tick`; it leaves by folding back onto the line,
+  which then draws in. First person it stands ahead, above and right of
+  the eyes along the body's heading; third person that spot sat on the
+  crosshair (Caleb's shot), so there it stands just past the head in the
+  view's upper right (`tp_across`, `tp_lift`), the same size to the eye.
+  Check it with `visual_check.tscn -- <dir> --notices-only` (Test Range,
+  `--fixed-fps 30` for the arrival strip). The chin's
   light is amber while there is news (a pop-up, an unread message, an
   open invite).
 - Bug reports (the must-work checklist's "Bug reporting with logs"): the
