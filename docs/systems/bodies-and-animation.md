@@ -39,7 +39,10 @@ date in the same PR.
   bottom of the spine toward the clip's average lie of the chest, keeping
   `settle_trunk` (`settle_trunk_sprint`) of its swing, so the arms, the
   head and everything worn on the chest (the slung weapons, a jetpack or
-  wing pack) swing with it the less. Set against real running: the body
+  wing pack) swing with it the less, but not while a blade or fists are
+  in hand (`Locomotion.fight`), whose stance and keyed guards own the
+  trunk: turned toward the run's average it fought a held guard and the
+  blade jumped each stride (`tests/melee_guard_move_tests.gd`). Set against real running: the body
   rises and falls about 7 cm at the jog and 6 cm flat out (real runners
   6 to 9 cm at a jog, about 6 cm faster; Caleb wanted that bounce kept), the chest turns about 9 and 13 degrees either side of its
   average (real thoraxes 15 to 25 degrees end to end). The clips keep a

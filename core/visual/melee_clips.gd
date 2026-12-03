@@ -1,6 +1,6 @@
 extends Node
 ## Plays the hand-keyed melee clips made in Blender on a person's body (the
-## sword set, `tools/blender/clips/sword.py`, Caleb's pass: arms keyed by
+## sword's and the bare hands' sets, `tools/blender/clips/`, Caleb's pass: arms keyed by
 ## their joints so the shoulder, elbow, forearm and wrist work together, a
 ## full-body swing with footwork, the edge leading the cut). Owned by the
 ## skin, which builds one for a person and steps it with each pose.
@@ -28,27 +28,51 @@ extends Node
 
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 
-## The clip set and its clips: a swing for each side a cut comes from
-## (`MeleeWeapon.Dir`) and "heavy", a guard for each side, and the parry.
-const SET := "sword"
-const SWINGS := {
-	MeleeWeapon.Dir.RIGHT: "Verge_Sword_Light_R",
-	MeleeWeapon.Dir.LEFT: "Verge_Sword_Light_L",
-	MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Overhead",
-	"heavy": "Verge_Sword_Heavy",
+## The clip sets and their clips, by the set's name: a swing for each side
+## a blow comes from (`MeleeWeapon.Dir`) and "heavy", a guard for each side,
+## the parry, and the clips whose cut is a backhand (the knuckles face away
+## from the way the blade travels, so the blade is held turned the other way
+## round in the fist and its striking face still leads, `WeaponArm.clip_edge`).
+## "sword" is a one-handed blade's (`tools/blender/clips/sword.py`); "fists"
+## the bare hands' "box" technique (`clips/fists.py`): the jab, the cross
+## and the hook as a combo's three blows, a haymaker for the heavy, one
+## high guard for every side.
+const SETS := {
+	"sword": {
+		"swings": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Sword_Light_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Sword_Light_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Overhead",
+			"heavy": "Verge_Sword_Heavy",
+		},
+		"guards": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Sword_Guard_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Sword_Guard_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Guard_Up",
+		},
+		"parry": "Verge_Sword_Parry",
+		"backhands": ["Verge_Sword_Light_L"],
+	},
+	"fists": {
+		"swings": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Fists_Jab",
+			MeleeWeapon.Dir.LEFT: "Verge_Fists_Cross",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Fists_Hook",
+			"heavy": "Verge_Fists_Haymaker",
+		},
+		"guards": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Fists_Guard",
+			MeleeWeapon.Dir.LEFT: "Verge_Fists_Guard",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Fists_Guard",
+		},
+		"parry": "Verge_Fists_Parry",
+		"backhands": [],
+	},
 }
-const GUARDS := {
-	MeleeWeapon.Dir.RIGHT: "Verge_Sword_Guard_R",
-	MeleeWeapon.Dir.LEFT: "Verge_Sword_Guard_L",
-	MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Guard_Up",
-}
-const PARRY := "Verge_Sword_Parry"
-## The clips whose cut is a backhand: the knuckles face away from the way
-## the blade travels, so the blade is held turned the other way round in
-## the fist and its striking face still leads (`WeaponArm.clip_edge`).
-const BACKHANDS: Array[String] = ["Verge_Sword_Light_L"]
-## The techniques the set is keyed for (`ActionPose.technique`).
+## The techniques the sword set is keyed for (`ActionPose.technique`), and
+## the swing style the fists' set is (`MeleeWeapon.swing_style`).
 const TECHNIQUES: Array[String] = ["slash"]
+const BOX := "box"
 ## Bones the hooks leave alone: the root (where the body stands), and the
 ## neck and head, which look where their owner aims (`Locomotion._look_pose`).
 const SKIPPED: Array[String] = ["Root", "Neck", "Head"]
@@ -76,6 +100,8 @@ var clip := ""
 var frame := 0.0
 
 var _anims := {}
+## The set shown now (a key of `SETS`), "" for none.
+var _set := ""
 ## The hips and the spine bone over them, and each clip's track turning the
 ## hips (`_lay_body`).
 var _hips := -1
@@ -104,12 +130,15 @@ var _parry_left := 0.0
 func setup(build: String, look: Node) -> bool:
 	if skeleton == null or look == null or not look.has_method("melee_clips"):
 		return false
-	var found: Dictionary = look.melee_clips(SET, build)
-	if found.is_empty():
+	for set_name: String in SETS:
+		var found: Dictionary = look.melee_clips(set_name, build)
+		if found.is_empty():
+			continue
+		_anims.merge(found["anims"])
+		_marks.merge(found["marks"])
+		_fps = found["fps"]
+	if _anims.is_empty():
 		return false
-	_anims = found["anims"]
-	_marks = found["marks"]
-	_fps = found["fps"]
 	var legs_root := skeleton.find_bone("Hips")
 	_hips = legs_root
 	_spine_root = skeleton.find_bone("Abdomen")
@@ -168,17 +197,30 @@ func _under(bone: int, roots: Array) -> bool:
 ## True when the clips show `melee`'s attacks and guards, so the skin
 ## leaves its old whole-body swing clip out.
 func covers(melee: MeleeWeapon) -> bool:
-	# A weapon of its own style only (`MeleeWeapon.swing_style`): one with a
-	# style the techniques have no table for falls back to "slash" there,
-	# and an unarmed swing (no model in the hand) is never a sword's.
-	return not _anims.is_empty() and melee != null and melee.visual != null and not melee.is_two_handed() \
-			and melee.swing_style in TECHNIQUES and ActionPose.of(actor).technique(melee) in TECHNIQUES
+	return set_for(melee) != ""
+
+
+## The set that shows `melee` (a key of `SETS`), "" for none: the bare hands
+## (the "box" style) the fists', a one-handed blade of the sword's own
+## style the sword's (a weapon with a style the techniques have no table
+## for falls back to "slash" there, so it is never taken for a sword).
+func set_for(melee: MeleeWeapon) -> String:
+	if _anims.is_empty() or melee == null or melee.is_two_handed():
+		return ""
+	var name := ""
+	if melee.swing_style == BOX:
+		name = "fists"
+	elif melee.visual != null and melee.swing_style in TECHNIQUES and ActionPose.of(actor).technique(melee) in TECHNIQUES:
+		name = "sword"
+	return name if name != "" and _anims.has(SETS[name]["parry"]) else ""
 
 
 ## A blade this body holds turned a blow aside: the parry's beat plays.
 func parried() -> void:
-	if _anims.has(PARRY):
-		_parry_left = _anims[PARRY].length
+	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
+	var parry: String = SETS[set_for(melee)]["parry"] if set_for(melee) != "" else ""
+	if _anims.has(parry):
+		_parry_left = _anims[parry].length
 
 
 ## Picks the clip and frame for this pose and eases the weights, `delta`
@@ -204,7 +246,7 @@ func step(delta: float) -> void:
 	legs = move_toward(legs, weight if still else 0.0, delta * take_rate)
 	if arm != null:
 		arm.clip_weight = weight
-		arm.clip_edge = -1.0 if clip in BACKHANDS else 1.0
+		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
 
@@ -212,14 +254,17 @@ func step(delta: float) -> void:
 ## The clip and frame `melee`'s state asks for now, [name, frame], or []
 ## when the clips do not show it (the arm and the old poses do).
 func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
-	if melee == null or melee.visual == null or not covers(melee) or actor.is_dead \
+	_set = set_for(melee)
+	if _set == "" or actor.is_dead \
 			or actor.knocked_left > 0.0 or actor.stagger_left > 0.0 or actor.vehicle != null:
 		return []
 	var pose := ActionPose.of(actor)
 	if pose.rolling() or melee.is_kicking() or melee._slamming or melee.showing_back_strike() \
 			or melee._shown_kind == "pound" or pose.inspect_for("melee") > 0.0:
 		return []
-	var key: Variant = SWINGS.get(pose.technique_key(melee, melee.attack_dir), "")
+	var clips: Dictionary = SETS[_set]
+	var swings: Dictionary = clips["swings"]
+	var key: Variant = swings.get(pose.technique_key(melee, melee.attack_dir), "")
 	var arc := melee.swing_arc()
 	if arc >= 0.0 and _marks.has(key):
 		_guard_clock = 0.0
@@ -233,17 +278,18 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		var m: Dictionary = _marks[key]
 		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
 	_windup_clip = ""
-	if _parry_left > 0.0 and _anims.has(PARRY):
-		return [PARRY, (_anims[PARRY].length - _parry_left) * _fps]
+	var parry: String = clips["parry"]
+	if _parry_left > 0.0 and _anims.has(parry):
+		return [parry, (_anims[parry].length - _parry_left) * _fps]
 	if melee.is_guard_shown():
-		var guard: String = GUARDS.get(melee.guard_dir, "")
+		var guard: String = (clips["guards"] as Dictionary).get(melee.guard_dir, "")
 		if _marks.has(guard):
 			_guard_clock += delta
 			return [guard, minf(_guard_clock * _fps, float(_marks[guard].get("up", 0)))]
 	_guard_clock = 0.0
 	var charge := ActionPose.charge_amount(melee)
-	if charge > 0.0 and _marks.has(SWINGS["heavy"]):
-		return [SWINGS["heavy"], float(_marks[SWINGS["heavy"]]["lead"]) * charge_share * charge]
+	if charge > 0.0 and _marks.has(swings["heavy"]):
+		return [swings["heavy"], float(_marks[swings["heavy"]]["lead"]) * charge_share * charge]
 	var back := ActionPose.recover_left(melee)
 	if melee.recover_progress() >= 0.0 and _marks.has(key):
 		var m: Dictionary = _marks[key]
