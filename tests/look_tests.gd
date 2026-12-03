@@ -187,7 +187,7 @@ static func run(t: Node) -> void:
 	# Melee models, also by tag, standing blade-up with the grip at the hand.
 	for entry: Array in Look.MELEE_MODELS + [Look.DEFAULT_MELEE]:
 		if entry[1] != "":
-			t.check(ResourceLoader.exists(Look.WEAPONS + entry[1]), "melee model %s exists" % entry[1])
+			t.check(ResourceLoader.exists(Look.melee_path(entry[1])), "melee model %s exists" % entry[1])
 	var blade := MeleeWeapon.new()
 	var blade_model := Look.weapon_model(blade)
 	t.check(blade_model != null, "a blade gets a model")

@@ -505,15 +505,25 @@ const GUN_GLOW := [
 ## hammer sideways through their swings). `melee_orientation_tests.gd`
 ## checks each face against the model's shape.
 const MELEE_MODELS := [
-	["hammer", "Hammer.glb", 1.15, 0.3, "", "upright", Vector3(1, 0, 0)],
-	["knife", "Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(-1, 0, 0)],
-	["axe", "Axe.glb", 0.85, 0.12, "", "upright", Vector3(-1, 0, 0)],
+	["hammer", "Verge_Hammer.glb", 1.15, 0.3, "", "upright", Vector3(1, 0, 0)],
+	["knife", "Verge_Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(1, 0, 0)],
+	["axe", "Verge_Axe.glb", 0.85, 0.12, "", "upright", Vector3(1, 0, 0)],
 	["spear", "", 2.1, 0.75, "telescope", "upright", Vector3(1, 0, 0)],
-	["starter", "Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
-	["hookblade", "Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
-	["blade", "Katana.glb", 1.2, 0.14, "blade", "katana", Vector3(0, 0, 1)],
+	["starter", "Verge_Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
+	["hookblade", "Verge_Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
+	["blade", "Verge_ArcBlade.glb", 1.2, 0.14, "blade", "katana", Vector3(1, 0, 0)],
 ]
-const DEFAULT_MELEE := ["", "Sword.glb", 1.15, 0.13, "blade", "upright", Vector3(1, 0, 0)]
+const DEFAULT_MELEE := ["", "Verge_Sword.glb", 1.15, 0.13, "blade", "upright", Vector3(1, 0, 0)]
+## Melee weapons built for this game in Blender (`tools/blender/melee.py`),
+## files named `Verge_*`: each stands along +Y from its pommel with its
+## edge or face toward +X, and is dressed by `_tech_melee` like a pack
+## model (its "Edge", "Fitting" and "Wrap" parts read by lightness).
+const OWN_MELEE := "res://assets/weapons/verge/melee/"
+
+
+## Where a melee model's file is: ours (`OWN_MELEE`) or a pack's.
+static func melee_path(file: String) -> String:
+	return (OWN_MELEE if file.begins_with(OWN_GUN_PREFIX) else WEAPONS) + file
 ## Which way a melee model's striking face points once it is built (its
 ## holder's space; the length runs along +Y).
 const STRIKE_FACE := Vector3(0, 0, -1)
@@ -4147,20 +4157,21 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		# Its grip is wrapped where the weapon hand goes, so it keeps that spot.
 		_fit_hands(spear, "spear@%.2f" % pick[2], is_two_handed(weapon), pick[3])
 		return spear
-	var model := _instance(WEAPONS + pick[1])
+	var path := melee_path(pick[1])
+	var model := _instance(path)
 	if model == null:
 		return null
 	var holder := Node3D.new()
 	holder.name = "Model"
 	holder.add_child(model)
-	_fit(model, WEAPONS + pick[1], pick[2], true)
+	_fit(model, path, pick[2], true)
 	# Turned about its length so its striking face leads every swing.
 	var turn := strike_turn(pick[6])
 	model.transform = Transform3D(turn, Vector3.ZERO) * model.transform
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
 	_fit_hands(holder, key, is_two_handed(weapon))
-	slim_handle(holder, key, WEAPONS + pick[1])
+	slim_handle(holder, key, path)
 	# The weapon hand closes round this handle with a grip fitted to it
 	# (`grip_clip`, `WeaponArm.use_grip`).
 	holder.set_meta("grip_clip", grip_name(pick[1], pick[2]))
