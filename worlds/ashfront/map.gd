@@ -3021,14 +3021,14 @@ func _dress_walls(art: Node3D) -> void:
 	for body in _walls:
 		if not await Look.breathe(art):
 			return
-		var size: Vector3 = ((body.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
+		var size := _box_size(body)
 		KIT_DRESS.clad_box(kit, body.transform, size, clad_rng, KIT_DRESS.SHORT_PANELS.slice(0, 3), [], {}, 2.0)
 	for piece in _cover_pieces:
 		if not await Look.breathe(art):
 			return
 		if piece.get_meta("cover", "") != "plate":
 			continue
-		var size: Vector3 = ((piece.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
+		var size := _box_size(piece)
 		KIT_DRESS.clad_box(kit, piece.transform, size, clad_rng, [KIT_DRESS.SHORT_PANELS[3]], [], RUSTED, 1.0)
 	# The relay mast: a lattice of pipe-bundle columns up its box, a red
 	# lamp on top.
@@ -3051,6 +3051,13 @@ func _dress_walls(art: Node3D) -> void:
 	if not await Look.breathe(art):
 		return
 	art.add_child(kit.node("WallClad", looks))
+
+
+## A `_box`'s size, from its collision box: its plain box may already be
+## gone (`_dress_cover` frees it, and while a trip spreads the dressing over
+## frames that has happened by the time the walls are clad).
+func _box_size(body: Node) -> Vector3:
+	return ((body.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 
 
 ## The supply piles drawn as the kit's crates and barrels in its own prop
