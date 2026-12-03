@@ -3,11 +3,15 @@ extends RefCounted
 ## `tools/blender/build_clips.py`): each body build has the set, a swing's
 ## frame follows the weapon's own phases, and on a person holding a blade
 ## the clip has the trunk and arms through a cut and a guard, the weapon in
-## the clip's hand, and lets go after.
+## the clip's hand, and lets go after. The bare hands have a set of their
+## own (`clips/fists.py`): a combo's jab, cross and hook, the haymaker, the
+## high guard.
 
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const CLIPS := ["Verge_Sword_Light_R", "Verge_Sword_Light_L", "Verge_Sword_Overhead", "Verge_Sword_Heavy",
 		"Verge_Sword_Guard_R", "Verge_Sword_Guard_L", "Verge_Sword_Guard_Up", "Verge_Sword_Parry"]
+const FIST_CLIPS := ["Verge_Fists_Jab", "Verge_Fists_Cross", "Verge_Fists_Hook", "Verge_Fists_Haymaker",
+		"Verge_Fists_Guard", "Verge_Fists_Parry"]
 
 
 static func run(t: Node) -> void:
@@ -18,6 +22,11 @@ static func run(t: Node) -> void:
 		for clip_name: String in CLIPS:
 			all = all and found["anims"].has(clip_name) and found["marks"].has(clip_name)
 		t.check(all, "body build '%s' has every sword clip and its marks" % build)
+		var fists: Dictionary = Look.melee_clips("fists", build)
+		var every := not fists.is_empty()
+		for clip_name: String in FIST_CLIPS:
+			every = every and fists["anims"].has(clip_name) and fists["marks"].has(clip_name)
+		t.check(every, "body build '%s' has every fist clip and its marks" % build)
 	var m := {"lead": 8, "hit": 12, "follow_end": 17}
 	t.check(is_equal_approx(MeleeClips.swing_frame(m, 0.0), 8.0) and is_equal_approx(MeleeClips.swing_frame(m, 0.5), 12.0)
 			and is_equal_approx(MeleeClips.swing_frame(m, 1.0), 17.0),
@@ -73,6 +82,35 @@ static func run(t: Node) -> void:
 	p.cmd.secondary = true
 	await t.frames(30)
 	t.check(String(clips.clip).begins_with("Verge_Sword_Guard") and clips.weight > 0.99, "a held guard shows its clip")
+	p.cmd.secondary = false
+	await t.frames(40)
+	# The bare hands: their own set, the jab first.
+	p.cmd.switch_weapon = ActorCommand.FISTS
+	await t.frames(3)
+	p.cmd.switch_weapon = -1
+	await t.frames(30)
+	var fists := p.fists
+	t.check(p.get_active_weapon() == fists and clips.set_for(fists) == "fists" and clips.set_for(blade) == "sword",
+			"the bare hands are shown by the fists' clips, a blade by the sword's")
+	fists.light_stamina = 0.0
+	fists.combo_step = 0
+	p.cmd.primary_pressed = true
+	await t.frames(1)
+	p.cmd.primary_pressed = false
+	var punched := {}
+	var full := 0.0
+	for i in 30:
+		await t.frames(1)
+		if clips.clip != "":
+			punched[clips.clip] = true
+		full = maxf(full, clips.weight)
+	t.check(punched.has("Verge_Fists_Jab") and full > 0.99 and not punched.has("Verge_Sword_Light_R"),
+			"the combo's first punch is the lead hand's jab, in full")
+	await t.frames(40)
+	t.check(clips.weight <= 0.0, "and the fists' clip lets the body go after it")
+	p.cmd.secondary = true
+	await t.frames(30)
+	t.check(clips.clip == "Verge_Fists_Guard" and clips.weight > 0.99, "a held guard with the fists is the high guard")
 	p.cmd.secondary = false
 	await t.frames(40)
 	# A gun in hand: the clips stay out of it.

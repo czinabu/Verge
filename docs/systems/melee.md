@@ -45,10 +45,12 @@ date in the same PR.
   (`armor_pierce` 0, plates soak a punch), their guard stops no round
   (`stops_bullets` false) and a held or timed block lets a quarter of a
   blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
-  parry. Their technique is "box" (`swing_style`), keyed by the animation
-  work; until then the pose falls back to the one-handed slash with an
-  empty hand (`MeleeWeapon.build_visual` builds no blade for them, and
-  `Look.weapon_model` none). Checks: `tests/unarmed_tests.gd`.
+  parry. Their technique is "box" (`swing_style`), shown by the hand-keyed fists
+  clips (`MeleeClips.SETS["fists"]`, `tools/blender/clips/fists.py`): the
+  combo's three blows are the lead hand's jab, the rear hand's cross and the
+  lead hand's hook, the heavy a rear-hand haymaker, and the guard both
+  forearms up. `MeleeWeapon.build_visual` builds no blade for them, and
+  `Look.weapon_model` none. Checks: `tests/unarmed_tests.gd`.
 - Weapon abilities are data: the item's `ability` stat picks one on
   `MeleeWeapon`, fired by its own press (`ActorCommand.weapon_ability_pressed`,
   Q or the mouse's thumb button, `MeleeWeapon.weapon_ability`) and spent for
@@ -140,7 +142,8 @@ date in the same PR.
   (`tests/fitted_grip_tests.gd` fails on a model without one). Check by eye
   with `visual_check.tscn -- <dir> --grips-only`.
 - Hand-keyed clips. A person's one-handed "slash" (the sword and the
-  hookblade) is shown by clips keyed in Blender by the joints
+  hookblade), and the bare hands' "box" (`clips/fists.py`, `--set fists`,
+  `verge_fists_<build>.glb`), are shown by clips keyed in Blender by the joints
   (`tools/blender/clips/sword.py`, Caleb's pass: the shoulder, elbow,
   forearm and wrist working together, a full-body swing with footwork, the
   edge rolled onto the cut), exported per body build by

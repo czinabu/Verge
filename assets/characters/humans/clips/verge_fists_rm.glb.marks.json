@@ -1,0 +1,40 @@
+{
+	"clips": {
+		"Verge_Fists_Cross": {
+			"follow_end": 8,
+			"hit": 6,
+			"lead": 3,
+			"ready": 16,
+			"windup_start": 0
+		},
+		"Verge_Fists_Guard": {
+			"up": 6
+		},
+		"Verge_Fists_Haymaker": {
+			"follow_end": 19,
+			"hit": 15,
+			"lead": 11,
+			"ready": 30,
+			"windup_start": 0
+		},
+		"Verge_Fists_Hook": {
+			"follow_end": 10,
+			"hit": 8,
+			"lead": 4,
+			"ready": 18,
+			"windup_start": 0
+		},
+		"Verge_Fists_Jab": {
+			"follow_end": 7,
+			"hit": 5,
+			"lead": 2,
+			"ready": 14,
+			"windup_start": 0
+		},
+		"Verge_Fists_Parry": {
+			"beat": 2,
+			"ready": 14
+		}
+	},
+	"fps": 30
+}
