@@ -220,14 +220,19 @@ residences and Sola at the arena, besides:
   2026): the hub's floor is where a squad gathers before heading out. Four
   ready pads lie in a row across it in front of the door, one per
   squadmate; stepping onto one lights it and puts a card over it with your
-  name, your first weapon, your armor, your load and READY. Built so far
-  for the base's owner; the rest of the concept is planned: squadmates in
-  your base together (the base run on the server like the plaza, their
-  pads filling as they step on, the portal from the watch taking everyone
-  on the pads), the plan table doubling as the squad's war table (the
-  destination picked on the watch and each squadmate's kit), a guest
-  locker where a visitor changes their own loadout from their own stash,
-  and the armory and workshop opening onto each other where they stand
+  name, your first weapon, your armor, your load and READY. Friends who
+  accept your base invite are in your base with you, online: each game
+  builds the base from your account and the server passes along who is
+  there, what they wear and where each stands (a shared room, not a base
+  run on the server; Caleb's pick, 2 December 2026, since nothing in a base
+  settles a result), and their pads light as they step on. Your changes
+  reach them as you make them. A squadmate can drop in from the phone
+  (Visit base) without an invite, and the portal you open from the watch
+  opens for everyone in your base, so the squad heads out together. The
+  locker by the door is a guest locker for visitors: they change their own
+  loadout there, from their own stash, and everyone sees the change. Still
+  planned: the plan table doubling as the squad's war table (the
+  destination picked on the watch and each squadmate's kit), and the armory and workshop opening onto each other where they stand
   side by side.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at
@@ -322,8 +327,8 @@ headquarters, in the order they are built:
 2. **Squad visits** (was the squad teleporter pad, now replaced by squad
    portals from the watch). Your squadmates (up to three) visit your base
    together and look over your armory wall and garage, then leave through a
-   portal one of you opens. Needs online base visits where everyone is in
-   the same base at once.
+   portal one of you opens. Online, everyone in a base is in it together
+   (see "The Ready Room").
 3. **Trophies and blueprint pedestals** (later). Beating PvE bosses and
    winning arena brackets earns miniature statues and holographic boss
    trophies to place around the base. They come with those bosses and
@@ -655,7 +660,10 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   on past the rim without you, all view only and timed from what every
   client already gets. Built: the far skyline is drawn dark against the sky
   with its own haze (`Look.trim("distant")`, `skyline.gdshader`, the haze
-  set from the mood by `Look.skyline_haze`, so a storm still swallows it),
+  set from the mood by `Look.skyline_haze`, so a storm still swallows it;
+  its foot is always as deep in the haze as the world's fog lays the far
+  land, `Look.skyline_foot_haze`, so the rim in front never reads paler
+  than the blocks behind it and they never look cut off and floating),
   fires glow behind it (`horizon_glow.gdshader`, brighter with the war,
   hidden by a storm), and the map's "view_far" meta lets the player's view
   draw that far (`PlayerController._view_far`). The distant war is heard
@@ -770,13 +778,24 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   nothing a frame but the breaches' smoke. View only: no collision, none
   on a server, and no piece of the wall reaches in over the rim's slope.
 - **Thick air even when quiet (Caleb's call, after Helldivers and Ready
-  Player One's Planet Doom).** The Ashland's calm mood keeps a warm brown
-  haze from 32 m that closes to silhouettes by about 400 m, so the far
+  Player One's Planet Doom).** The Ashland's calm mood keeps a dim smoke-red
+  haze from 32 m that closes to silhouettes by about 450 m, so the far
   side of the field, the rim and the skyline read as shapes in smoke while
-  a fight at 30 m stays clear; the war mood thickens it from there as
-  before. Where ground smoke is drawn (High and Medium), banks of smoke
-  drift across the field on the wind as well. Depth fog costs nothing; the
-  banks are a few more volumes in the ground smoke.
+  a fight at 30 m stays clear; the war mood thickens it from there, darker
+  and redder, full only past the rim. After Caleb's playtest shots (the far
+  city and walls went to flat glowing beige cutouts) the haze is never a
+  pale tan, the low sun only warms it a little toward it, and the ground
+  smoke is lit gently, so no pale band lies along the horizon. Haze and
+  smoke carry colour and never go neutral grey (Caleb, after Helldivers 2):
+  the haze and the ground smoke are a saturated ember red, the picture
+  keeps its saturation, smoke cards are warm browns, and the fires light
+  the smoke round them (their `light_volumetric_fog_energy`), so the smoke
+  makes the lights glow rather than washing them out. Where
+  ground smoke is drawn (High and Medium), banks of smoke drift across the
+  field on the wind as well. Depth fog costs nothing; the banks are a few
+  more volumes in the ground smoke. Figures there take a faint rim of the
+  haze's light round their edges (the mood's "actor_rim"), so a dark suit
+  against the bright horizon keeps its outline, the same in both views.
 - **The ruined city has life in it.** The skyline's city blocks
   (`Look.trim("distant_lit")`) keep a scattering of lit windows and a few
   floors still burning, flickering, drawn in the skyline shader with no
@@ -2352,8 +2371,12 @@ other place too, by way of a sign-out).
   column in the air. A fight or a bounty still refuses it, and a hit
   cancels it, folding the ring away. The ring unfolds over the countdown
   where everyone in the world can see it, so it marks you as clearly as the
-  beacon does. When it ends everything you carry goes home like any
-  sign-out. A portal home then lands you in your base (online too, rather
+  beacon does. A portal home ends the sign-out when the countdown does. A
+  portal anywhere else then stays open, unfolded, until you walk through
+  it (Caleb: "dont automatically transfer me there. keep the portal open
+  until i walk through it"); a fight still cancels it while you wait, and
+  the watch's sign-out key calls it off. When you go, everything you
+  carry goes home like any sign-out. A portal home then lands you in your base (online too, rather
   than the plaza); a portal to somewhere else carries straight on from
   there, with the loadout as it now stands at home, landing at the other
   world's gate outpost, in the arena or in the plaza. Carried gear never
@@ -2768,6 +2791,29 @@ deflect). Bots fight to that rule, and like people:
 - **Soldiers give ground.** An army gunner with a blade inside 9 m drops its
   sights and backs off at a walk, angling away, so reaching it is the
   challenge.
+- **Cover to close the gap (Caleb's pick, 2 Dec).** Guns are not weakened
+  up close; the ground is broken up instead. On Ashfront no open spot is
+  more than 15 m from something that hides a crouching body (saps dug in
+  from the outer field, wrecks and barricades dropped into the open ground,
+  and eight burning wrecks holding smoke screens that hide people from bots
+  as from eyes; docs/systems/marsh-and-ashfront.md "Approach cover"). A
+  blade that plays like a person runs cover to cover on the way in. It
+  stays a shooting map: over half the 25-60 m sightlines across open ground
+  are still clear (two thirds before).
+
+**Measured against a group (`duel_bench.tscn -- --melee blade_scrap --group
+3`, 30 fights, seed 1; `--cover` lays the same rule between the fighters).**
+On open ground the blade reaches the group every time, with about 80% of
+its health; what kills it is fighting three at once. Cover lets it arrive
+fuller and fight longer, and it then wins about as often as a rifle does in
+the same cover. Three core soldiers are a squad fight for anyone.
+
+| Against 3 | Blade, open | Blade, cover | Rifle, open | Rifle, cover |
+| --- | --- | --- | --- | --- |
+| Outer soldiers, 10 / 20 / 35 m | 0 / 0 / 0% | 7 / 27 / 10% | 3 / 0 / 10% | 23 / 13 / 3% |
+| Core soldiers, 10 / 20 / 35 m | 0 / 0 / 0% | 3 / 0 / 0% | 0 / 0 / 0% | 0 / 0 / 0% |
+| Outer heavies, 10 / 20 / 35 m | 20 / 17 / 3% | 17 / 23 / 7% | | |
+| Core runners, 10 / 20 / 35 m | 20 / 17 / 17% | 27 / 13 / 13% | | |
 
 **Measured (melee bench, `duel_bench.tscn -- --melee blade_scrap`, 40
 fights, seed 11).** The reference fights with the scrap blade only: a
@@ -4205,6 +4251,16 @@ kill still pays and the pile is still a risk to grab.
 - **Bounties go in the pile.** Killing a wanted player drops their bounty in
   their pile instead of the killer's scrip: a bigger, redder pile with a
   taller column of light, a line on the war feed, for whoever gets there.
+- **Picking one up feels like a jackpot** (Caleb's ask, 2 December 2026;
+  `ScripCoins`, view only). A fresh pile bursts out of the body as a
+  shower of glowing six-sided chits that arc out, bounce and float back up
+  into a slow ring over the spot. Walking up draws the ring towards you
+  and spins it faster; the grab pours the chits into you in a tightening
+  swirl, each few landing with a glassy chime a step up a scale, the last
+  with a flash and a chord, and piles taken one after another keep the
+  scale climbing. The watch throws `+N` over your carried total and counts
+  it up with a ticking click while its face glows gold (`Hud.ScripHolo`).
+  Grabbing is unchanged (`pile_reach`): only the show is new.
 - **Visors mark piles near you** (`WorldDef.pile_seen_range`, 80 m): a coin
   on the heading tape and the contact scope, a bounty's marked apart, so a
   fresh kill draws third parties.
@@ -4242,9 +4298,15 @@ to find and what it sells for, never raw power. Mk tier is how much was
 invested in it. Mastery is how well you know a gear type (sidegrades only).
 Relic is reserved for prestige items from hard feats in either world.
 
-**Weapon Mk cap.** A Mk2 or Mk3 weapon gains handling, never raw damage:
-magazine, recoil, range and reload speed, about +10% effective in total at
-Mk3 over Mk1. Rigs keep their 15% a tier, in strength only.
+**Weapon Mk cap (Caleb's call, 2 December 2026).** A Mk2 or Mk3 weapon
+gains handling, never raw damage or rate of fire: magazine, recoil, range
+and reload speed, about +10% effective in total at Mk3 over Mk1. Rigs keep
+their 15% a tier, in strength only. Built: each handling stat improves 5% a
+tier (`ItemDB.WEAPON_TIER_STEP`, `WEAPON_HANDLING`, `_weapon_tier`), the
+magazine rounding and a Mk3 holding at least one more round. The Longshot
+DMR and the Breacher Shotgun, the two guns with blueprints, come as Mk2
+and Mk3, crafted from the same blueprint like a rig. Other guns gain tiers
+when they get blueprints.
 
 **Loot split.** Blueprints and most parts come from Frostline. Ashfront keeps
 a light trickle of common parts and pays scrip, upgrade data, rare gear,
@@ -4361,6 +4423,8 @@ shared by solo and online play like the money rules.
 | Mk3 jetpack, boots or wings | That rig's (the same one) | 8 | 2 alloy ingots, 1 reactor core, 2 glacial alloy, 1 engine coil | 1,200 |
 | Longshot DMR | Its own | none | 1 alloy ingot, 2 circuit boards | 300 |
 | Breacher Shotgun | Its own | none | 1 alloy ingot, 3 scrap metal | 300 |
+| Mk2 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 3 | 2 power cells, 1 alloy ingot, 1 cryo core | 400 |
+| Mk3 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 8 | 2 alloy ingots, 1 reactor core, 2 glacial alloy, 1 engine coil | 1,200 |
 | Bulwark Mech | Its own | none | 1 reactor core, 3 alloy ingots, 2 power cells | 2,000 |
 | Kestrel Jet | Its own | none | 1 reactor core, 2 alloy ingots, 4 circuit boards | 2,000 |
 | Thermal Frame | Its own (Frostline) | none | 1 glacial alloy, 1 cryo core, 2 scrap metal | 350 |
@@ -4368,9 +4432,8 @@ shared by solo and online play like the money rules.
 
 Every number in the table and every drop chance is a placeholder until the
 playtest. Not built yet: the mastery gate (rigs have no mastery track to
-gate on yet), Mk2 and Mk3 weapons (what a weapon gains per Mk is still
-open, so the two guns are crafted at base level), Mk2 helmets, salvage and
-insurance.
+gate on yet), Mk2 and Mk3 of the guns without a blueprint, and Mk2
+helmets.
 
 **Rig tiers (Caleb's call, moved to crafting).** The rig tiers in section 5
 (Mk1 to Mk3, each with a higher ceiling and cooler running, never faster)
@@ -4447,7 +4510,12 @@ take, drop and reroll them (`core/economy/contracts.gd` holds the rules,
 `contract_panel.gd` the screen). It offers 3 dailies and 1 weekly from small
 pools, picked by the date (UTC) so everyone sees the same board; a reroll
 changes only your own dailies. Jobs live on the online account, so the board
-is the server's; solo launch-pad runs count nothing yet. A life counts kills,
+is the server's. Solo play is offline play (Caleb's call, 2 December 2026):
+the base's records board carries a contract board of its own, kept in the
+solo profile (`Profile.contracts`, `Profile.contract`) by the same rules,
+counted and paid by a solo sign-out (`Profile.record_raid`). It never moves
+to an online account, since a local file can be edited, and the phone's
+Servers app says so while offline. A life counts kills,
 warlords, strongpoints taken, vehicles ridden (each once) and artifact uses
 (`Raid._count`), plus the loot value and items by tag that came home; only a
 sign-out counts them, and an "extract" needs at least 100 scrip of loot home
@@ -4470,6 +4538,17 @@ extracts gets paid. *Built:* the bounty (50 per player kill in the streak,
 from three kills) pays its killer the same in scrip (Caleb's call), into
 the scrip they carry, so it only counts once banked at a depot or carried
 out alive. Upgrade data on top is still open.
+
+### Seasons (Caleb's call, 2 December 2026)
+
+Seasons are designed before the Early Access launch and ship with the first
+content update, about 6 to 8 weeks after it, once the friends playtest has
+set the pacing. Each season of 8 to 10 weeks is a war campaign built on a
+persistent war (fronts and a war score kept between days, a weekly result
+that changes something). A free cosmetic track is fed by contracts and army
+standing, with season leaderboards, and only session renown is reset.
+Nothing is built yet. Whether there is ever a paid track is a separate open
+decision (section 13).
 
 ### Safety nets
 
@@ -4723,12 +4802,11 @@ Caleb's calls, still open:
   the playtest, on the base's flight course.
 - Should the armies' bots fly? (Rival raiders do, section 2.)
 - Which gadgets to build first from the list in section 4.
+- Seasons (section 10): whether there is ever a paid track beside the free
+  one.
 - Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
   takedowns on people, fist weapons, a bare knuckle arena rule, mastery.
 - Progression numbers (section 10), all TBD:
-  - What a weapon gains per Mk, and how small the gap must stay. Rigs gain
-    height and range, never speed; should weapons gain any damage at all, or
-    only handling, range and magazine?
   - How much upgrade data each step costs, and the materials or scrip on
     top. (Placeholders are in: 3 and 6 data, 400 and 900 scrip, see the
     table in section 10.)

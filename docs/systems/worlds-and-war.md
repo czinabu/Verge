@@ -133,6 +133,14 @@ date in the same PR.
   body with `body1_cracks` is drawn broken: rifts that burn, a bite out
   of its edge and a ring of dark debris. Check the rocks close up with
   the `<type>_rocks` shot and the body with `<type>_body`.
+- Built surfaces (walls, blocks, floors) are `Look.surface(kind)`: a
+  texture set from `Look.SURFACES` drawn world-space triplanar by
+  `surface.gdshader`, tinted per world. Most sets are CC0 scans; "concrete"
+  (`ConcreteCast`: formwork joints on a 1.5 m grid, tie holes, stains) and
+  "metal" (`SteelWorn`) are made for the project in Material Maker
+  (`tools/materials/`, its README), each with a roughness map, and keep the
+  average colour of the scan they replaced so every world's tints still
+  hold. Compare them with `visual_check.tscn -- <dir> --surfaces-only`.
 - Open ground is a `Terrain` (`core/world/terrain.gd`): a heightfield with
   collision and a mesh that knows nothing about any world. A map on one
   offers `ground_height(x, z)` and the `Raid` stands spawning actors on it
@@ -346,3 +354,7 @@ date in the same PR.
 - Only where `Raid.can_abandon`: out in a world where gear is at stake,
   alive, and playing the body (never a body a dropped connection left
   standing). Authority only; a client asks with `NetSession.abandon`.
+
+## Sign-out in PvE worlds
+
+`WorldDef.sign_out_combat_time` (negative by default, the PvP rule: no sign-out in a fight) turns on the quick PvE sign-out. Out of a fight it takes `sign_out_time` (the marsh sets 3 s, 6 s in the air); in one, `sign_out_combat_time`, and every hit given or taken restarts the count (`Raid._mark_combat`, `_sign_out_span`) so a boss or a wipe cannot be left behind. Beacon, gate and forced (disconnect) sign-outs are unchanged. The countdown shows on the watch icon and the crosshair ring as before.

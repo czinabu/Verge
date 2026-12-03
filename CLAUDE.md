@@ -49,6 +49,9 @@ when a PR closes a row.
   `NetSession._owner_peer(actor)`, never a peer id kept from the deploy,
   because a body outlives the connection that deployed it.
 - Drop-in protection is `Actor.protected_left`, checked in `Combat.deal`.
+- Every world meets the frame budget in `docs/systems/performance.md`
+  before it is called done, and every PR that adds a world, an enemy or
+  map dressing puts its measured numbers against that budget in the PR.
 - Big battles must stay affordable; measure with
   `godot --headless --path . res://tests/battle_bench.tscn -- --bots 150 --players 32`
   (processor time a tick, against the 16.7 ms budget). Three things keep
@@ -65,7 +68,8 @@ when a PR closes a row.
   the rest in turn (`detail_tier`, `detail_due`), and keeps presses per tier
   so a far viewer still gets them; a client thins far actors the same way.
   A new per-tick cost that grows with the number of actors (a scan of the
-  "actors" group, something sent to every peer) needs the same treatment.
+  "actors" group, something sent to every peer) needs the same treatment:
+  a search for who is near a point asks `ActorIndex.near` (`docs/systems/bots.md`).
   A world sets how many players it takes with `WorldDef.max_players`.
   The player's frame rate is measured with
   `godot --path . res://tests/frame_bench.tscn -- --mode solo --bots 120`
@@ -88,11 +92,15 @@ when a PR closes a row.
   helmet and plates cast no shadow; a body's sun shadow is one
   shadow-only copy of its showing parts on the same skeleton
   (`ActorSkin._update_shadow_body`, `Look.shadow_body`), never a draw per
-  part and surface; worn models built of still pieces (a helmet, plates,
+  part and surface, and the still pieces a chassis hangs on its bones (an
+  exo suit's frame, a walker's hull, an android's shell) cast one more,
+  skinned to those bones (`ActorSkin._fold_hung_shadows`,
+  `Look.hung_shadow`; a piece that moves on its own is left out); worn models built of still pieces (a helmet, plates,
   exo parts, iron sights) are merged one mesh per material as they are
   hung (`Look.merge_pieces`), so a new worn model built from boxes costs a
   few draws, and a piece that must move on its own goes under a child
-  node, which is left alone; open ground is drawn in tiles (`Terrain.tile_cells`) so only the
+  node, which is left alone; many copies of one pack prop on a map are
+  drawn together (`Look.prop_field`), not one `Look.prop` each; open ground is drawn in tiles (`Terrain.tile_cells`) so only the
   ones in view and in shadow range are drawn; small map props fade out
   with distance by their size (`Look._limit_draw_distance`); a parked
   vehicle nobody rides rests instead of moving every tick. Every ENet
@@ -169,6 +177,8 @@ A new system gets a new file and a line here.
 - `docs/systems/view-budget.md`: The view's shared update budget (`ViewBudget`): distance tiers, the per-frame cap, and the vehicles, watch, visor and race control upkeep that use it.
 - `docs/systems/test-range.md`: The Test Range, a dev-only flat world that loads in a moment: use it for renders and tests that need no real world (dummies, gunner and blade bots, vehicles, rigs, a ledge, a rooftop, a roofed hall, the fixed camera rig and `--range-only` before-and-after renders).
 - `docs/systems/content-lint.md`: The content checker (every item stat, vehicle seat, world's loot, contract and bot meta is read by something) and the new-item starter (`tools/new_item`: a new weapon or vehicle copied from one that works, on the Test Range and under test).
+- `docs/systems/performance.md`: Every world's frame budget: the targets on the reference PC, how to measure a world, and what every world must do to stay fast (drawing, shadows, never waiting on the renderer, tick and view costs), with a log of what was measured.
+- `docs/systems/sim-cost.md`: What the game's own tick spends on bodies on a server and solo: measuring it, and standing bodies that skip their physics move (`Actor.rest_skip`).
 
 ## Conventions
 
@@ -240,6 +250,11 @@ the offline tier ran). A group that starts a server must still pass when run
 alone (`-- --groups name`), since shards split the groups up. After adding a
 slow group, refresh `tests/group_times.json` with `-- --tier net --times-out`
 so the shards stay balanced; a missing entry just counts as an average group.
+A watchdog (`.github/workflows/ci-watchdog.yml`, every 10 minutes) cancels
+a Tests run waiting on the offline PC runner over 15 minutes, queued over 60
+or running over 90, and starts Tests
+by hand on main or an open PR whose newest commit got no run within 5 minutes; if
+your push shows no run, wait for it or start Tests yourself (workflow_dispatch).
 
 To see it rendered (needs a display or xvfb):
 

@@ -1209,6 +1209,12 @@ func answer_invite(invite_id: int, accept: bool) -> void:
 		net.answer_invite(invite_id, accept)
 
 
+## Drop in on a squadmate's base, no invite needed.
+func visit_base(owner_id: String) -> void:
+	if online():
+		net.visit_base(owner_id)
+
+
 func change_contact(action: String, other: String) -> void:
 	if online():
 		net.change_contact(action, other)
@@ -1988,6 +1994,8 @@ func _draw_contacts() -> void:
 			row3.add_theme_constant_override("v_separation", 4)
 			if not entry.get("squad", false):
 				row3.add_child(_button("Invite to squad", send_invite.bind(entry.id, "squad")))
+			elif not LaunchScope.holds("base_visits"):
+				row3.add_child(_button("Visit base", visit_base.bind(entry.id)))
 			if str(entry.get("world", "")) != "":
 				row3.add_child(_button("Join", join_world.bind(str(entry.world))))
 			if row3.get_child_count() > 0:
@@ -2529,6 +2537,8 @@ func _draw_servers() -> void:
 
 	_body.add_child(_label("Play online: host a server here for your friends, or join theirs by its address.",
 			15, Color(0.75, 0.75, 0.75)))
+	_body.add_child(_label("Right now you are playing offline. Your solo stash, jobs and standing stay on this "
+			+ "computer and never move to an online account.", 13, DIM_INK))
 	if link_status != "":
 		_body.add_child(_label(link_status, 14, SYS))
 	if update_needed:

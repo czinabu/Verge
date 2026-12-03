@@ -50,7 +50,10 @@ date in the same PR.
   to a stash, or a blueprint is stored instead of learned. A recipe
   (`Crafting.RECIPES`) makes one item from a known blueprint for scrip,
   parts and, for a higher Mk, the item `upgrade_data`; what it makes is
-  ordinary gear. Crafting is done at the fabricator in the base's workshop
+  ordinary gear. A gun's Mk2 and Mk3 (`ItemDB._weapon_tier`) improve its
+  handling only (`WEAPON_HANDLING`: magazine, reload, kick, reach), never
+  damage or rate of fire, and come from the gun's own blueprint, like a
+  rig's. Crafting is done at the fabricator in the base's workshop
   (`HomeBase.CraftConsole`, the hub's "craft" section, `craft_panel.gd`):
   `Profile.craft` solo, `NetSession.craft` online, where only
   `StashService.craft` decides. Each world has its own job (DESIGN.md
@@ -88,6 +91,16 @@ date in the same PR.
   (`LootContainer.scrip`); a depot moves it to `scrip_banked`. It reaches an
   account only through the result (`scrip`, `scrip_banked`) and
   `Economy.payout`, never directly, and nothing is paid for kills alone.
+- A scrip pile's show (`ScripCoins`, made by `Look._dress_pile`) is view
+  only: it reads the pile and the bodies near it and never changes either.
+  It lives beside the pile, not in it, so its chits outlive the pile while
+  they stream; who took it is worked out on each machine as the nearest
+  living player in reach (`pile_reach` plus `grab_slack`), so nothing new
+  is sent. Only a pile dressed after `Look.pile_burst_after` seconds of the
+  world bursts (one handed to a client on arriving is already hovering).
+  Its chits are two draws (`MultiMesh`), and a hovering swarm past
+  `still_range` holds still. The watch's count (`Hud.ScripHolo`) follows
+  `Actor.scrip`: a rise counts up, a fall (banked, died) is taken quietly.
 - Army standing (`core/economy/army_standing.gd`, static rules like
   `Contracts`, DESIGN.md "Army contracts"): points with each army kept on
   the account (`Account.army_standing`, `Profile.army_standing`, in the
@@ -102,7 +115,13 @@ date in the same PR.
   board's jobs are data in `Contracts.JOBS`, offered by the date so every
   machine agrees, and held on the online account (`Account.contracts`, in the
   snapshot); only the server takes, drops, rerolls (`StashService.contract`,
-  asked with `NetSession.contract_ask`) and pays them, in `settle`. A life's
+  asked with `NetSession.contract_ask`) and pays them, in `settle`. Solo has
+  a board of its own on the base's records console (`Hub` section "jobs"),
+  kept in `Profile.contracts` and run by `Profile.contract` and
+  `Profile.record_raid` with the same `Contracts` rules; it is never in
+  `StashRules.CARRIED`, so it never reaches an account. A job whose stat
+  needs something the launch holds back is never offered
+  (`Contracts.held_back`, `STAT_NEEDS_TAG`). A life's
   counters are the `Raid`'s (`_count`, authority only, never in a safe zone
   or where gear is not at stake) and travel in the result's `tally`; the
   owner's copy for the watch is `Actor.tally`. Only a sign-out counts, and no

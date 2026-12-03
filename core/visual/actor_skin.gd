@@ -15,6 +15,7 @@ const WornFit := preload("res://core/visual/worn_fit.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
 const Human := preload("res://core/visual/human.gd")
+const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const Locomotion := preload("res://core/visual/locomotion.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
@@ -807,6 +808,8 @@ var _phone_prop: Node3D
 var phone_screen: Material
 ## Matches the legs to the actor's speed and direction.
 var locomotion: Node
+## A person's hand-keyed melee clips (`MeleeClips`), null for any other body.
+var clips: Node
 ## Frames between poses now (see `detail_ranges`), frames since the last one
 ## and the time they add up to.
 var _detail_every := 1
@@ -860,6 +863,7 @@ func _ready() -> void:
 	_lurk_base = model.position.y
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	_skeleton = skeleton
+	var hung_from := skeleton.get_child_count() if skeleton else 0
 	if def.get("chassis", "") == "walker":
 		_build_walker()
 	if def.get("creature", "") != "":
@@ -868,6 +872,7 @@ func _ready() -> void:
 		_build_exo_suit()
 	if def.get("chassis", "") == "android":
 		_build_android(def.get("heavy_chassis", false), def.get("core_chassis", false))
+	_fold_hung_shadows(hung_from)
 	if def.get("regalia", "") != "":
 		_build_regalia(str(def["regalia"]))
 	if def.get("gear", "") != "":
@@ -897,6 +902,18 @@ func _ready() -> void:
 					_player.get_animation(_anims["idle_melee"]) if _anims.has("idle_melee") else null)
 		# After the arm has put the hand on the model's hand.
 		skeleton.skeleton_updated.connect(_carry_moving)
+		if _appearance.has("build"):
+			var keyed := MeleeClips.new()
+			keyed.name = "MeleeClips"
+			keyed.actor = actor
+			keyed.skeleton = skeleton
+			keyed.arm = arm
+			keyed.locomotion = locomotion
+			add_child(keyed)
+			if keyed.setup(body_build(), look):
+				clips = keyed
+			else:
+				keyed.queue_free()
 	if skeleton:
 		# Last, so the phone has the right hand whatever the arm was doing.
 		locomotion.add_phone_hook()
@@ -942,15 +959,27 @@ func _ready() -> void:
 func _update_shadow_body() -> void:
 	if _skeleton == null:
 		return
+	# Looked at again only when a part came, went or was shown or hidden,
+	# and every `SHADOW_RECHECK` frames for anything else (a mesh swapped).
+	if _shadow_watch != _skeleton:
+		_watch_shadow_parts()
+	var frame := Engine.get_process_frames()
+	if not _shadow_dirty and frame < _shadow_check_at:
+		return
+	_shadow_dirty = false
+	_shadow_check_at = frame + SHADOW_RECHECK
 	var parts: Array[MeshInstance3D] = []
 	var key := 17
 	for node in _skeleton.get_children():
 		var part := node as MeshInstance3D
 		if part == null or part == _shadow_body or part.skin == null or part.mesh == null:
 			continue
-		if part.has_meta("shadow_merged") or (part.visible and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON):
-			key = hash([key, part.get_instance_id(), part.visible, part.mesh.get_rid().get_id()])
-			if part.visible:
+		var shown := part.visible
+		if shown and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON or part.has_meta("shadow_merged"):
+			# Run every frame: plain integer mixing, no array to hash.
+			key = (key * 1000003) ^ part.get_instance_id()
+			key = (key * 1000003) ^ (part.mesh.get_instance_id() * 2 + int(shown))
+			if shown:
 				parts.append(part)
 	if key == _shadow_parts and (_shadow_body == null or is_instance_valid(_shadow_body)):
 		return
@@ -977,6 +1006,75 @@ func _update_shadow_body() -> void:
 	for part: MeshInstance3D in shaped[2]:
 		part.set_meta("shadow_merged", true)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## A walker's hull, an exo suit's frame and an android's shell are dozens
+## of still pieces hung on bones, and each cast its own shadow in every sun
+## shadow split (about 40 draws a body, a split). They cast one instead:
+## a shadow-only skinned copy on the same bones (`Look.hung_shadow`), the
+## pieces themselves none. Only what the chassis builders hung (from
+## skeleton child `from` on) is folded, never a piece that moves on its
+## own (the walker's cannon pitches with the aim). View only.
+func _fold_hung_shadows(from: int) -> void:
+	if _skeleton == null or look == null:
+		return
+	var attaches: Array = []
+	for i in range(from, _skeleton.get_child_count()):
+		var attach := _skeleton.get_child(i) as BoneAttachment3D
+		if attach == null:
+			continue
+		attaches.append(attach)
+	if attaches.is_empty():
+		return
+	var shaped: Array = look.hung_shadow(_skeleton, attaches, [_cannon] if _cannon != null else [])
+	if shaped.is_empty():
+		return
+	var shadow := MeshInstance3D.new()
+	shadow.name = "HungShadow"
+	shadow.mesh = shaped[0]
+	shadow.skin = shaped[1]
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_skeleton.add_child(shadow)
+	shadow.skeleton = shadow.get_path_to(_skeleton)
+	_hung_pieces = shaped[2]
+	for piece: MeshInstance3D in shaped[2]:
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The pieces folded into the hung shadow, in its order (for checks).
+var _hung_pieces: Array[MeshInstance3D] = []
+
+
+## The shadow of the pieces hung on the bones (for checks), or null.
+func hung_shadow() -> MeshInstance3D:
+	return _skeleton.get_node_or_null("HungShadow") as MeshInstance3D if _skeleton else null
+
+
+## How many frames the shadow body goes without a look when nothing it
+## watches has changed (`_update_shadow_body`).
+const SHADOW_RECHECK := 30
+var _shadow_dirty := true
+var _shadow_check_at := 0
+var _shadow_watch: Skeleton3D
+
+
+func _watch_shadow_parts() -> void:
+	_shadow_watch = _skeleton
+	_shadow_dirty = true
+	_skeleton.child_entered_tree.connect(_on_skeleton_child)
+	_skeleton.child_exiting_tree.connect(_on_skeleton_child)
+	for node in _skeleton.get_children():
+		_on_skeleton_child(node)
+
+
+func _on_skeleton_child(node: Node) -> void:
+	_shadow_dirty = true
+	if node is MeshInstance3D and not node.visibility_changed.is_connected(_mark_shadow):
+		node.visibility_changed.connect(_mark_shadow)
+
+
+func _mark_shadow() -> void:
+	_shadow_dirty = true
 
 
 ## The body's one-piece shadow (for checks), or null.
@@ -1134,6 +1232,8 @@ func _process(delta: float) -> void:
 			_skeleton.advance(step)
 	if arm != null:
 		arm.step(step)
+	if clips != null:
+		clips.step(step)
 
 
 ## A body posed less than every frame, due now: whether this frame's share
@@ -1447,7 +1547,10 @@ func _update(delta: float) -> void:
 		_current = ""
 		_play("kick", _player.get_animation(_anims["kick"]).length / maxf(kick_time, 0.05))
 		_player.seek(0.0, true)
-	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0:
+	# A person's sword cuts are the hand-keyed clips' (`MeleeClips`), laid
+	# over whatever the legs are doing.
+	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0 \
+			and (clips == null or not clips.covers(melee)):
 		_attack_left = 0.6
 		_current = ""
 		_play("attack", 1.3)
@@ -1852,6 +1955,11 @@ func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: Mele
 		if skin != null and not skin.get("worn_view") and skin.get("arm") != null and skin.arm.has_method("flinch"):
 			skin.arm.flinch(blade.cut_along(), 1.0 + blade.contact_weight)
 		return
+	if outcome == "parry":
+		# The defender's blade beats the strike aside (`MeleeClips.parried`).
+		var guarded := target.get_node_or_null("Skin")
+		if guarded != null and guarded.get("clips") != null:
+			guarded.clips.parried()
 	var at := bind_point(actor, target, blade.attack_dir)
 	ActionPose.of(actor).bind(at)
 	ActionPose.of(target).bind(at)
@@ -2060,12 +2168,15 @@ func _update_switch(delta: float) -> void:
 	# A freed weapon compares equal to null, so `_in_hand != null` cannot
 	# guard this: a heavy banked from the saddle was freed in the hand and the
 	# riding pose then cast it (Caleb's crash depositing on the Dune Sea).
-	if not is_instance_valid(_in_hand) or not _in_hand in actor.weapons:
+	# The bare fists are held too, though they are not in `actor.weapons`:
+	# dropping them here restarted the switch every frame, so a weapon drawn
+	# before the fists came up never left the hand.
+	if not _still_held(_in_hand):
 		_in_hand = null
-	if not is_instance_valid(_plan_for) or not _plan_for in actor.weapons:
+	if not _still_held(_plan_for):
 		_plan_for = null
 	for i in range(_plan.size() - 1, -1, -1):
-		if not is_instance_valid(_plan[i]) or not _plan[i] in actor.weapons:
+		if not _still_held(_plan[i]):
 			_plan.remove_at(i)
 	_moving = null
 	_moving_weight = 0.0
@@ -2106,6 +2217,12 @@ func _update_switch(delta: float) -> void:
 		if worn:
 			worn.visible = weapon != _in_hand and weapon.visual != null and not actor.is_dead
 	_update_fold(delta)
+
+
+## True while `weapon` is still one the actor can hold: one of its weapons,
+## or its bare fists. Typed Variant, since it can be a freed weapon.
+func _still_held(weapon: Variant) -> bool:
+	return is_instance_valid(weapon) and (weapon in actor.weapons or weapon == actor.fists)
 
 
 ## A blade slides out of its hilt once it is in hand and back in as the hand
@@ -4656,12 +4773,23 @@ func _fit_worn() -> void:
 	if _skeleton == null or _appearance.is_empty():
 		return
 	var stowed := []
+	# Run every frame: what the fit depends on, mixed as integers first, so
+	# an unchanged kit costs no string building (`_fit_key` below).
+	var quick := _frame_id.hash() ^ (_rig_id.hash() * 31) ^ (_pack_key.hash() * 961) ^ int(_body_scale * 1000.0)
 	for weapon in actor.weapons:
 		var root: Node3D = _stowed.get(weapon)
 		if root != null and is_instance_valid(root) and root.has_meta("fit"):
 			stowed.append([weapon.item_id, root])
+			quick = (quick * 1000003) ^ root.get_instance_id()
 	var clip: Node3D = _helmet_clip if _helmet_clip != null and is_instance_valid(_helmet_clip) \
 			and _helmet_model != null and is_instance_valid(_helmet_model) else null
+	quick = (quick * 1000003) ^ (clip.get_instance_id() if clip else 0)
+	quick = (quick * 1000003) ^ (_rig_back.get_instance_id() if _rig_back else 0)
+	quick = (quick * 1000003) ^ (_pack_part.get_instance_id() if _pack_part else 0)
+	quick = (quick * 1000003) ^ str(_appearance.get("build", "m")).hash() ^ (_helmet_id.hash() if clip else 0)
+	if quick == _fit_quick and _fit_key != "":
+		return
+	_fit_quick = quick
 	var key := "%s|%.3f|%s|%s|%s|%s" % [body_build(), _body_scale, _frame_id, _rig_id, _pack_key, _helmet_id if clip else ""]
 	var nodes := str(_rig_back.get_instance_id() if _rig_back else 0) + str(_pack_part.get_instance_id() if _pack_part else 0) \
 			+ str(clip.get_instance_id() if clip else 0)
@@ -4726,6 +4854,8 @@ var heel_gap := 0.012
 static var _fits := {}
 static var _fit_frame := -1
 var _fit_key := ""
+## `_fit_key`'s inputs mixed as integers, checked first.
+var _fit_quick := 0
 
 
 func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
@@ -5796,8 +5926,12 @@ func _stow(weapon: Weapon) -> Node3D:
 	var model: Node3D = look.weapon_model(weapon)
 	if model == null:
 		return null
-	# Worn folded away, so a blade does not stick out from the hip.
+	# Worn folded away, so a blade does not stick out from the hip, and a
+	# gun of ours with its flip-up iron sights down, so a rail's clamps
+	# hold its top and not the tip of its rear sight.
 	look.set_extend(model, 0.0)
+	for node in model.find_children("Iron*", "MeshInstance3D", true, false):
+		(node as Node3D).visible = false
 	var place := stow_place(weapon)
 	var pivot := Node3D.new()
 	pivot.add_child(model)
@@ -5841,7 +5975,7 @@ func _near_side(model: Node3D, upright: Basis, side: float) -> float:
 	var near := -INF
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null:
+		if mesh_node.mesh == null or not mesh_node.visible:
 			continue
 		var xform := mesh_node.transform
 		var up := mesh_node.get_parent()
@@ -5851,7 +5985,7 @@ func _near_side(model: Node3D, upright: Basis, side: float) -> float:
 			up = up.get_parent()
 		xform = Transform3D(upright, Vector3.ZERO) * xform
 		for i in mesh_node.mesh.get_surface_count():
-			var verts: PackedVector3Array = mesh_node.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			var verts: PackedVector3Array = MeshArrays.of(mesh_node.mesh, i)[Mesh.ARRAY_VERTEX]
 			for v in verts:
 				var p := xform * v
 				if absf(p.y + mount_rise) <= band:

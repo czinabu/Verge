@@ -584,6 +584,18 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	map.set_meta("war_intensity", 0.0)
 	map.set_meta("war_centre", Vector3.ZERO)
 	add_child(map)
+	if mode == Mode.CLIENT and Look.is_building(map):
+		# A client's map built a step a frame under the lane between worlds
+		# (`Look.building`): what is read from it waits until it stands, and
+		# the raid does not tick before then.
+		set_process(false)
+		set_physics_process(false)
+		while is_instance_valid(map) and Look.is_building(map):
+			await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(map):
+			return
+		set_process(true)
+		set_physics_process(true)
 	if mode != Mode.CLIENT and map.has_method("bake_navigation"):
 		map.call("bake_navigation")
 
@@ -618,6 +630,11 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	beacons = _map_nodes("beacon")
 	warmth = _map_nodes("warmth")
 	rooms = _map_nodes("indoors")
+	# Smoke a map keeps standing hides people from bots for good (`Smoke`).
+	smoke.clear()
+	for marker in _map_nodes("smoke_screen"):
+		smoke.add_standing(marker.global_position, float(marker.get_meta("radius", 6.0)),
+				float(marker.get_meta("height", 6.0)))
 	_find_keepers()
 	tracks.clear()
 	tracks.lifetime = world.track_lifetime
@@ -2233,6 +2250,10 @@ func _sign_out_in_air(actor: Actor) -> bool:
 
 ## The sign-out length for where `actor` is now: ground, or the air time.
 func _sign_out_span(actor: Actor) -> float:
+	if world.sign_out_combat_time >= 0.0:
+		var state := state_for(actor)
+		if state != null and clock - state.last_combat < world.combat_time:
+			return world.sign_out_combat_time
 	if _sign_out_in_air(actor):
 		return world.sign_out_air_time
 	return world.sign_out_time
@@ -2269,7 +2290,7 @@ func begin_sign_out(actor: Actor, forced := false) -> bool:
 		actor.set_sign_out_beacon(false)
 	elif state.sign_out_left >= 0.0:
 		return true
-	elif fighting:
+	elif fighting and world.sign_out_combat_time < 0.0:
 		actor.notice.emit("You cannot sign out in a fight")
 		return false
 	elif _beacons_only():
@@ -2301,6 +2322,7 @@ func begin_sign_out(actor: Actor, forced := false) -> bool:
 		else:
 			actor.notice.emit("Signing out. Stay out of trouble for %d seconds" % ceili(span))
 	state.sign_out_total = state.sign_out_left
+	state.at_door = false
 	sign_out_changed.emit(actor, state.sign_out_left)
 	return true
 
@@ -2312,6 +2334,7 @@ func cancel_sign_out(actor: Actor) -> void:
 	state.sign_out_left = -1.0
 	state.sign_out_fixed = false
 	state.sign_out_door = ""
+	state.at_door = false
 	state.at_beacon = null
 	state.count_rate = 1.0
 	actor.set_sign_out_beacon(false)
@@ -2389,7 +2412,37 @@ func _tick_sign_outs(delta: float) -> void:
 		state.sign_out_left = maxf(0.0, state.sign_out_left - delta * state.count_rate)
 		# A client only shows the countdown. The server decides when it ends.
 		if state.sign_out_left <= 0.0 and mode != Mode.CLIENT:
+			if _waits_at_door(state):
+				# A portal on to another place stays open until they walk
+				# through it (Caleb: "keep the portal open until i walk
+				# through it"): `_tick_portals` sends them when they do.
+				if not state.at_door:
+					state.at_door = true
+					if is_instance_valid(actor):
+						actor.notice.emit("Portal to %s open. Walk through it" % Portal.title_of(state.sign_out_door))
+				continue
 			_leave(state)
+
+
+## Whether a sign-out that has run out waits for its player to walk through
+## the portal it was started through: a portal on to another place
+## (`Portal.goes_on`), still open, and never a body left behind by a
+## disconnect (that one goes when its count ends, as it always has).
+func _waits_at_door(state: PlayerState) -> bool:
+	if state.sign_out_forced or not Portal.goes_on(state.sign_out_door):
+		return false
+	return _door_portal(state) != null
+
+
+## The open portal out of the world that `state`'s sign-out goes through: one
+## to its door that their side may use, or null.
+func _door_portal(state: PlayerState) -> Portal:
+	for portal in portals:
+		if is_instance_valid(portal) and portal.signs_out and portal.is_open() \
+				and portal.destination == state.sign_out_door \
+				and (portal.side == "" or not is_instance_valid(state.actor) or squad_of(state.actor) == portal.side):
+			return portal
+	return null
 
 
 ## Switches the countdown between the ground rate and the air rate. Time
@@ -2470,7 +2523,13 @@ func _beacon_rate(state: PlayerState) -> float:
 func _mark_combat(state: PlayerState) -> void:
 	state.last_combat = clock
 	if state.sign_out_left >= 0.0 and not state.finished:
-		cancel_sign_out(state.actor)
+		if world.sign_out_combat_time >= 0.0 and not state.sign_out_fixed and not state.sign_out_forced:
+			# A PvE world: a fight starts the count over, at the fight's pace.
+			state.sign_out_total = _sign_out_span(state.actor)
+			state.sign_out_left = state.sign_out_total
+			sign_out_changed.emit(state.actor, state.sign_out_left)
+		else:
+			cancel_sign_out(state.actor)
 
 
 func state_for(actor: Actor) -> PlayerState:
@@ -4824,18 +4883,30 @@ func _tick_portals(delta: float) -> void:
 		if mode != Mode.CLIENT and portal.signs_out and not _keep_sign_out_portal(portal):
 			close_portal(portal)
 			continue
+		if mode == Mode.CLIENT and portal.signs_out:
+			# The server keeps it open while anyone waits to walk through
+			# it, and says when it closes (`NetSession._portal_closed`).
+			portal.age = minf(portal.age, portal.open_time - portal.fold_time)
 		if not portal.is_open():
 			close_portal(portal)
 			continue
 		if mode == Mode.CLIENT:
 			continue
+		var waiting := false
 		for state in players:
 			var actor := state.actor
-			if state.finished or not is_instance_valid(actor) or actor.is_dead or actor in portal.sent:
+			if state.finished or not is_instance_valid(actor) or actor.is_dead:
 				continue
 			if portal.side != "" and squad_of(actor) != portal.side:
 				continue
-			if not portal.contains(actor.global_position):
+			if portal.signs_out and state.at_door and state.sign_out_door == portal.destination:
+				# Signed out and waiting at this door: through once they walk in.
+				if portal.contains(actor.global_position):
+					_leave(state)
+				else:
+					waiting = true
+				continue
+			if actor in portal.sent or not portal.contains(actor.global_position):
 				continue
 			if portal.signs_out:
 				# Stepping into a portal out of a world starts your own
@@ -4846,6 +4917,9 @@ func _tick_portals(delta: float) -> void:
 				continue
 			portal.sent.append(actor)
 			portal_entered.emit(actor, portal.destination)
+		if waiting:
+			# Kept open, unfolded, while anyone waits to walk through it.
+			portal.age = minf(portal.age, portal.unfold_time)
 
 
 ## Keeps a portal out of a world in step with its opener's sign-out. False once the
@@ -6160,6 +6234,9 @@ class PlayerState:
 	## The result says it as "door": home, or where the trip goes on to from
 	## home once the gear is in.
 	var sign_out_door := ""
+	## Their sign-out through a portal on to another place has run out and
+	## waits for them to walk through it (`Raid._waits_at_door`).
+	var at_door := false
 	## The warm beacon this sign-out is powering, or null (DESIGN.md
 	## "Frostline"), and whether they have stepped away from it.
 	var at_beacon: Node3D = null

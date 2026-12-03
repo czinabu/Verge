@@ -263,6 +263,11 @@ func _init() -> void:
 	display_name = "Spore Marsh"
 	description = "A drowned basin of black water and fungus forests. The wildlife hunts you and each other. Co-op, no PvP, gunshots wake the marsh, you keep your equipped gear when you die."
 	keep_gear_on_death = true
+	# A co-op world: out of a fight a sign-out is near-instant, and in one it
+	# takes a few seconds that every hit restarts.
+	sign_out_time = 3.0
+	sign_out_air_time = 6.0
+	sign_out_combat_time = 8.0
 	players_allied = true
 	war_scale = 0.0
 	# Power weapons belong to the war worlds.

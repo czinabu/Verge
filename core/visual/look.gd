@@ -42,11 +42,11 @@ const CHARACTERS := "res://assets/characters/"
 
 ## Texture sets. `scale` is tiles per meter.
 const SURFACES := {
-	"concrete": {"tex": "Concrete012", "scale": 0.22},
+	"concrete": {"tex": "ConcreteCast", "scale": 0.22},
 	"asphalt": {"tex": "Asphalt021", "scale": 0.3},
 	"road": {"tex": "Road001", "scale": 0.2},
 	"brick": {"tex": "Bricks066", "scale": 0.35},
-	"metal": {"tex": "Metal063", "scale": 0.4, "metal": 0.85},
+	"metal": {"tex": "SteelWorn", "scale": 0.4, "metal": 0.85},
 	"panels": {"tex": "MetalPlates015A", "scale": 0.18, "metal": 0.6},
 	"ground": {"tex": "Ground037", "scale": 0.25},
 	"rock": {"tex": "Rock060", "scale": 0.12},
@@ -425,38 +425,36 @@ const SKINS := {
 const DEFAULT_SKIN := "raider"
 
 ## Gun models picked by item tag, first match wins. Tags, never ids. An
-## optional third value is the length in meters (default `GUN_LENGTH`).
+## optional third value is the length in meters (default `GUN_LENGTH`); 0
+## keeps the size it was built at (our own guns, `OWN_GUNS`).
 const GUN_MODELS := [
-	["hand_cannon", "Pistol_1.glb", 0.32],
-	["machine_pistol", "SMG_2.glb", 0.34],
-	["sidearm", "Hero_Pistol.glb", 0.24],
-	["smg", "SMG_1.glb"],
-	["marksman", "Hero_Marksman.glb", 0.95],
-	["shotgun", "AR_6.glb"],
-	["starter", "AR_5.glb"],
-	["rifle", "Hero_Rifle.glb", 0.8],
+	["hand_cannon", "Verge_HandCannon.glb", 0.0],
+	["machine_pistol", "Verge_MachinePistol.glb", 0.0],
+	["sidearm", "Verge_Pistol.glb", 0.0],
+	["smg", "Verge_SMG.glb", 0.0],
+	["marksman", "Verge_Marksman.glb", 0.0],
+	["shotgun", "Verge_Shotgun.glb", 0.0],
+	["starter", "Verge_Scrap.glb", 0.0],
+	["rifle", "Verge_Carbine.glb", 0.0],
 ]
-## Hero guns: bought-in models with their own painted, worn PBR materials,
-## kept in `HERO` (built there by `tools/hero_models`). Their license lets
-## them ship inside the game but not be handed out as loose files, so they
-## are committed only while the repository is private
-## (`assets/hero/README.md`); without them each falls back to its pack
-## model and length here. A hero gun keeps its own materials: no house
-## finish, no glowing kit, no emitter ring and no weathering on top, which
-## would strip its maps.
+## Bought-in hero models with their own painted maps (`assets/hero`,
+## built by `tools/hero_models`): now only the Scrapper's enduro.
 const HERO := "res://assets/hero/"
-const HERO_GUNS := {
-	"Hero_Pistol.glb": ["Pistol_1.glb", 0.24],
-	"Hero_Marksman.glb": ["Sniper_2.glb", 0.72],
-	"Hero_Rifle.glb": ["AR_2.glb", 0.72],
-}
 const DEFAULT_GUN := "AR_3.glb"
+## Guns built for this game in Blender (`tools/blender/build_guns.py`):
+## files named `Verge_*`, kept here. Each carries its own materials and
+## named markers for the hands and attachments (`_read_markers`).
+const OWN_GUNS := "res://assets/weapons/verge/"
+const OWN_GUN_PREFIX := "Verge_"
+## Our own guns are held by their real grip, like a hero gun, so their low
+## carry is lifted the same way (`ActionPose.carry_point`).
+const OWN_CARRY := Vector3(0.0, 0.05, -0.02)
+const OWN_CARRY_SIDEARM := Vector3(0.0, 0.05, 0.0)
 ## Where attachments sit on each gun model. The optic sits on top of the gun
 ## and the muzzle device on the end of the barrel, both found from the mesh;
 ## this gives how far along the gun the optic goes (0 at the stock, 1 at the
 ## muzzle), and the grip and magazine mounts as [along, up from the bottom].
 const GUN_MOUNTS := {
-	"AR_5.glb": {"optic": 0.55, "grip": [0.82, 0.32], "magazine": [0.36, 0.3]},
 	"AR_2.glb": {"optic": 0.5, "grip": [0.82, 0.62], "magazine": [0.6, 0.5]},
 	"SMG_1.glb": {"optic": 0.62, "grip": [0.66, 0.62], "magazine": [0.84, 0.55]},
 	"Sniper_2.glb": {"optic": 0.5, "grip": [0.72, 0.4], "magazine": [0.45, 0.32]},
@@ -479,18 +477,6 @@ const GUN_MOUNTS := {
 	# through the gun's own scope (`_builtin_scope`).
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
-	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
-			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
-			"scope": [Vector3(-0.223, 0.2986, 0.0), 0.0085, false, 0.06, 0.12],
-			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
-			"carry": Vector3(0.0, 0.08, -0.04)},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.26, 0.83, false],
-			"scope": [Vector3(-0.222, 0.068, 0.0), 0.016, true, 0.09, 0.09],
-			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
-			"carry": Vector3(0.0, 0.08, -0.04)},
-	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
-			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
-			"carry": Vector3(0.0, 0.05, 0.0)},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
 ## wins. The warm (wood and leather) parts of the pack's models become glowing
@@ -507,7 +493,8 @@ const GUN_GLOW := [
 ]
 ## Melee models picked by item tag, first match wins: file, length in meters,
 ## how far up from the pommel the hand grips it, and how it folds away when holstered (see `set_extend`): "blade" draws the
-## blade into the hilt, "telescope" slides the shaft into itself, "" keeps
+## blade into the hilt, "telescope" slides the shaft or haft into itself
+## (`_haft_fold`), "" keeps
 ## its shape, and how it is held ready in one hand (a key of
 ## `ActionPose.ready_holds`; two-handed weapons are carried instead), and
 ## the way its striking face (an axe's bit, a hammer's face, a blade's edge)
@@ -519,15 +506,25 @@ const GUN_GLOW := [
 ## hammer sideways through their swings). `melee_orientation_tests.gd`
 ## checks each face against the model's shape.
 const MELEE_MODELS := [
-	["hammer", "Hammer.glb", 1.15, 0.3, "", "upright", Vector3(1, 0, 0)],
-	["knife", "Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(-1, 0, 0)],
-	["axe", "Axe.glb", 0.85, 0.12, "", "upright", Vector3(-1, 0, 0)],
+	["hammer", "Verge_Hammer.glb", 1.15, 0.3, "telescope", "upright", Vector3(1, 0, 0)],
+	["knife", "Verge_Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(1, 0, 0)],
+	["axe", "Verge_Axe.glb", 0.85, 0.12, "telescope", "upright", Vector3(1, 0, 0)],
 	["spear", "", 2.1, 0.75, "telescope", "upright", Vector3(1, 0, 0)],
-	["starter", "Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
-	["hookblade", "Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
-	["blade", "Katana.glb", 1.2, 0.14, "blade", "katana", Vector3(0, 0, 1)],
+	["starter", "Verge_Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
+	["hookblade", "Verge_Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
+	["blade", "Verge_ArcBlade.glb", 1.2, 0.14, "blade", "katana", Vector3(1, 0, 0)],
 ]
-const DEFAULT_MELEE := ["", "Sword.glb", 1.15, 0.13, "blade", "upright", Vector3(1, 0, 0)]
+const DEFAULT_MELEE := ["", "Verge_Sword.glb", 1.15, 0.13, "blade", "upright", Vector3(1, 0, 0)]
+## Melee weapons built for this game in Blender (`tools/blender/melee.py`),
+## files named `Verge_*`: each stands along +Y from its pommel with its
+## edge or face toward +X, and is dressed by `_tech_melee` like a pack
+## model (its "Edge", "Fitting" and "Wrap" parts read by lightness).
+const OWN_MELEE := "res://assets/weapons/verge/melee/"
+
+
+## Where a melee model's file is: ours (`OWN_MELEE`) or a pack's.
+static func melee_path(file: String) -> String:
+	return (OWN_MELEE if file.begins_with(OWN_GUN_PREFIX) else WEAPONS) + file
 ## Which way a melee model's striking face points once it is built (its
 ## holder's space; the length runs along +Y).
 const STRIKE_FACE := Vector3(0, 0, -1)
@@ -549,6 +546,10 @@ const NIGHT_ENERGY := "night_energy"
 ## a spot's reach (day, night) if it throws further in the dark.
 const NIGHT_DAY := "night_day"
 const NIGHT_RANGE := "night_range"
+## A scrip pile dressed after the world has run this many seconds bursts
+## out of the body (`ScripCoins`); one there from the start (what a client
+## is handed on arriving) is already hovering.
+var pile_burst_after := 3.0
 ## A vehicle's headlights: energy and reach by day and at full night.
 var headlight_day := Vector2(6.0, 26.0)
 var headlight_night := Vector2(18.0, 55.0)
@@ -592,7 +593,7 @@ var storm_height_density_cap := 0.2
 var actor_fog_clear := 16.0
 var actor_fog_full := 72.0
 var actor_fog_min := 0.2
-var actor_rim_strength := 1.0
+var actor_rim_strength := 0.75
 ## Smoke over a fight fades out this close to the camera. The cards are
 ## `column_card` metres across; there are `column_particles` of them.
 var column_clear_near := 14.0
@@ -600,6 +601,14 @@ var column_clear_far := 36.0
 var column_particles := 80
 var column_card := 12.0
 var column_glow := 1.8
+## Weather specks (`weather`) fade in from `weather_clear_near` to
+## `weather_clear_far` metres from the camera; the big near ash flakes from
+## `flakes_clear_near` to `flakes_clear_far`, past a third person camera's
+## own figure.
+var weather_clear_near := 0.8
+var weather_clear_far := 2.5
+var flakes_clear_near := 1.5
+var flakes_clear_far := 4.5
 ## Lighting. The shade is filled from the sky picture itself (its radiance),
 ## not one flat colour, so a face turned to the bright horizon is lit warmer
 ## than one turned to the dark zenith and shapes read in shadow. `sky_fill`
@@ -637,6 +646,11 @@ var close_follow := 0.5
 var skyline_haze_clear := 0.42
 var skyline_haze_from := 0.66
 var skyline_haze_gone := 0.98
+## The skyline's foot wears the world fog's haze at this many metres
+## (`skyline_foot_haze`), never more than `skyline_foot_max` of it, and the
+## shader thins it out up the blocks so their tops still stand dark.
+var skyline_foot_distance := 700.0
+var skyline_foot_max := 0.92
 
 var _materials := {}
 var _noise: NoiseTexture2D
@@ -712,12 +726,10 @@ func warm_people() -> void:
 		for path in paths:
 			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 				_warming.append(path)
-	# The hero models too (the guns, the Scrapper bike): each is 300 ms to a
-	# second of painted textures, which the first rack, hand or showroom that
-	# shows one otherwise loads in its frame.
+	# The hero model too (the Scrapper's bike): 300 ms to a second of
+	# painted textures, which the first showroom that shows it otherwise
+	# loads in its frame.
 	var heroes: Array[String] = [HERO + "Enduro.glb"]  # `VehicleModel.ENDURO`
-	for file: String in HERO_GUNS:
-		heroes.append(HERO + file)
 	for path in heroes:
 		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 			_warming.append(path)
@@ -811,6 +823,25 @@ func breathe(art: Node) -> bool:
 	await get_tree().process_frame
 	_since_breath = Time.get_ticks_usec()
 	return is_instance_valid(art)
+
+
+## Works `job` out and returns what it gives: on another thread while
+## decoration is spread under the lane (`spread_dressing`), the frames going
+## on meanwhile, else at once. For plain data only (mesh arrays, numbers):
+## `job` may read the map but never touch the scene tree. Null if `art` went
+## meanwhile, and the caller must stop.
+func off_thread(art: Node, job: Callable) -> Variant:
+	if not spread_dressing:
+		return job.call()
+	var out := []
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	_since_breath = Time.get_ticks_usec()
+	if not is_instance_valid(art) or out.is_empty():
+		return null
+	return out[0]
 
 
 ## Benches (`tests/visual/trip.gd`) turn this on: a build step or an
@@ -986,7 +1017,7 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 		if keep_named and not str(piece.name).begins_with("@"):
 			continue
 		var mat := _piece_material(piece)
-		var layout := _layout(piece.mesh.surface_get_arrays(0))
+		var layout := _layout(MeshArrays.of(piece.mesh, 0))
 		if mat == null or layout == "":
 			continue
 		var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
@@ -1012,6 +1043,100 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 		for piece: MeshInstance3D in pieces:
 			root.remove_child(piece)
 			piece.free()
+
+
+## Still pieces hung on a skeleton's bones (`BoneAttachment3D`s, an exo
+## suit's struts and joints, a walker's hull) as one shadow-only skinned
+## surface: each piece's vertices placed where it sits on its bone and
+## bound to that bone alone, so the copy moves exactly as the pieces do.
+## [mesh, skin, the pieces used], or [] for fewer than two. Every piece
+## must stay put on its bone: one that moves on its own is left out by the
+## caller (`skip`: nodes whose pieces are left out). Only positions and normals are kept (the shadow pass's normal
+## bias reads them).
+static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = []) -> Array:
+	var used: Array[MeshInstance3D] = []
+	var skin := Skin.new()
+	var binds := {}
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	for node: Variant in attaches:
+		var attach := node as BoneAttachment3D
+		if attach == null or attach.get_parent() != skeleton or attach.use_external_skeleton:
+			continue
+		var bone := skeleton.find_bone(attach.bone_name)
+		if bone < 0:
+			continue
+		for found in attach.find_children("*", "MeshInstance3D", true, false):
+			var piece := found as MeshInstance3D
+			if not _hung_casts(piece, attach) or skip.any(func(n: Node) -> bool: return n == piece or n.is_ancestor_of(piece)):
+				continue
+			# Where the piece sits on its bone: its transforms up to the
+			# attachment, which follows the bone.
+			var place := Transform3D.IDENTITY
+			var at: Node = piece
+			while at != attach:
+				place = (at as Node3D).transform * place
+				at = at.get_parent()
+			var turn := place.basis.inverse().transposed()
+			if not binds.has(bone):
+				binds[bone] = skin.get_bind_count()
+				skin.add_bind(bone, Transform3D.IDENTITY)
+			var bind: int = binds[bone]
+			for s in piece.mesh.get_surface_count():
+				var arrays: Array = (piece.mesh as PrimitiveMesh).get_mesh_arrays() if piece.mesh is PrimitiveMesh \
+						else MeshArrays.of(piece.mesh, s)
+				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+				var has_normals := own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size()
+				var base := verts.size()
+				for v in points.size():
+					verts.append(place * points[v])
+					normals.append((turn * (own_normals as PackedVector3Array)[v]).normalized() if has_normals else Vector3.UP)
+					bones.append_array([bind, 0, 0, 0])
+					weights.append_array([1.0, 0.0, 0.0, 0.0])
+				var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
+				if own_index is PackedInt32Array and not (own_index as PackedInt32Array).is_empty():
+					for v: int in own_index:
+						indices.append(base + v)
+				else:
+					for v in points.size():
+						indices.append(base + v)
+			used.append(piece)
+	if used.size() < 2:
+		return []
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_BONES] = bones
+	out[Mesh.ARRAY_WEIGHTS] = weights
+	out[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return [mesh, skin, used]
+
+
+## Whether a hung piece is still and casts its own shadow, so it can be
+## folded into `hung_shadow`: drawn, triangles, not skinned, mirrored or
+## scripted, and nothing between it and its bone scripted either.
+static func _hung_casts(piece: MeshInstance3D, attach: Node) -> bool:
+	if piece.mesh == null or not piece.visible or piece.skin != null \
+			or piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
+			or piece.layers != 1 or piece.transparency != 0.0 or piece.get_script() != null:
+		return false
+	for s in piece.mesh.get_surface_count():
+		if piece.mesh is ArrayMesh and ((piece.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES \
+				or (piece.mesh as ArrayMesh).get_blend_shape_count() > 0):
+			return false
+	var at := piece.get_parent()
+	while at != attach:
+		if at == null or at.get_script() != null or not (at as Node3D).visible:
+			return false
+		at = at.get_parent()
+	return true
 
 
 ## Skinned parts on one skeleton merged into one surface with one skin, for
@@ -1070,7 +1195,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 					skin.add_bind(bone, pose)
 			remap.append(binds[bind_key])
 		for i in part.mesh.get_surface_count():
-			var arrays := part.mesh.surface_get_arrays(i)
+			var arrays := MeshArrays.of(part.mesh, i)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null or points.is_empty():
 				continue
@@ -1127,14 +1252,14 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var first: Array = (pieces[0] as MeshInstance3D).mesh.surface_get_arrays(0)
+	var first: Array = MeshArrays.of((pieces[0] as MeshInstance3D).mesh, 0)
 	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
 	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
 	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
 	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
 	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
 	for piece: MeshInstance3D in pieces:
-		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		var arrays: Array = MeshArrays.of(piece.mesh, 0)
 		var xform := piece.transform
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
@@ -1178,6 +1303,7 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 		out[Mesh.ARRAY_COLOR] = colors
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	MeshArrays.keep(mesh, 0, out)
 	mesh.surface_set_material(0, mat)
 	return mesh
 
@@ -1335,7 +1461,10 @@ func _noise_texture() -> NoiseTexture2D:
 ##   fog_color, fog_density, fog_depth_begin, fog_depth_end, fog_depth_curve,
 ##   fog_height, fog_height_density, haze_height,
 ##   sun_color, sun_energy, sun_angles (degrees),
-##   ambient_color, ambient_energy, exposure, saturation, contrast, glow.
+##   ambient_color, ambient_energy, exposure, saturation, contrast, glow,
+##   actor_rim (a faint rim of the fog's colour round every figure's edges,
+##   up close as far off, so a dark suit against a bright haze keeps its
+##   outline; 0, none, unless a mood asks).
 ## `fog_depth_end` above `fog_depth_begin` selects depth fog: nothing until
 ## the begin distance, solid (times `fog_density`) at the end. Godot
 ## multiplies that curve by `fog_density`, so in depth mode density is an
@@ -1479,7 +1608,7 @@ func mood_values(p: Dictionary, fallback := {}) -> Dictionary:
 		"sun_color": Color.WHITE, "sun_energy": 1.0,
 		"ambient_color": fog.lerp(Color.WHITE, 0.4), "ambient_energy": 1.0,
 		"exposure": 1.0, "saturation": 0.9, "contrast": 1.08, "glow": 0.7,
-		"sky_fill": sky_fill,
+		"sky_fill": sky_fill, "actor_rim": 0.0,
 	}
 	var out := {}
 	for key: String in base:
@@ -1511,11 +1640,15 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 	env.adjustment_contrast = m.contrast
 	sun.light_color = m.sun_color
 	sun.light_energy = m.sun_energy
+	if _storm_globals_ready:
+		RenderingServer.global_shader_parameter_set("storm_haze_rim", float(m.actor_rim))
+	var foot := skyline_foot_haze(m)
 	for key: String in ["trim:distant", "trim:distant_lit", "trim:distant_relief", "trim:distant_window"]:
 		if _materials.has(key):
 			var skyline := _materials[key] as ShaderMaterial
 			skyline.set_shader_parameter("haze", m.fog_color)
 			skyline.set_shader_parameter("haze_amount", skyline_haze(float(m.fog_density)))
+			skyline.set_shader_parameter("foot_haze", foot)
 
 
 ## How much haze the far skyline wears for a mood's far fog: a veil on a
@@ -1523,6 +1656,19 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 func skyline_haze(fog_density: float) -> float:
 	var t := clampf(inverse_lerp(skyline_haze_from, skyline_haze_gone, fog_density), 0.0, 1.0)
 	return lerpf(skyline_haze_clear, 1.0, t * t)
+
+
+## How deep in the haze the skyline's foot stands for a mood: as deep as
+## the world's own fog has the far land at `skyline_foot_distance`, so the
+## rim and the land in front (drawn in that fog) never read paler than the
+## blocks behind them, which made the blocks look cut off and floating.
+func skyline_foot_haze(m: Dictionary) -> float:
+	var begin := float(m.fog_depth_begin)
+	var end := float(m.fog_depth_end)
+	var use_depth := end > begin + 1.0
+	var amount := fog_amount_at(skyline_foot_distance, 1000.0, float(m.fog_density), begin, end,
+			float(m.fog_depth_curve), use_depth, 0.0, 0.0)
+	return minf(amount, skyline_foot_max)
 
 
 ## Pulls a war mood back inside the readability caps. Depth fog cannot start
@@ -1659,10 +1805,12 @@ func mark_storm_readable(root: Node, accent: Color) -> void:
 					mat = mesh.mesh.surface_get_material(i) as ShaderMaterial
 				var popped := _pop_storm(mat, accent)
 				if popped != null and popped != mat:
-					mesh.set_surface_override_material(i, popped)
+					_swap_surface(mesh, i, popped)
 		var over := mesh.material_override as ShaderMaterial
 		var popped_over := _pop_storm(over, accent)
 		if popped_over != null and popped_over != over:
+			_hold_material(mesh, over)
+			_hold_material(mesh, popped_over)
 			mesh.material_override = popped_over
 
 
@@ -1684,13 +1832,13 @@ func _pop_storm(mat: ShaderMaterial, accent: Color) -> ShaderMaterial:
 			return lit
 		if extend <= 0.0:
 			return _folded_copy(lit)
-		var part := lit.duplicate() as ShaderMaterial
+		var part := copy_shader_material(lit)
 		part.set_meta("tech_full", lit)
 		part.set_shader_parameter("extend", extend)
 		return part
 	var use := mat
 	if float(pop) < 0.5:
-		use = mat.duplicate() as ShaderMaterial
+		use = copy_shader_material(mat)
 		use.set_shader_parameter("storm_pop", 1.0)
 	use.set_shader_parameter("storm_rim", Vector3(accent.r, accent.g, accent.b))
 	_bind_storm(use)
@@ -1728,6 +1876,7 @@ func _add_storm_globals() -> void:
 		["storm_fog_height", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["storm_fog_height_density", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["gear_detail", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
+		["storm_haze_rim", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 	]
 	for spec: Array in specs:
 		RenderingServer.global_shader_parameter_add(spec[0], spec[1], spec[2])
@@ -1762,6 +1911,7 @@ func _push_storm_fog(use_depth: bool, color: Color, density: float, begin: float
 func _clear_storm_fog() -> void:
 	if _storm_globals_ready:
 		RenderingServer.global_shader_parameter_set("storm_fog_active", 0.0)
+		RenderingServer.global_shader_parameter_set("storm_haze_rim", 0.0)
 
 
 ## Smoke, ash and red light standing over the heaviest fighting.
@@ -1798,8 +1948,8 @@ func _war_column() -> Node3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.55, 0.22, 0.08, 0.0))
 	fade.add_point(0.12, Color(0.42, 0.18, 0.08, 0.22))
-	fade.add_point(0.5, Color(0.14, 0.09, 0.07, 0.16))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.05, 0.05, 0.0))
+	fade.add_point(0.5, Color(0.2, 0.12, 0.09, 0.16))
+	fade.set_color(fade.get_point_count() - 1, Color(0.07, 0.04, 0.03, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex
@@ -1807,7 +1957,7 @@ func _war_column() -> Node3D:
 	quad.size = Vector2(column_card, column_card)
 	var draw := ShaderMaterial.new()
 	draw.shader = STORM_COLUMN_SHADER
-	draw.set_shader_parameter("soft_tex", _soft_dot())
+	draw.set_shader_parameter("soft_tex", smoke_puff())
 	draw.set_shader_parameter("clear_near", column_clear_near)
 	draw.set_shader_parameter("clear_far", column_clear_far)
 	quad.material = draw
@@ -1973,11 +2123,6 @@ func weather_kit(kind: String) -> Dictionary:
 	return WEATHER_KITS.get(kind, WEATHER_KITS["ash"])
 
 
-## Ash flakes at the camera ("flakes") are gone this close (x) and fully
-## shown from this far (y), in metres.
-var flake_clear := Vector2(0.9, 2.6)
-
-
 ## Drifting particles that fill the air over the whole map: "embers", "snow"
 ## or "ash". Or, kept close round the camera so the air at your face is
 ## thick (a world moves them with the camera): "flakes", big soft ash
@@ -2000,6 +2145,13 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	draw.vertex_color_use_as_albedo = true
 	draw.albedo_texture = _soft_dot()
+	# Nothing drifts right in front of the lens: a speck fades in from
+	# `weather_clear_near` to `weather_clear_far` metres from the camera, so
+	# the air reads as falling ash and not as snow or spots on the lens
+	# (Caleb's playtest). Both views alike, the same particles.
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = weather_clear_near
+	draw.distance_fade_max_distance = weather_clear_far
 	match kind:
 		"embers":
 			particles.amount = 900
@@ -2031,24 +2183,23 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.scale_max = 1.5
 			quad.size = Vector2(0.07, 0.07)
 		"flakes":
-			particles.amount = 2000
-			particles.lifetime = 7.0
-			mat.gravity = Vector3(0.5, -0.55, 0.25)
-			mat.initial_velocity_max = 0.4
-			mat.turbulence_noise_scale = 2.5
-			mat.turbulence_influence_min = 0.25
-			mat.turbulence_influence_max = 0.55
-			mat.color = Color(0.5, 0.46, 0.43, 0.55)
+			# Charcoal ash, small, sharp and few, drifting sideways and
+			# fluttering: big pale flakes this close looked like snow
+			# (Caleb's playtest). Lit, see `_charcoal`.
+			particles.amount = 700
+			particles.lifetime = 8.0
+			mat.gravity = Vector3(0.7, -0.35, 0.3)
+			mat.initial_velocity_max = 0.3
+			mat.turbulence_noise_scale = 2.0
+			mat.turbulence_influence_min = 0.35
+			mat.turbulence_influence_max = 0.7
+			mat.color = Color(0.11, 0.1, 0.095, 0.9)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.4
-			quad.size = Vector2(0.1, 0.1)
-			# A flake right at the lens filled the view with a soft white
-			# blob (the playthrough of 2 Dec): flakes fade out as they come
-			# within `flake_clear` metres, so the air stays thick around
-			# you but never sits over what you aim at.
-			draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-			draw.distance_fade_min_distance = flake_clear.x
-			draw.distance_fade_max_distance = flake_clear.y
+			mat.scale_max = 1.2
+			quad.size = Vector2(0.06, 0.06)
+			_charcoal(draw)
+			draw.distance_fade_min_distance = flakes_clear_near
+			draw.distance_fade_max_distance = flakes_clear_far
 		"sparks":
 			particles.amount = 360
 			particles.lifetime = 3.5
@@ -2066,16 +2217,19 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			quad.size = Vector2(0.06, 0.06)
 			draw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_:
+			# "ash": charcoal specks drifting slowly sideways, lit by the
+			# scene (`_charcoal`), never pale grey dots over the haze.
 			particles.amount = 700
 			particles.lifetime = 12.0
-			mat.gravity = Vector3(0.4, -0.35, 0.2)
-			mat.initial_velocity_max = 0.6
-			mat.turbulence_influence_min = 0.05
-			mat.turbulence_influence_max = 0.2
-			mat.color = Color(0.3, 0.28, 0.27, 0.7)
+			mat.gravity = Vector3(0.6, -0.25, 0.25)
+			mat.initial_velocity_max = 0.5
+			mat.turbulence_influence_min = 0.1
+			mat.turbulence_influence_max = 0.3
+			mat.color = Color(0.13, 0.115, 0.105, 0.85)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.6
-			quad.size = Vector2(0.06, 0.06)
+			mat.scale_max = 1.3
+			quad.size = Vector2(0.045, 0.045)
+			_charcoal(draw)
 	quad.material = draw
 	particles.process_material = mat
 	particles.draw_pass_1 = quad
@@ -2084,6 +2238,37 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 	particles.visibility_aabb = AABB(Vector3(-extent, -height, -extent), Vector3(extent, height, extent) * 2.0)
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(particles)
+
+
+## Dresses a falling ash speck: its colour read as written (sRGB, so a
+## charcoal colour draws charcoal, not the pale grey it drew read as
+## linear), lit by the scene (dark in shadow, catching the light only near
+## fires and toward the sun) and sharp-edged, a speck and not a soft blob.
+func _charcoal(draw: StandardMaterial3D) -> void:
+	draw.vertex_color_is_srgb = true
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	draw.albedo_texture = _speck()
+	draw.roughness = 1.0
+	draw.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+
+var _speck_tex: GradientTexture2D
+
+## A small speck with a solid core and a short soft rim.
+func _speck() -> GradientTexture2D:
+	if _speck_tex == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.add_point(0.55, Color(1, 1, 1, 0.9))
+		gradient.set_color(gradient.get_point_count() - 1, Color(1, 1, 1, 0))
+		_speck_tex = GradientTexture2D.new()
+		_speck_tex.gradient = gradient
+		_speck_tex.fill = GradientTexture2D.FILL_RADIAL
+		_speck_tex.fill_from = Vector2(0.5, 0.5)
+		_speck_tex.fill_to = Vector2(1.0, 0.5)
+		_speck_tex.width = 32
+		_speck_tex.height = 32
+	return _speck_tex
 
 
 var _dot: GradientTexture2D
@@ -2101,6 +2286,50 @@ func _soft_dot() -> GradientTexture2D:
 		_dot.width = 32
 		_dot.height = 32
 	return _dot
+
+
+var _puff: GradientTexture2D
+
+## A soft round puff for smoke cards: finer than `_soft_dot` and eased
+## off at the rim, so a card many metres across shows no facets or hard
+## edge where it is magnified (Caleb's playtest: blocky smoke in the sky).
+func smoke_puff() -> GradientTexture2D:
+	if _puff == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.add_point(0.3, Color(1, 1, 1, 0.82))
+		gradient.add_point(0.6, Color(1, 1, 1, 0.38))
+		gradient.add_point(0.82, Color(1, 1, 1, 0.1))
+		gradient.set_color(gradient.get_point_count() - 1, Color(1, 1, 1, 0))
+		gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+		_puff = GradientTexture2D.new()
+		_puff.gradient = gradient
+		_puff.fill = GradientTexture2D.FILL_RADIAL
+		_puff.fill_from = Vector2(0.5, 0.5)
+		_puff.fill_to = Vector2(1.0, 0.5)
+		_puff.width = 128
+		_puff.height = 128
+	return _puff
+
+
+## The material for a smoke card a particle system draws: unshaded, soft,
+## and its colour ramp read as sRGB, the colours written. Read as linear
+## (the default) a dark smoke ramp drew pale grey-peach over the haze
+## (Caleb's playtest shots), and the compatibility renderer, which reads it
+## the other way, hid the difference. `clear_near` to `clear_far` metres
+## from the camera a card fades in, so smoke never smears across the lens.
+func smoke_card(clear_near := 3.0, clear_far := 10.0) -> StandardMaterial3D:
+	var draw := StandardMaterial3D.new()
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	draw.vertex_color_use_as_albedo = true
+	draw.vertex_color_is_srgb = true
+	draw.albedo_texture = smoke_puff()
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = clear_near
+	draw.distance_fade_max_distance = clear_far
+	return draw
 
 
 # --- Props --------------------------------------------------------------------
@@ -2125,6 +2354,145 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 
 ## The prop size, metres, past which its finish's tile grows with it.
 const PROP_TILE_SIZE := 2.5
+## Metres a side of the squares `prop_field` cuts a field of copies into.
+const PROP_FIELD_CELL := 160.0
+
+
+## Many copies of the pack prop `file` as `prop` would make each (`size`,
+## `wear`), placed by the transforms `placed` (a scale in one sizes that
+## copy), drawn together: the model baked in its rest pose into one mesh, a
+## surface a material, and one MultiMesh of it a `PROP_FIELD_CELL` square.
+## A field of them then costs a few draws, and shadow draws, instead of one
+## a surface a copy. Null when headless.
+func prop_field(file: String, size: float, wear: float, placed: Array[Transform3D]) -> Node3D:
+	if not enabled:
+		return null
+	var root := Node3D.new()
+	root.name = file.get_basename() + "Field"
+	var holder := Node3D.new()
+	var model := _instance(PROPS + file)
+	if model == null:
+		holder.free()
+		return root
+	holder.add_child(model)
+	_fit(model, PROPS + file, size, false)
+	var shape := MeshInstance3D.new()
+	shape.mesh = _baked_still(holder)
+	holder.free()
+	var turn := Node3D.new()
+	turn.add_child(shape)
+	_weather_model(turn, wear, 0.3, prop_finishes(file), maxf(1.0, size / PROP_TILE_SIZE))
+	var mesh := shape.mesh as ArrayMesh
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, shape.get_active_material(i))
+	turn.free()
+	var cells := {}
+	for at in placed:
+		var cell := Vector2i(floori(at.origin.x / PROP_FIELD_CELL), floori(at.origin.z / PROP_FIELD_CELL))
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(at)
+	for cell: Vector2i in cells:
+		var list: Array = cells[cell]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.name = "Cell_%d_%d" % [cell.x, cell.y]
+		node.multimesh = mm
+		root.add_child(node)
+	return root
+
+
+## Every mesh under `root` in `root`'s space as one mesh, a surface a
+## material, skinned pieces set in their skeleton's rest pose. Keeps
+## positions, normals, tangents and the first UVs.
+func _baked_still(root: Node3D) -> ArrayMesh:
+	var parts := {}
+	for found in root.find_children("*", "MeshInstance3D", true, false):
+		var piece := found as MeshInstance3D
+		if piece.mesh == null:
+			continue
+		var place := _relative(root, piece)
+		var skeleton: Skeleton3D = null
+		var binds: Array[Transform3D] = []
+		if piece.skin != null:
+			skeleton = piece.get_node_or_null(piece.skeleton) as Skeleton3D
+		if skeleton != null:
+			for b in piece.skin.get_bind_count():
+				var name := piece.skin.get_bind_name(b)
+				var bone := skeleton.find_bone(name) if name != &"" else piece.skin.get_bind_bone(b)
+				binds.append(skeleton.get_bone_global_rest(maxi(bone, 0)) * piece.skin.get_bind_pose(b))
+		for i in piece.mesh.get_surface_count():
+			var material := piece.get_active_material(i)
+			if not parts.has(material):
+				parts[material] = [PackedVector3Array(), PackedVector3Array(), PackedFloat32Array(), PackedVector2Array(), PackedInt32Array()]
+			var into: Array = parts[material]
+			var arrays := piece.mesh.surface_get_arrays(i)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+			var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
+			var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
+			var bones: Variant = arrays[Mesh.ARRAY_BONES] if not binds.is_empty() else null
+			var weights: Variant = arrays[Mesh.ARRAY_WEIGHTS]
+			var per := 0 if bones == null or weights == null else (bones as PackedInt32Array).size() / maxi(points.size(), 1)
+			# Packed arrays are values: worked on here and put back.
+			var verts: PackedVector3Array = into[0]
+			var norms: PackedVector3Array = into[1]
+			var tans: PackedFloat32Array = into[2]
+			var maps: PackedVector2Array = into[3]
+			var index: PackedInt32Array = into[4]
+			var base := verts.size()
+			for v in points.size():
+				var xform := place
+				if per > 0:
+					var blend := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+					var total := 0.0
+					for k in per:
+						var w: float = weights[v * per + k]
+						var b: int = bones[v * per + k]
+						if w <= 0.0 or b >= binds.size():
+							continue
+						var m := binds[b]
+						blend = Transform3D(Basis(blend.basis.x + m.basis.x * w, blend.basis.y + m.basis.y * w, blend.basis.z + m.basis.z * w), blend.origin + m.origin * w)
+						total += w
+					if total > 0.0:
+						xform = place * blend
+				verts.append(xform * points[v])
+				norms.append((xform.basis * (normals as PackedVector3Array)[v]).normalized() if normals != null else Vector3.UP)
+				if tangents != null:
+					var t: PackedFloat32Array = tangents
+					var along := (xform.basis * Vector3(t[v * 4], t[v * 4 + 1], t[v * 4 + 2])).normalized()
+					tans.append_array(PackedFloat32Array([along.x, along.y, along.z, t[v * 4 + 3]]))
+				else:
+					tans.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 1.0]))
+				maps.append((uvs as PackedVector2Array)[v] if uvs != null else Vector2.ZERO)
+			var own: Variant = arrays[Mesh.ARRAY_INDEX]
+			if own == null:
+				for v in points.size():
+					index.append(base + v)
+			else:
+				for v: int in own:
+					index.append(base + v)
+			parts[material] = [verts, norms, tans, maps, index]
+	var mesh := ArrayMesh.new()
+	for material: Material in parts:
+		var into: Array = parts[material]
+		if (into[4] as PackedInt32Array).is_empty():
+			continue
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = into[0]
+		out[Mesh.ARRAY_NORMAL] = into[1]
+		out[Mesh.ARRAY_TANGENT] = into[2]
+		out[Mesh.ARRAY_TEX_UV] = into[3]
+		out[Mesh.ARRAY_INDEX] = into[4]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	return mesh
 
 
 ## The finishes a pack prop's surfaces wear, dark then light
@@ -2414,6 +2782,10 @@ func trim(kind: String) -> Material:
 			shaft.set_shader_parameter("top_fade", 0.04)
 			shaft.set_shader_parameter("foot", 0.0)
 			shaft.set_shader_parameter("near_fade", 40.0)
+		else:
+			# Sunlight through smoke takes the smoke's colour: a deep amber,
+			# never a pale cream band across the haze.
+			shaft.set_shader_parameter("tint", Color(1.0, 0.5, 0.24))
 		_materials[key] = shaft
 		return shaft
 	if kind == "lava":
@@ -2509,8 +2881,8 @@ func trim(kind: String) -> Material:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.albedo_texture = _soft_dot()
-			mat.albedo_color = Color(0.3, 0.22, 0.18, 0.7)
+			mat.albedo_texture = smoke_puff()
+			mat.albedo_color = Color(0.24, 0.12, 0.08, 0.65)
 			mat.billboard_keep_scale = true
 		"hazard":
 			var stripes := Image.create(32, 32, false, Image.FORMAT_RGB8)
@@ -3227,14 +3599,11 @@ func weapon_model(weapon: Weapon) -> Node3D:
 			break
 	var path := WEAPONS + file
 	var hero := false
-	if HERO_GUNS.has(file):
-		hero = ResourceLoader.exists(HERO + file)
-		if hero:
-			path = HERO + file
-		else:
-			length = HERO_GUNS[file][1]
-			file = HERO_GUNS[file][0]
-			path = WEAPONS + file
+	# Our own guns (`tools/blender/build_guns.py`) come with their own
+	# materials and markers, like a hero gun.
+	if file.begins_with(OWN_GUN_PREFIX) and ResourceLoader.exists(OWN_GUNS + file):
+		path = OWN_GUNS + file
+		hero = true
 	var model := _instance(path)
 	if model == null:
 		return null
@@ -3245,7 +3614,12 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	# (`ActionPose.carry_point`).
 	if hero and GUN_MOUNTS.get(file, {}).has("carry"):
 		holder.set_meta("carry_lift", GUN_MOUNTS[file]["carry"])
+	elif hero and file.begins_with(OWN_GUN_PREFIX):
+		holder.set_meta("carry_lift", OWN_CARRY_SIDEARM if weapon is Gun and (weapon as Gun).is_sidearm else OWN_CARRY)
 	holder.add_child(model)
+	if length <= 0.0:
+		var built := model_bounds(model).size
+		length = maxf(built.x, maxf(built.y, built.z))
 	_fit(model, path, length, false)
 	for entry: Array in ([] if hero else GUN_GLOW):
 		if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, entry[0]):
@@ -3349,7 +3723,17 @@ func mount_attachments(visual: Node3D) -> void:
 		for part in fitted.get_children():
 			if part is Node3D and mounts.has(part.name):
 				(part as Node3D).position = mounts[part.name]
+				if part.name == "magazine" and mounts.has("magazine_up"):
+					(part as Node3D).basis = Basis(Quaternion(Vector3.UP, mounts["magazine_up"]))
 				part.set_meta("mounted", true)
+	if mounts.get("marked", false):
+		_fold_own_parts(model, fitted)
+	if fitted != null:
+		for part in fitted.get_children():
+			if part is Node3D and part.name == "magazine" and mounts.get("no_magazine", false):
+				(part as Node3D).visible = false
+			elif part is Node3D and not (part.name == "optic" and mounts.has("scope")):
+				dress_attachment(part as Node3D)
 	if mounts.has("scope"):
 		_builtin_scope(visual, fitted, mounts)
 	_place_muzzle(visual, fitted, mounts)
@@ -3369,6 +3753,71 @@ func mount_attachments(visual: Node3D) -> void:
 	for part in fitted.get_children():
 		if part is Node3D:
 			merge_pieces(part as Node3D, true, true)
+
+
+## Our own attachment models (`tools/blender/guns/attachments.py`), one for
+## each attachment `model` stat: `Verge_Att_<model>.glb`. Built like our
+## guns (along Blender +X, origin where it mounts) and in the same kit.
+const OWN_ATTACHMENTS := "res://assets/weapons/verge/attachments/"
+
+
+## Swaps an attachment's greybox (`Gun.build_attachment`) for its own model,
+## when it has one. Its "Sight" eye point moves to the model's "Sight"
+## marker, and a scope's "Lens" glass (`PlayerController._update_scope`) to
+## its "Eyepiece", sized to the eyepiece's glass. The model's parts are
+## hung straight under the attachment, unnamed, so `merge_pieces` folds
+## them into one mesh per material like the greybox's boxes. Safe to call
+## more than once; does nothing headless or for an attachment with no model.
+func dress_attachment(part: Node3D) -> void:
+	if not enabled or part == null or part.has_meta("dressed"):
+		return
+	var id := str(part.get_meta("attachment", ""))
+	var path := OWN_ATTACHMENTS + "Verge_Att_%s.glb" % str(ItemDB.item_stats(id).get("model", ""))
+	if id == "" or not ResourceLoader.exists(path):
+		return
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return
+	part.set_meta("dressed", true)
+	var model := scene.instantiate() as Node3D
+	var lens := part.get_node_or_null("Lens") as MeshInstance3D
+	var sight := part.get_node_or_null("Sight") as Node3D
+	for child in part.get_children():
+		if child != lens and child != sight:
+			part.remove_child(child)
+			child.queue_free()
+	# Built along Blender +X, which comes in as +X: a quarter turn points it
+	# along -Z like the gun.
+	var turn := Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3.ZERO)
+	for node in model.find_children("*", "Node3D", true, false):
+		var xform := turn * _under(node as Node3D, model)
+		if node is MeshInstance3D:
+			var source := node as MeshInstance3D
+			if str(source.name) == "Eyeglass" and lens != null:
+				var aabb := source.get_aabb()
+				var glass := minf(aabb.size.y, aabb.size.z) * 0.97
+				(lens.mesh as QuadMesh).size = Vector2(glass, glass)
+			var piece := MeshInstance3D.new()
+			piece.mesh = source.mesh
+			piece.transform = xform
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part.add_child(piece)
+		elif str(node.name) == "Sight" and sight != null:
+			sight.position = xform.origin
+		elif str(node.name) == "Eyepiece" and lens != null:
+			lens.position = xform.origin
+	model.free()
+
+
+## `node`'s transform in `top`'s space.
+static func _under(node: Node3D, top: Node3D) -> Transform3D:
+	var xform := node.transform
+	var up := node.get_parent()
+	while up != null and up != top:
+		if up is Node3D:
+			xform = (up as Node3D).transform * xform
+		up = up.get_parent()
+	return xform
 
 
 ## A gun whose model has an optic of its own (`GUN_MOUNTS` "scope": the
@@ -3622,7 +4071,75 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		out["hold_up"] = Vector3(0.0, 1.0, float(hold[5])).normalized()
 		out["trigger"] = at.call(float(hold[1]), float(hold[2]))
 		out["fore"] = at.call(float(hold[3]), float(hold[4]))
+	_read_markers(model, out)
 	return out
+
+
+## On one of our own guns, a fitted optic folds its iron sights away (parts
+## named `Iron*`) and a fitted magazine takes the place of its own
+## (`Magazine*`).
+func _fold_own_parts(model: Node3D, fitted: Node3D) -> void:
+	var optic := fitted != null and fitted.has_node("optic")
+	var mag := fitted != null and fitted.has_node("magazine")
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var part := node as Node3D
+		if part.name.begins_with("Iron"):
+			part.visible = not optic
+		elif part.name.begins_with("Magazine"):
+			part.visible = not mag
+
+
+## A gun built in Blender for this game (`tools/blender/gunkit.py`) says
+## where everything goes with named markers, so nothing is guessed from its
+## outline: they override what was measured (in the gun's visual space).
+## The fist closes on the "Grip" marker, the off hand's fist sits
+## `FORE_CUP` under the "ForeGrip" palm, the eye looks along "Sight", and
+## the attachments go on "Optic", "Muzzle", "Underbarrel" and "Mag".
+func _read_markers(model: Node3D, out: Dictionary) -> void:
+	var grip := model.find_child("Grip", true, false) as Node3D
+	if grip == null:
+		return
+	var to_visual := func(node: Node3D) -> Transform3D:
+		var xform := node.transform
+		var up := node.get_parent()
+		while up != null and up != model.get_parent():
+			if up is Node3D:
+				xform = (up as Node3D).transform * xform
+			up = up.get_parent()
+		return xform
+	var spot := func(name: String) -> Variant:
+		var node := model.find_child(name, true, false) as Node3D
+		return null if node == null else (to_visual.call(node) as Transform3D)
+	var g: Transform3D = to_visual.call(grip)
+	out["hold"] = g.origin
+	out["hold_up"] = g.basis.y.normalized()
+	out["marked"] = true
+	for pair: Array in [["Trigger", "trigger"], ["Optic", "optic"], ["Muzzle", "muzzle"], ["Underbarrel", "grip"],
+			["Mag", "magazine"]]:
+		var at: Variant = spot.call(pair[0])
+		if at != null:
+			out[pair[1]] = (at as Transform3D).origin
+	# A gun of ours with no "Mag" marker takes no box magazine (the pump
+	# shotgun feeds from its tube): a fitted one still counts, unseen.
+	if spot.call("Mag") == null:
+		out.erase("magazine")
+		out["no_magazine"] = true
+	# A magazine hangs the way the gun's own goes in, raked like it (a
+	# grip magazine down the grip).
+	var well: Variant = spot.call("MagWell")
+	if well != null and out.has("magazine"):
+		out["magazine_up"] = (well as Transform3D).basis.y.normalized()
+	var fore: Variant = spot.call("ForeGrip")
+	if fore != null:
+		var f: Transform3D = fore
+		out["fore"] = f.origin - f.basis.y.normalized() * FORE_CUP * f.basis.get_scale().y
+	var optic: Variant = spot.call("Optic")
+	if optic != null:
+		out["rail"] = (optic as Transform3D).origin.y
+	var sight: Variant = spot.call("Sight")
+	if sight != null:
+		out["sight"] = (sight as Transform3D).origin
+		out["irons"] = false
 
 
 ## Where the hands go on a gun model, read off its side outline (the mesh
@@ -4026,20 +4543,21 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		# Its grip is wrapped where the weapon hand goes, so it keeps that spot.
 		_fit_hands(spear, "spear@%.2f" % pick[2], is_two_handed(weapon), pick[3])
 		return spear
-	var model := _instance(WEAPONS + pick[1])
+	var path := melee_path(pick[1])
+	var model := _instance(path)
 	if model == null:
 		return null
 	var holder := Node3D.new()
 	holder.name = "Model"
 	holder.add_child(model)
-	_fit(model, WEAPONS + pick[1], pick[2], true)
+	_fit(model, path, pick[2], true)
 	# Turned about its length so its striking face leads every swing.
 	var turn := strike_turn(pick[6])
 	model.transform = Transform3D(turn, Vector3.ZERO) * model.transform
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
 	_fit_hands(holder, key, is_two_handed(weapon))
-	slim_handle(holder, key, WEAPONS + pick[1])
+	slim_handle(holder, key, path)
 	# The weapon hand closes round this handle with a grip fitted to it
 	# (`grip_clip`, `WeaponArm.use_grip`).
 	holder.set_meta("grip_clip", grip_name(pick[1], pick[2]))
@@ -4055,9 +4573,27 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		_hook_bits(holder, _handles.get(key, {}), turn, pick[2])
 	# Scrap runs dim and worn: a faint edge on beaten metal.
 	_tech_melee(holder, energy_color(weapon.item_id), energy_strength(weapon.item_id) * (scrap_energy if scrap else 1.0),
-			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), {"mode": pick[4]},
+			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), _haft_fold(holder, key, pick),
 			not ItemDB.has_tag(weapon.item_id, "hammer"))
 	return holder
+
+
+## How a melee model folds away (`_tech_melee`'s `fold`). A hafted model
+## that telescopes (an axe, a hammer) slides the haft between the top of
+## the weapon hand and its head into itself, so the head comes down to just
+## over the fist; anything else folds by its mode.
+var haft_keep := 0.15
+
+
+func _haft_fold(holder: Node3D, key: String, pick: Array) -> Dictionary:
+	if pick[4] != "telescope":
+		return {"mode": pick[4]}
+	var handle: Dictionary = _handles.get(key, {})
+	var hilt := -holder.position.y + HAND_WIDTH * 0.6
+	var top: float = handle.get("top", float(pick[2]) * 0.7)
+	if top - hilt < 0.05:
+		return {}
+	return {"hilt": hilt, "slide": top - hilt, "keep": haft_keep}
 
 
 ## The fitted grip of the weapon hand on each melee model, one finger pose
@@ -4215,6 +4751,83 @@ func grip_clip(build: String, clip: String) -> Animation:
 				root.free()
 		_grips[build] = found
 	return _grips[build].get(clip)
+
+
+## The hand-keyed melee clips made in Blender (`tools/blender/clips/<set>.py`,
+## exported by `build_clips.py`), one file a body build like the grips,
+## since each clip is keyed on that body's own bones. `%s` is the set, then
+## the build.
+const MELEE_CLIPS := "res://assets/characters/humans/clips/verge_%s_%s.glb"
+## "set@build" -> {"anims": {clip name -> Animation}, "marks": {clip name ->
+## {mark -> frame}}, "fps": frames a second}, loaded the first time asked.
+var _melee_clips := {}
+
+
+## The clip set `set` (as "sword") made for a body of `build`, as
+## {"anims", "marks", "fps"}, or {} when there is none (another body).
+func melee_clips(set_name: String, build: String) -> Dictionary:
+	var key := set_name + "@" + build
+	if not _melee_clips.has(key):
+		var found := {}
+		var path := MELEE_CLIPS % [set_name, build]
+		if ResourceLoader.exists(path):
+			var scene := load(path) as PackedScene
+			var root: Node = scene.instantiate() if scene != null else null
+			var player: AnimationPlayer = root.find_child("AnimationPlayer", true, false) if root != null else null
+			var anims := {}
+			if player != null:
+				for clip: StringName in player.get_animation_list():
+					anims[String(clip)] = player.get_animation(clip)
+			if root != null:
+				root.free()
+			var marks: JSON = load(path + ".marks.json") if ResourceLoader.exists(path + ".marks.json") else null
+			if not anims.is_empty() and marks != null and marks.data is Dictionary:
+				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30))}
+		_melee_clips[key] = found
+	return _melee_clips[key]
+
+
+## The run cycles keyed in Blender (`tools/blender/clips/gait.py`, the
+## "gait" set in the same files as the melee clips): the body's clip -> the
+## clip that takes its place. The library's jog kept a foot down only about
+## a quarter of the time and locked the knees; these keep one down most of
+## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
+const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint"}
+
+
+## Puts the Blender run cycles in place of the library's in `rig`'s
+## AnimationPlayer, a body of `build`. The library is the body file's own,
+## shared by every body of that build, so this swaps it once; the rest of
+## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
+## reads "Run" and "Sprint" as before.
+func use_gait(rig: Node, build: String) -> void:
+	var found := melee_clips("gait", build)
+	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if found.is_empty() or player == null or not player.has_animation_library(""):
+		return
+	var library := player.get_animation_library("")
+	for clip: String in GAIT_CLIPS:
+		var anim: Animation = found["anims"].get(GAIT_CLIPS[clip])
+		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):
+			continue
+		_trim_clip(anim)
+		# Grounded as keyed: `Locomotion`'s settle leaves it whole.
+		anim.set_meta("grounded", true)
+		if library.has_animation(clip):
+			library.remove_animation(clip)
+		library.add_animation(clip, anim)
+
+
+## Keeps what a body clip from the library has: a turn for each bone and a
+## place for the hips. Blender writes a place and a size for every bone and
+## keys the root, which the body sets itself; each would be a track to play.
+static func _trim_clip(anim: Animation) -> void:
+	for track in range(anim.get_track_count() - 1, -1, -1):
+		var type := anim.track_get_type(track)
+		var bone := String(anim.track_get_path(track)).get_slice(":", 1)
+		var keep := type == Animation.TYPE_ROTATION_3D or (type == Animation.TYPE_POSITION_3D and bone == "Hips")
+		if not keep or bone == "Root":
+			anim.remove_track(track)
 
 
 ## Where the handle runs through the fitted grip `clip` of a `build` body:
@@ -4631,11 +5244,40 @@ func set_extend(model: Node3D, extend: float) -> void:
 			elif extend <= 0.0:
 				pick = folded
 			else:
-				pick = mat if mat != full and mat != folded else full.duplicate() as ShaderMaterial
+				# One part-drawn copy per surface, kept on the node and reused.
+				var key := "tech_part_%d" % i
+				var part: ShaderMaterial = mesh_node.get_meta(key) if mesh_node.has_meta(key) else null
+				if part == null or part.get_meta("tech_full") != full:
+					part = copy_shader_material(full)
+					mesh_node.set_meta(key, part)
+				pick = part
 				pick.set_meta("tech_full", full)
 				pick.set_shader_parameter("extend", extend)
 			if pick != mat:
-				mesh_node.set_surface_override_material(i, pick)
+				_swap_surface(mesh_node, i, pick)
+
+
+## Sets a surface's material, keeping the one it replaces and the new one
+## alive as long as the mesh node (`_hold_material`).
+func _swap_surface(mesh_node: MeshInstance3D, surface: int, mat: Material) -> void:
+	_hold_material(mesh_node, mesh_node.get_surface_override_material(surface))
+	_hold_material(mesh_node, mat)
+	mesh_node.set_surface_override_material(surface, mat)
+
+
+## Keeps `mat` alive as long as `mesh_node`. A material Look swaps onto a
+## mesh (a folded or part-drawn blade, a storm-lit copy) can be held by
+## nothing else, and the renderer reads a drawn instance's materials once
+## more when it updates or frees it: a material freed first logs "Parameter
+## "material" is null" (folding blades put away and freed did, every time).
+## The node's metadata goes after its render instance does.
+func _hold_material(mesh_node: MeshInstance3D, mat: Material) -> void:
+	if mat == null:
+		return
+	var held: Dictionary = mesh_node.get_meta("held_materials", {})
+	if held.is_empty():
+		mesh_node.set_meta("held_materials", held)
+	held[mat.get_instance_id()] = mat
 
 
 ## Which part of a melee model a pack color is: 1 for bare light metal (an
@@ -4725,6 +5367,48 @@ func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: 
 	return mat
 
 
+## The uniforms each shader declares, by its code (no renderer asked):
+## [code length, names].
+static var _uniforms := {}
+static var _uniform_regex: RegEx
+
+
+## A copy of `mat` as `duplicate()` makes it (shader, priority, next pass,
+## every parameter set on it, its metadata), without the property list
+## `duplicate()` reads, which asks the renderer for the shader's uniforms
+## and their defaults and so waits on it (every frame under a separate
+## render thread). A parameter never set keeps the shader's default, as it
+## would in a duplicate.
+static func copy_shader_material(mat: ShaderMaterial) -> ShaderMaterial:
+	var copy := ShaderMaterial.new()
+	copy.shader = mat.shader
+	copy.render_priority = mat.render_priority
+	copy.next_pass = mat.next_pass
+	for param: String in _uniform_names(mat.shader):
+		var value: Variant = mat.get_shader_parameter(param)
+		if value != null:
+			copy.set_shader_parameter(param, value)
+	for key: StringName in mat.get_meta_list():
+		copy.set_meta(key, mat.get_meta(key))
+	return copy
+
+
+static func _uniform_names(shader: Shader) -> PackedStringArray:
+	if shader == null:
+		return PackedStringArray()
+	var code := shader.code
+	var known: Variant = _uniforms.get(shader.get_instance_id())
+	if known != null and int(known[0]) == code.length():
+		return known[1]
+	if _uniform_regex == null:
+		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
+	var names := PackedStringArray()
+	for found in _uniform_regex.search_all(code):
+		names.append(found.get_string(1))
+	_uniforms[shader.get_instance_id()] = [code.length(), names]
+	return names
+
+
 ## The folded copy of the drawn-out material `full` (one marked "tech_fold"),
 ## made the first time it is asked for. Every drawn-out material has one,
 ## including copies of it (a storm-lit one, `_pop_storm`), so `set_extend`
@@ -4734,7 +5418,7 @@ func _folded_copy(full: ShaderMaterial) -> ShaderMaterial:
 	var known: WeakRef = _folded.get(id)
 	var folded: ShaderMaterial = known.get_ref() if known != null else null
 	if folded == null:
-		folded = full.duplicate() as ShaderMaterial
+		folded = copy_shader_material(full)
 		folded.set_shader_parameter("extend", 0.0)
 		folded.set_meta("tech_full", full)
 		_folded[id] = weakref(folded)
@@ -4921,44 +5605,18 @@ func _dress_salvage_crate(crate: SalvageCrate) -> void:
 	merge_pieces(freight)
 
 
-## A scrip pile (DESIGN.md "Scrip piles"): a heap of glowing amber chits
-## with a short column of light over it, so a fresh kill draws eyes; a
-## bounty's heap is bigger, redder and taller. The game's marker stays as a
-## band round it in the bonus item's rarity. View only.
+## A scrip pile (DESIGN.md "Scrip piles"): a swarm of glowing amber chits
+## hovering over the spot (`ScripCoins`, which bursts them out of a fresh
+## kill and streams them into whoever takes it) with a short column of
+## light over it, so a fresh kill draws eyes; a bounty's swarm is bigger,
+## redder and taller. The game's marker stays as a band round it in the
+## bonus item's rarity. View only.
 func _dress_pile(pile: LootContainer, marker: MeshInstance3D, size: Vector3) -> void:
 	var heap := Node3D.new()
 	heap.name = "Crate"
 	pile.add_child(heap)
 	var hot := pile.bounty > 0
 	var color := LootContainer.PILE_BOUNTY_COLOR if hot else LootContainer.PILE_COLOR
-	var chit := StandardMaterial3D.new()
-	chit.albedo_color = color
-	chit.metallic = 0.8
-	chit.roughness = 0.3
-	chit.emission_enabled = true
-	chit.emission = color
-	chit.emission_energy_multiplier = 1.4 if hot else 0.8
-	var dice := RandomNumberGenerator.new()
-	dice.seed = hash(pile.label)
-	var count := 22 if hot else 14
-	var spread := size.x * (0.6 if hot else 0.45)
-	for k in count:
-		var coin := MeshInstance3D.new()
-		var disc := CylinderMesh.new()
-		disc.top_radius = 0.07
-		disc.bottom_radius = 0.07
-		disc.height = 0.02
-		disc.radial_segments = 10
-		disc.rings = 1
-		disc.material = chit
-		coin.mesh = disc
-		var reach := spread * sqrt(dice.randf())
-		var turn := dice.randf() * TAU
-		coin.position = Vector3(cos(turn) * reach, 0.02 + (1.0 - reach / spread) * 0.16 + dice.randf() * 0.03,
-				sin(turn) * reach)
-		coin.rotation = Vector3(dice.randf_range(-0.5, 0.5), dice.randf() * TAU, dice.randf_range(-0.5, 0.5))
-		coin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		heap.add_child(coin)
 	var column := MeshInstance3D.new()
 	var beam := CylinderMesh.new()
 	beam.top_radius = 0.03
@@ -4980,6 +5638,12 @@ func _dress_pile(pile: LootContainer, marker: MeshInstance3D, size: Vector3) -> 
 		light.position.y = 0.6
 		heap.add_child(light)
 	heap.visible = pile.scrip > 0
+	if pile.scrip > 0 and pile.get_parent() != null:
+		# A pile that drops while the world runs bursts out of the body; one
+		# already lying there when you arrive is simply hovering.
+		var raid := Raid.of(pile)
+		var fresh := raid != null and raid.clock > pile_burst_after
+		ScripCoins.make(pile, pile.get_parent(), fresh, heap)
 	var band := BoxMesh.new()
 	band.size = Vector3(size.x * 0.5, 0.04, size.z * 0.5)
 	marker.mesh = band

@@ -109,7 +109,8 @@ date in the same PR.
   controller. Likewise `show_gear` rebuilds only the displays whose plan
   changed (`HomeBase._rebuild`'s `plan_key`), never every model in the
   room; measure with `equip_bench.tscn`. A visited base
-  never dresses you. Every base has a mirror on its wall
+  dresses you in your own loadout (`HomeBase.wear`, from `Main._open_base`),
+  never the owner's, and nothing in it can be equipped. Every base has a mirror on its wall
   (`HomeBase.wall_mirror`, the phone's `Mirror` with `wall_mounted`, drawn
   only while its viewer is in front of it; it shows plain glass until its
   view has drawn, never the noise of an empty one). The hub keeps the deploy
@@ -124,7 +125,7 @@ date in the same PR.
   `_build_ready_pads`, so ask those, never fixed numbers). A pad lights
   while someone stands on it, with a card over it naming them and saying
   what they carry (`pad_card`); `_tick_ready_pads` checks `pad_people()`
-  (the player now, squadmates once visits are shared) and changes a pad
+  (the player and any guests) and changes a pad
   only when who stands on it or what they carry changes. `on_pads` and
   `pad_of` say who stands where. The pads are view and floor only: no
   collision, no station, nothing sent anywhere. The exit in the
@@ -201,3 +202,45 @@ date in the same PR.
   swings to the dressing room in third (`Main._use_wardrobe`). It shares
   nothing: until the ops consoles, the mastery bench and the records both
   share the trader's console (`HomeBase.MERGED`).
+- Shared visits (Caleb's pick of the shared room, 2 December 2026). Online,
+  the owner and up to three friends who accepted their base invite are in
+  one room on the server: `NetSession._base_rooms` (static, so a room spans
+  every session of a program), joined with `open_base_room(visiting)` as a
+  base opens (`Main._join_base_room`) and left with `close_base_room` as it
+  closes or when the connection drops. A visitor may join only the room of
+  the base invite they accepted or the squadmate's base they dropped in on
+  (`_base_grant`, set by `_send_base_visit`). Each game still builds the
+  base itself from the owner's account; the server simulates nothing in
+  it, because nothing in a base settles a result. It passes along who is
+  there (`_base_room`: account id, name, look, loadout, owner), the owner's
+  changes to their visitors (`_base_gear`, from `_send_account`, so every
+  lobby answer carries it) and, ten times a second while anyone else is
+  there, where each stands (`Main._send_base_presence`: base-local
+  position, velocity, `ActorCommand.to_array`). The server checks every
+  report (`HomeBase.clean_presence`: held within `GUEST_REACH` and
+  `GUEST_TOP_SPEED`, nothing pressed) and relays it only within the room,
+  on its own "base" request limit. Each game shows the others as guests
+  (`HomeBase.add_guest`, `guest_moved`, `remove_guest`): a body in their own
+  kit (`worn_kit`) playing their command, eased toward where they are
+  (`_tick_guests`, put there past `guest_snap`), weapons locked so a guest
+  never fires in someone else's game, and counted by the ready pads.
+  A squad portal the owner opens from the watch in their base opens in
+  each visitor's base too, where the owner's game put it
+  (`share_base_portal`, only the room's owner, only to `Portal.from_base`
+  but the plaza, relayed as `_base_portal`; `HomeBase.open_shared_portal`),
+  so the squad walks through together, each on their own kit
+  (`Main.go_through_portal`). Tests: `tests/base_guest_tests.gd` (offline) and
+  `tests/online_base_visit_tests.gd` (a server). A room lives in one
+  program. With one program per world, a squadmate dropping in on a base
+  that is on another program is told which (`_base_visit_elsewhere`, from
+  `SocialService.visit`'s "world" and "at_home"); their game goes to that
+  program's lobby the way the phone's Join goes to a world, without
+  deploying, and asks again there (`Main._on_base_visit_elsewhere`,
+  `_pending_visit`). Tested in `tests/world_cluster_tests.gd` (`_drop_in`).
+  An invite still reaches only a visitor on the owner's program. The
+  locker by the door is a guest locker online (`HomeBase.guest_locker`,
+  set by `Main._open_base` in a server's lobby; `guest_may_use` says it is
+  the only station a visitor may use): it opens the visitor's own locker
+  screen, equipping from their own stash on their own account, and
+  `Main._refresh_base` puts what they picked on them (`wear`, `suit_up`);
+  the server's account answer tells the room (`_base_account_changed`).

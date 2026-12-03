@@ -1,0 +1,46 @@
+{
+	"clips": {
+		"Verge_Sword_Guard_L": {
+			"up": 6
+		},
+		"Verge_Sword_Guard_R": {
+			"up": 6
+		},
+		"Verge_Sword_Guard_Up": {
+			"up": 6
+		},
+		"Verge_Sword_Heavy": {
+			"follow_end": 25,
+			"hit": 18,
+			"lead": 14,
+			"ready": 38,
+			"windup_start": 0
+		},
+		"Verge_Sword_Light_L": {
+			"follow_end": 17,
+			"hit": 12,
+			"lead": 8,
+			"ready": 26,
+			"windup_start": 0
+		},
+		"Verge_Sword_Light_R": {
+			"follow_end": 17,
+			"hit": 12,
+			"lead": 8,
+			"ready": 26,
+			"windup_start": 0
+		},
+		"Verge_Sword_Overhead": {
+			"follow_end": 18,
+			"hit": 13,
+			"lead": 9,
+			"ready": 28,
+			"windup_start": 0
+		},
+		"Verge_Sword_Parry": {
+			"beat": 2,
+			"ready": 14
+		}
+	},
+	"fps": 30
+}

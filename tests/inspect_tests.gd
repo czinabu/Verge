@@ -134,10 +134,11 @@ static func _check_pose(t: Node) -> void:
 		var kind := "sidearm" if weapon is Gun and weapon.is_sidearm else ("gun" if weapon is Gun else "blade")
 		p.active_weapon_index = i
 		p.cmd.inspect = false
-		await t.frames(70)
+		await _drawn_frames(t, 70)
 		var eye := p.get_eye_position()
 		var ahead := -p.global_basis.z
 		var ready_at := weapon.visual.global_position
+		var ready_state := _state(p, pose, skin)
 		var ready_turn := weapon.visual.global_basis.orthonormalized()
 		p.cmd.inspect = true
 		await t.frames(20)
@@ -165,11 +166,22 @@ static func _check_pose(t: Node) -> void:
 				"%s: posed every few frames, it stays in the hand between poses" % kind)
 		skin._detail_every = 1
 		p.cmd.inspect = false
-		await t.frames(60)
+		await _drawn_frames(t, 60)
 		var back := rad_to_deg(Quaternion(ready_turn).angle_to(Quaternion(weapon.visual.global_basis.orthonormalized())))
-		t.check(weapon.visual.global_position.distance_to(ready_at) < 0.05 and back < 6.0 and pose.inspect <= 0.0,
-				"%s: back to the ready hold once done (%.2f m, %.0f degrees off)" % [kind,
-				weapon.visual.global_position.distance_to(ready_at), back])
+		var off := weapon.visual.global_position - ready_at
+		t.check(off.length() < 0.05 and back < 6.0 and pose.inspect <= 0.0,
+				"%s: back to the ready hold once done (%.2f m, %.0f degrees off)" % [kind, off.length(), back])
+		if off.length() >= 0.05:
+			# What the pose and the arm were doing either side, and whether
+			# it is still on its way back, to tell a hold that moved from one
+			# still settling.
+			print("    ready: %s" % ready_state)
+			print("    after: %s inspect %.2f; off in the body %s" % [_state(p, pose, skin), pose.inspect,
+					p.global_basis.inverse() * off])
+			for k in 6:
+				await t.frames(30)
+				print("    +%d ticks: off %.3f m; %s" % [(k + 1) * 30, weapon.visual.global_position.distance_to(ready_at),
+						_state(p, pose, skin)])
 	# A toy vehicle held up off the watch (`Actor.toy_in_hand`, which
 	# everyone sees): brought in and turned the same way.
 	p.active_weapon_index = -1
@@ -196,3 +208,24 @@ static func _check_pose(t: Node) -> void:
 	Look.enabled = false
 	raid.queue_free()
 	await t.frames(2)
+
+
+static func _state(p: Actor, pose: ActionPose, skin: Node) -> String:
+	var body := p.global_basis.inverse()
+	var arm = skin.arm
+	var fist := Vector3.INF
+	if arm != null and arm._wrist >= 0:
+		var sk: Skeleton3D = arm.skeleton
+		fist = body * ((sk.global_transform * sk.get_bone_global_pose(arm._wrist).origin) - p.global_position)
+	var target: Vector3 = body * ((arm._target as Node3D).global_position - p.global_position) if arm != null else Vector3.INF
+	return "low %.2f carry %.2f sprint %.2f side %.2f sway %s lean %s hand %s fist %s target %s fine %s detail %d" % [
+			pose.low, pose.carry, pose.sprint, pose.side, pose.sway, pose.lean_offset(), p.hand.position, fist, target,
+			arm.fine if arm != null else false, skin._detail_every]
+
+
+## Waits `count` drawn frames, each of which poses the body. A busy machine
+## can run several physics ticks a drawn frame, so physics ticks alone may
+## leave the body posed only a few times and the gun still on its way.
+static func _drawn_frames(t: Node, count: int) -> void:
+	for i in count:
+		await t.get_tree().process_frame

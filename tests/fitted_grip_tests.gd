@@ -32,7 +32,7 @@ static func _check_clips(t: Node) -> void:
 				missing.append(Look.grip_name(pick[1], pick[2]))
 		t.check(missing.is_empty(), "build %s has a fitted grip for every melee model %s" % [build, missing])
 	t.check(Look.grip_clip("m", "Grip_Nothing_10") == null, "a model with no fitted grip has none")
-	t.check(Look.grip_clip("beast", Look.grip_name("Sword.glb", 1.15)) == null, "a body that is not a person's has none")
+	t.check(Look.grip_clip("beast", Look.grip_name("Verge_Sword.glb", 1.15)) == null, "a body that is not a person's has none")
 
 
 static func _check_hand(t: Node) -> void:

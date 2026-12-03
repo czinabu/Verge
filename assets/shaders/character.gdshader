@@ -99,6 +99,7 @@ global uniform float storm_fog_end = 0.0;
 global uniform float storm_fog_curve = 1.0;
 global uniform float storm_fog_height = 0.0;
 global uniform float storm_fog_height_density = 0.0;
+global uniform float storm_haze_rim = 0.0;
 uniform float storm_clear = 16.0;
 uniform float storm_full = 72.0;
 uniform float storm_keep_near = 0.2;
@@ -886,6 +887,10 @@ void fragment() {
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
 	float band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(60.0, 95.0, dist));
 	EMISSION += storm_rim * edge * storm_rim_strength * storm_pop * band;
+	// The haze's own light round a figure's edges, near or far (a mood's
+	// "actor_rim", `Look.apply_mood`): backlit by the bright smoke, a dark
+	// suit keeps its outline instead of reading as a black cutout.
+	EMISSION += storm_fog_color * storm_haze_rim * storm_pop * storm_fog_active * (edge + 0.05);
 	float amount = 0.0;
 	if (storm_fog_active > 0.5) {
 		if (storm_fog_depth > 0.5) {

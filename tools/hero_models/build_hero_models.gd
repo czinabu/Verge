@@ -1,23 +1,19 @@
 extends SceneTree
-## Builds the hero models in `assets/hero` (see its README.md) from the Fab
-## downloads, laid out as they unpack:
+## Builds the hero model in `assets/hero` (see its README.md), the
+## Scrapper's enduro, from the Fab download, laid out as it unpacks:
 ##   godot --headless --path . -s tools/hero_models/build_hero_models.gd -- <downloads> [name]
-## <downloads> holds `pistolmodern_1.glb` and its `textures/` zip unpacked,
-## `sci-fi-gun/`, `park/` (the sniper pack) and `sk_rsg_bike_reskin_fbx/`.
-## [name] (pistol, rifle, sniper or bike) builds just that one.
+## <downloads> holds `sk_rsg_bike_reskin_fbx/`. (It once built the
+## bought-in guns too; they were replaced by our own, `tools/blender`.)
 ##
-## Each model gets real PBR materials from its maps (shrunk to `cap`), is
-## turned so a gun points along +X with Y up (the gun packs' way) and the
-## bike faces -Z, has every node's transform baked into its vertices (so
+## The model gets real PBR materials from its maps (shrunk to `cap`), is
+## turned so the bike faces -Z, has every node's transform baked into its vertices (so
 ## `Look.model_bounds` measures it truly), and is written as one GLB with
 ## its maps inside. The bike is scaled to the game's 1.5 m wheelbase and
 ## stood on y = 0, its wheels centred on their axles, and its steering front
 ## end cut out of the body as "Fork" (`in_fork`).
 var src := ""
 var rot := {  # name -> Basis applied to the whole model
-	"pistol": Basis(Vector3.UP, PI / 2.0),
 	"bike": Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.8215),
-	"sniper": Basis(Vector3.BACK, PI) * Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)),
 }
 
 var cap := 2048
@@ -55,43 +51,22 @@ func _mat(name: String, base: String, normal: String, metal: String, rough: Stri
 			m.ao_enabled = true; m.ao_texture = _tex(ao); m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	return m
 
-const OUT := {"pistol": "Hero_Pistol.glb", "rifle": "Hero_Rifle.glb", "sniper": "Hero_Marksman.glb", "bike": "Enduro.glb"}
+const OUT := {"bike": "Enduro.glb"}
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
-		push_error("usage: -- <downloads> [pistol|rifle|sniper|bike]")
+		push_error("usage: -- <downloads> [bike]")
 		quit(1)
 		return
 	src = args[0]
 	var only := args[1] if args.size() > 1 else ""
-	var p := "textures/Textures/Textures/PBR/Textures 2K/LP-Sci-fi pistol_Material-main_"
-	var pistol := _mat("Pistol", p+"BaseColor.png", p+"Normal.png", p+"Metallic.png", p+"Roughness.png", p+"AO.png")
-	# The rifle's six maps sets are numbered; matched to its materials by
-	# their baked AO sheets (Blue.png and the like).
-	var rifle := {}
-	var sets := ["steel", "blue", "grey", "metal", "bolt", "glass"]
-	for i in sets.size():
-		var k: String = sets[i]
-		cap = 2048 if k == "steel" else 1024
-		var r := "sci-fi-gun/textures/Sci-Fi_Gun_100%d_" % (i + 1)
-		rifle[k] = _mat("Rifle_" + k, r+"BaseColor.jpg", r+"Normal.jpg", r+"Metallic.jpg",
-				r+"Roughness.jpg" if FileAccess.file_exists(src.path_join(r+"Roughness.jpg")) else "")
-	var sn := {}
-	var parts := {"body": "1_M1_1", "bolt": "2_M2", "m3": "3_M3", "mag": "4_M4", "trigger": "6_M6"}
-	for k: String in parts:
-		cap = 2048 if k == "body" else 512
-		var r := "park/Texture/SM_Weapon_Sniper_%s_" % parts[k]
-		sn[k] = _mat("Sniper_" + k, r+"BaseColor.jpg", r+"Normal.jpg", "", "", "", r+"OcclusionRoughnessMetallic.jpg")
 	cap = 2048
 	var bk := {}
 	for k in ["01", "02"]:
 		var r := "sk_rsg_bike_reskin_fbx/Dirty/SK_RSG_Bike_Body_%s_Dirty_" % k
 		bk[k] = _mat("Bike_" + k, r+"BC.png", r+"N.png", r+"M.png", r+"R.png", r+"AO.png")
 	var jobs := {
-		"pistol": ["pistolmodern_1.glb", func(_n: String, _m: String): return pistol],
-		"rifle": ["sci-fi-gun/source/Sci-Fi_Gun_sketchfab.fbx", func(_n: String, m: String): return rifle[{"White": "steel", "blue": "blue", "Grey": "grey", "Metal": "metal", "Bolt": "bolt", "glass": "glass"}[m]]],
-		"sniper": ["park/Mesh/SK_Weapon_Sniper.fbx", func(_n: String, m: String): return sn[{"M1_1": "body", "M2": "bolt", "M3": "m3", "M4": "mag", "M6": "trigger"}[m]]],
 		"bike": ["sk_rsg_bike_reskin_fbx/SK_RSG_Bike.fbx", func(_n: String, m: String): return bk["02" if m == "body_2" else "01"]],
 	}
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/hero"))

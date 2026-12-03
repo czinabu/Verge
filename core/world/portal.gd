@@ -19,8 +19,9 @@ extends Node3D
 ##   air), a fight or a bounty still refuses it or cancels it (and the ring
 ##   folds away with it), the ring unfolds over the countdown where everyone
 ##   can see it, and a squadmate who steps in starts their own sign-out
-##   through the same door. When the countdown ends everything carried goes
-##   home first, as with any sign-out (the result's "door" says where the
+##   through the same door. A portal home ends with the countdown; one on to
+##   anywhere else then stays open until they walk through it
+##   (`Raid._waits_at_door`). Then everything carried goes home first, as with any sign-out (the result's "door" says where the
 ##   ring led), and only then does the trip go on from the base to the
 ##   destination, with the loadout as it now stands at home. So a portal is
 ##   never an escape hatch out of a fight, and no gear goes from one world
@@ -286,6 +287,10 @@ func _update_view() -> void:
 		# A portal out of a world, still unfolding over a sign-out.
 		var to := "" if destination == HOME else " · to %s" % title_of(destination)
 		_label.text = "%sSigning out%s · %d s" % [who, to, ceili(unfold_time - age)]
+	elif signs_out:
+		# Open until its opener walks through (`Raid._waits_at_door`), so
+		# no countdown that would not be kept.
+		_label.text = "%sTo %s" % [who, title_of(destination)]
 	else:
 		_label.text = "%sTo %s · %d s" % [who, title_of(destination), ceili(time_left())]
 	if not usable:

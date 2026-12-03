@@ -271,6 +271,12 @@ var _server_port := -1
 var _server_for := ""
 var _server_started := 0
 var _warm_check := 0.0
+## Online: seconds to the next report of where you stand in a shared base.
+var _base_presence_left := 0.0
+const BASE_PRESENCE_EVERY := 0.1
+## Online: a squadmate's base to drop in on once signed in to the program
+## their base is on (`_on_base_visit_elsewhere`), by account id, or "".
+var _pending_visit := ""
 var _dress_waited := 0.0
 var _trip_work := Callable()
 ## The start screen's flare until your view stands (`_lift_opening`).
@@ -420,6 +426,9 @@ func _ready() -> void:
 	hub.online_insure_requested.connect(func(action: String, item_id: String) -> void:
 		if net:
 			net.insure(action, item_id))
+	hub.online_contract_requested.connect(func(action: String, job_id: String) -> void:
+		if net:
+			net.contract_ask(action, job_id))
 	_setup_phone()
 	hub.look_changed.connect(func(appearance: Dictionary) -> void:
 		Profile.set_appearance(appearance, hub.character.owned)
@@ -466,6 +475,7 @@ func _process(delta: float) -> void:
 		# Between places nobody sees a pop-up: it keeps its time for after.
 		phone.notices_paused = _cover != null and _cover.color.a > 0.5
 	_tour_guide_tick(delta)
+	_send_base_presence(delta)
 	_keep_mirror_view()
 	_lift_opening()
 
@@ -755,6 +765,8 @@ func go_home(result := {}) -> void:
 		_open_base(hub.stash_items(), hub.current_loadout(), "", hub.base_upgrades(), hub.base_plan())
 	else:
 		_refresh_base()
+		# Signed in with the base already open: others may now see you in it.
+		_join_base_room()
 	_update_door()
 	if not result.is_empty() and base_hud and hub.result_text() != "":
 		base_hud.show_notice(hub.result_text(), 8.0)
@@ -784,6 +796,11 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.name = "HomeBase"
 	base.owner_name = owner_name
 	base.read_only = owner_name != ""
+	if base.read_only:
+		# A visitor wears their own loadout, as their friends see them, and
+		# online may change it at the locker by the door (the guest locker).
+		base.wear = hub.current_loadout()
+		base.guest_locker = net != null and is_instance_valid(net) and hub.in_lobby()
 	if not base.read_only:
 		base.paints = _my_look().get("paints", {})
 		base.trail = RigTrail.clean(_my_look().get("trail", ""))
@@ -814,6 +831,100 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	_tour_check()
 	_tour_show()
 	_tour_remind()
+	_join_base_room()
+
+
+## Online: tells the server you are in this base, so whoever else is in it
+## with you sees you and you see them (shared visits).
+func _join_base_room() -> void:
+	if base == null or net == null or not is_instance_valid(net) or net.account.is_empty():
+		return
+	net.open_base_room(base.read_only)
+
+
+## Who is in this base with you changed: their bodies come and go, and put
+## on what they wear and how they look.
+func _on_base_room_changed(members: Array) -> void:
+	if base == null:
+		return
+	var mine: String = str(net.account.get("account_id", "")) if net != null else ""
+	var here := {}
+	for member: Variant in members:
+		if typeof(member) != TYPE_DICTIONARY:
+			continue
+		var id := str(member.get("id", ""))
+		if id == "" or id == mine:
+			continue
+		here[id] = true
+		var loadout: Dictionary = member.get("loadout", {}) if typeof(member.get("loadout")) == TYPE_DICTIONARY else {}
+		var kit := HomeBase.worn_kit(loadout)
+		var body: Variant = base.guests.get(id)
+		if body == null or not is_instance_valid(body):
+			body = base.add_guest(id, str(member.get("name", "Raider")), kit)
+		else:
+			base.refit_guest(id, kit)
+		var look: Variant = member.get("look", {})
+		if typeof(look) == TYPE_DICTIONARY and (body as Actor).get_meta("guest_look", null) != look:
+			(body as Actor).set_meta("guest_look", look)
+			Look.set_appearance(body, look)
+	for id: String in base.guests.keys():
+		if not here.has(id):
+			base.remove_guest(id)
+
+
+func _on_base_presence(account_id: String, data: Array) -> void:
+	if base != null and data.size() == 3:
+		base.guest_moved(account_id, data[0], data[1], data[2])
+
+
+## Dropping in on a squadmate whose base is on another of this server's
+## programs (one per world): the game goes to that program's lobby the way
+## the phone's Join goes to a world, without deploying, and asks there.
+func _on_base_visit_elsewhere(owner_id: String, world_id: String) -> void:
+	var world := Worlds.get_world(world_id)
+	if raid != null or world == null:
+		return
+	var way := _route(world_id)
+	if way.is_empty():
+		phone.show_notice("Their base is on a part of this server you cannot reach.")
+		return
+	_pending_visit = owner_id
+	phone.close()
+	leave_base()
+	net.queue_free()
+	net = null
+	_show_travel("On the way to your squadmate's base...", world)
+	_begin_join(way[0], way[1], 3)
+
+
+## The owner of the base you are in opened a portal: it opens here too, and
+## walking through takes you where it goes on your own kit.
+func _on_base_portal(destination: String, at: Transform3D) -> void:
+	if base != null and base.read_only and base.open_shared_portal(destination, at) and base_hud:
+		base_hud.show_notice("%s opened a portal to %s. Walk through it to go together." % [base.owner_name,
+				Portal.title_of(destination)])
+
+
+## The owner of the base you are visiting changed it: see it as it is now.
+func _on_base_gear_changed(owner_stash: Array, owner_loadout: Dictionary, owner_upgrades: Array,
+		owner_plan: Dictionary) -> void:
+	if base != null and base.read_only:
+		base.show_gear(owner_stash, owner_loadout, owner_upgrades, owner_plan)
+
+
+## Online, ten times a second while anyone else is in your base: where you
+## stand and what you are doing.
+func _send_base_presence(delta: float) -> void:
+	_base_presence_left -= delta
+	if _base_presence_left > 0.0:
+		return
+	_base_presence_left = BASE_PRESENCE_EVERY
+	if base == null or net == null or not is_instance_valid(net) or net.base_room.size() < 2:
+		return
+	var me: Actor = base.player
+	if me == null or not is_instance_valid(me):
+		return
+	net.send_base_presence([base.to_local(me.global_position), me.velocity, me.cmd.to_array()])
 
 
 ## Gives the base's player a camera and controls. Called again whenever
@@ -855,6 +966,8 @@ func _attach_base_view() -> void:
 func leave_base() -> void:
 	if base == null:
 		return
+	if net != null and is_instance_valid(net):
+		net.close_base_room()
 	hub.close()
 	_unmount_station_screen()
 	base.queue_free()
@@ -1026,7 +1139,7 @@ func _on_bench_closed() -> void:
 
 ## A station in your base opens its screen over the room.
 func open_station(id: String) -> void:
-	if base == null or base.read_only:
+	if base == null or (base.read_only and not base.guest_may_use(id)):
 		return
 	var console := base.station(id)
 	if console == null:
@@ -1034,7 +1147,7 @@ func open_station(id: String) -> void:
 	if id == "wardrobe":
 		_use_wardrobe()
 		return
-	hub.open_station(id, base.also_shows(id))
+	hub.open_station(id, [] if base.read_only else base.also_shows(id))
 	if not hub.visible:
 		return
 	# The screen comes up on the console itself and the view moves in to it.
@@ -1109,6 +1222,12 @@ func _on_station_closed() -> void:
 ## aimed at world `to` when the trip is to one (its colours), else plain.
 func _show_travel(text: String, to: WorldDef = null) -> void:
 	_travel_to = to
+	# From this moment a world that arrives is built a slice a frame, not
+	# only once the lane is up (`_fade_travel`, next process step): a trip
+	# whose connection was made ahead is welcomed into the world in the same
+	# frame, and Ashfront built at once was a frozen frame of seconds.
+	if Look.enabled and _cover != null:
+		Look.spread_dressing = true
 	if _travelling and _lane != null:
 		# Already between places, and the trip goes on somewhere else: the
 		# lane turns toward it.
@@ -1234,6 +1353,10 @@ func _on_base_trail(trail: String) -> void:
 
 ## Shows the base whatever the hub would show now.
 func _refresh_base() -> void:
+	if base and base.read_only:
+		# A visitor changed their loadout at the guest locker: they wear it.
+		base.wear = hub.current_loadout()
+		base.suit_up()
 	if base and not base.read_only:
 		base.show_paints(_my_look().get("paints", {}))
 		base.show_trail(_my_look().get("trail", ""))
@@ -1328,10 +1451,10 @@ func start_raid(world_id: String, drop := "") -> void:
 	_tour_check()
 
 
-## The contracts the account holds, for the watch. They live on the
-## server's account, so there are none solo.
+## The contracts held, for the watch: the server's account's online, the
+## solo board's (`Profile.contracts`) solo.
 func _held_contracts() -> Array[Dictionary]:
-	return Contracts.held(net.account.get("contracts")) if net != null else ([] as Array[Dictionary])
+	return Contracts.held(net.account.get("contracts")) if net != null else Contracts.held(Profile.contracts_state())
 
 
 ## The player's chosen look, limited to the clothing they own where they are:
@@ -1457,6 +1580,7 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 	_tour_life_ended(result)
 	_sign_out_sound(result)
 	_safety_net_news(result)
+	_contract_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return
@@ -1479,6 +1603,14 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 func _home_then_portal(result: Dictionary, door: String) -> void:
 	go_home(result)
 	go_through_portal(door)
+
+
+## A finished contract buzzes the phone with what it paid: the server's
+## online, the solo board's (`Profile.contract`) solo.
+func _contract_news(result: Dictionary) -> void:
+	var finished: Array = result.get("contracts_finished", [])
+	if not finished.is_empty() and phone != null:
+		phone.show_notice("Contract done: %s   +%d scrip" % [", ".join(finished), int(result.get("contract_scrip", 0))])
 
 
 ## The claims office (`SafetyNets`) messages the phone with what a death's
@@ -1621,6 +1753,9 @@ func _on_portal_requested(destination: String) -> void:
 		return
 	if raid == null and base != null:
 		why = base.open_portal(destination)
+		if why == "" and destination != Portal.PLAZA and net != null and is_instance_valid(net) and base.portal != null:
+			# Whoever is in your base with you sees it open and may follow.
+			net.share_base_portal(destination, base.portal.transform)
 		if base_hud:
 			base_hud.show_notice(why if why != "" else "Portal to %s open. Walk through it." % Portal.title_of(destination))
 		return
@@ -2978,6 +3113,11 @@ func _try_join() -> void:
 	net.run_finished.connect(_on_online_finished)
 	net.world_invite_accepted.connect(_on_world_invite_accepted)
 	net.base_visit_requested.connect(_on_base_visit_requested)
+	net.base_room_changed.connect(_on_base_room_changed)
+	net.base_presence_received.connect(_on_base_presence)
+	net.base_gear_changed.connect(_on_base_gear_changed)
+	net.base_portal_opened.connect(_on_base_portal)
+	net.base_visit_elsewhere.connect(_on_base_visit_elsewhere)
 	net.portal_travel.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
 	phone.set_session(net)
 	if ahead == null:
@@ -3237,6 +3377,12 @@ func _on_online_signed_in(account: Dictionary) -> void:
 		_expect_arrival()
 		return
 	go_home()
+	if _pending_visit != "":
+		# Here to drop in on a squadmate's base: ask again, on this program.
+		net.visit_base(_pending_visit)
+		_pending_visit = ""
+		_back_notice = ""
+		return
 	if base_hud:
 		var text := _back_notice if _back_notice != "" else \
 				"Connected to %s. Open a portal from your watch to deploy." % world.display_name
@@ -3596,6 +3742,7 @@ func _at_plaza() -> bool:
 ## Could not connect or sign in, or the connection dropped in the lobby.
 func _on_online_failed(reason: String) -> void:
 	_recovery_code = ""
+	_pending_visit = ""
 	var was_refused := net != null and (net.refused or net.outdated != "" or not net.identity_changed.is_empty())
 	if net:
 		if net.refused:
@@ -3752,10 +3899,7 @@ func _on_online_finished(result: Dictionary) -> void:
 	_tour_life_ended(result)
 	_sign_out_sound(result)
 	_safety_net_news(result)
-	# A finished contract buzzes the phone with what it paid.
-	var finished: Array = result.get("contracts_finished", [])
-	if not finished.is_empty() and phone != null:
-		phone.show_notice("Contract done: %s   +%d scrip" % [", ".join(finished), int(result.get("contract_scrip", 0))])
+	_contract_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return

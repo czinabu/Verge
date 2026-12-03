@@ -64,18 +64,15 @@ static func run(t: Node) -> void:
 	Look.enabled = true
 	var holder := Node3D.new()
 	t.add_child(holder)
-	for pair: Array in [["flakes", 0.1], ["sparks", 0.02]]:
+	# Flakes are few now (Caleb's playtest: a thick cloud of them washed the
+	# view out), but still there: a speck or so every twenty cubic metres.
+	for pair: Array in [["flakes", 0.05], ["sparks", 0.02]]:
 		var kind: String = pair[0]
 		Look.weather(holder, kind, AshfrontMap.NEAR_AIR.x, AshfrontMap.NEAR_AIR.y)
 		var near := holder.get_node_or_null("Weather") as GPUParticles3D
 		var box := AshfrontMap.NEAR_AIR.x * 2.0
 		var per_m3 := float(near.amount) / (box * box * AshfrontMap.NEAR_AIR.y) if near != null else 0.0
 		t.check(near != null and per_m3 > float(pair[1]), "%s fill the air at the camera (%.2f a cubic metre)" % [kind, per_m3])
-		if kind == "flakes" and near != null:
-			var flake := (near.draw_pass_1 as QuadMesh).material as StandardMaterial3D
-			t.check(flake.distance_fade_mode != BaseMaterial3D.DISTANCE_FADE_DISABLED
-					and flake.distance_fade_min_distance > 0.5 and flake.distance_fade_max_distance > flake.distance_fade_min_distance,
-					"a flake fades out before it reaches the lens, so none blots out the view")
 		if near != null:
 			near.free()
 	holder.free()

@@ -122,8 +122,11 @@ date in the same PR.
   actor and vehicle it dresses, so a server has none) puts its parent
   where it is between its last two ticks for each drawn frame and back
   before the next tick (`SceneTree.physics_frame`), so the simulation
-  never sees it; a jump (`JUMP`) is shown at once and a thinned body is
-  left alone. The player's own body turns with the mouse every frame
+  never sees it; a jump (`JUMP`) is shown at once, and a thinned body or
+  one drawn as a far copy (`ActorSkin.far`) is left alone. Setting a
+  body's place tells every node under it (its whole skin), so a body
+  already where it should be shown is never set again (about 2 ms a
+  frame in a 120-bot Ashfront on Caleb's PC). The player's own body turns with the mouse every frame
   (`PlayerController.LiveAim`, `ShownMotion.live_yaw`). A check of what
   is drawn reads it late in the frame or inside `skeleton_updated`, not
   after the next tick.
@@ -277,6 +280,29 @@ date in the same PR.
   Compare by eye with `visual_check.tscn -- <dir> --lighting-only
   [world ...]`: each spot with the old flat fill, the sky fill with bounce
   light, and that with AgX, side by side.
+- The shipped game's renderer runs on a thread of its own
+  (`rendering/driver/threads/thread_model.template` = Separate in
+  `project.godot`, Caleb's call): the frame's drawing is handed over and
+  the game goes on with its next tick. Only an export template has it
+  (Godot's "template" feature): the dedicated server
+  (`thread_model.dedicated_server`, listed first so it wins) and every run
+  of the editor's program (tests, benches, dev runs) keep one thread,
+  since headless Godot's stand-in renderer is not safe on a thread of its
+  own (hundreds of errors a test run). Pass `--render-thread separate` to
+  try it from the editor's program, as the benches do. On Caleb's PC the 120-bot bench went from 17.5 to
+  22 fps, with about a tenth of the frames over 50 ms. Godot still calls
+  it experimental, so Settings › View has "Render on its own thread"
+  (`GameSettings.render_thread`, on by default): it takes hold at the
+  next start, because Godot reads it from the project's settings override
+  (`GameSettings.RENDER_THREAD_PATH`, `user://render_thread.cfg`, written
+  by `save`, `GameSettings.RENDER_THREAD_KEY`) before it starts the
+  renderer. `--render-thread safe` on the command line turns it off for
+  one run. While it is on, anything that
+  asks the renderer for something back stops the frame until it catches
+  up, so nothing that runs every frame may (see "Waiting on the renderer"
+  in `view-budget.md`). Godot logs a few "p_image.is_null()" errors from
+  `_texture_2d_update` while starting and one "finalize" error at exit
+  with it on; both are Godot's own, outside play.
 - Laptops and low-end machines: one pick, Graphics quality
   (`GameSettings.GRAPHICS`: High, Medium, Low for laptops, Lowest), sets
   every performance row and the edge smoothing at once; changing one of
@@ -294,7 +320,9 @@ date in the same PR.
   every 1.5 s moves the scale a step between 100% and 50%
   (`AUTO_SCALES`, `AutoScale.next_step`) to keep it under `AUTO_TARGET_MS`,
   waiting 2 s after each change (it rebuilds the view's buffers); with no
-  timing from the card (the OpenGL fallback) it stays on 67%. The glow
+  timing from the card (the OpenGL fallback) it stays on 67%. It reads the
+  card's time one frame in `AutoScale.SAMPLE_EVERY`, since each read
+  waits on the render thread (below). The glow
   around bright things (`bloom`, the atmosphere's glow) is a row of its
   own, off on Low and Lowest: about a seventh of a laptop-class frame.
   "Far battle scenery" (`war_scenery`, `WAR_SCENERY`) is one too: how
