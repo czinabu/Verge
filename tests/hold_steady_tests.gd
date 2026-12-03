@@ -40,6 +40,10 @@ const ROLL := 0.3
 ## `arm_clear_tests.gd`), and for how many frames of a move.
 const DEPTH := 0.1
 const DEEP_FRAMES := 3
+## How deep an upper arm may sit in the side of the chest a little over
+## halfway down it (`_deepest_posed`): an elbow tucked in on the move went
+## 0.08 in before the elbow's swing saw it.
+const SIDE_DEPTH := 0.025
 ## How far along a long gun the off hand may sit from its fore end, m.
 const FORE_SHORT := 0.025
 
@@ -150,7 +154,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 						rad_to_deg((le - la).angle_to(lw - le)), la.distance_to(lw), la.distance_to(ltg)]
 			sk.add_child(probe)
 			sk.move_child(probe, at_node.get_index() + 1)
-	var data := {"leap": 0.0, "leap_at": "", "swings": [], "roll": 0.0, "roll_at": "", "fore": 0.0, "last": [], "twitch": 0.0, "twitch_at": "", "deep": -INF, "deep_frames": 0, "on": false}
+	var data := {"leap": 0.0, "leap_at": "", "swings": [], "roll": 0.0, "roll_at": "", "fore": 0.0, "last": [], "twitch": 0.0, "twitch_at": "", "deep": -INF, "deep_frames": 0, "side": -INF, "on": false}
 	# A long gun's off hand on its fore end (the "ForeGrip" marker): the
 	# middle finger's root no further along the gun from it than
 	# `FORE_SHORT` (Caleb: the off hand sat under the trigger).
@@ -238,6 +242,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 						to_actor * (pts[2] as Vector3), to_actor * fore.global_position, to_actor * (pts[3] as Vector3), to_actor * (pts[0] as Vector3)])
 		var d := _deepest(arm, sk)
 		data["deep"] = maxf(data["deep"], d)
+		data["side"] = maxf(data["side"], _deepest_posed(arm, sk))
 		if d > 0.02:
 			data["deep_frames"] += 1
 	sk.skeleton_updated.connect(catch)
@@ -266,6 +271,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 		data["swings"] = []
 		data["deep"] = -INF
 		data["deep_frames"] = 0
+		data["side"] = -INF
 		data["fore"] = 0.0
 		data["on"] = true
 		data_on[0] = true
@@ -273,8 +279,8 @@ static func _check_weapon(t: Node, id: String) -> void:
 			hold.call()
 			await t.frames(1)
 		data["on"] = false
-		print("    %s, %s: leaps %.2f (%s), swings %.2f rad a frame at most (%s), rolls %.2f (%s), %.3f deep, %d frames in" % [id, name, data["leap"], data["leap_at"], data["twitch"],
-				data["twitch_at"], data["roll"], data["roll_at"], data["deep"], data["deep_frames"]])
+		print("    %s, %s: leaps %.2f (%s), swings %.2f rad a frame at most (%s), rolls %.2f (%s), %.3f deep, %d frames in, %.3f posed" % [id, name, data["leap"], data["leap_at"], data["twitch"],
+				data["twitch_at"], data["roll"], data["roll_at"], data["deep"], data["deep_frames"], data["side"]])
 		t.check(data["roll"] <= ROLL, "%s, %s: no arm bone rolls over between frames (%.2f rad at most, %s)" % [id, name,
 				data["roll"], data["roll_at"]])
 		if fore != null:
@@ -286,11 +292,30 @@ static func _check_weapon(t: Node, id: String) -> void:
 		t.check(data["deep"] <= DEPTH and data["deep_frames"] <= DEEP_FRAMES,
 				"%s, %s: the arms stay out of the trunk (%.3f at the deepest, %d frames in)" % [id, name, data["deep"],
 				data["deep_frames"]])
+		t.check(data["side"] <= SIDE_DEPTH, "%s, %s: the upper arms stay out of the chest's side (%.3f at the deepest)" % [id, name,
+				data["side"]])
 	sk.skeleton_updated.disconnect(catch)
 	p.velocity = Vector3.ZERO
 	p.cmd.secondary = false
 	raid.queue_free()
 	await t.frames(2)
+
+
+## How deep the arms reach into the trunk's outline as posed, down the
+## upper arm from a little over halfway (`WeaponArm.POSED_UPPER_AT`): an
+## elbow tucked into the side of the chest on the move.
+static func _deepest_posed(arm: Node, sk: Skeleton3D) -> float:
+	var chest: Transform3D = sk.get_bone_global_pose(arm._chest).affine_inverse()
+	var worst := -INF
+	for bones: Array in [[arm._upper, arm._forearm, arm._wrist], [arm._off_upper, arm._off_forearm, arm._off_wrist]]:
+		if bones.has(-1):
+			continue
+		var at: Array[Vector3] = []
+		for b: int in bones:
+			at.append(sk.get_bone_global_pose(b).origin)
+		var u: float = arm._unit()
+		worst = maxf(worst, arm._depth(at[0].lerp(at[1], 0.55), (arm.upper_radius + arm._arm_extra.x) * u, chest))
+	return worst / arm._unit()
 
 
 ## How deep the arms reach into the trunk's outline, as the arm measures it
