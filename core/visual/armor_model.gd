@@ -1132,12 +1132,43 @@ static func _set_shin(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 static func yoke(weight: String, style: Dictionary, build: String, body: Mesh) -> ArrayMesh:
 	if body == null or body.get_surface_count() == 0:
 		return null
+	var job := yoke_job(weight, style, build, body)
+	if job.has("done"):
+		return job["done"]
+	yoke_run(job)
+	return yoke_finish(job)
+
+
+## `yoke` in three steps, as `conform_job`: read the body on the main
+## thread, cut the yoke anywhere (a few hundred milliseconds), make the
+## mesh on the main thread.
+static func yoke_job(weight: String, style: Dictionary, build: String, body: Mesh) -> Dictionary:
+	if body == null or body.get_surface_count() == 0:
+		return {"done": null}
 	var key := "%d|%s|%d|%s" % [body.get_instance_id(), weight, str(style).hash(), build]
 	if _yokes.has(key):
-		return _yokes[key]
-	var made := Yoke.new(body, build, Kit.new(style), weight).make()
-	_yokes[key] = made
-	return made
+		return {"done": _yokes[key]}
+	return {"key": key, "yoke": Yoke.new(body, build, Kit.new(style), weight)}
+
+
+static func yoke_run(job: Dictionary) -> void:
+	job["parts"] = (job["yoke"] as Yoke).make()
+
+
+static func yoke_finish(job: Dictionary) -> ArrayMesh:
+	if job.has("done"):
+		return job["done"]
+	if _yokes.has(job["key"]):
+		return _yokes[job["key"]]
+	var parts: Array = job.get("parts", [])
+	var mesh: ArrayMesh = null
+	if not parts.is_empty():
+		mesh = ArrayMesh.new()
+		for part: Array in parts:
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[0])
+			mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
+	_yokes[job["key"]] = mesh
+	return mesh
 
 
 static var _yokes := {}
@@ -1338,9 +1369,10 @@ class Yoke:
 					cut.append(poly.size() - 1)
 		return [poly, cut]
 
-	func make() -> ArrayMesh:
+	## The yoke's surfaces: [arrays, material] each; none with no skin.
+	func make() -> Array:
 		if verts.is_empty():
-			return null
+			return []
 		var grid := _cast()
 		var top := _surface()
 		var rim := _surface()
@@ -1357,7 +1389,7 @@ class Yoke:
 					_tri(top, [poly[0], poly[k], poly[k + 1]], face)
 				for k: int in clipped[1]:
 					_wall(rim, poly[k], poly[(k + 1) % poly.size()])
-		var mesh := ArrayMesh.new()
+		var out := []
 		# Padded cloth on a carrier, plate on a cuirass or a set, its rim in
 		# the frame's metal.
 		var kind := str(m.cut.get("yoke", "plate" if weight == "heavy" else "fabric"))
@@ -1367,9 +1399,8 @@ class Yoke:
 			if not st.has_meta("used"):
 				continue
 			st.generate_tangents()
-			st.commit(mesh)
-			mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
-		return mesh
+			out.append([st.commit_to_arrays(), part[1]])
+		return out
 
 	func _surface() -> SurfaceTool:
 		var st := SurfaceTool.new()
@@ -1449,22 +1480,53 @@ class Yoke:
 ## the body's mesh space (the skeleton's); the result is drawn with the
 ## torso part's skin and skeleton. Built once per mesh, place and body.
 static func conform(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := PackedInt32Array()) -> ArrayMesh:
+	var job := conform_job(mesh, to_body, body, keep)
+	if job.has("done"):
+		return job["done"]
+	conform_run(job)
+	return conform_finish(job)
+
+
+## `conform` in three steps, so the costly middle one can run on a worker
+## thread (`ActorSkin._lay_on_body`; a new piece took a few hundred
+## milliseconds): `conform_job` on the main thread reads the meshes (a
+## finished copy is in "done", null for none), `conform_run` anywhere
+## works the weights out, `conform_finish` on the main thread makes the
+## mesh and keeps it for every body after.
+static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := PackedInt32Array()) -> Dictionary:
 	if mesh == null or body == null or body.get_surface_count() == 0:
-		return null
-	var key := "%d|%s|%d|%s" % [mesh.get_instance_id(), str(to_body), body.get_instance_id(), str(keep)]
+		return {"done": null}
+	# Bodies of one build but other heights hang a piece in the same place
+	# in the skeleton's space, give or take rounding: one copy for all.
+	var place := PackedFloat32Array()
+	for v: Vector3 in [to_body.basis.x, to_body.basis.y, to_body.basis.z, to_body.origin]:
+		place.append_array([snappedf(v.x, 0.0005), snappedf(v.y, 0.0005), snappedf(v.z, 0.0005)])
+	var key := "%d|%s|%d|%s" % [mesh.get_instance_id(), str(place), body.get_instance_id(), str(keep)]
 	if _conformed.has(key):
-		return _conformed[key]
+		return {"done": _conformed[key]}
 	var bind: Bind = _binds.get(body.get_instance_id())
 	if bind == null:
 		bind = Bind.new(body)
 		_binds[body.get_instance_id()] = bind
-	var out := ArrayMesh.new()
 	if bind.verts.is_empty():
 		_conformed[key] = null
-		return null
-	var normal_basis := to_body.basis.inverse().transposed()
+		return {"done": null}
+	var surfaces := []
+	var materials := []
 	for s in mesh.get_surface_count():
-		var arr := mesh.surface_get_arrays(s)
+		surfaces.append(mesh.surface_get_arrays(s))
+		materials.append(mesh.surface_get_material(s))
+	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials}
+
+
+static func conform_run(job: Dictionary) -> void:
+	var to_body: Transform3D = job["to_body"]
+	var bind: Bind = job["bind"]
+	var keep: PackedInt32Array = job["keep"]
+	# Pieces are flat shaded: the same corner comes again and again.
+	var seen := {}
+	var normal_basis := to_body.basis.inverse().transposed()
+	for arr: Array in job["surfaces"]:
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var bones := PackedInt32Array()
 		var weights := PackedFloat32Array()
@@ -1472,7 +1534,11 @@ static func conform(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Packed
 		weights.resize(v.size() * 4)
 		for i in v.size():
 			v[i] = to_body * v[i]
-			var w: Array = bind.at(v[i], keep)
+			var cell := Vector3i((v[i] / 0.004).round())
+			var w: Array = seen.get(cell, [])
+			if w.is_empty():
+				w = bind.at(v[i], keep)
+				seen[cell] = w
 			for k in 4:
 				bones[i * 4 + k] = w[0][k]
 				weights[i * 4 + k] = w[1][k]
@@ -1492,9 +1558,18 @@ static func conform(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Packed
 			arr[Mesh.ARRAY_TANGENT] = t
 		arr[Mesh.ARRAY_BONES] = bones
 		arr[Mesh.ARRAY_WEIGHTS] = weights
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(s))
-	_conformed[key] = out
+
+
+static func conform_finish(job: Dictionary) -> ArrayMesh:
+	if job.has("done"):
+		return job["done"]
+	if _conformed.has(job["key"]):
+		return _conformed[job["key"]]
+	var out := ArrayMesh.new()
+	for s in (job["surfaces"] as Array).size():
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job["surfaces"][s])
+		out.surface_set_material(s, job["materials"][s])
+	_conformed[job["key"]] = out
 	return out
 
 

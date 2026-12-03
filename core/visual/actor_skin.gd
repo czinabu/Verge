@@ -643,9 +643,8 @@ var _helmet_at := ""
 var _shadow_body: MeshInstance3D
 var _shadow_parts := 0
 var _frame_parts: Array[Node3D] = []
-## The frame's yoke (`_lay_yoke`), skinned on the skeleton.
-var _frame_yoke: MeshInstance3D
-## The frame's pieces as drawn, laid on the body (`_lay_on_body`).
+## The frame's pieces as drawn, laid on the body (`_lay_on_body`), and its
+## yoke (`_lay_yoke`), skinned on the skeleton.
 var _frame_laid: Array = []
 ## The storage rig worn for the pack (`_update_pack`): its lumbar pack low
 ## on the back (null on the smaller tiers), moved clear of what is behind
@@ -1459,6 +1458,7 @@ func _gear_shadows(on: bool) -> void:
 
 func _update(delta: float) -> void:
 	_poses_done += 1
+	_finish_laying()
 	if actor.body_mesh:
 		visible = actor.body_mesh.visible
 	if actor.weapons.size() != _weapons_seen or _has_bare_weapon():
@@ -4698,13 +4698,11 @@ func _update_frame() -> void:
 		if is_instance_valid(part):
 			part.queue_free()
 	_frame_parts.clear()
-	if _frame_yoke != null and is_instance_valid(_frame_yoke):
-		_frame_yoke.queue_free()
-	_frame_yoke = null
 	for laid: Variant in _frame_laid:
 		if is_instance_valid(laid):
 			(laid as Node).queue_free()
 	_frame_laid.clear()
+	_lay_jobs.clear()
 	_teach_arm.call_deferred()
 	if id == "" or _skeleton == null:
 		return
@@ -4739,6 +4737,7 @@ func _update_frame() -> void:
 	for each: Array in lay:
 		_lay_on_body(each[0], each[1], each[2])
 	_lay_yoke(id, paint, build)
+	_finish_laying()
 	if _detail_every > 1:
 		_gear_shadows(false)
 
@@ -4774,11 +4773,68 @@ func _lay_on_body(held: Node3D, part_name: String, bones: Array) -> void:
 		while walk != holder:
 			local = (walk as Node3D).transform * local
 			walk = walk.get_parent()
-		var mesh := ArmorModel.conform(mi.mesh, at_rest * local, body.mesh, keep)
+		var job := ArmorModel.conform_job(mi.mesh, at_rest * local, body.mesh, keep)
+		if job.has("done") and job["done"] == null:
+			continue
+		_lay_jobs.append([job, mi.get_instance_id(), body.get_instance_id(), "Laid" + str(held.name)])
+
+
+## Pieces waiting to be laid on the body (`_lay_on_body`): [job, the hung
+## mesh's instance id, the body part's, the name], and the worker on them.
+var _lay_jobs: Array = []
+var _lay_task := -1
+
+
+## Lays the pieces whose weights are worked out: each drawn skinned to the
+## body part in place of the hung one. A piece not laid before is worked out
+## on a worker thread first (a few hundred milliseconds a frame look), the
+## hung one shown till then. Run each frame while any wait.
+func _finish_laying() -> void:
+	if _lay_jobs.is_empty():
+		return
+	if _lay_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_lay_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_lay_task)
+		_lay_task = -1
+	var waiting := _lay_jobs.filter(func(each: Array) -> bool:
+			return not (each[0] as Dictionary).has("done") and not (each[0] as Dictionary).has("ran"))
+	if not waiting.is_empty():
+		_lay_task = WorkerThreadPool.add_task(func() -> void:
+				for each: Array in waiting:
+					if (each[0] as Dictionary).has("yoke_job"):
+						ArmorModel.yoke_run(each[0])
+					else:
+						ArmorModel.conform_run(each[0])
+					(each[0] as Dictionary)["ran"] = true, true, "lay armor")
+		return
+	var jobs := _lay_jobs
+	_lay_jobs = []
+	for each: Array in jobs:
+		var body := instance_from_id(each[2]) as MeshInstance3D
+		if body == null or not is_instance_valid(body) or _skeleton == null:
+			continue
+		if (each[0] as Dictionary).has("yoke_job"):
+			var shape := ArmorModel.yoke_finish(each[0])
+			if shape == null:
+				continue
+			var yoke := MeshInstance3D.new()
+			yoke.name = each[3]
+			yoke.mesh = shape
+			_skeleton.add_child(yoke)
+			yoke.skeleton = yoke.get_path_to(_skeleton)
+			yoke.skin = body.skin
+			_frame_laid.append(yoke)
+			look._weather_model(yoke, 0.5, 0.6)
+			continue
+		var mi := instance_from_id(each[1]) as MeshInstance3D
+		if mi == null or not is_instance_valid(mi):
+			continue
+		var mesh := ArmorModel.conform_finish(each[0])
 		if mesh == null:
 			continue
 		var laid := MeshInstance3D.new()
-		laid.name = "Laid" + str(held.name)
+		laid.name = each[3]
 		laid.mesh = mesh
 		laid.material_override = mi.material_override
 		laid.cast_shadow = mi.cast_shadow
@@ -4798,17 +4854,13 @@ func _lay_yoke(id: String, paint: String, build: String) -> void:
 	var body := _skeleton.find_child("PartBody", true, false) as MeshInstance3D
 	if body == null or body.skin == null or body.mesh == null:
 		return
-	var mesh := ArmorModel.yoke(frame_weight(id), frame_style(id, paint), build, body.mesh)
-	if mesh == null:
+	var job := ArmorModel.yoke_job(frame_weight(id), frame_style(id, paint), build, body.mesh)
+	if job.has("done") and job["done"] == null:
 		return
-	var yoke := MeshInstance3D.new()
-	yoke.name = "FrameYoke"
-	yoke.mesh = mesh
-	_skeleton.add_child(yoke)
-	yoke.skeleton = yoke.get_path_to(_skeleton)
-	yoke.skin = body.skin
-	_frame_yoke = yoke
-	look._weather_model(yoke, 0.5, 0.6)
+	# Cut on a worker thread like the pieces laid on the body
+	# (`_finish_laying`), with no hung piece to hide.
+	job["yoke_job"] = true
+	_lay_jobs.append([job, 0, body.get_instance_id(), "FrameYoke"])
 
 
 ## Shows the weapon arm the trunk and what is hung on it, so it keeps
