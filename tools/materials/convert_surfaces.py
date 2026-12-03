@@ -23,6 +23,8 @@ SETS = {
     # On the Concrete012 scan, keeping its measured mean (linear 0.249, 0.216, 0.163).
     "concrete_cast": ("ConcreteCast", (0.249, 0.216, 0.163), "linear", "Concrete012"),
     "steel_worn": ("SteelWorn", (0.43, 0.43, 0.43), "srgb", None),
+    # Rime over blue ice: the colour map is used as it is (worlds keep the ice white-blue).
+    "glacial_ice": ("GlacialIce", (0.66, 0.75, 0.82), "srgb", None),
 }
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 
