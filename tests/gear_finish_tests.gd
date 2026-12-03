@@ -98,7 +98,7 @@ static func run_gun_scale(t: Node) -> void:
 	var was := Look.enabled
 	Look.enabled = true
 	var gun := Gun.new()
-	gun.item_id = "smg_stinger"
+	gun.item_id = "rifle_scrap"
 	var holder: Node3D = Look.weapon_model(gun)
 	Look.enabled = was
 	G.drawn = was_drawn

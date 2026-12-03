@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bhcvhci2b2c0s"
-path="res://.godot/imported/verge_sword.glb-790119fdfbd652cb31bfd0756b52f8ef.scn"
+uid="uid://csqgibglarbe"
+path="res://.godot/imported/Verge_Att_angled_grip.glb-38bf298703b2dd9a9984989456dc6ad3.scn"
 
 [deps]
 
-source_file="res://assets/characters/humans/clips/verge_sword.glb"
-dest_files=["res://.godot/imported/verge_sword.glb-790119fdfbd652cb31bfd0756b52f8ef.scn"]
+source_file="res://assets/weapons/verge/attachments/Verge_Att_angled_grip.glb"
+dest_files=["res://.godot/imported/Verge_Att_angled_grip.glb-38bf298703b2dd9a9984989456dc6ad3.scn"]
 
 [params]
 

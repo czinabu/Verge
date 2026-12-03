@@ -139,6 +139,32 @@ date in the same PR.
   `tools/blender/run.sh tools/blender/make_grips.py` again
   (`tests/fitted_grip_tests.gd` fails on a model without one). Check by eye
   with `visual_check.tscn -- <dir> --grips-only`.
+- Hand-keyed clips. A person's one-handed "slash" (the sword and the
+  hookblade) is shown by clips keyed in Blender by the joints
+  (`tools/blender/clips/sword.py`, Caleb's pass: the shoulder, elbow,
+  forearm and wrist working together, a full-body swing with footwork, the
+  edge rolled onto the cut), exported per body build by
+  `tools/blender/run.sh tools/blender/build_clips.py -- --set sword --norender --body <build>
+  --export assets/characters/humans/clips/verge_sword_<build>.glb` (with
+  `.marks.json`, the frames of each clip's lead, hit, follow-through and
+  ready). `MeleeClips` (`core/visual/melee_clips.gd`, loaded by
+  `Look.melee_clips`) picks a clip and a frame from the weapon's state each
+  pose, never playing it through: the windup draws to the lead mark
+  (`windup_coil`, from where a charge left the heavy), the swing's arc
+  lands the hit mark as the blow does (`swing_frame` takes the arc's easing
+  back out, so the clip keeps its own pace), the recovery runs to ready, a
+  held guard raises its side's guard, and a parried blow plays the parry's
+  beat. It lays the trunk (and the legs, standing still or lunging) right
+  after the relaxed legs, and both arms after the weapon arm has reached
+  (`WeaponArm.clip_weight` eases the reach and the shoulder turn away and
+  holds the weapon as the clip's fist did, `CLIP_GRIP_TILT`); the head
+  still looks where its owner aims. The melee timing is the weapon's: a
+  light's windup is a tenth of a second, so its clip's draw goes by fast.
+  The old whole-body "attack" clip plays only for weapons the clips do not
+  cover. A change to a clip's keys needs the export again for all four
+  builds; check with `tests/melee_clips_tests.gd` and by eye with
+  `visual_check.tscn -- <dir> --sword-clips-only` (run with
+  `--fixed-fps 60`).
 - The Marsh
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over

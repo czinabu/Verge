@@ -33,6 +33,10 @@ TRUNK = [("Hips", 0.25, 2.0), ("Abdomen", 0.2, 1.0), ("Torso", 0.2, 0.0), ("Ches
 ## The head turns back against the trunk's yaw by this share, so the eyes
 ## stay on the target while the body winds up and unwinds.
 HEAD_KEEP = 0.85
+## The farthest the grip goes from the shoulder, as a share of the arm.
+ARM_REACH = 0.95
+## Frames the elbow's pole runs ahead of the hand.
+ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
 
 
@@ -119,11 +123,16 @@ def sample_frame(keys: list, frame: float) -> Matrix:
 	if len(keys) == 1:
 		return frame_from(keys[0][1], keys[0][2])
 	i, t = _segment([(k[0], None, k[3] if len(k) > 3 else "inout") for k in keys], frame)
-	a = frame_from(keys[i][1], keys[i][2]).to_quaternion()
-	b = frame_from(keys[i + 1][1], keys[i + 1][2]).to_quaternion()
-	if a.dot(b) < 0.0:
-		b.negate()
-	return a.slerp(b, t).to_matrix()
+	# The blade turns on the short way between its keys by itself, so a
+	# keyed edge never drags it round the long way; the edge is carried
+	# with it from both keys and blended.
+	a = frame_from(keys[i][1], keys[i][2])
+	b = frame_from(keys[i + 1][1], keys[i + 1][2])
+	blade = a.col[2].slerp(b.col[2], t) if a.col[2].angle(b.col[2]) > 1e-4 else a.col[2].copy()
+	edge_a = a.col[2].rotation_difference(blade) @ a.col[1]
+	edge_b = b.col[2].rotation_difference(blade) @ b.col[1]
+	edge = edge_a.slerp(edge_b, t) if edge_a.angle(edge_b) < 3.1 else (edge_a if t < 0.5 else edge_b)
+	return frame_from(_from_blender(blade), _from_blender(edge))
 
 
 # -- the rig -----------------------------------------------------------------
@@ -230,18 +239,24 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		feet[s] = _empty("foot_goal." + s)
 		knee = _empty("knee_pole." + s)
 		feet[s].matrix_world = _tail_goal(arm, "Foot." + s, rest_world["Foot." + s])
-		knee.location = rest_world["LowerLeg." + s].translation + Vector((0, -0.6, 0))
+		# The knee points over the toes, a little in (Caleb saw the knees
+		# bowed out like a sumo squat).
+		knee.location = rest_world["LowerLeg." + s].translation + Vector((0.12 if s == "R" else -0.12, -0.6, 0))
 		c = _ik(arm, "Foot." + s, feet[s], knee, 3)
 		cons.append(c)
 		bpy.context.view_layer.update()
-		_calibrate_pole(arm, c, "LowerLeg." + s, rest_world["LowerLeg." + s].translation)
+		_calibrate_pole(arm, c, "LowerLeg." + s, rest_world["LowerLeg." + s].translation + Vector((0.05 if s == "R" else -0.05, -0.02, 0)))
 
 	keys = spec["keys"]
 	trunk_base = {name: base[name].copy() for name, _, _ in TRUNK}
-	for name in ("Neck", "Head"):
+	for name in ("Neck", "Head", "Shoulder.R", "Shoulder.L"):
 		trunk_base[name] = base[name].copy()
 	hip_rest = rest_world["Hips"].translation.copy()
 	cut = _cut_plane(spec)
+	elbow_turn = None
+	chest_rest = rest_world["Chest"].to_3x3().normalized()
+	if "loose_fist" in spec or "arm" in keys:
+		_close_off_hand(arm, spec.get("loose_fist", 0.75))
 	for frame in range(0, spec["frames"] + 1):
 		scene.frame_set(frame)
 		# Trunk: reset to the base, then turn each bone about its own head
@@ -263,6 +278,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			_turn_bone(arm, name, yaw, pitch, roll)
 		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, 0.0, 0.0)
 		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, 0.0, 0.0)
+		# The collarbones: "shoulder" / "off_shoulder" keys (forward, raise)
+		# reach the shoulder out with the arm and lift it with a high hand,
+		# so shoulder, elbow and hand work as one chain.
+		for s, key in (("R", "shoulder"), ("L", "off_shoulder")):
+			if key in keys:
+				fwd, raise_ = sample_point(keys[key], frame).to_tuple()[:2]
+				side = 1.0 if s == "R" else -1.0
+				_turn_bone(arm, "Shoulder." + s, fwd * side, 0.0, -raise_ * side)
 		# Hands: the grip frame from the keys, turned into the wrist goal.
 		for s, key in (("R", "hand"), ("L", "off")):
 			if key not in keys:
@@ -275,18 +298,45 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			grip = rot.to_4x4()
 			grip.translation = arm.matrix_world @ to_blender(pos)
 			wrist = grip @ grip_in_wrist[s].inverted()
+			# The wrist never past `ARM_REACH` of the arm's length from the
+			# shoulder, so the elbow keeps a bend and never locks straight.
+			shoulder = vb.bone_world(arm, "UpperArm." + s).translation
+			reach = sum(arm.pose.bones[b + s].length for b in ("UpperArm.", "LowerArm."))
+			out = wrist.translation - shoulder
+			if out.length > reach * ARM_REACH:
+				wrist.translation = shoulder + out.normalized() * reach * ARM_REACH
 			goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, wrist)
 			pole_key = "elbow" if s == "R" else "off_elbow"
 			if pole_key in keys:
-				poles[s].location = arm.matrix_world @ to_blender(sample_point(keys[pole_key], frame))
+				# The elbow runs a little ahead of the hand, so it leads the
+				# cut and the forearm follows.
+				poles[s].location = arm.matrix_world @ to_blender(sample_point(keys[pole_key], frame + ELBOW_LEAD))
 		for s in ("R", "L"):
 			fk = "foot_" + s
 			if fk in keys:
 				off = to_blender(sample_point(keys[fk], frame))
 				m = rest_world["Foot." + s].copy()
 				m.translation = m.translation + off
+				if fk + "_turn" in keys:
+					# (yaw, heel up): the foot pivots on its ball as the hips
+					# turn and the heel lifts as the weight leaves it.
+					yaw, heel = sample_point(keys[fk + "_turn"], frame).to_tuple()[:2]
+					r = Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(heel, 4, "X")
+					at = m.translation.copy()
+					m = Matrix.Translation(at) @ r @ Matrix.Translation(-at) @ m
+					m.translation.z += heel * 0.06
 				feet[s].matrix_world = _tail_goal(arm, "Foot." + s, m)
 		bpy.context.view_layer.update()
+		if "arm" in keys:
+			_pose_arm(arm, keys["arm"], frame, goals["R"], poles["R"], grip_in_wrist["R"], chest_rest, spec.get("cut"))
+			_keep_wrist(arm, goals["L"], "L")
+			bpy.context.view_layer.update()
+		else:
+			elbow_turn = _choose_elbow(arm, poles["R"], "R", elbow_turn)
+			for _pass in range(3):
+				for s in ("R", "L"):
+					_keep_wrist(arm, goals[s], s)
+				bpy.context.view_layer.update()
 		for name in list(trunk_base.keys()):
 			pb = arm.pose.bones[name]
 			pb.keyframe_insert("rotation_quaternion", frame=frame)
@@ -309,40 +359,47 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 
 
 def _cut_plane(spec: dict):
-	"""A cut's plane, if the spec names one ("cut": (first frame, last
-	frame)): the plane the blade sweeps through between those frames (the
-	average of its turn from frame to frame), and which way it turns. Over
-	the cut the edge is laid in that plane, leading, so the blade does not
-	roll about its own length as it swings (Caleb saw the keyed edges twist
-	it some 110 degrees through one cut)."""
+	"""A cut's window, if the spec names one ("cut": (first frame, last
+	frame)): over it the edge is turned to lead the way the blade's tip
+	actually travels (the hand's path and the blade's turn together), so the
+	sword cuts with its edge, never the flat (Caleb saw it hit flat-on), and
+	does not roll about its length as it swings."""
 	if "cut" not in spec or "hand" not in spec["keys"]:
 		return None
 	first, last = spec["cut"]
 	k = spec["keys"]["hand"]
-	blades = [sample_frame([(f, b, ed, e) for f, _p, b, ed, e in k], f).col[2].copy() for f in range(first, last + 1)]
-	normal = Vector()
-	for a, b in zip(blades, blades[1:]):
-		normal += a.cross(b)
-	if normal.length < 1e-6:
-		return None
-	# The edge rolls onto the plane over the whole windup into the cut, and
-	# back off it over the whole recovery, so the roll is slow and hidden in
-	# moves that already turn the blade.
+	# The edge turns onto the tip's path over the whole windup into the cut
+	# and back off it over the whole recovery, so the roll is slow and
+	# hidden in moves that already turn the blade.
 	frames = [f for f, *_rest in k]
 	before = max([f for f in frames if f < first], default=first - 2)
 	after = min([f for f in frames if f > last], default=last + 2)
-	return (normal.normalized(), first, last, before, after)
+	return (k, first, last, before, after)
+
+
+## How far out along the blade the tip's path is measured (metres).
+TIP = 0.6
+
+
+def _tip(k: list, frame: float) -> Vector:
+	pos = to_blender(sample_point([(f, p, e) for f, p, _b, _e, e in k], frame))
+	blade = sample_frame([(f, b, ed, e) for f, _p, b, ed, e in k], frame).col[2]
+	return pos + blade * TIP
 
 
 def _in_cut(rot: Matrix, cut: tuple, frame: float) -> Matrix:
-	"""`rot` with its edge laid into the cut's plane (leading the sweep),
-	eased in from the hand key before the cut and out to the one after."""
-	normal, first, last, before, after = cut
+	"""`rot` with its edge leading the tip's path, eased in from the hand
+	key before the cut and out to the one after."""
+	k, first, last, before, after = cut
 	if frame <= before or frame >= after:
 		return rot
 	blade = rot.col[2].copy()
-	edge = normal.cross(blade)
-	if edge.length < 1e-6:
+	at = min(max(frame, first), last)
+	# Ahead from the cut's first frame (where the windup still drifts
+	# back), centred after it.
+	way = _tip(k, at + 1.0) - _tip(k, at) if at == first else _tip(k, min(at + 0.5, last)) - _tip(k, at - 0.5)
+	edge = way - blade * way.dot(blade)
+	if edge.length < 1e-4:
 		return rot
 	edge.normalize()
 	flat = frame_from(_from_blender(blade), _from_blender(edge)).to_quaternion()
@@ -363,17 +420,7 @@ def _from_blender(v: Vector) -> tuple:
 
 def _grip_world(arm, s: str) -> Matrix:
 	"""The closed fist's grip frame, as `vb.hold` finds it."""
-	idx = vb.bone_world(arm, "Index1." + s).translation
-	pin = vb.bone_world(arm, "Pinky1." + s).translation
-	mid = vb.bone_world(arm, "Middle2." + s).translation
-	wrist = vb.bone_world(arm, "Wrist." + s).translation
-	up = (idx - pin).normalized()
-	palm = (mid - wrist).normalized()
-	side = palm.cross(up).normalized()
-	fwd = up.cross(side).normalized()
-	m = Matrix((side, fwd, up)).transposed().to_4x4()
-	m.translation = ((idx + pin) * 0.5).lerp(mid, 0.6)
-	return m
+	return vb.grip_frame(arm, s)
 
 
 def _vec_to_arm(arm, v: Vector) -> Vector:
@@ -393,6 +440,212 @@ def _turn_bone(arm, name: str, yaw: float, pitch: float, roll: float) -> None:
 	r = q.to_matrix().to_4x4()
 	pb.matrix = Matrix.Translation(head) @ r @ Matrix.Translation(-head) @ m
 	bpy.context.view_layer.update()
+
+
+## How far the hand may bend off the line of the forearm (degrees), the way a
+## wrist holding a sword can (Caleb saw wrists bent 90 degrees and more).
+## Past it the hand, and the blade with it, turns back toward the forearm.
+WRIST_BEND = 40.0
+
+
+def wrist_bend(arm, s: str) -> float:
+	fa = vb.bone_world(arm, "LowerArm." + s).to_3x3().normalized()
+	wr = vb.bone_world(arm, "Wrist." + s).to_3x3().normalized()
+	return math.degrees((fa @ Vector((0, 1, 0))).angle(wr @ Vector((0, 1, 0))))
+
+
+## The elbow search: candidate turns of the elbow about the shoulder-wrist
+## line (degrees), and what each kind of wrongness costs against degrees of
+## wrist bend.
+ELBOW_STEPS = 24
+ELBOW_UP_COST = 80.0
+ELBOW_IN_COST = 80.0
+ELBOW_KEYED_COST = 0.08
+ELBOW_JUMP_COST = 0.12
+
+
+def _choose_elbow(arm, pole, s: str, last):
+	"""Swings the elbow round the line from the shoulder to the hand to where
+	the forearm best lines up with the way the keyed grip holds the blade
+	(the least wrist bend), keeping the elbow from pointing up or in toward
+	the body, near the keyed pole and near last frame's choice. Returns the
+	turn chosen (radians) for the next frame."""
+	shoulder = vb.bone_world(arm, "UpperArm." + s).translation
+	wrist = vb.bone_world(arm, "Wrist." + s).translation
+	line = (wrist - shoulder)
+	if line.length < 1e-4:
+		return last
+	line.normalize()
+	keyed = pole.location.copy()
+	mid = shoulder.lerp(wrist, 0.5)
+	ref = keyed - mid
+	ref = ref - line * ref.dot(line)
+	if ref.length < 1e-4:
+		ref = Vector((0, 0, -1)) - line * line.z
+	ref.normalize()
+	out = Vector((-1, 0, 0)) if s == "R" else Vector((1, 0, 0))
+	best = None
+	for i in range(ELBOW_STEPS):
+		turn = math.tau * i / ELBOW_STEPS - math.pi
+		way = Quaternion(line, turn) @ ref
+		pole.location = mid + way * 0.5
+		bpy.context.view_layer.update()
+		elbow = vb.bone_world(arm, "LowerArm." + s).translation
+		point = elbow - (shoulder + line * (elbow - shoulder).dot(line))
+		if point.length > 1e-4:
+			point.normalize()
+		cost = wrist_bend(arm, s)
+		cost += ELBOW_UP_COST * max(0.0, point.z - 0.6)
+		cost += ELBOW_IN_COST * max(0.0, -point.dot(out) - 0.3)
+		cost += ELBOW_KEYED_COST * abs(math.degrees(turn))
+		if os.environ.get("ELBOW_DEBUG") == "2":
+			print("cand", round(math.degrees(turn)), round(wrist_bend(arm, s), 1), tuple(round(c, 2) for c in elbow), tuple(round(c, 2) for c in pole.location))
+		if last is not None:
+			cost += ELBOW_JUMP_COST * abs(math.degrees(math.remainder(turn - last, math.tau)))
+		if best is None or cost < best[0]:
+			best = (cost, turn, mid + way * 0.5)
+	pole.location = best[2]
+	bpy.context.view_layer.update()
+	if os.environ.get("ELBOW_DEBUG"):
+		print("elbow", round(best[0], 1), round(math.degrees(best[1])), round(wrist_bend(arm, s), 1))
+	return best[1]
+
+
+## How far the wrist bends the blade toward the forearm's line (ulnar, the
+## little finger's side) and away from it (radial, the thumb's), degrees.
+WRIST_ULNAR = 35.0
+WRIST_RADIAL = 25.0
+
+
+def _arm_ways(arm, k: list, frame: float, chest: Matrix) -> tuple:
+	way = lambda i: (chest @ to_blender(sample_point([(kk[0], kk[1 + i], kk[4]) for kk in k], frame))).normalized()
+	return way(0), way(1), way(2)
+
+
+def _arm_tip(arm, k: list, frame: float, chest: Matrix, shoulder: Vector) -> Vector:
+	"""Where the keys put the blade's tip on `frame` (for the edge's lead)."""
+	upper, fore, blade = _arm_ways(arm, k, frame, chest)
+	return shoulder + upper * arm.pose.bones["UpperArm.R"].length + fore * arm.pose.bones["LowerArm.R"].length + blade * TIP
+
+
+## How far the wrist's bend toward the palm or the back of the hand may roll
+## the edge round the blade (degrees).
+WRIST_FLEX = 50.0
+
+
+def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, chest_rest: Matrix, cut=None) -> None:
+	"""Poses the weapon arm from joint keys, the way an animator does: each
+	key (frame, upper arm's way, forearm's way, the blade's wished way,
+	ease), in the chest's frame so the arm rides the body's turn. The elbow
+	sits where the upper arm ends and the hand where the forearm ends; the
+	forearm turns (pronation) to bring the blade round toward its wished
+	way, and the wrist tips it toward or away from the forearm's line only
+	within a real wrist's range, so the blade follows the arm (Caleb saw
+	wrists bent 90 degrees to aim it)."""
+	chest = vb.bone_world(arm, "Chest").to_3x3().normalized() @ chest_rest.inverted()
+	upper, fore, blade = _arm_ways(arm, k, frame, chest)
+	shoulder = vb.bone_world(arm, "UpperArm.R").translation
+	elbow = shoulder + upper * arm.pose.bones["UpperArm.R"].length
+	wrist_at = elbow + fore * arm.pose.bones["LowerArm.R"].length
+	# The hand in the forearm with the wrist straight, from the rest pose.
+	bones = arm.data.bones
+	fa_rest = bones["LowerArm.R"].matrix_local.to_3x3().normalized()
+	wr_rest = bones["Wrist.R"].matrix_local.to_3x3().normalized()
+	wrist_in_fa = fa_rest.inverted() @ wr_rest
+	grip_in_fa = wrist_in_fa @ grip_in_wrist.to_3x3().normalized()
+	b0 = grip_in_fa @ Vector((0, 0, 1))
+	fa = Vector((0, 1, 0)).rotation_difference(fore).to_matrix()
+	# Pronation: turn the forearm about its length so the blade swings
+	# round toward the wished way.
+	have = fa @ b0
+	have_p = have - fore * have.dot(fore)
+	want_p = blade - fore * blade.dot(fore)
+	if have_p.length > 1e-5 and want_p.length > 1e-5:
+		turn = have_p.normalized().angle(want_p.normalized())
+		if have_p.cross(want_p).dot(fore) < 0.0:
+			turn = -turn
+		fa = Matrix.Rotation(turn, 3, fore) @ fa
+	have = fa @ b0
+	# The wrist: tip the blade toward the forearm's line (ulnar) or away
+	# (radial), only as far as a wrist goes.
+	tip = math.degrees(have.angle(fore)) - math.degrees(blade.angle(fore))
+	tip = max(-WRIST_RADIAL, min(WRIST_ULNAR, tip))
+	axis = have.cross(fore)
+	hand = fa @ wrist_in_fa
+	if axis.length > 1e-6:
+		hand = Matrix.Rotation(math.radians(tip), 3, axis.normalized()) @ hand
+	# Through the cut the wrist bends (toward the palm or the back of the
+	# hand) to roll an edge onto the tip's path, so the sword cuts with an
+	# edge, never the flat, within a wrist's range.
+	if cut is not None and cut[0] - 2 <= frame <= cut[1] + 2:
+		at = min(max(frame, cut[0]), cut[1])
+		way_ = _arm_tip(arm, k, at + 0.5, chest, shoulder) - _arm_tip(arm, k, at - 0.5, chest, shoulder)
+		grip = hand @ (wrist_in_fa.inverted() @ grip_in_fa)
+		b_now = grip @ Vector((0, 0, 1))
+		edge_now = grip @ Vector((0, 1, 0))
+		want = way_ - b_now * way_.dot(b_now)
+		if want.length > 1e-4:
+			roll = edge_now.angle(want.normalized())
+			if edge_now.cross(want).dot(b_now) < 0.0:
+				roll = -roll
+			# Either edge will do: the nearer one.
+			if roll > math.pi * 0.5:
+				roll -= math.pi
+			elif roll < -math.pi * 0.5:
+				roll += math.pi
+			share = 1.0 if cut[0] <= frame <= cut[1] else 0.5
+			roll = max(-math.radians(WRIST_FLEX), min(math.radians(WRIST_FLEX), roll)) * share
+			hand = Matrix.Rotation(roll, 3, b_now) @ hand
+	m = hand.to_4x4()
+	m.translation = wrist_at
+	goal.matrix_world = _tail_goal(arm, "Wrist.R", m)
+	mid = shoulder.lerp(wrist_at, 0.5)
+	out = elbow - mid
+	pole.location = elbow + (out.normalized() if out.length > 1e-4 else Vector((0, 0, -1))) * 0.4
+	bpy.context.view_layer.update()
+
+
+def _close_off_hand(arm, amount: float) -> None:
+	"""Closes the empty hand into a loose fist: its finger bones take the
+	weapon hand's grip, mirrored, `amount` of the way (Caleb saw it held
+	open like a claw in every frame)."""
+	for pb in arm.pose.bones:
+		if pb.name.endswith(".L") and pb.name.startswith(FINGERS):
+			other = arm.pose.bones.get(pb.name[:-2] + ".R")
+			if other is None:
+				continue
+			q = other.matrix_basis.to_quaternion()
+			mirrored = Quaternion((q.w, q.x, -q.y, -q.z))
+			now = pb.matrix_basis.to_quaternion()
+			pb.rotation_mode = "QUATERNION"
+			pb.rotation_quaternion = now.slerp(mirrored, amount)
+			pb.keyframe_insert("rotation_quaternion", frame=0)
+	bpy.context.view_layer.update()
+
+
+def _keep_wrist(arm, goal, s: str) -> None:
+	"""Turns the wrist goal so the hand bends no more than `WRIST_BEND` off
+	the forearm, about the wrist."""
+	fa = vb.bone_world(arm, "LowerArm." + s).to_3x3().normalized()
+	wm = vb.bone_world(arm, "Wrist." + s)
+	wr = wm.to_3x3().normalized()
+	y_fa = fa @ Vector((0, 1, 0))
+	y_hand = wr @ Vector((0, 1, 0))
+	bent = math.degrees(y_fa.angle(y_hand))
+	if bent <= WRIST_BEND:
+		return
+	axis = y_hand.cross(y_fa)
+	if axis.length < 1e-6:
+		return
+	q = Quaternion(axis.normalized(), math.radians(bent - WRIST_BEND))
+	m = (q.to_matrix() @ wr).to_4x4()
+	m.translation = wm.translation
+	shoulder = vb.bone_world(arm, "UpperArm." + s).translation
+	reach = sum(arm.pose.bones[b + s].length for b in ("UpperArm.", "LowerArm."))
+	out = m.translation - shoulder
+	if out.length > reach * ARM_REACH:
+		m.translation = shoulder + out.normalized() * reach * ARM_REACH
+	goal.matrix_world = _tail_goal(arm, "Wrist." + s, m)
 
 
 def _bake(arm, spec: dict) -> None:
@@ -426,6 +679,17 @@ def check(arm, spec: dict) -> dict:
 	roll = 0.0
 	last_edge = None
 	first, last = spec.get("cut", (-1, -1))
+	marks = spec.get("marks", {})
+	out_of_view = []
+	through_body = []
+	scene.frame_set(0)
+	hip_rest = vb.bone_world(arm, "Hips").translation.z
+	chest_rest = _yaw_of(arm, "Chest")
+	hips_low = 0.0
+	twist = 0.0
+	edge_off = 0.0
+	last_tip = None
+	arm_in_body = []
 	for frame in range(0, spec["frames"] + 1):
 		scene.frame_set(frame)
 		shoulder = vb.bone_world(arm, "UpperArm.R").translation
@@ -436,7 +700,8 @@ def check(arm, spec: dict) -> dict:
 			if last_edge is not None and frame > first:
 				was = last_edge - blade_m.col[2] * last_edge.dot(blade_m.col[2])
 				if was.length > 1e-6:
-					roll += math.degrees(was.normalized().angle(blade_m.col[1]))
+					turned = math.degrees(was.normalized().angle(blade_m.col[1]))
+					roll += min(turned, 180.0 - turned)
 			last_edge = blade_m.col[1].copy()
 		off = (_grip_world(arm, "L").translation - vb.bone_world(arm, "UpperArm.L").translation).length
 		off_worst = max(off_worst, off / reach)
@@ -445,8 +710,75 @@ def check(arm, spec: dict) -> dict:
 		right, up, ahead = -g.x, g.z, -g.y
 		if -0.3 < up < 0.12 and -0.3 < right < 0.15 and 0.0 < ahead < 0.45:
 			in_face.append(frame)
+		tip = grip + blade_m.col[2] * BLADE_LENGTH
+		if "cut" in spec and marks.get("lead", first) < frame <= marks.get("hit", last - 2) + 2 and last_tip is not None:
+			way = tip - last_tip
+			way = way - blade_m.col[2] * way.dot(blade_m.col[2])
+			if way.length > 0.01 and way.length > (tip - last_tip).length * 0.3:
+				off = math.degrees(way.normalized().angle(blade_m.col[1]))
+				# A double edge: either edge leading is a cut.
+				edge_off = max(edge_off, min(off, 180.0 - off))
+		last_tip = tip
+		for upper, lower in (("UpperArm.R", "LowerArm.R"), ("LowerArm.R", "Wrist.R")):
+			a, b = vb.bone_world(arm, upper).translation, vb.bone_world(arm, lower).translation
+			if any(_inside_trunk(arm, a.lerp(b, k / 4.0), 0.14) for k in range(1, 5)):
+				arm_in_body.append(frame)
+				break
+		points = [grip + blade_m.col[2] * (BLADE_LENGTH * k / 5.0) for k in range(1, 6)]
+		if marks.get("lead", 99) <= frame <= marks.get("hit", -1) and not any(_seen(arm, q) for q in points):
+			out_of_view.append(frame)
+		if any(_inside_body(arm, q) for q in points[1:]):
+			through_body.append(frame)
+		hips_low = max(hips_low, hip_rest - vb.bone_world(arm, "Hips").translation.z)
+		twist = max(twist, abs(math.remainder(_yaw_of(arm, "Chest") - chest_rest, math.tau)))
 	return {"reach_share_max": round(worst, 3), "off_reach_share_max": round(off_worst, 3), "frames_in_face": in_face,
-			"cut_roll_degrees": round(roll, 1)}
+			"cut_roll_degrees": round(roll, 1), "cut_out_of_view": out_of_view, "blade_through_body": through_body,
+			"hips_drop": round(hips_low, 3), "twist_degrees": round(math.degrees(twist), 1),
+			"edge_off_cut_degrees": round(edge_off, 1), "arm_in_body": arm_in_body}
+
+
+## How long the checked blade is (metres from the grip), and the first-person
+## view it must stay in (`vb.EYE_FOV` tall, 16:9).
+BLADE_LENGTH = 0.7
+VIEW_ASPECT = 16.0 / 9.0
+
+
+def _seen(arm, q: Vector) -> bool:
+	g = q - vb.eye_point(arm)
+	right, up, ahead = -g.x, g.z, -g.y
+	if ahead <= 0.05:
+		return False
+	half = math.tan(math.radians(vb.EYE_FOV) * 0.5)
+	return abs(up / ahead) < half and abs(right / ahead) < half * VIEW_ASPECT
+
+
+def _segment_distance(q: Vector, a: Vector, b: Vector) -> float:
+	ab = b - a
+	t = max(0.0, min(1.0, (q - a).dot(ab) / max(ab.length_squared, 1e-9)))
+	return (q - (a + ab * t)).length
+
+
+def _inside_trunk(arm, q: Vector, radius: float) -> bool:
+	w = lambda b: vb.bone_world(arm, b).translation
+	return _segment_distance(q, w("Hips"), w("Neck")) < radius
+
+
+def _inside_body(arm, q: Vector) -> bool:
+	"""True where `q` is inside the trunk or a thigh (rough capsules)."""
+	w = lambda b: vb.bone_world(arm, b).translation
+	if _segment_distance(q, w("Hips"), w("Neck")) < 0.12:
+		return True
+	for s in ("L", "R"):
+		if _segment_distance(q, w("UpperLeg." + s), w("LowerLeg." + s)) < 0.075:
+			return True
+	return False
+
+
+def _yaw_of(arm, bone: str) -> float:
+	"""The bone's turn about up, from the way the body faces (-Y)."""
+	m = vb.bone_world(arm, bone).to_3x3()
+	side = m @ Vector((1, 0, 0))
+	return math.atan2(side.y, side.x)
 
 
 def export(arm, actions: list, path: str, marks: dict) -> None:
