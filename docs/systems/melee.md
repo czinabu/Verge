@@ -221,7 +221,7 @@ date in the same PR.
   has no edge. Guns wear the same house finish (the weapon pass, to sit with
   the sci-fi armor, helmets and vehicles): `Look._dress_gun` turns a pack
   model's dark parts graphite (`GUN_FRAME`), its light parts ceramic
-  (`GUN_SHELL`; worn tan on the scrap rifle) and its warm parts the gun's
+  (`GUN_SHELL`) and its warm parts the gun's
   `GUN_GLOW` colour, lit softly, never a whole part aglow; each gun then
   wears its own kit (`Look._gun_kit`: coils, cells, a drum, a shell carrier),
   under a "Kit" node that `_measure_mounts` skips, so a kit never moves a

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ddk4eiowjk3m4"
-path="res://.godot/imported/Hero_Pistol.glb-e8007fc5764d0c75251f618ae032110b.scn"
+uid="uid://wrwqkm42x16k"
+path="res://.godot/imported/Verge_Scrap.glb-5bec1f7a174224a955fad0b882857cfc.scn"
 
 [deps]
 
-source_file="res://assets/hero/Hero_Pistol.glb"
-dest_files=["res://.godot/imported/Hero_Pistol.glb-e8007fc5764d0c75251f618ae032110b.scn"]
+source_file="res://assets/weapons/verge/Verge_Scrap.glb"
+dest_files=["res://.godot/imported/Verge_Scrap.glb-5bec1f7a174224a955fad0b882857cfc.scn"]
 
 [params]
 

@@ -65,6 +65,11 @@ PALETTE = {
 	"Glass": ((0.05, 0.12, 0.14), 0.0, 0.05, 0.0),
 	# A red warning light: a long scope's ranging lamp.
 	"Warn": ((1.0, 0.18, 0.1), 0.0, 0.4, 5.0),
+	# The scrap rifle's salvage: bare sheet steel gone dull, rusted pipe and
+	# cloth tape.
+	"Scrap": ((0.11, 0.105, 0.095), 0.7, 0.6, 0.0),
+	"Rust": ((0.11, 0.045, 0.022), 0.3, 0.85, 0.0),
+	"Tape": ((0.045, 0.042, 0.034), 0.0, 0.95, 0.0),
 }
 
 
