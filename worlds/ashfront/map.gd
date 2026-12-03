@@ -248,6 +248,9 @@ const TRENCHES := [
 ## piece is a few metres across and they stand `APPROACH_GAP` apart or more.
 const APPROACH_GAP := 15.0
 const APPROACH_MAX := 150
+## Metres from the camera within which the approach cover casts the sun's
+## shadow (`Look.prop_field`, `_dress_cover`).
+const APPROACH_SHADOW := 60.0
 const APPROACH_GRID := 4.0
 const SAPS := 12
 ## A sap: this many legs of this length, swinging this far either side of
@@ -1405,6 +1408,7 @@ func _add_approach_cover() -> void:
 	var layout_rng := _rng
 	_rng = rng
 	var spots := _cover_spots.size()
+	var pieces := _cover_pieces.size()
 	var placed := 0
 	var screens := 0
 	for i in order:
@@ -1445,6 +1449,8 @@ func _add_approach_cover() -> void:
 	# No litter behind it (`_dress_field`): it is cover nobody held yet, and
 	# a prop a spot would be a hundred more draws.
 	_cover_spots.resize(spots)
+	for i in range(pieces, _cover_pieces.size()):
+		_cover_pieces[i].set_meta("approach", true)
 	set_meta("approach_placed", placed)
 
 
@@ -2901,7 +2907,7 @@ func _dress_wrecks(art: Node3D) -> void:
 			return
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
 	if not approach_tanks.is_empty():
-		art.add_child(Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks))
+		art.add_child(Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks, APPROACH_SHADOW))
 	if not kit.is_empty():
 		var looks := KitMesh.trims(Color(0.7, 0.64, 0.58))
 		looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
@@ -3039,6 +3045,7 @@ func _dress_cover(art: Node3D) -> void:
 	var bag_at: Array[Transform3D] = []
 	var beam_at: Array[Transform3D] = []
 	var scans := []
+	var approach_scans := []
 	for piece in _cover_pieces:
 		if not await Look.breathe(art):
 			return
@@ -3046,7 +3053,8 @@ func _dress_cover(art: Node3D) -> void:
 		var shown := piece.get_child(1) as MeshInstance3D
 		var size: Vector3 = (shown.mesh as BoxMesh).size
 		var frame := Transform3D(Basis(Vector3.UP, piece.rotation.y), piece.position)
-		if _cover_scan(kind, frame, size, terrain.on_ground(piece.position.x, piece.position.z).y - piece.position.y, scans):
+		if _cover_scan(kind, frame, size, terrain.on_ground(piece.position.x, piece.position.z).y - piece.position.y,
+				approach_scans if piece.has_meta("approach") else scans):
 			shown.queue_free()
 			continue
 		var ground_y := -size.y * 0.5 + 0.8 * 0.5
@@ -3090,6 +3098,18 @@ func _dress_cover(art: Node3D) -> void:
 	if not scans.is_empty():
 		# Cover is drawn as far as anyone can shoot over it.
 		art.add_child(ScanProps.draw(scans, SCAN_TINT, FIELD * 2.0))
+	if not approach_scans.is_empty():
+		# The approach cover stands all over the open field: its sun shadow
+		# only near the camera, or every cascade draws it again.
+		var shown := ScanProps.draw(approach_scans, SCAN_TINT, FIELD * 2.0)
+		for node: GeometryInstance3D in shown.get_children():
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		art.add_child(shown)
+		var shade := ScanProps.draw(approach_scans, SCAN_TINT, APPROACH_SHADOW)
+		shade.name = "ScanShadows"
+		for node: GeometryInstance3D in shade.get_children():
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		art.add_child(shade)
 
 
 ## A barricade piece's scan fitted to its box (`ground` the ground's height
