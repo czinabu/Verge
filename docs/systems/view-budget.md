@@ -106,3 +106,29 @@ motion (`ShownMotion`) keep their own budgets for now; they are the
 frame-rate work's to move over. Bots past the second range are not posed
 at all but drawn as baked copies (`FarBodies`, its `far_range` is
 `RANGES[1]`; docs/systems/bodies-and-animation.md "Far bodies").
+
+
+## Waiting on the renderer
+
+Anything that asks the renderer for something back waits until it has
+caught up, and with Godot's separate render thread
+(`--render-thread separate`, which ran the 120-bot bench at 22 fps
+against 17.5 on Caleb's PC) every such question stops the frame and logs
+"causing RenderingServer synchronizations". So nothing that runs while
+playing reads back from it:
+
+- A mesh's arrays come from `MeshArrays.of(mesh, surface)`, read once and
+  kept until the mesh changes, never `surface_get_arrays` each time. The
+  arrays it hands out are shared: never write to them.
+- A skinned part's bone transforms are worked out from its `Skeleton3D`
+  (`PoseBaker._bind_transforms`), never `skeleton_bone_get_transform`.
+- A `ShaderMaterial` is copied with `Look.copy_shader_material`, never
+  `duplicate()`, which reads the shader's uniforms and their defaults from
+  the renderer (`get_shader_uniform_list`, `shader_get_parameter_default`).
+  `get_shader_parameter` on a material is fine: it reads what was set.
+- A texture's image (`get_image`) is read once and kept.
+- `RenderingServer` getters (`get_rendering_info`, measured render times)
+  belong in benches only.
+
+`tests/render_sync_tests.gd` checks the material copy.
+

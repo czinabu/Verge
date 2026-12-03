@@ -2059,7 +2059,7 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 			var bone := skeleton.find_bone(mi.skin.get_bind_name(i)) if mi.skin.get_bind_name(i) != "" else mi.skin.get_bind_bone(i)
 			owners[i] = skeleton.get_bone_name(bone) if bone >= 0 else ""
 		for surface in mi.mesh.get_surface_count():
-			var arr := mi.mesh.surface_get_arrays(surface)
+			var arr := MeshArrays.of(mi.mesh, surface)
 			if arr[Mesh.ARRAY_BONES] == null:
 				continue
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -2088,7 +2088,7 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 				continue
 			var at := onto * mi.global_transform
 			for surface in mi.mesh.get_surface_count():
-				for v: Vector3 in mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				for v: Vector3 in MeshArrays.of(mi.mesh, surface)[Mesh.ARRAY_VERTEX]:
 					_widen(at * v)
 	# How much the armor stands off the body round the chest, on average
 	# where it covers it: the hands are held that much further out.

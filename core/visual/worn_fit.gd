@@ -194,7 +194,7 @@ static func _sample(node: Node, xf: Transform3D, skip: Array, out: PackedVector3
 		for s in mi.mesh.get_surface_count():
 			if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
-			var arr := mi.mesh.surface_get_arrays(s)
+			var arr := MeshArrays.of(mi.mesh, s)
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var index := PackedInt32Array(arr[Mesh.ARRAY_INDEX]) if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 			var indexed := not index.is_empty()

@@ -1006,7 +1006,7 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 		if keep_named and not str(piece.name).begins_with("@"):
 			continue
 		var mat := _piece_material(piece)
-		var layout := _layout(piece.mesh.surface_get_arrays(0))
+		var layout := _layout(MeshArrays.of(piece.mesh, 0))
 		if mat == null or layout == "":
 			continue
 		var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
@@ -1090,7 +1090,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 					skin.add_bind(bone, pose)
 			remap.append(binds[bind_key])
 		for i in part.mesh.get_surface_count():
-			var arrays := part.mesh.surface_get_arrays(i)
+			var arrays := MeshArrays.of(part.mesh, i)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null or points.is_empty():
 				continue
@@ -1147,14 +1147,14 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var first: Array = (pieces[0] as MeshInstance3D).mesh.surface_get_arrays(0)
+	var first: Array = MeshArrays.of((pieces[0] as MeshInstance3D).mesh, 0)
 	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
 	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
 	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
 	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
 	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
 	for piece: MeshInstance3D in pieces:
-		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		var arrays: Array = MeshArrays.of(piece.mesh, 0)
 		var xform := piece.transform
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
@@ -1724,13 +1724,13 @@ func _pop_storm(mat: ShaderMaterial, accent: Color) -> ShaderMaterial:
 			return lit
 		if extend <= 0.0:
 			return _folded_copy(lit)
-		var part := lit.duplicate() as ShaderMaterial
+		var part := copy_shader_material(lit)
 		part.set_meta("tech_full", lit)
 		part.set_shader_parameter("extend", extend)
 		return part
 	var use := mat
 	if float(pop) < 0.5:
-		use = mat.duplicate() as ShaderMaterial
+		use = copy_shader_material(mat)
 		use.set_shader_parameter("storm_pop", 1.0)
 	use.set_shader_parameter("storm_rim", Vector3(accent.r, accent.g, accent.b))
 	_bind_storm(use)
@@ -4935,7 +4935,7 @@ func set_extend(model: Node3D, extend: float) -> void:
 			elif extend <= 0.0:
 				pick = folded
 			else:
-				pick = mat if mat != full and mat != folded else full.duplicate() as ShaderMaterial
+				pick = mat if mat != full and mat != folded else copy_shader_material(full)
 				pick.set_meta("tech_full", full)
 				pick.set_shader_parameter("extend", extend)
 			if pick != mat:
@@ -5029,6 +5029,48 @@ func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: 
 	return mat
 
 
+## The uniforms each shader declares, by its code (no renderer asked):
+## [code length, names].
+static var _uniforms := {}
+static var _uniform_regex: RegEx
+
+
+## A copy of `mat` as `duplicate()` makes it (shader, priority, next pass,
+## every parameter set on it, its metadata), without the property list
+## `duplicate()` reads, which asks the renderer for the shader's uniforms
+## and their defaults and so waits on it (every frame under a separate
+## render thread). A parameter never set keeps the shader's default, as it
+## would in a duplicate.
+static func copy_shader_material(mat: ShaderMaterial) -> ShaderMaterial:
+	var copy := ShaderMaterial.new()
+	copy.shader = mat.shader
+	copy.render_priority = mat.render_priority
+	copy.next_pass = mat.next_pass
+	for param: String in _uniform_names(mat.shader):
+		var value: Variant = mat.get_shader_parameter(param)
+		if value != null:
+			copy.set_shader_parameter(param, value)
+	for key: StringName in mat.get_meta_list():
+		copy.set_meta(key, mat.get_meta(key))
+	return copy
+
+
+static func _uniform_names(shader: Shader) -> PackedStringArray:
+	if shader == null:
+		return PackedStringArray()
+	var code := shader.code
+	var known: Variant = _uniforms.get(shader.get_instance_id())
+	if known != null and int(known[0]) == code.length():
+		return known[1]
+	if _uniform_regex == null:
+		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
+	var names := PackedStringArray()
+	for found in _uniform_regex.search_all(code):
+		names.append(found.get_string(1))
+	_uniforms[shader.get_instance_id()] = [code.length(), names]
+	return names
+
+
 ## The folded copy of the drawn-out material `full` (one marked "tech_fold"),
 ## made the first time it is asked for. Every drawn-out material has one,
 ## including copies of it (a storm-lit one, `_pop_storm`), so `set_extend`
@@ -5038,7 +5080,7 @@ func _folded_copy(full: ShaderMaterial) -> ShaderMaterial:
 	var known: WeakRef = _folded.get(id)
 	var folded: ShaderMaterial = known.get_ref() if known != null else null
 	if folded == null:
-		folded = full.duplicate() as ShaderMaterial
+		folded = copy_shader_material(full)
 		folded.set_shader_parameter("extend", 0.0)
 		folded.set_meta("tech_full", full)
 		_folded[id] = weakref(folded)
