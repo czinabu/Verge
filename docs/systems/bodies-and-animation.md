@@ -419,8 +419,13 @@ date in the same PR.
   clips are keyed slower and shorter than they play: `Locomotion` runs
   them at its relaxed cadence and stretches the stride to the speed.
   They are marked "grounded", and `Locomotion`'s settle (made for the
-  pack's hopping clips) leaves them whole (`_settle_keep`). Change them
-  in `gait.py` and export again; `tests/run_feel_tests.gd` measures them.
+  pack's hopping clips) leaves them whole (`_settle_keep`). The fists
+  swing on an arc eased in short of the arm's reach (`soft_reach`) and
+  bend off the forearm eased toward the wrist's limit (`soft_wrist`):
+  clamped hard, the pumping arm stopped dead at either and then snapped
+  on, which `tests/hold_steady_tests.gd` caught as a twitch at a sprint.
+  Change them in `gait.py` and export again; `tests/run_feel_tests.gd`
+  measures them.
   The strafe right is the strafe
   left mirrored (`_mirror`): the pack's own steps shorter and measured at
   a third of the speed. The clips the game's gun poses are tuned on (the
