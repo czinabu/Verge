@@ -62,10 +62,25 @@ static func _check(t: Node, id: String) -> void:
 	var hands := {"R": _hand_skin(sk, "R"), "L": _hand_skin(sk, "L")}
 	t.check(not hands["R"].is_empty() and (hands["R"][1] as PackedVector3Array).size() > 50,
 			"%s: the weapon hand's skin is found (%d points)" % [id, (hands["R"][1] as PackedVector3Array).size() if not hands["R"].is_empty() else 0])
+	var marks := func(tag: String) -> void:
+		if not OS.has_environment("HAND_MARKS"):
+			return
+		print("  -- ", tag)
+		var inv := weapon.visual.global_transform.affine_inverse()
+		for mk: String in ["Grip", "Trigger", "ForeGrip", "MagWell"]:
+			var m := weapon.visual.find_child(mk, true, false) as Node3D
+			if m != null:
+				print("  mark ", mk, " ", inv * m.global_position)
+		for b: String in ["Wrist.R", "Wrist.L", "Index1.R", "Index1.L", "Middle1.R", "Middle1.L"]:
+			var bi := sk.find_bone(b)
+			if bi >= 0:
+				print("  bone ", b, " ", inv * (sk.global_transform * sk.get_bone_global_pose(bi)).origin)
 	var worst := {"R": [0.0, ""], "L": [0.0, ""]}
 	var frame := [0]
 	var measure := func() -> void:
 		frame[0] += 1
+		if frame[0] == 30 or frame[0] == 70:
+			marks.call("ready" if frame[0] == 30 else "aim")
 		if frame[0] % 4 != 0:
 			return
 		for side: String in ["R", "L"]:
