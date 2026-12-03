@@ -53,7 +53,7 @@ date in the same PR.
   ordinary gear. A gun's Mk2 and Mk3 (`ItemDB._weapon_tier`) improve its
   handling only (`WEAPON_HANDLING`: magazine, reload, kick, reach), never
   damage or rate of fire, and come from the gun's own blueprint, like a
-  rig's. Crafting is done at the fabricator in the base's workshop
+  rig's. Crafting is done at the fabricator in the base's stores
   (`HomeBase.CraftConsole`, the hub's "craft" section, `craft_panel.gd`):
   `Profile.craft` solo, `NetSession.craft` online, where only
   `StashService.craft` decides. Each world has its own job (DESIGN.md

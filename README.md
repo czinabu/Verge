@@ -112,9 +112,11 @@ a tag over it says what it is and what it is worth.
 
 Every weapon you own hangs on one rack in the **armory**, the alcove off the
 left of the room: long guns on its back wall, sidearms on one side and melee
-on the other. The locker stands at its way in. The gunsmith bench has its
-own workshop corner just inside, on the left, with the fabricator beside it.
-It holds one gun at a time: press **F** on it and the view moves in. Scroll
+on the other. The locker stands at its way in. The gunsmith bench stands
+on the firing range, behind the firing line, and the fabricator in the
+stores. The briefing room holds the war table (who is in your base, what
+they carry, and where the open portal leads) and the world board (how each
+world is doing). The bench holds one gun at a time: press **F** on it and the view moves in. Scroll
 to turn through your guns and click to pick one, then scroll between its
 attachment slots, click one, scroll through what you own for it (shown on
 the gun as you go) and click to fit it. Right click steps back, **Esc**

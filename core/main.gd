@@ -807,6 +807,10 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.show_gear(stash, loadout, upgrades, plan)
 	if not base.read_only:
 		base.set_scrip(hub.scrip())
+	if net != null and is_instance_valid(net):
+		# The briefing room's world board reads the server's news of its
+		# worlds: the session's own dictionary, so it stays current.
+		base.world_status = net.world_status
 	add_child(base)
 	base.equip_requested.connect(_on_base_equip)
 	base.upgrade_requested.connect(_on_base_upgrade)

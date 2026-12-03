@@ -3,9 +3,10 @@ extends Node3D
 ## A player's home base: a steel hub you walk around in, with a room off it
 ## in each of its six sockets (`BasePlan`) and everything in your stash on
 ## show in those rooms: every weapon on the armory's rack, armor, helmets,
-## rigs and chips in the gear hall, vehicles in the garage, supplies and
-## trophies in the stores, the gunsmith bench and fabricator in the
-## workshop, and the wardrobe, records, mastery and trader consoles in ops.
+## rigs and chips in the gear hall, vehicles in the garage, supplies,
+## trophies and the fabricator in the stores, the war table and world board
+## in the briefing room, and the wardrobe, records, mastery and trader
+## consoles in ops. The gunsmith bench stands on the firing range.
 ## Which room stands in which socket is the owner's choice, made at the plan
 ## table in the middle of the hub (`plan_used`, `room_placed`); the hub
 ## keeps the door, the locker, the wall mirror and room for a portal, and the
@@ -209,13 +210,14 @@ const STATIONS := {
 ## One gun sits on it at a time: using the bench brings the view to it,
 ## where the wheel turns through your guns and then each attachment slot's
 ## choices, shown on the gun as you go (`bench_used`).
-const BENCH_AT := Vector3(-1.2, 0.0, -9.1)
-const BENCH_YAW := 0.0
 const BENCH_RANGE_AT := Vector2(-3.75, 2.2)
-## The fabricator: the crafting console. It stays in the workshop, where
-## the bench stood before it moved to the range (`craft_transform`), facing
-## whoever comes in.
+## The fabricator: the crafting console. It stands in the stores, with the
+## materials it makes things from (`craft_transform`): against the left-hand
+## wall just inside the way in, facing into the room, in the shelves and
+## plinths styles; against the back wall in the cargo style.
 const CRAFT_ID := "craft"
+const CRAFT_AT := Vector3(-4.3, 0.0, -1.5)
+const CRAFT_YAW := PI / 2.0
 const CRAFT_TITLE := "Fabricator"
 const CRAFT_COLOR := Color(0.3, 0.9, 1.0)
 ## Until the ops consoles are bought, each of these stations also shows the
@@ -259,8 +261,10 @@ const PLAN_SCREEN_AT := Transform3D(Basis(Vector3.RIGHT, -0.85), Vector3(0.0, 1.
 const STYLE_PIECES := {
 	"vault": [[Vector3(0, 1.6, -5.4), Vector3(0.4, 3.2, 6.4)]],
 	"gallery": [[Vector3(0, 0.5, -4.95), Vector3(1.5, 1.0, 4.1)]],
-	"island": [[Vector3(-0.9, 3.0, -5.4), Vector3(2.4, 0.1, 1.0)]],
-	"pit": [[Vector3(1.4, 0.05, -5.0), Vector3(2.4, 0.1, 4.2)], [Vector3(1.4, 4.1, -5.0), Vector3(3.6, 0.3, 0.3)]],
+	"table": [[Vector3(0, 3.7, -9.65), Vector3(8.0, 3.0, 0.1)]],
+	"theatre": [[Vector3(0, 3.8, -9.65), Vector3(8.0, 3.0, 0.1)], [Vector3(0, 0.25, -3.2), Vector3(7.8, 0.5, 0.6)],
+		[Vector3(0, 0.25, -4.8), Vector3(7.8, 0.5, 0.6)]],
+	"pit": [[Vector3(0.9, 0.05, -5.2), Vector3(4.6, 0.1, 4.6)], [Vector3(-4.65, 3.4, -5.2), Vector3(0.1, 3.0, 8.0)]],
 	"showroom": [[Vector3(0, 0.05, -4.6), Vector3(3.6, 0.1, 3.6)]],
 	"lift": [[Vector3(-2.3, 2.45, -5.5), Vector3(2.4, 0.12, 4.2)], [Vector3(2.3, 2.45, -5.5), Vector3(2.4, 0.12, 4.2)]],
 	"ring": [[Vector3(0, 0.05, -5.4), Vector3(6.0, 0.1, 6.0)]],
@@ -289,7 +293,7 @@ const KIND_ROOMS := {
 ## Each room's colour: the lit edge of its name plate over the doorway and
 ## its tile on the plan table.
 const ROOM_COLORS := {
-	"armory": Color(1.0, 0.55, 0.25), "workshop": Color(1.0, 0.78, 0.35), "garage": Color(0.95, 0.8, 0.3),
+	"armory": Color(1.0, 0.55, 0.25), "briefing": Color(1.0, 0.78, 0.35), "garage": Color(0.95, 0.8, 0.3),
 	"ops": Color(0.75, 0.55, 1.0), "gear": Color(0.4, 0.75, 1.0), "stores": Color(0.45, 0.9, 0.6),
 	"lounge": Color(1.0, 0.6, 0.42),
 }
@@ -871,9 +875,9 @@ func bench_transform() -> Transform3D:
 	return _spot(Vector3(-lane_size.x * 0.5 + 0.42, 0.0, -start - 1.6), PI / 2.0)
 
 
-## Where the fabricator stands: the workshop's bench spot in its style.
+## Where the fabricator stands: its spot in the stores, in the stores' style.
 func craft_transform() -> Transform3D:
-	return room_transform("workshop") * style_spot("workshop", "bench", _spot(BENCH_AT, BENCH_YAW))
+	return room_transform("stores") * style_spot("stores", CRAFT_ID, _spot(CRAFT_AT, CRAFT_YAW))
 
 
 ## A number with thousands separators: 1200 -> "1,200".
@@ -1015,6 +1019,7 @@ func _physics_process(delta: float) -> void:
 	_tick_toy_throws(delta)
 	_tick_guests()
 	_tick_ready_pads()
+	_tick_briefing(delta)
 	_range_time += delta
 	for target in targets:
 		target.place(_range_time)
@@ -1405,10 +1410,9 @@ func in_armory(point: Vector3) -> bool:
 	return room_at(point) == "armory"
 
 
-## True if `point` (local to the base) is inside the workshop, the gunsmith's
-## room.
-func in_workshop(point: Vector3) -> bool:
-	return room_at(point) == "workshop"
+## True if `point` (local to the base) is inside the briefing room.
+func in_briefing(point: Vector3) -> bool:
+	return room_at(point) == "briefing"
 
 
 ## Where a spot is in the base, and which way it faces: local +Z points out
@@ -1558,8 +1562,6 @@ func _style_spot(kind: String, index: int, style: String, whole: bool, back: flo
 					var left := index < (3 if whole else 1)
 					var along := float(index % 3) if whole else 0.0
 					return _spot(Vector3((-1.0 if left else 1.0) * (2.6 + 0.8 * along), 1.3, -0.45), PI)
-		"island":
-			pass
 		"showroom":
 			if kind == "bay":
 				if not whole:
@@ -1666,13 +1668,35 @@ func style_spot(room: String, id: String, fallback: Transform3D) -> Transform3D:
 
 ## `style_spot` for any style, whole or small.
 func style_station_spot(room: String, id: String, style: String, whole: bool, fallback: Transform3D) -> Transform3D:
+	var back := -(socket_size.z if whole else small_depth)
 	match style:
-		"island":
-			if id == "bench":
-				return _spot(Vector3(-0.9, 0, -5.4), 0.0)
+		"table":
+			# The briefing room: the war table in the middle, the board on
+			# the back wall facing the way in.
+			match id:
+				"table":
+					return _spot(Vector3(0, 0, -5.0), 0.0)
+				"board":
+					return _spot(Vector3(0, 3.7, back + 0.1), 0.0)
+		"theatre":
+			# Two rows of seats facing the board, the table at the front
+			# under it.
+			match id:
+				"table":
+					return _spot(Vector3(0, 0, back + 2.2), 0.0)
+				"board":
+					return _spot(Vector3(0, 3.8, back + 0.1), 0.0)
 		"pit":
-			if id == "bench":
-				return _spot(Vector3(-socket_size.x * 0.5 + 0.6, 0, -4.4), PI / 2.0)
+			# The table down in the pit, the board on the left-hand wall.
+			match id:
+				"table":
+					return _spot(Vector3(0.9, 0, -5.2), 0.0)
+				"board":
+					return _spot(Vector3(-socket_size.x * 0.5 + 0.1, 3.4, -5.2), PI / 2.0)
+		"cargo":
+			if id == CRAFT_ID:
+				# Against the back wall, between the crates and the pallet rack.
+				return _spot(Vector3(0, 0, back + 0.45), 0.0)
 		"war_table":
 			var table := Vector3(0, 0, -5.2 if whole else -3.0)
 			var at: Vector3 = {"wardrobe": Vector3(-3.3, 0, -2.2), "records": Vector3(-3.3, 0, -8.2),
@@ -2155,34 +2179,8 @@ func _furnish_style(room: String, style: String) -> void:
 			_box(Vector3(1.5, 0.95, length), Vector3(0, 0.475, mid), _shell("seal"))
 			_target().add_child(_glass(Vector3(1.5, 0.04, length), Vector3(0, 1.0, mid)))
 			_target().add_child(_part(Vector3(1.52, 0.03, length + 0.02), Vector3(0, 0.93, mid), cyan, true))
-		"island":
-			# A lamp rig over the bench and a pegboard of lit tool outlines
-			# on the back wall.
-			var bench := style_station_spot(room, "bench", style, whole, Transform3D.IDENTITY)
-			for x: float in [-1.4, 1.4]:
-				_target().add_child(_part(Vector3(0.06, 0.06, 2.4), bench * Vector3(x * 0.6, 3.0, 0), steel))
-				_target().add_child(_part(Vector3(0.04, socket_size.y - 3.0, 0.04), bench * Vector3(x * 0.6, (socket_size.y + 3.0) * 0.5, 0), steel))
-			_target().add_child(_part(Vector3(1.8, 0.04, 0.3), bench * Vector3(0, 2.95, 0), warm, true))
-			_target().add_child(_part(Vector3(side * 2.0 - 1.2, 2.2, 0.04), Vector3(0, 2.1, back + 0.12), Color(0.18, 0.19, 0.21)))
-			for k in 7:
-				var x := -3.0 + 1.0 * k
-				_target().add_child(_part(Vector3(0.08, 0.5 + 0.12 * (k % 3), 0.02), Vector3(x, 2.2, back + 0.15), amber, true))
-				_target().add_child(_part(Vector3(0.3, 0.06, 0.02), Vector3(x, 2.5 + 0.06 * (k % 3), back + 0.15), amber, true))
-			for x: float in [-1.0, 1.0]:
-				_box(Vector3(1.1, 1.0, 0.6), Vector3(x * (side - 0.8), 0.5, back + 0.4), _shell("seal"))
-				_target().add_child(_part(Vector3(1.0, 0.02, 0.01), Vector3(x * (side - 0.8), 0.7, back + 0.71), warm, true))
-		"pit":
-			# An inspection pit plate in the floor with hazard edges, and a
-			# hoist gantry over it.
-			var at := Vector3(1.4, 0, -5.0)
-			_target().add_child(_part(Vector3(2.4, 0.012, 4.2), at + Vector3(0, 0.006, 0), Color(0.06, 0.06, 0.07)))
-			for edge: float in [-1.0, 1.0]:
-				_target().add_child(_part(Vector3(2.5, 0.016, 0.12), at + Vector3(0, 0.008, edge * 2.1), amber, true))
-				_target().add_child(_part(Vector3(0.12, 0.016, 4.3), at + Vector3(edge * 1.2, 0.008, 0), amber, true))
-				_box(Vector3(0.2, 4.0, 0.2), at + Vector3(edge * 1.6, 2.0, 0), _shell("seal"))
-			_target().add_child(_part(Vector3(3.6, 0.3, 0.3), at + Vector3(0, 4.1, 0), steel))
-			_target().add_child(_part(Vector3(0.04, 1.4, 0.04), at + Vector3(0, 3.25, 0), dark))
-			_target().add_child(_part(Vector3(0.3, 0.2, 0.3), at + Vector3(0, 2.5, 0), amber))
+		"table", "theatre", "pit":
+			_furnish_briefing(room, style, whole)
 		"showroom":
 			# A turntable under the first bay with a lit rim, and a lit
 			# band round the walls.
@@ -2325,6 +2323,243 @@ func _furnish_style(room: String, style: String) -> void:
 				for z: float in [-1.5, -3.5, -5.3, -7.1, -9.1]:
 					_box(Vector3(0.1, 3.0, 0.1), Vector3(side - 0.12, 1.5, z), _shell("seal"))
 					_box(Vector3(0.1, 3.0, 0.1), Vector3(side - 0.78, 1.5, z), _shell("seal"))
+
+
+# --- The briefing room (DESIGN.md "Home base", the Ready Room) ---------------
+# Where a squad gathers to plan a trip: the war table, with everyone in the
+# base over it as a hologram (their kit and whether they stand on a ready
+# pad) under where the open portal leads, and the world board on the wall,
+# a column for each world saying how it is doing (`world_status`, what the
+# server last told this game; nothing offline). Only a view: nothing here
+# changes a result, and the portal is still opened from the watch. Plain
+# Label3D text, changed only when it changes (`_tick_briefing`).
+
+## How often the briefing room's text is looked at again, in seconds.
+const BRIEFING_EVERY := 0.5
+## The war table's top: its size and height.
+const WAR_TABLE_SIZE := Vector2(3.0, 2.0)
+const WAR_TABLE_TOP := 0.95
+## The world board's size on its wall, and the most columns across it.
+const BOARD_SIZE := Vector2(8.0, 3.0)
+const BOARD_COLUMNS := 4
+## Each world's news as the server last told this game (`NetSession.world_status`,
+## shared, so it stays current): world id -> its `Raid.status()`. Empty offline.
+var world_status := {}
+## The war table's hologram: the line over it, and a card for each of a squad.
+var briefing_header: Label3D
+var briefing_cards: Array[Label3D] = []
+## The world board: world id -> its column.
+var board_cells := {}
+var _briefing_wait := 0.0
+
+
+## The briefing room in `style`: the war table, the world board and what the
+## style adds (rows of seats, or the pit and its rail), into `_into`.
+func _furnish_briefing(room: String, style: String, whole: bool) -> void:
+	var steel := Color(0.24, 0.25, 0.27)
+	var dark := Color(0.13, 0.13, 0.14)
+	var cyan := Color(0.45, 0.9, 1.0)
+	var amber := Color(1.0, 0.62, 0.22)
+	var side := socket_size.x * 0.5
+	var table := style_station_spot(room, "table", style, whole, Transform3D.IDENTITY)
+	var board := style_station_spot(room, "board", style, whole, Transform3D.IDENTITY)
+	match style:
+		"theatre":
+			# Two rows of benches across the room either side of an aisle,
+			# all facing the board.
+			for row in 2:
+				var z := -3.2 - 1.6 * row
+				for x: float in [-1.0, 1.0]:
+					var at := Vector3(x * 2.3, 0.0, z)
+					_box(Vector3(3.2, 0.45, 0.55), at + Vector3(0, 0.225, 0), _shell("seal"))
+					_target().add_child(_part(Vector3(3.2, 0.5, 0.08), at + Vector3(0, 0.7, 0.26), dark))
+					_target().add_child(_part(Vector3(3.22, 0.02, 0.02), at + Vector3(0, 0.46, -0.28), cyan, true))
+		"pit":
+			# A dark pit plate round the table with lit edges, and a rail
+			# round three sides, open toward the way in.
+			var at := table.origin
+			var half := 2.3
+			_target().add_child(_part(Vector3(half * 2.0, 0.012, half * 2.0), at + Vector3(0, 0.006, 0), Color(0.06, 0.06, 0.07)))
+			for edge: float in [-1.0, 1.0]:
+				_target().add_child(_part(Vector3(half * 2.0 + 0.1, 0.016, 0.1), at + Vector3(0, 0.008, edge * half), amber, true))
+				_target().add_child(_part(Vector3(0.1, 0.016, half * 2.0 + 0.1), at + Vector3(edge * half, 0.008, 0), amber, true))
+			for rail: Array in [[Vector3(0, 1.0, -half), Vector3(half * 2.0, 0.06, 0.06)],
+					[Vector3(-half, 1.0, 0), Vector3(0.06, 0.06, half * 2.0)], [Vector3(half, 1.0, 0), Vector3(0.06, 0.06, half * 2.0)]]:
+				_target().add_child(_part(rail[1], at + rail[0], steel))
+			for post: Vector3 in [Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(-half, 0, half), Vector3(half, 0, half),
+					Vector3(-half, 0, 0), Vector3(half, 0, 0)]:
+				_box(Vector3(0.08, 1.0, 0.08), at + post + Vector3(0, 0.5, 0), _shell("seal"))
+	_build_war_table(table, style == "theatre")
+	_build_world_board(board)
+	if Look.enabled:
+		var glow := Look.lamp(Color(0.5, 0.85, 1.0), 1.4, 4.0)
+		glow.position = table * Vector3(0, 2.0, 0)
+		_target().add_child(glow)
+	_refresh_briefing()
+
+
+## The war table at `where` (room space): a dark top with a lit map grid, and
+## over it the hologram's line and a card for each of a squad. `small` is the
+## theatre's shorter table at the front.
+func _build_war_table(where: Transform3D, small: bool) -> void:
+	var size := WAR_TABLE_SIZE * (Vector2(0.85, 0.7) if small else Vector2.ONE)
+	var node := Node3D.new()
+	node.name = "WarTable"
+	node.transform = where
+	_target().add_child(node)
+	var room_node := _into
+	_into = node
+	_box(Vector3(size.x, WAR_TABLE_TOP, size.y), Vector3(0, WAR_TABLE_TOP * 0.5, 0), _shell("seal"))
+	_into = room_node
+	var map := Color(0.4, 0.85, 1.0)
+	node.add_child(_part(Vector3(size.x - 0.2, 0.02, size.y - 0.2), Vector3(0, WAR_TABLE_TOP + 0.01, 0), Color(0.05, 0.12, 0.16), true))
+	for k in 5:
+		node.add_child(_part(Vector3(0.02, 0.025, size.y - 0.3), Vector3(-size.x * 0.4 + size.x * 0.2 * k, WAR_TABLE_TOP + 0.02, 0), map, true))
+	for k in 3:
+		node.add_child(_part(Vector3(size.x - 0.3, 0.025, 0.02), Vector3(0, WAR_TABLE_TOP + 0.02, -size.y * 0.3 + size.y * 0.3 * k), map, true))
+	briefing_header = _label("", Color(1.0, 0.8, 0.45), 0.13)
+	briefing_header.name = "Header"
+	briefing_header.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	briefing_header.double_sided = true
+	briefing_header.position = Vector3(0, WAR_TABLE_TOP + 1.05, 0)
+	node.add_child(briefing_header)
+	briefing_cards.clear()
+	for i in READY_PADS:
+		var card := _label("", READY_PAD_COLORS[i % READY_PAD_COLORS.size()].lightened(0.55), 0.075)
+		card.name = "Card_%d" % i
+		card.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		card.double_sided = true
+		card.position = Vector3((float(i) - (READY_PADS - 1) * 0.5) * size.x / float(READY_PADS), WAR_TABLE_TOP + 0.45, 0)
+		card.visible = false
+		node.add_child(card)
+		briefing_cards.append(card)
+
+
+## The world board at `where` (room space, facing the room): a dark lit panel
+## with a column for each world a portal from here can reach (`board_worlds`).
+func _build_world_board(where: Transform3D) -> void:
+	var node := Node3D.new()
+	node.name = "WorldBoard"
+	node.transform = where
+	_target().add_child(node)
+	node.add_child(_part(Vector3(BOARD_SIZE.x + 0.2, BOARD_SIZE.y + 0.2, 0.06), Vector3.ZERO, Color(0.1, 0.1, 0.11)))
+	node.add_child(_part(Vector3(BOARD_SIZE.x, BOARD_SIZE.y, 0.02), Vector3(0, 0, 0.035), Color(0.03, 0.08, 0.12), true))
+	node.add_child(_part(Vector3(BOARD_SIZE.x, 0.03, 0.02), Vector3(0, BOARD_SIZE.y * 0.5 - 0.35, 0.05), Color(0.4, 0.85, 1.0), true))
+	var title := _label("THE WORLDS", Color(0.55, 0.9, 1.0), 0.2)
+	title.name = "Title"
+	title.outline_size = 0
+	title.position = Vector3(0, BOARD_SIZE.y * 0.5 - 0.18, 0.06)
+	node.add_child(title)
+	board_cells.clear()
+	var ids := board_worlds()
+	if ids.is_empty():
+		return
+	var columns := mini(ids.size(), BOARD_COLUMNS)
+	var rows := ceili(float(ids.size()) / float(columns))
+	var cell := Vector2(BOARD_SIZE.x / float(columns), (BOARD_SIZE.y - 0.45) / float(rows))
+	for i in ids.size():
+		var label := _label("", Color(0.85, 0.92, 1.0), 0.12)
+		label.name = "World_%s" % ids[i]
+		label.outline_size = 0
+		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.width = (cell.x - 0.2) / label.pixel_size
+		var col := i % columns
+		var row := i / columns
+		label.position = Vector3(-BOARD_SIZE.x * 0.5 + cell.x * (col + 0.5), BOARD_SIZE.y * 0.5 - 0.5 - cell.y * row, 0.06)
+		node.add_child(label)
+		board_cells[ids[i]] = label
+
+
+## The worlds on the board: every world a portal from the base deploys into.
+static func board_worlds() -> Array[String]:
+	var out: Array[String] = []
+	for world in Worlds.raid_worlds():
+		out.append(world.id)
+	return out
+
+
+## What the war table's line says: where the open portal leads, or how to
+## open one.
+func briefing_header_text() -> String:
+	if portal != null and is_instance_valid(portal) and portal.is_open():
+		return "PORTAL OPEN\n%s" % Portal.title_of(portal.destination).to_upper()
+	return "NO PORTAL OPEN\nOpen one from your watch"
+
+
+## A squadmate's card over the war table: who, their first gun, their armor
+## and load, and whether they stand on a ready pad.
+func briefing_card(actor: Actor) -> String:
+	return "%s\n%s" % [kit_lines(actor), "READY" if pad_of(actor) >= 0 else "Not on a pad"]
+
+
+## What a world's column on the board says: its name, what is at stake there
+## and how many it takes, then its news (`status`, one world's
+## `Raid.status()`). `online` false says there is no news offline.
+static func board_text(world_id: String, status: Dictionary, online: bool) -> String:
+	var world := Worlds.get_world(world_id)
+	if world == null:
+		return world_id
+	var stake := "Full loot"
+	if world.keep_gear_on_death:
+		stake = "You keep your kit"
+	elif world.death_drops_scrip:
+		stake = "You drop scrip"
+	var lines: Array[String] = [world.display_name.to_upper(), "%s  ·  %d players" % [stake, world.max_players]]
+	if not online:
+		lines.append("No word offline")
+	elif status.is_empty():
+		lines.append("No news yet")
+	else:
+		var players := int(status.get("players", 0))
+		lines.append("%s  ·  %s" % [str(status.get("level", "Quiet")).to_upper(),
+				"1 there now" if players == 1 else "%d there now" % players])
+		if int(status.get("bounty", 0)) > 0:
+			lines.append("Top bounty %d scrip" % int(status.bounty))
+		if str(status.get("event", "")) != "":
+			lines.append(str(status.event))
+		if str(status.get("storm", "")) != "":
+			lines.append(str(status.storm))
+	return "\n".join(lines)
+
+
+## Looks at the briefing room's text again every `BRIEFING_EVERY` seconds.
+func _tick_briefing(delta: float) -> void:
+	_briefing_wait -= delta
+	if _briefing_wait > 0.0:
+		return
+	_briefing_wait = BRIEFING_EVERY
+	_refresh_briefing()
+
+
+## Sets the war table's and the board's text, touching a label only when
+## what it says changed.
+func _refresh_briefing() -> void:
+	if briefing_header != null and is_instance_valid(briefing_header):
+		_set_text(briefing_header, briefing_header_text())
+		var people := pad_people()
+		for i in briefing_cards.size():
+			var card: Label3D = briefing_cards[i]
+			if not is_instance_valid(card):
+				continue
+			var text := briefing_card(people[i]) if i < people.size() else ""
+			_set_text(card, text)
+			card.visible = text != ""
+	var online := not world_status.is_empty()
+	for id: String in board_cells:
+		var cell: Variant = board_cells[id]
+		if cell != null and is_instance_valid(cell):
+			var entry: Variant = world_status.get(id, {})
+			_set_text(cell, board_text(id, entry if typeof(entry) == TYPE_DICTIONARY else {}, online))
+			var war := float((entry as Dictionary).get("war", 0.0)) if typeof(entry) == TYPE_DICTIONARY else 0.0
+			# Pale while a world is quiet, toward red as its war heats up,
+			# the same as the plaza's gate signs.
+			(cell as Label3D).modulate = Color(0.8, 0.9, 1.0).lerp(Color(1.0, 0.3, 0.2), clampf(war, 0.0, 1.0))
+
+
+static func _set_text(label: Label3D, text: String) -> void:
+	if label.text != text:
+		label.text = text
 
 
 # --- The lounge (DESIGN.md "The lounge") ----------------------------------------
@@ -3418,6 +3653,13 @@ func _tick_ready_pads() -> void:
 ## What a pad's card says about who stands on it: their name, the gun in
 ## their first weapon, their armor and how heavy a load they carry, then READY.
 func pad_card(actor: Actor) -> String:
+	return "%s\nREADY" % kit_lines(actor)
+
+
+## Who `actor` is and what they carry, for a ready pad's card and the war
+## table: their name, the gun in their first weapon, their armor and their
+## load.
+func kit_lines(actor: Actor) -> String:
 	var who := actor.display_name if actor != player or owner_name != "" else "You"
 	var gun := "No gun"
 	for weapon: Variant in actor.weapons:
@@ -3425,7 +3667,7 @@ func pad_card(actor: Actor) -> String:
 			gun = (weapon as Weapon).display_name
 			break
 	var load := CarryLoad.tier(CarryLoad.of_actor(actor))
-	return "%s\n%s  ·  %s\n%s load\nREADY" % [who, gun, actor.frame_name, load.capitalize()]
+	return "%s\n%s  ·  %s\n%s load" % [who, gun, actor.frame_name, load.capitalize()]
 
 
 ## The deploy area along the hub's front wall, right of the door: a darker
@@ -4682,8 +4924,10 @@ func style_sketch(room: String, style: String) -> Array:
 			var turned := absf(xf.basis.z.x) > 0.7
 			out.append([xf.origin + Vector3(0, size.y * 0.5, 0), Vector3(size.z, size.y, size.x) if turned else size])
 	var spots: Array = []
-	if room == "workshop":
-		spots.append(style_station_spot(room, "bench", style, true, _spot(BENCH_AT, BENCH_YAW)))
+	if room == "briefing":
+		spots.append(style_station_spot(room, "table", style, true, Transform3D.IDENTITY))
+	if room == "stores":
+		spots.append(style_station_spot(room, CRAFT_ID, style, true, _spot(CRAFT_AT, CRAFT_YAW)))
 	for id: String in STATIONS:
 		if str(STATIONS[id]["room"]) == room:
 			spots.append(style_station_spot(room, id, style, true, _spot(STATIONS[id]["at"], STATIONS[id]["yaw"])))

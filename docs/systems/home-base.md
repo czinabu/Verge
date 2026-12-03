@@ -17,7 +17,7 @@ date in the same PR.
   The base is modular (Caleb's call, DESIGN.md "Home base"): a hub with seven
   doorways of one size (`BasePlan.SOCKETS`, `HomeBase.socket_transform`)
   and seven rooms standing in them, one each (`BasePlan.ROOMS`: armory,
-  workshop, garage, ops, gear hall, stores, lounge). The seventh socket,
+  briefing, garage, ops, gear hall, stores, lounge). The seventh socket,
   "F1", is in the hub's front wall left of the door in the hall and the
   courtyard, and off the corridor's left wall in the spine and the ring,
   whose hub walls are full (`HomeBase.corridor_socket`,
@@ -36,7 +36,7 @@ date in the same PR.
   (`HomeBase.room_spot`, `STATIONS`' "room", `BENCH_AT`) and placed through
   `room_transform`, so it moves with its room; a display kind's room is
   `HomeBase.KIND_ROOMS`. Ask where something is with `room_at` (and
-  `in_armory`, `in_workshop`, `in_garage`), never with coordinates. The
+  `in_armory`, `in_briefing`, `in_garage`), never with coordinates. The
   plan also picks the hub's shape (`BasePlan.SHAPES`: hall, ring, spine,
   courtyard; `HomeBase.HUB_SIZES`, `shape_socket`, `in_hub`, `range_from`,
   `front_half`, `mirror_at`, `deploy_span`, so ask those, never the hall's
@@ -84,9 +84,26 @@ date in the same PR.
   against the test lane's left wall before its counter, facing across the
   lane (the counter stands `lane_counter` in to leave it room). Ask
   `bench_transform`, which follows the range upgrade, never a room. The
-  fabricator stays in the workshop (`in_workshop`, `craft_transform`), on
-  the spot each workshop style gives the bench (`style_spot("workshop",
-  "bench", ...)`). The
+  fabricator stands in the stores (`craft_transform`, `CRAFT_AT`), on the
+  spot each stores style gives it (`style_spot("stores", CRAFT_ID, ...)`).
+  The briefing room was the workshop (Caleb's pick, 3 December 2026): a
+  saved plan's "workshop" and its styles are read as the briefing room's
+  by `BasePlan.clean` (`RENAMED`, `RENAMED_STYLES`), and its styles' unlocks
+  keep the workshop's ids (`style_workshop_island` is the theatre,
+  `style_workshop_pit` the sunken table), so nothing an account bought is
+  lost. Each style places the war table and the world board
+  (`style_station_spot(room, "table" or "board", ...)`) and
+  `_furnish_briefing` builds them. The war table's hologram
+  (`briefing_header`, `briefing_cards`) says where the open portal leads
+  and shows a card for everyone in `pad_people()` (`kit_lines`, the same
+  as a ready pad's, then READY if they stand on one); the world board
+  (`board_cells`) has a column for each of `board_worlds()`
+  (`board_text`), read from `HomeBase.world_status`, which `Main._open_base`
+  sets to the session's own `NetSession.world_status` so it stays current
+  (empty offline: "No word offline"). `_tick_briefing` looks again every
+  `BRIEFING_EVERY` seconds and sets a label only when its text changed. It
+  is plain Label3D, view only: no station, nothing sent, nothing decided.
+  The
   locker stands in the hub by the way out. The bench holds one gun at a
   time and nothing else is on show there (Caleb's call: no pegboard of
   attachments). At rest it is the primary (its rack pegs stand empty) with
