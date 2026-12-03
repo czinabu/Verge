@@ -341,10 +341,10 @@ date in the same PR.
   of bodies, shop displays and other pieces (`Look._dress_when_ready`)
   also waits for a frame with room left in its slice (the Concourse's
   displays, all dressed on its first frame, were 170 ms). People's body files, and the hero
-  models (the hero guns, the Scrapper bike), load on a thread when
+  model (the Scrapper bike), load on a thread when
   the game starts (`Look.warm_people`), so the first body, rack or showroom
   dressed never loads them in its frame (a body was the longest frame of
-  an arrival in the Concourse and Frostline; a hero gun on a shop rack was
+  an arrival in the Concourse and Frostline; a bought-in gun on a shop rack was
   1.2 s, the Scrapper on show 1 s). A map that collects many collision shapes in
   one body adds the body once they are all in (the Concourse's
   `_solid_body`): shapes added one by one to a body already in the world

@@ -97,8 +97,9 @@ static func run_gun_scale(t: Node) -> void:
 	G.drawn = true
 	var was := Look.enabled
 	Look.enabled = true
+	# A bare gun (no item) still wears a pack model: every item's gun is
+	# now one of our own (`own_guns_tests.gd`).
 	var gun := Gun.new()
-	gun.item_id = "rifle_scrap"
 	var holder: Node3D = Look.weapon_model(gun)
 	Look.enabled = was
 	G.drawn = was_drawn

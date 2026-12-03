@@ -681,7 +681,7 @@ date in the same PR.
   `Look._weather_model` with `finishes`): their dark frames gunmetal, their
   light shells polymer, scaled to the gun's fitted size and switched by the
   same setting (the `gear_detail` shader global, `Look.set_gear_detail`).
-  Hero guns keep their own baked maps. The same shader dresses pack props
+  Our own guns (`Verge_*`) keep their own materials. The same shader dresses pack props
   (`Look.prop`, `Look.prop_finishes`: "rustpaint", painted metal gone to
   rust, unless `PROP_FINISHES` names cloth, plastic or rubber, or nothing)
   and vehicles (`Look.vehicle_finish`: paint "carpaint", bare steel
