@@ -40,6 +40,10 @@ static func run(t: Node) -> void:
 	# Smoke cards: a fine, eased puff, never the small dot magnified.
 	var puff := Look.smoke_puff()
 	t.check(puff.width >= 128 and puff == Look.smoke_puff(), "smoke cards share one fine soft puff")
+	var card := Look.smoke_card()
+	t.check(card.vertex_color_is_srgb and card.albedo_texture == puff
+			and card.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA,
+			"a smoke card reads its ramp as the colours written (dark smoke, not pale) and clears the lens")
 	# The air at the camera keeps off the lens, and the near flakes are ash,
 	# not snow: small, grey and fewer.
 	var was := Look.enabled

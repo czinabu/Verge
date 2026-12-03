@@ -2659,26 +2659,19 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	mat.scale_curve = grow_tex
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.9, 0.35, 0.1, 0.0))
-	fade.add_point(0.06, Color(0.32, 0.14, 0.08, 0.6))
-	fade.add_point(0.4, Color(0.11, 0.06, 0.045, 0.5))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.04, 0.035, 0.0))
+	# sRGB (`Look.smoke_card`): fire-lit at the root, then a dark brown
+	# that stands against the haze and still reads against the black sky.
+	fade.add_point(0.06, Color(0.45, 0.2, 0.1, 0.6))
+	fade.add_point(0.4, Color(0.2, 0.12, 0.09, 0.5))
+	fade.set_color(fade.get_point_count() - 1, Color(0.12, 0.08, 0.07, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex
 	var quad := QuadMesh.new()
 	quad.size = Vector2(13, 13)
-	var draw := StandardMaterial3D.new()
-	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	draw.vertex_color_use_as_albedo = true
-	draw.albedo_texture = Look.smoke_puff()
-	# Smoke never smears right across the lens: a card fades in from 3 m to
-	# 10 m from the camera (Caleb's playtest shots).
-	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	draw.distance_fade_min_distance = 3.0
-	draw.distance_fade_max_distance = 10.0
-	quad.material = draw
+	# Its ramp is read as the colours written, and a card fades in from 3 m
+	# to 10 m from the camera so smoke never smears across the lens.
+	quad.material = Look.smoke_card(3.0, 10.0)
 	smoke.process_material = mat
 	smoke.draw_pass_1 = quad
 	smoke.visibility_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 90, 80))

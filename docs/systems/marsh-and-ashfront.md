@@ -146,8 +146,15 @@ date in the same PR.
   camera's own figure), after Caleb's playtest where big pale flakes up
   close read as snow or spots on the lens. Smoke cards (plumes, flak puffs,
   the war column) use `Look.smoke_puff`, a fine eased puff, never the small
-  dot magnified. Check the air with `--ash-air-only` (each view quiet and
-  in all-out war; `ASH_AIR_VIEWS` picks some).
+  dot magnified. A particle smoke card is `Look.smoke_card`: its colour
+  ramp is read as sRGB, the colours written (read as linear, the default,
+  dark smoke drew pale grey-peach on Forward+ while the compatibility
+  renderer hid it), and it fades in a few metres from the lens; the war
+  column's shader converts the same way. In all-out war the sun shafts
+  nearly close (`sunshafts.gd` `WAR_DIM`) and take an amber tint. Check
+  the air with `--ash-air-only` (each view quiet and in all-out war;
+  `ASH_AIR_VIEWS` picks some views, `ASH_AIR_STEPS` a step, and
+  `ASH_AIR_HIDE` turns parts off to find what a patch in a shot is).
   The big guns past the rim are view only too (`worlds/ashfront/barrage.gd`,
   the map's `make_barrage`, Caleb's pick, "Big lit explosions"): heavy
   shells land on the battle shelves or the far land past the map's square

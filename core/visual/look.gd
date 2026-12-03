@@ -1837,7 +1837,7 @@ func _war_column() -> Node3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.55, 0.22, 0.08, 0.0))
 	fade.add_point(0.12, Color(0.42, 0.18, 0.08, 0.22))
-	fade.add_point(0.5, Color(0.14, 0.09, 0.07, 0.16))
+	fade.add_point(0.5, Color(0.2, 0.12, 0.09, 0.16))
 	fade.set_color(fade.get_point_count() - 1, Color(0.07, 0.04, 0.03, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
@@ -2163,6 +2163,26 @@ func smoke_puff() -> GradientTexture2D:
 		_puff.width = 128
 		_puff.height = 128
 	return _puff
+
+
+## The material for a smoke card a particle system draws: unshaded, soft,
+## and its colour ramp read as sRGB, the colours written. Read as linear
+## (the default) a dark smoke ramp drew pale grey-peach over the haze
+## (Caleb's playtest shots), and the compatibility renderer, which reads it
+## the other way, hid the difference. `clear_near` to `clear_far` metres
+## from the camera a card fades in, so smoke never smears across the lens.
+func smoke_card(clear_near := 3.0, clear_far := 10.0) -> StandardMaterial3D:
+	var draw := StandardMaterial3D.new()
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	draw.vertex_color_use_as_albedo = true
+	draw.vertex_color_is_srgb = true
+	draw.albedo_texture = smoke_puff()
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = clear_near
+	draw.distance_fade_max_distance = clear_far
+	return draw
 
 
 # --- Props --------------------------------------------------------------------
