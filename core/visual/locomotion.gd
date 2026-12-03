@@ -1364,7 +1364,10 @@ func _settle_trunk() -> void:
 	var fix := mean * lie.inverse()
 	if fix.w < 0.0:
 		fix = -fix
-	fix = Quaternion.IDENTITY.slerp(fix.normalized(), (1.0 - keep) * settle_weight)
+	# A blade or fists in hand own the trunk (the fighting stance, the
+	# hand-keyed guards and cuts, `MeleeClips`): turned toward the run's
+	# average it fought them and the guard jumped each stride.
+	fix = Quaternion.IDENTITY.slerp(fix.normalized(), (1.0 - keep) * settle_weight * (1.0 - fight))
 	var base := skeleton.get_bone_global_pose(_spine[0])
 	base.basis = Basis(fix) * base.basis
 	skeleton.set_bone_global_pose(_spine[0], base)
