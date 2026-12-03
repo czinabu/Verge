@@ -581,6 +581,18 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	map.set_meta("war_intensity", 0.0)
 	map.set_meta("war_centre", Vector3.ZERO)
 	add_child(map)
+	if mode == Mode.CLIENT and Look.is_building(map):
+		# A client's map built a step a frame under the lane between worlds
+		# (`Look.building`): what is read from it waits until it stands, and
+		# the raid does not tick before then.
+		set_process(false)
+		set_physics_process(false)
+		while is_instance_valid(map) and Look.is_building(map):
+			await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(map):
+			return
+		set_process(true)
+		set_physics_process(true)
 	if mode != Mode.CLIENT and map.has_method("bake_navigation"):
 		map.call("bake_navigation")
 

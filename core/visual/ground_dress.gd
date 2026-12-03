@@ -61,6 +61,14 @@ const DEBRIS_REACH := 150.0
 ## mark laid over another lies a little higher, or the two flicker). `height_of(x, z)` is the ground's height. `detail` is a texture
 ## folder in assets/textures whose scan marks the colour.
 static func marks(list: Array, height_of: Callable, detail := "Ground110", tear := 0.55) -> MeshInstance3D:
+	return marks_from(mark_arrays(list, height_of), detail, tear)
+
+
+## The mesh arrays of `marks`, or [] for none: plain data and no nodes, so a
+## map may work them out on another thread (`Look.off_thread`) while the
+## lane between worlds runs (Ashfront's scars were half a second a frame).
+## `height_of` must then only read.
+static func mark_arrays(list: Array, height_of: Callable) -> Array:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tangents := PackedFloat32Array()
@@ -100,12 +108,8 @@ static func marks(list: Array, height_of: Callable, detail := "Ground110", tear 
 			for s in spokes:
 				var s1 := (s + 1) % spokes
 				indices.append_array([inner + s, outer + s, inner + s1, inner + s1, outer + s, outer + s1])
-	var node := MeshInstance3D.new()
-	node.name = "GroundMarks"
-	node.set_meta("walk_through", "marks painted on the ground")
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if indices.is_empty():
-		return node
+		return []
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -114,6 +118,17 @@ static func marks(list: Array, height_of: Callable, detail := "Ground110", tear 
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = tags
 	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+
+## The marks' node from `mark_arrays`.
+static func marks_from(arrays: Array, detail := "Ground110", tear := 0.55) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = "GroundMarks"
+	node.set_meta("walk_through", "marks painted on the ground")
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if arrays.is_empty():
+		return node
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, mark_material(detail, tear))

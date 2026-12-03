@@ -840,6 +840,25 @@ func breathe(art: Node) -> bool:
 	return is_instance_valid(art)
 
 
+## Works `job` out and returns what it gives: on another thread while
+## decoration is spread under the lane (`spread_dressing`), the frames going
+## on meanwhile, else at once. For plain data only (mesh arrays, numbers):
+## `job` may read the map but never touch the scene tree. Null if `art` went
+## meanwhile, and the caller must stop.
+func off_thread(art: Node, job: Callable) -> Variant:
+	if not spread_dressing:
+		return job.call()
+	var out := []
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	_since_breath = Time.get_ticks_usec()
+	if not is_instance_valid(art) or out.is_empty():
+		return null
+	return out[0]
+
+
 ## Benches (`tests/visual/trip.gd`) turn this on: a build step or an
 ## end-of-frame dressing that runs longer than `slow_ms` in one go prints
 ## what it was and where it was called from, so a long frame on another

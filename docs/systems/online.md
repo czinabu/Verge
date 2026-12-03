@@ -359,7 +359,18 @@ date in the same PR.
   of a scan and a disk check each piece were 10 s of that frame), and a
   grid worked out over the whole field asks each thing only of the cells
   near it, the parts that never change worked out once in `prepare_map`
-  (Ashfront's `cover_gaps`, `_fixed_open`).
+  (Ashfront's `cover_gaps`, `_fixed_open`). A world map may build its
+  gameplay layout a step a frame on a client under the lane, like the
+  Concourse (Ashfront's `_pause` between its build steps and every 20
+  approach-cover pieces, `Look.building`/`Look.built`): `Raid._setup`
+  then waits for the map to stand before reading its markers, and the raid
+  does not tick meanwhile, and `NetSession` tells the server the world is
+  built only once it stands. Every step is awaited in order, so the
+  layout's random numbers come out the same; a server or solo copy is
+  built at once. Plain data a decoration step works out at length (mesh
+  arrays) may go to another thread while the lane runs
+  (`Look.off_thread`, Ashfront's scars through `GroundDress.mark_arrays`);
+  such a job only reads the map and never touches the scene tree.
   `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
   safe zone with its people, and the frame after the build
   (`*_first_frame`); `--world <id>` measures one. `--trip-only`

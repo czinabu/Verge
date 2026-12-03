@@ -420,13 +420,23 @@ func _ready() -> void:
 	nav_region.name = "Geometry"
 	add_child(nav_region)
 	_plan()
-	_build_ground()
-	_build_sites()
-	_build_spawns()
-	_build_works()
-	_build_field()
-	_build_field_kit()
+	# A client arriving under the lane between worlds builds the field a
+	# step a frame (`_pause`), counted as building (`Look.building`) so the
+	# lane holds and `Raid._setup` waits for it: built in one go it was the
+	# trip's one long frame (1.8 s on Caleb's PC). Every step runs in the
+	# same order, so the layout's random numbers come out the same.
+	_spread = Look.spread_dressing and get_parent() is Raid \
+			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
+	if _spread:
+		Look.building(self)
+	for step: Callable in [_build_ground, _build_sites, _build_spawns, _build_works, _build_field, _build_field_kit]:
+		if not await _pause():
+			return
+		await step.call()
 	_mark_zones()
+	if _spread:
+		Look.built(self)
+		_spread = false
 	_art_rng.seed = LAYOUT_SEED
 	_dress()
 	set_meta("view_far", VIEW_FAR)
@@ -521,6 +531,18 @@ func _seed_layout() -> void:
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = 0.006
 	_noise.fractal_octaves = 3
+
+
+## Whether this copy is built a step a frame (`_ready`).
+var _spread := false
+
+
+## Between two steps of a build spread over frames: carries on at once
+## while the frame has room (`Look.breathe`). False if the map went.
+func _pause() -> bool:
+	if not _spread:
+		return true
+	return await Look.breathe(self)
 
 
 ## Works out the ground every copy of this map shares, on a map that is
@@ -1394,9 +1416,13 @@ func _build_field_kit() -> void:
 			var file: String = ["AC.glb", "AC_Side.glb", "AC_Stacked.glb", "Antenna_1.glb", "Antenna_2.glb", "Tank.glb"][roofs.randi() % 6]
 			var at := top + Vector3(roofs.randf_range(-0.35, 0.35) * size.x, 0, roofs.randf_range(-0.35, 0.35) * size.z)
 			SolidProp.place(nav_region, file, 3.2 if file == "Antenna_1.glb" else 1.5, at, roofs.randi() % 4 * PI / 2.0)
+	if not await _pause():
+		return
 	_add_clutter()
 	_add_scrap()
-	_add_approach_cover()
+	if not await _pause():
+		return
+	await _add_approach_cover()
 
 
 ## Approach cover (see `APPROACH_GAP`): how far every open spot of the
@@ -1457,6 +1483,10 @@ func _add_approach_cover() -> void:
 			_add_cover(_ground(at))
 		placed += 1
 		_lower_gaps(gaps, side, from, at, reach)
+		# A client spreading the build lets a frame be drawn every so often.
+		if placed % 20 == 0 and not await _pause():
+			_rng = layout_rng
+			return
 	_rng = layout_rng
 	set_meta("approach_placed", placed)
 
@@ -3296,7 +3326,11 @@ func _dress_scars(art: Node3D) -> void:
 	_litter(pieces)
 	if not await Look.breathe(art):
 		return
-	art.add_child(GroundDress.marks(marks, height_of))
+	# Worked out off the frame while the lane runs: half a second of it.
+	var arrays: Variant = await Look.off_thread(art, GroundDress.mark_arrays.bind(marks, height_of))
+	if arrays == null:
+		return
+	art.add_child(GroundDress.marks_from(arrays))
 	if not await Look.breathe(art):
 		return
 	var looks := {
