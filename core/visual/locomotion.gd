@@ -77,6 +77,7 @@ var overlay_rate := 8.0
 ## shouldered gun's arm is near full stretch, and a swinging shoulder left
 ## the sight short and off the eye line on every back-swing.
 var aim_still_time := 0.3
+var aim_still_reach := 0.1
 var _still := {}
 var _still_delta := 0.0
 ## The head looks where its owner aims (the crosshair), the same in both
@@ -1378,7 +1379,12 @@ func _settle_trunk() -> void:
 	# A blade or fists in hand own the trunk (the fighting stance, the
 	# hand-keyed guards and cuts, `MeleeClips`): turned toward the run's
 	# average it fought them and the guard jumped each stride.
-	fix = Quaternion.IDENTITY.slerp(fix.normalized(), (1.0 - keep) * settle_weight * (1.0 - fight))
+	# Aimed down the sights over a strafe, the gun's chest is squared to
+	# the gun run's (`_square_chest`): turned back toward the strafe's
+	# average it lost 20 degrees of the aiming stance's blade and the
+	# chest came round into the gun hand (`tests/hold_steady_tests.gd`).
+	var aimed := overlay_weight * (ActionPose.of(actor).ads if actor != null else 0.0)
+	fix = Quaternion.IDENTITY.slerp(fix.normalized(), (1.0 - keep) * settle_weight * (1.0 - fight) * (1.0 - aimed))
 	var base := skeleton.get_bone_global_pose(_spine[0])
 	base.basis = Basis(fix) * base.basis
 	skeleton.set_bone_global_pose(_spine[0], base)
@@ -2616,6 +2622,13 @@ func _hold_upper_still() -> void:
 		if kept.dot(now) < 0.0:
 			kept = -kept
 		kept = kept.slerp(now, follow)
+		# Never trailing further than a stride's swing (`aim_still_reach`):
+		# a whole crouch's lean held back unwound for a second after
+		# standing, and the gun hand sat in the chest the while
+		# (`tests/hold_steady_tests.gd`, crouched then aimed).
+		var gap := kept.angle_to(now)
+		if gap > aim_still_reach:
+			kept = now.slerp(kept, aim_still_reach / gap)
 		_still[bone] = kept
 		skeleton.set_bone_pose_rotation(bone, now.slerp(kept, steady))
 
