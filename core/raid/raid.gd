@@ -865,10 +865,22 @@ func _tick_strongpoints(delta: float) -> void:
 			living.append(bot)
 	living.append_array(active_players().filter(func(a: Actor) -> bool:
 		return is_instance_valid(a) and not a.is_dead))
+	# Each site looks only at who stands near it (`ActorIndex.near`), back in
+	# `living`'s order, instead of every living body for every site.
+	var order := {}
+	for i in living.size():
+		order[living[i]] = i
 	for point in strongpoints:
 		var present := {}
 		var inside: Array[Actor] = []
-		for actor in living:
+		var near: Array[int] = []
+		for node: Variant in ActorIndex.near(get_tree(), point.global_position, point.radius):
+			var i: Variant = order.get(node)
+			if i != null:
+				near.append(i)
+		near.sort()
+		for i in near:
+			var actor := living[i]
 			if not point.covers(actor.global_position):
 				continue
 			inside.append(actor)
