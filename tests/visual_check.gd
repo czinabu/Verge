@@ -586,7 +586,7 @@ func _base_shots(out_dir: String) -> void:
 		await _settle(4)
 		await _shot(out_dir.path_join(file))
 	# The full base again, rearranged at the plan table, and the table in use.
-	var moved := {"W1": "garage", "W2": "armory", "N1": "ops", "N2": "stores", "E1": "gear", "E2": "workshop"}
+	var moved := {"W1": "garage", "W2": "armory", "N1": "ops", "N2": "stores", "E1": "gear", "E2": "briefing"}
 	base.show_gear(gear, worn, BaseUpgrades.full(), moved)
 	await _settle(10)
 	for file: String in {"custom_hub_left.png": 0, "custom_hub_right.png": 0}:

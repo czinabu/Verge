@@ -102,6 +102,9 @@ static func run(t: Node) -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	t.add_child(main)
 	await t.frames(2)
+	main.base.player.global_position = main.base.to_global(main.base.ready_pad_spots()[0] + Vector3(0, 0.1, 0))
+	main.base.player.velocity = Vector3.ZERO
+	await t.frames(2)
 	t.check(main.base.open_portal(Arena.ArenaVenue.ID) == "", "a portal from the base's watch can lead to the arena")
 	await t.frames(int(main.base.portal.unfold_time * 60.0) + 4)
 	main.base.player.global_position = main.base.portal.global_position

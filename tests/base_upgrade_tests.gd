@@ -292,12 +292,12 @@ static func _bunker(t: Node) -> void:
 	t.check(base.in_lane(lane_bench.origin) and base.inside(lane_bench.origin)
 			and lane_bench.origin.z > -base.range_from() - base.lane_counter + 1.0
 			and base.in_lane(lane_bench * Vector3(0, 0.1, 1.0))
-			and base.in_workshop(base.station(HomeBase.CRAFT_ID).position),
-			"the starter bunker's bench stands on the test lane before its counter, facing into the lane, and the fabricator in the workshop")
-	# Walk from the hub into the workshop, and into the armory up to its
+			and base.room_at(base.station(HomeBase.CRAFT_ID).position) == "stores",
+			"the starter bunker's bench stands on the test lane before its counter, facing into the lane, and the fabricator in the stores")
+	# Walk from the hub into the briefing room, and into the armory up to its
 	# sealed wall, never past it.
 	var p := base.player
-	for room: String in ["workshop", "armory"]:
+	for room: String in ["briefing", "armory"]:
 		var door := base.room_transform(room)
 		var into := -door.basis.z
 		p.global_position = base.to_global(door * Vector3(0, 0.1, 2.0))
@@ -309,8 +309,8 @@ static func _bunker(t: Node) -> void:
 		await t.frames(2)
 		var at := base.to_local(p.global_position)
 		var deep := -(door.affine_inverse() * at).z
-		if room == "workshop":
-			t.check(base.in_workshop(at), "you can walk from the hub into the workshop (%s)" % at)
+		if room == "briefing":
+			t.check(base.in_briefing(at), "you can walk from the hub into the briefing room (%s)" % at)
 		else:
 			t.check(base.in_armory(at) and deep < base.small_depth,
 					"the armory's sealed wall stops you %.1f m in, short of %.1f m" % [deep, base.small_depth])
@@ -764,7 +764,7 @@ static func _styles(t: Node) -> void:
 						for other in spots:
 							apart = apart and other.distance_to(at) > 0.3
 						spots.append(at)
-				var ids: Array = ["bench"] if room == "workshop" else []
+				var ids: Array = {"briefing": ["table", "board"], "stores": [HomeBase.CRAFT_ID]}.get(room, [])
 				for id: String in HomeBase.STATIONS:
 					if HomeBase.STATIONS[id]["room"] == room:
 						ids.append(id)
@@ -778,16 +778,17 @@ static func _styles(t: Node) -> void:
 	var plan := BasePlan.clean(null)
 	plan["styles"]["armory"] = "gallery"
 	plan["styles"]["gear"] = "ring"
-	plan["styles"]["workshop"] = "pit"
+	plan["styles"]["stores"] = "cargo"
 	base.show_gear(stash, {"primary": "rifle_carbine"}, BaseUpgrades.full(), plan)
 	await t.frames(3)
 	var gun := base.display_for("smg_stinger")
 	var cases := base.find_children("Case_*", "", true, false)
-	var bench := base.room_transform("workshop").affine_inverse() * base.craft_transform()
+	var craft := base.room_transform("stores").affine_inverse() * base.craft_transform()
 	t.check(gun != null and base.in_armory(gun.position) and absf(gun.basis.x.y) > 0.9 and cases.size() == 12,
 			"the gallery armory stands each long gun upright in a case of its own")
-	t.check(base.in_workshop(base.station(HomeBase.CRAFT_ID).position) and absf(bench.basis.z.x) > 0.9,
-			"the pit workshop stands the fabricator along its side wall, and the fabricator goes with it")
+	t.check(base.room_at(base.station(HomeBase.CRAFT_ID).position) == "stores" and absf(craft.basis.z.z) > 0.9
+			and craft.origin.z < -base.socket_size.z + 1.0,
+			"the cargo stores stand the fabricator against the back wall, and the fabricator goes with it")
 	var frame := base.display_for("frame_runner")
 	t.check(frame != null and base.room_at(frame.position) == "gear" and base.has_node("Room_N1/Dais"),
 			"the ring gear hall stands its armor round the dais")

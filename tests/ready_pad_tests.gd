@@ -1,7 +1,6 @@
 extends RefCounted
 ## Checks the Ready Room's pads (DESIGN.md "Home base"): one per squadmate
-## in a row by the door in every hub shape, inside the hub and clear of the
-## walk to the door, lit with a card while someone stands on one and dark
+## in a row before the briefing room's war table in every style, lit with a card while someone stands on one and dark
 ## again when they step off. Called from the test runner (`-- --only ready_pad`).
 
 const BasePlan := preload("res://core/base/base_plan.gd")
@@ -15,38 +14,53 @@ static func run(t: Node) -> void:
 	await _standing(t)
 
 
-## Every shape: a pad per squadmate, inside the hub, apart, and clear of the
-## door's walk and the plan table.
+## Every briefing room style, wherever the room stands: a pad per
+## squadmate in a row before the war table, inside the room, apart, clear of
+## the table and of where the portal opens.
 static func _placed(t: Node) -> void:
 	t.check(HomeBase.READY_PADS == SocialService.MAX_SQUAD, "a ready pad for every place in a squad")
 	var base := HomeBase.new()
 	base.show_gear([], {}, BaseUpgrades.full())
 	t.add_child(base)
 	await t.frames(3)
-	for shape: String in BasePlan.SHAPES:
-		var plan := BasePlan.clean(null)
-		plan["shape"] = shape
-		base.show_gear([], {}, BaseUpgrades.full(), plan)
-		await t.frames(2)
-		var spots := base.ready_pad_spots()
-		t.check(base.ready_pads.size() == HomeBase.READY_PADS, "%s: every ready pad is built" % shape)
-		var inside := true
-		var apart := true
-		for i in spots.size():
-			var at: Vector3 = spots[i]
-			for edge: Vector3 in [Vector3(HomeBase.READY_PAD_RADIUS, 0, 0), Vector3(-HomeBase.READY_PAD_RADIUS, 0, 0),
-					Vector3(0, 0, HomeBase.READY_PAD_RADIUS), Vector3(0, 0, -HomeBase.READY_PAD_RADIUS)]:
-				inside = inside and base.in_hub(at + edge + Vector3(0, 0.5, 0))
-			if i > 0:
-				apart = apart and spots[i].x - spots[i - 1].x >= HomeBase.READY_PAD_RADIUS * 2.0 + 0.2
-		t.check(inside, "%s: every ready pad lies inside the hub" % shape)
-		t.check(apart, "%s: the ready pads do not overlap" % shape)
-		var lane := true
-		for at: Vector3 in spots:
-			lane = lane and absf(at.x) >= HomeBase.READY_PAD_RADIUS
-		t.check(lane, "%s: the walk to the door runs between the pads" % shape)
-		t.check(spots[0].z - HomeBase.READY_PAD_RADIUS > HomeBase.PLAN_RADIUS + 1.5, "%s: the pads stand clear of the plan table" % shape)
-		t.check(base.ready_pads[0].get_parent() == base, "%s: the pads are part of the hub" % shape)
+	for style: String in BasePlan.styles("briefing"):
+		for shape: String in ["hall", "spine"]:
+			var plan := BasePlan.clean(null)
+			plan["shape"] = shape
+			plan["styles"]["briefing"] = style
+			if shape == "spine":
+				# The briefing room in another socket.
+				plan = BasePlan.place(plan, "E1", "briefing")
+				plan["shape"] = shape
+				plan["styles"]["briefing"] = style
+			base.show_gear([], {}, BaseUpgrades.full(), plan)
+			await t.frames(2)
+			var tag := "%s, %s" % [style, shape]
+			var spots := base.ready_pad_spots()
+			t.check(base.ready_pads.size() == HomeBase.READY_PADS, "%s: every ready pad is built" % tag)
+			var inside := true
+			var apart := true
+			var clear := true
+			var table := base.war_transform()
+			var size := base.war_table_size(style)
+			var portal := base.war_portal_spot().origin
+			for i in spots.size():
+				var at: Vector3 = spots[i]
+				for edge: Vector3 in [Vector3(HomeBase.READY_PAD_RADIUS, 0, 0), Vector3(-HomeBase.READY_PAD_RADIUS, 0, 0),
+						Vector3(0, 0, HomeBase.READY_PAD_RADIUS), Vector3(0, 0, -HomeBase.READY_PAD_RADIUS)]:
+					inside = inside and base.in_briefing(at + edge + Vector3(0, 0.5, 0))
+				if i > 0:
+					apart = apart and spots[i].distance_to(spots[i - 1]) >= HomeBase.READY_PAD_RADIUS * 2.0 + 0.05
+				var local := table.affine_inverse() * at
+				# The portal stands across the way in: the pads keep clear of
+				# its depth (half a metre either side of it).
+				var room_at := base.room_transform("briefing").affine_inverse()
+				clear = clear and local.z - HomeBase.READY_PAD_RADIUS > size.y * 0.5 \
+						and (room_at * at).z + HomeBase.READY_PAD_RADIUS < (room_at * portal).z - 0.8
+			t.check(inside, "%s: every ready pad lies inside the briefing room" % tag)
+			t.check(apart, "%s: the ready pads do not overlap" % tag)
+			t.check(clear, "%s: the pads stand before the war table, clear of it and of the portal" % tag)
+			t.check(base.ready_pads[0].get_parent() == base, "%s: the pads are part of the base" % tag)
 	base.queue_free()
 	await t.frames(2)
 
