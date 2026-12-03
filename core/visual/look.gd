@@ -593,7 +593,7 @@ var storm_height_density_cap := 0.2
 var actor_fog_clear := 16.0
 var actor_fog_full := 72.0
 var actor_fog_min := 0.2
-var actor_rim_strength := 0.75
+var actor_rim_strength := 1.0
 ## Smoke over a fight fades out this close to the camera. The cards are
 ## `column_card` metres across; there are `column_particles` of them.
 var column_clear_near := 14.0
