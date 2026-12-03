@@ -1,9 +1,8 @@
 extends RefCounted
-## The bought-in hero models (`assets/hero`, see its README.md): the guns
-## are retired for our own (the Carbine, the DMR and the Service Pistol now
-## wear models built for the game), and the Scrapper rides the
-## enduro with a steering front end; without the files each falls back to
-## its pack model or the scrambler, quietly. `-- --groups hero_models`
+## The bought-in hero model (`assets/hero`, see its README.md): the
+## Scrapper rides the enduro with a steering front end, or the scrambler
+## without the file, quietly. The bought-in guns are gone: the Carbine, the
+## DMR and the Service Pistol wear models built for the game. `-- --groups hero_models`
 ## runs just these.
 
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
@@ -12,13 +11,10 @@ const VehicleModel := preload("res://core/vehicle/vehicle_model.gd")
 
 static func run(t: Node) -> void:
 	print("Look: hero models")
-	# The hero guns are retired: our own models (`own_guns_tests.gd`) took
-	# their tags, and no tag picks a bought-in gun any more.
-	for hero: String in Look.HERO_GUNS:
-		var used := false
-		for entry: Array in Look.GUN_MODELS:
-			used = used or entry[1] == hero
-		t.check(not used, "%s is no longer picked by a tag" % hero)
+	# No tag picks a bought-in gun: our own models (`own_guns_tests.gd`)
+	# took their tags, and their files are gone.
+	for entry: Array in Look.GUN_MODELS:
+		t.check(not str(entry[1]).begins_with("Hero_"), "the '%s' tag picks no bought-in gun" % entry[0])
 	var was := Look.enabled
 	Look.enabled = true
 	for row: Array in [["rifle_carbine", "Verge_Carbine.glb"], ["dmr_longshot", "Verge_Marksman.glb"],

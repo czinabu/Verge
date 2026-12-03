@@ -137,9 +137,29 @@ date in the same PR.
   `toward`. Check with `--ashfront-only` (its "doom" view) and
   `planet_check.tscn -- <dir> ashland` (`ashland_body`).
   The air at the camera is thick too (Caleb's pick, "Thick air around
-  you"): `Look.weather`'s "flakes" (big soft ash flakes) and "sparks" kept
+  you"): `Look.weather`'s "flakes" (small grey ash flakes) and "sparks" kept
   in a small box round the camera (the map's `NEAR_AIR`, `_near_air`), as
-  thick as `war_share` allows and thinned in a storm.
+  thick as `war_share` allows and thinned in a storm. No speck of any
+  weather drifts right at the lens: each fades in from
+  `Look.weather_clear_near` to `weather_clear_far` metres off, the flakes
+  from `flakes_clear_near` to `flakes_clear_far` (past a third person
+  camera's own figure), after Caleb's playtest where big pale flakes up
+  close read as snow or spots on the lens. The falling ash ("ash" and the near
+  "flakes") is charcoal, small sharp specks drifting slowly sideways and
+  fluttering, lit by the scene (`Look._charcoal`: sRGB colour, per-vertex
+  lit), so it is dark in shadow and catches the light only near fires and
+  toward the sun; the glow comes from the embers and sparks alone (Caleb's
+  playtest: grey specks washed the scene out). Smoke cards (plumes, flak puffs,
+  the war column) use `Look.smoke_puff`, a fine eased puff, never the small
+  dot magnified. A particle smoke card is `Look.smoke_card`: its colour
+  ramp is read as sRGB, the colours written (read as linear, the default,
+  dark smoke drew pale grey-peach on Forward+ while the compatibility
+  renderer hid it), and it fades in a few metres from the lens; the war
+  column's shader converts the same way. In all-out war the sun shafts
+  nearly close (`sunshafts.gd` `WAR_DIM`) and take an amber tint. Check
+  the air with `--ash-air-only` (each view quiet and in all-out war;
+  `ASH_AIR_VIEWS` picks some views, `ASH_AIR_STEPS` a step, and
+  `ASH_AIR_HIDE` turns parts off to find what a patch in a shot is).
   The big guns past the rim are view only too (`worlds/ashfront/barrage.gd`,
   the map's `make_barrage`, Caleb's pick, "Big lit explosions"): heavy
   shells land on the battle shelves or the far land past the map's square

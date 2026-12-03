@@ -420,13 +420,23 @@ func _ready() -> void:
 	nav_region.name = "Geometry"
 	add_child(nav_region)
 	_plan()
-	_build_ground()
-	_build_sites()
-	_build_spawns()
-	_build_works()
-	_build_field()
-	_build_field_kit()
+	# A client arriving under the lane between worlds builds the field a
+	# step a frame (`_pause`), counted as building (`Look.building`) so the
+	# lane holds and `Raid._setup` waits for it: built in one go it was the
+	# trip's one long frame (1.8 s on Caleb's PC). Every step runs in the
+	# same order, so the layout's random numbers come out the same.
+	_spread = Look.spread_dressing and get_parent() is Raid \
+			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
+	if _spread:
+		Look.building(self)
+	for step: Callable in [_build_ground, _build_sites, _build_spawns, _build_works, _build_field, _build_field_kit]:
+		if not await _pause():
+			return
+		await step.call()
 	_mark_zones()
+	if _spread:
+		Look.built(self)
+		_spread = false
 	_art_rng.seed = LAYOUT_SEED
 	_dress()
 	set_meta("view_far", VIEW_FAR)
@@ -523,6 +533,18 @@ func _seed_layout() -> void:
 	_noise.fractal_octaves = 3
 
 
+## Whether this copy is built a step a frame (`_ready`).
+var _spread := false
+
+
+## Between two steps of a build spread over frames: carries on at once
+## while the frame has room (`Look.breathe`). False if the map went.
+func _pause() -> bool:
+	if not _spread:
+		return true
+	return await Look.breathe(self)
+
+
 ## Works out the ground every copy of this map shares, on a map that is
 ## never added to the tree (`WorldDef.prepare_map`, off the main thread).
 func prepare_shared() -> void:
@@ -539,6 +561,8 @@ func prepare_shared() -> void:
 		terrain.free()
 		terrain = null
 	_ground_lock.unlock()
+	var grid := _gap_grid()
+	_fixed_open(grid[0], grid[1])
 
 
 func bake_navigation() -> void:
@@ -654,28 +678,42 @@ func _build_environment() -> void:
 	# the thick of an ash storm. The war mood is Ashfront's own.
 	Planet.atmosphere(self, planet, {
 		# All-out war: a blood-red and black sky, the horizon closing in and
-		# the sun all but gone, but fog does not start inside 28 m and is not
-		# solid before 120 m, so a fight at 30–50 m stays readable.
-		# Look.soften_storm enforces that floor even if these numbers are
-		# pushed. The column of smoke is overhead, not a wall at eye level.
-		"sky_tint": Color(0.32, 0.18, 0.15),
-		"sky_saturation": 0.38,
-		"sky_energy": 0.38,
-		"fog_color": Color(0.42, 0.3, 0.24),
-		"fog_density": 0.86,
-		"fog_depth_begin": 28.0,
-		"fog_depth_end": 120.0,
-		"fog_depth_curve": 1.0,
+		# the sun all but gone, but fog does not start inside 30 m and is
+		# full only past the rim, so a fight at 30–50 m stays readable and
+		# the walls and the city still stand as dark shapes in a dark red
+		# smoke (Caleb's playtest: solid by 120 m in a pale brown turned
+		# them to flat glowing cutouts). Look.soften_storm enforces the
+		# floor even if these numbers are pushed. The column of smoke is
+		# overhead, not a wall at eye level.
+		# The sky keeps some of its smoky red cloud (Caleb: the top half of
+		# the screen went to dead black), the horizon still burning hottest.
+		"sky_tint": Color(0.45, 0.24, 0.18),
+		"sky_saturation": 0.5,
+		"sky_energy": 0.6,
+		"fog_color": Color(0.36, 0.12, 0.07),
+		"fog_density": 0.84,
+		"fog_depth_begin": 30.0,
+		"fog_depth_end": 280.0,
+		"fog_depth_curve": 0.9,
 		"fog_height": 1.1,
 		"fog_height_density": 0.12,
 		"haze_height": 0.4,
 		"sun_color": Color(0.95, 0.68, 0.55),
 		"sun_energy": 1.35,
-		"ambient_color": Color(0.45, 0.45, 0.47),
-		"ambient_energy": 1.75,
-		"exposure": 1.35,
-		"saturation": 0.6,
-		"contrast": 1.22,
+		# The shade filled a little cool and brighter, so a soldier out of
+		# the firelight still reads against the red (Caleb: all-out war was
+		# too dark to see in; his Helldivers night shots keep blue shadows
+		# under warm fire).
+		# Mostly this cool fill rather than the red sky's, so the shade is
+		# a clear blue-violet against the orange fire (colour contrast, not
+		# one red over everything).
+		"ambient_color": Color(0.36, 0.38, 0.66),
+		"ambient_energy": 2.1,
+		"sky_fill": 0.25,
+		"exposure": 1.55,
+		"saturation": 0.82,
+		# Less crush: at 1.22 everything out of the light went to black.
+		"contrast": 1.12,
 		"glow": 0.9,
 	})
 	Look.weather(self, "embers", 45.0)
@@ -687,7 +725,8 @@ func _build_environment() -> void:
 		Look.weather(self, "ash", 45.0)
 		_ash = get_node_or_null("Weather") as GPUParticles3D
 		if _ash != null:
-			_ash.amount = 2600
+			# Fewer specks: a thick cloud of them washed the view out.
+			_ash.amount = 1500
 			_ash.name = "Ash"
 		# And thick right at your face (Caleb's pick, "Thick air around
 		# you"): big ash flakes fluttering down and sparks rising, kept in a
@@ -1377,9 +1416,13 @@ func _build_field_kit() -> void:
 			var file: String = ["AC.glb", "AC_Side.glb", "AC_Stacked.glb", "Antenna_1.glb", "Antenna_2.glb", "Tank.glb"][roofs.randi() % 6]
 			var at := top + Vector3(roofs.randf_range(-0.35, 0.35) * size.x, 0, roofs.randf_range(-0.35, 0.35) * size.z)
 			SolidProp.place(nav_region, file, 3.2 if file == "Antenna_1.glb" else 1.5, at, roofs.randi() % 4 * PI / 2.0)
+	if not await _pause():
+		return
 	_add_clutter()
 	_add_scrap()
-	_add_approach_cover()
+	if not await _pause():
+		return
+	await _add_approach_cover()
 
 
 ## Approach cover (see `APPROACH_GAP`): how far every open spot of the
@@ -1441,6 +1484,10 @@ func _add_approach_cover() -> void:
 			_add_cover(_ground(at))
 		placed += 1
 		_lower_gaps(gaps, side, from, at, reach)
+		# A client spreading the build lets a frame be drawn every so often.
+		if placed % 20 == 0 and not await _pause():
+			_rng = layout_rng
+			return
 	_rng = layout_rng
 	# No litter behind it (`_dress_field`): it is cover nobody held yet, and
 	# a prop a spot would be a hundred more draws.
@@ -1463,14 +1510,25 @@ func _screen_clear(at: Vector2) -> bool:
 ## solid at least a crouch tall, a trench or sap, a deep crater's bowl and a
 ## smoke screen; gaps are counted out to `APPROACH_GAP` * 3.
 func cover_gaps() -> Dictionary:
-	var reach := FIELD - 24.0
-	var side := int(reach * 2.0 / APPROACH_GRID) + 1
-	var from := -reach
+	var grid := _gap_grid()
+	var side: int = grid[0]
+	var from: float = grid[1]
 	var far := APPROACH_GAP * 3.0
 	var gaps := PackedFloat32Array()
 	gaps.resize(side * side)
+	var fixed := _fixed_open(side, from)
 	for i in gaps.size():
-		gaps[i] = far if _open_field(_cell_at(i, side, from)) else -1.0
+		gaps[i] = far if fixed[i] == 1 else -1.0
+	# Nor a drop point or camp: each pad closes only the cells round it (as
+	# `_open_field` does, asked only of the cells near it).
+	for pad in _pads:
+		if pad.get("soft", false):
+			continue
+		var at: Vector2 = pad["at"]
+		var reach := float(pad["radius"]) + 2.0
+		for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + 1.0)):
+			if _cell_at(i, side, from).distance_to(at) < reach:
+				gaps[i] = -1.0
 	for cs: Node in nav_region.find_children("*", "CollisionShape3D", true, false):
 		var shape := cs as CollisionShape3D
 		if not shape.shape is BoxShape3D or shape.disabled:
@@ -1508,17 +1566,65 @@ func _open_field(at: Vector2) -> bool:
 	return true
 
 
+## The part of `_open_field` that never changes (roads, sites, the Works)
+## for every cell of `cover_gaps`' grid, 1 where open: worked out once, off
+## the main thread when the world is prepared ahead (`prepare_shared`).
+## `cover_gaps` asks each pad only of the cells near it: every pad of every
+## cell was a third of a second of Ashfront's arrival.
+func _fixed_open(side: int, from: float) -> PackedByteArray:
+	_ground_lock.lock()
+	var key := "open_%d_%s" % [side, from]
+	if not _ground_shared.has(key):
+		var mask := PackedByteArray()
+		mask.resize(side * side)
+		for i in mask.size():
+			var at := _cell_at(i, side, from)
+			mask[i] = 0 if _road_distance(at) < ROAD_CLEAR + 1.0 or _site_at(at, 4.0) or _in_works(at, 4.0) else 1
+		_ground_shared[key] = mask
+	var out: PackedByteArray = _ground_shared[key]
+	_ground_lock.unlock()
+	return out
+
+
+## The grid `cover_gaps` lays over the field: [side, from].
+static func _gap_grid() -> Array:
+	var reach := FIELD - 24.0
+	return [int(reach * 2.0 / APPROACH_GRID) + 1, -reach]
+
+
 func _lower_gaps(gaps: PackedFloat32Array, side: int, from: float, at: Vector2, reach: float) -> void:
 	for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + APPROACH_GAP * 3.0)):
 		gaps[i] = minf(gaps[i], maxf(_cell_at(i, side, from).distance_to(at) - reach, 0.0))
 
 
+## The same cells and distances as walking `_cells` with `_cell_at`, worked
+## out a row and a column at a time: over a thousand boxes, each reaching
+## hundreds of cells, made this most of Ashfront's arrival frame.
 func _lower_box(gaps: PackedFloat32Array, side: int, from: float, rect: Rect2, far: float) -> void:
-	for i in _cells(side, from, rect.grow(far)):
-		var p := _cell_at(i, side, from)
-		var dx := maxf(maxf(rect.position.x - p.x, p.x - rect.end.x), 0.0)
-		var dz := maxf(maxf(rect.position.y - p.y, p.y - rect.end.y), 0.0)
-		gaps[i] = minf(gaps[i], sqrt(dx * dx + dz * dz))
+	var grown := rect.grow(far)
+	var x0 := maxi(int(ceilf((grown.position.x - from) / APPROACH_GRID)), 0)
+	var x1 := mini(int(floorf((grown.end.x - from) / APPROACH_GRID)), side - 1)
+	var z0 := maxi(int(ceilf((grown.position.y - from) / APPROACH_GRID)), 0)
+	var z1 := mini(int(floorf((grown.end.y - from) / APPROACH_GRID)), side - 1)
+	if x1 < x0 or z1 < z0:
+		return
+	# Doubles, as the distances were worked out before: a rounding apart
+	# could reorder the gaps and move the approach cover.
+	var dx2: Array[float] = []
+	dx2.resize(x1 - x0 + 1)
+	for ix in range(x0, x1 + 1):
+		var px := from + ix * APPROACH_GRID
+		var dx := maxf(maxf(rect.position.x - px, px - rect.end.x), 0.0)
+		dx2[ix - x0] = dx * dx
+	for iz in range(z0, z1 + 1):
+		var pz := from + iz * APPROACH_GRID
+		var dz := maxf(maxf(rect.position.y - pz, pz - rect.end.y), 0.0)
+		var dz2 := dz * dz
+		var row := iz * side
+		for ix in range(x0, x1 + 1):
+			var d := sqrt(dx2[ix - x0] + dz2)
+			if d < gaps[row + ix]:
+				gaps[row + ix] = d
 
 
 ## The grid cells inside `rect`.
@@ -2565,7 +2671,7 @@ func _dress_fires(art: Node3D) -> void:
 			lit += 1
 			var glow := Look.lamp(Color(1.0, 0.45, 0.15), 7.0, 22.0)
 			# The fire lights the smoke round it, so it burns through the haze.
-			glow.light_volumetric_fog_energy = 4.0
+			glow.light_volumetric_fog_energy = 7.0
 			glow.position = at + Vector3(0, 1.2, 0)
 			art.add_child(glow)
 
@@ -2649,21 +2755,19 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	mat.scale_curve = grow_tex
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.9, 0.35, 0.1, 0.0))
-	fade.add_point(0.06, Color(0.32, 0.14, 0.08, 0.6))
-	fade.add_point(0.4, Color(0.09, 0.08, 0.08, 0.5))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.06, 0.06, 0.0))
+	# sRGB (`Look.smoke_card`): fire-lit at the root, then a dark brown
+	# that stands against the haze and still reads against the black sky.
+	fade.add_point(0.06, Color(0.45, 0.2, 0.1, 0.6))
+	fade.add_point(0.4, Color(0.2, 0.12, 0.09, 0.5))
+	fade.set_color(fade.get_point_count() - 1, Color(0.12, 0.08, 0.07, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex
 	var quad := QuadMesh.new()
 	quad.size = Vector2(13, 13)
-	var draw := StandardMaterial3D.new()
-	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	draw.vertex_color_use_as_albedo = true
-	draw.albedo_texture = Look._soft_dot()
-	quad.material = draw
+	# Its ramp is read as the colours written, and a card fades in from 3 m
+	# to 10 m from the camera so smoke never smears across the lens.
+	quad.material = Look.smoke_card(3.0, 10.0)
 	smoke.process_material = mat
 	smoke.draw_pass_1 = quad
 	smoke.visibility_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 90, 80))
@@ -2959,14 +3063,14 @@ func _dress_walls(art: Node3D) -> void:
 	for body in _walls:
 		if not await Look.breathe(art):
 			return
-		var size: Vector3 = ((body.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
+		var size := _box_size(body)
 		KIT_DRESS.clad_box(kit, body.transform, size, clad_rng, KIT_DRESS.SHORT_PANELS.slice(0, 3), [], {}, 2.0)
 	for piece in _cover_pieces:
 		if not await Look.breathe(art):
 			return
 		if piece.get_meta("cover", "") != "plate":
 			continue
-		var size: Vector3 = ((piece.get_child(1) as MeshInstance3D).mesh as BoxMesh).size
+		var size := _box_size(piece)
 		KIT_DRESS.clad_box(kit, piece.transform, size, clad_rng, [KIT_DRESS.SHORT_PANELS[3]], [], RUSTED, 1.0)
 	# The relay mast: a lattice of pipe-bundle columns up its box, a red
 	# lamp on top.
@@ -2989,6 +3093,13 @@ func _dress_walls(art: Node3D) -> void:
 	if not await Look.breathe(art):
 		return
 	art.add_child(kit.node("WallClad", looks))
+
+
+## A `_box`'s size, from its collision box: its plain box may already be
+## gone (`_dress_cover` frees it, and while a trip spreads the dressing over
+## frames that has happened by the time the walls are clad).
+func _box_size(body: Node) -> Vector3:
+	return ((body.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 
 
 ## The supply piles drawn as the kit's crates and barrels in its own prop
@@ -3227,7 +3338,11 @@ func _dress_scars(art: Node3D) -> void:
 	_litter(pieces)
 	if not await Look.breathe(art):
 		return
-	art.add_child(GroundDress.marks(marks, height_of))
+	# Worked out off the frame while the lane runs: half a second of it.
+	var arrays: Variant = await Look.off_thread(art, GroundDress.mark_arrays.bind(marks, height_of))
+	if arrays == null:
+		return
+	art.add_child(GroundDress.marks_from(arrays))
 	if not await Look.breathe(art):
 		return
 	var looks := {
@@ -3627,6 +3742,11 @@ func _dress_horizon(art: Node3D) -> void:
 func _plume(at: Vector3, width: float) -> GPUParticles3D:
 	var plume := _smoke(at, width)
 	(plume.draw_pass_1 as QuadMesh).size = Vector2(40, 40)
+	# Far plumes stand dark with the skyline (which keeps out of the fog
+	# too): through the fog and the lit ground smoke they turned pale cream.
+	var far_draw := ((plume.draw_pass_1 as QuadMesh).material as StandardMaterial3D).duplicate() as StandardMaterial3D
+	far_draw.disable_fog = true
+	(plume.draw_pass_1 as QuadMesh).material = far_draw
 	var mat := plume.process_material as ParticleProcessMaterial
 	mat.initial_velocity_min = 7.0
 	mat.initial_velocity_max = 10.0

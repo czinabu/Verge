@@ -63,13 +63,12 @@ var _player: AnimationPlayer
 var _meshes: Array = []
 var _want := -1
 var _run_anim := ""
-var _images := {}
+## Each texture's small image, by the texture's id: [WeakRef, Image]. Kept
+## for every baker, since reading an image back waits on the renderer.
+static var _images := {}
 var _colour_cache := {}
-## The merged triangle list for a body whose parts showed in this order (a
-## key per part and surface): the same in every pose, so built once.
-var _index_cache := {}
-## The frame (`Engine.get_process_frames`) in which some baker last merged a
-## pose: merging takes a few milliseconds on the main thread, so bakers
+## The frame (`Engine.get_process_frames`) in which some baker last caught a
+## pose: catching one (`snapshot`) still costs a little on the main thread, so bakers
 ## running side by side take turns, one merge a frame.
 static var _merged_frame := -1
 var _wraps: Array[Vector3] = []
@@ -300,23 +299,31 @@ func _grab() -> void:
 	if _merged_frame == frame:
 		return
 	_merged_frame = frame
-	var merged := merge(_actor)
-	if merged.size() > Mesh.ARRAY_INDEX and (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3:
-		# Simplified on another thread: it takes tens of milliseconds a pose.
+	var parts := snapshot(_actor)
+	if not parts.is_empty():
+		# Posed, merged and simplified on another thread: only the bones'
+		# transforms are read here, the rest takes tens of milliseconds.
 		_taken[pose] = true
 		var out := []
 		var most := triangles
-		_tasks[pose] = [WorkerThreadPool.add_task(func() -> void: out.append(simplified(merged, most))), out]
+		_tasks[pose] = [WorkerThreadPool.add_task(func() -> void:
+			var merged := build(parts)
+			out.append(simplified(merged, most) if (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3 else [])), out]
 
 
 ## Every visible mesh on `body`, posed, as one mesh coloured per vertex, in
-## the body's own frame.
+## the body's own frame (`snapshot` then `build`, on this thread). Called
+## outside `skeleton_updated`, the bones are without their modifiers' work.
 func merge(body: Node3D) -> Array:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colours := PackedColorArray()
-	var indices := PackedInt32Array()
-	var layout := ""
+	return build(snapshot(body))
+
+
+## What `build` needs to merge `body` as it is posed now, read on the main
+## thread: each surface's arrays (read from the renderer once a mesh,
+## `MeshArrays`), each skinned part's bind transforms worked out from its
+## skeleton (`_bind_transforms`, nothing read back), where the part sits in the body's frame and its colours. Nothing in it is shared
+## with the scene, so `build` can run on any thread.
+func snapshot(body: Node3D) -> Array:
 	var parts: Array = []
 	var inv := body.global_transform.affine_inverse()
 	for node in body.find_children("*", "MeshInstance3D", true, false):
@@ -326,56 +333,138 @@ func merge(body: Node3D) -> Array:
 				or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			continue
 		var mesh: Mesh = mi.mesh
+		# A skinned part is posed by its skeleton's bones, as the renderer
+		# is handed them and `MeshInstance3D.bake_mesh_from_current_skeleton_pose`
+		# reads them back. With no skeleton on the renderer (not yet bound, or a
+		# headless run) it is taken in its rest pose instead.
+		var bones: Variant = null
 		if mi.skin != null:
-			# A skinned part with no skeleton on the renderer (not yet bound,
-			# or a headless run) cannot be baked, and asking logs an error:
-			# it is taken in its rest pose instead.
 			var ref := mi.get_skin_reference()
 			if ref != null and ref.get_skeleton().is_valid():
-				mesh = mi.bake_mesh_from_current_skeleton_pose()
-		if mesh == null:
-			continue
+				bones = _bind_transforms(mi)
+				if bones == null:
+					continue
 		var xf := inv * mi.global_transform
-		var turn := Transform3D(xf.basis.inverse().transposed(), Vector3.ZERO)
 		for s in mesh.get_surface_count():
 			if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
-			var arrays := mesh.surface_get_arrays(s)
+			var arrays := MeshArrays.of(mesh, s)
 			var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if v.is_empty():
 				continue
-			var base := verts.size()
-			verts.append_array(xf * v)
-			var n: Variant = arrays[Mesh.ARRAY_NORMAL]
-			if n is PackedVector3Array and (n as PackedVector3Array).size() == v.size():
-				normals.append_array(turn * (n as PackedVector3Array))
-			else:
-				var up := PackedVector3Array()
-				up.resize(v.size())
-				up.fill(Vector3.UP)
-				normals.append_array(up)
+			if bones != null and not (arrays[Mesh.ARRAY_BONES] is PackedInt32Array \
+					and arrays[Mesh.ARRAY_WEIGHTS] is PackedFloat32Array):
+				# A skinned surface with no weights is left out of a bake.
+				continue
 			# The same part's colours in every pose: worked out once.
 			var material := mi.get_active_material(s)
 			var known := "%d:%d:%d:%d" % [mi.get_instance_id(), s, material.get_instance_id() if material else 0, v.size()]
 			if not _colour_cache.has(known):
 				_colour_cache[known] = _colours(material, arrays, LEGS_MARK if mi.name == &"PartLegs" else SUIT_MARK)
-			colours.append_array(_colour_cache[known])
-			# A part placed mirrored (a left-hand piece made from a right one)
-			# has its triangles wound the other way round: turned back, so
-			# the copy's faces all face out.
-			var mirrored := xf.basis.determinant() < 0.0
-			layout += "%s:%d:%d;" % [known, base, int(mirrored)]
-			parts.append([arrays[Mesh.ARRAY_INDEX], v.size(), base, mirrored])
-	if not _index_cache.has(layout):
-		_index_cache[layout] = _merged_indices(parts)
-	indices = _index_cache[layout]
+			parts.append([arrays, bones, xf, _colour_cache[known]])
+	return parts
+
+
+## What the renderer is handed for each of `mi`'s skin binds, worked out
+## from its `Skeleton3D` as `Skeleton3D` itself works it out (each bind's
+## bone's global pose times the bind pose), never read back from the
+## renderer, which would wait on it. Null when there is no skeleton.
+## Read it in the skeleton's `skeleton_updated` (as `_grab` is): only then
+## do its bones hold the modifiers' work (`WeaponArm.Hook`), which the
+## skeleton puts back once the renderer has them.
+static func _bind_transforms(mi: MeshInstance3D) -> Variant:
+	var skeleton := mi.get_node_or_null(mi.skeleton) as Skeleton3D
+	if skeleton == null:
+		return null
+	var count := mi.skin.get_bind_count()
+	var list: Array[Transform3D] = []
+	list.resize(count)
+	for i in count:
+		var bind_name := mi.skin.get_bind_name(i)
+		var bone := skeleton.find_bone(bind_name) if bind_name != &"" else mi.skin.get_bind_bone(i)
+		if bone < 0 or bone >= skeleton.get_bone_count():
+			bone = 0
+		list[i] = skeleton.get_bone_global_pose(bone) * mi.skin.get_bind_pose(i)
+	return list
+
+
+## Merges a `snapshot` into one mesh's arrays: each skinned surface posed
+## by its bones exactly as `bake_mesh_from_current_skeleton_pose` poses it,
+## moved into the body's frame. Touches nothing but its argument, so it
+## runs on any thread.
+static func build(parts: Array) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colours := PackedColorArray()
+	var pieces: Array = []
+	for part: Array in parts:
+		var arrays: Array = part[0]
+		var xf: Transform3D = part[2]
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var n: Variant = arrays[Mesh.ARRAY_NORMAL]
+		var has_normals := n is PackedVector3Array and (n as PackedVector3Array).size() == v.size()
+		var nn: PackedVector3Array = n if has_normals else PackedVector3Array()
+		if part[1] != null:
+			var posed := _skinned(v, nn, arrays[Mesh.ARRAY_BONES], arrays[Mesh.ARRAY_WEIGHTS], part[1])
+			v = posed[0]
+			nn = posed[1]
+		var turn := Transform3D(xf.basis.inverse().transposed(), Vector3.ZERO)
+		var base := verts.size()
+		verts.append_array(xf * v)
+		if has_normals:
+			normals.append_array(turn * nn)
+		else:
+			var up := PackedVector3Array()
+			up.resize(v.size())
+			up.fill(Vector3.UP)
+			normals.append_array(up)
+		colours.append_array(part[3])
+		# A part placed mirrored (a left-hand piece made from a right one)
+		# has its triangles wound the other way round: turned back, so
+		# the copy's faces all face out.
+		pieces.append([arrays[Mesh.ARRAY_INDEX], v.size(), base, xf.basis.determinant() < 0.0])
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
 	out[Mesh.ARRAY_NORMAL] = normals
 	out[Mesh.ARRAY_COLOR] = colours
-	out[Mesh.ARRAY_INDEX] = indices
+	out[Mesh.ARRAY_INDEX] = _merged_indices(pieces)
 	return out
+
+
+## A surface posed by `bones` (the renderer's transform for each of the
+## skin's binds), weight by weight as Godot's own bake does: [vertices,
+## normals].
+static func _skinned(v: PackedVector3Array, n: PackedVector3Array, bone_ids: PackedInt32Array,
+		weights: PackedFloat32Array, bones: Array[Transform3D]) -> Array:
+	var count := v.size()
+	var per := bone_ids.size() / maxi(count, 1)
+	var out_v := v.duplicate()
+	var out_n := n.duplicate()
+	var use_n := n.size() == count
+	var bases: Array[Basis] = []
+	bases.resize(bones.size())
+	for b in bones.size():
+		bases[b] = bones[b].basis.orthonormalized()
+	for i in count:
+		var src := v[i]
+		var moved := Vector3.ZERO
+		var src_n := n[i] if use_n else Vector3.ZERO
+		var turned := Vector3.ZERO
+		for k in per:
+			var w := weights[i * per + k]
+			if w < 1.1920929e-07:
+				continue
+			var b := bone_ids[i * per + k]
+			if b < 0 or b >= bones.size():
+				continue
+			moved += (bones[b] * src - src) * w
+			if use_n:
+				turned += (bases[b] * src_n - src_n) * w
+		out_v[i] = src + moved
+		if use_n:
+			out_n[i] = (src_n + turned).normalized()
+	return [out_v, out_n]
 
 
 ## The merged body's triangle list from each surface's [index list,
@@ -495,7 +584,8 @@ static func _param_float(sm: ShaderMaterial, param: String, fallback: float) -> 
 func _image(texture: Texture2D) -> Image:
 	if texture == null:
 		return null
-	var image: Image = _images.get(texture)
+	var known: Variant = _images.get(texture.get_instance_id())
+	var image: Image = known[1] if known != null and (known[0] as WeakRef).get_ref() == texture else null
 	if image == null:
 		image = texture.get_image()
 		if image == null:
@@ -504,7 +594,7 @@ func _image(texture: Texture2D) -> Image:
 			image.decompress()
 		if image.get_width() > 128:
 			image.resize(128, maxi(1, image.get_height() * 128 / image.get_width()))
-		_images[texture] = image
+		_images[texture.get_instance_id()] = [weakref(texture), image]
 	return image
 
 

@@ -230,10 +230,19 @@ static func _onward_from_a_world(t: Node) -> void:
 	t.check(portal._label.text.contains("Signing out · to Frostline"), "and says where it leads (%s)" % portal._label.text)
 	state.sign_out_left = 0.3
 	await t.frames(30)
+	t.check(finished.is_empty() and state.at_door and state.sign_out_left == 0.0 and is_instance_valid(portal)
+			and portal.openness() == 1.0,
+			"when the countdown ends nobody is sent anywhere: the portal stays open for them to walk through")
+	await t.frames(int(portal.hold_time * 60.0) + 30)
+	t.check(finished.is_empty() and is_instance_valid(portal) and portal.openness() == 1.0 and raid.portals == [portal],
+			"and it stays open past its usual time, for as long as they wait")
+	t.check(Hud.waiting_door(raid) == "frostline", "the prompt says to walk through it")
+	ada.global_position = portal.global_position
+	await t.frames(3)
 	var result: Dictionary = finished[0][1] if not finished.is_empty() else {}
 	t.check(finished.size() == 1 and finished[0][0] == ada and result.get("outcome", "") == "left"
 			and result.get("door", "") == "frostline" and entered.is_empty(),
-			"when it ends they leave with their gear (home first), the door saying where they go on to")
+			"walking in they leave with their gear (home first), the door saying where they go on to")
 	t.check(not result.get("brought_home", []).is_empty() and result.get("lost", []).is_empty(),
 			"everything carried went home, nothing travels between worlds")
 	t.check(Portal.goes_on(result.get("door", "")) and not Portal.goes_on(Portal.HOME) and not Portal.goes_on("nowhere"),
@@ -263,12 +272,20 @@ static func onward_solo(t: Node, main: Node) -> void:
 	t.check(state.sign_out_left > 0.0 and state.sign_out_door == Arena.ArenaVenue.ID,
 			"the watch's portal to the arena starts a sign-out")
 	state.sign_out_left = 0.2
+	await t.frames(30)
+	t.check(main.raid is not Arena and state.at_door, "the countdown over, the portal waits to be walked through")
+	var door: Portal = null
+	for portal: Portal in raid.portals:
+		if portal.destination == Arena.ArenaVenue.ID:
+			door = portal
+	if door != null:
+		raid.player.global_position = door.global_position
 	for i in 200:
 		await t.frames(1)
 		if main.raid is Arena:
 			break
 	t.check(main.raid is Arena and main.base == null,
-			"once the gear is home the game goes on from the base to the arena")
+			"walked through, once the gear is home the game goes on from the base to the arena")
 
 
 static func _not_in_the_arena(t: Node) -> void:

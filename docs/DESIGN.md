@@ -656,7 +656,10 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   on past the rim without you, all view only and timed from what every
   client already gets. Built: the far skyline is drawn dark against the sky
   with its own haze (`Look.trim("distant")`, `skyline.gdshader`, the haze
-  set from the mood by `Look.skyline_haze`, so a storm still swallows it),
+  set from the mood by `Look.skyline_haze`, so a storm still swallows it;
+  its foot is always as deep in the haze as the world's fog lays the far
+  land, `Look.skyline_foot_haze`, so the rim in front never reads paler
+  than the blocks behind it and they never look cut off and floating),
   fires glow behind it (`horizon_glow.gdshader`, brighter with the war,
   hidden by a storm), and the map's "view_far" meta lets the player's view
   draw that far (`PlayerController._view_far`). The distant war is heard
@@ -771,13 +774,24 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   nothing a frame but the breaches' smoke. View only: no collision, none
   on a server, and no piece of the wall reaches in over the rim's slope.
 - **Thick air even when quiet (Caleb's call, after Helldivers and Ready
-  Player One's Planet Doom).** The Ashland's calm mood keeps a warm brown
-  haze from 32 m that closes to silhouettes by about 400 m, so the far
+  Player One's Planet Doom).** The Ashland's calm mood keeps a dim smoke-red
+  haze from 32 m that closes to silhouettes by about 450 m, so the far
   side of the field, the rim and the skyline read as shapes in smoke while
-  a fight at 30 m stays clear; the war mood thickens it from there as
-  before. Where ground smoke is drawn (High and Medium), banks of smoke
-  drift across the field on the wind as well. Depth fog costs nothing; the
-  banks are a few more volumes in the ground smoke.
+  a fight at 30 m stays clear; the war mood thickens it from there, darker
+  and redder, full only past the rim. After Caleb's playtest shots (the far
+  city and walls went to flat glowing beige cutouts) the haze is never a
+  pale tan, the low sun only warms it a little toward it, and the ground
+  smoke is lit gently, so no pale band lies along the horizon. Haze and
+  smoke carry colour and never go neutral grey (Caleb, after Helldivers 2):
+  the haze and the ground smoke are a saturated ember red, the picture
+  keeps its saturation, smoke cards are warm browns, and the fires light
+  the smoke round them (their `light_volumetric_fog_energy`), so the smoke
+  makes the lights glow rather than washing them out. Where
+  ground smoke is drawn (High and Medium), banks of smoke drift across the
+  field on the wind as well. Depth fog costs nothing; the banks are a few
+  more volumes in the ground smoke. Figures there take a faint rim of the
+  haze's light round their edges (the mood's "actor_rim"), so a dark suit
+  against the bright horizon keeps its outline, the same in both views.
 - **The ruined city has life in it.** The skyline's city blocks
   (`Look.trim("distant_lit")`) keep a scattering of lit windows and a few
   floors still burning, flickering, drawn in the skyline shader with no
@@ -2353,8 +2367,12 @@ other place too, by way of a sign-out).
   column in the air. A fight or a bounty still refuses it, and a hit
   cancels it, folding the ring away. The ring unfolds over the countdown
   where everyone in the world can see it, so it marks you as clearly as the
-  beacon does. When it ends everything you carry goes home like any
-  sign-out. A portal home then lands you in your base (online too, rather
+  beacon does. A portal home ends the sign-out when the countdown does. A
+  portal anywhere else then stays open, unfolded, until you walk through
+  it (Caleb: "dont automatically transfer me there. keep the portal open
+  until i walk through it"); a fight still cancels it while you wait, and
+  the watch's sign-out key calls it off. When you go, everything you
+  carry goes home like any sign-out. A portal home then lands you in your base (online too, rather
   than the plaza); a portal to somewhere else carries straight on from
   there, with the loadout as it now stands at home, landing at the other
   world's gate outpost, in the arena or in the plaza. Carried gear never

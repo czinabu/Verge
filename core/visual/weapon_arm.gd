@@ -176,7 +176,7 @@ var clip_weight := 0.0
 const CLIP_GRIP_TILT := deg_to_rad(40.0)
 var _clip_fist: Array[int] = []
 ## Which way round the clip's fist holds the blade: 1 its striking face
-## toward the knuckles, -1 away (a backhand, `MeleeClips.BACKHANDS`).
+## toward the knuckles, -1 away (a backhand, a set's "backhands" in `MeleeClips.SETS`).
 var clip_edge := 1.0
 ## Through a cut the forearm rolls the striking face onto the way the tip
 ## travels (radians at most), for a clip whose keyed roll leaves it off.
@@ -1873,7 +1873,8 @@ func clip_hands(weight: float) -> void:
 		skeleton.set_bone_global_pose(wrists[which], pose)
 	var melee := actor.get_active_weapon() as MeleeWeapon
 	var frame: Array = _clip_frame()
-	if melee == null or frame.is_empty():
+	# Bare hands carry no edge to lead with: the fist lands as keyed.
+	if melee == null or melee.swing_style == "box" or frame.is_empty():
 		_clip_tip = Vector3.INF
 		return
 	var up: Vector3 = frame[0]
@@ -2058,7 +2059,7 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 			var bone := skeleton.find_bone(mi.skin.get_bind_name(i)) if mi.skin.get_bind_name(i) != "" else mi.skin.get_bind_bone(i)
 			owners[i] = skeleton.get_bone_name(bone) if bone >= 0 else ""
 		for surface in mi.mesh.get_surface_count():
-			var arr := mi.mesh.surface_get_arrays(surface)
+			var arr := MeshArrays.of(mi.mesh, surface)
 			if arr[Mesh.ARRAY_BONES] == null:
 				continue
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -2087,7 +2088,7 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 				continue
 			var at := onto * mi.global_transform
 			for surface in mi.mesh.get_surface_count():
-				for v: Vector3 in mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				for v: Vector3 in MeshArrays.of(mi.mesh, surface)[Mesh.ARRAY_VERTEX]:
 					_widen(at * v)
 	# How much the armor stands off the body round the chest, on average
 	# where it covers it: the hands are held that much further out.

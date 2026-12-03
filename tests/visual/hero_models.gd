@@ -1,18 +1,17 @@
 extends RefCounted
 ## `--hero_models-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --hero_models-only` shoots the bought-in hero models
-## (`tools/hero_models`) as they play: the Ashfront Carbine, the Longshot
-## DMR and the Service Pistol in hand, and the Scrapper's enduro parked.
+## (`tools/hero_models`) as they play: the Scrapper's enduro parked. (The
+## bought-in guns are gone; `--arsenal-only` shoots our own.)
 
 
-## One row a gun: from the eyes at the hip and aiming, over the shoulder,
-## and from the right. Then the Scrapper parked, from the front quarter,
+## The Scrapper parked, from the front quarter,
 ## the side and the back quarter. Saves `hero_models.png` and each shot full
 ## size under `hero_models/`.
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir.path_join("hero_models"))
 	var size := Vector2i(400, 300)
-	var rows := [["rifle_carbine", false], ["dmr_longshot", false], ["rifle_carbine", true], ["bike", false]]
+	var rows := [["bike", false]]
 	# `HERO_ROWS=0,3` shoots only those rows.
 	if OS.has_environment("HERO_ROWS"):
 		var picked := []

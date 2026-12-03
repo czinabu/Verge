@@ -434,23 +434,12 @@ const GUN_MODELS := [
 	["smg", "Verge_SMG.glb", 0.0],
 	["marksman", "Verge_Marksman.glb", 0.0],
 	["shotgun", "Verge_Shotgun.glb", 0.0],
-	["starter", "AR_5.glb"],
+	["starter", "Verge_Scrap.glb", 0.0],
 	["rifle", "Verge_Carbine.glb", 0.0],
 ]
-## Hero guns: bought-in models with their own painted, worn PBR materials,
-## kept in `HERO` (built there by `tools/hero_models`). Their license lets
-## them ship inside the game but not be handed out as loose files, so they
-## are committed only while the repository is private
-## (`assets/hero/README.md`); without them each falls back to its pack
-## model and length here. A hero gun keeps its own materials: no house
-## finish, no glowing kit, no emitter ring and no weathering on top, which
-## would strip its maps.
+## Bought-in hero models with their own painted maps (`assets/hero`,
+## built by `tools/hero_models`): now only the Scrapper's enduro.
 const HERO := "res://assets/hero/"
-const HERO_GUNS := {
-	"Hero_Pistol.glb": ["Pistol_1.glb", 0.24],
-	"Hero_Marksman.glb": ["Sniper_2.glb", 0.72],
-	"Hero_Rifle.glb": ["AR_2.glb", 0.72],
-}
 const DEFAULT_GUN := "AR_3.glb"
 ## Guns built for this game in Blender (`tools/blender/build_guns.py`):
 ## files named `Verge_*`, kept here. Each carries its own materials and
@@ -466,7 +455,6 @@ const OWN_CARRY_SIDEARM := Vector3(0.0, 0.05, 0.0)
 ## this gives how far along the gun the optic goes (0 at the stock, 1 at the
 ## muzzle), and the grip and magazine mounts as [along, up from the bottom].
 const GUN_MOUNTS := {
-	"AR_5.glb": {"optic": 0.55, "grip": [0.82, 0.32], "magazine": [0.36, 0.3]},
 	"AR_2.glb": {"optic": 0.5, "grip": [0.82, 0.62], "magazine": [0.6, 0.5]},
 	"SMG_1.glb": {"optic": 0.62, "grip": [0.66, 0.62], "magazine": [0.84, 0.55]},
 	"Sniper_2.glb": {"optic": 0.5, "grip": [0.72, 0.4], "magazine": [0.45, 0.32]},
@@ -489,18 +477,6 @@ const GUN_MOUNTS := {
 	# through the gun's own scope (`_builtin_scope`).
 	# "hold" names where the hands go when the outline would mislead
 	# `_measure_hold` (see `_measure_mounts`).
-	"Hero_Rifle.glb": {"optic": 0.42, "grip": [0.72, 0.3], "magazine": [0.42, 0.3], "sight": [0.27, 0.892, false, 0.2],
-			"bore": [Vector3(-0.24, 0.2986, 0.0), Vector3(0.02, 0.2986, 0.0), 0.0115],
-			"scope": [Vector3(-0.223, 0.2986, 0.0), 0.0085, false, 0.06, 0.12],
-			"hold": [0.25, 0.29, 0.48, 0.4, 0.52, -0.3],
-			"carry": Vector3(0.0, 0.08, -0.04)},
-	"Hero_Marksman.glb": {"optic": 0.45, "grip": [0.66, 0.42], "magazine": [0.33, 0.25], "sight": [0.26, 0.83, false],
-			"scope": [Vector3(-0.222, 0.068, 0.0), 0.016, true, 0.09, 0.09],
-			"hold": [0.21, 0.25, 0.37, 0.5, 0.42, -0.4],
-			"carry": Vector3(0.0, 0.08, -0.04)},
-	"Hero_Pistol.glb": {"optic": 0.5, "grip": [0.8, 0.5], "magazine": [0.2, 0.2], "sight": [0.08, 1.04],
-			"hold": [0.25, 0.41, 0.61, 0.6, 0.5, -0.45],
-			"carry": Vector3(0.0, 0.05, 0.0)},
 }
 ## Energy colour for a gun's glowing parts, picked by item tag, first match
 ## wins. The warm (wood and leather) parts of the pack's models become glowing
@@ -614,6 +590,14 @@ var column_clear_far := 36.0
 var column_particles := 80
 var column_card := 12.0
 var column_glow := 1.8
+## Weather specks (`weather`) fade in from `weather_clear_near` to
+## `weather_clear_far` metres from the camera; the big near ash flakes from
+## `flakes_clear_near` to `flakes_clear_far`, past a third person camera's
+## own figure.
+var weather_clear_near := 0.8
+var weather_clear_far := 2.5
+var flakes_clear_near := 1.5
+var flakes_clear_far := 4.5
 ## Lighting. The shade is filled from the sky picture itself (its radiance),
 ## not one flat colour, so a face turned to the bright horizon is lit warmer
 ## than one turned to the dark zenith and shapes read in shadow. `sky_fill`
@@ -651,6 +635,11 @@ var close_follow := 0.5
 var skyline_haze_clear := 0.42
 var skyline_haze_from := 0.66
 var skyline_haze_gone := 0.98
+## The skyline's foot wears the world fog's haze at this many metres
+## (`skyline_foot_haze`), never more than `skyline_foot_max` of it, and the
+## shader thins it out up the blocks so their tops still stand dark.
+var skyline_foot_distance := 700.0
+var skyline_foot_max := 0.92
 
 var _materials := {}
 var _noise: NoiseTexture2D
@@ -726,12 +715,10 @@ func warm_people() -> void:
 		for path in paths:
 			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 				_warming.append(path)
-	# The hero models too (the guns, the Scrapper bike): each is 300 ms to a
-	# second of painted textures, which the first rack, hand or showroom that
-	# shows one otherwise loads in its frame.
+	# The hero model too (the Scrapper's bike): 300 ms to a second of
+	# painted textures, which the first showroom that shows it otherwise
+	# loads in its frame.
 	var heroes: Array[String] = [HERO + "Enduro.glb"]  # `VehicleModel.ENDURO`
-	for file: String in HERO_GUNS:
-		heroes.append(HERO + file)
 	for path in heroes:
 		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 			_warming.append(path)
@@ -825,6 +812,25 @@ func breathe(art: Node) -> bool:
 	await get_tree().process_frame
 	_since_breath = Time.get_ticks_usec()
 	return is_instance_valid(art)
+
+
+## Works `job` out and returns what it gives: on another thread while
+## decoration is spread under the lane (`spread_dressing`), the frames going
+## on meanwhile, else at once. For plain data only (mesh arrays, numbers):
+## `job` may read the map but never touch the scene tree. Null if `art` went
+## meanwhile, and the caller must stop.
+func off_thread(art: Node, job: Callable) -> Variant:
+	if not spread_dressing:
+		return job.call()
+	var out := []
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	_since_breath = Time.get_ticks_usec()
+	if not is_instance_valid(art) or out.is_empty():
+		return null
+	return out[0]
 
 
 ## Benches (`tests/visual/trip.gd`) turn this on: a build step or an
@@ -1000,7 +1006,7 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 		if keep_named and not str(piece.name).begins_with("@"):
 			continue
 		var mat := _piece_material(piece)
-		var layout := _layout(piece.mesh.surface_get_arrays(0))
+		var layout := _layout(MeshArrays.of(piece.mesh, 0))
 		if mat == null or layout == "":
 			continue
 		var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
@@ -1084,7 +1090,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 					skin.add_bind(bone, pose)
 			remap.append(binds[bind_key])
 		for i in part.mesh.get_surface_count():
-			var arrays := part.mesh.surface_get_arrays(i)
+			var arrays := MeshArrays.of(part.mesh, i)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null or points.is_empty():
 				continue
@@ -1141,14 +1147,14 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var first: Array = (pieces[0] as MeshInstance3D).mesh.surface_get_arrays(0)
+	var first: Array = MeshArrays.of((pieces[0] as MeshInstance3D).mesh, 0)
 	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
 	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
 	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
 	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
 	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
 	for piece: MeshInstance3D in pieces:
-		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		var arrays: Array = MeshArrays.of(piece.mesh, 0)
 		var xform := piece.transform
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
@@ -1349,7 +1355,10 @@ func _noise_texture() -> NoiseTexture2D:
 ##   fog_color, fog_density, fog_depth_begin, fog_depth_end, fog_depth_curve,
 ##   fog_height, fog_height_density, haze_height,
 ##   sun_color, sun_energy, sun_angles (degrees),
-##   ambient_color, ambient_energy, exposure, saturation, contrast, glow.
+##   ambient_color, ambient_energy, exposure, saturation, contrast, glow,
+##   actor_rim (a faint rim of the fog's colour round every figure's edges,
+##   up close as far off, so a dark suit against a bright haze keeps its
+##   outline; 0, none, unless a mood asks).
 ## `fog_depth_end` above `fog_depth_begin` selects depth fog: nothing until
 ## the begin distance, solid (times `fog_density`) at the end. Godot
 ## multiplies that curve by `fog_density`, so in depth mode density is an
@@ -1493,7 +1502,7 @@ func mood_values(p: Dictionary, fallback := {}) -> Dictionary:
 		"sun_color": Color.WHITE, "sun_energy": 1.0,
 		"ambient_color": fog.lerp(Color.WHITE, 0.4), "ambient_energy": 1.0,
 		"exposure": 1.0, "saturation": 0.9, "contrast": 1.08, "glow": 0.7,
-		"sky_fill": sky_fill,
+		"sky_fill": sky_fill, "actor_rim": 0.0,
 	}
 	var out := {}
 	for key: String in base:
@@ -1525,11 +1534,15 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 	env.adjustment_contrast = m.contrast
 	sun.light_color = m.sun_color
 	sun.light_energy = m.sun_energy
+	if _storm_globals_ready:
+		RenderingServer.global_shader_parameter_set("storm_haze_rim", float(m.actor_rim))
+	var foot := skyline_foot_haze(m)
 	for key: String in ["trim:distant", "trim:distant_lit", "trim:distant_relief", "trim:distant_window"]:
 		if _materials.has(key):
 			var skyline := _materials[key] as ShaderMaterial
 			skyline.set_shader_parameter("haze", m.fog_color)
 			skyline.set_shader_parameter("haze_amount", skyline_haze(float(m.fog_density)))
+			skyline.set_shader_parameter("foot_haze", foot)
 
 
 ## How much haze the far skyline wears for a mood's far fog: a veil on a
@@ -1537,6 +1550,19 @@ func apply_mood(m: Dictionary, env: Environment, sky_mat: ShaderMaterial, sun: D
 func skyline_haze(fog_density: float) -> float:
 	var t := clampf(inverse_lerp(skyline_haze_from, skyline_haze_gone, fog_density), 0.0, 1.0)
 	return lerpf(skyline_haze_clear, 1.0, t * t)
+
+
+## How deep in the haze the skyline's foot stands for a mood: as deep as
+## the world's own fog has the far land at `skyline_foot_distance`, so the
+## rim and the land in front (drawn in that fog) never read paler than the
+## blocks behind them, which made the blocks look cut off and floating.
+func skyline_foot_haze(m: Dictionary) -> float:
+	var begin := float(m.fog_depth_begin)
+	var end := float(m.fog_depth_end)
+	var use_depth := end > begin + 1.0
+	var amount := fog_amount_at(skyline_foot_distance, 1000.0, float(m.fog_density), begin, end,
+			float(m.fog_depth_curve), use_depth, 0.0, 0.0)
+	return minf(amount, skyline_foot_max)
 
 
 ## Pulls a war mood back inside the readability caps. Depth fog cannot start
@@ -1698,13 +1724,13 @@ func _pop_storm(mat: ShaderMaterial, accent: Color) -> ShaderMaterial:
 			return lit
 		if extend <= 0.0:
 			return _folded_copy(lit)
-		var part := lit.duplicate() as ShaderMaterial
+		var part := copy_shader_material(lit)
 		part.set_meta("tech_full", lit)
 		part.set_shader_parameter("extend", extend)
 		return part
 	var use := mat
 	if float(pop) < 0.5:
-		use = mat.duplicate() as ShaderMaterial
+		use = copy_shader_material(mat)
 		use.set_shader_parameter("storm_pop", 1.0)
 	use.set_shader_parameter("storm_rim", Vector3(accent.r, accent.g, accent.b))
 	_bind_storm(use)
@@ -1742,6 +1768,7 @@ func _add_storm_globals() -> void:
 		["storm_fog_height", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["storm_fog_height_density", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["gear_detail", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
+		["storm_haze_rim", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 	]
 	for spec: Array in specs:
 		RenderingServer.global_shader_parameter_add(spec[0], spec[1], spec[2])
@@ -1776,6 +1803,7 @@ func _push_storm_fog(use_depth: bool, color: Color, density: float, begin: float
 func _clear_storm_fog() -> void:
 	if _storm_globals_ready:
 		RenderingServer.global_shader_parameter_set("storm_fog_active", 0.0)
+		RenderingServer.global_shader_parameter_set("storm_haze_rim", 0.0)
 
 
 ## Smoke, ash and red light standing over the heaviest fighting.
@@ -1812,8 +1840,8 @@ func _war_column() -> Node3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.55, 0.22, 0.08, 0.0))
 	fade.add_point(0.12, Color(0.42, 0.18, 0.08, 0.22))
-	fade.add_point(0.5, Color(0.14, 0.09, 0.07, 0.16))
-	fade.set_color(fade.get_point_count() - 1, Color(0.06, 0.05, 0.05, 0.0))
+	fade.add_point(0.5, Color(0.2, 0.12, 0.09, 0.16))
+	fade.set_color(fade.get_point_count() - 1, Color(0.07, 0.04, 0.03, 0.0))
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	mat.color_ramp = fade_tex
@@ -1821,7 +1849,7 @@ func _war_column() -> Node3D:
 	quad.size = Vector2(column_card, column_card)
 	var draw := ShaderMaterial.new()
 	draw.shader = STORM_COLUMN_SHADER
-	draw.set_shader_parameter("soft_tex", _soft_dot())
+	draw.set_shader_parameter("soft_tex", smoke_puff())
 	draw.set_shader_parameter("clear_near", column_clear_near)
 	draw.set_shader_parameter("clear_far", column_clear_far)
 	quad.material = draw
@@ -2009,6 +2037,13 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	draw.vertex_color_use_as_albedo = true
 	draw.albedo_texture = _soft_dot()
+	# Nothing drifts right in front of the lens: a speck fades in from
+	# `weather_clear_near` to `weather_clear_far` metres from the camera, so
+	# the air reads as falling ash and not as snow or spots on the lens
+	# (Caleb's playtest). Both views alike, the same particles.
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = weather_clear_near
+	draw.distance_fade_max_distance = weather_clear_far
 	match kind:
 		"embers":
 			particles.amount = 900
@@ -2040,17 +2075,23 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			mat.scale_max = 1.5
 			quad.size = Vector2(0.07, 0.07)
 		"flakes":
-			particles.amount = 2000
-			particles.lifetime = 7.0
-			mat.gravity = Vector3(0.5, -0.55, 0.25)
-			mat.initial_velocity_max = 0.4
-			mat.turbulence_noise_scale = 2.5
-			mat.turbulence_influence_min = 0.25
-			mat.turbulence_influence_max = 0.55
-			mat.color = Color(0.5, 0.46, 0.43, 0.7)
+			# Charcoal ash, small, sharp and few, drifting sideways and
+			# fluttering: big pale flakes this close looked like snow
+			# (Caleb's playtest). Lit, see `_charcoal`.
+			particles.amount = 700
+			particles.lifetime = 8.0
+			mat.gravity = Vector3(0.7, -0.35, 0.3)
+			mat.initial_velocity_max = 0.3
+			mat.turbulence_noise_scale = 2.0
+			mat.turbulence_influence_min = 0.35
+			mat.turbulence_influence_max = 0.7
+			mat.color = Color(0.11, 0.1, 0.095, 0.9)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.7
-			quad.size = Vector2(0.16, 0.16)
+			mat.scale_max = 1.2
+			quad.size = Vector2(0.06, 0.06)
+			_charcoal(draw)
+			draw.distance_fade_min_distance = flakes_clear_near
+			draw.distance_fade_max_distance = flakes_clear_far
 		"sparks":
 			particles.amount = 360
 			particles.lifetime = 3.5
@@ -2068,16 +2109,19 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 			quad.size = Vector2(0.06, 0.06)
 			draw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_:
+			# "ash": charcoal specks drifting slowly sideways, lit by the
+			# scene (`_charcoal`), never pale grey dots over the haze.
 			particles.amount = 700
 			particles.lifetime = 12.0
-			mat.gravity = Vector3(0.4, -0.35, 0.2)
-			mat.initial_velocity_max = 0.6
-			mat.turbulence_influence_min = 0.05
-			mat.turbulence_influence_max = 0.2
-			mat.color = Color(0.3, 0.28, 0.27, 0.7)
+			mat.gravity = Vector3(0.6, -0.25, 0.25)
+			mat.initial_velocity_max = 0.5
+			mat.turbulence_influence_min = 0.1
+			mat.turbulence_influence_max = 0.3
+			mat.color = Color(0.13, 0.115, 0.105, 0.85)
 			mat.scale_min = 0.5
-			mat.scale_max = 1.6
-			quad.size = Vector2(0.06, 0.06)
+			mat.scale_max = 1.3
+			quad.size = Vector2(0.045, 0.045)
+			_charcoal(draw)
 	quad.material = draw
 	particles.process_material = mat
 	particles.draw_pass_1 = quad
@@ -2086,6 +2130,37 @@ func weather(parent: Node3D, kind: String, extent: float, height := 26.0) -> voi
 	particles.visibility_aabb = AABB(Vector3(-extent, -height, -extent), Vector3(extent, height, extent) * 2.0)
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(particles)
+
+
+## Dresses a falling ash speck: its colour read as written (sRGB, so a
+## charcoal colour draws charcoal, not the pale grey it drew read as
+## linear), lit by the scene (dark in shadow, catching the light only near
+## fires and toward the sun) and sharp-edged, a speck and not a soft blob.
+func _charcoal(draw: StandardMaterial3D) -> void:
+	draw.vertex_color_is_srgb = true
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	draw.albedo_texture = _speck()
+	draw.roughness = 1.0
+	draw.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+
+var _speck_tex: GradientTexture2D
+
+## A small speck with a solid core and a short soft rim.
+func _speck() -> GradientTexture2D:
+	if _speck_tex == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.add_point(0.55, Color(1, 1, 1, 0.9))
+		gradient.set_color(gradient.get_point_count() - 1, Color(1, 1, 1, 0))
+		_speck_tex = GradientTexture2D.new()
+		_speck_tex.gradient = gradient
+		_speck_tex.fill = GradientTexture2D.FILL_RADIAL
+		_speck_tex.fill_from = Vector2(0.5, 0.5)
+		_speck_tex.fill_to = Vector2(1.0, 0.5)
+		_speck_tex.width = 32
+		_speck_tex.height = 32
+	return _speck_tex
 
 
 var _dot: GradientTexture2D
@@ -2103,6 +2178,50 @@ func _soft_dot() -> GradientTexture2D:
 		_dot.width = 32
 		_dot.height = 32
 	return _dot
+
+
+var _puff: GradientTexture2D
+
+## A soft round puff for smoke cards: finer than `_soft_dot` and eased
+## off at the rim, so a card many metres across shows no facets or hard
+## edge where it is magnified (Caleb's playtest: blocky smoke in the sky).
+func smoke_puff() -> GradientTexture2D:
+	if _puff == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.add_point(0.3, Color(1, 1, 1, 0.82))
+		gradient.add_point(0.6, Color(1, 1, 1, 0.38))
+		gradient.add_point(0.82, Color(1, 1, 1, 0.1))
+		gradient.set_color(gradient.get_point_count() - 1, Color(1, 1, 1, 0))
+		gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+		_puff = GradientTexture2D.new()
+		_puff.gradient = gradient
+		_puff.fill = GradientTexture2D.FILL_RADIAL
+		_puff.fill_from = Vector2(0.5, 0.5)
+		_puff.fill_to = Vector2(1.0, 0.5)
+		_puff.width = 128
+		_puff.height = 128
+	return _puff
+
+
+## The material for a smoke card a particle system draws: unshaded, soft,
+## and its colour ramp read as sRGB, the colours written. Read as linear
+## (the default) a dark smoke ramp drew pale grey-peach over the haze
+## (Caleb's playtest shots), and the compatibility renderer, which reads it
+## the other way, hid the difference. `clear_near` to `clear_far` metres
+## from the camera a card fades in, so smoke never smears across the lens.
+func smoke_card(clear_near := 3.0, clear_far := 10.0) -> StandardMaterial3D:
+	var draw := StandardMaterial3D.new()
+	draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	draw.vertex_color_use_as_albedo = true
+	draw.vertex_color_is_srgb = true
+	draw.albedo_texture = smoke_puff()
+	draw.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	draw.distance_fade_min_distance = clear_near
+	draw.distance_fade_max_distance = clear_far
+	return draw
 
 
 # --- Props --------------------------------------------------------------------
@@ -2555,6 +2674,10 @@ func trim(kind: String) -> Material:
 			shaft.set_shader_parameter("top_fade", 0.04)
 			shaft.set_shader_parameter("foot", 0.0)
 			shaft.set_shader_parameter("near_fade", 40.0)
+		else:
+			# Sunlight through smoke takes the smoke's colour: a deep amber,
+			# never a pale cream band across the haze.
+			shaft.set_shader_parameter("tint", Color(1.0, 0.5, 0.24))
 		_materials[key] = shaft
 		return shaft
 	if kind == "lava":
@@ -2650,8 +2773,8 @@ func trim(kind: String) -> Material:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.albedo_texture = _soft_dot()
-			mat.albedo_color = Color(0.3, 0.22, 0.18, 0.7)
+			mat.albedo_texture = smoke_puff()
+			mat.albedo_color = Color(0.24, 0.12, 0.08, 0.65)
 			mat.billboard_keep_scale = true
 		"hazard":
 			var stripes := Image.create(32, 32, false, Image.FORMAT_RGB8)
@@ -3373,14 +3496,6 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	if file.begins_with(OWN_GUN_PREFIX) and ResourceLoader.exists(OWN_GUNS + file):
 		path = OWN_GUNS + file
 		hero = true
-	elif HERO_GUNS.has(file):
-		hero = ResourceLoader.exists(HERO + file)
-		if hero:
-			path = HERO + file
-		else:
-			length = HERO_GUNS[file][1]
-			file = HERO_GUNS[file][0]
-			path = WEAPONS + file
 	var model := _instance(path)
 	if model == null:
 		return null
@@ -4959,7 +5074,7 @@ func set_extend(model: Node3D, extend: float) -> void:
 			elif extend <= 0.0:
 				pick = folded
 			else:
-				pick = mat if mat != full and mat != folded else full.duplicate() as ShaderMaterial
+				pick = mat if mat != full and mat != folded else copy_shader_material(full)
 				pick.set_meta("tech_full", full)
 				pick.set_shader_parameter("extend", extend)
 			if pick != mat:
@@ -5053,6 +5168,48 @@ func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: 
 	return mat
 
 
+## The uniforms each shader declares, by its code (no renderer asked):
+## [code length, names].
+static var _uniforms := {}
+static var _uniform_regex: RegEx
+
+
+## A copy of `mat` as `duplicate()` makes it (shader, priority, next pass,
+## every parameter set on it, its metadata), without the property list
+## `duplicate()` reads, which asks the renderer for the shader's uniforms
+## and their defaults and so waits on it (every frame under a separate
+## render thread). A parameter never set keeps the shader's default, as it
+## would in a duplicate.
+static func copy_shader_material(mat: ShaderMaterial) -> ShaderMaterial:
+	var copy := ShaderMaterial.new()
+	copy.shader = mat.shader
+	copy.render_priority = mat.render_priority
+	copy.next_pass = mat.next_pass
+	for param: String in _uniform_names(mat.shader):
+		var value: Variant = mat.get_shader_parameter(param)
+		if value != null:
+			copy.set_shader_parameter(param, value)
+	for key: StringName in mat.get_meta_list():
+		copy.set_meta(key, mat.get_meta(key))
+	return copy
+
+
+static func _uniform_names(shader: Shader) -> PackedStringArray:
+	if shader == null:
+		return PackedStringArray()
+	var code := shader.code
+	var known: Variant = _uniforms.get(shader.get_instance_id())
+	if known != null and int(known[0]) == code.length():
+		return known[1]
+	if _uniform_regex == null:
+		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
+	var names := PackedStringArray()
+	for found in _uniform_regex.search_all(code):
+		names.append(found.get_string(1))
+	_uniforms[shader.get_instance_id()] = [code.length(), names]
+	return names
+
+
 ## The folded copy of the drawn-out material `full` (one marked "tech_fold"),
 ## made the first time it is asked for. Every drawn-out material has one,
 ## including copies of it (a storm-lit one, `_pop_storm`), so `set_extend`
@@ -5062,7 +5219,7 @@ func _folded_copy(full: ShaderMaterial) -> ShaderMaterial:
 	var known: WeakRef = _folded.get(id)
 	var folded: ShaderMaterial = known.get_ref() if known != null else null
 	if folded == null:
-		folded = full.duplicate() as ShaderMaterial
+		folded = copy_shader_material(full)
 		folded.set_shader_parameter("extend", 0.0)
 		folded.set_meta("tech_full", full)
 		_folded[id] = weakref(folded)

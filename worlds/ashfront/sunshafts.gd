@@ -19,8 +19,10 @@ const SMOKE_HEIGHT := 300.0
 ## The shaft's width at the break and where it meets the ground (m).
 const TOP_WIDTH := Vector2(14.0, 30.0)
 const FOOT_WIDTH := Vector2(45.0, 95.0)
-## How much of a shaft the war's smoke leaves at its height.
-const WAR_DIM := 0.35
+## How much of a shaft the war's smoke leaves at its height: all-out war
+## closes the sky, and a pale shaft there read as a smoke streak across
+## the view (Caleb's playtest shots).
+const WAR_DIM := 0.1
 
 var floor_y := 38.0
 
