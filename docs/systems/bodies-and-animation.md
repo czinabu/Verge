@@ -746,3 +746,9 @@ date in the same PR.
   is dressed in its uniform instead: the bot's "uniform" meta ("top" and
   "bottom" `Human.CLOTH_COLORS`, Ashfront's `ARMIES`), merged into the
   appearance `Look.character` makes for anyone who has not chosen one.
+- What a body checks every frame it is posed stays cheap when nothing
+  changed. Its shadow body (`ActorSkin._update_shadow_body`) is looked at
+  again only when a part joins or leaves the skeleton or is shown or
+  hidden (signals mark it), and every `SHADOW_RECHECK` frames for anything
+  else, such as a swapped mesh. The worn-gear fit (`_fit_worn`) compares
+  its inputs as integers (`_fit_quick`) before it builds its key.
