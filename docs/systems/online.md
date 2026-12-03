@@ -341,14 +341,36 @@ date in the same PR.
   of bodies, shop displays and other pieces (`Look._dress_when_ready`)
   also waits for a frame with room left in its slice (the Concourse's
   displays, all dressed on its first frame, were 170 ms). People's body files, and the hero
-  models (the hero guns, the Scrapper bike), load on a thread when
+  model (the Scrapper bike), load on a thread when
   the game starts (`Look.warm_people`), so the first body, rack or showroom
   dressed never loads them in its frame (a body was the longest frame of
-  an arrival in the Concourse and Frostline; a hero gun on a shop rack was
+  an arrival in the Concourse and Frostline; a bought-in gun on a shop rack was
   1.2 s, the Scrapper on show 1 s). A map that collects many collision shapes in
   one body adds the body once they are all in (the Concourse's
   `_solid_body`): shapes added one by one to a body already in the world
   cost the build a long frame.
+  Spreading starts the moment a trip is shown (`Main._show_travel` sets
+  `Look.spread_dressing`), not when the lane's next step brings it up: a
+  trip whose connection was made ahead is welcomed into the world in the
+  same frame, and Ashfront built at once was a 15 s frozen frame on
+  Caleb's PC. Anything a map lays by the thousand shares its meshes and
+  looks things up once (`GroundDress.debris` lays one shared mesh a piece
+  with the look on the node, `scans_of` asks the disk once a kind: a copy
+  of a scan and a disk check each piece were 10 s of that frame), and a
+  grid worked out over the whole field asks each thing only of the cells
+  near it, the parts that never change worked out once in `prepare_map`
+  (Ashfront's `cover_gaps`, `_fixed_open`). A world map may build its
+  gameplay layout a step a frame on a client under the lane, like the
+  Concourse (Ashfront's `_pause` between its build steps and every 20
+  approach-cover pieces, `Look.building`/`Look.built`): `Raid._setup`
+  then waits for the map to stand before reading its markers, and the raid
+  does not tick meanwhile, and `NetSession` tells the server the world is
+  built only once it stands. Every step is awaited in order, so the
+  layout's random numbers come out the same; a server or solo copy is
+  built at once. Plain data a decoration step works out at length (mesh
+  arrays) may go to another thread while the lane runs
+  (`Look.off_thread`, Ashfront's scars through `GroundDress.mark_arrays`);
+  such a job only reads the map and never touches the scene tree.
   `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
   safe zone with its people, and the frame after the build
   (`*_first_frame`); `--world <id>` measures one. `--trip-only`
@@ -361,7 +383,10 @@ date in the same PR.
   home before each trip, as a player would, so the background server is
   up; `--cold` turns the background server off and times a trip that
   starts the server too, and `--full-server` goes through the door with
-  the whole server rather than the plaza and one world.
+  the whole server rather than the plaza and one world. `--to <world id>`
+  goes on from the Concourse through that world's gate (one trip a run:
+  a world has no door home), and each leg prints when the lane comes and
+  goes and whether a world built then is spread.
   A portal's way in and out play in the world, never as a cut or a flat
   fade (Caleb: "an immersive transition in and out of a portal"): walking
   into a portal that starts a trip (a gate, the quarters door, the base's

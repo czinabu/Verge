@@ -47,7 +47,7 @@ and add a row for each new source. The one exception is `assets/hero`
 
 | Folder | What | Author | License | Source |
 | --- | --- | --- | --- | --- |
-| `assets/hero` (see its `README.md`: committed only while this repository is private) | Sci-Fi_Gun (`Hero_Rifle`), Sci-Fi Weapon Sniper Gun (`Hero_Marksman`), Modern Sci-fi Pistol (`Hero_Pistol`) and Post Apocalyptic Motorcycle, Rigged Off Road Enduro Bike (`Enduro`), each turned, baked and repacked by `tools/hero_models` with its maps shrunk to 2048 or less | Abhiraj Pratap Singh; WhiteDragonPlayland; zimaBLUE; RetroStyle Games | Fab Standard License (free listings, Personal tier): royalty-free, commercial use, may ship inside the game but not be handed out as loose files | https://www.fab.com/listings/f9714aeb-d2ac-4d34-b7c4-c4ff73b4c9eb, https://www.fab.com/listings/ce8c1704-8a4b-4827-a255-eb702b04eb94, https://www.fab.com/listings/f0b59cc8-1a81-416c-9939-70a129c76663, https://www.fab.com/listings/2ba45f8e-de1d-40c0-b306-3d68839f3d32 |
+| `assets/hero` (see its `README.md`: committed only while this repository is private) | Post Apocalyptic Motorcycle, Rigged Off Road Enduro Bike (`Enduro`), each turned, baked and repacked by `tools/hero_models` with its maps shrunk to 2048 or less | RetroStyle Games | Fab Standard License (free listings, Personal tier): royalty-free, commercial use, may ship inside the game but not be handed out as loose files | https://www.fab.com/listings/2ba45f8e-de1d-40c0-b306-3d68839f3d32 |
 
 ## Sounds
 

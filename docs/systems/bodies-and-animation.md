@@ -656,12 +656,17 @@ date in the same PR.
   (`Raid.spawn_bot`: the world's `equip_bot` with the bot's seed, or its
   raider kit, a warlord made one) is posed off in a world of its own, and
   each pose merged into one mesh coloured per vertex and simplified to
-  `FarBodies.triangles` on a worker thread. A few bake at once
-  (`PoseBaker.AT_ONCE`), but merging a pose costs a few milliseconds on
-  the main thread, so they take turns, one merge a frame
-  (`PoseBaker._merged_frame`), and a body's triangle list, the same in
-  every pose, is built once (`_index_cache`); until its look is baked a
-  bot stays a real body.
+  `FarBodies.triangles` on a worker thread. The main thread only catches
+  a pose (`PoseBaker.snapshot`: each skinned part's bone transforms from
+  the renderer, its place in the body and its colours); posing the parts,
+  merging and simplifying (`build`, `simplified`) run on the worker, which
+  poses a skinned part exactly as `bake_mesh_from_current_skeleton_pose`
+  does. A mesh's arrays are read back from the renderer once a run
+  (`PoseBaker._arrays`), never once a pose: a read-back waits on the
+  graphics card, and baking used to cost Ashfront a 30 ms hitch every few
+  frames. A few bake at once (`PoseBaker.AT_ONCE`), catching one pose a
+  frame between them (`PoseBaker._merged_frame`); until its look is baked
+  a bot stays a real body (`tests/pose_baker_tests.gd`).
   Build and height are not part of the look: a copy is scaled to the
   body's height. Clothes and skin are not either: the vertices mark the
   undersuit (top and legs) and bare skin, and each instance carries the

@@ -193,8 +193,17 @@ date in the same PR.
   ground, 25 s and a beacon in the air), the ring unfolds over that
   countdown where everyone can see it and folds away if it is cancelled
   (`Raid._keep_sign_out_portal`), a squadmate stepping in starts their own
-  sign-out through the same door (`_tick_portals`, `PlayerState.sign_out_door`),
-  and everyone leaves through `_leave` as "left" with the result's "door"
+  sign-out through the same door (`_tick_portals`, `PlayerState.sign_out_door`).
+  A sign-out through a portal on to another place (`Portal.goes_on`) that
+  has counted down waits for its player to walk into the ring
+  (`Raid._waits_at_door`, `PlayerState.at_door`, Caleb: "keep the portal
+  open until i walk through it"): the ring is held open while anyone
+  waits at it (on a client too, until the server's `_portal_closed`), its
+  label drops its countdown, the prompt says to walk through
+  (`Hud.waiting_door`), and a fight or the sign-out key still cancels it;
+  a body left behind by a disconnect goes when its count ends, and a ring
+  that is gone sends a waiting player on as before. A portal home ends
+  with its countdown. Everyone leaves through `_leave` as "left" with the result's "door"
   set to where the ring led. Everything carried goes home with that, as
   with any sign-out. "home" then lands you in your base rather than the
   plaza online (`main.gd _return_to_lobby`); anything else

@@ -9,7 +9,7 @@ extends RefCounted
 
 const MARKERS := ["Grip", "Trigger", "Sight", "Muzzle"]
 ## The long guns: a sidearm takes no attachments.
-const GUNS := ["rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher"]
+const GUNS := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher"]
 
 
 static func run(t: Node) -> void:
@@ -17,6 +17,7 @@ static func run(t: Node) -> void:
 	var was := Look.enabled
 	Look.enabled = true
 	_check_models(t)
+	_check_scrap(t)
 	_check_attachment_files(t)
 	for gun_id: String in GUNS:
 		_check_gun(t, gun_id)
@@ -42,6 +43,26 @@ static func _check_models(t: Node) -> void:
 				missing.append(name)
 		t.check(missing.is_empty(), "%s has its markers (missing %s)" % [file, missing])
 		model.free()
+
+
+## The free starter rifle wears its own salvage model, merged to a mesh a
+## material like the rest (a draw each).
+static func _check_scrap(t: Node) -> void:
+	var gun := Gun.new()
+	gun.item_id = "rifle_scrap"
+	var holder := Look.weapon_model(gun)
+	gun.free()
+	t.check(holder != null and str(holder.get_meta("gun_file", "")) == "Verge_Scrap.glb",
+			"the scrap rifle wears Verge_Scrap.glb")
+	if holder == null:
+		return
+	var mats := {}
+	for m: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			var mat := m.get_active_material(i)
+			mats[mat.resource_name if mat != null else ""] = true
+	t.check(mats.size() <= 7, "the scrap rifle keeps to seven materials (%s)" % [mats.keys()])
+	holder.free()
 
 
 ## Every attachment's model stat has a model of ours.
