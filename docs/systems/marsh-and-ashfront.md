@@ -293,13 +293,16 @@ date in the same PR.
   The street level is lit, not black: a model carries empties named
   `light_<kind>_<n>` where it shows a wall lamp or a burning room
   (`bkit.lamp`, the notch's fire), and `Look.building_model` hangs a real
-  light at each (no shadows, at most `Look.BUILDING_LIGHTS` a building,
+  light at each (no shadows, at most `Look.BUILDING_LIGHTS` (3) a building,
   faded out past `BUILDING_LIGHT_FADE` m); a shed's lamps stay looks only,
   since `_shed_light` already lights it. Blocks' ground floors are lit more
   often than their upper ones. Work lamps hang under the Works' catwalks
   and gantries (`_dress_works`). The Forge core's slag lies in ragged
   puddles with a cooled crust round them (`_puddle_mesh`, Look's "molten"
-  trim), never flat discs.
+  trim), never flat discs; all the puddles' crusts are one mesh and all
+  their slag another, and the work lamps' fixtures one more. Kinds the game
+  draws alike share a surface in the models (`bkit.SAME_DRAW`: lit glass
+  with the glow, soot with the gutted rooms), a draw less a building.
   Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
   which prints each view's draws, objects and primitives.
 - Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather

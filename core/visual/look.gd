@@ -2402,9 +2402,9 @@ func _light_building(model: Node3D) -> void:
 
 
 ## The most real lights one Blender building hangs (`_light_building`).
-const BUILDING_LIGHTS := 4
+const BUILDING_LIGHTS := 3
 ## Metres from the camera past which a building's lights fade out.
-const BUILDING_LIGHT_FADE := 55.0
+const BUILDING_LIGHT_FADE := 40.0
 
 
 ## Many copies of one Blender building (`building_model`, `looks` the

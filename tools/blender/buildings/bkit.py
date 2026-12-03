@@ -71,6 +71,11 @@ def material(name: str) -> bpy.types.Material:
 	return mat
 
 
+# Face kinds folded into another's surface: lit glass is drawn with the
+# lamps' glow, soot with the dark of a gutted room.
+SAME_DRAW = {"glass_lit": "glow", "soot": "interior"}
+
+
 class Builder:
 	"""One mesh grown face by face, each face given a material by name."""
 
@@ -91,6 +96,9 @@ class Builder:
 		return any(all(lo[i] - margin <= p[i] <= hi[i] + margin for i in range(3)) for (lo, hi) in self.voids)
 
 	def _mat(self, name: str) -> int:
+		# Kinds the game draws alike share one surface, so a model costs a
+		# draw less for each (`Look.building_material`).
+		name = SAME_DRAW.get(name, name)
 		if name not in self.names:
 			self.names.append(name)
 		return self.names.index(name)
