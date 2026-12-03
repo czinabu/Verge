@@ -639,14 +639,20 @@ date in the same PR.
   raider kit, a warlord made one) is posed off in a world of its own, and
   each pose merged into one mesh coloured per vertex and simplified to
   `FarBodies.triangles` on a worker thread. The main thread only catches
-  a pose (`PoseBaker.snapshot`: each skinned part's bone transforms from
-  the renderer, its place in the body and its colours); posing the parts,
-  merging and simplifying (`build`, `simplified`) run on the worker, which
-  poses a skinned part exactly as `bake_mesh_from_current_skeleton_pose`
-  does. A mesh's arrays are read back from the renderer once a run
-  (`PoseBaker._arrays`), never once a pose: a read-back waits on the
-  graphics card, and baking used to cost Ashfront a 30 ms hitch every few
-  frames. A few bake at once (`PoseBaker.AT_ONCE`), catching one pose a
+  a pose (`PoseBaker.snapshot`: each skinned part's bind transforms,
+  worked out from its skeleton as `Skeleton3D` works them out, its place
+  in the body and its colours); posing the parts, merging and simplifying
+  (`build`, `simplified`) run on the worker, which poses a skinned part
+  exactly as `bake_mesh_from_current_skeleton_pose` does. The pose is
+  caught in the skeleton's `skeleton_updated` (`PoseBaker._grab`): only
+  then do its bones hold the modifiers' work (`WeaponArm.Hook`), which
+  the skeleton puts back once the renderer has them, so a pose read
+  between frames lacks the arm and the planted feet. Nothing is asked of
+  the renderer once a pose: a mesh's arrays are read once a run
+  (`MeshArrays.of`) and a texture's image once (`PoseBaker._image`),
+  since a read-back waits on the graphics card (baking used to cost
+  Ashfront a 30 ms hitch every few frames; see "Waiting on the renderer"
+  in `view-budget.md`). A few bake at once (`PoseBaker.AT_ONCE`), catching one pose a
   frame between them (`PoseBaker._merged_frame`); until its look is baked
   a bot stays a real body (`tests/pose_baker_tests.gd`).
   Build and height are not part of the look: a copy is scaled to the

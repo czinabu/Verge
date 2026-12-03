@@ -63,16 +63,14 @@ var _player: AnimationPlayer
 var _meshes: Array = []
 var _want := -1
 var _run_anim := ""
-var _images := {}
+## Each texture's small image, by the texture's id: [WeakRef, Image]. Kept
+## for every baker, since reading an image back waits on the renderer.
+static var _images := {}
 var _colour_cache := {}
 ## The frame (`Engine.get_process_frames`) in which some baker last caught a
 ## pose: catching one (`snapshot`) still costs a little on the main thread, so bakers
 ## running side by side take turns, one merge a frame.
 static var _merged_frame := -1
-## Each mesh's surface arrays as first read, for the rest of the run:
-## reading a mesh back from the renderer waits on the graphics card, so a
-## part is read once, never once a pose ("instance id:surface" -> arrays).
-static var _arrays := {}
 var _wraps: Array[Vector3] = []
 ## Poses caught (their simplifying may still be running) and the threads
 ## simplifying them: pose to [task id, result].
@@ -314,15 +312,16 @@ func _grab() -> void:
 
 
 ## Every visible mesh on `body`, posed, as one mesh coloured per vertex, in
-## the body's own frame (`snapshot` then `build`, on this thread).
+## the body's own frame (`snapshot` then `build`, on this thread). Called
+## outside `skeleton_updated`, the bones are without their modifiers' work.
 func merge(body: Node3D) -> Array:
 	return build(snapshot(body))
 
 
 ## What `build` needs to merge `body` as it is posed now, read on the main
 ## thread: each surface's arrays (read from the renderer once a mesh,
-## `_arrays`), the skeleton's bone transforms for a skinned part, where the
-## part sits in the body's frame and its colours. Nothing in it is shared
+## `MeshArrays`), each skinned part's bind transforms worked out from its
+## skeleton (`_bind_transforms`, nothing read back), where the part sits in the body's frame and its colours. Nothing in it is shared
 ## with the scene, so `build` can run on any thread.
 func snapshot(body: Node3D) -> Array:
 	var parts: Array = []
@@ -334,28 +333,22 @@ func snapshot(body: Node3D) -> Array:
 				or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			continue
 		var mesh: Mesh = mi.mesh
-		# A skinned part is posed by its skeleton's bones as the renderer
-		# holds them, as `MeshInstance3D.bake_mesh_from_current_skeleton_pose`
-		# does. With no skeleton on the renderer (not yet bound, or a
+		# A skinned part is posed by its skeleton's bones, as the renderer
+		# is handed them and `MeshInstance3D.bake_mesh_from_current_skeleton_pose`
+		# reads them back. With no skeleton on the renderer (not yet bound, or a
 		# headless run) it is taken in its rest pose instead.
 		var bones: Variant = null
 		if mi.skin != null:
 			var ref := mi.get_skin_reference()
 			if ref != null and ref.get_skeleton().is_valid():
-				var rid := ref.get_skeleton()
-				var count := RenderingServer.skeleton_get_bone_count(rid)
-				if count <= 0 or count < mi.skin.get_bind_count():
+				bones = _bind_transforms(mi)
+				if bones == null:
 					continue
-				var list: Array[Transform3D] = []
-				list.resize(count)
-				for b in count:
-					list[b] = RenderingServer.skeleton_bone_get_transform(rid, b)
-				bones = list
 		var xf := inv * mi.global_transform
 		for s in mesh.get_surface_count():
 			if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
-			var arrays := _arrays_of(mesh, s)
+			var arrays := MeshArrays.of(mesh, s)
 			var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if v.is_empty():
 				continue
@@ -372,14 +365,27 @@ func snapshot(body: Node3D) -> Array:
 	return parts
 
 
-## A mesh's surface arrays, read from the renderer the first time only.
-static func _arrays_of(mesh: Mesh, s: int) -> Array:
-	var key := "%d:%d" % [mesh.get_instance_id(), s]
-	var arrays: Variant = _arrays.get(key)
-	if arrays == null:
-		arrays = mesh.surface_get_arrays(s)
-		_arrays[key] = arrays
-	return arrays
+## What the renderer is handed for each of `mi`'s skin binds, worked out
+## from its `Skeleton3D` as `Skeleton3D` itself works it out (each bind's
+## bone's global pose times the bind pose), never read back from the
+## renderer, which would wait on it. Null when there is no skeleton.
+## Read it in the skeleton's `skeleton_updated` (as `_grab` is): only then
+## do its bones hold the modifiers' work (`WeaponArm.Hook`), which the
+## skeleton puts back once the renderer has them.
+static func _bind_transforms(mi: MeshInstance3D) -> Variant:
+	var skeleton := mi.get_node_or_null(mi.skeleton) as Skeleton3D
+	if skeleton == null:
+		return null
+	var count := mi.skin.get_bind_count()
+	var list: Array[Transform3D] = []
+	list.resize(count)
+	for i in count:
+		var bind_name := mi.skin.get_bind_name(i)
+		var bone := skeleton.find_bone(bind_name) if bind_name != &"" else mi.skin.get_bind_bone(i)
+		if bone < 0 or bone >= skeleton.get_bone_count():
+			bone = 0
+		list[i] = skeleton.get_bone_global_pose(bone) * mi.skin.get_bind_pose(i)
+	return list
 
 
 ## Merges a `snapshot` into one mesh's arrays: each skinned surface posed
@@ -578,7 +584,8 @@ static func _param_float(sm: ShaderMaterial, param: String, fallback: float) -> 
 func _image(texture: Texture2D) -> Image:
 	if texture == null:
 		return null
-	var image: Image = _images.get(texture)
+	var known: Variant = _images.get(texture.get_instance_id())
+	var image: Image = known[1] if known != null and (known[0] as WeakRef).get_ref() == texture else null
 	if image == null:
 		image = texture.get_image()
 		if image == null:
@@ -587,7 +594,7 @@ func _image(texture: Texture2D) -> Image:
 			image.decompress()
 		if image.get_width() > 128:
 			image.resize(128, maxi(1, image.get_height() * 128 / image.get_width()))
-		_images[texture] = image
+		_images[texture.get_instance_id()] = [weakref(texture), image]
 	return image
 
 
