@@ -1,7 +1,7 @@
 extends RefCounted
 ## The far copies' bake (`PoseBaker`) poses and merges a body off the main
 ## thread: `snapshot` reads only the bones' transforms and each mesh's
-## arrays once (`_arrays`), and `build` poses every skinned part the way
+## arrays once (`MeshArrays`), and `build` poses every skinned part the way
 ## `MeshInstance3D.bake_mesh_from_current_skeleton_pose` does. With a
 ## renderer, a dressed bot's merge is checked against Godot's own bake of
 ## every part; headless (no skeleton on the renderer) the parts are in
@@ -23,7 +23,7 @@ static func run(t: Node) -> void:
 	var baker := PoseBaker.new()
 	var expected := _godot_merge(bot)
 	var parts := baker.snapshot(bot)
-	var reads := PoseBaker._arrays.size()
+	var reads := MeshArrays.size()
 	var merged := PoseBaker.build(parts)
 	var got: PackedVector3Array = merged[Mesh.ARRAY_VERTEX]
 	var want: PackedVector3Array = expected[0]
@@ -36,7 +36,34 @@ static func run(t: Node) -> void:
 	t.check((merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() == (expected[2] as PackedInt32Array).size(),
 			"with the same triangles")
 	baker.snapshot(bot)
-	t.check(PoseBaker._arrays.size() == reads, "a second pose reads no mesh back from the renderer")
+	t.check(MeshArrays.size() == reads, "a second pose reads no mesh back from the renderer")
+	# The bones as the renderer was handed them, worked out without asking
+	# it (a question to the renderer waits on it).
+	var worst_bone := 0.0
+	var checked := 0
+	for node in bot.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.skin == null or mi.get_skin_reference() == null or not mi.get_skin_reference().get_skeleton().is_valid():
+			continue
+		var ours: Array[Transform3D] = PoseBaker._bind_transforms(mi)
+		var rid := mi.get_skin_reference().get_skeleton()
+		for i in ours.size():
+			var theirs := RenderingServer.skeleton_bone_get_transform(rid, i)
+			worst_bone = maxf(worst_bone, (ours[i].origin - theirs.origin).length())
+			checked += 1
+	if checked > 0:
+		t.check(worst_bone < 0.0001, "each bind's transform matches what the renderer holds (%d binds, %.6f m)" % [checked, worst_bone])
+	print("Pose baker: mesh arrays read once, read again when a mesh changes")
+	var mesh := ArrayMesh.new()
+	var box := BoxMesh.new().get_mesh_arrays()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box)
+	var first := MeshArrays.of(mesh, 0)
+	t.check(MeshArrays.of(mesh, 0) == first, "a mesh's arrays are kept and handed out again")
+	mesh.clear_surfaces()
+	var sphere := SphereMesh.new().get_mesh_arrays()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sphere)
+	t.check((MeshArrays.of(mesh, 0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == (sphere[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(),
+			"and read afresh once its surfaces change")
 	var simple := PoseBaker.simplified(merged, PoseBaker.FAR_TRIANGLES)
 	t.check((simple[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 <= PoseBaker.FAR_TRIANGLES * 2,
 			"and it simplifies to a far copy")

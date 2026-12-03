@@ -1013,7 +1013,7 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 		if keep_named and not str(piece.name).begins_with("@"):
 			continue
 		var mat := _piece_material(piece)
-		var layout := _layout(piece.mesh.surface_get_arrays(0))
+		var layout := _layout(MeshArrays.of(piece.mesh, 0))
 		if mat == null or layout == "":
 			continue
 		var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
@@ -1097,7 +1097,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 					skin.add_bind(bone, pose)
 			remap.append(binds[bind_key])
 		for i in part.mesh.get_surface_count():
-			var arrays := part.mesh.surface_get_arrays(i)
+			var arrays := MeshArrays.of(part.mesh, i)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null or points.is_empty():
 				continue
@@ -1154,14 +1154,14 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var first: Array = (pieces[0] as MeshInstance3D).mesh.surface_get_arrays(0)
+	var first: Array = MeshArrays.of((pieces[0] as MeshInstance3D).mesh, 0)
 	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
 	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
 	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
 	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
 	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
 	for piece: MeshInstance3D in pieces:
-		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		var arrays: Array = MeshArrays.of(piece.mesh, 0)
 		var xform := piece.transform
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
