@@ -78,8 +78,21 @@ static func run(t: Node) -> void:
 			t.check(mount_r != null and mount_r.position.z - wing_back > 0.04,
 					"the wing pack's rails stand behind the wings (%.3f m clear)" % (mount_r.position.z - wing_back if mount_r else 0.0))
 		jet_model.free()
-	t.check(RigModel.build_back("boots_thruster") == null and RigModel.build_boot("jetpack_mk1", 1.0) == null,
-			"boots go only on the feet, and a jetpack only on the back")
+	var kicker := RigModel.build_back("boots_thruster")
+	t.check(kicker != null and RigModel.nozzles(kicker).size() == 2 and RigModel.build_boot("jetpack_mk1", 1.0) == null,
+			"boots carry two small stabilizers on the back, and a jetpack goes only on the back")
+	if kicker:
+		var jet := RigModel.build_back("jetpack_mk1")
+		var small: AABB = _bounds(kicker)
+		var big: AABB = _bounds(jet)
+		var short: float = (RigModel.nozzles(kicker)[0].get_meta("flame") as Vector2).y
+		var long: float = (RigModel.nozzles(jet)[0].get_meta("flame") as Vector2).y
+		t.check(small.size.x < big.size.x * 0.7 and short < long * 0.5,
+				"the stabilizers are far smaller than a jetpack, their flames short (%.2f m wide, %.2f m flame, against %.2f and %.2f)"
+				% [small.size.x, short, big.size.x, long])
+		t.check(kicker.has_node("MountL") and kicker.has_node("MountR"), "the stabilizers carry weapon rails like every back rig")
+		jet.free()
+		kicker.free()
 
 	var wings := RigModel.build_back("wings_glide")
 	var tip := wings.get_node("WingR/Panel/TipLight") as Node3D
@@ -158,7 +171,8 @@ static func run(t: Node) -> void:
 		var right := p.to_local((feet["Foot.R"] as Node3D).global_position)
 		t.check(left.x < right.x and left.y < 0.35 and right.y < 0.35, "the boots are on the feet, left on the left")
 		var boot_flames := skin.find_children("Flame", "Node3D", true, false)
-		t.check(boot_flames.size() == 2 and not boot_flames.any(func(f: Node3D) -> bool: return f.visible), "boot thrusters are cold at rest")
+		t.check(boot_flames.size() == 4 and not boot_flames.any(func(f: Node3D) -> bool: return f.visible),
+				"boot thrusters and their stabilizers are cold at rest (%d flames)" % boot_flames.size())
 		p.flight.heat = 0.0
 		p.flight.burst_velocity = 10.0
 		p.flight.try_burst()
@@ -622,3 +636,22 @@ class Probe extends Node:
 	func _process(_delta: float) -> void:
 		if read.is_valid():
 			read.call()
+
+
+## The box round every mesh in `root` but its generic straps, in its frame.
+static func _bounds(root: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if root.get_node_or_null("Straps") != null and root.get_node("Straps").is_ancestor_of(mesh):
+			continue
+		var xf := Transform3D.IDENTITY
+		var at: Node = mesh
+		while at != null and at != root:
+			xf = (at as Node3D).transform * xf
+			at = at.get_parent()
+		var seen := xf * mesh.get_aabb()
+		box = seen if first else box.merge(seen)
+		first = false
+	return box
