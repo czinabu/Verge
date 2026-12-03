@@ -17,6 +17,6 @@ static func run(t: Node) -> void:
 			hook_row = row
 		if katana_row.is_empty() and ItemDB.has_tag("blade_arc", row[0]):
 			katana_row = row
-	t.check(not hook_row.is_empty() and hook_row[1] != "Katana.glb" and hook_row[5] == "upright",
+	t.check(not hook_row.is_empty() and hook_row[1] != "Verge_ArcBlade.glb" and hook_row[5] == "upright",
 			"the hookblade has its own model, held like a sword, not the katana (%s)" % [hook_row])
-	t.check(not katana_row.is_empty() and katana_row[1] == "Katana.glb", "the Arc Blade keeps the katana")
+	t.check(not katana_row.is_empty() and katana_row[1] == "Verge_ArcBlade.glb", "the Arc Blade keeps its own curved blade")

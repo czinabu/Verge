@@ -157,6 +157,10 @@ const SCHEMA := [
 			"label": "Fine surface detail on gear", "default": true},
 	{"key": "bloom", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Glow around bright lights", "default": true},
+	# Read by Godot at start from `RENDER_THREAD_PATH` (`save` writes it), so
+	# it holds from the next start.
+	{"key": "render_thread", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
+			"label": "Render on its own thread (after a restart)", "default": true},
 	{"key": "war_scenery", "tab": "view", "section": "PERFORMANCE", "kind": "choice",
 			"label": "Far battle scenery", "default": 0, "choices": WAR_SCENERY},
 	{"key": "field_of_view", "tab": "view", "section": "CAMERA", "kind": "slider",
@@ -290,6 +294,29 @@ static var anti_aliasing: int:
 static var edge_ink: bool:
 	get: return _values["edge_ink"]
 	set(v): _values["edge_ink"] = v
+## Godot's renderer on a thread of its own (`--render-thread separate`):
+## the frame's drawing is handed over and the game goes on with the next
+## tick (on Caleb's PC, 17.5 fps to 22 in the 120-bot bench, and a tenth
+## of the frames over 50 ms). Godot still calls it experimental, so it can
+## be switched off. Takes hold at the next start: Godot reads it from
+## `RENDER_THREAD_PATH`, the project's settings override
+## (`application/config/project_settings_override`), which `save` writes.
+## `--render-thread safe` on the command line also turns it off.
+static var render_thread: bool:
+	get: return _values["render_thread"]
+	set(v): _values["render_thread"] = v
+## The file Godot reads its render thread setting from at start.
+const RENDER_THREAD_PATH := "user://render_thread.cfg"
+## The project setting that turns it on: for the shipped game only (an
+## export template, Godot's "template" feature). A run of the editor's
+## program (tests, benches, dev runs; pass `--render-thread separate` to
+## try it there) and the dedicated server ("dedicated_server", listed
+## first so it wins) keep one thread: headless, Godot's stand-in renderer
+## is not safe on a thread of its own (hundreds of errors a test run).
+const RENDER_THREAD_KEY := "driver/threads/thread_model.template"
+## Godot's thread models (`rendering/driver/threads/thread_model`).
+const THREAD_SAFE := 1
+const THREAD_SEPARATE := 2
 ## An index into `SHADOWS`.
 static var shadows: int:
 	get: return _values["shadows"]
@@ -720,6 +747,10 @@ class AutoScale extends Node:
 				return at - 1
 		return at
 
+	## The card's time is read one frame in this many (`_skip` counts).
+	const SAMPLE_EVERY := 8
+	var _skip := 0
+
 	func _init() -> void:
 		name = NODE_NAME
 		process_mode = Node.PROCESS_MODE_ALWAYS
@@ -733,6 +764,12 @@ class AutoScale extends Node:
 	func _process(delta: float) -> void:
 		if _wait > 0.0:
 			_wait -= delta
+			return
+		# Read one frame in `SAMPLE_EVERY`: with the renderer on its own
+		# thread (`render_thread`) every read waits for it to catch up.
+		_skip = (_skip + 1) % SAMPLE_EVERY
+		if _skip != 0:
+			_time += delta
 			return
 		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 		# No timing from the card (the OpenGL fallback gives none): the scale
@@ -864,6 +901,25 @@ static func save() -> void:
 	# Whole or not at all, so a crash mid-save keeps the old settings.
 	if not SafeFile.write(SAVE_PATH, JSON.stringify(to_dict(), "\t")):
 		push_warning("GameSettings: could not write %s" % SAVE_PATH)
+	save_render_thread()
+
+
+## Writes the render thread setting where Godot reads it at start
+## (`RENDER_THREAD_PATH`).
+static func save_render_thread() -> void:
+	if not persist:
+		return
+	var text := render_thread_override(render_thread)
+	if FileAccess.file_exists(RENDER_THREAD_PATH) and FileAccess.get_file_as_string(RENDER_THREAD_PATH) == text:
+		return
+	if not SafeFile.write(RENDER_THREAD_PATH, text):
+		push_warning("GameSettings: could not write %s" % RENDER_THREAD_PATH)
+
+
+## The settings override that picks the render thread: on, or Godot's
+## usual one thread for the game and the renderer.
+static func render_thread_override(on: bool) -> String:
+	return "[rendering]\n\n%s=%d\n" % [RENDER_THREAD_KEY, THREAD_SEPARATE if on else THREAD_SAFE]
 
 
 static func load_settings() -> void:

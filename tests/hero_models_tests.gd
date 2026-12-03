@@ -1,8 +1,8 @@
 extends RefCounted
-## The bought-in hero models (`assets/hero`, see its README.md): the Carbine, the DMR and the Service
-## Pistol wear them with their own materials, and the Scrapper rides the
-## enduro with a steering front end; without the files each falls back to
-## its pack model or the scrambler, quietly. `-- --groups hero_models`
+## The bought-in hero model (`assets/hero`, see its README.md): the
+## Scrapper rides the enduro with a steering front end, or the scrambler
+## without the file, quietly. The bought-in guns are gone: the Carbine, the
+## DMR and the Service Pistol wear models built for the game. `-- --groups hero_models`
 ## runs just these.
 
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
@@ -11,47 +11,26 @@ const VehicleModel := preload("res://core/vehicle/vehicle_model.gd")
 
 static func run(t: Node) -> void:
 	print("Look: hero models")
-	for hero: String in Look.HERO_GUNS:
-		var fallback: Array = Look.HERO_GUNS[hero]
-		t.check(ResourceLoader.exists(Look.WEAPONS + str(fallback[0])),
-				"%s falls back to a pack model that is here (%s)" % [hero, fallback[0]])
-		var used := false
-		for entry: Array in Look.GUN_MODELS:
-			used = used or entry[1] == hero
-		t.check(used and Look.GUN_MOUNTS.has(hero), "%s is picked by a tag and has its mounts" % hero)
+	# No tag picks a bought-in gun: our own models (`own_guns_tests.gd`)
+	# took their tags, and their files are gone.
+	for entry: Array in Look.GUN_MODELS:
+		t.check(not str(entry[1]).begins_with("Hero_"), "the '%s' tag picks no bought-in gun" % entry[0])
 	var was := Look.enabled
 	Look.enabled = true
-	for row: Array in [["rifle_carbine", "Hero_Rifle.glb"], ["dmr_longshot", "Hero_Marksman.glb"], ["pistol_service", "Hero_Pistol.glb"]]:
+	for row: Array in [["rifle_carbine", "Verge_Carbine.glb"], ["dmr_longshot", "Verge_Marksman.glb"],
+			["pistol_service", "Verge_Pistol.glb"]]:
 		var id: String = row[0]
-		var hero: String = row[1]
 		var gun := Gun.new()
 		Loadout._setup_weapon(gun, id, ItemDB.item_stats(id))
 		gun.is_sidearm = ItemDB.has_tag(id, "sidearm")
 		var holder := Look.weapon_model(gun)
 		gun.free()
-		var have := ResourceLoader.exists(Look.HERO + hero)
 		var file := str(holder.get_meta("gun_file", "")) if holder != null else ""
-		if not have:
-			t.check(file == Look.HERO_GUNS[hero][0], "%s wears its pack model while %s is missing (%s)" % [id, hero, file])
-			if holder != null:
-				holder.free()
-			continue
-		t.check(file == hero, "%s wears %s" % [id, hero])
-		var meshes := holder.find_children("*", "MeshInstance3D", true, false)
-		var own := not meshes.is_empty()
-		for node in meshes:
-			var mesh_node := node as MeshInstance3D
-			for i in mesh_node.mesh.get_surface_count():
-				var mat := mesh_node.get_active_material(i) as StandardMaterial3D
-				own = own and mat != null and mat.albedo_texture != null and mat.normal_enabled
-		t.check(own, "%s keeps its own textured materials, no finish or weathering over them" % id)
-		t.check(holder.get_node_or_null("Kit") == null and holder.get_node_or_null("Emitter") == null,
-				"%s gets no glowing kit or emitter ring" % id)
-		var box := Look.model_bounds(holder.get_child(0) as Node3D)
-		var length: float = 0.24 if id == "pistol_service" else 0.95 if id == "dmr_longshot" else 0.8
-		t.check(absf(maxf(box.size.x, maxf(box.size.y, box.size.z)) - length) < 0.01,
-				"%s is fitted to its length (%.3f m)" % [id, maxf(box.size.x, maxf(box.size.y, box.size.z))])
-		holder.free()
+		t.check(file == row[1], "%s wears our own %s (%s)" % [id, row[1], file])
+		if holder != null:
+			t.check(holder.get_node_or_null("Kit") == null and holder.get_node_or_null("Emitter") == null,
+					"%s gets no glowing kit or emitter ring" % id)
+			holder.free()
 	Look.enabled = was
 	_check_enduro(t)
 

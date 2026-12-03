@@ -1,0 +1,393 @@
+extends Node
+## Plays the hand-keyed melee clips made in Blender on a person's body (the
+## sword's and the bare hands' sets, `tools/blender/clips/`, Caleb's pass: arms keyed by
+## their joints so the shoulder, elbow, forearm and wrist work together, a
+## full-body swing with footwork, the edge leading the cut). Owned by the
+## skin, which builds one for a person and steps it with each pose.
+##
+## A clip is never just played through: each frame the melee state picks a
+## clip and a frame of it (`wanted`), timed to the weapon's own phases
+## (the windup, the swing's lead into the hit, the follow-through and the
+## recovery, `MeleeWeapon.swing_arc`), so the hit in the clip lands when the
+## blow does whatever the weapon's timing. The clip's pose is laid over the
+## body in two hooks:
+##   "ClipBody" right after the relaxed legs (`Locomotion._stand_legs`):
+##     the hips, spine and collarbones, and the legs while standing (on
+##     the move the gait keeps them). What comes after still works on it:
+##     the lower body turned to the travel, a crouch, the head onto the aim.
+##   "ClipReach" just before the weapon arm keeps its reach clear of the
+##     trunk: both arms as the clip has them, its wrists and elbows then
+##     the reach's targets (`WeaponArm.clip_reach`, the off arm's in
+##     "ClipOffReach"), so the arms still keep out of the trunk and its
+##     armor and never lock out straight.
+##   "ClipHands" after the arms have reached, before the fist closes: the
+##     wrists turned as the clip has them, its fingers, and the weapon put
+##     back in the clip's hand (`WeaponArm.clip_hands`).
+## View only, the same body in both views; nothing here reaches the
+## simulation, and a headless server never builds a skin.
+
+const WeaponArm := preload("res://core/visual/weapon_arm.gd")
+
+## The clip sets and their clips, by the set's name: a swing for each side
+## a blow comes from (`MeleeWeapon.Dir`) and "heavy", a guard for each side,
+## the parry, and the clips whose cut is a backhand (the knuckles face away
+## from the way the blade travels, so the blade is held turned the other way
+## round in the fist and its striking face still leads, `WeaponArm.clip_edge`).
+## "sword" is a one-handed blade's (`tools/blender/clips/sword.py`); "fists"
+## the bare hands' "box" technique (`clips/fists.py`): the jab, the cross
+## and the hook as a combo's three blows, a haymaker for the heavy, one
+## high guard for every side.
+const SETS := {
+	"sword": {
+		"swings": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Sword_Light_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Sword_Light_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Overhead",
+			"heavy": "Verge_Sword_Heavy",
+		},
+		"guards": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Sword_Guard_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Sword_Guard_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Guard_Up",
+		},
+		"parry": "Verge_Sword_Parry",
+		"backhands": ["Verge_Sword_Light_L"],
+	},
+	"fists": {
+		"swings": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Fists_Jab",
+			MeleeWeapon.Dir.LEFT: "Verge_Fists_Cross",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Fists_Hook",
+			"heavy": "Verge_Fists_Haymaker",
+		},
+		"guards": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Fists_Guard",
+			MeleeWeapon.Dir.LEFT: "Verge_Fists_Guard",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Fists_Guard",
+		},
+		"parry": "Verge_Fists_Parry",
+		"backhands": [],
+	},
+}
+## The techniques the sword set is keyed for (`ActionPose.technique`), and
+## the swing style the fists' set is (`MeleeWeapon.swing_style`).
+const TECHNIQUES: Array[String] = ["slash"]
+const BOX := "box"
+## Bones the hooks leave alone: the root (where the body stands), and the
+## neck and head, which look where their owner aims (`Locomotion._look_pose`).
+const SKIPPED: Array[String] = ["Root", "Neck", "Head"]
+
+## How quickly a clip takes the body and gives it back (a second's share),
+## and how long a change of clip blends from the last pose shown.
+var take_rate := 30.0
+var give_rate := 7.0
+var blend_time := 0.08
+## How far into the heavy's windup a charge draws the blade, as a share of
+## the windup, at a full charge.
+var charge_share := 0.6
+## Below this speed (m/s) the clip has the legs; above it the gait has them.
+var still_speed := 0.6
+
+var actor: Actor
+var skeleton: Skeleton3D
+var arm: WeaponArm
+var locomotion: Node
+## How far the clips have the body now (0..1), and its legs.
+var weight := 0.0
+var legs := 0.0
+## The clip and frame shown, "" for none.
+var clip := ""
+var frame := 0.0
+
+var _anims := {}
+## The set shown now (a key of `SETS`), "" for none.
+var _set := ""
+## The hips and the spine bone over them, and each clip's track turning the
+## hips (`_lay_body`).
+var _hips := -1
+var _spine_root := -1
+var _hips_track := {}
+var _marks := {}
+var _fps := 30.0
+## Clip name -> [[bone, track, type, part]], part 0 the trunk, 1 the legs,
+## 2 the arms, 3 the fingers.
+var _tracks := {}
+## The pose last laid over the body, bone -> [position, rotation], and the
+## one a change of clip blends from with how far it has blended.
+var _shown := {}
+var _from := {}
+var _blend := 1.0
+## Where the windup started from (a charge leaves the heavy part drawn), the
+## clip it was for, and how long the guard or the parry has been held.
+var _windup_from := 0.0
+var _windup_clip := ""
+var _guard_clock := 0.0
+var _parry_left := 0.0
+
+
+## Learns the clips made for this body's build; false when there are none
+## (another body, or the clips missing), and nothing is hooked.
+func setup(build: String, look: Node) -> bool:
+	if skeleton == null or look == null or not look.has_method("melee_clips"):
+		return false
+	for set_name: String in SETS:
+		var found: Dictionary = look.melee_clips(set_name, build)
+		if found.is_empty():
+			continue
+		_anims.merge(found["anims"])
+		_marks.merge(found["marks"])
+		_fps = found["fps"]
+	if _anims.is_empty():
+		return false
+	var legs_root := skeleton.find_bone("Hips")
+	_hips = legs_root
+	_spine_root = skeleton.find_bone("Abdomen")
+	for clip_name: String in _anims:
+		var anim: Animation = _anims[clip_name]
+		var tracks := []
+		for track in anim.get_track_count():
+			var type := anim.track_get_type(track)
+			if type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+				continue
+			var bone_name := String(anim.track_get_path(track)).get_slice(":", 1)
+			var bone := skeleton.find_bone(bone_name)
+			if bone < 0 or bone_name in SKIPPED:
+				continue
+			# Positions only for the hips: everything else keeps its length.
+			if type == Animation.TYPE_POSITION_3D and bone != legs_root:
+				continue
+			var part := 0
+			if bone == legs_root or _under(bone, ["UpperLeg.L", "UpperLeg.R"]):
+				part = 1
+			elif _under(bone, ["Wrist.L", "Wrist.R"]) and not bone_name.begins_with("Wrist."):
+				part = 3
+			elif _under(bone, ["UpperArm.L", "UpperArm.R"]):
+				part = 2
+			tracks.append([bone, track, type, part])
+			if bone == legs_root and type == Animation.TYPE_ROTATION_3D:
+				_hips_track[clip_name] = track
+		_tracks[clip_name] = tracks
+	_hook("ClipBody", _lay_body, "StandLegs", 1)
+	_hook("ClipReach", _lay_arms, "ClearReach", 0)
+	_hook("ClipOffReach", _reach_off, "ClearOffReach", 0)
+	_hook("ClipHands", _lay_hands, "Grip", 0)
+	return true
+
+
+## A hook running `run` just before (`after` 0) or after (1) the modifier
+## named `beside`, or last when there is none.
+func _hook(hook_name: String, run: Callable, beside: String, after: int) -> void:
+	var hook := WeaponArm.Hook.new()
+	hook.name = hook_name
+	hook.run = run
+	skeleton.add_child(hook)
+	var next := skeleton.get_node_or_null(beside)
+	if next != null:
+		skeleton.move_child(hook, next.get_index() + after)
+
+
+func _under(bone: int, roots: Array) -> bool:
+	while bone >= 0:
+		if skeleton.get_bone_name(bone) in roots:
+			return true
+		bone = skeleton.get_bone_parent(bone)
+	return false
+
+
+## True when the clips show `melee`'s attacks and guards, so the skin
+## leaves its old whole-body swing clip out.
+func covers(melee: MeleeWeapon) -> bool:
+	return set_for(melee) != ""
+
+
+## The set that shows `melee` (a key of `SETS`), "" for none: the bare hands
+## (the "box" style) the fists', a one-handed blade of the sword's own
+## style the sword's (a weapon with a style the techniques have no table
+## for falls back to "slash" there, so it is never taken for a sword).
+func set_for(melee: MeleeWeapon) -> String:
+	if _anims.is_empty() or melee == null or melee.is_two_handed():
+		return ""
+	var name := ""
+	if melee.swing_style == BOX:
+		name = "fists"
+	elif melee.visual != null and melee.swing_style in TECHNIQUES and ActionPose.of(actor).technique(melee) in TECHNIQUES:
+		name = "sword"
+	return name if name != "" and _anims.has(SETS[name]["parry"]) else ""
+
+
+## A blade this body holds turned a blow aside: the parry's beat plays.
+func parried() -> void:
+	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
+	var parry: String = SETS[set_for(melee)]["parry"] if set_for(melee) != "" else ""
+	if _anims.has(parry):
+		_parry_left = _anims[parry].length
+
+
+## Picks the clip and frame for this pose and eases the weights, `delta`
+## after the last pose.
+func step(delta: float) -> void:
+	_parry_left = maxf(_parry_left - delta, 0.0)
+	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
+	var want := wanted(melee, delta)
+	if not want.is_empty():
+		if want[0] != clip and weight > 0.01:
+			# From whatever was shown, so a string of cuts flows into the next.
+			_from = _shown.duplicate()
+			_blend = 0.0
+		clip = want[0]
+		frame = want[1]
+	_blend = minf(_blend + delta / maxf(blend_time, 0.001), 1.0)
+	weight = move_toward(weight, 0.0 if want.is_empty() else 1.0, delta * (give_rate if want.is_empty() else take_rate))
+	if weight <= 0.0:
+		clip = ""
+	var still := not want.is_empty() and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
+			and actor.airborne_time <= 0.0 \
+			and (Vector2(actor.velocity.x, actor.velocity.z).length() < still_speed or melee.is_lunging())
+	legs = move_toward(legs, weight if still else 0.0, delta * take_rate)
+	if arm != null:
+		arm.clip_weight = weight
+		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
+	if locomotion != null:
+		locomotion.set("clip_legs", legs)
+
+
+## The clip and frame `melee`'s state asks for now, [name, frame], or []
+## when the clips do not show it (the arm and the old poses do).
+func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
+	_set = set_for(melee)
+	if _set == "" or actor.is_dead \
+			or actor.knocked_left > 0.0 or actor.stagger_left > 0.0 or actor.vehicle != null:
+		return []
+	var pose := ActionPose.of(actor)
+	if pose.rolling() or melee.is_kicking() or melee._slamming or melee.showing_back_strike() \
+			or melee._shown_kind == "pound" or pose.inspect_for("melee") > 0.0:
+		return []
+	var clips: Dictionary = SETS[_set]
+	var swings: Dictionary = clips["swings"]
+	var key: Variant = swings.get(pose.technique_key(melee, melee.attack_dir), "")
+	var arc := melee.swing_arc()
+	if arc >= 0.0 and _marks.has(key):
+		_guard_clock = 0.0
+		return [key, swing_frame(_marks[key], arc)]
+	if melee.is_winding_up() and _marks.has(key):
+		_guard_clock = 0.0
+		if _windup_clip != key:
+			# Drawn on from where a charge left it, else from the start.
+			_windup_from = frame if clip == key else 0.0
+			_windup_clip = key
+		var m: Dictionary = _marks[key]
+		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
+	_windup_clip = ""
+	var parry: String = clips["parry"]
+	if _parry_left > 0.0 and _anims.has(parry):
+		return [parry, (_anims[parry].length - _parry_left) * _fps]
+	if melee.is_guard_shown():
+		var guard: String = (clips["guards"] as Dictionary).get(melee.guard_dir, "")
+		if _marks.has(guard):
+			_guard_clock += delta
+			return [guard, minf(_guard_clock * _fps, float(_marks[guard].get("up", 0)))]
+	_guard_clock = 0.0
+	var charge := ActionPose.charge_amount(melee)
+	if charge > 0.0 and _marks.has(swings["heavy"]):
+		return [swings["heavy"], float(_marks[swings["heavy"]]["lead"]) * charge_share * charge]
+	var back := ActionPose.recover_left(melee)
+	if melee.recover_progress() >= 0.0 and _marks.has(key):
+		var m: Dictionary = _marks[key]
+		return [key, lerpf(float(m["follow_end"]), float(m["ready"]), 1.0 - back)]
+	return []
+
+
+## The frame of a swing's clip `arc` (`MeleeWeapon.swing_arc`) of the way
+## through it: the swing's lead into the hit, then the follow-through. The
+## arc is eased as the weapon shows it; the clip has its own easing keyed
+## in, so the arc's is taken back out and the clip runs at its own pace
+## between its marks.
+static func swing_frame(m: Dictionary, arc: float) -> float:
+	var lead := float(m["lead"])
+	var hit := float(m["hit"])
+	var follow := float(m["follow_end"])
+	if arc < 0.5:
+		var into := pow(clampf(arc * 2.0, 0.0, 1.0), 1.0 / MeleeWeapon.SWING_EASE_IN)
+		return lerpf(lead, hit, into)
+	var after := 1.0 - sqrt(clampf(1.0 - (arc * 2.0 - 1.0), 0.0, 1.0))
+	return lerpf(hit, follow, after)
+
+
+## The trunk, and the legs while standing.
+func _lay_body() -> void:
+	if not _lay([0, 1]) or _hips < 0 or _spine_root < 0:
+		return
+	# On the move the gait keeps the hips: the turn the clip has in them
+	# goes onto the spine instead, so the chest (and the arms and blade
+	# on it) is where the clip has it, still against the stride's bob.
+	var keep := smoothstep(0.0, 1.0, weight) * (1.0 - smoothstep(0.0, 1.0, legs))
+	var track: int = _hips_track.get(clip, -1)
+	if keep <= 0.0 or track < 0:
+		return
+	var anim: Animation = _anims[clip]
+	var wanted := anim.rotation_track_interpolate(track, clampf(frame / _fps, 0.0, anim.length))
+	var fix := skeleton.get_bone_pose_rotation(_hips).inverse() * wanted
+	var spine := skeleton.get_bone_pose_rotation(_spine_root)
+	skeleton.set_bone_pose_rotation(_spine_root, spine.slerp(fix * spine, keep))
+
+
+## Both arms as the clip has them, just before the weapon arm reaches: the
+## reach then takes the clip's wrists and elbows (`WeaponArm.clip_reach`),
+## so the arms are still kept out of the trunk and its armor and never lock
+## out straight (`WeaponArm._keep_clear`, `_soft_reach`), as every other
+## pose is.
+func _lay_arms() -> void:
+	if _lay([2, 3]) and arm != null:
+		arm.clip_reach(smoothstep(0.0, 1.0, weight))
+
+
+func _reach_off() -> void:
+	if weight > 0.0 and clip != "" and arm != null:
+		arm.clip_reach_off(smoothstep(0.0, 1.0, weight))
+
+
+## Once the arms have reached: the wrists turned as the clip has them, the
+## fingers its own, and the weapon back in the hand (`WeaponArm.clip_hands`).
+func _lay_hands() -> void:
+	if weight > 0.0 and clip != "" and arm != null:
+		arm.clip_hands(smoothstep(0.0, 1.0, weight))
+		_lay([3])
+		arm.hold_weapon()
+
+
+## Lays the clip's `parts` (0 the trunk, 1 the legs, 2 the arms, 3 the
+## fingers) over the body; false when no clip has it.
+func _lay(parts: Array) -> bool:
+	if weight <= 0.0 or clip == "" or not _tracks.has(clip):
+		return false
+	var anim: Animation = _anims[clip]
+	var time := clampf(frame / _fps, 0.0, anim.length)
+	var w := smoothstep(0.0, 1.0, weight)
+	var blend := smoothstep(0.0, 1.0, _blend)
+	for entry: Array in _tracks[clip]:
+		var part: int = entry[3]
+		if part not in parts:
+			continue
+		var amount := smoothstep(0.0, 1.0, legs) if part == 1 else w
+		if amount <= 0.0:
+			continue
+		var bone: int = entry[0]
+		if entry[2] == Animation.TYPE_ROTATION_3D:
+			var q := anim.rotation_track_interpolate(entry[1], time)
+			if blend < 1.0 and _from.has(bone):
+				q = (_from[bone][1] as Quaternion).slerp(q, blend)
+			_keep(bone, 1, q)
+			skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(q, minf(amount, 1.0)))
+		else:
+			var p := anim.position_track_interpolate(entry[1], time)
+			if blend < 1.0 and _from.has(bone):
+				p = (_from[bone][0] as Vector3).lerp(p, blend)
+			_keep(bone, 0, p)
+			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(p, minf(amount, 1.0)))
+	return true
+
+
+func _keep(bone: int, part: int, value: Variant) -> void:
+	if not _shown.has(bone):
+		_shown[bone] = [Vector3.ZERO, Quaternion.IDENTITY]
+	_shown[bone][part] = value

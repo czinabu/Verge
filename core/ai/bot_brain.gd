@@ -95,6 +95,18 @@ var melee_dodge_chance := 0.15
 var melee_flinch := 0.4
 ## An army gunner gives ground from a blade closer than this, from the hip.
 var blade_backoff := 9.0
+## Closing on a gunner across open ground, a blade that plays like a person
+## (`uses_kit`) bounds from cover to cover (`_bound`, Caleb's pick "Cover to
+## close the gap"): it sprints for a spot the gunner's eyes cannot see
+## crouched (behind something solid, down in a trench, or in smoke,
+## `_find_bound`), at least `bound_gain` metres nearer and at most
+## `bound_reach` away, ducks there for `bound_pause` seconds and goes
+## again. Inside `bound_until` metres, or with nowhere nearer to run to, it
+## charges straight in.
+var bound_until := 8.0
+var bound_reach := 15.0
+var bound_gain := 3.0
+var bound_pause := Vector2(0.25, 0.6)
 var melee_knock_deg := 14.0
 var heavy_share := 0.25
 ## Footwork (Caleb's calls, the reactive melee pass): against a foe with a
@@ -213,6 +225,10 @@ var _has_dest := false
 var _last_seen := Vector3.ZERO
 var _lost_time := 0.0
 var _think_left := 0.0
+## Seconds between target searches (`_find_target`), and for a bot nobody is
+## near (its body thinned past `Raid.half_detail_range`, `Actor.thin`).
+const THINK_EVERY := 0.2
+var far_think_every := 0.6
 var _repath_left := 0.0
 var _path_to := Vector3.ZERO
 ## Where the path really ends: `_path_to` moved onto the walkable ground
@@ -440,6 +456,11 @@ var _hit_by: Actor
 var _hit_at := -1000000
 var _cover := Vector3.INF
 var _cover_left := 0.0
+## A blade's next cover on the way in (`_bound`), how long it ducks there,
+## and when it looks again while it has none.
+var _bound_to := Vector3.INF
+var _bound_wait := 0.0
+var _bound_look := 0.0
 var _lock := 0.0
 var _stuck_for := 0.0
 var _lift_left := 0.0
@@ -478,7 +499,7 @@ func _ready() -> void:
 	_home = actor.global_position
 	actor.cmd.yaw = _rng.randf_range(-PI, PI)
 	# Not every bot thinks on the same tick.
-	_think_left = _rng.randf() * 0.2
+	_think_left = _rng.randf() * THINK_EVERY
 	if skill < 0.0:
 		skill = _rng.randf_range(skill_range.x, skill_range.y)
 	if actor.has_meta("melee_tempo"):
@@ -668,7 +689,11 @@ func _physics_process(delta: float) -> void:
 
 	_think_left -= delta
 	if _think_left <= 0.0:
-		_think_left = 0.2
+		# Past every player's half-detail range (the body steps every few
+		# ticks) the search runs less often: nobody is there to see a bot
+		# react a moment later, and the search is a brain's dearest step.
+		var every := far_think_every if actor.tick_every > 2 else THINK_EVERY
+		_think_left = every
 		var had := target
 		target = _find_target()
 		if target != had and had != null and is_instance_valid(had) and _hunting:
@@ -678,12 +703,12 @@ func _physics_process(delta: float) -> void:
 		if target == null and _heard_at.is_finite() and state != State.ATTACK:
 			_on_heard(_heard_at, _heard_from)
 		if target == null and tracker_range > 0.0 and state != State.ATTACK:
-			_sniff(0.2)
+			_sniff(every)
 		if not _falling_back and not uses_kit and _stands_ground() == false \
 				and actor.health.health < actor.health.max_health * fall_back_below:
 			_falling_back = true
 		if _broken_left > 0.0:
-			_broken_left -= 0.2
+			_broken_left -= every
 
 	if _dodge_left > 0.0:
 		_dodge_left -= delta
@@ -1005,7 +1030,9 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 			cmd.sprint = false
 	elif dist > blade.reach * 0.7 and _may_close(target.global_position):
 		cmd.sprint = true
-		_move_toward(cmd, target.global_position, delta, false)
+		if not (uses_kit and target.get_active_weapon() is Gun and dist > bound_until \
+				and _bound(cmd, delta, dist)):
+			_move_toward(cmd, target.global_position, delta, false)
 	if _try_dash_strike(cmd, blade, dist):
 		return
 	# Closing on a gunner with a blade, a bot that plays like a person keeps
@@ -1288,7 +1315,7 @@ func _wants_pound(blade: MeleeWeapon) -> bool:
 	var ring := blade.ability_radius * 0.8
 	if target.global_position.distance_to(actor.global_position) > ring:
 		return false
-	for node in get_tree().get_nodes_in_group("actors"):
+	for node: Variant in ActorIndex.near(get_tree(), actor.global_position, ring):
 		var other := node as Actor
 		if other == null or other == actor or other == target or other.is_dead or friendly(other):
 			continue
@@ -1862,7 +1889,7 @@ func _find_target() -> Actor:
 	var heard_dist := INF
 	_heard_at = Vector3.INF
 	_heard_from = null
-	for node in get_tree().get_nodes_in_group("actors"):
+	for node: Variant in ActorIndex.near(get_tree(), eye, reach):
 		var other := node as Actor
 		if other == null or other == actor or other.is_dead or friendly(other):
 			continue
@@ -1954,7 +1981,7 @@ func _sniff(delta: float) -> void:
 	var world := Worlds.of(actor)
 	var maker: Actor = null
 	var best := 40.0
-	for node in get_tree().get_nodes_in_group("actors"):
+	for node: Variant in ActorIndex.near(get_tree(), at, best):
 		var other := node as Actor
 		if other == null or other.is_dead or friendly(other) or not is_person(other):
 			continue
@@ -2362,6 +2389,103 @@ func _advance(cmd: ActorCommand, delta: float) -> void:
 		_move_toward(cmd, _cover, delta, false)
 	else:
 		cmd.crouch = _burst_left <= 0.0 and _pause_left > 0.35
+
+
+## A blade closing on a gunner: from cover to cover while there is cover
+## nearer it (see `bound_until`). False when there is none to run to, and
+## the caller charges straight in.
+func _bound(cmd: ActorCommand, delta: float, dist: float) -> bool:
+	_bound_look -= delta
+	if _bound_to.is_finite() and _flat_dist(_bound_to) <= 1.0:
+		if _bound_wait > 0.0:
+			# Ducked behind it, guard up, a breath before the next dash.
+			_bound_wait -= delta
+			cmd.sprint = false
+			cmd.crouch = true
+			return true
+		_bound_to = Vector3.INF
+		_bound_look = 0.0
+	if not _bound_to.is_finite():
+		if _bound_look > 0.0:
+			return false
+		_bound_look = 0.5
+		_bound_to = _find_bound(dist)
+		_bound_wait = _rng.randf_range(bound_pause.x, bound_pause.y)
+		if not _bound_to.is_finite():
+			return false
+	_move_toward(cmd, _bound_to, delta, false)
+	return true
+
+
+## The next cover on a blade's way in: a spot nearer the target that its
+## eyes cannot see crouched, behind something solid near the way (the
+## far side of each body in reach, from the target), down in the ground
+## or in smoke (a few spots tried at random too). INF when there is none.
+func _find_bound(dist: float) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var their_eye := target.get_eye_position()
+	var from := actor.global_position
+	var goal := target.global_position
+	var raid := Raid.of(actor)
+	var spots: Array[Vector3] = []
+	var probe := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = bound_reach
+	probe.shape = ball
+	probe.transform = Transform3D(Basis.IDENTITY, from + (goal - from).limit_length(bound_reach * 0.6))
+	probe.collision_mask = Actor.LAYER_WORLD
+	for hit: Dictionary in space.intersect_shape(probe, 12):
+		var body := hit.collider as Node3D
+		if body == null:
+			continue
+		var centre := body.global_position
+		var away := centre - goal
+		away.y = 0.0
+		# Something as big as the field (the ground) has no far side.
+		if away.length() < 0.5 or away.length() > dist + bound_reach:
+			continue
+		for reach: float in [1.4, 2.4, 3.6]:
+			spots.append(centre + away.normalized() * reach)
+	if raid != null:
+		for screen: Dictionary in raid.smoke.standing:
+			var at: Vector3 = screen.at
+			if at.distance_to(from) < bound_reach + float(screen.radius):
+				spots.append(at)
+	var toward := atan2(goal.z - from.z, goal.x - from.x)
+	for i in 6:
+		var angle := toward + _rng.randf_range(-1.0, 1.0)
+		spots.append(from + Vector3(cos(angle), 0.0, sin(angle)) * _rng.randf_range(3.0, bound_reach))
+	var best := Vector3.INF
+	var best_score := -INF
+	for spot in spots:
+		var off := spot - from
+		off.y = 0.0
+		if off.length() > bound_reach or off.length() < 1.5:
+			continue
+		var left := Vector2(goal.x - spot.x, goal.z - spot.z).length()
+		if left > dist - bound_gain:
+			continue
+		# Stood on the ground there, not up on top of the cover.
+		var over := Vector3(spot.x, from.y, spot.z)
+		var down := PhysicsRayQueryParameters3D.create(over + Vector3(0, 2.5, 0), over + Vector3(0, -3.5, 0), Actor.LAYER_WORLD)
+		var floor_hit := space.intersect_ray(down)
+		if floor_hit.is_empty():
+			continue
+		var feet: Vector3 = floor_hit.position
+		if feet.y > from.y + 0.8:
+			continue
+		var chest := feet + Vector3(0, 0.9, 0)
+		var hidden := not space.intersect_ray(PhysicsRayQueryParameters3D.create(their_eye, chest, Actor.LAYER_WORLD)).is_empty()
+		if not hidden and raid != null:
+			hidden = raid.smoke.blocks(their_eye, chest)
+		if not hidden:
+			continue
+		# Ground gained, less the time in the open getting there.
+		var score := (dist - left) - off.length() * 0.6
+		if score > best_score:
+			best_score = score
+			best = feet
+	return best
 
 
 ## A point off the target's side, at the bot's preferred range.

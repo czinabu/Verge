@@ -112,7 +112,9 @@ date in the same PR.
   into one (`BotBrain.in_warmth`, `_outside_warmth`). Any gun with a
   "lock_time" meta draws its tracking beam. Smoke hides people from bots as it hides them from
   eyes: anything a player cannot see through is a cloud in `Raid.smoke`
-  (`Smoke.add`, authority only; a shell leaves one), and bot sight asks
+  (`Smoke.add`, authority only; a shell leaves one; a map's
+  "smoke_screen" markers stand for good, `Smoke.add_standing`, laid by the
+  `Raid` at the start), and bot sight asks
   `Smoke.blocks`, never a view. An army remembers a player for one life
   (`WorldDef.grudge_factions`, `Raid.grudges`, authority only): hurting
   its bots raises its grudge, time fades it, death clears it, and over
@@ -215,3 +217,34 @@ date in the same PR.
   (`BotBrain.melee_flinch`, its aim and trigger only, never a player's)
   and gives ground from one (`blade_backoff`). Measure with the duel
   bench's `--melee <blade id>`.
+  A blade that plays like a person (`uses_kit`: the reference, a rival
+  raider) closing on a gunner bounds from cover to cover (`_bound`,
+  `_find_bound`, Caleb's pick "Cover to close the gap"): it sprints for a
+  spot the gunner's eyes cannot see crouched (the far side of a body near
+  the way, found with one shape query; a dip in the ground; a smoke
+  screen), at least `bound_gain` nearer and at most `bound_reach` away,
+  ducks there `bound_pause` and goes on; inside `bound_until`, or with
+  nowhere nearer, it charges. It looks again at most every 0.5 s, never a
+  tick. Measure with the duel bench's `--group 3 --cover`.
+
+## Searching for who is near
+
+A bot's target search (`BotBrain._find_target`), its tracking (`_sniff`),
+the hammer's crowd check and the noise a shot makes (`Combat`, the nearest
+bots that go to look) ask `ActorIndex.near(tree, at, radius)` for the
+bodies round a point instead of scanning the whole "actors" group: the
+grid (`core/actor/actor_index.gd`, 24 m cells) is built once a tick on
+the first ask, rebuilt at once when an actor enters or leaves the tree,
+and hands bodies back in the group's own order with `SLACK` metres spare,
+so each caller keeps its own exact distance checks and tie breaks and
+finds what a full scan would. A new search by where bodies stand now uses
+it too; one by lag compensation's rewound positions (`Combat.sweep`'s
+`seen`) still scans the group. `ActorIndex.enabled = false` hands back the
+whole group, for comparisons (`tests/actor_index_tests.gd`).
+
+A bot searches every `BotBrain.THINK_EVERY` (0.2 s), and one nobody is
+near (its body thinned past `Raid.half_detail_range`, `tick_every` over
+2) every `far_think_every` (0.6 s): no player is close enough to see it
+react a moment later, and the search is a brain's dearest step (on a
+120-bot Ashfront it took the searches from 2.1 to 0.9 ms a frame).
+`tests/bot_think_rate_tests.gd` checks both.

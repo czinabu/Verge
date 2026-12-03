@@ -10,6 +10,10 @@ extends Node
 ##   (--world ashfront, frostline, marsh, dunes or rift)
 ##   ... -- --melee blade_scrap   (the melee bench: the reference fights with
 ##   that blade only, against each type; DESIGN.md "Melee bots")
+##   ... -- --cover   (the ground between is broken up as Ashfront's open
+##   field is, `_lay_cover`: no spot further than the map's `APPROACH_GAP`
+##   from a wreck or barricade; add --smoke for a smoke screen beside the
+##   way in. A navmesh is baked over it so bots path round the pieces)
 ##
 ## Enemies are built the way the world builds them (`equip_bot`,
 ## `raider_kit`, `make_warlord`), so tuning the world's numbers moves these.
@@ -107,6 +111,15 @@ const GROUP_TYPES := {
 const TIME_LIMIT := 45.0
 ## Metres between duels, so no stray round reaches the next pair.
 const SPACING := 160.0
+## Ashfront's map, for its approach cover rule (`--cover`).
+const AshfrontMap := preload("res://worlds/ashfront/map.gd")
+## The cover laid with `--cover`: a tank hull and a barricade lot as the
+## map builds them (length, height, depth).
+const COVER_HULL := Vector3(3.8, 2.0, 6.8)
+const COVER_LOT := Vector3(9.0, 1.1, 0.8)
+## How far a piece's middle is from its edge, roughly (the map counts a
+## spot's gap to a piece's edge).
+const COVER_REACH := 3.5
 
 var _world: WorldDef
 var _raid: Raid
@@ -116,6 +129,10 @@ var _ref_kit: Array[String] = REF_KIT.duplicate()
 var _melee := false
 ## The rows for this world: `TARGETS` for Ashfront, else `WORLD_TARGETS`.
 var _targets: Dictionary = TARGETS
+var _cover := false
+var _smoke := false
+## What `_lay_cover` put down for the matchup running, freed after it.
+var _laid: Array[Node] = []
 
 
 func _ready() -> void:
@@ -133,6 +150,8 @@ func _ready() -> void:
 	if blade != "":
 		_melee = true
 		_ref_kit.assign([blade, "frame_trooper", "medkit"])
+	_cover = args.has("--cover")
+	_smoke = args.has("--smoke")
 	var field := Field.new()
 	field.source = _world
 	field.gun_fouling = _world.gun_fouling
@@ -144,8 +163,9 @@ func _ready() -> void:
 	# every fourth tick, and the bench would measure that coarser fight.
 	_raid.far_detail_step = 1
 	_raid.start_server(field, seed_base)
-	print("Duel bench: %s, %d duels a matchup, reference kit %s at skill %.2f" % [_world.id, duels,
-			", ".join(_ref_kit), REF_SKILL])
+	print("Duel bench: %s, %d duels a matchup, reference kit %s at skill %.2f%s" % [_world.id, duels,
+			", ".join(_ref_kit), REF_SKILL, (", cover %.0f m apart%s" % [AshfrontMap.APPROACH_GAP,
+			" and smoke" if _smoke else ""]) if _cover else ", open ground"])
 	print("%-14s %5s  %6s %6s %6s  %8s %8s  %7s  %s" % ["enemy", "range", "win", "loss", "draw",
 			"ttk win", "ttk loss", "hp left", "target"])
 	var groups := _arg(args, "--group", "")
@@ -192,6 +212,10 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 			foes.append(foe)
 		_face(ref, foes[0])
 		pairs.append({"ref": ref, "foe": foes[0], "foes": foes, "ended": -1.0, "winner": ""})
+		if _cover:
+			_lay_cover(row, foes, seed_from + i)
+	if _cover:
+		await _bake()
 	var clock := 0.0
 	var step := 1.0 / Engine.physics_ticks_per_second
 	var open := count
@@ -203,6 +227,14 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 				continue
 			var ref: Actor = pair.ref
 			var foes: Array[Actor] = pair.foes
+			if _melee and not pair.has("closed") and not ref.is_dead:
+				# The blade's first time in reach of a foe standing: the
+				# crossing done, and what it cost.
+				var blade := ref.get_active_weapon() as MeleeWeapon
+				for f in foes:
+					if blade != null and not f.is_dead and _flat(f.global_position - ref.global_position) <= blade.reach * 1.2:
+						pair.closed = ref.health.health / ref.health.max_health
+						break
 			var all_down := foes.all(func(f: Actor) -> bool: return f.is_dead)
 			if ref.is_dead or all_down:
 				pair.ended = clock
@@ -212,8 +244,11 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 				_stop(ref)
 				for f in foes:
 					_stop(f)
-	var out := {"win": 0, "loss": 0, "draw": 0, "ttk_win": 0.0, "ttk_loss": 0.0, "hp": 0.0}
+	var out := {"win": 0, "loss": 0, "draw": 0, "ttk_win": 0.0, "ttk_loss": 0.0, "hp": 0.0, "closed": 0, "closed_hp": 0.0}
 	for pair in pairs:
+		if pair.has("closed"):
+			out.closed += 1
+			out.closed_hp += pair.closed
 		if pair.winner == "ref":
 			out.win += 1
 			out.ttk_win += pair.ended
@@ -226,18 +261,112 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 		_raid._remove_actor(pair.ref)
 		for actor: Actor in pair.foes:
 			_raid._remove_actor(actor)
+	for node in _laid:
+		node.queue_free()
+	_laid.clear()
+	_raid.smoke.clear()
 	await get_tree().physics_frame
 	return out
+
+
+## Breaks up the ground between the reference at `row` and its foes the way
+## Ashfront's approach cover does (`AshfrontMap.APPROACH_GAP`): over a lane
+## from behind the reference to past the foes, a hull or a barricade lot is
+## dropped on the spot furthest from any cover until none is further than
+## the gap. Nothing within a few metres of where anyone stands. With
+## `--smoke`, a smoke screen stands beside the way in, halfway.
+func _lay_cover(row: Vector3, foes: Array[Actor], lay_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = lay_seed
+	var stands: Array[Vector3] = [row]
+	var far := row
+	for foe in foes:
+		stands.append(foe.global_position)
+		far = foe.global_position if foe.global_position.distance_to(row) > far.distance_to(row) else far
+	var length := far.distance_to(row)
+	var along := (far - row).normalized()
+	var across := along.cross(Vector3.UP)
+	var gap: float = AshfrontMap.APPROACH_GAP
+	var cells: Array[Vector3] = []
+	var step := 2.0
+	for a in range(int(-12.0 / step), int((length + 12.0) / step) + 1):
+		for b in range(int(-24.0 / step), int(24.0 / step) + 1):
+			cells.append(row + along * a * step + across * b * step)
+	var pieces: Array[Vector3] = []
+	if _smoke:
+		var at := row + along * length * 0.5 + across * 3.0 * (1.0 if rng.randf() < 0.5 else -1.0)
+		_raid.smoke.add_standing(at, AshfrontMap.SCREEN_RADIUS, AshfrontMap.SCREEN_HEIGHT)
+		pieces.append(at)
+	while true:
+		var worst := Vector3.INF
+		var worst_gap := gap
+		for cell in cells:
+			var near := INF
+			for piece in pieces:
+				near = minf(near, cell.distance_to(piece) - COVER_REACH)
+			# Ties broken at random, so each duel's ground is its own.
+			near += rng.randf() * 0.5
+			if near > worst_gap and stands.all(func(p: Vector3) -> bool: return cell.distance_to(p) > 4.5):
+				worst_gap = near
+				worst = cell
+		if not worst.is_finite():
+			break
+		pieces.append(worst)
+		var yaw := atan2(along.x, along.z) + rng.randf_range(-0.9, 0.9)
+		var size := COVER_HULL if rng.randf() < 0.6 else COVER_LOT
+		var body := StaticBody3D.new()
+		body.collision_layer = Actor.LAYER_WORLD
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = size
+		shape.shape = box
+		body.add_child(shape)
+		body.transform = Transform3D(Basis(Vector3.UP, yaw), worst + Vector3(0, size.y * 0.5, 0))
+		_nav_region().add_child(body)
+		_laid.append(body)
+
+
+## The navigation region the laid cover sits under, made on first use.
+func _nav_region() -> NavigationRegion3D:
+	var region := _raid.map.get_node_or_null("Nav") as NavigationRegion3D
+	if region == null:
+		region = NavigationRegion3D.new()
+		region.name = "Nav"
+		_raid.map.add_child(region)
+		var floor_body: Node = _raid.map.get_child(0)
+		floor_body.reparent(region)
+	return region
+
+
+## A navmesh over the floor and the laid cover, so bots path round it.
+func _bake() -> void:
+	var navmesh := NavigationMesh.new()
+	navmesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	navmesh.geometry_collision_mask = Actor.LAYER_WORLD
+	navmesh.cell_size = 0.5
+	navmesh.cell_height = 0.25
+	navmesh.agent_radius = 0.5
+	navmesh.agent_height = 1.75
+	navmesh.agent_max_climb = 0.5
+	var region := _nav_region()
+	region.navigation_mesh = navmesh
+	region.bake_navigation_mesh(false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
 
 func _report(type: String, distance: float, r: Dictionary, kind := "") -> void:
 	var total := maxf(r.win + r.loss + r.draw, 1)
 	var share: float = r.win / total
+	# With a blade: how often it got in reach of a foe at all, and with how
+	# much health (`closed`, the crossing `--cover` is for).
+	var closed := ("  closed %3.0f%% at %3.0f%% hp" % [r.closed / total * 100.0,
+			r.closed_hp / maxf(r.closed, 1) * 100.0]) if _melee else ""
 	if kind != "":
 		# Group rows have no agreed band yet: print the numbers only.
-		print("%-18s %4.0fm  %5.0f%% %5.0f%% %5.0f%%  %7.1fs %7.1fs  %6.0f%%" % [type, distance,
+		print("%-18s %4.0fm  %5.0f%% %5.0f%% %5.0f%%  %7.1fs %7.1fs  %6.0f%%%s" % [type, distance,
 				share * 100.0, r.loss / total * 100.0, r.draw / total * 100.0,
-				r.ttk_win / maxf(r.win, 1), r.ttk_loss / maxf(r.loss, 1), r.hp / maxf(r.win, 1) * 100.0])
+				r.ttk_win / maxf(r.win, 1), r.ttk_loss / maxf(r.loss, 1), r.hp / maxf(r.win, 1) * 100.0, closed])
 		return
 	if _melee:
 		# Melee rows have no agreed band yet: the numbers and the role only.
@@ -347,6 +476,10 @@ func _stop(actor: Actor) -> void:
 	if brain:
 		brain.set_physics_process(false)
 	actor.cmd.apply_array(ActorCommand.new().to_array())
+
+
+func _flat(v: Vector3) -> float:
+	return Vector2(v.x, v.z).length()
 
 
 func _arg(args: PackedStringArray, key: String, fallback: String) -> String:

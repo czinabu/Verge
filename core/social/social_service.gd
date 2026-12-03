@@ -436,6 +436,27 @@ func answer_invite(account_id: String, invite_id: int, accept: bool, now := -1.0
 # a squad walks through its portals together, wherever its members are.
 
 ## The squad `account_id` is in, or "".
+## Whether `account_id` may walk into `owner`'s base without an invite:
+## only a squadmate, never someone the owner blocked. Answers like an
+## accepted base invite ({"ok", "invite": {"kind", "from", "from_name"}}),
+## so the server lets them in the same way, with the world the owner is
+## signed in to ("world") and whether they are in a lobby, where their base
+## is ("at_home"): with one program per world, the visitor may first have
+## to go there.
+func visit(account_id: String, owner: String) -> Dictionary:
+	if LaunchScope.holds("base_visits"):
+		return _fail("Base visits are not open yet.")
+	if owner == account_id or owner == "":
+		return _fail("That is your own base.")
+	var squad := squad_of(account_id)
+	if squad == "" or squad_of(owner) != squad:
+		return _fail("Only your squad can drop in on a base.")
+	if has_blocked(owner, account_id):
+		return _fail("%s is not taking visitors." % name_of(owner))
+	return {"ok": true, "invite": {"kind": "base", "from": owner, "from_name": name_of(owner)},
+			"world": world_of(owner), "at_home": is_online(owner) and where(owner) in ["lobby", "base"]}
+
+
 func squad_of(account_id: String) -> String:
 	return str(_squad_of.get(account_id, ""))
 
@@ -601,6 +622,7 @@ const EVERYONE := "*"
 ##   "answer" [invite id, accept]
 ##   "contact" ["add" / "remove" / "block" / "unblock", other]
 ##   "squad" ["leave"]
+##   "visit" [owner]: drop in on a squadmate's base without an invite
 ## Returns the call's own answer ("ok", "error", and what it made) plus
 ##   "tell": the account ids whose `snapshot` changed (`EVERYONE` for all), and
 ##   "notices": account id -> lines to show them now.
@@ -656,6 +678,12 @@ func run(action: String, account_id: String, args: Array) -> Dictionary:
 			"remove": result = remove_contact(account_id, other)
 			"block": result = block(account_id, other)
 			"unblock": result = unblock(account_id, other)
+	elif action == "visit" and _are(args, [TYPE_STRING]):
+		var owner := str(args[0]).left(64)
+		result = visit(account_id, owner)
+		tell.clear()
+		if result.ok:
+			notices[owner] = ["%s is coming over to your base." % name_of(account_id)]
 	elif action == "squad" and _are(args, [TYPE_STRING]) and str(args[0]) == "leave":
 		var was := squad_of(account_id)
 		var left := leave_squad(account_id)

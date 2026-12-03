@@ -1,20 +1,22 @@
 name: CI watchdog
 
 # Keeps the Tests workflow moving when GitHub or a runner drops the ball.
-# Every 15 minutes it:
-#   1. cancels a Tests run that has sat queued or pending for over 45 minutes
-#      (a job waiting for a runner that is offline, like the self-hosted PC
-#      runner, can otherwise hold its concurrency group for a day), or that
-#      has been running for over 90 minutes;
+# Every 10 minutes it:
+#   1. cancels a Tests run that holds a job waiting for the self-hosted PC
+#      runner for over 15 minutes (an offline runner can otherwise hold the
+#      run's concurrency group for a day), any run queued over 60 minutes,
+#      or one running over 90 minutes. A run merely waiting for a busy hosted
+#      runner is left alone under an hour, and "pending" runs (waiting
+#      behind another run in their group) clear once that run goes;
 #   2. starts Tests by hand on main, or an open PR, whose newest commit has no Tests
-#      run at all 10 minutes after it was pushed (GitHub sometimes drops the
+#      run at all 5 minutes after it was pushed (GitHub sometimes drops the
 #      pull_request event during an Actions incident). A draft without the
 #      full-ci label gets the offline tier only, as a push would.
 # The repository is public, so these runs cost no Actions minutes.
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "2,12,22,32,42,52 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -32,33 +34,48 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Cancel stuck runs, start missed ones
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
-            const QUEUED_LIMIT_MIN = 45;
+            const SELF_HOSTED_LIMIT_MIN = 15;
+            const QUEUED_LIMIT_MIN = 60;
             const RUNNING_LIMIT_MIN = 90;
-            const MISSED_GRACE_MIN = 10;
+            const MISSED_GRACE_MIN = 5;
             const { owner, repo } = context.repo;
             const now = Date.now();
             const minutesSince = (t) => (now - new Date(t).getTime()) / 60000;
 
             // 1. Stuck runs.
-            for (const status of ['queued', 'pending', 'waiting', 'in_progress']) {
+            for (const status of ['queued', 'waiting', 'in_progress']) {
               const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
                 owner, repo, workflow_id: 'tests.yml', status, per_page: 100,
               });
               for (const run of runs) {
-                const age = minutesSince(run.run_started_at || run.created_at);
-                const limit = status === 'in_progress' ? RUNNING_LIMIT_MIN : QUEUED_LIMIT_MIN;
+                // A queued run's age counts from its last change: a re-run of
+                // an old run keeps the old start time until it really queues.
+                const age = minutesSince(status === 'in_progress'
+                  ? (run.run_started_at || run.created_at) : run.updated_at);
+                let limit = status === 'in_progress' ? RUNNING_LIMIT_MIN : QUEUED_LIMIT_MIN;
+                if (status !== 'in_progress' && age >= SELF_HOSTED_LIMIT_MIN && age < limit) {
+                  const jobs = await github.rest.actions.listJobsForWorkflowRun({
+                    owner, repo, run_id: run.id, per_page: 50,
+                  });
+                  const onPc = jobs.data.jobs.some((j) => j.status === 'queued' && j.labels.includes('self-hosted'));
+                  if (onPc) limit = SELF_HOSTED_LIMIT_MIN;
+                }
                 if (age < limit) continue;
                 core.notice(`Cancelling Tests run ${run.id} on ${run.head_branch}: ${status} for ${Math.round(age)} min`);
                 try {
                   await github.rest.actions.cancelWorkflowRun({ owner, repo, run_id: run.id });
                 } catch (e) {
                   core.warning(`Cancel of ${run.id} failed (${e.status}), forcing it`);
-                  await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel', {
-                    owner, repo, run_id: run.id,
-                  });
+                  try {
+                    await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel', {
+                      owner, repo, run_id: run.id,
+                    });
+                  } catch (e2) {
+                    core.warning(`Could not cancel ${run.id}: ${e2.message}`);
+                  }
                 }
               }
             }
@@ -93,8 +110,16 @@ jobs:
               if (runs.data.total_count > 0) continue;
               const full = !pr.draft || pr.labels.some((l) => l.name === 'full-ci');
               core.notice(`Starting Tests on #${pr.number} (${pr.head.ref}): no run for ${pr.head.sha.slice(0, 7)}${full ? '' : ', offline tier only'}`);
-              await github.rest.actions.createWorkflowDispatch({
-                owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,
-                inputs: { offline_only: full ? 'false' : 'true' },
-              });
+              try {
+                await github.rest.actions.createWorkflowDispatch({
+                  owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,
+                  inputs: { offline_only: full ? 'false' : 'true' },
+                });
+              } catch (e) {
+                // A branch from before the offline_only input: start it plain.
+                if (!/Unexpected inputs/.test(e.message)) { core.warning(`Dispatch on #${pr.number} failed: ${e.message}`); continue; }
+                await github.rest.actions.createWorkflowDispatch({
+                  owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,
+                }).catch((e2) => core.warning(`Dispatch on #${pr.number} failed: ${e2.message}`));
+              }
             }

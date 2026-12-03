@@ -45,6 +45,10 @@ var gun_elbow := Vector3(1.0, 1.2, 0.2)
 ## How much sooner than its reach a hand's hold on the helmet is full: the
 ## hand is moved up its reach (`ActorSkin.helmet_reach`), not blended there.
 const HELMET_TAKE_UP := 4.0
+const ShoulderGirdle := preload("res://core/visual/shoulder_girdle.gd")
+## Each collarbone goes with its arm (`shoulder_girdle.gd`), turned just
+## before that arm's reach.
+var girdle := ShoulderGirdle.new(self)
 ## Taking the helmet off or putting it on (`ActionPose.helmet_hand`): where
 ## the off elbow points with the hand up at the head, and down at the hip
 ## clip (actor frame).
@@ -164,6 +168,29 @@ var head_clear_return := 0.25
 var head_clear_limit := 0.15
 
 var grip_bone := -1
+## How far the hand-keyed clips have the body (`MeleeClips`, set by the
+## skin each pose): they lay their own arms over the reach and put the
+## weapon back in their hand (`hold_weapon`), and the shoulder turn here
+## gives way to the turn keyed into their spine.
+var clip_weight := 0.0
+## How a clip's fist holds a blade, as the clips were keyed in Blender
+## (`tools/blender/vb.py` `grip_frame`, `GRIP_TILT`): the handle runs out of
+## the thumb side tilted this far from across the knuckles toward the way
+## they face, the edge facing the knuckles.
+const CLIP_GRIP_TILT := deg_to_rad(40.0)
+var _clip_fist: Array[int] = []
+## Which way round the clip's fist holds the blade: 1 its striking face
+## toward the knuckles, -1 away (a backhand, a set's "backhands" in `MeleeClips.SETS`).
+var clip_edge := 1.0
+## Through a cut the forearm rolls the striking face onto the way the tip
+## travels (radians at most), for a clip whose keyed roll leaves it off.
+var clip_lead_most := 1.5
+## The clip's wrist turns (skeleton space) for each arm, and the off arm's
+## wrist and pole, kept from before the reach for after it.
+var _clip_turns: Array = [null, null]
+var _clip_off := [Vector3.INF, Vector3.INF]
+## Where the blade's tip was last pose, in the actor's frame.
+var _clip_tip := Vector3.INF
 ## Set by the skin while drawing or putting a weapon away: a point in the
 ## actor's frame the weapon hand reaches for, and how far it gives in to it.
 var override_point := Vector3.ZERO
@@ -406,6 +433,11 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	if arm.size() != 3 or arm.any(func(bone: String) -> bool: return skeleton.find_bone(bone) < 0):
 		return
 	_wrist = skeleton.find_bone(arm[2])
+	var side := String(arm[2]).get_slice(".", 1)
+	_clip_fist = [skeleton.find_bone("Index1." + side), skeleton.find_bone("Pinky1." + side),
+			skeleton.find_bone("Middle2." + side)]
+	if _clip_fist.has(-1):
+		_clip_fist = []
 	_forearm = skeleton.find_bone(arm[1])
 	_upper = skeleton.find_bone(arm[0])
 	for bone: String in def.get("spine", []):
@@ -426,6 +458,10 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	gun_reach.name = "GunReach"
 	gun_reach.run = _reach_gun
 	skeleton.add_child(gun_reach)
+	var girdle_hook := Hook.new()
+	girdle_hook.name = "ShoulderGirdle"
+	girdle_hook.run = girdle.follow.bind(0)
+	skeleton.add_child(girdle_hook)
 	var clear := Hook.new()
 	clear.name = "ClearReach"
 	clear.run = _keep_clear.bind(0)
@@ -437,6 +473,10 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	skeleton.add_child(place)
 	var off_arm: Array = def.get("off_arm", [])
 	if off_arm.size() == 3 and off_arm.all(func(bone: String) -> bool: return skeleton.find_bone(bone) >= 0):
+		var girdle_off := Hook.new()
+		girdle_off.name = "OffShoulderGirdle"
+		girdle_off.run = girdle.follow.bind(1)
+		skeleton.add_child(girdle_off)
 		var clear_off := Hook.new()
 		clear_off.name = "ClearOffReach"
 		clear_off.run = _keep_clear.bind(1)
@@ -737,6 +777,7 @@ func step(delta: float) -> void:
 	side_weight = 0.0
 	_steady_dt += delta
 	_clear_dt = delta
+	girdle.step(delta)
 	_step_flinch(delta)
 	var swinging := actor.get_active_weapon() as MeleeWeapon
 	var arc := swinging.swing_arc() if swinging != null else -1.0
@@ -1298,7 +1339,7 @@ func _step_flinch(delta: float) -> void:
 
 
 func _turn_body() -> void:
-	var turn := _turn + _ads_turn
+	var turn := (_turn + _ads_turn) * (1.0 - clip_weight)
 	if _flinch != Vector3.ZERO and not _spine.is_empty():
 		var into := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
 		var each := 1.0 / _spine.size()
@@ -1789,6 +1830,128 @@ func _face_strike(melee: MeleeWeapon, aimed: Basis) -> void:
 		actor.hand.global_basis = Basis(along, angle) * actor.hand.global_basis.orthonormalized()
 
 
+## The hand-keyed clips (`MeleeClips`) have laid both arms: the reach takes
+## the clip's weapon wrist and elbow as its target and pole, `weight` of
+## the way, so the reach's keeping clear of the trunk and its soft reach
+## still work on them; the off arm's are kept for `clip_reach_off`.
+func clip_reach(weight: float) -> void:
+	if reach_ik == null or _upper < 0 or _forearm < 0 or _wrist < 0:
+		return
+	var to_world := skeleton.global_transform
+	var arms := [[_upper, _forearm, _wrist], [_off_upper, _off_forearm, _off_wrist]]
+	for which in 2:
+		var bones: Array = arms[which]
+		if bones.has(-1):
+			_clip_turns[which] = null
+			continue
+		var shoulder := skeleton.get_bone_global_pose(bones[0]).origin
+		var elbow := skeleton.get_bone_global_pose(bones[1]).origin
+		var wrist := skeleton.get_bone_global_pose(bones[2])
+		_clip_turns[which] = wrist.basis.orthonormalized()
+		var bent := elbow - Geometry3D.get_closest_point_to_segment_uncapped(elbow, shoulder, wrist.origin)
+		var pole := elbow + (bent.normalized() * 0.3 / maxf(skeleton.global_basis.get_scale().y, 0.001) if bent.length() > 0.0001 else Vector3.ZERO)
+		if which == 0:
+			# Never across the eyes (`_clear_of_face`), as any other reach.
+			var aim := Basis(Vector3.RIGHT, actor.cmd.pitch)
+			var at := actor.global_transform * _clear_of_face(actor.global_transform.affine_inverse() * (to_world * wrist.origin), aim)
+			_target.global_position = _target.global_position.lerp(at, weight)
+			_pole.global_position = _pole.global_position.lerp(to_world * pole, weight)
+			reach_ik.influence = lerpf(reach_ik.influence, 1.0, weight)
+		else:
+			_clip_off = [to_world * wrist.origin, to_world * pole]
+
+
+## The off arm's share of `clip_reach`, once the weapon is placed (which
+## sets the off hand's own target).
+func clip_reach_off(weight: float) -> void:
+	if off_ik == null or _clip_off[0] == Vector3.INF:
+		return
+	_off_target.global_position = _off_target.global_position.lerp(_clip_off[0], weight)
+	_off_pole.global_position = _off_pole.global_position.lerp(_clip_off[1], weight)
+	off_ik.influence = lerpf(off_ik.influence, 1.0, weight)
+
+
+## After the reach: each wrist turned as the clip had it, `weight` of the
+## way, and through a cut the weapon forearm rolled so the blade's striking
+## face leads the way its tip goes (`clip_lead_most`).
+func clip_hands(weight: float) -> void:
+	var wrists := [_wrist, _off_wrist]
+	for which in 2:
+		if wrists[which] < 0 or _clip_turns[which] == null:
+			continue
+		var pose := skeleton.get_bone_global_pose(wrists[which])
+		var scale := pose.basis.get_scale()
+		var now := pose.basis.orthonormalized().get_rotation_quaternion()
+		pose.basis = Basis(now.slerp((_clip_turns[which] as Basis).get_rotation_quaternion(), weight)).scaled_local(scale)
+		skeleton.set_bone_global_pose(wrists[which], pose)
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	var frame: Array = _clip_frame()
+	# Bare hands carry no edge to lead with: the fist lands as keyed.
+	if melee == null or melee.swing_style == "box" or frame.is_empty():
+		_clip_tip = Vector3.INF
+		return
+	var up: Vector3 = frame[0]
+	var face: Vector3 = (frame[1] as Vector3) * clip_edge
+	var grip: Vector3 = frame[2]
+	var tip := actor.global_transform.affine_inverse() * (grip + up * Look.blade_reach(melee))
+	var last := _clip_tip
+	_clip_tip = tip
+	if last == Vector3.INF or _cutting <= 0.0:
+		return
+	var way := actor.global_basis.orthonormalized() * (tip - last)
+	way -= up * way.dot(up)
+	if way.length() < 0.002:
+		return
+	var angle := clampf(face.signed_angle_to(way.normalized(), up), -clip_lead_most, clip_lead_most) * _cutting * weight
+	if absf(angle) < 0.001:
+		return
+	var axis := (skeleton.global_basis.orthonormalized().inverse() * up).normalized()
+	var pose := skeleton.get_bone_global_pose(_wrist)
+	pose.basis = Basis(axis, angle) * pose.basis
+	skeleton.set_bone_global_pose(_wrist, pose)
+
+
+## The clips' fist (`CLIP_GRIP_TILT`) in the world: [the handle's line out
+## of the thumb side, the way the knuckles face, the middle of the fist],
+## or [] without the finger bones.
+func _clip_frame() -> Array:
+	if _clip_fist.is_empty() or _wrist < 0:
+		return []
+	var to_world := skeleton.global_transform
+	var index := to_world * skeleton.get_bone_global_pose(_clip_fist[0]).origin
+	var pinky := to_world * skeleton.get_bone_global_pose(_clip_fist[1]).origin
+	var middle := to_world * skeleton.get_bone_global_pose(_clip_fist[2]).origin
+	var wrist := to_world * skeleton.get_bone_global_pose(_wrist).origin
+	var across := (index - pinky).normalized()
+	var palm := (middle - wrist).normalized()
+	var side := palm.cross(across).normalized()
+	var knuckles := across.cross(side).normalized()
+	var up := (across * cos(CLIP_GRIP_TILT) + knuckles * sin(CLIP_GRIP_TILT)).normalized()
+	var face := up.cross(side).normalized()
+	if not up.is_finite() or not face.is_finite() or up.length() < 0.5 or face.length() < 0.5:
+		return []
+	return [up, face, ((index + pinky) * 0.5).lerp(middle, 0.6)]
+
+
+## How the hand node turns to hold `melee` the way the clips' fist does
+## (`CLIP_GRIP_TILT`): the blade out of the thumb side, its strike face
+## (`ActionPose.cut_edge`) toward the knuckles, so the edge the clip rolled
+## onto the cut leads it. Null without the finger bones.
+func _clip_hold(melee: MeleeWeapon) -> Variant:
+	var frame: Array = _clip_frame()
+	if frame.is_empty():
+		return null
+	var up: Vector3 = frame[0]
+	var face: Vector3 = (frame[1] as Vector3) * clip_edge
+	# The held weapon's own frame: its blade along +Y and `cut_edge` (its
+	# strike face) toward the knuckles.
+	var edge := _pose().cut_edge
+	edge = (edge - Vector3.UP * edge.y).normalized()
+	var own := Basis(Vector3.UP.cross(edge), Vector3.UP, edge)
+	var held := Basis(up.cross(face), up, face)
+	return (held * own.inverse() * melee.visual.transform.basis.orthonormalized().inverse()).orthonormalized()
+
+
 ## Between poses of a body posed every few frames (`ActorSkin.detail_step`):
 ## the hand node back where `hold_weapon` last showed it, in the actor's
 ## frame, since the skeleton's bones only hold what the arm reached inside
@@ -1849,6 +2012,10 @@ func hold_weapon() -> void:
 		var settle := Quaternion(blade, fist)
 		actor.hand.global_basis = Basis(Quaternion.IDENTITY.slerp(settle, _grip_weight)) * actor.hand.global_basis.orthonormalized()
 		_face_strike(melee, aimed)
+		if clip_weight > 0.0:
+			var held_by: Variant = _clip_hold(melee)
+			if held_by != null:
+				actor.hand.global_basis = actor.hand.global_basis.orthonormalized().slerp(held_by as Basis, clip_weight)
 		if shared and pose.bind_turn > 0.0:
 			# In a bind the blade turns in the fist to point at the meeting
 			# spot, so both blades cross there (`ActionPose.bind`).
@@ -1905,7 +2072,7 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 			var bone := skeleton.find_bone(mi.skin.get_bind_name(i)) if mi.skin.get_bind_name(i) != "" else mi.skin.get_bind_bone(i)
 			owners[i] = skeleton.get_bone_name(bone) if bone >= 0 else ""
 		for surface in mi.mesh.get_surface_count():
-			var arr := mi.mesh.surface_get_arrays(surface)
+			var arr := MeshArrays.of(mi.mesh, surface)
 			if arr[Mesh.ARRAY_BONES] == null:
 				continue
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -1934,7 +2101,7 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 				continue
 			var at := onto * mi.global_transform
 			for surface in mi.mesh.get_surface_count():
-				for v: Vector3 in mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				for v: Vector3 in MeshArrays.of(mi.mesh, surface)[Mesh.ARRAY_VERTEX]:
 					_widen(at * v)
 	# How much the armor stands off the body round the chest, on average
 	# where it covers it: the hands are held that much further out.

@@ -137,9 +137,29 @@ date in the same PR.
   `toward`. Check with `--ashfront-only` (its "doom" view) and
   `planet_check.tscn -- <dir> ashland` (`ashland_body`).
   The air at the camera is thick too (Caleb's pick, "Thick air around
-  you"): `Look.weather`'s "flakes" (big soft ash flakes) and "sparks" kept
+  you"): `Look.weather`'s "flakes" (small grey ash flakes) and "sparks" kept
   in a small box round the camera (the map's `NEAR_AIR`, `_near_air`), as
-  thick as `war_share` allows and thinned in a storm.
+  thick as `war_share` allows and thinned in a storm. No speck of any
+  weather drifts right at the lens: each fades in from
+  `Look.weather_clear_near` to `weather_clear_far` metres off, the flakes
+  from `flakes_clear_near` to `flakes_clear_far` (past a third person
+  camera's own figure), after Caleb's playtest where big pale flakes up
+  close read as snow or spots on the lens. The falling ash ("ash" and the near
+  "flakes") is charcoal, small sharp specks drifting slowly sideways and
+  fluttering, lit by the scene (`Look._charcoal`: sRGB colour, per-vertex
+  lit), so it is dark in shadow and catches the light only near fires and
+  toward the sun; the glow comes from the embers and sparks alone (Caleb's
+  playtest: grey specks washed the scene out). Smoke cards (plumes, flak puffs,
+  the war column) use `Look.smoke_puff`, a fine eased puff, never the small
+  dot magnified. A particle smoke card is `Look.smoke_card`: its colour
+  ramp is read as sRGB, the colours written (read as linear, the default,
+  dark smoke drew pale grey-peach on Forward+ while the compatibility
+  renderer hid it), and it fades in a few metres from the lens; the war
+  column's shader converts the same way. In all-out war the sun shafts
+  nearly close (`sunshafts.gd` `WAR_DIM`) and take an amber tint. Check
+  the air with `--ash-air-only` (each view quiet and in all-out war;
+  `ASH_AIR_VIEWS` picks some views, `ASH_AIR_STEPS` a step, and
+  `ASH_AIR_HIDE` turns parts off to find what a patch in a shot is).
   The big guns past the rim are view only too (`worlds/ashfront/barrage.gd`,
   the map's `make_barrage`, Caleb's pick, "Big lit explosions"): heavy
   shells land on the battle shelves or the far land past the map's square
@@ -232,3 +252,88 @@ date in the same PR.
   cracks wear scanned ground (`Look.trim` "track", "rut", "scorch"), not
   flat paint. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a
   few views).
+- Ashfront's buildings are modelled in Blender, from code
+  (`tools/blender/build_buildings.py`, the kit in `tools/blender/buildings`):
+  the Foundry's, Signal Hill's and the Breach's blocks (`block.py`: storeys,
+  ledges, piers, deep-set windows lit, dark or burnt out with soot over
+  them, a broken parapet), the Works' halls (`hall.py`: a steel-framed
+  street front with shutters and ribbon windows, precast backs and ends,
+  sawtooth roofs over the solid teeth, or a flat roof with only a low lip
+  and skylights, since nothing taller may stand ghost-like on the box),
+  their open-fronted sheds
+  (`shed.py`: worked insides, lamps, trusses under the roof), their stacks
+  (`stack.py`, all alike, so drawn together by `Look.building_field`). The
+  game never loses its plain solid boxes: a model is the look only, built
+  at its box's exact size (each a file named by it, `map.gd`
+  `building_models`), filling it and standing no more than trims proud of
+  it (`tests/building_model_tests.gd`). Dressed by `_dress_buildings`
+  (`Look.building_model`): the model casts no shadow and the box (and a
+  sawtooth's teeth, a stack's box) turns shadow-only, one plain draw a
+  shadow split where the model would be many; faces are named for kit
+  materials (`Look.building_material`) on the world-space triplanar
+  surfaces, so models carry no UVs or textures, and Godot makes their
+  levels of detail on import. A box whose model is missing keeps its old
+  dressed look. After changing the layout, write the list again
+  (`game_buildings.gd`) and rebuild (README "Buildings"). Still its own
+  build: the Forge and Carrier Grave's wreck (boxes clad by `kit_dress.gd`,
+  which read better there than a first Blender hull did).
+  War damage you can see from afar, with the solid boxes reshaped to match
+  (Caleb's "yes", 3 Dec): a block 10 m or taller and 6 m or more a side has
+  one top corner shot off (`map.gd` `_notch_for`, the corner turning with
+  each building so the skyline varies). Its main box stops at the broken
+  floor, a storey and a half down, and two upper boxes make the L around
+  the hole (`_notched_top`), so a player can stand in the crater and take
+  cover behind its broken walls; rooftop props in the hole drop to its
+  floor. The model's file carries the corner (`block_<size>_n<e|w><s|n>`)
+  and shows the broken floor, rebar, torn slab edges and opened rooms
+  (`block.py` `_hole_inside`, cut through by `Builder.voids`). Shell
+  craters on walls (`bkit.craters`) are looks only, not holes, so the boxes
+  stay whole; some burnt-out windows and opened rooms smoulder with an
+  ember glow (the `ember` material). The test drops rays into each notch.
+  The street level is lit, not black: a model carries empties named
+  `light_<kind>_<n>` where it shows a wall lamp or a burning room
+  (`bkit.lamp`, the notch's fire), and `Look.building_model` hangs a real
+  light at each (no shadows, at most `Look.BUILDING_LIGHTS` (3) a building,
+  faded out past `BUILDING_LIGHT_FADE` m); a shed's lamps stay looks only,
+  since `_shed_light` already lights it. Blocks' ground floors are lit more
+  often than their upper ones. Work lamps hang under the Works' catwalks
+  and gantries (`_dress_works`). The Forge core's slag lies in ragged
+  puddles with a cooled crust round them (`_puddle_mesh`, Look's "molten"
+  trim), never flat discs; all the puddles' crusts are one mesh and all
+  their slag another, and the work lamps' fixtures one more. Kinds the game
+  draws alike share a surface in the models (`bkit.SAME_DRAW`: lit glass
+  with the glow, soot with the gutted rooms), a draw less a building.
+  Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
+  which prints each view's draws, objects and primitives.
+- Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather
+  than weaken guns up close, break up the open ground so a blade can close
+  on a group of shooters). No open spot of the field (off the roads, sites,
+  the Works, drop points and camps) should be more than `APPROACH_GAP`
+  (15 m) from something that hides a crouching body: anything solid a
+  crouch tall, a trench or sap, a deep crater's bowl or a smoke screen
+  (the map's `cover_gaps`, the grid every check reads). The saps are dug
+  first, in `_plan` (`_plan_saps`, `SAPS` zigzag trenches in from the outer
+  field between the drop points, their own seed, kept in `_saps` apart
+  from `_trenches` so nothing placed with the layout's numbers moves); then,
+  after everything else stands, `_add_approach_cover` drops small tank
+  wrecks (tanks only: the other kinds' dressing is drawn for big wrecks)
+  and barricade lots on the spots furthest from cover,
+  widest first, at most `APPROACH_MAX`, lending `_add_wreck` and
+  `_add_cover` its own RNG. Only those that hold a screen burn (a fire is a light and a plume). The first `SMOKE_SCREENS` wrecks at least
+  `SCREEN_APART` apart burn oil and hold a smoke screen: a "smoke_screen"
+  marker (meta "radius", "height") that the `Raid` turns into standing smoke
+  (`Smoke.add_standing`, which hides people from bots for good), drawn as a
+  low bank of the same size (`_dress_screens`, `_smoke_bank`) so eyes and
+  bots agree. It must not become a melee map: long sightlines over open
+  ground (25 to 60 m, eye to eye) stay at least half clear (66% before,
+  about 59% now), and a new piece of cover on the field goes through the same
+  grid rather than a hand-placed list. Checks: `approach_cover_tests.gd`;
+  measure a blade against a group with the duel bench's `--cover` (the same
+  rule laid between the fighters, `--smoke` for a screen); see it with
+  `visual_check.tscn -- <dir> --approach-only`. It must stay cheap to
+  draw: the approach tanks are drawn together (`Look.prop_field`, the
+  model baked once and one MultiMesh a material and 160 m square, about 80
+  draws for all of them instead of one a surface a tank) and leave no
+  litter behind them (`_dress_field` reads only the layout's cover spots).
+  The approach cover once added about 1,600 surfaces to the dressed map
+  (2,935 to 4,536), and that showed up as a slower frame on a real GPU.

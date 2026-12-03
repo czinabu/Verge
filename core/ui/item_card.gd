@@ -475,7 +475,9 @@ static func model_for(id: String) -> Node3D:
 		toy.scale = Vector3.ONE
 		return toy
 	if ItemDB.has_tag(id, "attachment"):
-		return Gun.build_attachment(id)
+		var part := Gun.build_attachment(id)
+		Look.dress_attachment(part)
+		return part
 	return _stand_in(id, color)
 
 

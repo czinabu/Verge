@@ -23,7 +23,34 @@ date in the same PR.
   and measured over the whole time its feet are down (`measure`'s
   `ground_share`, `sprint_ground`: they touch only a moment a step); it
   leans in already, so the stride stretch adds no lean over it. That is
-  the sprint. A slide (`Actor.slide_left`, `Actor.slide_low`)
+  the sprint. The run and the sprint are settled as they play (Caleb: the
+  run looked hoppy, what is on the back swung about, and then the knees
+  snapped; `Locomotion`'s `_settle_run` and `_settle_trunk`,
+  `tests/run_feel_tests.gd`, by eye with `--run-feel-only`): on the
+  ground the hips keep `settle_bounce` (`settle_bounce_sprint`) of their
+  rise and fall about the clip's average height; while both feet are off
+  the ground the lower one, heel or toe, comes back down to all but
+  `settle_flight` (`settle_flight_sprint`) of its lift, the hips coming
+  down `settle_hips_follow` of that with it; each leg's reach is eased
+  past `settle_knee_from` of its length up to `settle_reach`
+  (`_soft_reach`), so a knee keeps about a 20 degree bend and never locks
+  straight (the clips lock it at the push-off, and pulling the feet down
+  locked it most of the stride); and the trunk is turned back from the
+  bottom of the spine toward the clip's average lie of the chest, keeping
+  `settle_trunk` (`settle_trunk_sprint`) of its swing, so the arms, the
+  head and everything worn on the chest (the slung weapons, a jetpack or
+  wing pack) swing with it the less, but not while a blade or fists are
+  in hand (`Locomotion.fight`), whose stance and keyed guards own the
+  trunk: turned toward the run's average it fought a held guard and the
+  blade jumped each stride (`tests/melee_guard_move_tests.gd`). Set against real running: the body
+  rises and falls about 7 cm at the jog and 6 cm flat out (real runners
+  6 to 9 cm at a jog, about 6 cm faster; Caleb wanted that bounce kept), the chest turns about 9 and 13 degrees either side of its
+  average (real thoraxes 15 to 25 degrees end to end). The clips keep a
+  foot down only about 30% of a jog (real joggers 70 to 80%); bringing
+  the feet down further straightens the legs, so that needs a retimed
+  clip. The clip's facts (average hips, ground, average chest) are worked
+  out once a rig (`_settle_facts`). It is one body for both views, so
+  the first person view bobs the less too. A slide (`Actor.slide_left`, `Actor.slide_low`)
   is simulated from `ActorCommand.slide` like a dash, so it predicts and
   replicates; the skin lays the pack's feet-first slide, mirrored to lead with the left leg ("Slide_L",
   `HUMAN_ANIMS["slide"]`) over the hips, legs and spine up to the chest
@@ -268,6 +295,45 @@ date in the same PR.
   `_in_hand`, `_plan_for` and `_plan` with `is_instance_valid`, never a
   `!= null` test, since a freed weapon compares equal to null. Checked by
   `tests/bank_ride_tests.gd` (its skin half under a display).
+- One body moving together (Caleb: the limbs did not look joined through one
+  skeleton). The pack's clips never move a collarbone (the shoulder joint
+  stays within about 1 cm of its spot on the chest in every gait, armed or
+  not), so every arm swung and reached off a frozen shoulder. The shoulder
+  girdle (`core/visual/shoulder_girdle.gd`, owned by `WeaponArm` as
+  `girdle`, its hooks "ShoulderGirdle" and "OffShoulderGirdle" just before
+  each arm's reach) turns each collarbone after its arm, set against real
+  shoulders (scapulohumeral rhythm): up by `raise_share` of the upper arm's
+  raise past `raise_from` (ahead or out to the side; an arm swung back
+  tips the blade rather than shrugging it), forward or back by
+  `forth_share` of how far it points ahead or behind (a free arm swinging
+  with a gait about its average swing, so a runner's shoulders keep their
+  place on average), each capped and eased over `follow_time`. The
+  arm's direction is the elbow's, or the hand's goal as far as a reach has
+  the arm, and the reach is solved after it, so a hand still lands where it
+  is sent. Under a pose laid over the arms after their reach (flight: a glide's
+  swept arms, the hang under the jets, a takeoff) the collarbones go back
+  to the clip's (`release`, by `ActorSkin._flight_arm_share`, before the
+  limbs are kept clear of the rig): those poses are set whole per rig, and
+  a shoulder raised or drawn back with a glide's arms went into the wing
+  pack (`tests/flight_immersion_tests.gd`). A free arm swinging with a gait (no reach on it, on
+  foot, no melee stance) also closes its elbow as it swings ahead of its
+  average and opens it behind (`swing_bend`; real runners bend through 30
+  to 50 degrees, the pack's clips about 15, the keyed run about 33) and is brought in past `flare_most`
+  out from the trunk (plus what `Locomotion.arm_clear` gives armor; the
+  sprint clip flared the elbows 33 to 45 degrees). Left out, because their
+  own holds place the shoulders: the weapon arm in the sights, an arm whose
+  hand is on a gun (its free arm still follows, the pistol sprint's
+  pumping arm), and both arms while a melee weapon's arms are kept clear
+  of the trunk (`WeaponArm._keep_clear` turns the collar itself). It runs
+  on the one skeleton every view sees, for players and bots alike. Measured
+  against real running by `tests/body_unison_tests.gd` (each free arm
+  still swings against the leg on its side as much as the clip has it,
+  its elbow bends with the swing, its
+  shoulder travels with it, its elbow stays in, and the shoulders' average
+  spot stays the clip's; `girdle.enabled = false` gives the clips' own to
+  compare); see it with `visual_check.tscn -- <dir> --body-motion-only`
+  (every move bare and with each kind of weapon, `noclear` for no armor
+  clearance).
 - A hit makes the body flinch (Caleb's pick from the pack: the Universal
   Animation Library's hit clips, `Look.HUMAN_ANIMS` "hit_chest",
   "hit_head", "hit_stomach", "hit_left", "hit_right"). The authority marks
@@ -381,6 +447,24 @@ date in the same PR.
   the ground a step of the old trot did). It is narrowed too (Caleb found
   it too wide): each foot lands `JOG_NARROW` nearer the middle (15 cm
   apart, not 23) and the arms swing `JOG_ARMS_IN` closer to the sides.
+  The forward run and the sprint the game plays are not the pack's: they
+  are keyed in Blender (`tools/blender/clips/gait.py`, exported per build
+  as `verge_gait_<build>.glb` beside the melee clips) and put in place of
+  "Run" and "Sprint" in each body's library as it is built
+  (`Look.use_gait`, `GAIT_CLIPS`; Caleb wanted it grounded with a little
+  bounce). A foot is down about 70% of the jog and 55% of the sprint at
+  the game's speeds, the knees keep a bend the whole stride, and the
+  cadence is a real runner's (about 195 steps a minute at 6 m/s), so the
+  clips are keyed slower and shorter than they play: `Locomotion` runs
+  them at its relaxed cadence and stretches the stride to the speed.
+  They are marked "grounded", and `Locomotion`'s settle (made for the
+  pack's hopping clips) leaves them whole (`_settle_keep`). The fists
+  swing on an arc eased in short of the arm's reach (`soft_reach`) and
+  bend off the forearm eased toward the wrist's limit (`soft_wrist`):
+  clamped hard, the pumping arm stopped dead at either and then snapped
+  on, which `tests/hold_steady_tests.gd` caught as a twitch at a sprint.
+  Change them in `gait.py` and export again; `tests/run_feel_tests.gd`
+  measures them.
   The strafe right is the strafe
   left mirrored (`_mirror`): the pack's own steps shorter and measured at
   a third of the speed. The clips the game's gun poses are tuned on (the
@@ -611,12 +695,23 @@ date in the same PR.
   (`Raid.spawn_bot`: the world's `equip_bot` with the bot's seed, or its
   raider kit, a warlord made one) is posed off in a world of its own, and
   each pose merged into one mesh coloured per vertex and simplified to
-  `FarBodies.triangles` on a worker thread. A few bake at once
-  (`PoseBaker.AT_ONCE`), but merging a pose costs a few milliseconds on
-  the main thread, so they take turns, one merge a frame
-  (`PoseBaker._merged_frame`), and a body's triangle list, the same in
-  every pose, is built once (`_index_cache`); until its look is baked a
-  bot stays a real body.
+  `FarBodies.triangles` on a worker thread. The main thread only catches
+  a pose (`PoseBaker.snapshot`: each skinned part's bind transforms,
+  worked out from its skeleton as `Skeleton3D` works them out, its place
+  in the body and its colours); posing the parts, merging and simplifying
+  (`build`, `simplified`) run on the worker, which poses a skinned part
+  exactly as `bake_mesh_from_current_skeleton_pose` does. The pose is
+  caught in the skeleton's `skeleton_updated` (`PoseBaker._grab`): only
+  then do its bones hold the modifiers' work (`WeaponArm.Hook`), which
+  the skeleton puts back once the renderer has them, so a pose read
+  between frames lacks the arm and the planted feet. Nothing is asked of
+  the renderer once a pose: a mesh's arrays are read once a run
+  (`MeshArrays.of`) and a texture's image once (`PoseBaker._image`),
+  since a read-back waits on the graphics card (baking used to cost
+  Ashfront a 30 ms hitch every few frames; see "Waiting on the renderer"
+  in `view-budget.md`). A few bake at once (`PoseBaker.AT_ONCE`), catching one pose a
+  frame between them (`PoseBaker._merged_frame`); until its look is baked
+  a bot stays a real body (`tests/pose_baker_tests.gd`).
   Build and height are not part of the look: a copy is scaled to the
   body's height. Clothes and skin are not either: the vertices mark the
   undersuit (top and legs) and bare skin, and each instance carries the
@@ -690,3 +785,9 @@ date in the same PR.
   is dressed in its uniform instead: the bot's "uniform" meta ("top" and
   "bottom" `Human.CLOTH_COLORS`, Ashfront's `ARMIES`), merged into the
   appearance `Look.character` makes for anyone who has not chosen one.
+- What a body checks every frame it is posed stays cheap when nothing
+  changed. Its shadow body (`ActorSkin._update_shadow_body`) is looked at
+  again only when a part joins or leaves the skeleton or is shown or
+  hidden (signals mark it), and every `SHADOW_RECHECK` frames for anything
+  else, such as a swapped mesh. The worn-gear fit (`_fit_worn`) compares
+  its inputs as integers (`_fit_quick`) before it builds its key.

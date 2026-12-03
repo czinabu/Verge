@@ -160,6 +160,10 @@ var read_only := false
 ## In a base you visit, the loadout you wear there: your own, as you would
 ## deploy with it. Empty, you stay as you came.
 var wear := {}
+## In a base you visit online: the locker by the door is yours to use, for
+## your own loadout from your own stash (the guest locker). Nothing else in
+## a visited base can be used.
+var guest_locker := false
 ## What the door says it does. Whoever owns the base sets it to where the door
 ## leads from here (online, back to the plaza, home from a visit).
 var door_text := "Head out: play online"
@@ -464,8 +468,10 @@ class Station:
 
 	func get_prompt() -> String:
 		var title: String = base.station_title(id) if base else str(HomeBase.STATIONS[id]["title"])
-		if base and base.read_only:
+		if base and base.read_only and not base.guest_may_use(id):
 			return "%s (not yours)" % title
+		if base and base.read_only:
+			return "[F] %s: Pick your own loadout" % HomeBase.STATIONS[id]["title"]
 		var prompt: String = HomeBase.STATIONS[id]["prompt"]
 		if base:
 			for other: String in base.also_shows(id):
@@ -474,7 +480,7 @@ class Station:
 		return "[F] %s: %s" % [title, prompt]
 
 	func interact(_actor: Actor) -> void:
-		if base and not base.read_only:
+		if base and (not base.read_only or base.guest_may_use(id)):
 			base.station_requested.emit(id)
 
 
@@ -967,6 +973,21 @@ func open_portal(destination: String) -> String:
 	portal.global_transform = Portal.spot(get_world_3d().direct_space_state, player.get_eye_position(),
 			player.get_aim_dir(), global_position.y, portal.distance, portal.wall_gap)
 	return ""
+
+
+## A portal the owner of this base opened, as their game placed it
+## (base-local), so everyone in the base with them can walk through it
+## (shared visits). Only to a place a base's portal may go.
+func open_shared_portal(destination: String, at: Transform3D) -> bool:
+	if destination not in Portal.from_base() or not at.origin.is_finite():
+		return false
+	close_portal()
+	portal = Portal.new()
+	portal.name = "Portal"
+	portal.destination = destination
+	add_child(portal)
+	portal.transform = at.orthonormalized()
+	return true
 
 
 func close_portal() -> void:
@@ -3224,6 +3245,12 @@ func pad_people() -> Array:
 ## Someone else in this base with you online: a body named `shown_name`
 ## wearing `kit` (`worn_kit`), standing by the door until their game says
 ## where they are. Its look is the caller's to put on (view only).
+## Whether a visitor may use this station in the base they visit: only the
+## locker, as a guest locker (`guest_locker`).
+func guest_may_use(station_id: String) -> bool:
+	return read_only and guest_locker and station_id == "locker"
+
+
 func add_guest(id: String, shown_name: String, kit: Array[String]) -> Actor:
 	remove_guest(id)
 	var actor := _new_player(spawn_point)

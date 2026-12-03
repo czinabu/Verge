@@ -224,6 +224,9 @@ class SearchLight:
 		_beam = MeshInstance3D.new()
 		_beam.mesh = cone
 		_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Light, not a thing: its sweep follows the clock, so where it dips
+		# low depends on when a check looks.
+		_beam.set_meta("walk_through", "a searchlight's beam of light")
 		# The cone hangs from its narrow end, pointing up.
 		_beam.position = Vector3(0, 160, 0)
 		var pivot := Node3D.new()

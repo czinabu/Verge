@@ -1,0 +1,170 @@
+{
+	"world": "ashfront",
+	"buildings": [
+		{
+			"kind": "block",
+			"file": "block_91x160x106_nes",
+			"w": 9.11001300811768,
+			"d": 10.580249786377,
+			"h": 16.0,
+			"notch": [
+				1.0,
+				1.0,
+				3.6440052986145,
+				4.80000019073486
+			]
+		},
+		{
+			"kind": "block",
+			"file": "block_108x100x100_nws",
+			"w": 10.8121490478516,
+			"d": 10.0072937011719,
+			"h": 10.0,
+			"notch": [
+				-1.0,
+				1.0,
+				4.0,
+				5.0
+			]
+		},
+		{
+			"kind": "block",
+			"file": "block_109x100x97_nen",
+			"w": 10.8806104660034,
+			"d": 9.6992883682251,
+			"h": 10.0,
+			"notch": [
+				1.0,
+				-1.0,
+				3.87971544265747,
+				5.0
+			]
+		},
+		{
+			"kind": "block",
+			"file": "block_96x60x105",
+			"w": 9.60770034790039,
+			"d": 10.4623680114746,
+			"h": 6.0
+		},
+		{
+			"kind": "block",
+			"file": "block_105x60x99",
+			"w": 10.5304927825928,
+			"d": 9.94190120697021,
+			"h": 6.0
+		},
+		{
+			"kind": "block",
+			"file": "block_80x40x60",
+			"w": 8.0,
+			"d": 6.0,
+			"h": 4.0
+		},
+		{
+			"kind": "block",
+			"file": "block_50x30x50",
+			"w": 5.0,
+			"d": 5.0,
+			"h": 3.0
+		},
+		{
+			"kind": "block",
+			"file": "block_70x30x60",
+			"w": 7.0,
+			"d": 6.0,
+			"h": 3.0
+		},
+		{
+			"kind": "block",
+			"file": "block_60x60x60",
+			"w": 6.0,
+			"d": 6.0,
+			"h": 6.0
+		},
+		{
+			"kind": "hall",
+			"file": "hall_130x120x180_e_saw",
+			"depth": 13.0,
+			"length": 18.0,
+			"height": 12.0,
+			"side": 1.0,
+			"roof": "saw",
+			"deck": 6.0
+		},
+		{
+			"kind": "hall",
+			"file": "hall_120x100x140_e",
+			"depth": 12.0,
+			"length": 14.0,
+			"height": 10.0,
+			"side": 1.0,
+			"roof": "flat",
+			"deck": 6.0
+		},
+		{
+			"kind": "hall",
+			"file": "hall_130x160x260_e",
+			"depth": 13.0,
+			"length": 26.0,
+			"height": 16.0,
+			"side": 1.0,
+			"roof": "flat",
+			"deck": 6.0
+		},
+		{
+			"kind": "shed",
+			"file": "shed_120x100x180_e",
+			"depth": 12.0,
+			"length": 18.0,
+			"height": 10.0,
+			"side": 1.0,
+			"wall": 0.6
+		},
+		{
+			"kind": "shed",
+			"file": "shed_120x90x200_w",
+			"depth": 12.0,
+			"length": 20.0,
+			"height": 9.0,
+			"side": -1.0,
+			"wall": 0.6
+		},
+		{
+			"kind": "hall",
+			"file": "hall_140x140x160_w_saw",
+			"depth": 14.0,
+			"length": 16.0,
+			"height": 14.0,
+			"side": -1.0,
+			"roof": "saw",
+			"deck": 6.0
+		},
+		{
+			"kind": "hall",
+			"file": "hall_130x120x180_w",
+			"depth": 13.0,
+			"length": 18.0,
+			"height": 12.0,
+			"side": -1.0,
+			"roof": "flat",
+			"deck": 6.0
+		},
+		{
+			"kind": "hall",
+			"file": "hall_130x100x180_w_saw",
+			"depth": 13.0,
+			"length": 18.0,
+			"height": 10.0,
+			"side": -1.0,
+			"roof": "saw",
+			"deck": 6.0
+		},
+		{
+			"kind": "stack",
+			"file": "stack_22x140",
+			"width": 2.2,
+			"height": 14.0
+		}
+	]
+}

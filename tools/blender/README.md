@@ -58,3 +58,53 @@ fist until the rest of the finger would touch the handle's surface. A flat or
 ridged handle counts as round at most of its width (`GRIP_SHARE`), since the
 game rolls a blade in the fist through a cut. Run it again after changing a
 melee model, its length, `Look.grip_radius` or `Look._fit_hands`.
+
+## Melee weapons
+
+`melee.py` builds the sword, the Arc Blade, the knife, the axe and the
+hammer (`--only sword,axe`, `--export assets/weapons/verge/melee`). Each
+stands along +Z from its pommel, edge toward +X, at its size in the game.
+After changing one, run `make_grips.py` to re-fit the hand to it.
+
+## Guns and attachments
+
+The game's own guns are built from code in `guns/` with the kit in
+`gunkit.py` (parts as extruded profiles, sections and tubes with bevels,
+a small palette of materials, and the named markers the game reads).
+Every gun is laid out along +X, butt at x 0 and bore at z 0, its
+measurements taken from the body the game poses (`tools/gun_fit`).
+
+```
+tools/blender/run.sh tools/blender/build_guns.py -- --guns carbine,marksman,smg,shotgun,pistol,machine_pistol,hand_cannon --out /tmp/guns --export assets/weapons/verge
+tools/blender/run.sh tools/blender/build_guns.py -- --attachments all --out /tmp/guns --export assets/weapons/verge/attachments
+tools/blender/run.sh tools/blender/build_guns.py -- --guns carbine --out /tmp/guns --fit reflex+vertical_grip,scope+drum   # fitted concept shots
+godot --headless --path . res://tools/gun_fit/gun_fit.tscn -- --guns rifle_carbine --dump /tmp/held   # how the body holds it, in numbers
+tools/blender/run.sh tools/blender/render_held.py -- --dump /tmp/held --out /tmp/held/png   # and rendered as the game poses it
+```
+
+Variants import their base and change its constants (`marksman.py` from
+`carbine.py`, `smg.py` and `shotgun.py` from `conventional.py`,
+`machine_pistol.py` and `hand_cannon.py` from `pistol.py`), so a family
+keeps one grip, trigger and sight line.
+
+## Buildings
+
+A world's buildings are built from code in `buildings/` with the kit in
+`bkit.py` (faces built straight into one mesh: walls cut round their
+windows, recesses, ledges, parapets, soot, joints, lamps, pipes), one
+module an archetype (`block.py`, `hall.py`, `shed.py`, `stack.py`). Each
+is modelled round its footprint's middle on the ground its solid box
+stands on, at that box's exact size; the faces only name a kit material (concrete,
+concrete_dark, metal, glass, glass_lit, interior, soot, rust, ember, trim,
+hazard, glow), which the game draws with its triplanar surfaces, so there are no
+UVs. Which buildings, and their sizes, come from the game:
+
+```
+godot --headless --path . -s tools/blender/game_buildings.gd -- ashfront tools/blender/buildings/ashfront.json
+tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --export assets/buildings/ashfront   # every building
+tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --out /tmp/b --only hall   # studio renders of one archetype
+godot --headless --path . --import                                            # then import, and commit the .import files
+```
+
+Each building's wear (lit and burnt-out windows, where the parapet fell)
+is seeded by its file name, so a rebuild makes the same model.

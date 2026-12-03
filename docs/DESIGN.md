@@ -226,12 +226,13 @@ residences and Sola at the arena, besides:
   there, what they wear and where each stands (a shared room, not a base
   run on the server; Caleb's pick, 2 December 2026, since nothing in a base
   settles a result), and their pads light as they step on. Your changes
-  reach them as you make them. Still planned: joining a squadmate's base
-  from the phone without an invite, the portal from the watch taking
-  everyone on the pads, the plan table doubling as the squad's war table (the
-  destination picked on the watch and each squadmate's kit), a guest
-  locker where a visitor changes their own loadout from their own stash,
-  and the armory and workshop opening onto each other where they stand
+  reach them as you make them. A squadmate can drop in from the phone
+  (Visit base) without an invite, and the portal you open from the watch
+  opens for everyone in your base, so the squad heads out together. The
+  locker by the door is a guest locker for visitors: they change their own
+  loadout there, from their own stash, and everyone sees the change. Still
+  planned: the plan table doubling as the squad's war table (the
+  destination picked on the watch and each squadmate's kit), and the armory and workshop opening onto each other where they stand
   side by side.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at
@@ -643,7 +644,11 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   white out a fight. Depth fog does not start inside engagement range and
   is not solid there; figures and their gear keep less of that fog up close
   and take the full fog once they are far, with a faction rim in the same
-  teal / pink energy glow as the guns. Shots ignore the fog so a tracer
+  teal / pink energy glow as the guns, which carries out to about 90 m so
+  a soldier in the haze still shows its army where the haze lets any
+  light through (the playthrough of 2 Dec: at 40 to 60 m they read as
+  grey on brown); the fog itself still takes a body by 72 m, so an ash
+  storm's heart hides it by 70 m (Caleb's pick). Shots ignore the fog so a tracer
   still shows who fired. The knobs live on `Look` (`storm_fog_begin_min`,
   `storm_fog_solid_min`, `storm_depth_amount_cap`, `storm_fog_density_cap`,
   `storm_fog_height_max`, `storm_height_density_cap`, `storm_follow`,
@@ -655,7 +660,10 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   on past the rim without you, all view only and timed from what every
   client already gets. Built: the far skyline is drawn dark against the sky
   with its own haze (`Look.trim("distant")`, `skyline.gdshader`, the haze
-  set from the mood by `Look.skyline_haze`, so a storm still swallows it),
+  set from the mood by `Look.skyline_haze`, so a storm still swallows it;
+  its foot is always as deep in the haze as the world's fog lays the far
+  land, `Look.skyline_foot_haze`, so the rim in front never reads paler
+  than the blocks behind it and they never look cut off and floating),
   fires glow behind it (`horizon_glow.gdshader`, brighter with the war,
   hidden by a storm), and the map's "view_far" meta lets the player's view
   draw that far (`PlayerController._view_far`). The distant war is heard
@@ -770,13 +778,24 @@ blueprints. A new expedition daily: loot two caches inside the Engine.
   nothing a frame but the breaches' smoke. View only: no collision, none
   on a server, and no piece of the wall reaches in over the rim's slope.
 - **Thick air even when quiet (Caleb's call, after Helldivers and Ready
-  Player One's Planet Doom).** The Ashland's calm mood keeps a warm brown
-  haze from 32 m that closes to silhouettes by about 400 m, so the far
+  Player One's Planet Doom).** The Ashland's calm mood keeps a dim smoke-red
+  haze from 32 m that closes to silhouettes by about 450 m, so the far
   side of the field, the rim and the skyline read as shapes in smoke while
-  a fight at 30 m stays clear; the war mood thickens it from there as
-  before. Where ground smoke is drawn (High and Medium), banks of smoke
-  drift across the field on the wind as well. Depth fog costs nothing; the
-  banks are a few more volumes in the ground smoke.
+  a fight at 30 m stays clear; the war mood thickens it from there, darker
+  and redder, full only past the rim. After Caleb's playtest shots (the far
+  city and walls went to flat glowing beige cutouts) the haze is never a
+  pale tan, the low sun only warms it a little toward it, and the ground
+  smoke is lit gently, so no pale band lies along the horizon. Haze and
+  smoke carry colour and never go neutral grey (Caleb, after Helldivers 2):
+  the haze and the ground smoke are a saturated ember red, the picture
+  keeps its saturation, smoke cards are warm browns, and the fires light
+  the smoke round them (their `light_volumetric_fog_energy`), so the smoke
+  makes the lights glow rather than washing them out. Where
+  ground smoke is drawn (High and Medium), banks of smoke drift across the
+  field on the wind as well. Depth fog costs nothing; the banks are a few
+  more volumes in the ground smoke. Figures there take a faint rim of the
+  haze's light round their edges (the mood's "actor_rim"), so a dark suit
+  against the bright horizon keeps its outline, the same in both views.
 - **The ruined city has life in it.** The skyline's city blocks
   (`Look.trim("distant_lit")`) keep a scattering of lit windows and a few
   floors still burning, flickering, drawn in the skyline shader with no
@@ -2352,8 +2371,12 @@ other place too, by way of a sign-out).
   column in the air. A fight or a bounty still refuses it, and a hit
   cancels it, folding the ring away. The ring unfolds over the countdown
   where everyone in the world can see it, so it marks you as clearly as the
-  beacon does. When it ends everything you carry goes home like any
-  sign-out. A portal home then lands you in your base (online too, rather
+  beacon does. A portal home ends the sign-out when the countdown does. A
+  portal anywhere else then stays open, unfolded, until you walk through
+  it (Caleb: "dont automatically transfer me there. keep the portal open
+  until i walk through it"); a fight still cancels it while you wait, and
+  the watch's sign-out key calls it off. When you go, everything you
+  carry goes home like any sign-out. A portal home then lands you in your base (online too, rather
   than the plaza); a portal to somewhere else carries straight on from
   there, with the loadout as it now stands at home, landing at the other
   world's gate outpost, in the arena or in the plaza. Carried gear never
@@ -2768,6 +2791,29 @@ deflect). Bots fight to that rule, and like people:
 - **Soldiers give ground.** An army gunner with a blade inside 9 m drops its
   sights and backs off at a walk, angling away, so reaching it is the
   challenge.
+- **Cover to close the gap (Caleb's pick, 2 Dec).** Guns are not weakened
+  up close; the ground is broken up instead. On Ashfront no open spot is
+  more than 15 m from something that hides a crouching body (saps dug in
+  from the outer field, wrecks and barricades dropped into the open ground,
+  and eight burning wrecks holding smoke screens that hide people from bots
+  as from eyes; docs/systems/marsh-and-ashfront.md "Approach cover"). A
+  blade that plays like a person runs cover to cover on the way in. It
+  stays a shooting map: over half the 25-60 m sightlines across open ground
+  are still clear (two thirds before).
+
+**Measured against a group (`duel_bench.tscn -- --melee blade_scrap --group
+3`, 30 fights, seed 1; `--cover` lays the same rule between the fighters).**
+On open ground the blade reaches the group every time, with about 80% of
+its health; what kills it is fighting three at once. Cover lets it arrive
+fuller and fight longer, and it then wins about as often as a rifle does in
+the same cover. Three core soldiers are a squad fight for anyone.
+
+| Against 3 | Blade, open | Blade, cover | Rifle, open | Rifle, cover |
+| --- | --- | --- | --- | --- |
+| Outer soldiers, 10 / 20 / 35 m | 0 / 0 / 0% | 7 / 27 / 10% | 3 / 0 / 10% | 23 / 13 / 3% |
+| Core soldiers, 10 / 20 / 35 m | 0 / 0 / 0% | 3 / 0 / 0% | 0 / 0 / 0% | 0 / 0 / 0% |
+| Outer heavies, 10 / 20 / 35 m | 20 / 17 / 3% | 17 / 23 / 7% | | |
+| Core runners, 10 / 20 / 35 m | 20 / 17 / 17% | 27 / 13 / 13% | | |
 
 **Measured (melee bench, `duel_bench.tscn -- --melee blade_scrap`, 40
 fights, seed 11).** The reference fights with the scrap blade only: a
@@ -4745,6 +4791,7 @@ no rebinding screen yet; when it gets one these come with the rest.
    upgrade data and crafting is built (section 10).
 4. **The PvE world:** quests, dungeons and bosses.
 5. **More worlds** as plug-ins.
+6. **VR** (section 15), after the Early Access launch.
 
 The online and server work runs alongside this, in its own order (section 14):
 hardening and reconnecting before the friends playtest, encryption before
@@ -4960,3 +5007,138 @@ PvP.
   the base's door and solo play too; a line saying what the trip waits for
   shows only if it takes longer than 1.2 s. The bench's `--cluster` times it.
 - **A taken name asks for another one** on the phone, never just a refusal.
+
+## 15. VR (a later mode; Caleb's go-ahead to plan it, 3 December 2026)
+
+Verge can be played in a PC VR headset as well as on a screen. It is
+planned, not scheduled: it comes after the Early Access launch, and nothing
+in the first release waits on it. What this section does today is set the
+target and the few rules below that keep new work from making VR harder.
+
+### Why it fits
+
+- **Godot 4.7 does the hard part.** OpenXR is built in (SteamVR, Meta
+  through Link or Virtual Desktop, Steam Frame), and Forward+ draws both
+  eyes in one pass (multiview). No plug-in or second renderer is needed.
+- **The interfaces are already in the world.** The immersion rule (section
+  1) is what VR needs anyway. The watch is raised with your own left arm
+  (section 3, "Raising the watch with your own arm"): in VR you raise your
+  real arm and turn your wrist, and the hologram opens over it. The phone is
+  a phone in your hand. Consoles, the bench, the plan table and the War Room
+  are things you walk up to.
+- **One body in every view.** First and third person already share one
+  body, its poses and its gear. A VR player is that same body, placed from
+  the headset and the two hands, so other players see where a VR player
+  looks and points with no new models.
+- **Commands, not input.** An actor only does what its `ActorCommand` says.
+  A VR player is a second controller beside `PlayerController` that fills
+  in the same command; the server never needs to know a player is in VR.
+
+### The target
+
+- **Who:** PC VR on SteamVR or any OpenXR runtime, on the same build as
+  the flat game (a switch at launch, not a second game). Standalone
+  headsets are not a target: the worlds are built for a PC.
+- **First person only.** Third person does not work in a headset; VR
+  players always see from their eyes. Third person stays for flat players.
+- **Hands:** your hands are the body's hands. You hold a gun in your hand
+  and aim it where it points; a two-handed gun steadies with the other hand
+  on its grip. You raise the watch, take the phone out, grab loot, a
+  vehicle's handlebars and the bench's tools with your hands.
+- **Melee (Caleb's call): gestures trigger the same moves.** A swing
+  gesture starts the weapon's normal move (light left or right, heavy,
+  overhead, the kick) with its full windup, timing and reach, exactly as
+  the button does. Raising the blade across your body guards, and a guard
+  timed to a hit parries. The blade follows your hand during the windup and
+  recovery, but the strike itself is the move's own arc, so visible
+  windups, parrying (`Weapon.modify_incoming`) and balance against flat
+  players all stay as they are. Free physical swings are not planned.
+- **Moving:** stick movement from the hand, with snap or smooth turning
+  (the player's choice). Played seated or standing in place at first; a
+  small lean or step moves the head, and pushing your head into a wall
+  fades the view instead of going through it. Walking the room is later.
+- **Flight, vehicles and comfort.** Flight is the heart of the game and the
+  part most likely to make people sick, so comfort comes first:
+  - The horizon never rolls unless the player turns that on. The body and
+    rig bank; the head stays level.
+  - A comfort vignette narrows the view while turning or speeding, with a
+    strength setting (off to strong), and fixed frame cues from the rig
+    and the vehicle (a cockpit edge, the bike's bars) give the eyes
+    something still.
+  - Steering comes from the stick, or from where the hands point if the
+    player picks that.
+  - Hero flight's fast moves (section 5) keep their speed; the camera's
+    shake and kick are cut to a minimum in VR.
+- **The settings live on the phone**, like every setting: turning, the
+  vignette, seated or standing, dominant hand, height.
+- **Playing together.** VR and flat players share every world and the
+  plaza. Mouse players aim faster; VR players lean around cover with their
+  real head. Nothing evens this out at first; the life log (section 10,
+  "Challenge and balance data") records which kind of player each life was,
+  so it can be judged on numbers.
+
+### What changes under the hood
+
+- **Aiming from the hand.** Today a shot leaves the actor's eyes or body.
+  A VR shot leaves the gun's muzzle where the hand holds it, so
+  `ActorCommand` gains a hand pose (position and facing of each hand,
+  relative to the body). The server only accepts a hand pose within arm's
+  reach of the body and moving at a human speed; anything else is clamped
+  to the nearest pose that is. The shot still originates from the actor's
+  body, never from a camera (CLAUDE.md), and still goes through
+  `Combat.deal`.
+- **Head and body apart.** The command already carries where the eyes
+  look; VR adds that the head can turn without the body, and the body
+  follows once the head turns far enough, as it does for a flat player.
+- **Arms posed from the hands.** The rig's arm IK (the watch and
+  two-handed blades use it) places the arms from the tracked hands; the
+  legs keep their own gait from the movement.
+- **No screen-space anything.** Every remaining overlay (crosshair, hit
+  markers, flight HUD, damage edges, a prompt, a fade) needs a version in
+  the world: on the visor, on the gear, or on the watch. Fades become a
+  fade of the eyes.
+- **Its own picture settings.** A VR frame must hold the headset's rate
+  (90 Hz is about 11 ms for both eyes). Ashfront runs at an 11 ms median for
+  one view on Caleb's PC today, so VR needs its own quality profile: fewer
+  shadow casters, bodies baked to far copies sooner, shorter draw distances,
+  foveated rendering and upscaling, and 72 or 80 Hz with the runtime's
+  reprojection as the floor. Each world's VR numbers go into
+  `docs/systems/performance.md` before VR ships in that world.
+
+### Keep it VR-ready (applies now)
+
+These are cheap today and expensive to undo later:
+
+- No new screen-space HUD or overlay. This is already the immersion rule;
+  VR is one more reason to keep it.
+- Any camera roll, tilt or shake must be something a setting can turn off,
+  never part of what the body does.
+- Anything a player grabs or presses in the world (a console, a lever, the
+  bench, a vehicle) sits where a hand could reach it, and is used by
+  looking or pointing at it, not by a key alone.
+- Gameplay never reads the camera: aim, reach and who is near come from the
+  actor (already a rule).
+
+### How it would be built, in order
+
+1. **Seated view.** The headset is the camera, head look is free of the
+   body, and a gamepad or the VR controllers' buttons play the game as
+   today. World versions of the remaining overlays, the comfort settings
+   and the VR quality profile.
+2. **Hands.** Hand poses in `ActorCommand` with the server's checks, guns
+   aimed from the hand, the watch on your real wrist, the phone in your
+   hand, grabbing loot and handles.
+3. **Melee gestures** triggering the existing moves and guards.
+4. **Flight and vehicles** tuned for comfort, then measured in every
+   launch world against the VR budget.
+
+### Decided (Caleb's calls, 3 December 2026)
+
+- **No separate queue or label for VR players.** Everyone plays together,
+  and the life log records which kind of player each life was. A label is
+  added only if the numbers show a clear gap.
+- **Seated and standing in place first.** Walking around the room
+  (room-scale) comes later, once the rest feels right.
+- **Test headsets:** a Quest 3 over Steam Link or Virtual Desktop (the
+  most common PC VR setup), and a Steam Frame (native SteamVR). VR is not
+  called done until it plays well on both.

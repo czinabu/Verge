@@ -59,6 +59,29 @@ static func run(t: Node) -> void:
 	await t.frames(4)
 	t.check(visit.suited and visit.player.frame_name != "" and visit.suited_kit.has("rifle_carbine"),
 			"a visitor wears their own gear in a friend's base")
+	# The owner's portal opens in the base you visit, where they put it.
+	var at := Transform3D(Basis(Vector3.UP, 0.4), Vector3(1.0, 0.0, 2.0))
+	t.check(visit.open_shared_portal("ashfront", at) and visit.portal != null
+			and visit.portal.position.is_equal_approx(at.origin), "the owner's portal opens for a visitor")
+	t.check(not visit.open_shared_portal("nowhere", at), "only to a place a base's portal goes")
+	# The guest locker: online, a visitor may use the locker by the door for
+	# their own loadout, and nothing else; offline, not even that.
+	var used: Array[String] = []
+	visit.station_requested.connect(func(id: String) -> void: used.append(id))
+	var locker: Node = visit.station("locker")
+	t.check(locker != null, "a visited base has its locker by the door")
+	if locker != null:
+		locker.interact(visit.player)
+		t.check(used.is_empty() and "not yours" in locker.get_prompt(), "without the guest locker a visitor cannot use it")
+		visit.guest_locker = true
+		locker.interact(visit.player)
+		t.check(used == ["locker"] and "your own loadout" in locker.get_prompt(), "with it, the locker is theirs to use")
+	t.check(not visit.guest_may_use("trader") and not visit.guest_may_use("records"), "and nothing else in the base")
+	visit.wear = {"primary": "dmr_longshot", "frame": "frame_trooper"}
+	visit.suit_up()
+	await t.frames(2)
+	t.check(visit.suited_kit.has("dmr_longshot") and not visit.suited_kit.has("rifle_carbine"),
+			"what they pick at the locker they wear at once")
 	visit.queue_free()
 	base.queue_free()
 	await t.frames(2)
