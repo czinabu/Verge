@@ -21,6 +21,8 @@ void vertex() {
 void fragment() {
 	float dist = length(VERTEX);
 	float cam = smoothstep(clear_near, clear_far, dist);
-	ALBEDO = color.rgb;
+	// The ramp's colours are written as sRGB, the way they look; drawn as
+	// linear a dark column read pale grey over the haze.
+	ALBEDO = mix(color.rgb / 12.92, pow((color.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, color.rgb));
 	ALPHA = color.a * texture(soft_tex, UV).a * cam;
 }
