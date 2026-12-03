@@ -143,7 +143,7 @@ date in the same PR.
   the fore end, the gun shows low in the view and the clip's arm swing
   never reaches it (the clips' own hold put the gun out past the new
   body's reach). A gun braced at the hip (`shoulders_never`, the Storm
-  Cannon) is held the same way, low at the hips the way a heavy gunner
+  Cannon and the Arc Mortar) is held the same way, low at the hips the way a heavy gunner
   hangs one from a sling (`hip_from_eyes_braced`): the gun hand close in
   at the side of the hip on its rear spade grip, the off hand over the
   carry handle on top (its near, left end), held out at the side of the right hip so it reads beside the body from the third-person camera behind (`braced_toe_in` can angle it in across the body; 0 now, since that tucked the barrels behind the torso), and carried low there too (`carry_low_braced`). Standing still behind one the feet set the other way round from the gun clips' stance (Caleb's call): the left foot forward and the right back (`Locomotion.brace`, `brace_set`), the knees bent and the chest leaning into the gun. A
@@ -281,7 +281,7 @@ date in the same PR.
   are. It is the eye point, so both views share it, and the first-person
   camera still hides only the head (`tests/ads_armor_tests.gd`, filmed by
   `--ads_armor-only gun=<id> frame=<id>`). A launcher
-  (`shoulder_fired_tags`, the Helion) takes no cheek weld: its tube rests
+  (`shoulder_fired_tags`, the Helion and the Rail Lance) takes no cheek weld: its tube rests
   on top of the gun shoulder beside the head, its sight
   `ActionPose.shoulder_fired` from the eyes (`sight_aside`, used by
   `WeaponArm.sight_target` and the first-person camera alike), and the
