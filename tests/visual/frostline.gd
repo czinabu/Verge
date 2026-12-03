@@ -3,7 +3,9 @@ extends RefCounted
 ## `-- <output_dir> --frostline-only` shoots Frostline's look from fixed
 ## spots in its everyday weather: the river mouth up the valley, the foot
 ## of a wall, along the shelf, across the lake, the Engine and from high
-## over the valley, to compare the dressing before and after. The camera
+## over the valley, a heater hut's front, the river close up, the lake
+## from its shore and a body in third person on the shelf, to compare
+## the dressing before and after. The camera
 ## is placed by hand (no player), and the weather held calm.
 
 const FrostMap := preload("res://worlds/frostline/map.gd")
@@ -33,6 +35,12 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["engine", Vector2(mid.call(-160.0) + 10.0, -160.0), Vector2(mid.call(-235.0), -235.0), 2.0],
 		["rim_close", Vector2(mid.call(200.0) - 50.0, 200.0), Vector2(mid.call(200.0) - 90.0, 186.0), 1.8],
 		["high", Vector2(mid.call(240.0) + 60.0, 240.0), Vector2(mid.call(40.0), 40.0), 50.0],
+		# A heater hut's open front from the valley side of its shelf.
+		["hut", FrostMap.shelf_point(20.0, 1.0) - Vector2(8.0, -3.0), FrostMap.shelf_point(20.0, 1.0), 2.6],
+		# The frozen river close up, and the lake from its south shore.
+		["river", Vector2(mid.call(180.0) + 9.0, 180.0), Vector2(mid.call(160.0), 160.0), 1.6],
+		["lake_shore", Vector2(mid.call(FrostMap.LAKE_Z + 50.0) + 20.0, FrostMap.LAKE_Z + 50.0),
+				Vector2(mid.call(FrostMap.LAKE_Z), FrostMap.LAKE_Z), 1.8],
 	]
 	for view: Array in views:
 		var from: Vector2 = view[1]
@@ -42,4 +50,14 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, aim)
 		await v._settle(40)
 		await v._shot(out_dir.path_join("frostline_%s.png" % view[0]))
+	# Third person on the west shelf: the body stood on the snow, the
+	# camera over its shoulder looking down the valley.
+	var stand := FrostMap.shelf_point(40.0, -1.0)
+	var feet := Vector3(stand.x, ground.call(stand.x, stand.y), stand.y)
+	raid.player.global_position = feet + Vector3(0, 0.1, 0)
+	raid.player.rotation.y = 0.0
+	raid.player.visible = true
+	camera.look_at_from_position(feet + Vector3(0.7, 2.2, 3.6), feet + Vector3(0.4, 1.4, -20.0))
+	await v._settle(40)
+	await v._shot(out_dir.path_join("frostline_third_shelf.png"))
 	raid.queue_free()

@@ -27,6 +27,7 @@ const SKYLINE_SHADER := preload("res://assets/shaders/skyline.gdshader")
 const HORIZON_GLOW_SHADER := preload("res://assets/shaders/horizon_glow.gdshader")
 const HAZE_BEAM_SHADER := preload("res://assets/shaders/haze_beam.gdshader")
 const LAVA_SHADER := preload("res://assets/shaders/lava.gdshader")
+const WINDOW_ROOMS_SHADER := preload("res://assets/shaders/window_rooms.gdshader")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const GateLook := preload("res://core/visual/gate_look.gd")
@@ -51,6 +52,12 @@ const SURFACES := {
 	"ground": {"tex": "Ground037", "scale": 0.25},
 	"rock": {"tex": "Rock060", "scale": 0.12},
 	"ash": {"tex": "Ground110", "scale": 0.3},
+	# Scanned at true size: a tile is 1 / scale metres across, so a brick
+	# is a brick's height and a cladding rib a rib's pitch.
+	"brick_old": {"tex": "Bricks097", "scale": 0.55},
+	"concrete_weathered": {"tex": "Concrete035", "scale": 0.3},
+	"cladding": {"tex": "CorrugatedSteel009", "scale": 0.75, "metal": 0.7},
+	"steel_rust": {"tex": "Metal021", "scale": 0.45, "metal": 0.6},
 }
 
 ## Character models. `height` is how tall the model stands in meters.
@@ -2564,17 +2571,20 @@ func building_material(kind: String) -> Material:
 			mat = surface("concrete", {"tint": Color(0.5, 0.45, 0.42), "grime": 1.0, "scale": 0.2})
 		"metal":
 			mat = surface("metal", {"tint": Color(0.52, 0.48, 0.45), "grime": 0.8, "scale": 0.3})
-		"glass", "interior", "soot":
+		"glass", "glass_lit":
+			# A room behind the glass (`window_rooms.gdshader`), lit or dark;
+			# the storey's height is set per building
+			# (`set_instance_shader_parameter("storey", ...)`).
+			var rooms := ShaderMaterial.new()
+			rooms.shader = WINDOW_ROOMS_SHADER
+			rooms.set_shader_parameter("lit", 1.0 if kind == "glass_lit" else 0.0)
+			mat = rooms
+		"interior", "soot":
 			var dark := StandardMaterial3D.new()
-			dark.albedo_color = {"glass": Color(0.03, 0.035, 0.04), "interior": Color(0.012, 0.01, 0.01),
-					"soot": Color(0.035, 0.03, 0.028)}[kind]
-			# Glass a little lighter and mirror-smooth, so it shows the sky's glow.
-			if kind == "glass":
-				dark.albedo_color = Color(0.07, 0.075, 0.08)
-			dark.metallic = 0.85 if kind == "glass" else 0.0
-			dark.roughness = 0.06 if kind == "glass" else 1.0
+			dark.albedo_color = Color(0.012, 0.01, 0.01) if kind == "interior" else Color(0.035, 0.03, 0.028)
+			dark.roughness = 1.0
 			mat = dark
-		"glass_lit", "glow":
+		"glow":
 			mat = trim("orange")
 		"trim":
 			mat = trim("teal")
