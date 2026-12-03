@@ -15,7 +15,8 @@ extends RefCounted
 ## forward or back by `forth_share` of how far ahead or behind the trunk it
 ## is, each capped, eased over `follow_time`. The hand still lands on the
 ## arm's target (the turn is made before the arm's reach is solved); only
-## the shoulder and elbow move. The arm's direction is the upper arm's (the
+## the shoulder and elbow move. Under the flight poses the collarbones go
+## back to the clip's (`release`). The arm's direction is the upper arm's (the
 ## elbow's), or the hand's goal as far as a reach has the arm. A free arm (no reach on it) swinging with a
 ## gait also bends at the elbow as it swings ahead (`swing_bend`, real
 ## runners close the elbow on the forward swing and open it behind) and is
@@ -54,6 +55,11 @@ var _dt: Array[float] = [0.0, 0.0]
 var _swing_mid: Array[float] = [0.0, 0.0]
 ## Per arm: the (raise, forth) the collarbone was last turned by.
 var _applied: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+## Per arm: the [up, ahead, outward] `follow` last turned it about.
+var _axes: Array = [[], []]
+## How far the flight poses held the arms when last posed (`release`): a
+## free arm's gait shaping is left out under them.
+var _flying := 0.0
 
 
 func _init(owner: Node) -> void:
@@ -111,57 +117,39 @@ func follow(which: int) -> void:
 	if reach > 0.0 and target != null:
 		var goal := skeleton.global_transform.affine_inverse() * target.global_position
 		along = along.lerp((goal - shoulder).normalized(), reach)
-	var want := _want(along, up, ahead) * _weight(which, actor, reach)
+	var want := _want(along, up, ahead) * _weight(which, actor, reach) * (1.0 - _flying)
 	_now[which] = _now[which].lerp(want, 1.0 - exp(-dt / maxf(follow_time, 0.001))) if dt > 0.0 else _now[which]
 	_applied[which] = _now[which]
+	_axes[which] = [up, ahead, outward]
 	_turn(skeleton, collar, _now[which], up, ahead, outward)
 
 
-## Turns the collarbones again after a pose laid over the arms once their
-## reach is done (flight: the arms swept back in a glide, hanging under the
-## jets, leading a turn), by `weight` of the way from what `follow` turned
-## them to what the arms now ask for.
-func refollow(weight: float) -> void:
-	if weight <= 0.001 or not enabled:
+## Under a pose laid over the arms once their reach is done (flight: a
+## glide's swept arms, the hang under the jets, a takeoff), the collarbones
+## go back toward the clip's by `weight`: those poses are set whole for
+## each rig, and the rig on the back sits right behind the shoulder
+## blades (a shoulder raised or drawn back with a glide's arms went into
+## the wing pack, `tests/flight_immersion_tests.gd`). Undone about the axes
+## `follow` turned it by, so it comes back exactly.
+func release(weight: float) -> void:
+	_flying = clampf(weight, 0.0, 1.0)
+	if weight <= 0.001:
 		return
 	var skeleton: Skeleton3D = arm.skeleton
-	var actor: Actor = arm.actor
-	if skeleton == null or actor == null or not is_instance_valid(actor) or actor.is_dead:
+	if skeleton == null:
 		return
 	for which in 2:
 		var upper: int = arm._upper if which == 0 else arm._off_upper
-		var fore: int = arm._forearm if which == 0 else arm._off_forearm
-		var chest: int = arm._chest
-		if upper < 0 or fore < 0 or chest < 0:
+		if upper < 0 or _applied[which].length() < 0.0005 or _axes[which].is_empty():
 			continue
 		var collar := skeleton.get_bone_parent(upper)
-		if collar < 0 or collar == chest or (arm._spine as Array).has(collar):
+		if collar < 0:
 			continue
-		var frame := _frame(skeleton, actor, chest, upper)
-		if frame.is_empty():
-			continue
-		var want := _want(skeleton.get_bone_global_pose(fore).origin - skeleton.get_bone_global_pose(upper).origin, frame[0], frame[1]) \
-				* _weight(which, actor)
-		var to: Vector2 = _applied[which].lerp(want, clampf(weight, 0.0, 1.0))
-		# The turn already made is undone and the new one made, about the
-		# same axes.
-		_turn(skeleton, collar, -_applied[which], frame[0], frame[1], frame[2], true)
-		_turn(skeleton, collar, to, frame[0], frame[1], frame[2])
+		var axes: Array = _axes[which]
+		var to: Vector2 = _applied[which] * (1.0 - _flying)
+		_turn(skeleton, collar, -_applied[which], axes[0], axes[1], axes[2], true)
+		_turn(skeleton, collar, to, axes[0], axes[1], axes[2])
 		_applied[which] = to
-
-
-## [up, ahead, outward] for an arm, in the skeleton's space; [] if unclear.
-func _frame(skeleton: Skeleton3D, actor: Actor, chest: int, upper: int) -> Array:
-	var chest_pose := skeleton.get_bone_global_pose(chest)
-	var up := chest_pose.basis.y.normalized()
-	var ahead: Vector3 = skeleton.global_basis.orthonormalized().inverse() * -actor.global_basis.z
-	ahead = (ahead - up * ahead.dot(up)).normalized()
-	if ahead.length_squared() < 0.5:
-		return []
-	var outward := ahead.cross(up)
-	if (skeleton.get_bone_global_pose(upper).origin - chest_pose.origin).dot(outward) < 0.0:
-		outward = -outward
-	return [up, ahead, outward]
 
 
 ## The collarbone's (raise, forth) for an arm reaching along `d`.
@@ -215,7 +203,7 @@ func _shape_free(which: int, skeleton: Skeleton3D, actor: Actor, upper: int, for
 	var moving := clampf(flat / maxf(actor.walk_speed, 0.1), 0.0, 1.0)
 	if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0 or actor.get_active_weapon() is MeleeWeapon:
 		moving = 0.0
-	var weight := free * moving
+	var weight := free * moving * (1.0 - _flying)
 	var shoulder := skeleton.get_bone_global_pose(upper).origin
 	var elbow := skeleton.get_bone_global_pose(fore).origin
 	var d := (elbow - shoulder).normalized()

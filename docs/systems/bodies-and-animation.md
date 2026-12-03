@@ -307,10 +307,12 @@ date in the same PR.
   points ahead or behind, each capped and eased over `follow_time`. The
   arm's direction is the elbow's, or the hand's goal as far as a reach has
   the arm, and the reach is solved after it, so a hand still lands where it
-  is sent. A pose laid over the arms after their reach (flight: a glide's
-  swept arms, the hang under the jets, a takeoff) turns them again
-  (`refollow`, by `ActorSkin._flight_arm_share`, before the limbs are kept
-  clear of the rig). A free arm swinging with a gait (no reach on it, on
+  is sent. Under a pose laid over the arms after their reach (flight: a glide's
+  swept arms, the hang under the jets, a takeoff) the collarbones go back
+  to the clip's (`release`, by `ActorSkin._flight_arm_share`, before the
+  limbs are kept clear of the rig): those poses are set whole per rig, and
+  a shoulder raised or drawn back with a glide's arms went into the wing
+  pack (`tests/flight_immersion_tests.gd`). A free arm swinging with a gait (no reach on it, on
   foot, no melee stance) also closes its elbow as it swings ahead of its
   average and opens it behind (`swing_bend`; real runners bend through 30
   to 50 degrees, the clips about 15) and is brought in past `flare_most`

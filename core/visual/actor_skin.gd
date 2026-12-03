@@ -6580,10 +6580,11 @@ func _pose_glide() -> void:
 	_pose_side_hold()
 	_pose_lead_arms()
 	_pose_takeoff()
-	# The collarbones go with wherever the flight has put the arms, before
-	# the limbs are kept clear of the rig.
+	# The flight's arm poses are set whole, clear of the rig on the back:
+	# the collarbones go back to the clip's under them, before the limbs
+	# are kept clear of the rig.
 	if arm != null and arm.get("girdle") != null:
-		arm.girdle.refollow(_flight_arm_share())
+		arm.girdle.release(_flight_arm_share())
 	if rig_clear_on:
 		_keep_clear_of_rig()
 	if _side_w > 0.001 and arm != null:
