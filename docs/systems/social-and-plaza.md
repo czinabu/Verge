@@ -123,7 +123,12 @@ date in the same PR.
   along a `Routine` timed by the wall clock. A local is an ordinary `Actor`
   driven only through its command, but out of the world: taken out of the
   "actors" group, no collision with people, never a child of the `Raid`
-  (so `RaidRoster` never lists one), thinned when far. They look at people
+  (so `RaidRoster` never lists one), thinned when far. The crowd is most
+  of a client's bodies there, so it is cheaper than a world's: a local
+  steps every tick only within `FULL_RANGE` of the camera, then every 2nd,
+  4th and `FAR_STEP`th tick, twice as long out of frame
+  (`PlazaLocals.thin_step`), and its skin is posed by half a body's
+  distances (`DETAIL_RANGES`, `ActorSkin.detail_ranges`). They look at people
   near them and step out of their way. The people you talk to stand at the
   map's "talker" markers; "talk:<id>" portals make them answer in a speech
   card over their head (`SpeechPanel`, in the world, never on the screen).

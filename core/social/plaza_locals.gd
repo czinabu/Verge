@@ -46,8 +46,23 @@ const NOTICE := 7.0
 const GIVE_WAY := 1.9
 ## A talker turns to face anyone this close.
 const FACE_RANGE := 4.5
-## Past this from the camera a local takes a step every few ticks.
+## How often a local steps, by how far it is from the camera (`_thin_far`):
+## every tick within `FULL_RANGE` (where it looks at you and steps out of
+## your way), every second tick to `THIN_RANGE`, every fourth to
+## `FAR_RANGE` and every `FAR_STEP`th past it. One out of frame takes
+## twice as long a step, up to `UNSEEN_STEP`. The crowd is a third of a
+## client's bodies in the Concourse, and walking every tick it cost more
+## than Ashfront's whole army (`docs/systems/performance.md`).
+const FULL_RANGE := 20.0
 const THIN_RANGE := 45.0
+const FAR_RANGE := 90.0
+const FAR_STEP := 6
+const UNSEEN_STEP := 8
+## Seen metres at which a local's skin is posed every second, fourth, eighth
+## and twelfth frame (`ActorSkin.detail_ranges`, half a player's or bot's):
+## a passer-by 20 m off posed every other frame does not show, and the
+## Concourse draws far more bodies at once than a world does.
+const DETAIL_RANGES: Array[float] = [15.0, 30.0, 60.0, 100.0]
 ## How long a line stays up, and how far you can walk off before it closes.
 const SPEECH_TIME := 9.0
 const SPEECH_RANGE := 8.0
@@ -207,6 +222,9 @@ func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	actor.weapons_locked = true
 	actor.cmd.yaw = float(start.yaw)
 	Look.dress_actor_now(actor)
+	var skin := actor.get_node_or_null("Skin")
+	if skin != null and skin.get("detail_ranges") != null:
+		skin.set("detail_ranges", DETAIL_RANGES.duplicate())
 	var entry := {"actor": actor, "routine": routine, "offset": float(plan.offset),
 			"speed": float(plan.speed), "side": float(plan.get("side", 0.0)), "talker": ""}
 	locals.append(entry)
@@ -324,10 +342,20 @@ func _thin_far() -> void:
 		var actor: Actor = locals[i].actor
 		if is_instance_valid(actor):
 			var gap := actor.global_position.distance_to(eye)
-			actor.thin(3 if gap > THIN_RANGE else 1, i % 3)
+			var every := thin_step(gap, camera.is_position_in_frustum(actor.global_position + Vector3(0, 1.0, 0)))
+			actor.thin(every, i % every)
 			if gap < murmur_range:
 				around += 1
 	_murmur_want = murmur_level(around, murmur_full, murmur_db)
+
+
+## How many ticks a local `gap` metres from the camera takes a step in,
+## and whether it is in frame (see `FULL_RANGE`).
+static func thin_step(gap: float, seen: bool) -> int:
+	if gap <= FULL_RANGE:
+		return 1
+	var every := 2 if gap <= THIN_RANGE else (4 if gap <= FAR_RANGE else FAR_STEP)
+	return every if seen else mini(every * 2, UNSEEN_STEP)
 
 
 ## The murmur's volume (dB) with `around` people near: silent (-80) with
