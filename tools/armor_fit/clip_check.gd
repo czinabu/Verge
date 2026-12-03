@@ -262,7 +262,11 @@ func _check(build: String, id: String, pose: Dictionary) -> int:
 	var pieces := _pieces(build, id, pose["move"])
 	pieces["skin"] = pose["skin"]
 	var boxes := {}
-	for name: String in pieces:
+	for name: String in pieces.keys():
+		# A piece a look leaves bare (nothing on that side) has nothing to test.
+		if (pieces[name][0] as PackedVector3Array).is_empty():
+			pieces.erase(name)
+			continue
 		boxes[name] = _bounds(pieces[name][0])
 	var clashes := 0
 	if pose["first"]:

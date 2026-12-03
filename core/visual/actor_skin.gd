@@ -4563,23 +4563,33 @@ const FRAME_BULK := {
 ## olive carrier with a radio, admin and hydration pouches; the Thermal a
 ## white shell over a quilted liner with heat coils and a heater pack
 ## (bright on thermal); the Bulwark dark gunmetal with glowing back vents
-## (it runs hot) and hazard chevrons.
+## (it runs hot) and hazard chevrons. "cut" gives each its own silhouette
+## (`ArmorModel.Kit.cut_of`), so no two read alike from across a field:
+## Scrap one oversized pad on the left and a bare strapped right arm, the
+## Runner a narrow chest plate with slim armbands and no thigh plates, the
+## Trooper padded cloth shoulders and thighs, the Thermal quilted sleeves,
+## the Bulwark a ridge standing up along each pauldron.
 const FRAME_STYLES := {
 	"scrap": {"plate": Color(0.45, 0.28, 0.17), "plate2": Color(0.3, 0.2, 0.14), "fabric": Color(0.3, 0.27, 0.22),
 			"strap": Color(0.14, 0.12, 0.1), "suit": Color(0.11, 0.1, 0.09), "accent": Color(0.85, 0.55, 0.25),
-			"metal": Color(0.45, 0.44, 0.42), "rough": 0.9, "glow": 0.8, "details": ["patches"]},
+			"metal": Color(0.45, 0.44, 0.42), "rough": 0.9, "glow": 0.8, "details": ["patches"],
+			"cut": {"pad_L": "big", "pad_R": "strap", "tasset_R": "none"}},
 	"runner": {"plate": Color(0.48, 0.52, 0.58), "plate2": Color(0.26, 0.29, 0.33), "fabric": Color(0.3, 0.32, 0.35),
 			"strap": Color(0.14, 0.15, 0.17), "suit": Color(0.13, 0.14, 0.16), "accent": Color(0.3, 0.85, 1.0),
-			"metal": Color(0.5, 0.53, 0.56), "details": ["spine"]},
+			"metal": Color(0.5, 0.53, 0.56), "details": ["spine"],
+			"cut": {"pad": "band", "tasset": "none", "chest_w": 0.7}},
 	"trooper": {"plate": Color(0.36, 0.37, 0.27), "plate2": Color(0.24, 0.25, 0.19), "fabric": Color(0.46, 0.42, 0.31),
 			"strap": Color(0.2, 0.19, 0.15), "suit": Color(0.07, 0.07, 0.065), "accent": Color(1.0, 0.7, 0.28),
-			"metal": Color(0.48, 0.48, 0.46), "details": ["radio", "admin", "hydration"]},
+			"metal": Color(0.48, 0.48, 0.46), "details": ["radio", "admin", "hydration"],
+			"cut": {"pad": "soft", "tasset": "soft"}},
 	"thermal": {"plate": Color(0.54, 0.55, 0.54), "plate2": Color(0.36, 0.38, 0.4), "fabric": Color(0.4, 0.42, 0.45),
 			"strap": Color(0.24, 0.25, 0.27), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.45, 0.12),
-			"metal": Color(0.6, 0.62, 0.64), "rough": 0.78, "details": ["quilt", "coils", "heater"]},
+			"metal": Color(0.6, 0.62, 0.64), "rough": 0.78, "details": ["quilt", "coils", "heater"],
+			"cut": {"pad": "soft", "puffs": {"UpperArm": [0.4, 0.53, 0.66, 0.79]}}},
 	"bulwark": {"plate": Color(0.26, 0.27, 0.29), "plate2": Color(0.14, 0.145, 0.155), "fabric": Color(0.19, 0.19, 0.2),
 			"strap": Color(0.08, 0.08, 0.085), "suit": Color(0.045, 0.045, 0.05), "accent": Color(1.0, 0.42, 0.12),
-			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"]},
+			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"],
+			"cut": {"ridge": true}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
@@ -5296,7 +5306,8 @@ func _hang_limb(part: Node3D, bone: String, child: String, offset: Vector3) -> N
 
 
 ## Everyone wears the tactical suit (`Human.suit_for`); under a frame it
-## takes the frame look's colours, the cuffs lit in its accent, and keeps
+## takes the frame look's colours, the cuffs lit in its accent and its
+## second colour the carrier's fabric, and keeps
 ## its style (cut and cloth). `style`
 ## empty gives each part its own suit back. View only; the appearance is
 ## untouched.
@@ -5311,8 +5322,12 @@ func _wear_undersuit(style: Dictionary) -> void:
 			cloth = cloth.darkened(0.4)
 		mat.set_shader_parameter("suit_color", cloth)
 		mat.set_shader_parameter("suit_trim", style["accent"] if not style.is_empty() else own["trim"])
-		# The style stays; its second colour follows the paint.
-		mat.set_shader_parameter("suit_second", Human.second_shade(cloth, own.get("contrast", -0.5)))
+		# The style stays; its second colour follows the paint. Under a
+		# frame it is the carrier's fabric: a style's own second shade of
+		# the dark undersuit can be near white (the pressure suit's side
+		# panels), and read as a shirt through the plates' armholes.
+		mat.set_shader_parameter("suit_second", style["fabric"].darkened(0.25) if not style.is_empty() and not feet
+				else Human.second_shade(cloth, own.get("contrast", -0.5)))
 
 
 ## Turns the top style's collar, hood and cuffs (`Human.SUIT_GEAR`) off

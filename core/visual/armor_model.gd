@@ -37,6 +37,9 @@ class Kit:
 	var glow: StandardMaterial3D
 	var dim: StandardMaterial3D
 	var details: Array
+	## The look's own cut (`ActorSkin.FRAME_STYLES` "cut"): what its
+	## silhouette changes from its weight's, piece by piece (`cut_of`).
+	var cut: Dictionary
 
 	func _init(style: Dictionary) -> void:
 		var rough: float = style.get("rough", 0.62)
@@ -49,6 +52,15 @@ class Kit:
 		glow = G.glow(style["accent"], style.get("glow", 2.6))
 		dim = G.glow(style["accent"], style.get("glow", 2.6) * 0.35)
 		details = style.get("details", [])
+		cut = style.get("cut", {})
+
+	## The cut's `key` for the side `out` (-1 left, 1 right, 0 the trunk):
+	## "<key>_L" or "<key>_R" over "<key>", or `fallback`.
+	func cut_of(key: String, out := 0.0, fallback: Variant = null) -> Variant:
+		var sided := key + ("_L" if out < 0.0 else "_R")
+		if out != 0.0 and cut.has(sided):
+			return cut[sided]
+		return cut.get(key, fallback)
 
 
 ## The trunk of the body a torso piece is built round: heights as a share
@@ -378,7 +390,7 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	# (A cuirass a little further: its high neckline goes over the straps.)
 	var pg := 0.036 if heavy else 0.034
 	var pt: float = {"light": 0.012, "medium": 0.016, "heavy": 0.018}[weight]
-	var pw: float = {"light": 0.85, "medium": 0.98, "heavy": 1.12}[weight]
+	var pw: float = m.cut.get("chest_w", {"light": 0.85, "medium": 0.98, "heavy": 1.12}[weight])
 	var chest_low := 0.42 if heavy else 0.5
 	# Heavy is a cuirass with a keel down its middle, narrowing to the
 	# shoulders so it never reads as a box.
@@ -629,11 +641,33 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	var root := _root("PadModel")
 	var m := Kit.new(style)
 	var arm := Limb.new(build, "UpperArm", out)
-	var lames: int = {"light": 1, "medium": 2, "heavy": 3}[weight]
+	var lateral := PI * 0.5 * out
+	# The look's own shoulder (`FRAME_STYLES` "cut" "pad"): "plate" the
+	# weight's pad, "big" one oversized crude pad, "soft" a padded cloth one,
+	# "band" a slim armband under a small cap, "strap" a bare arm with a
+	# strap round it.
+	var kind: String = m.cut_of("pad", out, "plate")
+	if kind == "strap" or kind == "band":
+		_arm_band(root, m, arm, lateral, kind == "band")
+		if kind == "band":
+			# A low, small cap: the runner's arm stays free.
+			plate(root, "Pad", arm.wrap(-0.06, 0.17, lateral, 0.95, 0.008 + arm_shortfall(build), 0.006, 0.0, 0.034, 0.6), 0.008,
+					m.plate, 12, 7)
+			plate(root, "PadEdge", arm.wrap(0.15, 0.17, lateral, 0.9, 0.017 + arm_shortfall(build)), 0.004, m.plate2, 12, 1)
+		_puffs(root, m, arm, lateral)
+		return G.merge(root)
+	var big := kind == "big"
+	var soft := kind == "soft"
+	var lames: int = {"light": 1, "medium": 2, "heavy": 3}[weight] + (1 if big else 0)
 	var gap: float = {"light": 0.006, "medium": 0.009, "heavy": 0.01}[weight]
 	var thick: float = {"light": 0.009, "medium": 0.012, "heavy": 0.014}[weight]
-	var spread: float = {"light": 1.3, "medium": 1.5, "heavy": 1.5}[weight]
-	var lateral := PI * 0.5 * out
+	var spread: float = {"light": 1.3, "medium": 1.5, "heavy": 1.5}[weight] + (0.15 if big else 0.0)
+	var shell := m.fabric if soft else m.plate
+	var shell2 := m.fabric if soft else m.plate2
+	if soft:
+		# Padded cloth sits thicker and closer than a plate.
+		thick += 0.006
+		lames = mini(lames, 1)
 	# A slimmer arm than Build A's wears the pad stood off it by the
 	# difference (`arm_shortfall`), so the pad is as broad on every body
 	# instead of shrinking to hug a narrow shoulder (Caleb: Build B's pads
@@ -641,27 +675,37 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	# Stood off the arm and reaching further down it than the arm's own
 	# shape asks, by weight (Caleb's proportions pass: the shoulders carry
 	# the silhouette, and a heavy frame reads heavy from across a field).
-	var stand := arm_shortfall(build) + float({"light": 0.008, "medium": 0.013, "heavy": 0.01}[weight])
+	var stand := arm_shortfall(build) + float({"light": 0.008, "medium": 0.013, "heavy": 0.01}[weight]) + (0.004 if big else 0.0)
 	gap += stand
 	# The cap: over the top of the shoulder, from in past the joint out
 	# over the deltoid, swelling at its crown.
-	var cap_end: float = {"light": 0.24, "medium": 0.29, "heavy": 0.34}[weight]
+	var cap_end: float = {"light": 0.24, "medium": 0.29, "heavy": 0.34}[weight] + (0.05 if big else 0.0)
 	# Clear of the straps and the gorget on the trunk, and ending short of
 	# the strap's run over the shoulder (`torso`) so it rides on it.
 	var joint := absf(BodyFit.bone(build, "UpperArm").x)
 	# A pad stood off a slim arm is broader at its inner end too, so it
 	# starts that much further out, clear of a heavy frame's collar.
 	var t0 := -minf(0.16, (joint * 0.4 - 0.0275 - 0.015 - stand) / arm.length)
-	plate(root, "Pad", arm.wrap(t0, cap_end, lateral, spread, gap, 0.004 + thick * 0.4, 0.0, 0.034, 0.6), thick, m.plate, 14, 9)
+	plate(root, "Pad", arm.wrap(t0, cap_end, lateral, spread, gap, 0.004 + thick * 0.4 + (0.006 if soft else 0.0), 0.0, 0.034, 0.6), thick,
+			shell, 14, 9)
 	plate(root, "PadEdge", arm.wrap(cap_end - 0.025, cap_end, lateral, spread - 0.05, gap + thick + 0.002), 0.005,
-			m.plate2 if weight == "light" else m.metal, 14, 1)
+			m.strap if soft else (m.plate2 if weight == "light" else m.metal), 14, 1)
 	for i in lames:
 		var top := cap_end - 0.06 + i * 0.1
 		var g := gap + 0.004 + i * 0.002
 		plate(root, "Pad%d" % (i + 1), arm.wrap(top, top + 0.12, lateral, spread - 0.25 - i * 0.12, g, 0.006), thick,
-				m.plate2 if i % 2 == 0 else m.plate, 12, 4)
-		plate(root, "LameEdge", arm.wrap(top + 0.11, top + 0.12, lateral, spread - 0.3 - i * 0.12, g + thick), 0.004,
-				m.metal if weight == "heavy" else m.rubber, 12, 1)
+				shell2 if i % 2 == 0 else shell, 12, 4)
+		plate(root, "LameEdge", arm.wrap(top + 0.11, top + 0.12, lateral, spread - 0.3 - i * 0.12, g + thick),
+				0.004, m.strap if soft else (m.metal if weight == "heavy" else m.rubber), 12, 1)
+	if big:
+		# Bolted together from scrap: a rivet row along the cap's crown.
+		for k in 5:
+			var a := lateral + (k - 2) * 0.32
+			on(root, "Rivet", Vector3.ONE * 0.011, m.metal, arm.at(0.06, a, gap + thick + 0.002), arm.at(0.06, a) - arm.at(0.06, a + PI), 0.003)
+	if m.cut_of("ridge", out, false):
+		# A raised ridge along the crown, standing up like a fin: the
+		# heavy frame's shoulders read from across a field.
+		plate(root, "Ridge", arm.wrap(t0 * 0.6, cap_end - 0.04, lateral, 0.1, gap + thick, 0.0, 0.0), 0.016, m.plate2, 2, 8)
 	if "admin" in m.details or "stripe" in m.details:
 		# A unit patch on the cap.
 		on(root, "Patch", Vector3(0.036, 0.026, 0.004), m.glow, arm.at(0.12, lateral, gap + thick + 0.012), arm.at(0.12, lateral) - arm.at(0.12, lateral + PI))
@@ -670,9 +714,34 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 		# elbow, its top flared out to meet them: the arm reads armored
 		# down its length, not a cap over a bare limb (Caleb).
 		plate(root, "Rerebrace", arm.wrap(0.55, 0.97, lateral, 1.4, 0.012, 0.0, gap - 0.014), thick * 0.8, m.plate, 14, 5)
-	elif weight != "light":
+	elif weight != "light" and not soft:
 		plate(root, "Rerebrace", arm.wrap(0.5, 0.82, lateral, 1.3, gap * 0.6), thick * 0.8, m.plate, 10, 4)
+	_puffs(root, m, arm, lateral)
 	return G.merge(root)
+
+
+## A strap round the upper arm with its buckle out on the side; `lit`
+## adds a thin light down it (the runner's).
+static func _arm_band(root: Node3D, m: Kit, arm: Limb, lateral: float, lit: bool) -> void:
+	# Round the outside: the inside of the arm, against the trunk, is left
+	# to the sleeve.
+	plate(root, "ArmBand", arm.wrap(0.45, 0.51, lateral, 1.9, 0.005), 0.006, m.strap, 24, 1)
+	on(root, "Buckle", Vector3(0.026, 0.03, 0.006), m.metal, arm.at(0.48, lateral, 0.011), arm.at(0.48, lateral) - arm.at(0.48, lateral + PI), 0.002)
+	if lit:
+		plate(root, "ArmBand", arm.wrap(0.53, 0.56, lateral, 1.9, 0.004), 0.005, m.strap, 24, 1)
+		on(root, "BandLight", Vector3(0.006, 0.05, 0.004), m.glow, arm.at(0.5, lateral - 0.5 * signf(lateral), 0.012),
+				arm.at(0.5, lateral - 0.5 * signf(lateral)) - arm.at(0.5, lateral + PI), 0.001)
+
+
+## Quilted rings round a limb (`cut` "puffs", by limb, the Thermal's
+## insulated sleeves): padded cloth from the joint down, each ring swelling out.
+static func _puffs(root: Node3D, m: Kit, limb: Limb, lateral: float) -> void:
+	var rings: Array = (m.cut.get("puffs", {}) as Dictionary).get(limb.name, [])
+	for k in rings.size():
+		var t: float = rings[k]
+		# Round the outside only: the inside, against the trunk, stays the
+		# sleeve.
+		plate(root, "Puff", limb.wrap(t, t + 0.11, lateral, 2.0, 0.006, 0.01), 0.008, m.fabric, 24, 3)
 
 
 ## How much slimmer `build`'s upper arm is than Build A's ("m") round its
@@ -723,7 +792,17 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 	var leg := Limb.new(build, "UpperLeg", out)
 	# Turned out from the groin, so the inner edge clears the hips.
 	var centre := 0.65 * out
-	match weight:
+	# The look's own thigh (`cut` "tasset"): "plate" the weight's, "soft"
+	# a padded cloth panel, "none" no plate (the pouch and straps only).
+	var kind: String = m.cut_of("tasset", out, "plate")
+	if kind == "soft":
+		plate(root, "Tasset", leg.wrap(0.13, 0.48, centre, 0.85, 0.012, 0.01), 0.014, m.fabric, 14, 5)
+		plate(root, "LameEdge", leg.wrap(0.46, 0.48, centre, 0.8, 0.026), 0.004, m.strap, 14, 1)
+	match "" if kind != "plate" else weight:
+		"":
+			if kind == "none" and out < 0.0:
+				# No plate: a strap round the thigh, so the leg still reads kitted.
+				plate(root, "LegStrap", leg.wrap(0.3, 0.335, PI * 0.5 * out, 2.3, 0.008), 0.006, m.strap, 20, 1)
 		"heavy":
 			# A full cuisse: three lames down the front and outside, and a
 			# plate over the back of the thigh.
@@ -753,6 +832,7 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 		pouch(root, m, Vector3(0.075, 0.13, 0.032), at, Vector3(1, 0, 0))
 		if "spine" in m.details:
 			on(root, "LegLight", Vector3(0.006, 0.05, 0.004), m.glow, at + Vector3(0.034, -0.01, -0.02), Vector3(1, 0, 0), 0.001)
+	_puffs(root, m, leg, centre)
 	return G.merge(root)
 
 
