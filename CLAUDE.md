@@ -96,7 +96,8 @@ when a PR closes a row.
   exo parts, iron sights) are merged one mesh per material as they are
   hung (`Look.merge_pieces`), so a new worn model built from boxes costs a
   few draws, and a piece that must move on its own goes under a child
-  node, which is left alone; open ground is drawn in tiles (`Terrain.tile_cells`) so only the
+  node, which is left alone; many copies of one pack prop on a map are
+  drawn together (`Look.prop_field`), not one `Look.prop` each; open ground is drawn in tiles (`Terrain.tile_cells`) so only the
   ones in view and in shadow range are drawn; small map props fade out
   with distance by their size (`Look._limit_draw_distance`); a parked
   vehicle nobody rides rests instead of moving every tick. Every ENet

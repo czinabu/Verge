@@ -1447,6 +1447,7 @@ func _add_approach_cover() -> void:
 	# this pass's own, so the layout after it stays put.
 	var layout_rng := _rng
 	_rng = rng
+	var spots := _cover_spots.size()
 	var placed := 0
 	var screens := 0
 	for i in order:
@@ -1488,6 +1489,9 @@ func _add_approach_cover() -> void:
 			_rng = layout_rng
 			return
 	_rng = layout_rng
+	# No litter behind it (`_dress_field`): it is cover nobody held yet, and
+	# a prop a spot would be a hundred more draws.
+	_cover_spots.resize(spots)
 	set_meta("approach_placed", placed)
 
 
@@ -2971,6 +2975,7 @@ func _dress_wrecks(art: Node3D) -> void:
 	var kit := KitMesh.new()
 	var clad_rng := RandomNumberGenerator.new()
 	clad_rng.seed = LAYOUT_SEED + 29
+	var approach_tanks: Array[Transform3D] = []
 	for wreck in _wrecks:
 		if not await Look.breathe(art):
 			return
@@ -2982,8 +2987,13 @@ func _dress_wrecks(art: Node3D) -> void:
 				(part[3] as MeshInstance3D).visible = false
 			var hull: Transform3D = boxes[0][1]
 			var big: float = wreck["big"]
+			var sat := Transform3D(hull.basis.orthonormalized() * Basis(Vector3.UP, PI * 0.5), Vector3(hull.origin.x, float(wreck["at"].y) - 0.3, hull.origin.z))
+			if wreck.get("approach", false):
+				# The approach cover's many tanks share a few draws.
+				approach_tanks.append(sat * Transform3D(Basis.from_scale(Vector3.ONE * big), Vector3.ZERO))
+				continue
 			var tank := Look.prop("Wreck_Tank.glb", 8.8 * big, 1.0)
-			tank.transform = Transform3D(hull.basis.orthonormalized() * Basis(Vector3.UP, PI * 0.5), Vector3(hull.origin.x, float(wreck["at"].y) - 0.3, hull.origin.z))
+			tank.transform = sat
 			art.add_child(tank)
 			continue
 		for part: Array in boxes:
@@ -2994,6 +3004,8 @@ func _dress_wrecks(art: Node3D) -> void:
 		if not await Look.breathe(art):
 			return
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
+	if not approach_tanks.is_empty():
+		art.add_child(Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks))
 	if not kit.is_empty():
 		var looks := KitMesh.trims(Color(0.7, 0.64, 0.58))
 		looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
