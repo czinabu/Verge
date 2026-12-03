@@ -39,6 +39,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		if ItemDB.has_tag(id, "power"):
 			Loadout.equip(p, ["blade_scrap", "plate_light"])
 			Loadout.set_power(p, id)
+			# The player's tick is off here, so the summon would never finish.
+			p.materialize_left = 0.0
 		else:
 			Loadout.equip(p, [id, "plate_light"])
 		var weapon: Weapon = null
