@@ -4590,11 +4590,21 @@ const FRAME_STYLES := {
 			"strap": Color(0.08, 0.08, 0.085), "suit": Color(0.045, 0.045, 0.05), "accent": Color(1.0, 0.42, 0.12),
 			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"],
 			"cut": {"ridge": true}},
+	# The sets of their own vibe (`ArmorModel` "sets"): lacquered red lames
+	# laced in lit gold cord over an indigo robe, and a pale ceramic
+	# hardsuit over slate grey with lit seams and an orange racing livery
+	# (its "metal": the livery is painted, not bare steel).
+	"ronin": {"plate": Color(0.46, 0.07, 0.06), "plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22),
+			"strap": Color(0.07, 0.07, 0.12), "suit": Color(0.04, 0.04, 0.05), "accent": Color(1.0, 0.68, 0.25),
+			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "cut": {"set": "ronin"}},
+	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.2, 0.21, 0.23), "fabric": Color(0.26, 0.27, 0.29),
+			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
+			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "cut": {"set": "apex"}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
 const FRAME_LOOKS := {"plate_light": "scrap", "frame_runner": "runner", "frame_trooper": "trooper",
-		"frame_thermal": "thermal", "frame_bulwark": "bulwark"}
+		"frame_thermal": "thermal", "frame_bulwark": "bulwark", "frame_ronin": "ronin", "frame_apex": "apex"}
 ## How far out armor of each weight holds the arms (`Locomotion.arm_clear`,
 ## metres at the elbow).
 const ARM_CLEAR := {"light": 0.025, "medium": 0.035, "heavy": 0.05}

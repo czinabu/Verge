@@ -274,6 +274,15 @@ func _ready() -> void:
 	register("frame_bulwark", "Bulwark Frame", Rarity.RARE, 900, ["armor", "frame_heavy"],
 			{"armor": 125.0, "weight": 22.0, "heat_signature": 1.3},
 			"Heavy: 125 armor at 22 kg, enough to make most kits heavy: slower, and rigs run hotter (jetpacks carry it best). Bright on thermal.")
+	# Sets of their own look (`ActorSkin.FRAME_STYLES`): the Ronin's laced
+	# lamellar leaves the arms free under its hanging shoulder plates, the
+	# Apex is a light ceramic hardsuit that runs cool.
+	register("frame_ronin", "Ronin Frame", Rarity.RARE, 800, ["armor", "frame_medium", "vendor"],
+			{"armor": 80.0, "weight": 9.5},
+			"Medium: 80 armor at 9.5 kg. Laced lamellar plate that leaves the arms free.")
+	register("frame_apex", "Apex Frame", Rarity.UNCOMMON, 550, ["armor", "frame_light", "vendor"],
+			{"armor": 55.0, "weight": 6.0, "heat_signature": 0.85},
+			"Light: 55 armor at 6 kg, a sealed ceramic shell. A little dim on thermal.")
 	# Crafted only, from a blueprint found on an expedition. "insulation" is
 	# the share of the cold's drain it keeps out (`Raid._tick_cold`).
 	register("frame_thermal", "Thermal Frame", Rarity.UNCOMMON, 500, ["armor", "frame_medium"],
