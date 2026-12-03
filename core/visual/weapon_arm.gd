@@ -144,7 +144,7 @@ var pull_before_slide := true
 var gun_off_on_handle := true
 ## How far a gun's hand may reach, as a share of the arm's length, off
 ## the sights (`_keep_clear`).
-var gun_hand_reach := 0.93
+var gun_hand_reach := 0.95
 ## Where the off arm cannot reach a gun's fore end held up at the hip or
 ## carried (a stride puts the shoulder back, a strafe swings it), the gun
 ## comes toward the off shoulder instead (actor frame, m), so both hands
@@ -2640,7 +2640,8 @@ func _keep_clear_now(which: int) -> void:
 		# short of it as the stride swung the shoulder, the carried gun
 		# bobbed 4 cm in the view, `tests/camera_tests.gd`).
 		if gun and which == 0:
-			target.global_position = skeleton.global_transform * _short_of_straight(at, shoulder, upper_len_now(upper, fore, wrist), gun_hand_reach)
+			if not sighted:
+				target.global_position = skeleton.global_transform * _short_of_straight(at, shoulder, upper_len_now(upper, fore, wrist), gun_hand_reach)
 			return
 		target.global_position = skeleton.global_transform * _soft_reach(at, shoulder, upper_len_now(upper, fore, wrist), which)
 		return
