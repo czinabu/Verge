@@ -252,6 +252,59 @@ date in the same PR.
   cracks wear scanned ground (`Look.trim` "track", "rut", "scorch"), not
   flat paint. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a
   few views).
+- Ashfront's buildings are modelled in Blender, from code
+  (`tools/blender/build_buildings.py`, the kit in `tools/blender/buildings`):
+  the Foundry's, Signal Hill's and the Breach's blocks (`block.py`: storeys,
+  ledges, piers, deep-set windows lit, dark or burnt out with soot over
+  them, a broken parapet), the Works' halls (`hall.py`: a steel-framed
+  street front with shutters and ribbon windows, precast backs and ends,
+  sawtooth roofs over the solid teeth, or a flat roof with only a low lip
+  and skylights, since nothing taller may stand ghost-like on the box),
+  their open-fronted sheds
+  (`shed.py`: worked insides, lamps, trusses under the roof), their stacks
+  (`stack.py`, all alike, so drawn together by `Look.building_field`). The
+  game never loses its plain solid boxes: a model is the look only, built
+  at its box's exact size (each a file named by it, `map.gd`
+  `building_models`), filling it and standing no more than trims proud of
+  it (`tests/building_model_tests.gd`). Dressed by `_dress_buildings`
+  (`Look.building_model`): the model casts no shadow and the box (and a
+  sawtooth's teeth, a stack's box) turns shadow-only, one plain draw a
+  shadow split where the model would be many; faces are named for kit
+  materials (`Look.building_material`) on the world-space triplanar
+  surfaces, so models carry no UVs or textures, and Godot makes their
+  levels of detail on import. A box whose model is missing keeps its old
+  dressed look. After changing the layout, write the list again
+  (`game_buildings.gd`) and rebuild (README "Buildings"). Still its own
+  build: the Forge and Carrier Grave's wreck (boxes clad by `kit_dress.gd`,
+  which read better there than a first Blender hull did).
+  War damage you can see from afar, with the solid boxes reshaped to match
+  (Caleb's "yes", 3 Dec): a block 10 m or taller and 6 m or more a side has
+  one top corner shot off (`map.gd` `_notch_for`, the corner turning with
+  each building so the skyline varies). Its main box stops at the broken
+  floor, a storey and a half down, and two upper boxes make the L around
+  the hole (`_notched_top`), so a player can stand in the crater and take
+  cover behind its broken walls; rooftop props in the hole drop to its
+  floor. The model's file carries the corner (`block_<size>_n<e|w><s|n>`)
+  and shows the broken floor, rebar, torn slab edges and opened rooms
+  (`block.py` `_hole_inside`, cut through by `Builder.voids`). Shell
+  craters on walls (`bkit.craters`) are looks only, not holes, so the boxes
+  stay whole; some burnt-out windows and opened rooms smoulder with an
+  ember glow (the `ember` material). The test drops rays into each notch.
+  The street level is lit, not black: a model carries empties named
+  `light_<kind>_<n>` where it shows a wall lamp or a burning room
+  (`bkit.lamp`, the notch's fire), and `Look.building_model` hangs a real
+  light at each (no shadows, at most `Look.BUILDING_LIGHTS` (3) a building,
+  faded out past `BUILDING_LIGHT_FADE` m); a shed's lamps stay looks only,
+  since `_shed_light` already lights it. Blocks' ground floors are lit more
+  often than their upper ones. Work lamps hang under the Works' catwalks
+  and gantries (`_dress_works`). The Forge core's slag lies in ragged
+  puddles with a cooled crust round them (`_puddle_mesh`, Look's "molten"
+  trim), never flat discs; all the puddles' crusts are one mesh and all
+  their slag another, and the work lamps' fixtures one more. Kinds the game
+  draws alike share a surface in the models (`bkit.SAME_DRAW`: lit glass
+  with the glow, soot with the gutted rooms), a draw less a building.
+  Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
+  which prints each view's draws, objects and primitives.
 - Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather
   than weaken guns up close, break up the open ground so a blade can close
   on a group of shooters). No open spot of the field (off the roads, sites,

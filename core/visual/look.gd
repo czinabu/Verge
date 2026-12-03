@@ -2352,6 +2352,132 @@ func prop(file: String, size: float, wear := 0.6) -> Node3D:
 	return holder
 
 
+## A building modelled in Blender (`tools/blender/build_buildings.py`): the
+## model at `path`, standing on its origin, each face dressed by the kit
+## material it is named for (`building_material`), `looks` (name to
+## material) overriding any of them, such as a building's own shade of
+## concrete. A world keeps the building's solid box and turns it into the
+## model's shadow (one plain draw a split), so the model casts none. Null
+## when headless or when there is no such file, so a world falls back to
+## its dressed box.
+func building_model(path: String, looks := {}) -> Node3D:
+	if not enabled or not ResourceLoader.exists(path):
+		return null
+	var model := _instance(path)
+	if model == null:
+		return null
+	for found in model.find_children("*", "MeshInstance3D", true, false):
+		var shape := found as MeshInstance3D
+		shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in shape.mesh.get_surface_count():
+			var named := shape.mesh.surface_get_material(i)
+			var kind := named.resource_name if named != null else "concrete"
+			shape.set_surface_override_material(i, looks[kind] if looks.has(kind) else building_material(kind))
+	_light_building(model)
+	return model
+
+
+## Hangs a real light at each mark a Blender building carries (an empty
+## named light_<kind>_<n>: under a wall lamp, in a burning room), so the
+## street level is lit where the model shows a lamp. No shadows, at most
+## `BUILDING_LIGHTS` a building, faded out past `BUILDING_LIGHT_FADE` m.
+func _light_building(model: Node3D) -> void:
+	var marks: Array[Node] = []
+	for node in model.find_children("light_*", "Node3D", true, false):
+		if not node is MeshInstance3D:
+			marks.append(node)
+	var step := maxf(1.0, float(marks.size()) / BUILDING_LIGHTS)
+	var i := 0.0
+	while int(i) < marks.size():
+		var mark := marks[int(i)] as Node3D
+		var ember := mark.name.begins_with("light_ember")
+		var light := lamp(Color(1.0, 0.4, 0.12) if ember else Color(1.0, 0.66, 0.38), 2.4 if ember else 2.2,
+				8.0 if ember else 10.0)
+		light.name = "Light"
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = BUILDING_LIGHT_FADE
+		light.distance_fade_length = 20.0
+		mark.add_child(light)
+		i += step
+
+
+## The most real lights one Blender building hangs (`_light_building`).
+const BUILDING_LIGHTS := 3
+## Metres from the camera past which a building's lights fade out.
+const BUILDING_LIGHT_FADE := 40.0
+
+
+## Many copies of one Blender building (`building_model`, `looks` the
+## same for all), placed by `placed`, drawn together: one MultiMesh, a draw
+## a material for them all. For a model that stands over and over (a
+## chimney stack), never for one of a kind. Casts no shadow, like the
+## model. Null when headless or when there is no such file.
+func building_field(path: String, placed: Array[Transform3D], looks := {}) -> MultiMeshInstance3D:
+	var model := building_model(path, looks)
+	if model == null:
+		return null
+	var holder := Node3D.new()
+	holder.add_child(model)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _baked_still(holder)
+	holder.free()
+	mm.instance_count = placed.size()
+	for i in placed.size():
+		mm.set_instance_transform(i, placed[i])
+	var node := MultiMeshInstance3D.new()
+	node.name = path.get_file().get_basename() + "Field"
+	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+## The kit's material for a face of a Blender building (`building_model`),
+## by the name the model gives it: concrete, concrete_dark, metal, glass,
+## glass_lit, interior, soot, rust, ember, trim, hazard or glow.
+func building_material(kind: String) -> Material:
+	var key := "building:" + kind
+	if _materials.has(key):
+		return _materials[key]
+	var mat: Material
+	match kind:
+		"concrete_dark":
+			mat = surface("concrete", {"tint": Color(0.5, 0.45, 0.42), "grime": 1.0, "scale": 0.2})
+		"metal":
+			mat = surface("metal", {"tint": Color(0.52, 0.48, 0.45), "grime": 0.8, "scale": 0.3})
+		"glass", "interior", "soot":
+			var dark := StandardMaterial3D.new()
+			dark.albedo_color = {"glass": Color(0.03, 0.035, 0.04), "interior": Color(0.012, 0.01, 0.01),
+					"soot": Color(0.035, 0.03, 0.028)}[kind]
+			# Glass a little lighter and mirror-smooth, so it shows the sky's glow.
+			if kind == "glass":
+				dark.albedo_color = Color(0.07, 0.075, 0.08)
+			dark.metallic = 0.85 if kind == "glass" else 0.0
+			dark.roughness = 0.06 if kind == "glass" else 1.0
+			mat = dark
+		"glass_lit", "glow":
+			mat = trim("orange")
+		"trim":
+			mat = trim("teal")
+		"hazard":
+			mat = trim("hazard")
+		"rust":
+			mat = surface("metal", {"tint": Color(0.8, 0.45, 0.3), "grime": 0.9, "scale": 0.35})
+		"ember":
+			# A burnt-out room still smouldering: dark, with a low orange glow.
+			var ember := StandardMaterial3D.new()
+			ember.albedo_color = Color(0.08, 0.03, 0.015)
+			ember.roughness = 1.0
+			ember.emission_enabled = true
+			ember.emission = Color(1.0, 0.32, 0.08)
+			ember.emission_energy_multiplier = 1.4
+			mat = ember
+		_:
+			mat = surface("concrete", {"tint": Color(0.8, 0.74, 0.7), "grime": 0.8})
+	_materials[key] = mat
+	return mat
+
+
 ## The prop size, metres, past which its finish's tile grows with it.
 const PROP_TILE_SIZE := 2.5
 ## Metres a side of the squares `prop_field` cuts a field of copies into.
@@ -2732,7 +2858,8 @@ func interior(parent: Node3D, ambient: Color, energy: float) -> void:
 ## one kit instead of loose props: "teal" running lights, "band" (a teal
 ## strip turned down low enough to keep its colour on a lit wall), "orange" furnace
 ## light, "beacon" (a red light that cuts through the haze, never fogged),
-## "slag" (molten metal), "lava" (a sea of it, crust and drifting seams), "crack" (a dimmer glow for cracks in the ground),
+## "slag" (molten metal), "lava" (a sea of it, crust and drifting seams), "molten" (a puddle of
+## the same, its crust cut small), "crack" (a dimmer glow for cracks in the ground),
 ## "scorch" (charred ground), "track" (a packed gravel road), "rut" (a dark wheel rut), "hazard" (orange and black stripes),
 ## "sandbag", "halo" (a glow round a far light), "flash" (a far blast),
 ## "beam" (a searchlight), "lance" (an orbital strike's column), "distant" (skyline silhouettes), "distant_lit" (the same with lit windows and burning floors),
@@ -2788,11 +2915,18 @@ func trim(kind: String) -> Material:
 			shaft.set_shader_parameter("tint", Color(1.0, 0.5, 0.24))
 		_materials[key] = shaft
 		return shaft
-	if kind == "lava":
+	if kind == "lava" or kind == "molten":
 		# A sea of lava (`lava.gdshader`): crust broken by drifting seams.
+		# "molten" is a puddle's worth: the same, its crust and seams cut
+		# small enough to show in a few metres, and burning lower.
 		var lava := ShaderMaterial.new()
 		lava.shader = LAVA_SHADER
 		lava.set_shader_parameter("noise_tex", _noise_texture())
+		if kind == "molten":
+			lava.set_shader_parameter("scale", 0.14)
+			lava.set_shader_parameter("flow", 0.01)
+			lava.set_shader_parameter("glow", 1.7)
+			lava.set_shader_parameter("ember", 0.12)
 		_materials[key] = lava
 		return lava
 	if kind in ["distant", "distant_lit", "distant_relief", "distant_window", "horizon_glow"]:
