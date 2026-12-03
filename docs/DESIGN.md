@@ -2505,9 +2505,10 @@ Ammo is loot. Guns no longer start every life with a reserve of their own:
 rounds are items in the pack, shared by every gun of that kind, carried,
 fought over and lost like anything else.
 
-- **Four kinds.** Light rounds (pistol, machine pistol, SMG), rifle rounds
+- **Four kinds, and grenades.** Light rounds (pistol, machine pistol, SMG), rifle rounds
   (rifle, carbine, marksman, hand cannon), shells (shotgun) and energy
-  cells (pulse, rail and arc guns that are not heavy weapons). Each gun's
+  cells (pulse, rail and arc guns that are not heavy weapons), plus
+  grenades (below). Each gun's
   stats name its kind (`ammo_kind`); an ammo item is tagged `ammo` and its
   kind, so code reads tags, not ids.
 - **In the pack.** Rounds stack in the pack and count toward carry weight
@@ -2537,9 +2538,18 @@ fought over and lost like anything else.
   Online, the server keeps the pack counts and every reload is decided
   there; a client only predicts it.
 
-Still open for Caleb: how much a round weighs and how big a stack is, how
-fast a battery recharges, and which kind launchers outside the heavy
-chamber use.
+- **Numbers (Caleb's call).** One stack fills one pack slot. Light
+  rounds: 120 a stack, 1.0 kg. Rifle rounds: 90, 1.5 kg. Shells: 24,
+  1.2 kg. Energy cells: 4, 0.6 kg each. Two stacks of a gun's kind is about
+  what a gun carried before (4 to 5 mags) for 2 to 3 kg, so ammo costs pack
+  room long before it costs speed. A battery starts refilling 1.5 s after
+  the last shot and goes from empty to full in about 30 s, holstered too,
+  so swapping while it charges is a real move; loading a cell takes a
+  normal reload. A bot drops a quarter to half a stack of the kind it
+  fired, and the scrap kit always brings one stack.
+- **Grenades, a fifth kind.** Launchers outside the heavy chamber fire
+  grenades: 6 a stack, 0.3 kg each, rare. They never share shells, so
+  shotgun ammo you pick up never feeds explosives.
 
 ### Handling
 
