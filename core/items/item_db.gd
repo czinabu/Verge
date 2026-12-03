@@ -131,6 +131,23 @@ func _ready() -> void:
 			"recoil_kick_deg": 0.15, "max_range": 110.0, "damage_kind": "plasma",
 			"tracer_color": Color(1.0, 0.3, 0.85), "shot_sound": "pulse"},
 			"Rotary pulse cannon. Slow to spin up, slows you right down, shreds anything in front of it. 180 shots.")
+	# Ammo (DESIGN.md "Ammo and energy cells", `Ammo`): one stack a pack
+	# slot, shared by every gun of its kind. `weight` is the whole stack's.
+	register("ammo_light", "Light Rounds", Rarity.COMMON, 40, ["ammo", "vendor"],
+			{"ammo_kind": "light", "stack": 120, "weight": 1.0},
+			"120 light rounds for pistols, machine pistols and SMGs. 1 kg.")
+	register("ammo_rifle", "Rifle Rounds", Rarity.COMMON, 60, ["ammo", "vendor"],
+			{"ammo_kind": "rifle", "stack": 90, "weight": 1.5},
+			"90 rifle rounds for rifles, carbines, marksman guns and the hand cannon. 1.5 kg.")
+	register("ammo_shells", "Shotgun Shells", Rarity.COMMON, 50, ["ammo", "vendor"],
+			{"ammo_kind": "shell", "stack": 24, "weight": 1.2},
+			"24 shells for shotguns. 1.2 kg.")
+	register("ammo_cells", "Energy Cells", Rarity.UNCOMMON, 90, ["ammo"],
+			{"ammo_kind": "cell", "stack": 4, "weight": 2.4},
+			"4 cells for energy guns. One fills the battery at once; it also refills slowly on its own. 2.4 kg.")
+	register("ammo_grenades", "Grenades", Rarity.RARE, 150, ["ammo"],
+			{"ammo_kind": "grenade", "stack": 6, "weight": 1.8},
+			"6 grenades for launchers outside the heavy chamber. 1.8 kg.")
 	# Mounted guns (a vehicle seat's "gun"): drawn by whoever sits there,
 	# never carried, looted or sold.
 	register("mount_roof_gun", "Roof Gun", Rarity.RARE, 0, ["mounted"],

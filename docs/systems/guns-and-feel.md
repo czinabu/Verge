@@ -4,6 +4,31 @@ Rules for loadout slots and keys, attachments, power weapons, recoil, handling, 
 broken: read this file before changing anything it covers, and keep it up to
 date in the same PR.
 
+- Ammo is loot (DESIGN.md "Ammo and energy cells"), in `Ammo`
+  (`core/items/ammo.gd`). A gun's kind comes from its tags or an
+  `ammo_kind` stat (`Ammo.kind_of`, set by `Loadout._setup_weapon`); heavy
+  weapons and mounted guns have none and keep their own shots. Where gear
+  is at stake (`Raid.pack_ammo`, set on the player as
+  `Actor.ammo_from_pack` by `Raid.add_player` and the client's copy in
+  `NetSession`) `Gun.reserve_ammo` reads the pack's rounds of that kind
+  (`Ammo.count`) and setting it does nothing, so code that restores or
+  tops up a reserve (a swap, the arena, the base range) never makes rounds
+  out of nothing; a bot, the arena, the range and the base keep the gun's
+  own. A reload (`Gun._load`) takes loose rounds first
+  (`Actor.ammo_loose`), then opens a stack from the pack (`Ammo.take`).
+  Loose rounds count as whole stacks only, rounded down, when carried,
+  dropped or brought home (`Actor.get_drop_items`); the scrap kit's free
+  rounds (`Ammo.give_free`, `Actor.ammo_free`) are spent first and never
+  become a stack, so deploying and signing out never farms ammo. The
+  server sends the pack and the loose rounds together (`NetSession._inventory`)
+  whenever either changes; a client's predicted reload is overwritten by
+  them. An energy gun (`Gun.battery`, any gun of kind "cell") loads one
+  cell a reload, which fills it, and refills on its own after
+  `recharge_delay`, from empty to full in `recharge_time`, put away too.
+  Caches (`Raid._with_ammo`, its own `_ammo_rng`) and bots (`spawn_bot`,
+  seeded from the bot's seed) roll stacks apart from the world's dice. Ammo
+  is crafted at the fabricator with no blueprint (`Crafting.is_known`) and
+  pays no salvage when lost.
 - A loadout carries one primary, one melee weapon and one sidearm. Keys are by
   type, not equip order: 1 primary, 2 sidearm, 3 melee, and 4 the heavy weapon
   in the watch's chamber (`Actor.slot_order`, `weapon_for_key`,

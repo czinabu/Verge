@@ -41,7 +41,26 @@ var pellets := 1
 var fire_interval := 0.11
 var mag_size := 30
 var ammo_in_mag := 30
-var reserve_ammo := 120
+## Spare rounds. On a body that reloads from its pack (`_pack_fed`) this
+## reads the rounds of the gun's kind it carries (`Ammo.count`) and setting
+## it does nothing: the rounds are the pack's, not the gun's.
+var reserve_ammo: int:
+	get:
+		return Ammo.count(actor, ammo_kind) if _pack_fed() else _reserve
+	set(value):
+		if not _pack_fed():
+			_reserve = value
+var _reserve := 120
+## What it loads from the pack (`Ammo.kind_of`, set by `Loadout`): "light",
+## "rifle", "shell", "cell", "grenade", or "" to keep its own reserve.
+var ammo_kind := ""
+## An energy gun: its mag is a battery. A reload loads one cell and fills
+## it, and it refills on its own, `recharge_delay` seconds after the last
+## shot, from empty to full in `recharge_time`, put away too.
+var battery := false
+var recharge_delay := 1.5
+var recharge_time := 30.0
+var _recharged := 0.0
 var reload_time := 1.7
 var max_range := 150.0
 var spread_deg := 1.2
@@ -480,12 +499,44 @@ func tick(delta: float) -> void:
 	if _reload_left > 0.0:
 		_reload_left -= delta
 		if _reload_left <= 0.0:
-			var need := mini(mag_size - ammo_in_mag, reserve_ammo)
-			ammo_in_mag += need
-			reserve_ammo -= need
+			_load()
 			jammed = false
 			fouling = 0.0
 			_reload_sound("reload_in")
+
+
+	if battery and _reload_left <= 0.0 and ammo_in_mag < mag_size and _since_fire > recharge_delay:
+		_recharged += float(mag_size) / maxf(recharge_time, 0.01) * delta
+		var whole := int(_recharged)
+		if whole > 0:
+			_recharged -= whole
+			ammo_in_mag = mini(mag_size, ammo_in_mag + whole)
+	else:
+		_recharged = 0.0
+
+
+## Ends a reload: rounds from the reserve into the mag. An energy gun loads
+## one cell, which fills it.
+func _load() -> void:
+	var need := mag_size - ammo_in_mag if not battery else 1
+	if need <= 0:
+		return
+	var got := 0
+	if _pack_fed():
+		got = Ammo.take(actor, ammo_kind, need)
+	else:
+		got = mini(need, _reserve)
+		_reserve -= got
+	if battery:
+		if got > 0:
+			ammo_in_mag = mag_size
+	else:
+		ammo_in_mag += got
+
+
+## True when reloads come from the carrier's pack (`Actor.ammo_from_pack`).
+func _pack_fed() -> bool:
+	return ammo_kind != "" and actor != null and actor.ammo_from_pack
 
 
 func handle_input(cmd: ActorCommand, delta: float) -> void:

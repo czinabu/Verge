@@ -61,6 +61,13 @@ const RECIPES := {
 	"dmr_longshot_mk3": {"blueprint": "bp_dmr_longshot", "tier": 3, "parts": MK3_PARTS},
 	"shotgun_breacher_mk2": {"blueprint": "bp_shotgun_breacher", "tier": 2, "parts": MK2_PARTS},
 	"shotgun_breacher_mk3": {"blueprint": "bp_shotgun_breacher", "tier": 3, "parts": MK3_PARTS},
+	# Ammo (DESIGN.md "Ammo and energy cells"): one stack a craft, from
+	# scrap, needing no blueprint ("").
+	"ammo_light": {"blueprint": "", "scrip": 20, "parts": {"scrap_metal": 1}},
+	"ammo_rifle": {"blueprint": "", "scrip": 30, "parts": {"scrap_metal": 1}},
+	"ammo_shells": {"blueprint": "", "scrip": 25, "parts": {"scrap_metal": 1}},
+	"ammo_cells": {"blueprint": "", "scrip": 60, "parts": {"power_cell": 1}},
+	"ammo_grenades": {"blueprint": "", "scrip": 100, "parts": {"scrap_metal": 2, "circuit_board": 1}},
 	"mech_bulwark": {"blueprint": "bp_mech_bulwark", "scrip": 2000,
 		"parts": {"reactor_core": 1, "alloy_ingot": 3, "power_cell": 2}},
 	"jet_kestrel": {"blueprint": "bp_jet_kestrel", "scrip": 2000,
@@ -89,6 +96,13 @@ static func ids() -> Array[String]:
 
 static func has_recipe(id: String) -> bool:
 	return RECIPES.has(id)
+
+
+## True if `id` can be made with these known blueprints: its blueprint is
+## among them, or it needs none.
+static func is_known(id: String, known: Array) -> bool:
+	var blueprint := blueprint_of(id)
+	return RECIPES.has(id) and (blueprint == "" or blueprint in known)
 
 
 ## The blueprint item a recipe needs, or "".
@@ -173,7 +187,7 @@ static func learn(stash: Array[String], known: Array[String]) -> Array[String]:
 static func blocked(stash: Array, known: Array, scrip: int, id: String) -> String:
 	if not RECIPES.has(id) or LaunchScope.holds_item(id):
 		return "That cannot be crafted."
-	if blueprint_of(id) not in known:
+	if not is_known(id, known):
 		return "Blueprint not found yet."
 	var need := needs(id)
 	for part: String in need:
