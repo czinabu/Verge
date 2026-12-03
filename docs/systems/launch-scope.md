@@ -33,9 +33,11 @@ anything it covers, and keep it up to date in the same PR.
   `Main.open_market` refuse), "trophies" (`BaseLayout.spots` gives the
   trophy shelf and the artifact case none, and the stores build no shelf
   for them), "lounge" (`BasePlan.held`: its doorway is sealed with no room
-  behind it, the plan table leaves it out, its upgrades are not ready) and
-  "base_visits" (no "Invite to base" on the phone, `SocialService.invite`
-  refuses one, Wren drops her line about visitors).
+  behind it, the plan table leaves it out, its upgrades are not ready).
+  Base visits ship at launch (Caleb's call, 3 December 2026): "base_visits"
+  is off `HELD`, but its checks stay (`SocialService.invite` and `visit`,
+  the phone's "Invite to base", Wren's line about visitors), so holding it
+  again is one word.
 - Items (`LaunchScope.holds_item`): anything tagged "rover", "walker",
   "aircraft", "car" (the race cars), "artifact" or "wildlife" (the Marsh's parts, which nothing at
   launch drops), anything crafted from a held part (the Marsh's blades), and

@@ -25,6 +25,11 @@ extends RefCounted
 ##     jobs a day in person (`core/social/plaza_locals.gd`). They are held and
 ##     paid like any other job, are never rerolled, and the board's own lists
 ##     leave them out: you take one by talking to him.
+##   - One daily a day is a lone-wolf job (`LONE_OFFERS`, "alone" in its
+##     entry, docs/solo-and-community.md 1.4): it counts only a life lived
+##     with no squad (the result's "alone", `Raid` sets it), and pays a
+##     little more than a plain daily. A reward for playing alone, not a
+##     shield: a squad that splits up to farm it gains one daily.
 ##   - Jobs push variety and never reward camping or farming new players:
 ##     nothing counts player kills, and an extract only counts with real loot.
 
@@ -34,6 +39,8 @@ const DAILY_OFFERS := 3
 const WEEKLY_OFFERS := 1
 ## Rook's favours on offer each day.
 const FAVOR_OFFERS := 1
+## Lone-wolf dailies on offer each day (kind "daily" with "alone").
+const LONE_OFFERS := 1
 ## A sign-out only counts as an extract for a contract with at least this much
 ## loot home (carried out plus banked), so signing straight out farms nothing.
 const EXTRACT_MIN_VALUE := 100
@@ -46,8 +53,8 @@ const DAY := 86400
 ## The jobs. Each: "title" (what the board says), "stat" (what counts, see
 ## `amount`), "goal", "kind" ("daily", "weekly" or "favor", which ends with
 ## its day like a daily), "scrip" paid on finishing,
-## and optionally "items" (item ids paid if they exist) and "reward_tag" (one
-## item with that tag). Stats:
+## and optionally "items" (item ids paid if they exist), "reward_tag" (one
+## item with that tag) and "alone" (a lone-wolf job, `counts_in`). Stats:
 ##   kills         enemies killed (bots, warlords and players alike)
 ##   warlords      warlords killed
 ##   strongpoints  strongpoints taken while standing in them
@@ -80,6 +87,14 @@ const JOBS := {
 	"haul": {"title": "Bring home 600 scrip of loot", "stat": "loot_value", "goal": 600, "kind": "daily", "scrip": 150},
 	"salvage": {"title": "Bring home 4 materials", "stat": "carry:material", "goal": 4, "kind": "daily", "scrip": 140},
 	"extract": {"title": "Sign out with loot 2 times", "stat": "extracts", "goal": 2, "kind": "daily", "scrip": 120},
+	# Lone-wolf dailies: a plain daily's work, done with no squad, for a
+	# little more.
+	"lone_haul": {"title": "Lone wolf: bring home 500 scrip of loot", "stat": "loot_value", "goal": 500,
+			"kind": "daily", "alone": true, "scrip": 200},
+	"lone_cull": {"title": "Lone wolf: kill 6 enemies", "stat": "kills", "goal": 6, "kind": "daily", "alone": true,
+			"scrip": 190},
+	"lone_extract": {"title": "Lone wolf: sign out with loot", "stat": "extracts", "goal": 1, "kind": "daily",
+			"alone": true, "scrip": 160},
 	"veteran": {"title": "Sign out with loot 8 times", "stat": "extracts", "goal": 8, "kind": "weekly", "scrip": 700,
 			"items": ["upgrade_data"], "reward_tag": "blueprint"},
 	"warmonger": {"title": "Kill 50 enemies", "stat": "kills", "goal": 50, "kind": "weekly", "scrip": 800,
@@ -155,12 +170,13 @@ static var _jobs := {}
 
 
 ## The jobs of a kind ("daily", "weekly") with a world tag ("" for the jobs
-## that count anywhere).
-static func ids(kind: String, tag := "") -> Array[String]:
+## that count anywhere). `alone` picks the lone-wolf jobs instead of the rest.
+static func ids(kind: String, tag := "", alone := false) -> Array[String]:
 	var out: Array[String] = []
 	var all := jobs()
 	for id: String in all:
-		if all[id].kind == kind and str(all[id].get("world_tag", "")) == tag and not held_back(id):
+		if all[id].kind == kind and str(all[id].get("world_tag", "")) == tag and not held_back(id) \
+				and bool(all[id].get("alone", false)) == alone:
 			out.append(id)
 	return out
 
@@ -201,6 +217,7 @@ static func offers_for(day: int, reroll := 0, avoid: Array = []) -> Array[String
 	var out: Array[String] = _pick(ids("daily"), DAILY_OFFERS, hash(["daily", day, reroll]), avoid)
 	out.append_array(_pick(ids("weekly"), WEEKLY_OFFERS, hash(["weekly", week_of(day)]), []))
 	out.append_array(_pick(ids("favor"), FAVOR_OFFERS, hash(["favor", day]), []))
+	out.append_array(_pick(ids("daily", "", true), LONE_OFFERS, hash(["lone", day, reroll]), avoid))
 	for tag in tags():
 		out.append_array(_pick(ids("daily", tag), TAGGED_DAILY_OFFERS, hash(["daily", tag, day, reroll]), avoid))
 		out.append_array(_pick(ids("weekly", tag), TAGGED_WEEKLY_OFFERS, hash(["weekly", tag, week_of(day)]), []))
@@ -208,8 +225,10 @@ static func offers_for(day: int, reroll := 0, avoid: Array = []) -> Array[String
 
 
 ## Whether a finished life counts toward a job at all: a world's own job
-## only in a world with its tag.
+## only in a world with its tag, a lone-wolf job only a life with no squad.
 static func counts_in(info: Dictionary, result: Dictionary) -> bool:
+	if bool(info.get("alone", false)) and not bool(result.get("alone", false)):
+		return false
 	var tag := str(info.get("world_tag", ""))
 	return tag == "" or str(result.get("contract_tag", "")) == tag
 

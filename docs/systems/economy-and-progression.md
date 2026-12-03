@@ -137,6 +137,14 @@ date in the same PR.
   `cache:<source>` (once per fill, `LootContainer.looted_by`), `banks` and
   `hold_seconds` (stood in a site your side holds, `Raid._count_holding`;
   Ashfront's "warzone" jobs).
+  Lone-wolf jobs (docs/solo-and-community.md 1.4): dailies with "alone"
+  in their entry, kept out of the plain dailies (`Contracts.ids`'s
+  `alone`) and offered `LONE_OFFERS` a day beside them. They count only a
+  result with "alone" true (`Contracts.counts_in`), which the `Raid` sets
+  when no squadmate shared the world at any point that life
+  (`PlayerState.squadded`, set by `Raid._note_squad` from a phone squad's
+  "party:" key; a clan is not a squad). They pay a little more than the
+  plain daily and never protect anyone.
 - The player market (DESIGN.md section 10, "Two worlds, one loop"): rules
   once in `core/economy/market.gd` (static, like `Economy`: what trades, the
   price band, fees, the daily cap; Mk3, heavy weapons, artifacts and relics

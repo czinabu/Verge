@@ -3,6 +3,7 @@ extends Node
 ##   godot --headless --path . res://tests/test_runner.tscn
 ## Exits with code 0 when everything passes, 1 otherwise.
 
+const WarSchedule := preload("res://core/war/war_schedule.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const RaidRoster := preload("res://core/ui/raid_roster.gd")
@@ -36,6 +37,11 @@ func _ready() -> void:
 	Raid.enemies = true
 	OS.set_environment("ARES_ENEMIES", "1")
 	OS.set_environment("ARES_ENEMY_CAP", "0")
+	# The scheduled war events stand still at a Wednesday noon US Eastern, so
+	# no War night starts in the middle of a check (the schedule's own checks
+	# move the clock by hand); servers this starts inherit it.
+	WarSchedule.frozen_at = 1796230800
+	OS.set_environment(WarSchedule.CLOCK_ENV, str(WarSchedule.frozen_at))
 	# DEV MODE: tests never run on the dev save, whatever the machine has.
 	DevMode.persist = false
 	DevMode.enabled = false

@@ -136,6 +136,7 @@ const MasteryTracker := preload("res://core/progression/mastery_tracker.gd")
 const RenownLedger := preload("res://core/progression/renown_ledger.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const ArmyStanding := preload("res://core/economy/army_standing.gd")
+const WarSchedule := preload("res://core/war/war_schedule.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
 const WarDirector := preload("res://core/war/war_director.gd")
@@ -280,6 +281,9 @@ var warlords := {}
 ## [{"kind", "text", "at" (unix seconds)}]. Authority only (`note_moment`).
 var moments: Array[Dictionary] = []
 var _event_in := 0.0
+## The wall clock (Unix) the scheduled war events were last checked at
+## (`_tick_schedule`), 0 before the first look.
+var _schedule_seen := 0
 var _event_bots: Array[Actor] = []
 ## Rival raiders in the world (`WorldDef.raider_count`, authority only), one
 ## entry each: {"bot": Actor, "leaves_at": clock time it heads out,
@@ -1056,6 +1060,8 @@ func _nearest_spawn(spawns: Array[Node3D], to: Vector3) -> int:
 
 ## World events: one at a time, more often the hotter the war.
 func _tick_events(delta: float) -> void:
+	if world.scheduled_events:
+		_tick_schedule()
 	if world.event_interval <= 0.0:
 		return
 	if not event.is_empty():
@@ -1077,9 +1083,30 @@ func _tick_events(delta: float) -> void:
 		start_event(kinds[rng.randi() % kinds.size()])
 
 
+## The scheduled war events (`WarSchedule`, authority only): when a slot's
+## time passes, its event starts here at once, in place of whatever event
+## was running. The first look only notes the time, so a world started (or
+## a game loaded) after a slot never starts a late one.
+func _tick_schedule() -> void:
+	var now := WarSchedule.now()
+	if _schedule_seen == 0 or now < _schedule_seen:
+		_schedule_seen = now
+		return
+	if now == _schedule_seen:
+		return
+	var slot := WarSchedule.due(_schedule_seen, now)
+	_schedule_seen = now
+	if slot.is_empty():
+		return
+	end_event()
+	if start_event(str(slot.kind), str(slot.title)):
+		war_feed.emit("%s: the war calls everyone to %s" % [slot.title, world.display_name])
+
+
 ## Starts a world event now. Returns false when one is running or the map
-## has nowhere to put it.
-func start_event(kind: String) -> bool:
+## has nowhere to put it. `title` names it in place of its kind's own (a
+## scheduled war event's).
+func start_event(kind: String, title := "") -> bool:
 	var spawns := _map_nodes("spawn_bot")
 	if not event.is_empty() or spawns.is_empty():
 		return false
@@ -1128,6 +1155,8 @@ func start_event(kind: String) -> bool:
 		war_feed.emit("A supply pod came down %s" % _whereabouts(at))
 	event["at"] = at
 	event["ends"] = clock + world.event_lifetime
+	if title != "":
+		event["title"] = title
 	event_changed.emit(event)
 	return true
 
@@ -2076,6 +2105,7 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	add_child(state.mastery)
 	state.mastery.setup(actor, p_mastery)
 	players.append(state)
+	_note_squad(str(squads.get(state.owner, "")))
 	if mode == Mode.SOLO:
 		player = actor
 		mastery = state.mastery
@@ -4774,6 +4804,21 @@ func set_squad(owner: String, squad: String) -> void:
 		squads.erase(owner)
 	else:
 		squads[owner] = "squad:" + squad
+		_note_squad(squads[owner])
+
+
+## Marks every life in this world whose owner shares a phone squad
+## ("party:", `NetSession._set_squad_key`) with another player here as not
+## alone, for good this life (the result's "alone", lone-wolf contracts).
+## A clan is not a squad here.
+func _note_squad(key: String) -> void:
+	if not key.begins_with("squad:party:"):
+		return
+	var sharing := players.filter(func(s: PlayerState) -> bool: return squads.get(s.owner, "") == key)
+	if sharing.size() < 2:
+		return
+	for s: PlayerState in sharing:
+		s.squadded = true
 
 
 ## The key a squad portal checks: the player's squad if they have one, else
@@ -5916,6 +5961,8 @@ func _finish_player(state: PlayerState, outcome: String, cause: String, killed_b
 		"world_id": world.id,
 		# Which of a world's own contracts count (`WorldDef.contract_tag`).
 		"contract_tag": world.contract_tag,
+		# Lived with no squadmate in this world at any point (lone-wolf jobs).
+		"alone": not state.squadded,
 		"loot": loot,
 		"kept_gear": kept,
 		"brought_home": brought_home,
@@ -6189,6 +6236,9 @@ class PlayerState:
 	var kills := 0
 	## Contract counters for this life: stat -> count (`Raid._count`).
 	var tally := {}
+	## Whether a squadmate (a phone squad, not a clan) was in this world with
+	## them at any point this life (`Raid._note_squad`).
+	var squadded := false
 	## Army contracts: damage done this life to the army they work for (a
 	## betrayal past `WorldDef.betrayal_damage`), and the armies they turned
 	## on, which take them back no more this life.
