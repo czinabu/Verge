@@ -78,6 +78,14 @@ static func run(t: Node) -> void:
 	raid.bots[3].kill("bullet", a)
 	t.check(a.renown - paid > roundi(10 * 1.1), "kills pay more renown in a hot war (%d)" % (a.renown - paid))
 	t.check(Hud.standing_text(a) != "" and WarDirector.level_for(raid.war.intensity) == "All-out war", "the HUD can name the war's level")
+	raid.war.intensity = 0.5
+	b.global_position = Vector3(0, 300, 400)
+	await t.frames(2)
+	var before_death := raid.war.intensity
+	a.kill("bullet", raid.bots[4])
+	await t.frames(2)
+	t.check(raid.war.intensity - before_death < raid.war.player_kill_heat * 0.5,
+			"a player killed by a bot heats the war like any bot kill, not like PvP (+%.3f)" % (raid.war.intensity - before_death))
 	await t._end_raid(raid)
 	t.check(Worlds.get_world("frostline").war_scale == 0.0 and Worlds.get_world("ashfront").war_scale > 0.0,
 			"Frostline stays quiet and Ashfront does not")

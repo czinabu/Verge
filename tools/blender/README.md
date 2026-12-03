@@ -98,3 +98,25 @@ Variants import their base and change its constants (`marksman.py` from
 `carbine.py`, `smg.py` and `shotgun.py` from `conventional.py`,
 `machine_pistol.py` and `hand_cannon.py` from `pistol.py`), so a family
 keeps one grip, trigger and sight line.
+
+## Buildings
+
+A world's buildings are built from code in `buildings/` with the kit in
+`bkit.py` (faces built straight into one mesh: walls cut round their
+windows, recesses, ledges, parapets, soot, joints, lamps, pipes), one
+module an archetype (`block.py`, `hall.py`, `shed.py`, `stack.py`). Each
+is modelled round its footprint's middle on the ground its solid box
+stands on, at that box's exact size; the faces only name a kit material (concrete,
+concrete_dark, metal, glass, glass_lit, interior, soot, rust, ember, trim,
+hazard, glow), which the game draws with its triplanar surfaces, so there are no
+UVs. Which buildings, and their sizes, come from the game:
+
+```
+godot --headless --path . -s tools/blender/game_buildings.gd -- ashfront tools/blender/buildings/ashfront.json
+tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --export assets/buildings/ashfront   # every building
+tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --out /tmp/b --only hall   # studio renders of one archetype
+godot --headless --path . --import                                            # then import, and commit the .import files
+```
+
+Each building's wear (lit and burnt-out windows, where the parapet fell)
+is seeded by its file name, so a rebuild makes the same model.
