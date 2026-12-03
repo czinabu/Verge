@@ -31,8 +31,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	cam.add_child(lamp)
 	lamp.position = Vector3(0.6, 0.4, 0)
 	# Each row: a helmet and an armor frame worn together.
-	var helmets := ["", "visor_scav", "helm_spotter", "helm_seeker", "helm_warden", "helm_ember"]
-	var frames := ["", "plate_light", "frame_runner", "frame_trooper", "frame_bulwark", "frame_trooper"]
+	var helmets := ["", "visor_scav", "helm_spotter", "helm_seeker", "helm_warden", "helm_ember", "helm_ronin", "helm_apex"]
+	var frames := ["", "plate_light", "frame_runner", "frame_trooper", "frame_bulwark", "frame_trooper", "frame_ronin", "frame_apex"]
 	var sheet := Image.create(3 * 320, helmets.size() * 320, false, Image.FORMAT_RGBA8)
 	for row in helmets.size():
 		Loadout.wear_helmet(player, helmets[row])
@@ -67,7 +67,10 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	cam.add_child(fill)
 	fill.position = Vector3(-0.8, 0.6, 0.2)
 	var close := ["visor_scav", "helm_spotter", "helm_spotter_mk2", "helm_seeker", "helm_seeker_mk2",
-			"helm_warden", "helm_warden_mk2", "helm_ember", "helm_ember_mk2"]
+			"helm_warden", "helm_warden_mk2", "helm_ember", "helm_ember_mk2", "helm_ronin", "helm_apex"]
+	# HELMETS=<id,...> shoots only those close up.
+	if OS.get_environment("HELMETS") != "":
+		close = Array(OS.get_environment("HELMETS").split(","))
 	var cells := 4
 	var px := 300
 	var closeups := Image.create(cells * px, close.size() * px, false, Image.FORMAT_RGBA8)
