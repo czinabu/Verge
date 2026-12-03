@@ -137,6 +137,16 @@ static func _poses(t: Node) -> void:
 	t.check(skin._in_hand == p.get_active_weapon(), "the weapon back in hand")
 
 	# A crate: the off hand reaches in, the weapon hand keeps its hold.
+	# Measured from the weapon hand once it has settled back from the heal
+	# (on a slow real-time runner it could still be drawing the weapon, and
+	# that drift counted as the reach's, 8 cm on CI), up to two seconds.
+	var still := 0
+	for i in 120:
+		var was: Vector3 = seen[1]
+		await t.frames(1)
+		still = still + 1 if ((seen[1] as Vector3) - was).length() < 0.002 else 0
+		if still >= 10:
+			break
 	var rest: Array = seen.duplicate()
 	var box := await _loot(t, raid, p, false)
 	var moved := [0.0, 0.0]
