@@ -48,6 +48,14 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["works_air", Vector2(70, 236), Vector2(0, 150), 45.0],
 		["works_cross", Vector2(46, 158), Vector2(-20, 152), 1.8],
 		["works_field", Vector2(-95, 205), Vector2(0, 150), 2.0],
+		# The buildings Blender models, up close: a hall's street front
+		# across the street, and the Foundry's tallest block.
+		["works_front", Vector2(6, 168), Vector2(-9, 140), 1.8],
+		["foundry_block", Vector2(36, 32), Vector2(15, -2), 2.5],
+		["carrier", Vector2(176, 168), Vector2(134, 132), 3.0],
+		# The Foundry's blown-out top corners, from a rooftop's height.
+		["foundry_damage", Vector2(-34, 12), Vector2(-15, -11), 22.0],
+		["foundry_damage2", Vector2(30, 10), Vector2(13, -15), 18.0],
 	]
 	# ASH_VIEWS=field,runway shoots only those, and skips the map and war
 	# shots after them.
@@ -62,6 +70,11 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, aim)
 		await v._settle(40)
 		await v._shot(out_dir.path_join("ashfront_%s.png" % view[0]))
+		# What the view costs to draw, to compare a change's before and after.
+		print("ashfront_%s: %d draws, %d objects, %d primitives" % [view[0],
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	# The planet's doom (`doom.gd`): toward the shattered moon from the
 	# middle, with a piece of it coming down and lightning in the cloud.
 	if only == "" or "doom" in only.split(","):

@@ -92,8 +92,33 @@ The four power weapons are built the same way (`rail_lance.py`,
 rings and frames in `power_parts.py`), their hand places kept where the old
 box models had them. Parts marked "Glow" are lit in the weapon's own colour
 by the game, and the Storm Cannon's barrels hang under a "Barrels" empty on
-the spin axis so the game can turn them.
+the spin axis so the game can turn them. The Helion and Rail Lance ride
+the shoulder, so each has an open sight out on the left where the eye is
+and a "Sight" marker; the Storm Cannon and Arc Mortar are braced at the
+hip, the off hand over a carry handle on top.
 
 ```
 tools/blender/run.sh tools/blender/build_guns.py -- --guns rail_lance,helion,arc_mortar,storm_cannon --out /tmp/power --export assets/weapons/verge
 ```
+
+## Buildings
+
+A world's buildings are built from code in `buildings/` with the kit in
+`bkit.py` (faces built straight into one mesh: walls cut round their
+windows, recesses, ledges, parapets, soot, joints, lamps, pipes), one
+module an archetype (`block.py`, `hall.py`, `shed.py`, `stack.py`). Each
+is modelled round its footprint's middle on the ground its solid box
+stands on, at that box's exact size; the faces only name a kit material (concrete,
+concrete_dark, metal, glass, glass_lit, interior, soot, rust, ember, trim,
+hazard, glow), which the game draws with its triplanar surfaces, so there are no
+UVs. Which buildings, and their sizes, come from the game:
+
+```
+godot --headless --path . -s tools/blender/game_buildings.gd -- ashfront tools/blender/buildings/ashfront.json
+tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --export assets/buildings/ashfront   # every building
+tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --out /tmp/b --only hall   # studio renders of one archetype
+godot --headless --path . --import                                            # then import, and commit the .import files
+```
+
+Each building's wear (lit and burnt-out windows, where the parapet fell)
+is seeded by its file name, so a rebuild makes the same model.

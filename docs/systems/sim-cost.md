@@ -45,3 +45,12 @@ such a body reuse its last real move's outcome instead of making a new one:
 (`tests/body_rest_tests.gd`). Anything new that changes a standing body's
 position or floor without a move (a floor that moves, a push) must either
 show in those conditions or set `_rest_ok` false.
+
+## Strongpoints look only near themselves
+
+`Raid._tick_strongpoints` asks `ActorIndex.near` for the bodies round each
+site and checks only those (`Strongpoint.covers`), kept in the living
+list's order, instead of checking every living body against every site:
+on a 120-bot Ashfront about 69 checks a frame instead of 1,176. A full
+scan gives the same counts (`tests/strongpoint_index_tests.gd`, with
+`ActorIndex.enabled` off).
