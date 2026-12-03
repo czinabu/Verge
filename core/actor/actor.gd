@@ -577,8 +577,17 @@ func _init() -> void:
 	add_child(hand)
 
 
+func _enter_tree() -> void:
+	ActorIndex.changed()
+
+
+func _exit_tree() -> void:
+	ActorIndex.changed()
+
+
 func _ready() -> void:
 	add_to_group("actors")
+	ActorIndex.changed()
 	collision_layer = LAYER_ACTORS
 	collision_mask = LAYER_WORLD | LAYER_ACTORS | LAYER_VEHICLES
 	floor_snap_length = 0.3
