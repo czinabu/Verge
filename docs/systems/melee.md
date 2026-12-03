@@ -240,7 +240,9 @@ date in the same PR.
   grip and threads a nut on for a pommel, and it runs dim and worn
   (`scrap_energy`, `scrap_wear`). A holstered blade is worn
   folded away (the last field of its `MELEE_MODELS` entry: "blade" draws the
-  blade into the hilt, "telescope" slides a spear shaft into itself) and
+  blade into the hilt, "telescope" slides a spear shaft, or an axe's or
+  hammer's haft above the hand, into itself, `Look._haft_fold`, so every
+  melee weapon is worn retracted) and
   slides out once drawn (`Look.set_extend`, timed by `ActorSkin._update_fold`).
   Folding is done in the shader's vertex step, so it is view-only.
 - Melee attacks share one button (Caleb's call): a tap of `ActorCommand.primary`

@@ -493,7 +493,8 @@ const GUN_GLOW := [
 ]
 ## Melee models picked by item tag, first match wins: file, length in meters,
 ## how far up from the pommel the hand grips it, and how it folds away when holstered (see `set_extend`): "blade" draws the
-## blade into the hilt, "telescope" slides the shaft into itself, "" keeps
+## blade into the hilt, "telescope" slides the shaft or haft into itself
+## (`_haft_fold`), "" keeps
 ## its shape, and how it is held ready in one hand (a key of
 ## `ActionPose.ready_holds`; two-handed weapons are carried instead), and
 ## the way its striking face (an axe's bit, a hammer's face, a blade's edge)
@@ -505,9 +506,9 @@ const GUN_GLOW := [
 ## hammer sideways through their swings). `melee_orientation_tests.gd`
 ## checks each face against the model's shape.
 const MELEE_MODELS := [
-	["hammer", "Verge_Hammer.glb", 1.15, 0.3, "", "upright", Vector3(1, 0, 0)],
+	["hammer", "Verge_Hammer.glb", 1.15, 0.3, "telescope", "upright", Vector3(1, 0, 0)],
 	["knife", "Verge_Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(1, 0, 0)],
-	["axe", "Verge_Axe.glb", 0.85, 0.12, "", "upright", Vector3(1, 0, 0)],
+	["axe", "Verge_Axe.glb", 0.85, 0.12, "telescope", "upright", Vector3(1, 0, 0)],
 	["spear", "", 2.1, 0.75, "telescope", "upright", Vector3(1, 0, 0)],
 	["starter", "Verge_Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
 	["hookblade", "Verge_Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
@@ -4187,9 +4188,27 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		_hook_bits(holder, _handles.get(key, {}), turn, pick[2])
 	# Scrap runs dim and worn: a faint edge on beaten metal.
 	_tech_melee(holder, energy_color(weapon.item_id), energy_strength(weapon.item_id) * (scrap_energy if scrap else 1.0),
-			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), {"mode": pick[4]},
+			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), _haft_fold(holder, key, pick),
 			not ItemDB.has_tag(weapon.item_id, "hammer"))
 	return holder
+
+
+## How a melee model folds away (`_tech_melee`'s `fold`). A hafted model
+## that telescopes (an axe, a hammer) slides the haft between the top of
+## the weapon hand and its head into itself, so the head comes down to just
+## over the fist; anything else folds by its mode.
+var haft_keep := 0.15
+
+
+func _haft_fold(holder: Node3D, key: String, pick: Array) -> Dictionary:
+	if pick[4] != "telescope":
+		return {"mode": pick[4]}
+	var handle: Dictionary = _handles.get(key, {})
+	var hilt := -holder.position.y + HAND_WIDTH * 0.6
+	var top: float = handle.get("top", float(pick[2]) * 0.7)
+	if top - hilt < 0.05:
+		return {}
+	return {"hilt": hilt, "slide": top - hilt, "keep": haft_keep}
 
 
 ## The fitted grip of the weapon hand on each melee model, one finger pose
