@@ -29,13 +29,25 @@ static func of(mesh: Mesh, s: int) -> Array:
 	if entry != null and (entry[0] as WeakRef).get_ref() == mesh:
 		return entry[1]
 	var arrays := mesh.surface_get_arrays(s)
-	_cache[key] = [weakref(mesh), arrays]
+	_keep(mesh, s, arrays)
+	return arrays
+
+
+## Hands `of` the arrays a surface was just made from (after
+## `add_surface_from_arrays`), so a mesh built in code is never read back.
+## `arrays` is shared from then on: never change it.
+static func keep(mesh: Mesh, s: int, arrays: Array) -> void:
+	_keep(mesh, s, arrays)
+
+
+static func _keep(mesh: Mesh, s: int, arrays: Array) -> void:
+	var id := mesh.get_instance_id()
+	_cache["%d:%d" % [id, s]] = [weakref(mesh), arrays]
 	if not _watched.has(id):
 		_watched[id] = true
 		mesh.changed.connect(_forget.bind(id), CONNECT_ONE_SHOT)
 	if _cache.size() >= _sweep_at:
 		_sweep()
-	return arrays
 
 
 ## How many surfaces are kept (for checks).
