@@ -42,7 +42,7 @@ const SOCKET_NAMES := {
 ##   held    the `LaunchScope` feature that holds it back, if any (`held`)
 const ROOMS := {
 	"armory": {"title": "Armory", "opens": "armory_alcove", "holds": "Every weapon on one rack"},
-	"workshop": {"title": "Workshop", "opens": "", "holds": "Gunsmith bench and fabricator"},
+	"briefing": {"title": "Briefing", "opens": "", "holds": "The war table and the world board"},
 	"garage": {"title": "Garage", "opens": "garage_full", "holds": "Your vehicles, parked"},
 	"ops": {"title": "Ops", "opens": "ops_consoles", "holds": "Wardrobe, records, mastery, trader"},
 	"gear": {"title": "Gear hall", "opens": "gear_hall", "holds": "Armor, helmets, rigs, chips"},
@@ -78,10 +78,12 @@ const STYLES := {
 		"vault": {"title": "Vault", "blurb": "A double-sided island rack down the middle.", "unlock": "style_armory_vault"},
 		"gallery": {"title": "Gallery", "blurb": "Long guns stood in lit cases round the walls.", "unlock": "style_armory_gallery"},
 	},
-	"workshop": {
-		"bench": {"title": "Back bench", "blurb": "The bench against the back wall.", "unlock": ""},
-		"island": {"title": "Island", "blurb": "The bench in the middle under a lamp rig.", "unlock": "style_workshop_island"},
-		"pit": {"title": "Pit", "blurb": "A side bench by an inspection pit and hoist.", "unlock": "style_workshop_pit"},
+	# The briefing room's unlocks keep the ids they had as the workshop's
+	# styles, so accounts that bought them keep them.
+	"briefing": {
+		"table": {"title": "War table", "blurb": "The war table in the middle, the world board on the back wall.", "unlock": ""},
+		"theatre": {"title": "Theatre", "blurb": "Rows of seats facing the board, the table under it.", "unlock": "style_workshop_island"},
+		"pit": {"title": "Sunken table", "blurb": "The table down in a lit pit, the board on the side wall.", "unlock": "style_workshop_pit"},
 	},
 	"garage": {
 		"bays": {"title": "Bays", "blurb": "Two rows of painted bays.", "unlock": ""},
@@ -133,12 +135,19 @@ const FINISHES := {
 ## course behind it) and every room.
 const HUB := "hub"
 
+## Rooms and styles saved under an old name, read as the new one by
+## `clean`: the workshop became the briefing room (Caleb's pick, 3 December
+## 2026) once the gunsmith bench moved to the range, its back bench the war
+## table and its island the theatre.
+const RENAMED := {"workshop": "briefing"}
+const RENAMED_STYLES := {"briefing": {"bench": "table", "island": "theatre"}}
+
 ## A new account's base.
-const DEFAULT := {"W1": "armory", "W2": "workshop", "N1": "gear", "N2": "stores", "E1": "garage", "E2": "ops",
+const DEFAULT := {"W1": "armory", "W2": "briefing", "N1": "gear", "N2": "stores", "E1": "garage", "E2": "ops",
 	"F1": "lounge",
-	"shape": "hall", "styles": {"armory": "rack", "workshop": "bench", "garage": "bays", "ops": "consoles",
+	"shape": "hall", "styles": {"armory": "rack", "briefing": "table", "garage": "bays", "ops": "consoles",
 		"gear": "stands", "stores": "shelves", "lounge": "den"},
-	"finishes": {"hub": "steel", "armory": "steel", "workshop": "steel", "garage": "steel", "ops": "steel",
+	"finishes": {"hub": "steel", "armory": "steel", "briefing": "steel", "garage": "steel", "ops": "steel",
 		"gear": "steel", "stores": "steel", "lounge": "steel"}}
 
 
@@ -299,6 +308,8 @@ static func clean(saved: Variant) -> Dictionary:
 	if typeof(saved) == TYPE_DICTIONARY:
 		for socket: String in SOCKETS:
 			var room: Variant = saved.get(socket)
+			if typeof(room) == TYPE_STRING:
+				room = RENAMED.get(room, room)
 			if typeof(room) == TYPE_STRING and ROOMS.has(room) and not placed.has(room):
 				out[socket] = room
 				placed[room] = true
@@ -327,17 +338,32 @@ static func clean(saved: Variant) -> Dictionary:
 	var picked: Variant = saved.get("styles") if typeof(saved) == TYPE_DICTIONARY else null
 	var styled := {}
 	for room: String in STYLES:
-		var style: Variant = picked.get(room) if typeof(picked) == TYPE_DICTIONARY else null
+		var style: Variant = _renamed_value(picked, room)
+		if typeof(style) == TYPE_STRING:
+			style = RENAMED_STYLES.get(room, {}).get(style, style)
 		styled[room] = style if typeof(style) == TYPE_STRING and STYLES[room].has(style) else default_style(room)
 	ordered["styles"] = styled
 	var worn: Variant = saved.get("finishes") if typeof(saved) == TYPE_DICTIONARY else null
 	var finished := {}
 	# Every room's finish, held-back ones too (`held`), so a plan keeps it.
 	for area: Variant in [HUB] + ROOMS.keys():
-		var finish: Variant = worn.get(area) if typeof(worn) == TYPE_DICTIONARY else null
+		var finish: Variant = _renamed_value(worn, area)
 		finished[area] = finish if typeof(finish) == TYPE_STRING and FINISHES.has(finish) else "steel"
 	ordered["finishes"] = finished
 	return ordered
+
+
+## What `saved` (a plan's styles or finishes) holds for `room`, or under the
+## room's old name (`RENAMED`), or null.
+static func _renamed_value(saved: Variant, room: String) -> Variant:
+	if typeof(saved) != TYPE_DICTIONARY:
+		return null
+	if saved.has(room):
+		return saved[room]
+	for old: String in RENAMED:
+		if RENAMED[old] == room and saved.has(old):
+			return saved[old]
+	return null
 
 
 ## The socket a room stands in.

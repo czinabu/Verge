@@ -358,3 +358,16 @@ date in the same PR.
 ## Sign-out in PvE worlds
 
 `WorldDef.sign_out_combat_time` (negative by default, the PvP rule: no sign-out in a fight) turns on the quick PvE sign-out. Out of a fight it takes `sign_out_time` (the marsh sets 3 s, 6 s in the air); in one, `sign_out_combat_time`, and every hit given or taken restarts the count (`Raid._mark_combat`, `_sign_out_span`) so a boss or a wipe cannot be left behind. Beacon, gate and forced (disconnect) sign-outs are unchanged. The countdown shows on the watch icon and the crosshair ring as before.
+- Scheduled war events (Caleb's call, 3 December 2026,
+  docs/solo-and-community.md 2.1): `core/war/war_schedule.gd` holds the
+  slots in US Eastern time with daylight saving (War night every evening at
+  8 pm, the Weekend push Saturday and Sunday at 2 pm). A world with
+  `WorldDef.scheduled_events` (Ashfront) starts the slot's event at its time
+  on the authority (`Raid._tick_schedule`, in place of whatever event was
+  running, named by the slot's title, called on the war feed); the first
+  look only notes the time, so nothing starts late. Every machine works out
+  the same times from the wall clock (`WarSchedule.now`), the War Room counts
+  down in the last hour (Ashfront's `clock_moments`, kind "schedule") and
+  Marlo names the next call (`PlazaLocals.schedule_line`). The test runner
+  freezes the schedule's clock (`WarSchedule.frozen_at`, `CLOCK_ENV` for the
+  servers it starts) so no slot passes during a check.

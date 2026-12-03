@@ -9,6 +9,7 @@ extends WorldDef
 ## the only safe ground.
 
 const MapScript := preload("res://worlds/ashfront/map.gd")
+const WarSchedule := preload("res://core/war/war_schedule.gd")
 
 const CACHE_TABLE := [
 	{"id": "scrap_metal", "weight": 40.0},
@@ -406,6 +407,8 @@ func _init() -> void:
 	# The war's artillery (DESIGN.md "Shelling"): salvos walk across the
 	# field near the fighting, marked in red before they land.
 	shelling = 1.0
+	# War night and the Weekend push land here (docs/solo-and-community.md 2.1).
+	scheduled_events = true
 
 
 func faction_title(faction: String) -> String:
@@ -416,6 +419,16 @@ func faction_title(faction: String) -> String:
 ## the giants themselves (`giants.gd`): the War Room counts down to the
 ## lance and tells of the fall while the wreck still burns.
 func clock_moments(unix: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	# The next scheduled war event, counted down in its last hour.
+	var call := WarSchedule.countdown_line(unix)
+	if call != "":
+		out.append({"kind": "schedule", "text": call, "at": unix})
+	out.append_array(_colossus_moments(unix))
+	return out
+
+
+func _colossus_moments(unix: int) -> Array[Dictionary]:
 	var since: float = MapScript.GIANTS.since_lance(fmod(float(unix), 100000.0))
 	if since >= 0.0 and since < MapScript.GIANTS.WRECK_GONE:
 		return [{"kind": "colossus", "text": "An orbital lance brought the Colossus down", "at": unix - int(since)}]

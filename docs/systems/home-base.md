@@ -17,7 +17,7 @@ date in the same PR.
   The base is modular (Caleb's call, DESIGN.md "Home base"): a hub with seven
   doorways of one size (`BasePlan.SOCKETS`, `HomeBase.socket_transform`)
   and seven rooms standing in them, one each (`BasePlan.ROOMS`: armory,
-  workshop, garage, ops, gear hall, stores, lounge). The seventh socket,
+  briefing, garage, ops, gear hall, stores, lounge). The seventh socket,
   "F1", is in the hub's front wall left of the door in the hall and the
   courtyard, and off the corridor's left wall in the spine and the ring,
   whose hub walls are full (`HomeBase.corridor_socket`,
@@ -36,7 +36,7 @@ date in the same PR.
   (`HomeBase.room_spot`, `STATIONS`' "room", `BENCH_AT`) and placed through
   `room_transform`, so it moves with its room; a display kind's room is
   `HomeBase.KIND_ROOMS`. Ask where something is with `room_at` (and
-  `in_armory`, `in_workshop`, `in_garage`), never with coordinates. The
+  `in_armory`, `in_briefing`, `in_garage`), never with coordinates. The
   plan also picks the hub's shape (`BasePlan.SHAPES`: hall, ring, spine,
   courtyard; `HomeBase.HUB_SIZES`, `shape_socket`, `in_hub`, `range_from`,
   `front_half`, `mirror_at`, `deploy_span`, so ask those, never the hall's
@@ -84,9 +84,36 @@ date in the same PR.
   against the test lane's left wall before its counter, facing across the
   lane (the counter stands `lane_counter` in to leave it room). Ask
   `bench_transform`, which follows the range upgrade, never a room. The
-  fabricator stays in the workshop (`in_workshop`, `craft_transform`), on
-  the spot each workshop style gives the bench (`style_spot("workshop",
-  "bench", ...)`). The
+  fabricator stands in the stores (`craft_transform`, `CRAFT_AT`), on the
+  spot each stores style gives it (`style_spot("stores", CRAFT_ID, ...)`).
+  The briefing room was the workshop (Caleb's pick, 3 December 2026): a
+  saved plan's "workshop" and its styles are read as the briefing room's
+  by `BasePlan.clean` (`RENAMED`, `RENAMED_STYLES`), and its styles' unlocks
+  keep the workshop's ids (`style_workshop_island` is the theatre,
+  `style_workshop_pit` the sunken table), so nothing an account bought is
+  lost. Each style places the war table and the world board
+  (`style_station_spot(room, "table" or "board", ...)`) and
+  `_furnish_briefing` builds them, and the ready pads before the table.
+  The war table's hologram (`briefing_header`) says where the open portal
+  leads, or how many of `pad_people()` stand on a pad (`ready_count`); the
+  world board
+  (`board_cells`) has a column for each of `board_worlds()`
+  (`board_text`), read from `HomeBase.world_status`, which `Main._open_base`
+  sets to the session's own `NetSession.world_status` so it stays current
+  (empty offline: "No word offline"). The table is an Interactable
+  (`HomeBase.WarTable`): using it (`use_war`) emits `war_used` and
+  `main.gd` brings the view in with the bench's view (`BenchView.target`
+  "war", `war_transform`); the wheel turns `war_choice` through
+  `Portal.from_base()` (`war_scroll`, shown on the header), a click
+  (`war_select`) emits `war_portal_requested` and `Main._on_war_portal`
+  steps back and opens it through the watch's own path
+  (`_on_portal_requested` with `war_portal_spot`, so `open_portal` places it
+  just inside the room's way in and online it is shared the same way).
+  `_tick_briefing` looks again every
+  `BRIEFING_EVERY` seconds and sets a label only when its text changed. It
+  is plain Label3D, and the table itself decides nothing: a portal opened
+  at it is the watch's portal.
+  The
   locker stands in the hub by the way out. The bench holds one gun at a
   time and nothing else is on show there (Caleb's call: no pegboard of
   attachments). At rest it is the primary (its rack pegs stand empty) with
@@ -116,19 +143,26 @@ date in the same PR.
   view has drawn, never the noise of an empty one). The hub keeps the deploy
   area (the wall mirror, with room in front to open a portal) along the
   front wall right of the exit (`HomeBase.deploy_span`), the plan table in
-  the middle (Caleb's pick), the ready pads between them and the rest of the
-  floor clear. The ready pads (the Ready Room, Caleb's pick of the squad
-  concepts) are one per place in a squad (`READY_PADS` is
-  `SocialService.MAX_SQUAD`), flat in the floor in a row across the hub
-  `READY_PAD_IN` from its front wall, either side of the walk to the door
-  (`ready_pad_spots`, packed closer in a narrow hub; built with the shell by
-  `_build_ready_pads`, so ask those, never fixed numbers). A pad lights
+  the middle (Caleb's pick) and the rest of the floor clear. The ready pads
+  (the Ready Room, Caleb's pick of the squad concepts) are one per place in
+  a squad (`READY_PADS` is `SocialService.MAX_SQUAD`), flat in the floor of
+  the briefing room in a row before the war table, `READY_PAD_OUT` out
+  from its near edge and `READY_PAD_GAP` apart (Caleb's call, 3 December
+  2026: they moved there from the hub), clear of the table, the pit's rail
+  and the portal's spot in every style (`ready_pad_spots`, from
+  `war_transform` and `war_table_size`; built with the room by
+  `_build_ready_pads` from `_furnish_briefing`, so ask those, never fixed
+  numbers). A squad portal opens in the base only once everyone in it
+  stands on one (`ready_check`, asked by `open_portal`, which the watch
+  and the war table both go through), always at `war_portal_spot`, inside
+  the briefing room's way in. A pad lights
   while someone stands on it, with a card over it naming them and saying
   what they carry (`pad_card`); `_tick_ready_pads` checks `pad_people()`
   (the player and any guests) and changes a pad
   only when who stands on it or what they carry changes. `on_pads` and
-  `pad_of` say who stands where. The pads are view and floor only: no
-  collision, no station, nothing sent anywhere. The exit in the
+  `pad_of` say who stands where. The pads are floor only: no collision, no
+  station, nothing sent anywhere; online the owner's game, which opens the
+  portal, sees the guests where their games report them. The exit in the
   front wall is a portal, not a door (Caleb: "a straight portal to the
   concourse"), and only the portal, no frame round it (Caleb: "restyle
   the door so its just the portal"): an upright oval of moving light in

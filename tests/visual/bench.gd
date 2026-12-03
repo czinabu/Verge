@@ -1,14 +1,14 @@
 extends RefCounted
 ## `--bench-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --bench-only` shoots the gunsmith bench where it stands
-## (the range's lobby, or the starter bunker's test lane), the workshop with
-## its fabricator, and the bench in use: at rest, turning through the guns,
+## (the range's lobby, or the starter bunker's test lane), the stores with
+## the fabricator, and the bench in use: at rest, turning through the guns,
 ## and turning through an attachment slot, as the player sees it.
 
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 
 
-## The workshop and the bench where it stands, and the bench in use.
+## The stores' fabricator and the bench where it stands, and the bench in use.
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var every: Array = ["rifle_carbine", "smg_stinger", "dmr_longshot"]
 	for id: String in ItemDB.all_ids():
@@ -26,8 +26,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		base.player.global_position = Vector3(0, 0.1, 6)
 		await v._settle(20)
 		var tag := "armory" if full else "bunker"
-		# From the hub, through the way into the workshop.
-		var shop := base.room_transform("workshop")
+		# From the hub, through the way into the stores and its fabricator.
+		var shop := base.room_transform("stores")
 		camera.look_at_from_position(shop * Vector3(0, 2.4, 5.0), shop * Vector3(0, 1.4, -6.0))
 		await v._settle(4)
 		await v._shot(out_dir.path_join("bench_%s_way_in.png" % tag))

@@ -179,10 +179,11 @@ residences and Sola at the arena, besides:
   size: two in each side wall and two in the back wall either side of a
   corridor that runs back to the firing range and flight course. Six rooms
   stand in them, one each: the **Armory** (every weapon on one rack: long
-  guns, sidearms, melee, and the heavy weapon wall), the **Workshop**
-  (the fabricator; the gunsmith bench stands on the range), the **Garage** (your vehicles), **Ops**
+  guns, sidearms, melee, and the heavy weapon wall), the **Briefing room**
+  (the war table and the world board; it was the workshop until the gunsmith bench
+  moved to the range, Caleb's pick, 3 December 2026), the **Garage** (your vehicles), **Ops**
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
-  stands, helmets, rigs, chips) and the **Stores** (supplies and trophies).
+  stands, helmets, rigs, chips) and the **Stores** (supplies, trophies and the fabricator).
   A plate over each doorway names its room; there are no other signs.
 - **The lounge**, a seventh room, is somewhere to sit between lives: warm
   planks, a slatted ceiling and lamps instead of steel, and a window out
@@ -204,7 +205,9 @@ residences and Sola at the arena, besides:
   each side) and the **Courtyard** (a big court under a skylight, with
   planters). Each room has three styles that lay out what it holds
   differently: the armory's wall rack, vault (an island rack) or gallery
-  (long guns in lit cases); the workshop's back bench, island or pit; the
+  (long guns in lit cases); the briefing room's war table, theatre (rows of
+  seats facing the board) or sunken table (the table in a railed pit, the
+  board on the side wall); the
   garage's bays, showroom (a turntable) or lift rack; ops' consoles, war
   table or bridge; the gear hall's stands, ring (round a dais) or lockers;
   the stores' shelves, plinths or cargo. The first of each is free; any
@@ -217,8 +220,9 @@ residences and Sola at the arena, besides:
   once and then goes on any room. Designs change how the base looks, never
   what it holds.
 - **The Ready Room** (Caleb's pick of three squad concepts, 2 December
-  2026): the hub's floor is where a squad gathers before heading out. Four
-  ready pads lie in a row across it in front of the door, one per
+  2026): the briefing room is where a squad gathers before heading out
+  (the pads moved there from the hub's floor, Caleb's call, 3 December
+  2026). Four ready pads lie in a row before its war table, one per
   squadmate; stepping onto one lights it and puts a card over it with your
   name, your first weapon, your armor, your load and READY. Friends who
   accept your base invite are in your base with you, online: each game
@@ -227,13 +231,29 @@ residences and Sola at the arena, besides:
   run on the server; Caleb's pick, 2 December 2026, since nothing in a base
   settles a result), and their pads light as they step on. Your changes
   reach them as you make them. A squadmate can drop in from the phone
-  (Visit base) without an invite, and the portal you open from the watch
-  opens for everyone in your base, so the squad heads out together. The
+  (Visit base) without an invite, and the portal you open opens for
+  everyone in your base, so the squad heads out together. In your base a
+  squad portal opens only once everyone in it stands on a ready pad
+  (Caleb's call): until then the war table and the watch say how many are
+  ready. The
   locker by the door is a guest locker for visitors: they change their own
-  loadout there, from their own stash, and everyone sees the change. Still
-  planned: the plan table doubling as the squad's war table (the
-  destination picked on the watch and each squadmate's kit), and the armory and workshop opening onto each other where they stand
-  side by side.
+  loadout there, from their own stash, and everyone sees the change.
+- **The briefing room** is where a squad looks over a trip before it goes
+  (Caleb's pick, 3 December 2026, over a fabrication bay or folding the
+  room into the armory). The **war table** in it shows, as a hologram over
+  its lit map, where the open portal leads, or how many of the squad stand
+  on the ready pads before it. Use the table (F) and the view
+  comes in over it: the mouse wheel turns through the places a portal goes
+  (each world with what is at stake there, the arena, the plaza), a click
+  opens the squad portal there, just inside the room's way in, and right
+  click or Esc steps back (Caleb's pick, 3 December 2026). The watch can
+  still open one, and in the base it opens in the same place, both only
+  once everyone is on a pad. The
+  **world board** on its wall has a column for every world: what is at
+  stake there and how many it takes, then its news from the server (war
+  level, who is there, the top bounty, an event or storm), coloured toward
+  red as its war heats up. Offline it says there is no word. It is only a
+  view: nothing there changes a result.
 - **The plan table** stands in the middle of the hub: a round table with
   the base in miniature over it as a hologram and a screen on a lectern at
   its near edge. Walk up and use it and the view moves in over the screen,
@@ -257,7 +277,8 @@ residences and Sola at the arena, besides:
   console.
 - **No launch pad, gate screens or portal frames** (Caleb's call: they
   cluttered the room). You leave for a world through a squad portal opened
-  from the watch (section 3, Mission tab).
+  from the watch (section 3, Mission tab) or at the briefing room's war
+  table.
 - The gunsmith bench stands on the firing range, in the lobby behind the
   firing line (Caleb's pick, 2 December 2026): fit a gun, step up to the
   line and fire it. In the starter bunker it stands in the test lane before
@@ -284,7 +305,7 @@ fit attachments, go online) and little on show. Every room stands from the
 start in its small form, its front half closed off by a sealed wall: a
 short weapon rack in the armory (4 long guns, 2 sidearms, 2 melee), one
 garage bay, one armor stand and one rig stand, a small supplies shelf, the
-whole workshop, and in Ops the mastery bench and records sharing the
+whole briefing room, and in Ops the mastery bench and records sharing the
 trader's console beside the wardrobe's mirror. A room's upgrade opens the rest of
 it, wherever it stands (Armory alcove, Full garage, Ops consoles, Gear
 hall, Trophy hall for the stores). Each
@@ -313,8 +334,8 @@ has. Prices are placeholders until a playtest measures scrip per life.
 
 Crafting tiers are not gated by the bench upgrades: any bench crafts Mk2 and
 Mk3 for a small scrip fee per craft (section 10). The crafting console, the
-fabricator, stands in the workshop, where the bench stood before it moved
-to the range.
+fabricator, stands in the stores beside the materials it makes things from
+(it stood in the workshop until that became the briefing room).
 
 The bigger upgrades, which turn the base from a display room into a
 headquarters, in the order they are built:
@@ -1793,8 +1814,9 @@ The Early Access launch is narrower (Caleb's call, 25 November 2026): the
 home base, the Concourse, Ashfront and Frostline, with Ashfront capped at 24
 players a copy and Frostline at 8, on official servers in one US region. It
 ships what is built for those places and holds back the player market, the
-rover, mech and jet, artifacts, the trophy shelf, the base lounge and squad
-base visits until each has a real purpose; the hub's arena door and race
+rover, mech and jet, artifacts, the trophy shelf and the base lounge until
+each has a real purpose (squad base visits ship after all, Caleb's call,
+3 December 2026); the hub's arena door and race
 feed are shuttered. The Spore Marsh and the Pit come first after launch,
 then the Dune Sea, the Basalt Rift and Meridian. The full plan is in the
 pitch doc (https://claude.ai/artifact/GBtminDmWRUmERSaecvihH). When the Marsh
@@ -2497,6 +2519,58 @@ kill by range and armor with every round landing. Against a mid kit
 Army soldiers aim at the chest and get no headshot bonus, so the enemy
 balance bands above hold (re-measured after this pass: every row still in
 band).
+
+### Ammo and energy cells (Caleb's call)
+
+Ammo is loot. Guns no longer start every life with a reserve of their own:
+rounds are items in the pack, shared by every gun of that kind, carried,
+fought over and lost like anything else.
+
+- **Four kinds, and grenades.** Light rounds (pistol, machine pistol, SMG), rifle rounds
+  (rifle, carbine, marksman, hand cannon), shells (shotgun) and energy
+  cells (pulse, rail and arc guns that are not heavy weapons), plus
+  grenades (below). Each gun's
+  stats name its kind (`ammo_kind`); an ammo item is tagged `ammo` and its
+  kind, so code reads tags, not ids.
+- **In the pack.** Rounds stack in the pack and count toward carry weight
+  (light, so a few hundred rounds is a choice, not a burden). A reload
+  takes from the stack of the gun's kind; a mag already in a gun stays with
+  that gun (dropping and picking it up never refills it). The gun's own
+  screen shows the mag and the rounds of its kind in the pack.
+- **Bringing it in.** You pack rounds from the stash like any other gear,
+  and they are at risk like any other gear: on a death they drop in the bag.
+  The scrap kit's safety net always brings one small stack for its gun, so
+  nobody deploys with nothing to load.
+- **Finding it.** Caches and bodies hold rounds (a bot drops some of the
+  kind it fired), ammo cans lie in the map litter, the fabricator crafts
+  each kind from scrap, and the market sells it. A Depot banks it like any
+  other loot.
+- **Energy guns recharge.** An energy gun's mag is a battery. It refills on
+  its own when the gun has not fired for a moment, slowly (a full battery
+  in tens of seconds), so it is never dead for good but a long fight drains
+  it. Loading a cell fills it at once and uses the cell. Bullet guns never
+  refill on their own.
+- **Running dry.** With no rounds of the kind left, the visor line says so
+  ("No rifle rounds") beside the way to fists, as in "Out of ammo".
+- **Readouts.** The gun's screen for the gun in hand; the watch's pack page
+  for how many of each kind you carry. No new menu.
+- **Unchanged.** Heavy weapons keep their own fixed shots on the watch and
+  dissolve when spent. The base range stays endless and spends nothing.
+  Online, the server keeps the pack counts and every reload is decided
+  there; a client only predicts it.
+
+- **Numbers (Caleb's call).** One stack fills one pack slot. Light
+  rounds: 120 a stack, 1.0 kg. Rifle rounds: 90, 1.5 kg. Shells: 24,
+  1.2 kg. Energy cells: 4, 0.6 kg each. Two stacks of a gun's kind is about
+  what a gun carried before (4 to 5 mags) for 2 to 3 kg, so ammo costs pack
+  room long before it costs speed. A battery starts refilling 1.5 s after
+  the last shot and goes from empty to full in about 30 s, holstered too,
+  so swapping while it charges is a real move; loading a cell takes a
+  normal reload. A bot drops a quarter to half a stack of the kind it
+  fired, and the scrap kit always brings one stack.
+- **Grenades, a fifth kind.** Launchers outside the heavy chamber fire
+  grenades: 6 a stack, 0.3 kg each, rare. They never share shells, so
+  shotgun ammo you pick up never feeds explosives.
 
 ### Handling
 
