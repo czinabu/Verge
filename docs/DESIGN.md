@@ -237,9 +237,14 @@ residences and Sola at the arena, besides:
 - **The briefing room** is where a squad looks over a trip before it goes
   (Caleb's pick, 3 December 2026, over a fabrication bay or folding the
   room into the armory). The **war table** in it shows, as a hologram over
-  its lit map, where the open portal leads (or that none is open: you still
-  open it from the watch) and a card for everyone in the base: their name,
-  first gun, armor and load, and READY once they stand on a ready pad. The
+  its lit map, where the open portal leads (or that none is open) and a card
+  for everyone in the base: their name, first gun, armor and load, and
+  READY once they stand on a ready pad. Use the table (F) and the view
+  comes in over it: the mouse wheel turns through the places a portal goes
+  (each world with what is at stake there, the arena, the plaza), a click
+  opens the squad portal there, just inside the room's way in, and right
+  click or Esc steps back (Caleb's pick, 3 December 2026; the watch can
+  still open one anywhere). The
   **world board** on its wall has a column for every world: what is at
   stake there and how many it takes, then its news from the server (war
   level, who is there, the top bounty, an event or storm), coloured toward
@@ -268,7 +273,8 @@ residences and Sola at the arena, besides:
   console.
 - **No launch pad, gate screens or portal frames** (Caleb's call: they
   cluttered the room). You leave for a world through a squad portal opened
-  from the watch (section 3, Mission tab).
+  from the watch (section 3, Mission tab) or at the briefing room's war
+  table.
 - The gunsmith bench stands on the firing range, in the lobby behind the
   firing line (Caleb's pick, 2 December 2026): fit a gun, step up to the
   line and fire it. In the starter bunker it stands in the test lane before

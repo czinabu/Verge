@@ -100,9 +100,19 @@ date in the same PR.
   (`board_cells`) has a column for each of `board_worlds()`
   (`board_text`), read from `HomeBase.world_status`, which `Main._open_base`
   sets to the session's own `NetSession.world_status` so it stays current
-  (empty offline: "No word offline"). `_tick_briefing` looks again every
+  (empty offline: "No word offline"). The table is an Interactable
+  (`HomeBase.WarTable`): using it (`use_war`) emits `war_used` and
+  `main.gd` brings the view in with the bench's view (`BenchView.target`
+  "war", `war_transform`); the wheel turns `war_choice` through
+  `Portal.from_base()` (`war_scroll`, shown on the header), a click
+  (`war_select`) emits `war_portal_requested` and `Main._on_war_portal`
+  steps back and opens it through the watch's own path
+  (`_on_portal_requested` with `war_portal_spot`, so `open_portal` places it
+  just inside the room's way in and online it is shared the same way).
+  `_tick_briefing` looks again every
   `BRIEFING_EVERY` seconds and sets a label only when its text changed. It
-  is plain Label3D, view only: no station, nothing sent, nothing decided.
+  is plain Label3D, and the table itself decides nothing: a portal opened
+  at it is the watch's portal.
   The
   locker stands in the hub by the way out. The bench holds one gun at a
   time and nothing else is on show there (Caleb's call: no pegboard of

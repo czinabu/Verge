@@ -821,6 +821,8 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.station_requested.connect(open_station)
 	base.bench_used.connect(open_bench)
 	base.plan_used.connect(open_bench.bind("plan"))
+	base.war_used.connect(open_bench.bind("war"))
+	base.war_portal_requested.connect(_on_war_portal)
 	base.portal_entered.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
 	base.player_replaced.connect(func(_actor: Actor) -> void: _attach_base_view())
 	if not base.read_only:
@@ -1748,15 +1750,25 @@ func _on_ping_requested() -> void:
 		raid.ping(raid.player)
 
 
+## A destination picked at the briefing room's war table: the view steps
+## back and the squad portal opens by the table (`HomeBase.war_portal_spot`),
+## as the watch's would.
+func _on_war_portal(destination: String) -> void:
+	if bench_view != null and is_instance_valid(bench_view):
+		bench_view.leave()
+	if base != null and is_instance_valid(base):
+		_on_portal_requested(destination, base.war_portal_spot(), true)
+
+
 ## The player picked a destination on the watch's portal icon: a squad
 ## portal opens in front of them, if this is a safe space. In your base the
 ## base opens it; in a world the world's authority does.
-func _on_portal_requested(destination: String) -> void:
+func _on_portal_requested(destination: String, at := Transform3D(), placed := false) -> void:
 	var why := ""
 	if _tour_refuses(Worlds.get_world(destination)):
 		return
 	if raid == null and base != null:
-		why = base.open_portal(destination)
+		why = base.open_portal(destination, at, placed)
 		if why == "" and destination != Portal.PLAZA and net != null and is_instance_valid(net) and base.portal != null:
 			# Whoever is in your base with you sees it open and may follow.
 			net.share_base_portal(destination, base.portal.transform)

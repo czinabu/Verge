@@ -35,6 +35,20 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at(base.to_global(room * Vector3(0, 2.0, -7.0)))
 		await v._settle(4)
 		await v._shot(out_dir.path_join("briefing_%s.png" % style))
+		if style == BasePlan.default_style("briefing"):
+			# The table in use: the wheel turned to a world, and the portal
+			# it opens by the way in.
+			base.use_war()
+			camera.global_transform = base.global_transform * base.war_transform() * Transform3D(Basis.IDENTITY, Vector3(0, 2.3, 2.7))
+			camera.look_at(base.global_transform * base.war_transform() * Vector3(0, 1.7, 0))
+			await v._settle(4)
+			await v._shot(out_dir.path_join("briefing_war_table_pick.png"))
+			base.leave_war()
+			base.open_portal(HomeBase.board_worlds()[0], base.war_portal_spot(), true)
+			camera.global_transform = base.global_transform * Transform3D(Basis.IDENTITY, room * Vector3(2.5, 2.2, -6.5))
+			camera.look_at(base.to_global(room * Vector3(0, 1.4, -1.6)))
+			await v._settle(20)
+			await v._shot(out_dir.path_join("briefing_portal.png"))
 		if style == "pit":
 			camera.look_at(base.to_global(room * Vector3(-4.6, 2.6, -5.2)))
 			await v._settle(2)

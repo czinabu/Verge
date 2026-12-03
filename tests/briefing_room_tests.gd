@@ -5,7 +5,8 @@ extends RefCounted
 ## builds the war table and the world board inside the room, the table shows
 ## everyone in the base and where the open portal leads, the board a column
 ## for every world with the server's news (none offline), and the fabricator
-## stands in the stores. Called from the test runner (`-- --only briefing_room`).
+## stands in the stores. At the war table the wheel turns through the places
+## a portal goes and a click opens the squad portal by the table. Called from the test runner (`-- --only briefing_room`).
 
 const BasePlan := preload("res://core/base/base_plan.gd")
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
@@ -16,6 +17,7 @@ static func run(t: Node) -> void:
 	_old_plans(t)
 	await _styles(t)
 	await _table_and_board(t)
+	await _war_table_pick(t)
 
 
 ## A plan saved before the change: the workshop, its styles and its finish
@@ -103,3 +105,46 @@ static func _table_and_board(t: Node) -> void:
 	t.check(craft != null and base.room_at(craft.position) == "stores", "the fabricator stands in the stores")
 	base.queue_free()
 	await t.frames(2)
+
+
+## Using the war table: the view comes in over it, the wheel turns through
+## the places a portal goes on its hologram, a click opens the squad portal
+## by the table and steps back.
+static func _war_table_pick(t: Node) -> void:
+	Profile.reset()
+	Profile.welcome_granted = true
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	t.add_child(main)
+	await t.frames(20)
+	var base: HomeBase = main.base
+	var tables := base.find_children("WarTable", "", true, false)
+	var table: HomeBase.WarTable = tables[0] if not tables.is_empty() else null
+	t.check(table != null and table.get_prompt().begins_with("[F] War table"), "the war table can be used")
+	if table == null:
+		main.queue_free()
+		await t.frames(2)
+		return
+	table.interact(base.player)
+	await t.frames(2)
+	t.check(base.war_open and main.bench_view != null and main.bench_view.target == "war",
+			"using it brings the view in over the table")
+	var places := Portal.from_base()
+	t.check("WHERE TO?" in base.briefing_header.text and Portal.title_of(places[0]).to_upper() in base.briefing_header.text,
+			"its hologram shows the first place a portal goes")
+	base.war_scroll(-1)
+	t.check(base.war_choice == places.size() - 1 and Portal.title_of(places[-1]).to_upper() in base.briefing_header.text,
+			"the wheel turns round the list")
+	base.war_choice = places.find(Portal.PLAZA)
+	base.war_select()
+	await t.frames(3)
+	t.check(base.portal != null and base.portal.destination == Portal.PLAZA
+			and base.portal.transform.origin.distance_to(base.war_portal_spot().origin) < 0.01
+			and base.in_briefing(base.portal.transform.origin + Vector3(0, 0.5, 0)),
+			"a click opens the squad portal there, in the briefing room by the table")
+	t.check(main.bench_view == null and not base.war_open, "and the view steps back")
+	t.check("PORTAL OPEN" in base.briefing_header.text, "the table then says where the open portal leads")
+	base.read_only = true
+	t.check("not yours" in table.get_prompt(), "a visitor cannot use someone else's war table")
+	main.queue_free()
+	await t.frames(2)
+	Profile.reset()

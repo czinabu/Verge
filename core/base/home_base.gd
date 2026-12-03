@@ -63,6 +63,15 @@ signal player_replaced(actor: Actor)
 ## to it, mounts the customizer on its screen (`plan_screen`) and steps away
 ## with `leave_plan`, like the bench.
 signal plan_used
+## The player used the war table in the briefing room. Whoever drives the
+## player brings the view in over it (`BenchView` target "war"), where the
+## wheel turns through the places a portal goes (`war_scroll`) and a click
+## picks one (`war_select`), and steps away with `leave_war`.
+signal war_used
+## A destination was picked at the war table: whoever drives the player opens
+## the squad portal there, as the watch's portal icon does, at
+## `war_portal_spot()` by the table.
+signal war_portal_requested(destination: String)
 ## The player picked a change to the plan at the table (`BasePlan.change`):
 ## `socket` a socket and `room` the room moved there (the room there takes
 ## its old socket), or `socket` "shape" or "style:<room>" and `room` the
@@ -261,10 +270,10 @@ const PLAN_SCREEN_AT := Transform3D(Basis(Vector3.RIGHT, -0.85), Vector3(0.0, 1.
 const STYLE_PIECES := {
 	"vault": [[Vector3(0, 1.6, -5.4), Vector3(0.4, 3.2, 6.4)]],
 	"gallery": [[Vector3(0, 0.5, -4.95), Vector3(1.5, 1.0, 4.1)]],
-	"table": [[Vector3(0, 3.7, -9.65), Vector3(8.0, 3.0, 0.1)]],
-	"theatre": [[Vector3(0, 3.8, -9.65), Vector3(8.0, 3.0, 0.1)], [Vector3(0, 0.25, -3.2), Vector3(7.8, 0.5, 0.6)],
+	"table": [[Vector3(0, 3.7, -9.65), Vector3(8.6, 3.6, 0.1)]],
+	"theatre": [[Vector3(0, 3.8, -9.65), Vector3(8.6, 3.6, 0.1)], [Vector3(0, 0.25, -3.2), Vector3(7.8, 0.5, 0.6)],
 		[Vector3(0, 0.25, -4.8), Vector3(7.8, 0.5, 0.6)]],
-	"pit": [[Vector3(0.9, 0.05, -5.2), Vector3(4.6, 0.1, 4.6)], [Vector3(-4.65, 3.4, -5.2), Vector3(0.1, 3.0, 8.0)]],
+	"pit": [[Vector3(0.9, 0.05, -5.2), Vector3(4.6, 0.1, 4.6)], [Vector3(-4.65, 3.4, -5.2), Vector3(0.1, 3.6, 8.6)]],
 	"showroom": [[Vector3(0, 0.05, -4.6), Vector3(3.6, 0.1, 3.6)]],
 	"lift": [[Vector3(-2.3, 2.45, -5.5), Vector3(2.4, 0.12, 4.2)], [Vector3(2.3, 2.45, -5.5), Vector3(2.4, 0.12, 4.2)]],
 	"ring": [[Vector3(0, 0.05, -5.4), Vector3(6.0, 0.1, 6.0)]],
@@ -632,6 +641,21 @@ class Bench:
 
 ## The plan table in the middle of the hub: using it takes it up
 ## (`plan_used`), like the bench.
+class WarTable:
+	extends Interactable
+
+	var base: HomeBase
+
+	func get_prompt() -> String:
+		if base == null or base.read_only:
+			return "War table (not yours)"
+		return "[F] War table: pick where the squad goes"
+
+	func interact(_actor: Actor) -> void:
+		if base and not base.read_only and not base.war_open:
+			base.use_war()
+
+
 class PlanTable:
 	extends Interactable
 
@@ -962,7 +986,7 @@ func _suit_locked(actor: Actor) -> void:
 ## one. The base is a safe space, so it always may. Returns "" if it opened,
 ## or why not. Online your squad joins you on the other side; only you are
 ## in your base.
-func open_portal(destination: String) -> String:
+func open_portal(destination: String, at := Transform3D(), placed := false) -> String:
 	if read_only:
 		return "Not your base"
 	if player == null or not is_instance_valid(player):
@@ -974,6 +998,10 @@ func open_portal(destination: String) -> String:
 	portal.name = "Portal"
 	portal.destination = destination
 	add_child(portal)
+	if placed:
+		# Where the base puts it (`war_portal_spot`), base-local.
+		portal.transform = at.orthonormalized()
+		return ""
 	portal.global_transform = Portal.spot(get_world_3d().direct_space_state, player.get_eye_position(),
 			player.get_aim_dir(), global_position.y, portal.distance, portal.wall_gap)
 	return ""
@@ -2340,7 +2368,7 @@ const BRIEFING_EVERY := 0.5
 const WAR_TABLE_SIZE := Vector2(3.0, 2.0)
 const WAR_TABLE_TOP := 0.95
 ## The world board's size on its wall, and the most columns across it.
-const BOARD_SIZE := Vector2(8.0, 3.0)
+const BOARD_SIZE := Vector2(8.6, 3.6)
 const BOARD_COLUMNS := 4
 ## Each world's news as the server last told this game (`NetSession.world_status`,
 ## shared, so it stays current): world id -> its `Raid.status()`. Empty offline.
@@ -2403,21 +2431,29 @@ func _furnish_briefing(room: String, style: String, whole: bool) -> void:
 ## theatre's shorter table at the front.
 func _build_war_table(where: Transform3D, small: bool) -> void:
 	var size := WAR_TABLE_SIZE * (Vector2(0.85, 0.7) if small else Vector2.ONE)
-	var node := Node3D.new()
+	var node := WarTable.new()
 	node.name = "WarTable"
+	node.base = self
 	node.transform = where
+	# It stands in the way like the plan table, so it is part of the world too.
+	node.collision_layer = Actor.LAYER_WORLD | Actor.LAYER_INTERACT
+	node.collision_mask = 0
+	var body := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(size.x, WAR_TABLE_TOP, size.y)
+	box.material = _shell("seal")
+	body.mesh = box
+	body.position = Vector3(0, WAR_TABLE_TOP * 0.5, 0)
+	node.add_child(body)
+	_add_collision(node, Vector3(size.x, WAR_TABLE_TOP, size.y), Vector3(0, WAR_TABLE_TOP * 0.5, 0))
 	_target().add_child(node)
-	var room_node := _into
-	_into = node
-	_box(Vector3(size.x, WAR_TABLE_TOP, size.y), Vector3(0, WAR_TABLE_TOP * 0.5, 0), _shell("seal"))
-	_into = room_node
 	var map := Color(0.4, 0.85, 1.0)
 	node.add_child(_part(Vector3(size.x - 0.2, 0.02, size.y - 0.2), Vector3(0, WAR_TABLE_TOP + 0.01, 0), Color(0.05, 0.12, 0.16), true))
 	for k in 5:
 		node.add_child(_part(Vector3(0.02, 0.025, size.y - 0.3), Vector3(-size.x * 0.4 + size.x * 0.2 * k, WAR_TABLE_TOP + 0.02, 0), map, true))
 	for k in 3:
 		node.add_child(_part(Vector3(size.x - 0.3, 0.025, 0.02), Vector3(0, WAR_TABLE_TOP + 0.02, -size.y * 0.3 + size.y * 0.3 * k), map, true))
-	briefing_header = _label("", Color(1.0, 0.8, 0.45), 0.13)
+	briefing_header = _label("", Color(1.0, 0.8, 0.45), 0.18)
 	briefing_header.name = "Header"
 	briefing_header.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	briefing_header.double_sided = true
@@ -2425,7 +2461,9 @@ func _build_war_table(where: Transform3D, small: bool) -> void:
 	node.add_child(briefing_header)
 	briefing_cards.clear()
 	for i in READY_PADS:
-		var card := _label("", READY_PAD_COLORS[i % READY_PAD_COLORS.size()].lightened(0.55), 0.075)
+		var card := _label("", READY_PAD_COLORS[i % READY_PAD_COLORS.size()].lightened(0.55), 0.09)
+		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.width = (size.x / float(READY_PADS) - 0.05) / card.pixel_size
 		card.name = "Card_%d" % i
 		card.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		card.double_sided = true
@@ -2444,11 +2482,11 @@ func _build_world_board(where: Transform3D) -> void:
 	_target().add_child(node)
 	node.add_child(_part(Vector3(BOARD_SIZE.x + 0.2, BOARD_SIZE.y + 0.2, 0.06), Vector3.ZERO, Color(0.1, 0.1, 0.11)))
 	node.add_child(_part(Vector3(BOARD_SIZE.x, BOARD_SIZE.y, 0.02), Vector3(0, 0, 0.035), Color(0.03, 0.08, 0.12), true))
-	node.add_child(_part(Vector3(BOARD_SIZE.x, 0.03, 0.02), Vector3(0, BOARD_SIZE.y * 0.5 - 0.35, 0.05), Color(0.4, 0.85, 1.0), true))
-	var title := _label("THE WORLDS", Color(0.55, 0.9, 1.0), 0.2)
+	node.add_child(_part(Vector3(BOARD_SIZE.x, 0.03, 0.02), Vector3(0, BOARD_SIZE.y * 0.5 - 0.42, 0.05), Color(0.4, 0.85, 1.0), true))
+	var title := _label("THE WORLDS", Color(0.55, 0.9, 1.0), 0.24)
 	title.name = "Title"
 	title.outline_size = 0
-	title.position = Vector3(0, BOARD_SIZE.y * 0.5 - 0.18, 0.06)
+	title.position = Vector3(0, BOARD_SIZE.y * 0.5 - 0.22, 0.06)
 	node.add_child(title)
 	board_cells.clear()
 	var ids := board_worlds()
@@ -2456,9 +2494,9 @@ func _build_world_board(where: Transform3D) -> void:
 		return
 	var columns := mini(ids.size(), BOARD_COLUMNS)
 	var rows := ceili(float(ids.size()) / float(columns))
-	var cell := Vector2(BOARD_SIZE.x / float(columns), (BOARD_SIZE.y - 0.45) / float(rows))
+	var cell := Vector2(BOARD_SIZE.x / float(columns), (BOARD_SIZE.y - 0.6) / float(rows))
 	for i in ids.size():
-		var label := _label("", Color(0.85, 0.92, 1.0), 0.12)
+		var label := _label("", Color(0.85, 0.92, 1.0), 0.16)
 		label.name = "World_%s" % ids[i]
 		label.outline_size = 0
 		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -2466,7 +2504,7 @@ func _build_world_board(where: Transform3D) -> void:
 		label.width = (cell.x - 0.2) / label.pixel_size
 		var col := i % columns
 		var row := i / columns
-		label.position = Vector3(-BOARD_SIZE.x * 0.5 + cell.x * (col + 0.5), BOARD_SIZE.y * 0.5 - 0.5 - cell.y * row, 0.06)
+		label.position = Vector3(-BOARD_SIZE.x * 0.5 + cell.x * (col + 0.5), BOARD_SIZE.y * 0.5 - 0.6 - cell.y * row, 0.06)
 		node.add_child(label)
 		board_cells[ids[i]] = label
 
@@ -2479,12 +2517,22 @@ static func board_worlds() -> Array[String]:
 	return out
 
 
-## What the war table's line says: where the open portal leads, or how to
-## open one.
+## What the war table's line says: while in use, the place the wheel has
+## turned to; else where the open portal leads, or how to open one.
 func briefing_header_text() -> String:
+	if war_open:
+		var places := Portal.from_base()
+		var place := places[clampi(war_choice, 0, places.size() - 1)]
+		var about := "Out to the plaza"
+		var world := Worlds.get_world(place)
+		if world != null:
+			about = board_text(place, world_status.get(place, {}), not world_status.is_empty()).get_slice("\n", 1)
+		elif place != Portal.PLAZA:
+			about = "Fight in the arena"
+		return "WHERE TO?\n<  %s  >\n%s\nClick to open the portal" % [Portal.title_of(place).to_upper(), about]
 	if portal != null and is_instance_valid(portal) and portal.is_open():
 		return "PORTAL OPEN\n%s" % Portal.title_of(portal.destination).to_upper()
-	return "NO PORTAL OPEN\nOpen one from your watch"
+	return "NO PORTAL OPEN\nUse this table or your watch"
 
 
 ## A squadmate's card over the war table: who, their first gun, their armor
@@ -2505,7 +2553,7 @@ static func board_text(world_id: String, status: Dictionary, online: bool) -> St
 		stake = "You keep your kit"
 	elif world.death_drops_scrip:
 		stake = "You drop scrip"
-	var lines: Array[String] = [world.display_name.to_upper(), "%s  ·  %d players" % [stake, world.max_players]]
+	var lines: Array[String] = [world.display_name.to_upper(), "%s  ·  %d max" % [stake, world.max_players]]
 	if not online:
 		lines.append("No word offline")
 	elif status.is_empty():
@@ -2521,6 +2569,68 @@ static func board_text(world_id: String, status: Dictionary, online: bool) -> St
 		if str(status.get("storm", "")) != "":
 			lines.append(str(status.storm))
 	return "\n".join(lines)
+
+
+## The war table in use (view only until a pick): whether it is, and which
+## of `Portal.from_base()` the wheel has turned to.
+var war_open := false
+var war_choice := 0
+
+
+## Where the war table stands in the base, and which way it faces.
+func war_transform() -> Transform3D:
+	return room_transform("briefing") * style_spot("briefing", "table", Transform3D.IDENTITY)
+
+
+## Where a portal opened at the war table stands: just inside the briefing
+## room's way in, clear of the table and the seats in every style, facing
+## into the room.
+func war_portal_spot() -> Transform3D:
+	return room_transform("briefing") * _spot(Vector3(0, 0, -1.6), PI)
+
+
+## Takes up the war table: starts on where the open portal leads, else the
+## first place.
+func use_war() -> void:
+	if read_only:
+		return
+	war_open = true
+	war_choice = 0
+	if portal != null and is_instance_valid(portal):
+		war_choice = maxi(0, Portal.from_base().find(portal.destination))
+	war_used.emit()
+	_refresh_briefing()
+
+
+## Turns the war table to the next (or last) place, round the list.
+func war_scroll(step: int) -> void:
+	var count := Portal.from_base().size()
+	if not war_open or count == 0:
+		return
+	war_choice = posmod(war_choice + step, count)
+	_refresh_briefing()
+
+
+## Picks the place the wheel has turned to: asks for the squad portal there.
+func war_select() -> void:
+	if not war_open:
+		return
+	var places := Portal.from_base()
+	if places.is_empty():
+		return
+	war_portal_requested.emit(places[clampi(war_choice, 0, places.size() - 1)])
+
+
+## A right click at the war table: nothing to step back from, so it leaves.
+func war_back() -> bool:
+	return false
+
+
+func leave_war() -> void:
+	if not war_open:
+		return
+	war_open = false
+	_refresh_briefing()
 
 
 ## Looks at the briefing room's text again every `BRIEFING_EVERY` seconds.
