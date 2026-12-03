@@ -1352,12 +1352,23 @@ func _settle_now() -> Dictionary:
 	return {"up": up, "facts": facts}
 
 
+## How much of its bounce, flight or turn the clip playing keeps: `run` for
+## a run, `sprint` for the sprint, and all of it for a clip keyed grounded
+## already (the Blender run and sprint, which `Look.use_gait` marks
+## "grounded"): the settle was made for the library's hopping clips.
+func _settle_keep(run: float, sprint: float) -> float:
+	var anim: Animation = _settle_clips.get(current_anim)
+	if anim != null and anim.has_meta("grounded"):
+		return 1.0
+	return sprint if _sprint_clip() else run
+
+
 ## Turns the trunk back toward the run clip's average lie (`settle_trunk`).
 func _settle_trunk() -> void:
 	var now := _settle_now()
 	if now.is_empty():
 		return
-	var keep := settle_trunk_sprint if _sprint_clip() else settle_trunk
+	var keep := _settle_keep(settle_trunk, settle_trunk_sprint)
 	var chest: int = _spine[_spine.size() - 1]
 	var lie := skeleton.get_bone_global_pose(chest).basis.get_rotation_quaternion()
 	var mean: Quaternion = now["facts"]["chest"]
@@ -1383,7 +1394,6 @@ func _settle_run() -> void:
 	var hips := skeleton.find_bone(_hip_name)
 	var up: Vector3 = now["up"]
 	var facts: Dictionary = now["facts"]
-	var sprint := _sprint_clip()
 	var w := settle_weight
 	var meter := 1.0 / skeleton.global_basis.get_scale().y
 	# The stride's stretch lifts the feet about their average height, so
@@ -1397,10 +1407,10 @@ func _settle_run() -> void:
 		if _toes[i] >= 0:
 			low = minf(low, skeleton.get_bone_global_pose(_toes[i]).origin.dot(up))
 	var off := maxf(0.0, low - ground - settle_heel * meter)
-	var drop := off * (1.0 - (settle_flight_sprint if sprint else settle_flight)) * w
+	var drop := off * (1.0 - _settle_keep(settle_flight, settle_flight_sprint)) * w
 	var pose := skeleton.get_bone_global_pose(hips)
 	var height := pose.origin.dot(up)
-	var keep := settle_bounce_sprint if sprint else settle_bounce
+	var keep := _settle_keep(settle_bounce, settle_bounce_sprint)
 	pose.origin -= up * ((height - float(facts["hips"])) * (1.0 - keep) * w + drop * settle_hips_follow)
 	skeleton.set_bone_global_pose(hips, pose)
 	var legs := [_lead, _trail]

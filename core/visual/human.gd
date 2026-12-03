@@ -350,6 +350,9 @@ static func build(look: Node, appearance: Dictionary) -> Node3D:
 	var rig: Node3D = look._instance(rig_path(appearance["build"]))
 	if rig == null:
 		return null
+	# The run and sprint keyed in Blender, in place of the library's.
+	if look.has_method("use_gait"):
+		look.use_gait(rig, appearance["build"])
 	var skeleton := rig.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton == null:
 		rig.free()
