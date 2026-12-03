@@ -122,8 +122,11 @@ date in the same PR.
   actor and vehicle it dresses, so a server has none) puts its parent
   where it is between its last two ticks for each drawn frame and back
   before the next tick (`SceneTree.physics_frame`), so the simulation
-  never sees it; a jump (`JUMP`) is shown at once and a thinned body is
-  left alone. The player's own body turns with the mouse every frame
+  never sees it; a jump (`JUMP`) is shown at once, and a thinned body or
+  one drawn as a far copy (`ActorSkin.far`) is left alone. Setting a
+  body's place tells every node under it (its whole skin), so a body
+  already where it should be shown is never set again (about 2 ms a
+  frame in a 120-bot Ashfront on Caleb's PC). The player's own body turns with the mouse every frame
   (`PlayerController.LiveAim`, `ShownMotion.live_yaw`). A check of what
   is drawn reads it late in the frame or inside `skeleton_updated`, not
   after the next tick.
