@@ -536,7 +536,12 @@ date in the same PR.
   `WeaponArm`: the skin teaches it the trunk's outline whenever what is
   worn changes (`ActorSkin._teach_arm`, `WeaponArm.learn_trunk`: radii
   round the chest bone, slice by slice, from the trunk's skin and every
-  piece hung off the arms, pulled in where the arms at rest lie). Before
+  piece hung off the arms, pulled in where the arms at rest lie; where
+  the outline is empty, a bin pulled in to nothing or past its top and
+  bottom, an arm is clear by any distance, never touching: read as
+  touching, `clear_margin` made the search turn a knife's elbow out at
+  rest to dodge empty space beside the trunk, and the turn unwound through
+  the overhead cut and bent it, `tests/melee_orientation_tests.gd`). Before
   each arm reaches (`_keep_clear`) the weapon hand rides the chest's lunge
   (`_ride`: a step in leans the chest into where the hand was), a free off
   hand rides its turn too (`_ride_off`, every frame, cleared or not: held

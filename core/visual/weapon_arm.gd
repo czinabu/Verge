@@ -2262,18 +2262,23 @@ func _bin(at: Vector3) -> int:
 
 
 ## How far `at` (the skeleton's space) is inside the trunk's outline, with
-## `radius` of its own; 0 or less is clear.
+## `radius` of its own; 0 or less is clear. Where the outline is empty (a
+## bin carved to nothing by the armpit, or above or below it all) the arm
+## is clear by any distance, -INF: read as 0, just touching, `clear_margin`
+## made the search turn a resting knife arm's elbow out to dodge empty
+## space, and that turn unwound through the overhead cut and bent it
+## (`tests/melee_orientation_tests.gd`).
 func _depth(at: Vector3, radius: float, chest: Transform3D) -> float:
 	var c := chest * at
 	var slice := int(floor((c.y - clear_low) / clear_band))
 	if slice < 0 or slice * clear_bins >= _trunk.size():
-		return 0.0
+		return -INF
 	var b := _bin(c)
 	var reach := 0.0
 	for k in [-1, 0, 1]:
 		reach = maxf(reach, _trunk[slice * clear_bins + posmod(b + k, clear_bins)])
 	if reach <= 0.0:
-		return 0.0
+		return -INF
 	return reach + radius - Vector2(c.x, c.z).length()
 
 
