@@ -71,10 +71,12 @@ const HUMAN := {
 	# back, 55 to the side and 90 of turn each way.
 	"Neck": {"reach": {"forward": 55.0, "back": 55.0, "left": 35.0, "right": 35.0}, "twist": 60.0},
 	"Head": {"reach": {"forward": 35.0, "back": 35.0, "left": 20.0, "right": 20.0}, "twist": 30.0},
-	# The collarbone and shoulder blade: shrugged up, dropped, rolled
-	# forward and pinched back.
-	"Shoulder.L": {"reach": {"forward": 35.0, "back": 30.0, "up": 40.0, "down": 20.0}, "twist": 25.0},
-	"Shoulder.R": {"reach": {"forward": 35.0, "back": 30.0, "up": 40.0, "down": 20.0}, "twist": 25.0},
+	# The collarbone and shoulder blade: shrugged up, dropped, pinched back
+	# and rolled forward round the ribs (the T-pose holds them pinched back,
+	# so forward reaches the furthest, as reaching across to a gun's
+	# fore grip takes).
+	"Shoulder.L": {"reach": {"forward": 60.0, "back": 30.0, "up": 45.0, "down": 20.0}, "twist": 25.0},
+	"Shoulder.R": {"reach": {"forward": 60.0, "back": 30.0, "up": 45.0, "down": 20.0}, "twist": 25.0},
 	# The upper arm from the T-pose: forward across the chest, back behind
 	# the body (less when also lowered: a hand behind the back), up over
 	# the head with the shoulder's help, down to the side.
@@ -103,8 +105,8 @@ const HUMAN := {
 			"back in": 25.0, "in": 30.0, "forward in": 110.0}, "twist": 50.0},
 	# The knee: a hinge that folds the shin back, never forward past
 	# straight, with a little turn while bent.
-	"LowerLeg.L": {"hinge": true, "toward": "back", "flex": [-8.0, 155.0], "across": "out", "side": [-10.0, 10.0], "twist": 35.0},
-	"LowerLeg.R": {"hinge": true, "toward": "back", "flex": [-8.0, 155.0], "across": "out", "side": [-10.0, 10.0], "twist": 35.0},
+	"LowerLeg.L": {"hinge": true, "toward": "back", "flex": [-8.0, 155.0], "across": "out", "side": [-10.0, 10.0], "twist": 45.0},
+	"LowerLeg.R": {"hinge": true, "toward": "back", "flex": [-8.0, 155.0], "across": "out", "side": [-10.0, 10.0], "twist": 45.0},
 	# The ankle: toes down a long way, up as far as a deep squat on flat
 	# feet takes, a little in and out, and the foot rolled (its turn).
 	"Foot.L": {"reach": {"down": 75.0, "up": 50.0, "out": 30.0, "in": 30.0}, "twist": 35.0},
@@ -114,14 +116,20 @@ const HUMAN := {
 	"Toe.R": {"reach": {"up": 70.0, "down": 35.0, "out": 20.0, "in": 20.0}, "twist": 15.0},
 }
 ## Each limb: its upper bone, its hinge (the elbow or knee) and its end
-## (the hand or foot), all in `HUMAN`.
-## A fourth entry true passes the end's turn past its range down into the
-## hinge bone, keeping the end as it faced: a hand turned palm up is the
-## forearm turning, not the wrist wrung (the pack's clips turn the hand at
-## the wrist, which has no such range).
+## (the hand or foot), all in `HUMAN`. `passes_twist` passes the end's turn
+## past its range down into the hinge bone, the end facing as it did: a
+## hand turned palm up is the forearm turning, not the wrist wrung (the
+## pack's clips turn the hand at the wrist, which has no such range).
+## `holds` marks an end that grips things (a gun, a blade, a handlebar):
+## once its limb is laid as well as it can be, an arm still past its range
+## is left as it is (and reported, with `watch`), since clamping it would
+## take the hand off what it holds or turn that off its aim. A leg is
+## clamped back into its range.
 const HUMAN_LIMBS := [
-	["UpperArm.L", "LowerArm.L", "Wrist.L", true], ["UpperArm.R", "LowerArm.R", "Wrist.R", true],
-	["UpperLeg.L", "LowerLeg.L", "Foot.L"], ["UpperLeg.R", "LowerLeg.R", "Foot.R"],
+	{"bones": ["UpperArm.L", "LowerArm.L", "Wrist.L"], "passes_twist": true, "holds": true},
+	{"bones": ["UpperArm.R", "LowerArm.R", "Wrist.R"], "passes_twist": true, "holds": true},
+	{"bones": ["UpperLeg.L", "LowerLeg.L", "Foot.L"]},
+	{"bones": ["UpperLeg.R", "LowerLeg.R", "Foot.R"]},
 ]
 ## Bones the body's own frame is read from at rest: up from the first to
 ## the second of `up`, forward from the first to the second of `forward`.
@@ -157,8 +165,15 @@ class Joint:
 	var reach_at := PackedFloat32Array()
 	var reach := PackedFloat32Array()
 	var twist := Vector2.ZERO
-	## A turn smaller than this (radians) is inside every range.
+	## The rest's turn applied to the bone's own axes (in its parent's
+	## space): its flex axis, its length and its flex direction.
+	var rest_axis := Vector3.RIGHT
+	var rest_up := Vector3.UP
+	var rest_toward := Vector3.FORWARD
+	## A turn smaller than this (radians) is inside every range; the cosine
+	## of half of it, to compare with a turn's quaternion.
 	var least := 0.0
+	var cos_least := 1.0
 	## Whether its length is kept (every bone but the root of the body).
 	var keeps_length := true
 	## A hinge (an elbow, a knee) reads its flex as the angle in its own
@@ -174,17 +189,34 @@ class Limb:
 	var end: Joint
 	var parent := -1
 	var passes_twist := false
+	var holds := false
+	## Whether it hangs from the trunk's limited bones (an arm from the
+	## shoulder), so keeping the trunk moves its root.
+	var under_trunk := false
+	## The bones from below the body's root down to `parent`, to work out
+	## where the limb hangs from without asking the skeleton (which would
+	## pose every bone again after each change).
+	var chain: Array[int] = []
 
 
 ## How far (in the skeleton's units) a bone may sit off where its parent
 ## holds it before it is put back.
 var stretch_slack := 0.002
-## A limb whose hinge is off its plane by less than this (radians) is left.
-var hinge_slack := deg_to_rad(4.0)
+## A limb whose hinge is off its plane by less than this (radians) is left:
+## the hinge's own side range, so a limb inside its ranges costs nothing
+## (the solve is most of what the limits cost).
+var hinge_slack := deg_to_rad(10.0)
 ## How far off its plane (radians) a hinge is left when it is set right:
-## the least turn of the hip or shoulder that does it, inside the hinge's
-## side range.
+## the least turn of the hip or shoulder that does it, well inside the
+## hinge's side range (a looser keep lets a swinging arm turn over between
+## frames, `hold_steady`).
 var hinge_keep := deg_to_rad(6.0)
+## Swings of an elbow or knee round its limb's line (radians) tried, in
+## turn, when it cannot bend its own way where the pose put it.
+const SWIVELS: Array[float] = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.57, -1.57, 2.1, -2.1, 2.6, -2.6, PI]
+## What a radian of swing round costs against a radian of the hip or
+## shoulder, hand or foot out of range, choosing among those swings.
+var swivel_cost := 0.15
 ## A limb bent less than this (radians) has no plane worth keeping.
 var hinge_from := deg_to_rad(12.0)
 ## Off, nothing is changed: with `watch` it only measures, for the tests
@@ -195,16 +227,26 @@ var clamp := true
 ## in play: it costs a little.
 var watch := false
 var watch_tag := ""
-## Bone name -> [worst excess, what ("swing", "twist" or "stretch"), tag].
+## Bone name -> [worst excess, what ("swing", "twist" or "stretch"), tag,
+## the bone's flex, side and twist then (degrees)].
 var worst := {}
-## How many limbs were turned into their hinge's plane, and how many of
-## those had to swing a backward knee or elbow round, since `reset_watch`.
+## How many limbs were laid again, and how many of those had to swing a
+## backward knee or elbow round, since `reset_watch`.
 var limbs_fixed := 0
 var limbs_flipped := 0
+## With `watch`: microseconds spent keeping poses, and how many were kept.
+var spent_usec := 0
+var kept := 0
 
 var _trunk: Array[Joint] = []
 var _limbs: Array[Limb] = []
 var _after: Array[Joint] = []
+var _root := -1
+## The root's pose this keep, read once before anything changes.
+var _root_pose := Transform3D.IDENTITY
+var _root_turn := Quaternion.IDENTITY
+## How far each limb's forearm was last turned for its hand (`_lay`).
+var _passed: Array[float] = []
 ## Rig key -> [trunk, limbs, after], shared by every body of that rig.
 static var _rigs := {}
 
@@ -229,6 +271,9 @@ func setup(skeleton: Skeleton3D, rig := "") -> bool:
 	_trunk = built[0]
 	_limbs = built[1]
 	_after = built[2]
+	_root = built[3]
+	_passed.resize(_limbs.size())
+	_passed.fill(0.0)
 	return true
 
 
@@ -309,20 +354,26 @@ static func _build(skeleton: Skeleton3D, limits: Dictionary, limbs: Array, frame
 				joint.reach_at.append(way[0])
 				joint.reach.append(way[1])
 		joint.axis = Vector3.UP.cross(joint.toward).normalized()
+		joint.rest_axis = joint.rest * joint.axis
+		joint.rest_up = joint.rest * Vector3.UP
+		joint.rest_toward = joint.rest * joint.toward
 		joint.least = maxf(least, 0.0)
+		joint.cos_least = cos(joint.least * 0.5)
 		joint.keeps_length = skeleton.get_bone_parent(joint.bone) >= 0 and bone_name != str(frame["up"][0])
 		joints[bone_name] = joint
 	var in_limbs := {}
 	var built_limbs: Array[Limb] = []
-	for names: Array in limbs:
+	for entry: Dictionary in limbs:
+		var names: Array = entry["bones"]
 		var limb := Limb.new()
 		limb.upper = joints[names[0]]
 		limb.hinge = joints[names[1]]
 		limb.end = joints[names[2]]
 		limb.parent = skeleton.get_bone_parent(limb.upper.bone)
-		limb.passes_twist = names.size() > 3 and bool(names[3])
+		limb.passes_twist = bool(entry.get("passes_twist", false))
+		limb.holds = bool(entry.get("holds", false))
 		built_limbs.append(limb)
-		for n: String in names.slice(0, 3):
+		for n: String in names:
 			in_limbs[n] = true
 	var trunk: Array[Joint] = []
 	var after: Array[Joint] = []
@@ -341,7 +392,16 @@ static func _build(skeleton: Skeleton3D, limits: Dictionary, limbs: Array, frame
 			after.append(joints[bone_name])
 		else:
 			trunk.append(joints[bone_name])
-	return [trunk, built_limbs, after]
+	var root := skeleton.find_bone(str(frame["up"][0]))
+	for limb in built_limbs:
+		var parent := limb.parent
+		while parent >= 0 and parent != root:
+			limb.chain.push_front(parent)
+			for joint in trunk:
+				if joint.bone == parent:
+					limb.under_trunk = true
+			parent = skeleton.get_bone_parent(parent)
+	return [trunk, built_limbs, after, root]
 
 
 static func _between(skeleton: Skeleton3D, pair: Array) -> Vector3:
@@ -378,21 +438,33 @@ func _process_modification() -> void:
 	var skeleton := get_skeleton()
 	if skeleton == null:
 		return
+	var from := Time.get_ticks_usec()
 	keep(skeleton)
+	spent_usec += Time.get_ticks_usec() - from
+	kept += 1
 
 
-## Keeps the whole body in its limits: the trunk, then each limb (made a
-## hinge, then clamped), then what hangs below the limbs.
+## Keeps the whole body in its limits: the trunk, then each limb (solved
+## to keep its hand or foot where the pose had it, then clamped), then
+## what hangs below the limbs.
 func keep(skeleton: Skeleton3D) -> void:
-	for joint in _trunk:
-		_limit(skeleton, joint)
+	# Where each hand and foot was meant to be, before the trunk is kept:
+	# a shoulder brought back into range must not take the hand off a grip.
+	_root_pose = skeleton.get_bone_global_pose(_root) if _root >= 0 else Transform3D.IDENTITY
+	_root_turn = _root_pose.basis.get_rotation_quaternion()
+	var targets: Array = []
 	for limb in _limbs:
-		_hinge(skeleton, limb)
-		if limb.passes_twist:
-			_pass_twist(skeleton, limb)
-		_limit(skeleton, limb.upper)
-		_limit(skeleton, limb.hinge)
-		_limit(skeleton, limb.end)
+		targets.append([skeleton.get_bone_global_pose(limb.end.bone), skeleton.get_bone_global_pose(limb.hinge.bone).origin])
+	var trunk_moved := false
+	for joint in _trunk:
+		if _limit(skeleton, joint):
+			trunk_moved = true
+	for i in _limbs.size():
+		var limb := _limbs[i]
+		_solve_limb(skeleton, limb, i, targets[i], trunk_moved and limb.under_trunk)
+		_limit(skeleton, limb.upper, not limb.holds)
+		_limit(skeleton, limb.hinge, not limb.holds)
+		_limit(skeleton, limb.end, not limb.holds)
 	for joint in _after:
 		_limit(skeleton, joint)
 
@@ -441,109 +513,166 @@ static func _swing_of(joint: Joint, f: float, s: float) -> Quaternion:
 	return Quaternion(Vector3.UP, to.normalized())
 
 
-## Makes a limb's elbow or knee a true hinge, keeping its hand or foot.
-func _hinge(skeleton: Skeleton3D, limb: Limb) -> void:
+## Lays a limb so its hand or foot is where the pose put it (as it faced),
+## never stretched past its reach, the elbow or knee a true hinge bent its
+## own way. The elbow or knee stays where the pose had it (the arm's own
+## reach keeps an elbow clear of the trunk, and a frame-to-frame swing of
+## it would show); only when the hinge cannot bend its own way there (bent
+## backward) does it swing round the line from shoulder to hand (or hip to
+## foot), the least way that works (`SWIVELS`).
+func _solve_limb(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, root_moved: bool) -> void:
 	var hinge := limb.hinge
-	var read := _read(hinge, skeleton.get_bone_pose_rotation(hinge.bone))
-	var bend := acos(clampf(cos(read.x) * cos(read.y), -1.0, 1.0))
-	if bend < hinge_from or (absf(read.y) <= hinge_slack and read.x >= hinge.flex.x):
+	var end := limb.end
+	var hinge_read := _read(hinge, skeleton.get_bone_pose_rotation(hinge.bone))
+	var bend := acos(clampf(cos(hinge_read.x) * cos(hinge_read.y), -1.0, 1.0))
+	var hinge_off := bend >= hinge_from and (absf(hinge_read.y) > hinge_slack or hinge_read.x < hinge.flex.x)
+	var twist_off := limb.passes_twist and _excess_twist(end, _read(end, skeleton.get_bone_pose_rotation(end.bone)).z) > 0.0
+	if not root_moved and not hinge_off and not twist_off:
+		_passed[index] = 0.0
 		return
-	var upper_pose := skeleton.get_bone_global_pose(limb.upper.bone)
-	var hinge_pose := skeleton.get_bone_global_pose(hinge.bone)
-	var end_pose := skeleton.get_bone_global_pose(limb.end.bone)
-	var hip := upper_pose.origin
-	var knee := hinge_pose.origin
-	var foot := end_pose.origin
-	var upper_basis := upper_pose.basis.orthonormalized()
-	var hinge_rest := Basis(hinge.rest)
+	var end_pose: Transform3D = target[0]
+	var parent_pose := _root_pose
+	var parent_turn := _root_turn
+	for bone in limb.chain:
+		parent_pose = parent_pose * skeleton.get_bone_pose(bone)
+		parent_turn = parent_turn * skeleton.get_bone_pose_rotation(bone)
+	var hip := parent_pose * skeleton.get_bone_pose_position(limb.upper.bone)
+	var upper_turn := parent_turn * skeleton.get_bone_pose_rotation(limb.upper.bone)
+	# The two bones reach the hand or foot, never stretched past it.
+	var long := hinge.at.length()
+	var short := end.at.length()
+	var line := end_pose.origin - hip
+	var reach := line.length()
+	if reach < 1e-5:
+		return
+	var along := line / reach
+	reach = clampf(reach, absf(long - short) + 0.001, long + short - 0.001)
+	var foot := hip + along * reach
+	var out := (long * long - short * short + reach * reach) / (2.0 * reach)
+	var radius := sqrt(maxf(long * long - out * out, 0.0))
+	var centre := hip + along * out
+	var hint: Vector3 = target[1] - centre
+	hint -= along * along.dot(hint)
+	if hint.length_squared() < 1e-10:
+		hint = upper_turn * Vector3.FORWARD
+		hint -= along * along.dot(hint)
+	var knee := centre + hint.normalized() * radius
+	# The upper bone pointed at that knee, turned the least way from where
+	# the pose had it.
+	var pointing := upper_turn * hinge.at.normalized()
+	var to_knee := (knee - hip).normalized()
+	var placed := upper_turn
+	if pointing.dot(to_knee) < 0.99999:
+		placed = Quaternion(pointing, to_knee) * upper_turn
+	# Nearly straight, a hinge's plane means little: how far off it the
+	# pose was is kept, eased toward `hinge_keep` as the limb bends, so
+	# nothing jumps as it straightens.
+	var settle := clampf((bend - hinge_from) / maxf(hinge_from, 0.001), 0.0, 1.0)
+	var keep := lerpf(maxf(absf(hinge_read.y), hinge_keep), hinge_keep, settle)
+	var hinge_twist := clampf(hinge_read.z, hinge.twist.x, hinge.twist.y)
+	var end_turn := end_pose.basis.get_rotation_quaternion()
+	var best := _lay(limb, parent_turn, hip, knee, foot, placed, end_turn, along, 0.0, hinge_twist, keep, _passed[index])
+	if best.is_empty():
+		for swivel: float in SWIVELS:
+			var answer := _lay(limb, parent_turn, hip, knee, foot, placed, end_turn, along, swivel, hinge_twist, keep,
+					_passed[index])
+			if not answer.is_empty() and (best.is_empty() or float(answer[0]) < float(best[0])):
+				best = answer
+				if float(best[0]) <= absf(swivel) * swivel_cost + 1e-5:
+					break
+		if not best.is_empty() and watch:
+			limbs_flipped += 1
+	if best.is_empty():
+		return
 	if watch:
 		limbs_fixed += 1
-	# The upper bone turned about its length so the hinge's axis is square
-	# to the lower bone, bending it toward its own side.
-	var turned_upper := Basis.IDENTITY
-	var found := _plane_turn(upper_basis, hinge_rest, hinge, hip, knee, foot, hinge_keep)
-	var placed := Basis((knee - hip).normalized(), float(found[0])) * upper_basis if not found.is_empty() \
-			else Basis.IDENTITY
-	if not found.is_empty() and _upper_allows(skeleton, limb, placed):
-		turned_upper = placed
-	else:
-		# Bent backward (or the turn that would set it right is past what
-		# the hip or shoulder turns): swing the knee round the line from
-		# the hip to the foot, the least way that bends it forward.
-		var line := foot - hip
-		if line.length_squared() < 1e-8:
-			return
-		line = line.normalized()
-		var best: Array = []
-		for step in range(1, 7):
-			for sign_of: float in [1.0, -1.0]:
-				var swing := Basis(line, sign_of * step * PI / 6.0)
-				var moved_knee := hip + swing * (knee - hip)
-				var moved_basis := swing * upper_basis
-				var answer := _plane_turn(moved_basis, hinge_rest, hinge, hip, moved_knee, foot, hinge_keep)
-				if answer.is_empty():
-					continue
-				var moved := Basis((moved_knee - hip).normalized(), float(answer[0])) * moved_basis
-				if _upper_allows(skeleton, limb, moved):
-					best = [moved, moved_knee]
-					break
-			if not best.is_empty():
-				break
-		if best.is_empty():
-			return
-		if watch:
-			limbs_flipped += 1
-		turned_upper = best[0]
-		knee = best[1]
+	_passed[index] = best[5]
 	if not clamp:
 		return
-	var parent_basis := skeleton.get_bone_global_pose(limb.parent).basis.orthonormalized() if limb.parent >= 0 \
-			else Basis.IDENTITY
-	skeleton.set_bone_pose_rotation(limb.upper.bone, (parent_basis.inverse() * turned_upper).get_rotation_quaternion())
-	# The lower bone in the hinge's plane, with the twist it had (that turn
-	# is the forearm's, or the shin's), pointing at the hand or foot.
-	var toward_end := (hinge_rest.inverse() * (turned_upper.inverse() * (foot - knee))).normalized()
-	var twist := Quaternion(Vector3.UP, clampf(read.z, hinge.twist.x, hinge.twist.y))
-	var lower := hinge.rest * Quaternion(Vector3.UP, toward_end) * twist
-	skeleton.set_bone_pose_rotation(hinge.bone, lower)
-	# The hand or foot keeps the way it faced.
-	var lower_basis := turned_upper * Basis(lower)
-	skeleton.set_bone_pose_rotation(limb.end.bone,
-			(lower_basis.inverse() * end_pose.basis.orthonormalized()).get_rotation_quaternion())
+	skeleton.set_bone_pose_rotation(limb.upper.bone, best[1])
+	skeleton.set_bone_pose_rotation(hinge.bone, best[2])
+	skeleton.set_bone_pose_rotation(end.bone, best[3])
 
 
-## Moves the end's turn past its range into the hinge bone (the forearm
-## turning about its length), so the hand faces the same way.
-func _pass_twist(skeleton: Skeleton3D, limb: Limb) -> void:
-	var end := limb.end
-	var end_rotation := skeleton.get_bone_pose_rotation(end.bone)
-	var twist := _read(end, end_rotation).z
-	var over := twist - clampf(twist, end.twist.x, end.twist.y)
-	if absf(over) < 0.001:
-		return
+## The limb laid with its elbow or knee swung `swivel` round the line from
+## its root to its end (turns are the skeleton's, `parent` the bone it
+## hangs from): [cost, upper, hinge and end rotations, swivel, how far the
+## forearm was turned for the hand], or [] when the hinge cannot bend its
+## own way there or the hip or shoulder would turn past its range. The cost
+## is how far (radians) the upper bone and the end are out of range, and a
+## little for each radian of swing.
+func _lay(limb: Limb, parent: Quaternion, hip: Vector3, knee: Vector3, foot: Vector3, placed: Quaternion,
+		end_turn: Quaternion, along: Vector3, swivel: float, hinge_twist: float, keep: float, last_pass: float) -> Array:
 	var hinge := limb.hinge
-	var hinge_twist := _read(hinge, skeleton.get_bone_pose_rotation(hinge.bone)).z
-	# No further than the forearm itself turns.
-	over = clampf(hinge_twist + over, hinge.twist.x, hinge.twist.y) - hinge_twist
-	if absf(over) < 0.001 or not clamp:
-		return
-	var turn := Quaternion(Vector3.UP, over)
-	skeleton.set_bone_pose_rotation(hinge.bone, skeleton.get_bone_pose_rotation(hinge.bone) * turn)
-	skeleton.set_bone_pose_rotation(end.bone, turn.inverse() * end_rotation)
-
-
-## The least turn of the upper bone about its own length (radians) that
-## brings the lower bone within `keep` (radians) of the hinge's plane,
-## bending toward its own side: [turn], or [] when there is none.
-static func _plane_turn(upper_basis: Basis, hinge_rest: Basis, hinge: Joint, hip: Vector3, knee: Vector3,
-		foot: Vector3, keep: float) -> Array:
-	var length := knee - hip
-	var lower := foot - knee
-	if length.length_squared() < 1e-10 or lower.length_squared() < 1e-10:
+	var end := limb.end
+	if absf(swivel) > 1e-5:
+		var round_line := Quaternion(along, swivel)
+		knee = hip + round_line * (knee - hip)
+		placed = round_line * placed
+	var length := (knee - hip).normalized()
+	var found := _plane_turn(placed, hinge, length, (foot - knee).normalized(), keep)
+	if is_nan(found):
 		return []
-	length = length.normalized()
-	lower = lower.normalized()
-	var axis := upper_basis * (hinge_rest * hinge.axis)
+	var upper_global := Quaternion(length, found) * placed
+	var upper := (parent.inverse() * upper_global).normalized()
+	var upper_read := _read(limb.upper, upper)
+	# The hip or shoulder turned past what it turns: not a way to lay it.
+	if absf(found) > 0.001 and _excess_twist(limb.upper, upper_read.z) > 0.0:
+		return []
+	var cost := _excess(limb.upper, upper_read)
+	var toward_end := ((upper_global * hinge.rest).inverse() * (foot - knee)).normalized()
+	var lower := hinge.rest * Quaternion(Vector3.UP, toward_end) * Quaternion(Vector3.UP, hinge_twist)
+	var end_rotation := ((upper_global * lower).inverse() * end_turn).normalized()
+	var end_read := _read(end, end_rotation)
+	var passed := 0.0
+	if limb.passes_twist:
+		# The hand's turn past its range is the forearm's to make. A hand
+		# turned near half round could be either way round the forearm:
+		# the way nearest last frame's is kept, so the forearm never
+		# flips over between frames.
+		var twist := end_read.z
+		var chosen := INF
+		for way: float in [twist, twist - TAU, twist + TAU]:
+			var over := way - clampf(way, end.twist.x, end.twist.y)
+			over = clampf(hinge_twist + over, hinge.twist.x, hinge.twist.y) - hinge_twist
+			var score := _excess_twist(end, way - over) + absf(over - last_pass) * 0.25
+			if score < chosen:
+				chosen = score
+				passed = over
+		if absf(passed) > 0.0001:
+			var turn := Quaternion(Vector3.UP, passed)
+			lower = lower * turn
+			end_rotation = turn.inverse() * end_rotation
+			end_read = _read(end, end_rotation)
+	cost += _excess(end, end_read) + absf(swivel) * swivel_cost
+	return [cost, upper, lower, end_rotation, swivel, passed]
+
+
+## How far (radians) a turn about a joint's length is past its range.
+static func _excess_twist(joint: Joint, twist: float) -> float:
+	return maxf(maxf(joint.twist.x - twist, twist - joint.twist.y), 0.0)
+
+
+## How far (radians) a joint read by `_read` is out of its ranges: 0 inside.
+static func _excess(joint: Joint, read: Vector3) -> float:
+	var out := maxf(joint.twist.x - read.z, read.z - joint.twist.y)
+	out = maxf(out, 0.0)
+	if joint.hinge:
+		out += maxf(maxf(joint.flex.x - read.x, read.x - joint.flex.y), 0.0)
+		out += maxf(maxf(joint.side.x - read.y, read.y - joint.side.y), 0.0)
+	else:
+		var swung := Vector2(read.x, read.y).length()
+		if swung > joint.least:
+			out += maxf(swung - _reach(joint, atan2(read.y, read.x)), 0.0)
+	return out
+
+
+## The least turn of the upper bone (placed at `placed`, its length along
+## `length`) about its own length, in radians, that brings the lower bone
+## (along `lower`) within `keep` radians of the hinge's plane, bending
+## toward its own side: NAN when there is none.
+static func _plane_turn(placed: Quaternion, hinge: Joint, length: Vector3, lower: Vector3, keep: float) -> float:
+	var axis := placed * hinge.rest_axis
 	var along := axis.dot(length)
 	var square := axis - length * along
 	# The axis turned by t about the length, dotted with the lower bone:
@@ -554,32 +683,21 @@ static func _plane_turn(upper_basis: Basis, hinge_rest: Basis, hinge: Joint, hip
 	var b := length.cross(square).dot(lower)
 	var r := sqrt(a * a + b * b)
 	if r < 1e-6:
-		return []
+		return NAN
 	var off := clampf(c + a, -sin(keep), sin(keep))
 	var phase := atan2(b, a)
 	var spread := acos(clampf((off - c) / r, -1.0, 1.0))
-	var best := []
+	var zero := placed * hinge.rest_up
+	var flexes := placed * hinge.rest_toward
+	var best := NAN
 	for turn: float in [phase + spread, phase - spread]:
 		turn = wrapf(turn, -PI, PI)
-		var turned := Basis(length, turn) * upper_basis
-		var zero := turned * (hinge_rest * Vector3.UP)
-		var flexes := turned * (hinge_rest * hinge.toward)
-		var bent := atan2(lower.dot(flexes), lower.dot(zero))
+		var bent := atan2(lower.dot(flexes.rotated(length, turn)), lower.dot(zero.rotated(length, turn)))
 		if bent < hinge.flex.x:
 			continue
-		if best.is_empty() or absf(turn) < absf(float(best[0])):
-			best = [turn]
+		if is_nan(best) or absf(turn) < absf(best):
+			best = turn
 	return best
-
-
-## Whether the upper bone, turned to `placed` (its basis in the skeleton's
-## space), turns about its length no further than it may (its swing is
-## the pose's, kept by the clamp after).
-func _upper_allows(skeleton: Skeleton3D, limb: Limb, placed: Basis) -> bool:
-	var parent_basis := skeleton.get_bone_global_pose(limb.parent).basis.orthonormalized() if limb.parent >= 0 \
-			else Basis.IDENTITY
-	var read := _read(limb.upper, (parent_basis.inverse() * placed).get_rotation_quaternion())
-	return read.z >= limb.upper.twist.x and read.z <= limb.upper.twist.y
 
 
 ## How far (radians) a cone joint may swing toward `way` (radians round
@@ -599,21 +717,27 @@ static func _reach(joint: Joint, way: float) -> float:
 	return lerpf(joint.reach[count - 1], joint.reach[0], (way - last) / span if span > 1e-6 else 0.0)
 
 
-## Keeps one bone in its ranges and its length.
-func _limit(skeleton: Skeleton3D, joint: Joint) -> void:
+## Keeps one bone in its ranges and its length: whether it moved it. With
+## `turns` false a bone past its range is only reported.
+func _limit(skeleton: Skeleton3D, joint: Joint, turns := true) -> bool:
 	var bone := joint.bone
+	var moved := false
 	if joint.keeps_length:
 		var off := skeleton.get_bone_pose_position(bone).distance_to(joint.at)
 		if off > stretch_slack:
 			if watch:
-				_note(joint, off, "stretch")
+				_note(joint, off, "stretch", Vector3.ZERO)
 			if clamp:
 				skeleton.set_bone_pose_position(bone, joint.at)
+				moved = true
+	# Only reported, and nobody is watching: nothing more to do.
+	if not turns and not watch:
+		return moved
 	var pose := skeleton.get_bone_pose_rotation(bone)
-	var turn := joint.rest.inverse() * pose
 	# Inside every range at once: nothing to do (most bones, most frames).
-	if 2.0 * acos(clampf(absf(turn.w), 0.0, 1.0)) <= joint.least:
-		return
+	# The turn from rest is rest⁻¹·pose, whose w is the two's dot.
+	if absf(joint.rest.dot(pose)) >= joint.cos_least:
+		return moved
 	var read := _read(joint, pose)
 	var aim := Vector2(read.x, read.y)
 	if joint.hinge:
@@ -629,28 +753,31 @@ func _limit(skeleton: Skeleton3D, joint: Joint) -> void:
 	var swung := not aim.is_equal_approx(Vector2(read.x, read.y))
 	var turned := read.z < joint.twist.x or read.z > joint.twist.y
 	if not swung and not turned:
-		return
+		return moved
 	if watch:
 		if swung:
-			_note(joint, (Vector2(read.x, read.y) - aim).length(), "swing")
+			_note(joint, (Vector2(read.x, read.y) - aim).length(), "swing", read)
 		if turned:
-			_note(joint, maxf(joint.twist.x - read.z, read.z - joint.twist.y), "twist")
-	if not clamp:
-		return
+			_note(joint, maxf(joint.twist.x - read.z, read.z - joint.twist.y), "twist", read)
+	if not clamp or not turns:
+		return moved
 	var twist := Quaternion(Vector3.UP, clampf(read.z, joint.twist.x, joint.twist.y))
 	skeleton.set_bone_pose_rotation(bone, joint.rest * _swing_of(joint, aim.x, aim.y) * twist)
+	return true
 
 
-func _note(joint: Joint, excess: float, what: String) -> void:
+func _note(joint: Joint, excess: float, what: String, read: Vector3) -> void:
 	var shown := excess if what == "stretch" else rad_to_deg(excess)
 	if not worst.has(joint.name) or float(worst[joint.name][0]) < shown:
-		worst[joint.name] = [shown, what, watch_tag]
+		worst[joint.name] = [shown, what, watch_tag, (read * (180.0 / PI)).snapped(Vector3.ONE)]
 
 
 func reset_watch() -> void:
 	worst.clear()
 	limbs_fixed = 0
 	limbs_flipped = 0
+	spent_usec = 0
+	kept = 0
 
 
 ## The worst excess over every bone since `reset_watch`, of `what` (or
@@ -662,7 +789,7 @@ func worst_of(what := "") -> Array:
 		if what != "" and entry[1] != what:
 			continue
 		if found.is_empty() or float(entry[0]) > float(found[1]):
-			found = [bone, entry[0], entry[1], entry[2]]
+			found = [bone, entry[0], entry[1], entry[2], entry[3]]
 	return found
 
 

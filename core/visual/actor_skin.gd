@@ -867,7 +867,7 @@ var clips: Node
 var joint_limits: JointLimits
 ## Bodies posed this many frames apart or closer keep their joint limits;
 ## further off (`detail_step`) a joint past its range is too small to see.
-var joint_limit_step := 2
+var joint_limit_step := 1
 ## Frames between poses now (see `detail_ranges`), frames since the last one
 ## and the time they add up to.
 var _detail_every := 1
