@@ -2268,33 +2268,41 @@ func _bin(at: Vector3) -> int:
 
 
 ## How far `at` (the skeleton's space) is inside the trunk's outline, with
-## `radius` of its own; 0 or less is clear.
-func _depth(at: Vector3, radius: float, chest: Transform3D) -> float:
+## `radius` of its own; 0 or less is clear. Where the outline is empty (a
+## bin carved to nothing by the armpit, or above or below it all) it gives
+## `empty`: 0, just touching, for the elbow's swing (`_swivel_clear` holds
+## its turn there rather than easing back into the chest's side on a
+## strafe, `tests/hold_steady_tests.gd`), and -INF, clear by any distance,
+## for the search (`_clear_cost`: read as touching, `clear_margin` turned a
+## resting knife arm's elbow out to dodge empty space, and the turn unwound
+## through the overhead cut and bent it, `tests/melee_orientation_tests.gd`).
+func _depth(at: Vector3, radius: float, chest: Transform3D, empty := 0.0) -> float:
 	var c := chest * at
 	var slice := int(floor((c.y - clear_low) / clear_band))
 	if slice < 0 or slice * clear_bins >= _trunk.size():
-		return 0.0
+		return empty
 	var b := _bin(c)
 	var reach := 0.0
 	for k in [-1, 0, 1]:
 		reach = maxf(reach, _trunk[slice * clear_bins + posmod(b + k, clear_bins)])
 	if reach <= 0.0:
-		return 0.0
+		return empty
 	return reach + radius - Vector2(c.x, c.z).length()
 
 
 ## The deepest any point down the arm goes into the trunk, with the elbow
 ## where a two-bone reach from `shoulder` to `hand` bent toward `pole` puts
 ## it. The top of the upper arm is in the shoulder, so it starts halfway.
-func _arm_depth(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, fore: float, chest: Transform3D) -> float:
+## `empty` is what a point over empty outline gives (`_depth`).
+func _arm_depth(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, fore: float, chest: Transform3D, empty := 0.0) -> float:
 	var elbow := _elbow(shoulder, hand, pole, upper, fore)
 	var worst := -INF
 	var unit := _unit()
 	for t: float in ARM_UPPER_AT:
-		worst = maxf(worst, _depth(shoulder.lerp(elbow, t), (upper_radius + _arm_extra.x) * unit, chest))
+		worst = maxf(worst, _depth(shoulder.lerp(elbow, t), (upper_radius + _arm_extra.x) * unit, chest, empty))
 	for t: float in [0.35, 0.7]:
-		worst = maxf(worst, _depth(elbow.lerp(hand, t), (fore_radius + _arm_extra.y) * unit, chest))
-	worst = maxf(worst, _depth(hand, hand_radius * unit, chest))
+		worst = maxf(worst, _depth(elbow.lerp(hand, t), (fore_radius + _arm_extra.y) * unit, chest, empty))
+	worst = maxf(worst, _depth(hand, hand_radius * unit, chest, empty))
 	return worst
 
 
@@ -2804,7 +2812,7 @@ func _clear_cost(want: Vector3i, args: Array) -> float:
 		to = shoulder + (to - shoulder).normalized() * _clear_reach
 	var line := (to - shoulder).normalized() if to.distance_to(shoulder) > 0.0001 else Vector3.DOWN
 	var turned := shoulder + (pole - shoulder).rotated(line, want.x * clear_turn_step)
-	var depth := _arm_depth(shoulder, to, turned, args[7], args[8], args[9]) / unit
+	var depth := _arm_depth(shoulder, to, turned, args[7], args[8], args[9], -INF) / unit
 	# Clear by `clear_margin`, so an arm resting against the outline is not
 	# stepped out and back in on alternate frames.
 	return maxf(depth + clear_margin, 0.0) * 10.0 + _clear_quiet(want)
