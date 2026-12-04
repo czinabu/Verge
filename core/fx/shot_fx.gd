@@ -163,10 +163,15 @@ static func tracer(parent: Node, fx: String, from: Vector3, to: Vector3, color: 
 ## Where a round struck: what the family's "impact" makes, on a body or
 ## on the world (the face's `normal`, zero when unknown). A wall keeps a
 ## mark (`Fx`).
-static func impact(parent: Node, fx: String, at: Vector3, normal: Vector3, on_body: bool, color: Color) -> void:
+## `struck` says what a round on a body hit, as the shooter can tell it
+## (`Gun.struck_kind`): "flesh", "plate" (armor soaking it) or "head"; a
+## body round then shows that instead of the plain spark, the same in both
+## views. `along` is the round's way, for what sprays out behind.
+static func impact(parent: Node, fx: String, at: Vector3, normal: Vector3, on_body: bool, color: Color,
+		struck := "", along := Vector3.ZERO) -> void:
 	var host := of(parent)
 	if host != null:
-		host._impact(family(fx), at, normal, on_body, color)
+		host._impact(family(fx), at, normal, on_body, color, struck, along)
 		if on_body:
 			# A Kinetic Barrier's shell rings where it is struck.
 			ChipView.struck(at)
@@ -692,11 +697,16 @@ func _tracer(fam: Dictionary, from: Vector3, to: Vector3, color: Color, life: fl
 		slugs.life[j] = whole / 900.0
 
 
-func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color: Color) -> void:
+func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color: Color, struck := "",
+		along := Vector3.ZERO) -> void:
 	if _far(at) > IMPACT_RANGE:
 		return
 	var kind := str(fam.get("impact", "dust"))
 	var out := normal if not normal.is_zero_approx() else Vector3.UP
+	if on_body and struck != "":
+		_body_impact(struck, at, out, along)
+		if kind == "dust":
+			return
 	match kind:
 		"dust":
 			if on_body:
@@ -724,6 +734,54 @@ func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color
 			(_layers["smoke"] as Layer).drag[s] = 2.0
 	if not on_body and not normal.is_zero_approx() and is_inside_tree():
 		Fx.leave_mark(get_parent(), at, normal)
+
+
+## What a round does to a body, by what it hit (`impact`'s `struck`):
+## flesh a dark spray that bursts out of the wound and a fainter one out
+## behind; plates a bright cyan-white crack of sparks off the metal and a
+## puff of grit; a head a hot white flash with a ring of sparks and the
+## spray, so it reads at a glance from the shooter's eyes.
+var flesh_color := Color(0.38, 0.03, 0.025, 0.8)
+var plate_spark := Color(0.75, 0.95, 1.0)
+var head_flash := Color(1.0, 0.85, 0.6, 2.2)
+
+
+func _body_impact(struck: String, at: Vector3, out: Vector3, along: Vector3) -> void:
+	var back := along.normalized() if not along.is_zero_approx() else -out
+	var near := _far(at) < SMOKE_RANGE
+	match struck:
+		"plate":
+			_glow(at + out * 0.03, 0.06, 0.18, 0.09, Color(0.7, 0.92, 1.0, 1.8))
+			_sparks(at, out, _rng.randi_range(5, 8), plate_spark, 6.5)
+			if near:
+				var s := _smoke(at + out * 0.04, 0.04, 0.16, 0.35, Color(0.55, 0.58, 0.6, 0.4))
+				(_layers["smoke"] as Layer).vel[s] = out * 1.5 + _rand_dir() * 0.4
+				(_layers["smoke"] as Layer).drag[s] = 5.0
+		"head":
+			_glow(at + out * 0.04, 0.08, 0.3, 0.12, head_flash)
+			_sparks(at, out, 8, Color(1.0, 0.8, 0.45), 5.5)
+			if near:
+				_spray(at, out, back, 1.4)
+		_:
+			_glow(at, 0.03, 0.08, 0.06, Color(1.0, 0.45, 0.25, 0.9))
+			if near:
+				_spray(at, out, back, 1.0)
+
+
+## A dark spray out of the wound toward the shooter and a fainter one out
+## behind along the round, `size` times the usual.
+func _spray(at: Vector3, out: Vector3, back: Vector3, size: float) -> void:
+	var layer: Layer = _layers["smoke"]
+	for k in 2:
+		var s := _smoke(at + out * 0.03, 0.03 * size, _rng.randf_range(0.14, 0.2) * size, _rng.randf_range(0.28, 0.4),
+				flesh_color)
+		layer.vel[s] = out * _rng.randf_range(0.8, 1.6) + _rand_dir() * 0.5
+		layer.drag[s] = 6.0
+		layer.gravity[s] = 1.5
+	var b := _smoke(at + back * 0.12, 0.04 * size, 0.3 * size, 0.45, Color(flesh_color.r, flesh_color.g, flesh_color.b, 0.45))
+	layer.vel[b] = back * _rng.randf_range(2.0, 3.2)
+	layer.drag[b] = 5.0
+	layer.gravity[b] = 1.2
 
 
 func _exhaust(kind: String, from: Vector3, to: Vector3, color: Color) -> void:

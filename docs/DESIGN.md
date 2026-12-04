@@ -185,7 +185,8 @@ residences and Sola at the arena, besides:
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies, trophies and the fabricator).
   A plate over each doorway names its room; the only other signs are the
-  lit section signs over what is on show in the armory, gear hall and stores.
+  lit section signs over what is on show in the armory, gear hall and stores,
+  and a sign for each station in the ops room.
 - **The lounge**, a seventh room, is somewhere to sit between lives: warm
   planks, a slatted ceiling and lamps instead of steel, and a window out
   over a dusk ridge with fires on it (one painted view, never a world).
@@ -194,8 +195,9 @@ residences and Sola at the arena, besides:
   and the ring (their hub walls are full). Like any room it can be moved
   on the plan table. It starts small (a sofa and a lamp before a sealed
   wall) and the Lounge upgrade opens the whole room and its window. Three
-  styles: the **Den** (free: two sofas round a rug and a low table, a
-  floor lamp and plants), the **Bar** (a counter with stools and lit
+  styles: the **Den** (free: an L sofa facing a tall window over a rug and
+  a low table, a lit bar with stools down one wall, a screen and trophy
+  shelves on the other, and plants), the **Bar** (a counter with stools and lit
   shelves, and a booth under the window) and the **Quarters** (a curtained
   bunk, a desk and a small sofa). It holds no gear and changes nothing in
   a fight; sitting, a radio and trophies on its walls come later.
@@ -2642,7 +2644,8 @@ A fight should be read by ear and at a glance, the same in both views:
   shots sound duller.
 - A round that passes within a couple of metres of you is heard hissing
   by, so you know you are being shot at even when it misses.
-- Rounds kick up a puff where they land, a hot spark off a body, and leave
+- Rounds kick up a puff where they land, a spray, a crack of sparks off
+  plates or a hot flash on a head where they hit a body, and leave
   a mark on a wall for a few seconds.
 - The hit marker says what the hit did: white for flesh, steel blue when
   plates soaked it, a wide cyan when the plates broke, gold for a head and
@@ -2660,6 +2663,12 @@ A fight should be read by ear and at a glance, the same in both views:
   views and fades away when you look down the sights.
 - Being shot jolts your view a little, more for a harder round. The aim
   stays put, so it never costs you a shot.
+- Firing punches your own view a little each shot, a small roll and the
+  eyes pushed back, harder for a harder kicking gun. The aim stays put, so
+  the recoil pattern is still the one you learn.
+- A round leaves the barrel, not the eyes: peeking over cover with the gun
+  still behind it puts the round into the cover, and the crosshair turns
+  amber and broken while that is so.
 
 Who is shooting you is not marked on screen: reading that is the tactical
 visor's strength (section on helmets), so plain helmets get only the sound
@@ -3027,7 +3036,9 @@ movement keys are for moving and dodging.
   the side the next cut would (`combo_heavy_speed`).
 - **The dodge (Alt).** On the ground it is always a roll (the pack's Roll
   clip), whatever rig is worn (Caleb's call, so Alt is the dash in the air
-  and the roll on the ground for everyone): about 4 m, keeping a run's pace
+  and the roll on the ground for everyone), any way the move keys point
+  (the body turns to roll that way, even straight back, and turns to the
+  aim again as it stands): about 4 m, keeping a run's pace
   up to a sprint, and the body is hit as low as it tumbles (crouched hit
   zones through the middle of the roll). In the air a rig with an air dash
   dashes; otherwise boots jet sidestep (with their graze window against

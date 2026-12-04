@@ -472,6 +472,10 @@ var _sprint_name := ""
 ## Dead, the whole body turns by `death_turn` (radians, toward the left;
 ## set by the skin) over the first `death_turn_time` s of the fall.
 var death_turn := 0.0
+## In a roll, the whole body turns by `roll_turn` (radians, toward the
+## left; set by the skin each frame from `Actor.roll_heading`) so it rolls
+## the way it goes, forward, sideways or back, whatever way it faces.
+var roll_turn := 0.0
 var death_turn_time := 0.3
 var _dead_time := 0.0
 ## The landing with the pack's clip: see `_land_legs`.
@@ -2738,14 +2742,19 @@ func _turn_lower() -> void:
 
 
 ## Turns the whole falling body (`death_turn`, eased in over
-## `death_turn_time`), spine and all, so it goes down away from the shot.
+## `death_turn_time`), spine and all, so it goes down away from the shot;
+## alive, the rolling body by `roll_turn`, so it rolls the way it goes.
 func _turn_dead() -> void:
-	if actor == null or not actor.is_dead or absf(death_turn) < 0.001:
+	if actor == null:
+		return
+	var turn := roll_turn
+	if actor.is_dead:
+		turn = death_turn * smoothstep(0.0, 1.0, _dead_time / maxf(death_turn_time, 0.01))
+	if absf(turn) < 0.001:
 		return
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
 	var up := (to_skeleton * Vector3.UP).normalized()
 	var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
-	var turn := death_turn * smoothstep(0.0, 1.0, _dead_time / maxf(death_turn_time, 0.01))
 	var about := Transform3D(Basis.IDENTITY, pivot) * Transform3D(Basis(up, turn), Vector3.ZERO) \
 			* Transform3D(Basis.IDENTITY, -pivot)
 	for bone in _roots:

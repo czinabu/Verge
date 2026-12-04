@@ -752,6 +752,29 @@ date in the same PR.
   customizer and on the server. Better outfits are bought or earned, never
   added to the starter list. Bots use `Human.sanitize` and can wear anything.
 
+## Jumping and stepping
+
+The jump's feel lives in `Actor._simulate_movement`, and like all movement it
+is worked out from `ActorCommand` ticks alone, so a client predicts it the
+same as the server (`docs/systems/online.md`). Tests: `tests/jump_feel_tests.gd`.
+
+- Coyote time (`coyote_time`, 0.12 s): a press just after walking off a
+  ledge is still a ground jump, ahead of a rig's air press (burst, wall
+  kick, pulse), and starts no glide or skim that tick. Not after a jump, nor after the body was put somewhere from outside
+  (a teleport, out of a seat).
+- Jump buffer (`jump_buffer_time`, 0.12 s): a press in the air that nothing
+  took (no rig burst, wall kick, pulse, glide or skim) is kept and jumps on
+  the landing tick.
+- Short hop (`jump_cut`, 0.55): a ground jump taken with jump held is cut
+  once if the key is let go while it still rises, unless gliding, hovering,
+  skating, skimming or in a rig special. A press with the key never held (a
+  bot's one-tick press) arms no cut, so bots keep the full jump.
+- Step-up (`step_height`, 0.35 m): a ground move stopped by static ground no
+  higher than that (a curb, a stair) moves up, on far enough for the capsule's
+  round foot to stand on the top, and down onto it, with three `test_move`
+  checks and only when a wall stopped the move. Never onto a body or a
+  vehicle (only `StaticBody3D`), never while jumping.
+
 ## Joint limits
 
 Every person's body keeps to a person's range of motion (Caleb: build the

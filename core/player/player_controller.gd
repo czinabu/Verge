@@ -534,6 +534,15 @@ var flinch_deg := 1.2
 var bullet_flinch_deg := 0.5
 var bullet_flinch_max_deg := 1.4
 var _shake := Vector2.ZERO
+## Each shot punches the view itself, never the aim (view only): a roll to
+## one side (`shot_roll_deg`) and the eyes pushed back along the view
+## (`shot_push`, metres), both scaled by how hard the gun kicks
+## (`Gun.model_kick`) and springing back within a tenth of a second or so,
+## so a gun feels like it fires into the shoulder in both views.
+var shot_roll_deg := 0.55
+var shot_push := 0.018
+var _punch := Vector2.ZERO
+var _punch_speed := Vector2.ZERO
 var _shake_speed := Vector2.ZERO
 var _speed_fov_now := 0.0
 ## Scoped sway (`Gun.sway_now`): aimed through a scope the view drifts in a
@@ -1813,6 +1822,7 @@ func _process(delta: float) -> void:
 	_update_dip(delta)
 	_feel_ride_crash()
 	_update_shake(delta)
+	_update_punch(delta)
 	_phone_look = move_toward(_phone_look, 1.0 if phone_out and not phone_preview and not actor.is_dead \
 			and not _wants_third_person() else 0.0, phone_read_rate * delta)
 	var view_pitch := lerpf(pitch, phone_view_pitch, smoothstep(0.0, 1.0, _phone_look))
@@ -1831,7 +1841,8 @@ func _process(delta: float) -> void:
 	var pivot := actor.get_eye_position() - Vector3(0.0, _dip, 0.0)
 	_shoulder_aim = move_toward(_shoulder_aim, 1.0 if aiming else 0.0, shoulder_rate * delta)
 	var desired := pivot + _third_person_offset(look, pivot, delta)
-	camera.global_transform = Transform3D(look * Basis(Vector3.BACK, _flight_roll * _eyes_weight), desired)
+	camera.global_transform = Transform3D(look * Basis(Vector3.BACK, _flight_roll * _eyes_weight + _punch.x),
+			desired + look * Vector3(0.0, 0.0, _punch.y))
 	var thrown := _thrown_weight(delta)
 	if thrown > 0.0:
 		camera.global_transform = camera.global_transform.interpolate_with(_thrown_view(), thrown)
@@ -2036,6 +2047,8 @@ func _on_gun_fired(_from: Vector3, _to: Vector3, gun: Gun) -> void:
 	# The view's yaw grows to the left, so a kick to the right takes it down.
 	_kick_coming.y += deg_to_rad(-gun.last_recoil.y + _rng.randf_range(-jitter, jitter)) * scale
 	_since_shot = 0.0
+	var hard := gun.model_kick().y / Gun.MODEL_KICK.y
+	_punch_speed += Vector2(deg_to_rad(shot_roll_deg) * (1.0 if _rng.randf() < 0.5 else -1.0), shot_push) * hard * 60.0
 
 
 ## Moves the kick of recent shots into the view, and lets the view settle
@@ -2370,6 +2383,22 @@ func _update_shake(delta: float) -> void:
 	if _shake.length() < 0.00005 and _shake_speed.length() < 0.0005:
 		_shake = Vector2.ZERO
 		_shake_speed = Vector2.ZERO
+
+
+## The shot punch's spring (`shot_roll_deg`, `shot_push`): stiffer than
+## the hit jolt, and stepped in short slices like it.
+func _update_punch(delta: float) -> void:
+	if _punch.is_zero_approx() and _punch_speed.is_zero_approx():
+		return
+	var left := delta
+	while left > 0.0:
+		var step := minf(left, 1.0 / 120.0)
+		_punch_speed += (-900.0 * _punch - 55.0 * _punch_speed) * step
+		_punch += _punch_speed * step
+		left -= step
+	if _punch.length() < 0.00005 and _punch_speed.length() < 0.0005:
+		_punch = Vector2.ZERO
+		_punch_speed = Vector2.ZERO
 
 
 ## How far the view is jolted right now, (yaw, pitch) in radians.
