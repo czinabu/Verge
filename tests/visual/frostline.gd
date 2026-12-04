@@ -11,7 +11,13 @@ extends RefCounted
 const FrostMap := preload("res://worlds/frostline/map.gd")
 
 
-static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	# `--views river,lake_edge` shoots only those (the extra shots after
+	# the views are skipped then).
+	var only := PackedStringArray()
+	var at := args.find("--views")
+	if at >= 0 and at + 1 < args.size():
+		only = args[at + 1].split(",")
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("frostline"), 42)
@@ -43,8 +49,16 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["river", Vector2(mid.call(180.0) + 9.0, 180.0), Vector2(mid.call(160.0), 160.0), 1.6],
 		["lake_shore", Vector2(mid.call(FrostMap.LAKE_Z + 50.0) + 20.0, FrostMap.LAKE_Z + 50.0),
 				Vector2(mid.call(FrostMap.LAKE_Z), FrostMap.LAKE_Z), 1.8],
+		# Out on the lake's safe ice by the ridges, looking over the thin
+		# ice's edge, and the lake from over its east shelf.
+		["lake_edge", Vector2(mid.call(FrostMap.LAKE_Z + 36.0) + 6.0, FrostMap.LAKE_Z + 36.0),
+				Vector2(mid.call(FrostMap.LAKE_Z - 10.0), FrostMap.LAKE_Z - 10.0), 1.7],
+		["lake_high", Vector2(mid.call(FrostMap.LAKE_Z + 30.0) + 70.0, FrostMap.LAKE_Z + 30.0),
+				Vector2(mid.call(FrostMap.LAKE_Z), FrostMap.LAKE_Z), 30.0],
 	]
 	for view: Array in views:
+		if not only.is_empty() and not only.has(view[0]):
+			continue
 		var from: Vector2 = view[1]
 		var to: Vector2 = view[2]
 		var eye := Vector3(from.x, ground.call(from.x, from.y) + float(view[3]), from.y)
@@ -52,6 +66,9 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, aim)
 		await v._settle(40)
 		await v._shot(out_dir.path_join("frostline_%s.png" % view[0]))
+	if not only.is_empty():
+		raid.queue_free()
+		return
 	# An icefall close, from the valley floor in front of it.
 	var falls := raid.map.find_children("Icefall*", "MultiMeshInstance3D", true, false)
 	if not falls.is_empty():

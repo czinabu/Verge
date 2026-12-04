@@ -27,6 +27,7 @@ const SKYLINE_SHADER := preload("res://assets/shaders/skyline.gdshader")
 const HORIZON_GLOW_SHADER := preload("res://assets/shaders/horizon_glow.gdshader")
 const HAZE_BEAM_SHADER := preload("res://assets/shaders/haze_beam.gdshader")
 const LAVA_SHADER := preload("res://assets/shaders/lava.gdshader")
+const ICE_SHEET_SHADER := preload("res://assets/shaders/ice_sheet.gdshader")
 const WINDOW_ROOMS_SHADER := preload("res://assets/shaders/window_rooms.gdshader")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
@@ -1558,6 +1559,37 @@ func surface(kind: String, opts := {}) -> Material:
 	_materials[key] = mat
 	return mat
 
+
+## Frozen water: a river's or a lake's sheet of ice (`ice_sheet.gdshader`),
+## safe ice (RiverIce) and young black ice (ThinIce) from Material Maker.
+## The mesh carries its UV in metres (across and along a river, or x and z
+## on a lake), UV2.x how far inside the thin ice a vertex is in metres
+## (below 0 for safe ice) and COLOR.r the snow drifted onto it at a bank,
+## and needs tangents. Options: "tint" (the safe ice), "dust" (how much
+## wind-blown snow lies on it, 0 to 1). Plain dark ice where Look is off.
+func ice_sheet(opts := {}) -> Material:
+	var key := "ice_sheet" + str(opts)
+	if _materials.has(key):
+		return _materials[key]
+	var mat: Material
+	if not enabled:
+		var plain := StandardMaterial3D.new()
+		plain.albedo_color = Color(0.4, 0.55, 0.65)
+		mat = plain
+	else:
+		var sm := ShaderMaterial.new()
+		sm.shader = ICE_SHEET_SHADER
+		for part: Array in [["safe_", "RiverIce"], ["thin_", "ThinIce"]]:
+			var dir := TEXTURES + String(part[1]) + "/"
+			sm.set_shader_parameter(part[0] + "albedo", load(dir + "Color.jpg"))
+			sm.set_shader_parameter(part[0] + "normal", load(dir + "NormalGL.jpg"))
+			sm.set_shader_parameter(part[0] + "rough", load(dir + "Roughness.jpg"))
+		sm.set_shader_parameter("noise_tex", _noise_texture())
+		sm.set_shader_parameter("tint", opts.get("tint", Color.WHITE))
+		sm.set_shader_parameter("dust", opts.get("dust", 0.3))
+		mat = sm
+	_materials[key] = mat
+	return mat
 
 ## Turns a box mesh into a building face: windows are laid out from its size.
 func make_building(mesh_node: MeshInstance3D, size: Vector3, seed_value: float) -> void:

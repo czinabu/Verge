@@ -349,8 +349,6 @@ static var _ground_shared := {}
 var nav_region: NavigationRegion3D
 var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
-## Dressing has its own generator so art never shifts the gameplay layout.
-var _art_rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 var _huts: Array[Dictionary] = []
 var _posts: Array[Vector3] = []
@@ -410,7 +408,6 @@ func _ready() -> void:
 	_build_beacons()
 	_build_deep_beacon()
 	_place_bot_spots()
-	_art_rng.seed = LAYOUT_SEED
 	_dress()
 	if Look.enabled:
 		add_child(make_soundscape())
@@ -1865,7 +1862,7 @@ func _dress() -> void:
 	if not Look.enabled:
 		return
 	# Built a slice at a time while the lane between worlds covers the view
-	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
+	# (`Look.dressing`), each step in turn.
 	var art := Look.dressing(self)
 	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon, _dress_frost,
 			_dress_walls, _dress_rocks]:
@@ -1878,7 +1875,7 @@ func _dress() -> void:
 ## The cold made visible on the ground: snow banked in drifts along the
 ## foot of each wall and wind-scoured patches of grey glaze ice out on the
 ## floor (breath in the air is each body's own, `ActorSkin._update_breath`).
-## Its own RNG, so `_art_rng` and the steps before it never shift.
+## Its own RNG, so the steps before it never shift it.
 func _dress_frost(art: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = LAYOUT_SEED + 71
@@ -2048,65 +2045,188 @@ func _band_mesh(model: String) -> Mesh:
 	return found
 
 
-## The frozen river and lake: plates of clear ice over the channel, cracked,
-## merged into one mesh a material.
+## The frozen river and lake: one ribbon of ice down the river's cut and one
+## sheet over the lake (`Look.ice_sheet`: Material Maker's RiverIce and
+## ThinIce), each lying level across where the water froze and tucked under
+## the banks so the shore is where the snow meets it. The lake's middle,
+## where `THIN_ICE` says a heavy vehicle breaks through, is dark black ice
+## and its edge is drawn where the rule puts it. Pressure ridges of broken
+## slabs (`tools/blender/ice/pressure_ridge.py`) lie along the river's banks
+## and round the thin ice's edge, one MultiMesh a variant. Its own RNG.
+const RIVER_FROM_Z := 294.0
+const RIVER_TO_Z := -38.0
+## How far either side of the river's middle its ribbon reaches (the cut is
+## 12 m; the ribbon's edge lies under the bank).
+const RIVER_HALF := 11.0
+## The ice over the frozen bed, and how far under a bank its edge tucks.
+const ICE_UP := 0.03
+const ICE_TUCK := 0.08
+const RIDGE_VARIANTS := 3
+## How far out on the lake its ring of ridges lies, just outside the thin ice.
+const RIDGE_REACH := THIN_ICE + 0.07
+
+
 func _dress_ice(art: Node3D) -> void:
-	var ice := StandardMaterial3D.new()
-	ice.albedo_color = Color(0.42, 0.6, 0.72)
-	ice.roughness = 0.12
-	ice.metallic_specular = 0.8
-	var deep := StandardMaterial3D.new()
-	deep.albedo_color = Color(0.3, 0.48, 0.6)
-	deep.roughness = 0.08
-	var crack := StandardMaterial3D.new()
-	crack.albedo_color = Color(0.9, 0.97, 1.0)
-	crack.roughness = 0.5
-	var z := 290.0
-	while z > -40.0:
-		var c := centre(z - 3.0)
-		var tilt := Basis.from_euler(Vector3(atan2(floor_at(z) - floor_at(z - 6.0), 6.0), atan2(centre(z - 6.0) - centre(z), -6.0) + PI, 0))
-		_deco(Vector3(18.0, 0.1, 6.4), Vector3(c, terrain.height_at(c, z - 3.0) + 0.04, z - 3.0), ice, tilt)
-		if _art_rng.randf() < 0.35:
-			var size := Vector3(_art_rng.randf_range(4, 9), 0.12, 0.12)
-			var at := Vector3(c + _art_rng.randf_range(-5, 5), terrain.height_at(c, z - 3.0) + 0.06, z - 3.0)
-			_deco(size, at, crack, Basis(Vector3.UP, _art_rng.randf() * TAU))
-		z -= 6.0
-	var lake_at := Vector3(centre(LAKE_Z), floor_at(LAKE_Z) - 0.56, LAKE_Z)
-	var lake := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.0
-	disc.bottom_radius = 1.0
-	disc.height = 0.1
-	disc.radial_segments = 14
-	disc.material = deep
-	lake.mesh = disc
-	lake.position = lake_at
-	lake.scale = Vector3(LAKE_RADIUS.x * 1.02, 1.0, LAKE_RADIUS.y * 1.02)
-	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	art.add_child(lake)
-	# The thin ice in the middle: darker, clearer ice you can see the water
-	# through, so it is read before it is driven onto.
-	var thin := StandardMaterial3D.new()
-	thin.albedo_color = Color(0.13, 0.25, 0.36)
-	thin.roughness = 0.03
-	thin.metallic_specular = 1.0
-	var black := MeshInstance3D.new()
-	black.mesh = disc.duplicate()
-	(black.mesh as CylinderMesh).material = thin
-	(black.mesh as CylinderMesh).radial_segments = 24
-	black.position = lake_at + Vector3(0.0, 0.015, 0.0)
-	black.scale = Vector3(LAKE_RADIUS.x * THIN_ICE, 1.0, LAKE_RADIUS.y * THIN_ICE)
-	black.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	art.add_child(black)
-	for k in 24:
-		var a := _art_rng.randf() * TAU
-		var r := _art_rng.randf_range(0.1, 0.9)
-		var size := Vector3(_art_rng.randf_range(5, 14), 0.12, 0.14)
-		var at := lake_at + Vector3(cos(a) * r * LAKE_RADIUS.x, 0.06, sin(a) * r * LAKE_RADIUS.y)
-		_deco(size, at, crack, Basis(Vector3.UP, _art_rng.randf() * TAU))
-	# The river's plates and every crack line, one mesh a material (was a
-	# mesh each, about 80 draws).
-	_flush_deco(art, Transform3D.IDENTITY)
+	var height := func(x: float, z: float) -> float: return terrain.height_at(x, z)
+	var sheets: Variant = await Look.off_thread(art, func() -> Array:
+		return [river_ice_arrays(height), lake_ice_arrays(height)])
+	if sheets == null:
+		return
+	var mat := Look.ice_sheet({"dust": 0.2})
+	for n in 2:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sheets[n])
+		mesh.surface_set_material(0, mat)
+		var sheet := MeshInstance3D.new()
+		sheet.name = "RiverIce" if n == 0 else "LakeIce"
+		sheet.mesh = mesh
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		art.add_child(sheet)
+	if not await Look.breathe(art):
+		return
+	_dress_ridges(art)
+
+
+## Pressure ridges: low walls of broken slabs where the ice was pushed up,
+## in a broken ring on the safe side of the thin ice's edge (so the edge
+## reads from the shore) and here and there along the river's banks. Each
+## model fills the unit box (x along the ridge, y 0 to 1 up); scaled to
+## 5 to 11 m long and under half a metre high, so a body steps over one.
+## View only, no collision. The planet's glacial ice, snow on top.
+func _dress_ridges(art: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 83
+	var placed := {}
+	var put := func(at: Vector2, yaw: float, size: Vector3) -> void:
+		var y := terrain.height_at(at.x, at.y) + ICE_UP - 0.06
+		var t := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), Vector3(at.x, y, at.y))
+		placed.get_or_add("ridge_%d" % rng.randi_range(0, RIDGE_VARIANTS - 1), []).append(t)
+	var a := 0.0
+	while a < TAU:
+		var long := rng.randf_range(5.0, 10.0)
+		if rng.randf() < 0.7:
+			var reach := RIDGE_REACH + rng.randf_range(-0.01, 0.03)
+			var z := LAKE_Z + sin(a) * reach * LAKE_RADIUS.y
+			var x := centre(z) + cos(a) * reach * LAKE_RADIUS.x
+			# Along the ring: its tangent in the ellipse.
+			var along := Vector2(-sin(a) * LAKE_RADIUS.x, cos(a) * LAKE_RADIUS.y)
+			put.call(Vector2(x, z), atan2(-along.y, along.x) + rng.randf_range(-0.12, 0.12),
+					Vector3(long, rng.randf_range(0.28, 0.45), rng.randf_range(1.2, 2.0)))
+		a += (long + rng.randf_range(1.0, 4.0)) / (RIDGE_REACH * (LAKE_RADIUS.x + LAKE_RADIUS.y) * 0.5)
+	var z := RIVER_FROM_Z - 14.0
+	while z > RIVER_TO_Z + 12.0:
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var at := Vector2(centre(z) + side * rng.randf_range(6.4, 7.4), z)
+		var slope := (centre(z - 1.0) - centre(z + 1.0)) * 0.5
+		put.call(at, atan2(1.0, slope) + rng.randf_range(-0.15, 0.15),
+				Vector3(rng.randf_range(6.0, 11.0), rng.randf_range(0.3, 0.5), rng.randf_range(1.2, 2.0)))
+		z -= rng.randf_range(16.0, 34.0)
+	var mat := Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.3, "snow": 0.6})
+	for key: String in placed:
+		var node := _band_field(key, placed[key])
+		if node != null:
+			node.material_override = mat
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = 220.0
+			art.add_child(node)
+
+
+## The river's ribbon: rows down the cut every `CELL`, columns a metre apart
+## across it, U across and V along in metres. Data only (another thread).
+static func river_ice_arrays(height: Callable) -> Array:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols := int(RIVER_HALF) * 2 + 1
+	var rows := 0
+	var z := RIVER_FROM_Z
+	while z >= RIVER_TO_Z - 0.01:
+		var c := centre(z)
+		var level: float = height.call(c, z) + ICE_UP
+		# Snow over its two ends, where it runs out under the drifts.
+		var ends := maxf(1.0 - smoothstep(RIVER_TO_Z, RIVER_TO_Z + 10.0, z), smoothstep(RIVER_FROM_Z - 8.0, RIVER_FROM_Z, z))
+		for i in cols:
+			var d := float(i) - RIVER_HALF
+			var ground: float = height.call(c + d, z)
+			var y := level if ground < level else ground - ICE_TUCK
+			var bank := smoothstep(level - 0.01, level + 0.2, ground)
+			st.set_color(Color(maxf(bank, ends), 0.0, 0.0))
+			st.set_uv(Vector2(d, -z))
+			st.set_uv2(Vector2(-100.0, 0.0))
+			st.add_vertex(Vector3(c + d, y, z))
+		rows += 1
+		z -= CELL
+	_grid_indices(st, rows, cols)
+	return _finish(st)
+
+
+## The lake's sheet: rings out from its middle in its own ellipse (as
+## `lake_reach` measures it), close together round the thin ice's edge,
+## out past the shore. UV is x and z in metres, UV2.x how far inside the
+## thin ice. Data only (another thread).
+static func lake_ice_arrays(height: Callable) -> Array:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array[float] = []
+	var r := 0.0
+	while r < 1.14:
+		rings.append(r)
+		r += 0.02 if absf(r - THIN_ICE) < 0.12 else 0.05
+	var segs := 96
+	var level := floor_at(LAKE_Z) - 0.6 + ICE_UP
+	var mean := (LAKE_RADIUS.x + LAKE_RADIUS.y) * 0.5
+	for reach: float in rings:
+		for k in segs + 1:
+			var a := TAU * float(k) / float(segs)
+			var z := LAKE_Z + sin(a) * reach * LAKE_RADIUS.y
+			var x := centre(z) + cos(a) * reach * LAKE_RADIUS.x
+			var ground: float = height.call(x, z)
+			var y := level if ground < level else ground - ICE_TUCK
+			var bank := maxf(smoothstep(level - 0.01, level + 0.2, ground), smoothstep(0.9, 1.04, reach))
+			st.set_color(Color(bank, 0.0, 0.0))
+			st.set_uv(Vector2(x, z))
+			st.set_uv2(Vector2((THIN_ICE - reach) * mean, 0.0))
+			st.add_vertex(Vector3(x, y, z))
+	_grid_indices(st, rings.size(), segs + 1)
+	return _finish(st)
+
+
+## Two triangles a cell of a `rows` by `cols` grid of vertices, facing up
+## whichever way the rows run.
+static func _grid_indices(st: SurfaceTool, rows: int, cols: int) -> void:
+	for j in rows - 1:
+		for i in cols - 1:
+			var a := j * cols + i
+			var b := a + cols
+			st.add_index(a)
+			st.add_index(a + 1)
+			st.add_index(b)
+			st.add_index(a + 1)
+			st.add_index(b + 1)
+			st.add_index(b)
+
+
+static func _finish(st: SurfaceTool) -> Array:
+	st.generate_normals()
+	# Face up whichever way round the grid was wound.
+	var arrays := st.commit_to_arrays()
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var up := 0.0
+	for n in normals:
+		up += n.y
+	if up < 0.0:
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for t in range(0, idx.size(), 3):
+			var keep := idx[t + 1]
+			idx[t + 1] = idx[t + 2]
+			idx[t + 2] = keep
+		for n in normals.size():
+			normals[n] = -normals[n]
+		arrays[Mesh.ARRAY_INDEX] = idx
+		arrays[Mesh.ARRAY_NORMAL] = normals
+	var again := SurfaceTool.new()
+	again.create_from_arrays(arrays)
+	again.generate_tangents()
+	return again.commit_to_arrays()
 
 
 func _visual_box(size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
