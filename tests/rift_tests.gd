@@ -109,18 +109,20 @@ static func _check_updraft_data(t: Node, world: WorldDef) -> void:
 			% [crown["top"], floor_y + highest])
 
 
-## Wings in an updraft spend no glide stamina.
+## Wings soaring in an updraft spend no glide stamina (a plain glide is
+## free anywhere).
 static func _check_rig_wings(t: Node) -> void:
 	var rig := FlightRig.new()
 	_wings(rig)
 	rig.is_gliding = true
+	rig.is_soaring = true
 	rig.tick(false, 1.0)
 	var spent := rig.heat
 	rig.heat = 0.0
 	rig.in_updraft = true
 	rig.tick(false, 1.0)
 	t.check(spent > 0.0 and is_zero_approx(rig.heat),
-			"rift: gliding spends stamina (%.1f a second), but not in an updraft" % spent)
+			"rift: soaring spends stamina (%.1f a second), but not in an updraft" % spent)
 	rig.free()
 
 

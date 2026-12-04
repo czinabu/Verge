@@ -1,8 +1,8 @@
 extends RefCounted
 ## Checks for the rigs' cruises (Caleb's call: every rig has its own
 ## sustained forward flight, DESIGN.md "Cruising"): the jetpack's rocket
-## cruise (its boost, level at 16 m/s on a little heat), the boots' skate
-## (low over whatever is below at 18 m/s, for nothing) and the wings' soar
+## cruise (its boost, level at 22 m/s on a little heat), the boots' skate
+## (low over whatever is below at 19 m/s, for nothing) and the wings' soar
 ## (level at glide speed on glide stamina, climbing slowly when pulled up).
 ## Run from the main test runner. Nothing here starts a server.
 
@@ -51,7 +51,7 @@ static func _flat_speed(p: Actor) -> float:
 	return Vector2(p.velocity.x, p.velocity.z).length()
 
 
-## The jetpack's cruise is its boost: level along the view at 16 m/s, on
+## The jetpack's cruise is its boost: level along the view at 22 m/s, on
 ## 0.18x the hover's heat.
 static func _jetpack(t: Node) -> void:
 	var arena := _arena(t, Vector3(0, 0, 12000))
@@ -70,8 +70,8 @@ static func _jetpack(t: Node) -> void:
 	var y := p.global_position.y
 	var heat := f.heat
 	await t.frames(120)
-	t.check(f.is_boosting and absf(_flat_speed(p) - 16.0) < 0.3 and absf(p.global_position.y - y) < 0.3,
-			"the jetpack cruises level at 16 m/s on held Shift (%.1f m/s)" % _flat_speed(p))
+	t.check(f.is_boosting and absf(_flat_speed(p) - 22.0) < 0.3 and absf(p.global_position.y - y) < 0.3,
+			"the jetpack cruises level at 22 m/s on held Shift (%.1f m/s)" % _flat_speed(p))
 	var rate := (f.heat - heat) / 2.0
 	t.check(absf(rate - f.heat_per_sec * f.boost_heat_mult) < 0.2,
 			"a cruise costs %.2f heat a second, a bar in about 45 s" % rate)
@@ -81,7 +81,7 @@ static func _jetpack(t: Node) -> void:
 
 
 ## Boots skate: held Shift in the air flies them `skate_height` over what is
-## below at 18 m/s, up a step and on, steady to aim from, until back is held.
+## below at 19 m/s, up a step and on, steady to aim from, until back is held.
 static func _boots(t: Node) -> void:
 	var arena := _arena(t, Vector3(300, 0, 12000), 1.5, -80.0)
 	var p := _actor(arena, ["boots_thruster"])
@@ -144,7 +144,7 @@ static func _wings(t: Node) -> void:
 	t.check(f.is_soaring and f.is_gliding and absf(p.global_position.y - y) < 0.5 and absf(_flat_speed(p) - f.glide_speed) < 0.5,
 			"held Shift soars level at its 20 m/s cruise, jump let go (%.1f m/s, %.1f m)" % [_flat_speed(p), p.global_position.y - y])
 	var rate := (f.heat - heat) / 3.0
-	t.check(absf(rate - f.glide_heat) < 0.1, "a soar spends glide stamina, %.1f a second, a bar in about 62 s" % rate)
+	t.check(absf(rate - f.glide_heat) < 0.1, "a soar spends glide stamina, %.1f a second, a bar in about 55 s" % rate)
 	p.cmd.move.y = -1.0
 	await t.frames(30)
 	y = p.global_position.y
