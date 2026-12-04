@@ -350,9 +350,16 @@ date in the same PR.
   ground, rig or none, at `roll_speed` or the run's pace up to a sprint,
   its hit body low through it, `Actor.roll_low` in `HitBody.zones`; the
   rig's own dodge only in the air): swings pass through it (`evade_left`),
-  rounds do not, and the weapon waits out `dodge_recover`. See the roll
-  in first person, third person and side on with `visual_check.tscn --
-  <dir> --roll-only`; `tests/ground_roll_tests.gd` checks it. What a guarded strike,
+  rounds do not, and the weapon waits out `dodge_recover`. The roll goes
+  the way the move keys point as it starts, any of eight, straight ahead
+  with none (`Actor.roll_dir`); the view turns the whole body to that way,
+  straight back too, rolls it forward over it and turns it back to the
+  aim as it comes up (`Actor.roll_heading`, `Locomotion.roll_turn`, eased
+  by `ActorSkin.roll_turn_in` and `roll_turn_out`). The camera never turns
+  with it, and both views show the same body. See the roll in first
+  person, third person and side on with `visual_check.tscn -- <dir>
+  --roll-only` (`--dirs f,l,r,b,bl` for each way from behind and above);
+  `tests/ground_roll_tests.gd` checks it. What a guarded strike,
   a reel and the feet look like is view only: `ActionPose.bind` (both
   blades meet at `ActorSkin.bind_point`, at the defender's guard, at most
   `GUARD_OUT` in front of it, with sparks off both blades, `Fx.slash`), `reel`, `footwork`; check with
