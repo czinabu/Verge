@@ -36,7 +36,8 @@ static func _recipes(t: Node) -> void:
 	var sound := true
 	for id in Crafting.ids():
 		sound = sound and ItemDB.has_item(id) and StashRules.storable(id) \
-				and ItemDB.has_tag(Crafting.blueprint_of(id), Crafting.BLUEPRINT_TAG) and Crafting.fee(id) > 0
+				and (ItemDB.has_tag(Crafting.blueprint_of(id), Crafting.BLUEPRINT_TAG)
+					or (Crafting.blueprint_of(id) == "" and ItemDB.has_tag(id, "ammo"))) and Crafting.fee(id) > 0
 		for part: String in Crafting.needs(id):
 			sound = sound and ItemDB.has_item(part) and StashRules.storable(part) and Crafting.needs(id)[part] > 0
 	t.check(sound and Crafting.ids().size() >= 10, "every recipe makes a real item from a real blueprint and real parts (%d)"

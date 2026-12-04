@@ -25,6 +25,10 @@ static func _salvage_rules(t: Node) -> void:
 	var sound := true
 	for id in Crafting.ids():
 		var parts := SafetyNets.salvage_of(id)
+		if ItemDB.has_tag(id, "ammo"):
+			# Ammo is spent, not gear: a lost stack pays nothing back.
+			sound = sound and parts.is_empty()
+			continue
 		var recipe: Dictionary = Crafting.RECIPES[id].get("parts", {})
 		var total := 0
 		for part: String in recipe:

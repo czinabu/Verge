@@ -132,7 +132,7 @@ func refresh() -> void:
 		child.queue_free()
 	card.clear_rows()
 	for id in Crafting.ids():
-		var known: bool = Crafting.blueprint_of(id) in blueprints()
+		var known: bool = Crafting.is_known(id, blueprints())
 		var why := blocked(id)
 		var row := HBoxContainer.new()
 		row.name = "Recipe_%s" % id
@@ -159,7 +159,7 @@ func refresh() -> void:
 
 ## The short line on a recipe's row: ready, what is short, or not known.
 func status_text(item_id: String) -> String:
-	if Crafting.blueprint_of(item_id) not in blueprints():
+	if not Crafting.is_known(item_id, blueprints()):
 		return "Blueprint not found yet."
 	var why := blocked(item_id)
 	return "Ready to craft for %d scrip." % Crafting.fee(item_id) if why == "" else why
@@ -170,12 +170,13 @@ func status_text(item_id: String) -> String:
 func notes_for(item_id: String) -> Array:
 	var out: Array = []
 	var blueprint := Crafting.blueprint_of(item_id)
-	if blueprint not in blueprints():
+	if not Crafting.is_known(item_id, blueprints()):
 		out.append(["Needs the %s, not found yet. %s" % [ItemDB.item_name(blueprint),
 				"Expedition blueprints turn up out in the cold." if ItemDB.has_tag(blueprint, "expedition")
 				else "Blueprints turn up out in the war."], ItemCard.WARN])
 		return out
-	out.append(["Blueprint known: %s" % ItemDB.item_name(blueprint), ItemCard.GOOD])
+	if blueprint != "":
+		out.append(["Blueprint known: %s" % ItemDB.item_name(blueprint), ItemCard.GOOD])
 	var need := Crafting.needs(item_id)
 	for part: String in need:
 		var have := stash_items().count(part)
