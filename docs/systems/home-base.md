@@ -65,6 +65,16 @@ date in the same PR.
   faces in the finish being built in (`_kit_surfaces`) and any greybox
   hidden; their small pieces are merged under "LoftPieces". The kit's
   measures follow `LOFTS` and `HUB_SIZES`: change them together.
+  The cliffside (`"cliff"`, the third grand layout) is one floor: a long
+  gallery with W2, N1, N2 and E2 off its back wall, W1 and E1 off its ends
+  and the lounge's F1 down the corridor (`CORRIDOR_SOCKET_FROM`, walled by
+  `_cliff_corridor_walls`, sealed by `_seal_corridor`'s cliff branch). Its
+  front is glass between a sill and a header (`_build_cliff_front`, solid
+  panes, `CLIFF_SOLID` the solid wall behind the plan table), and what is
+  seen through it is view only (`_build_cliff_view`: the kit's
+  `cliff_rock` and `cliff_deck` at `CLIFF_DECK_AT` with the gunship on it,
+  and the valley drawn on one far quad, `assets/shaders/cliff_view.gdshader`),
+  none of it solid or reachable.
   The first shape, each room's first style and steel are free; any other
   (a finish bought once goes on any room) is a design
   unlock (`BaseUpgrades` track "Designs", `is_design`, never counted by

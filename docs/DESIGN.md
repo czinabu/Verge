@@ -208,7 +208,9 @@ residences and Sola at the arena, besides:
   rooms off its floor and three off a balcony above, reached by a stair up
   each side), the **Hangar** (a vast arched hangar with a gunship parked
   on its floor, rooms off the floor and off catwalks above) and the
-  **Cliffside** (still to come).
+  **Cliffside** (a long glass gallery built into a cliff face, four
+  rooms off its back wall and the other three down a corridor, looking
+  out over a valley at a landing deck on the rock with a gunship on it).
   Each room has three styles that lay out what it holds
   differently: the armory's wall rack, vault (an island rack) or gallery
   (long guns in lit cases); the briefing room's war table, theatre (rows of

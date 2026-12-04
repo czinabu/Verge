@@ -312,7 +312,7 @@ const ROOM_COLORS := {
 const HUB_SIZES := {
 	"hall": Vector3(23.0, 6.0, 20.0), "ring": Vector3(24.0, 7.0, 24.0),
 	"spine": Vector3(10.0, 6.0, 32.0), "courtyard": Vector3(30.0, 8.0, 28.0),
-	"atrium": Vector3(26.0, 14.5, 26.0), "hangar": Vector3(30.0, 15.0, 44.0),
+	"atrium": Vector3(26.0, 14.5, 26.0), "hangar": Vector3(30.0, 15.0, 44.0), "cliff": Vector3(44.0, 7.5, 16.0),
 }
 ## The two-floor hubs (the atrium, the hangar), each:
 ##   up          how high its upper floor (a U-shaped deck along the side and
@@ -331,6 +331,15 @@ const LOFTS := {
 	"hangar": {"up": 6.6, "deck": 3.0, "stair_wide": 2.4, "stair_from": -3.0, "stair_x": 9.5, "pair": 10.0},
 }
 const LOFT_UPPER: Array[String] = ["W2", "E2", "F1"]
+## The cliffside's front wall: the solid middle round the way out, the
+## locker and the mirror, as Vector2(from x, to x), glass either side; how
+## high the glass's sill is and how far its header comes down from the
+## ceiling; and where its landing deck stands out over the drop (its near
+## edge's middle, on the floor's level).
+const CLIFF_SOLID := Vector2(-7.5, 11.5)
+const CLIFF_SILL := 0.6
+const CLIFF_HEAD := 0.8
+const CLIFF_DECK_AT := Vector3(-15.0, 0.0, 8.5)
 ## Where the hangar's gunship is parked (on the floor's middle line), and
 ## its solid parts: the hull and the wings, as [size, centre] from there.
 const HANGAR_SHIP_AT := Vector3(0.0, 0.0, -10.5)
@@ -347,7 +356,7 @@ const FRONT_SOCKET_IN := 4.0
 ## Where the corridor holds the seventh socket (the spine, the ring): how far
 ## past the hub's back wall its room begins, clear of the back rooms (the
 ## ring's stand out on the diagonals).
-const CORRIDOR_SOCKET_FROM := {"spine": 0.75, "ring": 7.25}
+const CORRIDOR_SOCKET_FROM := {"spine": 0.75, "ring": 7.25, "cliff": 11.0}
 
 ## How high the lift rack garage's upper vehicles are parked.
 const LIFT_HIGH := 2.5
@@ -1229,6 +1238,27 @@ func shape_socket(shape: String, socket: String) -> Transform3D:
 				"N2":
 					return _spot(Vector3(back, 0, -(size.z * 0.5 + 0.5)), 0.0)
 			return Transform3D.IDENTITY
+		"cliff":
+			# One room off each end, four in a row along the back (into the
+			# rock), the seventh off the corridor (`_lounge_socket`).
+			var end_x := size.x * 0.5 + 0.5
+			var back_z := -(size.z * 0.5 + 0.5)
+			var near := corridor.x * 0.5 + 0.25 + socket_size.x * 0.5
+			var far := near + socket_size.x + 0.5
+			match socket:
+				"W1":
+					return _spot(Vector3(-end_x, 0, 0), PI / 2.0)
+				"E1":
+					return _spot(Vector3(end_x, 0, 0), -PI / 2.0)
+				"W2":
+					return _spot(Vector3(-far, 0, back_z), 0.0)
+				"N1":
+					return _spot(Vector3(-near, 0, back_z), 0.0)
+				"N2":
+					return _spot(Vector3(near, 0, back_z), 0.0)
+				"E2":
+					return _spot(Vector3(far, 0, back_z), 0.0)
+			return Transform3D.IDENTITY
 		"spine":
 			var side_x := size.x * 0.5 + 0.5
 			var step := socket_size.x + 1.0
@@ -1276,7 +1306,7 @@ func _lounge_socket(shape: String, size: Vector3) -> Transform3D:
 		"atrium", "hangar":
 			# Upstairs, in the middle of the back wall, over the corridor.
 			return _spot(Vector3(0, LOFTS[shape]["up"], -(size.z * 0.5 + 0.5)), 0.0)
-		"spine", "ring":
+		"spine", "ring", "cliff":
 			var x := -(corridor.x * 0.5 + 0.5)
 			return _spot(Vector3(x, 0, -(size.z * 0.5 + CORRIDOR_SOCKET_FROM[shape] + socket_size.x * 0.5)), PI / 2.0)
 	var at_x := -(size.x * 0.5 - FRONT_SOCKET_IN)
@@ -1807,7 +1837,7 @@ func _build_room() -> void:
 			_build_rect()
 	_build_corridor()
 	_build_deploy_area()
-	var ambient := Color(0.62, 0.66, 0.7) if hub_shape() in ["courtyard", "atrium", "hangar"] else Color(0.56, 0.6, 0.66)
+	var ambient := Color(0.62, 0.66, 0.7) if hub_shape() in ["courtyard", "atrium", "hangar", "cliff"] else Color(0.56, 0.6, 0.66)
 	Look.interior(self, ambient, 1.3)
 
 
@@ -1842,10 +1872,18 @@ func _build_rect() -> void:
 	_wall_run(Vector3(x * 0.5 + 0.25, 0, 0), Vector3(0, 0, 1), z + 1.0, east, door.y, Vector3(-1, 0, 0))
 	_wall_run(Vector3(0, 0, -z * 0.5 - 0.25), Vector3(1, 0, 0), x, back, door.y, Vector3.BACK)
 	# The front wall: the door out stands against it, and the lounge's
-	# doorway goes through it left of the door.
-	_wall_run(Vector3(0, 0, z * 0.5 + 0.25), Vector3(1, 0, 0), x + 1.0, front, door.y, Vector3.FORWARD)
+	# doorway goes through it left of the door. The cliffside's is glazed
+	# either side of the door, over the drop.
+	if hub_shape() == "cliff":
+		_build_cliff_front()
+	else:
+		_wall_run(Vector3(0, 0, z * 0.5 + 0.25), Vector3(1, 0, 0), x + 1.0, front, door.y, Vector3.FORWARD)
 	var lamps: Array[Vector3] = []
 	match hub_shape():
+		"cliff":
+			_build_cliff_view()
+			for at_x: float in [-16.0, -5.5, 5.5, 16.0]:
+				lamps.append(Vector3(at_x, y - 1.3, -2.5))
 		"spine":
 			_build_spine_runner()
 			var at := -z * 0.5 + 4.0
@@ -1863,6 +1901,79 @@ func _build_rect() -> void:
 			var light := Look.lamp(_lit(Color(1.0, 0.9, 0.76)), 3.2, 16.0)
 			light.position = at
 			add_child(light)
+
+
+## The cliffside's glazed front wall: solid in the middle round the way
+## out, the locker and the wall mirror (`CLIFF_SOLID`), and glass from a
+## low sill to a header either side, over the drop. The glass is solid; its
+## mullions are merged under "CliffGlazing".
+func _build_cliff_front() -> void:
+	var x := room_size.x
+	var y := room_size.y
+	var face_z := room_size.z * 0.5 + 0.25
+	var solid := CLIFF_SOLID
+	_wall_run(Vector3((solid.x + solid.y) * 0.5, 0, face_z), Vector3(1, 0, 0), solid.y - solid.x, [], room_door.y, Vector3.FORWARD)
+	var frames := Node3D.new()
+	frames.name = "CliffGlazing"
+	_target().add_child(frames)
+	var mullion: Color = _finish_look()["beam"]
+	for bay: Vector2 in [Vector2(-x * 0.5 - 0.5, solid.x), Vector2(solid.y, x * 0.5 + 0.5)]:
+		var wide := bay.y - bay.x
+		var mid := (bay.x + bay.y) * 0.5
+		_wall(Vector3(wide, CLIFF_SILL, 0.5), Vector3(mid, CLIFF_SILL * 0.5, face_z), Vector3.FORWARD)
+		var head := y - CLIFF_HEAD
+		_wall(Vector3(wide, y - head, 0.5), Vector3(mid, (y + head) * 0.5, face_z), Vector3.ZERO)
+		var pane := StaticBody3D.new()
+		pane.name = "CliffGlass"
+		pane.collision_layer = Actor.LAYER_WORLD
+		pane.collision_mask = 0
+		pane.position = Vector3(mid, (CLIFF_SILL + head) * 0.5, face_z)
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(wide, head - CLIFF_SILL, 0.1)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		pane.add_child(col)
+		pane.add_child(_glass(Vector3(wide, head - CLIFF_SILL, 0.04), Vector3.ZERO))
+		_target().add_child(pane)
+		var count := maxi(1, int(round(wide / 2.6)))
+		for k in count + 1:
+			var at_x := bay.x + wide * k / count
+			frames.add_child(_part(Vector3(0.14, head - CLIFF_SILL, 0.24), Vector3(at_x, (CLIFF_SILL + head) * 0.5, face_z), mullion))
+		frames.add_child(_part(Vector3(wide, 0.1, 0.24), Vector3(mid, CLIFF_SILL + 0.05, face_z), mullion))
+		frames.add_child(_part(Vector3(wide, 0.03, 0.05), Vector3(mid, CLIFF_SILL - 0.02, face_z - 0.27), _finish_look()["accent"], true))
+	if Look.enabled:
+		Look.merge_pieces(frames)
+
+
+## What the cliffside's glass looks out on, view only and built only where
+## `Look` is on: the rock the gallery is cut into (`cliff_rock`), a landing
+## deck out over the drop off the left glass with a gunship on it
+## (`cliff_deck`, `hangar_gunship`), and the valley beyond, one painted
+## panorama on a far quad (`assets/shaders/cliff_view.gdshader`), never a
+## world.
+func _build_cliff_view() -> void:
+	if not Look.enabled:
+		return
+	_kit_piece("cliff_rock", Transform3D.IDENTITY, null)
+	_kit_piece("cliff_deck", _spot(CLIFF_DECK_AT, 0.0), null)
+	_kit_piece("hangar_gunship", _spot(CLIFF_DECK_AT + Vector3(0, 0, 6.5), -PI * 0.75), null)
+	var view := MeshInstance3D.new()
+	view.name = "ValleyView"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1400.0, 520.0)
+	view.mesh = quad
+	var shader := ShaderMaterial.new()
+	shader.shader = load("res://assets/shaders/cliff_view.gdshader")
+	view.material_override = shader
+	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	view.position = Vector3(0, -60.0, 420.0)
+	view.rotation.y = PI
+	add_child(view)
+	# Low evening light in through the glass.
+	for at_x: float in [-15.0, 17.0]:
+		var spill := Look.lamp(Color(1.0, 0.72, 0.48), 2.0, 12.0)
+		spill.position = Vector3(at_x, 3.0, room_size.z * 0.5 - 1.5)
+		add_child(spill)
 
 
 ## The spine's floor runner: a dark band down the middle of the gallery with
@@ -2179,6 +2290,8 @@ func _rail(a: Vector3, b: Vector3, pieces: Node3D) -> void:
 ## surfaces in the finish being built in, and hides the greybox it stands
 ## for. False where `Look` is off or the kit has no such piece.
 func _kit_piece(file: String, where: Transform3D, greybox: Node3D, parent: Node3D = null) -> bool:
+	if not Look.enabled:
+		return false
 	var piece := Look.base_kit(file, _kit_surfaces())
 	if piece == null:
 		return false
@@ -2201,7 +2314,8 @@ func _kit_surfaces() -> Dictionary:
 	var look := _finish_look()
 	return {"wall": _shell("wall"), "floor": _shell("floor"), "seal": _shell("seal"), "ceiling": _shell("ceiling"),
 		"beam": look["beam"], "rib": look["rib"], "kick": look["kick"], "glow": look["glow"], "accent": look["accent"],
-		"hazard": Color(0.85, 0.62, 0.12), "glass": Color(0.06, 0.08, 0.1), "paint": Color(0.3, 0.34, 0.31)}
+		"hazard": Color(0.85, 0.62, 0.12), "glass": Color(0.06, 0.08, 0.1), "paint": Color(0.3, 0.34, 0.31),
+		"rock": Look.surface("rock", {"tint": Color(0.78, 0.68, 0.6)}), "rock_dark": Look.surface("rock", {"tint": Color(0.5, 0.45, 0.42)})}
 
 
 ## The ring: an eight-sided rotunda round the plan table. Each face is a
@@ -2346,8 +2460,13 @@ func _build_corridor() -> void:
 	# lintel over the way in (two faces in one plane shimmer).
 	_ceiling(Vector2(corridor.x, length - 0.5), mid - Vector3(0, 0, 0.25), corridor.y)
 	# Its side walls are the back rooms' walls (panel their faces), or in a
-	# hub with no back rooms, walls of its own.
-	for side: float in [-1.0, 1.0]:
+	# hub with no back rooms, walls of its own. The cliffside has both: its
+	# back rooms' walls, then walls of its own past them to the range, the
+	# seventh socket's doorway in the left one.
+	if hub_shape() == "cliff":
+		_cliff_corridor_walls(start, length)
+		length = 0.0
+	for side: float in ([] if length == 0.0 else [-1.0, 1.0]):
 		var wall_at := Vector3(side * (corridor.x * 0.5 + 0.125), corridor.y * 0.5, mid.z - 0.25)
 		if side < 0.0 and corridor_socket(hub_shape()):
 			# The seventh socket's doorway goes through the left wall, which
@@ -2360,11 +2479,30 @@ func _build_corridor() -> void:
 			_box(Vector3(0.25, corridor.y, length - 0.5), wall_at, _shell("wall"))
 		_trim(Vector3(0.25, corridor.y, length - 0.5), wall_at, Vector3(-side, 0, 0))
 	if Look.enabled:
+		length = range_from() - start
 		var lamps := maxi(1, int(length / 7.0))
 		for i in lamps:
 			var light := Look.lamp(_lit(Color(1.0, 0.94, 0.85)), 2.0, 7.0)
 			light.position = Vector3(0, corridor.y - 0.5, -start - length * (float(i) + 0.5) / float(lamps))
 			add_child(light)
+
+
+## The cliffside's corridor walls (see `_build_corridor`): panelling on the
+## back rooms' walls alongside them, then walls of its own from behind them
+## to the range, the seventh socket's doorway through the left one.
+func _cliff_corridor_walls(start: float, length: float) -> void:
+	var own_from := start + 0.5 + socket_size.z + 0.5
+	var flank := own_from - start
+	for side: float in [-1.0, 1.0]:
+		_trim(Vector3(0.25, corridor.y, flank - 0.5), Vector3(side * (corridor.x * 0.5 + 0.125), corridor.y * 0.5, -start - flank * 0.5 - 0.25), Vector3(-side, 0, 0))
+	var own := range_from() - own_from
+	var mid_z := -own_from - own * 0.5
+	var gap := socket_transform("F1").origin.z - mid_z
+	_wall_run(Vector3(-(corridor.x * 0.5 + 0.25), 0, mid_z), Vector3(0, 0, 1), own,
+			[Vector2(gap, room_door.x)], room_door.y, Vector3(1, 0, 0))
+	var right := Vector3(corridor.x * 0.5 + 0.125, corridor.y * 0.5, mid_z)
+	_box(Vector3(0.25, corridor.y, own), right, _shell("wall"))
+	_trim(Vector3(0.25, corridor.y, own), right, Vector3(-1, 0, 0))
 
 
 ## A small name plate over a doorway, on the hub's side: a dark plate with a
@@ -4358,7 +4496,20 @@ func _seal_corridor() -> void:
 	var range_half := range_size.x * 0.5 + 0.5
 	for side: float in [-1.0, 1.0]:
 		var from_x := corridor.x * 0.5
-		if _corridor_walled():
+		if hub_shape() == "cliff":
+			# Back rooms alongside its first part, walls of its own past
+			# them (`_cliff_corridor_walls`): a back room in its small form
+			# leaves a gap to fill up to where those walls start.
+			var cliff_room: String = base_plan["N1" if side < 0.0 else "N2"]
+			var hub_back := room_size.z * 0.5 + 0.5
+			var own_from := hub_back + socket_size.z + 0.5
+			if BasePlan.held(cliff_room) or room_depth(cliff_room) < socket_size.z:
+				var gap_from := hub_back if BasePlan.held(cliff_room) else hub_back + room_depth(cliff_room) + 0.25
+				var gap := own_from - gap_from
+				_box(Vector3(0.25, corridor.y, gap),
+						Vector3(side * (corridor.x * 0.5 + 0.125), corridor.y * 0.5, -gap_from - gap * 0.5), material)
+			from_x += 0.5 if side < 0.0 else 0.25
+		elif _corridor_walled():
 			# Past the corridor's own wall: 0.5 thick on the seventh
 			# socket's side (`_wall_run`), 0.25 on the other.
 			from_x += 0.5 if side < 0.0 and corridor_socket(hub_shape()) else 0.25
