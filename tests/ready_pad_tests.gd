@@ -55,7 +55,10 @@ static func _placed(t: Node) -> void:
 				# The portal stands across the way in: the pads keep clear of
 				# its depth (half a metre either side of it).
 				var room_at := base.room_transform("briefing").affine_inverse()
-				clear = clear and local.z - HomeBase.READY_PAD_RADIUS > size.y * 0.5 \
+				var off_table := local.z - HomeBase.READY_PAD_RADIUS > size.y * 0.5
+				if HomeBase.war_table_round(style):
+					off_table = local.z > 0.0 and Vector2(local.x, local.z).length() - HomeBase.READY_PAD_RADIUS > size.x * 0.5
+				clear = clear and off_table \
 						and (room_at * at).z + HomeBase.READY_PAD_RADIUS < (room_at * portal).z - 0.8
 			t.check(inside, "%s: every ready pad lies inside the briefing room" % tag)
 			t.check(apart, "%s: the ready pads do not overlap" % tag)
