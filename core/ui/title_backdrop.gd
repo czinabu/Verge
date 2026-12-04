@@ -504,7 +504,7 @@ func _build_environment() -> void:
 	add_child(holder)
 
 
-## One gate frame: four thin lit bars round the lane with a dark collar, and a
+## One gate frame: four thin lit bars round the lane, and a
 ## sign above it that some gates use.
 func _build_gate(index: int) -> Node3D:
 	var gate := Node3D.new()
@@ -519,14 +519,10 @@ func _build_gate(index: int) -> Node3D:
 		gate.set_meta("accent", true)
 	else:
 		_lit_mats.append(lit)
-	var dark := _glow(Color(0.04, 0.05, 0.08), 0.0)
 	var c := gate_chamfer
 	_frame(gate, w, h, c, bar, lit)
-	for side: float in [-1.0, 1.0]:
-		# A dark collar behind each straight side.
-		_bar(gate, Vector3(0.9, h - 2.0 * c + 1.0, 0.6), Vector3(side * (w * 0.5 + 0.55), 0, 0), dark)
-		_bar(gate, Vector3(w - 2.0 * c + 1.0, 0.7, 0.6), Vector3(0, side * (h * 0.5 + 0.45), 0), dark)
 	var sign := Label3D.new()
+	sign.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 	sign.name = "Sign"
 	var face := FontVariation.new()
 	face.base_font = load(UiTheme.DISPLAY_FONT_PATH) as Font

@@ -434,6 +434,13 @@ var map_targets: Array[Dictionary] = []
 var drop_pick := 0
 ## The artifact icon was clicked; sent as `artifact_pressed` next command.
 var _artifact_click := false
+## The chip key (G) held this long raises the artifact instead of firing
+## the chip (DESIGN.md section 6, "Using"); a tap fires the chip as it is let
+## go. With no artifact ready to raise, G fires the chip as it goes down.
+var artifact_hold := 0.3
+## When the chip key went down while an artifact was ready (seconds), or
+## below 0 when it is not being held for one.
+var _chip_key_at := -1.0
 ## Seconds fire must be held on the Abandon icon, so a stray click never
 ## throws a life away. View only.
 var abandon_hold := 3.0
@@ -591,6 +598,7 @@ func _ready() -> void:
 	actor.health.damaged.connect(_on_damaged)
 	actor.landed.connect(_on_landed)
 	actor.ability.activated.connect(_on_chip_fired)
+	actor.artifact.used.connect(_on_relic_used)
 	# A rig's own voice comes from the body (`ActorSkin._update_rig_voice`);
 	# here only the wind past your ears.
 	var rush_stream := Sfx.get_stream("air_rush")
@@ -837,6 +845,29 @@ func is_picking_toys() -> bool:
 ## True while the wheel has put the card on icon `id` (`Hud.Wrist.SLOTS`).
 func is_watch_on(id: String) -> bool:
 	return is_watch_up() and watch_focus_moved and watch_focus == Hud.Wrist.SLOTS.find(id)
+
+
+## What the chip key does now: "chip" fires the ability chip, "artifact"
+## raises the artifact, "" nothing yet. `pressed` is the key going down this
+## tick, `held` it being down, `now` the time in seconds. With an artifact
+## ready a tap fires the chip as it is let go and a hold past `artifact_hold`
+## raises the artifact; otherwise the chip fires as the key goes down.
+func chip_key(pressed: bool, held: bool, now: float) -> String:
+	if pressed:
+		if actor.artifact.is_ready() and not actor.is_dead:
+			_chip_key_at = now
+			return ""
+		_chip_key_at = -1.0
+		return "chip"
+	if _chip_key_at < 0.0:
+		return ""
+	if not held:
+		_chip_key_at = -1.0
+		return "chip"
+	if now - _chip_key_at >= artifact_hold:
+		_chip_key_at = -1.0
+		return "artifact"
+	return ""
 
 
 ## True while the card is open on the artifact icon with the attuned artifact
@@ -1408,7 +1439,12 @@ func _physics_process(delta: float) -> void:
 		drop_picked_from_pack()
 		cmd.interact_pressed = false
 	cmd.heal_pressed = Input.is_action_just_pressed("heal")
-	cmd.ability_pressed = captured and Input.is_action_just_pressed("ability")
+	match chip_key(captured and Input.is_action_just_pressed("ability"), Input.is_action_pressed("ability"),
+			Time.get_ticks_msec() / 1000.0):
+		"chip":
+			cmd.ability_pressed = true
+		"artifact":
+			_artifact_click = true
 	cmd.artifact_pressed = _artifact_click
 	_artifact_click = false
 	cmd.visor_pressed = captured and Input.is_action_just_pressed("visor")
@@ -1855,7 +1891,12 @@ func _process(delta: float) -> void:
 		fov = lerpf(fov, minf(fov, _mirror_frame.z), smoothstep(0.0, 1.0, _mirror_look))
 	if dressing > 0.0:
 		fov = lerpf(fov, _dress_fov, smoothstep(0.0, 1.0, dressing))
-	camera.fov = fov if settling else lerpf(camera.fov, fov, 1.0 - exp(-14.0 * delta))
+	camera.fov = fov if settling else lerpf(camera.fov - _ripple_shown, fov, 1.0 - exp(-14.0 * delta))
+	_ripple_shown = 0.0
+	if _rewind_ripple > 0.0:
+		_rewind_ripple = maxf(0.0, _rewind_ripple - delta / maxf(rewind_ripple_time, 0.01))
+		_ripple_shown = rewind_ripple_fov()
+		camera.fov = clampf(camera.fov + _ripple_shown, 20.0, 140.0)
 	# First and third person differ only in where the camera is (Caleb's
 	# rule): your own body is drawn and posed the same in both, holding the
 	# same weapon in the same hand. First person only leaves your head out of
@@ -2282,6 +2323,31 @@ var chip_kick_deg := {"blink": 1.1, "barrier": 0.7, "pulse": -2.0}
 
 func _on_chip_fired(effect: String) -> void:
 	kick_view(Vector2(_rng.randf_range(-0.2, 0.2), 1.0) * deg_to_rad(float(chip_kick_deg.get(effect, 0.0))))
+
+
+## How hard the view jolts (degrees, up) as your own artifact goes off.
+var relic_kick_deg := {"rewind": -0.8, "cloak": 0.4, "overclock": 0.9, "bloom": -1.8}
+## Time Rewind's ripple through your own view: the field of view squeezes
+## this many degrees and springs back over `rewind_ripple_time`, the camera
+## only, no overlay (the immersion rule).
+var rewind_ripple_deg := 9.0
+var rewind_ripple_time := 0.45
+var _rewind_ripple := 0.0
+var _ripple_shown := 0.0
+
+
+func _on_relic_used(effect: String) -> void:
+	kick_view(Vector2(_rng.randf_range(-0.2, 0.2), 1.0) * deg_to_rad(float(relic_kick_deg.get(effect, 0.0))))
+	if effect == "rewind":
+		_rewind_ripple = 1.0
+
+
+## The ripple's share of the field of view now (degrees, below 0 narrower).
+func rewind_ripple_fov() -> float:
+	if _rewind_ripple <= 0.0:
+		return 0.0
+	var t := 1.0 - _rewind_ripple
+	return -rewind_ripple_deg * sin(t * PI) * (1.0 - t * 0.5) + rewind_ripple_deg * 0.35 * sin(t * TAU) * t
 
 
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.

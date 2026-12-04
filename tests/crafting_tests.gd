@@ -280,8 +280,8 @@ static func _at_the_bench(t: Node) -> void:
 	console.interact(base.player)
 	await t.frames(2)
 	var hub: Hub = main.hub
-	t.check(hub.visible and hub.station == "craft" and hub._sections["craft"].visible and not hub._sections["shop"].visible
-			and hub._title.text == "FABRICATOR" and main.station_screen != null
+	t.check(hub.visible and hub.station == "craft" and hub.shown_sections().has("craft") and not hub.shown_sections().has("shop")
+			and hub.console.title.to_upper() == "FABRICATOR" and main.station_screen != null
 			and main.station_screen.get_parent() == console.screen,
 			"using it opens the craft screen on the console itself")
 	var panel := hub._craft
