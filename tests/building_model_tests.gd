@@ -38,8 +38,8 @@ static func _check_ashfront(t: Node) -> void:
 	await t.frames(2)
 
 
-## The Concourse's clan hall, quarters, apartment blocks, arena gatehouse
-## and transit hall: each modelled at its box's size, the box still solid
+## The Concourse's clan hall, quarters, apartment blocks, arena gatehouse,
+## transit hall, Market Row's shopfronts and the near towers: each modelled at its box's size, the box still solid
 ## where the model stands (`map.gd` `_building`).
 static func _check_plaza(t: Node) -> void:
 	var raid := Raid.new()
@@ -63,9 +63,12 @@ static func _check_plaza(t: Node) -> void:
 		var entry: Dictionary = b["model"]
 		var turn := Basis(Vector3.UP, float(b["yaw"]))
 		var foot: Vector3 = b["foot"]
-		var face := foot + turn * Vector3(0, 1.0, float(entry["d"]) * 0.5)
+		# A box that starts over its foot (a shopfront's block on the shop's
+		# roof, the shop open below it) is reached a metre over its start.
+		var up := float(entry.get("from", 0.0)) + 1.0
+		var face := foot + turn * Vector3(0, up, float(entry["d"]) * 0.5)
 		var from := face + turn * Vector3(0, 0, 0.25)
-		var query := PhysicsRayQueryParameters3D.create(from, foot + Vector3(0, 1.0, 0))
+		var query := PhysicsRayQueryParameters3D.create(from, foot + Vector3(0, up, 0))
 		query.collision_mask = Actor.LAYER_WORLD
 		var hit := space.intersect_ray(query)
 		if not hit.is_empty() and (hit["position"] as Vector3).distance_to(face) < 0.3:
