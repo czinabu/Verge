@@ -305,10 +305,28 @@ date in the same PR.
   decoration (a map's `Dressing`, `Look.dressing`) is built a slice a frame
   while the lane covers the view (`Look.spread_dressing`, each loop calling
   `await Look.breathe(art)`, `dress_slice_ms` a frame), and the lane runs
-  on, cruising, until it is done (`Main._still_dressing`, at most
-  `dress_wait` seconds) before it jumps. Spreading ends with the
+  on, cruising, until it is done (`Main._still_dressing`; `dress_wait`,
+  30 s, is only a safety for a build that never ends) and then until the
+  place draws smoothly under it (Caleb: "the teleporting screen should
+  take as long as it needs to smoothly load up the next world"):
+  `Main._settled` waits for `settle_frames` frames in a row each under
+  `settle_ms`, or all within `settle_spread` of each other (a slower
+  computer's steady frame), at most `settle_wait` seconds, so the first
+  draws of the new place's materials land under the lane, not in view.
+  Headless nothing waits on drawing. Spreading ends with the
   decoration, not the lane: past `dress_wait` the lane clears and the rest
-  goes on a slice a frame in view, never in one long frame. Every step is awaited in order, so a map's `_art_rng` gives the
+  goes on a slice a frame in view, never in one long frame. Nothing built
+  between places that nobody sees is built then: the hub console's
+  station pages, rebuilt when a server sends your account as you sign in
+  (thousands of nodes, 450 to 630 ms on Caleb's PC), wait for the next
+  station opened (`Hub.pages_stale`). The passage's own look (the lane
+  aimed at a world, `gate_transit`, a portal's way in and out) is drawn
+  once in a small viewport of its own soon after the game opens
+  (`Main._warm_passage`), so the first step into a portal compiles none of
+  its shaders. A map's last batches go in a frame at a time too (the
+  Concourse's `_flush_seams`, a 770 ms frame) and Ashfront's scenery past
+  the rim (`_build_scenery`, a 750 ms frame) is added a piece a frame as
+  decoration. Every step is awaited in order, so a map's `_art_rng` gives the
   same decoration either way, and nothing that runs per frame may draw on
   it (Ashfront's far flashes have their own). Nothing solid goes in a
   decoration (Meridian's spectacle is solid, so it is built at once).
