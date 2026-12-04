@@ -1,6 +1,10 @@
-extends VBoxContainer
-## The shop screen: your scrip, a tab for every hub shop, and a tab for
-## selling. Self-contained, so the hub menu and any vendor stall can show it.
+extends HBoxContainer
+## The shop screen, a page of a console (`ConsoleScreen`): a rail line for
+## every hub shop and one for selling, the shop's goods in a list
+## (`ConsoleList`), the picked one on the item card beside it, and the one
+## big button under the card that buys or sells it (E does too). Picking a
+## row never spends anything. Self-contained, so the base's trader and any
+## storefront in the Concourse show it.
 ##
 ## Solo it trades with the local `Profile`. Online, set `account` to the
 ## server's snapshot: the panel then only asks (`buy_requested`,
@@ -14,10 +18,9 @@ const ShopDB := preload("res://core/economy/shop_db.gd")
 const ItemCard := preload("res://core/ui/item_card.gd")
 
 const SELL_TAB := "sell"
-const TITLE_COLOR := Color(1.0, 0.55, 0.25)
 const SCRIP_COLOR := Color(1.0, 0.85, 0.4)
-## How tall the list is before it scrolls.
-const LIST_HEIGHT := 360.0
+## The card column's width: the card and its plate.
+const CARD_COLUMN := ItemCard.WIDTH + 30.0
 
 ## Online: the server decides, so nothing changes until `account` is updated.
 signal buy_requested(shop_id: String, item_id: String)
@@ -25,61 +28,82 @@ signal buy_requested(shop_id: String, item_id: String)
 signal sell_requested(item_id: String, count: int)
 ## Solo: the local profile's stash or scrip changed.
 signal changed
+## The rail's lines or the chips changed (`ConsoleScreen`).
+signal console_changed
 
 ## Online: the server's account snapshot. Null means the local profile.
 var account: Variant = null
 ## Show only this shop (for a vendor stall). Empty shows every shop.
-var shop_filter := ""
+var shop_filter := "":
+	set(value):
+		var was := shop_filter
+		shop_filter = value
+		if was != value:
+			console_changed.emit()
 ## The tab being shown: a shop id, or SELL_TAB.
 var current := ""
 
-var _scrip: Label
-var _tabs: HBoxContainer
 var _blurb: Label
+var _list: ConsoleList
+## The list's rows (one a thing for sale or to sell).
 var _rows: VBoxContainer
 var _message: Label
-## The card beside the list: the item pointed at, its model and what it does.
+var _sell_all: Button
+## The big button under the card: buy or sell the picked item.
+var action: ConsoleAction
+## The card beside the list: the picked item, its model and what it does.
 var card: ItemCard
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 6)
-	var head := HBoxContainer.new()
-	var title := _label("SHOPS", 20, TITLE_COLOR)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	_scrip = _label("", 18, SCRIP_COLOR)
-	head.add_child(_scrip)
-	add_child(head)
-	add_child(_label(
-		"Shops sell base-level gear only. Anything better has to be found out there. "
-		+ "Sell the loot you bring home to earn scrip. Bought gear is lost like any other if you die with it.",
-		13, Color(0.65, 0.65, 0.65), true))
-	_tabs = HBoxContainer.new()
-	_tabs.add_theme_constant_override("separation", 6)
-	add_child(_tabs)
-	_blurb = _label("", 13, Color(0.65, 0.65, 0.65), true)
-	add_child(_blurb)
-	_message = _label("", 14, Color(1.0, 0.8, 0.4))
-	_message.visible = false
-	add_child(_message)
-	# The list on the left, the card for the item pointed at on the right.
-	var split := HBoxContainer.new()
-	split.add_theme_constant_override("separation", 14)
-	add_child(split)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, LIST_HEIGHT)
-	split.add_child(scroll)
-	TerminalStyle.hold_wheel(scroll)
-	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override("separation", 3)
-	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_rows)
+	add_theme_constant_override("separation", 18)
+	# The list on the left: what this shop is about, then its goods.
+	var left := VBoxContainer.new()
+	left.name = "Goods"
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 8)
+	add_child(left)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	left.add_child(top)
+	_blurb = _label("", 15, Color(0.6, 0.66, 0.7), true)
+	_blurb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_blurb)
+	_sell_all = Button.new()
+	_sell_all.name = "SellAllLoot"
+	_sell_all.tooltip_text = "Sells materials and other loot. Never sells gear or furniture."
+	_sell_all.custom_minimum_size = Vector2(0, 34)
+	_sell_all.pressed.connect(sell.bind("", 1))
+	top.add_child(_sell_all)
+	_list = ConsoleList.new()
+	_list.picked.connect(_on_picked)
+	_list.activated.connect(func(_key: String) -> void: action.press())
+	left.add_child(_list)
+	_rows = _list.rows
+
+	# The card on the right, and the one thing to do under it.
+	var right := VBoxContainer.new()
+	right.name = "CardColumn"
+	right.custom_minimum_size = Vector2(CARD_COLUMN, 0)
+	right.add_theme_constant_override("separation", 8)
+	add_child(right)
+	var card_scroll := ScrollContainer.new()
+	card_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(card_scroll)
+	TerminalStyle.hold_wheel(card_scroll)
 	card = ItemCard.new()
 	card.notes = notes_for
-	split.add_child(card)
+	card.empty_text = "Pick something in the list to see it here."
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card_scroll.add_child(card)
+	_message = _label("", 15, Color(1.0, 0.8, 0.4), true)
+	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.visible = false
+	right.add_child(_message)
+	action = ConsoleAction.new()
+	action.pressed.connect(_act)
+	right.add_child(action)
 	refresh()
 
 
@@ -102,7 +126,27 @@ func tabs() -> Array[String]:
 	return out
 
 
+## The console's rail: a line a shop, then Sell.
+func console_tabs() -> Array:
+	return tabs().map(func(tab: String) -> Array:
+		return [tab, "Sell" if tab == SELL_TAB else ShopDB.shop_name(tab)])
+
+
+func console_chips() -> Array:
+	return [["◈ %s SCRIP" % _grouped(scrip()), SCRIP_COLOR], ["STASH %d" % stash_items().size(), TerminalStyle.CYAN]]
+
+
+func console_hints() -> Array:
+	return [["Click", "Pick"], ["↑↓", "Move"], ["E", "Sell" if current == SELL_TAB else "Buy"]]
+
+
+func console_action() -> ConsoleAction:
+	return action
+
+
 func open_tab(tab: String) -> void:
+	if tab == current and _list != null and not _list.keys().is_empty():
+		return
 	current = tab
 	show_message("")
 	refresh()
@@ -142,35 +186,34 @@ func show_message(text: String) -> void:
 		_message.visible = text != ""
 
 
+## The item picked in the list, or "".
+func picked() -> String:
+	return _list.selected if _list else ""
+
+
+## Picks `item_id` in the list, as a click on its row does.
+func pick(item_id: String) -> void:
+	if _list:
+		_list.select(item_id)
+
+
 func refresh() -> void:
-	if _rows == null:
+	if _list == null:
 		return
 	if current not in tabs():
 		current = tabs()[0]
-	_scrip.text = "%d scrip" % scrip()
-	for child in _tabs.get_children():
-		child.queue_free()
-	for tab in tabs():
-		var button := Button.new()
-		button.text = "Sell" if tab == SELL_TAB else ShopDB.shop_name(tab)
-		button.toggle_mode = true
-		button.button_pressed = tab == current
-		button.custom_minimum_size = Vector2(120, 34)
-		button.pressed.connect(open_tab.bind(tab))
-		_tabs.add_child(button)
-	for child in _rows.get_children():
-		_rows.remove_child(child)
-		child.queue_free()
-	card.clear_rows()
+	var keep := _list.selected
+	_list.clear()
 	if current == SELL_TAB:
 		_fill_sell()
 	else:
 		_fill_shop(current)
-	card.settle()
+	_list.settle(keep)
+	console_changed.emit()
 
 
-## What the card says about an item on this tab: what it costs or pays, how
-## many you have, and what stands in the way.
+## What the card says about an item on this tab: how many you have, and
+## what stands in the way. The price is on the button under it.
 func notes_for(id: String) -> Array:
 	var out: Array = []
 	var owned := stash_items().count(id)
@@ -181,7 +224,6 @@ func notes_for(id: String) -> Array:
 					ItemCard.MUTED])
 		return out
 	var price := Economy.price_in(current, id)
-	out.append(["Price: %d scrip" % price, ItemCard.GOOD if scrip() >= price else ItemCard.WARN])
 	if scrip() < price:
 		out.append(["You need %d more scrip." % (price - scrip()), ItemCard.WARN])
 	if owned > 0:
@@ -191,51 +233,59 @@ func notes_for(id: String) -> Array:
 
 func _fill_shop(shop_id: String) -> void:
 	_blurb.text = ShopDB.shop(shop_id).get("blurb", "")
-	if shop_id == Economy.BLACK_MARKET and Economy.stock(shop_id).is_empty():
-		_blurb.text += "\nNothing today."
+	_sell_all.visible = false
+	_list.empty_text = "Nothing for sale today. Come back tomorrow."
 	for id in Economy.stock(shop_id):
 		var price := Economy.price_in(shop_id, id)
 		var owned := stash_items().count(id)
-		var button := _row(id, "%s%s" % [ItemCard.short_kind(id), "   You own %d" % owned if owned > 0 else ""],
-				"Buy  %d" % price)
-		button.disabled = scrip() < price
-		button.pressed.connect(buy.bind(shop_id, id))
+		_list.add_row(id, ItemDB.item_name(id), "%s%s" % [ItemCard.short_kind(id),
+				" · own %d" % owned if owned > 0 else ""], _grouped(price),
+				ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)], scrip() < price)
 
 
 func _fill_sell() -> void:
 	_blurb.text = "Loot sells for its full value. Gear and furniture sell back for %d%% of theirs." % int(
 			Economy.SELL_BACK_RATE * 100)
 	var loot := Economy.loot_value(stash_items())
-	var all := Button.new()
-	all.text = "Sell all loot  +%d" % loot
-	all.tooltip_text = "Sells materials and other loot. Never sells gear or furniture."
-	all.custom_minimum_size = Vector2(0, 38)
-	all.disabled = loot <= 0
-	all.pressed.connect(sell.bind("", 1))
-	_rows.add_child(all)
+	_sell_all.text = "Sell all loot  +%s" % _grouped(loot)
+	_sell_all.visible = true
+	_sell_all.disabled = loot <= 0
+	_list.empty_text = "Nothing in your stash sells. Bring loot home to sell it here."
 	for id in sellable():
 		var count := stash_items().count(id)
 		var kind := "Loot" if Economy.is_trade_good(id) else "Gear"
-		var button := _row(id, "%s  x%d" % [kind, count], "Sell 1  +%d" % Economy.sell_price(id))
-		button.pressed.connect(sell.bind(id, 1))
+		_list.add_row(id, ItemDB.item_name(id), "%s · x%d" % [kind, count], "+" + _grouped(Economy.sell_price(id)),
+				ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
 
 
-## Adds one item row and returns its button.
-func _row(id: String, detail: String, action: String) -> Button:
-	var row := HBoxContainer.new()
-	var name_label := _label(ItemDB.item_name(id), 15, ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
-	name_label.custom_minimum_size = Vector2(180, 0)
-	row.add_child(name_label)
-	var detail_label := _label(detail, 13, Color(0.7, 0.7, 0.7), true)
-	detail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(detail_label)
-	var button := Button.new()
-	button.text = action
-	button.custom_minimum_size = Vector2(120, 0)
-	row.add_child(button)
-	_rows.add_child(row)
-	card.track(row, id)
-	return button
+## A row was picked: show it on the card and say what the button does.
+func _on_picked(id: String) -> void:
+	card.show_item(id)
+	if id == "":
+		action.set_action("")
+		return
+	if current == SELL_TAB:
+		var each := Economy.sell_price(id)
+		action.set_action("Sell", "+%s" % _grouped(each), "%d left after this" % (stash_items().count(id) - 1))
+		return
+	var price := Economy.price_in(current, id)
+	var short := price - scrip()
+	if short > 0:
+		action.set_action("Buy", "◈ %s" % _grouped(price), "You need %s more scrip" % _grouped(short), false)
+	else:
+		action.set_action("Buy", "◈ %s" % _grouped(price),
+				"%s scrip left after this · lost if you die with it" % _grouped(scrip() - price))
+
+
+## The big button: buy or sell one of the picked item.
+func _act() -> void:
+	var id := picked()
+	if id == "":
+		return
+	if current == SELL_TAB:
+		sell(id, 1)
+	else:
+		buy(current, id)
 
 
 func _done(result: Dictionary, success: String) -> void:
@@ -243,6 +293,16 @@ func _done(result: Dictionary, success: String) -> void:
 	refresh()
 	if result.ok:
 		changed.emit()
+
+
+## 1200 as "1,200".
+static func _grouped(n: int) -> String:
+	var digits := str(absi(n))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.right(3) + out
+		digits = digits.left(digits.length() - 3)
+	return ("-" if n < 0 else "") + digits + out
 
 
 func _label(text: String, font_size: int, color: Color, wrap := false) -> Label:

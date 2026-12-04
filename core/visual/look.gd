@@ -699,6 +699,11 @@ var iron_sight_reach := 15.0
 ## `dress_slice_ms`, counted from the frame's start. Off, it never waits and
 ## a map is dressed as it is built.
 var spread_dressing := false
+## Hologram labels (`HoloText`) whose plates are refitted in turn, and how
+## many are looked at a frame.
+var holo_refits_per_frame := 6
+var _holo_labels: Array[int] = []
+var _holo_cursor := -1
 var dress_slice_ms := 12.0
 var _frame_began := 0
 ## Nodes dressed at the end of their frame (`_dress_when_ready`) this frame.
@@ -765,6 +770,38 @@ func warm_people() -> void:
 func _on_frame() -> void:
 	_frame_began = Time.get_ticks_usec()
 	_dressed_in_frame = 0
+	_refit_holo_labels()
+
+
+## Every piece of floating world text gets the one hologram look
+## (`HoloText`): a label that turns to face you floats, so it gets the
+## projected plate too; one fixed to a wall, a screen or the ground keeps
+## to the words unless it asks for the plate (meta "holo_plate").
+func _dress_label(label: Label3D) -> void:
+	if label.has_meta("holo_dressed"):
+		return
+	var floating := label.billboard != BaseMaterial3D.BILLBOARD_DISABLED
+	HoloText.dress(label, label.get_meta("holo_plate", floating))
+	if label.has_node(HoloText.PLATE_NAME):
+		_holo_labels.append(label.get_instance_id())
+
+
+## A plate follows its words when they change (a countdown, a board of
+## times): `holo_refits_per_frame` labels are looked at a frame, in turn, so
+## the cost stays flat however many labels a place has.
+func _refit_holo_labels() -> void:
+	var checks := mini(holo_refits_per_frame, _holo_labels.size())
+	for k in checks:
+		if _holo_labels.is_empty():
+			return
+		_holo_cursor = (_holo_cursor + 1) % _holo_labels.size()
+		var label := instance_from_id(_holo_labels[_holo_cursor]) as Label3D
+		if label == null:
+			_holo_labels.remove_at(_holo_cursor)
+			_holo_cursor -= 1
+			continue
+		if HoloText.needs_fit(label):
+			HoloText.fit_plate(label)
 
 
 ## Starts a map's decoration: the `Dressing` node its pieces go under,
@@ -918,6 +955,8 @@ func _on_node_added(node: Node) -> void:
 		dress = _dress_vehicle
 	elif node.name == "Map" and node.get_parent() is Raid:
 		dress = _limit_draw_distance
+	elif node is Label3D:
+		dress = _dress_label
 	if dress.is_valid():
 		_dress_when_ready.call_deferred(dress, node.get_instance_id())
 

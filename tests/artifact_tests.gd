@@ -91,11 +91,12 @@ static func _floor_raid(t: Node, p_seed: int, kit: Array[String]) -> Raid:
 	return raid
 
 
+## Uses the artifact and waits out its raise (`Artifact.windup`).
 static func _press(t: Node, p: Actor) -> void:
 	p.cmd.artifact_pressed = true
 	await t.frames(1)
 	p.cmd.artifact_pressed = false
-	await t.frames(1)
+	await t.frames(ceili(p.artifact.windup * 60.0) + 2)
 
 
 static func _rewind(t: Node) -> void:
