@@ -215,6 +215,15 @@ The view (each frame, on the main thread):
   batches, cost about 105 draws with their shadows), GPU +0.2 ms and
   +138k primitives. A scan stretched one way to fit a box smeared into a
   smooth sheet: scale scans evenly and stack them instead.
+- Dec 2026, Frostline's icefalls as Blender curtains (three variants,
+  about 3,000 triangles each, one MultiMesh a variant, worn in the
+  GlacialIce surface), reference PC, 8 enemies, 30 s, two back-to-back
+  sets against the build before: no measurable cost. First person 4.91 ms
+  against 5.34, third 5.79 against 5.56; the second set alone tied (4.82
+  against 4.84, 5.45 against 5.46). GPU identical, about 10k fewer
+  primitives, third person +7 draws. The same build's own spread on this
+  bench is about 1.2 ms of median and about 100 draws from run to run:
+  compare two builds back to back, alternating, never against an old log.
 - Dec 2026, the Concourse, cloud renderer (`--hub-only`, the map alone).
   Market Row's 28 displays were 1,007 meshes, 929 casting shadows: the
   plaza view drew 3,099 calls, Market Row 2,399, the skyline 2,851. Baked
