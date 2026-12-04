@@ -2566,8 +2566,9 @@ fought over and lost like anything else.
   room long before it costs speed. A battery starts refilling 1.5 s after
   the last shot and goes from empty to full in about 30 s, holstered too,
   so swapping while it charges is a real move; loading a cell takes a
-  normal reload. A bot drops a quarter to half a stack of the kind it
-  fired, and the scrap kit always brings one stack.
+  normal reload. Half the bots carry a stack of the kind they fire, which
+  their body drops (stacks are whole items, so a part stack is never
+  loot), and the scrap kit always brings one stack's worth.
 - **Grenades, a fifth kind.** Launchers outside the heavy chamber fire
   grenades: 6 a stack, 0.3 kg each, rare. They never share shells, so
   shotgun ammo you pick up never feeds explosives.

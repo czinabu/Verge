@@ -683,6 +683,10 @@ static func _setup_weapon(weapon: Weapon, id: String, stats: Dictionary) -> void
 	weapon.item_id = id
 	weapon.display_name = ItemDB.item_name(id)
 	_apply_stats(weapon, stats)
+	var gun := weapon as Gun
+	if gun != null:
+		gun.ammo_kind = Ammo.kind_of(id)
+		gun.battery = gun.battery or gun.ammo_kind == "cell"
 
 
 ## Copies item stats onto matching properties. A stat with no matching
