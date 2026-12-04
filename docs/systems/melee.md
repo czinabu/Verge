@@ -346,9 +346,13 @@ date in the same PR.
   a swing (the weapon is not cocked through it, `MeleeWeapon._animate`: the
   leg is the tell; a carried two-hander leans with the chest instead,
   `WeaponArm._keep_clear`); aim early in a heavy's windup feints it (`_try_feint`). The
-  dodge is the dash (Alt, `Actor.dodge_style`: a roll with no rig, the
-  rig's own dodge otherwise): swings pass through it (`evade_left`), rounds
-  do not, and the weapon waits out `dodge_recover`. What a guarded strike,
+  dodge is the dash (Alt, `Actor.dodge_style`: always a roll on the
+  ground, rig or none, at `roll_speed` or the run's pace up to a sprint,
+  its hit body low through it, `Actor.roll_low` in `HitBody.zones`; the
+  rig's own dodge only in the air): swings pass through it (`evade_left`),
+  rounds do not, and the weapon waits out `dodge_recover`. See the roll
+  in first person, third person and side on with `visual_check.tscn --
+  <dir> --roll-only`; `tests/ground_roll_tests.gd` checks it. What a guarded strike,
   a reel and the feet look like is view only: `ActionPose.bind` (both
   blades meet at `ActorSkin.bind_point`, at the defender's guard, at most
   `GUARD_OUT` in front of it, with sparks off both blades, `Fx.slash`), `reel`, `footwork`; check with

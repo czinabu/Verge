@@ -30,14 +30,22 @@ const STANDS: Array[String] = ["idle", "idle_gun", "aim_gun", "idle_melee"]
 ## (`Locomotion.stand_legs`): the old gun and sword clips stand wide and
 ## bow-legged on the new bodies (Caleb: hunched and splay-legged). The
 ## blade's ready stance is then the fighting pose's own stagger. A gun
-## raised to shoot keeps its clip's stance, which the sights are tuned on.
-const LEGS_FROM_STAND: Array[String] = ["idle_gun", "idle_melee"]
+## raised to shoot takes them too (its clip stands right foot forward; the
+## left-forward feet are laid on top, `Locomotion.gun_stance`).
+const LEGS_FROM_STAND: Array[String] = ["idle_gun", "aim_gun", "idle_melee"]
 
 ## Drawn cloaked now (see `_update_cloak`), and the shared shimmer material.
 ## How long a soldier's gun must have been down before raising it barks.
 var bark_calm := 4.0
 var _calm_for := 0.0
 var _cloaked := false
+## A cloaked body's haze flickers as it moves faster than `cloak_flicker_speed.x`
+## (most at `.y`, m/s) and for `cloak_hit_flicker` seconds after a hit.
+var cloak_flicker_speed := Vector2(5.0, 11.0)
+var cloak_hit_flicker := 0.35
+var _cloak_hit := 0.0
+var _cloak_health := 0.0
+var _flicker_shown := 0.0
 ## The weapon model being drawn as it materializes (a watch summon), if any.
 var _materializing: Node3D
 var _materialize_mat: ShaderMaterial
@@ -862,6 +870,18 @@ var phone_screen: Material
 var locomotion: Node
 ## A person's hand-keyed melee clips (`MeleeClips`), null for any other body.
 var clips: Node
+## Keeps every joint in a person's range, the last step of each pose
+## (`JointLimits`); null for a body whose rig it has no limits for.
+var joint_limits: JointLimits
+## Bodies posed this many frames apart or closer, and nearer the camera
+## than `joint_limit_range` metres (scaled by its zoom, as `detail_ranges`
+## are), keep their joint limits; further off a joint past its range is
+## too small to see, and the limits cost about 0.1 ms a body.
+var joint_limit_step := 1
+var joint_limit_range := 8.0
+## How far the camera saw this body at its last pose (metres, scaled by
+## its zoom; 0 without a camera).
+var _seen := 0.0
 ## Frames between poses now (see `detail_ranges`), frames since the last one
 ## and the time they add up to.
 var _detail_every := 1
@@ -981,6 +1001,9 @@ func _ready() -> void:
 		skeleton.add_child(aim)
 	if skeleton:
 		_setup_glide_pose(skeleton, def)
+		# Last of every hook: whatever the clips and hooks did, no joint
+		# shows past a person's range (`JointLimits`).
+		_add_joint_limits(skeleton, def)
 		skeleton.skeleton_updated.connect(_note_head)
 
 	# The greybox capsule stays as the actor's body node, but draws nothing.
@@ -1274,6 +1297,10 @@ func _process(delta: float) -> void:
 		# The arm's finer work (steering a swinging arm clear of the trunk)
 		# only shows on a body posed every frame.
 		arm.fine = _detail_every == 1
+	if joint_limits != null:
+		var keeps := _detail_every <= joint_limit_step and _seen < joint_limit_range
+		if joint_limits.active != keeps:
+			joint_limits.active = keeps
 	_update(step)
 	if held and _player:
 		_player.speed_scale *= impact_slow
@@ -1307,6 +1334,7 @@ func _take_pose_budget() -> bool:
 ## all. Every frame without a camera.
 func detail_step() -> int:
 	_offscreen = false
+	_seen = 0.0
 	if not is_inside_tree():
 		return 1
 	var camera := get_viewport().get_camera_3d()
@@ -1314,6 +1342,7 @@ func detail_step() -> int:
 		return 1
 	var seen := camera.global_position.distance_to(global_position) \
 			* tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(detail_fov) * 0.5)
+	_seen = seen
 	if not framed_by(camera):
 		_offscreen = true
 		return offscreen_near_step if seen < detail_ranges[0] else offscreen_step
@@ -1377,6 +1406,8 @@ func can_go_far() -> bool:
 	if worn_view or _impact_hold > 0.0 or actor.vehicle != null or actor.is_cloaked():
 		return false
 	if chip_view != null and chip_view.busy():
+		return false
+	if relic_view != null and relic_view.busy():
 		return false
 	if actor.is_dead:
 		return true
@@ -1543,7 +1574,8 @@ func _update(delta: float) -> void:
 	_update_phone()
 	_update_watch_glow(delta)
 	_update_chip(delta)
-	_update_cloak()
+	_update_relic(delta)
+	_update_cloak(delta)
 	_update_breath(delta)
 	_update_materialize()
 	_update_weapon_hum()
@@ -5784,10 +5816,11 @@ static func _breath_puffs() -> CPUParticles3D:
 	return puffs
 
 
-func _update_cloak() -> void:
+func _update_cloak(delta: float) -> void:
 	var on := actor.is_cloaked() and not actor.is_dead
 	if not on and not _cloaked:
 		return
+	var flicker := _cloak_flicker(delta) if on else 0.0
 	_cloaked = on
 	for node in actor.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := node as GeometryInstance3D
@@ -5797,13 +5830,16 @@ func _update_cloak() -> void:
 		var dressed := geometry.has_meta("cloak_saved")
 		if on and not dressed and not _own_display(geometry):
 			geometry.set_meta("cloak_saved", [geometry.material_override, geometry.cast_shadow, geometry.visible])
-			if geometry.material_override != null:
+			if geometry.material_override != null or _has_own_surfaces(geometry):
 				# A piece that runs its own material (a gauge, a counter, a
-				# glow) keeps it and is put out of sight instead.
+				# glow, a relic's lit parts) keeps it and is put out of sight
+				# instead.
 				geometry.visible = false
 			else:
 				geometry.material_override = cloak_material()
 				geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if on and geometry.material_override == cloak_material() and absf(flicker - _flicker_shown) > 0.02:
+			geometry.set_instance_shader_parameter("flicker", flicker)
 		elif not on and dressed:
 			var saved: Array = geometry.get_meta("cloak_saved")
 			if saved[0] == null:
@@ -5812,6 +5848,33 @@ func _update_cloak() -> void:
 			else:
 				geometry.visible = saved[2]
 			geometry.remove_meta("cloak_saved")
+	if absf(flicker - _flicker_shown) > 0.02:
+		_flicker_shown = flicker
+
+
+## How much a cloaked body's haze flickers now (0 steady, 1 most): when it
+## moves fast (`cloak_flicker_speed`) and for a moment when it is hit.
+func _cloak_flicker(delta: float) -> float:
+	var health := actor.health.health
+	if health < _cloak_health - 0.5:
+		_cloak_hit = 1.0
+	_cloak_health = health
+	_cloak_hit = maxf(0.0, _cloak_hit - delta / maxf(cloak_hit_flicker, 0.01))
+	var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
+	var fast := clampf((speed - cloak_flicker_speed.x) / maxf(cloak_flicker_speed.y - cloak_flicker_speed.x, 0.01), 0.0, 1.0)
+	return clampf(maxf(fast * 0.6, _cloak_hit), 0.0, 1.0)
+
+
+## A piece with surface materials of its own lit by something else (a
+## relic's lit parts): a cloak hides it rather than recolour it.
+func _has_own_surfaces(geometry: GeometryInstance3D) -> bool:
+	var mesh := geometry as MeshInstance3D
+	if mesh == null or mesh.mesh == null:
+		return false
+	for i in mesh.get_surface_override_material_count():
+		if mesh.get_surface_override_material(i) != null:
+			return true
+	return false
 
 
 ## True for what only the player reads, held to their own wrist: the
@@ -5829,20 +5892,29 @@ func is_drawn_cloaked() -> bool:
 	return _cloaked
 
 
-## The shimmer a cloaked body is drawn with: nothing face on, a thin cold
-## glow where its edges turn away, so a sharp eye can still spot it.
+## The heat haze a cloaked body is drawn with (Phase Cloak): what is behind
+## it seen through it, bent a little and wavering, with a thin cold glow
+## where its edges turn away, so a sharp eye can still spot it. It flickers
+## (`flicker`, per piece, from `_cloak_flicker`) as the body moves fast or is
+## hit: bent harder, its glow breaking up in bands.
 static func cloak_material() -> Material:
 	if _cloak_mat == null:
 		var shader := Shader.new()
 		shader.code = """shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_back;
+render_mode unshaded, depth_draw_never, shadows_disabled, cull_back, fog_disabled;
+uniform sampler2D behind : hint_screen_texture, filter_linear_mipmap;
 uniform vec3 rim : source_color = vec3(0.55, 0.75, 1.0);
 uniform float strength = 0.5;
+instance uniform float flicker = 0.0;
 void fragment() {
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float wave = sin(TIME * 7.0 + FRAGCOORD.y * 0.11 + FRAGCOORD.x * 0.03);
+	vec2 wob = vec2(wave, cos(TIME * 6.1 + FRAGCOORD.x * 0.09 - FRAGCOORD.y * 0.02));
+	vec2 bend = (NORMAL.xy * 0.012 + wob * 0.003) * (0.5 + edge) * (1.0 + flicker * 2.5);
+	vec3 seen = textureLod(behind, SCREEN_UV - bend, 0.0).rgb;
 	float ripple = 0.7 + 0.3 * sin(TIME * 9.0 + FRAGCOORD.y * 0.08);
-	ALBEDO = rim * edge * strength * ripple;
-	ALPHA = edge * strength;
+	float bands = step(0.55, fract(TIME * 17.0 + FRAGCOORD.y * 0.04)) * flicker;
+	ALBEDO = seen + rim * (edge * strength * ripple + bands * 0.35 + edge * flicker * 0.4);
 }
 """
 		var mat := ShaderMaterial.new()
@@ -6080,6 +6152,33 @@ func _update_chip(delta: float) -> void:
 		add_child(chip_view)
 		chip_view.setup(actor, self)
 	chip_view.step(delta)
+
+
+## The artifact as it is seen (`RelicView`): its relic on the left hip,
+## raised in the left hand to use it, and what it does when it goes off,
+## made once an artifact is attuned.
+var relic_view: RelicView
+
+
+func _update_relic(delta: float) -> void:
+	if relic_view == null:
+		if not actor.artifact.enabled:
+			return
+		relic_view = RelicView.new()
+		relic_view.name = "RelicView"
+		add_child(relic_view)
+		relic_view.setup(actor, self)
+	relic_view.step(delta)
+
+
+## The worn rig's flames (`Vfx.nozzle_flame`), for `RelicView`'s overclock.
+func rig_flames() -> Array:
+	return _flames
+
+
+## The nodes the worn rig's parts hang from, for `RelicView`'s overclock.
+func rig_holders() -> Array:
+	return _rig_holders
 
 
 ## The body's one-piece shadow copy (`_update_shadow_body`), or null: a
@@ -6943,6 +7042,21 @@ func _setup_glide_pose(skeleton: Skeleton3D, def: Dictionary) -> void:
 	hook.name = "GlidePose"
 	hook.run = _pose_glide
 	skeleton.add_child(hook)
+
+
+## Adds the joint limits after every other hook, for a rig `JointLimits`
+## knows (a skin may name one with "joint_limits", or "" for none).
+func _add_joint_limits(skeleton: Skeleton3D, def: Dictionary) -> void:
+	var rig: String = def.get("joint_limits", "auto")
+	if rig == "":
+		return
+	var limits := JointLimits.new()
+	limits.name = "JointLimits"
+	if not limits.setup(skeleton, "" if rig == "auto" else rig):
+		limits.free()
+		return
+	skeleton.add_child(limits)
+	joint_limits = limits
 
 
 ## [bones..., side] for a limb, or [] if the skeleton lacks any of them.

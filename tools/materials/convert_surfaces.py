@@ -27,6 +27,10 @@ SETS = {
     "glacial_ice": ("GlacialIce", (0.66, 0.75, 0.82), "srgb", None),
     # Frosted slate for the glacier's rock layer (the ground shader uses its detail, not its hue).
     "frost_rock": ("FrostRock", (0.36, 0.38, 0.41), "srgb", None),
+    # A frozen river's safe ice under wind-packed snow, and young black ice over deep water
+    # (ice_sheet.gdshader lays them; the two must stay far apart in brightness).
+    "river_ice": ("RiverIce", (0.61, 0.70, 0.77), "srgb", None),
+    "thin_ice": ("ThinIce", (0.083, 0.129, 0.159), "srgb", None),
 }
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 

@@ -97,6 +97,7 @@ func show_item(id: String) -> void:
 	_body.visible = id != ""
 	_empty.visible = id == ""
 	_empty.text = empty_text
+	_bay.visible = true
 	preview.show_item(id)
 	for row: Variant in _rows.keys():
 		if is_instance_valid(row):
@@ -113,9 +114,33 @@ func show_item(id: String) -> void:
 	_name.add_theme_color_override("font_color", ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
 	_kind.text = kind_text(id)
 	_about.text = about_text(id)
+	_about.visible = true
 	_fill(_facts, facts(id).map(func(line: String) -> Array: return [line, FACT]))
 	var extra: Array = notes.call(id) if notes.is_valid() else []
 	_fill(_notes, extra.map(func(note: Variant) -> Array:
+		return note if typeof(note) == TYPE_ARRAY else [str(note), GOOD]))
+
+
+## Shows something that is not an item (a contract, a mastery variant): a
+## title in `tint`, a kind line, what it is in plain words and the screen's
+## notes ([String, Color] each, or a String), with no model. `show_item`
+## (or `show_item("")`) goes back to items.
+func show_brief(title: String, kind: String, about: String, lines: Array, tint := TerminalStyle.CYAN) -> void:
+	item_id = ""
+	if _body == null:
+		return
+	_body.visible = true
+	_empty.visible = false
+	_bay.visible = false
+	preview.show_item("")
+	add_theme_stylebox_override("panel", TerminalStyle.card_plate(tint))
+	_name.text = title
+	_name.add_theme_color_override("font_color", tint)
+	_kind.text = kind
+	_about.text = about
+	_about.visible = about != ""
+	_fill(_facts, [])
+	_fill(_notes, lines.map(func(note: Variant) -> Array:
 		return note if typeof(note) == TYPE_ARRAY else [str(note), GOOD]))
 
 

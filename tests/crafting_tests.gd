@@ -280,19 +280,20 @@ static func _at_the_bench(t: Node) -> void:
 	console.interact(base.player)
 	await t.frames(2)
 	var hub: Hub = main.hub
-	t.check(hub.visible and hub.station == "craft" and hub._sections["craft"].visible and not hub._sections["shop"].visible
-			and hub._title.text == "FABRICATOR" and main.station_screen != null
+	t.check(hub.visible and hub.station == "craft" and hub.shown_sections().has("craft") and not hub.shown_sections().has("shop")
+			and hub.console.title.to_upper() == "FABRICATOR" and main.station_screen != null
 			and main.station_screen.get_parent() == console.screen,
 			"using it opens the craft screen on the console itself")
 	var panel := hub._craft
-	var row: Node = hub._craft._rows.get_node_or_null("Recipe_jetpack_mk2")
-	var locked: Node = hub._craft._rows.get_node_or_null("Recipe_mech_bulwark")
-	t.check(row != null and not row.get_node("Craft").disabled and locked != null and locked.get_node("Craft").disabled
+	panel.pick("mech_bulwark")
+	var locked_off: bool = panel.picked() == "mech_bulwark" and panel.action.button.disabled
+	panel.pick("jetpack_mk2")
+	t.check(panel.picked() == "jetpack_mk2" and not panel.action.button.disabled and locked_off
 			and "3 Upgrade Data (have 3)" in panel.cost_text("jetpack_mk2"),
 			"a recipe you can make is offered with its cost; one without its blueprint is listed but locked")
-	row.get_node("Craft").pressed.emit()
+	panel.action.press()
 	await t.frames(3)
-	t.check(Profile.stash == ["jetpack_mk2"] and Profile.scrip == 600 and "Crafted" in panel._message.text,
+	t.check(Profile.stash == ["jetpack_mk2"] and Profile.scrip == 600 and "Crafted" in panel.message.text,
 			"crafting takes the parts and the fee and puts the rig in the stash")
 	t.check(base.display_for("jetpack_mk2") == null, "the room waits for you to step away")
 	hub.close()

@@ -329,6 +329,13 @@ var _tour_stash_size := -1
 var _tour_guide: TourGuide
 ## Seconds to the next look for what the guide points at.
 var _tour_guide_look := 0.0
+## The gate whose console the phone's "Heading out now" Join walks you to
+## (`walk_to_muster`), "" for none, until Time.get_ticks_msec() passes
+## `_muster_walk_until`; and the light standing on it.
+var _muster_walk := ""
+var _muster_walk_until := 0
+var _muster_guide: TourGuide
+const MUSTER_WALK_SECONDS := 300.0
 
 
 func _ready() -> void:
@@ -482,6 +489,7 @@ func _process(delta: float) -> void:
 		# Between places nobody sees a pop-up: it keeps its time for after.
 		phone.notices_paused = _cover != null and _cover.color.a > 0.5
 	_tour_guide_tick(delta)
+	_muster_guide_tick()
 	_send_base_presence(delta)
 	_keep_mirror_view()
 	_lift_opening()
@@ -1968,6 +1976,7 @@ func _setup_phone() -> void:
 		if net == null:
 			_recovery_code = "")
 	phone.join_world_requested.connect(join_world)
+	phone.muster_walk_requested.connect(walk_to_muster)
 	phone.leave_server_requested.connect(_leave_from_phone)
 	phone.update_restart_requested.connect(_restart_for_update)
 	phone.update_hold = _away_from_quiet
@@ -2619,6 +2628,61 @@ func join_world(world_id: String) -> void:
 			phone.show_notice("Head out to %s from your base's door." % world.display_name)
 		return
 	go_through_portal(world_id)
+
+
+## The phone's "Heading out now" Join: walks you to `world_id`'s gate
+## console in the Concourse (docs/solo-and-community.md 2.3). In the
+## Concourse a light stands on the console (`_muster_guide_tick`);
+## anywhere else you go to the Concourse first, the way the phone's Join
+## does, and the light is there when you arrive.
+func walk_to_muster(world_id: String) -> void:
+	var world := Worlds.get_world(world_id)
+	var hub := Worlds.social_world()
+	if world == null or hub == null:
+		return
+	if net == null:
+		phone.show_notice("Join a server first, from the Servers app.")
+		return
+	if raid != null and raid.world.gear_at_risk and not raid.world.safe_zone and not (raid is Arena):
+		phone.show_notice("Sign out first, then head out to %s from its gate." % world.display_name)
+		return
+	_muster_walk = world_id
+	_muster_walk_until = Time.get_ticks_msec() + int(MUSTER_WALK_SECONDS * 1000.0)
+	if raid != null and raid.world.safe_zone:
+		phone.close()
+		phone.show_notice("Walk to the %s gate's console." % world.display_name)
+		return
+	join_world(hub.id)
+
+
+## Keeps a light on the console `walk_to_muster` asked for while you are in
+## the Concourse, until you use it or `MUSTER_WALK_SECONDS` pass.
+func _muster_guide_tick() -> void:
+	var body: Actor = raid.player if raid != null and is_instance_valid(raid) and raid.world.safe_zone else null
+	if _muster_walk != "" and Time.get_ticks_msec() > _muster_walk_until:
+		_muster_walk = ""
+	if _muster_walk == "" or body == null or not is_instance_valid(body) or raid.map == null:
+		if _muster_guide != null and is_instance_valid(_muster_guide):
+			_muster_guide.queue_free()
+		_muster_guide = null
+		return
+	if _muster_guide == null or not is_instance_valid(_muster_guide) or _muster_guide.get_parent() != raid:
+		var console: Node3D = null
+		for node in get_tree().get_nodes_in_group("portal"):
+			if raid.map.is_ancestor_of(node) and str(node.get_meta("destination", "")) == "muster:" + _muster_walk:
+				console = node as Node3D
+		if console == null:
+			_muster_walk = ""
+			return
+		if _muster_guide != null and is_instance_valid(_muster_guide):
+			_muster_guide.queue_free()
+		_muster_guide = TourGuide.new()
+		_muster_guide.name = "MusterGuide"
+		raid.add_child(_muster_guide)
+		_muster_guide.target = console.global_position
+		var world := Worlds.get_world(_muster_walk)
+		_muster_guide.text = "Heading out to %s" % (world.display_name if world != null else _muster_walk)
+	_muster_guide.follow(body.global_position, get_process_delta_time())
 
 
 ## Accepted an invite to someone's home base.
@@ -3492,6 +3556,9 @@ func _on_online_joined(p_raid: Raid) -> void:
 		net.world_status_changed.connect(plaza_view.refresh_heat.unbind(1))
 		plaza_view.portal_used.connect(use_portal)
 		plaza_view.account = net.account
+		# The gate consoles' muster screens follow the phone's snapshot.
+		plaza_view.set_social(net.social_state)
+		net.social_changed.connect(plaza_view.set_social)
 		_tour_show()
 		plaza_view.contract_asked.connect(func(action: String, job_id: String) -> void:
 			if net:
@@ -3535,10 +3602,22 @@ func use_portal(destination: String, through := false) -> void:
 		if world == null or way.is_empty():
 			plaza_view.show_notice("That world is not running on this server.")
 			return
+		# A squad through a gate lands together, at the outpost its portal
+		# would (docs/solo-and-community.md 2.3: the gate takes a muster's
+		# squad together). Asked before leaving, which may drop the session.
+		var squadded := not (net.social_state.get("squad", {}) as Dictionary).is_empty()
 		_leave_raid()
 		_show_travel("Travelling to %s..." % world.display_name, world)
 		_gate_deploy = true
+		if squadded:
+			_portal_deploy = true
+			_portal_drop = Raid.PORTAL_DROP
 		_begin_join(way[0], way[1], 3)
+	elif destination.begins_with("muster:"):
+		var gate := destination.trim_prefix("muster:")
+		net.muster(PlazaViewScript.muster_action(gate, net.social_state), gate)
+		if gate == _muster_walk:
+			_muster_walk = ""
 	elif destination.begins_with("shop:"):
 		open_shop(destination.trim_prefix("shop:"))
 	elif destination == Arena.ArenaVenue.ID:
@@ -3581,7 +3660,7 @@ func open_clans() -> void:
 	panel.tree_exited.connect(func() -> void:
 		if is_instance_valid(session) and session.clan_changed.is_connected(on_change):
 			session.clan_changed.disconnect(on_change))
-	_open_terminal(panel)
+	_open_terminal(panel, "Clan hall")
 
 
 ## The contract board by the big screen: take, drop or reroll jobs. The
@@ -3595,7 +3674,7 @@ func open_contracts() -> void:
 	panel.asked.connect(func(action: String, job_id: String) -> void:
 		if net:
 			net.contract_ask(action, job_id))
-	_open_terminal(panel)
+	_open_terminal(panel, "Contract board")
 
 
 ## The War Room console before the plaza's big screen: pick a world to see
@@ -3624,7 +3703,7 @@ func open_war_room() -> void:
 			room.focus = ""
 		if is_instance_valid(session) and session.world_status_changed.is_connected(on_news):
 			session.world_status_changed.disconnect(on_news))
-	_open_terminal(panel)
+	_open_terminal(panel, "War Room")
 	if room != null and is_instance_valid(room):
 		room.focus = panel.chosen
 
@@ -3655,7 +3734,7 @@ func open_market() -> void:
 			if session.market_changed.is_connected(on_change):
 				session.market_changed.disconnect(on_change))
 	session.market_ask("view")
-	_open_terminal(panel)
+	_open_terminal(panel, "Market")
 
 
 ## A storefront in the plaza: the shop screen for that one shop, trading with
@@ -3676,15 +3755,16 @@ func open_shop(shop_id: String) -> void:
 	panel.connect("sell_requested", func(item_id: String, count: int) -> void:
 		if net:
 			net.sell(item_id, count))
-	_open_terminal(panel)
+	_open_terminal(panel, str((panel.call("console_tabs") as Array)[0][1]) if panel.has_method("console_tabs") else "Shop")
 
 
 ## Brings a panel up on the terminal of the doorway you stand in (its
 ## "Screen" node), or on a screen held up in front of you where there is none.
-func _open_terminal(panel: Control) -> void:
+func _open_terminal(panel: Control, title := "Terminal") -> void:
 	shop_view = ShopView.new()
 	shop_view.name = "ShopView"
 	shop_view.panel = panel
+	shop_view.title = title
 	shop_view.closed.connect(close_shop)
 	# The shop comes up on the storefront's terminal, or on a screen held up
 	# in front of you where a storefront has none.
@@ -4222,39 +4302,25 @@ class ShopView:
 	signal closed
 
 	var panel: Control
+	## The terminal's name, big at its top.
+	var title := "Terminal"
+	## Where it stands, over the title.
+	var crumb := "The Concourse"
+	## The console frame it wears, the same as the base's stations.
+	var console: ConsoleScreen
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		# A lit terminal's glass, in the house style, like the base's stations.
-		theme = TerminalStyle.theme()
-		add_child(TerminalStyle.Backdrop.new())
-		var margin := MarginContainer.new()
-		margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		for side: String in ["left", "right"]:
-			margin.add_theme_constant_override("margin_" + side, 50)
-		for side: String in ["top", "bottom"]:
-			margin.add_theme_constant_override("margin_" + side, 40)
-		add_child(margin)
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 10)
-		margin.add_child(box)
-		var scroll := ScrollContainer.new()
-		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		box.add_child(scroll)
-		var kicker := Label.new()
-		kicker.text = "THE CONCOURSE  //  TERMINAL"
-		kicker.add_theme_font_size_override("font_size", 13)
-		kicker.add_theme_color_override("font_color", TerminalStyle.CYAN)
-		box.add_child(kicker)
-		box.move_child(kicker, 0)
+		console = ConsoleScreen.new()
+		console.crumb = crumb
+		console.title = title
+		console.closed.connect(func() -> void: closed.emit())
+		add_child(console)
+		# A page with a layout of its own (the shops) fills the frame; a
+		# plain column scrolls in it.
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		scroll.add_child(panel)
-		var leave := Button.new()
-		leave.text = "Step away  (Esc)"
-		leave.custom_minimum_size = Vector2(0, 44)
-		leave.pressed.connect(func() -> void: closed.emit())
-		box.add_child(leave)
+		console.add_page(panel, title, not panel.has_method("console_tabs") and not panel.has_method("console_action"))
+		console.offer([panel])
 		TerminalStyle.dress(self)
 
 	func _unhandled_input(event: InputEvent) -> void:

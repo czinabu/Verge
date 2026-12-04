@@ -352,6 +352,41 @@ date in the same PR.
   add full-screen panels or overlays; information about a thing goes on or
   next to the thing (a `Label3D` tag, a sign) or into the phone. The HUD is
   for the crosshair, prompts, hit feedback and brief notices.
+  Every screen you walk up to wears one frame, the console
+  (`ConsoleScreen`, `core/ui/console_screen.gd`; Caleb picked this "ops
+  console" look over a tile grid): where you are and the console's name at
+  the top with what you carry on chips at its right, the console's tabs
+  down a numbered rail on the left (1 to 9 jump; a console that shows
+  several stations, a starter base's shared one, heads each station's
+  lines), the page in the middle, and the keys along the foot with Step
+  away (Esc) at its right. A page is a list (`ConsoleList`: one row a
+  thing, a click picks it and never spends, Up and Down move the pick, a
+  double click acts) with the item card beside it and the one thing to do
+  on the big amber button under the card (`ConsoleAction`, E presses it),
+  greyed with the reason when it cannot be done. The base's stations
+  (`Hub.console`, each section a rail line, `Hub.SECTION_NAMES`) and the
+  Concourse's terminals (`Main.ShopView`) both use it. A new screen is a
+  page of a console, never a frame of its own; a page answers
+  `console_tabs`, `console_chips`, `console_hints` and `console_action`
+  as it needs (see the class's notes). The shops (`ShopPanel`) are built
+  this way, and every base station's page is a `ConsolePage`
+  (`core/ui/console_page.gd`): a short line on what the page is for (never
+  a heading that repeats the console's title or rail line), filter chips
+  over the list when it holds items (All, Guns, Blades, Gear, Mods, Loot,
+  each with its count, `use_filters`, `ConsolePage.kind_of`), the list,
+  the card, a line for what just happened, and the big button. The locker
+  (`Hub.LockerPage`: every slot's gear under its slot's heading, Equip or
+  Take off), the records board's stash (`Hub.StashPage`: the last life and
+  your record over it, Equip for gear not worn), its contracts
+  (`ContractPanel`: Take or Drop, the daily reroll a small button over the
+  list; the Concourse's board shows the same page), mastery
+  (`MasteryPanel`: each loadout track's variants under its level, Use), the
+  fabricator (`CraftPanel`: Craft) and insurance (`InsurePanel`: Insure,
+  or Cancel policy on the insured item). A page decides nothing itself: it
+  asks the profile solo or the server online (`Hub.equip`, the panels'
+  signals). Something that is not an item (a contract, a variant) shows on
+  the card with `ItemCard.show_brief`, without a model. Check them by eye
+  with `visual_check.tscn -- <dir> --stations-only --tag <name>`.
   A screen that lists items (the trader and the Concourse's storefronts,
   the locker, the fabricator, insurance, the market kiosk, the records
   board's stash) puts an `ItemCard` (`core/ui/item_card.gd`, view only)
@@ -359,7 +394,8 @@ date in the same PR.
   that stays still until dragged (`ItemCard.Preview`), its kind, what it
   is for in plain words (`about_text`), its numbers read off its stats
   (`facts`) and the screen's own notes (price, what you are short of).
-  A new list hands each row over with `card.track(row, id)`; a new kind
+  A console list shows its picked row on the card (`card.show_item`);
+  an older list hands each row over with `card.track(row, id)`; a new kind
   of item gets a line in `ItemCard.KINDS` and its facts. Check by eye with
   `visual_check.tscn -- <dir> --panels-only`. Those screens wear the
   terminal style (`core/ui/terminal_style.gd`, view only): the station

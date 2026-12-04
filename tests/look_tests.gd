@@ -1059,7 +1059,7 @@ static func _check_legs(t: Node, tag: String, player: Actor, skin: Node, skeleto
 		if skin._anims.has("aim_gun"):
 			player.cmd.primary = true
 			skin._process(0.1)
-			t.check(skin._current == "aim_gun" and not loco.stand_legs, tag + "firing from a stand raises the gun")
+			t.check(skin._current == "aim_gun" and loco.stand_legs, tag + "firing from a stand raises the gun, its legs from the relaxed stand (left foot forward)")
 			player.cmd.primary = false
 			skin._process(0.1)
 			t.check(skin._current == "aim_gun", tag + "the gun stays up for a moment after the last shot")

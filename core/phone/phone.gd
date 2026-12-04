@@ -61,6 +61,9 @@ signal leave_server_requested
 ## Contacts' Join (a friend's or squadmate's world, `SocialService.world_of`):
 ## `Main.join_world` takes you there the way a squad portal would.
 signal join_world_requested(world_id: String)
+## Contacts' "Heading out now" Join: walk to that world's gate console in
+## the Concourse (docs/solo-and-community.md 2.3).
+signal muster_walk_requested(world_id: String)
 ## The Servers app asks `Main` to restart into a downloaded update. Online
 ## that means leaving the server first, which `Main` refuses out in a world.
 signal update_restart_requested
@@ -116,6 +119,10 @@ const SYS_PRESSED := Color(0.06, 0.2, 0.26)
 const SETTINGS_TABS := ["view", "input", "system", "dev"]
 const NEWS_TABS := ["updates", "roadmap"]
 const NEWS_TAB_NAMES := {"updates": "Updates", "roadmap": "Roadmap"}
+## Contacts' tabs: everyone on the server and saved, and the people you met
+## in your last few lives (`SocialService.MET_HOWS`).
+const CONTACTS_TABS := ["people", "recent"]
+const CONTACTS_TAB_NAMES := {"people": "People", "recent": "Recent"}
 const SETTINGS_TAB_NAMES := {"input": "Input", "view": "View", "system": "System", "dev": "Dev"}
 ## The home screen, which is not an app of its own.
 const HOME := "home"
@@ -193,7 +200,7 @@ const CONTROLS := [
 		["Feint a heavy (cancel it into a guard)", "{alt_fire} early in its windup"],
 		["Kick: breaks a held guard, loses to a swing", "{kick}"],
 		["The weapon's ability (pound, shadow step, counter, hook, vault, trip), then a cooldown", "{weapon_ability}"],
-		["Dodge: a roll, or your rig's own dodge; swings pass through", "{dash}"],
+		["Dodge: a roll on the ground, a dash in the air; swings pass through", "{dash}"],
 	]],
 	["WATCH", [
 		["Raise or lower the watch", "{check_wrist}"],
@@ -403,6 +410,8 @@ var _readouts := {}
 var settings_tab := "view"
 ## The News app's open tab (`NEWS_TABS`): the updates, or the roadmap.
 var news_tab := "updates"
+## The Contacts app's open tab (`CONTACTS_TABS`).
+var contacts_tab := "people"
 var _tabs: HBoxContainer
 var _chassis: Control
 ## Who holds this phone (your own actor, `set_holder`): their character's
@@ -2008,7 +2017,11 @@ func _draw_contacts() -> void:
 	if not online():
 		_offline_note()
 		return
+	if contacts_tab == "recent":
+		_draw_recent()
+		return
 	_draw_squad()
+	_draw_heading_out()
 	var list := contacts()
 	if list.is_empty():
 		_body.add_child(_label("Nobody else is on this server yet. Players appear here as they sign in.",
@@ -2070,16 +2083,74 @@ func _draw_contacts() -> void:
 			row2.add_child(_button("Report", start_report.bind(entry.id)))
 		box.add_child(row2)
 		if reporting == entry.id:
-			# What they did; the server adds the last few lines they sent you.
-			box.add_child(_label("Report %s for:" % entry.name, 13, WARN))
-			var reasons := HFlowContainer.new()
-			reasons.add_theme_constant_override("h_separation", 4)
-			reasons.add_theme_constant_override("v_separation", 4)
-			for reason: String in SocialService.REPORT_REASONS:
-				reasons.add_child(_button(SocialService.REPORT_REASONS[reason], report_player.bind(entry.id, reason)))
-			reasons.add_child(_button("Cancel", start_report.bind("")))
-			box.add_child(reasons)
+			_add_report_reasons(box, entry)
 		_body.add_child(card)
+
+
+## The report reasons on a card. What they did; the server adds the last
+## few lines they sent you.
+func _add_report_reasons(box: VBoxContainer, entry: Dictionary) -> void:
+	box.add_child(_label("Report %s for:" % entry.name, 13, WARN))
+	var reasons := HFlowContainer.new()
+	reasons.add_theme_constant_override("h_separation", 4)
+	reasons.add_theme_constant_override("v_separation", 4)
+	for reason: String in SocialService.REPORT_REASONS:
+		reasons.add_child(_button(SocialService.REPORT_REASONS[reason], report_player.bind(entry.id, reason)))
+	reasons.add_child(_button("Cancel", start_report.bind("")))
+	box.add_child(reasons)
+
+
+## Contacts' Recent tab: the people you fought beside, were helped by,
+## squadded with or were killed by in your last few lives, newest first,
+## each with Add friend, Invite to squad, Block and Report, so a stranger
+## worth keeping is one tap away (docs/solo-and-community.md 2.4).
+func _draw_recent() -> void:
+	var list := recent_people()
+	if list.is_empty():
+		_body.add_child(_label("Nobody yet. Players you fight beside, who help you, who squad with you "
+				+ "or who kill you show up here for your next few lives.", 15, Color(0.75, 0.75, 0.75)))
+		return
+	for entry: Dictionary in list:
+		var card := _card()
+		card.name = "Recent_" + str(entry.id).validate_node_name()
+		var box: VBoxContainer = card.get_child(0)
+		var head := HBoxContainer.new()
+		var name_label := _label(entry.name, 19, UiTheme.INK if entry.online else Color(0.6, 0.6, 0.6))
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(name_label)
+		var place := _place_text(entry) if entry.online else "Offline"
+		if entry.get("friend", false):
+			place = "Friend · " + place
+		var place_label := _label(place, 13, SYS if entry.online else Color(0.6, 0.6, 0.6))
+		_fit_beside(place_label)
+		head.add_child(place_label)
+		box.add_child(head)
+		box.add_child(_label(met_text(entry), 13, DIM_INK))
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 4)
+		row.add_theme_constant_override("v_separation", 4)
+		if entry.get("saved", false):
+			row.add_child(_button("Remove contact", change_contact.bind("remove", entry.id)))
+		else:
+			row.add_child(_button("Add friend", change_contact.bind("add", entry.id)))
+		if entry.online and not entry.get("squad", false):
+			row.add_child(_button("Invite to squad", send_invite.bind(entry.id, "squad")))
+		row.add_child(_button("Block", change_contact.bind("block", entry.id)))
+		if reporting != entry.id:
+			row.add_child(_button("Report", start_report.bind(entry.id)))
+		box.add_child(row)
+		if reporting == entry.id:
+			_add_report_reasons(box, entry)
+		_body.add_child(card)
+
+
+## How you met someone on the Recent tab, e.g. "Fought beside you · Killed you".
+static func met_text(entry: Dictionary) -> String:
+	var parts: Array[String] = []
+	for how: Variant in entry.get("how", []):
+		if SocialService.MET_HOWS.has(how):
+			parts.append(SocialService.MET_HOWS[how])
+	return " · ".join(parts)
 
 
 ## Where a contact is, with the world's name for a friend or squadmate.
@@ -2121,6 +2192,44 @@ func _draw_squad() -> void:
 	actions.add_child(_button("Leave squad", leave_squad))
 	box.add_child(actions)
 	_body.add_child(card)
+
+
+## Contacts' "Heading out now": who is listed at each gate's console in
+## the Concourse (the snapshot's "heading_out"), with a Join that walks you
+## to that console (`muster_walk_requested`).
+func _draw_heading_out() -> void:
+	var card := _card()
+	var box: VBoxContainer = card.get_child(0)
+	box.add_child(_label("Heading out now", 19, UiTheme.INK))
+	var heading: Array = social().get("heading_out", [])
+	var mine := str(social().get("muster", {}).get("world", ""))
+	if heading.is_empty():
+		box.add_child(_label("Nobody is waiting at a gate. Use a gate's console in the Concourse to find a squad.",
+				13, Color(0.6, 0.6, 0.6)))
+	for entry: Variant in heading:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var world := Worlds.get_world(str(entry.get("world", "")))
+		if world == null:
+			continue
+		var names: PackedStringArray = []
+		for person: Variant in entry.get("people", []):
+			if typeof(person) == TYPE_DICTIONARY:
+				names.append("you" if str(person.get("id", "")) == my_id() else str(person.get("name", "")))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var shown := _label("%s · %s" % [world.display_name, ", ".join(names)], 15, UiTheme.INK)
+		shown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(shown)
+		if world.id != mine:
+			row.add_child(_button("Join", walk_to_muster.bind(world.id)))
+		box.add_child(row)
+	_body.add_child(card)
+
+
+func walk_to_muster(world_id: String) -> void:
+	if world_id != "":
+		muster_walk_requested.emit(world_id)
 
 
 func _draw_messages(draft: String) -> void:
@@ -3103,7 +3212,14 @@ func _build_tabs() -> void:
 	for child in _tabs.get_children():
 		_tabs.remove_child(child)
 		child.queue_free()
-	_tabs.visible = app == "settings" or app == "news"
+	_tabs.visible = app == "settings" or app == "news" or (app == "contacts" and online())
+	if app == "contacts":
+		for tab: String in CONTACTS_TABS:
+			var shown := _tab_button(CONTACTS_TAB_NAMES[tab], tab == contacts_tab)
+			shown.name = "ContactsTab_" + tab
+			shown.pressed.connect(open_contacts_tab.bind(tab))
+			_tabs.add_child(shown)
+		return
 	if app == "news":
 		for tab: String in NEWS_TABS:
 			var shown := _tab_button(NEWS_TAB_NAMES[tab], tab == news_tab)
@@ -3145,6 +3261,25 @@ func open_news_tab(tab: String) -> void:
 	else:
 		_scroll.scroll_vertical = 0
 		refresh.call_deferred()
+
+
+## Opens Contacts at everyone ("people") or the people you met ("recent").
+func open_contacts_tab(tab: String) -> void:
+	contacts_tab = tab
+	reporting = ""
+	if app != "contacts":
+		open_app("contacts")
+	else:
+		_scroll.scroll_vertical = 0
+		# Deferred: the tab that was clicked is freed by the redraw.
+		refresh.call_deferred()
+
+
+## People you met in your last few lives, newest first (`SocialService`'s
+## snapshot "recent"): each with "id", "name", "how", "time", "online",
+## "saved", "friend", "squad" and "muted".
+func recent_people() -> Array:
+	return social().get("recent", [])
 
 
 ## The Settings tabs on offer here: the dev tab only where dev mode is
@@ -3824,6 +3959,7 @@ void fragment() {
 
 	func _words(part_name: String) -> Label3D:
 		var label := Label3D.new()
+		label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 		label.name = part_name
 		label.no_depth_test = true
 		label.shaded = false

@@ -139,7 +139,12 @@ static func run(t: Node) -> void:
 	t.check("Rifle +100" in text and "level 1!" in text, "the hub announces a level up")
 	panel.refresh()
 	await t.frames(1)
-	t.check(panel._rows.get_child_count() == 3, "one row per loadout track")
+	var tracks := {}
+	for key: String in panel.list.keys():
+		tracks[key.get_slice(":", 0)] = true
+	t.check(tracks.keys() == ["rifle", "blade", "frame_light"], "the list holds each loadout track's variants")
+	panel.pick("rifle:")
+	t.check(panel.action.verb() == "USE" and panel.action.button.disabled, "stock, in use, cannot be picked again")
 	panel.queue_free()
 	Profile.reset()
 

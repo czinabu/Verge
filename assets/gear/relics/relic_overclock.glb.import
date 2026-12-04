@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://kfj1jpp5oos8"
-path="res://.godot/imported/civic_lobby_320x140x120.glb-fefdd213057a2bb7625b08b666ab2c3e.scn"
+uid="uid://b5kolv3gdymni"
+path="res://.godot/imported/relic_overclock.glb-e9421fce71972a1fe510b2fbaf01e908.scn"
 
 [deps]
 
-source_file="res://assets/buildings/plaza/civic_lobby_320x140x120.glb"
-dest_files=["res://.godot/imported/civic_lobby_320x140x120.glb-fefdd213057a2bb7625b08b666ab2c3e.scn"]
+source_file="res://assets/gear/relics/relic_overclock.glb"
+dest_files=["res://.godot/imported/relic_overclock.glb-e9421fce71972a1fe510b2fbaf01e908.scn"]
 
 [params]
 

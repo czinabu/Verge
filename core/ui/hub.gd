@@ -66,30 +66,38 @@ const STATIONS := {
 	"craft": {"sections": ["craft", "insure"], "title": "Fabricator", "prompt": "Craft from your blueprints"},
 }
 
+## The console rail's name for each section a station shows.
+const SECTION_NAMES := {
+	"records": "Record & stash",
+	"jobs": "Contracts",
+	"loadout": "Loadout",
+	"mastery": "Mastery",
+	"craft": "Fabricate",
+	"insure": "Insurance",
+}
+
 ## Your account on the server you are connected to (see
 ## `StashService.snapshot`). Empty when not in a lobby: the hub then shows
 ## the local profile.
 var account := {}
 
+## How the last life ended (on the records board, over the stash).
 var _result: Label
+## The record's line: drops, kills, rank (over the stash).
 var _stash: Label
-var _loadout_box: VBoxContainer
-var _pickers := {}
-## The locker's rows by slot, and the card beside them.
-var _slot_rows := {}
+## The locker's page: every slot's gear in one list, the big Equip button.
+var _locker: LockerPage
 var _locker_card: ItemCard
-## The records board's stash list and its card.
-var _stash_rows: VBoxContainer
+## The records board's stash page and its card.
+var _stash_page: StashPage
 var _stash_card: ItemCard
 var _mastery: MasteryPanel
 var _shop: ShopPanel
 var _craft: CraftPanel
 var _insure: InsurePanel
 var _jobs: ContractPanel
-var _jobs_note: Label
 var character: CharacterPanel
 var _online_status: Label
-var _stash_title: Label
 ## What the base's door says while in a server's lobby (`set_leave_text`).
 var _leave_text := "Leave the server"
 ## The station whose screen is open, or "".
@@ -97,10 +105,11 @@ var station := ""
 var _sections := {}
 var _title: Label
 var _backdrop: TextureRect
-var _shade: Control
-## The small line over the title: where this screen is.
-var _kicker: Label
+var _travel: Control
+var _kept: Control
 var _close_button: Button
+## The frame a station's screen wears: its rail, its pages, its way out.
+var console: ConsoleScreen
 
 
 func _ready() -> void:
@@ -111,94 +120,48 @@ func _ready() -> void:
 	_backdrop.stretch_mode = TextureRect.STRETCH_SCALE
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_backdrop)
-	# At a station: a lit terminal's glass, in the house style.
 	theme = TerminalStyle.theme()
-	_shade = TerminalStyle.Backdrop.new()
-	add_child(_shade)
 
-	# Scrolls when the screen is taller than the window, centered otherwise,
-	# with the way out kept in view under it.
-	var frame := VBoxContainer.new()
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Clear of the glass's edge and its corner brackets.
-	frame.offset_top = 18
-	frame.add_theme_constant_override("separation", 8)
-	add_child(frame)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	frame.add_child(scroll)
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(center)
+	# Travelling: the title and a line on what is happening, centered.
+	_travel = CenterContainer.new()
+	_travel.name = "Travel"
+	_travel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_travel)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(SCREEN_WIDTH, 0)
 	box.add_theme_constant_override("separation", 10)
-	center.add_child(box)
+	_travel.add_child(box)
 
-	_kicker = _text("", 13, TerminalStyle.CYAN)
-	_kicker.visible = false
-	box.add_child(_kicker)
+	# At a station: the console frame every screen you walk up to wears.
+	console = ConsoleScreen.new()
+	console.name = "Console"
+	console.closed.connect(close)
+	add_child(console)
+	# Kept for the phone's Mirror app, never shown on a station.
+	_kept = Control.new()
+	_kept.name = "Kept"
+	_kept.visible = false
+	add_child(_kept)
+
 	_title = _text("VERGE", 40, Color(1.0, 0.55, 0.25))
 	box.add_child(_title)
 
-	var records := _section(box, "records")
-	_result = _text("", 18, Color.WHITE)
-	records.add_child(_result)
-	_stash_title = _text("STASH", 20, Color(1.0, 0.55, 0.25))
-	records.add_child(_stash_title)
-	_stash = _text("", 15, Color(0.85, 0.85, 0.85))
-	records.add_child(_stash)
-	var stash_split := _split(records, 300.0)
-	_stash_rows = stash_split[0]
-	_stash_card = stash_split[1]
-	_stash_card.notes = _stash_notes
-	_stash_card.empty_text = "Your stash is empty. Bring loot home to fill it."
+	_stash_page = StashPage.new()
+	_stash_page.hub = self
+	_stash_card = _stash_page.card
+	_result = _stash_page.result
+	_stash = _stash_page.blurb
+	_page("records", _stash_page)
 
-	var locker := _section(box, "loadout")
-	locker.add_child(_text("LOADOUT", 20, Color(1.0, 0.55, 0.25)))
-	locker.add_child(_text(
-		"Gear you equip leaves your stash when you deploy. Die and it is gone. Sign out alive (L) and it comes back.\n"
-		+ "Bank loot at a depot to send it here without leaving.\n"
-		+ "Scrap gear is free to equip, costs nothing to lose and can never be stashed. An empty slot goes without.",
-		13, Color(0.65, 0.65, 0.65)))
-	var locker_split := _split(locker, 430.0)
-	_loadout_box = locker_split[0]
-	_locker_card = locker_split[1]
-	_locker_card.notes = _locker_notes
-	_locker_card.empty_text = "Nothing in this slot: you go without one."
-	var group := ""
-	for slot: String in Loadout.SLOTS:
-		# The attachments go under their own heading, after the gear.
-		var heading := "ATTACHMENTS FOR THE PRIMARY" if slot in Loadout.ATTACHMENT_SLOTS else "GEAR"
-		if heading != group:
-			group = heading
-			_loadout_box.add_child(_text(heading, 14, Color(1.0, 0.55, 0.25)))
-		var row := HBoxContainer.new()
-		row.name = "Slot_%s" % slot
-		var name_label := _text(Loadout.SLOT_NAMES[slot], 16, Color(0.85, 0.85, 0.85))
-		name_label.custom_minimum_size = Vector2(170, 0)
-		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		row.add_child(name_label)
-		var picker := OptionButton.new()
-		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		picker.custom_minimum_size = Vector2(330, 0)
-		picker.item_selected.connect(_on_picked.bind(slot))
-		# Browsing the list shows each choice on the card before it is picked.
-		picker.get_popup().id_focused.connect(func(option: int) -> void:
-			var index := picker.get_item_index(option)
-			if index >= 0:
-				_locker_card.show_item(str(picker.get_item_metadata(index))))
-		row.add_child(picker)
-		_loadout_box.add_child(row)
-		_pickers[slot] = picker
-		_slot_rows[slot] = row
+	_locker = LockerPage.new()
+	_locker.hub = self
+	_locker_card = _locker.card
+	_page("loadout", _locker)
 
 	_mastery = MasteryPanel.new()
 	_mastery.pick_requested.connect(func(track: String, variant_id: String) -> void:
 		online_pick_requested.emit(track, variant_id))
-	_section(box, "mastery").add_child(_mastery)
+	_page("mastery", _mastery)
 
 	character = CharacterPanel.new()
 	character.appearance = Profile.appearance
@@ -211,73 +174,77 @@ func _ready() -> void:
 	_shop.sell_requested.connect(func(item_id: String, count: int) -> void:
 		online_sell_requested.emit(item_id, count))
 	_shop.changed.connect(_refresh_gear)
-	_section(box, "shop").add_child(_shop)
+	_shop.name = "Shop"
+	_sections["shop"] = _shop
+	console.add_page(_shop, "Trader", false, _station_of("shop"))
 
 	_craft = CraftPanel.new()
 	_craft.craft_requested.connect(func(item_id: String) -> void: online_craft_requested.emit(item_id))
 	_craft.changed.connect(_refresh_gear)
-	_section(box, "craft").add_child(_craft)
+	_page("craft", _craft)
 
 	_insure = InsurePanel.new()
 	_insure.insure_requested.connect(func(action: String, item_id: String) -> void:
 		online_insure_requested.emit(action, item_id))
 	_insure.changed.connect(_refresh_gear)
-	_section(box, "insure").add_child(_insure)
+	_page("insure", _insure)
 
-	var jobs := _section(box, "jobs")
-	_jobs_note = _text("", 13, Color(0.65, 0.65, 0.65))
-	jobs.add_child(_jobs_note)
 	_jobs = ContractPanel.new()
 	_jobs.asked.connect(_on_job_asked)
-	jobs.add_child(_jobs)
+	_page("jobs", _jobs)
 
 	_online_status = _text("", 14, Color(1.0, 0.8, 0.4))
-	_section(box, "status").add_child(_online_status)
+	var status := VBoxContainer.new()
+	status.name = "Status"
+	box.add_child(status)
+	_sections["status"] = status
+	status.add_child(_online_status)
 
-	var foot := CenterContainer.new()
-	frame.add_child(foot)
-	_close_button = Button.new()
-	_close_button.text = "Step away  (Esc)"
-	_close_button.custom_minimum_size = Vector2(SCREEN_WIDTH, 44)
-	_close_button.pressed.connect(close)
-	foot.add_child(_close_button)
-	var under := Control.new()
-	under.custom_minimum_size = Vector2(0, 6)
-	frame.add_child(under)
+	_close_button = console.step_away
 	refresh({})
 	TerminalStyle.dress(self)
 	close()
 
 
-## A titled part of the screen that a station shows on its own.
-func _section(box: VBoxContainer, id: String) -> VBoxContainer:
+## A page a station shows (a `ConsolePage`): a line on the console's rail
+## (`SECTION_NAMES`).
+func _page(id: String, page: Control) -> void:
+	page.name = id.capitalize()
+	_sections[id] = page
+	console.add_page(page, SECTION_NAMES[id], false, _station_of(id))
+
+
+## A part of the screen kept off the console: the character's (the phone's
+## Mirror app shows it).
+func _section(_box: VBoxContainer, id: String) -> VBoxContainer:
 	var section := VBoxContainer.new()
 	section.name = id.capitalize()
 	section.add_theme_constant_override("separation", 10)
-	box.add_child(section)
 	_sections[id] = section
+	_kept.add_child(section)
 	return section
 
 
-## A list that scrolls on the left of `parent` and an item card on its
-## right: [the list's box, the card].
-func _split(parent: Control, height: float) -> Array:
-	var split := HBoxContainer.new()
-	split.add_theme_constant_override("separation", 14)
-	parent.add_child(split)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, height)
-	split.add_child(scroll)
-	TerminalStyle.hold_wheel(scroll)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 4)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	var card := ItemCard.new()
-	split.add_child(card)
-	return [list, card]
+## The title of the station a section belongs to, for the rail's headings
+## when one console shows several stations.
+func _station_of(section_id: String) -> String:
+	for id: String in STATIONS:
+		if section_id in STATIONS[id]["sections"]:
+			return str(HomeBase.STATIONS[id]["title"]) if HomeBase.STATIONS.has(id) \
+					else str(STATIONS[id].get("title", id))
+	return ""
+
+
+## The sections the open station's console offers, in rail order.
+func shown_sections() -> Array[String]:
+	var out: Array[String] = []
+	if station == "":
+		return out
+	var pages := console.offered()
+	for id: String in _sections:
+		if _sections[id] in pages:
+			out.append(id)
+	return out
 
 
 ## Opens what a station in the home base offers (a key of `STATIONS`) on
@@ -300,15 +267,14 @@ func open_station(id: String, also: Array = []) -> void:
 		for section: String in STATIONS[other]["sections"]:
 			if section not in sections:
 				sections.append(section)
-	_show_only(sections)
-	_title.text = " AND ".join(names).to_upper()
-	_title.add_theme_font_size_override("font_size", 30)
+	console.offer(sections.map(func(section: String) -> Control: return _sections[section]))
+	console.title = names[0]
 	var prompt := str(HomeBase.STATIONS.get(id, STATIONS[id]).get("prompt", STATIONS[id].get("prompt", "")))
-	_kicker.text = "HOME BASE  //  %s" % prompt.to_upper() if prompt != "" else "HOME BASE"
-	_kicker.visible = true
+	console.crumb = "Home base  //  %s" % (" · ".join(names) if names.size() > 1 else prompt)
+	console.chips = [["◈ %s SCRIP" % ShopPanel._grouped(scrip()), ShopPanel.SCRIP_COLOR]]
+	console.visible = true
+	_travel.visible = false
 	_backdrop.visible = false
-	_shade.visible = true
-	_close_button.visible = true
 	visible = true
 
 
@@ -316,13 +282,10 @@ func open_station(id: String, also: Array = []) -> void:
 ## line on what is happening. Set the line with `set_online_status`.
 func show_travel() -> void:
 	station = ""
-	_show_only(["status"])
 	_title.text = "VERGE"
-	_title.add_theme_font_size_override("font_size", 40)
-	_kicker.visible = false
+	console.visible = false
+	_travel.visible = true
 	_backdrop.visible = true
-	_shade.visible = false
-	_close_button.visible = false
 	visible = true
 
 
@@ -337,11 +300,6 @@ func close() -> void:
 
 func is_open() -> bool:
 	return visible
-
-
-func _show_only(ids: Array) -> void:
-	for id: String in _sections:
-		_sections[id].visible = id in ids
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -402,11 +360,10 @@ func _refresh_gear() -> void:
 		# Offline play counts here only for the title and the record (`OfflineRecord`).
 		lifetime = OfflineRecord.title_renown(account)
 		offline_line = offline_text(account.get("offline"))
-	_stash.text = "Stash value %d   Drops %d   Left alive %d   Kills %d%s\n%s" % [
-		ItemDB.total_value(stash_items()),
+	_stash_page.record_line = "Drops %d   Left alive %d   Kills %d   %s%s" % [
 		record.get("raids_played"), record.get("raids_extracted"), record.get("kills"),
-		offline_line, renown_text(lifetime)]
-	_refresh_stash_list()
+		renown_text(lifetime), offline_line]
+	_stash_page.refresh()
 	_shop.refresh()
 	_craft.refresh()
 	_insure.refresh()
@@ -422,8 +379,8 @@ func _refresh_jobs() -> void:
 	if _jobs == null:
 		return
 	_jobs.account = account if in_lobby() else {"contracts": Profile.contracts_state()}
-	_jobs_note.text = "Jobs held on this server. The full board is in the Concourse." if in_lobby() \
-			else "Offline play: these jobs, their pay and your standing stay in your solo profile on this computer. They never move to an online account."
+	_jobs.note = "Jobs held on this server. The full board is in the Concourse." if in_lobby() \
+			else "Offline jobs: kept in your solo profile on this computer."
 	_jobs.refresh()
 
 
@@ -467,26 +424,7 @@ func options_for(slot: String) -> Array[String]:
 
 
 func _refresh_loadout() -> void:
-	for slot: String in Loadout.SLOTS:
-		var picker: OptionButton = _pickers[slot]
-		picker.clear()
-		picker.add_item("None")
-		picker.set_item_metadata(0, "")
-		var worn := equipped(slot)
-		var selected := 0
-		for id in options_for(slot):
-			var have := "free" if StashRules.is_free(id) else "x%d" % stash_items().count(id)
-			picker.add_item("%s  [%s]  %s" % [ItemDB.item_name(id), ItemDB.rarity_name(id), have])
-			var index := picker.item_count - 1
-			picker.set_item_metadata(index, id)
-			if id == worn:
-				selected = index
-		picker.select(selected)
-		_locker_card.track(_slot_rows[slot], worn)
-	if _locker_card.item_id == "" or _locker_card.item_id not in current_loadout().values():
-		_locker_card.show_item(equipped("primary"))
-	else:
-		_locker_card.redraw()
+	_locker.refresh()
 	_mastery.refresh()
 
 
@@ -498,8 +436,7 @@ func _locker_notes(id: String) -> Array:
 	if slot != "" and equipped(slot) == id:
 		out.append(["Equipped. It goes with you on your next deploy.", ItemCard.GOOD])
 	else:
-		out.append(["Pick it in the %s list to equip it." % str(Loadout.SLOT_NAMES.get(slot, "slot")).to_lower(),
-				ItemCard.MUTED])
+		out.append(["Equip it to take it on your next deploy.", ItemCard.MUTED])
 	if StashRules.is_free(id):
 		out.append(["Free scrap kit: you always have one.", ItemCard.MUTED])
 	else:
@@ -517,39 +454,13 @@ func _insured_item() -> String:
 	return str(held.get("item", ""))
 
 
-## The records board's stash, one row an item kind, rarest first.
-func _refresh_stash_list() -> void:
-	for child in _stash_rows.get_children():
-		_stash_rows.remove_child(child)
-		child.queue_free()
-	_stash_card.clear_rows()
+## The stash, one entry an item kind with its count, rarest first.
+func stash_counts() -> Dictionary:
 	var counts := {}
 	for id: Variant in stash_items():
 		if typeof(id) == TYPE_STRING:
 			counts[id] = int(counts.get(id, 0)) + 1
-	var ids: Array = counts.keys()
-	ids.sort_custom(func(a: String, b: String) -> bool:
-		if ItemDB.item_rarity(a) != ItemDB.item_rarity(b):
-			return ItemDB.item_rarity(a) > ItemDB.item_rarity(b)
-		return ItemDB.item_value(a) > ItemDB.item_value(b) if ItemDB.item_value(a) != ItemDB.item_value(b) else a < b)
-	if ids.is_empty():
-		_stash_rows.add_child(_text("Nothing stashed yet.", 15, Color(0.7, 0.7, 0.7)))
-	for id: String in ids:
-		var row := HBoxContainer.new()
-		row.name = "Stash_%s" % id
-		var name_label := _text(ItemDB.item_name(id), 15, ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_label)
-		var count := _text("x%d" % counts[id], 15, Color(0.85, 0.85, 0.85))
-		count.custom_minimum_size = Vector2(60, 0)
-		row.add_child(count)
-		var worth := _text("%d" % (ItemDB.item_value(id) * int(counts[id])), 15, Color(1.0, 0.85, 0.4))
-		worth.custom_minimum_size = Vector2(80, 0)
-		worth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(worth)
-		_stash_rows.add_child(row)
-		_stash_card.track(row, id)
-	_stash_card.settle()
+	return counts
 
 
 ## What the records board's card says about a stashed item.
@@ -562,8 +473,9 @@ func _stash_notes(id: String) -> Array:
 	return out
 
 
-func _on_picked(index: int, slot: String) -> void:
-	var id: String = _pickers[slot].get_item_metadata(index)
+## Puts `id` in `slot` ("" leaves the slot empty): asks the server in a
+## lobby, the profile solo.
+func equip(slot: String, id: String) -> void:
 	if in_lobby():
 		# The server decides. The hub redraws when the account comes back.
 		online_equip_requested.emit(slot, id)
@@ -572,7 +484,7 @@ func _on_picked(index: int, slot: String) -> void:
 		Profile.unequip(slot)
 	else:
 		Profile.equip(slot, id)
-	_refresh_loadout()
+	_refresh_gear()
 
 
 func _text(text: String, font_size: int, color: Color) -> Label:
@@ -614,7 +526,6 @@ func update_account(p_account: Dictionary) -> void:
 	_shop.account = account
 	_craft.account = account
 	_insure.account = account
-	_show_sections()
 	_refresh_gear()
 
 
@@ -626,12 +537,7 @@ func leave_lobby() -> void:
 	_shop.account = null
 	_craft.account = null
 	_insure.account = null
-	_show_sections()
 	_refresh_gear()
-
-
-func _show_sections() -> void:
-	_stash_title.text = "STASH ON THIS SERVER" if in_lobby() else "STASH"
 
 
 func stash_items() -> Array:
@@ -672,3 +578,152 @@ func set_online_status(text: String) -> void:
 	if _online_status:
 		_online_status.text = text
 	online_status_changed.emit(text)
+
+
+## The locker's page: every slot's gear in one list under the slot's
+## heading (what you wear first, marked), the picked piece on the card, and
+## the big button under it that equips it, or takes off what you wear.
+## Filter chips cut the list to guns, blades, gear or mods.
+class LockerPage:
+	extends ConsolePage
+
+	var hub: Hub
+
+	func _ready() -> void:
+		card.notes = hub._locker_notes
+		blurb.text = "Gear you equip goes with you and is lost if you die; sign out alive and it comes home. Scrap gear is free."
+		use_filters(["guns", "blades", "gear", "mods"])
+		refresh()
+
+	## Which filter chip a slot's rows count under.
+	static func slot_kind(slot: String) -> String:
+		if slot in Loadout.ATTACHMENT_SLOTS:
+			return "mods"
+		match slot:
+			"primary", "sidearm", "power":
+				return "guns"
+			"melee":
+				return "blades"
+		return "gear"
+
+	func _fill() -> void:
+		if hub == null:
+			return
+		for slot: String in Loadout.SLOTS:
+			var kind := slot_kind(slot)
+			var worn := hub.equipped(slot)
+			var ids: Array[String] = []
+			if worn != "":
+				ids.append(worn)
+			for id in hub.options_for(slot):
+				if id != worn:
+					ids.append(id)
+			var shown := ids.filter(func(_id: String) -> bool: return shows_kind(kind))
+			if ids.is_empty() and shows_kind(kind):
+				list.add_heading(Loadout.SLOT_NAMES[slot])
+				list.add_row("%s:" % slot, "Nothing to wear", "Buy one at the trader", "", Color(0.55, 0.6, 0.64), true)
+				continue
+			if shown.is_empty():
+				continue
+			list.add_heading(Loadout.SLOT_NAMES[slot])
+			for id: String in shown:
+				var have := "Free scrap" if StashRules.is_free(id) else "x%d in stash" % hub.stash_items().count(id)
+				var row := list.add_row("%s:%s" % [slot, id], ItemDB.item_name(id), have, "WORN" if id == worn else "",
+						ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
+				row.name = "Slot_%s_%s" % [slot, id]
+
+	func _picked(key: String) -> void:
+		var slot := key.get_slice(":", 0)
+		var id := key.get_slice(":", 1)
+		card.empty_text = "Nothing in your stash fits the %s. Buy one at the trader or bring one home." % str(
+				Loadout.SLOT_NAMES.get(slot, "slot")).to_lower() if key != "" else "Pick something in the list."
+		card.show_item(id)
+		if id == "":
+			_set_action("")
+			return
+		var worn := hub.equipped(slot)
+		if worn == id:
+			_set_action("Take off", "", "The %s goes empty: you deploy without one" % str(Loadout.SLOT_NAMES[slot]).to_lower())
+		else:
+			_set_action("Equip", "", "Replaces your %s" % ItemDB.item_name(worn) if worn != ""
+					else "Fills the empty %s" % str(Loadout.SLOT_NAMES[slot]).to_lower())
+
+	func _act(key: String) -> void:
+		var slot := key.get_slice(":", 0)
+		var id := key.get_slice(":", 1)
+		if id == "":
+			return
+		hub.equip(slot, "" if hub.equipped(slot) == id else id)
+
+
+## The records board's stash page: how the last life ended and your record
+## over the list, everything stashed in it (rarest first), the picked item
+## on the card, and an Equip button for gear you do not wear yet. Filter
+## chips cut the list by kind.
+class StashPage:
+	extends ConsolePage
+
+	var hub: Hub
+	## How the last life ended.
+	var result: Label
+	## Drops, kills, rank: the blurb's text.
+	var record_line := ""
+
+	func _init() -> void:
+		super()
+		result = _label("", 17, Color.WHITE, true)
+		result.name = "Result"
+		top.get_parent().add_child(result)
+		top.get_parent().move_child(result, 0)
+
+	func _ready() -> void:
+		card.notes = hub._stash_notes
+		card.empty_text = "Your stash is empty. Bring loot home to fill it."
+		list.empty_text = "Nothing stashed yet. Bring loot home, or bank it at a depot."
+		use_filters(["guns", "blades", "gear", "mods", "supplies", "loot"])
+		refresh()
+
+	func console_chips() -> Array:
+		if hub == null:
+			return []
+		var out: Array = [["◈ %s SCRIP" % ShopPanel._grouped(hub.scrip()), ShopPanel.SCRIP_COLOR],
+				["STASH VALUE %s" % ShopPanel._grouped(ItemDB.total_value(hub.stash_items())), TerminalStyle.CYAN]]
+		if hub.in_lobby():
+			out.append(["ON THIS SERVER", TerminalStyle.CYAN])
+		return out
+
+	func _fill() -> void:
+		if hub == null:
+			return
+		blurb.text = record_line
+		result.visible = result.text != ""
+		var counts := hub.stash_counts()
+		var ids: Array = counts.keys()
+		ids.sort_custom(func(a: String, b: String) -> bool:
+			if ItemDB.item_rarity(a) != ItemDB.item_rarity(b):
+				return ItemDB.item_rarity(a) > ItemDB.item_rarity(b)
+			return ItemDB.item_value(a) > ItemDB.item_value(b) if ItemDB.item_value(a) != ItemDB.item_value(b) else a < b)
+		for id: String in ids:
+			if not shows(id):
+				continue
+			var row := list.add_row(id, ItemDB.item_name(id), "x%d · %s" % [counts[id], ItemCard.short_kind(id)],
+					ShopPanel._grouped(ItemDB.item_value(id) * int(counts[id])), ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
+			row.name = "Stash_%s" % id
+
+	func _picked(id: String) -> void:
+		card.show_item(id)
+		var slot := Loadout.slot_of(id) if id != "" else ""
+		if slot == "" or id not in StashRules.equippable(hub.stash_items()):
+			_set_action("")
+			return
+		var worn := hub.equipped(slot)
+		if worn == id:
+			_set_action("Equip", "", "Already in your %s" % str(Loadout.SLOT_NAMES[slot]).to_lower(), false)
+		else:
+			_set_action("Equip", "", "Into the %s slot%s" % [str(Loadout.SLOT_NAMES[slot]).to_lower(),
+					", replacing your %s" % ItemDB.item_name(worn) if worn != "" else ""])
+
+	func _act(id: String) -> void:
+		var slot := Loadout.slot_of(id)
+		if slot != "":
+			hub.equip(slot, id)
