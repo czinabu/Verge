@@ -605,6 +605,8 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 		set_physics_process(true)
 	if mode != Mode.CLIENT and map.has_method("bake_navigation"):
 		map.call("bake_navigation")
+		# A path searches only the ground round its ends (`NavTiles`).
+		NavTiles.split_all(map)
 
 	fields = _map_nodes("salvage_field")
 	for field in fields:
