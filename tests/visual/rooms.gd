@@ -13,7 +13,7 @@ const BaseHudScript := preload("res://core/ui/base_hud.gd")
 const STASH := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher", "pistol_machine",
 	"pistol_scrap", "blade_arc", "power_rail_lance", "power_helion", "frame_trooper", "frame_bulwark", "helm_warden",
 	"helm_seeker", "visor_scav", "jetpack_mk2", "wings_glide", "chip_blink", "bike_raider", "medkit", "scrap_metal",
-	"alloy_ingot", "lattice_shard"]
+	"alloy_ingot", "lattice_shard", "rover_warden", "bike_scrapper"]
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
@@ -58,6 +58,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			"right": [Vector3(-3.2, 1.8, -1.2), Vector3(4.5, 1.4, -5.5)],
 			"back": [Vector3(0.5, 1.8, -4.0), Vector3(-0.5, 1.6, -9.75)],
 			"from_back": [Vector3(-2.5, 2.2, -8.8), Vector3(1.5, 1.0, -1.0)],
+			"corner": [Vector3(3.6, 2.4, -0.5), Vector3(-2.0, 0.4, -4.0)],
 		}
 		for file: String in views:
 			camera.look_at_from_position(base.to_global(xf * views[file][0]), base.to_global(xf * views[file][1]))
@@ -81,7 +82,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			base.player.global_position = Vector3(stand.x, base.player.global_position.y, stand.z)
 			base.focus(aimed)
 			hud._show_tag(aimed, hud.describe(aimed)[1])
-			camera.look_at_from_position(stand + Vector3(0.5, 0.1, 0), target)
+			# Over the player's shoulder, to the side, so the body never
+			# stands between the camera and what it aims at.
+			camera.look_at_from_position(stand + aimed.global_basis.x * 0.5 + Vector3(0, 0.1, 0), target)
 			await v._settle(4)
 			await v._shot(out_dir.path_join("room_%s_aim%s.png" % [room, tag]))
 			base.focus(null)
