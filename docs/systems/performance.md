@@ -293,8 +293,16 @@ The view (each frame, on the main thread):
   the rim lookout 891 to 912, residences 160 to 183, quarters 138 to 162;
   the new views: looking up the spire 142 to 148, its foot 1,412 to
   1,424, its crown 32 to 41, the flight club 158 to 182, its roof 306 to
-  326. The most any view gained is 24, against Phase 2's +150. Frame
-  times on the reference PC are still to measure.
+  326. The most any view gained is 24, against Phase 2's +150. On the
+  reference PC (`frame_bench --world plaza --bots 0 --look --seed 7
+  --seconds 30`, the crowd and 32 stand-ins), main then this change: first
+  person median 17.98 to 17.79 ms, 1% worst 39.05 to 37.66 ms, 6 to 3
+  frames over 50 ms, 3,064 to 3,058 draws, renderer CPU 5.99 to 6.14 ms;
+  third person median 20.13 to 18.04 ms, 1% worst 41.54 to 39.34 ms, 7 to
+  5 over 50 ms, 3,179 to 3,128 draws, renderer CPU 7.14 to 6.35 ms. No
+  worse, but the Concourse with its crowd is still over the 11 ms median
+  and 25 ms 1% targets, on main as here: the crowd's cost, Phase 0's open
+  item.
 - Dec 2026, the game tick, headless on a 4-core cloud Xeon (Ashfront at
   24 bots, `tools/profile/profile.gd --spikes 0.03`). The slowest 3% of
   ticks ran about 8 ms against a 3 ms average, and the one thing they spent
