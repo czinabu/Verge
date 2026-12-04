@@ -20,6 +20,10 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector, noise
 
+## Set by the game build: hard parts are built with fewer sides (they are
+## small on screen, and every side is a triangle the game draws).
+LOW = False
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 SKELETON = "assets/characters/Leela.glb"
 
@@ -169,7 +173,7 @@ class Body:
 		verts, faces, _n, _v = marching_cubes(field, 0.0, spacing=(step, step, step))
 		verts = verts + lo
 		mesh = bpy.data.meshes.new(name)
-		mesh.from_pydata(verts.tolist(), [], faces[:, ::-1].tolist())
+		mesh.from_pydata(verts.tolist(), [], faces.tolist())
 		mesh.update()
 		obj = bpy.data.objects.new(name, mesh)
 		bpy.context.scene.collection.objects.link(obj)
@@ -262,6 +266,8 @@ def smooth(obj, iterations=4, factor=0.5):
 
 def tube(name, points, radii, segs=8, cap=True):
 	"""A tapered tube through `points`: a claw, a tooth, a horn."""
+	if LOW:
+		segs = max(4, segs // 2 + 1)
 	bm = bmesh.new()
 	rings = []
 	pts = [Vector(p) for p in points]
@@ -320,6 +326,8 @@ def sphere(name, at, r, segs=16, scale=(1.0, 1.0, 1.0), rot=(0.0, 0.0, 0.0)):
 	"""A ball `r` across, squashed by `scale` and turned by `rot` (Euler XYZ)
 	about its own middle, then set at `at`."""
 	from mathutils import Euler
+	if LOW:
+		segs = max(8, segs // 2)
 	bm = bmesh.new()
 	bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=segs // 2, radius=r)
 	m = Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1.0))
@@ -350,6 +358,7 @@ def skeleton(height: float):
 	bone's name to its (head, tail) in the beast's frame."""
 	bpy.ops.import_scene.gltf(filepath=os.path.join(REPO, SKELETON))
 	arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+	arm["as_shipped"] = [v for row in arm.matrix_world for v in row]
 	for o in list(bpy.data.objects):
 		if o.type == "MESH":
 			bpy.data.objects.remove(o)
@@ -408,7 +417,10 @@ def hide(name, back, belly, style="wet", glow=(0.5, 1.0, 0.65), freckles=0.04, s
 	grad = _node(nt, "ShaderNodeMapRange", (-800, -300))
 	grad.inputs["From Min"].default_value = -0.5
 	grad.inputs["From Max"].default_value = 0.2
-	nt.links.new(sep.outputs["Z"], grad.inputs["Value"])
+	# Which way the sculpt faced, kept on its vertices (`flesh`), so a bake
+	# reads the same back and belly as a render.
+	up = _node(nt, "ShaderNodeAttribute", (-1000, -450), attribute_name="up")
+	nt.links.new(up.outputs["Fac"], grad.inputs["Value"])
 	tone = _node(nt, "ShaderNodeMix", (-500, 0), data_type="RGBA")
 	tone.inputs["A"].default_value = (*belly, 1.0)
 	tone.inputs["B"].default_value = (*back, 1.0)
@@ -702,4 +714,9 @@ def flesh(sculpt: "Body", name: str, mat, step: float = 0.007, lumps: float = 0.
 		lump(obj, lumps, 9.0)
 	give(obj, mat)
 	sculpt.weights(obj)
+	n = len(obj.data.vertices)
+	nor = np.empty(n * 3)
+	obj.data.vertex_normals.foreach_get("vector", nor)
+	attr = obj.data.attributes.new("up", "FLOAT", "POINT")
+	attr.data.foreach_set("value", nor.reshape(-1, 3)[:, 2].copy())
 	return obj

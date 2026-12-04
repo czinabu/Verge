@@ -23,7 +23,22 @@ KINDS = {
 	"bloater": ("bloater", 2.1, MARSH, (0.07, 0.08, 0.04), (0.3, 0.27, 0.16)),
 	"lurker": ("lurker", 1.4, MARSH, (0.03, 0.04, 0.03), (0.22, 0.21, 0.15)),
 }
-## Camera: how far back the shots stand, a skin's height over 1.6.
+def materials(kind, style, glow, back, belly) -> dict:
+	hide_style = "wet" if kind == "bloater" else style
+	return {
+	"hide": ckit.hide(kind + "_hide", back, belly, hide_style, glow, 0.04, veins=0.5 if kind == "bloater" else 0.0),
+	"bone": ckit.bone_mat(),
+	"glow": ckit.solid("Eye", glow, 0.05, 6.0),
+	"glow_soft": ckit.solid("SoftGlow", tuple(0.6 * g for g in glow), 0.3, 1.0, 0.5),
+	"soft": ckit.solid("SoftRear", (0.95, 0.66, 0.55), 0.4, 0.6, 0.6),
+	"plate": ckit.hide(kind + "_plate", (0.035, 0.032, 0.025), (0.09, 0.08, 0.06), "plate", glow, 0.0, 0.35),
+	"moss": ckit.hide("Moss", (0.06, 0.08, 0.03), (0.08, 0.1, 0.04), "fur", glow, 0.0, 2.0),
+	"cap": ckit.solid("Cap", (0.2, 0.12, 0.14), 0.5),
+	"fan": ckit.solid("Fin", (0.08, 0.07, 0.06), 0.45),
+	"ice": ckit.solid("Ice", (0.55, 0.85, 1.0), 0.1, 1.5, 0.3),
+}
+
+
 def main():
 	a = ckit.args()
 	kind = a.get("kind", "stalker")
@@ -34,19 +49,7 @@ def main():
 	mod, height, glow, back, belly = KINDS[kind]
 	arm, j = ckit.skeleton(height)
 	t0 = time.time()
-	hide_style = "wet" if kind == "bloater" else style
-	mats = {
-		"hide": ckit.hide(kind + "_hide", back, belly, hide_style, glow, 0.04, veins=0.5 if kind == "bloater" else 0.0),
-		"bone": ckit.bone_mat(),
-		"glow": ckit.solid("Eye", glow, 0.05, 6.0),
-		"glow_soft": ckit.solid("SoftGlow", tuple(0.6 * g for g in glow), 0.3, 1.0, 0.5),
-		"soft": ckit.solid("SoftRear", (0.95, 0.66, 0.55), 0.4, 0.6, 0.6),
-		"plate": ckit.hide(kind + "_plate", (0.035, 0.032, 0.025), (0.09, 0.08, 0.06), "plate", glow, 0.0, 0.35),
-		"moss": ckit.hide("Moss", (0.06, 0.08, 0.03), (0.08, 0.1, 0.04), "fur", glow, 0.0, 2.0),
-		"cap": ckit.solid("Cap", (0.2, 0.12, 0.14), 0.5),
-		"fan": ckit.solid("Fin", (0.08, 0.07, 0.06), 0.45),
-		"ice": ckit.solid("Ice", (0.55, 0.85, 1.0), 0.1, 1.5, 0.3),
-	}
+	mats = materials(kind, style, glow, back, belly)
 	parts = importlib.import_module(mod).build(j, kind, mats)
 	for p in parts:
 		ckit.bind(p, arm)
@@ -61,4 +64,5 @@ def main():
 	ckit.shoot(os.path.join(out, tag + "_run.png"), (-3.0 * k, mid.y - 3.0 * k, mid.z + 0.7 * k), (mid.x, mid.y - 0.2 * k, mid.z), 40)
 
 
-main()
+if __name__ == "__main__":
+	main()

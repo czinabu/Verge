@@ -18,6 +18,7 @@ const BodyFit := preload("res://core/visual/body_fit.gd")
 const Human := preload("res://core/visual/human.gd")
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const Locomotion := preload("res://core/visual/locomotion.gd")
+const CreatureModel := preload("res://core/visual/creature_model.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
@@ -3028,6 +3029,19 @@ func _build_creature(kind: String) -> void:
 	soft_glow.roughness = 0.35
 	var fan := _creature_hide(actor.body_color.lerp(Color(0.55, 0.4, 0.5), 0.5), 0.5, 0.8)
 	fan.set_shader_parameter("rim", 0.3)
+	# A beast sculpted in Blender (`CreatureModel`, the skin's "model") wears
+	# that instead of the pieces below, in the same lit colours.
+	if CreatureModel.has_model(str(_def.get("model", ""))):
+		var ice := _solid(FROST_GLOW, 1.4)
+		ice.roughness = 0.15
+		var plain := {"Bone": bone, "Glow": glow, "Soft": _solid(SOFT_REAR, 0.9), "Fin": fan,
+				"Moss": _creature_hide(Color(0.2, 0.24, 0.12), 0.0, 0.2), "Cap": _creature_hide(Color(0.42, 0.3, 0.36), 0.25, 0.5),
+				"Ice": ice}
+		var worn := CreatureModel.wear(_skeleton, str(_def["model"]), plain, lit_color,
+				float(_def.get("detail_tiles", 28.0)))
+		if not worn.is_empty():
+			_materials.append_array(worn)
+			return
 	var body := _rest_at("Body")
 	var chest := _rest_at("Chest")
 	var ball := SphereMesh.new()
