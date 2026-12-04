@@ -195,8 +195,9 @@ residences and Sola at the arena, besides:
   and the ring (their hub walls are full). Like any room it can be moved
   on the plan table. It starts small (a sofa and a lamp before a sealed
   wall) and the Lounge upgrade opens the whole room and its window. Three
-  styles: the **Den** (free: two sofas round a rug and a low table, a
-  floor lamp and plants), the **Bar** (a counter with stools and lit
+  styles: the **Den** (free: an L sofa facing a tall window over a rug and
+  a low table, a lit bar with stools down one wall, a screen and trophy
+  shelves on the other, and plants), the **Bar** (a counter with stools and lit
   shelves, and a booth under the window) and the **Quarters** (a curtained
   bunk, a desk and a small sofa). It holds no gear and changes nothing in
   a fight; sitting, a radio and trophies on its walls come later.
@@ -3035,7 +3036,9 @@ movement keys are for moving and dodging.
   the side the next cut would (`combo_heavy_speed`).
 - **The dodge (Alt).** On the ground it is always a roll (the pack's Roll
   clip), whatever rig is worn (Caleb's call, so Alt is the dash in the air
-  and the roll on the ground for everyone): about 4 m, keeping a run's pace
+  and the roll on the ground for everyone), any way the move keys point
+  (the body turns to roll that way, even straight back, and turns to the
+  aim again as it stands): about 4 m, keeping a run's pace
   up to a sprint, and the body is hit as low as it tumbles (crouched hit
   zones through the middle of the roll). In the air a rig with an air dash
   dashes; otherwise boots jet sidestep (with their graze window against

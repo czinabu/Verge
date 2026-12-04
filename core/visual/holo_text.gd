@@ -187,6 +187,11 @@ static func _shader_for(billboard: int, no_depth: bool, both_sides: bool) -> Sha
 		vertex = "\tMODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);\n"
 	elif billboard == BaseMaterial3D.BILLBOARD_FIXED_Y:
 		vertex = "\tMODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(normalize(cross(vec3(0.0, 1.0, 0.0), INV_VIEW_MATRIX[2].xyz)), 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(normalize(cross(INV_VIEW_MATRIX[0].xyz, vec3(0.0, 1.0, 0.0))), 0.0), MODEL_MATRIX[3]);\n"
+	if vertex != "":
+		# Keep the node's scale, as a Label3D's own billboard does: a label
+		# under a scaled parent (a miniature on a table) has words drawn
+		# small, and its plate and beam must shrink with them.
+		vertex += "\tMODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n"
 	var shader := Shader.new()
 	shader.code = """shader_type spatial;
 render_mode %s;
