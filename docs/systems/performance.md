@@ -357,4 +357,6 @@ The view (each frame, on the main thread):
   alternating runs each) the median went from 10.65 to 11.01 ms, the
   limits themselves 0.16 ms of it for 1.7 bodies; the range then came
   down to 8 m and a hand twisted past the wrist alone no longer lays its
-  arm again.
+  arm again. Measured again warm (base, limits off, head in turn): 10.87,
+  10.64 and 10.92 ms median in third person, the limits 0.16 ms a frame
+  for 1.7 bodies; with them off the build costs nothing over main.
