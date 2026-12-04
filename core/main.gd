@@ -114,6 +114,9 @@ var controller: PlayerController
 var hud: Hud
 var nameplates: CanvasLayer
 var scoreboard: CanvasLayer
+## The quick-chat lines players say, over their heads and into the phone's
+## nearby log (`QuickChat.View`).
+var quick_chat: QuickChat.View
 ## On a race track: the local racer's view of the race (lights, splits,
 ## board and ghost).
 var race_view: RaceView
@@ -1505,7 +1508,15 @@ func _attach_player_view() -> void:
 		# The same world, a new life: they only need to know who you are now.
 		nameplates.viewer = raid.player
 		scoreboard.roster.set_me(raid.player)
+		if quick_chat != null and is_instance_valid(quick_chat):
+			quick_chat.viewer = raid.player
 		return
+	quick_chat = QuickChat.View.new()
+	quick_chat.name = "QuickChat"
+	quick_chat.setup(raid)
+	quick_chat.muted = _has_muted
+	quick_chat.heard.connect(_on_line_heard)
+	raid.add_child(quick_chat)
 	nameplates = NameplatesScript.new()
 	nameplates.name = "Nameplates"
 	nameplates.setup(raid)
@@ -1533,6 +1544,18 @@ func _attach_player_view() -> void:
 		race_view.watching_changed.connect(_on_race_watching)
 		race_view.league_source = phone.racing
 		raid.add_child(race_view)
+
+
+## Whether the player has muted the account `account_id` (online only:
+## solo there is nobody else). Asked by the quick-chat lines.
+func _has_muted(account_id: String) -> bool:
+	return net != null and net.has_method("has_muted") and bool(net.call("has_muted", account_id))
+
+
+## A quick-chat line someone near said: into the phone's nearby log.
+func _on_line_heard(_speaker: Actor, who: String, text: String, mine: bool) -> void:
+	if phone != null and is_instance_valid(phone):
+		phone.add_nearby_line("You" if mine else who, text)
 
 
 ## Watching a race from its desk: the character stands still and the HUD
@@ -1884,6 +1907,7 @@ func _leave_raid() -> void:
 	hud = null
 	nameplates = null
 	scoreboard = null
+	quick_chat = null
 	if net:
 		net.queue_free()
 		net = null

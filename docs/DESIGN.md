@@ -4815,6 +4815,14 @@ too) and clicks never shoot. Held, letting go plays the slice pointed at
 plays a slice, a right click or the key again puts it away. It closes on
 the watch, the phone, a vehicle or a death.
 
+Its outer ring holds the quick-chat lines (docs/solo-and-community.md
+2.2): hello, thanks, follow me, need help, over here, nice, sorry, good
+fight, each on the same slice as an emote and picked by pulling further
+out. A line shows for three seconds in a speech card over the speaker's
+head, for anyone within 40 m, and goes into the phone's Nearby log in
+Chat. Saying one does not stop an emote (you can sit and say thanks) and
+moving does not cut it short. A player you muted is never shown.
+
 ### Shortcut keys
 
 Caleb's ask (19 November 2026): keys that go straight to the watch icon or
