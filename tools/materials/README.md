@@ -28,7 +28,7 @@ grey). The exported maps live in `assets/textures/gear/<finish>/`:
 
 ## World surfaces
 
-Two more graphs make tileable sets for built world surfaces, read by
+More graphs make tileable sets for built world surfaces, read by
 `assets/shaders/surface.gdshader` (world-space triplanar; the colour map is
 used as it is, times the world's tint). They are laid out like the ambientCG
 sets beside them: `assets/textures/<Name>/Color.jpg` (sRGB),
@@ -44,6 +44,8 @@ is blended over the scan's.
 |----------------|-----------------|--------|------|------------|
 | `ConcreteCast` | `concrete_cast` | 4.5 m  | 2048 | Weathered cast-in-place concrete (for the `concrete` kind) on the ambientCG Concrete012 scan: the scan, tiled once per 4.5 m as it was used before and upscaled, gives the base colour, pores, aggregate and roughness; the graph lays the structure over it. Formwork panels on a 1.5 m grid, set half a panel in from the tile edge: joint grooves about 1 cm wide and 1.5 mm deep (35 % darker) with a little spalling, each panel one flat shade (+-5 %), dark tie holes about 2.5 cm across near some panel corners, hairline cracks in a few places and water stains 30 to 60 cm long dripping down from stretches of the horizontal joints (about 15 % darker, a little smoother; down the wall is towards smaller V). The mean is Concrete012's (linear 0.249, 0.216, 0.163). |
 | `SteelWorn`    | `steel_worn`    | 2.5 m  | 1024 | Worn painted steel (for the `metal` kind): near-neutral grey paint (sRGB mean 0.43, worlds tint it), faintly mottled, soft wear patches to darker bare steel, small light scratches (a few through to the steel), a faint brown-grey rust bloom and a few shallow dents. Roughness about 0.74 to 0.8 on paint, 0.5 on bare steel. |
+| `RiverIce`     | `river_ice`     | 4 m    | 1024 | A frozen river's safe ice (for `Look.ice_sheet`), U across the river and V along its flow: milky blue-grey ice, cloudy in layers, under wind-packed snow in patches along V, bubble trails stretched along the flow, white hairline cracks a hand or two across and a few long fractures. sRGB mean about 0.61, 0.70, 0.77. |
+| `ThinIce`      | `thin_ice`      | 4 m    | 1024 | Young black ice over deep water (the lake's thin ice in `Look.ice_sheet`): near-black blue-green, glassy (roughness about 0.05), stacked discs of frozen gas in loose clusters, jagged white fractures round plates about a metre across with finer ones off them, a few frost flowers. sRGB mean about 0.08, 0.13, 0.16: it must stay far darker than RiverIce. |
 
 ```
 pwsh -File tools\materials\export_surfaces.ps1 [-Only concrete_cast] [-Python <python with Pillow and numpy>]

@@ -2121,7 +2121,7 @@ func _dress_ridges(art: Node3D) -> void:
 		put.call(at, atan2(1.0, slope) + rng.randf_range(-0.15, 0.15),
 				Vector3(rng.randf_range(6.0, 11.0), rng.randf_range(0.3, 0.5), rng.randf_range(1.2, 2.0)))
 		z -= rng.randf_range(16.0, 34.0)
-	var mat := Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.3, "snow": 0.6})
+	var mat := Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.3, "snow": 0.8, "tint": Color(1.15, 1.2, 1.25)})
 	for key: String in placed:
 		var node := _band_field(key, placed[key])
 		if node != null:

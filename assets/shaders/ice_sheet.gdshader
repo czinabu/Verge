@@ -27,6 +27,8 @@ uniform float dust = 0.3;
 uniform float depth = 0.45;
 // How wide the pale shattered band is on the thin ice's safe side, metres.
 uniform float rim = 2.2;
+// How much lighter the black ice is just inside its edge than in the middle.
+uniform vec3 thin_lift = vec3(1.7, 2.0, 2.1);
 
 varying vec3 wpos;
 
@@ -47,7 +49,9 @@ void fragment() {
 
 	// The black ice, and a second layer under it drawn with parallax, so you
 	// look down into it.
-	vec3 ta = texture(thin_albedo, p).rgb;
+	// Its cracks again at five times the size, so the black ice has
+	// fractures that read from the shore and from the shelf above.
+	vec3 ta = max(texture(thin_albedo, p).rgb, texture(thin_albedo, p * 0.2 + vec2(0.13, 0.61)).rgb * 0.9);
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec2 sink = -view.xz / max(view.y, 0.3) * depth;
 	vec3 under = texture(thin_albedo, (UV + sink) * tex_scale * 0.73 + vec2(0.5, 0.21)).rgb;
@@ -56,7 +60,7 @@ void fragment() {
 	vec3 tn = texture(thin_normal, p).xyz;
 
 	// Where the thin ice is: crisp at the rule's edge, wandering half a metre.
-	float inside = UV2.x + (mid - 0.5) * 1.2;
+	float inside = UV2.x + (mid - 0.5) * 1.2 + (big - 0.5) * 1.0;
 	float thin = smoothstep(-0.25, 0.25, inside);
 	// Shattered ice along its edge on the safe side: pale, rough, cracked.
 	float band = smoothstep(-rim, -0.3, inside) * (1.0 - thin) * smoothstep(0.25, 0.55, mid + texture(safe_albedo, p * 2.3).g * 0.4);
@@ -64,13 +68,17 @@ void fragment() {
 	float drift = smoothstep(1.0 - dust, 1.15 - dust, mid * 0.6 + big * 0.5 + sa.r * 0.15) * 0.85;
 	float snow = clamp(max(drift, COLOR.r * (0.75 + mid * 0.5)), 0.0, 1.0) * (1.0 - thin);
 
+	// Deeper water further in: a dark teal near its edge, near black in
+	// the middle, so it reads as depth, not a hole.
+	ta *= mix(thin_lift, vec3(1.0), smoothstep(2.0, 22.0, UV2.x));
 	vec3 alb = mix(sa * tint, ta, thin);
 	alb = mix(alb, vec3(0.8, 0.86, 0.9), band * 0.6);
 	alb = mix(alb, snow_color * (0.94 + sa.r * 0.08), snow);
 	ALBEDO = alb;
-	ROUGHNESS = mix(mix(mix(sr, tr, thin), 0.55, band * 0.6), 0.9, snow);
-	// Black ice is a mirror of the sky only at grazing angles: keep its
-	// reflection low so it stays dark from a distance too.
-	SPECULAR = mix(0.5, 0.32, thin);
+	ROUGHNESS = mix(mix(mix(sr, max(tr, 0.2), thin), 0.55, band * 0.6), 0.9, snow);
+	// Black ice would mirror the pale sky at a low angle and read lighter
+	// than the snow-dusted ice round it: its reflection is kept low and a
+	// little blurred, so from the shore it still reads dark.
+	SPECULAR = mix(0.5, 0.1, thin);
 	NORMAL_MAP = mix(mix(sn, tn, thin), vec3(0.5, 0.5, 1.0), snow * 0.8);
 }
