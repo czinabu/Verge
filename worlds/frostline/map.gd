@@ -1829,7 +1829,7 @@ func _dress_walls(art: Node3D) -> void:
 				(child as MeshInstance3D).visible = false
 		var foot := t.origin - t.basis.y.normalized() * size.y * 0.5
 		if falls.has(k):
-			ice.append([ice.size() % ICE_VARIANTS, _icefall(t, size, side)])
+			ice.append([ice.size() % ICE_VARIANTS, _icefall(t, size, side, _bank(t, size, side))])
 			continue
 		# Two faces stacked up the slab, each scaled evenly (a scan stretched
 		# one way smears its ledges into a smooth sheet), as wide as the gap
@@ -1897,14 +1897,30 @@ func _dress_walls(art: Node3D) -> void:
 ## (`tools/blender/ice/icefall.py`, 1 m wide, 2 m tall, its back at z 0 and
 ## its face toward -z), stretched to fill the slab's box from back to front
 ## so nobody walks into ice that isn't solid.
-func _icefall(t: Transform3D, size: Vector3, side: float) -> Transform3D:
+## `lift` raises its foot that far up the box (the top stays put), so it
+## starts where the snow bank in front of the slab ends, not under it.
+func _icefall(t: Transform3D, size: Vector3, side: float, lift := 0.0) -> Transform3D:
 	var b := t.basis.orthonormalized()
 	# The face toward the valley: the slab's local -z on the east wall.
 	var frame := b if side > 0.0 else b * Basis(Vector3.UP, PI)
-	var foot := t.origin - b.y * size.y * 0.5
-	var depth := ICE_DEPTH
-	var scale := Vector3(size.x * 1.25, size.y * 0.5, size.z / depth)
+	var foot := t.origin - b.y * size.y * 0.5 + b.y * lift
+	var scale := Vector3(size.x * 1.25, (size.y - lift) * 0.5, size.z / ICE_DEPTH)
 	return Transform3D(frame * Basis.from_scale(scale), foot + frame.z * size.z * 0.5)
+
+
+## How high the ground stands against a slab's face above its foot: the
+## slab is sunk in the wall's sloping foot, and an icefall drawn from the
+## box's foot hid most of itself in the snow. The highest of a few points
+## along the face, less a little so the ice still meets the snow, and never
+## more than half the slab.
+func _bank(t: Transform3D, size: Vector3, side: float) -> float:
+	var b := t.basis.orthonormalized()
+	var front := t.origin - b.z * side * size.z * 0.5 - b.y * size.y * 0.5
+	var high := -INF
+	for f: float in [-0.4, 0.0, 0.4]:
+		var at := front + b.x * size.x * f
+		high = maxf(high, terrain.height_at(at.x, at.z) - at.y)
+	return clampf(high - 0.6, 0.0, size.y * 0.5)
 
 
 const ICE_DIR := "res://assets/props/ice/"

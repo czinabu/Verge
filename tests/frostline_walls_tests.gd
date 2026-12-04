@@ -56,7 +56,7 @@ static func _icefalls(t: Node) -> void:
 	var inside := true
 	for side: float in [-1.0, 1.0]:
 		var slab := Transform3D(Basis.from_euler(Vector3(0, PI / 2.0 + side * 0.06, side * 0.08)), Vector3(40, 8, 12))
-		var fit: Transform3D = map.call("_icefall", slab, size, side)
+		var fit: Transform3D = map.call("_icefall", slab, size, side, 4.0 if side > 0.0 else 0.0)
 		var box := AABB(-size * 0.5, size).grow(0.05)
 		for corner in [Vector3(-0.5, 0, 0), Vector3(0.5, 2, 0), Vector3(0, 1, -MapScript.ICE_DEPTH)]:
 			var local: Vector3 = slab.affine_inverse() * (fit * corner)
