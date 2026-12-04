@@ -112,13 +112,15 @@ class Record:
 	## Account id -> last name seen, so offline contacts keep a name.
 	var names := {}
 	var blocked: Array[String] = []
+	## Muted account ids: their lines stop reaching you, and they are not told.
+	var muted: Array[String] = []
 	## Messages sent and received, oldest first.
 	var log: Array[Dictionary] = []
 	var next_message := 1
 
 	func to_dict() -> Dictionary:
 		return {"version": SAVE_VERSION, "id": id, "name": shown_name, "contacts": contacts,
-				"names": names, "blocked": blocked, "log": log, "next_message": next_message}
+				"names": names, "blocked": blocked, "muted": muted, "log": log, "next_message": next_message}
 
 	func load_dict(data: Dictionary) -> void:
 		id = str(data.get("id", ""))
@@ -133,6 +135,10 @@ class Record:
 		for other: Variant in data.get("blocked", []):
 			if typeof(other) == TYPE_STRING:
 				blocked.append(other)
+		muted.clear()
+		for other: Variant in data.get("muted", []):
+			if typeof(other) == TYPE_STRING:
+				muted.append(other)
 		log.clear()
 		for entry: Variant in data.get("log", []):
 			if typeof(entry) == TYPE_DICTIONARY:
@@ -298,6 +304,107 @@ func has_blocked(account_id: String, other: String) -> bool:
 	return other in _record(account_id).blocked
 
 
+## Mutes someone: their messages and squad lines stop showing on your phone
+## (the ones already there too) and raise no notice. Unlike a block they are
+## not told, and they can still invite you.
+func mute(account_id: String, other: String) -> Dictionary:
+	if other == account_id:
+		return _fail("That is you.")
+	var record := _record(account_id)
+	if other not in record.muted:
+		record.muted.append(other)
+		record.names[other] = name_of(other)
+	_save(record)
+	return {"ok": true}
+
+
+## Unmutes someone. Lines they sent while muted stay hidden.
+func unmute(account_id: String, other: String) -> Dictionary:
+	var record := _record(account_id)
+	record.muted.erase(other)
+	_save(record)
+	return {"ok": true}
+
+
+func has_muted(account_id: String, other: String) -> bool:
+	return other in _record(account_id).muted
+
+
+# --- Reports -----------------------------------------------------------------
+# A report is kept by the server that holds the accounts (the account service
+# online, or a server that keeps its own records), one JSON file a report in
+# `reports_path()`, for whoever runs the servers to read. It carries the
+# reported player's last few lines to the reporter, from the reporter's own
+# log, so it shows only what the reporter really got.
+
+## What a player can be reported for, and how the phone names it.
+const REPORT_REASONS := {"cheating": "Cheating", "abuse": "Abusive chat", "harassment": "Harassment",
+		"name": "Offensive name", "other": "Something else"}
+## The reported player's lines kept with a report, newest last.
+const REPORT_LINES := 5
+## Seconds before you can report the same player again.
+const REPORT_AGAIN := 600.0
+## Reports one account may make in REPORT_WINDOW seconds.
+const REPORT_LIMIT := 5
+const REPORT_WINDOW := 3600.0
+## Reports kept in memory (the newest), for tools and tests.
+const REPORTS_KEPT := 200
+
+## Where reports are written ("" puts them beside the social folder, in
+## "reports").
+var reports_dir := ""
+## The newest reports, oldest first.
+var reports: Array[Dictionary] = []
+var _report_times := {} # account id -> [[unix seconds, reported id]]
+var _next_report := 1
+
+
+func reports_path() -> String:
+	return reports_dir if reports_dir != "" else save_dir.get_base_dir().path_join("reports")
+
+
+## Reports `other` for `reason` (a key of REPORT_REASONS). Returns {"ok",
+## "report"}.
+func report(account_id: String, other: String, reason: String, now := -1.0) -> Dictionary:
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	if other == account_id:
+		return _fail("That is you.")
+	if not REPORT_REASONS.has(reason):
+		return _fail("Pick what they did.")
+	var record := _record(account_id)
+	if not _online.has(other) and not record.names.has(other):
+		return _fail("Nobody by that name is on this server.")
+	var recent: Array = _report_times.get_or_add(account_id, [])
+	while not recent.is_empty() and now - float(recent[0][0]) > REPORT_WINDOW:
+		recent.pop_front()
+	for made: Array in recent:
+		if made[1] == other and now - float(made[0]) < REPORT_AGAIN:
+			return _fail("You reported %s a moment ago. It is being looked at." % name_of(other))
+	if recent.size() >= REPORT_LIMIT:
+		return _fail("You have sent a lot of reports. Try again later.")
+	recent.append([now, other])
+	var lines: Array[Dictionary] = []
+	for i in range(record.log.size() - 1, -1, -1):
+		var said: Dictionary = record.log[i]
+		if said.get("from", "") == other:
+			lines.push_front({"text": str(said.get("text", "")), "time": float(said.get("time", 0.0)),
+					"squad": said.get("squad", false)})
+			if lines.size() >= REPORT_LINES:
+				break
+	var made := {"id": "%d-%d" % [int(now), _next_report], "time": now, "reason": reason,
+			"reporter": account_id, "reporter_name": name_of(account_id),
+			"reported": other, "reported_name": name_of(other),
+			"world": world_of(other), "where": where(other), "lines": lines}
+	_next_report += 1
+	reports.append(made)
+	while reports.size() > REPORTS_KEPT:
+		reports.pop_front()
+	if persist:
+		SafeFile.write(reports_path().path_join("%s.json" % made.id), JSON.stringify(made, "\t"))
+	return {"ok": true, "report": made}
+
+
 # --- Messages ----------------------------------------------------------------
 
 ## Sends a text message. The receiver must be online or one of your saved
@@ -325,15 +432,19 @@ func send_message(from: String, to: String, text: String, now := -1.0) -> Dictio
 			"text": text, "time": now}
 	sender.names[to] = message.to_name
 	receiver.names[from] = message.from_name
+	var muted := has_muted(to, from)
 	for record: Record in [sender, receiver]:
 		var copy := message.duplicate()
+		if muted and record == receiver:
+			# Kept (a report shows it), never shown.
+			copy["hidden"] = true
 		copy["id"] = record.next_message
 		record.next_message += 1
 		record.log.append(copy)
 		while record.log.size() > MAX_LOG:
 			record.log.pop_front()
 		_save(record)
-	return {"ok": true, "message": message}
+	return {"ok": true, "message": message, "muted": muted}
 
 
 ## A message to everyone in the sender's squad, kept in each one's log with
@@ -346,16 +457,21 @@ func _squad_message(from: String, text: String, now: float) -> Dictionary:
 		return _fail("Slow down a little.")
 	var message := {"from": from, "from_name": name_of(from), "to": SQUAD_CHAT, "to_name": "Squad",
 			"text": text, "time": now, "squad": true}
+	var heard: Array[String] = []
 	for member: String in members:
 		var record := _record(member)
 		var copy := message.duplicate()
+		if has_muted(member, from):
+			copy["hidden"] = true
+		else:
+			heard.append(member)
 		copy["id"] = record.next_message
 		record.next_message += 1
 		record.log.append(copy)
 		while record.log.size() > MAX_LOG:
 			record.log.pop_front()
 		_save(record)
-	return {"ok": true, "message": message, "members": members}
+	return {"ok": true, "message": message, "members": heard}
 
 
 func _rate_ok(from: String, now: float) -> bool:
@@ -556,7 +672,9 @@ func load_server_news(path: String) -> void:
 # --- Snapshot ----------------------------------------------------------------
 
 ## What a client's phone shows. Safe to send over the network.
-## contacts: [{id, name, online, where, saved, blocked}], online players first.
+## contacts: [{id, name, online, where, saved, blocked, muted}], online players first.
+## messages: never one from someone this player muted.
+## muted: account ids this player muted (`NetSession.has_muted` on a client).
 ## messages: [{id, from, from_name, to, to_name, text, time}], oldest first.
 ## invites: open invites to this player.
 func snapshot(account_id: String, now := -1.0) -> Dictionary:
@@ -571,13 +689,19 @@ func snapshot(account_id: String, now := -1.0) -> Dictionary:
 		if not listed.has(other):
 			listed[other] = true
 			contacts.append(_contact_entry(record, other))
-	for other: String in record.blocked:
+	for other: String in record.blocked + record.muted:
 		if not listed.has(other):
+			listed[other] = true
 			contacts.append(_contact_entry(record, other))
+	var messages: Array[Dictionary] = []
+	for message: Dictionary in record.log:
+		if not message.get("hidden", false) and str(message.get("from", "")) not in record.muted:
+			messages.append(message.duplicate(true))
 	return {
 		"account_id": account_id,
 		"contacts": contacts,
-		"messages": record.log.duplicate(true),
+		"messages": messages,
+		"muted": record.muted.duplicate(),
 		"invites": invites_for(account_id, now),
 		"news": news(),
 		"squad": _squad_entry(account_id),
@@ -605,7 +729,8 @@ func _contact_entry(record: Record, other: String) -> Dictionary:
 	return {"id": other, "name": shown, "online": online, "where": where(other),
 			"world": world_of(other) if close else "", "friend": are_friends(record.id, other),
 			"squad": squad_of(other) != "" and squad_of(other) == squad_of(record.id),
-			"saved": other in record.contacts, "blocked": other in record.blocked}
+			"saved": other in record.contacts, "blocked": other in record.blocked,
+			"muted": other in record.muted}
 
 
 # --- Requests ----------------------------------------------------------------
@@ -620,7 +745,8 @@ const EVERYONE := "*"
 ##   "message" [to, text]
 ##   "invite" [to, kind, world id]
 ##   "answer" [invite id, accept]
-##   "contact" ["add" / "remove" / "block" / "unblock", other]
+##   "contact" ["add" / "remove" / "block" / "unblock" / "mute" / "unmute", other]
+##   "report" [other, reason]
 ##   "squad" ["leave"]
 ##   "visit" [owner]: drop in on a squadmate's base without an invite
 ## Returns the call's own answer ("ok", "error", and what it made) plus
@@ -653,7 +779,7 @@ func run(action: String, account_id: String, args: Array) -> Dictionary:
 				if member != account_id:
 					tell.append(member)
 					notices[member] = ["[Squad] %s: %s" % [result.message.from_name, result.message.text]]
-		elif result.ok:
+		elif result.ok and not result.get("muted", false):
 			tell.append(to)
 			notices[to] = ["%s: %s" % [result.message.from_name, result.message.text]]
 	elif action == "invite" and _are(args, [TYPE_STRING, TYPE_STRING, TYPE_STRING]):
@@ -678,6 +804,13 @@ func run(action: String, account_id: String, args: Array) -> Dictionary:
 			"remove": result = remove_contact(account_id, other)
 			"block": result = block(account_id, other)
 			"unblock": result = unblock(account_id, other)
+			"mute": result = mute(account_id, other)
+			"unmute": result = unmute(account_id, other)
+	elif action == "report" and _are(args, [TYPE_STRING, TYPE_STRING]):
+		var other := str(args[0]).left(64)
+		result = report(account_id, other, str(args[1]).left(16))
+		if result.ok:
+			notices[account_id] = ["Report on %s sent. Thank you." % name_of(other)]
 	elif action == "visit" and _are(args, [TYPE_STRING]):
 		var owner := str(args[0]).left(64)
 		result = visit(account_id, owner)

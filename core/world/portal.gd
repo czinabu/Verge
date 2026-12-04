@@ -40,6 +40,9 @@ const HOME := "home"
 ## The destination out of your base to the social world (the plaza): the
 ## base's door, as a portal.
 const PLAZA := "plaza"
+## Marks a watch choice (`watch_choices`) that lands its opener at the
+## world's edge rather than its gate outpost.
+const EDGE_MARK := "@edge"
 
 ## How long a portal stays open, in seconds, counting its unfolding.
 var open_time := 15.0
@@ -127,6 +130,37 @@ static func choices_for(raid: Raid, actor: Actor) -> Array[String]:
 	if raid.world.portal_home:
 		return from_world(raid.world.id)
 	return []
+
+
+## The watch's portal carousel: `choices_for`, with each world that offers
+## a lone player's quiet drop at its edge (`WorldDef.edge_drops`) listed a
+## second time right after it, marked `EDGE_MARK`. Picking that one opens
+## the same portal (`place_of`) and lands its opener at the edge
+## (`landing_of`, `Raid.EDGE_DROP`); squadmates following still land at
+## the outpost, and so does an opener who is in a squad (the server's call).
+static func watch_choices(raid: Raid, actor: Actor) -> Array[String]:
+	return with_landings(choices_for(raid, actor))
+
+
+static func with_landings(choices: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for id in choices:
+		out.append(id)
+		var world := Worlds.get_world(id) if id != HOME and id != PLAZA else null
+		if world != null and world.edge_drops and not world.safe_zone:
+			out.append(id + EDGE_MARK)
+	return out
+
+
+## The destination a watch choice (`watch_choices`) opens a portal to.
+static func place_of(choice: String) -> String:
+	return choice.trim_suffix(EDGE_MARK)
+
+
+## Where whoever picked a watch choice asks to land: at the edge, or the
+## portal's own drop at the gate outpost.
+static func landing_of(choice: String) -> String:
+	return Raid.EDGE_DROP if choice.ends_with(EDGE_MARK) else Raid.PORTAL_DROP
 
 
 ## Where a portal out of the world `here` (gear at stake) can lead: home
