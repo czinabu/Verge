@@ -99,8 +99,8 @@ date in the same PR.
   allowed while deployed. A new room
   needs a socket for it, not a spot in the hub. Room names are a plate over
   each doorway (`_name_plate`); the base has no banner, and the only other
-  signs are the lit section signs over what is on show in the armory and
-  the whole gear hall (`_section_header`, each kind's title, as wide as its
+  signs are the lit section signs over what is on show in the armory, the
+  whole gear hall and the whole stores (`_section_header`, each kind's title, as wide as its
   spots run; Caleb's pick of the room drafts, December 2026).
   Picking things out: every display keeps its hit box (`hit_box`,
   `hit_at`, a cubby's width for a helmet), and the one the player aims at
@@ -119,7 +119,20 @@ date in the same PR.
   helmets sit in lit cubbies on the left wall (`CUBBY`, three across, two
   high), the armor stands on plinths down the right wall (`PLINTH_HIGH`),
   the rigs in lit bays on the back wall and the chips and artifacts under
-  glass on a counter in the middle (`CHIP_CASE`). Their furniture is the
+  glass on a counter in the middle (`CHIP_CASE`). The garage's free style
+  (bays) puts a lit plate at each bay's foot naming the vehicle in it
+  (`_bay_plate`, under the display, on the floor however high it parks);
+  whole, the first bay parks on a lit turntable (`TURNTABLE_HIGH`) and the
+  second up on a lift (`LIFT_BAY_HIGH`, its deck solid), with a roll-up
+  door in a hazard frame on the back wall (a dummy, it never opens), the
+  tool wall and chest on the left (`TOOL_WALL`), tire stacks in the back
+  corner (`TIRES`) and a lane painted down the middle. The stores' free
+  style (shelves), small, keeps the supplies' shelf on the back wall;
+  whole, a pallet rack runs down each side wall (`RACK_*`, `rack_cell`,
+  solid to its bottom shelf), the supplies on the left's middle shelves and
+  the trophies on the right's, crates in every middle cell with nothing on
+  show, and the fabricator stands in front of its glass-front booth on the
+  back wall (`FAB_BOOTH`). Their furniture is the
   Blender kit's (`tools/blender/base/rooms.py`): change the measures
   together.
   Every weapon goes on the one armory rack (`BaseLayout.ARMORY`, Caleb's

@@ -1,5 +1,6 @@
-"""The home base rooms' kit: the armory's and gear hall's furniture, each a
-model the game hangs over the room's greybox (`Look.base_kit`).
+"""The home base rooms' kit: the armory's, gear hall's, garage's and
+stores' furniture, each a model the game hangs over the room's greybox
+(`Look.base_kit`).
 
 	tools/blender/run.sh tools/blender/base/rooms.py -- --export assets/base
 	tools/blender/run.sh tools/blender/base/rooms.py -- --render /tmp/rooms   # studio shots
@@ -172,6 +173,178 @@ def rig_wall():
 	return p.finish()
 
 
+def turntable():
+	"""The garage's turntable under its first bay (`HomeBase.TURNTABLE`):
+	1.65 round, its lit top `TURNTABLE_HIGH` (0.08) up, its origin at its
+	middle on the floor. A dark rim, a lit ring under its lip and a lit top
+	the vehicle stands on."""
+	p = Piece("garage_turntable")
+	p.cyl((0, 0, 0.025), 1.65, 0.05, "beam", 64)
+	p.cyl((0, 0, 0.055), 1.62, 0.014, "warm", 64)
+	p.cyl((0, 0, 0.0625), 1.56, 0.025, "beam", 64)
+	p.cyl((0, 0, 0.0755), 1.48, 0.009, "glow", 64)
+	return p.finish()
+
+
+def lift():
+	"""The garage's lift bay (`HomeBase.LIFT_BAY_HIGH`): a deck 2.4 by 3.6,
+	its top 0.9 up, on a post at each corner that stands on past it, its
+	origin at its middle on the floor, the long side along Y."""
+	p = Piece("garage_lift")
+	w, d, top = 2.4, 3.6, 0.9
+	p.box((0, 0, top - 0.06), (w, d, 0.12), "beam", bevel=0.01)
+	p.box((0, 0, top - 0.005), (w - 0.1, d - 0.1, 0.01), "seal")
+	for side in (-1, 1):
+		p.box((side * 0.7, 0, top - 0.2), (0.25, d - 0.3, 0.16), "beam")
+		p.box((side * (w / 2 + 0.003), 0, top - 0.1), (0.008, d - 0.2, 0.012), "warm")
+	for sx in (-1, 1):
+		for sy in (-1, 1):
+			p.box((sx * (w / 2 + 0.05), sy * (d / 2 - 0.15), 0.75), (0.14, 0.14, 1.5), "hazard", bevel=0.01)
+			p.box((sx * (w / 2 + 0.05), sy * (d / 2 - 0.15), 0.015), (0.3, 0.3, 0.03), "beam")
+	return p.finish()
+
+
+def roll_door():
+	"""The garage's roll-up door on its back wall (`HomeBase._furnish_garage`):
+	4.0 wide and 3.6 tall, in a hazard frame under a lit bar, its origin on
+	the floor at its middle, on the wall. A dummy: it never opens."""
+	p = Piece("garage_door")
+	w, h = 4.0, 3.6
+	p.box((0, -0.03, h / 2), (w, 0.04, h), "seal")
+	n = int(h / 0.24)
+	for i in range(1, n):
+		p.box((0, -0.055, i * h / n), (w - 0.04, 0.012, 0.018), "beam")
+	p.box((0, -0.07, 0.04), (w, 0.04, 0.08), "kick")
+	for side in (-1, 1):
+		p.box((side * (w / 2 + 0.14), -0.08, h / 2 + 0.15), (0.28, 0.16, h + 0.3), "hazard", bevel=0.01)
+	p.box((0, -0.08, h + 0.2), (w + 0.56, 0.16, 0.3), "hazard", bevel=0.01)
+	p.box((0, -0.25, h + 0.42), (w + 0.4, 0.5, 0.16), "beam", bevel=0.01)
+	p.box((0, -0.45, h + 0.335), (w + 0.2, 0.06, 0.012), "warm")
+	return p.finish()
+
+
+def tool_wall():
+	"""The garage's tool wall (`HomeBase.TOOL_WALL`): a pegboard 2.6 wide
+	hung with tools over a red tool chest 1.2 wide, its origin on the floor
+	at its middle, on the wall, under a lit bar."""
+	p = Piece("garage_tool_wall")
+	p.box((0, -0.03, 1.8), (2.6, 0.04, 1.3), "kick")
+	p.box((0, -0.04, 2.47), (2.7, 0.08, 0.06), "beam")
+	p.box((0, -0.04, 1.13), (2.7, 0.08, 0.06), "beam")
+	p.box((0, -0.12, 2.56), (2.4, 0.16, 0.08), "beam", bevel=0.01)
+	p.box((0, -0.18, 2.515), (2.3, 0.04, 0.01), "warm")
+	# Tools: spanners, a hammer, screwdrivers, a coil.
+	for i, (wide, tall) in enumerate([(0.05, 0.32), (0.05, 0.28), (0.05, 0.24), (0.04, 0.2)]):
+		p.box((-1.05 + i * 0.13, -0.06, 2.0), (wide, 0.02, tall), "rib")
+	p.box((-0.35, -0.06, 2.0), (0.04, 0.02, 0.4), "beam")
+	p.box((-0.35, -0.07, 2.18), (0.18, 0.04, 0.07), "rib")
+	for i in range(5):
+		p.box((0.05 + i * 0.09, -0.06, 1.95), (0.025, 0.02, 0.22), "red" if i % 2 else "rib")
+	p.cyl((0.85, -0.08, 1.85), 0.18, 0.06, "rib", 20)
+	p.box((0.85, -0.08, 1.85), (0.2, 0.08, 0.2), "kick")
+	# The chest: drawers in a red body on a dark plinth.
+	p.box((0.2, -0.3, 0.05), (1.15, 0.5, 0.1), "kick")
+	p.box((0.2, -0.3, 0.52), (1.2, 0.55, 0.84), "red", bevel=0.015)
+	p.box((0.2, -0.3, 0.96), (1.24, 0.58, 0.04), "beam", bevel=0.005)
+	for j in range(4):
+		p.box((0.2, -0.58, 0.22 + j * 0.2), (1.0, 0.02, 0.025), "beam")
+	return p.finish()
+
+
+def tires():
+	"""A tire stack in the garage (`HomeBase.TIRES`): four on one pile and
+	two on the next, each 0.36 round, its origin on the floor between them."""
+	p = Piece("garage_tires")
+	for x, count in ((-0.4, 4), (0.4, 2)):
+		for i in range(count):
+			z = 0.12 + i * 0.245
+			p.cyl((x, 0, z), 0.36, 0.24, "rubber", 24)
+			p.cyl((x, 0, z), 0.2, 0.245, "beam", 16)
+	return p.finish()
+
+
+def bay_plate():
+	"""The lit plate at the foot of a garage bay that names the vehicle in
+	it (`HomeBase._bay_plate`): a slanted face 0.8 by 0.4 on a post, its
+	origin on the floor under the post, its face toward -Y."""
+	p = Piece("garage_bay_plate")
+	p.box((0, 0, 0.3), (0.1, 0.1, 0.6), "beam")
+	p.box((0, 0, 0.01), (0.3, 0.2, 0.02), "beam")
+	tilt = Matrix.Rotation(math.radians(-35), 3, "X")
+	p.box((0, 0.0, 0.68), (0.84, 0.05, 0.44), "beam", rot=tilt, bevel=0.01)
+	p.box((0, -0.028, 0.68), (0.78, 0.01, 0.38), "kick", rot=tilt)
+	p.box((0, -0.12, 0.5), (0.8, 0.01, 0.012), "warm", rot=tilt)
+	return p.finish()
+
+
+RACK_BAY, RACK_BAYS, RACK_DEEP = 1.7, 4, 0.9
+RACK_LEVELS = (0.15, 1.05, 1.95, 2.85)
+CRATE_LOOKS = ("crate", "crate_blue", "paint", "crate")
+
+
+def _crates(p: Piece, x: float, y: float, z: float, seed: int) -> None:
+	"""Two crates standing side by side on a shelf, `z` the shelf's top, in
+	the cell's colours (the seed picks them), each with a lit tag."""
+	for k, (dx, wide, tall) in enumerate(((-0.38, 0.66, 0.5), (0.36, 0.6, 0.42))):
+		look = CRATE_LOOKS[(seed + k) % len(CRATE_LOOKS)]
+		p.box((x + dx, y, z + tall / 2), (wide, 0.62, tall), look, bevel=0.01)
+		p.box((x + dx, y - 0.312, z + tall * 0.62), (0.16, 0.006, 0.06), "glow")
+
+
+def rack():
+	"""A pallet rack down one of the stores' side walls (`HomeBase.RACK`):
+	four bays 1.7 wide, four levels (`RACK_LEVELS`, each its board's top),
+	0.9 deep, its origin on the floor at the middle of its back, which
+	stands on the wall, its length along X. Crates fill its bottom and top
+	levels; what is on show stands on the two between."""
+	p = Piece("stores_rack")
+	length = RACK_BAY * RACK_BAYS
+	y = -RACK_DEEP / 2
+	for i in range(RACK_BAYS + 1):
+		x = -length / 2 + i * RACK_BAY
+		for dy in (-0.06, -RACK_DEEP + 0.06):
+			p.box((x, dy, 1.6), (0.09, 0.07, 3.2), "hazard", bevel=0.008)
+		for z in (0.4, 1.5, 2.6):
+			p.box((x, y, z), (0.04, RACK_DEEP - 0.12, 0.04), "beam")
+	for level in RACK_LEVELS:
+		p.box((0, y, level - 0.025), (length + 0.08, RACK_DEEP - 0.04, 0.05), "beam")
+		p.box((0, -RACK_DEEP + 0.03, level - 0.06), (length + 0.08, 0.04, 0.1), "hazard")
+	for i in range(RACK_BAYS):
+		x = -length / 2 + (i + 0.5) * RACK_BAY
+		_crates(p, x, y, RACK_LEVELS[0], i)
+		_crates(p, x, y, RACK_LEVELS[3], i + 2)
+	return p.finish()
+
+
+def rack_crates():
+	"""Crates for a rack cell with nothing on show (`HomeBase._furnish_stores`):
+	two, its origin on the shelf's top in the cell's middle."""
+	p = Piece("stores_rack_crates")
+	_crates(p, 0, 0, 0, 1)
+	return p.finish()
+
+
+def fabricator():
+	"""The stores' glass-front fabricator (`HomeBase.FAB_BOOTH`): a booth 2.8
+	wide, 1.0 deep and 3.0 tall against the back wall, its origin on the
+	floor at the middle of its back. A dark window over its bed, a lit bar
+	over the window, a status panel beside it and a plate for its name. The
+	console you use stands in front of it."""
+	p = Piece("stores_fabricator")
+	w, d, h = 2.8, 1.0, 3.0
+	p.box((0, -d / 2, h / 2), (w, d, h), "beam", bevel=0.02)
+	p.box((0, -d - 0.005, 1.75), (2.2, 0.01, 1.4), "glass")
+	for z in (1.03, 2.47):
+		p.box((0, -d - 0.02, z), (2.3, 0.04, 0.06), "kick")
+	for side in (-1, 1):
+		p.box((side * 1.13, -d - 0.02, 1.75), (0.06, 0.04, 1.5), "kick")
+	p.box((0, -d - 0.03, 2.62), (2.1, 0.02, 0.03), "accent")
+	p.box((0, -d - 0.008, 2.82), (1.6, 0.012, 0.24), "kick")
+	p.box((1.25, -d - 0.008, 1.6), (0.16, 0.012, 0.3), "glow")
+	p.box((0, -d - 0.02, 0.06), (w - 0.1, 0.04, 0.12), "kick")
+	return p.finish()
+
+
 if __name__ == "__main__":
-	build([header, lambda: cradle("armory_cradle_long", 1.82, 1.05), lambda: cradle("armory_cradle_short", 1.0, 0.62),
+	build([turntable, lift, roll_door, tool_wall, tires, bay_plate, rack, rack_crates, fabricator, header, lambda: cradle("armory_cradle_long", 1.82, 1.05), lambda: cradle("armory_cradle_short", 1.0, 0.62),
 			lambda: cradle("armory_cradle_tall", 0.8, 2.3), runner, loadout_table, plinth, cubbies, chip_case, rig_wall])

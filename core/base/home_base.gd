@@ -222,8 +222,10 @@ const STATIONS := {
 const BENCH_RANGE_AT := Vector2(-3.75, 2.2)
 ## The fabricator: the crafting console. It stands in the stores, with the
 ## materials it makes things from (`craft_transform`): against the left-hand
-## wall just inside the way in, facing into the room, in the shelves and
-## plinths styles; against the back wall in the cargo style.
+## wall just inside the way in, facing into the room, in the plinths style
+## and the small stores; in front of its glass-front booth on the back wall
+## in the whole shelves style (`FAB_BOOTH`); against the back wall in the
+## cargo style.
 const CRAFT_ID := "craft"
 const CRAFT_AT := Vector3(-4.3, 0.0, -1.5)
 const CRAFT_YAW := PI / 2.0
@@ -285,6 +287,10 @@ const STYLE_PIECES := {
 	"rack": [[LOADOUT_TABLE + Vector3(0, 0.475, 0), Vector3(1.5, 0.95, 2.8)]],
 	"stands": [[CHIP_CASE + Vector3(0, 0.5, 0), Vector3(1.6, 1.0, 4.4)], [CUBBY + Vector3(0.3, 0.4, 0), Vector3(0.6, 0.8, 3.7)]],
 	"cargo": [[Vector3(4.3, 1.5, -5.3), Vector3(0.7, 3.0, 7.6)]],
+	"bays": [[Vector3(-2.3, 0.04, -2.6), Vector3(3.3, 0.08, 3.3)], [Vector3(2.3, 0.45, -2.6), Vector3(2.4, 0.9, 3.6)],
+		[Vector3(0, 1.9, -9.7), Vector3(4.6, 3.8, 0.1)], [TOOL_WALL + Vector3(0.3, 0.5, 0), Vector3(0.6, 1.0, 1.2)]],
+	"shelves": [[Vector3(-4.3, 1.6, RACK_MID_Z), Vector3(0.9, 3.2, 6.8)], [Vector3(4.3, 1.6, RACK_MID_Z), Vector3(0.9, 3.2, 6.8)],
+		[Vector3(0, 1.5, -9.25), Vector3(2.8, 3.0, 1.0)]],
 	"den": [[Vector3(0.3, 0.4, -5.4), Vector3(0.95, 0.8, 2.85)], [Vector3(-1.8, 0.4, -7.6), Vector3(2.0, 0.8, 0.95)],
 		[Vector3(-1.8, 0.2, -5.3), Vector3(0.7, 0.4, 1.2)]],
 	"bar": [[Vector3(3.15, 0.55, -5.0), Vector3(0.85, 1.1, 6.2)], [Vector3(-2.6, 0.4, -8.7), Vector3(2.85, 0.8, 0.95)]],
@@ -309,6 +315,32 @@ const CUBBY_BASE := 0.8
 const CHIP_CASE := Vector3(-1.0, 0.0, -5.3)
 const CHIP_TOP := 1.0
 const PLINTH_HIGH := 0.25
+## The whole garage (its free style, "bays"): the first bay parks on a lit
+## turntable (`TURNTABLE_HIGH` up), the second on a lift (`LIFT_BAY_HIGH`);
+## the tool wall's middle on the left-hand wall, the tire stacks' in the
+## back right corner and the roll-up door on the back wall (`DOOR_WIDE`
+## across). These follow the Blender kit (`tools/blender/base/rooms.py`):
+## change them together.
+const TURNTABLE_HIGH := 0.08
+const TURNTABLE_RADIUS := 1.65
+const LIFT_BAY_HIGH := 0.9
+const LIFT_DECK := Vector2(2.4, 3.6)
+const TOOL_WALL := Vector3(-4.75, 0.0, -4.75)
+const TIRES := Vector3(4.25, 0.0, -8.9)
+const DOOR_WIDE := 4.0
+## The whole stores (their free style, "shelves"): a pallet rack down each
+## side wall, `RACK_BAYS` bays of `RACK_BAY` round `RACK_MID_Z`,
+## `RACK_DEEP` out from the wall, its shelves' tops at `RACK_LEVELS`. Crates
+## fill the bottom and top shelves; the supplies stand on the two between
+## on the left, the trophies on the right. The fabricator's booth
+## (`FAB_BOOTH`: wide, deep, tall) stands against the back wall with its
+## console in front. These follow the Blender kit: change them together.
+const RACK_BAY := 1.7
+const RACK_BAYS := 4
+const RACK_MID_Z := -4.8
+const RACK_DEEP := 0.9
+const RACK_LEVELS: Array[float] = [0.15, 1.05, 1.95, 2.85]
+const FAB_BOOTH := Vector3(2.8, 1.0, 3.0)
 ## The shelves' heights in the stores (supplies, trophies) and the gear
 ## hall's chip shelf.
 const STORAGE_ROWS := {"supplies": 0.95, "chip_case": 1.5, "trophy": 2.2}
@@ -1625,14 +1657,21 @@ func style_room_spot(kind: String, index: int, style: String, whole: bool) -> Tr
 		"supplies":
 			if not whole:
 				return _spot(Vector3(-0.95 + 0.95 * i, STORAGE_ROWS[kind], back + 0.45), 0.0)
-			return _spot(Vector3(-2.375 + 0.95 * i, STORAGE_ROWS[kind], back + 0.45), 0.0)
+			# Whole: on the left-hand rack's middle shelves, three bays of
+			# it, the lower shelf first, facing into the room.
+			return rack_cell(-1.0, index % 3, index / 3)
 		"trophy":
-			return _spot(Vector3(-3.325 + 0.95 * i, STORAGE_ROWS[kind], back + 0.45), 0.0)
+			# Whole only: the right-hand rack's middle shelves, all four bays.
+			return rack_cell(1.0, index % 4, index / 4)
 		"bay":
-			# Two by two, parked nose-out toward the way in.
+			# Two by two, parked nose-out toward the way in. Whole, the first
+			# stands on the turntable and the second up on the lift.
 			var col := float(index % 2)
 			var row := float(index / 2)
-			return _spot(Vector3(-2.3 + 4.6 * col, 0.0, -2.6 - 4.3 * row), 0.0)
+			var high := 0.0
+			if whole:
+				high = TURNTABLE_HIGH if index == 0 else (LIFT_BAY_HIGH if index == 1 else 0.0)
+			return _spot(Vector3(-2.3 + 4.6 * col, high, -2.6 - 4.3 * row), 0.0)
 	return _spot(Vector3(-3.0 + 1.1 * i, 1.1, back + 0.4), 0.0)
 
 
@@ -1768,6 +1807,8 @@ func _style_spot(kind: String, index: int, style: String, whole: bool, back: flo
 				"supplies":
 					if not whole:
 						return _spot(Vector3(-2.6 + 2.6 * i, 1.15, -3.0), 0.0)
+					# The shelf across the back wall.
+					return _spot(Vector3(-2.375 + 0.95 * i, STORAGE_ROWS[kind], back + 0.45), 0.0)
 		"cargo":
 			match kind:
 				"supplies":
@@ -1787,6 +1828,16 @@ func _upright(at: Vector3, yaw: float) -> Transform3D:
 ## A display laid flat, facing up, its top toward the back of the room.
 func _flat(at: Vector3, yaw: float) -> Transform3D:
 	return Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Basis(Vector3.RIGHT, -PI / 2.0), at)
+
+
+## A cell of the whole stores' racks (`RACK_LEVELS`): on the left-hand rack
+## (`side` -1) or the right (1), `col` bays back from the way in, on the
+## `row`th of its two middle shelves, facing into the room. Where something
+## on show stands: the default display's tray rests on the shelf.
+func rack_cell(side: float, col: int, row: int) -> Transform3D:
+	var x := side * (socket_size.x * 0.5 - RACK_DEEP * 0.5)
+	var z := RACK_MID_Z + RACK_BAY * (float(RACK_BAYS) * 0.5 - 0.5 - float(col))
+	return _spot(Vector3(x, RACK_LEVELS[1 + row] + 0.31, z), -side * PI / 2.0)
 
 
 ## Where a station (`STATIONS`) or the bench stands in its room as the
@@ -1827,6 +1878,11 @@ func style_station_spot(room: String, id: String, style: String, whole: bool, fa
 			if id == CRAFT_ID:
 				# Against the back wall, between the crates and the pallet rack.
 				return _spot(Vector3(0, 0, back + 0.45), 0.0)
+		"shelves":
+			if id == CRAFT_ID and whole:
+				# Whole: in front of its booth on the back wall, between the
+				# racks, facing the way in.
+				return _spot(Vector3(0, 0, back + FAB_BOOTH.y + 0.45), 0.0)
 		"war_table":
 			var table := Vector3(0, 0, -5.2 if whole else -3.0)
 			var at: Vector3 = {"wardrobe": Vector3(-3.3, 0, -2.2), "records": Vector3(-3.3, 0, -8.2),
@@ -2343,7 +2399,8 @@ func _kit_surfaces() -> Dictionary:
 		"beam": look["beam"], "rib": look["rib"], "kick": look["kick"], "glow": look["glow"], "accent": look["accent"],
 		"hazard": Color(0.85, 0.62, 0.12), "glass": Color(0.06, 0.08, 0.1), "paint": Color(0.3, 0.34, 0.31),
 		"rock": Look.surface("rock", {"tint": Color(0.78, 0.68, 0.6)}), "rock_dark": Look.surface("rock", {"tint": Color(0.5, 0.45, 0.42)}),
-		"rubber": Color(0.05, 0.055, 0.06), "warm": Color(1.0, 0.72, 0.4)}
+		"rubber": Color(0.05, 0.055, 0.06), "warm": Color(1.0, 0.72, 0.4),
+		"crate": Color(0.62, 0.38, 0.17), "crate_blue": Color(0.17, 0.29, 0.42), "red": Color(0.58, 0.2, 0.15)}
 
 
 ## The ring: an eight-sided rotunda round the plan table. Each face is a
@@ -2704,7 +2761,7 @@ func _section_header(kind: String, style: String) -> void:
 const SECTION_REACH := {
 	"rack_guns": Vector3(1.9, 0.78, 0.3), "heavy_wall": Vector3(1.9, 0.72, 0.3), "rack_sidearms": Vector3(1.1, 0.62, 0.3),
 	"rack_melee": Vector3(0.9, 1.95, 0.3), "armor_stand": Vector3(1.1, 2.5, 1.05), "helmet_shelf": Vector3(1.2, 0.95, 0.35),
-	"rig_stand": Vector3(1.6, 3.0, 0.9),
+	"rig_stand": Vector3(1.6, 3.0, 0.9), "supplies": Vector3(1.5, 1.5, 0.45), "trophy": Vector3(1.5, 1.5, 0.45),
 }
 
 
@@ -3690,19 +3747,79 @@ func _furnish_gear() -> void:
 		_target().add_child(lamp)
 
 
-## The stores: shelving across the back wall, a shelf for the supplies and
-## one over it for the trophies once the room is whole.
+## The stores. Small: a shelf for the supplies across the back wall. Whole
+## (Caleb's draft): a pallet rack down each side wall under a lit sign, the
+## supplies on the left, the trophies on the right, crates in every cell
+## with nothing on show, and the fabricator's glass-front booth on the back
+## wall between them.
 func _furnish_stores() -> void:
 	var back := -room_depth("stores")
-	var whole := room_open("stores")
-	var width := 7.6 if whole else 3.0
 	var steel := Color(0.24, 0.25, 0.27)
-	for kind: String in (["supplies", "trophy"] if whole else ["supplies"]):
-		if BaseLayout.spots(kind, upgrades) <= 0:
-			continue
-		_shelf(Vector3(0, STORAGE_ROWS[kind], back + 0.45), width, false)
+	if not room_open("stores"):
+		if BaseLayout.spots("supplies", upgrades) > 0:
+			_shelf(Vector3(0, STORAGE_ROWS["supplies"], back + 0.45), 3.0, false)
+		for side: float in [-1.0, 1.0]:
+			_target().add_child(_part(Vector3(0.08, 1.5, 0.6), Vector3(side * 1.55, 0.75, back + 0.45), steel))
+		return
+	var hazard := Color(0.85, 0.62, 0.12)
+	_build_rack(-1.0, BaseLayout.spots("supplies", upgrades), 3)
+	_build_rack(1.0, BaseLayout.spots("trophy", upgrades), RACK_BAYS)
+	for kind: String in ["supplies", "trophy"]:
+		_section_header(kind, "shelves")
+	# The booth: solid, its dark glass front over the console you use.
+	var booth := _box(FAB_BOOTH, Vector3(0, FAB_BOOTH.z * 0.5, back + FAB_BOOTH.y * 0.5), _shell("seal"))
+	booth.name = "FabricatorBooth"
+	var window := _part(Vector3(2.2, 1.4, 0.02), Vector3(0, 1.75 - FAB_BOOTH.z * 0.5, FAB_BOOTH.y * 0.5 + 0.01), Color(0.06, 0.08, 0.1))
+	booth.add_child(window)
+	_kit_piece("stores_fabricator", _spot(Vector3(0, 0, back), 0.0), booth)
+	var sign := _label(CRAFT_TITLE.to_upper(), Color(1.0, 0.85, 0.65), 0.16)
+	sign.name = "FabricatorSign"
+	sign.outline_size = 0
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	sign.position = Vector3(0, 2.82, back + FAB_BOOTH.y + 0.02)
+	_target().add_child(sign)
+	# A stripe across the floor at the way in, and a lit line along the
+	# foot of each rack.
+	_target().add_child(_part(Vector3(5.0, 0.012, 0.12), Vector3(0, 0.006, -1.0), hazard))
 	for side: float in [-1.0, 1.0]:
-		_target().add_child(_part(Vector3(0.08, (2.7 if whole else 1.5), 0.6), Vector3(side * (width * 0.5 + 0.05), (1.35 if whole else 0.75), back + 0.45), steel))
+		_target().add_child(_part(Vector3(0.05, 0.014, RACK_BAY * RACK_BAYS),
+				Vector3(side * (socket_size.x * 0.5 - RACK_DEEP - 0.12), 0.007, RACK_MID_Z), hazard, true))
+	if Look.enabled:
+		var lamp := Look.lamp(Color(0.92, 0.95, 1.0), 1.2, 5.0)
+		lamp.position = Vector3(0, 3.6, back + 2.6)
+		_target().add_child(lamp)
+
+
+## One of the whole stores' pallet racks (`RACK_LEVELS`), down the left-hand
+## wall (`side` -1) or the right: solid up to its bottom shelf's crates, so
+## it is not walked through, with crates (`stores_rack_crates`) in each
+## middle cell past the first `shown` (`per_row` a shelf), which hold what
+## is on show.
+func _build_rack(side: float, shown: int, per_row: int) -> void:
+	var x := side * (socket_size.x * 0.5 - RACK_DEEP * 0.5)
+	var length := RACK_BAY * RACK_BAYS
+	var body := _box(Vector3(RACK_DEEP, 0.65, length), Vector3(x, 0.325, RACK_MID_Z), _shell("seal"))
+	body.name = "Rack_%s" % ("L" if side < 0.0 else "R")
+	var frame := Node3D.new()
+	frame.name = "RackFrame"
+	body.add_child(frame)
+	var steel := Color(0.24, 0.25, 0.27)
+	var hazard := Color(0.85, 0.62, 0.12)
+	for level: float in RACK_LEVELS:
+		frame.add_child(_part(Vector3(RACK_DEEP - 0.04, 0.05, length), Vector3(0, level - 0.025 - 0.325, 0), steel))
+	for n in RACK_BAYS + 1:
+		var z := -length * 0.5 + RACK_BAY * float(n)
+		frame.add_child(_part(Vector3(0.08, 3.2, 0.09), Vector3(-side * (RACK_DEEP * 0.5 - 0.06), 1.6 - 0.325, z), hazard))
+	if _kit_piece("stores_rack", _spot(Vector3(side * socket_size.x * 0.5, 0, RACK_MID_Z), -side * PI / 2.0), body):
+		frame.visible = false
+	if not Look.enabled:
+		return
+	for row in 2:
+		for col in RACK_BAYS:
+			if col < per_row and row * per_row + col < shown:
+				continue
+			var cell := rack_cell(side, col, row)
+			_kit_piece("stores_rack_crates", Transform3D(cell.basis, cell.origin - Vector3(0, 0.31, 0)), null)
 
 
 ## One shelf: a steel board with a lit lip, `length` long, its top just under
@@ -3717,15 +3834,111 @@ func _shelf(at: Vector3, length: float, side_on: bool) -> void:
 	_target().add_child(_part(lip, at + Vector3(0, -0.31, 0) + out, Color(0.45, 0.9, 1.0), true))
 
 
-## The garage: hazard stripes framing the way in and a tool wall at the back
-## once whole. The bays are painted by each parked vehicle's display.
+## The garage: hazard stripes framing the way in; the bays are painted by
+## each parked vehicle's display, with a plate at its foot naming it
+## (`_bay_plate`). Whole (Caleb's draft): the first bay on a lit turntable,
+## the second up on a lift, a roll-up door in a hazard frame on the back
+## wall, the tool wall and chest on the left, tire stacks in the back
+## corner and a lane painted down the middle.
 func _furnish_garage() -> void:
-	var w := socket_size.x
 	var hazard := Color(0.85, 0.65, 0.15)
 	for side: float in [-1.0, 1.0]:
 		_target().add_child(_part(Vector3(0.2, 0.025, 1.0), Vector3(side * (room_door.x * 0.5 - 0.1), 0.015, -0.5), hazard.darkened(0.3)))
-	if room_open("garage"):
-		_target().add_child(_part(Vector3(w - 1.4, 1.6, 0.04), Vector3(0, 1.9, -socket_size.z + 0.15), Color(0.2, 0.2, 0.22)))
+	if not room_open("garage"):
+		return
+	var back := -socket_size.z
+	var dark := Color(0.12, 0.12, 0.13)
+	# The turntable, lit from over it.
+	var bay := style_room_spot("bay", 0, "bays", true).origin * Vector3(1, 0, 1)
+	var table := Node3D.new()
+	table.name = "Turntable"
+	table.position = bay
+	_target().add_child(table)
+	table.add_child(_cylinder(TURNTABLE_RADIUS, TURNTABLE_HIGH, Vector3(0, TURNTABLE_HIGH * 0.5, 0), dark))
+	table.add_child(_ring(TURNTABLE_RADIUS - 0.1, Vector3(0, TURNTABLE_HIGH + 0.002, 0), Color(0.92, 0.95, 1.0), 0.04))
+	if _kit_piece("garage_turntable", Transform3D.IDENTITY, null, table):
+		for child in table.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+	# The lift: a solid deck on four posts.
+	var lift_at := style_room_spot("bay", 1, "bays", true).origin * Vector3(1, 0, 1)
+	var deck := _box(Vector3(LIFT_DECK.x, 0.12, LIFT_DECK.y), lift_at + Vector3(0, LIFT_BAY_HIGH - 0.06, 0), _shell("seal"))
+	deck.name = "LiftDeck"
+	var posts := Node3D.new()
+	posts.name = "LiftPosts"
+	deck.add_child(posts)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			posts.add_child(_part(Vector3(0.14, 1.5, 0.14), Vector3(sx * (LIFT_DECK.x * 0.5 + 0.05), 0.75 - LIFT_BAY_HIGH + 0.06,
+					sz * (LIFT_DECK.y * 0.5 - 0.15)), hazard))
+	if _kit_piece("garage_lift", Transform3D(Basis.IDENTITY, lift_at), deck):
+		posts.visible = false
+	# The roll-up door in its hazard frame on the back wall.
+	var door := Node3D.new()
+	door.name = "RollDoor"
+	door.position = Vector3(0, 0, back)
+	_target().add_child(door)
+	door.add_child(_part(Vector3(DOOR_WIDE, 3.6, 0.04), Vector3(0, 1.8, 0.03), Color(0.3, 0.31, 0.33)))
+	for side: float in [-1.0, 1.0]:
+		door.add_child(_part(Vector3(0.28, 3.9, 0.16), Vector3(side * (DOOR_WIDE * 0.5 + 0.14), 1.95, 0.08), hazard))
+	door.add_child(_part(Vector3(DOOR_WIDE + 0.56, 0.3, 0.16), Vector3(0, 3.8, 0.08), hazard))
+	if _kit_piece("garage_door", Transform3D.IDENTITY, null, door):
+		for child in door.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+	# The tool wall and its chest on the left-hand wall, between the bays.
+	var chest := _box(Vector3(0.55, 1.0, 1.2), TOOL_WALL + Vector3(0.3, 0.5, -0.2), _shell("seal"))
+	chest.name = "ToolChest"
+	var board := _part(Vector3(0.04, 1.3, 2.6), TOOL_WALL + Vector3(0.03, 1.8, 0), dark)
+	board.name = "ToolBoard"
+	_target().add_child(board)
+	if _kit_piece("garage_tool_wall", _spot(TOOL_WALL, PI / 2.0), chest):
+		board.visible = false
+	# Tire stacks in the back right corner.
+	var tires := _box(Vector3(0.75, 1.0, 1.55), TIRES + Vector3(0, 0.5, 0), _shell("seal"))
+	tires.name = "Tires"
+	_kit_piece("garage_tires", _spot(TIRES, -PI / 2.0), tires)
+	# The lane: a dashed line down the middle from the way in to the door,
+	# and a stripe across in front of the door.
+	var lane := Node3D.new()
+	lane.name = "Lane"
+	_target().add_child(lane)
+	for n in 5:
+		lane.add_child(_part(Vector3(0.12, 0.012, 0.9), Vector3(0, 0.006, -1.4 - 1.6 * float(n)), hazard))
+	lane.add_child(_part(Vector3(DOOR_WIDE, 0.012, 0.15), Vector3(0, 0.006, back + 0.6), hazard))
+	if Look.enabled:
+		var lamp := Look.lamp(Color(0.95, 0.96, 1.0), 1.4, 4.5)
+		lamp.position = bay + Vector3(0, 3.2, 0)
+		_target().add_child(lamp)
+
+
+## The lit plate at a garage bay's foot naming the vehicle parked in it,
+## under `display`, on the floor however high the bay is.
+func _bay_plate(display: Display) -> void:
+	var plate := Node3D.new()
+	plate.name = "BayPlate"
+	plate.position = Vector3(0, -display.position.y, 1.95)
+	display.add_child(plate)
+	var post := _part(Vector3(0.1, 0.6, 0.1), Vector3(0, 0.3, 0), Color(0.12, 0.12, 0.13))
+	plate.add_child(post)
+	var face := _part(Vector3(0.84, 0.44, 0.05), Vector3(0, 0.68, 0), Color(0.1, 0.1, 0.11))
+	face.rotation.x = -deg_to_rad(35.0)
+	plate.add_child(face)
+	if Look.enabled:
+		var piece := Look.base_kit("garage_bay_plate", _kit_surfaces())
+		if piece != null:
+			post.visible = false
+			face.visible = false
+			plate.add_child(piece)
+	var title := _label(ItemDB.item_name(display.item_id).to_upper(), Color(1.0, 0.85, 0.65), 0.08)
+	title.name = "Name"
+	title.outline_size = 0
+	title.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	title.width = 700.0
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.rotation.x = -deg_to_rad(35.0)
+	title.position = Vector3(0, 0.7, 0.06)
+	plate.add_child(title)
 
 
 ## The firing range: a long hall behind the back wall. Past the firing line
@@ -4735,12 +4948,11 @@ func _seal_corridor() -> void:
 ## wall, the garage a hatch where its second bay will be, the armory's heavy
 ## wall a post at the back once the armory is whole, the range a slab at the
 ## test lane's end, the bench's own upgrades a tag on the bench and the
-## finish a post beside the plan table. Plus what an upgrade adds once owned: the
-## garage's lift and the finish's trim.
+## finish a post beside the plan table. Plus what an upgrade adds once owned:
+## the finish's trim (the whole garage's turntable and lift are its own,
+## `_furnish_garage`).
 func _build_gates() -> void:
 	var side := socket_size.x * 0.5
-	var hazard := Color(1.0, 0.62, 0.22)
-	var dark := Color(0.15, 0.15, 0.17)
 	for room: String in BasePlan.ROOMS:
 		var opens := str(BasePlan.ROOMS[room]["opens"])
 		var xf := room_transform(room)
@@ -4750,16 +4962,6 @@ func _build_gates() -> void:
 	if not owns("bay_second"):
 		var bay := room_spot("bay", 1).origin * Vector3(1, 0, 1)
 		_add_bulkhead("bay_second", garage * _spot(bay + Vector3(0, 0, -1.4), 0.0), "hatch")
-	if owns("garage_full") and room_style("garage") == "bays":
-		# The lift: a turntable under the first bay (the bike on it stays still like every other display).
-		var lift := Node3D.new()
-		lift.name = "Lift"
-		lift.transform = spot_transform("bay", 0)
-		lift.add_child(_part(Vector3(2.7, 0.05, 2.7), Vector3(0, 0.035, 0), dark))
-		for edge: float in [-1.0, 1.0]:
-			lift.add_child(_part(Vector3(2.7, 0.06, 0.08), Vector3(0, 0.04, edge * 1.35), hazard, true))
-			lift.add_child(_part(Vector3(0.08, 0.06, 2.7), Vector3(edge * 1.35, 0.04, 0), hazard, true))
-		_keep(lift)
 	if owns("armory_alcove") and not owns("heavy_wall"):
 		_add_bulkhead("heavy_wall", room_transform("armory") * _spot(Vector3(side - 0.4, 0, -socket_size.z + 0.9), -PI / 2.0), "post")
 	# The firing range: the starter bunker has a small test lane at the end
@@ -5237,10 +5439,16 @@ func _fill(display: Display) -> void:
 			vehicle.free()
 			visual.name = "Body"
 			model.add_child(visual)
-			# Parked nose-out, on a painted bay.
+			# Parked nose-out, on a painted bay (the whole garage's turntable
+			# and lift, in its own style, are their own floor), with a plate
+			# at its foot naming it there.
 			model.rotation.y = PI
-			display.add_child(_part(Vector3(2.2, 0.02, 3.4), Vector3(0, 0.01, 0), Color(0.75, 0.6, 0.15)))
-			display.add_child(_part(Vector3(2.0, 0.03, 3.2), Vector3(0, 0.012, 0), Color(0.2, 0.2, 0.21)))
+			var own_style := room_style("garage") == "bays"
+			if not (own_style and room_open("garage") and display.index < 2):
+				display.add_child(_part(Vector3(2.2, 0.02, 3.4), Vector3(0, 0.01, 0), Color(0.75, 0.6, 0.15)))
+				display.add_child(_part(Vector3(2.0, 0.03, 3.2), Vector3(0, 0.012, 0), Color(0.2, 0.2, 0.21)))
+			if own_style:
+				_bay_plate(display)
 			box = Vector3(1.2, 1.4, 2.4)
 			box_at = Vector3(0, 0.7, 0)
 			plate_at = Vector3(0, 1.75, 0)
