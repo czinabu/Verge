@@ -65,6 +65,15 @@ const SHOP_HEIGHT := 6.0
 ## Where each front stands, in the shop list's order: [side, z]. Side -1 is
 ## the west side of the street (facing east), 1 the east side.
 const ROW_SLOTS := [[-1.0, 80.0], [1.0, 80.0], [-1.0, 104.0], [1.0, 104.0], [-1.0, 128.0], [1.0, 128.0]]
+## The block of studios over each shop (`_build_shop`, modelled as a
+## "shopfront"): it stands on the shop's roof (SHOP_ROOF), set back from its
+## front so the street's canopy ribs clear it, floors SHOP_STOREY apart (two
+## to the shop's roof, so the rooms drawn behind its glass line up). Each
+## slot's look and floors: [style, floors].
+const SHOP_ROOF := 8.2
+const SHOP_SETBACK := 1.2
+const SHOP_STOREY := 4.1
+const SHOP_LOOKS := [["gallery", 3], ["screen", 4], ["bands", 2], ["gallery", 4], ["screen", 3], ["bands", 2]]
 ## Shoppers keep to a lane either side of the street's middle, so they never
 ## walk through the benches down it.
 const ROW_LANE := 3.5
@@ -201,6 +210,8 @@ const SPIRE_TOP := 194.0
 ## ask: tall and grand from the ground).
 const TOWER_HEIGHTS := [230.0, 135.0, 175.0, 120.0, 260.0, 150.0, 205.0, 140.0]
 const TOWER_SIZE := 10.0
+## The near towers' looks, round the ring (`tools/blender/buildings/tower.py`).
+const TOWER_LOOKS := ["fins", "bands", "diagrid"]
 ## Tops of the tower decks and skybridges. Three boot kicks reach 15 m.
 const DECK_HEIGHT := 15.0
 ## The gate terrace: how far north, and how many arches (worlds fill the
@@ -532,31 +543,21 @@ func _build_towers() -> void:
 		var tall: float = TOWER_HEIGHTS[i]
 		var at := _at(TOWER_RING, bearing)
 		var yaw := -deg_to_rad(bearing)
-		# Three tiers stepping in as they climb, each with lit seams, and a
-		# crown light on top.
+		# Three tiers stepping in as they climb over a clad foot up to the
+		# landing deck, a crown and a mast on top: modelled in Blender
+		# (`_building`'s "tower"), each of the ring one of a kind.
+		var foot := DECK_HEIGHT - 0.5
 		var tiers := [[TOWER_SIZE, 0.0, tall * 0.55], [TOWER_SIZE * 0.75, tall * 0.55, tall * 0.85],
 				[TOWER_SIZE * 0.5, tall * 0.85, tall]]
 		var color: Color = [CYAN, MAGENTA][i % 2]
-		# The foot, up to the landing deck, is clad in plate where people
-		# walk past it; the glass starts above.
-		var foot := DECK_HEIGHT - 0.5
-		_solid(Vector3(TOWER_SIZE, foot, TOWER_SIZE), at + Vector3(0, foot * 0.5, 0), CLADDING, yaw)
-		tiers[0][1] = foot
+		var crown := ["spire", 12.0] if i % 2 == 1 else ["lantern", 8.0]
+		_building("tower", TOWER_SIZE, TOWER_SIZE, tall * 0.55, at, yaw, color, tall,
+				{"style": TOWER_LOOKS[i % TOWER_LOOKS.size()], "tiers": tiers, "podium": foot, "crown": crown,
+				"mast": tall * 1.12, "storey": 4.0}, _tower_glass)
 		# A light strip at the foot and a lamp washing up the plate from the
 		# deck side, so the cladding reads at night.
 		_part(self, Vector3(TOWER_SIZE + 0.1, 0.12, TOWER_SIZE + 0.1), at + Vector3(0, 0.3, 0), color, true, yaw)
 		_foot_lights.append(at - at.normalized() * (TOWER_SIZE * 0.5 + 5.0) + Vector3(0, 2.5, 0))
-		for tier: Array in tiers:
-			var w: float = tier[0]
-			var size := Vector3(w, tier[2] - tier[1], w)
-			var centre := at + Vector3(0, (tier[1] + tier[2]) * 0.5, 0)
-			_solid(size, centre, _tower_glass, yaw)
-			# Lit corners only: the windows are the material's.
-			_add_seams(centre, size, yaw, color, size.y + 1.0)
-			# A bright band where each tier steps in.
-			_part(self, Vector3(w + 0.12, 0.25, w + 0.12), centre + Vector3(0, size.y * 0.5 - 0.15, 0), color, true, yaw)
-		_part(self, Vector3(TOWER_SIZE * 0.5 + 0.3, 0.3, TOWER_SIZE * 0.5 + 0.3), at + Vector3(0, tall, 0), color, true)
-		_part(self, Vector3(0.25, tall * 0.12, 0.25), at + Vector3(0, tall * 1.06, 0), color, true)
 		_solid(Vector3(TOWER_SIZE + 8.0, 0.5, TOWER_SIZE + 8.0), at + Vector3(0, DECK_HEIGHT - 0.25, 0), DARK, yaw)
 		_add_marker("landing_deck", at + Vector3(0, DECK_HEIGHT + 0.1, 0) + Basis(Vector3.UP, yaw)
 				* Vector3(0, 0, TOWER_SIZE * 0.5 + 2.0))
@@ -926,7 +927,7 @@ func _build_market_row() -> void:
 		var at := Vector3(side * STREET_HALF, 0, float(slot[1]))
 		# West side faces east (+X), east side faces west.
 		var yaw := PI / 2.0 if side < 0.0 else -PI / 2.0
-		_build_shop(listed[i], at, yaw)
+		_build_shop(listed[i], at, yaw, i)
 		if not await _pause():
 			return
 
@@ -935,7 +936,7 @@ func _build_market_row() -> void:
 ## name on the fascia and on a blade sign hung over the street, a counter
 ## inside with its keeper behind it and the till's screen on top, and the
 ## room fitted out for its trade (`_fit_out`). Local +Z is the street.
-func _build_shop(entry: Dictionary, at: Vector3, yaw: float) -> void:
+func _build_shop(entry: Dictionary, at: Vector3, yaw: float, slot := 0) -> void:
 	var id: String = entry.get("id", "")
 	var trade: Array = TRADES.get(id, [str(entry.get("blurb", "")).to_upper(), Color(0.8, 0.85, 1.0)])
 	var color: Color = trade[1]
@@ -944,17 +945,20 @@ func _build_shop(entry: Dictionary, at: Vector3, yaw: float) -> void:
 	var d := SHOP_DEPTH
 	var h := SHOP_HEIGHT
 	var door := 12.0 if id == "garage" else 3.6
-	# The shell, its inside panelled pale.
+	# The shell and the block of studios over it (`_building`'s
+	# "shopfront": its walls, roof and fascia solid, modelled in Blender),
+	# its inside panelled pale.
 	_slab(Vector3(w, 0.04, d), f * Vector3(0, 0, -d * 0.5), DARK, yaw)
-	_solid(Vector3(w, h + 2.0, 0.4), f * Vector3(0, (h + 2.0) * 0.5, -d), WALL, yaw)
+	var block := d + 0.2 - SHOP_SETBACK
+	var look: Array = SHOP_LOOKS[slot % SHOP_LOOKS.size()]
+	_building("shopfront", w + 0.4, block, SHOP_ROOF + SHOP_STOREY * float(look[1]),
+			f * Vector3(0, 0, -(SHOP_SETBACK + block * 0.5)), yaw, color, SHOP_STOREY,
+			{"style": look[0], "from": SHOP_ROOF, "setback": SHOP_SETBACK, "fascia": [h, 0.25], "storey": SHOP_STOREY})
 	for s: float in [-1.0, 1.0]:
-		_solid(Vector3(0.4, h + 2.0, d), f * Vector3(s * w * 0.5, (h + 2.0) * 0.5, -d * 0.5), WALL, yaw)
 		_solid(Vector3(0.05, h, d - 0.5), f * Vector3(s * (w * 0.5 - 0.23), h * 0.5, -d * 0.5), INSIDE, yaw, false)
 	_solid(Vector3(w - 0.5, h, 0.05), f * Vector3(0, h * 0.5, -d + 0.23), INSIDE, yaw, false)
-	_solid(Vector3(w + 0.4, 0.4, d), f * Vector3(0, h + 2.0, -d * 0.5), WALL, yaw)
 	_solid(Vector3(w - 0.5, 0.05, d - 0.5), f * Vector3(0, h - 0.03, -d * 0.5), INSIDE, yaw, false)
-	# The fascia over the windows, the shop's name and trade on it.
-	_solid(Vector3(w + 0.4, 2.0, 0.5), f * Vector3(0, h + 1.0, 0), DARK, yaw)
+	# The shop's name and trade on the fascia.
 	_part(self, Vector3(w + 0.4, 0.06, 0.06), f * Vector3(0, h + 0.02, 0.28), color, true, yaw)
 	_sign(str(entry.get("name", "")).to_upper(), f * Vector3(0, h + 1.25, 0.27), yaw, 1.0, color)
 	_sign(trade[0], f * Vector3(0, h + 0.5, 0.27), yaw, 0.3, Color(0.88, 0.9, 0.95))
@@ -2077,19 +2081,24 @@ func _dress(art: Node3D) -> void:
 ## shadow and the model carries the lit seams (`_dress_buildings`).
 ## Otherwise the box is drawn plain with lit seams every `spacing` metres.
 func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: float, color: Color,
-		spacing: float, extra := {}) -> void:
+		spacing: float, extra := {}, plain: Material = null) -> void:
+	if plain == null:
+		plain = WALL
 	# The game's storey, which the model's floors and the rooms drawn
 	# behind its glass both follow: homes about 3.6 m, halls about 4.5 m.
-	var storey := h / maxf(1.0, roundf(h / (3.6 if kind == "residence" else 4.5)))
+	var storey: float = extra.get("storey", h / maxf(1.0, roundf(h / (3.6 if kind == "residence" else 4.5))))
 	# Each building is one of a kind: its style names its file.
 	var entry := {"kind": kind, "file": "%s_%s_%dx%dx%d" % [kind, str(extra.get("style", kind)), roundi(w * 10.0),
 			roundi(d * 10.0), roundi(h * 10.0)], "w": w, "d": d, "h": h, "storey": storey}
 	entry.merge(extra)
 	_style_features(entry)
-	var size := Vector3(w, h, d)
-	var place := Transform3D(Basis(Vector3.UP, yaw), foot + Vector3(0, h * 0.5, 0))
+	# A box may start above its foot ("from": a shopfront's block stands on
+	# the shop's roof, the shop itself open below it).
+	var base: float = entry.get("from", 0.0)
+	var size := Vector3(w, h - base, d)
+	var place := Transform3D(Basis(Vector3.UP, yaw), foot + Vector3(0, (h + base) * 0.5, 0))
 	var modelled := Look.enabled and ResourceLoader.exists(BUILDINGS + str(entry["file"]) + ".glb")
-	_solid(size, place.origin, WALL, yaw, true, not modelled)
+	_solid(size, place.origin, plain, yaw, true, not modelled)
 	if modelled:
 		_shadow_parts.append([size, place])
 	else:
@@ -2100,7 +2109,7 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 	var turn := Transform3D(Basis(Vector3.UP, yaw), foot)
 	for part: Variant in _style_solids(entry):
 		if part is Array:
-			_solid(part[0], turn * (part[1] as Vector3), WALL, yaw, true, not modelled)
+			_solid(part[0], turn * (part[1] as Vector3), plain, yaw, true, not modelled)
 			if modelled:
 				_shadow_parts.append([part[0], Transform3D(turn.basis, turn * (part[1] as Vector3))])
 		elif part is Dictionary:
@@ -2140,6 +2149,14 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 ##            width, front z, back z, height]).
 ##   homes    "planters": troughs on the roof and the balconies ([x, soil
 ##            height, z, size] each, a clump of leaves in each).
+##   shopfront (Market Row, `_build_shop`) "from": the shop's roof, where
+##            the block over it starts; "setback": how far the block stands
+##            back from the shop's front; "fascia": [its foot, how far it
+##            stands out]; "planters": troughs on the terrace in front of
+##            the block. The shop's walls, roof and fascia are its solids.
+##   tower    (the near ring, `_build_towers`) "tiers": [[side, from, to],
+##            ...], the first the box; "podium": the clad foot's top;
+##            "crown": [lantern or spire, height]; "mast": the mast's top.
 static func _style_features(entry: Dictionary) -> void:
 	var w: float = entry["w"]
 	var d: float = entry["d"]
@@ -2165,6 +2182,14 @@ static func _style_features(entry: Dictionary) -> void:
 		"hall":
 			entry["towers"] = [[-(w * 0.5 + 2.5), d * 0.5 - 2.5, 5.0, 24.0], [w * 0.5 + 2.5, d * 0.5 - 2.5, 5.0, 24.0]]
 			entry["keep"] = [6.0, -1.5, -(d * 0.5 - 0.5), h + 7.0]
+	match str(entry["kind"]):
+		"shopfront":
+			# Three troughs along the terrace on the shop's roof.
+			var terrace := d * 0.5 + (float(entry["setback"]) + float(entry["fascia"][1])) * 0.5
+			var spots := []
+			for x: float in [-w * 0.33, 0.0, w * 0.33]:
+				spots.append([x, float(entry["from"]) + 0.4, terrace, 0.6])
+			entry["planters"] = spots
 	if str(entry["kind"]) == "residence":
 		# A roof garden: four big troughs; on wraparound balconies, a trough
 		# at each end of every face, every other floor.
@@ -2195,6 +2220,45 @@ static func _style_solids(entry: Dictionary) -> Array:
 	var d: float = entry["d"]
 	var h: float = entry["h"]
 	var out := []
+	match str(entry["kind"]):
+		"shopfront":
+			# The shop's shell: its side walls, back, roof and fascia, open
+			# at the front for its windows and door (`_build_shop`).
+			var base: float = entry["from"]
+			var setback: float = entry["setback"]
+			var fascia: Array = entry["fascia"]
+			var front := d * 0.5 + setback
+			for side: float in [-1.0, 1.0]:
+				out.append([Vector3(0.4, base, d + setback), Vector3(side * (w * 0.5 - 0.2), base * 0.5, setback * 0.5)])
+			out.append([Vector3(w - 0.8, base, 0.4), Vector3(0, base * 0.5, -d * 0.5 + 0.2)])
+			out.append([Vector3(w, 0.4, d + setback), Vector3(0, base - 0.2, setback * 0.5)])
+			var foot: float = fascia[0]
+			out.append([Vector3(w, base - 0.2 - foot, float(fascia[1]) * 2.0), Vector3(0, (foot + base - 0.2) * 0.5, front)])
+		"tower":
+			var tiers: Array = entry["tiers"]
+			for k in range(1, tiers.size()):
+				var tier: Array = tiers[k]
+				out.append([Vector3(tier[0], float(tier[2]) - float(tier[1]), tier[0]),
+						Vector3(0, (float(tier[1]) + float(tier[2])) * 0.5, 0)])
+			var top_tier: Array = tiers[-1]
+			var side: float = top_tier[0]
+			var top: float = top_tier[2]
+			var crown: Array = entry["crown"]
+			var tall: float = crown[1]
+			var base := top + tall
+			if str(crown[0]) == "lantern":
+				out.append([Vector3(side, tall, side), Vector3(0, top + tall * 0.5, 0)])
+			else:
+				var cap := PackedVector3Array()
+				for cx: float in [-1.0, 1.0]:
+					for cz: float in [-1.0, 1.0]:
+						cap.append(Vector3(cx * side * 0.5, top, cz * side * 0.5))
+				cap.append(Vector3(0, top + tall, 0))
+				out.append(cap)
+				base = top + tall * 0.7
+			var mast: float = entry["mast"]
+			out.append([Vector3(0.6, mast - base, 0.6), Vector3(0, (mast + base) * 0.5, 0)])
+			return out
 	if str(entry.get("style", "")) != "station":
 		# The rail round the roof (`concourse.roof_rail`: 0.25 m in from the
 		# walls, a metre high).
@@ -2285,7 +2349,11 @@ func _dress_buildings(art: Node3D) -> void:
 		if not b["modelled"]:
 			continue
 		var entry: Dictionary = b["model"]
-		var model := Look.building_model(BUILDINGS + str(entry["file"]) + ".glb", _building_looks(b["color"]))
+		var looks := _building_looks(b["color"])
+		if entry["kind"] == "tower":
+			# A near tower's glass is the megacity's, lit floor by floor.
+			looks = looks.merged({"glass": _tower_glass}, true)
+		var model := Look.building_model(BUILDINGS + str(entry["file"]) + ".glb", looks)
 		if model == null:
 			continue
 		model.transform = Transform3D(Basis(Vector3.UP, float(b["yaw"])), b["foot"])

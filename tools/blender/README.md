@@ -119,7 +119,7 @@ A world's buildings are built from code in `buildings/` with the kit in
 `bkit.py` (faces built straight into one mesh: walls cut round their
 windows, recesses, ledges, parapets, soot, joints, lamps, pipes), one
 module an archetype (Ashfront's `block.py`, `hall.py`, `shed.py`,
-`stack.py`; the Concourse's `civic.py` and `residence.py`, from its own
+`stack.py`; the Concourse's `civic.py`, `residence.py`, `shopfront.py` and `tower.py`, from its own
 clean glass-and-alloy parts in `concourse.py`). Each
 is modelled round its footprint's middle on the ground its solid box
 stands on, at that box's exact size; the faces only name a kit material (concrete,

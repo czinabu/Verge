@@ -29,12 +29,13 @@ date in the same PR.
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
 - The district buildings (the clan hall, the quarters, the four apartment
-  blocks, the arena's gatehouse, the transit hall) are modelled in Blender
+  blocks, the arena's gatehouse, the transit hall, Market Row's shopfronts
+  and the eight near towers) are modelled in Blender
   with the pipeline Ashfront uses (`tools/blender/README.md`, "Buildings"),
   from the Concourse's own kit (`tools/blender/buildings/concourse.py`:
   glass curtain walls behind steel fins, alloy panels, floor plates, lit
   seams, loggias, canopies; never worn or broken), archetypes `civic.py`
-  and `residence.py`. Each building looks like what it is (Caleb's
+  `residence.py`, `shopfront.py` and `tower.py`. Each building looks like what it is (Caleb's
   call), not only a different pattern of windows: its `style` picks its
   design and names its file. The clan hall (`hall`) is a citadel: two
   corner towers with pyramid caps, the clans' banners on them, and a
@@ -46,7 +47,23 @@ date in the same PR.
   along it with a train standing at the platform under a canopy. The
   apartment blocks (`loggia`, `braced`, `ribbon`, `spine`) wear roof
   gardens (planters, paths, benches), and the ribbon block has planters
-  on its balconies; their greenery is `PlazaDress`'s. A map makes each
+  on its balconies; their greenery is `PlazaDress`'s. Each shop on
+  Market Row is a walk-in room under a block of studios (`shopfront`,
+  `_build_shop`, its look and floors from `SHOP_LOOKS`: a glass
+  `gallery`, deep `bands` or a big lit `screen` in the shop's colour):
+  the block stands on the shop's roof (`SHOP_ROOF`, the entry's "from",
+  where its solid box starts) set back `SHOP_SETBACK` so the street's
+  canopy ribs clear it, a planted terrace in front of it; the shop's side
+  and back walls, roof and fascia are the style's solids, so the room
+  stays open at the front, and the game still builds its windows, door,
+  counter and pale lining. The fascia keeps to its 0.25 m face, where the
+  game hangs the shop's name. The near towers (`tower`, `_build_towers`,
+  `TOWER_LOOKS`: steel `fins`, lit `bands` or a `diagrid`) keep their three
+  tiers, clad foot under the landing deck and a lantern or spire crown
+  with a mast, all solid; their glass is the megacity's window shader
+  (`_tower_glass`, the kit's `glass`), so they light floor by floor like
+  the city, and the deck, its struts and the skybridges stay the map's.
+  A map makes each
   through `_building` (`w` across its front, `d` deep, `h` tall, its foot,
   the way its front faces, its accent colour, its style): its solid box is
   the collision whatever is drawn, and it is listed in `building_models`
@@ -76,7 +93,8 @@ date in the same PR.
   says when a model is missing or no longer fits its box. Check by eye
   with `visual_check.tscn -- <dir> --hub-only` (its `clan_hall`,
   `quarters`, `apartments`, `arena_gate`, `stadium`, `transit`,
-  `terminal` and `home_lift` views).
+  `terminal`, `home_lift`, `shopfronts`, `shop_alley`, `towers` and
+  `tower_foot` views).
 - The gate terrace (`worlds/plaza/map.gd` `_build_gates`, Caleb's yes to
   "make the gates show their worlds"): an open arch carries only what reads
   from across the plaza: its world's name, its risk (`gate_stakes`, read
@@ -116,7 +134,7 @@ date in the same PR.
   same ring (Caleb's call: one arrival spot), and the lift home stands
   beside it (`_build_home_lift`, between two podiums, its lit door facing
   the spire), so the way back to your base is where you arrive. The
-  quarters building is now the residences' lobby; its new use is to come. Check by eye with
+  quarters building is now the residences' lobby; it is to become a flight club, the home of the hub's ring races and time trials (Caleb's pick, still to build). Check by eye with
   `visual_check.tscn -- <dir> --arrival-well-only`.
   You walk into a portal that travels to go (`PlazaView.walks_in`: an open
   world gate and the lift home), and it takes you at once, straight into
