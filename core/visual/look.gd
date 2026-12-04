@@ -5924,6 +5924,10 @@ func _dress_cache(cache: LootContainer) -> void:
 	marker.mesh = band
 	marker.position.y = size.y * (0.2 if cache.is_bag else 0.55)
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if cache.label == LootContainer.AMMO_LABEL:
+		# An ammo can is a small map prop: drawn out to the distance for
+		# its size and casting no sun shadow, like the litter it matches.
+		_limit_draw_distance(cache)
 
 
 ## A salvage crate (`SalvageCrate`, DESIGN.md "The Dune Sea"): a dented
