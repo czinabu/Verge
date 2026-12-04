@@ -1,126 +1,294 @@
-"""The run cycles (the jog and the sprint), keyed for `keyer.py`.
+"""The run cycles (the jog and the sprint), for
+`keyer.py`, taken from motion capture of real runners.
 
-The library's jog kept a foot on the ground only about 27% of its cycle and
-locked the knees straight at push-off (measured by `tests/run_feel_tests.gd`
-on the Test Range); real running keeps a foot down most of the time at a
-jog (70 to 80%) and about half to 60% of it flat out, with the knees bent
-through the whole stride (landing and pushing off at 15 to 45 deg). These
-are keyed from that: each foot lands ahead of the hips and slides back
-under them at an even pace (the game reads the run's speed off that
-planted foot, `Locomotion`), peels off heel first behind, and swings
-through high and folded; the hips are lowest at mid-stance and highest in
-the short flight, the trunk turns a little against the legs, and the arms
-swing loosely, bent near 90 deg, each against the opposite leg.
+Hand-keyed cycles never looked like running (Caleb: the arms stayed up at
+the chest, the hips turned with the shoulders, and it must look
+symmetrical, swing every joint as a runner's does and never read as a
+speed walk). So each cycle comes from the CMU Graphics Lab Motion Capture
+Database (free for commercial use, no credit required; assets/LICENSES.md):
+`tools/blender/mocap/gait_cycle.py` averages every stride of a runner's
+takes into one table (`mocap/*.json`), the left side made the mirror of
+the right half a cycle on. Here the table becomes keys: the ankles and the
+hips where the runner had them (scaled to each body's leg), the foot's
+heel lift, the pelvis turning and dropping against the chest, and the arms
+along the runner's own upper arm and forearm off each body's shoulders, the
+fist on along the forearm. `tests/run_form_tests.gd` checks every joint's
+swing against a runner's, left against right, and the flight.
 
 Frames at 30 a second, the actor frame (x right, y up, z back). A cycle
 starts with the left foot landing; the right foot runs half a cycle
 behind. The first and last frames are the same pose, so it loops.
 """
+import json
 import math
+import os
 
 WEAPON = ""
 
 
-def _phase_foot(t: float, duty: float, front: float, back: float, lift: float, heel: float,
-		toe_up: float) -> tuple:
-	"""A foot at cycle share `t` (0 = landing): (position, (yaw, heel)).
-
-	On the ground from 0 to `duty`, sliding from `front` ahead to `back`
-	behind at an even pace; then it peels off (heel first) and swings
-	through, lifted up to `lift`, back to `front` for the next landing."""
-	t %= 1.0
-	if t < duty:
-		s = t / duty
-		z = -front + (front + back) * s
-		# The heel rises off the floor over the last third of the stance.
-		h = heel * max(0.0, (s - 0.66) / 0.34) ** 1.5
-		return (0.0, 0.0, z), (0.0, h)
-	s = (t - duty) / (1.0 - duty)
-	# Swung forward on an eased path, folded high under the hips mid-swing.
-	z = back - (front + back) * (0.5 - 0.5 * math.cos(math.pi * s))
-	# Off the ground quickly behind, set down gently in front.
-	y = lift * math.sin(math.pi * s ** 0.75) ** 1.1
-	# The heel stays up as the foot leaves, then the toes come up to land.
-	h = heel * (1.0 - s) ** 2 - toe_up * max(0.0, (s - 0.8) / 0.2)
-	return (0.0, y, z), (0.0, h)
+## The upper arm's length and the forearm's out to the fist's grip point
+## (the forearm, then 0.135 m along the hand), the man's; the keyer scales
+## them to each body's arm.
+UPPER_ARM = 0.25
+FOREARM = 0.375
 
 
-def _cycle(name: str, frames: int, duty: float, front: float, back: float, lift: float, heel: float,
-		toe_up: float, drop: float, bounce: float, lean: float, twist: float, swing: float, width: float) -> dict:
+## How much further forward than the runner's the arms are keyed (radians):
+## measured in the game (`tests/run_form_tests.gd`), the trunk's lean and
+## settle carried them about 10 deg further back than the capture.
+ARM_AHEAD = 0.17
+## How far each collarbone turns forward and back with its arm's swing
+## (radians a radian): the shoulder joint travels with the arm, as
+## `tests/body_unison_tests.gd` asks of real running.
+COLLAR = 0.0
+## The share of the runner's forearm swing across the body kept.
+ACROSS = 0.6
+
+## How near the lowest an ankle gets (metres) counts as the foot down, and
+## over how many samples either end of that the foot eases onto the floor.
+## The capture's cycle is smoothed to a few harmonics, which rounds the
+## time a foot is down into a dip it slides through; `_plant` lays it flat
+## on the floor and sends it back at an even pace, so the feet stay put
+## (and `Locomotion.measure` reads the pace the runner went).
+PLANT = 0.03
+PLANT_EASE = 3
+
+
+def _table(name: str) -> dict:
+	"""A run cycle taken from motion capture (`tools/blender/mocap/gait_cycle.py`),
+	its feet planted (`_plant`)."""
+	path = os.path.join(os.path.dirname(__file__), "mocap", name + ".json")
+	with open(path) as fh:
+		table = json.load(fh)
+	for side in ("L", "R"):
+		table["ankle_" + side] = _plant(table["ankle_" + side])
+	return table
+
+
+def _plant(rows: list) -> list:
+	"""An ankle's path round the cycle with the foot flat on the floor while
+	it is down (within `PLANT` of its lowest), going back at an even pace from
+	where it landed to where it lifts, eased on and off over `PLANT_EASE`
+	samples."""
+	n = len(rows)
+	low = min(r[1] for r in rows)
+	down = [r[1] < low + PLANT for r in rows]
+	if all(down) or not any(down):
+		return rows
+	# The one stretch down, round the loop: from the first down after an up.
+	start = next(i for i in range(n) if down[i] and not down[i - 1])
+	length = 0
+	while down[(start + length) % n] and length < n:
+		length += 1
+	on = rows[start]
+	off = rows[(start + length - 1) % n]
+	out = [list(r) for r in rows]
+	shift = []
+	for k in range(length):
+		u = k / max(length - 1, 1)
+		flat = (on[0] + (off[0] - on[0]) * u, low, on[2] + (off[2] - on[2]) * u)
+		row = rows[(start + k) % n]
+		shift.append([flat[c] - row[c] for c in range(3)])
+	for k in range(-PLANT_EASE, length + PLANT_EASE):
+		i = (start + k) % n
+		if 0 <= k < length:
+			by, w = shift[k], 1.0
+		else:
+			# Either side the foot's shift onto the floor fades out, so it
+			# lands and lifts off smoothly.
+			by = shift[0] if k < 0 else shift[-1]
+			w = 1.0 - (-k if k < 0 else k - length + 1) / (PLANT_EASE + 1)
+			w = w * w * (3.0 - 2.0 * w)
+		out[i] = [rows[i][c] + by[c] * w for c in range(3)]
+	return out
+
+
+def _at(table: dict, key: str, t: float):
+	"""`key` of `table` at cycle share `t`, eased between its samples."""
+	rows = table[key]
+	n = len(rows)
+	x = (t % 1.0) * n
+	i = int(x) % n
+	j = (i + 1) % n
+	u = x - int(x)
+	a, b = rows[i], rows[j]
+	if isinstance(a, list):
+		return tuple(a[c] + (b[c] - a[c]) * u for c in range(len(a)))
+	return a + (b - a) * u
+
+
+def _unit(v: tuple) -> tuple:
+	length = math.sqrt(sum(c * c for c in v)) or 1.0
+	return tuple(c / length for c in v)
+
+
+def _angle(a, b) -> float:
+	"""The angle (radians) between two directions."""
+	a, b = _unit(tuple(a)), _unit(tuple(b))
+	return math.acos(max(-1.0, min(1.0, sum(a[c] * b[c] for c in range(3)))))
+
+
+def _bend_to(up: tuple, fore: tuple, share: float, bend: float) -> tuple:
+	"""`fore` turned in its plane with `up` by `share` of the way from its
+	angle off `up` to `bend` (radians)."""
+	d = sum(up[c] * fore[c] for c in range(3))
+	perp = tuple(fore[c] - d * up[c] for c in range(3))
+	if math.sqrt(sum(c * c for c in perp)) < 1e-6:
+		return fore
+	perp = _unit(perp)
+	angle = _angle(up, fore)
+	angle += (bend - angle) * share
+	return _unit(tuple(math.cos(angle) * up[c] + math.sin(angle) * perp[c] for c in range(3)))
+
+
+def _lean(v: tuple, lean: float) -> tuple:
+	"""`v`, kept against an upright trunk, turned with the trunk leaning
+	forward by `lean` (radians)."""
+	c, s = math.cos(lean), math.sin(lean)
+	return (v[0], v[1] * c + v[2] * s, -v[1] * s + v[2] * c)
+
+
+def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float = 1.0, lift: float = 1.0,
+		arm_swing: float = 1.0, twist: float = 1.0, bounce: float = 1.0, chest: float = 1.0,
+		arm_ahead: float = ARM_AHEAD, across: float = ACROSS, elbow_keep: float = 0.0,
+		collar: float = COLLAR, tuck: float = 1.0, hips_up: float = 0.0, pelvis: float = 1.0,
+		sway: float = 1.0) -> dict:
+	"""A cycle keyed from a motion-capture `table`: the ankles, hips, pelvis
+	and chest where the runner had them, the arms hung off each body's own
+	shoulders along the runner's upper arm and forearm (kept against the
+	trunk, so they lean with it). `stride` and `lift`
+	stretch the feet's path ahead and behind and up off the ground,
+	`arm_swing` the arms' swing about their average, `twist` the pelvis's
+	and chest's turn, `chest` the chest's alone (0 holds it square over the
+	turning hips) and `bounce` the hips' rise and fall, each about the
+	capture's own (1). `arm_ahead` (radians) carries the arms that much
+	further forward than the runner's, against the game's own lean and
+	settle, which ride them back. `elbow_keep` holds each elbow that share of
+	the way to its average bend (a sprinter's elbows open and close less
+	than a jogger's; at the sprint's quick cadence the runner's whole bend
+	whipped the hand round faster than `tests/hold_steady_tests.gd` allows).
+	`collar` turns each collarbone forward and back with its arm's swing
+	(radians a radian of swing), as a runner's shoulders go with the arms.
+	`tuck` scales how far each upper arm points out to its side, and
+	`hips_up` (m) carries the hips that much higher than the runner's, and
+	`pelvis` scales the pelvis's own turn and drop against the chest, and
+	`sway` the hips' shift side to side."""
 	keys = {"foot_L": [], "foot_R": [], "foot_L_turn": [], "foot_R_turn": [], "hips": [], "turn": [],
-			"hand": [], "off": [], "elbow": [], "off_elbow": []}
-	for f in range(frames + 1):
+			"pelvis": [], "hand": [], "off": [], "elbow": [], "off_elbow": [], "shoulder": [], "off_shoulder": []}
+	mean = {}
+	for k in ("upper_L", "upper_R", "fore_L", "fore_R", "hips"):
+		rows = table[k]
+		mean[k] = tuple(sum(r[c] for r in rows) / len(rows) for c in range(3))
+	bend = {}
+	for side in ("L", "R"):
+		rows = list(zip(table["upper_" + side], table["fore_" + side]))
+		bend[side] = sum(_angle(u, f) for u, f in rows) / len(rows)
+	# Keys run a few frames past either end, round the loop, since the keyer
+	# samples the trunk and the elbows a frame or two ahead and behind.
+	for f in range(-PAD, frames + 1 + PAD):
 		t = f / frames
-		for side, offset, x in (("L", 0.0, -width), ("R", 0.5, width)):
-			pos, turn = _phase_foot(t + offset, duty, front, back, lift, heel, toe_up)
-			keys["foot_" + side].append((f, (pos[0] + x, pos[1], pos[2]), "linear"))
-			keys["foot_" + side + "_turn"].append((f, (0.0, turn[1], 0.0), "linear"))
-		# Two strides a cycle: lowest at each mid-stance (duty / 2 after a
-		# landing), highest half a stride later, in the flight.
-		low = 2.0 * math.pi * 2.0 * (t - duty * 0.5)
-		y = -drop - bounce * 0.5 * (1.0 + math.cos(low))
-		# Over the planted foot: the hips shift a touch toward it.
-		left_down = 0.5 * (1.0 + math.cos(2.0 * math.pi * (t - duty * 0.5)))
-		x = -0.012 * (left_down * 2.0 - 1.0)
-		keys["hips"].append((f, (x, y, -0.02), "linear"))
-		# The trunk leans into the run and turns with the swinging arm: the
-		# right shoulder forward (yaw left) as the left leg lands.
-		yaw = twist * math.cos(2.0 * math.pi * t)
-		keys["turn"].append((f, (yaw, -lean, 0.0), "linear"))
-		# The arms: the right hand forward while the left leg is ahead.
-		a = math.cos(2.0 * math.pi * t)
-		for key, side_x, sign in (("hand", 0.2, 1.0), ("off", -0.2, -1.0)):
-			s = a * sign
-			# On an arc about the shoulder, the elbow held near 90 deg: up to
-			# the chest and in toward the middle in front, down past the hip
-			# pocket behind (clear of it, not brushing the hip).
-			hand = (side_x * (1.0 - 0.25 * s), 1.2 + 0.6 * swing * s + 0.25 * swing * s * s,
-					-0.1 - swing * s)
-			# A loose fist, thumb up and the knuckles forward, tipping in as
-			# it comes forward.
-			thumb = (-0.25 * sign * max(s, 0.0), 1.0, 0.1)
-			knuckles = (0.15 * sign * max(s, 0.0) * -1.0, 0.0, -1.0)
-			keys[key].append((f, hand, thumb, knuckles, "linear"))
-			keys["elbow" if key == "hand" else "off_elbow"].append(
-					(f, (side_x * 2.5, 1.0, 0.45 + 0.1 * s), "linear"))
+		for side in ("L", "R"):
+			x, y, z = _at(table, "ankle_" + side, t)
+			floor = SPRINT_FLOOR
+			x += WIDEN * (-1.0 if side == "L" else 1.0)
+			keys["foot_" + side].append((f, (x, floor + (y - floor) * lift, z * stride), "linear"))
+			keys["foot_" + side + "_turn"].append((f, (0.0, _at(table, "foot_pitch_" + side, t), 0.0), "linear"))
+		hx, hy, hz = _at(table, "hips", t)
+		my = mean["hips"][1]
+		mx = mean["hips"][0]
+		keys["hips"].append((f, (mx + (hx - mx) * sway, my + (hy - my) * bounce + hips_up, hz), "linear"))
+		chest_yaw = _at(table, "chest_yaw", t) * twist * chest
+		keys["turn"].append((f, (chest_yaw, -lean, 0.0), "linear"))
+		keys["pelvis"].append((f, ((_at(table, "pelvis_yaw", t) * twist - chest_yaw * 0.25) * pelvis, PELVIS_ROLL * _at(table, "pelvis_roll", t) * pelvis, 0.0), "linear"))
+		for key, side in (("hand", "R"), ("off", "L")):
+			up = _at(table, "upper_" + side, t)
+			# The arm's swing ahead of its average (radians), the collarbone
+			# going with it.
+			ahead = math.asin(max(-1.0, min(1.0, -_unit(up)[2]))) - math.asin(max(-1.0, min(1.0, -_unit(mean["upper_" + side])[2])))
+			keys["shoulder" if key == "hand" else "off_shoulder"].append((f, (ahead * arm_swing * collar, 0.0, 0.0), "linear"))
+			fore = _at(table, "fore_" + side, t)
+			# The swing stretched about the arm's average lie.
+			up = _lean(_unit(tuple(mean["upper_" + side][c] + (up[c] - mean["upper_" + side][c]) * arm_swing
+					for c in range(3))), lean - arm_ahead)
+			fore = _lean(_unit(tuple(mean["fore_" + side][c] + (fore[c] - mean["fore_" + side][c]) * arm_swing
+					for c in range(3))), lean - arm_ahead)
+			if tuck != 1.0:
+				outward = -1.0 if side == "L" else 1.0
+				if up[0] * outward > 0.0:
+					up = _unit((up[0] * tuck, up[1], up[2]))
+			if elbow_keep > 0.0:
+				fore = _bend_to(up, fore, elbow_keep, bend[side])
+			# Across the body less than the runner (a bare runner's fists
+			# cross toward the middle; here they would cross into a vest).
+			inward = -1.0 if side == "R" else 1.0
+			if fore[0] * inward > 0.0:
+				fore = _unit((fore[0] * across, fore[1], fore[2]))
+			elbow = tuple(UPPER_ARM * c for c in up)
+			fist = tuple(elbow[c] + FOREARM * fore[c] for c in range(3))
+			# The fist's frame as in `_arm`: the hand on along the forearm,
+			# the knuckles ahead and down off it.
+			back = tuple(-c for c in up)
+			d = sum(back[c] * fore[c] for c in range(3))
+			p = _unit(tuple(back[c] - d * fore[c] for c in range(3)))
+			thumb = tuple(0.85 * fore[c] + 0.53 * p[c] for c in range(3))
+			knuckles = tuple(0.53 * fore[c] - 0.85 * p[c] for c in range(3))
+			keys[key].append((f, fist, thumb, knuckles, "linear"))
+			wrist = tuple(elbow[c] + 0.24 * fore[c] for c in range(3))
+			out = _unit(tuple(elbow[c] - 0.5 * wrist[c] for c in range(3)))
+			keys["elbow" if key == "hand" else "off_elbow"].append((f, tuple(elbow[c] + 0.3 * out[c] for c in range(3)), "linear"))
 	return {
 		"name": name,
 		"frames": frames,
 		"marks": {},
-		"loose_fist": 0.6,
+		# Both fists the square stand's half-closed hands, curled tight
+		# alike (a blade's grip on one and a mirrored copy on the other set
+		# the two wrists apart).
+		"fist": "Idle_Stand",
 		"fist_tight": 1.0,
 		"knees_follow": True,
-		"knee_out": 0.6,
-		"tuck": 0.08,
-		# The hands' arc eased in short of the arm's length, so the elbow
-		# keeps its bend and the arm never stops dead out straight.
-		"arm_reach": 0.85,
-		"soft_reach": 0.6,
-		# And the hand's bend off the forearm eased in from 20 degrees, so
-		# the pumping fist turns with the arm smoothly, never stopped dead
-		# at the wrist's limit and then snapped round.
+		"knee_out": 0.0,
+		"absolute_legs": True,
+		# The square stand under it, not the pack's staggered idle: its turned
+		# pelvis set the hips askew over the feet.
+		"base": "Idle_Stand",
+		"hands_from_shoulder": True,
+		"keyed_elbows": True,
+		"arm_reach": 0.95,
+		"soft_reach": 0.88,
 		"soft_wrist": 20.0,
 		"keys": keys,
 	}
 
 
-# The game runs fast (`Actor.walk_speed` 6 m/s, `sprint_speed` 9.5), so
-# `Locomotion` plays a run faster than keyed and lengthens the stride up
-# to 1.7 times to cover the ground. Each cycle is keyed longer and shorter
-# than it shows: the jog plays in about 0.6 s (about 195 steps a minute,
-# a quick runner's cadence at that speed) and the sprint in about 0.42 s
-# (a sprinter's), each planted foot stretched to cover 1.3 to 1.6 m.
-# Measured in the game (`tests/run_feel_tests.gd`), a foot is down about
-# 70% of the jog and 55% of the sprint.
+## How much wider apart than the runner's the feet land (m, each): the
+## runner set them almost on one line, which on the game's broader hips
+## crossed the legs and turned the knees in over the feet.
+WIDEN = 0.05
+## Frames keyed past each end of a cycle.
+PAD = 4
+## The ankle's height standing (m): a foot lifted further (`lift`) rises
+## from here.
+SPRINT_FLOOR = 0.125
+## The keyer's pelvis roll against the capture's (the right hip up).
+PELVIS_ROLL = -1.0
 
-# The jog: a foot down about 70% of the time at the game's 6 m/s (a
-# slower jog keeps one down longer), landing a little ahead of the hips
-# with the knee bent, a low quick swing.
-RUN = _cycle("Verge_Run", 31, duty=0.34, front=0.4, back=0.5, lift=0.18, heel=0.6, toe_up=0.15,
-		drop=0.035, bounce=0.075, lean=0.08, twist=0.12, swing=0.2, width=0.035)
-# The sprint: a foot down a bit over half the time, a longer reach and push
-# behind, the heel kicked up high under the hips, more lean and arm drive.
-SPRINT = _cycle("Verge_Sprint", 30, duty=0.27, front=0.4, back=0.55, lift=0.3, heel=0.9, toe_up=0.1,
-		drop=0.05, bounce=0.05, lean=0.2, twist=0.16, swing=0.25, width=0.03)
+
+# The game runs fast (`Actor.walk_speed` 6 m/s, `sprint_speed` 9.5), so
+# `Locomotion` plays a run faster than keyed and lengthens the stride to
+# cover the ground; each cycle is keyed at the runner's own pace.
+
+# The jog: a runner captured at about 3.4 m/s (CMU subject 35, nine
+# strides), with a little more lean for the game's pace.
+JOG_TABLE = _table("cmu_jog")
+RUN = _from_mocap("Verge_Run", JOG_TABLE, round(JOG_TABLE["seconds"] * 30), lean=0.1, chest=0.55, bounce=0.7)
+# The sprint: a faster runner (CMU subject 16, about 4.2 m/s, four
+# strides) driven harder for the game's 9.5 m/s (`Locomotion` lengthens
+# the stride itself): the knee and heel carried higher, the arms pumping
+# further from the shoulder, more lean, the trunk turning a little less
+# (a rifle carried across the chest rides it, and the off hand on it).
+RUN_TABLE = _table("cmu_run")
+SPRINT = _from_mocap("Verge_Sprint", RUN_TABLE, round(RUN_TABLE["seconds"] * 30), lean=0.19, lift=1.15,
+		arm_swing=1.25, twist=0.85, chest=0.85, arm_ahead=0.3,
+		elbow_keep=0.65, tuck=0.85)
 
 CLIPS = [RUN, SPRINT]

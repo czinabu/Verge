@@ -139,13 +139,14 @@ static func _test_wings(t: Node) -> void:
 	p.cmd.sprint_pressed = true
 	await t.frames(1)
 	p.cmd.sprint_pressed = false
+	await t.frames(int(p.flight.fuel_max * 60.0 * 0.9))
 	p.cmd.sprint = false
 	var kicked := Vector2(p.velocity.x, p.velocity.z).length()
 	await t.frames(60)
 	var carried := Vector2(p.velocity.x, p.velocity.z).length()
-	t.check(kicked > cruising + p.flight.glide_boost * 0.9 and p.flight.charges < p.flight.max_charges,
-			"Shift in a glide boosts you ahead, on a charge (%.1f to %.1f m/s)" % [cruising, kicked])
-	t.check(carried > cruising + p.flight.glide_boost * 0.7 and view.angle_to(Vector3(p.velocity.x, 0, p.velocity.z).normalized()) < 0.05,
+	t.check(kicked > cruising + p.flight.glide_boost * 0.5 and p.flight.fuel < p.flight.fuel_max,
+			"Shift held in a glide thrusts you ahead on the tank (%.1f to %.1f m/s)" % [cruising, kicked])
+	t.check(carried > cruising + 2.0 and view.angle_to(Vector3(p.velocity.x, 0, p.velocity.z).normalized()) < 0.05,
 			"and the glide carries that speed on the way you face (%.1f m/s a second later)" % carried)
 	# Shift + D is the same boost: wings never dash sideways.
 	await t.frames(120)
@@ -160,7 +161,7 @@ static func _test_wings(t: Node) -> void:
 	# Shift looking up, the wings pulled up, climbs, keeping the heading.
 	var climb_heading := Vector3(p.velocity.x, 0, p.velocity.z).normalized()
 	var height := p.global_position.y
-	p.flight.charges = p.flight.max_charges
+	p.flight.fuel = p.flight.fuel_max
 	p.cmd.move.y = -1.0
 	p.cmd.sprint = true
 	p.cmd.sprint_pressed = true
@@ -170,8 +171,8 @@ static func _test_wings(t: Node) -> void:
 	await t.frames(40)
 	p.cmd.sprint = false
 	var flat := Vector3(p.velocity.x, 0, p.velocity.z)
-	t.check(rise > p.flight.glide_boost_climb * 0.8 and p.flight.charges == p.flight.max_charges - 1,
-			"Shift looking up in a glide boosts upward, on a charge (%.1f m/s up)" % rise)
+	t.check(rise > p.flight.glide_boost_climb * 0.8 and p.flight.fuel < p.flight.fuel_max,
+			"Shift looking up in a glide climbs on the tank (%.1f m/s up)" % rise)
 	t.check(p.global_position.y > height + 2.0 and flat.normalized().dot(climb_heading) > 0.95
 			and flat.length() >= p.flight.glide_speed * p.flight.glide_stall - 0.01 and p.flight.is_gliding,
 			"and gains height flying on the same way, never backwards (%.1f m higher)" % (p.global_position.y - height))

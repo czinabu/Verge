@@ -70,7 +70,7 @@ func _ready() -> void:
 	register("shotgun_breacher", "Breacher Shotgun", Rarity.RARE, 850, ["weapon", "firearm", "shotgun"],
 			{"recoil_pattern": "kick", "shot_sound": "shot_shotgun", "fx": "shotgun", "damage": 14.0, "pellets": 8, "headshot_mult": 1.0, "move_spread_deg": 0.8, "fire_interval": 0.75, "mag_size": 6, "ammo_in_mag": 6,
 			"reserve_ammo": 36, "spread_deg": 4.5, "recoil_kick_deg": 2.4, "reload_time": 2.4,
-			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35},
+			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35, "stagger_time": 0.3},
 			"Eight pellets a shot. Devastating in reach of a blade.")
 
 	# Their crafted tiers (DESIGN.md section 10, "Weapon Mk cap"): the same
@@ -93,7 +93,7 @@ func _ready() -> void:
 			"Full-auto spray. Deadly up close, useless at range.")
 	register("pistol_hand_cannon", "Warden Hand Cannon", Rarity.RARE, 750,
 			["weapon", "firearm", "sidearm", "hand_cannon"],
-			{"recoil_pattern": "kick", "shot_sound": "shot_cannon", "fx": "hand_cannon", "semi_auto": true, "damage": 55.0, "headshot_mult": 1.8, "ads_time": 0.2, "move_spread_deg": 1.6, "armor_pierce": 0.25, "fire_interval": 0.55, "mag_size": 6,
+			{"recoil_pattern": "kick", "shot_sound": "shot_cannon", "fx": "hand_cannon", "semi_auto": true, "damage": 55.0, "headshot_mult": 1.8, "stagger_time": 0.25, "ads_time": 0.2, "move_spread_deg": 1.6, "armor_pierce": 0.25, "fire_interval": 0.55, "mag_size": 6,
 			"ammo_in_mag": 6, "reserve_ammo": 30, "reload_time": 2.2, "spread_deg": 0.4,
 			"bloom_per_shot": 1.2, "recoil_kick_deg": 2.6, "max_range": 110.0,
 			"falloff_start": 35.0, "falloff_end": 80.0, "falloff_min": 0.75},
@@ -322,7 +322,7 @@ func _ready() -> void:
 	_rig_tier("boots_thruster_mk3", "Mk3 Thruster Boots", Rarity.EPIC, 2200, "boots_thruster", 3,
 			"Two more charges than the Mk1, the fastest refill, the longest cruise, the hardest dashes and the soonest lunge.")
 	register("wings_glide", "Mk1 Glide Wings", Rarity.RARE, 1000, ["flight_rig"], WINGS_MK1.duplicate(),
-			"Energy and range. Launch, then glide at 20 m/s and dive at 30, faster than any rig, gliding free as it sinks, or hold Shift to soar level and climb slowly on about 55 s of stamina that refills on the ground, the furthest on a bar, with two boosts a flight. Hold right mouse in the air to hover on the pack's jet, indoors too, where they cannot glide. Poor aim and sidearm only while gliding.")
+			"Energy and range. Launch, then glide at 20 m/s and dive at 30, faster than any rig, gliding free as it sinks, or hold Shift to soar level and climb slowly on about 55 s of stamina that refills on the ground, the furthest on a bar, with a small boost tank (hold Shift to thrust, it refills when you let go, slowly after running dry). Hold right mouse in the air to hover on the pack's jet, indoors too, where they cannot glide. Poor aim and sidearm only while gliding.")
 	_rig_tier("wings_glide_mk2", "Mk2 Glide Wings", Rarity.RARE, 1400, "wings_glide", 2,
 			"Stronger boosts, longer glide stamina and a tighter turn.")
 	_rig_tier("wings_glide_mk3", "Mk3 Glide Wings", Rarity.EPIC, 2200, "wings_glide", 3,
@@ -966,8 +966,8 @@ const BOOTS_MK1 := {
 
 ## Glide wings: distance and speed. A free launch, then a 20 m/s glide that
 ## dives to 30 (DESIGN.md "Hero flight": the fastest cruise), held level on
-## Shift (a soar, `soar_accel`), on about 55 s of glide stamina (`glide_heat`; a plain glide spends none, Caleb's call: free glide, fuel for power) that refills in 5 s on the ground only. Two boosts a flight (+8 m/s, or a small lift
-## looking up), refilled on the ground. Aim held in the air flaps a hover
+## Shift (a soar, `soar_accel`), on about 55 s of glide stamina (`glide_heat`; a plain glide spends none, Caleb's call: free glide, fuel for power) that refills in 5 s on the ground only. A small boost tank (2 s of thrust, +10 m/s in all, or a small lift
+## looking up) that refills at 0.2 a second unless burned, 4 s later after running dry. Aim held in the air flaps a hover
 ## (`flap_hover`) on the same stamina, about 6.5 s of it, Space climbing at
 ## 7 m/s, +20% spread, any gun; indoors that hover is all they do (no
 ## glide). Poor aim gliding (+50% spread), sidearm only while gliding, 5%
@@ -977,8 +977,8 @@ const WINGS_MK1 := {
 	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 1.82, "glide_cool": 0.0, "soar_accel": 8.0,
 	"glide_fall_speed": 1.2, "glide_speed": 20.0, "glide_dive_gain": 0.5, "glide_turn_rate": 2.4,
 	"stall_sink": 6.0, "air_dash_speed": 12.0, "air_dash_heat": 0.0, "air_dash_cooldown": 1.0,
-	"glide_boost": 8.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
-	"max_charges": 2, "charge_time": 1.0, "charge_on_ground": true,
+	"glide_boost": 10.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
+	"fuel_max": 2.0, "fuel_regen": 0.2, "fuel_empty_delay": 4.0,
 	"glide_sidearm_only": true, "slide_landing_speed": 18.0, "ground_speed_mult": 0.95,
 	"flight_aim": 1.5, "fall_damage_mult": 1.0, "scan_range": 80.0, "indoor_mult": 0.0,
 	"ceiling": 34.0, "gust_mult": 1.0, "noise_range": 30.0,

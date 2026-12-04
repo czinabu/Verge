@@ -2674,6 +2674,19 @@ Who is shooting you is not marked on screen: reading that is the tactical
 visor's strength (section on helmets), so plain helmets get only the sound
 of the shots and their whizz.
 
+### Bullet weight (Caleb's call)
+
+Gunfire has weight of its own, the way a blade's blow does:
+
+- **Hit slow.** A hit that leaves you with no plates slows your walk to
+  82% for 0.15 s. Plates still holding take it. Every machine works it
+  out from the hit it already sends, so your own game feels it at once.
+- **Limbs.** A round in an arm or a leg does 80% of its damage; the body
+  takes it all and a head more (each gun's `headshot_mult`).
+- **Heavy rounds stagger.** The Breacher up close (inside its falloff) and
+  the Warden hand cannon throw a body with no plates left off balance for
+  a moment (0.3 s and 0.25 s): its attack is cut off and its guard drops.
+
 ### Helmet off (Caleb's call)
 
 A worn helmet can come off and be clipped to the hip, so faces show where

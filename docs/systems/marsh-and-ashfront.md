@@ -20,9 +20,21 @@ date in the same PR.
   spores): only the authority keeps it (`Raid.burst_cloud`,
   `_tick_clouds`) and hurts everyone in it but its own faction through
   `Combat.deal`; clients hear of it through `NetSession._cloud` and draw
-  it from `Raid.cloud_burst`. A beast's body is built in code like the
-  walker's (`Look.SKINS` "creature", `ActorSkin._build_creature`), and a
-  skin marked "bare" shows nothing in the hand. A world makes a kind
+  it from `Raid.cloud_burst`. A beast's body is a model sculpted in Blender
+  (`tools/blender/creatures`, the skin's "model" in `Look.SKINS`): one
+  skinned mesh baked with its hide's colour, normals and glow, worn on the
+  walking skeleton its skin already plays (`CreatureModel.wear`, which
+  rebinds it to that skeleton's rest) and dressed in
+  `creature_baked.gdshader`, whose fine scales or fur (the skin's
+  "detail") repeat across the baked hide and fade with distance. Its
+  surfaces are named for what they are drawn in ("Hide", "Shell", "Bone",
+  "Glow", "Soft", "Weak", "Moss", "Cap", "Fin", "Ice", "Fur"). Its attack
+  is a clip keyed on that skeleton (the skin's "attack_clip",
+  `CreatureModel.attack`, `tools/blender/creatures/attacks.py`), played
+  from the melee's own windup, blow and recovery (`CreatureModel.attack_time`)
+  so the windup a player parries is the one they see. A skin without a
+  model still builds its beast in code like the walker's ("creature",
+  `ActorSkin._build_creature`). A skin marked "bare" shows nothing in the hand. A world makes a kind
   feint more than its ring with the bot's "feint_chance" meta. Kinds that
   are one family (a brood keeper and its broodlings) share a kind through
   the world's `KIN`, which `can_damage` compares. A bot with the meta
@@ -46,7 +58,7 @@ date in the same PR.
   (`giant_haze.gdshader`, standing at `Flora.giant_spots`, veiled under
   the caps and in a storm by `Flora.set_veil`) and the forest floor's
   plants, one MultiMesh a kind on dry ground clear of the stalks, from
-  their own seed. A beast's hide is `creature.gdshader`
+  their own seed. A beast built in code wears `creature.gdshader`
   (`ActorSkin._creature_hide`, freckled by `CREATURE_FRECKLES`, which
   every "creature" kind needs an entry in), patterned in the piece's own
   space so it stays on the body. Check by eye with

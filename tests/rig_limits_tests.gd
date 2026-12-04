@@ -53,11 +53,14 @@ static func _test_boost_swoop(t: Node) -> void:
 	p.cmd.jump = true
 	await t.frames(40)
 	var start := p.global_position.y
+	p.cmd.sprint = true
 	p.cmd.sprint_pressed = true
 	p.cmd.move = Vector2(0, 0.2)
 	await t.frames(1)
 	p.cmd.sprint_pressed = false
 	p.cmd.move = Vector2.ZERO
+	await t.frames(30)
+	p.cmd.sprint = false
 	await t.frames(20)
 	p.cmd.move.y = -1.0
 	var peak := p.global_position.y

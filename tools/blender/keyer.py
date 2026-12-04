@@ -44,6 +44,11 @@ _reach_soft = None
 ## A spec's `soft_wrist` (degrees): past it a free hand's bend off the
 ## forearm eases toward `WRIST_BEND` instead of stopping dead there.
 _wrist_soft = None
+## The leg (hip joint to ankle) and arm (shoulder to wrist) that keys given
+## where they go ("absolute_legs", "hands_from_shoulder") are written for:
+## the man's.
+ABSOLUTE_LEG = 0.888
+ABSOLUTE_ARM = 0.491
 ## Frames the elbow's pole runs ahead of the hand.
 ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
@@ -266,14 +271,29 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		# The knee points over the toes, a little in (Caleb saw the knees
 		# bowed out like a sumo squat).
 		knee.location = rest_world["LowerLeg." + s].translation + Vector((0.12 if s == "R" else -0.12, -0.6, 0))
+		if spec.get("absolute_legs", False):
+			# Legs placed where they go take the pole straight ahead of the
+			# knee, as the keys place it (below), and keep the stand's knee.
+			knee.location = rest_world["LowerLeg." + s].translation + Vector((0, -1.2, 0))
 		knees[s] = knee
 		knee_rest[s] = knee.location.copy()
 		c = _ik(arm, "Foot." + s, feet[s], knee, 3)
 		cons.append(c)
 		bpy.context.view_layer.update()
-		_calibrate_pole(arm, c, "LowerLeg." + s, rest_world["LowerLeg." + s].translation + Vector((0.05 if s == "R" else -0.05, -0.02, 0)))
+		knee_at = rest_world["LowerLeg." + s].translation
+		if not spec.get("absolute_legs", False):
+			knee_at = knee_at + Vector((0.05 if s == "R" else -0.05, -0.02, 0))
+		_calibrate_pole(arm, c, "LowerLeg." + s, knee_at)
 
 	keys = spec["keys"]
+	# "absolute_legs": the hips and ankle keys are where they go in the
+	# actor frame (not offsets from the stand) for a body whose hip-to-ankle
+	# leg is `ABSOLUTE_LEG` long, scaled to this body's; "hands_from_shoulder":
+	# the hand and elbow keys are offsets from this body's own shoulder each
+	# frame, scaled to its arm (a cycle taken from motion capture).
+	absolute = spec.get("absolute_legs", False)
+	leg_scale = (arm.pose.bones["UpperLeg.L"].length + arm.pose.bones["LowerLeg.L"].length) / ABSOLUTE_LEG
+	arm_scale = (arm.pose.bones["UpperArm.R"].length + arm.pose.bones["LowerArm.R"].length) / ABSOLUTE_ARM
 	trunk_base = {name: base[name].copy() for name, _, _ in TRUNK}
 	for name in ("Neck", "Head", "Shoulder.R", "Shoulder.L"):
 		trunk_base[name] = base[name].copy()
@@ -293,7 +313,10 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		shift = sample_point(keys["hips"], frame) if "hips" in keys else Vector()
 		hips = arm.pose.bones["Hips"]
 		m = hips.matrix.copy()
-		m.translation = m.translation + _vec_to_arm(arm, to_blender(shift))
+		if absolute and "hips" in keys:
+			m.translation = _vec_to_arm(arm, to_blender(shift * leg_scale))
+		else:
+			m.translation = m.translation + _vec_to_arm(arm, to_blender(shift))
 		hips.matrix = m
 		bpy.context.view_layer.update()
 		yaw_total = 0.0
@@ -308,6 +331,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		if "tuck" in spec:
 			_turn_bone(arm, "Hips", 0.0, spec["tuck"], 0.0)
 			_turn_bone(arm, "Abdomen", 0.0, -spec["tuck"], 0.0)
+		# "pelvis" keys (yaw, roll, radians): the pelvis alone turns and
+		# tips (a runner's hips turn with the leg swinging forward, against
+		# the chest, and drop on the side of the swinging leg), and the spine
+		# over it is given the turn back, so the chest keeps the trunk's turn.
+		if "pelvis" in keys:
+			p_yaw, p_roll = sample_point(keys["pelvis"], frame).to_tuple()[:2]
+			_turn_bone(arm, "Hips", p_yaw, 0.0, p_roll)
+			_turn_bone(arm, "Abdomen", -p_yaw, 0.0, -p_roll)
 		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, 0.0, 0.0)
 		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, 0.0, 0.0)
 		# The collarbones: "shoulder" / "off_shoulder" keys (forward, raise)
@@ -328,6 +359,9 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			if s == "R" and cut is not None:
 				rot = _in_cut(rot, cut, frame)
 			grip = rot.to_4x4()
+			if spec.get("hands_from_shoulder", False):
+				pos = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm." + s).translation)) \
+						+ pos * arm_scale
 			grip.translation = arm.matrix_world @ to_blender(pos)
 			wrist = grip @ grip_in_wrist[s].inverted()
 			# The wrist never past `ARM_REACH` of the arm's length from the
@@ -348,12 +382,20 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			if pole_key in keys:
 				# The elbow runs a little ahead of the hand, so it leads the
 				# cut and the forearm follows.
-				poles[s].location = arm.matrix_world @ to_blender(sample_point(keys[pole_key], frame + ELBOW_LEAD))
+				pole_at = sample_point(keys[pole_key], frame + ELBOW_LEAD)
+				if spec.get("hands_from_shoulder", False):
+					pole_at = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm." + s).translation)) \
+							+ pole_at * arm_scale
+				poles[s].location = arm.matrix_world @ to_blender(pole_at)
 		for s in ("R", "L"):
 			fk = "foot_" + s
 			if fk in keys:
-				off = to_blender(sample_point(keys[fk], frame))
 				m = rest_world["Foot." + s].copy()
+				if absolute:
+					at = arm.matrix_world @ to_blender(sample_point(keys[fk], frame) * leg_scale)
+					off = at - m.translation
+				else:
+					off = to_blender(sample_point(keys[fk], frame))
 				m.translation = m.translation + off
 				# The knee's pole goes with the foot (sideways and along), so a
 				# foot set wide or stepped in keeps its knee over the toes
@@ -362,7 +404,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				# knee opens over the toes of a foot set wide.
 				if spec.get("knees_follow", False):
 					out = spec.get("knee_out", 0.0) * (1.0 if s == "L" else -1.0)
-					knees[s].location = knee_rest[s] + Vector((off.x * 2.0 + out, off.y, 0.0))
+					if absolute:
+						# Well ahead, in the plane of the hip and the ankle where
+						# they are: the knee points ahead over the foot, never led
+						# in by the ankle's distance from the stand's wider foot.
+						hip_x = vb.bone_world(arm, "UpperLeg." + s).translation.x
+						knees[s].location = Vector(((hip_x + m.translation.x) * 0.5 + out, knee_rest[s].y, knee_rest[s].z))
+					else:
+						knees[s].location = knee_rest[s] + Vector((off.x * 2.0 + out, off.y, 0.0))
 				if fk + "_turn" in keys:
 					# (yaw, heel up): the foot pivots on its ball as the hips
 					# turn and the heel lifts as the weight leaves it.
@@ -378,7 +427,11 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			_keep_wrist(arm, goals["L"], "L")
 			bpy.context.view_layer.update()
 		else:
-			elbow_turn = _choose_elbow(arm, poles["R"], "R", elbow_turn)
+			# A held blade's elbow swings to where the wrist bends least; a
+			# spec whose elbow poles already say where both elbows go (the
+			# run's, from motion capture) says "keyed_elbows".
+			if not spec.get("keyed_elbows", False):
+				elbow_turn = _choose_elbow(arm, poles["R"], "R", elbow_turn)
 			for _pass in range(3):
 				for s in ("R", "L"):
 					_keep_wrist(arm, goals[s], s)

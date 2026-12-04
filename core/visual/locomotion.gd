@@ -128,6 +128,16 @@ var run_sprint_lean := 0.36
 var lean_from := 2.0
 var run_lean_rate := 4.0
 var run_lean_aimed := 0.5
+## Cutting at a sprint the body leans into the cut (Caleb: a subtle
+## sideways lean): `cut_lean_gain` radians a m/s² of sideways change in
+## the travel, at most `cut_lean_most`, only from the jog up to its whole
+## at the sprint, eased at `cut_lean_rate` a second, rolled at the lower
+## back with the run's lean (`_run_lean_pose`, before `JointLimits`).
+var cut_lean_gain := 0.012
+var cut_lean_most := 0.09
+var cut_lean_rate := 6.0
+var _cut_lean := 0.0
+var _cut_velocity := Vector3.ZERO
 var run_lean_body := 0.0
 var run_lean_drop := 0.25
 var run_lean_chest_back := 0.0
@@ -442,6 +452,12 @@ var sprint_cone := deg_to_rad(50.0)
 ## How near the lowest a sprint's foot counts as down when the clip is
 ## measured (a share of the feet's whole rise): see `measure`.
 var sprint_ground := 0.25
+## The same for a sprint keyed with its feet flat on the floor while down
+## (marked "grounded", `Look.use_gait`): a wider band took in the foot
+## coming down and lifting, read it far slower than the planted foot goes
+## and played the clip too quick (a cadence no sprinter has, and the free
+## arm jerking with it).
+var grounded_sprint_ground := 0.06
 ## Crouched on the ground (`crouch_legs`, set by the skin each frame), the
 ## hips and legs take the pack's crouched walk or crouched stand
 ## (`CROUCH_KEYS`, "crouch_idle"), eased in and out at `crouch_legs_rate` a
@@ -583,8 +599,9 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 		if skeleton and player:
 			# A sprint's feet are down only a moment a step, too short for
 			# the median of `measure`; it is read over each whole time down.
-			travel = measure(player.get_animation(anims[key]), def.get("feet", ["Foot.L", "Foot.R"]),
-					sprint_ground if key in SPRINT_KEYS else 0.0)
+			var anim := player.get_animation(anims[key])
+			travel = measure(anim, def.get("feet", ["Foot.L", "Foot.R"]),
+					(grounded_sprint_ground if anim.has_meta("grounded") else sprint_ground) if key in SPRINT_KEYS else 0.0)
 		if travel.length() < move_threshold and fallback_speed.has(key):
 			travel = Vector3(0.0, 0.0, -fallback_speed[key])
 		if travel.length() >= move_threshold:
@@ -1035,6 +1052,8 @@ func update(delta: float) -> void:
 	velocity = velocity.lerp(local, 1.0 - exp(-velocity_follow * delta))
 	_still_delta += delta
 	_run_lean = move_toward(_run_lean, _run_lean_wanted(), run_lean_rate * delta * maxf(absf(_run_lean_wanted() - _run_lean), 0.05) * 4.0)
+	_cut_lean = lerpf(_cut_lean, _cut_lean_wanted(delta), 1.0 - exp(-cut_lean_rate * delta))
+	_cut_velocity = Vector3(actor.velocity.x, 0.0, actor.velocity.z)
 	twist = move_toward(twist, twist_target, twist_rate * delta * maxf(absf(twist_target - twist), 0.15))
 	overlay_weight = move_toward(overlay_weight, 1.0 if overlay and not _overlay_tracks.is_empty() else 0.0,
 			overlay_rate * delta)
@@ -1421,9 +1440,36 @@ func _run_lean_wanted() -> float:
 	return lean * ahead * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - slide_weight())
 
 
-## Leans the body into the run (`jog_lean`).
+## How far the body wants to lean into a cut (`cut_lean_gain`), radians,
+## positive to the right: from how the travel turned since last frame, in
+## the world (a runner turning with the cut sees no change in its own
+## frame), across the body.
+func _cut_lean_wanted(delta: float) -> float:
+	if delta <= 0.0 or actor == null or actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0:
+		return 0.0
+	var jog := actor.walk_speed if "walk_speed" in actor else 6.0
+	var sprint := actor.sprint_speed if "sprint_speed" in actor else 9.5
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var share := smoothstep(jog, sprint, speed) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - slide_weight())
+	if share <= 0.0:
+		return 0.0
+	var now := Vector3(actor.velocity.x, 0.0, actor.velocity.z)
+	var right := actor.global_basis.x
+	right.y = 0.0
+	var side := (now - _cut_velocity).dot(right.normalized()) / delta if right.length() > 0.001 else 0.0
+	return clampf(side * cut_lean_gain, -cut_lean_most, cut_lean_most) * share
+
+
+## Leans the body into the run (`jog_lean`) and into a cut (`_cut_lean`).
 func _run_lean_pose() -> void:
-	if _run_lean <= 0.001 or _spine.is_empty() or actor == null:
+	if _spine.is_empty() or actor == null:
+		return
+	if absf(_cut_lean) > 0.001:
+		var ahead := (skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized() * Vector3.FORWARD).normalized()
+		var low := skeleton.get_bone_global_pose(_spine[0])
+		low.basis = Basis(ahead, _cut_lean) * low.basis
+		skeleton.set_bone_global_pose(_spine[0], low)
+	if _run_lean <= 0.001:
 		return
 	# From the lower back, so the legs keep the run's bend (tipped over the
 	# feet from the ground, they reached out straight for them,

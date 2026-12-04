@@ -19,12 +19,14 @@ const ArmScript := preload("res://core/visual/weapon_arm.gd")
 ## 17 deg, 0.045 m, a knee straight (5 deg) and 24 deg a frame; the sprint
 ## 0.122 m, 0.235 m, 32 deg, 0.067 m, 5 deg and 48 deg a frame. Those
 ## library clips kept a foot down only about 30% of the time. The run and
-## sprint are now keyed in Blender (`tools/blender/clips/gait.py`) to
-## keep a foot down `ground` of the time (a real runner at the game's 6 m/s
-## about 65 to 75%, a sprinter about half), so the settle leaves them whole.
+## sprint are now taken from motion capture of real runners
+## (`tools/blender/clips/gait.py`), which keep a foot within 4 cm of the
+## ground `ground` of the time (about 58% at the jog and 45% flat out: the
+## rest is the flight that makes it a run, not a speed walk, Caleb), so the
+## settle leaves them whole.
 const LIMITS := {
-	"jog": {"hips": 0.08, "flight": 0.23, "chest": 12.0, "back": 0.045, "knee": 12.0, "snap": 31.0, "ground": [0.65, 0.85]},
-	"sprint": {"hips": 0.075, "flight": 0.2, "chest": 17.0, "back": 0.045, "knee": 12.0, "snap": 36.0, "ground": [0.48, 0.65]},
+	"jog": {"hips": 0.08, "flight": 0.23, "chest": 12.0, "back": 0.045, "knee": 12.0, "snap": 31.0, "ground": [0.5, 0.75]},
+	"sprint": {"hips": 0.075, "flight": 0.2, "chest": 17.0, "back": 0.045, "knee": 12.0, "snap": 36.0, "ground": [0.38, 0.62]},
 }
 
 

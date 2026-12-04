@@ -258,12 +258,26 @@ static func _check_weak_spots(t: Node, raid: Raid, at: Vector3) -> void:
 		bot.global_position = at
 		bot.rotation = Vector3.ZERO
 		await t.frames(1)
-		var weak := _zone_centre(bot, "weak")
-		var out := Vector3(weak.x - at.x, 0, weak.z - at.z)
-		out = out.normalized() if out.length() > 0.05 else Vector3.BACK
-		var from := weak + out * 14.0 + Vector3.UP * 0.5
-		var shooter := _shooter(raid, from - Vector3.UP * 1.6)
-		var hit := Combat.trace(shooter, from, from + (weak - from) * 2.0)
+		# A weak spot of many pieces (eggs over a hump) is reached when one
+		# of them is, from the side it faces.
+		var shooter: Actor = null
+		var hit := {}
+		var middle := _zone_centre(bot, "body")
+		for zone: Array in HitBody.zones(bot):
+			if zone[0] != "weak":
+				continue
+			var weak: Vector3 = ((zone[1] as Vector3) + (zone[2] as Vector3)) * 0.5
+			var out := Vector3(weak.x - at.x, 0, weak.z - at.z)
+			out = out.normalized() if out.length() > 0.05 else Vector3.BACK
+			if (weak - middle).y > (weak - middle).length() * 0.7:
+				out = (out + Vector3.UP * 2.0).normalized()
+			var from := weak + out * 14.0 + Vector3.UP * 0.5
+			if shooter != null:
+				shooter.queue_free()
+			shooter = _shooter(raid, from - Vector3.UP * 1.6)
+			hit = Combat.trace(shooter, from, from + (weak - from) * 2.0)
+			if hit.get("collider") == bot and hit.get("zone") == "weak":
+				break
 		if hit.get("collider") != bot or hit.get("zone") != "weak":
 			unreached.append("%s (%s)" % [row[0], hit.get("zone", "miss")])
 		else:

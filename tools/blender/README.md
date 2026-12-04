@@ -13,6 +13,10 @@ source, and every clip file is rebuilt from it.
   melee rules (the weapon arm's reach, the zone in front of the eyes) and exports
   it with its timing marks.
 - `clips/<set>.py`: the specs, one file per weapon or set.
+- `mocap/`: motion capture into a spec (plain Python, no Blender): `bvh.py`
+  reads a BVH, `gait_cycle.py` turns runs into one even, mirrored, looping cycle
+  table in `clips/mocap/` that `clips/gait.py` keys from
+  (`python3 tools/blender/mocap/gait_cycle.py <bvh>... --out tools/blender/clips/mocap/<name>.json`).
 - `build_clips.py`: builds a set, renders each clip from the side, the front and
   the eyes (GIF and contact sheet), and with `--export` writes the clips-only GLB.
 - `render_clips.py`: renders any clip already on a body, such as the library's.
@@ -71,6 +75,24 @@ melee model, its length, `Look.grip_radius` or `Look._fit_hands`.
 hammer (`--only sword,axe`, `--export assets/weapons/verge/melee`). Each
 stands along +Z from its pommel, edge toward +X, at its size in the game.
 After changing one, run `make_grips.py` to re-fit the hand to it.
+
+## Wildlife
+
+`creatures/` sculpts the Spore Marsh's and Frostline's beasts as signed
+distance fields (`ckit.py`: ellipsoids and round cones blended smoothly,
+cut for mouths and sockets), meshes them with marching cubes and skins
+them to the walking skeleton (`Leela.glb`) by the bones each shape is
+tagged with. `draft.py` renders rough sheets for review
+(`--kinds stalker,shellback`); `build.py` makes the game's model
+(`--kinds marsh_stalker,feral --export assets/characters/creatures`):
+thinned to its triangle budget (`LOOKS`), unwrapped, its hide baked to
+colour, normal, roughness and glow maps from the full sculpt, its hard
+parts (teeth, claws, eyes, eggs, moss) kept as named surfaces.
+`detail.py` writes the tiled fine scales and fur the hide shader repeats.
+`attacks.py` keys each kind's attack on the skeleton (rear, lunge, snap,
+ram, slap, hook) with a held windup, baked and exported to
+`creature_attacks.glb` with its marks (`.marks.json`). After changing a
+model, re-run the hit bake (`docs/systems/hit-zones.md`).
 
 ## Helmets
 

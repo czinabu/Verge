@@ -23,7 +23,9 @@ Rules for where a body can be hit. Read before touching `HitBody`,
   drawn in four poses: standing, crouched (lying low for a beast that
   lurks), aiming up and aiming down. A person is fitted bone by bone
   (skinned on the processor from the pose the skeleton's modifiers leave,
-  read in `skeleton_updated`), a built body (a beast, a walker, an
+  read in `skeleton_updated`), a beast sculpted in Blender
+  (`CreatureModel`) the same way with its own bone groups (the trunk's
+  front and back apart, its "Soft" and "Weak" surfaces its weak spot), a built body (a beast, a walker, an
   automaton) piece by piece, small and thin trim left out. Weapons,
   banners and cloaks are never zones. The result is
   `core/combat/hit_shapes_data.gd`, keyed by look and standing height

@@ -63,7 +63,18 @@ const PERSON_GROUPS := {
 	"Middle": "lower_arm", "Pinky": "lower_arm", "Ring": "lower_arm", "Thumb": "lower_arm",
 	"UpperLeg": "thigh", "LowerLeg": "shin", "Foot": "foot", "Toe": "foot", "ToeEnd": "foot",
 }
-const GROUP_TAGS := {"head": "head", "chest": "body", "hips": "body"}
+const GROUP_TAGS := {"head": "head", "chest": "body", "hips": "body", "weak": "weak"}
+## A beast sculpted in Blender (`CreatureModel`) rides the same robot
+## skeleton on its four legs: its bones grouped the same way, the trunk's
+## two ends apart. Its "Soft" and "Weak" surfaces (a shellback's rear, egg
+## sacs) are its weak spot, wherever they hang.
+const CREATURE_GROUPS := {
+	"Head": "head", "Neck": "chest", "Chest": "chest", "Torso": "hips", "Body": "hips",
+	"UpperLeg": "thigh", "MidLeg": "shin", "LowerLeg": "foot", "Foot": "foot",
+}
+const CREATURE_WEAK := ["Soft", "Weak"]
+## At most this many weak pieces a beast (the biggest).
+const MAX_WEAK := 8
 ## Parts a hit never counts on, by the name of the holder they hang from
 ## (or any node above them).
 const NEVER := ["Banner", "Cloak", "Cape", "Stowed", "ArmWeapon", "WeaponArm", "Holster", "Rig", "Beam"]
@@ -309,16 +320,16 @@ func _attachment(mi: Node, bot: Actor) -> BoneAttachment3D:
 
 
 ## A person's zone for `bone` ("thigh_l", "head", ...).
-func _person_group(bone: String, _w: float) -> String:
+func _person_group(bone: String, _w: float, table: Dictionary = PERSON_GROUPS) -> String:
 	var side := ""
 	if bone.ends_with(".L"):
 		side = "_l"
 	elif bone.ends_with(".R"):
 		side = "_r"
 	var base := bone.trim_suffix(".L").trim_suffix(".R")
-	for word: String in PERSON_GROUPS:
+	for word: String in table:
 		if base.begins_with(word):
-			var group: String = PERSON_GROUPS[word]
+			var group: String = table[word]
 			return group if GROUP_TAGS.has(group) else group + side
 	return "chest"
 
@@ -356,7 +367,10 @@ func _add_skinned(mi: MeshInstance3D, to_actor: Transform3D, groups: Dictionary)
 		var posed: Array = _finals.get(sk, [])
 		var pose: Transform3D = posed[bone] if bone < posed.size() else sk.get_bone_global_pose(bone)
 		binds[i] = [bone, to_actor * sk.global_transform * pose * mi.skin.get_bind_pose(i)]
+	var creature := str(mi.name) == "CreatureModel"
 	for s in mi.mesh.get_surface_count():
+		var source := mi.mesh.surface_get_material(s)
+		var weak := creature and source != null and String(source.resource_name) in CREATURE_WEAK
 		var arr := mi.mesh.surface_get_arrays(s)
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
@@ -365,6 +379,10 @@ func _add_skinned(mi: MeshInstance3D, to_actor: Transform3D, groups: Dictionary)
 			continue
 		var per := bones.size() / verts.size()
 		var by_group := {}
+		# A beast's weak surface is often many pieces (eggs over a hump
+		# or a belly): each piece its own zone, so one capsule
+		# fitted round them all does not sink into the body.
+		var piece := _vertex_islands(arr) if weak else PackedInt32Array()
 		# Every few vertices are plenty to fit a capsule to, and quicker.
 		for k in range(0, verts.size(), SKIN_STRIDE):
 			var p := Vector3.ZERO
@@ -381,13 +399,56 @@ func _add_skinned(mi: MeshInstance3D, to_actor: Transform3D, groups: Dictionary)
 					best = bind[0]
 			if best < 0:
 				continue
-			var group := _person_group(sk.get_bone_name(best), bw)
+			var group := "weak_%02d" % piece[k] if weak else _person_group(sk.get_bone_name(best), bw,
+					CREATURE_GROUPS if creature else PERSON_GROUPS)
 			if not by_group.has(group):
 				by_group[group] = []
 			(by_group[group] as Array).append(p)
 		for group: String in by_group:
-			_add(groups, group, GROUP_TAGS.get(group.trim_suffix("_l").trim_suffix("_r"), "limb"),
-					PackedVector3Array(by_group[group]))
+			var tag: String = "weak" if group.begins_with("weak") \
+					else GROUP_TAGS.get(group.trim_suffix("_l").trim_suffix("_r"), "limb")
+			_add(groups, group, tag, PackedVector3Array(by_group[group]))
+
+
+## Each vertex's piece of a surface: vertices joined by its triangles (or
+## lying on one another, split at a seam) are one piece. Pieces are
+## numbered by their first vertex, so every pose numbers them alike.
+func _vertex_islands(arr: Array) -> PackedInt32Array:
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var parent := PackedInt32Array()
+	parent.resize(verts.size())
+	for i in verts.size():
+		parent[i] = i
+	var find := func(x: int) -> int:
+		while parent[x] != x:
+			parent[x] = parent[parent[x]]
+			x = parent[x]
+		return x
+	var join := func(a: int, b: int) -> void:
+		var ra: int = find.call(a)
+		var rb: int = find.call(b)
+		if ra != rb:
+			parent[maxi(ra, rb)] = mini(ra, rb)
+	var at := {}
+	for i in verts.size():
+		var q := Vector3i((verts[i] * 2000.0).round())
+		if at.has(q):
+			join.call(at[q], i)
+		else:
+			at[q] = i
+	for t in range(0, index.size() - 2, 3):
+		join.call(index[t], index[t + 1])
+		join.call(index[t], index[t + 2])
+	var number := {}
+	var out := PackedInt32Array()
+	out.resize(verts.size())
+	for i in verts.size():
+		var root: int = find.call(i)
+		if not number.has(root):
+			number[root] = number.size()
+		out[i] = number[root]
+	return out
 
 
 func _faces(mi: MeshInstance3D, xf: Transform3D) -> PackedVector3Array:
@@ -441,6 +502,13 @@ func _choose(groups: Dictionary, scale: float, label: String) -> Array:
 			person = true
 	if person:
 		keys = keys.filter(func(k: String) -> bool: return not "#" in k and (groups[k]["points"] as PackedVector3Array).size() >= 8)
+		# A beast's weak pieces: the biggest `MAX_WEAK` of them.
+		var weak := keys.filter(func(k: String) -> bool: return k.begins_with("weak"))
+		weak.sort_custom(func(a: String, b: String) -> bool:
+				var na := (groups[a]["points"] as PackedVector3Array).size()
+				var nb := (groups[b]["points"] as PackedVector3Array).size()
+				return na > nb or (na == nb and a < b))
+		keys = keys.filter(func(k: String) -> bool: return not k.begins_with("weak") or weak.find(k) < MAX_WEAK)
 		keys.sort()
 		return keys
 	var sized: Array = []

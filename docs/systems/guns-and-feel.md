@@ -25,6 +25,9 @@ date in the same PR.
   them. An energy gun (`Gun.battery`, any gun of kind "cell") loads one
   cell a reload, which fills it, and refills on its own after
   `recharge_delay`, from empty to full in `recharge_time`, put away too.
+  How a reload looks (the hand stripping, dropping, seating and racking the
+  magazine) is view only and lives in bodies-and-animation.md; it follows
+  the reload clock and never changes its length.
   An ammo can (`LootContainer.AMMO_LABEL`, dressed with the scanned
   litter can, a small prop: no sun shadow, drawn out to its size's distance, stepped over like a bag so it never blocks a vehicle unpacking,
   through `Look._limit_draw_distance`) stands beside every "cache" marker where rounds are loot,
@@ -262,6 +265,15 @@ date in the same PR.
   a ring of sparks and the spray (`ShotFx._body_impact`). A body that is
   hit lights round its rim for a moment (`character.gdshader`'s `flash`
   and `flash_color`), no longer whitening the whole model.
+- Bullet weight (DESIGN.md "Bullet weight"): a placed hit that leaves no
+  armor slows by `Actor.hit_slow_mult` for `hit_slow_time`, worked out on
+  every machine from the hit mark the state already carries
+  (`Actor.take_hit_mark`, called by `_on_health_damaged` on the authority
+  and by `NetSession` as a newer mark arrives), so no new field or
+  `PROTOCOL` change; a round in a "limb" zone does `Gun.LIMB_MULT`; a gun
+  whose item has a "stagger_time" stat staggers a body it hits with no
+  armor left (`Actor.stagger`, quiet), within `falloff_start` where it
+  has one. Bots take all of it the same way. `tests/bullet_weight_tests.gd`.
 - A round is judged from the eyes but leaves the barrel (`Gun.barrel_stop`):
   when the world stands between the barrel and where the eyes' ray lands,
   within `BARREL_CHECK` (8 m), the round strikes that wall instead, so
