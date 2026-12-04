@@ -3602,13 +3602,14 @@ func use_portal(destination: String, through := false) -> void:
 		if world == null or way.is_empty():
 			plaza_view.show_notice("That world is not running on this server.")
 			return
+		# A squad through a gate lands together, at the outpost its portal
+		# would (docs/solo-and-community.md 2.3: the gate takes a muster's
+		# squad together). Asked before leaving, which may drop the session.
+		var squadded := not (net.social_state.get("squad", {}) as Dictionary).is_empty()
 		_leave_raid()
 		_show_travel("Travelling to %s..." % world.display_name, world)
 		_gate_deploy = true
-		# A squad through a gate lands together, at the outpost its portal
-		# would (docs/solo-and-community.md 2.3: the gate takes a muster's
-		# squad together).
-		if not (net.social_state.get("squad", {}) as Dictionary).is_empty():
+		if squadded:
 			_portal_deploy = true
 			_portal_drop = Raid.PORTAL_DROP
 		_begin_join(way[0], way[1], 3)
