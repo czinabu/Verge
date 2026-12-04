@@ -578,6 +578,7 @@ func _ready() -> void:
 	actor.hit_confirmed.connect(_on_hit_confirmed)
 	actor.health.damaged.connect(_on_damaged)
 	actor.landed.connect(_on_landed)
+	actor.ability.activated.connect(_on_chip_fired)
 	# A rig's own voice comes from the body (`ActorSkin._update_rig_voice`);
 	# here only the wind past your ears.
 	var rush_stream := Sfx.get_stream("air_rush")
@@ -2223,6 +2224,15 @@ func _thrown_view() -> Transform3D:
 	if not at.is_equal_approx(target):
 		view = view.looking_at(target, Vector3.UP)
 	return view
+
+
+## How hard the view jolts (degrees, up) as your own ability chip fires:
+## a step's lurch, the barrier's thud, the pulse's slam (down).
+var chip_kick_deg := {"blink": 1.1, "barrier": 0.7, "pulse": -2.0}
+
+
+func _on_chip_fired(effect: String) -> void:
+	kick_view(Vector2(_rng.randf_range(-0.2, 0.2), 1.0) * deg_to_rad(float(chip_kick_deg.get(effect, 0.0))))
 
 
 ## Jolts the view by `kick` (yaw, pitch in radians); it springs back.

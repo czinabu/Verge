@@ -3420,6 +3420,19 @@ picked to pair with a rig or to answer one:
 Every gadget is data on the one `Ability` class, with a cooldown, a visible
 effect and a counter.
 
+**How a chip feels (built).** A chip is a cartridge seated in a port on the
+outside of the left forearm, beside the watch, its symbol lit in its own
+colour (Phase Step violet, Kinetic Barrier amber, Shock Pulse cyan). A
+press flicks the wrist up and the port flares for a moment (0.12 to 0.3 s,
+longest for the pulse) before the chip fires, so others can see it coming
+and a stagger calls it off. Each fires with its own sound and look: Phase
+Step leaves an afterimage that breaks up behind you, streaks along the way
+and a ripple where you land; Kinetic Barrier is a shell of hex cells that
+rings where it is struck, cracks as it wears and shatters at its end; Shock
+Pulse rings out over the ground and arcs to everyone it reaches. Your own
+view jolts as it fires, the visor's cell shows the charge, and a soft chime
+says the chip is ready again.
+
 ## 5. Flight
 
 ### Hero flight (Caleb's call, the hero pass: the target, being built)

@@ -750,6 +750,14 @@ var watch := 0.0
 ## Seconds the watch takes to come up or go down (as `Hud.Wrist.raise_time`).
 var watch_time := 0.18
 var _watch_raise := 0.0
+## An ability chip charging (`Ability.windup`) flicks the wrist up this far
+## (a share of the watch's raise), the port on the forearm turned to the
+## eyes, in this long, and lets it fall back in `chip_flick_fall` once it
+## fires: the tell others read, the same body in both views.
+var chip_flick := 0.9
+var chip_flick_rise := 0.08
+var chip_flick_fall := 0.22
+var _chip_flick := 0.0
 ## How far the phone is up in the right hand (0..1), from the actor's
 ## command (`ActorCommand.phone`), so everyone who sees them agrees.
 var phone := 0.0
@@ -914,6 +922,10 @@ func advance(delta: float) -> void:
 	var watch_wanted := actor.cmd != null and actor.cmd.watch_up and not actor.is_dead
 	_watch_raise = move_toward(_watch_raise, 1.0 if watch_wanted else 0.0, delta / maxf(watch_time, 0.001))
 	watch = ease(_watch_raise, -2.0)
+	var flick_wanted := actor.ability.is_winding() and not actor.is_dead
+	_chip_flick = move_toward(_chip_flick, chip_flick if flick_wanted else 0.0,
+			delta * chip_flick / maxf(chip_flick_rise if flick_wanted else chip_flick_fall, 0.001))
+	watch = maxf(watch, ease(_chip_flick, -2.0))
 	# Riding too: the rider takes a hand off the bar for it (`Locomotion.phone_pose`).
 	# The Mirror's stand (the held "mirror" pose, `Emotes.POSES`) puts the
 	# phone away out of the hand: you stand as you are to be looked at.
