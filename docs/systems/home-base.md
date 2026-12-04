@@ -51,18 +51,20 @@ date in the same PR.
   seams, ribs, kick plates, ceiling light and lamps, `_lit`, set per area
   by `_finish`), never by a second set of builders. A shape or hub finish
   change rebuilds the shell (`_build_static`; the wall mirror only moves).
-  The atrium (`_build_atrium`, Caleb's call: a grand layout for a lot of
-  scrip) is two floors high: W1, E1, N1 and N2 open off its floor and
-  `ATRIUM_UPPER` (W2, E2, F1) off a U-shaped balcony `ATRIUM_UP` high
-  along its side and back walls, which are built in two bands
-  (`_wall_run`'s `top`); a stair (`_ramp`, solid, with glass rails,
-  `_rail`) climbs each side just inside the balcony to its back run. Its
-  stairs, piers and skylight truss are the base's Blender kit
-  (`tools/blender/base/atrium.py`, `assets/base/`), hung by `_kit_piece`
-  through `Look.base_kit` with its faces in the finish being built in
-  (`_kit_surfaces`) and the greybox hidden; its small pieces are merged
-  under "AtriumPieces". The kit's measures follow the `ATRIUM_*`
-  constants: change them together.
+  The two-floor hubs, the atrium and the hangar (`LOFTS`, built by
+  `_build_loft`; Caleb's call: grand layouts for a lot of scrip), stand
+  W1, E1, N1 and N2 on their floor and `LOFT_UPPER` (W2, E2, F1) off a
+  U-shaped deck `LOFTS[shape]["up"]` high along their side and back walls,
+  which are built in two bands (`_wall_run`'s `top`); a stair (`_ramp`,
+  solid, with glass rails, `_rail`) climbs each side just inside the deck
+  to its back run. Their stairs, piers and the shape's own big pieces (the
+  atrium's skylight truss, `_atrium_middle`; the hangar's arched roof,
+  front shutter and parked gunship, `_hangar_middle`, the gunship solid as
+  `HANGAR_SHIP_SOLIDS`) are the base's Blender kit (`tools/blender/base/`,
+  `assets/base/`), hung by `_kit_piece` through `Look.base_kit` with their
+  faces in the finish being built in (`_kit_surfaces`) and any greybox
+  hidden; their small pieces are merged under "LoftPieces". The kit's
+  measures follow `LOFTS` and `HUB_SIZES`: change them together.
   The first shape, each room's first style and steel are free; any other
   (a finish bought once goes on any room) is a design
   unlock (`BaseUpgrades` track "Designs", `is_design`, never counted by

@@ -69,6 +69,9 @@ const SHAPES := {
 	"atrium": {"title": "Atrium", "blurb": "A two-floor hall under a skylight: rooms off the floor and off a balcony above.", "unlock": "hub_atrium",
 		"sockets": {"W1": "Left, ground", "E1": "Right, ground", "N1": "Back left", "N2": "Back right",
 			"W2": "Left, upstairs", "E2": "Right, upstairs", "F1": "Back, upstairs"}},
+	"hangar": {"title": "Hangar", "blurb": "A vast arched hangar with a gunship on the floor: rooms off the floor and off catwalks above.", "unlock": "hub_hangar",
+		"sockets": {"W1": "Left, ground", "E1": "Right, ground", "N1": "Back left", "N2": "Back right",
+			"W2": "Left, catwalk", "E2": "Right, catwalk", "F1": "Back, catwalk"}},
 }
 
 ## Each room's styles, the first its free one:
