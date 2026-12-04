@@ -220,6 +220,9 @@ var clock := 0.0
 ## The local player's kills across every life of this stay.
 var kills := 0
 var rng := RandomNumberGenerator.new()
+## Rolls the ammo in caches (`Ammo.roll_cache`), apart from `rng` so adding
+## ammo never moves the rest of the world's dice.
+var _ammo_rng := RandomNumberGenerator.new()
 ## The seed each bot was equipped with, so a client can rebuild the same bot.
 var bot_seeds := {}
 ## The local player's mastery tracker.
@@ -647,6 +650,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 		view.raid = self
 		add_child(view)
 	shelling.reset(int(rng.seed) + 4231)
+	_ammo_rng.seed = int(rng.seed) + 1013
 	if world.shelling > 0.0 and not world.safe_zone and Look.enabled:
 		var shells := ShellView.new()
 		shells.raid = self
@@ -679,11 +683,20 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 func _spawn_caches() -> void:
 	for marker in _map_nodes("spawn_cache"):
 		var source: String = marker.get_meta("loot_source", "cache")
-		var cache := spawn_container(world.roll_loot(source, rng), false, "cache", marker.global_position)
+		var cache := spawn_container(_with_ammo(world.roll_loot(source, rng), source), false, "cache",
+				marker.global_position)
 		var entry := {"container": cache, "source": source, "refill_in": -1.0, "looted": {},
 				"hive": str(marker.get_meta("hive", ""))}
 		_caches.append(entry)
 		cache.looted_by.connect(_on_cache_looted.bind(entry))
+
+
+## `items` for a cache, with a stack of ammo now and then where rounds are
+## loot (`pack_ammo`, `Ammo.roll_cache`).
+func _with_ammo(items: Array[String], source: String) -> Array[String]:
+	if source == "cache" and pack_ammo():
+		items.append_array(Ammo.roll_cache(_ammo_rng))
+	return items
 
 
 func _physics_process(delta: float) -> void:
@@ -1491,7 +1504,7 @@ func _tick_caches(delta: float) -> void:
 		if cache.refill_in <= 0.0:
 			cache.refill_in = -1.0
 			# A cache that refills in the middle of a war holds better things.
-			container.set_items(world.roll_war_loot(cache.source, rng, war.intensity))
+			container.set_items(_with_ammo(world.roll_war_loot(cache.source, rng, war.intensity), cache.source))
 			cache.looted.clear()
 			container.changed.emit()
 			armory.on_cache_refilled(container.global_position)
@@ -2018,6 +2031,12 @@ func _can_bank(actor: Actor) -> bool:
 ## `p_insured` is their insured item (`SafetyNets`), recalled home instead
 ## of dropping in the bag if it is on the body at the death. Only an item
 ## in this kit counts: the owner of the stash decides, never a client.
+## True where guns reload from rounds in the pack (`Ammo`): wherever gear
+## is at stake. The arena, the range and safe zones keep each gun's own.
+func pack_ammo() -> bool:
+	return world != null and world.gear_at_risk and not world.safe_zone
+
+
 func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider",
 		p_owner := "", p_renown := 0, p_drop := "", p_insured := "") -> Actor:
 	var state := PlayerState.new()
@@ -2096,6 +2115,9 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	Loadout.equip(actor, state.kit)
 	Loadout.arrive_unarmed(actor)
 	actor.weapons_locked = world.safe_zone or not world.weapons_free
+	actor.ammo_from_pack = pack_ammo()
+	if actor.ammo_from_pack and mode != Mode.CLIENT:
+		Ammo.give_free(actor)
 	state.actor = actor
 	state.owner = p_owner if p_owner != "" else "#%d" % actor.get_instance_id()
 	if mode != Mode.CLIENT:
@@ -4444,6 +4466,12 @@ func spawn_bot(bot_name: String, at: Vector3, equip_seed: int, warlord := false,
 		warlords[bot] = true
 	bot_seeds[bot] = equip_seed
 	bots.append(bot)
+	# Some carry a stack of what they fire, for their body to drop (`Ammo`).
+	if mode != Mode.CLIENT and pack_ammo():
+		var ammo_rng := RandomNumberGenerator.new()
+		ammo_rng.seed = hash([equip_seed, "ammo"])
+		for id in Ammo.roll_bot(bot, ammo_rng):
+			bot.inventory.add_item(id)
 	if bot.has_meta("trail"):
 		_trails[bot] = {"at": Vector3.INF, "wait": 0.0}
 	return bot
