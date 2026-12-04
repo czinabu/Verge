@@ -244,9 +244,10 @@ var arrival_fade := 0.5
 var quick_trip := 0.2
 ## On arrival the lane runs on while the new place's decoration is still
 ## being built a slice at a time under it (`Look.spread_dressing`), so the
-## world stands without a long frame; past this many seconds it clears
-## anyway and what is left goes on being built a slice a frame in view.
-var dress_wait := 6.0
+## world stands without a long frame. It holds as long as that takes; this
+## is only a safety for a build that never ends (past it the lane clears and
+## what is left goes on being built a slice a frame in view).
+var dress_wait := 30.0
 ## Walking into a portal, how long its way in (`PortalVeil.IN`) takes to open
 ## and bring the lane up to fill the view before the trip starts; arriving,
 ## how long the way out (`PortalVeil.OUT`) takes to open the world through
@@ -295,6 +296,28 @@ var _travel_text: Label
 var _travelling := false
 ## Seconds since the passage began (the trip, then the arrival).
 var _travel_time := 0.0
+## The passage's own look (the lane, the view between places over it, a
+## portal's way in and out) is drawn once, out of sight, soon after the game
+## opens (`_warm_passage`), so the first step into a portal compiles none
+## of its shaders in that frame (a cold first trip froze for seconds there).
+## Seconds in the base before it runs; -1 once it has.
+var passage_warm_after := 1.0
+var _passage_warm_left := 0.0
+var _passage_warmed := false
+var _passage_warm_view: SubViewport
+## Arriving: once the place stands and is dressed, the lane holds until the
+## new place draws smoothly under it (Caleb: "the teleporting screen should
+## take as long as it needs to smoothly load up the next world"), its
+## materials' first draws, which compile them, taken under the lane rather
+## than in view: `settle_frames` frames in a row each under `settle_ms`, or
+## within `settle_spread` of each other (a slower computer's steady frame),
+## for at most `settle_wait` seconds.
+var settle_frames := 4
+var settle_ms := 40.0
+var settle_spread := 1.4
+var settle_wait := 3.0
+var _settle_waited := 0.0
+var _settle_times: Array[float] = []
 ## Where the hand-off of your profile to a server you host waits for it.
 const HOST_PROFILE := "user://host_profile.json"
 ## The local player's last life, while they are down.
@@ -488,6 +511,7 @@ func _process(delta: float) -> void:
 	if phone != null:
 		# Between places nobody sees a pop-up: it keeps its time for after.
 		phone.notices_paused = _cover != null and _cover.color.a > 0.5
+	_warm_passage(delta)
 	_tour_guide_tick(delta)
 	_muster_guide_tick()
 	_send_base_presence(delta)
@@ -539,6 +563,8 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 	if travelling and not _travelling:
 		_travel_time = 0.0
 		_dress_waited = 0.0
+		_settle_waited = 0.0
+		_settle_times.clear()
 		# Whatever world is built under the lane is dressed a slice a frame.
 		Look.spread_dressing = true
 		_cover.color.a = 1.0
@@ -679,12 +705,97 @@ func _size_lane_view() -> void:
 
 
 ## True while a trip has reached its place but the place's decoration is
-## still being built under the lane, for at most `dress_wait` seconds.
+## still being built under the lane, for at most `dress_wait` seconds, and
+## then until the place draws smoothly (`_settled`).
 func _still_dressing(delta: float) -> bool:
-	if not _travelling or not Look.is_dressing() or _dress_waited >= dress_wait:
+	if not _travelling:
 		return false
-	_dress_waited += minf(delta, 1.0 / 30.0)
-	return true
+	if Look.is_dressing() and _dress_waited < dress_wait:
+		_dress_waited += minf(delta, 1.0 / 30.0)
+		_settle_times.clear()
+		return true
+	return not _settled(delta)
+
+
+## True once the place under the lane has drawn `settle_frames` frames in a
+## row smoothly: each under `settle_ms`, or all within `settle_spread` of
+## each other; or once `settle_wait` seconds have gone. `delta` is the frame
+## just drawn. With nothing drawn (headless, no camera) it is settled at once.
+func _settled(delta: float) -> bool:
+	if not Look.enabled or get_viewport().get_camera_3d() == null or settle_frames <= 0:
+		return true
+	_settle_waited += delta
+	if _settle_waited >= settle_wait:
+		return true
+	_settle_times.append(delta * 1000.0)
+	if _settle_times.size() > settle_frames:
+		_settle_times.pop_front()
+	return _smooth(_settle_times)
+
+
+## Whether the last frame times (ms) read as smooth drawing: `settle_frames`
+## of them, each under `settle_ms`, or all within `settle_spread` of each other.
+func _smooth(times: Array[float]) -> bool:
+	if times.size() < settle_frames:
+		return false
+	var low: float = times.min()
+	var high: float = times.max()
+	return high < settle_ms or high <= maxf(low, 1.0) * settle_spread
+
+
+## Draws the passage's look once, out of sight, so the first trip compiles
+## none of its shaders as you step in: the lane (aimed at a world, so its
+## light, window and weather are built), the view between places over it
+## and a portal's way in and out, each in a small viewport of its own that
+## is drawn for a couple of frames and freed. View only; nothing when
+## headless or once done.
+func _warm_passage(delta: float) -> void:
+	if _passage_warmed or _cover == null or not Look.enabled:
+		return
+	if _travelling or _veil != null or base == null or controller == null or not is_instance_valid(controller):
+		_passage_warm_left = passage_warm_after
+		return
+	if _passage_warm_view == null:
+		_passage_warm_left -= delta
+		if _passage_warm_left > 0.0:
+			return
+		var worlds := Worlds.raid_worlds()
+		var to: WorldDef = worlds[0] if not worlds.is_empty() else null
+		var type: PlanetType = to.planet_type() if to != null else null
+		_lane.aim(to, Look.gate_color(type))
+		_lane.hush()
+		_lane_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var view := SubViewport.new()
+		view.name = "PassageWarm"
+		view.own_world_3d = true
+		view.size = Vector2i(64, 36)
+		view.msaa_3d = get_viewport().msaa_3d
+		view.screen_space_aa = get_viewport().screen_space_aa
+		view.use_hdr_2d = get_viewport().use_hdr_2d
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var camera := Camera3D.new()
+		view.add_child(camera)
+		add_child(view)
+		var lane_picture := _lane_view.get_texture()
+		var light := Look.GateLook.world_light(type)
+		for mode in [Look.PortalVeil.IN, Look.PortalVeil.OUT]:
+			var veil := Look.portal_veil(view, mode, Vector3(0.0, 0.0, -3.0), 2.0, lane_picture, light, 3600.0)
+			if veil != null:
+				veil.set_process(false)
+		var cover := ColorRect.new()
+		cover.material = Look.gate_transit(lane_picture)
+		cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		view.add_child(cover)
+		_passage_warm_view = view
+		_passage_warm_left = 3.0
+		return
+	# A few frames drawn, then it goes.
+	_passage_warm_left -= 1.0
+	if _passage_warm_left > 0.0:
+		return
+	_passage_warm_view.queue_free()
+	_passage_warm_view = null
+	_passage_warmed = true
 
 
 ## How far the lane has cleared onto the new place: 0 while the trip runs,

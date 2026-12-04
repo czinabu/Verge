@@ -110,6 +110,11 @@ var _kept: Control
 var _close_button: Button
 ## The frame a station's screen wears: its rail, its pages, its way out.
 var console: ConsoleScreen
+## True while the station pages are out of date: a refresh that comes
+## between places (`show_travel`, the account a server sends as you sign
+## in) is not built then, where nobody sees it and its thousands of nodes
+## froze the passage for half a second, but the next time a station opens.
+var pages_stale := false
 
 
 func _ready() -> void:
@@ -267,6 +272,8 @@ func open_station(id: String, also: Array = []) -> void:
 		for section: String in STATIONS[other]["sections"]:
 			if section not in sections:
 				sections.append(section)
+	if pages_stale:
+		_refresh_pages()
 	console.offer(sections.map(func(section: String) -> Control: return _sections[section]))
 	console.title = names[0]
 	var prompt := str(HomeBase.STATIONS.get(id, STATIONS[id]).get("prompt", STATIONS[id].get("prompt", "")))
@@ -352,6 +359,19 @@ func current_loadout() -> Dictionary:
 func _refresh_gear() -> void:
 	if not in_lobby():
 		Profile.validate_loadout()
+	# Between places the pages wait for the next station opened.
+	if visible and _travel.visible and station == "":
+		pages_stale = true
+	else:
+		_refresh_pages()
+	# Clothing in the stash unlocks its outfits in the customizer.
+	character.owned = Economy.unlocked_outfits(stash_items())
+	character.set_appearance(Profile.appearance)
+
+
+## Rebuilds every station page from the stash and account on show.
+func _refresh_pages() -> void:
+	pages_stale = false
 	_refresh_loadout()
 	var record: Variant = account if in_lobby() else Profile
 	var lifetime := int(record.get("renown")) if record.get("renown") != null else 0
@@ -368,9 +388,6 @@ func _refresh_gear() -> void:
 	_craft.refresh()
 	_insure.refresh()
 	_refresh_jobs()
-	# Clothing in the stash unlocks its outfits in the customizer.
-	character.owned = Economy.unlocked_outfits(stash_items())
-	character.set_appearance(Profile.appearance)
 
 
 ## The records board's contract board: the server's jobs in its lobby, the

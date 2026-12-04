@@ -494,7 +494,7 @@ static func _game_travels(t: Node, first: String) -> void:
 		# Frames can come far faster than 30 a second when nothing is drawn,
 		# so the wait is bounded by time as well as by frames. It may first
 		# wait on the world's decoration (`dress_wait`).
-		var fade_for: float = main.arrival_hold + main.arrival_fade + main.dress_wait
+		var fade_for: float = main.arrival_hold + main.arrival_fade + main.dress_wait + main.settle_wait
 		var fade_began := Time.get_ticks_msec()
 		var fade_frames := 0
 		while main._cover.color.a >= 0.05 and (fade_frames < int(fade_for * 30.0) + 30

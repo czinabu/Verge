@@ -454,34 +454,45 @@ func _ready() -> void:
 	_dress()
 	set_meta("view_far", VIEW_FAR)
 	if Look.enabled:
-		_soundscape = Soundscape.new()
-		_soundscape.name = "Soundscape"
-		add_child(_soundscape)
-		var giants: Node3D = GIANTS.new()
-		giants.floor_y = RIM_HEIGHT - 8.0
-		giants.soundscape = _soundscape
-		giants.plume_maker = _plume
-		add_child(giants)
-		var skyfire: Node3D = SKYFIRE.new()
-		skyfire.floor_y = RIM_HEIGHT - 8.0
-		skyfire.soundscape = _soundscape
-		skyfire.giants = giants
-		add_child(skyfire)
-		var shafts: Node3D = SUNSHAFTS.new()
-		shafts.floor_y = RIM_HEIGHT - 8.0
-		add_child(shafts)
-		var doom: Node3D = DOOM.new()
-		doom.floor_y = RIM_HEIGHT - 8.0
-		doom.soundscape = _soundscape
-		add_child(doom)
-		var battle := make_battle()
-		add_child(battle)
-		add_child(make_barrage(battle))
-		add_child(make_horde())
-		add_child(make_rim_fort())
-		add_child(FLARES.new())
-		add_child(make_low_sky(battle))
+		await _build_scenery()
 	set_process(Look.enabled)
+
+
+## Everything round the field that is only seen: the soundscape, the
+## giants, the sky and the war past the rim. Under the lane between worlds
+## (`Look.spread_dressing`) each goes in on a frame with room for it
+## (`Look.breathe`), counted as decoration so the lane holds until the last
+## is in: all of them in one frame were a 750 ms frame under the lane on
+## Caleb's PC. Built at once otherwise.
+func _build_scenery() -> void:
+	var art := Look.dressing(self)
+	art.name = "SceneryBuild"
+	_soundscape = Soundscape.new()
+	_soundscape.name = "Soundscape"
+	var giants: Node3D = GIANTS.new()
+	giants.floor_y = RIM_HEIGHT - 8.0
+	giants.soundscape = _soundscape
+	giants.plume_maker = _plume
+	var skyfire: Node3D = SKYFIRE.new()
+	skyfire.floor_y = RIM_HEIGHT - 8.0
+	skyfire.soundscape = _soundscape
+	skyfire.giants = giants
+	var shafts: Node3D = SUNSHAFTS.new()
+	shafts.floor_y = RIM_HEIGHT - 8.0
+	var doom: Node3D = DOOM.new()
+	doom.floor_y = RIM_HEIGHT - 8.0
+	doom.soundscape = _soundscape
+	var battle := make_battle()
+	var pieces: Array = [_soundscape, giants, skyfire, shafts, doom, battle, make_barrage(battle), make_horde(),
+			make_rim_fort(), FLARES.new(), make_low_sky(battle)]
+	for i in pieces.size():
+		if not await Look.breathe(art):
+			for rest in pieces.slice(i):
+				(rest as Node).free()
+			return
+		add_child(pieces[i])
+	Look.dressed(art)
+	art.queue_free()
 
 
 ## The scenery army (view only): out on the battle shelves past the rim,
@@ -3211,7 +3222,7 @@ func _tick_distant_war(delta: float) -> void:
 			_flashes[i].position = Vector3(cos(angle) * reach, RIM_HEIGHT + _flash_rng.randf_range(0.0, 25.0), sin(angle) * reach)
 			_flashes[i].visible = true
 			_flash_left[i] = FLASH_TIME
-			if _soundscape != null:
+			if _soundscape != null and _soundscape.is_inside_tree():
 				_soundscape.boom(_flashes[i].global_position)
 			break
 
