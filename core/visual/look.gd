@@ -62,6 +62,10 @@ const SURFACES := {
 	# Glacial ice: rime worn through to fluted blue ice. Its graph tiles at
 	# 3 m; drawn at about 6 m so a run of blue ice reads down a whole icefall.
 	"ice": {"tex": "GlacialIce", "scale": 0.16},
+	# The lounge's (Material Maker, `tools/materials`): oiled plank flooring
+	# and worn leather, each a tile 2 m and 1 m across.
+	"wood": {"tex": "WoodPlanks", "scale": 0.5},
+	"leather": {"tex": "Leather", "scale": 1.0},
 }
 
 ## Character models. `height` is how tall the model stands in meters.
@@ -346,12 +350,14 @@ const SKINS := {
 	# a spined back and a long tail, its eyes lit.
 	"marsh_stalker": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "stalker", "bare": true,
+		"model": "marsh_stalker", "attack_clip": "Stalker_Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A shellback: a broad, low grazer under a plated dome, its soft rear
 	# (the weak spot) a pale, glowing hide between the shell's back plates.
 	"shellback": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "shellback", "bare": true,
+		"model": "shellback", "attack_clip": "Shellback_Ram",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A lurker: a long, flat ambusher with a lit lure over its snout, which
@@ -359,24 +365,28 @@ const SKINS := {
 	# lies low, `ActorSkin._update_lurk`).
 	"lurker": {
 		"scenes": ["Leela.glb"], "height": 1.4, "hide": ["Leela"], "creature": "lurker", "bare": true, "lurks": 0.75,
+		"model": "lurker", "attack_clip": "Lurker_Snap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A brood keeper: a hunched giant of the stalkers' kind with its egg
 	# sacs lit on its back, and the broodlings it spills, little stalkers.
 	"brood_keeper": {
 		"scenes": ["Leela.glb"], "height": 2.4, "hide": ["Leela"], "creature": "keeper", "bare": true,
+		"model": "brood_keeper", "attack_clip": "Keeper_Hooks",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A brood mother: a brood keeper grown old and huge, dragging a swollen
 	# abdomen of lit eggs, roots grown out of her back.
 	"brood_mother": {
 		"scenes": ["Leela.glb"], "height": 3.4, "hide": ["Leela"], "creature": "brood_mother", "bare": true,
+		"model": "brood_mother", "attack_clip": "Keeper_Hooks",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A shellback elder: a shellback grown huge and old, a ram of horn on
 	# its brow, great horns, a garden of fungus on its back.
 	"shellback_elder": {
 		"scenes": ["Leela.glb"], "height": 3.2, "hide": ["Leela"], "creature": "elder", "bare": true,
+		"model": "shellback_elder", "attack_clip": "Shellback_Ram",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A drowned lurker: a lurker grown huge in the deep, crowned with lures,
@@ -384,10 +394,12 @@ const SKINS := {
 	# ("lurks" its whole height) until it rises.
 	"drowned_lurker": {
 		"scenes": ["Leela.glb"], "height": 2.6, "hide": ["Leela"], "creature": "drowned", "bare": true, "lurks": 3.0,
+		"model": "drowned_lurker", "attack_clip": "Lurker_Snap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	"broodling": {
 		"scenes": ["Leela.glb"], "height": 0.9, "hide": ["Leela"], "creature": "broodling", "bare": true,
+		"model": "broodling", "attack_clip": "Stalker_Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# Frostline's Feral Stalker: a lean pack beast of the ice, built like a
@@ -395,6 +407,7 @@ const SKINS := {
 	# spines down its back and hooked foreclaws for its blades.
 	"feral": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "feral", "bare": true,
+		"model": "feral", "attack_clip": "Stalker_Claw", "detail": "fur",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# The Basalt Rift's lava beasts, kept by the Crown's cult: lit by the
@@ -423,6 +436,7 @@ const SKINS := {
 	# pustules and trailing tendrils.
 	"bloater": {
 		"scenes": ["Leela.glb"], "height": 2.1, "hide": ["Leela"], "creature": "bloater", "bare": true,
+		"model": "bloater", "attack_clip": "Bloater_Slap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A machine's weak spot riding on it (an airship's engine pod, say): the
@@ -1599,6 +1613,14 @@ func surface(kind: String, opts := {}) -> Material:
 	return mat
 
 
+## True where `kind`'s texture set is in the game (`SURFACES`): a set
+## exported later than the code that asks for it falls back to a plain
+## colour until then.
+func has_surface(kind: String) -> bool:
+	var def: Variant = SURFACES.get(kind)
+	return def != null and ResourceLoader.exists(TEXTURES + str(def["tex"]) + "/Color.jpg")
+
+
 ## Frozen water: a river's or a lake's sheet of ice (`ice_sheet.gdshader`),
 ## safe ice (RiverIce) and young black ice (ThinIce) from Material Maker.
 ## The mesh carries its UV in metres (across and along a river, or x and z
@@ -2604,7 +2626,7 @@ func base_kit(file: String, surfaces: Dictionary) -> Node3D:
 			var kind := named.resource_name if named != null else "seal"
 			var pick: Variant = surfaces.get(kind, surfaces.get("seal"))
 			if pick is Color:
-				pick = _base_paint(pick, kind in ["glow", "accent", "warm"])
+				pick = _base_paint(pick, kind in ["glow", "accent", "warm", "bottle"])
 			if pick is Material:
 				shape.set_surface_override_material(i, pick)
 	return model

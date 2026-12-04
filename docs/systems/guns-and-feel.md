@@ -25,6 +25,9 @@ date in the same PR.
   them. An energy gun (`Gun.battery`, any gun of kind "cell") loads one
   cell a reload, which fills it, and refills on its own after
   `recharge_delay`, from empty to full in `recharge_time`, put away too.
+  How a reload looks (the hand stripping, dropping, seating and racking the
+  magazine) is view only and lives in bodies-and-animation.md; it follows
+  the reload clock and never changes its length.
   An ammo can (`LootContainer.AMMO_LABEL`, dressed with the scanned
   litter can, a small prop: no sun shadow, drawn out to its size's distance, stepped over like a bag so it never blocks a vehicle unpacking,
   through `Look._limit_draw_distance`) stands beside every "cache" marker where rounds are loot,
@@ -249,7 +252,38 @@ date in the same PR.
   `HealthComponent`), plates breaking (`armor_broke`) and a kill apart
   (`Hud.HitMarker.kind_of`; online they ride `NetSession._hit_feedback`),
   and a round jolts the view (`PlayerController.bullet_flinch`), never the
-  aim. Who shot you is not shown: that is the tactical visor's job.
+  aim. Each of your own shots punches the view too, never the aim: a small
+  roll to a random side (`shot_roll_deg`) and the eyes pushed back along
+  the view (`shot_push`), scaled by the gun's model kick and gone within a
+  quarter second (`PlayerController._update_punch`, a stiff spring stepped
+  in short slices), the same in both views. A round on a body shows what
+  it hit, from what every machine knows (`Gun.struck_kind`, passed to
+  `ShotFx.impact` as `struck`, so the shooter sees it the moment it fires,
+  before the server's hit marker): "flesh" a short dark spray out of the
+  wound and a fainter one behind along the round, "plate" (armor still
+  holding) a cyan-white crack of sparks and grit, "head" a hot flash with
+  a ring of sparks and the spray (`ShotFx._body_impact`). A body that is
+  hit lights round its rim for a moment (`character.gdshader`'s `flash`
+  and `flash_color`), no longer whitening the whole model.
+- Bullet weight (DESIGN.md "Bullet weight"): a placed hit that leaves no
+  armor slows by `Actor.hit_slow_mult` for `hit_slow_time`, worked out on
+  every machine from the hit mark the state already carries
+  (`Actor.take_hit_mark`, called by `_on_health_damaged` on the authority
+  and by `NetSession` as a newer mark arrives), so no new field or
+  `PROTOCOL` change; a round in a "limb" zone does `Gun.LIMB_MULT`; a gun
+  whose item has a "stagger_time" stat staggers a body it hits with no
+  armor left (`Actor.stagger`, quiet), within `falloff_start` where it
+  has one. Bots take all of it the same way. `tests/bullet_weight_tests.gd`.
+- A round is judged from the eyes but leaves the barrel (`Gun.barrel_stop`):
+  when the world stands between the barrel and where the eyes' ray lands,
+  within `BARREL_CHECK` (8 m), the round strikes that wall instead, so
+  eyes over cover never shoot while the gun is still behind it. The barrel
+  is a fixed spot from the eyes in the aim's frame (`BARREL_HIP`, up at the
+  eye when aimed `BARREL_AIMED`), never read off the model, so a server
+  with no models, every client and every bot judge it the same; checked
+  on the first leg of a trace only, hitscan rounds only. The crosshair
+  probes it too and turns amber with each blade broken ("blocked"), drawn
+  on the visor glass with a helmet on, never a new overlay. Who shot you is not shown: that is the tactical visor's job.
   Check by eye with `visual_check.tscn -- <dir> --impacts-only`.
 - Firing effects (`core/fx/shot_fx.gd`, view only, nothing on a headless
   server): every gun belongs to one effect family, named by its item's

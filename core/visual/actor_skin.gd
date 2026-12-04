@@ -18,6 +18,7 @@ const BodyFit := preload("res://core/visual/body_fit.gd")
 const Human := preload("res://core/visual/human.gd")
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const Locomotion := preload("res://core/visual/locomotion.gd")
+const CreatureModel := preload("res://core/visual/creature_model.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
@@ -88,6 +89,11 @@ var cut_blend := 0.15
 var knock_fall_time := 0.6
 ## The most a dying body turns to fall away from the shot (`_death_fall`).
 var death_turn_most := deg_to_rad(75.0)
+## The share of a roll at its start spent turning the body to its way,
+## and at its end turning it back to the aim.
+var roll_turn_in := 0.1
+var roll_turn_out := 0.25
+var _roll_turn_was := 0.0
 var _death_key := ""
 var knock_rise_time := 0.7
 var knock_depth := 1.0
@@ -638,6 +644,9 @@ var _weapons_seen := 0
 var _wired := {}
 var _flash_left := 0.0
 var _materials: Array[ShaderMaterial] = []
+## A beast's own attack (`CreatureModel.attack`: its clip, marks and frame
+## rate), empty for any other body.
+var _creature_attack := {}
 var _skeleton: Skeleton3D
 var _head_bone := -2
 ## Breath in the cold (`_update_breath`): a puff of fog from the mouth every
@@ -926,6 +935,8 @@ func _ready() -> void:
 			_player.play(_anims[sized_in])
 			_player.advance(0.0)
 		_play("idle")
+	if _player and def.has("attack_clip"):
+		_wear_creature_attack(str(def["attack_clip"]))
 	look.stand_model(self, model, def["height"])
 	_body_scale = model.scale.y
 	if _player:
@@ -1601,6 +1612,7 @@ func _update(delta: float) -> void:
 	locomotion.healing = healing()
 	locomotion.update(delta)
 	locomotion.twist_target = 0.0
+	locomotion.roll_turn = 0.0
 	locomotion.stride_target = 1.0
 	locomotion.overlay = false
 	locomotion.stand_legs = false
@@ -1617,11 +1629,22 @@ func _update(delta: float) -> void:
 		_show_knocked_down()
 		return
 	if actor.dodge_left > 0.0 and actor.dodge_shown == "roll" and _anims.has("roll"):
-		# The evade with no rig: a roll along the ground, the clip timed to it.
+		# The ground dodge: a roll the way the move keys sent it, the clip
+		# timed to it. The whole body turns to that way, even straight back
+		# (`Locomotion.roll_turn`), rolls forward over it, and turns to the
+		# aim again as it comes up (cleaner than the clip run backward).
 		if _current != "roll":
 			var length := _player.get_animation(_anims["roll"]).length
 			_play("roll", length / maxf(actor.roll_time, 0.05))
 			_player.seek(0.0, true)
+			_roll_turn_was = actor.roll_heading()
+		# Kept on the side it began, so a roll straight back never flips
+		# round the other way as the aim wavers past the half turn.
+		var turn := _roll_turn_was + angle_difference(_roll_turn_was, actor.roll_heading())
+		_roll_turn_was = turn
+		var done := 1.0 - actor.dodge_left / maxf(actor.roll_time, 0.001)
+		locomotion.roll_turn = turn * smoothstep(0.0, roll_turn_in, done) \
+				* (1.0 - smoothstep(1.0 - roll_turn_out, 1.0, done))
 		return
 	if locomotion.kneeling() and _anims.has("pickup_low"):
 		# Down on a knee for a bag on the ground: the clip has the whole
@@ -1637,6 +1660,18 @@ func _update(delta: float) -> void:
 		_current = ""
 		_play("kick", _player.get_animation(_anims["kick"]).length / maxf(kick_time, 0.05))
 		_player.seek(0.0, true)
+	# A beast's attack is its own clip, held to its melee's timing: the
+	# windup it coils through is the one a parry is read from.
+	if not _creature_attack.is_empty():
+		var at := CreatureModel.attack_time(melee, _creature_attack["marks"], _creature_attack["fps"])
+		if at >= 0.0:
+			_attack_left = 0.0
+			_play("attack", 0.0)
+			_player.seek(at, true)
+			locomotion.stand_legs = false
+			return
+		if _current == "attack":
+			_current = ""
 	# A person's sword cuts are the hand-keyed clips' (`MeleeClips`), laid
 	# over whatever the legs are doing.
 	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0 \
@@ -2997,6 +3032,22 @@ func _update_lurk(delta: float) -> void:
 	_lurk_model.position.y = _lurk_base - _lurk_sink
 
 
+## Gives a beast its own attack clip (`CreatureModel.attack`), keyed on the
+## walking skeleton, in place of the skeleton's stock punch.
+func _wear_creature_attack(clip: String) -> void:
+	var found := CreatureModel.attack(clip)
+	if found.is_empty():
+		return
+	var library := _player.get_animation_library(&"")
+	if library == null:
+		library = AnimationLibrary.new()
+		_player.add_animation_library(&"", library)
+	if not library.has_animation(clip):
+		library.add_animation(clip, found["anim"])
+	_anims["attack"] = clip
+	_creature_attack = found
+
+
 ## A marsh beast's own body (DESIGN.md "Spore Marsh"), built round the
 ## walking skeleton of the skin's scene, whose own mesh is hidden: "stalker",
 ## "shellback" or "bloater". Rounded shapes, unlike the machines' blocks,
@@ -3028,6 +3079,28 @@ func _build_creature(kind: String) -> void:
 	soft_glow.roughness = 0.35
 	var fan := _creature_hide(actor.body_color.lerp(Color(0.55, 0.4, 0.5), 0.5), 0.5, 0.8)
 	fan.set_shader_parameter("rim", 0.3)
+	# A beast sculpted in Blender (`CreatureModel`, the skin's "model") wears
+	# that instead of the pieces below, in the same lit colours.
+	if CreatureModel.has_model(str(_def.get("model", ""))):
+		var ice := _solid(FROST_GLOW, 1.4)
+		ice.roughness = 0.15
+		# Locks of fur are flat blades, seen from both sides.
+		var coat := _solid(actor.body_color.lerp(Color(0.78, 0.8, 0.84), 0.45), 0.0)
+		coat.roughness = 0.9
+		coat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		# Horn and claw are old ivory, duller than the built beasts' bone:
+		# a sculpted horn is big enough to glare.
+		var ivory := _solid(Color(0.5, 0.46, 0.37), 0.0)
+		ivory.metallic = 0.0
+		ivory.roughness = 0.55
+		var plain := {"Bone": ivory, "Glow": glow, "Soft": _solid(SOFT_REAR, 0.9), "Fin": fan,
+				"Moss": _creature_hide(Color(0.2, 0.24, 0.12), 0.0, 0.2), "Cap": _creature_hide(Color(0.42, 0.3, 0.36), 0.25, 0.5),
+				"Ice": ice, "Fur": coat, "Weak": soft_glow}
+		var worn := CreatureModel.wear(_skeleton, str(_def["model"]), plain, lit_color,
+				float(_def.get("detail_tiles", 28.0)), str(_def.get("detail", "scales")))
+		if not worn.is_empty():
+			_materials.append_array(worn)
+			return
 	var body := _rest_at("Body")
 	var chest := _rest_at("Chest")
 	var ball := SphereMesh.new()

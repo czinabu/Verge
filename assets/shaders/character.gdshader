@@ -1,6 +1,6 @@
 shader_type spatial;
 // Skinned characters: the pack's own colors, pulled toward worn metal and
-// tinted by faction. `flash` whitens the whole model for a hit.
+// tinted by faction. `flash` lights the model's rim for a hit.
 
 uniform sampler2D base_tex : source_color, hint_default_white;
 // The detailed bodies' normal and roughness maps (`Look.dress_surfaces`);
@@ -23,6 +23,7 @@ uniform vec3 recolor : source_color = vec3(1.0);
 uniform float recolor_amount = 0.0;
 uniform float recolor_shading = 0.0;
 uniform float flash = 0.0;
+uniform vec3 flash_color : source_color = vec3(1.0, 0.62, 0.38);
 // An eye's iris tinted (`Human.iris_for`): the pack's eye texture has the
 // iris as a disc in the middle of its UVs; its light and dark are kept.
 uniform vec3 iris_color : source_color = vec3(1.0);
@@ -879,12 +880,15 @@ void fragment() {
 		float cuff = smoothstep(0.3, 0.42, rest.w) * (1.0 - smoothstep(0.42, 0.54, rest.w));
 		glow += suit_trim * cuff * 1.6 * suited;
 	}
-	ALBEDO = mix(c, vec3(1.0), flash);
-	ROUGHNESS = r;
-	METALLIC = m * (1.0 - flash);
-	EMISSION = emission_color + glow + vec3(flash) * 1.5;
-	float dist = length(VERTEX);
+	// A hit lights the figure's edges in a hot rim, brightest round the
+	// silhouette, with only a little over its face, so the body still
+	// reads through it (it used to whiten the whole model).
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
+	ALBEDO = mix(c, vec3(1.0, 0.92, 0.85), flash * 0.18);
+	ROUGHNESS = r;
+	METALLIC = m;
+	EMISSION = emission_color + glow + flash_color * flash * (0.12 + edge * 2.2);
+	float dist = length(VERTEX);
 	float band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(60.0, 95.0, dist));
 	EMISSION += storm_rim * edge * storm_rim_strength * storm_pop * band;
 	// The haze's own light round a figure's edges, near or far (a mood's

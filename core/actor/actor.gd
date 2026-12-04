@@ -87,6 +87,21 @@ var reload_buffer := 0.4
 var _reload_ask := 0.0
 var jump_velocity := 7.0
 var gravity := 20.0
+## Seconds after walking off a ledge in which a jump press still jumps
+## from the ground (coyote time).
+var coyote_time := 0.12
+## Seconds a jump press in the air is kept, so a press just before landing
+## jumps on the landing tick (the jump buffer).
+var jump_buffer_time := 0.12
+## Letting go of jump while a ground jump still rises keeps this much of
+## the climb: a tap is a short hop, a held key the full jump.
+var jump_cut := 0.55
+## Highest ledge (a curb, a stair) walked up without a jump.
+var step_height := 0.35
+var _coyote_left := 0.0
+var _jump_buffer := 0.0
+## A ground jump taken with jump held, still rising: letting go cuts it.
+var _jump_rising := false
 var ground_accel := 60.0
 var air_accel := 14.0
 var max_fall_speed := 50.0
@@ -122,6 +137,10 @@ var evade_left := 0.0
 var dodge_left := 0.0
 ## The style of the dodge under way ("" when none).
 var dodge_shown := ""
+## The way the last roll went, level, in world space: the move keys' way
+## when it began (any of eight), straight ahead with none held. Views turn
+## the body to it (`roll_heading`).
+var roll_dir := Vector3.ZERO
 var _dodge_rest := 0.0
 ## Landing faster than this (m/s, about a 6 m drop) hurts: `fall_damage`
 ## health for every m/s over it, scaled by the rig (`FlightRig.fall_damage_mult`).
@@ -168,6 +187,14 @@ var stamina_regen := 28.0
 var stamina_regen_delay := 0.9
 var dash_stamina := 20.0
 var stagger_speed_mult := 0.35
+## Being hit with no armor left slows you for a moment (DESIGN.md
+## "Bullet weight"): walking speed times `hit_slow_mult` for `hit_slow_time`
+## after any placed hit (`hit_mark`) that left no plates. Every machine
+## works it out from the mark and the armor the state carries
+## (`take_hit_mark`), so a client predicts its own slow with no new field.
+var hit_slow_mult := 0.82
+var hit_slow_time := 0.15
+var hit_slow_left := 0.0
 ## Sliding: pressing slide while running fast drops you low and skids you
 ## along the ground, from `slide_speed` (or your speed, if faster) down to
 ## `slide_end_speed` over `slide_time`. Jumping ends it and keeps the speed.
@@ -770,6 +797,7 @@ func _below_world() -> bool:
 
 func _simulate_timers(delta: float) -> void:
 	stagger_left = maxf(0.0, stagger_left - delta)
+	hit_slow_left = maxf(0.0, hit_slow_left - delta)
 	knocked_left = maxf(0.0, knocked_left - delta)
 	riposte_left = maxf(0.0, riposte_left - delta)
 	protected_left = maxf(0.0, protected_left - delta)
@@ -847,6 +875,15 @@ func dodge_style(on_floor := true) -> String:
 	if flight.graze_window > 0.0:
 		return "jet_step"
 	return "thrust"
+
+
+## Where the roll goes from the way the body faces now (radians, positive
+## to the left, about pi straight back), for views.
+func roll_heading() -> float:
+	if roll_dir == Vector3.ZERO:
+		return 0.0
+	var local := global_basis.orthonormalized().inverse() * roll_dir
+	return atan2(-local.x, -local.z)
 
 
 ## How far down a roll has the body, 0 to 1: down within its first
@@ -967,6 +1004,8 @@ func _simulate_movement(delta: float) -> void:
 	if flight.enabled:
 		speed *= flight.ground_speed_mult
 	speed *= carry_speed
+	if hit_slow_left > 0.0:
+		speed *= hit_slow_mult
 	var staggered := stagger_left > 0.0
 	if staggered:
 		speed *= stagger_speed_mult
@@ -1005,7 +1044,17 @@ func _simulate_movement(delta: float) -> void:
 	# and letting go folds them (Caleb's call). Once gliding you stay
 	# gliding while you climb on your speed. Soaring (held sprint), the
 	# wings keep gliding with jump let go.
-	flight.is_gliding = flight.can_glide() and not on_floor and not staggered \
+	# Coyote time: just off a ledge, a press is still a jump from the ground
+	# (before a rig's own air press, and no glide starts on it).
+	_coyote_left = coyote_time if on_floor else maxf(0.0, _coyote_left - delta)
+	if global_position != _rest_at:
+		# Put somewhere from outside (a teleport, out of a seat) since the
+		# last move: it walked off no ledge.
+		_coyote_left = 0.0
+	_jump_buffer = maxf(0.0, _jump_buffer - delta)
+	var coyote_jump := cmd.jump_pressed and not on_floor and _coyote_left > 0.0 \
+			and velocity.y <= 0.0 and not staggered
+	flight.is_gliding = flight.can_glide() and not on_floor and not staggered and not coyote_jump \
 			and (cmd.jump or (flight.is_gliding and cmd.sprint and flight.can_soar())) \
 			and (velocity.y < 0.0 or flight.is_gliding) \
 			and not (flight.flap_hover and _wants_hover(on_floor, staggered))
@@ -1013,7 +1062,8 @@ func _simulate_movement(delta: float) -> void:
 	_ease_glide_trim(delta)
 	flight.is_skating = _wants_skate(on_floor, staggered)
 	_was_skating = flight.is_skating
-	flight.is_skimming = flight.skim_ready() and cmd.jump and not on_floor and not staggered and not flight.is_skating
+	flight.is_skimming = flight.skim_ready() and cmd.jump and not on_floor and not staggered and not flight.is_skating \
+			and not coyote_jump
 	if not flight.is_gliding:
 		_glide_high = -INF
 		if not _glide_launch:
@@ -1054,6 +1104,7 @@ func _simulate_movement(delta: float) -> void:
 		evade_left = _dash_left * evade_share
 		dodge_left = _dash_left
 		dodge_shown = style
+		roll_dir = _dash_dir
 		_dodge_rest = _dash_left + dodge_recover
 	if _dash_left > 0.0:
 		_dash_left -= delta
@@ -1072,8 +1123,13 @@ func _simulate_movement(delta: float) -> void:
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
-	if on_floor and cmd.jump_pressed and not staggered:
+	var ground_jump := (on_floor and (cmd.jump_pressed or _jump_buffer > 0.0) and not staggered) or coyote_jump
+	if ground_jump:
 		velocity.y = jump_velocity * carry_jump
+		_coyote_left = 0.0
+		_jump_buffer = 0.0
+		# Only a held key arms the cut: a bot's one-tick press jumps in full.
+		_jump_rising = cmd.jump
 	elif cmd.jump_pressed and not staggered and flight.is_gliding and flight.pulse_velocity > 0.0:
 		# A wing pulse: up, keeping the airspeed.
 		var pulse := flight.try_pulse(flight.lift_cap(gravity))
@@ -1092,6 +1148,11 @@ func _simulate_movement(delta: float) -> void:
 				push *= clampf(1.0 - along / (flight.burst_push * 2.0), 0.0, 1.0)
 				velocity.x += push.x
 				velocity.z += push.z
+		elif not on_floor and not flight.is_gliding and not flight.is_skimming:
+			# Nothing in the air took the press: keep it for the landing.
+			_jump_buffer = jump_buffer_time
+	if cmd.jump_pressed and not ground_jump:
+		_jump_rising = false
 	# A jetpack's jets hold you up only while aim is held, and a boost lights
 	# them too (Caleb's call: no hover that stays on by itself).
 	flight.is_boosting = _wants_boost(on_floor, staggered)
@@ -1146,6 +1207,14 @@ func _simulate_movement(delta: float) -> void:
 				if caught > rise:
 					caught = move_toward(caught, rise, gravity * flight.glide_climb_over * delta)
 			velocity.y = caught
+	if _jump_rising and not ground_jump:
+		if velocity.y <= 0.0 or flight.is_gliding or flight.is_hovering or flight.is_skating \
+				or flight.is_skimming or special_left > 0.0:
+			_jump_rising = false
+		elif not cmd.jump:
+			# Let go on the way up: a short hop.
+			velocity.y *= jump_cut
+			_jump_rising = false
 	_take_gusts(on_floor, delta)
 	velocity.y = maxf(velocity.y, -max_fall_speed)
 	if special_left > 0.0 and special_kind == "dive":
@@ -1167,6 +1236,7 @@ func _simulate_movement(delta: float) -> void:
 		velocity.y = _rest_vy
 	else:
 		var from := global_position
+		var motion := Vector3(velocity.x, 0.0, velocity.z) * delta
 		if tick_every > 1:
 			# One longer step: the engine moves a body by one tick of velocity.
 			velocity *= tick_every
@@ -1174,6 +1244,8 @@ func _simulate_movement(delta: float) -> void:
 			velocity /= tick_every
 		else:
 			move_and_slide()
+		if on_floor and not ground_jump and velocity.y <= 0.0:
+			_step_up(from, motion)
 		_after_move(from)
 	if rise != 0.0:
 		# Landed or bumped a roof: the slide already took the speed off.
@@ -1188,6 +1260,50 @@ func _simulate_movement(delta: float) -> void:
 			_dive_landed()
 		_hurt_by_fall(fall_speed, gliding or diving)
 	_was_on_floor = now_on_floor
+
+
+## Walks up a ledge no higher than `step_height` (a curb, a stair) that
+## stopped a move on the ground: up, on by what the move lost, and down onto
+## it, only if all three are clear and it lands on walkable static ground.
+## Never onto a body or a vehicle. Physics queries only, so a client
+## predicts it the same.
+func _step_up(from: Vector3, motion: Vector3) -> void:
+	if not is_on_wall() or motion.length_squared() < 0.000001:
+		return
+	var dir := motion.normalized()
+	# How far on the body's middle is from the ledge's edge it bumped.
+	var edge := -1.0
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if hit.get_normal().y < 0.7 and hit.get_normal().dot(dir) < -0.3:
+			if not (hit.get_collider() is StaticBody3D):
+				return
+			edge = maxf(edge, (hit.get_position() - global_position).dot(dir))
+	if edge < 0.0:
+		return
+	# On by what the move lost, and at least far enough to stand over the
+	# ledge: the round foot of the capsule only sits flat on its top.
+	var moved := global_position - from
+	var lost := (motion - Vector3(moved.x, 0.0, moved.z)).dot(dir)
+	var on := dir * clampf(maxf(lost, edge + 0.05), 0.0, BODY_RADIUS + 0.1)
+	var t := global_transform
+	if test_move(t, Vector3.UP * step_height):
+		return
+	t.origin += Vector3.UP * step_height
+	if test_move(t, on):
+		return
+	t.origin += on
+	var down := KinematicCollision3D.new()
+	if not test_move(t, Vector3.DOWN * step_height, down):
+		return
+	if not (down.get_collider() is StaticBody3D) or down.get_normal().angle_to(Vector3.UP) > floor_max_angle:
+		return
+	t.origin += down.get_travel()
+	if t.origin.y - global_position.y < 0.02:
+		return
+	global_position = t.origin
+	velocity.y = 0.0
+	apply_floor_snap()
 
 
 ## A storm's gusts push a flight rig in the air (DESIGN.md "Weather: ash
@@ -1523,6 +1639,9 @@ func _rig_dashes(on_floor: bool) -> bool:
 func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool, delta: float) -> Vector3:
 	_air_dash_cd = maxf(0.0, _air_dash_cd - delta)
 	var boost := _glide_boost_kind()
+	flight.is_boosting_fuel = false
+	if boost != 0 and flight.fuel_max > 0.0 and not on_floor and not staggered:
+		return _fuel_boost(boost, yaw_basis, delta)
 	var pressed := (cmd.sprint_pressed and boost != 0) or (cmd.dash and boost == 0 and _rig_dashes(on_floor))
 	if on_floor or staggered:
 		air_dash_left = 0.0
@@ -1750,6 +1869,30 @@ func _special_contact() -> void:
 		other.shove(away * push, 0.4)
 		other.stagger(flight.special_stagger)
 		return
+
+
+## Wings with a fuel tank: Shift held in a glide thrusts for as long as
+## there is fuel (`FlightRig.burn_fuel`), the way you face, or, the nose
+## pulled up, climbs. Returns the velocity to add this tick.
+func _fuel_boost(boost: int, yaw_basis: Basis, delta: float) -> Vector3:
+	if not cmd.sprint:
+		return Vector3.ZERO
+	var share := flight.burn_fuel(delta)
+	if share <= 0.0:
+		return Vector3.ZERO
+	flight.is_boosting_fuel = true
+	var thrust_speed := flight.fuel_thrust() * delta * share
+	if boost < 0:
+		velocity.y = maxf(velocity.y, minf(flight.glide_boost_climb, flight.lift_cap(gravity)))
+		_glide_high = maxf(_glide_high, global_position.y) + flight.glide_boost_climb * flight.glide_boost_climb \
+				/ (2.0 * gravity) * delta * share / maxf(flight.fuel_max, 0.01)
+		return Vector3.ZERO
+	var ahead := Vector3(velocity.x, 0.0, velocity.z)
+	var thrust := ahead.normalized() if cmd.free_look and ahead.length() > 1.0 else yaw_basis * Vector3.FORWARD
+	var flat := ahead.length()
+	_glide_high = maxf(_glide_high, global_position.y) + ((flat + thrust_speed) * (flat + thrust_speed) - flat * flat) \
+			/ (2.0 * maxf(flight.glide_climb_cost, 1.0))
+	return thrust * thrust_speed
 
 
 ## What a boost press (Shift) does in a glide on a rig with a wing
@@ -2565,10 +2708,20 @@ func _on_health_damaged(info: DamageInfo) -> void:
 	# nobody. A client only hears of its own hits, with no place: the
 	# server's mark comes in the state.
 	if Combat.authoritative and not info.blocked and not info.parried and info.position != Vector3.ZERO:
-		hit_mark = _mark_hit(info)
+		take_hit_mark(_mark_hit(info))
 	if heal_time_left > 0.0:
 		heal_time_left = 0.0
 		notice.emit("Heal interrupted")
+
+
+## A new hit mark (`hit_mark`), on the authority as it lands and on a
+## client as the state brings it: a placed hit that leaves no armor slows
+## for `hit_slow_time`. The same rule on every machine.
+func take_hit_mark(mark: int) -> void:
+	var fresh := mark >> 10 != hit_mark >> 10
+	hit_mark = mark
+	if fresh and hit_zone(mark) != HIT_NONE and health.armor <= 0.0 and not is_dead:
+		hit_slow_left = hit_slow_time
 
 
 ## `hit_mark` for `info`: bits 0-4 the way it came from (32 steps round,

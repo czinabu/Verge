@@ -49,6 +49,10 @@ const ShoulderGirdle := preload("res://core/visual/shoulder_girdle.gd")
 ## Each collarbone goes with its arm (`shoulder_girdle.gd`), turned just
 ## before that arm's reach.
 var girdle := ShoulderGirdle.new(self)
+const ReloadMotion := preload("res://core/visual/reload_motion.gd")
+## The off hand's part in a reload (`reload_motion.gd`): strips the
+## magazine, fetches a fresh one and racks the handle.
+var reload_motion := ReloadMotion.new(self)
 ## Taking the helmet off or putting it on (`ActionPose.helmet_hand`): where
 ## the off elbow points with the hand up at the head, and down at the hip
 ## clip (actor frame).
@@ -898,6 +902,7 @@ func step(delta: float) -> void:
 		_turn = shared.toy_turn()
 	var gun := actor.get_active_weapon() as Gun
 	_check_wall(gun, shared, delta)
+	reload_motion.step(gun if not _let_go() else null, delta)
 	_gun_weight = maxf(shared.reload, shared.inspect_for("gun")) if gun != null and gun.visual != null \
 			and gun.visual.visible and not _let_go() else 0.0
 	# The watch takes the left hand off any two-handed hold while it is up.
@@ -998,7 +1003,7 @@ func step(delta: float) -> void:
 			var up := Vector3(-helmet_elbow_up.x, helmet_elbow_up.y, helmet_elbow_up.z)
 			_pole.global_position = _pole.global_position.lerp(actor.global_transform * up, both)
 	if off_ik:
-		var held := maxf(maxf(maxf(maxf(_off_weight, _support), _guard), _hilt) * (1.0 - _watch), _watch)
+		var held := maxf(maxf(maxf(maxf(maxf(_off_weight, _support), _guard), _hilt), reload_motion.weight) * (1.0 - _watch), _watch)
 		var helm_on := minf(_helm * HELMET_TAKE_UP, 1.0)
 		off_ik.influence = maxf(held * (1.0 - helm_on), helm_on)
 		var off_pole := off_elbow.lerp(ads_off_elbow, _support) if _off_weight <= 0.0 else off_elbow
@@ -1533,6 +1538,8 @@ func _place_weapon() -> void:
 	_turn_to_carry()
 	if _support > 0.0:
 		_steady_gun()
+	if reload_motion.weight > 0.0:
+		_reload_hand()
 	if _grip_weight <= 0.0:
 		return
 	var melee := actor.get_active_weapon() as MeleeWeapon
@@ -1612,6 +1619,31 @@ func _place_weapon() -> void:
 	if _guard > 0.0:
 		handle = handle.lerp(actor.global_transform * _pose().off_guard, _guard)
 	_off_target.global_position = _off_goal(handle.lerp(watch_point(), _watch))
+
+
+## Through a reload the off hand works the magazine (`reload_motion.gd`):
+## its fist goes where the reload's keys say, eased in by its weight.
+func _reload_hand() -> void:
+	var gun := actor.get_active_weapon() as Gun
+	if gun == null or gun.visual == null or off_ik == null or _off_wrist < 0:
+		return
+	# The gun where the gun hand has it this pose, so the magazine and the
+	# hand's keys are read off the gun as it is shown.
+	if _support <= 0.0:
+		hold_weapon()
+	# Where the hand would hold the gun otherwise (set by `_steady_gun`
+	# while the gun is still or again up), as the fist's spot.
+	var hold_off := Vector3.ZERO
+	if _off_hold_point != null:
+		hold_off = skeleton.global_basis * (skeleton.get_bone_global_pose(_off_wrist).basis * (_off_hold_point as Vector3))
+	var fore_at := _off_target.global_position + hold_off
+	var body := actor.global_basis.orthonormalized()
+	var eyes := actor.get_eye_position()
+	var at: Variant = reload_motion.hand_point(fore_at, body, eyes)
+	if at == null:
+		return
+	var wrist := (at as Vector3) - hold_off
+	_off_target.global_position = _off_target.global_position.lerp(wrist, reload_motion.weight)
 
 
 ## Looking over what is in the hand (`ActionPose.inspect`): once the arm

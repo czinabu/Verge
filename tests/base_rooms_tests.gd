@@ -3,8 +3,10 @@ extends RefCounted
 ## long guns hung by class, the lit corners round what you aim at
 ## (`HomeBase.focus`), the armory's section signs and loadout table, the
 ## whole gear hall's cubbies, plinths, rig bays and chip counter, and the
-## whole garage's turntable, lift and bay plates and the stores' racks and
-## fabricator booth.
+## whole garage's turntable, lift and bay plates, the stores' racks and
+## fabricator booth, the ops room's trader, wardrobe booth, trophy wall and
+## mastery column, and the briefing room's round table, curved board,
+## pads in an arc and benches.
 
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const BasePlan := preload("res://core/base/base_plan.gd")
@@ -126,6 +128,112 @@ static func run(t: Node) -> void:
 			if (stocked[i][1] as AABB).grow(-0.01).intersects(stocked[j][1]):
 				overlap = "%s / %s" % [stocked[i][0].name, stocked[j][0].name]
 	t.check(overlap == "", "nothing on show in the garage or stores takes another's aim (%s)" % overlap)
+	# The whole ops room: the trader behind its counter on the back wall, the
+	# wardrobe's mirror against its booth, the records' trophy wall and
+	# mastery's column, each its own console with a screen to come up on.
+	var ops := _room(base, "ops")
+	var ops_at := base.room_transform("ops").affine_inverse()
+	var trader := ops_at * base.station_transform("trader")
+	t.check(absf(trader.origin.x) < 0.01 and is_equal_approx(trader.origin.z,
+			-base.socket_size.z + HomeBase.TRADER_BACK + HomeBase.TRADER_COUNTER.y) and trader.basis.z.z > 0.99,
+			"the trader stands behind its counter across the back wall, facing the way in")
+	var wardrobe := ops_at * base.station_transform("wardrobe")
+	var records := ops_at * base.station_transform("records")
+	var mastery := ops_at * base.station_transform("mastery")
+	t.check(wardrobe.origin.x < -3.0 and records.origin.x < -4.0 and records.origin.z < wardrobe.origin.z - 2.0
+			and mastery.origin.x > 3.0 and mastery.basis.z.x < -0.99,
+			"the wardrobe and records stand down the left wall, mastery on the right")
+	t.check(ops.find_child("WardrobeBooth", true, false) is StaticBody3D and ops.find_child("WardrobePlinth", true, false) != null
+			and base.wardrobe_mirror != null and is_instance_valid(base.wardrobe_mirror),
+			"the wardrobe keeps its standing mirror, against a solid booth with a plinth before it")
+	var signs := true
+	for sign_name: String in ["WardrobeSign", "MasterySign"]:
+		var sign := ops.find_child(sign_name, true, false)
+		var title := sign.get_node_or_null("Title") as Label3D if sign else null
+		signs = signs and title != null and title.billboard == BaseMaterial3D.BILLBOARD_DISABLED and title.outline_size == 0
+	t.check(signs, "the wardrobe and mastery have signs of their own on the walls")
+	var screens := true
+	for id: String in ["trader", "records", "mastery"]:
+		var console := base.station(id)
+		screens = screens and console != null and console.screen != null and console.get_child_count() > 2
+	t.check(screens, "the trader, records and mastery each have a screen to come up on")
+	t.check(base.station_title("trader") == "Trader", "once the room is whole the trader is only the trader")
+	# Small, the trader is a console again and shows mastery and records too.
+	var upgrades := BaseUpgrades.full()
+	upgrades.erase("ops_consoles")
+	base.show_gear(stash, {"primary": "rifle_carbine"}, upgrades, BasePlan.clean(null))
+	await t.frames(3)
+	var small := base.room_transform("ops").affine_inverse() * base.station_transform("trader")
+	t.check(base.station("mastery") == null and "mastery" in base.station_title("trader").to_lower()
+			and small.origin.z > -base.small_depth and small.origin.distance_to(HomeBase.STATIONS["trader"]["at"]) < 0.01,
+			"the small ops room keeps its consoles, the trader showing mastery and records")
+	base.show_gear(stash, {"primary": "rifle_carbine"}, BaseUpgrades.full(), BasePlan.clean(null))
+	await t.frames(3)
+	# The briefing room: a round war table under a ring of light, a screen
+	# for every world in a curve on the back wall, named from the worlds
+	# themselves, the ready pads in an arc and benches down both sides.
+	var briefing := _room(base, "briefing")
+	var board := briefing.find_child("WorldBoard", true, false)
+	var named := board != null
+	for id: String in HomeBase.board_worlds():
+		var screen := board.get_node_or_null("Screen_%s" % id) if board else null
+		named = named and screen != null and screen.get_node_or_null("Status") != null \
+				and (base.board_cells[id] as Label3D).text.begins_with(Worlds.get_world(id).display_name.to_upper())
+	t.check(named, "a screen for every world on the board, its name from the world")
+	var ends := HomeBase.board_screen_spot(0, 4)
+	t.check(ends.origin.z > HomeBase.board_screen_spot(1, 4).origin.z and ends.basis.z.x > 0.05,
+			"the board's screens curve round toward the room at its ends")
+	var round_table := briefing.find_child("WarTable", true, false)
+	var shape: Variant = null
+	for child in round_table.get_children():
+		if child is CollisionShape3D:
+			shape = (child as CollisionShape3D).shape
+	t.check(shape is CylinderShape3D and briefing.find_child("HoloRing", true, false) != null
+			and base.briefing_header.billboard == BaseMaterial3D.BILLBOARD_DISABLED,
+			"the war table is round, under a ring of light, its line a sign on its edge")
+	var centre := base.war_transform().origin
+	var arc := true
+	for at: Vector3 in base.ready_pad_spots():
+		arc = arc and absf(Vector2(at.x - centre.x, at.z - centre.z).length() - HomeBase.READY_ARC) < 0.01
+	t.check(arc, "the ready pads stand in an arc round the table")
+	t.check(briefing.find_child("Bench_L", true, false) != null and briefing.find_child("Bench_R", true, false) != null
+			and briefing.find_children("BenchTier_*", "StaticBody3D", true, false).size() == 4,
+			"tiered benches down both side walls, solid")
+	# The lounge's den, whole: Caleb's draft. The L sofa faces the window
+	# with the low table before it, the bar runs down the left-hand wall,
+	# the screen and trophy shelves hang on the right, a plant stands either
+	# side of the window, and every one of them is solid where it stands.
+	var lounge := _room(base, "lounge") as Node3D
+	var wall := base.socket_size.x * 0.5
+	var den := {"the sofa": HomeBase.DEN_SOFA + Vector3(0, 0.3, 0),
+		"the sofa's leg": HomeBase.DEN_SOFA + Vector3(2.4, 0.3, -1.8),
+		"the table": HomeBase.DEN_TABLE + Vector3(0, 0.2, 0),
+		"the bar": Vector3(-wall + HomeBase.DEN_BAR_OUT + HomeBase.DEN_BAR_COUNTER.x * 0.5, 0.6, HomeBase.DEN_BAR_Z),
+		"the bottles": Vector3(-wall + 0.15, HomeBase.DEN_BAR_SHELVES[0] + 0.1, HomeBase.DEN_BAR_Z + 1.0),
+		"the screen": Vector3(wall - HomeBase.SCREEN_OFF_WALL, HomeBase.DEN_SCREEN_Y - 0.5, HomeBase.DEN_SCREEN_Z + 1.0),
+		"the trophy shelves": Vector3(wall - 0.15, HomeBase.DEN_SHELF_LEVELS[0] + 0.1, HomeBase.DEN_SHELVES_Z)}
+	for along: float in HomeBase.DEN_BAR_STOOLS:
+		den["a stool at %.1f" % along] = Vector3(-wall + HomeBase.DEN_STOOL_OUT, 0.5, HomeBase.DEN_BAR_Z - along)
+	for at: Vector3 in HomeBase.DEN_PLANTS:
+		den["a plant at %.1f" % at.x] = at + Vector3(0, 0.4, 0)
+	var ghosts: PackedStringArray = []
+	for what: String in den:
+		if not _lounge_solid_at(lounge, den[what]):
+			ghosts.append(what)
+	t.check(lounge != null and ghosts.is_empty(), "the den's furniture is all solid where it stands %s" % ghosts)
+	t.check(HomeBase.DEN_SOFA.z > HomeBase.DEN_TABLE.z and HomeBase.DEN_TABLE.z > -base.socket_size.z + 2.0
+			and HomeBase.STYLE_PIECES["den"].size() == 4,
+			"the den's sofa faces the window over its table, and the plan table sketches them and the bar")
+	# Its seats, marked for sitting later: each on something solid, with
+	# room above it to sit.
+	var seats := lounge != null and HomeBase.DEN_SEATS.size() == 8
+	for seat: Array in HomeBase.DEN_SEATS:
+		var top: Vector3 = seat[0]
+		seats = seats and _lounge_solid_at(lounge, top - Vector3(0, 0.1, 0)) and not _lounge_solid_at(lounge, top + Vector3(0, 0.3, 0))
+	t.check(seats, "every seat in the den is marked: solid under it, clear above")
+	var view := lounge.find_child("WindowView", true, false) if lounge else null
+	t.check(lounge != null and lounge.find_child("LoungePieces", false, false) != null and (view == null or not Look.enabled),
+			"the den's window is painted only where Look is on")
 	# Another garage style keeps its own floor: no plates, no turntable.
 	var plan_lift := BasePlan.clean(null)
 	plan_lift["styles"]["garage"] = "lift"
@@ -142,6 +250,22 @@ static func run(t: Node) -> void:
 	t.check(gone == null or gone.is_queued_for_deletion(), "the vault has no loadout table")
 	base.queue_free()
 	await t.frames(1)
+
+
+## True where one of the lounge's solids (`HomeBase._lounge_solid`) in
+## `room` holds `at` (room space).
+static func _lounge_solid_at(room: Node3D, at: Vector3) -> bool:
+	if room == null:
+		return false
+	for body in room.find_children("LoungeSolid*", "StaticBody3D", true, false):
+		for col in (body as Node3D).get_children():
+			var box := (col as CollisionShape3D).shape as BoxShape3D if col is CollisionShape3D else null
+			if box == null:
+				continue
+			var local := ((body as Node3D).transform * (col as Node3D).transform).affine_inverse() * at
+			if AABB(-box.size * 0.5, box.size).has_point(local):
+				return true
+	return false
 
 
 static func _room(base: HomeBase, room: String) -> Node:

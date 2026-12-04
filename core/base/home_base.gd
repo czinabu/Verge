@@ -200,8 +200,9 @@ var _door_sheet: MeshInstance3D
 ## Where each station stands and which way it faces (local +Z toward whoever
 ## uses it), in the space of the room it stands in ("room": a `BasePlan` room,
 ## or "hub"; see `room_transform`), with its title and prompt. The locker
-## stands in the hub by the door; the rest are the ops room's consoles, two
-## down each side.
+## stands in the hub by the door; the rest are the ops room's, two down
+## each side of its small form (`at`); the whole room in its free style
+## puts them where its furniture is (`style_station_spot`, "consoles").
 const STATIONS := {
 	"locker": {"prompt": "Pick your loadout", "title": "Locker", "room": "hub", "at": Vector3(-4.6, 0.0, 9.45), "yaw": PI, "color": Color(0.45, 0.75, 1.0)},
 	"wardrobe": {"prompt": "Change how you look", "title": "Wardrobe", "room": "ops", "at": Vector3(-4.2, 0.0, -2.5), "yaw": PI / 2.0, "color": Color(0.85, 0.6, 1.0)},
@@ -273,7 +274,12 @@ const PLAN_SCREEN_AT := Transform3D(Basis(Vector3.RIGHT, -0.85), Vector3(0.0, 1.
 const STYLE_PIECES := {
 	"vault": [[Vector3(0, 1.6, -5.4), Vector3(0.4, 3.2, 6.4)]],
 	"gallery": [[Vector3(0, 0.5, -4.95), Vector3(1.5, 1.0, 4.1)]],
-	"table": [[Vector3(0, 3.7, -9.65), Vector3(8.6, 3.6, 0.1)]],
+	"table": [[Vector3(0, BOARD_SCREEN_Y, -9.1), Vector3(8.0, BOARD_SCREEN.y, 0.4)], [WAR_TABLE_AT + Vector3(0, 0.5, 0), Vector3(3.2, 1.0, 3.2)],
+		[Vector3(-3.85, 0.45, BRIEF_BENCH_Z), Vector3(1.2, 0.9, BRIEF_BENCH_RUN)], [Vector3(3.85, 0.45, BRIEF_BENCH_Z), Vector3(1.2, 0.9, BRIEF_BENCH_RUN)]],
+	"consoles": [[Vector3(0, 0.55, -9.75 + TRADER_BACK + TRADER_COUNTER.y * 0.5), Vector3(TRADER_COUNTER.x, TRADER_COUNTER.z, TRADER_COUNTER.y)],
+		[Vector3(-4.75 + WARDROBE_BOOTH.x * 0.5, 1.5, WARDROBE_Z), Vector3(WARDROBE_BOOTH.x, WARDROBE_BOOTH.z, WARDROBE_BOOTH.y)],
+		[Vector3(-4.75 + RECORDS_WALL.y * 0.5, 1.5, RECORDS_Z), Vector3(RECORDS_WALL.y, 3.0, RECORDS_WALL.x)],
+		[MASTERY_COLUMN + Vector3(0, MASTERY_HIGH * 0.5, 0), Vector3(1.6, MASTERY_HIGH, 1.6)]],
 	"theatre": [[Vector3(0, 3.8, -9.65), Vector3(8.6, 3.6, 0.1)], [Vector3(0, 0.25, -3.2), Vector3(7.8, 0.5, 0.6)],
 		[Vector3(0, 0.25, -4.8), Vector3(7.8, 0.5, 0.6)]],
 	"pit": [[Vector3(0.9, 0.05, -5.2), Vector3(4.6, 0.1, 4.6)], [Vector3(-4.65, 3.4, -5.2), Vector3(0.1, 3.6, 8.6)]],
@@ -291,8 +297,10 @@ const STYLE_PIECES := {
 		[Vector3(0, 1.9, -9.7), Vector3(4.6, 3.8, 0.1)], [TOOL_WALL + Vector3(0.3, 0.5, 0), Vector3(0.6, 1.0, 1.2)]],
 	"shelves": [[Vector3(-4.3, 1.6, RACK_MID_Z), Vector3(0.9, 3.2, 6.8)], [Vector3(4.3, 1.6, RACK_MID_Z), Vector3(0.9, 3.2, 6.8)],
 		[Vector3(0, 1.5, -9.25), Vector3(2.8, 3.0, 1.0)]],
-	"den": [[Vector3(0.3, 0.4, -5.4), Vector3(0.95, 0.8, 2.85)], [Vector3(-1.8, 0.4, -7.6), Vector3(2.0, 0.8, 0.95)],
-		[Vector3(-1.8, 0.2, -5.3), Vector3(0.7, 0.4, 1.2)]],
+	"den": [[DEN_SOFA + Vector3(0.725, 0.475, 0), Vector3(DEN_SOFA_RUN + DEN_SOFA_DEEP, 0.95, DEN_SOFA_DEEP)],
+		[DEN_SOFA + Vector3(2.425, 0.475, -0.5 - DEN_SOFA_LEG * 0.5 + DEN_SOFA_DEEP * 0.5), Vector3(DEN_SOFA_DEEP, 0.95, DEN_SOFA_LEG - DEN_SOFA_DEEP)],
+		[DEN_TABLE + Vector3(0, DEN_TABLE_SIZE.y * 0.5, 0), DEN_TABLE_SIZE],
+		[Vector3(-4.75 + DEN_BAR_OUT + DEN_BAR_COUNTER.x * 0.5, DEN_BAR_COUNTER.y * 0.5, DEN_BAR_Z), Vector3(DEN_BAR_COUNTER.x, DEN_BAR_COUNTER.y, DEN_BAR_COUNTER.z)]],
 	"bar": [[Vector3(3.15, 0.55, -5.0), Vector3(0.85, 1.1, 6.2)], [Vector3(-2.6, 0.4, -8.7), Vector3(2.85, 0.8, 0.95)]],
 	"quarters": [[Vector3(4.05, 1.3, -6.65), Vector3(1.4, 2.6, 2.8)], [Vector3(0.9, 0.4, -9.1), Vector3(1.8, 0.8, 0.8)],
 		[Vector3(-3.9, 0.4, -5.2), Vector3(0.95, 0.8, 2.0)]],
@@ -341,6 +349,57 @@ const RACK_MID_Z := -4.8
 const RACK_DEEP := 0.9
 const RACK_LEVELS: Array[float] = [0.15, 1.05, 1.95, 2.85]
 const FAB_BOOTH := Vector3(2.8, 1.0, 3.0)
+## The whole ops room (its free style, "consoles"). The trader's counter
+## across the back wall (`TRADER_COUNTER`: wide, deep, high), its front
+## `TRADER_COUNTER.y + TRADER_BACK` out from the wall, with its wide screen
+## (`TRADER_SCREEN`, its middle `TRADER_SCREEN_Y` up) on the wall behind
+## under a half-up shutter. The wardrobe's mirror booth on the left-hand
+## wall (`WARDROBE_BOOTH`: out from the wall, along it, high; its middle at
+## `WARDROBE_Z`), the standing mirror against its face and a lit plinth in
+## front (`WARDROBE_PLINTH` out from the mirror). The records' trophy wall
+## further back on the left (`RECORDS_Z`, `RECORDS_SHELVES` up, each
+## `RECORDS_WALL.x` long and `RECORDS_WALL.y` deep), its screen over them
+## (`RECORDS_SCREEN_Y`). Mastery's column of light on the right
+## (`MASTERY_COLUMN`, `MASTERY_RADIUS` round, `MASTERY_HIGH` tall). These
+## follow the Blender kit (`tools/blender/base/rooms.py`): change them
+## together.
+const TRADER_COUNTER := Vector3(4.0, 0.8, 1.1)
+const TRADER_BACK := 0.5
+const TRADER_SCREEN := Vector2(3.6, 0.9)
+const TRADER_SCREEN_Y := 1.8
+const WARDROBE_BOOTH := Vector3(1.2, 2.6, 3.0)
+const WARDROBE_Z := -2.8
+const WARDROBE_PLINTH := 0.75
+const RECORDS_Z := -6.6
+const RECORDS_WALL := Vector2(2.4, 0.4)
+const RECORDS_SHELVES: Array[float] = [1.0, 1.75, 2.5]
+const RECORDS_SCREEN_Y := 3.4
+## How far the trader's and the records' screens stand off their wall,
+## clear of its ribs.
+const SCREEN_OFF_WALL := 0.15
+const MASTERY_COLUMN := Vector3(3.35, 0.0, -5.0)
+const MASTERY_RADIUS := 0.8
+const MASTERY_HIGH := 4.3
+## The whole briefing room (its free style, "table"): the round war table
+## (`WAR_TABLE_RADIUS`) at `WAR_TABLE_AT` under a ring of light in the
+## ceiling (`HOLO_RING_RADIUS`), the ready pads in an arc before it
+## (`READY_ARC` from its middle, `READY_ARC_STEP` apart), the world board's
+## screens in a curve across the back wall (`BOARD_SCREEN` each, their
+## middles `BOARD_SCREEN_Y` up, `BOARD_CURVE` bending the ends out toward
+## the room) and tiered benches down both side walls (`BRIEF_BENCH`: each
+## tier's depth and the low and high seat, `BRIEF_BENCH_RUN` long round
+## `BRIEF_BENCH_Z`). These follow the Blender kit: change them together.
+const WAR_TABLE_AT := Vector3(0.0, 0.0, -5.4)
+const WAR_TABLE_RADIUS := 1.6
+const HOLO_RING_RADIUS := 2.6
+const READY_ARC := 2.6
+const READY_ARC_STEP := 0.58
+const BOARD_SCREEN := Vector2(1.9, 2.5)
+const BOARD_SCREEN_Y := 2.6
+const BOARD_CURVE := 0.04
+const BRIEF_BENCH := Vector3(0.6, 0.45, 0.9)
+const BRIEF_BENCH_RUN := 5.0
+const BRIEF_BENCH_Z := -4.5
 ## The shelves' heights in the stores (supplies, trophies) and the gear
 ## hall's chip shelf.
 const STORAGE_ROWS := {"supplies": 0.95, "chip_case": 1.5, "trophy": 2.2}
@@ -1852,13 +1911,30 @@ func style_station_spot(room: String, id: String, style: String, whole: bool, fa
 	var back := -(socket_size.z if whole else small_depth)
 	match style:
 		"table":
-			# The briefing room: the war table in the middle, the board on
-			# the back wall facing the way in.
+			# The briefing room: the round war table in the middle, the
+			# board's curve of screens on the back wall facing the way in.
 			match id:
 				"table":
-					return _spot(Vector3(0, 0, -5.0), 0.0)
+					return _spot(WAR_TABLE_AT, 0.0)
 				"board":
-					return _spot(Vector3(0, 3.7, back + 0.1), 0.0)
+					return _spot(Vector3(0, BOARD_SCREEN_Y, back + 0.3), 0.0)
+		"consoles":
+			if not whole:
+				return fallback
+			# Whole: the trader behind its counter across the back wall, the
+			# wardrobe's mirror against its booth on the left, the records'
+			# trophy wall further back on the left and mastery's column on
+			# the right. Each spot is where you use it from, facing you.
+			var wall := socket_size.x * 0.5
+			match id:
+				"trader":
+					return _spot(Vector3(0, 0, back + TRADER_BACK + TRADER_COUNTER.y), 0.0)
+				"wardrobe":
+					return _spot(Vector3(-wall + WARDROBE_BOOTH.x + 0.05, 0, WARDROBE_Z), PI / 2.0)
+				"records":
+					return _spot(Vector3(-wall + RECORDS_WALL.y, 0, RECORDS_Z), PI / 2.0)
+				"mastery":
+					return _spot(MASTERY_COLUMN, -PI / 2.0)
 		"theatre":
 			# Two rows of seats facing the board, the table at the front
 			# under it.
@@ -2400,7 +2476,18 @@ func _kit_surfaces() -> Dictionary:
 		"hazard": Color(0.85, 0.62, 0.12), "glass": Color(0.06, 0.08, 0.1), "paint": Color(0.3, 0.34, 0.31),
 		"rock": Look.surface("rock", {"tint": Color(0.78, 0.68, 0.6)}), "rock_dark": Look.surface("rock", {"tint": Color(0.5, 0.45, 0.42)}),
 		"rubber": Color(0.05, 0.055, 0.06), "warm": Color(1.0, 0.72, 0.4),
-		"crate": Color(0.62, 0.38, 0.17), "crate_blue": Color(0.17, 0.29, 0.42), "red": Color(0.58, 0.2, 0.15)}
+		"crate": Color(0.62, 0.38, 0.17), "crate_blue": Color(0.17, 0.29, 0.42), "red": Color(0.58, 0.2, 0.15),
+		"wood": _lounge_surface("wood", LOUNGE_WOOD), "leather": _lounge_surface("leather", LOUNGE_LEATHER),
+		"bottle": LOUNGE_BOTTLE, "leaf": Color(0.16, 0.32, 0.15)}
+
+
+## The lounge's wood or leather: its Material Maker surface where that is
+## in (`Look.has_surface`), its own colours (no tint, no wall grime, full
+## saturation: it is indoors and kept), else plain `color`.
+static func _lounge_surface(kind: String, color: Color) -> Variant:
+	if Look.enabled and Look.has_surface(kind):
+		return Look.surface(kind, {"tint": Color.WHITE, "grime": 0.0, "saturation": 1.0})
+	return color
 
 
 ## The ring: an eight-sided rotunda round the plan table. Each face is a
@@ -2643,6 +2730,8 @@ func _build_rooms() -> void:
 				_furnish_stores()
 			"bays":
 				_furnish_garage()
+			"consoles":
+				_furnish_ops()
 			var style:
 				_furnish_style(room, style)
 		_into = null
@@ -3028,6 +3117,9 @@ var world_status := {}
 var briefing_header: Label3D
 ## The world board: world id -> its column.
 var board_cells := {}
+## The curved board's status bars (the free style), world id -> its bar,
+## lit by how hot that world's war is.
+var board_bars := {}
 var _briefing_wait := 0.0
 
 
@@ -3068,8 +3160,22 @@ func _furnish_briefing(room: String, style: String, whole: bool) -> void:
 				_target().add_child(_part(rail[1], at + rail[0], steel))
 			for post: Vector3 in [Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(-half, 0, 0), Vector3(half, 0, 0)]:
 				_box(Vector3(0.08, 1.0, 0.08), at + post + Vector3(0, 0.5, 0), _shell("seal"))
+		"table":
+			# Caleb's draft: tiered benches with lit edges down both side
+			# walls, and a ring of light in the ceiling over the table.
+			for x: float in [-1.0, 1.0]:
+				_build_brief_bench(x)
+			var ring := Node3D.new()
+			ring.name = "HoloRing"
+			ring.position = table.origin + Vector3(0, socket_size.y, 0)
+			_target().add_child(ring)
+			ring.add_child(_cylinder(HOLO_RING_RADIUS - 0.1, 0.05, Vector3(0, -0.04, 0), dark))
+			ring.add_child(_ring(HOLO_RING_RADIUS, Vector3(0, -0.06, 0), Color(0.92, 0.95, 1.0), 0.04))
+			if _kit_piece("briefing_holo_ring", Transform3D(Basis.IDENTITY, ring.position), null):
+				for child in ring.get_children():
+					(child as MeshInstance3D).visible = false
 	_build_war_table(table, style)
-	_build_world_board(board)
+	_build_world_board(board, style == "table")
 	_build_ready_pads()
 	if Look.enabled:
 		var glow := Look.lamp(Color(0.5, 0.85, 1.0), 1.4, 4.0)
@@ -3080,9 +3186,12 @@ func _furnish_briefing(room: String, style: String, whole: bool) -> void:
 
 ## The war table at `where` (room space): a dark top with a lit map grid, and
 ## over it the hologram's line and a card for each of a squad. `small` is the
-## theatre's shorter table at the front.
+## theatre's shorter table at the front. In the free style ("table") it is
+## round (`WAR_TABLE_RADIUS`) with a wireframe globe over it, and its line
+## is a sign on its near edge.
 func _build_war_table(where: Transform3D, style: String) -> void:
 	var size := war_table_size(style)
+	var round_top := war_table_round(style)
 	var node := WarTable.new()
 	node.name = "WarTable"
 	node.base = self
@@ -3090,6 +3199,43 @@ func _build_war_table(where: Transform3D, style: String) -> void:
 	# It stands in the way like the plan table, so it is part of the world too.
 	node.collision_layer = Actor.LAYER_WORLD | Actor.LAYER_INTERACT
 	node.collision_mask = 0
+	_target().add_child(node)
+	var map := Color(0.4, 0.85, 1.0)
+	briefing_header = _label("", Color(1.0, 0.8, 0.45), 0.18)
+	briefing_header.name = "Header"
+	briefing_header.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	briefing_header.double_sided = true
+	briefing_header.position = Vector3(0, WAR_TABLE_TOP + 1.05, 0)
+	node.add_child(briefing_header)
+	if round_top:
+		var shape := CylinderShape3D.new()
+		shape.radius = WAR_TABLE_RADIUS
+		shape.height = WAR_TABLE_TOP
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = Vector3(0, WAR_TABLE_TOP * 0.5, 0)
+		node.add_child(col)
+		var greybox := Node3D.new()
+		greybox.name = "Greybox"
+		node.add_child(greybox)
+		greybox.add_child(_cylinder(0.9, WAR_TABLE_TOP - 0.1, Vector3(0, (WAR_TABLE_TOP - 0.1) * 0.5, 0), Color(0.13, 0.13, 0.14)))
+		var top := _cylinder(WAR_TABLE_RADIUS, 0.1, Vector3(0, WAR_TABLE_TOP - 0.05, 0), Color(0.2, 0.21, 0.23))
+		greybox.add_child(top)
+		greybox.add_child(_ring(WAR_TABLE_RADIUS, Vector3(0, WAR_TABLE_TOP - 0.02, 0), map, 0.025))
+		greybox.add_child(_cylinder(0.5, 0.3, Vector3(0, WAR_TABLE_TOP + 0.15, 0), Color(0.45, 0.8, 0.95)))
+		for k in 3:
+			greybox.add_child(_ring(0.7 * sin(PI * (k + 1) / 4.0), Vector3(0, WAR_TABLE_TOP + 0.95 - 0.7 * cos(PI * (k + 1) / 4.0), 0), map, 0.012))
+		if _kit_piece("briefing_war_table", Transform3D.IDENTITY, null, node):
+			greybox.visible = false
+		# The line: a sign on the near edge, read from the pads.
+		briefing_header.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		briefing_header.double_sided = false
+		briefing_header.outline_size = 0
+		briefing_header.pixel_size = 0.13 / 64.0
+		briefing_header.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		briefing_header.position = Vector3(0, WAR_TABLE_TOP + 0.03, WAR_TABLE_RADIUS - 0.12)
+		briefing_header.rotation.x = -0.5
+		return
 	var body := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(size.x, WAR_TABLE_TOP, size.y)
@@ -3098,33 +3244,69 @@ func _build_war_table(where: Transform3D, style: String) -> void:
 	body.position = Vector3(0, WAR_TABLE_TOP * 0.5, 0)
 	node.add_child(body)
 	_add_collision(node, Vector3(size.x, WAR_TABLE_TOP, size.y), Vector3(0, WAR_TABLE_TOP * 0.5, 0))
-	_target().add_child(node)
-	var map := Color(0.4, 0.85, 1.0)
 	node.add_child(_part(Vector3(size.x - 0.2, 0.02, size.y - 0.2), Vector3(0, WAR_TABLE_TOP + 0.01, 0), Color(0.05, 0.12, 0.16), true))
 	for k in 5:
 		node.add_child(_part(Vector3(0.02, 0.025, size.y - 0.3), Vector3(-size.x * 0.4 + size.x * 0.2 * k, WAR_TABLE_TOP + 0.02, 0), map, true))
 	for k in 3:
 		node.add_child(_part(Vector3(size.x - 0.3, 0.025, 0.02), Vector3(0, WAR_TABLE_TOP + 0.02, -size.y * 0.3 + size.y * 0.3 * k), map, true))
-	briefing_header = _label("", Color(1.0, 0.8, 0.45), 0.18)
-	briefing_header.name = "Header"
-	briefing_header.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	briefing_header.double_sided = true
-	briefing_header.position = Vector3(0, WAR_TABLE_TOP + 1.05, 0)
-	node.add_child(briefing_header)
 
 
-## The war table's top in `style`: the theatre's is smaller, at the front.
+## The war table's top in `style`: the theatre's is smaller, at the front;
+## the free style's round one (`war_table_round`) is as wide as it is deep.
 func war_table_size(style: String) -> Vector2:
+	if war_table_round(style):
+		return Vector2.ONE * WAR_TABLE_RADIUS * 2.0
 	return WAR_TABLE_SIZE * (Vector2(0.85, 0.7) if style == "theatre" else Vector2.ONE)
+
+
+## True where the war table is round: the briefing room's free style.
+static func war_table_round(style: String) -> bool:
+	return style == "table"
+
+
+## One of the free style's tiered benches down a side wall (`side` -1 the
+## left, 1 the right, `BRIEF_BENCH`): solid, a low seat toward the middle
+## and a high one against the wall, each with a lit front edge.
+func _build_brief_bench(side: float) -> void:
+	var wall := socket_size.x * 0.5
+	var deep := BRIEF_BENCH.x
+	var bench := Node3D.new()
+	bench.name = "Bench_%s" % ("L" if side < 0.0 else "R")
+	_target().add_child(bench)
+	var cyan := Color(0.45, 0.9, 1.0)
+	var seats: Array[StaticBody3D] = []
+	for tier in 2:
+		var high: float = BRIEF_BENCH.y if tier == 0 else BRIEF_BENCH.z
+		var x := side * (wall - deep * (1.5 - float(tier)))
+		var seat := _box(Vector3(deep, high, BRIEF_BENCH_RUN), Vector3(x, high * 0.5, BRIEF_BENCH_Z), _shell("seal"))
+		seat.name = "BenchTier_%d" % tier
+		seats.append(seat)
+		bench.add_child(_part(Vector3(0.03, 0.02, BRIEF_BENCH_RUN), Vector3(x - side * (deep * 0.5 + 0.005), high - 0.03, BRIEF_BENCH_Z), cyan, true))
+	if _kit_piece("briefing_bench", _spot(Vector3(side * wall, 0, BRIEF_BENCH_Z), -side * PI / 2.0), null, bench):
+		for child in bench.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+		for seat in seats:
+			for child in seat.get_children():
+				if child is MeshInstance3D:
+					(child as MeshInstance3D).visible = false
 
 
 ## The world board at `where` (room space, facing the room): a dark lit panel
 ## with a column for each world a portal from here can reach (`board_worlds`).
-func _build_world_board(where: Transform3D) -> void:
+## `curved` (the free style): a screen for each world in a curve instead,
+## each under its name and a status bar lit by how hot its war is.
+func _build_world_board(where: Transform3D, curved := false) -> void:
 	var node := Node3D.new()
 	node.name = "WorldBoard"
 	node.transform = where
 	_target().add_child(node)
+	board_cells.clear()
+	board_bars.clear()
+	var ids := board_worlds()
+	if curved:
+		_build_board_screens(node, ids)
+		return
 	node.add_child(_part(Vector3(BOARD_SIZE.x + 0.2, BOARD_SIZE.y + 0.2, 0.06), Vector3.ZERO, Color(0.1, 0.1, 0.11)))
 	node.add_child(_part(Vector3(BOARD_SIZE.x, BOARD_SIZE.y, 0.02), Vector3(0, 0, 0.035), Color(0.03, 0.08, 0.12), true))
 	node.add_child(_part(Vector3(BOARD_SIZE.x, 0.03, 0.02), Vector3(0, BOARD_SIZE.y * 0.5 - 0.42, 0.05), Color(0.4, 0.85, 1.0), true))
@@ -3133,8 +3315,6 @@ func _build_world_board(where: Transform3D) -> void:
 	title.outline_size = 0
 	title.position = Vector3(0, BOARD_SIZE.y * 0.5 - 0.22, 0.06)
 	node.add_child(title)
-	board_cells.clear()
-	var ids := board_worlds()
 	if ids.is_empty():
 		return
 	var columns := mini(ids.size(), BOARD_COLUMNS)
@@ -3152,6 +3332,60 @@ func _build_world_board(where: Transform3D) -> void:
 		label.position = Vector3(-BOARD_SIZE.x * 0.5 + cell.x * (col + 0.5), BOARD_SIZE.y * 0.5 - 0.6 - cell.y * row, 0.06)
 		node.add_child(label)
 		board_cells[ids[i]] = label
+
+
+## Where the curved board's screen for the `index`th of `count` worlds
+## stands in the board's space (`BOARD_SCREEN` each, side by side across
+## no more than 8.4 m, the ends bent out toward the room by `BOARD_CURVE`),
+## facing into the room.
+static func board_screen_spot(index: int, count: int) -> Transform3D:
+	var step := minf(BOARD_SCREEN.x + 0.1, 8.4 / float(maxi(count, 1)))
+	var x := (float(index) - float(count - 1) * 0.5) * step
+	return Transform3D(Basis.from_euler(Vector3(0, -atan(2.0 * BOARD_CURVE * x), 0)), Vector3(x, 0, BOARD_CURVE * x * x))
+
+
+## The curved board's screens, one for each of `ids` (their names and news
+## from the worlds themselves, `board_text`), into the board `node`.
+func _build_board_screens(node: Node3D, ids: Array[String]) -> void:
+	var step := minf(BOARD_SCREEN.x + 0.1, 8.4 / float(maxi(ids.size(), 1)))
+	var wide := minf(BOARD_SCREEN.x, step - 0.1)
+	var face := Vector2(wide - 0.15, BOARD_SCREEN.y - 0.4)
+	for i in ids.size():
+		var screen := Node3D.new()
+		screen.name = "Screen_%s" % ids[i]
+		screen.transform = board_screen_spot(i, ids.size())
+		node.add_child(screen)
+		var frame := _part(Vector3(wide, BOARD_SCREEN.y, 0.1), Vector3(0, 0, -0.05), Color(0.12, 0.13, 0.14))
+		screen.add_child(frame)
+		# Solid: the curve's ends stand out from the wall within reach.
+		var solid := StaticBody3D.new()
+		solid.name = "Solid"
+		solid.collision_layer = Actor.LAYER_WORLD
+		solid.collision_mask = 0
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(wide, BOARD_SCREEN.y, 0.12)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = Vector3(0, 0, -0.05)
+		solid.add_child(col)
+		screen.add_child(solid)
+		screen.add_child(_part(Vector3(face.x, face.y, 0.01), Vector3(0, 0.05, 0.005), Color(0.05, 0.14, 0.2), true))
+		var bar := _part(Vector3(face.x - 0.15, 0.06, 0.01), Vector3(0, face.y * 0.5 - 0.05, 0.012), Color(0.4, 1.0, 0.6), true)
+		bar.name = "Status"
+		screen.add_child(bar)
+		board_bars[ids[i]] = bar
+		var label := _label("", Color(0.85, 0.92, 1.0), 0.15)
+		label.name = "World_%s" % ids[i]
+		label.outline_size = 0
+		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.width = (face.x - 0.2) / label.pixel_size
+		label.position = Vector3(0, face.y * 0.5 - 0.18, 0.014)
+		screen.add_child(label)
+		board_cells[ids[i]] = label
+		# The kit's screen, narrowed where there are more worlds than fit.
+		if _kit_piece("briefing_screen", Transform3D(Basis.from_scale(Vector3(wide / BOARD_SCREEN.x, 1, 1)), Vector3.ZERO), null, screen):
+			frame.visible = false
 
 
 ## The worlds on the board: every world a portal from the base deploys into.
@@ -3301,6 +3535,20 @@ func _refresh_briefing() -> void:
 			# Pale while a world is quiet, toward red as its war heats up,
 			# the same as the plaza's gate signs.
 			(cell as Label3D).modulate = Color(0.8, 0.9, 1.0).lerp(Color(1.0, 0.3, 0.2), clampf(war, 0.0, 1.0))
+			var bar: Variant = board_bars.get(id)
+			if bar != null and is_instance_valid(bar):
+				_tint_bar(bar, war)
+
+
+## A curved board screen's status bar: green while its world is quiet,
+## through amber to red as its war heats up (`war` 0 to 1).
+static func _tint_bar(bar: MeshInstance3D, war: float) -> void:
+	var heat := clampf(war, 0.0, 1.0)
+	var color := Color(0.4, 1.0, 0.6).lerp(Color(1.0, 0.7, 0.25), minf(heat * 2.0, 1.0)).lerp(Color(1.0, 0.3, 0.2), maxf(heat * 2.0 - 1.0, 0.0))
+	var mat := (bar.mesh as BoxMesh).material as StandardMaterial3D
+	if mat != null and mat.albedo_color != color:
+		mat.albedo_color = color
+		mat.emission = color
 
 
 static func _set_text(label: Label3D, text: String) -> void:
@@ -3317,8 +3565,62 @@ static func _set_text(label: Label3D, text: String) -> void:
 
 const LOUNGE_WOOD := Color(0.36, 0.22, 0.13)
 const LOUNGE_WARM := Color(1.0, 0.7, 0.42)
-## How high the lounge's slatted ceiling hangs.
+const LOUNGE_LEATHER := Color(0.3, 0.16, 0.1)
+## The bar's bottles: amber glass, lit softly from within.
+const LOUNGE_BOTTLE := Color(0.62, 0.3, 0.1)
+## How high the lounge's slatted ceiling hangs; the whole den's hangs
+## higher (`DEN_CEILING`), over its tall window.
 const LOUNGE_CEILING := 3.9
+## The whole den (the lounge's free style, Caleb's draft). An L sofa facing
+## the window: its run `DEN_SOFA_RUN` long with its back to the way in, the
+## middle of its seat at `DEN_SOFA`, and its leg `DEN_SOFA_LEG` long off
+## the run's right end toward the window, its back to the right-hand wall,
+## both `DEN_SOFA_DEEP` deep. The low table (`DEN_TABLE`, `DEN_TABLE_SIZE`:
+## wide, high, deep) before it on a rug. The bar on the left-hand wall: its
+## counter (`DEN_BAR_COUNTER`: deep, high, long) `DEN_BAR_OUT` off the wall
+## round `DEN_BAR_Z`, stools `DEN_STOOL_OUT` off the wall at
+## `DEN_BAR_STOOLS` along it, and bottle shelves on the wall
+## (`DEN_BAR_SHELVES`, each its top). On the right-hand wall the screen
+## (`DEN_SCREEN`, its middle `DEN_SCREEN_Y` up, `SCREEN_OFF_WALL` off it)
+## at `DEN_SCREEN_Z` and three trophy shelves at `DEN_SHELVES_Z`
+## (`DEN_SHELF_LEVELS`). Plants either side of the window (`DEN_PLANTS`),
+## which is `DEN_WINDOW` (wide, high, its sill). These follow the Blender
+## kit (`tools/blender/base/rooms.py`): change them together.
+const DEN_CEILING := 5.3
+const DEN_SOFA := Vector3(0.4, 0.0, -4.0)
+const DEN_SOFA_RUN := 3.4
+const DEN_SOFA_LEG := 3.0
+const DEN_SOFA_DEEP := 0.95
+const DEN_TABLE := Vector3(0.6, 0.0, -5.7)
+const DEN_TABLE_SIZE := Vector3(1.6, 0.4, 0.9)
+const DEN_BAR_Z := -5.0
+const DEN_BAR_COUNTER := Vector3(0.7, 1.1, 3.6)
+const DEN_BAR_OUT := 0.75
+const DEN_STOOL_OUT := 1.9
+const DEN_BAR_STOOLS: Array[float] = [-1.1, 0.0, 1.1]
+const DEN_BAR_SHELVES: Array[float] = [1.6, 2.2]
+const DEN_SCREEN := Vector2(2.2, 1.2)
+const DEN_SCREEN_Y := 1.8
+const DEN_SCREEN_Z := -3.4
+const DEN_SHELVES_Z := -7.0
+const DEN_SHELF_LEVELS: Array[float] = [1.1, 1.8, 2.5]
+const DEN_PLANTS: Array[Vector3] = [Vector3(-3.8, 0.0, -9.15), Vector3(3.8, 0.0, -9.15)]
+const DEN_WINDOW := Vector3(8.4, 3.4, 0.9)
+## Where someone could sit in the whole den, for sitting down later
+## (DESIGN.md "The lounge": sitting comes later): [the middle of the seat's
+## top, the way a sitter faces] each, in the room's space. Three places
+## along the sofa's run and two down its leg, from the kit's cushions, and
+## the bar's stools facing the counter. Nothing uses them yet.
+const DEN_SEATS := [
+	[DEN_SOFA + Vector3(-0.72, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(0.35, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(1.42, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(2.3, 0.56, -0.94), Vector3(-1, 0, 0)],
+	[DEN_SOFA + Vector3(2.3, 0.56, -1.86), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z + 1.1), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z - 1.1), Vector3(-1, 0, 0)],
+]
 ## The lounge's pieces' materials by colour and glow, shared so they merge.
 var _lounge_mats := {}
 ## Where the lounge's pieces go while it is built.
@@ -3331,7 +3633,7 @@ func _furnish_lounge(style: String, whole: bool) -> void:
 	_lounge_root = Node3D.new()
 	_lounge_root.name = "LoungePieces"
 	_target().add_child(_lounge_root)
-	_lounge_shell(depth)
+	_lounge_shell(depth, DEN_CEILING if whole and style == "den" else LOUNGE_CEILING)
 	match style:
 		"bar":
 			_lounge_bar(whole)
@@ -3345,15 +3647,19 @@ func _furnish_lounge(style: String, whole: bool) -> void:
 
 
 ## The warm shell over the room's steel: a plank floor, a slatted ceiling
-## with a lit cove round it, and warm lamps under it.
-func _lounge_shell(depth: float) -> void:
+## `y` up with a lit cove round it, and warm lamps under it. Where the
+## planks' Material Maker surface is in (`Look.has_surface`, "wood") the
+## floor is one slab of it.
+func _lounge_shell(depth: float, y: float) -> void:
 	var w := socket_size.x
 	var mid := -depth * 0.5
-	var planks := int(w / 0.525)
-	for i in planks:
-		var tone := LOUNGE_WOOD.darkened(0.05 * float(i % 3))
-		_piece(Vector3(0.52, 0.02, depth - 0.1), Vector3(-w * 0.5 + 0.26 + i * 0.525, 0.012, mid), tone)
-	var y := LOUNGE_CEILING
+	if Look.enabled and Look.has_surface("wood"):
+		_lounge_slab(Vector3(w - 0.05, 0.02, depth - 0.1), Vector3(0, 0.012, mid), _lounge_surface("wood", LOUNGE_WOOD))
+	else:
+		var planks := int(w / 0.525)
+		for i in planks:
+			var tone := LOUNGE_WOOD.darkened(0.05 * float(i % 3))
+			_piece(Vector3(0.52, 0.02, depth - 0.1), Vector3(-w * 0.5 + 0.26 + i * 0.525, 0.012, mid), tone)
 	_piece(Vector3(w - 0.1, 0.06, depth - 0.1), Vector3(0, y + 0.3, mid), Color(0.08, 0.07, 0.06))
 	var slats := int((w - 1.2) / 0.56)
 	for i in slats:
@@ -3368,8 +3674,8 @@ func _lounge_shell(depth: float) -> void:
 			_target().add_child(light)
 
 
-## The den: a sofa round a rug and a low table, a floor lamp and plants; the
-## whole room adds the second sofa, a sideboard and the window.
+## The den: a sofa round a rug and a low table, a floor lamp and a plant;
+## the whole room is Caleb's draft (`_den_whole`).
 func _lounge_den(whole: bool) -> void:
 	var fabric := Color(0.42, 0.3, 0.24)
 	if not whole:
@@ -3379,21 +3685,104 @@ func _lounge_den(whole: bool) -> void:
 		_lounge_lamp(Vector3(-3.9, 0, -4.4))
 		_lounge_plant(Vector3(3.9, 0, -4.3), 1.1)
 		return
-	_lounge_window(7.0, 2.4, 0.8, 0.0)
-	_lounge_rug(Vector3(-1.6, 0, -5.3), Vector2(3.4, 4.0), Color(0.45, 0.2, 0.16))
-	_lounge_sofa(Vector3(0.3, 0, -5.4), -PI / 2.0, 3, fabric)
-	_lounge_sofa(Vector3(-1.8, 0, -7.6), 0.0, 2, fabric)
-	_lounge_table(Vector3(-1.8, 0, -5.3), Vector3(0.7, 0.36, 1.2))
-	# The sideboard along the left wall (the screen goes over it later).
-	_piece(Vector3(0.45, 0.5, 3.6), Vector3(-4.45, 0.25, -5.3), LOUNGE_WOOD, 0.0, false, true)
-	# A record deck on a low cabinet by the way in.
-	_piece(Vector3(0.5, 0.8, 2.0), Vector3(4.4, 0.4, -3.0), LOUNGE_WOOD, 0.0, false, true)
-	_piece(Vector3(0.36, 0.02, 0.36), Vector3(4.4, 0.81, -3.3), Color(0.05, 0.05, 0.05))
-	_piece(Vector3(0.3, 0.6, 0.4), Vector3(4.45, 1.1, -2.3), Color(0.12, 0.1, 0.09))
-	_piece(Vector3(0.3, 0.6, 0.4), Vector3(4.45, 1.1, -3.7), Color(0.12, 0.1, 0.09))
-	_lounge_lamp(Vector3(1.0, 0, -8.2))
-	_lounge_plant(Vector3(3.8, 0, -8.7), 1.3)
-	_lounge_plant(Vector3(-3.9, 0, -8.8), 1.1)
+	_den_whole()
+
+
+## The whole den, after Caleb's draft: an L sofa facing the tall window
+## over a rug and a low table, the bar down the left-hand wall under
+## pendant lamps, the screen and trophy shelves on the right-hand wall and a
+## plant either side of the window. Each piece is the kit's where `Look` is
+## on (`lounge_den_*`), else plain boxes, and solid either way.
+func _den_whole() -> void:
+	var wall := socket_size.x * 0.5
+	_lounge_window(DEN_WINDOW.x, DEN_WINDOW.y, DEN_WINDOW.z, 0.0)
+	_lounge_rug(Vector3(0.2, 0, -5.4), Vector2(4.2, 3.4), Color(0.3, 0.13, 0.09))
+	# The sofa: the run, and the leg off its right end.
+	var run := Vector3(DEN_SOFA_RUN + DEN_SOFA_DEEP, 0.95, DEN_SOFA_DEEP)
+	var run_at := DEN_SOFA + Vector3(0.725, 0.475, 0)
+	var leg := Vector3(DEN_SOFA_DEEP, 0.95, DEN_SOFA_LEG - DEN_SOFA_DEEP)
+	var leg_at := DEN_SOFA + Vector3(2.425, 0.475, -(DEN_SOFA_LEG - DEN_SOFA_DEEP) * 0.5 - DEN_SOFA_DEEP * 0.5)
+	# Solid to the seat's top, and to the top of its backs, so a seat is
+	# clear to sit on (`DEN_SEATS`).
+	_lounge_solid(Vector3(run.x, 0.56, run.z), Vector3(run_at.x, 0.28, run_at.z))
+	_lounge_solid(Vector3(leg.x, 0.56, leg.z), Vector3(leg_at.x, 0.28, leg_at.z))
+	_lounge_solid(Vector3(run.x, 0.95, 0.25), Vector3(run_at.x, 0.475, DEN_SOFA.z + DEN_SOFA_DEEP * 0.5 - 0.125))
+	_lounge_solid(Vector3(0.25, 0.95, DEN_SOFA_LEG - 0.25), Vector3(DEN_SOFA.x + 2.775, 0.475, DEN_SOFA.z + DEN_SOFA_DEEP * 0.5 - 0.25 - (DEN_SOFA_LEG - 0.25) * 0.5))
+	if not _kit_piece("lounge_den_sofa", _spot(DEN_SOFA, 0.0), null, _lounge_root):
+		_piece(Vector3(run.x, 0.44, run.z), run_at + Vector3(0, -0.255, 0), LOUNGE_LEATHER)
+		_piece(Vector3(leg.x, 0.44, leg.z), leg_at + Vector3(0, -0.255, 0), LOUNGE_LEATHER)
+		_piece(Vector3(run.x, 0.5, 0.25), run_at + Vector3(0, 0.225, -run.z * 0.5 + 0.125), LOUNGE_LEATHER)
+		_piece(Vector3(0.25, 0.5, leg.z), leg_at + Vector3(leg.x * 0.5 - 0.125, 0.225, 0), LOUNGE_LEATHER)
+	_lounge_solid(DEN_TABLE_SIZE, DEN_TABLE + Vector3(0, DEN_TABLE_SIZE.y * 0.5, 0))
+	if not _kit_piece("lounge_den_table", _spot(DEN_TABLE, 0.0), null, _lounge_root):
+		_piece(DEN_TABLE_SIZE, DEN_TABLE + Vector3(0, DEN_TABLE_SIZE.y * 0.5, 0), LOUNGE_WOOD.lightened(0.1))
+	_den_bar(wall)
+	_den_right_wall(wall)
+	for at: Vector3 in DEN_PLANTS:
+		_lounge_solid(Vector3(0.7, 1.7, 0.7), at + Vector3(0, 0.85, 0))
+		if not _kit_piece("lounge_den_plant", _spot(at, 0.0), null, _lounge_root):
+			_lounge_plant(at, 1.0)
+
+
+## The den's bar on the left-hand wall: the counter with its foot rail, the
+## stools before it and the bottle shelves on the wall behind, and three
+## pendant lamps over the counter with one light among them.
+func _den_bar(wall: float) -> void:
+	var counter := DEN_BAR_COUNTER
+	var front := -wall + DEN_BAR_OUT + counter.x
+	# The counter, its top's lip and the foot rail before it.
+	_lounge_solid(Vector3(counter.x + 0.2, counter.y, counter.z + 0.1), Vector3(front - counter.x * 0.5 + 0.1, counter.y * 0.5, DEN_BAR_Z))
+	# The shelves and their bottles against the wall.
+	_lounge_solid(Vector3(0.3, 1.1, counter.z), Vector3(-wall + 0.15, 2.0, DEN_BAR_Z))
+	for along: float in DEN_BAR_STOOLS:
+		_lounge_solid(Vector3(0.42, 0.84, 0.42), Vector3(-wall + DEN_STOOL_OUT, 0.42, DEN_BAR_Z - along))
+	if not _kit_piece("lounge_den_bar", _spot(Vector3(-wall, 0, DEN_BAR_Z), PI / 2.0), null, _lounge_root):
+		_piece(Vector3(counter.x, counter.y - 0.06, counter.z), Vector3(front - counter.x * 0.5, (counter.y - 0.06) * 0.5, DEN_BAR_Z), LOUNGE_WOOD)
+		_piece(Vector3(counter.x + 0.12, 0.04, counter.z + 0.1), Vector3(front - counter.x * 0.5 + 0.02, counter.y - 0.02, DEN_BAR_Z), Color(0.12, 0.1, 0.09))
+		_piece(Vector3(0.03, 0.03, counter.z - 0.12), Vector3(front + 0.02, 0.015, DEN_BAR_Z), LOUNGE_WARM, 0.0, true)
+		for along: float in DEN_BAR_STOOLS:
+			_lounge_round(0.21, 0.08, Vector3(-wall + DEN_STOOL_OUT, 0.8, DEN_BAR_Z - along), LOUNGE_LEATHER)
+			_lounge_round(0.035, 0.76, Vector3(-wall + DEN_STOOL_OUT, 0.38, DEN_BAR_Z - along), Color(0.15, 0.13, 0.1))
+		for level: float in DEN_BAR_SHELVES:
+			_piece(Vector3(0.3, 0.04, counter.z - 0.2), Vector3(-wall + 0.15, level - 0.02, DEN_BAR_Z), LOUNGE_WOOD)
+			for b in 9:
+				_lounge_round(0.045, 0.28, Vector3(-wall + 0.15, level + 0.14, DEN_BAR_Z + 1.4 - b * 0.35), LOUNGE_BOTTLE, true)
+	# Pendants over the counter.
+	var hang := DEN_CEILING - 2.4
+	for along: float in DEN_BAR_STOOLS:
+		var at := Vector3(front - counter.x * 0.5, 0, DEN_BAR_Z - along)
+		_lounge_round(0.006, DEN_CEILING - hang - 0.2, at + Vector3(0, (DEN_CEILING + hang + 0.2) * 0.5, 0), Color(0.1, 0.1, 0.1))
+		var shade := CylinderMesh.new()
+		shade.top_radius = 0.05
+		shade.bottom_radius = 0.16
+		shade.height = 0.22
+		shade.radial_segments = 12
+		shade.rings = 1
+		_lounge_mesh(shade, at + Vector3(0, hang + 0.09, 0), Color(0.1, 0.09, 0.08), 0.0, false, Vector3.ZERO)
+		_lounge_round(0.12, 0.02, at + Vector3(0, hang - 0.02, 0), LOUNGE_WARM, true)
+	if Look.enabled:
+		var light := Look.lamp(_lit(Color(1.0, 0.62, 0.32)), 1.3, 4.5)
+		light.position = Vector3(front - counter.x * 0.5 + 0.3, hang - 0.3, DEN_BAR_Z)
+		_target().add_child(light)
+
+
+## The den's right-hand wall: the screen nearer the way in, standing off
+## the wall clear of its ribs, and the three trophy shelves further back.
+func _den_right_wall(wall: float) -> void:
+	_lounge_solid(Vector3(0.2, DEN_SCREEN.y + 0.06, DEN_SCREEN.x + 0.06), Vector3(wall - 0.1, DEN_SCREEN_Y, DEN_SCREEN_Z))
+	if not _kit_piece("lounge_den_screen", _spot(Vector3(wall, 0, DEN_SCREEN_Z), -PI / 2.0), null, _lounge_root):
+		_piece(Vector3(0.05, DEN_SCREEN.y + 0.06, DEN_SCREEN.x + 0.06), Vector3(wall - SCREEN_OFF_WALL + 0.02, DEN_SCREEN_Y, DEN_SCREEN_Z), Color(0.12, 0.12, 0.13))
+		_piece(Vector3(0.01, DEN_SCREEN.y - 0.04, DEN_SCREEN.x - 0.04), Vector3(wall - SCREEN_OFF_WALL - 0.006, DEN_SCREEN_Y, DEN_SCREEN_Z), Color(0.06, 0.08, 0.1))
+	_lounge_solid(Vector3(0.3, 1.9, 1.8), Vector3(wall - 0.15, 1.85, DEN_SHELVES_Z))
+	if not _kit_piece("lounge_den_shelves", _spot(Vector3(wall, 0, DEN_SHELVES_Z), -PI / 2.0), null, _lounge_root):
+		for i in DEN_SHELF_LEVELS.size():
+			var level: float = DEN_SHELF_LEVELS[i]
+			_piece(Vector3(0.3, 0.04, 1.6), Vector3(wall - 0.15, level - 0.02, DEN_SHELVES_Z), LOUNGE_WOOD)
+			_piece(Vector3(0.12, 0.26, 0.12), Vector3(wall - 0.15, level + 0.13, DEN_SHELVES_Z + (0.55 if i % 2 == 0 else -0.55)), LOUNGE_WARM, 0.0, true)
+	if Look.enabled:
+		var light := Look.lamp(_lit(LOUNGE_WARM), 0.8, 3.0)
+		light.position = Vector3(wall - 0.6, 2.0, DEN_SHELVES_Z)
+		_target().add_child(light)
 
 
 ## The bar: a counter down the right wall with stools and lit bottle shelves
@@ -3524,9 +3913,23 @@ func _lounge_mesh(mesh: PrimitiveMesh, at: Vector3, color: Color, yaw: float, gl
 	return node
 
 
+## A box of the lounge in its own `mat` (a Material Maker surface), merged
+## with any other in the same.
+func _lounge_slab(size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = mat
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = at
+	(_lounge_root if _lounge_root != null else _target()).add_child(node)
+	return node
+
+
 ## Collision with nothing drawn: what the player bumps into.
 func _lounge_solid(size: Vector3, at: Vector3, yaw := 0.0) -> void:
 	var body := StaticBody3D.new()
+	body.name = "LoungeSolid"
 	body.collision_layer = Actor.LAYER_WORLD
 	body.collision_mask = 0
 	body.position = at
@@ -3536,7 +3939,7 @@ func _lounge_solid(size: Vector3, at: Vector3, yaw := 0.0) -> void:
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	body.add_child(col)
-	_target().add_child(body)
+	_target().add_child(body, true)
 
 
 ## A sofa of `seats` places, its back to local -Z turned by `yaw`, so it
@@ -3834,7 +4237,154 @@ func _shelf(at: Vector3, length: float, side_on: bool) -> void:
 	_target().add_child(_part(lip, at + Vector3(0, -0.31, 0) + out, Color(0.45, 0.9, 1.0), true))
 
 
-## The garage: hazard stripes framing the way in; the bays are painted by
+## The ops room. Small: nothing of its own (the trader's console, which
+## shows mastery and records too until the room is whole, `MERGED`, and the
+## wardrobe's mirror stand in it). Whole (Caleb's draft): the wardrobe's
+## mirror booth on the left-hand wall with a lit plinth before the glass,
+## mastery's sign on the right-hand wall over its column and a warm lamp
+## over the trader's counter. What you use (the counter, the trophy wall,
+## the column) is each station's own (`_dress_ops_station`).
+func _furnish_ops() -> void:
+	if not room_open("ops"):
+		return
+	var wall := socket_size.x * 0.5
+	var back := -socket_size.z
+	var violet: Color = STATIONS["wardrobe"]["color"]
+	# The booth: solid, the standing mirror against its face.
+	var booth := _box(Vector3(WARDROBE_BOOTH.x, WARDROBE_BOOTH.z, WARDROBE_BOOTH.y),
+			Vector3(-wall + WARDROBE_BOOTH.x * 0.5, WARDROBE_BOOTH.z * 0.5, WARDROBE_Z), _shell("seal"))
+	booth.name = "WardrobeBooth"
+	# The plinth you stand on before the glass: flat, nothing to step up.
+	var plinth := Node3D.new()
+	plinth.name = "WardrobePlinth"
+	plinth.position = Vector3(-wall + WARDROBE_BOOTH.x + 0.05 + WARDROBE_PLINTH, 0, WARDROBE_Z)
+	_target().add_child(plinth)
+	plinth.add_child(_cylinder(0.5, 0.03, Vector3(0, 0.015, 0), Color(0.12, 0.12, 0.13)))
+	plinth.add_child(_ring(0.48, Vector3(0, 0.032, 0), violet, 0.02))
+	if _kit_piece("ops_wardrobe_booth", _spot(Vector3(-wall, 0, WARDROBE_Z), PI / 2.0), booth):
+		for child in plinth.get_children():
+			(child as MeshInstance3D).visible = false
+	_wall_sign("WardrobeSign", str(STATIONS["wardrobe"]["title"]).to_upper(), 1.8,
+			_spot(Vector3(-wall + WARDROBE_BOOTH.x + 0.01, WARDROBE_BOOTH.z - 0.3, WARDROBE_Z), PI / 2.0), false)
+	# Mastery's sign high on the right-hand wall over its column.
+	_wall_sign("MasterySign", str(STATIONS["mastery"]["title"]).get_slice(" ", 0).to_upper(), 2.4,
+			_spot(Vector3(wall - 0.01, MASTERY_HIGH + 0.6, MASTERY_COLUMN.z), -PI / 2.0), true)
+	if Look.enabled:
+		var lamp := Look.lamp(Color(1.0, 0.8, 0.6), 1.2, 5.0)
+		lamp.position = Vector3(0, 3.4, back + TRADER_BACK + TRADER_COUNTER.y + 1.4)
+		_target().add_child(lamp)
+
+
+## A lit sign `wide` across saying `text`, at `where` (its face toward
+## local +Z): on the section signs' board (`room_header`) where `board`,
+## else the words alone on the face behind them.
+func _wall_sign(sign_name: String, text: String, wide: float, where: Transform3D, board: bool) -> void:
+	var sign := Node3D.new()
+	sign.name = sign_name
+	sign.transform = where
+	_target().add_child(sign)
+	if board:
+		var plate := _part(Vector3(wide, 0.3, 0.06), Vector3(0, 0, 0.03), Color(0.12, 0.12, 0.13))
+		sign.add_child(plate)
+		sign.add_child(_part(Vector3(wide - 0.04, 0.012, 0.01), Vector3(0, -0.13, 0.065), Color(1.0, 0.72, 0.4), true))
+		if Look.enabled:
+			var piece := Look.base_kit("room_header", _kit_surfaces())
+			if piece != null:
+				for child in sign.get_children():
+					(child as MeshInstance3D).visible = false
+				piece.scale = Vector3(wide, 1.0, 1.0)
+				sign.add_child(piece)
+	var title := _label(text, Color(1.0, 0.85, 0.65), 0.2)
+	title.name = "Title"
+	title.outline_size = 0
+	title.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	title.position = Vector3(0, -0.005, 0.075 if board else 0.01)
+	sign.add_child(title)
+
+
+## A station of the whole ops room in its free style, at its spot
+## (`style_station_spot`, local +Z toward whoever uses it): the trader's
+## counter under its wide screen and half-up shutter, the records' trophy
+## wall under its screen, or mastery's column of light, a tier ring per
+## level, its screen coming up before it in use. Each is solid, and what
+## you aim at to use it; its greybox hides under the kit's piece.
+func _dress_ops_station(console: Station, id: String, color: Color) -> void:
+	var dark := Color(0.13, 0.13, 0.14)
+	var steel := Color(0.3, 0.31, 0.33)
+	var amber := Color(1.0, 0.62, 0.22)
+	var greybox := Node3D.new()
+	greybox.name = "Greybox"
+	console.add_child(greybox)
+	var screen := Node3D.new()
+	screen.name = "Screen"
+	var face := Vector2.ZERO
+	var piece := ""
+	var piece_at := Vector3.ZERO
+	match id:
+		"trader":
+			var deep := TRADER_COUNTER.y
+			var wall_z := -(deep + TRADER_BACK)
+			_add_collision(console, Vector3(TRADER_COUNTER.x, TRADER_COUNTER.z, deep), Vector3(0, TRADER_COUNTER.z * 0.5, -deep * 0.5))
+			_add_collision(console, Vector3(TRADER_SCREEN.x, TRADER_SCREEN.y, 0.16), Vector3(0, TRADER_SCREEN_Y, wall_z + 0.08))
+			greybox.add_child(_part(Vector3(TRADER_COUNTER.x, TRADER_COUNTER.z - 0.05, deep), Vector3(0, (TRADER_COUNTER.z - 0.05) * 0.5, -deep * 0.5), dark))
+			greybox.add_child(_part(Vector3(TRADER_COUNTER.x + 0.1, 0.05, deep + 0.1), Vector3(0, TRADER_COUNTER.z - 0.025, -deep * 0.5), steel))
+			greybox.add_child(_part(Vector3(TRADER_COUNTER.x, 0.04, 0.02), Vector3(0, TRADER_COUNTER.z - 0.1, 0.01), amber, true))
+			greybox.add_child(_part(Vector3(TRADER_COUNTER.x, 1.5, 0.1), Vector3(0, TRADER_SCREEN_Y + TRADER_SCREEN.y * 0.5 + 0.75, wall_z + TRADER_BACK), steel))
+			greybox.add_child(_part(Vector3(TRADER_SCREEN.x + 0.1, TRADER_SCREEN.y + 0.1, 0.14), Vector3(0, TRADER_SCREEN_Y, wall_z + 0.07), dark))
+			screen.position = Vector3(0, TRADER_SCREEN_Y, wall_z + SCREEN_OFF_WALL)
+			face = TRADER_SCREEN
+			piece = "ops_trader"
+			piece_at = Vector3(0, 0, wall_z)
+		"records":
+			var deep := RECORDS_WALL.y
+			_add_collision(console, Vector3(RECORDS_WALL.x, 2.1, deep), Vector3(0, 1.75, -deep * 0.5))
+			_add_collision(console, Vector3(RECORDS_WALL.x, 0.9, 0.16), Vector3(0, RECORDS_SCREEN_Y, -deep + 0.08))
+			var looks: Array[Color] = [amber.lightened(0.3), steel, Color(0.85, 0.83, 0.78)]
+			for r in RECORDS_SHELVES.size():
+				var y: float = RECORDS_SHELVES[r]
+				greybox.add_child(_part(Vector3(RECORDS_WALL.x, 0.05, deep), Vector3(0, y - 0.025, -deep * 0.5), dark))
+				for c in 4:
+					greybox.add_child(_part(Vector3(0.15, 0.3, 0.15), Vector3(-0.9 + 0.6 * c, y + 0.15, -deep * 0.5), looks[(r + c) % 3], (r + c) % 3 == 0))
+			greybox.add_child(_part(Vector3(RECORDS_WALL.x + 0.1, 1.0, 0.14), Vector3(0, RECORDS_SCREEN_Y, -deep + 0.07), dark))
+			screen.position = Vector3(0, RECORDS_SCREEN_Y, -deep + SCREEN_OFF_WALL)
+			face = Vector2(RECORDS_WALL.x, 0.9)
+			piece = "ops_records_wall"
+			piece_at = Vector3(0, 0, -deep)
+		"mastery":
+			var shape := CylinderShape3D.new()
+			shape.radius = MASTERY_RADIUS
+			shape.height = MASTERY_HIGH
+			var col := CollisionShape3D.new()
+			col.shape = shape
+			col.position = Vector3(0, MASTERY_HIGH * 0.5, 0)
+			console.add_child(col)
+			greybox.add_child(_cylinder(MASTERY_RADIUS, 0.3, Vector3(0, 0.15, 0), dark))
+			greybox.add_child(_cylinder(0.32, MASTERY_HIGH - 0.6, Vector3(0, 0.3 + (MASTERY_HIGH - 0.6) * 0.5, 0), Color(0.85, 0.93, 1.0)))
+			greybox.add_child(_cylinder(0.5, 0.12, Vector3(0, MASTERY_HIGH - 0.06, 0), dark))
+			for i in 6:
+				greybox.add_child(_ring(0.55, Vector3(0, 0.6 + 0.6 * i, 0), amber if i < 4 else steel, 0.05))
+			# No screen of its own: the column is its face, and the screen
+			# comes up before it in use.
+			screen.position = Vector3(0, 1.55, MASTERY_RADIUS + 0.25)
+			piece = "ops_mastery_column"
+	console.add_child(screen)
+	console.screen = screen
+	if face != Vector2.ZERO:
+		var idle := _part(Vector3(face.x, face.y, 0.01), screen.position + Vector3(0, 0, -0.01), color.darkened(0.82), true)
+		idle.name = "Idle"
+		console.add_child(idle)
+		var sign := _label(station_title(id).to_upper(), color.lightened(0.3), 0.24)
+		sign.name = "IdleText"
+		sign.outline_size = 0
+		sign.position = screen.position + Vector3(0, 0.12, -0.003)
+		console.add_child(sign)
+		var hint := _label(str(STATIONS[id]["prompt"]), color.lightened(0.2), 0.1)
+		hint.name = "IdlePrompt"
+		hint.outline_size = 0
+		hint.position = screen.position + Vector3(0, -0.16, -0.003)
+		console.add_child(hint)
+	if _kit_piece(piece, Transform3D(Basis.IDENTITY, piece_at), null, console):
+		greybox.visible = false
 ## each parked vehicle's display, with a plate at its foot naming it
 ## (`_bay_plate`). Whole (Caleb's draft): the first bay on a lit turntable,
 ## the second up on a lift, a roll-up door in a hazard frame on the back
@@ -4388,14 +4938,20 @@ func _trim(size: Vector3, at: Vector3, inward: Vector3) -> void:
 		_target().add_child(_part(span.call(0.16, size.y - 0.4, 0.08), rib_at + Vector3(0, 0.05, 0), rib))
 
 
-## Where each ready pad's middle is, in the base's space: a row across the
-## hub this far in from its front wall, centred on the walk to the door.
+## Where each ready pad's middle is, in the base's space: a row before the
+## war table (`READY_PAD_OUT` past its near edge, `READY_PAD_GAP` apart), or
+## an arc round the near side of the round one (`READY_ARC`).
 func ready_pad_spots() -> Array[Vector3]:
 	var table := war_transform()
 	var out := war_table_size(room_style("briefing")).y * 0.5 + READY_PAD_OUT
 	var spots: Array[Vector3] = []
 	for i in READY_PADS:
-		spots.append(table * Vector3((float(i) - (READY_PADS - 1) * 0.5) * READY_PAD_GAP, 0.0, out))
+		if war_table_round(room_style("briefing")):
+			# Round the round table's near side in an arc (`READY_ARC`).
+			var angle := (float(i) - (READY_PADS - 1) * 0.5) * READY_ARC_STEP
+			spots.append(table * Vector3(sin(angle) * READY_ARC, 0.0, cos(angle) * READY_ARC))
+		else:
+			spots.append(table * Vector3((float(i) - (READY_PADS - 1) * 0.5) * READY_PAD_GAP, 0.0, out))
 	return spots
 
 
@@ -4792,6 +5348,8 @@ func _build_stations() -> void:
 		console.transform = station_transform(id)
 		if id == "wardrobe":
 			_dress_wardrobe(console, info["color"])
+		elif str(info["room"]) == "ops" and room_style("ops") == "consoles" and room_open("ops"):
+			_dress_ops_station(console, id, info["color"])
 		else:
 			_dress_console(console, info["color"], str(info["prompt"]), station_title(id))
 		add_child(console)
