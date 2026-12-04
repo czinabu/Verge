@@ -407,6 +407,7 @@ const SKINS := {
 	# spines down its back and hooked foreclaws for its blades.
 	"feral": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "feral", "bare": true,
+		"model": "feral", "attack_clip": "Stalker_Claw", "detail": "fur",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# The Basalt Rift's lava beasts, kept by the Crown's cult: lit by the

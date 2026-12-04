@@ -13,6 +13,10 @@ source, and every clip file is rebuilt from it.
   melee rules (the weapon arm's reach, the zone in front of the eyes) and exports
   it with its timing marks.
 - `clips/<set>.py`: the specs, one file per weapon or set.
+- `mocap/`: motion capture into a spec (plain Python, no Blender): `bvh.py`
+  reads a BVH, `gait_cycle.py` turns runs into one even, mirrored, looping cycle
+  table in `clips/mocap/` that `clips/gait.py` keys from
+  (`python3 tools/blender/mocap/gait_cycle.py <bvh>... --out tools/blender/clips/mocap/<name>.json`).
 - `build_clips.py`: builds a set, renders each clip from the side, the front and
   the eyes (GIF and contact sheet), and with `--export` writes the clips-only GLB.
 - `render_clips.py`: renders any clip already on a body, such as the library's.

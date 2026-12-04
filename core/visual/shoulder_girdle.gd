@@ -34,7 +34,7 @@ var raise_from := deg_to_rad(30.0)
 var raise_most := deg_to_rad(16.0)
 ## Collarbone turn forward (or back) per radian the arm points ahead of
 ## (or behind) the trunk.
-var forth_share := 0.3
+var forth_share := 0.45
 var forth_most := deg_to_rad(14.0)
 var back_most := deg_to_rad(9.0)
 ## Seconds the collarbone takes to follow (an ease, never a snap).

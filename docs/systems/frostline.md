@@ -204,3 +204,10 @@ date in the same PR.
   game's budget, at 2,500 draws or fewer and a 10 ms median at its 8
   enemies, since it is the solo and casual home. Measured before its
   visual overhaul: 4.5 ms first person, 2,178 draws.
+- The Feral Stalker's body is sculpted in Blender like the marsh's beasts
+  (`tools/blender/creatures`, the "feral" skin's "model"; see
+  `marsh-and-ashfront.md`): a furred stalker, its locks of fur a surface of
+  their own ("Fur", flat blades drawn from both sides), ice spines down its
+  back and a central ice spur on each foreclaw ("Ice"), its hide's fine
+  detail fur (the skin's "detail"). It attacks with the stalker's clip
+  ("Stalker_Claw"), so its rear and lunge read the same.

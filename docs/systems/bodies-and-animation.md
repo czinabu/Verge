@@ -21,7 +21,11 @@ date in the same PR.
   pack's own sprint ("Sprint", `HUMAN_ANIMS["sprint"]`), picked by
   `Locomotion.choose`'s `sprint` within `sprint_cone` of straight ahead
   and measured over the whole time its feet are down (`measure`'s
-  `ground_share`, `sprint_ground`: they touch only a moment a step); it
+  `ground_share`, `sprint_ground`: they touch only a moment a step; the
+  game's own sprint, its feet laid flat while down, is read over a
+  tighter band, `grounded_sprint_ground`, or the foot coming down and
+  lifting was taken for the planted foot, read slow, and the clip played
+  at a cadence no sprinter has); it
   leans in already, so the stride stretch adds no lean over it. That is
   the sprint. The run and the sprint are settled as they play (Caleb: the
   run looked hoppy, what is on the back swung about, and then the knees
@@ -64,7 +68,16 @@ date in the same PR.
   forward over the hands and the upper arms' plates sank into the
   chest's sides; a sidearm or a heavy weapon follows only up to
   `jog_lean`, tipped further it left the first-person frame
-  (`gun_hold_tests.gd`). `tests/run_lean_tests.gd` measures the hips to
+  (`gun_hold_tests.gd`; a sidearm at a sprint is carried at
+  `ActionPose.carry_port_sidearm`, high enough to stay in the frame the
+  whole stride). Cutting at a sprint the body also leans into the cut
+  (Caleb: a subtle sideways lean): `_cut_lean_wanted` takes the travel's
+  change across the body in the world (so a runner turning with the cut
+  leans too), `cut_lean_gain` radians a m/s², at most `cut_lean_most`
+  (about 0.09), from the jog's pace up to all of it at the sprint, eased at
+  `cut_lean_rate`, rolled at the bottom of the spine in the same "RunLean"
+  hook (before `JointLimits`), and measured by `tests/cut_lean_tests.gd`.
+  `tests/run_lean_tests.gd` measures the hips to
   neck line (stand, jog, sprint), `--run-lean-only` renders it side on
   (`nolean` for without). One body, so both views lean alike.
   Carried, the gun arm reaches from the aim clip's upper arm and forearm
@@ -193,7 +206,10 @@ date in the same PR.
   must and holds that spot, easing back slowly (`_off_slide`,
   `off_slide_return`), and when even the slide is not enough the gun is
   drawn in toward the off shoulder (`_reach_pull`, `reach_pull_gain`,
-  `reach_pull_limit`) instead of the hand stroking along it; a long gun
+  `reach_pull_limit`) instead of the hand stroking along it, and let go
+  at `reach_pull_return` (0.2 m/s) once there is room (at 0.05 the pull a
+  sprint left lingered seconds into the next strafe, bending the off
+  wrist past its range, `tests/joint_limit_tests.gd`); a long gun
   is drawn in and across but hardly up (`reach_pull_lift`), since lifting
   it ran its long stock into the jaw (the playtest's rifle in the face
   jogging, strafing and sprinting). Caleb: no arm through the armor and
@@ -381,7 +397,8 @@ date in the same PR.
   shoulders (scapulohumeral rhythm): up by `raise_share` of the upper arm's
   raise past `raise_from` (ahead or out to the side; an arm swung back
   tips the blade rather than shrugging it), forward or back by
-  `forth_share` of how far it points ahead or behind (a free arm swinging
+  `forth_share` (0.45; the mocap run's steadier arms left the
+  collarbones short of real running at 0.3) of how far it points ahead or behind (a free arm swinging
   with a gait about its average swing, so a runner's shoulders keep their
   place on average), each capped and eased over `follow_time`. The
   arm's direction is the elbow's, or the hand's goal as far as a reach has
@@ -527,20 +544,50 @@ date in the same PR.
   are keyed in Blender (`tools/blender/clips/gait.py`, exported per build
   as `verge_gait_<build>.glb` beside the melee clips) and put in place of
   "Run" and "Sprint" in each body's library as it is built
-  (`Look.use_gait`, `GAIT_CLIPS`; Caleb wanted it grounded with a little
-  bounce). A foot is down about 70% of the jog and 55% of the sprint at
-  the game's speeds, the knees keep a bend the whole stride, and the
-  cadence is a real runner's (about 195 steps a minute at 6 m/s), so the
-  clips are keyed slower and shorter than they play: `Locomotion` runs
-  them at its relaxed cadence and stretches the stride to the speed.
-  They are marked "grounded", and `Locomotion`'s settle (made for the
-  pack's hopping clips) leaves them whole (`_settle_keep`). The fists
-  swing on an arc eased in short of the arm's reach (`soft_reach`) and
-  bend off the forearm eased toward the wrist's limit (`soft_wrist`):
-  clamped hard, the pumping arm stopped dead at either and then snapped
-  on, which `tests/hold_steady_tests.gd` caught as a twitch at a sprint.
-  Change them in `gait.py` and export again; `tests/run_feel_tests.gd`
-  measures them.
+  (`Look.use_gait`, `GAIT_CLIPS`). Both come from motion capture (CMU's
+  free database, `assets/LICENSES.md`): Caleb wanted them symmetrical,
+  with the limbs swinging as a real runner's and never a speed walk, which
+  hand-keyed curves did not give. `tools/blender/mocap/gait_cycle.py`
+  cuts every stride out of the capture files, averages them, mirrors the
+  left half onto the right half a cycle later (so both sides swing exactly
+  alike) and keeps only the first few harmonics (a seamless loop, no
+  jitter), and writes a small table of where the ankles and hips go and
+  which way the upper arms and forearms point against the trunk
+  (`tools/blender/clips/mocap/cmu_jog.json`, `cmu_run.json`). `gait.py`
+  turns that into keys (`_from_mocap`, with a lean, the arms brought a
+  little ahead, `ARM_AHEAD`, and the forearms a little less across), and
+  the keyer lays them on each body with its own IK: `absolute_legs` (the
+  feet and hips where the runner had them, scaled to the leg, knees
+  pointing where the hips do), `hands_from_shoulder` (the fists hung off
+  each body's shoulders), `keyed_elbows` (the elbow poles from the
+  capture, on both sides alike) and a `pelvis` key (the hips turn and drop
+  against the chest). Both feet are off the ground a real part of each
+  stride (`tests/run_form_tests.gd` asks at least 15% on the jog and 25%
+  on the sprint), and each joint's swing (thigh, knee, upper arm, elbow)
+  must reach a runner's range, match its other side within 4 degrees and
+  run half a cycle behind it. The capture's smoothed feet dip through the
+  time they are down; `gait.py`'s `_plant` lays each flat on the floor and
+  sends it back at an even pace (`PLANT`, `PLANT_EASE`), so the feet stay
+  put and `Locomotion.measure` reads the runner's pace. The sprint's
+  elbows open and close less than the runner's (`elbow_keep`: at its
+  quick cadence the whole bend whipped the hand round faster than
+  `tests/hold_steady_tests.gd` allows), its arms are carried further
+  forward (`arm_ahead`) and a little in (`tuck`), clear of the trunk on
+  the back swing. The sprint's chest turns a little less than
+  the runner's (`chest`): turned fully, its off shoulder swung far enough
+  back that a carried rifle was pulled in toward it
+  (`WeaponArm._reach_pull`) and still bent the off wrist past its range
+  in a strafe after it. They are marked
+  "grounded", and `Locomotion`'s settle (made for the pack's hopping
+  clips) leaves them whole (`_settle_keep`). The fists swing on an arc
+  eased in short of the arm's reach (`soft_reach`) and bend off the
+  forearm eased toward the wrist's limit (`soft_wrist`): clamped hard,
+  the pumping arm stopped dead at either and then snapped on, which
+  `tests/hold_steady_tests.gd` caught as a twitch at a sprint. Change them
+  in `gait.py` (or a new capture through `gait_cycle.py`) and export
+  again; `tests/run_feel_tests.gd` and `tests/run_form_tests.gd` measure
+  them, and `visual_check.tscn -- <dir> --gait-draft-only` films them
+  from the side and the front, bare and with a rifle.
   The strafe right is the strafe
   left mirrored (`_mirror`): the pack's own steps shorter and measured at
   a third of the speed. The clips the game's gun poses are tuned on (the
