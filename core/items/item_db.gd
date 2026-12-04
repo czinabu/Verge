@@ -926,7 +926,8 @@ const RACE_BASTION := {
 }
 
 const JETPACK_MK1 := {
-	"thrust_accel": 36.0, "max_rise_speed": 8.0, "fly_speed": 14.0, "boost_speed": 16.0,
+	"thrust_accel": 36.0, "max_rise_speed": 8.0, "fly_speed": 14.0, "boost_speed": 22.0,
+	"boost_turn_rate": 1.0, "boost_turn_bleed": 0.12, "cruise_turn_rate": 1.0,
 	"heat_per_sec": 12.5, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
 	"boost_heat_mult": 0.18, "cool_per_sec": 25.0, "coast_cool": 25.0, "ceiling": 40.0,
 	"flight_aim": 0.1, "fall_damage_mult": 0.5, "scan_range": 120.0, "indoor_mult": 0.5,
@@ -947,7 +948,9 @@ const JETPACK_MK1 := {
 ## hovering, full use indoors, quiet, seen only 30 m away on scans and
 ## thermal.
 const BOOTS_MK1 := {
-	"thrust_accel": 36.0, "max_rise_speed": 7.5, "fly_speed": 14.0, "boost_speed": 18.0,
+	"thrust_accel": 36.0, "max_rise_speed": 7.5, "fly_speed": 14.0, "boost_speed": 19.0,
+	"boost_turn_rate": 3.4, "boost_turn_bleed": 0.05, "boost_accel": 26.0, "boost_launch_accel": 48.0,
+	"cruise_turn_rate": 2.6, "fly_accel": 34.0,
 	"heat_per_sec": 14.3, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
 	"boost_heat_mult": 0.155, "cool_per_sec": 25.0, "coast_cool": 25.0,
 	"burst_velocity": 14.5, "burst_heat": 0.0, "burst_push": 14.0,
@@ -955,7 +958,7 @@ const BOOTS_MK1 := {
 	"air_dash_speed": 14.0, "air_dash_time": 0.3,
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
-	"ceiling": 36.0, "gust_mult": 0.25, "skate_speed": 18.0, "skate_heat": 2.2, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"ceiling": 36.0, "gust_mult": 0.25, "skate_speed": 19.0, "skate_heat": 2.2, "wall_kick": 9.0, "wall_kick_push": 7.0,
 	"noise_range": 12.0, "special": "lunge", "special_cooldown": 12.0, "special_windup": 0.15,
 	"special_distance": 10.0, "special_time": 0.35, "special_shove": 9.0, "special_stagger": 0.6,
 	"tier": 1, "weight": 2.0,
@@ -972,7 +975,7 @@ const BOOTS_MK1 := {
 const WINGS_MK1 := {
 	"burst_velocity": 14.0, "burst_heat": 0.0, "launch_once": true,
 	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 2.22, "glide_cool": 0.0, "soar_accel": 8.0,
-	"glide_fall_speed": 1.2, "glide_speed": 20.0, "glide_dive_gain": 0.4, "glide_turn_rate": 2.4,
+	"glide_fall_speed": 1.2, "glide_speed": 20.0, "glide_dive_gain": 0.5, "glide_turn_rate": 2.4,
 	"stall_sink": 6.0, "air_dash_speed": 12.0, "air_dash_heat": 0.0, "air_dash_cooldown": 1.0,
 	"glide_boost": 8.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
 	"max_charges": 2, "charge_time": 1.0, "charge_on_ground": true,

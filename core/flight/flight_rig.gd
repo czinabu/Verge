@@ -115,6 +115,16 @@ var boost_accel := 16.0
 ## settles into the cruise without a lurch (the Shift press that starts it
 ## is not also an air dash).
 var boost_launch_accel := 36.0
+## In a boost the flight path comes round toward the view at most
+## `boost_turn_rate` radians a second, keeping its speed, and while it is
+## still swinging round it settles for `boost_turn_bleed` less speed (all of
+## it with a radian or more left to turn), built back up out of the turn. A low rate is a wide, heavy arc (the jetpack, the
+## straight-line rocket); a high one cuts round almost at once (the boots,
+## the agile rig). Caleb's balance: the jetpack fastest straight with the
+## widest turns, the boots a little slower with the best changes of
+## direction.
+var boost_turn_rate := 1.6
+var boost_turn_bleed := 0.1
 var descend_speed := 6.0
 ## How fast the jets bring your climb or sink to what you ask for, in m/s².
 var hover_accel := 30.0

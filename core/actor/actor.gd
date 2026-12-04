@@ -531,6 +531,8 @@ var _was_skating := false
 ## Jetpack: the heading a boost holds while free look is held (NAN: none,
 ## the boost follows the view).
 var _boost_yaw := NAN
+## How far a strafe key veers a boost off the view's heading (radians).
+var boost_veer := 0.45
 var _slide_dir := Vector3.ZERO
 var _slide_from := 0.0
 var _was_on_floor := true
@@ -1246,12 +1248,29 @@ func _simulate_hover(delta: float) -> void:
 		var heading := cmd.yaw if is_nan(_boost_yaw) else _boost_yaw
 		sprint_recover = sprint_out_time
 		var clumsy := flight.indoor_factor()
-		var want := Basis(Vector3.UP, heading) * Vector3(cmd.move.x * flight.fly_speed * 0.5, 0.0, -flight.boost_speed) * clumsy
-		want.y += flight.max_rise_speed * flight.climb_room() * clumsy if climb > 0.0 else climb * flight.descend_speed
+		var rise := flight.max_rise_speed * flight.climb_room() * clumsy if climb > 0.0 else climb * flight.descend_speed
 		# Spooling up from slow it pulls hard, easing off near cruise speed.
-		var going := clampf(Vector2(velocity.x, velocity.z).length() / maxf(flight.boost_speed, 0.1), 0.0, 1.0)
+		var flat := Vector3(velocity.x, 0.0, velocity.z)
+		var speed := flat.length()
+		var going := clampf(speed / maxf(flight.boost_speed, 0.1), 0.0, 1.0)
 		var accel := lerpf(maxf(flight.boost_launch_accel, flight.boost_accel), flight.boost_accel, going * going)
-		velocity = velocity.move_toward(want, accel * delta)
+		# A strafe key veers the boost off to that side of the view.
+		var aim := Basis(Vector3.UP, heading - cmd.move.x * boost_veer) * Vector3.FORWARD
+		if speed > 2.0:
+			# The flight path swings round toward the view at the rig's
+			# rate, carrying its speed.
+			var path := flat / speed
+			var angle := path.signed_angle_to(aim, Vector3.UP)
+			var step := clampf(angle, -flight.boost_turn_rate * delta, flight.boost_turn_rate * delta)
+			path = path.rotated(Vector3.UP, step)
+			# Still swinging round, it settles for less speed, as far as
+			# the turn left to make (a full radian or more: all of the
+			# bleed), and picks it back up out of the turn.
+			var top := flight.boost_speed * clumsy * (1.0 - flight.boost_turn_bleed * minf(absf(angle - step), 1.0))
+			flat = path * move_toward(speed, top, accel * delta)
+		else:
+			flat = flat.move_toward(aim * flight.boost_speed * clumsy, accel * delta)
+		velocity = Vector3(flat.x, move_toward(velocity.y, rise, accel * delta), flat.z)
 		# Travel is cheap; a climb in a boost costs what any climb does.
 		flight.tick(true, delta, lerpf(flight.boost_heat_mult, maxf(flight.boost_heat_mult, flight.climb_heat_mult),
 				flight.climb_room()) if climb > 0.0 else flight.boost_heat_mult)

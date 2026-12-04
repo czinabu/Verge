@@ -1115,8 +1115,14 @@ func _check_glide_flying(p: Actor) -> void:
 	var low := p.global_position.y
 	await frames(60)
 	check(p.flight.is_gliding and p.global_position.y > low + 4.0, "looking up pulls up and climbs on that speed (%.1f m)" % (p.global_position.y - low))
-	await frames(240)
+	# However fast the dive went (a deeper dive climbs longer), the climb
+	# runs out with the speed.
 	var slow := Vector2(p.velocity.x, p.velocity.z).length()
+	for i in 600:
+		if slow < cruise * 0.8 and p.velocity.y < 0.0:
+			break
+		await frames(1)
+		slow = Vector2(p.velocity.x, p.velocity.z).length()
 	check(slow < cruise * 0.8 and p.velocity.y < 0.0, "the climb runs out as the speed does")
 	p.cmd.move = Vector2.ZERO
 	p.cmd.move.y = 0.0

@@ -66,8 +66,13 @@ date in the same PR.
   `ItemDB.JETPACK_MK1`, `BOOTS_MK1` and `WINGS_MK1`, measured by
   `tests/rig_balance_tests.gd`): the jetpack is height and hover (8 s on a
   full bar, climbing 1.3x the heat, a 40 m ceiling, steady aim), its prone
-  boost its cruise (Caleb's call: 16 m/s at 0.18x, about 45 s and 720 m a
-  bar, a climb in it costs the climb's heat) paid for in the fight, not in heat: aim or
+  boost its cruise (Caleb's call: 22 m/s at 0.18x, about 45 s and 1 km a
+  bar, a climb in it costs the climb's heat; the fastest rig in a straight
+  line and the widest in a turn: a boost's flight path swings round toward
+  the view at `boost_turn_rate`, settling for `boost_turn_bleed` less speed
+  while it turns, `Actor._simulate_hover`, a strafe key veering it
+  `Actor.boost_veer` off the view; the boots turn at 3.4 rad/s where the
+  jetpack takes 1.0) paid for in the fight, not in heat: aim or
   the trigger held brings you upright into a hover (`Actor._wants_boost`,
   `_boost_flare`, the jets held while the trigger is) and a gun waits out
   `sprint_out_time` as out of a sprint, and free look (E) holds the boost's
@@ -75,7 +80,8 @@ date in the same PR.
   the boots are the first rig rebuilt for hero flight (DESIGN.md "Hero
   flight"): the quickest rig, flying on the same thrust model as the
   jetpack (aim hovers, Space climbs to a 36 m ceiling, held Shift high up is
-  a flat 18 m/s hero cruise, `boost_speed`, and within `skate_reach` of the
+  a flat 19 m/s hero cruise, `boost_speed`, a little slower than the
+  jetpack's but cutting round in a few metres, and within `skate_reach` of the
   ground the skate instead, `Actor._wants_boost`), with `max_charges` still
   paying for kicks and dashes, faster on foot (`ground_speed_mult`), no fall
   damage, steady aim and a graze window on every dash
