@@ -160,6 +160,7 @@ static func _cans(t: Node) -> void:
 	var can: LootContainer = cans[0].container
 	t.check(can.label == LootContainer.AMMO_LABEL and can.items.size() == 1 and ItemDB.has_tag(can.items[0], "ammo"),
 			"a can holds one stack of ammo")
+	t.check(can.collision_layer & Actor.LAYER_WORLD == 0, "a can is stepped over and never blocks a vehicle unpacking")
 	can.set_items([])
 	var refill := raid.world.cache_refill_time
 	raid.world.cache_refill_time = 0.1  # The world is shared: put back below.

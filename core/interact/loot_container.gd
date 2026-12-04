@@ -72,8 +72,10 @@ func _ready() -> void:
 	elif label == AMMO_LABEL:
 		size = Vector3(0.55, 0.35, 0.3)
 	# A cache is a crate you bump into and duck behind. A bag or a pile lies
-	# where someone fell and is stepped over, never caught on.
-	if not is_bag and not pile:
+	# where someone fell and is stepped over, never caught on; so does an
+	# ammo can, too small to hide behind, and it never stops a vehicle
+	# unpacking beside a cache (`Raid.room_to_unpack`).
+	if not is_bag and not pile and label != AMMO_LABEL:
 		collision_layer |= Actor.LAYER_WORLD
 	var shape := BoxShape3D.new()
 	shape.size = size
