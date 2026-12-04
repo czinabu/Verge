@@ -1,8 +1,11 @@
-extends VBoxContainer
-## The contract board's screen in the hub: today's jobs to take, the ones you
-## hold with their progress, and the daily reroll. Only a view: it shows the
-## `contracts` of `account` (the server's snapshot, see `Contracts`) and asks
-## with `asked`.
+extends ConsolePage
+## The contract board's page, a console page (`ConsolePage`) on the base's
+## records board and the Concourse's board: the jobs you hold and today's
+## offers in a list, the picked job on the card (what it asks, what it
+## pays, when it ends), and the big button under it that takes or drops it.
+## The daily reroll is a small button over the list. Only a view: it shows
+## the `contracts` of `account` (the server's snapshot, see `Contracts`)
+## and asks with `asked`.
 ##
 ## Load with `preload("res://core/economy/contract_panel.gd")`.
 
@@ -14,30 +17,21 @@ signal asked(action: String, job_id: String)
 
 ## The account snapshot from the server; only its "contracts" are read.
 var account := {}
+## A line over the board from its host (the records board's note on where
+## these jobs are kept).
+var note := ""
 
-var _rows: VBoxContainer
-var _message: Label
+var _reroll: Button
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 8)
-	add_child(_label("CONTRACT BOARD", 22, TITLE_COLOR))
-	add_child(_label("Hold up to %d jobs. Progress counts only when you sign out alive, and a finished job pays "
-			% Contracts.MAX_ACTIVE + "at once. Dailies end at midnight (UTC), weeklies on Monday.", 14,
-			Color(0.65, 0.65, 0.65), true))
-	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override("separation", 5)
-	add_child(_rows)
-	_message = _label("", 15, Color(1.0, 0.8, 0.4))
-	_message.visible = false
-	add_child(_message)
+	card.empty_text = "Pick a job to see what it asks and pays."
+	list.empty_text = "The board is offline."
+	_reroll = add_side_button("Reroll", "Reroll the dailies", func() -> void:
+		show_message("")
+		asked.emit("reroll", ""))
+	_reroll.tooltip_text = "Once a day: a fresh set of daily jobs."
 	refresh()
-
-
-func show_message(text: String) -> void:
-	if _message:
-		_message.text = text
-		_message.visible = text != ""
 
 
 ## The board's lines, as text: what `refresh` builds from, and what tests
@@ -69,48 +63,71 @@ static func rows(state: Variant) -> Array[Dictionary]:
 	return out
 
 
-func refresh() -> void:
-	if _rows == null:
-		return
-	for child in _rows.get_children():
-		child.queue_free()
+func _fill() -> void:
 	var state: Variant = account.get("contracts")
+	blurb.text = ("%s\n" % note if note != "" else "") + ("Hold up to %d. Progress counts when you sign out alive."
+			% Contracts.MAX_ACTIVE)
+	_reroll.visible = typeof(state) == TYPE_DICTIONARY
+	_reroll.disabled = typeof(state) != TYPE_DICTIONARY or bool(state.get("rerolled", false))
+	if typeof(state) != TYPE_DICTIONARY:
+		return
+	var held := Contracts.held(state)
+	list.add_heading("Held  %d/%d" % [held.size(), Contracts.MAX_ACTIVE])
+	if held.is_empty():
+		list.add_row("none", "Nothing held yet", "Take a job below", "", Color(0.55, 0.6, 0.64), true)
+	for entry in held:
+		list.add_row("drop:%s" % entry.id, str(entry.title), "%d/%d done" % [entry.have, entry.goal],
+				"%d" % int(Contracts.job(entry.id).get("scrip", 0)), TITLE_COLOR)
+	var heading := ""
 	for row in rows(state):
-		var line := HBoxContainer.new()
-		var heading: bool = row.action == "" and row.text == row.text.to_upper()
-		var text := _label(row.text, 18 if heading else 16, TITLE_COLOR if heading else Color(0.9, 0.9, 0.9))
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.add_child(text)
-		if row.action != "":
-			var id: String = row.id
-			var action: String = row.action
-			var button := _button("Take" if action == "take" else "Drop", func() -> void:
-				show_message("")
-				asked.emit(action, id))
-			button.disabled = not row.enabled
-			line.add_child(button)
-		_rows.add_child(line)
-	if typeof(state) == TYPE_DICTIONARY:
-		var reroll := _button("Reroll the dailies (once a day)", func() -> void:
-			show_message("")
-			asked.emit("reroll", ""))
-		reroll.disabled = bool(state.get("rerolled", false))
-		_rows.add_child(reroll)
+		if row.action != "take":
+			continue
+		var kind := str(Contracts.job(row.id).get("kind", "daily"))
+		if kind != heading:
+			heading = kind
+			list.add_heading(kind)
+		var done: bool = row.id in state.get("done", [])
+		list.add_row("take:%s" % row.id, Contracts.title_of(row.id), "Done" if done else kind.capitalize(),
+				"%d" % int(Contracts.job(row.id).get("scrip", 0)), TerminalStyle.CYAN if row.enabled else Color(0.6, 0.66, 0.7),
+				not row.enabled)
 
 
-func _button(text: String, pressed: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(120, 36)
-	button.pressed.connect(pressed)
-	return button
+func _picked(key: String) -> void:
+	var state: Variant = account.get("contracts")
+	if key == "" or key == "none" or typeof(state) != TYPE_DICTIONARY:
+		card.show_item("")
+		_set_action("")
+		return
+	var action_name := key.get_slice(":", 0)
+	var id := key.get_slice(":", 1)
+	var info := Contracts.job(id)
+	var held := Contracts.held(state)
+	var lines: Array = [["Pays %s" % Contracts.reward_text(id), ItemCard.GOOD]]
+	var kind := str(info.get("kind", "daily"))
+	lines.append(["Ends at midnight (UTC)." if kind == "daily" else "Ends on Monday.", ItemCard.MUTED])
+	if action_name == "drop":
+		var entry: Dictionary = held.filter(func(e: Dictionary) -> bool: return e.id == id)[0] if held.any(
+				func(e: Dictionary) -> bool: return e.id == id) else {}
+		lines.insert(0, ["Progress: %d of %d" % [int(entry.get("have", 0)), int(info.get("goal", 0))], TITLE_COLOR])
+		card.show_brief(Contracts.title_of(id), "Held %s job" % kind, "Progress counts when you sign out alive.",
+				lines, TITLE_COLOR)
+		_set_action("Drop", "", "Its progress is lost")
+		return
+	card.show_brief(Contracts.title_of(id), "%s job on offer" % kind.capitalize(),
+			"Goal: %d. Progress counts when you sign out alive." % int(info.get("goal", 0)), lines, TerminalStyle.CYAN)
+	var why := ""
+	if id in state.get("done", []):
+		why = "Done already"
+	elif held.any(func(e: Dictionary) -> bool: return e.id == id):
+		why = "You hold it"
+	elif held.size() >= Contracts.MAX_ACTIVE:
+		why = "You hold %d of %d jobs: drop one first" % [held.size(), Contracts.MAX_ACTIVE]
+	_set_action("Take", "+%d" % int(info.get("scrip", 0)), why if why != "" else "%d of %d held after this"
+			% [held.size() + 1, Contracts.MAX_ACTIVE], why == "")
 
 
-func _label(text: String, font_size: int, color: Color, wrap := false) -> Label:
-	var label := Label.new()
-	label.text = text
-	if wrap:
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label
+func _act(key: String) -> void:
+	if key == "" or key == "none":
+		return
+	show_message("")
+	asked.emit(key.get_slice(":", 0), key.get_slice(":", 1))

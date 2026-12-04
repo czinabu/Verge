@@ -1,6 +1,9 @@
-extends VBoxContainer
-## Hub section for mastery: the level of each gear type in your loadout, a
-## picker for its unlocked variants, and what the last raid earned.
+extends ConsolePage
+## The mastery page, a console page (`ConsolePage`): each type of gear in
+## your loadout under its own heading with its level, its variants in the
+## list (locked ones dim, with the level they need), the picked variant on
+## the card, and the big button under it that puts it to use. What the last
+## raid earned is the line over the list.
 
 const MasteryDB := preload("res://core/progression/mastery_db.gd")
 const MasteryBook := preload("res://core/progression/mastery_book.gd")
@@ -15,33 +18,68 @@ var book: MasteryBook = null
 ## Online: slot -> item id of the server's loadout. Null means the profile's.
 var loadout: Variant = null
 
-var _earned: Label
-var _rows: GridContainer
+var _earned := ""
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 4)
-	add_child(_label("MASTERY", 20, Color(1.0, 0.55, 0.25)))
-	add_child(_label(
-		"Using a type of gear levels it and unlocks variants that trade one strength for another. "
-		+ "Kept when you die. Hover a variant for details.", 13, Color(0.65, 0.65, 0.65)))
-	_earned = _label("", 14, Color(0.6, 0.85, 1.0))
-	_earned.visible = false
-	add_child(_earned)
-	# Two tracks per line keeps the hub on one screen.
-	_rows = GridContainer.new()
-	_rows.columns = 2
-	_rows.add_theme_constant_override("h_separation", 24)
-	_rows.add_theme_constant_override("v_separation", 4)
-	add_child(_rows)
+	card.empty_text = "Equip gear in the locker to level its type here."
+	list.empty_text = "Nothing in your loadout has a mastery track yet."
+	refresh()
 
 
-## Rebuilds the rows for the gear currently in the loadout.
-func refresh() -> void:
-	for child in _rows.get_children():
-		child.queue_free()
+func _fill() -> void:
+	blurb.text = (_earned + "\n" if _earned != "" else "") + "Using a type of gear levels it and unlocks variants that trade one strength for another. Kept when you die."
+	var shown := _book()
 	for track in loadout_tracks():
-		_rows.add_child(_track_row(track))
+		var level: int = shown.level(track)
+		var progress := "max level"
+		if level < MasteryDB.max_level():
+			progress = "%d/%d xp" % [shown.xp_for(track), MasteryDB.next_level_xp(level)]
+		list.add_heading("%s  ·  Lv %d  ·  %s" % [MasteryDB.track_name(track), level, progress])
+		var picked_id: String = shown.picked(track)
+		list.add_row("%s:" % track, "Stock", "No changes", "In use" if picked_id == "" else "",
+				Color(0.85, 0.85, 0.85))
+		for v: Dictionary in MasteryDB.variants(track):
+			var unlocked: bool = shown.is_unlocked(track, v.id)
+			list.add_row("%s:%s" % [track, v.id], str(v.name), "Needs Lv %d" % v.level if not unlocked else "Unlocked",
+					"In use" if v.id == picked_id else "", TerminalStyle.CYAN if unlocked else Color(0.6, 0.66, 0.7),
+					not unlocked)
+
+
+func _picked(key: String) -> void:
+	if key == "":
+		card.show_item("")
+		_set_action("")
+		return
+	var track := key.get_slice(":", 0)
+	var id := key.get_slice(":", 1)
+	var shown := _book()
+	var v := MasteryDB.variant(track, id)
+	var level: int = shown.level(track)
+	var lines: Array = []
+	if id != "" and not shown.is_unlocked(track, id):
+		lines.append(["Unlocks at %s level %d (now %d)." % [MasteryDB.track_name(track), int(v.level), level], ItemCard.WARN])
+	if shown.picked(track) == id:
+		lines.append(["In use on every %s you carry." % MasteryDB.track_name(track).to_lower(), ItemCard.GOOD])
+	card.show_brief("Stock" if id == "" else str(v.name), "%s variant" % MasteryDB.track_name(track),
+			"No changes." if id == "" else str(v.desc), lines, TerminalStyle.CYAN)
+	if shown.picked(track) == id:
+		_set_action("Use", "", "In use now", false)
+	elif id != "" and not shown.is_unlocked(track, id):
+		_set_action("Use", "", "Reach level %d first" % int(v.level), false)
+	else:
+		_set_action("Use", "", "Replaces %s" % variant_text(track, shown.picked(track)).get_slice(":", 0))
+
+
+func _act(key: String) -> void:
+	var track := key.get_slice(":", 0)
+	var id := key.get_slice(":", 1)
+	if book != null:
+		pick_requested.emit(track, id)
+		return
+	Profile.mastery.pick(track, id)
+	Profile.save()
+	refresh()
 
 
 ## Mastery tracks for each loadout slot's equipped item. A bare slot has none.
@@ -72,54 +110,8 @@ func describe_earned(result: Dictionary) -> String:
 
 
 func show_result(result: Dictionary) -> void:
-	_earned.text = describe_earned(result)
-	_earned.visible = _earned.text != ""
-
-
-func _track_row(track: String) -> Control:
-	var shown := _book()
-	var level: int = shown.level(track)
-	var row := HBoxContainer.new()
-	var progress := "max"
-	if level < MasteryDB.max_level():
-		progress = "%d/%d" % [shown.xp_for(track), MasteryDB.next_level_xp(level)]
-	var name_label := _label("%s  Lv %d" % [MasteryDB.track_name(track), level], 15, Color(0.85, 0.85, 0.85))
-	name_label.custom_minimum_size = Vector2(170, 0)
-	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	row.add_child(name_label)
-	var xp_label := _label(progress, 12, Color(0.6, 0.6, 0.6))
-	xp_label.custom_minimum_size = Vector2(70, 0)
-	xp_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	xp_label.tooltip_text = "XP toward the next level"
-	xp_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_child(xp_label)
-
-	var picker := OptionButton.new()
-	picker.custom_minimum_size = Vector2(150, 0)
-	picker.add_item("Stock")
-	picker.set_item_metadata(0, "")
-	picker.set_item_tooltip(0, "No changes.")
-	var picked: String = shown.picked(track)
-	for v: Dictionary in MasteryDB.variants(track):
-		var unlocked: bool = shown.is_unlocked(track, v.id)
-		picker.add_item(v.name if unlocked else "%s (Lv %d)" % [v.name, v.level])
-		var index := picker.item_count - 1
-		picker.set_item_metadata(index, v.id)
-		picker.set_item_disabled(index, not unlocked)
-		picker.set_item_tooltip(index, v.desc)
-		if v.id == picked:
-			picker.select(index)
-	picker.tooltip_text = variant_text(track, picked)
-	picker.item_selected.connect(func(index: int) -> void:
-		var id: String = picker.get_item_metadata(index)
-		if book != null:
-			pick_requested.emit(track, id)
-		else:
-			Profile.mastery.pick(track, id)
-			Profile.save()
-		picker.tooltip_text = variant_text(track, id))
-	row.add_child(picker)
-	return row
+	_earned = describe_earned(result)
+	refresh()
 
 
 func _book() -> MasteryBook:
@@ -130,11 +122,3 @@ func variant_text(track: String, variant_id: String) -> String:
 	var v := MasteryDB.variant(track, variant_id)
 	return "%s: %s" % [v.name, v.desc] if not v.is_empty() else "Stock: no changes."
 
-
-func _label(text: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label

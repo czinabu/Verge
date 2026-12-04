@@ -137,10 +137,14 @@ static func run(t: Node) -> void:
 	t.check(hub.options_for("primary") == (["dmr_longshot", "rifle_carbine", "rifle_scrap"] as Array[String])
 			and hub.options_for("frame") == (["frame_runner", "plate_light"] as Array[String]),
 			"the hub lists owned gear per slot, and the free scrap piece")
-	hub._on_picked(1, "primary")
-	t.check(Profile.equipped("primary") == "dmr_longshot", "picking in the hub equips the item")
-	hub._on_picked(0, "primary")
-	t.check(Profile.equipped("primary") == "", "picking None unequips")
+	hub._locker.pick("primary:dmr_longshot")
+	t.check(Profile.equipped("primary") == "", "picking a row in the locker equips nothing yet")
+	hub._locker.action.press()
+	t.check(Profile.equipped("primary") == "dmr_longshot", "the locker's Equip button equips the picked item")
+	hub._locker.pick("primary:dmr_longshot")
+	t.check(hub._locker.action.verb() == "TAKE OFF", "on the worn item the button takes it off")
+	hub._locker.action.press()
+	t.check(Profile.equipped("primary") == "", "taking it off leaves the slot empty")
 	hub.queue_free()
 	Profile.reset()
 	Profile.welcome_granted = true
