@@ -543,10 +543,14 @@ date in the same PR.
   round the chest bone, slice by slice, from the trunk's skin and every
   piece hung off the arms, pulled in where the arms at rest lie; where
   the outline is empty, a bin pulled in to nothing or past its top and
-  bottom, an arm is clear by any distance, never touching: read as
-  touching, `clear_margin` made the search turn a knife's elbow out at
-  rest to dodge empty space beside the trunk, and the turn unwound through
-  the overhead cut and bent it, `tests/melee_orientation_tests.gd`). Before
+  bottom, the search (`_clear_cost`) reads an arm as clear by any
+  distance, never touching: read as touching, `clear_margin` made it turn
+  a knife's elbow out at rest to dodge empty space beside the trunk, and
+  the turn unwound through the overhead cut and bent it,
+  `tests/melee_orientation_tests.gd`; the elbow's swing (`_swivel_clear`)
+  still reads it as touching and holds its turn there, or a pistol's
+  upper arm eased back into the chest's side on a strafe,
+  `tests/hold_steady_tests.gd`). Before
   each arm reaches (`_keep_clear`) the weapon hand rides the chest's lunge
   (`_ride`: a step in leans the chest into where the hand was), a free off
   hand rides its turn too (`_ride_off`, every frame, cleared or not: held
