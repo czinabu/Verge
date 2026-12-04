@@ -118,7 +118,7 @@ do not match where they stand, no glowing pads, no floating ads):
 - **Civic square** to the east: the clan hall with its clerk, the contract
   board with Rook, the most-wanted board with Kade, and the big screen with
   its tiers.
-- **Residences** to the west: the way home, with Wren the concierge.
+- **Residences** to the west: the apartment blocks and the flight club, home of the ring races, with Wren its steward.
 - **The arena** to the southeast with Sola the promoter, and the shuttered
   RC yard to the southwest, kept for the toy arena.
 - **The boulevards** between them are somewhere to stop, never only a
@@ -185,7 +185,7 @@ residences and Sola at the arena, besides:
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies, trophies and the fabricator).
   A plate over each doorway names its room; the only other signs are the
-  lit section signs over what is on show in the armory and gear hall.
+  lit section signs over what is on show in the armory, gear hall and stores.
 - **The lounge**, a seventh room, is somewhere to sit between lives: warm
   planks, a slatted ceiling and lamps instead of steel, and a window out
   over a dusk ridge with fires on it (one painted view, never a world).
@@ -3025,11 +3025,15 @@ movement keys are for moving and dodging.
   the guard, for stamina (`feint_stamina`), to bait an early parry.
 - **Strings.** A heavy thrown straight off a light comes quicker and from
   the side the next cut would (`combo_heavy_speed`).
-- **The dodge (Alt).** Each rig dodges its own way: with no rig a roll
-  along the ground (the pack's Roll clip), boots a jet sidestep (still with
-  its graze window against rounds), a jetpack a thrust burst, wings a flap
-  hop. Swings pass through a dodging body; rounds do not (except the boots'
-  graze), so melee players do not shrug off gunfire. A short recovery after
+- **The dodge (Alt).** On the ground it is always a roll (the pack's Roll
+  clip), whatever rig is worn (Caleb's call, so Alt is the dash in the air
+  and the roll on the ground for everyone): about 4 m, keeping a run's pace
+  up to a sprint, and the body is hit as low as it tumbles (crouched hit
+  zones through the middle of the roll). In the air a rig with an air dash
+  dashes; otherwise boots jet sidestep (with their graze window against
+  rounds), a jetpack bursts and wings flap. Swings pass through a dodging
+  body; rounds do not (except the boots' graze), so melee players do not
+  shrug off gunfire. A short recovery after
   it keeps the weapon quiet (`dodge_recover`), and it draws on the same
   stamina as the guard, so defence is a stamina game won by timing.
 - **It looks like a fight** (Caleb's ask, view only, the same in both
@@ -3882,9 +3886,14 @@ How they work for now:
   like the rest of the loadout. The base shows owned artifacts in a lit case
   beside the ability chips (under the gear hall's glass once it is whole;
   the starter bunker has room for one).
-- **Using.** From the watch: raise it (X), wheel to the artifact icon and
-  click. The icon shows uses left or a countdown ring, and goes dim when
-  spent. There is no hotkey yet.
+- **Using.** From the watch (raise it with X, wheel to the artifact icon and
+  click) or by holding the chip key (G) for a moment; a tap of G still fires
+  the chip. Each artifact is a relic carried on the left hip: the left hand
+  raises it in front of the eyes and it opens (a pocket watch, a caged
+  crystal, a reactor cell, a seed that flowers) for a fraction of a second
+  before it goes off, the tell others read; a stagger while it is raised
+  calls it off without spending it. The icon shows uses left or a countdown
+  ring, and goes dim when spent.
 - **One per outing.** Only the artifact you deploy with can be used. One
   found in the world rides in your pack as loot until you get it home.
 - **Finding them.** The Blade Tournament's weekly prize carries a chance

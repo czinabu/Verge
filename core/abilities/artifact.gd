@@ -12,10 +12,30 @@ extends Node
 ##                 seconds, then locks up overheated.
 ##   "bloom"     - Static Bloom: shuts off every flight rig within
 ##                 `bloom_radius` for `jam_time` seconds, yours included.
-## Used from the watch (`ActorCommand.artifact_pressed`), so bots and remote
-## players can use them the same way the local player does.
+## Used from the watch or by holding the chip key (`ActorCommand.artifact_pressed`),
+## so bots and remote players can use them the same way the local player does.
+## A press first raises the relic for `windup` seconds (the left hand brings
+## it up off the hip and it opens, `RelicView`), then it goes off: the tell
+## others read. A stagger or death while it is raised calls it off, costing
+## no use, and it rests for `called_off_rest`. The class only says what
+## happened (the signals below, on every machine that simulates the actor);
+## it never draws or plays anything itself.
 
+## It went off (after the raise).
 signal used(effect: String)
+## The press was taken: the relic is raised for `windup` seconds, then goes off.
+signal charging(effect: String)
+## A raise was called off (a stagger or death) before it went off.
+signal called_off
+## Time Rewind went off: the way back, from where you were to where you are
+## now (`last_trail`, oldest first).
+signal rewound(trail: PackedVector3Array)
+## Static Bloom went off: each other body wearing a rig it shut off.
+signal bloomed(reached: Array)
+## A cloak or an overclock ran out (or a cloak was broken).
+signal ended(effect: String)
+## Ready again after its cooldown.
+signal recharged
 
 var actor: Actor
 var item_id := ""
@@ -36,10 +56,16 @@ var bloom_radius := 14.0
 var jam_time := 3.0
 ## Cloak: bots still notice a cloaked actor this close.
 var cloak_sense_range := 4.0
+## Seconds the relic is raised before it goes off (0: at once).
+var windup := 0.0
+## The rest after a raise is called off.
+var called_off_rest := 2.0
 
 var uses_left := 0
 var cooldown_left := 0.0
 var active_left := 0.0
+## Seconds left raising the relic, or 0 when not.
+var windup_left := 0.0
 ## Rewind: where the actor came back along, newest last (for views).
 var last_trail := PackedVector3Array()
 
@@ -57,13 +83,24 @@ func attune(id: String) -> void:
 	uses_left = charges
 	cooldown_left = 0.0
 	active_left = 0.0
+	windup_left = 0.0
 	_history.clear()
 
 
 func tick(delta: float) -> void:
 	if not enabled:
 		return
+	var was_cooling := cooldown_left > 0.0
 	cooldown_left = maxf(0.0, cooldown_left - delta)
+	if was_cooling and cooldown_left <= 0.0 and windup_left <= 0.0 and not is_spent():
+		recharged.emit()
+	if windup_left > 0.0:
+		if actor == null or actor.is_dead or actor.stagger_left > 0.0:
+			_call_off()
+		else:
+			windup_left = maxf(0.0, windup_left - delta)
+			if windup_left <= 0.0 and not _fire():
+				_call_off()
 	if active_left > 0.0:
 		active_left = maxf(0.0, active_left - delta)
 		if active_left <= 0.0:
@@ -79,7 +116,18 @@ func tick(delta: float) -> void:
 
 
 func is_ready() -> bool:
-	return enabled and cooldown_left <= 0.0 and active_left <= 0.0 and (charges <= 0 or uses_left > 0)
+	return enabled and cooldown_left <= 0.0 and active_left <= 0.0 and windup_left <= 0.0 \
+			and (charges <= 0 or uses_left > 0)
+
+
+## True while the relic is raised, before it goes off.
+func is_winding() -> bool:
+	return windup_left > 0.0
+
+
+## How far through its raise the relic is (0..1), or 0 when not raised.
+func charge() -> float:
+	return 1.0 - windup_left / windup if windup_left > 0.0 and windup > 0.0 else 0.0
 
 
 func is_active() -> bool:
@@ -95,35 +143,57 @@ func is_spent() -> bool:
 	return enabled and charges > 0 and uses_left <= 0
 
 
-## Uses the artifact if it can. Returns true if it went off.
+## Uses the artifact if it can: raises it for `windup`, or sets it off at
+## once with none. Returns true if the press was taken.
 func activate() -> bool:
-	if not is_ready() or actor == null or actor.is_dead:
+	if not is_ready() or actor == null or actor.is_dead or not _can_fire():
+		return false
+	if effect not in ["rewind", "cloak", "overclock", "bloom"]:
+		push_warning("Artifact: unknown effect '%s'" % effect)
+		return false
+	if windup > 0.0:
+		windup_left = windup
+		charging.emit(effect)
+		return true
+	return _fire()
+
+
+## Whether it has anything to do now: a rewind needs somewhere to go back
+## to, an overclock a rig.
+func _can_fire() -> bool:
+	match effect:
+		"rewind":
+			return not _history.is_empty()
+		"overclock":
+			return actor.flight.enabled
+	return true
+
+
+func _fire() -> bool:
+	if actor == null or actor.is_dead or not _can_fire():
 		return false
 	match effect:
 		"rewind":
-			if _history.is_empty():
-				return false
 			_rewind()
 		"cloak":
 			active_left = duration
-			_shimmer()
 		"overclock":
-			if not actor.flight.enabled:
-				return false
 			active_left = duration
 			actor.flight.heat_free = true
 		"bloom":
 			_bloom()
-		_:
-			push_warning("Artifact: unknown effect '%s'" % effect)
-			return false
 	if charges > 0:
 		uses_left -= 1
 	cooldown_left = cooldown
 	actor.notice.emit(display_name)
 	used.emit(effect)
-	Sfx.play("ability", null if actor.is_player else actor.global_position)
 	return true
+
+
+func _call_off() -> void:
+	windup_left = 0.0
+	cooldown_left = maxf(cooldown_left, called_off_rest)
+	called_off.emit()
 
 
 ## The actor attacked: a cloak breaks.
@@ -133,16 +203,12 @@ func on_attack() -> void:
 		_end()
 
 
-## A shimmer of light where a cloak starts or ends, so it is seen going on.
-func _shimmer() -> void:
-	if actor.is_inside_tree():
-		Fx.burst(actor.get_parent(), actor.global_position + Vector3(0, 1.0, 0), 1.3, Color(0.7, 0.8, 1.0))
-
-
 ## What the watch's artifact icon says, one short line.
 func status_text() -> String:
 	if not enabled:
 		return "No artifact"
+	if is_winding():
+		return "%s · raising" % display_name
 	if is_active():
 		return "%s · %.0f s" % [display_name, ceilf(active_left)]
 	if is_spent():
@@ -153,13 +219,11 @@ func status_text() -> String:
 
 
 func _end() -> void:
-	match effect:
-		"cloak":
-			_shimmer()
-		"overclock":
-			actor.flight.heat_free = false
-			actor.flight.lock_up()
-			actor.notice.emit("%s burnt out" % display_name)
+	if effect == "overclock":
+		actor.flight.heat_free = false
+		actor.flight.lock_up()
+		actor.notice.emit("%s burnt out" % display_name)
+	ended.emit(effect)
 
 
 func _rewind() -> void:
@@ -174,13 +238,14 @@ func _rewind() -> void:
 	if float(back[1]) > actor.health.health:
 		actor.health.heal(float(back[1]) - actor.health.health)
 	_history.clear()
-	if actor.is_inside_tree():
-		Fx.rewind_trail(actor.get_parent(), last_trail, Color(0.55, 0.85, 1.0))
+	rewound.emit(last_trail)
 
 
 func _bloom() -> void:
+	var reached: Array = []
 	if not actor.is_inside_tree():
 		actor.flight.jam(jam_time)
+		bloomed.emit(reached)
 		return
 	var seen := Combat.positions_seen_by(actor)
 	for node in actor.get_tree().get_nodes_in_group("actors"):
@@ -190,4 +255,6 @@ func _bloom() -> void:
 		var at: Vector3 = seen.get(other, other.global_position)
 		if other == actor or at.distance_to(actor.global_position) <= bloom_radius:
 			other.flight.jam(jam_time)
-	Fx.ring(actor.get_parent(), actor.global_position + Vector3(0, 1.0, 0), bloom_radius, Color(0.6, 0.9, 1.0))
+			if other != actor and other.flight.enabled:
+				reached.append(other)
+	bloomed.emit(reached)

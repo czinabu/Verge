@@ -117,10 +117,17 @@ class Record:
 	## Messages sent and received, oldest first.
 	var log: Array[Dictionary] = []
 	var next_message := 1
+	## Lives started in a world (`SocialService.start_life`), so the Recent
+	## tab keeps only the last `RECENT_LIVES` of them.
+	var lives := 0
+	## People met (`SocialService.met`), newest first: {id, name, how:
+	## [MET_HOWS keys], life, time}.
+	var recent: Array[Dictionary] = []
 
 	func to_dict() -> Dictionary:
 		return {"version": SAVE_VERSION, "id": id, "name": shown_name, "contacts": contacts,
-				"names": names, "blocked": blocked, "muted": muted, "log": log, "next_message": next_message}
+				"names": names, "blocked": blocked, "muted": muted, "log": log, "next_message": next_message,
+				"lives": lives, "recent": recent}
 
 	func load_dict(data: Dictionary) -> void:
 		id = str(data.get("id", ""))
@@ -144,6 +151,12 @@ class Record:
 			if typeof(entry) == TYPE_DICTIONARY:
 				log.append(entry)
 		next_message = int(data.get("next_message", log.size() + 1))
+		lives = int(data.get("lives", 0))
+		recent.clear()
+		for entry: Variant in data.get("recent", []):
+			if typeof(entry) == TYPE_DICTIONARY and typeof(entry.get("id")) == TYPE_STRING \
+					and typeof(entry.get("how")) == TYPE_ARRAY:
+				recent.append(entry)
 
 
 # --- Presence ----------------------------------------------------------------
@@ -328,6 +341,84 @@ func unmute(account_id: String, other: String) -> Dictionary:
 
 func has_muted(account_id: String, other: String) -> bool:
 	return other in _record(account_id).muted
+
+
+# --- People met --------------------------------------------------------------
+# The phone's Recent tab (docs/solo-and-community.md 2.4): everyone you
+# fought beside, were helped by, squadded with or were killed by in your last
+# few lives, so a stranger worth keeping is one tap from a friend. The world's
+# server sees the meeting (`Raid.players_met`) and passes it on as "met".
+
+## How two players met, and how the phone says it.
+const MET_HOWS := {"fought": "Fought beside you", "helped": "Helped you",
+		"squad": "In your squad", "killed_by": "Killed you"}
+## The Recent tab keeps people met in this many of your last lives (a squad
+## made between lives counts in the one before the next).
+const RECENT_LIVES := 5
+## And at most this many people, newest first.
+const RECENT_KEPT := 30
+
+
+## A life of `account_id`'s started in a world: who they meet from now on
+## counts in it, and people met more than `RECENT_LIVES` lives ago go.
+func start_life(account_id: String) -> void:
+	var record := _record(account_id)
+	record.lives += 1
+	var kept: Array[Dictionary] = []
+	for entry: Dictionary in record.recent:
+		if record.lives - int(entry.get("life", 0)) < RECENT_LIVES:
+			kept.append(entry)
+	record.recent = kept
+	_save(record)
+
+
+## `account_id` met `other` (`how`, a key of MET_HOWS). Returns whether
+## their Recent tab changed (the same meeting twice in a life is no news).
+func met(account_id: String, other: String, how: String, now := -1.0) -> bool:
+	if other == account_id or other == "" or not MET_HOWS.has(how):
+		return false
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	var record := _record(account_id)
+	var entry := {}
+	for i in record.recent.size():
+		if record.recent[i].id == other:
+			entry = record.recent[i]
+			record.recent.remove_at(i)
+			break
+	var changed := entry.is_empty() or int(entry.get("life", 0)) != record.lives \
+			or how not in (entry.get("how", []) as Array)
+	if entry.is_empty() or int(entry.get("life", 0)) != record.lives:
+		entry = {"id": other, "how": [], "life": record.lives}
+	if how not in (entry.how as Array):
+		(entry.how as Array).append(how)
+	entry["name"] = name_of(other)
+	entry["time"] = int(now)
+	record.recent.push_front(entry)
+	if record.recent.size() > RECENT_KEPT:
+		record.recent.resize(RECENT_KEPT)
+	record.names[other] = entry.name
+	if changed:
+		_save(record)
+	return changed
+
+
+## The Recent tab as the phone shows it, newest first: everyone met in the
+## last `RECENT_LIVES` lives but anyone blocked, each with "id", "name",
+## "how" (MET_HOWS keys), "time", "online", "saved", "friend" and "squad".
+func _recent_entries(record: Record) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry: Dictionary in record.recent:
+		var other := str(entry.id)
+		if other in record.blocked or record.lives - int(entry.get("life", 0)) >= RECENT_LIVES:
+			continue
+		out.append({"id": other, "name": name_of(other) if _online.has(other) else str(entry.get("name", other)),
+				"how": (entry.how as Array).duplicate(), "time": int(entry.get("time", 0)),
+				"online": _online.has(other), "saved": other in record.contacts,
+				"friend": are_friends(record.id, other),
+				"squad": squad_of(other) != "" and squad_of(other) == squad_of(record.id),
+				"muted": other in record.muted})
+	return out
 
 
 # --- Reports -----------------------------------------------------------------
@@ -602,6 +693,9 @@ func join_squad(account_id: String, leader: String) -> Dictionary:
 		_next_squad += 1
 		_squads[squad] = [leader] as Array[String]
 		_squad_of[leader] = squad
+	for member: String in _squads[squad]:
+		met(account_id, member, "squad")
+		met(member, account_id, "squad")
 	(_squads[squad] as Array).append(account_id)
 	_squad_of[account_id] = squad
 	return {"ok": true, "squad": squad}
@@ -920,6 +1014,7 @@ func load_server_news(path: String) -> void:
 ## invites: open invites to this player.
 ## muster: {world: the gate they are listed at or "", offer: `muster_offer`}.
 ## heading_out: `heading_out`, who is listed at which gate.
+## recent: people met in the last few lives (`_recent_entries`), the Recent tab.
 func snapshot(account_id: String, now := -1.0) -> Dictionary:
 	var record := _record(account_id)
 	var contacts: Array[Dictionary] = []
@@ -950,6 +1045,7 @@ func snapshot(account_id: String, now := -1.0) -> Dictionary:
 		"squad": _squad_entry(account_id),
 		"muster": {"world": muster_world(account_id, now), "offer": muster_offer(account_id, now)},
 		"heading_out": heading_out(account_id, now),
+		"recent": _recent_entries(record),
 	}
 
 
@@ -995,6 +1091,8 @@ const EVERYONE := "*"
 ##   "squad" ["leave"]
 ##   "visit" [owner]: drop in on a squadmate's base without an invite
 ##   "muster" ["join", world id] / ["leave", ""] / ["take", ""]: a gate's console
+##   "life" []: a life started in a world (`start_life`)
+##   "met" [other, how]: the world's server saw them meet (`met`)
 ## Returns the call's own answer ("ok", "error", and what it made) plus
 ##   "tell": the account ids whose `snapshot` changed (`EVERYONE` for all), and
 ##   "notices": account id -> lines to show them now.
@@ -1063,6 +1161,15 @@ func run(action: String, account_id: String, args: Array) -> Dictionary:
 		tell.clear()
 		if result.ok:
 			notices[owner] = ["%s is coming over to your base." % name_of(account_id)]
+	elif action == "life" and args.is_empty():
+		start_life(account_id)
+		result = {"ok": true}
+		tell.clear()
+	elif action == "met" and _are(args, [TYPE_STRING, TYPE_STRING]):
+		var changed := met(account_id, str(args[0]).left(64), str(args[1]).left(16))
+		result = {"ok": true}
+		if not changed:
+			tell.clear()
 	elif action == "squad" and _are(args, [TYPE_STRING]) and str(args[0]) == "leave":
 		var was := squad_of(account_id)
 		var left := leave_squad(account_id)

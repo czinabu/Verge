@@ -217,6 +217,12 @@ var brace_width := 0.04
 var brace_drop := 0.04
 var brace_lean := 0.0
 var brace := 0.0
+## Any other gun in hand, standing still (right-handed shooter): the left foot
+## `gun_set` m ahead and the right as far behind, apart by `gun_width` more, no
+## extra knee bend. `gun_stance` is how far into it the body is. View only.
+var gun_set := 0.1
+var gun_width := 0.03
+var gun_stance := 0.0
 ## Any heavy weapon in hand (`ActionPose.heavy`, Caleb: heavy weapons must
 ## look heavy): the hips sink `heavy_drop` m onto bent knees and the body
 ## leans back from them `heavy_lean_back` radians against the weight held
@@ -1050,6 +1056,9 @@ func update(delta: float) -> void:
 	var bracing := held != null and shared.shoulders_never(held) and not actor.is_dead and actor.vehicle == null \
 			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not (actor.cmd != null and actor.cmd.phone)
 	brace = move_toward(brace, 1.0 if bracing else 0.0, fight_rate * delta)
+	var gunning := held != null and not bracing and not actor.is_dead and actor.vehicle == null \
+			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not (actor.cmd != null and actor.cmd.phone)
+	gun_stance = move_toward(gun_stance, 1.0 if gunning else 0.0, fight_rate * delta)
 	if _stand_anim and _stand_anim.length > 0.0:
 		_stand_time = fposmod(_stand_time + delta, _stand_anim.length)
 	_dead_time = _dead_time + delta if actor.is_dead else 0.0
@@ -2125,8 +2134,10 @@ func _brace_pose() -> void:
 	var loaded := smoothstep(0.0, 1.0, shared.heavy) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) \
 			* (1.0 - shared.sprint) * (0.0 if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0 else 1.0)
 	_sink(heavy_drop, -heavy_lean_back, loaded)
-	var weight := smoothstep(0.0, 1.0, brace) * (1.0 - smoothstep(0.0, 1.0, actor.crouch))
-	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
+	var crouched := 1.0 - smoothstep(0.0, 1.0, actor.crouch)
+	var weight := smoothstep(0.0, 1.0, brace) * crouched
+	var feet_w := maxf(weight, smoothstep(0.0, 1.0, gun_stance) * crouched)
+	if feet_w <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
 		return
 	var still := 1.0 - clampf(Vector2(velocity.x, velocity.z).length() / 1.5, 0.0, 1.0)
 	if still > 0.001:
@@ -2142,10 +2153,13 @@ func _brace_pose() -> void:
 			# To `brace_set` ahead of (or behind) the body, wherever the clip
 			# had the foot.
 			var now := (pose.origin - pivot).dot(ahead)
-			var shift := brace_set * meter * way - now
-			pose.origin += (ahead * shift - side * brace_width * way) * weight * still
+			var shift := lerpf(gun_set, brace_set, brace) * meter * way - now
+			pose.origin += (ahead * shift - side * lerpf(gun_width, brace_width, brace) * way) * feet_w * still
 			skeleton.set_bone_global_pose(foot, pose)
-	_sink(brace_drop, brace_lean, weight)
+	# Re-solve the legs to the moved feet (a plain gun sinks nothing, only
+	# bends the legs to reach).
+	var braced := smoothstep(0.0, 1.0, brace)
+	_sink(brace_drop * braced, brace_lean * braced, feet_w)
 
 
 ## Sinks the body onto bent knees, feet planted where they were: the hips

@@ -12,6 +12,7 @@ extends RefCounted
 
 const FOLIAGE_SHADER := preload("res://assets/shaders/foliage.gdshader")
 const SIGN_SHADER := preload("res://assets/shaders/holo_sign.gdshader")
+const HALO_SHADER := preload("res://assets/shaders/halo_ring.gdshader")
 
 const CYAN := Color(0.25, 0.9, 1.0)
 const MAGENTA := Color(1.0, 0.3, 0.85)
@@ -31,6 +32,83 @@ static func dress(art: Node3D, planters: Array, stages: Array, row: Dictionary, 
 	art.add_child(festoons(float(row["from"]), float(row["to"]), float(row["half"]), float(row["height"])))
 	for way: Array in ways:
 		_way_sign(art, way[0], float(way[1]), str(way[2]), way[3])
+
+
+# --- The spire's halos -------------------------------------------------------------
+
+## The rings of light round the spire (`map.gd` `SPIRE_HALOS`, [height,
+## radius] each): a bright tube with a faint ribbon of scan lines under it,
+## pulses running round both; the crest over its cap, three rings wheeling
+## round each other (turned on the GPU, `halo_ring.gdshader`'s `tumble`);
+## and the flight club's start ring standing in its gate (`gate`: [centre,
+## facing, radius, colour]). Light only: nothing here is solid. Each ring
+## is one draw.
+static func spire_halos(halos: Array, crest: Array, gate: Array) -> Node3D:
+	var root := Node3D.new()
+	root.name = "SpireHalos"
+	root.set_meta("walk_through", "rings of light, not things")
+	var tube := _halo_material(CYAN, 2.4, 0.0)
+	var band := _halo_material(CYAN, 1.8, 1.0)
+	for k in halos.size():
+		var halo: Array = halos[k]
+		var y: float = halo[0]
+		var r: float = halo[1]
+		var phase := k * 0.37
+		root.add_child(_ring(r, 0.7, Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), tube, phase))
+		var sheet := CylinderMesh.new()
+		sheet.top_radius = r - 0.05
+		sheet.bottom_radius = r - 0.05
+		sheet.height = 2.4
+		sheet.cap_top = false
+		sheet.cap_bottom = false
+		sheet.radial_segments = 96
+		sheet.rings = 1
+		var node := MeshInstance3D.new()
+		node.mesh = sheet
+		node.material_override = band
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.position = Vector3(0, y - 1.5, 0)
+		node.set_instance_shader_parameter("phase", phase)
+		root.add_child(node)
+	var white := _halo_material(CYAN.lerp(Color.WHITE, 0.55), 2.6, 0.0)
+	var y: float = crest[0]
+	var reach: float = crest[1]
+	for k in 3:
+		var ring := _ring(reach * (1.0 - k * 0.16), 0.35, Transform3D(Basis(Vector3.UP, k * PI / 3.0),
+				Vector3(0, y, 0)), white, k * 2.1)
+		ring.set_instance_shader_parameter("tumble", [0.35, -0.5, 0.7][k])
+		root.add_child(ring)
+	if not gate.is_empty():
+		var facing: Basis = gate[1]
+		root.add_child(_ring(float(gate[2]), 0.2, Transform3D(facing, gate[0]),
+				_halo_material(gate[3], 2.4, 0.0), 0.0))
+	return root
+
+
+## A ring of light `radius` round, its tube `thick` across, lying in its
+## frame's xz plane.
+static func _ring(radius: float, thick: float, place: Transform3D, material: Material, phase: float) -> MeshInstance3D:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = radius - thick * 0.5
+	mesh.outer_radius = radius + thick * 0.5
+	mesh.rings = maxi(48, int(radius * 6.0))
+	mesh.ring_segments = 6
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.transform = place
+	node.set_instance_shader_parameter("phase", phase)
+	return node
+
+
+static func _halo_material(color: Color, glow: float, ribbon: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = HALO_SHADER
+	mat.set_shader_parameter("color", color)
+	mat.set_shader_parameter("glow", glow)
+	mat.set_shader_parameter("ribbon", ribbon)
+	return mat
 
 
 # --- Greenery -------------------------------------------------------------------

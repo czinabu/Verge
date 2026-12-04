@@ -161,6 +161,7 @@ func refresh_heat() -> void:
 		var sign: Label3D = heat_signs.get(id)
 		if sign == null:
 			sign = Label3D.new()
+			sign.set_meta("holo_plate", true)  # floats in the air: a hologram plate behind it (HoloText)
 			sign.name = "Heat_%s" % id
 			sign.font_size = 48
 			sign.pixel_size = 0.01
@@ -376,6 +377,7 @@ func _show_walk_in(portal: Node3D) -> void:
 		return
 	if _walk_in_sign == null:
 		_walk_in_sign = Label3D.new()
+		_walk_in_sign.set_meta("holo_plate", true)  # floats in the air: a hologram plate behind it (HoloText)
 		_walk_in_sign.name = "WalkIn"
 		_walk_in_sign.font_size = 64
 		_walk_in_sign.pixel_size = 0.01

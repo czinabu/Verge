@@ -16,6 +16,13 @@ wide), where the game hangs the building's sign and its way in.
   station  the transit hall: a long glass front in big panes, a lit
            departures band under the cornice and a ribbed vault over the
            roof.
+  club     the flight club, in the old quarters: a hangar front of tall
+           finned glass over a plain wall where the game hangs its
+           leaderboards, lit speed lines raking up the sides, and on the
+           roof a launch deck (runway lines and chevrons) running to the
+           ring races' start gate (`gate`: [x, half its span, its
+           height], solid in the game to the same size), with the stair
+           head at the back.
 """
 
 import math
@@ -36,17 +43,19 @@ def build(name: str, w: float, d: float, h: float, storey: float = 4.5, bay: flo
 	rng = random.Random(seed)
 	b = Builder(name)
 	faces = box_faces(w, d, h)
-	{"hall": _hall, "lobby": _lobby, "arena": _arena, "station": _station}[style](b, faces, w, d, h, storey, bay,
-			rng, front)
+	{"hall": _hall, "lobby": _lobby, "arena": _arena, "station": _station, "club": _club}[style](b, faces, w, d, h,
+			storey, bay, rng, front)
 	if style == "arena":
 		_stadium(b, h, rng, parts)
 	elif style == "station":
 		_maglev(b, h, rng, parts)
 	elif style == "hall":
 		_citadel(b, h, rng, parts)
+	elif style == "club":
+		_launch_deck(b, w, d, h, parts)
 	# The gatehouse's and the station's roofs carry the drum's foot and the
 	# line: no plant housings there.
-	concourse.roof(b, w, d, h, rng, units=0 if style in ("arena", "station") else (3 if w * d > 200.0 else 1))
+	concourse.roof(b, w, d, h, rng, units=0 if style in ("arena", "station", "club") else (3 if w * d > 200.0 else 1))
 	if style not in ("station",):
 		concourse.roof_rail(b, w, d, h)
 	return b.build()
@@ -159,8 +168,13 @@ def _lobby(b, faces, w, d, h, storey, bay, rng, front) -> None:
 			z = PLINTH + 3.6
 			f.slab(b, mid - bay * 0.5 - 2.0, z, mid + bay * 0.5 + 2.0, z + 0.25, 0.0, 0.72, "metal")
 			f.slab(b, mid - bay * 0.5 - 1.8, z - 0.02, mid + bay * 0.5 + 1.8, z, 0.15, 0.6, "glow")
-	# The lift's glass shaft rising out of the roof at the back (solid in
-	# the game to the same size, `_style_solids`).
+	_lift_head(b, d, h)
+	concourse.corners(b, faces, top, PLINTH)
+
+
+def _lift_head(b, d, h) -> None:
+	"""The lift's glass shaft rising out of the roof at the back (solid in
+	the game to the same size, `_style_solids`)."""
 	hw, hd = 1.6, 1.6
 	y = d * 0.5 - hd - 0.6
 	b.box((-hw, y - hd, h), (hw, y + hd, h + 2.6), "glass_lit", top="concrete_dark", skip=("-z",))
@@ -168,7 +182,99 @@ def _lobby(b, faces, w, d, h, storey, bay, rng, front) -> None:
 		for sy in (y - hd, y + hd):
 			b.box((sx - 0.08, sy - 0.08, h), (sx + 0.08, sy + 0.08, h + 2.7), "metal", skip=("-z",))
 	b.box((-hw - 0.1, y - hd - 0.1, h + 2.55), (hw + 0.1, y + hd + 0.1, h + 2.7), "trim", skip=("-z",))
+
+
+# ------------------------------------------------------------------ club
+
+## How high the flight club's plain wall stands under its glass, where the
+## game hangs the leaderboards.
+BOARD_WALL = 4.6
+
+
+def _club(b, faces, w, d, h, storey, bay, rng, front) -> None:
+	top = h - 1.0
+	for key, f in faces.items():
+		holes = []
+		if key == front:
+			left, right = _bay(b, f, bay, top)
+			# Tall finned glass over the boards' wall, either side of the bay.
+			for (x0, x1) in ((0.5, left - 0.5), (right + 0.5, f.width - 0.5)):
+				if x1 - x0 > 1.0:
+					holes.append(concourse.curtain(b, f, x0, BOARD_WALL + 0.6, x1, top - 0.3, rng, 40.0, pane=1.1,
+							depth=0.35, lit=0.85, fins=0.45))
+					# A lit line along the wall's top, under the glass.
+					f.slab(b, x0, BOARD_WALL + 0.2, x1, BOARD_WALL + 0.3, 0.0, 0.25, "trim")
+					f.slab(b, x0, BOARD_WALL + 0.3, x1, BOARD_WALL + 0.6, 0.0, 0.3, "concrete_dark")
+			# Over the bay, a pair of swept wings in light.
+			mid = f.width * 0.5
+			z = top - 1.2
+			for s in (-1.0, 1.0):
+				concourse.beam(b, f.at(mid + s * 0.4, z - 0.6, 0.12), f.at(mid + s * bay * 0.42, z + 0.4, 0.12), f.normal,
+						0.05, 0.22, "trim")
+				concourse.beam(b, f.at(mid + s * 0.9, z - 1.1, 0.12), f.at(mid + s * bay * 0.34, z - 0.3, 0.12),
+						f.normal, 0.05, 0.14, "trim")
+		else:
+			# Two storeys of glass all round.
+			for k in range(2):
+				z0 = PLINTH + 0.5 + k * (top - PLINTH) * 0.5
+				z1 = PLINTH + (k + 1) * (top - PLINTH) * 0.5 - 0.4
+				holes.append(concourse.curtain(b, f, 0.6, z0, f.width - 0.6, z1, rng, 40.0, pane=1.4, depth=0.3,
+						lit=0.6))
+			if key in ("-x", "+x"):
+				# Lit speed lines raking up toward the back, as if the hall
+				# were moving.
+				back = f.width if key == "+x" else 0.0
+				fore = f.width - back
+				for k in range(3):
+					z = PLINTH + 1.4 + k * 2.6
+					a = f.at(fore + (back - fore) * 0.08, z, 0.14)
+					c = f.at(fore + (back - fore) * 0.92, z + 2.4, 0.14)
+					concourse.beam(b, a, c, f.normal, 0.05, 0.16, "trim")
+		f.wall(b, holes, "concrete", z_from=PLINTH, z_to=h)
+		_plinth(b, f)
+		# A deep cornice, lit along its foot.
+		f.slab(b, -0.15, top, f.width + 0.15, h, 0.0, 0.5, "concrete_dark")
+		f.slab(b, -0.15, top + 0.05, f.width + 0.15, top + 0.13, 0.5, 0.53, "trim")
+		if key == front:
+			# The canopy over the door, lit underneath.
+			mid = f.width * 0.5
+			z = PLINTH + 4.6
+			f.slab(b, mid - bay * 0.5 - 0.6, z, mid + bay * 0.5 + 0.6, z + 0.25, 0.0, 0.72, "metal")
+			f.slab(b, mid - bay * 0.5 - 0.4, z - 0.02, mid + bay * 0.5 + 0.4, z, 0.15, 0.6, "glow")
+	_lift_head(b, d, h)
 	concourse.corners(b, faces, top, PLINTH)
+
+
+def _launch_deck(b, w, d, h, parts) -> None:
+	"""The roof's launch deck: two lit runway lines and chevrons pointing
+	down it to the start gate, and the gate's frame (`gate`: [x, half its
+	span, its height] in the game's frame; the ring of light inside it is
+	the game's)."""
+	gx, half, tall = (float(v) for v in parts.get("gate", (11.0, 4.8, 7.0)))
+	z = h + 0.02
+	start = -w * 0.5 + 2.0
+	for y in (-2.2, 2.2):
+		b.box((start, y - 0.08, h), (gx - 1.2, y + 0.08, z), "trim", skip=("-z",))
+	x = start + 2.5
+	while x < gx - 3.0:
+		for s in (-1.0, 1.0):
+			concourse.beam(b, Vector((x, s * 1.6, z)), Vector((x + 1.2, 0.0, z)), Vector((0, 0, 1)), 0.03, 0.3, "trim")
+		x += 4.5
+	# The gate: two pylons and a lintel in dark alloy, lit inside.
+	pw = 0.45
+	for s in (-1.0, 1.0):
+		y = s * half
+		b.box((gx - pw, y - pw, h), (gx + pw, y + pw, h + tall), "concrete_dark", skip=("-z",))
+		b.box((gx - pw * 0.6, y - s * (pw + 0.03), h + 0.3), (gx + pw * 0.6, y - s * pw, h + tall - 0.2), "trim",
+				skip=("-z",))
+	b.box((gx - pw, -half - pw, h + tall), (gx + pw, half + pw, h + tall + 1.0), "concrete_dark")
+	b.box((gx - pw * 0.6, -half + pw, h + tall - 0.03), (gx + pw * 0.6, half - pw, h + tall), "trim", skip=("+z",))
+	# A checkered start line across the deck under it.
+	n = 10
+	for i in range(n):
+		y0 = -half + pw + (2.0 * (half - pw)) * i / n
+		y1 = -half + pw + (2.0 * (half - pw)) * (i + 1) / n
+		b.box((gx - 0.6, y0, h), (gx + 0.6, y1, z), "trim" if i % 2 == 0 else "metal", skip=("-z",))
 
 
 # ------------------------------------------------------------------ arena

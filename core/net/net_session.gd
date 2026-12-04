@@ -773,6 +773,9 @@ func _start_server_raid() -> void:
 		for peer in _joined_peers:
 			_army_push.rpc_id(peer, site, from, title, loud))
 	raid.pinged.connect(_on_server_pinged)
+	# People met out there go on each one's phone (the Recent tab).
+	raid.players_met.connect(func(owner: String, other: String, how: String) -> void:
+		_social_do("met", owner, [other, how]))
 	raid.portal_opened.connect(func(portal: Portal) -> void:
 		for peer in _joined_peers:
 			_send_portal(peer, portal))
@@ -1996,6 +1999,9 @@ func _request_join(drop := "") -> void:
 	_peer_actor[peer] = actor
 	_actor_peer[actor] = peer
 	_wire_player(actor)
+	if not safe:
+		# A new life: the phone's Recent tab keeps the last few.
+		_social_do("life", account_id, [])
 	_social_moved(peer, "hub" if safe else "raid")
 	if returning:
 		_joined_peers.append(peer)

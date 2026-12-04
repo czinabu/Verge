@@ -13,6 +13,8 @@ extends RefCounted
 ##
 ## Load with `const TerminalStyle := preload("res://core/ui/terminal_style.gd")`.
 
+const UiTheme := preload("res://core/visual/ui_theme.gd")
+
 const AMBER := Color(1.0, 0.62, 0.22)
 const CYAN := Color(0.35, 0.85, 1.0)
 const INK := Color(0.9, 0.9, 0.88)
@@ -97,6 +99,86 @@ static func plate(fill: Color, edge: Color, border := 1, under := 1, glow := 0.0
 		box.shadow_color = Color(edge, glow)
 		box.shadow_size = 6
 	return box
+
+
+static var _display: FontVariation
+static var _spaced := {}
+
+
+## The display face (Oxanium at weight 600), letter-spaced, for a console's
+## title and its big action. Made once.
+static func display_font() -> Font:
+	if _display == null:
+		_display = FontVariation.new()
+		var face := load(UiTheme.DISPLAY_FONT_PATH) as Font
+		if face:
+			_display.base_font = face
+			_display.variation_opentype = {2003265652: 600}  # the "wght" axis
+		_display.spacing_glyph = 2
+	return _display
+
+
+## The body face spread out by `spacing` pixels a letter, for the small
+## capital lines (where you are, a rail's station names, a tag).
+static func spaced_font(spacing: int) -> Font:
+	if not _spaced.has(spacing):
+		var font := FontVariation.new()
+		var face := load(UiTheme.FONT_PATH) as Font
+		if face:
+			font.base_font = face
+		font.spacing_glyph = spacing
+		_spaced[spacing] = font
+	return _spaced[spacing]
+
+
+## A small lit chip with a cut corner (what you carry, at a console's top
+## right): `color` lights its text and edge.
+static func chip(text: String, color: Color) -> PanelContainer:
+	var box := PanelContainer.new()
+	var plate_box := plate(Color(color.darkened(0.88), 0.95), Color(color, 0.45), 1, 1)
+	plate_box.content_margin_top = 3
+	plate_box.content_margin_bottom = 3
+	box.add_theme_stylebox_override("panel", plate_box)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 0)
+	box.add_child(label)
+	return box
+
+
+## A key in a small box and what it does beside it ("E  Buy"), for a
+## console's foot.
+static func key_hint(key: String, words: String, color := Color(0.6, 0.66, 0.7)) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 7)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.06, 0.07, 0.08)
+	box.border_color = Color(0.3, 0.34, 0.37)
+	box.set_border_width_all(1)
+	box.content_margin_left = 7
+	box.content_margin_right = 7
+	cap.add_theme_stylebox_override("panel", box)
+	var key_label := Label.new()
+	key_label.text = key
+	key_label.add_theme_font_size_override("font_size", 14)
+	key_label.add_theme_color_override("font_color", INK)
+	key_label.add_theme_constant_override("outline_size", 0)
+	cap.add_child(key_label)
+	row.add_child(cap)
+	var what := Label.new()
+	what.text = words
+	what.add_theme_font_size_override("font_size", 15)
+	what.add_theme_color_override("font_color", color)
+	what.add_theme_constant_override("outline_size", 0)
+	row.add_child(what)
+	return row
 
 
 ## The card beside a list: a darker plate, edged in `accent` (the item's
@@ -242,3 +324,69 @@ class Backdrop:
 		for i in 6:
 			var a := 0.08 * (1.0 - i / 6.0)
 			draw_rect(Rect2(i * 6, i * 6, w - i * 12, h - i * 12), Color(0, 0, 0, a), false, 6.0)
+
+
+## A thin rule across a console, fading at both ends. Ignores the mouse.
+class Rule:
+	extends Control
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, 1)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var steps := 16
+		for i in steps:
+			var a := 1.0 - absf((i + 0.5) / steps - 0.5) * 1.7
+			draw_rect(Rect2(size.x * i / steps, 0, size.x / steps + 1, 1), Color(EDGE, 0.35 + 0.5 * a))
+
+
+## A line on a console's rail: its number key in a small box, its name, and
+## while picked an amber plate with a lit bar down its left.
+class RailTab:
+	extends Button
+
+	const Style := preload("res://core/ui/terminal_style.gd")
+
+	## The key that picks it (1 to 9; more lines have none).
+	var number := 0
+	## Picked.
+	var _idle: StyleBoxFlat
+	var _lit: StyleBoxFlat
+	var lit := false:
+		set(value):
+			lit = value
+			queue_redraw()
+			add_theme_color_override("font_color", Color.WHITE if value else Color(0.62, 0.67, 0.7))
+			for state: String in ["normal", "focus", "disabled"]:
+				add_theme_stylebox_override(state, _lit if value else _idle)
+
+	func _init() -> void:
+		focus_mode = Control.FOCUS_NONE
+		alignment = HORIZONTAL_ALIGNMENT_LEFT
+		clip_text = true
+		add_theme_font_size_override("font_size", 19)
+		add_theme_color_override("font_color", Color(0.62, 0.67, 0.7))
+		add_theme_color_override("font_hover_color", AMBER.lightened(0.35))
+		_idle = Style.plate(Color(0.045, 0.06, 0.07, 0.9), Color(0.16, 0.19, 0.22), 1, 1)
+		_idle.content_margin_left = 48
+		_lit = Style.plate(Color(0.2, 0.12, 0.05, 0.98), AMBER, 1, 1, 0.25)
+		_lit.content_margin_left = 48
+		var hover: StyleBoxFlat = Style.plate(Color(0.1, 0.08, 0.06, 0.95), AMBER.darkened(0.3), 1, 1)
+		hover.content_margin_left = 48
+		for state: String in ["normal", "focus", "disabled"]:
+			add_theme_stylebox_override(state, _idle)
+		for state: String in ["hover", "pressed", "hover_pressed"]:
+			add_theme_stylebox_override(state, hover)
+
+	func _draw() -> void:
+		var h := size.y
+		if lit:
+			# The lit bar down its left.
+			draw_rect(Rect2(0, 0, 4, h), AMBER)
+		if number > 0 and number <= 9:
+			var font := get_theme_font("font")
+			var box := Rect2(14, h * 0.5 - 10, 20, 20)
+			draw_rect(box, Color(AMBER, 0.9) if lit else Color(0.3, 0.34, 0.37), false, 1.0)
+			draw_string(font, Vector2(box.position.x, box.position.y + 15), str(number), HORIZONTAL_ALIGNMENT_CENTER,
+					box.size.x, 13, AMBER.lightened(0.2) if lit else Color(0.45, 0.5, 0.54))

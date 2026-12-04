@@ -93,6 +93,7 @@ func _quad(mat: Material) -> MeshInstance3D:
 
 func _label(size: int) -> Label3D:
 	var label := Label3D.new()
+	label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 	label.font_size = size
 	label.pixel_size = PIXEL
 	label.outline_size = 0

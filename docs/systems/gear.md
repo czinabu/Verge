@@ -45,12 +45,38 @@ date in the same PR.
   outing (0 for no limit) and a `cooldown`. One per outing: `Loadout.equip`
   attunes the first and a second is only carried as loot. It is used from
   the watch (a click on the artifact icon, `PlayerController.is_on_artifact`)
-  through `ActorCommand.artifact_pressed`, so it is simulated from the
-  command on every machine like an ability. It is gear (`gear_items`), so it
-  drops in the bag and goes home like the rest. Every effect must be seen or
-  felt by the people it touches, and in the world, never on the screen: the
-  rewind trail and bloom ring are `Fx`, the cloak fades the whole body in
-  `ActorSkin._update_cloak` (the same body in both views). A cloak is read
+  or by holding the chip key (G) past `PlayerController.artifact_hold`
+  (`chip_key`: with an artifact ready a tap fires the chip as G is let go;
+  with none ready G fires the chip as it goes down), through
+  `ActorCommand.artifact_pressed`, so it is simulated from the command on
+  every machine like an ability. A press first raises the relic for the
+  item's `windup` stat (0.3 to 0.5 s), then it goes off; a stagger or death
+  while it is raised calls it off (`called_off`) without spending a use,
+  resting `called_off_rest`. Like `Ability`, the class only says what
+  happened (`charging`, `used`, `called_off`, `rewound`, `bloomed`, `ended`,
+  `recharged`) and never draws or plays anything. It is gear (`gear_items`),
+  so it drops in the bag and goes home like the rest. Every effect must be
+  seen or felt by the people it touches, and in the world, never on the
+  screen. How it looks and sounds is `RelicView` (`core/visual/relic_view.gd`),
+  view only, made by `ActorSkin` for a body with an artifact attuned and
+  never on a headless server, the same body in first and third person: the
+  relic (`assets/gear/relics`, `tools/blender/relics.py`; its moving parts
+  are nodes named `hinge_`, `slide_` or `spin_` that it opens) rides on the
+  left hip and is raised in the left hand, palm up, while it winds up and a
+  moment after (`ActionPose.relic`, `WeaponArm.relic_from_eyes`), opening as
+  it comes up; Time Rewind's ghost runs back along the trail with echoes
+  (`ChipView.afterimage`) and its wearer's view ripples
+  (`PlayerController.rewind_ripple_fov`, the camera only); Phase Cloak draws
+  the whole body as a heat haze (`ActorSkin.cloak_material`, a screen read
+  that flickers per piece when the body moves fast or is hit,
+  `_cloak_flicker`); Overclock Core lights the rig blue and turns its flames
+  blue (`ActorSkin.rig_flames`) and burns out in sparks and smoke; Static
+  Bloom swells a dome to its reach, arcs to every rig it shut off and makes
+  them spit sparks while they are dead. Its sounds are `Sfx.RELIC_PIECES`.
+  A body keeps its real self while the relic is up or an overclock glows
+  (`RelicView.busy`, `ActorSkin.can_go_far`); the relic casts no shadow and
+  is drawn only within `relic_range`. Renders: `visual_check.tscn -- <dir>
+  --relics-only` (Test Range). A cloak is read
   with `Actor.is_cloaked()` by bots, nameplates and the sign-out countdown.
   A jammed rig (`FlightRig.jam`, `working()`) and an overclocked one
   (`heat_free`, `lock_up`) are rig states, not new rig types. Artifacts

@@ -3660,7 +3660,7 @@ func open_clans() -> void:
 	panel.tree_exited.connect(func() -> void:
 		if is_instance_valid(session) and session.clan_changed.is_connected(on_change):
 			session.clan_changed.disconnect(on_change))
-	_open_terminal(panel)
+	_open_terminal(panel, "Clan hall")
 
 
 ## The contract board by the big screen: take, drop or reroll jobs. The
@@ -3674,7 +3674,7 @@ func open_contracts() -> void:
 	panel.asked.connect(func(action: String, job_id: String) -> void:
 		if net:
 			net.contract_ask(action, job_id))
-	_open_terminal(panel)
+	_open_terminal(panel, "Contract board")
 
 
 ## The War Room console before the plaza's big screen: pick a world to see
@@ -3703,7 +3703,7 @@ func open_war_room() -> void:
 			room.focus = ""
 		if is_instance_valid(session) and session.world_status_changed.is_connected(on_news):
 			session.world_status_changed.disconnect(on_news))
-	_open_terminal(panel)
+	_open_terminal(panel, "War Room")
 	if room != null and is_instance_valid(room):
 		room.focus = panel.chosen
 
@@ -3734,7 +3734,7 @@ func open_market() -> void:
 			if session.market_changed.is_connected(on_change):
 				session.market_changed.disconnect(on_change))
 	session.market_ask("view")
-	_open_terminal(panel)
+	_open_terminal(panel, "Market")
 
 
 ## A storefront in the plaza: the shop screen for that one shop, trading with
@@ -3755,15 +3755,16 @@ func open_shop(shop_id: String) -> void:
 	panel.connect("sell_requested", func(item_id: String, count: int) -> void:
 		if net:
 			net.sell(item_id, count))
-	_open_terminal(panel)
+	_open_terminal(panel, str((panel.call("console_tabs") as Array)[0][1]) if panel.has_method("console_tabs") else "Shop")
 
 
 ## Brings a panel up on the terminal of the doorway you stand in (its
 ## "Screen" node), or on a screen held up in front of you where there is none.
-func _open_terminal(panel: Control) -> void:
+func _open_terminal(panel: Control, title := "Terminal") -> void:
 	shop_view = ShopView.new()
 	shop_view.name = "ShopView"
 	shop_view.panel = panel
+	shop_view.title = title
 	shop_view.closed.connect(close_shop)
 	# The shop comes up on the storefront's terminal, or on a screen held up
 	# in front of you where a storefront has none.
@@ -4301,39 +4302,25 @@ class ShopView:
 	signal closed
 
 	var panel: Control
+	## The terminal's name, big at its top.
+	var title := "Terminal"
+	## Where it stands, over the title.
+	var crumb := "The Concourse"
+	## The console frame it wears, the same as the base's stations.
+	var console: ConsoleScreen
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		# A lit terminal's glass, in the house style, like the base's stations.
-		theme = TerminalStyle.theme()
-		add_child(TerminalStyle.Backdrop.new())
-		var margin := MarginContainer.new()
-		margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		for side: String in ["left", "right"]:
-			margin.add_theme_constant_override("margin_" + side, 50)
-		for side: String in ["top", "bottom"]:
-			margin.add_theme_constant_override("margin_" + side, 40)
-		add_child(margin)
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 10)
-		margin.add_child(box)
-		var scroll := ScrollContainer.new()
-		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		box.add_child(scroll)
-		var kicker := Label.new()
-		kicker.text = "THE CONCOURSE  //  TERMINAL"
-		kicker.add_theme_font_size_override("font_size", 13)
-		kicker.add_theme_color_override("font_color", TerminalStyle.CYAN)
-		box.add_child(kicker)
-		box.move_child(kicker, 0)
+		console = ConsoleScreen.new()
+		console.crumb = crumb
+		console.title = title
+		console.closed.connect(func() -> void: closed.emit())
+		add_child(console)
+		# A page with a layout of its own (the shops) fills the frame; a
+		# plain column scrolls in it.
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		scroll.add_child(panel)
-		var leave := Button.new()
-		leave.text = "Step away  (Esc)"
-		leave.custom_minimum_size = Vector2(0, 44)
-		leave.pressed.connect(func() -> void: closed.emit())
-		box.add_child(leave)
+		console.add_page(panel, title, not panel.has_method("console_tabs"))
+		console.offer([panel])
 		TerminalStyle.dress(self)
 
 	func _unhandled_input(event: InputEvent) -> void:
