@@ -225,3 +225,15 @@ The view (each frame, on the main thread):
   median frame to 7.5 (1% worst 19 to 20 ms down to 14.6, slowest tick
   6.1 to 4.3 ms); with 32 players from 14.7 to 16.0 ms to 12.0 to 13.4.
   What is left is near bodies' posing, the same per body as in any world.
+- Dec 2026, the Concourse's district buildings modelled in Blender (the
+  clan hall, quarters, four apartment blocks, arena gatehouse, transit
+  hall; 1,200 to 12,600 triangles each, seven kit surfaces, no real
+  lights), cloud renderer, `--hub-only`, the map alone, before and after:
+  plaza 1,327 to 1,344 draws, Market Row 511 to 521, civic square 173 to
+  183, residences 123 to 160, skyline 1,086 to 1,103, overview 609 to
+  661; up close the clan hall 80 to 89, quarters 116 to 138, the
+  apartment avenue 94 to 131, the arena gate 76 to 86, transit 60 to 69.
+  The most any view gained is 52, against Phase 2's +150. The boxes they
+  stand in now cast the buildings' sun shadow as one shadow-only mesh
+  (they cast none before). Frame times on the reference PC are still to
+  measure.
