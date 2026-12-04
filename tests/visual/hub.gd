@@ -47,6 +47,11 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["transit", Vector3(10, 1.7, 182), Vector3(0, 5, 210)],
 		["terminal", Vector3(-30, 20, 170), Vector3(0, 9, 215)],
 		["home_lift", Vector3(-5, 1.7, -5), Vector3(-16, 2.0, -16)],
+		["spire", Vector3(34, 1.7, 26), Vector3(0, 120, 0)],
+		["spire_foot", Vector3(16, 1.7, 12), Vector3(0, 8, 0)],
+		["spire_crown", Vector3(50, 230, 70), Vector3(0, 262, 0)],
+		["flight_club", Vector3(-150, 1.7, 16), Vector3(-185, 8, -2)],
+		["club_roof", Vector3(-158, 28, 24), Vector3(-187, 13, -8)],
 		# Market Row's shopfronts and their blocks over the canopy, and the
 		# near towers from a skybridge (`tower.py`, `shopfront.py`).
 		["shopfronts", Vector3(34, 26, 52), Vector3(0, 9, 104)],
