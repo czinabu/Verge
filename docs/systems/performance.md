@@ -236,6 +236,18 @@ The view (each frame, on the main thread):
   +0.36 ms and about +170k primitives, from the band's triangles. One frame
   over 50 ms in first person in each run (none before), inside the budget's
   five. The slowest game tick, 10 to 11 ms, is unchanged from before.
+- Dec 2026, Frostline's frozen river and lake rebuilt (overhaul phase 3:
+  one ice ribbon and one lake sheet in `Look.ice_sheet`, three Blender
+  pressure ridge MultiMeshes, none casting shadows, in place of the plate
+  boxes and discs), reference PC, 8 enemies (the bench ran 12), 30 s, two
+  alternating sets against main. First person 4.60 and 4.59 ms against
+  4.09 and 4.56, 1% worst 10.0 to 10.6 against 9.9 to 10.8, GPU the same
+  (2.1 ms), draws 1,803 against 1,699, about +5k primitives. Third person
+  (one valid pair; main's first run had the fight out of view, half the
+  draws) 6.05 to 6.16 ms against 5.42, 1% worst about 1.4 ms worse, GPU
+  the same, draws 1,863 against 1,966: the difference is on the CPU's
+  side, inside this bench's run-to-run spread of about 1 ms. Everything
+  inside Frostline's 10 ms median and 2,500 draws.
 - Dec 2026, the Concourse, cloud renderer (`--hub-only`, the map alone).
   Market Row's 28 displays were 1,007 meshes, 929 casting shadows: the
   plaza view drew 3,099 calls, Market Row 2,399, the skyline 2,851. Baked
