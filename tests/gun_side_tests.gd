@@ -184,6 +184,9 @@ static func _check_low(t: Node, p: Actor, skin: Node, what: String) -> void:
 	if hold != null:
 		fist = p.hand.global_transform * (gun.visual.transform * (hold as Transform3D).origin)
 	var at := body.inverse() * (fist - eyes)
-	# The fist hangs by the hip, some half a metre under the eyes (the
-	# skate's lean brings it up to 0.49).
-	t.check(at.y < -0.45 and at.x > 0.05, "%s the hand is low at the gun side (%s)" % [what, at])
+	# The fist hangs by the hip, some half a metre under the eyes: measured
+	# down the world, as the arm hangs, since the boots' low skim leans the
+	# whole body some 50 degrees (`ActorSkin.skate_style`), and out to the
+	# gun side in the body's frame.
+	var drop := (fist - eyes).y
+	t.check(drop < -0.45 and at.x > 0.05, "%s the hand is low at the gun side (%.2f m down, %s)" % [what, drop, at])

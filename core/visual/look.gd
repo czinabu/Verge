@@ -2513,6 +2513,50 @@ func building_model(path: String, looks := {}) -> Node3D:
 	return model
 
 
+## A piece of the home base's Blender kit (`assets/base/<file>.glb`, built
+## by `tools/blender/base/`), each face in the surface `surfaces` gives for
+## the name the model gives it: a Material as it is, a Color as plain paint
+## (lit where the name is "glow" or "accent"). Null where `Look` is off or
+## the kit has no such piece. Its faces stay one mesh per surface as
+## modelled, so a piece costs a draw or two whatever its detail.
+func base_kit(file: String, surfaces: Dictionary) -> Node3D:
+	var path := "res://assets/base/%s.glb" % file
+	if not enabled or not ResourceLoader.exists(path):
+		return null
+	var model := _instance(path)
+	if model == null:
+		return null
+	for found in model.find_children("*", "MeshInstance3D", true, false):
+		var shape := found as MeshInstance3D
+		for i in shape.mesh.get_surface_count():
+			var named := shape.mesh.surface_get_material(i)
+			var kind := named.resource_name if named != null else "seal"
+			var pick: Variant = surfaces.get(kind, surfaces.get("seal"))
+			if pick is Color:
+				pick = _base_paint(pick, kind in ["glow", "accent"])
+			if pick is Material:
+				shape.set_surface_override_material(i, pick)
+	return model
+
+
+## A plain material in `color` for the base kit, shared by every piece that
+## asks for it; lit where `glow`.
+func _base_paint(color: Color, glow: bool) -> Material:
+	var key := "base_paint:%s:%s" % [color.to_html(), glow]
+	if _materials.has(key):
+		return _materials[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.45
+	mat.metallic = 0.5
+	if glow:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = 2.0
+	_materials[key] = mat
+	return mat
+
+
 ## Hangs a real light at each mark a Blender building carries (an empty
 ## named light_<kind>_<n>: under a wall lamp, in a burning room), so the
 ## street level is lit where the model shows a lamp. No shadows, at most
@@ -2570,7 +2614,8 @@ func building_field(path: String, placed: Array[Transform3D], looks := {}) -> Mu
 
 ## The kit's material for a face of a Blender building (`building_model`),
 ## by the name the model gives it: concrete, concrete_dark, metal, glass,
-## glass_lit, interior, soot, rust, ember, trim, hazard or glow.
+## glass_lit, interior, soot, rust, ember, trim, hazard, glow, banner or
+## screen.
 func building_material(kind: String) -> Material:
 	var key := "building:" + kind
 	if _materials.has(key):
@@ -2602,6 +2647,19 @@ func building_material(kind: String) -> Material:
 			mat = trim("hazard")
 		"rust":
 			mat = surface("metal", {"tint": Color(0.8, 0.45, 0.3), "grime": 0.9, "scale": 0.35})
+		"banner":
+			# Cloth hung on a wall: matte, a touch of its own light so it
+			# reads at night (a world gives its own colour).
+			var cloth := StandardMaterial3D.new()
+			cloth.albedo_color = Color(0.3, 0.08, 0.06)
+			cloth.roughness = 0.95
+			cloth.emission_enabled = true
+			cloth.emission = Color(0.3, 0.08, 0.06)
+			cloth.emission_energy_multiplier = 0.25
+			cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat = cloth
+		"screen":
+			mat = trim("orange")
 		"ember":
 			# A burnt-out room still smouldering: dark, with a low orange glow.
 			var ember := StandardMaterial3D.new()
@@ -5914,7 +5972,10 @@ func _dress_cache(cache: LootContainer) -> void:
 	if cache.pile:
 		_dress_pile(cache, marker, size)
 		return
-	var crate := prop("Backpack.glb" if cache.is_bag else "Lootbox.glb", maxf(size.x, size.z) * (0.9 if cache.is_bag else 1.15), 0.7)
+	var file := "Backpack.glb" if cache.is_bag else "Lootbox.glb"
+	if cache.label == LootContainer.AMMO_LABEL:
+		file = "debris/litter_ammo.glb"  # The scanned ammo can the maps' litter uses.
+	var crate := prop(file, maxf(size.x, size.z) * (0.9 if cache.is_bag else 1.15), 0.7)
 	crate.name = "Crate"
 	cache.add_child(crate)
 	# The game colors the marker mesh by the best item inside. Keep that signal
@@ -5924,6 +5985,10 @@ func _dress_cache(cache: LootContainer) -> void:
 	marker.mesh = band
 	marker.position.y = size.y * (0.2 if cache.is_bag else 0.55)
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if cache.label == LootContainer.AMMO_LABEL:
+		# An ammo can is a small map prop: drawn out to the distance for
+		# its size and casting no sun shadow, like the litter it matches.
+		_limit_draw_distance(cache)
 
 
 ## A salvage crate (`SalvageCrate`, DESIGN.md "The Dune Sea"): a dented

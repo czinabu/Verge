@@ -173,11 +173,11 @@ static func _test_climbs(t: Node) -> void:
 			var reach: float = r["ceiling"] - 1.5 if family == "jetpack" else (8.0 if family == "boots" else 25.0)
 			t.check(r["top"] >= reach, "%s climbs to %.0f m (%.1f m, %.0f s)" % [id, reach, r["top"], r["at"]])
 			if family == "wings":
-				# Hero flight: the wings climb by flapping a hover, about
+				# Hero flight: the wings climb in a hover on the pack's jet, about
 				# 34 m on a bar (DESIGN.md "Hero flight"), never to the
 				# ceiling a jetpack reaches.
 				t.check(r["top"] <= r["ceiling"] + 0.5 and r["ceiling"] < 40.0,
-						"%s climbs on flaps to its ceiling, lower than a jetpack's (%.1f m of %.0f)" % [id, r["top"], r["ceiling"]])
+						"%s climbs in a hover to its ceiling, lower than a jetpack's (%.1f m of %.0f)" % [id, r["top"], r["ceiling"]])
 			t.check(r["top"] <= r["ceiling"] + 0.25, "%s never goes over its %.0f m ceiling (%.1f m)" % [id, r["ceiling"], r["top"]])
 			t.check(r["jolt"] <= 45.0, "%s climbs without a jolt (%.0f m/s²)" % [id, r["jolt"]])
 			(r["actor"] as Actor).get_parent().queue_free()

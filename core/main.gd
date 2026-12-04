@@ -208,9 +208,6 @@ var _remember_address := ""
 ## Through a plaza gate into a world: deploy straight in on arrival rather
 ## than stopping in that world's lobby.
 var _gate_deploy := false
-## Where you are coming back to the plaza from (a doorway's destination:
-## "home", "arena", "world:<id>"), so you arrive in front of that door.
-var _arrive_from := ""
 ## The session connected ahead of a trip (see "travel ahead"), where it
 ## leads, and how long it has gone unused.
 var _ahead: NetSession
@@ -1031,7 +1028,6 @@ func head_out() -> void:
 	if raid != null or net != null or base == null or base.read_only:
 		return
 	_show_travel("Heading out to %s..." % _outside_name(), Worlds.social_world())
-	_arrive_from = "home"
 	if Profile.home_server != "":
 		_door_fallback = true
 		join_online(Profile.home_server, false)
@@ -1040,7 +1036,6 @@ func head_out() -> void:
 	if net == null and raid == null:
 		# It never got going (no server could start): back to the base, with
 		# the reason on the travel line.
-		_arrive_from = ""
 		var reason := hub.online_status()
 		go_home()
 		if base_hud and reason != "":
@@ -1057,7 +1052,6 @@ func _go_online_from_phone(address: String) -> void:
 		phone.show_notice("Go home first: you go online from your base.")
 		return
 	phone.close()
-	_arrive_from = "home"
 	if address == "":
 		_show_travel("Starting a server...", Worlds.social_world())
 		host_and_join()
@@ -1067,7 +1061,6 @@ func _go_online_from_phone(address: String) -> void:
 	if net == null and raid == null:
 		# It never got going (no server could start): back to the base,
 		# with the reason on the phone.
-		_arrive_from = ""
 		go_home()
 
 
@@ -1423,8 +1416,6 @@ func leave_arena() -> void:
 		_join_address = _lobby_address
 		_lobby_port = -1
 		_show_travel("Leaving the arena...")
-		if _at_plaza():
-			_arrive_from = Arena.ArenaVenue.ID
 		_begin_join(_join_address, _join_port, 3)
 		return
 	go_home()
@@ -1790,7 +1781,7 @@ func _on_portal_requested(destination: String) -> void:
 ## base solo that starts the world here; online it deploys on the server,
 ## by way of that world's session when it is another one. `Portal.PLAZA`
 ## goes out of your base the way its door does, and `Portal.HOME` from the
-## plaza goes home the way its quarters door does. (A portal home out in a
+## plaza goes home the way its lift does. (A portal home out in a
 ## world is a sign-out, which ends in `_return_to_lobby`.)
 func go_through_portal(destination: String) -> void:
 	if destination == Portal.PLAZA:
@@ -3374,9 +3365,8 @@ func _on_online_signed_in(account: Dictionary) -> void:
 		_plaza_address = _join_address
 		_plaza_port = _join_port
 		hub.set_online_status("Entering %s..." % world.display_name)
-		# Back through a doorway: you arrive in front of it.
-		net.deploy("from:" + _arrive_from if _arrive_from != "" else "")
-		_arrive_from = ""
+		# Whichever way you come, you arrive on the ring round the spire.
+		net.deploy()
 		_expect_arrival()
 		return
 	# A world's lobby is your home base, showing what this server keeps for
@@ -3822,7 +3812,6 @@ func _on_online_failed(reason: String) -> void:
 			hub.set_online_status("Could not reach %s. Starting a server of your own..." % Profile.home_server)
 			return
 	_door_fallback = false
-	_arrive_from = ""
 	_stop_local_server()
 	_plaza_port = -1
 	hub.leave_lobby()
@@ -3929,7 +3918,6 @@ func _return_to_lobby(result: Dictionary) -> void:
 		return
 	var account := net.account
 	var was_safe := raid != null and raid.world.safe_zone
-	var came_from := "world:%s" % raid.world.id if raid != null else ""
 	# Through a portal out of the world to another world or the arena: the
 	# gear went home with the sign-out, and the trip goes on from there
 	# (worked out while this session still knows the routes).
@@ -3959,7 +3947,6 @@ func _return_to_lobby(result: Dictionary) -> void:
 	# out to the plaza.
 	if _plaza_port >= 0 and result.get("door", "") != Portal.HOME:
 		_show_travel("Returning to %s..." % Worlds.social_world().display_name, Worlds.social_world())
-		_arrive_from = came_from
 		_begin_join(_plaza_address, _plaza_port, 3)
 		return
 	_show_travel("Going home..." if result.get("door", "") == Portal.HOME else "Returning to your base...")
@@ -3996,9 +3983,8 @@ func leave_server() -> void:
 	hub.leave_lobby()
 	if _plaza_port >= 0 and not _at_plaza():
 		# Leaving a world's lobby (your base on this server) leads back to the
-		# plaza, out of the quarters door, not off the server.
+		# plaza, onto the ring round its spire, not off the server.
 		_show_travel("Returning to %s..." % Worlds.social_world().display_name, Worlds.social_world())
-		_arrive_from = "home"
 		_begin_join(_plaza_address, _plaza_port, 3)
 		return
 	_plaza_port = -1

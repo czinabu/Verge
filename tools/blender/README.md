@@ -118,7 +118,9 @@ tools/blender/run.sh tools/blender/build_guns.py -- --guns rail_lance,helion,arc
 A world's buildings are built from code in `buildings/` with the kit in
 `bkit.py` (faces built straight into one mesh: walls cut round their
 windows, recesses, ledges, parapets, soot, joints, lamps, pipes), one
-module an archetype (`block.py`, `hall.py`, `shed.py`, `stack.py`). Each
+module an archetype (Ashfront's `block.py`, `hall.py`, `shed.py`,
+`stack.py`; the Concourse's `civic.py` and `residence.py`, from its own
+clean glass-and-alloy parts in `concourse.py`). Each
 is modelled round its footprint's middle on the ground its solid box
 stands on, at that box's exact size; the faces only name a kit material (concrete,
 concrete_dark, metal, glass, glass_lit, interior, soot, rust, ember, trim,
@@ -131,6 +133,9 @@ tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --expo
 tools/blender/run.sh tools/blender/build_buildings.py -- --world ashfront --out /tmp/b --only hall   # studio renders of one archetype
 godot --headless --path . --import                                            # then import, and commit the .import files
 ```
+
+The Concourse's the same way, with `plaza` for `ashfront`
+(`tools/blender/buildings/plaza.json`, `assets/buildings/plaza`).
 
 Each building's wear (lit and burnt-out windows, where the parapet fell)
 is seeded by its file name, so a rebuild makes the same model.
@@ -148,5 +153,24 @@ pointing along Godot's -Z.
 ```
 tools/blender/run.sh tools/blender/fx/build_fx.py -- --export assets/weapons/verge/fx
 tools/blender/run.sh tools/blender/fx/build_fx.py -- --only round_rocket,casing_shell --render /tmp/fx
+godot --headless --path . --import                                            # then commit the .import files
+```
+
+## The home base's kit
+
+`base/` builds the two-floor hubs' pieces (`HomeBase._build_loft`), each hung
+in place of a greybox or over the plain shell by `Look.base_kit`:
+`atrium.py` its stairs, deck piers and skylight truss, `hangar.py` its
+arched roof, front shutter, stairs and parked gunship, and `cliff.py` the
+cliffside's rock face and landing deck (the rock kept clear of the gallery),
+all with the kit in `kit.py`. Faces only name a shell surface (floor, seal, beam, rib, kick,
+glow, accent, hazard, glass, paint, rock), which the game swaps for the finish
+being built in, so there are no UVs. Their measures follow `HomeBase.LOFTS`
+and `HUB_SIZES`.
+
+```
+tools/blender/run.sh tools/blender/base/atrium.py -- --export assets/base --render /tmp/atrium
+tools/blender/run.sh tools/blender/base/hangar.py -- --export assets/base --render /tmp/hangar
+tools/blender/run.sh tools/blender/base/cliff.py -- --export assets/base --render /tmp/cliff
 godot --headless --path . --import                                            # then commit the .import files
 ```

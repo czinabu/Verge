@@ -25,11 +25,13 @@ from mathutils import Vector  # noqa: E402
 
 import bkit  # noqa: E402
 import block  # noqa: E402
+import civic  # noqa: E402
 import hall  # noqa: E402
+import residence  # noqa: E402
 import shed  # noqa: E402
 import stack  # noqa: E402
 
-KINDS = {"block": block, "hall": hall, "shed": shed, "stack": stack}
+KINDS = {"block": block, "civic": civic, "hall": hall, "residence": residence, "shed": shed, "stack": stack}
 
 
 def args() -> dict:

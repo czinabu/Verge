@@ -44,9 +44,12 @@ date in the same PR.
   out); wings soar (`FlightRig.is_soaring`, `soar_accel`, `soar_climb`:
   held sprint keeps a glide going with jump let go, level at glide speed,
   on glide stamina). All three are read from the command, so clients
-  predict them like the rest. The skin poses the skate as a skater, not
-  the boots' flying pose (`ActorSkin.skate_legs`, `_skate_tilt`, leaning
-  into the carve from the heading's swing), and keeps the glide and prone
+  predict them like the rest. The skin poses the skate as a low jet
+  skim, not the boots' flying pose (`ActorSkin.skate_style` "lean",
+  Caleb's pick over the skater's stance: the legs straight and together
+  trailing a little behind, the body leaned well forward and the off arm
+  swept back, no strides; `_skate_tilt` leans it into the carve from the
+  heading's swing; "skate" keeps the old skater, `skate_legs`), and keeps the glide and prone
   boost poses for the other two. Touching down out of a glide or a boost
   at speed is a run-out (`ActorSkin._run_out`): the body leans back
   against the skid (`run_out_lean`) with a shallow squat (`run_out_squat`)
@@ -113,8 +116,10 @@ date in the same PR.
   never from a fall (that is the glide), at `hover_aim` spread with any
   gun (sidearm only is the glide's rule); under a roof, where they cannot
   glide, the hover keeps `indoor_hover` of its climb and drift
-  (`FlightRig.hover_factor`), so the wings open in the base. The skin
-  spreads them and beats them (`ActorSkin.flap_rate`), with no flame. The
+  (`FlightRig.hover_factor`), so the wings hover in the base. The skin
+  keeps the wings folded in the pack and burns its launch jet to hold the
+  hover, with a smaller roar than a jetpack's (`ActorSkin.wing_jet_db`;
+  Caleb: "retract the wings and just use the jetpack portion"). The
   wings are distance and speed: a launch, a fast glide on glide
   stamina (`glide_heat`, refilled on the ground only), a level soar on it
   and two boosts a flight, with only a slow climb in a soar, and in a glide
@@ -312,9 +317,11 @@ date in the same PR.
   `ActorSkin._turn_bank`). On wings the arms rest hanging under the chest
   in a steady glide (`glide_arm`) and reach out under the wings' leading
   edge only to steer them (`glide_steer_arm`, `_glide_steer`: a turn, a
-  pull, a flare or a stall; Caleb's Falcon references), and a dive past
-  the glide's speed, a climb or a boost tucks the wings back in a V and the
-  arms in (`_wing_tuck`, `wing_tuck_climb`, `RigModel.WING_TUCK_SWEEP`).
+  pull, a flare or a stall; Caleb's Falcon references), and flying near
+  straight down or straight up (eased in from 62 to 78 degrees off level,
+  Caleb's call: an ordinary dive or climb keeps them out) or a boost tucks
+  the wings back in a V and the arms in (`_wing_tuck`, `wing_tuck_steep`,
+  `RigModel.WING_TUCK_SWEEP`); a hard banked turn spreads them again.
   The wings open like a bird's: out of the slot swept back along the
   flank, then forward from the shoulder, the tip lifting last
   (`RigModel.set_wing_spread`, `WING_DEPLOY_SWEEP`). The boots carry two

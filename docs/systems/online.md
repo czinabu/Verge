@@ -389,7 +389,7 @@ date in the same PR.
   goes and whether a world built then is spread.
   A portal's way in and out play in the world, never as a cut or a flat
   fade (Caleb: "an immersive transition in and out of a portal"): walking
-  into a portal that starts a trip (a gate, the quarters door, the base's
+  into a portal that starts a trip (a gate, the lift home, the base's
   door) runs `Main._plunge` first, which opens the lane inside the portal
   and brings it up to fill the view over `plunge_time` (`PortalVeil.IN`,
   `Look.portal_veil`); arriving, once the lane has flared, `Main._emerge`
