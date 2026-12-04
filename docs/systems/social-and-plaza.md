@@ -262,6 +262,25 @@ date in the same PR.
   the reporter's own log. The same player once per `REPORT_AGAIN`, at most
   `REPORT_LIMIT` an hour. Reports are only stored for now: nobody is
   alerted and nothing is done automatically.
+- People you met (docs/solo-and-community.md 2.4): Contacts has two tabs
+  (`Phone.CONTACTS_TABS`), People and Recent. Recent lists everyone you
+  fought beside, were helped by, squadded with or were killed by in your
+  last `SocialService.RECENT_LIVES` lives (at most `RECENT_KEPT`, newest
+  first, never anyone you blocked), each with Add friend (save contact),
+  Invite to squad, Block and Report. The authority's `Raid` sees the
+  meetings and emits `players_met(owner, other, how)`, once a life for
+  each pair and way (`Raid._meet`, `PlayerState.met`): "fought" from
+  `_tick_met` (every `MET_EVERY`, over the players only: two in combat
+  within `MET_RANGE` who have not hurt each other this life,
+  `PlayerState.hurt_by`), "helped" and "killed_by" from a player's kill
+  (`_note_met_kill`: whoever the dead one hurt in the last `HELP_WINDOW`
+  was helped). `NetSession` passes each on as the "met" action and starts
+  a life with "life" when a player deploys into a world where gear is
+  at stake (not the plaza); "squad" is noted by the service itself when a
+  squad is joined. The list is kept in the account's social record
+  (`Record.recent`, `Record.lives`) and reaches the phone as the
+  snapshot's `recent`. A new way of meeting is a key in
+  `SocialService.MET_HOWS` and an emit from the authority.
 - Safe zones: a world with `WorldDef.safe_zone` (the plaza, `worlds/plaza`)
   is a social space run by the same `Raid` and `NetSession`. `Combat.deal`
   refuses every hit there, `Actor.weapons_locked` stops attacks, abilities

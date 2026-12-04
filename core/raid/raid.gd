@@ -98,6 +98,12 @@ signal purge_changed(index: int, state: int)
 ## at `at`, `radius` metres round, hanging `seconds`. The authority alone
 ## hurts anyone in it (`_tick_clouds`); views show it from this.
 signal cloud_burst(at: Vector3, radius: float, seconds: float, kind: String)
+## Two players met (docs/solo-and-community.md 2.4, the phone's Recent tab):
+## `owner` (a `PlayerState.owner`, the account id online) fought beside
+## `other` ("fought"), was helped by them ("helped": they killed what was
+## hurting `owner`) or was killed by them ("killed_by"). The authority only;
+## the session hands it to the social service.
+signal players_met(owner: String, other: String, how: String)
 
 ## Bots never start closer to the player than this, so a raid does not open with a fight.
 const MIN_BOT_SPAWN_DISTANCE := 40.0
@@ -108,6 +114,14 @@ const SPAWN_SNAP := 2.5
 ## How many times a bot the world turns away is rolled again before the last
 ## roll is kept anyway.
 const BOT_REROLLS := 8
+## Who fought beside whom is looked at this often (seconds), over the
+## players alone, never the bots (`_tick_met`).
+const MET_EVERY := 4.0
+## Two players fighting (`WorldDef.combat_time`) this close are fighting
+## beside each other, unless one has hurt the other this life.
+const MET_RANGE := 40.0
+## Killing what hurt a player this recently (seconds) helped them.
+const HELP_WINDOW := 10.0
 ## How many of the most wanted a world tells the plaza about (`wanted`).
 const WANTED_SHOWN := 5
 ## The War Room's big moments (`moments`, `note_moment`): how many a world
@@ -788,6 +802,7 @@ func _physics_process(delta: float) -> void:
 		_tick_fields()
 	if not _crate_spots.is_empty() or not crates.is_empty():
 		_tick_crates(delta)
+	_tick_met(delta)
 
 
 ## DEV MODE: changes the cheats mid-run. Turning god mode off takes effect
@@ -2213,6 +2228,9 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 		if info.source is Actor and info.source != actor and is_instance_valid(info.source):
 			state.last_hit_by = info.source.get_instance_id()
 			state.last_hit_at = clock
+			var by := state_for(info.source as Actor)
+			if by != null:
+				state.hurt_by[by.owner] = true
 		_mark_combat(state))
 	actor.hit_confirmed.connect(func(_target: Actor, _info: DamageInfo, _lethal: bool) -> void:
 		_mark_combat(state))
@@ -4889,6 +4907,61 @@ func set_squad(owner: String, squad: String) -> void:
 ## ("party:", `NetSession._set_squad_key`) with another player here as not
 ## alone, for good this life (the result's "alone", lone-wolf contracts).
 ## A clan is not a squad here.
+# --- People met (the phone's Recent tab) ----------------------------------------
+
+var _met_wait := 0.0
+
+
+## Every `MET_EVERY`: players fighting near each other who have not hurt
+## each other this life fought beside each other. Players only, a few
+## dozen at most, so a pair check every few seconds costs nothing next to
+## the bots.
+func _tick_met(delta: float) -> void:
+	_met_wait -= delta
+	if _met_wait > 0.0 or players.size() < 2:
+		return
+	_met_wait = MET_EVERY
+	var fighting: Array[PlayerState] = []
+	for state in players:
+		if not state.finished and is_instance_valid(state.actor) and not state.actor.is_dead \
+				and clock - state.last_combat < world.combat_time:
+			fighting.append(state)
+	var reach := MET_RANGE * MET_RANGE
+	for i in fighting.size():
+		for j in range(i + 1, fighting.size()):
+			var a := fighting[i]
+			var b := fighting[j]
+			if a.owner == b.owner or a.hurt_by.has(b.owner) or b.hurt_by.has(a.owner):
+				continue
+			if a.actor.global_position.distance_squared_to(b.actor.global_position) <= reach:
+				_meet(a, b.owner, "fought")
+				_meet(b, a.owner, "fought")
+
+
+## A kill by a player: the victim, if a player, was killed by them, and
+## every other player the dead one hurt in the last `HELP_WINDOW` was
+## helped by them.
+func _note_met_kill(killer: PlayerState, dead: Actor, victim: PlayerState) -> void:
+	if victim != null and victim.owner != killer.owner:
+		_meet(victim, killer.owner, "killed_by")
+	var dead_id := dead.get_instance_id()
+	for state in players:
+		if state == killer or state == victim or state.finished or state.owner == killer.owner:
+			continue
+		if state.last_hit_by == dead_id and clock - state.last_hit_at < HELP_WINDOW:
+			_meet(state, killer.owner, "helped")
+
+
+## Says `state` met `other` this way, once a life, so the social service
+## hears of a pair fighting side by side once, not every few seconds.
+func _meet(state: PlayerState, other: String, how: String) -> void:
+	var key := other + "|" + how
+	if state.met.has(key):
+		return
+	state.met[key] = true
+	players_met.emit(state.owner, other, how)
+
+
 func _note_squad(key: String) -> void:
 	if not key.begins_with("squad:party:"):
 		return
@@ -5547,6 +5620,8 @@ func _on_actor_died(actor: Actor, info: DamageInfo) -> void:
 	var state := state_for(actor)
 	if killer != null and killer.actor == actor:
 		killer = null
+	if mode != Mode.CLIENT and killer != null:
+		_note_met_kill(killer, actor, state)
 	var by: String = (info.source as Actor).display_name if info.source is Actor else ""
 	var gained := 0
 	if mode != Mode.CLIENT:
@@ -6388,6 +6463,11 @@ class PlayerState:
 	var beacon_hum := 0.0
 	## `Raid.clock` when they last gave or took a hit.
 	var last_combat := -INF
+	## The owners of players who hurt them this life, so someone shooting
+	## at them never counts as fighting beside them (`Raid._tick_met`).
+	var hurt_by := {}
+	## "other owner|how" for everyone they met this life (`Raid._meet`).
+	var met := {}
 	## Who last hurt them (an instance id, 0 for none) and when, by
 	## `Raid.clock`: an abandon in a fight is that attacker's kill.
 	var last_hit_by := 0
