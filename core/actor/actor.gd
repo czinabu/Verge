@@ -1036,6 +1036,10 @@ func _simulate_movement(delta: float) -> void:
 	# Coyote time: just off a ledge, a press is still a jump from the ground
 	# (before a rig's own air press, and no glide starts on it).
 	_coyote_left = coyote_time if on_floor else maxf(0.0, _coyote_left - delta)
+	if global_position != _rest_at:
+		# Put somewhere from outside (a teleport, out of a seat) since the
+		# last move: it walked off no ledge.
+		_coyote_left = 0.0
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	var coyote_jump := cmd.jump_pressed and not on_floor and _coyote_left > 0.0 \
 			and velocity.y <= 0.0 and not staggered

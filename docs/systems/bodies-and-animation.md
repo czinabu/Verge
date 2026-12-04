@@ -760,7 +760,8 @@ same as the server (`docs/systems/online.md`). Tests: `tests/jump_feel_tests.gd`
 
 - Coyote time (`coyote_time`, 0.12 s): a press just after walking off a
   ledge is still a ground jump, ahead of a rig's air press (burst, wall
-  kick, pulse), and starts no glide or skim that tick. Not after a jump.
+  kick, pulse), and starts no glide or skim that tick. Not after a jump, nor after the body was put somewhere from outside
+  (a teleport, out of a seat).
 - Jump buffer (`jump_buffer_time`, 0.12 s): a press in the air that nothing
   took (no rig burst, wall kick, pulse, glide or skim) is kept and jumps on
   the landing tick.
