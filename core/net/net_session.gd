@@ -1137,7 +1137,7 @@ func _reclaim(peer: int, actor: Actor) -> void:
 		if gun == null or not ItemDB.has_tag(gun.item_id, "power"):
 			arms.append([weapon.item_id, gun.ammo_in_mag if gun else -1, gun.reserve_ammo if gun else -1])
 	_rearm.rpc_id(peer, arms, actor.active_weapon_index)
-	_inventory.rpc_id(peer, actor.inventory.items)
+	_inventory.rpc_id(peer, actor.inventory.items, actor.ammo_loose)
 	_send_watch(actor)
 	_send_tally(actor)
 	_send_banked(actor)
@@ -2069,7 +2069,11 @@ func _wire_player(actor: Actor) -> void:
 	actor.inventory.changed.connect(func() -> void:
 		var peer := _owner_peer(actor)
 		if peer != 0:
-			_inventory.rpc_id(peer, actor.inventory.items))
+			_inventory.rpc_id(peer, actor.inventory.items, actor.ammo_loose))
+	actor.ammo_changed.connect(func() -> void:
+		var peer := _owner_peer(actor)
+		if peer != 0:
+			_inventory.rpc_id(peer, actor.inventory.items, actor.ammo_loose))
 	actor.looted.connect(func(ids: Array[String]) -> void:
 		var peer := _owner_peer(actor)
 		if peer != 0:
@@ -3581,6 +3585,7 @@ func _spawn(id: int, kind: String, shown_name: String, node_name: String, at: Ve
 		if power is Array and power.size() == 3 and ItemDB.has_tag(str(power[0]), "power"):
 			Loadout.set_power(actor, power[0], int(power[1]), int(power[2]), false)
 		actor.weapons_locked = raid.world.safe_zone or not raid.world.weapons_free
+		actor.ammo_from_pack = actor.is_player and raid.pack_ammo()
 		Raid.MasteryTracker.apply_variants(actor, data.get("picks", {}))
 		raid.world.on_spawn(actor)
 		# Listed as a player, so the HUD and scoreboard can tell them from bots.
@@ -3709,10 +3714,16 @@ func _container_gone(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _inventory(items: Array) -> void:
+func _inventory(items: Array, loose: Dictionary) -> void:
 	var me: Actor = _actors.get(my_actor_id)
 	if me != null and is_instance_valid(me):
 		me.inventory.items.assign(items)
+		# Loose rounds (`Ammo`): the server's count wins over the reload
+		# the client predicted.
+		me.ammo_loose.clear()
+		for kind: Variant in loose:
+			if Ammo.STACKS.has(str(kind)) and int(loose[kind]) > 0:
+				me.ammo_loose[str(kind)] = int(loose[kind])
 		me.inventory.changed.emit()
 
 

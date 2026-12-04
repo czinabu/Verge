@@ -18,6 +18,8 @@ signal hit_confirmed(target: Actor, info: DamageInfo, lethal: bool)
 signal heard(at: Vector3, source: Actor)
 ## The power weapon slot changed mid-raid (`Loadout.set_power`); "" is empty.
 signal power_changed(item_id: String, mag: int, reserve: int)
+## Loose rounds (`ammo_loose`) changed (`Ammo.set_loose`).
+signal ammo_changed
 ## The helmet on the head changed (`Loadout.wear_helmet`); "" is bare-headed.
 signal helmet_changed(item_id: String)
 ## The armor frame worn changed (`Loadout.wear_frame`); "" is none.
@@ -194,6 +196,14 @@ var tick_every := 1
 var cmd := ActorCommand.new()
 var health := HealthComponent.new()
 var inventory := Inventory.new()
+## Guns with an ammo kind reload from the pack's rounds (`Ammo`), not their
+## own reserve. Set by `Raid.add_player` where gear is at risk.
+var ammo_from_pack := false
+## Rounds of each kind out of their stack, kind -> rounds (`Ammo.take`).
+var ammo_loose := {}
+## Of those, the free ones the scrap kit brought, kind -> rounds: spent
+## first and never carried home or dropped as a stack (`Ammo.loose_stacks`).
+var ammo_free := {}
 var flight := FlightRig.new()
 ## Where flight ceilings are measured from: the raid's map unless set (a
 ## bench or test with no raid sets its own). See `ground_level`.
@@ -2490,6 +2500,7 @@ func get_drop_items() -> Array[String]:
 	var out: Array[String] = []
 	out.append_array(gear_items)
 	out.append_array(inventory.items)
+	out.append_array(Ammo.loose_stacks(self))
 	return out
 
 

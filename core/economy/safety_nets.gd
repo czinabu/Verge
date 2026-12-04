@@ -41,9 +41,10 @@ const UNINSURABLE_SLOTS: Array[String] = ["power", "artifact", "vehicle"]
 
 # --- Salvage -----------------------------------------------------------------
 
-## True if losing `id` pays salvage: it has a fabricator recipe.
+## True if losing `id` pays salvage: it has a fabricator recipe. Ammo is
+## spent, not gear, so a lost stack pays nothing back.
 static func salvages(id: String) -> bool:
-	return Crafting.has_recipe(id)
+	return Crafting.has_recipe(id) and not ItemDB.has_tag(id, "ammo")
 
 
 ## The parts losing one `id` pays back, rarest first: each part's count times
