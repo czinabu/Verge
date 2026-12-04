@@ -2389,7 +2389,7 @@ other place too, by way of a sign-out).
   - **Your home base:** every world, the arena, and the plaza (the same
     trip as the base's door).
   - **The plaza (a safe zone):** every world, the arena, and home (the same
-    trip as the quarters door).
+    trip as the lift home).
   - **Out in a world:** home first, then every other world, the arena and
     the plaza. Every one of them is a sign-out (below): your gear goes home
     first and the trip goes on from your base, so nothing carried goes from
@@ -2550,8 +2550,9 @@ fought over and lost like anything else.
   and they are at risk like any other gear: on a death they drop in the bag.
   The scrap kit's safety net always brings one small stack for its gun, so
   nobody deploys with nothing to load.
-- **Finding it.** Caches and bodies hold rounds (a bot drops some of the
-  kind it fired), ammo cans lie in the map litter, the fabricator crafts
+- **Finding it.** An ammo can stands beside every cache with one stack and
+  fills again like the cache, bodies hold rounds (a bot drops some of the
+  kind it fired), the fabricator crafts
   each kind from scrap, and the market sells it. A Depot banks it like any
   other loot.
 - **Energy guns recharge.** An energy gun's mag is a battery. It refills on

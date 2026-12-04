@@ -223,11 +223,9 @@ date in the same PR.
   ones (`strong_gear_value`, `Raid._safest_spawn`). In a safe zone there
   is no fighting to keep away from: an arrival takes the first spawn point
   nobody stands on (`Raid._free_spawn`), so people land beside each other.
-  Arriving in a safe zone is just as fixed: a `p_drop` of
-  "from:<destination>" ("home", "arena", "world:<id>") lands you just
-  outside the plaza doorway that leads there (`Raid.arrival_point`), the
-  same spot every time, and `main.gd` sends it (`_arrive_from`) whenever you
-  come back that way. A plaza gate deploys you straight into its world
+  Arriving in a safe zone is the same whichever way you come (your base,
+  the arena, a world, signing in): on the arrival ring round the plaza's
+  spire (Caleb's call), the lift home beside it. A plaza gate deploys you straight into its world
   (`_gate_deploy`); the world's lobby is only where a refused deploy waits.
 - World heat: `Raid.status()` is what a world shows of itself from outside
   (players, war level, top bounty, the event running) and never says where
