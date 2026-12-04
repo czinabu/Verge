@@ -830,11 +830,12 @@ func is_on_artifact() -> bool:
 ## Where a squad portal from the watch can lead from here
 ## (`Portal.choices_for`): worlds, the arena and the plaza from your base,
 ## worlds, the arena and home from a safe zone, only home (a sign-out) out
-## in a world, and none in the arena or while down.
+## in a world, and none in the arena or while down. A world with a lone
+## player's edge drop is listed twice (`Portal.watch_choices`).
 func portal_choices() -> Array[String]:
 	if actor == null or not is_instance_valid(actor):
 		return []
-	return Portal.choices_for(Raid.of(actor), actor)
+	return Portal.watch_choices(Raid.of(actor), actor)
 
 
 ## The weapons on the raised watch's carousel (`Hud.weapon_entries`).

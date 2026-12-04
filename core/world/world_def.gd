@@ -86,6 +86,9 @@ extends RefCounted
 ##     they arrive in a fight or carrying a bounty, and gives them
 ##     `spawn_protection` again as they walk out. Put a depot and the player
 ##     spawns inside them.
+##   - Marker3D nodes in group "drop_edge" (with `edge_drops` on): quiet
+##     drops for a lone player at the map's edge, away from the outposts
+##     and the fighting (`Raid.EDGE_DROP`), with meta "yaw" facing in.
 ##   - Marker3D nodes in group "spawn_boss": a boss (a bot made a warlord)
 ##     stands guard there, and comes back `boss_respawn_time` after it dies.
 ##     Optional metas: "faction" (as on "spawn_bot"), "radius" (the ground it
@@ -627,6 +630,11 @@ var gear_at_risk := true
 ## Off where nobody fights at all (a race world): weapons stay locked for
 ## everyone, on every machine, and nothing can be hurt.
 var weapons_free := true
+## Whether a lone player may choose a quiet drop at the map's edge
+## (`Raid.EDGE_DROP`, at the map's "drop_edge" markers) instead of a gate
+## outpost: the watch's portal offers it beside the world, and the death
+## report beside the other places to land. A squad always takes the outpost.
+var edge_drops := false
 ## Whether the watch's portal opens home from here (a sign-out with a door).
 ## The arena has none: you leave it from its panel.
 var portal_home := true

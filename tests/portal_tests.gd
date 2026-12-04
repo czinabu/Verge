@@ -374,12 +374,12 @@ static func through_base(t: Node, main: Node) -> void:
 	print("Portals: out of the home base")
 	var controller: PlayerController = main.controller
 	var base: HomeBase = main.base
-	t.check(controller.portal_choices() == Portal.from_base(), "in your base the watch can open a portal")
+	t.check(controller.portal_choices() == Portal.with_landings(Portal.from_base()), "in your base the watch can open a portal")
 	# A portal opens in the base only with everyone on a ready pad.
 	base.player.global_position = base.to_global(base.ready_pad_spots()[0] + Vector3(0, 0.1, 0))
 	base.player.velocity = Vector3.ZERO
 	await t.frames(2)
-	var to := Portal.destinations().find("ashfront")
+	var to := Portal.with_landings(Portal.from_base()).find("ashfront")
 	controller.wrist_raised = true
 	controller.watch_focus = Hud.Wrist.SLOTS.find("portal")
 	controller.watch_focus_moved = true

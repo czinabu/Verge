@@ -1971,6 +1971,9 @@ func _request_join(drop := "") -> void:
 	var who: Dictionary = stash.snapshot(account_id)
 	var clan_id := clans.clan_of(account_id)
 	raid.set_team(account_id, clan_id if _clans_fight_together() else "", clans.name_of(clan_id))
+	# The squad first: one in a squad lands at the outpost even if they
+	# asked for the edge drop (`Raid.EDGE_DROP`).
+	_set_squad_key(account_id, _social_squad(account_id))
 	# Renown is kept under the account, never under a name the client chose.
 	# The rank counts offline renown too (`OfflineRecord`): a title only.
 	var actor := raid.add_player(deployed.kit, deployed.picks, who.name, account_id, OfflineRecord.title_renown(who),
