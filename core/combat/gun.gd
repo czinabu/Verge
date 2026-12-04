@@ -854,6 +854,49 @@ func model_kick() -> Vector2:
 			* (MODEL_KICK_AIMED if _aiming else 1.0)
 
 
+## Where the barrel is for the barrel check (`barrel_stop`), from the
+## eyes in the aim's frame (metres right, up, ahead): at the hip, and up at
+## the eye when aimed. Fixed, not read off the model, so every machine
+## (a server has no models) judges a shot the same.
+const BARREL_HIP := Vector3(0.13, -0.17, 0.25)
+const BARREL_AIMED := Vector3(0.0, -0.06, 0.25)
+## How far out the barrel check looks (metres): past it the barrel's line
+## and the eyes' have met for any cover that matters.
+const BARREL_CHECK := 8.0
+## True when the last shot (or `barrel_stop` asked by the view) found the
+## barrel against a wall.
+var barrel_blocked := false
+
+
+## Shots are judged from the eyes, but leave the gun: when a wall stands
+## between the barrel and where the eyes' ray lands (`aim_at`), within
+## `BARREL_CHECK`, the round strikes that wall instead (eyes over a low
+## wall with the gun still behind it; a muzzle in a doorframe). Returns
+## that hit {position, normal, collider}, or {} when the way is clear.
+## The world only: bodies are the eyes' trace's business.
+static func barrel_stop(shooter: Actor, eyes: Vector3, dir: Vector3, aim_at: Vector3, aimed: bool) -> Dictionary:
+	if shooter == null or not shooter.is_inside_tree():
+		return {}
+	var frame := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.BACK)
+	var off := BARREL_AIMED if aimed else BARREL_HIP
+	var barrel := eyes + frame * Vector3(off.x, off.y, -off.z)
+	var target := aim_at
+	if eyes.distance_to(target) > BARREL_CHECK:
+		target = eyes + dir * BARREL_CHECK
+	var query := PhysicsRayQueryParameters3D.create(barrel, target, Actor.LAYER_WORLD)
+	query.exclude = [shooter.get_rid()]
+	var hit := shooter.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or (hit.position as Vector3).distance_to(target) < 0.25:
+		return {}
+	# A barrel already inside the wall (pressed to it) is the eyes' call too.
+	var inside := PhysicsRayQueryParameters3D.create(eyes, barrel, Actor.LAYER_WORLD)
+	inside.exclude = [shooter.get_rid()]
+	var back := shooter.get_world_3d().direct_space_state.intersect_ray(inside)
+	if not back.is_empty():
+		return {"position": back.position, "normal": back.normal, "collider": back.collider}
+	return {"position": hit.position, "normal": hit.normal, "collider": hit.collider}
+
+
 ## What a round on `body` (struck in hit zone `zone`) is seen to hit, from
 ## what any machine knows of it: "head", "plate" while its armor holds, or
 ## "flesh" (`ShotFx.impact`). View only; the damage is settled by
@@ -899,6 +942,16 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 	var struck: Array[Actor] = []
 	for step in 1 + pierce + wall_pierce:
 		var hit := Combat.trace(actor, start, end, struck)
+		if step == 0:
+			# Judged from the eyes, but it leaves the barrel: a wall in the
+			# barrel's way (eyes over cover the gun is still behind) takes it.
+			var blocked := barrel_stop(actor, from, dir, hit.get("position", end), is_aiming())
+			if not blocked.is_empty():
+				barrel_blocked = true
+				ShotFx.impact(actor.get_parent(), fx, blocked.position, blocked.normal, false, tracer_color)
+				Sfx.impact(blocked.position, blocked.collider, false, actor)
+				return blocked.position
+			barrel_blocked = false
 		if hit.is_empty():
 			return end
 		var at: Vector3 = hit.position

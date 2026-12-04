@@ -448,8 +448,8 @@ var reload_reach := Vector3(-0.12, 0.02, -0.02)
 ## Where the gun wrist comes to at the deepest of a reload, from the eyes
 ## along the aim (metres right, up, back), whatever the clip held it at, so
 ## the reload is worked in front of the chest in view of the eyes.
-var reload_from_eyes := Vector3(0.08, -0.17, -0.34)
-var reload_tilt := Vector3(0.15, 0.25, -0.8)
+var reload_from_eyes := Vector3(0.06, -0.3, -0.4)
+var reload_tilt := Vector3(0.3, 0.15, 0.75)
 var reload_ease := 0.22
 ## Standing still out of a fight a gun is held low (the `idle_gun` clip):
 ## how fast it is raised and lowered, per second.
@@ -744,11 +744,6 @@ var actor: Actor
 
 ## Set by the skin: true while it holds the gun low (the `idle_gun` stand).
 var low_wanted := false
-## How long a gun just drawn is held up at the ready (seconds) before it
-## goes low at ease (`low_wanted`).
-var draw_present := 0.7
-var _drawn_left := 0.0
-var _shown_weapon: Variant = null
 ## How far the watch is raised to read (0 lowered, 1 up), eased, from the
 ## actor's command (`ActorCommand.watch_up`), so remote players raise it too.
 var watch := 0.0
@@ -967,16 +962,8 @@ func advance(delta: float) -> void:
 	_heave_time = fmod(_heave_time + delta, 1000.0)
 	var lift := lerpf(1.0, heavy_raise, heavy)
 	reload = reload_depth(gun) if gun != null and not actor.is_dead else 0.0
-	# A gun just drawn comes up from low into the ready before it is
-	# lowered again at ease, so the draw is seen, from the eyes too.
-	if weapon != _shown_weapon:
-		_shown_weapon = weapon
-		_drawn_left = draw_present if gun != null else 0.0
-		if gun != null:
-			low = 1.0
-	_drawn_left = maxf(_drawn_left - delta, 0.0)
 	var lowered := low_wanted and gun != null and not gun.is_aiming() and reload <= 0.0 \
-			and inspecting() != "gun" and _drawn_left <= 0.0
+			and inspecting() != "gun"
 	low = move_toward(low, 1.0 if lowered else 0.0, delta * (lower_rate if lowered else raise_rate * lift))
 	_ads_raise = move_toward(_ads_raise, 1.0 if ads_wanted(gun) else 0.0, delta * ads_rate)
 	ads = ease(_ads_raise, -2.0)

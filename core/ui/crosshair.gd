@@ -14,6 +14,9 @@ extends Control
 ##   - "far": what is under it is past the gun's reach (`Gun.max_range`, or
 ##     past `Gun.falloff_end` where the damage has fallen off): dim, and each
 ##     blade broken in two.
+##   - "blocked": the barrel is against a wall the eyes see past
+##     (`Gun.barrel_stop`, eyes over cover the gun is still behind): amber,
+##     each blade broken. A shot now strikes the wall.
 ##   - "empty": the magazine is out or the gun is jammed: dim red, the
 ##     diamond hollow (the reload prompt under it says what to press).
 ##   - "reload": the blades give way to a ring of eight segments that light
@@ -87,6 +90,8 @@ var probe_distance := -1.0
 var probe_hostile := false
 ## Someone on your own side is under the mark: hold fire.
 var probe_friendly := false
+## The barrel is against a wall between it and what is under the mark.
+var probe_blocked := false
 ## Which shape the weapon in hand draws (`style_of`).
 var style := "rifle"
 ## Whom a heat-seeking launcher would lock onto if fired now (a `Node3D`,
@@ -174,7 +179,7 @@ static func is_low(gun: Gun, share: float) -> bool:
 ## What a mark over `gun` shows, given how far what is under it is (-1 for
 ## nothing) and whether that is an enemy or a friend. `gun` null means no
 ## gun in hand.
-static func state_for(gun: Gun, distance: float, hostile: bool, friendly := false) -> String:
+static func state_for(gun: Gun, distance: float, hostile: bool, friendly := false, blocked := false) -> String:
 	if gun == null:
 		return "dot"
 	if gun.is_reloading():
@@ -183,6 +188,8 @@ static func state_for(gun: Gun, distance: float, hostile: bool, friendly := fals
 		return "charge"
 	if gun.jammed or gun.ammo_in_mag <= 0:
 		return "empty"
+	if blocked:
+		return "blocked"
 	if distance >= 0.0 and (distance > gun.max_range or gun.falloff_end > 0.0 and distance > gun.falloff_end):
 		return "far"
 	if friendly:
@@ -206,7 +213,7 @@ func _process(delta: float) -> void:
 		_kicked = 0.0
 	style = style_of(weapon)
 	_probe(delta)
-	state = state_for(gun, probe_distance, probe_hostile, probe_friendly)
+	state = state_for(gun, probe_distance, probe_hostile, probe_friendly, probe_blocked)
 	if style == "melee":
 		var blade := weapon as MeleeWeapon
 		state = "melee_reach" if probe_hostile and probe_distance >= 0.0 \
@@ -278,6 +285,7 @@ func _probe(delta: float) -> void:
 	probe_distance = -1.0
 	probe_hostile = false
 	probe_friendly = false
+	probe_blocked = false
 	lock_target = null
 	var blade := actor.get_active_weapon() as MeleeWeapon if actor.is_inside_tree() else null
 	if not actor.is_inside_tree() or _gun == null and blade == null:
@@ -288,6 +296,9 @@ func _probe(delta: float) -> void:
 		lock_target = Gun.heat_target(actor, actor.get_aim_dir(), _gun.heat_seek_cone, _gun.heat_seek_range)
 	# What a shot would strike: bodies on their hit zones (`HitBody`).
 	var hit := Combat.sweep(actor, from, from + actor.get_aim_dir() * reach, actor)
+	if _gun != null and _gun.projectile == "":
+		var aim_at: Vector3 = hit.position if not hit.is_empty() else from + actor.get_aim_dir() * reach
+		probe_blocked = not Gun.barrel_stop(actor, from, actor.get_aim_dir(), aim_at, _gun.is_aiming()).is_empty()
 	if hit.is_empty():
 		return
 	probe_distance = from.distance_to(hit.position)
@@ -312,6 +323,8 @@ func _draw() -> void:
 			ink = hostile
 		"far":
 			ink = Color(systems, 0.35)
+		"blocked":
+			ink = Color(key, 0.7)
 		"empty":
 			ink = Color(hostile, 0.55)
 		"friendly":
@@ -334,7 +347,7 @@ func _draw() -> void:
 	if low_ammo and state != "friendly":
 		blade = blade.lerp(Color(key, blade.a), 0.6 + 0.4 * sin(_time * 12.0))
 	# Out of range, each mark is broken in two: the shot will not carry.
-	var far := state == "far"
+	var far := state == "far" or state == "blocked"
 	match style:
 		"shotgun":
 			_draw_pellet_ring(c, maxf(g, 9.0), blade, far)
