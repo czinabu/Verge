@@ -14,7 +14,7 @@ extends RefCounted
 ## every bot, and a hit must come out the same on every machine. The bake
 ## measured each body in the poses the simulation itself knows (standing,
 ## crouched or lying low, aiming up and down), and `zones` blends between
-## them from the actor's own state (`crouch`, `slide_low`, `cmd.pitch`),
+## them from the actor's own state (`crouch`, `slide_low`, `roll_low`, `cmd.pitch`),
 ## turned with the body and set where its feet are. So the head is where
 ## the drawn head is in all of those; a walk's swing or a swing's lunge
 ## moves the drawn limbs a little round the zones.
@@ -91,7 +91,7 @@ static func zones(actor: Actor, feet: Variant = null) -> Array:
 	if entry.is_empty():
 		return _capsule(actor, at, turn)
 	var scale: float = found[1]
-	var low := clampf(maxf(actor.crouch, actor.slide_low), 0.0, 1.0)
+	var low := clampf(maxf(maxf(actor.crouch, actor.slide_low), actor.roll_low()), 0.0, 1.0)
 	var pitch := clampf(actor.cmd.pitch / PITCH, -1.0, 1.0)
 	var stand: Array = entry[STAND]
 	var crouch: Array = entry.get(CROUCH, stand)

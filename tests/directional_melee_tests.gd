@@ -140,7 +140,8 @@ static func run(t: Node) -> void:
 	await t.frames(60)
 	var rig_on := p.flight.enabled
 	if rig_on:
-		t.check(p.dodge_style(true) in ["thrust", "jet_step", "flap"], "a rig dodges its own way")
+		t.check(p.dodge_style(true) == "roll", "on the ground a rig rolls too")
+		t.check(p.dodge_style(false) in ["thrust", "jet_step", "flap"], "in the air a rig dodges its own way")
 	p.flight.enabled = false
 	t.check(p.dodge_style(true) == "roll" and p.dodge_style(false) == "dash", "with no rig the dodge is a roll")
 	p.stamina = p.max_stamina

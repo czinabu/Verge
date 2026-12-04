@@ -97,19 +97,22 @@ var air_spread_deg := 1.5
 var air_bloom_mult := 1.5
 var dash_time := 0.18
 var dash_cooldown := 0.8
-## The dash is the evade (Caleb's call, DESIGN.md "Melee"): each rig dodges
-## its own way (`dodge_style`): with no rig a roll or dive along the ground
-## (`roll_speed` for `roll_time`), boots a jet sidestep (the dash, with its
-## graze window), a jetpack a thrust burst (`thrust_dodge_mult` of the
-## dash's speed) and wings a flap hop (`flap_hop` m/s up). Swings pass
+## The dash is the evade (Caleb's call, DESIGN.md "Melee"): on the ground
+## it is always a roll (`dodge_style`, whatever rig is worn), `roll_speed`
+## or the run's pace if faster (up to `sprint_speed`) for `roll_time`, the
+## hit body low through it (`roll_low`). In the air a rig with an air dash
+## dashes (`_air_dash`); otherwise each rig dodges its own way: boots a jet
+## sidestep (the dash, with its graze window), a jetpack a thrust burst
+## (`thrust_dodge_mult` of the dash's speed) and wings a flap hop. Swings pass
 ## through a dodging body (`evade_left`, the dodge's middle `evade_share`
 ## of it), rounds do not, except a boots dash's graze. After it the body
 ## needs `dodge_recover` seconds before its weapon answers again, so a
 ## dodge spent is a moment given away.
-var roll_speed := 7.5
+var roll_speed := 9.0
 var roll_time := 0.45
+## The share of a roll at each end spent going down and coming up.
+const ROLL_TUCK := 0.2
 var thrust_dodge_mult := 1.25
-var flap_hop := 3.5
 var evade_share := 0.75
 var dodge_recover := 0.2
 ## Seconds left in which a melee hit passes through (`dodge_style` decides
@@ -831,17 +834,29 @@ func knock_down(duration: float) -> void:
 	notice.emit("Knocked down")
 
 
-## How this body dodges now: "roll" on the ground with no working rig,
-## "jet_step" in boots, "thrust" in a jetpack, "flap" in wings, and a
-## plain "dash" in the air with no rig.
+## How this body dodges now: always "roll" on the ground, whatever rig is
+## worn (Caleb's call); in the air "jet_step" in boots, "thrust" in a
+## jetpack, "flap" in wings, and a plain "dash" with no rig.
 func dodge_style(on_floor := true) -> String:
+	if on_floor:
+		return "roll"
 	if not flight.enabled or not flight.working():
-		return "roll" if on_floor else "dash"
+		return "dash"
 	if flight.glide_speed > 0.0:
 		return "flap"
 	if flight.graze_window > 0.0:
 		return "jet_step"
 	return "thrust"
+
+
+## How far down a roll has the body, 0 to 1: down within its first
+## `ROLL_TUCK` of the roll, up again over its last, so the hit body
+## (`HitBody.zones`) is as low as the tumbling model.
+func roll_low() -> float:
+	if dodge_left <= 0.0 or dodge_shown != "roll":
+		return 0.0
+	var done := 1.0 - dodge_left / maxf(roll_time, 0.001)
+	return clampf(minf(done, 1.0 - done) / ROLL_TUCK, 0.0, 1.0)
 
 
 ## True while a dodge and its recovery keep the weapon from answering.
@@ -1030,10 +1045,12 @@ func _simulate_movement(delta: float) -> void:
 		var style := dodge_style(on_floor)
 		_dash_left = roll_time if style == "roll" else dash_time
 		_dash_cd = dash_cooldown
-		_dash_speed_now = roll_speed if style == "roll" else dash_speed * (thrust_dodge_mult if style == "thrust" else 1.0)
-		graze_left = flight.graze_window if flight.working() else 0.0
-		if style == "flap" and on_floor:
-			velocity.y = maxf(velocity.y, flap_hop)
+		if style == "roll":
+			# A roll out of a run keeps the run's pace, up to a sprint.
+			_dash_speed_now = clampf(Vector2(horizontal.x, horizontal.z).length(), roll_speed, maxf(roll_speed, sprint_speed))
+		else:
+			_dash_speed_now = dash_speed * (thrust_dodge_mult if style == "thrust" else 1.0)
+		graze_left = flight.graze_window if flight.working() and style != "roll" else 0.0
 		evade_left = _dash_left * evade_share
 		dodge_left = _dash_left
 		dodge_shown = style
