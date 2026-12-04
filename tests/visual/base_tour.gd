@@ -2,7 +2,7 @@ extends RefCounted
 ## `--base-tour-only`, a mode `visual_check.gd` finds by itself.
 ## The finished base in its free plan (first styles, steel; the hall, or
 ## the shape after `--shape`): the hub from four sides, every room from its
-## doorway and from inside, the range, and in the atrium the balcony and
+## doorway and from inside, the range, and in a two-floor hub the deck and
 ## the stairs. Quick to run before and after an art pass on the base
 ## (`--tag before`, then `--tag after`).
 
@@ -42,8 +42,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		"hub_right": [Vector3(-5, 2.4, 0), Vector3(half.x, 1.4, 0)],
 		"range": [Vector3(0.0, 2.2, -base.range_from() - 4.0), Vector3(0.0, 1.4, -base.range_from() - 30.0)],
 	}
-	if shape == "atrium":
-		var up := HomeBase.ATRIUM_UP
+	if HomeBase.LOFTS.has(shape):
+		var up: float = HomeBase.LOFTS[shape]["up"]
 		views["atrium_balcony"] = [Vector3(-half.x + 1.5, up + 1.7, -3.0), Vector3(6, 0.5, 5)]
 		views["atrium_stair"] = [Vector3(-3.0, 1.7, 6.0), Vector3(-8.5, up * 0.6, -6.0)]
 		views["atrium_up"] = [Vector3(2.0, 1.6, 6.0), Vector3(0, half.y * 2.0, -2.0)]
