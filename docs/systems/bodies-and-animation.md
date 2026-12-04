@@ -50,7 +50,29 @@ date in the same PR.
   the feet down further straightens the legs, so that needs a retimed
   clip. The clip's facts (average hips, ground, average chest) are worked
   out once a rig (`_settle_facts`). It is one body for both views, so
-  the first person view bobs the less too. A slide (`Actor.slide_left`, `Actor.slide_low`)
+  the first person view bobs the less too. Running leans forward with
+  speed (Caleb: the jog and run did not lean at all;
+  `Locomotion._run_lean_pose`, the "RunLean" hook, before the legs turn
+  to travel): the trunk tips from the bottom of the spine by `jog_lean`
+  at a jog's pace (from `lean_from` m/s) up to `run_sprint_lean` flat
+  out, on the smoothed forward share of the body's own velocity, eased
+  at `run_lean_rate`, `run_lean_aimed` of it in the sights, none crouched,
+  sliding, airborne, riding or dead (`_run_lean_wanted`). Only the spine
+  leans: the whole body pitched from the hips straightened the knees.
+  The carried gun turns with it about the same bone
+  (`WeaponArm._lean_carry`, `carry_lean_share`), or the shoulders came
+  forward over the hands and the upper arms' plates sank into the
+  chest's sides; a sidearm or a heavy weapon follows only up to
+  `jog_lean`, tipped further it left the first-person frame
+  (`gun_hold_tests.gd`). `tests/run_lean_tests.gd` measures the hips to
+  neck line (stand, jog, sprint), `--run-lean-only` renders it side on
+  (`nolean` for without). One body, so both views lean alike.
+  Carried, the gun arm reaches from the aim clip's upper arm and forearm
+  (`WeaponArm._steady_carry_twist`, learnt in `calibrate`), not from the
+  gait clip's swinging arm: the reach places the elbow but keeps the roll
+  the bones bring, so the forearm turned over and back each stride (a
+  shotgun strafing, 0.3 rad a frame; 0.06 now), and the steadier roll
+  also halved the plates' clipping on the move (`--hold-clip-only`). A slide (`Actor.slide_left`, `Actor.slide_low`)
   is simulated from `ActorCommand.slide` like a dash, so it predicts and
   replicates; the skin lays the pack's feet-first slide, mirrored to lead with the left leg ("Slide_L",
   `HUMAN_ANIMS["slide"]`) over the hips, legs and spine up to the chest
