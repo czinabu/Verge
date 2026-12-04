@@ -1568,9 +1568,44 @@ func start_emote(id: String) -> void:
 
 
 func stop_emote() -> void:
+	if actor != null and is_instance_valid(actor) and actor.seated:
+		stand_up()
 	emote_playing = ""
 	emote_left = 0.0
 	_emote_fresh = false
+
+
+## Where you stood before sitting on a seat, and when you last got up.
+var _stand_at := Vector3.ZERO
+var _stood_msec := -1000
+
+## Sits on a seat (the lounge's, `HomeBase.Seat`): the body is held at
+## `point` (global) turned to `facing_yaw` and plays the sit emote, held
+## until you move, jump, fight or use something. False when you cannot.
+func sit_down(point: Vector3, facing_yaw: float) -> bool:
+	if actor == null or not is_instance_valid(actor) or actor.seated or actor.is_dead or is_riding() \
+			or not actor.is_on_floor() or Time.get_ticks_msec() - _stood_msec < 300:
+		return false
+	_stand_at = actor.global_position
+	start_emote("sit")
+	if emote_playing != "sit":
+		return false
+	actor.seat_point = point
+	actor.seated = true
+	actor.global_position = point
+	actor.velocity = Vector3.ZERO
+	yaw = facing_yaw
+	return true
+
+
+## Gets up from a seat, back where you stood before.
+func stand_up() -> void:
+	if actor == null or not is_instance_valid(actor) or not actor.seated:
+		return
+	actor.seated = false
+	actor.global_position = _stand_at
+	actor.velocity = Vector3.ZERO
+	_stood_msec = Time.get_ticks_msec()
 
 
 ## Says quick-chat line `id` (`QuickChat`): held in the command for its
@@ -1608,7 +1643,7 @@ func _tick_emote(cmd: ActorCommand, delta: float) -> void:
 		if cmd.move.length() > 0.1 or cmd.jump_pressed or cmd.jump or cmd.sprint or cmd.dash or cmd.slide \
 				or cmd.crouch or cmd.primary_pressed or cmd.secondary_pressed or cmd.reload_pressed \
 				or cmd.heal_pressed or cmd.ability_pressed or cmd.kick_pressed or cmd.weapon_ability_pressed \
-				or cmd.interact_pressed or switched or wrist_raised or phone_out or is_riding() or actor.is_dead \
+				or cmd.interact_pressed or switched or ((wrist_raised or phone_out) and not actor.seated) or is_riding() or actor.is_dead \
 				or actor.airborne_time > 0.15 or held_toy != "":
 			stop_emote()
 		elif emote_left > 0.0:

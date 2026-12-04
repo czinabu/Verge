@@ -38,9 +38,16 @@ date in the same PR.
   right-hand wall, and a plant either side of the window. Each is a kit
   piece (`lounge_den_*`) where `Look` is on, plain boxes otherwise, and
   solid either way; the sofa is solid only to its seat's top and its
-  backs, so its seats are clear. Every seat is marked for sitting later
-  (`DEN_SEATS`: the seat's top and the way a sitter faces; nothing uses
-  them yet). The trophy shelves' ornaments are a fixed look and track
+  backs, so its seats are clear. Every seat is marked (`DEN_SEATS`: the
+  seat's top and the way a sitter faces) and carries a `HomeBase.Seat`, an
+  `Interactable` whose prompt reads "[F] Sit down", "Taken" (a guest sits
+  there) or "[F] Stand up"; using it emits `seat_requested`, and `Main`
+  calls `PlayerController.sit_down`: the actor is held at the seat
+  (`Actor.seated`, `seat_point`, no move of its own) playing the `sit` emote,
+  so first and third person show one pose, and F, moving, jumping or any
+  fight stands you back where you stood (the phone and watch keep you
+  seated). A visitor's sit rides the command's emote and position
+  (`guest_moved` holds a guest that is in the sit pose on a seat's point). The trophy shelves' ornaments are a fixed look and track
   nothing. The lounge's wood and leather are Material Maker surfaces
   (`Look` "wood" and "leather", `WoodPlanks` and `Leather`), untinted and
   without wall grime (`_lounge_surface`); where a set is missing

@@ -42,6 +42,9 @@ signal leave_requested
 ## bench, the wardrobe, the records board or the trader. (Going online is
 ## the phone's Servers app, not a station.) Whoever owns the base opens what it offers.
 signal station_requested(station: String)
+## The player used a seat in the lounge (`Seat`): where to sit (global) and
+## the yaw to face.
+signal seat_requested(point: Vector3, yaw: float)
 ## The player confirmed buying an upgrade (an id from `BaseUpgrades`) at its
 ## bulkhead. Whoever owns the account checks the price and takes the scrip.
 signal upgrade_requested(id: String)
@@ -602,6 +605,45 @@ class Display:
 	func interact(_actor: Actor) -> void:
 		if slot != "" and base and not base.read_only:
 			base.equip_requested.emit(slot, "" if equipped else item_id)
+
+
+## A place to sit in the lounge (`DEN_SEATS`): looking at it offers to sit,
+## using it sits you down, the same on the sofa and at the bar.
+class Seat:
+	extends Interactable
+
+	var base: HomeBase
+	## Which of `DEN_SEATS` this is.
+	var index := 0
+
+	## Where a sitter's body goes (global): the seat's top, a little under
+	## where the hips rest.
+	func sit_point() -> Vector3:
+		return global_position - Vector3(0.0, 0.25 + HomeBase.SIT_DROP, 0.0)
+
+	## The yaw a sitter faces (the controller's yaw).
+	func sit_yaw() -> float:
+		var way := global_basis * (HomeBase.DEN_SEATS[index][1] as Vector3)
+		return atan2(-way.x, -way.z)
+
+	func taken() -> bool:
+		if base == null:
+			return false
+		for id: String in base.guests:
+			var guest: Variant = base.guests[id]
+			if guest != null and is_instance_valid(guest) and (guest as Actor).seated \
+					and (guest as Actor).global_position.distance_to(sit_point()) < 0.4:
+				return true
+		return false
+
+	func get_prompt() -> String:
+		if base and base.player != null and is_instance_valid(base.player) and base.player.seated:
+			return "[F] Stand up"
+		return "Taken" if taken() else "[F] Sit down"
+
+	func interact(_actor: Actor) -> void:
+		if base and not taken() and not (base.player != null and base.player.seated):
+			base.seat_requested.emit(sit_point(), sit_yaw())
 
 
 ## A console that opens one of the game's screens: what was the menu lives
@@ -3621,6 +3663,10 @@ const DEN_SEATS := [
 	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z), Vector3(-1, 0, 0)],
 	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z - 1.1), Vector3(-1, 0, 0)],
 ]
+## How far under a seat's top a sitter's body origin goes (the sit pose
+## holds the hips just above it).
+const SIT_DROP := 0.08
+
 ## The lounge's pieces' materials by colour and glow, shared so they merge.
 var _lounge_mats := {}
 ## Where the lounge's pieces go while it is built.
@@ -3718,10 +3764,23 @@ func _den_whole() -> void:
 		_piece(DEN_TABLE_SIZE, DEN_TABLE + Vector3(0, DEN_TABLE_SIZE.y * 0.5, 0), LOUNGE_WOOD.lightened(0.1))
 	_den_bar(wall)
 	_den_right_wall(wall)
+	_den_seats()
 	for at: Vector3 in DEN_PLANTS:
 		_lounge_solid(Vector3(0.7, 1.7, 0.7), at + Vector3(0, 0.85, 0))
 		if not _kit_piece("lounge_den_plant", _spot(at, 0.0), null, _lounge_root):
 			_lounge_plant(at, 1.0)
+
+
+## A `Seat` over each of `DEN_SEATS`, to look at and use.
+func _den_seats() -> void:
+	for i in DEN_SEATS.size():
+		var seat := Seat.new()
+		seat.name = "Seat%d" % i
+		seat.base = self
+		seat.index = i
+		seat.position = (DEN_SEATS[i][0] as Vector3) + Vector3(0.0, 0.25, 0.0)
+		_add_collision(seat, Vector3(0.7, 0.5, 0.7), Vector3.ZERO)
+		_target().add_child(seat)
 
 
 ## The den's bar on the left-hand wall: the counter with its foot rail, the
@@ -5066,12 +5125,26 @@ func guest_moved(id: String, at: Vector3, velocity: Vector3, command: Array) -> 
 	if actor == null or not is_instance_valid(actor):
 		return
 	(actor as Actor).cmd.apply_array(command)
+	# A guest in the sit pose on one of the lounge's seats is held there,
+	# not left to fall through the sofa.
+	var sitting := (actor as Actor).cmd.emote == Emotes.number_of("sit") and _seat_at(to_global(at)) != null
+	(actor as Actor).seated = sitting
+	if sitting:
+		(actor as Actor).seat_point = to_global(at)
 	# Nothing a guest presses happens here: their shots, reaches and uses
 	# are their own game's.
 	_quiet_presses((actor as Actor).cmd)
 	if not _guest_goal.has(id):
 		(actor as Actor).position = at
 	_guest_goal[id] = [at, velocity, Time.get_ticks_msec()]
+
+
+## The lounge's seat whose sit point is within 0.4 m of `global_at`, or null.
+func _seat_at(global_at: Vector3) -> Seat:
+	for seat: Node in find_children("Seat*", "StaticBody3D", true, false):
+		if seat is Seat and (seat as Seat).sit_point().distance_to(global_at) < 0.4:
+			return seat
+	return null
 
 
 ## How far from a base's middle a guest's reported position may be, in metres.

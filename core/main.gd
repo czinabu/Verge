@@ -945,6 +945,7 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.trail_requested.connect(_on_base_trail)
 	base.leave_requested.connect(_on_base_door)
 	base.station_requested.connect(open_station)
+	base.seat_requested.connect(_on_base_seat)
 	base.bench_used.connect(open_bench)
 	base.plan_used.connect(open_bench.bind("plan"))
 	base.war_used.connect(open_bench.bind("war"))
@@ -1122,6 +1123,12 @@ func _update_door() -> void:
 	else:
 		base.door_text = "Head out to %s" % _outside_name()
 		base.door_title = _outside_name().to_upper()
+
+
+## Sits the player on a lounge seat (`HomeBase.Seat`).
+func _on_base_seat(point: Vector3, yaw: float) -> void:
+	if controller != null and is_instance_valid(controller):
+		controller.sit_down(point, yaw)
 
 
 ## The door: home from a visit, out of a server's lobby, or out into the
