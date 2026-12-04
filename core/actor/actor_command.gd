@@ -59,6 +59,12 @@ var stance := 0
 ## the stance's slot (`EMOTE_SHIFT`), so everyone sees the same emote
 ## (`ActionPose.emote`, `Locomotion.emote_pose`).
 var emote := 0
+## Held: the quick-chat line being said (`QuickChat.IDS`, counting from 1;
+## 0 for none). View only like the emote, and held for the line's seconds
+## so a far viewer, heard from every few ticks, still gets it. It rides in
+## the flags' top byte (`FLAG_SAY_SHIFT`), apart from the emote, so saying
+## "thanks" does not stand you up from a sit.
+var say := 0
 
 var interact_pressed := false
 var heal_pressed := false
@@ -185,10 +191,14 @@ const FLAG_LAMP := 1 << 31
 const FLAG_WEAPON_ABILITY_PRESSED := 1 << 32
 ## Also in the byte above the first 32 bits (33 and 34 are states).
 const FLAG_RIG_SPECIAL_PRESSED := 1 << 35
+## The quick-chat line said (`say`), four bits from bit 36: the rest of the
+## byte above the first 32 bits.
+const FLAG_SAY_SHIFT := 36
+const FLAG_SAY_MASK := 15 << FLAG_SAY_SHIFT
 ## Flags that describe a held key, and flags that last a single tick.
 const HELD_MASK := FLAG_SPRINT | FLAG_JUMP | FLAG_PRIMARY | FLAG_SECONDARY | VISOR_LEVEL_MASK \
 		| FLAG_DESCEND | FLAG_PHONE | FLAG_FREE_LOOK | FLAG_WATCH_UP | FLAG_INSPECT | FLAG_CROUCH \
-		| FLAG_HELMET_OFF | FLAG_LAMP
+		| FLAG_HELMET_OFF | FLAG_LAMP | FLAG_SAY_MASK
 const ONE_SHOT_MASK := FLAG_JUMP_PRESSED | FLAG_DASH | FLAG_PRIMARY_PRESSED | FLAG_SECONDARY_PRESSED \
 		| FLAG_TERTIARY_PRESSED | FLAG_RELOAD_PRESSED | FLAG_INTERACT_PRESSED | FLAG_HEAL_PRESSED \
 		| FLAG_ABILITY_PRESSED | FLAG_SLIDE | FLAG_VISOR_PRESSED | FLAG_SPRINT_PRESSED | FLAG_ARTIFACT_PRESSED \
@@ -227,6 +237,7 @@ func flags() -> int:
 	if helmet_off: out |= FLAG_HELMET_OFF
 	if lamp: out |= FLAG_LAMP
 	out |= clampi(visor_level, 0, 3) << VISOR_LEVEL_SHIFT
+	out |= clampi(say, 0, 15) << FLAG_SAY_SHIFT
 	return out
 
 
@@ -286,6 +297,7 @@ func apply_array(data: Array) -> void:
 	lamp = bits & FLAG_LAMP != 0
 	visor_level = (bits & VISOR_LEVEL_MASK) >> VISOR_LEVEL_SHIFT
 	phone = bits & FLAG_PHONE != 0
+	say = (bits & FLAG_SAY_MASK) >> FLAG_SAY_SHIFT
 	var held := maxi(int(_number(data[STANCE_INDEX])), 0)
 	stance = clampi(held & 3, 0, 2)
 	emote = clampi(held >> EMOTE_SHIFT, 0, MAX_EMOTE)

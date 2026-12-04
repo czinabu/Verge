@@ -242,6 +242,9 @@ time and place, or nobody sees anybody.
   locals already use (`SpeechPanel`), and lands in the phone's nearby log.
   It rides in the command like an emote, so it costs almost nothing online.
   Effort: medium.
+  *Built (4 December 2026):* the outer ring of the emote wheel, the card,
+  the phone's Nearby log in Chat, and muted players left out
+  (`QuickChat`, `docs/systems/ui-phone-watch.md`).
 - **Say nearby** (already on the "Later" list in DESIGN.md section 11):
   typed text, shown the same way, only in safe zones and to your squad in a
   world. Effort: medium. Needs block, mute and report first (2.8).

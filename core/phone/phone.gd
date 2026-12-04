@@ -998,6 +998,32 @@ func all_messages() -> Array:
 	return social().get("messages", []) + local_messages
 
 
+## The nearby log's conversation: the quick-chat lines said near you
+## (`QuickChat`), read only and never counted unread, so a busy plaza does
+## not light the phone up.
+const NEARBY_CHAT := "nearby"
+## How many lines the nearby log keeps.
+const NEARBY_KEEP := 40
+
+
+## A quick-chat line said near you (`Main` hears it from `QuickChat.View`):
+## into the nearby log, with no notice.
+func add_nearby_line(who: String, text: String) -> void:
+	local_names[NEARBY_CHAT] = "Nearby"
+	local_messages.append({"id": local_messages.size() + 1, "from": NEARBY_CHAT, "from_name": who,
+			"to": "", "to_name": "", "text": text, "time": Time.get_unix_time_from_system(), "nearby": true})
+	var kept := 0
+	for i in range(local_messages.size() - 1, -1, -1):
+		if local_messages[i].get("nearby", false):
+			kept += 1
+			if kept > NEARBY_KEEP:
+				local_messages.remove_at(i)
+	for i in local_messages.size():
+		local_messages[i].id = i + 1
+	if is_open and app == "messages":
+		refresh(true)
+
+
 ## A message from someone who lives on this phone only (the new player's
 ## handler), shown in Messages offline too, with a notice that names them.
 ## `notice` is the short line the notice shows ("" shows the message);
@@ -1027,10 +1053,14 @@ func conversation_with(other: String) -> Array:
 	var out: Array = []
 	for message: Dictionary in all_messages():
 		var to_squad: bool = message.get("squad", false)
+		var nearby: bool = message.get("nearby", false)
 		if other == SocialService.SQUAD_CHAT:
 			if to_squad:
 				out.append(message)
-		elif not to_squad and (message.from == other or message.to == other):
+		elif other == NEARBY_CHAT:
+			if nearby:
+				out.append(message)
+		elif not to_squad and not nearby and (message.from == other or message.to == other):
 			out.append(message)
 	return out
 
@@ -1044,12 +1074,16 @@ func conversations() -> Array[String]:
 		var other: String = message.to if message.from == my_id() else message.from
 		if message.get("squad", false):
 			other = SocialService.SQUAD_CHAT
+		elif message.get("nearby", false):
+			other = NEARBY_CHAT
 		if other not in out:
 			out.append(other)
 	return out
 
 
 func unread_from(other: String) -> int:
+	if other == NEARBY_CHAT:
+		return 0
 	var count := 0
 	var seen := int(read_upto.get(other, 0))
 	for message: Dictionary in conversation_with(other):
@@ -2151,6 +2185,8 @@ func _draw_messages(draft: String) -> void:
 			var shown: String = last.from_name if last.from == other else last.to_name
 			if other == SocialService.SQUAD_CHAT:
 				shown = "Squad"
+			elif other == NEARBY_CHAT:
+				shown = "Nearby"
 			var button := _button("%s%s\n%s" % [shown, "  (%d new)" % unread if unread > 0 else "",
 					_preview(last.text)], open_chat.bind(other))
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2169,12 +2205,14 @@ func _draw_messages(draft: String) -> void:
 	for message: Dictionary in conversation_with(chat_with):
 		var mine: bool = message.from == my_id()
 		# The name and time over a run of messages from one person, once.
-		if str(message.from) != last_from:
+		# The nearby log's lines are all "from" the log: told apart by name.
+		var speaker := str(message.from_name) if message.get("nearby", false) else str(message.from)
+		if speaker != last_from:
 			var stamp := _label("%s  %s" % ["You" if mine else str(message.from_name),
 					_local_time(float(message.get("time", 0)))], 11, DIM_INK)
 			stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT
 			_body.add_child(stamp)
-			last_from = str(message.from)
+			last_from = speaker
 		_body.add_child(_bubble(str(message.text), mine))
 	if local_names.has(chat_with):
 		# Someone who lives on this phone only does not read replies.

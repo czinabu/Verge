@@ -1134,30 +1134,39 @@ func _draw_emote_wheel(ink: Color, centre: Vector2) -> void:
 	if not emote_wheel_shown():
 		return
 	var radius := size.y * 0.17
+	# The outer ring, the quick-chat lines (`QuickChat`), lies further out
+	# slice for slice, as a longer pull picks it.
+	var outer := radius * 1.75
 	var count := Emotes.IDS.size()
 	var picked := controller.emote_wheel_pick
+	var picked_ring := Emotes.wheel_ring(picked)
 	var slice := TAU / float(count)
 	# A faint dark glass behind it, so the names read against a bright sky.
-	_c.draw_circle(centre, radius * 1.4, Color(0.0, 0.02, 0.04, 0.28 * boot))
+	_c.draw_circle(centre, outer * 1.22, Color(0.0, 0.02, 0.04, 0.28 * boot))
 	_c.draw_arc(centre, radius * 0.32, 0.0, TAU, 48, _lit(ink, 0.35, false), 1.0, true)
 	_c.draw_arc(centre, radius * 1.18, 0.0, TAU, 96, _lit(ink, 0.18, false), 1.0, true)
-	# The picked slice of the ring: drawn round from the top, clockwise.
-	var mid := -PI * 0.5 + slice * float(picked)
-	_c.draw_arc(centre, radius * 1.18, mid - slice * 0.42, mid + slice * 0.42, 16, _lit(ink, 0.95, false), 3.0, true)
+	_c.draw_arc(centre, outer * 1.12, 0.0, TAU, 128, _lit(ink, 0.12, false), 1.0, true)
+	# The picked slice of its ring: drawn round from the top, clockwise.
+	var mid := -PI * 0.5 + slice * float(posmod(picked, count))
+	var mark := radius * 1.18 if picked_ring == 0 else outer * 1.12
+	_c.draw_arc(centre, mark, mid - slice * 0.42, mid + slice * 0.42, 16, _lit(ink, 0.95, false), 3.0, true)
 	var pull := controller.emote_wheel_aim
 	if pull.length() >= controller.emote_wheel_dead:
-		_c.draw_line(centre + pull.normalized() * radius * 0.32, centre + pull.normalized() * radius * 0.9,
+		var reach := radius * 0.9 if picked_ring == 0 else outer * 0.9
+		_c.draw_line(centre + pull.normalized() * radius * 0.32, centre + pull.normalized() * reach,
 				_lit(ink, 0.6, false), 1.5, true)
-	for i in count:
-		var id: String = Emotes.IDS[i]
-		var at := centre + Emotes.slice_dir(i) * radius
+	for i in Emotes.wheel_size():
+		var ring := Emotes.wheel_ring(i)
+		var at := centre + Emotes.wheel_dir(i) * (radius if ring == 0 else outer)
 		var on := i == picked
-		var label := Emotes.name_of(id).to_upper()
-		if id == controller.emote_playing:
+		var label := Emotes.wheel_label(i).to_upper()
+		if ring == 0 and Emotes.IDS[i] == controller.emote_playing:
 			label += " ·"
-		_text(at + Vector2(0.0, 5.0), label, _lit(ink if on else ink.darkened(0.1), 1.0 if on else 0.8, false),
+		var alpha := 1.0 if on else (0.8 if ring == picked_ring else 0.55)
+		_text(at + Vector2(0.0, 5.0), label, _lit(ink if on else ink.darkened(0.1), alpha, false),
 				HORIZONTAL_ALIGNMENT_CENTER, 140.0, 16 if on else 13)
-	_text(centre + Vector2(0.0, radius * 1.18 + 24.0), "EMOTE", _lit(ink, 0.5, false), HORIZONTAL_ALIGNMENT_CENTER, 120.0, 11)
+	_text(centre + Vector2(0.0, outer * 1.12 + 24.0), "EMOTE · SAY", _lit(ink, 0.5, false),
+			HORIZONTAL_ALIGNMENT_CENTER, 160.0, 11)
 
 
 ## True in third person while a working helmet's reticle is drawn (it is, as

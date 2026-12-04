@@ -154,14 +154,32 @@ date in the same PR.
   world with deadly drops sets it) also has its goal and patrol points
   moved onto the navmesh (`_onto_nav`), and checks each step stays on
   it (`_keep_on_ground`, one closest-point query a step), sliding along
-  the edge instead. Godot's path and closest-point queries cost in
-  proportion to the whole navmesh, not the distance (about 4 ms each on
-  the Dune Sea's 84,000 polygons, 1-2 ms on Ashfront's 25,000), so only
-  edge-guarded bots pay for `_onto_nav`, only a world with a small
-  navmesh may set "edge_guard", and every bot in the process shares
+  the edge instead. Paths: Godot finds a path's two end polygons by
+  checking every polygon of every region the query may use, so a query
+  over a whole map-sized mesh costs in proportion to the map, not the
+  distance (about 2 ms on Ashfront's 31,000 polygons, and it was most of
+  the slowest game ticks). So `Raid` cuts every baked mesh of 3,000
+  polygons or more into 48 m tiles right after `bake_navigation`
+  (`NavTiles.split_all`: a `NavigationRegion3D` a tile under the baked
+  region, which is switched off; the tiles share their border points, so
+  paths cross them as before). A bot searches its own paths
+  (`BotBrain._find_path`, no `NavigationAgent3D`) over only the tiles
+  within `PATH_MARGIN` (24 m) of the path's two ends (`NavTiles.around`),
+  with no polygon cap since that ground bounds the search: about a fifth
+  of the cost. A path that ends short of a goal further than that is
+  searched once more over `PATH_WIDE_MARGIN` (72 m); a bot never asks
+  again for the same goal from the end of a path that fell short of it
+  (`_path_partial`), since the answer is the same and Godot logs "It's not
+  expect to not find the most reachable polygons" when the start is
+  already the nearest reachable point. Closest-point lookups
+  (`_onto_nav`, `_keep_on_ground`) ask only the tiles round the point
+  (`NavTiles.closest_point`). A pushed bot more than `PATH_OFF` (5 m) off
+  its path asks for a new one. Every bot in the process still shares
   `PATHS_PER_TICK` new paths a physics tick (`_path_allowed`): one over
-  the budget asks again next tick and walks straight meanwhile. A bigger
-  map's navmesh should be baked as coarse as its ground allows.
+  the budget asks again next tick and walks straight meanwhile. Anything
+  new that searches the navmesh asks `NavTiles` for the ground near it,
+  never the whole map. `tests/nav_tiles_tests.gd` checks that tiled
+  paths and lookups land where whole-map ones do.
   Only a few act on it, through `SquadBoard` claims (static, with an
   expiry, like the slots): `noise_lookers` go to look at one person's
   noise, `RING_HUNTERS` army bots may leave their ground to hunt one person

@@ -186,7 +186,25 @@ date in the same PR.
   mouse picks a slice, `wheel_slice`, and never turns the view while it is
   up), drawn on the visor (`VisorHud._draw_emote_wheel`) or, with no
   working visor, as a hologram from the wrist (`Hud.EmoteHolo`,
-  `emote_wheel_holo`), the same in both views. Flying in first person the
+  `emote_wheel_holo`), the same in both views. Its outer ring holds the
+  quick-chat lines (`QuickChat`, `core/social/quick_chat.gd`;
+  docs/solo-and-community.md 2.2): a longer pull past `emote_wheel_ring`
+  picks the line on the same slice (`Emotes.wheel_*` count the emotes, then
+  the lines), and a click says it (`PlayerController.say_line`, at most one
+  each `QuickChat.COOLDOWN`). A line is held as `ActorCommand.say` (four
+  bits of its own from `FLAG_SAY_SHIFT`, in the inputs' top byte, held so
+  the states keep it) for `QuickChat.SECONDS`, never ends an emote and is
+  not cut short by moving. `QuickChat.View` (one per world, made by
+  `Main`) looks at the players' `cmd.say` a few times a second and, for a
+  new line said within `HEAR_RANGE`, puts a `SpeechPanel` card over the
+  speaker's head (not your own with the camera in your head) and sends it
+  to the phone's nearby log (`Phone.add_nearby_line`, the read-only
+  "Nearby" conversation in Chat, never counted unread, the last
+  `NEARBY_KEEP` lines). A line from someone the player muted shows
+  nowhere: the server sends each player's body with its account id
+  (`actor.get_meta("account")`), and the view asks `Main._has_muted`. Only
+  players say lines; a new line is a `QuickChat.IDS` entry (eight, one a
+  slice). Flying in first person the
   watch also throws a small hologram of your own body into the corner of
   the view (`FlightHolo`; its rules are in `camera-and-views.md`), turned
   off by the phone's "Flight hologram" toggle on the view tab

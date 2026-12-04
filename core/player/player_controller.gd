@@ -372,6 +372,12 @@ var portal_pick := 0
 var emote_pick := 0
 var emote_playing := ""
 var emote_left := 0.0
+## The quick-chat line being said ("" for none), the seconds it is still
+## held, and the seconds before another may be said (`say_line`). Sent as
+## the held `ActorCommand.say`.
+var say_playing := ""
+var say_left := 0.0
+var say_wait := 0.0
 ## The quick emote wheel (Caleb's call): held on the emote key, it comes up
 ## at once without raising the watch, drawn on the visor glass with a
 ## helmet working (`VisorHud._draw_emote_wheel`) or as a small hologram
@@ -379,9 +385,12 @@ var emote_left := 0.0
 ## picks a slice instead of turning the view, the wheel steps round it, a
 ## click or letting go of a hold plays the slice, and a right click or the
 ## key again closes it. A tap of the key leaves it up to pick at leisure.
+## Its outer ring holds the quick-chat lines (`QuickChat`): pulled further
+## out, the same click says one instead (`say_line`).
 var emote_wheel_open := false
-## The slice the wheel points at (an `Emotes.IDS` index), and the mouse's
-## pull from the middle that picks it, in pixels.
+## The slice the wheel points at (a wheel index, `Emotes.wheel_size`: the
+## emotes of the inner ring, then the quick-chat lines of the outer), and
+## the mouse's pull from the middle that picks it, in pixels.
 var emote_wheel_pick := 0
 var emote_wheel_aim := Vector2.ZERO
 ## Held shorter than this, the key leaves the wheel up; longer, letting go
@@ -390,7 +399,10 @@ var emote_wheel_tap := 0.25
 ## How far the mouse must pull from the middle before a slice is picked,
 ## and how far the pull goes at most (pixels).
 var emote_wheel_dead := 24.0
-var emote_wheel_reach := 120.0
+var emote_wheel_reach := 160.0
+## A pull this far or further picks the outer ring, the quick-chat lines
+## (pixels).
+var emote_wheel_ring := 100.0
 var _wheel_held_ms := 0
 var _wheel_moved := false
 ## True on the tick an emote started, so its own holster is not taken for
@@ -702,6 +714,9 @@ func close_emote_wheel(play: bool) -> void:
 	emote_wheel_aim = Vector2.ZERO
 	if not play:
 		return
+	if Emotes.wheel_ring(emote_wheel_pick) == 1:
+		say_line(Emotes.wheel_line(emote_wheel_pick))
+		return
 	emote_pick = emote_wheel_pick
 	var picked: String = Emotes.IDS[clampi(emote_wheel_pick, 0, Emotes.IDS.size() - 1)]
 	if picked == emote_playing:
@@ -710,15 +725,17 @@ func close_emote_wheel(play: bool) -> void:
 		start_emote(picked)
 
 
-## The slice of the wheel (an `Emotes.IDS` index) a pull of the mouse
-## points at: the first at the top, then round clockwise. -1 inside the
-## dead middle.
+## The slice of the wheel (a wheel index) a pull of the mouse points at:
+## the first at the top, then round clockwise, on the inner ring (an
+## emote) or, pulled past `emote_wheel_ring`, the outer (a quick-chat
+## line). -1 inside the dead middle.
 func wheel_slice(pull: Vector2) -> int:
 	if pull.length() < emote_wheel_dead:
 		return -1
 	var count := Emotes.IDS.size()
 	var turn := fposmod(atan2(pull.x, -pull.y), TAU)
-	return int(round(turn / (TAU / count))) % count
+	var slice := int(round(turn / (TAU / count))) % count
+	return slice + count if pull.length() >= emote_wheel_ring else slice
 
 
 ## The wheel's own input while it is up. True when it took the event.
@@ -738,7 +755,7 @@ func _wheel_input(event: InputEvent) -> bool:
 				close_emote_wheel(false)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-				emote_wheel_pick = posmod(emote_wheel_pick + step, Emotes.IDS.size())
+				emote_wheel_pick = posmod(emote_wheel_pick + step, Emotes.wheel_size())
 				_wheel_moved = true
 			_:
 				return false
@@ -1310,11 +1327,15 @@ func _physics_process(delta: float) -> void:
 		crouch_toggled = false
 		_could_fight = false
 		emote_wheel_open = false
+		say_playing = ""
+		if actor != null and is_instance_valid(actor):
+			actor.cmd.say = 0
 		return
 	if emote_wheel_open and (input_blocked or wrist_raised or phone_out or is_riding()):
 		close_emote_wheel(false)
 	var cmd := actor.cmd
 	cmd.clear_one_shots()
+	_tick_say(cmd, delta)
 	cmd.phone = phone_out
 	_keep_helmet(cmd)
 	if input_blocked:
@@ -1505,6 +1526,33 @@ func stop_emote() -> void:
 	emote_playing = ""
 	emote_left = 0.0
 	_emote_fresh = false
+
+
+## Says quick-chat line `id` (`QuickChat`): held in the command for its
+## seconds, so everyone near sees its card. Not while down, nor sooner than
+## `QuickChat.COOLDOWN` after the last; the same line again while it is
+## still up only keeps it up. False when nothing was said.
+func say_line(id: String) -> bool:
+	if actor == null or not is_instance_valid(actor) or actor.is_dead or QuickChat.number_of(id) <= 0 \
+			or say_wait > 0.0:
+		return false
+	say_playing = id
+	say_left = QuickChat.SECONDS
+	say_wait = QuickChat.COOLDOWN
+	return true
+
+
+## Counts the line being said down and sends it as the held `cmd.say`.
+## Unlike an emote it is not ended by moving or fighting: you can call
+## "follow me" on the run.
+func _tick_say(cmd: ActorCommand, delta: float) -> void:
+	say_wait = maxf(say_wait - delta, 0.0)
+	if say_playing != "":
+		say_left -= delta
+		if say_left <= 0.0:
+			say_playing = ""
+			say_left = 0.0
+	cmd.say = QuickChat.number_of(say_playing) if say_playing != "" else 0
 
 
 ## Counts a one-off emote down and ends any once the body is wanted for

@@ -744,38 +744,34 @@ func _check_free_flight(p: Actor) -> void:
 	p.cmd.secondary = true
 	p.velocity = Vector3.ZERO
 	p.flight.boost_speed = boost_was
-	# Shift + a move key dashes that way on heat, and the hover carries on.
+	# Alt + a move key dashes that way on heat, and the hover carries on.
 	await frames(30)
 	var dash_heat := p.flight.heat
 	var dash_stamina := p.stamina
 	p.cmd.move = Vector2(-1, 0)
-	p.cmd.sprint = true
-	p.cmd.sprint_pressed = true
+	p.cmd.dash = true
 	await frames(1)
-	p.cmd.sprint_pressed = false
+	p.cmd.dash = false
 	p.cmd.move = Vector2.ZERO
 	await frames(3)
 	var dash_side := (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).x
 	check(dash_side < -(p.flight.air_dash_speed - 2.0) and p.flight.heat > dash_heat + p.flight.air_dash_heat * 0.8
 			and is_equal_approx(p.stamina, dash_stamina),
-			"Shift + A dashes left off a hover, on heat (%.1f m/s)" % dash_side)
+			"Alt + A dashes left off a hover, on heat (%.1f m/s)" % dash_side)
 	var heat_after := p.flight.heat
-	p.cmd.sprint_pressed = true
+	p.cmd.dash = true
 	await frames(1)
-	p.cmd.sprint_pressed = false
+	p.cmd.dash = false
 	check(p.flight.heat < heat_after + 2.0, "a second press right away waits for the cooldown")
-	p.cmd.sprint = false
 	await frames(60)
 	dash_side = (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).x
 	check(p.flight.is_hovering and absf(dash_side) < 3.0, "after the dash the jets hold you where you were going")
-	p.cmd.sprint = true
-	p.cmd.sprint_pressed = true
+	p.cmd.dash = true
 	await frames(1)
-	p.cmd.sprint_pressed = false
+	p.cmd.dash = false
 	await frames(3)
 	var ahead := (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).z
-	check(ahead < -(p.flight.air_dash_speed - 2.0), "Shift alone dashes forward (%.1f m/s)" % -ahead)
-	p.cmd.sprint = false
+	check(ahead < -(p.flight.air_dash_speed - 2.0), "Alt alone dashes forward (%.1f m/s)" % -ahead)
 	await frames(40)
 	p.flight.heat_per_sec = 4000.0
 	await frames(60)
@@ -934,14 +930,13 @@ func _check_boot_skim(p: Actor) -> void:
 	await frames(8)
 	var stamina := p.stamina
 	p.cmd.move = Vector2(1, 0)
-	p.cmd.sprint = true
-	p.cmd.sprint_pressed = true
+	p.cmd.dash = true
 	await frames(1)
-	p.cmd.sprint_pressed = false
+	p.cmd.dash = false
 	await frames(2)
 	var side := (p.global_basis.inverse() * p.velocity).x
 	check(side > p.flight.air_dash_speed - 1.0 and p.flight.charges == 3 and is_equal_approx(p.stamina, stamina),
-			"Shift + D dashes the boots right on a charge (%.1f m/s)" % side)
+			"Alt + D dashes the boots right on a charge (%.1f m/s)" % side)
 	check(p.air_aim() == 0.0, "mid-dash the boots aim steady")
 	var total := p.health.health + p.health.armor
 	p.protected_left = 0.0
@@ -1056,9 +1051,14 @@ func _check_wing_moves(p: Actor) -> void:
 			"a third boost in one flight does nothing")
 	await frames(120)
 	check(p.flight.charges == 0, "boosts do not come back in the air")
-	# Glide stamina: 25 s of gliding, then the wings fold and you drop.
+	# Glide stamina: a plain glide is free, a soar (Shift) spends it, and
+	# out of it the wings fold and you drop.
 	p.flight.heat = p.flight.max_heat - p.flight.glide_heat * 0.5
 	await frames(40)
+	check(p.flight.is_gliding and not p.flight.overheated, "a plain glide spends no stamina (%.0f)" % p.flight.heat)
+	p.cmd.sprint = true
+	await frames(40)
+	p.cmd.sprint = false
 	check(p.flight.overheated and not p.flight.is_gliding, "out of glide stamina the wings fold (%.0f)" % p.flight.heat)
 	p.flight.heat = 0.0
 	p.flight.overheated = false
@@ -1115,8 +1115,14 @@ func _check_glide_flying(p: Actor) -> void:
 	var low := p.global_position.y
 	await frames(60)
 	check(p.flight.is_gliding and p.global_position.y > low + 4.0, "looking up pulls up and climbs on that speed (%.1f m)" % (p.global_position.y - low))
-	await frames(240)
+	# However fast the dive went (a deeper dive climbs longer), the climb
+	# runs out with the speed.
 	var slow := Vector2(p.velocity.x, p.velocity.z).length()
+	for i in 600:
+		if slow < cruise * 0.8 and p.velocity.y < 0.0:
+			break
+		await frames(1)
+		slow = Vector2(p.velocity.x, p.velocity.z).length()
 	check(slow < cruise * 0.8 and p.velocity.y < 0.0, "the climb runs out as the speed does")
 	p.cmd.move = Vector2.ZERO
 	p.cmd.move.y = 0.0
@@ -1861,7 +1867,7 @@ func _test_phone_controls(phone: CanvasLayer) -> void:
 	check(PhoneScript.key_name("test_twice") == "Q or Mouse back", "an action bound twice shows both")
 	InputMap.erase_action("test_twice")
 	check(not InputMap.has_action("roll_left") and not InputMap.has_action("roll_right"),
-			"Q and E fly nothing: the air dash is Shift + a move key")
+			"Q and E fly nothing: the air dash is Alt + a move key")
 	check(PhoneScript.key_name("free_look") == "E", "free look is held on E, clear of the space bar")
 	check(PhoneScript.controls_text("Hold {jump}") == "Hold Space", "a key spec reads from the input map")
 	phone.open_settings_tab("input")
