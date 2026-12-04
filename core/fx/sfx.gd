@@ -391,6 +391,10 @@ const WORLD_PIECES := ["music_ashfront", "music_frostline"]
 ## each one file played as it is.
 const CHIP_PIECES := ["chip_charge", "chip_blink", "chip_barrier", "chip_barrier_hit", "chip_barrier_break",
 		"chip_pulse", "chip_ready"]
+## The artifacts' relic sounds (`RelicView`, made by `make_relic_sounds.py`),
+## each one file played as it is.
+const RELIC_PIECES := ["relic_open", "relic_rewind", "relic_cloak_on", "relic_cloak_off", "relic_overclock",
+		"relic_burnout", "relic_bloom", "relic_ready"]
 ## Seconds before a world's piece first plays (a random span), so it is
 ## heard early in a stay, not only after the first long gap.
 const MUSIC_FIRST := Vector2(25.0, 70.0)
@@ -464,7 +468,7 @@ func _load_world_sounds() -> void:
 			takes.add_stream(-1, load(take))
 		if takes.streams_count > 0:
 			_streams[voice] = takes
-	for piece: String in WORLD_PIECES + CHIP_PIECES:
+	for piece: String in WORLD_PIECES + CHIP_PIECES + RELIC_PIECES:
 		var at: String = WORLD_DIR + piece + ".ogg"
 		if ResourceLoader.exists(at):
 			var once := load(at) as AudioStream

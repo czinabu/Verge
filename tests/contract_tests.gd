@@ -211,7 +211,7 @@ static func _raid_tally(t: Node) -> void:
 	p.cmd.artifact_pressed = true
 	await t.frames(1)
 	p.cmd.artifact_pressed = false
-	await t.frames(2)
+	await t.frames(ceili(p.artifact.windup * 60.0) + 3)
 	t.check(p.tally.get("artifacts", 0) == 1, "using the artifact counts")
 	raid.clock += raid.world.combat_time + 1.0
 	raid.begin_sign_out(p)

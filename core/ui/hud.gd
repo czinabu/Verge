@@ -1176,7 +1176,8 @@ static func ghost_line(pick: String, ghost: Dictionary, no_run: bool) -> String:
 
 
 ## The artifact icon: uses left (or a countdown), a ring while it runs or
-## recharges, and a click to use it when it is ready.
+## recharges, and a click (or the chip key held, `PlayerController.chip_key`)
+## to use it when it is ready.
 static func artifact_slot(relic: Artifact) -> Dictionary:
 	if relic == null or not relic.enabled:
 		return _slot("artifact", "", "No artifact", [], -1.0, true, false)
@@ -1190,7 +1191,7 @@ static func artifact_slot(relic: Artifact) -> Dictionary:
 		progress = 1.0 - relic.cooldown_left / maxf(relic.cooldown, 0.01)
 	elif relic.charges > 0:
 		value = str(relic.uses_left)
-	return _slot("artifact", value, relic.status_text(), ["click"] if relic.is_ready() else [], progress,
+	return _slot("artifact", value, relic.status_text(), ["click", key_cap("ability")] if relic.is_ready() else [], progress,
 			relic.is_spent(), relic.is_active())
 
 
