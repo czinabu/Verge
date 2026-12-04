@@ -94,6 +94,7 @@ const CLAIMS_NAME := "Claims Office"
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 ## DEV MODE: temporary, see `core/dev/dev_mode.gd`.
 const DevMode := preload("res://core/dev/dev_mode.gd")
+const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const DevToolsScript := preload("res://core/dev/dev_tools.gd")  # DEV MODE
 const DevConsole := preload("res://core/dev/dev_console.gd")  # DEV MODE
 ## The new player's tour: the handler on the phone (see "new player's tour").
@@ -298,6 +299,12 @@ var _death_result := {}
 ## Joining a world's session through a squad portal: `_gate_deploy` drops
 ## you in as soon as signed in, and this lands you at its outpost.
 var _portal_deploy := false
+## Where that portal trip lands you (`Raid.PORTAL_DROP`, or the edge drop
+## picked on the watch, `Raid.EDGE_DROP`).
+var _portal_drop := Raid.PORTAL_DROP
+## The watch's last portal choice (`Portal.watch_choices`): whether you
+## picked a world's edge drop, kept until the trip it opened lands you.
+var _portal_choice := ""
 ## Time.get_ticks_msec() from which a dead player may drop back in.
 var _redeploy_at := 0
 ## How many game ticks one drawn frame may catch up on when no server is
@@ -1596,6 +1603,17 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 	_show_hub(result)
 
 
+## Where a portal trip to `destination` lands you: at the world's edge if
+## that is what you picked for it on the watch (`Portal.landing_of`), else
+## at its gate outpost. The pick is used up by the trip.
+func _take_landing(destination: String) -> String:
+	var drop := Raid.PORTAL_DROP
+	if _portal_choice != "" and Portal.place_of(_portal_choice) == destination:
+		drop = Portal.landing_of(_portal_choice)
+	_portal_choice = ""
+	return drop
+
+
 ## Home with a life's result, and on at once through a portal to `door`.
 func _home_then_portal(result: Dictionary, door: String) -> void:
 	go_home(result)
@@ -1755,6 +1773,8 @@ func _on_war_portal(destination: String) -> void:
 ## portal opens in front of them, if this is a safe space. In your base the
 ## base opens it; in a world the world's authority does.
 func _on_portal_requested(destination: String) -> void:
+	_portal_choice = destination
+	destination = Portal.place_of(destination)
 	var why := ""
 	if _tour_refuses(Worlds.get_world(destination)):
 		return
@@ -1798,13 +1818,14 @@ func go_through_portal(destination: String) -> void:
 	var world := Worlds.get_world(destination)
 	if world == null or world.safe_zone or _tour_refuses(world):
 		return
+	var drop := _take_landing(destination)
 	if net == null:
 		if raid == null and base != null and not base.read_only:
-			_lane_trip("Travelling to %s..." % world.display_name, world, start_raid.bind(destination, Raid.PORTAL_DROP))
+			_lane_trip("Travelling to %s..." % world.display_name, world, start_raid.bind(destination, drop))
 		return
 	if raid == null and hub.in_lobby() and net.world_id == destination:
 		hub.set_online_status("Deploying...")
-		net.deploy(Raid.PORTAL_DROP)
+		net.deploy(drop)
 		return
 	var way := _route(destination)
 	if way.is_empty():
@@ -1816,6 +1837,7 @@ func go_through_portal(destination: String) -> void:
 		return
 	_gate_deploy = true
 	_portal_deploy = true
+	_portal_drop = drop
 	if raid != null:
 		_leave_raid()
 	else:
@@ -3154,6 +3176,9 @@ func _new_session(host: String) -> NetSession:
 	session.ticket = str(_tickets.get(host, ""))
 	session.recovery = _recovery_code
 	session.look = Profile.appearance
+	# Offline play counts online only for what can't be traded
+	# (`OfflineRecord`). Dev mode's save is never claimed.
+	session.offline = {} if DevMode.active() else OfflineRecord.claim_of(Profile)
 	# `-- --lag 120 --loss 10 --jitter 60` fakes a bad connection:
 	# milliseconds of delay each way, the percent of input packets lost, and
 	# up to that many more milliseconds, unevenly, on the server's updates.
@@ -3378,7 +3403,7 @@ func _on_online_signed_in(account: Dictionary) -> void:
 		# Through a plaza gate, or a squad portal (landing at its outpost):
 		# straight into the world.
 		hub.set_online_status("Deploying to %s..." % world.display_name)
-		net.deploy(Raid.PORTAL_DROP if _portal_deploy else "")
+		net.deploy(_portal_drop if _portal_deploy else "")
 		_portal_deploy = false
 		_expect_arrival()
 		return
@@ -3939,6 +3964,7 @@ func _return_to_lobby(result: Dictionary) -> void:
 		else:
 			_gate_deploy = true
 			_portal_deploy = true
+			_portal_drop = _take_landing(door)
 			_show_travel("Travelling to %s..." % Portal.title_of(door), Worlds.social_world() if door == Portal.PLAZA else Worlds.get_world(door))
 		_begin_join(onward[0], onward[1], 3)
 		return

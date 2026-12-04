@@ -218,6 +218,16 @@ date in the same PR.
   server already told it (`Strongpoint.viewer_holds`, war intensity).
   "Into the fight" lands at the spawn nearest the war's centre that is at
   least `Raid.hot_drop_gap` (60 m) from it, so there is time to draw a gun.
+  A lone player's edge drop (`Raid.EDGE_DROP`, a world with
+  `WorldDef.edge_drops` and "drop_edge" markers: Ashfront's eight open rim
+  drop points) lands at the marker farthest from every other player and
+  from the war's centre once it burns, facing in. It is offered on the
+  death report and on the watch's portal (`Portal.watch_choices` lists the
+  world twice, the second marked `Portal.EDGE_MARK`; `Main._take_landing`
+  turns the pick into the deploy's drop, only for whoever picked it).
+  Anyone in a squad (a phone party, `Raid.in_party`; a clan alone does not
+  count) is never offered it and lands at the gate outpost if they ask, so
+  `NetSession` sets the squad key before `add_player`.
   An arrival with no choice lands at the spawn furthest from everyone,
   and a fresh player (`WorldDef.fresh_gear_value`) furthest from strong
   ones (`strong_gear_value`, `Raid._safest_spawn`). In a safe zone there
