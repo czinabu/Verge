@@ -111,6 +111,11 @@ static func run(t: Node) -> void:
 	t.check(view.step_walk_in(gate_portal, 0.016) == to, "walking into a gate takes you through at once")
 	t.check(view.step_walk_in(gate_portal, 5.0) == "", "and it waits for you to step out before it goes again")
 	view.step_walk_in(null, 0.016)
+	t.check(PlazaView.portal_at(raid, gate_portal.to_global(Vector3(0, 0, -1.5))) == gate_portal
+			and PlazaView.portal_at(raid, gate_portal.to_global(Vector3(0, 0, 1.0))) == null
+			and PlazaView.portal_at(raid, gate_portal.to_global(Vector3(0, 0, -3.5))) == null
+			and not PlazaView.prompt_for(gate_portal, {first.world_id: true}).begins_with("[F]"),
+			"a gate takes you only through its face, with no [F]")
 	var lift: Node3D = null
 	for node in raid.get_tree().get_nodes_in_group("portal"):
 		if raid.map.is_ancestor_of(node) and str(node.get_meta("destination", "")) == "home":

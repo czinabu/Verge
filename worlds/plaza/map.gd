@@ -539,8 +539,11 @@ func _build_home_lift() -> void:
 	_part(self, Vector3(2.2, 3.0, 2.2), at + Vector3(0, 1.75, 0), blue.darkened(0.75), true, yaw)
 	_part(self, Vector3(1.8, 2.8, 0.05), at + turn * Vector3(0, 1.65, 1.53), blue.darkened(0.45), true, yaw)
 	_sign("HOME", at + turn * Vector3(0, 3.35, 1.56), yaw, 0.6, blue)
-	_add_portal("home", "Go to your home base", at + turn * Vector3(0, 0, 1.5 + HOME_LIFT_REACH + 0.4),
-			HOME_LIFT_REACH)
+	var lift := _add_portal("home", "Go to your home base",
+			at + turn * Vector3(0, 0, 1.5 + HOME_LIFT_REACH + 0.4), HOME_LIFT_REACH)
+	lift.rotation.y = yaw
+	# Only the step into its door counts (the door face is 1.8 m behind the marker).
+	lift.set_meta("walk_box", [0.9, 2.8, -1.9, -0.9])
 	_lamps.append(at + turn * Vector3(0, 3.0, 2.6))
 
 
@@ -700,6 +703,9 @@ func _build_gates() -> void:
 		var portal := _add_portal("world:%s" % world.id, "Deploy to %s" % world.display_name,
 				at + Vector3(0, 0, 1.6), 3.2)
 		portal.set_meta("world_id", world.id)
+		# Only the step through the arch's face counts: a slab about it, not the
+		# whole floor in front (the marker sits 1.6 m out from the arch).
+		portal.set_meta("walk_box", [4.0, 8.0, -2.0, -1.0])
 		bay["world_id"] = world.id
 		bay["portal"] = portal
 		bay["max_players"] = world.max_players

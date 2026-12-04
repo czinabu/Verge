@@ -267,9 +267,10 @@ func _process(delta: float) -> void:
 		_prompt.text = ""
 		portal_used.emit(walked)
 	elif _walk_in_portal != null:
-		_prompt.text = "Deploying to %s...  step back to stay  ·  [F] go now" % \
+		_prompt.text = "Deploying to %s...  step back to stay" % \
 				str(portal.get_meta("label", "")).trim_prefix("Deploy to ")
-	if portal != null and walked == "" and Input.is_action_just_pressed("interact"):
+	if portal != null and walked == "" and Input.is_action_just_pressed("interact") \
+			and not walks_in(str(portal.get_meta("destination", ""))):
 		var destination: String = portal.get_meta("destination", "")
 		if destination.begins_with("talk:"):
 			_talk(destination.trim_prefix("talk:"))
@@ -612,6 +613,18 @@ static func portal_at(p_raid: Raid, at: Vector3) -> Node3D:
 		var portal := node as Node3D
 		if portal == null or not p_raid.map.is_ancestor_of(portal):
 			continue
+		if portal.has_meta("walk_box"):
+			# A portal that travels takes you only through its face: a thin
+			# box [half width, height, z from, z to] in its own frame.
+			var box: Array = portal.get_meta("walk_box")
+			var local := portal.to_local(at)
+			if absf(local.x) <= float(box[0]) and local.y >= -0.6 and local.y <= float(box[1]) \
+					and local.z >= float(box[2]) and local.z <= float(box[3]):
+				var depth := absf(local.z)
+				if depth < best_distance:
+					best = portal
+					best_distance = depth
+			continue
 		var gap := portal.global_position - at
 		if absf(gap.y) > 3.0:
 			continue
@@ -637,6 +650,8 @@ static func prompt_for(portal: Node3D, p_routes: Dictionary, p_tour_closed: Arra
 		return "%s  (closed: not running on this server)" % label
 	if destination.trim_prefix("world:") in p_tour_closed:
 		return "%s  (closed: full loot, finish the basics first)" % label
+	if walks_in(destination):
+		return label  # you walk through it: no key
 	return "[F]  %s" % label
 
 
