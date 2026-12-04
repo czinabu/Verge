@@ -28,6 +28,31 @@ date in the same PR.
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
+- The district buildings (the clan hall, the quarters, the four apartment
+  blocks, the arena's gatehouse, the transit hall) are modelled in Blender
+  with the pipeline Ashfront uses (`tools/blender/README.md`, "Buildings"),
+  from the Concourse's own kit (`tools/blender/buildings/concourse.py`:
+  glass curtain walls behind steel fins, alloy panels, floor plates, lit
+  seams, loggias, canopies; never worn or broken), archetypes `civic.py`
+  and `residence.py`. A map makes each through `_building` (`w` across its
+  front, `d` deep, `h` tall, its foot, the way its front faces, its accent
+  colour): its solid box is the collision whatever is drawn, and it is
+  listed in `building_models` with the storey both the model's floors and
+  the rooms drawn behind its glass follow. Where `Look` draws and the
+  model is there, the box is drawn only into the sun's shadow (all of
+  them one shadow-only mesh, `BuildingShadows`) and the model carries the
+  lit seams (`_dress_buildings`, the kit's names dressed by
+  `_building_looks`: pale alloy, the building's colour lit, rooms lit a
+  soft cream like the megacity's); otherwise the box is drawn plain with
+  its seams, as before. The front's middle (`bay`) is plain alloy, because
+  the map hangs the building's sign, its lit door or its lift there: a new
+  building keeps whatever the map puts on its front inside that bay. After
+  changing one's size, run `game_buildings.gd -- plaza
+  tools/blender/buildings/plaza.json` and `build_buildings.py --world
+  plaza --export assets/buildings/plaza`; `tests/building_model_tests.gd`
+  says when a model is missing or no longer fits its box. Check by eye
+  with `visual_check.tscn -- <dir> --hub-only` (its `clan_hall`,
+  `quarters`, `apartments`, `arena_gate` and `transit` views).
 - The gate terrace (`worlds/plaza/map.gd` `_build_gates`, Caleb's yes to
   "make the gates show their worlds"): an open arch carries only what reads
   from across the plaza: its world's name, its risk (`gate_stakes`, read

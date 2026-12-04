@@ -38,6 +38,12 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["monorail", Vector3(150, 1.7, 150), Vector3(260, 60, 250)],
 		["tower_foot", Vector3(37, 1.7, -93), Vector3(46, 9, -111)],
 		["overview", Vector3(260, 220, 260), Vector3(0, 0, 0)],
+		# The district buildings up close (Blender's, `building_models`).
+		["clan_hall", Vector3(158, 1.7, -10), Vector3(185, 7, 0)],
+		["quarters", Vector3(-158, 1.7, 10), Vector3(-185, 7, 0)],
+		["apartments", Vector3(-118, 1.7, -4), Vector3(-150, 22, -24)],
+		["arena_gate", Vector3(98, 1.7, 116), Vector3(126, 5, 126)],
+		["transit", Vector3(10, 1.7, 182), Vector3(0, 5, 210)],
 	]
 	# HUB_VIEWS=contracts,civic shoots only those.
 	var only := OS.get_environment("HUB_VIEWS")

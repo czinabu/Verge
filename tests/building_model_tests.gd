@@ -1,12 +1,14 @@
 extends RefCounted
 ## Buildings modelled in Blender (`tools/blender/build_buildings.py`,
-## `Look.building_model`): every building Ashfront wants a model for has
-## one, built at its size, so the model stands where its solid box does.
+## `Look.building_model`): every building Ashfront and the Concourse want a
+## model for has one, built at its size, so the model stands where its
+## solid box does.
 ## When this fails after a layout change, run `game_buildings.gd` and
 ## `build_buildings.py` again (`tools/blender/README.md`, "Buildings").
 ## `-- --groups building_model` runs just these.
 
 const AshfrontMap := preload("res://worlds/ashfront/map.gd")
+const PlazaMap := preload("res://worlds/plaza/map.gd")
 ## How far a model's trims (ledges, coping, columns, sills, wall units)
 ## may stand proud of its solid box, and how high over its roof its
 ## parapet, roof clutter or a sawtooth's teeth may go.
@@ -17,6 +19,8 @@ const OVER_ROOF := 2.9
 static func run(t: Node) -> void:
 	print("Building models: Ashfront's buildings")
 	await _check_ashfront(t)
+	print("Building models: the Concourse's district buildings")
+	await _check_plaza(t)
 
 
 static func _check_ashfront(t: Node) -> void:
@@ -28,10 +32,57 @@ static func _check_ashfront(t: Node) -> void:
 	await t.frames(3)
 	var models: Array[Dictionary] = raid.map.call("building_models")
 	t.check(models.size() >= 15, "Ashfront asks for its blocks, halls and stacks to be modelled (%d)" % models.size())
+	_check_fits(t, models, AshfrontMap.BUILDINGS)
+	_check_notches(t, raid.map)
+	raid.queue_free()
+	await t.frames(2)
+
+
+## The Concourse's clan hall, quarters, apartment blocks, arena gatehouse
+## and transit hall: each modelled at its box's size, the box still solid
+## where the model stands (`map.gd` `_building`).
+static func _check_plaza(t: Node) -> void:
+	var raid := Raid.new()
+	t.add_child(raid)
+	raid.start(Worlds.social_world(), 5)
+	# The map shows its vehicles a frame each, then finishes (its "view_far").
+	for _i in 600:
+		if raid.map.has_meta("view_far"):
+			break
+		await t.frames(1)
+	await t.frames(3)
+	var models: Array[Dictionary] = raid.map.call("building_models")
+	t.check(models.size() >= 7, "the Concourse asks for its district buildings to be modelled (%d)" % models.size())
+	_check_fits(t, models, PlazaMap.BUILDINGS)
+	# Modelled or not, each building's box stays solid: reach into its
+	# middle from just in front of it and you meet its face.
+	var space := raid.map.get_world_3d().direct_space_state
+	var stopped := 0
+	var buildings: Array = raid.map.get("_buildings")
+	for b: Dictionary in buildings:
+		var entry: Dictionary = b["model"]
+		var turn := Basis(Vector3.UP, float(b["yaw"]))
+		var foot: Vector3 = b["foot"]
+		var face := foot + turn * Vector3(0, 1.0, float(entry["d"]) * 0.5)
+		var from := face + turn * Vector3(0, 0, 0.25)
+		var query := PhysicsRayQueryParameters3D.create(from, foot + Vector3(0, 1.0, 0))
+		query.collision_mask = Actor.LAYER_WORLD
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty() and (hit["position"] as Vector3).distance_to(face) < 0.3:
+			stopped += 1
+	t.check(buildings.size() >= 8 and stopped == buildings.size(),
+			"every district building is solid at its front face (%d of %d)" % [stopped, buildings.size()])
+	raid.queue_free()
+	await t.frames(2)
+
+
+## Every entry in `models` has its model in `dir`, filling its solid box
+## and standing proud of it only by its trims.
+static func _check_fits(t: Node, models: Array[Dictionary], dir: String) -> void:
 	var missing: Array[String] = []
 	var off: Array[String] = []
 	for entry: Dictionary in models:
-		var path: String = AshfrontMap.BUILDINGS + str(entry["file"]) + ".glb"
+		var path: String = dir + str(entry["file"]) + ".glb"
 		if not ResourceLoader.exists(path):
 			missing.append(entry["file"])
 			continue
@@ -47,9 +98,6 @@ static func _check_ashfront(t: Node) -> void:
 			off.append("%s (%s against %s)" % [entry["file"], box, size])
 	t.check(missing.is_empty(), "every building has its model (missing: %s)" % ", ".join(missing))
 	t.check(off.is_empty(), "each model fills its solid box and stays within its trims (off: %s)" % ", ".join(off))
-	_check_notches(t, raid.map)
-	raid.queue_free()
-	await t.frames(2)
 
 
 ## A tall block with a corner shot off (`map.gd` `_notch_for`): solid up
