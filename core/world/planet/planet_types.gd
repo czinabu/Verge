@@ -161,11 +161,11 @@ static func glacier() -> PlanetType:
 		"field": 220.0, "field_calm": 0.6, "rim": 30.0, "rim_ramp": 140.0,
 		"floor": -4.0, "floor_soft": 3.0,
 	}
-	t.surfaces = {"base": "Snow008A", "rock": "Rock060", "cap": "Snow008C", "patch": "Ice001"}
+	t.surfaces = {"base": "Snow008A", "rock": "FrostRock", "cap": "Snow008C", "patch": "Ice001"}
 	t.ground = {
 		"base_a": Color(0.84, 0.87, 0.92), "base_b": Color(0.7, 0.75, 0.84), "base_rough": 0.85,
 		"rock_a": Color(0.3, 0.31, 0.33), "rock_b": Color(0.16, 0.17, 0.19), "rock_rough": 0.97,
-		"slope_range": Vector2(0.82, 0.62), "slope_noise": 0.5, "slope_blot": 7.0, "strata_every": 4.0, "strata": 0.55,
+		"slope_range": Vector2(0.8, 0.6), "slope_noise": 0.3, "slope_blot": 14.0, "slope_fine": 0.08, "strata_every": 4.0, "strata": 0.55,
 		"cap_color": Color(0.9, 0.93, 0.98), "cap_range": Vector2(30.0, 45.0), "cap_on_slopes": 0.12,
 		"patch_a": Color(0.36, 0.56, 0.74), "patch_b": Color(0.5, 0.7, 0.84), "patch_amount": 0.7,
 		"patch_edge": 0.04, "patch_low": 1.0, "patch_low_at": -3.0, "patch_wet": 0.75,

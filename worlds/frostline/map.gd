@@ -681,34 +681,160 @@ func _ground(at: Vector2) -> Vector3:
 	return terrain.on_ground(at.x, at.y)
 
 
-## Ice slabs stood along both walls in a steady rhythm, at the foot of the
-## cliff and on the shelf's face: the same three sizes over and over. They
-## are cover along the wall's foot, and they hide the heightfield's steps.
-## The slabs along the walls' feet (`_build_walls`): { body, size, side,
-## upper }. Their boxes are the solid; `_dress_walls` clads them.
-var _slabs: Array[Dictionary] = []
+## The cliff band: both walls drawn as one continuous cliff of layered rock,
+## pieces modelled in Blender (`tools/blender/ice/cliff_band.py`) set one
+## after another along each wall, overlapping so their joints hide. "low"
+## pieces stand from the valley floor to the shelf, "high" ones from the
+## shelf to the rim. Each has a box of collision a little proud of its
+## face's mean, leaning back as the face does, so what you see is about what
+## you stand against; without `Look` the box is what is drawn. The low band
+## is cover along the wall's foot, and it leaves the ramps open.
+## { variant, upper, side, frame (the piece's model space: x along the wall,
+## y up from its foot, -z toward the valley), height, icefall, body }.
+var _band: Array[Dictionary] = []
+const BAND_STEP := 13.0
+const BAND_LOW := 4
+const BAND_HIGH := 3
+## The modelled heights of a low and a high piece, foot to lip.
+const BAND_MODEL_LOW := 14.6
+const BAND_MODEL_HIGH := 27.0
+## How far the faces lean back for each metre they climb (the model's).
+const BAND_LEAN := 0.12
+## Where each band's foot stands, metres past the floor's edge.
+const BAND_LOW_AT := 0.6
+const BAND_HIGH_AT := 17.6
+## Its collision: this far in front of the face's mean, this deep.
+const BAND_PROUD := 0.3
+const BAND_DEPTH := 6.0
+## Lower pieces given over to icefalls, spread down the valley.
+const ICEFALLS := 6
+
+
+## Where a piece of the band stands: its frame, from the wall's line at `z`.
+static func band_frame(z: float, side: float, upper: bool, floor_y: float, past := -999.0) -> Transform3D:
+	var t := past if past > -999.0 else (BAND_HIGH_AT if upper else BAND_LOW_AT)
+	var x := func(zz: float) -> float: return centre(zz) + side * (half_width(zz) + t)
+	var along := Vector3(float(x.call(z + 1.0)) - float(x.call(z - 1.0)), 0.0, 2.0).normalized()
+	# Its back toward the wall, its face toward the valley.
+	var into := Vector3.UP.cross(along).normalized()
+	if signf(into.x) != side:
+		into = -into
+	var basis := Basis(Vector3.UP.cross(into).normalized(), Vector3.UP, into)
+	return Transform3D(basis, Vector3(x.call(z), floor_y + (SHELF if upper else 0.0), z))
 
 
 func _build_walls() -> void:
-	var sizes := [Vector3(7, 15, 3), Vector3(5, 12, 3), Vector3(9, 17, 3.5)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 37
 	var z := 290.0
-	var i := 0
+	var lows: Array[int] = []
 	while z > -262.0:
 		for side: float in [-1.0, 1.0]:
-			if _on_ramp(z, side):
-				continue
-			var w := half_width(z)
-			var f := floor_at(z)
-			var low: Vector3 = sizes[(i + int(side > 0.0)) % 3]
-			var body := _box(low, Vector3(centre(z) + side * (w + 2.5), f + low.y * 0.4, z), ICE_WALL)
-			body.rotation = Vector3(0, PI / 2.0 + side * 0.06, side * 0.08)
-			_slabs.append({"body": body, "size": low, "side": side, "upper": false})
-			var high: Vector3 = sizes[(i + 1) % 3] * Vector3(1, 1.4, 1)
-			var upper := _box(high, Vector3(centre(z) + side * (w + SHELF_TO + 2.0), f + SHELF + high.y * 0.35, z), ICE_WALL)
-			upper.rotation = Vector3(0, PI / 2.0, side * 0.1)
-			_slabs.append({"body": upper, "size": high, "side": side, "upper": true})
-		z -= 13.0
-		i += 1
+			for upper: bool in [false, true]:
+				if not upper and _on_ramp(z, side):
+					_ramp_piece(z, side, rng)
+					continue
+				var f := floor_at(z)
+				var frame := band_frame(z + rng.randf_range(-1.0, 1.0), side, upper, f)
+				# A little wander, so the pieces don't line up like bricks.
+				frame.basis = frame.basis * Basis(Vector3.UP, rng.randf_range(-0.06, 0.06))
+				var height := (RIM - SHELF + 1.0) if upper else (SHELF + 0.2)
+				var piece := {"variant": rng.randi() % (BAND_HIGH if upper else BAND_LOW),
+						"upper": upper, "side": side, "frame": frame, "height": height, "icefall": false, "ramp": false}
+				piece["body"] = _band_box(piece)
+				if not upper:
+					lows.append(_band.size())
+				_band.append(piece)
+		z -= BAND_STEP
+	# The icefalls: lower pieces spread down the valley, alternating sides.
+	for n in ICEFALLS:
+		var from := int((n + 0.5) / ICEFALLS * lows.size())
+		var want := 1.0 if n % 2 == 0 else -1.0
+		for j in range(from, mini(from + 4, lows.size())):
+			var piece: Dictionary = _band[lows[j]]
+			if float(piece["side"]) == want:
+				piece["icefall"] = true
+				# The ice stands in front of the rock: its collision does too.
+				(piece["body"] as Node3D).free()
+				piece["body"] = _band_box(piece)
+				break
+
+
+## Under a ramp's open edge, where the ramp's side drops to the floor: a low
+## piece as tall as the ramp stands there, its lip sloping with the ramp
+## (sheared, not tilted, so its foot stays sunk). The ramp's own ground is
+## the solid there; the rock is drawn on its face. None where the ramp is
+## too low to show a face.
+func _ramp_piece(z: float, side: float, rng: RandomNumberGenerator) -> void:
+	for ramp: Dictionary in RAMPS:
+		if float(ramp["side"]) != side:
+			continue
+		var down := float(ramp["down"])
+		var along := (z - float(ramp["top"])) * down
+		if along < -8.0 or along > RAMP_LENGTH + 8.0:
+			continue
+		if along < 0.0 or along > RAMP_LENGTH:
+			# Past either end of the ramp the wall is whole again, but a box
+			# here would stand over the ramp's top or foot: drawn only.
+			_band.append({"variant": rng.randi() % BAND_LOW, "upper": false, "side": side,
+					"frame": band_frame(z, side, false, floor_at(z)), "height": SHELF + 0.2, "icefall": false,
+					"ramp": true, "body": null})
+			return
+		var rise := SHELF * (1.0 - along / RAMP_LENGTH)
+		if rise < 2.5:
+			return
+		var frame := band_frame(z, side, false, floor_at(z), -RAMP_WIDTH - 3.4)
+		# The lip follows the ramp: its height changes along the wall.
+		var slope := -SHELF / RAMP_LENGTH * down
+		frame.basis.x += Vector3.UP * frame.basis.x.z * slope
+		var edge := {"variant": rng.randi() % BAND_LOW, "upper": false, "side": side, "frame": frame,
+				"height": rise - 0.3, "icefall": false, "ramp": true, "body": null}
+		# Solid up to the ramp's lowest point along it (a box can't slope).
+		var lowest := rise - SHELF / RAMP_LENGTH * BAND_STEP * 0.7
+		if lowest > 1.0:
+			edge["body"] = _band_box({"frame": Transform3D(frame.basis.orthonormalized(), frame.origin),
+					"height": lowest, "icefall": false})
+		_band.append(edge)
+		# And the wall over the ramp's inner side, from the ramp up to the
+		# shelf: level at the top, its foot sunk under the ramp at its low
+		# end. It stands where the wall's slope rises past the ramp.
+		var low := maxf(rise - SHELF / RAMP_LENGTH * BAND_STEP * 0.7, 0.0)
+		if SHELF - low < 0.8:
+			return
+		var past := SHELF_FROM * _rise_at(rise / SHELF) - 1.0
+		var inner := band_frame(z, side, false, floor_at(z) + low - 0.6, past)
+		_band.append({"variant": rng.randi() % BAND_LOW, "upper": false, "side": side, "frame": inner,
+				"height": SHELF + 0.8 - low, "icefall": false, "ramp": true, "body": null})
+		return
+
+
+## Where a smoothstep reaches `share` (0 to 1): how far up the wall's foot
+## (as a share of `SHELF_FROM`) its slope stands at that share of the shelf.
+static func _rise_at(share: float) -> float:
+	var lo := 0.0
+	var hi := 1.0
+	for i in 20:
+		var mid := (lo + hi) * 0.5
+		if smoothstep(0.0, 1.0, mid) < share:
+			lo = mid
+		else:
+			hi = mid
+	return (lo + hi) * 0.5
+
+
+## A piece's collision: a box from below its foot to its lip, the face a
+## little proud of the rock's mean (further, for an icefall's ice), leaning
+## back with the face.
+func _band_box(piece: Dictionary) -> Node3D:
+	var frame: Transform3D = piece["frame"]
+	var height: float = piece["height"]
+	var proud := BAND_PROUD + (ICE_PROUD if piece["icefall"] else 0.0)
+	var lean := Basis(Vector3.RIGHT, atan(BAND_LEAN))
+	var size := Vector3(BAND_STEP + 0.6, height + 3.0, BAND_DEPTH)
+	var local := lean * Vector3(0.0, size.y * 0.5 - 3.0, size.z * 0.5 - proud)
+	var body := _box(size, frame * local, ICE_WALL)
+	body.basis = frame.basis * lean
+	return body
 
 
 func _on_ramp(z: float, side: float) -> bool:
@@ -881,6 +1007,12 @@ func _build_floor() -> void:
 			_bot_spot(_ground(den + Vector2(-side * 3.0 * p, (p - 1) * 3.0)), "feral", 1, "den %d" % k, 14.0)
 
 
+## The cover rocks (`_add_rocks`): { body, size }. Their boxes are the
+## solid; `_dress_rocks` draws a boulder modelled in Blender
+## (`tools/blender/ice/boulders.py`) filling each box.
+var _rocks: Array[Dictionary] = []
+
+
 func _add_rocks(at: Vector2, count: int) -> void:
 	var shapes := [Vector3(3, 1.6, 2.2), Vector3(5, 2.4, 3), Vector3(2, 1.2, 2)]
 	for k in count:
@@ -888,6 +1020,7 @@ func _add_rocks(at: Vector2, count: int) -> void:
 		var spot := at + Vector2(_rng.randf_range(-2.5, 2.5), _rng.randf_range(-2.5, 2.5))
 		var rock := _box(size + Vector3(0, 0.6, 0), _ground(spot) + Vector3(0, size.y * 0.5 - 0.3, 0), ROCK)
 		rock.rotation = Vector3(0, _rng.randf() * TAU, _rng.randf_range(-0.08, 0.08))
+		_rocks.append({"body": rock, "size": size + Vector3(0, 0.6, 0)})
 
 
 ## The Stilled Engine: a colossal drum lying across the valley head, ribbed
@@ -1730,7 +1863,7 @@ func _dress() -> void:
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
 	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon, _dress_frost,
-			_dress_walls]:
+			_dress_walls, _dress_rocks]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -1780,157 +1913,122 @@ func _dress_frost(art: Node3D) -> void:
 		var lake := Vector2((at.x - centre(along)) / LAKE_RADIUS.x, (along - LAKE_Z) / LAKE_RADIUS.y).length()
 		if lake < 1.25 or (absf(at.x - centre(along)) < 14.0 and along > -40.0) or absf(along - ENGINE_Z) < ENGINE_RADIUS + 20.0:
 			continue
-		var grey := rng.randf_range(0.5, 0.62)
+		var grey := rng.randf_range(0.66, 0.76)
 		marks.append({"at": at, "radius": rng.randf_range(2.5, 6.5), "stretch": Vector2(rng.randf_range(1.2, 2.2), 1.0),
 				"turn": rng.randf_range(1.3, 1.8), "color": Color(grey * 0.86, grey * 0.94, grey * 1.04),
-				"kind": GroundDress.GLAZED, "strength": rng.randf_range(0.6, 0.9), "lift": 0.09})
+				"kind": GroundDress.GLAZED, "strength": rng.randf_range(0.35, 0.55), "lift": 0.09})
 	art.add_child(GroundDress.marks(marks, func(x: float, zz: float) -> float: return terrain.height_at(x, zz), "Snow008A", 0.7))
 
 
-## The walls' feet clad in scanned cliff faces, worn in the Glacier's own
-## ground so snow lies on their ledges and the rock bands match the slopes
-## (`PlanetProps.field`, a few draws a stretch of wall, not a box each).
-## Each slab's box stays the solid; its face is drawn a little wider than
-## the box, so the faces run on into one wall with no seams of bare
-## terrain, but no deeper than it, so nothing shows where a body can walk.
-## Here and there a slab is an icefall instead: blue glacial ice frozen
-## down the face (`_icefall`), worn in the glacial ice (`Look.surface("ice")`). Its own RNG, so nothing before it shifts.
-const ICEFALLS := 6
-## The scans' faces look along their -z (flip if a scan's back shows).
-const CLIFF_FRONT := 1.0
+## The cliff band drawn: each piece's model, one MultiMesh a variant and
+## 120 m stretch of wall (`_band_cells`), worn in the planet's own ground so
+## snow lies on the ledges as on the slopes around it, the pieces' greybox
+## boxes hidden. Icefalls hang in front of theirs: curtains of glacial ice
+## modelled in Blender (`tools/blender/ice/icefall.py`), worn in
+## `Look.surface("ice")`.
+const BAND_DIR := "res://assets/props/ice/"
+const BAND_CELL := 120.0
 
 
 func _dress_walls(art: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = LAYOUT_SEED + 91
-	# The icefalls: lower slabs spread down the valley, alternating sides.
-	var falls := {}
-	var lower: Array[int] = []
-	for k in _slabs.size():
-		if not _slabs[k]["upper"]:
-			lower.append(k)
-	for n in ICEFALLS:
-		var from := int((n + 0.5) / ICEFALLS * lower.size())
-		var want := 1.0 if n % 2 == 0 else -1.0
-		for j in range(from, mini(from + 4, lower.size())):
-			if float(_slabs[lower[j]]["side"]) == want:
-				falls[lower[j]] = true
-				break
-	var placed: Array = []
-	var ice: Array = []
-	for k in _slabs.size():
-		var slab := _slabs[k]
-		var body: Node3D = slab["body"]
-		var size: Vector3 = slab["size"]
-		var side: float = slab["side"]
-		var t := body.global_transform
+	var placed := {}
+	var ice := {}
+	var mat := Planet.ground_material(planet)
+	for n in _band.size():
+		var piece := _band[n]
+		var body: Node3D = piece["body"]
+		if body != null:
+			for child in body.get_children():
+				if child is MeshInstance3D:
+					(child as MeshInstance3D).visible = false
+		var frame: Transform3D = piece["frame"]
+		var upper: bool = piece["upper"]
+		var model := BAND_MODEL_HIGH if upper else BAND_MODEL_LOW
+		var lift := float(piece["height"]) / model
+		var t := Transform3D(frame.basis * Basis.from_scale(Vector3(1.0, lift, 1.0)), frame.origin)
+		var name := "cliff_%s_%d" % ["high" if upper else "low", int(piece["variant"])]
+		var key := "%s:%d" % [name, int(floor(frame.origin.z / BAND_CELL))]
+		placed.get_or_add(key, []).append(t)
+		if piece["icefall"]:
+			ice.get_or_add("icefall_%d" % (ice.size() % ICE_VARIANTS), []).append(_icefall(frame, float(piece["height"])))
+	for key: String in placed:
+		var node := _band_field(key.get_slice(":", 0), placed[key])
+		if node != null:
+			node.material_override = mat
+			node.visibility_range_end = 1400.0
+			art.add_child(node)
+	for key: String in ice:
+		var node := _band_field(key, ice[key])
+		if node != null:
+			node.material_override = Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.11})
+			art.add_child(node)
+
+
+## Each cover rock drawn as a boulder filling its box, one MultiMesh a
+## variant, worn in the planet's ground; the boxes hidden.
+const BOULDERS := 3
+
+
+func _dress_rocks(art: Node3D) -> void:
+	var placed := {}
+	for n in _rocks.size():
+		var rock := _rocks[n]
+		var body: Node3D = rock["body"]
 		for child in body.get_children():
 			if child is MeshInstance3D:
 				(child as MeshInstance3D).visible = false
-		var foot := t.origin - t.basis.y.normalized() * size.y * 0.5
-		if falls.has(k):
-			ice.append([ice.size() % ICE_VARIANTS, _icefall(t, size, side, _bank(t, size, side))])
-			continue
-		# Two faces stacked up the slab, each scaled evenly (a scan stretched
-		# one way smears its ledges into a smooth sheet), as wide as the gap
-		# to the next slab, and squeezed front to back only as far as the
-		# box is deep.
-		var up := t.basis.y.normalized()
-		var rise := 0.0
-		for row in 2:
-			var variant := rng.randi() % PlanetProps.VARIANTS
-			var scan := PlanetProps.mesh("cliff", variant, planet).get_aabb()
-			var tall := size.y * (0.62 if row == 0 else 0.5) * rng.randf_range(0.95, 1.1)
-			var scale := tall / maxf(scan.size.y, 0.01)
-			scale = maxf(scale, size.x * rng.randf_range(1.15, 1.35) / maxf(scan.size.x, 0.01))
-			var depth := minf(scale, (size.z + 0.5) / maxf(scan.size.z, 0.01))
-			# Its face toward the valley, with a little wander.
-			var face := Basis(Vector3.UP, (0.0 if side * CLIFF_FRONT < 0.0 else PI) + rng.randf_range(-0.15, 0.15))
-			var basis := t.basis.orthonormalized() * face * Basis.from_scale(Vector3(scale, scale, depth))
-			var along := t.basis.x.normalized() * rng.randf_range(-0.12, 0.12) * size.x
-			# Set back into the wall a little, so between two slabs (where the
-			# slope is the solid) the face stands no further out than it.
-			var back := t.basis.z.normalized() * side * 0.6
-			placed.append([variant, Transform3D(basis, foot + up * (rise - 0.5) + along + back)])
-			rise += scan.size.y * scale * 0.82
-	# The rim's lip: the steep top of the wall over the shelf, where the
-	# ground's own triangles turned the snow line into even teeth. A row of
-	# faces set into the slope (the slope is the solid; these stand no more
-	# than a metre or two proud of it).
-	var z := 290.0
-	while z > -258.0:
-		for side: float in [-1.0, 1.0]:
-			var lip := Vector2(centre(z) + side * (half_width(z) + SHELF_TO + 4.5), z + rng.randf_range(-2.0, 2.0))
-			var variant := rng.randi() % PlanetProps.VARIANTS
-			var scan := PlanetProps.mesh("cliff", variant, planet).get_aabb()
-			var scale := rng.randf_range(14.0, 18.0) / maxf(scan.size.x, 0.01)
-			var depth := minf(scale, 3.0 / maxf(scan.size.z, 0.01))
-			var yaw := PI / 2.0 + (0.0 if side * CLIFF_FRONT < 0.0 else PI) + rng.randf_range(-0.2, 0.2)
-			var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(scale, scale, depth))
-			placed.append([variant, Transform3D(basis, Vector3(lip.x, terrain.height_at(lip.x, lip.y) - 2.0, lip.y))])
-		z -= rng.randf_range(11.0, 14.0)
-	if not placed.is_empty():
-		PlanetProps.field(art, planet, "cliff", placed, 120.0)
-	# The icefalls: one draw a variant, worn in the Material Maker ice.
-	var by_variant := {}
-	for f: Array in ice:
-		by_variant.get_or_add(f[0], []).append(f[1])
-	for variant: int in by_variant:
-		var mesh := _ice_mesh(variant)
-		if mesh == null:
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		var list: Array = by_variant[variant]
-		mm.instance_count = list.size()
-		for i in list.size():
-			mm.set_instance_transform(i, list[i])
-		var node := MultiMeshInstance3D.new()
-		node.name = "Icefalls%d" % variant
-		node.multimesh = mm
-		node.material_override = Look.surface("ice", {"grime": 0.0, "saturation": 1.0})
-		art.add_child(node)
+		var t := body.global_transform
+		t.basis = t.basis.orthonormalized() * Basis.from_scale(rock["size"])
+		placed.get_or_add("boulder_%d" % (n % BOULDERS), []).append(t)
+	var mat := Planet.ground_material(planet)
+	for key: String in placed:
+		var node := _band_field(key, placed[key])
+		if node != null:
+			node.material_override = mat
+			node.visibility_range_end = 500.0
+			art.add_child(node)
 
 
-## An icefall over one slab: a curtain of glacial ice modelled in Blender
-## (`tools/blender/ice/icefall.py`, 1 m wide, 2 m tall, its back at z 0 and
-## its face toward -z), stretched to fill the slab's box from back to front
-## so nobody walks into ice that isn't solid.
-## `lift` raises its foot that far up the box (the top stays put), so it
-## starts where the snow bank in front of the slab ends, not under it.
-func _icefall(t: Transform3D, size: Vector3, side: float, lift := 0.0) -> Transform3D:
-	var b := t.basis.orthonormalized()
-	# The face toward the valley: the slab's local -z on the east wall.
-	var frame := b if side > 0.0 else b * Basis(Vector3.UP, PI)
-	var foot := t.origin - b.y * size.y * 0.5 + b.y * lift
-	var scale := Vector3(size.x * 1.25, (size.y - lift) * 0.5, size.z / ICE_DEPTH)
-	return Transform3D(frame * Basis.from_scale(scale), foot + frame.z * size.z * 0.5)
+func _band_field(model: String, list: Array) -> MultiMeshInstance3D:
+	var mesh := _band_mesh(model)
+	if mesh == null:
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = list.size()
+	for i in list.size():
+		mm.set_instance_transform(i, list[i])
+	var node := MultiMeshInstance3D.new()
+	node.name = model.capitalize().replace(" ", "")
+	node.multimesh = mm
+	return node
 
 
-## How high the ground stands against a slab's face above its foot: the
-## slab is sunk in the wall's sloping foot, and an icefall drawn from the
-## box's foot hid most of itself in the snow. The highest of a few points
-## along the face, less a little so the ice still meets the snow, and never
-## more than half the slab.
-func _bank(t: Transform3D, size: Vector3, side: float) -> float:
-	var b := t.basis.orthonormalized()
-	var front := t.origin - b.z * side * size.z * 0.5 - b.y * size.y * 0.5
-	var high := -INF
-	for f: float in [-0.4, 0.0, 0.4]:
-		var at := front + b.x * size.x * f
-		high = maxf(high, terrain.height_at(at.x, at.z) - at.y)
-	return clampf(high - 0.6, 0.0, size.y * 0.5)
-
-
-const ICE_DIR := "res://assets/props/ice/"
+## How far an icefall's ice stands out from the rock, and so its collision.
+const ICE_PROUD := 1.4
 const ICE_VARIANTS := 3
 ## How deep the modelled curtains are, front to back, at unit scale.
 const ICE_DEPTH := 0.4
+## How wide an icefall hangs, along the wall.
+const ICE_WIDTH := 9.0
 
 
-func _ice_mesh(variant: int) -> Mesh:
-	var scene := load(ICE_DIR + "icefall_%d.glb" % variant) as PackedScene
+## An icefall in front of a piece of the band: a curtain of glacial ice
+## (1 m wide, 2 m tall, its back at z 0 and its face toward -z in the
+## model), from the foot to the lip, leaning back with the rock, standing
+## `ICE_PROUD` out from the face's mean.
+func _icefall(frame: Transform3D, height: float) -> Transform3D:
+	var lean := Basis(Vector3.RIGHT, atan(BAND_LEAN))
+	var tall := height / cos(atan(BAND_LEAN))
+	var scale := Vector3(ICE_WIDTH, tall * 0.5, (ICE_PROUD + 0.6) / ICE_DEPTH)
+	# Its back 0.6 m into the rock, so no gap shows behind it.
+	var basis := frame.basis * lean * Basis.from_scale(scale)
+	return Transform3D(basis, frame * (lean * Vector3(0.0, -0.5, 0.6)))
+
+
+func _band_mesh(model: String) -> Mesh:
+	var scene := load(BAND_DIR + model + ".glb") as PackedScene
 	if scene == null:
 		return null
 	var root := scene.instantiate()

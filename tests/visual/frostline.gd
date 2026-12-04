@@ -53,7 +53,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		await v._settle(40)
 		await v._shot(out_dir.path_join("frostline_%s.png" % view[0]))
 	# An icefall close, from the valley floor in front of it.
-	var falls := raid.map.find_children("Icefalls*", "MultiMeshInstance3D", true, false)
+	var falls := raid.map.find_children("Icefall*", "MultiMeshInstance3D", true, false)
 	if not falls.is_empty():
 		var fall := (falls[0] as MultiMeshInstance3D).multimesh.get_instance_transform(0)
 		var out := -fall.basis.z

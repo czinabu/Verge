@@ -134,35 +134,42 @@ date in the same PR.
   Glacier's everyday mood is a cold overcast day, a low pale sun behind
   high cloud, soft long shadows and a blue haze that takes the far rim;
   the whiteout storm is unchanged. Its rock is matte (`rock_rough`), and
-  the slabs along the walls wear the rock scan with snow on their ledges
-  (`ICE_WALL`, `Look.surface("rock")`), never polished concrete. Where
-  the view is drawn those slabs are clad (`_dress_walls`): each box stays
-  the solid, its mesh hidden, under two scanned cliff faces stacked up it
-  (`PlanetProps.field`, kind "cliff", worn in the Glacier's ground so snow
-  lies on their ledges), each scaled evenly (a scan stretched one way
-  smears into a smooth sheet), as wide as the gap to the next slab, no
-  deeper than the box and set back into the wall, so no face stands where
-  a body can walk; a row more is set into the steep slope under the rim's
-  lip (flight only). Six slabs are icefalls instead (`ICEFALLS`,
+  its rock wears FrostRock, a frosted slate made in Material Maker
+  (`tools/materials/src/frost_rock.glsl`). The walls are a continuous
+  cliff band (`_band`, `_build_walls`): pieces of layered rock modelled in
+  Blender (`tools/blender/ice/cliff_band.py`: four "low" pieces from the
+  valley floor to the shelf, three "high" ones from the shelf to the rim,
+  4,200 and 5,200 triangles) set every `BAND_STEP` along each wall line
+  (`band_frame`), overlapping so their joints hide, their lips rolling
+  over into the ground above. Their strata step in and out, so snow lies
+  on the ledges; they are worn in the Glacier's own ground
+  (`Planet.ground_material`), so rock and snow match the slopes around
+  them. Each has a box of collision a little proud of its face's mean,
+  leaning back with it (`_band_box`), so what you see is what you stand
+  against; without `Look` the boxes are drawn. The low band is cover along
+  the wall's foot and leaves each ramp open; under a ramp's open edge a
+  low piece as tall as the ramp is sheared to follow it (`_ramp_piece`),
+  the ramp's ground its solid. Six low pieces carry icefalls (`ICEFALLS`,
   `_icefall`): curtains of glacial ice modelled in Blender
-  (`tools/blender/ice/icefall.py`, three variants in `assets/props/ice`,
-  about 3,000 triangles each) and stretched to fill the box from back to
-  front, never past it, one MultiMesh a variant, worn in `Look.surface("ice")`:
-  the GlacialIce set from Material Maker (`tools/materials/src/glacial_ice.glsl`,
-  rime worn through in vertical runs to bubbled blue ice). The river and lake
-  are to use the same ice.
-  The faces are a few draws a stretch of wall (one batch a variant a
-  120 m cell), never a node each. Snow
-  meets rock along a ragged line: the ground shader's `slope_noise` and
-  `slope_blot` move the edge by wide noise blots, where the plain test
-  followed the ground grid's steps as even white teeth along every cliff
+  (`tools/blender/ice/icefall.py`) hung in front of the rock, their
+  collision brought out to the ice (`ICE_PROUD`), worn in
+  `Look.surface("ice")`: the GlacialIce set from Material Maker
+  (`tools/materials/src/glacial_ice.glsl`). The river and lake are to use
+  the same ice. The cover rocks on the floor (`_add_rocks`) are drawn as
+  boulders modelled in Blender (`tools/blender/ice/boulders.py`) filling
+  each box (`_dress_rocks`). All of it is one MultiMesh a model and
+  120 m stretch of valley (`_band_field`), never a node each. Snow
+  meets rock along a soft, ragged line: the ground shader's `slope_noise`
+  and `slope_blot` move the edge by wide noise blots with little fine
+  grain (`slope_fine`), where fine grain broke it into speckled shards and
+  the plain test followed the ground grid's steps as even white teeth along every cliff
   lip. `_dress_frost` banks drifts along each wall's foot and along the lip of
-  every shelf and the rim (cornices that blur the edge), and lays patches
-  of grey glaze ice on the floor (`GroundDress.marks`), from its own RNG.
+  every shelf and the rim (cornices that blur the edge), and lays faint patches
+  of glaze ice on the floor (`GroundDress.marks`), from its own RNG.
   The river's ice plates and the river's and lake's crack lines are drawn
   one mesh a material (`_deco`, `_flush_deco`), never a mesh each. Check
   with `--frostline-only` (the mouth, a wall's foot, the east wall's
-  clad foot close up, an icefall close up, the shelf, the lake,
+  cliff close up, an icefall close up, the shelf, the lake,
   the Engine, the rim, from high up, a heater hut's front, the river close
   up, the lake from its shore and a body in third person on the shelf).
 - Performance (`docs/systems/performance.md`): Frostline aims under the
