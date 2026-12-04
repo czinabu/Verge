@@ -264,6 +264,29 @@ date in the same PR.
   blocked you), and only while they are in it on this server; it then goes
   like an accepted base invite (`_send_base_visit`, see
   docs/systems/home-base.md "Shared visits").
+- Gate musters (docs/solo-and-community.md 2.3, Caleb's call: no floor
+  marks): each open gate's console (`_build_gate_console`) is a desk with
+  two screens, the write-up and the muster (group "gate_muster", its
+  "Muster" label), and a "muster:<world id>" portal in front. [F] there
+  (`PlazaView.muster_action`) asks `NetSession.muster`: "join" (only from
+  a body standing at that console in a safe zone, `muster_console_near`),
+  "take" (the squad on offer) or "leave". The server's `SocialService`
+  keeps the lists in memory (`_musters`, the "muster" action, so the
+  account service runs the same): a listing holds while its player is
+  online in the Concourse ("hub") and for `MUSTER_SECONDS`, pruned on
+  every read. `muster_rings` splits a gate's list in listing order into
+  rings of at most `MAX_SQUAD` people (a squad already made counts all its
+  members, at most one such squad a ring) and never puts two players in
+  one ring where either blocked the other (2.8); a ring of two parties or
+  more is a squad on offer (`muster_offer`). It forms once two parties
+  have taken it, joining the squad already there or led by the first who
+  took it, and later presses join it (`muster_take`). The snapshot carries
+  "muster" ({world, offer}) and "heading_out" (who is listed where, without
+  anyone blocked either way); `PlazaView.set_social` writes it on the
+  screens (`muster_text`) and the phone's Contacts shows "Heading out now"
+  with a Join (`Main.walk_to_muster`: to the Concourse if need be, then a
+  `TourGuide` light on the console until you use it). A squad that walks
+  through a gate deploys with `Raid.PORTAL_DROP`, so it lands together.
 - Mute and report (docs/solo-and-community.md 2.8): a contact's card on
   the phone has Mute (Unmute) and Report beside Block. A mute is
   `SocialService.mute` (the "contact" ["mute" / "unmute", other] action),

@@ -61,6 +61,9 @@ signal leave_server_requested
 ## Contacts' Join (a friend's or squadmate's world, `SocialService.world_of`):
 ## `Main.join_world` takes you there the way a squad portal would.
 signal join_world_requested(world_id: String)
+## Contacts' "Heading out now" Join: walk to that world's gate console in
+## the Concourse (docs/solo-and-community.md 2.3).
+signal muster_walk_requested(world_id: String)
 ## The Servers app asks `Main` to restart into a downloaded update. Online
 ## that means leaving the server first, which `Main` refuses out in a world.
 signal update_restart_requested
@@ -2018,6 +2021,7 @@ func _draw_contacts() -> void:
 		_draw_recent()
 		return
 	_draw_squad()
+	_draw_heading_out()
 	var list := contacts()
 	if list.is_empty():
 		_body.add_child(_label("Nobody else is on this server yet. Players appear here as they sign in.",
@@ -2188,6 +2192,44 @@ func _draw_squad() -> void:
 	actions.add_child(_button("Leave squad", leave_squad))
 	box.add_child(actions)
 	_body.add_child(card)
+
+
+## Contacts' "Heading out now": who is listed at each gate's console in
+## the Concourse (the snapshot's "heading_out"), with a Join that walks you
+## to that console (`muster_walk_requested`).
+func _draw_heading_out() -> void:
+	var card := _card()
+	var box: VBoxContainer = card.get_child(0)
+	box.add_child(_label("Heading out now", 19, UiTheme.INK))
+	var heading: Array = social().get("heading_out", [])
+	var mine := str(social().get("muster", {}).get("world", ""))
+	if heading.is_empty():
+		box.add_child(_label("Nobody is waiting at a gate. Use a gate's console in the Concourse to find a squad.",
+				13, Color(0.6, 0.6, 0.6)))
+	for entry: Variant in heading:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var world := Worlds.get_world(str(entry.get("world", "")))
+		if world == null:
+			continue
+		var names: PackedStringArray = []
+		for person: Variant in entry.get("people", []):
+			if typeof(person) == TYPE_DICTIONARY:
+				names.append("you" if str(person.get("id", "")) == my_id() else str(person.get("name", "")))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var shown := _label("%s · %s" % [world.display_name, ", ".join(names)], 15, UiTheme.INK)
+		shown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(shown)
+		if world.id != mine:
+			row.add_child(_button("Join", walk_to_muster.bind(world.id)))
+		box.add_child(row)
+	_body.add_child(card)
+
+
+func walk_to_muster(world_id: String) -> void:
+	if world_id != "":
+		muster_walk_requested.emit(world_id)
 
 
 func _draw_messages(draft: String) -> void:

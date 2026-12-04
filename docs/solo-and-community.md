@@ -267,6 +267,14 @@ Built from `SocialService` squads, `PlazaView`'s gate tracking and the gate
 console. Effort: medium. Server work: the `SocialService` keeps a list per
 gate; ordinary service messages, no netcode.
 
+*Built (4 December 2026):* each open gate's console is a desk with a second
+screen, the muster, beside the write-up; [F] at it lists you, takes a squad
+on offer or takes your name off. Up to four are offered one squad, it forms
+once two have taken it, and the rest join as they press. A squad through a
+gate lands together at the world's outpost. Contacts has "Heading out now"
+with a Join that brings you to the Concourse and stands a light on the
+console. The rules are in docs/systems/social-and-plaza.md "Gate musters".
+
 ### 2.4 People you met (built)
 
 The phone's Contacts gets a Recent tab: everyone you fought beside, were
@@ -317,8 +325,9 @@ war's model, since clans holding ground is the obvious next step.
 Blocking a contact exists. Mute and report are built (docs/systems/social-and-plaza.md
 "Mute and report"): mute hides a player's messages and squad lines, and a
 report is stored by the account service with their last few lines. Still to
-do: forwarding reports somewhere they are read, and the muster-ring rule
-below once the muster exists. The plan was:
+do: forwarding reports somewhere they are read. Blocked players are never
+offered a squad together at a gate's muster, and never see each other on
+its list (built 4 December 2026). The plan was:
 
 - **Mute** a player (you stop seeing their lines and emotes' sound).
 - **Report** a player from the Recent tab or Contacts, with the last few
@@ -355,7 +364,7 @@ changes what is sent and how.
 
 | # | Item | When | Effort | Server or netcode |
 | --- | --- | --- | --- | --- |
-| 2.8 | Mute, report (built), blocked never grouped | Early Access must-have | S-M | Server (account service) |
+| 2.8 | Mute, report, blocked never grouped (built) | Early Access must-have | S-M | Server (account service) |
 | 1.1 | Start new players online | Early Access must-have | S | None |
 | 1.1 | Offline counts for what can't be traded (B), built | Early Access | S-M | None |
 | 1.1 | Private Frostline expeditions (A) | First update | M-L | Server (sessions) |
@@ -363,7 +372,7 @@ changes what is sent and how.
 | 2.1 | Scheduled war events | Early Access must-have | S | Server (data only) |
 | 2.4 | People you met (Recent tab, built) | Early Access must-have | S-M | Server |
 | 2.2 | Quick-chat lines over the head | Early Access must-have | M | Netcode (small: rides the command) |
-| 2.3 | Muster at the gate consoles | Early Access must-have | M | Server |
+| 2.3 | Muster at the gate consoles (built) | Early Access must-have | M | Server |
 | 1.4 | Lone-wolf jobs | Early Access, nice to have | S | Server (contracts) |
 | 2.9 | Base visits at launch | Early Access must-have | S | None |
 | 1.3 | Quiet drops in Ashfront (built) | Early Access, nice to have | M | Server (spawns) |
