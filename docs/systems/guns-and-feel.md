@@ -25,6 +25,9 @@ date in the same PR.
   them. An energy gun (`Gun.battery`, any gun of kind "cell") loads one
   cell a reload, which fills it, and refills on its own after
   `recharge_delay`, from empty to full in `recharge_time`, put away too.
+  How a reload looks (the hand stripping, dropping, seating and racking the
+  magazine) is view only and lives in bodies-and-animation.md; it follows
+  the reload clock and never changes its length.
   An ammo can (`LootContainer.AMMO_LABEL`, dressed with the scanned
   litter can, a small prop: no sun shadow, drawn out to its size's distance, stepped over like a bag so it never blocks a vehicle unpacking,
   through `Look._limit_draw_distance`) stands beside every "cache" marker where rounds are loot,
