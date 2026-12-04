@@ -854,6 +854,20 @@ func model_kick() -> Vector2:
 			* (MODEL_KICK_AIMED if _aiming else 1.0)
 
 
+## What a round on `body` (struck in hit zone `zone`) is seen to hit, from
+## what any machine knows of it: "head", "plate" while its armor holds, or
+## "flesh" (`ShotFx.impact`). View only; the damage is settled by
+## `Combat.deal` on the authority.
+static func struck_kind(body: Actor, zone: String) -> String:
+	if body == null:
+		return ""
+	if zone == "head":
+		return "head"
+	if body.health != null and body.health.armor > 0.0:
+		return "plate"
+	return "flesh"
+
+
 ## The share of `damage` a round keeps after flying `dist` metres
 ## (`falloff_start`, `falloff_end`, `falloff_min`).
 func range_mult(dist: float) -> float:
@@ -889,7 +903,8 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			return end
 		var at: Vector3 = hit.position
 		var body := hit.collider as Actor
-		ShotFx.impact(actor.get_parent(), fx, at, hit.get("normal", Vector3.ZERO), body != null, tracer_color)
+		ShotFx.impact(actor.get_parent(), fx, at, hit.get("normal", Vector3.ZERO), body != null, tracer_color,
+				struck_kind(body, str(hit.get("zone", ""))), dir)
 		Sfx.impact(at, hit.collider, body != null, actor)
 		if body != null:
 			if not body in struck:
