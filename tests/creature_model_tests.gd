@@ -29,7 +29,7 @@ static func run(t: Node) -> void:
 						"%s's marks run windup, blow, follow-through, ready" % def["attack_clip"])
 				t.check((clip["anim"] as Animation).length * float(clip["fps"]) >= float(m["ready"]) - 1.0,
 						"%s's clip lasts until it is back at ready" % def["attack_clip"])
-	t.check(models >= 9, "the marsh's beasts all name a sculpted model (%d)" % models)
+	t.check(models >= 10, "the marsh's beasts and the feral all name a sculpted model (%d)" % models)
 
 	# Worn on the skeleton: one skinned mesh, every bind on one of its bones.
 	var scene := load(SKELETON_SCENE) as PackedScene
