@@ -33,6 +33,7 @@ extends Node3D
 ## "portal" with a "destination" and a "label".
 
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
+const PlazaViewScript := preload("res://core/social/plaza_view.gd")
 const MEGACITY := preload("res://worlds/plaza/megacity.gd")
 const PLAZA_DRESS := preload("res://worlds/plaza/plaza_dress.gd")
 
@@ -775,12 +776,15 @@ static func gate_stakes(world: WorldDef) -> Array:
 	return ["%s  ·  %s  ·  %s" % [words[risk], fight, loss], colors[risk]]
 
 
-## A gate's console: a lectern beside the arch whose screen carries the
-## world's full write-up, close enough to read when you walk up to it and
-## not drawn from across the plaza.
+## A gate's console: a desk beside the arch with two screens, close enough
+## to read when you walk up to it and not drawn from across the plaza. The
+## left carries the world's full write-up; the right is the gate's muster
+## (docs/solo-and-community.md 2.3): who is heading out through it, filled
+## by `PlazaView.refresh_muster`. Using the desk ("muster:<world id>") lists
+## you there and takes a squad on offer.
 func _build_gate_console(world: WorldDef, at: Vector3, stakes: Array) -> void:
 	var tilt := deg_to_rad(-35.0)
-	_solid(Vector3(1.5, 1.0, 0.5), at + Vector3(0, 0.5, 0), DARK)
+	_solid(Vector3(1.5 + MUSTER_SHIFT, 1.0, 0.5), at + Vector3(MUSTER_SHIFT * 0.5, 0.5, 0), DARK)
 	var head := Node3D.new()
 	head.name = "GateConsole_%s" % world.id
 	head.position = at + Vector3(0, 1.12, 0.05)
@@ -808,8 +812,26 @@ func _build_gate_console(world: WorldDef, at: Vector3, stakes: Array) -> void:
 	text.visibility_range_end_margin = 3.0
 	text.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	head.add_child(text)
+	# The muster's screen, the same glass to the right.
+	var muster := Node3D.new()
+	muster.name = "GateMuster_%s" % world.id
+	muster.position = at + Vector3(MUSTER_SHIFT, 1.12, 0.05)
+	muster.rotation.x = tilt
+	add_child(muster)
+	muster.add_to_group("gate_muster")
+	muster.set_meta("world_id", world.id)
+	_part(muster, Vector3(1.6, 1.0, 0.06), Vector3.ZERO, DARK_GLASS)
+	_part(muster, Vector3(1.6, 0.04, 0.07), Vector3(0, 0.5, 0), stakes[1], true)
+	var list := text.duplicate() as Label3D
+	list.name = "Muster"
+	list.text = PlazaViewScript.muster_text(world, [], {})
+	muster.add_child(list)
+	_add_portal("muster:%s" % world.id, "Head out to %s with others" % world.display_name,
+			at + Vector3(MUSTER_SHIFT * 0.5, 0, 1.1), 1.3)
 
 
+## How far right of the write-up the muster's screen sits, metres.
+const MUSTER_SHIFT := 1.7
 ## The arches of the gate terrace, left to right: {at, color, world_id ("" for
 ## a sealed one), portal, max_players, fins (the lit trims either side),
 ## glimpse (the doorway's view, or null), meters (its two panels, or none)}.

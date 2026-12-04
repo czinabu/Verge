@@ -643,6 +643,247 @@ func _expire(now: float) -> void:
 			_invites.erase(invite_id)
 
 
+# --- Musters (docs/solo-and-community.md 2.3) --------------------------------
+# Finding a squad at the gates: a player who uses an open gate's console in
+# the Concourse is listed as heading to that world, and everyone sees who is
+# (the console's screen and the phone's "Heading out now"). Two to four
+# listed at one gate are offered one squad: a press each takes it, and the
+# squad forms as soon as two have taken it (the rest join as they press).
+# Players who blocked each other, either way, are never offered a squad
+# together. Musters live in memory, like squads: a listing lasts while its
+# player stays in the Concourse ("hub") and online, for `MUSTER_SECONDS` at
+# most, and every read drops the stale ones.
+
+## How long a listing lasts without being renewed, in seconds.
+const MUSTER_SECONDS := 600.0
+
+var _musters := {}       # account id -> [world id, unix seconds listed], in listing order
+var _muster_ready := {}  # account id -> true: took the squad on offer
+
+
+## Lists `account_id` as heading to `world_id`, at that gate's console. They
+## must be online in the Concourse; a listing elsewhere is moved here.
+func muster_join(account_id: String, world_id: String, now := -1.0) -> Dictionary:
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	var world := Worlds.get_world(world_id)
+	if world == null or world.safe_zone or not Worlds.raid_worlds().has(world):
+		return _fail("That gate is not open.")
+	if not _online.has(account_id) or where(account_id) != "hub":
+		return _fail("Use a gate's console in the Concourse to head out with others.")
+	var was: Array = _musters.get(account_id, [])
+	if not was.is_empty() and str(was[0]) == world_id:
+		# Listed again: renewed, keeping their place in the line.
+		was[1] = now
+		return {"ok": true, "world": world_id}
+	_musters.erase(account_id)
+	_muster_ready.erase(account_id)
+	_musters[account_id] = [world_id, now]
+	return {"ok": true, "world": world_id}
+
+
+## Takes `account_id` off whichever muster they are on. Returns whether they were.
+func muster_leave(account_id: String) -> bool:
+	_muster_ready.erase(account_id)
+	return _musters.erase(account_id)
+
+
+## The world `account_id` is listed for, or "".
+func muster_world(account_id: String, now := -1.0) -> String:
+	_prune_musters(now)
+	return str(_musters.get(account_id, ["", 0.0])[0])
+
+
+## Everyone listed for `world_id`, first listed first.
+func muster_listed(world_id: String, now := -1.0) -> Array[String]:
+	_prune_musters(now)
+	var out: Array[String] = []
+	for account_id: String in _musters:
+		if str(_musters[account_id][0]) == world_id:
+			out.append(account_id)
+	return out
+
+
+## The muster for `world_id` split into rings: each ring a list of listed
+## players (first listed first) who would make one squad. A ring holds at
+## most `MAX_SQUAD` people, counting the whole squad of anyone already in
+## one, at most one squad already made, and never two people of whom either
+## blocked the other. Players fill the earliest ring they fit.
+func muster_rings(world_id: String, now := -1.0) -> Array[Array]:
+	var rings: Array[Array] = []
+	for account_id in muster_listed(world_id, now):
+		var placed := false
+		for ring: Array in rings:
+			if _fits_ring(ring, account_id):
+				ring.append(account_id)
+				placed = true
+				break
+		if not placed:
+			rings.append([account_id])
+	return rings
+
+
+## Whoever `account_id` brings into a ring: their squad, or themselves.
+func _party_of(account_id: String) -> Array[String]:
+	var members := squad_members(account_id)
+	if members.is_empty():
+		members.append(account_id)
+	return members
+
+
+## Everyone a ring stands for, its listed players' squads included.
+func _ring_people(ring: Array) -> Array[String]:
+	var out: Array[String] = []
+	for listed: String in ring:
+		for member in _party_of(listed):
+			if member not in out:
+				out.append(member)
+	return out
+
+
+## How many apart parties (a squad, or one player) a ring holds: an offer
+## needs two.
+func _ring_parties(ring: Array) -> int:
+	var seen := {}
+	for listed: String in ring:
+		var squad := squad_of(listed)
+		seen[squad if squad != "" else "solo:" + listed] = true
+	return seen.size()
+
+
+func _fits_ring(ring: Array, account_id: String) -> bool:
+	var people := _ring_people(ring)
+	var mine := _party_of(account_id)
+	var squad := squad_of(account_id)
+	if squad != "":
+		for listed: String in ring:
+			if squad_of(listed) != "" and squad_of(listed) != squad:
+				return false
+	var count := people.size()
+	for member in mine:
+		if member not in people:
+			count += 1
+	if count > MAX_SQUAD:
+		return false
+	for member in mine:
+		for other in people:
+			if member != other and (has_blocked(member, other) or has_blocked(other, member)):
+				return false
+	return true
+
+
+## The ring `account_id` is in at their gate, or [].
+func _ring_of(account_id: String, now: float) -> Array:
+	var world := muster_world(account_id, now)
+	if world == "":
+		return []
+	for ring: Array in muster_rings(world, now):
+		if account_id in ring:
+			return ring
+	return []
+
+
+## The squad on offer to `account_id` at their gate ({} for none): "world",
+## "members" ({id, name, ready, squad} for everyone the ring stands for, in
+## order) and whether they took it ("ready"). Only while the ring holds two
+## parties or more: once everyone in it is one squad there is nothing to take.
+func muster_offer(account_id: String, now := -1.0) -> Dictionary:
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	var ring := _ring_of(account_id, now)
+	if _ring_parties(ring) < 2:
+		return {}
+	var mine := squad_of(account_id)
+	var shown: Array[Dictionary] = []
+	for member in _ring_people(ring):
+		shown.append({"id": member, "name": name_of(member), "ready": _muster_ready.has(member)
+				or (squad_of(member) != "" and _ring_ready_squad(ring, squad_of(member))),
+				"squad": mine != "" and squad_of(member) == mine})
+	return {"world": muster_world(account_id, now), "members": shown,
+			"ready": _muster_ready.has(account_id) or (mine != "" and _ring_ready_squad(ring, mine))}
+
+
+## Whether a squad in `ring` took the offer (any of its listed players did).
+func _ring_ready_squad(ring: Array, squad: String) -> bool:
+	for listed: String in ring:
+		if squad_of(listed) == squad and _muster_ready.has(listed):
+			return true
+	return false
+
+
+## `account_id` takes the squad on offer at their gate. Once two parties in
+## the ring have taken it they are one squad: everyone who took it joins the
+## squad already in the ring, else the first who took it leads a new one.
+## Returns {"ok", "joined": the account ids just put in the squad, "squad":
+## everyone now in it, "world"}.
+func muster_take(account_id: String, now := -1.0) -> Dictionary:
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	var ring := _ring_of(account_id, now)
+	if ring.is_empty():
+		return _fail("You are not heading out from a gate.")
+	if _ring_parties(ring) < 2:
+		return _fail("Nobody else is heading out with you yet.")
+	_muster_ready[account_id] = true
+	var took: Array[String] = []
+	var leader := ""
+	for listed: String in ring:
+		if not _muster_ready.has(listed):
+			continue
+		took.append(listed)
+		if squad_of(listed) != "" and leader == "":
+			leader = squad_members(listed)[0]
+	var parties := {}
+	for listed in took:
+		parties[squad_of(listed) if squad_of(listed) != "" else "solo:" + listed] = true
+	var world := muster_world(account_id, now)
+	if parties.size() < 2:
+		return {"ok": true, "joined": [] as Array[String], "squad": [] as Array[String], "world": world}
+	if leader == "":
+		leader = took[0]
+	var joined: Array[String] = []
+	for listed in took:
+		if listed == leader or (squad_of(listed) != "" and squad_of(listed) == squad_of(leader)):
+			continue
+		if join_squad(listed, leader).ok:
+			joined.append(listed)
+	if not joined.is_empty() and leader not in joined:
+		joined.push_front(leader)
+	return {"ok": true, "joined": joined, "squad": squad_members(leader), "world": world}
+
+
+## "Heading out now" as `account_id` sees it: each world with someone
+## listed, in the gates' order, as {world, people: [{id, name}]}. Nobody who
+## blocked them, or whom they blocked, is shown.
+func heading_out(account_id: String, now := -1.0) -> Array[Dictionary]:
+	_prune_musters(now)
+	var out: Array[Dictionary] = []
+	for world in Worlds.raid_worlds():
+		var people: Array[Dictionary] = []
+		for listed: String in _musters:
+			if str(_musters[listed][0]) != world.id:
+				continue
+			if listed != account_id and (has_blocked(account_id, listed) or has_blocked(listed, account_id)):
+				continue
+			people.append({"id": listed, "name": name_of(listed)})
+		if not people.is_empty():
+			out.append({"world": world.id, "people": people})
+	return out
+
+
+## Drops listings whose player went offline, left the Concourse or listed
+## too long ago.
+func _prune_musters(now := -1.0) -> void:
+	if _musters.is_empty():
+		return
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	for account_id: String in _musters.keys():
+		if not _online.has(account_id) or where(account_id) != "hub" \
+				or now - float(_musters[account_id][1]) > MUSTER_SECONDS:
+			muster_leave(account_id)
+
+
 # --- News --------------------------------------------------------------------
 
 ## Server news first, then the game's own.
@@ -677,6 +918,8 @@ func load_server_news(path: String) -> void:
 ## muted: account ids this player muted (`NetSession.has_muted` on a client).
 ## messages: [{id, from, from_name, to, to_name, text, time}], oldest first.
 ## invites: open invites to this player.
+## muster: {world: the gate they are listed at or "", offer: `muster_offer`}.
+## heading_out: `heading_out`, who is listed at which gate.
 func snapshot(account_id: String, now := -1.0) -> Dictionary:
 	var record := _record(account_id)
 	var contacts: Array[Dictionary] = []
@@ -705,6 +948,8 @@ func snapshot(account_id: String, now := -1.0) -> Dictionary:
 		"invites": invites_for(account_id, now),
 		"news": news(),
 		"squad": _squad_entry(account_id),
+		"muster": {"world": muster_world(account_id, now), "offer": muster_offer(account_id, now)},
+		"heading_out": heading_out(account_id, now),
 	}
 
 
@@ -749,6 +994,7 @@ const EVERYONE := "*"
 ##   "report" [other, reason]
 ##   "squad" ["leave"]
 ##   "visit" [owner]: drop in on a squadmate's base without an invite
+##   "muster" ["join", world id] / ["leave", ""] / ["take", ""]: a gate's console
 ## Returns the call's own answer ("ok", "error", and what it made) plus
 ##   "tell": the account ids whose `snapshot` changed (`EVERYONE` for all), and
 ##   "notices": account id -> lines to show them now.
@@ -824,9 +1070,46 @@ func run(action: String, account_id: String, args: Array) -> Dictionary:
 		for member: String in left:
 			tell.append(member)
 			notices[member] = ["%s left the squad." % name_of(account_id)]
+	elif action == "muster" and _are(args, [TYPE_STRING, TYPE_STRING]):
+		result = _run_muster(account_id, str(args[0]), str(args[1]).left(32), notices)
+		# Who is heading out shows on every phone and console.
+		if result.ok:
+			tell = [EVERYONE]
 	result["tell"] = tell
 	result["notices"] = notices
 	return result
+
+
+func _run_muster(account_id: String, op: String, world_id: String, notices: Dictionary) -> Dictionary:
+	var now := Time.get_unix_time_from_system()
+	match op:
+		"join":
+			var before := _ring_of(account_id, now)
+			var listed := muster_join(account_id, world_id, now)
+			if not listed.ok:
+				return listed
+			var ring := _ring_of(account_id, now)
+			if _ring_parties(ring) >= 2 and before != ring:
+				var world := Worlds.get_world(world_id)
+				for other: String in ring:
+					if other != account_id:
+						notices[other] = ["%s is heading to %s too: take the squad at the gate's console." % [
+								name_of(account_id), world.display_name]]
+			return listed
+		"leave":
+			return {"ok": true} if muster_leave(account_id) else _fail("You are not heading out from a gate.")
+		"take":
+			var taken := muster_take(account_id, now)
+			if taken.ok and not (taken.joined as Array).is_empty():
+				var world := Worlds.get_world(str(taken.world))
+				var names: PackedStringArray = []
+				for member: String in taken.squad:
+					names.append(name_of(member))
+				for member: String in taken.squad:
+					notices[member] = ["Squad for %s: %s. Step through the gate together." % [
+							world.display_name if world else "the gate", ", ".join(names)]]
+			return taken
+	return _fail("That did not work.")
 
 
 ## What an invite says to whoever gets it.
