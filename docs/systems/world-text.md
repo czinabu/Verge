@@ -41,6 +41,10 @@ to date in the same PR.
 - A plate follows its words when they change (a countdown, a board of
   times): `Look._refit_holo_labels` looks at `holo_refits_per_frame`
   labels a frame, in turn, never all of them.
+- A plate that turns to face you keeps its node's scale, as a `Label3D`'s
+  own billboard does, so words under a shrunk parent (the room names on the
+  base's plan table, a miniature) get a plate and beam their own size, not
+  a full-size wall over the table.
 - Never put a `ShaderMaterial` on a `Label3D` itself: Godot does not hand
   the glyph texture to an override, so the words vanish into boxes.
 
@@ -49,4 +53,8 @@ to date in the same PR.
 `tests/holo_text_tests.gd` checks the colours, which labels get plates,
 the opt-outs, shared materials and refitting. The drafts render on the
 Test Range: `visual_check.tscn -- <dir> --holo-text-only` (plain, words
-only, and as dressed in the game, near and far).
+only, and as dressed in the game, near and far). The plan table's names:
+`--holo-plan-only` (`--tag`, `--bare` for no plates). To find a plate out of
+proportion anywhere, `--holo-survey-only [--place <id>]` lists every plated
+label in the base, the Concourse and each world with the size its words and
+plate are drawn at, flagging scaled, big and small ones.

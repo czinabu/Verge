@@ -162,7 +162,10 @@ date in the same PR.
   the lane between worlds (Caleb: "instant like you walk into them and get
   transported into the portal effect in real time";
   `gate_walk_in_time` is 0, and above 0 it counts down on the gate's face
-  and stepping out cancels). [F] goes at once too. A gate that took you
+  and stepping out cancels). Only stepping through the face counts: such a
+  portal carries a `walk_box` (a thin slab at the arch or lift door,
+  `PlazaView.portal_at`), never a circle round it, and [F] does nothing
+  there (Caleb: you have to walk through it). A gate that took you
   waits for you to step out, and none takes you before you have stood
   outside every portal once, so arriving in one's reach never sends you
   back out (`step_walk_in`). A gate to a world the server lacks, or one

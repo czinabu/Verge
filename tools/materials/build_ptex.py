@@ -33,6 +33,8 @@ MATERIALS = {
     "frost_rock": (2.0, 6.0),
     "river_ice": (1.5, 4.0),
     "thin_ice": (1.5, 4.0),
+    "wood_planks": (2.0, 2.0),
+    "leather": (2.0, 1.0),
 }
 
 

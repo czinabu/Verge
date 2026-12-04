@@ -168,9 +168,11 @@ static func run(t: Node) -> void:
 		for node in t.get_tree().get_nodes_in_group("portal"):
 			if main.raid.map.is_ancestor_of(node) and node.get_meta("destination", "") == "world:ashfront":
 				gate = node
-		t.check(gate != null and PlazaView.portal_at(main.raid, gate.global_position) == gate
-				and PlazaView.portal_at(main.raid, Vector3(0, 0, 20)) == null, "standing in a gate offers the trip")
-		t.check(gate != null and PlazaView.prompt_for(gate, main.net.routes).begins_with("[F]")
+		t.check(gate != null and PlazaView.portal_at(main.raid, gate.to_global(Vector3(0, 0, -1.5))) == gate
+				and PlazaView.portal_at(main.raid, gate.global_position) == null
+				and PlazaView.portal_at(main.raid, Vector3(0, 0, 20)) == null,
+				"only stepping through a gate's face offers the trip, not standing near it")
+		t.check(gate != null and PlazaView.prompt_for(gate, main.net.routes) == str(gate.get_meta("label"))
 				and PlazaView.prompt_for(gate, {}).contains("closed"), "a gate to a world the server lacks is closed")
 		# Up once the place stands (a client's Concourse is built a step a
 		# frame under the lane).
