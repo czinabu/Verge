@@ -46,6 +46,11 @@ static func _dressed_by_look(t: Node) -> void:
 	var before := (plate.mesh as QuadMesh).size
 	t.check(before.x > HoloText.words_size(sign).x, "the plate is wider than its words")
 	t.check(plate.material_override == (_label_plate(sign, root)), "plates alike share one material")
+	# A plate that turns to face you keeps its node's scale, as its words do:
+	# under a shrunk miniature (the base's plan table) it must shrink too.
+	for mode: int in [BaseMaterial3D.BILLBOARD_ENABLED, BaseMaterial3D.BILLBOARD_FIXED_Y]:
+		var code := (HoloText._material(mode, false, false).shader as Shader).code
+		t.check(code.contains("length(MODEL_MATRIX[0].xyz)"), "a billboard plate keeps its scale (mode %d)" % mode)
 	sign.text = "THE PIT  ·  BOUT 12 STARTS IN 0:30"
 	await t.frames(Look.holo_refits_per_frame + 8)
 	t.check((plate.mesh as QuadMesh).size.x > before.x + 0.5, "the plate follows its words when they change")
