@@ -3,62 +3,79 @@
 	"buildings": [
 		{
 			"kind": "civic",
-			"file": "civic_240x60x90",
+			"file": "civic_station_240x60x90",
 			"w": 24.0,
 			"d": 6.0,
 			"h": 9.0,
 			"storey": 4.5,
-			"bay": 8.0
+			"bay": 8.0,
+			"style": "station"
 		},
 		{
 			"kind": "civic",
-			"file": "civic_320x140x120",
+			"file": "civic_hall_320x140x120",
 			"w": 32.0,
 			"d": 14.0,
 			"h": 12.0,
 			"storey": 4.0,
-			"bay": 10.0
-		},
-		{
-			"kind": "residence",
-			"file": "residence_130x120x300",
-			"w": 13.0,
-			"d": 12.0,
-			"h": 30.0,
-			"storey": 3.75
-		},
-		{
-			"kind": "residence",
-			"file": "residence_130x120x460",
-			"w": 13.0,
-			"d": 12.0,
-			"h": 46.0,
-			"storey": 3.53846153846154
-		},
-		{
-			"kind": "residence",
-			"file": "residence_130x120x380",
-			"w": 13.0,
-			"d": 12.0,
-			"h": 38.0,
-			"storey": 3.45454545454545
-		},
-		{
-			"kind": "residence",
-			"file": "residence_130x120x520",
-			"w": 13.0,
-			"d": 12.0,
-			"h": 52.0,
-			"storey": 3.71428571428571
+			"bay": 10.0,
+			"style": "hall"
 		},
 		{
 			"kind": "civic",
-			"file": "civic_220x140x100",
+			"file": "civic_lobby_320x140x120",
+			"w": 32.0,
+			"d": 14.0,
+			"h": 12.0,
+			"storey": 4.0,
+			"bay": 10.0,
+			"style": "lobby"
+		},
+		{
+			"kind": "residence",
+			"file": "residence_loggia_130x120x300",
+			"w": 13.0,
+			"d": 12.0,
+			"h": 30.0,
+			"storey": 3.75,
+			"style": "loggia"
+		},
+		{
+			"kind": "residence",
+			"file": "residence_braced_130x120x460",
+			"w": 13.0,
+			"d": 12.0,
+			"h": 46.0,
+			"storey": 3.53846153846154,
+			"style": "braced"
+		},
+		{
+			"kind": "residence",
+			"file": "residence_ribbon_130x120x380",
+			"w": 13.0,
+			"d": 12.0,
+			"h": 38.0,
+			"storey": 3.45454545454545,
+			"style": "ribbon"
+		},
+		{
+			"kind": "residence",
+			"file": "residence_spine_130x120x520",
+			"w": 13.0,
+			"d": 12.0,
+			"h": 52.0,
+			"storey": 3.71428571428571,
+			"style": "spine"
+		},
+		{
+			"kind": "civic",
+			"file": "civic_arena_220x140x100",
 			"w": 22.0,
 			"d": 14.0,
 			"h": 10.0,
 			"storey": 5.0,
-			"bay": 10.0
+			"bay": 10.0,
+			"style": "arena"
 		}
 	]
 }

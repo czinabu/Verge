@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dsxbpl72ftwtx"
-path="res://.godot/imported/residence_130x120x460.glb-53dc40722b04f98d054ccae053ee6185.scn"
+uid="uid://nn4j78pj1ptb"
+path="res://.godot/imported/residence_loggia_130x120x300.glb-44587ad507ccac2bd68c67818a611986.scn"
 
 [deps]
 
-source_file="res://assets/buildings/plaza/residence_130x120x460.glb"
-dest_files=["res://.godot/imported/residence_130x120x460.glb-53dc40722b04f98d054ccae053ee6185.scn"]
+source_file="res://assets/buildings/plaza/residence_loggia_130x120x300.glb"
+dest_files=["res://.godot/imported/residence_loggia_130x120x300.glb-44587ad507ccac2bd68c67818a611986.scn"]
 
 [params]
 

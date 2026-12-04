@@ -122,3 +122,32 @@ def roof(b: Builder, w: float, d: float, h: float, rng, units: int = 2) -> None:
 		b.box((x - sx * 0.5, y - sy * 0.5, h), (x + sx * 0.5, y + sy * 0.5, h + 0.55), "metal", top="concrete_dark")
 		b.box((x - sx * 0.5 - 0.01, y - sy * 0.5 - 0.01, h + 0.42), (x + sx * 0.5 + 0.01, y + sy * 0.5 + 0.01, h + 0.46),
 				"trim", skip=("-z", "+z"))
+
+
+def beam(b: Builder, a, c, side, w: float, t: float, mat: str) -> None:
+	"""A square-ish bar from point `a` to point `c`, `w` wide along `side`
+	(a direction roughly across it) and `t` thick the other way."""
+	from mathutils import Vector
+	a = Vector(a)
+	c = Vector(c)
+	z = (c - a)
+	if z.length < 1e-6:
+		return
+	z.normalize()
+	x = Vector(side)
+	x = (x - z * x.dot(z)).normalized()
+	y = z.cross(x)
+	hx = x * (w * 0.5)
+	hy = y * (t * 0.5)
+	ends = []
+	for p in (a, c):
+		ends.append([p - hx - hy, p + hx - hy, p + hx + hy, p - hx + hy])
+	mid = (a + c) * 0.5
+	(p0, p1) = ends
+	for i in range(4):
+		j = (i + 1) % 4
+		quad = [p0[i], p0[j], p1[j], p1[i]]
+		centre = sum(quad, Vector()) / 4.0
+		b.face(quad, mat, centre - (mid + z * (centre - mid).dot(z)))
+	b.face(p0, mat, -z)
+	b.face(p1, mat, z)

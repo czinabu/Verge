@@ -1209,7 +1209,8 @@ func _show_vehicle(id: String, at: Vector3, yaw: float) -> void:
 ## At the far end of Market Row: the transit hall, the way off the server.
 func _build_transit() -> void:
 	var at := TRANSIT_AT
-	_building("civic", 24.0, 6.0, 9.0, at + Vector3(0, 0, 7.0), PI, Color(1.0, 0.55, 0.5), 3.0, {"bay": 8.0})
+	_building("civic", 24.0, 6.0, 9.0, at + Vector3(0, 0, 7.0), PI, Color(1.0, 0.55, 0.5), 3.0,
+			{"bay": 8.0, "style": "station"})
 	_solid(Vector3(7, 6, 0.6), at + Vector3(0, 3, 3.9), DARK)
 	_part(self, Vector3(5.6, 4.8, 0.05), at + Vector3(0, 2.6, 3.55), Color(1.0, 0.5, 0.45).darkened(0.7), true)
 	_add_portal("leave", "Leave the server", at, 2.6)
@@ -1240,7 +1241,8 @@ func _build_civic_square() -> void:
 func _build_clan_hall() -> void:
 	var at := CLAN_HALL_AT
 	var purple := Color(0.85, 0.6, 1.0)
-	_building("civic", 32.0, 14.0, 12.0, at + Vector3(9, 0, 0), -PI / 2.0, purple, 4.0, {"bay": 10.0})
+	_building("civic", 32.0, 14.0, 12.0, at + Vector3(9, 0, 0), -PI / 2.0, purple, 4.0,
+			{"bay": 10.0, "style": "hall"})
 	_solid(Vector3(5, 0.5, 14), at + Vector3(0.5, 6.0, 0), DARK)
 	for z: float in [-6.5, 6.5]:
 		_solid(Vector3(0.8, 6.0, 0.8), at + Vector3(-1.4, 3.0, z), STEEL)
@@ -1433,7 +1435,8 @@ func _build_residences() -> void:
 	var blue := Color(0.5, 0.85, 1.0)
 	_slab(Vector3(72, 0.03, 70), RESIDENCES, PAVING, 0.0)
 	var at := QUARTERS_AT
-	_building("civic", 32.0, 14.0, 12.0, at + Vector3(-9, 0, 0), PI / 2.0, blue, 4.0, {"bay": 10.0})
+	_building("civic", 32.0, 14.0, 12.0, at + Vector3(-9, 0, 0), PI / 2.0, blue, 4.0,
+			{"bay": 10.0, "style": "lobby"})
 	# The lift: a lit door in a steel frame, a canopy over it.
 	_solid(Vector3(0.4, 0.4, 9), at + Vector3(-0.6, 5.4, 0), DARK)
 	for z: float in [-2.2, 2.2]:
@@ -1452,7 +1455,8 @@ func _build_residences() -> void:
 		var base: Vector3 = blocks[i][0]
 		var tall: float = blocks[i][1]
 		# Each block's front faces the avenue between them.
-		_building("residence", 13.0, 12.0, tall, base, 0.0 if base.z < 0.0 else PI, [blue, MAGENTA][i % 2], 5.0)
+		_building("residence", 13.0, 12.0, tall, base, 0.0 if base.z < 0.0 else PI, [blue, MAGENTA][i % 2], 5.0,
+				{"style": ["loggia", "braced", "ribbon", "spine"][i]})
 		_part(self, Vector3(3.0, 3.2, 0.06), base + Vector3(0, 1.6, -6.03 if base.z > 0.0 else 6.03),
 				WARM.darkened(0.4), true)
 	for z: float in [-13.0, 13.0]:
@@ -1467,7 +1471,8 @@ func _build_arena_gate() -> void:
 	var yaw := -deg_to_rad(ARENA_BEARING)
 	var facing := Basis(Vector3.UP, yaw)
 	var red := Color(1.0, 0.3, 0.35)
-	_building("civic", 22.0, 14.0, 10.0, at + facing * Vector3(0, 0, -8.6), yaw, red, 5.0, {"bay": 10.0})
+	_building("civic", 22.0, 14.0, 10.0, at + facing * Vector3(0, 0, -8.6), yaw, red, 5.0,
+			{"bay": 10.0, "style": "arena"})
 	_solid(Vector3(1.6, 8.0, 2.4), at + facing * Vector3(-4.0, 4.0, 0), DARK, yaw)
 	_solid(Vector3(1.6, 8.0, 2.4), at + facing * Vector3(4.0, 4.0, 0), DARK, yaw)
 	_solid(Vector3(9.6, 1.4, 2.4), at + facing * Vector3(0, 8.7, 0), STEEL, yaw)
@@ -2035,8 +2040,9 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 	# The game's storey, which the model's floors and the rooms drawn
 	# behind its glass both follow: homes about 3.6 m, halls about 4.5 m.
 	var storey := h / maxf(1.0, roundf(h / (3.6 if kind == "residence" else 4.5)))
-	var entry := {"kind": kind, "file": "%s_%dx%dx%d" % [kind, roundi(w * 10.0), roundi(d * 10.0), roundi(h * 10.0)],
-			"w": w, "d": d, "h": h, "storey": storey}
+	# Each building is one of a kind: its style names its file.
+	var entry := {"kind": kind, "file": "%s_%s_%dx%dx%d" % [kind, str(extra.get("style", kind)), roundi(w * 10.0),
+			roundi(d * 10.0), roundi(h * 10.0)], "w": w, "d": d, "h": h, "storey": storey}
 	entry.merge(extra)
 	var size := Vector3(w, h, d)
 	var place := Transform3D(Basis(Vector3.UP, yaw), foot + Vector3(0, h * 0.5, 0))
@@ -2046,7 +2052,56 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 		_shadow_parts.append([size, place])
 	else:
 		_add_seams(place.origin, size, yaw, color, spacing)
+	# What its style stands on its roof is solid too, drawn plain where the
+	# model is missing.
+	var turn := Transform3D(Basis(Vector3.UP, yaw), foot)
+	for part: Variant in _crown_solids(entry):
+		if part is Array:
+			_solid(part[0], turn * (part[1] as Vector3), WALL, yaw, true, not modelled)
+		else:
+			var hull := ConvexPolygonShape3D.new()
+			var points := PackedVector3Array()
+			for p: Vector3 in part:
+				points.append(turn * p)
+			hull.points = points
+			_solid_shape(hull, Vector3.ZERO)
 	_buildings.append({"model": entry, "foot": foot, "yaw": yaw, "color": color, "modelled": modelled})
+
+
+## The solid pieces a district building's style stands on its roof, in
+## the building's own frame (its foot at the origin, its front +Z): a box
+## ([size, centre]) or the points of a hull (a PackedVector3Array). The
+## same sizes as the Blender models (`tools/blender/buildings/civic.py`,
+## `residence.py`): the clan hall's stepped crown, the quarters' lift
+## shaft, the transit hall's vault and the spine block's lanterns.
+static func _crown_solids(entry: Dictionary) -> Array:
+	var w: float = entry["w"]
+	var d: float = entry["d"]
+	var h: float = entry["h"]
+	var out := []
+	match str(entry.get("style", "")):
+		"hall":
+			var bay: float = entry.get("bay", 8.0)
+			var steps := [[bay * 0.5 + 0.4, 0.9], [bay * 0.35, 1.7], [bay * 0.18, 2.5]]
+			for k in steps.size():
+				var deep := 1.3 + 0.6 * k
+				var rise: float = steps[k][1]
+				out.append([Vector3(float(steps[k][0]) * 2.0, rise, deep), Vector3(0, h + rise * 0.5, d * 0.5 + 0.1 - deep * 0.5)])
+		"lobby":
+			out.append([Vector3(3.2, 2.7, 3.2), Vector3(0, h + 1.35, -(d * 0.5 - 2.2))])
+		"station":
+			var hull := PackedVector3Array()
+			for x: float in [-w * 0.5 + 0.5, w * 0.5 - 0.5]:
+				for s in 9:
+					var t := s / 8.0
+					hull.append(Vector3(x, h + 2.6 * sin(PI * t), d * 0.5 - 0.5 - (d - 1.0) * t))
+			out.append(hull)
+		"spine":
+			for z: float in [1.0, -1.0]:
+				out.append([Vector3(2.4, 2.6, 1.7), Vector3(0, h + 1.3, z * (d * 0.5 - 0.75))])
+			for x: float in [1.0, -1.0]:
+				out.append([Vector3(1.7, 2.6, 2.4), Vector3(x * (w * 0.5 - 0.75), h + 1.3, 0)])
+	return out
 
 
 ## What Blender models for this map (`tools/blender/game_buildings.gd`

@@ -34,11 +34,23 @@ date in the same PR.
   from the Concourse's own kit (`tools/blender/buildings/concourse.py`:
   glass curtain walls behind steel fins, alloy panels, floor plates, lit
   seams, loggias, canopies; never worn or broken), archetypes `civic.py`
-  and `residence.py`. A map makes each through `_building` (`w` across its
-  front, `d` deep, `h` tall, its foot, the way its front faces, its accent
-  colour): its solid box is the collision whatever is drawn, and it is
-  listed in `building_models` with the storey both the model's floors and
-  the rooms drawn behind its glass follow. Where `Look` draws and the
+  and `residence.py`. Each building is one of a kind (Caleb's call): its
+  `style` picks its design and names its file (the clan hall's colonnade
+  and stepped crown, the quarters' deep floor bands and lift shaft, the
+  arena gatehouse's ribs, buttresses and roof blades, the transit hall's
+  departures band and vault; the apartment blocks' loggias, X-braced
+  exoskeleton, wraparound balconies and lit glass spine). A map makes each
+  through `_building` (`w` across its front, `d` deep, `h` tall, its foot,
+  the way its front faces, its accent colour, its style): its solid box is
+  the collision whatever is drawn, and it is listed in `building_models`
+  with the storey both the model's floors and the rooms drawn behind its
+  glass follow. What a style stands on the roof that you could bump into
+  (the hall's crown, the lift shaft, the vault, the spine's lanterns) is
+  solid to the same sizes, from `_crown_solids`, which mirrors the Blender
+  modules' numbers: change one and change the other. Anything else on a
+  roof stays knee-high or stands outside the walls, and anything proud of
+  a wall below head height stays within a hand of it (0.35 m), so
+  `tests/collision_tests.gd` finds nothing to walk through. Where `Look` draws and the
   model is there, the box is drawn only into the sun's shadow (all of
   them one shadow-only mesh, `BuildingShadows`) and the model carries the
   lit seams (`_dress_buildings`, the kit's names dressed by

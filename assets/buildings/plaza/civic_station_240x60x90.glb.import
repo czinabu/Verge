@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://br3phkitsx0os"
-path="res://.godot/imported/civic_320x140x120.glb-bb70be34b447fa464cd8b9dcc8a66bab.scn"
+uid="uid://fgio7odst8s6"
+path="res://.godot/imported/civic_station_240x60x90.glb-eb1a23aed909fe05206b6a2a7ec73ed1.scn"
 
 [deps]
 
-source_file="res://assets/buildings/plaza/civic_320x140x120.glb"
-dest_files=["res://.godot/imported/civic_320x140x120.glb-bb70be34b447fa464cd8b9dcc8a66bab.scn"]
+source_file="res://assets/buildings/plaza/civic_station_240x60x90.glb"
+dest_files=["res://.godot/imported/civic_station_240x60x90.glb-eb1a23aed909fe05206b6a2a7ec73ed1.scn"]
 
 [params]
 
