@@ -2482,10 +2482,11 @@ func _kit_surfaces() -> Dictionary:
 
 
 ## The lounge's wood or leather: its Material Maker surface where that is
-## in (`Look.has_surface`), else plain `color`.
+## in (`Look.has_surface`), its own colours (no tint, no wall grime, full
+## saturation: it is indoors and kept), else plain `color`.
 static func _lounge_surface(kind: String, color: Color) -> Variant:
 	if Look.enabled and Look.has_surface(kind):
-		return Look.surface(kind, {"tint": Color.WHITE})
+		return Look.surface(kind, {"tint": Color.WHITE, "grime": 0.0, "saturation": 1.0})
 	return color
 
 
@@ -3605,6 +3606,21 @@ const DEN_SHELVES_Z := -7.0
 const DEN_SHELF_LEVELS: Array[float] = [1.1, 1.8, 2.5]
 const DEN_PLANTS: Array[Vector3] = [Vector3(-3.8, 0.0, -9.15), Vector3(3.8, 0.0, -9.15)]
 const DEN_WINDOW := Vector3(8.4, 3.4, 0.9)
+## Where someone could sit in the whole den, for sitting down later
+## (DESIGN.md "The lounge": sitting comes later): [the middle of the seat's
+## top, the way a sitter faces] each, in the room's space. Three places
+## along the sofa's run and two down its leg, from the kit's cushions, and
+## the bar's stools facing the counter. Nothing uses them yet.
+const DEN_SEATS := [
+	[DEN_SOFA + Vector3(-0.72, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(0.35, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(1.42, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(2.3, 0.56, -0.94), Vector3(-1, 0, 0)],
+	[DEN_SOFA + Vector3(2.3, 0.56, -1.86), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z + 1.1), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z - 1.1), Vector3(-1, 0, 0)],
+]
 ## The lounge's pieces' materials by colour and glow, shared so they merge.
 var _lounge_mats := {}
 ## Where the lounge's pieces go while it is built.
@@ -3638,7 +3654,7 @@ func _lounge_shell(depth: float, y: float) -> void:
 	var w := socket_size.x
 	var mid := -depth * 0.5
 	if Look.enabled and Look.has_surface("wood"):
-		_lounge_slab(Vector3(w - 0.05, 0.02, depth - 0.1), Vector3(0, 0.012, mid), Look.surface("wood", {"tint": Color.WHITE}))
+		_lounge_slab(Vector3(w - 0.05, 0.02, depth - 0.1), Vector3(0, 0.012, mid), _lounge_surface("wood", LOUNGE_WOOD))
 	else:
 		var planks := int(w / 0.525)
 		for i in planks:
@@ -3686,8 +3702,12 @@ func _den_whole() -> void:
 	var run_at := DEN_SOFA + Vector3(0.725, 0.475, 0)
 	var leg := Vector3(DEN_SOFA_DEEP, 0.95, DEN_SOFA_LEG - DEN_SOFA_DEEP)
 	var leg_at := DEN_SOFA + Vector3(2.425, 0.475, -(DEN_SOFA_LEG - DEN_SOFA_DEEP) * 0.5 - DEN_SOFA_DEEP * 0.5)
-	_lounge_solid(run, run_at)
-	_lounge_solid(leg, leg_at)
+	# Solid to the seat's top, and to the top of its backs, so a seat is
+	# clear to sit on (`DEN_SEATS`).
+	_lounge_solid(Vector3(run.x, 0.56, run.z), Vector3(run_at.x, 0.28, run_at.z))
+	_lounge_solid(Vector3(leg.x, 0.56, leg.z), Vector3(leg_at.x, 0.28, leg_at.z))
+	_lounge_solid(Vector3(run.x, 0.95, 0.25), Vector3(run_at.x, 0.475, DEN_SOFA.z + DEN_SOFA_DEEP * 0.5 - 0.125))
+	_lounge_solid(Vector3(0.25, 0.95, DEN_SOFA_LEG - 0.25), Vector3(DEN_SOFA.x + 2.775, 0.475, DEN_SOFA.z + DEN_SOFA_DEEP * 0.5 - 0.25 - (DEN_SOFA_LEG - 0.25) * 0.5))
 	if not _kit_piece("lounge_den_sofa", _spot(DEN_SOFA, 0.0), null, _lounge_root):
 		_piece(Vector3(run.x, 0.44, run.z), run_at + Vector3(0, -0.255, 0), LOUNGE_LEATHER)
 		_piece(Vector3(leg.x, 0.44, leg.z), leg_at + Vector3(0, -0.255, 0), LOUNGE_LEATHER)
@@ -3909,6 +3929,7 @@ func _lounge_slab(size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
 ## Collision with nothing drawn: what the player bumps into.
 func _lounge_solid(size: Vector3, at: Vector3, yaw := 0.0) -> void:
 	var body := StaticBody3D.new()
+	body.name = "LoungeSolid"
 	body.collision_layer = Actor.LAYER_WORLD
 	body.collision_mask = 0
 	body.position = at
@@ -3918,7 +3939,7 @@ func _lounge_solid(size: Vector3, at: Vector3, yaw := 0.0) -> void:
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	body.add_child(col)
-	_target().add_child(body)
+	_target().add_child(body, true)
 
 
 ## A sofa of `seats` places, its back to local -Z turned by `yaw`, so it
