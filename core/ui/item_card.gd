@@ -220,7 +220,7 @@ const KINDS := [
 	["ability", "ability chip"], ["artifact", "artifact"], ["backpack", "backpack"], ["vehicle", "vehicle"], ["airship", "airship"],
 	["blueprint", "blueprint"], ["upgrade_data", "crafting data"], ["heal", "healing item"],
 	["paint", "armor paint"], ["trail", "thruster trail"], ["cosmetic", "clothing"], ["decor", "decoration"], ["furniture", "furniture"],
-	["relic", "relic"], ["trophy", "trophy"], ["augment", "salvage"], ["material", "crafting material"],
+	["ammo", "ammo stack"], ["relic", "relic"], ["trophy", "trophy"], ["augment", "salvage"], ["material", "crafting material"],
 ]
 
 
@@ -272,6 +272,10 @@ static func facts(id: String) -> Array[String]:
 		out.append_array(_gun_facts(id, stats))
 	elif ItemDB.has_tag(id, "melee") or ItemDB.has_tag(id, "unarmed"):
 		out.append_array(_melee_facts(id, stats))
+	elif ItemDB.has_tag(id, "ammo"):
+		out.append("%d a stack, one pack slot" % Ammo.stack_size(Ammo.kind_of_stack(id)))
+		if Ammo.kind_of_stack(id) == "cell":
+			out.append("One fills an energy gun's battery")
 	elif ItemDB.has_tag(id, "armor"):
 		out.append("Armor: %d" % int(stats.get("armor", 0.0)))
 		if stats.has("insulation"):
