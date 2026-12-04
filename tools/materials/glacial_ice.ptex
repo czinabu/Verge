@@ -1,0 +1,129 @@
+{
+	"name": "glacial_ice",
+	"label": "Graph",
+	"type": "graph",
+	"node_position": {
+		"x": 0,
+		"y": 0
+	},
+	"parameters": {},
+	"nodes": [
+		{
+			"name": "ares_surface",
+			"node_position": {
+				"x": -400,
+				"y": 0
+			},
+			"parameters": {},
+			"type": "shader",
+			"shader_model": {
+				"name": "Ares glacial_ice",
+				"code": "",
+				"global": "// ---- Ares common helpers (all noise is periodic over UV 0..1, so every output tiles) ----\nuint ares_pcg(uint v) {\n\tuint s = v * 747796405u + 2891336453u;\n\tuint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;\n\treturn (w >> 22u) ^ w;\n}\nfloat ares_h1(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\treturn float(ares_pcg(uint(q.x) + ares_pcg(uint(q.y)))) / 4294967295.0;\n}\nvec2 ares_h2(vec2 p) {\n\tivec2 q = ivec2(floor(p)) + ivec2(65536);\n\tuint a = ares_pcg(uint(q.x) + ares_pcg(uint(q.y)));\n\tuint b = ares_pcg(a ^ 0x9E3779B9u);\n\treturn vec2(float(a), float(b)) / 4294967295.0;\n}\n// Periodic gradient noise. p in cell units, per = period in cells (integers). Output roughly -0.7..0.7.\nfloat ares_gn(vec2 p, vec2 per, float salt) {\n\tvec2 i = floor(p);\n\tvec2 f = p - i;\n\tvec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n\tvec2 s = vec2(salt * 4099.0, salt * 1031.0);\n\tvec2 g00 = ares_h2(mod(i, per) + s) * 2.0 - 1.0;\n\tvec2 g10 = ares_h2(mod(i + vec2(1.0, 0.0), per) + s) * 2.0 - 1.0;\n\tvec2 g01 = ares_h2(mod(i + vec2(0.0, 1.0), per) + s) * 2.0 - 1.0;\n\tvec2 g11 = ares_h2(mod(i + vec2(1.0, 1.0), per) + s) * 2.0 - 1.0;\n\tfloat n00 = dot(g00, f);\n\tfloat n10 = dot(g10, f - vec2(1.0, 0.0));\n\tfloat n01 = dot(g01, f - vec2(0.0, 1.0));\n\tfloat n11 = dot(g11, f - vec2(1.0, 1.0));\n\treturn mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);\n}\n// Periodic fBm over uv 0..1. freq must be integers. Signed, roughly -0.5..0.5.\nfloat ares_fbm(vec2 uv, vec2 freq, int oct, float gain, float salt) {\n\tfloat s = 0.0;\n\tfloat a = 1.0;\n\tfloat n = 0.0;\n\tvec2 f = freq;\n\tfor (int k = 0; k < oct; k++) {\n\t\ts += a * ares_gn(uv * f, f, salt + float(k) * 3.0);\n\t\tn += a;\n\t\ta *= gain;\n\t\tf *= 2.0;\n\t}\n\treturn s / n;\n}\nfloat ares_seg(vec2 p, vec2 a, vec2 b) {\n\tvec2 pa = p - a;\n\tvec2 ba = b - a;\n\tfloat h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);\n\treturn length(pa - ba * h);\n}\n// Thin random line marks on an n x n periodic cell grid (n integer). Returns (mask, deep mask).\n// tex_px = output resolution, used to keep line width in pixels and anti-alias.\nvec2 ares_scratches(vec2 uv, float n, int per_cell, float width_px, float min_len, float max_len, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat px = n / 1024.0;\n\tfloat m = 0.0;\n\tfloat deep = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tfor (int k = 0; k < per_cell; k++) {\n\t\t\t\tvec2 sk = vec2(salt * 977.0 + float(k) * 131.0, salt * 613.0 + float(k) * 29.0);\n\t\t\t\tvec2 r0 = ares_h2(cw + sk);\n\t\t\t\tvec2 r1 = ares_h2(cw + sk + vec2(53.0, 17.0));\n\t\t\t\tvec2 r2 = ares_h2(cw + sk + vec2(7.0, 91.0));\n\t\t\t\tvec2 ctr = c + r0;\n\t\t\t\tfloat ang = r1.x * 6.2831853;\n\t\t\t\tfloat len = mix(min_len, max_len, r1.y);\n\t\t\t\tvec2 d = vec2(cos(ang), sin(ang)) * len * 0.5;\n\t\t\t\tvec2 a = ctr - d;\n\t\t\t\tvec2 ab = 2.0 * d;\n\t\t\t\tfloat t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);\n\t\t\t\tfloat dist = length(p - a - ab * t);\n\t\t\t\tfloat taper = sqrt(max(sin(3.14159265 * t), 0.0));\n\t\t\t\tfloat w = width_px * px * mix(0.6, 1.2, r2.x) * taper;\n\t\t\t\tfloat s = (1.0 - smoothstep(w * 0.5, w * 0.5 + px * 0.9, dist)) * mix(0.25, 1.0, r2.y) * taper;\n\t\t\t\tm = max(m, s);\n\t\t\t\tdeep = max(deep, s * step(0.88, r2.y));\n\t\t\t}\n\t\t}\n\t}\n\treturn vec2(m, deep);\n}\n// Sparse round dents on an n x n periodic grid. Returns 0 (flat) .. about -1 (deepest).\nfloat ares_dents(vec2 uv, float n, float prob, float salt) {\n\tvec2 p = uv * n;\n\tvec2 i = floor(p);\n\tfloat h = 0.0;\n\tfor (int y = -1; y <= 1; y++) {\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tvec2 c = i + vec2(float(x), float(y));\n\t\t\tvec2 cw = mod(c, vec2(n));\n\t\t\tvec2 r = ares_h2(cw + vec2(salt * 311.0, salt * 173.0));\n\t\t\tvec2 r2 = ares_h2(cw + vec2(salt * 311.0 + 31.0, salt * 173.0 + 7.0));\n\t\t\tif (r2.x < prob) {\n\t\t\t\tvec2 ctr = c + r;\n\t\t\t\tfloat rad = mix(0.12, 0.35, r2.y);\n\t\t\t\tfloat d = length(p - ctr) / rad;\n\t\t\t\tfloat k = max(0.0, 1.0 - d * d);\n\t\t\t\th = min(h, -k * k * mix(0.4, 1.0, fract(r2.x * 17.0)));\n\t\t\t}\n\t\t}\n\t}\n\treturn h;\n}\n\n// glacial_ice: frozen-waterfall and glacier ice for world surfaces (assets/textures/GlacialIce, the \"ice\" kind).\n// The tile covers 3 m. Mostly a matte white-blue rime of frost and old snow, worn through in long vertical\n// runs (down the face is towards smaller V) to glassy blue ice beneath, deeper and bluer where it is thick:\n// fluted along U like water that froze as it ran, with trapped bubbles, fine hoar crystals on the rime and\n// a few pale fracture lines. Height output is in millimetres (+0.5 offset).\nconst float GI_TILE = 3.0;\n\nvoid ares_ice(vec2 uv, out vec3 alb, out float met, out float rgh, out float ao, out float h) {\n\t// Flutes: the ice ran down in ropes, a few to a metre, wandering a little.\n\tfloat wander = ares_fbm(uv, vec2(2.0, 1.0), 3, 0.5, 301.0);\n\tfloat fl = sin((uv.x + wander * 0.08) * 6.2831853 * 11.0);\n\tfloat fl2 = sin((uv.x + wander * 0.05 + 0.13) * 6.2831853 * 27.0);\n\tfloat flute = fl * 0.65 + fl2 * 0.35;\n\t// Long runs where the rime is worn through to clear ice: stretched along V.\n\tfloat run = ares_fbm(uv, vec2(9.0, 2.0), 4, 0.55, 302.0) + flute * 0.06;\n\tfloat clear = smoothstep(0.02, 0.12, run);\n\t// Thick ice is bluer: a slow field across the tile.\n\tfloat thick = smoothstep(-0.25, 0.3, ares_fbm(uv, vec2(3.0, 2.0), 3, 0.5, 303.0));\n\t// Rime: frost and old snow, grainy, a little lumpy.\n\tfloat grain = ares_gn(uv * 420.0, vec2(420.0), 304.0);\n\tfloat lump = ares_fbm(uv, vec2(24.0, 18.0), 4, 0.55, 305.0);\n\t// Bubbles caught in the clear ice: small pale specks.\n\tfloat bub = smoothstep(0.42, 0.5, ares_gn(uv * 160.0, vec2(160.0), 306.0)) * 0.7\n\t\t+ smoothstep(0.44, 0.5, ares_gn(uv * 70.0, vec2(70.0), 307.0)) * 0.5;\n\t// Fracture lines: a few pale cracks across the clear ice.\n\tvec2 cr = ares_scratches(uv, 8.0, 1, 1.4, 0.3, 1.0, 308.0);\n\n\th = 0.5 + flute * 1.6 + lump * 0.6 * (1.0 - clear) + grain * 0.05 * (1.0 - clear) - clear * 0.4 - cr.x * 0.1;\n\tvec3 rime = vec3(0.80, 0.86, 0.91) * (1.0 + lump * 0.12 + grain * 0.04 + flute * 0.03);\n\tvec3 ice = mix(vec3(0.50, 0.68, 0.80), vec3(0.24, 0.45, 0.64), thick) * (1.0 + flute * 0.06);\n\tice = mix(ice, vec3(0.78, 0.86, 0.92), clamp(bub * 0.6 + cr.x * 0.7, 0.0, 1.0));\n\talb = clamp(mix(rime, ice, clear), 0.0, 1.0);\n\tmet = 0.0;\n\trgh = clamp(mix(0.82 + grain * 0.04 + lump * 0.05, 0.14 + bub * 0.12 + cr.x * 0.3, clear), 0.0, 1.0);\n\tao = clamp(1.0 - (1.0 - fl) * 0.05, 0.0, 1.0);\n}\nvec3 ares_out_albedo(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_ice(uv, a, m, r, o, h); return a; }\nfloat ares_out_metallic(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_ice(uv, a, m, r, o, h); return m; }\nfloat ares_out_roughness(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_ice(uv, a, m, r, o, h); return r; }\nfloat ares_out_ao(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_ice(uv, a, m, r, o, h); return o; }\nfloat ares_out_height(vec2 uv) { vec3 a; float m; float r; float o; float h; ares_ice(uv, a, m, r, o, h); return h; }\n",
+				"instance": "",
+				"inputs": [],
+				"parameters": [],
+				"outputs": [
+					{
+						"type": "rgb",
+						"rgb": "ares_out_albedo($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_metallic($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_roughness($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_ao($uv)"
+					},
+					{
+						"type": "f",
+						"f": "ares_out_height($uv)"
+					}
+				]
+			}
+		},
+		{
+			"name": "normal_map",
+			"node_position": {
+				"x": -100,
+				"y": 200
+			},
+			"type": "normal_map2",
+			"parameters": {
+				"buffer": 1,
+				"param2": 0,
+				"size": 10,
+				"strength": 0.008
+			}
+		},
+		{
+			"name": "Material",
+			"node_position": {
+				"x": 200,
+				"y": 0
+			},
+			"type": "material",
+			"parameters": {
+				"albedo_color": {
+					"a": 1,
+					"b": 1,
+					"g": 1,
+					"r": 1,
+					"type": "Color"
+				},
+				"ao_light_affect": 1,
+				"depth_scale": 1,
+				"emission_energy": 1,
+				"metallic": 1,
+				"normal_scale": 1,
+				"resolution": 1,
+				"roughness": 1,
+				"size": 10,
+				"subsurf_scatter_strength": 0
+			}
+		}
+	],
+	"connections": [
+		{
+			"from": "ares_surface",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 0
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 1,
+			"to": "Material",
+			"to_port": 1
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 2,
+			"to": "Material",
+			"to_port": 2
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 3,
+			"to": "Material",
+			"to_port": 5
+		},
+		{
+			"from": "ares_surface",
+			"from_port": 4,
+			"to": "normal_map",
+			"to_port": 0
+		},
+		{
+			"from": "normal_map",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 4
+		}
+	]
+}

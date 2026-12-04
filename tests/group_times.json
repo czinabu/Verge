@@ -58,5 +58,6 @@
 	"world_heat": 0.1,
 	"online_parry": 48.5,
 	"online_unarmed": 12.6,
-	"online_base_visit": 31.0
+	"online_base_visit": 31.0,
+	"quick_chat": 34.3
 }

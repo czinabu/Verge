@@ -1,9 +1,43 @@
-# Gear: flight, artifacts, helmets, armor and backpacks (storage rigs)
+# Gear: flight, ability chips, artifacts, helmets, armor and backpacks (storage rigs)
 
-Rules for flight rigs and their thruster trails, artifacts, visors and helmets, armor frames and paints, and backpacks. These are part of the rules in `CLAUDE.md` that must not be
+Rules for flight rigs and their thruster trails, ability chips, artifacts, visors and helmets, armor frames and paints, and backpacks. These are part of the rules in `CLAUDE.md` that must not be
 broken: read this file before changing anything it covers, and keep it up to
 date in the same PR.
 
+- Ability chips (DESIGN.md section 4, "Gadgets") are data on the one
+  `Ability` class (`core/abilities/ability.gd`), its `effect` stat picking
+  "blink", "barrier" or "pulse". A press (G, `ActorCommand.ability_pressed`)
+  charges the chip for its `windup` stat (Phase Step 0.12 s, Kinetic
+  Barrier 0.15 s, Shock Pulse 0.3 s), then it fires: the tell others read,
+  and the chip rests from the press, so a second press while it charges is
+  not taken. A stagger or death while it charges calls it off
+  (`called_off`) with a short rest (`called_off_rest`). The class only
+  says what happened (`charging`, `activated`, `blinked`, `pulsed`,
+  `shielded`, `recharged`), on every machine that simulates the actor;
+  it never draws or plays anything itself.
+- How a chip looks and sounds is `ChipView` (`core/visual/chip_view.gd`),
+  view only, made by `ActorSkin` for a body wearing a chip and never on a
+  headless server, the same body in first and third person: the port on
+  the outside of the left forearm (`LowerArm.L`, near the watch) with the
+  chip seated in it, whose symbol breathes in the chip's colour when it is
+  ready, sits dim while it rests, flares while it charges and flashes as it
+  fires; the wrist flicks up while it charges (`ActionPose.chip_flick`,
+  through the watch's raise), turning the port to the eyes; Phase Step's
+  afterimage (the body's one-piece shadow copy, `ActorSkin.shadow_copy`, on
+  a frozen copy of its skeleton, `chip_ghost.gdshader`), streaks and
+  landing ripple; Kinetic Barrier's hex shell (`chip_shell.glb`,
+  `chip_shell.gdshader`: rings where struck, cracks as it wears, breaks at
+  its end, kept faint seen from inside); Shock Pulse's rings, flash, dust
+  and arcs to every body it reached. A shell learns of hits from
+  `Ability.shielded` where hits are dealt and from `ShotFx.impact` on a
+  client (`ChipView.struck`). Your own chip firing jolts your view
+  (`PlayerController.chip_kick_deg`), and the visor's ability cell takes
+  the chip's colour and reads CHG while it charges. Its sounds are
+  `Sfx.CHIP_PIECES`. A body keeps its real self while a chip charges or a
+  shell is up (`ChipView.busy`, `ActorSkin.can_go_far`); the port is drawn
+  only within `port_range`, casts no shadow and lights only while charging.
+  Models: `tools/blender/chips.py`; renders: `visual_check.tscn -- <dir>
+  --chips-only` (Test Range).
 - Artifacts (DESIGN.md section 6) are data too: items tagged "artifact" in
   the optional `artifact` loadout slot, run by the one `Artifact` class
   (`core/abilities/artifact.gd`, `Actor.artifact`) whose `effect` stat picks

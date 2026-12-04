@@ -87,6 +87,8 @@ static func run(t: Node) -> void:
 
 	# Ward Step: arriving from a blink is shielded.
 	p.ability.activate()
+	# The chip charges first (`Ability.windup`), then fires.
+	await t.frames(ceili(p.ability.windup * 60.0) + 2)
 	var before := p.health.health + p.health.armor
 	Combat.deal(p, DamageInfo.make(20.0, bot, "bullet"))
 	var loss: float = before - (p.health.health + p.health.armor)
