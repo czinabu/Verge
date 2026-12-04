@@ -207,6 +207,33 @@ The view (each frame, on the main thread):
   about 10.5 ms (budget 9), and at 20 enemies (two and a half times the cap)
   56 frames passed 50 ms, each where a body arrived (ticks up to 61 ms),
   though the median held 5.3 ms. Both are for the tick, not the look.
+- Dec 2026, Frostline's walls (overhaul phase 2), reference PC, 8 enemies,
+  30 s. Cladding the wall slabs in scanned cliff faces (two a slab, a rim
+  row and six icefalls, `PlanetProps.field`) left the frame flat: first
+  person 4.58 ms against main's 4.54, third 4.46 against 4.75, draws 2,075
+  against 2,134 (the slabs' own meshes and shadows hidden; the faces, 48
+  batches, cost about 105 draws with their shadows), GPU +0.2 ms and
+  +138k primitives. A scan stretched one way to fit a box smeared into a
+  smooth sheet: scale scans evenly and stack them instead.
+- Dec 2026, Frostline's icefalls as Blender curtains (three variants,
+  about 3,000 triangles each, one MultiMesh a variant, worn in the
+  GlacialIce surface), reference PC, 8 enemies, 30 s, two back-to-back
+  sets against the build before: no measurable cost. First person 4.91 ms
+  against 5.34, third 5.79 against 5.56; the second set alone tied (4.82
+  against 4.84, 5.45 against 5.46). GPU identical, about 10k fewer
+  primitives, third person +7 draws. The same build's own spread on this
+  bench is about 1.2 ms of median and about 100 draws from run to run:
+  compare two builds back to back, alternating, never against an old log.
+- Dec 2026, Frostline's walls rebuilt as a continuous cliff band (Blender
+  pieces, 4,200 and 5,200 triangles, one MultiMesh a model and 120 m of
+  valley, in place of the clad slabs and scans; Blender boulders for the
+  cover rocks; FrostRock on the glacier's rock), reference PC, 8 enemies,
+  30 s, two back-to-back sets against the build before. First person
+  4.58 ms against 5.25, third 5.38 against 6.14; draws 1,677 against
+  1,903 (first) and 1,842 against 2,080 (third), in every pair; GPU
+  +0.36 ms and about +170k primitives, from the band's triangles. One frame
+  over 50 ms in first person in each run (none before), inside the budget's
+  five. The slowest game tick, 10 to 11 ms, is unchanged from before.
 - Dec 2026, the Concourse, cloud renderer (`--hub-only`, the map alone).
   Market Row's 28 displays were 1,007 meshes, 929 casting shadows: the
   plaza view drew 3,099 calls, Market Row 2,399, the skyline 2,851. Baked
