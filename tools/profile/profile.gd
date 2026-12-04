@@ -2,7 +2,7 @@ extends SceneTree
 ## Godot's own profiler, without the editor: which script functions and
 ## engine servers the frame time goes to, while the frame bench measures.
 ##
-##   godot --headless --path . -s res://tools/profile/profile.gd -- [--out <dir>] [--top <n>] [--native] [--visual] -- <frame bench args>
+##   godot --headless --path . -s res://tools/profile/profile.gd -- [--out <dir>] [--top <n>] [--native] [--visual] [--spikes <share>] -- <frame bench args>
 ##
 ## It stands in for the editor's debugger: it listens on a local port,
 ## starts a second Godot running `tests/frame_bench.tscn` with
@@ -19,6 +19,10 @@ extends SceneTree
 ## Without `--headless` on the bench's side (`--window`), the game opens a
 ## window and the visual profiler (`--visual`) shows what the renderer's
 ## CPU and GPU spend per pass.
+##
+## `--spikes 0.05` also lists what the slowest 5% of ticks (by physics
+## time, the bench's "physics tick") spend more than the average tick: what
+## makes a world's slowest tick, which the averages above hide.
 ##
 ## `--native` also counts the engine calls a script makes (RenderingServer,
 ## get_node, ...) as rows of their own, the editor's "Native calls" box.
@@ -61,6 +65,13 @@ var _exit := 0
 ## The game's main thread, which the debugger's commands are addressed to
 ## (each message from the game names the thread that sent it).
 var _thread := 0
+## `--spikes <share>`: also report what the slowest game ticks spend more
+## than the average tick (the slowest `share` of profiled frames by their
+## physics time, 0.05 by default when the flag is given without a number).
+var _spikes := 0.0
+## Each profiled frame's physics seconds and its functions' own seconds by
+## signature id, kept only with `--spikes`.
+var _frame_rows: Array = []
 
 
 func _initialize() -> void:
@@ -72,6 +83,9 @@ func _initialize() -> void:
 	_top = int(_arg(own, "--top", str(_top)))
 	_native = "--native" in own
 	_use_visual = "--visual" in own
+	if "--spikes" in own:
+		var share := _arg(own, "--spikes", "0.05")
+		_spikes = clampf(float(share), 0.001, 0.5) if share.is_valid_float() else 0.05
 	_world = _arg(_bench_args, "--world", "ashfront")
 	if _server.listen(PORT, "127.0.0.1") != OK:
 		printerr("Profile: could not listen on port %d" % PORT)
@@ -179,6 +193,7 @@ func _add_frame(data: Array) -> void:
 			at += 2
 	var size: int = data[at]
 	at += 1
+	var own_times := {}
 	for i in size / 5:
 		var id := int(data[at])
 		# Now and then a function comes back with a time far longer than
@@ -191,7 +206,11 @@ func _add_frame(data: Array) -> void:
 		var was: Vector3 = _functions.get(id, Vector3.ZERO)
 		_functions[id] = was + Vector3(float(data[at + 1]), float(data[at + 2]), float(data[at + 3]))
 		_most[id] = maxf(float(_most.get(id, 0.0)), float(data[at + 2]))
+		if _spikes > 0.0:
+			own_times[id] = float(own_times.get(id, 0.0)) + float(data[at + 2])
 		at += 5
+	if _spikes > 0.0:
+		_frame_rows.append([float(data[3]), own_times, float(data[1])])
 
 
 ## A frame of the visual profiler: [frame, size, name, cpu, gpu, ...], where
@@ -278,6 +297,9 @@ func _report() -> void:
 		for key: String in keys.slice(0, _top):
 			var v: Vector2 = _visual[key] / maxi(_visual_frames, 1)
 			lines.append("  %6.3f  %6.3f  %s" % [v.x, v.y, key])
+	if _spikes > 0.0 and _frame_rows.size() >= 20:
+		lines.append("")
+		lines.append_array(_spike_lines())
 	var text := "\n".join(lines)
 	print(text)
 	var dir := _out if _out.is_absolute_path() else ProjectSettings.globalize_path(_out)
@@ -297,6 +319,58 @@ func _report() -> void:
 	if _frames == 0:
 		_exit = 1
 		printerr("Profile: no frames were profiled (did the bench reach its measuring?)")
+
+
+## What the slowest ticks spend over the average tick: the slowest `_spikes`
+## share of frames by physics time, each function's own time in them
+## against its own time in every frame (ms a frame).
+func _spike_lines() -> Array[String]:
+	var order := range(_frame_rows.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return _frame_rows[a][0] > _frame_rows[b][0])
+	var count := maxi(int(_frame_rows.size() * _spikes), 1)
+	var spike_sum := {}
+	var all_sum := {}
+	var spike_physics := 0.0
+	var all_physics := 0.0
+	var spike_frame := 0.0
+	var all_frame := 0.0
+	for i in order.size():
+		var row: Array = _frame_rows[order[i]]
+		all_physics += float(row[0])
+		all_frame += float(row[2])
+		var times: Dictionary = row[1]
+		for id: int in times:
+			all_sum[id] = float(all_sum.get(id, 0.0)) + float(times[id])
+			if i < count:
+				spike_sum[id] = float(spike_sum.get(id, 0.0)) + float(times[id])
+		if i < count:
+			spike_physics += float(row[0])
+			spike_frame += float(row[2])
+	var n := float(_frame_rows.size())
+	var lines: Array[String] = []
+	lines.append("The slowest %d ticks (%.1f%%): physics %.2f ms against %.2f ms on average, the slowest %.2f ms."
+			% [count, _spikes * 100.0, spike_physics * 1000.0 / count, all_physics * 1000.0 / n, float(_frame_rows[order[0]][0]) * 1000.0])
+	lines.append("  ticks by physics time: middle %.2f ms, 1%% slowest %.2f ms, 0.1%% slowest %.2f ms"
+			% [float(_frame_rows[order[order.size() / 2]][0]) * 1000.0, float(_frame_rows[order[order.size() / 100]][0]) * 1000.0,
+			float(_frame_rows[order[order.size() / 1000]][0]) * 1000.0])
+	lines.append("  their frames: %.2f ms against %.2f ms on average" % [spike_frame * 1000.0 / count, all_frame * 1000.0 / n])
+	lines.append("Script functions by what they spend more in those ticks (ms: in them, on average, more):")
+	var spike_script := 0.0
+	var all_script := 0.0
+	for id: int in all_sum:
+		spike_script += float(spike_sum.get(id, 0.0))
+		all_script += float(all_sum[id])
+	lines.append("  script functions' own time in them: %.2f ms against %.2f ms on average"
+			% [spike_script * 1000.0 / count, all_script * 1000.0 / n])
+	var rows := []
+	for id: int in all_sum:
+		var in_spikes := float(spike_sum.get(id, 0.0)) * 1000.0 / count
+		var average := float(all_sum[id]) * 1000.0 / n
+		rows.append([in_spikes - average, in_spikes, average, _short(String(_signatures.get(id, "?")))])
+	rows.sort_custom(func(a, b) -> bool: return a[0] > b[0])
+	for row: Array in rows.slice(0, _top):
+		lines.append("  %6.3f  %6.3f  %+6.3f  %s" % [row[1], row[2], row[0], row[3]])
+	return lines
 
 
 func _short(signature: String) -> String:

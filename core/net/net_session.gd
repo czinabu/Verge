@@ -1904,6 +1904,12 @@ func _send_spawn(peer: int, actor: Actor) -> void:
 			data["look"] = actor.get_meta("appearance")
 		if actor.clan_tag != "":
 			data["clan"] = [actor.clan, actor.clan_tag]
+		# Whose body it is, so a viewer can leave out what someone they
+		# muted says (`QuickChat.View`, `has_muted`). Account ids are what
+		# the phone already lists people by.
+		var account: String = _actor_account.get(actor, _peer_account.get(_actor_peer.get(actor, 0), ""))
+		if account != "":
+			data["account"] = account
 	else:
 		data = {"seed": raid.bot_seeds.get(actor, 0), "warlord": raid.warlords.has(actor),
 				"faction": actor.faction, "zone": int(actor.get_meta("zone", -1))}
@@ -3592,6 +3598,8 @@ func _spawn(id: int, kind: String, shown_name: String, node_name: String, at: Ve
 		actor.is_player = id == my_actor_id
 		if data.has("look"):
 			Look.set_appearance(actor, data["look"])
+		if data.get("account") is String:
+			actor.set_meta("account", str(data["account"]).left(64))
 		var worn: Variant = data.get("clan")
 		if typeof(worn) == TYPE_ARRAY and worn.size() == 2:
 			actor.clan = str(worn[0]).left(16)
