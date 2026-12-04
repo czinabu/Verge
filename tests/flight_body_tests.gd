@@ -23,6 +23,7 @@ static func run(t: Node) -> void:
 	await _test_wing_arms(t)
 	await _test_wing_tuck_steep(t)
 	await _test_wing_jet_hover(t)
+	await _test_boots_skim(t)
 	await _test_flames_clear(t)
 	await _test_toes(t)
 
@@ -277,6 +278,56 @@ static func _test_wing_jet_hover(t: Node) -> void:
 		if is_instance_valid(flame) and (flame as Node3D).visible:
 			lit += 1
 	t.check(lit == 0, "the jet goes out with the hover")
+	arena.queue_free()
+	Look.enabled = was
+	await t.frames(2)
+
+
+## The boots' low travel is a jet skim, not a skater (Caleb's pick): the
+## legs straight and together, trailing behind the hips, and the body
+## leaned well forward.
+static func _test_boots_skim(t: Node) -> void:
+	var was := Look.enabled
+	Look.enabled = true
+	var arena := Immersion._arena(t)
+	var p := await Immersion._flyer(t, arena, "m", "boots_thruster")
+	var skin: Node = null
+	for child in p.get_children():
+		if child.get("flight_body") != null:
+			skin = child
+	var skeleton: Skeleton3D = skin.get("_skeleton")
+	var legs: Array = skin.get("_glide_legs")
+	p.flight.is_skating = true
+	var forward := -p.global_basis.z
+	for i in 60:
+		p.velocity = forward * 18.0
+		await t.get_tree().process_frame
+	var apart := [0.0]
+	var behind := [INF]
+	var bent := [0.0]
+	var probe: SkeletonModifier3D = WeaponArmScript.Hook.new()
+	probe.set("run", func() -> void:
+		var ankles := []
+		for limb: Array in legs:
+			var hip := skeleton.global_transform * skeleton.get_bone_global_pose(limb[0]).origin
+			var knee := skeleton.global_transform * skeleton.get_bone_global_pose(limb[1]).origin
+			var ankle := skeleton.global_transform * skeleton.get_bone_global_pose(limb[2]).origin
+			ankles.append(ankle)
+			behind[0] = minf(behind[0], (hip - ankle).dot(forward))
+			bent[0] = maxf(bent[0], rad_to_deg((knee - hip).angle_to(ankle - knee)))
+		apart[0] = maxf(apart[0], (ankles[0] as Vector3).distance_to(ankles[1])))
+	skeleton.add_child(probe)
+	for i in 20:
+		p.velocity = forward * 18.0
+		await t.get_tree().process_frame
+	probe.free()
+	var up := (skin as Node3D).global_basis.y
+	var lean := rad_to_deg(up.angle_to(Vector3.UP))
+	print("  boots skim: ankles %.2f m apart, %.2f m behind the hips, knees bent %.0f deg, body leaned %.0f deg" % [apart[0], behind[0], bent[0], lean])
+	t.check(apart[0] < 0.35 and bent[0] < 25.0, "skimming low on boots, the legs stay straight and together (%.2f m, %.0f deg)" % [apart[0], bent[0]])
+	t.check(behind[0] > 0.1, "trailing behind the hips (%.2f m)" % behind[0])
+	t.check(lean > 30.0, "with the body leaned well forward (%.0f deg)" % lean)
+	p.flight.is_skating = false
 	arena.queue_free()
 	Look.enabled = was
 	await t.frames(2)

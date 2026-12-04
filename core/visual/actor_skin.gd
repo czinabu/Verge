@@ -272,6 +272,16 @@ var twist_speed := 7.0
 ## the feet.
 var skate_lean := 0.42
 var skate_bank := 0.55
+## The boots' low travel stance (Caleb's pick over the skater's): "lean",
+## a low jet skim with the legs straight and together trailing a little
+## behind, the body leaned well forward and the off arm swept back, with
+## no strides; "skate" keeps the skater above. A style is [lean, thigh,
+## shin, lead leg's thigh, lead leg's shin, off arm] (`SKATE_STYLES`).
+var skate_style := "lean"
+const SKATE_STYLES := {
+	"lean": [0.75, Vector3(0.05, -1.0, 0.28), Vector3(0.04, -1.0, 0.42), Vector3(0.07, -1.0, 0.2), Vector3(0.05, -1.0, 0.34),
+			Vector3(0.22, -0.85, 0.55)],
+}
 var skate_legs: Array[Vector3] = [Vector3(0.1, -0.88, -0.42), Vector3(0.04, -0.9, 0.3),
 		Vector3(0.12, -0.86, 0.48), Vector3(0.06, -0.72, 0.68)]
 var boot_drag := 0.85
@@ -6966,7 +6976,8 @@ func _pose_side_hold() -> void:
 	var off: Array = _glide_arms[0]
 	var skate := _side_w * _skate_share() if not riding else 0.0
 	if skate > 0.001 and not off.is_empty():
-		var out := Vector3(skate_off_arm.x * float(off[3]), skate_off_arm.y, skate_off_arm.z)
+		var held: Vector3 = SKATE_STYLES[skate_style][5] if SKATE_STYLES.has(skate_style) else skate_off_arm
+		var out := Vector3(held.x * float(off[3]), held.y, held.z)
 		_aim_bone(off[0], off[1], to_skeleton * out, skate)
 		_aim_bone(off[1], off[2], to_skeleton * out, skate)
 	var turn := ride_side_turn if riding else side_turn
@@ -7710,7 +7721,8 @@ func _skate_tilt(speed: float, delta: float) -> Vector3:
 	_skate_carve = lerpf(_skate_carve, carve, 1.0 - exp(-bank_follow * delta))
 	var going := clampf(speed / maxf(actor.flight.skate_speed, 1.0), 0.0, 1.0)
 	# Turning left (heading growing) leans left: toward -X in the body frame.
-	return Vector3.FORWARD * skate_lean * going + Vector3.LEFT * _skate_carve
+	var lean: float = SKATE_STYLES[skate_style][0] if SKATE_STYLES.has(skate_style) else skate_lean
+	return Vector3.FORWARD * lean * going + Vector3.LEFT * _skate_carve
 
 
 ## The body's lean while boots fire, as `_update_glide` takes it: into the
@@ -7732,6 +7744,10 @@ func _boot_tilt() -> Vector3:
 ## for its side as `_pose_air` does.
 func _skate_leg(i: int) -> Array:
 	var at := mini(i, 1) * 2
+	if SKATE_STYLES.has(skate_style):
+		var style: Array = SKATE_STYLES[skate_style]
+		var k := 1 if i == 0 else 3
+		return [(style[k] as Vector3).normalized(), (style[k + 1] as Vector3).normalized()]
 	# Pumping: each leg in turn pushes out to its side and back.
 	var push := maxf(0.0, sin(_stride + PI * i)) * skate_push
 	var thigh: Vector3 = skate_legs[at] + Vector3(push, 0.0, push * 0.5)

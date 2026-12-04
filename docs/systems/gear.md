@@ -44,9 +44,12 @@ date in the same PR.
   out); wings soar (`FlightRig.is_soaring`, `soar_accel`, `soar_climb`:
   held sprint keeps a glide going with jump let go, level at glide speed,
   on glide stamina). All three are read from the command, so clients
-  predict them like the rest. The skin poses the skate as a skater, not
-  the boots' flying pose (`ActorSkin.skate_legs`, `_skate_tilt`, leaning
-  into the carve from the heading's swing), and keeps the glide and prone
+  predict them like the rest. The skin poses the skate as a low jet
+  skim, not the boots' flying pose (`ActorSkin.skate_style` "lean",
+  Caleb's pick over the skater's stance: the legs straight and together
+  trailing a little behind, the body leaned well forward and the off arm
+  swept back, no strides; `_skate_tilt` leans it into the carve from the
+  heading's swing; "skate" keeps the old skater, `skate_legs`), and keeps the glide and prone
   boost poses for the other two. Touching down out of a glide or a boost
   at speed is a run-out (`ActorSkin._run_out`): the body leans back
   against the skid (`run_out_lean`) with a shallow squat (`run_out_squat`)

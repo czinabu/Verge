@@ -21,6 +21,8 @@ const MOVES := {
 	"wings_soar_side": {"rig": "wings_glide", "lift": 20.0, "ticks": 240, "as": "wings_soar", "side": true},
 	"wings_launch_back": {"rig": "wings_glide", "lift": 0.0, "ticks": 150, "as": "wings_soar", "back": true},
 	"wings_hover_side": {"rig": "wings_glide", "lift": 0.0, "ticks": 300, "as": "wings_hover", "side": true},
+	"boots_skate_side": {"rig": "boots_thruster", "lift": 0.0, "ticks": 300, "as": "boots_skate", "side": true},
+	"boots_skate_chase": {"rig": "boots_thruster", "lift": 0.0, "ticks": 300, "as": "boots_skate"},
 }
 
 
@@ -33,9 +35,17 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	at = args.find("--tag")
 	if at >= 0 and at + 1 < args.size():
 		tag = args[at + 1]
+	# `--skate-style <name>`: the boots' low travel stance to film
+	# (`ActorSkin.skate_style`), for comparing the choices.
+	at = args.find("--skate-style")
+	if at >= 0 and at + 1 < args.size():
+		_style[0] = args[at + 1]
 	for move: String in MOVES:
 		if only == "" or only == move:
 			await _fly(v, out_dir.path_join("flight_body").path_join(tag), move)
+
+
+static var _style := [""]
 
 
 static func _fly(v: Node, out_dir: String, move: String) -> void:
@@ -63,18 +73,22 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 	var yaw0 := p.cmd.yaw
 	var as_move: String = spec.get("as", move)
 	for tick in int(spec["ticks"]):
+		if _style[0] != "":
+			for child in p.get_children():
+				if child.get("skate_style") != null:
+					child.set("skate_style", _style[0])
 		if MOVES.has(as_move) and not spec.has("as"):
 			_tour(p.cmd, as_move, tick, yaw0)
 		else:
 			Flight._controls(p.cmd, as_move, tick)
-			if as_move.ends_with("swoop") or as_move.ends_with("soar") or as_move.ends_with("cruise"):
+			if as_move.ends_with("swoop") or as_move.ends_with("soar") or as_move.ends_with("cruise") or as_move.ends_with("skate"):
 				if not spec.get("side", false):
 					p.cmd.yaw = yaw0 - 0.6 * sin(float(tick - 150) / 90.0 * PI) * clampf((tick - 150) / 40.0, 0.0, 1.0)
 		p.cmd.aim_dir = -p.global_basis.z
 		if tick % 30 == 0:
-			print("%s t=%d speed=%.1f h=%.1f hover=%s thrust=%s boost=%s glide=%s" % [move, tick,
+			print("%s t=%d speed=%.1f h=%.1f hover=%s thrust=%s boost=%s glide=%s skate=%s" % [move, tick,
 					Vector2(p.velocity.x, p.velocity.z).length(), p.height_above_ground(50.0),
-					p.flight.is_hovering, p.flight.is_thrusting, p.flight.is_boosting, p.flight.is_gliding])
+					p.flight.is_hovering, p.flight.is_thrusting, p.flight.is_boosting, p.flight.is_gliding, p.flight.is_skating])
 		await v.get_tree().physics_frame
 		await v.get_tree().process_frame
 		if tick % 3 != 0:
