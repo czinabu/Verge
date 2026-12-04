@@ -67,6 +67,10 @@ const SETS := {
 		},
 		"parry": "Verge_Fists_Parry",
 		"backhands": [],
+		# Between blows the fists stand in the stance every clip starts and
+		# ends in (`clips/mocap_fists.py`), so a blow never snaps out of a
+		# plain stand and the legs never jump back to one after it.
+		"ready": "Verge_Fists_Guard",
 	},
 }
 ## The techniques the sword set is keyed for (`ActionPose.technique`), and
@@ -81,12 +85,15 @@ const SKIPPED: Array[String] = ["Root", "Neck", "Head"]
 ## and how long a change of clip blends from the last pose shown.
 var take_rate := 30.0
 var give_rate := 7.0
-var blend_time := 0.08
+## Snappy between the blows of a combo, relaxed back into the stance.
+var blend_time := 0.06
+var settle_time := 0.22
 ## How far into the heavy's windup a charge draws the blade, as a share of
 ## the windup, at a full charge.
 var charge_share := 0.6
 ## Below this speed (m/s) the clip has the legs; above it the gait has them.
 var still_speed := 0.6
+var legs_give_time := 0.14
 
 var actor: Actor
 var skeleton: Skeleton3D
@@ -109,11 +116,13 @@ var _spine_root := -1
 var _hips_track := {}
 var _marks := {}
 ## Clip name -> each frame's wrists and elbows as the whole clip puts them
-## (`keyer.reach_track`: 12 numbers a frame, the weapon wrist and elbow
-## then the off ones, in the skeleton's space).
+## (`keyer.reach_track`: 15 numbers a frame, the weapon wrist and elbow,
+## the off ones and the hips, in the skeleton's space).
 var _reach := {}
 ## The places last aimed at, and the ones a change of clip blends from.
 var _places_shown := []
+## How long the blend now running takes (`blend_time` or `settle_time`).
+var _blend_len := 0.06
 var _places_from := []
 var _fps := 30.0
 ## Clip name -> [[bone, track, type, part]], part 0 the trunk, 1 the legs,
@@ -243,16 +252,20 @@ func step(delta: float) -> void:
 			_from = _shown.duplicate()
 			_places_from = _places_shown.duplicate()
 			_blend = 0.0
+			_blend_len = settle_time if _set != "" and want[0] == SETS[_set].get("ready", "") else blend_time
 		clip = want[0]
 		frame = want[1]
-	_blend = minf(_blend + delta / maxf(blend_time, 0.001), 1.0)
+	_blend = minf(_blend + delta / maxf(_blend_len, 0.001), 1.0)
 	weight = move_toward(weight, 0.0 if want.is_empty() else 1.0, delta * (give_rate if want.is_empty() else take_rate))
 	if weight <= 0.0:
 		clip = ""
 	var still := not want.is_empty() and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
 			and actor.airborne_time <= 0.0 \
-			and (Vector2(actor.velocity.x, actor.velocity.z).length() < still_speed or melee.is_lunging())
-	legs = move_toward(legs, weight if still else 0.0, delta * take_rate)
+			and (Vector2(actor.velocity.x, actor.velocity.z).length() < still_speed \
+			or (melee.is_lunging() and melee.lunge_walk < still_speed))
+	# The legs come to the clip at once, and go back to the gait over
+	# `legs_give_time`, so a blow that ends on the move never snaps them.
+	legs = move_toward(legs, weight if still else 0.0, delta * (take_rate if still else 1.0 / maxf(legs_give_time, 0.001)))
 	if arm != null:
 		arm.clip_weight = weight
 		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
@@ -303,6 +316,9 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	if melee.recover_progress() >= 0.0 and _marks.has(key):
 		var m: Dictionary = _marks[key]
 		return [key, lerpf(float(m["follow_end"]), float(m["ready"]), 1.0 - back)]
+	var ready: String = clips.get("ready", "")
+	if ready != "" and _anims.has(ready) and not actor.cmd.sprint:
+		return [ready, 0.0]
 	return []
 
 
@@ -365,10 +381,15 @@ func reach_places() -> Array:
 	var b: Array = track[mini(int(floor(at)) + 1, track.size() - 1)]
 	var t: float = at - floor(at)
 	var out := []
+	# Carried up and down with the hips as the gait has them (a stride's
+	# bounce), measured against where the clip has its own.
+	var rise := 0.0
+	if a.size() >= 15 and _hips >= 0:
+		rise = skeleton.get_bone_global_pose(_hips).origin.y - lerpf(float(a[13]), float(b[13]), t)
 	for i in 4:
 		var pa := Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2])
 		var pb := Vector3(b[i * 3], b[i * 3 + 1], b[i * 3 + 2])
-		var p := pa.lerp(pb, t)
+		var p := pa.lerp(pb, t) + Vector3.UP * rise
 		if _places_from.size() == 4 and _blend < 1.0:
 			p = (_places_from[i] as Vector3).lerp(p, smoothstep(0.0, 1.0, _blend))
 		out.append(p)

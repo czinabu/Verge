@@ -839,14 +839,14 @@ def _yaw_of(arm, bone: str) -> float:
 
 
 ## Bones whose places `reach_track` keeps, in this order: the weapon
-## (right) arm's wrist and elbow, then the off (left) arm's.
-REACH_BONES = ("Wrist.R", "LowerArm.R", "Wrist.L", "LowerArm.L")
+## (right) arm's wrist and elbow, then the off (left) arm's, then the hips.
+REACH_BONES = ("Wrist.R", "LowerArm.R", "Wrist.L", "LowerArm.L", "Hips")
 
 
 def reach_track(arm, action) -> list:
 	"""Where `action` puts each wrist and elbow, frame by frame, in the
 	body's own space as Godot reads it (x right, y up, z back; the
-	armature's space): one list of 12 numbers a frame, `REACH_BONES` in
+	armature's space): one list of 15 numbers a frame, `REACH_BONES` in
 	order. The game aims the arms at these on the move, when the legs and
 	hips are the gait's rather than the clip's, so a blow lands where the
 	clip lands it whatever the feet do (`MeleeClips`)."""

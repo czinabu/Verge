@@ -36,6 +36,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	# `move=x,y`: the stick held through every move (x right, y ahead),
 	# to see a blow thrown on the move; the cameras follow the body.
 	var walk := Vector2.ZERO
+	# `foe` (or `foe=<metres>`): a range bot stood that far in front,
+	# facing back, kept from dying, so the blows have someone to land on
+	# (the game steps a light in to a foe just out of reach).
+	var foe_at := 0.0
 	var bare := "fists" in args
 	if bare:
 		moves = FIST_MOVES.duplicate()
@@ -50,6 +54,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			every = int(arg.substr(6))
 		elif arg.begins_with("chain="):
 			chain = int(arg.substr(6))
+		elif arg == "foe":
+			foe_at = 1.3
+		elif arg.begins_with("foe="):
+			foe_at = float(arg.substr(4))
 		elif arg.begins_with("move="):
 			var m := arg.substr(5).split(",")
 			walk = Vector2(float(m[0]), float(m[1]))
@@ -83,6 +91,14 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	cam.fov = 40.0
 	(staged.raid as Node).add_child(cam)
 	var start := p.global_transform
+	var foe: Actor = null
+	if foe_at > 0.0:
+		for bot: Variant in (staged.raid as Raid).bots:
+			if is_instance_valid(bot):
+				foe = bot
+				break
+		if foe != null:
+			foe.health.min_health = 1.0
 	for move: String in moves:
 		var sheet := Image.create(TILE.x * frames, TILE.y * views.size(), false, Image.FORMAT_RGBA8)
 		var shown := PackedStringArray()
@@ -95,6 +111,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			blade.heavy_stamina = 0.0
 			p.stamina = p.max_stamina
 			p.cmd.move = walk
+			if foe != null:
+				foe.global_position = start.origin - start.basis.z * foe_at
+				foe.velocity = Vector3.ZERO
+				foe.rotation.y = start.basis.get_euler().y + PI
 			await v._settle(45)
 			_press(p, blade, move)
 			# The tick after this signal reads the press.
@@ -110,14 +130,19 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 					# The combo's next blows, pressed while the last recovers.
 					if move == "combo" and ticks % chain == 0 and ticks <= chain * 2:
 						p.cmd.primary_pressed = true
-				if walk == Vector2.ZERO:
-					p.global_position = start.origin
+				if foe != null:
+					# Held where it stands: blows knock it back otherwise.
+					foe.global_position = p.global_position - start.basis.z * maxf(foe_at - 0.35, 0.9)
+					foe.velocity = Vector3.ZERO
 				var chest := p.global_position + Vector3.UP * 1.25
 				if view == "first":
 					controller.view_mode = PlayerController.ViewMode.FIRST
 					controller.camera.make_current()
 				else:
 					var off := p.global_basis.x if view == "side" else -p.global_basis.z
+					if foe != null and view != "side":
+						# Over the shoulder of the foe, so it does not hide the body.
+						off = (-p.global_basis.z + p.global_basis.x * 0.9).normalized()
 					cam.look_at_from_position(chest + off * 3.2 + Vector3.UP * 0.2, chest)
 					cam.make_current()
 				await v.get_tree().process_frame

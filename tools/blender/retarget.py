@@ -289,51 +289,233 @@ def take_pose(arm, take: str, frame: int, aim, yaw: float = 0.0) -> dict:
 	return pose
 
 
+LEGS = ("UpperLeg", "LowerLeg", "Foot", "Toe")
+ARMS = ("Shoulder", "UpperArm", "LowerArm")
+
+
+def _smooth(t: float) -> float:
+	t = min(max(t, 0.0), 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+def _bump(frame: float, rise: tuple, fall: tuple) -> float:
+	"""0 before `rise[0]`, up to 1 by `rise[1]`, held, down to 0 from
+	`fall[0]` to `fall[1]`."""
+	up = _smooth((frame - rise[0]) / max(rise[1] - rise[0], 1e-3))
+	down = 1.0 - _smooth((frame - fall[0]) / max(fall[1] - fall[0], 1e-3))
+	return min(up, down)
+
+
+def _fcurves(action) -> list:
+	if hasattr(action, "layers") and action.layers:
+		return [fc for layer in action.layers for strip in layer.strips for bag in strip.channelbags for fc in bag.fcurves]
+	return list(action.fcurves)
+
+
+def _pose_at(poses: list, at: float) -> dict:
+	"""The pose `at` (a fractional frame) of `poses`, blended between frames."""
+	at = min(max(at, 0.0), len(poses) - 1.0)
+	i = int(math.floor(at))
+	j = min(i + 1, len(poses) - 1)
+	t = at - i
+	out = {}
+	for name, (la, ra) in poses[i].items():
+		lb, rb = poses[j][name]
+		if ra.dot(rb) < 0.0:
+			rb = -rb
+		out[name] = (la.lerp(lb, t), ra.slerp(rb, t))
+	return out
+
+
+def _snap(poses: list, hit: int, timing: dict) -> tuple:
+	"""Retimes a blow for snap (Caleb's combat-feel spec): from the guard
+	the take's last `reach` frames before the hit are thrown in `startup`
+	frames, eased in hard so the fist is most of the way out by the
+	frame before the hit; the hit is held `hold` frames with only
+	`drift` of the take's next frame of motion, so the silhouette reads;
+	the follow-through runs `follow` frames of the take over `follow_out`;
+	then the rest of the take back toward the guard over `settle`.
+	Returns the new poses and their marks."""
+	startup = timing.get("startup", 4)
+	reach = timing.get("reach", 6)
+	hold = timing.get("hold", 3)
+	drift = timing.get("drift", 0.3)
+	follow = timing.get("follow", 6)
+	follow_out = timing.get("follow_out", 5)
+	settle = timing.get("settle", 8)
+	out = [_pose_at(poses, max(hit - reach - 2, 0))]
+	for k in range(1, startup + 1):
+		# Steep ease-in: 80% of the way by the frame before the hit.
+		t = (k / startup) ** 0.45
+		out.append(_pose_at(poses, (hit - reach) + reach * t))
+	lead = 1
+	at_hit = len(out) - 1
+	for k in range(1, hold + 1):
+		out.append(_pose_at(poses, hit + drift * k / hold))
+	follow_end = len(out) - 1
+	for k in range(1, follow_out + 1):
+		out.append(_pose_at(poses, hit + drift + (follow - drift) * k / follow_out))
+	rest = len(poses) - 1 - (hit + follow)
+	for k in range(1, settle + 1):
+		out.append(_pose_at(poses, hit + follow + rest * k / settle))
+	return out, {"windup_start": 0, "lead": lead, "hit": at_hit, "follow_end": follow_end, "ready": len(out) - 1}
+
+
+def _raise_guard(arm, home: dict, guard_at: dict, collar_lift: float) -> dict:
+	"""The home pose with its fists put at `guard_at` (side -> actor-frame
+	point: x right, y up, z back), the elbows tucked down in front of the
+	ribs, and the collarbones raised `collar_lift` radians, solved once by
+	IK so both views show the same guard (Caleb: fists at chin and cheek
+	height, in the lower third of the first-person view)."""
+	import keyer
+	arm.animation_data.action = None
+	for b in arm.pose.bones:
+		b.rotation_mode = "QUATERNION"
+		b.location, b.rotation_quaternion = home[b.name]
+	for sd in ("L", "R"):
+		if collar_lift:
+			pb = arm.pose.bones["Shoulder." + sd]
+			# Up about the body's forward axis, in the bone's own frame.
+			fwd = pb.bone.matrix_local.to_3x3().inverted() @ Vector((0, -1, 0))
+			pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(fwd, collar_lift if sd == "L" else -collar_lift)
+	bpy.context.view_layer.update()
+	made = []
+	for sd in ("L", "R"):
+		goal = keyer._empty("guard_goal." + sd)
+		pole = keyer._empty("guard_pole." + sd)
+		wrist = vb.bone_world(arm, "Wrist." + sd)
+		m = wrist.copy()
+		m.translation = keyer.to_blender(guard_at[sd])
+		goal.matrix_world = keyer._tail_goal(arm, "Wrist." + sd, m)
+		# Elbows down and out a little, in front of the ribs.
+		elbow = vb.bone_world(arm, "LowerArm." + sd).translation
+		pole.location = Vector((elbow.x * 1.3, elbow.y - 0.2, elbow.z - 0.4))
+		c = arm.pose.bones["Wrist." + sd].constraints.new("IK")
+		c.target = goal
+		c.pole_target = pole
+		c.chain_count = 3
+		c.use_tail = True
+		c.use_rotation = False
+		bpy.context.view_layer.update()
+		keyer._calibrate_pole(arm, c, "LowerArm." + sd, Vector((elbow.x, elbow.y, elbow.z - 0.12)))
+		made.append((c, goal, pole))
+	bpy.context.view_layer.update()
+	seen = {b.name: b.matrix.copy() for b in arm.pose.bones}
+	for b in arm.pose.bones:
+		for c in list(b.constraints):
+			b.constraints.remove(c)
+	for _c, goal, pole in made:
+		bpy.data.objects.remove(goal)
+		bpy.data.objects.remove(pole)
+	# The solved arms, as plain local turns.
+	out = dict(home)
+	for name in [n for n in seen if n.startswith(("Shoulder.", "UpperArm.", "LowerArm."))]:
+		pb = arm.pose.bones[name]
+		pb.matrix = seen[name]
+		bpy.context.view_layer.update()
+		out[name] = (pb.location.copy(), pb.rotation_quaternion.copy())
+	return out
+
+
 def build(spec: dict, body: str = "m", arm=None) -> tuple:
 	"""Builds the clip `spec` names from its take (see `clips/mocap_fists.py`)
 	on `body` (or on `arm`, already loaded); returns (armature, action).
 
-	The window `spec["take"]` from `spec["from"]` to `spec["to"]` (take
-	frames) is retargeted facing its aim (`spec["aim"]`, a bone or bones
-	pointed straight ahead on `spec["hit"]`), put in place, the fists shut
-	and the wrists kept straight (a boxer's are; the takes' hands are
-	barely measured), and eased in from and out to the shared `spec["home"]`
-	pose over `ease_in` and `ease_out` frames, so every clip starts and ends
-	in the same stance and the game can chain them."""
+	Every clip stands in one shared stance, `spec["home"]` (a frame of a
+	take: the boxer squared up between blows), so the game can chain
+	them and hold that stance between them:
+	- the take's window (`from`..`to`, take frames at 120 a second) is
+	  turned so its hips face the way the home's do at its first frame,
+	  and put in place;
+	- the trunk and the punching arm are the take's; the other arm is
+	  held `guard_hold` of the way to the home guard (its fist up by the
+	  chin, not dropped as a tired boxer's is);
+	- the feet stay planted where the home stance has them (IK legs), the
+	  hips moving as the take's do (`hips_keep` of the way), so the weight
+	  rocks and drives through the blow without the feet sliding or the
+	  knees popping, and the light blows' short timing never has to show
+	  a whole step;
+	- the punching wrist is bent onto `reach_to` (actor frame, x right, y
+	  up, z back) at the hit, so every blow lands where the foe stands;
+	- it eases in from and out to the home pose over `ease_in` and
+	  `ease_out` frames."""
 	if arm is None:
 		vb.fresh()
 		arm = vb.load_body(body)
-	fist = _fist(arm, spec.get("fist_tight", 1.7))
-	home = None
-	if "home" in spec:
-		h = spec["home"]
-		home = take_pose(arm, h[0], h[1], h[2], h[3] if len(h) > 3 else 0.0)
-	src = _take(spec["take"])
-	act = retarget(src, arm, spec["from"], spec["to"], spec["name"], in_place=True,
-			aim=(spec["hit"], spec["aim"]), yaw=spec.get("yaw", 0.0))
 	scene = bpy.context.scene
+	fist = _fist(arm, spec.get("fist_tight", 1.7))
+	h = spec["home"]
+	home = take_pose(arm, h[0], h[1], h[2])
+	if "guard_at" in spec:
+		home = _raise_guard(arm, home, spec["guard_at"], spec.get("collar_lift", 0.0))
+	# The home stance as posed: its hips' facing, and where its feet are.
+	for b in arm.pose.bones:
+		b.location, b.rotation_quaternion = home[b.name]
+	bpy.context.view_layer.update()
+	home_yaw = _facing(arm, "UpperLeg.L", "UpperLeg.R")
+	home_feet = {sd: vb.bone_world(arm, "Foot." + sd).copy() for sd in ("L", "R")}
+	# Each knee's pole: ahead of the knee the way its foot points.
+	home_knees = {}
+	for sd in ("L", "R"):
+		toes = vb.bone_world(arm, "Toe." + sd).translation - home_feet[sd].translation
+		toes.z = 0.0
+		home_knees[sd] = vb.bone_world(arm, "LowerLeg." + sd).translation + toes.normalized() * 0.6
+	src = _take(spec["take"])
+	act = retarget(src, arm, spec["from"], spec["to"], spec["name"], in_place=True, yaw=home_yaw + spec.get("yaw", 0.0))
 	last = scene.frame_end
 	poses = []
 	for f in range(last + 1):
 		scene.frame_set(f)
 		poses.append(_sample(arm))
+	step = SOURCE_FPS / vb.FPS
+	hit = int(round((spec["hit"] - spec["from"]) / step))
+	if "snap" in spec:
+		poses, marks = _snap(poses, hit, spec["snap"])
+		last = len(poses) - 1
+		hit = marks["hit"]
+		spec.setdefault("marks", marks)
+		# The keys past the retimed end go.
+		for fc in _fcurves(act):
+			for i in reversed(range(len(fc.keyframe_points))):
+				if fc.keyframe_points[i].co.x > last:
+					fc.keyframe_points.remove(fc.keyframe_points[i])
+		scene.frame_end = last
+	spec.setdefault("frames", last)
+	spec.setdefault("marks", {"windup_start": 0, "lead": max(hit - spec.get("lead", 4), 1), "hit": hit,
+			"follow_end": min(hit + spec.get("follow", 5), last - 1), "ready": last})
+	side = "L" if str(spec["aim"]).startswith("Left") else "R"
+	guard = "R" if side == "L" else "L"
+	if not isinstance(spec["aim"], str):
+		side = ""
+		guard = ""
 	ease_in = spec.get("ease_in", 0)
 	ease_out = spec.get("ease_out", 0)
+	guard_hold = spec.get("guard_hold", 0.7)
+	hips_keep = spec.get("hips_keep", 0.6)
+	legs_home = spec.get("legs_home", 0.6)
+	home_hips = home["Hips"][0]
 	for f, pose in enumerate(poses):
 		w = 1.0
-		if home is not None and ease_in > 0 and f < ease_in:
+		if ease_in > 0 and f < ease_in:
 			w = f / ease_in
-		if home is not None and ease_out > 0 and f > last - ease_out:
+		if ease_out > 0 and f > last - ease_out:
 			w = min(w, (last - f) / ease_out)
-		w = w * w * (3.0 - 2.0 * w)
+		w = 0.0 if spec.get("hold") else _smooth(w)
 		for b in arm.pose.bones:
 			loc, rot = pose[b.name]
-			if home is not None and w < 1.0:
-				hl, hr = home[b.name]
-				if hr.dot(rot) < 0.0:
-					hr = -hr
-				loc = hl.lerp(loc, w)
-				rot = hr.slerp(rot, w)
+			hl, hr = home[b.name]
+			if hr.dot(rot) < 0.0:
+				hr = -hr
+			keep = w
+			if b.name.startswith(LEGS):
+				keep = w * (1.0 - legs_home)
+			elif guard and b.name.startswith(ARMS) and b.name.endswith("." + guard):
+				keep = w * (1.0 - guard_hold)
+			if b.name == "Hips":
+				loc = home_hips.lerp(loc, w * hips_keep)
+			else:
+				loc = hl.lerp(loc, keep)
+			rot = hr.slerp(rot, keep)
 			if b.name in fist:
 				rot = fist[b.name]
 			elif b.name.startswith("Wrist."):
@@ -344,9 +526,89 @@ def build(spec: dict, body: str = "m", arm=None) -> tuple:
 			if b.name == "Hips":
 				b.location = loc
 				b.keyframe_insert("location", frame=f)
-	step = SOURCE_FPS / vb.FPS
-	hit = int(round((spec["hit"] - spec["from"]) / step))
-	spec.setdefault("frames", last)
-	spec.setdefault("marks", {"windup_start": 0, "lead": max(hit - spec.get("lead", 4), 1), "hit": hit,
-			"follow_end": min(hit + spec.get("follow", 5), last - 1), "ready": last})
-	return arm, act
+	_plant(arm, spec, home_feet, home_knees, side, hit)
+	return arm, arm.animation_data.action
+
+
+def _plant(arm, spec: dict, home_feet: dict, home_knees: dict, side: str, hit: int) -> None:
+	"""IK over the keyed pose: the feet on the home stance's, and the
+	punching wrist bent onto `spec["reach_to"]` around the hit. Baked."""
+	import keyer
+	scene = bpy.context.scene
+	last = scene.frame_end
+	marks = spec["marks"]
+	# What the keys alone give, every frame: the wrists and elbows.
+	wrists = []
+	for f in range(last + 1):
+		scene.frame_set(f)
+		wrists.append({sd: (vb.bone_world(arm, "Wrist." + sd).copy(), vb.bone_world(arm, "LowerArm." + sd).translation.copy(),
+				vb.bone_world(arm, "UpperArm." + sd).translation.copy()) for sd in ("L", "R")})
+	goals = {}
+	cons = []
+	for sd in ("L", "R"):
+		goal = keyer._empty("foot_goal." + sd)
+		knee = keyer._empty("knee_pole." + sd)
+		scene.frame_set(0)
+		rest_knee = vb.bone_world(arm, "LowerLeg." + sd).translation.copy()
+		knee.location = home_knees[sd]
+		goal.matrix_world = keyer._tail_goal(arm, "Foot." + sd, home_feet[sd])
+		c = keyer._ik(arm, "Foot." + sd, goal, knee, 3)
+		cons.append(c)
+		bpy.context.view_layer.update()
+		keyer._calibrate_pole(arm, c, "LowerLeg." + sd, rest_knee)
+		goals[sd] = (goal, knee)
+	hand = None
+	if side and "reach_to" in spec:
+		goal = keyer._empty("hand_goal")
+		pole = keyer._empty("elbow_pole")
+		c = keyer._ik(arm, "Wrist." + side, goal, pole, 3)
+		cons.append(c)
+		hand = (goal, pole, c)
+		want = keyer.to_blender(spec["reach_to"])
+		hit_wrist = wrists[hit][side][0].translation
+		shift = want - hit_wrist
+		rise = (max(marks["lead"] - 3, 0), hit)
+		fall = (marks["follow_end"], min(marks["follow_end"] + 4, last))
+	# The strike's step (`MeleeWeapon.strike_step`): the game carries the
+	# body `step` metres forward through the windup, so in the clip's own
+	# frame the lead foot rides with it (lifted a little, stepping) while
+	# the rear one is left behind, then drawn up after the hit.
+	step = spec.get("step", 0.0)
+	lead_foot = "L" if home_feet["L"].translation.y < home_feet["R"].translation.y else "R"
+	for f in range(last + 1):
+		scene.frame_set(f)
+		for sd in ("L", "R"):
+			goal, knee = goals[sd]
+			m = keyer._tail_goal(arm, "Foot." + sd, home_feet[sd])
+			if step > 0.0:
+				moved = step * _smooth(f / max(hit, 1))
+				drawn = step * _smooth((f - hit) / max(marks["follow_end"] + 4 - hit, 1))
+				if sd == lead_foot:
+					m.translation.z += 0.03 * math.sin(math.pi * min(f / max(hit, 1), 1.0))
+				else:
+					m.translation.y += moved - drawn
+					m.translation.z += 0.02 * math.sin(math.pi * min(max((f - hit) / max(marks["follow_end"] + 4 - hit, 1), 0.0), 1.0))
+			goal.matrix_world = m
+			knee.keyframe_insert("location", frame=f)
+			goal.keyframe_insert("location", frame=f)
+			goal.keyframe_insert("rotation_euler", frame=f)
+		if hand is not None:
+			goal, pole, c = hand
+			m, elbow, shoulder = wrists[f][side]
+			m = m.copy()
+			m.translation = m.translation + shift * _bump(f, rise, fall)
+			goal.matrix_world = keyer._tail_goal(arm, "Wrist." + side, m)
+			mid = shoulder.lerp(m.translation, 0.5)
+			out = elbow - mid
+			pole.location = elbow + (out.normalized() * 0.4 if out.length > 1e-4 else Vector((0, 0, -0.4)))
+			goal.keyframe_insert("location", frame=f)
+			goal.keyframe_insert("rotation_euler", frame=f)
+			pole.keyframe_insert("location", frame=f)
+	if hand is not None:
+		scene.frame_set(0)
+		bpy.context.view_layer.update()
+		keyer._calibrate_pole(arm, hand[2], "LowerArm." + side, wrists[0][side][1])
+	keyer._bake(arm, {"frames": last, "name": spec["name"]})
+	for o in list(bpy.data.objects):
+		if o.type == "EMPTY" and o.name.startswith(("foot_goal", "knee_pole", "hand_goal", "elbow_pole")):
+			bpy.data.objects.remove(o)
