@@ -553,7 +553,7 @@ date in the same PR.
   knee `_sink` bends (the crouch, the fighting stance, a landing) bends
   forward over the toes and a touch out (`knee_out`), never the way the
   clip's relaxed knee happened to point. A gun raised to shoot
-  keeps its clip's stance: the sights' relief is tuned on it. Worn armor
+  takes its legs from the relaxed stand too (its clip stands right foot forward) and stands left foot forward over it (`Locomotion.gun_stance`); the sights' relief is unchanged (`ads_tests.gd`). Worn armor
   gets room: `Locomotion.arm_clear` (meters, 0 bare; set by whoever
   dresses the body in a frame) swings each upper arm out so the elbow
   clears the plates and pouches by that much, before the weapon arm
