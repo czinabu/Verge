@@ -155,7 +155,7 @@ static func _built_way(t: Node, raid: Raid, marsh: WorldDef, i: int) -> void:
 	var outside := f * Vector3(0, top, -12.0)
 	var goal := f * Vector3(Rootway.BEND, Rootway.CHAMBER_FLOOR, Rootway.CHAMBER_Z - 6.0)
 	for step in 600:
-		if NavigationServer3D.map_get_iteration_id(nav) > 0 \
+		if NavigationServer3D.map_get_iteration_id(nav) > 0 and NavTiles.landed(nav) \
 				and NavigationServer3D.map_get_closest_point(nav, goal).distance_to(goal) < 1.0 \
 				and NavigationServer3D.map_get_closest_point(nav, outside).distance_to(outside) < 1.0:
 			break

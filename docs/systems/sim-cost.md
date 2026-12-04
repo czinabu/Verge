@@ -17,6 +17,10 @@ frame bench on a fixed battle:
 godot --headless --path . -s res://tools/profile/profile.gd -- --out <dir> --native -- --look --seed 7 --bots 120
 ```
 
+`--spikes 0.03` adds what the slowest 3% of ticks spend more than the
+average tick: the slowest tick each second is what the budget judges, and
+a cost that comes now and then (a path search) hides in the averages.
+
 On a 120-bot Ashfront the tick's biggest single cost is the physics move
 (`CharacterBody3D.move_and_slide`, about 50 µs a body a tick), then the
 bots' target search and the skeleton posing of near bodies.

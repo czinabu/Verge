@@ -217,7 +217,22 @@ var state := State.PATROL
 var actor: Actor
 var target: Actor
 
-var _nav: NavigationAgent3D
+## The path being walked (`_move_toward`, `_find_path`): its points, on the
+## navigation mesh, and the one walked toward next. Searched straight from
+## the navigation server, round the path's two ends only (`NavTiles`).
+var _path := PackedVector3Array()
+var _path_at := 0
+var _query: NavigationPathQueryParameters3D
+var _query_result: NavigationPathQueryResult3D
+## The path ends short of its goal (`PATH_SHORT`): the goal cannot be
+## reached from here within the ground searched. Walking its end again asks
+## for no new path to the same goal (the answer would be the same, and a
+## search from the nearest reachable point trips an engine error).
+var _path_partial := false
+## The next path searches wider ground round its ends (`PATH_WIDE_MARGIN`):
+## the last one, round its ends only, ended short of a distant goal. Once
+## for each goal.
+var _wide_due := false
 var _rng := RandomNumberGenerator.new()
 var _home := Vector3.ZERO
 var _dest := Vector3.ZERO
@@ -237,6 +252,22 @@ var _path_to := Vector3.ZERO
 var _nav_goal := Vector3.ZERO
 ## How near the walkable end of its path a walking bot stops (metres).
 const ARRIVE_STOP := 0.6
+## A path point counts as reached this near (metres), and the path's end
+## this near.
+const PATH_REACH := 1.0
+const PATH_ARRIVE := 1.5
+## A bot this far off its path (pushed, knocked back, a jump gone wrong)
+## asks for a new one (within the tick's budget).
+const PATH_OFF := 5.0
+## How far round a path's two ends its search looks (metres): room for a
+## detour round a building or a ridge. A path that runs out short of its
+## goal is searched again over wider ground. A near goal the path ends
+## short of is off the walkable ground, and a wider search finds no more.
+const PATH_MARGIN := 24.0
+const PATH_WIDE_MARGIN := 72.0
+## A path whose end is further than this from its goal (flat metres) ends
+## short of it (`_path_partial`).
+const PATH_SHORT := 3.0
 ## New paths asked for in one physics tick, by every bot in the process. A
 ## path costs in proportion to the whole navigation mesh, not the path's
 ## length (the Dune Sea's: about 4 ms each), so several in one tick were a
@@ -492,10 +523,9 @@ func _ready() -> void:
 	actor = get_parent() as Actor
 	process_physics_priority = -5
 	_rng.seed = seed_value
-	_nav = NavigationAgent3D.new()
-	_nav.path_desired_distance = 1.0
-	_nav.target_desired_distance = 1.5
-	add_child(_nav)
+	_query = NavigationPathQueryParameters3D.new()
+	_query.metadata_flags = NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_NONE
+	_query_result = NavigationPathQueryResult3D.new()
 	_home = actor.global_position
 	actor.cmd.yaw = _rng.randf_range(-PI, PI)
 	# Not every bot thinks on the same tick.
@@ -1653,7 +1683,7 @@ func _dodge(cmd: ActorCommand, delta: float) -> void:
 	else:
 		_climb_out(cmd, delta)
 		if edge_guard:
-			_keep_on_ground(cmd, _nav.get_navigation_map())
+			_keep_on_ground(cmd, _nav_map())
 
 
 ## A guarded bot's step (`edge_guard`), the side-step out of a jam
@@ -1666,7 +1696,7 @@ func _keep_on_ground(cmd: ActorCommand, map_rid: RID) -> void:
 	dir.y = 0.0
 	dir = dir.normalized()
 	var ahead := actor.global_position + dir * EDGE_LOOK
-	var on := NavigationServer3D.map_get_closest_point(map_rid, ahead)
+	var on := NavTiles.closest_point(map_rid, ahead)
 	if Vector2(on.x - ahead.x, on.z - ahead.z).length() <= EDGE_OFF:
 		return
 	var slide := on - actor.global_position
@@ -1742,33 +1772,39 @@ func _patrol(cmd: ActorCommand, delta: float) -> void:
 ## Walks toward a point using the navmesh when one is ready, else in a straight line.
 func _move_toward(cmd: ActorCommand, dest: Vector3, delta: float, face_travel: bool) -> void:
 	# A new path is the dearest thing a bot does, so it asks for one only when
-	# the place it is going has really moved (further for a far-off place), or
-	# when the path it has ran out short of it: a search only reaches so far,
-	# and a long march arrives in legs.
+	# the place it is going has really moved (further for a far-off place),
+	# when it walked its path's end and is still short of the place (pushed
+	# off it), or once over wider ground when the path could not reach it.
 	_repath_left -= delta
 	if shuns_warmth:
 		dest = _outside_warmth(dest)
 	var dir := dest - actor.global_position
 	if _repath_left <= 0.0:
 		var moved := dest.distance_to(_path_to)
-		var short := _nav.is_navigation_finished() and _flat_dist(dest) > 3.0
-		if (not _has_path or short or moved > maxf(repath_distance, dir.length() * 0.15)) \
-				and _path_allowed():
+		var short := _path_done() and not _path_partial and _flat_dist(dest) > PATH_SHORT
+		var far_moved := moved > maxf(repath_distance, dir.length() * 0.15)
+		if (not _has_path or short or far_moved or _wide_due) and _path_allowed():
+			var wide := _wide_due and not far_moved and _has_path
+			_wide_due = false
 			_has_path = true
 			_path_to = dest
 			_nav_goal = _onto_nav(dest)
-			_nav.target_position = _nav_goal
-			_repath_left = 0.4
-	var map_rid := _nav.get_navigation_map()
-	if NavigationServer3D.map_get_iteration_id(map_rid) > 0:
-		if _has_path and not flies and _nav.is_navigation_finished():
+			_find_path(_nav_goal, PATH_WIDE_MARGIN if wide else PATH_MARGIN)
+			# Ended short of a distant goal: the way round may be wider than
+			# the search looked. Searched again next tick, once.
+			_wide_due = _path_partial and not wide and NavTiles.has_tiles(_query.map) \
+					and _flat_dist(_nav_goal) > PATH_MARGIN
+			_repath_left = 0.0 if _wide_due else 0.4
+	var map_rid := _nav_map()
+	if not _path.is_empty():
+		var next := _next_path_point()
+		if _has_path and not flies and _path_done():
 			# The path ran out: head for where it really ends (a goal on
 			# another mesa ends at this one's edge), and stop on arriving.
 			# Walking on at full pace overshoots, and at an edge that is a fall.
-			dir = _nav.get_final_position() - actor.global_position
+			dir = _path[_path.size() - 1] - actor.global_position
 			if Vector2(dir.x, dir.z).length() < ARRIVE_STOP:
 				return
-		var next := _nav.get_next_path_position()
 		var step := next - actor.global_position
 		step.y = 0.0
 		if step.length() > 0.2:
@@ -1789,6 +1825,60 @@ func _move_toward(cmd: ActorCommand, dest: Vector3, delta: float, face_travel: b
 			_keep_on_ground(cmd, map_rid)
 
 
+## The navigation map the bot walks on.
+func _nav_map() -> RID:
+	return actor.get_world_3d().navigation_map
+
+
+## A new path from where the bot stands to `goal` (`_path`), searched over
+## the ground within `margin` metres of its two ends when the map is in
+## tiles (`NavTiles.around`; that ground bounds the search, so it has no
+## polygon cap), else over the whole map. Empty while the map is not ready
+## or when there is no way: the bot then walks straight.
+func _find_path(goal: Vector3, margin: float) -> void:
+	_path = PackedVector3Array()
+	_path_at = 0
+	_path_partial = false
+	var map := _nav_map()
+	_query.map = map
+	if NavigationServer3D.map_get_iteration_id(map) <= 0:
+		return
+	var from := actor.global_position
+	_query.start_position = from
+	_query.target_position = goal
+	var near := NavTiles.around(map, from, goal, margin)
+	_query.included_regions = near
+	_query.path_search_max_polygons = 0 if not near.is_empty() else 4096
+	NavigationServer3D.query_path(_query, _query_result)
+	_path = _query_result.path
+	if not _path.is_empty():
+		var end := _path[_path.size() - 1]
+		_path_partial = Vector2(end.x - goal.x, end.z - goal.z).length() > PATH_SHORT
+
+
+## The path point to walk toward: points already reached are passed, and the
+## last one reached near enough ends the path (`_path_done`). A bot pushed
+## well off its path asks for a new one.
+func _next_path_point() -> Vector3:
+	var at := actor.global_position
+	while _path_at < _path.size() - 1 and at.distance_to(_path[_path_at]) < PATH_REACH:
+		_path_at += 1
+	if _path_at == _path.size() - 1 and at.distance_to(_path[_path_at]) < PATH_ARRIVE:
+		_path_at = _path.size()
+	if _path_at >= _path.size():
+		return _path[_path.size() - 1]
+	if _path_at > 0:
+		var off := at.distance_to(Geometry3D.get_closest_point_to_segment(at, _path[_path_at - 1], _path[_path_at]))
+		if off > PATH_OFF:
+			_has_path = false
+	return _path[_path_at]
+
+
+## Whether the path is walked to its end (or there is none).
+func _path_done() -> bool:
+	return _path_at >= _path.size()
+
+
 ## Takes one of this tick's new paths (`PATHS_PER_TICK`), or says none is left.
 func _path_allowed() -> bool:
 	var tick := Engine.get_physics_frames()
@@ -1806,10 +1896,10 @@ func _path_allowed() -> bool:
 ## Elsewhere the goal is left alone: the lookup costs as much as a path. A
 ## flier's goal (it may be in the air) is left alone too.
 func _onto_nav(dest: Vector3) -> Vector3:
-	var map_rid := _nav.get_navigation_map()
+	var map_rid := _nav_map()
 	if flies or not edge_guard or NavigationServer3D.map_get_iteration_id(map_rid) <= 0:
 		return dest
-	var on := NavigationServer3D.map_get_closest_point(map_rid, dest)
+	var on := NavTiles.closest_point(map_rid, dest)
 	return dest if on == Vector3.ZERO else on
 
 
