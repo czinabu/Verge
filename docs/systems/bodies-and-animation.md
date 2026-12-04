@@ -356,6 +356,19 @@ date in the same PR.
   `_in_hand`, `_plan_for` and `_plan` with `is_instance_valid`, never a
   `!= null` test, since a freed weapon compares equal to null. Checked by
   `tests/bank_ride_tests.gd` (its skin half under a display).
+- A reload is worked by hand (`core/visual/reload_motion.gd`, owned by
+  `WeaponArm.reload_motion`). Keyed off the gun's reload clock, so it never
+  changes how long a reload takes: the off hand strips the magazine, the old
+  one drops and lies on the ground a few seconds (at most six at once), the
+  hand takes a fresh one from the chest pouch, seats it and, from empty,
+  racks the charging handle (`TACTICAL`, `EMPTY`). The gun's own
+  "Magazine*" parts (or a fitted "magazine" node) leave the gun and ride in
+  the hand, in the gun model's space so they never drift. The gun hand
+  brings the gun in and cants its well toward the off hand
+  (`ActionPose.reload_from_eyes`, `reload_tilt`). One body for both views,
+  bots too; a newly drawn weapon is presented without the old forced lower
+  (`ActionPose.draw_present`). Checked by `tests/reload_motion_tests.gd`
+  and `view_match_tests.gd`.
 - One body moving together (Caleb: the limbs did not look joined through one
   skeleton). The pack's clips never move a collarbone (the shoulder joint
   stays within about 1 cm of its spot on the chest in every gait, armed or

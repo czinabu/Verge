@@ -37,8 +37,10 @@ static func _check_without_skin(t: Node) -> void:
 	pose.advance(0.016)
 	t.check(is_equal_approx(pose.reload, 1.0), "halfway through a reload the gun is at its deepest")
 	var mid := pose.gun_offset()
-	t.check(mid.origin.x < -0.05 and mid.origin.y > -0.05 and mid.basis.get_euler().z > 0.3,
-			"a reload brings the gun in to the middle, where the eyes see it, and tips it over")
+	# Canted over to the right, so the magazine well faces the off hand
+	# and the eyes (`reload_motion.gd`).
+	t.check(mid.origin.x < -0.05 and mid.origin.y > -0.05 and mid.basis.get_euler().z < -0.3,
+			"a reload brings the gun in to the middle, where the eyes see it, and cants its well toward the off hand")
 	gun._reload_left = gun.reload_time * 0.97
 	await t.frames(1)
 	pose.advance(0.016)
