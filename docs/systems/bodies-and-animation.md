@@ -205,9 +205,14 @@ date in the same PR.
   the same holds on the real meshes and armor (counting the armpit's
   fold apart), and `--hold-film-only` films them close up. Still open:
   the two-handed weapons and the heavy weapons (they keep the earlier
-  holds), and at the low ready and on the move the upper arm's root
-  grazes the chest plate's edge near the armpit, which the arm's outline
-  of the trunk (sampled from halfway down the upper arm) does not see.
+  holds), and in a sprint the upper arm's pad still brushes the side of
+  the chest. The search that places the hand samples the upper arm from
+  three quarters of the way down (`ARM_UPPER_AT`: sampled higher, it
+  pushed the gun toward the head on a strafe and flicked the forearm on a
+  jog); the elbow's swing after it (`_swivel_clear`, which leaves the
+  wrist and the weapon where they are) samples it from just over halfway
+  down too (`POSED_UPPER_AT`), so an elbow tucked into the side of the
+  chest on the move swings out of it.
   A carried long gun keeps off the head:
   where its model comes inside a ball over the head bone (`head_clear_up`,
   `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
@@ -536,7 +541,16 @@ date in the same PR.
   `WeaponArm`: the skin teaches it the trunk's outline whenever what is
   worn changes (`ActorSkin._teach_arm`, `WeaponArm.learn_trunk`: radii
   round the chest bone, slice by slice, from the trunk's skin and every
-  piece hung off the arms, pulled in where the arms at rest lie). Before
+  piece hung off the arms, pulled in where the arms at rest lie; where
+  the outline is empty, a bin pulled in to nothing or past its top and
+  bottom, the search (`_clear_cost`) reads an arm as clear by any
+  distance, never touching: read as touching, `clear_margin` made it turn
+  a knife's elbow out at rest to dodge empty space beside the trunk, and
+  the turn unwound through the overhead cut and bent it,
+  `tests/melee_orientation_tests.gd`; the elbow's swing (`_swivel_clear`)
+  still reads it as touching and holds its turn there, or a pistol's
+  upper arm eased back into the chest's side on a strafe,
+  `tests/hold_steady_tests.gd`). Before
   each arm reaches (`_keep_clear`) the weapon hand rides the chest's lunge
   (`_ride`: a step in leans the chest into where the hand was), a free off
   hand rides its turn too (`_ride_off`, every frame, cleared or not: held
