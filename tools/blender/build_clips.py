@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import keyer  # noqa: E402
+import retarget  # noqa: E402
 import vb  # noqa: E402
 
 a = vb.args()
@@ -25,9 +26,12 @@ built = []
 for spec in clip_set.CLIPS:
 	if only and spec["name"] not in only:
 		continue
-	arm, action, held = keyer.build(spec, str(a.get("body", "m")), weapon)
-	report = keyer.check(arm, spec)
-	print("check", spec["name"], json.dumps(report))
+	if getattr(clip_set, "MOCAP", False):
+		arm, action = retarget.build(spec, str(a.get("body", "m")))
+	else:
+		arm, action, held = keyer.build(spec, str(a.get("body", "m")), weapon)
+		report = keyer.check(arm, spec)
+		print("check", spec["name"], json.dumps(report))
 	if "norender" not in a:
 		vb.stage()
 		vb.camera()
@@ -43,10 +47,15 @@ if "export" in a and built:
 	arm = vb.load_body(str(a.get("body", "m")))
 	names = []
 	marks = {}
+	reach = {}
 	for spec in built:
-		arm, action, _held = keyer.build(spec, arm=arm, weapon="")
+		if getattr(clip_set, "MOCAP", False):
+			arm, action = retarget.build(spec, arm=arm)
+		else:
+			arm, action, _held = keyer.build(spec, arm=arm, weapon="")
 		action.use_fake_user = True
 		names.append(action.name)
 		marks[spec["name"]] = spec["marks"]
-	keyer.export(arm, [bpy.data.actions[n] for n in names], os.path.abspath(str(a["export"])), marks)
+		reach[spec["name"]] = keyer.reach_track(arm, action)
+	keyer.export(arm, [bpy.data.actions[n] for n in names], os.path.abspath(str(a["export"])), marks, reach)
 	print("exported", str(a["export"]))

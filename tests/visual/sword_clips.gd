@@ -33,6 +33,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var frames := 12
 	var every := 3
 	var chain := 16
+	# `move=x,y`: the stick held through every move (x right, y ahead),
+	# to see a blow thrown on the move; the cameras follow the body.
+	var walk := Vector2.ZERO
 	var bare := "fists" in args
 	if bare:
 		moves = FIST_MOVES.duplicate()
@@ -47,6 +50,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			every = int(arg.substr(6))
 		elif arg.begins_with("chain="):
 			chain = int(arg.substr(6))
+		elif arg.begins_with("move="):
+			var m := arg.substr(5).split(",")
+			walk = Vector2(float(m[0]), float(m[1]))
 	var dir := out_dir.path_join("sword_clips")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var staged := await RangeShots.stage(v, ["blade_scrap"])
@@ -88,6 +94,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			blade.light_stamina = 0.0
 			blade.heavy_stamina = 0.0
 			p.stamina = p.max_stamina
+			p.cmd.move = walk
 			await v._settle(45)
 			_press(p, blade, move)
 			# The tick after this signal reads the press.
@@ -103,7 +110,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 					# The combo's next blows, pressed while the last recovers.
 					if move == "combo" and ticks % chain == 0 and ticks <= chain * 2:
 						p.cmd.primary_pressed = true
-				p.global_position = start.origin
+				if walk == Vector2.ZERO:
+					p.global_position = start.origin
 				var chest := p.global_position + Vector3.UP * 1.25
 				if view == "first":
 					controller.view_mode = PlayerController.ViewMode.FIRST
@@ -125,7 +133,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 				if row == 0:
 					shown.append("%s@%.1f w%.2f" % [skin.clips.clip, skin.clips.frame, skin.clips.weight])
 			p.cmd.secondary = false
-		var path := dir.path_join(("fists_" if bare else "") + move + ".png")
+			p.cmd.move = Vector2.ZERO
+		var tag := "" if walk == Vector2.ZERO else "_move%+.0f%+.0f" % [walk.x, walk.y]
+		var path := dir.path_join(("fists_" if bare else "") + move + tag + ".png")
 		sheet.save_png(path)
 		print("sword clips  %-12s %s" % [move, " | ".join(shown)])
 		print("saved ", path)

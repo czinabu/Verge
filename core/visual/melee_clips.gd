@@ -108,6 +108,13 @@ var _hips := -1
 var _spine_root := -1
 var _hips_track := {}
 var _marks := {}
+## Clip name -> each frame's wrists and elbows as the whole clip puts them
+## (`keyer.reach_track`: 12 numbers a frame, the weapon wrist and elbow
+## then the off ones, in the skeleton's space).
+var _reach := {}
+## The places last aimed at, and the ones a change of clip blends from.
+var _places_shown := []
+var _places_from := []
 var _fps := 30.0
 ## Clip name -> [[bone, track, type, part]], part 0 the trunk, 1 the legs,
 ## 2 the arms, 3 the fingers.
@@ -136,6 +143,7 @@ func setup(build: String, look: Node) -> bool:
 			continue
 		_anims.merge(found["anims"])
 		_marks.merge(found["marks"])
+		_reach.merge(found.get("reach", {}))
 		_fps = found["fps"]
 	if _anims.is_empty():
 		return false
@@ -233,6 +241,7 @@ func step(delta: float) -> void:
 		if want[0] != clip and weight > 0.01:
 			# From whatever was shown, so a string of cuts flows into the next.
 			_from = _shown.duplicate()
+			_places_from = _places_shown.duplicate()
 			_blend = 0.0
 		clip = want[0]
 		frame = want[1]
@@ -338,7 +347,33 @@ func _lay_body() -> void:
 ## pose is.
 func _lay_arms() -> void:
 	if _lay([2, 3]) and arm != null:
-		arm.clip_reach(smoothstep(0.0, 1.0, weight))
+		# On the move the gait has the hips and legs, so the arms are aimed
+		# at the clip's own wrists and elbows (`reach_places`).
+		var moving := 1.0 - smoothstep(0.0, 1.0, legs)
+		arm.clip_reach(smoothstep(0.0, 1.0, weight), reach_places() if moving > 0.0 else [], moving)
+
+
+## The clip's wrists and elbows on the frame shown, where the whole clip
+## (its hips and legs too) puts them, in the skeleton's space: [weapon
+## wrist, elbow, off wrist, elbow], or [] when the clip has no track.
+func reach_places() -> Array:
+	var track: Array = _reach.get(clip, [])
+	if track.is_empty():
+		return []
+	var at := clampf(frame, 0.0, float(track.size() - 1))
+	var a: Array = track[int(floor(at))]
+	var b: Array = track[mini(int(floor(at)) + 1, track.size() - 1)]
+	var t: float = at - floor(at)
+	var out := []
+	for i in 4:
+		var pa := Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2])
+		var pb := Vector3(b[i * 3], b[i * 3 + 1], b[i * 3 + 2])
+		var p := pa.lerp(pb, t)
+		if _places_from.size() == 4 and _blend < 1.0:
+			p = (_places_from[i] as Vector3).lerp(p, smoothstep(0.0, 1.0, _blend))
+		out.append(p)
+	_places_shown = out
+	return out
 
 
 func _reach_off() -> void:

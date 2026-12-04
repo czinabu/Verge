@@ -5271,7 +5271,8 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 				root.free()
 			var marks: JSON = load(path + ".marks.json") if ResourceLoader.exists(path + ".marks.json") else null
 			if not anims.is_empty() and marks != null and marks.data is Dictionary:
-				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30))}
+				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30)),
+						"reach": marks.data.get("reach", {})}
 		_melee_clips[key] = found
 	return _melee_clips[key]
 

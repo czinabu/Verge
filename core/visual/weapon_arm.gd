@@ -1993,7 +1993,14 @@ func _face_strike(melee: MeleeWeapon, aimed: Basis) -> void:
 ## the clip's weapon wrist and elbow as its target and pole, `weight` of
 ## the way, so the reach's keeping clear of the trunk and its soft reach
 ## still work on them; the off arm's are kept for `clip_reach_off`.
-func clip_reach(weight: float) -> void:
+##
+## `places` (from `MeleeClips`, the clip's own wrists and elbows in the
+## skeleton's space as the whole clip, its hips and legs too, puts them:
+## weapon wrist, elbow, off wrist, elbow) pull the reach toward them
+## `places_weight` of the way. On the move the gait has the hips and legs,
+## so the arms laid on the gait's trunk come up short or wide; the places
+## keep each blow landing where the clip lands it, whatever the feet do.
+func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void:
 	if reach_ik == null or _upper < 0 or _forearm < 0 or _wrist < 0:
 		return
 	var to_world := skeleton.global_transform
@@ -2007,6 +2014,9 @@ func clip_reach(weight: float) -> void:
 		var elbow := skeleton.get_bone_global_pose(bones[1]).origin
 		var wrist := skeleton.get_bone_global_pose(bones[2])
 		_clip_turns[which] = wrist.basis.orthonormalized()
+		if places.size() == 4 and places_weight > 0.0:
+			wrist.origin = wrist.origin.lerp(places[which * 2], places_weight)
+			elbow = elbow.lerp(places[which * 2 + 1], places_weight)
 		var bent := elbow - Geometry3D.get_closest_point_to_segment_uncapped(elbow, shoulder, wrist.origin)
 		var pole := elbow + (bent.normalized() * 0.3 / maxf(skeleton.global_basis.get_scale().y, 0.001) if bent.length() > 0.0001 else Vector3.ZERO)
 		if which == 0:
