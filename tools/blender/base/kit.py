@@ -4,8 +4,9 @@ of stairs, and the studio render and export every piece script shares.
 
 No UVs: every face only names its surface, which the game swaps for the
 finish being built in (`HomeBase._kit_surfaces`): floor, seal, beam, rib,
-kick, glow, accent, and the hangar's hazard, glass and paint and the
-cliffside's rock and rock_dark. A piece is one mesh
+kick, glow, accent, and the hangar's hazard, glass and paint, the
+cliffside's rock and rock_dark, and the rooms' rubber and warm (a lit
+amber strip). A piece is one mesh
 with a few materials, so it costs a draw or two whatever its detail.
 """
 
@@ -30,6 +31,8 @@ COLORS = {
 	"paint": ((0.3, 0.34, 0.3), 0.4, 0.5, 0.0),
 	"rock": ((0.42, 0.36, 0.31), 0.0, 0.95, 0.0),
 	"rock_dark": ((0.26, 0.23, 0.21), 0.0, 0.95, 0.0),
+	"rubber": ((0.05, 0.055, 0.06), 0.0, 0.9, 0.0),
+	"warm": ((1.0, 0.72, 0.4), 0.0, 0.5, 5.0),
 }
 
 
@@ -92,6 +95,15 @@ class Piece:
 		y = z.cross(x)
 		rot = Matrix((x, y, z)).transposed() @ Matrix.Rotation(roll, 3, "Z")
 		self.box((a + b) / 2, (section[0], section[1], along.length), surface, rot)
+
+	def cyl(self, centre, radius: float, height: float, surface: str, segments: int = 32) -> None:
+		"""An upright cylinder `radius` round and `height` tall round `centre`."""
+		geom = bmesh.ops.create_cone(self.bm, cap_ends=True, cap_tris=False, segments=segments,
+				radius1=radius, radius2=radius, depth=height)
+		verts = geom["verts"]
+		bmesh.ops.translate(self.bm, vec=Vector(centre), verts=verts)
+		for f in {f for v in verts for f in v.link_faces}:
+			f.material_index = self._slot(surface)
 
 	def finish(self) -> bpy.types.Object:
 		mesh = bpy.data.meshes.new(self.name)

@@ -184,7 +184,8 @@ residences and Sola at the arena, besides:
   moved to the range, Caleb's pick, 3 December 2026), the **Garage** (your vehicles), **Ops**
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies, trophies and the fabricator).
-  A plate over each doorway names its room; there are no other signs.
+  A plate over each doorway names its room; the only other signs are the
+  lit section signs over what is on show in the armory and gear hall.
 - **The lounge**, a seventh room, is somewhere to sit between lives: warm
   planks, a slatted ceiling and lamps instead of steel, and a window out
   over a dusk ridge with fires on it (one painted view, never a world).
@@ -3864,7 +3865,8 @@ How they work for now:
 
 - **Equipping.** An optional `artifact` loadout slot, chosen at the locker
   like the rest of the loadout. The base shows owned artifacts in a lit case
-  at the end of the chip shelf (the starter bunker has room for one).
+  beside the ability chips (under the gear hall's glass once it is whole;
+  the starter bunker has room for one).
 - **Using.** From the watch: raise it (X), wheel to the artifact icon and
   click. The icon shows uses left or a countdown ring, and goes dim when
   spent. There is no hotkey yet.
