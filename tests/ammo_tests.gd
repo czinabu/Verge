@@ -14,6 +14,8 @@ static func run(t: Node) -> void:
 	_reload_from_pack(t)
 	_battery(t)
 	_sources(t)
+	_watch_line(t)
+	await _cans(t)
 
 
 static func _kinds(t: Node) -> void:
@@ -120,13 +122,12 @@ static func _sources(t: Node) -> void:
 	raid.free()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var found := 0
+	var kinds := {}
 	for i in 200:
-		var got := Ammo.roll_cache(rng)
-		found += got.size()
-		for id: String in got:
-			t.check(ItemDB.has_tag(id, "ammo"), "a cache's ammo is a stack")
-	t.check(found > 80 and found < 160, "about three caches in five hold a stack (%d of 200)" % found)
+		var got := Ammo.roll_can(rng)
+		t.check(got.size() == 1 and ItemDB.has_tag(got[0], "ammo"), "an ammo can holds one stack")
+		kinds[got[0]] = true
+	t.check(kinds.size() == Ammo.STACKS.size(), "cans turn up every kind of ammo (%d)" % kinds.size())
 	for id: String in ["ammo_light", "ammo_rifle", "ammo_shells", "ammo_cells", "ammo_grenades"]:
 		t.check(Crafting.has_recipe(id) and Crafting.is_known(id, []), "%s is made at the fabricator with no blueprint" % id)
 		t.check(not SafetyNets.salvages(id), "losing %s pays no salvage" % id)
@@ -135,3 +136,34 @@ static func _sources(t: Node) -> void:
 	t.check(made.ok and stash == ["ammo_rifle"] and int(made.scrip) == 70, "a stack of rifle rounds costs one scrap and 30 scrip")
 	t.check(ItemDB.has_tag("ammo_rifle", "vendor") and not ItemDB.has_tag("ammo_grenades", "vendor"),
 			"the market sells rounds and shells, not grenades")
+
+
+static func _watch_line(t: Node) -> void:
+	var actor := _armed(t, ["rifle_carbine", "ammo_rifle"], true)
+	Ammo.set_loose(actor, "light", 30)
+	var line := Hud.pack_text(actor)
+	t.check(line.contains("90 rifle rounds") and line.contains("30 light rounds"),
+			"the watch's pack line counts every kind carried, opened stacks too: %s" % line)
+	actor.ammo_from_pack = false
+	t.check(not Hud.pack_text(actor).contains("rounds"), "where guns keep their own rounds, the line leaves them out")
+	actor.queue_free()
+
+
+## An ammo can stands beside every cache in a world where rounds are loot,
+## and fills again once emptied.
+static func _cans(t: Node) -> void:
+	var raid: Raid = await t._kit_raid(11, [])
+	var cans: Array = raid.get("_cans")
+	var caches: Array = (raid.get("_caches") as Array).filter(func(c: Dictionary) -> bool: return c.source == "cache")
+	t.check(not cans.is_empty() and cans.size() == caches.size(), "a can beside every cache (%d cans, %d caches)"
+			% [cans.size(), caches.size()])
+	var can: LootContainer = cans[0].container
+	t.check(can.label == LootContainer.AMMO_LABEL and can.items.size() == 1 and ItemDB.has_tag(can.items[0], "ammo"),
+			"a can holds one stack of ammo")
+	can.set_items([])
+	var refill := raid.world.cache_refill_time
+	raid.world.cache_refill_time = 0.1  # The world is shared: put back below.
+	await t.frames(20)
+	raid.world.cache_refill_time = refill
+	t.check(can.items.size() == 1, "an emptied can fills again")
+	await t._end_raid(raid)

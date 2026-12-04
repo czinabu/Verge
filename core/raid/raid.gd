@@ -220,7 +220,7 @@ var clock := 0.0
 ## The local player's kills across every life of this stay.
 var kills := 0
 var rng := RandomNumberGenerator.new()
-## Rolls the ammo in caches (`Ammo.roll_cache`), apart from `rng` so adding
+## Rolls the ammo cans (`Ammo.roll_can`), apart from `rng` so adding
 ## ammo never moves the rest of the world's dice.
 var _ammo_rng := RandomNumberGenerator.new()
 ## The seed each bot was equipped with, so a client can rebuild the same bot.
@@ -475,6 +475,8 @@ var _player_count := 0
 var _bot_count := 0
 ## One per cache: { container, source, refill_in }.
 var _caches: Array[Dictionary] = []
+## Ammo cans beside the caches (`_place_can`): {"container", "refill_in"}.
+var _cans: Array[Dictionary] = []
 ## Seconds until each dead bot is replaced.
 var _bot_respawns: Array[float] = []
 var _reinforce_in := 0.0
@@ -683,20 +685,40 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 func _spawn_caches() -> void:
 	for marker in _map_nodes("spawn_cache"):
 		var source: String = marker.get_meta("loot_source", "cache")
-		var cache := spawn_container(_with_ammo(world.roll_loot(source, rng), source), false, "cache",
-				marker.global_position)
+		var cache := spawn_container(world.roll_loot(source, rng), false, "cache", marker.global_position)
 		var entry := {"container": cache, "source": source, "refill_in": -1.0, "looted": {},
 				"hive": str(marker.get_meta("hive", ""))}
 		_caches.append(entry)
 		cache.looted_by.connect(_on_cache_looted.bind(entry))
+		if source == "cache" and pack_ammo():
+			_place_can(marker)
 
 
-## `items` for a cache, with a stack of ammo now and then where rounds are
-## loot (`pack_ammo`, `Ammo.roll_cache`).
-func _with_ammo(items: Array[String], source: String) -> Array[String]:
-	if source == "cache" and pack_ammo():
-		items.append_array(Ammo.roll_cache(_ammo_rng))
-	return items
+## An ammo can (`LootContainer.AMMO_LABEL`) beside the cache at `marker`,
+## holding one stack (`Ammo.roll_can`), where rounds are loot (`pack_ammo`).
+## Kept apart from `_caches`: a can is not a cache to contracts or raiders.
+func _place_can(marker: Node3D) -> void:
+	var side := Vector3(1.5, 0.0, 0.0).rotated(Vector3.UP, marker.rotation.y)
+	var can := spawn_container(Ammo.roll_can(_ammo_rng), false, LootContainer.AMMO_LABEL,
+			marker.global_position + side)
+	_cans.append({"container": can, "refill_in": -1.0})
+
+
+## An emptied ammo can fills again with a new stack after the world's cache
+## refill time.
+func _tick_cans(delta: float) -> void:
+	for can in _cans:
+		var container: Variant = can.container
+		if container == null or not is_instance_valid(container) or not (container as LootContainer).items.is_empty():
+			can.refill_in = -1.0
+			continue
+		if can.refill_in < 0.0:
+			can.refill_in = world.cache_refill_time
+		can.refill_in -= delta
+		if can.refill_in <= 0.0:
+			can.refill_in = -1.0
+			(container as LootContainer).set_items(Ammo.roll_can(_ammo_rng))
+			(container as LootContainer).changed.emit()
 
 
 func _physics_process(delta: float) -> void:
@@ -749,6 +771,7 @@ func _physics_process(delta: float) -> void:
 	_tick_strongpoints(delta)
 	_tick_events(delta)
 	_tick_caches(delta)
+	_tick_cans(delta)
 	armory.tick(delta)
 	_tick_bots(delta)
 	_tick_raiders(delta)
@@ -1504,7 +1527,7 @@ func _tick_caches(delta: float) -> void:
 		if cache.refill_in <= 0.0:
 			cache.refill_in = -1.0
 			# A cache that refills in the middle of a war holds better things.
-			container.set_items(_with_ammo(world.roll_war_loot(cache.source, rng, war.intensity), cache.source))
+			container.set_items(world.roll_war_loot(cache.source, rng, war.intensity))
 			cache.looted.clear()
 			container.changed.emit()
 			armory.on_cache_refilled(container.global_position)

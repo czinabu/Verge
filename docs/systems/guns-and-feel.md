@@ -25,8 +25,14 @@ date in the same PR.
   them. An energy gun (`Gun.battery`, any gun of kind "cell") loads one
   cell a reload, which fills it, and refills on its own after
   `recharge_delay`, from empty to full in `recharge_time`, put away too.
-  Caches (`Raid._with_ammo`, its own `_ammo_rng`) and bots (`spawn_bot`,
-  seeded from the bot's seed) roll stacks apart from the world's dice. Ammo
+  An ammo can (`LootContainer.AMMO_LABEL`, dressed with the scanned
+  litter can) stands beside every "cache" marker where rounds are loot,
+  holding one stack (`Raid._place_can`, `Ammo.roll_can`, its own
+  `_ammo_rng`) and filling again after `WorldDef.cache_refill_time`
+  (`_tick_cans`). Cans are kept apart from `_caches`, so contracts and
+  raiders never count them as caches. Bots (`spawn_bot`, seeded from the
+  bot's seed) carry stacks apart from the world's dice. The watch's pack
+  line counts every kind carried (`Hud.pack_text`, `Ammo.KIND_NAMES`). Ammo
   is crafted at the fabricator with no blueprint (`Crafting.is_known`) and
   pays no salvage when lost.
 - A loadout carries one primary, one melee weapon and one sidearm. Keys are by
