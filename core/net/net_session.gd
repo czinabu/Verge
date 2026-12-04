@@ -4956,7 +4956,7 @@ func _request_squad(action: String) -> void:
 	_social_answer(peer, await _social_do("squad", account_id, [action]))
 
 
-## `action` is "add", "remove", "block" or "unblock".
+## `action` is "add", "remove", "block", "unblock", "mute" or "unmute".
 @rpc("any_peer", "call_remote", "reliable")
 func _request_contact(action: String, other: String) -> void:
 	if not _allow("social"):
@@ -4964,13 +4964,26 @@ func _request_contact(action: String, other: String) -> void:
 	var account_id := _social_sender()
 	if account_id == "":
 		return
-	if action not in ["add", "remove", "block", "unblock"]:
+	if action not in ["add", "remove", "block", "unblock", "mute", "unmute"]:
 		return
 	var peer := _api.get_remote_sender_id()
 	_social_answer(peer, await _social_do("contact", account_id, [action, other.left(64)]))
 	if raid is Race and _peer_actor.has(peer):
 		# Friends changed: so do the friends' times on the pit boards.
 		_send_friend_bests(peer)
+
+
+## Reports a player (`SocialService.report`): `reason` is a key of
+## `SocialService.REPORT_REASONS`. The server that keeps the accounts stores it.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_report(other: String, reason: String) -> void:
+	if not _allow("social"):
+		return
+	var account_id := _social_sender()
+	if account_id == "":
+		return
+	var peer := _api.get_remote_sender_id()
+	_social_answer(peer, await _social_do("report", account_id, [other.left(64), reason.left(16)]))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -5231,10 +5244,22 @@ func leave_squad() -> void:
 		_request_squad.rpc_id(1, "leave")
 
 
-## Phone: "add", "remove", "block" or "unblock" a contact.
+## Phone: "add", "remove", "block", "unblock", "mute" or "unmute" a contact.
 func change_contact(action: String, other: String) -> void:
 	if _is_connected() and not account.is_empty():
 		_request_contact.rpc_id(1, action, other)
+
+
+## Phone: reports `other` for `reason` (a key of `SocialService.REPORT_REASONS`).
+func report_player(other: String, reason: String) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_report.rpc_id(1, other, reason)
+
+
+## Client: whether this player muted `account_id` (from the phone's
+## snapshot). Anything that shows another player's words checks it first.
+func has_muted(account_id: String) -> bool:
+	return account_id in social_state.get("muted", [])
 
 
 ## Containers and vehicles this session knows about. For tests and tools.

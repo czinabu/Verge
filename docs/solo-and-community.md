@@ -288,7 +288,11 @@ war's model, since clans holding ground is the obvious next step.
 
 ### 2.8 Keeping it friendly (a must-have before any chat)
 
-Blocking a contact exists. Before quick-chat, say nearby or voice, add:
+Blocking a contact exists. Mute and report are built (docs/systems/social-and-plaza.md
+"Mute and report"): mute hides a player's messages and squad lines, and a
+report is stored by the account service with their last few lines. Still to
+do: forwarding reports somewhere they are read, and the muster-ring rule
+below once the muster exists. The plan was:
 
 - **Mute** a player (you stop seeing their lines and emotes' sound).
 - **Report** a player from the Recent tab or Contacts, with the last few
@@ -325,7 +329,7 @@ changes what is sent and how.
 
 | # | Item | When | Effort | Server or netcode |
 | --- | --- | --- | --- | --- |
-| 2.8 | Mute, report, blocked never grouped | Early Access must-have | S-M | Server (account service) |
+| 2.8 | Mute, report (built), blocked never grouped | Early Access must-have | S-M | Server (account service) |
 | 1.1 | Start new players online | Early Access must-have | S | None |
 | 1.1 | Offline counts for what can't be traded (B) | Early Access | S-M | None |
 | 1.1 | Private Frostline expeditions (A) | First update | M-L | Server (sessions) |
