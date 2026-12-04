@@ -282,6 +282,27 @@ The view (each frame, on the main thread):
   skybridge 28 to 38. The most any view gained is 105 (the lookout and
   the overview, where every tower and shop is in frame), against Phase
   2's +150. Frame times on the reference PC are still to measure.
+- The Concourse's spire and flight club (Phase 2's last pieces: the spire
+  a 285 m octagonal needle, one model file of six kit surfaces, about
+  2,900 triangles; its three halo rings, their ribbons and the crest's
+  three rings one draw each, turned and pulsed in `halo_ring.gdshader`
+  with no script; the flight club one model file of seven surfaces, four
+  boards and their labels, one new lamp over its roof), cloud renderer,
+  `--hub-only`, the map alone, before and after: plaza 1,370 to 1,362
+  draws, arrival 338 to 331, skyline 1,136 to 1,130, overview 773 to 796,
+  the rim lookout 891 to 912, residences 160 to 183, quarters 138 to 162;
+  the new views: looking up the spire 142 to 148, its foot 1,412 to
+  1,424, its crown 32 to 41, the flight club 158 to 182, its roof 306 to
+  326. The most any view gained is 24, against Phase 2's +150. On the
+  reference PC (`frame_bench --world plaza --bots 0 --look --seed 7
+  --seconds 30`, the crowd and 32 stand-ins), main then this change: first
+  person median 17.98 to 17.79 ms, 1% worst 39.05 to 37.66 ms, 6 to 3
+  frames over 50 ms, 3,064 to 3,058 draws, renderer CPU 5.99 to 6.14 ms;
+  third person median 20.13 to 18.04 ms, 1% worst 41.54 to 39.34 ms, 7 to
+  5 over 50 ms, 3,179 to 3,128 draws, renderer CPU 7.14 to 6.35 ms. No
+  worse, but the Concourse with its crowd is still over the 11 ms median
+  and 25 ms 1% targets, on main as here: the crowd's cost, Phase 0's open
+  item.
 - Dec 2026, the game tick, headless on a 4-core cloud Xeon (Ashfront at
   24 bots, `tools/profile/profile.gd --spikes 0.03`). The slowest 3% of
   ticks ran about 8 ms against a 3 ms average, and the one thing they spent

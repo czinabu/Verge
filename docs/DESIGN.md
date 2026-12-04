@@ -118,7 +118,7 @@ do not match where they stand, no glowing pads, no floating ads):
 - **Civic square** to the east: the clan hall with its clerk, the contract
   board with Rook, the most-wanted board with Kade, and the big screen with
   its tiers.
-- **Residences** to the west: the way home, with Wren the concierge.
+- **Residences** to the west: the apartment blocks and the flight club, home of the ring races, with Wren its steward.
 - **The arena** to the southeast with Sola the promoter, and the shuttered
   RC yard to the southwest, kept for the toy arena.
 - **The boulevards** between them are somewhere to stop, never only a

@@ -152,10 +152,10 @@ const TALKERS := {
 	"dusk": [Vector3(19.5, 0, 12.0), 2.45, "Dusk", "Hears things", [], ""],
 	"rook": [Vector3(129.5, 0, 35.0), -0.1, "Rook", "Odd jobs", [], ""],
 	"marlo": [Vector3(-44.0, 0, -168.0), PI + 0.35, "Marlo", "Dispatcher", [], "worlds"],
-	"wren": [Vector3(-175.6, 0, 6.0), -PI / 2.0, "Wren", "Concierge",
-			["Your quarters are through the lift. It knows where you live.",
-			"Anything you bring home stays home. Anything you take out is fair game.",
-			"Visitors? Your friends can call on your base from their phones."], ""],
+	"wren": [Vector3(-175.6, 0, 6.0), -PI / 2.0, "Wren", "Club steward",
+			["Welcome to the flight club. The rings go up on the skyline soon.",
+			"One board for each rig, and one for bikes. Every name on them is still blank.",
+			"Start gate's on the roof. Wings, a jetpack or boots will get you up there."], ""],
 	"sola": [Vector3(117.0, 0, 126.9), PI / 4.0, "Sola", "Promoter",
 			["Bouts in the Pit, any hour. Nobody loses their kit in there, only their pride.",
 			"Bring a blade. The crowd likes a blade.",
@@ -166,8 +166,6 @@ const TALKERS := {
 const HELD_LINES := {
 	"sola": {"arena": ["The Pit opens soon. I'll be the first to tell you.",
 			"Keep your blade sharp. The crowd's waiting too."]},
-	"wren": {"base_visits": ["Your quarters are through the lift. It knows where you live.",
-			"Anything you bring home stays home. Anything you take out is fair game."]},
 }
 
 
@@ -204,8 +202,23 @@ const CLERK := ["Ansel", "Clerk", ["Found a clan, or join one. The paperwork's l
 ## The boulevards: bearings and widths, from the plaza out to the districts.
 const SPOKES := [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]
 const TOWER_RING := 120.0
-## The beacon spire's top, over everything on the deck.
-const SPIRE_TOP := 194.0
+## The spire at the heart of the deck (Caleb's pick: a taller ringed
+## landmark, seen from every district): the top of its cap, over everything
+## on the deck and the near towers alike.
+const SPIRE_TOP := 285.0
+## The needle's octagon, [height, apothem] up its straight runs, and the
+## top of its mast: slim at the foot where people arrive round it, swelling
+## to 13 m across over their heads and tapering to the cap.
+const SPIRE_SHAFT := [[6.0, 3.2], [24.0, 4.6], [60.0, 6.4], [100.0, 6.0], [150.0, 4.6], [200.0, 3.2],
+		[245.0, 2.0], [270.0, 1.2], [282.0, 0.8]]
+const SPIRE_MAST := 308.0
+## The halo rings floating round it, [height, radius] each: light, not
+## solid (`PLAZA_DRESS.spire_halos`), each on a lit collar of the shaft.
+const SPIRE_HALOS := [[110.0, 22.0], [180.0, 15.0], [238.0, 10.0]]
+## The crest that turns over its cap: its middle and its reach.
+const SPIRE_CREST := [294.0, 5.0]
+## The spire's octagonal base over its plinth: its apothem.
+const SPIRE_DRUM := 4.4
 ## Taller than the deck is wide, so the near ring looks down on you (Caleb's
 ## ask: tall and grand from the ground).
 const TOWER_HEIGHTS := [230.0, 135.0, 175.0, 120.0, 260.0, 150.0, 205.0, 140.0]
@@ -433,29 +446,25 @@ func _build_ground() -> void:
 
 
 func _build_spire() -> void:
-	_box(Vector3(10, 1.0, 10), Vector3(0, 0.5, 0), STEEL, PI / 4.0)
-	_box(Vector3(5, 3.0, 5), Vector3(0, 2.5, 0), DARK, 0.0)
-	# What this place is, on every face of the spire's base.
+	# A faceted needle on a square plinth, modelled in Blender
+	# (`tools/blender/buildings/spire.py`) over solids made from the same
+	# numbers (`_style_features`, `_style_solids`): an octagon all the way up.
+	_building("spire", 10.0, 10.0, 1.2, Vector3.ZERO, PI / 4.0, CYAN, 6.0, {"style": "ringed", "storey": 4.0})
+	if _buildings[-1]["modelled"]:
+		# Its shadow: a square inside each run of the octagon.
+		for k in SPIRE_SHAFT.size() - 1:
+			var y0: float = SPIRE_SHAFT[k][0]
+			var y1: float = SPIRE_SHAFT[k + 1][0]
+			var side: float = SPIRE_SHAFT[k][1] + SPIRE_SHAFT[k + 1][1]
+			_shadow_parts.append([Vector3(side, y1 - y0, side), Transform3D(Basis(Vector3.UP, PI / 4.0),
+					Vector3(0, (y0 + y1) * 0.5, 0))])
+		_shadow_parts.append([Vector3(8.8, 4.8, 8.8), Transform3D(Basis.IDENTITY, Vector3(0, 3.6, 0))])
+	# What this place is, on four faces of the spire's base.
+	var drum := SPIRE_DRUM + 0.03
 	for i in 4:
 		var face := Basis(Vector3.UP, TAU * i / 4.0)
-		_sign("SAFE ZONE", face * Vector3(0, 3.0, 2.53), TAU * i / 4.0, 0.55, Color(0.6, 0.95, 0.75))
-		_sign("Weapons are locked here", face * Vector3(0, 2.35, 2.53), TAU * i / 4.0, 0.26, Color(0.9, 0.9, 0.9))
-	# The shaft tapers as it climbs, a light seam up each corner.
-	# Tall enough to stand over the near towers: the Concourse's own landmark.
-	var levels := [[4.2, 4.0, 60.0], [3.2, 64.0, 50.0], [2.2, 114.0, 44.0], [1.3, 158.0, 36.0]]
-	for level: Array in levels:
-		var w: float = level[0]
-		var base: float = level[1]
-		var tall: float = level[2]
-		_box(Vector3(w, tall, w), Vector3(0, base + tall * 0.5, 0), DARK, PI / 4.0)
-		for i in 4:
-			var corner := Basis(Vector3.UP, PI / 4.0 + TAU * i / 4.0) * Vector3(w * 0.5, 0, w * 0.5)
-			_part(self, Vector3(0.18, tall, 0.18), corner + Vector3(0, base + tall * 0.5, 0), CYAN, true)
-	_part(self, Vector3(1.2, 2.0, 1.2), Vector3(0, SPIRE_TOP + 1.0, 0), Color(0.75, 1.0, 1.0), true)
-	_part(self, Vector3(0.3, 26.0, 0.3), Vector3(0, SPIRE_TOP + 15.0, 0), Color(0.75, 1.0, 1.0), true)
-	# The beacon and mast on top are solid to anyone flying up to them.
-	SolidProp.box(nav_region, Vector3(1.2, 2.0, 1.2), Transform3D(Basis.IDENTITY, Vector3(0, SPIRE_TOP + 1.0, 0)))
-	SolidProp.box(nav_region, Vector3(0.3, 26.0, 0.3), Transform3D(Basis.IDENTITY, Vector3(0, SPIRE_TOP + 15.0, 0)))
+		_sign("SAFE ZONE", face * Vector3(0, 4.0, drum), TAU * i / 4.0, 0.55, Color(0.6, 0.95, 0.75))
+		_sign("Weapons are locked here", face * Vector3(0, 3.3, drum), TAU * i / 4.0, 0.26, Color(0.9, 0.9, 0.9))
 	# Podiums: step up, strike a pose, be inspected.
 	for i in PODIUMS:
 		var bearing := 360.0 * i / PODIUMS + 180.0 / PODIUMS
@@ -1472,25 +1481,25 @@ func _build_wanted_board() -> void:
 	_part(self, Vector3(2.5, 0.05, 1.5), at + facing * Vector3(0, 0.02, 1.3), red.darkened(0.4), true, yaw)
 
 
-## West: the residences. Apartment blocks round a courtyard, and the
-## quarters on the far side: the lift down to your home base, which is its
-## own space, with the concierge's desk beside it.
+## West: the residences. Apartment blocks round a courtyard, and on the
+## far side the flight club in the old quarters (Caleb's pick), the home of
+## the hub's ring races and time trials: its boards on the front, the
+## start gate on its roof, and Wren, its steward, at the desk beside the
+## door.
 func _build_residences() -> void:
 	var blue := Color(0.5, 0.85, 1.0)
 	_slab(Vector3(72, 0.03, 70), RESIDENCES, PAVING, 0.0)
 	var at := QUARTERS_AT
-	_building("civic", 32.0, 14.0, 12.0, at + Vector3(-9, 0, 0), PI / 2.0, blue, 4.0,
-			{"bay": 10.0, "style": "lobby"})
+	_build_flight_club(at, blue)
 	# The lift: a lit door in a steel frame, a canopy over it.
 	_solid(Vector3(0.4, 0.4, 9), at + Vector3(-0.6, 5.4, 0), DARK)
 	for z: float in [-2.2, 2.2]:
 		_solid(Vector3(0.6, 5.0, 0.5), at + Vector3(-1.8, 2.5, z), STEEL)
 	_solid(Vector3(0.6, 0.6, 4.9), at + Vector3(-1.8, 5.2, 0), STEEL)
 	_part(self, Vector3(0.05, 4.4, 3.8), at + Vector3(-2.08, 2.3, 0), blue.darkened(0.6), true)
-	# The way home is the lift by the arrival well (`_build_home_lift`);
-	# this is the residences' own lobby.
-	_sign("RESIDENCES", at + Vector3(-1.85, 7.6, 0), PI / 2.0, 1.2, blue)
-	# The concierge's desk.
+	# The way home is the lift by the arrival well (`_build_home_lift`).
+	_sign("FLIGHT CLUB", at + Vector3(-1.85, 7.6, 0), PI / 2.0, 1.2, blue)
+	# The steward's desk.
 	_solid(Vector3(1.0, 1.05, 2.6), at + Vector3(4.6 - 0.4, 0.525, 6.0), DARK)
 	_solid(Vector3(1.1, 0.06, 2.7), at + Vector3(4.6 - 0.4, 1.08, 6.0), STEEL)
 	# Apartment blocks either side of the courtyard, the avenue between.
@@ -1508,6 +1517,60 @@ func _build_residences() -> void:
 		_planter(RESIDENCES + Vector3(4.0, 0, z), 0.0, blue)
 		_solid(Vector3(4.0, 0.5, 1.0), RESIDENCES + Vector3(-8.0, 0.25, z), STEEL)
 	_lamps.append(at + Vector3(4.0, 3.4, 0))
+
+
+## The flight club's hall, in the old quarters: 32 m along its front
+## facing the spire, modelled in Blender (`civic.py` "club"), with the
+## leaderboards on its front, one per rig and one for bikes (DESIGN.md
+## section 2, "Ring races and time trials"), and the start gate on its roof
+## with a ring of light standing in it (`PLAZA_DRESS.spire_halos`). The
+## races themselves are still to build, so each board says so.
+func _build_flight_club(at: Vector3, blue: Color) -> void:
+	var foot := at + Vector3(-9, 0, 0)
+	var yaw := PI / 2.0
+	_building("civic", 32.0, 14.0, 12.0, foot, yaw, blue, 4.0, {"bay": 10.0, "style": "club"})
+	var turn := Basis(Vector3.UP, yaw)
+	var face := 7.0 + 0.12
+	var boards := [["WINGS", -11.6, CYAN], ["JETPACK", -7.4, Color(1.0, 0.7, 0.35)], ["BOOTS", 7.4, MAGENTA],
+			["BIKE", 11.6, Color(0.6, 1.0, 0.55)]]
+	for board: Array in boards:
+		var color: Color = board[2]
+		var x: float = board[1]
+		var mid := foot + turn * Vector3(x, 2.6, face)
+		_solid(Vector3(3.6, 2.6, 0.14), mid, DARK, yaw, false)
+		_part(self, Vector3(3.4, 2.4, 0.04), mid + turn * Vector3(0, 0, 0.08), color.darkened(0.88), true, yaw)
+		_part(self, Vector3(3.6, 0.06, 0.06), mid + turn * Vector3(0, 1.32, 0.1), color, true, yaw)
+		_sign(str(board[0]), mid + turn * Vector3(0, 0.85, 0.12), yaw, 0.42, color)
+		_sign("1   ---   --:--.--\n2   ---   --:--.--\n3   ---   --:--.--\nRings open soon", mid
+				+ turn * Vector3(0, -0.35, 0.12), yaw, 0.2, Color(0.85, 0.9, 1.0))
+	# The start gate on the roof (`_style_features` "club"): a lamp on
+	# its deck, its ring of light drawn by the dressing.
+	var gate := _club_gate()
+	_lamps.append(foot + turn * Vector3(float(gate[0]) - 3.0, 12.0 + 3.5, 0))
+
+
+## The flight club's start gate: [x, half its span, its height over the
+## roof] in the hall's own frame (`_style_features` "club").
+func _club_gate() -> Array:
+	for b: Dictionary in _buildings:
+		if str(b["model"].get("style", "")) == "club":
+			return b["model"]["gate"]
+	return [11.0, 4.8, 7.0]
+
+
+## The ring of light in the flight club's start gate, for the dressing:
+## [centre, facing (its axis along the runway), radius, colour].
+func _club_ring() -> Array:
+	for b: Dictionary in _buildings:
+		if str(b["model"].get("style", "")) == "club":
+			var gate: Array = b["model"]["gate"]
+			var turn := Basis(Vector3.UP, float(b["yaw"]))
+			var h: float = b["model"]["h"]
+			var centre: Vector3 = b["foot"] + turn * Vector3(gate[0], h + float(gate[2]) * 0.5 + 0.2, 0)
+			# The ring stands across the runway, which runs along the hall's x.
+			return [centre, turn * Basis(Vector3.FORWARD, PI / 2.0), minf(float(gate[1]) - 0.8, float(gate[2]) * 0.5 - 0.3),
+					b["color"]]
+	return []
 
 
 ## South-east: the gate to the arena, which is built as its own space.
@@ -2028,10 +2091,10 @@ func _dress(art: Node3D) -> void:
 	# Few real lights: the glow strips carry the look, lamps only where people
 	# stand to read something or go in somewhere.
 	var beacon := Look.lamp(Color(0.6, 0.95, 1.0), 10.0, 60.0)
-	beacon.position = Vector3(0, SPIRE_TOP + 3.0, 0)
+	beacon.position = Vector3(0, float(SPIRE_CREST[0]), 0)
 	art.add_child(beacon)
 	var base := Look.lamp(Color(0.5, 0.9, 1.0), 4.0, 24.0)
-	base.position = Vector3(0, 6.0, 0)
+	base.position = Vector3(0, 7.5, 0)
 	art.add_child(base)
 	for at in _lamps:
 		var pool := Look.lamp(Color(0.8, 0.9, 1.0).lerp(WARM, 0.4), 5.0, 18.0)
@@ -2070,6 +2133,7 @@ func _dress(art: Node3D) -> void:
 		[_at(PLAZA_RING + 6.0, 278.0), PI / 2.0, "RESIDENCES", Color(0.55, 1.0, 0.8)],
 	]
 	PLAZA_DRESS.dress(art, _planters, _stages, {"from": ROW_FROM + 6.0, "to": ROW_TO - 4.0, "half": STREET_HALF, "height": 6.8}, ways)
+	art.add_child(PLAZA_DRESS.spire_halos(SPIRE_HALOS, SPIRE_CREST, _club_ring()))
 
 
 ## A district building (the clan hall, the quarters, the apartment blocks,
@@ -2157,6 +2221,14 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 ##   tower    (the near ring, `_build_towers`) "tiers": [[side, from, to],
 ##            ...], the first the box; "podium": the clad foot's top;
 ##            "crown": [lantern or spire, height]; "mast": the mast's top.
+##   spire    (`_build_spire`, the box its plinth) "drum": [apothem, top],
+##            "shaft": [[height, apothem], ...] up the needle, "collars":
+##            [[height, how far out], ...] at the halos, "fin": one raking
+##            fin's side profile ([out from the axis, height] each, one on
+##            every corner), "cap": [from, to, apothem], "mast": its top.
+##   club     (the flight club, `_build_residences`) "gate": the start
+##            gate on the roof, [x, half its span, its height over the
+##            roof], the runway running to it along x.
 static func _style_features(entry: Dictionary) -> void:
 	var w: float = entry["w"]
 	var d: float = entry["d"]
@@ -2182,7 +2254,19 @@ static func _style_features(entry: Dictionary) -> void:
 		"hall":
 			entry["towers"] = [[-(w * 0.5 + 2.5), d * 0.5 - 2.5, 5.0, 24.0], [w * 0.5 + 2.5, d * 0.5 - 2.5, 5.0, 24.0]]
 			entry["keep"] = [6.0, -1.5, -(d * 0.5 - 0.5), h + 7.0]
+		"club":
+			entry["gate"] = [w * 0.5 - 5.0, d * 0.5 - 2.2, 7.0]
 	match str(entry["kind"]):
+		"spire":
+			entry["drum"] = [SPIRE_DRUM, 6.0]
+			entry["shaft"] = SPIRE_SHAFT.duplicate(true)
+			var collars := []
+			for halo: Array in SPIRE_HALOS:
+				collars.append([halo[0], 0.7])
+			entry["collars"] = collars
+			entry["fin"] = [[3.4, 6.0], [4.6, 1.2], [5.3, 1.2], [7.3, 50.0], [6.9, 66.0], [6.4, 66.0]]
+			entry["cap"] = [SPIRE_SHAFT[-1][0], SPIRE_TOP, 1.5]
+			entry["mast"] = SPIRE_MAST
 		"shopfront":
 			# Three troughs along the terrace on the shop's roof.
 			var terrace := d * 0.5 + (float(entry["setback"]) + float(entry["fascia"][1])) * 0.5
@@ -2205,6 +2289,29 @@ static func _style_features(entry: Dictionary) -> void:
 					spots.append([sx * (w * 0.5 - 1.2), k * storey + 0.4, d * 0.5 + 0.35, 0.45])
 					spots.append([sx * (w * 0.5 - 1.2), k * storey + 0.4, -(d * 0.5 + 0.35), 0.45])
 		entry["planters"] = spots
+
+
+## The points of an octagonal frustum standing on the y axis, from
+## apothem `a0` at `y0` to `a1` at `y1`, its flats square to x and z
+## (`spire.py`'s octagon).
+static func _octagon(a0: float, y0: float, a1: float, y1: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for k in 8:
+		var a := PI / 8.0 + k * PI / 4.0
+		var dir := Vector3(cos(a), 0, sin(a)) / cos(PI / 8.0)
+		out.append(dir * a0 + Vector3(0, y0, 0))
+		out.append(dir * a1 + Vector3(0, y1, 0))
+	return out
+
+
+## The needle's apothem at height `y`, between the runs of `shaft`.
+static func _spire_apothem(shaft: Array, y: float) -> float:
+	for k in shaft.size() - 1:
+		var y0: float = shaft[k][0]
+		var y1: float = shaft[k + 1][0]
+		if y >= y0 and y <= y1:
+			return lerpf(shaft[k][1], shaft[k + 1][1], (y - y0) / (y1 - y0))
+	return shaft[-1][1]
 
 
 ## How tall the stadium's floodlight masts stand, and their lamps' heads.
@@ -2259,6 +2366,34 @@ static func _style_solids(entry: Dictionary) -> Array:
 			var mast: float = entry["mast"]
 			out.append([Vector3(0.6, mast - base, 0.6), Vector3(0, (mast + base) * 0.5, 0)])
 			return out
+		"spire":
+			# An octagon all the way up (`spire.py`): its base, each straight
+			# run of the needle, the halos' collars, the fins and the cap.
+			var drum: Array = entry["drum"]
+			out.append(_octagon(drum[0], h, drum[0], drum[1]))
+			var shaft: Array = entry["shaft"]
+			for k in shaft.size() - 1:
+				out.append(_octagon(shaft[k][1], shaft[k][0], shaft[k + 1][1], shaft[k + 1][0]))
+			for collar: Array in entry["collars"]:
+				var y: float = collar[0]
+				var r := _spire_apothem(shaft, y) + float(collar[1])
+				out.append(_octagon(r, y - 0.8, r, y + 0.8))
+			var fin: Array = entry["fin"]
+			for k in 8:
+				var a := PI / 8.0 + k * PI / 4.0
+				var along := Vector3(cos(a), 0, sin(a))
+				var side := Vector3(-along.z, 0, along.x) * 0.3
+				var hull := PackedVector3Array()
+				for p: Array in fin:
+					var at := along * float(p[0]) + Vector3(0, p[1], 0)
+					hull.append(at + side)
+					hull.append(at - side)
+				out.append(hull)
+			var cap: Array = entry["cap"]
+			out.append(_octagon(cap[2], cap[0], cap[2], cap[1]))
+			var mast: float = entry["mast"]
+			out.append([Vector3(0.6, mast - float(cap[1]), 0.6), Vector3(0, (mast + float(cap[1])) * 0.5, 0)])
+			return out
 	if str(entry.get("style", "")) != "station":
 		# The rail round the roof (`concourse.roof_rail`: 0.25 m in from the
 		# walls, a metre high).
@@ -2288,8 +2423,17 @@ static func _style_solids(entry: Dictionary) -> Array:
 			var deep_keep: float = float(keep[1]) - float(keep[2])
 			out.append([Vector3(float(keep[0]) * 2.0, float(keep[3]) - h, deep_keep),
 					Vector3(0, (h + float(keep[3])) * 0.5, (float(keep[1]) + float(keep[2])) * 0.5)])
-		"lobby":
+		"lobby", "club":
 			out.append([Vector3(3.2, 2.7, 3.2), Vector3(0, h + 1.35, -(d * 0.5 - 2.2))])
+			if entry.has("gate"):
+				# The start gate's pylons and lintel (`civic.py` `_launch_deck`).
+				var gate: Array = entry["gate"]
+				var x: float = gate[0]
+				var half: float = gate[1]
+				var tall: float = gate[2]
+				for z: float in [-half, half]:
+					out.append([Vector3(0.9, tall, 0.9), Vector3(x, h + tall * 0.5, z)])
+				out.append([Vector3(0.9, 1.0, half * 2.0 + 0.9), Vector3(x, h + tall + 0.5, 0)])
 		"arena":
 			var bowl: Array = entry["bowl"]
 			out.append({"radius": bowl[1], "height": bowl[2], "at": Vector3(0, float(bowl[2]) * 0.5, bowl[0])})
@@ -2350,8 +2494,9 @@ func _dress_buildings(art: Node3D) -> void:
 			continue
 		var entry: Dictionary = b["model"]
 		var looks := _building_looks(b["color"])
-		if entry["kind"] == "tower":
-			# A near tower's glass is the megacity's, lit floor by floor.
+		if entry["kind"] in ["tower", "spire"]:
+			# A near tower's glass is the megacity's, lit floor by floor, and
+			# so is the spire's.
 			looks = looks.merged({"glass": _tower_glass}, true)
 		var model := Look.building_model(BUILDINGS + str(entry["file"]) + ".glb", looks)
 		if model == null:

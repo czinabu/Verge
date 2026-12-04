@@ -28,19 +28,39 @@ date in the same PR.
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
-- The district buildings (the clan hall, the quarters, the four apartment
-  blocks, the arena's gatehouse, the transit hall, Market Row's shopfronts
-  and the eight near towers) are modelled in Blender
+- The district buildings (the clan hall, the flight club, the four apartment
+  blocks, the arena's gatehouse, the transit hall, Market Row's shopfronts,
+  the eight near towers and the spire) are modelled in Blender
   with the pipeline Ashfront uses (`tools/blender/README.md`, "Buildings"),
   from the Concourse's own kit (`tools/blender/buildings/concourse.py`:
   glass curtain walls behind steel fins, alloy panels, floor plates, lit
   seams, loggias, canopies; never worn or broken), archetypes `civic.py`
-  `residence.py`, `shopfront.py` and `tower.py`. Each building looks like what it is (Caleb's
+  `residence.py`, `shopfront.py`, `spire.py` and `tower.py`. Each building looks like what it is (Caleb's
   call), not only a different pattern of windows: its `style` picks its
   design and names its file. The clan hall (`hall`) is a citadel: two
   corner towers with pyramid caps, the clans' banners on them, and a
-  keep rising from the back of a stepped crown. The quarters (`lobby`)
-  keep their deep floor bands and lift shaft. The arena gatehouse
+  keep rising from the back of a stepped crown. The flight club
+  (`club`, `_build_flight_club`, in the old quarters: Caleb's pick, the
+  home of the hub's ring races and time trials) has a hangar front of
+  tall finned glass over a plain wall carrying four leaderboards (wings,
+  jetpack, boots, bike; DESIGN.md section 2), lit speed lines raking up
+  its sides, Wren its steward at the desk by the door, and on its roof a
+  launch deck of runway lines and chevrons running to the start gate,
+  whose pylons and lintel are solid (`_style_features` "gate") and whose
+  ring is light (`_club_ring`). The races are still to build, so the
+  boards are blank and say so. The spire (`spire`, `_build_spire`,
+  Caleb's pick of a taller ringed landmark) is a faceted glass-and-alloy
+  needle, an octagon all the way up (`SPIRE_SHAFT`): slim at the foot
+  where people arrive round it, swelling to 13 m across over their heads
+  and tapering to its lit cap at `SPIRE_TOP` (285 m) and a mast to
+  `SPIRE_MAST`, with eight raking fins round its foot and the SAFE ZONE
+  signs on its octagonal base. Every piece is a convex hull from the same
+  numbers (`_octagon`), so a flier meets its faces. Three halo rings of
+  light float round it (`SPIRE_HALOS`, each on a lit collar of emitters)
+  and a crest of three rings wheels over its cap (`SPIRE_CREST`):
+  `PlazaDress.spire_halos`, one draw a ring, pulses running round them
+  and the crest turned in its shader (`halo_ring.gdshader`'s `tumble`),
+  never by a script, and marked walk-through, since they are light. The arena gatehouse
   (`arena`) fronts a stadium seen over it: a drum of stepped tiers, a
   ribbed dome, floodlight masts and a big screen. The transit hall
   (`station`) is a maglev terminal: an elevated guideway on pylons runs
@@ -92,7 +112,8 @@ date in the same PR.
   plaza --export assets/buildings/plaza`; `tests/building_model_tests.gd`
   says when a model is missing or no longer fits its box. Check by eye
   with `visual_check.tscn -- <dir> --hub-only` (its `clan_hall`,
-  `quarters`, `apartments`, `arena_gate`, `stadium`, `transit`,
+  `quarters`, `flight_club`, `club_roof`, `spire`, `spire_foot`,
+  `spire_crown`, `apartments`, `arena_gate`, `stadium`, `transit`,
   `terminal`, `home_lift`, `shopfronts`, `shop_alley`, `towers` and
   `tower_foot` views).
 - The gate terrace (`worlds/plaza/map.gd` `_build_gates`, Caleb's yes to
@@ -134,7 +155,7 @@ date in the same PR.
   same ring (Caleb's call: one arrival spot), and the lift home stands
   beside it (`_build_home_lift`, between two podiums, its lit door facing
   the spire), so the way back to your base is where you arrive. The
-  quarters building is now the residences' lobby; it is to become a flight club, the home of the hub's ring races and time trials (Caleb's pick, still to build). Check by eye with
+  old quarters building is now the flight club. Check by eye with
   `visual_check.tscn -- <dir> --arrival-well-only`.
   You walk into a portal that travels to go (`PlazaView.walks_in`: an open
   world gate and the lift home), and it takes you at once, straight into
