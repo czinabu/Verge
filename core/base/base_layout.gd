@@ -90,6 +90,41 @@ static func is_at_bench(kind: String) -> bool:
 	return KINDS.has(kind) and bool(KINDS[kind].get("at_bench", false))
 
 
+## What an item is, in a word or two, for the card over it in the base
+## (`BaseHud.describe`): the first of its tags found in `TYPE_NAMES`, else
+## its display kind's title.
+const TYPE_NAMES := [
+	["railgun", "Railgun"], ["launcher", "Launcher"], ["grenade_launcher", "Grenade launcher"], ["minigun", "Minigun"],
+	["power", "Heavy weapon"], ["hand_cannon", "Hand cannon"], ["machine_pistol", "Machine pistol"], ["pistol", "Pistol"],
+	["sidearm", "Sidearm"], ["marksman", "Marksman rifle"], ["shotgun", "Shotgun"], ["smg", "SMG"], ["rifle", "Rifle"],
+	["firearm", "Gun"], ["knife", "Knife"], ["spear", "Spear"], ["hammer", "Hammer"], ["hookblade", "Hook blade"],
+	["blade", "Blade"], ["melee", "Melee weapon"], ["frame_light", "Light armor"], ["frame_medium", "Medium armor"],
+	["frame_heavy", "Heavy armor"], ["armor", "Armor"], ["helmet", "Helmet"], ["flight_rig", "Flight rig"],
+	["ability", "Ability chip"], ["artifact", "Artifact"], ["backpack", "Backpack"], ["vehicle", "Vehicle"],
+	["consumable", "Supplies"], ["material", "Material"], ["relic", "Relic"],
+]
+
+
+static func type_name(id: String) -> String:
+	for entry: Array in TYPE_NAMES:
+		if ItemDB.has_tag(id, entry[0]):
+			return entry[1]
+	return str(KINDS[kind_for(id)]["title"])
+
+
+## The order guns hang in on the armory's long-gun rack, so like stands by
+## like: rifles, then SMGs, shotguns and marksman rifles (anything else
+## last). Within a class the dearest first, as everywhere.
+const GUN_CLASSES: Array[String] = ["rifle", "smg", "shotgun", "marksman"]
+
+
+static func gun_class(id: String) -> int:
+	for i in GUN_CLASSES.size():
+		if ItemDB.has_tag(id, GUN_CLASSES[i]):
+			return i
+	return GUN_CLASSES.size()
+
+
 ## The display kind an item belongs to, by its tags.
 static func kind_for(id: String) -> String:
 	for kind: String in KINDS:
@@ -111,7 +146,8 @@ static func slot_for(id: String) -> String:
 ##   count     how many copies the stash holds
 ##   slot      the loadout slot it fits, or ""
 ##   equipped  true if it is in the loadout right now
-## Within a kind the most valuable items get the first spots, except that
+## Within a kind the most valuable items get the first spots (the long guns
+## on show then hang by class, `gun_class`), except that
 ## whatever you have on is always on show, so it can be taken off there.
 ## Items that do not fit are left in storage: see `stored_away`. `upgrades`
 ## is the base's owned upgrade ids: it sets how many spots each kind has
@@ -124,6 +160,17 @@ static func plan(stash: Array, loadout: Dictionary, upgrades: Array = []) -> Arr
 			continue
 		var room := spots(kind, upgrades)
 		var ids: Array = _worn_shown(by_kind.get(kind, []), loadout, room)
+		if kind == "rack_guns":
+			# Which guns are on show is settled; they hang by class.
+			var shown_guns := ids.slice(0, room)
+			var order := {}
+			for n in shown_guns.size():
+				order[shown_guns[n]] = n
+			shown_guns.sort_custom(func(a: String, b: String) -> bool:
+				if gun_class(a) != gun_class(b):
+					return gun_class(a) < gun_class(b)
+				return order[a] < order[b])
+			ids = shown_guns + ids.slice(room)
 		# Only one copy can be equipped, so only the first spot shows it.
 		var marked := {}
 		for i in mini(ids.size(), room):
