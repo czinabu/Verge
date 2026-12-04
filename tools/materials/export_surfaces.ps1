@@ -21,7 +21,7 @@ python -I (Join-Path $here 'build_ptex.py')
 if ($LASTEXITCODE) { throw "build_ptex.py failed" }
 
 # graph -> export size (the set's name and target mean live in convert_surfaces.py)
-$sizes = [ordered]@{ concrete_cast = 2048; steel_worn = 1024; glacial_ice = 1024 }
+$sizes = [ordered]@{ concrete_cast = 2048; steel_worn = 1024; glacial_ice = 1024; frost_rock = 1024 }
 $mats = @($sizes.Keys)
 if ($Only.Count) { $mats = $mats | Where-Object { $Only -contains $_ } }
 foreach ($m in $mats) {
