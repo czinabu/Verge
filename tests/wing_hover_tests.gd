@@ -1,9 +1,9 @@
 extends RefCounted
-## Checks the wings' flap hover (DESIGN.md "Hero flight", Caleb's call:
-## every rig hovers; the wings on hard back-flaps): aim held in the air
+## Checks the wings' hover (DESIGN.md "Hero flight", Caleb's call:
+## every rig hovers; the wings on the pack's jet, folded): aim held in the air
 ## holds them up on the glide's stamina for about 6.5 s, Space climbs in
 ## it, Space from a fall is still the glide, and under a roof, where they
-## cannot glide, the hover still works, so the wings open in the base.
+## cannot glide, the hover still works, so the wings hover in the base.
 ## Run from the main test runner. Nothing here starts a server.
 
 const RigStyle := preload("res://tests/rig_style_tests.gd")
@@ -28,7 +28,7 @@ static func _test_open_air(t: Node) -> void:
 	p.cmd.secondary = true
 	await t.frames(30)
 	var held := p.global_position.y
-	t.check(f.is_hovering and not f.is_gliding, "aim held in the air flaps a hover, not a glide")
+	t.check(f.is_hovering and not f.is_gliding, "aim held in the air hovers, not a glide")
 	await t.frames(60)
 	t.check(absf(p.global_position.y - held) < 0.5, "the hover holds the height (%.2f m off)" % (p.global_position.y - held))
 	t.check(is_equal_approx(p.air_aim(), f.hover_aim) and f.hover_aim < f.flight_aim,
@@ -44,7 +44,7 @@ static func _test_open_air(t: Node) -> void:
 	while lasted < 10.0 and f.is_hovering:
 		await p.get_tree().physics_frame
 		lasted += 1.0 / Engine.physics_ticks_per_second
-	t.check(lasted > 5.5 and lasted < 7.5 and f.overheated, "a Mk1 flap hover lasts about 6.5 s (%.1f s)" % lasted)
+	t.check(lasted > 5.5 and lasted < 7.5 and f.overheated, "a Mk1 wing hover lasts about 6.5 s (%.1f s)" % lasted)
 	p.cmd.secondary = false
 	f.heat = 0.0
 	f.overheated = false
@@ -95,7 +95,7 @@ static func _hop_and_hover(p: Actor) -> void:
 		await p.get_tree().physics_frame
 
 
-## In the home base's hall (Caleb's ask: the wings open in the base).
+## In the home base's hall (Caleb's ask: the wings work in the base).
 static func _test_base(t: Node) -> void:
 	var base := HomeBase.new()
 	base.show_gear(["wings_glide"], {}, [])
@@ -109,6 +109,6 @@ static func _test_base(t: Node) -> void:
 	var floor_y := p.global_position.y
 	await _hop_and_hover(p)
 	t.check(p.flight.is_hovering and p.global_position.y > floor_y + 0.5,
-			"in the base the wings open and hover (%.1f m up)" % (p.global_position.y - floor_y))
+			"in the base the wings hover (%.1f m up)" % (p.global_position.y - floor_y))
 	base.queue_free()
 	await t.frames(2)

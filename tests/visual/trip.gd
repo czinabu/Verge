@@ -91,7 +91,6 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 			else:
 				# `Main.head_out` with a server that runs the plaza and one world.
 				main._show_travel("Heading out to %s..." % main._outside_name(), Worlds.social_world())
-				main._arrive_from = "home"
 				main.host_and_join(Worlds.raid_worlds()[0].id)
 		var result := await _leg(vc, main, out_dir, out, label, Worlds.social_world().id, go, marks, first, last_stamp, view)
 		var arrived_at: float = result.world_standing_ms

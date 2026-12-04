@@ -227,6 +227,22 @@ The view (each frame, on the main thread):
   median frame to 7.5 (1% worst 19 to 20 ms down to 14.6, slowest tick
   6.1 to 4.3 ms); with 32 players from 14.7 to 16.0 ms to 12.0 to 13.4.
   What is left is near bodies' posing, the same per body as in any world.
+- Dec 2026, the Concourse's district buildings modelled in Blender (the
+  clan hall, quarters, four apartment blocks, arena gatehouse, transit
+  hall, each built to look like what it is: the hall a citadel with
+  towers and banners, the gatehouse fronting a stadium with masts and a
+  screen, the transit hall a maglev terminal with a guideway and train,
+  the apartments roof gardens; six to nine kit surfaces, no real
+  lights), cloud renderer, `--hub-only`, the map alone, before and
+  after: plaza 1,327 to 1,353 draws, Market Row 511 to 530, civic square
+  173 to 183, residences 123 to 164, skyline 1,086 to 1,112, overview 609
+  to 668; up close the clan hall 80 to 89, quarters 116 to 140, the
+  apartment avenue 94 to 135, the arena gate 76 to 91, transit 60 to 69
+  (the stadium view 180, the terminal from above 63).
+  The most any view gained is 59, against Phase 2's +150. The boxes they
+  stand in now cast the buildings' sun shadow as one shadow-only mesh
+  (they cast none before), the stadium's drum and dome a few more. Frame
+  times on the reference PC are still to measure.
 - Dec 2026, the game tick, headless on a 4-core cloud Xeon (Ashfront at
   24 bots, `tools/profile/profile.gd --spikes 0.03`). The slowest 3% of
   ticks ran about 8 ms against a 3 ms average, and the one thing they spent

@@ -93,11 +93,6 @@ var back_drop := -0.02
 var boot_offset := Vector3(0, 0.0, 0.0)
 ## How fast wings spread and fold, in full swings per second.
 var wing_speed := 3.5
-## Wings hovering: beats a second of the hard back-flaps that hold it
-## (more on a climb), and how far into the flapping the wings are.
-var flap_rate := 2.2
-var _flap_w := 0.0
-var _flap_phase := 0.0
 ## How long nozzles burn after an air jump, in seconds.
 var burst_burn := 0.3
 ## Gliding, the body lies out flat, head first: how far it tips forward
@@ -277,6 +272,16 @@ var twist_speed := 7.0
 ## the feet.
 var skate_lean := 0.42
 var skate_bank := 0.55
+## The boots' low travel stance (Caleb's pick over the skater's): "lean",
+## a low jet skim with the legs straight and together trailing a little
+## behind, the body leaned well forward and the off arm swept back, with
+## no strides; "skate" keeps the skater above. A style is [lean, thigh,
+## shin, lead leg's thigh, lead leg's shin, off arm] (`SKATE_STYLES`).
+var skate_style := "lean"
+const SKATE_STYLES := {
+	"lean": [0.75, Vector3(0.05, -1.0, 0.28), Vector3(0.04, -1.0, 0.42), Vector3(0.07, -1.0, 0.2), Vector3(0.05, -1.0, 0.34),
+			Vector3(0.22, -0.85, 0.55)],
+}
 var skate_legs: Array[Vector3] = [Vector3(0.1, -0.88, -0.42), Vector3(0.04, -0.9, 0.3),
 		Vector3(0.12, -0.86, 0.48), Vector3(0.06, -0.72, 0.68)]
 var boot_drag := 0.85
@@ -318,9 +323,14 @@ var jet_kick_time := 0.3
 ## shudder by `stall_shudder` radians and the arms reach out for balance
 ## (`stall_arm`). Same frame as `glide_arm`.
 var dive_arm := Vector3(0.14, -1.0, 0.08)
-## The tuck for a climb: from `x` m/s up to full at `y` m/s, and how fast
-## the wings and arms go into and out of a tuck (a share a second).
-var wing_tuck_climb := Vector2(1.0, 3.5)
+## The tuck for a dive or a climb, by how steep the flight path is: none
+## up to `x` degrees off level, full from `y` (Caleb: only flying straight,
+## or very nearly straight, down or up; an ordinary dive or climb keeps the
+## wings out), and only past `wing_tuck_speed` m/s, so a stall's drop or a
+## slow sink never folds them. Then how fast the wings and arms go into and
+## out of a tuck (a share a second).
+var wing_tuck_steep := Vector2(62.0, 78.0)
+var wing_tuck_speed := 4.0
 var wing_tuck_rate := 4.0
 var stall_arm := Vector3(0.9, -0.55, 0.05)
 var stall_shudder := 0.07
@@ -717,8 +727,8 @@ var _was_boosting := false
 var _wing_fast := 0.0
 var _wing_stall := 0.0
 var _wing_load := 0.0
-## Wings: how far they and the arms are tucked in (0..1), for a dive past
-## the glide's speed or a climb (`wing_tuck_climb`).
+## Wings: how far they and the arms are tucked in (0..1), for a dive or a
+## climb near straight down or up (`wing_tuck_steep`) or a boost.
 var _wing_tuck := 0.0
 ## Wings: how far the arms reach out to steer them (0 resting, 1 spread).
 var _glide_steer := 0.0
@@ -6290,9 +6300,10 @@ func _update_rig(delta: float) -> void:
 	if _rig_holders.is_empty():
 		return
 	_burst_left = maxf(0.0, _burst_left - delta)
-	# Wings hover on flaps, not on their launch nozzles.
-	var flapping := actor.flight.flap_hover and actor.flight.is_hovering and not actor.is_dead
-	var burning := not actor.is_dead and ((actor.flight.is_thrusting and not flapping) or actor.flight.is_skimming
+	# Wings hover with the wings folded away, on the pack's launch jet
+	# alone (Caleb: "retract the wings and just use the jetpack portion").
+	var wing_jet := actor.flight.flap_hover and actor.flight.is_hovering and not actor.is_dead
+	var burning := not actor.is_dead and (actor.flight.is_thrusting or wing_jet or actor.flight.is_skimming
 			or actor.flight.is_skating or _burst_left > 0.0
 			or (actor.special_kind == "burn" and actor.special_left > 0.0))
 	var jets := actor.flight.is_jetpack()
@@ -6311,25 +6322,16 @@ func _update_rig(delta: float) -> void:
 		var gliding := actor.flight.is_gliding and not actor.is_dead
 		# Folded for a power dive, from its windup on.
 		var diving := actor.special_kind == "dive" and (actor.special_windup_left > 0.0 or actor.special_left > 0.0)
-		var want := 1.0 if (gliding or flapping) and not diving else 0.0
+		var want := 1.0 if gliding and not diving else 0.0
 		var was := _spread
 		_spread = move_toward(_spread, want, wing_speed * delta)
 		_update_wing_air(gliding, delta)
-		# A hover is held by hard back-flaps: the wings beat, flared, faster
-		# on a climb.
-		_flap_w = move_toward(_flap_w, 1.0 if flapping else 0.0, wing_speed * delta)
-		if flapping:
-			var beat := flap_rate * (1.4 if actor.cmd.jump else 1.0)
-			_flap_phase = wrapf(_flap_phase + TAU * beat * delta, 0.0, TAU)
 		if _spread != was or _spread > 0.0:
 			# Flaring for a landing, the wings tip up to brake.
 			var trim := lerpf(actor.glide_trim(), -1.0, smoothstep(0.0, 1.0, _flare))
 			var flutter := _wing_stall * stall_shudder * sin(Time.get_ticks_msec() * 0.06)
-			var stroke := sin(_flap_phase)
-			trim = lerpf(trim, -0.7 + 0.5 * stroke, _flap_w)
-			var load := lerpf(_wing_load, 0.5 + 0.5 * stroke, _flap_w)
-			RigModel.set_wing_spread(_rig_back, _spread, clampf(-_bank / max_bank, -1.0, 1.0) * (1.0 - _flap_w), trim,
-					smoothstep(0.0, 1.0, _wing_tuck) * (1.0 - _flap_w), load, flutter)
+			RigModel.set_wing_spread(_rig_back, _spread, clampf(-_bank / max_bank, -1.0, 1.0), trim,
+					smoothstep(0.0, 1.0, _wing_tuck), _wing_load, flutter)
 
 
 ## The rig's voice, heard by everyone near as far as it carries (its
@@ -6360,10 +6362,13 @@ func _update_rig_voice(burning: bool) -> void:
 		volume = lerpf(-14.0, -1.0, clampf(_jet_throttle / 1.6, 0.0, 1.0))
 		pitch = 0.75 + 0.2 * clampf(_jet_throttle, 0.0, 2.0) + (0.12 if f.is_boosting else 0.0)
 	elif f.can_glide() or f.glide_fall_speed > 0.0:
-		on = f.is_gliding and not actor.is_dead
+		# The wings' hover runs on the pack's jet: a smaller roar.
+		var jet := burning and f.flap_hover and f.is_hovering
+		_voice_stream("jet_roar" if jet else "wing_rush")
+		on = (f.is_gliding or jet) and not actor.is_dead
 		var share := clampf((air - 8.0) / 24.0, 0.0, 1.0)
-		volume = lerpf(-22.0, -3.0, share)
-		pitch = 0.8 + 0.5 * share
+		volume = wing_jet_db if jet else lerpf(-22.0, -3.0, share)
+		pitch = (1.05 + (0.1 if actor.cmd.jump else 0.0)) if jet else 0.8 + 0.5 * share
 	else:
 		on = (f.is_skating or f.is_thrusting) and not actor.is_dead
 		volume = -12.0
@@ -6374,6 +6379,24 @@ func _update_rig_voice(burning: bool) -> void:
 		_rig_voice.stop()
 	_rig_voice.volume_db = volume + (worn_db if worn_view else 0.0)
 	_rig_voice.pitch_scale = pitch
+
+
+## How loud the wings' jet hover is (dB), under a jetpack's roar.
+var wing_jet_db := -9.0
+
+
+## Puts `voice` on the rig's player if it is not already its sound.
+func _voice_stream(voice: String) -> void:
+	if _rig_voice == null or _rig_voice.get_meta("voice", "") == voice:
+		return
+	var stream := Sfx.get_stream(voice)
+	if stream == null:
+		return
+	var was := _rig_voice.playing
+	_rig_voice.stream = stream
+	_rig_voice.set_meta("voice", voice)
+	if was:
+		_rig_voice.play()
 
 
 ## How the air is treating the wings, for their pose and the arms': how far
@@ -6393,15 +6416,19 @@ func _update_wing_air(gliding: bool, delta: float) -> void:
 	_wing_fast = lerpf(_wing_fast, fast, follow)
 	_wing_stall = lerpf(_wing_stall, stalled, follow)
 	_wing_load = lerpf(_wing_load, clampf(g - 1.0, 0.0, 1.0), follow)
-	# A climb tucks them in too (Caleb's ask, the Falcon's: in for speed
-	# diving or climbing), as far as it is steep.
-	var climb := smoothstep(wing_tuck_climb.x, wing_tuck_climb.y, actor.velocity.y) if gliding else 0.0
+	# Flying near straight down or straight up tucks them in (Caleb's ask,
+	# the Falcon's: in for speed diving or climbing), eased in by how steep.
+	var v := actor.velocity
+	var level := Vector2(v.x, v.z).length()
+	var steep := 0.0
+	if gliding and v.length() > wing_tuck_speed:
+		steep = smoothstep(wing_tuck_steep.x, wing_tuck_steep.y, rad_to_deg(atan2(absf(v.y), level)))
 	# A boost sweeps them back in a V while its thrust lasts.
 	var boost := 1.0 if gliding and actor.air_dash_left > 0.0 else 0.0
 	# A hard turn spreads them again to carry its load: fast through a
 	# banked turn, the wings stay out and the body banks on them.
 	var carry := 1.0 - smoothstep(0.0, 0.4, _wing_load)
-	_wing_tuck = lerpf(_wing_tuck, maxf(maxf(fast * carry, climb), boost), 1.0 - exp(-wing_tuck_rate * delta))
+	_wing_tuck = lerpf(_wing_tuck, maxf(steep * carry, boost), 1.0 - exp(-wing_tuck_rate * delta))
 	# The arms reach out under the wings only to steer them (Caleb: the
 	# Falcon does not hold them out all the time): into a turn, a pull, a
 	# flare or a stall; a steady glide rests them.
@@ -6949,7 +6976,8 @@ func _pose_side_hold() -> void:
 	var off: Array = _glide_arms[0]
 	var skate := _side_w * _skate_share() if not riding else 0.0
 	if skate > 0.001 and not off.is_empty():
-		var out := Vector3(skate_off_arm.x * float(off[3]), skate_off_arm.y, skate_off_arm.z)
+		var held: Vector3 = SKATE_STYLES[skate_style][5] if SKATE_STYLES.has(skate_style) else skate_off_arm
+		var out := Vector3(held.x * float(off[3]), held.y, held.z)
 		_aim_bone(off[0], off[1], to_skeleton * out, skate)
 		_aim_bone(off[1], off[2], to_skeleton * out, skate)
 	var turn := ride_side_turn if riding else side_turn
@@ -7693,7 +7721,8 @@ func _skate_tilt(speed: float, delta: float) -> Vector3:
 	_skate_carve = lerpf(_skate_carve, carve, 1.0 - exp(-bank_follow * delta))
 	var going := clampf(speed / maxf(actor.flight.skate_speed, 1.0), 0.0, 1.0)
 	# Turning left (heading growing) leans left: toward -X in the body frame.
-	return Vector3.FORWARD * skate_lean * going + Vector3.LEFT * _skate_carve
+	var lean: float = SKATE_STYLES[skate_style][0] if SKATE_STYLES.has(skate_style) else skate_lean
+	return Vector3.FORWARD * lean * going + Vector3.LEFT * _skate_carve
 
 
 ## The body's lean while boots fire, as `_update_glide` takes it: into the
@@ -7715,6 +7744,10 @@ func _boot_tilt() -> Vector3:
 ## for its side as `_pose_air` does.
 func _skate_leg(i: int) -> Array:
 	var at := mini(i, 1) * 2
+	if SKATE_STYLES.has(skate_style):
+		var style: Array = SKATE_STYLES[skate_style]
+		var k := 1 if i == 0 else 3
+		return [(style[k] as Vector3).normalized(), (style[k + 1] as Vector3).normalized()]
 	# Pumping: each leg in turn pushes out to its side and back.
 	var push := maxf(0.0, sin(_stride + PI * i)) * skate_push
 	var thigh: Vector3 = skate_legs[at] + Vector3(push, 0.0, push * 0.5)
@@ -7860,6 +7893,7 @@ func _wear_rig(id: String) -> void:
 		_rig_voice = AudioStreamPlayer3D.new()
 		_rig_voice.name = "RigVoice"
 		_rig_voice.stream = stream
+		_rig_voice.set_meta("voice", voice)
 		var reach := maxf(float(ItemDB.item_stats(id).get("noise_range", 20.0)), 8.0)
 		_rig_voice.max_distance = reach
 		_rig_voice.unit_size = reach / 6.0

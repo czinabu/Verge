@@ -206,7 +206,11 @@ residences and Sola at the arena, besides:
   planters). Three grand layouts cost far more (Caleb's call, December
   2026): the **Atrium** (a hall two floors high under a skylight, four
   rooms off its floor and three off a balcony above, reached by a stair up
-  each side), the **Hangar** and the **Cliffside** (both still to come).
+  each side), the **Hangar** (a vast arched hangar with a gunship parked
+  on its floor, rooms off the floor and off catwalks above) and the
+  **Cliffside** (a long glass gallery built into a cliff face, four
+  rooms off its back wall and the other three down a corridor, looking
+  out over a valley at a landing deck on the rock with a gunship on it).
   Each room has three styles that lay out what it holds
   differently: the armory's wall rack, vault (an island rack) or gallery
   (long guns in lit cases); the briefing room's war table, theatre (rows of
@@ -2384,7 +2388,7 @@ other place too, by way of a sign-out).
   - **Your home base:** every world, the arena, and the plaza (the same
     trip as the base's door).
   - **The plaza (a safe zone):** every world, the arena, and home (the same
-    trip as the quarters door).
+    trip as the lift home).
   - **Out in a world:** home first, then every other world, the arena and
     the plaza. Every one of them is a sign-out (below): your gear goes home
     first and the trip goes on from your base, so nothing carried goes from
@@ -2545,8 +2549,9 @@ fought over and lost like anything else.
   and they are at risk like any other gear: on a death they drop in the bag.
   The scrap kit's safety net always brings one small stack for its gun, so
   nobody deploys with nothing to load.
-- **Finding it.** Caches and bodies hold rounds (a bot drops some of the
-  kind it fired), ammo cans lie in the map litter, the fabricator crafts
+- **Finding it.** An ammo can stands beside every cache with one stack and
+  fills again like the cache, bodies hold rounds (a bot drops some of the
+  kind it fired), the fabricator crafts
   each kind from scrap, and the market sells it. A Depot banks it like any
   other loot.
 - **Energy guns recharge.** An energy gun's mag is a battery. It refills on
@@ -3432,8 +3437,8 @@ something to copy:
   the feet, a hover with the arms held out to balance, and a flat, fast
   cruise with the arms back, banking into turns; near the ground the
   cruise becomes the skate.
-- **Wings: a winged soldier** (think the Falcon). A hover held by hard
-  back-flaps while you look down, and a sweeping, banking soar.
+- **Wings: a winged soldier** (think the Falcon). A hover on the pack's
+  launch jet with the wings folded away, and a sweeping, banking soar.
 
 The same verbs on every rig: hold aim in the air to hover, hold Shift in
 the air to cruise, and fire the rig's special on its own key. One shared
@@ -3447,8 +3452,8 @@ readable.
 | Mk1 target | Jetpack | Boots | Wings |
 |---|---|---|---|
 | Lean | Steadiest: longest hover, highest ceiling, best aim | Quickest: sharpest turns and starts, best indoors | Fastest: quickest cruise and dives |
-| Hover (held aim) | 8 s a bar, +10% spread | 7 s, steady aim (built) | 6.5 s (wing-flaps), +20% spread (built) |
-| Climb, ceiling | 8 m/s to 40 m (built) | 7.5 m/s to 36 m (built) | 7 m/s to 34 m, on flaps (built) |
+| Hover (held aim) | 8 s a bar, +10% spread | 7 s, steady aim (built) | 6.5 s (the pack's jet, wings folded), +20% spread (built) |
+| Climb, ceiling | 8 m/s to 40 m (built) | 7.5 m/s to 36 m (built) | 7 m/s to 34 m, on the pack's jet (built) |
 | Cruise (held Shift) | 16 m/s, about 45 s a bar (built) | 18 m/s, about 45 s (the skate near the ground; built) | 20 m/s, about 45 s, dives to 28 (built) |
 | Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | hover only, no cruise (built) |
 | Noise and glow (hard rule) | loud, bright: heard 60 m off | quiet, dim: heard 12 m off | rush of air, wing trails: heard 30 m off, seen far |
