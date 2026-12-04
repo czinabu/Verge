@@ -47,6 +47,7 @@ const ArmyStanding := preload("res://core/economy/army_standing.gd")
 const RaceLeague := preload("res://core/race/race_league.gd")
 const Crafting := preload("res://core/progression/crafting.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
+const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const DevMode := preload("res://core/dev/dev_mode.gd")  # DEV MODE
 const AccountStore := preload("res://core/account/account_store.gd")
 const SafeFile := preload("res://core/account/safe_file.gd")
@@ -129,6 +130,10 @@ var host_profile := {}
 ## `host_profile`, so a server started ahead of the trip, or kept from the
 ## last one, takes the profile as it is now. "" for anyone else's server.
 var host_profile_file := ""
+## The account the host's profile was taken over into, on this server
+## (`_adopt_host_profile`): its offline save is the account itself, so its
+## offline claims are not counted again (`note_offline`).
+var _host_account := ""
 ## Rolling backups of the whole save folder (accounts, clans, phone records)
 ## go in `backup_dir()`, one dated folder each: one when the server starts
 ## and then every `backup_every` seconds while it runs, keeping the newest
@@ -184,6 +189,10 @@ class Account:
 	var army_standing := {}
 	## The insurance policy (`SafetyNets`): {"item", "ready_at"}.
 	var insurance := SafetyNets.fresh()
+	## What the player's offline play counts for here (`OfflineRecord`): the
+	## game's own word, kept apart from everything this server decides and
+	## only ever read for the rank title, the record and the base's look.
+	var offline := OfflineRecord.fresh()
 
 	## Adds the storable items in `ids` to the stash. A blueprint not known
 	## yet is learned instead of stored. Anything that hands this account
@@ -227,6 +236,7 @@ class Account:
 			"blueprints": blueprints,
 			"army_standing": army_standing,
 			"insurance": insurance,
+			"offline": offline,
 		}
 
 	func load_dict(data: Dictionary) -> void:
@@ -278,6 +288,12 @@ class Account:
 		Crafting.learn(stash, blueprints)
 		army_standing = ArmyStanding.clean(data.get("army_standing"))
 		insurance = SafetyNets.clean(data.get("insurance"))
+		offline = OfflineRecord.clean(data.get("offline"))
+
+	## The base upgrades that set how the base looks: those bought, and the
+	## design unlocks offline play brought (`OfflineRecord.look_upgrades`).
+	func look_upgrades() -> Array[String]:
+		return OfflineRecord.look_upgrades(base_upgrades, offline)
 
 	## The insurance policy, lapsed first if its item is no longer owned
 	## (the stash, or out on this deploy).
@@ -331,6 +347,13 @@ static func id_for_name(shown_name: String) -> String:
 ## token answers {"ok": false, "error", "expired": true}: sign in with the
 ## secret.
 func sign_in_with(credentials: Dictionary) -> Dictionary:
+	var result := _sign_in_by(credentials)
+	if result.get("ok", false) and credentials.has("offline"):
+		note_offline(str(result.account_id), credentials.offline)
+	return result
+
+
+func _sign_in_by(credentials: Dictionary) -> Dictionary:
 	match str(credentials.get("method", "secret")):
 		"secret":
 			var result := sign_in(str(credentials.get("name", "")).left(64), str(credentials.get("secret", "")).left(256))
@@ -346,6 +369,20 @@ func sign_in_with(credentials: Dictionary) -> Dictionary:
 				recovered["token"] = _issue_token(recovered.account_id)
 			return recovered
 	return _fail("This server does not know that way of signing in.")
+
+
+## Raises the account's offline record (`OfflineRecord`) by the game's
+## `claim`, sent with its sign-in ("offline" in the credentials). Ignored
+## for the host of this server: their account already is their offline
+## save (`_adopt_host_profile`), and counting it again would double it.
+func note_offline(account_id: String, claim: Variant) -> void:
+	var account := load_account(account_id)
+	if account == null or account_id == _host_account:
+		return
+	var raised := OfflineRecord.merge(account.offline, claim)
+	if raised != account.offline:
+		account.offline = raised
+		_save(account)
 
 
 ## Whose sign-in `token` stands for: {"ok", "account_id", "created": false},
@@ -486,10 +523,13 @@ func _adopt_host_profile(account: Account, secret: String) -> void:
 	for key: String in StashRules.CARRIED:
 		if host_profile.has(key):
 			data[key] = host_profile[key]
-	# The profile is the whole truth: nothing of this account is still out.
+	# The profile is the whole truth: nothing of this account is still out,
+	# and nothing offline to add to it (`note_offline`).
 	data["deployed"] = []
 	data["deployed_world"] = ""
+	data["offline"] = {}
 	account.load_dict(data)
+	_host_account = account.id
 	host_profile = {}
 	if dev_host and account.id not in dev_accounts:  # DEV MODE
 		dev_accounts.append(account.id)
@@ -557,12 +597,14 @@ func snapshot(account_id: String) -> Dictionary:
 		"arena_losses": account.arena_losses,
 		"arena_prize_week": account.arena_prize_week,
 		"racing": account.racing.duplicate(true),
-		"base_upgrades": account.base_upgrades.duplicate(),
+		# The look counts the offline design unlocks too (`OfflineRecord`).
+		"base_upgrades": account.look_upgrades(),
 		"base_plan": account.base_plan.duplicate(),
 		"contracts": _contracts_of(account).duplicate(true),
 		"blueprints": account.blueprints.duplicate(),
 		"army_standing": account.army_standing.duplicate(),
 		"insurance": account.policy().duplicate(),
+		"offline": account.offline.duplicate(true),
 	}
 
 
@@ -659,6 +701,8 @@ func buy_upgrade(account_id: String, upgrade_id: String) -> Dictionary:
 		return _fail("No such account.")
 	if account.is_deployed():
 		return _fail("You are in a raid.")
+	if upgrade_id in account.offline.designs:
+		return _fail("You already own that.")
 	return _bank(account, BaseUpgrades.buy(account.base_upgrades, account.scrip, upgrade_id))
 
 
@@ -671,7 +715,7 @@ func place_room(account_id: String, key: String, value: String) -> Dictionary:
 	var account := load_account(account_id)
 	if account == null:
 		return _fail("No such account.")
-	var result := BasePlan.change(account.base_plan, account.base_upgrades, key, value)
+	var result := BasePlan.change(account.base_plan, account.look_upgrades(), key, value)
 	if not result.ok:
 		return _fail(str(result.error))
 	account.base_plan = result.plan

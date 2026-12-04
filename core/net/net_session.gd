@@ -201,6 +201,7 @@ const NEWER_SERVER := "This server runs a newer version of the game. Get the upd
 const OLDER_SERVER := "This server runs an older version of the game. Its host needs to update it to the latest build."
 const COMPRESSION := ENetConnection.COMPRESS_RANGE_CODER
 const StashService := preload("res://core/account/stash_service.gd")
+const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const ServerTrust := preload("res://core/net/server_trust.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const Human := preload("res://core/visual/human.gd")
@@ -354,6 +355,9 @@ var ahead := false
 var ticket := ""
 ## Client: how this player's character looks, sent once signed in.
 var look := {}
+## Client: what this player's offline play counts for here
+## (`OfflineRecord.claim_of`), sent with the sign-in. Empty sends none.
+var offline := {}
 var secret := ""
 ## Client, set before `join`: this account's recovery code, to sign in with
 ## from a computer whose secret the account does not know yet (DESIGN.md
@@ -933,6 +937,9 @@ func _server_auth(peer: int, data: PackedByteArray) -> void:
 	if token == "" and str(hello.get("recovery", "")) != "":
 		credentials["method"] = "recovery"
 		credentials["code"] = str(hello.get("recovery", "")).left(64)
+	if hello.get("offline") is Dictionary:
+		# Only ever read for what can't be traded (`OfflineRecord`).
+		credentials["offline"] = OfflineRecord.clean(hello.offline)
 	_signing_in[peer] = true
 	var result: Dictionary = await stash.sign_in_with(credentials)
 	_signing_in.erase(peer)
@@ -1965,7 +1972,8 @@ func _request_join(drop := "") -> void:
 	var clan_id := clans.clan_of(account_id)
 	raid.set_team(account_id, clan_id if _clans_fight_together() else "", clans.name_of(clan_id))
 	# Renown is kept under the account, never under a name the client chose.
-	var actor := raid.add_player(deployed.kit, deployed.picks, who.name, account_id, int(who.get("renown", 0)),
+	# The rank counts offline renown too (`OfflineRecord`): a title only.
+	var actor := raid.add_player(deployed.kit, deployed.picks, who.name, account_id, OfflineRecord.title_renown(who),
 			drop.left(48), str(deployed.get("insured", "")))
 	# Standing with the armies is the account's, never the client's word.
 	raid.set_standing(actor, who.get("army_standing", {}) if who.get("army_standing") is Dictionary else {})
@@ -2710,6 +2718,8 @@ func _hello() -> Dictionary:
 			hello["secret"] = secret
 			if recovery != "":
 				hello["recovery"] = recovery
+		if not offline.is_empty():
+			hello["offline"] = offline
 	return hello
 
 
