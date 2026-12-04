@@ -185,7 +185,7 @@ residences and Sola at the arena, besides:
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies, trophies and the fabricator).
   A plate over each doorway names its room; the only other signs are the
-  lit section signs over what is on show in the armory and gear hall.
+  lit section signs over what is on show in the armory, gear hall and stores.
 - **The lounge**, a seventh room, is somewhere to sit between lives: warm
   planks, a slatted ceiling and lamps instead of steel, and a window out
   over a dusk ridge with fires on it (one painted view, never a world).

@@ -1,8 +1,10 @@
 extends RefCounted
 ## The rooms' rework: what each item is, said on its card (`BaseLayout.type_name`),
 ## long guns hung by class, the lit corners round what you aim at
-## (`HomeBase.focus`), the armory's section signs and loadout table, and the
-## whole gear hall's cubbies, plinths, rig bays and chip counter.
+## (`HomeBase.focus`), the armory's section signs and loadout table, the
+## whole gear hall's cubbies, plinths, rig bays and chip counter, and the
+## whole garage's turntable, lift and bay plates and the stores' racks and
+## fabricator booth.
 
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const BasePlan := preload("res://core/base/base_plan.gd")
@@ -26,7 +28,7 @@ static func run(t: Node) -> void:
 	t.check(hung.size() == BaseLayout.spots("rack_guns") and "rifle_scrap" not in hung and classes == sorted,
 			"the dearest guns are on show, hung rifle, SMG, shotgun, marksman")
 	var stash: Array[String] = ["rifle_carbine", "dmr_longshot", "pistol_machine", "blade_arc", "frame_trooper", "frame_bulwark",
-			"helm_warden", "helm_seeker", "jetpack_mk2", "wings_glide", "chip_blink", "medkit"]
+			"helm_warden", "helm_seeker", "jetpack_mk2", "wings_glide", "chip_blink", "medkit", "bike_raider", "scrap_metal"]
 	var base := HomeBase.new()
 	base.show_gear(stash, {"primary": "dmr_longshot", "sidearm": "pistol_machine", "melee": "blade_arc"}, BaseUpgrades.full(),
 			BasePlan.clean(null))
@@ -79,6 +81,58 @@ static func run(t: Node) -> void:
 	await t.frames(2)
 	var lines: Array[String] = hud.describe(base.display_for("dmr_longshot"))
 	t.check(lines[1].begins_with("Marksman rifle"), "the card over a gun says what kind it is")
+	# The whole garage: the first bay on the turntable, the second up on the
+	# lift, a plate naming what is parked in each.
+	var garage := _room(base, "garage")
+	t.check(garage.find_child("Turntable", true, false) != null and garage.find_child("LiftDeck", true, false) is StaticBody3D
+			and garage.find_child("RollDoor", true, false) != null and garage.find_child("ToolChest", true, false) != null,
+			"the whole garage has its turntable, lift, roll-up door and tool wall")
+	var first := base.room_spot("bay", 0)
+	var second := base.room_spot("bay", 1)
+	t.check(is_equal_approx(first.origin.y, HomeBase.TURNTABLE_HIGH) and is_equal_approx(second.origin.y, HomeBase.LIFT_BAY_HIGH)
+			and base.room_spot("bay", 2).origin.y == 0.0, "the first bay parks on the turntable, the second up on the lift")
+	var bike := base.display_for("bike_raider")
+	var bay_plate := bike.get_node_or_null("BayPlate") if bike else null
+	t.check(bay_plate != null and (bay_plate.get_node("Name") as Label3D).text == ItemDB.item_name("bike_raider").to_upper()
+			and absf(bay_plate.global_position.y - garage.global_position.y) < 0.01,
+			"a plate on the floor at a bay's foot names the vehicle in it")
+	# The whole stores: supplies on the left rack, trophies on the right,
+	# each on a middle shelf, and the fabricator in front of its booth.
+	var stores := _room(base, "stores")
+	t.check(stores.find_child("Rack_L", true, false) is StaticBody3D and stores.find_child("Rack_R", true, false) is StaticBody3D
+			and stores.find_child("FabricatorBooth", true, false) is StaticBody3D, "the whole stores have a rack down each side and the fabricator's booth")
+	var on_rack := true
+	for kind: String in ["supplies", "trophy"]:
+		for i in BaseLayout.spots(kind, BaseUpgrades.full()):
+			var at := base.room_spot(kind, i).origin
+			var shelf := at.y - 0.31
+			on_rack = on_rack and absf(absf(at.x) - (base.socket_size.x * 0.5 - HomeBase.RACK_DEEP * 0.5)) < 0.01 \
+					and signf(at.x) == (-1.0 if kind == "supplies" else 1.0) \
+					and (is_equal_approx(shelf, HomeBase.RACK_LEVELS[1]) or is_equal_approx(shelf, HomeBase.RACK_LEVELS[2]))
+	t.check(on_rack, "supplies stand on the left rack's middle shelves, trophies on the right's")
+	for kind: String in ["supplies", "trophy"]:
+		if BaseLayout.spots(kind, BaseUpgrades.full()) > 0:
+			t.check(stores.find_child("Header_%s" % kind, true, false) != null, "the stores have a sign over the %s" % kind)
+	var craft := base.room_transform("stores").affine_inverse() * base.craft_transform()
+	t.check(absf(craft.origin.x) < 0.01 and craft.origin.z < -base.socket_size.z + HomeBase.FAB_BOOTH.y + 0.8
+			and craft.origin.z > -base.socket_size.z + HomeBase.FAB_BOOTH.y, "the fabricator stands in front of its booth on the back wall")
+	var stocked: Array = []
+	for display: Variant in base.displays:
+		if is_instance_valid(display) and HomeBase.KIND_ROOMS.get(display.kind, "") in ["garage", "stores"]:
+			stocked.append([display, _hit_aabb(display)])
+	var overlap := ""
+	for i in stocked.size():
+		for j in range(i + 1, stocked.size()):
+			if (stocked[i][1] as AABB).grow(-0.01).intersects(stocked[j][1]):
+				overlap = "%s / %s" % [stocked[i][0].name, stocked[j][0].name]
+	t.check(overlap == "", "nothing on show in the garage or stores takes another's aim (%s)" % overlap)
+	# Another garage style keeps its own floor: no plates, no turntable.
+	var plan_lift := BasePlan.clean(null)
+	plan_lift["styles"]["garage"] = "lift"
+	base.show_gear(stash, {"primary": "rifle_carbine"}, BaseUpgrades.full(), plan_lift)
+	await t.frames(3)
+	var lifted := base.display_for("bike_raider")
+	t.check(lifted != null and lifted.get_node_or_null("BayPlate") == null, "another garage style has no bay plates")
 	# Another armory style has no loadout table.
 	var plan_vault := BasePlan.clean(null)
 	plan_vault["styles"]["armory"] = "vault"
