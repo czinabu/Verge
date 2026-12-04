@@ -231,6 +231,18 @@ static func run(t: Node) -> void:
 		var top: Vector3 = seat[0]
 		seats = seats and _lounge_solid_at(lounge, top - Vector3(0, 0.1, 0)) and not _lounge_solid_at(lounge, top + Vector3(0, 0.3, 0))
 	t.check(seats, "every seat in the den is marked: solid under it, clear above")
+	# Sitting: each seat can be looked at and used, and asks the game to sit
+	# the player there, facing the seat's way.
+	var spots: Array[Node] = lounge.find_children("Seat*", "StaticBody3D", true, false) if lounge else []
+	var asked: Array = []
+	base.seat_requested.connect(func(point: Vector3, yaw: float) -> void: asked.append([point, yaw]))
+	var sit_first: HomeBase.Seat = spots[0] as HomeBase.Seat if not spots.is_empty() else null
+	if sit_first != null:
+		sit_first.interact(base.player)
+	t.check(spots.size() == 8 and sit_first != null and sit_first.get_prompt() == "[F] Sit down" and asked.size() == 1
+			and (asked[0][0] as Vector3).y < sit_first.global_position.y - 0.25
+			and absf(wrapf(float(asked[0][1]) - sit_first.sit_yaw(), -PI, PI)) < 0.01,
+			"the lounge's eight seats offer a sit down that asks the game to sit the player there")
 	var view := lounge.find_child("WindowView", true, false) if lounge else null
 	t.check(lounge != null and lounge.find_child("LoungePieces", false, false) != null and (view == null or not Look.enabled),
 			"the den's window is painted only where Look is on")

@@ -357,6 +357,11 @@ const HIT_SHOULDER_SIDE := 0.1
 ## The vehicle this actor is riding, or null. While riding, the vehicle moves
 ## the actor; weapons, healing and abilities still work.
 var vehicle: Node3D = null
+## Set while sitting on a seat (the lounge's sofa and stools): the body is
+## held at `seat_point` (global) and takes no move of its own. The sit pose
+## is the emote (`Emotes`), so every view shows it the same.
+var seated := false
+var seat_point := Vector3.ZERO
 
 var is_dead := false
 ## Set in a safe zone: weapons can be drawn and shown but not used, and
@@ -725,7 +730,10 @@ func _physics_process(delta: float) -> void:
 	hand.position = HAND_REST
 	hand.rotation = Vector3(cmd.pitch, 0.0, 0.0)
 	_simulate_timers(delta)
-	if vehicle == null:
+	if seated:
+		global_position = seat_point
+		velocity = Vector3.ZERO
+	elif vehicle == null:
 		_simulate_movement(delta)
 	elif crouched or crouch > 0.0 or slide_low > 0.0:
 		# Seated: the vehicle carries the body; nobody rides crouched.
