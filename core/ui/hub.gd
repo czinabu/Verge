@@ -66,6 +66,16 @@ const STATIONS := {
 	"craft": {"sections": ["craft", "insure"], "title": "Fabricator", "prompt": "Craft from your blueprints"},
 }
 
+## The console rail's name for each section a station shows.
+const SECTION_NAMES := {
+	"records": "Record & stash",
+	"jobs": "Contracts",
+	"loadout": "Loadout",
+	"mastery": "Mastery",
+	"craft": "Fabricate",
+	"insure": "Insurance",
+}
+
 ## Your account on the server you are connected to (see
 ## `StashService.snapshot`). Empty when not in a lobby: the hub then shows
 ## the local profile.
@@ -97,10 +107,11 @@ var station := ""
 var _sections := {}
 var _title: Label
 var _backdrop: TextureRect
-var _shade: Control
-## The small line over the title: where this screen is.
-var _kicker: Label
+var _travel: Control
+var _kept: Control
 var _close_button: Button
+## The frame a station's screen wears: its rail, its pages, its way out.
+var console: ConsoleScreen
 
 
 func _ready() -> void:
@@ -111,35 +122,29 @@ func _ready() -> void:
 	_backdrop.stretch_mode = TextureRect.STRETCH_SCALE
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_backdrop)
-	# At a station: a lit terminal's glass, in the house style.
 	theme = TerminalStyle.theme()
-	_shade = TerminalStyle.Backdrop.new()
-	add_child(_shade)
 
-	# Scrolls when the screen is taller than the window, centered otherwise,
-	# with the way out kept in view under it.
-	var frame := VBoxContainer.new()
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Clear of the glass's edge and its corner brackets.
-	frame.offset_top = 18
-	frame.add_theme_constant_override("separation", 8)
-	add_child(frame)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	frame.add_child(scroll)
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(center)
+	# Travelling: the title and a line on what is happening, centered.
+	_travel = CenterContainer.new()
+	_travel.name = "Travel"
+	_travel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_travel)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(SCREEN_WIDTH, 0)
 	box.add_theme_constant_override("separation", 10)
-	center.add_child(box)
+	_travel.add_child(box)
 
-	_kicker = _text("", 13, TerminalStyle.CYAN)
-	_kicker.visible = false
-	box.add_child(_kicker)
+	# At a station: the console frame every screen you walk up to wears.
+	console = ConsoleScreen.new()
+	console.name = "Console"
+	console.closed.connect(close)
+	add_child(console)
+	# Kept for the phone's Mirror app, never shown on a station.
+	_kept = Control.new()
+	_kept.name = "Kept"
+	_kept.visible = false
+	add_child(_kept)
+
 	_title = _text("VERGE", 40, Color(1.0, 0.55, 0.25))
 	box.add_child(_title)
 
@@ -211,7 +216,9 @@ func _ready() -> void:
 	_shop.sell_requested.connect(func(item_id: String, count: int) -> void:
 		online_sell_requested.emit(item_id, count))
 	_shop.changed.connect(_refresh_gear)
-	_section(box, "shop").add_child(_shop)
+	_shop.name = "Shop"
+	_sections["shop"] = _shop
+	console.add_page(_shop, "Trader", false, _station_of("shop"))
 
 	_craft = CraftPanel.new()
 	_craft.craft_requested.connect(func(item_id: String) -> void: online_craft_requested.emit(item_id))
@@ -232,31 +239,53 @@ func _ready() -> void:
 	jobs.add_child(_jobs)
 
 	_online_status = _text("", 14, Color(1.0, 0.8, 0.4))
-	_section(box, "status").add_child(_online_status)
+	var status := VBoxContainer.new()
+	status.name = "Status"
+	box.add_child(status)
+	_sections["status"] = status
+	status.add_child(_online_status)
 
-	var foot := CenterContainer.new()
-	frame.add_child(foot)
-	_close_button = Button.new()
-	_close_button.text = "Step away  (Esc)"
-	_close_button.custom_minimum_size = Vector2(SCREEN_WIDTH, 44)
-	_close_button.pressed.connect(close)
-	foot.add_child(_close_button)
-	var under := Control.new()
-	under.custom_minimum_size = Vector2(0, 6)
-	frame.add_child(under)
+	_close_button = console.step_away
 	refresh({})
 	TerminalStyle.dress(self)
 	close()
 
 
-## A titled part of the screen that a station shows on its own.
-func _section(box: VBoxContainer, id: String) -> VBoxContainer:
+## A part of the screen that a station shows: a line on the console's rail
+## (`SECTION_NAMES`), its page a column that scrolls. The character's stays
+## off the console (the phone's Mirror app shows it).
+func _section(_box: VBoxContainer, id: String) -> VBoxContainer:
 	var section := VBoxContainer.new()
 	section.name = id.capitalize()
 	section.add_theme_constant_override("separation", 10)
-	box.add_child(section)
 	_sections[id] = section
+	if SECTION_NAMES.has(id):
+		console.add_page(section, SECTION_NAMES[id], true, _station_of(id))
+	else:
+		_kept.add_child(section)
 	return section
+
+
+## The title of the station a section belongs to, for the rail's headings
+## when one console shows several stations.
+func _station_of(section_id: String) -> String:
+	for id: String in STATIONS:
+		if section_id in STATIONS[id]["sections"]:
+			return str(HomeBase.STATIONS[id]["title"]) if HomeBase.STATIONS.has(id) \
+					else str(STATIONS[id].get("title", id))
+	return ""
+
+
+## The sections the open station's console offers, in rail order.
+func shown_sections() -> Array[String]:
+	var out: Array[String] = []
+	if station == "":
+		return out
+	var pages := console.offered()
+	for id: String in _sections:
+		if _sections[id] in pages:
+			out.append(id)
+	return out
 
 
 ## A list that scrolls on the left of `parent` and an item card on its
@@ -300,15 +329,14 @@ func open_station(id: String, also: Array = []) -> void:
 		for section: String in STATIONS[other]["sections"]:
 			if section not in sections:
 				sections.append(section)
-	_show_only(sections)
-	_title.text = " AND ".join(names).to_upper()
-	_title.add_theme_font_size_override("font_size", 30)
+	console.offer(sections.map(func(section: String) -> Control: return _sections[section]))
+	console.title = names[0]
 	var prompt := str(HomeBase.STATIONS.get(id, STATIONS[id]).get("prompt", STATIONS[id].get("prompt", "")))
-	_kicker.text = "HOME BASE  //  %s" % prompt.to_upper() if prompt != "" else "HOME BASE"
-	_kicker.visible = true
+	console.crumb = "Home base  //  %s" % (" · ".join(names) if names.size() > 1 else prompt)
+	console.chips = [["◈ %s SCRIP" % ShopPanel._grouped(scrip()), ShopPanel.SCRIP_COLOR]]
+	console.visible = true
+	_travel.visible = false
 	_backdrop.visible = false
-	_shade.visible = true
-	_close_button.visible = true
 	visible = true
 
 
@@ -316,13 +344,10 @@ func open_station(id: String, also: Array = []) -> void:
 ## line on what is happening. Set the line with `set_online_status`.
 func show_travel() -> void:
 	station = ""
-	_show_only(["status"])
 	_title.text = "VERGE"
-	_title.add_theme_font_size_override("font_size", 40)
-	_kicker.visible = false
+	console.visible = false
+	_travel.visible = true
 	_backdrop.visible = true
-	_shade.visible = false
-	_close_button.visible = false
 	visible = true
 
 
@@ -337,11 +362,6 @@ func close() -> void:
 
 func is_open() -> bool:
 	return visible
-
-
-func _show_only(ids: Array) -> void:
-	for id: String in _sections:
-		_sections[id].visible = id in ids
 
 
 func _unhandled_input(event: InputEvent) -> void:
