@@ -94,6 +94,7 @@ const CLAIMS_NAME := "Claims Office"
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 ## DEV MODE: temporary, see `core/dev/dev_mode.gd`.
 const DevMode := preload("res://core/dev/dev_mode.gd")
+const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const DevToolsScript := preload("res://core/dev/dev_tools.gd")  # DEV MODE
 const DevConsole := preload("res://core/dev/dev_console.gd")  # DEV MODE
 ## The new player's tour: the handler on the phone (see "new player's tour").
@@ -1549,7 +1550,7 @@ func _attach_player_view() -> void:
 ## Whether the player has muted the account `account_id` (online only:
 ## solo there is nobody else). Asked by the quick-chat lines.
 func _has_muted(account_id: String) -> bool:
-	return net != null and net.has_method("has_muted") and bool(net.call("has_muted", account_id))
+	return net != null and net.has_muted(account_id)
 
 
 ## A quick-chat line someone near said: into the phone's nearby log.
@@ -3178,6 +3179,9 @@ func _new_session(host: String) -> NetSession:
 	session.ticket = str(_tickets.get(host, ""))
 	session.recovery = _recovery_code
 	session.look = Profile.appearance
+	# Offline play counts online only for what can't be traded
+	# (`OfflineRecord`). Dev mode's save is never claimed.
+	session.offline = {} if DevMode.active() else OfflineRecord.claim_of(Profile)
 	# `-- --lag 120 --loss 10 --jitter 60` fakes a bad connection:
 	# milliseconds of delay each way, the percent of input packets lost, and
 	# up to that many more milliseconds, unevenly, on the server's updates.

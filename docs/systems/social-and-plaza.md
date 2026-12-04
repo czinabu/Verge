@@ -225,6 +225,26 @@ date in the same PR.
   blocked you), and only while they are in it on this server; it then goes
   like an accepted base invite (`_send_base_visit`, see
   docs/systems/home-base.md "Shared visits").
+- Mute and report (docs/solo-and-community.md 2.8): a contact's card on
+  the phone has Mute (Unmute) and Report beside Block. A mute is
+  `SocialService.mute` (the "contact" ["mute" / "unmute", other] action),
+  kept in the account's social record (`Record.muted`): the muted player's
+  direct and squad messages raise no notice and never reach the phone's
+  snapshot (the ones already there are hidden too, and lines sent while
+  muted are kept flagged "hidden" so an unmute does not bring them back).
+  They are not told and can still invite you; that is what Block is for.
+  The snapshot carries `muted` (account ids), and a client asks
+  `NetSession.has_muted(account_id)` before it shows another player's words
+  anywhere else (quick-chat, say nearby); anything new that shows a
+  player's words must ask it. Report opens the reasons on the card
+  (`SocialService.REPORT_REASONS`); one sends `NetSession.report_player`,
+  the "report" [other, reason] action, and the server that keeps the
+  accounts (the account service, or a server with its own records) writes
+  it to `reports/` beside the social folder, one JSON file each, with the
+  reported player's last `REPORT_LINES` lines to the reporter taken from
+  the reporter's own log. The same player once per `REPORT_AGAIN`, at most
+  `REPORT_LIMIT` an hour. Reports are only stored for now: nobody is
+  alerted and nothing is done automatically.
 - Safe zones: a world with `WorldDef.safe_zone` (the plaza, `worlds/plaza`)
   is a social space run by the same `Raid` and `NetSession`. `Combat.deal`
   refuses every hit there, `Actor.weapons_locked` stops attacks, abilities

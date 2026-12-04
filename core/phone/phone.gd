@@ -321,6 +321,8 @@ var app := HOME
 var mouse_in_world := false
 ## The contact whose conversation is open in Messages, or "".
 var chat_with := ""
+## The contact whose card shows the report reasons ("" for none).
+var reporting := ""
 ## Contact id -> newest message id (in your own log) you have seen.
 var read_upto := {}
 ## News titles seen, so new ones get a badge.
@@ -1254,6 +1256,21 @@ func change_contact(action: String, other: String) -> void:
 		net.change_contact(action, other)
 
 
+## Shows (or, for "", hides) the report reasons on a contact's card.
+func start_report(other: String) -> void:
+	reporting = other
+	refresh()
+
+
+## Reports `other` for `reason` (a key of `SocialService.REPORT_REASONS`).
+## The server keeps it with the last few lines they sent you.
+func report_player(other: String, reason: String) -> void:
+	reporting = ""
+	if online() and SocialService.REPORT_REASONS.has(reason):
+		net.report_player(other, reason)
+	refresh()
+
+
 ## The squad you are in ({} for none): its "id" and "members", each with
 ## "id", "name", "online", "where", "world" and "leader".
 func squad() -> Dictionary:
@@ -2007,6 +2024,8 @@ func _draw_contacts() -> void:
 				_place_text(entry) if entry.online else "Offline")
 		if entry.get("friend", false) and not entry.blocked:
 			place = "Friend · " + place
+		if entry.get("muted", false) and not entry.blocked:
+			place = "Muted · " + place
 		var place_label := _label(place, 13, WARN if entry.blocked else (SYS if entry.online else Color(0.6, 0.6, 0.6)))
 		_fit_beside(place_label)
 		head.add_child(place_label)
@@ -2041,9 +2060,25 @@ func _draw_contacts() -> void:
 		if not entry.blocked:
 			row2.add_child(_button("Remove contact" if entry.saved else "Save contact",
 					change_contact.bind("remove" if entry.saved else "add", entry.id)))
+		if not entry.blocked:
+			var muted: bool = entry.get("muted", false)
+			row2.add_child(_button("Unmute" if muted else "Mute",
+					change_contact.bind("unmute" if muted else "mute", entry.id)))
 		row2.add_child(_button("Unblock" if entry.blocked else "Block",
 				change_contact.bind("unblock" if entry.blocked else "block", entry.id)))
+		if reporting != entry.id:
+			row2.add_child(_button("Report", start_report.bind(entry.id)))
 		box.add_child(row2)
+		if reporting == entry.id:
+			# What they did; the server adds the last few lines they sent you.
+			box.add_child(_label("Report %s for:" % entry.name, 13, WARN))
+			var reasons := HFlowContainer.new()
+			reasons.add_theme_constant_override("h_separation", 4)
+			reasons.add_theme_constant_override("v_separation", 4)
+			for reason: String in SocialService.REPORT_REASONS:
+				reasons.add_child(_button(SocialService.REPORT_REASONS[reason], report_player.bind(entry.id, reason)))
+			reasons.add_child(_button("Cancel", start_report.bind("")))
+			box.add_child(reasons)
 		_body.add_child(card)
 
 
