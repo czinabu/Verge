@@ -773,6 +773,9 @@ func _start_server_raid() -> void:
 		for peer in _joined_peers:
 			_army_push.rpc_id(peer, site, from, title, loud))
 	raid.pinged.connect(_on_server_pinged)
+	# People met out there go on each one's phone (the Recent tab).
+	raid.players_met.connect(func(owner: String, other: String, how: String) -> void:
+		_social_do("met", owner, [other, how]))
 	raid.portal_opened.connect(func(portal: Portal) -> void:
 		for peer in _joined_peers:
 			_send_portal(peer, portal))
@@ -1996,6 +1999,9 @@ func _request_join(drop := "") -> void:
 	_peer_actor[peer] = actor
 	_actor_peer[actor] = peer
 	_wire_player(actor)
+	if not safe:
+		# A new life: the phone's Recent tab keeps the last few.
+		_social_do("life", account_id, [])
 	_social_moved(peer, "hub" if safe else "raid")
 	if returning:
 		_joined_peers.append(peer)
@@ -4994,6 +5000,43 @@ func _request_contact(action: String, other: String) -> void:
 		_send_friend_bests(peer)
 
 
+## A gate's console in the Concourse (docs/solo-and-community.md 2.3): `op`
+## is "join" (list me as heading to `world_id`), "leave" or "take" (the
+## squad on offer). Joining is only for a player standing at that gate's
+## console in this safe zone (`muster_console_near`).
+@rpc("any_peer", "call_remote", "reliable")
+func _request_muster(op: String, world_id: String) -> void:
+	if not _allow("social"):
+		return
+	var account_id := _social_sender()
+	if account_id == "" or op not in ["join", "leave", "take"]:
+		return
+	var peer := _api.get_remote_sender_id()
+	if op == "join":
+		var actor: Variant = _peer_actor.get(peer)
+		if raid == null or not raid.world.safe_zone or not is_instance_valid(actor) \
+				or not muster_console_near(raid, world_id.left(32), (actor as Node3D).global_position):
+			_social_error.rpc_id(peer, "Use that gate's console to head out with others.")
+			return
+	_social_answer(peer, await _social_do("muster", account_id, [op, world_id.left(32)]))
+
+
+## Whether `at` is within reach of the console of `world_id`'s gate (its
+## "muster:" portal) in `p_raid`'s map, with a little slack for lag.
+static func muster_console_near(p_raid: Raid, world_id: String, at: Vector3) -> bool:
+	if p_raid == null or p_raid.map == null:
+		return false
+	for node in p_raid.get_tree().get_nodes_in_group("portal"):
+		var portal := node as Node3D
+		if portal == null or not p_raid.map.is_ancestor_of(portal) \
+				or str(portal.get_meta("destination", "")) != "muster:" + world_id:
+			continue
+		var gap := portal.global_position - at
+		gap.y = 0.0
+		return gap.length() <= float(portal.get_meta("radius", 1.5)) + 2.0
+	return false
+
+
 ## Reports a player (`SocialService.report`): `reason` is a key of
 ## `SocialService.REPORT_REASONS`. The server that keeps the accounts stores it.
 @rpc("any_peer", "call_remote", "reliable")
@@ -5263,6 +5306,13 @@ func visit_base(owner_id: String) -> void:
 func leave_squad() -> void:
 	if _is_connected() and not account.is_empty():
 		_request_squad.rpc_id(1, "leave")
+
+
+## A gate's console: "join" (heading to `world_id`), "leave" or "take" the
+## squad on offer (`_request_muster`).
+func muster(op: String, world_id := "") -> void:
+	if _is_connected() and not account.is_empty():
+		_request_muster.rpc_id(1, op, world_id)
 
 
 ## Phone: "add", "remove", "block", "unblock", "mute" or "unmute" a contact.

@@ -62,6 +62,8 @@ var locals: Node3D
 var war_room: Node3D
 ## The player's account snapshot from the server, for what a talker offers.
 var account := {}
+## The player's phone snapshot (`set_social`): who is heading out at each gate.
+var social := {}
 var _prompt: Label
 var _notice: Label
 var _notice_left := 0.0
@@ -140,6 +142,7 @@ func _ready() -> void:
 		if raid == null or not is_instance_valid(raid) or not is_inside_tree():
 			return
 	refresh_heat()
+	refresh_muster()
 
 
 ## Writes each world's news on the sign over its doorway. Call it when
@@ -253,6 +256,8 @@ func _process(delta: float) -> void:
 
 	var portal := portal_at(raid, me.global_position)
 	_prompt.text = prompt_for(portal, routes, tour_closed)
+	if portal != null and str(portal.get_meta("destination", "")).begins_with("muster:"):
+		_prompt.text = muster_prompt(str(portal.get_meta("destination", "")).trim_prefix("muster:"), social)
 	_light_arch(portal)
 	_tick_gates(delta)
 	_tick_arrivals(delta)
@@ -498,6 +503,97 @@ func _tick_gates(delta: float) -> void:
 			_gate_pulses.erase(i)
 		else:
 			_gate_pulses[i] = left
+
+
+## How many names a muster's screen lists before "and N more".
+const MUSTER_NAMES := 6
+
+
+## What a gate's muster screen says: who is heading out through it
+## (`people`, [{id, name}] from the phone's "heading_out"), and for the
+## player reading it their own place on it (`muster`, the snapshot's
+## {world, offer}, with "squad_size", how many are in their squad). The same words on every screen, so a new world needs
+## no line here.
+static func muster_text(world: WorldDef, people: Array, muster: Dictionary) -> String:
+	var lines: PackedStringArray = ["HEADING OUT", ""]
+	if people.is_empty():
+		lines.append("Nobody yet.")
+	for i in mini(people.size(), MUSTER_NAMES):
+		lines.append("  " + str(people[i].get("name", "")))
+	if people.size() > MUSTER_NAMES:
+		lines.append("  and %d more" % (people.size() - MUSTER_NAMES))
+	lines.append("")
+	var offer: Dictionary = muster.get("offer", {}) if str(muster.get("world", "")) == world.id else {}
+	if str(muster.get("world", "")) != world.id:
+		lines.append("[F] Head out with others")
+	elif offer.is_empty() and int(muster.get("squad_size", 0)) >= 2:
+		lines.append("Your squad is set: step through the gate together.")
+		lines.append("[F] Take your name off")
+	elif offer.is_empty():
+		lines.append("You are listed. Waiting for others...")
+		lines.append("[F] Take your name off")
+	elif offer.get("ready", false):
+		var waiting: PackedStringArray = []
+		for member: Dictionary in offer.get("members", []):
+			if not member.get("ready", false):
+				waiting.append(str(member.get("name", "")))
+		lines.append("Squad taken. Waiting for %s." % ", ".join(waiting))
+	else:
+		lines.append("A squad of %d is on offer." % (offer.get("members", []) as Array).size())
+		lines.append("[F] Take the squad")
+	return "\n".join(lines)
+
+
+## The player's phone snapshot from the server (`NetSession.social_state`),
+## for the gate consoles' muster screens and what using one does.
+func set_social(snapshot: Dictionary) -> void:
+	social = snapshot
+	refresh_muster()
+
+
+## Writes who is heading out on each gate's muster screen (group
+## "gate_muster", its "Muster" label), from `social`.
+func refresh_muster() -> void:
+	if raid == null or not is_instance_valid(raid) or raid.map == null:
+		return
+	var heading := {}
+	for entry: Variant in social.get("heading_out", []):
+		if typeof(entry) == TYPE_DICTIONARY:
+			heading[str(entry.get("world", ""))] = entry.get("people", [])
+	var muster: Dictionary = social.get("muster", {}).duplicate()
+	muster["squad_size"] = (social.get("squad", {}).get("members", []) as Array).size()
+	for node in raid.get_tree().get_nodes_in_group("gate_muster"):
+		if not raid.map.is_ancestor_of(node):
+			continue
+		var label := node.get_node_or_null("Muster") as Label3D
+		var world := Worlds.get_world(str(node.get_meta("world_id", "")))
+		if label != null and world != null:
+			label.text = muster_text(world, heading.get(world.id, []), muster)
+
+
+## What using a gate's console does for this player: "join" (list them),
+## "take" (the squad on offer, not yet taken) or "leave".
+static func muster_action(world_id: String, p_social: Dictionary) -> String:
+	var muster: Dictionary = p_social.get("muster", {})
+	if str(muster.get("world", "")) != world_id:
+		return "join"
+	var offer: Dictionary = muster.get("offer", {})
+	if not offer.is_empty() and not offer.get("ready", false):
+		return "take"
+	return "leave"
+
+
+## The prompt over a gate's console, by what using it does.
+static func muster_prompt(world_id: String, p_social: Dictionary) -> String:
+	var world := Worlds.get_world(world_id)
+	var shown := world.display_name if world != null else world_id
+	match muster_action(world_id, p_social):
+		"take":
+			var count := (p_social.get("muster", {}).get("offer", {}).get("members", []) as Array).size()
+			return "[F]  Take the squad of %d for %s" % [count, shown]
+		"leave":
+			return "[F]  Take your name off the %s muster" % shown
+	return "[F]  Head out to %s with others" % shown
 
 
 ## A line shown for a few seconds under the prompt.
