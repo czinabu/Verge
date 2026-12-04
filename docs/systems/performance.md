@@ -263,3 +263,12 @@ The view (each frame, on the main thread):
   against 6.7 to 7.3. The big battle bench's average tick is unchanged
   (13.6 against 13.6 ms, 12.4 against 12.5), with no navigation errors
   and as many stuck bots as main.
+  On the reference PC (windowed, render thread, alternating runs) the
+  slowest tick each second on Ashfront at 24 bots went from 10.2 and 8.6
+  ms to 6.1 and 6.3 ms, now under the 9 ms budget; Frostline at 8 bots
+  from 10.2 and 10.3 to 9.7 and 9.8 ms, still over; Frostline at 20 bots
+  15.2 against 15.9 (one run each, noise). What is left in Ashfront's
+  slowest ticks is bodies arriving: baking a far copy's LODs
+  (`ImporterMesh.generate_lods`, about 2 ms), binding armor, building the
+  legs and fitting worn gear, all in the tick the body arrives. Frostline's
+  slowest tick still needs its own profile on the PC.
