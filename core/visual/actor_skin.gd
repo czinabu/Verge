@@ -870,6 +870,18 @@ var phone_screen: Material
 var locomotion: Node
 ## A person's hand-keyed melee clips (`MeleeClips`), null for any other body.
 var clips: Node
+## Keeps every joint in a person's range, the last step of each pose
+## (`JointLimits`); null for a body whose rig it has no limits for.
+var joint_limits: JointLimits
+## Bodies posed this many frames apart or closer, and nearer the camera
+## than `joint_limit_range` metres (scaled by its zoom, as `detail_ranges`
+## are), keep their joint limits; further off a joint past its range is
+## too small to see, and the limits cost about 0.1 ms a body.
+var joint_limit_step := 1
+var joint_limit_range := 8.0
+## How far the camera saw this body at its last pose (metres, scaled by
+## its zoom; 0 without a camera).
+var _seen := 0.0
 ## Frames between poses now (see `detail_ranges`), frames since the last one
 ## and the time they add up to.
 var _detail_every := 1
@@ -989,6 +1001,9 @@ func _ready() -> void:
 		skeleton.add_child(aim)
 	if skeleton:
 		_setup_glide_pose(skeleton, def)
+		# Last of every hook: whatever the clips and hooks did, no joint
+		# shows past a person's range (`JointLimits`).
+		_add_joint_limits(skeleton, def)
 		skeleton.skeleton_updated.connect(_note_head)
 
 	# The greybox capsule stays as the actor's body node, but draws nothing.
@@ -1282,6 +1297,10 @@ func _process(delta: float) -> void:
 		# The arm's finer work (steering a swinging arm clear of the trunk)
 		# only shows on a body posed every frame.
 		arm.fine = _detail_every == 1
+	if joint_limits != null:
+		var keeps := _detail_every <= joint_limit_step and _seen < joint_limit_range
+		if joint_limits.active != keeps:
+			joint_limits.active = keeps
 	_update(step)
 	if held and _player:
 		_player.speed_scale *= impact_slow
@@ -1315,6 +1334,7 @@ func _take_pose_budget() -> bool:
 ## all. Every frame without a camera.
 func detail_step() -> int:
 	_offscreen = false
+	_seen = 0.0
 	if not is_inside_tree():
 		return 1
 	var camera := get_viewport().get_camera_3d()
@@ -1322,6 +1342,7 @@ func detail_step() -> int:
 		return 1
 	var seen := camera.global_position.distance_to(global_position) \
 			* tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(detail_fov) * 0.5)
+	_seen = seen
 	if not framed_by(camera):
 		_offscreen = true
 		return offscreen_near_step if seen < detail_ranges[0] else offscreen_step
@@ -7021,6 +7042,21 @@ func _setup_glide_pose(skeleton: Skeleton3D, def: Dictionary) -> void:
 	hook.name = "GlidePose"
 	hook.run = _pose_glide
 	skeleton.add_child(hook)
+
+
+## Adds the joint limits after every other hook, for a rig `JointLimits`
+## knows (a skin may name one with "joint_limits", or "" for none).
+func _add_joint_limits(skeleton: Skeleton3D, def: Dictionary) -> void:
+	var rig: String = def.get("joint_limits", "auto")
+	if rig == "":
+		return
+	var limits := JointLimits.new()
+	limits.name = "JointLimits"
+	if not limits.setup(skeleton, "" if rig == "auto" else rig):
+		limits.free()
+		return
+	skeleton.add_child(limits)
+	joint_limits = limits
 
 
 ## [bones..., side] for a limb, or [] if the skeleton lacks any of them.

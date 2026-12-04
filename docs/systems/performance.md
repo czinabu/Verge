@@ -344,3 +344,19 @@ The view (each frame, on the main thread):
   (`ImporterMesh.generate_lods`, about 2 ms), binding armor, building the
   legs and fitting worn gear, all in the tick the body arrives. Frostline's
   slowest tick still needs its own profile on the PC.
+- Dec 2026, joint limits (`JointLimits`, `docs/systems/bodies-and-animation.md`),
+  cloud runner, frame bench `--look --seed 7` (120 bots): timed inside the
+  bench, the limits cost 0.38 ms a frame for 2.7 bodies (about 140 us
+  each, nearly all of it laying arms and legs again), with the limits on
+  only for bodies posed every frame within 12 m of the camera
+  (`ActorSkin.joint_limit_range`); at 15 m it was 0.40 ms for 2.8. The
+  whole frame bench against main moved inside its noise (main itself
+  read 17.2 to 19.8 ms median across runs). Still to measure on the
+  reference PC; if it shows, lower the range or lay a limb only every
+  other frame. On the reference PC (Ashfront, 24 bots, third person, 3
+  alternating runs each) the median went from 10.65 to 11.01 ms, the
+  limits themselves 0.16 ms of it for 1.7 bodies; the range then came
+  down to 8 m and a hand twisted past the wrist alone no longer lays its
+  arm again. Measured again warm (base, limits off, head in turn): 10.87,
+  10.64 and 10.92 ms median in third person, the limits 0.16 ms a frame
+  for 1.7 bodies; with them off the build costs nothing over main.

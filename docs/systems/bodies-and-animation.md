@@ -752,6 +752,75 @@ date in the same PR.
   customizer and on the server. Better outfits are bought or earned, never
   added to the starter list. Bots use `Human.sanitize` and can wear anything.
 
+## Joint limits
+
+Every person's body keeps to a person's range of motion (Caleb: build the
+skeleton to human rules, so it takes a lot of new animations but only
+ever bends the way a body bends). `JointLimits` (`core/visual/joint_limits.gd`)
+is a `SkeletonModifier3D` that `ActorSkin._add_joint_limits` adds as the
+very last modifier on the skeleton, after the clips, every `Locomotion`
+hook, the weapon arm, the melee clips, the phone, emote, gesture and
+glide hooks. A new hook goes before it (`tests/joint_limit_tests.gd`
+fails when anything else is last). One body for both views, so first and
+third person bend the same.
+
+- The limits are data, per rig (`JointLimits.RIGS`; the human rig's are
+  `HUMAN`, `HUMAN_LIMBS` and `HUMAN_FRAME`), in degrees from the rig's
+  T-pose, each relative to its parent bone, in the body's own words
+  ("forward", "up", "out"...). Most joints swing in a cone that reaches
+  further some ways than others (`reach`, eased between the ways named:
+  a hip lifts the knee 140 degrees ahead but crosses it only 30 over the
+  other leg) and turn only so far about their length (`twist`); the
+  elbows and knees are hinges (`flex` folded in their own plane, `side`
+  out of it). A skin picks a rig with "joint_limits" in `Look.SKINS`
+  ("" for none); by default any skeleton with the rig's bones gets it, so
+  the walker, android and creature rigs get none.
+- Limbs keep their ends. Each arm and leg is laid again so its hand or
+  foot is where the pose put it, facing the same way (before the trunk
+  was kept, so a shoulder brought back into range never takes a hand off
+  a grip), never stretched past its reach, with the elbow or knee a true
+  hinge bent its own way: the upper bone turns about its length (the hip
+  or shoulder rotating) until the hinge bends in its plane, the least
+  turn that leaves it within `hinge_keep` of it. A limb whose hinge is
+  inside its side range (`hinge_slack`) is left alone, and nearly
+  straight (`hinge_from`) its plane means little, so nothing jumps as it
+  straightens. Only when the hinge would bend backward does the elbow or
+  knee swing round the line from shoulder to hand (`SWIVELS`, each
+  degree of swing costed by `swivel_cost`), as a real one does; otherwise
+  it stays where the pose had it, since a frame-to-frame swing of it
+  shows. A hand's turn past the wrist's range is the forearm's
+  (`passes_twist`), the way round nearest last frame's, so a forearm
+  never flips over between frames; when that twist is all that is wrong,
+  the forearm and hand are turned about the forearm's length and nothing
+  is laid again (`_pass_twist`).
+- Then every limited bone is clamped into its range, and every bone but
+  the hips keeps its length (a foot pushed off the end of its shin is put
+  back). An arm (`holds`) still past its range after it was laid is left
+  as it is and only reported, since turning a shoulder, elbow or hand
+  would take what it holds off its grip or aim: that is a hook to fix
+  (the off hand on a foregrip, a pistol wrist), not a clamp to lean on.
+- The clamp is a safety net. `tests/joint_limit_tests.gd` checks the
+  limits on a bare body posed by hand, plays every clip in
+  `Look.HUMAN_ANIMS` and holds a body on the Test Range through the ways
+  it moves, aims and fights with each kind of weapon, with `watch` on,
+  and fails when a bone needed more clamping than
+  `JointLimits.HUMAN_SLACK` (or what `CLIP_SLACK` and `GAME_SLACK` list
+  for what leans on it today: those numbers may only come down), or a
+  hand or foot moved off where the clip put it. A new clip or hook that
+  bends a body wrong fails there before anyone sees it.
+- Cost: most bones, most frames, are inside every range and cost a
+  quaternion and a compare; a limb is laid again only when its hinge is
+  off its plane, its hand twisted past the wrist or its shoulder was
+  moved, which is most of what it costs (about 120 us a body posed every
+  frame on a cloud runner, `COST_US` in the test). Only bodies posed every
+  frame (`ActorSkin.joint_limit_step`, the same bodies whose weapon arm is
+  `fine`) and nearer the camera than `ActorSkin.joint_limit_range` (8 m)
+  keep it: further off a joint past its range is too small to
+  see, and baked far copies (`FarBodies`) cost no posing at all.
+- See it: `visual_check.tscn -- <dir> --joint-limits-only` films each gun
+  through the moves where the hooks bend a body most, the limits only
+  watching and then keeping, side by side.
+
 ## Far bodies
 
 - A bot past `FarBodies.far_range` (60 m seen, the second of
