@@ -190,7 +190,7 @@ date in the same PR.
   wings are distance and speed: a launch, a free glide that pays in
   height, a level soar on glide stamina (`glide_heat`, refilled on the
   ground only)
-  and two boosts a flight, with only a slow climb in a soar, and in a glide
+  and a small boost tank (2 s of thrust, refills when not burned, slowly after running dry), with only a slow climb in a soar, and in a glide
   poor aim, sidearm only and no use indoors. A rig's `scan_range` is how far scans and thermal pick
   its wearer up (`Visor.reach_to`), `indoor_mult` how well it flies with a
   roof overhead (`FlightRig.indoors`, probed by `Actor._measure_indoors`),
@@ -240,7 +240,7 @@ date in the same PR.
   the wings spread and letting go folds them; W and S pitch them like a
   stick (Caleb's call, over the view's pitch; `Actor.glide_trim` from
   `cmd.move.y`): W held dives, S held pulls up, neither holds level,
-  eased over `Actor.glide_trim_time` so it never snaps. Gliding, Shift is a wing boost instead
+  eased over `Actor.glide_trim_time` so it never snaps. Gliding, Shift held is a wing boost instead, burning the fuel tank (`FlightRig.fuel_max`)
   of a dash (`FlightRig.glide_boost`): it thrusts you the way you
   face and the glide keeps that speed, or boosts upward
   (`glide_boost_climb`) with S held; C held (descend) is the

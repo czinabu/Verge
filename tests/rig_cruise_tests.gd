@@ -135,6 +135,7 @@ static func _wings(t: Node) -> void:
 	p.cmd.jump = true
 	await t.frames(30)
 	t.check(f.is_gliding, "the wings glide")
+	f.fuel = 0.0
 	p.cmd.sprint = true
 	await t.frames(60)
 	p.cmd.jump = false

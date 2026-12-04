@@ -1006,8 +1006,8 @@ func _check_wing_moves(p: Actor) -> void:
 	p.flight.overheated = false
 	await frames(30)
 	check(p.flight.is_gliding, "gliding")
-	check(Hud.rig_text(p).begins_with("Air ") and Hud.rig_text(p).contains("boosts 2"),
-			"the watch shows airspeed and the boosts left")
+	check(Hud.rig_text(p).begins_with("Air ") and Hud.rig_text(p).contains("fuel 100%"),
+			"the watch shows airspeed and the fuel left")
 	# No pulses: after the launch wings cannot climb on their own (Caleb's call).
 	p.flight.launched = true
 	var start_y := p.global_position.y
@@ -1022,35 +1022,31 @@ func _check_wing_moves(p: Actor) -> void:
 	await frames(130)
 	var side_before := (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).x
 	var speed_before := Vector2(p.velocity.x, p.velocity.z).length()
-	var charges_before := p.flight.charges
+	var fuel_before := p.flight.fuel
 	p.cmd.move = Vector2(1, 0)
+	p.cmd.sprint = true
 	p.cmd.sprint_pressed = true
 	await frames(1)
 	p.cmd.sprint_pressed = false
 	p.cmd.move = Vector2.ZERO
+	await frames(30)
+	p.cmd.sprint = false
 	await frames(5)
 	var side := (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).x
-	check(absf(side - side_before) < 2.0 and Vector2(p.velocity.x, p.velocity.z).length() > speed_before + p.flight.glide_boost - 1.0
-			and p.flight.charges == charges_before - 1,
-			"Shift + D boosts the wings ahead on a charge, never sideways (%.1f m/s sideways)" % side)
+	check(absf(side - side_before) < 2.0 and Vector2(p.velocity.x, p.velocity.z).length() > speed_before - 1.0
+			and p.flight.fuel < fuel_before - 0.3,
+			"Shift + D thrusts the wings ahead on the tank, never sideways (%.1f m/s sideways)" % side)
 	await frames(30)
 	var heading := Vector3(p.velocity.x, 0, p.velocity.z).normalized()
 	check(heading.dot(Basis(Vector3.UP, p.cmd.yaw) * Vector3.FORWARD) > 0.95, "and the glide carries on the way you face")
-	# Two boosts a flight, and they come back only on the ground.
+	# Held until dry the thrust stops, and the tank does not refill at once.
+	p.cmd.sprint = true
+	await frames(240)
+	p.cmd.sprint = false
+	check(p.flight.fuel < 0.2, "holding Shift empties the tank")
 	await frames(60)
-	p.cmd.sprint_pressed = true
-	await frames(1)
-	p.cmd.sprint_pressed = false
-	await frames(90)
-	var speed_now := Vector2(p.velocity.x, p.velocity.z).length()
-	p.cmd.sprint_pressed = true
-	await frames(1)
-	p.cmd.sprint_pressed = false
-	await frames(3)
-	check(p.flight.charges == 0 and Vector2(p.velocity.x, p.velocity.z).length() < speed_now + 2.0,
-			"a third boost in one flight does nothing")
-	await frames(120)
-	check(p.flight.charges == 0, "boosts do not come back in the air")
+	check(p.flight.fuel < 0.2, "a dry tank waits before it refills")
+	p.flight.heat = 0.0
 	# Glide stamina: a plain glide is free, a soar (Shift) spends it, and
 	# out of it the wings fold and you drop.
 	p.flight.heat = p.flight.max_heat - p.flight.glide_heat * 0.5

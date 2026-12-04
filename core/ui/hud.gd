@@ -1305,7 +1305,9 @@ static func rig_text(p: Actor) -> String:
 		var pulse := ""
 		if rig.pulse_velocity > 0.0:
 			pulse = "   pulse ready" if rig.heat + rig.pulse_heat <= rig.max_heat else "   pulse cooling"
-		if rig.max_charges > 0:
+		if rig.fuel_max > 0.0:
+			pulse += "   fuel %d%%" % roundi(rig.fuel / rig.fuel_max * 100.0)
+		elif rig.max_charges > 0:
 			pulse += "   boosts %d" % rig.charges
 		pulse += ("   " + special_cue(rig)).rstrip(" ") if rig.special != "" else ""
 		return "Air %d m/s%s%s" % [roundi(air), "  STALL" if air < stall - 0.5 else "", pulse]
