@@ -157,8 +157,7 @@ date in the same PR.
   (`tools/blender/ice/icefall.py`) hung in front of the rock, their
   collision brought out to the ice (`ICE_PROUD`), worn in
   `Look.surface("ice")`: the GlacialIce set from Material Maker
-  (`tools/materials/src/glacial_ice.glsl`). The river and lake are to use
-  the same ice. The cover rocks on the floor (`_add_rocks`) are drawn as
+  (`tools/materials/src/glacial_ice.glsl`). The cover rocks on the floor (`_add_rocks`) are drawn as
   boulders modelled in Blender (`tools/blender/ice/boulders.py`) filling
   each box (`_dress_rocks`). All of it is one MultiMesh a model and
   120 m stretch of valley (`_band_field`), never a node each. Snow
@@ -169,12 +168,38 @@ date in the same PR.
   lip. `_dress_frost` banks drifts along each wall's foot and along the lip of
   every shelf and the rim (cornices that blur the edge), and lays faint patches
   of glaze ice on the floor (`GroundDress.marks`), from its own RNG.
-  The river's ice plates and the river's and lake's crack lines are drawn
-  one mesh a material (`_deco`, `_flush_deco`), never a mesh each. Check
+  The frozen river and lake (`_dress_ice`) are two meshes, never plates or
+  a mesh a piece: one ribbon down the river's cut (`river_ice_arrays`,
+  `RIVER_FROM_Z` to `RIVER_TO_Z`, a row every `CELL`, U across and V along
+  in metres) and one elliptical sheet over the lake in `lake_reach`'s own
+  frame (`lake_ice_arrays`, rings close together round `THIN_ICE`), worked
+  out off the frame (`Look.off_thread`). Each lies level over the frozen
+  bed (`ICE_UP`) and tucks under the banks (`ICE_TUCK`), so the shore is
+  where the snow meets it, and stays under `IceView.LIFT` so the cracks
+  and holes show on top. Both wear `Look.ice_sheet` (`ice_sheet.gdshader`):
+  two Material Maker sets, RiverIce (milky ice, wind-packed snow along the
+  flow, bubble trails, hairline cracks; `tools/materials/src/river_ice.glsl`)
+  and ThinIce (young black ice over deep water, frozen gas bubbles, jagged
+  fractures; `thin_ice.glsl`). UV2.x carries metres inside the thin ice,
+  so the lake's black ice is drawn exactly where the rule is (wandering
+  about a metre either way), darkest in the middle, with a pale band of
+  shattered ice on its safe side, kept dark from a low angle too (its
+  reflection is turned down); wind-blown snow lies only on the safe ice.
+  The thin ice must always read clearly darker than the safe ice, from
+  the shore and from above (`tests/frostline_ice_tests.gd` checks the
+  sheets against the rule; the `lake_edge`, `lake_shore` and `lake_high`
+  views check it by eye). Pressure ridges (`_dress_ridges`, Blender's
+  `tools/blender/ice/pressure_ridge.py`, three variants of about 530
+  triangles in the unit box) lie in a broken ring just outside the thin
+  ice (`RIDGE_REACH`) and along the river's banks, one MultiMesh a
+  variant, no shadow, gone past 220 m; they are view only with no
+  collision, so they stay under half a metre high. Check
   with `--frostline-only` (the mouth, a wall's foot, the east wall's
   cliff close up, an icefall close up, the shelf, the lake,
   the Engine, the rim, from high up, a heater hut's front, the river close
-  up, the lake from its shore and a body in third person on the shelf).
+  up, the lake from its shore, out on its ice by the thin edge and from
+  above, and a body in third person on the shelf; `--views
+  river,lake_edge` shoots only those).
 - Performance (`docs/systems/performance.md`): Frostline aims under the
   game's budget, at 2,500 draws or fewer and a 10 ms median at its 8
   enemies, since it is the solo and casual home. Measured before its

@@ -193,7 +193,7 @@ const CONTROLS := [
 		["Feint a heavy (cancel it into a guard)", "{alt_fire} early in its windup"],
 		["Kick: breaks a held guard, loses to a swing", "{kick}"],
 		["The weapon's ability (pound, shadow step, counter, hook, vault, trip), then a cooldown", "{weapon_ability}"],
-		["Dodge: a roll, or your rig's own dodge; swings pass through", "{dash}"],
+		["Dodge: a roll on the ground, a dash in the air; swings pass through", "{dash}"],
 	]],
 	["WATCH", [
 		["Raise or lower the watch", "{check_wrist}"],
@@ -3824,6 +3824,7 @@ void fragment() {
 
 	func _words(part_name: String) -> Label3D:
 		var label := Label3D.new()
+		label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 		label.name = part_name
 		label.no_depth_test = true
 		label.shaded = false
