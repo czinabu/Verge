@@ -737,3 +737,72 @@ def grow(objs, height: float, at: float = 1.6) -> None:
 	for o in objs:
 		o.data.transform(Matrix.Scale(k, 4))
 		o.data.update()
+
+
+def ribbon(name, root, direction, length, width, bend=0.4, segs=3):
+	"""A flat, tapering blade from `root` along `direction`, curling `bend`
+	radians: one lock of fur (drawn from both sides)."""
+	d = Vector(direction).normalized()
+	side = d.cross(Vector((0, 0, 1)))
+	if side.length < 0.01:
+		side = Vector((1, 0, 0))
+	side.normalize()
+	axis = side
+	bm = bmesh.new()
+	left, right = [], []
+	p = Vector(root)
+	for i in range(segs + 1):
+		w = width * (1.0 - i / segs)
+		left.append(bm.verts.new(p - side * w * 0.5))
+		right.append(bm.verts.new(p + side * w * 0.5))
+		p = p + (Matrix.Rotation(bend / segs * (i + 1), 3, axis) @ d) * (length / segs)
+	for i in range(segs):
+		bm.faces.new((left[i], right[i], right[i + 1], left[i + 1]))
+	bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+	mesh = bpy.data.meshes.new(name)
+	bm.to_mesh(mesh)
+	bm.free()
+	obj = bpy.data.objects.new(name, mesh)
+	bpy.context.scene.collection.objects.link(obj)
+	return obj
+
+
+def fur(skin, sculpt: "Body", mat, count=500, length=0.09, seed=3, where=None) -> list:
+	"""Locks of fur over a sculpt's skin: rooted on its surface (where
+	`where(co, normal)` allows), lying back along the body and out from it,
+	each riding the bones its root is weighted to (as one joined object)."""
+	import random
+	rng = random.Random(seed)
+	me = skin.data
+	n = len(me.vertices)
+	co = np.empty(n * 3)
+	nor = np.empty(n * 3)
+	me.vertices.foreach_get("co", co)
+	me.vertex_normals.foreach_get("vector", nor)
+	co = co.reshape(-1, 3)
+	nor = nor.reshape(-1, 3)
+	locks = []
+	tries = 0
+	while len(locks) < count and tries < count * 20:
+		tries += 1
+		i = rng.randrange(n)
+		c = Vector(co[i])
+		nv = Vector(nor[i])
+		if where is not None and not where(c, nv):
+			continue
+		lie = (Vector((rng.uniform(-0.2, 0.2), 1, -0.25)) * 0.9 + nv * 0.35).normalized()
+		lock = ribbon("Fur", c - nv * 0.006, lie, length * rng.uniform(0.6, 1.3), length * rng.uniform(0.4, 0.6),
+				rng.uniform(0.3, 0.8))
+		give(lock, mat)
+		locks.append(lock)
+	if not locks:
+		return []
+	bpy.ops.object.select_all(action="DESELECT")
+	for o in locks:
+		o.select_set(True)
+	bpy.context.view_layer.objects.active = locks[0]
+	bpy.ops.object.join()
+	coat = locks[0]
+	coat.name = "Fur"
+	sculpt.weights(coat)
+	return [coat]

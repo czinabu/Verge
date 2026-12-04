@@ -48,12 +48,12 @@ def build(j: dict, kind: str, mats: dict) -> list:
 	rng = random.Random(23)
 	# The eggs heaped on its back, each lit from inside, and the membrane
 	# drawn over them, the eggs swelling through it.
-	for i in range(14):
-		at = (rng.uniform(-0.3, 0.3), rng.uniform(-0.55, 0.25), 0.0)
-		top = 1.62 + 0.42 * math.sqrt(max(0.0, 1.0 - (at[0] / 0.5) ** 2 - ((at[1] + 0.15) / 0.75) ** 2))
-		r = rng.uniform(0.09, 0.15)
+	for i in range(18):
+		at = (rng.uniform(-0.32, 0.32), rng.uniform(-0.75, 0.2), 0.0)
+		top = 1.66 + 0.4 * math.sqrt(max(0.0, 1.0 - (at[0] / 0.52) ** 2 - ((at[1] + 0.3) / 0.62) ** 2))
+		r = rng.uniform(0.07, 0.12)
 		egg = ckit.sphere("Egg", (at[0], at[1], top + r * 0.3), r, 18, (1.0, 1.1, 0.9))
-		ckit.give(egg, mats["glow_soft"])
+		ckit.give(egg, mats["weak"])
 		parts.append(ckit.rigid(egg, "Torso" if at[1] > -0.5 else "Chest"))
 	# Spines along the hump's front edge.
 	for i in range(5):
@@ -90,4 +90,33 @@ def build(j: dict, kind: str, mats: dict) -> list:
 		ckit.give(t, mats["hide"])
 		parts.append(ckit.rigid(t, "Torso"))
 	parts += ckit.toe_claws(j, mats["bone"], 1.55, 0.2, 0.09)
+	if kind == "brood_mother":
+		parts += _brood_mother(mats, rng)
+	return parts
+
+
+def _brood_mother(mats: dict, rng) -> list:
+	"""A keeper grown old and huge: a swollen abdomen of lit eggs dragged
+	behind her, and old roots grown out of her back."""
+	parts = []
+	b = ckit.Body()
+	b.ell((0, 0.75, 1.25), (0.55, 0.75, 0.5), "Body", 0.2)
+	b.ell((0, 1.25, 1.05), (0.4, 0.45, 0.36), "Body", 0.15)
+	sac = ckit.flesh(b, "abdomen", mats["hide"], step=0.012, lumps=0.012)
+	parts.append(sac)
+	for i in range(30):
+		d = [rng.uniform(-1, 1), rng.uniform(-0.2, 1), rng.uniform(-0.3, 1)]
+		n = math.sqrt(sum(x * x for x in d)) or 1.0
+		c = (d[0] / n * 0.55, 0.75 + d[1] / n * 0.75, 1.25 + d[2] / n * 0.5)
+		egg = ckit.sphere("Egg", c, rng.uniform(0.07, 0.11), 14)
+		ckit.give(egg, mats["weak"])
+		parts.append(ckit.rigid(egg, "Body"))
+	for i in range(5):
+		root = (rng.uniform(-0.3, 0.3), rng.uniform(-0.5, 0.3), 1.95)
+		pts = [root]
+		for k in range(5):
+			pts.append(add(pts[-1], (rng.uniform(-0.08, 0.08), 0.06 + rng.uniform(0, 0.08), 0.12 - k * 0.02)))
+		r = ckit.tube("Root", pts, [0.06, 0.05, 0.04, 0.03, 0.02, 0.008], 8)
+		ckit.give(r, mats["fan"])
+		parts.append(ckit.rigid(r, "Torso"))
 	return parts

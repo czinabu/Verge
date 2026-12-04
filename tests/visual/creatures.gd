@@ -5,7 +5,8 @@ extends RefCounted
 ## world builds it (`WorldDef.equip_bot`), and shoots the row from the front,
 ## the side and three quarters, then each beast close. `--move run` plays
 ## them running in place, `--move attack` mid-swing (`--at` of the way through
-## its windup, 0.6 by default).
+## its windup, 0.6 by default). A pick may name the world's maker after
+## an "@" (`marsh:keeper@_make_rootmother`) for a boss.
 
 const DEFAULT := "marsh:stalker,marsh:shellback,marsh:bloater,marsh:lurker,marsh:keeper,marsh:broodling,frostline:feral"
 
@@ -25,11 +26,14 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	for pick: String in picks:
 		var world := Worlds.get_world(pick.get_slice(":", 0))
 		var bot := Actor.new()
-		bot.faction = pick.get_slice(":", 1)
+		var maker := pick.get_slice("@", 1) if "@" in pick else ""
+		bot.faction = pick.get_slice(":", 1).get_slice("@", 0)
 		bot.set_meta("zone", 1)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 7
 		world.equip_bot(bot, rng)
+		if maker != "":
+			world.call(maker, bot)
 		bot.set_physics_process(false)
 		raid.add_child(bot)
 		line.append(bot)

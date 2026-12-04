@@ -34,6 +34,10 @@ LOOKS = {
 	"shellback": ("shellback", 9000, 1024),
 	"bloater": ("bloater", 7000, 1024),
 	"lurker": ("lurker", 7000, 1024),
+	"brood_keeper": ("keeper", 9000, 1024),
+	"brood_mother": ("brood_mother", 12000, 2048),
+	"shellback_elder": ("elder", 12000, 2048),
+	"drowned_lurker": ("drowned", 10000, 2048),
 }
 
 
@@ -151,7 +155,8 @@ def build(look: str, out: str, render: str) -> None:
 	at = getattr(module, "SCULPT_AT", 1.6)
 	parts = module.build(ckit.at_scale(j, height, at), kind, mats)
 	ckit.grow(parts, height, at)
-	skins = [p for p in parts if len(p.data.vertices) > 5000]
+	# The sculpted skins are baked; fur locks, however many, stay a surface.
+	skins = [p for p in parts if len(p.data.vertices) > 5000 and not p.data.materials[0].name.startswith("Fur")]
 	hard = [p for p in parts if p not in skins]
 	print(look, "sculpted", round(time.time() - t0, 1), flush=True)
 	lows = []
@@ -170,12 +175,19 @@ def build(look: str, out: str, render: str) -> None:
 		bpy.data.objects.remove(high)
 	# Hard parts keep plain materials, one a surface the game dresses.
 	surfaces = {"Bone": "Bone", "Eye": "Glow", "SoftGlow": "Glow", "SoftRear": "Soft", "Moss": "Moss", "Cap": "Cap",
-			"Fin": "Fin", "Ice": "Ice", kind + "_hide": "Fin"}
+			"Fin": "Fin", "Ice": "Ice", "Fur": "Fur", "ShellBits": "Bone", "Weak": "Weak", kind + "_hide": "Fin"}
 	game = {}
-	for p in hard:
-		base = p.data.materials[0].name.split(".")[0]
+	# Every part's surface first, by its draft material's name, before any
+	# draft material is renamed out of the way below.
+	bases = [p.data.materials[0].name.split(".")[0] for p in hard]
+	for p, base in zip(hard, bases):
 		surface = surfaces.get(base, "Bone")
 		if surface not in game:
+			# The draft's own material may hold the name: move it aside so
+			# the surface is named exactly what the game looks up.
+			taken = bpy.data.materials.get(surface)
+			if taken is not None:
+				taken.name = surface + "_draft"
 			game[surface] = p.data.materials[0].copy()
 			game[surface].name = surface
 		p.data.materials[0] = game[surface]

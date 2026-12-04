@@ -353,6 +353,7 @@ const SKINS := {
 	# (the weak spot) a pale, glowing hide between the shell's back plates.
 	"shellback": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "shellback", "bare": true,
+		"model": "shellback", "attack_clip": "Shellback_Ram",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A lurker: a long, flat ambusher with a lit lure over its snout, which
@@ -360,24 +361,28 @@ const SKINS := {
 	# lies low, `ActorSkin._update_lurk`).
 	"lurker": {
 		"scenes": ["Leela.glb"], "height": 1.4, "hide": ["Leela"], "creature": "lurker", "bare": true, "lurks": 0.75,
+		"model": "lurker", "attack_clip": "Lurker_Snap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A brood keeper: a hunched giant of the stalkers' kind with its egg
 	# sacs lit on its back, and the broodlings it spills, little stalkers.
 	"brood_keeper": {
 		"scenes": ["Leela.glb"], "height": 2.4, "hide": ["Leela"], "creature": "keeper", "bare": true,
+		"model": "brood_keeper", "attack_clip": "Keeper_Hooks",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A brood mother: a brood keeper grown old and huge, dragging a swollen
 	# abdomen of lit eggs, roots grown out of her back.
 	"brood_mother": {
 		"scenes": ["Leela.glb"], "height": 3.4, "hide": ["Leela"], "creature": "brood_mother", "bare": true,
+		"model": "brood_mother", "attack_clip": "Keeper_Hooks",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A shellback elder: a shellback grown huge and old, a ram of horn on
 	# its brow, great horns, a garden of fungus on its back.
 	"shellback_elder": {
 		"scenes": ["Leela.glb"], "height": 3.2, "hide": ["Leela"], "creature": "elder", "bare": true,
+		"model": "shellback_elder", "attack_clip": "Shellback_Ram",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A drowned lurker: a lurker grown huge in the deep, crowned with lures,
@@ -385,10 +390,12 @@ const SKINS := {
 	# ("lurks" its whole height) until it rises.
 	"drowned_lurker": {
 		"scenes": ["Leela.glb"], "height": 2.6, "hide": ["Leela"], "creature": "drowned", "bare": true, "lurks": 3.0,
+		"model": "drowned_lurker", "attack_clip": "Lurker_Snap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	"broodling": {
 		"scenes": ["Leela.glb"], "height": 0.9, "hide": ["Leela"], "creature": "broodling", "bare": true,
+		"model": "broodling", "attack_clip": "Stalker_Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# Frostline's Feral Stalker: a lean pack beast of the ice, built like a
@@ -424,6 +431,7 @@ const SKINS := {
 	# pustules and trailing tendrils.
 	"bloater": {
 		"scenes": ["Leela.glb"], "height": 2.1, "hide": ["Leela"], "creature": "bloater", "bare": true,
+		"model": "bloater", "attack_clip": "Bloater_Slap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A machine's weak spot riding on it (an airship's engine pod, say): the

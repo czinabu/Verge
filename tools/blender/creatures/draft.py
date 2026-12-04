@@ -23,20 +23,26 @@ KINDS = {
 	"bloater": ("bloater", 2.1, MARSH, (0.07, 0.08, 0.04), (0.3, 0.27, 0.16)),
 	"lurker": ("lurker", 1.4, MARSH, (0.03, 0.04, 0.03), (0.22, 0.21, 0.15)),
 	"keeper": ("keeper", 2.4, MARSH, (0.05, 0.045, 0.04), (0.32, 0.27, 0.22)),
+	"brood_mother": ("keeper", 3.4, MARSH, (0.06, 0.045, 0.045), (0.34, 0.27, 0.24)),
+	"elder": ("shellback", 3.2, MARSH, (0.05, 0.05, 0.035), (0.26, 0.23, 0.17)),
+	"drowned": ("lurker", 2.6, MARSH, (0.025, 0.035, 0.03), (0.2, 0.2, 0.15)),
 }
 def materials(kind, style, glow, back, belly) -> dict:
-	hide_style = "wet" if kind == "bloater" else style
+	hide_style = "wet" if kind == "bloater" else ("fur" if kind == "feral" else style)
 	return {
 	"hide": ckit.hide(kind + "_hide", back, belly, hide_style, glow, 0.04, veins=0.5 if kind == "bloater" else 0.0),
 	"bone": ckit.bone_mat(),
 	"glow": ckit.solid("Eye", glow, 0.05, 6.0),
 	"glow_soft": ckit.solid("SoftGlow", tuple(0.6 * g for g in glow), 0.3, 1.0, 0.5),
+	"weak": ckit.solid("Weak", tuple(0.6 * g for g in glow), 0.3, 1.0, 0.5),
 	"soft": ckit.solid("SoftRear", (0.95, 0.66, 0.55), 0.4, 0.6, 0.6),
 	"plate": ckit.hide(kind + "_plate", (0.035, 0.032, 0.025), (0.09, 0.08, 0.06), "plate", glow, 0.0, 0.35),
 	"moss": ckit.hide("Moss", (0.06, 0.08, 0.03), (0.08, 0.1, 0.04), "fur", glow, 0.0, 2.0),
 	"cap": ckit.solid("Cap", (0.2, 0.12, 0.14), 0.5),
 	"fan": ckit.solid("Fin", (0.08, 0.07, 0.06), 0.45),
 	"ice": ckit.solid("Ice", (0.55, 0.85, 1.0), 0.1, 1.5, 0.3),
+	"fur": ckit.solid("Fur", tuple(b * 0.4 + f * 0.6 for b, f in zip(back, belly)), 0.9),
+	"shell_bits": ckit.solid("ShellBits", (0.8, 0.82, 0.7), 0.35),
 }
 
 

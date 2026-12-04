@@ -13,7 +13,10 @@ extends RefCounted
 const DIR := "res://assets/characters/creatures/"
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const SHADER := "res://assets/shaders/creature_baked.gdshader"
-const DETAIL := "res://assets/characters/creatures/scales_normal.png"
+## The fine detail laid over a baked hide, by the skin's "detail": scales,
+## or hair for a furred beast.
+const DETAILS := {"scales": "res://assets/characters/creatures/scales_normal.png",
+		"fur": "res://assets/characters/creatures/fur_normal.png"}
 
 ## file -> {"mesh": Mesh, "binds": [[bone name, Transform3D]], "hides": {surface: BaseMaterial3D}};
 ## an empty Dictionary for a file that could not be read.
@@ -29,10 +32,11 @@ static func has_model(file: String) -> bool:
 
 ## Hangs `file`'s mesh on `skeleton`. `plain` maps a surface's name to the
 ## material it is drawn in; `glow` is the world's glow for the baked hide's
-## freckles and rim; `detail_tiles` how many times the fine scales repeat
-## across the hide's texture. Returns the hide materials made for this body
+## freckles and rim; `detail_tiles` how many times the fine detail
+## (`detail_kind`, a key of `DETAILS`) repeats across the hide's texture. Returns the hide materials made for this body
 ## (for its hit flash), or an empty array when the model could not be worn.
-static func wear(skeleton: Skeleton3D, file: String, plain: Dictionary, glow: Color, detail_tiles := 28.0) -> Array[ShaderMaterial]:
+static func wear(skeleton: Skeleton3D, file: String, plain: Dictionary, glow: Color, detail_tiles := 28.0,
+		detail_kind := "scales") -> Array[ShaderMaterial]:
 	var made: Array[ShaderMaterial] = []
 	var prep := _prepare(file)
 	if prep.is_empty():
@@ -47,7 +51,7 @@ static func wear(skeleton: Skeleton3D, file: String, plain: Dictionary, glow: Co
 	body.skin = skin
 	skeleton.add_child(body)
 	body.skeleton = body.get_path_to(skeleton)
-	var detail := load(DETAIL) as Texture2D
+	var detail := load(DETAILS.get(detail_kind, DETAILS["scales"])) as Texture2D
 	var shader := load(SHADER) as Shader
 	for i in mesh.get_surface_count():
 		var source := mesh.surface_get_material(i)

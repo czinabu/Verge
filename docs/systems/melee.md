@@ -168,6 +168,18 @@ date in the same PR.
   builds; check with `tests/melee_clips_tests.gd` and by eye with
   `visual_check.tscn -- <dir> --sword-clips-only` (run with
   `--fixed-fps 60`).
+- A beast's attack is the same kind of clip, keyed on the walking
+  skeleton every beast rides (`tools/blender/creatures/attacks.py`,
+  `creature_attacks.glb`): the stalker rears and lunges claws first, the
+  shellback lowers its head and rams, the lurker coils and snaps, the
+  bloater sways back and slaps, the brood keeper raises its hooks and
+  drags them down. Each holds a windup the player can read: the clip's
+  "lead" is drawn over the melee's windup (`windup_coil`), its blow and
+  follow-through over the swing (`MeleeClips.swing_frame`), its return
+  over the recovery (`CreatureModel.attack_time`), and a feint lets go of
+  the pose. A skin names its clip with "attack_clip"; check with
+  `tests/creature_model_tests.gd` and by eye with
+  `visual_check.tscn -- <dir> --creatures-only --move attack --at 0.6`.
 - The Marsh
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over

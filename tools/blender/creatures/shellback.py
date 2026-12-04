@@ -62,14 +62,25 @@ def build(j: dict, kind: str, mats: dict) -> list:
 		ckit.give(e, mats["glow"])
 		parts.append(ckit.rigid(e, "Head"))
 	parts += ckit.toe_claws(j, mats["bone"], 1.45, 0.12, 0.07)
+	if kind == "elder":
+		# Grown huge and old: a ram of horn over the brow and great horns
+		# sweeping back.
+		ram = ckit.sphere("Ram", add(at, (0, -0.12, 0.12)), 0.22, 20, (1.25, 0.9, 0.5), (0.3, 0, 0))
+		ckit.give(ram, mats["bone"])
+		parts.append(ckit.rigid(ram, "Head"))
+		for s in (1.0, -1.0):
+			h = ckit.hook("Horn", add(at, (s * 0.2, 0.02, 0.1)), (s * 0.8, 0.9, 0.25), 0.6, 0.08, 1.5, segs=10,
+					bend_axis=(0, -s * 0.3, -s))
+			ckit.give(h, mats["bone"])
+			parts.append(ckit.rigid(h, "Head"))
 	# What grows on an old shell: moss in the seams and fungal caps.
 	rng = random.Random(17)
-	for i in range(16):
+	for i in range(30 if kind == "elder" else 16):
 		px = rng.uniform(-0.6, 0.6)
 		pz = rng.uniform(-0.75, 0.7)
 		up = 0.47 * math.sqrt(max(0.0, 1.0 - (px / 0.75) ** 2 - (pz / 0.95) ** 2))
 		spot = (px, pz, top + up)
-		if i < 10:
+		if i < (14 if kind == "elder" else 10):
 			for k in range(6):
 				at2 = add(spot, (rng.uniform(-0.08, 0.08), rng.uniform(-0.08, 0.08), -0.01))
 				m = ckit.sphere("Moss", at2, rng.uniform(0.03, 0.05), 10, (1.0, 1.0, 0.6))

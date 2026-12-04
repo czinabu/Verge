@@ -3,6 +3,7 @@
 the bake to carry.
 
   tools/blender/run.sh tools/blender/creatures/detail.py -- --out assets/characters/creatures/scales_normal.png
+  tools/blender/run.sh tools/blender/creatures/detail.py -- --fur --out assets/characters/creatures/fur_normal.png
 """
 import os
 import sys
@@ -39,6 +40,20 @@ def scales(size=512, cells=16, seed=7) -> np.ndarray:
 	return np.sin(h * np.pi * 0.5) ** 0.8
 
 
+def strands(size=512, seed=11) -> np.ndarray:
+	"""A tiling height field of fine hair lying one way: noise stretched
+	long along the texture's V, so it reads as strands."""
+	rng = np.random.default_rng(seed)
+	out = np.zeros((size, size))
+	for across, along, weight in ((128, 16, 0.6), (256, 32, 0.4)):
+		g = rng.random((along, across))
+		big = np.kron(g, np.ones((size // along, size // across)))
+		# Soften along each strand so it fades in and out.
+		big = (big + np.roll(big, size // along // 2, axis=0)) * 0.5
+		out += weight * np.roll(big, int(rng.integers(0, size)), axis=0)
+	return out
+
+
 def to_normal(h: np.ndarray, strength: float) -> np.ndarray:
 	gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * strength
 	gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5 * strength
@@ -51,5 +66,6 @@ if __name__ == "__main__":
 	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 	out = argv[argv.index("--out") + 1] if "--out" in argv else "/tmp/scales_normal.png"
 	os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
-	Image.fromarray(to_normal(scales(), 10.0)).save(out)
+	field = strands() if "--fur" in argv else scales()
+	Image.fromarray(to_normal(field, 6.0 if "--fur" in argv else 10.0)).save(out)
 	print("wrote", out)

@@ -111,5 +111,19 @@ def hard_parts(j: dict, kind: str, bone_mat, glow_mat, extra: dict) -> list:
 
 
 def build(j: dict, kind: str, mats: dict) -> list:
-	skin = ckit.flesh(body(j, kind), kind, mats["hide"])
-	return [skin] + hard_parts(j, kind, mats["bone"], mats["glow"], mats)
+	sculpt = body(j, kind)
+	skin = ckit.flesh(sculpt, kind, mats["hide"])
+	parts = [skin] + hard_parts(j, kind, mats["bone"], mats["glow"], mats)
+	if kind == "feral":
+		# A shaggy coat over the back and flanks, longest at the ruff.
+		parts += ckit.fur(skin, sculpt, mats["fur"], 1400, 0.085, 5, lambda c, n: n.z > -0.35 and c.y < 1.5 and c.z > 0.55)
+	if kind == "broodling":
+		# Fresh from the egg: shards of shell still stuck to its back.
+		import random
+		rng = random.Random(31)
+		for i in range(6):
+			at = (rng.uniform(-0.12, 0.12), rng.uniform(-0.55, 0.3), 1.2)
+			shard = ckit.sphere("Shard", at, 0.12, 12, (1.0, 0.8, 0.18), (rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.random() * 6.3))
+			ckit.give(shard, mats["shell_bits"])
+			parts.append(ckit.rigid(shard, "Torso"))
+	return parts

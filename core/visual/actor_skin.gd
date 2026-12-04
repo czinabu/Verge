@@ -3067,11 +3067,20 @@ func _build_creature(kind: String) -> void:
 	if CreatureModel.has_model(str(_def.get("model", ""))):
 		var ice := _solid(FROST_GLOW, 1.4)
 		ice.roughness = 0.15
-		var plain := {"Bone": bone, "Glow": glow, "Soft": _solid(SOFT_REAR, 0.9), "Fin": fan,
+		# Locks of fur are flat blades, seen from both sides.
+		var coat := _solid(actor.body_color.lerp(Color(0.78, 0.8, 0.84), 0.45), 0.0)
+		coat.roughness = 0.9
+		coat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		# Horn and claw are old ivory, duller than the built beasts' bone:
+		# a sculpted horn is big enough to glare.
+		var ivory := _solid(Color(0.5, 0.46, 0.37), 0.0)
+		ivory.metallic = 0.0
+		ivory.roughness = 0.55
+		var plain := {"Bone": ivory, "Glow": glow, "Soft": _solid(SOFT_REAR, 0.9), "Fin": fan,
 				"Moss": _creature_hide(Color(0.2, 0.24, 0.12), 0.0, 0.2), "Cap": _creature_hide(Color(0.42, 0.3, 0.36), 0.25, 0.5),
-				"Ice": ice}
+				"Ice": ice, "Fur": coat, "Weak": soft_glow}
 		var worn := CreatureModel.wear(_skeleton, str(_def["model"]), plain, lit_color,
-				float(_def.get("detail_tiles", 28.0)))
+				float(_def.get("detail_tiles", 28.0)), str(_def.get("detail", "scales")))
 		if not worn.is_empty():
 			_materials.append_array(worn)
 			return
