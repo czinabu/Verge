@@ -101,7 +101,10 @@ date in the same PR.
   each doorway (`_name_plate`); the base has no banner, and the only other
   signs are the lit section signs over what is on show in the armory, the
   whole gear hall and the whole stores (`_section_header`, each kind's title, as wide as its
-  spots run; Caleb's pick of the room drafts, December 2026).
+  spots run; Caleb's pick of the room drafts, December 2026), and in the
+  whole ops room a sign for each station (the wardrobe's on its booth,
+  mastery's on the wall over its column, the trader's and the records' on
+  their screens; `_wall_sign`, `_dress_ops_station`).
   Picking things out: every display keeps its hit box (`hit_box`,
   `hit_at`, a cubby's width for a helmet), and the one the player aims at
   gets lit corners round that box (`HomeBase.focus`, one frame moved to
@@ -132,7 +135,31 @@ date in the same PR.
   solid to its bottom shelf), the supplies on the left's middle shelves and
   the trophies on the right's, crates in every middle cell with nothing on
   show, and the fabricator stands in front of its glass-front booth on the
-  back wall (`FAB_BOOTH`). Their furniture is the
+  back wall (`FAB_BOOTH`). The ops room's free style (consoles), small,
+  keeps the trader's console (showing mastery and records too, `MERGED`)
+  and the wardrobe's mirror at their `STATIONS` spots; whole, each station
+  is built as Caleb's draft has it (`_dress_ops_station`, each solid, its
+  screen at `Station.screen`): the trader behind its counter across the
+  back wall (`TRADER_COUNTER`), its wide screen on the wall behind under a
+  half-up shutter (`TRADER_SCREEN`), the wardrobe's standing mirror (still
+  the mirror, Caleb's rule) against a solid booth on the left wall with a
+  lit plinth before it (`WARDROBE_BOOTH`), the records' trophy wall further
+  back on the left under its screen (`RECORDS_*`), and mastery's column of
+  light on the right, a tier ring per level (`MASTERY_COLUMN`; it has no
+  screen of its own, the screen comes up before it in use). The rings are
+  a fixed look and track nothing yet. The screens on a wall stand
+  `SCREEN_OFF_WALL` off it, clear of its ribs. The briefing room's free
+  style (table): the war table is round (`war_table_round`,
+  `WAR_TABLE_RADIUS`, a cylinder to bump into) with a wireframe globe over
+  it under a ring of light in the ceiling (`HOLO_RING_RADIUS`), its line
+  a sign on its near edge instead of a hologram over it; the world board
+  is a screen for each of `board_worlds()` in a curve across the back wall
+  (`board_screen_spot`, `BOARD_SCREEN`, `BOARD_CURVE`, narrowed where more
+  worlds than four must fit), each with its world's name and news from
+  `board_text` (never a name written in) and a status bar lit by its war's
+  heat (`board_bars`, `_tint_bar`); the ready pads stand in an arc round
+  the table's near side (`READY_ARC`) and tiered benches run down both side
+  walls (`BRIEF_BENCH`, solid). Their furniture is the
   Blender kit's (`tools/blender/base/rooms.py`): change the measures
   together.
   Every weapon goes on the one armory rack (`BaseLayout.ARMORY`, Caleb's
@@ -207,7 +234,8 @@ date in the same PR.
   (the Ready Room, Caleb's pick of the squad concepts) are one per place in
   a squad (`READY_PADS` is `SocialService.MAX_SQUAD`), flat in the floor of
   the briefing room in a row before the war table, `READY_PAD_OUT` out
-  from its near edge and `READY_PAD_GAP` apart (Caleb's call, 3 December
+  from its near edge and `READY_PAD_GAP` apart, or in an arc `READY_ARC`
+  round the round table's middle in the free style (Caleb's call, 3 December
   2026: they moved there from the hub), clear of the table, the pit's rail
   and the portal's spot in every style (`ready_pad_spots`, from
   `war_transform` and `war_table_size`; built with the room by
