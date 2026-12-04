@@ -3432,8 +3432,8 @@ something to copy:
   the feet, a hover with the arms held out to balance, and a flat, fast
   cruise with the arms back, banking into turns; near the ground the
   cruise becomes the skate.
-- **Wings: a winged soldier** (think the Falcon). A hover held by hard
-  back-flaps while you look down, and a sweeping, banking soar.
+- **Wings: a winged soldier** (think the Falcon). A hover on the pack's
+  launch jet with the wings folded away, and a sweeping, banking soar.
 
 The same verbs on every rig: hold aim in the air to hover, hold Shift in
 the air to cruise, and fire the rig's special on its own key. One shared
@@ -3447,8 +3447,8 @@ readable.
 | Mk1 target | Jetpack | Boots | Wings |
 |---|---|---|---|
 | Lean | Steadiest: longest hover, highest ceiling, best aim | Quickest: sharpest turns and starts, best indoors | Fastest: quickest cruise and dives |
-| Hover (held aim) | 8 s a bar, +10% spread | 7 s, steady aim (built) | 6.5 s (wing-flaps), +20% spread (built) |
-| Climb, ceiling | 8 m/s to 40 m (built) | 7.5 m/s to 36 m (built) | 7 m/s to 34 m, on flaps (built) |
+| Hover (held aim) | 8 s a bar, +10% spread | 7 s, steady aim (built) | 6.5 s (the pack's jet, wings folded), +20% spread (built) |
+| Climb, ceiling | 8 m/s to 40 m (built) | 7.5 m/s to 36 m (built) | 7 m/s to 34 m, on the pack's jet (built) |
 | Cruise (held Shift) | 16 m/s, about 45 s a bar (built) | 18 m/s, about 45 s (the skate near the ground; built) | 20 m/s, about 45 s, dives to 28 (built) |
 | Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | hover only, no cruise (built) |
 | Noise and glow (hard rule) | loud, bright: heard 60 m off | quiet, dim: heard 12 m off | rush of air, wing trails: heard 30 m off, seen far |
