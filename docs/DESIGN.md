@@ -203,7 +203,11 @@ residences and Sola at the arena, besides:
   hall above, free), the **Ring** (an eight-sided rotunda, every room
   opening onto the table), the **Spine** (a long gallery, three rooms down
   each side) and the **Courtyard** (a big court under a skylight, with
-  planters). Each room has three styles that lay out what it holds
+  planters). Three grand layouts cost far more (Caleb's call, December
+  2026): the **Atrium** (a hall two floors high under a skylight, four
+  rooms off its floor and three off a balcony above, reached by a stair up
+  each side), the **Hangar** and the **Cliffside** (both still to come).
+  Each room has three styles that lay out what it holds
   differently: the armory's wall rack, vault (an island rack) or gallery
   (long guns in lit cases); the briefing room's war table, theatre (rows of
   seats facing the board) or sunken table (the table in a railed pit, the

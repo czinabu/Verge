@@ -58,6 +58,8 @@ const UPGRADES := {
 		"adds": "A long gallery, three rooms down each side"},
 	"hub_courtyard": {"title": "Courtyard hub", "track": "Designs", "price": 6000,
 		"adds": "A big lit court under a skylight"},
+	"hub_atrium": {"title": "Atrium hub", "track": "Designs", "price": 25000,
+		"adds": "Two floors of rooms round a skylit atrium"},
 	"style_armory_vault": {"title": "Vault armory", "track": "Designs", "price": 1500,
 		"adds": "A double-sided island rack"},
 	"style_armory_gallery": {"title": "Gallery armory", "track": "Designs", "price": 2000,

@@ -40,7 +40,8 @@ date in the same PR.
   plan also picks the hub's shape (`BasePlan.SHAPES`: hall, ring, spine,
   courtyard; `HomeBase.HUB_SIZES`, `shape_socket`, `in_hub`, `range_from`,
   `front_half`, `mirror_at`, `deploy_span`, so ask those, never the hall's
-  numbers) and each room's style (`BasePlan.STYLES`, three a room: where
+  numbers; a socket can stand above the floor, so `room_at` and
+  `in_corridor` look at height too) and each room's style (`BasePlan.STYLES`, three a room: where
   its displays, stations and bench stand, `_style_spot`,
   `style_station_spot`, and what furnishes it, `_furnish_style`; every
   style lays out every spot its room has, whole and small) and the finish
@@ -50,6 +51,18 @@ date in the same PR.
   seams, ribs, kick plates, ceiling light and lamps, `_lit`, set per area
   by `_finish`), never by a second set of builders. A shape or hub finish
   change rebuilds the shell (`_build_static`; the wall mirror only moves).
+  The atrium (`_build_atrium`, Caleb's call: a grand layout for a lot of
+  scrip) is two floors high: W1, E1, N1 and N2 open off its floor and
+  `ATRIUM_UPPER` (W2, E2, F1) off a U-shaped balcony `ATRIUM_UP` high
+  along its side and back walls, which are built in two bands
+  (`_wall_run`'s `top`); a stair (`_ramp`, solid, with glass rails,
+  `_rail`) climbs each side just inside the balcony to its back run. Its
+  stairs, piers and skylight truss are the base's Blender kit
+  (`tools/blender/base/atrium.py`, `assets/base/`), hung by `_kit_piece`
+  through `Look.base_kit` with its faces in the finish being built in
+  (`_kit_surfaces`) and the greybox hidden; its small pieces are merged
+  under "AtriumPieces". The kit's measures follow the `ATRIUM_*`
+  constants: change them together.
   The first shape, each room's first style and steel are free; any other
   (a finish bought once goes on any room) is a design
   unlock (`BaseUpgrades` track "Designs", `is_design`, never counted by

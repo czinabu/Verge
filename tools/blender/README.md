@@ -150,3 +150,16 @@ tools/blender/run.sh tools/blender/fx/build_fx.py -- --export assets/weapons/ver
 tools/blender/run.sh tools/blender/fx/build_fx.py -- --only round_rocket,casing_shell --render /tmp/fx
 godot --headless --path . --import                                            # then commit the .import files
 ```
+
+## The home base's kit
+
+`base/atrium.py` builds the atrium hub's stairs, balcony piers and skylight
+truss (`HomeBase._build_atrium`), each hung in place of a greybox ramp, box
+or frame by `Look.base_kit`. Faces only name a shell surface (floor, seal,
+beam, rib, kick, glow, accent), which the game swaps for the finish being
+built in, so there are no UVs. Its measures follow `HomeBase`'s `ATRIUM_*`.
+
+```
+tools/blender/run.sh tools/blender/base/atrium.py -- --export assets/base --render /tmp/atrium
+godot --headless --path . --import                                            # then commit the .import files
+```
