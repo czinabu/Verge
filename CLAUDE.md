@@ -62,8 +62,8 @@ when a PR closes a row.
   unless the actor is at `thin(1)`. A bot asks for a new path only when its
   goal has moved or its path ran out (`BotBrain._move_toward`), and all
   bots share `PATHS_PER_TICK` new paths a tick (a query costs in
-  proportion to the whole navmesh); never set
-  `NavigationAgent3D.target_position` on a timer. Interest: `NetSession`
+  proportion to the navmesh it may search, so it searches only the tiles
+  round its two ends, `NavTiles`); never search for a path on a timer. Interest: `NetSession`
   sends a player every state update only for actors within `NEAR_RANGE`,
   the rest in turn (`detail_tier`, `detail_due`), and keeps presses per tier
   so a far viewer still gets them; a client thins far actors the same way.
@@ -160,7 +160,7 @@ A new system gets a new file and a line here.
 - `docs/systems/melee.md`: Melee types, techniques, the one button, timing, guards, feints, the kick and the dodge.
 - `docs/systems/hit-zones.md`: Where bodies are hit: zones baked from each enemy's model (`HitBody`, `tools/hit_bake`), posed from the actor's state, found through `Combat.sweep`; re-bake when an enemy's model, look or height changes.
 - `docs/systems/guns-and-feel.md`: Loadout slots and keys, attachments, power weapons, recoil, handling, feel benches and feedback.
-- `docs/systems/gear.md`: Flight rigs and thruster trails, artifacts, visors and helmets, armor frames and paints.
+- `docs/systems/gear.md`: Flight rigs and thruster trails, ability chips (their windup and `ChipView`), artifacts, visors and helmets, armor frames and paints.
 - `docs/systems/carry-weight.md`: What items weigh, the light, medium and heavy load, what it does to moving and flying, and how the load reaches clients and the watch.
 - `docs/systems/vehicles.md`: Vehicles, riding, seats, aircraft, drifting and toy vehicles on the watch.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.

@@ -29,9 +29,12 @@ import civic  # noqa: E402
 import hall  # noqa: E402
 import residence  # noqa: E402
 import shed  # noqa: E402
+import shopfront  # noqa: E402
 import stack  # noqa: E402
+import tower  # noqa: E402
 
-KINDS = {"block": block, "civic": civic, "hall": hall, "residence": residence, "shed": shed, "stack": stack}
+KINDS = {"block": block, "civic": civic, "hall": hall, "residence": residence, "shed": shed, "shopfront": shopfront, "stack": stack,
+		"tower": tower}
 
 
 def args() -> dict:

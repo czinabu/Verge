@@ -167,6 +167,9 @@ static func impact(parent: Node, fx: String, at: Vector3, normal: Vector3, on_bo
 	var host := of(parent)
 	if host != null:
 		host._impact(family(fx), at, normal, on_body, color)
+		if on_body:
+			# A Kinetic Barrier's shell rings where it is struck.
+			ChipView.struck(at)
 
 
 ## A round in flight's exhaust between two ticks: a rocket's fire and

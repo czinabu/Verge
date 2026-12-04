@@ -22,7 +22,10 @@ and add a row for each new source. The one exception is `assets/hero`
 | `assets/characters/humans/ubc_source` (Regular male and female, heads, hairstyles, beards, textures; unedited glTF exports, hashes match the source copy) | Universal Base Characters, Source tier (bought by Quaternius's customers, re-shared with its own `License_Source.txt`, CC0 1.0 Universal) | Quaternius | CC0 1.0 | https://quaternius.itch.io/universal-base-characters |
 | `assets/buildings` | The game's own building models, built in Blender from code by `tools/blender/build_buildings.py` (`tools/blender/buildings`) | Made for this project | CC0 1.0 | `tools/blender` |
 | `assets/weapons/verge` `Verge_*`, `attachments/Verge_Att_*` and `melee/Verge_*` | The game's own guns, attachments and melee weapons, built in Blender from code by `tools/blender/build_guns.py` (`tools/blender/guns`) and `tools/blender/melee.py` | Made for this project | CC0 1.0 | `tools/blender` |
+| `assets/props/ice` | Frostline's cliff band, boulders and icefalls, built in Blender from code by `tools/blender/ice/cliff_band.py`, `boulders.py` and `icefall.py` | Made for this project | CC0 1.0 | `tools/blender` |
 | `assets/weapons/verge/fx` | The firing effects' solid pieces (muzzle-flash shapes, spent cases, the Helion's rocket, the Arc Mortar's charge, the rail slug), built in Blender from code by `tools/blender/fx/build_fx.py` | Made for this project | CC0 1.0 | `tools/blender` |
+| `assets/gear/chips` | The ability chips (Phase Step, Kinetic Barrier, Shock Pulse), the wrist port they sit in and Kinetic Barrier's hex shell, built in Blender from code by `tools/blender/chips.py` | Made for this project | CC0 1.0 | `tools/blender` |
+| `assets/sounds/world/chip_*.ogg` | The ability chips' sounds (the charge, each chip firing, the shell's hits and break, the ready chime), made from code only by `assets/sounds/world/make_chip_sounds.py` | Made for this project | CC0 1.0 | `assets/sounds/world` |
 | `assets/weapons` `AR_*` `SMG_*` `Sniper_*` `Pistol_1` | Sci-Fi Modular Gun Pack | Quaternius | CC0 1.0 | https://quaternius.com/packs/scifimodularguns.html |
 | `assets/weapons` `Shotgun_1` `Knife` `Axe` | Survival Pack | Quaternius | CC0 1.0 | https://quaternius.com/packs/survival.html |
 | `assets/weapons` `Sword` `Hammer` | Modular Weapons Pack (`Sword.glb`, and `Hammer_Double.glb` renamed) | Quaternius | CC0 1.0 | https://quaternius.com/packs/medievalweapons.html |
@@ -42,7 +45,7 @@ and add a row for each new source. The one exception is `assets/hero`
 
 `assets/textures/gear` (the gear finishes: plate, fabric, webbing and rubber maps) were made for this project in Material Maker from the graphs in `tools/materials/` and are CC0: nothing to credit.
 
-`assets/textures/SteelWorn` and `assets/textures/ConcreteCast` (world surfaces) were made for this project in Material Maker from the graphs in `tools/materials/` and are CC0: nothing to credit. ConcreteCast is laid over the ambientCG Concrete012 scan (CC0, above).
+`assets/textures/SteelWorn` and `assets/textures/ConcreteCast` (world surfaces) were made for this project in Material Maker from the graphs in `tools/materials/` and are CC0: nothing to credit. So are `assets/textures/GlacialIce` (Frostline's ice, `tools/materials/src/glacial_ice.glsl`) and `assets/textures/FrostRock` (the glacier's rock, `tools/materials/src/frost_rock.glsl`). ConcreteCast is laid over the ambientCG Concrete012 scan (CC0, above).
 
 `assets/branding` (the placeholder logo: `icon.png`, `icon.ico`, `splash.png`) was made for this project by `assets/branding/make_logo.py` and is CC0; the splash sets its name in Oxanium.
 
