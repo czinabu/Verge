@@ -149,6 +149,8 @@ var gun_off_on_handle := true
 ## How far a gun's hand may reach, as a share of the arm's length, off
 ## the sights (`_keep_clear`).
 var gun_hand_reach := 0.95
+## How much of the run's lean the carried gun follows (`_lean_carry`).
+var carry_lean_share := 1.0
 ## Where the off arm cannot reach a gun's fore end held up at the hip or
 ## carried (a stride puts the shoulder back, a strafe swings it), the gun
 ## comes toward the off shoulder instead (actor frame, m), so both hands
@@ -1086,12 +1088,37 @@ func _reach_carry() -> void:
 	var upright := actor.global_basis.orthonormalized()
 	_carry_wrist = _hip_wrist.lerp(_carry_anchor(upright) + upright * (_pose().carry_point(gun) + _reach_pull + _head_clear), _gun_carry)
 	_carry_basis = (frame.basis * ActionPose.turn_basis(_pose().carry_turn(gun))).orthonormalized()
+	_lean_carry(upright, gun)
 	if _behind_someone():
 		# A passenger carries it muzzle up, clear of the rider in front.
 		_carry_basis = (Basis(upright.x, pillion_carry_raise) * _carry_basis).orthonormalized()
 		_carry_wrist += upright * pillion_carry_back * _gun_carry
 	_target.global_position = _carry_wrist
 	reach_ik.influence = 1.0
+
+
+## Turns the carry with the run's lean (`Locomotion.jog_lean`) about the
+## lower back, `carry_lean_share` of it, so the arms keep their lie to the
+## leaning chest (carried upright, the shoulders came forward over the
+## hands and the upper arms' plates sank into the chest's sides,
+## `--hold-clip-only`). The same in every view.
+func _lean_carry(upright: Basis, gun: Gun) -> void:
+	var skin := get_parent()
+	var loco: Node = skin.get("locomotion") if skin != null else null
+	var lean: float = loco.get("_run_lean") if loco != null else 0.0
+	if lean <= 0.001 or carry_lean_share <= 0.0 or loco.get("_spine").is_empty():
+		return
+	var base: int = loco.get("_spine")[0]
+	var pivot := skeleton.global_transform * skeleton.get_bone_global_pose(base).origin
+	# A sidearm or a heavy weapon follows only a jog's lean: tipped a
+	# sprint's whole way, held in one hand or low at the hips, it left the
+	# first-person frame. A long gun follows it all, or the upper arms'
+	# plates come back into the chest's sides.
+	if gun.is_sidearm or _pose().is_heavy_gun(gun):
+		lean = minf(lean, loco.get("jog_lean"))
+	var turn := Basis(upright.x.normalized(), -lean * carry_lean_share * _gun_carry)
+	_carry_wrist = pivot + turn * (_carry_wrist - pivot)
+	_carry_basis = (turn * _carry_basis).orthonormalized()
 
 
 ## True for a passenger on a seat of their own (not a gunner's seat, whose
