@@ -1,0 +1,177 @@
+"""The home base rooms' kit: the armory's and gear hall's furniture, each a
+model the game hangs over the room's greybox (`Look.base_kit`).
+
+	tools/blender/run.sh tools/blender/base/rooms.py -- --export assets/base
+	tools/blender/run.sh tools/blender/base/rooms.py -- --render /tmp/rooms   # studio shots
+
+Each piece is built at its size in the game, +Z up, its front toward -Y
+(Godot's +Z, into the room). Where its origin is, and the measures it
+follows in `HomeBase`, is said on each piece. What every piece is built with
+is in `kit.py`.
+"""
+
+import math
+import os
+import sys
+
+import bpy  # noqa: F401
+from mathutils import Matrix
+
+sys.path.insert(0, os.path.dirname(__file__))
+from kit import Piece, build  # noqa: E402
+
+
+def header():
+	"""A section's sign board (`HomeBase._section_header`): 1 m wide, 0.3 m
+	tall, hung flat on a wall, its origin at its middle on the wall's face.
+	The game stretches it along X to the section and writes the name on it."""
+	p = Piece("room_header")
+	p.box((0, 0.03, 0), (1.0, 0.06, 0.3), "beam", bevel=0.012)
+	p.box((0, -0.002, 0), (0.98, 0.01, 0.24), "kick")
+	p.box((0, -0.006, -0.13), (0.96, 0.01, 0.012), "warm")
+	p.box((0, -0.006, 0.13), (0.96, 0.01, 0.006), "accent")
+	return p.finish()
+
+
+def cradle(name: str, w: float, h: float):
+	"""A weapon's backing panel on the armory wall (`HomeBase._build_mount`),
+	`w` by `h`, its origin at the display's middle: a bevelled frame and a
+	dark pegboard face set into it, with a cap along the top. The lit
+	rarity strip is the game's own, on top of it. Two surfaces only: there
+	are dozens of these in a stocked armory."""
+	p = Piece(name)
+	back = 0.12
+	p.box((0, back + 0.02, 0), (w + 0.06, 0.04, h + 0.06), "beam", bevel=0.012)
+	p.box((0, back - 0.005, 0), (w - 0.06, 0.01, h - 0.08), "kick")
+	# Pegboard holes: rows of small dark studs on the face.
+	cols = max(2, int((w - 0.2) / 0.1))
+	rows = max(2, int((h - 0.2) / 0.1))
+	for i in range(cols):
+		for j in range(rows):
+			x = -(cols - 1) * 0.05 + i * 0.1
+			z = -(rows - 1) * 0.05 + j * 0.1
+			p.box((x, back - 0.012, z), (0.018, 0.006, 0.018), "beam")
+	p.box((0, back - 0.03, h / 2 + 0.005), (w + 0.06, 0.06, 0.02), "beam")
+	return p.finish()
+
+
+def runner():
+	"""The rubber runner down a room's middle (`HomeBase._runner`): 2 m by
+	1 m, its origin at its middle on the floor; the game stretches it along
+	Y. Lit amber edges."""
+	p = Piece("room_runner")
+	p.box((0, 0, 0.006), (2.0, 1.0, 0.012), "rubber")
+	for side in (-1, 1):
+		p.box((side * 0.97, 0, 0.008), (0.04, 1.0, 0.016), "beam")
+		p.box((side * 0.93, 0, 0.0125), (0.02, 1.0, 0.004), "warm")
+	return p.finish()
+
+
+def loadout_table():
+	"""The armory's loadout table (`HomeBase.LOADOUT_TABLE`): 1.5 by 2.8, its
+	top 0.95 up, its origin at its middle on the floor, the long side along
+	Y. A recessed plinth, a dark glass top in a steel rim, a lit edge under
+	the rim and a lit sign panel on its front end."""
+	p = Piece("armory_loadout_table")
+	w, d, top = 1.5, 2.8, 0.95
+	p.box((0, 0, 0.06), (w - 0.2, d - 0.2, 0.12), "kick")
+	p.box((0, 0, 0.5), (w - 0.1, d - 0.1, 0.76), "seal", bevel=0.02)
+	for side in (-1, 1):
+		p.box((side * (w / 2 - 0.04), 0, 0.5), (0.02, d - 0.4, 0.5), "rib")
+	p.box((0, -(d / 2 - 0.04), 0.52), (w - 0.4, 0.02, 0.36), "kick")
+	p.box((0, -(d / 2 - 0.05), 0.52), (w - 0.5, 0.01, 0.02), "accent")
+	p.box((0, 0, top - 0.06), (w, d, 0.06), "beam", bevel=0.01)
+	p.box((0, 0, top - 0.02), (w - 0.12, d - 0.12, 0.02), "glass")
+	for side in (-1, 1):
+		p.box((side * (w / 2 + 0.002), 0, top - 0.1), (0.01, d - 0.1, 0.012), "warm")
+		p.box((0, side * (d / 2 + 0.002), top - 0.1), (w - 0.1, 0.01, 0.012), "warm")
+	return p.finish()
+
+
+def plinth():
+	"""An armor stand's round plinth (`HomeBase.PLINTH_HIGH`): 0.55 round,
+	0.25 tall, its origin at its middle on the floor. A dark base, a lit ring
+	under the lip and a stepped top; three surfaces."""
+	p = Piece("gear_plinth")
+	p.cyl((0, 0, 0.05), 0.5, 0.1, "beam", 40)
+	p.cyl((0, 0, 0.15), 0.55, 0.1, "seal", 40)
+	p.cyl((0, 0, 0.105), 0.56, 0.012, "warm", 40)
+	p.cyl((0, 0, 0.21), 0.53, 0.02, "beam", 40)
+	p.cyl((0, 0, 0.235), 0.46, 0.03, "seal", 40)
+	return p.finish()
+
+
+def cubbies():
+	"""The gear hall's helmet wall (`HomeBase.CUBBY`): three cells across
+	and two high, each 1.2 wide and 1.0 tall, over a 0.8 m plinth, 0.6 deep
+	from the wall. Its origin on the floor at the middle of its back, which
+	stands on the wall. Each cell lit along its top and floored in steel."""
+	p = Piece("gear_cubbies")
+	cols, rows, cw, ch, base, deep = 3, 2, 1.2, 1.0, 0.8, 0.6
+	wide = cols * cw + 0.1
+	y = -deep / 2
+	p.box((0, y, base / 2), (wide, deep, base), "seal", bevel=0.015)
+	p.box((0, -deep + 0.01, 0.06), (wide - 0.1, 0.02, 0.12), "kick")
+	p.box((0, -0.03, base + rows * ch / 2), (wide, 0.06, rows * ch), "kick")
+	for j in range(rows + 1):
+		p.box((0, y, base + j * ch), (wide, deep, 0.05), "beam", bevel=0.008)
+	for i in range(cols + 1):
+		x = -cols * cw / 2 + i * cw
+		p.box((x, y, base + rows * ch / 2), (0.05, deep, rows * ch), "beam", bevel=0.008)
+	for i in range(cols):
+		for j in range(rows):
+			x = -cols * cw / 2 + (i + 0.5) * cw
+			z = base + j * ch
+			p.box((x, y, z + ch - 0.04), (cw - 0.12, 0.3, 0.012), "warm")
+			p.box((x, -deep + 0.02, z + 0.035), (cw - 0.1, 0.02, 0.01), "accent")
+	return p.finish()
+
+
+def chip_case():
+	"""The gear hall's chip counter (`HomeBase.CHIP_CASE`): 1.6 by 4.4, its
+	top 1.0 up, its origin at its middle on the floor, the long side along Y.
+	The game sets the glass over it."""
+	p = Piece("gear_chip_case")
+	w, d, top = 1.6, 4.4, 1.0
+	p.box((0, 0, 0.06), (w - 0.2, d - 0.2, 0.12), "kick")
+	p.box((0, 0, 0.53), (w - 0.1, d - 0.1, 0.82), "seal", bevel=0.02)
+	p.box((0, 0, top - 0.04), (w, d, 0.08), "beam", bevel=0.01)
+	p.box((0, 0, top + 0.002), (w - 0.14, d - 0.14, 0.01), "kick")
+	for side in (-1, 1):
+		p.box((side * (w / 2 + 0.002), 0, top - 0.1), (0.01, d - 0.1, 0.012), "accent")
+		p.box((0, side * (d / 2 + 0.002), top - 0.1), (w - 0.1, 0.01, 0.012), "accent")
+	# The glass hood's frame: posts at the corners and a lit cap.
+	hood = 0.75
+	for sx in (-1, 1):
+		for sy in (-1, 1):
+			p.box((sx * (w / 2 - 0.04), sy * (d / 2 - 0.04), top + hood / 2), (0.05, 0.05, hood), "beam")
+	p.box((0, 0, top + hood), (w, d, 0.05), "beam", bevel=0.008)
+	p.box((0, 0, top + hood - 0.03), (w - 0.2, d - 0.2, 0.01), "glow")
+	return p.finish()
+
+
+def rig_wall():
+	"""The gear hall's back wall for the rigs (`HomeBase.RIG_WALL`): a
+	recessed bay behind each of four stands 2 m apart from x -3.4 (clear of
+	the armor down the right wall), a rail over them with a lamp over each.
+	Its origin on the floor at the room's middle, on the wall."""
+	p = Piece("gear_rig_wall")
+	for i in range(4):
+		x = -3.4 + 2.0 * i
+		p.box((x, -0.02, 1.4), (1.5, 0.04, 2.6), "kick")
+		p.box((x, -0.045, 2.68), (1.4, 0.01, 0.012), "warm")
+		for side in (-1, 1):
+			p.box((x + side * 0.78, -0.06, 1.4), (0.06, 0.12, 2.7), "beam", bevel=0.01)
+			p.box((x + side * 0.74, -0.125, 1.4), (0.01, 0.01, 2.4), "accent")
+		# The lamp over the bay, on the rail.
+		p.box((x, -0.35, 3.25), (0.3, 0.22, 0.14), "beam", bevel=0.01)
+		p.box((x, -0.35, 3.175), (0.22, 0.14, 0.01), "glow")
+	p.box((-0.4, -0.18, 3.4), (7.8, 0.08, 0.08), "rib")
+	for x in (-4.3, -0.4, 3.5):
+		p.box((x, -0.09, 3.4), (0.06, 0.18, 0.06), "beam")
+	return p.finish()
+
+
+if __name__ == "__main__":
+	build([header, lambda: cradle("armory_cradle_long", 1.82, 1.05), lambda: cradle("armory_cradle_short", 1.0, 0.62),
+			lambda: cradle("armory_cradle_tall", 0.8, 2.3), runner, loadout_table, plinth, cubbies, chip_case, rig_wall])

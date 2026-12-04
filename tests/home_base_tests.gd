@@ -31,9 +31,11 @@ static func run(t: Node) -> void:
 			by_kind[entry["kind"]] = []
 		by_kind[entry["kind"]].append(entry)
 	var guns: Array = by_kind.get("rack_guns", [])
-	t.check(guns.size() == 2 and guns[0]["id"] == "dmr_longshot" and guns[0]["index"] == 0
-			and guns[1]["id"] == "rifle_carbine", "the most valuable gun gets the first spot")
-	t.check(guns[1]["count"] == 2 and guns[1]["equipped"] and not guns[0]["equipped"],
+	# Both are on show; they hang by class, the rifle before the marksman
+	# rifle (`BaseLayout.gun_class`), though the marksman is dearer.
+	t.check(guns.size() == 2 and guns[0]["id"] == "rifle_carbine" and guns[0]["index"] == 0
+			and guns[1]["id"] == "dmr_longshot", "the long guns on show hang by class")
+	t.check(guns[0]["count"] == 2 and guns[0]["equipped"] and not guns[1]["equipped"],
 			"copies share a spot with a count, and the equipped gun is marked")
 	var bays: Array = by_kind.get("bay", [])
 	t.check(bays.size() == 3 and bays[0]["id"] == "bike_raider", "every bike you own is parked")

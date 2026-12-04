@@ -282,6 +282,8 @@ const STYLE_PIECES := {
 	"war_table": [[Vector3(0, 0.45, -5.2), Vector3(3.0, 0.9, 2.6)]],
 	"bridge": [[Vector3(0, 3.6, -9.6), Vector3(8.5, 2.0, 0.1)], [Vector3(0, 0.5, -4.4), Vector3(0.7, 1.0, 0.7)]],
 	"plinths": [[Vector3(0, 0.01, -4.9), Vector3(1.2, 0.02, 8.9)]],
+	"rack": [[LOADOUT_TABLE + Vector3(0, 0.475, 0), Vector3(1.5, 0.95, 2.8)]],
+	"stands": [[CHIP_CASE + Vector3(0, 0.5, 0), Vector3(1.6, 1.0, 4.4)], [CUBBY + Vector3(0.3, 0.4, 0), Vector3(0.6, 0.8, 3.7)]],
 	"cargo": [[Vector3(4.3, 1.5, -5.3), Vector3(0.7, 3.0, 7.6)]],
 	"den": [[Vector3(0.3, 0.4, -5.4), Vector3(0.95, 0.8, 2.85)], [Vector3(-1.8, 0.4, -7.6), Vector3(2.0, 0.8, 0.95)],
 		[Vector3(-1.8, 0.2, -5.3), Vector3(0.7, 0.4, 1.2)]],
@@ -289,8 +291,24 @@ const STYLE_PIECES := {
 	"quarters": [[Vector3(4.05, 1.3, -6.65), Vector3(1.4, 2.6, 2.8)], [Vector3(0.9, 0.4, -9.1), Vector3(1.8, 0.8, 0.8)],
 		[Vector3(-3.9, 0.4, -5.2), Vector3(0.95, 0.8, 2.0)]],
 }
-## How high the helmet shelf over the armor stands is.
+## How high the helmet shelf over the armor stands is (the gear hall's small
+## form; whole, the helmets are in the cubbies, `CUBBY`).
 const HELMET_SHELF_Y := 3.0
+## The armory's loadout table down the middle of the whole room: the guns
+## you have on, laid out under its glass (`_build_loadout_table`).
+const LOADOUT_TABLE := Vector3(0.0, 0.0, -5.4)
+## The whole gear hall (its free style, "stands"): the helmet cubbies'
+## middle on the left wall (three across, two high, `CUBBY_CELL` each over a
+## plinth `CUBBY_BASE` high), the chip counter's middle (its glass top
+## `CHIP_TOP` up), the armor stands' plinths down the right wall
+## (`PLINTH_HIGH` tall) and the rig bays on the back wall. These follow the
+## Blender kit (`tools/blender/base/rooms.py`): change them together.
+const CUBBY := Vector3(-4.75, 0.0, -4.2)
+const CUBBY_CELL := Vector2(1.2, 1.0)
+const CUBBY_BASE := 0.8
+const CHIP_CASE := Vector3(-1.0, 0.0, -5.3)
+const CHIP_TOP := 1.0
+const PLINTH_HIGH := 0.25
 ## The shelves' heights in the stores (supplies, trophies) and the gear
 ## hall's chip shelf.
 const STORAGE_ROWS := {"supplies": 0.95, "chip_case": 1.5, "trophy": 2.2}
@@ -1554,8 +1572,9 @@ func style_room_spot(kind: String, index: int, style: String, whole: bool) -> Tr
 				return _spot(Vector3(-3.4 + 1.95 * col, 1.95, back + 0.3), 0.0)
 			return _spot(Vector3(-3.0 + 2.0 * col, 3.05 - 1.1 * row, back + 0.3), 0.0)
 		"heavy_wall":
-			# Over the long guns on the back wall: one row of four.
-			return _spot(Vector3(-3.0 + 2.0 * i, 4.4, back + 0.3), 0.0)
+			# Over the long guns on the back wall, over their sign: one row
+			# of four.
+			return _spot(Vector3(-3.0 + 2.0 * i, 4.8, back + 0.3), 0.0)
 		"rack_sidearms":
 			# The left-hand wall going in: two rows of four.
 			var col := float(index % 4)
@@ -1568,26 +1587,34 @@ func style_room_spot(kind: String, index: int, style: String, whole: bool) -> Tr
 			# Along the back wall; the small form's one stands left.
 			if not whole:
 				return _spot(Vector3(-2.6, 0.0, back + 0.9), 0.0)
-			return _spot(Vector3(-3.75 + 1.5 * i, 0.0, back + 1.0), 0.0)
+			# Whole: each on its plinth down the right-hand wall, facing in.
+			return _spot(Vector3(side - 1.05, PLINTH_HIGH, -1.9 - 1.2 * i), -PI / 2.0)
 		"helmet_shelf":
 			# A shelf over the armor stands.
 			if not whole:
 				return _spot(Vector3(-3.1 + 1.0 * i, HELMET_SHELF_Y, back + 0.3), 0.0)
-			return _spot(Vector3(-3.75 + 1.5 * i, HELMET_SHELF_Y, back + 0.3), 0.0)
+			# Whole: a cell each in the cubbies on the left-hand wall, the
+			# bottom row first, resting on the cell's floor.
+			var col := float(index % 3)
+			var row := float(index / 3)
+			return _spot(CUBBY + Vector3(0.35, CUBBY_BASE + 0.25 + CUBBY_CELL.y * row, CUBBY_CELL.x * (col - 1.0)), PI / 2.0)
 		"rig_stand":
 			# Down the right-hand wall; the small form's one stands right.
 			if not whole:
 				return _spot(Vector3(1.2, 0.0, back + 0.9), 0.0)
-			return _spot(Vector3(side - 1.0, 0.0, -2.0 - 2.0 * i), -PI / 2.0)
+			# Whole: a lit bay each on the back wall, clear of the armor.
+			return _spot(Vector3(-3.4 + 2.0 * i, 0.0, back + 0.9), 0.0)
 		"chip_case":
-			# A shelf down the left-hand wall.
-			return _spot(Vector3(-side + 0.4, STORAGE_ROWS["chip_case"], -2.0 - 0.95 * i), PI / 2.0)
+			# Under the glass of the counter in the middle, two across,
+			# facing the way in.
+			return _spot(CHIP_CASE + Vector3(-0.35 + 0.7 * float(index % 2), CHIP_TOP + 0.34, 1.4 - float(index / 2)), 0.0)
 		"artifact_case":
 			# The chip shelf's far end, past its six spots; the small form's
 			# one by the way in.
 			if not whole:
 				return _spot(Vector3(-side + 0.4, STORAGE_ROWS["chip_case"], -2.2), PI / 2.0)
-			return _spot(Vector3(-side + 0.4, STORAGE_ROWS["chip_case"], -2.0 - 0.95 * (6 + i)), PI / 2.0)
+			# The counter's last row, past the chips.
+			return _spot(CHIP_CASE + Vector3(-0.35 + 0.7 * i, CHIP_TOP + 0.34, -1.6), 0.0)
 		"pack_hooks":
 			# Hooks on the wall beside the way in, on the right, the packs
 			# hanging to face into the room: two side by side, a third over
@@ -2315,7 +2342,8 @@ func _kit_surfaces() -> Dictionary:
 	return {"wall": _shell("wall"), "floor": _shell("floor"), "seal": _shell("seal"), "ceiling": _shell("ceiling"),
 		"beam": look["beam"], "rib": look["rib"], "kick": look["kick"], "glow": look["glow"], "accent": look["accent"],
 		"hazard": Color(0.85, 0.62, 0.12), "glass": Color(0.06, 0.08, 0.1), "paint": Color(0.3, 0.34, 0.31),
-		"rock": Look.surface("rock", {"tint": Color(0.78, 0.68, 0.6)}), "rock_dark": Look.surface("rock", {"tint": Color(0.5, 0.45, 0.42)})}
+		"rock": Look.surface("rock", {"tint": Color(0.78, 0.68, 0.6)}), "rock_dark": Look.surface("rock", {"tint": Color(0.5, 0.45, 0.42)}),
+		"rubber": Color(0.05, 0.055, 0.06), "warm": Color(1.0, 0.72, 0.4)}
 
 
 ## The ring: an eight-sided rotunda round the plan table. Each face is a
@@ -2605,20 +2633,117 @@ func _build_shell(room: String) -> void:
 			_target().add_child(light)
 
 
-## The armory's rack: a dark band behind the weapons on each of its walls and
-## a light bar over each, so they read as one rack.
+## The armory's rack (its free style): each weapon on its own pegboard
+## panel, a lit sign over each section (`_section_header`), a runner down
+## the middle and, whole, the loadout table (`_build_loadout_table`).
 func _furnish_armory() -> void:
-	var w := socket_size.x
 	var back := -room_depth("armory")
-	var band := Color(0.13, 0.13, 0.14)
-	var glow := Color(1.0, 0.93, 0.8)
-	var high := 4.0 if room_open("armory") else 2.8
-	_target().add_child(_part(Vector3(w - 0.8, high - 0.2, 0.03), Vector3(0, (high + 0.2) * 0.5 + 0.05, back + 0.12), band))
-	_target().add_child(_part(Vector3(w - 1.0, 0.05, 0.12), Vector3(0, high + 0.25, back + 0.2), glow, true))
-	var along := -back - 1.2
+	var whole := room_open("armory")
+	# Each gun on its own pegboard panel (`_build_mount`); a sign over each section of the rack, and a runner down the middle.
+	for kind: String in BaseLayout.ARMORY:
+		_section_header(kind, "rack")
+	_runner(Vector3(0, 0, back * 0.5 - 0.1), -back - 1.2)
+	if whole:
+		_build_loadout_table()
+
+
+## A section's lit sign over its spots on the wall (`BaseLayout.KINDS`'s
+## title), as wide as they run, laid out as `style` lays them out. None for
+## a section with no spots.
+func _section_header(kind: String, style: String) -> void:
+	var count := BaseLayout.spots(kind, upgrades)
+	if count <= 0:
+		return
+	var room := str(KIND_ROOMS[kind])
+	var whole := room_open(room)
+	var first := style_room_spot(kind, 0, style, whole)
+	var facing := first.basis.z
+	var along := Vector3.UP.cross(facing).normalized()
+	var low := INF
+	var high := -INF
+	var top := -INF
+	var middle := Vector3.ZERO
+	for i in count:
+		var at := style_room_spot(kind, i, style, whole).origin
+		middle += at
+		low = minf(low, at.dot(along))
+		high = maxf(high, at.dot(along))
+		top = maxf(top, at.y)
+	middle /= float(count)
+	var reach: Vector3 = SECTION_REACH.get(kind, Vector3(1.0, 0.6, 0.3))
+	var lift := reach.y
+	var wide := high - low + reach.x
+	# On the wall behind the spots, just off it.
+	var at := middle - facing * (middle.dot(facing) - first.origin.dot(facing) + reach.z - 0.02)
+	at.y = top + lift
+	var where := Transform3D(Basis(along, Vector3.UP, facing), at)
+	var board := Node3D.new()
+	board.name = "Header_%s" % kind
+	board.transform = where
+	_target().add_child(board)
+	board.add_child(_part(Vector3(wide, 0.3, 0.06), Vector3(0, 0, 0.03), Color(0.12, 0.12, 0.13)))
+	board.add_child(_part(Vector3(wide - 0.04, 0.012, 0.01), Vector3(0, -0.13, 0.065), Color(1.0, 0.72, 0.4), true))
+	if Look.enabled:
+		var piece := Look.base_kit("room_header", _kit_surfaces())
+		if piece != null:
+			for child in board.get_children():
+				(child as MeshInstance3D).visible = false
+			piece.scale = Vector3(wide, 1.0, 1.0)
+			board.add_child(piece)
+	var title := _label(str(BaseLayout.KINDS[kind]["title"]).to_upper(), Color(1.0, 0.85, 0.65), 0.2)
+	title.name = "Title"
+	title.outline_size = 0
+	title.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	title.position = Vector3(0, -0.005, 0.075)
+	board.add_child(title)
+
+
+## How far a section's sign reaches past its outer spots' middles (one
+## display's width), how far over the top spot's middle it hangs, and how
+## far the spots stand out from the wall it hangs on.
+const SECTION_REACH := {
+	"rack_guns": Vector3(1.9, 0.78, 0.3), "heavy_wall": Vector3(1.9, 0.72, 0.3), "rack_sidearms": Vector3(1.1, 0.62, 0.3),
+	"rack_melee": Vector3(0.9, 1.95, 0.3), "armor_stand": Vector3(1.1, 2.5, 1.05), "helmet_shelf": Vector3(1.2, 0.95, 0.35),
+	"rig_stand": Vector3(1.6, 3.0, 0.9),
+}
+
+
+## The rubber runner down a room's middle, `length` long round `at` on the
+## floor, lit along its edges.
+func _runner(at: Vector3, length: float) -> void:
+	var strip := Node3D.new()
+	strip.name = "Runner"
+	strip.position = at
+	_target().add_child(strip)
+	strip.add_child(_part(Vector3(2.0, 0.012, length), Vector3(0, 0.006, 0), Color(0.06, 0.065, 0.07)))
 	for side: float in [-1.0, 1.0]:
-		_target().add_child(_part(Vector3(0.03, 2.5, along), Vector3(side * (w * 0.5 - 0.12), 1.85, -0.6 - along * 0.5), band))
-		_target().add_child(_part(Vector3(0.12, 0.05, along - 0.2), Vector3(side * (w * 0.5 - 0.2), 3.25, -0.6 - along * 0.5), glow, true))
+		strip.add_child(_part(Vector3(0.02, 0.014, length), Vector3(side * 0.93, 0.008, 0), Color(1.0, 0.62, 0.22), true))
+	if Look.enabled:
+		var piece := Look.base_kit("room_runner", _kit_surfaces())
+		if piece != null:
+			for child in strip.get_children():
+				(child as MeshInstance3D).visible = false
+			piece.scale = Vector3(1.0, 1.0, length)
+			strip.add_child(piece)
+
+
+## The armory's loadout table down the middle (`LOADOUT_TABLE`): solid, with
+## a dark glass top the guns you have on lie under (`_build_loadout_guns`)
+## and a lit sign on the end facing the way in.
+func _build_loadout_table() -> void:
+	var body := _box(Vector3(1.5, 0.95, 2.8), LOADOUT_TABLE + Vector3(0, 0.475, 0), _shell("seal"))
+	body.name = "LoadoutTable"
+	_kit_piece("armory_loadout_table", Transform3D(Basis.IDENTITY, LOADOUT_TABLE), null)
+	if Look.enabled:
+		for child in body.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+	var sign := _label("YOUR LOADOUT", Color(0.5, 1.0, 0.65), 0.11)
+	sign.name = "LoadoutSign"
+	sign.outline_size = 0
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	sign.position = LOADOUT_TABLE + Vector3(0, 0.55, 1.412)
+	_target().add_child(sign)
 
 
 ## Furnishes a room in a style other than its free one (`BasePlan.STYLES`),
@@ -3451,6 +3576,22 @@ func _glass(size: Vector3, at: Vector3) -> MeshInstance3D:
 	return pane
 
 
+## A plain upright cylinder `radius` round and `height` tall round `at`.
+func _cylinder(radius: float, height: float, at: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mesh.material = mat
+	var shape := MeshInstance3D.new()
+	shape.mesh = mesh
+	shape.position = at
+	return shape
+
+
 ## A thin lit ring `radius` across, lying flat at `at`.
 func _ring(radius: float, at: Vector3, color: Color, thick: float) -> MeshInstance3D:
 	var ring := MeshInstance3D.new()
@@ -3470,23 +3611,83 @@ func _ring(radius: float, at: Vector3, color: Color, thick: float) -> MeshInstan
 	return ring
 
 
-## The gear hall: a low plate the stands stand on along the back wall (and
-## down the right-hand wall once whole), the chip shelf down the left-hand
-## wall, and the helmet shelf over the armor stands.
+## The gear hall. Small: a low plate the stands stand on along the back
+## wall, the helmet shelf over them and a short chip shelf. Whole: the
+## helmet cubbies (`CUBBY`), the chip counter under glass (`CHIP_CASE`), a
+## plinth under each armor stand, the rig bays and a sign over each.
 func _furnish_gear() -> void:
 	var w := socket_size.x
 	var back := -room_depth("gear")
 	var plate := Color(0.2, 0.21, 0.23)
 	var accent := Color(0.45, 0.9, 1.0)
 	var steel := Color(0.24, 0.25, 0.27)
-	_target().add_child(_part(Vector3(w - 0.6, 0.03, 1.8), Vector3(0, 0.016, back + 1.0), plate))
-	_target().add_child(_part(Vector3(w - 0.6, 0.035, 0.06), Vector3(0, 0.02, back + 1.9), accent, true))
-	_target().add_child(_part(Vector3(w - 0.6, 0.05, 0.4), Vector3(0, HELMET_SHELF_Y - 0.22, back + 0.3), steel))
-	if room_open("gear"):
-		_target().add_child(_part(Vector3(1.8, 0.03, -back - 3.0), Vector3(w * 0.5 - 1.0, 0.016, back * 0.5 - 0.5), plate))
-		_shelf(Vector3(-w * 0.5 + 0.4, STORAGE_ROWS["chip_case"], -5.3), 8.0, true)
-	else:
+	if not room_open("gear"):
+		_target().add_child(_part(Vector3(w - 0.6, 0.03, 1.8), Vector3(0, 0.016, back + 1.0), plate))
+		_target().add_child(_part(Vector3(w - 0.6, 0.035, 0.06), Vector3(0, 0.02, back + 1.9), accent, true))
+		_target().add_child(_part(Vector3(w - 0.6, 0.05, 0.4), Vector3(0, HELMET_SHELF_Y - 0.22, back + 0.3), steel))
 		_shelf(Vector3(-w * 0.5 + 0.4, STORAGE_ROWS["chip_case"], -2.2), 1.2, true)
+		return
+	# Whole: helmets in lit cubbies on the left, armor on plinths down the
+	# right, the rigs in bays on the back wall and the chips under glass in
+	# the middle, each under its sign.
+	var dark := Color(0.12, 0.12, 0.13)
+	var cubby := _box(Vector3(0.6, CUBBY_BASE, CUBBY_CELL.x * 3.0 + 0.1), CUBBY + Vector3(0.3, CUBBY_BASE * 0.5, 0), _shell("seal"))
+	cubby.name = "Cubbies"
+	var cells := Node3D.new()
+	cells.name = "CubbyCells"
+	_target().add_child(cells)
+	cells.add_child(_part(Vector3(0.06, CUBBY_CELL.y * 2.0, CUBBY_CELL.x * 3.0 + 0.1), CUBBY + Vector3(0.03, CUBBY_BASE + CUBBY_CELL.y, 0), dark))
+	for row in 3:
+		cells.add_child(_part(Vector3(0.6, 0.05, CUBBY_CELL.x * 3.0 + 0.1), CUBBY + Vector3(0.3, CUBBY_BASE + CUBBY_CELL.y * row, 0), steel))
+	for col in 4:
+		cells.add_child(_part(Vector3(0.6, CUBBY_CELL.y * 2.0, 0.05), CUBBY + Vector3(0.3, CUBBY_BASE + CUBBY_CELL.y, CUBBY_CELL.x * (col - 1.5)), steel))
+	if _kit_piece("gear_cubbies", _spot(CUBBY, PI / 2.0), null):
+		cells.visible = false
+		for child in cubby.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+	var counter := _box(Vector3(1.6, CHIP_TOP, 4.4), CHIP_CASE + Vector3(0, CHIP_TOP * 0.5, 0), _shell("seal"))
+	counter.name = "ChipCounter"
+	if _kit_piece("gear_chip_case", Transform3D(Basis.IDENTITY, CHIP_CASE), null):
+		for child in counter.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+	var hood := _glass(Vector3(1.5, 0.72, 4.3), CHIP_CASE + Vector3(0, CHIP_TOP + 0.37, 0))
+	hood.name = "ChipGlass"
+	_target().add_child(hood)
+	for i in BaseLayout.spots("armor_stand", upgrades):
+		var at := style_room_spot("armor_stand", i, "stands", true).origin
+		var stand := Node3D.new()
+		stand.name = "Plinth_%d" % i
+		stand.position = Vector3(at.x, 0, at.z)
+		_target().add_child(stand)
+		var grey := _cylinder(0.55, PLINTH_HIGH, Vector3(0, PLINTH_HIGH * 0.5, 0), steel)
+		stand.add_child(grey)
+		var rim := _ring(0.56, Vector3(0, 0.1, 0), Color(1.0, 0.72, 0.4), 0.012)
+		stand.add_child(rim)
+		if _kit_piece("gear_plinth", Transform3D.IDENTITY, null, stand):
+			grey.visible = false
+			rim.visible = false
+	var rigs := Node3D.new()
+	rigs.name = "RigWall"
+	_target().add_child(rigs)
+	for i in 4:
+		rigs.add_child(_part(Vector3(1.5, 2.6, 0.04), Vector3(-3.4 + 2.0 * i, 1.4, back + 0.02), dark))
+	if _kit_piece("gear_rig_wall", _spot(Vector3(0, 0, back), 0.0), null):
+		rigs.visible = false
+	_runner(Vector3(1.6, 0, back * 0.5 - 0.1), -back - 1.4)
+	for kind: String in ["helmet_shelf", "armor_stand", "rig_stand"]:
+		_section_header(kind, "stands")
+	var chips := _label("CHIPS  ·  ARTIFACTS", Color(1.0, 0.85, 0.65), 0.1)
+	chips.name = "ChipSign"
+	chips.outline_size = 0
+	chips.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	chips.position = CHIP_CASE + Vector3(0, CHIP_TOP * 0.55, 2.212)
+	_target().add_child(chips)
+	if Look.enabled:
+		var lamp := Look.lamp(Color(0.95, 0.92, 0.88), 1.2, 4.5)
+		lamp.position = CHIP_CASE + Vector3(0, 2.6, 0)
+		_target().add_child(lamp)
 
 
 ## The stores: shelving across the back wall, a shelf for the supplies and
@@ -4728,6 +4929,8 @@ func _rebuild() -> void:
 			continue
 		if keep_bench and str(child.name) in BENCH_NODES:
 			continue
+		if child.name == "LoadoutGuns" and child.get_meta("key", "") == _loadout_key():
+			continue
 		_display_root.remove_child(child)
 		child.queue_free()
 	displays.clear()
@@ -4773,7 +4976,118 @@ func _rebuild() -> void:
 		displays.append(display)
 	if not keep_bench:
 		_build_bench_gun()
+	if _display_root.get_node_or_null("LoadoutGuns") == null:
+		_build_loadout_guns()
 	gear_shown.emit()
+
+
+## Where each weapon you have on lies on the loadout table, in the table's
+## space on its glass: the long guns down the left, the short ones right.
+const LOADOUT_LAYOUT := {
+	"primary": Vector3(-0.36, 0.0, 0.5), "power": Vector3(-0.36, 0.0, -0.8),
+	"sidearm": Vector3(0.38, 0.0, 0.75), "melee": Vector3(0.38, 0.0, -0.45),
+}
+
+
+## What the loadout table shows, to tell when it must be laid out again: ""
+## where there is no table (the armory in another style, or small).
+func _loadout_key() -> String:
+	if room_style("armory") != "rack" or not room_open("armory") \
+			or BasePlan.held("armory"):
+		return ""
+	var ids: Array = []
+	for slot: String in LOADOUT_LAYOUT:
+		ids.append(str(loadout.get(slot, "")))
+	return var_to_str([ids, room_transform("armory")])
+
+
+## Lays the weapons you have on out on the armory's loadout table: view
+## only, nothing to pick up (the rack is where you change them). `Look`
+## puts the real models in (`display_item`).
+func _build_loadout_guns() -> void:
+	var key := _loadout_key()
+	if key == "":
+		return
+	var node := Node3D.new()
+	node.name = "LoadoutGuns"
+	node.set_meta("key", key)
+	node.transform = room_transform("armory") * Transform3D(Basis.IDENTITY, LOADOUT_TABLE + Vector3(0, 0.97, 0))
+	for slot: String in LOADOUT_LAYOUT:
+		var id := str(loadout.get(slot, ""))
+		if id == "" or not ItemDB.has_item(id):
+			continue
+		var weapon: Weapon = null
+		if ItemDB.has_tag(id, "firearm"):
+			weapon = Gun.new()
+		elif ItemDB.has_tag(id, "melee"):
+			weapon = MeleeWeapon.new()
+		if weapon == null:
+			continue
+		weapon.item_id = id
+		var visual := weapon.build_visual()
+		weapon.free()
+		# On its side, the muzzle toward the back of the room.
+		visual.rotation = Vector3(0.0, 0.0, PI / 2.0)
+		visual.scale = Vector3.ONE * (rack_gun_scale * 0.6 if slot in ["primary", "power"] else weapon_scale * 0.7)
+		var laid := Node3D.new()
+		laid.name = slot.capitalize()
+		laid.position = LOADOUT_LAYOUT[slot]
+		laid.set_meta("display_item", id)
+		var model := Node3D.new()
+		model.name = "Model"
+		model.add_child(visual)
+		laid.add_child(model)
+		node.add_child(laid)
+	_display_root.add_child(node)
+
+
+## The lit corners round what the player aims at (`BaseHud` asks): one frame
+## moved to the display's hit box (`hit_box`, `hit_at`), hidden for null.
+## View only.
+var _focus_frame: Node3D
+var _focused: Node3D
+
+
+func focus(display: Node3D) -> void:
+	if display == _focused and (display == null or is_instance_valid(display)):
+		return
+	_focused = display
+	if display == null or not is_instance_valid(display) or not display.has_meta("hit_box") or not display.is_inside_tree():
+		if _focus_frame != null and is_instance_valid(_focus_frame):
+			_focus_frame.visible = false
+		return
+	if _focus_frame == null or not is_instance_valid(_focus_frame):
+		_focus_frame = Node3D.new()
+		_focus_frame.name = "FocusFrame"
+		_focus_frame.top_level = true
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1.0, 0.8, 0.5)
+		var bar := BoxMesh.new()
+		bar.size = Vector3.ONE
+		bar.material = mat
+		for i in 8:
+			var piece := MeshInstance3D.new()
+			piece.mesh = bar
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_focus_frame.add_child(piece)
+		add_child(_focus_frame)
+	var size: Vector3 = display.get_meta("hit_box")
+	var at: Vector3 = display.get_meta("hit_at", Vector3.ZERO)
+	_focus_frame.global_transform = display.global_transform * Transform3D(Basis.IDENTITY, at + Vector3(0, 0, size.z * 0.5))
+	var thick := 0.018
+	var arm := minf(0.22, minf(size.x, size.y) * 0.3)
+	var n := 0
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var across := _focus_frame.get_child(n) as MeshInstance3D
+			across.position = Vector3(sx * (size.x * 0.5 - arm * 0.5), sy * size.y * 0.5, 0)
+			across.scale = Vector3(arm, thick, thick)
+			var up := _focus_frame.get_child(n + 1) as MeshInstance3D
+			up.position = Vector3(sx * size.x * 0.5, sy * (size.y * 0.5 - arm * 0.5), 0)
+			up.scale = Vector3(thick, arm, thick)
+			n += 2
+	_focus_frame.visible = true
 
 
 ## A weapon's place on the armory rack: a lit panel behind it, so it stands
@@ -4782,9 +5096,18 @@ func _build_mount(display: Display, size: Vector2, at: Vector3, color: Color) ->
 	var mount := Node3D.new()
 	mount.name = "Mount"
 	mount.position = at
-	mount.add_child(_part(Vector3(size.x, size.y, 0.03), Vector3(0, 0, -0.12), Color(0.3, 0.31, 0.33)))
+	var face := _part(Vector3(size.x, size.y, 0.03), Vector3(0, 0, -0.12), Color(0.3, 0.31, 0.33))
+	mount.add_child(face)
 	var edge := _part(Vector3(size.x + 0.04, size.y + 0.04, 0.02), Vector3(0, 0, -0.135), Color(0.1, 0.1, 0.11))
 	mount.add_child(edge)
+	# The kit's pegboard panel in its place, for the three sizes it has.
+	var cradle := "armory_cradle_long" if size.x > 1.5 else ("armory_cradle_tall" if size.y > 1.5 else "armory_cradle_short")
+	if Look.enabled:
+		var piece := Look.base_kit(cradle, _kit_surfaces())
+		if piece != null:
+			face.visible = false
+			edge.visible = false
+			mount.add_child(piece)
 	var strip := _part(Vector3(size.x * 0.9, 0.025, 0.02), Vector3(0, -size.y * 0.5 + 0.04, -0.1), color, true)
 	strip.name = "RarityStrip"
 	mount.add_child(strip)
@@ -4865,8 +5188,9 @@ func _fill(display: Display) -> void:
 			helmet.rotation.y = PI
 			helmet.position = Vector3(0, -0.02, 0.12)
 			model.add_child(helmet)
-			box = Vector3(0.7, 0.55, 0.55)
-			box_at = Vector3(0, -0.05, 0.1)
+			# A cubby's width: aim anywhere in it.
+			box = Vector3(0.95, 0.8, 0.55)
+			box_at = Vector3(0, 0.05, 0.1)
 			plate_at = Vector3(0, -0.36, 0.38)
 			plate_size = 0.09
 		"rig_stand":
@@ -4931,6 +5255,9 @@ func _fill(display: Display) -> void:
 			plate_at = Vector3(0, 0.45, 0)
 	display.add_child(model)
 	_add_collision(display, box, box_at)
+	# What `focus` frames when this is aimed at.
+	display.set_meta("hit_box", box)
+	display.set_meta("hit_at", box_at)
 	var text := ItemDB.item_name(id)
 	if display.count > 1:
 		text += "  x%d" % display.count

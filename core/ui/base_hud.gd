@@ -11,6 +11,7 @@ extends CanvasLayer
 ## Load with `preload("res://core/ui/base_hud.gd")`.
 
 const GameSettings := preload("res://core/settings/game_settings.gd")
+const BaseLayout := preload("res://core/base/base_layout.gd")
 const CrosshairScript := preload("res://core/ui/crosshair.gd")
 var base: HomeBase
 ## Whose keys move the player; found under the base when not given.
@@ -29,7 +30,8 @@ var objective := ""
 ## on the line under the crosshair while nothing else is offered there.
 var tour_hint := ""
 
-## Rarity, worth and description of the gear you look at, floating over it.
+## What the gear you look at is, its rarity, worth and description,
+## floating over it.
 var tag: Label3D
 
 var _prompt: Label
@@ -109,8 +111,8 @@ func describe(target: Interactable) -> Array[String]:
 	if display == null:
 		return [target.get_prompt(), ""]
 	var id := display.item_id
-	return [display.get_prompt(), "%s   Worth %d\n%s" % [
-			ItemDB.rarity_name(id), ItemDB.item_value(id), ItemDB.item_description(id)]]
+	return [display.get_prompt(), "%s  ·  %s  ·  Worth %d\n%s" % [
+			BaseLayout.type_name(id), ItemDB.rarity_name(id), ItemDB.item_value(id), ItemDB.item_description(id)]]
 
 
 func _process(delta: float) -> void:
@@ -191,6 +193,9 @@ func _update_wrist(delta: float) -> void:
 func _show_tag(display: HomeBase.Display, text: String) -> void:
 	if tag == null or not is_instance_valid(tag) or not tag.is_inside_tree():
 		return
+	if base != null:
+		# The lit corners round what you aim at, so you see what F will pick.
+		base.focus(display if visible else null)
 	if display == null or text == "" or not visible:
 		tag.visible = false
 		return

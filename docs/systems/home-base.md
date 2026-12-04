@@ -98,8 +98,30 @@ date in the same PR.
   once owned. A change is free, moves nothing in or out of the stash and is
   allowed while deployed. A new room
   needs a socket for it, not a spot in the hub. Room names are a plate over
-  each doorway (`_name_plate`); the base has no banner and no other signs.
-  Helmets sit on the helmet shelf over the armor stands in the gear hall.
+  each doorway (`_name_plate`); the base has no banner, and the only other
+  signs are the lit section signs over what is on show in the armory and
+  the whole gear hall (`_section_header`, each kind's title, as wide as its
+  spots run; Caleb's pick of the room drafts, December 2026).
+  Picking things out: every display keeps its hit box (`hit_box`,
+  `hit_at`, a cubby's width for a helmet), and the one the player aims at
+  gets lit corners round that box (`HomeBase.focus`, one frame moved to
+  it, asked by `BaseHud._show_tag`) and the card over it says what it is
+  (`BaseLayout.type_name`), its rarity, worth and description. The long
+  guns on show hang by class, rifles, SMGs, shotguns then marksman rifles
+  (`BaseLayout.gun_class`), once the dearest have won their spots.
+  The armory's free style (rack) hangs each weapon on a pegboard panel
+  (`_build_mount`, the kit's `armory_cradle_*`), the heavy row at 4.8 m
+  over the long guns' sign, a runner down the middle (`_runner`) and,
+  whole, the loadout table (`LOADOUT_TABLE`, solid): what you have on in
+  each weapon slot laid under its glass (`_build_loadout_guns`, view only,
+  rebuilt only when `_loadout_key` changes). The gear hall's free style
+  (stands), small, keeps the helmet shelf over the armor stands; whole, the
+  helmets sit in lit cubbies on the left wall (`CUBBY`, three across, two
+  high), the armor stands on plinths down the right wall (`PLINTH_HIGH`),
+  the rigs in lit bays on the back wall and the chips and artifacts under
+  glass on a counter in the middle (`CHIP_CASE`). Their furniture is the
+  Blender kit's (`tools/blender/base/rooms.py`): change the measures
+  together.
   Every weapon goes on the one armory rack (`BaseLayout.ARMORY`, Caleb's
   call): its sections hang on the armory's walls (`HomeBase.in_armory`).
   Each weapon hangs on a lit mount (`HomeBase._build_mount`). The gunsmith

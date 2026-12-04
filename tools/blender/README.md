@@ -158,8 +158,10 @@ in place of a greybox or over the plain shell by `Look.base_kit`:
 `atrium.py` its stairs, deck piers and skylight truss, `hangar.py` its
 arched roof, front shutter, stairs and parked gunship, and `cliff.py` the
 cliffside's rock face and landing deck (the rock kept clear of the gallery),
-all with the kit in `kit.py`. Faces only name a shell surface (floor, seal, beam, rib, kick,
-glow, accent, hazard, glass, paint, rock), which the game swaps for the finish
+and `rooms.py` the rooms' furniture (the armory's pegboard panels, loadout
+table and runner, the section signs, the gear hall's helmet cubbies, armor
+plinths, rig wall and chip counter), all with the kit in `kit.py`. Faces only name a shell surface (floor, seal, beam, rib, kick,
+glow, accent, hazard, glass, paint, rock, rubber, warm), which the game swaps for the finish
 being built in, so there are no UVs. Their measures follow `HomeBase.LOFTS`
 and `HUB_SIZES`.
 
@@ -167,5 +169,6 @@ and `HUB_SIZES`.
 tools/blender/run.sh tools/blender/base/atrium.py -- --export assets/base --render /tmp/atrium
 tools/blender/run.sh tools/blender/base/hangar.py -- --export assets/base --render /tmp/hangar
 tools/blender/run.sh tools/blender/base/cliff.py -- --export assets/base --render /tmp/cliff
+tools/blender/run.sh tools/blender/base/rooms.py -- --export assets/base --render /tmp/rooms
 godot --headless --path . --import                                            # then commit the .import files
 ```
