@@ -9,7 +9,7 @@ extends RefCounted
 ## 2 ms a path, most of a slow tick's cost). `Raid` cuts each big baked
 ## mesh into tiles right after `bake_navigation` (`split_all`): one
 ## `NavigationRegion3D` a tile under the baked region, which is switched
-## off. The tiles share their border vertices exactly, so the map joins
+## off and emptied. The tiles share their border vertices exactly, so the map joins
 ## them edge to edge and a path crosses them as before. A path query then
 ## names only the tiles round its two ends (`around`), and a lookup of the
 ## nearest walkable point only the tiles round the point (`closest_point`).
@@ -70,7 +70,11 @@ static func split(region: NavigationRegion3D) -> void:
 		# The tile mesh is in the region's own space, as the baked mesh was.
 		tile.transform = Transform3D.IDENTITY
 		rids[key] = tile.get_rid()
+	# Switched off, and emptied on the server: Godot still hooks links and
+	# edges to a switched-off region's polygons, so a link (a Rootway's
+	# mouth) could land on them and lead nowhere. The node keeps its mesh.
 	region.enabled = false
+	NavigationServer3D.region_set_navigation_mesh(region.get_rid(), NavigationMesh.new())
 	if not _maps.has(map):
 		_maps[map] = {}
 	(_maps[map] as Dictionary)[region.get_instance_id()] = [float(_cut[mesh.get_instance_id()][0]), rids,
