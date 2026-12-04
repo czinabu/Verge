@@ -3344,6 +3344,18 @@ func _build_board_screens(node: Node3D, ids: Array[String]) -> void:
 		node.add_child(screen)
 		var frame := _part(Vector3(wide, BOARD_SCREEN.y, 0.1), Vector3(0, 0, -0.05), Color(0.12, 0.13, 0.14))
 		screen.add_child(frame)
+		# Solid: the curve's ends stand out from the wall within reach.
+		var solid := StaticBody3D.new()
+		solid.name = "Solid"
+		solid.collision_layer = Actor.LAYER_WORLD
+		solid.collision_mask = 0
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(wide, BOARD_SCREEN.y, 0.12)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = Vector3(0, 0, -0.05)
+		solid.add_child(col)
+		screen.add_child(solid)
 		screen.add_child(_part(Vector3(face.x, face.y, 0.01), Vector3(0, 0.05, 0.005), Color(0.05, 0.14, 0.2), true))
 		var bar := _part(Vector3(face.x - 0.15, 0.06, 0.01), Vector3(0, face.y * 0.5 - 0.05, 0.012), Color(0.4, 1.0, 0.6), true)
 		bar.name = "Status"
