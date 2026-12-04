@@ -131,6 +131,13 @@ const DETAIL_EVERY := 0.25
 ## at the world's gate outpost (a map marker in the group "outpost", the
 ## same one for a whole side, so a squad lands together), else a quiet drop.
 const PORTAL_DROP := "portal"
+## The drop id for a lone player's quiet drop at the map's edge
+## (`WorldDef.edge_drops`, the map's "drop_edge" markers): the marker
+## farthest from everyone else and the fighting, so a long walk to the
+## good caches. Offered to a player with no squad; one in a squad (a phone
+## party) who asks for it lands at the gate outpost instead, as through a
+## squad portal (docs/solo-and-community.md 1.3).
+const EDGE_DROP := "edge"
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const MasteryTracker := preload("res://core/progression/mastery_tracker.gd")
 const RenownLedger := preload("res://core/progression/renown_ledger.gd")
@@ -1040,6 +1047,9 @@ func _forward_drop(side: String) -> Strongpoint:
 func drop_choices(owner := "") -> Array[Dictionary]:
 	var side := _player_side(owner) if owner != "" else ""
 	var out: Array[Dictionary] = [{"id": "safe", "title": "Quiet drop", "note": "away from the fighting"}]
+	# A client cannot tell whether it is in a squad: the server decides.
+	if offers_edge_drop() and (mode == Mode.CLIENT or not in_party(owner)):
+		out.append({"id": EDGE_DROP, "title": "Edge drop", "note": "alone at the map's edge, far from everyone"})
 	if war.intensity >= hot_drop_from:
 		out.append({"id": "hot", "title": "Into the fight", "note": "beside the heaviest fighting"})
 	for point in strongpoints:
@@ -1047,6 +1057,42 @@ func drop_choices(owner := "") -> Array[Dictionary]:
 		if mine and not point.contested and point.taker == "":
 			out.append({"id": "point:%d" % point.index, "title": point.title, "note": "a strongpoint you hold"})
 	return out
+
+
+## Whether this world offers a lone player the quiet drop at its edge.
+func offers_edge_drop() -> bool:
+	return world != null and world.edge_drops and map != null and not _map_nodes("drop_edge").is_empty()
+
+
+## Whether the player with this owner key is in a squad of their own
+## making (the phone's party, `set_squad`), which always takes the outpost.
+## A clan is not a squad here, as for lone-wolf jobs.
+func in_party(owner: String) -> bool:
+	return owner != "" and str(squads.get(owner, "")).begins_with("squad:party:")
+
+
+## The edge drop for someone landing now (`EDGE_DROP`): the "drop_edge"
+## marker whose nearest other player, or the war's centre once it burns,
+## is farthest away.
+func _edge_spot(arriving: PlayerState) -> Node3D:
+	var best: Node3D = null
+	var best_gap := -1.0
+	var others: Array[Vector3] = []
+	for state in players:
+		if state != arriving and not state.finished and is_instance_valid(state.actor) and not state.actor.is_dead:
+			others.append(state.actor.global_position)
+	if war.intensity >= hot_drop_from:
+		others.append(war.centre)
+	for marker in _map_nodes("drop_edge"):
+		var gap := INF
+		for at in others:
+			gap = minf(gap, marker.global_position.distance_squared_to(at))
+		if gap == INF:
+			gap = rng.randf()
+		if gap > best_gap:
+			best_gap = gap
+			best = marker
+	return best
 
 
 ## 18 m out from the bot with the most other bots within 50 m: beside the
@@ -2096,7 +2142,14 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 	# that is no longer on offer, a strongpoint they hold is a forward drop
 	# point and otherwise they land away from the fighting.
 	var forward: Strongpoint = null
-	if p_drop == PORTAL_DROP and not outposts.is_empty():
+	var edge: Node3D = null
+	if p_drop == EDGE_DROP and in_party(p_owner):
+		# A squad always takes the outpost (docs/solo-and-community.md 1.3).
+		p_drop = PORTAL_DROP
+	if p_drop == EDGE_DROP and offers_edge_drop():
+		edge = _edge_spot(state)
+		at = edge.global_position
+	elif p_drop == PORTAL_DROP and not outposts.is_empty():
 		# One outpost per squad, so a squad through the same portal lands together.
 		var squad: String = squads.get(p_owner, _player_side(p_owner)) if p_owner != "" else ""
 		at = outposts[absi(hash(squad)) % outposts.size()].global_position
@@ -2128,7 +2181,9 @@ func add_player(p_kit: Array = [], p_mastery: Dictionary = {}, p_name := "Raider
 		at += Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
 	actor.global_position = _stand(at)
 	# A marker that says which way to face turns the arrival that way.
-	if not spawns.is_empty() and spawns[marker].has_meta("yaw") and forward == null \
+	if edge != null:
+		actor.cmd.yaw = float(edge.get_meta("yaw", 0.0))
+	elif not spawns.is_empty() and spawns[marker].has_meta("yaw") and forward == null \
 			and p_drop != PORTAL_DROP:
 		actor.cmd.yaw = float(spawns[marker].get_meta("yaw"))
 	Loadout.equip(actor, state.kit)

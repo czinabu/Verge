@@ -123,6 +123,13 @@ Arrival points are already chosen by the `Raid` (`add_player`'s drop kinds,
 `Raid.PORTAL_DROP`), so this is one more drop kind and a few markers per
 map. Effort: medium. Server work: authority only, no netcode.
 
+*Built (4 December 2026):* the "Edge drop" (`Raid.EDGE_DROP`) at
+Ashfront's eight open rim drop points, the one farthest from other players
+and the fighting. The watch's portal lists Ashfront twice (the second "edge
+drop, alone") and the death report offers it too, in place of the gate's
+console the plan first named (landing choices live on the watch). A phone
+squad always lands at the outpost; a clan alone does not count.
+
 ### 1.4 Lone-wolf jobs (built)
 
 One daily on the board (and the solo board) is a lone-wolf job: it counts
@@ -336,7 +343,7 @@ changes what is sent and how.
 | 2.3 | Muster at the gate consoles | Early Access must-have | M | Server |
 | 1.4 | Lone-wolf jobs | Early Access, nice to have | S | Server (contracts) |
 | 2.9 | Base visits at launch | Early Access must-have | S | None |
-| 1.3 | Quiet drops in Ashfront | Early Access, nice to have | M | Server (spawns) |
+| 1.3 | Quiet drops in Ashfront (built) | Early Access, nice to have | M | Server (spawns) |
 | 2.5 | War calls and shared rewards | First update (with seasons) | M | Server |
 | 2.6 | Commendations and the hall of fame | First update (with seasons) | M | Server |
 | 1.6 | Thanks between strangers | First update | S | Rides on 2.2 |
