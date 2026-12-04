@@ -282,6 +282,19 @@ The view (each frame, on the main thread):
   skybridge 28 to 38. The most any view gained is 105 (the lookout and
   the overview, where every tower and shop is in frame), against Phase
   2's +150. Frame times on the reference PC are still to measure.
+- The Concourse's spire and flight club (Phase 2's last pieces: the spire
+  a 285 m octagonal needle, one model file of six kit surfaces, about
+  2,900 triangles; its three halo rings, their ribbons and the crest's
+  three rings one draw each, turned and pulsed in `halo_ring.gdshader`
+  with no script; the flight club one model file of seven surfaces, four
+  boards and their labels, one new lamp over its roof), cloud renderer,
+  `--hub-only`, the map alone, before and after: plaza 1,370 to 1,362
+  draws, arrival 338 to 331, skyline 1,136 to 1,130, overview 773 to 796,
+  the rim lookout 891 to 912, residences 160 to 183, quarters 138 to 162;
+  the new views: looking up the spire 142 to 148, its foot 1,412 to
+  1,424, its crown 32 to 41, the flight club 158 to 182, its roof 306 to
+  326. The most any view gained is 24, against Phase 2's +150. Frame
+  times on the reference PC are still to measure.
 - Dec 2026, the game tick, headless on a 4-core cloud Xeon (Ashfront at
   24 bots, `tools/profile/profile.gd --spikes 0.03`). The slowest 3% of
   ticks ran about 8 ms against a 3 ms average, and the one thing they spent
