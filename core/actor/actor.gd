@@ -41,6 +41,9 @@ signal weapon_stored(item_id: String, mag: int, reserve: int)
 signal looted(ids: Array[String])
 ## What this body carries weighs a new amount (`carry_kg`, `CarryLoad`).
 signal carry_changed(kg: float)
+## A blow (or a beast's lunge) is coming in `seconds`: the views give a
+## cue (`telegraph`). Anything that winds up an attack may call it.
+signal telegraphed(seconds: float)
 
 const LAYER_WORLD := 1
 const LAYER_ACTORS := 2
@@ -2645,3 +2648,17 @@ func _on_health_died(info: DamageInfo) -> void:
 		body_mesh.rotation.x = -PI / 2.0
 		body_mesh.position.y = 0.4
 	died.emit(self, info)
+
+
+## Tells everyone near that this actor's attack lands in `seconds`: a
+## faint whoosh and a glint at the striking hand, so a parry can be timed
+## by eye and ear. Any attack may call it (`MeleeWeapon._begin_windup`
+## does for a light's tell and every heavy; creatures for their lunges,
+## glinting at `at` when given). View only: no-ops headless.
+func telegraph(seconds: float, at: Variant = null) -> void:
+	telegraphed.emit(seconds)
+	if not is_inside_tree():
+		return
+	var where: Vector3 = at if at is Vector3 else hand.global_position
+	Sfx.play("swing", where, -10.0, 30.0, Sfx.UNIT_SIZE, 0.7)
+	Fx.burst(get_parent(), where, 0.08, Color(0.85, 0.95, 1.0))

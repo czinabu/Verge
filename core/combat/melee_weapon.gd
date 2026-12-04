@@ -140,6 +140,10 @@ var parry_slack := 0.15
 ## short this long after the strike (the blow's impact hold), so a combo
 ## runs pose to pose instead of settling back to the guard between blows.
 var light_cancel := 0.06
+## Each further blow of a light combo lands this much higher in pitch and
+## this many dB louder (Caleb: about 4% a step).
+var combo_pitch_step := 0.04
+var combo_volume_step := 1.0
 ## Every light on the ground drives the body this far forward through its
 ## windup (the strike's own step, Caleb's 20 cm), on top of any walking;
 ## a foe just out of reach steps you in further (`light_close`). Turned
@@ -1192,6 +1196,7 @@ func modify_incoming(info: DamageInfo) -> void:
 			attacker.stagger(parry_stagger)
 		parried_hit.emit(info)
 		Sfx.play("parry", null if actor.is_player else actor.global_position)
+		finisher_thump(null if actor.is_player else actor.global_position)
 		return
 
 	var stopped := info.amount * guard_stop if info.kind == "melee" else info.amount * bullet_block_fraction
@@ -1287,7 +1292,11 @@ func _strike_step(foe: Array, windup: float) -> void:
 			return
 	var time := maxf(windup, 0.08)
 	var walk := Vector3(actor.velocity.x, 0.0, actor.velocity.z)
-	_start_lunge(walk + way * (strike_step / time), time)
+	# The body's own move pulls a lunge back toward the walk by its ground
+	# acceleration each tick before it moves; the step is paid that back so
+	# it really covers its 20 cm.
+	var pull := actor.ground_accel * actor.carry_accel / float(Engine.physics_ticks_per_second)
+	_start_lunge(walk + way * (strike_step / time + pull), time)
 	lunge_walk = walk.length()
 
 
@@ -1465,6 +1474,10 @@ func _begin_windup(kind: String, amount: float, time: float) -> void:
 	_back_shown = false
 	# A heavy comes from the middle, over the top; a light from its side.
 	attack_dir = Dir.OVERHEAD if kind == "heavy" else swing_from(stance) as Dir
+	# Someone else's blow tells its coming (a light's tell, any heavy), so
+	# the parry window is read without a HUD: `Actor.telegraph`.
+	if not actor.is_player and (kind == "heavy" or time >= light_windup + light_tell * 0.5):
+		actor.telegraph(time)
 
 
 func _start_slam() -> void:
@@ -1661,8 +1674,14 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 	if outcome == "hit":
 		# The blow is heard where it lands, by everyone (yours in your
 		# ears): a cut, the crunch of a heavy, or a clank on armor plates.
-		Sfx.play(impact_voice(other, contact_weight > 0.0, is_blunt()), null if actor.is_player else chest,
-				2.0 if contact_weight > 0.0 else 0.0)
+		# Each blow of a light combo a little higher and punchier than the
+		# last; a finisher or a heavy adds a low thump and a snap.
+		var up := maxi(combo_step - 1, 0) if _shown_kind == "light" else 0
+		var where: Variant = null if actor.is_player else chest
+		Sfx.play(impact_voice(other, contact_weight > 0.0, is_blunt()), where,
+				(2.0 if contact_weight > 0.0 else 0.0) + combo_volume_step * up, 90.0, Sfx.UNIT_SIZE, 1.0 + combo_pitch_step * up)
+		if heavy or (_shown_kind == "light" and combo_step == 3):
+			finisher_thump(where)
 	if actor.is_inside_tree() and outcome == "hit":
 		# A cut's streak and sparks where it lands (a guard's spark is
 		# struck where the blades meet, `ActorSkin`).
@@ -1675,6 +1694,13 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 			return
 		Fx.slash(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.55, 0.0) - away.normalized() * 0.3,
 				cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
+
+
+## The heavy low thump and snap of a combo's finisher, a heavy landing or
+## a parry that staggers (existing voices, pitched). View only.
+static func finisher_thump(where: Variant) -> void:
+	Sfx.play("melee_heavy", where, 1.0, 90.0, Sfx.UNIT_SIZE, 0.78)
+	Sfx.play("impact_hard", where, -3.0, 90.0, Sfx.UNIT_SIZE, 1.4)
 
 
 ## The way the edge travels through a strike now, in the world: across
