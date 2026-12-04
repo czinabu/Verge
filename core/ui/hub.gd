@@ -39,6 +39,7 @@ const MasteryPanel := preload("res://core/progression/mastery_panel.gd")
 const CharacterPanel := preload("res://core/ui/character_panel.gd")
 const MasteryBook := preload("res://core/progression/mastery_book.gd")
 const RenownLedger := preload("res://core/progression/renown_ledger.gd")
+const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const ShopPanel := preload("res://core/economy/shop_panel.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const CraftPanel := preload("res://core/progression/craft_panel.gd")
@@ -396,10 +397,15 @@ func _refresh_gear() -> void:
 	_refresh_loadout()
 	var record: Variant = account if in_lobby() else Profile
 	var lifetime := int(record.get("renown")) if record.get("renown") != null else 0
-	_stash.text = "Stash value %d   Drops %d   Left alive %d   Kills %d\n%s" % [
+	var offline_line := ""
+	if in_lobby():
+		# Offline play counts here only for the title and the record (`OfflineRecord`).
+		lifetime = OfflineRecord.title_renown(account)
+		offline_line = offline_text(account.get("offline"))
+	_stash.text = "Stash value %d   Drops %d   Left alive %d   Kills %d%s\n%s" % [
 		ItemDB.total_value(stash_items()),
 		record.get("raids_played"), record.get("raids_extracted"), record.get("kills"),
-		renown_text(lifetime)]
+		offline_line, renown_text(lifetime)]
 	_refresh_stash_list()
 	_shop.refresh()
 	_craft.refresh()
@@ -439,6 +445,15 @@ static func renown_text(lifetime: int) -> String:
 		return "Rank %s   Renown %d" % [rank, lifetime]
 	return "Rank %s   Renown %d   (%d to %s)" % [rank, lifetime, more,
 			RenownLedger.rank_name(RenownLedger.rank_for(lifetime) + 1)]
+
+
+## The offline record on an online account's records board, or "" if
+## there is none: a line of its own, "Offline: drops 12, left alive 5, ...".
+static func offline_text(record: Variant) -> String:
+	var kept := OfflineRecord.clean(record)
+	if int(kept.lives) == 0 and int(kept.kills) == 0 and int(kept.renown) == 0:
+		return ""
+	return "\nOffline: drops %d, left alive %d, kills %d, renown %d" % [kept.lives, kept.signed_out, kept.kills, kept.renown]
 
 
 ## Item ids in the stash that fit a slot, best first, without duplicates.

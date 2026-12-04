@@ -201,6 +201,7 @@ const NEWER_SERVER := "This server runs a newer version of the game. Get the upd
 const OLDER_SERVER := "This server runs an older version of the game. Its host needs to update it to the latest build."
 const COMPRESSION := ENetConnection.COMPRESS_RANGE_CODER
 const StashService := preload("res://core/account/stash_service.gd")
+const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const ServerTrust := preload("res://core/net/server_trust.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const Human := preload("res://core/visual/human.gd")
@@ -354,6 +355,9 @@ var ahead := false
 var ticket := ""
 ## Client: how this player's character looks, sent once signed in.
 var look := {}
+## Client: what this player's offline play counts for here
+## (`OfflineRecord.claim_of`), sent with the sign-in. Empty sends none.
+var offline := {}
 var secret := ""
 ## Client, set before `join`: this account's recovery code, to sign in with
 ## from a computer whose secret the account does not know yet (DESIGN.md
@@ -933,6 +937,9 @@ func _server_auth(peer: int, data: PackedByteArray) -> void:
 	if token == "" and str(hello.get("recovery", "")) != "":
 		credentials["method"] = "recovery"
 		credentials["code"] = str(hello.get("recovery", "")).left(64)
+	if hello.get("offline") is Dictionary:
+		# Only ever read for what can't be traded (`OfflineRecord`).
+		credentials["offline"] = OfflineRecord.clean(hello.offline)
 	_signing_in[peer] = true
 	var result: Dictionary = await stash.sign_in_with(credentials)
 	_signing_in.erase(peer)
@@ -1965,7 +1972,8 @@ func _request_join(drop := "") -> void:
 	var clan_id := clans.clan_of(account_id)
 	raid.set_team(account_id, clan_id if _clans_fight_together() else "", clans.name_of(clan_id))
 	# Renown is kept under the account, never under a name the client chose.
-	var actor := raid.add_player(deployed.kit, deployed.picks, who.name, account_id, int(who.get("renown", 0)),
+	# The rank counts offline renown too (`OfflineRecord`): a title only.
+	var actor := raid.add_player(deployed.kit, deployed.picks, who.name, account_id, OfflineRecord.title_renown(who),
 			drop.left(48), str(deployed.get("insured", "")))
 	# Standing with the armies is the account's, never the client's word.
 	raid.set_standing(actor, who.get("army_standing", {}) if who.get("army_standing") is Dictionary else {})
@@ -2710,6 +2718,8 @@ func _hello() -> Dictionary:
 			hello["secret"] = secret
 			if recovery != "":
 				hello["recovery"] = recovery
+		if not offline.is_empty():
+			hello["offline"] = offline
 	return hello
 
 
@@ -4956,7 +4966,7 @@ func _request_squad(action: String) -> void:
 	_social_answer(peer, await _social_do("squad", account_id, [action]))
 
 
-## `action` is "add", "remove", "block" or "unblock".
+## `action` is "add", "remove", "block", "unblock", "mute" or "unmute".
 @rpc("any_peer", "call_remote", "reliable")
 func _request_contact(action: String, other: String) -> void:
 	if not _allow("social"):
@@ -4964,13 +4974,26 @@ func _request_contact(action: String, other: String) -> void:
 	var account_id := _social_sender()
 	if account_id == "":
 		return
-	if action not in ["add", "remove", "block", "unblock"]:
+	if action not in ["add", "remove", "block", "unblock", "mute", "unmute"]:
 		return
 	var peer := _api.get_remote_sender_id()
 	_social_answer(peer, await _social_do("contact", account_id, [action, other.left(64)]))
 	if raid is Race and _peer_actor.has(peer):
 		# Friends changed: so do the friends' times on the pit boards.
 		_send_friend_bests(peer)
+
+
+## Reports a player (`SocialService.report`): `reason` is a key of
+## `SocialService.REPORT_REASONS`. The server that keeps the accounts stores it.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_report(other: String, reason: String) -> void:
+	if not _allow("social"):
+		return
+	var account_id := _social_sender()
+	if account_id == "":
+		return
+	var peer := _api.get_remote_sender_id()
+	_social_answer(peer, await _social_do("report", account_id, [other.left(64), reason.left(16)]))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -5231,10 +5254,22 @@ func leave_squad() -> void:
 		_request_squad.rpc_id(1, "leave")
 
 
-## Phone: "add", "remove", "block" or "unblock" a contact.
+## Phone: "add", "remove", "block", "unblock", "mute" or "unmute" a contact.
 func change_contact(action: String, other: String) -> void:
 	if _is_connected() and not account.is_empty():
 		_request_contact.rpc_id(1, action, other)
+
+
+## Phone: reports `other` for `reason` (a key of `SocialService.REPORT_REASONS`).
+func report_player(other: String, reason: String) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_report.rpc_id(1, other, reason)
+
+
+## Client: whether this player muted `account_id` (from the phone's
+## snapshot). Anything that shows another player's words checks it first.
+func has_muted(account_id: String) -> bool:
+	return account_id in social_state.get("muted", [])
 
 
 ## Containers and vehicles this session knows about. For tests and tools.
