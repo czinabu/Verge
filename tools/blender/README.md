@@ -168,9 +168,10 @@ table and runner, the section signs, the gear hall's helmet cubbies, armor
 plinths, rig wall and chip counter, the garage's turntable, lift, roll-up
 door, tool wall, tire stacks and bay plates, the stores' pallet rack,
 its crates and the fabricator's booth, the ops room's trader counter,
-wardrobe booth, trophy wall and mastery column, and the briefing room's
-world screen, round war table, tiered bench and ceiling ring), all with the kit in `kit.py`. Faces only name a shell surface (floor, seal, beam, rib, kick,
-glow, accent, hazard, glass, paint, rock, rubber, warm, crate, crate_blue, red), which the game swaps for the finish
+wardrobe booth, trophy wall and mastery column, the briefing room's
+world screen, round war table, tiered bench and ceiling ring, and the
+lounge den's L sofa, low table, bar, trophy shelves, screen and plant), all with the kit in `kit.py`. Faces only name a shell surface (floor, seal, beam, rib, kick,
+glow, accent, hazard, glass, paint, rock, rubber, warm, crate, crate_blue, red, wood, leather, bottle, leaf), which the game swaps for the finish
 being built in, so there are no UVs. Their measures follow `HomeBase.LOFTS`
 and `HUB_SIZES`.
 

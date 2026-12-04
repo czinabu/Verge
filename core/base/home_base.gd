@@ -297,8 +297,10 @@ const STYLE_PIECES := {
 		[Vector3(0, 1.9, -9.7), Vector3(4.6, 3.8, 0.1)], [TOOL_WALL + Vector3(0.3, 0.5, 0), Vector3(0.6, 1.0, 1.2)]],
 	"shelves": [[Vector3(-4.3, 1.6, RACK_MID_Z), Vector3(0.9, 3.2, 6.8)], [Vector3(4.3, 1.6, RACK_MID_Z), Vector3(0.9, 3.2, 6.8)],
 		[Vector3(0, 1.5, -9.25), Vector3(2.8, 3.0, 1.0)]],
-	"den": [[Vector3(0.3, 0.4, -5.4), Vector3(0.95, 0.8, 2.85)], [Vector3(-1.8, 0.4, -7.6), Vector3(2.0, 0.8, 0.95)],
-		[Vector3(-1.8, 0.2, -5.3), Vector3(0.7, 0.4, 1.2)]],
+	"den": [[DEN_SOFA + Vector3(0.725, 0.475, 0), Vector3(DEN_SOFA_RUN + DEN_SOFA_DEEP, 0.95, DEN_SOFA_DEEP)],
+		[DEN_SOFA + Vector3(2.425, 0.475, -0.5 - DEN_SOFA_LEG * 0.5 + DEN_SOFA_DEEP * 0.5), Vector3(DEN_SOFA_DEEP, 0.95, DEN_SOFA_LEG - DEN_SOFA_DEEP)],
+		[DEN_TABLE + Vector3(0, DEN_TABLE_SIZE.y * 0.5, 0), DEN_TABLE_SIZE],
+		[Vector3(-4.75 + DEN_BAR_OUT + DEN_BAR_COUNTER.x * 0.5, DEN_BAR_COUNTER.y * 0.5, DEN_BAR_Z), Vector3(DEN_BAR_COUNTER.x, DEN_BAR_COUNTER.y, DEN_BAR_COUNTER.z)]],
 	"bar": [[Vector3(3.15, 0.55, -5.0), Vector3(0.85, 1.1, 6.2)], [Vector3(-2.6, 0.4, -8.7), Vector3(2.85, 0.8, 0.95)]],
 	"quarters": [[Vector3(4.05, 1.3, -6.65), Vector3(1.4, 2.6, 2.8)], [Vector3(0.9, 0.4, -9.1), Vector3(1.8, 0.8, 0.8)],
 		[Vector3(-3.9, 0.4, -5.2), Vector3(0.95, 0.8, 2.0)]],
@@ -2474,7 +2476,18 @@ func _kit_surfaces() -> Dictionary:
 		"hazard": Color(0.85, 0.62, 0.12), "glass": Color(0.06, 0.08, 0.1), "paint": Color(0.3, 0.34, 0.31),
 		"rock": Look.surface("rock", {"tint": Color(0.78, 0.68, 0.6)}), "rock_dark": Look.surface("rock", {"tint": Color(0.5, 0.45, 0.42)}),
 		"rubber": Color(0.05, 0.055, 0.06), "warm": Color(1.0, 0.72, 0.4),
-		"crate": Color(0.62, 0.38, 0.17), "crate_blue": Color(0.17, 0.29, 0.42), "red": Color(0.58, 0.2, 0.15)}
+		"crate": Color(0.62, 0.38, 0.17), "crate_blue": Color(0.17, 0.29, 0.42), "red": Color(0.58, 0.2, 0.15),
+		"wood": _lounge_surface("wood", LOUNGE_WOOD), "leather": _lounge_surface("leather", LOUNGE_LEATHER),
+		"bottle": LOUNGE_BOTTLE, "leaf": Color(0.16, 0.32, 0.15)}
+
+
+## The lounge's wood or leather: its Material Maker surface where that is
+## in (`Look.has_surface`), its own colours (no tint, no wall grime, full
+## saturation: it is indoors and kept), else plain `color`.
+static func _lounge_surface(kind: String, color: Color) -> Variant:
+	if Look.enabled and Look.has_surface(kind):
+		return Look.surface(kind, {"tint": Color.WHITE, "grime": 0.0, "saturation": 1.0})
+	return color
 
 
 ## The ring: an eight-sided rotunda round the plan table. Each face is a
@@ -3552,8 +3565,62 @@ static func _set_text(label: Label3D, text: String) -> void:
 
 const LOUNGE_WOOD := Color(0.36, 0.22, 0.13)
 const LOUNGE_WARM := Color(1.0, 0.7, 0.42)
-## How high the lounge's slatted ceiling hangs.
+const LOUNGE_LEATHER := Color(0.3, 0.16, 0.1)
+## The bar's bottles: amber glass, lit softly from within.
+const LOUNGE_BOTTLE := Color(0.62, 0.3, 0.1)
+## How high the lounge's slatted ceiling hangs; the whole den's hangs
+## higher (`DEN_CEILING`), over its tall window.
 const LOUNGE_CEILING := 3.9
+## The whole den (the lounge's free style, Caleb's draft). An L sofa facing
+## the window: its run `DEN_SOFA_RUN` long with its back to the way in, the
+## middle of its seat at `DEN_SOFA`, and its leg `DEN_SOFA_LEG` long off
+## the run's right end toward the window, its back to the right-hand wall,
+## both `DEN_SOFA_DEEP` deep. The low table (`DEN_TABLE`, `DEN_TABLE_SIZE`:
+## wide, high, deep) before it on a rug. The bar on the left-hand wall: its
+## counter (`DEN_BAR_COUNTER`: deep, high, long) `DEN_BAR_OUT` off the wall
+## round `DEN_BAR_Z`, stools `DEN_STOOL_OUT` off the wall at
+## `DEN_BAR_STOOLS` along it, and bottle shelves on the wall
+## (`DEN_BAR_SHELVES`, each its top). On the right-hand wall the screen
+## (`DEN_SCREEN`, its middle `DEN_SCREEN_Y` up, `SCREEN_OFF_WALL` off it)
+## at `DEN_SCREEN_Z` and three trophy shelves at `DEN_SHELVES_Z`
+## (`DEN_SHELF_LEVELS`). Plants either side of the window (`DEN_PLANTS`),
+## which is `DEN_WINDOW` (wide, high, its sill). These follow the Blender
+## kit (`tools/blender/base/rooms.py`): change them together.
+const DEN_CEILING := 5.3
+const DEN_SOFA := Vector3(0.4, 0.0, -4.0)
+const DEN_SOFA_RUN := 3.4
+const DEN_SOFA_LEG := 3.0
+const DEN_SOFA_DEEP := 0.95
+const DEN_TABLE := Vector3(0.6, 0.0, -5.7)
+const DEN_TABLE_SIZE := Vector3(1.6, 0.4, 0.9)
+const DEN_BAR_Z := -5.0
+const DEN_BAR_COUNTER := Vector3(0.7, 1.1, 3.6)
+const DEN_BAR_OUT := 0.75
+const DEN_STOOL_OUT := 1.9
+const DEN_BAR_STOOLS: Array[float] = [-1.1, 0.0, 1.1]
+const DEN_BAR_SHELVES: Array[float] = [1.6, 2.2]
+const DEN_SCREEN := Vector2(2.2, 1.2)
+const DEN_SCREEN_Y := 1.8
+const DEN_SCREEN_Z := -3.4
+const DEN_SHELVES_Z := -7.0
+const DEN_SHELF_LEVELS: Array[float] = [1.1, 1.8, 2.5]
+const DEN_PLANTS: Array[Vector3] = [Vector3(-3.8, 0.0, -9.15), Vector3(3.8, 0.0, -9.15)]
+const DEN_WINDOW := Vector3(8.4, 3.4, 0.9)
+## Where someone could sit in the whole den, for sitting down later
+## (DESIGN.md "The lounge": sitting comes later): [the middle of the seat's
+## top, the way a sitter faces] each, in the room's space. Three places
+## along the sofa's run and two down its leg, from the kit's cushions, and
+## the bar's stools facing the counter. Nothing uses them yet.
+const DEN_SEATS := [
+	[DEN_SOFA + Vector3(-0.72, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(0.35, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(1.42, 0.56, -0.125), Vector3(0, 0, -1)],
+	[DEN_SOFA + Vector3(2.3, 0.56, -0.94), Vector3(-1, 0, 0)],
+	[DEN_SOFA + Vector3(2.3, 0.56, -1.86), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z + 1.1), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z), Vector3(-1, 0, 0)],
+	[Vector3(-4.75 + DEN_STOOL_OUT, 0.84, DEN_BAR_Z - 1.1), Vector3(-1, 0, 0)],
+]
 ## The lounge's pieces' materials by colour and glow, shared so they merge.
 var _lounge_mats := {}
 ## Where the lounge's pieces go while it is built.
@@ -3566,7 +3633,7 @@ func _furnish_lounge(style: String, whole: bool) -> void:
 	_lounge_root = Node3D.new()
 	_lounge_root.name = "LoungePieces"
 	_target().add_child(_lounge_root)
-	_lounge_shell(depth)
+	_lounge_shell(depth, DEN_CEILING if whole and style == "den" else LOUNGE_CEILING)
 	match style:
 		"bar":
 			_lounge_bar(whole)
@@ -3580,15 +3647,19 @@ func _furnish_lounge(style: String, whole: bool) -> void:
 
 
 ## The warm shell over the room's steel: a plank floor, a slatted ceiling
-## with a lit cove round it, and warm lamps under it.
-func _lounge_shell(depth: float) -> void:
+## `y` up with a lit cove round it, and warm lamps under it. Where the
+## planks' Material Maker surface is in (`Look.has_surface`, "wood") the
+## floor is one slab of it.
+func _lounge_shell(depth: float, y: float) -> void:
 	var w := socket_size.x
 	var mid := -depth * 0.5
-	var planks := int(w / 0.525)
-	for i in planks:
-		var tone := LOUNGE_WOOD.darkened(0.05 * float(i % 3))
-		_piece(Vector3(0.52, 0.02, depth - 0.1), Vector3(-w * 0.5 + 0.26 + i * 0.525, 0.012, mid), tone)
-	var y := LOUNGE_CEILING
+	if Look.enabled and Look.has_surface("wood"):
+		_lounge_slab(Vector3(w - 0.05, 0.02, depth - 0.1), Vector3(0, 0.012, mid), _lounge_surface("wood", LOUNGE_WOOD))
+	else:
+		var planks := int(w / 0.525)
+		for i in planks:
+			var tone := LOUNGE_WOOD.darkened(0.05 * float(i % 3))
+			_piece(Vector3(0.52, 0.02, depth - 0.1), Vector3(-w * 0.5 + 0.26 + i * 0.525, 0.012, mid), tone)
 	_piece(Vector3(w - 0.1, 0.06, depth - 0.1), Vector3(0, y + 0.3, mid), Color(0.08, 0.07, 0.06))
 	var slats := int((w - 1.2) / 0.56)
 	for i in slats:
@@ -3603,8 +3674,8 @@ func _lounge_shell(depth: float) -> void:
 			_target().add_child(light)
 
 
-## The den: a sofa round a rug and a low table, a floor lamp and plants; the
-## whole room adds the second sofa, a sideboard and the window.
+## The den: a sofa round a rug and a low table, a floor lamp and a plant;
+## the whole room is Caleb's draft (`_den_whole`).
 func _lounge_den(whole: bool) -> void:
 	var fabric := Color(0.42, 0.3, 0.24)
 	if not whole:
@@ -3614,21 +3685,104 @@ func _lounge_den(whole: bool) -> void:
 		_lounge_lamp(Vector3(-3.9, 0, -4.4))
 		_lounge_plant(Vector3(3.9, 0, -4.3), 1.1)
 		return
-	_lounge_window(7.0, 2.4, 0.8, 0.0)
-	_lounge_rug(Vector3(-1.6, 0, -5.3), Vector2(3.4, 4.0), Color(0.45, 0.2, 0.16))
-	_lounge_sofa(Vector3(0.3, 0, -5.4), -PI / 2.0, 3, fabric)
-	_lounge_sofa(Vector3(-1.8, 0, -7.6), 0.0, 2, fabric)
-	_lounge_table(Vector3(-1.8, 0, -5.3), Vector3(0.7, 0.36, 1.2))
-	# The sideboard along the left wall (the screen goes over it later).
-	_piece(Vector3(0.45, 0.5, 3.6), Vector3(-4.45, 0.25, -5.3), LOUNGE_WOOD, 0.0, false, true)
-	# A record deck on a low cabinet by the way in.
-	_piece(Vector3(0.5, 0.8, 2.0), Vector3(4.4, 0.4, -3.0), LOUNGE_WOOD, 0.0, false, true)
-	_piece(Vector3(0.36, 0.02, 0.36), Vector3(4.4, 0.81, -3.3), Color(0.05, 0.05, 0.05))
-	_piece(Vector3(0.3, 0.6, 0.4), Vector3(4.45, 1.1, -2.3), Color(0.12, 0.1, 0.09))
-	_piece(Vector3(0.3, 0.6, 0.4), Vector3(4.45, 1.1, -3.7), Color(0.12, 0.1, 0.09))
-	_lounge_lamp(Vector3(1.0, 0, -8.2))
-	_lounge_plant(Vector3(3.8, 0, -8.7), 1.3)
-	_lounge_plant(Vector3(-3.9, 0, -8.8), 1.1)
+	_den_whole()
+
+
+## The whole den, after Caleb's draft: an L sofa facing the tall window
+## over a rug and a low table, the bar down the left-hand wall under
+## pendant lamps, the screen and trophy shelves on the right-hand wall and a
+## plant either side of the window. Each piece is the kit's where `Look` is
+## on (`lounge_den_*`), else plain boxes, and solid either way.
+func _den_whole() -> void:
+	var wall := socket_size.x * 0.5
+	_lounge_window(DEN_WINDOW.x, DEN_WINDOW.y, DEN_WINDOW.z, 0.0)
+	_lounge_rug(Vector3(0.2, 0, -5.4), Vector2(4.2, 3.4), Color(0.3, 0.13, 0.09))
+	# The sofa: the run, and the leg off its right end.
+	var run := Vector3(DEN_SOFA_RUN + DEN_SOFA_DEEP, 0.95, DEN_SOFA_DEEP)
+	var run_at := DEN_SOFA + Vector3(0.725, 0.475, 0)
+	var leg := Vector3(DEN_SOFA_DEEP, 0.95, DEN_SOFA_LEG - DEN_SOFA_DEEP)
+	var leg_at := DEN_SOFA + Vector3(2.425, 0.475, -(DEN_SOFA_LEG - DEN_SOFA_DEEP) * 0.5 - DEN_SOFA_DEEP * 0.5)
+	# Solid to the seat's top, and to the top of its backs, so a seat is
+	# clear to sit on (`DEN_SEATS`).
+	_lounge_solid(Vector3(run.x, 0.56, run.z), Vector3(run_at.x, 0.28, run_at.z))
+	_lounge_solid(Vector3(leg.x, 0.56, leg.z), Vector3(leg_at.x, 0.28, leg_at.z))
+	_lounge_solid(Vector3(run.x, 0.95, 0.25), Vector3(run_at.x, 0.475, DEN_SOFA.z + DEN_SOFA_DEEP * 0.5 - 0.125))
+	_lounge_solid(Vector3(0.25, 0.95, DEN_SOFA_LEG - 0.25), Vector3(DEN_SOFA.x + 2.775, 0.475, DEN_SOFA.z + DEN_SOFA_DEEP * 0.5 - 0.25 - (DEN_SOFA_LEG - 0.25) * 0.5))
+	if not _kit_piece("lounge_den_sofa", _spot(DEN_SOFA, 0.0), null, _lounge_root):
+		_piece(Vector3(run.x, 0.44, run.z), run_at + Vector3(0, -0.255, 0), LOUNGE_LEATHER)
+		_piece(Vector3(leg.x, 0.44, leg.z), leg_at + Vector3(0, -0.255, 0), LOUNGE_LEATHER)
+		_piece(Vector3(run.x, 0.5, 0.25), run_at + Vector3(0, 0.225, -run.z * 0.5 + 0.125), LOUNGE_LEATHER)
+		_piece(Vector3(0.25, 0.5, leg.z), leg_at + Vector3(leg.x * 0.5 - 0.125, 0.225, 0), LOUNGE_LEATHER)
+	_lounge_solid(DEN_TABLE_SIZE, DEN_TABLE + Vector3(0, DEN_TABLE_SIZE.y * 0.5, 0))
+	if not _kit_piece("lounge_den_table", _spot(DEN_TABLE, 0.0), null, _lounge_root):
+		_piece(DEN_TABLE_SIZE, DEN_TABLE + Vector3(0, DEN_TABLE_SIZE.y * 0.5, 0), LOUNGE_WOOD.lightened(0.1))
+	_den_bar(wall)
+	_den_right_wall(wall)
+	for at: Vector3 in DEN_PLANTS:
+		_lounge_solid(Vector3(0.7, 1.7, 0.7), at + Vector3(0, 0.85, 0))
+		if not _kit_piece("lounge_den_plant", _spot(at, 0.0), null, _lounge_root):
+			_lounge_plant(at, 1.0)
+
+
+## The den's bar on the left-hand wall: the counter with its foot rail, the
+## stools before it and the bottle shelves on the wall behind, and three
+## pendant lamps over the counter with one light among them.
+func _den_bar(wall: float) -> void:
+	var counter := DEN_BAR_COUNTER
+	var front := -wall + DEN_BAR_OUT + counter.x
+	# The counter, its top's lip and the foot rail before it.
+	_lounge_solid(Vector3(counter.x + 0.2, counter.y, counter.z + 0.1), Vector3(front - counter.x * 0.5 + 0.1, counter.y * 0.5, DEN_BAR_Z))
+	# The shelves and their bottles against the wall.
+	_lounge_solid(Vector3(0.3, 1.1, counter.z), Vector3(-wall + 0.15, 2.0, DEN_BAR_Z))
+	for along: float in DEN_BAR_STOOLS:
+		_lounge_solid(Vector3(0.42, 0.84, 0.42), Vector3(-wall + DEN_STOOL_OUT, 0.42, DEN_BAR_Z - along))
+	if not _kit_piece("lounge_den_bar", _spot(Vector3(-wall, 0, DEN_BAR_Z), PI / 2.0), null, _lounge_root):
+		_piece(Vector3(counter.x, counter.y - 0.06, counter.z), Vector3(front - counter.x * 0.5, (counter.y - 0.06) * 0.5, DEN_BAR_Z), LOUNGE_WOOD)
+		_piece(Vector3(counter.x + 0.12, 0.04, counter.z + 0.1), Vector3(front - counter.x * 0.5 + 0.02, counter.y - 0.02, DEN_BAR_Z), Color(0.12, 0.1, 0.09))
+		_piece(Vector3(0.03, 0.03, counter.z - 0.12), Vector3(front + 0.02, 0.015, DEN_BAR_Z), LOUNGE_WARM, 0.0, true)
+		for along: float in DEN_BAR_STOOLS:
+			_lounge_round(0.21, 0.08, Vector3(-wall + DEN_STOOL_OUT, 0.8, DEN_BAR_Z - along), LOUNGE_LEATHER)
+			_lounge_round(0.035, 0.76, Vector3(-wall + DEN_STOOL_OUT, 0.38, DEN_BAR_Z - along), Color(0.15, 0.13, 0.1))
+		for level: float in DEN_BAR_SHELVES:
+			_piece(Vector3(0.3, 0.04, counter.z - 0.2), Vector3(-wall + 0.15, level - 0.02, DEN_BAR_Z), LOUNGE_WOOD)
+			for b in 9:
+				_lounge_round(0.045, 0.28, Vector3(-wall + 0.15, level + 0.14, DEN_BAR_Z + 1.4 - b * 0.35), LOUNGE_BOTTLE, true)
+	# Pendants over the counter.
+	var hang := DEN_CEILING - 2.4
+	for along: float in DEN_BAR_STOOLS:
+		var at := Vector3(front - counter.x * 0.5, 0, DEN_BAR_Z - along)
+		_lounge_round(0.006, DEN_CEILING - hang - 0.2, at + Vector3(0, (DEN_CEILING + hang + 0.2) * 0.5, 0), Color(0.1, 0.1, 0.1))
+		var shade := CylinderMesh.new()
+		shade.top_radius = 0.05
+		shade.bottom_radius = 0.16
+		shade.height = 0.22
+		shade.radial_segments = 12
+		shade.rings = 1
+		_lounge_mesh(shade, at + Vector3(0, hang + 0.09, 0), Color(0.1, 0.09, 0.08), 0.0, false, Vector3.ZERO)
+		_lounge_round(0.12, 0.02, at + Vector3(0, hang - 0.02, 0), LOUNGE_WARM, true)
+	if Look.enabled:
+		var light := Look.lamp(_lit(Color(1.0, 0.62, 0.32)), 1.3, 4.5)
+		light.position = Vector3(front - counter.x * 0.5 + 0.3, hang - 0.3, DEN_BAR_Z)
+		_target().add_child(light)
+
+
+## The den's right-hand wall: the screen nearer the way in, standing off
+## the wall clear of its ribs, and the three trophy shelves further back.
+func _den_right_wall(wall: float) -> void:
+	_lounge_solid(Vector3(0.2, DEN_SCREEN.y + 0.06, DEN_SCREEN.x + 0.06), Vector3(wall - 0.1, DEN_SCREEN_Y, DEN_SCREEN_Z))
+	if not _kit_piece("lounge_den_screen", _spot(Vector3(wall, 0, DEN_SCREEN_Z), -PI / 2.0), null, _lounge_root):
+		_piece(Vector3(0.05, DEN_SCREEN.y + 0.06, DEN_SCREEN.x + 0.06), Vector3(wall - SCREEN_OFF_WALL + 0.02, DEN_SCREEN_Y, DEN_SCREEN_Z), Color(0.12, 0.12, 0.13))
+		_piece(Vector3(0.01, DEN_SCREEN.y - 0.04, DEN_SCREEN.x - 0.04), Vector3(wall - SCREEN_OFF_WALL - 0.006, DEN_SCREEN_Y, DEN_SCREEN_Z), Color(0.06, 0.08, 0.1))
+	_lounge_solid(Vector3(0.3, 1.9, 1.8), Vector3(wall - 0.15, 1.85, DEN_SHELVES_Z))
+	if not _kit_piece("lounge_den_shelves", _spot(Vector3(wall, 0, DEN_SHELVES_Z), -PI / 2.0), null, _lounge_root):
+		for i in DEN_SHELF_LEVELS.size():
+			var level: float = DEN_SHELF_LEVELS[i]
+			_piece(Vector3(0.3, 0.04, 1.6), Vector3(wall - 0.15, level - 0.02, DEN_SHELVES_Z), LOUNGE_WOOD)
+			_piece(Vector3(0.12, 0.26, 0.12), Vector3(wall - 0.15, level + 0.13, DEN_SHELVES_Z + (0.55 if i % 2 == 0 else -0.55)), LOUNGE_WARM, 0.0, true)
+	if Look.enabled:
+		var light := Look.lamp(_lit(LOUNGE_WARM), 0.8, 3.0)
+		light.position = Vector3(wall - 0.6, 2.0, DEN_SHELVES_Z)
+		_target().add_child(light)
 
 
 ## The bar: a counter down the right wall with stools and lit bottle shelves
@@ -3759,9 +3913,23 @@ func _lounge_mesh(mesh: PrimitiveMesh, at: Vector3, color: Color, yaw: float, gl
 	return node
 
 
+## A box of the lounge in its own `mat` (a Material Maker surface), merged
+## with any other in the same.
+func _lounge_slab(size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = mat
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = at
+	(_lounge_root if _lounge_root != null else _target()).add_child(node)
+	return node
+
+
 ## Collision with nothing drawn: what the player bumps into.
 func _lounge_solid(size: Vector3, at: Vector3, yaw := 0.0) -> void:
 	var body := StaticBody3D.new()
+	body.name = "LoungeSolid"
 	body.collision_layer = Actor.LAYER_WORLD
 	body.collision_mask = 0
 	body.position = at
@@ -3771,7 +3939,7 @@ func _lounge_solid(size: Vector3, at: Vector3, yaw := 0.0) -> void:
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	body.add_child(col)
-	_target().add_child(body)
+	_target().add_child(body, true)
 
 
 ## A sofa of `seats` places, its back to local -Z turned by `yaw`, so it

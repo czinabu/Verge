@@ -122,6 +122,10 @@ var evade_left := 0.0
 var dodge_left := 0.0
 ## The style of the dodge under way ("" when none).
 var dodge_shown := ""
+## The way the last roll went, level, in world space: the move keys' way
+## when it began (any of eight), straight ahead with none held. Views turn
+## the body to it (`roll_heading`).
+var roll_dir := Vector3.ZERO
 var _dodge_rest := 0.0
 ## Landing faster than this (m/s, about a 6 m drop) hurts: `fall_damage`
 ## health for every m/s over it, scaled by the rig (`FlightRig.fall_damage_mult`).
@@ -849,6 +853,15 @@ func dodge_style(on_floor := true) -> String:
 	return "thrust"
 
 
+## Where the roll goes from the way the body faces now (radians, positive
+## to the left, about pi straight back), for views.
+func roll_heading() -> float:
+	if roll_dir == Vector3.ZERO:
+		return 0.0
+	var local := global_basis.orthonormalized().inverse() * roll_dir
+	return atan2(-local.x, -local.z)
+
+
 ## How far down a roll has the body, 0 to 1: down within its first
 ## `ROLL_TUCK` of the roll, up again over its last, so the hit body
 ## (`HitBody.zones`) is as low as the tumbling model.
@@ -1054,6 +1067,7 @@ func _simulate_movement(delta: float) -> void:
 		evade_left = _dash_left * evade_share
 		dodge_left = _dash_left
 		dodge_shown = style
+		roll_dir = _dash_dir
 		_dodge_rest = _dash_left + dodge_recover
 	if _dash_left > 0.0:
 		_dash_left -= delta

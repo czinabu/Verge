@@ -27,7 +27,25 @@ date in the same PR.
   merged (`Look.merge_pieces`), with collision as separate boxes
   (`_lounge_solid`); its window view is one shader
   (`assets/shaders/lounge_view.gdshader`) only when `Look` is on, never a
-  second world or camera. Which room stands where is the
+  second world or camera. The whole den (the free style) is Caleb's draft
+  (`_den_whole`, the `DEN_*` measures, which follow the Blender kit): a
+  slatted ceiling higher than the other styles' (`DEN_CEILING`) over a
+  window 8.4 wide (`DEN_WINDOW`), an L sofa facing it (`DEN_SOFA`, its run
+  with its back to the way in and its leg along the right), a low table on
+  a rug before it, the bar down the left-hand wall (its counter, three
+  stools, two lit shelves of bottles and three pendant lamps), the screen
+  (standing `SCREEN_OFF_WALL` off its wall) and three trophy shelves on the
+  right-hand wall, and a plant either side of the window. Each is a kit
+  piece (`lounge_den_*`) where `Look` is on, plain boxes otherwise, and
+  solid either way; the sofa is solid only to its seat's top and its
+  backs, so its seats are clear. Every seat is marked for sitting later
+  (`DEN_SEATS`: the seat's top and the way a sitter faces; nothing uses
+  them yet). The trophy shelves' ornaments are a fixed look and track
+  nothing. The lounge's wood and leather are Material Maker surfaces
+  (`Look` "wood" and "leather", `WoodPlanks` and `Leather`), untinted and
+  without wall grime (`_lounge_surface`); where a set is missing
+  (`Look.has_surface`) the kit's plain colours stand in, and the floor is
+  coloured planks instead of one slab of the set. Which room stands where is the
   account's plan (`core/base/base_plan.gd`, static rules like
   `BaseUpgrades`; `Profile.base_plan` solo, the account's online, in the
   snapshot and in `StashRules.CARRIED`), always passed through

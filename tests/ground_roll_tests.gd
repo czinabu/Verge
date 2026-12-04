@@ -36,6 +36,16 @@ static func run(t: Node) -> void:
 	var sprinting := await _roll(t, bot, true)
 	t.check(sprinting >= standing - 0.05, "a roll from a sprint goes at least as far (%.1f m against %.1f m)" % [sprinting, standing])
 
+	print("Ground roll: any way the move keys point")
+	for way: Array in [[Vector2(-1, 0), PI / 2.0, "left"], [Vector2(1, 0), -PI / 2.0, "right"],
+			[Vector2(0, -1), PI, "back"], [Vector2(-1, -1), PI * 0.75, "back and left"]]:
+		var moved := await _roll_way(t, bot, way[0])
+		var heading := bot.roll_heading()
+		t.check(absf(angle_difference(heading, way[1])) < 0.15, "a roll %s turns the body %.0f deg (%.0f)" % [way[2], rad_to_deg(way[1]), rad_to_deg(heading)])
+		var local := bot.global_basis.orthonormalized().inverse() * moved
+		var want := Vector3(-sin(way[1]), 0.0, -cos(way[1]))
+		t.check(local.normalized().dot(want) > 0.95 and local.length() > 2.0, "and goes %s (%.1f m)" % [way[2], local.length()])
+
 	print("Ground roll: the hit body tumbles low")
 	t.check(is_zero_approx(bot.roll_low()), "standing, the hit body is up")
 	var top_up := _top(bot)
@@ -79,6 +89,26 @@ static func _roll(t: Node, bot: Actor, sprint: bool) -> float:
 	var at := bot.global_position
 	await t.frames(30)
 	return Vector2(at.x, at.z).distance_to(start)
+
+
+## Rolls `bot` with the move keys at `move`, letting go as it starts, and
+## returns where the roll carried it (world, level).
+static func _roll_way(t: Node, bot: Actor, move: Vector2) -> Vector3:
+	bot.stamina = bot.max_stamina
+	await t.frames(60)
+	var from := bot.global_position
+	bot.cmd.move = move
+	bot.cmd.dash = true
+	await t.get_tree().physics_frame
+	bot.cmd.dash = false
+	bot.cmd.move = Vector2.ZERO
+	var ticks := 0
+	while bot.dodge_left > 0.0 and ticks < 120:
+		await t.get_tree().physics_frame
+		ticks += 1
+	var moved := bot.global_position - from
+	await t.frames(60)
+	return Vector3(moved.x, 0.0, moved.z)
 
 
 ## The highest point of the body's hit zones, above its feet.

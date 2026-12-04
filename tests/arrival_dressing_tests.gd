@@ -119,7 +119,7 @@ static func run(t: Node) -> void:
 	t.check(Look.is_building(stepped.map) and Look.is_dressing() and ground != null and ground.get_child_count() > 0,
 			"under the lane it is built a step a frame, counted as the place being dressed, the deck there at once")
 	var frames := 0
-	while Look.is_building(stepped.map) and frames < 100:
+	while Look.is_building(stepped.map) and frames < 600:
 		await t.frames(1)
 		frames += 1
 	var portals := stepped.map.find_children("*", "", true, false).filter(func(n: Node) -> bool:

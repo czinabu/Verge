@@ -62,6 +62,10 @@ const SURFACES := {
 	# Glacial ice: rime worn through to fluted blue ice. Its graph tiles at
 	# 3 m; drawn at about 6 m so a run of blue ice reads down a whole icefall.
 	"ice": {"tex": "GlacialIce", "scale": 0.16},
+	# The lounge's (Material Maker, `tools/materials`): oiled plank flooring
+	# and worn leather, each a tile 2 m and 1 m across.
+	"wood": {"tex": "WoodPlanks", "scale": 0.5},
+	"leather": {"tex": "Leather", "scale": 1.0},
 }
 
 ## Character models. `height` is how tall the model stands in meters.
@@ -1599,6 +1603,14 @@ func surface(kind: String, opts := {}) -> Material:
 	return mat
 
 
+## True where `kind`'s texture set is in the game (`SURFACES`): a set
+## exported later than the code that asks for it falls back to a plain
+## colour until then.
+func has_surface(kind: String) -> bool:
+	var def: Variant = SURFACES.get(kind)
+	return def != null and ResourceLoader.exists(TEXTURES + str(def["tex"]) + "/Color.jpg")
+
+
 ## Frozen water: a river's or a lake's sheet of ice (`ice_sheet.gdshader`),
 ## safe ice (RiverIce) and young black ice (ThinIce) from Material Maker.
 ## The mesh carries its UV in metres (across and along a river, or x and z
@@ -2604,7 +2616,7 @@ func base_kit(file: String, surfaces: Dictionary) -> Node3D:
 			var kind := named.resource_name if named != null else "seal"
 			var pick: Variant = surfaces.get(kind, surfaces.get("seal"))
 			if pick is Color:
-				pick = _base_paint(pick, kind in ["glow", "accent", "warm"])
+				pick = _base_paint(pick, kind in ["glow", "accent", "warm", "bottle"])
 			if pick is Material:
 				shape.set_surface_override_material(i, pick)
 	return model

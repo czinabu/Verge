@@ -366,7 +366,8 @@ func _ready() -> void:
 		if not is_inside_tree():
 			return
 	_vehicle_shows.clear()
-	_flush_seams()
+	if not await _flush_seams():
+		return
 	set_meta("view_far", MEGACITY.VIEW_FAR)
 	if _spread:
 		# What is built on it (the crowd, the War Room) and its decoration
@@ -2655,13 +2656,29 @@ func _seal_solids() -> void:
 	_solid_body = null
 
 
-func _flush_seams() -> void:
+## Built a little a frame (`_spread`), each mesh goes in on a frame with room
+## for it (`_pause`): all of them in one frame, each uploaded to the
+## graphics card, were a 770 ms frame under the lane on Caleb's PC. False if
+## the map went meanwhile.
+func _flush_seams() -> bool:
 	if _solid_body != null and _solid_body.get_parent() == null:
 		nav_region.add_child(_solid_body)
-	for color: Color in _seams:
-		_batch_sized(_seams[color], _glow(color))
-	_seams.clear()
-	for key: Array in _parts:
+	# Taken as they stand: anything built while this runs is built as it
+	# would be after it (`_flushed`).
+	var seams := _seams
+	var parts := _parts
+	var solid_parts := _solid_parts
+	var shadow_parts := _shadow_parts
+	_seams = {}
+	_parts = {}
+	_solid_parts = {}
+	_shadow_parts = []
+	_flushed = true
+	for color: Color in seams:
+		_batch_sized(seams[color], _glow(color))
+		if not await _pause():
+			return false
+	for key: Array in parts:
 		var mat: Material
 		if key[1]:
 			mat = _glow(key[0])
@@ -2669,17 +2686,18 @@ func _flush_seams() -> void:
 			var plain := StandardMaterial3D.new()
 			plain.albedo_color = key[0]
 			mat = plain
-		_batch_sized(_parts[key], mat)
-	_parts.clear()
-	for mat: Material in _solid_parts:
-		_batch_sized(_solid_parts[mat], mat)
-	_solid_parts.clear()
-	var shadow := _batch_sized(_shadow_parts, WALL)
+		_batch_sized(parts[key], mat)
+		if not await _pause():
+			return false
+	for mat: Material in solid_parts:
+		_batch_sized(solid_parts[mat], mat)
+		if not await _pause():
+			return false
+	var shadow := _batch_sized(shadow_parts, WALL)
 	if shadow != null:
 		shadow.name = "BuildingShadows"
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	_shadow_parts.clear()
-	_flushed = true
+	return true
 
 
 ## Boxes of many sizes as one mesh, no collision: [[size, transform], ...].

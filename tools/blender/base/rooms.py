@@ -1,5 +1,5 @@
 """The home base rooms' kit: the armory's, gear hall's, garage's, stores',
-ops room's and briefing room's furniture, each a model the game hangs over the room's greybox
+ops room's, briefing room's and lounge's furniture, each a model the game hangs over the room's greybox
 (`Look.base_kit`).
 
 	tools/blender/run.sh tools/blender/base/rooms.py -- --export assets/base
@@ -530,9 +530,198 @@ def holo_ring():
 	return p.finish()
 
 
+# --- The lounge's den (`HomeBase._lounge_den`) ---------------------------------
+
+
+def den_sofa():
+	"""The den's L sofa facing the window (`HomeBase.DEN_SOFA`): a run 3.4
+	long (`DEN_SOFA_RUN`) and 0.95 deep (`DEN_SOFA_DEEP`) with its back to
+	the way in, and a leg 3.0 long (`DEN_SOFA_LEG`) off its right end coming
+	toward the window, its back to the right-hand wall. Leather on a
+	recessed wood plinth, loose seat and back cushions, an arm at each open
+	end. Its origin on the floor under the middle of the run's seat, the
+	window toward +Y (Godot's -Z); the run spans x -1.45 to 1.95 and the
+	leg x 1.95 to 2.9, y -0.475 to 2.525."""
+	p = Piece("lounge_den_sofa")
+	d = 0.95
+	h0, seat, top = 0.1, 0.44, 0.95
+	y0, x0, x1, x2 = -d / 2, -1.45, 1.95, 2.9
+	y2 = y0 + 3.0
+	# Plinth, set in a little so the sofa seems to float.
+	p.box(((x0 + x2) / 2 + 0.02, 0, h0 / 2), (x2 - x0 - 0.12, d - 0.1, h0), "wood")
+	p.box(((x1 + x2) / 2, (d / 2 + y2) / 2, h0 / 2), (x2 - x1 - 0.1, y2 - d / 2 - 0.05, h0), "wood")
+	# The frame the cushions sit on.
+	p.box(((x0 + x2) / 2, 0, (h0 + seat) / 2), (x2 - x0, d, seat - h0), "leather", bevel=0.02)
+	p.box(((x1 + x2) / 2, (d / 2 + y2) / 2, (h0 + seat) / 2), (x2 - x1, y2 - d / 2, seat - h0), "leather", bevel=0.02)
+	# Backs: along the run, and down the leg against the wall.
+	back = 0.25
+	p.box(((x0 + x2) / 2, y0 + back / 2, (seat + top) / 2), (x2 - x0, back, top - seat), "leather", bevel=0.03)
+	p.box((x2 - back / 2, (y0 + back + y2) / 2, (seat + top) / 2), (back, y2 - y0 - back, top - seat), "leather", bevel=0.03)
+	# Arms at the open ends.
+	arm, arm_top = 0.2, 0.66
+	p.box((x0 + arm / 2, (y0 + back + d / 2) / 2, (seat + arm_top) / 2), (arm, d - back, arm_top - seat), "leather", bevel=0.03)
+	p.box(((x1 + x2 - back) / 2, y2 - arm / 2, (seat + arm_top) / 2), (x2 - back - x1, arm, arm_top - seat), "leather", bevel=0.03)
+	# Seat cushions: three along the run, one in the corner, two down the leg.
+	run_from, run_to = x0 + arm, x1
+	step = (run_to - run_from) / 3
+	sy = (y0 + back + d / 2) / 2
+	sd = d / 2 - (y0 + back)
+	for i in range(3):
+		p.box((run_from + step * (i + 0.5), sy, seat + 0.06), (step - 0.02, sd - 0.02, 0.12), "leather", bevel=0.035)
+	p.box(((x1 + x2 - back) / 2, sy, seat + 0.06), (x2 - back - x1 - 0.02, sd - 0.02, 0.12), "leather", bevel=0.035)
+	leg_from, leg_to = d / 2, y2 - arm
+	lstep = (leg_to - leg_from) / 2
+	for i in range(2):
+		p.box(((x1 + x2 - back) / 2, leg_from + lstep * (i + 0.5), seat + 0.06), (x2 - back - x1 - 0.02, lstep - 0.02, 0.12), "leather", bevel=0.035)
+	# Back cushions leaning on the backs.
+	for i in range(3):
+		p.box((run_from + step * (i + 0.5), y0 + back + 0.07, seat + 0.29), (step - 0.04, 0.14, 0.42), "leather", bevel=0.04)
+	p.box(((x1 + x2 - back) / 2, y0 + back + 0.07, seat + 0.29), (x2 - back - x1 - 0.04, 0.14, 0.42), "leather", bevel=0.04)
+	for i in range(2):
+		p.box((x2 - back - 0.07, leg_from + lstep * (i + 0.5), seat + 0.29), (0.14, lstep - 0.04, 0.42), "leather", bevel=0.04)
+	return p.finish()
+
+
+def den_table():
+	"""The den's low table (`HomeBase.DEN_TABLE`): a wood top 1.6 by 0.9,
+	0.4 up, on a dark steel frame with a slatted shelf under it. Its origin
+	on the floor at its middle."""
+	p = Piece("lounge_den_table")
+	w, d, h = 1.6, 0.9, 0.4
+	p.box((0, 0, h - 0.03), (w, d, 0.06), "wood", bevel=0.01)
+	for sx in (-1, 1):
+		for sy in (-1, 1):
+			p.box((sx * (w / 2 - 0.08), sy * (d / 2 - 0.08), (h - 0.06) / 2), (0.05, 0.05, h - 0.06), "beam")
+		p.box((sx * (w / 2 - 0.08), 0, 0.1), (0.04, d - 0.16, 0.03), "beam")
+	for k in range(5):
+		p.box((0, -d / 2 + 0.17 + k * (d - 0.34) / 4, 0.13), (w - 0.2, 0.1, 0.025), "wood")
+	return p.finish()
+
+
+def den_bar():
+	"""The den's bar on the left-hand wall (`HomeBase.DEN_BAR`): a wood
+	counter 3.6 long, 0.7 deep and 1.1 high (`DEN_BAR_COUNTER`), its back
+	0.75 off the wall (`DEN_BAR_OUT`), under a steel top, on a dark kick
+	with a lit amber strip along the floor and a foot rail; three stools
+	before it 1.9 off the wall (`DEN_BAR_STOOLS` along it), and on the wall
+	a wood panel with two shelves of bottles 1.6 and 2.2 up
+	(`DEN_BAR_SHELVES`), lit from under each. Its origin on the floor at
+	the middle of its back, on the wall, its length along X."""
+	p = Piece("lounge_den_bar")
+	long, deep, high, out = 3.6, 0.7, 1.1, 0.75
+	cy = -(out + deep / 2)
+	p.box((0, cy + 0.04, 0.06), (long - 0.1, deep - 0.08, 0.12), "beam")
+	p.box((0, cy, 0.12 + (high - 0.16) / 2), (long, deep, high - 0.16), "wood", bevel=0.01)
+	p.box((0, cy - 0.02, high - 0.02), (long + 0.1, deep + 0.12, 0.04), "beam", bevel=0.008)
+	p.box((0, cy - deep / 2 + 0.02, 0.015), (long - 0.12, 0.03, 0.03), "warm")
+	# Fluted front: shallow vertical ribs of the counter's wood.
+	for k in range(17):
+		p.box((-long / 2 + 0.2 + k * (long - 0.4) / 16, cy - deep / 2 - 0.01, 0.12 + (high - 0.16) / 2),
+				(0.04, 0.02, high - 0.26), "wood")
+	# The foot rail on short brackets.
+	rail_y = cy - deep / 2 - 0.16
+	p.beam((-long / 2 + 0.15, rail_y, 0.24), (long / 2 - 0.15, rail_y, 0.24), (0.04, 0.04), "beam")
+	for x in (-long / 2 + 0.3, 0, long / 2 - 0.3):
+		p.box((x, (rail_y + cy - deep / 2) / 2, 0.24), (0.03, 0.16, 0.03), "beam")
+	# Stools.
+	for x in (-1.1, 0.0, 1.1):
+		y = -1.9
+		p.cyl((x, y, 0.015), 0.2, 0.03, "beam", 16)
+		p.cyl((x, y, 0.39), 0.035, 0.72, "beam", 10)
+		for i in range(8):
+			a0, a1 = i * math.pi / 4, (i + 1) * math.pi / 4
+			p.beam((x + 0.16 * math.cos(a0), y + 0.16 * math.sin(a0), 0.3), (x + 0.16 * math.cos(a1), y + 0.16 * math.sin(a1), 0.3), (0.02, 0.02), "beam")
+		p.cyl((x, y, 0.745), 0.15, 0.03, "beam", 16)
+		p.cyl((x, y, 0.8), 0.21, 0.08, "leather", 20)
+	# The back bar: a wood panel, two shelves lit from under, bottles.
+	p.box((0, -0.01, 1.95), (long, 0.02, 1.0), "wood")
+	for z in (1.6, 2.2):
+		p.box((0, -0.15, z - 0.02), (long - 0.2, 0.3, 0.04), "wood", bevel=0.006)
+		p.box((0, -0.28, z - 0.045), (long - 0.3, 0.01, 0.01), "warm")
+		for x in (-long / 2 + 0.25, long / 2 - 0.25):
+			p.box((x, -0.1, z - 0.1), (0.03, 0.2, 0.12), "beam")
+		for k in range(9):
+			x = -1.4 + k * 0.35
+			tall = 0.24 + 0.05 * ((k * 7 + int(z * 10)) % 3)
+			r = 0.045 if k % 4 else 0.055
+			p.cyl((x, -0.15, z + tall / 2), r, tall, "bottle", 10)
+			p.cyl((x, -0.15, z + tall + 0.04), 0.016, 0.08, "bottle", 6)
+	return p.finish()
+
+
+def den_shelves():
+	"""The den's three trophy shelves on the right-hand wall
+	(`HomeBase.DEN_SHELVES`): each 1.6 long and 0.3 deep, 1.1, 1.8 and 2.5
+	up (`DEN_SHELF_LEVELS`, each its top), on a dark back panel, with a lit
+	amber block on each and a few gold ornaments (they track nothing yet).
+	Its origin on the floor at the middle of its back, on the wall."""
+	p = Piece("lounge_den_shelves")
+	w, deep = 1.6, 0.3
+	p.box((0, -0.01, 1.85), (w + 0.2, 0.02, 1.9), "kick")
+	for r, z in enumerate((1.1, 1.8, 2.5)):
+		p.box((0, -deep / 2, z - 0.02), (w, deep, 0.04), "wood", bevel=0.006)
+		p.box((0.55 if r % 2 == 0 else -0.55, -deep / 2, z + 0.13), (0.12, 0.12, 0.26), "warm", bevel=0.01)
+		gx = -0.3 if r % 2 == 0 else 0.3
+		if r == 0:
+			# A cup on a foot.
+			p.box((gx, -deep / 2, z + 0.03), (0.14, 0.14, 0.06), "beam")
+			p.cyl((gx, -deep / 2, z + 0.1), 0.015, 0.08, "hazard", 8)
+			p.cyl((gx, -deep / 2, z + 0.2), 0.07, 0.12, "hazard", 16)
+			for sx in (-1, 1):
+				p.box((gx + sx * 0.085, -deep / 2, z + 0.21), (0.02, 0.02, 0.07), "hazard")
+		elif r == 1:
+			# A plaque leaning on the panel.
+			p.box((gx, -0.06, z + 0.14), (0.3, 0.03, 0.26), "wood", rot=Matrix.Rotation(-0.12, 3, "X"))
+			p.box((gx, -0.08, z + 0.14), (0.2, 0.01, 0.12), "hazard", rot=Matrix.Rotation(-0.12, 3, "X"))
+		else:
+			# A stepped star on a block.
+			p.box((gx, -deep / 2, z + 0.04), (0.12, 0.12, 0.08), "beam")
+			p.box((gx, -deep / 2, z + 0.16), (0.05, 0.05, 0.16), "hazard")
+			p.box((gx, -deep / 2, z + 0.2), (0.16, 0.03, 0.03), "hazard")
+	return p.finish()
+
+
+def den_screen():
+	"""The den's screen on the right-hand wall (`HomeBase.DEN_SCREEN`,
+	2.2 by 1.2, its middle 1.8 up, `DEN_SCREEN_Y`): a thin bezel standing
+	0.15 off the wall (`SCREEN_OFF_WALL`) on a bracket, a dark glass face,
+	and a warm glow on the wall behind it. Its origin on the floor at the
+	middle of its back, on the wall."""
+	p = Piece("lounge_den_screen")
+	w, h, zc, off = 2.2, 1.2, 1.8, 0.15
+	p.box((0, -0.06, zc), (0.5, 0.12, 0.3), "beam")
+	p.box((0, -off + 0.02, zc), (w + 0.06, 0.05, h + 0.06), "beam", bevel=0.006)
+	p.box((0, -off - 0.006, zc), (w - 0.04, 0.01, h - 0.04), "glass")
+	for dz in (-1, 1):
+		p.box((0, -0.025, zc + dz * (h / 2 - 0.1)), (w - 0.3, 0.01, 0.02), "warm")
+	for dx in (-1, 1):
+		p.box((dx * (w / 2 - 0.1), -0.025, zc), (0.02, 0.01, h - 0.3), "warm")
+	return p.finish()
+
+
+def den_plant():
+	"""A potted plant by the den's window (`HomeBase.DEN_PLANTS`): a dark
+	pot 0.3 round and 0.6 tall with a steel lip, and a faceted crown of
+	leaves about 1.1 across, its top 1.75 up. Its origin on the floor at its
+	middle."""
+	p = Piece("lounge_den_plant")
+	p.cyl((0, 0, 0.3), 0.3, 0.6, "kick", 20)
+	p.cyl((0, 0, 0.6), 0.32, 0.04, "beam", 20)
+	p.cyl((0, 0, 0.6), 0.27, 0.03, "rubber", 16)
+	for a in (0.3, 2.4, 4.4):
+		p.beam((0, 0, 0.6), (0.18 * math.cos(a), 0.18 * math.sin(a), 0.95), (0.03, 0.03), "wood")
+	p.blob((0, 0, 1.2), 0.45, "leaf", 1.15)
+	for k, a in enumerate((0.3, 1.9, 3.5, 5.0)):
+		p.blob((0.3 * math.cos(a), 0.3 * math.sin(a), 1.0 + 0.12 * (k % 2)), 0.28, "leaf", 1.0)
+	return p.finish()
+
+
+DEN = [den_sofa, den_table, den_bar, den_shelves, den_screen, den_plant]
+
+
 OPS_BRIEFING = [trader, wardrobe_booth, records_wall, mastery_column, board_screen, war_table, brief_bench, holo_ring]
 
 
 if __name__ == "__main__":
-	build(OPS_BRIEFING + [turntable, lift, roll_door, tool_wall, tires, bay_plate, rack, rack_crates, fabricator, header, lambda: cradle("armory_cradle_long", 1.82, 1.05), lambda: cradle("armory_cradle_short", 1.0, 0.62),
+	build(DEN + OPS_BRIEFING + [turntable, lift, roll_door, tool_wall, tires, bay_plate, rack, rack_crates, fabricator, header, lambda: cradle("armory_cradle_long", 1.82, 1.05), lambda: cradle("armory_cradle_short", 1.0, 0.62),
 			lambda: cradle("armory_cradle_tall", 0.8, 2.3), runner, loadout_table, plinth, cubbies, chip_case, rig_wall])
