@@ -366,8 +366,10 @@ date in the same PR.
   the hand, in the gun model's space so they never drift. The gun hand
   brings the gun in and cants its well toward the off hand
   (`ActionPose.reload_from_eyes`, `reload_tilt`). One body for both views,
-  bots too; a newly drawn weapon is presented without the old forced lower
-  (`ActionPose.draw_present`). Checked by `tests/reload_motion_tests.gd`
+  bots too; a newly drawn weapon is held up at the ready for `draw_present` (0.45 s)
+  before it goes low, and a sidearm's hip hold sits at `hip_from_eyes_sidearm`
+  (-0.14 m below the eyes) so a pistol swap shows in first person too, from
+  the same pose as third. Checked by `tests/reload_motion_tests.gd`
   and `view_match_tests.gd`.
 - One body moving together (Caleb: the limbs did not look joined through one
   skeleton). The pack's clips never move a collarbone (the shoulder joint

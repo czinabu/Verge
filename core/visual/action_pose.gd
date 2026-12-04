@@ -532,7 +532,9 @@ var cheek_long := Vector2(0.4, 0.4)
 ## full aim), and the body blades `hip_stance_share` of the way into its
 ## aiming stance (`ads_stance`).
 var hip_from_eyes_long := Vector3(0.1, -0.32, -0.12)
-var hip_from_eyes_sidearm := Vector3(0.0, -0.23, -0.17)
+## (Raised from -0.23: a pistol that low sat under the first-person view, so
+## drawing it was barely seen. The pose is the same in both views.)
+var hip_from_eyes_sidearm := Vector3(0.0, -0.14, -0.17)
 ## A gun too heavy for the shoulder (`shoulders_never`, a spinning cannon)
 ## is braced low at the hips instead, the way a heavy gunner hangs it from
 ## a sling: the gun hand on its rear grip at the side of the hip, close in,
@@ -746,7 +748,7 @@ var actor: Actor
 var low_wanted := false
 ## How long a gun just drawn is held up at the ready (seconds) before it
 ## goes low at ease (`low_wanted`).
-var draw_present := 0.0
+var draw_present := 0.45
 var _drawn_left := 0.0
 var _shown_weapon: Variant = null
 ## How far the watch is raised to read (0 lowered, 1 up), eased, from the
