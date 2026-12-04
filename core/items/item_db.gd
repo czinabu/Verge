@@ -330,13 +330,13 @@ func _ready() -> void:
 
 	# Abilities
 	register("chip_blink", "Phase Step", Rarity.RARE, 900, ["ability", "blink"],
-			{"effect": "blink", "cooldown": 8.0, "blink_range": 9.0},
+			{"effect": "blink", "cooldown": 8.0, "windup": 0.12, "blink_range": 9.0},
 			"Step nine meters in the direction you aim. Stops short of walls.")
 	register("chip_barrier", "Kinetic Barrier", Rarity.UNCOMMON, 650, ["ability", "barrier"],
-			{"effect": "barrier", "cooldown": 20.0, "duration": 4.0, "damage_reduction": 0.6},
+			{"effect": "barrier", "cooldown": 20.0, "windup": 0.15, "duration": 4.0, "damage_reduction": 0.6},
 			"For four seconds you take 60% less damage from bullets and blades.")
 	register("chip_pulse", "Shock Pulse", Rarity.RARE, 850, ["ability", "pulse"],
-			{"effect": "pulse", "cooldown": 16.0, "pulse_radius": 6.5, "pulse_damage": 18.0,
+			{"effect": "pulse", "cooldown": 16.0, "windup": 0.3, "pulse_radius": 6.5, "pulse_damage": 18.0,
 			"pulse_stagger": 1.3},
 			"A shockwave that hurts and staggers everyone near you.")
 

@@ -1208,6 +1208,8 @@ static func ability_text(ability: Ability) -> String:
 	if not ability.enabled:
 		return ""
 	var name := ability.display_name.to_upper()
+	if ability.is_winding():
+		return "%s CHARGING" % name
 	if ability.is_active():
 		return "%s %.1f" % [name, ability.active_left]
 	if ability.cooldown_left > 0.0:
@@ -1919,14 +1921,23 @@ func vital_cells(p: Actor, ink: Color) -> Array[Dictionary]:
 	if ability.enabled:
 		var share := 1.0
 		var value := "RDY"
-		if ability.is_active():
+		# In the chip's own colour while it is ready, bright while it charges
+		# (as its port on the arm flares, `ChipView`).
+		var chip_ink := ink.lerp(ChipView.color_of(ability.effect), 0.7)
+		if ability.is_winding():
+			share = ability.charge()
+			value = "CHG"
+			chip_ink = ChipView.color_of(ability.effect).lightened(0.35)
+		elif ability.is_active():
 			share = ability.active_left / maxf(ability.duration, 0.01)
 			value = "%.1f" % ability.active_left
 		elif ability.cooldown_left > 0.0:
 			share = 1.0 - ability.cooldown_left / maxf(ability.cooldown, 0.01)
 			value = str(ceili(ability.cooldown_left))
+		elif ability.is_ready():
+			chip_ink = ChipView.color_of(ability.effect)
 		cells.append({"kind": "ability", "share": clampf(share, 0.0, 1.0), "value": value,
-				"label": ability.display_name.to_upper(), "ink": ink, "warn": false})
+				"label": ability.display_name.to_upper(), "ink": chip_ink, "warn": false})
 	return cells
 
 
