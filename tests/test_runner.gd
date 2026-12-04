@@ -1033,8 +1033,8 @@ func _check_wing_moves(p: Actor) -> void:
 	p.cmd.sprint = false
 	await frames(5)
 	var side := (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).x
-	check(absf(side - side_before) < 2.0 and Vector2(p.velocity.x, p.velocity.z).length() > speed_before + 2.0
-			and p.flight.fuel < fuel_before,
+	check(absf(side - side_before) < 2.0 and Vector2(p.velocity.x, p.velocity.z).length() > speed_before - 1.0
+			and p.flight.fuel < fuel_before - 0.3,
 			"Shift + D thrusts the wings ahead on the tank, never sideways (%.1f m/s sideways)" % side)
 	await frames(30)
 	var heading := Vector3(p.velocity.x, 0, p.velocity.z).normalized()

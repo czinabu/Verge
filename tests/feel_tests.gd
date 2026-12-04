@@ -146,7 +146,7 @@ static func _test_wings(t: Node) -> void:
 	var carried := Vector2(p.velocity.x, p.velocity.z).length()
 	t.check(kicked > cruising + p.flight.glide_boost * 0.5 and p.flight.fuel < p.flight.fuel_max,
 			"Shift held in a glide thrusts you ahead on the tank (%.1f to %.1f m/s)" % [cruising, kicked])
-	t.check(carried > cruising + p.flight.glide_boost * 0.4 and view.angle_to(Vector3(p.velocity.x, 0, p.velocity.z).normalized()) < 0.05,
+	t.check(carried > cruising + 2.0 and view.angle_to(Vector3(p.velocity.x, 0, p.velocity.z).normalized()) < 0.05,
 			"and the glide carries that speed on the way you face (%.1f m/s a second later)" % carried)
 	# Shift + D is the same boost: wings never dash sideways.
 	await t.frames(120)
