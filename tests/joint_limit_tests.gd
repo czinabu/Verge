@@ -59,6 +59,7 @@ const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 ## The most any bone is clamped in play, in degrees, by kind of weapon
 ## held and the way of moving.
 const GAME_SLACK := {
+	"rifle_carbine, stand hip": 9,
 	"rifle_carbine, stand": 13,
 	"rifle_carbine, stand aim": 32,
 	"rifle_carbine, walk": 20,
