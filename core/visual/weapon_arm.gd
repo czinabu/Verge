@@ -169,7 +169,7 @@ var _aim_arm_turns := {}
 ## pose, and eased back at `reach_pull_return` (m/s) once there is room.
 var _reach_pull := Vector3.ZERO
 var reach_pull_gain := 0.6
-var reach_pull_return := 0.05
+var reach_pull_return := 0.2
 var reach_pull_limit := 0.26
 ## How far the pull may lift a long gun (a heavy weapon, held low at the
 ## hips, and a sidearm, with no stock, may come up the whole way).
