@@ -61,10 +61,11 @@ jobs:
     # Some other label added: nothing changed, so nothing to run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
-    # The tier takes about thirteen minutes on a hosted runner now (it was
-    # nine), and slow runners were cut off at fifteen with every test
-    # passing so far, which turned main red.
-    timeout-minutes: 25
+    # The tier takes 23 to 24 minutes on main now (thirteen, then nine,
+    # before), and runs were cut off at the limit with every test passing
+    # so far, which turned PRs red on time alone. Raise this again, with the
+    # measured time, whenever it climbs back near the limit.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-godot
