@@ -878,7 +878,7 @@ var joint_limits: JointLimits
 ## are), keep their joint limits; further off a joint past its range is
 ## too small to see, and the limits cost about 0.1 ms a body.
 var joint_limit_step := 1
-var joint_limit_range := 12.0
+var joint_limit_range := 8.0
 ## How far the camera saw this body at its last pose (metres, scaled by
 ## its zoom; 0 without a camera).
 var _seen := 0.0
@@ -1298,7 +1298,9 @@ func _process(delta: float) -> void:
 		# only shows on a body posed every frame.
 		arm.fine = _detail_every == 1
 	if joint_limits != null:
-		joint_limits.active = _detail_every <= joint_limit_step and _seen < joint_limit_range
+		var keeps := _detail_every <= joint_limit_step and _seen < joint_limit_range
+		if joint_limits.active != keeps:
+			joint_limits.active = keeps
 	_update(step)
 	if held and _player:
 		_player.speed_scale *= impact_slow

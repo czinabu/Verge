@@ -530,6 +530,12 @@ func _solve_limb(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, ro
 	if not root_moved and not hinge_off and not twist_off:
 		_passed[index] = 0.0
 		return
+	if not root_moved and not hinge_off:
+		# Only the hand twisted past the wrist: the forearm takes the
+		# excess, turned about its own length, and the hand is turned back
+		# as much, so it keeps where and how it held (no limb to lay).
+		_pass_twist(skeleton, limb, index, hinge_read.z)
+		return
 	var end_pose: Transform3D = target[0]
 	var parent_pose := _root_pose
 	var parent_turn := _root_turn
@@ -594,6 +600,40 @@ func _solve_limb(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, ro
 	skeleton.set_bone_pose_rotation(end.bone, best[3])
 
 
+## How far (radians) the forearm takes of a hand twisted `twist` past
+## the wrist (its own twist now `hinge_twist`): the way round nearest
+## `last_pass`, so the forearm never flips over between frames.
+static func _twist_over(hinge: Joint, end: Joint, twist: float, hinge_twist: float, last_pass: float) -> float:
+	var chosen := INF
+	var passed := 0.0
+	for way: float in [twist, twist - TAU, twist + TAU]:
+		var over := way - clampf(way, end.twist.x, end.twist.y)
+		over = clampf(hinge_twist + over, hinge.twist.x, hinge.twist.y) - hinge_twist
+		var score := _excess_twist(end, way - over) + absf(over - last_pass) * 0.25
+		if score < chosen:
+			chosen = score
+			passed = over
+	return passed
+
+
+## The forearm turned about its length by what the hand is twisted past
+## the wrist, the hand turned back by as much (`_twist_over`).
+func _pass_twist(skeleton: Skeleton3D, limb: Limb, index: int, hinge_twist: float) -> void:
+	var end := limb.end
+	var end_rotation := skeleton.get_bone_pose_rotation(end.bone)
+	var over := _twist_over(limb.hinge, end, _read(end, end_rotation).z, hinge_twist, _passed[index])
+	_passed[index] = over
+	if watch:
+		limbs_fixed += 1
+	if not clamp or absf(over) < 0.0001:
+		return
+	var turn := Quaternion(Vector3.UP, over)
+	var back := turn.inverse()
+	skeleton.set_bone_pose_rotation(limb.hinge.bone, skeleton.get_bone_pose_rotation(limb.hinge.bone) * turn)
+	skeleton.set_bone_pose_rotation(end.bone, back * end_rotation)
+	skeleton.set_bone_pose_position(end.bone, back * skeleton.get_bone_pose_position(end.bone))
+
+
 ## The limb laid with its elbow or knee swung `swivel` round the line from
 ## its root to its end (turns are the skeleton's, `parent` the bone it
 ## hangs from): [cost, upper, hinge and end rotations, swivel, how far the
@@ -631,14 +671,7 @@ func _lay(limb: Limb, parent: Quaternion, hip: Vector3, knee: Vector3, foot: Vec
 		# the way nearest last frame's is kept, so the forearm never
 		# flips over between frames.
 		var twist := end_read.z
-		var chosen := INF
-		for way: float in [twist, twist - TAU, twist + TAU]:
-			var over := way - clampf(way, end.twist.x, end.twist.y)
-			over = clampf(hinge_twist + over, hinge.twist.x, hinge.twist.y) - hinge_twist
-			var score := _excess_twist(end, way - over) + absf(over - last_pass) * 0.25
-			if score < chosen:
-				chosen = score
-				passed = over
+		passed = _twist_over(hinge, end, twist, hinge_twist, last_pass)
 		if absf(passed) > 0.0001:
 			var turn := Quaternion(Vector3.UP, passed)
 			lower = lower * turn

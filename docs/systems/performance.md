@@ -353,4 +353,8 @@ The view (each frame, on the main thread):
   whole frame bench against main moved inside its noise (main itself
   read 17.2 to 19.8 ms median across runs). Still to measure on the
   reference PC; if it shows, lower the range or lay a limb only every
-  other frame.
+  other frame. On the reference PC (Ashfront, 24 bots, third person, 3
+  alternating runs each) the median went from 10.65 to 11.01 ms, the
+  limits themselves 0.16 ms of it for 1.7 bodies; the range then came
+  down to 8 m and a hand twisted past the wrist alone no longer lays its
+  arm again.

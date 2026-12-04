@@ -790,7 +790,9 @@ third person bend the same.
   it stays where the pose had it, since a frame-to-frame swing of it
   shows. A hand's turn past the wrist's range is the forearm's
   (`passes_twist`), the way round nearest last frame's, so a forearm
-  never flips over between frames.
+  never flips over between frames; when that twist is all that is wrong,
+  the forearm and hand are turned about the forearm's length and nothing
+  is laid again (`_pass_twist`).
 - Then every limited bone is clamped into its range, and every bone but
   the hips keeps its length (a foot pushed off the end of its shin is put
   back). An arm (`holds`) still past its range after it was laid is left
@@ -812,7 +814,8 @@ third person bend the same.
   moved, which is most of what it costs (about 120 us a body posed every
   frame on a cloud runner, `COST_US` in the test). Only bodies posed every
   frame (`ActorSkin.joint_limit_step`, the same bodies whose weapon arm is
-  `fine`) keep it: further off a joint past its range is too small to
+  `fine`) and nearer the camera than `ActorSkin.joint_limit_range` (8 m)
+  keep it: further off a joint past its range is too small to
   see, and baked far copies (`FarBodies`) cost no posing at all.
 - See it: `visual_check.tscn -- <dir> --joint-limits-only` films each gun
   through the moves where the hooks bend a body most, the limits only
