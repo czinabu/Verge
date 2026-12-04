@@ -862,6 +862,12 @@ var phone_screen: Material
 var locomotion: Node
 ## A person's hand-keyed melee clips (`MeleeClips`), null for any other body.
 var clips: Node
+## Keeps every joint in a person's range, the last step of each pose
+## (`JointLimits`); null for a body whose rig it has no limits for.
+var joint_limits: JointLimits
+## Bodies posed this many frames apart or closer keep their joint limits;
+## further off (`detail_step`) a joint past its range is too small to see.
+var joint_limit_step := 2
 ## Frames between poses now (see `detail_ranges`), frames since the last one
 ## and the time they add up to.
 var _detail_every := 1
@@ -981,6 +987,9 @@ func _ready() -> void:
 		skeleton.add_child(aim)
 	if skeleton:
 		_setup_glide_pose(skeleton, def)
+		# Last of every hook: whatever the clips and hooks did, no joint
+		# shows past a person's range (`JointLimits`).
+		_add_joint_limits(skeleton, def)
 		skeleton.skeleton_updated.connect(_note_head)
 
 	# The greybox capsule stays as the actor's body node, but draws nothing.
@@ -1274,6 +1283,8 @@ func _process(delta: float) -> void:
 		# The arm's finer work (steering a swinging arm clear of the trunk)
 		# only shows on a body posed every frame.
 		arm.fine = _detail_every == 1
+	if joint_limits != null:
+		joint_limits.active = _detail_every <= joint_limit_step
 	_update(step)
 	if held and _player:
 		_player.speed_scale *= impact_slow
@@ -6943,6 +6954,21 @@ func _setup_glide_pose(skeleton: Skeleton3D, def: Dictionary) -> void:
 	hook.name = "GlidePose"
 	hook.run = _pose_glide
 	skeleton.add_child(hook)
+
+
+## Adds the joint limits after every other hook, for a rig `JointLimits`
+## knows (a skin may name one with "joint_limits", or "" for none).
+func _add_joint_limits(skeleton: Skeleton3D, def: Dictionary) -> void:
+	var rig: String = def.get("joint_limits", "auto")
+	if rig == "":
+		return
+	var limits := JointLimits.new()
+	limits.name = "JointLimits"
+	if not limits.setup(skeleton, "" if rig == "auto" else rig):
+		limits.free()
+		return
+	skeleton.add_child(limits)
+	joint_limits = limits
 
 
 ## [bones..., side] for a limb, or [] if the skeleton lacks any of them.
