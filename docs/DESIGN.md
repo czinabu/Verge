@@ -3028,7 +3028,9 @@ movement keys are for moving and dodging.
   the side the next cut would (`combo_heavy_speed`).
 - **The dodge (Alt).** On the ground it is always a roll (the pack's Roll
   clip), whatever rig is worn (Caleb's call, so Alt is the dash in the air
-  and the roll on the ground for everyone): about 4 m, keeping a run's pace
+  and the roll on the ground for everyone), any way the move keys point
+  (the body turns to roll that way, even straight back, and turns to the
+  aim again as it stands): about 4 m, keeping a run's pace
   up to a sprint, and the body is hit as low as it tumbles (crouched hit
   zones through the middle of the roll). In the air a rig with an air dash
   dashes; otherwise boots jet sidestep (with their graze window against
