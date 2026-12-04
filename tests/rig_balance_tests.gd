@@ -130,10 +130,10 @@ static func _test_jetpack(t: Node) -> void:
 	var carried := Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length()
 	t.check(boost > 43.0 and boost < 48.0, "a held cruise lasts about 45 s on a full bar (%.1f s)" % boost)
 	t.check(carried > 900.0 and carried < 1060.0, "a full bar of cruise carries about 1 km (%.0f m)" % carried)
-	# The straight-line rocket (Caleb's call): a bar of its cruise goes
-	# further than a bar of the wings' soar, which win on height and dives.
+	# Gliding sips less than thrust (Caleb's call): a bar of the wings'
+	# soar still goes further than the straight-line rocket's cruise.
 	var soar: float = float(ItemDB.item_stats("wings_glide")["glide_speed"]) * 100.0 / float(ItemDB.item_stats("wings_glide")["glide_heat"])
-	t.check(carried > soar, "a jetpack goes further on a bar of cruise (%.0f m) than wings on a bar of soaring (%.0f m)" % [carried, soar])
+	t.check(carried < soar, "wings go further on a bar of soaring (%.0f m) than a jetpack on a bar of cruise (%.0f m)" % [soar, carried])
 	await _test_boost_is_travel(t, p)
 	p.cmd = ActorCommand.new()
 	arena.queue_free()
@@ -206,7 +206,7 @@ static func _test_boost_is_travel(t: Node, p: Actor) -> void:
 	t.check(now.dot(Vector2(view.x, view.z)) > 0.95, "let go, the boost comes round onto the view")
 
 
-## Wings: about 45 s of glide stamina that refills on the ground only (in about
+## Wings: about 55 s of glide stamina that refills on the ground only (in about
 ## 5 s), two boosts a flight, and a glide at 20 m/s that dives to 30.
 static func _test_wings(t: Node) -> void:
 	var arena := _arena(t, Vector3(0, 0, 9400), Vector3(80, 1, 1600))
@@ -220,8 +220,13 @@ static func _test_wings(t: Node) -> void:
 	p.global_position.y = 400.0
 	p.velocity = Vector3(0, -1, -15)
 	p.cmd.jump = true
+	await t.frames(120)
+	t.check(f.is_gliding and f.heat < 0.5, "a plain glide is free: it spends none of the bar (%.1f)" % f.heat)
+	p.global_position.y = 400.0
+	p.cmd.sprint = true
 	var glide := await _until(t, func() -> bool: return f.overheated, 80.0)
-	t.check(absf(glide - 45.0) < 1.5 and not f.is_gliding, "a full bar of glide stamina lasts about 45 s (%.1f s)" % glide)
+	t.check(absf(glide - 55.0) < 1.5 and not f.is_gliding, "a full bar of soaring lasts about 55 s (%.1f s)" % glide)
+	p.cmd.sprint = false
 	f.charges = 0
 	p.cmd.jump = false
 	await _until(t, func() -> bool: return p.is_on_floor(), 30.0)

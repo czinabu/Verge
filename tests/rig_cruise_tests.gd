@@ -144,7 +144,7 @@ static func _wings(t: Node) -> void:
 	t.check(f.is_soaring and f.is_gliding and absf(p.global_position.y - y) < 0.5 and absf(_flat_speed(p) - f.glide_speed) < 0.5,
 			"held Shift soars level at its 20 m/s cruise, jump let go (%.1f m/s, %.1f m)" % [_flat_speed(p), p.global_position.y - y])
 	var rate := (f.heat - heat) / 3.0
-	t.check(absf(rate - f.glide_heat) < 0.1, "a soar spends glide stamina, %.1f a second, a bar in about 62 s" % rate)
+	t.check(absf(rate - f.glide_heat) < 0.1, "a soar spends glide stamina, %.1f a second, a bar in about 55 s" % rate)
 	p.cmd.move.y = -1.0
 	await t.frames(30)
 	y = p.global_position.y
