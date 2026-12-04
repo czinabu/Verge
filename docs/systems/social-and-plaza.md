@@ -222,7 +222,8 @@ date in the same PR.
   distances (`DETAIL_RANGES`, `ActorSkin.detail_ranges`). They look at people
   near them and step out of their way. The people you talk to stand at the
   map's "talker" markers; "talk:<id>" portals make them answer in a speech
-  card over their head (`SpeechPanel`, in the world, never on the screen).
+  card over their head (`SpeechPanel`, `core/social/speech_panel.gd`, in the
+  world, never on the screen; the players' quick-chat lines use the same card).
   Every counter (a shop, the clan hall) has a keeper, a talker the
   counter's portal names in its "keeper" meta, who greets whoever uses it
   (`PlazaLocals.greet`); a talker's own lines are the marker's "lines" meta

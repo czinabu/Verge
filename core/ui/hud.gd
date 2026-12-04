@@ -3846,6 +3846,8 @@ class EmoteHolo:
 	var down := 0.2
 	var left := 0.3
 	var radius := 0.1
+	## The outer ring (the quick-chat lines) against the inner's radius.
+	var outer := 1.8
 	## Seen from further than this, the ring grows to read as big.
 	var read_at := 0.6
 	const INK := Color(0.45, 0.95, 1.0)
@@ -3856,9 +3858,10 @@ class EmoteHolo:
 
 	func _ready() -> void:
 		top_level = true
-		for id: String in Emotes.IDS:
+		# Both rings: the emotes, then the quick-chat lines further out.
+		for i in Emotes.wheel_size():
 			var label := Label3D.new()
-			label.text = Emotes.name_of(id).to_upper()
+			label.text = Emotes.wheel_label(i).to_upper()
 			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			label.no_depth_test = true
 			label.shaded = false
@@ -3909,13 +3912,15 @@ class EmoteHolo:
 		global_position = middle
 		var r := radius * grow
 		var picked := controller.emote_wheel_pick
+		var picked_ring := Emotes.wheel_ring(picked)
 		for i in _labels.size():
 			var label := _labels[i]
-			var dir := Emotes.slice_dir(i)
-			label.global_position = middle + (right * dir.x - up * dir.y) * r
+			var dir := Emotes.wheel_dir(i)
+			var ring := Emotes.wheel_ring(i)
+			label.global_position = middle + (right * dir.x - up * dir.y) * r * (1.0 if ring == 0 else outer)
 			var on := i == picked
 			label.pixel_size = 0.0006 * grow * (1.25 if on else 1.0)
-			label.modulate = Color(INK.r, INK.g, INK.b, 1.0 if on else 0.55)
+			label.modulate = Color(INK.r, INK.g, INK.b, 1.0 if on else (0.55 if ring == picked_ring else 0.35))
 		# The ring, the picked slice's mark and the beam up from the watch.
 		_mesh.clear_surfaces()
 		_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
@@ -3925,11 +3930,12 @@ class EmoteHolo:
 				var a := TAU * float(k + e) / float(steps)
 				_mesh.surface_set_color(Color(INK.r, INK.g, INK.b, 0.25))
 				_mesh.surface_add_vertex(middle + (right * sin(a) + up * cos(a)) * r * 0.72)
-		var dir := Emotes.slice_dir(picked)
+		var dir := Emotes.wheel_dir(picked)
+		var reach := 0.72 if picked_ring == 0 else outer * 0.8
 		_mesh.surface_set_color(Color(INK.r, INK.g, INK.b, 0.9))
 		_mesh.surface_add_vertex(middle + (right * dir.x - up * dir.y) * r * 0.2)
 		_mesh.surface_set_color(Color(INK.r, INK.g, INK.b, 0.9))
-		_mesh.surface_add_vertex(middle + (right * dir.x - up * dir.y) * r * 0.72)
+		_mesh.surface_add_vertex(middle + (right * dir.x - up * dir.y) * r * reach)
 		_mesh.surface_set_color(Color(INK.r, INK.g, INK.b, 0.5))
 		_mesh.surface_add_vertex(wrist)
 		_mesh.surface_set_color(Color(INK.r, INK.g, INK.b, 0.05))

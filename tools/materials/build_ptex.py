@@ -29,6 +29,8 @@ MATERIALS = {
     # World surfaces (assets/textures/<Name>, exported by export_surfaces.ps1)
     "concrete_cast": (1.5, 4.5),
     "steel_worn": (2.0, 2.5),
+    "glacial_ice": (1.5, 3.0),
+    "frost_rock": (2.0, 6.0),
 }
 
 

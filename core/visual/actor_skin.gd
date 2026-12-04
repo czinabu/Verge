@@ -1376,6 +1376,8 @@ func _enlist_far() -> void:
 func can_go_far() -> bool:
 	if worn_view or _impact_hold > 0.0 or actor.vehicle != null or actor.is_cloaked():
 		return false
+	if chip_view != null and chip_view.busy():
+		return false
 	if actor.is_dead:
 		return true
 	return actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.materialize_left <= 0.0 \
@@ -1540,6 +1542,7 @@ func _update(delta: float) -> void:
 	_update_vitals()
 	_update_phone()
 	_update_watch_glow(delta)
+	_update_chip(delta)
 	_update_cloak()
 	_update_breath(delta)
 	_update_materialize()
@@ -6061,6 +6064,31 @@ func _set_toy_digitized(done: float) -> void:
 		geometry.transparency = clampf(1.0 - done, 0.0, 1.0) * 0.9
 		geometry.material_overlay = _toy_mat if done < 1.0 else null
 	_toy_mat.set_shader_parameter("done", done)
+
+
+## The ability chip as it is seen (`ChipView`): its port on the left
+## forearm and what it does when it fires, made once a chip is worn.
+var chip_view: ChipView
+
+
+func _update_chip(delta: float) -> void:
+	if chip_view == null:
+		if not actor.ability.enabled:
+			return
+		chip_view = ChipView.new()
+		chip_view.name = "ChipView"
+		add_child(chip_view)
+		chip_view.setup(actor, self)
+	chip_view.step(delta)
+
+
+## The body's one-piece shadow copy (`_update_shadow_body`), or null: a
+## skinned mesh of everything the body shows, which `ChipView` draws as
+## Phase Step's afterimage.
+func shadow_copy() -> MeshInstance3D:
+	if _shadow_body != null and is_instance_valid(_shadow_body):
+		return _shadow_body
+	return null
 
 
 ## A raised watch (`ActorCommand.watch_up`) glows on the left wrist, so

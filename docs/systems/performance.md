@@ -60,7 +60,9 @@ a scenery army, a new prop kit):
    "without <node>"). Anything over 500 draws gets a look.
 3. `tools/profile/profile.gd -- --out <dir> --window --visual -- --world
    <id> --look --seed 7 --bots <budget>`: which script functions and
-   renderer passes the frame goes to.
+   renderer passes the frame goes to. Add `--spikes 0.03` when the slowest
+   game tick is over budget: it lists what the slowest 3% of ticks spend
+   more than the average tick, which the averages hide.
 4. `battle_bench` and `server_bench` for the server side, as CLAUDE.md
    says.
 5. Put the numbers in the PR, against the table above. Headless
@@ -207,6 +209,33 @@ The view (each frame, on the main thread):
   about 10.5 ms (budget 9), and at 20 enemies (two and a half times the cap)
   56 frames passed 50 ms, each where a body arrived (ticks up to 61 ms),
   though the median held 5.3 ms. Both are for the tick, not the look.
+- Dec 2026, Frostline's walls (overhaul phase 2), reference PC, 8 enemies,
+  30 s. Cladding the wall slabs in scanned cliff faces (two a slab, a rim
+  row and six icefalls, `PlanetProps.field`) left the frame flat: first
+  person 4.58 ms against main's 4.54, third 4.46 against 4.75, draws 2,075
+  against 2,134 (the slabs' own meshes and shadows hidden; the faces, 48
+  batches, cost about 105 draws with their shadows), GPU +0.2 ms and
+  +138k primitives. A scan stretched one way to fit a box smeared into a
+  smooth sheet: scale scans evenly and stack them instead.
+- Dec 2026, Frostline's icefalls as Blender curtains (three variants,
+  about 3,000 triangles each, one MultiMesh a variant, worn in the
+  GlacialIce surface), reference PC, 8 enemies, 30 s, two back-to-back
+  sets against the build before: no measurable cost. First person 4.91 ms
+  against 5.34, third 5.79 against 5.56; the second set alone tied (4.82
+  against 4.84, 5.45 against 5.46). GPU identical, about 10k fewer
+  primitives, third person +7 draws. The same build's own spread on this
+  bench is about 1.2 ms of median and about 100 draws from run to run:
+  compare two builds back to back, alternating, never against an old log.
+- Dec 2026, Frostline's walls rebuilt as a continuous cliff band (Blender
+  pieces, 4,200 and 5,200 triangles, one MultiMesh a model and 120 m of
+  valley, in place of the clad slabs and scans; Blender boulders for the
+  cover rocks; FrostRock on the glacier's rock), reference PC, 8 enemies,
+  30 s, two back-to-back sets against the build before. First person
+  4.58 ms against 5.25, third 5.38 against 6.14; draws 1,677 against
+  1,903 (first) and 1,842 against 2,080 (third), in every pair; GPU
+  +0.36 ms and about +170k primitives, from the band's triangles. One frame
+  over 50 ms in first person in each run (none before), inside the budget's
+  five. The slowest game tick, 10 to 11 ms, is unchanged from before.
 - Dec 2026, the Concourse, cloud renderer (`--hub-only`, the map alone).
   Market Row's 28 displays were 1,007 meshes, 929 casting shadows: the
   plaza view drew 3,099 calls, Market Row 2,399, the skyline 2,851. Baked
@@ -253,3 +282,32 @@ The view (each frame, on the main thread):
   skybridge 28 to 38. The most any view gained is 105 (the lookout and
   the overview, where every tower and shop is in frame), against Phase
   2's +150. Frame times on the reference PC are still to measure.
+- Dec 2026, the game tick, headless on a 4-core cloud Xeon (Ashfront at
+  24 bots, `tools/profile/profile.gd --spikes 0.03`). The slowest 3% of
+  ticks ran about 8 ms against a 3 ms average, and the one thing they spent
+  far more on was bots' new paths (`is_navigation_finished`, where the
+  agent searched): 2.8 ms in those ticks against 0.2 on average. Godot
+  checks every polygon of the map for a path's two ends, so a path cost
+  about 2 ms on Ashfront's 31,000 polygons, and two in a tick
+  (`PATHS_PER_TICK`) up to 8 ms. Cutting the mesh into 48 m tiles and
+  searching only the tiles round a path's ends (`NavTiles`, bots.md)
+  brought a path to about 0.2 ms in a bench of the baked mesh alone (0.7
+  in the game) and the paths' share of the slowest ticks to 0.35 to 0.5
+  ms. The slowest tick each second (the bench's `physics tick`) went from
+  9.3 to 10.1 ms to 6.7 to 7.8 ms in three paired runs, but the same pairs
+  run again later swung 7.0 to 9.2 ms either way: on a shared cloud
+  machine the rest of a slow tick is noise spread over every function,
+  so only the reference PC says where a world's slowest tick now stands.
+  Frostline at 20 bots: 8.6 to 8.8 ms to 7.3 to 7.8 ms, then 7.0 to 7.5
+  against 6.7 to 7.3. The big battle bench's average tick is unchanged
+  (13.6 against 13.6 ms, 12.4 against 12.5), with no navigation errors
+  and as many stuck bots as main.
+  On the reference PC (windowed, render thread, alternating runs) the
+  slowest tick each second on Ashfront at 24 bots went from 10.2 and 8.6
+  ms to 6.1 and 6.3 ms, now under the 9 ms budget; Frostline at 8 bots
+  from 10.2 and 10.3 to 9.7 and 9.8 ms, still over; Frostline at 20 bots
+  15.2 against 15.9 (one run each, noise). What is left in Ashfront's
+  slowest ticks is bodies arriving: baking a far copy's LODs
+  (`ImporterMesh.generate_lods`, about 2 ms), binding armor, building the
+  legs and fitting worn gear, all in the tick the body arrives. Frostline's
+  slowest tick still needs its own profile on the PC.
