@@ -231,17 +231,14 @@ static func run(t: Node) -> void:
 				int(Worlds.get_world("ashfront").sign_out_time * 60.0) + 600)
 		t.check(main.raid != null and main.raid.world.safe_zone, "leaving the world leads back to the plaza")
 		if main.raid != null and main.raid.player != null:
-			var back_gate: Node3D = null
-			for node in t.get_tree().get_nodes_in_group("portal"):
-				if main.raid.map.is_ancestor_of(node) and node.get_meta("destination", "") == "world:ashfront":
-					back_gate = node
-			var off: Vector3 = main.raid.player.global_position - back_gate.global_position
-			t.check(Vector2(off.x, off.z).length() < float(back_gate.get_meta("radius", 2.0)) + 4.0,
-					"and you arrive in front of that world's gate (%.1f m)" % Vector2(off.x, off.z).length())
+			var centre: Vector3 = main.raid.map.get("ARRIVAL")
+			var off: Vector3 = main.raid.player.global_position - centre
+			t.check(Vector2(off.x, off.z).length() < 14.0,
+					"and you arrive on the ring round the spire, like every arrival (%.1f m)" % Vector2(off.x, off.z).length())
 		main.use_portal("home")
 		await t._wait_until(func() -> bool: return main.base != null, 600)
 		t.check(main.base != null and main.raid == null and main.hub.in_lobby(),
-				"the quarters door opens your home base on the server's stash")
+				"the lift home opens your home base on the server's stash")
 		t.check(main.base != null and main.base.door.get_prompt().contains("Back to"),
 				"the base's door leads back to the plaza")
 		# Out the way the door goes, through a squad portal to the plaza.

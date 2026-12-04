@@ -33,17 +33,18 @@ static func run(t: Node) -> void:
 		return
 	t.check("dmr_longshot" in me.gear_items and "frame_bulwark" in me.gear_items and not "rifle_scrap" in me.gear_items,
 			"base to hub: you arrive wearing the loadout you left your base with")
-	# A client builds the plaza a step a frame (`PlazaMap._spread`), the
-	# quarters a few steps in: wait for its door rather than read it early.
+	# A client builds the plaza a step a frame (`PlazaMap._spread`): wait
+	# for its lift home rather than read it early.
 	await t._wait_until(func() -> bool: return _door(t, main, "home") != null, 600)
 	var home_door := _door(t, main, "home")
-	t.check(home_door != null, "the plaza builds its quarters door")
+	t.check(home_door != null, "the plaza builds its lift home")
 	if home_door == null:
 		await _done(t, main)
 		return
-	var off := me.global_position - home_door.global_position
-	t.check(Vector2(off.x, off.z).length() < float(home_door.get_meta("radius", 2.0)) + 4.0,
-			"and you come out at the quarters door, the way back to your base (%.1f m)" % Vector2(off.x, off.z).length())
+	var ring: Vector3 = main.raid.map.get("ARRIVAL")
+	var off := me.global_position - ring
+	t.check(Vector2(off.x, off.z).length() < 14.0,
+			"and you come out on the ring round the spire, beside the lift home (%.1f m)" % Vector2(off.x, off.z).length())
 
 	# A change made out there is your change at home too.
 	main.net.equip("primary", "rifle_carbine")
@@ -95,14 +96,15 @@ static func run(t: Node) -> void:
 				"with the loadout as it stands at home")
 		world_id = next_id
 
-	# Back to the plaza, in front of the gate you used.
+	# Back to the plaza: every arrival comes out on the ring round the
+	# spire, whichever world you were in (Caleb's "centre always").
 	main._return_to_lobby({})
 	await t._wait_until(func() -> bool: return main.raid != null and main.raid.player != null and main.raid.world.safe_zone, 1200)
 	if main.raid != null and main.raid.player != null:
-		var gate := _door(t, main, "world:" + world_id)
-		off = main.raid.player.global_position - gate.global_position
-		t.check(Vector2(off.x, off.z).length() < float(gate.get_meta("radius", 2.0)) + 4.0,
-				"world to hub: you arrive in front of that world's gate (%.1f m)" % Vector2(off.x, off.z).length())
+		var centre: Vector3 = main.raid.map.get("ARRIVAL")
+		off = main.raid.player.global_position - centre
+		t.check(Vector2(off.x, off.z).length() < 14.0,
+				"world to hub: you arrive on the ring round the spire (%.1f m)" % Vector2(off.x, off.z).length())
 	else:
 		t.check(false, "world to hub: you are back in the plaza")
 

@@ -206,7 +206,11 @@ residences and Sola at the arena, besides:
   planters). Three grand layouts cost far more (Caleb's call, December
   2026): the **Atrium** (a hall two floors high under a skylight, four
   rooms off its floor and three off a balcony above, reached by a stair up
-  each side), the **Hangar** and the **Cliffside** (both still to come).
+  each side), the **Hangar** (a vast arched hangar with a gunship parked
+  on its floor, rooms off the floor and off catwalks above) and the
+  **Cliffside** (a long glass gallery built into a cliff face, four
+  rooms off its back wall and the other three down a corridor, looking
+  out over a valley at a landing deck on the rock with a gunship on it).
   Each room has three styles that lay out what it holds
   differently: the armory's wall rack, vault (an island rack) or gallery
   (long guns in lit cases); the briefing room's war table, theatre (rows of
@@ -2384,7 +2388,7 @@ other place too, by way of a sign-out).
   - **Your home base:** every world, the arena, and the plaza (the same
     trip as the base's door).
   - **The plaza (a safe zone):** every world, the arena, and home (the same
-    trip as the quarters door).
+    trip as the lift home).
   - **Out in a world:** home first, then every other world, the arena and
     the plaza. Every one of them is a sign-out (below): your gear goes home
     first and the trip goes on from your base, so nothing carried goes from
@@ -2545,8 +2549,9 @@ fought over and lost like anything else.
   and they are at risk like any other gear: on a death they drop in the bag.
   The scrap kit's safety net always brings one small stack for its gun, so
   nobody deploys with nothing to load.
-- **Finding it.** Caches and bodies hold rounds (a bot drops some of the
-  kind it fired), ammo cans lie in the map litter, the fabricator crafts
+- **Finding it.** An ammo can stands beside every cache with one stack and
+  fills again like the cache, bodies hold rounds (a bot drops some of the
+  kind it fired), the fabricator crafts
   each kind from scrap, and the market sells it. A Depot banks it like any
   other loot.
 - **Energy guns recharge.** An energy gun's mag is a battery. It refills on

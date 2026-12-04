@@ -412,6 +412,12 @@ static func pack_text(p: Actor) -> String:
 	var pack := "Pack %d/%d · %s" % [p.inventory.items.size(), p.inventory.capacity, CarryLoad.label(p.carry_kg())]
 	if not p.inventory.items.is_empty():
 		pack += " · worth %d" % p.inventory.total_value()
+	# Rounds of each kind carried, opened stacks and packed ones (`Ammo`).
+	if p.ammo_from_pack:
+		for kind: String in Ammo.STACKS:
+			var rounds := Ammo.count(p, kind)
+			if rounds > 0:
+				pack += " · %d %s" % [rounds, Ammo.KIND_NAMES[kind]]
 	var heals := p.inventory.count_with_tag("heal")
 	if heals > 0:
 		pack += " · %d heal%s" % [heals, "" if heals == 1 else "s"]

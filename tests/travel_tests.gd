@@ -11,9 +11,9 @@ const StashRules := preload("res://core/account/stash_rules.gd")
 
 
 static func run(t: Node) -> void:
-	print("Travel: one player state, arrivals by doorway")
+	print("Travel: one player state, arrivals at the centre")
 	_handoff(t)
-	await _doorways(t)
+	await _arrivals(t)
 	await _base_to_arena(t)
 
 
@@ -90,52 +90,47 @@ static func check_stranger(t: Node, service: Accounts) -> void:
 			"a stranger signing in with the host's name does not get the host's gear")
 
 
-## Back in a safe zone through a doorway, you stand in front of that door,
-## clear of it, the same spot every time.
-static func _doorways(t: Node) -> void:
+## Back in the plaza from anywhere (your base, the arena, a world), you
+## arrive on the ring round the spire like everyone else (Caleb's call), and
+## the lift home stands beside that ring, on open floor you can walk into.
+static func _arrivals(t: Node) -> void:
 	var plaza := Worlds.social_world()
 	var raid := Raid.new()
 	t.add_child(raid)
 	raid.start(plaza, 5)
 	await t.frames(2)
-	var doors := {}
-	for node in t.get_tree().get_nodes_in_group("portal"):
-		if raid.map.is_ancestor_of(node):
-			doors[str(node.get_meta("destination", ""))] = node
-	var all_right := true
-	var trips: Array[String] = ["home", "arena"]
-	for world in Worlds.raid_worlds():
-		trips.append("world:%s" % world.id)
-	for trip in trips:
-		var door: Node3D = doors.get(trip)
-		if door == null:
-			all_right = false
-			t.check(false, "the plaza has a doorway to %s" % trip)
-			continue
-		var actor := raid.add_player([], {}, "You", "", 0, "from:" + trip)
-		var flat := Vector2(actor.global_position.x - door.global_position.x, actor.global_position.z - door.global_position.z)
-		var radius := float(door.get_meta("radius", 2.0))
-		var again := raid.add_player([], {}, "You", "", 0, "from:" + trip)
-		var ok := flat.length() > radius and flat.length() < radius + 4.0 \
-				and again.global_position.distance_to(actor.global_position) < 0.01
-		if not ok:
-			t.check(false, "back from %s you land %.1f m from its door (radius %.1f)" % [trip, flat.length(), radius])
-		all_right = all_right and ok
-	t.check(all_right, "coming back from home, the arena or any world, you arrive just outside that doorway, every time")
-	# Walk away: the spot in front of a door is open ground, not inside a wall.
-	var back := raid.add_player([], {}, "You", "", 0, "from:world:%s" % Worlds.raid_worlds()[0].id)
-	var from := back.global_position
-	var inward := Vector3(-from.x, 0, -from.z).normalized()
-	back.cmd.yaw = atan2(-inward.x, -inward.z)
-	back.cmd.move = Vector2(0, 1)
-	await t.frames(60)
-	t.check(back.global_position.distance_to(from) > 2.0 and back.is_on_floor(),
-			"and you can walk on from there (%.1f m)" % back.global_position.distance_to(from))
-	var plain := raid.add_player([], {}, "You", "", 0, "from:nowhere")
 	var pads := raid._map_nodes("spawn_player")
-	t.check(pads.any(func(p: Node3D) -> bool:
-			return Vector2(p.global_position.x - plain.global_position.x, p.global_position.z - plain.global_position.z).length() < 0.5),
-			"from nowhere known you arrive on the arrival pad as before")
+	var on_pad := func(actor: Actor) -> bool:
+		return pads.any(func(p: Node3D) -> bool:
+				return Vector2(p.global_position.x - actor.global_position.x,
+						p.global_position.z - actor.global_position.z).length() < 0.5)
+	var landed := 0
+	for i in 4:
+		if on_pad.call(raid.add_player([], {}, "You", "", 0, "")):
+			landed += 1
+	t.check(landed == 4, "whoever comes back to the plaza arrives on the arrival ring (%d of 4)" % landed)
+	var lift: Node3D = null
+	for node in t.get_tree().get_nodes_in_group("portal"):
+		if raid.map.is_ancestor_of(node) and str(node.get_meta("destination", "")) == "home":
+			lift = node
+	var ring: Vector3 = raid.map.get("ARRIVAL")
+	var from_ring := Vector2(lift.global_position.x - ring.x, lift.global_position.z - ring.z).length() if lift else INF
+	t.check(lift != null and from_ring < 25.0, "the lift home stands beside the arrival well (%.1f m out)" % from_ring)
+	if lift != null:
+		# Walk from the ring to the lift's light: nothing in the way.
+		var walker := raid.add_player([], {}, "You", "", 0, "")
+		var to := lift.global_position - walker.global_position
+		walker.cmd.yaw = atan2(-to.x, -to.z)
+		walker.cmd.move = Vector2(0, 1)
+		var reached := false
+		for _i in 300:
+			await t.frames(1)
+			var off := lift.global_position - walker.global_position
+			walker.cmd.yaw = atan2(-off.x, -off.z)
+			if Vector2(off.x, off.z).length() < float(lift.get_meta("radius", 1.4)):
+				reached = true
+				break
+		t.check(reached, "and you can walk from the ring into the lift's light")
 	raid.queue_free()
 	await t.frames(2)
 

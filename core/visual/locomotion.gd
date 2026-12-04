@@ -116,6 +116,22 @@ var max_stride := 1.7
 var stride_lift := 0.6
 ## How far the body leans into the longest stride, in radians.
 var sprint_lean := 0.25
+## The body leans into a run (Caleb: the jog and run "doesnt lean forward
+## at all"): from the hips over the planted feet (`_run_lean_pose`, as a
+## crouch's lean is), `jog_lean` radians at the jog (`Actor.walk_speed`)
+## and `run_sprint_lean` at the sprint, from nothing at `lean_from` m/s,
+## only for the forward share of the travel (a backpedal or a strafe stays
+## upright), eased at `run_lean_rate` a second. Aimed down the sights it
+## keeps `run_lean_aimed` of it. The same body in every view.
+var jog_lean := 0.18
+var run_sprint_lean := 0.36
+var lean_from := 2.0
+var run_lean_rate := 4.0
+var run_lean_aimed := 0.5
+var run_lean_body := 0.0
+var run_lean_drop := 0.25
+var run_lean_chest_back := 0.0
+var _run_lean := 0.0
 var stride_rate := 3.0
 ## The run settled (Caleb: it looked hoppy, and what is on the back swung
 ## about). Over a run or sprint clip on the ground (`_settle_run`,
@@ -698,6 +714,12 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	settle.name = "RunSettle"
 	settle.run = _settle_run
 	skeleton.add_child(settle)
+	# Over the settled run, before the legs turn to the travel: the lean is
+	# the body's, about the actor's own right.
+	var leaning := WeaponArm.Hook.new()
+	leaning.name = "RunLean"
+	leaning.run = _run_lean_pose
+	skeleton.add_child(leaning)
 	var legs := WeaponArm.Hook.new()
 	legs.name = "LegsToTravel"
 	legs.run = _turn_lower
@@ -999,6 +1021,7 @@ func update(delta: float) -> void:
 	var local := actor.global_basis.orthonormalized().inverse() * actor.velocity
 	velocity = velocity.lerp(local, 1.0 - exp(-velocity_follow * delta))
 	_still_delta += delta
+	_run_lean = move_toward(_run_lean, _run_lean_wanted(), run_lean_rate * delta * maxf(absf(_run_lean_wanted() - _run_lean), 0.05) * 4.0)
 	twist = move_toward(twist, twist_target, twist_rate * delta * maxf(absf(twist_target - twist), 0.15))
 	overlay_weight = move_toward(overlay_weight, 1.0 if overlay and not _overlay_tracks.is_empty() else 0.0,
 			overlay_rate * delta)
@@ -1362,6 +1385,51 @@ func _settle_keep(run: float, sprint: float) -> float:
 	if anim != null and anim.has_meta("grounded"):
 		return 1.0
 	return sprint if _sprint_clip() else run
+
+
+## How far the body wants to lean into the run now (`jog_lean`).
+func _run_lean_wanted() -> float:
+	if actor == null or actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0:
+		return 0.0
+	var flat := Vector2(velocity.x, velocity.z)
+	var speed := flat.length()
+	if speed < lean_from:
+		return 0.0
+	var ahead := clampf(-velocity.z / speed, 0.0, 1.0)
+	var jog := actor.walk_speed if "walk_speed" in actor else 6.0
+	var sprint := actor.sprint_speed if "sprint_speed" in actor else 9.5
+	var lean := jog_lean * smoothstep(lean_from, jog, speed) \
+			+ (run_sprint_lean - jog_lean) * smoothstep(jog, sprint, speed)
+	var aimed := ActionPose.of(actor).ads
+	lean *= 1.0 - (1.0 - run_lean_aimed) * aimed
+	return lean * ahead * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - slide_weight())
+
+
+## Leans the body into the run (`jog_lean`).
+func _run_lean_pose() -> void:
+	if _run_lean <= 0.001 or _spine.is_empty() or actor == null:
+		return
+	# From the lower back, so the legs keep the run's bend (tipped over the
+	# feet from the ground, they reached out straight for them,
+	# `tests/run_feel_tests.gd`).
+	# `run_lean_body` of it is the whole body's over the feet, the hips
+	# dropped `run_lean_drop` m a radian so the knees keep their bend.
+	var body := _run_lean * run_lean_body
+	_sink(body * run_lean_drop, body, 1.0)
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	var right := (to_skeleton * Vector3.RIGHT).normalized()
+	var pose := skeleton.get_bone_global_pose(_spine[0])
+	pose.basis = Basis(right, -(_run_lean - body)) * pose.basis
+	skeleton.set_bone_global_pose(_spine[0], pose)
+	# The chest itself turns `run_lean_chest_back` of it back up, so the
+	# shoulders come forward with the lean while the armpits keep their lie
+	# to the arms (tipped whole, the upper arms' plates sank into the
+	# chest's sides, `--hold-clip-only`).
+	if _spine.size() > 1 and run_lean_chest_back > 0.0:
+		var chest: int = _spine[_spine.size() - 1]
+		var top := skeleton.get_bone_global_pose(chest)
+		top.basis = Basis(right, (_run_lean - body) * run_lean_chest_back) * top.basis
+		skeleton.set_bone_global_pose(chest, top)
 
 
 ## Turns the trunk back toward the run clip's average lie (`settle_trunk`).

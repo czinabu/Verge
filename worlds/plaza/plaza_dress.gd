@@ -23,7 +23,7 @@ const LEAVES := 26
 
 
 ## Dresses `map`'s Concourse under `art`. `planters` is [[at, yaw, accent]]
-## for each planter, `stages` [[at, yaw, size]] for each stage.
+## (and a scale, if not 1) for each planter, `stages` [[at, yaw, size]] for each stage.
 static func dress(art: Node3D, planters: Array, stages: Array, row: Dictionary, ways: Array) -> void:
 	art.add_child(greenery(planters))
 	for stage: Array in stages:
@@ -49,7 +49,8 @@ static func greenery(planters: Array) -> MultiMeshInstance3D:
 	for i in planters.size():
 		var p: Array = planters[i]
 		var at: Vector3 = p[0]
-		var size := 0.9 + 0.25 * float((i * 7) % 5) / 4.0
+		# A fourth entry scales a clump (a balcony's trough is smaller).
+		var size := (0.9 + 0.25 * float((i * 7) % 5) / 4.0) * (float(p[3]) if p.size() > 3 else 1.0)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(p[1]) + i * 1.7).scaled(Vector3.ONE * size), at))
 		mm.set_instance_color(i, p[2])
 	var node := MultiMeshInstance3D.new()

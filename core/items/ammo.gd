@@ -25,6 +25,10 @@ const STACKS := {
 	"grenade": "ammo_grenades",
 }
 
+## What each kind is called on the watch's pack line (`Hud.pack_text`).
+const KIND_NAMES := {"light": "light rounds", "rifle": "rifle rounds", "shell": "shells", "cell": "cells",
+		"grenade": "grenades"}
+
 ## A gun's tag -> its kind, the first that matches, when the gun names no
 ## `ammo_kind` of its own. Heavy weapons ("power") have none: they keep
 ## their own shots.
@@ -34,10 +38,8 @@ const TAG_KINDS := [
 	["smg", "light"], ["machine_pistol", "light"], ["pistol", "light"],
 ]
 
-## What a cache holds beside its own loot: the chance of a stack, and how
-## likely each kind is.
-static var cache_chance := 0.6
-const CACHE_WEIGHTS := {"rifle": 4.0, "light": 4.0, "shell": 2.0, "cell": 1.0, "grenade": 0.5}
+## How likely each kind is in an ammo can (`roll_can`).
+const CAN_WEIGHTS := {"rifle": 4.0, "light": 4.0, "shell": 2.0, "cell": 1.0, "grenade": 0.5}
 ## The chance a bot carries a stack of the kind its gun fires.
 static var bot_chance := 0.5
 
@@ -123,22 +125,19 @@ static func loose_stacks(actor: Actor) -> Array[String]:
 	return out
 
 
-## Maybe a stack for a cache: `cache_chance` of one, its kind by
-## `CACHE_WEIGHTS`.
-static func roll_cache(rng: RandomNumberGenerator) -> Array[String]:
-	var out: Array[String] = []
-	if rng.randf() >= cache_chance:
-		return out
+## The stack an ammo can holds (`Raid._place_can`): one, its kind by
+## `CAN_WEIGHTS`.
+static func roll_can(rng: RandomNumberGenerator) -> Array[String]:
 	var total := 0.0
-	for kind: String in CACHE_WEIGHTS:
-		total += float(CACHE_WEIGHTS[kind])
+	for kind: String in CAN_WEIGHTS:
+		total += float(CAN_WEIGHTS[kind])
 	var pick := rng.randf() * total
-	for kind: String in CACHE_WEIGHTS:
-		pick -= float(CACHE_WEIGHTS[kind])
+	var out: Array[String] = [stack_item("rifle")]
+	for kind: String in CAN_WEIGHTS:
+		pick -= float(CAN_WEIGHTS[kind])
 		if pick <= 0.0:
-			out.append(stack_item(kind))
-			return out
-	out.append(stack_item("rifle"))
+			out[0] = stack_item(kind)
+			break
 	return out
 
 
