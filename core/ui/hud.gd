@@ -1421,6 +1421,7 @@ func _build_heat_readout(room: Vector2) -> Node3D:
 	fill.position = Vector3(0, bottom, 0.002)
 	readout.add_child(fill)
 	var word := Label3D.new()
+	word.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 	word.name = "Word"
 	word.font_size = 40
 	word.pixel_size = 0.0011
@@ -1910,6 +1911,7 @@ class AmmoScreen:
 
 	func _text(priority: int) -> Label3D:
 		var label := Label3D.new()
+		label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 		label.render_priority = priority
 		label.outline_size = 0
 		label.double_sided = false
@@ -3748,6 +3750,7 @@ class ScripHolo:
 
 	func _label(size: int) -> Label3D:
 		var label := Label3D.new()
+		label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
 		label.shaded = false
@@ -3862,6 +3865,7 @@ class EmoteHolo:
 		# Both rings: the emotes, then the quick-chat lines further out.
 		for i in Emotes.wheel_size():
 			var label := Label3D.new()
+			label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 			label.text = Emotes.wheel_label(i).to_upper()
 			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			label.no_depth_test = true
