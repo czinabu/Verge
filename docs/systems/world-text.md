@@ -1,0 +1,52 @@
+# Floating world text (holograms)
+
+Rules for the words that hang in the world: every `Label3D` in a world, the
+plaza, the base, the arena or a race (signs, name tags, prompts, checkpoint
+numbers, boards). Read this before adding or restyling one, and keep it up
+to date in the same PR.
+
+## One look, put on by `Look`
+
+- Gameplay and map scripts keep making plain `Label3D`s (text, size, colour,
+  billboard). `Look._on_node_added` hands each one to `HoloText.dress`
+  (`core/visual/holo_text.gd`), view only, never headless.
+- The words: the label's own hue made bright (plain white or grey becomes
+  the systems cyan, `UiTheme.SYSTEM`), unshaded, in the shared face
+  (`HoloText.font`, the game's Rajdhani opened up a little), with a dark
+  outline so they read against a bright sky. The words never flicker:
+  readability comes first.
+- The plate: words that float (any billboard label, or one with meta
+  `holo_plate` true) get a faint projected field behind them: dark glass,
+  screen-space scanlines, a slow sweep, a frame with corner brackets and a
+  lit emitter edge along the bottom. Under it, a very faint fan of light
+  rises from a small lens point (the projection), except over a body's head
+  (a label whose parent is an `Actor`) or where meta `holo_beam` is false.
+- Words printed on a wall, a screen, a board or the ground (not billboarded)
+  get the words only, unless they float and ask for the plate.
+- Opt out with meta `holo` false: text that belongs to the watch, the phone,
+  a gun's readout, the emote wheel, a speech panel or the title screen keeps
+  its own look. A screen-sized marker (`fixed_size`) gets the words only.
+
+## Cost
+
+- One shared shader, one material per billboard mode, depth test and
+  sidedness (`HoloText._material`), the colour and size per plate as
+  instance uniforms: a plate is one more transparent draw and no script
+  work a frame. Scanlines, sweep, flicker and the beam all run on the GPU.
+- The plate copies its label's layers and visibility range, so a name tag
+  that fades at 14 m takes its plate with it. Words with no range of their
+  own keep showing far off, but their plate stops at
+  `plate_range_per_metre` times its width (at least `plate_min_range`),
+  so a place full of signs draws only the plates near enough to matter.
+- A plate follows its words when they change (a countdown, a board of
+  times): `Look._refit_holo_labels` looks at `holo_refits_per_frame`
+  labels a frame, in turn, never all of them.
+- Never put a `ShaderMaterial` on a `Label3D` itself: Godot does not hand
+  the glyph texture to an override, so the words vanish into boxes.
+
+## Checking it
+
+`tests/holo_text_tests.gd` checks the colours, which labels get plates,
+the opt-outs, shared materials and refitting. The drafts render on the
+Test Range: `visual_check.tscn -- <dir> --holo-text-only` (plain, words
+only, and as dressed in the game, near and far).

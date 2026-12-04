@@ -523,6 +523,7 @@ func _build_pits() -> void:
 	# Race control: a sign over the bays saying how a run starts.
 	var sign := Label3D.new()
 	sign.text = "RACE CONTROL · COILRUN\nTake a machine from a bay to start a time trial"
+	sign.set_meta("holo_plate", true)  # floats in the air: a hologram plate behind it (HoloText)
 	sign.font_size = 72
 	sign.pixel_size = 0.01
 	sign.modulate = CYAN
@@ -585,6 +586,7 @@ func _build_gantry(track: RaceTrack, tag := "", color := Color(0.6, 0.9, 1.0)) -
 		add_child(pod)
 	var sign := Label3D.new()
 	sign.text = track.display_name.to_upper()
+	sign.set_meta("holo_plate", true)  # floats in the air: a hologram plate behind it (HoloText)
 	sign.font_size = 160
 	sign.pixel_size = 0.01
 	sign.modulate = color
@@ -618,6 +620,7 @@ func _build_gates(track: RaceTrack, tag := "", color := CYAN) -> void:
 		_arch_part(root, Vector3(w + 2.0, 0.4, 0.4), Vector3(0, 7, 0), frame)
 		_arch_part(root, Vector3(w + 1.2, 6.6, 0.05), Vector3(0, 3.6, 0), _glow(color, 0.6, 0.06))
 		var num := Label3D.new()
+		num.set_meta("holo_plate", true)  # floats in the air: a hologram plate behind it (HoloText)
 		num.text = "CHECKPOINT %d / %d" % [g, track.gates.size() - 1]
 		num.font_size = 72
 		num.pixel_size = 0.012
@@ -628,6 +631,7 @@ func _build_gates(track: RaceTrack, tag := "", color := CYAN) -> void:
 		num.double_sided = true
 		root.add_child(num)
 		var split := Label3D.new()
+		split.set_meta("holo_plate", true)  # floats in the air: a hologram plate behind it (HoloText)
 		split.name = "Split"
 		split.text = ""
 		split.font_size = 220

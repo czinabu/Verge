@@ -527,6 +527,7 @@ func _build_gate(index: int) -> Node3D:
 		_bar(gate, Vector3(0.9, h - 2.0 * c + 1.0, 0.6), Vector3(side * (w * 0.5 + 0.55), 0, 0), dark)
 		_bar(gate, Vector3(w - 2.0 * c + 1.0, 0.7, 0.6), Vector3(0, side * (h * 0.5 + 0.45), 0), dark)
 	var sign := Label3D.new()
+	sign.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 	sign.name = "Sign"
 	var face := FontVariation.new()
 	face.base_font = load(UiTheme.DISPLAY_FONT_PATH) as Font
