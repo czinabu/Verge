@@ -108,6 +108,8 @@ static func run(t: Node) -> void:
 	p.cmd.ability_pressed = true
 	await t.frames(1)
 	p.cmd.ability_pressed = false
+	# The chip charges first (`Ability.windup`), then fires.
+	await t.frames(ceili(p.ability.windup * 60.0) + 2)
 	var moved := before_pos.distance_to(p.global_position)
 	t.check(moved > 2.0 and moved <= p.ability.blink_range + 0.5, "Phase Step moves you forward (%.1f m)" % moved)
 	t.check(p.ability.cooldown_left > 0.0 and not p.ability.is_ready(), "an ability goes on cooldown")
@@ -122,6 +124,8 @@ static func run(t: Node) -> void:
 	p.cmd.ability_pressed = true
 	await t.frames(1)
 	p.cmd.ability_pressed = false
+	# The chip charges first (`Ability.windup`), then fires.
+	await t.frames(ceili(p.ability.windup * 60.0) + 2)
 	await t.frames(10)
 	t.check(p.global_position.y > arena.y - 2.5, "Phase Step stops short of the ground and walls")
 	await t._end_raid(raid)
@@ -137,6 +141,8 @@ static func run(t: Node) -> void:
 	p.cmd.ability_pressed = true
 	await t.frames(1)
 	p.cmd.ability_pressed = false
+	# The chip charges first (`Ability.windup`), then fires.
+	await t.frames(ceili(p.ability.windup * 60.0) + 2)
 	before = total.call()
 	Combat.deal(p, DamageInfo.make(20.0, foe, "bullet"))
 	t.check(p.ability.is_active() and is_equal_approx(before - total.call(), 8.0), "the barrier cuts damage by 60%")
@@ -159,6 +165,8 @@ static func run(t: Node) -> void:
 	p.cmd.ability_pressed = true
 	await t.frames(1)
 	p.cmd.ability_pressed = false
+	# The chip charges first (`Ability.windup`), then fires.
+	await t.frames(ceili(p.ability.windup * 60.0) + 2)
 	t.check(near.health.health + near.health.armor < near_before and near.stagger_left > 0.0,
 			"Shock Pulse hurts and staggers someone close")
 	t.check(is_equal_approx(far.health.health + far.health.armor, far_before) and far.stagger_left <= 0.0,

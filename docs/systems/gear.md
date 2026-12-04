@@ -1,9 +1,43 @@
-# Gear: flight, artifacts, helmets, armor and backpacks (storage rigs)
+# Gear: flight, ability chips, artifacts, helmets, armor and backpacks (storage rigs)
 
-Rules for flight rigs and their thruster trails, artifacts, visors and helmets, armor frames and paints, and backpacks. These are part of the rules in `CLAUDE.md` that must not be
+Rules for flight rigs and their thruster trails, ability chips, artifacts, visors and helmets, armor frames and paints, and backpacks. These are part of the rules in `CLAUDE.md` that must not be
 broken: read this file before changing anything it covers, and keep it up to
 date in the same PR.
 
+- Ability chips (DESIGN.md section 4, "Gadgets") are data on the one
+  `Ability` class (`core/abilities/ability.gd`), its `effect` stat picking
+  "blink", "barrier" or "pulse". A press (G, `ActorCommand.ability_pressed`)
+  charges the chip for its `windup` stat (Phase Step 0.12 s, Kinetic
+  Barrier 0.15 s, Shock Pulse 0.3 s), then it fires: the tell others read,
+  and the chip rests from the press, so a second press while it charges is
+  not taken. A stagger or death while it charges calls it off
+  (`called_off`) with a short rest (`called_off_rest`). The class only
+  says what happened (`charging`, `activated`, `blinked`, `pulsed`,
+  `shielded`, `recharged`), on every machine that simulates the actor;
+  it never draws or plays anything itself.
+- How a chip looks and sounds is `ChipView` (`core/visual/chip_view.gd`),
+  view only, made by `ActorSkin` for a body wearing a chip and never on a
+  headless server, the same body in first and third person: the port on
+  the outside of the left forearm (`LowerArm.L`, near the watch) with the
+  chip seated in it, whose symbol breathes in the chip's colour when it is
+  ready, sits dim while it rests, flares while it charges and flashes as it
+  fires; the wrist flicks up while it charges (`ActionPose.chip_flick`,
+  through the watch's raise), turning the port to the eyes; Phase Step's
+  afterimage (the body's one-piece shadow copy, `ActorSkin.shadow_copy`, on
+  a frozen copy of its skeleton, `chip_ghost.gdshader`), streaks and
+  landing ripple; Kinetic Barrier's hex shell (`chip_shell.glb`,
+  `chip_shell.gdshader`: rings where struck, cracks as it wears, breaks at
+  its end, kept faint seen from inside); Shock Pulse's rings, flash, dust
+  and arcs to every body it reached. A shell learns of hits from
+  `Ability.shielded` where hits are dealt and from `ShotFx.impact` on a
+  client (`ChipView.struck`). Your own chip firing jolts your view
+  (`PlayerController.chip_kick_deg`), and the visor's ability cell takes
+  the chip's colour and reads CHG while it charges. Its sounds are
+  `Sfx.CHIP_PIECES`. A body keeps its real self while a chip charges or a
+  shell is up (`ChipView.busy`, `ActorSkin.can_go_far`); the port is drawn
+  only within `port_range`, casts no shadow and lights only while charging.
+  Models: `tools/blender/chips.py`; renders: `visual_check.tscn -- <dir>
+  --chips-only` (Test Range).
 - Artifacts (DESIGN.md section 6) are data too: items tagged "artifact" in
   the optional `artifact` loadout slot, run by the one `Artifact` class
   (`core/abilities/artifact.gd`, `Actor.artifact`) whose `effect` stat picks
@@ -43,7 +77,8 @@ date in the same PR.
   under `recover_heat`, and it cools on the ground); a skate that touches down lifts straight off again, back brakes
   out); wings soar (`FlightRig.is_soaring`, `soar_accel`, `soar_climb`:
   held sprint keeps a glide going with jump let go, level at glide speed,
-  on glide stamina). All three are read from the command, so clients
+  on glide stamina; a plain glide spends none, Caleb's call "free glide,
+  fuel for power", since it sinks and pays in height). All three are read from the command, so clients
   predict them like the rest. The skin poses the skate as a low jet
   skim, not the boots' flying pose (`ActorSkin.skate_style` "lean",
   Caleb's pick over the skater's stance: the legs straight and together
@@ -66,8 +101,13 @@ date in the same PR.
   `ItemDB.JETPACK_MK1`, `BOOTS_MK1` and `WINGS_MK1`, measured by
   `tests/rig_balance_tests.gd`): the jetpack is height and hover (8 s on a
   full bar, climbing 1.3x the heat, a 40 m ceiling, steady aim), its prone
-  boost its cruise (Caleb's call: 16 m/s at 0.18x, about 45 s and 720 m a
-  bar, a climb in it costs the climb's heat) paid for in the fight, not in heat: aim or
+  boost its cruise (Caleb's call: 22 m/s at 0.18x, about 45 s and 1 km a
+  bar, a climb in it costs the climb's heat; the fastest rig in a straight
+  line and the widest in a turn: a boost's flight path swings round toward
+  the view at `boost_turn_rate`, settling for `boost_turn_bleed` less speed
+  while it turns, `Actor._simulate_hover`, a strafe key veering it
+  `Actor.boost_veer` off the view; the boots turn at 3.4 rad/s where the
+  jetpack takes 1.0) paid for in the fight, not in heat: aim or
   the trigger held brings you upright into a hover (`Actor._wants_boost`,
   `_boost_flare`, the jets held while the trigger is) and a gun waits out
   `sprint_out_time` as out of a sprint, and free look (E) holds the boost's
@@ -75,7 +115,8 @@ date in the same PR.
   the boots are the first rig rebuilt for hero flight (DESIGN.md "Hero
   flight"): the quickest rig, flying on the same thrust model as the
   jetpack (aim hovers, Space climbs to a 36 m ceiling, held Shift high up is
-  a flat 18 m/s hero cruise, `boost_speed`, and within `skate_reach` of the
+  a flat 19 m/s hero cruise, `boost_speed`, a little slower than the
+  jetpack's but cutting round in a few metres, and within `skate_reach` of the
   ground the skate instead, `Actor._wants_boost`), with `max_charges` still
   paying for kicks and dashes, faster on foot (`ground_speed_mult`), no fall
   damage, steady aim and a graze window on every dash
@@ -120,8 +161,9 @@ date in the same PR.
   keeps the wings folded in the pack and burns its launch jet to hold the
   hover, with a smaller roar than a jetpack's (`ActorSkin.wing_jet_db`;
   Caleb: "retract the wings and just use the jetpack portion"). The
-  wings are distance and speed: a launch, a fast glide on glide
-  stamina (`glide_heat`, refilled on the ground only), a level soar on it
+  wings are distance and speed: a launch, a free glide that pays in
+  height, a level soar on glide stamina (`glide_heat`, refilled on the
+  ground only)
   and two boosts a flight, with only a slow climb in a soar, and in a glide
   poor aim, sidearm only and no use indoors. A rig's `scan_range` is how far scans and thermal pick
   its wearer up (`Visor.reach_to`), `indoor_mult` how well it flies with a
@@ -184,8 +226,11 @@ date in the same PR.
   drags the body round (`ActorSkin._update_glide`). And a jetpack boost
   runs along the view's heading, climbing only on jump and descend, never
   on the view's pitch.
-  Every rig air dashes on Shift + a move key (`ActorCommand.sprint_pressed`,
-  `Actor._air_dash`, tuned by the rig's `air_dash_*` stats): the dash is
+  Every rig air dashes on Alt, the dodge key, the way the move keys point
+  (Caleb's call: Alt for every quick move, Shift only for speed;
+  `ActorCommand.dash`, `Actor._rig_dashes`, `Actor._air_dash`, tuned by the
+  rig's `air_dash_*` stats; Shift in a wing glide is the wings' boost,
+  `glide_boost`, and a boost veers with a strafe key): the dash is
   added on top of the rig's own flight and taken back off, so a glide or a
   cruise carries on after it. Q and E fly nothing (Caleb's call); E holds free look and Q is the melee weapon's ability.
   The body's attitude in the air (flat, banked, leaning, barrel rolled by a

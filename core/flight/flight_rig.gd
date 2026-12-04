@@ -12,7 +12,7 @@ extends Node
 ##                    graze window on every dash (`graze_window`), a short
 ##                    skim (`skim_time`), quiet on scans, low ceiling.
 ##   glide wings    - distance and speed. A launch, then `glide_speed` with
-##                    dives; gliding spends glide stamina (`glide_heat`) that
+##                    dives; soaring spends glide stamina (`glide_heat`) that
 ##                    refills only on the ground, and a couple of boosts a
 ##                    flight (`max_charges`). No hover, poor aim, no use
 ##                    indoors.
@@ -115,6 +115,16 @@ var boost_accel := 16.0
 ## settles into the cruise without a lurch (the Shift press that starts it
 ## is not also an air dash).
 var boost_launch_accel := 36.0
+## In a boost the flight path comes round toward the view at most
+## `boost_turn_rate` radians a second, keeping its speed, and while it is
+## still swinging round it settles for `boost_turn_bleed` less speed (all of
+## it with a radian or more left to turn), built back up out of the turn. A low rate is a wide, heavy arc (the jetpack, the
+## straight-line rocket); a high one cuts round almost at once (the boots,
+## the agile rig). Caleb's balance: the jetpack fastest straight with the
+## widest turns, the boots a little slower with the best changes of
+## direction.
+var boost_turn_rate := 1.6
+var boost_turn_bleed := 0.1
 var descend_speed := 6.0
 ## How fast the jets bring your climb or sink to what you ask for, in m/s².
 var hover_accel := 30.0
@@ -269,7 +279,8 @@ var charge_on_ground := false
 ## Boots: how long a skim holds you up per time in the air, refilled on
 ## landing (0: no limit, only heat).
 var skim_time := 0.0
-## Wings: glide stamina, as heat a second of gliding builds. With
+## Wings: glide stamina, as heat a second of soaring builds (a plain glide
+## is free, Caleb's call: it sinks, so height is its fuel). With
 ## `ground_cool_only` it comes back only on the ground.
 var glide_heat := 0.0
 var ground_cool_only := false
@@ -407,7 +418,10 @@ func tick(wants_thrust: bool, delta: float, heat_mult := 1.0) -> float:
 			is_skating = false
 		return 0.0
 	if is_gliding and not in_updraft and (glide_cool > 0.0 or glide_heat > 0.0):
-		heat = maxf(0.0, heat + (_heat(glide_heat) - glide_cool) * delta)
+		# A plain glide is free (Caleb's call): it always sinks, so height is
+		# its fuel. Only the soar, flown level or climbing on the wings'
+		# thrust, spends glide stamina.
+		heat = maxf(0.0, heat + ((_heat(glide_heat) if is_soaring else 0.0) - glide_cool) * delta)
 		if heat >= max_heat:
 			heat = max_heat
 			overheated = true
@@ -712,7 +726,7 @@ func controls_hint() -> String:
 		parts.append("Ctrl in the air folds the wings into a power dive where you look (Space pulls out; landing knocks down those near, then %d s to wait)"
 				% roundi(special_cooldown))
 	if air_dash_speed > 0.0:
-		parts.append("Shift + a move key dashes that way in the air%s" % (" (gliding, Shift boosts ahead, with S held it climbs)" if can_glide() else ""))
+		parts.append("Alt dashes the way the move keys point in the air%s" % (" (gliding, Shift boosts ahead, with S held it climbs)" if can_glide() else ""))
 	return ", ".join(parts)
 
 

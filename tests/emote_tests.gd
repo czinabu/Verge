@@ -181,7 +181,7 @@ static func _controller(t: Node) -> void:
 	t.check(spot.y < p.get_eye_position().y and spot.distance_to(p.get_eye_position()) < 1.0,
 			"the hologram stands in front of the chest, below the eyes")
 	holo.show_wheel(p, controller, p.global_position + Vector3(-0.3, 1.0, 0.0))
-	t.check(holo._labels.size() == Emotes.IDS.size(), "and names every emote")
+	t.check(holo._labels.size() == Emotes.wheel_size(), "and names every emote and quick-chat line")
 	holo.queue_free()
 	visor_hud.free()
 	controller.close_emote_wheel(false)

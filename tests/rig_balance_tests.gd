@@ -11,8 +11,8 @@ const RIGS := ["jetpack_mk1", "boots_thruster", "wings_glide"]
 ## The design table's cross-map times (s), and how far a measured run may
 ## stray from them.
 ## Every rig crosses on its cruise (Caleb's call): the jetpack's rocket
-## cruise at 16 m/s, the boots' skate at 18, the wings' glide at 20.
-const CROSS_TARGET := {"jetpack_mk1": 36.0, "boots_thruster": 32.0, "wings_glide": 28.0}
+## cruise at 22 m/s, the boots' skate at 19, the wings' glide at 20.
+const CROSS_TARGET := {"jetpack_mk1": 26.0, "boots_thruster": 30.0, "wings_glide": 28.0}
 const CROSS_SLACK := 0.35
 ## How far "across Ashfront" is, in meters: its playable field, edge to edge.
 const CROSS_DISTANCE := 550.0
@@ -86,7 +86,7 @@ static func _test_jetpack(t: Node) -> void:
 	var f := p.flight
 	await t.frames(5)
 	t.check(is_equal_approx(f.ceiling, 40.0) and is_equal_approx(f.max_rise_speed, 8.0)
-			and is_equal_approx(f.boost_speed, 16.0), "the Mk1 jetpack climbs at 8 m/s to 40 m and cruises at 16 m/s")
+			and is_equal_approx(f.boost_speed, 22.0), "the Mk1 jetpack climbs at 8 m/s to 40 m and cruises at 22 m/s")
 	p.global_position.y = 20.0
 	p.velocity = Vector3.ZERO
 	p.cmd.secondary = true
@@ -113,7 +113,7 @@ static func _test_jetpack(t: Node) -> void:
 	t.check(absf(rise - 8.0) < 0.3 and absf(climb_rate - f.heat_per_sec * 1.3) < 0.5,
 			"climbing rises at %.1f m/s for 1.3x the heat (%.1f a second)" % [rise, climb_rate])
 	# The boost is the jetpack's cruise (Caleb's call: every rig cruises):
-	# 0.18x, so a bar lasts about 45 s prone and carries you about 720 m,
+	# 0.18x, so a bar lasts about 45 s prone and carries you about 1 km,
 	# level (the Shift press that starts it is not also an air dash).
 	p.cmd.jump = false
 	p.cmd.secondary = false
@@ -129,9 +129,11 @@ static func _test_jetpack(t: Node) -> void:
 	var boost := await _until(t, func() -> bool: return f.overheated, 70.0)
 	var carried := Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length()
 	t.check(boost > 43.0 and boost < 48.0, "a held cruise lasts about 45 s on a full bar (%.1f s)" % boost)
-	t.check(carried > 660.0 and carried < 780.0, "a full bar of cruise carries about 720 m (%.0f m)" % carried)
+	t.check(carried > 900.0 and carried < 1060.0, "a full bar of cruise carries about 1 km (%.0f m)" % carried)
+	# Gliding sips less than thrust (Caleb's call): a bar of the wings'
+	# soar still goes further than the straight-line rocket's cruise.
 	var soar: float = float(ItemDB.item_stats("wings_glide")["glide_speed"]) * 100.0 / float(ItemDB.item_stats("wings_glide")["glide_heat"])
-	t.check(carried < soar, "wings still go further on a bar of soaring than a jetpack on a bar of cruise")
+	t.check(carried < soar, "wings go further on a bar of soaring (%.0f m) than a jetpack on a bar of cruise (%.0f m)" % [soar, carried])
 	await _test_boost_is_travel(t, p)
 	p.cmd = ActorCommand.new()
 	arena.queue_free()
@@ -204,22 +206,27 @@ static func _test_boost_is_travel(t: Node, p: Actor) -> void:
 	t.check(now.dot(Vector2(view.x, view.z)) > 0.95, "let go, the boost comes round onto the view")
 
 
-## Wings: about 45 s of glide stamina that refills on the ground only (in about
-## 5 s), two boosts a flight, and a glide at 20 m/s that dives to 28.
+## Wings: about 55 s of glide stamina that refills on the ground only (in about
+## 5 s), two boosts a flight, and a glide at 20 m/s that dives to 30.
 static func _test_wings(t: Node) -> void:
 	var arena := _arena(t, Vector3(0, 0, 9400), Vector3(80, 1, 1600))
 	var p := _actor(arena, ["wings_glide"])
 	var f := p.flight
 	await t.frames(5)
 	t.check(f.max_charges == 2 and f.charges == 2 and is_equal_approx(f.glide_speed, 20.0)
-			and absf(f.glide_speed * (1.0 + f.glide_dive_gain) - 28.0) < 0.1,
-			"Mk1 wings glide at 20 m/s, dive at 28, with two boosts")
+			and absf(f.glide_speed * (1.0 + f.glide_dive_gain) - 30.0) < 0.1,
+			"Mk1 wings glide at 20 m/s, dive at 30, past the jetpack's 22, with two boosts")
 	f.ceiling = 0.0
 	p.global_position.y = 400.0
 	p.velocity = Vector3(0, -1, -15)
 	p.cmd.jump = true
+	await t.frames(120)
+	t.check(f.is_gliding and f.heat < 0.5, "a plain glide is free: it spends none of the bar (%.1f)" % f.heat)
+	p.global_position.y = 400.0
+	p.cmd.sprint = true
 	var glide := await _until(t, func() -> bool: return f.overheated, 80.0)
-	t.check(absf(glide - 45.0) < 1.5 and not f.is_gliding, "a full bar of glide stamina lasts about 45 s (%.1f s)" % glide)
+	t.check(absf(glide - 55.0) < 1.5 and not f.is_gliding, "a full bar of soaring lasts about 55 s (%.1f s)" % glide)
+	p.cmd.sprint = false
 	f.charges = 0
 	p.cmd.jump = false
 	await _until(t, func() -> bool: return p.is_on_floor(), 30.0)
@@ -349,9 +356,8 @@ static func _test_cross(t: Node) -> void:
 		var target: float = CROSS_TARGET[id]
 		t.check(absf(took - target) <= target * CROSS_SLACK,
 				"%s crosses %d m in %.0f s (design: about %.0f s)" % [id, int(CROSS_DISTANCE), took, target])
-	t.check(results.get("wings_glide", INF) < results.get("boots_thruster", INF)
-			and results.get("boots_thruster", INF) < results.get("jetpack_mk1", INF),
-			"across the map the wings are fastest, then the boots' skate, then the jetpack's cruise")
+	t.check(results.get("jetpack_mk1", INF) < minf(results.get("wings_glide", INF), results.get("boots_thruster", INF)),
+			"across the map in a straight line the jetpack's cruise is fastest (Caleb's call: the straight-line rocket)")
 	for node in t.get_children():
 		if node is Node3D and (node as Node3D).position.z == -9000.0:
 			node.queue_free()

@@ -52,6 +52,12 @@ static func run(t: Node) -> void:
 		if NavigationServer3D.map_get_closest_point(nav_map, Vector3(0, 0, 250)) != Vector3.ZERO:
 			break
 		await t.frames(1)
+	# The mesh is cut into tiles (`NavTiles`), each built off the main thread.
+	for i in 1200:
+		if NavTiles.landed(nav_map):
+			break
+		await t.frames(1)
+	await t.frames(10)
 	# More regions may still be landing after the first (on a slow runner
 	# the shelf's came later and the path stopped on the floor): ask again
 	# until the map stops changing.
