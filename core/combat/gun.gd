@@ -854,6 +854,16 @@ func model_kick() -> Vector2:
 			* (MODEL_KICK_AIMED if _aiming else 1.0)
 
 
+## A round in an arm or a leg (`HitBody` zone "limb") does this share of
+## its damage (DESIGN.md "Bullet weight").
+const LIMB_MULT := 0.8
+## A heavy round (item stat "stagger_time", seconds) staggers a body it
+## hits with no armor left, within `falloff_start` where it has one (a
+## shotgun up close): its attack is cut off and its guard drops
+## (`Actor.stagger`). 0 for most guns.
+var stagger_time := 0.0
+
+
 ## Where the barrel is for the barrel check (`barrel_stop`), from the
 ## eyes in the aim's frame (metres right, up, ahead): at the hip, and up at
 ## the eye when aimed. Fixed, not read off the model, so every machine
@@ -969,7 +979,12 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 				if Combat.is_headshot(hit):
 					info.headshot = true
 					info.amount *= headshot_mult
-				Combat.deal(body, info)
+				elif info.zone == "limb":
+					info.amount *= LIMB_MULT
+				if Combat.deal(body, info) and stagger_time > 0.0 and not body.is_dead and body.health.armor <= 0.0 \
+						and (falloff_start <= 0.0 or from.distance_to(at) <= falloff_start):
+					# A heavy round through no plates throws the body off balance.
+					body.stagger(stagger_time, true)
 			if bodies_left <= 0:
 				return at
 			bodies_left -= 1

@@ -168,6 +168,14 @@ var stamina_regen := 28.0
 var stamina_regen_delay := 0.9
 var dash_stamina := 20.0
 var stagger_speed_mult := 0.35
+## Being hit with no armor left slows you for a moment (DESIGN.md
+## "Bullet weight"): walking speed times `hit_slow_mult` for `hit_slow_time`
+## after any placed hit (`hit_mark`) that left no plates. Every machine
+## works it out from the mark and the armor the state carries
+## (`take_hit_mark`), so a client predicts its own slow with no new field.
+var hit_slow_mult := 0.82
+var hit_slow_time := 0.15
+var hit_slow_left := 0.0
 ## Sliding: pressing slide while running fast drops you low and skids you
 ## along the ground, from `slide_speed` (or your speed, if faster) down to
 ## `slide_end_speed` over `slide_time`. Jumping ends it and keeps the speed.
@@ -770,6 +778,7 @@ func _below_world() -> bool:
 
 func _simulate_timers(delta: float) -> void:
 	stagger_left = maxf(0.0, stagger_left - delta)
+	hit_slow_left = maxf(0.0, hit_slow_left - delta)
 	knocked_left = maxf(0.0, knocked_left - delta)
 	riposte_left = maxf(0.0, riposte_left - delta)
 	protected_left = maxf(0.0, protected_left - delta)
@@ -967,6 +976,8 @@ func _simulate_movement(delta: float) -> void:
 	if flight.enabled:
 		speed *= flight.ground_speed_mult
 	speed *= carry_speed
+	if hit_slow_left > 0.0:
+		speed *= hit_slow_mult
 	var staggered := stagger_left > 0.0
 	if staggered:
 		speed *= stagger_speed_mult
@@ -2565,10 +2576,20 @@ func _on_health_damaged(info: DamageInfo) -> void:
 	# nobody. A client only hears of its own hits, with no place: the
 	# server's mark comes in the state.
 	if Combat.authoritative and not info.blocked and not info.parried and info.position != Vector3.ZERO:
-		hit_mark = _mark_hit(info)
+		take_hit_mark(_mark_hit(info))
 	if heal_time_left > 0.0:
 		heal_time_left = 0.0
 		notice.emit("Heal interrupted")
+
+
+## A new hit mark (`hit_mark`), on the authority as it lands and on a
+## client as the state brings it: a placed hit that leaves no armor slows
+## for `hit_slow_time`. The same rule on every machine.
+func take_hit_mark(mark: int) -> void:
+	var fresh := mark >> 10 != hit_mark >> 10
+	hit_mark = mark
+	if fresh and hit_zone(mark) != HIT_NONE and health.armor <= 0.0 and not is_dead:
+		hit_slow_left = hit_slow_time
 
 
 ## `hit_mark` for `info`: bits 0-4 the way it came from (32 steps round,
