@@ -854,7 +854,6 @@ func model_kick() -> Vector2:
 			* (MODEL_KICK_AIMED if _aiming else 1.0)
 
 
-<<<<<<< HEAD
 ## A round in an arm or a leg (`HitBody` zone "limb") does this share of
 ## its damage (DESIGN.md "Bullet weight").
 const LIMB_MULT := 0.8
@@ -865,8 +864,6 @@ const LIMB_MULT := 0.8
 var stagger_time := 0.0
 
 
-=======
->>>>>>> origin/main
 ## Where the barrel is for the barrel check (`barrel_stop`), from the
 ## eyes in the aim's frame (metres right, up, ahead): at the hip, and up at
 ## the eye when aimed. Fixed, not read off the model, so every machine
