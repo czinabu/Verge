@@ -26,7 +26,8 @@ date in the same PR.
   cell a reload, which fills it, and refills on its own after
   `recharge_delay`, from empty to full in `recharge_time`, put away too.
   An ammo can (`LootContainer.AMMO_LABEL`, dressed with the scanned
-  litter can) stands beside every "cache" marker where rounds are loot,
+  litter can, a small prop: no sun shadow, drawn out to its size's distance
+  through `Look._limit_draw_distance`) stands beside every "cache" marker where rounds are loot,
   holding one stack (`Raid._place_can`, `Ammo.roll_can`, its own
   `_ammo_rng`) and filling again after `WorldDef.cache_refill_time`
   (`_tick_cans`). Cans are kept apart from `_caches`, so contracts and
