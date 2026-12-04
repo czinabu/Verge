@@ -865,9 +865,15 @@ var clips: Node
 ## Keeps every joint in a person's range, the last step of each pose
 ## (`JointLimits`); null for a body whose rig it has no limits for.
 var joint_limits: JointLimits
-## Bodies posed this many frames apart or closer keep their joint limits;
-## further off (`detail_step`) a joint past its range is too small to see.
+## Bodies posed this many frames apart or closer, and nearer the camera
+## than `joint_limit_range` metres (scaled by its zoom, as `detail_ranges`
+## are), keep their joint limits; further off a joint past its range is
+## too small to see, and the limits cost about 0.1 ms a body.
 var joint_limit_step := 1
+var joint_limit_range := 12.0
+## How far the camera saw this body at its last pose (metres, scaled by
+## its zoom; 0 without a camera).
+var _seen := 0.0
 ## Frames between poses now (see `detail_ranges`), frames since the last one
 ## and the time they add up to.
 var _detail_every := 1
@@ -1284,7 +1290,7 @@ func _process(delta: float) -> void:
 		# only shows on a body posed every frame.
 		arm.fine = _detail_every == 1
 	if joint_limits != null:
-		joint_limits.active = _detail_every <= joint_limit_step
+		joint_limits.active = _detail_every <= joint_limit_step and _seen < joint_limit_range
 	_update(step)
 	if held and _player:
 		_player.speed_scale *= impact_slow
@@ -1318,6 +1324,7 @@ func _take_pose_budget() -> bool:
 ## all. Every frame without a camera.
 func detail_step() -> int:
 	_offscreen = false
+	_seen = 0.0
 	if not is_inside_tree():
 		return 1
 	var camera := get_viewport().get_camera_3d()
@@ -1325,6 +1332,7 @@ func detail_step() -> int:
 		return 1
 	var seen := camera.global_position.distance_to(global_position) \
 			* tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(detail_fov) * 0.5)
+	_seen = seen
 	if not framed_by(camera):
 		_offscreen = true
 		return offscreen_near_step if seen < detail_ranges[0] else offscreen_step
