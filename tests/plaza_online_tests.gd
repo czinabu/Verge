@@ -3,6 +3,7 @@ extends RefCounted
 ## `run(t)`.
 
 const RaidRoster := preload("res://core/ui/raid_roster.gd")
+const Economy := preload("res://core/economy/economy.gd")
 const NET_ACCOUNTS := "user://test_accounts_net"
 
 
@@ -205,11 +206,12 @@ static func run(t: Node) -> void:
 					"the shop comes up on the terminal on its counter and the view moves in to it")
 			var panel: Control = main.shop_view.panel
 			var before: int = panel.scrip()
-			var stock: Array = panel.find_children("*", "Button", true, false).filter(func(b: Node) -> bool:
-				return (b as Button).text.begins_with("Buy") and not (b as Button).disabled)
+			var stock: Array = (panel.get("_list") as ConsoleList).keys().filter(func(id: String) -> bool:
+				return Economy.price_in(shop_id, id) <= before)
 			t.check(not stock.is_empty() and before > 0, "the stall shows stock and your scrip on this server (%d)" % before)
 			if not stock.is_empty():
-				(stock[0] as Button).pressed.emit()
+				panel.call("pick", stock[0])
+				(panel.get("action") as ConsoleAction).press()
 				await t._wait_until(func() -> bool:
 					return main.shop_view != null and main.shop_view.panel.scrip() < before, 240)
 				t.check(main.shop_view.panel.scrip() < before, "buying at the stall goes through the server")

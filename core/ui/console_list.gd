@@ -1,0 +1,258 @@
+class_name ConsoleList
+extends ScrollContainer
+## A console's list (`ConsoleScreen`): one row a thing, each with a strip
+## of its colour (an item's rarity) down its left, its name in that colour,
+## a short line on what it is, and its number (a price, a count) on the
+## right. A click picks a row (lit amber, with a pointer toward the card
+## beside the list); the page then shows it on its card and its action
+## button acts on it. Nothing is bought or sold by a click on a row, so
+## browsing never costs anything. A double click or E acts, as the button
+## does. Up and Down move the pick. The wheel stays on the list
+## (`TerminalStyle.hold_wheel`). View only.
+
+const TerminalStyle := preload("res://core/ui/terminal_style.gd")
+
+## A row was picked (a click, a key, or `select`).
+signal picked(key: String)
+## A row was double-clicked: do its action.
+signal activated(key: String)
+
+const ROW_HEIGHT := 44.0
+const DETAIL_WIDTH := 200.0
+const VALUE_WIDTH := 96.0
+const PICKED := Color(1.0, 0.62, 0.22)
+
+## The key of the picked row, or "".
+var selected := ""
+## Shown when the list has no rows.
+var empty_text := "Nothing here."
+
+var rows: VBoxContainer
+var _empty: Label
+var _by_key := {}
+
+
+func _init() -> void:
+	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows = VBoxContainer.new()
+	rows.name = "Rows"
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 0)
+	add_child(rows)
+	_empty = Label.new()
+	_empty.add_theme_font_size_override("font_size", 16)
+	_empty.add_theme_color_override("font_color", Color(0.5, 0.55, 0.58))
+	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty.visible = false
+	rows.add_child(_empty)
+
+
+func _ready() -> void:
+	TerminalStyle.hold_wheel(self)
+
+
+## Takes every row away.
+func clear() -> void:
+	for child in rows.get_children():
+		rows.remove_child(child)
+		child.queue_free()
+	_by_key.clear()
+	# A new list starts at its top; the pick scrolls it from there.
+	scroll_vertical = 0
+	_empty = Label.new()
+	_empty.add_theme_font_size_override("font_size", 16)
+	_empty.add_theme_color_override("font_color", Color(0.5, 0.55, 0.58))
+	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty.text = empty_text
+	rows.add_child(_empty)
+
+
+## A small capital line over the rows after it.
+func add_heading(text: String) -> void:
+	_empty.visible = false
+	var label := Label.new()
+	label.text = text.to_upper()
+	label.add_theme_font_override("font", TerminalStyle.spaced_font(3))
+	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", TerminalStyle.CYAN.darkened(0.15))
+	label.add_theme_constant_override("outline_size", 0)
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_top", 10)
+	pad.add_theme_constant_override("margin_bottom", 4)
+	pad.add_theme_constant_override("margin_left", 12)
+	pad.add_child(label)
+	rows.add_child(pad)
+
+
+## Adds a row under `key` and returns it. `tint` colours its strip and name,
+## `dim` greys it (something you cannot have yet; still pickable, so the card
+## says why).
+func add_row(key: String, title: String, detail := "", value := "", tint := Color(0.85, 0.85, 0.85),
+		dim := false) -> Row:
+	_empty.visible = false
+	var row := Row.new()
+	row.name = "Row_%s" % key
+	row.key = key
+	row.tint = tint
+	row.dim = dim
+	row.list = self
+	rows.add_child(row)
+	row.set_text(title, detail, value)
+	_by_key[key] = row
+	return row
+
+
+## The keys of the rows, in order.
+func keys() -> Array[String]:
+	var out: Array[String] = []
+	for child in rows.get_children():
+		if child is Row and not child.is_queued_for_deletion():
+			out.append((child as Row).key)
+	return out
+
+
+## The row for `key`, or null.
+func row(key: String) -> Row:
+	return _by_key.get(key)
+
+
+## Picks the row for `key` ("" for none), scrolled into view.
+func select(key: String, tell := true) -> void:
+	selected = key if _by_key.has(key) else ""
+	for child in rows.get_children():
+		if child is Row:
+			(child as Row).queue_redraw()
+	var lit: Row = _by_key.get(selected)
+	if lit != null and is_inside_tree() and lit.get_index() > 1:
+		ensure_control_visible.call_deferred(lit)
+	if tell:
+		picked.emit(selected)
+
+
+## Keeps the pick on `prefer` if a row has it, else picks the first row.
+func settle(prefer := "") -> void:
+	var all := keys()
+	_empty.visible = all.is_empty()
+	_empty.text = empty_text
+	select(prefer if prefer in all else (all[0] if not all.is_empty() else ""))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or not is_visible_in_tree():
+		return
+	if key.keycode != KEY_UP and key.keycode != KEY_DOWN:
+		return
+	var all := keys()
+	if all.is_empty():
+		return
+	get_viewport().set_input_as_handled()
+	var at := all.find(selected)
+	at = clampi(at + (1 if key.keycode == KEY_DOWN else -1), 0, all.size() - 1) if at >= 0 else 0
+	select(all[at])
+
+
+## One row of the list. Draws its own strip, its pick and its rule; its
+## labels ignore the mouse, so a click anywhere on it picks it.
+class Row:
+	extends HBoxContainer
+
+	var key := ""
+	var tint := Color.WHITE
+	var dim := false
+	var list: ConsoleList
+	var _title: Label
+	var _detail: Label
+	var _value: Label
+	var _hover := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, ROW_HEIGHT)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		add_theme_constant_override("separation", 12)
+		var pad := Control.new()
+		pad.custom_minimum_size = Vector2(8, 0)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(pad)
+		_title = _label(19)
+		_title.name = "Name"
+		_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_title.clip_text = true
+		_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		add_child(_title)
+		_detail = _label(15)
+		_detail.name = "Detail"
+		_detail.custom_minimum_size = Vector2(DETAIL_WIDTH, 0)
+		_detail.clip_text = true
+		_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_detail.add_theme_color_override("font_color", Color(0.5, 0.56, 0.6))
+		add_child(_detail)
+		_value = _label(19)
+		_value.name = "Value"
+		_value.custom_minimum_size = Vector2(VALUE_WIDTH, 0)
+		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_value.add_theme_color_override("font_color", Color(1.0, 0.83, 0.42))
+		add_child(_value)
+		var end := Control.new()
+		end.custom_minimum_size = Vector2(14, 0)
+		end.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(end)
+		mouse_entered.connect(func() -> void:
+			_hover = true
+			queue_redraw())
+		mouse_exited.connect(func() -> void:
+			_hover = false
+			queue_redraw())
+
+	func set_text(title: String, detail: String, value: String) -> void:
+		_title.text = title
+		_detail.text = detail
+		_detail.visible = detail != ""
+		_value.text = value
+		_title.add_theme_color_override("font_color", tint)
+		modulate.a = 0.45 if dim else 1.0
+
+	## The name shown.
+	func title() -> String:
+		return _title.text
+
+	func value() -> String:
+		return _value.text
+
+	func _gui_input(event: InputEvent) -> void:
+		var click := event as InputEventMouseButton
+		if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
+			return
+		accept_event()
+		if list == null:
+			return
+		list.select(key)
+		if click.double_click:
+			list.activated.emit(key)
+
+	func _draw() -> void:
+		var h := size.y
+		var lit := list != null and list.selected == key
+		if lit:
+			var steps := 10
+			for i in steps:
+				var a := 1.0 - float(i) / steps
+				draw_rect(Rect2(size.x * i / steps, 0, size.x / steps + 1, h), Color(PICKED, 0.05 + 0.18 * a))
+			# A pointer toward the card beside the list.
+			var x := size.x - 10
+			draw_colored_polygon(PackedVector2Array([Vector2(x, h * 0.5 - 7), Vector2(x + 8, h * 0.5),
+					Vector2(x, h * 0.5 + 7)]), PICKED)
+		elif _hover:
+			draw_rect(Rect2(0, 0, size.x, h), Color(1, 1, 1, 0.035))
+		draw_rect(Rect2(0, 0, 4, h), Color(tint, 1.0 if lit else 0.7))
+		draw_line(Vector2(0, h - 0.5), Vector2(size.x, h - 0.5), Color(1, 1, 1, 0.05))
+
+	func _label(font_size: int) -> Label:
+		var label := Label.new()
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", font_size)
+		label.add_theme_constant_override("outline_size", 0)
+		return label

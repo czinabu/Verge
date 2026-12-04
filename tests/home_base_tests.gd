@@ -328,7 +328,7 @@ static func run(t: Node) -> void:
 	t.check(main.controller.phone_mirror == null and main._wardrobe_glass == null
 			and is_instance_valid(main.base.wardrobe_mirror), "putting the phone away leaves the wardrobe's glass standing")
 	main.open_station("mastery")
-	t.check(main.hub._sections["mastery"].visible and not main.hub._sections["loadout"].visible,
+	t.check(main.hub.shown_sections().has("mastery") and not main.hub.shown_sections().has("loadout"),
 			"a station shows only its own part of the old menu")
 	main.hub.close()
 	t.check(main.base.door.get_prompt().contains(Worlds.social_world().display_name),

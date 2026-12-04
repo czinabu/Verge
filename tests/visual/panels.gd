@@ -43,7 +43,11 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 				card = hub._craft.card
 			"records":
 				card = hub._stash_card
-		card.show_item(shot[3])
+		if shot[1] == "shop":
+			# A console's card shows the row picked in its list.
+			hub._shop.pick(shot[3])
+		else:
+			card.show_item(shot[3])
 		await v._settle(20)
 		var tag := "%s_%s" % [shot[0], shot[3]]
 		main.hub_screen.get_texture().get_image().save_png(out_dir.path_join("panel_%s.png" % tag))
@@ -62,10 +66,11 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var view: Control = (load("res://core/main.gd") as GDScript).ShopView.new()
 	view.panel = load("res://core/economy/shop_panel.gd").new()
 	view.panel.set("shop_filter", "armory")
+	view.set("title", "Armory")
 	screen_view.add_child(view)
 	v.add_child(screen_view)
 	await v._settle(10)
-	view.panel.get("card").show_item("hammer_breaker")
+	view.panel.call("pick", "hammer_breaker")
 	await v._settle(20)
 	screen_view.get_texture().get_image().save_png(out_dir.path_join("panel_storefront.png"))
 	print("saved panel_storefront.png")
