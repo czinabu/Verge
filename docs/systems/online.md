@@ -22,7 +22,10 @@ date in the same PR.
   and shown there once; the account keeps only its hash, and a new code
   cancels the last. Typed into the Servers app's "Move your account here"
   card, it rides the next sign-in only (`NetSession.recovery`,
-  `Main._recovery_code`). A store login (Steam) is a new method
+  `Main._recovery_code`). Every sign-in may also carry "offline", the
+  solo save's claim (`OfflineRecord`, `NetSession.offline`), which the
+  server cleans and keeps for titles, the record and the base's look only
+  (`docs/systems/economy-and-progression.md`). A store login (Steam) is a new method
   there that ends in an account id, never a second path into a session. Both sides' messages always carry "protocol", so any two
   versions can say which one needs the update. `NetSession.PROTOCOL` is
   the handshake's own version and nothing else's: never raise it for a new

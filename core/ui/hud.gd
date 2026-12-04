@@ -489,7 +489,7 @@ static func watch_slots(p_raid: Raid, p: Actor, picked_toy := 0, pack_name := ""
 	slots.append(map_slot(where, picks.get("targets", []), int(picks.get("map", 0)), picks.get("waypoint", {}), p))
 	slots.append(standing_slot(p_raid, p, int(picks.get("standing", 0)), jobs, float(picks.get("life_time", 0.0))))
 	# Mission: the squad portal, the contract, and sign-out and banking.
-	slots.append(portal_slot(Portal.choices_for(p_raid, p), int(picks.get("portal", 0)),
+	slots.append(portal_slot(Portal.watch_choices(p_raid, p), int(picks.get("portal", 0)),
 			not p_raid.world.safe_zone))
 	# On a race track the contract's place is the time trial's (no job
 	# counts there): the run's line, and restart, ghost and stop to pick.
@@ -988,7 +988,7 @@ static func base_watch_slots(base_name: String, loadout: Dictionary, held: Array
 	slots.append(_slot("pack", "", "Your pack fills out in a world", [], -1.0, true, false))
 	slots.append(_slot("map", "", base_name, [], -1.0, false, false))
 	slots.append(_slot("standing", "", "At home", [], -1.0, true, false))
-	slots.append(portal_slot(Portal.from_base(), portal_pick))
+	slots.append(portal_slot(Portal.with_landings(Portal.from_base()), portal_pick))
 	slots.append(mission_slot(mission_entries(held, objective), {}, mission_pick, mission_open))
 	slots.append(_slot("leave", "", "Home", [], -1.0, true, false))
 	slots.append(_slot("abandon", "", "Nothing to abandon at home", [], -1.0, true, false))
@@ -1016,7 +1016,10 @@ static func portal_slot(choices: Array[String], picked := 0, signs_out := false)
 	if choices.is_empty():
 		return _slot("portal", "", "No portal opens here", [], -1.0, true, false)
 	var at := clampi(picked, 0, choices.size() - 1)
-	var line := "Portal home" if choices[at] == Portal.HOME else "Portal to %s" % Portal.title_of(choices[at])
+	var place := Portal.place_of(choices[at])
+	var line := "Portal home" if place == Portal.HOME else "Portal to %s" % Portal.title_of(place)
+	if Portal.landing_of(choices[at]) == Raid.EDGE_DROP:
+		line += " · edge drop, alone"
 	if signs_out:
 		line += " · signs you out"
 	var hints: Array = ["click"] if choices.size() == 1 else ["wheel", "click"]
