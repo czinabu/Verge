@@ -236,18 +236,20 @@ func _header() -> void:
 	add_child(rule)
 
 
-## Layout: the four shapes as cards with their floor plans, and the one
-## picked described with its action.
+## Layout: the shapes as cards with their floor plans, three to a row, and
+## the one picked described with its action.
 func _layout_tab() -> void:
 	if shape_pick == "":
 		shape_pick = str(base.base_plan.get("shape", "hall"))
 	var shapes := BasePlan.shapes()
+	var rows := ceili(shapes.size() / 3.0)
+	var card_size := Vector2(236, (680.0 - 12.0 * (rows - 1)) / rows)
 	for i in shapes.size():
 		var id: String = shapes[i]
-		var card := _card(Vector2(370 * (i % 2), 340 * (i / 2)), Vector2(350, 320), id == shape_pick, "Shape_%s" % id)
+		var card := _card(Vector2(248 * (i % 3), (card_size.y + 12.0) * (i / 3)), card_size, id == shape_pick, "Shape_%s" % id)
 		var sketch := Sketch.new()
-		sketch.position = Vector2(20, 16)
-		sketch.size = Vector2(310, 220)
+		sketch.position = Vector2(14, 10)
+		sketch.size = Vector2(208, card_size.y - 92)
 		sketch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_shape_drawing(sketch, id, "")
 		card.add_child(sketch)
