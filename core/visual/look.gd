@@ -5955,7 +5955,10 @@ func _dress_cache(cache: LootContainer) -> void:
 	if cache.pile:
 		_dress_pile(cache, marker, size)
 		return
-	var crate := prop("Backpack.glb" if cache.is_bag else "Lootbox.glb", maxf(size.x, size.z) * (0.9 if cache.is_bag else 1.15), 0.7)
+	var file := "Backpack.glb" if cache.is_bag else "Lootbox.glb"
+	if cache.label == LootContainer.AMMO_LABEL:
+		file = "debris/litter_ammo.glb"  # The scanned ammo can the maps' litter uses.
+	var crate := prop(file, maxf(size.x, size.z) * (0.9 if cache.is_bag else 1.15), 0.7)
 	crate.name = "Crate"
 	cache.add_child(crate)
 	# The game colors the marker mesh by the best item inside. Keep that signal
@@ -5965,6 +5968,10 @@ func _dress_cache(cache: LootContainer) -> void:
 	marker.mesh = band
 	marker.position.y = size.y * (0.2 if cache.is_bag else 0.55)
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if cache.label == LootContainer.AMMO_LABEL:
+		# An ammo can is a small map prop: drawn out to the distance for
+		# its size and casting no sun shadow, like the litter it matches.
+		_limit_draw_distance(cache)
 
 
 ## A salvage crate (`SalvageCrate`, DESIGN.md "The Dune Sea"): a dented

@@ -23,6 +23,9 @@ signal looted_by(actor: Actor)
 
 var items: Array[String] = []
 var is_bag := false
+## The label of an ammo can beside a cache (`Raid._place_can`): a small box
+## holding one stack.
+const AMMO_LABEL := "Ammo can"
 var label := "Cache"
 ## Server only: rounds left in guns put down on a rack, as
 ## {item id: [[mag, reserve], ...]}, last put down first.
@@ -66,9 +69,13 @@ func _ready() -> void:
 	var size := Vector3(0.7, 0.5, 0.7) if is_bag else Vector3(1.1, 0.8, 0.8)
 	if pile:
 		size = Vector3(0.8, 0.25, 0.8)
+	elif label == AMMO_LABEL:
+		size = Vector3(0.55, 0.35, 0.3)
 	# A cache is a crate you bump into and duck behind. A bag or a pile lies
-	# where someone fell and is stepped over, never caught on.
-	if not is_bag and not pile:
+	# where someone fell and is stepped over, never caught on; so does an
+	# ammo can, too small to hide behind, and it never stops a vehicle
+	# unpacking beside a cache (`Raid.room_to_unpack`).
+	if not is_bag and not pile and label != AMMO_LABEL:
 		collision_layer |= Actor.LAYER_WORLD
 	var shape := BoxShape3D.new()
 	shape.size = size

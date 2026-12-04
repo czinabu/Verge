@@ -2549,8 +2549,9 @@ fought over and lost like anything else.
   and they are at risk like any other gear: on a death they drop in the bag.
   The scrap kit's safety net always brings one small stack for its gun, so
   nobody deploys with nothing to load.
-- **Finding it.** Caches and bodies hold rounds (a bot drops some of the
-  kind it fired), ammo cans lie in the map litter, the fabricator crafts
+- **Finding it.** An ammo can stands beside every cache with one stack and
+  fills again like the cache, bodies hold rounds (a bot drops some of the
+  kind it fired), the fabricator crafts
   each kind from scrap, and the market sells it. A Depot banks it like any
   other loot.
 - **Energy guns recharge.** An energy gun's mag is a battery. It refills on
