@@ -82,8 +82,9 @@ date in the same PR.
   the body `strike_step` (0.2 m) forward through its windup
   (`_strike_step`, paying back the ground's pull on the lunge), turned
   toward a foe within `strike_homing_deg` (15°) and never into one already
-  inside `reach * light_close`; the body holds still through a hitstop
-  (`_carry_lunge`). Each further light of a combo lands `combo_pitch_step`
+  inside `reach * light_close`. A hitstop holds only the shown swing and
+  pose, never the body's move: it comes from a local guess at the hit, and a
+  client must move the body as the server does. Each further light of a combo lands `combo_pitch_step`
   (4%) higher and `combo_volume_step` dB louder, and a combo's third
   blow, a heavy and a staggering parry add `finisher_thump` (the
   "melee_heavy" voice pitched low and "impact_hard" pitched up as the

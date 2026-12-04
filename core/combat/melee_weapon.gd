@@ -1440,12 +1440,9 @@ func _carry_lunge(delta: float) -> void:
 	if actor.get_active_weapon() != self:
 		_lunge_left = 0.0
 		return
-	if _hitstop_left > 0.0 and not _air_lunge:
-		# The strike landed: the body sticks with the pose through the
-		# hitstop rather than skating on, and the step resumes after.
-		actor.velocity.x = 0.0
-		actor.velocity.z = 0.0
-		return
+	# A hitstop holds only the shown swing (`_animate`), never the body's
+	# move: it is set from a local guess at the hit (`_contact`), and a
+	# client and the server must move the body the same.
 	_lunge_left -= delta
 	if _air_lunge:
 		if _lunge_left > 0.0:
