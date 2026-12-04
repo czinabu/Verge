@@ -125,10 +125,19 @@ func select(key: String, tell := true) -> void:
 		if child is Row:
 			(child as Row).queue_redraw()
 	var lit: Row = _by_key.get(selected)
-	if lit != null and is_inside_tree() and lit.get_index() > 1:
-		ensure_control_visible.call_deferred(lit)
+	# The first row is at the top already: only a pick further down scrolls.
+	if lit != null and is_inside_tree() and keys().find(selected) > 0:
+		_reveal.call_deferred(lit)
 	if tell:
 		picked.emit(selected)
+
+
+## Scrolls a picked row into view, if the list still holds it (a list
+## rebuilt in the same frame has let it go).
+func _reveal(lit: Variant) -> void:
+	if is_instance_valid(lit) and not (lit as Node).is_queued_for_deletion() and is_ancestor_of(lit) \
+			and is_visible_in_tree():
+		ensure_control_visible(lit)
 
 
 ## Keeps the pick on `prefer` if a row has it, else picks the first row.

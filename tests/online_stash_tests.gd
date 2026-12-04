@@ -126,7 +126,8 @@ static func run(t: Node) -> void:
 	t.check(hub.in_lobby() and hub.options_for("primary") == (["rifle_carbine", "rifle_scrap"] as Array[String])
 			and hub.equipped("primary") == "", "in a lobby the hub lists the server's stash and the free scrap, nothing on yet")
 	var loadout_before := Profile.loadout.duplicate()
-	hub._on_picked(1, "primary")
+	hub._locker.pick("primary:rifle_carbine")
+	hub._locker.action.press()
 	t.check(asked == [["primary", "rifle_carbine"]] and Profile.loadout == loadout_before,
 			"picking gear in a lobby asks the server and leaves the local profile alone")
 	service.equip(id, "primary", "rifle_carbine")

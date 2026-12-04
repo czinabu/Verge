@@ -239,12 +239,15 @@ static func _at_the_fabricator(t: Node) -> void:
 	var hub: Hub = main.hub
 	t.check(hub.visible and hub.shown_sections().has("insure") and hub.shown_sections().has("craft"),
 			"the fabricator's screen offers insurance beside the crafting")
-	var row: Node = hub._insure._rows.get_node_or_null("Insure_rifle_carbine")
-	t.check(row != null and not row.get_node("Insure").disabled, "an item you own is offered with its premium")
-	row.get_node("Insure").pressed.emit()
+	hub._insure.pick("rifle_carbine")
+	t.check(hub._insure.picked() == "rifle_carbine" and hub._insure.action.verb() == "INSURE"
+			and not hub._insure.action.button.disabled, "an item you own is offered with its premium")
+	hub._insure.action.press()
 	await t.frames(3)
-	t.check(Profile.insurance.item == "rifle_carbine" and "insured" in hub._insure._message.text
-			and "Insured: " in hub._insure._policy.text, "insuring there starts the policy and says so")
+	t.check(Profile.insurance.item == "rifle_carbine" and "insured" in hub._insure.message.text
+			and "Insured: " in hub._insure.blurb.text, "insuring there starts the policy and says so")
+	hub._insure.pick("rifle_carbine")
+	t.check(hub._insure.action.verb() == "CANCEL POLICY", "on the insured item the button cancels the policy")
 	hub.close()
 	main.queue_free()
 	await t.frames(2)

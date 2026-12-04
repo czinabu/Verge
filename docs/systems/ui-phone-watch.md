@@ -369,8 +369,24 @@ date in the same PR.
   page of a console, never a frame of its own; a page answers
   `console_tabs`, `console_chips`, `console_hints` and `console_action`
   as it needs (see the class's notes). The shops (`ShopPanel`) are built
-  this way; the other pages still sit in the frame as plain columns until
-  they move onto the list and the button.
+  this way, and every base station's page is a `ConsolePage`
+  (`core/ui/console_page.gd`): a short line on what the page is for (never
+  a heading that repeats the console's title or rail line), filter chips
+  over the list when it holds items (All, Guns, Blades, Gear, Mods, Loot,
+  each with its count, `use_filters`, `ConsolePage.kind_of`), the list,
+  the card, a line for what just happened, and the big button. The locker
+  (`Hub.LockerPage`: every slot's gear under its slot's heading, Equip or
+  Take off), the records board's stash (`Hub.StashPage`: the last life and
+  your record over it, Equip for gear not worn), its contracts
+  (`ContractPanel`: Take or Drop, the daily reroll a small button over the
+  list; the Concourse's board shows the same page), mastery
+  (`MasteryPanel`: each loadout track's variants under its level, Use), the
+  fabricator (`CraftPanel`: Craft) and insurance (`InsurePanel`: Insure,
+  or Cancel policy on the insured item). A page decides nothing itself: it
+  asks the profile solo or the server online (`Hub.equip`, the panels'
+  signals). Something that is not an item (a contract, a variant) shows on
+  the card with `ItemCard.show_brief`, without a model. Check them by eye
+  with `visual_check.tscn -- <dir> --stations-only --tag <name>`.
   A screen that lists items (the trader and the Concourse's storefronts,
   the locker, the fabricator, insurance, the market kiosk, the records
   board's stash) puts an `ItemCard` (`core/ui/item_card.gd`, view only)

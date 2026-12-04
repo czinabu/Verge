@@ -4319,7 +4319,7 @@ class ShopView:
 		# A page with a layout of its own (the shops) fills the frame; a
 		# plain column scrolls in it.
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		console.add_page(panel, title, not panel.has_method("console_tabs"))
+		console.add_page(panel, title, not panel.has_method("console_tabs") and not panel.has_method("console_action"))
 		console.offer([panel])
 		TerminalStyle.dress(self)
 
