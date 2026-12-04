@@ -77,7 +77,8 @@ date in the same PR.
   under `recover_heat`, and it cools on the ground); a skate that touches down lifts straight off again, back brakes
   out); wings soar (`FlightRig.is_soaring`, `soar_accel`, `soar_climb`:
   held sprint keeps a glide going with jump let go, level at glide speed,
-  on glide stamina). All three are read from the command, so clients
+  on glide stamina; a plain glide spends none, Caleb's call "free glide,
+  fuel for power", since it sinks and pays in height). All three are read from the command, so clients
   predict them like the rest. The skin poses the skate as a low jet
   skim, not the boots' flying pose (`ActorSkin.skate_style` "lean",
   Caleb's pick over the skater's stance: the legs straight and together
@@ -100,8 +101,13 @@ date in the same PR.
   `ItemDB.JETPACK_MK1`, `BOOTS_MK1` and `WINGS_MK1`, measured by
   `tests/rig_balance_tests.gd`): the jetpack is height and hover (8 s on a
   full bar, climbing 1.3x the heat, a 40 m ceiling, steady aim), its prone
-  boost its cruise (Caleb's call: 16 m/s at 0.18x, about 45 s and 720 m a
-  bar, a climb in it costs the climb's heat) paid for in the fight, not in heat: aim or
+  boost its cruise (Caleb's call: 22 m/s at 0.18x, about 45 s and 1 km a
+  bar, a climb in it costs the climb's heat; the fastest rig in a straight
+  line and the widest in a turn: a boost's flight path swings round toward
+  the view at `boost_turn_rate`, settling for `boost_turn_bleed` less speed
+  while it turns, `Actor._simulate_hover`, a strafe key veering it
+  `Actor.boost_veer` off the view; the boots turn at 3.4 rad/s where the
+  jetpack takes 1.0) paid for in the fight, not in heat: aim or
   the trigger held brings you upright into a hover (`Actor._wants_boost`,
   `_boost_flare`, the jets held while the trigger is) and a gun waits out
   `sprint_out_time` as out of a sprint, and free look (E) holds the boost's
@@ -109,7 +115,8 @@ date in the same PR.
   the boots are the first rig rebuilt for hero flight (DESIGN.md "Hero
   flight"): the quickest rig, flying on the same thrust model as the
   jetpack (aim hovers, Space climbs to a 36 m ceiling, held Shift high up is
-  a flat 18 m/s hero cruise, `boost_speed`, and within `skate_reach` of the
+  a flat 19 m/s hero cruise, `boost_speed`, a little slower than the
+  jetpack's but cutting round in a few metres, and within `skate_reach` of the
   ground the skate instead, `Actor._wants_boost`), with `max_charges` still
   paying for kicks and dashes, faster on foot (`ground_speed_mult`), no fall
   damage, steady aim and a graze window on every dash
@@ -154,8 +161,9 @@ date in the same PR.
   keeps the wings folded in the pack and burns its launch jet to hold the
   hover, with a smaller roar than a jetpack's (`ActorSkin.wing_jet_db`;
   Caleb: "retract the wings and just use the jetpack portion"). The
-  wings are distance and speed: a launch, a fast glide on glide
-  stamina (`glide_heat`, refilled on the ground only), a level soar on it
+  wings are distance and speed: a launch, a free glide that pays in
+  height, a level soar on glide stamina (`glide_heat`, refilled on the
+  ground only)
   and two boosts a flight, with only a slow climb in a soar, and in a glide
   poor aim, sidearm only and no use indoors. A rig's `scan_range` is how far scans and thermal pick
   its wearer up (`Visor.reach_to`), `indoor_mult` how well it flies with a
@@ -218,8 +226,11 @@ date in the same PR.
   drags the body round (`ActorSkin._update_glide`). And a jetpack boost
   runs along the view's heading, climbing only on jump and descend, never
   on the view's pitch.
-  Every rig air dashes on Shift + a move key (`ActorCommand.sprint_pressed`,
-  `Actor._air_dash`, tuned by the rig's `air_dash_*` stats): the dash is
+  Every rig air dashes on Alt, the dodge key, the way the move keys point
+  (Caleb's call: Alt for every quick move, Shift only for speed;
+  `ActorCommand.dash`, `Actor._rig_dashes`, `Actor._air_dash`, tuned by the
+  rig's `air_dash_*` stats; Shift in a wing glide is the wings' boost,
+  `glide_boost`, and a boost veers with a strafe key): the dash is
   added on top of the rig's own flight and taken back off, so a glide or a
   cruise carries on after it. Q and E fly nothing (Caleb's call); E holds free look and Q is the melee weapon's ability.
   The body's attitude in the air (flat, banked, leaning, barrel rolled by a

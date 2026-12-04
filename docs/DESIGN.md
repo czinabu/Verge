@@ -185,7 +185,7 @@ residences and Sola at the arena, besides:
   (the wardrobe, a standing mirror; records, mastery bench, trader), the **Gear hall** (armor
   stands, helmets, rigs, chips) and the **Stores** (supplies, trophies and the fabricator).
   A plate over each doorway names its room; the only other signs are the
-  lit section signs over what is on show in the armory and gear hall.
+  lit section signs over what is on show in the armory, gear hall and stores.
 - **The lounge**, a seventh room, is somewhere to sit between lives: warm
   planks, a slatted ceiling and lamps instead of steel, and a window out
   over a dusk ridge with fires on it (one painted view, never a world).
@@ -3465,10 +3465,10 @@ readable.
 
 | Mk1 target | Jetpack | Boots | Wings |
 |---|---|---|---|
-| Lean | Steadiest: longest hover, highest ceiling, best aim | Quickest: sharpest turns and starts, best indoors | Fastest: quickest cruise and dives |
+| Lean (Caleb's call) | The straight-line rocket: fastest boost, widest turns; longest hover, highest ceiling, best aim | Agility: a little slower straight, the tightest turns, quickest starts and stops, the dash and lunge, best indoors | Energy: level speed between the two, height spent for speed (a dive outruns the jetpack), swooping turns that keep it, a climb that costs it |
 | Hover (held aim) | 8 s a bar, +10% spread | 7 s, steady aim (built) | 6.5 s (the pack's jet, wings folded), +20% spread (built) |
 | Climb, ceiling | 8 m/s to 40 m (built) | 7.5 m/s to 36 m (built) | 7 m/s to 34 m, on the pack's jet (built) |
-| Cruise (held Shift) | 16 m/s, about 45 s a bar (built) | 18 m/s, about 45 s (the skate near the ground; built) | 20 m/s, about 45 s, dives to 28 (built) |
+| Cruise (held Shift) | 22 m/s boost, a quarter turn about 20 m wide in 1.4 s keeping 88% of its speed, about 45 s a bar (built) | 19 m/s, a quarter turn 5 m wide in 0.4 s keeping 95%, about 45 s (the skim near the ground; built) | 20 m/s, about 45 s, dives to 30, past the jetpack's 22 (built) |
 | Indoors (a roof within 8 m) | clumsy: half speed and climb | full use | hover only, no cruise (built) |
 | Noise and glow (hard rule) | loud, bright: heard 60 m off | quiet, dim: heard 12 m off | rush of air, wing trails: heard 30 m off, seen far |
 | Thermal and scan range | 120 m | 30 m | 80 m |
@@ -3531,7 +3531,7 @@ measures them.
 | Climb | 8 m/s | kicks (about 6 m/s on average) | none of their own |
 | Max height | 40 m | 10 m | their launch height |
 | Hover | 8 s | 1.5 s skim per jump | none |
-| Fuel | Heat: hover 1x (12.5 a second), climb 1.3x, cruise 0.18x (about 45 s, 720 m a bar) | 4 charges for kicks and dashes; the skate runs on heat, about 20 s from cold, cooled on the ground in 4 s (Caleb's call: every rig has a fair limit) | about 62 s of glide stamina (gliding or soaring) |
+| Fuel | Heat: hover 1x (12.5 a second), climb 1.3x, cruise 0.18x (about 45 s, 1 km a bar) | 4 charges for kicks and dashes; the skate runs on heat, about 20 s from cold, cooled on the ground in 4 s (Caleb's call: every rig has a fair limit) | a free glide, and about 55 s of glide stamina for soaring, boosts and the jet hover (Caleb's call: free glide, fuel for power, so the wings go furthest on a bar) |
 | Recharge | 4 s on the ground (coasting cools too) | 1 charge per 1.5 s, anywhere | 5 s, on the ground only |
 | Cross Ashfront (550 m) | about 36 s cruising (measured 35) | about 32 s skating (measured 31) | about 25 s from a 30 m perch (measured 26) |
 | Air aim spread | +10% with the jets lit | +0% mid-dash or skimming low | +50% gliding |
@@ -3612,7 +3612,7 @@ and each feels different:
   flat and fly straight and level along the view at 16 m/s, Space and C
   to climb and sink. The steadiest and easiest to point, and aim or the
   trigger stops it dead into a hover. It costs 0.18x the hover's heat, so
-  a cool bar carries you about 45 s and 720 m; climbing first costs what a
+  a cool bar carries you about 45 s and 1 km; climbing first costs what a
   climb does.
 - **Boots: ground skate.** Held Shift within 4 m of whatever is below (a
   sprinting jump is the way in) skates you 1.6 m over it at 18 m/s, rising
@@ -3625,8 +3625,10 @@ and each feels different:
   22 m/s instead of sinking, thrust making up what turns cost, with Space
   let go. Pulled up (S) they climb at up to 4 m/s, so a launch off flat
   ground and a soar gets you up without a perch. It spends glide stamina,
-  about 62 s a bar, refilled on the ground. The Shift press is still the
-  wing boost. The fastest of the three, with wide sweeping turns.
+  about 55 s and 1.1 km a bar, where a plain glide is free (it sinks, so
+  it pays in height), refilled on the ground. The Shift press is
+  still the wing boost. The furthest on a bar of the three, with wide
+  sweeping turns.
 
 So the jetpack's cruise is steady and controlled, the boots' low and
 nimble, and the wings' fast and sweeping. Across the map the wings are
@@ -3637,7 +3639,7 @@ Strengths and weaknesses:
 
 - **Jetpack:** the best high ground and air fights, with an 8 s hover and
   steady aim. Its prone boost is its cruise (Caleb's calls): about 45 s and
-  720 m a bar (the Shift press is also an air dash), but no shooting from
+  1 km a bar, but no shooting from
   it. Aim or the trigger brings you upright into a hover first, and the
   gun waits out the same beat as coming out of a sprint, so a boost is
   never a fighting stance. Free look (E) holds the boost's heading while
@@ -3711,8 +3713,8 @@ wings 9.8 s (4.4, 2.7, 2.7), boots 13.5 s (4.1, 5.4 with a wait for charges,
 
 Flying controls (Caleb's call): the keys fly every rig and the mouse only
 looks and aims. Space climbs, kicks, launches or glides (by rig), C sinks or
-coasts, and held Shift in the air cruises (above, "Cruising"). Shift + a move key is an air dash that way on every rig, for a little
-heat (Shift alone dashes forward). A jetpack hovers only while aim (right
+coasts, and held Shift in the air cruises (above, "Cruising"). Alt is every quick move (Caleb's call, so Shift is only speed): on the ground the dodge, in the air an air dash the way the move keys point on every rig, for a little
+heat or a charge (Alt alone dashes forward); a strafe key veers a boost. A jetpack hovers only while aim (right
 mouse) is held (Caleb's call: no hover that stays on by itself); let go and
 you fall, or climb on held Space. Pressing Shift in the air on a jetpack
 with a boost (Shift or Shift + W) boosts with no hover first: it speeds you

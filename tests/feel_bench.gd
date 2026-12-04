@@ -176,6 +176,18 @@ func _fly(rig: String) -> void:
 			await _ticks(1, "!boost")
 			a.cmd.sprint_pressed = false
 			var boost := await _until(func() -> bool: return _flat_speed() > f.boost_speed * 0.95, 300, "boost")
+			await _ticks(30, "boost")
+			# A quarter turn of the view in the boost: how long the flight
+			# path takes to come round, and the least speed through it.
+			var top := _flat_speed()
+			a.cmd.yaw -= PI / 2.0
+			var aim := -Basis(Vector3.UP, a.cmd.yaw).z
+			var least := [top]
+			var swing := await _until(func() -> bool:
+				least[0] = minf(least[0], _flat_speed())
+				return Vector3(a.velocity.x, 0, a.velocity.z).normalized().dot(aim) > 0.985, 600, "boost turn")
+			var radius := top / maxf(PI / 2.0 / maxf(swing, 0.01), 0.01)
+			notes.append("boosts at %.1f m/s, a quarter turn in the boost takes %.2f s (about %.0f m wide) and keeps %.0f%% of the speed" % [top, swing, radius, 100.0 * least[0] / maxf(top, 0.1)])
 			a.cmd.sprint = false
 			var ease := await _until(func() -> bool: return _flat_speed() < f.fly_speed * 1.05, 300, "end boost")
 			notes.append("boost in %.2f s, back to cruise in %.2f s" % [boost, ease])
