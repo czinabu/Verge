@@ -47,6 +47,11 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["transit", Vector3(10, 1.7, 182), Vector3(0, 5, 210)],
 		["terminal", Vector3(-30, 20, 170), Vector3(0, 9, 215)],
 		["home_lift", Vector3(-5, 1.7, -5), Vector3(-16, 2.0, -16)],
+		# Market Row's shopfronts and their blocks over the canopy, and the
+		# near towers from a skybridge (`tower.py`, `shopfront.py`).
+		["shopfronts", Vector3(34, 26, 52), Vector3(0, 9, 104)],
+		["shop_alley", Vector3(14, 1.7, 90), Vector3(14, 8, 100)],
+		["towers", Vector3(70, 30, -40), Vector3(110, 90, -110)],
 	]
 	# HUB_VIEWS=contracts,civic shoots only those.
 	var only := OS.get_environment("HUB_VIEWS")

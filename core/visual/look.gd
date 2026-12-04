@@ -2513,7 +2513,7 @@ func building_model(path: String, looks := {}) -> Node3D:
 ## A piece of the home base's Blender kit (`assets/base/<file>.glb`, built
 ## by `tools/blender/base/`), each face in the surface `surfaces` gives for
 ## the name the model gives it: a Material as it is, a Color as plain paint
-## (lit where the name is "glow" or "accent"). Null where `Look` is off or
+## (lit where the name is "glow", "accent" or "warm"). Null where `Look` is off or
 ## the kit has no such piece. Its faces stay one mesh per surface as
 ## modelled, so a piece costs a draw or two whatever its detail.
 func base_kit(file: String, surfaces: Dictionary) -> Node3D:
@@ -2530,7 +2530,7 @@ func base_kit(file: String, surfaces: Dictionary) -> Node3D:
 			var kind := named.resource_name if named != null else "seal"
 			var pick: Variant = surfaces.get(kind, surfaces.get("seal"))
 			if pick is Color:
-				pick = _base_paint(pick, kind in ["glow", "accent"])
+				pick = _base_paint(pick, kind in ["glow", "accent", "warm"])
 			if pick is Material:
 				shape.set_surface_override_material(i, pick)
 	return model

@@ -241,3 +241,15 @@ The view (each frame, on the main thread):
   stand in now cast the buildings' sun shadow as one shadow-only mesh
   (they cast none before), the stadium's drum and dome a few more. Frame
   times on the reference PC are still to measure.
+- The Concourse's Market Row shopfronts and near towers modelled in
+  Blender (Phase 2 again: six shops each under a block of studios, five
+  model files, eight to nine kit surfaces each; the eight near towers,
+  one file each, seven surfaces, their glass the megacity's shader; no
+  real lights), cloud renderer, `--hub-only`, the map alone, before and
+  after: plaza 1,353 to 1,370 draws, Market Row 530 to 590, civic square
+  183 to 180, skyline 1,112 to 1,136, tower foot 211 to 214, the rim
+  lookout 786 to 891, overview 668 to 773; the new views: the shopfronts
+  from above 385 to 445, a shop's alley 221 to 264, the towers from a
+  skybridge 28 to 38. The most any view gained is 105 (the lookout and
+  the overview, where every tower and shop is in frame), against Phase
+  2's +150. Frame times on the reference PC are still to measure.

@@ -1225,6 +1225,10 @@ func _build_spawns() -> void:
 		else:
 			# The other drop points are open ground: a low wall to land behind.
 			_add_wall(_ground(at - dir * 6.0), Vector3(6.0, 1.4, 1.0), -dir.angle() + PI * 0.5)
+			# A lone player's quiet drop (`Raid.EDGE_DROP`): out here at the
+			# rim, away from the gates where squads gather, facing in.
+			var edge := _add_marker("drop_edge", _ground(at))
+			edge.set_meta("yaw", atan2(dir.x, dir.y))
 		# At every other drop point a bike.
 		if i % 2 == 0:
 			var bike := _add_marker("spawn_vehicle", _ground(at + dir.orthogonal() * 7.0))

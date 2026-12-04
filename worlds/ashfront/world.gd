@@ -360,6 +360,9 @@ func _init() -> void:
 	war_reinforcements = 60
 	# Caleb's launch call (DESIGN.md "More worlds"): 24 players.
 	max_players = 24
+	# A lone player may land quietly at the rim instead of at a gate
+	# outpost, where squads gather (docs/solo-and-community.md 1.3).
+	edge_drops = true
 	# Ashfront keeps its war (Caleb's call, DESIGN.md "Enemy layout"): its
 	# armies roam, and under the project's enemy cap it holds more than a
 	# world of pockets, enough for a battle a player can see.
