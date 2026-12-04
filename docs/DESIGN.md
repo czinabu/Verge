@@ -3886,9 +3886,14 @@ How they work for now:
   like the rest of the loadout. The base shows owned artifacts in a lit case
   beside the ability chips (under the gear hall's glass once it is whole;
   the starter bunker has room for one).
-- **Using.** From the watch: raise it (X), wheel to the artifact icon and
-  click. The icon shows uses left or a countdown ring, and goes dim when
-  spent. There is no hotkey yet.
+- **Using.** From the watch (raise it with X, wheel to the artifact icon and
+  click) or by holding the chip key (G) for a moment; a tap of G still fires
+  the chip. Each artifact is a relic carried on the left hip: the left hand
+  raises it in front of the eyes and it opens (a pocket watch, a caged
+  crystal, a reactor cell, a seed that flowers) for a fraction of a second
+  before it goes off, the tell others read; a stagger while it is raised
+  calls it off without spending it. The icon shows uses left or a countdown
+  ring, and goes dim when spent.
 - **One per outing.** Only the artifact you deploy with can be used. One
   found in the world rides in your pack as loot until you get it home.
 - **Finding them.** The Blade Tournament's weekly prize carries a chance

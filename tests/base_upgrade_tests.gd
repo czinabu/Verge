@@ -499,8 +499,8 @@ static func _from_the_base(t: Node) -> void:
 	t.check(Profile.base_upgrades.size() == 1 and Profile.scrip == 500, "what you cannot afford stays sealed")
 	main.open_station("trader")
 	await t.frames(2)
-	t.check(main.hub.visible and main.hub._sections["shop"].visible and main.hub._sections["mastery"].visible
-			and main.hub._sections["records"].visible and "MASTERY" in main.hub._title.text,
+	t.check(main.hub.visible and main.hub.shown_sections().has("shop") and main.hub.shown_sections().has("mastery")
+			and main.hub.shown_sections().has("records") and "MASTERY" in main.hub.console.crumb.to_upper(),
 			"the shared console shows the trader, the mastery bench and the records on one screen")
 	main.hub.close()
 	await t.frames(2)
@@ -509,7 +509,7 @@ static func _from_the_base(t: Node) -> void:
 	t.check(Profile.scrip == 0 and base.station("mastery") != null, "the ops consoles are bought the same way")
 	main.open_station("trader")
 	await t.frames(2)
-	t.check(main.hub._sections["shop"].visible and not main.hub._sections["mastery"].visible,
+	t.check(main.hub.shown_sections() == (["shop"] as Array[String]),
 			"and the trader's console is the trader's alone again")
 	main.hub.close()
 	await t.frames(2)

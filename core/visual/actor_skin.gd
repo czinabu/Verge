@@ -38,6 +38,13 @@ const LEGS_FROM_STAND: Array[String] = ["idle_gun", "idle_melee"]
 var bark_calm := 4.0
 var _calm_for := 0.0
 var _cloaked := false
+## A cloaked body's haze flickers as it moves faster than `cloak_flicker_speed.x`
+## (most at `.y`, m/s) and for `cloak_hit_flicker` seconds after a hit.
+var cloak_flicker_speed := Vector2(5.0, 11.0)
+var cloak_hit_flicker := 0.35
+var _cloak_hit := 0.0
+var _cloak_health := 0.0
+var _flicker_shown := 0.0
 ## The weapon model being drawn as it materializes (a watch summon), if any.
 var _materializing: Node3D
 var _materialize_mat: ShaderMaterial
@@ -1378,6 +1385,8 @@ func can_go_far() -> bool:
 		return false
 	if chip_view != null and chip_view.busy():
 		return false
+	if relic_view != null and relic_view.busy():
+		return false
 	if actor.is_dead:
 		return true
 	return actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.materialize_left <= 0.0 \
@@ -1543,7 +1552,8 @@ func _update(delta: float) -> void:
 	_update_phone()
 	_update_watch_glow(delta)
 	_update_chip(delta)
-	_update_cloak()
+	_update_relic(delta)
+	_update_cloak(delta)
 	_update_breath(delta)
 	_update_materialize()
 	_update_weapon_hum()
@@ -5784,10 +5794,11 @@ static func _breath_puffs() -> CPUParticles3D:
 	return puffs
 
 
-func _update_cloak() -> void:
+func _update_cloak(delta: float) -> void:
 	var on := actor.is_cloaked() and not actor.is_dead
 	if not on and not _cloaked:
 		return
+	var flicker := _cloak_flicker(delta) if on else 0.0
 	_cloaked = on
 	for node in actor.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := node as GeometryInstance3D
@@ -5797,13 +5808,16 @@ func _update_cloak() -> void:
 		var dressed := geometry.has_meta("cloak_saved")
 		if on and not dressed and not _own_display(geometry):
 			geometry.set_meta("cloak_saved", [geometry.material_override, geometry.cast_shadow, geometry.visible])
-			if geometry.material_override != null:
+			if geometry.material_override != null or _has_own_surfaces(geometry):
 				# A piece that runs its own material (a gauge, a counter, a
-				# glow) keeps it and is put out of sight instead.
+				# glow, a relic's lit parts) keeps it and is put out of sight
+				# instead.
 				geometry.visible = false
 			else:
 				geometry.material_override = cloak_material()
 				geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if on and geometry.material_override == cloak_material() and absf(flicker - _flicker_shown) > 0.02:
+			geometry.set_instance_shader_parameter("flicker", flicker)
 		elif not on and dressed:
 			var saved: Array = geometry.get_meta("cloak_saved")
 			if saved[0] == null:
@@ -5812,6 +5826,33 @@ func _update_cloak() -> void:
 			else:
 				geometry.visible = saved[2]
 			geometry.remove_meta("cloak_saved")
+	if absf(flicker - _flicker_shown) > 0.02:
+		_flicker_shown = flicker
+
+
+## How much a cloaked body's haze flickers now (0 steady, 1 most): when it
+## moves fast (`cloak_flicker_speed`) and for a moment when it is hit.
+func _cloak_flicker(delta: float) -> float:
+	var health := actor.health.health
+	if health < _cloak_health - 0.5:
+		_cloak_hit = 1.0
+	_cloak_health = health
+	_cloak_hit = maxf(0.0, _cloak_hit - delta / maxf(cloak_hit_flicker, 0.01))
+	var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
+	var fast := clampf((speed - cloak_flicker_speed.x) / maxf(cloak_flicker_speed.y - cloak_flicker_speed.x, 0.01), 0.0, 1.0)
+	return clampf(maxf(fast * 0.6, _cloak_hit), 0.0, 1.0)
+
+
+## A piece with surface materials of its own lit by something else (a
+## relic's lit parts): a cloak hides it rather than recolour it.
+func _has_own_surfaces(geometry: GeometryInstance3D) -> bool:
+	var mesh := geometry as MeshInstance3D
+	if mesh == null or mesh.mesh == null:
+		return false
+	for i in mesh.get_surface_override_material_count():
+		if mesh.get_surface_override_material(i) != null:
+			return true
+	return false
 
 
 ## True for what only the player reads, held to their own wrist: the
@@ -5829,20 +5870,29 @@ func is_drawn_cloaked() -> bool:
 	return _cloaked
 
 
-## The shimmer a cloaked body is drawn with: nothing face on, a thin cold
-## glow where its edges turn away, so a sharp eye can still spot it.
+## The heat haze a cloaked body is drawn with (Phase Cloak): what is behind
+## it seen through it, bent a little and wavering, with a thin cold glow
+## where its edges turn away, so a sharp eye can still spot it. It flickers
+## (`flicker`, per piece, from `_cloak_flicker`) as the body moves fast or is
+## hit: bent harder, its glow breaking up in bands.
 static func cloak_material() -> Material:
 	if _cloak_mat == null:
 		var shader := Shader.new()
 		shader.code = """shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_back;
+render_mode unshaded, depth_draw_never, shadows_disabled, cull_back, fog_disabled;
+uniform sampler2D behind : hint_screen_texture, filter_linear_mipmap;
 uniform vec3 rim : source_color = vec3(0.55, 0.75, 1.0);
 uniform float strength = 0.5;
+instance uniform float flicker = 0.0;
 void fragment() {
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float wave = sin(TIME * 7.0 + FRAGCOORD.y * 0.11 + FRAGCOORD.x * 0.03);
+	vec2 wob = vec2(wave, cos(TIME * 6.1 + FRAGCOORD.x * 0.09 - FRAGCOORD.y * 0.02));
+	vec2 bend = (NORMAL.xy * 0.012 + wob * 0.003) * (0.5 + edge) * (1.0 + flicker * 2.5);
+	vec3 seen = textureLod(behind, SCREEN_UV - bend, 0.0).rgb;
 	float ripple = 0.7 + 0.3 * sin(TIME * 9.0 + FRAGCOORD.y * 0.08);
-	ALBEDO = rim * edge * strength * ripple;
-	ALPHA = edge * strength;
+	float bands = step(0.55, fract(TIME * 17.0 + FRAGCOORD.y * 0.04)) * flicker;
+	ALBEDO = seen + rim * (edge * strength * ripple + bands * 0.35 + edge * flicker * 0.4);
 }
 """
 		var mat := ShaderMaterial.new()
@@ -6080,6 +6130,33 @@ func _update_chip(delta: float) -> void:
 		add_child(chip_view)
 		chip_view.setup(actor, self)
 	chip_view.step(delta)
+
+
+## The artifact as it is seen (`RelicView`): its relic on the left hip,
+## raised in the left hand to use it, and what it does when it goes off,
+## made once an artifact is attuned.
+var relic_view: RelicView
+
+
+func _update_relic(delta: float) -> void:
+	if relic_view == null:
+		if not actor.artifact.enabled:
+			return
+		relic_view = RelicView.new()
+		relic_view.name = "RelicView"
+		add_child(relic_view)
+		relic_view.setup(actor, self)
+	relic_view.step(delta)
+
+
+## The worn rig's flames (`Vfx.nozzle_flame`), for `RelicView`'s overclock.
+func rig_flames() -> Array:
+	return _flames
+
+
+## The nodes the worn rig's parts hang from, for `RelicView`'s overclock.
+func rig_holders() -> Array:
+	return _rig_holders
 
 
 ## The body's one-piece shadow copy (`_update_shadow_body`), or null: a

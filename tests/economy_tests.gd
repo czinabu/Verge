@@ -43,11 +43,21 @@ static func _item_cards(t: Node) -> void:
 	await t.frames(1)
 	var card: ItemCard = shop.card
 	t.check(card.item_id == Economy.stock("armory")[0], "the shop's card starts on the first item for sale")
-	shop._rows.get_child(1).mouse_entered.emit()
 	var second: String = Economy.stock("armory")[1]
-	t.check(card.item_id == second and card.lines().any(func(line: String) -> bool:
+	shop._list.row(second).mouse_entered.emit()
+	t.check(card.item_id == Economy.stock("armory")[0], "pointing at a row only lights it: the card keeps the pick")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	shop._list.row(second)._gui_input(click)
+	t.check(card.item_id == second and shop.picked() == second and card.lines().any(func(line: String) -> bool:
 			return line == "You need %d more scrip." % (Economy.buy_price(second) - 100)),
-			"pointing at a row shows that item, with what it costs you")
+			"clicking a row picks that item, with what it costs you")
+	t.check(shop.action.verb() == "BUY" and shop.action.button.disabled and "more scrip" in shop.action.note(),
+			"the big button says what buying it costs, and why it cannot be done yet")
+	var spent := Profile.scrip
+	shop.action.press()
+	t.check(Profile.scrip == spent and Profile.stash.count(second) == 0, "a greyed button buys nothing")
 	shop.open_tab("garage")
 	t.check(card.item_id == Economy.stock("garage")[0], "a new tab shows its own first item")
 	t.check(hub._locker_card != null and hub._stash_card != null and hub._craft.card != null

@@ -3824,6 +3824,7 @@ void fragment() {
 
 	func _words(part_name: String) -> Label3D:
 		var label := Label3D.new()
+		label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 		label.name = part_name
 		label.no_depth_test = true
 		label.shaded = false
