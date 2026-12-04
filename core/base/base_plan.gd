@@ -90,7 +90,7 @@ const STYLES := {
 	# The briefing room's unlocks keep the ids they had as the workshop's
 	# styles, so accounts that bought them keep them.
 	"briefing": {
-		"table": {"title": "War table", "blurb": "The war table in the middle, the world board on the back wall.", "unlock": ""},
+		"table": {"title": "War table", "blurb": "A round war table under a globe, a curve of world screens behind it.", "unlock": ""},
 		"theatre": {"title": "Theatre", "blurb": "Rows of seats facing the board, the table under it.", "unlock": "style_workshop_island"},
 		"pit": {"title": "Sunken table", "blurb": "The table down in a lit pit, the board on the side wall.", "unlock": "style_workshop_pit"},
 	},
@@ -100,7 +100,7 @@ const STYLES := {
 		"lift": {"title": "Lift rack", "blurb": "Two lifts, a vehicle over each one parked.", "unlock": "style_garage_lift"},
 	},
 	"ops": {
-		"consoles": {"title": "Consoles", "blurb": "Two consoles down each side.", "unlock": ""},
+		"consoles": {"title": "Consoles", "blurb": "The trader's counter, a mirror booth, a trophy wall and a column of light.", "unlock": ""},
 		"war_table": {"title": "War table", "blurb": "Consoles round a lit map table.", "unlock": "style_ops_war_table"},
 		"bridge": {"title": "Bridge", "blurb": "Consoles in a row under a wide screen.", "unlock": "style_ops_bridge"},
 	},

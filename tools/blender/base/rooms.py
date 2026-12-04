@@ -1,5 +1,5 @@
-"""The home base rooms' kit: the armory's, gear hall's, garage's and
-stores' furniture, each a model the game hangs over the room's greybox
+"""The home base rooms' kit: the armory's, gear hall's, garage's, stores',
+ops room's and briefing room's furniture, each a model the game hangs over the room's greybox
 (`Look.base_kit`).
 
 	tools/blender/run.sh tools/blender/base/rooms.py -- --export assets/base
@@ -345,6 +345,194 @@ def fabricator():
 	return p.finish()
 
 
+def trader():
+	"""The ops room's trader (`HomeBase.TRADER_COUNTER`): a counter 4.0 wide,
+	0.8 deep and 1.1 high, 0.5 off the back wall (`TRADER_BACK`), under an
+	amber lip and colour-tagged crates; behind it a bezel for the wide
+	screen (`TRADER_SCREEN`, 3.6 by 0.9, its middle 1.8 up; the lit face is
+	the game's) under a half-up roll shutter. Its origin on the floor at the
+	middle of its back, which stands on the wall."""
+	p = Piece("ops_trader")
+	w, back, deep, high = 4.0, 0.5, 0.8, 1.1
+	y = -(back + deep / 2)
+	p.box((0, y, (high - 0.05) / 2), (w, deep, high - 0.05), "beam", bevel=0.01)
+	p.box((0, y, high - 0.025), (w + 0.1, deep + 0.1, 0.05), "seal", bevel=0.005)
+	p.box((0, -(back + deep) - 0.01, high - 0.1), (w, 0.02, 0.04), "warm")
+	for i, look in enumerate(("crate", "crate_blue", "seal", "beam", "crate")):
+		p.box((-1.6 + i * 0.8, y, high + 0.11), (0.3, 0.3, 0.22), look, bevel=0.01)
+	# The screen's bezel on the wall.
+	sw, sh, sz = 3.6, 0.9, 1.8
+	for dz in (-1, 1):
+		p.box((0, -0.08, sz + dz * (sh / 2 + 0.03)), (sw + 0.12, 0.16, 0.06), "beam")
+	for dx in (-1, 1):
+		p.box((dx * (sw / 2 + 0.03), -0.08, sz), (0.06, 0.16, sh), "beam")
+	# The shutter, half up, over the counter's back edge, on two posts.
+	top = sz + sh / 2
+	p.box((0, -back, top + 0.75), (w, 0.1, 1.5), "seal")
+	for i in range(6):
+		p.box((0, -back - 0.055, top + 0.12 + i * 0.25), (w - 0.02, 0.02, 0.03), "beam")
+	p.box((0, -back + 0.05, top + 1.6), (w + 0.2, 0.3, 0.2), "beam", bevel=0.01)
+	for dx in (-1, 1):
+		p.box((dx * (w / 2 + 0.05), -back, (high + top + 1.7) / 2), (0.08, 0.08, top + 1.7 - high), "beam")
+	return p.finish()
+
+
+def wardrobe_booth():
+	"""The ops room's mirror booth (`HomeBase.WARDROBE_BOOTH`): 2.6 along
+	the left-hand wall, 1.2 out from it and 3.0 high, a dark panel on its
+	face for the standing mirror (the game's) to stand against, lit edges
+	and a board for its name 2.7 up; and the lit plinth before the glass,
+	0.5 round, its middle 2.0 out from the wall. Its origin on the floor at
+	the middle of its back, on the wall."""
+	p = Piece("ops_wardrobe_booth")
+	w, deep, high = 2.6, 1.2, 3.0
+	p.box((0, -deep / 2, high / 2), (w, deep, high), "beam", bevel=0.02)
+	p.box((0, -deep - 0.005, 1.3), (1.6, 0.01, 2.3), "kick")
+	p.box((0, -deep - 0.005, 2.7), (1.9, 0.01, 0.32), "kick")
+	for dx in (-1, 1):
+		p.box((dx * 0.92, -deep - 0.012, 1.3), (0.03, 0.02, 2.3), "glow")
+	p.box((0, -deep - 0.012, high - 0.06), (w - 0.1, 0.02, 0.03), "glow")
+	plinth = -(deep + 0.05 + 0.75)
+	p.cyl((0, plinth, 0.012), 0.5, 0.024, "beam", 48)
+	p.cyl((0, plinth, 0.026), 0.49, 0.006, "glow", 48)
+	p.cyl((0, plinth, 0.03), 0.45, 0.012, "beam", 48)
+	return p.finish()
+
+
+def records_wall():
+	"""The ops room's trophy wall (`HomeBase.RECORDS_WALL`): three shelves
+	2.4 long and 0.4 deep (`RECORDS_SHELVES`, each its top) on a dark back
+	panel, four trophies on each, some lit, a warm strip under each shelf,
+	and the bezel for its screen 3.4 up (`RECORDS_SCREEN_Y`; the lit face is
+	the game's). Its origin on the floor at the middle of its back, on the
+	wall."""
+	p = Piece("ops_records_wall")
+	w, deep = 2.4, 0.4
+	p.box((0, -0.01, 1.75), (w + 0.1, 0.02, 2.2), "kick")
+	for r, z in enumerate((1.0, 1.75, 2.5)):
+		p.box((0, -deep / 2, z - 0.025), (w, deep, 0.05), "beam", bevel=0.005)
+		p.box((0, -deep + 0.02, z - 0.06), (w - 0.1, 0.01, 0.012), "warm")
+		for c in range(4):
+			x = -0.9 + c * 0.6
+			lit = (r + c) % 3 == 0
+			p.box((x, -deep / 2, z + 0.02), (0.2, 0.2, 0.04), "beam")
+			if (r + c) % 2:
+				p.box((x, -deep / 2, z + 0.17), (0.15, 0.15, 0.26), "glow" if lit else "rib", bevel=0.01)
+			else:
+				p.cyl((x, -deep / 2, z + 0.16), 0.08, 0.24, "glow" if lit else "rib", 16)
+	sz, sh = 3.4, 0.9
+	for dz in (-1, 1):
+		p.box((0, -0.08, sz + dz * (sh / 2 + 0.03)), (w + 0.12, 0.16, 0.06), "beam")
+	for dx in (-1, 1):
+		p.box((dx * (w / 2 + 0.03), -0.08, sz), (0.06, 0.16, sh), "beam")
+	return p.finish()
+
+
+def mastery_column():
+	"""The ops room's mastery column (`HomeBase.MASTERY_COLUMN`): a column
+	of light 4.3 tall on a base 0.8 round, a ring round it for each tier,
+	the first four lit, between posts, under a cap. Its origin on the floor
+	at its middle."""
+	p = Piece("ops_mastery_column")
+	high = 4.3
+	p.cyl((0, 0, 0.14), 0.8, 0.28, "beam", 48)
+	p.cyl((0, 0, 0.285), 0.78, 0.012, "warm", 48)
+	p.cyl((0, 0, 0.3), 0.7, 0.02, "beam", 48)
+	p.cyl((0, 0, (0.3 + high - 0.12) / 2), 0.3, high - 0.42, "glow", 32)
+	for i in range(4):
+		a = math.pi / 4 + i * math.pi / 2
+		p.box((0.42 * math.cos(a), 0.42 * math.sin(a), (0.3 + high - 0.12) / 2), (0.04, 0.04, high - 0.42), "rib")
+	for i in range(6):
+		p.cyl((0, 0, 0.6 + 0.6 * i), 0.55, 0.04, "warm" if i < 4 else "rib", 48)
+	p.cyl((0, 0, high - 0.06), 0.5, 0.12, "beam", 48)
+	return p.finish()
+
+
+def board_screen():
+	"""One of the briefing room's world screens (`HomeBase.BOARD_SCREEN`):
+	a frame 1.9 wide and 2.5 tall, 0.1 deep, a lit cap along its top and
+	holo bars low down on its face (the lit face, the world's name and news
+	and its status bar are the game's). Its origin at the middle of its
+	face."""
+	p = Piece("briefing_screen")
+	w, h = 1.9, 2.5
+	p.box((0, 0.05, 0), (w, 0.1, h), "beam", bevel=0.015)
+	p.box((0, -0.005, h / 2 - 0.06), (w - 0.3, 0.01, 0.012), "glow")
+	for k in range(4):
+		tall = 0.15 + (k % 3) * 0.12
+		p.box((-0.55 + k * 0.37, -0.02, -0.9 + tall / 2), (0.24, 0.006, tall), "accent")
+	return p.finish()
+
+
+def war_table():
+	"""The briefing room's round war table (`HomeBase.WAR_TABLE_RADIUS`):
+	1.6 round, its top 0.95 up (`WAR_TABLE_TOP`) with a lit map grid and
+	rim, on a pedestal, and a wireframe globe 0.7 round over a holo base in
+	its middle. Its origin on the floor at its middle."""
+	p = Piece("briefing_war_table")
+	r, top = 1.6, 0.95
+	p.cyl((0, 0, 0.02), 1.0, 0.04, "kick", 48)
+	p.cyl((0, 0, (top - 0.1) / 2), 0.9, top - 0.1, "beam", 48)
+	p.cyl((0, 0, top - 0.05), r, 0.1, "seal", 64)
+	p.cyl((0, 0, top - 0.11), r + 0.02, 0.02, "accent", 64)
+	for k in range(-3, 4):
+		x = k * 0.4
+		span = 2 * math.sqrt(max(0.0, (r - 0.1) ** 2 - x * x))
+		p.box((x, 0, top + 0.002), (0.012, span, 0.004), "accent")
+		p.box((0, x, top + 0.002), (span, 0.012, 0.004), "accent")
+	p.cyl((0, 0, top + 0.03), 0.5, 0.06, "kick", 32)
+	p.cyl((0, 0, top + 0.18), 0.42, 0.24, "accent", 32)
+	# The globe: meridians and parallels, each of straight members.
+	gz, gr, seg, t = top + 1.0, 0.7, 24, 0.012
+	for m in range(6):
+		a = m * math.pi / 6
+		for i in range(seg):
+			b0, b1 = i * 2 * math.pi / seg, (i + 1) * 2 * math.pi / seg
+			pt = lambda b: (gr * math.cos(b) * math.cos(a), gr * math.cos(b) * math.sin(a), gz + gr * math.sin(b))
+			p.beam(pt(b0), pt(b1), (t, t), "accent")
+	for j in range(1, 6):
+		lat = -math.pi / 2 + j * math.pi / 6
+		rr, zz = gr * math.cos(lat), gz + gr * math.sin(lat)
+		for i in range(seg):
+			b0, b1 = i * 2 * math.pi / seg, (i + 1) * 2 * math.pi / seg
+			p.beam((rr * math.cos(b0), rr * math.sin(b0), zz), (rr * math.cos(b1), rr * math.sin(b1), zz), (t, t), "accent")
+	return p.finish()
+
+
+def brief_bench():
+	"""A tiered bench down one of the briefing room's side walls
+	(`HomeBase.BRIEF_BENCH`): 5.0 long, a seat 0.9 high against the wall and
+	one 0.45 high before it, each 0.6 deep with a pad on top and a lit
+	front edge. Its origin on the floor at the middle of its back, on the
+	wall, its length along X."""
+	p = Piece("briefing_bench")
+	run, deep = 5.0, 0.6
+	for tier, high in enumerate((0.9, 0.45)):
+		y = -deep * (tier + 0.5)
+		p.box((0, y, high / 2), (run, deep, high), "seal", bevel=0.01)
+		p.box((0, y + 0.02, high + 0.015), (run - 0.1, deep - 0.08, 0.03), "beam", bevel=0.008)
+		p.box((0, y - deep / 2 - 0.005, high - 0.03), (run, 0.01, 0.02), "accent")
+		p.box((0, y - deep / 2 - 0.005, 0.04), (run, 0.01, 0.08), "kick")
+	return p.finish()
+
+
+def holo_ring():
+	"""The ring of light in the briefing room's ceiling over the war table
+	(`HomeBase.HOLO_RING_RADIUS`): a dark disc 2.5 round under the ceiling
+	with a lit ring 2.6 round at its edge. Its origin at its middle on the
+	ceiling, hanging down from it."""
+	p = Piece("briefing_holo_ring")
+	r, seg = 2.6, 64
+	p.cyl((0, 0, -0.03), r - 0.1, 0.05, "beam", seg)
+	for i in range(seg):
+		a0, a1 = i * 2 * math.pi / seg, (i + 1) * 2 * math.pi / seg
+		p.beam((r * math.cos(a0), r * math.sin(a0), -0.06), (r * math.cos(a1), r * math.sin(a1), -0.06), (0.08, 0.03), "glow")
+	return p.finish()
+
+
+OPS_BRIEFING = [trader, wardrobe_booth, records_wall, mastery_column, board_screen, war_table, brief_bench, holo_ring]
+
+
 if __name__ == "__main__":
-	build([turntable, lift, roll_door, tool_wall, tires, bay_plate, rack, rack_crates, fabricator, header, lambda: cradle("armory_cradle_long", 1.82, 1.05), lambda: cradle("armory_cradle_short", 1.0, 0.62),
+	build(OPS_BRIEFING + [turntable, lift, roll_door, tool_wall, tires, bay_plate, rack, rack_crates, fabricator, header, lambda: cradle("armory_cradle_long", 1.82, 1.05), lambda: cradle("armory_cradle_short", 1.0, 0.62),
 			lambda: cradle("armory_cradle_tall", 0.8, 2.3), runner, loadout_table, plinth, cubbies, chip_case, rig_wall])
