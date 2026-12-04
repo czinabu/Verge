@@ -206,7 +206,9 @@ residences and Sola at the arena, besides:
   planters). Three grand layouts cost far more (Caleb's call, December
   2026): the **Atrium** (a hall two floors high under a skylight, four
   rooms off its floor and three off a balcony above, reached by a stair up
-  each side), the **Hangar** and the **Cliffside** (both still to come).
+  each side), the **Hangar** (a vast arched hangar with a gunship parked
+  on its floor, rooms off the floor and off catwalks above) and the
+  **Cliffside** (still to come).
   Each room has three styles that lay out what it holds
   differently: the armory's wall rack, vault (an island rack) or gallery
   (long guns in lit cases); the briefing room's war table, theatre (rows of
