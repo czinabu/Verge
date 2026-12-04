@@ -96,14 +96,15 @@ static func run(t: Node) -> void:
 				"with the loadout as it stands at home")
 		world_id = next_id
 
-	# Back to the plaza, in front of the gate you used.
+	# Back to the plaza: every arrival comes out on the ring round the
+	# spire, whichever world you were in (Caleb's "centre always").
 	main._return_to_lobby({})
 	await t._wait_until(func() -> bool: return main.raid != null and main.raid.player != null and main.raid.world.safe_zone, 1200)
 	if main.raid != null and main.raid.player != null:
-		var gate := _door(t, main, "world:" + world_id)
-		off = main.raid.player.global_position - gate.global_position
-		t.check(Vector2(off.x, off.z).length() < float(gate.get_meta("radius", 2.0)) + 4.0,
-				"world to hub: you arrive in front of that world's gate (%.1f m)" % Vector2(off.x, off.z).length())
+		var centre: Vector3 = main.raid.map.get("ARRIVAL")
+		off = main.raid.player.global_position - centre
+		t.check(Vector2(off.x, off.z).length() < 14.0,
+				"world to hub: you arrive on the ring round the spire (%.1f m)" % Vector2(off.x, off.z).length())
 	else:
 		t.check(false, "world to hub: you are back in the plaza")
 
