@@ -88,6 +88,15 @@ var cut_blend := 0.15
 var knock_fall_time := 0.6
 ## The most a dying body turns to fall away from the shot (`_death_fall`).
 var death_turn_most := deg_to_rad(75.0)
+## A roll sent further round than this from the way the body faces
+## (radians) rolls back, the clip run backward; nearer, the body turns to
+## it and rolls forward (`Locomotion.roll_turn`).
+var roll_back_from := deg_to_rad(112.5)
+## The share of a roll at its start spent turning the body to its way,
+## and at its end turning it back to the aim.
+var roll_turn_in := 0.1
+var roll_turn_out := 0.25
+var _roll_back := false
 var _death_key := ""
 var knock_rise_time := 0.7
 var knock_depth := 1.0
@@ -1601,6 +1610,7 @@ func _update(delta: float) -> void:
 	locomotion.healing = healing()
 	locomotion.update(delta)
 	locomotion.twist_target = 0.0
+	locomotion.roll_turn = 0.0
 	locomotion.stride_target = 1.0
 	locomotion.overlay = false
 	locomotion.stand_legs = false
@@ -1617,11 +1627,26 @@ func _update(delta: float) -> void:
 		_show_knocked_down()
 		return
 	if actor.dodge_left > 0.0 and actor.dodge_shown == "roll" and _anims.has("roll"):
-		# The evade with no rig: a roll along the ground, the clip timed to it.
+		# The ground dodge: a roll the way the move keys sent it, the clip
+		# timed to it. The whole body turns to that way (`Locomotion.roll_turn`)
+		# and rolls forward over it, or, sent back, rolls back (the clip
+		# run backward) turned so its back leads; it turns to the aim again
+		# as it comes up.
+		var length := _player.get_animation(_anims["roll"]).length
 		if _current != "roll":
-			var length := _player.get_animation(_anims["roll"]).length
-			_play("roll", length / maxf(actor.roll_time, 0.05))
-			_player.seek(0.0, true)
+			_roll_back = absf(actor.roll_heading()) > roll_back_from
+			_play("roll", length / maxf(actor.roll_time, 0.05) * (-1.0 if _roll_back else 1.0))
+			if _roll_back:
+				# Run backward from its end (a plain play at a backward
+				# speed starts at the beginning and is over at once).
+				_player.play(_anims["roll"], -1.0, 1.0, true)
+			else:
+				_player.seek(0.0, true)
+		var heading := actor.roll_heading()
+		var turn := wrapf(heading - PI, -PI, PI) if _roll_back else heading
+		var done := 1.0 - actor.dodge_left / maxf(actor.roll_time, 0.001)
+		locomotion.roll_turn = turn * smoothstep(0.0, roll_turn_in, done) \
+				* (1.0 - smoothstep(1.0 - roll_turn_out, 1.0, done))
 		return
 	if locomotion.kneeling() and _anims.has("pickup_low"):
 		# Down on a knee for a bag on the ground: the clip has the whole
