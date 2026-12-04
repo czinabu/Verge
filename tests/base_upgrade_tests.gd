@@ -39,7 +39,7 @@ static func _rules(t: Node) -> void:
 	t.check(builds.size() == 12 and build_price == 26600,
 			"twelve build upgrades cost 26,600 scrip together")
 	var designs := BaseUpgrades.ids().filter(func(id: String) -> bool: return BaseUpgrades.is_design(id))
-	t.check(Array(designs) == Array(BasePlan.unlocks()) and designs.size() == 23,
+	t.check(Array(designs) == Array(BasePlan.unlocks()) and designs.size() == 24,
 			"every other hub shape, room style and finish has one design unlock, and nothing else is a design")
 	t.check(BaseUpgrades.blocked(["hub_ring", "hub_spine", "style_ops_bridge", "style_stores_cargo"], "finish") != "",
 			"design unlocks never count toward the finish")

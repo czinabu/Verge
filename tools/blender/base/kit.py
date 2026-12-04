@@ -4,7 +4,8 @@ of stairs, and the studio render and export every piece script shares.
 
 No UVs: every face only names its surface, which the game swaps for the
 finish being built in (`HomeBase._kit_surfaces`): floor, seal, beam, rib,
-kick, glow, accent, and the hangar's hazard and glass. A piece is one mesh
+kick, glow, accent, and the hangar's hazard, glass and paint and the
+cliffside's rock and rock_dark. A piece is one mesh
 with a few materials, so it costs a draw or two whatever its detail.
 """
 
@@ -27,6 +28,8 @@ COLORS = {
 	"hazard": ((0.85, 0.62, 0.1), 0.3, 0.5, 0.0),
 	"glass": ((0.08, 0.1, 0.12), 0.6, 0.1, 0.0),
 	"paint": ((0.3, 0.34, 0.3), 0.4, 0.5, 0.0),
+	"rock": ((0.42, 0.36, 0.31), 0.0, 0.95, 0.0),
+	"rock_dark": ((0.26, 0.23, 0.21), 0.0, 0.95, 0.0),
 }
 
 

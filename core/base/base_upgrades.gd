@@ -62,6 +62,8 @@ const UPGRADES := {
 		"adds": "Two floors of rooms round a skylit atrium"},
 	"hub_hangar": {"title": "Hangar hub", "track": "Designs", "price": 30000,
 		"adds": "An arched hangar with a gunship, rooms on the floor and catwalks"},
+	"hub_cliff": {"title": "Cliffside hub", "track": "Designs", "price": 40000,
+		"adds": "A glass gallery on a cliff face over a valley, with a landing deck"},
 	"style_armory_vault": {"title": "Vault armory", "track": "Designs", "price": 1500,
 		"adds": "A double-sided island rack"},
 	"style_armory_gallery": {"title": "Gallery armory", "track": "Designs", "price": 2000,

@@ -7,6 +7,8 @@ const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const BasePlan := preload("res://core/base/base_plan.gd")
 
 const PRICES := {"atrium": 25000, "hangar": 30000}
+## The grand layouts (Caleb's call): far dearer than the four before them.
+const GRAND := ["atrium", "hangar", "cliff"]
 
 
 static func run(t: Node) -> void:
@@ -19,7 +21,7 @@ static func run(t: Node) -> void:
 static func _rules(t: Node) -> void:
 	var dearest := 0
 	for shape: String in BasePlan.SHAPES:
-		if not HomeBase.LOFTS.has(shape) and str(BasePlan.SHAPES[shape]["unlock"]) != "":
+		if not shape in GRAND and str(BasePlan.SHAPES[shape]["unlock"]) != "":
 			dearest = maxi(dearest, BaseUpgrades.price(str(BasePlan.SHAPES[shape]["unlock"])))
 	for shape: String in HomeBase.LOFTS:
 		var unlock := BasePlan.unlock_for("shape", shape)
