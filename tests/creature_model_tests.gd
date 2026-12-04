@@ -49,6 +49,12 @@ static func run(t: Node) -> void:
 			for i in body.skin.get_bind_count():
 				all_bones = all_bones and skeleton.find_bone(body.skin.get_bind_name(i)) >= 0
 			t.check(all_bones, "every bind of the stalker's skin is a bone of the skeleton")
+		if body != null:
+			# Let go of the dressed surfaces before the body goes: freeing a
+			# shader material's instance outside the tree logs an error on a
+			# headless run.
+			for i in body.get_surface_override_material_count():
+				body.set_surface_override_material(i, null)
 	root.free()
 
 	# The clip follows the melee's phases.
