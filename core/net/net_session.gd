@@ -4604,7 +4604,7 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 				and int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])) & ActorCommand.STATE_SHELTERED != 0
 	# The last hit, so everyone sees the body flinch (`Actor.hit_mark`), and
 	# the last reach into a container (`Actor.reach_mark`).
-	actor.hit_mark = int(entry[9])
+	actor.take_hit_mark(int(entry[9]))
 	actor.reach_mark = int(entry[10])
 	# So is the cold (`Raid._tick_cold`): everyone sees who shivers.
 	actor.shivering = typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE \

@@ -70,7 +70,7 @@ func _ready() -> void:
 	register("shotgun_breacher", "Breacher Shotgun", Rarity.RARE, 850, ["weapon", "firearm", "shotgun"],
 			{"recoil_pattern": "kick", "shot_sound": "shot_shotgun", "fx": "shotgun", "damage": 14.0, "pellets": 8, "headshot_mult": 1.0, "move_spread_deg": 0.8, "fire_interval": 0.75, "mag_size": 6, "ammo_in_mag": 6,
 			"reserve_ammo": 36, "spread_deg": 4.5, "recoil_kick_deg": 2.4, "reload_time": 2.4,
-			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35},
+			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35, "stagger_time": 0.3},
 			"Eight pellets a shot. Devastating in reach of a blade.")
 
 	# Their crafted tiers (DESIGN.md section 10, "Weapon Mk cap"): the same
@@ -93,7 +93,7 @@ func _ready() -> void:
 			"Full-auto spray. Deadly up close, useless at range.")
 	register("pistol_hand_cannon", "Warden Hand Cannon", Rarity.RARE, 750,
 			["weapon", "firearm", "sidearm", "hand_cannon"],
-			{"recoil_pattern": "kick", "shot_sound": "shot_cannon", "fx": "hand_cannon", "semi_auto": true, "damage": 55.0, "headshot_mult": 1.8, "ads_time": 0.2, "move_spread_deg": 1.6, "armor_pierce": 0.25, "fire_interval": 0.55, "mag_size": 6,
+			{"recoil_pattern": "kick", "shot_sound": "shot_cannon", "fx": "hand_cannon", "semi_auto": true, "damage": 55.0, "headshot_mult": 1.8, "stagger_time": 0.25, "ads_time": 0.2, "move_spread_deg": 1.6, "armor_pierce": 0.25, "fire_interval": 0.55, "mag_size": 6,
 			"ammo_in_mag": 6, "reserve_ammo": 30, "reload_time": 2.2, "spread_deg": 0.4,
 			"bloom_per_shot": 1.2, "recoil_kick_deg": 2.6, "max_range": 110.0,
 			"falloff_start": 35.0, "falloff_end": 80.0, "falloff_min": 0.75},
