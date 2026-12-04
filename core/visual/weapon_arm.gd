@@ -394,6 +394,16 @@ var face_clear_below := 0.3
 var face_clear_above := 0.12
 var face_clear_side := Vector2(-0.3, 0.15)
 var face_clear_ahead := 0.45
+## How near the eyes a clip's elbow may come before it is bent out and
+## down, and how far out in front of them a fist up by the face is held
+## (`_eye_clear`), metres; 0 turns either off.
+var elbow_clear := 0.55
+var fist_ahead := 0.24
+## How far ahead of the eyes a clip may bring a shoulder before the chest
+## is turned back (`_shoulders_back`), metres (below 0, behind them);
+## `shoulders_back` false turns it off.
+var shoulders_back := true
+var shoulder_ahead_most := -0.04
 var soft_most := 0.93
 var soft_most_off := 0.74
 ## How far an empty off hand held up as a guard closes into a fist (0 open,
@@ -2025,10 +2035,23 @@ func _face_strike(melee: MeleeWeapon, aimed: Basis) -> void:
 ## the clip's weapon wrist and elbow as its target and pole, `weight` of
 ## the way, so the reach's keeping clear of the trunk and its soft reach
 ## still work on them; the off arm's are kept for `clip_reach_off`.
-func clip_reach(weight: float) -> void:
+##
+## `places` (from `MeleeClips`, the clip's own wrists and elbows in the
+## skeleton's space as the whole clip, its hips and legs too, puts them:
+## weapon wrist, elbow, off wrist, elbow) pull the reach toward them
+## `places_weight` of the way. On the move the gait has the hips and legs,
+## so the arms laid on the gait's trunk come up short or wide; the places
+## keep each blow landing where the clip lands it, whatever the feet do.
+func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void:
 	if reach_ik == null or _upper < 0 or _forearm < 0 or _wrist < 0:
 		return
 	var to_world := skeleton.global_transform
+	# The bare hands' guard is the one held up by the face; a blade's
+	# clips keep their own keyed trunk and wrists.
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	var box := melee != null and melee.swing_style == "box"
+	if box:
+		_shoulders_back(to_world)
 	var arms := [[_upper, _forearm, _wrist], [_off_upper, _off_forearm, _off_wrist]]
 	for which in 2:
 		var bones: Array = arms[which]
@@ -2039,6 +2062,12 @@ func clip_reach(weight: float) -> void:
 		var elbow := skeleton.get_bone_global_pose(bones[1]).origin
 		var wrist := skeleton.get_bone_global_pose(bones[2])
 		_clip_turns[which] = wrist.basis.orthonormalized()
+		if places.size() == 4 and places_weight > 0.0:
+			wrist.origin = wrist.origin.lerp(places[which * 2], places_weight)
+			elbow = elbow.lerp(places[which * 2 + 1], places_weight)
+		if box:
+			wrist.origin = _eye_clear(wrist.origin, to_world, true)
+			elbow = _eye_clear(elbow, to_world, false)
 		var bent := elbow - Geometry3D.get_closest_point_to_segment_uncapped(elbow, shoulder, wrist.origin)
 		var pole := elbow + (bent.normalized() * 0.3 / maxf(skeleton.global_basis.get_scale().y, 0.001) if bent.length() > 0.0001 else Vector3.ZERO)
 		if which == 0:
@@ -2861,6 +2890,68 @@ func _clear_of_face(at: Vector3, aim: Basis) -> Vector3:
 	return eye + aim * q
 
 
+## The chest turned back over the hips when a clip rolls a shoulder out
+## in front of the eyes (a jab's lead shoulder, more so backing up as the
+## gait leans the trunk), until neither shoulder is more than
+## `shoulder_ahead_most` metres ahead of them (below 0: that far behind): the shoulder stays under the
+## chin instead of filling the bottom of the first-person view. The one
+## pose for every view. Skeleton space.
+func _shoulders_back(to_world: Transform3D) -> void:
+	if not shoulders_back or _chest < 0 or _upper < 0 or _off_upper < 0:
+		return
+	var aim := Basis(Vector3.RIGHT, actor.cmd.pitch)
+	var skin := get_parent()
+	var seen: Variant = skin.eye_point(actor.global_basis.orthonormalized() * aim) \
+			if skin != null and skin.has_method("eye_point") else null
+	if seen == null:
+		return
+	var to_actor := actor.global_transform.affine_inverse()
+	var eye: Vector3 = to_actor * (seen as Vector3)
+	var ahead := 0.0
+	for bone: int in [_upper, _off_upper]:
+		var q := aim.inverse() * (to_actor * (to_world * skeleton.get_bone_global_pose(bone).origin) - eye)
+		if absf(q.x) < 0.25 and q.y > -0.35:
+			ahead = maxf(ahead, -q.z - shoulder_ahead_most)
+	if ahead <= 0.001:
+		return
+	var chest := skeleton.get_bone_global_pose(_chest)
+	var lift := maxf(skeleton.get_bone_global_pose(_upper).origin.y - chest.origin.y, 0.1)
+	# Back about the body's own right axis, in the skeleton's space.
+	var right := (to_world.basis.inverse() * actor.global_basis.x).normalized()
+	var turn := Basis(right, -atan2(ahead / maxf(to_world.basis.get_scale().y, 0.001), lift))
+	chest.basis = turn * chest.basis
+	skeleton.set_bone_global_pose(_chest, chest)
+
+
+## A clip's fist or elbow kept off the eyes, so the arms frame the
+## first-person view instead of filling its bottom (a guard backing up, a
+## jab's windup): a fist up by the face is held at least `fist_ahead`
+## metres out in front of them, and an elbow nearer than `elbow_clear` is
+## bent out and down. The one pose for every view (Caleb: clearance, never
+## a first-person offset). Skeleton space in and out.
+func _eye_clear(at: Vector3, to_world: Transform3D, fist: bool) -> Vector3:
+	var aim := Basis(Vector3.RIGHT, actor.cmd.pitch)
+	var skin := get_parent()
+	var seen: Variant = skin.eye_point(actor.global_basis.orthonormalized() * aim) \
+			if skin != null and skin.has_method("eye_point") else null
+	var eye := Vector3(0.0, actor.eye_height, 0.0) if seen == null \
+			else actor.global_transform.affine_inverse() * (seen as Vector3)
+	var from_actor := actor.global_transform.affine_inverse() * to_world
+	var q := aim.inverse() * (from_actor * at - eye)
+	if fist:
+		if fist_ahead <= 0.0 or q.z < -fist_ahead or q.y < -0.3 or absf(q.x) > 0.3:
+			return at
+		q.z = -fist_ahead
+	else:
+		var gap := q.length()
+		if elbow_clear <= 0.0 or gap >= elbow_clear or q.z > 0.15:
+			return at
+		var need := elbow_clear - gap
+		q.y -= need * 0.8
+		q.x += (1.0 if q.x >= 0.0 else -1.0) * need * 0.6
+	return from_actor.affine_inverse() * (eye + aim * q)
+
+
 ## A hand asked for further than `soft_from` of the arm's length from its
 ## shoulder is eased in toward `soft_most` (the weapon hand) or
 ## `soft_most_off` (a free off hand), never past it: an arm at full stretch
@@ -2951,4 +3042,5 @@ func _ride_off(at: Vector3, held: float) -> Vector3:
 func _unit() -> float:
 	var scale := skeleton.global_basis.get_scale().y if skeleton != null else 1.0
 	return 1.0 / scale if scale > 0.0001 else 1.0
+
 

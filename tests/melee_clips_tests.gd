@@ -107,7 +107,12 @@ static func run(t: Node) -> void:
 	t.check(punched.has("Verge_Fists_Jab") and full > 0.99 and not punched.has("Verge_Sword_Light_R"),
 			"the combo's first punch is the lead hand's jab, in full")
 	await t.frames(40)
-	t.check(clips.weight <= 0.0, "and the fists' clip lets the body go after it")
+	t.check(clips.clip == "Verge_Fists_Guard" and clips.weight > 0.99,
+			"after it the fists settle back into the boxing stance, never a plain stand")
+	p.cmd.sprint = true
+	await t.frames(30)
+	t.check(clips.weight <= 0.0, "and a sprint lets the body go to its run")
+	p.cmd.sprint = false
 	p.cmd.secondary = true
 	await t.frames(30)
 	t.check(clips.clip == "Verge_Fists_Guard" and clips.weight > 0.99, "a held guard with the fists is the high guard")

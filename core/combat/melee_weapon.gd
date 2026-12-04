@@ -86,7 +86,7 @@ const THRUST_OUT := -1.6
 const CHOP_RAISED := 1.45
 ## How long a landed strike holds the swing still (view only); a
 ## two-hander's lands with `TWO_HAND_HITSTOP` times the pause, its weight.
-const HITSTOP := 0.06
+const HITSTOP := 0.05
 const TWO_HAND_HITSTOP := 1.8
 ## A heavy's landed strike holds this many times as long as a light's.
 const HEAVY_HITSTOP := 1.6
@@ -136,6 +136,25 @@ var strafe_side := 0.5
 ## judged as raised that long before it (a parry inside `parry_window`), one
 ## raised after is too late. Offline and against bots it lands at once.
 var parry_slack := 0.15
+## A light tapped during a light's recovery cuts the rest of the recovery
+## short this long after the strike (the blow's impact hold), so a combo
+## runs pose to pose instead of settling back to the guard between blows.
+var light_cancel := 0.06
+## Each further blow of a light combo lands this much higher in pitch and
+## this many dB louder (Caleb: about 4% a step).
+var combo_pitch_step := 0.04
+var combo_volume_step := 1.0
+## Every light on the ground drives the body this far forward through its
+## windup (the strike's own step, Caleb's 20 cm), on top of any walking;
+## a foe just out of reach steps you in further (`light_close`). Turned
+## toward a foe up to `strike_homing_deg` off the aim.
+var strike_step := 0.2
+var strike_homing_deg := 15.0
+## How fast the actor was walking when the lunge now carrying it began
+## (only a strike's step carries a walk on; 0 for every other lunge), so
+## the views keep a stepping body on its feet and a walking one in its
+## gait (`MeleeClips`).
+var lunge_walk := 0.0
 ## A light attack steps in up to this far when the foe is just out of reach.
 var light_step := 0.3
 ## A light at a foe further than this share of `reach` steps you in to it
@@ -610,7 +629,10 @@ func handle_input(cmd: ActorCommand, delta: float) -> void:
 	if is_busy():
 		_charge = -1.0
 		_queue_press(cmd, delta)
-		return
+		if not _cancel_recovery():
+			return
+		# Freed early: the next blow comes from the combo's next side.
+		stance = next_stance(cmd.move.x) as Dir
 	if cmd.kick_pressed:
 		_charge = -1.0
 		_queued = false
@@ -999,6 +1021,20 @@ func in_timed_window() -> bool:
 	return _blocking and _parry_ready and _block_time <= timed_window
 
 
+## A tapped light waiting through a light's recovery: once the strike's
+## impact hold (`light_cancel`) has passed, the rest of the recovery is
+## cut short so the queued blow starts now. True when it was.
+func _cancel_recovery() -> bool:
+	if not _queued or _queued_held >= 0.0 or _windup_left > 0.0 or _slamming or _countering_left > 0.0:
+		return false
+	if _shown_kind != "light" or _recover_total <= 0.0 or _cooldown <= 0.0:
+		return false
+	if _recover_total - _cooldown < light_cancel:
+		return false
+	_cooldown = 0.0
+	return true
+
+
 ## True while a swing, its recovery or a slam keeps the blade from attacking.
 func is_busy() -> bool:
 	return _cooldown > 0.0 or _slamming or _windup_left > 0.0 or _countering_left > 0.0
@@ -1160,6 +1196,7 @@ func modify_incoming(info: DamageInfo) -> void:
 			attacker.stagger(parry_stagger)
 		parried_hit.emit(info)
 		Sfx.play("parry", null if actor.is_player else actor.global_position)
+		finisher_thump(null if actor.is_player else actor.global_position)
 		return
 
 	var stopped := info.amount * guard_stop if info.kind == "melee" else info.amount * bullet_block_fraction
@@ -1233,6 +1270,34 @@ func _light_attack(held: float) -> void:
 		if gap > 0.0:
 			var time := maxf(windup, light_close_time)
 			_start_lunge(foe[2] * (gap / time), time)
+			return
+	_strike_step(foe, windup)
+
+
+## The light's own step forward through its windup (`strike_step`), on
+## the ground, carried on top of the walk; toward `foe` ([actor, distance,
+## way]) when it is within `strike_homing_deg` of the aim.
+func _strike_step(foe: Array, windup: float) -> void:
+	if strike_step <= 0.0 or not actor.is_on_floor():
+		return
+	var way := actor.get_aim_dir()
+	way.y = 0.0
+	if way.length() < 0.01:
+		return
+	way = way.normalized()
+	if foe.size() > 0 and way.angle_to(foe[2]) <= deg_to_rad(strike_homing_deg):
+		way = foe[2]
+		# Never walked into the foe: stop at the step's share of the gap.
+		if float(foe[1]) < reach * light_close:
+			return
+	var time := maxf(windup, 0.08)
+	var walk := Vector3(actor.velocity.x, 0.0, actor.velocity.z)
+	# The body's own move pulls a lunge back toward the walk by its ground
+	# acceleration each tick before it moves; the step is paid that back so
+	# it really covers its 20 cm.
+	var pull := actor.ground_accel * actor.carry_accel / float(Engine.physics_ticks_per_second)
+	_start_lunge(walk + way * (strike_step / time + pull), time)
+	lunge_walk = walk.length()
 
 
 func _heavy_attack() -> void:
@@ -1362,6 +1427,7 @@ func _air_lunge_velocity(time_left: float) -> Vector3:
 
 
 func _start_lunge(vel: Vector3, time: float) -> void:
+	lunge_walk = 0.0
 	_lunge_vel = vel
 	_lunge_left = time if vel.length() > 0.01 else 0.0
 
@@ -1374,6 +1440,9 @@ func _carry_lunge(delta: float) -> void:
 	if actor.get_active_weapon() != self:
 		_lunge_left = 0.0
 		return
+	# A hitstop holds only the shown swing (`_animate`), never the body's
+	# move: it is set from a local guess at the hit (`_contact`), and a
+	# client and the server must move the body the same.
 	_lunge_left -= delta
 	if _air_lunge:
 		if _lunge_left > 0.0:
@@ -1402,6 +1471,10 @@ func _begin_windup(kind: String, amount: float, time: float) -> void:
 	_back_shown = false
 	# A heavy comes from the middle, over the top; a light from its side.
 	attack_dir = Dir.OVERHEAD if kind == "heavy" else swing_from(stance) as Dir
+	# Someone else's blow tells its coming (a light's tell, any heavy), so
+	# the parry window is read without a HUD: `Actor.telegraph`.
+	if not actor.is_player and (kind == "heavy" or time >= light_windup + light_tell * 0.5):
+		actor.telegraph(time)
 
 
 func _start_slam() -> void:
@@ -1598,8 +1671,14 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 	if outcome == "hit":
 		# The blow is heard where it lands, by everyone (yours in your
 		# ears): a cut, the crunch of a heavy, or a clank on armor plates.
-		Sfx.play(impact_voice(other, contact_weight > 0.0, is_blunt()), null if actor.is_player else chest,
-				2.0 if contact_weight > 0.0 else 0.0)
+		# Each blow of a light combo a little higher and punchier than the
+		# last; a finisher or a heavy adds a low thump and a snap.
+		var up := maxi(combo_step - 1, 0) if _shown_kind == "light" else 0
+		var where: Variant = null if actor.is_player else chest
+		Sfx.play(impact_voice(other, contact_weight > 0.0, is_blunt()), where,
+				(2.0 if contact_weight > 0.0 else 0.0) + combo_volume_step * up, 90.0, Sfx.UNIT_SIZE, 1.0 + combo_pitch_step * up)
+		if heavy or (_shown_kind == "light" and combo_step == 3):
+			finisher_thump(where)
 	if actor.is_inside_tree() and outcome == "hit":
 		# A cut's streak and sparks where it lands (a guard's spark is
 		# struck where the blades meet, `ActorSkin`).
@@ -1612,6 +1691,13 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 			return
 		Fx.slash(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.55, 0.0) - away.normalized() * 0.3,
 				cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
+
+
+## The heavy low thump and snap of a combo's finisher, a heavy landing or
+## a parry that staggers (existing voices, pitched). View only.
+static func finisher_thump(where: Variant) -> void:
+	Sfx.play("melee_heavy", where, 1.0, 90.0, Sfx.UNIT_SIZE, 0.78)
+	Sfx.play("impact_hard", where, -3.0, 90.0, Sfx.UNIT_SIZE, 1.4)
 
 
 ## The way the edge travels through a strike now, in the world: across
@@ -1725,12 +1811,8 @@ static func is_behind(target: Actor, from: Vector3, front_arc_deg: float) -> boo
 ## through on a strike, and held on the guarded side while blocking, so both
 ## fighters can read the direction.
 func _animate(delta: float) -> void:
-	if visual == null:
-		return
-	var pose := REST_POSE
-	var roll := 0.0
-	var offset := Vector3.ZERO
-	var follow := 24.0
+	# The shown swing's clock runs for every weapon, the bare hands too
+	# (they have no model, but their clips are timed by it, `MeleeClips`).
 	if _hitstop_left > 0.0:
 		# A landed strike holds the swing still for a moment.
 		_hitstop_left -= delta
@@ -1738,6 +1820,12 @@ func _animate(delta: float) -> void:
 	var arc := swing_arc()
 	if _swing_left > 0.0 and _windup_left <= 0.0:
 		_swing_left -= delta
+	if visual == null:
+		return
+	var pose := REST_POSE
+	var roll := 0.0
+	var offset := Vector3.ZERO
+	var follow := 24.0
 	if is_kicking():
 		# A kick is the leg's: the weapon stays held as it rests (cocking
 		# it like a swing's windup flung a carried hammer out behind).

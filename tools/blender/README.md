@@ -20,6 +20,12 @@ source, and every clip file is rebuilt from it.
 - `build_clips.py`: builds a set, renders each clip from the side, the front and
   the eyes (GIF and contact sheet), and with `--export` writes the clips-only GLB.
 - `render_clips.py`: renders any clip already on a body, such as the library's.
+- `retarget.py`: carries motion capture (CMU BVH takes, fetched into the
+  ignored `.takes` folder) onto a game body by each bone's turn from the
+  take's T-pose, then retimes a blow to the game's pace (`_snap`), raises
+  the guard, plants the feet on the home stance and warps the striking
+  wrist onto its target by IK (`_plant`). A set whose spec has `MOCAP`
+  (`clips/mocap_fists.py`) is built through it by `build_clips.py`.
 
 ```
 tools/blender/run.sh tools/blender/build_clips.py -- --set sword --out /tmp/sword        # build and render

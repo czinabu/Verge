@@ -891,7 +891,32 @@ def _yaw_of(arm, bone: str) -> float:
 	return math.atan2(side.y, side.x)
 
 
-def export(arm, actions: list, path: str, marks: dict) -> None:
+## Bones whose places `reach_track` keeps, in this order: the weapon
+## (right) arm's wrist and elbow, then the off (left) arm's, then the hips.
+REACH_BONES = ("Wrist.R", "LowerArm.R", "Wrist.L", "LowerArm.L", "Hips")
+
+
+def reach_track(arm, action) -> list:
+	"""Where `action` puts each wrist and elbow, frame by frame, in the
+	body's own space as Godot reads it (x right, y up, z back; the
+	armature's space): one list of 15 numbers a frame, `REACH_BONES` in
+	order. The game aims the arms at these on the move, when the legs and
+	hips are the gait's rather than the clip's, so a blow lands where the
+	clip lands it whatever the feet do (`MeleeClips`)."""
+	vb.play(arm, action.name)
+	scene = bpy.context.scene
+	out = []
+	for frame in range(scene.frame_start, scene.frame_end + 1):
+		scene.frame_set(frame)
+		row = []
+		for name in REACH_BONES:
+			p = arm.pose.bones[name].head
+			row += [round(p.x, 4), round(p.z, 4), round(-p.y, 4)]
+		out.append(row)
+	return out
+
+
+def export(arm, actions: list, path: str, marks: dict, reach=None) -> None:
 	"""Writes the armature with only `actions` (no meshes) to a glTF binary
 	at `path`, and the clips' timing marks to `<path>.marks.json` (frames at
 	`vb.FPS`), since glTF keeps no markers."""
@@ -909,5 +934,8 @@ def export(arm, actions: list, path: str, marks: dict) -> None:
 			export_frame_step=1, export_anim_single_armature=True, export_skins=True,
 			export_def_bones=False, export_optimize_animation_size=False)
 	with open(path + ".marks.json", "w") as f:
-		json.dump({"fps": vb.FPS, "clips": marks}, f, indent="\t", sort_keys=True)
+		data = {"fps": vb.FPS, "clips": marks}
+		if reach:
+			data["reach"] = reach
+		json.dump(data, f, indent="\t", sort_keys=True)
 		f.write("\n")

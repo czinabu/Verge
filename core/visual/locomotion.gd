@@ -215,6 +215,9 @@ var fight_stagger := 0.13
 var fight_width := 0.03
 var fight_rate := 4.0
 var fight := 0.0
+## The least the feet stay apart across the body in the fighting stance,
+## on the move too (`_feet_apart`), metres.
+var fight_feet_apart := 0.2
 ## Braced behind a gun too heavy for the shoulder (`ActionPose.shoulders_never`,
 ## the Storm Cannon), standing still the feet set the other way round from
 ## the gun clips' stance (Caleb's call): the left foot `brace_set` m ahead
@@ -2169,10 +2172,44 @@ func _fight_pose() -> void:
 			var moved := maxf(step, 0.0) if i == 0 else minf(step, 0.0)
 			pose.origin += forward * moved * amount
 			skeleton.set_bone_global_pose(foot, pose)
+	_feet_apart(weight)
 	# Driving in, the hips drop and the chest leans into it; stepping back,
 	# it rocks back.
 	var stepped := ActionPose.of(actor).footwork
 	_sink(fight_drop + absf(stepped) * 0.15, fight_lean + stepped * 0.6, weight)
+
+
+## A fighter's base stays wide on the move (Caleb: strafing while punching,
+## the legs crossed): in the fighting stance the lead (left) foot is kept at
+## least `fight_feet_apart` m to the left of the trailing one across the
+## body, each pushed out by half of what is missing. Walking straight
+## ahead or back the feet are wider than that already, so only a strafe's
+## crossing step is touched. View only.
+func _feet_apart(weight: float) -> void:
+	if fight_feet_apart <= 0.0 or weight <= 0.001:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	var meter := 1.0 / skeleton.global_basis.get_scale().y
+	var side := (to_skeleton * Vector3.RIGHT).normalized()
+	var lead := skeleton.get_bone_global_pose(_lead[2]).origin
+	var trail := skeleton.get_bone_global_pose(_trail[2]).origin
+	var gap := (trail - lead).dot(side) / meter
+	if gap >= fight_feet_apart:
+		return
+	# Each leg swung out from its hip, so the whole leg goes with its foot.
+	var half := (fight_feet_apart - gap) * 0.5 * meter * weight
+	for i in 2:
+		var leg: Array = _lead if i == 0 else _trail
+		var hip := skeleton.get_bone_global_pose(leg[0])
+		var foot := lead if i == 0 else trail
+		var down := foot - hip.origin
+		var reach := down.length()
+		if reach < 0.0001:
+			continue
+		var way := -1.0 if i == 0 else 1.0
+		var axis := down.cross(side).normalized()
+		hip.basis = Basis(axis, way * half / reach) * hip.basis
+		skeleton.set_bone_global_pose(leg[0], hip)
 
 
 ## The weight of a heavy weapon (`heavy_drop`, `heavy_lean_back`), then the

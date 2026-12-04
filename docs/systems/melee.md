@@ -45,12 +45,56 @@ date in the same PR.
   (`armor_pierce` 0, plates soak a punch), their guard stops no round
   (`stops_bullets` false) and a held or timed block lets a quarter of a
   blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
-  parry. Their technique is "box" (`swing_style`), shown by the hand-keyed fists
-  clips (`MeleeClips.SETS["fists"]`, `tools/blender/clips/fists.py`): the
+  parry. Their technique is "box" (`swing_style`), shown by the fists clips
+  (`MeleeClips.SETS["fists"]`), built from CMU boxing mocap
+  (`tools/blender/clips/mocap_fists.py`, retargeted by
+  `tools/blender/retarget.py`, Caleb's "mocap base, polished"): the
   combo's three blows are the lead hand's jab, the rear hand's cross and the
   lead hand's hook, the heavy a rear-hand haymaker, and the guard both
-  forearms up. `MeleeWeapon.build_visual` builds no blade for them, and
-  `Look.weapon_model` none. Checks: `tests/unarmed_tests.gd`.
+  forearms up. The fists' stance is held between blows (the set's
+  `ready` clip, the guard's first frame, until a sprint), so a punch never
+  settles to a plain stand; the feet stay planted on that stance by IK
+  through every blow (the rear foot drives back `step`, the lead lifts
+  a little) and the legs give back to the gait over `legs_give_time`. Each
+  clip carries a reach track (`keyer.reach_track`: both wrists, forearms
+  and the hips each frame, in `marks.json` under "reach"), and on the move
+  `WeaponArm.clip_reach` lays the wrists on it from where the gait has the
+  hips, so a punch thrown walking lands where it lands standing (about
+  0.72 m ahead of the chest). The guard is raised in the build itself
+  (`GUARD_AT`, `COLLAR_LIFT`): fists at the chin in both views, never a
+  first-person offset. The same pose keeps the arms framing the first-person
+  view rather than filling it (Caleb, backing up through a combo): with the
+  fists up, the chest turns back over the hips until neither shoulder is
+  ahead of the eyes (`WeaponArm._shoulders_back`, `shoulder_ahead_most`),
+  a fist up by the face is held `fist_ahead` out in front of them and an
+  elbow nearer than `elbow_clear` is bent out and down (`_eye_clear`), in
+  every view. On the move the fighting stance keeps the feet
+  `Locomotion.fight_feet_apart` across the body, each leg swung out at
+  the hip, so a strafe never crosses the legs under a punch
+  (`_feet_apart`). `MeleeWeapon.build_visual` builds no blade for them, and
+  `Look.weapon_model` none. Checks: `tests/unarmed_tests.gd`,
+  `tests/melee_combo_feel_tests.gd`.
+- Combo feel (Caleb's Sifu-style spec, every melee weapon). A light
+  pressed during a recovery cancels it `light_cancel` (0.06 s) after the
+  strike lands (`MeleeWeapon._cancel_recovery`), so a string runs pose to
+  pose; the clips blend `blend_time` (0.06 s) between blows and
+  `settle_time` (0.22 s) back to ready. Every light on the ground drives
+  the body `strike_step` (0.2 m) forward through its windup
+  (`_strike_step`, paying back the ground's pull on the lunge), turned
+  toward a foe within `strike_homing_deg` (15°) and never into one already
+  inside `reach * light_close`. A hitstop holds only the shown swing and
+  pose, never the body's move: it comes from a local guess at the hit, and a
+  client must move the body as the server does. Each further light of a combo lands `combo_pitch_step`
+  (4%) higher and `combo_volume_step` dB louder, and a combo's third
+  blow, a heavy and a staggering parry add `finisher_thump` (the
+  "melee_heavy" voice pitched low and "impact_hard" pitched up as the
+  snap). View only.
+- Telegraphs. Someone else's heavy windup, or a light with a real tell,
+  calls `Actor.telegraph(seconds, at)` from `MeleeWeapon._begin_windup`: a
+  quiet whoosh and a brief glint at the hand (`Sfx`, `Fx.burst`, no-ops
+  headless), and the `telegraphed` signal for anything else that reads
+  it. It lives on `Actor`, so a creature's own attack calls the same hook;
+  the player's own blows never tell.
 - Weapon abilities are data: the item's `ability` stat picks one on
   `MeleeWeapon`, fired by its own press (`ActorCommand.weapon_ability_pressed`,
   Q or the mouse's thumb button, `MeleeWeapon.weapon_ability`) and spent for
@@ -142,7 +186,7 @@ date in the same PR.
   (`tests/fitted_grip_tests.gd` fails on a model without one). Check by eye
   with `visual_check.tscn -- <dir> --grips-only`.
 - Hand-keyed clips. A person's one-handed "slash" (the sword and the
-  hookblade), and the bare hands' "box" (`clips/fists.py`, `--set fists`,
+  hookblade), and the bare hands' "box" (`clips/mocap_fists.py`, `--set mocap_fists`,
   `verge_fists_<build>.glb`), are shown by clips keyed in Blender by the joints
   (`tools/blender/clips/sword.py`, Caleb's pass: the shoulder, elbow,
   forearm and wrist working together, a full-body swing with footwork, the
