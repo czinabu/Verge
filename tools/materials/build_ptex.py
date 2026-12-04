@@ -31,6 +31,8 @@ MATERIALS = {
     "steel_worn": (2.0, 2.5),
     "glacial_ice": (1.5, 3.0),
     "frost_rock": (2.0, 6.0),
+    "river_ice": (1.5, 4.0),
+    "thin_ice": (1.5, 4.0),
 }
 
 

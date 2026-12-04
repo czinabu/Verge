@@ -68,6 +68,13 @@ var watch_elbow := Vector3(-1.5, 1.55, -0.2)
 ## How far the fingers of the hand wearing the watch curl while it is read:
 ## a relaxed hand, not a flat one held up.
 var watch_curl := 0.35
+## An artifact's relic raised to use it (`ActionPose.relic`, `RelicView`):
+## the same reach as the watch's but further out and lower, the forearm
+## rolled the other way so the palm (and the relic on it) faces the eyes,
+## the elbow lower, the fingers curled round the relic.
+var relic_from_eyes := Vector3(-0.05, -0.13, -0.3)
+var relic_elbow := Vector3(-1.2, 0.7, -0.1)
+var relic_curl := 0.6
 ## A gun carried on the move rides the chest, but the arms take up this
 ## share of the run's bounce, as a person's do: the gun is moved with the
 ## eyes as they are steadied (`ActorSkin.eye_steadying`), and the chest's
@@ -309,6 +316,9 @@ var _gun_weight := 0.0
 ## How closed the gun hand is round the grip: shut whenever a gun is in hand.
 var _gun_fist := 0.0
 var _watch := 0.0
+## The raised relic's share of `_watch` (0 the watch, 1 the relic).
+var _relic := 0.0
+var _relic_curl := 0.0
 ## How far the off hand is on the helmet, taking it off or putting it on.
 var _helm := 0.0
 ## How far a gun is up at the eye (`ActionPose.ads`), while it is shown.
@@ -892,6 +902,10 @@ func step(delta: float) -> void:
 			and gun.visual.visible and not _let_go() else 0.0
 	# The watch takes the left hand off any two-handed hold while it is up.
 	_watch = shared.watch if not _let_go() else 0.0
+	var relic := shared.relic if not _let_go() else 0.0
+	_relic = 1.0 if relic > _watch else (relic / _watch if _watch > 0.0 else 0.0)
+	_relic_curl = relic
+	_watch = maxf(_watch, relic)
 	_helm = ActionPose.helmet_hand(shared.helmet) if not _let_go() else 0.0
 	_ads = shared.ads if gun != null and gun.visual != null and gun.visual.visible \
 			and not _let_go() and override_weight <= 0.001 else 0.0
@@ -988,7 +1002,7 @@ func step(delta: float) -> void:
 		var helm_on := minf(_helm * HELMET_TAKE_UP, 1.0)
 		off_ik.influence = maxf(held * (1.0 - helm_on), helm_on)
 		var off_pole := off_elbow.lerp(ads_off_elbow, _support) if _off_weight <= 0.0 else off_elbow
-		off_pole = off_pole.lerp(watch_elbow, _watch)
+		off_pole = off_pole.lerp(watch_elbow.lerp(relic_elbow, _relic), _watch)
 		if _helm > 0.0:
 			var down := ActionPose.helmet_carry(shared.helmet)
 			off_pole = off_pole.lerp(helmet_elbow_up.lerp(helmet_elbow_down, down), _helm)
@@ -1008,7 +1022,7 @@ func watch_point() -> Vector3:
 	var eye: Variant = skin.eye_point(aim) if skin != null and skin.has_method("eye_point") else null
 	if eye == null:
 		eye = actor.get_eye_position()
-	return (eye as Vector3) + aim * watch_from_eyes
+	return (eye as Vector3) + aim * watch_from_eyes.lerp(relic_from_eyes, _relic)
 
 
 ## Where the off hand goes, given where it would go otherwise (`at`):
@@ -1038,7 +1052,9 @@ func _face_watch() -> void:
 	# The hand as it sits straight on from the forearm (its rest turn).
 	var rest := skeleton.get_bone_rest(_off_wrist).basis.orthonormalized()
 	# The forearm rolls about its own length to turn the face to the eyes.
-	var face_now := (fore.basis.orthonormalized() * rest * Hud.Wrist.FACE_AXIS).normalized()
+	# The watch's face, or for a relic the palm, the other side.
+	var face_axis := Hud.Wrist.FACE_AXIS * (-1.0 if _relic > 0.5 else 1.0)
+	var face_now := (fore.basis.orthonormalized() * rest * face_axis).normalized()
 	var to_eye := eye - wrist.origin
 	to_eye -= along * to_eye.dot(along)
 	face_now -= along * face_now.dot(along)
@@ -1899,7 +1915,7 @@ func _bend_to_grip() -> void:
 ## Last of all, close the fingers round the handle.
 func _close_grip() -> void:
 	_curl(_fist, maxf(maxf(_grip_weight, _gun_fist), ride_grip.y))
-	_curl(_off_fist, maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x), watch_curl * _watch),
+	_curl(_off_fist, maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x), maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
 			guard_curl * _guard * (1.0 - _watch)))
 
 

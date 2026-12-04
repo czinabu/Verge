@@ -168,7 +168,7 @@ date in the same PR.
   Cannon and the Arc Mortar) is held the same way, low at the hips the way a heavy gunner
   hangs one from a sling (`hip_from_eyes_braced`): the gun hand close in
   at the side of the hip on its rear spade grip, the off hand over the
-  carry handle on top (its near, left end), held out at the side of the right hip so it reads beside the body from the third-person camera behind (`braced_toe_in` can angle it in across the body; 0 now, since that tucked the barrels behind the torso), and carried low there too (`carry_low_braced`). Standing still behind one the feet set the other way round from the gun clips' stance (Caleb's call): the left foot forward and the right back (`Locomotion.brace`, `brace_set`), the knees bent and the chest leaning into the gun. A
+  carry handle on top (its near, left end), held out at the side of the right hip so it reads beside the body from the third-person camera behind (`braced_toe_in` can angle it in across the body; 0 now, since that tucked the barrels behind the torso), and carried low there too (`carry_low_braced`). Standing still behind one the feet stand left foot forward, as every gun's do (`Locomotion.gun_stance`, `gun_set`: a right-handed shooter's bladed stance, set over the clips' own right-foot-forward legs; Caleb's call): the left foot forward and the right back (`Locomotion.brace`, `brace_set`), the knees bent and the chest leaning into the gun. A
   "ForeGrip" marker with "fingers" and "palm" metas (in the gun's space)
   turns the off hand to hold it that way (`WeaponArm._support_turn`), as
   the Storm Cannon's carry handle does (held from above); a heavy weapon (`heavy_tags`, the power weapons) is carried level
@@ -553,7 +553,7 @@ date in the same PR.
   knee `_sink` bends (the crouch, the fighting stance, a landing) bends
   forward over the toes and a touch out (`knee_out`), never the way the
   clip's relaxed knee happened to point. A gun raised to shoot
-  keeps its clip's stance: the sights' relief is tuned on it. Worn armor
+  takes its legs from the relaxed stand too (its clip stands right foot forward) and stands left foot forward over it (`Locomotion.gun_stance`); the sights' relief is unchanged (`ads_tests.gd`). Worn armor
   gets room: `Locomotion.arm_clear` (meters, 0 bare; set by whoever
   dresses the body in a frame) swings each upper arm out so the elbow
   clears the plates and pouches by that much, before the weapon arm

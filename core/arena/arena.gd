@@ -765,7 +765,7 @@ func fighters_now() -> Array:
 
 
 ## True if `fighter` may fly their rig under `rules`: anything open, only
-## thruster boots (`Actor.dodge_style`'s "jet_step") with "blades_boots",
+## thruster boots (their air dodge, `Actor.dodge_style`'s "jet_step") with "blades_boots",
 ## nothing with "blades".
 static func rig_allowed(rules: String, fighter: Actor) -> bool:
 	if not is_blades(rules) or not fighter.flight.enabled:

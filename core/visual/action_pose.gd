@@ -513,9 +513,9 @@ var ads_cup := Vector3(-0.03, -0.035, -0.01)
 ## The stance that goes with aiming down sights, as a shoulder turn and lean
 ## (like `turn`: x toward the actor's left, y backward): a long gun blades
 ## the body so the off shoulder comes forward to the fore end, a sidearm
-## squares up and leans in so the arms reach out.
+## leans in so the arms reach out, its chest staying over the hips' left-forward blade (no turn of its own).
 var ads_stance_long := Vector2(-0.44, -0.06)
-var ads_stance_sidearm := Vector2(0.3, -0.06)
+var ads_stance_sidearm := Vector2(0.0, -0.06)
 ## A long gun's cheek weld in the sights: the eyes come down onto the stock
 ## and over to the gun side (metres right, up and ahead, in the body's
 ## frame), so the butt meets the shoulder instead of the neck, and the head
@@ -758,6 +758,16 @@ var chip_flick := 0.9
 var chip_flick_rise := 0.08
 var chip_flick_fall := 0.22
 var _chip_flick := 0.0
+## An artifact's relic raised in the left hand to use it (0 down, 1 up),
+## eased: up in `relic_rise` while the artifact winds up (`Artifact.windup`),
+## held open for `relic_hold` once it has gone off, then lowered in
+## `relic_fall` (`WeaponArm` reaches for it like the watch, the palm up).
+var relic := 0.0
+var relic_rise := 0.16
+var relic_hold := 0.4
+var relic_fall := 0.25
+var _relic_raise := 0.0
+var _relic_hold_left := 0.0
 ## How far the phone is up in the right hand (0..1), from the actor's
 ## command (`ActorCommand.phone`), so everyone who sees them agrees.
 var phone := 0.0
@@ -926,6 +936,15 @@ func advance(delta: float) -> void:
 	_chip_flick = move_toward(_chip_flick, chip_flick if flick_wanted else 0.0,
 			delta * chip_flick / maxf(chip_flick_rise if flick_wanted else chip_flick_fall, 0.001))
 	watch = maxf(watch, ease(_chip_flick, -2.0))
+	var raising := actor.artifact.is_winding() and not actor.is_dead
+	if raising:
+		_relic_hold_left = relic_hold
+	else:
+		_relic_hold_left = maxf(0.0, _relic_hold_left - delta) if not actor.is_dead else 0.0
+	var relic_wanted := raising or _relic_hold_left > 0.0
+	_relic_raise = move_toward(_relic_raise, 1.0 if relic_wanted else 0.0,
+			delta / maxf(relic_rise if relic_wanted else relic_fall, 0.001))
+	relic = ease(_relic_raise, -2.0)
 	# Riding too: the rider takes a hand off the bar for it (`Locomotion.phone_pose`).
 	# The Mirror's stand (the held "mirror" pose, `Emotes.POSES`) puts the
 	# phone away out of the hand: you stand as you are to be looked at.

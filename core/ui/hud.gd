@@ -1176,7 +1176,8 @@ static func ghost_line(pick: String, ghost: Dictionary, no_run: bool) -> String:
 
 
 ## The artifact icon: uses left (or a countdown), a ring while it runs or
-## recharges, and a click to use it when it is ready.
+## recharges, and a click (or the chip key held, `PlayerController.chip_key`)
+## to use it when it is ready.
 static func artifact_slot(relic: Artifact) -> Dictionary:
 	if relic == null or not relic.enabled:
 		return _slot("artifact", "", "No artifact", [], -1.0, true, false)
@@ -1190,7 +1191,7 @@ static func artifact_slot(relic: Artifact) -> Dictionary:
 		progress = 1.0 - relic.cooldown_left / maxf(relic.cooldown, 0.01)
 	elif relic.charges > 0:
 		value = str(relic.uses_left)
-	return _slot("artifact", value, relic.status_text(), ["click"] if relic.is_ready() else [], progress,
+	return _slot("artifact", value, relic.status_text(), ["click", key_cap("ability")] if relic.is_ready() else [], progress,
 			relic.is_spent(), relic.is_active())
 
 
@@ -1420,6 +1421,7 @@ func _build_heat_readout(room: Vector2) -> Node3D:
 	fill.position = Vector3(0, bottom, 0.002)
 	readout.add_child(fill)
 	var word := Label3D.new()
+	word.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 	word.name = "Word"
 	word.font_size = 40
 	word.pixel_size = 0.0011
@@ -1909,6 +1911,7 @@ class AmmoScreen:
 
 	func _text(priority: int) -> Label3D:
 		var label := Label3D.new()
+		label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 		label.render_priority = priority
 		label.outline_size = 0
 		label.double_sided = false
@@ -3747,6 +3750,7 @@ class ScripHolo:
 
 	func _label(size: int) -> Label3D:
 		var label := Label3D.new()
+		label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
 		label.shaded = false
@@ -3861,6 +3865,7 @@ class EmoteHolo:
 		# Both rings: the emotes, then the quick-chat lines further out.
 		for i in Emotes.wheel_size():
 			var label := Label3D.new()
+			label.set_meta("holo", false)  # its own look, not floating world text (HoloText)
 			label.text = Emotes.wheel_label(i).to_upper()
 			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			label.no_depth_test = true

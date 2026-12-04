@@ -237,7 +237,7 @@ static func _at_the_fabricator(t: Node) -> void:
 	console.interact(base.player)
 	await t.frames(2)
 	var hub: Hub = main.hub
-	t.check(hub.visible and hub._sections["insure"].visible and hub._sections["craft"].visible,
+	t.check(hub.visible and hub.shown_sections().has("insure") and hub.shown_sections().has("craft"),
 			"the fabricator's screen offers insurance beside the crafting")
 	var row: Node = hub._insure._rows.get_node_or_null("Insure_rifle_carbine")
 	t.check(row != null and not row.get_node("Insure").disabled, "an item you own is offered with its premium")

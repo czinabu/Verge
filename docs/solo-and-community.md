@@ -267,7 +267,7 @@ Built from `SocialService` squads, `PlazaView`'s gate tracking and the gate
 console. Effort: medium. Server work: the `SocialService` keeps a list per
 gate; ordinary service messages, no netcode.
 
-### 2.4 People you met
+### 2.4 People you met (built)
 
 The phone's Contacts gets a Recent tab: everyone you fought beside, were
 warmed by, squadded with or were killed by in the last few lives, each with
@@ -275,6 +275,10 @@ add friend, invite to squad, block and report. This is the cheapest thing on
 this list with the biggest effect on friendships forming. Effort: small to
 medium. Server work: the `Raid` already sees who is near whom; the session
 keeps a short list per player.
+
+Built: see `docs/systems/social-and-plaza.md` "People you met". "Warmed by"
+is not counted yet: no one can warm someone else today, so it waits for a
+way to share warmth.
 
 ### 2.5 War calls: everyone pulls together
 
@@ -357,7 +361,7 @@ changes what is sent and how.
 | 1.1 | Private Frostline expeditions (A) | First update | M-L | Server (sessions) |
 | 1.2 | The lone player's path in the tour | Early Access must-have | S | None |
 | 2.1 | Scheduled war events | Early Access must-have | S | Server (data only) |
-| 2.4 | People you met (Recent tab) | Early Access must-have | S-M | Server |
+| 2.4 | People you met (Recent tab, built) | Early Access must-have | S-M | Server |
 | 2.2 | Quick-chat lines over the head | Early Access must-have | M | Netcode (small: rides the command) |
 | 2.3 | Muster at the gate consoles | Early Access must-have | M | Server |
 | 1.4 | Lone-wolf jobs | Early Access, nice to have | S | Server (contracts) |

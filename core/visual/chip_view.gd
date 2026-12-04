@@ -315,12 +315,14 @@ func _on_blinked(from: Vector3, to: Vector3) -> void:
 
 ## The body as it stood where it left, see-through, breaking up: the
 ## body's one-piece shadow copy (`ActorSkin.shadow_copy`) on a frozen copy
-## of its skeleton, `offset` back from where the body is now.
-func _afterimage(world: Node, offset: Vector3, color: Color) -> void:
-	var source := skin.call("shadow_copy") as MeshInstance3D
-	var skeleton := _skeleton()
+## of its skeleton, `offset` back from where the body is now. Also Time
+## Rewind's ghost (`RelicView`), which moves the returned root along the
+## way back; it frees itself after `life` seconds.
+static func afterimage(p_skin: Node3D, world: Node, offset: Vector3, color: Color, life: float) -> Node3D:
+	var source := p_skin.call("shadow_copy") as MeshInstance3D
+	var skeleton := p_skin.find_child("*Skeleton*", true, false) as Skeleton3D
 	if source == null or skeleton == null or source.mesh == null:
-		return
+		return null
 	if _ghost_shader == null:
 		_ghost_shader = load("res://assets/shaders/chip_ghost.gdshader") as Shader
 	var root := Node3D.new()
@@ -348,8 +350,13 @@ func _afterimage(world: Node, offset: Vector3, color: Color) -> void:
 	mat.set_shader_parameter("height", 1.8 / maxf(skeleton.global_basis.get_scale().y, 0.001))
 	ghost.material_override = mat
 	var tween := root.create_tween()
-	tween.tween_method(func(v: float) -> void: mat.set_shader_parameter("fade", v), 1.0, 0.0, ghost_life)
+	tween.tween_method(func(v: float) -> void: mat.set_shader_parameter("fade", v), 1.0, 0.0, life)
 	tween.tween_callback(root.queue_free)
+	return root
+
+
+func _afterimage(world: Node, offset: Vector3, color: Color) -> void:
+	afterimage(skin, world, offset, color, ghost_life)
 
 
 ## Thin streaks of light from where the body left to where it landed.
