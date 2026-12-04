@@ -144,7 +144,13 @@ date in the same PR.
   deeper than the box and set back into the wall, so no face stands where
   a body can walk; a row more is set into the steep slope under the rim's
   lip (flight only). Six slabs are icefalls instead (`ICEFALLS`,
-  `_icefall`): fluted columns of blue ice inside the box, one mesh for all.
+  `_icefall`): curtains of glacial ice modelled in Blender
+  (`tools/blender/ice/icefall.py`, three variants in `assets/props/ice`,
+  about 3,000 triangles each) and stretched to fill the box from back to
+  front, never past it, one MultiMesh a variant, worn in `Look.surface("ice")`:
+  the GlacialIce set from Material Maker (`tools/materials/src/glacial_ice.glsl`,
+  rime worn through in vertical runs to bubbled blue ice). The river and lake
+  are to use the same ice.
   The faces are a few draws a stretch of wall (one batch a variant a
   120 m cell), never a node each. Snow
   meets rock along a ragged line: the ground shader's `slope_noise` and
@@ -156,7 +162,7 @@ date in the same PR.
   The river's ice plates and the river's and lake's crack lines are drawn
   one mesh a material (`_deco`, `_flush_deco`), never a mesh each. Check
   with `--frostline-only` (the mouth, a wall's foot, the east wall's
-  clad foot close up, the shelf, the lake,
+  clad foot close up, an icefall close up, the shelf, the lake,
   the Engine, the rim, from high up, a heater hut's front, the river close
   up, the lake from its shore and a body in third person on the shelf).
 - Performance (`docs/systems/performance.md`): Frostline aims under the

@@ -58,6 +58,9 @@ const SURFACES := {
 	"concrete_weathered": {"tex": "Concrete035", "scale": 0.3},
 	"cladding": {"tex": "CorrugatedSteel009", "scale": 0.75, "metal": 0.7},
 	"steel_rust": {"tex": "Metal021", "scale": 0.45, "metal": 0.6},
+	# Glacial ice: rime worn through to fluted blue ice. Its graph tiles at
+	# 3 m; drawn at about 6 m so a run of blue ice reads down a whole icefall.
+	"ice": {"tex": "GlacialIce", "scale": 0.16},
 }
 
 ## Character models. `height` is how tall the model stands in meters.

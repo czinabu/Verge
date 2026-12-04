@@ -52,6 +52,18 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 		camera.look_at_from_position(eye, aim)
 		await v._settle(40)
 		await v._shot(out_dir.path_join("frostline_%s.png" % view[0]))
+	# An icefall close, from the valley floor in front of it.
+	var falls := raid.map.find_children("Icefalls*", "MultiMeshInstance3D", true, false)
+	if not falls.is_empty():
+		var fall := (falls[0] as MultiMeshInstance3D).multimesh.get_instance_transform(0)
+		var out := -fall.basis.z
+		out.y = 0.0
+		out = out.normalized()
+		var stand_at := fall.origin + out * 20.0
+		var eye := Vector3(stand_at.x, ground.call(stand_at.x, stand_at.z) + 1.8, stand_at.z)
+		camera.look_at_from_position(eye, fall.origin + Vector3(0, 6.0, 0) + out * 1.5)
+		await v._settle(40)
+		await v._shot(out_dir.path_join("frostline_icefall.png"))
 	# Third person on the west shelf: the body stood on the snow, the
 	# camera over its shoulder looking down the valley.
 	var stand := FrostMap.shelf_point(40.0, -1.0)

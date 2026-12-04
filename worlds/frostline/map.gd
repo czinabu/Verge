@@ -1794,7 +1794,7 @@ func _dress_frost(art: Node3D) -> void:
 ## the box, so the faces run on into one wall with no seams of bare
 ## terrain, but no deeper than it, so nothing shows where a body can walk.
 ## Here and there a slab is an icefall instead: blue glacial ice frozen
-## down the face (`_icefall`). Its own RNG, so nothing before it shifts.
+## down the face (`_icefall`), worn in the glacial ice (`Look.surface("ice")`). Its own RNG, so nothing before it shifts.
 const ICEFALLS := 6
 ## The scans' faces look along their -z (flip if a scan's back shows).
 const CLIFF_FRONT := 1.0
@@ -1817,8 +1817,7 @@ func _dress_walls(art: Node3D) -> void:
 				falls[lower[j]] = true
 				break
 	var placed: Array = []
-	var ice := SurfaceTool.new()
-	ice.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ice: Array = []
 	for k in _slabs.size():
 		var slab := _slabs[k]
 		var body: Node3D = slab["body"]
@@ -1830,7 +1829,7 @@ func _dress_walls(art: Node3D) -> void:
 				(child as MeshInstance3D).visible = false
 		var foot := t.origin - t.basis.y.normalized() * size.y * 0.5
 		if falls.has(k):
-			_icefall(ice, t, size, side, rng)
+			ice.append([ice.size() % ICE_VARIANTS, _icefall(t, size, side)])
 			continue
 		# Two faces stacked up the slab, each scaled evenly (a scan stretched
 		# one way smears its ledges into a smooth sheet), as wide as the gap
@@ -1872,88 +1871,59 @@ func _dress_walls(art: Node3D) -> void:
 		z -= rng.randf_range(11.0, 14.0)
 	if not placed.is_empty():
 		PlanetProps.field(art, planet, "cliff", placed, 120.0)
-	if not falls.is_empty():
-		ice.generate_normals()
-		var mesh := ice.commit()
-		mesh.surface_set_material(0, _ice_fall_material())
-		var node := MeshInstance3D.new()
-		node.name = "Icefalls"
-		node.mesh = mesh
+	# The icefalls: one draw a variant, worn in the Material Maker ice.
+	var by_variant := {}
+	for f: Array in ice:
+		by_variant.get_or_add(f[0], []).append(f[1])
+	for variant: int in by_variant:
+		var mesh := _ice_mesh(variant)
+		if mesh == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		var list: Array = by_variant[variant]
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.name = "Icefalls%d" % variant
+		node.multimesh = mm
+		node.material_override = Look.surface("ice", {"grime": 0.0, "saturation": 1.0})
 		art.add_child(node)
 
 
-## An icefall over one slab: a curtain of columns of blue ice, fat at the
-## top and running thin to the foot, some bunched into fluted pillars,
-## within the slab's box (so nobody walks into ice that isn't solid).
-func _icefall(tool: SurfaceTool, t: Transform3D, size: Vector3, side: float, rng: RandomNumberGenerator) -> void:
+## An icefall over one slab: a curtain of glacial ice modelled in Blender
+## (`tools/blender/ice/icefall.py`, 1 m wide, 2 m tall, its back at z 0 and
+## its face toward -z), stretched to fill the slab's box from back to front
+## so nobody walks into ice that isn't solid.
+func _icefall(t: Transform3D, size: Vector3, side: float) -> Transform3D:
 	var b := t.basis.orthonormalized()
-	var top := t.origin + b.y * size.y * 0.5
 	# The face toward the valley: the slab's local -z on the east wall.
-	var out := -side
-	var columns := int(size.x * 1.3)
-	for c in columns:
-		var across := (float(c) + rng.randf_range(0.1, 0.9)) / columns - 0.5
-		# Most run down to the foot and flare where they pooled; a few in
-		# front are icicles that stopped short.
-		var short := rng.randf() < 0.25
-		var length := size.y * (rng.randf_range(0.35, 0.7) if short else rng.randf_range(0.92, 1.02))
-		var radius := rng.randf_range(0.5, 1.1)
-		var root := top + b.x * across * size.x * 0.95 + b.z * out * (size.z * 0.5 - radius * (0.4 if short else 1.0)) \
-				- b.y * rng.randf_range(0.0, 0.8)
-		_ice_column(tool, root, -b.y, radius * (0.6 if short else 1.0), length, not short, rng)
+	var frame := b if side > 0.0 else b * Basis(Vector3.UP, PI)
+	var foot := t.origin - b.y * size.y * 0.5
+	var depth := ICE_DEPTH
+	var scale := Vector3(size.x * 1.25, size.y * 0.5, size.z / depth)
+	return Transform3D(frame * Basis.from_scale(scale), foot + frame.z * size.z * 0.5)
 
 
-## One column of ice hanging from `root` along `down`: fluted, wobbling,
-## eight-sided; a column that reached the ground (`flare`) swells where it
-## pooled, an icicle runs to a point.
-func _ice_column(tool: SurfaceTool, root: Vector3, down: Vector3, radius: float, length: float, flare: bool,
-		rng: RandomNumberGenerator) -> void:
-	var sides := 8
-	var rings := 8
-	var side_a := down.cross(Vector3.FORWARD if absf(down.z) < 0.9 else Vector3.RIGHT).normalized()
-	var side_b := down.cross(side_a).normalized()
-	var drift := Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.15, 0.15))
-	var ring_pts: Array[PackedVector3Array] = []
-	for r in rings + 1:
-		var f := float(r) / rings
-		var rr: float
-		if flare:
-			rr = radius * (0.85 + 0.25 * sin(f * 9.0 + radius * 7.0) * 0.4 + 0.9 * pow(f, 4.0))
-		else:
-			rr = radius * (1.0 - pow(f, 1.4))
-		rr *= rng.randf_range(0.9, 1.1)
-		var pts := PackedVector3Array()
-		var at := root + down * length * f + (side_a * drift.x + side_b * drift.y) * sin(f * PI)
-		for k in sides:
-			var a := TAU * k / sides
-			# Flutes: every other edge drawn in a little.
-			var flute := 1.0 if k % 2 == 0 else 0.82
-			pts.append(at + (side_a * cos(a) + side_b * sin(a)) * maxf(rr * flute, 0.02))
-		ring_pts.append(pts)
-	for r in rings:
-		for k in sides:
-			var a0 := ring_pts[r][k]
-			var a1 := ring_pts[r][(k + 1) % sides]
-			var b0 := ring_pts[r + 1][k]
-			var b1 := ring_pts[r + 1][(k + 1) % sides]
-			for v in [a0, b0, a1, a1, b0, b1]:
-				tool.add_vertex(v)
+const ICE_DIR := "res://assets/props/ice/"
+const ICE_VARIANTS := 3
+## How deep the modelled curtains are, front to back, at unit scale.
+const ICE_DEPTH := 0.4
 
 
-## Glacial ice: pale blue, glossy, a little light through it.
-func _ice_fall_material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.46, 0.68, 0.84)
-	m.roughness = 0.2
-	m.metallic_specular = 0.75
-	m.rim_enabled = true
-	m.rim = 0.4
-	m.rim_tint = 0.6
-	m.emission_enabled = true
-	m.emission = Color(0.12, 0.3, 0.48)
-	m.emission_energy_multiplier = 0.2
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+func _ice_mesh(variant: int) -> Mesh:
+	var scene := load(ICE_DIR + "icefall_%d.glb" % variant) as PackedScene
+	if scene == null:
+		return null
+	var root := scene.instantiate()
+	var found: Mesh = null
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		found = (node as MeshInstance3D).mesh
+		break
+	root.free()
+	return found
 
 
 ## The frozen river and lake: plates of clear ice over the channel, cracked,
