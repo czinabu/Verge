@@ -2156,7 +2156,10 @@ func _brace_pose() -> void:
 			var shift := lerpf(gun_set, brace_set, brace) * meter * way - now
 			pose.origin += (ahead * shift - side * lerpf(gun_width, brace_width, brace) * way) * feet_w * still
 			skeleton.set_bone_global_pose(foot, pose)
-	_sink(brace_drop, brace_lean, weight)
+	# Re-solve the legs to the moved feet (a plain gun sinks nothing, only
+	# bends the legs to reach).
+	var braced := smoothstep(0.0, 1.0, brace)
+	_sink(brace_drop * braced, brace_lean * braced, feet_w)
 
 
 ## Sinks the body onto bent knees, feet planted where they were: the hips
