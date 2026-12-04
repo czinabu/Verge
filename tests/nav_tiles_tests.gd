@@ -16,11 +16,12 @@ static func run(t: Node) -> void:
 	t.check(not baked.is_empty() and not (baked[0] as NavigationRegion3D).enabled and tiles.size() > 20,
 			"the baked region is switched off and its tiles stand in (%d tiles)" % tiles.size())
 	# The tiles reach the navigation server a few ticks after they are made.
-	for i in 300:
-		if NavigationServer3D.map_get_iteration_id(map) > 0 \
-				and NavigationServer3D.map_get_random_point(map, 1, false) != Vector3.ZERO:
+	for i in 1200:
+		if NavTiles.landed(map):
 			break
 		await t.frames(1)
+	t.check(NavTiles.landed(map), "every tile reaches the navigation server")
+	await t.frames(10)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
 	var query := NavigationPathQueryParameters3D.new()

@@ -125,6 +125,26 @@ static func closest_point(map: RID, point: Vector3) -> Vector3:
 	return best
 
 
+## Whether every tile of `map` has reached the navigation server and the
+## map has joined it: a point on each tile is a point of the map. Tiles are
+## built off the main thread, one by one, and the map after them, so on a
+## slow machine a path or a lookup made just after the bake can miss some
+## (the game copes: a bot walks straight meanwhile). For tests: it asks the
+## whole map once a tile, so it is not cheap. True for a map with no tiles
+## once the map is ready.
+static func landed(map: RID) -> bool:
+	if NavigationServer3D.map_get_iteration_id(map) <= 0:
+		return false
+	for entry: Array in _entries(map):
+		for rid: RID in (entry[1] as Dictionary).values():
+			if NavigationServer3D.region_get_iteration_id(rid) <= 0:
+				return false
+			var on := NavigationServer3D.region_get_random_point(rid, 0xFFFFFFFF, false)
+			if on == Vector3.ZERO or NavigationServer3D.map_get_closest_point(map, on).distance_to(on) > 0.05:
+				return false
+	return true
+
+
 ## Whether `map` has tiles.
 static func has_tiles(map: RID) -> bool:
 	return not _entries(map).is_empty()
