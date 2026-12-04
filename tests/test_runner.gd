@@ -1028,9 +1028,9 @@ func _check_wing_moves(p: Actor) -> void:
 	p.cmd.sprint_pressed = true
 	await frames(1)
 	p.cmd.sprint_pressed = false
+	p.cmd.move = Vector2.ZERO
 	await frames(30)
 	p.cmd.sprint = false
-	p.cmd.move = Vector2.ZERO
 	await frames(5)
 	var side := (Basis(Vector3.UP, p.cmd.yaw).inverse() * p.velocity).x
 	check(absf(side - side_before) < 2.0 and Vector2(p.velocity.x, p.velocity.z).length() > speed_before + 2.0

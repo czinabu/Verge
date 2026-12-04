@@ -966,7 +966,7 @@ const BOOTS_MK1 := {
 
 ## Glide wings: distance and speed. A free launch, then a 20 m/s glide that
 ## dives to 30 (DESIGN.md "Hero flight": the fastest cruise), held level on
-## Shift (a soar, `soar_accel`), on about 55 s of glide stamina (`glide_heat`; a plain glide spends none, Caleb's call: free glide, fuel for power) that refills in 5 s on the ground only. A small boost tank (2 s of thrust, +12 m/s in all, or a small lift
+## Shift (a soar, `soar_accel`), on about 55 s of glide stamina (`glide_heat`; a plain glide spends none, Caleb's call: free glide, fuel for power) that refills in 5 s on the ground only. A small boost tank (2 s of thrust, +10 m/s in all, or a small lift
 ## looking up) that refills at 0.2 a second unless burned, 4 s later after running dry. Aim held in the air flaps a hover
 ## (`flap_hover`) on the same stamina, about 6.5 s of it, Space climbing at
 ## 7 m/s, +20% spread, any gun; indoors that hover is all they do (no
@@ -977,7 +977,7 @@ const WINGS_MK1 := {
 	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 1.82, "glide_cool": 0.0, "soar_accel": 8.0,
 	"glide_fall_speed": 1.2, "glide_speed": 20.0, "glide_dive_gain": 0.5, "glide_turn_rate": 2.4,
 	"stall_sink": 6.0, "air_dash_speed": 12.0, "air_dash_heat": 0.0, "air_dash_cooldown": 1.0,
-	"glide_boost": 12.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
+	"glide_boost": 10.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
 	"fuel_max": 2.0, "fuel_regen": 0.2, "fuel_empty_delay": 4.0,
 	"glide_sidearm_only": true, "slide_landing_speed": 18.0, "ground_speed_mult": 0.95,
 	"flight_aim": 1.5, "fall_damage_mult": 1.0, "scan_range": 80.0, "indoor_mult": 0.0,
