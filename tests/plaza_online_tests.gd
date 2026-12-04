@@ -241,7 +241,7 @@ static func run(t: Node) -> void:
 		main.use_portal("home")
 		await t._wait_until(func() -> bool: return main.base != null, 600)
 		t.check(main.base != null and main.raid == null and main.hub.in_lobby(),
-				"the quarters door opens your home base on the server's stash")
+				"the lift home opens your home base on the server's stash")
 		t.check(main.base != null and main.base.door.get_prompt().contains("Back to"),
 				"the base's door leads back to the plaza")
 		# Out the way the door goes, through a squad portal to the plaza.

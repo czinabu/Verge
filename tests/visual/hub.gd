@@ -44,6 +44,7 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["apartments", Vector3(-118, 1.7, -4), Vector3(-150, 22, -24)],
 		["arena_gate", Vector3(98, 1.7, 116), Vector3(126, 5, 126)],
 		["transit", Vector3(10, 1.7, 182), Vector3(0, 5, 210)],
+		["home_lift", Vector3(-5, 1.7, -5), Vector3(-16, 2.0, -16)],
 	]
 	# HUB_VIEWS=contracts,civic shoots only those.
 	var only := OS.get_environment("HUB_VIEWS")

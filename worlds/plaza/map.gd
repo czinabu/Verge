@@ -212,6 +212,12 @@ const ARENA_BEARING := 135.0
 const RC_BEARING := 225.0
 const DISTRICT_RING := 175.0
 const TRANSIT_AT := Vector3(0, 0, 205)
+## The lift home stands just out from the arrival well, between the
+## locals' inner walking rings and two benches (`_build_home_lift`), its
+## door's light `HOME_LIFT_REACH` metres across.
+const HOME_LIFT_RING := 22.5
+const HOME_LIFT_BEARING := 315.0
+const HOME_LIFT_REACH := 1.4
 ## Where the district buildings' Blender models are
 ## (`tools/blender/build_buildings.py`, sized from `building_models`). A
 ## building whose model is missing keeps its plain box and lit seams.
@@ -480,6 +486,35 @@ func _build_arrival() -> void:
 		_part(self, Vector3(1.4, 0.04, 1.4), ARRIVAL + _at(ARRIVAL_RING, bearing) + Vector3(0, 0.03, 0),
 				CYAN.darkened(0.2), true, -deg_to_rad(bearing))
 	set_meta("arrival", [ARRIVAL, ARRIVAL_RING + 2.5])
+	_build_home_lift()
+
+
+## The lift home: a glass car just out from the arrival well, its lit door
+## facing the spire, so the way back to your base is
+## where everyone arrives (Caleb's call). You walk into the light in front
+## of its door to go (the "home" portal, `PlazaView.walks_in`).
+func _build_home_lift() -> void:
+	var blue := Color(0.5, 0.85, 1.0)
+	var at := _at(HOME_LIFT_RING, HOME_LIFT_BEARING)
+	var yaw := -deg_to_rad(HOME_LIFT_BEARING)
+	# The car's local +Z faces the spire.
+	var turn := Basis(Vector3.UP, yaw)
+	var car := Vector3(3.0, 3.6, 3.0)
+	_solid(car, at + Vector3(0, car.y * 0.5, 0), _glass(), yaw)
+	for cx: float in [-1.0, 1.0]:
+		for cz: float in [-1.0, 1.0]:
+			_solid(Vector3(0.22, car.y + 0.5, 0.22), at + turn * Vector3(cx * 1.5, (car.y + 0.5) * 0.5, cz * 1.5), STEEL,
+					yaw)
+	_solid(Vector3(3.4, 0.25, 3.4), at + Vector3(0, 0.125, 0), DARK, yaw)
+	_solid(Vector3(3.4, 0.4, 3.4), at + Vector3(0, car.y + 0.3, 0), DARK, yaw)
+	_part(self, Vector3(3.5, 0.08, 3.5), at + Vector3(0, car.y + 0.12, 0), blue, true, yaw)
+	# The car inside, lit, and its door: a lit panel in a steel frame.
+	_part(self, Vector3(2.2, 3.0, 2.2), at + Vector3(0, 1.75, 0), blue.darkened(0.75), true, yaw)
+	_part(self, Vector3(1.8, 2.8, 0.05), at + turn * Vector3(0, 1.65, 1.53), blue.darkened(0.45), true, yaw)
+	_sign("HOME", at + turn * Vector3(0, 3.35, 1.56), yaw, 0.6, blue)
+	_add_portal("home", "Go to your home base", at + turn * Vector3(0, 0, 1.5 + HOME_LIFT_REACH + 0.4),
+			HOME_LIFT_REACH)
+	_lamps.append(at + turn * Vector3(0, 3.0, 2.6))
 
 
 ## Slim towers round the districts. Each has a landing deck at DECK_HEIGHT
@@ -1443,8 +1478,9 @@ func _build_residences() -> void:
 		_solid(Vector3(0.6, 5.0, 0.5), at + Vector3(-1.8, 2.5, z), STEEL)
 	_solid(Vector3(0.6, 0.6, 4.9), at + Vector3(-1.8, 5.2, 0), STEEL)
 	_part(self, Vector3(0.05, 4.4, 3.8), at + Vector3(-2.08, 2.3, 0), blue.darkened(0.6), true)
-	_add_portal("home", "Go to your home base", at + Vector3(3.5, 0, 0), 2.6)
-	_sign("QUARTERS", at + Vector3(-1.85, 7.6, 0), PI / 2.0, 1.2, blue)
+	# The way home is the lift by the arrival well (`_build_home_lift`);
+	# this is the residences' own lobby.
+	_sign("RESIDENCES", at + Vector3(-1.85, 7.6, 0), PI / 2.0, 1.2, blue)
 	# The concierge's desk.
 	_solid(Vector3(1.0, 1.05, 2.6), at + Vector3(4.6 - 0.4, 0.525, 6.0), DARK)
 	_solid(Vector3(1.1, 0.06, 2.7), at + Vector3(4.6 - 0.4, 1.08, 6.0), STEEL)

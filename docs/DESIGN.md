@@ -2380,7 +2380,7 @@ other place too, by way of a sign-out).
   - **Your home base:** every world, the arena, and the plaza (the same
     trip as the base's door).
   - **The plaza (a safe zone):** every world, the arena, and home (the same
-    trip as the quarters door).
+    trip as the lift home).
   - **Out in a world:** home first, then every other world, the arena and
     the plaza. Every one of them is a sign-out (below): your gear goes home
     first and the trip goes on from your base, so nothing carried goes from

@@ -99,9 +99,12 @@ date in the same PR.
   (`Raid._free_spawn`). The view drops each newcomer in the well in down a
   beam of light (`PlazaView._tick_arrivals`, a few looks a second over the
   players; `Look.arrival_beam`, which frees itself): you as you arrive, and
-  anyone after; those already about when the view starts are not. A
-  return through a doorway still lands outside that doorway
-  (`Raid.arrival_point`). Check by eye with
+  anyone after; those already about when the view starts are not. Coming
+  back from anywhere (your base, the arena, a world) lands you on the
+  same ring (Caleb's call: one arrival spot), and the lift home stands
+  beside it (`_build_home_lift`, between two podiums, its lit door facing
+  the spire), so the way back to your base is where you arrive. The
+  quarters building is now the residences' lobby; its new use is to come. Check by eye with
   `visual_check.tscn -- <dir> --arrival-well-only`.
   You walk into a portal that travels to go (`PlazaView.walks_in`: an open
   world gate and the lift home), and it takes you at once, straight into
@@ -226,7 +229,7 @@ date in the same PR.
   anywhere): from your base every world, the arena and the plaza
   (`Portal.from_base`, `Portal.PLAZA` goes the way the base's door does);
   from a safe-zone world every world, the arena and `Portal.HOME` (the way
-  the quarters door goes); out in a world where gear is at stake
+  the lift home goes); out in a world where gear is at stake
   `Portal.HOME` first, then every other world, the arena and the plaza
   (`Portal.from_world`), each a sign-out; none in the arena. A squad is `Raid.squad_of`: the key
   `Raid.set_squad` gave the owner (`NetSession` sets the clan, in every

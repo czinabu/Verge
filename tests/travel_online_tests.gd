@@ -33,17 +33,18 @@ static func run(t: Node) -> void:
 		return
 	t.check("dmr_longshot" in me.gear_items and "frame_bulwark" in me.gear_items and not "rifle_scrap" in me.gear_items,
 			"base to hub: you arrive wearing the loadout you left your base with")
-	# A client builds the plaza a step a frame (`PlazaMap._spread`), the
-	# quarters a few steps in: wait for its door rather than read it early.
+	# A client builds the plaza a step a frame (`PlazaMap._spread`): wait
+	# for its lift home rather than read it early.
 	await t._wait_until(func() -> bool: return _door(t, main, "home") != null, 600)
 	var home_door := _door(t, main, "home")
-	t.check(home_door != null, "the plaza builds its quarters door")
+	t.check(home_door != null, "the plaza builds its lift home")
 	if home_door == null:
 		await _done(t, main)
 		return
-	var off := me.global_position - home_door.global_position
-	t.check(Vector2(off.x, off.z).length() < float(home_door.get_meta("radius", 2.0)) + 4.0,
-			"and you come out at the quarters door, the way back to your base (%.1f m)" % Vector2(off.x, off.z).length())
+	var ring: Vector3 = main.raid.map.get("ARRIVAL")
+	var off := me.global_position - ring
+	t.check(Vector2(off.x, off.z).length() < 14.0,
+			"and you come out on the ring round the spire, beside the lift home (%.1f m)" % Vector2(off.x, off.z).length())
 
 	# A change made out there is your change at home too.
 	main.net.equip("primary", "rifle_carbine")
