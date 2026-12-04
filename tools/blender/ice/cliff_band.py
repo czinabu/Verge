@@ -10,10 +10,12 @@ next, so their tops are ledges for snow to lie on; a few deep vertical
 cracks, broad buttresses, and the whole face leaning back as it climbs. At
 the top the face rolls over into a flat cap that runs back under the
 ground above, so the cliff's lip meets the shelf or the rim with no seam.
-Near each end the face tucks back, so where two pieces overlap the joint
-hides behind the one in front.
+The pieces of a kind are cut in order from one long wall whose noise wraps
+round (`STEP` m each), so laid in order each meets the next, and the last
+the first, with its layers lined up and no seam.
 
-In the game's units (y up): a piece is `WIDTH` m along the wall (x), from
+In the game's units (y up): a piece is `STEP` m along the wall (x, plus
+`OVERLAP` at each end), from
 `SINK` m under its foot up to its height (y), its face toward -z at z 0
 at the foot, the cap running back to +z. "low" pieces stand from the
 valley floor to the shelf, "high" ones from the shelf to the rim. No
@@ -30,17 +32,21 @@ import bpy
 import bmesh
 from mathutils import Vector, noise
 
-WIDTH = 17.0
+# Each piece is this long along the wall; the pieces of a kind are cut in
+# order from one wall `count` pieces long whose noise wraps round, so the
+# last meets the first and each meets the next with its layers lined up.
+STEP = 13.0
+# How far each piece runs past its share at either end, to close the crack
+# where the wall bends between two.
+OVERLAP = 0.25
 SINK = 3.0
 KINDS = {
-	# name: (variants, height above the foot, cap depth, triangles)
-	"low": (4, 14.6, 8.0, 4200),
-	"high": (3, 27.0, 10.0, 5200),
+	# name: (pieces, height above the foot, cap depth, triangles a piece)
+	"low": (6, 14.6, 8.0, 4400),
+	"high": (4, 27.0, 10.0, 5600),
 }
 # How far the face leans back for every metre it climbs.
 LEAN = 0.12
-# Where the face starts to tuck back from each end, in metres from the end.
-TUCK = 1.6
 
 
 def args() -> dict:
@@ -64,29 +70,34 @@ def smooth(a: float, b: float, x: float) -> float:
 
 
 class Face:
-	"""How far out the face stands (Blender y, toward the valley) at (x, z)."""
+	"""How far out the face stands (Blender y, toward the valley) at (x, z),
+	for x anywhere along a wall `length` metres long that wraps round."""
 
-	def __init__(self, rng: random.Random, height: float, seed: float):
+	def __init__(self, rng: random.Random, height: float, seed: float, length: float):
 		self.seed = seed
-		self.dip = rng.uniform(-0.07, 0.07)
+		self.length = length
+		self.radius = length / (2.0 * math.pi)
 		self.layers = []
 		z = -SINK
 		while z < height + 2.0:
 			thick = rng.choice([rng.uniform(0.5, 1.0), rng.uniform(1.4, 3.0), rng.uniform(2.5, 4.5)])
 			self.layers.append((z, z + thick, rng.uniform(-0.8, 0.6), rng.uniform(0.1, 0.7)))
 			z += thick
-		self.cracks = [(rng.uniform(-WIDTH * 0.4, WIDTH * 0.4), rng.uniform(0.25, 0.6), rng.uniform(0.6, 1.4))
-				for _ in range(rng.randint(2, 4))]
+		per = int(length / 6.0)
+		self.cracks = [(rng.uniform(0.0, length), rng.uniform(0.25, 0.6), rng.uniform(0.6, 1.4)) for _ in range(per)]
 		self.height = height
 
-	def n(self, x: float, y: float, z: float) -> float:
-		return noise.noise(Vector((x, y, z + self.seed * 17.3)))
+	def n(self, x: float, salt: float, z: float, fx: float, fz: float) -> float:
+		"""Noise at frequency fx along the wall (wrapping) and fz up it."""
+		a = 2.0 * math.pi * x / self.length
+		r = self.radius * fx
+		return noise.noise(Vector((r * math.cos(a), r * math.sin(a) + salt * 31.7 + self.seed * 17.3, z * fz)))
 
 	def stand(self, k: int, x: float) -> float:
-		return self.layers[k][2] + 0.75 * self.n(x * 0.09, 30.0 + k * 3.7, 0.0)
+		return self.layers[k][2] + 0.9 * self.n(x, 30.0 + k * 3.7, 0.0, 0.09, 0.0)
 
 	def depth(self, x: float, z: float) -> float:
-		zz = z + self.dip * x + 0.9 * self.n(x * 0.07, 3.0, z * 0.05) + 0.3 * self.n(x * 0.3, 4.0, z * 0.2)
+		zz = z + 2.0 * self.n(x, 5.0, 0.0, 0.025, 0.0) + 1.2 * self.n(x, 3.0, z, 0.07, 0.05) + 0.3 * self.n(x, 4.0, z, 0.3, 0.2)
 		out = 0.0
 		for k, (lo, hi, off, slope) in enumerate(self.layers):
 			if zz < hi or k == len(self.layers) - 1:
@@ -99,29 +110,33 @@ class Face:
 					out = edge + (out - edge) * smooth(0.0, 0.22, zz - lo)
 				break
 		# Broad buttresses and hollows along the wall.
-		out += 1.3 * self.n(x * 0.11, 7.0, z * 0.03) + 0.5 * self.n(x * 0.35, 8.0, z * 0.12)
+		out += 1.4 * self.n(x, 7.0, z, 0.09, 0.03) + 0.5 * self.n(x, 8.0, z, 0.3, 0.12)
 		# Deep cracks running down the face.
 		for at, width, deep in self.cracks:
-			wander = at + 2.2 * self.n(z * 0.05, 11.0, at) + 0.4 * self.n(z * 0.3, 12.0, at)
+			wander = at + 2.2 * self.n(at, 11.0, z, 0.0, 0.05) + 0.4 * self.n(at, 12.0, z, 0.0, 0.3)
+			d = abs(x - wander) % self.length
+			d = min(d, self.length - d)
 			# Each crack opens and closes as it runs down.
-			open_ = smooth(-0.3, 0.3, self.n(at, 14.0, z * 0.12))
-			out -= deep * open_ * (1.0 - smooth(0.0, width, abs(x - wander)))
+			open_ = smooth(-0.3, 0.3, self.n(at, 14.0, z, 0.0, 0.12))
+			out -= deep * open_ * (1.0 - smooth(0.0, width, d))
 		# Rough grain.
-		out += 0.12 * self.n(x * 1.3, 13.0, z * 1.3) + 0.05 * self.n(x * 4.0, 17.0, z * 4.0)
-		# The whole face leans back as it climbs.
+		out += 0.12 * self.n(x, 13.0, z, 1.3, 1.3) + 0.05 * self.n(x, 17.0, z, 4.0, 4.0)
+		# The whole face leans back as it climbs, and flares out at its foot
+		# into a skirt of fallen rock, so the slope behind never shows below.
 		out -= LEAN * max(z, 0.0)
-		# Tucked back near the ends.
-		end = WIDTH * 0.5 - abs(x)
-		out -= 0.9 * (1.0 - smooth(0.0, TUCK, end))
+		if z < 3.5:
+			rise = smooth(0.0, 3.5, z)
+			out = max(out, 1.4 - 3.0 * rise + 0.3 * self.n(x, 19.0, z, 0.4, 0.4))
 		return out
 
 
-def build(kind: str, variant: int) -> bpy.types.Object:
+def build(kind: str, piece: int, face: Face) -> bpy.types.Object:
 	count, height, cap, tris = KINDS[kind]
-	rng = random.Random(7300 + variant * 53 + (0 if kind == "low" else 1000))
-	face = Face(rng, height, variant + (0.5 if kind == "high" else 0.0))
-	cols = int(WIDTH / 0.25) + 1
-	xs = [-WIDTH * 0.5 + WIDTH * i / (cols - 1) for i in range(cols)]
+	# This piece's stretch of the long wall, centred on 0.
+	mid = (piece + 0.5) * STEP
+	width = STEP + OVERLAP * 2.0
+	cols = int(width / 0.25) + 1
+	xs = [-width * 0.5 + width * i / (cols - 1) for i in range(cols)]
 	rows = []
 	z = -SINK
 	while z < height:
@@ -131,7 +146,7 @@ def build(kind: str, variant: int) -> bpy.types.Object:
 	verts = []
 	for z in rows:
 		for x in xs:
-			verts.append((x, face.depth(x, z), z))
+			verts.append((x, face.depth(mid + x, z), z))
 	# The cap: the lip rolls over and runs back under the ground above.
 	steps = 7
 	top = len(rows) - 1
@@ -140,9 +155,9 @@ def build(kind: str, variant: int) -> bpy.types.Object:
 		for i, x in enumerate(xs):
 			lip = verts[top * cols + i]
 			# The lip dips here and there below the ground above it.
-			drop = 1.3 * max(face.n(x * 0.12, 25.0, 0.0), 0.0)
+			drop = 1.3 * max(face.n(mid + x, 25.0, 0.0, 0.12, 0.0), 0.0)
 			back = -cap * f ** 1.2
-			bump = 0.25 * math.sin(math.pi * min(f * 2.0, 1.0)) - 0.5 * f + 0.2 * face.n(x * 0.3, 21.0, f * 3.0)
+			bump = 0.25 * math.sin(math.pi * min(f * 2.0, 1.0)) - 0.5 * f + 0.2 * face.n(mid + x, 21.0, f * 3.0, 0.3, 1.0)
 			verts.append((x, lip[1] + back, height + bump - drop * (1.0 - f * 0.5)))
 	total = len(rows) + steps
 	faces = []
@@ -150,7 +165,7 @@ def build(kind: str, variant: int) -> bpy.types.Object:
 		for i in range(cols - 1):
 			a = r * cols + i
 			faces.append((a, a + 1, a + cols + 1, a + cols))
-	mesh = bpy.data.meshes.new("cliff_%s_%d" % (kind, variant))
+	mesh = bpy.data.meshes.new("cliff_%s_%d" % (kind, piece))
 	mesh.from_pydata(verts, [], faces)
 	mesh.update()
 	obj = bpy.data.objects.new(mesh.name, mesh)
@@ -168,7 +183,12 @@ def build(kind: str, variant: int) -> bpy.types.Object:
 			f.normal_flip()
 	bm.to_mesh(mesh)
 	bm.free()
+	# Thinned everywhere but the two end columns, which must meet the next
+	# piece's exactly.
+	inner = obj.vertex_groups.new(name="inner")
+	inner.add([i for i, v in enumerate(mesh.vertices) if abs(abs(v.co.x) - width * 0.5) > 0.01], 1.0, "REPLACE")
 	dec = obj.modifiers.new("thin", "DECIMATE")
+	dec.vertex_group = "inner"
 	have = sum(len(p.vertices) - 2 for p in mesh.polygons)
 	dec.ratio = min(1.0, tris / max(have, 1))
 	bpy.ops.object.modifier_apply(modifier="thin")
@@ -190,7 +210,7 @@ def render(objs: list, path: str) -> None:
 	x = 0.0
 	for o in objs:
 		o.location = (x, 0.0, 0.0)
-		x += WIDTH - 4.0
+		x += STEP
 	mat = bpy.data.materials.new("rock")
 	mat.diffuse_color = (0.5, 0.52, 0.55, 1.0)
 	for o in objs:
@@ -198,10 +218,10 @@ def render(objs: list, path: str) -> None:
 	cam_data = bpy.data.cameras.new("cam")
 	cam = bpy.data.objects.new("cam", cam_data)
 	scene.collection.objects.link(cam)
-	mid = x * 0.5 - (WIDTH - 4.0) * 0.5
-	cam.location = (mid - 18.0, 38.0, 12.0)
+	mid = x * 0.5 - STEP * 0.5
+	cam.location = (mid - 18.0, 42.0, 12.0)
 	cam.rotation_euler = (math.radians(82), 0, math.radians(200))
-	cam_data.lens = 28
+	cam_data.lens = 24
 	scene.camera = cam
 	sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
 	sun.rotation_euler = (math.radians(50), math.radians(10), math.radians(150))
@@ -221,8 +241,11 @@ def main() -> None:
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	shown = []
 	for kind, spec in KINDS.items():
-		for v in range(spec[0]):
-			o = build(kind, v)
+		count, height = spec[0], spec[1]
+		rng = random.Random(7300 + (0 if kind == "low" else 1000))
+		face = Face(rng, height, 0.0 if kind == "low" else 0.5, count * STEP)
+		for v in range(count):
+			o = build(kind, v, face)
 			print("cliff_%s_%d: %d triangles" % (kind, v, sum(len(p.vertices) - 2 for p in o.data.polygons)))
 			if a.get("export"):
 				export(o, os.path.join(a["export"], "cliff_%s_%d.glb" % (kind, v)))
@@ -232,7 +255,8 @@ def main() -> None:
 				o.hide_render = True
 	if a.get("out") and not a.get("norender"):
 		os.makedirs(a["out"], exist_ok=True)
-		render(shown, os.path.join(a["out"], "cliffs.png"))
+		# The last piece then the first again: they meet as well.
+		render(shown + [shown[0].copy()], os.path.join(a["out"], "cliffs.png"))
 
 
 main()

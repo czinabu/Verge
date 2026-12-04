@@ -693,8 +693,8 @@ func _ground(at: Vector2) -> Vector3:
 ## y up from its foot, -z toward the valley), height, icefall, body }.
 var _band: Array[Dictionary] = []
 const BAND_STEP := 13.0
-const BAND_LOW := 4
-const BAND_HIGH := 3
+const BAND_LOW := 6
+const BAND_HIGH := 4
 ## The modelled heights of a low and a high piece, foot to lip.
 const BAND_MODEL_LOW := 14.6
 const BAND_MODEL_HIGH := 27.0
@@ -728,24 +728,29 @@ func _build_walls() -> void:
 	rng.seed = LAYOUT_SEED + 37
 	var z := 290.0
 	var lows: Array[int] = []
+	# The pieces of a kind were cut in order from one long wall: laid in
+	# order down each wall (its model x runs down the valley on the east
+	# wall, up it on the west) each meets the next with its layers lined up.
+	var along := 0
 	while z > -262.0:
 		for side: float in [-1.0, 1.0]:
 			for upper: bool in [false, true]:
+				var count := BAND_HIGH if upper else BAND_LOW
+				var variant := posmod(along if side > 0.0 else -along, count)
 				if not upper and _on_ramp(z, side):
-					_ramp_piece(z, side, rng)
+					_ramp_piece(z, side, rng, variant)
 					continue
 				var f := floor_at(z)
-				var frame := band_frame(z + rng.randf_range(-1.0, 1.0), side, upper, f)
-				# A little wander, so the pieces don't line up like bricks.
-				frame.basis = frame.basis * Basis(Vector3.UP, rng.randf_range(-0.06, 0.06))
+				var frame := band_frame(z, side, upper, f)
 				var height := (RIM - SHELF + 1.0) if upper else (SHELF + 0.2)
-				var piece := {"variant": rng.randi() % (BAND_HIGH if upper else BAND_LOW),
+				var piece := {"variant": variant,
 						"upper": upper, "side": side, "frame": frame, "height": height, "icefall": false, "ramp": false}
 				piece["body"] = _band_box(piece)
 				if not upper:
 					lows.append(_band.size())
 				_band.append(piece)
 		z -= BAND_STEP
+		along += 1
 	# The icefalls: lower pieces spread down the valley, alternating sides.
 	for n in ICEFALLS:
 		var from := int((n + 0.5) / ICEFALLS * lows.size())
@@ -765,7 +770,7 @@ func _build_walls() -> void:
 ## (sheared, not tilted, so its foot stays sunk). The ramp's own ground is
 ## the solid there; the rock is drawn on its face. None where the ramp is
 ## too low to show a face.
-func _ramp_piece(z: float, side: float, rng: RandomNumberGenerator) -> void:
+func _ramp_piece(z: float, side: float, rng: RandomNumberGenerator, variant: int) -> void:
 	for ramp: Dictionary in RAMPS:
 		if float(ramp["side"]) != side:
 			continue
@@ -776,7 +781,7 @@ func _ramp_piece(z: float, side: float, rng: RandomNumberGenerator) -> void:
 		if along < 0.0 or along > RAMP_LENGTH:
 			# Past either end of the ramp the wall is whole again, but a box
 			# here would stand over the ramp's top or foot: drawn only.
-			_band.append({"variant": rng.randi() % BAND_LOW, "upper": false, "side": side,
+			_band.append({"variant": variant, "upper": false, "side": side,
 					"frame": band_frame(z, side, false, floor_at(z)), "height": SHELF + 0.2, "icefall": false,
 					"ramp": true, "body": null})
 			return
@@ -1945,7 +1950,10 @@ func _dress_walls(art: Node3D) -> void:
 		var upper: bool = piece["upper"]
 		var model := BAND_MODEL_HIGH if upper else BAND_MODEL_LOW
 		var lift := float(piece["height"]) / model
-		var t := Transform3D(frame.basis * Basis.from_scale(Vector3(1.0, lift, 1.0)), frame.origin)
+		# Stretched along the wall by as much as the wall runs slant to the
+		# valley's axis, so one piece reaches the next's start.
+		var stretch := 1.0 / maxf(absf(frame.basis.x.normalized().z), 0.5)
+		var t := Transform3D(frame.basis * Basis.from_scale(Vector3(stretch, lift, 1.0)), frame.origin)
 		var name := "cliff_%s_%d" % ["high" if upper else "low", int(piece["variant"])]
 		var key := "%s:%d" % [name, int(floor(frame.origin.z / BAND_CELL))]
 		placed.get_or_add(key, []).append(t)

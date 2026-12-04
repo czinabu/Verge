@@ -137,11 +137,14 @@ date in the same PR.
   its rock wears FrostRock, a frosted slate made in Material Maker
   (`tools/materials/src/frost_rock.glsl`). The walls are a continuous
   cliff band (`_band`, `_build_walls`): pieces of layered rock modelled in
-  Blender (`tools/blender/ice/cliff_band.py`: four "low" pieces from the
-  valley floor to the shelf, three "high" ones from the shelf to the rim,
-  4,200 and 5,200 triangles) set every `BAND_STEP` along each wall line
-  (`band_frame`), overlapping so their joints hide, their lips rolling
-  over into the ground above. Their strata step in and out, so snow lies
+  Blender (`tools/blender/ice/cliff_band.py`: six "low" pieces from the
+  valley floor to the shelf, four "high" ones from the shelf to the rim,
+  4,400 and 5,600 triangles) set every `BAND_STEP` along each wall line
+  (`band_frame`). The pieces of a kind are cut in order from one long wall
+  whose noise wraps round, and laid in that order (stretched to the
+  wall's slant), so each meets the next with its layers lined up and no
+  seam; never place them at random. Their foot flares into a skirt of
+  fallen rock and their lips roll over into the ground above. Their strata step in and out, so snow lies
   on the ledges; they are worn in the Glacier's own ground
   (`Planet.ground_material`), so rock and snow match the slopes around
   them. Each has a box of collision a little proud of its face's mean,
