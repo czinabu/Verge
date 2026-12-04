@@ -27,7 +27,7 @@ LOGGIA = 1.1
 
 
 def build(name: str, w: float, d: float, h: float, storey: float = 3.5, style: str = "loggia", seed: int = 0,
-		front: str = "-y"):
+		front: str = "-y", planters: list = ()):
 	rng = random.Random(seed)
 	b = Builder(name)
 	floors = max(2, round(h / storey))
@@ -65,7 +65,18 @@ def build(name: str, w: float, d: float, h: float, storey: float = 3.5, style: s
 		CROWNS[style](b, f, h, storey, pier, bays, bay)
 	if style != "spine":
 		concourse.corners(b, faces, h)
-	concourse.roof(b, w, d, h, rng, units=2)
+	# A roof garden instead of plant housings, and troughs on the balconies:
+	# where the game set them (`worlds/plaza/map.gd` `_style_features`),
+	# which plants a clump of leaves in each.
+	concourse.roof(b, w, d, h, rng, units=0 if planters else 2)
+	for (x, soil, z, size) in planters:
+		_trough(b, x, -z, soil, size)
+	if any(p[3] >= 1.0 for p in planters):
+		# Paths between the beds: pale paving on the roof, a bench or two.
+		b.box((-w * 0.5 + 0.6, -0.5, h), (w * 0.5 - 0.6, 0.5, h + 0.03), "concrete", skip=("-z",))
+		b.box((-0.5, -d * 0.5 + 0.6, h), (0.5, d * 0.5 - 0.6, h + 0.03), "concrete", skip=("-z",))
+		for s in (-1.0, 1.0):
+			b.box((s * 2.2 - 0.8, -0.25 + s * 1.4, h), (s * 2.2 + 0.8, 0.25 + s * 1.4, h + 0.45), "metal")
 	concourse.roof_rail(b, w, d, h)
 	return b.build()
 
@@ -170,7 +181,7 @@ def _spine(b, f, key, h, floors, storey, pier, bays, bay, holes, rng) -> None:
 
 def _mast_crown(b, f, h, storey, pier, bays, bay) -> None:
 	"""The spine rises past the roof as a lit glass lantern (solid in the
-	game to the same size, `worlds/plaza/map.gd` `_crown_solids`)."""
+	game to the same size, `worlds/plaza/map.gd` `_style_solids`)."""
 	mid = f.width * 0.5
 	f.slab(b, mid - 1.2, h - 0.6, mid + 1.2, h + 2.6, -1.6, 0.1, "glass_lit")
 	f.slab(b, mid - 1.3, h + 2.6, mid + 1.3, h + 2.8, -1.7, 0.15, "trim")
@@ -210,3 +221,13 @@ def _braced_crown(b, f, h, storey, pier, bays, bay) -> None:
 
 STYLES = {"loggia": _loggias, "ribbon": _ribbons, "spine": _spine, "braced": _braced}
 CROWNS = {"loggia": _fins_crown, "ribbon": _slab_crown, "spine": _mast_crown, "braced": _braced_crown}
+
+
+def _trough(b, x: float, y: float, soil: float, size: float) -> None:
+	"""A planter trough round (x, y), its soil at `soil`: alloy sides, a
+	steel rim, dark soil; `size` 1 on a roof, smaller on a balcony."""
+	hx, hy = 0.9 * size, 0.5 * size
+	z0 = soil - 0.45 * size
+	b.box((x - hx, y - hy, z0), (x + hx, y + hy, soil), "concrete", top="interior")
+	b.box((x - hx - 0.04, y - hy - 0.04, soil), (x + hx + 0.04, y + hy + 0.04, soil + 0.05), "metal", skip=("-z",))
+	b.box((x - hx - 0.01, y - hy - 0.01, z0 + 0.08), (x + hx + 0.01, y + hy + 0.01, z0 + 0.12), "trim")

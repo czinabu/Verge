@@ -53,7 +53,7 @@ static func _check_plaza(t: Node) -> void:
 	await t.frames(3)
 	var models: Array[Dictionary] = raid.map.call("building_models")
 	t.check(models.size() >= 7, "the Concourse asks for its district buildings to be modelled (%d)" % models.size())
-	_check_fits(t, models, PlazaMap.BUILDINGS)
+	_check_fits(t, models, PlazaMap.BUILDINGS, true)
 	# Modelled or not, each building's box stays solid: reach into its
 	# middle from just in front of it and you meet its face.
 	var space := raid.map.get_world_3d().direct_space_state
@@ -78,7 +78,11 @@ static func _check_plaza(t: Node) -> void:
 
 ## Every entry in `models` has its model in `dir`, filling its solid box
 ## and standing proud of it only by its trims.
-static func _check_fits(t: Node, models: Array[Dictionary], dir: String) -> void:
+## With `styled`, a building may reach past its box where its style makes
+## more of it solid (the Concourse's `_style_solids`: a stadium's drum, a
+## maglev line, banner towers): the model is held to the bounds of all of
+## its solids instead.
+static func _check_fits(t: Node, models: Array[Dictionary], dir: String, styled := false) -> void:
 	var missing: Array[String] = []
 	var off: Array[String] = []
 	for entry: Dictionary in models:
@@ -88,10 +92,13 @@ static func _check_fits(t: Node, models: Array[Dictionary], dir: String) -> void
 			continue
 		var size := _size(entry)
 		var box := _bounds(path)
-		var half := Vector2(size.x, size.z) * 0.5 + Vector2(PROUD, PROUD)
-		var fits := box.position.x >= -half.x and box.end.x <= half.x and box.position.z >= -half.y \
-				and box.end.z <= half.y and box.end.y <= size.y + OVER_ROOF and box.end.y >= size.y - 0.1 \
-				and box.position.y <= 0.0
+		var solid := AABB(Vector3(-size.x * 0.5, 0, -size.z * 0.5), size)
+		if styled:
+			solid = _solid_bounds(solid, entry)
+		var grown := solid.grow(PROUD)
+		var fits := box.position.x >= grown.position.x and box.end.x <= grown.end.x \
+				and box.position.z >= grown.position.z and box.end.z <= grown.end.z \
+				and box.end.y <= solid.end.y + OVER_ROOF and box.end.y >= size.y - 0.1 and box.position.y <= 0.0
 		# Each wall reaches its box's side, so nothing shoots through thin air.
 		var fills := box.size.x >= size.x - 0.05 and box.size.z >= size.z - 0.05
 		if not (fits and fills):
@@ -126,6 +133,22 @@ static func _check_notches(t: Node, map: Node3D) -> void:
 static func _drop(space: PhysicsDirectSpaceState3D, from: Vector3) -> float:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3(0, 40, 0)))
 	return (hit["position"] as Vector3).y if not hit.is_empty() else -INF
+
+
+## `box` grown by every solid piece the entry's style adds.
+static func _solid_bounds(box: AABB, entry: Dictionary) -> AABB:
+	var parts: Array = PlazaMap._style_solids(entry)
+	for part: Variant in parts:
+		if part is Array:
+			box = box.merge(AABB((part[1] as Vector3) - (part[0] as Vector3) * 0.5, part[0]))
+		elif part is Dictionary:
+			var r: float = part["radius"]
+			var at: Vector3 = part["at"]
+			box = box.merge(AABB(at - Vector3(r, float(part["height"]) * 0.5, r), Vector3(r * 2.0, part["height"], r * 2.0)))
+		else:
+			for p: Vector3 in part:
+				box = box.expand(p)
+	return box
 
 
 ## The solid box's size an entry was modelled for.

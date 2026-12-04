@@ -43,7 +43,9 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["quarters", Vector3(-158, 1.7, 10), Vector3(-185, 7, 0)],
 		["apartments", Vector3(-118, 1.7, -4), Vector3(-150, 22, -24)],
 		["arena_gate", Vector3(98, 1.7, 116), Vector3(126, 5, 126)],
+		["stadium", Vector3(95, 25, 150), Vector3(138, 10, 138)],
 		["transit", Vector3(10, 1.7, 182), Vector3(0, 5, 210)],
+		["terminal", Vector3(-30, 20, 170), Vector3(0, 9, 215)],
 		["home_lift", Vector3(-5, 1.7, -5), Vector3(-16, 2.0, -16)],
 	]
 	# HUB_VIEWS=contracts,civic shoots only those.

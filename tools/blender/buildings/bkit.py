@@ -36,6 +36,8 @@ from mathutils import Vector
 ##   soot           fire's black streak up a wall from a burnt-out window
 ##   rust           steel gone to rust: a wreck's patches
 ##   ember          a fire still burning in the dark of a gutted room
+##   banner         cloth hung on a wall (a clan's banner), in the world's colour
+##   screen         a big screen's lit face
 MATERIALS = {
 	"concrete": ((0.42, 0.38, 0.35), 0.0, 0.9, 0.0),
 	"concrete_dark": ((0.2, 0.18, 0.17), 0.0, 0.95, 0.0),
@@ -49,6 +51,8 @@ MATERIALS = {
 	"soot": ((0.025, 0.02, 0.018), 0.0, 1.0, 0.0),
 	"rust": ((0.35, 0.16, 0.08), 0.5, 0.8, 0.0),
 	"ember": ((0.5, 0.12, 0.03), 0.0, 1.0, 1.5),
+	"banner": ((0.35, 0.12, 0.45), 0.0, 0.9, 0.2),
+	"screen": ((0.9, 0.25, 0.2), 0.0, 0.3, 2.0),
 }
 
 UP = Vector((0, 0, 1))

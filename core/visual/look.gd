@@ -2567,7 +2567,8 @@ func building_field(path: String, placed: Array[Transform3D], looks := {}) -> Mu
 
 ## The kit's material for a face of a Blender building (`building_model`),
 ## by the name the model gives it: concrete, concrete_dark, metal, glass,
-## glass_lit, interior, soot, rust, ember, trim, hazard or glow.
+## glass_lit, interior, soot, rust, ember, trim, hazard, glow, banner or
+## screen.
 func building_material(kind: String) -> Material:
 	var key := "building:" + kind
 	if _materials.has(key):
@@ -2599,6 +2600,19 @@ func building_material(kind: String) -> Material:
 			mat = trim("hazard")
 		"rust":
 			mat = surface("metal", {"tint": Color(0.8, 0.45, 0.3), "grime": 0.9, "scale": 0.35})
+		"banner":
+			# Cloth hung on a wall: matte, a touch of its own light so it
+			# reads at night (a world gives its own colour).
+			var cloth := StandardMaterial3D.new()
+			cloth.albedo_color = Color(0.3, 0.08, 0.06)
+			cloth.roughness = 0.95
+			cloth.emission_enabled = true
+			cloth.emission = Color(0.3, 0.08, 0.06)
+			cloth.emission_energy_multiplier = 0.25
+			cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat = cloth
+		"screen":
+			mat = trim("orange")
 		"ember":
 			# A burnt-out room still smouldering: dark, with a low orange glow.
 			var ember := StandardMaterial3D.new()

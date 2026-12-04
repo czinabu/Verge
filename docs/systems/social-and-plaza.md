@@ -34,19 +34,30 @@ date in the same PR.
   from the Concourse's own kit (`tools/blender/buildings/concourse.py`:
   glass curtain walls behind steel fins, alloy panels, floor plates, lit
   seams, loggias, canopies; never worn or broken), archetypes `civic.py`
-  and `residence.py`. Each building is one of a kind (Caleb's call): its
-  `style` picks its design and names its file (the clan hall's colonnade
-  and stepped crown, the quarters' deep floor bands and lift shaft, the
-  arena gatehouse's ribs, buttresses and roof blades, the transit hall's
-  departures band and vault; the apartment blocks' loggias, X-braced
-  exoskeleton, wraparound balconies and lit glass spine). A map makes each
+  and `residence.py`. Each building looks like what it is (Caleb's
+  call), not only a different pattern of windows: its `style` picks its
+  design and names its file. The clan hall (`hall`) is a citadel: two
+  corner towers with pyramid caps, the clans' banners on them, and a
+  keep rising from the back of a stepped crown. The quarters (`lobby`)
+  keep their deep floor bands and lift shaft. The arena gatehouse
+  (`arena`) fronts a stadium seen over it: a drum of stepped tiers, a
+  ribbed dome, floodlight masts and a big screen. The transit hall
+  (`station`) is a maglev terminal: an elevated guideway on pylons runs
+  along it with a train standing at the platform under a canopy. The
+  apartment blocks (`loggia`, `braced`, `ribbon`, `spine`) wear roof
+  gardens (planters, paths, benches), and the ribbon block has planters
+  on its balconies; their greenery is `PlazaDress`'s. A map makes each
   through `_building` (`w` across its front, `d` deep, `h` tall, its foot,
   the way its front faces, its accent colour, its style): its solid box is
   the collision whatever is drawn, and it is listed in `building_models`
   with the storey both the model's floors and the rooms drawn behind its
-  glass follow. What a style stands on the roof that you could bump into
-  (the hall's crown, the lift shaft, the vault, the spine's lanterns) is
-  solid to the same sizes, from `_crown_solids`, which mirrors the Blender
+  glass follow. A style's extra sizes (the stadium's bowl, masts and
+  screen, the guideway, pylons, train and canopy, the towers and keep,
+  the roof planters) come from `_style_features`, which the map passes to
+  Blender with the entry, so both build to the same numbers. What stands
+  on a roof or beside the walls that you could bump into is solid to the
+  same sizes, from `_style_solids` (boxes, drums as cylinders, caps and
+  the dome as convex hulls), which mirrors the Blender
   modules' numbers: change one and change the other. Anything else on a
   roof stays knee-high or stands outside the walls, and anything proud of
   a wall below head height stays within a hand of it (0.35 m), so
@@ -64,7 +75,8 @@ date in the same PR.
   plaza --export assets/buildings/plaza`; `tests/building_model_tests.gd`
   says when a model is missing or no longer fits its box. Check by eye
   with `visual_check.tscn -- <dir> --hub-only` (its `clan_hall`,
-  `quarters`, `apartments`, `arena_gate` and `transit` views).
+  `quarters`, `apartments`, `arena_gate`, `stadium`, `transit`,
+  `terminal` and `home_lift` views).
 - The gate terrace (`worlds/plaza/map.gd` `_build_gates`, Caleb's yes to
   "make the gates show their worlds"): an open arch carries only what reads
   from across the plaza: its world's name, its risk (`gate_stakes`, read

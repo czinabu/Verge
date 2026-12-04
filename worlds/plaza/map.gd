@@ -260,9 +260,14 @@ var _buildings: Array[Dictionary] = []
 ## The solid boxes of the modelled buildings, drawn only into the sun's
 ## shadow (`_flush_seams`): the models cast none.
 var _shadow_parts: Array = []
+## The modelled buildings' drums (a stadium's), drawn only into the sun's
+## shadow too: [part, frame] each (`_dress_buildings`).
+var _shadow_drums: Array = []
 ## The modelled buildings' alloy, and their lit rooms (`_building_looks`).
 var _alloy: Material
 var _rooms: ShaderMaterial
+## Each accent colour's banner cloth (`_building_looks`).
+var _cloth := {}
 var _flushed := false
 ## Where the street lamps and shop lights hang; `_dress` lights each.
 var _lamps: Array[Vector3] = []
@@ -2080,6 +2085,7 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 	var entry := {"kind": kind, "file": "%s_%s_%dx%dx%d" % [kind, str(extra.get("style", kind)), roundi(w * 10.0),
 			roundi(d * 10.0), roundi(h * 10.0)], "w": w, "d": d, "h": h, "storey": storey}
 	entry.merge(extra)
+	_style_features(entry)
 	var size := Vector3(w, h, d)
 	var place := Transform3D(Basis(Vector3.UP, yaw), foot + Vector3(0, h * 0.5, 0))
 	var modelled := Look.enabled and ResourceLoader.exists(BUILDINGS + str(entry["file"]) + ".glb")
@@ -2088,12 +2094,21 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 		_shadow_parts.append([size, place])
 	else:
 		_add_seams(place.origin, size, yaw, color, spacing)
-	# What its style stands on its roof is solid too, drawn plain where the
-	# model is missing.
+	# What its style builds beyond the box (a stadium's drum, a maglev line,
+	# banner towers) or stands on its roof is solid too, drawn plain where
+	# the model is missing.
 	var turn := Transform3D(Basis(Vector3.UP, yaw), foot)
-	for part: Variant in _crown_solids(entry):
+	for part: Variant in _style_solids(entry):
 		if part is Array:
 			_solid(part[0], turn * (part[1] as Vector3), WALL, yaw, true, not modelled)
+			if modelled:
+				_shadow_parts.append([part[0], Transform3D(turn.basis, turn * (part[1] as Vector3))])
+		elif part is Dictionary:
+			var drum := CylinderShape3D.new()
+			drum.radius = part["radius"]
+			drum.height = part["height"]
+			_solid_shape(drum, turn * (part["at"] as Vector3))
+			_shadow_drums.append([part, turn])
 		else:
 			var hull := ConvexPolygonShape3D.new()
 			var points := PackedVector3Array()
@@ -2102,19 +2117,90 @@ func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: f
 			hull.points = points
 			_solid_shape(hull, Vector3.ZERO)
 	_buildings.append({"model": entry, "foot": foot, "yaw": yaw, "color": color, "modelled": modelled})
+	# Greenery in its planters (`PLAZA_DRESS.greenery`), where it has any.
+	for spot: Array in entry.get("planters", []):
+		_planters.append([turn * Vector3(spot[0], spot[1], spot[2]), yaw, color, float(spot[3])])
 
 
-## The solid pieces a district building's style stands on its roof, in
-## the building's own frame (its foot at the origin, its front +Z): a box
-## ([size, centre]) or the points of a hull (a PackedVector3Array). The
-## same sizes as the Blender models (`tools/blender/buildings/civic.py`,
-## `residence.py`): the clan hall's stepped crown, the quarters' lift
-## shaft, the transit hall's vault and the spine block's lanterns.
-static func _crown_solids(entry: Dictionary) -> Array:
+## What a district building's style builds beyond its plain box, worked out
+## here once and passed to Blender in its entry (`building_models`), so the
+## model and what is solid in the game are made from the same numbers. All
+## in the building's own frame: its foot at the origin, its front +Z.
+##   arena    "bowl": the stadium's drum behind the gatehouse ([centre z,
+##            radius, wall height, dome rise]), "masts": its floodlight
+##            masts ([x, z] each, `MAST_HEIGHT` tall), "screen": the big
+##            screen on the drum's face over the gate ([width, height, y]).
+##   station  "line": the maglev guideway along the roof ([half length,
+##            width, deck height]), "pylons": the x of each pylon carrying
+##            it past the hall, "train": the train parked on it ([half
+##            length, width, height]), "canopy": the platform's roof
+##            ([half length, half depth, height]).
+##   hall     "towers": the banner towers flanking the front ([x, z, side,
+##            height] each), "keep": the keep on the roof at the back ([half
+##            width, front z, back z, height]).
+##   homes    "planters": troughs on the roof and the balconies ([x, soil
+##            height, z, size] each, a clump of leaves in each).
+static func _style_features(entry: Dictionary) -> void:
+	var w: float = entry["w"]
+	var d: float = entry["d"]
+	var h: float = entry["h"]
+	match str(entry.get("style", "")):
+		"arena":
+			# Big enough to stand well over the gatehouse from the plaza,
+			# its back short of the bike loop.
+			var centre := -(d * 0.5 + 11.0)
+			entry["bowl"] = [centre, 14.0, 21.0, 5.0]
+			var masts := []
+			for a: float in [-50.0, 50.0, -130.0, 130.0]:
+				var r := 14.9
+				masts.append([sin(deg_to_rad(a)) * r, centre + cos(deg_to_rad(a)) * r])
+			entry["masts"] = masts
+			entry["mast_height"] = MAST_HEIGHT
+			entry["screen"] = [12.0, 5.0, 15.5]
+		"station":
+			entry["line"] = [43.0, 3.6, h]
+			entry["pylons"] = [-41.0, -30.0, -17.0, 17.0, 30.0, 41.0]
+			entry["train"] = [20.0, 3.0, 3.2]
+			entry["canopy"] = [13.0, 3.6, h + 5.4]
+		"hall":
+			entry["towers"] = [[-(w * 0.5 + 2.5), d * 0.5 - 2.5, 5.0, 24.0], [w * 0.5 + 2.5, d * 0.5 - 2.5, 5.0, 24.0]]
+			entry["keep"] = [6.0, -1.5, -(d * 0.5 - 0.5), h + 7.0]
+	if str(entry["kind"]) == "residence":
+		# A roof garden: four big troughs; on wraparound balconies, a trough
+		# at each end of every face, every other floor.
+		var spots := []
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				spots.append([sx * w * 0.24, h + 0.45, sz * d * 0.24, 1.0])
+		if entry.get("style", "") == "ribbon":
+			var storey: float = entry["storey"]
+			var floors := roundi(h / storey)
+			for k in range(2, floors, 2):
+				for sx: float in [-1.0, 1.0]:
+					spots.append([sx * (w * 0.5 - 1.2), k * storey + 0.4, d * 0.5 + 0.35, 0.45])
+					spots.append([sx * (w * 0.5 - 1.2), k * storey + 0.4, -(d * 0.5 + 0.35), 0.45])
+		entry["planters"] = spots
+
+
+## How tall the stadium's floodlight masts stand, and their lamps' heads.
+const MAST_HEIGHT := 34.0
+
+
+## The solid pieces a district building's style adds (`_style_features`),
+## in the building's own frame: a box ([size, centre]), a drum ({"radius",
+## "height", "at"}) or the points of a hull (a PackedVector3Array). The
+## same numbers its Blender model is built from.
+static func _style_solids(entry: Dictionary) -> Array:
 	var w: float = entry["w"]
 	var d: float = entry["d"]
 	var h: float = entry["h"]
 	var out := []
+	if str(entry.get("style", "")) != "station":
+		# The rail round the roof (`concourse.roof_rail`: 0.25 m in from the
+		# walls, a metre high).
+		for side: float in [-1.0, 1.0]:
+			out.append([Vector3(w - 0.5, 1.03, 0.1), Vector3(0, h + 0.515, side * (d * 0.5 - 0.25))])
+			out.append([Vector3(0.1, 1.03, d - 0.5), Vector3(side * (w * 0.5 - 0.25), h + 0.515, 0)])
 	match str(entry.get("style", "")):
 		"hall":
 			var bay: float = entry.get("bay", 8.0)
@@ -2123,15 +2209,53 @@ static func _crown_solids(entry: Dictionary) -> Array:
 				var deep := 1.3 + 0.6 * k
 				var rise: float = steps[k][1]
 				out.append([Vector3(float(steps[k][0]) * 2.0, rise, deep), Vector3(0, h + rise * 0.5, d * 0.5 + 0.1 - deep * 0.5)])
+			for tower: Array in entry["towers"]:
+				var side: float = tower[2]
+				var tall: float = tower[3]
+				out.append([Vector3(side, tall, side), Vector3(tower[0], tall * 0.5, tower[1])])
+				# Its pyramid cap.
+				var cap := PackedVector3Array()
+				for cx: float in [-1.0, 1.0]:
+					for cz: float in [-1.0, 1.0]:
+						cap.append(Vector3(float(tower[0]) + cx * side * 0.5, tall, float(tower[1]) + cz * side * 0.5))
+				cap.append(Vector3(tower[0], tall + 4.0, tower[1]))
+				out.append(cap)
+			var keep: Array = entry["keep"]
+			var deep_keep: float = float(keep[1]) - float(keep[2])
+			out.append([Vector3(float(keep[0]) * 2.0, float(keep[3]) - h, deep_keep),
+					Vector3(0, (h + float(keep[3])) * 0.5, (float(keep[1]) + float(keep[2])) * 0.5)])
 		"lobby":
 			out.append([Vector3(3.2, 2.7, 3.2), Vector3(0, h + 1.35, -(d * 0.5 - 2.2))])
+		"arena":
+			var bowl: Array = entry["bowl"]
+			out.append({"radius": bowl[1], "height": bowl[2], "at": Vector3(0, float(bowl[2]) * 0.5, bowl[0])})
+			# The dome over it.
+			var dome := PackedVector3Array()
+			for k in 16:
+				var a := TAU * k / 16.0
+				dome.append(Vector3(cos(a) * float(bowl[1]), bowl[2], float(bowl[0]) + sin(a) * float(bowl[1])))
+				dome.append(Vector3(cos(a) * float(bowl[1]) * 0.6, float(bowl[2]) + float(bowl[3]) * 0.8,
+						float(bowl[0]) + sin(a) * float(bowl[1]) * 0.6))
+			dome.append(Vector3(0, float(bowl[2]) + float(bowl[3]), bowl[0]))
+			out.append(dome)
+			for mast: Array in entry["masts"]:
+				out.append([Vector3(0.9, MAST_HEIGHT, 0.9), Vector3(mast[0], MAST_HEIGHT * 0.5, mast[1])])
+				out.append([Vector3(3.4, 1.8, 3.4), Vector3(mast[0], MAST_HEIGHT + 0.6, mast[1])])
+			var screen: Array = entry["screen"]
+			var face := float(bowl[0]) + float(bowl[1])
+			out.append([Vector3(screen[0], screen[1], 1.6), Vector3(0, screen[2], face - 0.4)])
 		"station":
-			var hull := PackedVector3Array()
-			for x: float in [-w * 0.5 + 0.5, w * 0.5 - 0.5]:
-				for s in 9:
-					var t := s / 8.0
-					hull.append(Vector3(x, h + 2.6 * sin(PI * t), d * 0.5 - 0.5 - (d - 1.0) * t))
-			out.append(hull)
+			var line: Array = entry["line"]
+			out.append([Vector3(float(line[0]) * 2.0, 1.0, line[1]), Vector3(0, float(line[2]) + 0.5, 0)])
+			for x: float in entry["pylons"]:
+				out.append([Vector3(1.4, line[2], 1.4), Vector3(x, float(line[2]) * 0.5, 0)])
+			var train: Array = entry["train"]
+			out.append([Vector3(float(train[0]) * 2.0, train[2], train[1]), Vector3(0, float(line[2]) + 1.15 + float(train[2]) * 0.5, 0)])
+			var canopy: Array = entry["canopy"]
+			out.append([Vector3(float(canopy[0]) * 2.0, 0.35, float(canopy[1]) * 2.0), Vector3(0, float(canopy[2]) + 0.175, 0)])
+			for x: float in [-11.0, -4.0, 4.0, 11.0]:
+				for z: float in [-2.6, 2.6]:
+					out.append([Vector3(0.3, float(canopy[2]) - h, 0.3), Vector3(x, (h + float(canopy[2])) * 0.5, z)])
 		"spine":
 			for z: float in [1.0, -1.0]:
 				out.append([Vector3(2.4, 2.6, 1.7), Vector3(0, h + 1.3, z * (d * 0.5 - 0.75))])
@@ -2168,6 +2292,18 @@ func _dress_buildings(art: Node3D) -> void:
 		for found in model.find_children("*", "MeshInstance3D", true, false):
 			(found as GeometryInstance3D).set_instance_shader_parameter("storey", float(entry["storey"]))
 		art.add_child(model)
+	for drum: Array in _shadow_drums:
+		var part: Dictionary = drum[0]
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = part["radius"]
+		mesh.bottom_radius = part["radius"]
+		mesh.height = part["height"]
+		mesh.radial_segments = 24
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		node.transform = Transform3D((drum[1] as Transform3D).basis, (drum[1] as Transform3D) * (part["at"] as Vector3))
+		art.add_child(node)
 
 
 ## A modelled building's materials (`Look.building_model`'s `looks`): pale
@@ -2184,8 +2320,18 @@ func _building_looks(color: Color) -> Dictionary:
 		_rooms = (Look.building_material("glass_lit") as ShaderMaterial).duplicate()
 		_rooms.set_shader_parameter("lamp", Color(1.0, 0.84, 0.64))
 		_rooms.set_shader_parameter("glow", 1.2)
+	if not _cloth.has(color):
+		# A banner in the building's colour, matte, lit a little from within.
+		var cloth := StandardMaterial3D.new()
+		cloth.albedo_color = color.darkened(0.55)
+		cloth.roughness = 0.95
+		cloth.emission_enabled = true
+		cloth.emission = color.darkened(0.3)
+		cloth.emission_energy_multiplier = 0.45
+		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_cloth[color] = cloth
 	return {"concrete": _alloy, "concrete_dark": WALL, "metal": STEEL, "glass_lit": _rooms, "trim": _glow(color),
-			"glow": _glow(WARM)}
+			"glow": _glow(WARM), "banner": _cloth[color], "screen": _glow(color.lerp(Color.WHITE, 0.25))}
 
 
 ## A point `radius` metres out on compass `bearing` (degrees, 0 north, clockwise).
