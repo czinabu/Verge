@@ -517,6 +517,8 @@ func _wing_pack(id: String) -> Node3D:
 	var nozzle := Marker3D.new()
 	nozzle.name = "Nozzle"
 	nozzle.position = Vector3(0, -0.334, 0.075)
+	# The flame leans back off the seat and the legs, as a jetpack's does.
+	nozzle.basis = Basis(Vector3.RIGHT, -nozzle_back_cant * 0.7)
 	nozzle.set_meta("flame", Vector2(0.045, 0.5))
 	root.add_child(nozzle)
 

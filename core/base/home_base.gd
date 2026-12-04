@@ -312,7 +312,29 @@ const ROOM_COLORS := {
 const HUB_SIZES := {
 	"hall": Vector3(23.0, 6.0, 20.0), "ring": Vector3(24.0, 7.0, 24.0),
 	"spine": Vector3(10.0, 6.0, 32.0), "courtyard": Vector3(30.0, 8.0, 28.0),
+	"atrium": Vector3(26.0, 14.5, 26.0), "hangar": Vector3(30.0, 15.0, 44.0),
 }
+## The two-floor hubs (the atrium, the hangar), each:
+##   up          how high its upper floor (a U-shaped deck along the side and
+##               back walls; the front wall stands clear to the roof) stands
+##   deck        how far that deck runs in from the side and back walls
+##   stair_wide  how wide each of its two stairs is, one up each side just
+##               inside the deck, rising toward the back run
+##   stair_from  where a stair's foot is (z); its head is the back run's edge
+##   stair_x     how far a stair's inner edge stands from the middle (x)
+##   pair        how far from the middle (z) the side sockets stand: the
+##               ground floor's toward the front, the upper's toward the back
+## The upper sockets are `LOFT_UPPER`; F1 stands upstairs in the middle of
+## the back wall, over the corridor.
+const LOFTS := {
+	"atrium": {"up": 6.6, "deck": 3.0, "stair_wide": 2.4, "stair_from": 2.0, "stair_x": 7.5, "pair": 7.0},
+	"hangar": {"up": 6.6, "deck": 3.0, "stair_wide": 2.4, "stair_from": -3.0, "stair_x": 9.5, "pair": 10.0},
+}
+const LOFT_UPPER: Array[String] = ["W2", "E2", "F1"]
+## Where the hangar's gunship is parked (on the floor's middle line), and
+## its solid parts: the hull and the wings, as [size, centre] from there.
+const HANGAR_SHIP_AT := Vector3(0.0, 0.0, -10.5)
+const HANGAR_SHIP_SOLIDS := [[Vector3(1.9, 2.3, 7.6), Vector3(0, 1.15, 0)], [Vector3(9.2, 0.5, 2.6), Vector3(0, 1.45, 0.4)]]
 ## Which face of the ring each socket stands on: its bearing from the way
 ## out (+Z), turning toward +X. The back face (PI) leads to the range.
 const RING_BEARINGS := {
@@ -1153,7 +1175,8 @@ func room_at(point: Vector3) -> String:
 	for socket: String in BasePlan.SOCKETS:
 		var room: String = base_plan.get(socket, "")
 		var local := socket_transform(socket).affine_inverse() * point
-		if absf(local.x) <= socket_size.x * 0.5 and local.z <= 0.0 and local.z >= -room_depth(room):
+		if absf(local.x) <= socket_size.x * 0.5 and local.z <= 0.0 and local.z >= -room_depth(room) \
+				and local.y > -1.0 and local.y < socket_size.y + 0.5:
 			return room
 	return ""
 
@@ -1187,6 +1210,25 @@ func shape_socket(shape: String, socket: String) -> Transform3D:
 			var bearing: float = RING_BEARINGS.get(socket, 0.0)
 			var out := Vector3(sin(bearing), 0, cos(bearing))
 			return _spot(out * (size.x * 0.5 + 0.5), bearing + PI)
+		"atrium", "hangar":
+			var up: float = LOFTS[shape]["up"]
+			var side_x := size.x * 0.5 + 0.5
+			var pair: float = LOFTS[shape]["pair"]
+			var back := corridor.x * 0.5 + 0.25 + socket_size.x * 0.5
+			match socket:
+				"W1":
+					return _spot(Vector3(-side_x, 0, pair), PI / 2.0)
+				"E1":
+					return _spot(Vector3(side_x, 0, pair), -PI / 2.0)
+				"W2":
+					return _spot(Vector3(-side_x, up, -pair), PI / 2.0)
+				"E2":
+					return _spot(Vector3(side_x, up, -pair), -PI / 2.0)
+				"N1":
+					return _spot(Vector3(-back, 0, -(size.z * 0.5 + 0.5)), 0.0)
+				"N2":
+					return _spot(Vector3(back, 0, -(size.z * 0.5 + 0.5)), 0.0)
+			return Transform3D.IDENTITY
 		"spine":
 			var side_x := size.x * 0.5 + 0.5
 			var step := socket_size.x + 1.0
@@ -1231,6 +1273,9 @@ func shape_socket(shape: String, socket: String) -> Transform3D:
 ## far enough down it to clear the back rooms.
 func _lounge_socket(shape: String, size: Vector3) -> Transform3D:
 	match shape:
+		"atrium", "hangar":
+			# Upstairs, in the middle of the back wall, over the corridor.
+			return _spot(Vector3(0, LOFTS[shape]["up"], -(size.z * 0.5 + 0.5)), 0.0)
 		"spine", "ring":
 			var x := -(corridor.x * 0.5 + 0.5)
 			return _spot(Vector3(x, 0, -(size.z * 0.5 + CORRIDOR_SOCKET_FROM[shape] + socket_size.x * 0.5)), PI / 2.0)
@@ -1295,7 +1340,8 @@ func room_depth(room: String) -> float:
 ## True if `point` (local to the base) is in the corridor between the back
 ## sockets that leads to the range.
 func in_corridor(point: Vector3) -> bool:
-	return absf(point.x) < corridor.x * 0.5 and point.z <= -room_size.z * 0.5 and point.z > -range_from()
+	return absf(point.x) < corridor.x * 0.5 and point.z <= -room_size.z * 0.5 and point.z > -range_from() \
+			and point.y < corridor.y + 1.0
 
 
 ## How far behind the hub's middle the range begins: past the back rooms and
@@ -1752,13 +1798,16 @@ func _spot(at: Vector3, yaw: float) -> Transform3D:
 ## the spine's runner, the ring's inlay). The rooms in the sockets are built
 ## with the upgrades (`_build_rooms`).
 func _build_room() -> void:
-	if hub_shape() == "ring":
-		_build_ring()
-	else:
-		_build_rect()
+	match hub_shape():
+		"ring":
+			_build_ring()
+		"atrium", "hangar":
+			_build_loft()
+		_:
+			_build_rect()
 	_build_corridor()
 	_build_deploy_area()
-	var ambient := Color(0.62, 0.66, 0.7) if hub_shape() == "courtyard" else Color(0.56, 0.6, 0.66)
+	var ambient := Color(0.62, 0.66, 0.7) if hub_shape() in ["courtyard", "atrium", "hangar"] else Color(0.56, 0.6, 0.66)
 	Look.interior(self, ambient, 1.3)
 
 
@@ -1875,6 +1924,286 @@ func _build_courtyard() -> void:
 		add_child(sun)
 
 
+## A two-floor hub (`LOFTS`: the atrium, the hangar). Its side and back
+## walls are built in two bands, the ground floor's with the lower sockets'
+## doorways and the upper's with the upper sockets' (`LOFT_UPPER`), over a
+## U-shaped deck along them; the front wall stands whole to the roof. A
+## stair climbs each side just inside the deck to its back run. Its solid
+## parts are plain boxes and ramps; where `Look` is on, its stairs, piers
+## and the shape's own big pieces are the Blender kit's (`Look.base_kit`),
+## and its small pieces are merged under "LoftPieces". What the shape has
+## of its own: the atrium's skylight (`_atrium_middle`), the hangar's
+## arched roof, door and gunship (`_hangar_middle`).
+func _build_loft() -> void:
+	var shape := hub_shape()
+	var loft: Dictionary = LOFTS[shape]
+	var x := room_size.x
+	var y := room_size.y
+	var z := room_size.z
+	var up: float = loft["up"]
+	var door := room_door
+	_floor(Vector2(x, z), Vector3.ZERO)
+	if shape == "hangar":
+		# The arch is its ceiling: only a plain slab over it, to stop a flier.
+		_box(Vector3(x, 0.5, z), Vector3(0, y + 0.25, 0), _shell("ceiling"))
+	else:
+		_ceiling(Vector2(x, z), Vector3.ZERO, y)
+	var lower := {"west": [], "east": [], "back": [Vector2(0.0, corridor.x)]}
+	var upper := {"west": [], "east": [], "back": []}
+	for socket: String in BasePlan.SOCKETS:
+		var xf := socket_transform(socket)
+		var inward := xf.basis.z
+		var band: Dictionary = upper if xf.origin.y > 1.0 else lower
+		if inward.x > 0.5:
+			band["west"].append(Vector2(xf.origin.z, door.x))
+		elif inward.x < -0.5:
+			band["east"].append(Vector2(xf.origin.z, door.x))
+		else:
+			band["back"].append(Vector2(xf.origin.x, door.x))
+	for level: Array in [[lower, 0.0, up], [upper, up, y - up]]:
+		var gaps: Dictionary = level[0]
+		var at_y: float = level[1]
+		var tall: float = level[2]
+		_wall_run(Vector3(-(x * 0.5 + 0.25), at_y, 0), Vector3(0, 0, 1), z + 1.0, gaps["west"], door.y, Vector3(1, 0, 0), tall)
+		_wall_run(Vector3(x * 0.5 + 0.25, at_y, 0), Vector3(0, 0, 1), z + 1.0, gaps["east"], door.y, Vector3(-1, 0, 0), tall)
+		_wall_run(Vector3(0, at_y, -z * 0.5 - 0.25), Vector3(1, 0, 0), x, gaps["back"], door.y, Vector3.BACK, tall)
+	_wall_run(Vector3(0, 0, z * 0.5 + 0.25), Vector3(1, 0, 0), x + 1.0, [], door.y, Vector3.FORWARD)
+	var pieces := Node3D.new()
+	pieces.name = "LoftPieces"
+	_target().add_child(pieces)
+	var steel: Color = _finish_look()["beam"]
+	var accent: Color = _finish_look()["accent"]
+	var b: float = loft["deck"]
+	var inner := Vector2(x * 0.5 - b, z * 0.5 - b)
+	# The deck: a run down each side and one across the back, its top at
+	# `up`, its inner edge faced with a lit strip.
+	for side: float in [-1.0, 1.0]:
+		var run := _box(Vector3(b, 0.5, z), Vector3(side * (x * 0.5 - b * 0.5), up - 0.25, 0), _shell("floor"))
+		run.name = "Deck%s" % ("East" if side > 0.0 else "West")
+		pieces.add_child(_part(Vector3(0.08, 0.5, z - b), Vector3(side * inner.x, up - 0.25, b * 0.5), steel))
+		pieces.add_child(_part(Vector3(0.1, 0.05, z - b), Vector3(side * inner.x, up - 0.52, b * 0.5), accent, true))
+	var back_run := _box(Vector3(x - 2.0 * b, 0.5, b), Vector3(0, up - 0.25, -z * 0.5 + b * 0.5), _shell("floor"))
+	back_run.name = "DeckBack"
+	pieces.add_child(_part(Vector3(x - 2.0 * b, 0.5, 0.08), Vector3(0, up - 0.25, -inner.y), steel))
+	pieces.add_child(_part(Vector3(x - 2.0 * b, 0.05, 0.1), Vector3(0, up - 0.52, -inner.y), accent, true))
+	# The stairs: a ramp each side from the floor up to the back run, inside
+	# the side run, railed both sides.
+	var wide: float = loft["stair_wide"]
+	var stair_x: float = loft["stair_x"]
+	var foot := Vector2(loft["stair_from"], 0.0)
+	var head := Vector2(-inner.y, up)
+	var slope := Vector3(0, head.y - foot.y, head.x - foot.x)
+	for side: float in [-1.0, 1.0]:
+		var mid_x := side * (stair_x + wide * 0.5)
+		var ramp := _ramp(Vector3(mid_x, 0, foot.x), slope, wide)
+		ramp.name = "Stair%s" % ("East" if side > 0.0 else "West")
+		for edge: float in [-1.0, 1.0]:
+			var rail_x := mid_x + edge * (wide * 0.5 - 0.04)
+			_rail(Vector3(rail_x, 0, foot.x + 0.3), Vector3(rail_x, up, head.x), pieces)
+		_kit_piece("%s_stair" % shape, _spot(Vector3(mid_x, 0, foot.x), 0.0), ramp)
+	# Rails round the deck's inner edge, open where the stairs come up.
+	for side: float in [-1.0, 1.0]:
+		_rail(Vector3(side * inner.x, up, z * 0.5 - 0.3), Vector3(side * inner.x, up, -inner.y), pieces)
+		_rail(Vector3(side * inner.x, up, -inner.y), Vector3(side * (stair_x + wide), up, -inner.y), pieces)
+		_rail(Vector3(side * stair_x, up, -inner.y), Vector3(0, up, -inner.y), pieces)
+	# Piers under the deck's inner edge, about every ten metres down each
+	# side, at its back corners and either side of the corridor.
+	var pier_at: Array[Vector3] = []
+	for side: float in [-1.0, 1.0]:
+		var at_z := z * 0.5 - 4.0
+		while at_z > -inner.y + 3.0:
+			pier_at.append(Vector3(side * (inner.x + 0.35), 0, at_z))
+			at_z -= 10.0
+		pier_at.append(Vector3(side * (inner.x + 0.35), 0, -inner.y - 0.35))
+		pier_at.append(Vector3(side * 4.0, 0, -inner.y - 0.35))
+	for at: Vector3 in pier_at:
+		var corner := shape == "atrium" and absf(at.z + inner.y + 0.35) < 0.01 and absf(at.x) > 5.0
+		var tall := y if corner else up - 0.5
+		var pier := _box(Vector3(0.6, tall, 0.6), at + Vector3(0, tall * 0.5, 0), _shell("seal"))
+		pier.name = "Pier"
+		_kit_piece("atrium_pier_tall" if corner else "atrium_pier", _spot(at, 0.0), pier)
+	add_child(_ring(4.2, Vector3(0, 0.004, 0), accent, 0.05))
+	var lamps: Array[Vector3] = []
+	for side: float in [-1.0, 1.0]:
+		var at_z := z * 0.5 - 7.0
+		while at_z > -z * 0.5:
+			lamps.append(Vector3(side * (x * 0.5 - b * 0.5), up - 1.0, at_z))
+			at_z -= 12.0
+	if shape == "hangar":
+		lamps.append_array(_hangar_middle(pieces))
+	else:
+		lamps.append_array(_atrium_middle(pieces, inner))
+	if Look.enabled:
+		Look.merge_pieces(pieces)
+		for at: Vector3 in lamps:
+			var light := Look.lamp(_lit(Color(1.0, 0.9, 0.76)), 3.4 if at.y > up else 2.4, 18.0 if at.y > up else 9.0)
+			light.position = at
+			add_child(light)
+
+
+## The atrium's own: a lit skylight panel under a truss over the middle,
+## and the piers at the deck's back corners carried on up to it. Gives its
+## high lamps.
+func _atrium_middle(pieces: Node3D, inner: Vector2) -> Array[Vector3]:
+	var y := room_size.y
+	var sky := 2.0 * minf(inner.x, inner.y) - 2.0
+	var panel := _part(Vector3(sky, 0.04, sky), Vector3(0, y - 0.3, 0), Color(0.75, 0.88, 1.0), true)
+	panel.name = "Skylight"
+	add_child(panel)
+	var truss := Node3D.new()
+	truss.name = "SkylightTruss"
+	truss.position = Vector3(0, y, 0)
+	add_child(truss)
+	if not _kit_piece("atrium_skylight", Transform3D.IDENTITY, null, truss):
+		var frame := Color(0.2, 0.21, 0.23)
+		for i in 5:
+			var at := -sky * 0.5 + sky * 0.25 * i
+			pieces.add_child(_part(Vector3(0.18, 0.3, sky + 0.2), Vector3(at, y - 0.4, 0), frame))
+			pieces.add_child(_part(Vector3(sky + 0.2, 0.3, 0.18), Vector3(0, y - 0.4, at), frame))
+	var high: Array[Vector3] = [Vector3(0, y - 1.6, 0)]
+	for side: float in [-1.0, 1.0]:
+		high.append(Vector3(side * (room_size.x * 0.5 - LOFTS["atrium"]["deck"] * 0.5), y - 1.5, 0.0))
+	return high
+
+
+## The hangar's own: an arched roof over the whole hall (springing from the
+## side walls, `hangar_roof`), a great shutter over the front wall round
+## the way out (`hangar_door`), and a gunship parked on a marked pad in the
+## back half (`hangar_gunship`, solid as `HANGAR_SHIP_SOLIDS`), with lanes
+## painted down the floor either side. Gives its high lamps, hung from the
+## arch down the middle.
+func _hangar_middle(pieces: Node3D) -> Array[Vector3]:
+	var x := room_size.x
+	var y := room_size.y
+	var z := room_size.z
+	var hazard := Color(0.95, 0.68, 0.12)
+	_kit_piece("hangar_roof", Transform3D.IDENTITY, null)
+	_kit_piece("hangar_door", _spot(Vector3(0, 0, z * 0.5), 0.0), null)
+	# The gunship: solid boxes (its greybox), the model where `Look` is on.
+	var ship := StaticBody3D.new()
+	ship.name = "Gunship"
+	ship.collision_layer = Actor.LAYER_WORLD
+	ship.collision_mask = 0
+	ship.position = HANGAR_SHIP_AT
+	_target().add_child(ship)
+	for solid: Array in HANGAR_SHIP_SOLIDS:
+		var shape := BoxShape3D.new()
+		shape.size = solid[0]
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = solid[1]
+		ship.add_child(col)
+		var mesh := BoxMesh.new()
+		mesh.size = solid[0]
+		mesh.material = _shell("seal")
+		var hull := MeshInstance3D.new()
+		hull.mesh = mesh
+		hull.position = solid[1]
+		ship.add_child(hull)
+	_kit_piece("hangar_gunship", Transform3D.IDENTITY, null, ship)
+	if Look.enabled:
+		for child in ship.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+	# Its pad: a hazard border round it, and the lanes down the floor.
+	var pad := Vector2(11.0, 10.0)
+	var pad_at := HANGAR_SHIP_AT + Vector3(0, 0.006, 0)
+	for side: float in [-1.0, 1.0]:
+		pieces.add_child(_part(Vector3(pad.x, 0.012, 0.25), pad_at + Vector3(0, 0, side * pad.y * 0.5), hazard))
+		pieces.add_child(_part(Vector3(0.25, 0.012, pad.y), pad_at + Vector3(side * pad.x * 0.5, 0, 0), hazard))
+	for lane_x: float in [-6.5, 6.5]:
+		var at_z := z * 0.5 - 6.0
+		while at_z > -z * 0.5 + 4.0:
+			pieces.add_child(_part(Vector3(0.18, 0.012, 1.6), Vector3(lane_x, 0.006, at_z), hazard))
+			at_z -= 3.2
+	var high: Array[Vector3] = []
+	var at_z := z * 0.5 - 6.0
+	while at_z > -z * 0.5 + 2.0:
+		high.append(Vector3(0, y - 2.0, at_z))
+		at_z -= 11.0
+	return high
+
+
+## A solid ramp `wide` across from `foot` (on the floor, its middle) rising
+## by `slope` (y up, z along), 0.3 thick under its walking face.
+func _ramp(foot: Vector3, slope: Vector3, wide: float) -> StaticBody3D:
+	var length := slope.length()
+	var along := slope.normalized()
+	var normal := Vector3(1, 0, 0).cross(along).normalized()
+	if normal.y < 0.0:
+		normal = -normal
+	var basis := Basis(Vector3(1, 0, 0), normal, Vector3(1, 0, 0).cross(normal))
+	var body := _box(Vector3(wide, 0.3, length), Vector3.ZERO, _shell("seal"))
+	body.transform = Transform3D(basis, foot + slope * 0.5 - normal * 0.15)
+	return body
+
+
+## A glass rail with a steel top bar from `a` to `b` (on the floor it
+## stands on), 1.05 high, solid, its small parts into `pieces`.
+func _rail(a: Vector3, b: Vector3, pieces: Node3D) -> void:
+	var span := b - a
+	var length := span.length()
+	if length < 0.05:
+		return
+	var along := span / length
+	var side := Vector3.UP.cross(along).normalized()
+	var up := along.cross(side).normalized()
+	if up.y < 0.0:
+		up = -up
+		side = -side
+	var frame := Transform3D(Basis(side, up, along), (a + b) * 0.5)
+	var body := StaticBody3D.new()
+	body.name = "Rail"
+	body.collision_layer = Actor.LAYER_WORLD
+	body.collision_mask = 0
+	body.transform = frame
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.08, 1.05, length)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	col.position = Vector3(0, 0.525, 0)
+	body.add_child(col)
+	var pane := _glass(Vector3(0.03, 0.9, length), Vector3(0, 0.5, 0))
+	body.add_child(pane)
+	_target().add_child(body)
+	var bar := _part(Vector3(0.07, 0.06, length), Vector3(0, 1.05, 0), _finish_look()["rib"])
+	bar.transform = frame * bar.transform
+	pieces.add_child(bar)
+	var glow := _part(Vector3(0.05, 0.03, length), Vector3(0, 0.06, 0), _finish_look()["accent"], true)
+	glow.transform = frame * glow.transform
+	pieces.add_child(glow)
+
+
+## Hangs a piece of the base's Blender kit (`assets/base/<file>.glb`,
+## `Look.base_kit`) at `where` under `parent` (the target if null), its
+## surfaces in the finish being built in, and hides the greybox it stands
+## for. False where `Look` is off or the kit has no such piece.
+func _kit_piece(file: String, where: Transform3D, greybox: Node3D, parent: Node3D = null) -> bool:
+	var piece := Look.base_kit(file, _kit_surfaces())
+	if piece == null:
+		return false
+	if greybox != null:
+		# Stands in the greybox's place: under it, so it moves with it.
+		piece.transform = greybox.transform.affine_inverse() * where if parent == null else where
+		for child in greybox.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+		(parent if parent != null else greybox).add_child(piece)
+	else:
+		piece.transform = where
+		(parent if parent != null else _target()).add_child(piece)
+	return true
+
+
+## The base kit's surfaces by the names its models give them, in the finish
+## being built in.
+func _kit_surfaces() -> Dictionary:
+	var look := _finish_look()
+	return {"wall": _shell("wall"), "floor": _shell("floor"), "seal": _shell("seal"), "ceiling": _shell("ceiling"),
+		"beam": look["beam"], "rib": look["rib"], "kick": look["kick"], "glow": look["glow"], "accent": look["accent"],
+		"hazard": Color(0.85, 0.62, 0.12), "glass": Color(0.06, 0.08, 0.1), "paint": Color(0.3, 0.34, 0.31)}
+
+
 ## The ring: an eight-sided rotunda round the plan table. Each face is a
 ## straight wall in its own frame, a doorway in each socket's face and the
 ## corridor's in the back one; the front face holds the way out. Its floor
@@ -1977,9 +2306,11 @@ func _poly_slab(points: PackedVector2Array, y: float, up: bool, material: Materi
 ## A straight wall `length` long through `centre` (on the floor) along unit
 ## axis `along`, 0.5 thick, panelled on its `inward` face, with doorways cut
 ## through it: each `Vector2(at, width)` along the wall, `high` metres high,
-## with the wall carried on over it.
-func _wall_run(centre: Vector3, along: Vector3, length: float, gaps: Array, high: float, inward: Vector3) -> void:
-	var y := room_size.y
+## with the wall carried on over it. `top` cuts it short of the ceiling
+## (the atrium's walls are built in two bands, one a floor); `centre.y` is
+## where it stands.
+func _wall_run(centre: Vector3, along: Vector3, length: float, gaps: Array, high: float, inward: Vector3, top := 0.0) -> void:
+	var y := top if top > 0.0 else room_size.y
 	var cuts: Array = gaps.duplicate()
 	cuts.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
 	var from := -length * 0.5

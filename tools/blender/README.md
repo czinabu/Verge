@@ -150,3 +150,20 @@ tools/blender/run.sh tools/blender/fx/build_fx.py -- --export assets/weapons/ver
 tools/blender/run.sh tools/blender/fx/build_fx.py -- --only round_rocket,casing_shell --render /tmp/fx
 godot --headless --path . --import                                            # then commit the .import files
 ```
+
+## The home base's kit
+
+`base/` builds the two-floor hubs' pieces (`HomeBase._build_loft`), each hung
+in place of a greybox or over the plain shell by `Look.base_kit`:
+`atrium.py` its stairs, deck piers and skylight truss, `hangar.py` its
+arched roof, front shutter, stairs and parked gunship, both with the kit in
+`kit.py`. Faces only name a shell surface (floor, seal, beam, rib, kick,
+glow, accent, hazard, glass, paint), which the game swaps for the finish
+being built in, so there are no UVs. Their measures follow `HomeBase.LOFTS`
+and `HUB_SIZES`.
+
+```
+tools/blender/run.sh tools/blender/base/atrium.py -- --export assets/base --render /tmp/atrium
+tools/blender/run.sh tools/blender/base/hangar.py -- --export assets/base --render /tmp/hangar
+godot --headless --path . --import                                            # then commit the .import files
+```

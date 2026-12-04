@@ -280,7 +280,7 @@ static func _test_roofs(t: Node) -> void:
 	wings.cmd.jump_pressed = false
 	boots.cmd.jump_pressed = false
 	t.check(wings.flight.indoors and not wings.flight.can_glide(),
-			"under a roof the wings cannot open to glide (they hover there on flaps, `wing_hover_tests`)")
+			"under a roof the wings cannot open to glide (they hover there on the pack's jet, `wing_hover_tests`)")
 	t.check(boots.flight.charges == boots.flight.max_charges - 1 and not boots.flight.indoors,
 			"boots kick under a roof as in the open")
 	await t.frames(30)
