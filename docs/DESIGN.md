@@ -195,8 +195,9 @@ residences and Sola at the arena, besides:
   and the ring (their hub walls are full). Like any room it can be moved
   on the plan table. It starts small (a sofa and a lamp before a sealed
   wall) and the Lounge upgrade opens the whole room and its window. Three
-  styles: the **Den** (free: two sofas round a rug and a low table, a
-  floor lamp and plants), the **Bar** (a counter with stools and lit
+  styles: the **Den** (free: an L sofa facing a tall window over a rug and
+  a low table, a lit bar with stools down one wall, a screen and trophy
+  shelves on the other, and plants), the **Bar** (a counter with stools and lit
   shelves, and a booth under the window) and the **Quarters** (a curtained
   bunk, a desk and a small sofa). It holds no gear and changes nothing in
   a fight; sitting, a radio and trophies on its walls come later.

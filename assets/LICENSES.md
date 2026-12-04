@@ -47,7 +47,7 @@ and add a row for each new source. The one exception is `assets/hero`
 
 `assets/textures/gear` (the gear finishes: plate, fabric, webbing and rubber maps) were made for this project in Material Maker from the graphs in `tools/materials/` and are CC0: nothing to credit.
 
-`assets/textures/SteelWorn` and `assets/textures/ConcreteCast` (world surfaces) were made for this project in Material Maker from the graphs in `tools/materials/` and are CC0: nothing to credit. So are `assets/textures/GlacialIce` (Frostline's ice, `tools/materials/src/glacial_ice.glsl`) `assets/textures/FrostRock` (the glacier's rock, `tools/materials/src/frost_rock.glsl`), and `assets/textures/RiverIce` and `assets/textures/ThinIce` (Frostline's frozen river and lake, `river_ice.glsl` and `thin_ice.glsl`). ConcreteCast is laid over the ambientCG Concrete012 scan (CC0, above).
+`assets/textures/SteelWorn` and `assets/textures/ConcreteCast` (world surfaces) were made for this project in Material Maker from the graphs in `tools/materials/` and are CC0: nothing to credit. So are `assets/textures/GlacialIce` (Frostline's ice, `tools/materials/src/glacial_ice.glsl`) `assets/textures/FrostRock` (the glacier's rock, `tools/materials/src/frost_rock.glsl`), and `assets/textures/RiverIce` and `assets/textures/ThinIce` (Frostline's frozen river and lake, `river_ice.glsl` and `thin_ice.glsl`), and `assets/textures/WoodPlanks` and `assets/textures/Leather` (the base lounge's floor and sofa, `wood_planks.glsl` and `leather.glsl`). ConcreteCast is laid over the ambientCG Concrete012 scan (CC0, above).
 
 `assets/branding` (the placeholder logo: `icon.png`, `icon.ico`, `splash.png`) was made for this project by `assets/branding/make_logo.py` and is CC0; the splash sets its name in Oxanium.
 
