@@ -63,6 +63,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			for i in p.weapons.size():
 				if p.weapons[i].item_id == id:
 					p._draw_weapon(i)
+			if OS.get_environment("HOLD_BARE") != "":
+				p._draw_weapon(-1)
 			p.set_physics_process(false)
 			await v._settle(40)
 			raid.add_child(cam)
@@ -70,12 +72,14 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			cam.fov = 35.0
 			var skin := p.get_node_or_null("Skin")
 			var weapon: Weapon = p.get_active_weapon()
-			if skin == null or weapon == null:
+			if skin == null or (weapon == null and OS.get_environment("HOLD_BARE") == ""):
 				print("hold clip: no skin or weapon for ", id)
 				raid.remove_child(cam)
 				raid.queue_free()
 				await v._settle(2)
 				continue
+			for pair: String in OS.get_environment("HOLD_SET").split(",", false):
+				skin.arm.set(pair.get_slice("=", 0), float(pair.get_slice("=", 1)))
 			if args.has("noclear") and skin.arm:
 				skin.arm.keep_clear = false
 			var sk: Skeleton3D = skin._skeleton
@@ -212,4 +216,17 @@ static func _where(skin: Node, sk: Skeleton3D) -> void:
 		var t2 := clampf((at - el).dot(wr - el) / (wr - el).length_squared(), -0.5, 1.5)
 		var k := "%s %s up%.1f fore%.1f" % [name, trunk[1][found[2]], snappedf(t1, 0.1), snappedf(t2, 0.1)]
 		bins[k] = bins.get(k, 0) + 1
+	var arm: Variant = skin.arm
+	if arm != null:
+		var chest: Transform3D = sk.get_bone_global_pose(arm._chest).affine_inverse()
+		var d := []
+		for side: String in ["R", "L"]:
+			var s0 := sk.get_bone_global_pose(sk.find_bone("UpperArm." + side)).origin
+			var e0 := sk.get_bone_global_pose(sk.find_bone("LowerArm." + side)).origin
+			var w0 := sk.get_bone_global_pose(sk.find_bone("Wrist." + side)).origin
+			var ds := []
+			for t: float in [0.3, 0.5, 0.75, 1.0]:
+				ds.append(snappedf(arm._depth(s0.lerp(e0, t), (arm.upper_radius + arm._arm_extra.x) * arm._unit(), chest) * 1000.0, 1))
+			d.append("%s up depth mm %s" % [side, ds])
+		print("        arm sees ", d, " want ", arm._clear_want, " now ", arm._clear_now, " ads ", arm._ads, " bulk ", arm._bulk)
 	print("        ", bins)
