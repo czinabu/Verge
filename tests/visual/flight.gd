@@ -30,7 +30,7 @@ const MOVES := {
 	# swoop: a dive, a pull back up and a carve.
 	"jetpack_hover": {"rig": "jetpack_mk1", "lift": 0.0, "ticks": 330},
 	"wings_swoop": {"rig": "wings_glide", "lift": 30.0, "ticks": 360},
-	# Hero flight: the wings' flap hover (a launch, a climb on flaps, a
+	# Hero flight: the wings' jet hover (a launch, a climb on the pack's jet, a
 	# drift) and the boots' afterburner lunge out of a hover.
 	"wings_hover": {"rig": "wings_glide", "lift": 0.0, "ticks": 300},
 	"boots_lunge": {"rig": "boots_thruster", "lift": 0.0, "ticks": 200},
@@ -181,8 +181,8 @@ static func _controls(cmd: ActorCommand, move: String, tick: int) -> void:
 			elif tick >= 220 and tick < 280:
 				cmd.move = Vector2(1.0, 0.0)
 		"wings_hover":
-			# A hop and the launch, then aim held: the flaps hold it, Space
-			# climbs on them, then a drift ahead and a stop.
+			# A hop and the launch, then aim held: the pack's jet holds it,
+			# Space climbs on it, then a drift ahead and a stop.
 			cmd.jump_pressed = tick == 10 or tick == 24
 			cmd.jump = (tick >= 10 and tick < 14) or (tick >= 60 and tick < 110)
 			cmd.secondary = tick >= 30
