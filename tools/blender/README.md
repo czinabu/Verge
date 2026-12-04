@@ -66,6 +66,24 @@ hammer (`--only sword,axe`, `--export assets/weapons/verge/melee`). Each
 stands along +Z from its pommel, edge toward +X, at its size in the game.
 After changing one, run `make_grips.py` to re-fit the hand to it.
 
+## Wildlife
+
+`creatures/` sculpts the Spore Marsh's and Frostline's beasts as signed
+distance fields (`ckit.py`: ellipsoids and round cones blended smoothly,
+cut for mouths and sockets), meshes them with marching cubes and skins
+them to the walking skeleton (`Leela.glb`) by the bones each shape is
+tagged with. `draft.py` renders rough sheets for review
+(`--kinds stalker,shellback`); `build.py` makes the game's model
+(`--kinds marsh_stalker,feral --export assets/characters/creatures`):
+thinned to its triangle budget (`LOOKS`), unwrapped, its hide baked to
+colour, normal, roughness and glow maps from the full sculpt, its hard
+parts (teeth, claws, eyes, eggs, moss) kept as named surfaces.
+`detail.py` writes the tiled fine scales and fur the hide shader repeats.
+`attacks.py` keys each kind's attack on the skeleton (rear, lunge, snap,
+ram, slap, hook) with a held windup, baked and exported to
+`creature_attacks.glb` with its marks (`.marks.json`). After changing a
+model, re-run the hit bake (`docs/systems/hit-zones.md`).
+
 ## Helmets
 
 `helmets.py` models the helmets the game loads instead of building them
