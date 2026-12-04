@@ -6,8 +6,9 @@ No UVs: every face only names its surface, which the game swaps for the
 finish being built in (`HomeBase._kit_surfaces`): floor, seal, beam, rib,
 kick, glow, accent, and the hangar's hazard, glass and paint, the
 cliffside's rock and rock_dark, and the rooms' rubber, warm (a lit
-amber strip), crate and crate_blue (the stores' crates) and red (the
-garage's tool chest). A piece is one mesh
+amber strip), crate and crate_blue (the stores' crates), red (the
+garage's tool chest), and the lounge's wood, leather, bottle (softly lit
+glass) and leaf. A piece is one mesh
 with a few materials, so it costs a draw or two whatever its detail.
 """
 
@@ -37,6 +38,10 @@ COLORS = {
 	"crate": ((0.62, 0.38, 0.17), 0.1, 0.7, 0.0),
 	"crate_blue": ((0.17, 0.29, 0.42), 0.1, 0.7, 0.0),
 	"red": ((0.58, 0.2, 0.15), 0.4, 0.45, 0.0),
+	"wood": ((0.36, 0.22, 0.13), 0.0, 0.55, 0.0),
+	"leather": ((0.3, 0.16, 0.1), 0.0, 0.5, 0.0),
+	"bottle": ((0.62, 0.3, 0.1), 0.0, 0.2, 1.5),
+	"leaf": ((0.16, 0.32, 0.15), 0.0, 0.7, 0.0),
 }
 
 
@@ -106,6 +111,16 @@ class Piece:
 				radius1=radius, radius2=radius, depth=height)
 		verts = geom["verts"]
 		bmesh.ops.translate(self.bm, vec=Vector(centre), verts=verts)
+		for f in {f for v in verts for f in v.link_faces}:
+			f.material_index = self._slot(surface)
+
+	def blob(self, centre, radius: float, surface: str, squash: float = 1.0, subdiv: int = 1) -> None:
+		"""A faceted ball `radius` round about `centre`, its height scaled by
+		`squash`: a low-poly icosphere (a plant's foliage)."""
+		geom = bmesh.ops.create_icosphere(self.bm, subdivisions=subdiv, radius=radius)
+		verts = geom["verts"]
+		m = Matrix.Translation(Vector(centre)) @ Matrix.Diagonal((1.0, 1.0, squash, 1.0))
+		bmesh.ops.transform(self.bm, matrix=m, verts=verts)
 		for f in {f for v in verts for f in v.link_faces}:
 			f.material_index = self._slot(surface)
 

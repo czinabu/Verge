@@ -31,6 +31,9 @@ SETS = {
     # (ice_sheet.gdshader lays them; the two must stay far apart in brightness).
     "river_ice": ("RiverIce", (0.61, 0.70, 0.77), "srgb", None),
     "thin_ice": ("ThinIce", (0.083, 0.129, 0.159), "srgb", None),
+    # The lounge's oiled planks and its sofa's leather (Look's "wood" and "leather", used untinted).
+    "wood_planks": ("WoodPlanks", (0.42, 0.26, 0.15), "srgb", None),
+    "leather": ("Leather", (0.30, 0.16, 0.10), "srgb", None),
 }
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 
