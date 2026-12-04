@@ -639,6 +639,9 @@ var _weapons_seen := 0
 var _wired := {}
 var _flash_left := 0.0
 var _materials: Array[ShaderMaterial] = []
+## A beast's own attack (`CreatureModel.attack`: its clip, marks and frame
+## rate), empty for any other body.
+var _creature_attack := {}
 var _skeleton: Skeleton3D
 var _head_bone := -2
 ## Breath in the cold (`_update_breath`): a puff of fog from the mouth every
@@ -927,6 +930,8 @@ func _ready() -> void:
 			_player.play(_anims[sized_in])
 			_player.advance(0.0)
 		_play("idle")
+	if _player and def.has("attack_clip"):
+		_wear_creature_attack(str(def["attack_clip"]))
 	look.stand_model(self, model, def["height"])
 	_body_scale = model.scale.y
 	if _player:
@@ -1638,6 +1643,18 @@ func _update(delta: float) -> void:
 		_current = ""
 		_play("kick", _player.get_animation(_anims["kick"]).length / maxf(kick_time, 0.05))
 		_player.seek(0.0, true)
+	# A beast's attack is its own clip, held to its melee's timing: the
+	# windup it coils through is the one a parry is read from.
+	if not _creature_attack.is_empty():
+		var at := CreatureModel.attack_time(melee, _creature_attack["marks"], _creature_attack["fps"])
+		if at >= 0.0:
+			_attack_left = 0.0
+			_play("attack", 0.0)
+			_player.seek(at, true)
+			locomotion.stand_legs = false
+			return
+		if _current == "attack":
+			_current = ""
 	# A person's sword cuts are the hand-keyed clips' (`MeleeClips`), laid
 	# over whatever the legs are doing.
 	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0 \
@@ -2996,6 +3013,22 @@ func _update_lurk(delta: float) -> void:
 	var want := depth * actor.crouch if not actor.is_dead else 0.0
 	_lurk_sink = move_toward(_lurk_sink, want, LURK_RATE * delta)
 	_lurk_model.position.y = _lurk_base - _lurk_sink
+
+
+## Gives a beast its own attack clip (`CreatureModel.attack`), keyed on the
+## walking skeleton, in place of the skeleton's stock punch.
+func _wear_creature_attack(clip: String) -> void:
+	var found := CreatureModel.attack(clip)
+	if found.is_empty():
+		return
+	var library := _player.get_animation_library(&"")
+	if library == null:
+		library = AnimationLibrary.new()
+		_player.add_animation_library(&"", library)
+	if not library.has_animation(clip):
+		library.add_animation(clip, found["anim"])
+	_anims["attack"] = clip
+	_creature_attack = found
 
 
 ## A marsh beast's own body (DESIGN.md "Spore Marsh"), built round the

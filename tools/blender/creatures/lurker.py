@@ -5,6 +5,9 @@ the jaw, fins along the flanks and a heavy tail.
 """
 
 import ckit
+
+## The height this body is sculpted at (`ckit.at_scale`).
+SCULPT_AT = 1.4
 from ckit import add
 
 

@@ -7,6 +7,9 @@ import math
 import random
 
 import ckit
+
+## The height this body is sculpted at (`ckit.at_scale`).
+SCULPT_AT = 2.1
 from ckit import add
 
 

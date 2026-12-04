@@ -346,7 +346,7 @@ const SKINS := {
 	# a spined back and a long tail, its eyes lit.
 	"marsh_stalker": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "stalker", "bare": true,
-		"model": "marsh_stalker",
+		"model": "marsh_stalker", "attack_clip": "Stalker_Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A shellback: a broad, low grazer under a plated dome, its soft rear

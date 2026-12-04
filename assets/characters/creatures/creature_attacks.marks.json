@@ -1,0 +1,35 @@
+{
+	"fps": 30,
+	"clips": {
+		"Stalker_Claw": {
+			"lead": 12,
+			"hit": 16,
+			"follow_end": 22,
+			"ready": 34
+		},
+		"Shellback_Ram": {
+			"lead": 14,
+			"hit": 18,
+			"follow_end": 25,
+			"ready": 38
+		},
+		"Lurker_Snap": {
+			"lead": 10,
+			"hit": 13,
+			"follow_end": 19,
+			"ready": 30
+		},
+		"Bloater_Slap": {
+			"lead": 16,
+			"hit": 20,
+			"follow_end": 27,
+			"ready": 40
+		},
+		"Keeper_Hooks": {
+			"lead": 15,
+			"hit": 19,
+			"follow_end": 26,
+			"ready": 40
+		}
+	}
+}

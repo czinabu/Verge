@@ -22,6 +22,7 @@ KINDS = {
 	"shellback": ("shellback", 1.6, MARSH, (0.06, 0.055, 0.04), (0.28, 0.24, 0.18)),
 	"bloater": ("bloater", 2.1, MARSH, (0.07, 0.08, 0.04), (0.3, 0.27, 0.16)),
 	"lurker": ("lurker", 1.4, MARSH, (0.03, 0.04, 0.03), (0.22, 0.21, 0.15)),
+	"keeper": ("keeper", 2.4, MARSH, (0.05, 0.045, 0.04), (0.32, 0.27, 0.22)),
 }
 def materials(kind, style, glow, back, belly) -> dict:
 	hide_style = "wet" if kind == "bloater" else style
@@ -50,7 +51,10 @@ def main():
 	arm, j = ckit.skeleton(height)
 	t0 = time.time()
 	mats = materials(kind, style, glow, back, belly)
-	parts = importlib.import_module(mod).build(j, kind, mats)
+	module = importlib.import_module(mod)
+	at = getattr(module, "SCULPT_AT", 1.6)
+	parts = module.build(ckit.at_scale(j, height, at), kind, mats)
+	ckit.grow(parts, height, at)
 	for p in parts:
 		ckit.bind(p, arm)
 	print("built", kind, round(time.time() - t0, 1), "tris", sum(len(p.data.polygons) for p in parts), flush=True)

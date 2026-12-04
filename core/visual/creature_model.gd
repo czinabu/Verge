@@ -11,6 +11,7 @@ extends RefCounted
 ## loaded on a headless server.
 
 const DIR := "res://assets/characters/creatures/"
+const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const SHADER := "res://assets/shaders/creature_baked.gdshader"
 const DETAIL := "res://assets/characters/creatures/scales_normal.png"
 
@@ -130,3 +131,54 @@ static func _in_root(node: Node3D, root: Node3D) -> Transform3D:
 			xf = (at as Node3D).transform * xf
 		at = at.get_parent()
 	return xf
+
+
+## The wildlife's attacks (`tools/blender/creatures/attacks.py`): clips on
+## the walking skeleton, each with its marks (frames at `fps`: "lead" ends
+## the windup, "hit" the blow, "follow_end" the follow-through, "ready" back
+## at rest).
+const ATTACKS := "res://assets/characters/creatures/creature_attacks.glb"
+const ATTACK_MARKS := "res://assets/characters/creatures/creature_attacks.marks.json"
+## {"anims": {name: Animation}, "marks": {name: Dictionary}, "fps": float},
+## empty when the file could not be read.
+static var _attacks := {}
+
+
+static func attack(clip: String) -> Dictionary:
+	if _attacks.is_empty():
+		_attacks = {"anims": {}, "marks": {}, "fps": 30.0}
+		var scene := load(ATTACKS) as PackedScene if ResourceLoader.exists(ATTACKS) else null
+		var text := FileAccess.get_file_as_string(ATTACK_MARKS)
+		var parsed: Variant = JSON.parse_string(text) if text != "" else null
+		if scene != null and parsed is Dictionary:
+			var root := scene.instantiate()
+			var player := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if player:
+				for anim_name: StringName in player.get_animation_list():
+					_attacks["anims"][String(anim_name)] = player.get_animation(anim_name)
+			root.free()
+			_attacks["marks"] = (parsed as Dictionary).get("clips", {})
+			_attacks["fps"] = float((parsed as Dictionary).get("fps", 30.0))
+	if not (_attacks["anims"] as Dictionary).has(clip) or not (_attacks["marks"] as Dictionary).has(clip):
+		return {}
+	return {"anim": _attacks["anims"][clip], "marks": _attacks["marks"][clip], "fps": _attacks["fps"]}
+
+
+## Where in its attack clip a beast is, in seconds, from its melee's own
+## timing, or -1 when it is not attacking: the windup's coil drawn over the
+## clip's windup, the swing over its lead into the blow and the
+## follow-through (as a person's cuts are, `MeleeClips.swing_frame`), and the
+## recovery back to ready. A feint lets go of the windup, so the clip lets go
+## with it: what the player reads is what the beast does.
+static func attack_time(melee: MeleeWeapon, marks: Dictionary, fps: float) -> float:
+	if melee == null:
+		return -1.0
+	var arc := melee.swing_arc()
+	if arc >= 0.0:
+		return MeleeClips.swing_frame(marks, arc) / fps
+	if melee.is_winding_up():
+		return float(marks["lead"]) * melee.windup_coil() / fps
+	var back := melee.recover_progress()
+	if back >= 0.0:
+		return lerpf(float(marks["follow_end"]), float(marks["ready"]), back) / fps
+	return -1.0

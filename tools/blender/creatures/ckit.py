@@ -720,3 +720,20 @@ def flesh(sculpt: "Body", name: str, mat, step: float = 0.007, lumps: float = 0.
 	attr = obj.data.attributes.new("up", "FLOAT", "POINT")
 	attr.data.foreach_set("value", nor.reshape(-1, 3)[:, 2].copy())
 	return obj
+
+
+def at_scale(j: dict, height: float, at: float = 1.6) -> dict:
+	"""The skeleton's joints as they stand for a skin `at` metres tall (the
+	height a beast's module is sculpted at, its `SCULPT_AT`, 1.6 unless it
+	says): a skin of the same family at another height (a broodling, a
+	boss) is the same sculpt scaled (`grow`), the skeleton being the same
+	shape at every height."""
+	k = at / height
+	return {name: (h * k, t * k) for name, (h, t) in j.items()}
+
+
+def grow(objs, height: float, at: float = 1.6) -> None:
+	k = height / at
+	for o in objs:
+		o.data.transform(Matrix.Scale(k, 4))
+		o.data.update()

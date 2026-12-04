@@ -147,7 +147,10 @@ def build(look: str, out: str, render: str) -> None:
 	mats = materials(kind, "scaled", glow, back, belly)
 	# The sculpt, full detail, and its hard parts built low.
 	ckit.LOW = True
-	parts = importlib.import_module(mod).build(j, kind, mats)
+	module = importlib.import_module(mod)
+	at = getattr(module, "SCULPT_AT", 1.6)
+	parts = module.build(ckit.at_scale(j, height, at), kind, mats)
+	ckit.grow(parts, height, at)
 	skins = [p for p in parts if len(p.data.vertices) > 5000]
 	hard = [p for p in parts if p not in skins]
 	print(look, "sculpted", round(time.time() - t0, 1), flush=True)
