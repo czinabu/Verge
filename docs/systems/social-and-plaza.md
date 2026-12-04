@@ -28,6 +28,55 @@ date in the same PR.
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
+- The district buildings (the clan hall, the quarters, the four apartment
+  blocks, the arena's gatehouse, the transit hall) are modelled in Blender
+  with the pipeline Ashfront uses (`tools/blender/README.md`, "Buildings"),
+  from the Concourse's own kit (`tools/blender/buildings/concourse.py`:
+  glass curtain walls behind steel fins, alloy panels, floor plates, lit
+  seams, loggias, canopies; never worn or broken), archetypes `civic.py`
+  and `residence.py`. Each building looks like what it is (Caleb's
+  call), not only a different pattern of windows: its `style` picks its
+  design and names its file. The clan hall (`hall`) is a citadel: two
+  corner towers with pyramid caps, the clans' banners on them, and a
+  keep rising from the back of a stepped crown. The quarters (`lobby`)
+  keep their deep floor bands and lift shaft. The arena gatehouse
+  (`arena`) fronts a stadium seen over it: a drum of stepped tiers, a
+  ribbed dome, floodlight masts and a big screen. The transit hall
+  (`station`) is a maglev terminal: an elevated guideway on pylons runs
+  along it with a train standing at the platform under a canopy. The
+  apartment blocks (`loggia`, `braced`, `ribbon`, `spine`) wear roof
+  gardens (planters, paths, benches), and the ribbon block has planters
+  on its balconies; their greenery is `PlazaDress`'s. A map makes each
+  through `_building` (`w` across its front, `d` deep, `h` tall, its foot,
+  the way its front faces, its accent colour, its style): its solid box is
+  the collision whatever is drawn, and it is listed in `building_models`
+  with the storey both the model's floors and the rooms drawn behind its
+  glass follow. A style's extra sizes (the stadium's bowl, masts and
+  screen, the guideway, pylons, train and canopy, the towers and keep,
+  the roof planters) come from `_style_features`, which the map passes to
+  Blender with the entry, so both build to the same numbers. What stands
+  on a roof or beside the walls that you could bump into is solid to the
+  same sizes, from `_style_solids` (boxes, drums as cylinders, caps and
+  the dome as convex hulls), which mirrors the Blender
+  modules' numbers: change one and change the other. Anything else on a
+  roof stays knee-high or stands outside the walls, and anything proud of
+  a wall below head height stays within a hand of it (0.35 m), so
+  `tests/collision_tests.gd` finds nothing to walk through. Where `Look` draws and the
+  model is there, the box is drawn only into the sun's shadow (all of
+  them one shadow-only mesh, `BuildingShadows`) and the model carries the
+  lit seams (`_dress_buildings`, the kit's names dressed by
+  `_building_looks`: pale alloy, the building's colour lit, rooms lit a
+  soft cream like the megacity's); otherwise the box is drawn plain with
+  its seams, as before. The front's middle (`bay`) is plain alloy, because
+  the map hangs the building's sign, its lit door or its lift there: a new
+  building keeps whatever the map puts on its front inside that bay. After
+  changing one's size, run `game_buildings.gd -- plaza
+  tools/blender/buildings/plaza.json` and `build_buildings.py --world
+  plaza --export assets/buildings/plaza`; `tests/building_model_tests.gd`
+  says when a model is missing or no longer fits its box. Check by eye
+  with `visual_check.tscn -- <dir> --hub-only` (its `clan_hall`,
+  `quarters`, `apartments`, `arena_gate`, `stadium`, `transit`,
+  `terminal` and `home_lift` views).
 - The gate terrace (`worlds/plaza/map.gd` `_build_gates`, Caleb's yes to
   "make the gates show their worlds"): an open arch carries only what reads
   from across the plaza: its world's name, its risk (`gate_stakes`, read
@@ -62,9 +111,12 @@ date in the same PR.
   (`Raid._free_spawn`). The view drops each newcomer in the well in down a
   beam of light (`PlazaView._tick_arrivals`, a few looks a second over the
   players; `Look.arrival_beam`, which frees itself): you as you arrive, and
-  anyone after; those already about when the view starts are not. A
-  return through a doorway still lands outside that doorway
-  (`Raid.arrival_point`). Check by eye with
+  anyone after; those already about when the view starts are not. Coming
+  back from anywhere (your base, the arena, a world) lands you on the
+  same ring (Caleb's call: one arrival spot), and the lift home stands
+  beside it (`_build_home_lift`, between two podiums, its lit door facing
+  the spire), so the way back to your base is where you arrive. The
+  quarters building is now the residences' lobby; its new use is to come. Check by eye with
   `visual_check.tscn -- <dir> --arrival-well-only`.
   You walk into a portal that travels to go (`PlazaView.walks_in`: an open
   world gate and the lift home), and it takes you at once, straight into
@@ -189,7 +241,7 @@ date in the same PR.
   anywhere): from your base every world, the arena and the plaza
   (`Portal.from_base`, `Portal.PLAZA` goes the way the base's door does);
   from a safe-zone world every world, the arena and `Portal.HOME` (the way
-  the quarters door goes); out in a world where gear is at stake
+  the lift home goes); out in a world where gear is at stake
   `Portal.HOME` first, then every other world, the arena and the plaza
   (`Portal.from_world`), each a sign-out; none in the arena. A squad is `Raid.squad_of`: the key
   `Raid.set_squad` gave the owner (`NetSession` sets the clan, in every

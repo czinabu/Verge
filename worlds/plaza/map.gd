@@ -212,6 +212,16 @@ const ARENA_BEARING := 135.0
 const RC_BEARING := 225.0
 const DISTRICT_RING := 175.0
 const TRANSIT_AT := Vector3(0, 0, 205)
+## The lift home stands just out from the arrival well, between the
+## locals' inner walking rings and two benches (`_build_home_lift`), its
+## door's light `HOME_LIFT_REACH` metres across.
+const HOME_LIFT_RING := 22.5
+const HOME_LIFT_BEARING := 315.0
+const HOME_LIFT_REACH := 1.4
+## Where the district buildings' Blender models are
+## (`tools/blender/build_buildings.py`, sized from `building_models`). A
+## building whose model is missing keeps its plain box and lit seams.
+const BUILDINGS := "res://assets/buildings/plaza/"
 const BIKE_RING := 222.0
 const BIKE_WIDTH := 10.0
 ## The casing of a terminal.
@@ -243,6 +253,21 @@ var _spread := false
 ## Machines on show waiting to be built, while `_spread`: [id, at, yaw].
 var _vehicle_shows: Array = []
 var _solid_parts := {}
+## The district buildings Blender models (`_building`): each its entry for
+## `building_models`, where its foot stands, which way its front faces,
+## its accent colour and whether its model is drawn.
+var _buildings: Array[Dictionary] = []
+## The solid boxes of the modelled buildings, drawn only into the sun's
+## shadow (`_flush_seams`): the models cast none.
+var _shadow_parts: Array = []
+## The modelled buildings' drums (a stadium's), drawn only into the sun's
+## shadow too: [part, frame] each (`_dress_buildings`).
+var _shadow_drums: Array = []
+## The modelled buildings' alloy, and their lit rooms (`_building_looks`).
+var _alloy: Material
+var _rooms: ShaderMaterial
+## Each accent colour's banner cloth (`_building_looks`).
+var _cloth := {}
 var _flushed := false
 ## Where the street lamps and shop lights hang; `_dress` lights each.
 var _lamps: Array[Vector3] = []
@@ -466,6 +491,35 @@ func _build_arrival() -> void:
 		_part(self, Vector3(1.4, 0.04, 1.4), ARRIVAL + _at(ARRIVAL_RING, bearing) + Vector3(0, 0.03, 0),
 				CYAN.darkened(0.2), true, -deg_to_rad(bearing))
 	set_meta("arrival", [ARRIVAL, ARRIVAL_RING + 2.5])
+	_build_home_lift()
+
+
+## The lift home: a glass car just out from the arrival well, its lit door
+## facing the spire, so the way back to your base is
+## where everyone arrives (Caleb's call). You walk into the light in front
+## of its door to go (the "home" portal, `PlazaView.walks_in`).
+func _build_home_lift() -> void:
+	var blue := Color(0.5, 0.85, 1.0)
+	var at := _at(HOME_LIFT_RING, HOME_LIFT_BEARING)
+	var yaw := -deg_to_rad(HOME_LIFT_BEARING)
+	# The car's local +Z faces the spire.
+	var turn := Basis(Vector3.UP, yaw)
+	var car := Vector3(3.0, 3.6, 3.0)
+	_solid(car, at + Vector3(0, car.y * 0.5, 0), _glass(), yaw)
+	for cx: float in [-1.0, 1.0]:
+		for cz: float in [-1.0, 1.0]:
+			_solid(Vector3(0.22, car.y + 0.5, 0.22), at + turn * Vector3(cx * 1.5, (car.y + 0.5) * 0.5, cz * 1.5), STEEL,
+					yaw)
+	_solid(Vector3(3.4, 0.25, 3.4), at + Vector3(0, 0.125, 0), DARK, yaw)
+	_solid(Vector3(3.4, 0.4, 3.4), at + Vector3(0, car.y + 0.3, 0), DARK, yaw)
+	_part(self, Vector3(3.5, 0.08, 3.5), at + Vector3(0, car.y + 0.12, 0), blue, true, yaw)
+	# The car inside, lit, and its door: a lit panel in a steel frame.
+	_part(self, Vector3(2.2, 3.0, 2.2), at + Vector3(0, 1.75, 0), blue.darkened(0.75), true, yaw)
+	_part(self, Vector3(1.8, 2.8, 0.05), at + turn * Vector3(0, 1.65, 1.53), blue.darkened(0.45), true, yaw)
+	_sign("HOME", at + turn * Vector3(0, 3.35, 1.56), yaw, 0.6, blue)
+	_add_portal("home", "Go to your home base", at + turn * Vector3(0, 0, 1.5 + HOME_LIFT_REACH + 0.4),
+			HOME_LIFT_REACH)
+	_lamps.append(at + turn * Vector3(0, 3.0, 2.6))
 
 
 ## Slim towers round the districts. Each has a landing deck at DECK_HEIGHT
@@ -1195,8 +1249,8 @@ func _show_vehicle(id: String, at: Vector3, yaw: float) -> void:
 ## At the far end of Market Row: the transit hall, the way off the server.
 func _build_transit() -> void:
 	var at := TRANSIT_AT
-	_solid(Vector3(24, 9, 6), at + Vector3(0, 4.5, 7.0), WALL)
-	_add_seams(at + Vector3(0, 4.5, 7.0), Vector3(24, 9, 6), 0.0, Color(1.0, 0.55, 0.5), 3.0)
+	_building("civic", 24.0, 6.0, 9.0, at + Vector3(0, 0, 7.0), PI, Color(1.0, 0.55, 0.5), 3.0,
+			{"bay": 8.0, "style": "station"})
 	_solid(Vector3(7, 6, 0.6), at + Vector3(0, 3, 3.9), DARK)
 	_part(self, Vector3(5.6, 4.8, 0.05), at + Vector3(0, 2.6, 3.55), Color(1.0, 0.5, 0.45).darkened(0.7), true)
 	_add_portal("leave", "Leave the server", at, 2.6)
@@ -1227,8 +1281,8 @@ func _build_civic_square() -> void:
 func _build_clan_hall() -> void:
 	var at := CLAN_HALL_AT
 	var purple := Color(0.85, 0.6, 1.0)
-	_solid(Vector3(14, 12, 32), at + Vector3(9, 6, 0), WALL)
-	_add_seams(at + Vector3(9, 6, 0), Vector3(14, 12, 32), 0.0, purple, 4.0)
+	_building("civic", 32.0, 14.0, 12.0, at + Vector3(9, 0, 0), -PI / 2.0, purple, 4.0,
+			{"bay": 10.0, "style": "hall"})
 	_solid(Vector3(5, 0.5, 14), at + Vector3(0.5, 6.0, 0), DARK)
 	for z: float in [-6.5, 6.5]:
 		_solid(Vector3(0.8, 6.0, 0.8), at + Vector3(-1.4, 3.0, z), STEEL)
@@ -1421,16 +1475,17 @@ func _build_residences() -> void:
 	var blue := Color(0.5, 0.85, 1.0)
 	_slab(Vector3(72, 0.03, 70), RESIDENCES, PAVING, 0.0)
 	var at := QUARTERS_AT
-	_solid(Vector3(14, 12, 32), at + Vector3(-9, 6, 0), WALL)
-	_add_seams(at + Vector3(-9, 6, 0), Vector3(14, 12, 32), 0.0, blue, 4.0)
+	_building("civic", 32.0, 14.0, 12.0, at + Vector3(-9, 0, 0), PI / 2.0, blue, 4.0,
+			{"bay": 10.0, "style": "lobby"})
 	# The lift: a lit door in a steel frame, a canopy over it.
 	_solid(Vector3(0.4, 0.4, 9), at + Vector3(-0.6, 5.4, 0), DARK)
 	for z: float in [-2.2, 2.2]:
 		_solid(Vector3(0.6, 5.0, 0.5), at + Vector3(-1.8, 2.5, z), STEEL)
 	_solid(Vector3(0.6, 0.6, 4.9), at + Vector3(-1.8, 5.2, 0), STEEL)
 	_part(self, Vector3(0.05, 4.4, 3.8), at + Vector3(-2.08, 2.3, 0), blue.darkened(0.6), true)
-	_add_portal("home", "Go to your home base", at + Vector3(3.5, 0, 0), 2.6)
-	_sign("QUARTERS", at + Vector3(-1.85, 7.6, 0), PI / 2.0, 1.2, blue)
+	# The way home is the lift by the arrival well (`_build_home_lift`);
+	# this is the residences' own lobby.
+	_sign("RESIDENCES", at + Vector3(-1.85, 7.6, 0), PI / 2.0, 1.2, blue)
 	# The concierge's desk.
 	_solid(Vector3(1.0, 1.05, 2.6), at + Vector3(4.6 - 0.4, 0.525, 6.0), DARK)
 	_solid(Vector3(1.1, 0.06, 2.7), at + Vector3(4.6 - 0.4, 1.08, 6.0), STEEL)
@@ -1440,9 +1495,9 @@ func _build_residences() -> void:
 	for i in blocks.size():
 		var base: Vector3 = blocks[i][0]
 		var tall: float = blocks[i][1]
-		var size := Vector3(13, tall, 12)
-		_solid(size, base + Vector3(0, tall * 0.5, 0), WALL)
-		_add_seams(base + Vector3(0, tall * 0.5, 0), size, 0.0, [blue, MAGENTA][i % 2], 5.0)
+		# Each block's front faces the avenue between them.
+		_building("residence", 13.0, 12.0, tall, base, 0.0 if base.z < 0.0 else PI, [blue, MAGENTA][i % 2], 5.0,
+				{"style": ["loggia", "braced", "ribbon", "spine"][i]})
 		_part(self, Vector3(3.0, 3.2, 0.06), base + Vector3(0, 1.6, -6.03 if base.z > 0.0 else 6.03),
 				WARM.darkened(0.4), true)
 	for z: float in [-13.0, 13.0]:
@@ -1457,8 +1512,8 @@ func _build_arena_gate() -> void:
 	var yaw := -deg_to_rad(ARENA_BEARING)
 	var facing := Basis(Vector3.UP, yaw)
 	var red := Color(1.0, 0.3, 0.35)
-	_solid(Vector3(22, 10, 14), at + facing * Vector3(0, 5.0, -8.6), WALL, yaw)
-	_add_seams(at + facing * Vector3(0, 5.0, -8.6), Vector3(22, 10, 14), yaw, red, 5.0)
+	_building("civic", 22.0, 14.0, 10.0, at + facing * Vector3(0, 0, -8.6), yaw, red, 5.0,
+			{"bay": 10.0, "style": "arena"})
 	_solid(Vector3(1.6, 8.0, 2.4), at + facing * Vector3(-4.0, 4.0, 0), DARK, yaw)
 	_solid(Vector3(1.6, 8.0, 2.4), at + facing * Vector3(4.0, 4.0, 0), DARK, yaw)
 	_solid(Vector3(9.6, 1.4, 2.4), at + facing * Vector3(0, 8.7, 0), STEEL, yaw)
@@ -1987,6 +2042,7 @@ func _dress(art: Node3D) -> void:
 		glow.position = gate["at"] + Vector3(0, 5.0, 2.0)
 		art.add_child(glow)
 	_dress_gates(art)
+	_dress_buildings(art)
 	# Each shop lit warm inside, a touch of its colour.
 	for light: Array in _shop_lights:
 		var lamp := Look.lamp(WARM.lerp(light[1], 0.12), 6.5, 11.0)
@@ -2012,6 +2068,272 @@ func _dress(art: Node3D) -> void:
 	PLAZA_DRESS.dress(art, _planters, _stages, {"from": ROW_FROM + 6.0, "to": ROW_TO - 4.0, "half": STREET_HALF, "height": 6.8}, ways)
 
 
+## A district building (the clan hall, the quarters, the apartment blocks,
+## the arena's gatehouse, the transit hall): its solid box, `w` across its
+## front, `d` deep and `h` tall, standing on `foot` with its front facing
+## `yaw` (local +Z). Modelled in Blender as archetype `kind`
+## (`building_models`, `tools/blender/buildings`), with `extra` passed to
+## it; where its model is there to draw, the box is drawn only as its
+## shadow and the model carries the lit seams (`_dress_buildings`).
+## Otherwise the box is drawn plain with lit seams every `spacing` metres.
+func _building(kind: String, w: float, d: float, h: float, foot: Vector3, yaw: float, color: Color,
+		spacing: float, extra := {}) -> void:
+	# The game's storey, which the model's floors and the rooms drawn
+	# behind its glass both follow: homes about 3.6 m, halls about 4.5 m.
+	var storey := h / maxf(1.0, roundf(h / (3.6 if kind == "residence" else 4.5)))
+	# Each building is one of a kind: its style names its file.
+	var entry := {"kind": kind, "file": "%s_%s_%dx%dx%d" % [kind, str(extra.get("style", kind)), roundi(w * 10.0),
+			roundi(d * 10.0), roundi(h * 10.0)], "w": w, "d": d, "h": h, "storey": storey}
+	entry.merge(extra)
+	_style_features(entry)
+	var size := Vector3(w, h, d)
+	var place := Transform3D(Basis(Vector3.UP, yaw), foot + Vector3(0, h * 0.5, 0))
+	var modelled := Look.enabled and ResourceLoader.exists(BUILDINGS + str(entry["file"]) + ".glb")
+	_solid(size, place.origin, WALL, yaw, true, not modelled)
+	if modelled:
+		_shadow_parts.append([size, place])
+	else:
+		_add_seams(place.origin, size, yaw, color, spacing)
+	# What its style builds beyond the box (a stadium's drum, a maglev line,
+	# banner towers) or stands on its roof is solid too, drawn plain where
+	# the model is missing.
+	var turn := Transform3D(Basis(Vector3.UP, yaw), foot)
+	for part: Variant in _style_solids(entry):
+		if part is Array:
+			_solid(part[0], turn * (part[1] as Vector3), WALL, yaw, true, not modelled)
+			if modelled:
+				_shadow_parts.append([part[0], Transform3D(turn.basis, turn * (part[1] as Vector3))])
+		elif part is Dictionary:
+			var drum := CylinderShape3D.new()
+			drum.radius = part["radius"]
+			drum.height = part["height"]
+			_solid_shape(drum, turn * (part["at"] as Vector3))
+			_shadow_drums.append([part, turn])
+		else:
+			var hull := ConvexPolygonShape3D.new()
+			var points := PackedVector3Array()
+			for p: Vector3 in part:
+				points.append(turn * p)
+			hull.points = points
+			_solid_shape(hull, Vector3.ZERO)
+	_buildings.append({"model": entry, "foot": foot, "yaw": yaw, "color": color, "modelled": modelled})
+	# Greenery in its planters (`PLAZA_DRESS.greenery`), where it has any.
+	for spot: Array in entry.get("planters", []):
+		_planters.append([turn * Vector3(spot[0], spot[1], spot[2]), yaw, color, float(spot[3])])
+
+
+## What a district building's style builds beyond its plain box, worked out
+## here once and passed to Blender in its entry (`building_models`), so the
+## model and what is solid in the game are made from the same numbers. All
+## in the building's own frame: its foot at the origin, its front +Z.
+##   arena    "bowl": the stadium's drum behind the gatehouse ([centre z,
+##            radius, wall height, dome rise]), "masts": its floodlight
+##            masts ([x, z] each, `MAST_HEIGHT` tall), "screen": the big
+##            screen on the drum's face over the gate ([width, height, y]).
+##   station  "line": the maglev guideway along the roof ([half length,
+##            width, deck height]), "pylons": the x of each pylon carrying
+##            it past the hall, "train": the train parked on it ([half
+##            length, width, height]), "canopy": the platform's roof
+##            ([half length, half depth, height]).
+##   hall     "towers": the banner towers flanking the front ([x, z, side,
+##            height] each), "keep": the keep on the roof at the back ([half
+##            width, front z, back z, height]).
+##   homes    "planters": troughs on the roof and the balconies ([x, soil
+##            height, z, size] each, a clump of leaves in each).
+static func _style_features(entry: Dictionary) -> void:
+	var w: float = entry["w"]
+	var d: float = entry["d"]
+	var h: float = entry["h"]
+	match str(entry.get("style", "")):
+		"arena":
+			# Big enough to stand well over the gatehouse from the plaza,
+			# its back short of the bike loop.
+			var centre := -(d * 0.5 + 11.0)
+			entry["bowl"] = [centre, 14.0, 21.0, 5.0]
+			var masts := []
+			for a: float in [-50.0, 50.0, -130.0, 130.0]:
+				var r := 14.9
+				masts.append([sin(deg_to_rad(a)) * r, centre + cos(deg_to_rad(a)) * r])
+			entry["masts"] = masts
+			entry["mast_height"] = MAST_HEIGHT
+			entry["screen"] = [12.0, 5.0, 15.5]
+		"station":
+			entry["line"] = [43.0, 3.6, h]
+			entry["pylons"] = [-41.0, -30.0, -17.0, 17.0, 30.0, 41.0]
+			entry["train"] = [20.0, 3.0, 3.2]
+			entry["canopy"] = [13.0, 3.6, h + 5.4]
+		"hall":
+			entry["towers"] = [[-(w * 0.5 + 2.5), d * 0.5 - 2.5, 5.0, 24.0], [w * 0.5 + 2.5, d * 0.5 - 2.5, 5.0, 24.0]]
+			entry["keep"] = [6.0, -1.5, -(d * 0.5 - 0.5), h + 7.0]
+	if str(entry["kind"]) == "residence":
+		# A roof garden: four big troughs; on wraparound balconies, a trough
+		# at each end of every face, every other floor.
+		var spots := []
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				spots.append([sx * w * 0.24, h + 0.45, sz * d * 0.24, 1.0])
+		if entry.get("style", "") == "ribbon":
+			var storey: float = entry["storey"]
+			var floors := roundi(h / storey)
+			for k in range(2, floors, 2):
+				for sx: float in [-1.0, 1.0]:
+					spots.append([sx * (w * 0.5 - 1.2), k * storey + 0.4, d * 0.5 + 0.35, 0.45])
+					spots.append([sx * (w * 0.5 - 1.2), k * storey + 0.4, -(d * 0.5 + 0.35), 0.45])
+		entry["planters"] = spots
+
+
+## How tall the stadium's floodlight masts stand, and their lamps' heads.
+const MAST_HEIGHT := 34.0
+
+
+## The solid pieces a district building's style adds (`_style_features`),
+## in the building's own frame: a box ([size, centre]), a drum ({"radius",
+## "height", "at"}) or the points of a hull (a PackedVector3Array). The
+## same numbers its Blender model is built from.
+static func _style_solids(entry: Dictionary) -> Array:
+	var w: float = entry["w"]
+	var d: float = entry["d"]
+	var h: float = entry["h"]
+	var out := []
+	if str(entry.get("style", "")) != "station":
+		# The rail round the roof (`concourse.roof_rail`: 0.25 m in from the
+		# walls, a metre high).
+		for side: float in [-1.0, 1.0]:
+			out.append([Vector3(w - 0.5, 1.03, 0.1), Vector3(0, h + 0.515, side * (d * 0.5 - 0.25))])
+			out.append([Vector3(0.1, 1.03, d - 0.5), Vector3(side * (w * 0.5 - 0.25), h + 0.515, 0)])
+	match str(entry.get("style", "")):
+		"hall":
+			var bay: float = entry.get("bay", 8.0)
+			var steps := [[bay * 0.5 + 0.4, 0.9], [bay * 0.35, 1.7], [bay * 0.18, 2.5]]
+			for k in steps.size():
+				var deep := 1.3 + 0.6 * k
+				var rise: float = steps[k][1]
+				out.append([Vector3(float(steps[k][0]) * 2.0, rise, deep), Vector3(0, h + rise * 0.5, d * 0.5 + 0.1 - deep * 0.5)])
+			for tower: Array in entry["towers"]:
+				var side: float = tower[2]
+				var tall: float = tower[3]
+				out.append([Vector3(side, tall, side), Vector3(tower[0], tall * 0.5, tower[1])])
+				# Its pyramid cap.
+				var cap := PackedVector3Array()
+				for cx: float in [-1.0, 1.0]:
+					for cz: float in [-1.0, 1.0]:
+						cap.append(Vector3(float(tower[0]) + cx * side * 0.5, tall, float(tower[1]) + cz * side * 0.5))
+				cap.append(Vector3(tower[0], tall + 4.0, tower[1]))
+				out.append(cap)
+			var keep: Array = entry["keep"]
+			var deep_keep: float = float(keep[1]) - float(keep[2])
+			out.append([Vector3(float(keep[0]) * 2.0, float(keep[3]) - h, deep_keep),
+					Vector3(0, (h + float(keep[3])) * 0.5, (float(keep[1]) + float(keep[2])) * 0.5)])
+		"lobby":
+			out.append([Vector3(3.2, 2.7, 3.2), Vector3(0, h + 1.35, -(d * 0.5 - 2.2))])
+		"arena":
+			var bowl: Array = entry["bowl"]
+			out.append({"radius": bowl[1], "height": bowl[2], "at": Vector3(0, float(bowl[2]) * 0.5, bowl[0])})
+			# The dome over it.
+			var dome := PackedVector3Array()
+			for k in 16:
+				var a := TAU * k / 16.0
+				dome.append(Vector3(cos(a) * float(bowl[1]), bowl[2], float(bowl[0]) + sin(a) * float(bowl[1])))
+				dome.append(Vector3(cos(a) * float(bowl[1]) * 0.6, float(bowl[2]) + float(bowl[3]) * 0.8,
+						float(bowl[0]) + sin(a) * float(bowl[1]) * 0.6))
+			dome.append(Vector3(0, float(bowl[2]) + float(bowl[3]), bowl[0]))
+			out.append(dome)
+			for mast: Array in entry["masts"]:
+				out.append([Vector3(0.9, MAST_HEIGHT, 0.9), Vector3(mast[0], MAST_HEIGHT * 0.5, mast[1])])
+				out.append([Vector3(3.4, 1.8, 3.4), Vector3(mast[0], MAST_HEIGHT + 0.6, mast[1])])
+			var screen: Array = entry["screen"]
+			var face := float(bowl[0]) + float(bowl[1])
+			out.append([Vector3(screen[0], screen[1], 1.6), Vector3(0, screen[2], face - 0.4)])
+		"station":
+			var line: Array = entry["line"]
+			out.append([Vector3(float(line[0]) * 2.0, 1.0, line[1]), Vector3(0, float(line[2]) + 0.5, 0)])
+			for x: float in entry["pylons"]:
+				out.append([Vector3(1.4, line[2], 1.4), Vector3(x, float(line[2]) * 0.5, 0)])
+			var train: Array = entry["train"]
+			out.append([Vector3(float(train[0]) * 2.0, train[2], train[1]), Vector3(0, float(line[2]) + 1.15 + float(train[2]) * 0.5, 0)])
+			var canopy: Array = entry["canopy"]
+			out.append([Vector3(float(canopy[0]) * 2.0, 0.35, float(canopy[1]) * 2.0), Vector3(0, float(canopy[2]) + 0.175, 0)])
+			for x: float in [-11.0, -4.0, 4.0, 11.0]:
+				for z: float in [-2.6, 2.6]:
+					out.append([Vector3(0.3, float(canopy[2]) - h, 0.3), Vector3(x, (h + float(canopy[2])) * 0.5, z)])
+		"spine":
+			for z: float in [1.0, -1.0]:
+				out.append([Vector3(2.4, 2.6, 1.7), Vector3(0, h + 1.3, z * (d * 0.5 - 0.75))])
+			for x: float in [1.0, -1.0]:
+				out.append([Vector3(1.7, 2.6, 2.4), Vector3(x * (w * 0.5 - 0.75), h + 1.3, 0)])
+	return out
+
+
+## What Blender models for this map (`tools/blender/game_buildings.gd`
+## writes it out for `build_buildings.py`): each building's archetype,
+## file name and size, once per file.
+func building_models() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen := {}
+	for b: Dictionary in _buildings:
+		var entry: Dictionary = b["model"]
+		if not seen.has(entry["file"]):
+			seen[entry["file"]] = true
+			out.append(entry)
+	return out
+
+
+## The district buildings Blender modelled (`_building`), each in its
+## place, in the Concourse's alloy and glass with its own accent lit.
+func _dress_buildings(art: Node3D) -> void:
+	for b: Dictionary in _buildings:
+		if not b["modelled"]:
+			continue
+		var entry: Dictionary = b["model"]
+		var model := Look.building_model(BUILDINGS + str(entry["file"]) + ".glb", _building_looks(b["color"]))
+		if model == null:
+			continue
+		model.transform = Transform3D(Basis(Vector3.UP, float(b["yaw"])), b["foot"])
+		for found in model.find_children("*", "MeshInstance3D", true, false):
+			(found as GeometryInstance3D).set_instance_shader_parameter("storey", float(entry["storey"]))
+		art.add_child(model)
+	for drum: Array in _shadow_drums:
+		var part: Dictionary = drum[0]
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = part["radius"]
+		mesh.bottom_radius = part["radius"]
+		mesh.height = part["height"]
+		mesh.radial_segments = 24
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		node.transform = Transform3D((drum[1] as Transform3D).basis, (drum[1] as Transform3D) * (part["at"] as Vector3))
+		art.add_child(node)
+
+
+## A modelled building's materials (`Look.building_model`'s `looks`): pale
+## alloy panels over darker plates, steel fins, rooms lit a cool white
+## behind the glass, its seams in `color`.
+func _building_looks(color: Color) -> Dictionary:
+	if _alloy == null:
+		# Mostly diffuse, like the deck's plate: glossy alloy mirrored the
+		# night sky and read as black.
+		_alloy = Look.surface("cladding", {"tint": Color(0.7, 0.75, 0.9), "grime": 0.05, "scale": 0.2, "metal": 0.25,
+				"rough_mult": 1.15})
+		# Homes lit softly, cream like the megacity's windows: at Ashfront's
+		# glow they read as white sheets against the dusk.
+		_rooms = (Look.building_material("glass_lit") as ShaderMaterial).duplicate()
+		_rooms.set_shader_parameter("lamp", Color(1.0, 0.84, 0.64))
+		_rooms.set_shader_parameter("glow", 1.2)
+	if not _cloth.has(color):
+		# A banner in the building's colour, matte, lit a little from within.
+		var cloth := StandardMaterial3D.new()
+		cloth.albedo_color = color.darkened(0.55)
+		cloth.roughness = 0.95
+		cloth.emission_enabled = true
+		cloth.emission = color.darkened(0.3)
+		cloth.emission_energy_multiplier = 0.45
+		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_cloth[color] = cloth
+	return {"concrete": _alloy, "concrete_dark": WALL, "metal": STEEL, "glass_lit": _rooms, "trim": _glow(color),
+			"glow": _glow(WARM), "banner": _cloth[color], "screen": _glow(color.lerp(Color.WHITE, 0.25))}
+
+
 ## A point `radius` metres out on compass `bearing` (degrees, 0 north, clockwise).
 func _at(radius: float, bearing: float) -> Vector3:
 	var a := deg_to_rad(bearing)
@@ -2020,8 +2342,8 @@ func _at(radius: float, bearing: float) -> Vector3:
 
 ## A box in the map's one solid body, drawn with the others of its material
 ## as one mesh (`_flush_seams`). Without `collide` it is only drawn (an
-## inside panel).
-func _solid(size: Vector3, at: Vector3, material: Material, yaw := 0.0, collide := true) -> void:
+## inside panel); without `drawn` it is only solid (a modelled building's).
+func _solid(size: Vector3, at: Vector3, material: Material, yaw := 0.0, collide := true, drawn := true) -> void:
 	var place := Transform3D(Basis(Vector3.UP, yaw), at)
 	if collide:
 		if _solid_body == null:
@@ -2041,6 +2363,8 @@ func _solid(size: Vector3, at: Vector3, material: Material, yaw := 0.0, collide 
 		col.shape = shape
 		col.transform = place
 		_solid_body.add_child(col)
+	if not drawn:
+		return
 	if not _solid_parts.has(material):
 		_solid_parts[material] = []
 	(_solid_parts[material] as Array).append([size, place])
@@ -2109,13 +2433,19 @@ func _flush_seams() -> void:
 	for mat: Material in _solid_parts:
 		_batch_sized(_solid_parts[mat], mat)
 	_solid_parts.clear()
+	var shadow := _batch_sized(_shadow_parts, WALL)
+	if shadow != null:
+		shadow.name = "BuildingShadows"
+		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_shadow_parts.clear()
 	_flushed = true
 
 
 ## Boxes of many sizes as one mesh, no collision: [[size, transform], ...].
-func _batch_sized(parts: Array, material: Material) -> void:
+## Null when there are none.
+func _batch_sized(parts: Array, material: Material) -> MeshInstance3D:
 	if parts.is_empty():
-		return
+		return null
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# One box resized for every part, not a new one each time.
@@ -2129,6 +2459,7 @@ func _batch_sized(parts: Array, material: Material) -> void:
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+	return node
 
 
 ## Tinted glass for canopies: see-through, with a sheen.
