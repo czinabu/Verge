@@ -9,6 +9,22 @@ date in the same PR.
   until banked or carried out, like the kill's own pay. Where deaths drop
   scrip piles it goes into the dead player's pile instead (a bounty pile,
   `LootContainer.bounty`), for whoever grabs it.
+- Offline play counts online only for what can't be traded (Caleb's call,
+  docs/solo-and-community.md 1.1 B): `OfflineRecord`
+  (`core/progression/offline_record.gd`). The game's claim (the solo
+  save's lifetime renown, lives, sign-outs, kills and base design unlocks)
+  rides its sign-in, and `StashService.note_offline` keeps it in the
+  account's `offline`, only ever raised and never mixed into what the
+  server settles. It is read for the rank title
+  (`OfflineRecord.title_renown`, passed to `Raid.add_player`), the records
+  board and the base's look (`Account.look_upgrades`: the snapshot's
+  `base_upgrades`, the plan table, and an offline design is never bought
+  again). Nothing that can be traded or that pays (items, scrip, parts,
+  blueprints, mastery, army standing, contracts, the racing league) ever
+  reads it; a new thing it counts toward must be just as worthless to
+  anyone else, because the claim is the player's own word. The host of
+  their own server sends none that counts (`_host_account`): that account
+  already took on the solo save.
 - Mastery (`core/progression/`) is keyed by gear type tags ("rifle", "blink",
   "frame_heavy"), never by item id. Variants are sidegrades: every one trades a
   strength for a weakness, and death never takes mastery away. Variant picks go
