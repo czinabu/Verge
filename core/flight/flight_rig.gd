@@ -268,6 +268,15 @@ var air_dash_cooldown := 0.7
 var glide_boost := 0.0
 var glide_boost_climb := 0.0
 var glide_boost_heat := 0.0
+## Wings: the boost runs on a fuel tank (`fuel_max` seconds of thrust, Caleb's
+## call) instead of counted boosts. Shift held in a glide thrusts as long as
+## there is fuel, a full tank adding `glide_boost` m/s in all. The tank
+## refills at `fuel_regen` a second whenever it is not being burned, in the
+## air too; run it dry and nothing refills for `fuel_empty_delay` seconds
+## first. 0 `fuel_max`: no tank (the rig's boosts are charges or heat).
+var fuel_max := 0.0
+var fuel_regen := 0.2
+var fuel_empty_delay := 4.0
 
 ## Rigs that run on charges instead of heat (the boots' kicks and dashes,
 ## the wings' boosts): each spends one charge, and one comes back every
@@ -359,6 +368,10 @@ var heat := 0.0
 var overheated := false
 ## Charges left (see `max_charges`), and the skim time left this flight.
 var charges := 0
+## The boost tank, in seconds of thrust (see `fuel_max`).
+var fuel := 0.0
+var _fuel_lock := 0.0
+var _fuel_burning := false
 var skim_left := 0.0
 ## A roof is close overhead (the `Actor` sets it every tick in the air).
 var indoors := false
@@ -377,6 +390,8 @@ var is_gliding := false
 var is_hovering := false
 ## Flying head first at boost speed.
 var is_boosting := false
+## Wings burning fuel this tick (see `fuel_max`).
+var is_boosting_fuel := false
 ## Jets idle, sinking and cooling (see `coast_cool`).
 var is_coasting := false
 ## Boots skimming (holding jump in the air).
@@ -495,6 +510,7 @@ func refill(delta: float, on_floor: bool) -> void:
 	special_wait = maxf(0.0, special_wait - delta)
 	if on_floor:
 		skim_left = skim_time
+	_refuel(delta)
 	if max_charges <= 0 or charges >= max_charges:
 		_charge_wait = 0.0
 		return
@@ -506,8 +522,41 @@ func refill(delta: float, on_floor: bool) -> void:
 		charges += 1
 
 
+func _refuel(delta: float) -> void:
+	var burning := _fuel_burning
+	_fuel_burning = false
+	if fuel_max <= 0.0 or burning:
+		return
+	if _fuel_lock > 0.0:
+		_fuel_lock = maxf(0.0, _fuel_lock - delta)
+		return
+	fuel = minf(fuel_max, fuel + fuel_regen * delta)
+
+
+## Wings: burns `delta` seconds of fuel for thrust. Returns the share of
+## `delta` that was powered (0 with an empty tank or a locked one). A tank
+## run dry locks the refill for `fuel_empty_delay`.
+func burn_fuel(delta: float) -> float:
+	if fuel_max <= 0.0 or fuel <= 0.0 or not working() or overheated:
+		return 0.0
+	var used := minf(fuel, delta)
+	fuel -= used
+	_fuel_burning = true
+	if fuel <= 0.0:
+		fuel = 0.0
+		_fuel_lock = fuel_empty_delay
+	return used / maxf(delta, 0.0001)
+
+
+## The thrust a burn gives, in m/s a second of fuel.
+func fuel_thrust() -> float:
+	return glide_boost / maxf(fuel_max, 0.01)
+
+
 ## Full charges and skim, as a rig is put on.
 func fill() -> void:
+	fuel = fuel_max
+	_fuel_lock = 0.0
 	charges = max_charges
 	special_wait = 0.0
 	skim_left = skim_time

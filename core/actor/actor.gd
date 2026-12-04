@@ -1537,6 +1537,9 @@ func _rig_dashes(on_floor: bool) -> bool:
 func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool, delta: float) -> Vector3:
 	_air_dash_cd = maxf(0.0, _air_dash_cd - delta)
 	var boost := _glide_boost_kind()
+	flight.is_boosting_fuel = false
+	if boost != 0 and flight.fuel_max > 0.0 and not on_floor and not staggered:
+		return _fuel_boost(boost, yaw_basis, delta)
 	var pressed := (cmd.sprint_pressed and boost != 0) or (cmd.dash and boost == 0 and _rig_dashes(on_floor))
 	if on_floor or staggered:
 		air_dash_left = 0.0
@@ -1764,6 +1767,30 @@ func _special_contact() -> void:
 		other.shove(away * push, 0.4)
 		other.stagger(flight.special_stagger)
 		return
+
+
+## Wings with a fuel tank: Shift held in a glide thrusts for as long as
+## there is fuel (`FlightRig.burn_fuel`), the way you face, or, the nose
+## pulled up, climbs. Returns the velocity to add this tick.
+func _fuel_boost(boost: int, yaw_basis: Basis, delta: float) -> Vector3:
+	if not cmd.sprint:
+		return Vector3.ZERO
+	var share := flight.burn_fuel(delta)
+	if share <= 0.0:
+		return Vector3.ZERO
+	flight.is_boosting_fuel = true
+	var thrust_speed := flight.fuel_thrust() * delta * share
+	if boost < 0:
+		velocity.y = maxf(velocity.y, minf(flight.glide_boost_climb, flight.lift_cap(gravity)))
+		_glide_high = maxf(_glide_high, global_position.y) + flight.glide_boost_climb * flight.glide_boost_climb \
+				/ (2.0 * gravity) * delta * share / maxf(flight.fuel_max, 0.01)
+		return Vector3.ZERO
+	var ahead := Vector3(velocity.x, 0.0, velocity.z)
+	var thrust := ahead.normalized() if cmd.free_look and ahead.length() > 1.0 else yaw_basis * Vector3.FORWARD
+	var flat := ahead.length()
+	_glide_high = maxf(_glide_high, global_position.y) + ((flat + thrust_speed) * (flat + thrust_speed) - flat * flat) \
+			/ (2.0 * maxf(flight.glide_climb_cost, 1.0))
+	return thrust * thrust_speed
 
 
 ## What a boost press (Shift) does in a glide on a rig with a wing

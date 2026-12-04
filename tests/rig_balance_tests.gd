@@ -213,9 +213,9 @@ static func _test_wings(t: Node) -> void:
 	var p := _actor(arena, ["wings_glide"])
 	var f := p.flight
 	await t.frames(5)
-	t.check(f.max_charges == 2 and f.charges == 2 and is_equal_approx(f.glide_speed, 20.0)
+	t.check(f.fuel_max == 2.0 and is_equal_approx(f.fuel, 2.0) and f.max_charges == 0 and is_equal_approx(f.glide_speed, 20.0)
 			and absf(f.glide_speed * (1.0 + f.glide_dive_gain) - 30.0) < 0.1,
-			"Mk1 wings glide at 20 m/s, dive at 30, past the jetpack's 22, with two boosts")
+			"Mk1 wings glide at 20 m/s, dive at 30, past the jetpack's 22, with a 2 s boost tank")
 	f.ceiling = 0.0
 	p.global_position.y = 400.0
 	p.velocity = Vector3(0, -1, -15)
@@ -227,12 +227,23 @@ static func _test_wings(t: Node) -> void:
 	var glide := await _until(t, func() -> bool: return f.overheated, 80.0)
 	t.check(absf(glide - 55.0) < 1.5 and not f.is_gliding, "a full bar of soaring lasts about 55 s (%.1f s)" % glide)
 	p.cmd.sprint = false
-	f.charges = 0
 	p.cmd.jump = false
 	await _until(t, func() -> bool: return p.is_on_floor(), 30.0)
-	t.check(f.charges == 0 and f.heat > 90.0, "nothing refills in the air")
+	t.check(f.heat > 90.0, "the stamina does not refill in the air")
 	var refill := await _until(t, func() -> bool: return f.heat <= 0.0, 10.0)
-	t.check(refill <= 5.3 and f.charges == 2, "on the ground the stamina refills in about 5 s (%.1f s), and the boosts" % refill)
+	t.check(refill <= 5.3, "on the ground the stamina refills in about 5 s (%.1f s)" % refill)
+	# The tank: Shift held burns it, dry it waits `fuel_empty_delay`, then
+	# refills (in the air too).
+	f.fuel = f.fuel_max
+	f._fuel_lock = 0.0
+	f.burn_fuel(0.5)
+	t.check(is_equal_approx(f.fuel, 1.5), "burning fuel for 0.5 s spends 0.5 of the tank")
+	f.burn_fuel(5.0)
+	t.check(f.fuel <= 0.0 and f.burn_fuel(0.1) <= 0.0, "a dry tank gives no thrust")
+	f.refill(f.fuel_empty_delay * 0.5, false)
+	t.check(f.fuel <= 0.0, "a tank run dry waits before it refills")
+	f.refill(f.fuel_empty_delay * 0.6 + 1.0, false)
+	t.check(f.fuel > 0.0, "then it refills, in the air too (%.2f)" % f.fuel)
 	arena.queue_free()
 	await t.frames(2)
 
