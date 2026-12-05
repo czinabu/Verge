@@ -335,7 +335,7 @@ you have.
   the war gets the more reinforcements both sides bring in from their camps
   at the rim, up to twice the usual number: 60 soldiers on a quiet field,
   120 at the height of a war.
-- Big battles. An Ashfront server takes 32 players. Soldiers nobody is near
+- Big battles. An Ashfront server takes 24 players. Soldiers nobody is near
   are simulated in longer steps, and each player is sent every update only
   about what is around them, with the far side of the field a few times a
   second, so a full war fits in a server tick and in a home connection.
@@ -540,8 +540,8 @@ the same accounts. The server decides every result and pays every wager.
 | --- | --- | --- |
 | Home base | Your stash on show, the menu you walk around in | You |
 | The Concourse | The shared safe plaza: gates, kiosks, clan hall, arena | Everyone on the server |
-| Ashfront | The full-loot war: two bot armies, landmarks, rooftop loot | PvPvE, up to 32 |
-| Frostline | A frozen co-op valley and the Stilled Engine; the cold is the enemy | Co-op, no PvP |
+| Ashfront | The full-loot war: two bot armies, landmarks, rooftop loot | PvPvE, up to 24 |
+| Frostline | A frozen co-op valley and the Stilled Engine; the cold is the enemy | Co-op, up to 8, no PvP |
 | Spore Marsh | A drowned fungus basin; wildlife, fouling guns, shining blades | Co-op |
 | Dune Sea | Wreck fields, salvage hauled home by vehicle, sandstorms, convoys | PvPvE |
 | Basalt Rift | A vertical sky fight over lava and the Sky Leviathan | PvPvE |
