@@ -335,7 +335,7 @@ you have.
   the war gets the more reinforcements both sides bring in from their camps
   at the rim, up to twice the usual number: 60 soldiers on a quiet field,
   120 at the height of a war.
-- Big battles. An Ashfront server takes 32 players. Soldiers nobody is near
+- Big battles. An Ashfront server takes 24 players. Soldiers nobody is near
   are simulated in longer steps, and each player is sent every update only
   about what is around them, with the far side of the field a few times a
   second, so a full war fits in a server tick and in a home connection.
@@ -534,6 +534,38 @@ nothing is queued, bot gladiators put on exhibition bouts for the crowd.
 Online, the dedicated server runs the arena on the server port plus 10 (24575 by default, next to the plaza and raid worlds), sharing
 the same accounts. The server decides every result and pays every wager.
 
+## The worlds
+
+| World | What it is | Players |
+| --- | --- | --- |
+| Home base | Your stash on show, the menu you walk around in | You |
+| The Concourse | The shared safe plaza: gates, kiosks, clan hall, arena | Everyone on the server |
+| Ashfront | The full-loot war: two bot armies, landmarks, rooftop loot | PvPvE, up to 24 |
+| Frostline | A frozen co-op valley and the Stilled Engine; the cold is the enemy | Co-op, up to 8, no PvP |
+| Spore Marsh | A drowned fungus basin; wildlife, fouling guns, shining blades | Co-op |
+| Dune Sea | Wreck fields, salvage hauled home by vehicle, sandstorms, convoys | PvPvE |
+| Basalt Rift | A vertical sky fight over lava and the Sky Leviathan | PvPvE |
+| Meridian | The race world: races, league and ghosts | Racing |
+| The arena | A venue for bouts and wagers | PvP |
+| Test Range | A flat dev-only world that loads in a moment, for tests and renders | Dev only |
+
+The first release ships the home base, the Concourse, Ashfront and Frostline.
+The other worlds stay in the code behind one switch (`LaunchScope`), and the
+dev build shows everything. See `docs/systems/launch-scope.md`.
+
+## The docs
+
+- `docs/DESIGN.md` is the game design every feature builds against, and
+  `docs/design-gaps.md` lists what is built and what is missing.
+- `docs/systems/` holds one rules file per system (movement and bodies,
+  melee, guns, gear, flight, vehicles, bots, worlds and war, online, the
+  phone and watch, the base, economy, audio, performance and more). Read
+  the file before changing a system and update it in the same change.
+- `docs/launch-checklist.md`, `docs/hosting.md`, `docs/steam.md` and
+  `docs/post-launch-roster.md` cover shipping and running the game.
+- `CLAUDE.md` holds the rules that must not be broken, and the commands to
+  verify a change.
+
 ## How the code is organized
 
 ```
@@ -572,6 +604,7 @@ worlds/
   dunes/         The Dune Sea: salvage, cargo, sandstorms and convoys
   rift/          The Basalt Rift: lava, updrafts and the Sky Leviathan
   meridian/      Meridian: the race world
+  range/         The Test Range: a dev-only flat world for tests and renders
 assets/          Models, textures, sky, font and shaders, with LICENSES.md
 tests/           Headless test suite and a screenshot tool
 ```
@@ -730,7 +763,12 @@ godot --headless --path . res://tests/test_runner.tscn
 
 The suite plays real raids without a window: movement, flight, shooting, melee,
 looting, banking, death and dropping back in, signing out, respawns, and bot
-behavior.
+behavior. It needs Godot 4.7. For a quick offline pass add
+`-- --tier offline --fixed-fps 60`, or `-- --only <group>` for one group.
+Benchmarks (`battle_bench`, `frame_bench`, `server_bench`) and the commands
+for new worlds and items are listed in `CLAUDE.md`. The Test Range
+(`docs/systems/test-range.md`) is the quickest place to try a gun, rig or
+vehicle without loading a real world.
 
 ## Host a server online
 
