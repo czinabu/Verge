@@ -78,7 +78,12 @@ date in the same PR.
   pressed during a recovery cancels it `light_cancel` (0.06 s) after the
   strike lands (`MeleeWeapon._cancel_recovery`), so a string runs pose to
   pose; the clips blend `blend_time` (0.06 s) between blows and
-  `settle_time` (0.22 s) back to ready. Every light on the ground drives
+  `settle_time` (0.22 s) back to ready; brief press-and-release holds under
+  `MeleeClips.charge_heavy_from` preview the light windup instead of snapping
+  briefly into the heavy clip, and `MeleeClips` fades out in crouch, slide,
+  and air so standing boxing poses never fight locomotion. The old whole-body
+  `"attack"` clip plays only while standing still on foot and clears on
+  stagger, feint, finish, or movement past walk speed. Every light on the ground drives
   the body `strike_step` (0.2 m) forward through its windup
   (`_strike_step`, paying back the ground's pull on the lunge), turned
   toward a foe within `strike_homing_deg` (15°) and never into one already

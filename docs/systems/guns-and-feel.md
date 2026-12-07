@@ -256,7 +256,11 @@ date in the same PR.
   roll to a random side (`shot_roll_deg`) and the eyes pushed back along
   the view (`shot_push`), scaled by the gun's model kick and gone within a
   quarter second (`PlayerController._update_punch`, a stiff spring stepped
-  in short slices), the same in both views. A round on a body shows what
+  in short slices), the same in both views (half-strength roll/push kept in 1P
+  ADS too so aimed shots still kick without leaving the sight line); dressed
+  actors take render-rate spring recoil through `ActionPose.kick` instead of
+  the legacy physics-tick `Gun._fire` model offset, so guns never jitter or
+  slide inside the fist. A round on a body shows what
   it hit, from what every machine knows (`Gun.struck_kind`, passed to
   `ShotFx.impact` as `struck`, so the shooter sees it the moment it fires,
   before the server's hit marker): "flesh" a short dark spray out of the

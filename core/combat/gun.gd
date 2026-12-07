@@ -496,9 +496,13 @@ func tick(delta: float) -> void:
 	if not jammed and fouling > 0.0 and _since_fire > spray_reset:
 		fouling = maxf(0.0, fouling - foul_clear * delta)
 	if visual:
-		# Recoil kick settles back to rest.
-		visual.position.z = move_toward(visual.position.z, 0.0, delta * 0.6)
-		visual.rotation.x = move_toward(visual.rotation.x, 0.0, delta * 1.5)
+		if actor != null and actor.has_node("Skin"):
+			visual.position.z = 0.0
+			visual.rotation.x = 0.0
+		else:
+			# Recoil kick settles back to rest.
+			visual.position.z = move_toward(visual.position.z, 0.0, delta * 0.6)
+			visual.rotation.x = move_toward(visual.rotation.x, 0.0, delta * 1.5)
 	if _reload_left > 0.0:
 		_reload_left -= delta
 		if _reload_left <= 0.0:
@@ -729,7 +733,7 @@ func _fire() -> void:
 			jammed = true
 			if actor:
 				actor.notice.emit("Jammed: reload to clear it")
-	if visual:
+	if visual and (actor == null or not actor.has_node("Skin")):
 		var kick := model_kick()
 		visual.position.z = kick.x
 		visual.rotation.x = kick.y

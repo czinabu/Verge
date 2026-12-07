@@ -792,6 +792,9 @@ var toy_throw_t := -1.0
 ## Set by the skin: false while the hand is still putting a weapon away, so
 ## the toy comes up only into an empty hand. True with no skin (checks).
 var toy_hand_free := true
+## Set by the skin: true while the hand is reaching to a holster to draw or
+## put a weapon away (`_update_holster`), so ADS waits until the gun is out.
+var drawing := false
 var _toy_throws_seen := -1
 var _toy_thrown := ""
 ## How far the item in hand is brought in to be looked over (0..1, eased),
@@ -1371,7 +1374,7 @@ func toy_elbow_raise() -> float:
 ## True while `gun` should be up at the eye: aimed, in hand, shown, not
 ## mid-reload, on foot or riding, and not one that is braced at the hip.
 func ads_wanted(gun: Gun) -> bool:
-	if gun == null or actor.is_dead or not gun.is_aiming() or reload > 0.0:
+	if gun == null or actor.is_dead or not gun.is_aiming() or reload > 0.0 or drawing:
 		return false
 	if gun.visual == null or not gun.visual.visible:
 		return false
