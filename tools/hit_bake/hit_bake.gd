@@ -59,9 +59,10 @@ const MAX_ZONES := 28
 const PERSON_GROUPS := {
 	"Head": "head", "Neck": "chest", "Chest": "chest", "Torso": "chest", "Shoulder": "chest",
 	"Abdomen": "hips", "Hips": "hips", "Root": "hips",
-	"UpperArm": "upper_arm", "LowerArm": "lower_arm", "Wrist": "lower_arm", "Index": "lower_arm",
+	"UpperArmTwist": "upper_arm", "UpperArm": "upper_arm",
+	"LowerArmTwist": "lower_arm", "LowerArm": "lower_arm", "Wrist": "lower_arm", "Index": "lower_arm",
 	"Middle": "lower_arm", "Pinky": "lower_arm", "Ring": "lower_arm", "Thumb": "lower_arm",
-	"UpperLeg": "thigh", "LowerLeg": "shin", "Foot": "foot", "Toe": "foot", "ToeEnd": "foot",
+	"UpperLegTwist": "thigh", "UpperLeg": "thigh", "LowerLeg": "shin", "Foot": "foot", "Toe": "foot", "ToeEnd": "foot",
 }
 const GROUP_TAGS := {"head": "head", "chest": "body", "hips": "body", "weak": "weak"}
 ## A beast sculpted in Blender (`CreatureModel`) rides the same robot
@@ -383,24 +384,34 @@ func _add_skinned(mi: MeshInstance3D, to_actor: Transform3D, groups: Dictionary)
 		# or a belly): each piece its own zone, so one capsule
 		# fitted round them all does not sink into the body.
 		var piece := _vertex_islands(arr) if weak else PackedInt32Array()
+		var table := CREATURE_GROUPS if creature else PERSON_GROUPS
 		# Every few vertices are plenty to fit a capsule to, and quicker.
 		for k in range(0, verts.size(), SKIN_STRIDE):
 			var p := Vector3.ZERO
 			var best := -1
 			var bw := 0.0
+			var group_w := {}
 			for j in per:
 				var w := weights[k * per + j]
 				if w <= 0.0:
 					continue
 				var bind: Array = binds[bones[k * per + j]]
 				p += w * ((bind[1] as Transform3D) * verts[k])
+				if not weak:
+					var g := _person_group(sk.get_bone_name(bind[0]), 1.0, table)
+					group_w[g] = float(group_w.get(g, 0.0)) + w
 				if w > bw:
 					bw = w
 					best = bind[0]
 			if best < 0:
 				continue
-			var group := "weak_%02d" % piece[k] if weak else _person_group(sk.get_bone_name(best), bw,
-					CREATURE_GROUPS if creature else PERSON_GROUPS)
+			var group := "weak_%02d" % piece[k] if weak else ""
+			if not weak:
+				var top_w := -1.0
+				for g: String in group_w:
+					if float(group_w[g]) > top_w:
+						top_w = float(group_w[g])
+						group = g
 			if not by_group.has(group):
 				by_group[group] = []
 			(by_group[group] as Array).append(p)

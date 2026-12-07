@@ -1469,15 +1469,31 @@ func _cut_lean_wanted(delta: float) -> float:
 	return clampf(side * cut_lean_gain, -cut_lean_most, cut_lean_most) * share
 
 
+## Distributes a skeleton-space rotation across the spine chain
+## (`Abdomen`, `Torso`, `Chest`) so bends do not hinge on one bone.
+func _turn_spine(turn: Quaternion, weights := [0.45, 0.35, 0.20]) -> void:
+	if _spine.is_empty():
+		return
+	if turn.w < 0.0:
+		turn = -turn
+	if turn.get_angle() < 0.0001:
+		return
+	var shares: Array = weights if _spine.size() >= 3 else ([0.45, 0.55] if _spine.size() == 2 else [1.0])
+	for i in mini(_spine.size(), shares.size()):
+		var bone: int = _spine[i]
+		var part := Quaternion.IDENTITY.slerp(turn, float(shares[i]))
+		var pose := skeleton.get_bone_global_pose(bone)
+		pose.basis = Basis(part) * pose.basis
+		skeleton.set_bone_global_pose(bone, pose)
+
+
 ## Leans the body into the run (`jog_lean`) and into a cut (`_cut_lean`).
 func _run_lean_pose() -> void:
 	if _spine.is_empty() or actor == null:
 		return
 	if absf(_cut_lean) > 0.001:
 		var ahead := (skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized() * Vector3.FORWARD).normalized()
-		var low := skeleton.get_bone_global_pose(_spine[0])
-		low.basis = Basis(ahead, _cut_lean) * low.basis
-		skeleton.set_bone_global_pose(_spine[0], low)
+		_turn_spine(Quaternion(ahead, _cut_lean))
 	if _run_lean <= 0.001:
 		return
 	# From the lower back, so the legs keep the run's bend (tipped over the
@@ -1489,9 +1505,7 @@ func _run_lean_pose() -> void:
 	_sink(body * run_lean_drop, body, 1.0)
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
 	var right := (to_skeleton * Vector3.RIGHT).normalized()
-	var pose := skeleton.get_bone_global_pose(_spine[0])
-	pose.basis = Basis(right, -(_run_lean - body)) * pose.basis
-	skeleton.set_bone_global_pose(_spine[0], pose)
+	_turn_spine(Quaternion(right, -(_run_lean - body)))
 	# The chest itself turns `run_lean_chest_back` of it back up, so the
 	# shoulders come forward with the lean while the armpits keep their lie
 	# to the arms (tipped whole, the upper arms' plates sank into the
@@ -1524,9 +1538,7 @@ func _settle_trunk() -> void:
 	# chest came round into the gun hand (`tests/hold_steady_tests.gd`).
 	var aimed := overlay_weight * (ActionPose.of(actor).ads if actor != null else 0.0)
 	fix = Quaternion.IDENTITY.slerp(fix.normalized(), (1.0 - keep) * settle_weight * (1.0 - fight) * (1.0 - aimed))
-	var base := skeleton.get_bone_global_pose(_spine[0])
-	base.basis = Basis(fix) * base.basis
-	skeleton.set_bone_global_pose(_spine[0], base)
+	_turn_spine(fix)
 
 
 ## Takes the hop out of the run (`settle_bounce`, `settle_flight`): the

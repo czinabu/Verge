@@ -789,7 +789,16 @@ date in the same PR.
   at most). Unlike the rest of a style these move the surface: the vertex
   stage lifts the suit out along itself where `gear_at` says, with the
   skin, so they can never come loose from the body, and the same model is
-  drawn in both views. `ActorSkin._update_suit_gear` turns each off where
+  drawn in both views. Every human body carries a canonical Y-up `Root`
+  (`Transform3D.IDENTITY` at rest) and 6 leaf limb twist bones
+  (`UpperArmTwist.L/R`, `LowerArmTwist.L/R`, `UpperLegTwist.L/R`, built by
+  `tools/human_rig/upgrade_rig.gd`): `JointLimits.apply_twist_bones` drives
+  distal forearm pronation follow and proximal upper-arm/thigh counter-twist
+  every frame at all distances (even past `joint_limit_range`), while
+  `Locomotion._turn_spine` distributes trunk lean across `Abdomen`/`Torso`/`Chest`
+  instead of hinging solely on `Abdomen`. `tests/skeleton_twist_tests.gd`
+  verifies the skeleton layout, `CUSTOM0`, twist driver, and bracer mounting.
+  `ActorSkin._update_suit_gear` turns each off where
   something is worn over it (`suit_gear_on`): a frame hides all three, a
   helmet the collar and hood, a flight rig the hood. Any new thing worn at
   the neck, the upper back or the wrists must be added there. The colours are

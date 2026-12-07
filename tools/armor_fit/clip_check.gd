@@ -174,15 +174,19 @@ func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D) -> Array:
 			owner.resize(verts.size())
 			for k in verts.size():
 				var p := Vector3.ZERO
-				var bw := 0.0
+				var b_sums := {}
 				for j in per:
 					var w := weights[k * per + j]
 					if w > 0.0:
 						var bind: Array = binds[bones[k * per + j]]
 						p += w * ((bind[0] as Transform3D) * verts[k])
-						if w > bw:
-							bw = w
-							owner[k] = bind[1]
+						var norm_name := String(bind[1]).replace("Twist.", ".")
+						b_sums[norm_name] = float(b_sums.get(norm_name, 0.0)) + w
+				var best_w := -1.0
+				for bname: String in b_sums:
+					if float(b_sums[bname]) > best_w:
+						best_w = float(b_sums[bname])
+						owner[k] = bname
 				at[k] = to_actor * p
 			if index.is_empty():
 				index = PackedInt32Array(range(verts.size()))
@@ -203,7 +207,7 @@ func _pieces(build: String, id: String, pose: Dictionary) -> Dictionary:
 	var style := SkinScript.frame_style(id, "")
 	var out := {}
 	out["torso"] = _tris(ArmorModel.torso(weight, style, build), Transform3D(Basis.IDENTITY, BodyFit.bone(build, "Chest")),
-			_laid(pose["torso"], ["Abdomen", "Torso", "Chest", "Neck", "Shoulder.L", "Shoulder.R"]))
+			_laid(pose["torso"], ["Abdomen", "Torso", "Chest", "Neck"]))
 	out["belt"] = _tris(ArmorModel.belt(weight, style, build), Transform3D(Basis.IDENTITY, BodyFit.bone(build, "Hips")),
 			_laid(pose["legs"], ["Hips", "Abdomen", "Torso"]))
 	for side: float in [-1.0, 1.0]:
@@ -218,7 +222,8 @@ func _pieces(build: String, id: String, pose: Dictionary) -> Dictionary:
 			var up := (a - b).normalized()
 			var front := Vector3.FORWARD - up * up.dot(Vector3.FORWARD)
 			front = front.normalized() if front.length() > 0.1 else Vector3.FORWARD
-			out[limb[3] + "." + tag] = _tris(limb[2], pose["move"][limb[0] + "." + tag] * Transform3D(Basis(up.cross(-front).normalized(), up, -front), a))
+			var move_key: String = ("LowerArmTwist." + tag) if limb[3] == "bracer" and pose["move"].has("LowerArmTwist." + tag) else (limb[0] + "." + tag)
+			out[limb[3] + "." + tag] = _tris(limb[2], pose["move"][move_key] * Transform3D(Basis(up.cross(-front).normalized(), up, -front), a))
 	return out
 
 

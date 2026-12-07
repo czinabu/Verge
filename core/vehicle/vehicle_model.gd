@@ -474,6 +474,7 @@ func _enduro() -> Node3D:
 			var spin := Node3D.new()
 			spin.name = "Spin"
 			wheel.add_child(spin)
+			part.name = "TireFront" if front else "TireBack"
 			part.transform = Transform3D(at.basis, Vector3.ZERO)
 			spin.add_child(part)
 		elif piece.begins_with("Fork"):

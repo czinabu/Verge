@@ -219,6 +219,9 @@ const SWIVELS: Array[float] = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.57, -1.57,
 var swivel_cost := 0.15
 ## A limb bent less than this (radians) has no plane worth keeping.
 var hinge_from := deg_to_rad(12.0)
+## Safety-net joint limits active (`limit_enabled`) within 8 m; twist-bone
+## distribution still runs at every distance (`_apply_twist_bones`).
+var limit_enabled := true
 ## Off, nothing is changed: with `watch` it only measures, for the tests
 ## and the before-and-after views.
 var clamp := true
@@ -241,6 +244,7 @@ var kept := 0
 var _trunk: Array[Joint] = []
 var _limbs: Array[Limb] = []
 var _after: Array[Joint] = []
+var _twists: Array = []
 var _root := -1
 ## The root's pose this keep, read once before anything changes.
 var _root_pose := Transform3D.IDENTITY
@@ -272,6 +276,7 @@ func setup(skeleton: Skeleton3D, rig := "") -> bool:
 	_limbs = built[1]
 	_after = built[2]
 	_root = built[3]
+	_twists = _build_twists(skeleton)
 	_passed.resize(_limbs.size())
 	_passed.fill(0.0)
 	return true
@@ -438,10 +443,60 @@ func _process_modification() -> void:
 	var skeleton := get_skeleton()
 	if skeleton == null:
 		return
-	var from := Time.get_ticks_usec()
-	keep(skeleton)
-	spent_usec += Time.get_ticks_usec() - from
-	kept += 1
+	if limit_enabled:
+		var from := Time.get_ticks_usec()
+		keep(skeleton)
+		spent_usec += Time.get_ticks_usec() - from
+		kept += 1
+	apply_twist_bones(skeleton)
+
+
+## Drives the 6 deform twist bones (`UpperArmTwist`, `LowerArmTwist`,
+## `UpperLegTwist`) via swing-twist around bone +Y. Runs after clamping so
+## twist follows final arm/leg poses at all view distances.
+func apply_twist_bones(skeleton: Skeleton3D) -> void:
+	if _twists.is_empty():
+		return
+	for tw: Dictionary in _twists:
+		var t_idx: int = tw["twist"]
+		var d_idx: int = tw["driver"]
+		var d_rest: Quaternion = tw["driver_rest"]
+		var local_q := skeleton.get_bone_pose_rotation(d_idx)
+		var delta := (d_rest.inverse() * local_q).normalized()
+		var angle := clampf(_twist_y(delta), -float(tw["max_rad"]), float(tw["max_rad"]))
+		skeleton.set_bone_pose_rotation(t_idx, Quaternion(Vector3.UP, angle * float(tw["share"])))
+
+
+static func _twist_y(q: Quaternion) -> float:
+	var sq := q.y * q.y + q.w * q.w
+	if sq < 1e-8:
+		return 0.0
+	var inv := 1.0 / sqrt(sq)
+	return wrapf(2.0 * atan2(q.y * inv, q.w * inv), -PI, PI)
+
+
+static func _build_twists(skeleton: Skeleton3D) -> Array:
+	const SPECS := [
+		["UpperArmTwist.L", "UpperArm.L", -0.50, 1.8],
+		["UpperArmTwist.R", "UpperArm.R", -0.50, 1.8],
+		["LowerArmTwist.L", "Wrist.L", 0.60, 2.4],
+		["LowerArmTwist.R", "Wrist.R", 0.60, 2.4],
+		["UpperLegTwist.L", "UpperLeg.L", -0.45, 1.4],
+		["UpperLegTwist.R", "UpperLeg.R", -0.45, 1.4],
+	]
+	var out := []
+	for spec: Array in SPECS:
+		var t_idx := skeleton.find_bone(String(spec[0]))
+		var d_idx := skeleton.find_bone(String(spec[1]))
+		if t_idx >= 0 and d_idx >= 0:
+			out.append({
+				"twist": t_idx,
+				"driver": d_idx,
+				"driver_rest": skeleton.get_bone_rest(d_idx).basis.get_rotation_quaternion(),
+				"share": float(spec[2]),
+				"max_rad": float(spec[3]),
+			})
+	return out
 
 
 ## Keeps the whole body in its limits: the trunk, then each limb (solved

@@ -1310,8 +1310,9 @@ func _process(delta: float) -> void:
 		arm.fine = _detail_every == 1
 	if joint_limits != null:
 		var keeps := _detail_every <= joint_limit_step and _seen < joint_limit_range
-		if joint_limits.active != keeps:
-			joint_limits.active = keeps
+		joint_limits.limit_enabled = keeps
+		if not joint_limits.active:
+			joint_limits.active = true
 	_update(step)
 	if held and _player:
 		_player.speed_scale *= impact_slow
@@ -4878,7 +4879,7 @@ func _update_frame() -> void:
 	frame.scale = Vector3.ONE * _body_scale
 	_frame_parts.append(_hang(frame, "Frame", _def.get("back_bone", ""), frame_offset,
 			Vector3(0.0, height * 0.72, 0.0) + frame_offset, true))
-	var lay := [[_frame_parts[-1], "PartBody", ["Abdomen", "Torso", "Chest", "Neck", "Shoulder.L", "Shoulder.R"]]]
+	var lay := [[_frame_parts[-1], "PartBody", ["Abdomen", "Torso", "Chest", "Neck"]]]
 	var hips: String = _def.get("hip_bone", "")
 	if hips != "" and _skeleton.find_bone(hips) >= 0:
 		var belt := build_belt(id, paint, build)
@@ -4887,12 +4888,13 @@ func _update_frame() -> void:
 		lay.append([_frame_parts[-1], "PartLegs", ["Hips", "Abdomen", "Torso"]])
 	for side: String in ["L", "R"]:
 		var out := -1.0 if side == "L" else 1.0
-		for limb: Array in [["UpperArm", "LowerArm", build_pad(id, out, paint, build), Vector3(pad_offset.x * out, pad_offset.y, pad_offset.z)],
-				["LowerArm", "Wrist", build_bracer(id, out, paint, build), Vector3.ZERO],
-				["UpperLeg", "LowerLeg", build_tasset(id, out, paint, build), Vector3.ZERO],
-				["LowerLeg", "Foot", build_shin(id, out, paint, build), Vector3.ZERO]]:
+		var bracer_bone := "LowerArmTwist." + side if _skeleton.find_bone("LowerArmTwist." + side) >= 0 else "LowerArm." + side
+		for limb: Array in [["UpperArm." + side, "LowerArm." + side, build_pad(id, out, paint, build), Vector3(pad_offset.x * out, pad_offset.y, pad_offset.z)],
+				[bracer_bone, "Wrist." + side, build_bracer(id, out, paint, build), Vector3.ZERO],
+				["UpperLeg." + side, "LowerLeg." + side, build_tasset(id, out, paint, build), Vector3.ZERO],
+				["LowerLeg." + side, "Foot." + side, build_shin(id, out, paint, build), Vector3.ZERO]]:
 			var piece: Node3D = limb[2]
-			var held := _hang_limb(piece, limb[0] + "." + side, limb[1] + "." + side, limb[3])
+			var held := _hang_limb(piece, limb[0], limb[1], limb[3])
 			if held == null:
 				piece.free()
 			else:
@@ -5420,10 +5422,12 @@ func _strap_paths(shape: WornFit) -> Array:
 	# up off the collar's rim beside the jaw (Caleb's find).
 	var docked := _frame_id.get_slice("|", 0) != ""
 	var back_top := maxf(top - strap_dock_drop, back_low + 0.08) if docked else top
+	var shoulder_x := absf(BodyFit.bone(build, "UpperArm.L").x) * _body_scale
+	var over_x := clampf(shoulder_x * 0.56, 0.085, strap_over_x)
 	var paths := []
 	for side: float in [-1.0, 1.0]:
 		var x := side * RigModel.STRAP_X
-		var over := side * strap_over_x
+		var over := side * over_x
 		var points := PackedVector3Array()
 		var outs := PackedVector3Array()
 		# Up the back from under the harness plate, spreading out to cross
