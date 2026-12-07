@@ -96,15 +96,17 @@ model, re-run the hit bake (`docs/systems/hit-zones.md`).
 
 ## Helmets
 
-`helmets.py` models the helmets the game loads instead of building them
-in code (`HelmetModel.MODELS`, picked by the item's "model" stat): the
-Ronin kabuto and the Apex helmet. Shells are superellipsoid patches given
-thickness and a subdivision surface; every material slot is named for the
-kit material it takes in the game, which swaps its own in by name, so
-the Blender colours are a preview only. Built at the size of the game's
-helmet frame (+Z up, face toward -Y in Blender, -Z in Godot).
-`tools/blender/run.sh tools/blender/helmets.py -- --out /tmp/helm --export assets/gear/helmets`
-renders a preview and writes `helm_<name>.glb`.
+`helmets.py` models all seven helmets in the game (`HelmetModel.MODELS`,
+picked by visor `mode` or the item's `"model"` stat): `scav`, `spotter`,
+`seeker`, `warden`, `ember`, `ronin`, and `apex`. Shells are superellipsoid
+patches and hard-surface parts with edge-split smoothing; every material slot
+is named for the kit material it takes in the game, which swaps its own in
+by name, so the Blender colours are a preview only (`Mk2Trim` parts export
+inside the GLB and are enabled for `tier >= 2`). Built at the size of the
+game's helmet frame (+Z up, face toward +Y in Blender, -Z in Godot).
+`blender --background --python tools/blender/helmets.py -- --out /tmp/helm --export assets/gear/helmets`
+renders 4-angle contact sheets (plus `--mk2` to preview Mk2 trims) and writes
+`helm_<name>.glb`.
 
 ## Guns and attachments
 

@@ -158,19 +158,27 @@ static func _wear(t: Node) -> void:
 			"one head: a second helmet in a kit is only carried")
 	await t._end_raid(raid)
 
-	var fittings := {"": "Crack", "zoom": "Lens0", "scan": "Fin", "threat": "Brow", "thermal": "Lens"}
+	var fittings := {"": "Crack", "zoom": "Lens0", "scan": "Fin", "threat": "Brow", "thermal": "Lens",
+			"ronin": "Shell", "apex": "Shell", "slit": "Brow"}
 	var built := true
 	for mode: String in fittings:
 		var model := SkinScript.build_helmet(mode, Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY)
 		built = built and GearShapes.has_part(model, "Shell") and GearShapes.has_part(model, "Glass") \
 				and GearShapes.has_part(model, fittings[mode]) and model.get_node_or_null("Glass") != null
 		model.free()
-	t.check(built, "every visor mode has a helmet model: a shell, its glass and its own fitting")
+	t.check(built, "every visor mode and set helmet has a model: a shell, its glass and its own fitting")
 	var plain := SkinScript.build_helmet("scan", Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY)
 	var mk2 := SkinScript.build_helmet("scan", Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY, 2)
-	t.check(not GearShapes.has_part(plain, "Mk2Trim") and GearShapes.has_part(mk2, "Mk2Trim")
+	var mk2_ok := true
+	for mode: String in ["zoom", "scan", "threat", "thermal"]:
+		var m1 := SkinScript.build_helmet(mode, Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY, 1)
+		var m2 := SkinScript.build_helmet(mode, Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY, 2)
+		mk2_ok = mk2_ok and not GearShapes.has_part(m1, "Mk2Trim") and GearShapes.has_part(m2, "Mk2Trim")
+		m1.free()
+		m2.free()
+	t.check(mk2_ok and not GearShapes.has_part(plain, "Mk2Trim") and GearShapes.has_part(mk2, "Mk2Trim")
 			and GearShapes.has_part(plain, "Hood"),
-			"a helmet covers the head with a hood, and a Mk2 wears its lit trim")
+			"every tiered helmet covers the head with a hood, and a Mk2 wears its lit trim")
 	# The same helmet on two heads is one mesh, built once.
 	var again := SkinScript.build_helmet("scan", Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY)
 	t.check(again.get_node("Gear").mesh == plain.get_node("Gear").mesh and plain.get_child_count() <= 2

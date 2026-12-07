@@ -551,35 +551,55 @@ date in the same PR.
   hangs off the "Head" bone, so first person leaves it out with the head.
   Each helmet looks like what it does and is its own original design
   (Caleb's call: sci-fi soldier and cyberpunk, tall rather than flat or
-  wide; `helmet_model.gd`): a dark hood under a shell with a real outline
-  (a superellipsoid, never a ball), sized to the head per axis
-  (`ActorSkin.helmet_size`). The scrap visor ("Junker") is a riveted
-  bucket with a gas mask, filter cans and one cracked round goggle; the
-  Spotter a sleek visor with a side rangefinder, ear pods and antennas;
-  the Seeker a faceted face with three lit slits, ribbed ear plates and a
-  crown emitter; the Warden an angular prow with a chevron visor, sensor
-  eyes, swept blades and neck lames; the Ember a tall ceramic shell with
-  one thermal eye, a snout with hoses, fins and heat sinks. The Ronin
-  kabuto and the Apex helmet are modelled in Blender
-  (`tools/blender/helmets.py`, exported to `assets/gear/helmets/`) and
-  picked by the item's "model" stat (`ActorSkin.helmet_design`,
-  `HelmetModel.MODELS`): each surface's material is named for a kit
-  material ("plate", "plate2", "metal", "rubber", "glow", "dim",
-  "visor", "glass") and dressed in the same colours as
-  the built ones, so they take the frame's paint too. The Ronin wears a
-  fluted bowl with lapped neck lames, a twin-blade crest and a face mask
-  with lit vents; the Apex a racing-visor shell with a chin bar, ear pods
-  and a spoiler. Glass is dark
-  and reflective, never a glowing panel; a Mk2 (`Visor.tier`) wears a lit
-  seam over the crown. Worn with an armor frame, every helmet but the
-  scrap visor takes the frame's plate, trim and fabric colours in its
-  paint (`ActorSkin.helmet_colors`), so helmet and plates read as one kit.
-  Every helmet and armor piece is built from
+  wide; `helmet_model.gd`): all seven helmets (`scav`, `spotter`, `seeker`,
+  `warden`, `ember`, `ronin`, `apex`) are modelled in Blender
+  (`tools/blender/helmets.py`, exported to `assets/gear/helmets/helm_<name>.glb`)
+  and loaded by visor `mode` or the item's "model" stat
+  (`ActorSkin.helmet_design`, `HelmetModel.MODELS`) over a dark hood sized
+  to the head per axis (`ActorSkin.helmet_size`). Each surface's material is
+  named for a kit material ("plate", "plate2", "fabric", "metal", "rubber",
+  "hood", "glow", "dim", "visor", "glass", "trim", "glint") and dressed in
+  the kit's materials, so they take the frame's paint too. Each is sculpted
+  with an anatomical combat profile (flat-crested crown, overhanging brow
+  peak, recessed optics, hollowed cheeks, V-tapered jaw and ballistic nape
+  undercut, never a round diver dome): the scrap visor ("Junker") is a
+  welded trench-raider combat pot with flared ear skirts, riveted seam
+  band, crown weld ridge, bolted patch, canted steel brow brim, octagonal
+  cracked monocular goggle, welded slit eye, V-tapered gas mask with swept
+  cheek filter cans, corrugated hose and neck wrap; the Spotter a high-cut
+  recon ballistic helm with a beveled sniper brow peak, rear counterweight
+  bustle, forehead NVG mount and articulated tri-lens telescopic rangefinder
+  pod, narrow cheek-weld mandible, high-cut comms earcups and swept
+  antennas; the Seeker a stealth-fighter faceted cowl with a pointed brow
+  beak, V-tapered eyeless faceplate, three V-angled lit radar slits over a
+  breather grille, dorsal radar spine with crown pulse-emitter halo fin and
+  dome, louvered ear sensor baffles and swept temple sensor stalks; the
+  Warden (and exo `"slit"`) a chiseled heavy assault helm with an
+  overhanging brow shield, recessed V-chevron visor, layered cheek plates
+  into a forward mandible prow, 360-degree threat-sense camera pods, dorsal
+  command crest, temple blades, bolted ear armor with accessory rails,
+  occipital neck lames, dual rear batteries and IFF strobe; the Ember an
+  angular ceramic thermal-hunter battle mask with a stepped brow hood,
+  recessed V-tapered dark faceplate, chamfered octagonal IR cyclops camera
+  flanked by slanted thermal eyes, rebreather snout with corrugated coolant
+  hoses, triple dorsal radiator fins, louvered ear heat-sinks and rear
+  thermal exhaust; the Ronin a lower-crowned fluted cyber-kabuto with raked
+  peak, sweeping crescent maedate horns, threat-sense corner optics,
+  V-tapered oni menpo and flared shikoro neck lames; the Apex a wind-tunnel
+  fighter-pilot aero helm with V-notched panoramic visor, sharp chin prow,
+  brow scoop into dorsal scan-pulse aero fin, high rear spoiler wing and
+  flush temple pivot pods.
+  Glass is dark and reflective, never a glowing panel; a Mk2 (`Visor.tier`)
+  enables the model's fitted `Mk2Trim` parts. Worn with an armor frame,
+  every helmet but the scrap visor takes the frame's plate, trim and
+  fabric colours in its paint (`ActorSkin.helmet_colors`), so helmet and
+  plates read as one kit. Every helmet and armor piece is built with
   `GearShapes` (`core/visual/gear_shapes.gd`), merged into one mesh per
   material (`GearShapes.merge`: "Gear", and "Glass" with no shadow; the
   parts it was made of in its "parts" meta, `has_part`) and built once
   per kind, then shared (`GearShapes.cached`). Keep
-  the back of the head clear for the vitals strip. Goggles will be the
+  the back of the head clear for the vitals strip and the right brow clear
+  for the lamp (`ActorSkin.lamp_at`). Goggles will be the
   same glass and fitting on a strap, no shell. Check by eye with
   `visual_check.tscn -- <dir> --helmets-only` (helmet_closeups.png).
   Armor frames are worn gear the same way: `Loadout.wear_frame` puts one on
