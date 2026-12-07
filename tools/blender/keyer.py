@@ -232,6 +232,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			share = spec["fist_tight"] if not name.startswith("Thumb") else 1.0 + (spec["fist_tight"] - 1.0) * 0.4
 			q = Quaternion(axis, angle * share)
 			fist[name] = Matrix.Translation(m.to_translation()) @ q.to_matrix().to_4x4()
+	if spec.get("mirror_fist", False):
+		for name in list(fist.keys()):
+			if name.endswith(".L"):
+				other = fist.get(name[:-2] + ".R")
+				if other is not None:
+					q = other.to_quaternion()
+					mirrored = Quaternion((q.w, q.x, -q.y, -q.z))
+					fist[name] = Matrix.Translation(fist[name].to_translation()) @ mirrored.to_matrix().to_4x4()
 	base.update(fist)
 	action = bpy.data.actions.new(spec["name"])
 	arm.animation_data.action = action
@@ -320,10 +328,12 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		hips.matrix = m
 		bpy.context.view_layer.update()
 		yaw_total = 0.0
+		pitch_total = 0.0
 		for name, share, lead in TRUNK:
 			turn = sample_point(keys["turn"], frame + lead) if "turn" in keys else Vector()
 			yaw, pitch, roll = turn.x * share, turn.y * share, turn.z * share
 			yaw_total += yaw
+			pitch_total += pitch
 			_turn_bone(arm, name, yaw, pitch, roll)
 		# "tuck" (radians): the pelvis tilted back under the trunk and the
 		# spine over it given the tilt back, so the lower back stays flat
@@ -339,8 +349,9 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			p_yaw, p_roll = sample_point(keys["pelvis"], frame).to_tuple()[:2]
 			_turn_bone(arm, "Hips", p_yaw, 0.0, p_roll)
 			_turn_bone(arm, "Abdomen", -p_yaw, 0.0, -p_roll)
-		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, 0.0, 0.0)
-		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, 0.0, 0.0)
+		head_pitch = -pitch_total if spec.get("head_level", False) else 0.0
+		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, head_pitch * 0.45, 0.0)
+		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, head_pitch * 0.55, 0.0)
 		# The collarbones: "shoulder" / "off_shoulder" keys (forward, raise)
 		# reach the shoulder out with the arm and lift it with a high hand,
 		# so shoulder, elbow and hand work as one chain.

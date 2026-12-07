@@ -52,29 +52,38 @@ ACROSS = 0.6
 ## (and `Locomotion.measure` reads the pace the runner went).
 PLANT = 0.03
 PLANT_EASE = 3
+## Foot pitch (radians, toe down positive) synced to `_plant`: mild
+## dorsiflexion approaching strike, flat mid-stance, controlled toe-off, and
+## capped in swing so the ankle stays well inside `JointLimits`.
+STRIKE_PITCH = -0.02
+MID_PITCH = 0.05
+TOE_OFF_PITCH = 0.26
+MAX_FOOT_PITCH = 0.56
 
 
-def _table(name: str) -> dict:
+def _table(name: str, plant: float = PLANT) -> dict:
 	"""A run cycle taken from motion capture (`tools/blender/mocap/gait_cycle.py`),
 	its feet planted (`_plant`)."""
 	path = os.path.join(os.path.dirname(__file__), "mocap", name + ".json")
 	with open(path) as fh:
 		table = json.load(fh)
 	for side in ("L", "R"):
-		table["ankle_" + side] = _plant(table["ankle_" + side])
+		table["ankle_" + side], table["foot_pitch_" + side] = _plant(
+			table["ankle_" + side], table["foot_pitch_" + side], plant)
 	return table
 
 
-def _plant(rows: list) -> list:
+def _plant(rows: list, pitches: list, plant: float = PLANT) -> tuple:
 	"""An ankle's path round the cycle with the foot flat on the floor while
-	it is down (within `PLANT` of its lowest), going back at an even pace from
+	it is down (within `plant` of its lowest), going back at an even pace from
 	where it landed to where it lifts, eased on and off over `PLANT_EASE`
-	samples."""
+	samples, with `foot_pitch` synced to strike, flat mid-stance, and
+	controlled toe-off."""
 	n = len(rows)
 	low = min(r[1] for r in rows)
-	down = [r[1] < low + PLANT for r in rows]
+	down = [r[1] < low + plant for r in rows]
 	if all(down) or not any(down):
-		return rows
+		return rows, pitches
 	# The one stretch down, round the loop: from the first down after an up.
 	start = next(i for i in range(n) if down[i] and not down[i - 1])
 	length = 0
@@ -83,24 +92,49 @@ def _plant(rows: list) -> list:
 	on = rows[start]
 	off = rows[(start + length - 1) % n]
 	out = [list(r) for r in rows]
+	swing_pitch = []
+	for i in range(n):
+		p = max(-0.20, min(MAX_FOOT_PITCH, pitches[i]))
+		dz = rows[(i + 1) % n][2] - rows[(i - 1) % n][2]
+		if dz < 0.0 and rows[i][2] < 0.25:
+			fwd_u = max(0.0, min(1.0, (0.25 - rows[i][2]) / 0.45))
+			s = fwd_u * fwd_u * (3.0 - 2.0 * fwd_u)
+			target = 0.08 * (1.0 - fwd_u) + STRIKE_PITCH * fwd_u
+			p = p + (min(p, target) - p) * s
+		swing_pitch.append(p)
+	out_pitches = list(swing_pitch)
 	shift = []
+	stance_pitches = []
 	for k in range(length):
 		u = k / max(length - 1, 1)
 		flat = (on[0] + (off[0] - on[0]) * u, low, on[2] + (off[2] - on[2]) * u)
 		row = rows[(start + k) % n]
 		shift.append([flat[c] - row[c] for c in range(3)])
+		if u < 0.25:
+			t = u / 0.25
+			t = t * t * (3.0 - 2.0 * t)
+			stance_pitches.append(STRIKE_PITCH + (MID_PITCH - STRIKE_PITCH) * t)
+		elif u <= 0.60:
+			stance_pitches.append(MID_PITCH)
+		else:
+			t = (u - 0.60) / 0.40
+			t = t * t * (3.0 - 2.0 * t)
+			stance_pitches.append(MID_PITCH + (TOE_OFF_PITCH - MID_PITCH) * t)
 	for k in range(-PLANT_EASE, length + PLANT_EASE):
 		i = (start + k) % n
 		if 0 <= k < length:
 			by, w = shift[k], 1.0
+			out_pitches[i] = stance_pitches[k]
 		else:
 			# Either side the foot's shift onto the floor fades out, so it
 			# lands and lifts off smoothly.
 			by = shift[0] if k < 0 else shift[-1]
 			w = 1.0 - (-k if k < 0 else k - length + 1) / (PLANT_EASE + 1)
 			w = w * w * (3.0 - 2.0 * w)
+			edge_p = STRIKE_PITCH if k < 0 else TOE_OFF_PITCH
+			out_pitches[i] = swing_pitch[i] + (edge_p - swing_pitch[i]) * w
 		out[i] = [rows[i][c] + by[c] * w for c in range(3)]
-	return out
+	return out, out_pitches
 
 
 def _at(table: dict, key: str, t: float):
@@ -152,7 +186,9 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 		arm_swing: float = 1.0, twist: float = 1.0, bounce: float = 1.0, chest: float = 1.0,
 		arm_ahead: float = ARM_AHEAD, across: float = ACROSS, elbow_keep: float = 0.0,
 		collar: float = COLLAR, tuck: float = 1.0, hips_up: float = 0.0, pelvis: float = 1.0,
-		sway: float = 1.0) -> dict:
+		sway: float = 1.0, stride_ahead: float = 1.0, stride_behind: float = 1.0,
+		knee_drive: float = 0.0, hips_ahead: float = 0.0, arm_out: float = 0.0,
+		elbow_open: float = 0.0, back_open: float = 0.0) -> dict:
 	"""A cycle keyed from a motion-capture `table`: the ankles, hips, pelvis
 	and chest where the runner had them, the arms hung off each body's own
 	shoulders along the runner's upper arm and forearm (kept against the
@@ -191,12 +227,14 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 			x, y, z = _at(table, "ankle_" + side, t)
 			floor = SPRINT_FLOOR
 			x += WIDEN * (-1.0 if side == "L" else 1.0)
-			keys["foot_" + side].append((f, (x, floor + (y - floor) * lift, z * stride), "linear"))
+			z_scale = stride * (stride_ahead if z < 0.0 else stride_behind)
+			drive = knee_drive * max(0.0, y - floor)
+			keys["foot_" + side].append((f, (x, floor + (y - floor) * lift, z * z_scale - drive), "linear"))
 			keys["foot_" + side + "_turn"].append((f, (0.0, _at(table, "foot_pitch_" + side, t), 0.0), "linear"))
 		hx, hy, hz = _at(table, "hips", t)
 		my = mean["hips"][1]
 		mx = mean["hips"][0]
-		keys["hips"].append((f, (mx + (hx - mx) * sway, my + (hy - my) * bounce + hips_up, hz), "linear"))
+		keys["hips"].append((f, (mx + (hx - mx) * sway, my + (hy - my) * bounce + hips_up, hz - hips_ahead), "linear"))
 		chest_yaw = _at(table, "chest_yaw", t) * twist * chest
 		keys["turn"].append((f, (chest_yaw, -lean, 0.0), "linear"))
 		keys["pelvis"].append((f, ((_at(table, "pelvis_yaw", t) * twist - chest_yaw * 0.25) * pelvis, PELVIS_ROLL * _at(table, "pelvis_roll", t) * pelvis, 0.0), "linear"))
@@ -216,8 +254,16 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 				outward = -1.0 if side == "L" else 1.0
 				if up[0] * outward > 0.0:
 					up = _unit((up[0] * tuck, up[1], up[2]))
+			if arm_out > 0.0:
+				outward = -1.0 if side == "L" else 1.0
+				up = _unit((up[0] + outward * arm_out, up[1], up[2]))
 			if elbow_keep > 0.0:
 				fore = _bend_to(up, fore, elbow_keep, bend[side])
+			if elbow_open > 0.0 or back_open > 0.0:
+				back_share = max(0.0, min(1.0, (up[2] + 0.15) / 0.65))
+				want_bend = max(math.radians(70.0), min(math.radians(136.0),
+						_angle(up, fore) - elbow_open - back_open * back_share))
+				fore = _bend_to(up, fore, 1.0, want_bend)
 			# Across the body less than the runner (a bare runner's fists
 			# cross toward the middle; here they would cross into a vest).
 			inward = -1.0 if side == "R" else 1.0
@@ -235,7 +281,11 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 			keys[key].append((f, fist, thumb, knuckles, "linear"))
 			wrist = tuple(elbow[c] + 0.24 * fore[c] for c in range(3))
 			out = _unit(tuple(elbow[c] - 0.5 * wrist[c] for c in range(3)))
-			keys["elbow" if key == "hand" else "off_elbow"].append((f, tuple(elbow[c] + 0.3 * out[c] for c in range(3)), "linear"))
+			outward = -1.0 if side == "L" else 1.0
+			keys["elbow" if key == "hand" else "off_elbow"].append((f, (
+					elbow[0] + 0.3 * out[0] + outward * arm_out * 0.25,
+					elbow[1] + 0.3 * out[1],
+					elbow[2] + 0.3 * out[2]), "linear"))
 	return {
 		"name": name,
 		"frames": frames,
@@ -243,14 +293,16 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 		# Both fists the square stand's half-closed hands, curled tight
 		# alike (a blade's grip on one and a mirrored copy on the other set
 		# the two wrists apart).
-		"fist": "Idle_Stand",
-		"fist_tight": 1.0,
+		"fist": "Sword_Idle",
+		"fist_tight": 0.48,
+		"mirror_fist": True,
 		"knees_follow": True,
 		"knee_out": 0.0,
 		"absolute_legs": True,
 		# The square stand under it, not the pack's staggered idle: its turned
 		# pelvis set the hips askew over the feet.
 		"base": "Idle_Stand",
+		"head_level": True,
 		"hands_from_shoulder": True,
 		"keyed_elbows": True,
 		"arm_reach": 0.95,
@@ -278,17 +330,24 @@ PELVIS_ROLL = -1.0
 # cover the ground; each cycle is keyed at the runner's own pace.
 
 # The jog: a runner captured at about 3.4 m/s (CMU subject 35, nine
-# strides), with a little more lean for the game's pace.
-JOG_TABLE = _table("cmu_jog")
-RUN = _from_mocap("Verge_Run", JOG_TABLE, round(JOG_TABLE["seconds"] * 30), lean=0.1, chest=0.55, bounce=0.7)
+# strides), with grounded stance plant, outward elbow clearance, and an
+# open hip-to-lip arm swing with athletic forward posture.
+JOG_TABLE = _table("cmu_jog", plant=0.032)
+RUN = _from_mocap("Verge_Run", JOG_TABLE, round(JOG_TABLE["seconds"] * 30), lean=0.13,
+		stride_ahead=1.10, stride_behind=0.96, lift=0.96, hips_ahead=0.02, hips_up=0.0,
+		arm_swing=1.28, arm_ahead=0.31, arm_out=0.12, across=0.45,
+		elbow_open=0.08, back_open=0.20, chest=0.55, bounce=0.72, pelvis=1.12)
 # The sprint: a faster runner (CMU subject 16, about 4.2 m/s, four
-# strides) driven harder for the game's 9.5 m/s (`Locomotion` lengthens
-# the stride itself): the knee and heel carried higher, the arms pumping
-# further from the shoulder, more lean, the trunk turning a little less
-# (a rifle carried across the chest rides it, and the off hand on it).
-RUN_TABLE = _table("cmu_run")
-SPRINT = _from_mocap("Verge_Sprint", RUN_TABLE, round(RUN_TABLE["seconds"] * 30), lean=0.19, lift=1.15,
-		arm_swing=1.25, twist=0.85, chest=0.85, arm_ahead=0.3,
-		elbow_keep=0.65, tuck=0.85)
+# strides) driven harder with forward knee drive (`knee_drive`,
+# `stride_ahead`), forward hip lead, outward elbow room, and a dynamic
+# hip-to-lip arm pump while keeping the trunk and ankle envelope safe
+# for carried weapons and `JointLimits`.
+RUN_TABLE = _table("cmu_run", plant=0.030)
+SPRINT = _from_mocap("Verge_Sprint", RUN_TABLE, round(RUN_TABLE["seconds"] * 30), lean=0.19,
+		stride_ahead=1.22, stride_behind=1.04, lift=1.22, knee_drive=0.26,
+		hips_ahead=0.025, hips_up=0.0,
+		arm_swing=1.34, arm_ahead=0.26, arm_out=0.06, across=0.52,
+		elbow_keep=0.50, elbow_open=0.16, back_open=0.0, tuck=0.72,
+		twist=0.84, chest=0.84, bounce=1.0, pelvis=1.06)
 
 CLIPS = [RUN, SPRINT]
