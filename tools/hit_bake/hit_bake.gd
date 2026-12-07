@@ -230,8 +230,13 @@ func _thin(points: PackedVector3Array) -> PackedVector3Array:
 
 
 func _settle(frames: int) -> void:
-	for i in frames:
+	var elapsed := 0.0
+	var target := float(frames) / 60.0
+	var n := 0
+	while n < frames or elapsed < target:
 		await get_tree().process_frame
+		elapsed += get_process_delta_time()
+		n += 1
 
 
 ## What of the body is drawn, as {group key: {"tag", "points"}} in the

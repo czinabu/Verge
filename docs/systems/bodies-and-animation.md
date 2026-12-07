@@ -792,7 +792,7 @@ date in the same PR.
   drawn in both views. Every human body carries a canonical Y-up `Root`
   (`Transform3D.IDENTITY` at rest) and 6 leaf limb twist bones
   (`UpperArmTwist.L/R`, `LowerArmTwist.L/R`, `UpperLegTwist.L/R`, built by
-  `tools/human_rig/upgrade_rig.gd`): `JointLimits.apply_twist_bones` drives
+  `tools/human_rig/upgrade_rig.py`): `JointLimits.apply_twist_bones` drives
   distal forearm pronation follow and proximal upper-arm/thigh counter-twist
   every frame at all distances (even past `joint_limit_range`), while
   `Locomotion._turn_spine` distributes trunk lean across `Abdomen`/`Torso`/`Chest`

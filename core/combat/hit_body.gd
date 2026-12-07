@@ -222,19 +222,25 @@ static func bounds(actor: Actor) -> Array:
 	return [centre, radius]
 
 
-## How far the body's zones reach out from where it stands toward `toward`,
-## flat (for a blade's reach on a big beast): the gap from `toward` to the
-## nearest zone, level.
+## How far the body's hull/trunk zones reach out from where it stands toward
+## `toward`, flat (for a blade's reach on a big beast): the gap from `toward`
+## to the nearest non-limb zone, level. Skipping "limb" keeps a person's
+## outstretched rifle forearm from extending melee reach past `HIT_ALLOWANCE`
+## (`docs/systems/hit-zones.md`).
 static func flat_gap(actor: Actor, toward: Vector3, feet: Variant = null) -> float:
 	var at: Vector3 = actor.global_position if feet == null else feet
 	var flat := Vector3(toward.x, 0.0, toward.z)
 	var gap := INF
+	var any_gap := INF
 	for zone: Array in zones(actor, at):
 		var a: Vector3 = zone[1]
 		var b: Vector3 = zone[2]
 		var near := Geometry3D.get_closest_point_to_segment(flat, Vector3(a.x, 0.0, a.z), Vector3(b.x, 0.0, b.z))
-		gap = minf(gap, flat.distance_to(near) - float(zone[3]))
-	return gap
+		var d := flat.distance_to(near) - float(zone[3])
+		any_gap = minf(any_gap, d)
+		if zone[0] != "limb":
+			gap = minf(gap, d)
+	return gap if gap < INF else any_gap
 
 
 ## The ball `Combat.trace` finds a body by: an `Area3D` on `Actor.LAYER_HITS`
