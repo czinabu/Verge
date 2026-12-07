@@ -1,9 +1,9 @@
 extends RefCounted
-## The bought-in hero model (`assets/hero`, see its README.md): the
-## Scrapper rides the enduro with a steering front end, or the scrambler
-## without the file, quietly. The bought-in guns are gone: the Carbine, the
-## DMR and the Service Pistol wear models built for the game. `-- --groups hero_models`
-## runs just these.
+## Our own hero models (`Verge_*` weapons and the Scrapper's enduro): the
+## Scrapper rides the Blender-built enduro with a steering front end, or the
+## scrambler without the file, quietly. The bought-in guns are gone: the
+## Carbine, the DMR and the Service Pistol wear models built for the game.
+## `-- --groups hero_models` runs just these.
 
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const VehicleModel := preload("res://core/vehicle/vehicle_model.gd")

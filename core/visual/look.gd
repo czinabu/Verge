@@ -462,9 +462,9 @@ const GUN_MODELS := [
 	["starter", "Verge_Scrap.glb", 0.0],
 	["rifle", "Verge_Carbine.glb", 0.0],
 ]
-## Bought-in hero models with their own painted maps (`assets/hero`,
-## built by `tools/hero_models`): now only the Scrapper's enduro.
-const HERO := "res://assets/hero/"
+## Vehicles built for this game in Blender (`tools/blender/vehicles/`):
+## each carries its own CC0 materials (`assets/vehicles/verge/`).
+const OWN_VEHICLES := "res://assets/vehicles/verge/"
 const DEFAULT_GUN := "AR_3.glb"
 ## Guns built for this game in Blender (`tools/blender/build_guns.py`):
 ## files named `Verge_*`, kept here. Each carries its own materials and
@@ -763,10 +763,9 @@ func warm_people() -> void:
 		for path in paths:
 			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 				_warming.append(path)
-	# The hero model too (the Scrapper's bike): 300 ms to a second of
-	# painted textures, which the first showroom that shows it otherwise
-	# loads in its frame.
-	var heroes: Array[String] = [HERO + "Enduro.glb"]  # `VehicleModel.ENDURO`
+	# The Scrapper's enduro model too: painted PBR textures, which the
+	# first showroom that shows it otherwise loads in its frame.
+	var heroes: Array[String] = [OWN_VEHICLES + "Verge_Scrapper.glb"]  # `VehicleModel.ENDURO`
 	for path in heroes:
 		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
 			_warming.append(path)

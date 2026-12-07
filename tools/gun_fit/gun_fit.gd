@@ -220,7 +220,7 @@ func _dump(id: String, pose: String, p: Actor, skel: Skeleton3D, gun: Gun, contr
 	var file := str(model.get_meta("gun_file", "")) if model != null else ""
 	var glb := model.get_child(0) as Node3D if model != null and model.get_child_count() > 0 else null
 	var src := ""
-	for root in [Look.OWN_GUNS, Look.HERO, Look.WEAPONS]:
+	for root in [Look.OWN_GUNS, Look.WEAPONS]:
 		if ResourceLoader.exists(root + file):
 			src = ProjectSettings.globalize_path(root + file)
 			break

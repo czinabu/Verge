@@ -6,8 +6,7 @@ required, and they can ship in a commercial game. The font is under the SIL
 Open Font License. Credit is given here anyway.
 
 Only add assets whose license allows redistribution in a public repository,
-and add a row for each new source. The one exception is `assets/hero`
-(Fab Standard License), kept here only because the repository is private.
+and add a row for each new source.
 
 | Folder | What | Author | License | Source |
 | --- | --- | --- | --- | --- |
@@ -54,17 +53,17 @@ and add a row for each new source. The one exception is `assets/hero`
 
 `assets/branding` (the placeholder logo: `icon.png`, `icon.ico`, `splash.png`) was made for this project by `assets/branding/make_logo.py` and is CC0; the splash sets its name in Oxanium.
 
-## Hero models (Fab Standard License)
+## Project-built 3D models (CC0 1.0)
 
 | Folder | What | Author | License | Source |
 | --- | --- | --- | --- | --- |
-| `assets/hero` (see its `README.md`: committed only while this repository is private) | Post Apocalyptic Motorcycle, Rigged Off Road Enduro Bike (`Enduro`), each turned, baked and repacked by `tools/hero_models` with its maps shrunk to 2048 or less | RetroStyle Games | Fab Standard License (free listings, Personal tier): royalty-free, commercial use, may ship inside the game but not be handed out as loose files | https://www.fab.com/listings/2ba45f8e-de1d-40c0-b306-3d68839f3d32 |
+| `assets/vehicles/verge/Verge_Scrapper.glb` | Scrapper off-road enduro motorcycle (`Verge_Scrapper.glb`, 13 parts, procedural PBR materials in Blender) | Project Verge (`tools/blender/vehicles/scrapper.py`) | CC0 1.0 | Original project work |
+| `assets/props/debris/`, `assets/props/scans/`, `assets/props/rocks/cliff_*.glb` | Battlefield debris (21 meshes), set pieces (19 meshes), and stratified cliff outcrops (3 meshes), textured via shared CC0 maps in `assets/textures/` | Project Verge (`tools/blender/props/build_props.py`, `build_cliffs.py`) | CC0 1.0 | Original project work |
 
 ## Sounds
 
 | Folder | What | Author | License | Source |
 | --- | --- | --- | --- | --- |
-| `assets/props/debris`, `assets/props/scans`, `assets/props/rocks` `cliff_*` (the repository is private; see `assets/props/debris/README.md`) | Rubble, litter, barricade walls, barrels, scrap, broken concrete, burnt trees and cliff scans, converted by `tools/megascans` | Quixel Megascans (free on Fab) | Fab Standard License: free, commercial use, any engine, no attribution; may ship inside the game but not be handed out as loose files | https://www.fab.com/sellers/Quixel |
 | `assets/sounds` (not in this repository, see its `README.md`) | Clips from Extreme Winds Vol. 1 (344 Audio), Sci-Fi Drones (Cinematic Sound Design) and Effective Trailer Booms Vol. 2 (Federico Soler), cut, filtered and looped | Sonniss #GameAudioGDC 2026 bundle | Sonniss GDC bundle license: royalty-free, commercial use, no attribution; may ship inside the game but not be sold or handed out as they come | https://gdc.sonniss.com |
 
 | `assets/sounds/world` (`step_*`: footsteps on hard ground, dirt, snow, grass and wood; `engine_*`: the ground, hover and air engine loops) | Impact Sounds (`footstep_*`) and Sci-Fi Sounds (`spaceEngineLow_004`, `spaceEngineSmall_002`, `spaceEngineLarge_002`), cut, mixed (the dirt steps are the concrete taps dulled with a little of the grass under them), made mono and crossfaded into loops by `assets/sounds/world/make_world_sounds.py` | Kenney (www.kenney.nl) | CC0 1.0 | https://kenney.nl/assets/impact-sounds, https://kenney.nl/assets/sci-fi-sounds (fetched from the GitHub mirror `series-ai/jam-ready-assets`, which carries each pack's CC0 `License.txt`) |

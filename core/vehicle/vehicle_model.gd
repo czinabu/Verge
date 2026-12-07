@@ -19,11 +19,11 @@ extends RefCounted
 ##                         a fat rear tyre on a one-sided swing arm.
 ##              junker     a café racer welded from salvage: a drum tank, a
 ##                         bullet nose, stacked cells, twin low pipes.
-##              enduro     a bought-in model, not greybox: a battered
-##                         off-road enduro with its own painted, worn PBR
-##                         materials (`assets/hero/Enduro.glb`, built by
-##                         `tools/hero_models`). `Look` leaves its materials
-##                         alone ("own_look"). The Scrapper.
+##              enduro     our Blender-built off-road enduro with its own
+##                         CC0 PBR materials (`assets/vehicles/verge/Verge_Scrapper.glb`,
+##                         built by `tools/blender/vehicles/scrapper.py`).
+##                         `Look` leaves its materials alone ("own_look").
+##                         The Scrapper.
 ##   hoverbike  ducted     one hull over two big open ducted fans whose rotors
 ##                         spin ("Rotor*"), a tall rudder over the rear one.
 ##                         The Raider.
@@ -433,20 +433,17 @@ func _scrambler() -> Node3D:
 
 # --- The enduro (the Scrapper) ---------------------------------------------------
 
-const ENDURO := "res://assets/hero/Enduro.glb"
+const ENDURO := "res://assets/vehicles/verge/Verge_Scrapper.glb"
 ## The wheels' radius in the model as built: it stands on y = 0 with its
-## axles 1.5 m apart, facing -Z (`tools/hero_models`).
+## axles 1.5 m apart, facing -Z (`tools/blender/vehicles/scrapper.py`).
 const ENDURO_WHEEL := 0.359
 
-## A bought-in enduro: the body and swing arm as they come; its front end
-## (fork, bars, lamp and front hub, cut out by `tools/hero_models` as "Fork"
-## and "ForkHub") turns on the steering head with the front wheel; and the
-## wheels are "Wheel..." nodes whose "Spin" turns with the speed. Its bars
-## stand higher than the greybox bodies', so it gives the rider its own
-## grips (the model's "grip_points" meta, `Vehicle.build_visual`). Its
-## license lets it ship inside the game but not be handed out as a loose
-## file, so it is committed only while the repository is private
-## (`assets/hero/README.md`); without it the Scrapper wears the scrambler.
+## Our own Blender-built enduro: the body and swing arm as they come; its
+## front end (`Fork`, `ForkFender`, `ForkBars`, `ForkLamp`) turns on the
+## steering head with the front wheel (`Wheel_Front`), and both `Wheel_*`
+## nodes spin with speed. Its bars stand higher than the greybox bodies', so
+## it gives the rider its own grips (the model's "grip_points" meta,
+## `Vehicle.build_visual`). Without it the Scrapper wears the scrambler.
 const ENDURO_GRIPS: Array[Vector3] = [Vector3(-0.3, 1.36, -0.28), Vector3(0.3, 1.36, -0.28)]
 const ENDURO_HEAD := Vector3(0, 1.06, -0.43)
 const ENDURO_AXLE := Vector3(0, 0.36, -0.75)

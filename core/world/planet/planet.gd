@@ -100,8 +100,8 @@ static func ground_material(type: PlanetType) -> Material:
 
 
 ## The ground's material for one scanned rock (`PlanetProps.SCANS`): the
-## same layers and settings, over the rock's own scan (its normal map and
-## grain, `assets/props/rocks/<rock>_*.jpg`). Cached per type and rock.
+## same layers and settings, over the rock's own scan or shared CC0 rock
+## maps (`assets/textures/Rock051` or `Rock060`). Cached per type and rock.
 static func scan_material(type: PlanetType, rock: String) -> Material:
 	var key := type.id + ":" + rock
 	if _grounds.has(key):
@@ -111,8 +111,14 @@ static func scan_material(type: PlanetType, rock: String) -> Material:
 	if ground is ShaderMaterial:
 		var sm: ShaderMaterial = ground.duplicate()
 		sm.set_shader_parameter("scan_on", 1.0)
-		sm.set_shader_parameter("scan_albedo", load(PlanetProps.ROCKS + rock + "_Color.jpg"))
-		sm.set_shader_parameter("scan_normal", load(PlanetProps.ROCKS + rock + "_NormalGL.jpg"))
+		var albedo := PlanetProps.ROCKS + rock + "_Color.jpg"
+		var normal := PlanetProps.ROCKS + rock + "_NormalGL.jpg"
+		if not ResourceLoader.exists(albedo):
+			var folder := "Rock060" if rock == "cliff_coast" else "Rock051"
+			albedo = surface_path(folder, "Color")
+			normal = surface_path(folder, "NormalGL")
+		sm.set_shader_parameter("scan_albedo", load(albedo))
+		sm.set_shader_parameter("scan_normal", load(normal))
 		mat = sm
 	_grounds[key] = mat
 	return mat

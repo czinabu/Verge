@@ -27,7 +27,7 @@ const SCANS := {
 	"slab": ["rock_09", "moon_rock_04", "moon_rock_01", "moon_rock_07"],
 	# Great broken faces of rock standing out of a slope (a type asks for
 	# them with "min_slope", so they stand where the ground already breaks):
-	# the cliffs are free Megascans (`tools/megascans`).
+	# the cliffs are CC0 Blender meshes (`tools/blender/props/build_cliffs.py`).
 	"outcrop": ["cliff_sharp", "rock_face_01", "cliff_quarry", "rock_face_02"],
 }
 

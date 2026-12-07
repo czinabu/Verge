@@ -114,7 +114,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 				barrage.call("_step", 1.0 / 60.0)
 				await v.get_tree().process_frame
 		await v._shot(out_dir.path_join("ashfront_blasts.png"))
-	# Rubble close up (`GroundDress`, scanned where the Megascans are in):
+	# Rubble close up (`GroundDress`, using CC0 debris meshes):
 	# heaps and pieces spilled against a building, from a few steps off.
 	if only == "" or "rubble" in only.split(","):
 		# The plain building farthest out, seen from the open field side.
