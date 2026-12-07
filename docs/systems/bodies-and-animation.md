@@ -57,12 +57,20 @@ date in the same PR.
   the first person view bobs the less too. Running leans forward with
   speed (Caleb: the jog and run did not lean at all;
   `Locomotion._run_lean_pose`, the "RunLean" hook, before the legs turn
-  to travel): the trunk tips from the bottom of the spine by `jog_lean`
-  at a jog's pace (from `lean_from` m/s) up to `run_sprint_lean` flat
-  out, on the smoothed forward share of the body's own velocity, eased
-  at `run_lean_rate`, `run_lean_aimed` of it in the sights, none crouched,
-  sliding, airborne, riding or dead (`_run_lean_wanted`). Only the spine
-  leans: the whole body pitched from the hips straightened the knees.
+  to travel): the trunk tips from the bottom of the spine (`_spine[0]`) by
+  `jog_lean` at a jog's pace (from `lean_from` m/s) up to
+  `run_sprint_lean` flat out, on the smoothed forward share of the body's
+  own velocity, eased exponentially by `run_lean_rate`, `run_lean_aimed`
+  of it in the sights, none crouched, sliding, airborne, riding or dead
+  (`_run_lean_wanted`). Only the spine leans from `_spine[0]`: the whole
+  body pitched from the hips straightened the knees and pushed ankles into
+  clamping. Switching between gaits blends over `ActorSkin.gait_blend`
+  (0.26 s) while preserving stride phase, uses a `1.04` hysteresis floor
+  in `_sprinting`, eases any residual stride-stretch lean
+  (`_stride_lean_w`), and skips transient walk flashes during
+  `stand <-> jog/sprint` acceleration or braking. Running hands take a
+  relaxed, mirrored loose fist (`mirror_fist` in `tools/blender/keyer.py`)
+  so gloved fingers stay naturally curled.
   The carried gun turns with it about the same bone
   (`WeaponArm._lean_carry`, `carry_lean_share`), or the shoulders came
   forward over the hands and the upper arms' plates sank into the

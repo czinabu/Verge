@@ -293,8 +293,9 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 		# Both fists the square stand's half-closed hands, curled tight
 		# alike (a blade's grip on one and a mirrored copy on the other set
 		# the two wrists apart).
-		"fist": "Idle_Stand",
-		"fist_tight": 1.0,
+		"fist": "Sword_Idle",
+		"fist_tight": 0.48,
+		"mirror_fist": True,
 		"knees_follow": True,
 		"knee_out": 0.0,
 		"absolute_legs": True,
@@ -345,8 +346,8 @@ RUN_TABLE = _table("cmu_run", plant=0.030)
 SPRINT = _from_mocap("Verge_Sprint", RUN_TABLE, round(RUN_TABLE["seconds"] * 30), lean=0.19,
 		stride_ahead=1.22, stride_behind=1.04, lift=1.22, knee_drive=0.26,
 		hips_ahead=0.025, hips_up=0.0,
-		arm_swing=1.34, arm_ahead=0.26, arm_out=0.02, across=0.56,
-		elbow_keep=0.50, elbow_open=0.12, back_open=0.0, tuck=0.62,
+		arm_swing=1.34, arm_ahead=0.26, arm_out=0.06, across=0.52,
+		elbow_keep=0.50, elbow_open=0.16, back_open=0.0, tuck=0.72,
 		twist=0.84, chest=0.84, bounce=1.0, pelvis=1.06)
 
 CLIPS = [RUN, SPRINT]

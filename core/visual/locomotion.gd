@@ -142,6 +142,7 @@ var run_lean_body := 0.0
 var run_lean_drop := 0.25
 var run_lean_chest_back := 0.0
 var _run_lean := 0.0
+var _stride_lean_w := 1.0
 var stride_rate := 3.0
 ## The run settled (Caleb: it looked hoppy, and what is on the back swung
 ## about). Over a run or sprint clip on the ground (`_settle_run`,
@@ -991,13 +992,20 @@ func _bone_position(bone: int, anim: Animation, tracks: Dictionary, time: float)
 ## `armed` means a gun is up, which runs forward with the gun-holding clip.
 ## `current` and `current_sign` are what is playing now. `sprint` asks for
 ## the sprint clip, taken while the travel is near enough straight ahead
-## and no gun is up.
-func choose(local_velocity: Vector3, armed: bool, current := "", current_sign := 1.0, sprint := false) -> Dictionary:
+## and no gun is up. `target_speed` is the optional instantaneous horizontal
+## speed used to skip a transient walk flash when accelerating past walk speed
+## or decelerating to a stop.
+func choose(local_velocity: Vector3, armed: bool, current := "", current_sign := 1.0, sprint := false, target_speed := -1.0) -> Dictionary:
 	var flat := Vector3(local_velocity.x, 0.0, local_velocity.z)
 	var speed := flat.length()
 	if speed < move_threshold or gaits.is_empty():
 		return {}
-	var walking: bool = gaits.has("walk") and speed < gaits["walk"].length() * walk_ceiling
+	var goal: float = speed if target_speed < 0.0 else target_speed
+	var walk_cutoff: float = (gaits["walk"] as Vector3).length() * walk_ceiling if gaits.has("walk") else 0.0
+	if goal < move_threshold and speed < walk_cutoff * 0.6 and current in ["run", "sprint", "move_gun"]:
+		return {}
+	var walking: bool = gaits.has("walk") and speed < (walk_cutoff * 1.08 if current == "walk" else walk_cutoff) \
+			and (current == "walk" or goal < walk_cutoff) and goal >= move_threshold
 	var keys := WALK_KEYS if walking else RUN_KEYS
 	var candidates: Array[String] = []
 	for key: String in keys:
@@ -1051,7 +1059,8 @@ func update(delta: float) -> void:
 	var local := actor.global_basis.orthonormalized().inverse() * actor.velocity
 	velocity = velocity.lerp(local, 1.0 - exp(-velocity_follow * delta))
 	_still_delta += delta
-	_run_lean = move_toward(_run_lean, _run_lean_wanted(), run_lean_rate * delta * maxf(absf(_run_lean_wanted() - _run_lean), 0.05) * 4.0)
+	_run_lean = lerpf(_run_lean, _run_lean_wanted(), 1.0 - exp(-run_lean_rate * 2.0 * delta))
+	_stride_lean_w = move_toward(_stride_lean_w, 0.0 if _sprint_clip() else 1.0, 5.0 * delta)
 	_cut_lean = lerpf(_cut_lean, _cut_lean_wanted(delta), 1.0 - exp(-cut_lean_rate * delta))
 	_cut_velocity = Vector3(actor.velocity.x, 0.0, actor.velocity.z)
 	twist = move_toward(twist, twist_target, twist_rate * delta * maxf(absf(twist_target - twist), 0.15))
@@ -1623,8 +1632,8 @@ func _stretch_stride() -> void:
 	for leg in [_lead, _trail]:
 		if leg.size() == 3:
 			_reach(leg, skeleton.get_bone_global_pose(leg[2]).origin)
-	if not _spine.is_empty() and not _sprint_clip():
-		var lean := sprint_lean * clampf((stride - 1.0) / maxf(max_stride - 1.0, 0.01), 0.0, 1.0)
+	if not _spine.is_empty() and _stride_lean_w > 0.001:
+		var lean := sprint_lean * clampf((stride - 1.0) / maxf(max_stride - 1.0, 0.01), 0.0, 1.0) * _stride_lean_w
 		var right := (to_skeleton * Basis(Vector3.UP, twist) * Vector3.RIGHT).normalized()
 		var pose := skeleton.get_bone_global_pose(_spine[0])
 		pose.basis = Basis(right, -lean) * pose.basis

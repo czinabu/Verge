@@ -232,6 +232,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			share = spec["fist_tight"] if not name.startswith("Thumb") else 1.0 + (spec["fist_tight"] - 1.0) * 0.4
 			q = Quaternion(axis, angle * share)
 			fist[name] = Matrix.Translation(m.to_translation()) @ q.to_matrix().to_4x4()
+	if spec.get("mirror_fist", False):
+		for name in list(fist.keys()):
+			if name.endswith(".L"):
+				other = fist.get(name[:-2] + ".R")
+				if other is not None:
+					q = other.to_quaternion()
+					mirrored = Quaternion((q.w, q.x, -q.y, -q.z))
+					fist[name] = Matrix.Translation(fist[name].to_translation()) @ mirrored.to_matrix().to_4x4()
 	base.update(fist)
 	action = bpy.data.actions.new(spec["name"])
 	arm.animation_data.action = action

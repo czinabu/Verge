@@ -77,7 +77,7 @@ var aim_release_hold := 0.25
 ## its sprint carry, fully by the second.
 var sprint_from := Vector2(1.08, 1.35)
 ## Blend times, in seconds: between two gaits, into or out of a stand, else.
-var gait_blend := 0.2
+var gait_blend := 0.26
 var stand_blend := 0.35
 var cut_blend := 0.15
 ## A knockdown (`_show_knocked_down`): the most the fall to the ground and
@@ -1694,7 +1694,8 @@ func _update(delta: float) -> void:
 	# Read from velocity alone, so a remote player, whose velocity comes with
 	# each state from the server, moves its legs the same as a local one.
 	var gait: Dictionary = {} if actor.vehicle != null or _glide > 0.0 else \
-			locomotion.choose(locomotion.velocity, armed, _current, _current_sign, _sprinting(weapon))
+			locomotion.choose(locomotion.velocity, armed, _current, _current_sign, _sprinting(weapon),
+					Vector2(actor.velocity.x, actor.velocity.z).length())
 	var airborne := is_airborne()
 	# Crouched on the ground, the hips and legs take the pack's crouch
 	# under whatever the arms are doing (`Locomotion._crouch_legs_clip`).
@@ -1754,7 +1755,7 @@ func _sprinting(weapon: Weapon) -> bool:
 		pace *= actor.flight.ground_speed_mult
 	pace *= actor.carry_speed
 	var ahead := -flat.z / flat.length()
-	return ahead > 0.6 and flat.length() / maxf(pace, 0.1) > (1.0 if _current == "sprint" else sprint_from.x)
+	return ahead > 0.6 and flat.length() / maxf(pace, 0.1) > (1.04 if _current == "sprint" else sprint_from.x)
 
 
 ## True while `weapon` (a gun) is in a fight: shooting or aiming now or in
