@@ -84,23 +84,15 @@ jobs:
             templates/linux_release.x86_64 templates/linux_debug.x86_64 templates/version.txt -d "$dest"
       - name: Stamp the build number
         # Read by the game's updater (Updater.BUILD_SETTING); never committed.
-        # Builds of main also carry the bug report webhook
-        # (BugReport.WEBHOOK_SETTING) from the repository secret; a pull
-        # request's build keeps its reports on the tester's computer.
-        # They also carry the crash reporting address (CrashReport.DSN_SETTING)
-        # from the repository secret SENTRY_DSN; a build without it reports
-        # nothing.
+        # Builds of main also carry the crash reporting address
+        # (CrashReport.DSN_SETTING) from the repository secret SENTRY_DSN; a
+        # build without it reports nothing. Bug-report Discord webhooks are not
+        # stamped into unencrypted packs; reports stay under user://reports.
         env:
-          REPORT_WEBHOOK: ${{ github.event_name == 'push' && secrets.BUG_REPORT_WEBHOOK || '' }}
           SENTRY_DSN: ${{ github.event_name == 'push' && secrets.SENTRY_DSN || '' }}
         run: |
           printf '\n[ares]\n\nbuild/number=%s\nbuild/commit="%s"\n' \
             "$GITHUB_RUN_NUMBER" "$(git rev-parse --short HEAD)" >> project.godot
-          case "$REPORT_WEBHOOK" in
-            https://discord.com/api/webhooks/*) printf 'report/webhook="%s"\n' "$REPORT_WEBHOOK" >> project.godot ;;
-            "") echo "No bug report webhook for this build" ;;
-            *) echo "::warning::BUG_REPORT_WEBHOOK is not a Discord webhook URL; reports stay on the tester's computer" ;;
-          esac
           case "$SENTRY_DSN" in
             https://*@*/*) printf 'report/sentry_dsn="%s"\n' "$SENTRY_DSN" >> project.godot ;;
             "") echo "No crash reporting address for this build" ;;
@@ -112,12 +104,14 @@ jobs:
           "$GODOT" --headless --path . --export-release "Windows Client" build/windows/Verge.exe
           test -s build/windows/Verge.exe
           test -s build/windows/Verge.pck
+          test -s build/windows/libgdsqlite.windows.template_release.x86_64.dll
       - name: Zip
         id: zip
         run: |
           name="Verge-windows-$(git rev-parse --short HEAD)"
           mkdir -p "dist/$name"
-          cp build/windows/Verge.exe build/windows/Verge.pck "dist/$name/"
+          cp build/windows/Verge.exe build/windows/Verge.pck \
+            build/windows/libgdsqlite.windows.template_release.x86_64.dll "dist/$name/"
           cp .github/playtest/PLAYTEST-README.txt "dist/$name/"
           echo "$name (commit $(git rev-parse HEAD))" > "dist/$name/BUILD.txt"
           (cd dist && zip -qr "$name.zip" "$name")
@@ -147,9 +141,11 @@ jobs:
           "$GODOT" --headless --path . --export-release "Linux Client" build/linux/Verge.x86_64
           test -s build/linux/Verge.x86_64
           test -s build/linux/Verge.pck
+          test -s build/linux/libgdsqlite.linux.template_release.x86_64.so
           name="Verge-linux-$(git rev-parse --short HEAD)"
           mkdir -p "dist-linux/$name"
-          cp build/linux/Verge.x86_64 build/linux/Verge.pck "dist-linux/$name/"
+          cp build/linux/Verge.x86_64 build/linux/Verge.pck \
+            build/linux/libgdsqlite.linux.template_release.x86_64.so "dist-linux/$name/"
           chmod +x "dist-linux/$name/Verge.x86_64"
           cp .github/playtest/PLAYTEST-README-linux.txt "dist-linux/$name/PLAYTEST-README.txt"
           echo "$name (commit $(git rev-parse HEAD))" > "dist-linux/$name/BUILD.txt"
@@ -172,9 +168,11 @@ jobs:
           mkdir -p build/windows-dev
           "$GODOT" --headless --path . --export-release "Windows Dev" build/windows-dev/VergeDev.exe
           test -s build/windows-dev/VergeDev.exe
+          test -s build/windows-dev/libgdsqlite.windows.template_release.x86_64.dll
           name="VergeDev-windows-$(git rev-parse --short HEAD)"
           mkdir -p "dist-dev/$name"
-          cp build/windows-dev/VergeDev.exe build/windows-dev/VergeDev.pck "dist-dev/$name/"
+          cp build/windows-dev/VergeDev.exe build/windows-dev/VergeDev.pck \
+            build/windows-dev/libgdsqlite.windows.template_release.x86_64.dll "dist-dev/$name/"
           (cd dist-dev && zip -qr "$name.zip" "$name")
           echo "DEV_NAME=$name" >> "$GITHUB_ENV"
       - name: Dev update manifests
@@ -214,9 +212,11 @@ jobs:
           fi
           test -s build/linux-dev/VergeDev.x86_64
           test -s build/linux-dev/VergeDev.pck
+          test -s build/linux-dev/libgdsqlite.linux.template_release.x86_64.so
           name="VergeDev-linux-$(git rev-parse --short HEAD)"
           mkdir -p "dist-dev-linux/$name"
-          cp build/linux-dev/VergeDev.x86_64 build/linux-dev/VergeDev.pck "dist-dev-linux/$name/"
+          cp build/linux-dev/VergeDev.x86_64 build/linux-dev/VergeDev.pck \
+            build/linux-dev/libgdsqlite.linux.template_release.x86_64.so "dist-dev-linux/$name/"
           chmod +x "dist-dev-linux/$name/VergeDev.x86_64"
           echo "$name (commit $(git rev-parse HEAD))" > "dist-dev-linux/$name/BUILD.txt"
           tar -C dist-dev-linux -czf "dist-dev-linux/$name.tar.gz" "$name"
@@ -240,22 +240,57 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip="dist/${{ steps.zip.outputs.name }}.zip"
+          lin="dist/${{ steps.linux.outputs.name }}.tar.gz"
+          title="Verge latest build ($(git rev-parse --short HEAD), $(date -u '+%Y-%m-%d %H:%M UTC'))"
           notes="Newest main, built automatically on every merge: ${{ steps.zip.outputs.name }} (build $GITHUB_RUN_NUMBER). Run Verge-Setup.exe once (or unzip the zip somewhere you can write to): it keeps itself up to date from here (Verge.pck and update.json are what it downloads). Then join the host from the phone's Servers app (P). Everyone, host included, must be on the same build (the name of the zip). On Linux: unpack Verge-linux-*.tar.gz somewhere you can write to and run Verge.x86_64: it keeps itself up to date from here too (Verge-linux.pck and update-linux.json). Installed it back when it was called Project Ares? It keeps updating as it is, saves and all; run Verge-Setup.exe once to move it to the new name."
-          # Recreate the release every time: editing it in place keeps the
-          # original publish date, so the page would look hours out of date.
-          gh release delete latest --cleanup-tag -y || true
-          gh release create latest dist/Verge-Setup.exe "$zip" "dist/${{ steps.linux.outputs.name }}.tar.gz" dist/Verge.pck dist/update.json dist/Verge-linux.pck dist/update-linux.json --prerelease --target "$GITHUB_SHA" \
-            --title "Verge latest build ($(git rev-parse --short HEAD), $(date -u '+%Y-%m-%d %H:%M UTC'))" --notes "$notes"
+          # Update in place without deleting the release so updaters never hit a 404 window;
+          # upload packs before manifests so a manifest never points ahead of its pack.
+          if gh release view latest >/dev/null 2>&1; then
+            git tag -f latest "$GITHUB_SHA"
+            git push -f origin refs/tags/latest
+            gh release upload latest dist/Verge-Setup.exe "$zip" "$lin" dist/Verge.pck dist/Verge-linux.pck --clobber
+            gh release upload latest dist/update.json dist/update-linux.json --clobber
+            gh release edit latest --title "$title" --notes "$notes"
+            keep_win="$(basename "$zip")"
+            keep_lin="$(basename "$lin")"
+            for old in $(gh release view latest --json assets --jq '.assets[].name'); do
+              case "$old" in
+                Verge-windows-*.zip) [ "$old" = "$keep_win" ] || gh release delete-asset latest "$old" -y ;;
+                Verge-linux-*.tar.gz) [ "$old" = "$keep_lin" ] || gh release delete-asset latest "$old" -y ;;
+              esac
+            done
+          else
+            gh release create latest dist/Verge-Setup.exe "$zip" "$lin" dist/Verge.pck dist/Verge-linux.pck dist/update.json dist/update-linux.json --prerelease --target "$GITHUB_SHA" \
+              --title "$title" --notes "$notes"
+          fi
       - name: Update the rolling dev release
         # The dev build (every world) updates from here, never from "latest".
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          win="$(ls dist-dev/*.zip | head -n 1)"
+          lin="$(ls dist-dev-linux/*.tar.gz | head -n 1)"
+          title="Verge dev build ($(git rev-parse --short HEAD), $(date -u '+%Y-%m-%d %H:%M UTC'))"
           notes="Dev build of newest main (every world, nothing held back), build $GITHUB_RUN_NUMBER. Not the playtest build: that is on the \"latest\" release. Windows: unzip VergeDev-windows-*.zip somewhere you can write to and run VergeDev.exe. Linux: unpack VergeDev-linux-*.tar.gz somewhere you can write to and run VergeDev.x86_64. Either keeps itself up to date from here, and only ever takes dev builds."
-          gh release delete dev-latest --cleanup-tag -y || true
-          gh release create dev-latest dist-dev/*.zip dist-dev-linux/*.tar.gz dist-dev-update/* --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "Verge dev build ($(git rev-parse --short HEAD), $(date -u '+%Y-%m-%d %H:%M UTC'))" --notes "$notes"
+          if gh release view dev-latest >/dev/null 2>&1; then
+            git tag -f dev-latest "$GITHUB_SHA"
+            git push -f origin refs/tags/dev-latest
+            gh release upload dev-latest "$win" "$lin" dist-dev-update/*.pck --clobber
+            gh release upload dev-latest dist-dev-update/*.json --clobber
+            gh release edit dev-latest --title "$title" --notes "$notes"
+            keep_win="$(basename "$win")"
+            keep_lin="$(basename "$lin")"
+            for old in $(gh release view dev-latest --json assets --jq '.assets[].name'); do
+              case "$old" in
+                VergeDev-windows-*.zip) [ "$old" = "$keep_win" ] || gh release delete-asset dev-latest "$old" -y ;;
+                VergeDev-linux-*.tar.gz) [ "$old" = "$keep_lin" ] || gh release delete-asset dev-latest "$old" -y ;;
+              esac
+            done
+          else
+            gh release create dev-latest "$win" "$lin" dist-dev-update/* --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          fi
       - name: Draft release
         if: github.event_name == 'workflow_dispatch' && inputs.release
         env:

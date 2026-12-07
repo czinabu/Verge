@@ -34,6 +34,7 @@ Unicode true
 !define NAME "Verge"
 !define EXE "Verge.exe"
 !define PACK "Verge.pck"
+!define SQLITE "libgdsqlite.windows.template_release.x86_64.dll"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Verge"
 ; The install from before the rename (ProjectAres.exe in Programs\Project Ares).
 !define OLD_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ProjectAres"
@@ -82,6 +83,7 @@ old_done:
   SetOutPath "$INSTDIR"
   File "${SRC}\${EXE}"
   File "${SRC}\${PACK}"
+  File "${SRC}\${SQLITE}"
   File "${SRC}\PLAYTEST-README.txt"
   ; A pack the updater left half swapped in an older install.
   Delete "$INSTDIR\${PACK}.new"
@@ -116,6 +118,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\${PACK}"
   Delete "$INSTDIR\${PACK}.new"
+  Delete "$INSTDIR\${SQLITE}"
   Delete "$INSTDIR\PLAYTEST-README.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

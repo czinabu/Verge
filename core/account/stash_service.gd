@@ -63,6 +63,8 @@ const TOKEN_LIFE := 12.0 * 3600.0
 ## letters make 80 random bits, far past guessing.
 const RECOVERY_LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const RECOVERY_LENGTH := 16
+## Secrets/keys inside `save_dir` that must never be copied into backups.
+const BACKUP_SKIP := ["service_key", "server_identity"]
 
 ## The folder accounts live in: the SQLite database `accounts.sqlite`
 ## (`AccountStore`), beside the clan and phone records. Old one-file-per-account
@@ -1358,12 +1360,17 @@ func backup_if_due() -> String:
 	if _last_backup >= 0.0 and now - _last_backup < backup_every:
 		return ""
 	_last_backup = now
-	var made := SafeFile.backup(save_dir, backup_dir(), backups_kept)
-	if made != "" and _store_ready() and _store.kind == "sqlite":
+	var sqlite: bool = _store_ready() and str(_store.kind) == "sqlite"
+	var skip := PackedStringArray(BACKUP_SKIP)
+	if sqlite:
 		for suffix: String in ["", "-wal", "-shm"]:
-			DirAccess.remove_absolute(made.path_join(AccountStore.FILE_NAME + suffix))
-		if not _store.backup_to(made):
-			push_warning("StashService: the accounts database could not be backed up to %s" % made)
+			skip.append(AccountStore.FILE_NAME + suffix)
+	var made := SafeFile.backup(save_dir, backup_dir(), backups_kept, skip, sqlite)
+	if made != "" and sqlite and not _store.backup_to(made):
+		push_warning("StashService: the accounts database could not be backed up to %s" % made)
+		if DirAccess.get_files_at(made).is_empty() and DirAccess.get_directories_at(made).is_empty():
+			DirAccess.remove_absolute(made)
+			made = ""
 	if made != "":
 		print("Server: backed up accounts to %s" % ProjectSettings.globalize_path(made))
 	return made

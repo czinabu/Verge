@@ -66,7 +66,9 @@ static func run(t: Node) -> void:
 	t.check(reopened.name_of(made.clan) == "Swappers" and reopened.clan_of("tamsin") == made.clan,
 			"a new server reads the clans back")
 
-	# Backups: the whole folder, once when due, the newest few kept.
+	# Backups: the whole folder, once when due, the newest few kept, private keys skipped.
+	_write_secret(dir.path_join("service_key"), "secret-service-key")
+	_write_secret(dir.path_join("server_identity/server.key"), "secret-tls-key")
 	var backed := StashService.new()
 	backed.save_dir = dir
 	backed.backups_kept = 2
@@ -77,9 +79,11 @@ static func run(t: Node) -> void:
 	restored.backup_every = 0.0
 	t.check(first != "" and FileAccess.file_exists(first.path_join(AccountStore.FILE_NAME))
 			and not FileAccess.file_exists(first.path_join(AccountStore.FILE_NAME + "-wal"))
+			and not FileAccess.file_exists(first.path_join("service_key"))
+			and not DirAccess.dir_exists_absolute(first.path_join("server_identity"))
 			and restored.load_account("tamsin") != null
 			and FileAccess.file_exists(first.path_join("clans.json")),
-			"the first backup copies every account (a clean copy of the database) and the clans")
+			"the first backup copies every account (a clean copy of the database) and the clans, skipping private keys")
 	restored.close()
 	t.check(backed.backup_if_due() == "", "the next backup waits for backup_every")
 	for i in 3:
@@ -99,3 +103,10 @@ static func run(t: Node) -> void:
 
 	t._wipe_dir(root)
 	t._wipe_dir(dir + "_backups")
+
+
+static func _write_secret(path: String, text: String) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()

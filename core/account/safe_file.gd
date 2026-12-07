@@ -61,8 +61,9 @@ static func read_json(path: String) -> Variant:
 
 ## Copies every file under `dir` (its subfolders too) into a new folder
 ## under `into`, named by the time, and deletes all but the newest `keep`
-## backups there. Returns the new folder, or "" if there was nothing to copy.
-static func backup(dir: String, into: String, keep: int) -> String:
+## backups there. Entries whose name is in `skip` are left out. Returns the
+## new folder, or "" if there was nothing to copy (unless `allow_empty`).
+static func backup(dir: String, into: String, keep: int, skip := PackedStringArray(), allow_empty := false) -> String:
 	if not DirAccess.dir_exists_absolute(dir):
 		return ""
 	var stamp := Time.get_datetime_string_from_system(true).replace(":", "").replace("-", "").replace("T", "-")
@@ -71,7 +72,7 @@ static func backup(dir: String, into: String, keep: int) -> String:
 	while DirAccess.dir_exists_absolute(target):
 		n += 1
 		target = into.path_join("%s-%d" % [stamp, n])
-	if _copy_tree(dir, target) == 0:
+	if _copy_tree(dir, target, skip) == 0 and not allow_empty:
 		DirAccess.remove_absolute(target)
 		return ""
 	prune(into, keep)
@@ -92,16 +93,20 @@ static func prune(into: String, keep: int) -> void:
 		_remove_tree(into.path_join(dirs[i]))
 
 
-static func _copy_tree(from: String, to: String) -> int:
+static func _copy_tree(from: String, to: String, skip := PackedStringArray()) -> int:
 	var copied := 0
 	DirAccess.make_dir_recursive_absolute(to)
 	for file in DirAccess.get_files_at(from):
+		if file in skip:
+			continue
 		if file.ends_with(TEMP) and FileAccess.file_exists(from.path_join(file.trim_suffix(TEMP))):
 			continue
 		if DirAccess.copy_absolute(from.path_join(file), to.path_join(file)) == OK:
 			copied += 1
 	for sub in DirAccess.get_directories_at(from):
-		copied += _copy_tree(from.path_join(sub), to.path_join(sub))
+		if sub in skip:
+			continue
+		copied += _copy_tree(from.path_join(sub), to.path_join(sub), skip)
 	return copied
 
 

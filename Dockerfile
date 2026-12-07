@@ -28,9 +28,15 @@ RUN set -eux; \
 	unzip -q -j /tmp/templates.tpz templates/linux_release.x86_64 templates/version.txt -d "$dest"; \
 	rm -f /tmp/godot.zip /tmp/templates.tpz
 
+ARG BUILD_NUMBER=0
+ARG BUILD_COMMIT=""
+
 WORKDIR /src
 COPY . .
-RUN godot --headless --path . --import \
+RUN if [ "$BUILD_NUMBER" != "0" ] || [ -n "$BUILD_COMMIT" ]; then \
+		printf '\n[ares]\n\nbuild/number=%s\nbuild/commit="%s"\n' "$BUILD_NUMBER" "$BUILD_COMMIT" >> project.godot; \
+	fi \
+	&& godot --headless --path . --import \
 	&& mkdir -p build/server \
 	&& godot --headless --path . --export-release "Linux Server" build/server/ares_server.x86_64 \
 	&& test -x build/server/ares_server.x86_64 \

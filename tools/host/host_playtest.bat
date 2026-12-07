@@ -9,7 +9,7 @@ rem the game on this PC. To update: close this window, start the game once so
 rem it updates itself, quit it, and run this again.
 
 setlocal
-set "GAME=%LOCALAPPDATA%\Programs\Project Ares\ProjectAres.exe"
+set "GAME=%LOCALAPPDATA%\Programs\Verge\Verge.exe"
 set "DATA=%USERPROFILE%\VergeServer"
 
 if not exist "%GAME%" (
