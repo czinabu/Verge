@@ -647,13 +647,18 @@ date in the same PR.
   the belt are drawn laid on the body the same way (Caleb: all the armor
   attached to the body, not floating on it): built and hung on their bone
   as before, then a copy skinned to the body part under them
-  (`ArmorModel.conform`: each vertex takes the skin's weights round the
-  point under it, smoothed over a hand's width and kept to the bones that
-  part moves, `ActorSkin._lay_on_body`) is drawn in their place, so they
-  bend with the spine and the shoulders instead of the body bending away
-  under them. That is why they sit close (carrier 6 mm, plates 2 cm off
-  the measured trunk). The hung copy stays, hidden, for what measures the
-  armor (the worn fit, the weapon arm). Limb pieces stay on their bone: a
+  (`ArmorModel.conform`: torso carrier/yoke exclude `Shoulder.L/R` so
+  clavicle movement never pulls upper chest plates, soft fabric/webbing
+  receives smoothed surface weights while connected rigid `"plate"` surfaces
+  receive uniform per-island bone weights via `_cluster_rigid_weights` so
+  plates never rubber-bend, `ActorSkin._lay_on_body`) is drawn in their
+  place, so they bend with the spine without deforming rigid plates. Forearm
+  bracers mount on `LowerArmTwist.L/R` so they turn cleanly with forearm
+  pronation, and unarmored flight rig straps scale their shoulder width
+  (`over_x`) proportionally to each build's shoulder breadth
+  (`ActorSkin._strap_paths`). That is why they sit close (carrier 6 mm,
+  plates 2 cm off the measured trunk). The hung copy stays, hidden, for
+  what measures the armor (the worn fit, the weapon arm). Limb pieces stay on their bone: a
   limb is one bone between its joints, and skinned, a pad's lapped lames
   slid through each other. `clip_check` lays and poses the torso and belt
   as the game does, and `-- --gaps` prints how far each piece stands off

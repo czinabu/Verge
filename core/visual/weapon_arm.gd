@@ -2300,11 +2300,11 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
 			var per := bones.size() / maxi(1, verts.size())
 			for k in verts.size():
-				var best := 0
+				var trunk_w := 0.0
 				for j in per:
-					if weights[k * per + j] > weights[k * per + best]:
-						best = j
-				if String(owners.get(bones[k * per + best], "")) in trunk_bones:
+					if String(owners.get(bones[k * per + j], "")) in trunk_bones:
+						trunk_w += weights[k * per + j]
+				if trunk_w > 0.5:
 					_widen(chest_rest * (at * verts[k]))
 	var bare := _trunk.duplicate()
 	for part: Variant in parts:
@@ -3042,5 +3042,3 @@ func _ride_off(at: Vector3, held: float) -> Vector3:
 func _unit() -> float:
 	var scale := skeleton.global_basis.get_scale().y if skeleton != null else 1.0
 	return 1.0 / scale if scale > 0.0001 else 1.0
-
-

@@ -309,22 +309,27 @@ static func _fill_back(now: Array[Vector3], take: Array[int], axis: Vector2, fil
 
 ## 1 trunk, 2 or 3 a thigh, 0 anything else, by the bone that moves a vertex most.
 static func _kind(skin: Skin, bones: PackedInt32Array, weights: PackedFloat32Array, v: int, per: int) -> int:
-	var best := -1
-	var most := 0.0
+	var sums := [0.0, 0.0, 0.0, 0.0]
+	var binds := skin.get_bind_count()
 	for k in per:
-		if weights[v * per + k] > most:
-			most = weights[v * per + k]
-			best = bones[v * per + k]
-	if best < 0 or best >= skin.get_bind_count():
-		return 0
-	var bone := String(skin.get_bind_name(best))
-	if bone in TRUNK_BONES:
-		return 1
-	if bone == THIGH_BONES[0]:
-		return 2
-	if bone == THIGH_BONES[1]:
-		return 3
-	return 0
+		var w := weights[v * per + k]
+		var bi := bones[v * per + k]
+		if w <= 0.0 or bi < 0 or bi >= binds:
+			continue
+		var bone := String(skin.get_bind_name(bi))
+		if bone in TRUNK_BONES:
+			sums[1] += w
+		elif bone == THIGH_BONES[0] or bone == "UpperLegTwist.L":
+			sums[2] += w
+		elif bone == THIGH_BONES[1] or bone == "UpperLegTwist.R":
+			sums[3] += w
+		else:
+			sums[0] += w
+	var best := 0
+	for i in range(1, 4):
+		if sums[i] > sums[best]:
+			best = i
+	return best
 
 
 ## Shapes one zone: slices round an upright axis through `axis` (x, z),

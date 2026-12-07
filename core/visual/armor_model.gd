@@ -1526,17 +1526,31 @@ static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Pa
 	for s in mesh.get_surface_count():
 		surfaces.append(mesh.surface_get_arrays(s))
 		materials.append(mesh.surface_get_material(s))
-	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials}
+	var rigid_list := []
+	for mat: Variant in materials:
+		rigid_list.append(_is_rigid_surface(mat))
+	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials, "rigid": rigid_list}
+
+
+static func _is_rigid_surface(mat: Variant) -> bool:
+	if mat is StandardMaterial3D:
+		var sm := mat as StandardMaterial3D
+		if sm.has_meta("finish"):
+			return str((sm.get_meta("finish") as Array)[0]) == "plate"
+		return sm.metallic >= 0.4
+	return false
 
 
 static func conform_run(job: Dictionary) -> void:
 	var to_body: Transform3D = job["to_body"]
 	var bind: Bind = job["bind"]
 	var keep: PackedInt32Array = job["keep"]
+	var rigid_list: Array = job.get("rigid", [])
 	# Pieces are flat shaded: the same corner comes again and again.
 	var seen := {}
 	var normal_basis := to_body.basis.inverse().transposed()
-	for arr: Array in job["surfaces"]:
+	for s_idx in (job["surfaces"] as Array).size():
+		var arr: Array = job["surfaces"][s_idx]
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var bones := PackedInt32Array()
 		var weights := PackedFloat32Array()
@@ -1552,6 +1566,8 @@ static func conform_run(job: Dictionary) -> void:
 			for k in 4:
 				bones[i * 4 + k] = w[0][k]
 				weights[i * 4 + k] = w[1][k]
+		if s_idx < rigid_list.size() and bool(rigid_list[s_idx]):
+			_cluster_rigid_weights(v, arr[Mesh.ARRAY_INDEX], bones, weights)
 		arr[Mesh.ARRAY_VERTEX] = v
 		if arr[Mesh.ARRAY_NORMAL] != null:
 			var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -1568,6 +1584,88 @@ static func conform_run(job: Dictionary) -> void:
 			arr[Mesh.ARRAY_TANGENT] = t
 		arr[Mesh.ARRAY_BONES] = bones
 		arr[Mesh.ARRAY_WEIGHTS] = weights
+
+
+## Groups connected vertex-cell islands on a rigid plate surface and assigns
+## each island the averaged top-4 bone weights of its vertices so hard metal
+## plates follow spine motion rigidly without rubber-bending.
+static func _cluster_rigid_weights(verts: PackedVector3Array, indices: Variant,
+		bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
+	var n := verts.size()
+	if n == 0:
+		return
+	var parent := PackedInt32Array()
+	parent.resize(n)
+	for i in n:
+		parent[i] = i
+	var find_root := func(x: int) -> int:
+		var r := x
+		while parent[r] != r:
+			r = parent[r]
+		while parent[x] != r:
+			var nxt := parent[x]
+			parent[x] = r
+			x = nxt
+		return r
+	var union := func(a: int, b: int) -> void:
+		var ra: int = find_root.call(a)
+		var rb: int = find_root.call(b)
+		if ra != rb:
+			parent[rb] = ra
+	var cell_rep := {}
+	for i in n:
+		var cell := Vector3i((verts[i] / 0.004).round())
+		if cell_rep.has(cell):
+			union.call(int(cell_rep[cell]), i)
+		else:
+			cell_rep[cell] = i
+	var idx: PackedInt32Array = indices if indices != null else PackedInt32Array()
+	if not idx.is_empty():
+		for t in range(0, idx.size(), 3):
+			var i0 := idx[t]
+			var i1 := idx[t + 1]
+			var i2 := idx[t + 2]
+			union.call(i0, i1)
+			union.call(i0, i2)
+	else:
+		for t in range(0, n - 2, 3):
+			union.call(t, t + 1)
+			union.call(t, t + 2)
+	var sums := {}
+	for i in n:
+		var r: int = find_root.call(i)
+		if not sums.has(r):
+			sums[r] = {}
+		var map: Dictionary = sums[r]
+		for k in 4:
+			var w := weights[i * 4 + k]
+			if w > 0.0:
+				var bi := bones[i * 4 + k]
+				map[bi] = float(map.get(bi, 0.0)) + w
+	var island_pack := {}
+	for r: int in sums:
+		var map: Dictionary = sums[r]
+		var pairs := []
+		for bi in map:
+			pairs.append([float(map[bi]), int(bi)])
+		pairs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		var pb := PackedInt32Array([0, 0, 0, 0])
+		var pw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		var total := 0.0
+		for k in mini(4, pairs.size()):
+			total += float(pairs[k][0])
+		for k in mini(4, pairs.size()):
+			pb[k] = int(pairs[k][1])
+			pw[k] = float(pairs[k][0]) / total if total > 1e-6 else 0.0
+		island_pack[r] = [pb, pw]
+	for i in n:
+		var r: int = find_root.call(i)
+		var pack: Array = island_pack[r]
+		var pb: PackedInt32Array = pack[0]
+		var pw: PackedFloat32Array = pack[1]
+		for k in 4:
+			bones[i * 4 + k] = pb[k]
+			weights[i * 4 + k] = pw[k]
 
 
 static func conform_finish(job: Dictionary) -> ArrayMesh:

@@ -343,7 +343,10 @@ static func _worn_kit(t: Node) -> void:
 			hung[node.name] = (node as BoneAttachment3D).bone_name
 	t.check(hung.get("Frame") == "Chest" and hung.get("Belt") == "Hips",
 			"the carrier hangs on the chest and the belt on the hips")
-	var limbs := ["UpperArm.L", "UpperArm.R", "LowerArm.L", "LowerArm.R", "UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R"]
+	var limbs := ["UpperArm.L", "UpperArm.R",
+			"LowerArmTwist.L" if skeleton.find_bone("LowerArmTwist.L") >= 0 else "LowerArm.L",
+			"LowerArmTwist.R" if skeleton.find_bone("LowerArmTwist.R") >= 0 else "LowerArm.R",
+			"UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R"]
 	t.check(limbs.all(func(b: String) -> bool: return b in hung.values()),
 			"every upper arm, forearm, thigh and shin wears its piece, hung on its bone")
 	var parts := {}
