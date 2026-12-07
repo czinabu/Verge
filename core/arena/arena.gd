@@ -1055,7 +1055,7 @@ func _on_actor_died(actor: Actor, info: DamageInfo) -> void:
 	elif state == null:
 		bots.erase(actor)
 	_dirty = true
-	get_tree().create_timer(1.0).timeout.connect(_remove_actor.bind(actor))
+	get_tree().create_timer(1.0).timeout.connect(_expire_actor.bind(actor.get_instance_id()))
 
 
 ## A dropped connection leaves at once: there is no gear to fight over, and

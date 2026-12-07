@@ -170,6 +170,8 @@ const UPDATE_URL := "https://github.com/czinabu/verge/releases/tag/latest"
 const BACK_IN_BODY := "body"
 ## Seconds a connection may take to sign in before it is dropped.
 const AUTH_TIMEOUT := 10.0
+const AUTH_WINDOW_MS := 10000
+const AUTH_LIMIT_PER_WINDOW := 12
 ## How long a connection may hear nothing before ENet drops it, in ms, at
 ## least and at most (`ENetPacketPeer.set_timeout`, `_hold_link`). ENet's
 ## own 5 s floor dropped a player whose game was still building the world
@@ -517,7 +519,8 @@ static var _hosting: Array[NetSession] = []
 ## Server: the shared home bases, across every session of this program
 ## (shared visits): owner account id -> {account id: [session, peer]}.
 static var _base_rooms := {}
-var _died_at := {}       # peer id -> msec when their last life ended in a death (server)
+var _died_at := {}       # account id -> msec when their last life ended in a death (server)
+var _auth_hits := {}     # remote ip -> Array[int] msec timestamps (server)
 var _missed := {}        # account id -> outcome of a life that ended while they were away (server)
 ## Client: back after a dropped connection, the server is putting you in the
 ## body you left standing (`_back`); `joined` follows without a `deploy`.
@@ -915,6 +918,9 @@ func _register(actor: Actor) -> int:
 func _server_auth(peer: int, data: PackedByteArray) -> void:
 	if _peer_account.has(peer) or _signing_in.has(peer):
 		return
+	if not _auth_allowed(peer):
+		_refuse(peer, "Too many sign-in attempts. Wait a moment.")
+		return
 	var hello: Variant = bytes_to_var(data) if data.size() <= MAX_AUTH_BYTES else null
 	if typeof(hello) != TYPE_DICTIONARY:
 		_refuse(peer, "That is not a Verge game.")
@@ -1007,6 +1013,36 @@ func _refuse(peer: int, reason: String, outdated_side := "", more := {}) -> void
 static func _protocol_in(message: Dictionary) -> int:
 	var value: Variant = message.get("protocol")
 	return int(value) if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT else -1
+
+
+func _auth_allowed(peer: int) -> bool:
+	var enet := _api.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return true
+	var enet_peer := enet.get_peer(peer)
+	if enet_peer == null:
+		return true
+	var ip := enet_peer.get_remote_address()
+	if ip == "" or ip in ["127.0.0.1", "::1", "::ffff:127.0.0.1"]:
+		return true
+	var now := Time.get_ticks_msec()
+	var cutoff := now - AUTH_WINDOW_MS
+	if _auth_hits.size() > 256:
+		for other_ip: String in _auth_hits.keys():
+			var list: Array = _auth_hits[other_ip]
+			if list.is_empty() or int(list[list.size() - 1]) < cutoff:
+				_auth_hits.erase(other_ip)
+	var hits: Array = _auth_hits.get(ip, [])
+	var keep: Array = []
+	for t_ms: Variant in hits:
+		if int(t_ms) >= cutoff:
+			keep.append(int(t_ms))
+	if keep.size() >= AUTH_LIMIT_PER_WINDOW:
+		_auth_hits[ip] = keep
+		return false
+	keep.append(now)
+	_auth_hits[ip] = keep
+	return true
 
 
 ## Server: whether the player who sent the call being handled may make
@@ -1128,11 +1164,19 @@ func _reclaim(peer: int, actor: Actor) -> void:
 	# The new game numbers its inputs from the start again.
 	_applied_seq[_ids[actor]] = 0
 	_seen_tick.erase(actor)
-	_joined_peers.append(peer)
 	_social_moved(peer, "hub" if raid.world.safe_zone else "raid")
-	_building[peer] = {"tick": _tick, "world": false}
+	# Wait for `_world_built` before sending the world snapshot and reclaim state,
+	# matching `_request_join`, so map loading never saturates the link.
+	_building[peer] = {"tick": _tick, "world": true, "reclaim": true}
+	var link := _link(peer)
+	if link != null:
+		link.ping_interval(BUILD_WAIT_TICKS * 1000 / 60)
 	_welcome.rpc_id(peer, _ids[actor])
-	_send_world(peer)
+
+
+func _send_reclaim_state(peer: int, actor: Actor) -> void:
+	if not is_instance_valid(actor) or not _ids.has(actor):
+		return
 	var id: int = _ids[actor]
 	if actor.visor.item_id != "":
 		_worn_changed.rpc_id(peer, id, "helmet", actor.visor.item_id)
@@ -1174,7 +1218,6 @@ func _on_peer_disconnected(peer: int) -> void:
 	_market_viewers.erase(peer)
 	_peer_look.erase(peer)
 	_inputs.erase(peer)
-	_died_at.erase(peer)
 	# Their body stays in the world for a while. The run is settled into the
 	# account when it is killed or its sign-out runs out.
 	var actor: Actor = _peer_actor.get(peer)
@@ -1461,8 +1504,8 @@ func _on_server_player_finished(actor: Actor, result: Dictionary) -> void:
 		_peer_actor.erase(peer)
 		if _inputs.has(peer):
 			(_inputs[peer] as InputBuffer).rest()
-		if result.get("outcome", "") == "died":
-			_died_at[peer] = Time.get_ticks_msec()
+		if result.get("outcome", "") == "died" and account_id != "":
+			_died_at[account_id] = Time.get_ticks_msec()
 	if not online and account_id != "" and not raid.world.safe_zone:
 		# Ended while they were away (a body left by a dropped connection):
 		# they hear how when they sign in again.
@@ -1708,6 +1751,8 @@ func _request_place_room(socket: String, room: String) -> void:
 ## board's rules (`Market`) and the server decide everything else.
 @rpc("any_peer", "call_remote", "reliable")
 func _request_market(action: String, item_id: String, a: int, b: int) -> void:
+	if not _allow("lobby"):
+		return
 	var peer := _api.get_remote_sender_id()
 	if not is_server or not _peer_account.has(peer):
 		return
@@ -1938,10 +1983,17 @@ func _request_join(drop := "") -> void:
 	var peer := _api.get_remote_sender_id()
 	if _peer_actor.has(peer) or not _peer_account.has(peer):
 		return
-	if Time.get_ticks_msec() - int(_died_at.get(peer, -1000000)) < raid.world.redeploy_delay * 1000.0:
+	var account_id: String = _peer_account[peer]
+	var now_ms := Time.get_ticks_msec()
+	var delay_ms := raid.world.redeploy_delay * 1000.0
+	if now_ms - int(_died_at.get(account_id, -1000000)) < delay_ms:
 		_lobby_error.rpc_id(peer, "Not yet. You can drop in again in a moment.")
 		return
-	var account_id: String = _peer_account[peer]
+	_died_at.erase(account_id)
+	if _died_at.size() > 128:
+		for dead_acc: String in _died_at.keys():
+			if now_ms - int(_died_at[dead_acc]) >= delay_ms:
+				_died_at.erase(dead_acc)
 	_ahead.erase(peer)
 	# The body they left standing here when their connection dropped: back
 	# into it, not a second life (a game that connected ahead of its trip
@@ -3512,7 +3564,10 @@ func _built(peer: int) -> void:
 	_send_world(peer)
 	var actor: Variant = _peer_actor.get(peer)
 	if is_instance_valid(actor):
-		_send_watch(actor as Actor)
+		if building.get("reclaim", false):
+			_send_reclaim_state(peer, actor as Actor)
+		else:
+			_send_watch(actor as Actor)
 
 
 ## Client: someone's power weapon slot changed (taken off a rack, swapped,

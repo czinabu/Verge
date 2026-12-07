@@ -5708,7 +5708,7 @@ func _on_actor_died(actor: Actor, info: DamageInfo) -> void:
 			# Bots killing bots keep the war simmering.
 			if state_for(info.source as Actor) == null and info.source is Actor:
 				war.report_battle(actor.global_position)
-	get_tree().create_timer(4.0).timeout.connect(_remove_actor.bind(actor))
+	get_tree().create_timer(4.0).timeout.connect(_expire_actor.bind(actor.get_instance_id()))
 
 
 ## Pays out renown for a death and tells the world about it. Returns what
@@ -5786,6 +5786,12 @@ func _publish_standing() -> void:
 			war_feed.emit("You are now the Marked" if actor.display_name == "You"
 					else "%s is now the Marked" % actor.display_name)
 	_marked_owner = top
+
+
+func _expire_actor(actor_id: int) -> void:
+	var target := instance_from_id(actor_id)
+	if is_instance_valid(target) and target is Actor:
+		_remove_actor(target as Actor)
 
 
 func _remove_actor(actor: Actor) -> void:

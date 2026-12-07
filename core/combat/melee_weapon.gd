@@ -1619,7 +1619,8 @@ func _land_late(other: Actor, blade: MeleeWeapon, late: Array) -> void:
 	_land(other, late[1], late[2], late[3], late[4], late[5])
 	if lead > 0.0:
 		blade._block_time = held
-	elif not blade._blocking:
+	elif not blade._blocking and is_instance_valid(other) and not other.is_dead \
+			and other.stagger_left <= 0.0 and other.get_active_weapon() == blade:
 		blade._blocking = true
 
 

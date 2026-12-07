@@ -154,7 +154,10 @@ static func _wiring(t: Node) -> void:
 			and "\"platform\": \"linux\"" in workflow
 			and "update-dev.json" in workflow and "\"channel\": \"dev\"" in workflow
 			and "dev-latest" in workflow and "update-dev-linux.json" in workflow
-			and "dev-update-pack" not in workflow),
+			and "dev-update-pack" not in workflow
+			and "libgdsqlite.windows.template_release.x86_64.dll" in workflow
+			and "libgdsqlite.linux.template_release.x86_64.so" in workflow
+			and "report/webhook" not in workflow),
 			"the release workflow stamps the build and publishes each system's pack and manifest")
 	t.check(str(ProjectSettings.get_setting("application/config/icon", "")).begins_with("res://assets/branding/")
 			and str(ProjectSettings.get_setting("application/boot_splash/image", "")).begins_with("res://assets/branding/")
@@ -168,7 +171,8 @@ static func _wiring(t: Node) -> void:
 	t.check(workflow == "" or ("ProjectAres" not in workflow and "Verge-Setup.exe" in workflow),
 			"every release file players download is named Verge")
 	t.check(installer == "" or ("Uninstall\\ProjectAres" in installer and "DeleteRegKey HKCU \"${OLD_KEY}\"" in installer
-			and "!define EXE \"Verge.exe\"" in installer),
+			and "!define EXE \"Verge.exe\"" in installer
+			and "libgdsqlite.windows.template_release.x86_64.dll" in installer),
 			"the installer installs Verge.exe and moves an install from before the rename")
 	var main_script: Script = load("res://core/main.gd")
 	var installed: PackedStringArray = main_script.server_process_args(PackedStringArray(["--server"]), true)
