@@ -1673,10 +1673,22 @@ func _update(delta: float) -> void:
 			return
 		if _current == "attack":
 			_current = ""
-	# A person's sword cuts are the hand-keyed clips' (`MeleeClips`), laid
-	# over whatever the legs are doing.
+	var airborne := is_airborne()
+	var moving_horiz := Vector2(actor.velocity.x, actor.velocity.z).length()
+	var standing_lunge := melee != null and melee.is_lunging() and melee.lunge_walk < 0.6
+	var moving_attack := not standing_lunge and moving_horiz > 0.6
+	if _current == "attack" and (melee == null or actor.stagger_left > 0.0 or actor.knocked_left > 0.0 \
+			or (not melee.is_winding_up() and melee.swing_arc() < 0.0 and melee.recover_progress() < 0.0) \
+			or actor.crouched or actor.is_sliding() or airborne):
+		_attack_left = 0.0
+		_current = ""
+	# A person's sword/fist cuts are the hand-keyed clips' (`MeleeClips`).
+	# Other melee weapons (katana, axe, hammer, knife, spears) only use the
+	# full-body legacy swing clip while standing still on foot; on the move,
+	# crouched, sliding or airborne, gait drives the legs cleanly underneath.
 	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0 \
-			and (clips == null or not clips.covers(melee)):
+			and (clips == null or not clips.covers(melee)) \
+			and not moving_attack and not actor.crouched and not actor.is_sliding() and not airborne:
 		_attack_left = 0.6
 		_current = ""
 		_play("attack", 1.3)
@@ -1696,8 +1708,7 @@ func _update(delta: float) -> void:
 	# each state from the server, moves its legs the same as a local one.
 	var gait: Dictionary = {} if actor.vehicle != null or _glide > 0.0 else \
 			locomotion.choose(locomotion.velocity, armed, _current, _current_sign, _sprinting(weapon),
-					Vector2(actor.velocity.x, actor.velocity.z).length())
-	var airborne := is_airborne()
+					moving_horiz)
 	# Crouched on the ground, the hips and legs take the pack's crouch
 	# under whatever the arms are doing (`Locomotion._crouch_legs_clip`).
 	locomotion.crouch_legs = actor.crouched and not airborne and not actor.is_sliding() \
@@ -2341,6 +2352,7 @@ func _update_switch(delta: float) -> void:
 			arm.override_point = _hand_at_holster(_moving)
 	var pose := ActionPose.of(actor)
 	pose.low_wanted = _current == "idle_gun"
+	pose.drawing = _moving != null and _moving_weight > 0.001
 	# A toy comes up only once the weapon is put away.
 	pose.toy_hand_free = _in_hand == null
 	for weapon in actor.weapons:

@@ -1101,6 +1101,10 @@ func _reach_gun() -> void:
 		_reach_sight()
 		return
 	if _gun_carry > 0.0 and _wrist >= 0 and _weight <= 0.001:
+		# Blending out of carry into a reload: follow the reload target so
+		# releasing carry never snaps the hand to reload_point in one frame.
+		if pose.reload > 0.0:
+			_target.global_position = _target.global_position.lerp(pose.reload_point(), pose.reload)
 		# Coming out of the carry into a look over.
 		if pose.inspect_for("gun") > 0.0:
 			_target.global_position = _target.global_position.lerp(pose.inspect_point(), pose.inspect_for("gun"))
@@ -1957,8 +1961,10 @@ func _bend_to_grip() -> void:
 ## Last of all, close the fingers round the handle.
 func _close_grip() -> void:
 	_curl(_fist, maxf(maxf(_grip_weight, _gun_fist), ride_grip.y))
-	_curl(_off_fist, maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x), maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
-			guard_curl * _guard * (1.0 - _watch)))
+	_curl(_off_fist, maxf(maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x),
+			maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
+			guard_curl * _guard * (1.0 - _watch)),
+			reload_motion.grip_curl() * reload_motion.weight * (1.0 - _watch)))
 
 
 func _curl(fist: Dictionary, weight: float) -> void:
@@ -2209,9 +2215,12 @@ func hold_weapon() -> void:
 		# run out into the view rather than hiding behind it.
 		if pose.shoulders_never(gun):
 			turn = turn.orthonormalized() * Basis(Vector3.UP, pose.braced_toe_in * (1.0 - pose.low))
-		# Carried on the move, it turns the way the carry holds it.
+		# Carried on the move, it turns the way the carry holds it, giving way
+		# cleanly as reload or inspect takes over.
 		if _gun_carry > 0.0:
-			turn = turn.orthonormalized().slerp(_carry_basis, _gun_carry)
+			var carry_w := _gun_carry * (1.0 - maxf(pose.reload, pose.inspect_for("gun")))
+			if carry_w > 0.0:
+				turn = turn.orthonormalized().slerp(_carry_basis, carry_w)
 		# Lowered at the side in one hand, it turns with the fist that holds
 		# it (`hold_side` turned the wrist to the hold; the flight's lead
 		# may have swung the arm on since).
@@ -2235,7 +2244,7 @@ func hold_weapon() -> void:
 		if clip_weight > 0.0:
 			var held_by: Variant = _clip_hold(melee)
 			if held_by != null:
-				actor.hand.global_basis = actor.hand.global_basis.orthonormalized().slerp(held_by as Basis, clip_weight)
+				actor.hand.global_basis = actor.hand.global_basis.orthonormalized().slerp(held_by as Basis, smoothstep(0.0, 1.0, clip_weight))
 		if shared and pose.bind_turn > 0.0:
 			# In a bind the blade turns in the fist to point at the meeting
 			# spot, so both blades cross there (`ActionPose.bind`).

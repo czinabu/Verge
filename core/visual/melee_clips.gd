@@ -89,8 +89,10 @@ var give_rate := 7.0
 var blend_time := 0.06
 var settle_time := 0.22
 ## How far into the heavy's windup a charge draws the blade, as a share of
-## the windup, at a full charge.
+## the windup, at a full charge, and the charge threshold before committing
+## from light-windup preview to the heavy clip (eliminates tap-to-charge snap).
 var charge_share := 0.6
+var charge_heavy_from := 0.35
 ## Below this speed (m/s) the clip has the legs; above it the gait has them.
 var still_speed := 0.6
 var legs_give_time := 0.14
@@ -310,14 +312,19 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 			return [guard, minf(_guard_clock * _fps, float(_marks[guard].get("up", 0)))]
 	_guard_clock = 0.0
 	var charge := ActionPose.charge_amount(melee)
-	if charge > 0.0 and _marks.has(swings["heavy"]):
-		return [swings["heavy"], float(_marks[swings["heavy"]]["lead"]) * charge_share * charge]
+	if charge > 0.0:
+		if charge < charge_heavy_from and _marks.has(key):
+			return [key, lerpf(0.0, float(_marks[key]["lead"]) * 0.45, charge / maxf(charge_heavy_from, 0.01))]
+		if _marks.has(swings["heavy"]):
+			var hc := clampf((charge - charge_heavy_from) / maxf(1.0 - charge_heavy_from, 0.01), 0.0, 1.0)
+			return [swings["heavy"], float(_marks[swings["heavy"]]["lead"]) * charge_share * hc]
 	var back := ActionPose.recover_left(melee)
 	if melee.recover_progress() >= 0.0 and _marks.has(key):
 		var m: Dictionary = _marks[key]
 		return [key, lerpf(float(m["follow_end"]), float(m["ready"]), 1.0 - back)]
 	var ready: String = clips.get("ready", "")
-	if ready != "" and _anims.has(ready) and not actor.cmd.sprint:
+	if ready != "" and _anims.has(ready) and not actor.cmd.sprint and not actor.crouched \
+			and not actor.is_sliding() and actor.airborne_time <= 0.0:
 		return [ready, 0.0]
 	return []
 

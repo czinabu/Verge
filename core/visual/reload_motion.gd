@@ -88,6 +88,23 @@ func step(gun: Gun, delta: float) -> void:
 	weight = 0.0 if t < 0.0 else smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.94, 1.0, t))
 
 
+## How closed the off hand's fingers stay during a reload (0..1): firm on the
+## magazine and charging handle, relaxed while reaching empty toward the pouch.
+func grip_curl() -> float:
+	if _gun == null or weight <= 0.0:
+		return 0.0
+	var t := progress(_gun)
+	if t < 0.0:
+		return 0.0
+	var kind := "empty" if _empty else "tactical"
+	var drop := float(DROP_AT[kind])
+	var take := float(TAKE_AT[kind])
+	if t >= drop and t < take:
+		var u := (t - drop) / maxf(take - drop, 0.01)
+		return lerpf(0.25, 0.75, smoothstep(0.65, 1.0, u))
+	return 0.85
+
+
 ## Where the off hand's fist goes now (world), or null outside a reload.
 ## `fore` is where it holds the gun otherwise.
 func hand_point(fore: Vector3, body: Basis, eyes: Vector3) -> Variant:

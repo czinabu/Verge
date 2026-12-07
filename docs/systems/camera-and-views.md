@@ -143,13 +143,15 @@ date in the same PR.
   which eases off as the view tips down while the eyes lean ahead,
   `PlayerController.look_down_lean`, so looking down sees the chest, never
   the shoulders from behind, and as the body leans off upright,
-  `pullback_fade_tilt`: pulled back level from a body leaning into a hover
-  or laid flat in a glide, the camera sat in its back, the collar filling
+  `pullback_fade_tilt`: pulled back level from a body leaning into a hover,
+  laid flat in a glide, knocked down, or rolling (`Chest` bone up vector and
+  roll/knockdown gating), the camera sat in its back, the collar filling
   the view from inside and what stands up the back crossing it)
   from the head as drawn, in every pose (`ActorSkin._head_local`, the
   posed head; its steadying trails it by at most `eye_steady_reach`, the
   controller's easing by at most `eye_lag_reach`, and `head_posed` carries
-  it on with the head posed after the camera was placed; no landing dip on
+  it on with the head posed after the camera was placed and refreshes 1P ADS
+  to this frame's `sight_shown` so there is no 1-frame sight lag; no landing dip on
   top of the body's own squat), so the eyes never trail into the neck or
   the armor's collar (`camera_tests.gd`, `_check_eyes_stay_in_the_head`),
   and leaves out only the head (`ActorSkin.hide_head` moves it and what is
@@ -160,7 +162,8 @@ date in the same PR.
   camera's `SCREEN_VIEW` meta; Caleb's feedback: it blocked the bench). Never build a first-person-only copy of the arms,
   a weapon or a prop, and never move anything in front of the camera for
   first person. Aiming down sights is a body animation, the same in both
-  views (`ActionPose.ads`, eased by `ads_rate`): `WeaponArm._reach_sight`
+  views (`ActionPose.ads`, eased by `ads_rate`, held off by `ActionPose.drawing`
+  while the hand is still drawing from a holster): `WeaponArm._reach_sight`
   reaches the gun hand so the sight (`ActionPose.sight_local`: an optic's
   "Sight" marker, else the model's "IronSight", else the top of the model;
   a gun with no optic wears iron sights there, a rear notch and a lit

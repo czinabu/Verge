@@ -302,6 +302,13 @@ var eye_lag_reach := 0.04
 ## off while sighted or out in third person), and whose head it rides.
 var _eyes_weight := 0.0
 var _eyes_skin: Node
+var _ads_gun: Gun
+var _ads_up := 0.0
+var _ads_look := Basis.IDENTITY
+var _ads_relief := 0.0
+var _ads_base_xform := Transform3D.IDENTITY
+var _ads_eye_w := 0.0
+var _ads_punch := Vector2.ZERO
 ## First person: how far the camera sits back from the model's eyes, level
 ## along the view, in meters (the phone's "Camera pulled back" setting). The
 ## head is left out of this camera, so it never gets in the way. It eases
@@ -1907,6 +1914,14 @@ func _process(delta: float) -> void:
 		# back: the armor's collar filled the view's foot from inside, and
 		# what stands up the back crossed it as dark bars (Caleb's playtest).
 		var upright := (skin as Node3D).global_basis.y.normalized().dot(Vector3.UP) if skin is Node3D else 1.0
+		var skel := skin.get("_skeleton") as Skeleton3D if skin != null else null
+		if skel != null:
+			var chest := skel.find_bone("Chest")
+			if chest >= 0:
+				var chest_up := (skel.global_basis.orthonormalized() * skel.get_bone_global_pose(chest).basis.orthonormalized().y).normalized()
+				upright = minf(upright, chest_up.dot(Vector3.UP))
+		if ActionPose.of(actor).rolling() or actor.knocked_left > 0.0:
+			upright = minf(upright, cos(pullback_fade_tilt))
 		pull *= smoothstep(cos(pullback_fade_tilt), cos(pullback_fade_tilt * 0.3), upright)
 		offset += ahead * (down * look_down_lean - pull)
 	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person and not settling else offset
@@ -1918,6 +1933,7 @@ func _process(delta: float) -> void:
 	if first_person:
 		_eyes_weight = 1.0 - minf(_cam_dist / 0.7, 1.0)
 		camera.global_position += (_eye_offset + Vector3.UP * _flight_bob) * _eyes_weight
+	_ads_eye_w = _eyes_weight
 	if skin != _eyes_skin:
 		if _eyes_skin != null and is_instance_valid(_eyes_skin) and _eyes_skin.has_signal("head_posed"):
 			_eyes_skin.disconnect("head_posed", _on_head_posed)
@@ -1970,6 +1986,8 @@ func _process(delta: float) -> void:
 	sighted = up > 0.9
 	# Sighted, the eye sits on the gun's sight line, not on the head.
 	_eyes_weight *= 1.0 - up
+	_ads_up = up
+	_ads_gun = gun if up > 0.0 else null
 	if up > 0.0:
 		var relief := pose.relief_now if pose.relief_now >= 0.0 else pose.relief_for(gun)
 		if ActionPose.optic_sight(gun) == null and not pose.on_shoulder(gun):
@@ -1978,16 +1996,33 @@ func _process(delta: float) -> void:
 			# which put the notch inside the near plane: only the front post
 			# showed).
 			relief = maxf(relief, iron_eye_min)
-		var at := ActionPose.sight_shown(gun) + look * Vector3(0.0, 0.0, relief + eye_relief) - look * pose.sight_aside(gun)
-		camera.global_transform = camera.global_transform.interpolate_with(Transform3D(look, at), up)
+		_ads_look = look
+		_ads_relief = relief + eye_relief
+		_ads_punch = _punch
+		_ads_base_xform = camera.global_transform
+		var at := ActionPose.sight_shown(gun) + look * Vector3(0.0, 0.0, _ads_relief) - look * pose.sight_aside(gun)
+		var ads_basis := look * Basis(Vector3.BACK, _punch.x * 0.5)
+		var ads_at := at + look * Vector3(0.0, 0.0, _punch.y * 0.5)
+		camera.global_transform = _ads_base_xform.interpolate_with(Transform3D(ads_basis, ads_at), up)
 	_update_scope(gun if up > 0.5 else null)
 
 
 ## The head was posed after the camera was placed from it (`ActorSkin.head_posed`):
-## first person follows it by as much, this same frame.
+## first person follows it by as much, this same frame, and ADS tracks the
+## newly posed sight so there is no 1-frame lag behind weapon recoil/sway.
 func _on_head_posed(by: Vector3) -> void:
-	if _eyes_weight > 0.0 and camera != null:
+	if camera == null:
+		return
+	if _eyes_weight > 0.0:
 		camera.global_position += by * _eyes_weight
+	if _ads_up > 0.0 and is_instance_valid(_ads_gun) and _ads_gun.visual != null and _ads_gun.visual.visible \
+			and actor != null and is_instance_valid(actor):
+		_ads_base_xform.origin += by * _ads_eye_w
+		var pose := ActionPose.of(actor)
+		var at := ActionPose.sight_shown(_ads_gun) + _ads_look * Vector3(0.0, 0.0, _ads_relief) - _ads_look * pose.sight_aside(_ads_gun)
+		var ads_basis := _ads_look * Basis(Vector3.BACK, _ads_punch.x * 0.5)
+		var ads_at := at + _ads_look * Vector3(0.0, 0.0, _ads_punch.y * 0.5)
+		camera.global_transform = _ads_base_xform.interpolate_with(Transform3D(ads_basis, ads_at), _ads_up)
 
 
 ## A scoped gun aimed in first person shows its magnified view on the glass
