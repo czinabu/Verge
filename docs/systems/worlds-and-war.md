@@ -119,8 +119,9 @@ date in the same PR.
   `planet_check.tscn -- <dir> [type ids]`.
   Rocks a type scatters (`boulder`, `slab`, `outcrop`) are scans
   where `PlanetProps.SCANS` names one (CC0 from Poly Haven, and the
-  outcrops' `cliff_*` free Megascans (committed only while the repository is private),
-  `PlanetProps._scan_of` falling back to the kind's other scans;
+  outcrops' `cliff_*` CC0 Blender cliffs built by
+  `tools/blender/props/build_cliffs.py` using shared `Rock051`/`Rock060`
+  CC0 maps, `PlanetProps._scan_of` falling back to the kind's other scans;
   `assets/props/rocks/`, made with
   `tools/rocks/ph_to_glb.py` and thinned with `tools/rocks/rock_lods.gd`
   to a metre across, standing on y = 0, at most about 5,000 triangles),
@@ -162,11 +163,11 @@ date in the same PR.
   "chunk", "slab", "plate", "rod", "brick", "pile" (a low heap),
   "spill" (a flat one) and litter, one scan a kind so a map lays it at its
   real size ("ammo", "box", "crate", "crate_long", "wheel", "tank"); a
-  kind wears the free Megascans `GroundDress.SCANS` names
-  (`tools/megascans`, in their own maps tinted by the looks'
-  "scan_tint", committed only while the repository is private,
-  `assets/props/debris/README.md`), and its made piece where they are
-  missing. Bigger scanned set pieces (`ScanProps`, `assets/props/scans`)
+  kind wears the CC0 Blender meshes `GroundDress.SCANS` names
+  (`tools/blender/props/build_props.py`, shaded from shared CC0 maps in
+  `assets/textures/` tinted by the looks' "scan_tint",
+  `assets/props/debris/README.md`), and its made piece where any is
+  missing. Bigger set pieces (`ScanProps`, `assets/props/scans`)
   keep their size in metres; a map gives each its collision in its
   gameplay pass from sizes it holds itself, never from the scan, and
   draws them with `ScanProps.draw` (one MultiMesh a scan and square, drawn

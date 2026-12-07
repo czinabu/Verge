@@ -1,8 +1,8 @@
 extends RefCounted
-## Scanned debris (`GroundDress.SCANS`, free Megascans converted by
-## `tools/megascans`, kept out of the public repository): a field stays
+## CC0 debris (`GroundDress.SCANS`, Blender-built meshes in
+## `assets/props/debris/` sharing `assets/textures/` PBR maps): a field stays
 ## under a step whatever it is scaled to, is cut into squares drawn only
-## near, and stands in its made pieces where the scans are missing.
+## near, and stands in its made pieces where any file is missing.
 ## The test runner finds this file by itself.
 
 
@@ -36,5 +36,5 @@ static func run(t: Node) -> void:
 		t.check(mesh != null and mesh.get_aabb().size.y <= 0.46 and heavy <= budget,
 				"%s: %d scans there, none taller than 0.45 of its size or heavier than %d triangles (%d)" % [kind, scans.size(), budget, heavy])
 		for name: String in scans:
-			for map: String in ["_Color.jpg", "_NormalGL.jpg", "_Rough.jpg"]:
-				t.check(ResourceLoader.exists(GroundDress.DEBRIS_DIR + name + map), "%s has its %s" % [name, map])
+			var mat := GroundDress.scan_material(name)
+			t.check(mat != null and mat.albedo_texture != null, "%s has its CC0 PBR texture material" % name)

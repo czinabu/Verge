@@ -1,8 +1,8 @@
 extends RefCounted
 ## `--hero_models-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --hero_models-only` shoots the bought-in hero models
-## (`tools/hero_models`) as they play: the Scrapper's enduro parked. (The
-## bought-in guns are gone; `--arsenal-only` shoots our own.)
+## `-- <output_dir> --hero_models-only` shoots the Scrapper's Blender-built
+## enduro parked (`tools/blender/vehicles/scrapper.py`). (The bought-in guns
+## are gone; `--arsenal-only` shoots our own.)
 
 
 ## The Scrapper parked, from the front quarter,

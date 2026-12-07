@@ -67,10 +67,9 @@ date in the same PR.
   "pontoon" (the first Raider), "manta" (a wide flat wing) and "lancer" (a
   needle nose and two engine nacelles). Caleb picked the Scrapper's and
   the Raider's; the rest are kept for new bikes, which are then only data.
-  The Scrapper now wears "enduro", a bought-in model with its own painted,
-  worn materials (`assets/hero/Enduro.glb`, Fab Standard License:
-  committed only while the repository is private; `assets/hero/README.md`,
-  `tools/hero_models`).
+  The Scrapper wears "enduro", our Blender-built off-road enduro with its own
+  CC0 PBR materials (`assets/vehicles/verge/Verge_Scrapper.glb`, built by
+  `tools/blender/vehicles/scrapper.py`).
   `Look` leaves its materials alone (the "own_look" meta), its front end
   ("Fork", cut out of the body by the tool) steers with the front wheel,
   and since its bars stand higher than the greybox bodies' it hands the

@@ -1,8 +1,8 @@
 extends RefCounted
-## Scanned set pieces (`ScanProps`, free Megascans converted by
-## `tools/megascans`): drawn one MultiMesh a scan only within reach, plain
-## boxes of the size given where a scan is missing, and every piece
-## Ashfront stands about the field there with its maps.
+## CC0 set pieces (`ScanProps`, Blender-built meshes in `assets/props/scans/`
+## sharing `assets/textures/` PBR maps): drawn one MultiMesh a piece only
+## within reach, plain boxes of the size given where a piece is missing, and
+## every piece Ashfront stands about the field there with its material.
 ## The test runner finds this file by itself.
 
 const AshfrontMap := preload("res://worlds/ashfront/map.gd")
@@ -33,5 +33,5 @@ static func run(t: Node) -> void:
 		var box := mesh.get_aabb()
 		t.check(box.size.distance_to(size) < 0.2 and mesh.get_faces().size() / 3 <= 4000,
 				"%s stands its scanned size %s (%s), its collision cut to it" % [name, size, box.size])
-		for map: String in ["_Color.jpg", "_NormalGL.jpg", "_Rough.jpg"]:
-			t.check(ResourceLoader.exists(ScanProps.DIR + name + map), "%s has its %s" % [name, map])
+		var mat := GroundDress.scan_material(name, Color.WHITE, ScanProps.DIR)
+		t.check(mat != null and mat.albedo_texture != null, "%s has its CC0 PBR texture material" % name)

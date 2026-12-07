@@ -1,7 +1,7 @@
 class_name ScanProps
 extends RefCounted
-## Scanned set pieces (free Megascans, `tools/megascans`, kept out of the
-## public repository): barricade walls, barrels, scrap, broken concrete and
+## CC0 set pieces (Blender-built, `tools/blender/props/build_props.py`,
+## shaded from shared CC0 maps in `assets/textures/`): barricade walls,
 ## burnt trees, each kept at its size in metres, standing on y = 0 and
 ## centred over the origin. View only: a map places their collision in its
 ## gameplay pass from the sizes it knows, and draws them here, so a

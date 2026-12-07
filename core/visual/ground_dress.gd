@@ -9,10 +9,11 @@ extends RefCounted
 ##
 ## Each call makes one mesh (marks) or one MultiMesh per kind of piece
 ## (debris), so a map's thousands of pieces cost a handful of draws.
-## Debris is scanned where `SCANS` names a scan for its kind (free
-## Megascans, `tools/megascans`), each scan its own MultiMesh in its own
-## maps, and a field is cut into `DEBRIS_CELL` squares drawn only within
-## `DEBRIS_REACH`, so the scans' detail costs nothing far off.
+## Debris uses Blender-built meshes where `SCANS` names a piece for its
+## kind (`tools/blender/props/build_props.py`), each mesh its own
+## MultiMesh sharing Verge's CC0 PBR textures in `assets/textures/`, and a
+## field is cut into `DEBRIS_CELL` squares drawn only within `DEBRIS_REACH`,
+## so their detail costs nothing far off.
 
 const MARK_SHADER := preload("res://assets/shaders/ground_mark.gdshader")
 
@@ -244,25 +245,71 @@ static var _scans_found := {}
 static var _scan_materials := {}
 
 
-## A scan's own maps: its colour (times `tint`), normal, roughness and,
-## for metal, metalness, from `dir` (the debris by default; `ScanProps`
-## keeps its set pieces apart).
+## Look of one piece of debris or set-piece (`dir + name`): uses per-prop
+## maps where present, or routes every CC0 Blender prop to its shared PBR
+## material in `assets/textures/`. Cached per folder, name and tint.
 static func scan_material(name: String, tint := Color.WHITE, dir := DEBRIS_DIR) -> StandardMaterial3D:
 	var key := "%s%s:%s" % [dir, name, tint.to_html()]
 	if _scan_materials.has(key):
 		return _scan_materials[key]
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(dir + name + "_Color.jpg")
-	m.albedo_color = tint
-	m.normal_enabled = true
-	m.normal_texture = load(dir + name + "_NormalGL.jpg")
-	m.roughness_texture = load(dir + name + "_Rough.jpg")
-	m.roughness = 1.0
-	if ResourceLoader.exists(dir + name + "_Metal.jpg"):
-		m.metallic_texture = load(dir + name + "_Metal.jpg")
-		m.metallic = 1.0
+	var color_path := dir + name + "_Color.jpg"
+	var normal_path := dir + name + "_NormalGL.jpg"
+	var rough_path := dir + name + "_Rough.jpg"
+	var metal_path := dir + name + "_Metal.jpg"
+	if ResourceLoader.exists(color_path):
+		m.albedo_texture = load(color_path)
+		m.albedo_color = tint
+		m.normal_enabled = true
+		m.normal_texture = load(normal_path)
+		m.roughness_texture = load(rough_path)
+		m.roughness = 1.0
+		if ResourceLoader.exists(metal_path):
+			m.metallic_texture = load(metal_path)
+			m.metallic = 1.0
+	else:
+		var spec := _cc0_prop_surface(name)
+		var folder: String = spec["folder"]
+		var ext: String = spec.get("ext", "jpg")
+		var tex_dir := Look.TEXTURES + folder + "/"
+		m.albedo_texture = load(tex_dir + "Color." + ext)
+		m.albedo_color = tint * (spec.get("tint", Color.WHITE) as Color)
+		var norm := tex_dir + "NormalGL." + ext
+		if ResourceLoader.exists(norm):
+			m.normal_enabled = true
+			m.normal_texture = load(norm)
+		var rough := tex_dir + "Roughness." + ext
+		if ResourceLoader.exists(rough):
+			m.roughness_texture = load(rough)
+			m.roughness = 1.0
+		else:
+			m.roughness = float(spec.get("roughness", 0.85))
+		m.metallic = float(spec.get("metallic", 0.0))
 	_scan_materials[key] = m
 	return m
+
+
+static func _cc0_prop_surface(name: String) -> Dictionary:
+	if name == "litter_wheel":
+		return {"folder": "gear/rubber", "ext": "png", "roughness": 0.88}
+	if name == "slab_asphalt":
+		return {"folder": "Asphalt021"}
+	if name in ["pile_bricks", "pile_brick_spill", "ruin_wall_a", "ruin_wall_b"]:
+		return {"folder": "Bricks097"}
+	if name in ["plate_sheet", "cover_sheet_a", "cover_sheet_b"]:
+		return {"folder": "CorrugatedSteel009", "metallic": 0.55}
+	if name in ["litter_crate", "litter_crate_long"]:
+		return {"folder": "WoodPlanks"}
+	if name in ["cover_sandbag_a", "cover_sandbag_b", "litter_box"]:
+		var sand_tint := Color(0.84, 0.78, 0.66) if name.begins_with("cover_sandbag") else Color(0.76, 0.68, 0.54)
+		return {"folder": "Ground037", "tint": sand_tint}
+	if name.begins_with("tree_burnt_"):
+		return {"folder": "Ground031", "tint": Color(0.26, 0.24, 0.22), "roughness": 0.92}
+	if name in ["plate_scrap", "rod_bar", "rod_beam", "litter_ammo", "litter_tank",
+			"scrap_generator", "scrap_fuel_tank", "scrap_drum", "barrel_a", "barrel_b", "ruin_pipe"]:
+		var metal := 0.55 if name in ["barrel_a", "barrel_b", "scrap_fuel_tank"] else 0.72
+		return {"folder": "SteelWorn", "metallic": metal}
+	return {"folder": "Concrete035"}
 
 
 static var _debris_meshes := {}
