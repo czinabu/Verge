@@ -2480,6 +2480,18 @@ func get_active_weapon() -> Weapon:
 	return null
 
 
+## The melee weapon whose kick is under way, or null: the blade in hand,
+## or with anything else in hand the body's own `fists`, which kick for a
+## gun (`Gun._kick`). What views and bots read a kick from.
+func kicking_weapon() -> MeleeWeapon:
+	var held := get_active_weapon() as MeleeWeapon
+	if held != null:
+		return held if held.is_kicking() else null
+	if fists != null and fists.is_kicking():
+		return fists
+	return null
+
+
 ## True while the bare hands are up (`fists`).
 func fists_up() -> bool:
 	return active_weapon_index == FISTS and fists != null

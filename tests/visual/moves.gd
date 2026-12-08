@@ -16,6 +16,8 @@ extends RefCounted
 ## ability, seen from higher up, with bots stood where it needs them: three
 ## round a hammer's pound, one in front of the rest (guarding against an
 ## axe's hook, swinging into a sword's counter stance), none for a vault.
+## `slide_kick` is a kick started in a slide (the slide's lead leg is the
+## kick). `gun` holds the carbine instead, for the kick with a gun in hand.
 ## `armor=frame_bulwark` wears another frame; `noclear` leaves the arms to
 ## go through it (`WeaponArm.keep_clear`), to compare.
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
@@ -45,6 +47,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		if p.weapons[i] is MeleeWeapon:
 			blade = p.weapons[i]
 			p._draw_weapon(i)
+	if args.has("gun"):
+		for i in p.weapons.size():
+			if p.weapons[i] is Gun:
+				p._draw_weapon(i)
 	await v._settle(40)
 	# `noclear`: the arms left to go through the armor, to compare.
 	var skin := p.get_node_or_null("Skin")
@@ -70,7 +76,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	cam.current = true
 	cam.fov = 40.0
 	# [name, frames between shots]
-	var rows := [["slide", 6], ["light_right", 3], ["light_left", 3], ["overhead", 3], ["heavy", 5], ["kick", 4], ["guard", 8],
+	var rows := [["slide", 6], ["light_right", 3], ["light_left", 3], ["overhead", 3], ["heavy", 5], ["kick", 4], ["slide_kick", 3], ["guard", 8],
 			["start", 4], ["stop", 4], ["jump", 5], ["run_jump", 5], ["ability", 5]]
 	if blade.ability == "":
 		rows = rows.filter(func(row: Array) -> bool: return row[0] != "ability")
@@ -98,7 +104,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		blade.heavy_stamina = 0.0
 		p.stamina = p.max_stamina
 		await v._settle(40)
-		if move in ["slide", "stop", "run_jump"]:
+		if move in ["slide", "slide_kick", "stop", "run_jump"]:
 			# A sprint, then the move out of it.
 			p.cmd.move = Vector2(0, 1)
 			p.cmd.sprint = true
@@ -162,7 +168,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			# The slide starts two shots in, after a glimpse of the sprint.
 			if i == (5 if frames else 2):
 				match move:
-					"slide":
+					"slide", "slide_kick":
 						p.cmd.slide = true
 					"start":
 						p.cmd.move = Vector2(0, 1)
@@ -188,7 +194,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 					bot.cmd.primary_pressed = false
 				p.cmd.jump_pressed = false
 				p.cmd.jump = false
-				if move == "slide" and p.slide_left > 0.0:
+				if move == "slide_kick" and p.kicking_weapon() == null \
+						and p.slide_left > p.slide_time - 0.15 and p.slide_left < p.slide_time - 0.05:
+					p.cmd.kick_pressed = true
+				if move in ["slide", "slide_kick"] and p.slide_left > 0.0:
 					p.cmd.slide = false
 					p.cmd.sprint = false
 			for view: String in views:

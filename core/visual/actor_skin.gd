@@ -1654,9 +1654,12 @@ func _update(delta: float) -> void:
 			_play("pickup_low", locomotion.reach_kneel_speed)
 			_player.seek(0.0, true)
 		return
-	if melee and melee.is_kicking() and _current != "kick" and _anims.has("kick"):
+	var kicker := actor.kicking_weapon() if weapon != null else null
+	if kicker and not kicker.slide_kicking and _current != "kick" and _anims.has("kick"):
 		# The kick is the body's: the clip has the legs, timed to land with it.
-		var kick_time := melee.kick_windup + melee.kick_recover
+		# A gun in hand kicks too (`Gun._kick`); a slide kick is the slide's
+		# own lead leg, so no clip plays over it.
+		var kick_time := kicker.kick_time()
 		_attack_left = kick_time
 		_current = ""
 		_play("kick", _player.get_animation(_anims["kick"]).length / maxf(kick_time, 0.05))

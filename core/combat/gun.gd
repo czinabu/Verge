@@ -71,6 +71,9 @@ var ads_time := 0.25
 ## Extra spread (degrees) moving at a sprint's speed on the ground, less at a
 ## walk, none standing still. Aiming scales it down like the rest.
 var move_spread_deg := 2.0
+## Hipfire out of a slide is rewarded (the slide shot): the moving spread
+## counts `slide_spread_mult` of itself while the body slides.
+var slide_spread_mult := 0.65
 ## Sustained fire widens the spread; it settles when you let go.
 var bloom_per_shot := 0.35
 var max_bloom := 2.6
@@ -482,8 +485,8 @@ func controls_hint() -> String:
 	if spin_up > 0.0:
 		return "Hold left mouse to spin up and fire   Right mouse keeps it spinning"
 	if sway_deg > 0.0:
-		return "Left mouse fire   Right mouse aim   Shift (aimed) hold breath   R reload"
-	return "Left mouse fire   Right mouse aim   R reload"
+		return "Left mouse fire   Right mouse aim   Shift (aimed) hold breath   R reload   V kick"
+	return "Left mouse fire   Right mouse aim   R reload   V kick"
 
 
 func tick(delta: float) -> void:
@@ -547,6 +550,8 @@ func _pack_fed() -> bool:
 
 
 func handle_input(cmd: ActorCommand, delta: float) -> void:
+	if _kick(cmd):
+		return
 	_aiming = cmd.secondary and _reload_left <= 0.0 and spin_up <= 0.0
 	if cmd.reload_pressed:
 		start_reload()
@@ -586,6 +591,26 @@ func handle_input(cmd: ActorCommand, delta: float) -> void:
 		_reload_sound("dry_fire")
 		if actor:
 			actor.notice.emit("Out of ammo")
+
+
+## The kick with a gun in hand (DESIGN.md "Quick melee with a gun in
+## hand"): V kicks with the body's own `Actor.fists`, the same kick a blade
+## gives (a slide kick in a slide), and cancels a reload under way, its
+## rounds not loaded. The gun is held, neither aimed nor fired, until the
+## kick lands; after that it can fire through the leg's recovery. True
+## while the kick holds the gun.
+func _kick(cmd: ActorCommand) -> bool:
+	var feet: MeleeWeapon = actor.fists if actor else null
+	if feet == null:
+		return false
+	if cmd.kick_pressed and not feet.is_busy() and feet.kick():
+		_reload_left = 0.0
+		_charge = 0.0
+		_press_left = 0.0
+	if feet.is_kicking() and feet.is_winding_up():
+		drop_aim()
+		return true
+	return false
 
 
 func drop_aim() -> void:
@@ -677,7 +702,8 @@ func _reload_sound(sound: String) -> void:
 
 
 func current_spread_deg() -> float:
-	return (spread_deg + _bloom + _air_spread() + move_spread_deg * move_share()) \
+	var moving := move_spread_deg * move_share() * (slide_spread_mult if actor and actor.is_sliding() else 1.0)
+	return (spread_deg + _bloom + _air_spread() + moving) \
 			* lerpf(1.0, ads_spread_mult, _aim_in) * _steadiness() * (1.0 + fouling * foul_spread)
 
 

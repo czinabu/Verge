@@ -246,6 +246,21 @@ var kick_arc_deg := 80.0
 var kick_damage := 6.0
 var kick_stamina := 15.0
 var kick_guard_stagger := 0.85
+## A kick started in a slide (`Actor.is_sliding`) is a slide kick: the
+## slide is its windup, so it lands in `slide_kick_windup` (still a tell a
+## swing can beat), reaches `slide_kick_reach` further as the body comes
+## on, and drives whoever it lands on along the slide (`slide_kick_shove`
+## m/s at a full slide's pace, at least half that, over
+## `slide_kick_shove_time`) and off balance for `slide_kick_stagger`,
+## guarding or not. The slide carries on under it, and its lead leg is the
+## kick (no kick clip plays over the slide pose).
+var slide_kick_windup := 0.22
+var slide_kick_reach := 0.6
+var slide_kick_shove := 9.0
+var slide_kick_shove_time := 0.35
+var slide_kick_stagger := 0.45
+## True while the kick under way was started in a slide.
+var slide_kicking := false
 var guard_break_stagger := 0.9
 ## A weapon ability (`ActorCommand.weapon_ability_pressed`, a key of its
 ## own), picked by the item's stats: "" for none. "ground_pound" (the
@@ -674,19 +689,28 @@ func handle_input(cmd: ActorCommand, delta: float) -> void:
 
 
 ## A kick (`ActorCommand.kick_pressed`): on the ground only, with a windup
-## a swing can beat.
-func kick() -> void:
+## a swing can beat; a slide kick in a slide. With a gun in hand the body's
+## own `fists` kick (`Gun._kick`). True when it started.
+func kick() -> bool:
 	if not actor.is_on_floor() or not actor.spend_stamina(kick_stamina):
-		return
+		return false
+	slide_kicking = actor.is_sliding()
+	var windup := slide_kick_windup if slide_kicking else kick_windup
 	_windup_kind = "kick"
 	_windup_damage = kick_damage
-	_windup_left = kick_windup
-	_windup_total = kick_windup
+	_windup_left = windup
+	_windup_total = windup
 	_shown_kind = "kick"
 	_swing_lead = 0.0
-	_cooldown = kick_windup + kick_recover
+	_cooldown = windup + kick_recover
 	_recover_total = 0.0
 	swung.emit("kick_windup")
+	return true
+
+
+## The whole kick under way, windup and recovery (a slide kick's is shorter).
+func kick_time() -> float:
+	return (slide_kick_windup if slide_kicking else kick_windup) + kick_recover
 
 
 ## True when the weapon has an ability and it is ready to use.
@@ -917,13 +941,18 @@ func _kick_lands() -> void:
 	forward.y = 0.0
 	forward = forward.normalized()
 	var seen := Combat.positions_seen_by(actor)
+	var reach := kick_reach + (slide_kick_reach if slide_kicking else 0.0)
+	# A slide kick drives the foe on the way the slide goes.
+	var along := Vector3(actor.velocity.x, 0.0, actor.velocity.z)
+	var pace := clampf(along.length() / maxf(actor.slide_speed, 0.1), 0.5, 1.0)
+	var drive := (along.normalized() if along.length() > 0.5 else forward) * slide_kick_shove * pace
 	for other in _other_actors():
 		var at: Vector3 = seen.get(other, other.global_position)
 		var to := at - actor.global_position
 		if absf(to.y) > 1.2:
 			continue
 		to.y = 0.0
-		if to.length() - HIT_ALLOWANCE > kick_reach:
+		if to.length() - HIT_ALLOWANCE > reach:
 			continue
 		if to.length() > 0.6 and forward.angle_to(to.normalized()) > deg_to_rad(kick_arc_deg) * 0.5:
 			continue
@@ -935,6 +964,9 @@ func _kick_lands() -> void:
 		if guarding:
 			other.stagger(kick_guard_stagger)
 			other.notice.emit("Guard kicked open")
+		if slide_kicking:
+			other.stagger(slide_kick_stagger)
+			other.shove(drive, slide_kick_shove_time)
 
 
 ## Aim pressed early in a heavy's windup feints it: the heavy is let go

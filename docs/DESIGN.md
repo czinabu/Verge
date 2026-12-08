@@ -3141,6 +3141,12 @@ handed or off balance, and lose to anyone who is ready with a blade.
   goes through a guard, loses to a swing), so a rifleman caught at arm's
   length has one answer without swapping. No separate rifle-butt strike:
   one quick melee, one key.
+  A kick with a gun in hand cuts a reload off (Caleb's call, December
+  2026), and the gun fires again the moment the kick lands.
+- **Slide combos.** A kick started in a slide is a slide kick: a quicker
+  windup, and it drives the foe on along the slide and off balance, guard
+  or none. Hipfire out of a slide spreads less than on foot (65% of the
+  moving spread), so moving in aggressively pays.
 - **Out of ammo.** A dry gun keeps its current behaviour (it stays in hand
   and clicks, and the visor asks for a reload). With nothing left to load,
   the visor line adds the way to fists ("Out of ammo: Z Z for fists"),

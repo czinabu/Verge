@@ -1087,13 +1087,14 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 		return
 
 	# A kick read in time is answered with a swing, which beats it.
-	var kicking := foe_blade != null and foe_blade.is_kicking() and foe_blade._windup_left > 0.0
+	var foe_kick := target.kicking_weapon()
+	var kicking := foe_kick != null and foe_kick._windup_left > 0.0
 	if kicking and not _kick_seen:
 		_kick_answer = _rng.randf() < minf(guard_skill + habit_gain * habit_share("kick"), 0.95)
 		_note_swing("kick")
 	_kick_seen = kicking
 	if kicking and _kick_answer and dist <= blade.reach * 0.9 and not blade.is_busy() \
-			and foe_blade._windup_left > blade.light_windup * 0.6:
+			and foe_kick._windup_left > blade.light_windup * 0.6:
 		_kick_answer = false
 		cmd.primary_pressed = true
 		_melee_wait = _rng.randf_range(0.3, 0.5)
