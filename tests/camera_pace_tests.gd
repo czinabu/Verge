@@ -8,8 +8,21 @@ const GameSettings := preload("res://core/settings/game_settings.gd")
 
 static func run(t: Node) -> void:
 	print("Camera pace")
+	var floor_body := StaticBody3D.new()
+	floor_body.collision_layer = Actor.LAYER_WORLD
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(40.0, 1.0, 40.0)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	floor_body.add_child(col)
+	floor_body.position = Vector3(0.0, -0.5, 0.0)
+	t.add_child(floor_body)
 	var p := Actor.new()
 	t.add_child(p)
+	p.global_position = Vector3(0.0, 0.2, 0.0)
+	await t.frames(30)
+	t.check(p.is_on_floor(), "the actor stands on the floor for the bob checks")
+	p.set_physics_process(false)
 	var c := PlayerController.new()
 	c.actor = p
 	t.add_child(c)
@@ -40,4 +53,5 @@ static func run(t: Node) -> void:
 	t.check(is_zero_approx(c._pull_now), "no pull-back while aiming")
 	c.queue_free()
 	p.queue_free()
+	floor_body.queue_free()
 	await t.frames(2)
