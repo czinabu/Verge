@@ -13,13 +13,16 @@ market come in later updates, and "1.0" waits until they are in.
 
 - [ ] **An official server.** Launch worlds only, the game pointed at it,
   its certificate built in, one sign-in per account across worlds, a
-  crashed world's unsent results kept, off-machine backups. Hosting starts
-  on Caleb's own machine (the paid server waits, Caleb's call); a rented one
-  later. Owned by the "Plan what's left before release polish" thread;
-  see `docs/hosting.md`.
-- [ ] **Account recovery code.** A one-time code on the phone that moves an
-  account to a new PC. Same thread as above. (design-gaps: "Official
-  servers before Steam")
+  crashed world's unsent results kept, off-machine backups. Phase 1 server and
+  packaging hardening (per-IP auth rate limiting, backup safety, container
+  and installer fixes) is merged. Hosting starts on Caleb's own machine
+  (the paid server waits, Caleb's call); a rented one later. Owned by the
+  "Plan what's left before release polish" thread; see `docs/hosting.md`.
+- [x] **Account recovery code.** A one-time code on the phone's Servers app
+  (`StashService.make_recovery_code` and "Move your account here", tested in
+  `tests/account_recovery_tests.gd`). Still missing the new-player tour's
+  reminder to make one and the one-time Steam link (design-gaps: "Official
+  servers before Steam").
 - [ ] **Steam.** What is left once the fee is paid, step by step, is in
   `docs/steam.md`.
   - [ ] Steamworks app (the $100 fee, about 30 days before release), store
@@ -43,8 +46,9 @@ market come in later updates, and "1.0" waits until they are in.
   and built for the two guns with blueprints: handling only.)
 - [ ] **Seasons designed** (built for the first content update, DESIGN.md
   "Seasons").
-- [ ] **The new player tour.** The last step's guide from the base and the
-  plaza (in flight).
+- [x] **The new player tour.** Full step sequence with `TourGuide` markers
+  and cross-place routing from the base and the plaza for out-of-world steps
+  such as banking (`Main._tour_route`).
 - [x] **Crash-safe solo saves.** The profile and settings are written whole
   (`SafeFile`), and the last good profile save is kept and loaded if the
   save is torn (`Profile.BACKUP`).
@@ -57,8 +61,10 @@ market come in later updates, and "1.0" waits until they are in.
 
 ## After launch
 
-The Ashfront battlefield polish, animation and vehicle polish, the deploy
-gates showing their worlds, the enemy rework, a heavy weapon dropping into
+The Ashfront battlefield polish, further animation and vehicle polish
+(initial canonical Y-up rig/twist bones, Blender helmets, CC0 prop/Scrapper
+replacements, and melee/FPS smoothness passes are in), the deploy gates
+showing their worlds, the enemy rework, a heavy weapon dropping into
 the bag instead of on a rack, the insured seal on the watch and displays,
 and Linux self-updates (Steam handles updates there). Then the Spore Marsh
 and the Pit, the Dune Sea, the Basalt Rift and Meridian.

@@ -30,8 +30,9 @@ Rules for where a body can be hit. Read before touching `HitBody`,
   banners and cloaks are never zones. The result is
   `core/combat/hit_shapes_data.gd`, keyed by look and standing height
   (`HitBody.key_for`), checked in, never edited by hand.
-- Re-run the bake (`godot --path . res://tools/hit_bake/hit_bake.tscn`,
-  needs a display or xvfb) whenever an enemy's model, look, height or
+- Re-run the bake (`godot --fixed-fps 60 --path . res://tools/hit_bake/hit_bake.tscn`,
+  needs a display or xvfb; `--fixed-fps 60` settles bone poses cleanly before
+  skinning) whenever an enemy's model, look, height, rig or
   equipment changes, or a new enemy is added (add it to
   `tests/hit_roster.gd` first). `hit_zone_tests.gd` fails while a launch
   enemy has no baked shapes. Look at the result with
@@ -72,7 +73,9 @@ Rules for where a body can be hit. Read before touching `HitBody`,
   A piercing round passes the bodies it already struck (`ignore`).
 - A blade reaches a big body's near side, not its middle: past `reach`,
   `MeleeWeapon` counts the body's own width toward the attacker
-  (`HitBody.flat_gap`). People are unchanged (`HIT_ALLOWANCE`).
+  (`HitBody.flat_gap`, measured over non-limb `"body"`/`"head"`/`"weak"` zones
+  so outstretched limbs do not inflate melee reach). People are unchanged
+  (`HIT_ALLOWANCE`).
 - The movement capsule (`Actor.body_height`, `Combat.capsule_entry`) is
   still what bumps into walls and other bodies, and what low cover is
   judged against.

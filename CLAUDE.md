@@ -2,9 +2,10 @@
 
 Full-loot PvPvE war game in Godot 4 (GDScript). Each world is an endless
 warzone, not a timed raid (see the endless warzone rule below). See README.md for the
-layout and how to play. The roadmap is: Phase 0 bot-only prototype (done),
-Phase 1 vertical slice (hub, loadouts, abilities, motorbike), Phase 2 online
-PvPvE on a dedicated server, Phase 3 full Ashfront, Phase 4 a second world.
+layout and how to play. The core roadmap is built (home base, Concourse, Ashfront,
+Frostline, Spore Marsh, Dune Sea, Basalt Rift, Meridian, Pit arena, and dedicated
+server/account service); current focus is Early Access launch polish behind
+`LaunchScope` (`docs/launch-checklist.md`, `docs/systems/launch-scope.md`).
 
 ## The design doc
 
@@ -152,19 +153,19 @@ system, read its file, and update that file (not this one) in the same PR.
 A new system gets a new file and a line here.
 
 - `docs/systems/camera-and-views.md`: The camera, first and third person, the head and eyes, what is drawn between ticks, picture quality settings.
-- `docs/systems/bodies-and-animation.md`: Legs, gait, crouch, slide, carries, holsters, and people built from parts.
+- `docs/systems/bodies-and-animation.md`: Canonical Y-up human rig, 6 limb twist bones, legs, gait, crouch, slide, carries, holsters, Blender clips, and people built from parts.
 - `docs/systems/worlds-and-war.md`: Death rules per world, renown, the war director, weather, the planet kit, terrain, collision (what is solid, `SolidProp`, the walk-through check), strongpoints, drops, world heat, shelling, world events, the life log and risk zones.
 - `docs/systems/frostline.md`: The cold, warm beacons, tracks, thin ice, the defence grid and the Engine's inside.
 - `docs/systems/marsh-and-ashfront.md`: The Spore Marsh's wildlife, fouling, spores and Rootways, and Ashfront's scenery army, battle shelves, horde, flares, low sky, rim fort, kit-clad landmarks and plated giants.
 - `docs/systems/bots.md`: Armies, commanders, kinds, doctrine, group fights, senses, grudges, cover and melee bots.
 - `docs/systems/melee.md`: Melee types, techniques, the one button, timing, guards, feints, the kick and the dodge.
-- `docs/systems/hit-zones.md`: Where bodies are hit: zones baked from each enemy's model (`HitBody`, `tools/hit_bake`), posed from the actor's state, found through `Combat.sweep`; re-bake when an enemy's model, look or height changes.
+- `docs/systems/hit-zones.md`: Where bodies are hit: zones baked from each enemy's model (`HitBody`, `tools/hit_bake` with `--fixed-fps 60`), posed from the actor's state, found through `Combat.sweep`, non-limb `HitBody.flat_gap`; re-bake when an enemy's model, look or height changes.
 - `docs/systems/guns-and-feel.md`: Loadout slots and keys, attachments, power weapons, recoil, handling, feel benches and feedback.
-- `docs/systems/gear.md`: Flight rigs and thruster trails, ability chips (their windup and `ChipView`), artifacts, visors and helmets, armor frames and paints.
+- `docs/systems/gear.md`: Flight rigs and thruster trails, ability chips (their windup and `ChipView`), artifacts, visors and Blender helmets, rigid armor frames and paints.
 - `docs/systems/carry-weight.md`: What items weigh, the light, medium and heavy load, what it does to moving and flying, and how the load reaches clients and the watch.
 - `docs/systems/vehicles.md`: Vehicles, riding, seats, aircraft, drifting and toy vehicles on the watch.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.
-- `docs/systems/online.md`: Sign-in, encryption, input and movement netcode, lag compensation, the account service, server stashes, several sessions in one process, one program per world and travel.
+- `docs/systems/online.md`: Sign-in, auth rate limiting, encryption, input and movement netcode, lag compensation, the account service, server stashes, backup safety, several sessions in one process, one program per world and travel.
 - `docs/systems/social-and-plaza.md`: Clans, the Concourse's megacity and people, the War Room, squads and friends, safe zones and squad portals.
 - `docs/systems/ui-phone-watch.md`: The phone and its settings, emotes and shortcut keys, bug and crash reports, the new player's tour, opening in the world, menus in the world and the watch.
 - `docs/systems/home-base.md`: The modular base, its rooms, the plan table, the bench, the range and course, and upgrades.
@@ -206,7 +207,7 @@ A new system gets a new file and a line here.
   anything they catch, never silence it. A spring stepped by `delta` is stepped in short slices (a
   long frame throws it off), and a deferred call or timer that outlives
   the node it acts on is bound to that node (`node.queue_free`, an
-  instance id), never a lambda capturing it A loop over a
+  instance id), never a lambda capturing it. A loop over a
   dictionary or list that can still hold a freed node (bodies a view
   tracks, bots given orders) types its variable `Variant` and checks
   `is_instance_valid` first: assigning a freed node to a typed variable is
@@ -236,6 +237,8 @@ godot --path . res://tests/equip_bench.tscn -- --walk   # what an equip costs in
 godot --headless --fixed-fps 60 --path . res://tests/race_bench.tscn   # lap times per race machine, flags any 3% off its class
 godot --headless --path . res://tools/new_world/new_world.tscn -- --id <id> --name "<Name>" [--planet <type>]   # a new world's folder, map, roster, tests and rules file from the template
 godot --headless --path . res://tools/new_item/new_item.tscn -- --weapon|--vehicle --id <id> --name "<Name>" [--like <item id>]   # a new gun, blade or vehicle copied from one, on the Test Range with its own test
+godot --fixed-fps 60 --path . res://tools/hit_bake/hit_bake.tscn   # re-bake core/combat/hit_shapes_data.gd after model/look/height/rig changes (needs display or xvfb; --fixed-fps 60 settles bone poses)
+python3 tools/human_rig/upgrade_rig.py   # lossless GLB patcher for canonical Y-up Root and 6 limb twist bones across body_*.glb and verge_*.glb
 ```
 
 CI (`.github/workflows/tests.yml`) runs the suite in two tiers. The offline
