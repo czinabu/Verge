@@ -80,6 +80,15 @@ date in the same PR.
   stride `skate_bob`). The phone's "Camera motion
   in flight" slider (`GameSettings.flight_camera_motion`) scales it, down
   to none.
+- Pace feel (`tests/camera_pace_tests.gd`): the third-person camera eases
+  back `sprint_pullback` m in a ground sprint and `boost_pullback` m in a
+  boosted flight (`_update_pullback`, none aimed, riding or down); first
+  person bobs the head `walk_bob` m at a sprint, locked to ground covered
+  (`_update_walk_bob`), still in the air, aimed or in a vehicle, and a
+  landing nods the pitch a little on top of the body's squat. The phone's
+  "Head bob and landing nod" slider (`GameSettings.head_bob`, View tab)
+  scales the bob and the nod, down to none; the pull-back is a framing
+  change and stays.
 - The watch's flight hologram (`FlightHolo`, `core/ui/flight_holo.gd`,
   mounted by `Hud.Wrist._mount_flight_holo`): first person only, while
   flying (`FlightHolo.flying`: in the air or skating with a working rig),
