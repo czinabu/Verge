@@ -11,7 +11,9 @@ server/account service); current focus is Early Access launch polish behind
 
 `docs/DESIGN.md` is the game design every thread builds against: the places,
 the watch, the loadout, flight, heavy weapons, banking and sign-out, and
-vehicles. `docs/design-gaps.md` lists what is built and what is missing.
+vehicles. `docs/design-gaps.md` lists what is built and what is missing, and
+`docs/HANDOFF.md` summarizes the latest completed PRs, new technical invariants,
+and what is queued next between AI sessions.
 Before building a feature, read its section. Where a rule (here or in
 `docs/systems/`) describes today's code and the design doc describes a
 different target (for example heavy weapons on the watch instead of racks),
