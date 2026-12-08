@@ -21,8 +21,8 @@ static func _data(t: Node) -> void:
 	t.check(is_equal_approx(fists.light_cancel, 0.06), "a blow cancels into the next 0.06 s after it strikes")
 	t.check(is_equal_approx(fists.strike_step, 0.2) and is_equal_approx(fists.strike_homing_deg, 15.0),
 			"each light steps 20 cm, turned toward a foe within 15 degrees")
-	t.check(is_equal_approx(MeleeWeapon.HITSTOP, 0.05) and is_equal_approx(MeleeWeapon.HITSTOP * MeleeWeapon.HEAVY_HITSTOP, 0.08),
-			"a landed light pauses 0.05 s, a heavy 0.08 s")
+	t.check(is_equal_approx(fists.hitstop, 0.06) and is_equal_approx(fists.hitstop * MeleeWeapon.HEAVY_HITSTOP, 0.096),
+			"a landed light pauses 0.06 s, a heavy about 0.1 s")
 	t.check(fists.combo_pitch_step > 0.0 and fists.combo_pitch_step <= 0.05,
 			"each combo blow sounds about 4% higher than the last")
 	fists.free()
