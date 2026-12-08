@@ -577,7 +577,8 @@ dev build shows everything. See `docs/systems/launch-scope.md`.
 - `docs/launch-checklist.md`, `docs/hosting.md`, `docs/steam.md` and
   `docs/post-launch-roster.md` cover shipping and running the game.
 - `CLAUDE.md` (included by `GEMINI.md`) holds the rules that must not be
-  broken, the `docs/systems/` index, and the commands to verify a change.
+  broken, the `docs/systems/` index, and the commands to verify a change;
+  `docs/HANDOFF.md` tracks completed sessions and handoff notes.
 
 ## How the code is organized
 
