@@ -77,7 +77,13 @@ date in the same PR.
 - Combo feel (Caleb's Sifu-style spec, every melee weapon). A light
   pressed during a recovery cancels it `light_cancel` (0.06 s) after the
   strike lands (`MeleeWeapon._cancel_recovery`), so a string runs pose to
-  pose; the clips blend `blend_time` (0.06 s) between blows and
+  pose. Fists and one-handed weapons only: a two-hander's recovery is its
+  commitment and always runs out (`_past_impact_hold`, Caleb's call in the
+  combat plan). A dodge started in a recovery past that same impact hold
+  cuts it short too, light or heavy (`MeleeWeapon.on_dodge`, called by
+  `Actor` as the dash starts; the weapon still waits out `dodge_recover`),
+  and the same two-hander rule applies. A dodge never takes back a windup:
+  a swing begun is thrown; the clips blend `blend_time` (0.06 s) between blows and
   `settle_time` (0.22 s) back to ready; brief press-and-release holds under
   `MeleeClips.charge_heavy_from` preview the light windup instead of snapping
   briefly into the heavy clip, and `MeleeClips` fades out in crouch, slide,
@@ -87,9 +93,17 @@ date in the same PR.
   the body `strike_step` (0.2 m) forward through its windup
   (`_strike_step`, paying back the ground's pull on the lunge), turned
   toward a foe within `strike_homing_deg` (15°) and never into one already
-  inside `reach * light_close`. A hitstop holds only the shown swing and
-  pose, never the body's move: it comes from a local guess at the hit, and a
-  client must move the body as the server does. Each further light of a combo lands `combo_pitch_step`
+  inside `reach * light_close`. The step rides on top of the walk, and the
+  walk keeps following the move keys through the windup
+  (`Actor.walk_target`, eased at the ground's pace in `_carry_lunge`), so
+  a strike never locks the steering; it reads only the command, so a
+  client and the server steer it the same. A light's close-in step at a
+  foe just out of reach, a heavy's lunge and a dash-strike still hold
+  their line. A hitstop (`hitstop`, 0.06 s, per weapon; a heavy
+  `HEAVY_HITSTOP` and a two-hander `TWO_HAND_HITSTOP` times it) holds only
+  the shown swing and pose, never the body's move: it comes from a local
+  guess at the hit, and a client must move the body as the server does.
+  Movement never reads it. Checks: `tests/melee_steer_tests.gd`. Each further light of a combo lands `combo_pitch_step`
   (4%) higher and `combo_volume_step` dB louder, and a combo's third
   blow, a heavy and a staggering parry add `finisher_thump` (the
   "melee_heavy" voice pitched low and "impact_hard" pitched up as the

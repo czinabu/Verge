@@ -55,7 +55,9 @@ All round the stage (`map.gd`'s `STAGE`), where players arrive facing north:
   dev run the console's `bots 4 gunners` or `bots 4 blades` brings them to
   you. The two are different factions, so out together they fight each
   other too.
-- Cover walls to the west, waist and head high; a ledge (3 m) with a ramp
+- Cover walls to the west, waist and head high (the waist-high ones
+  vaulted, `docs/systems/bodies-and-animation.md` "Vaulting and mantling"),
+  and a chest-high block (1.3 m, 3 m deep) south of them to mantle onto; a ledge (3 m) with a ramp
   and a rooftop (8 m) with its own ramp and a parapet to the east, for
   throws, drops and take-offs (`range_ledge`, `range_roof` markers on their
   tops).

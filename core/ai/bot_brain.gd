@@ -472,6 +472,45 @@ var _broken_left := 0.0
 var dodge_time := 1.0
 var dodge_chance := Vector2(0.45, 0.9)
 
+## Under fire (DESIGN.md "Enemy balance"): a round that lands knocks a gun
+## bot's aim and holds its trigger for `shot_flinch` s, by `shot_knock_deg`
+## (a green bot the whole of each, its sharpest about a third), then leaves
+## its aim `shaken_mult` times as loose for `shaken_time` s. A stream of
+## rounds flinches it at most once every `shot_flinch_every` s, so a fast
+## gun never pins it for good. Kinds that stand their ground never flinch.
+var shot_flinch := 0.4
+var shot_knock_deg := 6.0
+var shot_flinch_every := 1.0
+var shaken_time := 0.4
+var shaken_mult := 1.8
+## And it moves: by skill (`shift_chance`, lowest to highest) it breaks off
+## for `shift_time` s, to cover a few metres off when there is some, else a
+## hard strafe the other way, gun at the hip. At most once every
+## `shift_every` s (the cover search is a handful of rays).
+var shift_chance := Vector2(0.2, 0.8)
+var shift_time := Vector2(0.6, 1.1)
+var shift_every := 2.5
+## How far off cover may be for a shift: farther is a run across the open.
+var shift_reach := 9.0
+## Each burst and each pause between is its own length: the kind's
+## `burst_time` and `burst_pause` times a roll in these.
+var burst_jitter := Vector2(0.6, 1.4)
+var pause_jitter := Vector2(0.6, 1.3)
+## Up close (`close_sense_range`) a gun bot may push in, hip-firing as it
+## walks at them: always while its foe reloads, else by skill per contact
+## (`rush_chance`), never at a blade. It stops `rush_stop` m off. Caught
+## reloading up close with a blade on its belt, it draws the blade, and
+## puts the gun back up once they are `rush_stop` past twice that.
+var rush_chance := Vector2(0.15, 0.5)
+var rush_stop := 2.5
+var _rush_roll := false
+var _drew_blade := false
+var _shaken_left := 0.0
+var _shot_flinch_at := -1000000
+var _shift_at := -1000000
+var _shift_left := 0.0
+var _shift_cover := false
+
 ## Who holds a slot on each person, by the person's instance id:
 ## {"holders": {brain id: physics frame it lets go}, "free_at": frame}.
 ## The blades waiting their turn on each person: target id to {brain id:
@@ -886,6 +925,14 @@ func _attack(cmd: ActorCommand, delta: float) -> void:
 	var dist := eye.distance_to(chest)
 
 	var blade := actor.get_active_weapon() as MeleeWeapon
+	if blade and _drew_blade and dist > close_sense_range * 2.0 + rush_stop:
+		# Drawn only for a foe up close: the gun again once they are off.
+		_drew_blade = false
+		var gun_at := _loaded_gun()
+		if gun_at < 0:
+			gun_at = _primary_index()
+		if gun_at >= 0:
+			cmd.switch_weapon = gun_at
 	if blade:
 		var aim_point := chest + _error * dist * aim_error
 		_look_along(cmd, aim_point - eye)
@@ -897,6 +944,8 @@ func _attack(cmd: ActorCommand, delta: float) -> void:
 		_attack_melee(cmd, blade, delta)
 		return
 	_aim_gun(cmd, eye, chest, dist, delta)
+	if _draw_blade_close(cmd, dist):
+		return
 	_combat_hop(cmd, delta)
 	if (_falling_back or _broken_left > 0.0) and dist > point_blank \
 			and not (_hit_by == target and _since_hit() < return_fire_time):
@@ -922,6 +971,12 @@ func _attack(cmd: ActorCommand, delta: float) -> void:
 	if not uses_kit and target.get_active_weapon() is MeleeWeapon and dist < blade_backoff:
 		cmd.secondary = false
 		cmd.move = Vector2(_strafe_sign * 0.6, -1.0).normalized()
+	elif _shift_left > 0.0:
+		_shift(cmd, delta, dist)
+	elif _rushes(dist):
+		cmd.secondary = false
+		if dist > rush_stop:
+			cmd.move = Vector2(_strafe_sign * 0.3, 1.0).normalized()
 	# Keep a comfortable distance: close in from cover to cover, peek from
 	# the cover it is in, back off, or strafe. A bot that may not leave its
 	# ground (not a hunter, or past its leash) fights from where it is.
@@ -967,11 +1022,11 @@ func _fire_bursts(cmd: ActorCommand, delta: float) -> void:
 		cmd.primary = true
 		cmd.primary_pressed = true
 		if _burst_left <= 0.0:
-			_pause_left = burst_pause * _rng.randf_range(0.7, 1.4)
+			_pause_left = burst_pause * _rng.randf_range(pause_jitter.x, pause_jitter.y)
 	else:
 		_pause_left -= delta
 		if _pause_left <= 0.0:
-			_burst_left = burst_time
+			_burst_left = burst_time * _rng.randf_range(burst_jitter.x, burst_jitter.y)
 
 
 ## Turns the bot's aim toward the target the way a person would (see the
@@ -1009,6 +1064,9 @@ func _aim_gun(cmd: ActorCommand, eye: Vector3, chest: Vector3, dist: float, delt
 	error += far_error_deg * maxf(dist - preferred_range, 0.0)
 	if Vector2(actor.velocity.x, actor.velocity.z).length() > 1.0:
 		error += self_move_error_deg
+	if _shaken_left > 0.0:
+		_shaken_left -= delta
+		error *= shaken_mult
 	var to := (chest - target.velocity * _lag - eye).normalized()
 	var side := to.cross(Vector3.UP).normalized()
 	var up := side.cross(to).normalized()
@@ -1390,6 +1448,7 @@ func _try_dash_strike(cmd: ActorCommand, blade: MeleeWeapon, dist: float) -> boo
 ## it is. A person is called out to the squad once the bot has reacted and
 ## brings its gun up (`_call_out`, with the bark every view hears).
 func _new_contact() -> void:
+	_rush_roll = _rng.randf() < lerpf(rush_chance.x, rush_chance.y, clampf(skill, 0.0, 1.0))
 	var id := target.get_instance_id()
 	if id != _contact_id:
 		_release()
@@ -2148,6 +2207,9 @@ func _on_damaged(info: DamageInfo) -> void:
 		_hit_at = Engine.get_physics_frames()
 	if info.kind == "melee" and info.amount > 0.0 and not uses_kit and actor.get_active_weapon() is Gun:
 		_flinch(melee_flinch, melee_knock_deg)
+	elif info.kind != "melee" and info.amount > 0.0 and source != null and source != actor \
+			and source.get_active_weapon() is Gun and actor.get_active_weapon() is Gun:
+		_under_fire()
 	if info.kind == "melee" and info.amount > 0.0 and not info.blocked and not info.parried \
 			and actor.get_active_weapon() is MeleeWeapon and source != null and source != actor:
 		var roll := _rng.randf()
@@ -2159,6 +2221,74 @@ func _on_damaged(info: DamageInfo) -> void:
 			_struck = "swing"
 	if source and source != actor and state == State.PATROL:
 		_sensed(source.global_position, source, false, true)
+
+
+## A round from a gun landed (`_on_damaged`): a flinch, then maybe a move
+## (see `shot_flinch` and `shift_chance`). Times are kept in physics frames:
+## a hit can land between the ticks a thinned bot thinks on.
+func _under_fire() -> void:
+	if _stands_ground():
+		return
+	var now := Engine.get_physics_frames()
+	var tps := Engine.physics_ticks_per_second
+	var sharp := clampf(skill, 0.0, 1.0)
+	if now - _shot_flinch_at >= int(shot_flinch_every * tps):
+		_shot_flinch_at = now
+		_flinch(shot_flinch * lerpf(1.0, 0.35, sharp), shot_knock_deg * lerpf(1.0, 0.4, sharp))
+		_shaken_left = shaken_time
+	if now - _shift_at >= int(shift_every * tps) and not _falling_back \
+			and _rng.randf() < lerpf(shift_chance.x, shift_chance.y, sharp):
+		_shift_at = now
+		_shift_left = _rng.randf_range(shift_time.x, shift_time.y)
+		_shift_cover = true
+		_strafe_sign = -_strafe_sign
+		_strafe_left = _rng.randf_range(0.8, 2.0)
+
+
+## Breaking off under fire (`_under_fire`): to cover close by, down behind
+## it once there, else a strafe at a full walk. From the hip either way.
+func _shift(cmd: ActorCommand, delta: float, dist: float) -> void:
+	_shift_left -= delta
+	cmd.secondary = false
+	if _shift_cover:
+		_shift_cover = false
+		if dist > preferred_range * 0.5 and not _at_cover():
+			var spot := _find_cover(false)
+			if spot.is_finite() and _flat_dist(spot) < shift_reach:
+				_cover = spot
+				_cover_left = 1.5
+	if _at_cover():
+		cmd.crouch = true
+		_shift_left = 0.0
+	elif _cover.is_finite() and _flat_dist(_cover) < shift_reach:
+		_move_toward(cmd, _cover, delta, false)
+	else:
+		cmd.move = Vector2(_strafe_sign, 0)
+
+
+## Up close with a gun (`rush_chance`): walk in on them from the hip, a
+## little to one side, and stop short.
+func _rushes(dist: float) -> bool:
+	if dist > close_sense_range or uses_kit or _falling_back or _broken_left > 0.0:
+		return false
+	if target.get_active_weapon() is MeleeWeapon:
+		return false
+	var theirs := target.get_active_weapon() as Gun
+	return _rush_roll or (theirs != null and theirs.is_reloading())
+
+
+## Caught reloading up close: the blade, if it carries one. True when it
+## pressed the switch.
+func _draw_blade_close(cmd: ActorCommand, dist: float) -> bool:
+	var gun := actor.get_active_weapon() as Gun
+	if gun == null or dist > close_sense_range or not gun.is_reloading() or gun.has_meta("mounted"):
+		return false
+	var blade := _blade_index()
+	if blade < 0:
+		return false
+	cmd.switch_weapon = blade
+	_drew_blade = true
+	return true
 
 
 ## Gunfire nearby (`Combat.noise`), the defence grid's call or footsteps:

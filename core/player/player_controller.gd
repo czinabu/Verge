@@ -513,6 +513,23 @@ var skate_bob := 0.018
 var _flight_roll := 0.0
 var _flight_rumble := Vector2.ZERO
 var _flight_bob := 0.0
+## Speed pulls the third-person camera back a little (`sprint_pullback` m
+## in a sprint, `boost_pullback` m flying boosted, eased on a soft rate) and
+## walking bobs the first-person head (`walk_bob` m at a sprint, a stride's
+## worth of phase for each `bob_stride` m walked, never while aiming or off
+## the ground). A landing also dips first person's pitch by `land_pitch_deg`
+## per 10 m/s, up to `land_pitch_max_deg`. The bob and the pitch dip are
+## scaled by `GameSettings.head_bob` (0 turns them off).
+var sprint_pullback := 0.35
+var boost_pullback := 0.75
+var walk_bob := 0.02
+var bob_stride := 1.6
+var land_pitch_deg := 0.5
+var land_pitch_max_deg := 2.5
+var _pull_now := 0.0
+var _walk_bob_now := 0.0
+var _walk_bob_amp := 0.0
+var _walk_bob_phase := 0.0
 var _flight_bob_v := 0.0
 var _bob_clock := 0.0
 var _bob_last_vy := 0.0
@@ -1854,6 +1871,8 @@ func _process(delta: float) -> void:
 	var settling := _settle_frames > 0
 	if settling and delta > 0.0:
 		_settle_frames -= 1
+	_update_pullback(delta, aiming, settling)
+	target_dist += _pull_now if target_dist > 0.0 else 0.0
 	_cam_dist = target_dist if settling else lerpf(_cam_dist, target_dist, 1.0 - exp(-12.0 * delta))
 	if absf(_cam_dist - target_dist) < 0.01:
 		_cam_dist = target_dist
@@ -1879,6 +1898,7 @@ func _process(delta: float) -> void:
 		view_yaw = lerp_angle(yaw, _mirror_frame.x, k)
 		view_pitch = lerpf(view_pitch, _mirror_frame.y, k)
 	_update_flight_motion(delta)
+	_update_walk_bob(delta, aiming)
 	var look := Basis.from_euler(Vector3(view_pitch + _shake.y + _flight_rumble.y, view_yaw + _shake.x + _flight_rumble.x, 0.0))
 	var pivot := actor.get_eye_position() - Vector3(0.0, _dip, 0.0)
 	_shoulder_aim = move_toward(_shoulder_aim, 1.0 if aiming else 0.0, shoulder_rate * delta)
@@ -1932,7 +1952,7 @@ func _process(delta: float) -> void:
 	_eyes_weight = 0.0
 	if first_person:
 		_eyes_weight = 1.0 - minf(_cam_dist / 0.7, 1.0)
-		camera.global_position += (_eye_offset + Vector3.UP * _flight_bob) * _eyes_weight
+		camera.global_position += (_eye_offset + Vector3.UP * (_flight_bob + _walk_bob_now)) * _eyes_weight
 	_ads_eye_w = _eyes_weight
 	if skin != _eyes_skin:
 		if _eyes_skin != null and is_instance_valid(_eyes_skin) and _eyes_skin.has_signal("head_posed"):
@@ -2194,6 +2214,45 @@ func sway_offset() -> Vector2:
 ## The view dips on a landing and springs back.
 func _on_landed(impact_speed: float) -> void:
 	_dip_speed += minf(impact_speed * land_dip, land_dip_max) * 36.0
+	# First person rides the squat down; add a small pitch nod on top.
+	var nod := minf(impact_speed * land_pitch_deg * 0.1, land_pitch_max_deg) * clampf(GameSettings.head_bob, 0.0, 1.0)
+	if nod > 0.0 and not _wants_third_person() and not aiming_now():
+		kick_view(Vector2(0.0, -deg_to_rad(nod)))
+
+
+## True while the active weapon is aimed down its sights.
+func aiming_now() -> bool:
+	var weapon := actor.get_active_weapon() if actor != null else null
+	return weapon != null and weapon.is_aiming()
+
+
+## Third person's pull-back with speed (`sprint_pullback`, `boost_pullback`):
+## eased, and none while aiming, riding or down.
+func _update_pullback(delta: float, aiming: bool, settling: bool) -> void:
+	var want := 0.0
+	if not aiming and not actor.is_dead and actor.vehicle == null:
+		if actor.flight != null and actor.flight.is_boosting:
+			want = boost_pullback
+		elif Input.is_action_pressed("sprint") and actor.is_on_floor() \
+				and Vector2(actor.velocity.x, actor.velocity.z).length() > actor.sprint_speed * 0.8:
+			want = sprint_pullback
+	_pull_now = want if settling else lerpf(_pull_now, want, 1.0 - exp(-5.0 * delta))
+	if absf(_pull_now - want) < 0.005:
+		_pull_now = want
+
+
+## First person's walking head bob: a vertical sway of the head, locked to
+## the ground covered, growing to `walk_bob` at a sprint's speed. Still while
+## aiming, in the air, in a vehicle or with the setting at 0.
+func _update_walk_bob(delta: float, aiming: bool) -> void:
+	var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
+	var on_foot := not actor.is_dead and actor.vehicle == null and actor.is_on_floor() and not aiming
+	var want := 0.0
+	if on_foot:
+		want = walk_bob * clampf(speed / maxf(actor.sprint_speed, 0.1), 0.0, 1.0) * clampf(GameSettings.head_bob, 0.0, 1.0)
+	_walk_bob_amp = lerpf(_walk_bob_amp, want, 1.0 - exp(-10.0 * delta))
+	_walk_bob_phase = fmod(_walk_bob_phase + speed * delta / maxf(bob_stride, 0.1) * TAU, TAU * 1000.0)
+	_walk_bob_now = sin(_walk_bob_phase * 2.0) * _walk_bob_amp
 
 
 func _update_dip(delta: float) -> void:

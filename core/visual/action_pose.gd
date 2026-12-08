@@ -1066,10 +1066,10 @@ func _steps_of(melee: MeleeWeapon) -> Array:
 	return technique_steps.get(technique(melee), [1.0, 1.0, 1.0])
 
 
-## True while the body rolls (`Actor.dodge_style` "roll"): the clip has the
-## arms, the weapon rides the hand.
+## True while the body rolls (`Actor.dodge_style` "roll") or vaults
+## (`Actor.vault_kind`): the clip has the arms, the weapon rides the hand.
 func rolling() -> bool:
-	return actor.dodge_left > 0.0 and actor.dodge_shown == "roll"
+	return (actor.dodge_left > 0.0 and actor.dodge_shown == "roll") or actor.vault_left > 0.0
 
 
 ## Starts a bind: this fighter's blade meets the other's at `at` (world).
