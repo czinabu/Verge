@@ -25,7 +25,7 @@ const ARC_WEIGHT := 0.3
 ## Traits, each a share of the score.
 const BACKSTAB_WEIGHT := 0.08 # per step of backstab_mult past 1
 const GUARD_CRUSH_WEIGHT := 0.07 # per step of guard_crush past 1
-const PARRY_WEIGHT := 3.0 # per second of parry_window past 0.22
+const PARRY_WEIGHT := 3.0 # per second of parry_window past 0.3
 const TWO_HAND_WEIGHT := 0.12 # heavies that stagger and break armor
 const HEAVY_STAGGER_WEIGHT := 0.1 # per 0.6 s of spear stagger
 const CLOSE_WEAKNESS_WEIGHT := 0.25 # per share of damage lost up close
@@ -92,7 +92,7 @@ static func measure(id: String) -> Dictionary:
 	var traits := 1.0
 	traits += BACKSTAB_WEIGHT * (b.backstab_mult - 1.0)
 	traits += GUARD_CRUSH_WEIGHT * (b.guard_crush - 1.0)
-	traits += PARRY_WEIGHT * (b.parry_window - 0.22)
+	traits += PARRY_WEIGHT * (b.parry_window - 0.3)
 	traits += TWO_HAND_WEIGHT if b.is_two_handed() else 0.0
 	traits += HEAVY_STAGGER_WEIGHT * b.heavy_stagger / 0.6
 	traits -= CLOSE_WEAKNESS_WEIGHT * (1.0 - b.close_mult) if b.close_range > 0.0 else 0.0
