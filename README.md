@@ -46,30 +46,35 @@ looks" below).
 | Jetpack: hold right mouse (aim) in the air to hover; let go and you fall. Hovering, cruise with the move keys, Space climbs, C coasts down to cool. Shift in the air boosts: it speeds you up head first into a prone pose, and holding it keeps boosting. The keys fly every rig; the mouse only looks and aims | |
 | Air dash with any rig: Shift + a move key dashes that way (Shift alone dashes forward). A jetpack pays heat for it; boots and wings do not. Sideways while boosting it barrel rolls. Gliding, Shift is a wing boost: it thrusts you the way you face and you keep the speed, and Shift + S boosts upward | Shift + WASD |
 | Gliding: the wings fly where you look, like a bird. A / D bank round harder, W dives for speed, S pulls up to climb on it. Turns cost speed, and pulling up hard in a turn stalls you. Hold E to free look while the wings fly straight on: the body twists to face where you look, and looking behind flips you onto your back to shoot behind you | |
-| Use your ability | G |
-| Use your helmet's visor (zoom or scan) | T |
-| Dash (stamina) | Left Alt |
+| Use your ability chip (hold to raise your artifact) | G |
+| Rig special (jetpack hard burn, boots afterburner lunge, wings power dive) | Left Ctrl, or mouse forward button |
+| Use your helmet's visor (zoom, scan or thermal) | T |
+| Dodge / dash (stamina; style follows your flight rig) | Left Alt |
 | Crouch / stand up (toggle) | C |
 | Slide (while sprinting) | C |
-| Fire, or melee: tap for the combo, hold for a heavy (dive slam in the air) | Left mouse |
-| Aim down sights, or block with the blade (tap just before a hit to parry) | Right mouse |
-| Pick a melee side: left, right or overhead | Flick the mouse that way, or hold A, D or W |
-| Switch how the melee side is picked (mouse flick or movement keys) | B |
+| Fire, or melee: tap for the combo, hold for a heavy (air-lunge or dive slam in the air) | Left mouse |
+| Aim down sights, or guard with a melee weapon (tap just before a hit to parry; hold to block, drains stamina) | Right mouse |
+| Kick (breaks a held melee guard) | V |
 | Switch to primary / sidearm / melee / power weapon | 1 / 2 / 3 / 4, or mouse wheel (watch down) |
+| Holster weapon (double-tap for bare fists) | Z |
 | Reload | R |
 | Inspect what is in your hand (the weapon, or a toy vehicle): it comes up close and turns. Anything else you do stops it | I |
 | Use a medkit | H |
-| Melee weapon's ability: the hammer's ground pound, the knife's shadow step, the sword's counter stance, the axe's guard hook, the spear's vault, the hook blade's trip | Q, or the mouse's thumb button |
-| Loot, or get on and off a vehicle | F |
-| Ride: throttle, brake or reverse, steer, boost | W, S, A / D, Shift |
+| Melee weapon's ability: the hammer's ground pound, the knife's shadow step, the sword's counter stance, the axe's guard hook, the spear's vault, the hook blade's trip | Q, or mouse back button |
+| Loot, use consoles/doors, or get on and off a vehicle | F |
+| Ride: throttle, brake or reverse, steer, boost, handbrake drift | W, S, A / D, Shift, Space |
+| Take helmet off / clip to hip | K |
+| Toggle helmet lamp | J |
+| Emote wheel / quick emote | B / N |
 | Switch camera: first-person or third-person | Tab |
 | Scoreboard: who is fighting, who is down, kills | Hold O |
-| Sign out and go home with what you carry (10 seconds, out of a fight) | L |
+| Sign out and go home with what you carry (15 seconds on the ground, 25 in the air, 3 at a gate outpost) | L |
 | After dying: drop back in, or go home | Enter, or L |
-| Open your phone: players, messages, invites, news, servers, mirror, every control (Keys), settings | P |
+| Open your phone: contacts, chat, invites, news, servers, mirror, every control (Keys), settings | P |
+| Shortcuts: watch map / squad chat / friends | M / Y / U |
 | Raise or lower the holographic watch on your wrist | X |
 | Move across the watch's icons (watch up) | Mouse wheel |
-| Use your artifact (watch up, on the artifact icon) | Click |
+| Use your artifact (watch up on the artifact icon, or hold G) | Click, or hold G |
 | Phone at Settings (also frees the mouse); Esc again closes it | Esc |
 
 The jetpack runs on heat. Overheat it and you fall until it cools to 35. Rooftop caches hold the best loot, and only a flight rig gets
@@ -80,7 +85,7 @@ at, about 15% a step, and never fixes its weakness. They are not one
 ladder of height that every rig shares.
 
 Almost nothing is drawn over the screen in a raid: the crosshair, hit marks,
-what E will do, and a ring while you are signing out or banking. Everything
+what F will do, and a ring while you are signing out or banking. Everything
 else is on your gear. With a helmet on, the visor carries health, armor,
 stamina, flight heat and your ability. First person draws them on the
 glass; third person draws the same readouts flat. Each gun counts its own
@@ -98,7 +103,7 @@ up by itself when you go down. War news arrives on your phone.
 
 The game opens in your home base, not on a menu screen. Everything in your
 stash is on show, and the consoles in the room do what the old menu did.
-Walk up to one and press **E**: your view moves in to its screen and you
+Walk up to one and press **F**: your view moves in to its screen and you
 click on the screen itself. **Esc** steps back. Look at a piece of gear and
 a tag over it says what it is and what it is worth.
 
@@ -127,7 +132,7 @@ it. What you do not own yet is sealed, with a panel in the room that names
 it, what it adds and its price: the armory starts as a nook with a short
 rack, the garage has one bay behind a shutter, the firing range's door is
 shut, and the mastery bench and records share the trader's and wardrobe's
-consoles. Look at a panel and press **E** twice to buy it. Upgrades never
+consoles. Look at a panel and press **F** twice to buy it. Upgrades never
 make you stronger and never hold gear: anything that does not fit on show is
 still yours at the locker.
 
@@ -206,7 +211,7 @@ holds your player name:
   first time. Everyone on a server needs a different name. A new name starts
   the way a new solo profile does: nothing equipped, with the welcome crate
   and the free scrap pieces waiting in the base.
-- Losing your connection leaves your body standing in the world for 10
+- Losing your connection leaves your body standing in the world for 15
   seconds, or 30 if you were in a fight. If nobody kills it, what you carried
   goes back to your stash on that server.
 - To try it alone, run two copies of the game. In the Godot editor use
@@ -241,8 +246,9 @@ your character stands still and the mouse is free.
   Tailor. Changes save as you go, and online everyone around you sees the new
   look at once. It works in first person too: the mirror shows your body even
   though your own camera does not.
-- **Settings**: mouse sensitivity, invert mouse, melee side control, field of
-  view, volume, fullscreen and nameplates. Saved in `user://settings.json`.
+- **Settings**: mouse sensitivity, invert mouse, key rebinds, field of view,
+  picture quality, audio volumes, fullscreen and nameplates. Saved in
+  `user://settings.json`.
 
 Players, chat and invites need a server; news, servers, the mirror, keys and settings work solo too.
 
@@ -264,7 +270,7 @@ You appear wearing your equipped loadout, and it never leaves your stash, so
 nothing is at risk there. Look at another player and a tag over their head lists what they are wearing.
 A bike in your loadout rides on your watch as a toy: throw it down to ride around.
 
-Walk into a glowing pad and press **E** to use it:
+Walk into a glowing pad and press **F** to use it:
 
 - **World gates** (north): each drops you straight into that world in the
   loadout you are wearing. After a run you are back in the Concourse, in
@@ -369,13 +375,16 @@ you have.
 - Recoil that kicks your view and widens the spread under sustained fire. The
   kick settles back when you pause, so paced shots return to your aim point;
   what you pull down against stays where you put it.
-- Blade with a three-hit combo, a heavy lunge, and a dive slam from the air.
-- Directional melee. Flick the mouse left, right or up to pick a side. Attacks
-  come from that side and a guard only covers the side it was raised on. Read
-  the enemy's windup, or the yellow mark by the crosshair, and guard that side.
-- Block and parry with the blade. A parry staggers the attacker and powers up
-  your next hit. Attacks, blocking and dashing cost stamina.
-- Hit markers, damage flashes, and placeholder sounds generated in code.
+- Timing-based melee duels. Tap left mouse for light combos, hold for a
+  heavy (ground lunge, magnetic air-lunge, or dive slam), right mouse to
+  guard against any angle (tap just before impact to parry, timed block, or
+  hold at stamina cost), **V** to kick through a held guard, heavy feints,
+  **Left Alt** to dodge, **Q** for each weapon class's ability, and **Z Z**
+  for bare fists. Attacks, blocking, and dodging cost stamina, and every
+  melee attack keeps a readable windup so it can be parried.
+- Hit markers, damage flashes, and layered audio: footsteps by surface,
+  vehicle engines and tire skids, weapon shots and impacts, combat/UI foley,
+  world ambience, and music (`docs/systems/audio.md`).
 - Health with a degrading armor layer, medkits, and a dash.
 - Flight limited by heat on a jetpack, by charges on the boots, and by glide
   stamina on the wings.
@@ -439,17 +448,21 @@ you have.
   Every working visor has a curved heading strip across the top marking your
   squad, pings and the nearest depot, plus its own finds (Spotter tags, Seeker
   contacts, the Warden's hot zone), and a small tracker for your contract.
-  A helmet is worn on your head, each type its own shape, and seen the same
-  by everyone. Loot one and put it on mid-raid from the watch's weapon
-  carousel, like summoning a weapon (the old one goes in your pack). Armor
-  frames work the same way: worn as plates on your body (bigger the heavier
-  the frame), put on from the carousel with your old frame going into the
-  pack with whatever armor it had left; worn or carried, it drops when you die.
-- Six melee weapons, each with its own job. The Gutter Knife is quick and short
-  and cuts from behind for more than double. The Splitter Axe drains a guard
-  so fast that three chops break it. The Lancer Spear (rooftop loot) has the
-  longest reach, pokes fliers overhead, and staggers with a heavy thrust, but
-  hits half as hard up close.
+  A helmet is worn on your head — each of the seven helmets has its own
+  Blender model (`assets/gear/helmets/`), seen the same by everyone, and can
+  be clipped to the hip (**K**) or shine a helmet lamp (**J**). Loot one and
+  put it on mid-raid from the watch's pack list (the old one goes in your
+  pack). Armor frames work the same way: rigid plates conformed to the body
+  (bigger the heavier the frame), put on from the watch with your old frame
+  going into the pack with whatever armor it had left; worn or carried, it
+  drops when you die.
+- Melee weapons across six classes, plus bare fists (**Z Z**). The Gutter
+  Knife is quick and short and cuts from behind for more than double. The
+  Splitter Axe drains a guard so fast that three chops break it. The Lancer
+  Spear (rooftop loot) has the longest reach, pokes fliers overhead, and
+  staggers with a heavy thrust, but hits half as hard up close. Alongside the
+  Scrap Blade, Arc Blade and Breaker Hammer, worlds add their own options
+  (Marsh Hookblade, Reed Spear, Ice Axe).
 - More gear to find: carbine, SMG, marksman rifle, shotgun, arc blade, breaker
   hammer, and armor frames from light to heavy. Better flight rigs are
   crafted, not found.
@@ -462,7 +475,7 @@ you have.
   10 for the Raider hoverbike, 30 for the Warden Rover, 60 for the Bulwark
   Mech and the Kestrel jet. To pack one back, look at one nobody is riding,
   raise the watch and click. Toys on your watch go home when you sign out.
-  Press E on any vehicle nobody is riding to take it, including someone
+  Press F on any vehicle nobody is riding to take it, including someone
   else's. Sign out riding one and it goes to your stash; die or leave it
   behind and it is gone. The Scrapper is a motorbike (24 m/s, boost 32).
   The Raider is a two-seat hoverbike (26 m/s, boost 35): it drifts through
@@ -471,7 +484,7 @@ you have.
   weapons or their own armor. The rover can be found parked on Ashfront;
   the mech and the jet are crafted. Abandoned bikes wait at the rim, the
   landmarks and the jump ramps of the battlefield. Riding uses the
-  third-person camera (Tab still switches), and pressing E in mid-air bails
+  third-person camera (Tab still switches), and pressing F in mid-air bails
   out with the vehicle's speed.
 - Mastery for every weapon type, ability and armor frame. Using gear earns XP
   for its type, levels unlock variants that trade one strength for another
@@ -484,11 +497,11 @@ you have.
   in a bag where you fell. Press Enter to drop in again, away from the
   fighting and protected for a few seconds, with whatever your loadout can
   still supply from the stash, with free scrap in place of what you lost.
-- Signing out. Press L, stay out of trouble for 10 seconds, and you go home
-  with everything on you. A hit, given or taken, cancels it. Quitting or
-  losing your connection online leaves your body standing in the world for
-  the same time (30 seconds if you were in a fight), so nobody escapes a
-  fight by closing the game.
+- Signing out. Press L, stay out of trouble for 15 seconds on the ground (25
+  in the air, 3 at a gate outpost), and you go home with everything on you. A
+  hit, given or taken, cancels it. Quitting or losing your connection online
+  leaves your body standing in the world for the same time (30 seconds if you
+  were in a fight), so nobody escapes a fight by closing the game.
 - Scrip and shops. The trader in your base has five shops: the Armory (weapons and attachments), Outfitter
   (armor, flight rigs, medkits), Garage (bikes), Furnisher (furniture and
   decorations for your home base) and Tailor (clothing). See "Scrip and
@@ -516,7 +529,7 @@ you have.
 A portal to the arena from your watch (or the arena gate in the plaza) takes you to
 the Pit, a colosseum where you watch from the stands. The big board over the
 pit shows the bout, both fighters' health and the wager pools. To take part,
-walk up to one of the bookmakers' booths in the stands and press **E** (Esc
+walk up to one of the bookmakers' booths in the stands and press **F** (Esc
 steps back). Its screen is where you:
 
 - **Bet** on the bout being called. Backers of the winner split the losing
@@ -563,8 +576,8 @@ dev build shows everything. See `docs/systems/launch-scope.md`.
   the file before changing a system and update it in the same change.
 - `docs/launch-checklist.md`, `docs/hosting.md`, `docs/steam.md` and
   `docs/post-launch-roster.md` cover shipping and running the game.
-- `CLAUDE.md` holds the rules that must not be broken, and the commands to
-  verify a change.
+- `CLAUDE.md` (included by `GEMINI.md`) holds the rules that must not be
+  broken, the `docs/systems/` index, and the commands to verify a change.
 
 ## How the code is organized
 
@@ -588,10 +601,14 @@ core/            Shared by every world. Never names a specific world.
   player/        Local input and camera
   profile/       Stash and stats that persist between raids (local play)
   progression/   Mastery, crafting, renown, the new-player tour
+  race/          Meridian circuits, live heats, AI racers, league and ghosts
   raid/          The running world (Raid) and depots
+  release/       LaunchScope Early Access gating
+  report/        In-game bug and crash reports
   settings/      Local settings; a server never reads them
   social/        Clans, and presence, contacts and messages on a server
   ui/            HUD, visor glass, station screens and the travel screen
+  update/        Self-updater and release manifest checks
   vehicle/       Rideable vehicles
   visual/        The art layer (`Look`): surfaces, atmosphere, models, effects
   war/           Strongpoints, war intensity, power weapons
@@ -605,8 +622,11 @@ worlds/
   rift/          The Basalt Rift: lava, updrafts and the Sky Leviathan
   meridian/      Meridian: the race world
   range/         The Test Range: a dev-only flat world for tests and renders
-assets/          Models, textures, sky, font and shaders, with LICENSES.md
-tests/           Headless test suite and a screenshot tool
+tools/           Asset and verification tools (Blender generators, `human_rig`,
+                 `hit_bake`, `armor_fit`, `new_world`, `new_item`, `perf_gate`,
+                 `profile`, `host`)
+assets/          Models, textures, sky, font, sounds and shaders, with LICENSES.md
+tests/           Headless test suite, benchmarks and visual capture tool
 ```
 
 Three rules keep the foundation solid:
@@ -636,9 +656,12 @@ autoload in `core/visual/`, so gameplay code stays plain:
 - On a headless server `Look` does nothing, so the simulation never depends
   on art.
 
-The models, textures, sky and font in `assets/` are CC0 or OFL. Sources and
-licenses are in `assets/LICENSES.md`. Shaders written for this project, and
-the rest of the game's own work, are not under those terms (see License).
+The models, textures, skies, fonts and sound packs in `assets/` are CC0, SIL
+OFL, or royalty-free (Sonniss GDC bundles), including project-built CC0
+Blender models for weapons, helmets, buildings, props, cliffs, creatures and
+the Scrapper bike. Sources and licenses are in `assets/LICENSES.md`. Shaders
+written for this project, and the rest of the game's own work, are not under
+those terms (see License).
 
 ## Add a world
 
@@ -763,8 +786,9 @@ godot --headless --path . res://tests/test_runner.tscn
 
 The suite plays real raids without a window: movement, flight, shooting, melee,
 looting, banking, death and dropping back in, signing out, respawns, and bot
-behavior. It needs Godot 4.7. For a quick offline pass add
-`-- --tier offline --fixed-fps 60`, or `-- --only <group>` for one group.
+behavior. It needs Godot 4.7. For a quick offline pass run
+`godot --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline`,
+or pass `-- --only <group>` for one group.
 Benchmarks (`battle_bench`, `frame_bench`, `server_bench`) and the commands
 for new worlds and items are listed in `CLAUDE.md`. The Test Range
 (`docs/systems/test-range.md`) is the quickest place to try a gun, rig or
