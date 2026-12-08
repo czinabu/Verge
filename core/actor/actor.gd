@@ -101,6 +101,41 @@ var jump_buffer_time := 0.12
 var jump_cut := 0.55
 ## Highest ledge (a curb, a stair) walked up without a jump.
 var step_height := 0.35
+## Vaulting and mantling (`_try_vault`): jump pressed on the ground while
+## pushing forward into an obstacle whose top is `vault_min` to `vault_max`
+## over the feet, with room over it, carries the body over it. One no
+## deeper than `vault_depth` with lower ground beyond is vaulted (over and
+## down the far side, keeping `vault_keep` of the run's speed); anything
+## else is mantled (up onto its top, keeping `mantle_keep`). The wall is
+## sought up to `vault_reach` ahead of the body's skin. Static ground only,
+## found by physics queries alone, so a client predicts it the same.
+var vault_min := 0.5
+var vault_max := 1.4
+var vault_reach := 0.7
+var vault_depth := 1.2
+## How far under the start a vault's far side may land; deeper, the vault
+## ends that far down and the body falls the rest.
+var vault_drop := 1.0
+## Room kept over the top on the way across.
+var vault_clear := 0.08
+var vault_time := 0.55
+var mantle_time := 0.7
+var vault_keep := 1.0
+var mantle_keep := 0.5
+## Seconds left of the vault or mantle under way, its kind ("vault" or
+## "mantle", "" when none) and its whole length, for views.
+var vault_left := 0.0
+var vault_kind := ""
+var vault_length := 0.0
+## Where it set off, where it ends and the obstacle's top (world), for views.
+var vault_from := Vector3.ZERO
+var vault_to := Vector3.ZERO
+var vault_top := 0.0
+## The way it goes (level) and the path the body follows, a polyline
+## proved clear by the probe, walked at an even pace.
+var _vault_dir := Vector3.ZERO
+var _vault_path: PackedVector3Array = PackedVector3Array()
+var _vault_speed_out := 0.0
 var _coyote_left := 0.0
 var _jump_buffer := 0.0
 ## A ground jump taken with jump held, still rising: letting go cuts it.
@@ -985,6 +1020,9 @@ func _after_move(from: Vector3) -> void:
 
 
 func _simulate_movement(delta: float) -> void:
+	if vault_left > 0.0:
+		_simulate_vault(delta)
+		return
 	var on_floor := is_on_floor()
 	var yaw_basis := Basis(Vector3.UP, cmd.yaw)
 	var wish := yaw_basis * Vector3(cmd.move.x, 0.0, -cmd.move.y)
@@ -1135,6 +1173,12 @@ func _simulate_movement(delta: float) -> void:
 	velocity.z = horizontal.z
 
 	var ground_jump := (on_floor and (cmd.jump_pressed or _jump_buffer > 0.0) and not staggered) or coyote_jump
+	if ground_jump and _try_vault(wish, horizontal):
+		_coyote_left = 0.0
+		_jump_buffer = 0.0
+		_jump_rising = false
+		_simulate_vault(delta)
+		return
 	if ground_jump:
 		velocity.y = jump_velocity * carry_jump
 		_coyote_left = 0.0
@@ -1271,6 +1315,166 @@ func _simulate_movement(delta: float) -> void:
 			_dive_landed()
 		_hurt_by_fall(fall_speed, gliding or diving)
 	_was_on_floor = now_on_floor
+
+
+## Starts a vault or mantle the way `wish` pushes if one is there (see
+## `vault_min`): only pushing forward, on foot, hands free of a crate, not
+## crouched, knocked down or flying. Returns whether it started.
+func _try_vault(wish: Vector3, horizontal: Vector3) -> bool:
+	if cmd.move.y < 0.3 or wish.length() < 0.3 or crate != null or crouched or knocked_left > 0.0 \
+			or vehicle != null or flight.is_hovering or flight.is_skating:
+		return false
+	var dir := Vector3(wish.x, 0.0, wish.z).normalized()
+	var found := _vault_probe(dir)
+	if found.is_empty():
+		return false
+	vault_kind = found["kind"]
+	vault_length = vault_time if vault_kind == "vault" else mantle_time
+	vault_left = vault_length
+	vault_from = global_position
+	vault_top = found["top"]
+	_vault_path = found["path"]
+	vault_to = _vault_path[_vault_path.size() - 1]
+	_vault_dir = dir
+	var run := maxf(Vector2(horizontal.x, horizontal.z).length(), walk_speed)
+	_vault_speed_out = run * (vault_keep if vault_kind == "vault" else mantle_keep)
+	slide_left = 0.0
+	_dash_left = 0.0
+	return true
+
+
+## Looks for something to vault or mantle `dir` (level, unit) of the body.
+## Returns {} for nothing, else {kind, top, path}: the path a polyline from
+## here, every leg of it swept clear with the body's own shape.
+func _vault_probe(dir: Vector3) -> Dictionary:
+	var t := global_transform
+	var hit := KinematicCollision3D.new()
+	if not test_move(t, dir * vault_reach, hit) or not _vault_solid(hit.get_collider()):
+		return {}
+	var normal := hit.get_normal()
+	if normal.y > 0.3 or normal.dot(dir) > -0.5:
+		return {}
+	# How far ahead of the body's middle the face stands.
+	var face := (hit.get_position() - global_position).dot(dir)
+	# Up the face, high enough to clear the tallest vault.
+	var rise := vault_max + vault_clear + 0.05
+	var up := KinematicCollision3D.new()
+	var high := t
+	if test_move(high, Vector3.UP * rise, up):
+		rise = up.get_travel().y
+	high.origin += Vector3.UP * rise
+	# Over the top, the whole body past the face.
+	var over := dir * maxf(face + BODY_RADIUS + 0.1, 0.0)
+	if test_move(high, over):
+		return {}
+	high.origin += over
+	var down := KinematicCollision3D.new()
+	if not test_move(high, Vector3.DOWN * (rise + 0.05), down) or not _vault_floor(down):
+		return {}
+	var top := high.origin.y + down.get_travel().y
+	var height := top - global_position.y
+	if height < vault_min or height > vault_max or rise < height + vault_clear:
+		return {}
+	var across := top + vault_clear
+	# Up to the top, close to the face but not into it.
+	var near := global_position + dir * maxf(face - BODY_RADIUS - 0.02, 0.0)
+	var lift := Vector3(near.x, across, near.z)
+	var path := PackedVector3Array([global_position])
+	if not _vault_leg(path, lift):
+		return {}
+	var on_top := Vector3(high.origin.x, across, high.origin.z)
+	# Thin, with lower ground beyond: over and down the far side.
+	var far := on_top + dir * vault_depth
+	var beyond := Transform3D(t.basis, on_top)
+	if not test_move(beyond, far - on_top):
+		beyond.origin = far
+		var land := KinematicCollision3D.new()
+		var fall := across - (global_position.y - vault_drop)
+		var landed := test_move(beyond, Vector3.DOWN * fall, land)
+		var floor_y := beyond.origin.y + (land.get_travel().y if landed else -fall)
+		if top - floor_y > 0.35 and (not landed or _vault_floor(land)):
+			var over_path := path.duplicate()
+			if _vault_leg(over_path, on_top) and _vault_leg(over_path, far) \
+					and _vault_leg(over_path, Vector3(far.x, floor_y, far.z)):
+				return {"kind": "vault", "top": top, "path": over_path}
+	# Up onto it.
+	if not _vault_leg(path, on_top) or not _vault_leg(path, Vector3(on_top.x, top, on_top.z)):
+		return {}
+	return {"kind": "mantle", "top": top, "path": path}
+
+
+## Adds a leg to a vault's path if the body's shape sweeps it clear (a
+## touch within a hair of its end, the floor it comes down on, is clear).
+func _vault_leg(path: PackedVector3Array, to: Vector3) -> bool:
+	var from := path[path.size() - 1]
+	var stop := KinematicCollision3D.new()
+	if test_move(Transform3D(global_basis, from), to - from, stop) and stop.get_remainder().length() > 0.03:
+		return false
+	path.append(to)
+	return true
+
+
+## What may be vaulted: plain static ground, never a body or a vehicle.
+func _vault_solid(collider: Object) -> bool:
+	return collider is StaticBody3D and not (collider is AnimatableBody3D)
+
+
+func _vault_floor(hit: KinematicCollision3D) -> bool:
+	return _vault_solid(hit.get_collider()) and hit.get_normal().angle_to(Vector3.UP) <= floor_max_angle
+
+
+## Carries the body along the vault's path at an even pace, over gravity
+## (the path was swept clear when it began), and lets it go at the end
+## running the way it went.
+func _simulate_vault(delta: float) -> void:
+	var from := global_position
+	vault_left = maxf(0.0, vault_left - delta)
+	if knocked_left > 0.0:
+		vault_left = 0.0
+	var done := 1.0 - vault_left / maxf(vault_length, 0.001)
+	global_position = _vault_point(done)
+	if vault_left > 0.0:
+		velocity = (global_position - from) / maxf(delta, 0.0001)
+	else:
+		vault_kind = ""
+		velocity = _vault_dir * _vault_speed_out
+		apply_floor_snap()
+	_rest_at = global_position
+	_rest_ok = false
+	# Not on the floor through it: the first tick after lands (`landed`,
+	# and a slide out of it with crouch held, `_slide_landing`).
+	_was_on_floor = false
+	airborne_time = 0.0
+
+
+## Where on the path a share `done` (0 to 1) of the way along it lies. A
+## leg's height counts `VAULT_UP_COST` of its length, so the body keeps
+## going forward while it goes up and down (the clip shows the climb).
+func _vault_point(done: float) -> Vector3:
+	var total := 0.0
+	for i in range(1, _vault_path.size()):
+		total += _vault_cost(_vault_path[i] - _vault_path[i - 1])
+	var left := total * clampf(done, 0.0, 1.0)
+	for i in range(1, _vault_path.size()):
+		var leg := _vault_cost(_vault_path[i] - _vault_path[i - 1])
+		if left <= leg and leg > 0.0:
+			return _vault_path[i - 1].lerp(_vault_path[i], left / leg)
+		left -= leg
+	return _vault_path[_vault_path.size() - 1]
+
+
+const VAULT_UP_COST := 0.35
+
+
+func _vault_cost(leg: Vector3) -> float:
+	return Vector3(leg.x, leg.y * VAULT_UP_COST, leg.z).length()
+
+
+## How far through the vault or mantle under way, 0 to 1 (0 when none).
+func vault_done() -> float:
+	if vault_left <= 0.0:
+		return 0.0
+	return 1.0 - vault_left / maxf(vault_length, 0.001)
 
 
 ## Walks up a ledge no higher than `step_height` (a curb, a stair) that
@@ -2269,7 +2473,8 @@ func _simulate_weapons(delta: float) -> void:
 	materialize_left = maxf(0.0, materialize_left - delta)
 	var weapon := get_active_weapon()
 	if weapon and heal_time_left <= 0.0 and stagger_left <= 0.0 and not weapons_locked and not drew_on_pull \
-			and not visor.is_zoomed() and materialize_left <= 0.0 and _storing == null and not dodging():
+			and not visor.is_zoomed() and materialize_left <= 0.0 and _storing == null and not dodging() \
+			and vault_left <= 0.0:
 		# A gun run dry stays in hand (the visor prompts a reload,
 		# `Hud.reload_prompt`); only the player switches weapons. A reload press made while the gun
 		# could not take it (drawing, healing, staggered) is kept a moment.

@@ -854,6 +854,51 @@ same as the server (`docs/systems/online.md`). Tests: `tests/jump_feel_tests.gd`
   checks and only when a wall stopped the move. Never onto a body or a
   vehicle (only `StaticBody3D`), never while jumping.
 
+## Vaulting and mantling
+
+Jump pressed on the ground (or in coyote time, or buffered) while pushing
+forward into an obstacle carries the body over it instead of jumping
+(`Actor._try_vault`). Movement and views are split the same way as the
+roll. Tests: `tests/vault_tests.gd`; renders: `visual_check.tscn -- <dir>
+--vault-only` (the Test Range's waist-high wall and chest-high block).
+
+- What counts (`_vault_probe`): a face no further than `vault_reach`
+  (0.7 m) ahead of the body's skin, whose top stands `vault_min` to
+  `vault_max` (0.5 to 1.4 m) over the feet, with room over it for the
+  body and `vault_clear` (8 cm) to spare. Static ground only (never a body,
+  a vehicle or an `AnimatableBody3D`), not crouched, knocked down, carrying a
+  crate, riding, hovering or skating, and only pushing forward (`move.y` at
+  least 0.3). Anything else is a plain jump.
+- Which: an obstacle no deeper than `vault_depth` (1.2 m) with ground
+  beyond at least 0.35 m under its top is vaulted (over and down the far
+  side, no further down than `vault_drop` under the start; deeper, the body
+  falls the rest), in `vault_time` (0.55 s), keeping `vault_keep` (all) of
+  the run's speed out of it. Anything else is mantled (up onto its top) in
+  `mantle_time` (0.7 s), keeping `mantle_keep` (half). Out of it the body
+  runs on, or slides with crouch held.
+- The move: the probe proves a polyline clear with the body's own shape
+  (`test_move` on every leg: up the face, across the top, down the far side
+  or onto the top), and the body walks it at an even pace over gravity
+  (`_simulate_vault`), each leg's height counted at `VAULT_UP_COST` of its
+  length so the body keeps going forward. Physics queries and `ActorCommand`
+  only, so a client predicts it the same, and the same commands give the same
+  path twice over (checked). Weapons take no input through it.
+- The look (`ActorSkin._show_vault`): the pack's own clips, "SafetyVault"
+  and "ClimbUp_1m" (`Look.HUMAN_ANIMS` `vault`, `mantle`), timed to the
+  move. Both are in place, so the body is drawn on a floor of its own, not
+  on the actor's path (`Locomotion.vault_lift`, the root bones moved in the
+  "LegsToTravel" hook, before `JointLimits`): a vault's floor stays at the
+  start, raised by how much taller the obstacle is than the clip's
+  `vault_clip_height` (1 m) and eased onto the landing; a mantle's rises
+  onto the top over `mantle_rise` of the clip. The floor is taken at the
+  moment the body is shown between ticks (`ShownMotion`), so it never
+  steps. The clip has the arms and the weapon rides the hand, as in a roll
+  (`ActionPose.rolling`), and a vaulting body is never a far copy
+  (`can_go_far`). One body and one clip, first and third person alike:
+  first person's eyes ride the drawn head.
+- Bots go through the same command, so a bot stuck at a lip that presses
+  jump while pushing on (`BotBrain._climb_out`) vaults or mantles it too.
+
 ## Joint limits
 
 Every person's body keeps to a person's range of motion (Caleb: build the

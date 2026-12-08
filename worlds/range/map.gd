@@ -8,7 +8,8 @@ extends Node3D
 ##     `Look` draws), so distances read off a render;
 ##   - a lane of target dummies straight ahead at `DUMMY_RANGES` metres, and
 ##     a line of them across at 8 m ("spawn_guard", faction "dummy");
-##   - cover walls to the west, low (waist) and high (head), with a gap;
+##   - cover walls to the west, low (waist) and high (head), with a gap,
+##     and a chest-high block to mantle;
 ##   - a ledge and a rooftop to the east, with a ramp up, for throws, drops
 ##     and take-offs;
 ##   - a roofed hall to the north-west, tall enough to fly a rig inside
@@ -39,6 +40,9 @@ const WALLS := [
 	[Vector3(4.0, 1.0, 0.5), Vector2(-22.0, 4.0)],
 	[Vector3(4.0, 2.2, 0.5), Vector2(-16.0, 4.0)],
 	[Vector3(0.5, 2.2, 4.0), Vector2(-28.0, 9.0)],
+	# Chest high and deep: mantled onto (`Actor._try_vault`), where the
+	# waist-high walls are vaulted.
+	[Vector3(3.0, 1.3, 3.0), Vector2(-22.0, -4.0)],
 ]
 ## The ledge (a step up) and the rooftop: centre on the floor and size.
 const LEDGE_AT := Vector2(22.0, 10.0)
