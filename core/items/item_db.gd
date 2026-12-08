@@ -215,7 +215,7 @@ func _ready() -> void:
 	register("knife_gutter", "Gutter Knife", Rarity.COMMON, 250, ["weapon", "melee", "one_handed", "knife", "vendor"],
 			{"light_damage": 19.0, "heavy_damage": 40.0, "reach": 2.1, "arc_deg": 90.0,
 			"light_windup": 0.08, "light_recover": 0.15, "heavy_windup": 0.25, "heavy_recover": 0.35,
-			"heavy_lunge": 12.0, "light_stamina": 6.0, "heavy_stamina": 18.0, "parry_window": 0.22,
+			"heavy_lunge": 12.0, "light_stamina": 6.0, "heavy_stamina": 18.0, "parry_window": 0.24,
 			"slam_damage": 35.0, "slam_radius": 3.0, "backstab_mult": 2.2, "backstab_arc_deg": 180.0,
 			"move_mult": 1.15, "heavy_style": "thrust", "swing_scale": 0.7,
 			"ability": "shadow_step", "ability_windup": 0.3, "ability_recover": 0.15, "ability_radius": 5.0,

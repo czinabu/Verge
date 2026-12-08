@@ -400,7 +400,7 @@ date in the same PR.
   stance (`attack_dir` is `swing_from(stance)`), and windup and guard poses
   must show their side; `threat_dir()` is what a defender reads. What a
   guard does is timing (online, judged by when it rose on the defender's
-  screen, `parry_slack`, see online.md): a parry in `parry_window` (0.3 s, as long as a light's whole windup and tell, so a light can be parried by reacting to its start; the arc blade 0.34, the gutter knife 0.22), a timed block in
+  screen, `parry_slack`, see online.md): a parry in `parry_window` (0.3 s, as long as a light's whole windup and tell, so a light can be parried by reacting to its start; the arc blade 0.34, the gutter knife 0.24), a timed block in
   `timed_window` for `timed_block_cost` of the stamina, and a guard held
   longer drains (`_drain_held_guard`); a guard raised straight after one
   that met nothing is not timed (`guard_rearm`), one that met its hit in
