@@ -3,6 +3,8 @@ extends RefCounted
 ## first person's walking head bob and its setting, and the landing nod.
 ## Run from the main test runner. Nothing here starts a server.
 
+const GameSettings := preload("res://core/settings/game_settings.gd")
+
 
 static func run(t: Node) -> void:
 	print("Camera pace")
@@ -13,14 +15,14 @@ static func run(t: Node) -> void:
 	t.add_child(c)
 	await t.frames(2)
 	# The bob grows with speed on the ground and is zero off it, aimed or at rest.
-	var was := GameSettings.head_bob
+	var was: float = GameSettings.head_bob
 	GameSettings.head_bob = 1.0
 	p.velocity = Vector3(0.0, 0.0, -p.sprint_speed)
 	var peak := 0.0
 	for i in 120:
 		c._update_walk_bob(1.0 / 60.0, false)
 		peak = maxf(peak, absf(c._walk_bob_now))
-	t.check(peak < c.walk_bob * 1.001, "the head bob stays within its height (%.3f m)" % peak)
+	t.check(peak > c.walk_bob * 0.5 and peak < c.walk_bob * 1.001, "the head bob stays within its height (%.3f m)" % peak)
 	c._update_walk_bob(1.0 / 60.0, true)
 	for i in 120:
 		c._update_walk_bob(1.0 / 60.0, true)

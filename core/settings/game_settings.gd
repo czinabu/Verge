@@ -179,7 +179,7 @@ const SCHEMA := [
 			"label": "Camera motion in flight, first person", "default": 1.0, "range": Vector2(0.0, 1.0),
 			"step": 0.05, "format": "percent"},
 	{"key": "head_bob", "tab": "view", "section": "CAMERA", "kind": "slider",
-			"label": "Head bob and landing nod, first person", "default": 1.0, "range": Vector2(0.0, 1.0),
+			"label": "Head bob and landing nod, first person", "default": 0.0, "range": Vector2(0.0, 1.0),
 			"step": 0.05, "format": "percent"},
 	{"key": "flight_hologram", "tab": "view", "section": "CAMERA", "kind": "toggle",
 			"label": "Flight hologram from the watch, first person", "default": true},
@@ -281,9 +281,11 @@ static var flight_camera_motion: float:
 	get: return _values.get("flight_camera_motion", 1.0)
 	set(v): _values["flight_camera_motion"] = v
 ## How much first person's walking head bob and landing nod show, 0 for
-## none (`PlayerController._update_walk_bob`).
+## none, the default: the view holds still against the carried gun and watch
+## on the run (`camera_tests`) until a player asks for the bob
+## (`PlayerController._update_walk_bob`).
 static var head_bob: float:
-	get: return _values.get("head_bob", 1.0)
+	get: return _values.get("head_bob", 0.0)
 	set(v): _values["head_bob"] = v
 ## The small hologram of yourself the watch throws while you fly in first
 ## person (`FlightHolo`).

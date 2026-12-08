@@ -87,7 +87,9 @@ date in the same PR.
   (`_update_walk_bob`), still in the air, aimed or in a vehicle, and a
   landing nods the pitch a little on top of the body's squat. The phone's
   "Head bob and landing nod" slider (`GameSettings.head_bob`, View tab)
-  scales the bob and the nod, down to none; the pull-back is a framing
+  scales the bob and the nod, off by default (it moves the head against
+  the carried gun and watch, which `camera_tests` keeps still on the run);
+  the pull-back is a framing
   change and stays.
 - The watch's flight hologram (`FlightHolo`, `core/ui/flight_holo.gd`,
   mounted by `Hud.Wrist._mount_flight_holo`): first person only, while
