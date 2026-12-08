@@ -245,6 +245,32 @@ date in the same PR.
   nowhere nearer, it charges. It looks again at most every 0.5 s, never a
   tick. Measure with the duel bench's `--group 3 --cover`.
 
+## Under fire
+
+A gun bot answers gunfire, not only blades (`BotBrain._under_fire`, from
+`_on_damaged` when the round came from someone holding a gun):
+
+- It flinches: aim knocked off, trigger held for `shot_flinch` s, then its
+  aim `shaken_mult` looser for `shaken_time` s, both less for a sharp bot.
+  At most once every `shot_flinch_every` s, so a fast gun never pins it.
+- By skill (`shift_chance`) it moves, at most once every `shift_every` s:
+  to cover within `shift_reach` (one `_find_cover`, a handful of rays) and
+  down behind it, else a hard strafe the other way, from the hip.
+- Kinds that stand their ground (`_stands_ground`: heavy, exo, walker,
+  bosses) do neither.
+- Each burst and pause has its own length (`burst_jitter`, `pause_jitter`
+  times the kind's `burst`), so the rhythm cannot be timed.
+- Up close (`close_sense_range`) it may push in from the hip
+  (`_rushes`): always on a foe who is reloading, else by a roll per
+  contact (`rush_chance`), never at a blade, never while falling back.
+  Caught reloading up close with a blade on its belt, it draws it
+  (`_draw_blade_close`) and puts the gun back up once the foe is off.
+
+All of it runs on the brain's own ticks (`Actor.ticks_now`), keeps its
+times in physics frames (a hit can land between a thinned bot's ticks),
+rolls on the brain's seeded `_rng`, and adds no per-tick scan.
+`tests/bot_under_fire_tests.gd` checks it on the Test Range.
+
 ## Searching for who is near
 
 A bot's target search (`BotBrain._find_target`), its tracking (`_sniff`),

@@ -106,6 +106,10 @@ var _jump_buffer := 0.0
 ## A ground jump taken with jump held, still rising: letting go cuts it.
 var _jump_rising := false
 var ground_accel := 60.0
+## The ground velocity the move keys ask for this tick (the way they point
+## times the speed allowed now), set by the move. A melee strike's own step
+## steers by it through its windup (`MeleeWeapon._carry_lunge`).
+var walk_target := Vector3.ZERO
 var air_accel := 14.0
 ## Momentum (see "The body's momentum" below). Landing or running faster
 ## than the legs go, with the keys held along it, the extra is run off at
@@ -1123,6 +1127,7 @@ func _simulate_movement(delta: float) -> void:
 		_rig_blend_left = 0.0
 	_rig_blend_left = maxf(0.0, _rig_blend_left - delta)
 	_rig_flew = rig_flies
+	walk_target = wish * speed
 	if flight.is_skating:
 		horizontal = _skate_velocity(horizontal, wish, yaw_basis, delta)
 	elif on_floor:
@@ -1159,6 +1164,9 @@ func _simulate_movement(delta: float) -> void:
 		dodge_shown = style
 		roll_dir = _dash_dir
 		_dodge_rest = _dash_left + dodge_recover
+		var melee := get_active_weapon() as MeleeWeapon
+		if melee != null:
+			melee.on_dodge()
 	if _dash_left > 0.0:
 		_dash_left -= delta
 		horizontal = _dash_dir * _dash_speed_now
