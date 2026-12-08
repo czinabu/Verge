@@ -142,6 +142,13 @@ var _host_account := ""
 ## `backups_kept`. 0 turns them off.
 var backup_every := 3600.0
 var backups_kept := 48
+## A second folder every backup is also copied to, keeping the newest
+## `backup_copies_kept` there: one on another disk, or one a sync program or
+## a mounted bucket carries off the machine (`--backup-copy`,
+## docs/hosting.md "Backups"). A backup beside the accounts does not survive
+## the disk they are on. "" keeps none.
+var backup_copy_to := ""
+var backup_copies_kept := 48
 var _last_backup := -1.0
 
 
@@ -1373,6 +1380,11 @@ func backup_if_due() -> String:
 			made = ""
 	if made != "":
 		print("Server: backed up accounts to %s" % ProjectSettings.globalize_path(made))
+		if backup_copy_to != "":
+			if SafeFile.copy_backup(made, backup_copy_to, backup_copies_kept):
+				print("Server: copied that backup to %s" % ProjectSettings.globalize_path(backup_copy_to))
+			else:
+				push_warning("StashService: the backup could not be copied to %s" % backup_copy_to)
 	return made
 
 
