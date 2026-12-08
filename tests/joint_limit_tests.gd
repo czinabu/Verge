@@ -30,6 +30,8 @@ const CLIP_SLACK := {
 	"Run_Left": [8, 0.04],
 	"Run_Right": [8, 0.04],
 	"Roll": [37, 0.17],
+	"SafetyVault": [28, 0.02],
+	"ClimbUp_1m": [18, 0.04],
 	"Kick_Right": [26, 0.23],
 	"Slide_L": [38, 0.01],
 	"Slide_Start_L": [30, 0.03],
