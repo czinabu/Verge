@@ -61,16 +61,64 @@ TOE_OFF_PITCH = 0.26
 MAX_FOOT_PITCH = 0.56
 
 
-def _table(name: str, plant: float = PLANT) -> dict:
+def _table(name: str, plant: float = PLANT, stance: float = 0.0) -> dict:
 	"""A run cycle taken from motion capture (`tools/blender/mocap/gait_cycle.py`),
-	its feet planted (`_plant`)."""
+	its feet planted (`_plant`). `stance` above 0 first retimes the cycle so
+	each foot is down that share of it (`_retime`): the faster a runner goes,
+	the less of each stride is spent on the ground. The table then says how
+	its planted foot travels: "stance_share" of the cycle down, from
+	"on_z" ahead of the hips to "off_z" behind them (m)."""
 	path = os.path.join(os.path.dirname(__file__), "mocap", name + ".json")
 	with open(path) as fh:
 		table = json.load(fh)
+	if stance > 0.0:
+		table = _retime(table, stance, plant)
 	for side in ("L", "R"):
 		table["ankle_" + side], table["foot_pitch_" + side] = _plant(
 			table["ankle_" + side], table["foot_pitch_" + side], plant)
+	rows = table["ankle_L"]
+	low = min(r[1] for r in rows)
+	down = [i for i in range(len(rows)) if rows[i][1] < low + 1e-6]
+	start = next(i for i in down if (i - 1) % len(rows) not in down)
+	table["stance_share"] = len(down) / len(rows)
+	table["on_z"] = rows[start][2]
+	table["off_z"] = rows[(start + len(down) - 1) % len(rows)][2]
 	return table
+
+
+def _retime(table: dict, share: float, plant: float = PLANT) -> dict:
+	"""`table` with its time bent so each foot is down `share` of the cycle
+	rather than the capture's own: the time a foot is down is squeezed (or
+	stretched) evenly and the flight between takes up the rest. The bend
+	repeats every half cycle, so both feet, the hips and the arms stay in
+	step with each other."""
+	rows = table["ankle_L"]
+	n = len(rows)
+	low = min(r[1] for r in rows)
+	down = [r[1] < low + plant for r in rows]
+	if all(down) or not any(down):
+		return table
+	start = next(i for i in range(n) if down[i] and not down[i - 1])
+	length = 0
+	while down[(start + length) % n] and length < n:
+		length += 1
+	was = length / n
+	at = (start / n) % 0.5
+	out = dict(table)
+	for key, value in table.items():
+		if not isinstance(value, list) or len(value) != n:
+			continue
+		bent = []
+		for i in range(n):
+			p = i / n
+			into = (p - at) % 0.5
+			if into < share:
+				old = into * was / share
+			else:
+				old = was + (into - share) * (0.5 - was) / (0.5 - share)
+			bent.append(_at(table, key, p - into + old))
+		out[key] = [list(b) if isinstance(b, tuple) else b for b in bent]
+	return out
 
 
 def _plant(rows: list, pitches: list, plant: float = PLANT) -> tuple:
@@ -188,7 +236,8 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 		collar: float = COLLAR, tuck: float = 1.0, hips_up: float = 0.0, pelvis: float = 1.0,
 		sway: float = 1.0, stride_ahead: float = 1.0, stride_behind: float = 1.0,
 		knee_drive: float = 0.0, hips_ahead: float = 0.0, arm_out: float = 0.0,
-		elbow_open: float = 0.0, back_open: float = 0.0) -> dict:
+		elbow_open: float = 0.0, back_open: float = 0.0, pace: float = 0.0,
+		ahead_share: float = 0.42, trail: float = 0.25) -> dict:
 	"""A cycle keyed from a motion-capture `table`: the ankles, hips, pelvis
 	and chest where the runner had them, the arms hung off each body's own
 	shoulders along the runner's upper arm and forearm (kept against the
@@ -208,7 +257,20 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 	`tuck` scales how far each upper arm points out to its side, and
 	`hips_up` (m) carries the hips that much higher than the runner's, and
 	`pelvis` scales the pelvis's own turn and drop against the chest, and
-	`sway` the hips' shift side to side."""
+	`sway` the hips' shift side to side.
+
+	`pace` (m/s) keys the cycle at the speed the game plays it: while a foot
+	is down it goes back under the hips at that speed (so far in the time
+	`frames` and the table's stance give it), landing `ahead_share` of that
+	way ahead of the hips and leaving the rest behind them. Past where it
+	leaves the ground the foot trails on only `trail` of the capture's way,
+	so a long stride never drags the leg out straight behind."""
+	on_z, off_z = table["on_z"], table["off_z"]
+	z_ahead = z_behind = 1.0
+	if pace > 0.0:
+		sweep = pace * table["stance_share"] * frames / 30.0
+		z_ahead = sweep * ahead_share / -on_z
+		z_behind = sweep * (1.0 - ahead_share) / off_z
 	keys = {"foot_L": [], "foot_R": [], "foot_L_turn": [], "foot_R_turn": [], "hips": [], "turn": [],
 			"pelvis": [], "hand": [], "off": [], "elbow": [], "off_elbow": [], "shoulder": [], "off_shoulder": []}
 	mean = {}
@@ -223,17 +285,42 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 	# samples the trunk and the elbows a frame or two ahead and behind.
 	for f in range(-PAD, frames + 1 + PAD):
 		t = f / frames
+		hx, hy, hz = _at(table, "hips", t)
+		my = mean["hips"][1]
+		mx = mean["hips"][0]
 		for side in ("L", "R"):
 			x, y, z = _at(table, "ankle_" + side, t)
 			floor = SPRINT_FLOOR
 			x += WIDEN * (-1.0 if side == "L" else 1.0)
+			if pace > 0.0:
+				z = z * z_ahead if z < 0.0 else (z * z_behind if z <= off_z else off_z * z_behind + (z - off_z) * trail)
 			z_scale = stride * (stride_ahead if z < 0.0 else stride_behind)
 			drive = knee_drive * max(0.0, y - floor)
-			keys["foot_" + side].append((f, (x, floor + (y - floor) * lift, z * z_scale - drive), "linear"))
-			keys["foot_" + side + "_turn"].append((f, (0.0, _at(table, "foot_pitch_" + side, t), 0.0), "linear"))
-		hx, hy, hz = _at(table, "hips", t)
-		my = mean["hips"][1]
-		mx = mean["hips"][0]
+			fy = floor + (y - floor) * lift
+			fz = z * z_scale - drive
+			pitch = _at(table, "foot_pitch_" + side, t)
+			if pace > 0.0:
+				# A long stride leaves the foot far behind the hips while it
+				# is still down: the heel comes up with the leg's lean (the
+				# foot rolling onto its ball), so the ankle never folds past
+				# what an ankle does (`JointLimits`), and the ankle rises
+				# with the heel, the ball staying on the floor.
+				hip_y = my + (hy - my) * bounce + hips_up
+				shin = _shin_lean(fz - (hz - hips_ahead), hip_y - HIP_DROP - fy)
+				roll = max(shin - ANKLE_FOLD, pitch)
+				if roll > pitch:
+					# On the floor the heel only comes up once the foot is
+					# behind the hips (the push off); under them it stays
+					# flat, the ankle folding as a runner's does in the
+					# middle of a step.
+					near = max(0.0, 1.0 - (fy - floor) / 0.12)
+					behind = max(0.0, min(1.0, (fz - (hz - hips_ahead)) / HEEL_UP_BEHIND))
+					behind = behind * behind * (3.0 - 2.0 * behind)
+					roll = pitch + (roll - pitch) * (behind * near + 1.0 - near)
+					fy += BALL * math.sin(min(roll, 0.9) - max(pitch, 0.0)) * near
+					pitch = roll
+			keys["foot_" + side].append((f, (x, fy, fz), "linear"))
+			keys["foot_" + side + "_turn"].append((f, (0.0, pitch, 0.0), "linear"))
 		keys["hips"].append((f, (mx + (hx - mx) * sway, my + (hy - my) * bounce + hips_up, hz - hips_ahead), "linear"))
 		chest_yaw = _at(table, "chest_yaw", t) * twist * chest
 		keys["turn"].append((f, (chest_yaw, -lean, 0.0), "linear"))
@@ -289,7 +376,10 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 	return {
 		"name": name,
 		"frames": frames,
-		"marks": {},
+		# The pace it is keyed at (m/s), for `Locomotion` to play it by: read
+		# off the feet instead, the few frames a foot is down at this speed
+		# are mostly its landing and its push, and it reads a third slow.
+		"marks": {"pace": pace} if pace > 0.0 else {},
 		# Both fists the square stand's half-closed hands, curled tight
 		# alike (a blade's grip on one and a mirrored copy on the other set
 		# the two wrists apart).
@@ -312,6 +402,34 @@ def _from_mocap(name: str, table: dict, frames: int, lean: float, stride: float 
 	}
 
 
+## Keyed at a `pace`: how far the shin may lean ahead over a flat foot
+## (radians) before the heel lifts with it, and how
+## far the ankle sits behind the ball of the foot it rolls onto (m).
+ANKLE_FOLD = 0.4
+BALL = 0.11
+## How far behind the hips (m) a foot on the floor is before its heel is
+## all the way up with the shin.
+HEEL_UP_BEHIND = 0.3
+## The thigh's and the shin's length and how far under the hips' height the
+## hip joints sit (m, the man's), for reading the shin's lean off a key.
+THIGH = 0.45
+SHIN = 0.438
+HIP_DROP = 0.06
+
+
+def _shin_lean(back: float, down: float) -> float:
+	"""How far the shin leans from upright (radians, its foot end back) with
+	the ankle `back` behind the hip joint and `down` under it, the knee
+	bending forward: the angle the foot turns toe-down to stay square on the
+	shin."""
+	reach = min(max(math.hypot(back, down), 0.05), THIGH + SHIN - 0.001)
+	line = math.atan2(back, down)
+	at_hip = math.acos(max(-1.0, min(1.0, (THIGH * THIGH + reach * reach - SHIN * SHIN) / (2.0 * THIGH * reach))))
+	thigh = line - at_hip
+	knee = (THIGH * math.sin(thigh), THIGH * math.cos(thigh))
+	return math.atan2(back - knee[0], down - knee[1])
+
+
 ## How much wider apart than the runner's the feet land (m, each): the
 ## runner set them almost on one line, which on the game's broader hips
 ## crossed the legs and turned the knees in over the feet.
@@ -325,29 +443,37 @@ SPRINT_FLOOR = 0.125
 PELVIS_ROLL = -1.0
 
 
-# The game runs fast (`Actor.walk_speed` 6 m/s, `sprint_speed` 9.5), so
-# `Locomotion` plays a run faster than keyed and lengthens the stride to
-# cover the ground; each cycle is keyed at the runner's own pace.
+# The game runs fast (`Actor.walk_speed` 6 m/s, `sprint_speed` 9.5), and a
+# body's shape changes with its speed, not only its tempo: a jogger's cycle
+# played faster looks like a jogger in a hurry, never a runner (Caleb: the
+# jog and run look completely off). So each cycle is keyed at the pace the
+# game plays it (`pace`), from the faster of the two captures, with the
+# cadence, the time on the ground and the form of a runner going that fast.
+# `Locomotion.measure` then reads that pace off the clip and plays it at
+# its own speed with its own stride.
 
-# The jog: a runner captured at about 3.4 m/s (CMU subject 35, nine
-# strides), with grounded stance plant, outward elbow clearance, and an
-# open hip-to-lip arm swing with athletic forward posture.
-JOG_TABLE = _table("cmu_jog", plant=0.032)
-RUN = _from_mocap("Verge_Run", JOG_TABLE, round(JOG_TABLE["seconds"] * 30), lean=0.13,
-		stride_ahead=1.10, stride_behind=0.96, lift=0.96, hips_ahead=0.02, hips_up=0.0,
-		arm_swing=1.28, arm_ahead=0.31, arm_out=0.12, across=0.45,
-		elbow_open=0.08, back_open=0.20, chest=0.55, bounce=0.72, pelvis=1.12)
-# The sprint: a faster runner (CMU subject 16, about 4.2 m/s, four
-# strides) driven harder with forward knee drive (`knee_drive`,
-# `stride_ahead`), forward hip lead, outward elbow room, and a dynamic
-# hip-to-lip arm pump while keeping the trunk and ankle envelope safe
-# for carried weapons and `JointLimits`.
-RUN_TABLE = _table("cmu_run", plant=0.030)
-SPRINT = _from_mocap("Verge_Sprint", RUN_TABLE, round(RUN_TABLE["seconds"] * 30), lean=0.19,
-		stride_ahead=1.22, stride_behind=1.04, lift=1.22, knee_drive=0.26,
-		hips_ahead=0.025, hips_up=0.0,
-		arm_swing=1.34, arm_ahead=0.26, arm_out=0.06, across=0.52,
-		elbow_keep=0.50, elbow_open=0.16, back_open=0.0, tuck=0.72,
-		twist=0.84, chest=0.84, bounce=1.0, pelvis=1.06)
+# The run, at 6 m/s: three and a third steps a second (18 frames a cycle),
+# each foot down a little over a fifth of the cycle and the rest in the
+# air; the trunk leaning in from the ankles, the heel coming up toward the
+# seat behind and the knee driving forward, elbows near a right angle.
+RUN_TABLE = _table("cmu_run", plant=0.030, stance=0.22)
+RUN = _from_mocap("Verge_Run", RUN_TABLE, 18, lean=0.20, pace=6.0,
+		lift=1.18, knee_drive=0.18, hips_ahead=0.02, hips_up=0.0,
+		arm_swing=1.5, arm_ahead=0.14, arm_out=0.10, across=0.45,
+		elbow_keep=0.45, elbow_open=0.08, back_open=0.12,
+		twist=0.9, chest=0.6, bounce=1.25, pelvis=1.1)
+# The sprint, at 9.5 m/s: over four steps a second (14 frames a cycle),
+# each foot down about a fifth of the cycle, as a sprinter's is, so more of
+# it is flight than ground; a deeper lean, the thigh driven up, the heel
+# whipped up under the seat, and the arms pumping from the hip toward the
+# chin. The arms swing less than a bare sprinter's would: at this cadence a
+# wider pump whips the wrist of a hand holding a sidearm
+# (`tests/hold_steady_tests.gd`).
+SPRINT_TABLE = _table("cmu_run", plant=0.030, stance=0.21)
+SPRINT = _from_mocap("Verge_Sprint", SPRINT_TABLE, 14, lean=0.27, pace=9.5,
+		lift=1.32, knee_drive=0.30, hips_ahead=0.03, hips_up=0.0,
+		arm_swing=1.38, arm_ahead=0.12, arm_out=0.06, across=0.5,
+		elbow_keep=0.60, elbow_open=0.14, back_open=0.0, tuck=0.72,
+		twist=0.84, chest=0.84, bounce=1.1, pelvis=1.06)
 
 CLIPS = [RUN, SPRINT]

@@ -21,12 +21,14 @@ const ArmScript := preload("res://core/visual/weapon_arm.gd")
 ## library clips kept a foot down only about 30% of the time. The run and
 ## sprint are now taken from motion capture of real runners
 ## (`tools/blender/clips/gait.py`), which keep a foot within 4 cm of the
-## ground `ground` of the time (about 58% at the jog and 45% flat out: the
-## rest is the flight that makes it a run, not a speed walk, Caleb), so the
-## settle leaves them whole.
+## ground `ground` of the time: the rest is the flight that makes it a run,
+## not a speed walk (Caleb), so the settle leaves them whole. Keyed at the
+## speeds the game runs at (6 and 9.5 m/s, `gait.py`'s `pace`), that is
+## about half the time at the run and a third flat out, as it is for
+## runners going that fast.
 const LIMITS := {
-	"jog": {"hips": 0.08, "flight": 0.23, "chest": 12.0, "back": 0.045, "knee": 12.0, "snap": 31.0, "ground": [0.5, 0.75]},
-	"sprint": {"hips": 0.075, "flight": 0.2, "chest": 17.0, "back": 0.045, "knee": 12.0, "snap": 36.0, "ground": [0.38, 0.62]},
+	"jog": {"hips": 0.08, "flight": 0.23, "chest": 12.0, "back": 0.045, "knee": 12.0, "snap": 31.0, "ground": [0.42, 0.75]},
+	"sprint": {"hips": 0.075, "flight": 0.2, "chest": 17.0, "back": 0.045, "knee": 12.0, "snap": 36.0, "ground": [0.26, 0.62]},
 }
 
 

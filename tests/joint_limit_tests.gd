@@ -81,7 +81,7 @@ const GAME_SLACK := {
 	"pistol_service, jog": 26,
 	"pistol_service, sprint": 19,
 	"pistol_service, strafe left": 66,
-	"pistol_service, strafe right": 26,
+	"pistol_service, strafe right": 36,
 	"pistol_service, backpedal": 54,
 	"pistol_service, run and shoot": 29,
 	"pistol_service, strafe in the sights": 55,
