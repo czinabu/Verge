@@ -91,6 +91,11 @@ var knock_fall_time := 0.6
 var death_turn_most := deg_to_rad(75.0)
 ## The share of a roll at its start spent turning the body to its way,
 ## and at its end turning it back to the aim.
+## How tall an obstacle the vault clip ("SafetyVault") clears, in metres,
+## and the share of the mantle clip ("ClimbUp_1m") over which the body
+## rises onto the top (see `_show_vault`).
+var vault_clip_height := 1.0
+var mantle_rise := Vector2(0.15, 0.7)
 var roll_turn_in := 0.1
 var roll_turn_out := 0.25
 var _roll_turn_was := 0.0
@@ -925,7 +930,8 @@ func _ready() -> void:
 			var found := _find_animation(def["anims"][key])
 			if found != "":
 				_anims[key] = found
-				if key not in ["death", "death_forward", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise"] \
+				if key not in ["death", "death_forward", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise",
+						"vault", "mantle"] \
 						and not key.begins_with("hit_") and not key.begins_with("pickup_") and not key.begins_with("jump_"):
 					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
 		# Sized in the relaxed stand: an idle that bends the knees or
@@ -1423,8 +1429,41 @@ func can_go_far() -> bool:
 		return false
 	if actor.is_dead:
 		return true
-	return actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.materialize_left <= 0.0 \
+	return actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.vault_left <= 0.0 \
+			and actor.materialize_left <= 0.0 \
 			and not phone_up() and not toy_up() and not healing()
+
+
+## A vault or mantle (`Actor.vault_kind`): its clip timed to it, the body
+## the clip's own (arms, legs and weapon riding the hand, as in a roll), in
+## first and third person alike. The clips are in place: the vault's hips
+## rise over an obstacle about `vault_clip_height` tall while the feet stay
+## down, and the mantle's arms push up while the body stays where it is.
+## So the body is drawn (`Locomotion.vault_lift`) on a floor of its own
+## rather than on the actor's path: a vault's stays down, lifted by how
+## much taller than the clip's the obstacle is and eased onto the landing
+## at the end; a mantle's rises from the start to the top over
+## `mantle_rise` of the clip.
+func _show_vault() -> void:
+	var kind := actor.vault_kind
+	if _current != kind:
+		var length := _player.get_animation(_anims[kind]).length
+		_play(kind, length / maxf(actor.vault_length, 0.05))
+		_player.seek(0.0, true)
+	# Where it is this frame: the body is shown between its last two ticks
+	# (`ShownMotion`), so the floor is taken at the same moment.
+	var tick := 1.0 / float(Engine.physics_ticks_per_second)
+	var behind := (1.0 - Engine.get_physics_interpolation_fraction()) * tick if actor.tick_every <= 1 else 0.0
+	var done := clampf(actor.vault_done() - behind / maxf(actor.vault_length, 0.05), 0.0, 1.0)
+	var start := actor.vault_from.y
+	var floor_y := start
+	if kind == "vault":
+		var over := (actor.vault_top - start) - vault_clip_height
+		var bump := smoothstep(0.0, 0.35, done) * (1.0 - smoothstep(0.6, 0.95, done))
+		floor_y += over * bump + (actor.vault_to.y - start) * smoothstep(0.55, 1.0, done)
+	else:
+		floor_y += (actor.vault_top - start) * smoothstep(mantle_rise.x, mantle_rise.y, done)
+	locomotion.vault_lift = floor_y - actor.global_position.y
 
 
 ## What this body looks like from far off, for its baked copy
@@ -1614,6 +1653,7 @@ func _update(delta: float) -> void:
 	locomotion.update(delta)
 	locomotion.twist_target = 0.0
 	locomotion.roll_turn = 0.0
+	locomotion.vault_lift = 0.0
 	locomotion.stride_target = 1.0
 	locomotion.overlay = false
 	locomotion.stand_legs = false
@@ -1646,6 +1686,9 @@ func _update(delta: float) -> void:
 		var done := 1.0 - actor.dodge_left / maxf(actor.roll_time, 0.001)
 		locomotion.roll_turn = turn * smoothstep(0.0, roll_turn_in, done) \
 				* (1.0 - smoothstep(1.0 - roll_turn_out, 1.0, done))
+		return
+	if actor.vault_left > 0.0 and _anims.has(actor.vault_kind):
+		_show_vault()
 		return
 	if locomotion.kneeling() and _anims.has("pickup_low"):
 		# Down on a knee for a bag on the ground: the clip has the whole
@@ -2093,7 +2136,7 @@ func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: Mele
 		# on it (your own body never, so your view stays yours).
 		var skin := target.get_node_or_null("Skin")
 		if skin != null and skin.has_method("hold_impact") and not target.is_player:
-			skin.call("hold_impact", MeleeWeapon.HITSTOP * (1.0 + blade.contact_weight))
+			skin.call("hold_impact", blade.hitstop * (1.0 + blade.contact_weight))
 		# And it is knocked away from the blow, chest and head (never a body
 		# seen from inside it).
 		if skin != null and not skin.get("worn_view") and skin.get("arm") != null and skin.arm.has_method("flinch"):

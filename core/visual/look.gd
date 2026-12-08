@@ -87,7 +87,8 @@ const SURFACES := {
 ## the clip whose first frame closes the hands round a grip (`WeaponArm`
 ## learns its fist from it): the pack's own, whose fingers curl at the
 ## knuckles. `knock_fall` and `knock_rise` are a knockdown's: thrown onto
-## the back, and up again from lying there.
+## the back, and up again from lying there. `vault` and `mantle` play over
+## an obstacle (`Actor.vault_kind`), first and third person alike.
 const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "Idle_Gun_Pointing",
 	"stand_legs": "Idle_Neutral", "walk": "Walk", "run": "Run", "death": "Death",
 	"idle_melee": "Idle_Sword", "attack": "Sword_Slash", "move_gun": "Run_Shoot",
@@ -100,7 +101,8 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"heal": "Bandage", "pickup_high": "PickUp_Table", "pickup_low": "PickUp_Kneeling",
 	"pickup_crate": "Chest_Open", "sprint": "Sprint", "crouch_idle": "Crouch_Idle",
 	"crouch_fwd": "Crouch_Fwd", "crouch_back": "Crouch_Bwd", "crouch_left": "Crouch_Left",
-	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land", "death_forward": "Death02"}
+	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land", "death_forward": "Death02",
+	"vault": "SafetyVault", "mantle": "ClimbUp_1m"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
 const HUMAN_FEET := ["Foot.L", "Foot.R"]

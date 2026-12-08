@@ -496,6 +496,11 @@ var death_turn := 0.0
 ## left; set by the skin each frame from `Actor.roll_heading`) so it rolls
 ## the way it goes, forward, sideways or back, whatever way it faces.
 var roll_turn := 0.0
+## In a vault or mantle, metres the whole body is drawn above the actor
+## (down when negative; set by the skin each frame, `ActorSkin._show_vault`),
+## so the in-place clip's hips go over the obstacle where the actor's own
+## path does not follow them. View only: first person's eyes ride it too.
+var vault_lift := 0.0
 var death_turn_time := 0.3
 var _dead_time := 0.0
 ## The landing with the pack's clip: see `_land_legs`.
@@ -2854,10 +2859,17 @@ func _turn_lower() -> void:
 
 ## Turns the whole falling body (`death_turn`, eased in over
 ## `death_turn_time`), spine and all, so it goes down away from the shot;
-## alive, the rolling body by `roll_turn`, so it rolls the way it goes.
+## alive, the rolling body by `roll_turn`, so it rolls the way it goes,
+## and a vaulting one is lifted by `vault_lift`.
 func _turn_dead() -> void:
 	if actor == null:
 		return
+	if absf(vault_lift) > 0.0001:
+		var raise := skeleton.global_transform.affine_inverse().basis * (Vector3.UP * vault_lift)
+		for bone in _roots:
+			var pose := skeleton.get_bone_global_pose(bone)
+			pose.origin += raise
+			skeleton.set_bone_global_pose(bone, pose)
 	var turn := roll_turn
 	if actor.is_dead:
 		turn = death_turn * smoothstep(0.0, 1.0, _dead_time / maxf(death_turn_time, 0.01))

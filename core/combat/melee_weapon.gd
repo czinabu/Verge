@@ -86,7 +86,8 @@ const THRUST_OUT := -1.6
 const CHOP_RAISED := 1.45
 ## How long a landed strike holds the swing still (view only); a
 ## two-hander's lands with `TWO_HAND_HITSTOP` times the pause, its weight.
-const HITSTOP := 0.05
+## The default of `hitstop`, which each weapon may set for its moves.
+const HITSTOP := 0.06
 const TWO_HAND_HITSTOP := 1.8
 ## A heavy's landed strike holds this many times as long as a light's.
 const HEAVY_HITSTOP := 1.6
@@ -140,6 +141,10 @@ var parry_slack := 0.15
 ## short this long after the strike (the blow's impact hold), so a combo
 ## runs pose to pose instead of settling back to the guard between blows.
 var light_cancel := 0.06
+## A landed blow holds the shown swing this long (a heavy `HEAVY_HITSTOP`
+## times it, a two-hander `TWO_HAND_HITSTOP`). Only the pose holds: the feet
+## keep moving, and movement never reads the hold (view only).
+var hitstop := HITSTOP
 ## Each further blow of a light combo lands this much higher in pitch and
 ## this many dB louder (Caleb: about 4% a step).
 var combo_pitch_step := 0.04
@@ -150,6 +155,12 @@ var combo_volume_step := 1.0
 ## toward a foe up to `strike_homing_deg` off the aim.
 var strike_step := 0.2
 var strike_homing_deg := 15.0
+## The step is carried on top of the walk, and the walk keeps following the
+## move keys through the windup (`Actor.walk_target`, eased at the ground's
+## own pace): a strike never locks the steering.
+var _step_steers := false
+var _step_vel := Vector3.ZERO
+var _step_walk := Vector3.ZERO
 ## How fast the actor was walking when the lunge now carrying it began
 ## (only a strike's step carries a walk on; 0 for every other lunge), so
 ## the views keep a stepping body on its feet and a walking one in its
@@ -1027,12 +1038,37 @@ func in_timed_window() -> bool:
 func _cancel_recovery() -> bool:
 	if not _queued or _queued_held >= 0.0 or _windup_left > 0.0 or _slamming or _countering_left > 0.0:
 		return false
-	if _shown_kind != "light" or _recover_total <= 0.0 or _cooldown <= 0.0:
-		return false
-	if _recover_total - _cooldown < light_cancel:
+	if _shown_kind != "light" or not _past_impact_hold():
 		return false
 	_cooldown = 0.0
 	return true
+
+
+## True in a recovery this weapon may cut short (`_cancel_recovery`,
+## `on_dodge`): the strike's impact hold (`light_cancel`) has passed, and
+## the weapon is fists or one-handed. A two-hander's recovery is its
+## commitment, and runs out in full (Caleb's call).
+func _past_impact_hold() -> bool:
+	if is_two_handed() or _windup_left > 0.0 or _slamming or _countering_left > 0.0:
+		return false
+	if _recover_total <= 0.0 or _cooldown <= 0.0:
+		return false
+	return _recover_total - _cooldown >= light_cancel
+
+
+## The body has just started a dodge (`Actor` on the dash): past the
+## strike's impact hold, it cuts the rest of the recovery short the way a
+## tapped light does (`_cancel_recovery`), light or heavy, so a blow can be
+## rolled out of. The weapon still waits out the dodge
+## (`Actor.dodge_recover`). A windup is not cancelled: a swing begun is
+## thrown. Runs from the command on every machine.
+func on_dodge() -> void:
+	if not _past_impact_hold():
+		return
+	_cooldown = 0.0
+	_queued = false
+	_lunge_left = 0.0
+	_step_steers = false
 
 
 ## True while a swing, its recovery or a slam keeps the blade from attacking.
@@ -1298,6 +1334,9 @@ func _strike_step(foe: Array, windup: float) -> void:
 	var pull := actor.ground_accel * actor.carry_accel / float(Engine.physics_ticks_per_second)
 	_start_lunge(walk + way * (strike_step / time + pull), time)
 	lunge_walk = walk.length()
+	_step_steers = true
+	_step_walk = walk
+	_step_vel = way * (strike_step / time + pull)
 
 
 func _heavy_attack() -> void:
@@ -1428,6 +1467,7 @@ func _air_lunge_velocity(time_left: float) -> Vector3:
 
 func _start_lunge(vel: Vector3, time: float) -> void:
 	lunge_walk = 0.0
+	_step_steers = false
 	_lunge_vel = vel
 	_lunge_left = time if vel.length() > 0.01 else 0.0
 
@@ -1449,9 +1489,16 @@ func _carry_lunge(delta: float) -> void:
 			_lunge_vel = _air_lunge_velocity(_lunge_left)
 		actor.velocity = _lunge_vel if _lunge_left > 0.0 else _lunge_vel * air_lunge_keep
 	elif _lunge_left > 0.0:
+		if _step_steers:
+			# The walk under the step follows the move keys as the body's
+			# own move would; the step rides on top of it.
+			_step_walk = _step_walk.move_toward(actor.walk_target, actor.ground_accel * actor.carry_accel * delta)
+			_lunge_vel = _step_walk + _step_vel
+			lunge_walk = _step_walk.length()
 		actor.velocity.x = _lunge_vel.x
 		actor.velocity.z = _lunge_vel.z
 	if _lunge_left <= 0.0:
+		_step_steers = false
 		_air_lunge = false
 		_dashing = false
 		_lunge_foe = null
@@ -1662,7 +1709,7 @@ static func is_stunned_by_lights(other: Actor) -> bool:
 func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 	var outcome := guess_outcome(other)
 	contact_weight = (TWO_HAND_HITSTOP if is_two_handed() else 1.0) if heavy else 0.0
-	_hitstop_left = HITSTOP * (HEAVY_HITSTOP if heavy else 1.0) * (TWO_HAND_HITSTOP if is_two_handed() else 1.0) \
+	_hitstop_left = hitstop * (HEAVY_HITSTOP if heavy else 1.0) * (TWO_HAND_HITSTOP if is_two_handed() else 1.0) \
 			if outcome == "hit" else BIND_HOLD
 	if _air_lunge and _lunge_left > 0.0:
 		# Arrived: the lunge has done its job.
