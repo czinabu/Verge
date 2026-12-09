@@ -225,11 +225,15 @@ date in the same PR.
   so it is in `Gun`, from the command. Handling is simulated the same way
   (DESIGN.md "Handling"): moving widens a gun's spread by its
   `move_spread_deg` times the share of sprint speed on the ground
-  (`Gun.move_share`), aiming tightens it over the gun's `ads_time`
+  (`Gun.move_share`; out of a slide it counts only `Gun.slide_spread_mult`,
+  0.65, of itself: the slide shot rewards moving in), aiming tightens it over the gun's `ads_time`
   (`Gun.aim_in`), not at once, and you never shoot while sprinting: a held
   trigger or aim slows you to a walk, and a gun fires only
   `Actor.sprint_out_time` after the sprint ends (`Actor.sprint_recover`),
-  keeping a pull made meanwhile. Light guns are quick and steady on the
+  keeping a pull made meanwhile. V with a gun in hand kicks (the body's own
+  fists' kick, `Gun._kick`, see melee.md): it cuts a reload off with its
+  rounds unloaded, holds the gun (no aim, no shot) through the windup, and
+  frees it the moment the kick lands. Light guns are quick and steady on the
   move; a DMR is slow to aim and wild on the run.
   Feedback is view only (DESIGN.md "Feedback"): every gun has a voice of
   its own (the item's `shot_sound`, one of `Sfx.GUN_VOICES`, never shared;

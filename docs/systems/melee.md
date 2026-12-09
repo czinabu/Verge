@@ -420,7 +420,17 @@ date in the same PR.
   `MeleeWeapon.kick`) goes through a guard and breaks it open but loses to
   a swing (the weapon is not cocked through it, `MeleeWeapon._animate`: the
   leg is the tell; a carried two-hander leans with the chest instead,
-  `WeaponArm._keep_clear`); aim early in a heavy's windup feints it (`_try_feint`). The
+  `WeaponArm._keep_clear`). The kick works with any weapon in hand
+  (DESIGN.md "Quick melee with a gun in hand"): with a gun the body's own
+  `Actor.fists` kick for it (`Gun._kick`), the same kick, and it cancels a
+  reload; views and bots read whose kick it is from `Actor.kicking_weapon`,
+  never the weapon in hand. A kick started in a slide is a slide kick
+  (`slide_kicking`): a shorter windup (`slide_kick_windup`), a little more
+  reach, and on landing a shove along the slide (`slide_kick_shove`, by the
+  slide's pace) and `slide_kick_stagger`, guarding or not; the slide
+  carries on, and its lead leg is the kick, so no kick clip plays over it
+  (`tests/gun_kick_tests.gd`; see it with `visual_check.tscn -- <dir>
+  --moves-only only=kick,slide_kick gun`). Aim early in a heavy's windup feints it (`_try_feint`). The
   dodge is the dash (Alt, `Actor.dodge_style`: always a roll on the
   ground, rig or none, at `roll_speed` or the run's pace up to a sprint,
   its hit body low through it, `Actor.roll_low` in `HitBody.zones`; the
