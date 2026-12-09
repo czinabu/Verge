@@ -537,7 +537,19 @@ date in the same PR.
   every pack idle is a fighting stance with the feet staggered), so the tool
   builds it, "Idle_Stand" (`_stand`): the pack's A-pose, straight legs and
   feet under the hips, with the arms let down to the sides, the hands
-  half closed and a slow breath in the chest. The run, the run back and
+  half closed. The game does not play that stand still: it plays the
+  same pose with a breath laid on it (`tools/blender/clips/stance.py`,
+  exported per build as `verge_stance_<build>.glb` and put in place of
+  "Idle_Stand" by `Look.use_gait`, `STANCE_CLIPS`). Each breath (4 s)
+  leans the chest back a little and lifts the collarbones, the neck and
+  head take the lift back so the eyes stay level, the trunk drifts a hair
+  to the side over the 8 s loop and the upper arms swing a centimetre
+  or so out of step; the hips, legs and feet are the stand's, untouched.
+  Its first frame is exactly the stand, so the body is sized, its hit
+  zones baked and its armor fitted on the same pose as before. Caleb
+  turned down a weight-shifted, re-keyed stand and the pack's idles
+  (Dec 2026): keep the pose, add only life (`tests/stance_clips_tests.gd`).
+  The run, the run back and
   the strafes are the pack's jog set (`JOGS`), calmed for the
   first-person view (`_calm`): the hips keep `JOG_BOUNCE` of their rise
   and fall (from 24 cm to 8 cm, about the gun run's) with the legs bent

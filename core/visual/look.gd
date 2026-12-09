@@ -5306,19 +5306,36 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 ## a quarter of the time and locked the knees; these keep one down most of
 ## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
 const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint"}
+## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
+## the "stance" set): the stand's own pose on its first frame, the chest
+## and shoulders rising with each breath and a barely seen drift over an
+## 8 s loop, the hips and feet left as they stand.
+const STANCE_CLIPS := {"Idle_Stand": "Verge_Idle"}
 
 
-## Puts the Blender run cycles in place of the library's in `rig`'s
-## AnimationPlayer, a body of `build`. The library is the body file's own,
+## Puts the Blender run cycles and the breathing stand (`STANCE_CLIPS`) in
+## place of the library's in `rig`'s AnimationPlayer, a body of `build`. The library is the body file's own,
 ## shared by every body of that build, so this swaps it once; the rest of
 ## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
 ## reads "Run" and "Sprint" as before.
 func use_gait(rig: Node, build: String) -> void:
-	var found := melee_clips("gait", build)
 	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if found.is_empty() or player == null or not player.has_animation_library(""):
+	if player == null or not player.has_animation_library(""):
 		return
 	var library := player.get_animation_library("")
+	var stance := melee_clips("stance", build)
+	if not stance.is_empty():
+		for clip: String in STANCE_CLIPS:
+			var idle: Animation = stance["anims"].get(STANCE_CLIPS[clip])
+			if idle == null or (library.has_animation(clip) and library.get_animation(clip) == idle):
+				continue
+			_trim_clip(idle)
+			if library.has_animation(clip):
+				library.remove_animation(clip)
+			library.add_animation(clip, idle)
+	var found := melee_clips("gait", build)
+	if found.is_empty():
+		return
 	for clip: String in GAIT_CLIPS:
 		var anim: Animation = found["anims"].get(GAIT_CLIPS[clip])
 		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):

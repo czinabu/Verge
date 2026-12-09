@@ -1,138 +1,95 @@
-"""The natural stand (the empty-handed idle), for `keyer.py`.
+"""The natural stand (the empty-handed idle), built by `build_clips.py`.
 
-The stand the rig builds ("Idle_Stand") is a body at attention: both sides
-the same, feet parallel, knees locked, nothing moving (Caleb: the idle and
-the movement do not look natural). Nobody stands like that. A person at
-rest stands the way this is keyed, after the usual figures for relaxed
-standing:
+The stand the rig builds ("Idle_Stand", `tools/human_rig/build_rig.gd`) is
+the pose Caleb wants kept: upright, both sides alike. What it lacks is
+life: nothing moves. A weight-shifted, re-keyed stand was tried and looked
+worse (knees bowed, arms pulled back), and so did the library's own idles
+(a fighting crouch, a stiff bent-knee stand), so this keeps every bone of
+"Idle_Stand" and only lays a breath and a barely seen drift over it:
 
-- the weight more on one leg (about 60/40): the hips over toward it and a
-  little down, the pelvis dropped on the free side, that knee soft and its
-  foot a little ahead and turned out;
-- the feet about hip width, toes out a few degrees;
-- the chest eased back over the hips, the shoulders level again over the
-  tipped pelvis, the head over the standing foot;
-- the arms hanging with the elbows a little bent, the hands just ahead of
-  the hip seam, never held out from the body;
-- and never still: the chest and shoulders rise with each breath (15 a
-  minute, 4 s each), and the weight drifts a little over the standing leg
-  and back through the loop.
+- the chest lifts and eases back a little with each breath (15 a minute,
+  4 s each), the collarbones rise with it, and the neck and head take the
+  lift back so the eyes stay level (the first-person view does not bob);
+- the trunk leans a hair to one side and back through the loop from the
+  waist up, the head kept over it, so the weight seems to settle;
+- the arms hang from the shoulders and go with them, each a touch forward
+  and back out of step with the other, so the hands are never frozen.
 
-One loop is 8 seconds (two breaths, one drift), so its first and last
-frames are the same pose. Frames at 30 a second, the actor frame (x right,
-y up, z back). The legs are keyed as shifts from the square stand's.
+The hips, legs and feet are the stand's, untouched: the feet never slide
+and the stand's silhouette is the same. One loop is 8 seconds (two
+breaths, one drift); its first frame is exactly "Idle_Stand" (no breath,
+no drift), so the hit zones and the armor fitted on the stand still fit.
+The turns are laid on the stand bone by bone (forward kinematics), not
+through the keyer's reaching hands and feet.
 """
 import math
 
 WEAPON = ""
 
 FRAMES = 240
-## A key every this many frames; the keyer runs a curve through them.
-STEP = 6
 
-## The weight's side: -1 stands on the left leg, the right one free.
-SIDE = -1.0
-## How far the hips sit over the standing leg and how far down (m), and how
-## far that drifts through the loop.
-HIPS_OVER = 0.028
-HIPS_DOWN = 0.012
-DRIFT = 0.007
-## The pelvis dropped on the free side, and the trunk rolled back over it so
-## the shoulders sit level (radians).
-PELVIS_DROP = 0.05
-TRUNK_BACK = 0.035
-## The chest eased back over the hips, and how far a breath lifts it more.
-EASE_BACK = 0.015
-BREATH = 0.012
-## How far a breath lifts each shoulder (radians at the collarbone), and
-## the hips with it (m).
-BREATH_SHOULDER = 0.02
-BREATH_RISE = 0.003
-## The free foot: ahead of where the square stand has it and out (m), and
-## turned out (radians). The standing foot is turned out less.
-FREE_AHEAD = 0.05
-FREE_OUT = 0.025
-FREE_TOES = 0.2
-STAND_TOES = 0.1
-## The upper arm's and the forearm's lie hanging (x out from the body, y up,
-## z back) and the lengths the keys are written for, as `gait.py`.
-UPPER = (0.13, -1.0, 0.06)
-FORE = (0.05, -1.0, -0.17)
-UPPER_ARM = 0.25
-FOREARM = 0.34
+## A breath: how far the chest leans back (radians, shared out up the
+## spine) and the collarbones rise.
+BREATH_PITCH = 0.016
+BREATH_SHOULDER = 0.022
+## The drift: how far the trunk leans to the side from the waist, and
+## back, through the loop (radians).
+DRIFT_ROLL = 0.008
+DRIFT_PITCH = 0.004
+## How far each upper arm swings forward and back through the loop.
+ARM_SWAY = 0.018
+## Of the trunk's turns, the share each bone takes.
+SPINE = (("Abdomen", 0.3), ("Torso", 0.3), ("Chest", 0.4))
+## Of the trunk's turns, the share the neck and head take back.
+HEAD_KEEP = 0.9
 
-
-def _unit(v: tuple) -> tuple:
-	length = math.sqrt(sum(c * c for c in v)) or 1.0
-	return tuple(c / length for c in v)
-
-
-def _arm(side: float, sway: float) -> tuple:
-	"""A hanging arm on `side` (1 the right), swung `sway` radians forward
-	about the shoulder: (fist, thumb, knuckles, elbow pole), from the
-	shoulder, as the run's arms are keyed (`gait._from_mocap`)."""
-	c, s = math.cos(sway), math.sin(sway)
-	up = _unit((UPPER[0] * side, UPPER[1] * c + UPPER[2] * s, -UPPER[1] * s + UPPER[2] * c))
-	fore = _unit((FORE[0] * side, FORE[1] * c + FORE[2] * s, -FORE[1] * s + FORE[2] * c))
-	elbow = tuple(UPPER_ARM * v for v in up)
-	fist = tuple(elbow[i] + FOREARM * fore[i] for i in range(3))
-	back = tuple(-v for v in up)
-	d = sum(back[i] * fore[i] for i in range(3))
-	p = _unit(tuple(back[i] - d * fore[i] for i in range(3)))
-	thumb = tuple(0.85 * fore[i] + 0.53 * p[i] for i in range(3))
-	knuckles = tuple(0.53 * fore[i] - 0.85 * p[i] for i in range(3))
-	wrist = tuple(elbow[i] + 0.24 * fore[i] for i in range(3))
-	out = _unit(tuple(elbow[i] - 0.5 * wrist[i] for i in range(3)))
-	pole = (elbow[0] + 0.3 * out[0] + side * 0.03, elbow[1] + 0.3 * out[1], elbow[2] + 0.3 * out[2])
-	return fist, thumb, knuckles, pole
-
-
-def _idle() -> dict:
-	free = -SIDE
-	keys = {"foot_L": [], "foot_R": [], "foot_L_turn": [], "foot_R_turn": [], "hips": [], "turn": [],
-			"pelvis": [], "hand": [], "off": [], "elbow": [], "off_elbow": [], "shoulder": [], "off_shoulder": []}
-	for f in range(-STEP * 2, FRAMES + STEP * 2 + 1, STEP):
-		t = f / FRAMES
-		breath = 0.5 - 0.5 * math.cos(math.tau * 2.0 * t)
-		drift = math.sin(math.tau * t)
-		for name, side in (("L", -1.0), ("R", 1.0)):
-			is_free = side == free
-			at = (side * FREE_OUT, 0.0, -FREE_AHEAD) if is_free else (0.0, 0.0, 0.0)
-			keys["foot_" + name].append((f, at, "linear"))
-			# Toes out: the left foot turns to the left (positive).
-			keys["foot_" + name + "_turn"].append((f, (-side * (FREE_TOES if is_free else STAND_TOES), 0.0, 0.0), "linear"))
-		over = HIPS_OVER + DRIFT * drift
-		keys["hips"].append((f, (SIDE * over, -HIPS_DOWN - 0.002 * drift + BREATH_RISE * breath, 0.0), "linear"))
-		# The free hip drops; the trunk rolls back the other way over it.
-		drop = PELVIS_DROP * (1.0 + 0.15 * drift)
-		keys["pelvis"].append((f, (free * 0.03, free * drop, 0.0), "linear"))
-		keys["turn"].append((f, (-free * 0.02, EASE_BACK + BREATH * breath, -free * TRUNK_BACK * (1.0 + 0.15 * drift)), "linear"))
-		for key, pole, collar, side in (("hand", "elbow", "shoulder", 1.0), ("off", "off_elbow", "off_shoulder", -1.0)):
-			# The arm on the standing side hangs a touch further forward,
-			# and both drift a little with the breath: never a mirror.
-			sway = (0.05 if side == SIDE else -0.02) + 0.012 * breath + 0.01 * drift * side
-			fist, thumb, knuckles, at = _arm(side, sway)
-			keys[key].append((f, fist, thumb, knuckles, "linear"))
-			keys[pole].append((f, at, "linear"))
-			keys[collar].append((f, (0.0, BREATH_SHOULDER * breath, 0.0), "linear"))
-	return {
-		"name": "Verge_Idle",
-		"frames": FRAMES,
-		"marks": {},
-		# The stand's own half-open hands, alike on both sides.
-		"fist": "Idle_Stand",
-		"mirror_fist": True,
-		"knees_follow": True,
-		"knee_out": 0.0,
-		"base": "Idle_Stand",
-		"hands_from_shoulder": True,
-		"keyed_elbows": True,
-		"arm_reach": 0.97,
-		"soft_reach": 0.92,
-		"soft_wrist": 20.0,
-		"keys": keys,
-	}
-
-
-IDLE = _idle()
+IDLE = {"name": "Verge_Idle", "frames": FRAMES, "marks": {}, "base": "Idle_Stand"}
 CLIPS = [IDLE]
+
+
+def wave(frame: int) -> tuple:
+	"""(breath 0..1, drift -1..1, sway -1..1) on `frame`: all zero on the
+	first frame and back to it on the last."""
+	t = frame / FRAMES
+	breath = 0.5 - 0.5 * math.cos(math.tau * 2.0 * t)
+	return breath, math.sin(math.tau * t), math.sin(math.tau * t + 0.9) - math.sin(0.9)
+
+
+def build(spec: dict, body: str = "m", arm=None) -> tuple:
+	"""Keys `spec` on `body` (or on `arm`, a body loaded already): the
+	stand's pose on every frame with the breath laid on; returns (armature,
+	action)."""
+	import bpy
+	import keyer
+	import vb
+	if arm is None:
+		vb.fresh()
+		arm = vb.load_body(body)
+	base = keyer._pose_from(arm, spec["base"], 0)
+	action = bpy.data.actions.new(spec["name"])
+	arm.animation_data.action = action
+	scene = bpy.context.scene
+	scene.frame_start, scene.frame_end = 0, spec["frames"]
+	for b in arm.pose.bones:
+		b.rotation_mode = "QUATERNION"
+	for frame in range(0, spec["frames"] + 1):
+		scene.frame_set(frame)
+		for b in arm.pose.bones:
+			b.matrix_basis = base[b.name].copy()
+		bpy.context.view_layer.update()
+		breath, drift, sway = wave(frame)
+		pitch = BREATH_PITCH * breath + DRIFT_PITCH * drift
+		roll = DRIFT_ROLL * drift
+		for name, share in SPINE:
+			keyer._turn_bone(arm, name, 0.0, pitch * share, roll * share)
+		keyer._turn_bone(arm, "Neck", 0.0, -pitch * HEAD_KEEP * 0.5, -roll * HEAD_KEEP * 0.5)
+		keyer._turn_bone(arm, "Head", 0.0, -pitch * HEAD_KEEP * 0.5, -roll * HEAD_KEEP * 0.5)
+		for s, side in (("R", 1.0), ("L", -1.0)):
+			keyer._turn_bone(arm, "Shoulder." + s, 0.0, 0.0, -BREATH_SHOULDER * breath * side)
+			# Forward is a lean "back" turned the other way; the two arms
+			# out of step.
+			keyer._turn_bone(arm, "UpperArm." + s, 0.0, -ARM_SWAY * sway * side, 0.0)
+		for b in arm.pose.bones:
+			b.keyframe_insert("rotation_quaternion", frame=frame)
+			b.keyframe_insert("location", frame=frame)
+	return arm, action

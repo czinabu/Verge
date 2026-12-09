@@ -26,7 +26,11 @@ built = []
 for spec in clip_set.CLIPS:
 	if only and spec["name"] not in only:
 		continue
-	if getattr(clip_set, "MOCAP", False):
+	if hasattr(clip_set, "build"):
+		# A set that lays its clip on a library pose bone by bone (the
+		# stand's breath, `clips/stance.py`) builds it itself.
+		arm, action = clip_set.build(spec, str(a.get("body", "m")))
+	elif getattr(clip_set, "MOCAP", False):
 		arm, action = retarget.build(spec, str(a.get("body", "m")))
 	else:
 		arm, action, held = keyer.build(spec, str(a.get("body", "m")), weapon)
@@ -49,13 +53,16 @@ if "export" in a and built:
 	marks = {}
 	reach = {}
 	for spec in built:
-		if getattr(clip_set, "MOCAP", False):
+		if hasattr(clip_set, "build"):
+			arm, action = clip_set.build(spec, arm=arm)
+		elif getattr(clip_set, "MOCAP", False):
 			arm, action = retarget.build(spec, arm=arm)
 		else:
 			arm, action, _held = keyer.build(spec, arm=arm, weapon="")
 		action.use_fake_user = True
 		names.append(action.name)
 		marks[spec["name"]] = spec["marks"]
-		reach[spec["name"]] = keyer.reach_track(arm, action)
+		if not hasattr(clip_set, "build"):
+			reach[spec["name"]] = keyer.reach_track(arm, action)
 	keyer.export(arm, [bpy.data.actions[n] for n in names], os.path.abspath(str(a["export"])), marks, reach)
 	print("exported", str(a["export"]))
