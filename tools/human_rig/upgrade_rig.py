@@ -235,6 +235,10 @@ def canonicalize_root(gltf: dict, bin_buf: bytearray) -> bool:
     hips_nd = gltf["nodes"][hips_idx]
     r_root = root_nd.get("rotation", [0.0, 0.0, 0.0, 1.0])
     if abs(r_root[3]) > 0.99999 and abs(r_root[0]) < 1e-5 and abs(r_root[1]) < 1e-5 and abs(r_root[2]) < 1e-5:
+        # Already Y-up. A fresh Blender export of a clip set from an upgraded
+        # body writes the identity out as a rotation of rounding noise: drop
+        # it, so the file reads the same as one this script canonicalized.
+        root_nd.pop("rotation", None)
         return False
 
     r_root = q_norm(r_root)

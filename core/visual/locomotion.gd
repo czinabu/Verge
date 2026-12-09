@@ -605,9 +605,16 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 		if skeleton and player:
 			# A sprint's feet are down only a moment a step, too short for
 			# the median of `measure`; it is read over each whole time down.
+			# A clip keyed at the game's own pace says what that is
+			# (`Look.use_gait`, "pace"): at 6 m/s a foot is flat on the
+			# ground for two or three frames, mostly landing and pushing
+			# off, and measured it read a third slow.
 			var anim := player.get_animation(anims[key])
-			travel = measure(anim, def.get("feet", ["Foot.L", "Foot.R"]),
-					(grounded_sprint_ground if anim.has_meta("grounded") else sprint_ground) if key in SPRINT_KEYS else 0.0)
+			if anim.has_meta("pace"):
+				travel = Vector3(0.0, 0.0, -float(anim.get_meta("pace")))
+			else:
+				travel = measure(anim, def.get("feet", ["Foot.L", "Foot.R"]),
+						(grounded_sprint_ground if anim.has_meta("grounded") else sprint_ground) if key in SPRINT_KEYS else 0.0)
 		if travel.length() < move_threshold and fallback_speed.has(key):
 			travel = Vector3(0.0, 0.0, -fallback_speed[key])
 		if travel.length() >= move_threshold:
