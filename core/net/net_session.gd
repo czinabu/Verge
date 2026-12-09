@@ -592,6 +592,7 @@ func host(p_world_id: String, port := DEFAULT_PORT, max_players := 8) -> Error:
 		# directory of worlds too, since each world is a program of its own.
 		clans = stash.clans
 		stash.account_changed.connect(_on_account_changed)
+		stash.signed_in_elsewhere.connect(_on_signed_in_elsewhere)
 		stash.market_changed.connect(_on_market_changed)
 		stash.clans_changed.connect(_on_clans_changed)
 		stash.social_changed.connect(_send_social_to)
@@ -949,6 +950,10 @@ func _server_auth(peer: int, data: PackedByteArray) -> void:
 	if hello.get("offline") is Dictionary:
 		# Only ever read for what can't be traded (`OfflineRecord`).
 		credentials["offline"] = OfflineRecord.clean(hello.offline)
+	if hello.get("ahead", false):
+		# The same game on its way here from another world of this server
+		# set, still signed in there for a moment: nothing to push out.
+		credentials["ahead"] = true
 	_signing_in[peer] = true
 	var result: Dictionary = await stash.sign_in_with(credentials)
 	_signing_in.erase(peer)
@@ -974,17 +979,8 @@ func _server_auth(peer: int, data: PackedByteArray) -> void:
 	# (`_on_peer_connected`). It is told why first, so a game that is still
 	# running does not try to reconnect and push this one out in turn.
 	for other: int in _peer_account.keys():
-		if other == peer or _peer_account[other] != result.account_id:
-			continue
-		if other in _api.get_peers():
-			_on_peer_disconnected(other)
-			_replaced.rpc_id(other)
-			get_tree().create_timer(0.5).timeout.connect(func() -> void:
-				if _api.multiplayer_peer != null and other in _api.get_peers():
-					_api.disconnect_peer(other))
-		else:
-			_api.disconnect_peer(other)
-		_peer_account.erase(other)
+		if other != peer and _peer_account[other] == result.account_id:
+			_let_go(other)
 	var welcome := {"ok": true, "protocol": PROTOCOL, "world": world_id, "certificate": _certificate}
 	if result.has("token"):
 		welcome["token"] = result.token
@@ -992,6 +988,32 @@ func _server_auth(peer: int, data: PackedByteArray) -> void:
 		welcome["recovered"] = true
 	_api.send_auth(peer, var_to_bytes(welcome))
 	_api.complete_auth(peer)
+
+
+## Server: lets the connection `other` go because its account signed in
+## again (here, or in another world's program: `AccountLink.signed_in_elsewhere`).
+func _let_go(other: int) -> void:
+	if other in _api.get_peers():
+		_on_peer_disconnected(other)
+		_replaced.rpc_id(other)
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			if _api.multiplayer_peer != null and other in _api.get_peers():
+				_api.disconnect_peer(other))
+	else:
+		_api.disconnect_peer(other)
+	_peer_account.erase(other)
+
+
+## Server: an account with a player here signed in on another world's
+## program, and not as the same game travelling. One sign-in an account: the
+## connection here is let go, its body left standing like any dropped
+## player's.
+func _on_signed_in_elsewhere(account_id: String) -> void:
+	if _api == null or _api.multiplayer_peer == null:
+		return
+	for other: int in _peer_account.keys():
+		if _peer_account[other] == account_id:
+			_let_go(other)
 
 
 ## Server: turns a connection away during the handshake with a reason its

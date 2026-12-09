@@ -3141,6 +3141,12 @@ handed or off balance, and lose to anyone who is ready with a blade.
   goes through a guard, loses to a swing), so a rifleman caught at arm's
   length has one answer without swapping. No separate rifle-butt strike:
   one quick melee, one key.
+  A kick with a gun in hand cuts a reload off (Caleb's call, December
+  2026), and the gun fires again the moment the kick lands.
+- **Slide combos.** A kick started in a slide is a slide kick: a quicker
+  windup, and it drives the foe on along the slide and off balance, guard
+  or none. Hipfire out of a slide spreads less than on foot (65% of the
+  moving spread), so moving in aggressively pays.
 - **Out of ammo.** A dry gun keeps its current behaviour (it stays in hand
   and clicks, and the visor asks for a reload). With nothing left to load,
   the visor line adds the way to fists ("Out of ammo: Z Z for fists"),
@@ -5054,9 +5060,12 @@ the account service where it is and how it is doing
 signs over the plaza's doorways (`world_status`) come from it, so a world
 that stops is off the gates within a second and back on them when it
 returns. `compose.official.yaml` is the same set as one container a world.
-The home-base lobby of a world still rides in that world's program. Not
-built: a sign-in on one server pushing out the same account's connection
-on another.
+The home-base lobby of a world still rides in that world's program. A
+sign-in on one world's program pushes out the same account's connection on
+another (the service tells that program once the new seat is online, so the
+player is never offline in between); a game signed in ahead for travel is
+left alone. A world's program writes what it could not send the service to
+a file, and sends it first when it is started again after a crash.
 
 Growth goes by measurement: one bigger machine
 first, a matchmaker and plaza shards when worlds or the plaza fill, a hosting
@@ -5112,8 +5121,9 @@ PvP.
   the background and restarts into it (on the start screen at once, during
   play on the next start or from the Servers app). Only a new engine version
   asks for a fresh install. Built: `core/update/updater.gd`.
-- **Certificate warnings never show on official servers**; they use a real
-  certificate.
+- **Certificate warnings never show on official servers**: their
+  certificate is built into the game (`ServerTrust.OFFICIAL_CERTS`), checked
+  from the first join; one certified by a public authority works too.
 - **Travel between worlds within about 3 s**, measured by the whole-server
   bench.
 - **Travel that hides its wait.** The whole-server bench measures the

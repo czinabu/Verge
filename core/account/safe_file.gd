@@ -79,6 +79,19 @@ static func backup(dir: String, into: String, keep: int, skip := PackedStringArr
 	return target
 
 
+## Copies the backup folder `made` into `into` under the same name and
+## deletes all but the newest `keep` there: a second home for backups, on
+## another disk or a folder that is synced off the machine. Returns false if
+## nothing could be copied.
+static func copy_backup(made: String, into: String, keep: int) -> bool:
+	if made == "" or into == "" or not DirAccess.dir_exists_absolute(made):
+		return false
+	if _copy_tree(made, into.path_join(made.trim_suffix("/").get_file())) == 0:
+		return false
+	prune(into, keep)
+	return true
+
+
 ## The backups under `into`, oldest first.
 static func backups_in(into: String) -> PackedStringArray:
 	var dirs := DirAccess.get_directories_at(into) if DirAccess.dir_exists_absolute(into) else PackedStringArray()

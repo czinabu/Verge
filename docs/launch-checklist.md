@@ -11,11 +11,15 @@ market come in later updates, and "1.0" waits until they are in.
 
 ## Must be done before launch
 
-- [ ] **An official server.** Launch worlds only, the game pointed at it,
-  its certificate built in, one sign-in per account across worlds, a
-  crashed world's unsent results kept, off-machine backups. Phase 1 server and
-  packaging hardening (per-IP auth rate limiting, backup safety, container
-  and installer fixes) is merged. Hosting starts on Caleb's own machine
+- [ ] **An official server.** Built: launch worlds only, one sign-in per
+  account across worlds, a crashed world's unsent results kept, backups
+  copied to a second folder that leaves the machine, and a certificate
+  built into the game for each official host (`tests/official_server_tests.gd`),
+  on top of the Phase 1 server and packaging hardening (per-IP auth rate
+  limiting, backup safety, container and installer fixes). Left: a server
+  actually running, its address and certificate put into the game
+  (docs/hosting.md, "Make a server official"), and the base's door and the
+  Servers app going to it by default. Hosting starts on Caleb's own machine
   (the paid server waits, Caleb's call); a rented one later. Owned by the
   "Plan what's left before release polish" thread; see `docs/hosting.md`.
 - [x] **Account recovery code.** A one-time code on the phone's Servers app

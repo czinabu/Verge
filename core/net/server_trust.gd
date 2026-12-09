@@ -10,9 +10,11 @@ extends RefCounted
 ##
 ## Client side: `attempts_for(host)` lists how `NetSession.join` tries to
 ## connect, in order:
-## - "official": a server in `OFFICIAL_HOSTS` with a real certificate, checked
-##   against the system's authorities and its host name. Never remembered and
-##   never warned about: it either checks out or the join fails.
+## - "official": a server in `OFFICIAL_HOSTS`, checked against the
+##   certificate built into this game for it (`OFFICIAL_CERTS`; a host with
+##   none there is checked against the system's authorities and its host
+##   name instead). Never remembered and never warned about: it either
+##   checks out or the join fails.
 ## - "pinned": a server this game has met before, checked against the
 ##   certificate it showed then. A different one fails the handshake.
 ## - "first": a server not met before (or this computer's own, `is_loopback`):
@@ -26,8 +28,18 @@ extends RefCounted
 ##
 ## Load with `const ServerTrust := preload("res://core/net/server_trust.gd")`.
 
-## Hosts of official servers (none yet). They use real certificates.
+## Hosts of official servers (none yet), as a player's game addresses them.
 const OFFICIAL_HOSTS: Array[String] = []
+## The certificate each official host shows (PEM, the text of its
+## `server_identity/server.crt`; docs/hosting.md, "Make a server official"),
+## built into the game so it is checked from the very first join and nobody
+## can stand in for the server. A host left out must show a certificate the
+## system's authorities vouch for.
+const OFFICIAL_CERTS := {}
+
+## The official list as it is used. Tests fill these; nothing else writes them.
+static var official_hosts: Array[String] = OFFICIAL_HOSTS.duplicate()
+static var official_certs: Dictionary = OFFICIAL_CERTS.duplicate()
 ## The name every server's own certificate is made out to, and checked against.
 const COMMON_NAME := "Project Ares server"
 const KEY_FILE := "server.key"
@@ -130,7 +142,7 @@ static func server_options(dir: String, persist := true) -> TLSOptions:
 
 ## Client: the connection modes `NetSession.join` tries for `host`, in order.
 static func attempts_for(host: String) -> Array[String]:
-	if host in OFFICIAL_HOSTS:
+	if is_official(host):
 		return ["official"]
 	if trust_loopback and is_loopback(host):
 		return ["first"]
@@ -144,7 +156,13 @@ static func attempts_for(host: String) -> Array[String]:
 static func setup_client(peer: ENetMultiplayerPeer, host: String, mode: String) -> Error:
 	match mode:
 		"official":
-			return peer.host.dtls_client_setup(host, TLSOptions.client())
+			var built_in := str(official_certs.get(host, ""))
+			if built_in == "":
+				return peer.host.dtls_client_setup(host, TLSOptions.client())
+			var official := X509Certificate.new()
+			if official.load_from_string(built_in) != OK:
+				return ERR_INVALID_DATA
+			return peer.host.dtls_client_setup(COMMON_NAME, TLSOptions.client(official))
 		"pinned":
 			var cert := X509Certificate.new()
 			if cert.load_from_string(known(host)) != OK:
@@ -153,6 +171,11 @@ static func setup_client(peer: ENetMultiplayerPeer, host: String, mode: String) 
 		"first", "probe":
 			return peer.host.dtls_client_setup(host, TLSOptions.client_unsafe())
 	return OK
+
+
+## Whether `host` is an official server.
+static func is_official(host: String) -> bool:
+	return host in official_hosts
 
 
 ## Whether `host` is this computer.
@@ -170,7 +193,7 @@ static func known(host: String) -> String:
 
 ## Remembers `pem` as the certificate of `host` from now on.
 static func remember(host: String, pem: String) -> void:
-	if host == "" or pem == "" or host in OFFICIAL_HOSTS:
+	if host == "" or pem == "" or is_official(host):
 		return
 	var file := ConfigFile.new()
 	file.load(known_path)

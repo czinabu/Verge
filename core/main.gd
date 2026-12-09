@@ -2846,6 +2846,7 @@ func _run_dedicated_server(args: PackedStringArray) -> void:
 		add_child(account_link)
 		print("Server: accounts are kept by the account service at %s (this server is %s)"
 				% [service_url, account_link.server_id])
+	_server_backup_copy = _backup_copy(args)
 	var err: Error
 	var only := _arg(args, "--only", "")
 	if only != "":
@@ -2901,10 +2902,21 @@ func _run_dedicated_server(args: PackedStringArray) -> void:
 		print("Server: dev mode for the host (accounts in %s)" % accounts)
 
 
+## Where a server copies each backup of its accounts besides the folder
+## beside them: `--backup-copy <folder>`, else the environment variable
+## `VERGE_BACKUP_COPY` (for a container), else nowhere.
+var _server_backup_copy := ""
+
+
+func _backup_copy(args: PackedStringArray) -> String:
+	return _arg(args, "--backup-copy", OS.get_environment("VERGE_BACKUP_COPY").strip_edges())
+
+
 ## Runs the account service, the program official servers share their
 ## accounts through (`core/account/account_service.gd`): `-- --account-service`
 ## with `--port`, `--accounts <folder>` and `--bind <address>` ("*" to listen
-## beyond this computer). No world runs here and no player connects.
+## beyond this computer) and `--backup-copy <folder>`. No world runs here and
+## no player connects.
 func _run_account_service(args: PackedStringArray) -> void:
 	var service := AccountService.new()
 	service.name = "AccountService"
@@ -2912,6 +2924,7 @@ func _run_account_service(args: PackedStringArray) -> void:
 	if folder != "":
 		service.stash.save_dir = folder
 	service.bind = _arg(args, "--bind", service.bind)
+	service.stash.backup_copy_to = _backup_copy(args)
 	var key_file := _arg(args, "--service-key", "")
 	if key_file != "":
 		service.key = AccountService.load_key(key_file, true)
@@ -2959,8 +2972,10 @@ func start_server(world_id: String, port: int, with_plaza := true, bots := -1, s
 		if sessions.is_empty():
 			if account_link != null:
 				session.stash = account_link
-			elif accounts != "":
-				session.stash.save_dir = accounts
+			else:
+				if accounts != "":
+					session.stash.save_dir = accounts
+				session.stash.backup_copy_to = _server_backup_copy
 		else:
 			session.stash = sessions[0].stash
 			session.social = sessions[0].social
@@ -3039,8 +3054,10 @@ func start_one(world_id: String, port: int, bots := -1, squad := false, accounts
 	session.public_host = public_host
 	if account_link != null:
 		session.stash = account_link
-	elif accounts != "":
-		session.stash.save_dir = accounts
+	else:
+		if accounts != "":
+			session.stash.save_dir = accounts
+		session.stash.backup_copy_to = _server_backup_copy
 	add_child(session)
 	var err := session.host(world.id, port, PLAZA_PLAYERS if world.safe_zone else world.max_players)
 	if err != OK:
@@ -3064,7 +3081,8 @@ func start_one(world_id: String, port: int, bots := -1, squad := false, accounts
 ## that stops is started again. `--world <id>` runs only that raid world
 ## behind the plaza; `--bots`, `--squad-spawn`, `--no-zone-rules`,
 ## `--no-rewind`, `--health-log`, `--public-host` and `--no-arena` go to the
-## worlds. The service listens on `--account-port`, on this machine only.
+## worlds. The service listens on `--account-port`, on this machine only,
+## and copies its backups to `--backup-copy <folder>` as well.
 func _run_cluster(args: PackedStringArray) -> void:
 	var port := int(_arg(args, "--port", str(NetSession.DEFAULT_PORT)))
 	var folder := _arg(args, "--accounts", "user://accounts")
@@ -3072,6 +3090,7 @@ func _run_cluster(args: PackedStringArray) -> void:
 	var service := AccountService.new()
 	service.name = "AccountService"
 	service.stash.save_dir = folder
+	service.stash.backup_copy_to = _backup_copy(args)
 	add_child(service)
 	var err := service.start(service_port)
 	if err != OK:

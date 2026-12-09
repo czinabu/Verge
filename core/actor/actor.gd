@@ -146,6 +146,21 @@ var ground_accel := 60.0
 ## steers by it through its windup (`MeleeWeapon._carry_lunge`).
 var walk_target := Vector3.ZERO
 var air_accel := 14.0
+## Momentum (see "The body's momentum" below). Landing or running faster
+## than the legs go, with the keys held along it, the extra is run off at
+## `carry_decel` (m/s^2) instead of stopped at `ground_accel`; the keys
+## count as along it within `carry_cone` (the cosine of the angle between).
+var carry_decel := 20.0
+var carry_cone := 0.7
+## In a plain fall or jump, this share of the speed over a sprint's bleeds
+## off a second, keys held or not: a slide's little extra is as good as
+## kept through a jump, and a rig's cruise speed is not hopped along with.
+var air_carry_drag := 0.25
+## Seconds a jetpack's or boots' cruise takes to bite after a jump or a
+## fall turns into it: its braking of speed over its own eases in over
+## them, from `flight_blend_floor` of its strength (`_rig_bite`).
+var flight_blend := 0.15
+var flight_blend_floor := 0.3
 var max_fall_speed := 50.0
 var dash_speed := 18.0
 ## Shooting from the air: guns spread this many degrees wider and bloom by
@@ -533,29 +548,55 @@ var _dash_cd := 0.0
 var _dash_dir := Vector3.ZERO
 var _dash_speed_now := 0.0
 var _slide_cd := 0.0
-## The air dash (sprint pressed in the air with a rig): the velocity it
-## added this tick, taken off again before the rig steers next tick, its
-## direction and cooldown. `air_dash_left` is the time it has left and
+## The air dash (the dash key in the air with a rig): a push, so the rig's
+## own flight carries on underneath, its direction and cooldown. `air_dash_left` is the time it has left and
 ## `air_dash_side` how much of it runs sideways (-1 left to 1 right), for
 ## the skin's barrel roll.
 var air_dash_left := 0.0
 ## Boots: seconds left in a dash's graze window (`FlightRig.graze_window`).
 var graze_left := 0.0
 var air_dash_side := 0.0
-var _air_dash_vel := Vector3.ZERO
+## The body's momentum. Its flat velocity each tick is put together in one
+## place (`_simulate_movement`), from three kinds of thing:
+## - its own momentum: what it carries from tick to tick, steered by
+##   whatever drives it now (the legs, the air, a rig's skate, glide, cruise
+##   or boost). An impulse changes it for good (`add_impulse`, a boots'
+##   kick, a wing boost, a wall kick).
+## - an override: a move that flies its own line for a while and hands the
+##   momentum on when it ends (the dodge, the slide, the wings' dive).
+## - pushes: carried on top for a tick at a time and never kept (the air
+##   dash, a shove, the boots' lunge). `_push` adds one; after the move
+##   `_settle_pushes` notes what of them a wall let through (`_carried`), and
+##   the next tick `_own_momentum` takes exactly that back off. So a push
+##   against the way the body flies costs it nothing once it is over, and
+##   one along it leaves nothing behind.
+## `_moved_vel` is the velocity the last tick left: when it is not the
+## velocity now, something outside set it (the netcode, a teleport, a
+## blade's lunge), and the pushes are taken off only as far as they are
+## still in it.
+var _pushes := Vector3.ZERO
+var _carried := Vector3.ZERO
+var _moved_vel := Vector3.INF
+## The dodge's burst of speed is never carried on: out of an air dash the
+## body comes back down to `_dash_keep` (the speed it went in with, or the
+## legs') at `air_accel`, keys held or not.
+var _dash_spent := false
+var _dash_keep := 0.0
+## Seconds left of a rig's bite easing in (`flight_blend`), and whether a
+## rig flew the body last tick.
+var _rig_blend_left := 0.0
+var _rig_flew := false
 ## A shove from a blow (`shove`): the push, the seconds it has left and its
-## whole length, and the part of it added to the velocity last tick (taken
-## back off next tick, like the air dash, so walking resumes underneath).
+## whole length. A push: walking resumes underneath it.
 var _shove_vel := Vector3.ZERO
 var _shove_left := 0.0
 var _shove_time := 0.0
-var _shove_applied := Vector3.ZERO
 var _air_dash_dir := Vector3.ZERO
 var _air_dash_cd := 0.0
 ## The flight rig's special (`FlightRig.special`, `_rig_special`): seconds
 ## left of its windup (the crouch before a lunge) and of the move itself,
-## for views too, its velocity, the flat part of it added this tick (taken
-## off again next tick, like the air dash) and who it has run into.
+## for views too, its velocity (the flat part of it a push), whether it
+## pushed last tick, and who it has run into.
 var special_windup_left := 0.0
 ## How low the lunge's windup crouches (`crouch`, 0 to 1), how near a body
 ## must come to be run into (m, flat), and the most upward speed kept as a
@@ -577,7 +618,7 @@ var special_kind := ""
 var _dive_top := 0.0
 var special_left := 0.0
 var _special_vel := Vector3.ZERO
-var _special_applied := Vector3.ZERO
+var _special_pushed := false
 var _special_before := Vector3.ZERO
 var _special_hit: Array = []
 ## Wings: how far the bank has rolled in, -1 to 1. It follows the strafe keys
@@ -1065,21 +1106,11 @@ func _simulate_movement(delta: float) -> void:
 	if knocked_left > 0.0:
 		# Down on the ground: no walking until back up.
 		speed = 0.0
-	# Take last tick's air dash back off, as far as it is still there (a wall
-	# may have stopped it), so the rig's own flight carries on underneath.
-	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	if _air_dash_vel != Vector3.ZERO:
-		var dir := _air_dash_vel.normalized()
-		horizontal -= dir * clampf(horizontal.dot(dir), 0.0, _air_dash_vel.length())
-		_air_dash_vel = Vector3.ZERO
-	if _shove_applied != Vector3.ZERO:
-		var dir := _shove_applied.normalized()
-		horizontal -= dir * clampf(horizontal.dot(dir), 0.0, _shove_applied.length())
-		_shove_applied = Vector3.ZERO
-	if _special_applied != Vector3.ZERO:
-		var dir := _special_applied.normalized()
-		horizontal -= dir * clampf(horizontal.dot(dir), 0.0, _special_applied.length())
-		_special_applied = Vector3.ZERO
+	# The body's own momentum: last tick's pushes taken back off, so
+	# whatever drives it now carries on underneath them.
+	var horizontal := _own_momentum()
+	if _special_pushed:
+		_special_pushed = false
 		if special_left <= 0.0:
 			# Over: back to the speed it set off with, whatever a body or
 			# a wall glanced it into on the way.
@@ -1123,11 +1154,22 @@ func _simulate_movement(delta: float) -> void:
 			_first_spread = false
 		_bank = 0.0
 		_glide_launch = true
+	if _dash_spent and _dash_left <= 0.0 and horizontal.length() <= maxf(_dash_keep, speed) + 0.01:
+		_dash_spent = false
+	# A rig taking over from a jump or a fall bites over a moment.
+	var rig_flies := flight.is_skating or flight.is_skimming or flight.is_gliding \
+			or _wants_boost(on_floor, staggered) or _wants_hover(on_floor, staggered)
+	if rig_flies and not _rig_flew and not on_floor:
+		_rig_blend_left = flight_blend
+	elif not rig_flies:
+		_rig_blend_left = 0.0
+	_rig_blend_left = maxf(0.0, _rig_blend_left - delta)
+	_rig_flew = rig_flies
 	walk_target = wish * speed
 	if flight.is_skating:
 		horizontal = _skate_velocity(horizontal, wish, yaw_basis, delta)
 	elif on_floor:
-		horizontal = horizontal.move_toward(wish * speed, ground_accel * carry_accel * delta)
+		horizontal = _ground_velocity(horizontal, wish, speed, delta)
 	elif flight.is_skimming:
 		horizontal = horizontal.move_toward(wish * flight.skim_speed, flight.skim_accel * delta)
 	elif flight.is_gliding:
@@ -1136,9 +1178,8 @@ func _simulate_movement(delta: float) -> void:
 		pass  # Boosting: `_simulate_hover` flies the whole velocity.
 	elif _wants_hover(on_floor, staggered):
 		horizontal = _cruise_velocity(horizontal, wish, delta)
-	elif wish.length() > 0.01:
-		# In the air you can steer but you keep your momentum if you let go.
-		horizontal = horizontal.move_toward(wish * speed, air_accel * carry_accel * delta)
+	else:
+		horizontal = _air_velocity(horizontal, wish, speed, delta)
 
 	_dash_cd = maxf(0.0, _dash_cd - delta)
 	evade_left = maxf(0.0, evade_left - delta)
@@ -1149,6 +1190,7 @@ func _simulate_movement(delta: float) -> void:
 		var style := dodge_style(on_floor)
 		_dash_left = roll_time if style == "roll" else dash_time
 		_dash_cd = dash_cooldown
+		_dash_keep = maxf(horizontal.length(), speed)
 		if style == "roll":
 			# A roll out of a run keeps the run's pace, up to a sprint.
 			_dash_speed_now = clampf(Vector2(horizontal.x, horizontal.z).length(), roll_speed, maxf(roll_speed, sprint_speed))
@@ -1167,18 +1209,19 @@ func _simulate_movement(delta: float) -> void:
 		_dash_left -= delta
 		horizontal = _dash_dir * _dash_speed_now
 		slide_left = 0.0
+		_dash_spent = true
 	horizontal = _simulate_slide(horizontal, on_floor, staggered, delta)
 	_simulate_crouch(delta)
 
+	# Impulses go into the momentum; pushes ride on top of it for the tick.
 	horizontal += _air_dash(wish, yaw_basis, on_floor, staggered, delta)
-	horizontal += _rig_special(wish, on_floor, staggered, delta)
+	_rig_special(wish, on_floor, staggered, delta)
 	if _shove_left > 0.0:
 		# Eases off over its length: a jolt, then the feet catch it.
-		_shove_applied = _shove_vel * (_shove_left / maxf(_shove_time, 0.001))
-		horizontal += _shove_applied
+		_push(_shove_vel * (_shove_left / maxf(_shove_time, 0.001)))
 		_shove_left -= delta
-	velocity.x = horizontal.x
-	velocity.z = horizontal.z
+	velocity.x = horizontal.x + _pushes.x
+	velocity.z = horizontal.z + _pushes.z
 
 	var ground_jump := (on_floor and (cmd.jump_pressed or _jump_buffer > 0.0) and not staggered) or coyote_jump
 	if ground_jump and _try_vault(wish, horizontal):
@@ -1281,8 +1324,9 @@ func _simulate_movement(delta: float) -> void:
 	_take_gusts(on_floor, delta)
 	velocity.y = maxf(velocity.y, -max_fall_speed)
 	if special_left > 0.0 and special_kind == "dive":
-		# The dive flies its whole line, over the glide and gravity.
+		# The dive flies its whole line, over the glide, gravity and any push.
 		velocity = _special_vel
+		_pushes = Vector3.ZERO
 	elif special_left > 0.0:
 		# The lunge flies its own line, up or down too, over gravity.
 		velocity.y = _special_vel.y
@@ -1297,6 +1341,7 @@ func _simulate_movement(delta: float) -> void:
 	if _can_rest(rise):
 		_rest_skipped += 1
 		velocity.y = _rest_vy
+		_carried = _pushes
 	else:
 		var from := global_position
 		var motion := Vector3(velocity.x, 0.0, velocity.z) * delta
@@ -1307,6 +1352,7 @@ func _simulate_movement(delta: float) -> void:
 			velocity /= tick_every
 		else:
 			move_and_slide()
+		_settle_pushes()
 		if on_floor and not ground_jump and velocity.y <= 0.0:
 			_step_up(from, motion)
 		_after_move(from)
@@ -1323,6 +1369,94 @@ func _simulate_movement(delta: float) -> void:
 			_dive_landed()
 		_hurt_by_fall(fall_speed, gliding or diving)
 	_was_on_floor = now_on_floor
+	_moved_vel = velocity
+
+
+## The body's own flat momentum at the start of a tick: its velocity with
+## last tick's pushes taken off. Exactly, when nothing has touched the
+## velocity since the move; set from outside, only as far as each push is
+## still in it, so a velocity the server sent or a teleport's stop is
+## never turned round by a push this side added.
+func _own_momentum() -> Vector3:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var carried := _carried
+	_carried = Vector3.ZERO
+	_pushes = Vector3.ZERO
+	if carried == Vector3.ZERO:
+		return flat
+	if velocity == _moved_vel:
+		return flat - carried
+	var dir := carried.normalized()
+	return flat - dir * clampf(flat.dot(dir), 0.0, carried.length())
+
+
+## Adds a push to this tick's move: flat speed carried on top of the body's
+## own momentum and taken off again next tick.
+func _push(flat: Vector3) -> void:
+	_pushes += Vector3(flat.x, 0.0, flat.z)
+
+
+## After the move: what is left of this tick's pushes in the velocity. A
+## surface the move slid along took the same share off a push into it as
+## off the body.
+func _settle_pushes() -> void:
+	_carried = _pushes
+	if _carried == Vector3.ZERO:
+		return
+	for i in get_slide_collision_count():
+		var normal := get_slide_collision(i).get_normal()
+		var into := _carried.dot(normal)
+		if into < 0.0:
+			_carried -= normal * into
+	_carried.y = 0.0
+
+
+## On the ground the legs take the body to the speed asked at
+## `ground_accel`. Faster than that with the keys held along the way it
+## goes (a landing out of a glide, a slide let go, a skate touched down),
+## the extra is run off at `carry_decel` rather than stopped: let go of the
+## keys, or turn away, and the feet plant as ever. A dodge's burst is never
+## run off this way (`_dash_spent`).
+func _ground_velocity(horizontal: Vector3, wish: Vector3, speed: float, delta: float) -> Vector3:
+	var goal := wish * speed
+	if wish.length() > 0.1 and stagger_left <= 0.0 and knocked_left <= 0.0 and not _dash_spent:
+		var way := wish.normalized()
+		var along := horizontal.dot(way)
+		if along > goal.length() and along > horizontal.length() * carry_cone:
+			goal = way * maxf(goal.length(), along - carry_decel * delta)
+	return horizontal.move_toward(goal, ground_accel * carry_accel * delta)
+
+
+## In a plain jump or fall you can steer, and you keep your momentum: the
+## keys never brake speed along the way they point, they only turn it and
+## make up what is short of the legs' speed (so they add none over what the
+## body has). Speed over a sprint's bleeds off by `air_carry_drag`, and a
+## dodge's burst comes back down to what it went in with (`_dash_spent`).
+func _air_velocity(horizontal: Vector3, wish: Vector3, speed: float, delta: float) -> Vector3:
+	var fast := horizontal.length()
+	if _dash_spent and _dash_left <= 0.0 and fast > _dash_keep:
+		horizontal *= move_toward(fast, _dash_keep, air_accel * carry_accel * delta) / fast
+	if wish.length() > 0.01:
+		var way := wish.normalized()
+		var goal := way * maxf(speed * wish.length(), horizontal.dot(way))
+		horizontal = horizontal.move_toward(goal, air_accel * carry_accel * delta)
+	var top := sprint_speed * carry_speed * (flight.ground_speed_mult if flight.enabled else 1.0)
+	fast = horizontal.length()
+	if fast > top:
+		horizontal *= (fast - (fast - top) * minf(air_carry_drag * delta, 1.0)) / fast
+	return horizontal
+
+
+## How hard a rig's cruise brakes speed it was handed over its own, 0 to 1:
+## easing in over `flight_blend` after a jump or a fall turns into its
+## flight. Inside its own speed a rig answers in full at once, so a tap of
+## the jets still stops you over a spot, and its catch of a fall is as it
+## was: the glide, the skate and a boost take on what they are handed by
+## their own rates already.
+func _rig_bite() -> float:
+	if _rig_blend_left <= 0.0 or flight_blend <= 0.0:
+		return 1.0
+	return lerpf(flight_blend_floor, 1.0, 1.0 - _rig_blend_left / flight_blend)
 
 
 ## Starts a vault or mantle the way `wish` pushes if one is there (see
@@ -1835,15 +1969,17 @@ func _hurt_by_fall(fall_speed: float, gliding: bool) -> void:
 func _cruise_velocity(horizontal: Vector3, wish: Vector3, delta: float) -> Vector3:
 	var speed := horizontal.length()
 	var fly_speed := flight.fly_speed * flight.hover_factor()
+	# Handed more speed than it cruises at, the rig takes it down gently at first.
+	var accel := flight.fly_accel * carry_accel * (_rig_bite() if speed > fly_speed else 1.0)
 	if wish.length() < 0.1 or speed < fly_speed * 0.6:
-		return horizontal.move_toward(wish * fly_speed, flight.fly_accel * carry_accel * delta)
+		return horizontal.move_toward(wish * fly_speed, accel * delta)
 	var heading := horizontal / speed
 	var angle := heading.signed_angle_to(wish.normalized(), Vector3.UP)
 	if absf(angle) > 2.0:
-		return horizontal.move_toward(Vector3.ZERO, flight.fly_accel * carry_accel * delta)
+		return horizontal.move_toward(Vector3.ZERO, accel * delta)
 	var step := flight.cruise_turn_rate * carry_accel * delta
 	heading = heading.rotated(Vector3.UP, clampf(angle, -step, step))
-	return heading * move_toward(speed, wish.length() * fly_speed, flight.fly_accel * carry_accel * delta)
+	return heading * move_toward(speed, wish.length() * fly_speed, accel * delta)
 
 
 ## Whether the dash key (Alt) is the rig's air dash now, not the dodge: in
@@ -1856,9 +1992,9 @@ func _rig_dashes(on_floor: bool) -> bool:
 ## Every rig: the dash key (Alt) in the air dashes the way the move keys
 ## point, forward with none held, on the rig's charges or heat; Shift is
 ## only for speed (Caleb's call), so its press in a wing glide is the
-## wings' boost, never a dash. Returns the velocity to add this tick; it is
-## taken off again next tick, so the rig's own flight (a glide, a cruise, a
-## skim) carries on the same way after it.
+## wings' boost, never a dash. The dash is a push (`_push`), so the rig's
+## own flight (a glide, a cruise, a skim) carries on the same way after
+## it; a wing boost is an impulse, returned to be added to the momentum.
 func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool, delta: float) -> Vector3:
 	_air_dash_cd = maxf(0.0, _air_dash_cd - delta)
 	var boost := _glide_boost_kind()
@@ -1900,8 +2036,8 @@ func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool,
 	if air_dash_left <= 0.0:
 		return Vector3.ZERO
 	air_dash_left -= delta
-	_air_dash_vel = _air_dash_dir * flight.air_dash_speed
-	return _air_dash_vel
+	_push(_air_dash_dir * flight.air_dash_speed)
+	return Vector3.ZERO
 
 
 ## The flight rig's special on its own key (`FlightRig.special`). The
@@ -1912,13 +2048,13 @@ func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool,
 ## through `Combat.deal` for no damage, as a swing ("melee"), so a dodge
 ## lets it pass, a guard stops it and a parry staggers whoever lunged;
 ## otherwise they are shoved on along the line and staggered, and the lunge
-## stops there. Returns the flat velocity to add this tick (taken back off
-## next tick, like the air dash); its rise or drop sets `velocity.y`.
-func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) -> Vector3:
+## stops there. Its flat velocity is a push (`_push`); its rise or drop
+## sets `velocity.y`.
+func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) -> void:
 	if staggered or knocked_left > 0.0 or not flight.working():
 		special_windup_left = 0.0
 		special_left = 0.0
-		return Vector3.ZERO
+		return
 	if cmd.rig_special_pressed and special_windup_left <= 0.0 and special_left <= 0.0 \
 			and (flight.special in ["lunge", "burn"] or (flight.special == "dive" and not on_floor)) \
 			and flight.try_special():
@@ -1926,7 +2062,7 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 		special_windup_left = flight.special_windup
 		_special_hit.clear()
 		if special_kind == "dive":
-			return Vector3.ZERO
+			return
 		# Fixed now, as the crouch shows it: where the keys point, or the aim
 		# (a hard burn with no key held goes straight up).
 		var aim := get_aim_dir()
@@ -1941,11 +2077,11 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 		if dir.length() < 0.1:
 			dir = Vector3(aim.x, 0.0, aim.z)
 		_special_vel = dir.normalized() * flight.special_distance / maxf(flight.special_time, 0.05)
-		return Vector3.ZERO
+		return
 	if special_windup_left > 0.0:
 		special_windup_left -= delta
 		if special_windup_left > 0.0:
-			return Vector3.ZERO
+			return
 		special_left = flight.special_time
 		_special_before = Vector3(velocity.x, 0.0, velocity.z)
 		if special_kind == "dive":
@@ -1962,18 +2098,18 @@ func _rig_special(wish: Vector3, on_floor: bool, staggered: bool, delta: float) 
 				# Off the ground in a low skim rather than along the dirt.
 				_special_vel.y = 1.5
 	if special_left <= 0.0:
-		return Vector3.ZERO
+		return
 	special_left -= delta
 	if special_kind == "dive":
 		_dive_step(delta)
-		return Vector3.ZERO
+		return
 	if Combat.authoritative and special_kind == "lunge":
 		_special_contact()
 	if special_left <= 0.0 and _special_vel.y > 0.0:
 		# Spent: no zoom on upward, the rest is the rig's own flight.
 		velocity.y = minf(_special_vel.y, special_carry_rise)
-	_special_applied = Vector3(_special_vel.x, 0.0, _special_vel.z)
-	return _special_applied
+	_special_pushed = true
+	_push(_special_vel)
 
 
 ## A jetpack's hard burn lights: whoever is right under the nozzles
@@ -2693,6 +2829,18 @@ func get_active_weapon() -> Weapon:
 	return null
 
 
+## The melee weapon whose kick is under way, or null: the blade in hand,
+## or with anything else in hand the body's own `fists`, which kick for a
+## gun (`Gun._kick`). What views and bots read a kick from.
+func kicking_weapon() -> MeleeWeapon:
+	var held := get_active_weapon() as MeleeWeapon
+	if held != null:
+		return held if held.is_kicking() else null
+	if fists != null and fists.is_kicking():
+		return fists
+	return null
+
+
 ## True while the bare hands are up (`fists`).
 func fists_up() -> bool:
 	return active_weapon_index == FISTS and fists != null
@@ -2789,7 +2937,11 @@ func _refresh_weapon_visuals() -> void:
 
 
 func add_impulse(impulse: Vector3) -> void:
+	var known := velocity == _moved_vel
 	velocity += impulse
+	if known:
+		# An impulse goes into the body's own momentum (`_own_momentum`).
+		_moved_vel = velocity
 
 
 ## Returns the interactable the actor is looking at, or null.

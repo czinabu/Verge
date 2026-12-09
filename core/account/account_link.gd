@@ -48,10 +48,16 @@ extends Node
 ## - `worlds`: every world a game server runs, where to reach it and how it
 ##   is doing. `announce` puts this server's own world on it.
 ##
-## The queue is kept in memory. If this server stops with results still
-## queued, those lives are lost with it and the service hands their gear
-## back when the server next starts (its hello says "fresh"), the same as a
-## server that keeps its own accounts.
+## Sure requests are also kept in a file (`_kept_path`, in `save_dir`, one
+## per `server_id`), written whenever one is added or answered. So if this
+## server's program stops with results still queued (it crashed while the
+## service was away), the next start reads them back and sends them first,
+## under the ids they had, before anything else: a life that ended or loot
+## handed in before the crash still counts. The lives that were being played
+## when it stopped are gone with it, and their gear goes back: the service
+## returns it when a fresh server says hello, or, when there were kept
+## results to send first (the hello says "kept"), this link asks for that
+## itself right after them.
 
 const AccountService := preload("res://core/account/account_service.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
@@ -61,6 +67,9 @@ const SafeFile := preload("res://core/account/safe_file.gd")
 ## An account of a player on this server changed from somewhere else (or a
 ## late answer arrived): `snapshot` now says something new.
 signal account_changed(account_id: String)
+## An account with a player here signed in on another server of this
+## service (not the same game travelling): that player is to be let go.
+signal signed_in_elsewhere(account_id: String)
 ## The market's board changed.
 signal market_changed
 ## The link is up (again).
@@ -122,6 +131,9 @@ var _mirror := {}      # account id -> its snapshot, for accounts signed in here
 var _names := {}       # account id -> shown name, for anyone asked about
 var _owed := {}        # account id -> scrip changes sent and not answered yet
 var _said_down := false
+var _kept_dirty := false
+var _kept_read := false
+var _kept_from_before := false
 
 
 class Request:
@@ -143,6 +155,10 @@ class Request:
 
 func _process(delta: float) -> void:
 	poll(delta)
+
+
+func _exit_tree() -> void:
+	_write_kept()
 
 
 ## True: accounts live in the account service (see `StashService.is_remote`).
@@ -440,6 +456,7 @@ func backup_if_due() -> String:
 
 
 func close() -> void:
+	_write_kept()
 	if _socket != null:
 		_socket.close()
 	_socket = null
@@ -451,6 +468,7 @@ func close() -> void:
 ## Keeps the connection up, sends what is queued and hands out answers.
 ## Called every frame once the link is in the tree.
 func poll(delta := 0.0) -> void:
+	_read_kept()
 	if _state == "down":
 		_retry_in -= delta
 		if _retry_in <= 0.0:
@@ -466,6 +484,7 @@ func poll(delta := 0.0) -> void:
 			while _socket != null and _socket.get_available_packet_count() > 0:
 				_receive(AccountService.unpack(_socket.get_packet()))
 	_tick_waits(delta)
+	_write_kept()
 
 
 func _connect() -> void:
@@ -503,7 +522,8 @@ func _receive(message: Dictionary) -> void:
 		_nonce = AccountService.new_nonce()
 		_socket.put_packet(AccountService.pack({"server": server_id, "nonce": _nonce,
 				"proof": AccountService.proof(key, str(message.hello), server_id),
-				"protocol": AccountService.PROTOCOL, "fresh": _fresh}))
+				"protocol": AccountService.PROTOCOL, "fresh": _fresh,
+				"kept": _fresh and _kept_from_before}))
 	elif _state == "hello" and message.get("welcome", false):
 		# The service proves it holds the key too, before any sign-in is sent.
 		if not AccountService.same(str(message.get("proof", "")), AccountService.proof(key, _nonce, "service")):
@@ -516,6 +536,12 @@ func _receive(message: Dictionary) -> void:
 	elif _state == "up" and message.get("push", "") == "accounts":
 		for account_id: String in _take_accounts(message.get("accounts")):
 			account_changed.emit(account_id)
+	elif _state == "up" and message.get("push", "") == "elsewhere":
+		var ids: Variant = message.get("accounts")
+		if typeof(ids) == TYPE_ARRAY:
+			for account_id: Variant in ids:
+				if typeof(account_id) == TYPE_STRING and _mirror.has(account_id):
+					signed_in_elsewhere.emit(account_id)
 	elif _state == "up" and message.get("push", "") == "market":
 		market_changed.emit()
 	elif _state == "up" and message.get("push", "") == "clans":
@@ -576,6 +602,8 @@ func _ask(what: String, args: Array, sure := false, once := false, owed := 0) ->
 	request.args = args
 	request.sure = sure
 	request.once = once
+	if sure:
+		_kept_dirty = true
 	if _state != "up":
 		# Nothing waits on a service that cannot be reached; a sure request
 		# is kept for when it can.
@@ -605,6 +633,8 @@ func _answered(message: Dictionary) -> void:
 			break
 	if request != null:
 		_queue.erase(request)
+		if request.sure:
+			_kept_dirty = true
 		if request.owed != 0:
 			var account_id: String = request.args[0]
 			_owed[account_id] = int(_owed.get(account_id, 0)) - request.owed
@@ -660,6 +690,75 @@ func _finish(request: Request, answer: Variant) -> void:
 	if request.waiting:
 		request.waiting = false
 		request.done.emit(answer)
+
+
+# --- Results kept across a crash ----------------------------------------------
+
+## The file this server's unanswered sure requests are kept in.
+func _kept_path() -> String:
+	return save_dir.path_join("unsent_%s.dat" % server_id.validate_filename())
+
+
+## Writes the sure requests still queued, if they changed since the last
+## time. An empty queue leaves no file.
+func _write_kept() -> void:
+	if not _kept_dirty or not persist or not _kept_read:
+		return
+	_kept_dirty = false
+	var rows: Array = []
+	for request: Request in _queue:
+		if request.sure:
+			rows.append({"id": request.id, "what": request.what, "args": request.args})
+	var path := _kept_path()
+	if rows.is_empty():
+		for old: String in [path, path + SafeFile.TEMP]:
+			if FileAccess.file_exists(old):
+				DirAccess.remove_absolute(old)
+		return
+	if not SafeFile.write(path, Marshalls.variant_to_base64(rows)):
+		_kept_dirty = true
+		push_warning("AccountLink: could not keep %d unsent results in %s" % [rows.size(), path])
+
+
+## Once, before the first connection: puts back the sure requests an earlier
+## run of this server left unanswered, ahead of anything asked since, and
+## after them a request to hand back whatever else that run had deployed.
+func _read_kept() -> void:
+	if _kept_read:
+		return
+	_kept_read = true
+	if not persist or not SafeFile.exists(_kept_path()):
+		return
+	var rows: Variant = Marshalls.base64_to_variant(SafeFile.read(_kept_path()).strip_edges())
+	if typeof(rows) != TYPE_ARRAY:
+		# Set aside, so it is neither lost nor in the way of what is kept next.
+		push_warning("AccountLink: could not read the unsent results in %s; set aside as .unreadable" % _kept_path())
+		DirAccess.rename_absolute(_kept_path(), _kept_path() + ".unreadable")
+		return
+	var kept: Array[Request] = []
+	for row: Variant in rows:
+		if typeof(row) != TYPE_DICTIONARY or typeof(row.get("args")) != TYPE_ARRAY or str(row.get("id", "")) == "":
+			continue
+		var request := Request.new()
+		request.id = str(row.id)
+		request.what = str(row.get("what", ""))
+		request.args = row.args
+		request.sure = true
+		request.waiting = false
+		kept.append(request)
+	if kept.is_empty():
+		return
+	var handback := Request.new()
+	handback.id = _new_id()
+	handback.what = "release_deploys"
+	handback.sure = true
+	handback.waiting = false
+	kept.append(handback)
+	kept.append_array(_queue)
+	_queue = kept
+	_kept_dirty = true
+	_kept_from_before = true
+	print("AccountLink: %d results from before this server stopped will be sent first" % (kept.size() - 1))
 
 
 func _new_id() -> String:

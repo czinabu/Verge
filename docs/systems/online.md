@@ -47,7 +47,12 @@ date in the same PR.
   own certificate on first start, kept beside the accounts, and a game
   remembers it per address on first use and warns on the Servers app if it
   changes (never for this computer's own server, nor for official hosts in
-  `ServerTrust.OFFICIAL_HOSTS`, which use real certificates). The secret is
+  `ServerTrust.OFFICIAL_HOSTS`: those are checked from the first join
+  against the certificate built into the game for them,
+  `ServerTrust.OFFICIAL_CERTS`, or against the system's authorities when
+  none is, and are refused outright if it does not match, with nothing
+  remembered and no offer to trust it; docs/hosting.md "Make a server
+  official"). The secret is
   only ever sent encrypted; the checks that send none (`probe`, `plain`)
   are how a game learns a server changed or is from before encryption. `server_relay` is
   off: clients only talk to the server. Every `any_peer` RPC starts with
@@ -57,8 +62,11 @@ date in the same PR.
   (written whole, then swapped in); accounts are in SQLite (below). The
   `StashService` keeps rolling backups of the whole save folder
   (`backup_if_due`, `backup_dir`), the database copied with
-  `AccountStore.backup_to`, never as the live file. An account that cannot
-  be read is never replaced by a new account.
+  `AccountStore.backup_to`, never as the live file, and copies each one to
+  a second folder when given one (`backup_copy_to`, `--backup-copy` or
+  `VERGE_BACKUP_COPY`: a folder that leaves the machine). The service key
+  and the certificate are never in a backup (`BACKUP_SKIP`). An account that
+  cannot be read is never replaced by a new account.
 - Online movement: a client numbers every input and each packet repeats
   every input the server has not received yet (up to
   `NetSession.MAX_INPUTS_PER_PACKET`, packed small by `pack_inputs` so a
@@ -200,7 +208,23 @@ date in the same PR.
   `SocialService.run`, never a branch in `NetSession`. Presence is by
   seat (`SocialService.player_online`'s `seat`): travel signs a player in
   to two worlds for a moment, and they go offline only when the last seat
-  goes.
+  goes. One sign-in an account across those programs: a sign-in that is
+  not `ahead` (the hello's flag, passed on in the credentials) marks the
+  account as arriving on that server, and when that server puts it online
+  on the phone the service tells every other server that has it
+  ({"push": "elsewhere"}, `AccountLink.signed_in_elsewhere`), which lets
+  that connection go exactly as a newer sign-in in its own session does
+  (`NetSession._let_go`, `_replaced`). Never push at the sign-in itself:
+  the old seat going first takes the player offline, and their squad with
+  them. A link also writes its sure requests to a file in its own folder
+  (`unsent_<server id>.dat`, whenever one is added or answered) and a
+  program started again reads them back and sends them first under the
+  ids they had; its hello then says "kept", so the service leaves that
+  server's deploys alone until the link's own `release_deploys` arrives
+  after them. Receipts are kept a day (`AccountService.RECEIPT_LIFE`) so
+  a kept request the service had already done is answered, not done
+  again. A new sure call needs nothing more: it is kept like the rest
+  (`tests/official_server_tests.gd`).
 - Online, the server owns each player's stash, loadout and mastery
   (`core/account/stash_service.gd`). A client's kit or picks are never trusted;
   the server gets them from `StashService.deploy` and applies results with

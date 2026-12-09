@@ -15,19 +15,32 @@ door, only running on its own with no window (`--server` mode).
 - A credit card or PayPal for the cloud provider.
 - Windows 10 or 11. PowerShell already includes `ssh`.
 
-## Why Hetzner
+## Which host
 
-This guide uses [Hetzner Cloud](https://www.hetzner.com/cloud). It is one of
-the cheapest reliable providers, its smallest machines are plenty for a few
-players, it has data centers in Europe and the US, and it bills by the hour
-with a monthly cap, so you can delete the machine whenever you like and stop
-paying. Prices change, so check the order page. Late in 2026 the size below
-cost about $6.50 a month in Europe and $20.50 in the US, where Hetzner more than
-doubled its prices in June 2026; an official server with a core for every world
-(8 dedicated cores, CCX33) was about $166 a month in the US.
+Any provider that gives you an x86 Ubuntu machine with a public address
+works. Prices change, so check the order page; these were read on 8 December
+2026.
 
-Any other provider that gives you an Ubuntu machine with a public address works
-the same way from step 3 on.
+- **In the US: [OVHcloud](https://us.ovhcloud.com/vps/) VPS-2**, about $10 a
+  month paid monthly ($8.50 a month on a year): 4 cores, 8 GB of memory,
+  75 GB of disk, traffic not metered, protection against flooding included,
+  in Virginia or Oregon. That is a core for each program of the official
+  layout below (the account service, the plaza, Ashfront and Frostline, which
+  together sit at about 2 GB of memory with nobody on), so it is the pick
+  for the official server and more than a friends' server needs. The cores
+  are shared with other customers: if the server bench on it shows ticks
+  running long, VPS-3 (6 cores, 12 GB) was $14.50. It bills by the month,
+  not the hour.
+- **In Europe: [Hetzner Cloud](https://www.hetzner.com/cloud)**, from about
+  $6.50 a month for 2 GB, billed by the hour, and what the steps below show.
+  In the US Hetzner more than doubled its prices in June 2026: the same 4
+  cores and 8 GB (CPX31) was $73.49 a month and 2 GB $20.49.
+- **Free: a PC at home** ("Host from a PC at home" below), for friends.
+
+On OVHcloud the steps differ in two places. You log in as `ubuntu`, not
+`root`, so run `sudo -i` first. And there is no firewall page to set up:
+every port is open until you close them, so do it on the machine itself:
+`ufw allow 22/tcp && ufw allow 24565:24569/udp && ufw allow 24575/udp && ufw enable`.
 
 ## 1. Make an SSH key on your PC
 
@@ -154,7 +167,7 @@ Log in with `ssh root@<address>` and `cd verge` first.
 | Restart the server | `docker compose restart` |
 | Stop the server | `docker compose down` |
 | Copy everyone's stash to the machine | `docker compose stop && docker compose cp ares:/data/accounts ./accounts-backup && docker compose start` (stop first: the stashes are a live database) |
-| Copy the server's own backups to the machine | `docker compose cp ares:/data/accounts_backups ./backups` |
+| Copy the server's own backups to the machine | `docker compose cp ares:/data/accounts_backups ./backups` (or have it done for you: "Backups" below) |
 | Wipe every stash and start over | `docker compose down -v` |
 | Start it again | `docker compose up -d` |
 
@@ -205,7 +218,22 @@ which world runs where. Two ways to start it:
   ```
 
   It takes `--world`, `--bots`, `--squad-spawn`, `--no-arena` and
-  `--health-log` like the single program does.
+  `--health-log` like the single program does, and `--backup-copy <folder>`
+  ("Backups" below).
+
+Run this way, the servers also keep two promises a friends' server gets for
+free by being one program:
+
+- **One sign-in an account.** Signing in to an account on one world lets go
+  of the same account's connection on any other world (their body is left
+  standing, as after any drop). A game travelling between worlds is the
+  exception: it is in both for a moment.
+- **A crashed world loses nothing it already knew.** A life that ended or
+  loot that was handed in while the account service could not be reached is
+  written to a file in the world's own folder (`unsent_<world>.dat`). If the
+  world stops before it could send them, it sends them first when it starts
+  again, and only then are the lives that were still being played handed
+  their gear back.
 
 Accounts made on a one-program server are not carried over by themselves:
 the account service reads the same `accounts.sqlite`, so point its
@@ -249,9 +277,12 @@ on port 24700` and a `Server: running ...` line for each world. Leave it
 open; closing it stops every world.
 
 Accounts, the server's certificate and the hourly backups are kept in
-`%USERPROFILE%\VergeServer`. Copy its `accounts_backups` folder somewhere
-else now and then (a USB drive, a cloud folder): a backup on the same disk
-does not survive the disk.
+`%USERPROFILE%\VergeServer`. A backup on the same disk does not survive the
+disk, so give the script a second folder to copy each one to: open
+`host_playtest.bat` in Notepad and set `BACKUP_COPY` near the top to a
+folder that leaves the PC by itself, such as one inside OneDrive, Dropbox
+or Google Drive (`set "BACKUP_COPY=%OneDrive%\VergeServerBackups"`), or a
+USB drive.
 
 **4. Join it.** Friends type your public address (from whatismyip.com)
 under **A friend's server** in the phone's Servers app. On the PC itself,
@@ -308,15 +339,69 @@ The `rm` matters: the database's `-wal` and `-shm` files belong to the copy
 being replaced and must not be kept beside the restored one. A backup puts
 back every account at once; there is no one-player restore yet.
 
-A volume lives on the one machine, so copy the backups off it now and then
-(the `docker compose cp` lines above).
+### Off the machine
+
+A backup beside the accounts does not survive the machine, so the server can
+copy every backup to a second folder as it makes it, keeping the newest 48
+there too: start it with `--backup-copy <folder>`, or set the environment
+variable `VERGE_BACKUP_COPY`. It takes the account service, the cluster
+command and a friends' server alike. The log says `Server: copied that
+backup to ...` each time. Point it at a folder something else carries away:
+
+- **A PC at home:** a folder inside OneDrive, Dropbox or Google Drive
+  (`BACKUP_COPY` in `host_playtest.bat`).
+- **`compose.official.yaml`:** already copies them to `./backups` beside the
+  compose file, on the machine's own disk. Make the folder first, owned by
+  the server's user: `mkdir -p backups && chown 1000:1000 backups`. Then
+  send that folder to storage somewhere else once an hour, for example with
+  [rclone](https://rclone.org) and any bucket it knows (Backblaze B2 and
+  Cloudflare R2 both keep the first 10 GB free; an hour's backup is a few
+  megabytes):
+
+  ```
+  apt-get install -y rclone && rclone config        # once: name the bucket "offsite"
+  echo "15 * * * * root rclone sync /root/verge/backups offsite:verge-backups" > /etc/cron.d/verge-backups
+  ```
+
+  (`compose.yaml`, the friends' server, has no such folder: add
+  `VERGE_BACKUP_COPY` and a matching `volumes:` line the same way if you
+  want one.)
+
+To restore from a copy, put its folder back as the accounts folder the same
+way as above.
+
+## Make a server official
+
+An official server is one the game itself vouches for: its certificate is
+built into the game, so a player's first join is already checked against it
+(no "remember it the first time"), the phone never asks whether to trust
+it, and anyone standing in for it is simply refused. Nothing is paid for
+and no domain is needed, but the server must keep its certificate from then
+on (its `server_identity` folder: in the `ares-servers` volume, or
+`VergeServer\accounts\servers` on a home PC). Lose it and every game needs
+an update before it can join again, so copy that folder somewhere safe once.
+It is deliberately left out of the backups, which may sit on other people's
+storage.
+
+1. Start the server once and print its certificate:
+   `docker compose -f compose.official.yaml run --rm --entrypoint cat plaza /data/servers/server_identity/server.crt`
+   (on a home PC, open `server_identity\server.crt` in Notepad).
+2. In `core/net/server_trust.gd`, add the address players will use to
+   `OFFICIAL_HOSTS` and the certificate's text, under the same address, to
+   `OFFICIAL_CERTS`. A name is better than a number: it can move to a new
+   machine without a new build.
+3. Ship that build. Games before it still join the old way.
+
+Pointing the base's door and the Servers app at it by default is not built
+yet (`docs/design-gaps.md`, "Official versus friends' servers").
 
 ## Stop paying
 
 Stopping the server (`docker compose down`) or powering off the machine does
 not stop the bill; Hetzner still charges for a machine that exists. To stop
-paying, delete the server in the Hetzner console. Setting it up again later
-takes the same steps.
+paying, delete the server in the Hetzner console (on OVHcloud, cancel the
+VPS before its next month starts). Setting it up again later takes the same
+steps.
 
 ## Crash reports
 

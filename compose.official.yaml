@@ -42,8 +42,14 @@ services:
     environment:
       ARES_SERVICE_KEY: ${ARES_SERVICE_KEY:?set ARES_SERVICE_KEY in .env}
       VERGE_SENTRY_DSN: ${VERGE_SENTRY_DSN:-}
+      # Every backup is also copied here, a folder on the machine's own disk
+      # beside this file, for something to carry off the machine
+      # (docs/hosting.md, "Backups"). Make it first, owned by the server's
+      # user: mkdir -p backups && chown 1000:1000 backups
+      VERGE_BACKUP_COPY: /backups
     volumes:
       - ares-data:/data
+      - ./backups:/backups
     command: ["--account-service", "--bind", "*", "--accounts", "/data/accounts"]
 
   plaza:
