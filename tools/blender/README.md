@@ -19,8 +19,10 @@ source, and every clip file is rebuilt from it.
   (`python3 tools/blender/mocap/gait_cycle.py <bvh>... --out tools/blender/clips/mocap/<name>.json`).
   `gait.py` keys each cycle at the speed the game plays it (`pace`, written
   into the clip's marks), so a new movement clip names its pace there.
-  `clips/stance.py` is the natural stand (the empty-handed idle), keyed
-  the same way; it is rendered for review and not yet exported to the game.
+  `clips/stance.py` is the breathing stand (the empty-handed idle): it
+  keeps every bone of the rig's "Idle_Stand" and lays a breath and a small
+  drift on it bone by bone (its own `build`, which `build_clips.py` uses
+  in place of the keyer), exported as `verge_stance_<build>.glb`.
 - `build_clips.py`: builds a set, renders each clip from the side, the front and
   the eyes (GIF and contact sheet), and with `--export` writes the clips-only GLB.
 - `render_clips.py`: renders any clip already on a body, such as the library's.
