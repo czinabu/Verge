@@ -35,31 +35,31 @@ SIDE = -1.0
 ## How far the hips sit over the standing leg and how far down (m), and how
 ## far that drifts through the loop.
 HIPS_OVER = 0.028
-HIPS_DOWN = 0.012
+HIPS_DOWN = 0.004
 DRIFT = 0.007
 ## The pelvis dropped on the free side, and the trunk rolled back over it so
 ## the shoulders sit level (radians).
 PELVIS_DROP = 0.05
 TRUNK_BACK = 0.035
 ## The chest eased back over the hips, and how far a breath lifts it more.
-EASE_BACK = 0.015
-BREATH = 0.012
+EASE_BACK = 0.0
+BREATH = 0.006
 ## How far a breath lifts each shoulder (radians at the collarbone), and
 ## the hips with it (m).
 BREATH_SHOULDER = 0.02
 BREATH_RISE = 0.003
 ## The free foot: ahead of where the square stand has it and out (m), and
 ## turned out (radians). The standing foot is turned out less.
-FREE_AHEAD = 0.05
-FREE_OUT = 0.025
-FREE_TOES = 0.2
-STAND_TOES = 0.1
+FREE_AHEAD = 0.04
+FREE_OUT = 0.0
+FREE_TOES = 0.12
+STAND_TOES = 0.06
 ## The upper arm's and the forearm's lie hanging (x out from the body, y up,
 ## z back) and the lengths the keys are written for, as `gait.py`.
-UPPER = (0.13, -1.0, 0.06)
-FORE = (0.05, -1.0, -0.17)
+UPPER = (0.10, -1.0, -0.03)
+FORE = (0.05, -1.0, -0.20)
 UPPER_ARM = 0.25
-FOREARM = 0.34
+FOREARM = 0.42
 
 
 def _unit(v: tuple) -> tuple:
@@ -123,12 +123,12 @@ def _idle() -> dict:
 		"fist": "Idle_Stand",
 		"mirror_fist": True,
 		"knees_follow": True,
-		"knee_out": 0.0,
+		"knee_out": 0.08,
 		"base": "Idle_Stand",
 		"hands_from_shoulder": True,
 		"keyed_elbows": True,
-		"arm_reach": 0.97,
-		"soft_reach": 0.92,
+		"arm_reach": 0.99,
+		"soft_reach": 0.95,
 		"soft_wrist": 20.0,
 		"keys": keys,
 	}
