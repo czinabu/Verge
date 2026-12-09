@@ -576,7 +576,35 @@ date in the same PR.
   run half a cycle behind it. The capture's smoothed feet dip through the
   time they are down; `gait.py`'s `_plant` lays each flat on the floor and
   sends it back at an even pace (`PLANT`, `PLANT_EASE`), so the feet stay
-  put and `Locomotion.measure` reads the runner's pace. The sprint's
+  put. Both are keyed at the speed the game plays them (Caleb: the jog
+  and run looked completely off). A body's shape changes with its speed,
+  not only its tempo: the first cycles were a jogger at 3.4 m/s and a
+  runner at 4.2, played 1.6 and 1.7 times faster with the stride
+  stretched up to 1.7 times to cover `Actor.walk_speed` (6 m/s) and
+  `sprint_speed` (9.5), which read as a jogger in a hurry. Now both come
+  from the faster capture (`cmu_run.json`; `cmu_jog.json` is kept for a
+  slower pace, should the game get one) and `_from_mocap`'s `pace` keys
+  each for its own speed: the cycle's length is a runner's at that speed
+  (18 frames, 3.3 steps a second, at the run; 14 frames, 4.3 steps a
+  second, at the sprint), `_table`'s `stance` bends the capture's time
+  so a foot is down only as long as it is at that speed (`_retime`, the
+  same bend every half cycle so both feet, the hips and the arms stay in
+  step), the planted foot goes back under the hips at exactly `pace`,
+  the foot trails only `trail` of the capture's way once it has left the
+  ground (further and the leg dragged out straight behind), the heel
+  comes up as the foot passes behind the hips and the foot then turns
+  with the shin (`_shin_lean`, `ANKLE_FOLD`, `HEEL_UP_BEHIND`: left flat
+  or capped, the ankle folded past its range and `JointLimits` clamped
+  it up to 19 degrees a stride), and the lean, heel lift, knee drive and
+  arm swing are a faster runner's. The clip says what pace it is keyed
+  at (its marks' "pace", which `Look.use_gait` puts on the clip and
+  `Locomotion.setup` plays it by: read off the feet, the two or three
+  frames a foot is flat at this speed are mostly its landing and push,
+  and it read a third slow). So each plays at its own speed and its own
+  stride (`tests/gait_pace_tests.gd`: played between 0.9 and 1.15 of as
+  keyed, stride 1.0, a runner's cadence), and `SprintStride` has nothing
+  to stretch. A new movement clip is keyed at the speed it will play at,
+  never retimed in the game. The sprint's
   elbows open and close less than the runner's (`elbow_keep`: at its
   quick cadence the whole bend whipped the hand round faster than
   `tests/hold_steady_tests.gd` allows), its arms are carried further

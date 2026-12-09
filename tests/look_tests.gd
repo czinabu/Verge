@@ -781,7 +781,7 @@ static func _check_legs(t: Node, tag: String, player: Actor, skin: Node, skeleto
 		return
 	var run: Vector3 = loco.gaits["run"]
 	t.check(run.z < 0.0 and absf(run.x) < 0.2 * run.length(), tag + "the run clip is measured carrying the body forward")
-	t.check(run.length() > 1.5 and run.length() < 6.0, tag + "a run is measured at a person's speed (%.2f m/s)" % run.length())
+	t.check(run.length() > 1.5 and run.length() < 6.5, tag + "a run is measured at a person's speed (%.2f m/s)" % run.length())
 	t.check(loco.gaits["walk"].length() < run.length() * 0.7, tag + "a walk is measured slower than a run")
 	var sides := ["run_left", "run_right", "run_back"].all(func(k: String) -> bool: return loco.gaits.has(k))
 	t.check(sides, tag + "the model has clips for running left, right and backward")
@@ -796,9 +796,12 @@ static func _check_legs(t: Node, tag: String, player: Actor, skin: Node, skeleto
 	var pick: Dictionary = loco.choose(Vector3(0.0, 0.0, -steady), false)
 	t.check(pick.get("key") == "run" and is_equal_approx(pick["stride"], 1.0)
 			and absf(pick["speed"] * run.length() - steady) < 0.01, tag + "a relaxed run plays at the speed the actor moves")
-	var sprint: Dictionary = loco.choose(Vector3(0.0, 0.0, -player.sprint_speed), false)
-	t.check(sprint.get("stride", 1.0) > 1.2 and absf(sprint["speed"] * sprint["stride"] * run.length() - player.sprint_speed) < 0.01,
-			tag + "a sprint lengthens the stride instead of only spinning the legs, and the feet stay planted")
+	# The run is keyed at the speed the game runs, so only a pace well past
+	# it (past `relaxed_cadence`) has to reach further.
+	var fast: float = run.length() * 2.0
+	var sprint: Dictionary = loco.choose(Vector3(0.0, 0.0, -fast), false)
+	t.check(sprint.get("stride", 1.0) > 1.2 and absf(sprint["speed"] * sprint["stride"] * run.length() - fast) < 0.01,
+			tag + "a pace past the run's lengthens the stride instead of only spinning the legs, and the feet stay planted")
 	t.check(sprint.get("speed", 0.0) > pick.get("speed", 0.0), tag + "a sprint still takes quicker strides than a jog")
 	t.check(loco.choose(Vector3(0.0, 0.0, -loco.gaits["walk"].length()), false).get("stride") == 1.0,
 			tag + "a walk keeps its own stride")
@@ -858,7 +861,12 @@ static func _check_legs(t: Node, tag: String, player: Actor, skin: Node, skeleto
 	player.velocity = player.global_basis * Vector3(0, 0, -player.sprint_speed)
 	skin._process(1.0)
 	skin._process(1.0)
-	t.check(loco.stride > 1.2 and loco._means.has(loco.current_anim), tag + "a sprinting model lengthens its stride")
+	# A sprint keyed at the sprint's own speed plays as it was keyed; one
+	# keyed slower reaches further to make up the pace.
+	var sprint_native: float = (loco.gaits["sprint"] if loco.gaits.has("sprint") else run).length()
+	var reach: float = clampf(player.sprint_speed / (sprint_native * loco.relaxed_cadence), 1.0, loco.max_stride)
+	t.check(absf(loco.stride - reach) < 0.05 and loco._means.has(loco.current_anim),
+			tag + "a sprinting model takes the stride its clip's pace calls for (%.2f)" % loco.stride)
 	if skeleton and loco._lead.size() == 3:
 		var lead_foot: int = loco._lead[2]
 		var trail_foot: int = loco._trail[2]

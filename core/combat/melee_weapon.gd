@@ -193,7 +193,7 @@ var slam_stamina := 20.0
 ## Hits from within this arc in front of you can be blocked.
 var block_arc_deg := 130.0
 ## A guard raised this recently counts as a parry.
-var parry_window := 0.22
+var parry_window := 0.3
 var block_stamina_per_damage := 0.6
 ## Blocking rewards timing over holding (Caleb's call): a guard raised
 ## within `timed_window` of a hit is a timed block and pays only
