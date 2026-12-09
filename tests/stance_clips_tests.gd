@@ -54,6 +54,20 @@ static func run(t: Node) -> void:
 		# A breath turns the chest; the hips (and so the feet) stay put.
 		var chest := _rotation_at(anim, "Chest", 0.0).angle_to(_rotation_at(anim, "Chest", half))
 		t.check(chest > 0.004 and chest < 0.05, "the chest moves with a breath, a little (%.4f rad)" % chest)
+		# Every bone the run keys, the stand keys too, the still ones as
+		# well (the import keeps tracks that never change): a bone it left
+		# out kept the run's pose and snapped on the way in and out.
+		var run: Animation = player.get_animation("Run") if player.has_animation("Run") else null
+		var missing: Array[String] = []
+		if run != null:
+			var have := {}
+			for track in anim.get_track_count():
+				have[String(anim.track_get_path(track)) + str(anim.track_get_type(track))] = true
+			for track in run.get_track_count():
+				var key := String(run.track_get_path(track)) + str(run.track_get_type(track))
+				if not have.has(key):
+					missing.append(String(run.track_get_path(track)).get_slice(":", 1))
+		t.check(run != null and missing.is_empty(), "the stand keys every bone the run does (missing %s)" % [missing])
 		var hips := _hips_at(anim, 0.0).distance_to(_hips_at(anim, half))
 		t.check(hips < 0.001, "the hips stand still through a breath (%.4f)" % hips)
 		var ends := 0.0
