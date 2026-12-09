@@ -5326,6 +5326,11 @@ func use_gait(rig: Node, build: String) -> void:
 		_trim_clip(anim)
 		# Grounded as keyed: `Locomotion`'s settle leaves it whole.
 		anim.set_meta("grounded", true)
+		# Keyed at the speed the game plays it (`gait.py`'s `pace`, m/s, in
+		# the clip's marks): `Locomotion` plays it by that.
+		var marks: Variant = found["marks"].get(GAIT_CLIPS[clip])
+		if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
+			anim.set_meta("pace", float((marks as Dictionary)["pace"]))
 		if library.has_animation(clip):
 			library.remove_animation(clip)
 		library.add_animation(clip, anim)
@@ -5339,7 +5344,10 @@ static func _trim_clip(anim: Animation) -> void:
 		var type := anim.track_get_type(track)
 		var bone := String(anim.track_get_path(track)).get_slice(":", 1)
 		var keep := type == Animation.TYPE_ROTATION_3D or (type == Animation.TYPE_POSITION_3D and bone == "Hips")
-		if not keep or bone == "Root":
+		# The twist bones are driven from the limbs after every pose
+		# (`JointLimits`): a clip built on a body that has them keys them
+		# at rest, which would only be tracks to play.
+		if not keep or bone == "Root" or bone.contains("Twist"):
 			anim.remove_track(track)
 
 
