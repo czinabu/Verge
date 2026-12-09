@@ -927,6 +927,54 @@ roll. Tests: `tests/vault_tests.gd`; renders: `visual_check.tscn -- <dir>
 - Bots go through the same command, so a bot stuck at a lip that presses
   jump while pushing on (`BotBrain._climb_out`) vaults or mantles it too.
 
+## Momentum
+
+A body's flat velocity is put together in one place each tick
+(`Actor._simulate_movement`, "The body's momentum" in `actor.gd`), from
+three kinds of thing, so sprint, slide, jump and a rig's flight hand their
+speed on to each other. Like the jump it is worked out from `ActorCommand`
+ticks and the body's own state alone, so a client predicts it the same as
+the server. Tests: `tests/momentum_tests.gd`.
+
+- Its own momentum: what the body carries from tick to tick, steered by
+  whatever drives it now (the legs, the air, a rig's skate, glide, cruise or
+  boost). An impulse changes it for good: `Actor.add_impulse`, a boots'
+  kick, a wing boost, a wall kick.
+- An override flies its own line for a while and hands the momentum on
+  when it ends: the dodge, the slide, the wings' dive, a vault or mantle
+  (which moves the body itself and sets the velocity it leaves with).
+- A push is carried on top for a tick at a time and never kept: the air
+  dash, a shove (`Actor.shove`), the boots' lunge. Add one with
+  `Actor._push`; never add speed to `velocity` and subtract it later. After
+  the move `_settle_pushes` notes what of the pushes the walls let through,
+  and the next tick `_own_momentum` takes exactly that back off, so a push
+  against the way a body flies costs it nothing once it is over and one
+  along it leaves nothing behind. When something outside set the velocity
+  in between (the netcode, a teleport, a blade's lunge, anything but
+  `add_impulse`), the pushes are taken off only as far as they are still
+  in it, so a velocity the server sent is never turned round.
+- In a plain jump or fall the keys never brake speed along the way they
+  point: they turn the momentum and make up what is short of the legs'
+  speed, and add none over what the body has (no strafe-jumping). The
+  speed over a sprint's bleeds off by `air_carry_drag` a second, so a
+  slide's extra lasts a jump and a rig's cruise speed is not hopped along
+  with.
+- Landing or running faster than the legs go, with the keys held along it
+  (`carry_cone`), the extra is run off at `carry_decel` instead of stopped
+  at `ground_accel`. Keys let go or turned away, the feet plant as ever.
+- A dodge's burst is never carried on (`_dash_spent`): out of an air dash
+  the body comes back down to the speed it went in with, keys held or not,
+  and it is never run off on the ground.
+- A jetpack's or boots' cruise lit from a jump or a fall at more than its
+  own speed bites over `flight_blend` (0.15 s), from `flight_blend_floor`
+  of its strength (`Actor._rig_bite`), so the speed handed to it is eased
+  down onto its own. Inside its own speed it answers in full at once, so a
+  tap of the jets still stops you over a spot. A glide, a skate and a boost
+  already take on what they are handed at their own rates. Every
+  `FlightRig` number is as it was.
+- The vertical is not part of this: gravity, the jump, a rig's lift and an
+  updraft's rise (added for the move, taken off after it) are as they were.
+
 ## Joint limits
 
 Every person's body keeps to a person's range of motion (Caleb: build the
