@@ -15,13 +15,16 @@ extends Node
 ##
 ## The connection, one binary message each way per step (`pack`):
 ##   service: {"hello": nonce, "protocol"}
-##   server:  {"server": its id, "nonce", "proof", "protocol", "fresh"}
+##   server:  {"server": its id, "nonce", "proof", "protocol", "fresh", "kept"}
 ##   service: {"welcome": true, "proof", "returned"} or {"refused": why}
 ## Each proof is an HMAC of the other side's nonce with the service key, so
 ## neither side sends the key and each knows the other holds it. A server
 ## that says it is "fresh" (its program just started) gets every deploy it
 ## held returned first: the lives it was running are gone, which is never
-## the player's fault.
+## the player's fault. One that also says "kept" still holds results from
+## before it stopped (`AccountLink`'s file of unsent requests): its deploys
+## are left alone until it has sent those, and it then hands back the rest
+## itself ("release_deploys").
 ##
 ## After that the server sends requests {"id", "call", "args"} and gets
 ## {"re": id, "answer", "accounts"} back, where "accounts" is a fresh
@@ -30,6 +33,15 @@ extends Node
 ## {"push": "accounts", "accounts"} when such an account changes from
 ## elsewhere (a market sale paid to a seller on another server) and
 ## {"push": "market"} when the board changes.
+##
+## One sign-in an account. A sign-in on one server sends every other server
+## that has the account signed in {"push": "elsewhere", "accounts": [id]},
+## and each lets that connection go (`NetSession._on_signed_in_elsewhere`).
+## It is sent once the new server has put the player online on the phone
+## ("social" "online"), not at the sign-in itself: the old seat going first
+## would take the player offline for a moment, and their squad with it. The
+## exception is a sign-in that says "ahead": the same game on its way from
+## one world to the next, in both for a moment.
 ##
 ## Exactly once. A server that does not hear an answer sends the request
 ## again with the same id. Every save a request makes is written in one
@@ -78,8 +90,10 @@ const KEY_ENV := "ARES_SERVICE_KEY"
 const MAX_MESSAGE := 4 * 1024 * 1024
 ## Seconds a new connection has to finish its hello.
 const HELLO_TIMEOUT := 10.0
-## Seconds a receipt is kept, and how often old ones are cleared out.
-const RECEIPT_LIFE := 3600.0
+## Seconds a receipt is kept, and how often old ones are cleared out. A day:
+## a world that crashed sends what it kept when it is next started, which
+## may be hours later, and must still be answered from the receipt.
+const RECEIPT_LIFE := 86400.0
 const PRUNE_EVERY := 600.0
 ## Seconds between pushes of what changes all the time: who is online and
 ## how each world is doing.
@@ -169,6 +183,9 @@ class Link:
 	var age := 0.0
 	## Account ids this server has a player signed in to.
 	var watching := {}
+	## Account ids that signed in here and are not online on the phone yet:
+	## the other servers are told when they are (`_one_sign_in`).
+	var arriving := {}
 
 
 # --- The key and the wire, shared with `AccountLink` -------------------------
@@ -336,12 +353,13 @@ func _greet(link: Link, message: Dictionary) -> void:
 	if message.get("fresh", false):
 		# Whatever an earlier run of this server left behind is gone with it.
 		_forget_server(server_id)
-		stash.touched.clear()
-		stash.begin_hold()
-		returned = stash.release_deploys(server_id)
-		stash.end_hold()
-		# A player may be on another server by now: it hears the gear is back.
-		_tell_others(link, stash.touched.duplicate())
+		if not message.get("kept", false):
+			stash.touched.clear()
+			stash.begin_hold()
+			returned = stash.release_deploys(server_id)
+			stash.end_hold()
+			# A player may be on another server by now: it hears the gear is back.
+			_tell_others(link, stash.touched.duplicate())
 	link.socket.put_packet(pack({"welcome": true, "protocol": PROTOCOL, "returned": returned,
 			"proof": proof(key, str(message.get("nonce", "")), "service")}))
 	print("AccountService: %s connected%s" % [server_id,
@@ -420,6 +438,10 @@ func _run(link: Link, id: String, what: String, args: Array) -> Variant:
 			var result: Dictionary = stash.sign_in_with(args[0])
 			if result.ok:
 				link.watching[result.account_id] = true
+				if args[0].get("ahead", false):
+					link.arriving.erase(result.account_id)
+				else:
+					link.arriving[result.account_id] = true
 			return result
 		"watch":
 			# A server back after its connection dropped says who it still has.
@@ -434,6 +456,7 @@ func _run(link: Link, id: String, what: String, args: Array) -> Variant:
 			return stash.make_recovery_code(args[0])
 		"release":
 			link.watching.erase(args[0])
+			link.arriving.erase(args[0])
 			return {"ok": true}
 		"fetch":
 			return stash.snapshot(args[0])
@@ -489,6 +512,14 @@ func _run(link: Link, id: String, what: String, args: Array) -> Variant:
 	return stash.callv(what, args)
 
 
+## An account signed in on `link`'s server and is online there: every other
+## server that has it signed in is told to let that connection go.
+func _one_sign_in(link: Link, account_id: String) -> void:
+	for other: Link in _links:
+		if other != link and other.ready and other.watching.has(account_id):
+			other.socket.put_packet(pack({"push": "elsewhere", "accounts": [account_id]}))
+
+
 ## One request at the market kiosk, as a session of a server that keeps its
 ## own accounts would run it (`NetSession._request_market`). The server has
 ## already checked that the player stands in a safe zone.
@@ -538,6 +569,8 @@ func _social(link: Link, action: String, account_id: String, args: Array) -> Dic
 		args = args.duplicate()
 		args[args.size() - 1] = _seat(link.server_id, args.back())
 	var result := social.run(action, account_id, args)
+	if action == "online" and link.arriving.erase(account_id):
+		_one_sign_in(link, account_id)
 	var tell: Array = result.tell
 	if SocialService.EVERYONE in tell:
 		_presence_dirty = true

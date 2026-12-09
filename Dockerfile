@@ -44,7 +44,9 @@ RUN if [ "$BUILD_NUMBER" != "0" ] || [ -n "$BUILD_COMMIT" ]; then \
 
 # ---- Stage 2: a small image that only runs the server -----------------------
 FROM debian:bookworm-slim
-RUN useradd --create-home --shell /usr/sbin/nologin ares \
+# The user's number is fixed so a folder mounted from the machine (the
+# backup copies in compose.official.yaml) can be given to it by number.
+RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin ares \
 	&& mkdir -p /data/accounts /data/servers && chown -R ares:ares /data
 # The server and the SQLite library it keeps accounts with, which must sit
 # beside it (without it the server falls back to one JSON file per player).
