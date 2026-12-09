@@ -17,6 +17,10 @@ source, and every clip file is rebuilt from it.
   reads a BVH, `gait_cycle.py` turns runs into one even, mirrored, looping cycle
   table in `clips/mocap/` that `clips/gait.py` keys from
   (`python3 tools/blender/mocap/gait_cycle.py <bvh>... --out tools/blender/clips/mocap/<name>.json`).
+  `gait.py` keys each cycle at the speed the game plays it (`pace`, written
+  into the clip's marks), so a new movement clip names its pace there.
+  `clips/stance.py` is the natural stand (the empty-handed idle), keyed
+  the same way; it is rendered for review and not yet exported to the game.
 - `build_clips.py`: builds a set, renders each clip from the side, the front and
   the eyes (GIF and contact sheet), and with `--export` writes the clips-only GLB.
 - `render_clips.py`: renders any clip already on a body, such as the library's.
@@ -40,6 +44,10 @@ they are) and `<file>.glb.marks.json` (each clip's timing marks in frames at 30
 a second: windup start, the swing's lead, the hit, the end of the
 follow-through, back at ready). Rename the marks file to `<file>.marks.json`
 beside the clip in `assets/`.
+
+After exporting clips for a body, run `python3 tools/human_rig/upgrade_rig.py`
+(it sets the export's `Root` to the game's upright one) and then
+`godot --headless --path . --import`.
 
 The eye view is placed where the game's first-person camera is
 (`ActorSkin.eye_point`), with the head and hair hidden as the game hides them,

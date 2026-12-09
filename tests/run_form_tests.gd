@@ -25,7 +25,9 @@ const FORM := {
 	"jog": {
 		"thigh": {"ahead": [30.0, 55.0], "behind": [-30.0, -8.0]},
 		"knee": {"most": [100.0, 125.0], "least": [12.0, 35.0]},
-		"arm": {"ahead": [-12.0, 15.0], "behind": [-48.0, -25.0]},
+		# Keyed at the 6 m/s the game runs at, the elbow drives further back
+		# than a jogger's.
+		"arm": {"ahead": [-12.0, 15.0], "behind": [-58.0, -25.0]},
 		"elbow": {"most": [110.0, 135.0], "least": [80.0, 110.0]},
 	},
 	"sprint": {
