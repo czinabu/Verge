@@ -91,3 +91,9 @@ that no other gun uses (a fight is read by ear). Take a weapon off the
   rack; the starter stops with a message if one is gone.
 - A world's own item still goes in its `register_items`, by hand: the
   starter writes only to the core `ItemDB`.
+- Every picture packed in a `.glb` must decode in the Godot the game
+  targets (`tests/model_textures_tests.gd`): the import only logs one it
+  cannot read and loads the model without it. Godot 4.7's JPEG reader
+  refuses a picture carrying a colour profile (an APP2 segment, which
+  Blender can write); strip the profile, not the picture, before adding
+  the model.
