@@ -246,10 +246,12 @@ date in the same PR.
   still (`Actor.at_rest`: on a plain floor, not told to move, turn, jump,
   crouch or fire) every fourth tick however near (`WorldDef.rest_thin`),
   back to its distance's step the tick that ends (`NetSession._thin`).
-  Such a bystander is posed every third frame at the most however near
-  (`ActorSkin.rest_pose_step`), outside the far poses' share
-  (`far_poses_per_frame`); moving, it is posed by distance on its next
-  pose (`tests/crowd_rest_tests.gd`). The server still steps every player
+  Such a bystander is posed by its own distances however near
+  (`ActorSkin.rest_pose_ranges` and `rest_pose_steps`: every second frame
+  within 6 m, every sixth to 15 m, every 24th past), outside the far
+  poses' share (`far_poses_per_frame`), and posed at once the moment it
+  stops resting (an emote, the phone, the watch, a toy or a step all end
+  it, `tests/crowd_rest_tests.gd`). The server still steps every player
   every tick. The skin's safe-zone checks ask `WorldDef.safe_zone`, never
   the plaza's id. Locals look at people
   near them and step out of their way. The people you talk to stand at the

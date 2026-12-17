@@ -13,7 +13,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
 - 2026-12-16: PR #652 (draft): Scrapper bike textures fixed on Godot 4.7 (ICC-profile JPEGs), plus an order-dependent Engine test fix. Offline tier green on the Linux laptop.
-- Open problem: the crowded Concourse misses its frame budget and is CPU-bound (the `docs/systems/performance.md` target is unmet). Diagnosis is done; the fix is not.
+- Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
 
 ## Waiting on ChatGPT / Gemini
 
@@ -39,7 +39,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Get the Concourse frame rate inside budget with a crowd, on top of the Concourse handover PR (Codex's equipment pass measured no speedup).
+1. Concourse crowd: the last 2 ms of median after PR 658 (the crowd costs about 3.8 ms over one player's 9.2), and peak draws.
 2. Decide the ships and space travel design with Caleb (DESIGN.md open decisions are Caleb's call).
 3. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
 4. Merge #652 once checks pass.
