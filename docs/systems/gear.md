@@ -399,7 +399,8 @@ date in the same PR.
   small stabilizer pods between the shoulder blades whose nozzles burn with
   the boots (`RigModel._kicker`; small by Caleb's call, so the jetpack stays
   the rig with a real pack). No back thruster's flame touches a leg: the
-  nozzles cant back off the body (`RigModel.nozzle_back_cant`), a flame on
+  nozzles cant back off the body (`RigModel.nozzle_back_cant`, with
+  `long_nozzle_back_cant` for the longer Mk3 jetpack exhaust), a flame on
   the back never swings toward the belly side (`ActorSkin._off_the_legs`),
   and lying out on a boost the legs trail toward the front and the arch
   eases (`boost_leg`, `boost_arch`). In flight the toes point down along
@@ -467,7 +468,8 @@ date in the same PR.
   in the same places (`VisorHud.flat_shown`), thermal included, and the helmet wears
   its health strip and system light on the back of the head
   (`ActorSkin._update_vitals`, `helmet_light`), where a pack or a slung gun
-  never covers them. The glass hugs
+  never covers them. Only changed strip dimensions and material properties
+  are written. The low-health and running lights still pulse. The glass hugs
   its rim and keeps the middle clear (Caleb's redesign, from a reference he
   liked, made our own: never copy any one game's look). It carries your
   always-in-view readings as a row of hex cells along the lower left curve,
@@ -721,7 +723,9 @@ date in the same PR.
   run straight down the chest to the buckle. Then a backpack, then the weapons slung on
   the back, each pushed back over what came before; a weapon clamped to
   a rig's rail moves with the rig, and a sidearm, a hip blade and a
-  clipped helmet are pushed out to their side. Worked out once per kit
+  clipped helmet are pushed out to their side. The skin builds the list
+  of weapon ids and holders only after the integer fit check changes or a
+  deferred fit needs retrying. Worked out once per kit
   and build from the body at rest, so a new piece of gear or a new place
   for one needs no numbers of its own. Rigs and packs are read as points
   over the boxes round their meshes, weapons and armor over their faces

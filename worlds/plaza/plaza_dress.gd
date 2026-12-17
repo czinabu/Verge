@@ -23,6 +23,76 @@ const WARM := Color(1.0, 0.88, 0.72)
 const LEAVES := 26
 
 
+static func paving() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/concourse_stone.gdshader")
+	return mat
+
+
+## Follow the octagon's taper so each ribbon stays on its own face.
+static func spire_light(shaft: Array) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 8:
+		var face := Basis(Vector3.UP, k * TAU / 8.0)
+		for j in shaft.size() - 1:
+			for corner: int in [0, 1, 3, 0, 3, 2]:
+				var band: Array = shaft[j + (corner >> 1)]
+				var u := float(corner & 1)
+				var radius := float(band[1])
+				st.set_uv(Vector2(u, band[0]))
+				st.add_vertex(face * Vector3((u - 0.5) * radius * 0.82, band[0], radius + 0.11))
+	var node := MeshInstance3D.new()
+	node.name = "SpireLight"
+	node.mesh = st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/spire_light.gdshader")
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.set_meta("walk_through", "light on the spire")
+	return node
+
+
+## Stretch each half of a cylinder apart, leaving semicircular ends.
+## The three layers share the map's original four by one metre seat footprint.
+static func seats(art: Node3D, places: Array[Transform3D], planters: Array) -> void:
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.65, 0.66, 0.7)
+	stone.roughness = 0.34
+	var bronze := StandardMaterial3D.new()
+	bronze.albedo_color = Color(0.48, 0.3, 0.22)
+	for layer: Array in [[0.0, 0.12, 0.42, bronze], [0.12, 0.155, 0.45, _glow_mat(AMBER, 2.0)],
+			[0.155, 0.5, 0.5, stone]]:
+		var drum := CylinderMesh.new()
+		drum.radial_segments = 32
+		drum.top_radius = layer[2]
+		drum.bottom_radius = layer[2]
+		drum.height = layer[1] - layer[0]
+		var arrays := drum.get_mesh_arrays()
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			verts[i].x += 1.5 if verts[i].x > 0.001 else -1.5
+			verts[i].y += (layer[1] + layer[0]) * 0.5
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, layer[3])
+		art.add_child(_multi(mesh, places, []))
+	var pots: Array[Transform3D] = []
+	for place in places:
+		for side: float in [-1.0, 1.0]:
+			var end := place * Vector3(side * 1.48, 0.5, 0)
+			pots.append(Transform3D(Basis.IDENTITY, end))
+			planters.append([end, 0.0, Color(0.32, 0.96, 0.58), 0.52])
+			planters.append([end + place.basis.x * side * 0.22, 0.0, Color(1.0, 0.38, 0.61), 0.31])
+	var inset := CylinderMesh.new()
+	inset.top_radius = 0.41
+	inset.bottom_radius = 0.41
+	inset.height = 0.035
+	inset.material = bronze
+	art.add_child(_multi(inset, pots, []))
+
+
 ## Dresses `map`'s Concourse under `art`. `planters` is [[at, yaw, accent]]
 ## (and a scale, if not 1) for each planter, `stages` [[at, yaw, size]] for each stage.
 static func dress(art: Node3D, planters: Array, stages: Array, row: Dictionary, ways: Array) -> void:
@@ -122,6 +192,7 @@ static func greenery(planters: Array) -> MultiMeshInstance3D:
 	mm.mesh = clump_mesh()
 	var mat := ShaderMaterial.new()
 	mat.shader = FOLIAGE_SHADER
+	mat.set_shader_parameter("leaf_color", Color(0.24, 0.55, 0.36))
 	mm.mesh.surface_set_material(0, mat)
 	mm.instance_count = planters.size()
 	for i in planters.size():

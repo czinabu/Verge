@@ -102,6 +102,8 @@ var rail_length := 0.3
 ## `tests/flight_body_tests.gd`).
 var nozzle_cant := 0.16
 var nozzle_back_cant := 0.3
+## The longer Mk3 exhaust needs extra clearance behind the knee in cruise.
+var long_nozzle_back_cant := 0.35
 ## How far behind the wing slots a wing pack's weapon rails stand: spread,
 ## the wings sweep back a little, and a clamped weapon must stay behind them.
 var wing_rail_standoff := 0.11
@@ -298,7 +300,8 @@ func _jetpack(id: String) -> Node3D:
 		# Set a little forward, so the bell canted back stays in front of the
 		# weapon rails.
 		nozzle_root.position = Vector3(x, bottom, pod_z - 0.012)
-		nozzle_root.basis = Basis(Vector3.FORWARD, side * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_back_cant)
+		var cant := long_nozzle_back_cant if top else nozzle_back_cant
+		nozzle_root.basis = Basis(Vector3.FORWARD, side * nozzle_cant) * Basis(Vector3.RIGHT, -cant)
 		root.add_child(nozzle_root)
 		nozzle_root.add_child(_cylinder(pod_r * 0.62, pod_r * 0.75, 0.026, Vector3(0, -0.013, 0), _mat(trim), Vector3.ZERO, 16))
 		nozzle_root.add_child(_cylinder(pod_r * 0.6, pod_r * 0.9, 0.06, Vector3(0, -0.055, 0), _mat(STEEL), Vector3.ZERO, 16))

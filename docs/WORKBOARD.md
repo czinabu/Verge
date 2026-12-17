@@ -2,12 +2,13 @@
 
 The one shared status page for everyone building Verge. The AIs cannot see each other, so this file is how they stay aware of each other's work. Paste it into a new ChatGPT or Gemini chat (or keep a copy in their Project files) before asking for anything, and bring results back to Claude so they get logged here.
 
-**Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: Concourse visual work (see below).
+**Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
 **Last updated:** 2026-12-17. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
+- 2026-12-17: Codex handover, saved as two draft PRs: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Narrows to Lakeshore, `worlds/frostline/map.gd` only). Backup of the uncommitted checkout in `C:\Users\caleb\projectares-renders\codex-backup`.
 - 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
 - 2026-12-16: PR #652 (draft): Scrapper bike textures fixed on Godot 4.7 (ICC-profile JPEGs), plus an order-dependent Engine test fix. Offline tier green on the Linux laptop.
@@ -19,9 +20,9 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 - (none)
 
-## With Codex, not yet in the repo
+## Paused
 
-- 2026-12-17: Concourse visual changes from Codex are **uncommitted on Caleb's PC** (`C:\Users\caleb\projectares`). Nothing on `main` reflects them. Claude should not redo or overwrite that work. Next step is for Caleb to have them committed on a branch so Claude can review them against the frame budget.
+- 2026-12-17: Codex is stopped; Claude owns all code. Frostline art (the cut-off shelter and snow pass) is paused until the Blue Divide PR lands; later cliff, snow and shelter work comes in only as standalone assets.
 
 ## Recently delivered
 
@@ -35,7 +36,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Next up
 
-1. Get the Concourse frame rate inside budget with a crowd, after Codex's visual work is committed.
+1. Get the Concourse frame rate inside budget with a crowd, on top of the Concourse handover PR (Codex's equipment pass measured no speedup).
 2. Decide the ships and space travel design with Caleb (DESIGN.md open decisions are Caleb's call).
 3. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
 4. Merge #652 once checks pass.

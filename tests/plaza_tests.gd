@@ -80,6 +80,26 @@ static func run(t: Node) -> void:
 	var floor_hit := raid.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
 			Vector3(0, 5, raid.map.RADIUS - 6.0), Vector3(0, -5, raid.map.RADIUS - 6.0), Actor.LAYER_WORLD))
 	t.check(not floor_hit.is_empty(), "the deck reaches out to the balcony rail")
+	# Sample both ends of every rotated bench. The old box blocked the
+	# corners even where the visible seat had curved away.
+	var space := raid.get_world_3d().direct_space_state
+	var tops := 0
+	var clear := 0
+	for i in 8:
+		var turn := Basis(Vector3.UP, -deg_to_rad(45.0 * i + 22.5))
+		for side: float in [-1.0, 1.0]:
+			for edge: float in [-1.0, 1.0]:
+				for offset: float in [0.28, 0.46]:
+					var at := turn * Vector3(side * (1.5 + offset), 0, -21.0 + edge * offset)
+					var seat_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+							at + Vector3.UP, at - Vector3.UP, Actor.LAYER_WORLD))
+					if not seat_hit.is_empty():
+						if offset < 0.4 and absf(seat_hit.position.y - 0.5) < 0.02:
+							tops += 1
+						elif offset > 0.4 and absf(seat_hit.position.y) < 0.02:
+							clear += 1
+	t.check(tops == 32, "all rounded bench ends support the player (%d/32)" % tops)
+	t.check(clear == 32, "the deck is clear beyond every curved seat corner (%d/32)" % clear)
 	var deck: Node3D = decks[0] if not decks.is_empty() else null
 	var deck_hit := {} if deck == null else raid.get_world_3d().direct_space_state.intersect_ray(
 			PhysicsRayQueryParameters3D.create(deck.global_position + Vector3(0, 5, 0),

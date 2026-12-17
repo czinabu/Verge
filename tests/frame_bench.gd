@@ -27,6 +27,12 @@ extends Node
 ## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
 ## `--world plaza` measures the Concourse with its crowd and `--players <n>`
 ## stand-ins (`_start_social`), touring its districts.
+## `--probe-arrival` holds the first two views toward the well and samples
+## visitor clips, modifiers and gear motion separately (`--probe-frames`).
+## Add `--reverse-arrival` to visit the second stop first. `--probe-gear`
+## measures idle gear scripts separately, without stepping the scene.
+## `--walk-plaza <folder>` replaces timing with a continuous walk under
+## player control and checkpoint captures. Use solo, plaza and seed 7.
 ## `--no-view-budget` runs the view's upkeep every frame (`ViewBudget`), to
 ## measure what the shared budget saves; the result lists what it ran.
 ##
@@ -170,6 +176,7 @@ func _ready() -> void:
 	if _arg(args, "--ink", "") != "":
 		GameSettings.call("set_value", "edge_ink", _arg(args, "--ink", "") != "0")
 	GameSettings.call("apply_graphics")
+	print("Frame bench: viewport ", get_viewport().get_visible_rect().size)
 	print("Frame bench: edge smoothing %s, outline %s" % [GameSettings.ANTI_ALIASING[GameSettings.get("anti_aliasing")][0],
 			"on" if GameSettings.call("ink_shown") else "off"])
 	# The view asked for, either way: online the game can arrive in third
@@ -188,7 +195,25 @@ func _ready() -> void:
 		raid.weather.strength = 1.0
 		print("Frame bench: in the thick of an ash storm")
 		await _seconds(3.0)
-	if "--probe" in args:
+	if "--walk-plaza" in args:
+		if _world_id != "plaza" or mode != "solo":
+			push_error("--walk-plaza needs --mode solo --world plaza")
+			_finish(1)
+			return
+		var route := preload("res://tests/plaza_walk.gd")
+		var passed: bool = await route.walk(_main, _arg(args, "--walk-plaza", ""), third)
+		_finish(0 if passed else 1)
+		return
+	elif "--probe-visitors" in args or "--probe-arrival" in args or "--probe-gear" in args:
+		if _visitors.is_empty():
+			push_error("Visitor probes need --mode solo --world plaza --players 2 or more")
+			_finish(1)
+			return
+		_probe_frames = maxi(int(_arg(args, "--probe-frames", "120")), 10)
+		if not await _probe_visitors(args):
+			_finish(1)
+			return
+	elif "--probe" in args:
 		await _probe()
 	elif "--probe-process" in args:
 		_probe_frames = maxi(int(_arg(args, "--probe-frames", "120")), 10)
@@ -484,6 +509,11 @@ func _measure(mode: String, seconds: float) -> void:
 	if EngineDebugger.is_active():
 		EngineDebugger.send_message("ares_bench:measure", [])
 	ViewBudget.reset_stats()
+	var districts: Array[Dictionary] = []
+	if _world_id == "plaza" and _tour:
+		for spot in _tour_spots:
+			districts.append({"at": str(spot), "times": [], "peak_draws": 0, "errors": 0})
+	var reported := 0
 	var began := Time.get_ticks_usec()
 	var last := began
 	while Time.get_ticks_usec() - began < seconds * 1000000.0:
@@ -504,7 +534,15 @@ func _measure(mode: String, seconds: float) -> void:
 					+ RenderingServer.get_frame_setup_time_cpu()
 			render_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 			render_samples += 1
-		draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		draws += calls
+		if _tour_at >= 0 and _tour_at < districts.size():
+			var district := districts[_tour_at]
+			district.times.append(frame_ms[-1])
+			district.peak_draws = maxi(district.peak_draws, calls)
+			var logged := _errors.count
+			district.errors += logged - reported
+			reported = logged
 		objects += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
 		primitives += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 		if raid.player != null and is_instance_valid(raid.player):
@@ -539,6 +577,19 @@ func _measure(mode: String, seconds: float) -> void:
 	print("  frames: %d in %.1f s -> %.1f fps average, median %.2f ms, 1%% worst %.2f ms, %d over %.0f ms; %d bodies arrived" % [samples,
 			wall, samples / wall, p50, p99, hitches, HITCH_MS, arrived.count])
 	_result = {"median_ms": p50, "worst_ms": p99, "fps": samples / wall, "hitches": hitches}
+	_result["viewport"] = str(get_viewport().get_visible_rect().size)
+	for district in districts:
+		var times: Array = district.times
+		district.erase("times")
+		district.frames = times.size()
+		if times.is_empty():
+			continue
+		times.sort()
+		district.median_ms = times[times.size() / 2]
+		district.p99_ms = times[int(times.size() * 0.99)]
+		print("  district ", district)
+	if not districts.is_empty():
+		_result["districts"] = districts
 	# Godot reports the slowest frame and tick of each second for these.
 	print("  slowest each second: process %.2f ms, physics tick %.2f ms (navigation %.2f ms)"
 			% [process_ms / n, physics_ms / n, nav_ms / n])
@@ -672,13 +723,22 @@ func _probe() -> void:
 			if is_instance_valid(shape):
 				shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var shadowed := {}
+	var shadows_only: Array[GeometryInstance3D] = []
 	for skin in skins:
 		for node in skin.find_children("*", "GeometryInstance3D", true, false):
 			var shape := node as GeometryInstance3D
-			if shape.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			# OFF would turn a shadow-only copy into a visible second mesh.
+			if shape.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				if shape.visible:
+					shadows_only.append(shape)
+					shape.hide()
+			elif shape.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				shadowed[shape] = shape.cast_shadow
 				shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	await _probe_line("bodies cast no shadow")
+	for shape in shadows_only:
+		if is_instance_valid(shape):
+			shape.show()
 	for shape: Variant in shadowed:
 		if is_instance_valid(shape):
 			(shape as GeometryInstance3D).cast_shadow = shadowed[shape]
@@ -790,6 +850,184 @@ func _process_sample() -> Vector3:
 		processes.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 		physics.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 	return Vector3(_middle(frames), _middle(processes), _middle(physics))
+
+
+## At the fixed arrival view, separate the cost of drawing worn gear from
+## the cost of updating the same visitors. Keep the actors simulating.
+func _probe_visitors(args: PackedStringArray) -> bool:
+	var skins := {}
+	var meshes: Array[GeometryInstance3D] = []
+	for visitor: Variant in _visitors:
+		if not is_instance_valid(visitor):
+			return false
+		var skin: Node = visitor.get_node_or_null("Skin")
+		if skin == null:
+			continue
+		skins[skin] = skin.process_mode
+		var roots: Array = skin._stowed.values()
+		roots.append_array(skin._rig_holders)
+		roots.append_array(skin._frame_parts)
+		roots.append_array(skin._pack_extra)
+		roots.append_array([skin._pack_part, skin._helmet, skin._helmet_clip])
+		for root: Variant in roots:
+			if not is_instance_valid(root):
+				continue
+			for node in root.find_children("*", "GeometryInstance3D", true, false):
+				if node.is_visible_in_tree() and not meshes.has(node):
+					meshes.append(node)
+	print("Visitor probe: %d skins, %d visible gear nodes" % [skins.size(), meshes.size()])
+	if skins.size() != _visitors.size() or meshes.is_empty():
+		push_error("Expected equipped visitor skins. Check --look and warmup.")
+		return false
+	if "--probe-arrival" in args:
+		if not await _probe_arrival(skins, meshes, "--reverse-arrival" in args):
+			return false
+	if "--probe-gear" in args:
+		_probe_gear(skins.keys())
+		return true
+	if "--probe-arrival" in args:
+		return true
+	for phase in ["normal", "gear hidden", "normal", "poses paused", "normal"]:
+		if phase == "gear hidden":
+			for mesh in meshes:
+				mesh.hide()
+		elif phase == "poses paused":
+			for skin: Node in skins:
+				skin.process_mode = Node.PROCESS_MODE_DISABLED
+		await _frames(15)
+		var sample := await _process_sample()
+		print("Visitor probe: %s %.2f ms median, %d draws at end" % [phase, sample.x,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		if phase == "gear hidden":
+			for mesh in meshes:
+				if is_instance_valid(mesh):
+					mesh.show()
+		elif phase == "poses paused":
+			for skin: Node in skins:
+				skin.process_mode = skins[skin]
+	return true
+
+
+## Keep the same equipped stand-ins and look back at the well from each
+## tour stop. Each change has a normal sample on either side. The savings
+## overlap (e.g. pausing clips may also reduce attachment movement).
+func _probe_arrival(skins: Dictionary, meshes: Array[GeometryInstance3D], reverse: bool) -> bool:
+	var players: Array[AnimationPlayer] = []
+	var modifiers: Array[SkeletonModifier3D] = []
+	var limits := {}
+	for skin: Node in skins:
+		if skin._player == null or skin._skeleton == null:
+			push_error("Expected animated visitor skeletons")
+			return false
+		players.append(skin._player)
+		limits[skin] = skin.joint_limits
+		for child in skin._skeleton.get_children():
+			if child is SkeletonModifier3D and child.active:
+				modifiers.append(child)
+	if modifiers.is_empty():
+		push_error("No active skeleton modifiers to measure")
+		return false
+	print("Arrival: %d players, %d modifiers, %d frames per sample" % [
+			players.size(), modifiers.size(), _probe_frames])
+	_main.controller.set_process_unhandled_input(false)
+	for stop: int in ([1, 0] if reverse else [0, 1]):
+		_tour_step(_main.raid, float(stop) / _tour_spots.size())
+		var at := _tour_spots[stop]
+		_main.controller.yaw = atan2(at.x, at.z)
+		await _seconds(3.0)
+		var camera := get_viewport().get_camera_3d()
+		var start := camera.global_transform
+		print("Arrival stop ", stop + 1, " at ", at, " yaw ", _main.controller.yaw)
+		for phase in ["normal", "clips paused", "normal", "modifiers off", "normal", "gear fixed", "normal"]:
+			var local := {}
+			match phase:
+				"clips paused":
+					for player in players:
+						player.pause()
+				"modifiers off":
+					# ActorSkin normally re-enables joint limits on every pose.
+					for skin: Node in skins:
+						skin.joint_limits = null
+					for modifier in modifiers:
+						modifier.active = false
+				"gear fixed":
+					# Keep the draw load. Stop bone motion propagating to
+					# the meshes while the equipment scripts keep running.
+					for mesh: Variant in meshes:
+						if not is_instance_valid(mesh):
+							push_error("Visitor gear changed during probe")
+							return false
+						if not mesh.top_level:
+							local[mesh] = mesh.transform
+							mesh.top_level = true
+			await _frames(15)
+			var sample := await _process_sample()
+			print("Arrival %d %s: %.3f ms, %d draws at end" % [stop + 1, phase, sample.x,
+					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+			match phase:
+				"clips paused":
+					for player in players:
+						if player.is_playing():
+							push_error("Visitor resumed animation during sample")
+							return false
+						player.play()
+				"modifiers off":
+					for modifier in modifiers:
+						modifier.active = true
+					for skin: Node in skins:
+						skin.joint_limits = limits[skin]
+				"gear fixed":
+					for mesh: Variant in local:
+						if not is_instance_valid(mesh):
+							push_error("Visitor gear changed during probe")
+							return false
+						mesh.top_level = false
+						mesh.transform = local[mesh]
+			if camera.global_position.distance_to(start.origin) > 0.1 or camera.global_basis.z.dot(start.basis.z) < 0.9999:
+				push_error("Camera moved during arrival probe")
+				return false
+	return true
+
+
+## Measure synchronous work on the same settled kit. No frame advances,
+## bone animation or drawing between calls. One batch visits every skin
+## once, even the ones that would normally skip this frame.
+func _probe_gear(skins: Array) -> void:
+	var times := {"weapons": [], "worn": [], "visor": [], "rig": [], "attitude": []}
+	for i in 32:
+		var start := Time.get_ticks_usec()
+		for skin: Node in skins:
+			skin._update_stowed()
+			skin._update_switch(0.0)
+			skin._carry_moving()
+		var weapons := Time.get_ticks_usec()
+		for skin: Node in skins:
+			skin._update_frame()
+			skin._update_pack()
+			skin._update_suit_gear()
+			skin._fit_worn()
+		var worn := Time.get_ticks_usec()
+		for skin: Node in skins:
+			skin._update_helmet()
+			skin._update_lamp()
+			skin._update_vitals()
+		var visor := Time.get_ticks_usec()
+		for skin: Node in skins:
+			skin._update_rig(0.0)
+		var rig := Time.get_ticks_usec()
+		for skin: Node in skins:
+			skin._update_glide(0.0)
+		var end := Time.get_ticks_usec()
+		if i > 0:
+			times.weapons.append(weapons - start)
+			times.worn.append(worn - weapons)
+			times.visor.append(visor - worn)
+			times.rig.append(rig - visor)
+			times.attitude.append(end - rig)
+	for part: String in times:
+		var samples: Array = times[part]
+		samples.sort()
+		print("Gear scripts: %s %d us median for %d idle skins" % [part, samples[samples.size() / 2], skins.size()])
 
 
 static func _middle(values: Array[float]) -> float:

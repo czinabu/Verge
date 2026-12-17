@@ -305,6 +305,7 @@ var _tower_glass: Material
 var _stops: Array[Dictionary] = []
 ## The planters' places and colours, and the stages', for `PLAZA_DRESS`.
 var _planters: Array = []
+var _seats: Array[Transform3D] = []
 var _stages: Array = []
 
 ## The deck reads as pale brushed alloy under the twilight: mostly diffuse
@@ -312,8 +313,7 @@ var _stages: Array = []
 ## of mirroring the dark sky, which made it read as black.
 @onready var FLOOR := Look.surface("metal", {"tint": Color(0.85, 0.9, 1.0), "grime": 0.0, "scale": 0.05,
 		"wetness": 0.08, "metal": 0.15, "rough_mult": 1.5})
-@onready var PAVING := Look.surface("metal", {"tint": Color(0.75, 0.8, 0.9), "grime": 0.1, "scale": 0.2,
-		"metal": 0.15, "rough_mult": 1.4})
+@onready var PAVING := PLAZA_DRESS.paving()
 @onready var INLAY := Look.surface("metal", {"tint": Color(0.75, 0.55, 0.3), "grime": 0.3, "scale": 0.3})
 ## Dark glass and metal panels: the hub's buildings. Lit seams, never a grid of
 ## windows (that read as old flats, not sci-fi).
@@ -396,8 +396,8 @@ func _build_environment() -> void:
 		"sun_color": Color(0.75, 0.65, 1.0),
 		"sun_energy": 0.55,
 		"sun_angles": Vector3(-14, 35, 0),
-		"ambient_color": Color(0.5, 0.52, 0.75),
-		"ambient_energy": 1.0,
+		"ambient_color": Color(0.68, 0.72, 0.9),
+		"ambient_energy": 1.25,
 		"saturation": 0.95,
 		"glow": 0.8,
 	})
@@ -416,7 +416,16 @@ func _build_ground() -> void:
 	for i in segments:
 		var bearing := 360.0 * i / segments
 		rail.append(Transform3D(Basis(Vector3.UP, -deg_to_rad(bearing)), _at(RADIUS, bearing) + Vector3(0, 0.55, 0)))
-	_batch(Vector3(TAU * RADIUS / segments + 0.2, 1.1, 0.4), rail, STEEL, true)
+	var span := TAU * RADIUS / segments
+	_batch(Vector3(span + 0.2, 1.1, 0.4), rail, _glass(), true)
+	var posts: Array[Transform3D] = []
+	var caps: Array[Transform3D] = []
+	for panel in rail:
+		caps.append(panel.translated(Vector3.UP * 0.50))
+		for index in 4:
+			posts.append(panel.translated_local(Vector3(span * (index / 4.0 - 0.5), 0, 0)))
+	_batch(Vector3(0.11, 1.08, 0.42), posts, STEEL, false)
+	_batch(Vector3(span + 0.1, 0.10, 0.44), caps, STEEL, false)
 	_slab_ring(RADIUS - 1.0, 0.5, 120, CYAN, 0.06)
 	# The plaza round the spire, paved, with an inlaid ring at its edge.
 	_slab_disc(PLAZA_RING, PAVING)
@@ -490,9 +499,25 @@ func _build_spire() -> void:
 			SolidProp.box(nav_region, Vector3(0.3, PLAZA_DRESS.STAGE_RIG, 0.3), Transform3D(turn,
 					at + turn * Vector3(side * 5.6, 0.4 + PLAZA_DRESS.STAGE_RIG * 0.5, -3.6)))
 		_stages.append([at + Vector3(0, 0.2, 0), yaw, Vector3(12, 0.4, 8)])
+	# One shared convex hull gives the seat a flat top and rounded ends.
+	var seat_shape := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for side: float in [-1.0, 1.0]:
+		for j in 17:
+			var angle := PI * (j / 16.0 - 0.5)
+			var edge := Vector3(side * (1.5 + 0.5 * cos(angle)), 0, 0.5 * sin(angle))
+			points.append(edge)
+			points.append(edge + Vector3.UP * 0.5)
+	seat_shape.points = points
 	for i in 8:
 		var bearing := 360.0 * i / 8.0 + 22.5
-		_box(Vector3(4.0, 0.5, 1.0), _at(21.0, bearing) + Vector3(0, 0.25, 0), STEEL, -deg_to_rad(bearing))
+		var seat := _at(21.0, bearing)
+		var turn := Basis(Vector3.UP, -deg_to_rad(bearing))
+		var body := _solid_shape(seat_shape, seat)
+		body.basis = turn
+		if not Look.enabled:
+			_solid(Vector3(4.0, 0.5, 1.0), seat + Vector3.UP * 0.25, STEEL, -deg_to_rad(bearing), false)
+		_seats.append(Transform3D(turn, seat))
 		var at := _at(25.0, bearing)
 		_part(self, Vector3(0.18, 4.6, 0.18), at + Vector3(0, 2.3, 0), Color(0.25, 0.28, 0.34))
 		_part(self, Vector3(0.9, 0.12, 0.9), at + Vector3(0, 4.66, 0), Color(0.85, 0.95, 1.0), true)
@@ -878,6 +903,7 @@ func _dress_gates(art: Node3D) -> void:
 			var glimpse := Look.gate_window(world.planet_type() if world != null else null,
 					Vector2(8.2, 11.8), color, float(i) * 3.7)
 			glimpse.position = Vector3(0, 5.95, -1.74)
+			(glimpse.material_override as ShaderMaterial).set_shader_parameter("terrace", true)
 			portal.add_child(glimpse)
 			bay["glimpse"] = glimpse
 			# The greybox's lit sheet would stand in front of the glimpse
@@ -1015,6 +1041,10 @@ func _build_shop(entry: Dictionary, at: Vector3, yaw: float, slot := 0) -> void:
 		else:
 			_solid(Vector3(span, h - 0.5, 0.06), f * Vector3(mid, (h + 0.5) * 0.5, 0), _glass(), yaw)
 			_solid(Vector3(span, 0.5, 0.3), f * Vector3(mid, 0.25, 0), DARK, yaw)
+			# Warm sill and recessed light under the fascia, clear of the door.
+			for y: float in [0.48, h - 0.22]:
+				_part(self, Vector3(span - 0.24, 0.055, 0.09), f * Vector3(mid, y, 0.16),
+						Color(1.0, 0.66, 0.28), true, yaw)
 		_solid(Vector3(0.2, h, 0.3), f * Vector3(s * door * 0.5, h * 0.5, 0), STEEL, yaw)
 	if id == "garage":
 		_part(self, Vector3(door, 1.4, 0.15), f * Vector3(0, h - 0.7, 0.1), Color(0.45, 0.47, 0.52), false, yaw)
@@ -1037,7 +1067,7 @@ func _build_shop(entry: Dictionary, at: Vector3, yaw: float, slot := 0) -> void:
 		_part(self, Vector3(w - 4.0, 0.06, 0.4), f * Vector3(0, h - 0.1, z), WARM, true, yaw)
 	# Lit like a shop: one light over the floor and one over the counter, so
 	# the goods and the keeper's face both read from the street.
-	_shop_lights.append([f * Vector3(0, h - 1.4, -d * 0.3), color])
+	_shop_lights.append([f * Vector3(0, 3.2, -0.65), color])
 	_shop_lights.append([f * Vector3(0, h - 1.6, -d * 0.72), color])
 	# The counter, the till on it facing the customer, the keeper behind it.
 	var counter_z := -6.4 if id != "garage" else -7.6
@@ -2122,11 +2152,13 @@ func _dress(art: Node3D) -> void:
 	var beacon := Look.lamp(Color(0.6, 0.95, 1.0), 10.0, 60.0)
 	beacon.position = Vector3(0, float(SPIRE_CREST[0]), 0)
 	art.add_child(beacon)
-	var base := Look.lamp(Color(0.5, 0.9, 1.0), 4.0, 24.0)
+	art.add_child(PLAZA_DRESS.spire_light(SPIRE_SHAFT))
+	PLAZA_DRESS.seats(art, _seats, _planters)
+	var base := Look.lamp(Color(0.5, 0.9, 1.0), 13.0, 24.0)
 	base.position = Vector3(0, 7.5, 0)
 	art.add_child(base)
 	for at in _lamps:
-		var pool := Look.lamp(Color(0.8, 0.9, 1.0).lerp(WARM, 0.4), 5.0, 18.0)
+		var pool := Look.lamp(Color(1.0, 0.72, 0.45), 12.0, 18.0)
 		pool.position = at
 		art.add_child(pool)
 	for at in _foot_lights:
@@ -2141,7 +2173,7 @@ func _dress(art: Node3D) -> void:
 	_dress_buildings(art)
 	# Each shop lit warm inside, a touch of its colour.
 	for light: Array in _shop_lights:
-		var lamp := Look.lamp(WARM.lerp(light[1], 0.12), 6.5, 11.0)
+		var lamp := Look.lamp(Color(1.0, 0.7, 0.42).lerp(light[1], 0.08), 12.0, 12.0)
 		lamp.position = light[0]
 		art.add_child(lamp)
 	var clan := Look.lamp(Color(0.8, 0.5, 1.0), 4.0, 14.0)
@@ -2799,7 +2831,7 @@ func _slab_ring(radius: float, width: float, segments: int, color: Color, height
 
 
 ## A static body holding `shape` at `at`, under the navigation region.
-func _solid_shape(shape: Shape3D, at: Vector3) -> void:
+func _solid_shape(shape: Shape3D, at: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = Actor.LAYER_WORLD
 	body.collision_mask = 0
@@ -2808,6 +2840,7 @@ func _solid_shape(shape: Shape3D, at: Vector3) -> void:
 	col.shape = shape
 	body.add_child(col)
 	nav_region.add_child(body)
+	return body
 
 
 ## Many boxes of one size and material as a single mesh, so a ring of them is

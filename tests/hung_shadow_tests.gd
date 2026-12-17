@@ -11,6 +11,7 @@ static func run(t: Node) -> void:
 	print("Hung shadow: a chassis's still pieces cast one shadow")
 	var was_on := Look.enabled
 	Look.enabled = true
+	await _jetpacks(t)
 	var raid := Raid.new()
 	t.add_child(raid)
 	raid.start(Worlds.get_world("range"), 42, ["rifle_carbine"])
@@ -18,6 +19,63 @@ static func run(t: Node) -> void:
 		await _check(t, raid, kind)
 	raid.queue_free()
 	Look.enabled = was_on
+	await t.frames(2)
+
+
+static func _jetpacks(t: Node) -> void:
+	var raid := Raid.new()
+	t.add_child(raid)
+	raid.set_physics_process(false)
+	raid.world = Worlds.social_world()
+	var seen := {}
+	for id: String in ["jetpack_mk1", "jetpack_mk1", "jetpack_mk2", "jetpack_mk3", "jetpack_mk1"]:
+		var actor := Actor.new()
+		raid.add_child(actor)
+		if raid.player == null:
+			raid.player = actor
+		Loadout.equip(actor, [id])
+		Look.dress_actor_now(actor)
+		await t.frames(5)
+		var pack := actor.find_child("Jetpack", true, false) as Node3D
+		t.check(pack != null, id + " is worn in the plaza")
+		if pack == null:
+			continue
+		var shadow := pack.get_node_or_null("JetpackShadow") as MeshInstance3D
+		if actor == raid.player:
+			t.check(shadow == null, "the camera wearer's jetpack keeps its own shadows")
+			continue
+		t.check(shadow != null and shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
+				id + " has a shadow-only mesh")
+		if shadow == null:
+			continue
+		if seen.has(id):
+			t.check(shadow.mesh == seen[id], "matching jetpacks reuse the shadow mesh")
+		else:
+			t.check(not seen.values().has(shadow.mesh), id + " has its own geometry")
+			seen[id] = shadow.mesh
+		var vertices: PackedVector3Array = MeshArrays.of(shadow.mesh, 0)[Mesh.ARRAY_VERTEX]
+		var count := 0
+		var worst := 0.0
+		var originals := 0
+		var roots: Array[Node3D] = [pack]
+		for nozzle in Look.RigModel.nozzles(pack):
+			roots.append(nozzle.get_parent())
+		for root in roots:
+			for child in root.get_children():
+				if not child is MeshInstance3D or child == shadow:
+					continue
+				var piece := child as MeshInstance3D
+				if piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+					continue
+				originals += 1
+				for s in piece.mesh.get_surface_count():
+					for point: Vector3 in MeshArrays.of(piece.mesh, s)[Mesh.ARRAY_VERTEX]:
+						if count < vertices.size():
+							worst = maxf(worst, (piece.global_transform * point).distance_to(shadow.global_transform * vertices[count]))
+						count += 1
+		t.check(originals > 1 and vertices.size() == count and worst < 0.0001,
+				"%s shadow matches %d original meshes (%d vertices, %.5f m error)" % [id, originals, count, worst])
+	raid.queue_free()
 	await t.frames(2)
 
 
