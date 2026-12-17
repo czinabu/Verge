@@ -4,13 +4,57 @@ Rules for sign-in, encryption, input and movement netcode, lag compensation, the
 broken: read this file before changing anything it covers, and keep it up to
 date in the same PR.
 
+- A secret for each server. A game never shows two servers the same
+  sign-in secret, or whoever runs one could sign in as its players on
+  another (a community server's host on the official servers). It keeps
+  one key that never leaves the computer (`Profile.identity_key`: not in a
+  hello, not in the profile a server of your own is handed) and makes a
+  secret from it for each realm (`Profile.secret_for`, an HMAC of the
+  realm). `ServerTrust.realm` says who a game is to the server a
+  connection reaches: "official" for every official server (they share
+  their accounts), and "server:<certificate>" for any other, the one
+  solo play starts on this computer included, named by the certificate
+  the connection was checked against: never by one the server only
+  claims in an answer, and never by its address, which changes and which
+  one server has several of (a server at home is 127.0.0.1 to its host
+  and a public address to their friends). So a server not met before is
+  sent no secret, token or pass on the unchecked "first" connection; it
+  is asked for its certificate (the same `probe` hello), and the game
+  connects again checked against that certificate ("met") before it
+  signs in. This computer's own servers are met that way each time the
+  game runs and kept until it closes (`ServerTrust.local_met`), so later
+  trips make one connection. A server of your own knows its host by a
+  pass, not by a secret: the game makes one each time it starts, hands
+  it over with the profile (`Profile.host_handoff`, `Main._host_pass`)
+  and shows it as it signs in to this computer (`NetSession.host_pass`,
+  "host" in the hello; `StashService._adopt_host_profile`).
+  `NetSession` takes the secret from
+  `sign_in`, a callable `Main` points at `Profile.sign_in_for`; the plain
+  `secret` is for tests and benches. Anything new that proves who a
+  player is follows the same rule: made per realm, sent only where
+  `ServerTrust.realm` is not "". Older saves held one secret for every
+  server (`Profile.online_secret`), and accounts are kept under it. They
+  move one at a time: the game offers the old secret as "was" beside the
+  new one, only to the realms that have already seen it (the official
+  servers, any on this computer, and the servers it had met when the key
+  was made; `Profile.sign_in_was`), and `StashService.sign_in` moves an account
+  that knows "was" to the new secret, after which the old one and its
+  token sign in no more. Nothing new is ever made from the old secret. A
+  server stops taking old secrets with `--no-old-secrets`
+  (`StashService.takes_old_secrets`), which an official server should once
+  its players have moved, since anyone the old secret was shown to can
+  make the move first; an account left behind moves with a recovery code.
+  A player who trusts a server's changed certificate (the Servers app)
+  carries the account over the same way (`Profile.server_changed`).
+  Checks: `tests/credential_tests.gd`, and `_secret_per_server` in
+  `tests/server_auth_tests.gd`.
 - Signing in is part of the connection (DESIGN.md section 14): a client
   sends its version and sign-in through `SceneMultiplayer.auth_callback`
   (`NetSession._server_auth`, `_client_auth`) and counts as connected only
   once the server accepts, so an old game or a wrong secret never reaches
   the session. Who a player is gets decided in one place,
   `StashService.sign_in_with(credentials)`, by "method": the name and
-  secret, or a token. A sign-in with the secret hands back a token
+  the secret for that server (above), or a token. A sign-in with the secret hands back a token
   (`NetSession.ticket`, kept per address by `main.gd`) that the game shows
   the next server instead of the secret, and that every server of one
   account service accepts; one that has run out is answered `"again":
@@ -45,7 +89,7 @@ date in the same PR.
   `NetSession.UPDATE_URL` from the phone's Servers app. Every connection is
   encrypted with ENet DTLS (`core/net/server_trust.gd`): a server makes its
   own certificate on first start, kept beside the accounts, and a game
-  remembers it per address on first use and warns on the Servers app if it
+  remembers it per address once the server it named lets it in ("met") and warns on the Servers app if it
   changes (never for this computer's own server, nor for official hosts in
   `ServerTrust.OFFICIAL_HOSTS`: those are checked from the first join
   against the certificate built into the game for them,

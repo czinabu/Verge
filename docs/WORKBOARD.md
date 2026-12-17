@@ -8,8 +8,9 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (`register_items` and loot tables in `worlds/ashfront/` and `worlds/frostline/`), the 10 lore fragments as `lore.json` in each world's folder, draft PR. Nothing shows lore in the world yet.
+- 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (frames and attachments in `ItemDB`, the rest in each world's `register_items`, all in their world's loot tables), the 10 lore fragments as `lore.json` in each world's folder, draft PR. Nothing shows lore in the world yet.
 - 2026-12-17: Concourse and home base draft from Gemini (`items_lore_v2.json`, same folder), in the same PR: its 8 lore fragments as `worlds/plaza/lore.json` and `core/base/lore.json`, six of them flagged for canon Caleb has not settled. None of its 20 items fit a system that exists yet (below).
+- 2026-12-17: Credential isolation, draft PR: a sign-in secret for each server (official, each community server, your own), so no server's host can sign in as its players elsewhere; old accounts move on first sign-in. Rules in `docs/systems/online.md`.
 - 2026-12-17: The roadmap, `docs/ROADMAP.md` (the order of the work in four phases; this board keeps the status), docs-only draft PR.
 - 2026-12-17: Codex handover, saved as two draft PRs: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Narrows to Lakeshore, `worlds/frostline/map.gd` only). Backup of the uncommitted checkout in `C:\Users\caleb\projectares-renders\codex-backup`.
 - 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.
