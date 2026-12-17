@@ -15,6 +15,7 @@ const StashService := preload("res://core/account/stash_service.gd")
 const ServerTrust := preload("res://core/net/server_trust.gd")
 const Manifest := preload("res://core/net/net_manifest.gd")
 const KNOWN := "user://test_known_servers.cfg"
+const HANDED := "user://test_auth_host_profile.json"
 
 
 static func run(t: Node) -> void:
@@ -23,8 +24,14 @@ static func run(t: Node) -> void:
 	_manifest_rules(t)
 	_client_answers(t)
 	_trust_rules(t)
+	_what_is_sent(t)
 
-	var pid: int = t._start_server(PORT, ["--bots", "0"] as Array[String])
+	# Started as a player's own server is: handed their profile and a pass.
+	var host_pass := StashService.new_secret()
+	var handed := FileAccess.open(HANDED, FileAccess.WRITE)
+	handed.store_string(JSON.stringify({"player_name": "Hoster", "host_pass": host_pass, "scrip": 4321}))
+	handed.close()
+	var pid: int = t._start_server(PORT, ["--bots", "0", "--host-profile", ProjectSettings.globalize_path(HANDED)] as Array[String])
 	var ada: NetSession = await t._sign_in("Ada", PORT)
 	t.check(ada != null, "a game of this version signs in during the handshake")
 	if ada == null:
@@ -32,6 +39,8 @@ static func run(t: Node) -> void:
 		return
 
 	await _trust_on_first_use(t)
+	await _secret_per_server(t)
+	await _host_is_known(t, host_pass)
 
 	# Another version, or not a game at all, is answered and turned away.
 	var older: Dictionary = await _raw_sign_in(t, {"protocol": NetSession.PROTOCOL - 1, "name": "Olde",
@@ -317,6 +326,139 @@ static func _trust_rules(t: Node) -> void:
 	t.check(old.refused and old.outdated == "server",
 			"a server from before encryption is found out over the plain fallback and called out of date")
 	old.queue_free()
+
+
+## What a game says on each kind of connection: nothing that signs in until
+## the server is known for sure, then the secret for that server alone.
+static func _what_is_sent(t: Node) -> void:
+	var was_path := ServerTrust.known_path
+	ServerTrust.known_path = KNOWN
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(KNOWN))
+	var friend := ServerTrust.pem_of(ServerTrust.identity("user://test_other_identity", false)[1])
+	var asked: Array[String] = []
+	var session := NetSession.new()
+	session.player_name = "Mara"
+	session.ticket = "a-token"
+	session.host_pass = "a-pass-for-this-computer"
+	session.sign_in = func(realm: String, _local: bool) -> Dictionary:
+		asked.append(realm)
+		return Profile.sign_in_for(realm)
+	for host: String in ["203.0.113.9", "127.0.0.1"]:
+		session._join_host = host
+		for mode: String in ["first", "probe", "plain"]:
+			session._join_mode = mode
+			var hello := session._hello()
+			t.check(not hello.has("secret") and not hello.has("token") and not hello.has("was") and not hello.has("name")
+					and not hello.has("host") and asked.is_empty(),
+					"a \"%s\" connection to %s, not met, carries no secret, token or pass" % [mode, host])
+	session._join_host = "203.0.113.9"
+	session._join_mode = "first"
+	t.check(session._hello().get("probe", false) and session.realm == "",
+			"it asks that server for its certificate instead")
+	session._join_mode = "met"
+	session._met = friend
+	session.ticket = ""
+	var signed := session._hello()
+	t.check(signed.get("secret", "") == Profile.secret_for(ServerTrust.realm_of(friend))
+			and session.realm == ServerTrust.realm_of(friend) and asked == [ServerTrust.realm_of(friend)]
+			and not signed.has("host"),
+			"once checked against that certificate, it signs in with the secret for that server")
+	session._join_host = "127.0.0.1"
+	signed = session._hello()
+	t.check(signed.get("secret", "") == Profile.secret_for(ServerTrust.realm_of(friend))
+			and signed.get("host", "") == session.host_pass,
+			"this computer's own server the same way, and only it is shown the host's pass")
+	session.free()
+	ServerTrust.known_path = was_path
+	Profile.identity_key = ""
+
+
+## Against a real server: a game shows it the secret it keeps for that
+## server alone, and only once the connection is checked against the
+## server's certificate; an account an older game made under its one secret
+## moves to it (docs/systems/online.md, "A secret for each server").
+static func _secret_per_server(t: Node) -> void:
+	var was_path := ServerTrust.known_path
+	ServerTrust.known_path = KNOWN
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(KNOWN))
+	ServerTrust.trust_loopback = false
+	var server_cert := X509Certificate.new()
+	server_cert.load(t.NET_ACCOUNTS.path_join("server_identity").path_join(ServerTrust.CERT_FILE))
+	var server_pem := ServerTrust.pem_of(server_cert)
+	var here := ServerTrust.realm_of(server_pem)
+	var old := StashService.new_secret()
+	var mine := StashService.new_secret()
+	var asked: Array[String] = []
+
+	# A game that keeps a secret per server meets this one for the first time.
+	var nova: NetSession = t._new_client("Nova")
+	nova.secret = ""
+	nova.sign_in = func(realm: String, _local: bool) -> Dictionary:
+		asked.append(realm)
+		return {"secret": mine}
+	t.check(await _joined(t, nova) and nova._join_mode == "met" and asked == [here] and nova.realm == here
+			and ServerTrust.known("127.0.0.1") == server_pem,
+			"a server never met is shown a secret only on a connection checked against its certificate, made for it")
+	await t._leave(nova)
+
+	# An account an older game made, under the secret it showed everyone.
+	var olde: NetSession = t._new_client("Olde", old)
+	t.check(await _joined(t, olde), "an older game's account, made under the one secret it had")
+	await t._leave(olde)
+	asked.clear()
+	var moved: NetSession = t._new_client("Olde")
+	moved.secret = ""
+	moved.sign_in = func(realm: String, _local: bool) -> Dictionary:
+		asked.append(realm)
+		return {"secret": mine, "was": old}
+	t.check(await _joined(t, moved) and moved._join_mode == "pinned" and asked == [here],
+			"moves to the secret for this server when its player signs in with both")
+	await t._leave(moved)
+	var replay: NetSession = t._new_client("Olde", old)
+	t.check(not await _joined(t, replay), "after which the old secret signs in no more")
+	replay.get_parent().queue_free()
+	var again: NetSession = t._new_client("Olde", mine)
+	t.check(await _joined(t, again), "and the new one does, alone")
+	await t._leave(again)
+
+	ServerTrust.trust_loopback = true
+	ServerTrust.known_path = was_path
+	var home: NetSession = await t._sign_in("Tofu", PORT)
+	t.check(home != null and home._join_mode == "met" and home.realm == here
+			and ServerTrust.local_met("127.0.0.1", PORT) == server_pem,
+			"this computer's own server is the same server by its certificate, joined straight away once met")
+	await t._leave(home)
+
+
+## A server of your own knows you by the pass it was handed with your
+## profile, which your game shows only to this computer.
+static func _host_is_known(t: Node, host_pass: String) -> void:
+	var was_path := ServerTrust.known_path
+	ServerTrust.known_path = KNOWN
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(KNOWN))
+	ServerTrust.trust_loopback = false
+	var far: NetSession = t._new_client("Hoster")
+	far.host_pass = host_pass
+	t.check(await _joined(t, far) and int(far.account.get("scrip", 0)) != 4321,
+			"a server that is not on this computer is never shown the host's pass")
+	await t._leave(far)
+	ServerTrust.trust_loopback = true
+	ServerTrust.known_path = was_path
+	var host: NetSession = t._new_client("Hoster")
+	host.host_pass = host_pass
+	t.check(await _joined(t, host) and int(host.account.get("scrip", 0)) == 4321,
+			"your own server takes on the profile it was handed when the game that signs in shows its pass")
+	await t._leave(host)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(HANDED))
+
+
+## Joins the test server with `session`: whether it signed in.
+static func _joined(t: Node, session: NetSession) -> bool:
+	var state := {"failed": false}
+	session.failed.connect(func(_reason: String) -> void: state.failed = true)
+	session.join("127.0.0.1", PORT)
+	await t._wait_until(func() -> bool: return state.failed or not session.account.is_empty(), 600)
+	return not session.account.is_empty()
 
 
 ## Against a real server: the first join remembers its certificate, the next

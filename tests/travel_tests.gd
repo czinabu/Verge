@@ -27,12 +27,17 @@ static func _handoff(t: Node) -> void:
 	Profile.equip("primary", "dmr_longshot")
 	Profile.equip("frame", "frame_bulwark")
 	Profile.scrip = 777
-	var secret := Profile.get_online_secret()
+	var secret := Profile.secret_for("server:a-test")
+	var key := Profile.identity_key
+	var host_pass := Accounts.new_secret()
 	var service := Accounts.new()
 	service.persist = false
-	service.host_profile = Profile.to_dict()
+	service.host_profile = Profile.host_handoff(host_pass)
+	t.check(key.length() >= 32 and key not in str(service.host_profile) and secret not in str(service.host_profile)
+			and not service.host_profile.has("online_secret"),
+			"the server is handed your profile and a pass to know you by, never the key or a secret")
 	check_stranger(t, service)
-	var signed := service.sign_in("Wren", secret)
+	var signed := service.sign_in("Wren", secret, "", host_pass)
 	var me := service.snapshot(str(signed.get("account_id", "")))
 	t.check(signed.get("ok", false) and me.loadout == Profile.loadout and me.loadout.primary == "dmr_longshot"
 			and me.loadout.frame == "frame_bulwark"
@@ -41,13 +46,13 @@ static func _handoff(t: Node) -> void:
 	t.check(service.host_profile.is_empty(), "the hand-over happens once")
 	service.equip(signed.account_id, "primary", "rifle_carbine")
 	service.change_scrip(signed.account_id, 23)
-	service.sign_in("Wren", secret)
+	service.sign_in("Wren", secret, "", host_pass)
 	me = service.snapshot(signed.account_id)
 	t.check(me.loadout.primary == "rifle_carbine" and int(me.scrip) == 800,
 			"signing in again (the next world on that server) keeps what you did there")
 	Profile.adopt_account(me)
 	t.check(Profile.equipped("primary") == "rifle_carbine" and Profile.equipped("frame") == "frame_bulwark"
-			and Profile.scrip == 800 and Profile.player_name == "Wren" and Profile.online_secret == secret,
+			and Profile.scrip == 800 and Profile.player_name == "Wren" and Profile.identity_key == key,
 			"and the profile takes it back, keeping who you are")
 	t.check(StashRules.CARRIED.all(func(key: String) -> bool: return Profile.to_dict().has(key) and me.has(key)),
 			"every carried key is in both the profile and the account snapshot")
@@ -57,21 +62,21 @@ static func _handoff(t: Node) -> void:
 	Profile.equip("primary", "dmr_longshot")
 	var handed := "user://test_host_profile.json"
 	var file := FileAccess.open(handed, FileAccess.WRITE)
-	file.store_string(JSON.stringify(Profile.to_dict()))
+	file.store_string(JSON.stringify(Profile.host_handoff(host_pass)))
 	file.close()
 	service.host_profile_file = handed
-	service.sign_in("Wren", secret)
+	service.sign_in("Wren", secret, "", host_pass)
 	me = service.snapshot(signed.account_id)
 	t.check(me.loadout.primary == "dmr_longshot" and not FileAccess.file_exists(handed),
 			"a server kept running takes the profile as it is when you head out again, once")
 	service.equip(signed.account_id, "primary", "rifle_carbine")
-	service.sign_in("Wren", secret)
+	service.sign_in("Wren", secret, "", host_pass)
 	t.check(service.snapshot(signed.account_id).loadout.primary == "rifle_carbine",
 			"and the next sign-in on it (the next world) keeps what you did there")
 	var spoof := FileAccess.open(handed, FileAccess.WRITE)
-	spoof.store_string(JSON.stringify(Profile.to_dict().merged({"online_secret": "not-the-host"}, true)))
+	spoof.store_string(JSON.stringify(Profile.host_handoff(Accounts.new_secret())))
 	spoof.close()
-	service.sign_in("Wren", secret)
+	service.sign_in("Wren", secret, "", host_pass)
 	t.check(service.snapshot(signed.account_id).loadout.primary == "rifle_carbine",
 			"a hand-over that is not the host's own is never taken")
 	DirAccess.remove_absolute(handed)

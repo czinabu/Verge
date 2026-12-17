@@ -5033,7 +5033,11 @@ world run as its own program without the secret going to every one.
 **Sign-in.** Official servers move to Steam (or Epic) login through
 GodotSteam (MIT), checked on the server with the store's web service. That
 brings account recovery, bans and protection against stolen accounts.
-Friends' servers can keep the name and secret. A store login is one more
+Friends' servers can keep the name and secret. The secret is the game's
+own for each server (one for the official servers, one for each friend's
+server, one for a server of your own), made from a key that stays on the
+computer, so nobody who runs a server can sign in as its players on
+another (built; `docs/systems/online.md`). A store login is one more
 "method" of `StashService.sign_in_with` that ends in an account id; nothing
 past that call changes, and the token above is handed out the same way.
 

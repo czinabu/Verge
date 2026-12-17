@@ -156,6 +156,19 @@ shows the code it had and the one it shows now. Tell your friends the code
 from the log so they can compare before they press **Trust it and join**.
 Keep the volume, and the certificate stays the same.
 
+The certificate is also how each player's game knows which server yours
+is: it signs in to yours with a secret it shows no other server, so
+nobody who runs another server can sign in as your players here, and you
+cannot as them anywhere else. A player who presses **Trust it and join**
+after the certificate changed keeps their account.
+
+Accounts made by a game from before that (one secret for every server)
+move by themselves the first time their player signs in with a newer
+game. Once your players have, you can start the server with
+`--no-old-secrets` so the old secret moves nobody any more; a player who
+comes back later then moves their account with a recovery code from the
+phone's Servers app.
+
 ## Everyday tasks
 
 Log in with `ssh root@<address>` and `cd verge` first.
