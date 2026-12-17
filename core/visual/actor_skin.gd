@@ -627,12 +627,17 @@ var offscreen_near_step := 3
 ## and one coming into frame, are never held back. View only.
 var far_poses_per_frame := 8
 ## Someone else standing about in a safe zone (`Actor.at_rest`, stepped
-## less often for it, `WorldDef.rest_thin`) is posed this many frames apart
-## at the most, however near: an idle breath posed at a third of the frame
-## rate never shows, and the crowd standing at the Concourse's arrival well
-## was most of its frame (performance.md). Moving, they are posed by
-## distance again on the next frame. View only, the same in both views.
-var rest_pose_step := 3
+## less often for it, `WorldDef.rest_thin`) is posed at most every
+## `rest_pose_steps[i]` frames within `rest_pose_ranges[i]` seen metres (the
+## camera's zoom counted, as `detail_ranges`), the last step past the last
+## range. Each pose moves every bone and the gear hung on it (some 470
+## nodes), so the crowd standing at the Concourse's arrival well, posed as
+## often as people walking, was most of its frame (performance.md). Up
+## close the idle breath keeps a smooth beat; past 15 m it moves less than
+## a pixel a pose. Moving, they are posed by distance again at their next
+## pose. View only, the same in both views.
+var rest_pose_ranges: Array[float] = [6.0, 15.0]
+var rest_pose_steps: Array[int] = [2, 6, 24]
 ## Drawn as a baked copy now (`FarBodies`): out of sight and not posed.
 var far := false
 ## Times this body has been posed, so a look is known before it is baked.
@@ -913,7 +918,8 @@ var _detail_delta := 0.0
 var _offscreen := false
 var _safe_bystander := false
 ## Posed less than every frame for standing still near the camera
-## (`rest_pose_step`), not for distance: outside `far_poses_per_frame`.
+## (`rest_pose_steps`), not for distance: outside `far_poses_per_frame`,
+## and posed at once when it moves.
 var _rest_paced := false
 ## Weapon meshes whose shadows are off while the body is far (`_gear_shadows`).
 var _unshadowed: Array[GeometryInstance3D] = []
@@ -1300,7 +1306,8 @@ func _process(delta: float) -> void:
 		_aim_cannon()
 	_detail_delta += delta
 	_detail_wait += 1
-	var arrived := _returning or (_offscreen and _comes_into_frame())
+	# One posed rarely for standing still is posed at once when it moves.
+	var arrived := _returning or (_offscreen and _comes_into_frame()) or (_rest_paced and not actor.at_rest())
 	_returning = false
 	if not arrived and (_detail_wait < _detail_every or (_detail_every > 1 and not _rest_paced and not _take_pose_budget())):
 		# Stowed gear rides the bones, not the hidden weapon holder. Preserve
@@ -1387,9 +1394,8 @@ func detail_step() -> int:
 			return offscreen_step * 2
 		return offscreen_near_step if seen < ranges[0] else offscreen_step
 	# Someone standing about in a safe zone, stepped every few ticks for it
-	# (`WorldDef.rest_thin`), is posed every `rest_pose_step` frames at the
-	# most however near (`rest_pose_step`).
-	var least := rest_pose_step if _safe_bystander and actor.tick_every > 1 and actor.at_rest() else 1
+	# (`WorldDef.rest_thin`), is posed by `rest_pose_steps` however near.
+	var least := rest_pose_step(seen) if _safe_bystander and actor.tick_every > 1 and actor.at_rest() else 1
 	for i in ranges.size():
 		if seen < ranges[i]:
 			var step: int = detail_steps[mini(i, detail_steps.size() - 1)]
@@ -1397,7 +1403,17 @@ func detail_step() -> int:
 			# and leaves the far poses' share to bodies far off.
 			_rest_paced = least > step
 			return maxi(step, least)
-	return detail_steps[-1]
+	_rest_paced = least > detail_steps[-1]
+	return maxi(detail_steps[-1], least)
+
+
+## How many frames apart someone standing about in a safe zone is posed
+## at the most, `seen` metres off (`rest_pose_ranges`).
+func rest_pose_step(seen: float) -> int:
+	for i in mini(rest_pose_ranges.size(), rest_pose_steps.size()):
+		if seen < rest_pose_ranges[i]:
+			return maxi(rest_pose_steps[i], 1)
+	return maxi(rest_pose_steps[-1], 1) if not rest_pose_steps.is_empty() else 1
 
 
 ## Whether any of the body is inside `camera`'s view: a ball round it as

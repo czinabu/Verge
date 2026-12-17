@@ -26,7 +26,8 @@ extends Node
 ## builds can be compared on the same battle (with `--fixed-fps 60` the
 ## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
 ## `--world plaza` measures the Concourse with its crowd and `--players <n>`
-## stand-ins (`_start_social`), touring its districts.
+## stand-ins (`_start_social`), touring its districts (`--spots 2`: only the
+## arrival well's two).
 ## `--probe-arrival` holds the first two views toward the well and samples
 ## visitor clips, modifiers and gear motion separately (`--probe-frames`).
 ## Add `--reverse-arrival` to visit the second stop first. `--probe-gear`
@@ -301,6 +302,11 @@ func _start_social(raid: Raid, warmup: float) -> bool:
 	await _seconds(warmup)
 	_tour = true
 	_tour_spots.assign(SOCIAL_SPOTS)
+	# `--spots <n>`: tour only the first n (2: the arrival well, where the
+	# stand-ins stand), to measure or profile the crowd's own cost.
+	var spots := int(_arg(args, "--spots", "0"))
+	if spots > 0:
+		_tour_spots.resize(mini(spots, _tour_spots.size()))
 	print("Frame bench: touring %d spots in %s" % [_tour_spots.size(), _world_id])
 	return true
 

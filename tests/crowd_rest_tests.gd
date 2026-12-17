@@ -5,8 +5,12 @@ extends RefCounted
 ## moment they move. A heading that reads back wrapped (a yaw of 4.9 as
 ## -1.4) is not written again every tick, which dirtied the whole body.
 
+const SkinScript := preload("res://core/visual/actor_skin.gd")
+
+
 static func run(t: Node) -> void:
 	_check_schedules(t)
+	_check_pose_pacing(t)
 	await _check_rest(t)
 
 
@@ -26,6 +30,14 @@ static func _check_schedules(t: Node) -> void:
 			"the Concourse thins other players by distance as it thins its locals")
 	t.check(plaza.thin_step(200.0, false) == 6 and plaza.thin_step(200.0, true) == 6,
 			"far off, standing still never steps more often than distance says")
+
+
+static func _check_pose_pacing(t: Node) -> void:
+	var skin: Node3D = SkinScript.new()
+	t.check(skin.rest_pose_step(3.0) == 2, "someone standing close by is posed every other frame, so a breath stays smooth")
+	t.check(skin.rest_pose_step(10.0) == 6, "standing a few metres off, every sixth frame")
+	t.check(skin.rest_pose_step(40.0) == 24, "standing past 15 m, where a breath is under a pixel, rarely")
+	skin.free()
 
 
 static func _check_rest(t: Node) -> void:
@@ -59,5 +71,15 @@ static func _check_rest(t: Node) -> void:
 	t.check(not actor.at_rest(), "told to turn, it is no longer at rest")
 	actor.cmd.yaw = 4.9
 	await t.frames(5)
+	t.check(actor.at_rest(), "facing where it was again, it is at rest")
+	actor.cmd.emote = 1
+	t.check(not actor.at_rest(), "an emote is not at rest, so it is posed smoothly")
+	actor.cmd.emote = 0
+	actor.cmd.phone = true
+	t.check(not actor.at_rest(), "looking at the phone is not at rest")
+	actor.cmd.phone = false
+	actor.toy_in_hand = "ball"
+	t.check(not actor.at_rest(), "holding a toy is not at rest")
+	actor.toy_in_hand = ""
 	actor.queue_free()
 	floor_body.queue_free()

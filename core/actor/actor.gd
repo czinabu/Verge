@@ -1050,12 +1050,18 @@ func hit_from_behind(info: DamageInfo) -> bool:
 
 ## Standing still with nothing asked of it: resting on a plain floor
 ## (`_after_move`), not told to move, turn, jump, crouch or stand, fire or
-## block. A client steps such a body less often in a safe zone
-## (`WorldDef.rest_thin`), and steps it fully again the tick this ends.
+## block, switch weapons, and showing nothing (an emote, the watch, the
+## phone, an inspect, a toy, the helmet on its way off or on). A client
+## steps such a body less often in a safe zone (`WorldDef.rest_thin`) and
+## poses it less often (`ActorSkin.rest_pose_steps`), and both go back to
+## full the moment this ends.
 func at_rest() -> bool:
 	return _rest_ok and cmd.move == Vector2.ZERO and not cmd.jump and not cmd.primary \
 			and not cmd.secondary and cmd.crouch == crouched and not is_dead and vehicle == null \
-			and not seated and absf(angle_difference(rotation.y, cmd.yaw)) <= YAW_SAME
+			and not seated and absf(angle_difference(rotation.y, cmd.yaw)) <= YAW_SAME \
+			and cmd.emote == 0 and not cmd.watch_up and not cmd.phone and not cmd.inspect \
+			and cmd.switch_weapon == -1 and toy_in_hand == "" \
+			and helmet_stow == (1.0 if cmd.helmet_off and visor.enabled else 0.0)
 
 
 ## Whether this tick's move can be the last one's again (`rest_skip`):
