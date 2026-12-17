@@ -1,0 +1,32 @@
+{
+	"about": "Readable lore fragments. Drafted by Gemini (items_lore_v2.json, 2026-12-17); nothing places or shows them yet. A fragment with a \"flag\" invents or contradicts canon and waits on Caleb before it is used.",
+	"fragments": [
+		{
+			"id": "concourse_gate_plaque",
+			"object": "Brass plaque bolted beside Gate One",
+			"title": "Five Arches, One Rule",
+			"text": "The five world gates were raised before the deck even had guardrails. Ashfront, Frostline, and the three beyond all hum on the same violet frequency, anchored deep into the megacity spine. Nobody remembers who poured the foundations, only the pact carved into the threshold: weapons lock cold on the Concourse. Whatever grudges you carry back through the shimmer stay on the far side of the arch.",
+			"flag": "Says five gates (Ashfront, Frostline and 'three beyond'); launch opens two, and the count is Caleb's call."
+		},
+		{
+			"id": "concourse_lounge_menu",
+			"object": "Scratched acrylic menu on a lounge table",
+			"title": "Permanent Dusk Barter List",
+			"text": "No credits, no tabs, no corporate scrip. If you want a hot synth-cup or a dry booth overlooking the lower neon lanes, bring something useful from the outside. Spare wire, clean filters, or a good story about where the storms are shifting. The sky above the Concourse never gets darker than bruise-violet, so stop asking what time it is and sit down before your next drop.",
+			"flag": "'No corporate scrip' and barter-only contradict the game's scrip currency."
+		},
+		{
+			"id": "concourse_holo_poster",
+			"object": "Flickering cyan holo-poster near the rail",
+			"title": "Watch Your Wrist",
+			"text": "Your wrist watch is your manifest, your tether, and your only honest witness. Keep the casing clean and the band tight before you step onto the gate apron. If a trader offers you a swap on the deck, check the seal twice—the Concourse is safe from bullets, not from bad bargains. Show off your rig all you like, runner, just remember what paid for it."
+		},
+		{
+			"id": "concourse_deck_graffiti",
+			"object": "Faded magenta stencil on a support pillar",
+			"title": "The Sixth Pad",
+			"text": "Count the power conduits under the Concourse deck if you ever get bored waiting for your squad. Five feed the active world gates, glowing steady in cyan and magenta. The sixth runs straight into a sealed bulkhead beneath the lounge floor, humming just loud enough to rattle your boots. Someone bolted it shut in a hurry, and nobody here is eager to pry it open.",
+			"flag": "Invents canon: a sixth sealed conduit under the lounge. Not adopted without Caleb."
+		}
+	]
+}
