@@ -198,6 +198,12 @@ func _ready() -> void:
 	_attachment("grip_glacier", "Glacier Grip", Rarity.UNCOMMON, 300, "grip", false,
 			{"model": "angled_grip", "mult": {"move_spread_deg": 0.6, "ads_time": 1.2}},
 			"Wrapped for gloved hands: much steadier on the move, slower to come up to the eye.")
+	_attachment("muzzle_cryo_vent", "Cryo-Vent Barrel", Rarity.UNCOMMON, 280, "muzzle", false,
+			{"model": "booster", "mult": {"spread_deg": 0.88, "move_spread_deg": 0.9, "recoil_kick_deg": 1.1}},
+			"A fluted survey barrel that draws the cold over the chamber. Tighter shots, a little more kick.")
+	_attachment("grip_amber_coil", "Amber-Coil Stabilizer", Rarity.RARE, 620, "grip", false,
+			{"model": "vertical_grip", "mult": {"ads_time": 0.85, "recoil_kick_deg": 0.8, "reload_time": 1.1}},
+			"A heated sleeve that keeps numb fingers tight on the gun. Quicker to the eye and less kick, slower reloads.")
 
 	# Melee. Every melee item is tagged "one_handed" or "two_handed": light
 	# one-handers move faster, two-handers slower but stagger and break armor
@@ -531,6 +537,10 @@ func _ready() -> void:
 			"Plans for a heated armor frame that keeps out the cold.", ["expedition"])
 	_blueprint("bp_grip_glacier", "Glacier Grip Blueprint", Rarity.RARE, 250,
 			"Plans for a grip that holds steady on the move.", ["expedition"])
+	_blueprint("bp_muzzle_cryo_vent", "Cryo-Vent Barrel Blueprint", Rarity.RARE, 250,
+			"Plans for a cold-vented barrel that tightens your shots.", ["expedition"])
+	_blueprint("bp_grip_amber_coil", "Amber-Coil Stabilizer Blueprint", Rarity.RARE, 300,
+			"Plans for a heated grip sleeve that steadies the kick.", ["expedition"])
 	# The Spore Marsh's: melee options from its hollows (DESIGN.md "Spore Marsh").
 	_blueprint("bp_blade_hook", "Hookblade Blueprint", Rarity.RARE, 250,
 			"Plans for a hooked marsh blade that bites from behind.", ["expedition"])

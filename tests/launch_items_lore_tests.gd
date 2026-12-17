@@ -5,6 +5,8 @@ extends RefCounted
 ## kind it claims, that some loot table in its world can hand it out, and
 ## that the lore files parse. The test runner finds this file by itself.
 
+const Crafting := preload("res://core/progression/crafting.gd")
+
 const ITEMS := {
 	"ashfront": {
 		"ashfront_slag_baffle": "muzzle", "ashfront_cinder_drum": "magazine",
@@ -14,7 +16,7 @@ const ITEMS := {
 		"ashfront_crucible_token": "relic",
 	},
 	"frostline": {
-		"frost_cryo_vent": "muzzle", "frost_amber_stabilizer": "grip",
+		"bp_muzzle_cryo_vent": "expedition", "bp_grip_amber_coil": "expedition",
 		"frost_basalt_parka": "armor", "frost_warden_harness": "armor",
 		"frost_ember_ration": "heal", "frost_basalt_shard": "material",
 		"frost_amber_filament": "material", "frost_brass_astrolabe": "relic",
@@ -45,13 +47,18 @@ static func run(t: Node) -> void:
 			"the parka and the harness keep out the cold, the harness more")
 	# An attachment fits a gun through `Gun.fit`: it must scale the gun.
 	var gun := Gun.new()
-	for id: String in ["ashfront_slag_baffle", "ashfront_cinder_drum", "frost_cryo_vent", "frost_amber_stabilizer"]:
+	for id: String in ["ashfront_slag_baffle", "ashfront_cinder_drum", "muzzle_cryo_vent", "grip_amber_coil"]:
 		var before := {}
 		var mult: Dictionary = ItemDB.item_stats(id).get("mult", {})
 		for key: String in mult:
 			before[key] = float(gun.get(key))
 		t.check(not mult.is_empty() and before.size() == mult.size(), "%s scales a gun's own stats" % id)
 	gun.free()
+	# Frostline's attachments are new options (DESIGN.md "Frostline"): made
+	# from its blueprints, never found.
+	for id: String in ["muzzle_cryo_vent", "grip_amber_coil"]:
+		t.check(Crafting.has_recipe(id) and ItemDB.has_tag(Crafting.blueprint_of(id), "expedition"),
+				"%s is crafted from an expedition blueprint" % id)
 
 
 ## Every item id any of the world's loot tables lists (its consts ending in

@@ -186,7 +186,6 @@ const CACHE_TABLE := [
 	{"id": "frost_basalt_shard", "weight": 8.0},
 	{"id": "frost_ember_ration", "weight": 6.0},
 	{"id": "frost_basalt_parka", "weight": 2.5},
-	{"id": "frost_cryo_vent", "weight": 1.5},
 ]
 
 ## Outpost roofs need a flight rig to reach.
@@ -212,7 +211,8 @@ const ROOFTOP_TABLE := [
 	{"id": "bp_frame_thermal", "weight": 1.5},
 	{"id": "bp_grip_glacier", "weight": 1.5},
 	{"id": "upgrade_data", "weight": 2.0},
-	{"id": "frost_amber_stabilizer", "weight": 2.5},
+	{"id": "bp_muzzle_cryo_vent", "weight": 1.5},
+	{"id": "bp_grip_amber_coil", "weight": 1.5},
 	{"id": "frost_brass_astrolabe", "weight": 2.0},
 ]
 
@@ -232,6 +232,8 @@ const RELAY_TABLE := [
 	{"id": "chip_barrier", "weight": 12.0},
 	# Rare like the Ice Axe, so up here with it, not on the floor.
 	{"id": "frost_warden_harness", "weight": 6.0},
+	{"id": "bp_muzzle_cryo_vent", "weight": 3.0},
+	{"id": "bp_grip_amber_coil", "weight": 3.0},
 ]
 
 ## Inside the Engine: what crafting runs on, Engine Coils most of all, the
@@ -248,6 +250,8 @@ const ENGINE_TABLE := [
 	{"id": "bp_frame_thermal", "weight": 1.5},
 	{"id": "bp_grip_glacier", "weight": 1.5},
 	{"id": "frost_amber_filament", "weight": 4.0},
+	{"id": "bp_muzzle_cryo_vent", "weight": 1.0},
+	{"id": "bp_grip_amber_coil", "weight": 1.0},
 ]
 
 const WARDEN_DROPS := [
@@ -366,17 +370,11 @@ func register_items() -> void:
 			"ability": "guard_hook", "ability_windup": 0.45, "ability_recover": 0.35, "ability_radius": 3.0,
 			"ability_damage": 8.0, "ability_knock": 8.0, "ability_cooldown": 12.0, "ability_stamina": 18.0},
 			"Long heavy lunge and a hard dive slam. Built for closing distance on open ice.")
-	# Gemini's launch draft (`items_lore_v1.json`) in the game's own units;
-	# the lore is in `lore.json` beside this file. The cold reaches gear only
+	# Gemini's launch draft (`items_lore_v1.json`) in the game's own units
+	# (its two attachments are expedition blueprints in `ItemDB`); the lore is in `lore.json` beside this file. The cold reaches gear only
 	# through a frame's "insulation" (`Raid._tick_cold`), so the draft's
 	# warmers, flare, mantle and warming drinks wait on a carried-heat system
 	# (see `docs/WORKBOARD.md`); the ration keeps only its heal for now.
-	ItemDB.register("frost_cryo_vent", "Cryo-Vent Barrel", ItemDB.Rarity.UNCOMMON, 280, ["attachment", "muzzle"],
-			{"model": "booster", "mult": {"spread_deg": 0.88, "move_spread_deg": 0.9, "recoil_kick_deg": 1.1}},
-			"A fluted survey barrel that draws the glacier's chill over the chamber. Tighter shots, a little more kick.")
-	ItemDB.register("frost_amber_stabilizer", "Amber-Coil Stabilizer", ItemDB.Rarity.RARE, 620, ["attachment", "grip"],
-			{"model": "vertical_grip", "mult": {"ads_time": 0.85, "recoil_kick_deg": 0.8, "reload_time": 1.1}},
-			"A heated sleeve that keeps numb fingers tight on the gun. Quicker to the eye and less kick, slower reloads.")
 	ItemDB.register("frost_basalt_parka", "Basalt-Weave Parka", ItemDB.Rarity.COMMON, 300, ["armor", "frame_light"],
 			{"armor": 35.0, "weight": 5.5, "insulation": 0.3},
 			"Light: 35 armor at 5.5 kg. A quilted expedition shell that keeps out 30% of the cold.")
