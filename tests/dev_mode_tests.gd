@@ -129,16 +129,17 @@ static func run(t: Node) -> void:
 	service.persist = false
 	service.dev_host = true
 	var host_secret := StashService.new_secret()
-	service.host_profile = {"player_name": "Dev Host", "online_secret": host_secret}
-	var host_id: String = service.sign_in("Dev Host", host_secret).account_id
+	var host_pass := StashService.new_secret()
+	service.host_profile = {"player_name": "Dev Host", "host_pass": host_pass}
+	var host_id: String = service.sign_in("Dev Host", host_secret, "", host_pass).account_id
 	var friend_id: String = service.sign_in("Dev Friend", StashService.new_secret()).account_id
 	var spoofed := StashService.new()
 	spoofed.persist = false
 	spoofed.dev_host = true
-	spoofed.host_profile = {"player_name": "Dev Host", "online_secret": host_secret}
-	var faker: String = spoofed.sign_in("Dev Host", StashService.new_secret()).account_id
+	spoofed.host_profile = {"player_name": "Dev Host", "host_pass": host_pass}
+	var faker: String = spoofed.sign_in("Dev Host", StashService.new_secret(), "", StashService.new_secret()).account_id
 	t.check("helm_ember_mk2" not in spoofed.snapshot(faker).stash,
-			"signing in with the host's name but not their secret gets no dev stash")
+			"signing in with the host's name but not their pass gets no dev stash")
 	var host_view := service.snapshot(host_id)
 	t.check("helm_ember_mk2" in host_view.stash and host_view.scrip == DevEconomy.MAX_SCRIP,
 			"a dev server gives the host's account everything and max scrip")
