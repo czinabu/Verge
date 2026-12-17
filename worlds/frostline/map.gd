@@ -360,6 +360,11 @@ var _camp := Vector3.ZERO
 ## `bot_count` markers at the start, so a mix of both factions comes first.
 var _bot_spots: Array[Dictionary] = []
 var _weather: Node3D
+# Blue Divide study. Never tint the cached Glacier ground or the lake sheet.
+var _divide_rock: ShaderMaterial
+var _divide_falls: ShaderMaterial
+var _divide_amount := 0.0
+var _divide_mood: Look.WarMood
 ## The cold heard (view only; null where `Look` is off): the wind off the
 ## ice, the Engine's hum under it and the ice groaning far off.
 var _soundscape: Soundscape
@@ -503,6 +508,8 @@ func _process(_delta: float) -> void:
 	_light_heart()
 	# The snow blows round whoever is looking, not over the whole valley.
 	var camera := get_viewport().get_camera_3d()
+	if camera != null and _divide_rock != null:
+		_divide_light(camera.global_position)
 	if camera != null and is_instance_valid(_weather):
 		# None falls inside the Engine.
 		_weather.visible = not inside_engine(camera.global_position)
@@ -512,6 +519,32 @@ func _process(_delta: float) -> void:
 				camera.global_position.z)
 
 
+# Keep the cold fill along the valley and its shelves. Return to the original
+# Glacier light as the lake opens up. WarMood still owns the sky and storm.
+func _divide_light(eye: Vector3) -> void:
+	if eye.z <= LAKE_Z and _divide_amount == 0.0:
+		return
+	var amount := smoothstep(LAKE_Z, float(BEACONS[2]["z"]), eye.z)
+	amount *= 1.0 - smoothstep(280.0, 295.0, eye.z)
+	var beyond := absf(eye.x - centre(eye.z)) - half_width(eye.z)
+	amount *= 1.0 - smoothstep(SHELF_TO, RIM_TO + 8.0, beyond)
+	amount *= 1.0 - smoothstep(SHELF + 6.0, RIM, eye.y - floor_at(eye.z))
+	if amount == _divide_amount:
+		return
+	_divide_amount = amount
+	var rock_a: Color = planet.ground.rock_a
+	var rock_b: Color = planet.ground.rock_b
+	_divide_rock.set_shader_parameter("rock_a", rock_a.lerp(Color("2e4052"), amount))
+	_divide_rock.set_shader_parameter("rock_b", rock_b.lerp(Color("202c3b"), amount))
+	_divide_rock.set_shader_parameter("cap_on_slopes", lerpf(planet.ground.cap_on_slopes, 0.065, amount))
+	_divide_falls.set_shader_parameter("tint", Color.WHITE.lerp(Color("9cddf6"), amount))
+	if _divide_mood != null:
+		var base: Color = planet.calm.ambient_color
+		var fill := base.lerp(Color("6086b4"), amount)
+		_divide_mood.calm.ambient_color = fill
+		_divide_mood.env.ambient_light_color = fill.lerp(_divide_mood.storm.ambient_color, _divide_mood.storm_shown)
+
+
 func _build_environment() -> void:
 	# A war that ended long ago: a cold grey day over the snow, the
 	# Glacier's low sun pale behind cloud, and a blue haze down the valley. The only warm colours
@@ -519,6 +552,7 @@ func _build_environment() -> void:
 	# mood is the heart of a whiteout (DESIGN.md "Frostline"): the sun gone
 	# to a pale smear, a body a shape at 30 m and gone by 70 m.
 	Planet.atmosphere(self, planet)
+	_divide_mood = get_node_or_null("WarMood") as Look.WarMood
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
 		# A low sun throws long shadows: reach far enough to keep them.
@@ -1745,6 +1779,7 @@ func _build_vents() -> void:
 ## The warm beacons: a mast to stand by (no random numbers, so the layout
 ## around them is the same as without them).
 func _build_beacons() -> void:
+	var striped := _divide_mast() if Look.enabled else STEEL
 	for beacon: Dictionary in BEACONS:
 		var z: float = beacon["z"]
 		var at := _ground(Vector2(centre(z) + float(beacon["off"]), z))
@@ -1753,7 +1788,7 @@ func _build_beacons() -> void:
 		marker.set_meta("name", beacon["name"])
 		marker.set_meta("radius", BEACON["radius"])
 		_add_warmth(at, BEACON)
-		_box(Vector3(0.5, 5.0, 0.5), at + Vector3(0, 2.5, 0), STEEL)
+		_box(Vector3(0.5, 5.0, 0.5), at + Vector3(0, 2.5, 0), striped if z > LAKE_Z else STEEL)
 		# The heat lamp the dressing hangs on top (`_dress_beacons`).
 		SolidProp.box(nav_region, Vector3(1.1, 0.5, 1.1), Transform3D(Basis.IDENTITY, at + Vector3(0, 5.2, 0)))
 
@@ -1936,6 +1971,9 @@ func _dress_walls(art: Node3D) -> void:
 	var placed := {}
 	var ice := {}
 	var mat := Planet.ground_material(planet)
+	_divide_rock = mat.duplicate() as ShaderMaterial
+	var ice_mat := Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.11})
+	_divide_falls = ice_mat.duplicate() as ShaderMaterial
 	for n in _band.size():
 		var piece := _band[n]
 		var body: Node3D = piece["body"]
@@ -1959,13 +1997,14 @@ func _dress_walls(art: Node3D) -> void:
 	for key: String in placed:
 		var node := _band_field(key.get_slice(":", 0), placed[key])
 		if node != null:
-			node.material_override = mat
+			# The glacier head keeps its own material.
+			node.material_override = _divide_rock if int(key.get_slice(":", 1)) >= -1 else mat
 			node.visibility_range_end = 1400.0
 			art.add_child(node)
 	for key: String in ice:
 		var node := _band_field(key, ice[key])
 		if node != null:
-			node.material_override = Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.11})
+			node.material_override = _divide_falls
 			art.add_child(node)
 
 
@@ -2303,6 +2342,29 @@ func _dress_warmth(art: Node3D) -> void:
 	art.add_child(_steam(_camp + Vector3(0, 1.0, 0), 0.6))
 
 
+## A single amber collar below the lamp, drawn in the existing mast's UVs.
+## The three approach masts share this strip and need no extra surfaces.
+func _divide_mast() -> StandardMaterial3D:
+	var band := Gradient.new()
+	band.offsets = PackedFloat32Array([0.0, 0.105, 0.215, 1.0])
+	band.colors = PackedColorArray([Color.BLACK, Color.WHITE, Color.BLACK, Color.BLACK])
+	band.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	var strip := GradientTexture2D.new()
+	strip.width = 1
+	strip.height = 64
+	strip.fill_to = Vector2.DOWN
+	strip.gradient = band
+	var mast := StandardMaterial3D.new()
+	mast.albedo_color = Color("324259")
+	mast.roughness = 0.78
+	mast.emission_enabled = true
+	mast.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	mast.emission_texture = strip
+	mast.emission = Color("ff710b")
+	mast.emission_energy_multiplier = 1.35
+	return mast
+
+
 ## Each beacon wears a heat lamp at the top of its mast and a ring of light
 ## on the snow round it, the size of the ground you hold to power it up.
 func _dress_beacons(art: Node3D) -> void:
@@ -2312,9 +2374,13 @@ func _dress_beacons(art: Node3D) -> void:
 	glow.emission = Color(1.0, 0.55, 0.2)
 	glow.emission_energy_multiplier = 2.5
 	var radius: float = BEACON["radius"]
+	var amber_head := _glow(Color("ff640d"), 2.2)
 	for at in _beacons:
-		art.add_child(_visual_box(Vector3(1.1, 0.5, 1.1), at + Vector3(0, 5.2, 0), glow))
-		var lamp := Look.lamp(Color(1.0, 0.6, 0.25), 4.0, radius * 2.0)
+		var approach := at.z > LAKE_Z
+		var head := amber_head if approach else glow
+		art.add_child(_visual_box(Vector3(1.1, 0.5, 1.1), at + Vector3(0, 5.2, 0), head))
+		var amber := Color("ff963e") if approach else Color(1.0, 0.6, 0.25)
+		var lamp := Look.lamp(amber, 5.0 if approach else 4.0, radius * 2.0)
 		lamp.position = at + Vector3(0, 5.6, 0)
 		art.add_child(lamp)
 		for k in 16:
