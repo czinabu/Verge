@@ -522,6 +522,11 @@ static func _wait_for_nav(t: Node, nav: RID, spot: Vector3, raid: Node) -> void:
 	# old regions left: count from the first frame they are gone.
 	var clean_from := -1
 	while Time.get_ticks_msec() < until:
+		# Nobody is inside, so a woken pocket would go back to sleep after
+		# `Raid.POCKET_SLEEP_AFTER` and send its guards away: 900 frames at
+		# `--fixed-fps 60`, which a slower machine's bake outlasts. The test
+		# stands in for a player walking through, so they stay awake.
+		_keep_engine_awake(raid)
 		if clean_from < 0 and _only_regions_of(nav, raid):
 			clean_from = NavigationServer3D.map_get_iteration_id(nav)
 		if clean_from >= 0 and NavigationServer3D.map_get_iteration_id(nav) > clean_from \
@@ -546,6 +551,16 @@ static func _only_regions_of(nav: RID, raid: Node) -> bool:
 static func _engine_guards(raid: Raid) -> Array:
 	return raid._guards.filter(func(g: Dictionary) -> bool:
 		return str((g.marker as Node3D).get_meta("pocket", "")).begins_with("engine"))
+
+
+## Keeps the Engine's woken pockets from counting toward sleep, as a
+## player near them would.
+static func _keep_engine_awake(raid: Node) -> void:
+	if not raid is Raid:
+		return
+	for key: Variant in (raid as Raid)._pockets:
+		if str(key).begins_with("engine"):
+			(raid as Raid)._pockets[key].idle = 0.0
 
 
 ## Nobody is inside to wake the garrison's pockets: wake them all, as a
