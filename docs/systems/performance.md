@@ -342,7 +342,7 @@ The view (each frame, on the main thread):
   person median 14.33 to 13.25 ms (68.5 to 73.3 fps), 1% worst 29.0 to
   26.9 ms, slowest tick 7.1 to 4.8 ms, the two arrival stops 18.6 to 15.6
   and 16.7 to 14.2 ms. Third person 14.83 to 14.26 ms, 1% worst 29.0 to
-  32.5 (one noisy round; 29.0 to 25.9 in the other), tick 7.0 to 5.0 ms,
+  32.5 (one noisy round at 39.1 ms; both builds slower that round), tick 7.0 to 5.0 ms,
   stops 20.0 to 16.6 and 17.6 to 15.4. Renderer CPU (5.0 to 5.7 ms) and
   GPU (1.7) unchanged; peak draws about 5,400 to 4,900. Still over the
   11 ms median at the arrival well: what is left there is posing the near
