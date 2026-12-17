@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (`register_items` and loot tables in `worlds/ashfront/` and `worlds/frostline/`), the 10 lore fragments as `lore.json` in each world's folder, draft PR. Nothing shows lore in the world yet.
 - 2026-12-17: The roadmap, `docs/ROADMAP.md` (the order of the work in four phases; this board keeps the status), docs-only draft PR.
 - 2026-12-17: Codex handover, saved as two draft PRs: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Narrows to Lakeshore, `worlds/frostline/map.gd` only). Backup of the uncommitted checkout in `C:\Users\caleb\projectares-renders\codex-backup`.
 - 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.
@@ -20,6 +21,12 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 Nothing is waiting right now. When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
 
 - (none)
+
+## Waiting on a system (from Gemini's item draft)
+
+- Carried warmth (Frostline): Pocket Ember Core, Thermal Beacon Flare, Stilled-Core Mantle, Amber-Marrow Flask, and the Ember-Spiced Ration's warmth. Needs items that restore `body_heat`.
+- Stamina and toxin drinks, sprint boost: Soot-Clear Draught, the Redline Ampoule's sprint. Ash protection: Ash-Storm Rebreather. Climbing: Iron Slag-Hook.
+- Lore objects you pick up and read on the phone (the text is in each world's `lore.json`).
 
 ## Paused
 

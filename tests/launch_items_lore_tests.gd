@@ -1,0 +1,98 @@
+extends RefCounted
+## The `launch_items_lore` checks: Ashfront's and Frostline's own items and
+## lore from Gemini's launch draft (`items_lore_v1.json`). The content checker
+## already reads every stat; this makes sure each item is registered as the
+## kind it claims, that some loot table in its world can hand it out, and
+## that the lore files parse. The test runner finds this file by itself.
+
+const ITEMS := {
+	"ashfront": {
+		"ashfront_slag_baffle": "muzzle", "ashfront_cinder_drum": "magazine",
+		"ashfront_rivet_plate": "armor", "ashfront_slag_guard": "armor",
+		"ashfront_trench_ampoule": "heal", "ashfront_forge_slag": "material",
+		"ashfront_ignition_core": "material", "ashfront_legion_signet": "relic",
+		"ashfront_crucible_token": "relic",
+	},
+	"frostline": {
+		"frost_cryo_vent": "muzzle", "frost_amber_stabilizer": "grip",
+		"frost_basalt_parka": "armor", "frost_warden_harness": "armor",
+		"frost_ember_ration": "heal", "frost_basalt_shard": "material",
+		"frost_amber_filament": "material", "frost_brass_astrolabe": "relic",
+	},
+}
+## A word each world's lore must name at least once: its landmark.
+const LANDMARKS := {"ashfront": ["Forge"], "frostline": ["Stilled Engine", "beacon"]}
+
+
+static func run(t: Node) -> void:
+	print("Launch items and lore")
+	for world_id: String in ITEMS:
+		var world := Worlds.get_world(world_id)
+		t.check(world != null, "%s is found" % world_id)
+		if world == null:
+			continue
+		var tabled := _tabled_ids(world)
+		for id: String in ITEMS[world_id]:
+			var tag: String = ITEMS[world_id][id]
+			t.check(ItemDB.has_item(id) and ItemDB.has_tag(id, tag), "%s is registered as a %s" % [id, tag])
+			t.check(ItemDB.item_description(id) != "", "%s has a description" % id)
+			t.check(id in tabled, "%s is in one of %s's loot tables" % [id, world_id])
+		_check_lore(t, world_id)
+	# Frostline's frames keep out the cold through the one stat the cold reads.
+	t.check(float(ItemDB.item_stats("frost_basalt_parka").get("insulation", 0.0)) > 0.0
+			and float(ItemDB.item_stats("frost_warden_harness").get("insulation", 0.0))
+			> float(ItemDB.item_stats("frost_basalt_parka").get("insulation", 0.0)),
+			"the parka and the harness keep out the cold, the harness more")
+	# An attachment fits a gun through `Gun.fit`: it must scale the gun.
+	var gun := Gun.new()
+	for id: String in ["ashfront_slag_baffle", "ashfront_cinder_drum", "frost_cryo_vent", "frost_amber_stabilizer"]:
+		var before := {}
+		var mult: Dictionary = ItemDB.item_stats(id).get("mult", {})
+		for key: String in mult:
+			before[key] = float(gun.get(key))
+		t.check(not mult.is_empty() and before.size() == mult.size(), "%s scales a gun's own stats" % id)
+	gun.free()
+
+
+## Every item id any of the world's loot tables lists (its consts ending in
+## TABLE or DROPS).
+static func _tabled_ids(world: WorldDef) -> Array:
+	var out := []
+	var consts: Dictionary = (world.get_script() as Script).get_script_constant_map()
+	for name: String in consts:
+		if not (name.ends_with("TABLE") or name.ends_with("DROPS")) or not consts[name] is Array:
+			continue
+		for row: Variant in consts[name]:
+			if row is Dictionary and (row as Dictionary).has("id"):
+				out.append(row["id"])
+	return out
+
+
+static func _check_lore(t: Node, world_id: String) -> void:
+	var path := "res://worlds/%s/lore.json" % world_id
+	var file := FileAccess.open(path, FileAccess.READ)
+	t.check(file != null, "%s has a lore file" % world_id)
+	if file == null:
+		return
+	var data: Variant = JSON.parse_string(file.get_as_text())
+	t.check(data is Dictionary and (data as Dictionary).get("fragments") is Array, "%s's lore parses" % world_id)
+	if not data is Dictionary:
+		return
+	var fragments: Array = data.get("fragments", [])
+	t.check(fragments.size() >= 5, "%s has five lore fragments" % world_id)
+	var ids := {}
+	var landmark := false
+	for f: Variant in fragments:
+		var ok: bool = f is Dictionary
+		for key: String in ["id", "object", "title", "text"]:
+			ok = ok and str((f as Dictionary).get(key, "")) != ""
+		t.check(ok, "a %s lore fragment has an id, object, title and text" % world_id)
+		if not ok:
+			continue
+		t.check(not ids.has(f.id), "lore id %s is used once" % f.id)
+		ids[f.id] = true
+		var words := str(f.text).split(" ", false).size()
+		t.check(words >= 40 and words <= 80, "lore %s is 40 to 80 words (%d)" % [f.id, words])
+		for name: String in LANDMARKS[world_id]:
+			landmark = landmark or str(f.text).contains(name)
+	t.check(landmark, "%s's lore names its landmark" % world_id)

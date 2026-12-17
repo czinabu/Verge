@@ -181,6 +181,12 @@ const CACHE_TABLE := [
 	{"id": "optic_reflex", "weight": 2.0},
 	{"id": "grip_vertical", "weight": 1.5},
 	{"id": "mag_extended", "weight": 1.5},
+	# The valley's own (`register_items`): stone off the cliffs, the
+	# expedition's tins and parkas, and its survey barrels.
+	{"id": "frost_basalt_shard", "weight": 8.0},
+	{"id": "frost_ember_ration", "weight": 6.0},
+	{"id": "frost_basalt_parka", "weight": 2.5},
+	{"id": "frost_cryo_vent", "weight": 1.5},
 ]
 
 ## Outpost roofs need a flight rig to reach.
@@ -206,6 +212,8 @@ const ROOFTOP_TABLE := [
 	{"id": "bp_frame_thermal", "weight": 1.5},
 	{"id": "bp_grip_glacier", "weight": 1.5},
 	{"id": "upgrade_data", "weight": 2.0},
+	{"id": "frost_amber_stabilizer", "weight": 2.5},
+	{"id": "frost_brass_astrolabe", "weight": 2.0},
 ]
 
 ## The top of the relay mast: the best and most exposed loot on the map, and
@@ -222,6 +230,8 @@ const RELAY_TABLE := [
 	{"id": "bp_grip_glacier", "weight": 4.0},
 	{"id": "frame_trooper", "weight": 13.0},
 	{"id": "chip_barrier", "weight": 12.0},
+	# Rare like the Ice Axe, so up here with it, not on the floor.
+	{"id": "frost_warden_harness", "weight": 6.0},
 ]
 
 ## Inside the Engine: what crafting runs on, Engine Coils most of all, the
@@ -237,6 +247,7 @@ const ENGINE_TABLE := [
 	{"id": "upgrade_data", "weight": 3.0},
 	{"id": "bp_frame_thermal", "weight": 1.5},
 	{"id": "bp_grip_glacier", "weight": 1.5},
+	{"id": "frost_amber_filament", "weight": 4.0},
 ]
 
 const WARDEN_DROPS := [
@@ -355,6 +366,31 @@ func register_items() -> void:
 			"ability": "guard_hook", "ability_windup": 0.45, "ability_recover": 0.35, "ability_radius": 3.0,
 			"ability_damage": 8.0, "ability_knock": 8.0, "ability_cooldown": 12.0, "ability_stamina": 18.0},
 			"Long heavy lunge and a hard dive slam. Built for closing distance on open ice.")
+	# Gemini's launch draft (`items_lore_v1.json`) in the game's own units;
+	# the lore is in `lore.json` beside this file. The cold reaches gear only
+	# through a frame's "insulation" (`Raid._tick_cold`), so the draft's
+	# warmers, flare, mantle and warming drinks wait on a carried-heat system
+	# (see `docs/WORKBOARD.md`); the ration keeps only its heal for now.
+	ItemDB.register("frost_cryo_vent", "Cryo-Vent Barrel", ItemDB.Rarity.UNCOMMON, 280, ["attachment", "muzzle"],
+			{"model": "booster", "mult": {"spread_deg": 0.88, "move_spread_deg": 0.9, "recoil_kick_deg": 1.1}},
+			"A fluted survey barrel that draws the glacier's chill over the chamber. Tighter shots, a little more kick.")
+	ItemDB.register("frost_amber_stabilizer", "Amber-Coil Stabilizer", ItemDB.Rarity.RARE, 620, ["attachment", "grip"],
+			{"model": "vertical_grip", "mult": {"ads_time": 0.85, "recoil_kick_deg": 0.8, "reload_time": 1.1}},
+			"A heated sleeve that keeps numb fingers tight on the gun. Quicker to the eye and less kick, slower reloads.")
+	ItemDB.register("frost_basalt_parka", "Basalt-Weave Parka", ItemDB.Rarity.COMMON, 300, ["armor", "frame_light"],
+			{"armor": 35.0, "weight": 5.5, "insulation": 0.3},
+			"Light: 35 armor at 5.5 kg. A quilted expedition shell that keeps out 30% of the cold.")
+	ItemDB.register("frost_warden_harness", "Beacon Warden Harness", ItemDB.Rarity.RARE, 950, ["armor", "frame_medium"],
+			{"armor": 80.0, "weight": 13.0, "insulation": 0.55, "heat_signature": 1.3},
+			"Medium: 80 armor at 13 kg, veined with amber heat tubes that keep out 55% of the cold. Bright on thermal.")
+	ItemDB.register("frost_ember_ration", "Ember-Spiced Ration", ItemDB.Rarity.COMMON, 45, ["consumable", "heal"],
+			{"heal": 25.0}, "A self-heating tin of expedition stew. Heals 25.")
+	ItemDB.register("frost_basalt_shard", "Glacier Basalt Shard", ItemDB.Rarity.COMMON, 35, ["material"], {},
+			"Volcanic stone off the valley cliffs. Holds heat far longer than ordinary rock.")
+	ItemDB.register("frost_amber_filament", "Ancient Amber Filament", ItemDB.Rarity.EPIC, 1000, ["material"], {},
+			"Glowing wire pried from the Engine's conduits. It pulses warm in the deepest frost.")
+	ItemDB.register("frost_brass_astrolabe", "Frozen Brass Astrolabe", ItemDB.Rarity.RARE, 450, ["relic"], {},
+			"An engraved survey dial whose needle stays locked on the silent machine up the valley.")
 
 
 func create_map() -> Node3D:

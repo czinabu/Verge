@@ -1,0 +1,35 @@
+{
+	"about": "Readable lore fragments found in the world. Drafted by Gemini (items_lore_v1.json, 2026-12-17); nothing places or shows them yet.",
+	"fragments": [
+		{
+			"id": "frost_beacon_manual",
+			"object": "laminated field plate",
+			"title": "Four Amber Lights",
+			"text": "Four heated warm beacons anchor the valley floor between the basalt cliffs, and they are the only reliable way out of Frostline. When the blue-grey squalls drop in, follow their amber glow before frostbite steals your strength. Each beacon burns deep thermal fuel to thaw extraction corridors, though their light draws every desperate scavenger within three ridges. Warmth saves you, but it also announces you."
+		},
+		{
+			"id": "frost_stilled_engine_log",
+			"object": "frost-cracked logbook page",
+			"title": "Up-Valley Silence",
+			"text": "We reached the Stilled Engine before dusk, its colossal rings locked solid in glacial ice. Whatever ancient builders raised that machine meant it to warm the entire valley, yet its heart went cold centuries ago. Even frozen, faint amber filaments still pulse inside the lower vents. Our survey team thinks the four warm beacons were built to siphon its leftover heat. Nobody dares restart it."
+		},
+		{
+			"id": "frost_expedition_radio",
+			"object": "frozen radio log",
+			"title": "Beacon Three Cutout",
+			"text": "Expedition Lead to Basecamp, do you read? Whiteout hit the eastern glacier twenty minutes early. Our sled overturned on the basalt scree and we lost half the ember cores. Two scouts are stumbling toward Beacon Three, but my wrist watch shows their core heat dropping fast. If anyone hears this channel, leave thermal flares at the cairn and keep the fire burning."
+		},
+		{
+			"id": "frost_climber_tag",
+			"object": "etched alloy dog tag",
+			"title": "Basalt Ridge Cache",
+			"text": "Scout Maren, Valley Survey Four. I cached our spare basalt-weave parkas beneath the western overhang before the glacier cracked behind us. The cold out here does not kill fast; it slows your hands until you cannot chamber a round or strike a flare. Stay moving between the cliffs, trust your gear, and never let the blue-grey dusk catch you without a live ember."
+		},
+		{
+			"id": "frost_warden_plate",
+			"object": "amber-stamped brass plate",
+			"title": "Warden's Oath",
+			"text": "Maintain the four warm beacons above all else. When raiders strip the fuel cells, the glacier reclaims the valley before sunrise. Every lamp kept lit buys another squad a road home through the ice. Check the seals, clear the rime from the amber lenses, and guard the perimeter. In Frostline, fire is not comfort; it is the only border between breath and stone."
+		}
+	]
+}
