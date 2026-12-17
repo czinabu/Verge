@@ -34,6 +34,11 @@ play with two real players.
   snapshots or backups. *Claude (Fable, approved)*
 - Break `core/net/net_session.gd` up by responsibility, one slice a PR,
   behaviour unchanged. *Claude (Fable for the netcode slices; tell Caleb first)*
+- ChatGPT art pilot: about three key assets spread across the launch
+  places (Concourse, Ashfront, Frostline, Home Base), each checked against
+  the asset specs (tris, LODs, collision) and measured against the frame
+  budget before it enters the repo. Its own thread. *ChatGPT art; Claude
+  writes the prompts, imports and measures*
 - Run the official server on Caleb's machine and point the game at it by
   default ([hosting](hosting.md)). *Claude, with Caleb*
 
@@ -48,9 +53,9 @@ play it with friends and set the numbers.
   concept references*
 - Player identity and movement pass: armor, helmets and rigs read well in
   a crowd and up close, same body in both views. *Claude*
-- First ChatGPT hero asset pilot: one Spore Marsh creature or prop, checked
-  against the asset specs (tris, LODs, collision) before it enters the
-  repo. *ChatGPT art; Claude writes the prompt and imports*
+- Scale up ChatGPT key art one launch world at a time, if the pilot
+  passed on look and frame budget. *ChatGPT art; Claude prompts, imports
+  and measures*
 - Laptop check: 60 fps on Low from Caleb's F9 recording. *Claude*
 - Friends playtest on the official server, then tune prices, drop rates
   and balance from the life log. *Caleb, Claude; ChatGPT reviews clips*
