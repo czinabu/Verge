@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-17: Astra pilot for launch-world art: waiting on ChatGPT (see below); import, before/after shots and frame numbers land in the same draft PR.
+- 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-17: The roadmap, `docs/ROADMAP.md` (the order of the work in four phases; this board keeps the status), docs-only draft PR.
 - 2026-12-17: Codex handover, saved as two draft PRs: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Narrows to Lakeshore, `worlds/frostline/map.gd` only). Backup of the uncommitted checkout in `C:\Users\caleb\projectares-renders\codex-backup`.
 - 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.
@@ -19,8 +19,6 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## Waiting on ChatGPT / Gemini
 
 Nothing is waiting right now. When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
-
-- 2026-12-17, ChatGPT (Astra): pilot of three hero models for the launch worlds (Ashfront's Forge, the Concourse's world gate arch, Frostline's warm beacon), each a Blender Python script exporting a `.glb`. Prompts and reference shots: `astra-pilot/` in the project folder (`prompts.md`). Optional Gemini concept for the Forge first. Results go to `astra-pilot/returns/`; Claude imports, fits to budget and shows before and after in this PR.
 
 ## Paused
 
