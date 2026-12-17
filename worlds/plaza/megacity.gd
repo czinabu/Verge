@@ -50,6 +50,7 @@ const UNDERCITY := [260.0, 700.0, 180, -330.0, -45.0]
 ## Air lanes: [radius, height, craft, speed]. Each is flown both ways, the
 ## two streams a few metres apart.
 const LANES := [
+	[264.0, -21.0, 32, 32.0],
 	[290.0, 85.0, 46, 55.0],
 	[340.0, -60.0, 50, 70.0],
 	[420.0, 120.0, 60, 65.0],
@@ -97,11 +98,14 @@ func _init(p_seed: int, p_rim: float) -> void:
 static func material_for(near := false) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = MEGACITY_SHADER
+	mat.set_shader_parameter("window_glow", 0.86)
+	mat.set_shader_parameter("band_glow", 1.35)
+	mat.set_shader_parameter("haze_reach", 510.0)
 	if near:
 		# Up close the haze barely touches them, and the floors are a size
 		# that reads against a person.
 		mat.set_shader_parameter("haze_max", 0.5)
-		mat.set_shader_parameter("lit_share", 0.4)
+		mat.set_shader_parameter("lit_share", 0.30)
 		mat.set_shader_parameter("band_every", 30.0)
 		mat.set_shader_parameter("band_glow", 1.4)
 		mat.set_shader_parameter("bay", 1.1)

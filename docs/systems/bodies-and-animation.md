@@ -369,6 +369,11 @@ date in the same PR.
   slung weapon hangs on the hips with the pack, so they keep apart however
   the back bends), each moved to sit snug over the body, armor and other gear under it
   (`ActorSkin._fit_worn`, see gear.md). These are view-only copies; the weapon's own node stays on the hand.
+  The skin compares the final seated or flying transform before writing
+  its root. An identical write dirties every descendant. The sling and
+  the held model also keep their transforms while settled. Always compare
+  against the actual node so a draw, dismount or displaced grip resets
+  correctly. `idle_gear` counts child transform notifications.
   A switch is shown as the hand putting one away and drawing the next
   (`ActorSkin._update_switch`, reaching through `WeaponArm.override_point`),
   but only the view waits: the actor switches at once. The holster key (Z)

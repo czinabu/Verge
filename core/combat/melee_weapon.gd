@@ -1990,9 +1990,15 @@ func _animate(delta: float) -> void:
 			pose = lerpf(SIDE_SWING_TO, REST_POSE, t)
 			roll = -side * WINDUP_ROLL * (1.0 - t)
 			offset.x = side * SIDE_REACH * (1.0 - t)
-	visual.rotation.z = lerp_angle(visual.rotation.z, roll, 1.0 - exp(-follow * delta))
-	visual.rotation.x = lerp_angle(visual.rotation.x, pose, 1.0 - exp(-maxf(follow, 40.0) * delta))
-	visual.position = visual.position.lerp(offset, 1.0 - exp(-follow * delta))
+	var weight := 1.0 - exp(-follow * delta)
+	var turn := visual.rotation
+	turn.z = lerp_angle(turn.z, roll, weight)
+	turn.x = lerp_angle(turn.x, pose, 1.0 - exp(-maxf(follow, 40.0) * delta))
+	if turn != visual.rotation:
+		visual.rotation = turn
+	var at := visual.position.lerp(offset, weight)
+	if at != visual.position:
+		visual.position = at
 
 
 ## +1 for the actor's left, -1 for the right, 0 for overhead.

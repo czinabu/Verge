@@ -45,9 +45,18 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		["wide", Vector3(0, 2.4, line + 44.0), Vector3(0, 7.5, line)],
 		["open_first", Vector3(first + 3.0, 1.8, line + 13.0), Vector3(first, 5.5, line)],
 		["open_second", Vector3(first + 22.0 - 3.0, 1.8, line + 13.0), Vector3(first + 22.0, 5.5, line)],
-		["sealed", Vector3(-first - 2.0, 1.8, line + 13.0), Vector3(-first, 5.5, line)],
 		["console", Vector3(first + 6.4, 1.7, line + 8.0), Vector3(first + 6.4, 1.2, line + 4.0)],
 	]
+	# In development the last arch also offers a destination. Use the
+	# live bay list rather than labelling that world a sealed shutter.
+	var bays: Array = raid.map.gate_bays()
+	for index in range(2, bays.size()):
+		var bay: Dictionary = bays[index]
+		var at: Vector3 = bay.at
+		var label := "sealed" if bay.portal == null else str(bay.world_id)
+		views.append([label, at + Vector3(-2, 1.8, 13), at + Vector3(0, 5.5, 0)])
+		if bay.portal == null:
+			break
 	for v: Array in views:
 		camera.look_at_from_position(v[1], v[2])
 		await vc._settle(30)
@@ -66,7 +75,6 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
 	# A pulse halfway up the first gate's panels, its doorway lit, as when
 	# someone has just stepped in.
-	var bays: Array = raid.map.gate_bays()
 	if not bays.is_empty():
 		var bay: Dictionary = bays[0]
 		for part: GeometryInstance3D in bay["meters"] + bay["fins"]:

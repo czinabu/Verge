@@ -187,6 +187,8 @@ static func run(t: Node) -> void:
 	t.check(glimpse.name == "Glimpse" and glimpse.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			and (glimpse.material_override as ShaderMaterial).shader == GateLook.WINDOW_SHADER,
 			"a glimpse is one shadowless sheet with the window shader")
+	t.check(not (glimpse.material_override as ShaderMaterial).get_shader_parameter("terrace"),
+			"shared travel windows keep their original contrast")
 	glimpse.free()
 	var one := GateLook.meter(Vector2(3, 10), Color.ORANGE, 24)
 	var two := GateLook.meter(Vector2(3, 10), Color.ORANGE, 24)

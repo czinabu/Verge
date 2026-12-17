@@ -1227,6 +1227,48 @@ static func _still_piece(piece: MeshInstance3D, root: Node3D) -> bool:
 	return at == root
 
 
+## RigModel builds identical rigid geometry for each jetpack item. Only the
+## shell and the two fixed bell assemblies share this shadow. Fitted straps,
+## the display and the flames on the markers retain their own visibility.
+var _jetpack_shadows := {}
+
+
+func combine_jetpack_shadow(pack: Node3D, id: String) -> void:
+	var roots: Array[Node3D] = [pack]
+	for nozzle in RigModel.nozzles(pack):
+		var bell := nozzle.get_parent() as Node3D
+		if bell != null and not roots.has(bell):
+			roots.append(bell)
+	var pieces: Array[MeshInstance3D] = []
+	for root in roots:
+		for child in root.get_children():
+			if child is MeshInstance3D and _hung_casts(child, pack):
+				pieces.append(child)
+	if pieces.size() < 2:
+		return
+	if not _jetpack_shadows.has(id):
+		var parts := []
+		for piece in pieces:
+			var place := _relative(pack, piece)
+			for s in piece.mesh.get_surface_count():
+				var source := MeshArrays.of(piece.mesh, s)
+				# Keep positions and normals for shadow bias. Materials and UVs
+				# belong to the original meshes, which still draw normally.
+				var arrays := []
+				arrays.resize(Mesh.ARRAY_MAX)
+				for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_INDEX]:
+					arrays[slot] = source[slot]
+				parts.append([arrays, place])
+		_jetpack_shadows[id] = _joined_mesh(parts, null)
+	var shadow := MeshInstance3D.new()
+	shadow.name = "JetpackShadow"
+	shadow.mesh = _jetpack_shadows[id]
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	pack.add_child(shadow)
+	for piece in pieces:
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 ## Still pieces hung on a skeleton's bones (`BoneAttachment3D`s, an exo
 ## suit's struts and joints, a walker's hull) as one shadow-only skinned
 ## surface: each piece's vertices placed where it sits on its bone and
