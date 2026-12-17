@@ -139,7 +139,12 @@ date in the same PR.
   a lit threshold) lit in its world's colour (`Look.gate_color`, from the
   planet's storm, so it is right headless too), with the world's crest on
   both pillars (`GateLook.crest`, an emblem picked from the planet's
-  weather); a sealed arch is barred with clamped beams over blast doors
+  weather). Where `Look` draws, the frame is ChatGPT's model
+  (`assets/buildings/plaza/gate.glb`, three levels at 40 and 110 m); its
+  glow strips take the world's colour. Collision never comes from the
+  model: `GATE_SOLIDS` (copied from its guide boxes, checked by
+  `tests/astra_models_tests.gd`, opening kept clear) are built everywhere,
+  and without `Look` the old box frame is drawn over them. A sealed arch is barred with clamped beams over blast doors
   (`_build_sealed_doors`). Where `Look` draws, the doorway shows a glimpse of
   the world (`GateLook.window`, `gate_window.gdshader`): one unshaded sheet
   that traces the eye's ray into a made-up scene from the world's

@@ -143,7 +143,8 @@ date in the same PR.
   where the one before stops, distances the detail setting never scales
   (`Look.OWN_LODS`), so levels never leave a gap. The world builds the
   solids itself from the guides (copied into the map's constants, checked
-  against the model by a test), so a server needs no model.
+  against the model by a test), so a server needs no model. In use: Ashfront's Forge, the
+  Concourse's world gates and Frostline's warm beacons.
 - Built surfaces (walls, blocks, floors) are `Look.surface(kind)`: a
   texture set from `Look.SURFACES` drawn world-space triplanar by
   `surface.gdshader`, tinted per world. Most sets are CC0 scans; "concrete"
