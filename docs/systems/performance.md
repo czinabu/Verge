@@ -334,6 +334,20 @@ The view (each frame, on the main thread):
   worse, but the Concourse with its crowd is still over the 11 ms median
   and 25 ms 1% targets, on main as here: the crowd's cost, Phase 0's open
   item.
+- Dec 2026, the Concourse's 31 stand-ins standing about (resting
+  bystanders stepped every fourth tick and posed every third frame,
+  `WorldDef.rest_thin`, `ActorSkin.rest_pose_step`; headings compared as
+  angles, `sim-cost.md`), reference PC, 1920x1080, High, render thread,
+  32 players, seed 7, 30 s, two alternating rounds against main. First
+  person median 14.33 to 13.25 ms (68.5 to 73.3 fps), 1% worst 29.0 to
+  26.9 ms, slowest tick 7.1 to 4.8 ms, the two arrival stops 18.6 to 15.6
+  and 16.7 to 14.2 ms. Third person 14.83 to 14.26 ms, 1% worst 29.0 to
+  32.5 (one noisy round; 29.0 to 25.9 in the other), tick 7.0 to 5.0 ms,
+  stops 20.0 to 16.6 and 17.6 to 15.4. Renderer CPU (5.0 to 5.7 ms) and
+  GPU (1.7) unchanged; peak draws about 5,400 to 4,900. Still over the
+  11 ms median at the arrival well: what is left there is posing the near
+  bodies and the locals' own steps. Main itself measured 14.3 ms here
+  against 16 ms in the 17 December runs: compare builds back to back.
 - Dec 2026, the game tick, headless on a 4-core cloud Xeon (Ashfront at
   24 bots, `tools/profile/profile.gd --spikes 0.03`). The slowest 3% of
   ticks ran about 8 ms against a 3 ms average, and the one thing they spent
