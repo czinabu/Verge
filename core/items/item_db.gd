@@ -311,6 +311,21 @@ func _ready() -> void:
 	register("frame_thermal", "Thermal Frame", Rarity.UNCOMMON, 500, ["armor", "frame_medium"],
 			{"armor": 65.0, "weight": 12.0, "insulation": 0.4, "heat_signature": 1.3},
 			"Medium: 65 armor over a heated liner that keeps out 40% of the cold. Bright on thermal.")
+	# From Gemini's launch draft: each dropped only in its world's loot
+	# (Ashfront's rivet plate and slag guard, Frostline's parka and warden
+	# harness), each in a look of its own (`ActorSkin.FRAME_LOOKS`).
+	register("frame_rivet", "Legion Rivet Plate", Rarity.COMMON, 350,
+			["armor", "frame_medium"], {"armor": 70.0, "weight": 12.0},
+			"Medium: 70 armor at 12 kg. Blue enamel hammered thick enough to turn shrapnel.")
+	register("frame_slag_guard", "Smelter's Slag-Guard", Rarity.EPIC, 1500,
+			["armor", "frame_heavy"], {"armor": 115.0, "weight": 19.0, "heat_signature": 1.3},
+			"Heavy: 115 armor at 19 kg, layered crucible weave off the Forge's operators. Bright on thermal.")
+	register("frame_parka", "Basalt-Weave Parka", Rarity.COMMON, 300, ["armor", "frame_light"],
+			{"armor": 35.0, "weight": 5.5, "insulation": 0.3},
+			"Light: 35 armor at 5.5 kg. A quilted expedition shell that keeps out 30% of the cold.")
+	register("frame_beacon_warden", "Beacon Warden Harness", Rarity.UNCOMMON, 650, ["armor", "frame_medium"],
+			{"armor": 80.0, "weight": 13.0, "insulation": 0.55, "heat_signature": 1.3},
+			"Medium: 80 armor at 13 kg, veined with amber heat tubes that keep out 55% of the cold. Bright on thermal.")
 
 	# Flight rigs (the Mk1 numbers are `JETPACK_MK1`, `BOOTS_MK1` and
 	# `WINGS_MK1` at the bottom of this file). Each comes in tiers: a higher

@@ -45,7 +45,7 @@ const CACHE_TABLE := [
 	{"id": "ashfront_forge_slag", "weight": 12.0},
 	{"id": "ashfront_trench_ampoule", "weight": 4.0},
 	{"id": "ashfront_ignition_core", "weight": 3.0},
-	{"id": "ashfront_rivet_plate", "weight": 2.5},
+	{"id": "frame_rivet", "weight": 2.5},
 	{"id": "ashfront_slag_baffle", "weight": 2.0},
 ]
 
@@ -87,7 +87,7 @@ const ROOFTOP_TABLE := [
 	# Ashfront's own: the Forge's armory, smelting deck and inner sanctum.
 	{"id": "ashfront_ignition_core", "weight": 8.0},
 	{"id": "ashfront_cinder_drum", "weight": 5.0},
-	{"id": "ashfront_slag_guard", "weight": 3.0},
+	{"id": "frame_slag_guard", "weight": 3.0},
 	{"id": "ashfront_crucible_token", "weight": 2.0},
 ]
 
@@ -487,12 +487,6 @@ func register_items() -> void:
 			["attachment", "magazine"],
 			{"model": "drum", "mult": {"mag_size": 1.8, "reload_time": 1.35}},
 			"A soot-black rotary feed for Tide shock troops. Nearly twice the rounds, a slow reload.")
-	ItemDB.register("ashfront_rivet_plate", "Legion Rivet Plate", ItemDB.Rarity.COMMON, 350,
-			["armor", "frame_medium"], {"armor": 70.0, "weight": 12.0},
-			"Medium: 70 armor at 12 kg. Blue enamel hammered thick enough to turn shrapnel.")
-	ItemDB.register("ashfront_slag_guard", "Smelter's Slag-Guard", ItemDB.Rarity.EPIC, 1500,
-			["armor", "frame_heavy"], {"armor": 115.0, "weight": 19.0, "heat_signature": 1.3},
-			"Heavy: 115 armor at 19 kg, layered crucible weave off the Forge's operators. Bright on thermal.")
 	ItemDB.register("ashfront_trench_ampoule", "Redline Trench Ampoule", ItemDB.Rarity.RARE, 140,
 			["consumable", "heal"], {"heal": 70.0},
 			"A crimson Tide combat shot that numbs fresh wounds. Heals 70.")

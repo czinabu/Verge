@@ -4850,11 +4850,32 @@ const FRAME_STYLES := {
 	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
 			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
 			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "details": [], "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
+	# The launch worlds' own frames: blue enamel riveted plate with soft
+	# pads and no thigh plates; soot-dark crucible weave with lit vents and
+	# a ridge; a dark quilted parka with puffed sleeves and slim bands; and
+	# pale ceramic veined with amber heat coils.
+	"rivet": {"plate": Color(0.16, 0.24, 0.42), "plate2": Color(0.1, 0.14, 0.24), "fabric": Color(0.22, 0.24, 0.28),
+			"strap": Color(0.1, 0.1, 0.12), "suit": Color(0.07, 0.07, 0.08), "accent": Color(0.45, 0.72, 1.0),
+			"metal": Color(0.55, 0.56, 0.58), "rough": 0.6, "details": ["admin"],
+			"cut": {"pad": "soft", "tasset": "none"}},
+	"slag_guard": {"plate": Color(0.22, 0.18, 0.15), "plate2": Color(0.12, 0.1, 0.09), "fabric": Color(0.25, 0.2, 0.16),
+			"strap": Color(0.09, 0.08, 0.07), "suit": Color(0.05, 0.045, 0.04), "accent": Color(1.0, 0.5, 0.1),
+			"metal": Color(0.5, 0.44, 0.38), "rough": 0.85, "glow": 1.4, "details": ["vents", "patches"],
+			"cut": {"ridge": true}},
+	"parka": {"plate": Color(0.2, 0.21, 0.23), "plate2": Color(0.13, 0.14, 0.15), "fabric": Color(0.28, 0.3, 0.32),
+			"strap": Color(0.12, 0.12, 0.13), "suit": Color(0.16, 0.17, 0.18), "accent": Color(1.0, 0.62, 0.2),
+			"metal": Color(0.45, 0.46, 0.47), "rough": 0.9, "details": ["quilt"],
+			"cut": {"pad": "band", "tasset": "none", "puffs": {"UpperArm": [0.4, 0.6]}}},
+	"beacon_warden": {"plate": Color(0.72, 0.7, 0.66), "plate2": Color(0.4, 0.38, 0.36), "fabric": Color(0.32, 0.33, 0.35),
+			"strap": Color(0.18, 0.18, 0.19), "suit": Color(0.14, 0.15, 0.16), "accent": Color(1.0, 0.6, 0.15),
+			"metal": Color(0.62, 0.6, 0.56), "rough": 0.5, "glow": 1.6, "details": ["coils", "heater"],
+			"cut": {"pad": "soft"}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
 const FRAME_LOOKS := {"plate_light": "scrap", "frame_runner": "runner", "frame_trooper": "trooper",
-		"frame_thermal": "thermal", "frame_bulwark": "bulwark", "frame_ronin": "ronin", "frame_apex": "apex"}
+		"frame_thermal": "thermal", "frame_bulwark": "bulwark", "frame_ronin": "ronin", "frame_apex": "apex",
+		"frame_rivet": "rivet", "frame_slag_guard": "slag_guard", "frame_parka": "parka", "frame_beacon_warden": "beacon_warden"}
 ## How far out armor of each weight holds the arms (`Locomotion.arm_clear`,
 ## metres at the elbow).
 const ARM_CLEAR := {"light": 0.025, "medium": 0.035, "heavy": 0.05}

@@ -11,14 +11,14 @@ const Crafting := preload("res://core/progression/crafting.gd")
 const ITEMS := {
 	"ashfront": {
 		"ashfront_slag_baffle": "muzzle", "ashfront_cinder_drum": "magazine",
-		"ashfront_rivet_plate": "armor", "ashfront_slag_guard": "armor",
+		"frame_rivet": "armor", "frame_slag_guard": "armor",
 		"ashfront_trench_ampoule": "heal", "ashfront_forge_slag": "material",
 		"ashfront_ignition_core": "material", "ashfront_legion_signet": "relic",
 		"ashfront_crucible_token": "relic",
 	},
 	"frostline": {
 		"bp_muzzle_cryo_vent": "expedition", "bp_grip_amber_coil": "expedition",
-		"frost_basalt_parka": "armor", "frost_warden_harness": "armor",
+		"frame_parka": "armor", "frame_beacon_warden": "armor",
 		"frost_ember_ration": "heal", "frost_basalt_shard": "material",
 		"frost_amber_filament": "material", "frost_brass_astrolabe": "relic",
 	},
@@ -48,9 +48,9 @@ static func run(t: Node) -> void:
 	for path: String in LORE:
 		_check_lore(t, path)
 	# Frostline's frames keep out the cold through the one stat the cold reads.
-	t.check(float(ItemDB.item_stats("frost_basalt_parka").get("insulation", 0.0)) > 0.0
-			and float(ItemDB.item_stats("frost_warden_harness").get("insulation", 0.0))
-			> float(ItemDB.item_stats("frost_basalt_parka").get("insulation", 0.0)),
+	t.check(float(ItemDB.item_stats("frame_parka").get("insulation", 0.0)) > 0.0
+			and float(ItemDB.item_stats("frame_beacon_warden").get("insulation", 0.0))
+			> float(ItemDB.item_stats("frame_parka").get("insulation", 0.0)),
 			"the parka and the harness keep out the cold, the harness more")
 	# An attachment fits a gun through `Gun.fit`: it must scale the gun.
 	var gun := Gun.new()
