@@ -779,6 +779,11 @@ func _build_body() -> void:
 	body_mesh.add_child(visor)
 
 
+## Headings closer than this (radians) are the same: not written again
+## (`_physics_process`), and no turn for `at_rest`.
+const YAW_SAME := 0.00001
+
+
 ## Thins the actor out to one step every `every` ticks. `phase` spreads
 ## thinned actors over different ticks.
 func thin(every: int, phase := 0) -> void:
@@ -809,11 +814,11 @@ func _physics_process(delta: float) -> void:
 			return
 		_ticks_waited = 0
 		delta *= tick_every
-	# A transform write dirties the entire equipped model. Compare at
-	# Vector3 precision so a stationary heading needn't be written every tick.
-	var yaw := Vector3(0.0, cmd.yaw, 0.0).y
-	if rotation.y != yaw:
-		rotation.y = yaw
+	# A transform write dirties the entire equipped model. A heading reads
+	# back wrapped to within half a turn (a yaw of 4.9 as -1.4), so compare
+	# the angle between them, or half the bodies are written every tick.
+	if absf(angle_difference(rotation.y, cmd.yaw)) > YAW_SAME:
+		rotation.y = cmd.yaw
 	if hand.position != HAND_REST:
 		hand.position = HAND_REST
 	var pitch := Vector3(cmd.pitch, 0.0, 0.0)
@@ -1042,6 +1047,16 @@ func hit_from_behind(info: DamageInfo) -> bool:
 		return false
 	var facing := Basis(Vector3.UP, cmd.yaw) * Vector3.FORWARD
 	return facing.angle_to(flat.normalized()) >= PI - deg_to_rad(rear_arc_deg)
+
+## Standing still with nothing asked of it: resting on a plain floor
+## (`_after_move`), not told to move, turn, jump, crouch or stand, fire or
+## block. A client steps such a body less often in a safe zone
+## (`WorldDef.rest_thin`), and steps it fully again the tick this ends.
+func at_rest() -> bool:
+	return _rest_ok and cmd.move == Vector2.ZERO and not cmd.jump and not cmd.primary \
+			and not cmd.secondary and cmd.crouch == crouched and not is_dead and vehicle == null \
+			and not seated and absf(angle_difference(rotation.y, cmd.yaw)) <= YAW_SAME
+
 
 ## Whether this tick's move can be the last one's again (`rest_skip`):
 ## asked with the velocity set for the move, before it.

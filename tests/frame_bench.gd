@@ -318,10 +318,7 @@ func _thin_visitors(raid: Raid) -> void:
 		if not is_instance_valid(visitor):
 			continue
 		var apart := me.global_position.distance_to((visitor as Actor).global_position)
-		if apart <= NetSession.THIN_NEAR_RANGE:
-			(visitor as Actor).thin(1)
-		else:
-			(visitor as Actor).thin(2 if apart <= NetSession.THIN_FAR_RANGE else 4, i)
+		(visitor as Actor).thin(raid.world.thin_step(apart, (visitor as Actor).at_rest()), i)
 
 
 ## Where a tour of a safe zone stands: the Concourse's arrival well, the
