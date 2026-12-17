@@ -28,6 +28,17 @@ date in the same PR.
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
+- The glass rim keeps its solid rail and overlooks a traffic lane 21 m
+  below the deck. `concourse_stone.gdshader` aligns paving seams in world
+  space across the plaza, streets and terraces. `PlazaDress` follows
+  `SPIRE_SHAFT` with a single light mesh and dresses the eight bench
+  colliders with rounded seats and planted ends. Each collider uses the
+  same convex hull with a 3 m straight section and 0.5 m radius ends.
+  Only the open terrace windows opt into the extra ridge contrast.
+  Keep the view separate
+  from the spawn ring, walking lanes and podiums. For populated captures
+  set `HUB_LOCALS=1` and `HUB_VIEWS=promenade,market_walk` with the hub
+  harness. This adds the client's local crowd alongside the raid.
 - The district buildings (the clan hall, the flight club, the four apartment
   blocks, the arena's gatehouse, the transit hall, Market Row's shopfronts,
   the eight near towers and the spire) are modelled in Blender
@@ -216,13 +227,21 @@ date in the same PR.
   in uneven groups (Caleb's call: never spaced evenly), and walks each local
   along a `Routine` timed by the wall clock. A local is an ordinary `Actor`
   driven only through its command, but out of the world: taken out of the
-  "actors" group, no collision with people, never a child of the `Raid`
+  "actors" group, no collision with people, under the client plaza view
   (so `RaidRoster` never lists one), thinned when far. The crowd is most
   of a client's bodies there, so it is cheaper than a world's: a local
   steps every tick only within `FULL_RANGE` of the camera, then every 2nd,
   4th and `FAR_STEP`th tick, twice as long out of frame
   (`PlazaLocals.thin_step`), and its skin is posed by half a body's
-  distances (`DETAIL_RANGES`, `ActorSkin.detail_ranges`). They look at people
+  distances (`DETAIL_RANGES`, `ActorSkin.detail_ranges`). Other players in
+  the Concourse now use the same visual ranges (15/30/60/100 m, adjusted
+  for zoom). The camera owner retains the original ranges. Beyond 90 seen
+  metres an offscreen bystander waits twice the usual pose interval, but
+  turning the camera onto them still forces an immediate pose. Skipped
+  poses leave a locked, empty weapon holder alone. A visitor holding a
+  toy keeps the last shown hand transform between poses, checked in
+  `plaza_life` alongside the turn back into view. These visual intervals
+  do not set the physics or networking tick rate. Locals look at people
   near them and step out of their way. The people you talk to stand at the
   map's "talker" markers; "talk:<id>" portals make them answer in a speech
   card over their head (`SpeechPanel`, `core/social/speech_panel.gd`, in the

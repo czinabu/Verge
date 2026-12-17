@@ -264,7 +264,9 @@ date in the same PR.
   ADS too so aimed shots still kick without leaving the sight line); dressed
   actors take render-rate spring recoil through `ActionPose.kick` instead of
   the legacy physics-tick `Gun._fire` model offset, so guns never jitter or
-  slide inside the fist. A round on a body shows what
+  slide inside the fist. `Gun.tick` leaves settled visual transforms alone.
+  A residual model kick resets immediately on a dressed actor and eases
+  back on a greybox actor. Cooldown, reload and charge still tick. A round on a body shows what
   it hit, from what every machine knows (`Gun.struck_kind`, passed to
   `ShotFx.impact` as `struck`, so the shooter sees it the moment it fires,
   before the server's hit marker): "flesh" a short dark spray out of the

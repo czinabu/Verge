@@ -37,6 +37,20 @@ them as the game gets faster, never loosen them to let a world through.
 
 ## Measuring a world
 
+See [Concourse verification, 16 December](../CONCOURSE_VERIFICATION.md)
+for the populated tour, its missed targets and the separate walk test.
+The timing tour relocates the actor. Use `--walk-plaza <folder>` with the
+same plaza setup to check controller movement and sightlines separately.
+Use `--probe-arrival` with 32 players to isolate visitor animation clips,
+skeleton modifiers and gear mesh movement at the first two stops. Compare
+each change with both adjacent normal samples. The costs overlap. Only
+the regular tour measures performance against the frame budget.
+Add `--reverse-arrival` to check for changes with stop order.
+`--probe-gear` times idle equipment scripts in batches over all visitors
+with no frame advance. Use it alone or after the arrival comparisons.
+These are synchronous costs for a full batch, regardless of pose cadence.
+They exclude deferred renderer work and cannot be subtracted from frame times.
+
 Before the PR that makes a world playable merges, and again for any PR
 that adds something drawn or simulated across the whole world (a weather,
 a scenery army, a new prop kit):
@@ -100,6 +114,11 @@ Drawing (the renderer's CPU and the draw calls):
   cast. The sun's shadow distance comes from the world
   (`GameSettings.fit_sun` with the world's reach): keep it as short as the
   world's look allows.
+- In the Concourse, each other player's jetpack casts one shadow for the
+  rigid shell and both nozzle housings (`Look.combine_jetpack_shadow`).
+  The mesh is shared per jetpack item. Keep fitted straps, moving parts and
+  effects separate. Exclude the extra mesh from gear fitting. The
+  `hung_shadow` tests check its vertices against the original pieces.
 - A body casts one shadow-only copy of its parts (`Look.shadow_body`),
   plus one for the still pieces a chassis hangs on its bones
   (`Look.hung_shadow`). A new enemy built from pieces gets the same:

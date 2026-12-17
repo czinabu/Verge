@@ -809,9 +809,16 @@ func _physics_process(delta: float) -> void:
 			return
 		_ticks_waited = 0
 		delta *= tick_every
-	rotation.y = cmd.yaw
-	hand.position = HAND_REST
-	hand.rotation = Vector3(cmd.pitch, 0.0, 0.0)
+	# A transform write dirties the entire equipped model. Compare at
+	# Vector3 precision so a stationary heading needn't be written every tick.
+	var yaw := Vector3(0.0, cmd.yaw, 0.0).y
+	if rotation.y != yaw:
+		rotation.y = yaw
+	if hand.position != HAND_REST:
+		hand.position = HAND_REST
+	var pitch := Vector3(cmd.pitch, 0.0, 0.0)
+	if hand.rotation != pitch:
+		hand.rotation = pitch
 	_simulate_timers(delta)
 	if seated:
 		global_position = seat_point

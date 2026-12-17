@@ -498,14 +498,13 @@ func tick(delta: float) -> void:
 	_since_fire += delta
 	if not jammed and fouling > 0.0 and _since_fire > spray_reset:
 		fouling = maxf(0.0, fouling - foul_clear * delta)
-	if visual:
-		if actor != null and actor.has_node("Skin"):
-			visual.position.z = 0.0
-			visual.rotation.x = 0.0
-		else:
-			# Recoil kick settles back to rest.
-			visual.position.z = move_toward(visual.position.z, 0.0, delta * 0.6)
-			visual.rotation.x = move_toward(visual.rotation.x, 0.0, delta * 1.5)
+	# A settled gun needs no transform writes, including while holstered.
+	if visual and (visual.position.z != 0.0 or visual.rotation.x != 0.0):
+		var dressed := actor != null and actor.has_node("Skin")
+		if visual.position.z != 0.0:
+			visual.position.z = 0.0 if dressed else move_toward(visual.position.z, 0.0, delta * 0.6)
+		if visual.rotation.x != 0.0:
+			visual.rotation.x = 0.0 if dressed else move_toward(visual.rotation.x, 0.0, delta * 1.5)
 	if _reload_left > 0.0:
 		_reload_left -= delta
 		if _reload_left <= 0.0:

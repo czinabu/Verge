@@ -5,6 +5,7 @@ extends Node3D
 ## and plays the effects for shots and hits.
 
 const GameSettings := preload("res://core/settings/game_settings.gd")
+const PlazaLocals := preload("res://core/social/plaza_locals.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
@@ -903,6 +904,7 @@ var _detail_wait := 0
 var _detail_delta := 0.0
 ## Out of the camera's frame when last posed (`detail_step`).
 var _offscreen := false
+var _plaza_bystander := false
 ## Weapon meshes whose shadows are off while the body is far (`_gear_shadows`).
 var _unshadowed: Array[GeometryInstance3D] = []
 ## How the animation and skeleton ran on their own, to go back to.
@@ -1290,15 +1292,16 @@ func _process(delta: float) -> void:
 	_detail_wait += 1
 	var arrived := _returning or (_offscreen and _comes_into_frame())
 	_returning = false
-	if _detail_wait < _detail_every and not arrived:
+	if not arrived and (_detail_wait < _detail_every or (_detail_every > 1 and not _take_pose_budget())):
+		# Stowed gear rides the bones, not the hidden weapon holder. Preserve
+		# the hand during draws, toy throws and any visible held action.
+		if _plaza_bystander and actor.weapons_locked and actor.active_weapon_index == -1 \
+				and _in_hand == null and _plan.is_empty() and _toy_prop == null and actor.toy_in_hand == "":
+			return
 		# The actor puts its hand back every tick; keep the weapon on the
 		# model's hand as it was last posed. The bones read back here are
 		# the clip's, not where the arm reached (an aimed gun, a look over),
 		# so the hand goes where it was last shown, carried with the actor.
-		if arm != null and _skeleton != null:
-			arm.hold_shown()
-		return
-	if _detail_every > 1 and not arrived and not _take_pose_budget():
 		if arm != null and _skeleton != null:
 			arm.hold_shown()
 		return
@@ -1352,6 +1355,7 @@ func _take_pose_budget() -> bool:
 ## all. Every frame without a camera.
 func detail_step() -> int:
 	_offscreen = false
+	_plaza_bystander = false
 	_seen = 0.0
 	if not is_inside_tree():
 		return 1
@@ -1361,11 +1365,18 @@ func detail_step() -> int:
 	var seen := camera.global_position.distance_to(global_position) \
 			* tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(detail_fov) * 0.5)
 	_seen = seen
+	# Use the same zoom-adjusted ranges for visitors as for the locals.
+	# Check here because dressing can precede assignment of the local player.
+	var raid := Raid.of(actor)
+	_plaza_bystander = raid != null and raid.world != null and raid.world.id == "plaza" and raid.player != actor
+	var ranges := PlazaLocals.DETAIL_RANGES if _plaza_bystander else detail_ranges
 	if not framed_by(camera):
 		_offscreen = true
-		return offscreen_near_step if seen < detail_ranges[0] else offscreen_step
-	for i in detail_ranges.size():
-		if seen < detail_ranges[i]:
+		if _plaza_bystander and seen >= PlazaLocals.FAR_RANGE:
+			return offscreen_step * 2
+		return offscreen_near_step if seen < ranges[0] else offscreen_step
+	for i in ranges.size():
+		if seen < ranges[i]:
 			return detail_steps[mini(i, detail_steps.size() - 1)]
 	return detail_steps[-1]
 
@@ -2344,7 +2355,9 @@ func _update_stowed() -> void:
 		var holder := root.get_node_or_null("Part") as Node3D
 		if holder != null and holder.has_meta("rest"):
 			var rest: Transform3D = holder.get_meta("rest")
-			holder.transform = Transform3D(rest.basis, rest.origin + _fit_offset(holder) + (holder.get_meta("up") as Vector3) * lift)
+			var slung := Transform3D(rest.basis, rest.origin + _fit_offset(holder) + (holder.get_meta("up") as Vector3) * lift)
+			if holder.transform != slung:
+				holder.transform = slung
 
 
 ## Plays a weapon switch: the hand reaches to each holster in `_plan` in turn,
@@ -2491,7 +2504,8 @@ func _carry_moving() -> void:
 		var base: Transform3D = held.get_meta("held_at")
 		var worn: Node3D = _stowed_models.get(weapon)
 		if weapon != _moving or worn == null or _moving_weight <= 0.0 or not worn.is_inside_tree():
-			held.transform = base
+			if held.transform != base:
+				held.transform = base
 			continue
 		var from := weapon.visual.global_transform * base
 		held.global_transform = from.interpolate_with(worn.global_transform, _moving_weight)
@@ -5177,14 +5191,12 @@ func _fit_worn() -> void:
 	# Only a person's body is measured (`body_fit.gd`).
 	if _skeleton == null or _appearance.is_empty():
 		return
-	var stowed := []
 	# Run every frame: what the fit depends on, mixed as integers first, so
 	# an unchanged kit costs no string building (`_fit_key` below).
 	var quick := _frame_id.hash() ^ (_rig_id.hash() * 31) ^ (_pack_key.hash() * 961) ^ int(_body_scale * 1000.0)
 	for weapon in actor.weapons:
 		var root: Node3D = _stowed.get(weapon)
 		if root != null and is_instance_valid(root) and root.has_meta("fit"):
-			stowed.append([weapon.item_id, root])
 			quick = (quick * 1000003) ^ root.get_instance_id()
 	var clip: Node3D = _helmet_clip if _helmet_clip != null and is_instance_valid(_helmet_clip) \
 			and _helmet_model != null and is_instance_valid(_helmet_model) else null
@@ -5198,9 +5210,14 @@ func _fit_worn() -> void:
 	var key := "%s|%.3f|%s|%s|%s|%s" % [body_build(), _body_scale, _frame_id, _rig_id, _pack_key, _helmet_id if clip else ""]
 	var nodes := str(_rig_back.get_instance_id() if _rig_back else 0) + str(_pack_part.get_instance_id() if _pack_part else 0) \
 			+ str(clip.get_instance_id() if clip else 0)
-	for item: Array in stowed:
-		key += "|" + str(item[0])
-		nodes += "|" + str((item[1] as Node).get_instance_id())
+	# Allocate the fitting list only when something in the kit changed.
+	var stowed := []
+	for weapon in actor.weapons:
+		var root: Node3D = _stowed.get(weapon)
+		if is_instance_valid(root) and root.has_meta("fit"):
+			stowed.append([weapon.item_id, root])
+			key += "|" + weapon.item_id
+			nodes += "|" + str(root.get_instance_id())
 	if key + nodes == _fit_key:
 		return
 	_fit_key = key + nodes
@@ -5296,7 +5313,7 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 		out["straps"] = straps
 		for strap: Array in straps:
 			shape.add_points(strap[0])
-		var points := _hung_points(rig_holder, ["Straps", "FitStraps"])
+		var points := _hung_points(rig_holder, ["Straps", "FitStraps", "JetpackShadow"])
 		rig_move = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear))
 		out["rig"] = rig_move
 		shape.add_points(_moved(points, rig_move))
@@ -5850,8 +5867,12 @@ func _update_vitals() -> void:
 	var low := share < vitals_low
 	var color := Color(1.0, 0.25, 0.15) if low else ink
 	var fill := _vitals.find_child("Fill", true, false) as MeshInstance3D
-	fill.scale.x = maxf(0.001, share)
-	fill.position.x = -vitals_width * 0.5 + vitals_width * share * 0.5
+	var width := maxf(0.001, share)
+	var offset := -vitals_width * 0.5 + vitals_width * share * 0.5
+	if not is_equal_approx(fill.scale.x, width):
+		fill.scale.x = width
+	if not is_equal_approx(fill.position.x, offset):
+		fill.position.x = offset
 	var beat := 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.009) if low else 1.0
 	_glow(fill, color, 1.8 * beat)
 	var light := _vitals.find_child("Light", true, false) as MeshInstance3D
@@ -6410,10 +6431,14 @@ static func _quad(size: Vector2, color: Color, energy: float) -> MeshInstance3D:
 
 static func _glow(quad: MeshInstance3D, color: Color, energy: float) -> void:
 	var mat := quad.material_override as StandardMaterial3D
-	mat.albedo_color = color
-	mat.emission_enabled = energy > 0.0
-	mat.emission = color
-	mat.emission_energy_multiplier = energy
+	if mat.albedo_color != color:
+		mat.albedo_color = color
+	if mat.emission_enabled != (energy > 0.0):
+		mat.emission_enabled = energy > 0.0
+	if mat.emission != color:
+		mat.emission = color
+	if not is_equal_approx(mat.emission_energy_multiplier, energy):
+		mat.emission_energy_multiplier = energy
 
 
 ## A small gun worn in a hip holster rather than slung (`Weapon.is_sidearm`).
@@ -6987,10 +7012,13 @@ func _update_glide(delta: float) -> void:
 	var turn := tip * Basis(Vector3.UP, _face - _bank - lead_banked + _twist + _look_roll + spin)
 	_body_turn = turn
 	var pivot := Vector3(0, glide_pivot, 0)
-	transform = Transform3D(turn * Basis(Vector3.UP, PI), pivot - turn * pivot + Vector3(0.0, flight_body.bob(), 0.0))
+	var attitude := Transform3D(turn * Basis(Vector3.UP, PI), pivot - turn * pivot + Vector3(0.0, flight_body.bob(), 0.0))
 	var seated: Variant = ride_frame()
 	if seated != null and locomotion != null and locomotion.ride_weight > 0.0:
-		transform = transform.interpolate_with(seated, smoothstep(0.0, 1.0, locomotion.ride_weight))
+		attitude = attitude.interpolate_with(seated, smoothstep(0.0, 1.0, locomotion.ride_weight))
+	# Setting the root dirties every piece of gear, even at rest.
+	if transform != attitude:
+		transform = attitude
 	_update_boarding(delta)
 
 
@@ -8139,6 +8167,9 @@ func _wear_rig(id: String) -> void:
 	if back:
 		_rig_back = back
 		_wear_part(back, _def.get("back_bone", ""), Vector3(0, back_drop, back_gap), Vector3(0, _def.get("height", 1.8) * 0.74, back_gap + 0.06))
+		var raid := Raid.of(actor)
+		if back.name == "Jetpack" and raid != null and raid.world != null and raid.world.id == "plaza" and raid.player != actor:
+			look.combine_jetpack_shadow(back, id)
 	var feet: Array = _def.get("feet", [])
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0

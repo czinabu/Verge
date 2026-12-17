@@ -20,6 +20,13 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 	camera.fov = 75.0
 	vc.add_child(camera)
 	camera.make_current()
+	# The normal Raid harness omits PlazaView. Opt into the game's actual
+	# locals for a populated comparison without changing the empty baseline.
+	var locals: Node
+	if OS.get_environment("HUB_LOCALS") == "1":
+		locals = preload("res://core/social/plaza_locals.gd").new()
+		locals.setup(raid)
+		vc.add_child(locals)
 	var arrival: Vector3 = map.get("ARRIVAL") if map.get("ARRIVAL") != null else Vector3.ZERO
 	var views := [
 		["arrival", arrival + Vector3(0, 1.7, 6), Vector3(0, 12, -10)],
@@ -27,6 +34,8 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 		["stages", Vector3(0, 1.8, 8), Vector3(0, 3.5, 40)],
 		["gates", Vector3(0, 2.2, -150), Vector3(0, 6, -190)],
 		["market", Vector3(0, 1.8, 64), Vector3(0, 3, 140)],
+		["market_walk", Vector3(2.5, 1.7, 73), Vector3(-2, 1.8, 89)],
+		["promenade", Vector3(-4, 1.7, 34), Vector3(0, 5, 0)],
 		["civic", Vector3(108, 2.0, 4), Vector3(160, 4, 0)],
 		["contracts", Vector3(136, 1.7, 26), Vector3(136, 4.6, 38)],
 		["contracts_far", Vector3(128, 1.7, 16), Vector3(136, 4.6, 38)],
@@ -69,6 +78,8 @@ static func shoot(vc: Node, out_dir: String, _args: PackedStringArray) -> void:
 		print("  %s: %d draw calls, %d objects" % [v[0],
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
+	if locals != null:
+		locals.queue_free()
 	camera.queue_free()
 	raid.queue_free()
 	await vc._settle(2)

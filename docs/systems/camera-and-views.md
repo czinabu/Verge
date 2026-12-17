@@ -316,7 +316,8 @@ date in the same PR.
   up, so nothing that runs every frame may (see "Waiting on the renderer"
   in `view-budget.md`). Godot logs a few "p_image.is_null()" errors from
   `_texture_2d_update` while starting and one "finalize" error at exit
-  with it on; both are Godot's own, outside play.
+  with it on. The [populated Concourse tour](../CONCOURSE_VERIFICATION.md)
+  also reproduced an empty texture update during measurement at arrival.
 - Laptops and low-end machines: one pick, Graphics quality
   (`GameSettings.GRAPHICS`: High, Medium, Low for laptops, Lowest), sets
   every performance row and the edge smoothing at once; changing one of

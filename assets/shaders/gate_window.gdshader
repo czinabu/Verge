@@ -17,6 +17,8 @@ render_mode unshaded, cull_back, shadows_disabled, fog_disabled;
 
 uniform vec2 size = vec2(8.2, 11.8);
 uniform int mode = 0;
+// Only the Concourse terrace needs extra contrast against the paving.
+uniform bool terrace = false;
 uniform vec3 zenith : source_color = vec3(0.3, 0.2, 0.15);
 uniform vec3 horizon : source_color = vec3(0.8, 0.45, 0.3);
 uniform vec3 haze : source_color = vec3(0.3, 0.28, 0.27);
@@ -148,9 +150,15 @@ vec3 world_view(vec3 d) {
 		float h = floor_y + tall * ridge(p.x / (tall * 1.4) + seed + float(layer) * 13.0);
 		if (p.y < h) {
 			float fog = layer == 0 ? 0.72 : 0.42;
+			if (terrace) {
+				fog = layer == 0 ? 0.58 : 0.23;
+			}
 			vec3 face = rock * (0.75 + 0.25 * noise2(p.xy * 0.08));
 			float capped = cap_amount * smoothstep(h - tall * 0.35, h - tall * 0.2, p.y);
 			face = mix(face, cap, capped);
+			if (terrace) {
+				face *= layer == 0 ? 0.94 : 0.72;
+			}
 			col = mix(face, haze, fog);
 			hit = depth;
 		}

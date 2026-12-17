@@ -23,7 +23,57 @@ static func run(t: Node) -> void:
 	await _bounty_and_wanted(t)
 	await _crowd(t)
 	_crowd_steps(t)
+	await _visitor_poses(t)
 	await _layout(t)
+
+
+static func _visitor_poses(t: Node) -> void:
+	var was_on := Look.enabled
+	Look.enabled = true
+	var raid := Raid.new()
+	t.add_child(raid)
+	raid.set_physics_process(false)
+	raid.world = Worlds.social_world()
+	var camera := Camera3D.new()
+	raid.add_child(camera)
+	camera.make_current()
+	var actor := Actor.new()
+	raid.add_child(actor)
+	actor.set_physics_process(false)
+	actor.weapons_locked = true
+	Loadout.equip(actor, ["rifle_scrap"])
+	Loadout.arrive_unarmed(actor)
+	Look.dress_actor_now(actor)
+	await t.frames(4)
+	var skin := actor.get_node("Skin")
+	camera.fov = skin.detail_fov
+	camera.position = Vector3(0, 1, 8)
+	t.check(skin.detail_step() == 1, "nearby visitors animate every frame")
+	camera.position.z = 24
+	t.check(skin.detail_step() == 2, "a visitor across the square uses the local crowd cadence")
+	raid.player = actor
+	t.check(skin.detail_step() == 1, "the controlled character keeps the original cadence")
+	raid.player = null
+	camera.position.z = 110
+	camera.rotation.y = PI
+	skin._set_detail(skin.detail_step())
+	t.check(skin._detail_every == 2 * skin.offscreen_step, "distant unseen visitors update less often")
+	skin._detail_wait = 0
+	actor.hand.position = Actor.HAND_REST
+	skin._process(0.016)
+	t.check(actor.hand.position == Actor.HAND_REST, "a skipped pose leaves the empty weapon holder alone")
+	var shown := Transform3D(Basis.IDENTITY, Vector3(0.3, 1.5, -0.6))
+	actor.hand.set_meta("shown_local", shown)
+	actor.toy_in_hand = "bike_scrapper"
+	skin._process(0.016)
+	t.check(actor.hand.transform.is_equal_approx(shown), "a skipped pose keeps a toy on the last shown hand")
+	actor.toy_in_hand = ""
+	camera.rotation.y = 0
+	skin._process(0.016)
+	t.check(skin._detail_delta == 0.0 and not skin._offscreen, "a turn brings the visitor's pose up to date immediately")
+	raid.queue_free()
+	Look.enabled = was_on
+	await t.frames(2)
 
 
 ## A keeper talks about the shop's real stock and the player's own account:
