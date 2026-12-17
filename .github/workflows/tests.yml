@@ -2,9 +2,10 @@ name: Tests
 
 # Two tiers (see "Finding and picking groups" in tests/test_runner.gd):
 #   offline  every group that never starts a server. Runs on every push with
-#            --fixed-fps, so it skips the real-time waits (about a minute).
+#            --fixed-fps, so it skips the real-time waits. Split in 4 parallel
+#            shards balanced by tests/group_times.json (one job took ~17 min).
 #   net      the online groups (a real server process plus clients). They need
-#            real time, so they run in 3 parallel shards, and only when a PR is
+#            real time, so they run in 4 parallel shards, and only when a PR is
 #            about to merge: when it is ready for review, when it carries the
 #            `full-ci` label, on main, and when run by hand.
 # "Tests passed" is the one check to look at. On a draft PR without the label
@@ -61,16 +62,20 @@ jobs:
     # Some other label added: nothing changed, so nothing to run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
-    # The tier takes 23 to 24 minutes on main now (thirteen, then nine,
-    # before), and runs were cut off at the limit with every test passing
-    # so far, which turned PRs red on time alone. Raise this again, with the
-    # measured time, whenever it climbs back near the limit.
-    timeout-minutes: 40
+    # Each of the 4 shards takes about 4 to 5 minutes (the whole tier was
+    # 17 to 24 minutes as one job, and runs were cut off at a limit with
+    # every test passing, which turned PRs red on time alone). Raise this
+    # again, with the measured time, whenever a shard climbs back near it.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-godot
       - name: Run offline tests
-        run: '& $env:GODOT --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline'
+        run: '& $env:GODOT --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline --shard ${{ matrix.shard }}/4'
 
   net:
     name: Online tests
@@ -85,12 +90,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-godot
       - name: Run online tests
-        run: '& $env:GODOT --headless --path . res://tests/test_runner.tscn -- --tier net --shard ${{ matrix.shard }}/3'
+        run: '& $env:GODOT --headless --path . res://tests/test_runner.tscn -- --tier net --shard ${{ matrix.shard }}/4'
 
   passed:
     name: Tests passed
