@@ -9,6 +9,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## In progress (Claude)
 
 - 2026-12-17: Astra pilot for launch-world art: waiting on ChatGPT (see below); import, before/after shots and frame numbers land in the same draft PR.
+- 2026-12-17: The roadmap, `docs/ROADMAP.md` (the order of the work in four phases; this board keeps the status), docs-only draft PR.
 - 2026-12-17: Codex handover, saved as two draft PRs: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Narrows to Lakeshore, `worlds/frostline/map.gd` only). Backup of the uncommitted checkout in `C:\Users\caleb\projectares-renders\codex-backup`.
 - 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
@@ -36,6 +37,8 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 - 2026-12-08: Session handoff summary of #634 to #640 is in `docs/HANDOFF.md`.
 
 ## Next up
+
+The longer order is in [ROADMAP.md](ROADMAP.md).
 
 1. Get the Concourse frame rate inside budget with a crowd, on top of the Concourse handover PR (Codex's equipment pass measured no speedup).
 2. Decide the ships and space travel design with Caleb (DESIGN.md open decisions are Caleb's call).
