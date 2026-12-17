@@ -38,8 +38,8 @@ runs:
       uses: actions/cache@v4
       with:
         path: .godot
-        key: godot-import-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
-        restore-keys: godot-import-${{ env.GODOT_VERSION }}-${{ runner.os }}-
+        key: godot-import-v2-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
+        restore-keys: godot-import-v2-${{ env.GODOT_VERSION }}-${{ runner.os }}-
     # On Windows the first import of a fresh checkout can end with exit 1
     # partway through (seen on the self-hosted runner) and finish cleanly
     # when run again, so a failed import gets one more go.
