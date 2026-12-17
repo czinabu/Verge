@@ -134,6 +134,16 @@ date in the same PR.
   body with `body1_cracks` is drawn broken: rifts that burn, a bite out
   of its edge and a ring of dark debris. Check the rocks close up with
   the `<type>_rocks` shot and the body with `<type>_body`.
+- Models made outside the repo (ChatGPT's Blender scripts, `astra-pilot`
+  in the project folder; their scripts under `tools/blender/astra/`) come
+  to a spec: a `.glb`, Y up, metres, standing on its origin, faces named
+  for kit materials (`Look.building_material`), levels of detail as
+  `<Name>_LOD0`, `_LOD1`, `_LOD2` and collision guides as `<Name>_COL...`
+  boxes. `Look.authored_lods` drops the guides and draws each level from
+  where the one before stops, distances the detail setting never scales
+  (`Look.OWN_LODS`), so levels never leave a gap. The world builds the
+  solids itself from the guides (copied into the map's constants, checked
+  against the model by a test), so a server needs no model.
 - Built surfaces (walls, blocks, floors) are `Look.surface(kind)`: a
   texture set from `Look.SURFACES` drawn world-space triplanar by
   `surface.gdshader`, tinted per world. Most sets are CC0 scans; "concrete"
