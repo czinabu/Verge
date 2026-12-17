@@ -240,8 +240,18 @@ date in the same PR.
   turning the camera onto them still forces an immediate pose. Skipped
   poses leave a locked, empty weapon holder alone. A visitor holding a
   toy keeps the last shown hand transform between poses, checked in
-  `plaza_life` alongside the turn back into view. These visual intervals
-  do not set the physics or networking tick rate. Locals look at people
+  `plaza_life` alongside the turn back into view. A client steps other
+  players by the locals' distances too (`WorldDef.thin_ranges` and
+  `thin_steps`, set by the Concourse from `PlazaLocals`), and one standing
+  still (`Actor.at_rest`: on a plain floor, not told to move, turn, jump,
+  crouch or fire) every fourth tick however near (`WorldDef.rest_thin`),
+  back to its distance's step the tick that ends (`NetSession._thin`).
+  Such a bystander is posed every third frame at the most however near
+  (`ActorSkin.rest_pose_step`), outside the far poses' share
+  (`far_poses_per_frame`); moving, it is posed by distance on its next
+  pose (`tests/crowd_rest_tests.gd`). The server still steps every player
+  every tick. The skin's safe-zone checks ask `WorldDef.safe_zone`, never
+  the plaza's id. Locals look at people
   near them and step out of their way. The people you talk to stand at the
   map's "talker" markers; "talk:<id>" portals make them answer in a speech
   card over their head (`SpeechPanel`, `core/social/speech_panel.gd`, in the
