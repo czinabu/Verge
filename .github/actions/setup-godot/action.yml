@@ -32,14 +32,15 @@ runs:
           exit 1
         }
         & $env:GODOT --version
-    # The import cache is keyed on every imported source file. When one changed,
-    # the newest older cache is restored and Godot reimports only what changed.
+    # The import cache is keyed on every imported source file, and is only
+    # restored on an exact match. There is no older-cache fallback any more: a
+    # partial restore can carry scenes of an older model, so a changed asset
+    # costs one full import instead (about a minute).
     - name: Cache imported assets
       uses: actions/cache@v4
       with:
         path: .godot
-        key: godot-import-v2-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
-        restore-keys: godot-import-v2-${{ env.GODOT_VERSION }}-${{ runner.os }}-
+        key: godot-import-v4-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
     # On Windows the first import of a fresh checkout can end with exit 1
     # partway through (seen on the self-hosted runner) and finish cleanly
     # when run again, so a failed import gets one more go.

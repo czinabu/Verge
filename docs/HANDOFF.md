@@ -53,7 +53,8 @@ Use this file together with `CLAUDE.md`, `docs/design-gaps.md`, and `docs/launch
 7. **A Sign-In Secret For Each Server (`docs/systems/online.md`, "A secret for each server")**
    - A game keeps one key on the computer (`Profile.identity_key`) and shows each realm (`ServerTrust.realm`: "official", or "server:<certificate>") its own secret (`Profile.secret_for`). Nothing that signs in is sent until the connection is checked against the server's certificate ("first" asks for it, "met" signs in).
    - Old accounts move on first sign-in (`StashService.sign_in`, "was"); `--no-old-secrets` ends that. A server of your own knows its host by `host_pass`, not a secret.
-   - Seams for the follow-ups: the auth unit to lift out of `StashService` is `sign_in`, `_sign_in_by`, `verify`, `_issue_token`, `recover`, `make_recovery_code`, `_hash` and the `salt`/`secret_hash`/`recovery_hash` fields, with `_adopt_host_profile` as its one hook back; the handshake slice of `net_session.gd` is `_server_auth`, `_refuse`, `_auth_allowed`, `_hello`, `_open_connection`, `_meet`, `_client_auth` and `_on_connection_failed`.
+   - The auth unit now lives in `AccountAuth` (`core/account/account_auth.gd`): `StashService` holds one (`auth`) and hands its sign-in calls to it; it reaches back only through `load_account`, `_save`, `_is_saved`, `_new_account` and `_signed_in`.
+   - Seams as they were listed for the follow-ups: the auth unit to lift out of `StashService` was `sign_in`, `_sign_in_by`, `verify`, `_issue_token`, `recover`, `make_recovery_code`, `_hash` and the `salt`/`secret_hash`/`recovery_hash` fields, with `_adopt_host_profile` as its one hook back; the handshake slice of `net_session.gd` is `_server_auth`, `_refuse`, `_auth_allowed`, `_hello`, `_open_connection`, `_meet`, `_client_auth` and `_on_connection_failed`.
 
 ---
 

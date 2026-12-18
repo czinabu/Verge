@@ -37,11 +37,11 @@ date in the same PR.
   move one at a time: the game offers the old secret as "was" beside the
   new one, only to the realms that have already seen it (the official
   servers, any on this computer, and the servers it had met when the key
-  was made; `Profile.sign_in_was`), and `StashService.sign_in` moves an account
+  was made; `Profile.sign_in_was`), and `AccountAuth.sign_in` moves an account
   that knows "was" to the new secret, after which the old one and its
   token sign in no more. Nothing new is ever made from the old secret. A
   server stops taking old secrets with `--no-old-secrets`
-  (`StashService.takes_old_secrets`), which an official server should once
+  (`AccountAuth.takes_old_secrets`, set through `StashService.takes_old_secrets`), which an official server should once
   its players have moved, since anyone the old secret was shown to can
   make the move first; an account left behind moves with a recovery code.
   A player who trusts a server's changed certificate (the Servers app)
@@ -53,7 +53,9 @@ date in the same PR.
   (`NetSession._server_auth`, `_client_auth`) and counts as connected only
   once the server accepts, so an old game or a wrong secret never reaches
   the session. Who a player is gets decided in one place,
-  `StashService.sign_in_with(credentials)`, by "method": the name and
+  `AccountAuth.sign_in_with(credentials)` (`core/account/account_auth.gd`,
+  reached through `StashService.sign_in_with`, which only adds the
+  "offline" claim), by "method": the name and
   the secret for that server (above), or a token. A sign-in with the secret hands back a token
   (`NetSession.ticket`, kept per address by `main.gd`) that the game shows
   the next server instead of the secret, and that every server of one
@@ -61,7 +63,7 @@ date in the same PR.
   "secret"` on the same connection. The third method is "recovery": the
   name, the account's recovery code and the new computer's secret, which
   the account takes on (the old secret and any token stop working, the
-  code is used up). A code comes from `StashService.make_recovery_code`,
+  code is used up). A code comes from `AccountAuth.make_recovery_code`,
   asked for in the phone's Servers app (`NetSession.request_recovery_code`)
   and shown there once; the account keeps only its hash, and a new code
   cancels the last. Typed into the Servers app's "Move your account here"
