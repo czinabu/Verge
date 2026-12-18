@@ -26,7 +26,8 @@ extends Node
 ## builds can be compared on the same battle (with `--fixed-fps 60` the
 ## steadiest). `--helmet <id>` wears that helmet, so the visor is measured.
 ## `--world plaza` measures the Concourse with its crowd and `--players <n>`
-## stand-ins (`_start_social`), touring its districts.
+## stand-ins (`_start_social`), touring its districts (`--spots 2`: only the
+## arrival well's two).
 ## `--probe-arrival` holds the first two views toward the well and samples
 ## visitor clips, modifiers and gear motion separately (`--probe-frames`).
 ## Add `--reverse-arrival` to visit the second stop first. `--probe-gear`
@@ -301,6 +302,11 @@ func _start_social(raid: Raid, warmup: float) -> bool:
 	await _seconds(warmup)
 	_tour = true
 	_tour_spots.assign(SOCIAL_SPOTS)
+	# `--spots <n>`: tour only the first n (2: the arrival well, where the
+	# stand-ins stand), to measure or profile the crowd's own cost.
+	var spots := int(_arg(args, "--spots", "0"))
+	if spots > 0:
+		_tour_spots.resize(mini(spots, _tour_spots.size()))
 	print("Frame bench: touring %d spots in %s" % [_tour_spots.size(), _world_id])
 	return true
 
@@ -318,10 +324,7 @@ func _thin_visitors(raid: Raid) -> void:
 		if not is_instance_valid(visitor):
 			continue
 		var apart := me.global_position.distance_to((visitor as Actor).global_position)
-		if apart <= NetSession.THIN_NEAR_RANGE:
-			(visitor as Actor).thin(1)
-		else:
-			(visitor as Actor).thin(2 if apart <= NetSession.THIN_FAR_RANGE else 4, i)
+		(visitor as Actor).thin(raid.world.thin_step(apart, (visitor as Actor).at_rest()), i)
 
 
 ## Where a tour of a safe zone stands: the Concourse's arrival well, the

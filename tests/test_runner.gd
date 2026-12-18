@@ -1204,10 +1204,19 @@ func _new_client(shown_name: String, secret := "") -> NetSession:
 	return session
 
 
+## How long `_sign_in` keeps trying while a server it started is still
+## starting up. A server builds its world before it listens, which took
+## 13 s on a cloud machine and is quicker on CI's runner: a count of tries
+## rather than a time let a slow start fail `online_arena` when run alone.
+const SERVER_START_MS := 60000
+
+
 ## Connects and signs in, retrying while the server process is still starting
-## up. Returns the session in the lobby, or null.
+## up (until `SERVER_START_MS` has passed). Returns the session in the lobby,
+## or null.
 func _sign_in(session_name: String, port: int) -> NetSession:
-	for attempt in 20:
+	var deadline := Time.get_ticks_msec() + SERVER_START_MS
+	while true:
 		var session := _new_client(session_name)
 		var state := {"failed": false}
 		session.failed.connect(func(_reason: String) -> void: state.failed = true)
@@ -1216,6 +1225,8 @@ func _sign_in(session_name: String, port: int) -> NetSession:
 		if not session.account.is_empty():
 			return session
 		session.get_parent().queue_free()
+		if Time.get_ticks_msec() > deadline:
+			break
 		await frames(30)
 	return null
 
