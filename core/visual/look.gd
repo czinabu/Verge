@@ -693,6 +693,12 @@ var _prop_sizes := {}
 var _gun_mounts := {}
 ## Hero gun meshes with their sight bore cleared (`_clear_sight`), by mesh.
 var _bored := {}
+## A worn weapon's pieces, as `bake_worn` found them -> which it took and
+## the meshes it merged them into, shared by every body wearing that model.
+var _worn_bakes := {}
+## A worn part's key -> the meshes and materials its first copy was drawn
+## with (`share_alike`).
+var _alike := {}
 ## Map props are drawn out to this many metres for each metre of their size
 ## (`_limit_draw_distance`), never nearer than `draw_distance_min`; one that
 ## would reach `draw_distance_cap` is drawn as far as the camera sees.
@@ -1224,6 +1230,186 @@ static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
 		else:
 			piece.get_parent().remove_child(piece)
 			piece.free()
+
+
+## A weapon worn put away (`ActorSkin._stow`) baked into one mesh per
+## material, as `bake_still` bakes a gun on a rack: a holstered rifle of
+## ours was some fifty draws and a sidearm a dozen, on every body in a
+## crowd. What moves or changes on its own is left as it is: a hidden or
+## skinned piece, one with children or an overlay, one under a script, and
+## a blade's folding surfaces (`set_extend`). Each piece keeps its shadow
+## casting, layers and draw distance (`ActorSkin._gear_shadows` still finds
+## the merged ones). The merged meshes are kept by what was merged (meshes,
+## materials as set, places), so every body wearing the same model shares
+## them and only the first pays for the merge. Call it once the model is
+## dressed and placed in its holder; nothing under `root` may move
+## afterwards. View only.
+func bake_worn(root: Node3D) -> void:
+	if root == null or not enabled:
+		return
+	var pieces: Array[MeshInstance3D] = []
+	var places: Array[Transform3D] = []
+	var mats: Array = []
+	var signature := PackedStringArray()
+	for found in root.find_children("*", "MeshInstance3D", true, false):
+		var piece := found as MeshInstance3D
+		var place := _worn_place(piece, root)
+		if place.basis.determinant() <= 0.0:
+			continue
+		var own: Array[Material] = []
+		for s in piece.mesh.get_surface_count():
+			var mat := piece.material_override
+			if mat == null:
+				mat = piece.get_surface_override_material(s)
+			if mat == null:
+				mat = piece.mesh.surface_get_material(s)
+			if mat == null or mat.has_meta("tech_fold") or mat.has_meta("tech_full") \
+					or (piece.mesh is ArrayMesh and (piece.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES):
+				own.clear()
+				break
+			own.append(mat)
+		if own.is_empty():
+			continue
+		pieces.append(piece)
+		places.append(place)
+		mats.append(own)
+		var keys := PackedStringArray()
+		for mat: Material in own:
+			keys.append(_bake_key(mat))
+		signature.append("%d/%s/%d/%d/%.2f/%s" % [piece.mesh.get_instance_id(), ",".join(keys),
+				piece.cast_shadow, piece.layers, piece.visibility_range_end, place])
+	if pieces.size() < 2:
+		return
+	var sig := "\n".join(signature)
+	var bake: Dictionary = _worn_bakes.get(sig, {})
+	if bake.is_empty():
+		bake = _bake_worn_meshes(pieces, places, mats)
+		_worn_bakes[sig] = bake
+	var taken: PackedInt32Array = bake["taken"]
+	if taken.size() < 2:
+		return
+	for merged_at in (bake["meshes"] as Array).size():
+		var entry: Array = bake["meshes"][merged_at]
+		var merged := MeshInstance3D.new()
+		merged.name = "Worn%d" % merged_at
+		merged.mesh = entry[0]
+		merged.cast_shadow = entry[1]
+		merged.layers = entry[2]
+		merged.visibility_range_end = entry[3]
+		if entry[3] > 0.0:
+			merged.visibility_range_end_margin = entry[4]
+			merged.visibility_range_fade_mode = entry[5]
+		root.add_child(merged)
+	for i in taken:
+		var piece := pieces[i]
+		piece.get_parent().remove_child(piece)
+		piece.free()
+
+
+## Gives `part` the very meshes and materials the first part built under
+## `key` was given, when it was built the same way (a rig is built afresh
+## for every wearer, from its item alone). The renderer draws identical
+## mesh and material pairs together, so a crowd's thirty jetpacks cost
+## about what one does, where each with its own copies cost a draw for
+## every piece. Only the meshes and materials set when this is called are
+## shared: anything later set on a node (a storm accent, a cloak, a boot's
+## refitted cuff) is set on that node alone, as before. A part whose
+## pieces differ from the first one's is left as it is. View only.
+func share_alike(part: Node3D, key: String) -> void:
+	if part == null or not enabled:
+		return
+	var pieces := part.find_children("*", "MeshInstance3D", true, false)
+	var shape := PackedStringArray()
+	for node in pieces:
+		var piece := node as MeshInstance3D
+		# Where it hangs by child order: a node named by Godot ("@Node3D@12")
+		# is named differently in every copy.
+		var at := ""
+		var up: Node = piece
+		while up != part:
+			at = "%d/%s" % [up.get_index(), at]
+			up = up.get_parent()
+		shape.append("%s:%d:%s" % [at, piece.mesh.get_surface_count() if piece.mesh else -1, piece.get_aabb()])
+	var sig := "|".join(shape)
+	var first: Array = _alike.get(key, [])
+	if first.is_empty():
+		var kept: Array = []
+		for node in pieces:
+			var piece := node as MeshInstance3D
+			var overrides: Array = []
+			if piece.mesh != null:
+				for i in piece.mesh.get_surface_count():
+					overrides.append(piece.get_surface_override_material(i))
+			kept.append([piece.mesh, piece.material_override, overrides])
+		_alike[key] = [sig, kept]
+		return
+	if first[0] != sig:
+		return
+	var kept: Array = first[1]
+	for k in pieces.size():
+		var piece := pieces[k] as MeshInstance3D
+		var entry: Array = kept[k]
+		piece.mesh = entry[0]
+		piece.material_override = entry[1]
+		for i in (entry[2] as Array).size():
+			piece.set_surface_override_material(i, entry[2][i])
+
+
+## Where `piece` sits under `root`, or a flat transform (left out) when it is
+## not one `bake_worn` may take.
+static func _worn_place(piece: MeshInstance3D, root: Node3D) -> Transform3D:
+	var flat := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
+	if piece.mesh == null or piece.mesh.get_surface_count() == 0 or piece.get_child_count() > 0 \
+			or piece.skin != null or piece.material_overlay != null or piece.transparency != 0.0 \
+			or piece.get_script() != null:
+		return flat
+	if piece.mesh is ArrayMesh and (piece.mesh as ArrayMesh).get_blend_shape_count() > 0:
+		return flat
+	var place := Transform3D.IDENTITY
+	var at: Node = piece
+	while at != root:
+		if at == null or not at is Node3D or at is Skeleton3D or at is BoneAttachment3D \
+				or not (at as Node3D).visible or (at != piece and at.get_script() != null):
+			return flat
+		place = (at as Node3D).transform * place
+		at = at.get_parent()
+	return place
+
+
+## The merge behind `bake_worn`: {"taken": which pieces went in (by their
+## place in `pieces`), "meshes": [mesh, shadow casting, layers, draw
+## distance, its margin, its fade] for each merged mesh}.
+func _bake_worn_meshes(pieces: Array[MeshInstance3D], places: Array[Transform3D], mats: Array) -> Dictionary:
+	var groups := {}
+	var order: Array[String] = []
+	var taken := PackedInt32Array()
+	for i in pieces.size():
+		var piece := pieces[i]
+		var surfaces: Array = []
+		for s in piece.mesh.get_surface_count():
+			var arrays := MeshArrays.of(piece.mesh, s)
+			var layout := _layout(arrays)
+			if layout == "":
+				break
+			var mat: Material = mats[i][s]
+			surfaces.append(["%s:%s:%d:%d:%.2f" % [_bake_key(mat), layout, piece.cast_shadow, piece.layers,
+					piece.visibility_range_end], mat, arrays])
+		if surfaces.size() != piece.mesh.get_surface_count():
+			continue
+		for surface: Array in surfaces:
+			var key: String = surface[0]
+			if not groups.has(key):
+				groups[key] = [surface[1], [], piece]
+				order.append(key)
+			(groups[key][1] as Array).append([surface[2], places[i]])
+		taken.append(i)
+	var meshes: Array = []
+	for key in order:
+		var group: Array = groups[key]
+		var first: MeshInstance3D = group[2]
+		meshes.append([_joined_mesh(group[1], group[0]), first.cast_shadow, first.layers,
+				first.visibility_range_end, first.visibility_range_end_margin, first.visibility_range_fade_mode])
+	return {"taken": taken, "meshes": meshes}
 
 
 ## A material by what it is set to, so copies set alike bake together: a

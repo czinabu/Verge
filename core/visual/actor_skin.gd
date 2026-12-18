@@ -6511,6 +6511,10 @@ func _stow(weapon: Weapon) -> Node3D:
 	var model: Node3D = look.weapon_model(weapon)
 	if model == null:
 		return null
+	# Built from the item alone: every body wearing it draws the same
+	# meshes and materials, so a crowd's are drawn together.
+	if weapon.item_id != "":
+		look.share_alike(model, "worn/%s/%s" % [weapon.item_id, weapon.get_class()])
 	# Worn folded away, so a blade does not stick out from the hip, and a
 	# gun of ours with its flip-up iron sights down, so a rail's clamps
 	# hold its top and not the tip of its rear sight.
@@ -6546,6 +6550,10 @@ func _stow(weapon: Weapon) -> Node3D:
 	root.set_meta("fit", "rail" if place.has("out") else ("back" if place["centre"] else
 			("right" if (place["at"] as Vector3).x > 0.0 else "left")))
 	_stowed_models[weapon] = model
+	# Worn put away it never moves within itself: one mesh per material,
+	# shared by every body wearing it (a crowd's holsters were most of its
+	# draws, `performance.md`).
+	look.bake_worn(model)
 	return root
 
 
@@ -8277,6 +8285,8 @@ func rig_trail() -> String:
 func _wear_part(part: Node3D, bone_name: String, offset: Vector3, fallback: Vector3) -> void:
 	_merge_rig(part)
 	look._weather_model(part, 0.5, 0.6)
+	# Built from the rig's item alone: every wearer draws the same meshes.
+	look.share_alike(part, "rig/%s/%s/%s" % [_rig_id, part.name, bone_name])
 	_rig_holders.append(_hang(part, "Rig" + part.name, bone_name, offset, fallback))
 
 

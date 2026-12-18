@@ -119,6 +119,22 @@ Drawing (the renderer's CPU and the draw calls):
   The mesh is shared per jetpack item. Keep fitted straps, moving parts and
   effects separate. Exclude the extra mesh from gear fitting. The
   `hung_shadow` tests check its vertices against the original pieces.
+- The renderer draws pairs of the same mesh and the same material
+  together, however many bodies show them, so a crowd in one kit costs
+  about what one body does only while the bodies share their resources.
+  A weapon worn put away is baked into one mesh per material
+  (`Look.bake_worn`, called by `ActorSkin._stow`; a blade's folding
+  surfaces and anything hidden, skinned or scripted stay apart), and the
+  merged meshes are kept by what was merged, so every body wearing that
+  model draws the same ones. A worn weapon and a rig are built afresh for
+  every wearer from the item alone, so `Look.share_alike` gives each copy
+  the first one's meshes and materials (`ActorSkin._stow`,
+  `ActorSkin._wear_part`). Anything set on one body's node later (a storm
+  accent, a cloak, a refitted cuff) stays on that node. A new piece of
+  gear built per wearer gets the same: share what is built from the item
+  alone, and never change a shared mesh or material for one body
+  (`tests/worn_share_tests.gd`). Read a crowd's draws in `--probe` as
+  distinct mesh and material pairs, not as nodes.
 - A body casts one shadow-only copy of its parts (`Look.shadow_body`),
   plus one for the still pieces a chassis hangs on its bones
   (`Look.hung_shadow`). A new enemy built from pieces gets the same:
