@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
 - 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: CI skips the game tests on docs-only PRs (only `docs/**`, root `*.md`, `LICENSE` changed); a `changes` job decides and "Tests passed" still reports success. Anything else runs everything. Draft PR.

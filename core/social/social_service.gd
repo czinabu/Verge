@@ -101,6 +101,13 @@ var _next_id := 1
 var _squads := {}     # squad id -> Array[String] of account ids, leader first
 var _squad_of := {}   # account id -> squad id
 var _next_squad := 1
+## How long, in seconds, a player whose last connection closed keeps their
+## squad (`settle_offline`). A trip between worlds or a sign-out back to the
+## plaza closes one connection before the next opens (always, when the game
+## did not connect ahead), and a dropped connection comes back within its
+## body's countdown: neither breaks up the squad.
+var squad_grace := 60.0
+var _gone := {}       # account id -> unix time their last connection closed, while their squad waits
 
 
 ## One account's saved social data.
@@ -166,6 +173,7 @@ class Record:
 ## to both for a moment (the game connects ahead, DESIGN.md section 14), and
 ## is online until the last seat is given up.
 func player_online(account_id: String, shown_name: String, where := "lobby", seat := "") -> void:
+	_gone.erase(account_id)
 	var entry: Dictionary = _online.get(account_id, {"seats": {}})
 	entry["name"] = shown_name
 	entry.seats.erase(seat)
@@ -179,8 +187,9 @@ func player_online(account_id: String, shown_name: String, where := "lobby", sea
 
 
 ## A player's connection (`seat`) left. With their last one they are
-## offline, and their invites go with them. Returns whether they are.
-func player_offline(account_id: String, seat := "") -> bool:
+## offline, and their invites go with them; their squad keeps their place
+## for `squad_grace` (`settle_offline`). Returns whether they are offline.
+func player_offline(account_id: String, seat := "", now := -1.0) -> bool:
 	if not _online.has(account_id):
 		return false
 	var entry: Dictionary = _online[account_id]
@@ -189,12 +198,33 @@ func player_offline(account_id: String, seat := "") -> bool:
 		entry["where"] = _where_of(entry.seats)
 		return false
 	_online.erase(account_id)
-	leave_squad(account_id)
+	if squad_of(account_id) != "":
+		_gone[account_id] = now if now >= 0.0 else Time.get_unix_time_from_system()
 	for invite_id: int in _invites.keys():
 		var invite: Dictionary = _invites[invite_id]
 		if invite.from == account_id or invite.to == account_id:
 			_invites.erase(invite_id)
 	return true
+
+
+## Takes everyone offline for `squad_grace` out of their squad. Returns the
+## squadmates they left, whose phones changed. `run` calls it with every
+## request.
+func settle_offline(now := -1.0) -> Array[String]:
+	var told: Array[String] = []
+	if _gone.is_empty():
+		return told
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	for account_id: String in _gone.keys():
+		if now - float(_gone[account_id]) < squad_grace:
+			continue
+		_gone.erase(account_id)
+		if not _online.has(account_id):
+			for member in leave_squad(account_id):
+				if member not in told:
+					told.append(member)
+	return told
 
 
 func set_where(account_id: String, where: String, seat := "") -> void:
@@ -638,7 +668,8 @@ func answer_invite(account_id: String, invite_id: int, accept: bool, now := -1.0
 
 # --- Squads ------------------------------------------------------------------
 # A squad is who you play with now (DESIGN.md "Squads"): made by an accepted
-# squad invite, kept in memory and left by leaving it or going offline. A
+# squad invite, kept in memory and left by leaving it or staying offline for
+# `squad_grace` (a trip between worlds is offline for a moment). A
 # session asks `squad_of` for the key its `Raid` keeps (`Raid.set_squad`), so
 # a squad walks through its portals together, wherever its members are.
 
@@ -1182,6 +1213,10 @@ func run(action: String, account_id: String, args: Array) -> Dictionary:
 		# Who is heading out shows on every phone and console.
 		if result.ok:
 			tell = [EVERYONE]
+	# Whoever was offline too long has left their squad by now.
+	for member in settle_offline():
+		if not tell.has(EVERYONE) and member not in tell:
+			tell.append(member)
 	result["tell"] = tell
 	result["notices"] = notices
 	return result
