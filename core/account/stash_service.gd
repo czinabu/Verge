@@ -30,6 +30,10 @@ extends RefCounted
 ## Every call that can fail returns a Dictionary with "ok" (bool) and, when
 ## false, "error" (a short reason a client can show).
 ##
+## Who a player is (secrets, tokens, recovery codes) is decided by the
+## `AccountAuth` it holds (`auth`, `core/account/account_auth.gd`); the
+## sign-in calls here hand straight to it.
+##
 ## Official servers do not hold one of these themselves: they share the one
 ## inside the account service (`core/account/account_service.gd`) and reach
 ## it through an `AccountLink` (`core/account/account_link.gd`), which offers
@@ -51,18 +55,15 @@ const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const DevMode := preload("res://core/dev/dev_mode.gd")  # DEV MODE
 const AccountStore := preload("res://core/account/account_store.gd")
 const SafeFile := preload("res://core/account/safe_file.gd")
+const AccountAuth := preload("res://core/account/account_auth.gd")
 
 const SAVE_VERSION := 1
-const MIN_NAME := 3
-const MAX_NAME := 20
-const MIN_SECRET := 16
-## How long a sign-in token is good for, in seconds (see `sign_in_with`).
-const TOKEN_LIFE := 12.0 * 3600.0
-## Recovery codes (`make_recovery_code`): letters and digits that cannot be
-## mistaken for each other (no 0/O, 1/I/L), 16 of them in groups of 4. 32
-## letters make 80 random bits, far past guessing.
-const RECOVERY_LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-const RECOVERY_LENGTH := 16
+const MIN_NAME := AccountAuth.MIN_NAME
+const MAX_NAME := AccountAuth.MAX_NAME
+const MIN_SECRET := AccountAuth.MIN_SECRET
+const TOKEN_LIFE := AccountAuth.TOKEN_LIFE
+const RECOVERY_LETTERS := AccountAuth.RECOVERY_LETTERS
+const RECOVERY_LENGTH := AccountAuth.RECOVERY_LENGTH
 ## Secrets/keys inside `save_dir` that must never be copied into backups.
 const BACKUP_SKIP := ["service_key", "server_identity"]
 
@@ -96,11 +97,8 @@ var _in_tx := false
 ## written together when it ends.
 var _holding := false
 var _held: Array[String] = []
-## Sign-in tokens: the hash of each token -> {"account", "until" (unix time)},
-## and each account's current one. Kept in memory only: a token that is gone
-## just means signing in with the secret again.
-var _tokens := {}
-var _token_of := {}
+## Who a player is: sign-in, tokens and recovery codes (`AccountAuth`).
+var auth: AccountAuth = AccountAuth.new(self)
 ## Whether an account found deployed when it is loaded gets its gear back
 ## (the server that held the deploy stopped, so the life is gone). The
 ## account service turns this off: its game servers outlive it, and it
@@ -152,13 +150,13 @@ var backups_kept := 48
 var backup_copy_to := ""
 var backup_copies_kept := 48
 var _last_backup := -1.0
-## Whether an account still kept under the one secret older games showed
-## every server moves to the secret a game now keeps for this server alone,
-## when the game shows both (`sign_in`, "was"). Anyone the old secret was
-## ever shown to can make that move first, so a server whose accounts
-## matter turns this off (`--no-old-secrets`) once its players have signed
-## in with the new game; an account left behind moves with a recovery code.
-var takes_old_secrets := true
+## Whether an old shared secret still moves an account to this server's own
+## (`AccountAuth.takes_old_secrets`; off with `--no-old-secrets`).
+var takes_old_secrets: bool:
+	get:
+		return auth.takes_old_secrets
+	set(value):
+		auth.takes_old_secrets = value
 
 
 ## One player's server-side record. Plain data plus its save format.
@@ -323,76 +321,31 @@ class Account:
 
 
 # --- Identity ----------------------------------------------------------------
+# Who a player is lives in `AccountAuth` (`auth`); these are its calls, kept
+# here so a session, the account service and an `AccountLink` all ask one
+# object. `sign_in_with` adds the one thing that needs the account itself:
+# the offline claim that may ride a sign-in.
 
-## A fresh random secret to `sign_in` with (tests and benches; a game makes
-## one for each server from a key it keeps, `Profile.secret_for`). Whoever
-## holds it owns the account, so never log it.
+## A fresh random secret to `sign_in` with (`AccountAuth.new_secret`).
 static func new_secret() -> String:
-	return Crypto.new().generate_random_bytes(24).hex_encode()
+	return AccountAuth.new_secret()
 
 
-## Turns a shown name into an account id: lower case letters, digits, _ and -.
-## Returns "" if the name is not usable.
+## Turns a shown name into an account id (`AccountAuth.id_for_name`), or ""
+## if the name is not usable.
 static func id_for_name(shown_name: String) -> String:
-	var id := ""
-	for c in shown_name.strip_edges().to_lower():
-		if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "_" or c == "-":
-			id += c
-		elif c == " ":
-			id += "_"
-	if id.length() < MIN_NAME or id.length() > MAX_NAME:
-		return ""
-	return id
+	return AccountAuth.id_for_name(shown_name)
 
 
-## Signing in, however the player proves who they are. `credentials` names a
-## "method":
-##   "secret"  {"name", "secret", "was", "host"}: the name and the secret
-##             the game keeps for this server (`sign_in`). The account is
-##             made the first time a name is seen. "was" is optional: the
-##             secret an account from before each server had its own is
-##             kept under. So is "host": the pass of the player hosting
-##             this server on their own computer (`host_profile`).
-##   "token"   {"token"}: a token an earlier sign-in handed out (below).
-##   "recovery" {"name", "code", "secret"}: the account's recovery code, from
-##             a computer whose game holds another secret (`recover`). The
-##             account takes on that secret, so the old computer's stops
-##             working, and the code is used up.
-## A new way to sign in (a store login such as Steam, checked with the
-## store's web service) is a new method here that ends in an account id, and
-## nothing past this call changes: everything else is keyed by that id.
-##
-## Returns {"ok", "account_id", "created"} and, after a "secret" sign-in,
-## "token": a random string good for `TOKEN_LIFE` that stands for this
-## sign-in. The game keeps it and shows it to the next server it travels to
-## instead of its secret; that server asks `verify`. An account has one
-## token at a time: signing in with the secret again replaces it. A refused
-## token answers {"ok": false, "error", "expired": true}: sign in with the
-## secret.
+## Signing in, however the player proves who they are
+## (`AccountAuth.sign_in_with`, which lists the methods and what comes
+## back). A good sign-in that carries "offline" raises the account's
+## offline record (`note_offline`).
 func sign_in_with(credentials: Dictionary) -> Dictionary:
-	var result := _sign_in_by(credentials)
+	var result := auth.sign_in_with(credentials)
 	if result.get("ok", false) and credentials.has("offline"):
 		note_offline(str(result.account_id), credentials.offline)
 	return result
-
-
-func _sign_in_by(credentials: Dictionary) -> Dictionary:
-	match str(credentials.get("method", "secret")):
-		"secret":
-			var result := sign_in(str(credentials.get("name", "")).left(64), str(credentials.get("secret", "")).left(256),
-					str(credentials.get("was", "")).left(256), str(credentials.get("host", "")).left(256))
-			if result.ok:
-				result["token"] = _issue_token(result.account_id)
-			return result
-		"token":
-			return verify(str(credentials.get("token", "")).left(256))
-		"recovery":
-			var recovered := recover(str(credentials.get("name", "")).left(64), str(credentials.get("code", "")).left(64),
-					str(credentials.get("secret", "")).left(256))
-			if recovered.ok:
-				recovered["token"] = _issue_token(recovered.account_id)
-			return recovered
-	return _fail("This server does not know that way of signing in.")
 
 
 ## Raises the account's offline record (`OfflineRecord`) by the game's
@@ -409,140 +362,59 @@ func note_offline(account_id: String, claim: Variant) -> void:
 		_save(account)
 
 
-## Whose sign-in `token` stands for: {"ok", "account_id", "created": false},
-## or a refusal with "expired" set.
+## Whose sign-in `token` stands for (`AccountAuth.verify`).
 func verify(token: String) -> Dictionary:
-	var entry: Variant = _tokens.get(token.sha256_text())
-	if token == "" or entry == null or float(entry.until) < Time.get_unix_time_from_system() \
-			or load_account(str(entry.account)) == null:
-		var refused := _fail("Sign in again.")
-		refused["expired"] = true
-		return refused
-	return {"ok": true, "account_id": str(entry.account), "created": false}
+	return auth.verify(token)
 
 
-func _issue_token(account_id: String) -> String:
-	_tokens.erase(_token_of.get(account_id, ""))
-	var now := Time.get_unix_time_from_system()
-	for hash: String in _tokens.keys():
-		if float(_tokens[hash].until) < now:
-			_token_of.erase(_tokens[hash].account)
-			_tokens.erase(hash)
-	var token := Crypto.new().generate_random_bytes(32).hex_encode()
-	_tokens[token.sha256_text()] = {"account": account_id, "until": now + TOKEN_LIFE}
-	_token_of[account_id] = token.sha256_text()
-	return token
-
-
-## Signs in, creating the account (with the starter crates) the first time a
-## name is seen. Returns {"ok", "account_id", "created"} or {"ok": false, "error"}.
-##
-## `was` is another secret the account may be kept under: the one secret
-## older games showed every server they joined, or the one this game kept
-## for the server before its certificate changed. An account that knows
-## `was` and not `secret` takes on `secret` (and `was` stops working, with
-## any token), so each account moves the first time its player signs in
-## with a game that keeps a secret per server (`takes_old_secrets`).
-## `host_pass` is the host's own game saying so (`host_profile`).
+## Signs in with a name and secret (`AccountAuth.sign_in`), creating the
+## account the first time a name is seen.
 func sign_in(shown_name: String, secret: String, was := "", host_pass := "") -> Dictionary:
-	var id := id_for_name(shown_name)
-	if id == "":
-		return _fail("Names are %d to %d letters, digits, _ or -." % [MIN_NAME, MAX_NAME])
-	if secret.length() < MIN_SECRET:
-		return _fail("Bad sign-in secret.")
-	var account := load_account(id)
-	if account != null:
-		if _hash(account.salt, secret) != account.secret_hash:
-			if not takes_old_secrets or was.length() < MIN_SECRET or was == secret \
-					or _hash(account.salt, was) != account.secret_hash:
-				return _fail("That name belongs to someone else.")
-			account.secret_hash = _hash(account.salt, secret)
-			_tokens.erase(_token_of.get(id, ""))
-			_token_of.erase(id)
-			_save(account)
-		grant_gear_crates(account)
-		_adopt_host_profile(account, host_pass)
-		_dev_top_up(account)  # DEV MODE
-		return {"ok": true, "account_id": id, "created": false}
-	if _is_saved(id):
-		# The account is saved but could not be read: never start a new account
-		# over it. The host can put one back from a backup.
-		return _fail("This account could not be loaded. Ask the server's host to restore it from a backup.")
-	account = Account.new()
+	return auth.sign_in(shown_name, secret, was, host_pass)
+
+
+## A new recovery code for the account (`AccountAuth.make_recovery_code`).
+func make_recovery_code(account_id: String) -> Dictionary:
+	return auth.make_recovery_code(account_id)
+
+
+## `AccountAuth.clean_recovery_code`.
+static func clean_recovery_code(code: String) -> String:
+	return AccountAuth.clean_recovery_code(code)
+
+
+## `AccountAuth.format_recovery_code`.
+static func format_recovery_code(code: String) -> String:
+	return AccountAuth.format_recovery_code(code)
+
+
+## Moves an account to another computer with its recovery code
+## (`AccountAuth.recover`).
+func recover(shown_name: String, code: String, secret: String) -> Dictionary:
+	return auth.recover(shown_name, code, secret)
+
+
+## A new account, kept in memory until `_signed_in` saves it: the starter
+## loadout and the welcome crate. `AccountAuth` makes the salt and hash.
+func _new_account(id: String, shown_name: String, salt: String, secret_hash: String) -> Account:
+	var account := Account.new()
 	account.id = id
-	account.shown_name = shown_name.strip_edges().left(MAX_NAME)
-	account.salt = Crypto.new().generate_random_bytes(16).hex_encode()
-	account.secret_hash = _hash(account.salt, secret)
+	account.shown_name = shown_name
+	account.salt = salt
+	account.secret_hash = secret_hash
 	account.loadout = StashRules.new_player_loadout()
 	StashRules.add_items(account.stash, ProfileScript.WELCOME_CRATE)
 	_accounts[id] = account
+	return account
+
+
+## What a good sign-in does to the account (`AccountAuth`'s one hook back):
+## any gear crate it has not had, the host's profile when `host_pass` claims
+## it, and dev mode's top-up.
+func _signed_in(account: Account, host_pass: String) -> void:
 	grant_gear_crates(account)
 	_adopt_host_profile(account, host_pass)
 	_dev_top_up(account)  # DEV MODE
-	return {"ok": true, "account_id": id, "created": true}
-
-
-## A new recovery code for the account (DESIGN.md section 14, "Sign-in"):
-## {"ok", "code"}, the code written "ABCD-EFGH-JKMN-PQRS". Only its hash is
-## kept, so this is the one time it is shown; a new one replaces the last.
-## Whoever holds it and the account's name can move the account to another
-## computer (`recover`).
-func make_recovery_code(account_id: String) -> Dictionary:
-	var account := load_account(account_id)
-	if account == null:
-		return _fail("No such account.")
-	var bytes := Crypto.new().generate_random_bytes(RECOVERY_LENGTH)
-	var code := ""
-	for i in RECOVERY_LENGTH:
-		# 256 is a multiple of the 32 letters, so each is as likely as the next.
-		code += RECOVERY_LETTERS[bytes[i] % RECOVERY_LETTERS.length()]
-	account.recovery_hash = _hash(account.salt, code)
-	_save(account)
-	return {"ok": true, "code": format_recovery_code(code)}
-
-
-## The letters of a recovery code as a player may type them: upper case,
-## with anything that is not one of `RECOVERY_LETTERS` (spaces, dashes)
-## left out.
-static func clean_recovery_code(code: String) -> String:
-	var clean := ""
-	for c in code.to_upper():
-		if c in RECOVERY_LETTERS:
-			clean += c
-	return clean
-
-
-## A code's letters in groups of four, for reading off and writing down.
-static func format_recovery_code(code: String) -> String:
-	var groups: Array[String] = []
-	for i in range(0, code.length(), 4):
-		groups.append(code.substr(i, 4))
-	return "-".join(groups)
-
-
-## Moves the account named `shown_name` to a computer whose game holds
-## `secret`, if `code` is its recovery code: the account takes on that
-## secret (the old one stops working), any sign-in token is dropped and the
-## code is used up. Returns what `sign_in` does.
-func recover(shown_name: String, code: String, secret: String) -> Dictionary:
-	var id := id_for_name(shown_name)
-	if id == "":
-		return _fail("Names are %d to %d letters, digits, _ or -." % [MIN_NAME, MAX_NAME])
-	if secret.length() < MIN_SECRET:
-		return _fail("Bad sign-in secret.")
-	var account := load_account(id)
-	var clean := clean_recovery_code(code)
-	if account == null or account.recovery_hash == "" or clean.length() != RECOVERY_LENGTH \
-			or _hash(account.salt, clean) != account.recovery_hash:
-		return _fail("That name and recovery code do not match an account here.")
-	account.secret_hash = _hash(account.salt, secret)
-	account.recovery_hash = ""
-	_tokens.erase(_token_of.get(id, ""))
-	_token_of.erase(id)
-	_save(account)
-	grant_gear_crates(account)
-	_dev_top_up(account)  # DEV MODE
-	return {"ok": true, "account_id": id, "created": false, "recovered": true}
 
 
 ## The host signing in to their own server: their account takes on the
@@ -1417,10 +1289,6 @@ func backup_if_due() -> String:
 			else:
 				push_warning("StashService: the backup could not be copied to %s" % backup_copy_to)
 	return made
-
-
-static func _hash(salt: String, secret: String) -> String:
-	return (salt + ":" + secret).sha256_text()
 
 
 static func _fail(reason: String) -> Dictionary:
