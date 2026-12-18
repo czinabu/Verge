@@ -37,11 +37,19 @@ runs:
     # partial restore left a stale model scene that still named textures the
     # repo no longer has (hero_models failed on it), so a changed asset costs
     # one full import instead (about a minute).
+    # The import also writes textures it extracts from Verge_Scrapper.glb as
+    # new files beside it (Verge_Scrapper_Color.jpg and others, not in git), and
+    # the imported scene names them. A cache of .godot alone restored a scene
+    # whose textures were missing from the fresh checkout (hero_models,
+    # online_arena and plaza_online failed on every cache hit), so that folder
+    # is cached with it.
     - name: Cache imported assets
       uses: actions/cache@v4
       with:
-        path: .godot
-        key: godot-import-v3-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
+        path: |
+          .godot
+          assets/vehicles/verge
+        key: godot-import-v4-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
     # On Windows the first import of a fresh checkout can end with exit 1
     # partway through (seen on the self-hosted runner) and finish cleanly
     # when run again, so a failed import gets one more go.
