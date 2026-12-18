@@ -509,3 +509,4 @@ the host and every friend must have the same one. If someone sees "The server
 runs a different version of the game", they download the latest zip again (and
 a host on their own PC pulls and relaunches). For a milestone, run the workflow
 by hand with **release** ticked to get a draft release you can name and publish.
+
