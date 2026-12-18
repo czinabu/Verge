@@ -9,7 +9,10 @@ date in the same PR.
   open; warmth fills it again (map markers in group "warmth" with metas
   "radius" and "warmth", and any occupied vehicle's engine,
   `WorldDef.engine_warmth`), and once it is empty the cold hurts through
-  `Combat.deal`. Only the authority runs it (`Raid._tick_cold`, which
+  `Combat.deal`. Worn frames ("insulation") and carried boosts (hand
+  warmers, warming drinks: `Boosts`, `docs/systems/boosts.md`) keep out a
+  share of it, together no more than 85% (`Raid.insulation_of`), and a
+  warming drink's guard stops the drain for a while. Only the authority runs it (`Raid._tick_cold`, which
   respects `Raid.zone_rules`); the owner hears the number
   (`NetSession._body_heat`) and every client the shivering bit
   (`ActorCommand.STATE_CHILLED`, `Actor.shivering`). What it shows is view

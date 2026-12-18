@@ -1111,7 +1111,8 @@ func take_picked_weapon() -> void:
 ## The pack list's click (Caleb's call: loot it, then put it on in the
 ## field): asks the world to put on the picked item if it is gear the watch
 ## can put on (`Loadout.wearable_from_pack`), the worn one going into the
-## pack in its place, and lowers the wrist. Anything else in the pack (loot,
+## pack in its place, and lowers the wrist. A boost (a warmer or a drink,
+## `Boosts.usable`) is used instead. Anything else in the pack (loot,
 ## heals, an artifact or attachment) is only read here. The world decides
 ## and refuses with a notice (`Raid.summon`).
 func take_picked_from_pack() -> void:
@@ -1119,6 +1120,14 @@ func take_picked_from_pack() -> void:
 	if items.is_empty():
 		return
 	var id: String = items[clampi(pack_pick, 0, items.size() - 1)]
+	if Boosts.usable(id):
+		# A warmer or a drink is used, not put on, and never rests the watch
+		# (`Raid.use_item`): the same request, and the wrist comes down to
+		# drink.
+		summon_requested.emit(id)
+		wrist_raised = false
+		watch_open = ""
+		return
 	if not Loadout.wearable_from_pack(id):
 		Sfx.play("watch_refused", null, -6.0)
 		return

@@ -8,6 +8,8 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-18: Hand warmers, warming drinks and stamina drinks with a crash (`Boosts`, `docs/systems/boosts.md`), from Gemini's systems design (`gemini/consumables_v1/` in the project folder): Pocket Ember Core, Amber-Marrow Flask, the ration's warmth, Soot-Clear Draught, the Redline Ampoule's stim. Used from the watch's pack, shown on the watch face and the body. Draft PR.
+
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: Fix main's CI: a stale import cache that dropped the Scrapper's textures (the import now fails when it writes files that are not committed), and `online_arena` failing alone on a slow-starting server (sign-in retries now wait on time, not a count). Draft PR.
 - 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (frames and attachments in `ItemDB`, the rest in each world's `register_items`, all in their world's loot tables), the 10 lore fragments as `lore.json` in each world's folder, PR #660 (ready). Nothing shows lore in the world yet.
@@ -22,8 +24,8 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Waiting on a system (from Gemini's item draft)
 
-- Carried warmth (Frostline): Pocket Ember Core, Thermal Beacon Flare, Stilled-Core Mantle, Amber-Marrow Flask, and the Ember-Spiced Ration's warmth. Needs items that restore `body_heat`.
-- Stamina and toxin drinks, sprint boost: Soot-Clear Draught, the Redline Ampoule's sprint. Ash protection: Ash-Storm Rebreather. Climbing: Iron Slag-Hook.
+- Carried warmth (Frostline): Thermal Beacon Flare (warmth placed in the world) and Stilled-Core Mantle (no cloak slot). The warmers and warming drinks are in (below).
+- Toxins: the Soot-Clear Draught's ash clearing and the Ash-Storm Rebreather (need toxic zones). Climbing: Iron Slag-Hook (needs a traversal system). Gemini's numbers for both are in the project folder `gemini/consumables_v1/`.
 - From the Concourse and home base draft: cosmetics with no model or slot (Duskweave Poncho, Gatekeeper Visor Trim, Transit Badge); emote props (Holo-Flare Spinner, Synth-Cup, Neon Chalk, Signal Chime); base upgrades as items (Calibrator Bench, Gear Locker, Filter Blinds, Wrist-Dock, Tool Strip; base upgrades are bought with scrip today); its trophies (Cinder Core, Glacier Fang, Charred Pennant; the trophy shelf is held at launch); its drinks (Amber Tonic, Kettle Brew) and Concourse materials (no loot in the safe hub).
 - Lore objects you pick up and read on the phone (the text is in each world's `lore.json`).
 

@@ -437,6 +437,11 @@ var _safety_left := 0.0
 ## put away for the blade, so a fighter brings only their melee weapon.
 var guns_locked := false
 var heal_time_left := 0.0
+## The use under way is a walk (an item's "walk_only": a warming drink).
+var use_walk_only := false
+## Carried boosts: warmers, a warming drink, a stim and its crash
+## (`Boosts`, `docs/systems/boosts.md`). Only the authority starts one.
+var boosts := Boosts.new()
 ## Seconds until a weapon summoned from the watch has finished materializing
 ## in the hand (it cannot be used until then), and how long that one takes.
 var materialize_left := 0.0
@@ -907,8 +912,9 @@ func _simulate_timers(delta: float) -> void:
 	flight.jam_left = maxf(0.0, flight.jam_left - delta)
 	graze_left = maxf(0.0, graze_left - delta)
 	_stamina_wait = maxf(0.0, _stamina_wait - delta)
+	boosts.tick(delta)
 	if _stamina_wait <= 0.0:
-		stamina = minf(max_stamina, stamina + stamina_regen * delta)
+		stamina = minf(max_stamina, stamina + stamina_regen * boosts.regen_mult() * delta)
 	if _flash_left > 0.0:
 		_flash_left -= delta
 		if _flash_left <= 0.0 and body_mesh:
@@ -919,6 +925,8 @@ func _simulate_timers(delta: float) -> void:
 func spend_stamina(amount: float) -> bool:
 	if amount <= 0.0:
 		return true
+	# A stim makes every cost cheaper (`Boosts.cost_mult`).
+	amount *= boosts.cost_mult()
 	if stamina < amount:
 		return false
 	stamina -= amount
@@ -1104,6 +1112,9 @@ func _simulate_movement(delta: float) -> void:
 
 	refresh_carry()
 	var speed := sprint_speed if (cmd.sprint and cmd.move.y > 0.0) else walk_speed
+	# Drinking a warming drink: a walk (`use_walk_only`, the item's "walk_only").
+	if use_walk_only and heal_time_left > 0.0:
+		speed = walk_speed
 	if crate != null:
 		# A crate in both hands: a slow walk, and no rig takes the weight.
 		speed = walk_speed * crate_speed
@@ -2789,13 +2800,64 @@ func _simulate_heal(delta: float) -> void:
 		var item := inventory.first_with_tag("heal")
 		if item != "":
 			_healing_with = item
-			heal_time_left = heal_duration
+			heal_time_left = Boosts.use_time(item, heal_duration)
+			use_walk_only = bool(ItemDB.item_stats(item).get("walk_only", false))
 			notice.emit("Using %s..." % ItemDB.item_name(item))
 	if heal_time_left > 0.0:
 		heal_time_left -= delta
 		if heal_time_left <= 0.0 and inventory.remove_item(_healing_with):
-			health.heal(ItemDB.item_stats(_healing_with).get("heal", heal_amount))
-			notice.emit("Healed")
+			var stats := ItemDB.item_stats(_healing_with)
+			if ItemDB.has_tag(_healing_with, "heal"):
+				health.heal(stats.get("heal", heal_amount))
+			# A boost (a warmer, a warming drink, a stim, or a heal with
+			# warmth in it) starts only where results are decided; the
+			# owner's game is sent it (`NetSession._boosts`).
+			var boosted := Combat.authoritative and boosts.take(_healing_with, self)
+			notice.emit("Healed" if ItemDB.has_tag(_healing_with, "heal") else
+					("%s used" % ItemDB.item_name(_healing_with) if boosted else "Used"))
+		if heal_time_left <= 0.0:
+			use_walk_only = false
+
+
+## Starts using a boost out of the pack (the watch's pack list,
+## `Raid.use_item`): it takes the item's "use_time", the hands busy and no
+## weapon ready, a walk if it says "walk_only", and a hit cuts it off with
+## the item kept, as a heal. The item goes and the boost starts when it ends
+## (`_simulate_heal`). Authority only; the owner's game is sent the use with
+## the boosts (`NetSession._boosts`). Returns "" or why not.
+func begin_use(id: String) -> String:
+	if is_dead:
+		return "not now"
+	if not inventory.has_item(id):
+		return "That is not in your pack"
+	if heal_time_left > 0.0:
+		return "Already using something"
+	if stagger_left > 0.0:
+		return "Not while staggered"
+	if vehicle != null:
+		return "Not while riding"
+	_healing_with = id
+	heal_time_left = Boosts.use_time(id, heal_duration)
+	use_walk_only = bool(ItemDB.item_stats(id).get("walk_only", false))
+	boosts.serial += 1
+	notice.emit("Using %s..." % ItemDB.item_name(id))
+	return ""
+
+
+## What is being used now ("" for nothing, or on a machine that only
+## follows the use, `NetSession._boosts`).
+func using_item() -> String:
+	return _healing_with if heal_time_left > 0.0 else ""
+
+
+## The owner's game follows a use the server started (`NetSession._boosts`):
+## the hands and the walk only, never the item or the boost, which the
+## server sends when it ends.
+func follow_use(left: float, walk_only: bool) -> void:
+	if left > 0.0 and heal_time_left <= 0.0:
+		_healing_with = ""
+	heal_time_left = maxf(left, 0.0)
+	use_walk_only = walk_only and left > 0.0
 
 
 func get_eye_position() -> Vector3:
@@ -3115,7 +3177,14 @@ func _on_health_damaged(info: DamageInfo) -> void:
 		take_hit_mark(_mark_hit(info))
 	if heal_time_left > 0.0:
 		heal_time_left = 0.0
-		notice.emit("Heal interrupted")
+		use_walk_only = false
+		# A boost being used is cut off the same; its owner is told
+		# (`NetSession._boosts`).
+		if _healing_with != "" and not ItemDB.has_tag(_healing_with, "heal"):
+			boosts.serial += 1
+			notice.emit("Interrupted")
+		else:
+			notice.emit("Heal interrupted")
 
 
 ## A new hit mark (`hit_mark`), on the authority as it lands and on a
