@@ -225,7 +225,7 @@ godot --headless --path . --import
 godot --headless --path . res://tests/test_runner.tscn   # must exit 0
 godot --headless --path . res://tests/test_runner.tscn -- --only online   # one group
 godot --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline   # fast, ~1 min
-godot --headless --path . res://tests/test_runner.tscn -- --tier net --shard 1/3   # a third of the online groups
+godot --headless --path . res://tests/test_runner.tscn -- --tier net --shard 1/4   # a quarter of the online groups (the offline tier shards the same way)
 godot --headless --path . res://tests/battle_bench.tscn -- --bots 150 --players 32   # server cost of a big battle; exits 1 over the 16.7 ms budget
 godot --headless --fixed-fps 60 --path . res://tests/frame_bench.tscn -- --look --seed 7 --save main.json   # then the same with --against main.json on a change (fails past --tolerance, 0.15), --max-hitches for frames over 50 ms
 godot --headless --path . res://tests/server_bench.tscn -- --plaza 10 --per-world 7 --arena 4   # the whole server at once: tick time per session, travel against 3 s
@@ -247,15 +247,15 @@ CI (`.github/workflows/tests.yml`) runs the suite in two tiers. The offline
 tier (every group that never starts a server) runs on every push with
 `--fixed-fps 60`, which skips the real-time waits. The online tier (groups
 that start a server, found automatically, see "Finding and picking groups" in
-`tests/test_runner.gd`) needs real time and runs in 3 parallel shards, but
+`tests/test_runner.gd`) needs real time and runs in 4 parallel shards (the offline tier too), but
 only on main, on PRs that are ready for review, and on draft PRs with the
 `full-ci` label. So before marking a PR ready: merge the latest main, add the
 `full-ci` label, and wait for "Tests passed" to report the full suite (its
 summary says "Full suite passed"; on a draft without the label it says only
 the offline tier ran). A group that starts a server must still pass when run
 alone (`-- --groups name`), since shards split the groups up. After adding a
-slow group, refresh `tests/group_times.json` with `-- --tier net --times-out`
-so the shards stay balanced; a missing entry just counts as an average group.
+slow group, refresh `tests/group_times.json` (`-- --times-out file.json` on a full run, or
+the `== group: Ns` lines of a CI log) so the shards stay balanced; a missing entry just counts as an average group.
 A watchdog (`.github/workflows/ci-watchdog.yml`, every 10 minutes) cancels
 a Tests run waiting on the offline PC runner over 15 minutes, queued over 60
 or running over 90, and starts Tests
