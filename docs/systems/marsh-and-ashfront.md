@@ -287,8 +287,20 @@ date in the same PR.
   levels of detail on import. A box whose model is missing keeps its old
   dressed look. After changing the layout, write the list again
   (`game_buildings.gd`) and rebuild (README "Buildings"). Still its own
-  build: the Forge and Carrier Grave's wreck (boxes clad by `kit_dress.gd`,
-  which read better there than a first Blender hull did).
+  build: Carrier Grave's wreck (boxes clad by `kit_dress.gd`, which read
+  better there than a first Blender hull did). The Forge is a model of its
+  own (`assets/buildings/ashfront/forge.glb`, made by ChatGPT from
+  `tools/blender/astra/forge.py` to the envelope of its tier and tower
+  boxes, Caleb's pick of the sloped-buttress concept): three levels of
+  detail it brings itself (`FORGE_LOD_SWITCH`, `Look.authored_lods`), kit
+  materials by name, and its own shadow (the level drawn), since its
+  furnace mouths and truss webs sink into the boxes and the boxes' shadow
+  would bury them; the boxes stay solid but are not drawn. The sloped
+  armour at the foot of tiers 1 and 2 is solid too, as the model's
+  `_COL` guides step it (`FORGE_BUTTRESSES`, on the server as on a client;
+  `tests/forge_model_tests.gd` holds the two to each other). Without the
+  model the boxes are clad as before (`_clad_forge`). See it with
+  `visual_check.tscn -- <dir> --forge-only --tag <tag>`.
   War damage you can see from afar, with the solid boxes reshaped to match
   (Caleb's "yes", 3 Dec): a block 10 m or taller and 6 m or more a side has
   one top corner shot off (`map.gd` `_notch_for`, the corner turning with

@@ -28,8 +28,15 @@ static func run(t: Node) -> void:
 	var map: Node3D = Worlds.get_world("ashfront").create_map()
 	t.add_child(map)
 	await t.frames(2)
-	var forge := map.find_child("ForgeClad", true, false) as MeshInstance3D
-	t.check(forge != null and forge.mesh.get_surface_count() <= 6, "the Forge is clad, in a few draws")
+	# The Forge is its model now (tests/forge_model_tests.gd), its boxes
+	# solid but not drawn; the cladding is only its fallback.
+	var forge := map.find_child("Forge_LOD0", true, false) as MeshInstance3D
+	var forge_hidden := true
+	for body: StaticBody3D in map.get("_forge_bodies"):
+		forge_hidden = forge_hidden and not (body.get_child(1) as Node3D).visible
+	t.check(forge != null and forge.mesh.get_surface_count() <= 7 and forge_hidden
+			and map.find_child("ForgeClad", true, false) == null,
+			"the Forge is drawn by its model, in a draw a material, its boxes collision only")
 	var wrecks := map.find_child("WreckClad", true, false) as MeshInstance3D
 	t.check(wrecks != null and wrecks.mesh.get_surface_count() <= 8, "the wrecks' hulls are plated, all in one node")
 	var tanks := 0

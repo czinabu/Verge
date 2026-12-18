@@ -34,21 +34,12 @@ runs:
         & $env:GODOT --version
     # The import cache is keyed on every imported source file, and is only
     # restored on an exact match. There is no older-cache fallback any more: a
-    # partial restore left a stale model scene that still named textures the
-    # repo no longer has (hero_models failed on it), so a changed asset costs
-    # one full import instead (about a minute).
-    # The import also writes textures it extracts from Verge_Scrapper.glb as
-    # new files beside it (Verge_Scrapper_Color.jpg and others, not in git), and
-    # the imported scene names them. A cache of .godot alone restored a scene
-    # whose textures were missing from the fresh checkout (hero_models,
-    # online_arena and plaza_online failed on every cache hit), so that folder
-    # is cached with it.
+    # partial restore can carry scenes of an older model, so a changed asset
+    # costs one full import instead (about a minute).
     - name: Cache imported assets
       uses: actions/cache@v4
       with:
-        path: |
-          .godot
-          assets/vehicles/verge
+        path: .godot
         key: godot-import-v4-${{ env.GODOT_VERSION }}-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.import', '**/*.glb', '**/*.png', '**/*.jpg', '**/*.ogg', '**/*.wav', '**/*.gdshader', '**/*.ttf') }}
     # On Windows the first import of a fresh checkout can end with exit 1
     # partway through (seen on the self-hosted runner) and finish cleanly
@@ -60,4 +51,19 @@ runs:
         if ($LASTEXITCODE -ne 0) {
           Write-Output "Import exited $LASTEXITCODE; running it once more."
           & $env:GODOT --headless --path . --import
+        }
+    # Importing a model can write files beside it: a glTF's own textures are
+    # extracted next to it. Those must be committed. A run that restores the
+    # import cache skips the import and never writes them, so the cached scene
+    # points at files the checkout lacks, and the model fails to load (the
+    # Scrapper's textures broke hero_models on every cached run, PRs 652-659).
+    # A run whose import leaves new files fails here, which also keeps that
+    # cache from being saved, since the cache is saved only on success.
+    - name: Check the import wrote nothing new
+      shell: pwsh
+      run: |
+        $new = @(git status --porcelain --untracked-files=all | Where-Object { $_.StartsWith('??') })
+        if ($new.Count -gt 0) {
+          foreach ($line in $new) { Write-Output "::error::The import wrote $($line.Substring(3)), which is not committed. Commit it with the model it came from." }
+          exit 1
         }

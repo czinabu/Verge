@@ -139,7 +139,12 @@ date in the same PR.
   a lit threshold) lit in its world's colour (`Look.gate_color`, from the
   planet's storm, so it is right headless too), with the world's crest on
   both pillars (`GateLook.crest`, an emblem picked from the planet's
-  weather); a sealed arch is barred with clamped beams over blast doors
+  weather). Where `Look` draws, the frame is ChatGPT's model
+  (`assets/buildings/plaza/gate.glb`, three levels at 40 and 110 m); its
+  glow strips take the world's colour. Collision never comes from the
+  model: `GATE_SOLIDS` (copied from its guide boxes, checked by
+  `tests/astra_models_tests.gd`, opening kept clear) are built everywhere,
+  and without `Look` the old box frame is drawn over them. A sealed arch is barred with clamped beams over blast doors
   (`_build_sealed_doors`). Where `Look` draws, the doorway shows a glimpse of
   the world (`GateLook.window`, `gate_window.gdshader`): one unshaded sheet
   that traces the eye's ray into a made-up scene from the world's
@@ -240,8 +245,20 @@ date in the same PR.
   turning the camera onto them still forces an immediate pose. Skipped
   poses leave a locked, empty weapon holder alone. A visitor holding a
   toy keeps the last shown hand transform between poses, checked in
-  `plaza_life` alongside the turn back into view. These visual intervals
-  do not set the physics or networking tick rate. Locals look at people
+  `plaza_life` alongside the turn back into view. A client steps other
+  players by the locals' distances too (`WorldDef.thin_ranges` and
+  `thin_steps`, set by the Concourse from `PlazaLocals`), and one standing
+  still (`Actor.at_rest`: on a plain floor, not told to move, turn, jump,
+  crouch or fire) every fourth tick however near (`WorldDef.rest_thin`),
+  back to its distance's step the tick that ends (`NetSession._thin`).
+  Such a bystander is posed by its own distances however near
+  (`ActorSkin.rest_pose_ranges` and `rest_pose_steps`: every second frame
+  within 6 m, every sixth to 15 m, every 24th past), outside the far
+  poses' share (`far_poses_per_frame`), and posed at once the moment it
+  stops resting (an emote, the phone, the watch, a toy or a step all end
+  it, `tests/crowd_rest_tests.gd`). The server still steps every player
+  every tick. The skin's safe-zone checks ask `WorldDef.safe_zone`, never
+  the plaza's id. Locals look at people
   near them and step out of their way. The people you talk to stand at the
   map's "talker" markers; "talk:<id>" portals make them answer in a speech
   card over their head (`SpeechPanel`, `core/social/speech_panel.gd`, in the

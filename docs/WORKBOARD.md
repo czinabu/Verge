@@ -4,23 +4,28 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-17. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-18. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
+- 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
+- 2026-12-18: Fix main's CI: a stale import cache that dropped the Scrapper's textures (the import now fails when it writes files that are not committed), and `online_arena` failing alone on a slow-starting server (sign-in retries now wait on time, not a count). Draft PR.
+- 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (frames and attachments in `ItemDB`, the rest in each world's `register_items`, all in their world's loot tables), the 10 lore fragments as `lore.json` in each world's folder, PR #660 (ready). Nothing shows lore in the world yet.
+- 2026-12-17: Concourse and home base draft from Gemini (`items_lore_v2.json`, same folder), in the same PR: its 8 lore fragments as `worlds/plaza/lore.json` and `core/base/lore.json`, six of them flagged for canon Caleb has not settled. None of its 20 items fit a system that exists yet (below).
 - 2026-12-17: Faster full CI (draft PR): offline tier split into 4 balanced shards and online into 4, group times refreshed from real CI logs. Was ~19 min end to end, expected ~7.
-- 2026-12-17: The roadmap, `docs/ROADMAP.md` (the order of the work in four phases; this board keeps the status), docs-only draft PR.
-- 2026-12-17: Codex handover, saved as two draft PRs: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Narrows to Lakeshore, `worlds/frostline/map.gd` only). Backup of the uncommitted checkout in `C:\Users\caleb\projectares-renders\codex-backup`.
-- 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
-- 2026-12-16: PR #652 (draft): Scrapper bike textures fixed on Godot 4.7 (ICC-profile JPEGs), plus an order-dependent Engine test fix. Offline tier green on the Linux laptop.
-- Open problem: the crowded Concourse misses its frame budget and is CPU-bound (the `docs/systems/performance.md` target is unmet). Diagnosis is done; the fix is not.
+- Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
 
 ## Waiting on ChatGPT / Gemini
 
 Nothing is waiting right now. When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
 
-- (none)
+## Waiting on a system (from Gemini's item draft)
+
+- Carried warmth (Frostline): Pocket Ember Core, Thermal Beacon Flare, Stilled-Core Mantle, Amber-Marrow Flask, and the Ember-Spiced Ration's warmth. Needs items that restore `body_heat`.
+- Stamina and toxin drinks, sprint boost: Soot-Clear Draught, the Redline Ampoule's sprint. Ash protection: Ash-Storm Rebreather. Climbing: Iron Slag-Hook.
+- From the Concourse and home base draft: cosmetics with no model or slot (Duskweave Poncho, Gatekeeper Visor Trim, Transit Badge); emote props (Holo-Flare Spinner, Synth-Cup, Neon Chalk, Signal Chime); base upgrades as items (Calibrator Bench, Gear Locker, Filter Blinds, Wrist-Dock, Tool Strip; base upgrades are bought with scrip today); its trophies (Cinder Core, Glacier Fang, Charred Pennant; the trophy shelf is held at launch); its drinks (Amber Tonic, Kettle Brew) and Concourse materials (no loot in the safe hub).
+- Lore objects you pick up and read on the phone (the text is in each world's `lore.json`).
 
 ## Paused
 
@@ -28,6 +33,10 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Recently delivered
 
+- 2026-12-17: #659 a sign-in secret for each server (credential isolation), rules in `docs/systems/online.md` (Claude).
+- 2026-12-17: #652 Scrapper bike textures fixed on Godot 4.7, and an order-dependent Engine test (Claude).
+- 2026-12-17: #656 the roadmap, `docs/ROADMAP.md`; #653 this board (Claude).
+- 2026-12-17: #654, #655 Codex handover saved: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Claude).
 - 2026-12-09: #651 empty-handed idle stand gets a slow breath and drift (Claude).
 - 2026-12-09: #648 one momentum pipeline: sprint, slide, jump and flight chain (Claude).
 - 2026-12-09: #646 official server readiness: one sign-in per account, kept results, backups, built-in certificates (Claude).
@@ -40,10 +49,9 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Get the Concourse frame rate inside budget with a crowd, on top of the Concourse handover PR (Codex's equipment pass measured no speedup).
+1. Concourse crowd: the last 2 ms of median after PR 658 (the crowd costs about 3.8 ms over one player's 9.2), and peak draws.
 2. Decide the ships and space travel design with Caleb (DESIGN.md open decisions are Caleb's call).
 3. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
-4. Merge #652 once checks pass.
 
 ## How to update this board
 

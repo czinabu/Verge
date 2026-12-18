@@ -4,6 +4,7 @@ extends WorldDef
 ## can hurt anyone and nothing carried here is at risk.
 
 const MapScript := preload("res://worlds/plaza/map.gd")
+const PlazaLocals := preload("res://core/social/plaza_locals.gd")
 
 
 func _init() -> void:
@@ -17,6 +18,12 @@ func _init() -> void:
 	sign_out_time = 1.0
 	sign_out_air_time = 1.0
 	spawn_protection = 0.0
+	# Other players are stepped as the locals are (nothing here is aimed at),
+	# and one standing about every fourth tick however near: the crowd at the
+	# arrival well cost more than Ashfront's army (performance.md).
+	thin_ranges.assign([PlazaLocals.FULL_RANGE, PlazaLocals.THIN_RANGE, PlazaLocals.FAR_RANGE])
+	thin_steps.assign([1, 2, 4, PlazaLocals.FAR_STEP])
+	rest_thin = 4
 
 
 func create_map() -> Node3D:

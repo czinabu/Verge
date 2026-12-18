@@ -1,0 +1,35 @@
+{
+	"about": "Readable lore fragments found in the world. Drafted by Gemini (items_lore_v1.json, 2026-12-17); nothing places or shows them yet.",
+	"fragments": [
+		{
+			"id": "ash_forge_shift_plate",
+			"object": "engraved steel plate",
+			"title": "Crucible Order 44",
+			"text": "The Forge never sleeps, even when the red storm splits the sky above it. Legion blue took the eastern gantry at dawn; Tide red flooded the lower slag troughs by noon. We keep the crucibles hot anyway. Whoever holds the central pour controls every rifle barrel and armor plate in this sector. Let them bleed over the catwalks. The steel answers only to heat."
+		},
+		{
+			"id": "ash_legion_dog_tag",
+			"object": "soot-stained dog tags",
+			"title": "Trench Line Nine",
+			"text": "Corporal Vane, Third Legion Engineers. If you pull these tags from the mud, tell Command the barricades at Sector Nine held for six days under Tide mortar fire. Our blue coats turned grey from falling ash before the first night ended. We welded scrap plate to the sandbags until the rivets glowed. Nobody relieved us, so we dug deeper and kept firing."
+		},
+		{
+			"id": "ash_tide_radio_log",
+			"object": "charred radio transcript",
+			"title": "Breaker Wave Seven",
+			"text": "Static clears at oh-four-hundred. Tide vanguard reporting from the southern slag ditch. Legion spotlights are blind in this cinder squall, so we are moving up under the storm wall. Bring the heavy cutters and extra rebreather canisters. Once we crack their outer wire, we push straight for the Forge gates. Red banners fly on the smokestacks tonight, or we stay in the soot."
+		},
+		{
+			"id": "ash_diesel_mechanic_page",
+			"object": "oil-smudged logbook page",
+			"title": "Crawler Six Breakdown",
+			"text": "Intake choked with red grit again. Three hours scraping slag out of the pistons while artillery shook loose bolts off the hull. Both armies burn diesel faster than the supply rigs can haul it across the craters. I stripped the ignition core before the crew abandoned her. In Ashfront, a dead engine is just another steel barricade waiting for someone to hide behind."
+		},
+		{
+			"id": "ash_storm_watch_note",
+			"object": "folded brass dispatch",
+			"title": "Red Sky Warning",
+			"text": "Do not trust the quiet when the wind shifts east. That means the red storm is banking over the foundry chimneys and dumping hot ash straight into the trenches. Mask seals fail in twenty minutes if you run hard. Keep your watch strapped tight, hug the leeward walls, and wait for the thunder to mask your footsteps before crossing open ground."
+		}
+	]
+}

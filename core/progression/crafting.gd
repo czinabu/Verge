@@ -77,6 +77,10 @@ const RECIPES := {
 		"parts": {"glacial_alloy": 1, "cryo_core": 1, "scrap_metal": 2}},
 	"grip_glacier": {"blueprint": "bp_grip_glacier", "scrip": 250,
 		"parts": {"glacial_alloy": 1, "circuit_board": 1}},
+	"muzzle_cryo_vent": {"blueprint": "bp_muzzle_cryo_vent", "scrip": 250,
+		"parts": {"cryo_core": 1, "scrap_metal": 2}},
+	"grip_amber_coil": {"blueprint": "bp_grip_amber_coil", "scrip": 300,
+		"parts": {"engine_coil": 1, "circuit_board": 1}},
 	# The marsh's: melee options from its own parts.
 	"blade_hook": {"blueprint": "bp_blade_hook", "scrip": 250,
 		"parts": {"stalker_fang": 4, "chitin_plate": 1}},

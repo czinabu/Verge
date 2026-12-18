@@ -626,6 +626,18 @@ var offscreen_near_step := 3
 ## twice its own step, so none is left standing. Bodies posed every frame,
 ## and one coming into frame, are never held back. View only.
 var far_poses_per_frame := 8
+## Someone else standing about in a safe zone (`Actor.at_rest`, stepped
+## less often for it, `WorldDef.rest_thin`) is posed at most every
+## `rest_pose_steps[i]` frames within `rest_pose_ranges[i]` seen metres (the
+## camera's zoom counted, as `detail_ranges`), the last step past the last
+## range. Each pose moves every bone and the gear hung on it (some 470
+## nodes), so the crowd standing at the Concourse's arrival well, posed as
+## often as people walking, was most of its frame (performance.md). Up
+## close the idle breath keeps a smooth beat; past 15 m it moves less than
+## a pixel a pose. Moving, they are posed by distance again at their next
+## pose. View only, the same in both views.
+var rest_pose_ranges: Array[float] = [6.0, 15.0]
+var rest_pose_steps: Array[int] = [2, 6, 24]
 ## Drawn as a baked copy now (`FarBodies`): out of sight and not posed.
 var far := false
 ## Times this body has been posed, so a look is known before it is baked.
@@ -904,7 +916,11 @@ var _detail_wait := 0
 var _detail_delta := 0.0
 ## Out of the camera's frame when last posed (`detail_step`).
 var _offscreen := false
-var _plaza_bystander := false
+var _safe_bystander := false
+## Posed less than every frame for standing still near the camera
+## (`rest_pose_steps`), not for distance: outside `far_poses_per_frame`,
+## and posed at once when it moves.
+var _rest_paced := false
 ## Weapon meshes whose shadows are off while the body is far (`_gear_shadows`).
 var _unshadowed: Array[GeometryInstance3D] = []
 ## How the animation and skeleton ran on their own, to go back to.
@@ -1290,12 +1306,13 @@ func _process(delta: float) -> void:
 		_aim_cannon()
 	_detail_delta += delta
 	_detail_wait += 1
-	var arrived := _returning or (_offscreen and _comes_into_frame())
+	# One posed rarely for standing still is posed at once when it moves.
+	var arrived := _returning or (_offscreen and _comes_into_frame()) or (_rest_paced and not actor.at_rest())
 	_returning = false
-	if not arrived and (_detail_wait < _detail_every or (_detail_every > 1 and not _take_pose_budget())):
+	if not arrived and (_detail_wait < _detail_every or (_detail_every > 1 and not _rest_paced and not _take_pose_budget())):
 		# Stowed gear rides the bones, not the hidden weapon holder. Preserve
 		# the hand during draws, toy throws and any visible held action.
-		if _plaza_bystander and actor.weapons_locked and actor.active_weapon_index == -1 \
+		if _safe_bystander and actor.weapons_locked and actor.active_weapon_index == -1 \
 				and _in_hand == null and _plan.is_empty() and _toy_prop == null and actor.toy_in_hand == "":
 			return
 		# The actor puts its hand back every tick; keep the weapon on the
@@ -1355,7 +1372,8 @@ func _take_pose_budget() -> bool:
 ## all. Every frame without a camera.
 func detail_step() -> int:
 	_offscreen = false
-	_plaza_bystander = false
+	_safe_bystander = false
+	_rest_paced = false
 	_seen = 0.0
 	if not is_inside_tree():
 		return 1
@@ -1368,17 +1386,34 @@ func detail_step() -> int:
 	# Use the same zoom-adjusted ranges for visitors as for the locals.
 	# Check here because dressing can precede assignment of the local player.
 	var raid := Raid.of(actor)
-	_plaza_bystander = raid != null and raid.world != null and raid.world.id == "plaza" and raid.player != actor
-	var ranges := PlazaLocals.DETAIL_RANGES if _plaza_bystander else detail_ranges
+	_safe_bystander = raid != null and raid.world != null and raid.world.safe_zone and raid.player != actor
+	var ranges := PlazaLocals.DETAIL_RANGES if _safe_bystander else detail_ranges
 	if not framed_by(camera):
 		_offscreen = true
-		if _plaza_bystander and seen >= PlazaLocals.FAR_RANGE:
+		if _safe_bystander and seen >= PlazaLocals.FAR_RANGE:
 			return offscreen_step * 2
 		return offscreen_near_step if seen < ranges[0] else offscreen_step
+	# Someone standing about in a safe zone, stepped every few ticks for it
+	# (`WorldDef.rest_thin`), is posed by `rest_pose_steps` however near.
+	var least := rest_pose_step(seen) if _safe_bystander and actor.tick_every > 1 and actor.at_rest() else 1
 	for i in ranges.size():
 		if seen < ranges[i]:
-			return detail_steps[mini(i, detail_steps.size() - 1)]
-	return detail_steps[-1]
+			var step: int = detail_steps[mini(i, detail_steps.size() - 1)]
+			# Paced for resting, not for distance: it keeps to its own beat
+			# and leaves the far poses' share to bodies far off.
+			_rest_paced = least > step
+			return maxi(step, least)
+	_rest_paced = least > detail_steps[-1]
+	return maxi(detail_steps[-1], least)
+
+
+## How many frames apart someone standing about in a safe zone is posed
+## at the most, `seen` metres off (`rest_pose_ranges`).
+func rest_pose_step(seen: float) -> int:
+	for i in mini(rest_pose_ranges.size(), rest_pose_steps.size()):
+		if seen < rest_pose_ranges[i]:
+			return maxi(rest_pose_steps[i], 1)
+	return maxi(rest_pose_steps[-1], 1) if not rest_pose_steps.is_empty() else 1
 
 
 ## Whether any of the body is inside `camera`'s view: a ball round it as
@@ -4850,11 +4885,32 @@ const FRAME_STYLES := {
 	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
 			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
 			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "details": [], "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
+	# The launch worlds' own frames: blue enamel riveted plate with soft
+	# pads and no thigh plates; soot-dark crucible weave with lit vents and
+	# a ridge; a dark quilted parka with puffed sleeves and slim bands; and
+	# pale ceramic veined with amber heat coils.
+	"rivet": {"plate": Color(0.16, 0.24, 0.42), "plate2": Color(0.1, 0.14, 0.24), "fabric": Color(0.22, 0.24, 0.28),
+			"strap": Color(0.1, 0.1, 0.12), "suit": Color(0.07, 0.07, 0.08), "accent": Color(0.45, 0.72, 1.0),
+			"metal": Color(0.55, 0.56, 0.58), "rough": 0.6, "details": ["admin"],
+			"cut": {"pad": "soft", "tasset": "none"}},
+	"slag_guard": {"plate": Color(0.22, 0.18, 0.15), "plate2": Color(0.12, 0.1, 0.09), "fabric": Color(0.25, 0.2, 0.16),
+			"strap": Color(0.09, 0.08, 0.07), "suit": Color(0.05, 0.045, 0.04), "accent": Color(1.0, 0.5, 0.1),
+			"metal": Color(0.5, 0.44, 0.38), "rough": 0.85, "glow": 1.4, "details": ["vents", "patches"],
+			"cut": {"ridge": true}},
+	"parka": {"plate": Color(0.2, 0.21, 0.23), "plate2": Color(0.13, 0.14, 0.15), "fabric": Color(0.28, 0.3, 0.32),
+			"strap": Color(0.12, 0.12, 0.13), "suit": Color(0.16, 0.17, 0.18), "accent": Color(1.0, 0.62, 0.2),
+			"metal": Color(0.45, 0.46, 0.47), "rough": 0.9, "details": ["quilt"],
+			"cut": {"pad": "band", "tasset": "none", "puffs": {"UpperArm": [0.4, 0.6]}}},
+	"beacon_warden": {"plate": Color(0.72, 0.7, 0.66), "plate2": Color(0.4, 0.38, 0.36), "fabric": Color(0.32, 0.33, 0.35),
+			"strap": Color(0.18, 0.18, 0.19), "suit": Color(0.14, 0.15, 0.16), "accent": Color(1.0, 0.6, 0.15),
+			"metal": Color(0.62, 0.6, 0.56), "rough": 0.5, "glow": 1.6, "details": ["coils", "heater"],
+			"cut": {"pad": "soft"}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
 const FRAME_LOOKS := {"plate_light": "scrap", "frame_runner": "runner", "frame_trooper": "trooper",
-		"frame_thermal": "thermal", "frame_bulwark": "bulwark", "frame_ronin": "ronin", "frame_apex": "apex"}
+		"frame_thermal": "thermal", "frame_bulwark": "bulwark", "frame_ronin": "ronin", "frame_apex": "apex",
+		"frame_rivet": "rivet", "frame_slag_guard": "slag_guard", "frame_parka": "parka", "frame_beacon_warden": "beacon_warden"}
 ## How far out armor of each weight holds the arms (`Locomotion.arm_clear`,
 ## metres at the elbow).
 const ARM_CLEAR := {"light": 0.025, "medium": 0.035, "heavy": 0.05}
@@ -8168,7 +8224,7 @@ func _wear_rig(id: String) -> void:
 		_rig_back = back
 		_wear_part(back, _def.get("back_bone", ""), Vector3(0, back_drop, back_gap), Vector3(0, _def.get("height", 1.8) * 0.74, back_gap + 0.06))
 		var raid := Raid.of(actor)
-		if back.name == "Jetpack" and raid != null and raid.world != null and raid.world.id == "plaza" and raid.player != actor:
+		if back.name == "Jetpack" and raid != null and raid.world != null and raid.world.safe_zone and raid.player != actor:
 			look.combine_jetpack_shadow(back, id)
 	var feet: Array = _def.get("feet", [])
 	for i in 2:

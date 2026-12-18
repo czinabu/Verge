@@ -327,6 +327,14 @@ const BEACONS := [
 	{"name": "Glacier Beacon", "z": -180.0, "off": 24.0},
 ]
 const BEACON := {"radius": 6.0, "warmth": 8.0}
+## The warm beacon's model (ChatGPT's, `astra-pilot` in the project
+## folder), where its levels of detail take over (`Look.authored_lods`),
+## and its foot and lamp head as the model's collision guides give them
+## (size, middle above the ground); the mast is the 0.5 m box below.
+const BEACON_MODEL := "res://assets/props/ice/beacon.glb"
+const BEACON_LOD_SWITCH := [30.0, 90.0]
+const BEACON_FOOT := [Vector3(1.6, 0.6, 1.6), 0.3]
+const BEACON_HEAD := [Vector3(1.1, 1.1, 0.5), 5.2]
 ## Old listening posts on the rims, reached only by flight.
 const LISTENING := [
 	{"z": 175.0, "side": 1.0},
@@ -355,6 +363,9 @@ var _posts: Array[Vector3] = []
 var _engine_at := Vector3.ZERO
 var _vents: Array[Vector3] = []
 var _beacons: Array[Vector3] = []
+## Each beacon's mast box and the way its face is turned (toward the valley's middle).
+var _beacon_masts: Array[Node3D] = []
+var _beacon_turns: Array[float] = []
 var _camp := Vector3.ZERO
 ## Bot spawn spots, placed last in order of `rank`: the Raid fills the first
 ## `bot_count` markers at the start, so a mix of both factions comes first.
@@ -1788,9 +1799,14 @@ func _build_beacons() -> void:
 		marker.set_meta("name", beacon["name"])
 		marker.set_meta("radius", BEACON["radius"])
 		_add_warmth(at, BEACON)
-		_box(Vector3(0.5, 5.0, 0.5), at + Vector3(0, 2.5, 0), striped if z > LAKE_Z else STEEL)
-		# The heat lamp the dressing hangs on top (`_dress_beacons`).
-		SolidProp.box(nav_region, Vector3(1.1, 0.5, 1.1), Transform3D(Basis.IDENTITY, at + Vector3(0, 5.2, 0)))
+		_beacon_masts.append(_box(Vector3(0.5, 5.0, 0.5), at + Vector3(0, 2.5, 0), striped if z > LAKE_Z else STEEL))
+		# Its face (the control box) toward the valley's middle.
+		var turn := PI * 0.5 * (1.0 if float(beacon["off"]) < 0.0 else -1.0)
+		_beacon_turns.append(turn)
+		var face := Basis(Vector3.UP, turn)
+		# Its anchored foot and the heat lamp on top (`_dress_beacons`).
+		SolidProp.box(nav_region, BEACON_FOOT[0], Transform3D(face, at + Vector3(0, BEACON_FOOT[1], 0)))
+		SolidProp.box(nav_region, BEACON_HEAD[0], Transform3D(face, at + Vector3(0, BEACON_HEAD[1], 0)))
 
 
 ## A place that gives body heat back (`WorldDef`'s "The cold").
@@ -2375,10 +2391,27 @@ func _dress_beacons(art: Node3D) -> void:
 	glow.emission_energy_multiplier = 2.5
 	var radius: float = BEACON["radius"]
 	var amber_head := _glow(Color("ff640d"), 2.2)
-	for at in _beacons:
+	for i in _beacons.size():
+		var at := _beacons[i]
 		var approach := at.z > LAKE_Z
 		var head := amber_head if approach else glow
-		art.add_child(_visual_box(Vector3(1.1, 0.5, 1.1), at + Vector3(0, 5.2, 0), head))
+		# The model where there is one (its mast box then only solid),
+		# else a glowing head box on the mast.
+		var model := Look.building_model(BEACON_MODEL, {
+			"metal": _beacon_steel(),
+			"glow": head,
+			"snow": _beacon_snow(),
+		})
+		if model != null:
+			Look.authored_lods(model, BEACON_LOD_SWITCH)
+			for found in model.find_children("*_LOD*", "GeometryInstance3D", true, false):
+				(found as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			model.position = at
+			model.rotation.y = _beacon_turns[i]
+			art.add_child(model)
+			(_beacon_masts[i].get_child(1) as Node3D).visible = false
+		else:
+			art.add_child(_visual_box(Vector3(1.1, 0.5, 1.1), at + Vector3(0, 5.2, 0), head))
 		var amber := Color("ff963e") if approach else Color(1.0, 0.6, 0.25)
 		var lamp := Look.lamp(amber, 5.0 if approach else 4.0, radius * 2.0)
 		lamp.position = at + Vector3(0, 5.6, 0)
@@ -2390,6 +2423,23 @@ func _dress_beacons(art: Node3D) -> void:
 			dash.rotation.y = -a
 			art.add_child(dash)
 		art.add_child(_steam(at + Vector3(0, 5.6, 0), 0.5))
+
+
+## The beacon model's painted steel: the old masts' slate blue, worn.
+func _beacon_steel() -> Material:
+	if not _shared.has("beacon_steel"):
+		_shared["beacon_steel"] = Look.surface("metal", {"tint": Color("5a6d8c"), "grime": 0.6, "scale": 0.3})
+	return _shared["beacon_steel"]
+
+
+## Snow lying on the beacon's ledges.
+func _beacon_snow() -> Material:
+	if not _shared.has("beacon_snow"):
+		var snow := StandardMaterial3D.new()
+		snow.albedo_color = Color("d6deeb")
+		snow.roughness = 0.9
+		_shared["beacon_snow"] = snow
+	return _shared["beacon_snow"]
 
 
 ## Warm air rising off something into the cold: soft white puffs.

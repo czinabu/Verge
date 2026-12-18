@@ -55,6 +55,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 				Vector2(mid.call(FrostMap.LAKE_Z - 10.0), FrostMap.LAKE_Z - 10.0), 1.7],
 		["lake_high", Vector2(mid.call(FrostMap.LAKE_Z + 30.0) + 70.0, FrostMap.LAKE_Z + 30.0),
 				Vector2(mid.call(FrostMap.LAKE_Z), FrostMap.LAKE_Z), 30.0],
+		# The Narrows beacon (`FrostMap.BEACONS`) close, from the valley's
+		# middle, and from 60 m down the valley.
+		["beacon", Vector2(mid.call(-2.0) + 17.0, 4.0), Vector2(mid.call(-2.0) + 24.0, -2.0), 1.7],
+		["beacon_far", Vector2(mid.call(55.0) + 5.0, 55.0), Vector2(mid.call(-2.0) + 24.0, -2.0), 1.8],
 	]
 	for view: Array in views:
 		if not only.is_empty() and not only.has(view[0]):

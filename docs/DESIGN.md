@@ -498,7 +498,10 @@ trades for them at the Exchange. Frostline's own blueprints (tag
 Ashfront's warlords or pods) make new options only: the Thermal Frame, a
 medium frame (65 armor) whose liner keeps out 40% of the cold but glows on
 thermal, and the Glacier Grip, much steadier on the move and slower to
-aim. The rims and the relay also pay a trickle of upgrade data, so a
+aim. From the launch item draft: the Cryo-Vent Barrel (a muzzle,
+tighter shots for a little more kick) and the Amber-Coil Stabilizer (a
+grip, quicker to the eye and less kick, slower reloads), on the rims, the
+relay and in the Engine. The rims and the relay also pay a trickle of upgrade data, so a
 player who stays in Frostline reaches Mk2 slowly; there is no hard cap on
 it yet. Numbers are placeholders.
 
@@ -4569,6 +4572,8 @@ shared by solo and online play like the money rules.
 | Kestrel Jet | Its own | none | 1 reactor core, 2 alloy ingots, 4 circuit boards | 2,000 |
 | Thermal Frame | Its own (Frostline) | none | 1 glacial alloy, 1 cryo core, 2 scrap metal | 350 |
 | Glacier Grip | Its own (Frostline) | none | 1 glacial alloy, 1 circuit board | 250 |
+| Cryo-Vent Barrel | Its own (Frostline) | none | 1 cryo core, 2 scrap metal | 250 |
+| Amber-Coil Stabilizer | Its own (Frostline) | none | 1 engine coil, 1 circuit board | 300 |
 
 Every number in the table and every drop chance is a placeholder until the
 playtest. Not built yet: the mastery gate (rigs have no mastery track to
@@ -5033,7 +5038,11 @@ world run as its own program without the secret going to every one.
 **Sign-in.** Official servers move to Steam (or Epic) login through
 GodotSteam (MIT), checked on the server with the store's web service. That
 brings account recovery, bans and protection against stolen accounts.
-Friends' servers can keep the name and secret. A store login is one more
+Friends' servers can keep the name and secret. The secret is the game's
+own for each server (one for the official servers, one for each friend's
+server, one for a server of your own), made from a key that stays on the
+computer, so nobody who runs a server can sign in as its players on
+another (built; `docs/systems/online.md`). A store login is one more
 "method" of `StashService.sign_in_with` that ends in an account id; nothing
 past that call changes, and the token above is handed out the same way.
 

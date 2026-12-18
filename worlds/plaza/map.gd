@@ -233,6 +233,25 @@ const DECK_HEIGHT := 15.0
 const GATE_LINE := 185.0
 const GATE_ARCHES := 4
 const GATE_SPACING := 22.0
+## The gate arch's model (ChatGPT's, `astra-pilot` in the project folder),
+## its levels of detail's switch distances (`Look.authored_lods`) and its
+## solids as the model's collision guides give them: [middle, size] from
+## the foot of the arch's opening, the arch's face toward +Z. Solid on the
+## server as on a client, whether or not the model is drawn.
+const GATE_MODEL := "res://assets/buildings/plaza/gate.glb"
+const GATE_LOD_SWITCH := [40.0, 110.0]
+const GATE_SOLIDS := [
+	[Vector3(-5.0, 6.6, 0.0), Vector3(1.6, 13.2, 2.4)],
+	[Vector3(5.0, 6.6, 0.0), Vector3(1.6, 13.2, 2.4)],
+	[Vector3(0.0, 12.78, 0.0), Vector3(8.4, 1.64, 2.4)],
+	[Vector3(-6.25, 6.6, 0.495), Vector3(0.9, 13.2, 3.39)],
+	[Vector3(6.25, 6.6, 0.495), Vector3(0.9, 13.2, 3.39)],
+	[Vector3(0.0, 13.65, 0.495), Vector3(13.4, 0.9, 3.39)],
+	[Vector3(-5.0, 0.31, 0.17), Vector3(1.6, 0.62, 2.74)],
+	[Vector3(5.0, 0.31, 0.17), Vector3(1.6, 0.62, 2.74)],
+	[Vector3(-6.25, 0.5, 0.55), Vector3(0.9, 1.0, 3.5)],
+	[Vector3(6.25, 0.5, 0.55), Vector3(0.9, 1.0, 3.5)],
+]
 const ARENA_BEARING := 135.0
 const RC_BEARING := 225.0
 const DISTRICT_RING := 175.0
@@ -755,24 +774,46 @@ func _build_gates() -> void:
 			DARK, float(TALKERS["marlo"][1]))
 
 
-## An arch's frame: the pillars and lintel, and in front of them a
-## stepped surround (flanges either side and a crown over the top, standing
-## proud of the wall) so the gate reads as a way through, not a hole in the
-## wall, with lit edges in the gate's colour and a lit threshold to step on.
+## An arch's frame: solid where the model's guides say (`GATE_SOLIDS`),
+## drawn by the model in the gate's own colour where there is one, else
+## by its boxes (`_draw_gate_frame`).
 func _build_gate_frame(at: Vector3, color: Color) -> void:
-	_solid(Vector3(1.6, 12.0, 2.4), at + Vector3(-5.0, 6.0, 0), STEEL)
-	_solid(Vector3(1.6, 12.0, 2.4), at + Vector3(5.0, 6.0, 0), STEEL)
-	_solid(Vector3(11.6, 1.6, 2.4), at + Vector3(0, 12.8, 0), DARK)
+	for solid: Array in GATE_SOLIDS:
+		_solid(solid[1], at + (solid[0] as Vector3), STEEL, 0.0, true, false)
+	var model := Look.building_model(GATE_MODEL, {
+		"glow": _glow(color),
+		# Its two displays at the pillars' feet, lit faintly in the colour.
+		"screen": _glow(color.darkened(0.75)),
+	}) if Look.enabled else null
+	if model == null:
+		_draw_gate_frame(at, color)
+		return
+	Look.authored_lods(model, GATE_LOD_SWITCH)
+	for found in model.find_children("*_LOD*", "GeometryInstance3D", true, false):
+		(found as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	model.position = at
+	add_child(model)
+
+
+## An arch's frame drawn in boxes where it has no model: the pillars and
+## lintel, and in front of them a stepped surround (flanges either side and
+## a crown over the top, standing proud of the wall) so the gate reads as a
+## way through, not a hole in the wall, with lit edges in the gate's colour
+## and a lit threshold to step on.
+func _draw_gate_frame(at: Vector3, color: Color) -> void:
+	_solid(Vector3(1.6, 12.0, 2.4), at + Vector3(-5.0, 6.0, 0), STEEL, 0.0, false)
+	_solid(Vector3(1.6, 12.0, 2.4), at + Vector3(5.0, 6.0, 0), STEEL, 0.0, false)
+	_solid(Vector3(11.6, 1.6, 2.4), at + Vector3(0, 12.8, 0), DARK, 0.0, false)
 	_part(self, Vector3(8.4, 0.12, 0.12), at + Vector3(0, 11.95, 1.25), color, true)
 	for side: float in [-1.0, 1.0]:
 		_part(self, Vector3(0.12, 11.9, 0.12), at + Vector3(side * 4.15, 5.95, 1.25), color, true)
 		# The flange: a second, deeper step outside the pillar, lit down
 		# its inner front edge, with a plinth at its foot.
-		_solid(Vector3(0.9, 13.2, 1.2), at + Vector3(side * 6.25, 6.6, 1.6), DARK)
+		_solid(Vector3(0.9, 13.2, 1.2), at + Vector3(side * 6.25, 6.6, 1.6), DARK, 0.0, false)
 		_part(self, Vector3(0.1, 13.0, 0.1), at + Vector3(side * 5.82, 6.6, 2.22), color, true)
-		_solid(Vector3(1.3, 1.0, 1.6), at + Vector3(side * 6.25, 0.5, 1.7), STEEL)
+		_solid(Vector3(1.3, 1.0, 1.6), at + Vector3(side * 6.25, 0.5, 1.7), STEEL, 0.0, false)
 	# The crown over the lintel, tying the flanges together.
-	_solid(Vector3(13.4, 0.9, 1.2), at + Vector3(0, 13.65, 1.6), DARK)
+	_solid(Vector3(13.4, 0.9, 1.2), at + Vector3(0, 13.65, 1.6), DARK, 0.0, false)
 	_part(self, Vector3(11.7, 0.1, 0.1), at + Vector3(0, 13.22, 2.22), color, true)
 	# The threshold: a plate on the floor you step onto, edged in light.
 	_slab(Vector3(9.4, 0.05, 3.2), at + Vector3(0, 0.025, 1.7), STEEL, 0.0)

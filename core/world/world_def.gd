@@ -170,6 +170,17 @@ var bot_count := 8
 var max_players := 8
 ## A social space with no combat and nothing at stake. See "Safe zones" above.
 var safe_zone := false
+## How a client steps other bodies (`Actor.thin`, `NetSession._thin`),
+## by how far they are from its own: every `thin_steps[i]`th tick within
+## `thin_ranges[i]` metres, the last step past the last range. Only a
+## client's copies: the server steps players every tick. A body standing still
+## (`Actor.at_rest`) is stepped at least every `rest_thin` ticks however
+## near, and back to its distance's step the tick it moves. A safe zone,
+## with nothing to aim at and dozens of people standing about, thins them
+## as its locals are thinned (`docs/systems/performance.md`).
+var thin_ranges: Array[float] = [70.0, 160.0]
+var thin_steps: Array[int] = [1, 2, 4]
+var rest_thin := 1
 ## A world for development only (the Test Range, docs/systems/test-range.md):
 ## `Worlds` never lists, offers or travels to it in any build, so players
 ## never meet it. Tests, benches and visual checks start it by id
@@ -638,6 +649,17 @@ var edge_drops := false
 ## Whether the watch's portal opens home from here (a sign-out with a door).
 ## The arena has none: you leave it from its panel.
 var portal_home := true
+
+
+## How many ticks apart a client steps another body `gap` metres
+## from its own, standing still or not (`thin_ranges`, `rest_thin`).
+func thin_step(gap: float, resting: bool) -> int:
+	var every: int = thin_steps[-1] if not thin_steps.is_empty() else 1
+	for i in mini(thin_ranges.size(), thin_steps.size()):
+		if gap <= thin_ranges[i]:
+			every = thin_steps[i]
+			break
+	return maxi(maxi(every, 1), rest_thin) if resting else maxi(every, 1)
 
 
 ## True where a heavy weapon from the armory wall may be carried into the

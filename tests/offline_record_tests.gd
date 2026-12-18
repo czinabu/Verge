@@ -29,6 +29,7 @@ static func run(t: Node) -> void:
 	session.player_name = "Lone Wolf"
 	session.secret = StashService.new_secret()
 	session.offline = {"renown": 2600}
+	session._join_mode = "official"
 	var hello: Dictionary = session._hello()
 	t.check(hello.get("offline", {}).get("renown") == 2600, "the game sends its offline claim when it signs in")
 	session.free()
@@ -108,8 +109,9 @@ static func _server(t: Node) -> void:
 	var host := StashService.new()
 	host.save_dir = host_dir
 	var host_secret := StashService.new_secret()
-	host.host_profile = {"player_name": "Home Host", "online_secret": host_secret, "renown": 2600}
-	var hosted := host.sign_in_with({"method": "secret", "name": "Home Host", "secret": host_secret,
+	var host_pass := StashService.new_secret()
+	host.host_profile = {"player_name": "Home Host", "host_pass": host_pass, "renown": 2600}
+	var hosted := host.sign_in_with({"method": "secret", "name": "Home Host", "secret": host_secret, "host": host_pass,
 			"offline": {"renown": 2600}})
 	var host_snap := host.snapshot(str(hosted.account_id))
 	t.check(host_snap.renown == 2600 and host_snap.offline.renown == 0 and OfflineRecord.title_renown(host_snap) == 2600,

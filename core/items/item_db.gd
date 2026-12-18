@@ -198,6 +198,12 @@ func _ready() -> void:
 	_attachment("grip_glacier", "Glacier Grip", Rarity.UNCOMMON, 300, "grip", false,
 			{"model": "angled_grip", "mult": {"move_spread_deg": 0.6, "ads_time": 1.2}},
 			"Wrapped for gloved hands: much steadier on the move, slower to come up to the eye.")
+	_attachment("muzzle_cryo_vent", "Cryo-Vent Barrel", Rarity.UNCOMMON, 280, "muzzle", false,
+			{"model": "booster", "mult": {"spread_deg": 0.88, "move_spread_deg": 0.9, "recoil_kick_deg": 1.1}},
+			"A fluted survey barrel that draws the cold over the chamber. Tighter shots, a little more kick.")
+	_attachment("grip_amber_coil", "Amber-Coil Stabilizer", Rarity.RARE, 620, "grip", false,
+			{"model": "vertical_grip", "mult": {"ads_time": 0.85, "recoil_kick_deg": 0.8, "reload_time": 1.1}},
+			"A heated sleeve that keeps numb fingers tight on the gun. Quicker to the eye and less kick, slower reloads.")
 
 	# Melee. Every melee item is tagged "one_handed" or "two_handed": light
 	# one-handers move faster, two-handers slower but stagger and break armor
@@ -305,6 +311,21 @@ func _ready() -> void:
 	register("frame_thermal", "Thermal Frame", Rarity.UNCOMMON, 500, ["armor", "frame_medium"],
 			{"armor": 65.0, "weight": 12.0, "insulation": 0.4, "heat_signature": 1.3},
 			"Medium: 65 armor over a heated liner that keeps out 40% of the cold. Bright on thermal.")
+	# From Gemini's launch draft: each dropped only in its world's loot
+	# (Ashfront's rivet plate and slag guard, Frostline's parka and warden
+	# harness), each in a look of its own (`ActorSkin.FRAME_LOOKS`).
+	register("frame_rivet", "Legion Rivet Plate", Rarity.COMMON, 350,
+			["armor", "frame_medium"], {"armor": 70.0, "weight": 12.0},
+			"Medium: 70 armor at 12 kg. Blue enamel hammered thick enough to turn shrapnel.")
+	register("frame_slag_guard", "Smelter's Slag-Guard", Rarity.EPIC, 1500,
+			["armor", "frame_heavy"], {"armor": 115.0, "weight": 19.0, "heat_signature": 1.3},
+			"Heavy: 115 armor at 19 kg, layered crucible weave off the Forge's operators. Bright on thermal.")
+	register("frame_parka", "Basalt-Weave Parka", Rarity.COMMON, 300, ["armor", "frame_light"],
+			{"armor": 35.0, "weight": 5.5, "insulation": 0.3},
+			"Light: 35 armor at 5.5 kg. A quilted expedition shell that keeps out 30% of the cold.")
+	register("frame_beacon_warden", "Beacon Warden Harness", Rarity.UNCOMMON, 650, ["armor", "frame_medium"],
+			{"armor": 80.0, "weight": 13.0, "insulation": 0.55, "heat_signature": 1.3},
+			"Medium: 80 armor at 13 kg, veined with amber heat tubes that keep out 55% of the cold. Bright on thermal.")
 
 	# Flight rigs (the Mk1 numbers are `JETPACK_MK1`, `BOOTS_MK1` and
 	# `WINGS_MK1` at the bottom of this file). Each comes in tiers: a higher
@@ -531,6 +552,10 @@ func _ready() -> void:
 			"Plans for a heated armor frame that keeps out the cold.", ["expedition"])
 	_blueprint("bp_grip_glacier", "Glacier Grip Blueprint", Rarity.RARE, 250,
 			"Plans for a grip that holds steady on the move.", ["expedition"])
+	_blueprint("bp_muzzle_cryo_vent", "Cryo-Vent Barrel Blueprint", Rarity.RARE, 250,
+			"Plans for a cold-vented barrel that tightens your shots.", ["expedition"])
+	_blueprint("bp_grip_amber_coil", "Amber-Coil Stabilizer Blueprint", Rarity.RARE, 300,
+			"Plans for a heated grip sleeve that steadies the kick.", ["expedition"])
 	# The Spore Marsh's: melee options from its hollows (DESIGN.md "Spore Marsh").
 	_blueprint("bp_blade_hook", "Hookblade Blueprint", Rarity.RARE, 250,
 			"Plans for a hooked marsh blade that bites from behind.", ["expedition"])

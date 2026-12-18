@@ -1,0 +1,32 @@
+{
+	"about": "Readable lore fragments. Drafted by Gemini (items_lore_v2.json, 2026-12-17); nothing places or shows them yet. A fragment with a \"flag\" invents or contradicts canon and waits on Caleb before it is used.",
+	"fragments": [
+		{
+			"id": "home_base_return_log",
+			"object": "Voice-to-text entry on the workbench terminal",
+			"title": "Boots Off, Seal Locked",
+			"text": "Made it back from Ashfront with half a canteen and a cracked visor. Dropped my pack by the door, set the cinder core on the shelf, and just stood by the window for ten minutes watching the city traffic drift below. Out there, every sound is a threat. In here, it is just the hum of the air scrubber and the kettle warming up. Worth every scar to keep this room quiet.",
+			"flag": "Mentions a cinder core trophy and a kettle that do not exist in the base."
+		},
+		{
+			"id": "home_base_handwritten_note",
+			"object": "Folded paper letter taped to the storage locker",
+			"title": "Keys to Unit 44-B",
+			"text": "I am leaving you the lease on this loft before I take a one-way push past Frostline. The workbench wobbles on the left leg and the blinds stick when the humidity climbs, but the view over the dusk skyline is unbeatable. Build it out slow, bolt down your own trophies, and do not let anyone tell you a runner does not need a home to come back to.",
+			"flag": "Invents canon: the base is leased 'Unit 44-B', inherited from a runner gone past Frostline."
+		},
+		{
+			"id": "home_base_workbench_manual",
+			"object": "Grease-stained schematic sheet pinned above the lathe",
+			"title": "Field-to-Bench Calibration",
+			"text": "Factory gear is built for parades, not survival. Everything worth carrying is tuned by hand under your own lamp. Strip the salvage while the dust is still fresh, sort your fasteners by alloy, and never rush a weld just to catch an early gate cycle. A solid rig starts at the bench long before your boots hit the deployment pad."
+		},
+		{
+			"id": "home_base_window_sketch",
+			"object": "Charcoal sketch taped beside the skyline window",
+			"title": "Above the Neon",
+			"text": "From forty stories up, the Concourse looks like a ribbon of spilled cyan ink cutting through the megacity spires. You can barely make out the runners gathering by the five gates, tiny silhouettes trading gear under the violet haze. It is strange how loud the hub feels when you are standing in it, and how peaceful it looks when you are watching from your own quiet ledge.",
+			"flag": "Places the base forty storeys above the Concourse; where the base sits is not settled."
+		}
+	]
+}

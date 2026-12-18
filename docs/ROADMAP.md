@@ -30,7 +30,10 @@ play with two real players.
   life each (deploy, fight, bank, die, sign out). *Claude, with Caleb*
 - Split sign-in, hashing, tokens and recovery out of `StashService` into
   their own unit. *Claude (Fable, approved)*
-- Credential isolation: secrets only on the account service, none in logs,
+- Credential isolation, first half in review: a sign-in secret for each
+  server, so a community server cannot sign in as its players on the
+  official ones. *Claude (Fable, approved)*
+- Credential isolation, the rest: secrets only on the account service, none in logs,
   snapshots or backups. *Claude (Fable, approved)*
 - Break `core/net/net_session.gd` up by responsibility, one slice a PR,
   behaviour unchanged. *Claude (Fable for the netcode slices; tell Caleb first)*
