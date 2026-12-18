@@ -524,3 +524,7 @@ date in the same PR.
   deploying with `Raid.PORTAL_DROP` for a world; no server sends anyone
   from one world's session to another, and the result's "door" is checked
   with `Portal.is_place` like anything else a client is told.
+- A two-player run against the official layout, end to end:
+  `tools/online_playtest/run.sh <godot>` (its README lists the steps). Run
+  it after a change to sign-in, travel, squads or the account service, and
+  before a playtest on the official server.

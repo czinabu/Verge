@@ -290,7 +290,10 @@ date in the same PR.
   own lists), taken through the same `NetSession.contract_ask`.
 - Squads and friends (DESIGN.md "Squads and friends"): a squad is the
   server's `SocialService` (made by a "squad" invite, kept in memory, left
-  with "squad" ["leave"] or by going offline, `MAX_SQUAD`), and it is the
+  with "squad" ["leave"] or by staying offline for `squad_grace`,
+  `SocialService.settle_offline`, `MAX_SQUAD`; a trip between worlds or a
+  sign-out back to the plaza closes one connection before the next opens,
+  and must not break the squad up, or it lands apart), and it is the
   key `Raid.set_squad` keeps for portals in place of the clan
   (`NetSession._set_squad_key`, refreshed with every phone snapshot), never
   a side. Squad chat is a message "to" `SocialService.SQUAD_CHAT`. Which
