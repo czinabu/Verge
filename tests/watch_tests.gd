@@ -31,6 +31,12 @@ static func _rules(t: Node) -> void:
 	var hidden_by_things := true
 	var parts := worn.find_children("*", "MeshInstance3D", true, false)
 	for part: MeshInstance3D in parts:
+		# A part drawn by a shader (the boosts' arc) must keep the depth test too.
+		var shader := part.material_override as ShaderMaterial
+		if shader != null:
+			hidden_by_things = hidden_by_things and shader.shader != null \
+					and not shader.shader.code.contains("depth_test_disabled")
+			continue
 		for i in part.mesh.get_surface_count():
 			var mat := part.mesh.surface_get_material(i) as BaseMaterial3D
 			hidden_by_things = hidden_by_things and mat != null and not mat.no_depth_test

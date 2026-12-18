@@ -244,6 +244,7 @@ const KINDS := [
 	["frame_heavy", "heavy armor frame"], ["helmet", "helmet"], ["attachment", "weapon attachment"],
 	["ability", "ability chip"], ["artifact", "artifact"], ["backpack", "backpack"], ["vehicle", "vehicle"], ["airship", "airship"],
 	["blueprint", "blueprint"], ["upgrade_data", "crafting data"], ["heal", "healing item"],
+	["warmer", "hand warmer"], ["warm_drink", "warming drink"], ["stim", "stamina drink"],
 	["paint", "armor paint"], ["trail", "thruster trail"], ["cosmetic", "clothing"], ["decor", "decoration"], ["furniture", "furniture"],
 	["ammo", "ammo stack"], ["relic", "relic"], ["trophy", "trophy"], ["augment", "salvage"], ["material", "crafting material"],
 ]
@@ -356,8 +357,12 @@ static func facts(id: String) -> Array[String]:
 		if float(stats.get("zoom", 1.0)) > 1.0:
 			out.append("Zoom %sx when aimed" % str(snappedf(float(stats.zoom), 0.1)).trim_suffix(".0"))
 		out.append("Fitted at the gunsmith bench")
-	elif ItemDB.has_tag(id, "heal"):
-		out.append("Heals %d" % int(stats.get("heal", 0.0)))
+	elif ItemDB.has_tag(id, "heal") or Boosts.usable(id):
+		if ItemDB.has_tag(id, "heal"):
+			out.append("Heals %d" % int(stats.get("heal", 0.0)))
+		out.append_array(Boosts.describe(id))
+		if Boosts.usable(id):
+			out.append("Used from the watch's pack")
 	elif ItemDB.has_tag(id, "blueprint"):
 		var made: Array[String] = []
 		for made_id in Crafting.made_from(id):

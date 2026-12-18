@@ -44,6 +44,7 @@ const CACHE_TABLE := [
 	# the Tide's dugouts, plates from the Legion's bunkers.
 	{"id": "ashfront_forge_slag", "weight": 12.0},
 	{"id": "ashfront_trench_ampoule", "weight": 4.0},
+	{"id": "ashfront_soot_draught", "weight": 8.0},
 	{"id": "ashfront_ignition_core", "weight": 3.0},
 	{"id": "frame_rivet", "weight": 2.5},
 	{"id": "ashfront_slag_baffle", "weight": 2.0},
@@ -344,6 +345,7 @@ const BOT_TABLE := [
 	{"id": "medkit", "weight": 18.0},
 	{"id": "power_cell", "weight": 12.0},
 	{"id": "ashfront_forge_slag", "weight": 10.0},
+	{"id": "ashfront_soot_draught", "weight": 6.0},
 	# Off a fallen officer.
 	{"id": "ashfront_legion_signet", "weight": 3.0},
 ]
@@ -475,9 +477,10 @@ func army_jobs() -> Array[Dictionary]:
 ## turned into the game's own units; the lore is in `lore.json` beside this
 ## file). Only what today's systems can read: a muzzle and a magazine that
 ## scale the gun like the other attachments, two frames, a heal, two
-## materials and two relics to sell. The rest of the draft waits on systems
-## that do not exist yet (stamina and ash drinks, a rebreather, a climbing
-## hook; see `docs/WORKBOARD.md`).
+## materials and two relics to sell, and a stamina drink (`Boosts`, the
+## ampoule a heal with a short one in it). The rest of the draft waits on
+## systems that do not exist yet (the draught's ash clearing, a rebreather,
+## a climbing hook; see `docs/WORKBOARD.md`).
 func register_items() -> void:
 	ItemDB.register("ashfront_slag_baffle", "Slag-Baffle Muzzle", ItemDB.Rarity.UNCOMMON, 280,
 			["attachment", "muzzle"],
@@ -488,8 +491,13 @@ func register_items() -> void:
 			{"model": "drum", "mult": {"mag_size": 1.8, "reload_time": 1.35}},
 			"A soot-black rotary feed for Tide shock troops. Nearly twice the rounds, a slow reload.")
 	ItemDB.register("ashfront_trench_ampoule", "Redline Trench Ampoule", ItemDB.Rarity.RARE, 140,
-			["consumable", "heal"], {"heal": 70.0},
-			"A crimson Tide combat shot that numbs fresh wounds. Heals 70.")
+			["consumable", "heal", "stim"], {"heal": 70.0, "stamina": 25.0, "regen": 0.5, "stamina_cost": 0.25,
+			"boost_time": 20.0, "crash_regen": 0.3, "crash_time": 20.0},
+			"A crimson Tide combat shot that numbs fresh wounds and drives tired legs. Heals 70, with a short stim.")
+	ItemDB.register("ashfront_soot_draught", "Soot-Clear Draught", ItemDB.Rarity.COMMON, 70, ["consumable", "stim"],
+			{"use_time": 2.5, "stamina": 40.0, "regen": 0.5, "stamina_cost": 0.25, "boost_time": 45.0,
+			"crash_regen": 0.3, "crash_time": 20.0},
+			"Bitter charcoal suspension that steadies a racing pulse. Another before it wears off, and you crash.")
 	ItemDB.register("ashfront_forge_slag", "Tempered Forge Slag", ItemDB.Rarity.COMMON, 30, ["material"], {},
 			"Foundry runoff cooled into jagged bricks. Traders take it for barricade steel.")
 	ItemDB.register("ashfront_ignition_core", "Diesel Ignition Core", ItemDB.Rarity.RARE, 380, ["material"], {},
