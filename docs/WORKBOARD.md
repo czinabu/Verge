@@ -14,6 +14,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-17: Concourse and home base draft from Gemini (`items_lore_v2.json`, same folder), in the same PR: its 8 lore fragments as `worlds/plaza/lore.json` and `core/base/lore.json`, six of them flagged for canon Caleb has not settled. None of its 20 items fit a system that exists yet (below).
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
 - Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
+- 2026-12-18: Crowded Concourse draws (draft PR): holstered weapons baked into one mesh per material and gear meshes shared between bodies, so a crowd's kit draws together. Reference PC, 32 players: peak draws 4,300 to 4,900 down to 2,900 to 3,370 (within 3,500), mean 2,215 to 1,713; first person 77.8 to 83.1 fps, 1% worst 25 to 21 ms. The median is still 11.7 to 14.7 ms, over 11 ms.
 
 ## Waiting on ChatGPT / Gemini
 
@@ -48,7 +49,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Concourse crowd: the last 2 ms of median after PR 658 (the crowd costs about 3.8 ms over one player's 9.2), and peak draws.
+1. Concourse crowd: the median frame (11.7 to 12.2 ms first person, 13.7 to 14.7 third, against 11) is the main thread's posing and stepping of the crowd; peak draws are within budget after the draws PR.
 2. Decide the ships and space travel design with Caleb (DESIGN.md open decisions are Caleb's call).
 3. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
 
