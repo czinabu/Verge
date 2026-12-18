@@ -234,11 +234,9 @@ const PARKED_EVERY := 15
 const NEAR_RANGE := 90.0
 const MID_RANGE := 220.0
 const DETAIL_EVERY: Array[int] = [1, 4, 12]
-## A client simulates actors far from its own player in longer steps
-## (`Actor.thin`): every tick within this range, every second tick within
-## THIN_FAR_RANGE, every fourth beyond.
-const THIN_NEAR_RANGE := 70.0
-const THIN_FAR_RANGE := 160.0
+## A client simulates other actors in longer steps by their distance from
+## its own player, and players standing still less often still in a safe
+## zone (`Actor.thin`, `WorldDef.thin_step`).
 ## Position errors beyond this are fixed at once instead of blended.
 const SNAP_DISTANCE := 5.0
 ## Each input packet repeats every tick the server has not yet answered for,
@@ -4604,7 +4602,9 @@ func _client_early_tick() -> void:
 			continue
 		var mine := id == my_actor_id
 		if not mine:
-			if _view_tick % 15 == id % 15:
+			# A body thinned for standing still steps fully again the tick
+			# it moves; the rest are looked at in turn.
+			if _view_tick % 15 == id % 15 or (actor.tick_every > 1 and not actor.at_rest()):
 				_thin(actor, id)
 			# A press stays until the actor has had a step to act on it.
 			if actor.stepped():
@@ -4691,17 +4691,15 @@ func _note_shown() -> void:
 		trail.note(_clock, actor.global_position, actor.velocity)
 
 
-## Far from your own player an actor is simulated in longer steps.
+## Far from your own player an actor is simulated in longer steps, and one
+## standing still in a safe zone too (`WorldDef.thin_step`).
 func _thin(actor: Actor, id: int) -> void:
 	var me: Actor = _actors.get(my_actor_id)
-	if me == null or not is_instance_valid(me):
+	if me == null or not is_instance_valid(me) or raid == null or raid.world == null:
 		actor.thin(1)
 		return
-	var apart := me.global_position.distance_squared_to(actor.global_position)
-	if apart <= THIN_NEAR_RANGE * THIN_NEAR_RANGE:
-		actor.thin(1)
-	else:
-		actor.thin(2 if apart <= THIN_FAR_RANGE * THIN_FAR_RANGE else 4, id)
+	var gap := me.global_position.distance_to(actor.global_position)
+	actor.thin(raid.world.thin_step(gap, actor.at_rest()), id)
 
 
 ## Moves each actor a share of the way toward where the server says it

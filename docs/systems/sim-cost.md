@@ -50,6 +50,18 @@ such a body reuse its last real move's outcome instead of making a new one:
 position or floor without a move (a floor that moves, a push) must either
 show in those conditions or set `_rest_ok` false.
 
+## A heading is compared as an angle
+
+`Actor._physics_process` writes the body's heading only when it differs
+from the command's by more than `Actor.YAW_SAME`, compared with
+`angle_difference`. A transform set whole (`ShownMotion` putting a body
+back, a teleport) reads the heading back wrapped to half a turn either
+side, so a yaw of 4.9 reads -1.38; compared as plain numbers it was written
+again every tick, telling every node of the equipped body
+(`tests/crowd_rest_tests.gd`). `Actor.at_rest` (a client steps a body
+standing still less often in a safe zone, `WorldDef.rest_thin`) uses the
+same comparison.
+
 ## Strongpoints look only near themselves
 
 `Raid._tick_strongpoints` asks `ActorIndex.near` for the bodies round each
