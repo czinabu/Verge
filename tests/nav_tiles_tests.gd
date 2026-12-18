@@ -22,6 +22,26 @@ static func run(t: Node) -> void:
 		await t.frames(1)
 	t.check(NavTiles.landed(map), "every tile reaches the navigation server")
 	await t.frames(10)
+	# On a slow runner the map's first sync can still be pending: wait until
+	# the server answers a path query at all (it was 0 of 60 on a busy CI job).
+	var probe := NavigationPathQueryParameters3D.new()
+	probe.map = map
+	var probe_result := NavigationPathQueryResult3D.new()
+	for i in 1200:
+		var pa := NavigationServer3D.map_get_random_point(map, 1, false)
+		probe.start_position = pa
+		probe.target_position = pa + Vector3(6, 0, 0)
+		probe.included_regions = []
+		NavigationServer3D.query_path(probe, probe_result)
+		var whole_ok := not probe_result.path.is_empty()
+		probe.included_regions = NavTiles.around(map, pa, probe.target_position, BotBrain.PATH_MARGIN)
+		NavigationServer3D.query_path(probe, probe_result)
+		if whole_ok and not probe_result.path.is_empty():
+			break
+		# --fixed-fps frames run faster than the navigation server's own
+		# thread, so give it real time too.
+		OS.delay_msec(5)
+		await t.frames(1)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
 	var query := NavigationPathQueryParameters3D.new()
