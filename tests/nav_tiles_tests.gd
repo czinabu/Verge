@@ -31,9 +31,16 @@ static func run(t: Node) -> void:
 		var pa := NavigationServer3D.map_get_random_point(map, 1, false)
 		probe.start_position = pa
 		probe.target_position = pa + Vector3(6, 0, 0)
+		probe.included_regions = []
 		NavigationServer3D.query_path(probe, probe_result)
-		if not probe_result.path.is_empty():
+		var whole_ok := not probe_result.path.is_empty()
+		probe.included_regions = NavTiles.around(map, pa, probe.target_position, BotBrain.PATH_MARGIN)
+		NavigationServer3D.query_path(probe, probe_result)
+		if whole_ok and not probe_result.path.is_empty():
 			break
+		# --fixed-fps frames run faster than the navigation server's own
+		# thread, so give it real time too.
+		OS.delay_msec(5)
 		await t.frames(1)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
