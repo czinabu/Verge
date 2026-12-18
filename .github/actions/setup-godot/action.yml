@@ -51,3 +51,18 @@ runs:
           Write-Output "Import exited $LASTEXITCODE; running it once more."
           & $env:GODOT --headless --path . --import
         }
+    # Importing a model can write files beside it: a glTF's own textures are
+    # extracted next to it. Those must be committed. A run that restores the
+    # import cache skips the import and never writes them, so the cached scene
+    # points at files the checkout lacks, and the model fails to load (the
+    # Scrapper's textures broke hero_models on every cached run, PRs 652-659).
+    # A run whose import leaves new files fails here, which also keeps that
+    # cache from being saved, since the cache is saved only on success.
+    - name: Check the import wrote nothing new
+      shell: pwsh
+      run: |
+        $new = @(git status --porcelain --untracked-files=all | Where-Object { $_.StartsWith('??') })
+        if ($new.Count -gt 0) {
+          foreach ($line in $new) { Write-Output "::error::The import wrote $($line.Substring(3)), which is not committed. Commit it with the model it came from." }
+          exit 1
+        }

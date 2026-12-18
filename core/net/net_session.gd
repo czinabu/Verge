@@ -358,7 +358,26 @@ var look := {}
 ## Client: what this player's offline play counts for here
 ## (`OfflineRecord.claim_of`), sent with the sign-in. Empty sends none.
 var offline := {}
+## Client: the secret to sign in with, whatever the server (tests and
+## benches). A game sets `sign_in` instead and leaves this empty.
 var secret := ""
+## Client, set before `join`: `func(realm: String, local: bool) ->
+## Dictionary`, the sign-in for the server this connection turns out to
+## reach (`ServerTrust.realm`; `local` when it is on this computer):
+## {"secret", "was"}. No two realms are shown the same secret, so a server
+## can never sign in as its players somewhere else. "was" is a secret the
+## account there may still know this game by (the one secret older games
+## showed every server, `Profile.sign_in_for`); it is left out where there
+## is none.
+var sign_in := Callable()
+## Client, set before `join`: what the server of your own on this computer
+## was handed with your profile (`Profile.host_handoff`), which is how it
+## knows the player signing in is its host (`StashService.host_profile`).
+## Only ever sent to this computer.
+var host_pass := ""
+## Client: who this game signed in as (`ServerTrust.realm`), once it has
+## sent a sign-in.
+var realm := ""
 ## Client, set before `join`: this account's recovery code, to sign in with
 ## from a computer whose secret the account does not know yet (DESIGN.md
 ## section 14, "Sign-in"). The account takes on `secret`, so the computer it
@@ -512,6 +531,7 @@ var _join_host := ""     # client: the address joined
 var _join_port := 0
 var _join_modes: Array[String] = [] # client: connection modes still to try (`ServerTrust.attempts_for`)
 var _join_mode := ""     # client: the mode of the connection being made
+var _met := ""           # client: the certificate a server not met before named ("first", then "met")
 ## Every session hosting in this process, so a safe zone can ask the others.
 static var _hosting: Array[NetSession] = []
 ## Server: the shared home bases, across every session of this program
@@ -893,9 +913,11 @@ func _register(actor: Actor) -> int:
 ## Signing in. A new connection is held in Godot's handshake
 ## (`SceneMultiplayer.auth_callback`) until it has signed in, and only then
 ## counts as connected. The client sends one Dictionary (`var_to_bytes`):
-## {"protocol", "manifest", "build", "name", "secret"}, or the same with
-## "token" (the token an earlier sign-in gave it, below) in place of
-## "secret", or {"protocol", "probe": true} to only fetch the certificate
+## {"protocol", "manifest", "build", "name", "secret"} (and "was", a secret
+## the account may still be kept under, and "host", the pass of this
+## computer's own server, `StashService.sign_in`), or the
+## same with "token" (the token an earlier sign-in gave it, below) in place
+## of "secret", or {"protocol", "probe": true} to only fetch the certificate
 ## (`ServerTrust`); the server answers with one: {"ok": true, "protocol",
 ## "world", "certificate", "token"} or {"ok": false, "protocol", "error",
 ## "certificate"}. Both always carry "protocol", in every version to come,
@@ -942,6 +964,10 @@ func _server_auth(peer: int, data: PackedByteArray) -> void:
 	var token := str(hello.get("token", "")).left(256)
 	var credentials := {"method": "token", "token": token} if token != "" else \
 			{"method": "secret", "name": str(hello.get("name", "")).left(64), "secret": str(hello.get("secret", "")).left(256)}
+	if token == "" and str(hello.get("was", "")) != "":
+		credentials["was"] = str(hello.get("was", "")).left(256)
+	if token == "" and str(hello.get("host", "")) != "":
+		credentials["host"] = str(hello.get("host", "")).left(256)
 	if token == "" and str(hello.get("recovery", "")) != "":
 		credentials["method"] = "recovery"
 		credentials["code"] = str(hello.get("recovery", "")).left(64)
@@ -2758,7 +2784,8 @@ func join(address: String, port := DEFAULT_PORT) -> Error:
 	is_server = false
 	_join_host = address
 	_join_port = port
-	_join_modes = ServerTrust.attempts_for(address)
+	_join_modes = ServerTrust.attempts_for(address, port)
+	_met = ServerTrust.local_met(address, port) if _join_modes[0] == "met" else ""
 	_api.auth_callback = _client_auth
 	_api.auth_timeout = AUTH_TIMEOUT
 	_api.peer_authenticating.connect(func(id: int) -> void:
@@ -2789,22 +2816,38 @@ static func split_address(address: String) -> Array:
 	return [address.left(at), int(port)]
 
 
+## Raise it when what the sign-in carries changes (`NetManifest`).
+## 1: the secret is the game's own for this server (`sign_in`), with "was".
+const WIRE_SIGN_IN := 1
+
+
 ## Client: what this game says to sign in (see `_server_auth`).
 func _hello() -> Dictionary:
 	var hello := {"protocol": PROTOCOL, "manifest": NetManifest.own_digest(), "build": build}
 	if ahead:
 		hello["ahead"] = true
-	if _join_mode == "probe":
+	var to := ServerTrust.realm(_join_host, _join_mode, _met)
+	if _join_mode == "probe" or (_join_mode == "first" and to == ""):
+		# Nothing that signs in goes to a server not known for sure: one
+		# not met before is asked for its certificate first (`_client_auth`).
 		hello["probe"] = true
-	elif _join_mode != "plain":
-		# The secret and the token only ever go over an encrypted connection.
+	elif to != "":
+		# The secret and the token only ever go over an encrypted connection,
+		# and the secret only to the server it is for.
+		realm = to
 		hello["name"] = player_name
 		if ticket != "" and recovery == "":
 			hello["token"] = ticket
 		else:
-			hello["secret"] = secret
+			var local := ServerTrust.trust_loopback and ServerTrust.is_loopback(_join_host)
+			var mine: Dictionary = sign_in.call(to, local) if sign_in.is_valid() else {"secret": secret}
+			hello["secret"] = str(mine.get("secret", ""))
+			if host_pass != "" and local:
+				hello["host"] = host_pass
 			if recovery != "":
 				hello["recovery"] = recovery
+			elif str(mine.get("was", "")) != "":
+				hello["was"] = str(mine.was)
 		if not offline.is_empty():
 			hello["offline"] = offline
 	return hello
@@ -2817,7 +2860,7 @@ func _open_connection() -> Error:
 	var err := peer.create_client(_join_host, _join_port)
 	if err != OK:
 		return err
-	err = ServerTrust.setup_client(peer, _join_host, _join_mode)
+	err = ServerTrust.setup_client(peer, _join_host, _join_mode, _met)
 	if err != OK:
 		peer.close()
 		return err
@@ -2852,6 +2895,21 @@ func _on_connection_failed() -> void:
 	if _join_modes.is_empty():
 		_give_up("Could not reach the server.")
 		return
+	if _join_mode == "met" and _join_modes[0] == "first":
+		# This computer's server is not the one this game met there (a dev
+		# server and a normal one keep different certificates): meet it afresh.
+		ServerTrust.note_local(_join_host, _join_port, "")
+		_met = ""
+	_api.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if _open_connection() != OK:
+		_give_up("Could not reach the server.")
+
+
+## Client: opens the connection that follows "first" for a server not met
+## before, now that it has named its certificate (`_client_auth`).
+func _meet() -> void:
+	if _gave_up or _join_modes.is_empty() or _join_modes[0] != "met":
+		return
 	_api.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if _open_connection() != OK:
 		_give_up("Could not reach the server.")
@@ -2867,6 +2925,18 @@ func _client_auth(id: int, data: PackedByteArray) -> void:
 		return
 	var protocol := _protocol_in(answer)
 	var certificate := str(answer.get("certificate", "")).left(MAX_AUTH_BYTES)
+	if _join_mode == "first" and protocol == PROTOCOL and not answer.get("ok", false):
+		# A server not met before named its certificate. Connect again,
+		# checked against it, and only then sign in: the secret goes to
+		# whoever holds that certificate's key.
+		if certificate == "":
+			refused = true
+			_give_up("Could not make a secure connection to the server.")
+			return
+		_met = certificate
+		_join_modes.push_front("met")
+		_meet.call_deferred()
+		return
 	if _join_mode == "probe" and protocol == PROTOCOL:
 		# The remembered certificate failed: see which one it shows now.
 		var was := ServerTrust.known(_join_host)
@@ -2923,9 +2993,12 @@ func _client_auth(id: int, data: PackedByteArray) -> void:
 		_give_up("The server runs a world this game does not have: %s." % p_world_id.left(32))
 		return
 	world_id = p_world_id
-	if _join_mode == "first":
+	if _join_mode == "met" and ServerTrust.trust_loopback and ServerTrust.is_loopback(_join_host):
+		# This computer's own: never pinned, known until the game closes.
+		ServerTrust.note_local(_join_host, _join_port, _met)
+	elif _join_mode == "met":
 		# Trust on first use: from now on this server must show the same one.
-		ServerTrust.remember(_join_host, certificate)
+		ServerTrust.remember(_join_host, _met)
 	_api.complete_auth(1)
 
 

@@ -125,7 +125,9 @@ var dev_host := false
 ## On their own server they are the same player as at home: the first time
 ## they sign in, their account here takes the profile's player state
 ## (`StashRules.CARRIED`), so they arrive with the loadout they left with.
-## Only the profile's own name and secret claim it. Empty for anyone else's server.
+## Only the profile's own name and its "host_pass" (a random pass the
+## host's game made, handed here with the profile and shown again as it
+## signs in, `Profile.host_handoff`) claim it. Empty for anyone else's server.
 var host_profile := {}
 ## Where the host hands a fresh copy of that profile before each time they
 ## sign in (`Main._hand_over_profile`): read then, and taken over
@@ -150,6 +152,13 @@ var backups_kept := 48
 var backup_copy_to := ""
 var backup_copies_kept := 48
 var _last_backup := -1.0
+## Whether an account still kept under the one secret older games showed
+## every server moves to the secret a game now keeps for this server alone,
+## when the game shows both (`sign_in`, "was"). Anyone the old secret was
+## ever shown to can make that move first, so a server whose accounts
+## matter turns this off (`--no-old-secrets`) once its players have signed
+## in with the new game; an account left behind moves with a recovery code.
+var takes_old_secrets := true
 
 
 ## One player's server-side record. Plain data plus its save format.
@@ -315,8 +324,9 @@ class Account:
 
 # --- Identity ----------------------------------------------------------------
 
-## A fresh random secret for a client to keep in its own profile and send
-## with `sign_in`. Whoever holds it owns the account, so never log it.
+## A fresh random secret to `sign_in` with (tests and benches; a game makes
+## one for each server from a key it keeps, `Profile.secret_for`). Whoever
+## holds it owns the account, so never log it.
 static func new_secret() -> String:
 	return Crypto.new().generate_random_bytes(24).hex_encode()
 
@@ -337,8 +347,12 @@ static func id_for_name(shown_name: String) -> String:
 
 ## Signing in, however the player proves who they are. `credentials` names a
 ## "method":
-##   "secret"  {"name", "secret"}: the name and the secret the game made
-##             (`sign_in`). The account is made the first time a name is seen.
+##   "secret"  {"name", "secret", "was", "host"}: the name and the secret
+##             the game keeps for this server (`sign_in`). The account is
+##             made the first time a name is seen. "was" is optional: the
+##             secret an account from before each server had its own is
+##             kept under. So is "host": the pass of the player hosting
+##             this server on their own computer (`host_profile`).
 ##   "token"   {"token"}: a token an earlier sign-in handed out (below).
 ##   "recovery" {"name", "code", "secret"}: the account's recovery code, from
 ##             a computer whose game holds another secret (`recover`). The
@@ -365,7 +379,8 @@ func sign_in_with(credentials: Dictionary) -> Dictionary:
 func _sign_in_by(credentials: Dictionary) -> Dictionary:
 	match str(credentials.get("method", "secret")):
 		"secret":
-			var result := sign_in(str(credentials.get("name", "")).left(64), str(credentials.get("secret", "")).left(256))
+			var result := sign_in(str(credentials.get("name", "")).left(64), str(credentials.get("secret", "")).left(256),
+					str(credentials.get("was", "")).left(256), str(credentials.get("host", "")).left(256))
 			if result.ok:
 				result["token"] = _issue_token(result.account_id)
 			return result
@@ -421,7 +436,15 @@ func _issue_token(account_id: String) -> String:
 
 ## Signs in, creating the account (with the starter crates) the first time a
 ## name is seen. Returns {"ok", "account_id", "created"} or {"ok": false, "error"}.
-func sign_in(shown_name: String, secret: String) -> Dictionary:
+##
+## `was` is another secret the account may be kept under: the one secret
+## older games showed every server they joined, or the one this game kept
+## for the server before its certificate changed. An account that knows
+## `was` and not `secret` takes on `secret` (and `was` stops working, with
+## any token), so each account moves the first time its player signs in
+## with a game that keeps a secret per server (`takes_old_secrets`).
+## `host_pass` is the host's own game saying so (`host_profile`).
+func sign_in(shown_name: String, secret: String, was := "", host_pass := "") -> Dictionary:
 	var id := id_for_name(shown_name)
 	if id == "":
 		return _fail("Names are %d to %d letters, digits, _ or -." % [MIN_NAME, MAX_NAME])
@@ -430,9 +453,15 @@ func sign_in(shown_name: String, secret: String) -> Dictionary:
 	var account := load_account(id)
 	if account != null:
 		if _hash(account.salt, secret) != account.secret_hash:
-			return _fail("That name belongs to someone else.")
+			if not takes_old_secrets or was.length() < MIN_SECRET or was == secret \
+					or _hash(account.salt, was) != account.secret_hash:
+				return _fail("That name belongs to someone else.")
+			account.secret_hash = _hash(account.salt, secret)
+			_tokens.erase(_token_of.get(id, ""))
+			_token_of.erase(id)
+			_save(account)
 		grant_gear_crates(account)
-		_adopt_host_profile(account, secret)
+		_adopt_host_profile(account, host_pass)
 		_dev_top_up(account)  # DEV MODE
 		return {"ok": true, "account_id": id, "created": false}
 	if _is_saved(id):
@@ -448,7 +477,7 @@ func sign_in(shown_name: String, secret: String) -> Dictionary:
 	StashRules.add_items(account.stash, ProfileScript.WELCOME_CRATE)
 	_accounts[id] = account
 	grant_gear_crates(account)
-	_adopt_host_profile(account, secret)
+	_adopt_host_profile(account, host_pass)
 	_dev_top_up(account)  # DEV MODE
 	return {"ok": true, "account_id": id, "created": true}
 
@@ -518,15 +547,17 @@ func recover(shown_name: String, code: String, secret: String) -> Dictionary:
 
 ## The host signing in to their own server: their account takes on the
 ## player state of the profile they left home with (see `host_profile`).
-func _adopt_host_profile(account: Account, secret: String) -> void:
+func _adopt_host_profile(account: Account, host_pass: String) -> void:
+	if host_pass.length() < MIN_SECRET:
+		return
 	if host_profile_file != "" and FileAccess.file_exists(host_profile_file):
 		var fresh: Variant = JSON.parse_string(FileAccess.get_file_as_string(host_profile_file))
 		if fresh is Dictionary and id_for_name(str((fresh as Dictionary).get("player_name", ""))) == account.id \
-				and secret == str((fresh as Dictionary).get("online_secret", "")):
+				and host_pass == str((fresh as Dictionary).get("host_pass", "")):
 			DirAccess.remove_absolute(host_profile_file)
 			host_profile = fresh
 	if host_profile.is_empty() or account.id != id_for_name(str(host_profile.get("player_name", ""))) \
-			or secret != str(host_profile.get("online_secret", "")):
+			or host_pass != str(host_profile.get("host_pass", "")):
 		return
 	var data := account.to_dict().duplicate(true)
 	for key: String in StashRules.CARRIED:
