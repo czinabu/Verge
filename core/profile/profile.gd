@@ -48,6 +48,15 @@ const BACKUP := ".bak"
 ## fresh start never writes over the only copy of a broken save.
 const BROKEN := ".broken"
 const SafeFile := preload("res://core/account/safe_file.gd")
+const ServerTrust := preload("res://core/net/server_trust.gd")
+## In `sign_in_was`: the account is kept under `online_secret`.
+const OLD_SECRET := "old"
+## In `sign_in_was`, in place of a realm: any server on this computer.
+const OWN_SERVERS := "local"
+## Who you are, kept whatever happens to the rest of the save (`use_save`,
+## `start_fresh`).
+const WHO: Array[String] = ["player_name", "last_server", "home_server", "online_secret", "identity_key",
+		"sign_in_was", "appearance"]
 
 ## Tests turn this off so they never touch a real save.
 var persist := true
@@ -72,8 +81,21 @@ var last_server := "127.0.0.1"
 ## Where your base's door leads: the address of the server you last joined
 ## from the phone's Servers app, or "" for a server of your own, started on this computer.
 var home_server := ""
-## Proves to a server that an online account is yours. Made on first use.
+## The secret games from before each server had its own showed every
+## server they joined. Never made any more, and kept only to move the
+## accounts made with it (`sign_in_for`); "" on a newer save.
 var online_secret := ""
+## What proves an online account is yours: a key made on first use that
+## never leaves this computer. Each server is shown a secret of its own made
+## from it (`secret_for`), so nobody who runs one server can sign in as you
+## on another.
+var identity_key := ""
+## Realm (`ServerTrust.realm`) -> where the account there may still be kept
+## under another secret, offered with the next sign-in as "was"
+## (`sign_in_for`): `OLD_SECRET` for `online_secret`, else the realm whose
+## secret it is (a server whose certificate changed, `server_changed`).
+## Cleared for a realm once it signs in (`signed_in_as`).
+var sign_in_was := {}
 ## How your character looks (see `core/visual/human.gd`). Cosmetic only.
 var appearance := Human.player_look({})
 ## Lives started, and lives that ended by leaving alive. The names are from
@@ -150,19 +172,16 @@ func use_save(path: String) -> void:
 	if path == save_path:
 		return
 	save()
-	var keep := {"player_name": player_name, "last_server": last_server, "home_server": home_server,
-			"online_secret": online_secret,
-			"appearance": appearance}
+	var keep := {}
+	for key in WHO:
+		keep[key] = get(key)
 	save_path = path
 	reset()
 	load_profile()
 	grant_welcome_crate()
 	grant_gear_crates()
-	player_name = keep.player_name
-	last_server = keep.last_server
-	home_server = keep.home_server
-	online_secret = keep.online_secret
-	appearance = keep.appearance
+	for key in WHO:
+		set(key, keep[key])
 	save()
 
 
@@ -399,12 +418,79 @@ func owned_outfits() -> Array[String]:
 	return Economy.unlocked_outfits(stash)
 
 
-## The secret this game signs in to servers with, created the first time.
-func get_online_secret() -> String:
-	if online_secret.length() < 16:
-		online_secret = Crypto.new().generate_random_bytes(24).hex_encode()
+## The key every sign-in secret is made from, created the first time. A
+## save from before it had `online_secret` instead, and accounts kept under
+## that: it is offered once more ("was") to the servers that have already
+## seen it (your own, the ones this game had met, and the official ones)
+## and to no server met later.
+func get_identity_key() -> String:
+	if identity_key.length() < 32:
+		identity_key = Crypto.new().generate_random_bytes(32).hex_encode()
+		if online_secret.length() >= 16:
+			var seen: Array[String] = [ServerTrust.REALM_OFFICIAL, OWN_SERVERS]
+			seen.append_array(ServerTrust.known_realms())
+			for realm in seen:
+				sign_in_was[realm] = OLD_SECRET
 		save()
-	return online_secret
+	return identity_key
+
+
+## The secret this game signs in with to the servers of `realm`
+## (`ServerTrust.realm`), and nowhere else: knowing one says nothing about
+## another, nor about the key.
+func secret_for(realm: String) -> String:
+	if realm == "":
+		return ""
+	return Crypto.new().hmac_digest(HashingContext.HASH_SHA256, get_identity_key().hex_decode(),
+			("verge sign-in 1:" + realm).to_utf8_buffer()).hex_encode()
+
+
+## What to sign in to `realm` with (`NetSession.sign_in`): {"secret"}, and
+## "was" where the account may still be kept under another (`sign_in_was`).
+## `local` is a server on this computer: an older save's secret is offered
+## to any of those, every time, since a dev server and a normal one keep
+## different accounts and the secret goes nowhere it has not been.
+func sign_in_for(realm: String, local := false) -> Dictionary:
+	var mine := {"secret": secret_for(realm)}
+	var before := str(sign_in_was.get(realm, sign_in_was.get(OWN_SERVERS, "") if local else ""))
+	if before == OLD_SECRET and online_secret.length() >= 16:
+		mine["was"] = online_secret
+	elif before != "" and before != OLD_SECRET and before != realm:
+		mine["was"] = secret_for(before)
+	return mine
+
+
+## `realm` let this game in: its account is kept under the secret made for
+## it from now on, and no other is offered there again.
+func signed_in_as(realm: String) -> void:
+	if sign_in_was.has(realm):
+		sign_in_was.erase(realm)
+		save()
+
+
+## The player trusted a server whose certificate changed (the phone's
+## Servers app): the account there is kept under what this game showed the
+## old certificate, so that is offered to the new one once.
+func server_changed(was_realm: String, now_realm: String) -> void:
+	if was_realm == "" or now_realm == "" or was_realm == now_realm:
+		return
+	get_identity_key()
+	sign_in_was[now_realm] = str(sign_in_was.get(was_realm, was_realm))
+	sign_in_was.erase(was_realm)
+	save()
+
+
+## What a server of your own on this computer is handed to make you the
+## player you are at home (`StashService.host_profile`): this save and
+## `host_pass`, which the game shows again as it signs in
+## (`NetSession.host_pass`) and which is how that server knows you. Never
+## the key, nor any secret.
+func host_handoff(host_pass: String) -> Dictionary:
+	var handed := to_dict()
+	for key: String in ["identity_key", "online_secret", "sign_in_was"]:
+		handed.erase(key)
+	handed["host_pass"] = host_pass
+	return handed
 
 
 func record_raid(result: Dictionary) -> void:
@@ -502,6 +588,8 @@ func to_dict() -> Dictionary:
 		"last_server": last_server,
 		"home_server": home_server,
 		"online_secret": online_secret,
+		"identity_key": identity_key,
+		"sign_in_was": sign_in_was,
 		"appearance": appearance,
 		"raids_played": raids_played,
 		"raids_extracted": raids_extracted,
@@ -543,8 +631,9 @@ func load_profile() -> void:
 ## Sets this profile back to a fresh player (see `FRESH_START`), keeping who
 ## you are. The welcome crate follows (`grant_welcome_crate`).
 func start_fresh() -> void:
-	var keep := {"player_name": player_name, "last_server": last_server, "home_server": home_server,
-			"online_secret": online_secret, "appearance": appearance}
+	var keep := {}
+	for key in WHO:
+		keep[key] = get(key)
 	reset()
 	for key: String in keep:
 		set(key, keep[key])
@@ -578,6 +667,12 @@ func load_dict(data: Dictionary) -> void:
 	last_server = str(data.get("last_server", "127.0.0.1")).left(80)
 	home_server = str(data.get("home_server", "")).left(80)
 	online_secret = str(data.get("online_secret", "")).left(128)
+	identity_key = str(data.get("identity_key", "")).left(128)
+	sign_in_was = {}
+	var was_data: Variant = data.get("sign_in_was")
+	if was_data is Dictionary:
+		for realm: Variant in (was_data as Dictionary).keys().slice(0, 256):
+			sign_in_was[str(realm).left(128)] = str(was_data[realm]).left(128)
 	# Kept as chosen: clothing bought on a server is not in the local stash.
 	# What may actually be worn is checked wherever the look is used.
 	appearance = Human.sanitize(data.get("appearance"))

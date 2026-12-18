@@ -170,6 +170,10 @@ var _tickets := {}
 ## A recovery code typed in the phone's Servers app (`Phone.recover_account`),
 ## sent with the next sign-in only (`NetSession.recovery`), then forgotten.
 var _recovery_code := ""
+## Client: what a server of your own is handed with your profile, and shown
+## again as you sign in to it (`_hand_over_profile`, `NetSession.host_pass`).
+## Made new each time the game starts.
+var _host_pass := Crypto.new().generate_random_bytes(24).hex_encode()
 ## Client: where this server's plaza is, once you have been in it. Leaving a
 ## world's lobby or finishing a run leads back there. Port -1 means no plaza.
 var _plaza_address := ""
@@ -2847,6 +2851,7 @@ func _run_dedicated_server(args: PackedStringArray) -> void:
 		print("Server: accounts are kept by the account service at %s (this server is %s)"
 				% [service_url, account_link.server_id])
 	_server_backup_copy = _backup_copy(args)
+	_server_old_secrets = "--no-old-secrets" not in args
 	var err: Error
 	var only := _arg(args, "--only", "")
 	if only != "":
@@ -2906,6 +2911,10 @@ func _run_dedicated_server(args: PackedStringArray) -> void:
 ## beside them: `--backup-copy <folder>`, else the environment variable
 ## `VERGE_BACKUP_COPY` (for a container), else nowhere.
 var _server_backup_copy := ""
+## Server: whether accounts still kept under the one secret older games
+## showed every server may move to this server's own (`--no-old-secrets`
+## turns it off, `StashService.takes_old_secrets`).
+var _server_old_secrets := true
 
 
 func _backup_copy(args: PackedStringArray) -> String:
@@ -2925,6 +2934,7 @@ func _run_account_service(args: PackedStringArray) -> void:
 		service.stash.save_dir = folder
 	service.bind = _arg(args, "--bind", service.bind)
 	service.stash.backup_copy_to = _backup_copy(args)
+	service.stash.takes_old_secrets = "--no-old-secrets" not in args
 	var key_file := _arg(args, "--service-key", "")
 	if key_file != "":
 		service.key = AccountService.load_key(key_file, true)
@@ -2976,6 +2986,7 @@ func start_server(world_id: String, port: int, with_plaza := true, bots := -1, s
 				if accounts != "":
 					session.stash.save_dir = accounts
 				session.stash.backup_copy_to = _server_backup_copy
+				session.stash.takes_old_secrets = _server_old_secrets
 		else:
 			session.stash = sessions[0].stash
 			session.social = sessions[0].social
@@ -3058,6 +3069,7 @@ func start_one(world_id: String, port: int, bots := -1, squad := false, accounts
 		if accounts != "":
 			session.stash.save_dir = accounts
 		session.stash.backup_copy_to = _server_backup_copy
+		session.stash.takes_old_secrets = _server_old_secrets
 	add_child(session)
 	var err := session.host(world.id, port, PLAZA_PLAYERS if world.safe_zone else world.max_players)
 	if err != OK:
@@ -3091,6 +3103,7 @@ func _run_cluster(args: PackedStringArray) -> void:
 	service.name = "AccountService"
 	service.stash.save_dir = folder
 	service.stash.backup_copy_to = _backup_copy(args)
+	service.stash.takes_old_secrets = "--no-old-secrets" not in args
 	add_child(service)
 	var err := service.start(service_port)
 	if err != OK:
@@ -3268,10 +3281,9 @@ func _join_local_server() -> void:
 func _hand_over_profile() -> void:
 	# The save this server's snapshots may go back into (see `_keep_profile_in_step`).
 	_hosted_save = Profile.save_path
-	Profile.get_online_secret()
 	var handoff := FileAccess.open(HOST_PROFILE, FileAccess.WRITE)
 	if handoff != null:
-		handoff.store_string(JSON.stringify(Profile.to_dict()))
+		handoff.store_string(JSON.stringify(Profile.host_handoff(_host_pass)))
 		handoff.close()
 
 
@@ -3396,7 +3408,11 @@ func _new_session(host: String) -> NetSession:
 	var session := NetSession.new()
 	session.name = "Net"
 	session.player_name = Profile.player_name
-	session.secret = Profile.get_online_secret()
+	# A secret of its own for each server, so none can sign in as this
+	# player anywhere else (`ServerTrust.realm`).
+	session.sign_in = Profile.sign_in_for
+	# A server of your own knows you by the pass it was handed with your profile.
+	session.host_pass = _host_pass if ServerTrust.is_loopback(host) else ""
 	# Travelling on within the same servers: the token the last one gave.
 	session.ticket = str(_tickets.get(host, ""))
 	session.recovery = _recovery_code
@@ -3575,6 +3591,7 @@ func _take_ahead(host: String, port: int) -> NetSession:
 func _on_online_signed_in(account: Dictionary) -> void:
 	if net.ticket != "":
 		_tickets[_join_address] = net.ticket
+	Profile.signed_in_as(net.realm)
 	_recovery_code = ""
 	if net.recovered:
 		net.recovered = false

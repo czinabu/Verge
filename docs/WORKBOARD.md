@@ -9,6 +9,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## In progress (Claude)
 
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
+- 2026-12-17: Credential isolation, draft PR: a sign-in secret for each server (official, each community server, your own), so no server's host can sign in as its players elsewhere; old accounts move on first sign-in. Rules in `docs/systems/online.md`.
 - 2026-12-17: The roadmap, `docs/ROADMAP.md` (the order of the work in four phases; this board keeps the status), docs-only draft PR.
 - 2026-12-17: Codex handover, saved as two draft PRs: the Concourse art and crowd CPU pass, and Frostline's Blue Divide art (Narrows to Lakeshore, `worlds/frostline/map.gd` only). Backup of the uncommitted checkout in `C:\Users\caleb\projectares-renders\codex-backup`.
 - 2026-12-17: This board (`docs/WORKBOARD.md`), draft PR.

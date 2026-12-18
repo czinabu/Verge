@@ -2479,8 +2479,13 @@ func set_server_changed(info: Dictionary) -> void:
 func trust_changed_server() -> void:
 	if server_changed.is_empty() or linked():
 		return
-	NetSession.ServerTrust.remember(str(server_changed.get("host", "")),
-			str(server_changed.get("certificate", "")))
+	var host := str(server_changed.get("host", ""))
+	var now := str(server_changed.get("certificate", ""))
+	# Trusting it says it is the same server: the account there is still
+	# kept under the secret this game made for the old certificate.
+	Profile.server_changed(NetSession.ServerTrust.realm_of(NetSession.ServerTrust.known(host)),
+			NetSession.ServerTrust.realm_of(now))
+	NetSession.ServerTrust.remember(host, now)
 	var address := str(server_changed.get("address", server_changed.get("host", "")))
 	set_server_changed({})
 	join_requested.emit(address)

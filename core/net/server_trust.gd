@@ -18,13 +18,29 @@ extends RefCounted
 ## - "pinned": a server this game has met before, checked against the
 ##   certificate it showed then. A different one fails the handshake.
 ## - "first": a server not met before (or this computer's own, `is_loopback`):
-##   encrypted but not checked. Its certificate comes back in the sign-in's
-##   answer and is remembered once it lets you in.
+##   encrypted but not checked. It is only asked for its certificate, and
+##   sent nothing that signs in.
+## - "met": the connection that follows "first", checked against the
+##   certificate the server just named, so the sign-in goes to whoever
+##   holds that certificate's key and to nobody else. It is remembered once
+##   it lets you in (this computer's own only until the game closes,
+##   `local_met`, so its next join skips "first").
 ## - "probe": after "pinned" failed, an unchecked connection that sends no
 ##   secret, only to fetch the certificate the server shows now. A different
 ##   one is "this server changed", shown on the phone's Servers app.
 ## - "plain": an unencrypted connection that sends only the version, so a
 ##   server from before encryption can say it is out of date.
+##
+## Who a game is to a server (`realm`): a game never shows two servers the
+## same sign-in secret, or whoever runs one could sign in as its players on
+## another. It keeps one key that never leaves the computer and makes a
+## secret from it for each realm (`Profile.secret_for`): "official" for
+## every official server (they share their accounts), and
+## "server:<certificate>" for any other, this computer's own included,
+## named by the certificate the connection was checked against, never by
+## one a server only claims, and not by its address, which changes and
+## which one server has several of (a server at home is 127.0.0.1 to its
+## host and a public address to their friends).
 ##
 ## Load with `const ServerTrust := preload("res://core/net/server_trust.gd")`.
 
@@ -42,6 +58,8 @@ static var official_hosts: Array[String] = OFFICIAL_HOSTS.duplicate()
 static var official_certs: Dictionary = OFFICIAL_CERTS.duplicate()
 ## The name every server's own certificate is made out to, and checked against.
 const COMMON_NAME := "Project Ares server"
+## The realm that is not one server's certificate (`realm`).
+const REALM_OFFICIAL := "official"
 const KEY_FILE := "server.key"
 const CERT_FILE := "server.crt"
 ## How long a server's own certificate lasts.
@@ -56,6 +74,7 @@ static var known_path := "user://known_servers.cfg"
 static var trust_loopback := true
 
 static var _identities := {} # dir -> [CryptoKey, X509Certificate]
+static var _local_met := {} # "host:port" of this computer's own servers -> certificate (PEM)
 
 
 ## Server: this server's key and certificate, made and saved in `dir` on the
@@ -141,10 +160,12 @@ static func server_options(dir: String, persist := true) -> TLSOptions:
 
 
 ## Client: the connection modes `NetSession.join` tries for `host`, in order.
-static func attempts_for(host: String) -> Array[String]:
+static func attempts_for(host: String, port := 0) -> Array[String]:
 	if is_official(host):
 		return ["official"]
 	if trust_loopback and is_loopback(host):
+		if local_met(host, port) != "":
+			return ["met", "first"]
 		return ["first"]
 	if known(host) != "":
 		return ["pinned", "probe", "plain"]
@@ -153,8 +174,14 @@ static func attempts_for(host: String) -> Array[String]:
 
 ## Client: sets `peer` (made by `create_client`, not yet polled) up for
 ## `mode`. "plain" leaves it unencrypted.
-static func setup_client(peer: ENetMultiplayerPeer, host: String, mode: String) -> Error:
+## "met" checks against `met`, the certificate the server named (PEM).
+static func setup_client(peer: ENetMultiplayerPeer, host: String, mode: String, met := "") -> Error:
 	match mode:
+		"met":
+			var named := X509Certificate.new()
+			if met == "" or named.load_from_string(met) != OK:
+				return ERR_INVALID_DATA
+			return peer.host.dtls_client_setup(COMMON_NAME, TLSOptions.client(named))
 		"official":
 			var built_in := str(official_certs.get(host, ""))
 			if built_in == "":
@@ -171,6 +198,52 @@ static func setup_client(peer: ENetMultiplayerPeer, host: String, mode: String) 
 		"first", "probe":
 			return peer.host.dtls_client_setup(host, TLSOptions.client_unsafe())
 	return OK
+
+
+## Client: who the game is to the server a `mode` connection to `host`
+## reaches (see the top of this file), or "" where the server is not known
+## for sure, and so is sent no secret. `met` is as for `setup_client`.
+static func realm(host: String, mode: String, met := "") -> String:
+	match mode:
+		"official":
+			return REALM_OFFICIAL
+		"pinned":
+			return realm_of(known(host))
+		"met":
+			return realm_of(met)
+	return ""
+
+
+## The certificate this computer's own server at `host`:`port` showed the
+## last time this game joined it, since the game started, or "".
+static func local_met(host: String, port: int) -> String:
+	return str(_local_met.get("%s:%d" % [host, port], ""))
+
+
+## Keeps (or with "" forgets) what `local_met` answers.
+static func note_local(host: String, port: int, pem: String) -> void:
+	if pem == "":
+		_local_met.erase("%s:%d" % [host, port])
+	else:
+		_local_met["%s:%d" % [host, port]] = pem
+
+
+## The realm of the server that holds the certificate `pem`, or "".
+static func realm_of(pem: String) -> String:
+	var id := _cert_id(pem)
+	return "server:" + id if id != "" else ""
+
+
+## The realm of every server this game has met.
+static func known_realms() -> Array[String]:
+	var realms: Array[String] = []
+	var file := ConfigFile.new()
+	if file.load(known_path) == OK and file.has_section("servers"):
+		for host in file.get_section_keys("servers"):
+			var found := realm_of(str(file.get_value("servers", host, "")))
+			if found != "" and found not in realms:
+				realms.append(found)
+	return realms
 
 
 ## Whether `host` is an official server.
@@ -215,18 +288,23 @@ static func forget(host: String) -> void:
 ## A short fingerprint of a certificate for people to compare: the first 16
 ## hex digits of its SHA-256, in groups of four.
 static func fingerprint(pem: String) -> String:
-	var cert := X509Certificate.new()
-	if pem == "" or cert.load_from_string(pem) != OK:
+	var hex := _cert_id(pem)
+	if hex == "":
 		return "?"
-	var der := Marshalls.base64_to_raw("".join(Array(pem.split("\n")).filter(
-			func(line: String) -> bool: return line != "" and not line.begins_with("-----"))))
-	if der.is_empty():
-		return "?"
-	var hex := _sha256(der)
 	var groups: PackedStringArray = []
 	for i in 4:
 		groups.append(hex.substr(i * 4, 4).to_upper())
 	return " ".join(groups)
+
+
+## The SHA-256 of a certificate (hex), or "" if `pem` is not one.
+static func _cert_id(pem: String) -> String:
+	var cert := X509Certificate.new()
+	if pem == "" or cert.load_from_string(pem) != OK:
+		return ""
+	var der := Marshalls.base64_to_raw("".join(Array(pem.split("\n")).filter(
+			func(line: String) -> bool: return line != "" and not line.begins_with("-----"))))
+	return _sha256(der) if not der.is_empty() else ""
 
 
 static func _sha256(bytes: PackedByteArray) -> String:

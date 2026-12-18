@@ -50,6 +50,11 @@ Use this file together with `CLAUDE.md`, `docs/design-gaps.md`, and `docs/launch
    - `NetSession._auth_allowed` enforces per-IP sign-in rate limiting (`AUTH_LIMIT_PER_WINDOW` / `AUTH_WINDOW_MS`, localhost exempted); `_died_at` respawn cooldown is keyed by account id rather than peer id.
    - Solo/server saves go through atomic `SafeFile` writes and rolling backups (`StashService.backup_if_due`).
 
+7. **A Sign-In Secret For Each Server (`docs/systems/online.md`, "A secret for each server")**
+   - A game keeps one key on the computer (`Profile.identity_key`) and shows each realm (`ServerTrust.realm`: "official", or "server:<certificate>") its own secret (`Profile.secret_for`). Nothing that signs in is sent until the connection is checked against the server's certificate ("first" asks for it, "met" signs in).
+   - Old accounts move on first sign-in (`StashService.sign_in`, "was"); `--no-old-secrets` ends that. A server of your own knows its host by `host_pass`, not a secret.
+   - Seams for the follow-ups: the auth unit to lift out of `StashService` is `sign_in`, `_sign_in_by`, `verify`, `_issue_token`, `recover`, `make_recovery_code`, `_hash` and the `salt`/`secret_hash`/`recovery_hash` fields, with `_adopt_host_profile` as its one hook back; the handshake slice of `net_session.gd` is `_server_auth`, `_refuse`, `_auth_allowed`, `_hello`, `_open_connection`, `_meet`, `_client_auth` and `_on_connection_failed`.
+
 ---
 
 ## 3. What Is Handed Back to Claude Next
