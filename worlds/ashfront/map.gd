@@ -183,6 +183,24 @@ const FORGE_TOWER := Vector2(3.0, 34.0)
 ## The furnace mouth in each face of the plinth: width, and how far up from
 ## the plinth's sunk foot its opening in the cladding goes.
 const FORGE_MOUTH := Vector2(2.8, 6.0)
+## The Forge's model (ChatGPT's, `astra-pilot` in the project folder): its
+## file under `BUILDINGS`, standing on the Forge's foot, and where each of
+## its authored levels of detail takes over (`Look.authored_lods`).
+const FORGE_MODEL := "forge"
+const FORGE_LOD_SWITCH := [90.0, 260.0]
+## The sloped armour at the foot of tiers 1 and 2, stepped into boxes as
+## the model's collision guides give them: on one face, [out from the
+## middle, height of the box's middle, along the face either side], and the
+## box's size [out, up, along]. Each face has the same, turned a quarter.
+const FORGE_BUTTRESSES := [
+	[5.831, 10.75, 1.42, 1.662, 1.5, 1.04],
+	[5.594, 12.25, 1.42, 1.188, 1.5, 1.04],
+	[5.356, 13.75, 1.42, 0.713, 1.5, 1.04],
+	[5.119, 15.25, 1.42, 0.238, 1.5, 1.04],
+	[4.092, 25.0, 2.23, 1.183, 2.0, 1.49],
+	[3.855, 27.0, 2.23, 0.71, 2.0, 1.49],
+	[3.618, 29.0, 2.23, 0.237, 2.0, 1.49],
+]
 ## The supply piles' kit models and the box each stands in (m, its foot at
 ## the bottom): long sides along the pile.
 const CLUTTER := {
@@ -400,6 +418,9 @@ var _ash: GPUParticles3D
 ## The thick air at the camera ("flakes" and "sparks", `NEAR_AIR`).
 var _near_air: Array[GPUParticles3D] = []
 var _beacon: MeshInstance3D
+## The Forge's tier and tower boxes: drawn while it has no model, then
+## only its shadow.
+var _forge_bodies: Array[StaticBody3D] = []
 var _beacon_light: OmniLight3D
 ## The war seen from far off: flashes past the rim, more as it heats up, and
 ## searchlights sweeping from the Forge. View only, timed by `_art_rng`.
@@ -1140,19 +1161,28 @@ func _build_forge(at: Vector2) -> void:
 	var y := -1.0
 	for tier: Vector2 in FORGE_TIERS:
 		var height := tier.y + (1.0 if y < 0.0 else 0.0)
-		_box(Vector3(tier.x, height, tier.x), base + Vector3(0, y + height * 0.5, 0), dark if y > 0.0 else WALL)
+		_forge_bodies.append(_box(Vector3(tier.x, height, tier.x), base + Vector3(0, y + height * 0.5, 0), dark if y > 0.0 else WALL))
 		y += height
 	# A tower on each of the plinth's corners, flanking the keep.
 	var corner := FORGE_TIERS[0].x * 0.5 - FORGE_TOWER.x * 0.5
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			_box(Vector3(FORGE_TOWER.x, FORGE_TOWER.y, FORGE_TOWER.x),
-					base + Vector3(sx * corner, FORGE_TOWER.y * 0.5 - 1.0, sz * corner), dark)
+			_forge_bodies.append(_box(Vector3(FORGE_TOWER.x, FORGE_TOWER.y, FORGE_TOWER.x),
+					base + Vector3(sx * corner, FORGE_TOWER.y * 0.5 - 1.0, sz * corner), dark))
 			# The cap the dressing puts on it (`_dress_forge`).
 			SolidProp.box(nav_region, Vector3(FORGE_TOWER.x + 0.8, 1.0, FORGE_TOWER.x + 0.8),
 					Transform3D(Basis.IDENTITY, base + Vector3(sx * corner, FORGE_TOWER.y - 0.7, sz * corner)))
 	# The beacon on the summit.
 	SolidProp.box(nav_region, Vector3(2.2, 2.2, 2.2), Transform3D(Basis.IDENTITY, base + Vector3(0, y + 0.8, 0)))
+	# The sloped armour the model wears at the foot of tiers 1 and 2, solid
+	# on the server too, whether or not a client draws the model.
+	for k in 4:
+		var turn := Basis(Vector3.UP, k * PI * 0.5)
+		for b: Array in FORGE_BUTTRESSES:
+			for along: float in [-1.0, 1.0]:
+				var size := Vector3(b[3], b[4], b[5]) if k % 2 == 0 else Vector3(b[5], b[4], b[3])
+				SolidProp.box(nav_region, size,
+						Transform3D(Basis.IDENTITY, base + turn * Vector3(b[0], b[1], along * b[2])))
 	_buildings.append({"center": base, "size": Vector3(FORGE_TIERS[0].x, y, FORGE_TIERS[0].x), "landmark": true})
 
 
@@ -3063,16 +3093,16 @@ func _blocked(at: Vector2) -> bool:
 	return false
 
 
-## The Forge dressed: a teal band at the top of each tier, a furnace mouth
-## glowing on every face of the plinth, molten metal pouring down two faces,
-## smoke from its shoulders and the red beacon on the needle.
-func _dress_forge(art: Node3D) -> void:
-	var base := _ground(FORGE_AT)
+## The Forge's boxes clad where it has no model: a teal band at the top of
+## each tier, kit panels, a furnace mouth glowing on every face of the
+## plinth, molten metal pouring down two faces and capped corner towers.
+## False if the map went while it was being built.
+func _clad_forge(art: Node3D, base: Vector3) -> bool:
 	var y := -1.0
 	var teal := Look.trim("teal")
 	for tier: Vector2 in FORGE_TIERS:
 		if not await Look.breathe(art):
-			return
+			return false
 		var height := tier.y + (1.0 if y < 0.0 else 0.0)
 		y += height
 		art.add_child(_slab(Vector3(tier.x + 0.64, 0.35, tier.x + 0.64), base + Vector3(0, y - 0.9, 0), teal))
@@ -3088,19 +3118,16 @@ func _dress_forge(art: Node3D) -> void:
 	forge_looks["dark"] = Look.surface("metal", {"tint": Color(0.46, 0.42, 0.39), "grime": 1.0, "scale": 0.08})
 	forge_looks["glow"] = Look.trim("orange")
 	if not await Look.breathe(art):
-		return
+		return false
 	art.add_child(kit.node("ForgeClad", forge_looks, ["t1", "t2", "t3", "dark", "glow"]))
 	art.add_child(_slab(Vector3(plinth.x + 0.64, 0.7, plinth.x + 0.64), base + Vector3(0, plinth.y - 1.6, 0), Look.trim("hazard")))
 	for k in 4:
 		if not await Look.breathe(art):
-			return
+			return false
 		var face := Vector3.FORWARD.rotated(Vector3.UP, k * PI * 0.5)
 		var mouth := _slab(Vector3(FORGE_MOUTH.x, FORGE_MOUTH.y - 0.4, 0.2), base + face * (plinth.x * 0.5 + 0.05) + Vector3(0, (FORGE_MOUTH.y - 0.4) * 0.5, 0), Look.trim("orange"))
 		mouth.rotation.y = k * PI * 0.5
 		art.add_child(mouth)
-		var glow := Look.lamp(Color(1.0, 0.45, 0.15), 4.0, 24.0)
-		glow.position = base + face * (plinth.x * 0.5 + 3.0) + Vector3(0, 2.5, 0)
-		art.add_child(glow)
 		if k % 2 == 0:
 			# The pour, beside the furnace mouth: down the tower, across the
 			# plinth's roof and over its lip to the ground.
@@ -3119,7 +3146,7 @@ func _dress_forge(art: Node3D) -> void:
 	var corner := plinth.x * 0.5 - FORGE_TOWER.x * 0.5
 	for sx: float in [-1.0, 1.0]:
 		if not await Look.breathe(art):
-			return
+			return false
 		for sz: float in [-1.0, 1.0]:
 			var top := base + Vector3(sx * corner, FORGE_TOWER.y - 1.0, sz * corner)
 			art.add_child(_slab(Vector3(FORGE_TOWER.x + 0.8, 1.0, FORGE_TOWER.x + 0.8), top + Vector3(0, 0.3, 0), WALL, true))
@@ -3127,6 +3154,43 @@ func _dress_forge(art: Node3D) -> void:
 			for out: Vector3 in [Vector3(sx, 0, 0), Vector3(0, 0, sz)]:
 				var slit := _slab(Vector3(0.5, 3.0, 0.5), top + out * (FORGE_TOWER.x * 0.5) + Vector3(0, -5.0, 0), Look.trim("orange"))
 				art.add_child(slit)
+	return true
+
+
+## The Forge dressed: its model (`FORGE_MODEL`) where there is one, else
+## its boxes clad (`_clad_forge`); then a furnace glow before every face of
+## the plinth, smoke from its shoulders and the red beacon on the needle.
+func _dress_forge(art: Node3D) -> void:
+	var base := _ground(FORGE_AT)
+	var plinth: Vector2 = FORGE_TIERS[0]
+	var tower: Vector2 = FORGE_TIERS[1]
+	var y := -1.0
+	for tier: Vector2 in FORGE_TIERS:
+		y += tier.y + (1.0 if y < 0.0 else 0.0)
+	# Its plate in the clad boxes' lighter steel, and the webs behind its
+	# trusses a dark steel rather than black, so it reads under the red sky.
+	var model := Look.building_model(BUILDINGS + FORGE_MODEL + ".glb", {
+		"metal": Look.surface("metal", {"tint": Color(0.7, 0.62, 0.56), "grime": 0.7, "scale": 0.12}),
+		"soot": Look.surface("metal", {"tint": Color(0.34, 0.3, 0.28), "grime": 1.0, "scale": 0.12}),
+	})
+	if model != null:
+		Look.authored_lods(model, FORGE_LOD_SWITCH)
+		model.position = base
+		# The model casts its own shadow (the level drawn, a draw a material
+		# a split): its boxes would bury its recesses in their shade, since
+		# the model sinks into them as deep as 0.8 m at the furnace mouths.
+		for found in model.find_children("*_LOD*", "GeometryInstance3D", true, false):
+			(found as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		art.add_child(model)
+		for body in _forge_bodies:
+			(body.get_child(1) as Node3D).visible = false
+	elif not await _clad_forge(art, base):
+		return
+	for k in 4:
+		var face := Vector3.FORWARD.rotated(Vector3.UP, k * PI * 0.5)
+		var glow := Look.lamp(Color(1.0, 0.45, 0.15), 4.0, 24.0)
+		glow.position = base + face * (plinth.x * 0.5 + 3.0) + Vector3(0, 2.5, 0)
+		art.add_child(glow)
 	for side: float in [-1.0, 1.0]:
 		if not await Look.breathe(art):
 			return
