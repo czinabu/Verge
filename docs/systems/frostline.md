@@ -42,6 +42,11 @@ date in the same PR.
   dropped connection counts down where the body stands. Authority only,
   respecting `Raid.zone_rules`; the owner gets the pace with the countdown
   (`NetSession._sign_out`'s rate).
+  Each beacon's mast is ChatGPT's model (`assets/props/ice/beacon.glb`,
+  levels at 30 and 90 m), turned to face the valley's middle; its foot
+  and lamp-head solids (`BEACON_FOOT`, `BEACON_HEAD`, from the model's
+  guides) turn with it and are built headless too. Without `Look` the
+  mast box and glowing head box are drawn instead.
 - Tracks (DESIGN.md "Frostline"): with `WorldDef.tracks` the authority's
   `Raid._tick_tracks` lays footprints (alternate feet) and ground vehicles'
   wheel tracks into `Raid.tracks` (a `Tracks` store in cells), only on open

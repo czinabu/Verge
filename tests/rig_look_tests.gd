@@ -413,19 +413,15 @@ static func run(t: Node) -> void:
 		# Fly a steady turn to the right: the body faces the way it flies
 		# and banks into the turn, right wing down.
 		var port_tip := pack_node.get_node("WingL/Panel/TipLight") as Node3D
+		# Turned by the time each frame takes, not a count of frames: the
+		# bank eases in over time, so a faster frame must not bank it less.
 		var flying := -p.global_basis.z
-		for i in 60:
-			flying = flying.rotated(Vector3.UP, -1.4 / 60.0)
-			p.velocity = flying * 16.0 + Vector3(0, -1.8, 0)
-			await t.get_tree().process_frame
+		flying = await _fly_turn(t, p, flying, -1.4, 1.0)
 		var bank_gap := port_tip.global_position.y - wing_tip.global_position.y
 		t.check(bank_gap > 0.6, "wings bank into a right turn, right wing down (%.2f m)" % bank_gap)
 		var nose_dir := (skin as Node3D).global_basis.y
 		t.check(Vector3(nose_dir.x, 0, nose_dir.z).normalized().dot(flying) > 0.9, "the gliding body faces the way it flies")
-		for i in 90:
-			flying = flying.rotated(Vector3.UP, 1.4 / 60.0)
-			p.velocity = flying * 16.0 + Vector3(0, -1.8, 0)
-			await t.get_tree().process_frame
+		flying = await _fly_turn(t, p, flying, 1.4, 1.5)
 		bank_gap = port_tip.global_position.y - wing_tip.global_position.y
 		t.check(bank_gap < -0.6, "and into a left turn, left wing down (%.2f m)" % bank_gap)
 		# Spinning the view while the glide flies straight on: the body keeps
@@ -655,3 +651,19 @@ static func _bounds(root: Node3D) -> AABB:
 		box = seen if first else box.merge(seen)
 		first = false
 	return box
+
+
+## Flies `p` round at `rate` radians a second for `seconds`, from `flying`,
+## by the time each frame takes; returns the heading it ends on.
+static func _fly_turn(t: Node, p: Actor, flying: Vector3, rate: float, seconds: float) -> Vector3:
+	var left := seconds
+	var last := Time.get_ticks_usec()
+	while left > 0.0:
+		await t.get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var step := minf((now - last) / 1_000_000.0, left)
+		last = now
+		left -= step
+		flying = flying.rotated(Vector3.UP, rate * step)
+		p.velocity = flying * 16.0 + Vector3(0, -1.8, 0)
+	return flying

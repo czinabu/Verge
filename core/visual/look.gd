@@ -1016,7 +1016,8 @@ func _limit_draw_distance(map: Node3D) -> void:
 func _draw_bases(root: Node3D) -> void:
 	for node in root.find_children("*", "GeometryInstance3D", true, false):
 		var shape := node as GeometryInstance3D
-		if not (shape is MeshInstance3D or shape is MultiMeshInstance3D) or shape.has_meta(DRAW_BASE):
+		if not (shape is MeshInstance3D or shape is MultiMeshInstance3D) or shape.has_meta(DRAW_BASE) \
+				or shape.has_meta(OWN_LODS):
 			continue
 		var base := shape.visibility_range_end
 		if base <= 0.0:
@@ -1038,6 +1039,37 @@ func _draw_bases(root: Node3D) -> void:
 
 ## The meta `_limit_draw_distance` keeps a mesh's own draw distance in.
 const DRAW_BASE := "draw_base"
+## The meta on a mesh whose distances its model sets itself
+## (`authored_lods`): `_limit_draw_distance` leaves it alone.
+const OWN_LODS := "own_lods"
+
+
+## A model built with its own levels of detail (`<Name>_LOD0`, `_LOD1`,
+## `_LOD2`... as the outside art specs ask, docs/systems/worlds-and-war.md)
+## and collision guides (`<Name>_COL...`): the guides are dropped (a world
+## builds its own solids, on the server too) and each level is drawn from
+## the distance the one before stops, `switch` (metres) giving where each
+## level after the first takes over. The last is drawn to `reach` (0: as far
+## as the camera sees). The distances are the model's own, never scaled by
+## the detail setting, so two levels never leave a gap between them.
+static func authored_lods(model: Node3D, switch: Array, reach := 0.0) -> void:
+	for found in model.find_children("*_COL*", "Node3D", true, false):
+		found.get_parent().remove_child(found)
+		found.queue_free()
+	var levels: Array[GeometryInstance3D] = []
+	for i in switch.size() + 1:
+		var level := model.find_children("*_LOD%d" % i, "GeometryInstance3D", true, false)
+		if level.is_empty():
+			break
+		levels.append(level[0] as GeometryInstance3D)
+	for i in levels.size():
+		var shape := levels[i]
+		shape.set_meta(OWN_LODS, true)
+		shape.visibility_range_begin = float(switch[i - 1]) if i > 0 else 0.0
+		shape.visibility_range_end = float(switch[i]) if i < switch.size() and i < levels.size() - 1 else reach
+		shape.visibility_range_begin_margin = 6.0 if i > 0 else 0.0
+		shape.visibility_range_end_margin = 6.0 if shape.visibility_range_end > 0.0 else 0.0
+		shape.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 
 ## Fits a dressed map's draw distances to the View distance setting
