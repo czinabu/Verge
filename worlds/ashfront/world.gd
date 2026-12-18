@@ -40,6 +40,13 @@ const CACHE_TABLE := [
 	{"id": "helm_seeker", "weight": 2.0},
 	{"id": "helm_warden", "weight": 2.0},
 	{"id": "helm_ember", "weight": 2.0},
+	# Ashfront's own (`register_items`): slag from the craters, shots from
+	# the Tide's dugouts, plates from the Legion's bunkers.
+	{"id": "ashfront_forge_slag", "weight": 12.0},
+	{"id": "ashfront_trench_ampoule", "weight": 4.0},
+	{"id": "ashfront_ignition_core", "weight": 3.0},
+	{"id": "frame_rivet", "weight": 2.5},
+	{"id": "ashfront_slag_baffle", "weight": 2.0},
 ]
 
 ## Rooftops need the jetpack to reach, so they pay better.
@@ -77,6 +84,11 @@ const ROOFTOP_TABLE := [
 	{"id": "bp_wings_glide", "weight": 2.0},
 	{"id": "bp_dmr_longshot", "weight": 2.0},
 	{"id": "bp_shotgun_breacher", "weight": 2.0},
+	# Ashfront's own: the Forge's armory, smelting deck and inner sanctum.
+	{"id": "ashfront_ignition_core", "weight": 8.0},
+	{"id": "ashfront_cinder_drum", "weight": 5.0},
+	{"id": "frame_slag_guard", "weight": 3.0},
+	{"id": "ashfront_crucible_token", "weight": 2.0},
 ]
 
 ## Abandoned vehicles parked around the field. Anyone can ride one out, and
@@ -331,6 +343,9 @@ const BOT_TABLE := [
 	{"id": "circuit_board", "weight": 25.0},
 	{"id": "medkit", "weight": 18.0},
 	{"id": "power_cell", "weight": 12.0},
+	{"id": "ashfront_forge_slag", "weight": 10.0},
+	# Off a fallen officer.
+	{"id": "ashfront_legion_signet", "weight": 3.0},
 ]
 
 
@@ -454,6 +469,35 @@ func contract_jobs() -> Dictionary:
 
 func army_jobs() -> Array[Dictionary]:
 	return ARMY_JOBS
+
+
+## Items only Ashfront adds (Gemini's launch draft, `items_lore_v1.json`,
+## turned into the game's own units; the lore is in `lore.json` beside this
+## file). Only what today's systems can read: a muzzle and a magazine that
+## scale the gun like the other attachments, two frames, a heal, two
+## materials and two relics to sell. The rest of the draft waits on systems
+## that do not exist yet (stamina and ash drinks, a rebreather, a climbing
+## hook; see `docs/WORKBOARD.md`).
+func register_items() -> void:
+	ItemDB.register("ashfront_slag_baffle", "Slag-Baffle Muzzle", ItemDB.Rarity.UNCOMMON, 280,
+			["attachment", "muzzle"],
+			{"model": "compensator", "mult": {"recoil_kick_deg": 0.75, "recoil_side_deg": 0.8, "ads_time": 1.1}},
+			"A heavy shroud cast in the trench foundries. A quarter less kick, slower to the eye.")
+	ItemDB.register("ashfront_cinder_drum", "Cinder Drum Feed", ItemDB.Rarity.RARE, 780,
+			["attachment", "magazine"],
+			{"model": "drum", "mult": {"mag_size": 1.8, "reload_time": 1.35}},
+			"A soot-black rotary feed for Tide shock troops. Nearly twice the rounds, a slow reload.")
+	ItemDB.register("ashfront_trench_ampoule", "Redline Trench Ampoule", ItemDB.Rarity.RARE, 140,
+			["consumable", "heal"], {"heal": 70.0},
+			"A crimson Tide combat shot that numbs fresh wounds. Heals 70.")
+	ItemDB.register("ashfront_forge_slag", "Tempered Forge Slag", ItemDB.Rarity.COMMON, 30, ["material"], {},
+			"Foundry runoff cooled into jagged bricks. Traders take it for barricade steel.")
+	ItemDB.register("ashfront_ignition_core", "Diesel Ignition Core", ItemDB.Rarity.RARE, 380, ["material"], {},
+			"A pressurised spark cell out of a wrecked siege crawler. Still hums.")
+	ItemDB.register("ashfront_legion_signet", "Legion Blue Signet", ItemDB.Rarity.UNCOMMON, 220, ["relic"], {},
+			"A scorched cobalt collar pin, issued to the captains who held the western parapet.")
+	ItemDB.register("ashfront_crucible_token", "Tide Crucible Token", ItemDB.Rarity.EPIC, 1100, ["relic"], {},
+			"Red-lacquered, stamped from the Forge's first pour. Marks a veteran of the inner breach.")
 
 
 func create_map() -> Node3D:

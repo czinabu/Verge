@@ -181,6 +181,11 @@ const CACHE_TABLE := [
 	{"id": "optic_reflex", "weight": 2.0},
 	{"id": "grip_vertical", "weight": 1.5},
 	{"id": "mag_extended", "weight": 1.5},
+	# The valley's own (`register_items`): stone off the cliffs, the
+	# expedition's tins and parkas, and its survey barrels.
+	{"id": "frost_basalt_shard", "weight": 8.0},
+	{"id": "frost_ember_ration", "weight": 6.0},
+	{"id": "frame_parka", "weight": 2.5},
 ]
 
 ## Outpost roofs need a flight rig to reach.
@@ -206,6 +211,9 @@ const ROOFTOP_TABLE := [
 	{"id": "bp_frame_thermal", "weight": 1.5},
 	{"id": "bp_grip_glacier", "weight": 1.5},
 	{"id": "upgrade_data", "weight": 2.0},
+	{"id": "bp_muzzle_cryo_vent", "weight": 1.5},
+	{"id": "bp_grip_amber_coil", "weight": 1.5},
+	{"id": "frost_brass_astrolabe", "weight": 2.0},
 ]
 
 ## The top of the relay mast: the best and most exposed loot on the map, and
@@ -222,6 +230,10 @@ const RELAY_TABLE := [
 	{"id": "bp_grip_glacier", "weight": 4.0},
 	{"id": "frame_trooper", "weight": 13.0},
 	{"id": "chip_barrier", "weight": 12.0},
+	# The best cold gear the valley drops, so only up here.
+	{"id": "frame_beacon_warden", "weight": 6.0},
+	{"id": "bp_muzzle_cryo_vent", "weight": 3.0},
+	{"id": "bp_grip_amber_coil", "weight": 3.0},
 ]
 
 ## Inside the Engine: what crafting runs on, Engine Coils most of all, the
@@ -237,6 +249,9 @@ const ENGINE_TABLE := [
 	{"id": "upgrade_data", "weight": 3.0},
 	{"id": "bp_frame_thermal", "weight": 1.5},
 	{"id": "bp_grip_glacier", "weight": 1.5},
+	{"id": "frost_amber_filament", "weight": 4.0},
+	{"id": "bp_muzzle_cryo_vent", "weight": 1.0},
+	{"id": "bp_grip_amber_coil", "weight": 1.0},
 ]
 
 const WARDEN_DROPS := [
@@ -355,6 +370,19 @@ func register_items() -> void:
 			"ability": "guard_hook", "ability_windup": 0.45, "ability_recover": 0.35, "ability_radius": 3.0,
 			"ability_damage": 8.0, "ability_knock": 8.0, "ability_cooldown": 12.0, "ability_stamina": 18.0},
 			"Long heavy lunge and a hard dive slam. Built for closing distance on open ice.")
+	# Gemini's launch draft (`items_lore_v1.json`) in the game's own units
+	# (its two attachments are expedition blueprints in `ItemDB`); the lore is in `lore.json` beside this file. The cold reaches gear only
+	# through a frame's "insulation" (`Raid._tick_cold`), so the draft's
+	# warmers, flare, mantle and warming drinks wait on a carried-heat system
+	# (see `docs/WORKBOARD.md`); the ration keeps only its heal for now.
+	ItemDB.register("frost_ember_ration", "Ember-Spiced Ration", ItemDB.Rarity.COMMON, 45, ["consumable", "heal"],
+			{"heal": 25.0}, "A self-heating tin of expedition stew. Heals 25.")
+	ItemDB.register("frost_basalt_shard", "Glacier Basalt Shard", ItemDB.Rarity.COMMON, 35, ["material"], {},
+			"Volcanic stone off the valley cliffs. Holds heat far longer than ordinary rock.")
+	ItemDB.register("frost_amber_filament", "Ancient Amber Filament", ItemDB.Rarity.EPIC, 1000, ["material"], {},
+			"Glowing wire pried from the Engine's conduits. It pulses warm in the deepest frost.")
+	ItemDB.register("frost_brass_astrolabe", "Frozen Brass Astrolabe", ItemDB.Rarity.RARE, 450, ["relic"], {},
+			"An engraved survey dial whose needle stays locked on the silent machine up the valley.")
 
 
 func create_map() -> Node3D:

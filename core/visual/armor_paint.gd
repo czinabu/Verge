@@ -15,7 +15,8 @@ extends RefCounted
 
 ## The frame looks a paint can go on (the keys of `ActorSkin.FRAME_STYLES`;
 ## a test keeps them in step).
-const LOOKS: Array[String] = ["scrap", "runner", "trooper", "thermal", "bulwark", "ronin", "apex"]
+const LOOKS: Array[String] = ["scrap", "runner", "trooper", "thermal", "bulwark", "ronin", "apex", "rivet", "slag_guard",
+		"parka", "beacon_warden"]
 
 ## Each paint's colours, name and the item that unlocks it. Every colour is
 ## also held in `SAFE` by `colours`, so a row can never make a body vanish

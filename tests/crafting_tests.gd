@@ -45,7 +45,7 @@ static func _recipes(t: Node) -> void:
 	var used := true
 	for print_id in Crafting.blueprints():
 		used = used and not Crafting.made_from(print_id).is_empty()
-	t.check(used and Crafting.blueprints().size() == 11, "every blueprint makes something (%d blueprints)"
+	t.check(used and Crafting.blueprints().size() == 13, "every blueprint makes something (%d blueprints)"
 			% Crafting.blueprints().size())
 	# The design's minimum: the higher rig tiers, two guns, the mech and the jet.
 	var rigs := true
@@ -70,7 +70,7 @@ static func _recipes(t: Node) -> void:
 			for id in Crafting.made_from(print_id):
 				options = options and int(ItemDB.item_stats(id).get("tier", 1)) == 1 \
 						and not Crafting.needs(id).has(Crafting.UPGRADE_DATA)
-	t.check(options and expedition == 4, "the expedition's blueprints make new options, never a higher Mk (%d)" % expedition)
+	t.check(options and expedition == 6, "the expedition's blueprints make new options, never a higher Mk (%d)" % expedition)
 	t.check(Crafting.needs("jetpack_mk3")[Crafting.UPGRADE_DATA] > Crafting.needs("jetpack_mk2")[Crafting.UPGRADE_DATA]
 			and Crafting.fee("jetpack_mk3") > Crafting.fee("jetpack_mk2"), "a Mk3 costs more data and scrip than a Mk2")
 	t.check(Crafting.has_recipe("mech_bulwark") and Crafting.has_recipe("jet_kestrel")
@@ -213,7 +213,7 @@ static func _drops(t: Node) -> void:
 			# The war's world; the Basalt Rift hands out rig rewards too, but
 			# only the rigs' blueprints (`rift_rewards_tests.gd`).
 			pvp = world
-	t.check(pvp != null and gentle and gentle_prints.size() == 2,
+	t.check(pvp != null and gentle and gentle_prints.size() == 4,
 			"the war's blueprints come from the full-loot world; the gentle one's caches hold only its own (%d)" % gentle_prints.size())
 	t.check(relay_war > 0 and relay_war < 600 * 0.12,
 			"but its relay holds one of the war's now and then (%d in 600)" % relay_war)

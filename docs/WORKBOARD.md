@@ -10,12 +10,21 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: Fix main's CI: a stale import cache that dropped the Scrapper's textures (the import now fails when it writes files that are not committed), and `online_arena` failing alone on a slow-starting server (sign-in retries now wait on time, not a count). Draft PR.
+- 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (frames and attachments in `ItemDB`, the rest in each world's `register_items`, all in their world's loot tables), the 10 lore fragments as `lore.json` in each world's folder, PR #660 (ready). Nothing shows lore in the world yet.
+- 2026-12-17: Concourse and home base draft from Gemini (`items_lore_v2.json`, same folder), in the same PR: its 8 lore fragments as `worlds/plaza/lore.json` and `core/base/lore.json`, six of them flagged for canon Caleb has not settled. None of its 20 items fit a system that exists yet (below).
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
 - Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
 
 ## Waiting on ChatGPT / Gemini
 
 Nothing is waiting right now. When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
+
+## Waiting on a system (from Gemini's item draft)
+
+- Carried warmth (Frostline): Pocket Ember Core, Thermal Beacon Flare, Stilled-Core Mantle, Amber-Marrow Flask, and the Ember-Spiced Ration's warmth. Needs items that restore `body_heat`.
+- Stamina and toxin drinks, sprint boost: Soot-Clear Draught, the Redline Ampoule's sprint. Ash protection: Ash-Storm Rebreather. Climbing: Iron Slag-Hook.
+- From the Concourse and home base draft: cosmetics with no model or slot (Duskweave Poncho, Gatekeeper Visor Trim, Transit Badge); emote props (Holo-Flare Spinner, Synth-Cup, Neon Chalk, Signal Chime); base upgrades as items (Calibrator Bench, Gear Locker, Filter Blinds, Wrist-Dock, Tool Strip; base upgrades are bought with scrip today); its trophies (Cinder Core, Glacier Fang, Charred Pennant; the trophy shelf is held at launch); its drinks (Amber Tonic, Kettle Brew) and Concourse materials (no loot in the safe hub).
+- Lore objects you pick up and read on the phone (the text is in each world's `lore.json`).
 
 ## Paused
 

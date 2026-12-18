@@ -764,7 +764,7 @@ date in the same PR.
   where the body bends. Ronin (`frame_ronin`) is lacquered scale, lapped
   lames from the waist to the collar with lit cord on every third row and
   an obi; Apex (`frame_apex`) a muscle-plated exosuit of separate
-  sculpted plates with lit seams between them. A new frame gets a
+  sculpted plates with lit seams between them. The launch worlds' own frames (Gemini's draft) each have one too: the Legion Rivet Plate (`rivet`, blue enamel), Smelter's Slag-Guard (`slag_guard`, soot and lit vents), the Basalt-Weave Parka (`parka`, quilted) and the Beacon Warden Harness (`beacon_warden`, pale ceramic and heat coils). A new frame gets a
   `FRAME_LOOKS` entry (a test checks it). Frames can be painted
   (DESIGN.md "Armor paints", Caleb's call): `ArmorPaint`
   (`core/visual/armor_paint.gd`) is a row of the colour keys only, held in
