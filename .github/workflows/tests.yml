@@ -8,6 +8,11 @@ name: Tests
 #            real time, so they run in 4 parallel shards, and only when a PR is
 #            about to merge: when it is ready for review, when it carries the
 #            `full-ci` label, on main, and when run by hand.
+# A PR that only touches docs and text (docs/**, root-level *.md, LICENSE)
+# skips both tiers: the `changes` job decides, and "Tests passed" still
+# reports success so branch protection is satisfied. Anything else (code,
+# scenes, assets including assets/*.md, tests, tools, workflows, config)
+# runs everything. Pushes to main and manual runs always run everything.
 # "Tests passed" is the one check to look at. On a draft PR without the label
 # it only covers the offline tier, and says so.
 #
@@ -57,10 +62,42 @@ defaults:
     shell: pwsh
 
 jobs:
+  changes:
+    name: Changed files
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Is this PR docs and text only?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $docsOnly = $false
+          if ($env:EVENT -eq 'pull_request') {
+            $files = @(git diff --name-only "$env:BASE...$env:HEAD")
+            if ($LASTEXITCODE -ne 0) { $files = @() }
+            Write-Output "changed files: $($files.Count)"
+            $other = @($files | Where-Object { $_ -notmatch '^docs/' -and $_ -notmatch '^[^/]+\.md$' -and $_ -ne 'LICENSE' })
+            $other | Select-Object -First 10 | ForEach-Object { Write-Output "not docs: $_" }
+            $docsOnly = ($files.Count -gt 0 -and $other.Count -eq 0)
+          }
+          Write-Output "docs_only=$docsOnly"
+          "docs_only=$($docsOnly.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          if ($docsOnly) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Docs and text only: game tests skipped." }
+
   offline:
     name: Offline tests
+    needs: changes
     # Some other label added: nothing changed, so nothing to run.
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    if: (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && needs.changes.outputs.docs_only != 'true'
     runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     # Each of the 4 shards takes about 4 to 5 minutes (the whole tier was
     # 17 to 24 minutes as one job, and runs were cut off at a limit with
@@ -79,8 +116,10 @@ jobs:
 
   net:
     name: Online tests
+    needs: changes
     if: >-
       (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
+      && needs.changes.outputs.docs_only != 'true'
       && !(github.event_name == 'workflow_dispatch' && inputs.offline_only)
       && (github.event_name != 'pull_request'
       || !github.event.pull_request.draft
@@ -100,15 +139,22 @@ jobs:
   passed:
     name: Tests passed
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') }}
-    needs: [offline, net]
+    needs: [changes, offline, net]
     runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     steps:
       - name: Check results
         env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           OFFLINE: ${{ needs.offline.result }}
           NET: ${{ needs.net.result }}
         run: |
-          Write-Output "offline: $env:OFFLINE, online: $env:NET"
+          Write-Output "changes: $env:CHANGES (docs only: $env:DOCS_ONLY), offline: $env:OFFLINE, online: $env:NET"
+          if ($env:CHANGES -ne 'success') { exit 1 }
+          if ($env:DOCS_ONLY -eq 'true') {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Docs and text only: game tests skipped."
+            exit 0
+          }
           if ($env:OFFLINE -ne 'success') { exit 1 }
           if ($env:NET -eq 'skipped') {
             Write-Output "::notice title=Offline tier only::Online tests were not run on this draft. Add the full-ci label (or mark the PR ready) to run the full suite."
