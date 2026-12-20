@@ -50,10 +50,20 @@ static func _squads(t: Node) -> void:
 	var gone := social.run("squad", "dee", ["leave"])
 	t.check(gone.ok and social.squad_of("dee") == "" and social.squad_members("ana").size() == 3 and "ana" in gone.tell,
 			"leaving takes you out and tells the rest")
+	# A trip between worlds is offline for a moment: the squad keeps them.
 	social.player_offline("cy", "plaza")
+	social.player_online("cy", "Cy", "raid", "ashfront")
+	t.check(social.squad_of("cy") == social.squad_of("ana") and social.settle_offline().is_empty(),
+			"a trip between worlds (offline for a moment) keeps your place in the squad")
+	social.player_offline("cy", "ashfront", 100.0)
+	t.check(social.settle_offline(100.0 + social.squad_grace - 1.0).is_empty() and social.squad_of("cy") != "",
+			"and so does a dropped connection, for a while")
+	var settled := social.settle_offline(100.0 + social.squad_grace)
+	t.check(social.squad_of("cy") == "" and "ana" in settled and "ben" in settled,
+			"offline past the grace leaves it, and the rest hear")
 	social.run("squad", "ana", ["leave"])
 	t.check(social.squad_of("ben") == "" and social.squad_of("ana") == "",
-			"a squad of one ends, and going offline leaves it")
+			"a squad of one ends")
 	t.check(not social.run("squad", "ana", ["leave"]).ok, "leaving no squad says so")
 
 

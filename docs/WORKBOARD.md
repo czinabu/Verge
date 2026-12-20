@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-18: Hand warmers, warming drinks and stamina drinks with a crash (`Boosts`, `docs/systems/boosts.md`), from Gemini's systems design (`gemini/consumables_v1/` in the project folder): Pocket Ember Core, Amber-Marrow Flask, the ration's warmth, Soot-Clear Draught, the Redline Ampoule's stim. Used from the watch's pack, shown on the watch face and the body. Draft PR.
+- 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
 - 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: CI skips the game tests on docs-only PRs (only `docs/**`, root `*.md`, `LICENSE` changed); a `changes` job decides and "Tests passed" still reports success. Anything else runs everything. Draft PR.
@@ -18,7 +18,6 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-17: Faster full CI (draft PR): offline tier split into 4 balanced shards and online into 4, group times refreshed from real CI logs. Was ~19 min end to end, expected ~7.
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
 - Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
-- 2026-12-18: Crowded Concourse draws (draft PR): holstered weapons baked into one mesh per material and gear meshes shared between bodies, so a crowd's kit draws together. Reference PC, 32 players: peak draws 4,300 to 4,900 down to 2,900 to 3,370 (within 3,500), mean 2,215 to 1,713; first person 77.8 to 83.1 fps, 1% worst 25 to 21 ms. The median is still 11.7 to 14.7 ms, over 11 ms.
 
 ## Waiting on ChatGPT / Gemini
 
@@ -37,6 +36,8 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Recently delivered
 
+- 2026-12-20: #666 hand warmers, warming drinks and stamina drinks with a crash (`Boosts`, `docs/systems/boosts.md`), from Gemini's consumables design (Claude).
+- 2026-12-20: #667 Concourse crowd: worn weapons baked into one mesh per material and gear shared between bodies; 32 players on the reference PC, peak draws about 4,300-4,900 down to 2,900-3,370 (Claude).
 - 2026-12-17: #659 a sign-in secret for each server (credential isolation), rules in `docs/systems/online.md` (Claude).
 - 2026-12-17: #652 Scrapper bike textures fixed on Godot 4.7, and an order-dependent Engine test (Claude).
 - 2026-12-17: #656 the roadmap, `docs/ROADMAP.md`; #653 this board (Claude).
