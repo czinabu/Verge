@@ -185,6 +185,9 @@ const CACHE_TABLE := [
 	# expedition's tins and parkas, and its survey barrels.
 	{"id": "frost_basalt_shard", "weight": 8.0},
 	{"id": "frost_ember_ration", "weight": 6.0},
+	{"id": "frost_ember_core", "weight": 6.0},
+	{"id": "ashfront_soot_draught", "weight": 3.0},
+	{"id": "frost_amber_flask", "weight": 1.0},
 	{"id": "frame_parka", "weight": 2.5},
 ]
 
@@ -214,6 +217,9 @@ const ROOFTOP_TABLE := [
 	{"id": "bp_muzzle_cryo_vent", "weight": 1.5},
 	{"id": "bp_grip_amber_coil", "weight": 1.5},
 	{"id": "frost_brass_astrolabe", "weight": 2.0},
+	# Warming drinks are brewed at the beacons, so the high places keep them.
+	{"id": "frost_amber_flask", "weight": 3.0},
+	{"id": "frost_ember_core", "weight": 3.0},
 ]
 
 ## The top of the relay mast: the best and most exposed loot on the map, and
@@ -371,12 +377,21 @@ func register_items() -> void:
 			"ability_damage": 8.0, "ability_knock": 8.0, "ability_cooldown": 12.0, "ability_stamina": 18.0},
 			"Long heavy lunge and a hard dive slam. Built for closing distance on open ice.")
 	# Gemini's launch draft (`items_lore_v1.json`) in the game's own units
-	# (its two attachments are expedition blueprints in `ItemDB`); the lore is in `lore.json` beside this file. The cold reaches gear only
-	# through a frame's "insulation" (`Raid._tick_cold`), so the draft's
-	# warmers, flare, mantle and warming drinks wait on a carried-heat system
-	# (see `docs/WORKBOARD.md`); the ration keeps only its heal for now.
-	ItemDB.register("frost_ember_ration", "Ember-Spiced Ration", ItemDB.Rarity.COMMON, 45, ["consumable", "heal"],
-			{"heal": 25.0}, "A self-heating tin of expedition stew. Heals 25.")
+	# (its two attachments are expedition blueprints in `ItemDB`); the lore is in `lore.json` beside this file. The cold reaches gear
+	# through a frame's "insulation" and carried boosts (`Boosts`,
+	# `Raid._tick_cold`): the Ember Core is a hand warmer, the flask a
+	# warming drink and the ration a heal with some warmth in it. The
+	# draft's flare and mantle still wait (see `docs/WORKBOARD.md`).
+	ItemDB.register("frost_ember_ration", "Ember-Spiced Ration", ItemDB.Rarity.COMMON, 45,
+			["consumable", "heal", "warm_drink"], {"heal": 25.0, "body_heat": 15.0},
+			"A self-heating tin of expedition stew. Heals 25 and warms you a little.")
+	ItemDB.register("frost_ember_core", "Pocket Ember Core", ItemDB.Rarity.COMMON, 60, ["consumable", "warmer"],
+			{"use_time": 1.5, "insulation": 0.15, "boost_time": 180.0},
+			"A palm-sized catalytic warmer. Cracked and clipped on, it keeps out some of the cold for three minutes.")
+	ItemDB.register("frost_amber_flask", "Amber-Marrow Flask", ItemDB.Rarity.RARE, 160, ["consumable", "warm_drink"],
+			{"use_time": 3.0, "walk_only": true, "body_heat": 30.0, "insulation": 0.25, "boost_time": 60.0,
+			"cold_guard": 15.0},
+			"Thermal tonic brewed at the beacons. A rush of heat, and for a while the cold cannot touch you.")
 	ItemDB.register("frost_basalt_shard", "Glacier Basalt Shard", ItemDB.Rarity.COMMON, 35, ["material"], {},
 			"Volcanic stone off the valley cliffs. Holds heat far longer than ordinary rock.")
 	ItemDB.register("frost_amber_filament", "Ancient Amber Filament", ItemDB.Rarity.EPIC, 1000, ["material"], {},

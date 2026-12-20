@@ -508,6 +508,7 @@ var _sent_war := -1.0    # war intensity last sent (server)
 var _sent_weather := ""   # the storm kind last sent (server), "" for none
 var _sent_points := {}   # peer id -> strongpoint states last sent to them (server)
 var _sent_heat := {}     # peer id -> [body heat, warming] last sent to them (server)
+var _sent_boosts := {}   # peer id -> [actor instance id, Boosts.serial] last sent to them (server)
 var _sent_hunted := {}   # peer id -> the army hunting them last sent (server)
 var _sent_contract := {}   # peer id -> [allegiance, job] last sent (server)
 var _sent_tracks := {}   # peer id -> { track cell: last mark id sent } (server)
@@ -895,6 +896,7 @@ func _clear_tables() -> void:
 	_sent_war = -1.0
 	_sent_points.clear()
 	_sent_heat.clear()
+	_sent_boosts.clear()
 	_sent_hunted.clear()
 	_sent_contract.clear()
 	_sent_tracks.clear()
@@ -2143,6 +2145,7 @@ func _send_world(peer: int) -> void:
 		_send_portal(peer, portal)
 	_sent_points.erase(peer)
 	_sent_heat.erase(peer)
+	_sent_boosts.erase(peer)
 	_sent_hunted.erase(peer)
 	_sent_contract.erase(peer)
 	_sent_tracks.erase(peer)
@@ -2642,6 +2645,19 @@ func _server_late_tick(_delta: float) -> void:
 			if _sent_heat.get(peer, []) != heat:
 				_sent_heat[peer] = heat
 				_body_heat.rpc_id(peer, heat[0], heat[1])
+	# Carried boosts (`Boosts`): a body's owner hears its timers and the use
+	# under way whenever the server changes them, and counts them down itself.
+	for state in raid.players:
+		if not is_instance_valid(state.actor):
+			continue
+		var serial := [state.actor.get_instance_id(), state.actor.boosts.serial]
+		if serial[1] == 0:
+			continue  # Nothing taken this life: a fresh body has the same.
+		var peer := _owner_peer(state.actor)
+		if peer == 0 or peer not in _joined_peers or _sent_boosts.get(peer, []) == serial:
+			continue
+		_sent_boosts[peer] = serial
+		_boosts.rpc_id(peer, state.actor.boosts.pack(), state.actor.heal_time_left, state.actor.use_walk_only)
 	# Grudges: a player hears which army is hunting them, and nothing more.
 	if _tick % 30 == 0 and not raid.world.grudge_factions.is_empty():
 		for state in raid.players:
@@ -2768,7 +2784,8 @@ func _state_entry(id: int, tier: int) -> Array:
 			| (ActorCommand.STATE_SIGN_OUT_BEACON if actor.sign_out_beacon else 0) \
 			| (ActorCommand.STATE_CHILLED if actor.shivering else 0) \
 			| (ActorCommand.STATE_KNOCKED_DOWN if actor.knocked_left > 0.0 else 0) \
-			| (ActorCommand.STATE_HEALING if actor.heal_time_left > 0.0 else 0)
+			| (ActorCommand.STATE_HEALING if actor.heal_time_left > 0.0 else 0) \
+			| actor.boosts.state_bits()
 	cmd[ActorCommand.SWITCH_INDEX] = _switches[tier].get(id, -1)
 	return [id, actor.global_position, actor.velocity, cmd, actor.health.health,
 			actor.health.armor, actor.stagger_left, _dead_kind.get(id, ""), _applied_seq.get(id, 0),
@@ -4525,6 +4542,18 @@ func _body_heat(heat: float, warming: bool) -> void:
 	me.warming = warming
 
 
+## Your carried boosts (`Boosts.pack`) and the use under way, whenever the
+## server changes them: the watch and your body show them, and your stamina
+## is predicted with them. Only the owner hears them.
+@rpc("authority", "call_remote", "reliable")
+func _boosts(data: Array, use_left: float, walk_only: bool) -> void:
+	var me: Actor = _actors.get(my_actor_id)
+	if me == null or not is_instance_valid(me):
+		return
+	me.boosts.unpack(data)
+	me.follow_use(clampf(use_left, 0.0, 30.0) if is_finite(use_left) else 0.0, walk_only)
+
+
 ## What this life has sent home through depots, for the watch.
 @rpc("authority", "call_remote", "reliable")
 func _banked(count: int, value: int, scrip: int) -> void:
@@ -4766,6 +4795,10 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 		actor.knocked_time = actor.stagger_left
 	elif not down:
 		actor.knocked_left = 0.0
+	# And what someone else's boosts show on their body (`Boosts.show_bits`);
+	# your own are sent to you whole (`_boosts`).
+	if not mine and typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE:
+		actor.boosts.show_bits(int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])))
 	# And a heal under way (`Actor._simulate_heal`): someone else's pack is
 	# not on this machine, so their heal is started and stopped from here;
 	# your own runs from your own press.

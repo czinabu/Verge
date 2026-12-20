@@ -35,7 +35,8 @@ const READ_ELSEWHERE := {
 	"": ["weight"],  # CarryLoad, what it weighs to carry
 	"armor": ["armor", "heat_signature", "insulation"],  # Loadout.wear_frame, Raid._tick_cold
 	"backpack": ["capacity", "pack_size"],  # Loadout.wear_pack, the pack's model
-	"consumable": ["heal"],  # Actor, using a heal
+	"consumable": ["heal", "use_time", "walk_only", "body_heat", "insulation", "boost_time", "cold_guard",
+			"stamina", "regen", "stamina_cost", "crash_regen", "crash_time"],  # Actor, using it; Boosts
 	"attachment": ["model", "zoom", "mult", "lens", "sway", "quiet"],  # Gun.fit, the attachment's model
 	"furniture": ["footprint", "color"],  # HomeBase, placing furniture
 	"cosmetic": ["outfits", "paint", "trail"],  # ActorSkin and RigTrail, wearing it

@@ -4111,12 +4111,18 @@ func drop_spot_at(at: Vector3) -> Vector3:
 ## drains by `WorldDef.indoor_chill` of that, nothing where the room is
 ## heated, and a storm leaks in by the room's "leak". Authority only: the owner's game is sent the number and
 ## everyone else whether they shiver (`Actor.shivering`).
-## The share of the cold an actor's worn frame keeps out (its "insulation"
-## stat, 0 for none).
+## The share of the cold an actor keeps out: its worn frame's
+## "insulation" stat (0 for none) and its warmers and warming drink
+## (`Boosts.insulation`), together no more than `Boosts.INSULATION_CAP`. A
+## frame that keeps out more on its own keeps its share.
 static func insulation_of(actor: Actor) -> float:
-	if actor.frame_id == "":
-		return 0.0
-	return clampf(float(ItemDB.item_stats(actor.frame_id).get("insulation", 0.0)), 0.0, 1.0)
+	var frame := 0.0
+	if actor.frame_id != "":
+		frame = clampf(float(ItemDB.item_stats(actor.frame_id).get("insulation", 0.0)), 0.0, 1.0)
+	var boosted := actor.boosts.insulation()
+	if boosted <= 0.0:
+		return frame
+	return maxf(frame, minf(frame + boosted, Boosts.INSULATION_CAP))
 
 
 func _tick_cold(delta: float) -> void:
@@ -4146,6 +4152,9 @@ func _tick_cold(delta: float) -> void:
 			# the room's "leak", slowing the warming even by a heater.
 			var leak := float(room.get_meta("leak", 0.0)) * maxf(storm - 1.0, 0.0)
 			change = warm - cold * ((0.0 if actor.warming else world.indoor_chill) + leak)
+		# A warming drink's guard: the cold takes nothing for a while.
+		if actor.boosts.guarded():
+			change = maxf(change, 0.0)
 		actor.body_heat = clampf(actor.body_heat + change * delta, 0.0, actor.max_body_heat)
 		actor.shivering = actor.body_heat < actor.max_body_heat * Actor.CHILL_SHARE
 		# The cold hurts only out in the open: indoors it chills, never harms.
@@ -4730,6 +4739,9 @@ func summon(actor: Actor, item_id: String) -> String:
 	var state := state_for(actor)
 	if mode == Mode.CLIENT or state == null or state.finished or actor.is_dead:
 		return "not now"
+	# A warmer or a drink from the pack is used (`use_item`).
+	if Boosts.usable(item_id):
+		return use_item(actor, item_id)
 	# A helmet, armor frame, flight rig or ability chip from the pack is put
 	# on (`swap_worn`).
 	if Loadout.wearable_from_pack(item_id) and not Loadout.summonable(item_id):
@@ -4769,6 +4781,22 @@ func summon(actor: Actor, item_id: String) -> String:
 		state.summon_ready_at = clock
 	watch_changed.emit(actor)
 	return ""
+
+
+## The pack list's click on a boost (`Boosts.usable`: a warmer, a warming
+## drink, a stim): the player starts using it (`Actor.begin_use`). It never
+## rests the watch. Warmth is refused where nothing is cold, so it is not
+## wasted. Returns "" or why not (also sent as a notice).
+func use_item(actor: Actor, item_id: String) -> String:
+	var why := ""
+	if Boosts.warms(item_id) and not ItemDB.has_tag(item_id, "stim") and not ItemDB.has_tag(item_id, "heal") \
+			and world.cold <= 0.0:
+		why = "Nothing is cold here"
+	else:
+		why = actor.begin_use(item_id)
+	if why != "":
+		actor.notice.emit(why)
+	return why
 
 
 ## The watch's store, the summon in reverse: the weapon in a player's hand
