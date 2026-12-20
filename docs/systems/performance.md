@@ -119,6 +119,22 @@ Drawing (the renderer's CPU and the draw calls):
   The mesh is shared per jetpack item. Keep fitted straps, moving parts and
   effects separate. Exclude the extra mesh from gear fitting. The
   `hung_shadow` tests check its vertices against the original pieces.
+- The renderer draws pairs of the same mesh and the same material
+  together, however many bodies show them, so a crowd in one kit costs
+  about what one body does only while the bodies share their resources.
+  A weapon worn put away is baked into one mesh per material
+  (`Look.bake_worn`, called by `ActorSkin._stow`; a blade's folding
+  surfaces and anything hidden, skinned or scripted stay apart), and the
+  merged meshes are kept by what was merged, so every body wearing that
+  model draws the same ones. A worn weapon and a rig are built afresh for
+  every wearer from the item alone, so `Look.share_alike` gives each copy
+  the first one's meshes and materials (`ActorSkin._stow`,
+  `ActorSkin._wear_part`). Anything set on one body's node later (a storm
+  accent, a cloak, a refitted cuff) stays on that node. A new piece of
+  gear built per wearer gets the same: share what is built from the item
+  alone, and never change a shared mesh or material for one body
+  (`tests/worn_share_tests.gd`). Read a crowd's draws in `--probe` as
+  distinct mesh and material pairs, not as nodes.
 - A body casts one shadow-only copy of its parts (`Look.shadow_body`),
   plus one for the still pieces a chassis hangs on its bones
   (`Look.hung_shadow`). A new enemy built from pieces gets the same:
@@ -355,6 +371,24 @@ The view (each frame, on the main thread):
   timings on the cloud machine swing by 2 to 4 ms between identical runs:
   count calls in the profile there (`--spots 2` tours only the arrival
   well), and time on the reference PC.
+- Dec 2026, the Concourse's crowd drawn together (`Look.bake_worn`,
+  `Look.share_alike`). Each of the 31 stand-ins showed 131 shapes, 82 of
+  them its three holstered weapons, and its jetpack and blade were built
+  of meshes and materials of its own, so the renderer could not draw one
+  body's pieces with another's. Baked and shared, a body shows 81 shapes
+  and the crowd 454 distinct mesh and material pairs against 1,714.
+  Cloud renderer (lavapipe), the crowd in view from 45 m: 2,776 to 1,713
+  draws, 5,617 to 4,059 objects. Reference PC, 1920x1080, High, render
+  thread, 32 players, seed 7, 30 s, two alternating rounds: peak draws
+  per district 4,318 to 4,905 down to 2,878 to 3,371 (within the 3,500),
+  mean 2,215 to 1,713; first person 77.4 and 78.1 to 85.3 and 80.9 fps,
+  median 12.66 and 12.51 to 11.68 and 12.23 ms, 1% worst 25.0 and 25.1 to
+  20.6 and 21.5 ms, renderer CPU 5.2 to 4.2 ms; third person 74.1 and
+  71.6 against 72.6 and 66.8 fps, median 13.45 and 13.90 against 13.73
+  and 14.69 ms, renderer CPU 5.3 and 5.5 to 4.6 and 4.65 (the head's two
+  runs 6 fps apart: main-thread noise, the bake runs once a weapon). Still
+  over the 11 ms median: what is left is the main thread's posing and
+  stepping of the crowd.
 - Dec 2026, the game tick, headless on a 4-core cloud Xeon (Ashfront at
   24 bots, `tools/profile/profile.gd --spikes 0.03`). The slowest 3% of
   ticks ran about 8 ms against a 3 ms average, and the one thing they spent
