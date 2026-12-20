@@ -164,6 +164,7 @@ A new system gets a new file and a line here.
 - `docs/systems/hit-zones.md`: Where bodies are hit: zones baked from each enemy's model (`HitBody`, `tools/hit_bake` with `--fixed-fps 60`), posed from the actor's state, found through `Combat.sweep`, non-limb `HitBody.flat_gap`; re-bake when an enemy's model, look or height changes.
 - `docs/systems/guns-and-feel.md`: Loadout slots and keys, attachments, power weapons, recoil, handling, feel benches and feedback.
 - `docs/systems/gear.md`: Flight rigs and thruster trails, ability chips (their windup and `ChipView`), artifacts, visors and Blender helmets, rigid armor frames and paints.
+- `docs/systems/boosts.md`: Carried boosts: hand warmers and warming drinks against the cold, stamina drinks and their crash, used from the watch's pack, shown on the watch face and the body.
 - `docs/systems/carry-weight.md`: What items weigh, the light, medium and heavy load, what it does to moving and flying, and how the load reaches clients and the watch.
 - `docs/systems/vehicles.md`: Vehicles, riding, seats, aircraft, drifting and toy vehicles on the watch.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.

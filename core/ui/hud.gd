@@ -330,6 +330,9 @@ func _process(delta: float) -> void:
 		Sfx.play("watch_ready", null, -8.0)
 	_was_resting = resting
 	wrist.resting = resting
+	wrist.boost_warm = p.boosts.warm_share() if p.boosts.warm() and not p.is_dead else 0.0
+	wrist.boost_stim = p.boosts.stim_share() if not p.is_dead else 0.0
+	wrist.boost_crash = p.boosts.crashing() and not p.is_dead
 	wrist.show_card(_card_slots, _card_focus, _card_death, p.health.health / maxf(p.health.max_health, 1.0),
 			wrist_bars(p) if not on_glass else ([] as Array[float]),
 			log_lines.slice(maxi(0, log_lines.size() - 1)), {"summon": _card_pack},
@@ -2391,6 +2394,34 @@ void fragment() {
 	var face_color := Color.WHITE
 	## How gold the face glows while scrip counts up (`ScripHolo.glow`).
 	var scrip_glow := 0.0
+	## Carried boosts on the face (`Boosts`, set before `show_card`): how
+	## much is left of the warmth and of the stim, 0 to 1 (0 for none), and
+	## whether the stim's crash is on. The face shifts from cyan toward amber
+	## while warmed, pulses lime on a stim and flickers a jagged red in the
+	## crash, and a thin arc round it drains with what is left (`_arc`). It
+	## is the worn watch, so it reads the same in both views, card up or down.
+	var boost_warm := 0.0
+	var boost_stim := 0.0
+	var boost_crash := false
+	const BOOST_AMBER := Color(1.0, 0.58, 0.16)
+	const BOOST_LIME := Color(0.6, 1.0, 0.2)
+	const BOOST_RED := Color(1.0, 0.16, 0.1)
+	## The arc's shader: a thin ring that shows `share` of a turn, from the
+	## top round clockwise, drawn added over the bezel.
+	const ARC_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled;
+uniform vec4 ink : source_color = vec4(1.0);
+uniform float share = 1.0;
+void fragment() {
+	vec2 p = UV - vec2(0.5);
+	float r = length(p) * 2.0;
+	float a = fract(atan(p.x, -p.y) / 6.28318 + 1.0);
+	float ring = smoothstep(0.8, 0.84, r) * (1.0 - smoothstep(0.93, 0.97, r));
+	ALBEDO = ink.rgb;
+	ALPHA = ring * step(a, share) * ink.a;
+}
+"""
 
 	## Toy vehicles over the card: how far above its top edge they stand,
 	## how far apart, and how big next to a thrown toy.
@@ -2560,6 +2591,21 @@ void fragment() {
 		var face := _part(disc, Vector3(0.03, 0.002, 0.03), _mat(Color(0.3, 0.95, 1.0), 2.0), Vector3(0, 0.0095, 0))
 		face.name = "Face"
 		watch.add_child(face)
+		# The boosts' arc over the bezel (`_boost_face`), hidden until one runs.
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(0.036, 0.036)
+		var arc := MeshInstance3D.new()
+		arc.name = "Arc"
+		arc.mesh = plane
+		arc.position = Vector3(0, 0.0122, 0)
+		arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shader := Shader.new()
+		shader.code = ARC_SHADER
+		var arc_mat := ShaderMaterial.new()
+		arc_mat.shader = shader
+		arc.material_override = arc_mat
+		arc.visible = false
+		watch.add_child(arc)
 		return watch
 
 	## One piece of the watch: `mesh` (built at unit size) stretched to
@@ -2945,14 +2991,45 @@ void fragment() {
 			_rest_time = 0.0
 		if scrip_glow > 0.0:
 			face_color = face_color.lerp(ScripHolo.INK, scrip_glow)
+		var arc := _boost_face()
 		for watch: Node in [_worn.get_child(0) if _worn != null and is_instance_valid(_worn) and _worn.get_child_count() > 0 else null]:
 			var face := watch.get_node_or_null("Face") as MeshInstance3D if watch != null else null
 			if face:
 				var mat := (face.mesh as PrimitiveMesh).material as StandardMaterial3D
 				mat.albedo_color = face_color
 				mat.emission = face_color
+			var ring := watch.get_node_or_null("Arc") as MeshInstance3D if watch != null else null
+			if ring:
+				ring.visible = arc.a > 0.0
+				if ring.visible:
+					var shader := ring.material_override as ShaderMaterial
+					shader.set_shader_parameter("ink", Color(arc.r, arc.g, arc.b, 1.0))
+					shader.set_shader_parameter("share", arc.a)
 		var glow := face_color.lerp(GLOW_COLOR, 0.5)
 		_glow.light_color = glow
+
+	## Tints `face_color` for the carried boosts and returns the arc's colour,
+	## with what is left of the boost (0 to 1) in its alpha, 0 for no arc.
+	## The crash comes first, then the stim, then warmth; resting after a
+	## summon still breathes amber over all of them.
+	func _boost_face() -> Color:
+		var now := Time.get_ticks_msec() * 0.001
+		var tint := face_color
+		var arc := Color(0, 0, 0, 0)
+		if boost_crash:
+			# Jagged: hard steps, never a smooth pulse.
+			var step := 0.5 + 0.4 * float(int(now * 9.0) % 3 != 0)
+			tint = face_color.lerp(BOOST_RED, step)
+			arc = Color(BOOST_RED.r, BOOST_RED.g, BOOST_RED.b, 1.0 if int(now * 6.0) % 2 == 0 else 0.0)
+		elif boost_stim > 0.0:
+			tint = face_color.lerp(BOOST_LIME, 0.5 + 0.3 * sin(now * 7.0))
+			arc = Color(BOOST_LIME.r, BOOST_LIME.g, BOOST_LIME.b, boost_stim)
+		elif boost_warm > 0.0:
+			tint = face_color.lerp(BOOST_AMBER, 0.6)
+			arc = Color(BOOST_AMBER.r, BOOST_AMBER.g, BOOST_AMBER.b, boost_warm)
+		if not resting:
+			face_color = tint
+		return arc
 
 	## Stands the toy vehicles in a row over the card, as small holograms of
 	## their own. The picked one is bigger and turns; `ready` is false while

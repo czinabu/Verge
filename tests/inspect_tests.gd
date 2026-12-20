@@ -119,6 +119,12 @@ static func _check_pose(t: Node) -> void:
 	var raid := Raid.new()
 	t.add_child(raid)
 	raid.start(Worlds.get_world("ashfront"), 52, ["rifle_carbine", "blade_scrap", "pistol_service"])
+	# Bots held where they stand: one that wandered up and fired made the
+	# player flinch, moving the ready hold being measured, whenever a change
+	# to Ashfront's loot dice put one in range (PR 666).
+	for bot in raid.bots:
+		bot.get_node("Brain").set_physics_process(false)
+		bot.set_physics_process(false)
 	await t.frames(10)
 	var p := raid.player
 	var skin := p.get_node_or_null("Skin")

@@ -700,6 +700,25 @@ var eye_steady_reach := 0.05
 var _steady_head := Vector3.INF
 ## The raised watch's glow on the left wrist, and how far it is up (0..1).
 var _watch_glow: Node3D
+## Carried boosts on the body (`Boosts`, `_update_boosts`), for everyone,
+## first person included: warmers glow faint orange at both hands, a
+## warming drink's guard puffs steam off the collar (thick for its first
+## `steam_thick_time`), and a stim quickens the breathing you hear while its
+## crash makes it slow and heavy. Only within `boost_range` of the camera.
+var boost_range := 30.0
+var boost_breath_range := 9.0
+var steam_every := 1.4
+var steam_thick_every := 0.35
+var steam_thick_time := 3.0
+var stim_breath_every := 0.55
+var crash_breath_every := 1.6
+const HAND_WARM := Color(1.0, 0.5, 0.15)
+var _hand_glows: Array[Node3D] = []
+var _steam: CPUParticles3D
+var _steam_in := 0.0
+var _steam_for := 0.0
+var _boost_breath_in := 0.0
+var _boost_breath_out := true
 var _watch_up := 0.0
 const WATCH_GLOW := Color(0.35, 0.95, 1.0)
 var _def := {}
@@ -1674,6 +1693,7 @@ func _update(delta: float) -> void:
 	_update_relic(delta)
 	_update_cloak(delta)
 	_update_breath(delta)
+	_update_boosts(delta)
 	_update_materialize()
 	_update_weapon_hum()
 	_update_barrels(delta)
@@ -5955,7 +5975,8 @@ func _update_breath(delta: float) -> void:
 	_breath_in -= delta
 	if _breath_in > 0.0:
 		return
-	var hard := actor.shivering or actor.stamina < actor.max_stamina * 0.5
+	var hard := actor.shivering or actor.stamina < actor.max_stamina * 0.5 \
+			or actor.boosts.looks_stimmed() or actor.boosts.looks_crashed()
 	_breath_in = (breath_hard_every if hard else breath_every) * randf_range(0.85, 1.15)
 	# Asked once a breath, not once: a body is dressed before it has a raid.
 	if not Hud.feels_cold(actor) or actor.is_dead or actor.is_cloaked() or _skeleton == null:
@@ -6027,6 +6048,120 @@ static func _breath_puffs() -> CPUParticles3D:
 	puffs.mesh = quad
 	puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return puffs
+
+
+## Carried boosts on the body: see `boost_range`. View only; nothing here
+## runs on a headless server (no camera).
+func _update_boosts(delta: float) -> void:
+	var boosts := actor.boosts
+	# Most bodies have none (bots never do): nothing to ask of the view.
+	if not boosts.looks_warm() and not boosts.looks_steaming() and not boosts.looks_stimmed() \
+			and not boosts.looks_crashed():
+		for glow in _hand_glows:
+			if is_instance_valid(glow) and glow.visible:
+				glow.visible = false
+		_steam_for = 0.0
+		return
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var near := camera != null and not actor.is_dead and not actor.is_cloaked() and _skeleton != null \
+			and camera.global_position.distance_squared_to(global_position) < boost_range * boost_range
+	# The hands: a faint orange glow that breathes a little, like embers.
+	var warm := near and boosts.looks_warm()
+	if warm and _hand_glows.is_empty():
+		for bone: String in ["Wrist.L", "Wrist.R"]:
+			if _skeleton.find_bone(bone) >= 0:
+				_hand_glows.append(_hand_glow(bone))
+	for glow in _hand_glows:
+		if is_instance_valid(glow):
+			glow.visible = warm
+	if warm:
+		var flicker := 1.2 + 0.35 * sin(Time.get_ticks_msec() * 0.004 + get_instance_id() % 7)
+		for glow in _hand_glows:
+			if is_instance_valid(glow):
+				_glow(glow.get_node("Spark") as MeshInstance3D, HAND_WARM, flicker)
+	# The collar: steam while a warming drink holds the cold off.
+	if near and boosts.looks_steaming():
+		_steam_for += delta
+		_steam_in -= delta
+		if _steam_in <= 0.0:
+			_steam_in = (steam_thick_every if _steam_for < steam_thick_time else steam_every) * randf_range(0.85, 1.15)
+			_puff_steam()
+	else:
+		_steam_for = 0.0
+	# Breathing you hear: quick on a stim, slow and heavy in the crash.
+	var stim := boosts.looks_stimmed()
+	var crash := boosts.looks_crashed()
+	if (stim or crash) and near \
+			and camera.global_position.distance_squared_to(global_position) < boost_breath_range * boost_breath_range:
+		_boost_breath_in -= delta
+		if _boost_breath_in <= 0.0:
+			_boost_breath_in = (crash_breath_every if crash else stim_breath_every) * randf_range(0.9, 1.1)
+			_boost_breath_out = not _boost_breath_out
+			Sfx.play("breath_out" if _boost_breath_out else "breath_in", global_position + Vector3.UP * 1.5,
+					-8.0 if crash else -12.0, 12.0, 9.0, 0.8 if crash else 1.15)
+
+
+## A faint glow on one hand, on its bone.
+func _hand_glow(bone: String) -> Node3D:
+	var attach := BoneAttachment3D.new()
+	attach.name = "Warm" + bone.replace(".", "")
+	attach.bone_name = bone
+	attach.set_meta("uncloaked", true)
+	_skeleton.add_child(attach)
+	var spark := MeshInstance3D.new()
+	spark.name = "Spark"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.13, 0.13)
+	spark.mesh = quad
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = HAND_WARM
+	var dot := GradientTexture2D.new()
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0.55))
+	fade.set_color(1, Color(1, 1, 1, 0.0))
+	dot.gradient = fade
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(0.5, 0.0)
+	dot.width = 32
+	dot.height = 32
+	mat.albedo_texture = dot
+	spark.material_override = mat
+	spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	attach.add_child(spark)
+	# Undo the model's import scale so the glow keeps its size.
+	var s := _skeleton.global_basis.get_scale()
+	spark.scale = Vector3(1.0 / maxf(s.x, 0.001), 1.0 / maxf(s.y, 0.001), 1.0 / maxf(s.z, 0.001))
+	return attach
+
+
+## One puff of steam off the collar: under the eyes and a little ahead, so
+## first person sees it rise past the view as third person sees it rise off
+## the shoulders.
+func _puff_steam() -> void:
+	var look := Basis.from_euler(Vector3(0.0, actor.cmd.yaw, 0.0))
+	var eyes: Variant = eye_point(look)
+	if eyes == null:
+		return
+	if _steam == null:
+		_steam = _breath_puffs()
+		_steam.name = "Steam"
+		_steam.amount = 8
+		_steam.lifetime = 1.8
+		_steam.spread = 30.0
+		_steam.gravity = Vector3(0.0, 0.5, 0.0)
+		_steam.scale_amount_min = 0.7
+		_steam.scale_amount_max = 1.1
+		_steam.set_meta("uncloaked", true)
+		add_child(_steam)
+	var ahead := look * Vector3.FORWARD
+	_steam.global_position = (eyes as Vector3) + Vector3.DOWN * 0.28 + ahead * 0.16
+	_steam.direction = (Vector3.UP + ahead * 0.3).normalized()
+	_steam.restart()
 
 
 func _update_cloak(delta: float) -> void:

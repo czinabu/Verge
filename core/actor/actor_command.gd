@@ -179,6 +179,14 @@ const STATE_KNOCKED_DOWN := 1 << 33
 ## Not an input either: the actor is using a heal (`Actor.heal_time_left`).
 ## Only in states, so everyone sees the bandaging.
 const STATE_HEALING := 1 << 34
+## Not inputs either: carried boosts that show on the body (`Boosts.state_bits`):
+## warmers or a warming drink burning (the hands glow), a warming drink's guard
+## (steam off the collar), a stim and its crash (the breathing). Only in
+## states, past the quick-chat bits.
+const STATE_WARMED := 1 << 40
+const STATE_STEAMING := 1 << 41
+const STATE_STIMMED := 1 << 42
+const STATE_CRASHED := 1 << 43
 const FLAG_FREE_LOOK := 2097152
 const FLAG_ARTIFACT_PRESSED := 8388608
 const FLAG_INSPECT := 33554432

@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-18: Hand warmers, warming drinks and stamina drinks with a crash (`Boosts`, `docs/systems/boosts.md`), from Gemini's systems design (`gemini/consumables_v1/` in the project folder): Pocket Ember Core, Amber-Marrow Flask, the ration's warmth, Soot-Clear Draught, the Redline Ampoule's stim. Used from the watch's pack, shown on the watch face and the body. Draft PR.
 - 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: CI skips the game tests on docs-only PRs (only `docs/**`, root `*.md`, `LICENSE` changed); a `changes` job decides and "Tests passed" still reports success. Anything else runs everything. Draft PR.
@@ -24,8 +25,8 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Waiting on a system (from Gemini's item draft)
 
-- Carried warmth (Frostline): Pocket Ember Core, Thermal Beacon Flare, Stilled-Core Mantle, Amber-Marrow Flask, and the Ember-Spiced Ration's warmth. Needs items that restore `body_heat`.
-- Stamina and toxin drinks, sprint boost: Soot-Clear Draught, the Redline Ampoule's sprint. Ash protection: Ash-Storm Rebreather. Climbing: Iron Slag-Hook.
+- Carried warmth (Frostline): Thermal Beacon Flare (warmth placed in the world) and Stilled-Core Mantle (no cloak slot). The warmers and warming drinks are in (below).
+- Toxins: the Soot-Clear Draught's ash clearing and the Ash-Storm Rebreather (need toxic zones). Climbing: Iron Slag-Hook (needs a traversal system). Gemini's numbers for both are in the project folder `gemini/consumables_v1/`.
 - From the Concourse and home base draft: cosmetics with no model or slot (Duskweave Poncho, Gatekeeper Visor Trim, Transit Badge); emote props (Holo-Flare Spinner, Synth-Cup, Neon Chalk, Signal Chime); base upgrades as items (Calibrator Bench, Gear Locker, Filter Blinds, Wrist-Dock, Tool Strip; base upgrades are bought with scrip today); its trophies (Cinder Core, Glacier Fang, Charred Pennant; the trophy shelf is held at launch); its drinks (Amber Tonic, Kettle Brew) and Concourse materials (no loot in the safe hub).
 - Lore objects you pick up and read on the phone (the text is in each world's `lore.json`).
 
