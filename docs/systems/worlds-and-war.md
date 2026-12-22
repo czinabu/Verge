@@ -114,7 +114,8 @@ date in the same PR.
   their posts solid itself. Each night light fades out past
   `Look.night_light_reach` and casts no shadow. A map's far ring (`Planet.horizon`) is
   built from the same `PlanetTerrain` as the map's own ground (its `field`
-  and all), or it stands over the map's edge; `smooth` blurs it for a
+  and all), or it stands over the map's edge (a map whose edge is not one
+  height all round joins it with `PlanetTerrain.meet`, as Frostline does); `smooth` blurs it for a
   ground of short, sharp features (dunes, terraces). Check by eye with
   `planet_check.tscn -- <dir> [type ids]`.
   Rocks a type scatters (`boulder`, `slab`, `outcrop`) are scans
