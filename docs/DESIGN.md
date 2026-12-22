@@ -3641,6 +3641,40 @@ limb ever sinks into a rig: any arm or leg a flight pose would put into
 the pack, a spread wing or the other boot is turned out of it at the
 shoulder or hip, in both views.
 
+### Techniques (Caleb's call, 22 December 2026: jetpack first)
+
+Holding Shift always flies as well as it ever did. On top of it each rig
+gets techniques to learn that pay in speed, height or heat, never in damage
+or aim. The shared rules: speed you earn is kept and fades slowly; a missed
+window gives the ordinary result; every window has a tell. Flown well they
+should beat only holding Shift by 15 to 25% over 550 m. Boots and wings
+follow the jetpack, each in its own pass.
+
+**Jetpack: burn, fall, burn (built, unplaytested).**
+
+- **Earned speed.** Past the cruise's 22 m/s, speed fades at 2.5 m/s a
+  second (faster in a hard turn) instead of being braked off. Above 28 m/s
+  it still brakes to 28, so a bike stays faster.
+- **Dive burn.** Shift + C tips the cruise into a head-first dive: it falls
+  at up to 18 m/s and builds speed to 28, kept when you level out. It makes
+  no heat, since height is what it costs. Levelling out takes about 10 m, and landing in one hurts a little.
+- **Late burn.** Falling at 9 m/s or more, Space in the last 0.4 s before
+  the ground burns off the fall for 2.5 heat. On the move it throws you back
+  up, never higher than you fell from, and 4 m/s faster; with no move key it
+  sets you down softly. Sooner than that Space is an ordinary climb. A tone
+  and the visor's BURN NOW mark the window; everyone else sees the flames
+  kick, the dust and hears the thump.
+
+Measured by `tests/jetpack_technique_tests.gd`: skipping along on dives and
+late burns crosses 550 m in 20.4 s against 25.0 s held, on about the same
+heat (62 against 56 on a Mk1).
+
+**By tier.** Skill is worth more than the tier: a Mk1 flown well beats a Mk3
+that only holds Shift. The timing window and top speeds are the same at
+every tier. A higher Mk picks up speed quicker in a dive and pays less for
+each late burn (about 15% a tier), so flown well it is no faster over 550 m
+but far cooler (62, 52 and 43 heat for Mk1 to Mk3), and goes further on a bar.
+
 ### Cruising (Caleb's call)
 
 Every rig has its own sustained forward flight, held on Shift in the air,

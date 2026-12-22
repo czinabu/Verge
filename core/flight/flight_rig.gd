@@ -22,6 +22,8 @@ extends Node
 signal burst_fired
 ## The rig's special was set off (`try_special`): its windup starts.
 signal special_fired
+## A late burn caught a fall just above the ground (`try_late_burn`).
+signal late_burn_fired
 
 ## The jetpack's level flying speed (m/s), the default `fly_speed`.
 const CRUISE_SPEED := 14.0
@@ -125,6 +127,33 @@ var boost_launch_accel := 36.0
 ## direction.
 var boost_turn_rate := 1.6
 var boost_turn_bleed := 0.1
+## Speed earned past `boost_speed` (a dive, a late burn, a jump off
+## something fast) is kept (Caleb's call, "earned speed"): it fades at only
+## `earned_drag` m/s a second, plus up to `earned_turn_drag` in a hard turn,
+## up to `dive_speed`; anything faster still brakes to that at the boost's
+## own rate. 0 drag: no earned speed, a boost brakes straight to its own.
+var earned_drag := 0.0
+var earned_turn_drag := 6.0
+## The dive burn: descend held in a boost tips it into a head-first dive,
+## sinking at up to `dive_sink` as gravity takes it (never faster), and
+## speeding up toward `dive_speed` at `dive_accel` in step with how fast it
+## falls. It makes no heat: height is what it costs. 0: descend in a boost only sinks at `descend_speed`.
+var dive_speed := 0.0
+var dive_sink := 18.0
+var dive_accel := 9.0
+## The late burn: jump pressed while falling at `late_burn_min_fall` m/s or
+## more, with `late_burn_window` s or less left before the ground, catches the fall
+## for `late_burn_heat`. On the move it throws you back up at
+## `late_burn_keep` of the speed you fell at (`late_burn_rise` at most, so
+## never higher than you fell from) and on by `late_burn_push` m/s, up to
+## `dive_speed`; with no move key it sets you down softly. Pressed sooner it
+## is an ordinary climb. 0 rise: no late burn.
+var late_burn_rise := 0.0
+var late_burn_keep := 0.9
+var late_burn_push := 4.0
+var late_burn_min_fall := 9.0
+var late_burn_window := 0.4
+var late_burn_heat := 2.5
 var descend_speed := 6.0
 ## How fast the jets bring your climb or sink to what you ask for, in m/s².
 var hover_accel := 30.0
@@ -613,6 +642,21 @@ func try_special() -> bool:
 	return true
 
 
+## True if a late burn could catch a fall of `fall` m/s with `height` m
+## left under the feet (see `late_burn_rise`).
+func late_burn_open(fall: float, height: float) -> bool:
+	return late_burn_rise > 0.0 and working() and not overheated \
+			and fall >= late_burn_min_fall and height <= fall * late_burn_window
+
+
+## Pays for a late burn. True if it goes off.
+func try_late_burn() -> bool:
+	if not _spend(late_burn_heat):
+		return false
+	late_burn_fired.emit()
+	return true
+
+
 ## The special's name for the HUD and the takeoff hint ("" for none).
 func special_name() -> String:
 	match special:
@@ -740,8 +784,8 @@ func takeoff_hint() -> String:
 	if is_boots():
 		return "%s: Space in the air kicks, hold Space to climb, right mouse hovers, hold Shift to cruise (a skate near the ground), Ctrl lunges" % display_name
 	if thrust_accel > 0.0:
-		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts%s" \
-				% [display_name, ", Ctrl hard burns" if special == "burn" else ""]
+		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts%s%s" \
+				% [display_name, ", Shift + C dives for speed, Space just above the ground burns off the fall" if late_burn_rise > 0.0 else "", ", Ctrl hard burns" if special == "burn" else ""]
 	return "%s: Space in the air kicks, hold Shift near the ground to skate, C sinks, S brakes" % display_name
 
 
@@ -754,7 +798,9 @@ func controls_hint() -> String:
 		parts.append("hold right mouse in the air to hover on flaps, Space climbing (indoors too)")
 	elif thrust_accel > 0.0:
 		parts.append("hold to climb, hold right mouse in the air to hover (C coasts down to cool%s)"
-				% (", Shift in the air to boost" if boost_speed > 0.0 else ""))
+				% (", Shift in the air to boost%s" % (", with C to dive for speed" if dive_speed > 0.0 else "") if boost_speed > 0.0 else ""))
+	if late_burn_rise > 0.0:
+		parts.append("press just above the ground in a fast fall to burn it off (with a move key it throws you on, with none it lands you)")
 	if burst_velocity > 0.0:
 		parts.append(("press again in the air to launch" if launch_once else "press again in the air to kick")
 				+ (" the way you move" if burst_push > 0.0 else ""))
