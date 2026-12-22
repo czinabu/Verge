@@ -414,6 +414,39 @@ date in the same PR.
   (-0.14 m below the eyes) so a pistol swap shows in first person too, from
   the same pose as third. Checked by `tests/reload_motion_tests.gd`
   and `view_match_tests.gd`.
+- Turning on the spot steps the feet round (`Locomotion`, "StepRound"):
+  standing still, the feet stay where they are planted while the body
+  turns over them, and past `step_round_from` (42 deg) they come round one
+  at a time, each lifted `step_round_lift` and laid
+  a little past square (`step_round_lead`); left turned less than that they
+  square up after a moment's rest. The hips take `step_round_hips` of the
+  turn between. A blow squares them up under it, and setting off,
+  a roll, a jump or a crouch lets go of the plant. View only: the actor turns at once, as it always did.
+- Nothing jumps from one pose to the next. The rule for a change of pose is
+  the one Gears of War's animators call inertialization: go to the new pose
+  at once and let the leftover of the old one die away, never wait on a
+  cross-fade (the move answers just as fast) and never cut.
+  - `JointLimits` keeps it for a limb's roll about its own length
+    (`_steady_turn`) and for the hands (`_steady_hand`): a turn of more than
+    `turn_leap` or `hand_leap` radians a second faster than the frame before
+    is carried as an offset and settled. Joints and hands stay where the
+    pose put them; a hand on a gun's foregrip, or cutting with a blade, is
+    never eased (`eased_hands`).
+  - When a gesture lets an arm go (a kick, a roll, a heal over), "ArmsFollow"
+    has the arm follow on to its hold instead of appearing there.
+  - The layers a dodge roll or a kick owns the legs through (the look, the
+    fight stance, the brace, a heavy blow's sink) fade over `tumble_ease`.
+  - A pose hook never reads back what the last frame's pose came out as and
+    corrects from it: two hooks that did shook the chest by up to 39 deg a
+    frame through punches (`WeaponArm._shoulders_back`, now measured from
+    this pass's own head, `ActorSkin.eye_point_posed`).
+- `tests/anim_bench.tscn` measures all of this: about 40 moves with each kind
+  of weapon, the hardest snap (and the bone and frame), how far planted feet
+  slid, and the frame the body first answered. Run it before and after any
+  change to a pose, with the same moves both times;
+  `--trace <bones>` prints a bone frame by frame and `--off <hook>` leaves a
+  hook out to find which one a snap comes from. `tests/body_flow_tests.gd`
+  holds the worst of it; `visual_check.tscn -- <dir> --body-flow-only` films it.
 - One body moving together (Caleb: the limbs did not look joined through one
   skeleton). The pack's clips never move a collarbone (the shoulder joint
   stays within about 1 cm of its spot on the chest in every gait, armed or
@@ -775,7 +808,11 @@ date in the same PR.
   hairstyle (`Human.STYLES`, "shaved" for none) and facial hair
   (`Human.FACIAL`), all free, picked apart from any outfit; a look saved
   before that keeps its head outfit's old hair (`Human.HAIR`,
-  `_legacy_hair`, which only ever maps to a pack mesh worn whole). Styles
+  `_legacy_hair`, which only ever maps to a pack mesh worn whole). The brows
+  and lashes take `Human.BROW_COLORS`, a natural shade under every hair
+  colour, never the dye. The bodies' textures import compressed for video
+  memory (`compress/mode=2`; skin and eyes in high quality, normals as
+  normal maps): about 70 MB for all four builds, 312 MB before. Styles
   beyond the pack's six are cut from its meshes by `HeadShape`
   (`core/visual/head_shape.gd`, named "Hair_Long:bob"): a cut only drops,
   folds or moves what is there, dropping strands and buns as whole pieces
@@ -801,6 +838,11 @@ date in the same PR.
   the other leg. The pressed-flat faces there take the cloth's normal, and
   the normals are summed over the torso and legs together so their seam
   at the waist shades as one,
+  then cuts all four parts again along clean lines (`_recut`: the collar,
+  the waist at `hip + 0.1`, the ankle at `ANKLE`), splitting the triangles
+  across each, since the body file splits them triangle by triangle and
+  two parts in different colours met in saw teeth
+  (`tests/body_seams_tests.gd`; look with `--body-seams-only`). All of it is
   baked offline into `suit_<build>_<part>.res` by `tools/suit_shape` and
   swapped in by `Human.build`. Re-bake whenever the bodies or `suit_shape.gd`
   change, then re-measure with `tools/body_fit` (which measures the suited
@@ -835,7 +877,8 @@ date in the same PR.
   not bare feet: `BootShape` reshapes the feet part at rest into a boot's
   last (a rounded shell over toes, arch and tendons, the toe smoothed
   harder), once per build as it loads, leaving the part's top where the
-  legs meet it and the bones and rest places alone. What the boot looks
+  legs meet it and the bones alone; its rest places (CUSTOM0) move with the
+  shape, so the sole's lines run round the boot, not over the bare toes. What the boot looks
   like comes from the feet outfit (`Human.BOOTS`, outfit -> [height up
   the shin, kind]: combat, trainer, dress shoe, tall riding boot,
   pressure boot, wrapped; `boot_style` in the shader, `suit_boot` and

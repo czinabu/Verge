@@ -18,7 +18,8 @@ func _ready() -> void:
 		for part: String in meshes:
 			var mesh: ArrayMesh = meshes[part]
 			# The body's material stays in the body file; it is given back on load.
-			mesh.surface_set_material(0, null)
+			for s in mesh.get_surface_count():
+				mesh.surface_set_material(s, null)
 			var err := ResourceSaver.save(mesh, SuitShape.baked_path(build, part))
 			print("baked ", SuitShape.baked_path(build, part), " ", error_string(err))
 		rig.free()
