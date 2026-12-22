@@ -22,9 +22,17 @@ date in the same PR.
 - The enemy budget (with enemies on). `Raid.enemy_cap` is the most
   enemies a world holds at once, all counted (`bots`): the army takes
   `army_size()` (its `bot_count` up to the cap, leaving room for the map's
-  bosses and guards but never under half the cap), and reinforcements,
-  respawns, broods, keeper adds, raiders and the bot events wait for
-  `enemy_room()`. `Raid.near_full_cap` lets only that many of the bots in
+  bosses and guards and the world's raiders (`WorldDef.raider_count`) but
+  never under half the cap), and broods, keeper adds and raiders wait for
+  `enemy_room()`. A respawn or reinforcement asks `_army_may_grow()`, which
+  also keeps the places of raiders and bosses still to come. An event that
+  brings bots makes its own room (`_make_room`): soldiers no player is
+  within `STAND_DOWN_CLEAR` of, or being fought by, leave quietly, and the
+  army fills up again once the event is over. If too few can leave, a
+  scheduled event waits up to `event_lifetime` while the army sends nobody
+  new. On Ashfront the 24 are 19 soldiers, a boss and 4 raiders, or 16
+  soldiers with a warlord and escort. A new thing that brings enemies must
+  get its places the same way, or the army fills them first. `Raid.near_full_cap` lets only that many of the bots in
   full-detail range of a player run every tick (`_tick_detail`); the rest
   there take every second tick. `Main` reads `ares/stability/enemy_cap`
   (8, from the frame bench on an RTX 5070: Ashfront holds about 58 fps at 8 bots and 30 at 60) and `ares/stability/enemies_full_detail` (12), or `--enemy-cap <n>`

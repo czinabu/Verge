@@ -203,6 +203,13 @@ The view (each frame, on the main thread):
 
 ## What has been measured (keep adding)
 
+- Dec 2026, Ashfront's 24 shared out anew (19 soldiers, a boss, 4
+  raiders, and a warlord in place of three soldiers), headless on a 4-core
+  cloud machine, `--bots 60 --enemy-cap 8 --look --warmup 200`, six seeds
+  against main. Averaged over the seeds the median frame is the same (9.0
+  ms both) and the slowest tick each second 6.2 against 7.4 ms. One seed
+  says nothing here: the battle in view differs, and single seeds moved
+  from 2.9 ms slower to 1.4 ms faster. Not measured on the reference PC.
 - Dec 2026, Ashfront, reference PC. The separate render thread doubled the
   frame rate at 24 bots (42.8 to 87.6 fps). Reading mesh and bone data back
   from the renderer every pose had cost 30 ms hitches. Each exo suit,
@@ -456,8 +463,19 @@ The view (each frame, on the main thread):
   change: first person 12.35 and 12.20 ms median before, 12.25 and 12.88
   after; third 12.49 and 12.56 before, 13.26 and 12.76 after. Average
   draws fell 3 to 4% (first person 1,608 to 1,559), the graphics card's
-  time stayed at 1.6 ms, and the slowest tick stayed under 4.8 ms. Slower
-  in three of four pairs, but by about as much as its own repeats differ,
-  so a cost is neither shown nor ruled out. Headless in the cloud (five
+  time stayed at 1.6 ms, and the slowest tick stayed under 4.8 ms. A
+  fifth pair, first person with the change run first: 12.56 before, 12.18
+  after. Slower in three of five pairs, 0.23 ms on average, less than its
+  own repeats differ, so a cost is neither shown nor ruled out. Headless in the cloud (five
   runs each) it was no slower. Both builds miss the 11 ms median target:
   the crowd was already over it.
+- Dec 2026, Ashfront's "buried front" art, reference PC, 24 bots, seed 7,
+  median of 3 alternating runs each, first person, main then the art:
+  median 10.86 and 10.92 ms, 1% worst 20.06 and 20.33 ms, 3 and 3 frames
+  over 50 ms, slowest tick 6.98 and 6.92 ms, 3,189 and 3,191 draws,
+  renderer CPU 5.72 and 5.65 ms, 3.78 and 4.07 million primitives. Each
+  piece took a plainer one's place, merged a mesh an outpost.
+  Third person the same way: median 11.60 and 11.29 ms (both over the
+  11 ms target, the gap within the spread of runs), 1% worst 20.90 and
+  20.83 ms, 4 and 4 frames over 50 ms, slowest tick 7.00 and 6.69 ms,
+  3,102 and 3,036 draws, renderer CPU 5.72 and 5.43 ms.
