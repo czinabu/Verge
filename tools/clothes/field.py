@@ -10,6 +10,10 @@ from make import (CLOTH, LACE, LEATHER, LEATHER2, METAL, PACK, RUBBER, SECOND, S
 
 # How high the boots reach up the shin, metres (`Human.BOOTS` "Field").
 BOOT_TOP = 0.285
+# Above the hip joint: the jacket's lower edge, at the waist, and the middle
+# of the trousers' belt, which shows under it.
+HEM = 0.078
+BELT = 0.052
 VOXEL = 0.0105
 
 
@@ -31,14 +35,15 @@ def make_all(body):
 
 	def snug_legs(points):
 		# And what the jacket covers stays under it.
-		return snug(points) - 0.005 * smoothstep(body.hip - 0.035, body.hip - 0.02, points[:, 1])
+		return snug(points) - 0.005 * smoothstep(body.hip + HEM, body.hip + HEM + 0.015, points[:, 1])
 
 	def strapped(points):
 		# Under a pack or a rig the back and shoulders lie flat, no more.
 		back = 1.0 - smoothstep(body.arm_z + 0.02, body.arm_z + 0.08, points[:, 2])
 		wide = 1.0 - smoothstep(body.shoulder - 0.03, body.shoulder + 0.01, np.abs(points[:, 0]))
-		# Not down where the trousers' belt is under it.
-		above = smoothstep(body.hip + 0.08, body.hip + 0.16, points[:, 1])
+		# Not down where the trousers' waist is under it.
+		top_ = body.hip + HEM + 0.055
+		above = smoothstep(top_ + 0.005, top_ + 0.08, points[:, 1])
 		return 0.003 + 0.1 * (1.0 - back * wide * above)
 
 	def boot(points):
@@ -57,7 +62,7 @@ def trousers(body):
 	arm = body.group(["UpperArm", "LowerArm", "Wrist"])
 	middle = body.v[np.abs(body.v[:, 0]) < 0.012]
 	crotch = middle[(middle[:, 1] > 0.5)][:, 1].min()
-	top = body.hip + 0.098
+	top = body.hip + HEM + 0.055
 	low = BOOT_TOP - 0.03
 	solids = []
 	inflate = body.v + body.n * 0.0085
@@ -81,7 +86,7 @@ def trousers(body):
 	v, f = mesh_arrays(ob.data)
 	w = smooth_values(body.weights_at(v), f, 10)
 	y = v[:, 1]
-	pins = np.maximum(smoothstep(body.hip + 0.03, body.hip + 0.06, y), 1.0 - smoothstep(low + 0.02, low + 0.035, y))
+	pins = np.maximum(smoothstep(body.hip + BELT - 0.03, body.hip + BELT, y), 1.0 - smoothstep(low + 0.02, low + 0.035, y))
 	grow = 0.024 + 0.05 * (1.0 - smoothstep(body.knee + 0.05, body.knee + 0.2, y))
 	v = hang(body, v, f, w, pins, grow, stiff=5.0)
 	v = smooth_values(v, f, 2)
@@ -110,8 +115,8 @@ def trousers(body):
 		# A knee panel, stitched all round.
 		pieces.append(patch(flat, round_leg(body.knee - 0.02, 86), (0.062, 0.095), 0.022, 0.0035, SECOND, puff=0.003, grid=(7, 9)))
 	# A belt, its loops and its buckle.
-	ring = widest_ring(v, f, body.hip + 0.062, 0.018, 44, [0, 0, 1])
-	pieces.append(band(ring, [0, 1, 0], [(-0.019, 0.0), (-0.018, 0.0055), (0.018, 0.0055), (0.019, 0.0)], LEATHER))
+	ring, lean = leaning_ring(v, f, body.hip + BELT, 0.016, 44)
+	pieces.append(band(ring, [0, 1, 0], [(-0.019, 0.0), (-0.018, 0.0055), (0.018, 0.0055), (0.019, 0.0)], LEATHER, lean=lean))
 	front = ring[0]
 	pieces.append(box(front + [0, 0, 0.0075], np.eye(3), (0.024, 0.017, 0.0035), METAL))
 	pieces.append(box(front + [0, 0, 0.0095], np.eye(3), (0.015, 0.009, 0.003), LEATHER2))
@@ -119,12 +124,12 @@ def trousers(body):
 		out = ring[i] - ring.mean(0)
 		out[1] = 0
 		out /= np.linalg.norm(out)
-		pieces.append(box(ring[i] + out * 0.0065, [np.cross([0, 1, 0], out), [0, 1, 0], out], (0.006, 0.026, 0.0025), SECOND))
+		pieces.append(box(ring[i] + out * 0.0065, upright(out, lean[i]), (0.006, 0.026, 0.0025), SECOND))
 	# The shin inside the boot, for a boot that is only painted on.
 	pieces.append(kept(body, "PartLegs", lambda m: m[:, 1] < BOOT_TOP + 0.012, LEATHER))
 	follow(pieces, (v, f, w))
 	# What the jacket hangs over: the cloth, and the belt and its loops.
-	over_ = [p for p in pieces[1:] if p.v[:, 1].min() > body.hip]
+	over_ = [p for p in pieces[1:] if p.v[:, 1].min() > body.hip - 0.005]
 	uv, uf = make.joined([(v, f)] + [(p.v, p.f) for p in over_])
 	return pieces, (uv, uf, np.vstack([w] + [p.w for p in over_]))
 
@@ -140,6 +145,23 @@ def widest_ring(v, f, at, reach, count, start, axis=1):
 	scale /= np.linalg.norm((out - c)[:, across], axis=1)
 	out[:, across] = c[across] + (out - c)[:, across] * scale[:, None]
 	return out
+
+
+def leaning_ring(v, f, at, reach, count):
+	"""A level ring clear of the mesh `reach` either way, and how it leans: how
+	far each point moves out per metre up."""
+	low, high = (widest_ring(v, f, at + d, 0.003, count, [0, 0, 1]) for d in (-reach, reach))
+	low[:, 1], high[:, 1] = at, at
+	return (low + high) * 0.5, (high - low) / (2 * reach)
+
+
+def upright(out, lean):
+	"""Axes for a piece standing on a leaning band: across, up and out."""
+	up = np.array([0.0, 1.0, 0.0]) + lean
+	up /= np.linalg.norm(up)
+	out = out - up * (out @ up)
+	out /= np.linalg.norm(out)
+	return [np.cross(up, out), up, out]
 
 
 def slice_ring(v, f, y, axis=1, choose=None):
@@ -159,11 +181,13 @@ def slice_ring(v, f, y, axis=1, choose=None):
 
 def jacket(body, under):
 	arm = body.group(["UpperArm", "LowerArm", "Wrist"])
-	hem = body.hip - 0.035
+	hem = body.hip + HEM
 	cuff = body.wrist - 0.03
 	trunk = body.cloud[(arm < 0.3) & (np.abs(body.cloud[:, 0]) < body.shoulder + 0.02)]
 	solids = [loft(trunk, 1, np.arange(hem - 0.04, body.chest + 0.03, 0.02),
-			lambda y: 0.013 + 0.015 * (1.0 - smoothstep(body.hip, body.chest, y)) * smoothstep(hem + 0.035, hem + 0.07, y))]
+			lambda y: 0.013 + 0.015 * (1.0 - smoothstep(body.hip, body.chest, y)) * smoothstep(hem + 0.035, hem + 0.07, y)
+			# Bloused over the hem, so it hangs from the back, not into the waist.
+			+ 0.016 * np.exp(-((y - hem - 0.08) / 0.04) ** 2))]
 	solids.append((body.v + body.n * 0.0115, body.f))
 	# Clear of what is worn under it.
 	solids.append((under[0] + normals_of(under[0], under[1]) * 0.0085, under[1]))
@@ -198,10 +222,10 @@ def jacket(body, under):
 	nv, nf, n = thinned(v, f, 4400)
 	pieces = [Piece(nv, nf, CLOTH, n=n)]
 	# The hem, cuffs and collar.
-	hem_ring = widest_ring(v, f, hem + 0.019, 0.015, 52, [0, 0, 1])
-	hem_ring[:, 1] = hem + 0.004
+	hem_ring, lean = leaning_ring(v, f, hem + 0.02, 0.013, 52)
+	hem_ring += (np.array([0, 1, 0]) + lean) * -0.016
 	pieces.append(band(hem_ring, [0, -1, 0], [(-0.034, -0.003), (-0.032, 0.0045), (0.0, 0.0055), (0.006, 0.0035), (0.006, -0.002),
-			(-0.03, -0.004)], SECOND))
+			(-0.03, -0.004)], SECOND, lean=-lean))
 	for s in (1.0, -1.0):
 		ring = widest_ring(v, f, (cuff - 0.018) * s, 0.014, 24, [0, 1, 0], axis=0)
 		ring[:, 0] = cuff * s
@@ -240,7 +264,7 @@ def jacket(body, under):
 
 		def slanted(px, py, s=s):
 			return px + py * 0.38 * s, py
-		pieces.append(patch(flat, front(0.108 * wide * s, body.hip + 0.075), (0.011, 0.062), 0.004, 0.0045, SECOND, grid=(3, 7), outline=slanted))
+		pieces.append(patch(flat, front(0.108 * wide * s, body.hip + HEM + 0.098), (0.011, 0.046), 0.004, 0.0045, SECOND, grid=(3, 7), outline=slanted))
 		# Elbows, reinforced: from the arm's middle, out behind it.
 		def elbow(u, h, s=s):
 			turn_ = np.radians(195) + h / 0.055

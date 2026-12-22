@@ -576,10 +576,14 @@ def even_ring(points, axis, count, start, smooth=3):
 	return out
 
 
-def band(ring, along, profile, kind, closed=True, lift=0.002, stitch=True, outward=None):
+def band(ring, along, profile, kind, closed=True, lift=0.002, stitch=True, outward=None, lean=None):
 	"""A band run round `ring`: `profile` is (how far along `along`, how far out)
-	pairs, from its outer lower edge over the front to where it turns inside."""
+	pairs, from its outer lower edge over the front to where it turns inside.
+	`lean` tilts it to a body that narrows: how far each point of the ring moves
+	per metre along."""
 	n = len(ring)
+	if lean is None:
+		lean = np.zeros((n, 3))
 	c = ring.mean(0)
 	along = np.asarray(along, float)
 	if outward is None:
@@ -596,7 +600,7 @@ def band(ring, along, profile, kind, closed=True, lift=0.002, stitch=True, outwa
 	for i in range(columns):
 		j = i % n
 		for k, (a, o) in enumerate(profile):
-			v.append(ring[j] + along * a + outward[j] * o)
+			v.append(ring[j] + (along + lean[j]) * a + outward[j] * o)
 			uv.append((run[i], min(reach[k], reach[-1] - reach[k]) if stitch else FAR))
 	m = len(profile)
 	f = []
