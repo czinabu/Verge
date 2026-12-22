@@ -140,7 +140,11 @@ static func tier_look(id: String) -> Dictionary:
 
 
 ## The part worn on the back, or null for rigs worn only on the feet.
+static var concept: Object = null
+static var hard_cuffs := false
 static func build_back(id: String) -> Node3D:
+	if concept != null:
+		return concept.back(id)
 	var maker := Self.new()
 	match kind_for(id):
 		"jetpack":
@@ -157,6 +161,8 @@ static func build_back(id: String) -> Node3D:
 static func build_boot(id: String, side: float) -> Node3D:
 	if kind_for(id) != "boots":
 		return null
+	if concept != null:
+		return concept.boot(id, side)
 	return Self.new()._boot(id, side)
 
 
@@ -719,7 +725,9 @@ static func _cuff(outer: float, inner: float, low: float, high: float, mat: Mate
 	var top: Vector2 = grow if grow_top == null else grow_top
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 28
+	var n := 12 if hard_cuffs else 28
+	if hard_cuffs:
+		st.set_smooth_group(-1)
 	var lip := minf((outer - inner) * 0.5, (high - low) * 0.3)
 	# The band's outline as it goes round: inner wall up, over the top, down
 	# the outer wall and back under.
