@@ -743,7 +743,7 @@ func _build_environment() -> void:
 	Planet.atmosphere(self, planet, {
 		# All-out war: a blood-red and black sky, the horizon closing in and
 		# the sun all but gone, but fog does not start inside 30 m and is
-		# full only past the rim, so a fight at 30–50 m stays readable and
+		# stays a veil when full, so a fight at 30–50 m stays readable and
 		# the walls and the city still stand as dark shapes in a dark red
 		# smoke (Caleb's playtest: solid by 120 m in a pale brown turned
 		# them to flat glowing cutouts). Look.soften_storm enforces the
@@ -755,13 +755,15 @@ func _build_environment() -> void:
 		"sky_saturation": 0.5,
 		"sky_energy": 0.6,
 		"fog_color": Color(0.36, 0.12, 0.07),
-		"fog_density": 0.84,
+		"fog_density": 0.8,
 		"fog_depth_begin": 30.0,
-		"fog_depth_end": 280.0,
-		"fog_depth_curve": 0.9,
+		# As close as the quiet field's smoke, so the air never clears when
+		# the war peaks.
+		"fog_depth_end": 180.0,
+		"fog_depth_curve": 0.75,
 		"fog_height": 1.1,
 		"fog_height_density": 0.12,
-		"haze_height": 0.4,
+		"haze_height": 0.48,
 		"sun_color": Color(0.95, 0.68, 0.55),
 		"sun_energy": 1.35,
 		# The shade filled a little cool and brighter, so a soldier out of

@@ -305,6 +305,16 @@ date in the same PR.
   `ashfront_lights_tests.gd`; see it with `--ash-walk-only`, which draws on
   the High pick (a cloud machine otherwise starts on Lowest, with no fog,
   bloom or bounce light).
+- Ashfront stands in thick lit smoke (Caleb picked the strongest of three
+  strengths, after Ready Player One's Planet Doom): from 32 m the smoke
+  builds a layer at a time and is full by 170 m, in quiet
+  (`PlanetTypes.ashland`) and in all-out war (`map.gd`
+  `_build_environment`) alike, so the air never clears when the war peaks.
+  A fight at 30 m is clear and a figure at 50 m still stands out. To make
+  it thicker, bring the depth in; a higher `fog_density` or a paler
+  `fog_color` turns the far wall, the ships and the skyline to flat pale
+  cutouts, seen best from mid-field (`--ash-air-only`, `player_city`).
+  Checks: `ash_air_tests.gd`.
 - Ashfront's buildings are modelled in Blender, from code
   (`tools/blender/build_buildings.py`, the kit in `tools/blender/buildings`):
   the Foundry's, Signal Hill's and the Breach's blocks (`block.py`: storeys,
