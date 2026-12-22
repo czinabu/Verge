@@ -228,6 +228,12 @@ var _clip_turns: Array = [null, null]
 var _clip_off := [Vector3.INF, Vector3.INF]
 ## Where the blade's tip was last pose, in the actor's frame.
 var _clip_tip := Vector3.INF
+## How fast that roll may change (radians a second), and the tip speeds
+## (m/s) over which it comes in: worked out afresh each frame it threw the
+## wrist half round and back again inside one cut.
+var clip_lead_rate := 40.0
+var clip_lead_pace := Vector2(0.5, 2.5)
+var _clip_lead := 0.0
 ## Set by the skin while drawing or putting a weapon away: a point in the
 ## actor's frame the weapon hand reaches for, and how far it gives in to it.
 var override_point := Vector3.ZERO
@@ -413,6 +419,9 @@ var fist_ahead := 0.24
 ## `shoulders_back` false turns it off.
 var shoulders_back := true
 var shoulder_ahead_most := -0.04
+var shoulder_turn_most := 0.3
+var shoulder_turn_rate := 14.0
+var _shoulder_turn := 0.0
 var soft_most := 0.93
 var soft_most_off := 0.74
 ## How far an empty off hand held up as a guard closes into a fist (0 open,
@@ -897,6 +906,8 @@ func step(delta: float) -> void:
 	side_weight = 0.0
 	_steady_dt += delta
 	_clear_dt = delta
+	if clip_weight <= 0.0:
+		_shoulder_turn = 0.0
 	girdle.step(delta)
 	_step_flinch(delta)
 	var swinging := actor.get_active_weapon() as MeleeWeapon
@@ -2186,6 +2197,7 @@ func clip_hands(weight: float) -> void:
 	# Bare hands carry no edge to lead with: the fist lands as keyed.
 	if melee == null or melee.swing_style == "box" or frame.is_empty():
 		_clip_tip = Vector3.INF
+		_clip_lead = 0.0
 		return
 	var up: Vector3 = frame[0]
 	var face: Vector3 = (frame[1] as Vector3) * clip_edge
@@ -2193,13 +2205,20 @@ func clip_hands(weight: float) -> void:
 	var tip := actor.global_transform.affine_inverse() * (grip + up * Look.blade_reach(melee))
 	var last := _clip_tip
 	_clip_tip = tip
-	if last == Vector3.INF or _cutting <= 0.0:
-		return
-	var way := actor.global_basis.orthonormalized() * (tip - last)
-	way -= up * way.dot(up)
-	if way.length() < 0.002:
-		return
-	var angle := clampf(face.signed_angle_to(way.normalized(), up), -clip_lead_most, clip_lead_most) * _cutting * weight
+	var wanted := 0.0
+	if last != Vector3.INF and _cutting > 0.0 and _clear_dt > 0.0:
+		var way := actor.global_basis.orthonormalized() * (tip - last)
+		way -= up * way.dot(up)
+		# A slow tip has no way of its own and turns nothing; an edge facing
+		# nearly dead away keeps to the side it was turned to.
+		var pace := smoothstep(clip_lead_pace.x, clip_lead_pace.y, way.length() / _clear_dt)
+		if pace > 0.0:
+			var off := face.signed_angle_to(way.normalized(), up)
+			if absf(off) > 2.0 and absf(_clip_lead) > 0.05 and signf(off) != signf(_clip_lead):
+				off = -off
+			wanted = clampf(off, -clip_lead_most, clip_lead_most) * _cutting * pace
+	_clip_lead = move_toward(_clip_lead, wanted, clip_lead_rate * _clear_dt)
+	var angle := _clip_lead * weight
 	if absf(angle) < 0.001:
 		return
 	var axis := (skeleton.global_basis.orthonormalized().inverse() * up).normalized()
@@ -2258,6 +2277,17 @@ func hold_shown() -> void:
 		hold_weapon()
 		return
 	actor.hand.global_transform = actor.global_transform * (actor.hand.get_meta("shown_local") as Transform3D)
+
+
+## True from the start of a blow's swing until it has landed.
+func cutting() -> bool:
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	return melee != null and melee.swing_arc() >= 0.0 and melee.swing_arc() < 0.6
+
+
+## True while the off hand holds the gun up.
+func off_hand_on_gun() -> bool:
+	return _support > 0.05
 
 
 ## Puts the actor's hand node, which carries the weapon, on the model's hand.
@@ -2973,36 +3003,48 @@ func _clear_of_face(at: Vector3, aim: Basis) -> Vector3:
 	return eye + aim * q
 
 
-## The chest turned back over the hips when a clip rolls a shoulder out
-## in front of the eyes (a jab's lead shoulder, more so backing up as the
-## gait leans the trunk), until neither shoulder is more than
-## `shoulder_ahead_most` metres ahead of them (below 0: that far behind): the shoulder stays under the
-## chin instead of filling the bottom of the first-person view. The one
-## pose for every view. Skeleton space.
+## The chest turned back square when a clip rolls a shoulder out in front of
+## the eyes (a jab's lead shoulder, more so backing up as the gait leans the
+## trunk), until it is no more than `shoulder_ahead_most` metres ahead of
+## them (below 0: that far behind) or `shoulder_turn_most` is used: the
+## shoulder stays under the chin instead of filling the bottom of the
+## first-person view. The one pose for every view. Skeleton space.
+## Turned about the body's upright line, which leaves the head where it is,
+## and measured from the head as this pass has it: tipped back from where
+## the eyes were last frame, the head went back further than the shoulders,
+## each frame undid the last and the whole chest shook through every punch.
 func _shoulders_back(to_world: Transform3D) -> void:
 	if not shoulders_back or _chest < 0 or _upper < 0 or _off_upper < 0:
 		return
 	var aim := Basis(Vector3.RIGHT, actor.cmd.pitch)
 	var skin := get_parent()
-	var seen: Variant = skin.eye_point(actor.global_basis.orthonormalized() * aim) \
-			if skin != null and skin.has_method("eye_point") else null
+	var seen: Variant = skin.eye_point_posed(actor.global_basis.orthonormalized() * aim) \
+			if skin != null and skin.has_method("eye_point_posed") else null
 	if seen == null:
 		return
 	var to_actor := actor.global_transform.affine_inverse()
 	var eye: Vector3 = to_actor * (seen as Vector3)
-	var ahead := 0.0
+	var from := to_actor * (to_world * skeleton.get_bone_global_pose(_chest).origin)
+	var turn := 0.0
 	for bone: int in [_upper, _off_upper]:
-		var q := aim.inverse() * (to_actor * (to_world * skeleton.get_bone_global_pose(bone).origin) - eye)
-		if absf(q.x) < 0.25 and q.y > -0.35:
-			ahead = maxf(ahead, -q.z - shoulder_ahead_most)
-	if ahead <= 0.001:
+		var at := to_actor * (to_world * skeleton.get_bone_global_pose(bone).origin)
+		var q := aim.inverse() * (at - eye)
+		var out := at.x - from.x
+		if absf(q.x) > 0.25 or q.y < -0.35 or absf(out) < 0.05:
+			continue
+		var ahead := maxf(-q.z - shoulder_ahead_most, 0.0) * smoothstep(-0.35, -0.25, q.y) \
+				* (1.0 - smoothstep(0.18, 0.25, absf(q.x)))
+		var back := -signf(out) * atan2(ahead, absf(out))
+		if absf(back) > absf(turn):
+			turn = back
+	turn = clampf(turn, -shoulder_turn_most, shoulder_turn_most)
+	turn = lerpf(_shoulder_turn, turn, 1.0 - exp(-shoulder_turn_rate * _clear_dt))
+	_shoulder_turn = turn
+	if absf(turn) < 0.001:
 		return
+	var up := (to_world.basis.inverse() * actor.global_basis.y).normalized()
 	var chest := skeleton.get_bone_global_pose(_chest)
-	var lift := maxf(skeleton.get_bone_global_pose(_upper).origin.y - chest.origin.y, 0.1)
-	# Back about the body's own right axis, in the skeleton's space.
-	var right := (to_world.basis.inverse() * actor.global_basis.x).normalized()
-	var turn := Basis(right, -atan2(ahead / maxf(to_world.basis.get_scale().y, 0.001), lift))
-	chest.basis = turn * chest.basis
+	chest.basis = Basis(up, turn) * chest.basis
 	skeleton.set_bone_global_pose(_chest, chest)
 
 

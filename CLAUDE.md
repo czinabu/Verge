@@ -235,6 +235,7 @@ godot --headless --path . res://tests/server_bench.tscn -- --cluster --plaza 10 
 godot --headless --path . -s res://tools/profile/profile.gd -- --out <dir> -- --world <id> --look --seed 7   # which script functions the frame bench's frame goes to (Godot's profiler without the editor; add --window --visual on a real GPU for the renderer's passes)
 python3 tools/perf_gate/perf_gate.py --godot <godot> --base <older checkout> --head .   # the perf gate: the benches on two builds side by side, fails when the head is slower (nightly in .github/workflows/perf.yml, and on a PR labelled perf)
 godot --headless --fixed-fps 60 --path . res://tests/feel_bench.tscn   # how each rig answers, in numbers
+godot --headless --fixed-fps 60 --path . res://tests/anim_bench.tscn -- --kits blade   # how smoothly the body moves between poses: snaps, foot slide, first answer, per move and weapon
 godot --headless --fixed-fps 60 --path . res://tests/duel_bench.tscn   # how each enemy type fights a reference player (DESIGN.md "Enemy balance")
 godot --headless --path . res://tests/gun_bench.tscn   # every gun's time to kill by range and armor (DESIGN.md "Gun roles")
 godot --path . res://tests/equip_bench.tscn -- --walk   # what an equip costs in the base, and whether you keep moving
