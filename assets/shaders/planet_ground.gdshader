@@ -93,6 +93,16 @@ uniform float crack_reach = 0.0;
 uniform float sparkle = 0.0;
 uniform float patch_wet = 0.0;
 
+// Ash or sand on the wind, snaking low over the ground in streaks that come
+// and go in gusts: how much (0 none), which way and how fast (m/s), and its
+// colour. It is the ground's own colour that moves, so it lies on every rise
+// and costs no draw. It fades out by `blown_reach` metres.
+uniform float blown = 0.0;
+uniform vec2 blown_dir = vec2(1.0, 0.3);
+uniform float blown_speed = 7.0;
+uniform vec3 blown_color : source_color = vec3(0.45, 0.4, 0.35);
+uniform float blown_reach = 110.0;
+
 uniform float detail_scale = 0.35;
 uniform float detail_strength = 0.8;
 uniform float detail_fade = 70.0;
@@ -332,6 +342,19 @@ void fragment() {
 		vec3 v = normalize(CAMERA_POSITION_WORLD - wpos);
 		float g = texture(noise_tex, wpos.xz * 2.7 + v.xz * 0.6).r;
 		EMISSION += vec3(1.0) * smoothstep(0.86, 0.9, g) * sparkle * near * max(cap, 1.0 - rock) * 0.6;
+	}
+
+	if (blown > 0.0 && dist < blown_reach) {
+		vec2 bd = normalize(blown_dir);
+		vec2 bp = vec2(dot(wpos.xz, bd) - TIME * blown_speed, dot(wpos.xz, vec2(-bd.y, bd.x)));
+		// Long thin streaks, bent by the ground's own noise, in wide gusts.
+		float streak = texture(noise_tex, vec2(bp.x * 0.012, bp.y * 0.075 + mid * 0.5)).r;
+		float gust = texture(noise_tex, vec2(bp.x + TIME * blown_speed * 0.35, bp.y) * 0.0065 + 0.19).r;
+		float on = smoothstep(0.48, 0.72, streak) * smoothstep(0.42, 0.62, gust);
+		on *= blown * smoothstep(0.75, 0.95, n.y) * (1.0 - smoothstep(blown_reach * 0.4, blown_reach, dist));
+		col = mix(col, blown_color, on);
+		nrm = normalize(mix(nrm, n, on * 0.7));
+		EMISSION *= 1.0 - on;
 	}
 
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
