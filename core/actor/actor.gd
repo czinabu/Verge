@@ -1263,6 +1263,8 @@ func _simulate_movement(delta: float) -> void:
 	velocity.z = horizontal.z + _pushes.z
 
 	var ground_jump := (on_floor and (cmd.jump_pressed or _jump_buffer > 0.0) and not staggered) or coyote_jump
+	if cmd.jump_pressed:
+		_late_settling = false
 	if ground_jump and _try_vault(wish, horizontal):
 		_coyote_left = 0.0
 		_jump_buffer = 0.0
@@ -1282,6 +1284,8 @@ func _simulate_movement(delta: float) -> void:
 			velocity.y = maxf(velocity.y, pulse)
 	elif cmd.jump_pressed and not staggered and not on_floor and _wall_kick():
 		pass  # Kicked off a wall: free, once a time in the air.
+	elif cmd.jump_pressed and not staggered and not on_floor and _late_burn(wish):
+		pass  # The fall caught just above the ground.
 	elif cmd.jump_pressed and not staggered:
 		var burst := flight.try_burst(flight.lift_cap(gravity))
 		if burst > 0.0:
@@ -1303,6 +1307,11 @@ func _simulate_movement(delta: float) -> void:
 	flight.is_boosting = _wants_boost(on_floor, staggered)
 	flight.is_hovering = flight.is_boosting or _wants_hover(on_floor, staggered)
 	flight.is_coasting = false
+	if _late_settling:
+		_late_settling = not on_floor and not flight.is_hovering and not staggered \
+				and vehicle == null and flight.working()
+	if on_floor or velocity.y <= flight.max_rise_speed or (flight.is_hovering and not flight.is_boosting):
+		_late_rising = false
 	if not flight.is_boosting or not cmd.free_look:
 		_boost_yaw = NAN
 	if flight.is_hovering:
@@ -1317,12 +1326,15 @@ func _simulate_movement(delta: float) -> void:
 				and height_above_ground(flight.skim_probe) >= flight.skim_low))
 		# Wings' thrust is the flapping of a hover only: Space from a fall
 		# is the glide.
-		var thrust := flight.tick(cmd.jump and not on_floor and not staggered and not flight.flap_hover,
+		var thrust := flight.tick(cmd.jump and not on_floor and not staggered and not flight.flap_hover
+				and not _late_rising and not _late_settling,
 				delta, flight.climb_heat_mult)
 		velocity.y += (thrust - gravity) * delta
 		if thrust > 0.0:
 			# Under the ceiling the climb eases off and stops on it.
 			velocity.y = minf(velocity.y, flight.max_rise_speed * flight.climb_room() * flight.indoor_factor())
+		elif _late_settling:
+			velocity.y = maxf(velocity.y, -late_burn_settle)
 		if flight.is_gliding:
 			# The wings catch a fall or a dive over a moment, never in one
 			# tick: sinking faster than the glide allows eases back to it.
@@ -1785,6 +1797,10 @@ func _simulate_hover(delta: float) -> void:
 		var speed := flat.length()
 		var going := clampf(speed / maxf(flight.boost_speed, 0.1), 0.0, 1.0)
 		var accel := lerpf(maxf(flight.boost_launch_accel, flight.boost_accel), flight.boost_accel, going * going)
+		# Descend held, a rig that dives tips over and falls on its jets.
+		var diving := climb < 0.0 and flight.dive_speed > 0.0
+		if diving:
+			rise = -flight.dive_sink
 		# A strafe key veers the boost off to that side of the view.
 		var aim := Basis(Vector3.UP, heading - cmd.move.x * boost_veer) * Vector3.FORWARD
 		if speed > 2.0:
@@ -1798,10 +1814,13 @@ func _simulate_hover(delta: float) -> void:
 			# the turn left to make (a full radian or more: all of the
 			# bleed), and picks it back up out of the turn.
 			var top := flight.boost_speed * clumsy * (1.0 - flight.boost_turn_bleed * minf(absf(angle - step), 1.0))
-			flat = path * move_toward(speed, top, accel * delta)
+			flat = path * _boost_pace(speed, top, accel, diving, minf(absf(angle - step), 1.0), delta)
 		else:
 			flat = flat.move_toward(aim * flight.boost_speed * clumsy, accel * delta)
-		velocity = Vector3(flat.x, move_toward(velocity.y, rise, accel * delta), flat.z)
+		# A dive only falls, and what a late burn threw up only slows as fast
+		# as gravity takes it.
+		var lift_accel := gravity if _late_rising or (diving and velocity.y > rise) else accel
+		velocity = Vector3(flat.x, move_toward(velocity.y, rise, lift_accel * delta), flat.z)
 		# Travel is cheap; a climb in a boost costs what any climb does.
 		flight.tick(true, delta, lerpf(flight.boost_heat_mult, maxf(flight.boost_heat_mult, flight.climb_heat_mult),
 				flight.climb_room()) if climb > 0.0 else flight.boost_heat_mult)
@@ -1818,6 +1837,70 @@ func _simulate_hover(delta: float) -> void:
 	# Under the ceiling the climb eases off, and so does what it costs: held
 	# on the ceiling, the jets only hold you there.
 	flight.tick(true, delta, lerpf(level, flight.climb_heat_mult, flight.climb_room()) if climb > 0.0 else level)
+
+
+## A boost's new speed after `delta`, at `speed` with `top` the speed it
+## settles at: earned speed past the boost's own fades slowly
+## (`FlightRig.earned_drag`, more in a turn, `turning` 0 to 1), and a dive
+## builds it on the fall. Under a roof nothing is earned.
+func _boost_pace(speed: float, top: float, accel: float, diving: bool, turning: float, delta: float) -> float:
+	var own := flight.boost_speed
+	if flight.earned_drag <= 0.0 or flight.indoor_factor() < 1.0 or (speed <= own and not diving):
+		return move_toward(speed, top, accel * delta)
+	var most := maxf(flight.dive_speed, own)
+	if speed > most:
+		return move_toward(speed, most, accel * delta)
+	var drag := flight.earned_turn_drag * turning
+	if diving:
+		var falling := clampf(-velocity.y / maxf(flight.dive_sink, 0.1), 0.0, 1.0)
+		if speed < own:
+			return move_toward(speed, top, accel * delta)
+		return clampf(speed + (flight.dive_accel * falling - drag) * delta, own, most)
+	return maxf(speed - (flight.earned_drag + drag) * delta, own)
+
+
+## Whether a late burn would catch the fall right now
+## (`FlightRig.late_burn_rise`). A ray down, only in a fast enough fall.
+func late_burn_open() -> bool:
+	var fall := -velocity.y
+	if flight.late_burn_rise <= 0.0 or fall < flight.late_burn_min_fall or is_on_floor() \
+			or vehicle != null or special_left > 0.0:
+		return false
+	return flight.late_burn_open(fall, height_above_ground(fall * flight.late_burn_window + 0.1))
+
+
+## The jetpack's late burn (`FlightRig.late_burn_rise`): the fall caught
+## just above the ground. Moving, it throws you back up and on; with no move
+## key it only stops the fall, for a soft landing. A matter of the command
+## and the map only, so a client predicts it.
+func _late_burn(wish: Vector3) -> bool:
+	if not late_burn_open() or not flight.try_late_burn():
+		return false
+	_jump_buffer = 0.0
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if wish.length() <= 0.1 and not flight.is_boosting:
+		velocity.y = -late_burn_settle
+		_late_settling = true
+		return true
+	velocity.y = minf(minf(-velocity.y * flight.late_burn_keep, flight.late_burn_rise), flight.lift_cap(gravity))
+	_late_rising = true
+	var way := flat.normalized() if flight.is_boosting and flat.length() > 1.0 else wish.normalized()
+	var along := flat.dot(way)
+	flat += way * clampf(flight.dive_speed - along, 0.0, flight.late_burn_push)
+	velocity.x = flat.x
+	velocity.z = flat.z
+	return true
+
+
+## A late burn with no move key sets you down at this sink, in m/s, the
+## jets holding it to the ground (`_late_settling`) unless you press
+## jump again, aim, boost or are staggered first (the press that lit it may
+## stay held).
+var late_burn_settle := 5.0
+var _late_settling := false
+## Rising on what a late burn threw up: past the jets' own climb, only
+## gravity slows it.
+var _late_rising := false
 
 
 ## Boots skate (Caleb's call: every rig cruises its own way): held sprint

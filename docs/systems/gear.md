@@ -294,6 +294,21 @@ date in the same PR.
   quicker while tuning, `--air-only`: one sheet of the hover, a drift, a
   boost, a glide, boots and a fall, taking `name=value` overrides of the
   skin's tuning vars (`air_toes=0.9`) and `only=hover,glide`.
+- Techniques on top of the cruise (DESIGN.md "Techniques"; the jetpack's
+  are built): data on the rig, off at 0, simulated in `Actor` from the
+  command and the map only so clients predict them. Earned speed
+  (`FlightRig.earned_drag`, `earned_turn_drag`, `Actor._boost_pace`): past
+  `boost_speed` a boost fades slowly, up to `dive_speed`, and faster than
+  that brakes as before. The dive burn (`dive_speed`, `dive_sink`,
+  `dive_accel`): descend held in a boost, falling no faster than gravity.
+  The late burn (`late_burn_*`, `Actor.late_burn_open`, `_late_burn`): a
+  jump press in the last `late_burn_window` s of a fast fall. It must never
+  give back more height than the fall cost (`late_burn_keep` under 1, only
+  gravity slowing the rise, `_late_rising`), and with no move key the jets
+  hold the sink to the ground (`_late_settling`). A new technique never
+  makes holding Shift worse and never adds damage or aim. Checked by
+  `tests/jetpack_technique_tests.gd`, which also holds the gain over a held
+  cruise to 15 to 27%.
 - Each rig flies with its own style (Caleb's style pass): the jetpack a
   heavy gunship, the boots a skater and free-runner, the wings a bird of
   prey. Gameplay, simulated from the command like the rest: a wing swoop

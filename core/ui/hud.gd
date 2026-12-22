@@ -1321,6 +1321,8 @@ static func rig_text(p: Actor) -> String:
 		var dashes := floori((rig.max_heat * (1.0 + FlightRig.BURST_SLACK) - rig.heat) / maxf(rig.air_dash_heat, 1.0))
 		var band: String = ["low, cooling", "warm", "BURNING"][rig.skim_band()] if rig.is_skimming else "falling"
 		return "Skim %s   dashes %d" % [band, clampi(dashes, 0, 3)]
+	if p.late_burn_open():
+		return "%s  BURN NOW" % rig.display_name
 	if rig.can_hover() and rig.is_hovering:
 		var state := "coasting" if rig.is_coasting else ("boost" if rig.is_boosting else "jets lit")
 		var lockable := rig.is_thrusting or rig.heat >= rig.max_heat * 0.3
