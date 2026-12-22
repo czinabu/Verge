@@ -232,6 +232,23 @@ date in the same PR.
   itself hardly shows, and its cables run down the rock. Check with
   `--frost-walk-only` (`tests/visual/frost_walk.gd`: fixed views from the
   portal's exit to the Mouth Beacon; `--walk` for the walk's frames).
+- Storm Break, Frostline's sky and light (Caleb's pick from Gemini's two
+  looks, with the other look's lamp glow and ice reflections): a cold
+  overcast day, never a ski slope. The glacier's sky is storm cloud
+  (`cloud_heap` in `planet_sky.gdshader`, off for every other planet) with
+  one bright break up the valley (`cloud_gap_dir`, high enough to clear the
+  far cliffs from the lake), which a whiteout's haze closes. It reads no
+  TIME, so the radiance map is not redrawn. The sun has not moved: the break
+  is only sky. Rock in shade stays a readable dark blue, never black
+  (`rock_a`, `rock_b`, `_basalt_rock`, `_divide_light`). Amber is the only
+  warm colour: every beacon throws a wide pool (`BEACON_LIGHT`), the lamps
+  hang their glow in the air in one draw (`_dress_lamp_glow`, gone in a
+  whiteout), and they lie on bare ice as streaks (`ice_lamps`, worked out in
+  `ice_sheet.gdshader`, at most its `LAMPS`; nothing is drawn twice). The
+  streaks do not know what stands in front of a lamp, so only give it lamps
+  out over the open valley. On blue snow an orange light goes pink, so the
+  beacons' light is yellower than their glow. No light here casts a shadow.
+  Checks: `tests/frostline_light_tests.gd`; look with `--frost-walk-only`.
 - Performance (`docs/systems/performance.md`): Frostline aims under the
   game's budget, at 2,500 draws or fewer and a 10 ms median at its 8
   enemies, since it is the solo and casual home. Measured before its

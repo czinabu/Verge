@@ -1892,7 +1892,9 @@ func has_surface(kind: String) -> bool:
 ## on a lake), UV2.x how far inside the thin ice a vertex is in metres
 ## (below 0 for safe ice) and COLOR.r the snow drifted onto it at a bank,
 ## and needs tangents. Options: "tint" (the safe ice), "dust" (how much
-## wind-blown snow lies on it, 0 to 1). Plain dark ice where Look is off.
+## wind-blown snow lies on it, 0 to 1) and "lamps" (up to 8, each a lamp
+## whose light lies on the ice, w how strong). Plain dark ice where Look is
+## off.
 func ice_sheet(opts := {}) -> Material:
 	var key := "ice_sheet" + str(opts)
 	if _materials.has(key):
@@ -1913,6 +1915,7 @@ func ice_sheet(opts := {}) -> Material:
 		sm.set_shader_parameter("noise_tex", _noise_texture())
 		sm.set_shader_parameter("tint", opts.get("tint", Color.WHITE))
 		sm.set_shader_parameter("dust", opts.get("dust", 0.3))
+		sm.set_shader_parameter("lamps", opts.get("lamps", PackedVector4Array()))
 		mat = sm
 	_materials[key] = mat
 	return mat
