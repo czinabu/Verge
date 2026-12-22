@@ -242,6 +242,14 @@ const SCRAP_TRIES := 60
 const SCRAP_APART := 22.0
 ## Litter's size across, so each scan lies at its real size.
 const LITTER_SIZE := {"ammo": 0.375, "box": 0.35, "crate": 0.3, "crate_long": 2.17, "wheel": 0.65, "tank": 0.77}
+## How high a gate's beam stands over the lower of its posts' feet.
+const BEAM_UP := 6.1
+## The drifted ash, as it lies on ledges, roofs and wreckage: the ground's own
+## (`PlanetTypes.ashland`).
+const ASH := Color(0.4, 0.37, 0.33)
+## The same ash lying flat on a roof: set paler, since a roof takes only the
+## low sun and none of the ground's own lift.
+const ROOF_ASH := Color(0.54, 0.5, 0.44)
 ## The colour the scans are worn in, dulled by the ash.
 const SCAN_TINT := Color(0.78, 0.74, 0.72)
 ## A dropship wreck's engine, before its `big`.
@@ -314,6 +322,7 @@ const HORDE := preload("res://worlds/ashfront/horde.gd")
 const FLARES := preload("res://worlds/ashfront/flares.gd")
 const BARRAGE := preload("res://worlds/ashfront/barrage.gd")
 const RIM_FORT := preload("res://worlds/ashfront/rim_fort.gd")
+const BURIED := preload("res://worlds/ashfront/buried.gd")
 const KIT_DRESS := preload("res://worlds/ashfront/kit_dress.gd")
 ## The burning horizon: a ring of fire-glow this far out, behind the
 ## skyline, glowing this much when quiet and in all-out war.
@@ -389,6 +398,10 @@ var _scrap := []
 var _mast: StaticBody3D
 ## Every length of wall `_add_wall` built, for the dressing to plate.
 var _walls: Array[StaticBody3D] = []
+## The gate outposts' yard walls, and their gates' posts and beams, drawn by
+## `_dress_outposts` over their boxes.
+var _yard_walls: Array[StaticBody3D] = []
+var _yard_boxes: Array[StaticBody3D] = []
 var _noise := FastNoiseLite.new()
 ## Flat ground: { at: Vector2, radius, height }.
 var _pads: Array[Dictionary] = []
@@ -1293,14 +1306,16 @@ func _build_outpost(at: Vector2, dir: Vector2, title: String) -> void:
 			continue
 		var spot := at + out * (OUTPOST_RADIUS + 0.6)
 		_add_wall(_ground(spot), Vector3(7.2, 2.4, 0.8), -angle + PI * 0.5)
+		_yard_walls.append(_walls.pop_back())
 	# The gate posts either side of the opening.
 	for side: float in [-1.0, 1.0]:
 		var post := at - dir * (OUTPOST_RADIUS + 0.6) + dir.orthogonal() * side * 4.6
 		var base := _ground(post)
-		_box(Vector3(1.0, 7.0, 1.0), base + Vector3(0, 3.0, 0), COVER_CONCRETE)
+		_yard_boxes.append(_box(Vector3(1.0, 7.0, 1.0), base + Vector3(0, 3.0, 0), COVER_CONCRETE))
 	# A beam across the post tops: the gate's sign hangs from it.
 	var beam := _box(Vector3(10.2, 0.8, 1.0), _gate_beam_at(at, dir), COVER_CONCRETE)
 	beam.rotation.y = atan2(dir.x, dir.y)
+	_yard_boxes.append(beam)
 	# The depot at the back of the yard, its terminal against the back wall.
 	_add_depot(_ground(at + dir * 7.0), dir)
 	for spot: Vector2 in [at + dir.orthogonal() * 4.0, at - dir.orthogonal() * 4.0, at - dir * 3.0]:
@@ -1321,7 +1336,7 @@ func _gate_beam_at(at: Vector2, dir: Vector2) -> Vector3:
 	var low := INF
 	for side: float in [-1.0, 1.0]:
 		low = minf(low, _ground(gate + dir.orthogonal() * side * 4.6).y)
-	return Vector3(gate.x, low + 6.1, gate.y)
+	return Vector3(gate.x, low + BEAM_UP, gate.y)
 
 
 ## Risk zones: caches pay by the zone they stand in (rooftops keep their own
@@ -2439,14 +2454,14 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_buildings, _dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_works, _dress_horizon]:
+	for step: Callable in [_dress_buildings, _dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_drifts, _dress_works, _dress_patches, _dress_horizon]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
 	Look.dressed(art)
 
 
-## The Works dressed as a working district gone dark: a teal band under each
+## The Works dressed as a working district gone dark: a worn teal stripe under each
 ## roof, a few windows still lit over the street, glazing in the sawtooth
 ## teeth, hazard-striped kick plates and railings on the catwalks and
 ## gantries, work lights in the sheds, smoke from the stacks, and the crane
@@ -2622,7 +2637,8 @@ func _dress_buildings(art: Node3D) -> void:
 		shadows.append_array(b.get("shadows", []))
 		for body: Variant in shadows:
 			if is_instance_valid(body):
-				(body as Node).get_child(1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				var shadow := (body as Node).get_child(1) as MeshInstance3D
+				shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	# The stacks are all alike: drawn together, a draw a material for all.
 	var placed: Array[Transform3D] = []
 	for stack: Array in _stacks:
@@ -2640,13 +2656,13 @@ func _building_looks(b: Dictionary) -> Dictionary:
 	# The scans carry their own colour, so the box's grey shade is only
 	# leaned on lightly: a darker or paler wall, never a painted one.
 	var shade: float = (b["tint"] as Color).v
-	var tint := Color.WHITE.lerp(Color(shade, shade, shade), 0.35)
+	var tint := Color(0.86, 0.79, 0.7) * Color.WHITE.lerp(Color(shade, shade, shade), 0.35)
 	return {
-		"concrete": Look.surface(_facade(b), {"tint": tint, "grime": 0.9}),
-		"concrete_dark": Look.surface("concrete_weathered", {"tint": tint * 0.6, "grime": 1.0}),
+		"concrete": Look.surface(_facade(b), {"tint": tint, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH}),
+		"concrete_dark": Look.surface("concrete_weathered", {"tint": tint * 0.6, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH}),
 		# A hall's steel is mostly its roller shutters: ribbed cladding.
 		"metal": Look.surface("cladding" if b.get("works", false) else "steel_rust",
-				{"tint": Color(0.75, 0.7, 0.66), "grime": 0.6}),
+				{"tint": Color(0.75, 0.7, 0.66), "grime": 0.6, "snow": 0.8, "snow_color": ROOF_ASH}),
 		"trim": Look.trim("band"),
 	}
 
@@ -2799,139 +2815,192 @@ func _add_puddle(st: SurfaceTool, lay: Transform3D, radius: float, rng: RandomNu
 		st.add_vertex(rim[(k + 1) % points])
 
 
-## Gate outposts read as a sheltered yard without any overlay: a sign hung
-## from the gate beam, its name and rule on the outer face and what waits
-## outside on the inner one; shield emitters on the post tops and lamps along
-## the walls, all in a calm green; and the line where the bubble ends, laid
-## across the gate's mouth as a lit, striped threshold between two emitter
-## bollards. The line follows the bubble's own radius, so crossing it is
-## exactly where protection stops.
+## Gate outposts read as a sheltered yard without any overlay: an iron gate
+## with its name and rule on the sign's outer face and what waits outside on
+## the inner one, caged lamps on the posts and along the walls, all in a calm
+## green; and the line where the bubble ends, laid across the gate's mouth
+## between two striped bollards. The line follows the bubble's own radius, so
+## crossing it is exactly where protection stops. Everything but the words
+## and the bollards is one mesh an outpost (`BURIED`).
 func _dress_outposts(art: Node3D) -> void:
 	var green := Color(0.4, 1.0, 0.6)
 	var glow := StandardMaterial3D.new()
-	glow.albedo_color = green * 0.3
+	glow.albedo_color = green * 0.2
 	glow.emission_enabled = true
-	glow.emission = green
-	glow.emission_energy_multiplier = 2.0
-	var plate_mat := Look.surface("metal", {"tint": Color(0.22, 0.24, 0.23), "scale": 0.5, "grime": 0.6})
+	glow.emission = Color(0.16, 1.0, 0.42)
+	glow.emission_energy_multiplier = 0.85
+	var looks := BURIED.looks(ASH, glow)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 71
+	var height := func(x: float, z: float) -> float: return terrain.height_at(x, z)
 	for node in get_children():
 		if not node.is_in_group("outpost"):
 			continue
+		if not await Look.breathe(art):
+			return
 		var at := Vector2(node.position.x, node.position.z)
 		var dir := at.normalized()
+		var ortho := dir.orthogonal()
+		var turn := Basis(Vector3.UP, atan2(dir.x, dir.y))
 		var title := str(node.get_meta("name", "Outpost")).to_upper()
 		var radius := float(node.get_meta("radius", OUTPOST_RADIUS))
-		# The sign under the beam.
+		var kit := KitMesh.new()
+		# The gate: riveted iron over the posts' and beam's boxes, a caged
+		# lamp on each post.
 		var beam := _gate_beam_at(at, dir)
-		var panel := MeshInstance3D.new()
-		var board := BoxMesh.new()
-		board.size = Vector3(7.6, 1.5, 0.16)
-		board.material = plate_mat
-		panel.mesh = board
-		panel.position = beam - Vector3(0, 1.3, 0)
-		panel.rotation.y = atan2(dir.x, dir.y)
-		art.add_child(panel)
-		for strip_y: float in [0.71, -0.71]:
-			var trim := MeshInstance3D.new()
-			var edge := BoxMesh.new()
-			edge.size = Vector3(7.6, 0.06, 0.2)
-			edge.material = glow
-			trim.mesh = edge
-			trim.position = panel.position + Vector3(0, strip_y, 0)
-			trim.rotation.y = panel.rotation.y
-			trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			art.add_child(trim)
-		# Outside (facing the field, -dir) and inside (facing the yard, +dir).
+		for side: float in [-1.0, 1.0]:
+			var post := _ground(at - dir * (radius + 0.6) + ortho * side * BURIED.POST_APART)
+			BURIED.gate_post(kit, post, turn, 6.5)
+			BURIED.bag_ring(kit, post, turn, rng)
+			var lamp := Look.lamp(green, 2.0, 14.0)
+			lamp.position = post + Vector3(0, 7.0, 0)
+			art.add_child(lamp)
+		BURIED.gate_beam(kit, beam, turn)
+		# Its words, painted on the plate. Outside (facing the field, -dir)
+		# and inside (facing the yard, +dir).
 		for face: Array in [
-				[-dir, title, "SAFE ZONE · WEAPONS LOCKED"],
-				[dir, title, "LEAVING SAFE ZONE · WEAPONS FREE PAST THE LINE"]]:
+				[-dir, "SAFE ZONE · WEAPONS LOCKED"],
+				[dir, "LEAVING SAFE ZONE · WEAPONS FREE PAST THE LINE"]]:
 			var normal: Vector2 = face[0]
 			var yaw := atan2(normal.x, normal.y)
-			var front := panel.position + Vector3(normal.x, 0, normal.y) * 0.1
-			art.add_child(_gate_label(face[1], front + Vector3(0, 0.25, 0), yaw, 56, Color(0.7, 1.0, 0.8)))
-			art.add_child(_gate_label(face[2], front + Vector3(0, -0.4, 0), yaw, 30, Color(0.9, 0.92, 0.88)))
-		# Shield emitters on the post tops: a lit head on each.
-		var ortho := dir.orthogonal()
-		for side: float in [-1.0, 1.0]:
-			var post := at - dir * (radius + 0.6) + ortho * side * 4.6
-			var top := _ground(post) + Vector3(0, 6.6, 0)
-			var head := MeshInstance3D.new()
-			var cell := CylinderMesh.new()
-			cell.top_radius = 0.35
-			cell.bottom_radius = 0.5
-			cell.height = 0.5
-			cell.material = glow
-			head.mesh = cell
-			head.position = top
-			head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			art.add_child(head)
-			var lamp := Look.lamp(green, 2.0, 14.0)
-			lamp.position = top + Vector3(0, 0.4, 0)
-			art.add_child(lamp)
-		# Lamps along the wall tops, on the yard side, every other segment.
-		for k in 12:
-			var angle := TAU * (k + 0.5) / 12.0
-			var out := Vector2.from_angle(angle)
-			if out.dot(-dir) > 0.8 or k % 2 == 1:
+			var front := beam + Vector3(normal.x, 0, normal.y) * (BURIED.SIGN.z * 0.5 + 0.01) - Vector3(0, BURIED.SIGN_DROP, 0)
+			art.add_child(_gate_label(title, front + Vector3(0, 0.16, 0), yaw, 88, Color(0.42, 0.86, 0.6)))
+			art.add_child(_gate_label(face[1], front + Vector3(0, -0.42, 0), yaw, 21, Color(0.62, 0.8, 0.68)))
+		# The yard's walls, and a green lamp on every other one.
+		for body: StaticBody3D in _yard_walls:
+			var spot := Vector2(body.position.x, body.position.z)
+			if spot.distance_to(at) > radius + 4.0:
 				continue
-			var spot := at + out * (radius + 0.6 - 0.5)
-			var fitting := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.6, 0.18, 0.22)
-			box.material = glow
-			fitting.mesh = box
-			fitting.position = _ground(spot) + Vector3(0, 2.25, 0)
-			fitting.rotation.y = -angle + PI * 0.5
-			fitting.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			art.add_child(fitting)
-		# The line where the bubble ends, across the open gate: hazard stripes
-		# with a lit edge on the yard side, laid on the ground along the arc.
+			var size := _box_size(body)
+			BURIED.blast_wall(kit, body.position - Vector3(0, size.y * 0.5 - 1.0, 0), body.basis, size.x, rng)
+			if absi(roundi((spot - at).angle() / (TAU / 12.0) - 0.5)) % 2 == 0:
+				var inward := (at - spot).normalized()
+				var lamp_at := body.position + Vector3(inward.x, 0, inward.y) * 0.42 + Vector3(0, size.y * 0.5 - 0.35, 0)
+				kit.add_box("glow", Vector3(0.6, 0.14, 0.12), Transform3D(body.basis, lamp_at))
+				kit.add_box("iron", Vector3(0.7, 0.05, 0.2), Transform3D(body.basis, lamp_at + Vector3(0, 0.11, 0)))
+		# The line where the bubble ends, across the open gate, between two
+		# striped bollards.
 		var reach := deg_to_rad(32.0)
 		var middle := (-dir).angle()
-		var pieces := 14
-		for k in pieces + 1:
-			var angle := middle - reach + 2.0 * reach * k / pieces
-			var out := Vector2.from_angle(angle)
-			var spot := at + out * radius
-			var stripe := MeshInstance3D.new()
-			var slab := BoxMesh.new()
-			slab.size = Vector3(radius * 2.0 * reach / pieces + 0.05, 0.08, 0.5)
-			slab.material = Look.trim("hazard")
-			stripe.mesh = slab
-			stripe.position = _ground(spot) + Vector3(0, 0.03, 0)
-			stripe.rotation.y = -angle + PI * 0.5
-			stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			art.add_child(stripe)
-			var lit := MeshInstance3D.new()
-			var line := BoxMesh.new()
-			line.size = Vector3(slab.size.x, 0.06, 0.12)
-			line.material = glow
-			lit.mesh = line
-			lit.position = _ground(at + out * (radius - 0.35)) + Vector3(0, 0.04, 0)
-			lit.rotation.y = stripe.rotation.y
-			lit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			art.add_child(lit)
-		# A bollard with an emitter cap at each end of the line.
+		var line := PackedVector2Array()
+		for k in 29:
+			line.append(at + Vector2.from_angle(middle - reach + 2.0 * reach * k / 28.0) * radius)
+		BURIED.ground_line(kit, "glow", line, 0.2, 0.17, height)
 		for end: float in [-1.0, 1.0]:
-			var spot := at + Vector2.from_angle(middle + end * (reach + 0.04)) * radius
-			var foot := _ground(spot)
-			var bollard := MeshInstance3D.new()
-			var pole := BoxMesh.new()
-			pole.size = Vector3(0.35, 1.3, 0.35)
-			pole.material = Look.trim("hazard")
-			bollard.mesh = pole
-			bollard.position = foot + Vector3(0, 0.6, 0)
-			bollard.set_meta("walk_through", "a slim emitter post marking the line")
-			art.add_child(bollard)
-			var cap := MeshInstance3D.new()
-			var lens := BoxMesh.new()
-			lens.size = Vector3(0.4, 0.2, 0.4)
-			lens.material = glow
-			cap.mesh = lens
-			cap.position = foot + Vector3(0, 1.35, 0)
-			cap.set_meta("walk_through", "the lamp on an emitter post")
-			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			art.add_child(cap)
+			var foot := _ground(at + Vector2.from_angle(middle + end * (reach + 0.04)) * radius)
+			var pole := art_box(Vector3(0.35, 1.3, 0.35), foot + Vector3(0, 0.6, 0), looks["hazard"], turn)
+			pole.set_meta("walk_through", "a slim emitter post marking the line")
+			art.add_child(pole)
+			kit.add_box("glow", Vector3(0.28, 0.08, 0.28), Transform3D(turn, foot + Vector3(0, 1.29, 0)))
+		# What years of coming and going left on the way out.
+		var way := -dir
+		BURIED.duckboard(kit, at + way * 7.5 + ortho * 2.2, way.rotated(0.35), 2.8, height, rng)
+		BURIED.duckboard(kit, at + way * 9.6 - ortho * 1.2, way.rotated(-0.2), 3.0, height, rng)
+		BURIED.duckboard(kit, at + way * 21.0 + ortho * 1.6, way.rotated(0.5), 2.8, height, rng)
+		BURIED.duckboard(kit, at + way * 38.0 - ortho * 2.6, way.rotated(-0.4), 3.2, height, rng)
+		for k in 7:
+			var side := -1.0 if k % 2 == 0 else 1.0
+			var spot := at + way * rng.randf_range(16.0, 42.0) + ortho * side * rng.randf_range(6.0, 13.0)
+			BURIED.wire(kit, _ground(spot), rng.randf() * TAU, rng.randf_range(1.6, 3.2), rng)
+		for k in 4:
+			BURIED.cable(kit, at + way * rng.randf_range(2.0, 34.0) + ortho * rng.randf_range(-6.0, 6.0),
+					way.rotated(rng.randf_range(-1.4, 1.4)), rng.randf_range(2.5, 5.0), height, rng)
+		for k in 5:
+			BURIED.casings(kit, at + way * rng.randf_range(4.0, 40.0) + ortho * rng.randf_range(-5.0, 5.0), 7, height, rng)
+		art.add_child(kit.node("Outpost" + title.to_pascal_case(), looks, [], true))
+		for body: StaticBody3D in _yard_boxes + _yard_walls:
+			if Vector2(body.position.x, body.position.z).distance_to(at) < radius + 4.0:
+				(body.get_child(1) as MeshInstance3D).visible = false
+
+
+## A plain dressed box, turned by `turn`.
+func art_box(size: Vector3, at: Vector3, material: Material, turn: Basis) -> MeshInstance3D:
+	var node := _slab(size, at, material)
+	node.basis = turn
+	return node
+
+
+## Ash drifted against whatever stands: the yards' walls, the buildings, the
+## burnt-out tanks and the barricades, all in one mesh wearing the ground's
+## own ash (`BURIED.drift_arrays`), so it runs into the ground round it.
+func _dress_drifts(art: Node3D) -> void:
+	var feet := []
+	for body in _walls + _yard_walls:
+		var size := _box_size(body)
+		feet.append_array(BURIED.box_feet(Vector2(body.position.x, body.position.z), Vector2(size.x, size.z + 0.4), body.rotation.y, 0.34, 1.7))
+	for b: Dictionary in _buildings:
+		if b.get("shed", false) or b.get("landmark", false):
+			continue
+		var size: Vector3 = b["size"]
+		var center: Vector3 = b["center"]
+		feet.append_array(BURIED.box_feet(Vector2(center.x, center.z), Vector2(size.x, size.z), 0.0, 0.34, 2.1))
+	for wreck: Dictionary in _wrecks:
+		if not wreck.has("at"):
+			continue
+		var base: Vector3 = wreck["at"]
+		var size: Vector3 = wreck["size"]
+		if int(wreck.get("kind", -1)) == 0:
+			# The drawn tank is narrower than its hull's box.
+			size.x *= 0.72
+		feet.append_array(BURIED.box_feet(Vector2(base.x, base.z), Vector2(size.x, size.z), float(wreck.get("yaw", 0.0)), 0.34, 2.2))
+	for piece in _cover_pieces:
+		if piece.get_meta("cover", "") == "trap":
+			continue
+		var size := _box_size(piece)
+		feet.append_array(BURIED.box_feet(Vector2(piece.position.x, piece.position.z), Vector2(size.x, size.z), piece.rotation.y, 0.26, 1.1).slice(2))
+	var height := func(x: float, z: float) -> float: return terrain.height_at(x, z)
+	# Worked out off the frame, as the scars are.
+	var arrays: Variant = await Look.off_thread(art, BURIED.drift_arrays.bind(feet, height, LAYOUT_SEED + 73))
+	if arrays == null or (arrays as Array).is_empty():
+		return
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var ash := Planet.ground_material(planet).duplicate() as Material
+	if ash is ShaderMaterial:
+		(ash as ShaderMaterial).set_shader_parameter("patch_amount", 2.0)
+	mesh.surface_set_material(0, ash)
+	var node := MeshInstance3D.new()
+	node.name = "AshDrifts"
+	node.mesh = mesh
+	node.set_meta("walk_through", "loose ash lower than a step")
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	art.add_child(node)
+
+
+## The trails worn from each gate: from the yard out over the line, and on to
+## the mouth of the Works where that is the way in, or off into the field.
+func _gate_trails() -> Array:
+	var out := []
+	var mouth := Vector2(0, WORKS_FROM)
+	for gate: Dictionary in OUTPOSTS:
+		var dir := Vector2.from_angle(TAU * (int(gate["spawn"]) + 0.5) / PLAYER_SPAWNS)
+		var at := dir * SPAWN_RING
+		var side := dir.orthogonal()
+		var path := PackedVector2Array([at + dir * 1.0 + side * 1.0, at - dir * 8.0, at - dir * 16.0 - side * 0.6, at - dir * 30.0 + side * 1.2])
+		var branch := PackedVector2Array([at - dir * 24.0 - side * 0.5, at - dir * 36.0 + side * 9.0, at - dir * 52.0 + side * 12.0])
+		if at.distance_to(mouth) < 90.0:
+			var last := path[path.size() - 1]
+			path.append_array(PackedVector2Array([last.lerp(mouth + Vector2(1.5, 8.0), 0.55) - dir * 3.0, mouth + Vector2(1.5, 3.0)]))
+		else:
+			path.append_array(PackedVector2Array([at - dir * 48.0 - side * 3.0, at - dir * 66.0 - side * 1.0]))
+		for way: PackedVector2Array in [path, branch]:
+			out.append({"path": way, "color": Color(0.255, 0.23, 0.2), "strength": 1.0, "lift": 0.13})
+	return out
+
+
+## The Works' field walls held against the front: windows boarded up, holes
+## plated over and sandbags along their feet, one mesh for them all.
+func _dress_patches(art: Node3D) -> void:
+	var kit := KitMesh.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 79
+	for hall: Dictionary in WORKS_HALLS:
+		if hall.get("shed", false):
+			continue
+		var side: float = hall["side"]
+		var size := Vector3(hall["depth"], hall["height"], float(hall["from"]) - float(hall["to"]))
+		BURIED.patch_hall(kit, Vector3(side * (WORKS_STREET + size.x * 0.5), _works_level(), (float(hall["from"]) + float(hall["to"])) * 0.5), size, side, rng)
+	art.add_child(kit.node("WorksPatches", BURIED.looks(ASH, Look.trim("orange"))))
 
 
 ## One face of a gate sign: printed on the board, readable from its front only.
@@ -2943,6 +3012,9 @@ func _gate_label(text: String, at: Vector3, yaw: float, size: int, color: Color)
 	label.outline_size = 0
 	label.modulate = color
 	label.double_sided = false
+	# Painted on the plate, not a hologram.
+	label.set_meta("holo", false)
+	label.font = HoloText.font()
 	label.position = at
 	label.rotation.y = yaw
 	return label
@@ -3331,6 +3403,7 @@ func _dress_wrecks(art: Node3D) -> void:
 				continue
 			var tank := Look.prop("Wreck_Tank.glb", 8.8 * big, 1.0)
 			tank.transform = sat
+			_burn(tank)
 			art.add_child(tank)
 			continue
 		for part: Array in boxes:
@@ -3342,7 +3415,9 @@ func _dress_wrecks(art: Node3D) -> void:
 			return
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
 	if not approach_tanks.is_empty():
-		art.add_child(Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks))
+		var field := Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks)
+		_burn(field)
+		art.add_child(field)
 	if not kit.is_empty():
 		var looks := KitMesh.trims(Color(0.7, 0.64, 0.58))
 		looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
@@ -3390,7 +3465,18 @@ func _dress_wrecks(art: Node3D) -> void:
 	_ground_strips(art, furrows, 2.2, Look.trim("scorch"), 0.04)
 
 
-## Every wall (outposts, camps, the breach line, the hill's ring, the drop
+## A wreck burnt out years ago: every part of it one rusted steel, darker
+## than any paint, with the ash lying on whatever faces up.
+func _burn(wreck: Node3D) -> void:
+	if wreck == null:
+		return
+	var rust := Look.surface("steel_rust", {"tint": Color(0.36, 0.24, 0.18), "scale": 0.4, "metal": 0.25, "grime": 0.8,
+			"snow": 0.8, "snow_patchy": 0.5, "snow_color": ROOF_ASH})
+	for found in wreck.find_children("*", "GeometryInstance3D", true, false):
+		(found as GeometryInstance3D).material_override = rust
+
+
+## Every wall (the other drop points, camps, the breach line, the hill's ring, the drop
 ## points' cover) and every steel plate faced in kit wall panels, all in
 ## one mesh, the walls' tops decked where they are thick enough.
 func _dress_walls(art: Node3D) -> void:
@@ -3591,9 +3677,9 @@ func _dress_scars(art: Node3D) -> void:
 		var at := Vector2(rng.randf_range(-FIELD, FIELD), rng.randf_range(-FIELD, FIELD))
 		if at.length() < CORE_RADIUS or _crack_blocked(at, 4.0):
 			continue
-		var grey := rng.randf_range(0.3, 0.4)
+		var grey := rng.randf_range(0.33, 0.37)
 		marks.append({"at": at, "radius": rng.randf_range(7.0, 18.0), "stretch": Vector2(rng.randf_range(1.6, 2.8), 1.0),
-				"turn": wind.angle() + rng.randf_range(-0.3, 0.3), "color": Color(grey, grey * 0.97, grey * 0.95),
+				"turn": wind.angle() + rng.randf_range(-0.3, 0.3), "color": Color(grey, grey * 0.94, grey * 0.88),
 				"strength": rng.randf_range(0.55, 0.9), "lift": 0.05})
 	for crater: Dictionary in _craters:
 		if not await Look.breathe(art):
@@ -3601,7 +3687,7 @@ func _dress_scars(art: Node3D) -> void:
 		var at: Vector2 = crater["at"]
 		var radius: float = crater["radius"]
 		# The thrown-out ring, then the burnt bowl over it.
-		marks.append({"at": at, "radius": radius * 1.75, "color": Color(0.36, 0.33, 0.31), "strength": 0.75, "lift": 0.07})
+		marks.append({"at": at, "radius": radius * 1.75, "color": Color(0.26, 0.22, 0.185), "strength": 0.75, "lift": 0.07})
 		marks.append({"at": at, "radius": radius * 1.05, "color": Color(0.2, 0.18, 0.17), "kind": GroundDress.BURNT,
 				"strength": 1.0, "lift": 0.1})
 		# Clods and chunks flung over the lip.
@@ -3672,6 +3758,7 @@ func _dress_scars(art: Node3D) -> void:
 		for k in rng.randi_range(2, 6):
 			var spot := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 5.0)
 			pieces.append([["chunk", "rod", "plate"][rng.randi() % 3], _debris_at(spot, rng, rng.randf_range(0.2, 0.45))])
+	marks.append_array(_gate_trails())
 	_litter(pieces)
 	if not await Look.breathe(art):
 		return
@@ -3788,10 +3875,10 @@ func _dress_cracks(art: Node3D) -> void:
 	# A charred bed under each crack, then the glow in it, widest at the core.
 	if not await Look.breathe(art):
 		return
-	_ground_strips(art, lines, 3.6, Look.trim("scorch"), 0.06, true)
+	_ground_strips(art, lines, 2.6, Look.trim("scorch"), 0.06, true)
 	if not await Look.breathe(art):
 		return
-	_ground_strips(art, lines, 1.0, Look.trim("crack"), 0.1, true)
+	_ground_strips(art, lines, 0.4, Look.trim("crack"), 0.1, true)
 
 
 ## The supply roads: packed, rutted tracks, so the way an army came and went

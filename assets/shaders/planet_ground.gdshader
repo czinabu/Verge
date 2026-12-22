@@ -66,6 +66,14 @@ uniform float patch_edge = 0.06;
 // Patches gather low: 0 anywhere, 1 only in hollows under `patch_low_at` metres.
 uniform float patch_low = 0.0;
 uniform float patch_low_at = 0.0;
+// Patches laid by the wind (ash, sand): their edge torn this far by fine
+// noise, and lit as if they stood this proud of the ground under them.
+uniform float patch_torn = 0.0;
+uniform float patch_drift = 0.0;
+// How much of the patches' scanned relief shows (1 all of it).
+uniform float patch_bump = 1.0;
+// Whether a glowing planet's patches are molten and light themselves.
+uniform float patch_molten = 1.0;
 
 // Rock strata: bands this many metres apart, this strong.
 uniform float strata_every = 3.0;
@@ -78,6 +86,9 @@ uniform float ripples = 0.0;
 uniform float cracks = 0.0;
 uniform vec3 crack_glow : source_color = vec3(0.0);
 uniform float crack_energy = 0.0;
+// How much wider the ground that cracks reaches (0 only the noise's highest
+// spots, which patches cover first where they lie thick).
+uniform float crack_reach = 0.0;
 // Glitter on the cap (snow, salt), and a wet sheen in the patches.
 uniform float sparkle = 0.0;
 uniform float patch_wet = 0.0;
@@ -201,7 +212,7 @@ void fragment() {
 		float cn = texture(noise_tex, wpos.xz * 0.043 + 0.61).r;
 		float width = 0.012 + 0.012 * smoothstep(0.6, 0.85, big);
 		crack = 1.0 - smoothstep(0.0, width, abs(cn - 0.5));
-		crack *= smoothstep(0.5, 0.68, big + fine * 0.15) * smoothstep(0.85, 0.95, n.y) * cracks;
+		crack *= smoothstep(0.5, 0.68, big + crack_reach + fine * 0.15) * smoothstep(0.85, 0.95, n.y) * cracks;
 		base = mix(base, base * 0.25, crack);
 	}
 
@@ -209,7 +220,7 @@ void fragment() {
 	float pmask = 0.0;
 	vec3 pc = vec3(0.0);
 	if (patch_amount > 0.0) {
-		float field = big * 0.55 + mid * 0.45;
+		float field = big * 0.55 + mid * 0.45 + (fine - 0.5) * patch_torn;
 		float lowness = patch_low > 0.0 ? smoothstep(patch_low_at + 3.0, patch_low_at - 2.0, wpos.y) : 1.0;
 		float lift = 1.0 - patch_amount;
 		pmask = smoothstep(lift, lift + patch_edge, field) * mix(1.0, lowness, patch_low);
@@ -293,19 +304,29 @@ void fragment() {
 	if (w_patch > 0.003) {
 		if (textured.w > 0.5) {
 			pc *= scan_detail(patch_albedo, wpos, n, tile.w, far);
-			nrm += bi_normal(patch_normal, wpos / tile.w, n, s) * w_patch;
+			nrm += bi_normal(patch_normal, wpos / tile.w, n, s * patch_bump) * w_patch;
 		} else {
 			nrm += n * w_patch;
 		}
 	}
 	nrm = normalize(nrm);
+	if (patch_drift > 0.0 && near > 0.01) {
+		// The drifts' own swell: the slope of the noise that lays them.
+		float mx = texture(noise_tex, (wpos.xz + vec2(0.9, 0.0)) * 0.021 + 0.37).r - mid;
+		float mz = texture(noise_tex, (wpos.xz + vec2(0.0, 0.9)) * 0.021 + 0.37).r - mid;
+		float fx = texture(noise_tex, (wpos.xz + vec2(0.35, 0.0)) * 0.11 + wpos.y * 0.05).r - fine;
+		float fz = texture(noise_tex, (wpos.xz + vec2(0.0, 0.35)) * 0.11 + wpos.y * 0.05).r - fine;
+		// Steepest where a drift ends over bare earth.
+		float lip = 1.0 + 2.0 * pmask * (1.0 - pmask) * 4.0;
+		nrm = normalize(nrm - vec3(mx * 3.0 + fx, 0.0, mz * 3.0 + fz) * patch_drift * lip * near * (w_patch + w_base * 0.4));
+	}
 
 	vec3 col = (base * w_base + pc * w_patch + rc * w_rock + cc * w_cap) * grain;
 	float rough = base_rough * w_base + mix(patch_rough, 0.08, patch_wet) * w_patch
 		+ rock_rough * w_rock + cap_rough * w_cap;
-	EMISSION += crack_glow * crack_energy * crack * smoothstep(0.62, 0.8, big) * w_base;
+	EMISSION += crack_glow * crack_energy * crack * smoothstep(0.62, 0.8, big + crack_reach) * w_base;
 	// A molten patch lights itself.
-	EMISSION += crack_glow * crack_energy * w_patch * 0.35 * step(0.001, crack_energy) * smoothstep(0.4, 0.8, fine);
+	EMISSION += crack_glow * crack_energy * w_patch * patch_molten * 0.35 * step(0.001, crack_energy) * smoothstep(0.4, 0.8, fine);
 
 	if (sparkle > 0.0) {
 		vec3 v = normalize(CAMERA_POSITION_WORLD - wpos);

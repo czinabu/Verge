@@ -21,6 +21,11 @@ const MARK_SHADER := preload("res://assets/shaders/ground_mark.gdshader")
 const PLAIN := 0.0
 const BURNT := 1.0
 const GLAZED := 2.0
+## Wheel ruts and boot prints along a "path" (`_trail`).
+const TRAIL := 3.0
+## A trail's half width, and the metres between its cross sections.
+const TRAIL_HALF := 1.3
+const TRAIL_STEP := 0.8
 
 ## Metres between rings of a mark's disc, so it follows the ground's bumps.
 const MARK_STEP := 1.4
@@ -60,7 +65,9 @@ const DEBRIS_REACH := 150.0
 ## "stretch" (Vector2, x along "turn" radians, for a long drift or a
 ## skid) and "lift" (metres over the ground, `MARK_LIFT` by default: one
 ## mark laid over another lies a little higher, or the two flicker). `height_of(x, z)` is the ground's height. `detail` is a texture
-## folder in assets/textures whose scan marks the colour.
+## folder in assets/textures whose scan marks the colour. A mark with a
+## "path" (PackedVector2Array) instead of "at" and "radius" is a trail worn
+## along it, fading out over its last "fade" metres at each end.
 static func marks(list: Array, height_of: Callable, detail := "Ground110", tear := 0.55) -> MeshInstance3D:
 	return marks_from(mark_arrays(list, height_of), detail, tear)
 
@@ -75,8 +82,13 @@ static func mark_arrays(list: Array, height_of: Callable) -> Array:
 	var tangents := PackedFloat32Array()
 	var colors := PackedColorArray()
 	var tags := PackedVector2Array()
+	var ways := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for mark: Dictionary in list:
+		if mark.has("path"):
+			ways.resize(verts.size())
+			_trail(mark, height_of, verts, normals, tangents, colors, tags, ways, indices)
+			continue
 		var at: Vector2 = mark["at"]
 		var radius: float = mark["radius"]
 		var stretch: Vector2 = mark.get("stretch", Vector2.ONE)
@@ -118,8 +130,52 @@ static func mark_arrays(list: Array, height_of: Callable) -> Array:
 	arrays[Mesh.ARRAY_TANGENT] = tangents
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = tags
+	if not ways.is_empty():
+		ways.resize(verts.size())
+		arrays[Mesh.ARRAY_TEX_UV2] = ways
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return arrays
+
+
+## A trail draped along `mark["path"]`: strips across it every `TRAIL_STEP`,
+## each vertex told how far it is from the middle and along the way.
+static func _trail(mark: Dictionary, height_of: Callable, verts: PackedVector3Array, normals: PackedVector3Array,
+		tangents: PackedFloat32Array, colors: PackedColorArray, tags: PackedVector2Array, ways: PackedVector2Array,
+		indices: PackedInt32Array) -> void:
+	var curve := Curve2D.new()
+	curve.bake_interval = 0.4
+	var path: PackedVector2Array = mark["path"]
+	for i in path.size():
+		# Smoothed through its points, as wheels turn.
+		var pull := (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]) * 0.2
+		curve.add_point(path[i], -pull, pull)
+	var length := curve.get_baked_length()
+	var steps := maxi(int(length / TRAIL_STEP), 2)
+	var fade := float(mark.get("fade", 6.0))
+	var color: Color = mark["color"]
+	var strength := float(mark.get("strength", 1.0))
+	var lift := float(mark.get("lift", MARK_LIFT))
+	var across := 6
+	var first := verts.size()
+	for i in steps + 1:
+		var d := length * i / steps
+		var p := curve.sample_baked(d)
+		var way := (curve.sample_baked(minf(d + 0.5, length)) - curve.sample_baked(maxf(d - 0.5, 0.0))).normalized()
+		var shows := strength * smoothstep(0.0, fade, minf(d, length - d) + 0.01)
+		for s in across + 1:
+			var x := lerpf(-TRAIL_HALF, TRAIL_HALF, float(s) / across)
+			_mark_vertex(p + way.orthogonal() * x, height_of, lift, verts, normals, tangents)
+			colors.append(Color(color, shows))
+			tags.append(Vector2(0.37, TRAIL))
+			ways.append(Vector2(x, d))
+	for i in steps:
+		for s in across:
+			var a := first + i * (across + 1) + s
+			var b := a + across + 1
+			for tri: Array in [[a, a + 1, b], [a + 1, b + 1, b]]:
+				# Wound to face up whichever way the path runs.
+				var up := (verts[tri[1]] - verts[tri[0]]).cross(verts[tri[2]] - verts[tri[0]]).y
+				indices.append_array(tri if up < 0.0 else [tri[0], tri[2], tri[1]])
 
 
 ## The marks' node from `mark_arrays`.

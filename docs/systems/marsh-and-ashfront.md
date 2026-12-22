@@ -262,8 +262,30 @@ date in the same PR.
   spills of broken concrete by the buildings and craters. Its own RNG, so the rest
   of the dressing never shifts. The roads, ruts and scorched beds under the
   cracks wear scanned ground (`Look.trim` "track", "rut", "scorch"), not
-  flat paint. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a
+  flat paint. The marks are `ground_mark.gdshader`'s: a trail (`"path"` in
+  a mark: tyre ruts and boot prints from each gate, `_gate_trails`) is one
+  more strip in the same mesh, not a draw. Check with `--ashfront-only` (`ASH_VIEWS=field,runway` for a
   few views).
+- Ashfront is the "buried front" (Caleb's pick, 22 Dec 2026): an army dug
+  in for years while ash buries it, with riveted iron gates. The pieces are
+  built in `worlds/ashfront/buried.gd` and hung by `_dress_outposts` (the
+  gates and yards), `_dress_drifts` (ash against walls, buildings, wrecks
+  and barricades), `_dress_patches` (the Works' boarded windows, plates and
+  sandbags) and `_burn` (tank wrecks as rusted steel with ash on top).
+  Rules that keep it looking right: ash is a dirty, warm mid-grey, never
+  pale or blue, or it reads as snow (`ASH`, `ROOF_ASH`, the ashland's
+  `patch_a`); it lies torn over dark churned earth and does not glow
+  (`patch_molten` 0); glowing cracks are few, thin and only in bare earth;
+  shade is filled cool, so the red belongs to the sky and the fires; green
+  is only for safe ground (the gate's lamps, sign and line). Rules that keep
+  it affordable: each outpost is one merged mesh, all the drifts another,
+  all the patches another. Rules that keep it honest: every piece stays
+  within the skin of the plain box under it, except ash and litter lower
+  than a step (`DRIFT_HIGH`), and nothing hangs in a gateway under head
+  height (`hook_reach`). Checks: `ashfront_buried_tests.gd`,
+  `collision_tests.gd`; see it with `visual_check.tscn -- <dir>
+  --ash-walk-only` (`--views 01_yard_out,08_tank`), which also prints each
+  view's draws.
 - Ashfront's buildings are modelled in Blender, from code
   (`tools/blender/build_buildings.py`, the kit in `tools/blender/buildings`):
   the Foundry's, Signal Hill's and the Breach's blocks (`block.py`: storeys,

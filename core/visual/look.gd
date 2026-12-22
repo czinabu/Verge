@@ -53,6 +53,7 @@ const SURFACES := {
 	"ground": {"tex": "Ground037", "scale": 0.25},
 	"rock": {"tex": "Rock060", "scale": 0.12},
 	"ash": {"tex": "Ground110", "scale": 0.3},
+	"ash_ripple": {"tex": "Ground098", "scale": 0.3},
 	# Scanned at true size: a tile is 1 / scale metres across, so a brick
 	# is a brick's height and a cladding rib a rib's pitch.
 	"brick_old": {"tex": "Bricks097", "scale": 0.55},
@@ -1860,6 +1861,8 @@ func surface(kind: String, opts := {}) -> Material:
 		sm.set_shader_parameter("rough_mult", opts.get("rough_mult", 1.0))
 		sm.set_shader_parameter("wetness", opts.get("wetness", 0.0))
 		sm.set_shader_parameter("snow", opts.get("snow", 0.0))
+		if opts.has("snow_color"):
+			sm.set_shader_parameter("snow_color", (opts["snow_color"] as Color).srgb_to_linear())
 		sm.set_shader_parameter("grime", opts.get("grime", 0.4))
 		sm.set_shader_parameter("snow_patchy", opts.get("snow_patchy", 0.0))
 		sm.set_shader_parameter("saturation", opts.get("saturation", 0.8))
@@ -3497,13 +3500,17 @@ func trim(kind: String) -> Material:
 		return shaded
 	var mat := StandardMaterial3D.new()
 	match kind:
-		"teal", "band", "orange", "beacon", "slag", "crack":
-			var glow: Color = {"teal": Color(0.3, 0.95, 0.88), "band": Color(0.18, 0.85, 0.78), "orange": Color(1.0, 0.42, 0.1),
+		"band":
+			# A stripe of old teal paint, worn to the steel: it never glows.
+			return _keep(key, surface("metal", {"tint": Color(0.3, 0.72, 0.7), "metal": 0.1, "grime": 0.7,
+					"saturation": 1.0, "scale": 0.5}))
+		"teal", "orange", "beacon", "slag", "crack":
+			var glow: Color = {"teal": Color(0.3, 0.95, 0.88), "orange": Color(1.0, 0.42, 0.1),
 					"beacon": Color(1.0, 0.1, 0.06), "slag": Color(1.0, 0.36, 0.08), "crack": Color(1.0, 0.3, 0.05)}[kind]
-			mat.albedo_color = glow * 0.25 if kind in ["teal", "band", "orange", "beacon"] else Color(0.25, 0.06, 0.02)
+			mat.albedo_color = glow * 0.25 if kind in ["teal", "orange", "beacon"] else Color(0.25, 0.06, 0.02)
 			mat.emission_enabled = true
 			mat.emission = glow
-			mat.emission_energy_multiplier = {"teal": 1.6, "band": 0.55, "orange": 2.4, "beacon": 7.0, "slag": 2.6, "crack": 1.1}[kind]
+			mat.emission_energy_multiplier = {"teal": 1.6, "orange": 2.4, "beacon": 7.0, "slag": 2.6, "crack": 1.1}[kind]
 			mat.roughness = 0.4
 			if kind == "beacon":
 				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

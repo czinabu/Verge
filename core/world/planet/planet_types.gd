@@ -64,15 +64,18 @@ static func ashland() -> PlanetType:
 		# (Caleb, after his Helldivers 2 shots).
 		"fog_color": Color(0.48, 0.2, 0.11), "fog_density": 0.82, "sun_scatter": 0.18,
 		"fog_depth_begin": 32.0, "fog_depth_end": 460.0, "fog_depth_curve": 0.95,
-		"fog_height": 5.0, "fog_height_density": 0.07, "haze_height": 0.28,
+		"fog_height": 5.0, "fog_height_density": 0.035, "haze_height": 0.28,
 		# A faint rim of the haze's light round a figure's edges, so a dark
 		# suit against the bright horizon is not a black cutout (`actor_rim`).
 		"actor_rim": 0.9,
 		# A low, heavy light (Caleb's "planet doom"): long shadows from a sun
 		# sunk in the smoke, deeper darks, so the fires and the moon's seams burn.
-		"sun_color": Color(0.95, 0.72, 0.58), "sun_energy": 1.5, "sun_angles": Vector3(-14, 38, 0),
-		"ambient_color": Color(0.56, 0.46, 0.42), "ambient_energy": 1.3,
-		"exposure": 1.2, "saturation": 0.85, "contrast": 1.22, "glow": 0.95,
+		"sun_color": Color(0.95, 0.8, 0.7), "sun_energy": 1.4, "sun_angles": Vector3(-14, 38, 0),
+		# Shade fills cool and never goes black, so a dark suit in it stands
+		# apart from the red (Caleb's "buried front": the red is the sky's
+		# and the fires', not on everything).
+		"ambient_color": Color(0.44, 0.45, 0.51), "ambient_energy": 2.55, "sky_fill": 0.3,
+		"exposure": 1.2, "saturation": 0.85, "contrast": 1.14, "glow": 0.95,
 	}
 	t.storm = {
 		"sky_tint": Color(0.6, 0.5, 0.45), "sky_energy": 0.45, "fog_color": Color(0.32, 0.3, 0.28),
@@ -97,13 +100,16 @@ static func ashland() -> PlanetType:
 		"field": 280.0, "field_calm": 0.8, "rim": 34.0, "rim_ramp": 140.0,
 		"craters": 70, "crater_radius": Vector2(4.0, 16.0), "crater_depth": 2.5,
 	}
-	t.surfaces = {"base": "Ground031", "rock": "Rock051", "cap": "Ground110", "patch": "Ground110"}
+	# Years of ash blown over churned dark earth (Caleb's "buried front"): a
+	# dirty, warm mid-grey, never pale enough to pass for snow. The cracks
+	# show only where the wind has bared the earth.
+	t.surfaces = {"base": "Ground110", "rock": "Rock051", "cap": "Ground110", "patch": "Ground098"}
 	t.ground = {
-		"base_a": Color(0.3, 0.25, 0.22), "base_b": Color(0.2, 0.17, 0.15), "base_rough": 0.95,
+		"base_a": Color(0.255, 0.212, 0.18), "base_b": Color(0.185, 0.152, 0.13), "base_rough": 0.95,
 		"rock_a": Color(0.3, 0.26, 0.24), "rock_b": Color(0.16, 0.13, 0.12), "rock_rough": 0.85,
 		"slope_range": Vector2(0.86, 0.7), "strata_every": 1.6, "strata": 0.4,
-		"patch_a": Color(0.4, 0.37, 0.35), "patch_b": Color(0.34, 0.31, 0.3), "patch_amount": 0.42,
-		"patch_edge": 0.3, "cracks": 0.6, "crack_glow": Color(1.0, 0.35, 0.08), "crack_energy": 0.9,
+		"patch_a": Color(0.4, 0.37, 0.328), "patch_b": Color(0.345, 0.312, 0.274), "patch_amount": 0.6,
+		"patch_edge": 0.09, "patch_torn": 0.24, "patch_drift": 1.1, "patch_bump": 0.45, "patch_molten": 0.0, "cracks": 0.8, "crack_reach": 0.2, "crack_glow": Color(1.0, 0.35, 0.08), "crack_energy": 1.6,
 		"detail_scale": 0.3, "saturation": 0.95,
 	}
 	t.horizon = {"reach": 2600.0, "peaks": 140.0}
