@@ -10,8 +10,8 @@ name: CI watchdog
 #      behind another run in their group) clear once that run goes;
 #   2. starts Tests by hand on main, or an open PR, whose newest commit has no Tests
 #      run at all 5 minutes after it was pushed (GitHub sometimes drops the
-#      pull_request event during an Actions incident). A draft without the
-#      full-ci label gets the offline tier only, as a push would.
+#      pull_request event during an Actions incident). A PR without the
+#      full-ci label gets the quick check only, as a push would.
 # The repository is public, so these runs cost no Actions minutes.
 
 on:
@@ -108,15 +108,15 @@ jobs:
                 owner, repo, workflow_id: 'tests.yml', head_sha: pr.head.sha, per_page: 1,
               });
               if (runs.data.total_count > 0) continue;
-              const full = !pr.draft || pr.labels.some((l) => l.name === 'full-ci');
-              core.notice(`Starting Tests on #${pr.number} (${pr.head.ref}): no run for ${pr.head.sha.slice(0, 7)}${full ? '' : ', offline tier only'}`);
+              const full = pr.labels.some((l) => l.name === 'full-ci');
+              core.notice(`Starting Tests on #${pr.number} (${pr.head.ref}): no run for ${pr.head.sha.slice(0, 7)}${full ? '' : ', quick check only'}`);
               try {
                 await github.rest.actions.createWorkflowDispatch({
                   owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,
-                  inputs: { offline_only: full ? 'false' : 'true' },
+                  inputs: { quick: full ? 'false' : 'true' },
                 });
               } catch (e) {
-                // A branch from before the offline_only input: start it plain.
+                // A branch from before the quick input: start it plain.
                 if (!/Unexpected inputs/.test(e.message)) { core.warning(`Dispatch on #${pr.number} failed: ${e.message}`); continue; }
                 await github.rest.actions.createWorkflowDispatch({
                   owner, repo, workflow_id: 'tests.yml', ref: pr.head.ref,

@@ -225,7 +225,8 @@ The project targets Godot 4.7 (what Caleb runs, and what CI uses).
 godot --headless --path . --import
 godot --headless --path . res://tests/test_runner.tscn   # must exit 0
 godot --headless --path . res://tests/test_runner.tscn -- --only online   # one group
-godot --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline   # fast, ~1 min
+godot --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier quick   # what a PR's Quick check runs offline (~2 min); then --tier quick-net without --fixed-fps
+godot --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline   # every offline group, ~20 min on one machine
 godot --headless --path . res://tests/test_runner.tscn -- --tier net --shard 1/4   # a quarter of the online groups (the offline tier shards the same way)
 godot --headless --path . res://tests/battle_bench.tscn -- --bots 150 --players 32   # server cost of a big battle; exits 1 over the 16.7 ms budget
 godot --headless --fixed-fps 60 --path . res://tests/frame_bench.tscn -- --look --seed 7 --save main.json   # then the same with --against main.json on a change (fails past --tolerance, 0.15), --max-hitches for frames over 50 ms
@@ -244,16 +245,20 @@ godot --fixed-fps 60 --path . res://tools/hit_bake/hit_bake.tscn   # re-bake cor
 python3 tools/human_rig/upgrade_rig.py   # lossless GLB patcher for canonical Y-up Root and 6 limb twist bones across body_*.glb and verge_*.glb
 ```
 
-CI (`.github/workflows/tests.yml`) runs the suite in two tiers. The offline
-tier (every group that never starts a server) runs on every push with
-`--fixed-fps 60`, which skips the real-time waits. The online tier (groups
-that start a server, found automatically, see "Finding and picking groups" in
-`tests/test_runner.gd`) needs real time and runs in 4 parallel shards (the offline tier too), but
-only on main, on PRs that are ready for review, and on draft PRs with the
-`full-ci` label. So before marking a PR ready: merge the latest main, add the
-`full-ci` label, and wait for "Tests passed" to report the full suite (its
-summary says "Full suite passed"; on a draft without the label it says only
-the offline tier ran). A group that starts a server must still pass when run
+CI (`.github/workflows/tests.yml`) gives a PR one job, "Quick check", in a
+few minutes: the import, every offline group that takes a second or less,
+one real online session (`online`), and every `tests/*_tests.gd` file the PR
+changed (`--tier quick` and `--tier quick-net`). A docs-only PR passes without
+running the game. A green Quick check is all a PR needs to be marked ready and
+merged. It does not run the slow groups, so while working run the ones your
+change touches yourself (`-- --groups a,b`).
+The full suite runs on main after every merge, in two tiers of 4 parallel
+shards: offline (`--fixed-fps 60`, no real-time waits) and online (groups that
+start a server, found automatically, see "Finding and picking groups" in
+`tests/test_runner.gd`, in real time); "Tests passed" sums it up. After your
+PR merges, look at main's run: if it is red because of your change, fixing it
+comes before anything else. To get the full suite before merging, add the
+`full-ci` label to the PR. A group that starts a server must still pass when run
 alone (`-- --groups name`), since shards split the groups up. After adding a
 slow group, refresh `tests/group_times.json` (`-- --times-out file.json` on a full run, or
 the `== group: Ns` lines of a CI log) so the shards stay balanced; a missing entry just counts as an average group.

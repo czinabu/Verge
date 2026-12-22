@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: PRs run one short "Quick check" job instead of the full suite; the full suite runs on main after each merge, or on a PR with the `full-ci` label. Replaces the two CI entries below.
 - 2026-12-22: Flaky gun ready-pose check fixed: a gun held ready now has one resting place (`tests/gun_rest_tests.gd`). PR #673.
 - 2026-12-22: Jetpack flying techniques: speed you keep, a dive burn on Shift + C and a last-second landing burn on Space (DESIGN.md "Techniques"). Boots, then wings, follow. Draft PR, needs full CI.
 - 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
