@@ -1,4 +1,4 @@
-"""The run cycles (the jog and the sprint), for
+"""The run cycles (the jog, the sprint and the strafes), for
 `keyer.py`, taken from motion capture of real runners.
 
 Hand-keyed cycles never looked like running (Caleb: the arms stayed up at
@@ -443,6 +443,47 @@ SPRINT_FLOOR = 0.125
 PELVIS_ROLL = -1.0
 
 
+## A strafe (`_sideways`): how far the hips, the knees and the feet turn
+## into the travel (radians, a quarter turn being all the way), and how far
+## the trunk tips into it. The hips stop short of what a waist turns with
+## the chest still on the aim; the feet come nearly the rest of the way.
+STRAFE_HIPS = 0.87
+STRAFE_KNEES = 1.1
+STRAFE_FEET = 1.2
+STRAFE_TIP = 0.07
+## How much wider apart than the run's the feet pass (m, each): seen from
+## the front they pass one ahead of the other, so they need the room.
+STRAFE_WIDEN = 0.035
+## The hips' turn is given back over the whole spine, the lower back most.
+STRAFE_UNTWIST = [("Abdomen", 0.38), ("Torso", 0.34), ("Chest", 0.28)]
+
+
+def _sideways(spec: dict, way: float) -> dict:
+	"""A run cycle keyed ahead (`_from_mocap`) made a strafe: the feet's and
+	the hips' path turned to the left (`way` 1) or the right (-1), the hips,
+	knees and feet turned most of the way after it, the chest kept ahead."""
+	keys = spec["keys"]
+
+	def turned(p: tuple) -> tuple:
+		return (p[2] * way, p[1], -p[0] * way)
+
+	for side in ("L", "R"):
+		out = STRAFE_WIDEN * (-1.0 if side == "L" else 1.0)
+		foot = keys["foot_" + side]
+		keys["foot_" + side] = [(f, turned((p[0] + out, p[1], p[2])), e) for f, p, e in foot]
+		turn = keys["foot_" + side + "_turn"]
+		keys["foot_" + side + "_turn"] = [(f, (STRAFE_FEET * way, p[1], p[2]), e) for f, p, e in turn]
+	keys["hips"] = [(f, turned(p), e) for f, p, e in keys["hips"]]
+	keys["turn"] = [(f, (p[0], p[1], -STRAFE_TIP * way), e) for f, p, e in keys["turn"]]
+	keys["pelvis"] = [(f, (p[0] + STRAFE_HIPS * way, p[1], p[2]), e) for f, p, e in keys["pelvis"]]
+	spec["untwist"] = STRAFE_UNTWIST
+	spec["knee_yaw"] = STRAFE_KNEES * way
+	# Which way it goes and which way its legs face (radians to the left),
+	# for `Locomotion`.
+	spec["marks"].update({"heading": math.pi / 2.0 * way, "legs_yaw": STRAFE_KNEES * way})
+	return spec
+
+
 # The game runs fast (`Actor.walk_speed` 6 m/s, `sprint_speed` 9.5), and a
 # body's shape changes with its speed, not only its tempo: a jogger's cycle
 # played faster looks like a jogger in a hurry, never a runner (Caleb: the
@@ -476,4 +517,25 @@ SPRINT = _from_mocap("Verge_Sprint", SPRINT_TABLE, 14, lean=0.27, pace=9.5,
 		elbow_keep=0.60, elbow_open=0.14, back_open=0.0, tuck=0.72,
 		twist=0.84, chest=0.84, bounce=1.1, pelvis=1.06)
 
-CLIPS = [RUN, SPRINT]
+
+# The strafes, at 6 m/s. Nobody shuffles sideways that fast: the hips turn
+# most of the way into the travel and the legs run, passing each other as a
+# runner's do, while the chest stays on the aim over them. The library's
+# strafe was a side shuffle at 1.5 m/s with the hips turned away from the
+# travel, played over twice as fast with the stride stretched 1.7 times: the
+# legs trailed the body and toppled it. So each is the same capture as the
+# run, its feet sent along the travel (`_sideways`), a little quicker and
+# shorter in the step than the run, the trunk upright.
+STRAFE_TABLE = _table("cmu_run", plant=0.030, stance=0.24)
+
+
+def _strafe(name: str, way: float) -> dict:
+	"""The strafe to the left (`way` 1) or the right (-1)."""
+	return _sideways(_from_mocap(name, STRAFE_TABLE, 16, lean=0.06, pace=6.0,
+			lift=0.95, knee_drive=0.10, hips_up=-0.02,
+			arm_swing=0.8, arm_ahead=0.14, arm_out=0.12, across=0.5,
+			elbow_keep=0.5, elbow_open=0.05, twist=0.7, chest=0.5,
+			bounce=0.8, pelvis=0.8, sway=0.5, ahead_share=0.5, trail=0.15), way)
+
+
+CLIPS = [RUN, SPRINT, _strafe("Verge_Strafe_L", 1.0), _strafe("Verge_Strafe_R", -1.0)]

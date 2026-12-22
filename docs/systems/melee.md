@@ -69,9 +69,10 @@ date in the same PR.
   a fist up by the face is held `fist_ahead` out in front of them and an
   elbow nearer than `elbow_clear` is bent out and down (`_eye_clear`), in
   every view. On the move the fighting stance keeps the feet
-  `Locomotion.fight_feet_apart` across the body, each leg swung out at
-  the hip, so a strafe never crosses the legs under a punch
-  (`_feet_apart`). `MeleeWeapon.build_visual` builds no blade for them, and
+  `Locomotion.fight_feet_apart` across the way the legs face, each leg
+  swung out at the hip, so the legs never tangle under a punch
+  (`_feet_apart`); a strafe's legs run along the travel and pass each
+  other clear, as a runner's do. `MeleeWeapon.build_visual` builds no blade for them, and
   `Look.weapon_model` none. Checks: `tests/unarmed_tests.gd`,
   `tests/melee_combo_feel_tests.gd`.
 - Combo feel (Caleb's Sifu-style spec, every melee weapon). A light

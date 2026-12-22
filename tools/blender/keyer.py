@@ -348,7 +348,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		if "pelvis" in keys:
 			p_yaw, p_roll = sample_point(keys["pelvis"], frame).to_tuple()[:2]
 			_turn_bone(arm, "Hips", p_yaw, 0.0, p_roll)
-			_turn_bone(arm, "Abdomen", -p_yaw, 0.0, -p_roll)
+			if "untwist" in spec:
+				# ((bone, share), ...): a big turn of the hips (a strafe's)
+				# given back over the whole spine, never all at the waist.
+				back = _body_turn(p_yaw, 0.0, p_roll).inverted()
+				for name, share in spec["untwist"]:
+					_turn_bone_by(arm, name, Quaternion().slerp(back, share))
+			else:
+				_turn_bone(arm, "Abdomen", -p_yaw, 0.0, -p_roll)
 		head_pitch = -pitch_total if spec.get("head_level", False) else 0.0
 		_turn_bone(arm, "Neck", -yaw_total * HEAD_KEEP * 0.4, head_pitch * 0.45, 0.0)
 		_turn_bone(arm, "Head", -yaw_total * HEAD_KEEP * 0.6, head_pitch * 0.55, 0.0)
@@ -419,8 +426,15 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 						# Well ahead, in the plane of the hip and the ankle where
 						# they are: the knee points ahead over the foot, never led
 						# in by the ankle's distance from the stand's wider foot.
-						hip_x = vb.bone_world(arm, "UpperLeg." + s).translation.x
-						knees[s].location = Vector(((hip_x + m.translation.x) * 0.5 + out, knee_rest[s].y, knee_rest[s].z))
+						# "knee_yaw" (radians to the left): ahead is that way
+						# instead, for legs that run across the body (a strafe).
+						hip = vb.bone_world(arm, "UpperLeg." + s).translation
+						if "knee_yaw" in spec:
+							way = Vector((math.sin(spec["knee_yaw"]), -math.cos(spec["knee_yaw"]), 0.0))
+							knees[s].location = (hip + m.translation) * 0.5 + way * 1.2
+							knees[s].location.z = knee_rest[s].z
+						else:
+							knees[s].location = Vector(((hip.x + m.translation.x) * 0.5 + out, knee_rest[s].y, knee_rest[s].z))
 					else:
 						knees[s].location = knee_rest[s] + Vector((off.x * 2.0 + out, off.y, 0.0))
 				if fk + "_turn" in keys:
@@ -543,8 +557,17 @@ def _turn_bone(arm, name: str, yaw: float, pitch: float, roll: float) -> None:
 	(positive leans back), roll about its forward."""
 	if abs(yaw) + abs(pitch) + abs(roll) < 1e-6:
 		return
+	_turn_bone_by(arm, name, _body_turn(yaw, pitch, roll))
+
+
+def _body_turn(yaw: float, pitch: float, roll: float) -> Quaternion:
+	"""The body-frame turn `_turn_bone` makes."""
+	return Quaternion(Vector((0, 0, 1)), yaw) @ Quaternion(Vector((-1, 0, 0)), pitch) @ Quaternion(Vector((0, -1, 0)), roll)
+
+
+def _turn_bone_by(arm, name: str, q: Quaternion) -> None:
+	"""Turns a bone about its head by `q` (Blender's axes)."""
 	pb = arm.pose.bones[name]
-	q = Quaternion(Vector((0, 0, 1)), yaw) @ Quaternion(Vector((-1, 0, 0)), pitch) @ Quaternion(Vector((0, -1, 0)), roll)
 	m = pb.matrix.copy()
 	head = m.translation.copy()
 	r = q.to_matrix().to_4x4()
