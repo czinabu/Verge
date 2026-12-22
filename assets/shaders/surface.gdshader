@@ -19,6 +19,9 @@ uniform float blend_amount = 0.0;
 uniform float wetness = 0.0;
 uniform float snow = 0.0;
 uniform float snow_patchy = 0.0;
+// What lies on the upward faces: snow, or a burning world's
+// ash (linear, not sRGB).
+uniform vec3 snow_color = vec3(0.83, 0.87, 0.92);
 uniform float saturation = 0.8;
 uniform float grime = 0.4;
 uniform vec3 window_glow : source_color = vec3(1.0, 0.62, 0.3);
@@ -156,7 +159,7 @@ void fragment() {
 		s = mix(s, s * smoothstep(0.32, 0.5, big * 0.75 + mid * 0.25), snow_patchy);
 		// A little frost on walls too.
 		s = max(s, snow * 0.35 * smoothstep(0.5, 0.8, big) * wall);
-		albedo = mix(albedo, vec3(0.83, 0.87, 0.92) * mix(0.85, 1.0, mid), s);
+		albedo = mix(albedo, snow_color * mix(0.85, 1.0, mid), s);
 		rough = mix(rough, 0.78, s);
 		metallic = mix(metallic, 0.0, s);
 		nrm = normalize(mix(nrm, n + (nrm - n) * 0.5, s));
