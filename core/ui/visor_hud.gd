@@ -2381,7 +2381,7 @@ func _draw_system(ink: Color, share: float, text: String, lit: bool) -> void:
 	var p := _player()
 	var rect := scope_rect()
 	var at := Vector2(rect.end.x + 22.0, rect.position.y + rect.size.y * 0.3)
-	if _clear_box.has_point(at + Vector2(20.0, 20.0)):
+	if _clear_box.has_area() and _clear_box.intersects(Rect2(at.x, at.y - 18.0, 130.0, 18.0)):
 		return
 	var width := 190.0 * _swept()
 	var glow := 0.75 + 0.25 * sin(_time * 5.0) if lit else 0.6

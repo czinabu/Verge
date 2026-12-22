@@ -2965,8 +2965,16 @@ void fragment() {
 		var box: Rect2 = card.lift.rect
 		var metre := face_size.x / pixels.x
 		var middle := (box.get_center() - Vector2(pixels) * 0.5) * metre
-		(_lift.mesh as QuadMesh).size = box.size * metre
-		_lift.position = Vector3(middle.x, -middle.y, lift_height * open) - trail * 0.6
+		# Nearer than the card, yet over its own place on it: drawn in along
+		# the line of sight, so only the trail tells how far out it floats.
+		var spot := Vector3(middle.x, -middle.y, 0.0)
+		var nearer := 1.0
+		if cam != null:
+			var eye := _holo.global_transform.affine_inverse() * cam.global_position
+			nearer = 1.0 - lift_height / maxf(eye.z, lift_height * 4.0)
+			spot = eye.lerp(spot, nearer)
+		(_lift.mesh as QuadMesh).size = box.size * metre * nearer
+		_lift.position = spot - trail * 0.6
 		_lift.material_override = _lift_mats[at]
 		var whole := Vector2(models.size)
 		_lift_mats[at].set_shader_parameter("region", Vector4(region.position.x / whole.x, region.position.y / whole.y,
@@ -4053,8 +4061,8 @@ void fragment() {
 	float h = high(at);
 	vec2 slope = vec2(high(at + vec2(reach, 0.0)) - high(at - vec2(reach, 0.0)),
 			high(at + vec2(0.0, reach)) - high(at - vec2(0.0, reach))) / (2.0 * reach * across);
-	float lit = clamp(0.5 - dot(slope, vec2(0.7)) * 0.75, 0.0, 1.0);
-	float steep = smoothstep(0.35, 1.3, length(slope));
+	float lit = clamp(0.5 - dot(slope, vec2(0.7)) * 1.3, 0.0, 1.0);
+	float steep = smoothstep(0.25, 1.1, length(slope));
 	float shade = 0.0;
 	for (int i = 1; i <= 4; i++) {
 		vec2 off = -vec2(0.7) * reach * float(i) * 1.2;
@@ -4063,7 +4071,7 @@ void fragment() {
 	float s = solid(at);
 	float px = part.z / 230.0;
 	shade = max(shade, max(solid(at - vec2(px * 1.5)), solid(at - vec2(px * 3.0))) * (1.0 - s) * 0.8);
-	vec3 c = mix(vec3(0.02, 0.1, 0.13), vec3(0.1, 0.37, 0.43), smoothstep(0.0, 1.0, h / max(tall, 1.0)));
+	vec3 c = mix(vec3(0.08, 0.23, 0.27), vec3(0.24, 0.58, 0.64), smoothstep(0.0, 0.8, h / max(tall, 1.0)));
 	c *= 0.45 + 1.15 * lit;
 	c += vec3(0.16, 0.42, 0.46) * steep * smoothstep(0.45, 0.95, lit);
 	c *= 1.0 - 0.7 * shade * (1.0 - s);

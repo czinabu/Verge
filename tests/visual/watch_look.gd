@@ -7,6 +7,7 @@ extends RefCounted
 ## graphics pick (a cloud machine starts on "Lowest").
 ##
 ##   visual_check.tscn -- <dir> --watch-look-only [--worlds frostline,ashfront]
+##       [--views first,third] [--pages weapon,map,pack]
 ##
 ## saves `<world>_<first|third>_<weapon|map|pack>.png`.
 
@@ -55,11 +56,11 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		controller.pitch = -0.05
 		p.cmd.pitch = -0.05
 		controller.wrist_raised = true
-		for view: String in ["first", "third"]:
+		for view: String in RangeShots._arg(args, "--views", "first,third").split(","):
 			controller.view_mode = PlayerController.ViewMode.FIRST if view == "first" \
 					else PlayerController.ViewMode.THIRD
 			controller.camera.make_current()
-			for page: String in ["weapon", "map", "pack"]:
+			for page: String in RangeShots._arg(args, "--pages", "weapon,map,pack").split(","):
 				controller.watch_tabs = false
 				controller.watch_focus = Hud.Wrist.SLOTS.find(page)
 				controller.watch_focus_moved = true
@@ -67,7 +68,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 				controller.weapon_pick = 0
 				controller.map_pick = 2
 				controller.pack_pick = 4
-				await v._settle(30)
+				await v._settle(12)
 				await v._shot(out_dir.path_join("%s_%s_%s.png" % [world_id, view, page]))
 		raid.queue_free()
 		await v._settle(5)
