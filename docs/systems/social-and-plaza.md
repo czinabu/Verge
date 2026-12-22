@@ -168,7 +168,8 @@ date in the same PR.
   both pillars (`GateLook.crest`, an emblem picked from the planet's
   weather). Where `Look` draws, the frame is ChatGPT's model
   (`assets/buildings/plaza/gate.glb`, three levels at 40 and 110 m); its
-  glow strips take the world's colour. Collision never comes from the
+  glow strips take the world's colour, and the world's name stands on a dark
+  plate over the lintel's bar of trim (`_gate_name`). Collision never comes from the
   model: `GATE_SOLIDS` (copied from its guide boxes, checked by
   `tests/astra_models_tests.gd`, opening kept clear) are built everywhere,
   and without `Look` the old box frame is drawn over them. A sealed arch is barred with clamped beams over blast doors

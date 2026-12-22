@@ -217,7 +217,8 @@ func _process(delta: float) -> void:
 	if p.is_dead:
 		var places := drop_choices(raid, p).size()
 		var landing := "Wheel or 1-%d: pick where to land      " % places if places > 1 else ""
-		_prompt.text = landing + "Click or Enter: drop back in      L: go home" if _redeploy_wait <= 0.0 \
+		_prompt.text = landing + "Click or %s: drop back in      %s: go home" % [
+				PhoneScript.key_name("redeploy"), PhoneScript.key_name("sign_out")] if _redeploy_wait <= 0.0 \
 				else "Dropping back in in %d..." % ceili(_redeploy_wait)
 		if _death_result.is_empty():
 			_prompt.text = ""
@@ -226,9 +227,11 @@ func _process(delta: float) -> void:
 		var left := ceili(state.sign_out_left) if state != null and state.sign_out_left >= 0.0 else 0
 		var door := waiting_door(raid) if left <= 0 else ""
 		if door != "":
-			_prompt.text = "Walk through the portal to %s   L to cancel" % Portal.title_of(door)
+			_prompt.text = "Walk through the portal to %s   %s to cancel" % [Portal.title_of(door),
+					PhoneScript.key_name("sign_out")]
 		else:
-			_prompt.text = ("Signing out  %d s   L to cancel" % left) if left > 0 else "Signing out...   L to cancel"
+			_prompt.text = ("Signing out  %d s" % left if left > 0 else "Signing out...") \
+					+ "   %s to cancel" % PhoneScript.key_name("sign_out")
 	elif banking > 0.0:
 		_prompt.text = "Banking your backpack  %d%%" % roundi(banking * 100.0)
 	elif p.heal_time_left > 0.0:
@@ -236,7 +239,7 @@ func _process(delta: float) -> void:
 	else:
 		# On a vehicle, F gets you off, so nothing else is offered.
 		var target := p.find_interactable() if p.vehicle == null else null
-		_prompt.text = target.get_prompt() if target else reload_prompt(p)
+		_prompt.text = with_keys(target.get_prompt()) if target else reload_prompt(p)
 		if _prompt.text == "" and not (controller != null and controller.wrist_raised):
 			_prompt.text = tour_hint
 
@@ -506,11 +509,11 @@ static func watch_slots(p_raid: Raid, p: Actor, picked_toy := 0, pack_name := ""
 				int(picks.get("mission", 0)), bool(picks.get("mission_open", false))))
 	# A click (or L) starts or cancels the sign-out.
 	if leaving >= 0.0:
-		slots.append(_slot("leave", "", "Signing out · cancel", ["click", "key:L"], leaving, false, true))
+		slots.append(_slot("leave", "", "Signing out · cancel", ["click", key_cap("sign_out")], leaving, false, true))
 	elif banking > 0.0:
 		slots.append(_slot("leave", "", "Banking", [], banking, false, true))
 	else:
-		slots.append(_slot("leave", banked_value(p), "Sign out" + banked_line(p), ["click", "key:L"], -1.0, false, false))
+		slots.append(_slot("leave", banked_value(p), "Sign out" + banked_line(p), ["click", key_cap("sign_out")], -1.0, false, false))
 	slots.append(abandon_slot(p_raid, p, float(picks.get("abandon", -1.0))))
 	return slots
 
@@ -705,7 +708,7 @@ static func map_slot(where: String, targets: Array, picked: int, way: Dictionary
 	var lines: Array[String] = []
 	for target_at: Dictionary in targets:
 		var note := str(target_at.get("note", ""))
-		lines.append("%s%s  %s" % [target_at.title, " · " + note if note != "" else "",
+		lines.append("%s%s\t%s" % [target_at.title, " · " + note if note != "" else "",
 				bearing_text(p.global_position, target_at.at)])
 	slot["panel"] = lines
 	slot["panel_at"] = at
@@ -804,6 +807,21 @@ static func can_drop_here(p_raid: Raid) -> bool:
 	return p_raid != null and p_raid.world != null and not p_raid.world.safe_zone and p_raid.world.gear_at_risk
 
 
+## A world prompt as this player reads it: things in the world write "[F]"
+## for the interact key, whatever it is bound to (they know nothing of a
+## player's settings, and a server may have written the line), and it is
+## put right here, where it is shown.
+static func with_keys(text: String) -> String:
+	return text.replace("[F]", "[%s]" % PhoneScript.key_name("interact")) if text.contains("[F]") else text
+
+
+## The colour a word of light is drawn in, so it reads against a bright sky:
+## `color` taken `white` of the way to white and a little more solid. The
+## visor, the watch and the pop-ups all letter their words with it.
+static func word_ink(color: Color, white: float) -> Color:
+	return Color(color.lerp(Color(0.95, 1.0, 1.0), white), minf(color.a * 1.15, 1.0))
+
+
 ## The key cap hint ("key:F") for input action `action`, read from the keys
 ## as bound, so a rebound key shows its own letter.
 static func key_cap(action: String) -> String:
@@ -816,14 +834,26 @@ static func key_cap(action: String) -> String:
 	return "key:F"
 
 
-## One line of the opened pack list: the item and its worth, and for gear
-## the watch can put on, the slot it goes in.
+## One line of the opened pack list, its columns split by tabs
+## (`Card._draw_panel`): the item, for gear the watch can put on the slot it
+## goes in, and its worth.
 static func pack_line(item: String) -> String:
-	var line := "%s  %d" % [ItemDB.item_name(item), ItemDB.total_value([item])]
+	var goes := ""
 	if Loadout.wearable_from_pack(item):
 		var slot := Loadout.weapon_slot(item) if Loadout.summonable(item) else Loadout.slot_of(item)
-		line += "  · %s" % Loadout.SLOT_NAMES.get(slot, slot)
-	return line
+		goes = str(Loadout.SLOT_NAMES.get(slot, slot)).trim_suffix(" weapon")
+	return "%s\t%s\t%d" % [ItemDB.item_name(item), goes, ItemDB.total_value([item])]
+
+
+## `text` as it fits in `width` pixels at `font_size`: whole, or cut short
+## with "..." after it.
+static func cut_to(font: Font, text: String, width: float, font_size: int) -> String:
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+		return text
+	var kept := text
+	while kept != "" and font.get_string_size(kept.strip_edges() + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+		kept = kept.left(-1)
+	return kept.strip_edges() + "..."
 
 
 ## A click on the opened map's target: it becomes your waypoint, or stops
@@ -1569,7 +1599,8 @@ static func death_text(result: Dictionary, wait: float, drops: Array = [], picke
 			for i in drops.size():
 				lines.append("%s%d: %s, %s" % [DEATH_PICK if i == at else "    ", i + 1, drops[i].title, drops[i].note])
 			lines.append("")
-		lines.append("Click or Enter: drop back in      L: return to the hub")
+		lines.append("Click or %s: drop back in      %s: return to the hub" % [
+				PhoneScript.key_name("redeploy"), PhoneScript.key_name("sign_out")])
 	return "\n".join(lines)
 
 
@@ -1747,7 +1778,7 @@ func _on_radio(actor: Actor, from: String, text: String) -> void:
 
 
 func _on_notice(text: String) -> void:
-	_log(text, 4.0)
+	_log(with_keys(text), 4.0)
 	var sound := notice_sound(text)
 	if sound != "":
 		Sfx.play(sound)
@@ -2357,10 +2388,11 @@ void fragment() {
 	var tp_screen := 0.34
 	var tp_lift := 0.06
 	var tp_backing := 0.75
-	## From the eyes the card has a fainter dark glass of its own (Caleb's
-	## "a bit less transparent on both views"): the world still shows
-	## through, but a bright sky or a fire behind no longer washes it out.
-	var fp_backing := 0.4
+	## From the eyes the card has the same dark glass (Caleb's "a bit less
+	## transparent on both views", and his pick of readable text first): the
+	## world still shows through, but a bright sky or a fire behind no longer
+	## washes it out.
+	var fp_backing := 0.75
 	## How far, in metres at the head, the card keeps clear of the head and
 	## helmet from the camera's view.
 	var head_clearance := 0.05
@@ -2384,7 +2416,7 @@ void fragment() {
 	var map_grow := 1.4
 	var _grow := 1.0
 	## How deep the card's scan lines run (the shader's `line_depth`).
-	var line_depth := 0.08
+	var line_depth := 0.03
 	## Seconds the card takes to open or close.
 	var raise_time := 0.18
 
@@ -3249,9 +3281,15 @@ void fragment() {
 		extends Control
 
 		const INK := Color(0.6, 1.0, 1.0)
+		## The room an opened list keeps for its last column, in pixels.
+		const COLUMN_END := 58.0
 		## The dark rim round the card's text (`_text`): how wide, in pixels,
 		## and its colour.
-		const TEXT_RIM := 5
+		const TEXT_RIM := 6
+		## How far toward white the card's words go: its own colour most of
+		## the way, a warm alert less, so it stays warm (`Hud.word_ink`).
+		const WORD_WHITE := 0.6
+		const WORD_WHITE_TINTED := 0.3
 		const RIM_COLOR := Color(0.0, 0.035, 0.05, 0.9)
 		## The card's plate: the dark glass the lines are drawn on.
 		const PLATE := Color(0.0, 0.08, 0.1, 0.72)
@@ -3297,6 +3335,7 @@ void fragment() {
 		## card's dark glass, not a box.
 		func _text(font: Font, at: Vector2, text: String, align: HorizontalAlignment, width: float, font_size: int,
 				color: Color) -> void:
+			color = Hud.word_ink(color, WORD_WHITE if Color(color, 1.0).is_equal_approx(INK) else WORD_WHITE_TINTED)
 			draw_string_outline(font, at, text, align, width, font_size, TEXT_RIM,
 					Color(RIM_COLOR, RIM_COLOR.a * color.a))
 			draw_string(font, at, text, align, width, font_size, color)
@@ -3351,10 +3390,14 @@ void fragment() {
 				_draw_panel(Rect2(Vector2(20.0, top + 8.0), Vector2(w - map_side - 50.0, h - top - 70.0)), open_slot)
 				icons = 0
 			elif not panel.is_empty():
-				_draw_panel(Rect2(Vector2(w * 0.45, top + 8.0), Vector2(w * 0.55 - 24.0, h - top - 70.0)), open_slot)
-				row_w = w * 0.45
-				step = minf((row_w - 40.0) / count, 170.0)
-				left = (row_w - step * count) * 0.5
+				# The list needs the room for its columns, so only the opened
+				# icon stays beside it.
+				_draw_panel(Rect2(Vector2(w * 0.24, top + 8.0), Vector2(w * 0.76 - 20.0, h - top - 70.0)), open_slot)
+				shown.assign([focus])
+				icons = 1
+				row_w = w * 0.24
+				step = row_w - 10.0
+				left = 5.0
 			if map_side > 0.0:
 				_draw_map(Rect2(Vector2(w - map_side - 20.0, top + 4.0), Vector2(map_side, map_side)))
 			for n in icons:
@@ -3416,17 +3459,37 @@ void fragment() {
 				_text(font, Vector2(box.position.x + 10.0, y), String(slot.page).to_upper(),
 						HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 20.0, 20, Color(INK, 1.0))
 				y += 25.0
-			var row_h := 23.0
-			var fits := maxi(1, int((box.end.y - y) / row_h))
+			var row_h := 22.0
+			# `y` is the first line's foot, so one more fits than the room under it.
+			var fits := maxi(1, int((box.end.y - 5.0 - y) / row_h) + 1)
 			var first := clampi(at - fits / 2, 0, maxi(lines.size() - fits, 0)) if at >= 0 else 0
 			for i in range(first, mini(lines.size(), first + fits)):
 				var lit := i == at
 				if lit:
 					draw_rect(Rect2(Vector2(box.position.x + 4.0, y - 17.0), Vector2(box.size.x - 8.0, row_h)),
 							Color(INK, 0.22))
-				_text(font, Vector2(box.position.x + 10.0, y), str(lines[i]), HORIZONTAL_ALIGNMENT_LEFT,
-						box.size.x - 20.0, 19, Color(INK, 1.0 if lit or at < 0 else 0.82))
+				_draw_columns(font, Rect2(box.position.x + 10.0, y, box.size.x - 20.0, row_h), str(lines[i]),
+						1.0 if lit or at < 0 else 0.85)
 				y += row_h
+
+		## One line of a panel from `box`'s corner, its columns split by tabs:
+		## the last ends at the right edge, any between stand before it, and
+		## the first has what is left, cut with "..." where it is too long.
+		func _draw_columns(font: Font, box: Rect2, line: String, alpha: float) -> void:
+			var parts := line.split("\t")
+			var end := box.end.x
+			for i in range(parts.size() - 1, 0, -1):
+				if parts[i] == "":
+					continue
+				var wide := font.get_string_size(parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+				# The middle columns line up whatever the last one says.
+				if i < parts.size() - 1:
+					end = minf(end, box.end.x - COLUMN_END)
+				_text(font, Vector2(end - wide, box.position.y), parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 19,
+						Color(INK, alpha * (1.0 if i == parts.size() - 1 else 0.8)))
+				end -= wide + 14.0
+			_text(font, box.position, Hud.cut_to(font, parts[0], end - box.position.x, 19),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(INK, alpha))
 
 		## The small holographic map in `box`: the risk zones as faint cells,
 		## the strongpoints as diamonds (filled where your side holds one), the
@@ -3592,7 +3655,12 @@ void fragment() {
 			var line: String = summaries.get(open_tab, "")
 			if line != "":
 				y += 21.0
-				_text(font, Vector2(20, y), line, HORIZONTAL_ALIGNMENT_CENTER, w - 40, 19, Color(INK, 1.0))
+				# A full pack's line is a long one: smaller to fit, then cut.
+				var line_size := 19
+				while line_size > 16 and font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, line_size).x > w - 40.0:
+					line_size -= 1
+				_text(font, Vector2(20, y), Hud.cut_to(font, line, w - 40.0, line_size), HORIZONTAL_ALIGNMENT_CENTER,
+						w - 40, line_size, Color(INK, 1.0))
 			if popup != "":
 				y += 21.0
 				_text(font, Vector2(20, y), popup, HORIZONTAL_ALIGNMENT_CENTER, w - 40, 19,

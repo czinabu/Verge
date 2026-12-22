@@ -1016,12 +1016,12 @@ func mount(actor: Actor, behind := false, seat := -1) -> bool:
 		actor.died.connect(_on_rider_died)
 	_place_rider()
 	if seat_of(actor) >= 0 and _arm_seat(actor, seat_of(actor)):
-		actor.notice.emit("On the %s's gun. F to get off" % display_name)
+		actor.notice.emit("On the %s's gun. [F] to get off" % display_name)
 	elif seat_of(actor) >= 0:
-		actor.notice.emit(("Riding behind on %s. F to get off" if seats.size() == 1
-				else "Riding in %s. F to get off") % display_name)
+		actor.notice.emit(("Riding behind on %s. [F] to get off" if seats.size() == 1
+				else "Riding in %s. [F] to get off") % display_name)
 	else:
-		actor.notice.emit("Riding %s. F to get off" % display_name)
+		actor.notice.emit("Riding %s. [F] to get off" % display_name)
 	mounted.emit(actor)
 	return true
 
