@@ -5154,6 +5154,7 @@ func _finish_laying() -> void:
 		laid.skeleton = laid.get_path_to(_skeleton)
 		laid.skin = body.skin
 		mi.visible = false
+		mi.set_meta(WornFit.LAID, true)
 		_frame_laid.append(laid)
 
 
