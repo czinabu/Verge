@@ -42,11 +42,21 @@ static func run(t: Node) -> void:
 			var bo_gear: Array = bo.raid.player.gear_items
 			t.check(not card.is_empty() and card.all(func(line: Dictionary) -> bool: return line.id in bo_gear),
 					"you can read what another player is wearing (%d pieces)" % card.size())
-			# Bo walks; Ada sees it.
+			# Bo walks; Ada sees it. Where Bo lands round the arrival well is
+			# a little random, and straight ahead can be a planter or a
+			# bench: stopped by one, Bo turns and walks on another way.
+			var walker: Actor = bo.raid.player
 			var from := bo_seen.global_position
-			bo.raid.player.cmd.move = Vector2(0, 1)
-			await t.frames(60)
-			bo.raid.player.cmd.move = Vector2.ZERO
+			for way in 4:
+				var began := walker.global_position
+				walker.cmd.move = Vector2(0, 1)
+				await t.frames(60)
+				walker.cmd.move = Vector2.ZERO
+				if walker.global_position.distance_to(began) > 3.0:
+					break
+				walker.cmd.yaw += PI / 2.0
+				from = bo_seen.global_position
+			await t.frames(10)
 			t.check(bo_seen.global_position.distance_to(from) > 2.0, "movement is shared (%.1f m)" % bo_seen.global_position.distance_to(from))
 			# Ada aims at Bo and holds the trigger. Nothing happens.
 			var aim := (bo_seen.global_position + Vector3(0, 1.1, 0) - me.get_eye_position()).normalized()
