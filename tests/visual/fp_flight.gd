@@ -1,10 +1,11 @@
 extends RefCounted
 ## `--fp-flight-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --fp-flight-only [--move <name>] [--world <id>]` (run with `--fixed-fps
+## `-- <output_dir> --fp-flight-only [--move <name>] [--world <id>] [--plain] [--full]` (run with `--fixed-fps
 ## 60`) flies the flight rigs' moves from `flight.gd` in first person, with
 ## the HUD and the watch up: the view's bob and lean, the hologram the watch
 ## throws up, the visor's streaks and the rig at the edges of the view. Saves
-## every sixth tick's frame to `fp_flight/<move>/NNN.png`.
+## every sixth tick's frame to `fp_flight/<move>/NNN.png`, at half size
+## without `--full`. `--plain` leaves out the hologram's readouts.
 
 const Flight := preload("res://tests/visual/flight.gd")
 const MOVES := {
@@ -45,6 +46,8 @@ static func _fly(v: Node, out_dir: String, move: String, world := "ashfront") ->
 	hud.setup(raid, controller)
 	raid.add_child(hud)
 	await v._settle(30)
+	var every := 6
+	var plain := "--plain" in OS.get_cmdline_user_args()
 	# The test flies it, not the keyboard.
 	controller.set_physics_process(false)
 	controller.view_mode = PlayerController.ViewMode.FIRST
@@ -65,13 +68,20 @@ static func _fly(v: Node, out_dir: String, move: String, world := "ashfront") ->
 		controller.pitch = p.cmd.pitch
 		p.cmd.aim_dir = -p.global_basis.z
 		await v.get_tree().physics_frame
+		# Only the frames kept are drawn, which is most of the time saved.
+		RenderingServer.render_loop_enabled = tick % every == 0
 		await v.get_tree().process_frame
-		if tick % 6 != 0:
+		var holo: FlightHolo = hud.wrist._flight_holo
+		if holo != null:
+			holo.set("readouts", not plain)
+		if tick % every != 0:
 			continue
 		await RenderingServer.frame_post_draw
 		var frame := v.get_viewport().get_texture().get_image()
-		frame.resize(frame.get_width() / 2, frame.get_height() / 2)
+		if not "--full" in OS.get_cmdline_user_args():
+			frame.resize(frame.get_width() / 2, frame.get_height() / 2)
 		frame.save_png(dir.path_join("%03d.png" % (tick / 6)))
+	RenderingServer.render_loop_enabled = true
 	print("saved fp_flight/", move)
 	raid.queue_free()
 	await v._settle(2)

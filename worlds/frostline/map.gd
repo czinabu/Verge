@@ -275,8 +275,10 @@ const POSTS := [
 	{"name": "Vigil Post", "z": -200.0, "side": 1.0, "shelf": true},
 ]
 ## Heater huts on the shelves: where to warm up and something worth a look.
+## The "landmark" one, the first past the river mouth, holds a lamp out over
+## the shelf's edge so it is found from the valley floor.
 const HUTS := [
-	{"z": 205.0, "side": 1.0},
+	{"z": 205.0, "side": 1.0, "landmark": true},
 	{"z": 95.0, "side": -1.0},
 	{"z": 20.0, "side": 1.0},
 	{"z": -30.0, "side": -1.0},
@@ -374,8 +376,14 @@ var _weather: Node3D
 # Blue Divide study. Never tint the cached Glacier ground or the lake sheet.
 var _divide_rock: ShaderMaterial
 var _divide_falls: ShaderMaterial
+var _basalt_rock: ShaderMaterial
 var _divide_amount := 0.0
 var _divide_mood: Look.WarMood
+## The basalt crest over each rim along the pilot stretch: { variant, frame,
+## lift (its share of the modelled height) }.
+var _crest: Array[Dictionary] = []
+## The heaps of fallen columns at the cliffs' feet: each one's frame.
+var _talus: Array[Transform3D] = []
 ## The cold heard (view only; null where `Look` is off): the wind off the
 ## ice, the Engine's hum under it and the ice groaning far off.
 var _soundscape: Soundscape
@@ -413,6 +421,8 @@ func _ready() -> void:
 	add_child(nav_region)
 	_build_ground()
 	_build_walls()
+	_build_crest()
+	_build_talus()
 	_build_mouth()
 	_build_posts()
 	_build_huts()
@@ -752,6 +762,35 @@ const BAND_DEPTH := 6.0
 const ICEFALLS := 6
 
 
+## Shattered basalt (Caleb's pick for the pilot stretch at the river mouth):
+## all down the outer ring, the walls you see from there, both
+## walls are broken columns (`tools/blender/ice/basalt.py`) in place of the
+## layered band's pieces, piece for piece, so the solid, the ramps and the
+## shelves are the band's own.
+const BASALT_TO := MIDDLE_FROM_Z
+## The crest: a third tier of columns from the rim's back up the mountain,
+## the stretch's skyline. How far past the floor's edge its foot stands, how
+## tall it is modelled, and how high its top is in each quarter of each piece
+## along the wall (basalt.py's CREST_TOPS).
+const CREST_AT := 43.0
+const CREST_TOPS := [
+	[41.0, 46.0, 43.0, 35.0],
+	[31.0, 38.0, 44.0, 48.0],
+	[45.0, 39.0, 33.0, 37.0],
+	[42.0, 47.0, 40.0, 44.0],
+]
+## The heaps of fallen columns: how many shapes, and how high and how far out
+## from the wall a heap's solid slope runs.
+const TALUS := 3
+const TALUS_SCALE := 1.3
+const TALUS_SIZE := Vector3(5.0, 1.35, 2.7) * TALUS_SCALE
+
+
+## Whether the walls at `z` are the pilot stretch's basalt.
+static func in_basalt(z: float) -> bool:
+	return z > BASALT_TO
+
+
 ## Where a piece of the band stands: its frame, from the wall's line at `z`.
 static func band_frame(z: float, side: float, upper: bool, floor_y: float, past := -999.0) -> Transform3D:
 	var t := past if past > -999.0 else (BAND_HIGH_AT if upper else BAND_LOW_AT)
@@ -829,12 +868,19 @@ func _ramp_piece(z: float, side: float, rng: RandomNumberGenerator, variant: int
 			return
 		var rise := SHELF * (1.0 - along / RAMP_LENGTH)
 		if rise < 2.5:
+			if in_basalt(z):
+				# Too low to show a side, but the wall over it runs on.
+				_band.append({"variant": variant, "upper": false, "side": side,
+						"frame": band_frame(z, side, false, floor_at(z)), "height": SHELF + 0.2, "icefall": false,
+						"ramp": true, "body": null})
 			return
 		var frame := band_frame(z, side, false, floor_at(z), -RAMP_WIDTH - 3.4)
 		# The lip follows the ramp: its height changes along the wall.
 		var slope := -SHELF / RAMP_LENGTH * down
 		frame.basis.x += Vector3.UP * frame.basis.x.z * slope
-		var edge := {"variant": rng.randi() % BAND_LOW, "upper": false, "side": side, "frame": frame,
+		# Columns only meet laid in order; the layered pieces are mixed.
+		var edge_mixed := rng.randi() % BAND_LOW
+		var edge := {"variant": variant if in_basalt(z) else edge_mixed, "upper": false, "side": side, "frame": frame,
 				"height": rise - 0.3, "icefall": false, "ramp": true, "body": null}
 		# Solid up to the ramp's lowest point along it (a box can't slope).
 		var lowest := rise - SHELF / RAMP_LENGTH * BAND_STEP * 0.7
@@ -848,11 +894,71 @@ func _ramp_piece(z: float, side: float, rng: RandomNumberGenerator, variant: int
 		var low := maxf(rise - SHELF / RAMP_LENGTH * BAND_STEP * 0.7, 0.0)
 		if SHELF - low < 0.8:
 			return
+		var inner_mixed := rng.randi() % BAND_LOW
 		var past := SHELF_FROM * _rise_at(rise / SHELF) - 1.0
 		var inner := band_frame(z, side, false, floor_at(z) + low - 0.6, past)
-		_band.append({"variant": rng.randi() % BAND_LOW, "upper": false, "side": side, "frame": inner,
+		_band.append({"variant": variant if in_basalt(z) else inner_mixed, "upper": false, "side": side, "frame": inner,
 				"height": SHELF + 0.8 - low, "icefall": false, "ramp": true, "body": null})
 		return
+
+
+## The crest over both rims along the basalt, solid in four steps a piece as
+## its columns stand. It runs down to nothing where the basalt ends. (Nobody
+## walks up here, but a rig can reach the rim in front of it.)
+func _build_crest() -> void:
+	var z := 290.0
+	var along := 0
+	while in_basalt(z):
+		var lift := lerpf(0.35, 1.0, smoothstep(BASALT_TO - BAND_STEP, BASALT_TO + BAND_STEP * 2.5, z))
+		for side: float in [-1.0, 1.0]:
+			var variant := posmod(along if side > 0.0 else -along, CREST_TOPS.size())
+			var rim := centre(z) + side * (half_width(z) + CREST_AT - 3.0)
+			var frame := band_frame(z, side, false, terrain.height_at(rim, z) - 0.6, CREST_AT)
+			_crest.append({"variant": variant, "frame": frame, "lift": lift})
+			var lean := Basis(Vector3.RIGHT, atan(BAND_LEAN))
+			var wide := BAND_STEP * _along(frame) / 4.0
+			for k in 4:
+				var size := Vector3(wide + 0.2, float(CREST_TOPS[variant][k]) * lift + 3.0, BAND_DEPTH)
+				var local := Vector3((k - 1.5) * wide, 0.0, 0.0) \
+						+ lean * Vector3(0.0, size.y * 0.5 - 3.0, size.z * 0.5 - BAND_PROUD)
+				var body := _box(size, frame * local, ICE_WALL)
+				body.basis = frame.basis * lean
+				body.add_to_group("basalt_crest")
+		z -= BAND_STEP
+		along += 1
+
+
+## How much longer a piece is laid than modelled: by as much as the wall runs
+## slant to the valley's axis, so one piece reaches the next's start.
+static func _along(frame: Transform3D) -> float:
+	return 1.0 / maxf(absf(frame.basis.x.normalized().z), 0.5)
+
+
+## Fallen columns heaped against the basalt's foot, clear of the ramps, the
+## icefalls and the landmark hut's cables: a slope you can step up, solid
+## under the rock that is drawn. Its own RNG.
+func _build_talus() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 53
+	for piece: Dictionary in _band:
+		var frame: Transform3D = piece["frame"]
+		var z := frame.origin.z + rng.randf_range(-3.0, 3.0)
+		var skip := rng.randf() < 0.3
+		if skip or piece["upper"] or piece["ramp"] or piece["icefall"] or not in_basalt(z):
+			continue
+		var side: float = piece["side"]
+		if HUTS.any(func(h: Dictionary) -> bool: return h["side"] == side and absf(float(h["z"]) - z) < 8.0):
+			continue
+		var out := band_frame(z, side, false, 0.0)
+		var foot := out * Vector3(0.0, 0.0, -1.5)
+		out.origin.y = terrain.height_at(foot.x, foot.z)
+		_talus.append(out)
+		var tilt := Basis(Vector3.RIGHT, -atan2(TALUS_SIZE.y, TALUS_SIZE.z))
+		var size := Vector3(TALUS_SIZE.x, 1.0, Vector2(TALUS_SIZE.y, TALUS_SIZE.z).length())
+		var middle := Vector3(0.0, TALUS_SIZE.y * 0.5, -TALUS_SIZE.z * 0.5) - tilt.y * size.y * 0.5
+		var body := _box(size, out * middle, ROCK)
+		body.basis = out.basis * tilt
+		body.add_to_group("basalt_talus")
 
 
 ## Where a smoothstep reaches `share` (0 to 1): how far up the wall's foot
@@ -942,11 +1048,22 @@ func _build_posts() -> void:
 func _build_huts() -> void:
 	for hut: Dictionary in HUTS:
 		var at := shelf_point(hut["z"], hut["side"])
-		_add_hut(_ground(at), -float(hut["side"]), false)
+		_add_hut(_ground(at), -float(hut["side"]), false, hut.get("landmark", false))
 		_add_marker("spawn_cache", _ground(at) + Vector3(0, 0.1, 0))
 
 
-func _add_hut(base: Vector3, facing: float, post: bool) -> void:
+## The landmark hut's lamp arm (`tools/blender/ice/heater_hut.py`), in the
+## hut's space: its mast, its boom and the lamp at its end, each a size and
+## its middle.
+const HUT_ARM := [
+	[Vector3(0.3, 4.1, 0.3), Vector3(2.75, 5.45, 1.2)],
+	[Vector3(0.2, 0.44, 11.4), Vector3(2.75, 6.6, 5.7)],
+	[Vector3(1.2, 1.6, 1.2), Vector3(2.75, 5.3, 11.0)],
+]
+const HUT_MODEL := "res://assets/props/ice/heater_hut.glb"
+
+
+func _add_hut(base: Vector3, facing: float, post: bool, landmark := false) -> void:
 	var hut := Node3D.new()
 	hut.position = base
 	# The open side faces +X when `facing` is 1, -X when it is -1.
@@ -961,7 +1078,10 @@ func _add_hut(base: Vector3, facing: float, post: bool) -> void:
 			# The heater against the back wall.
 			[Vector3(1.4, 1.4, 0.9), Vector3(0, 0.7, -1.9)]]:
 		_box(part[0], part[1], STEEL, hut)
-	_huts.append({"at": base, "facing": facing, "height": height})
+	if landmark:
+		for part: Array in HUT_ARM:
+			_box(part[0], part[1], STEEL, hut)
+	_huts.append({"at": base, "facing": facing, "height": height, "landmark": landmark, "node": hut})
 	# Its heater warms the inside of the hut.
 	_add_warmth(base + hut.basis * Vector3(0, 0, -0.6), HEATER)
 	_add_room(base, hut.rotation.y, Vector3(6.1, height, 5.1), HUT_HEAT, HUT_LEAK)
@@ -1916,7 +2036,7 @@ func _dress() -> void:
 	# (`Look.dressing`), each step in turn.
 	var art := Look.dressing(self)
 	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon, _dress_frost,
-			_dress_walls, _dress_rocks]:
+			_dress_walls, _dress_rocks, _dress_scree]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -1988,6 +2108,14 @@ func _dress_walls(art: Node3D) -> void:
 	var ice := {}
 	var mat := Planet.ground_material(planet)
 	_divide_rock = mat.duplicate() as ShaderMaterial
+	# The basalt is the same ground with a greyer, plainer rock.
+	_basalt_rock = mat.duplicate() as ShaderMaterial
+	_basalt_rock.set_shader_parameter("rock_a", Color("454d59"))
+	_basalt_rock.set_shader_parameter("rock_b", Color("2d343e"))
+	# No layers across the columns, and less of the scan's frost.
+	_basalt_rock.set_shader_parameter("strata", 0.0)
+	_basalt_rock.set_shader_parameter("photo_detail", 0.55)
+	_basalt_rock.set_shader_parameter("cap_on_slopes", 0.02)
 	var ice_mat := Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.11})
 	_divide_falls = ice_mat.duplicate() as ShaderMaterial
 	for n in _band.size():
@@ -2001,20 +2129,28 @@ func _dress_walls(art: Node3D) -> void:
 		var upper: bool = piece["upper"]
 		var model := BAND_MODEL_HIGH if upper else BAND_MODEL_LOW
 		var lift := float(piece["height"]) / model
-		# Stretched along the wall by as much as the wall runs slant to the
-		# valley's axis, so one piece reaches the next's start.
-		var stretch := 1.0 / maxf(absf(frame.basis.x.normalized().z), 0.5)
-		var t := Transform3D(frame.basis * Basis.from_scale(Vector3(stretch, lift, 1.0)), frame.origin)
-		var name := "cliff_%s_%d" % ["high" if upper else "low", int(piece["variant"])]
+		var t := Transform3D(frame.basis * Basis.from_scale(Vector3(_along(frame), lift, 1.0)), frame.origin)
+		var name := "%s_%s_%d" % ["basalt" if in_basalt(frame.origin.z) else "cliff", "high" if upper else "low",
+				int(piece["variant"])]
 		var key := "%s:%d" % [name, int(floor(frame.origin.z / BAND_CELL))]
 		placed.get_or_add(key, []).append(t)
 		if piece["icefall"]:
 			ice.get_or_add("icefall_%d" % (ice.size() % ICE_VARIANTS), []).append(_icefall(frame, float(piece["height"])))
+	for body: Node in get_tree().get_nodes_in_group("basalt_crest"):
+		if is_ancestor_of(body):
+			(body.get_child(1) as Node3D).visible = false
+	for piece in _crest:
+		var frame: Transform3D = piece["frame"]
+		var t := Transform3D(frame.basis * Basis.from_scale(Vector3(_along(frame), piece["lift"], 1.0)), frame.origin)
+		placed.get_or_add("basalt_crest_%d:%d" % [int(piece["variant"]), int(floor(frame.origin.z / BAND_CELL))], []).append(t)
 	for key: String in placed:
 		var node := _band_field(key.get_slice(":", 0), placed[key])
 		if node != null:
 			# The glacier head keeps its own material.
-			node.material_override = _divide_rock if int(key.get_slice(":", 1)) >= -1 else mat
+			if key.begins_with("basalt"):
+				node.material_override = _basalt_rock
+			else:
+				node.material_override = _divide_rock if int(key.get_slice(":", 1)) >= -1 else mat
 			node.visibility_range_end = 1400.0
 			art.add_child(node)
 	for key: String in ice:
@@ -2039,14 +2175,90 @@ func _dress_rocks(art: Node3D) -> void:
 				(child as MeshInstance3D).visible = false
 		var t := body.global_transform
 		t.basis = t.basis.orthonormalized() * Basis.from_scale(rock["size"])
-		placed.get_or_add("boulder_%d" % (n % BOULDERS), []).append(t)
+		placed.get_or_add("boulder_%d:%d" % [n % BOULDERS, int(in_basalt(t.origin.z))], []).append(t)
 	var mat := Planet.ground_material(planet)
 	for key: String in placed:
-		var node := _band_field(key, placed[key])
+		var node := _band_field(key.get_slice(":", 0), placed[key])
 		if node != null:
-			node.material_override = mat
+			node.material_override = _basalt_rock if key.ends_with(":1") else mat
 			node.visibility_range_end = 500.0
 			art.add_child(node)
+
+
+## The basalt's litter: the heaps drawn over their solid slopes, stones no
+## higher than a step thick near the walls and round the cover rocks and thin
+## in the open, a tail of drifted snow in the lee of each cover rock, and
+## patches where the wind has worn the snow down to rock. Its own RNG.
+const STONES := 3
+
+
+func _dress_scree(art: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 97
+	var placed := {}
+	for body: Node in get_tree().get_nodes_in_group("basalt_talus"):
+		if is_ancestor_of(body):
+			(body.get_child(1) as Node3D).visible = false
+	for n in _talus.size():
+		placed.get_or_add("talus_%d" % (n % TALUS), []).append(_talus[n].scaled_local(Vector3.ONE * TALUS_SCALE))
+	var spots: Array[Vector2] = []
+	var marks: Array = []
+	# The way the wind blows: down the valley, a little across it.
+	var lee := Vector2(0.35, 1.0).normalized()
+	for rock in _rocks:
+		var body: Node3D = rock["body"]
+		if not in_basalt(body.position.z):
+			continue
+		var at := Vector2(body.position.x, body.position.z)
+		var size: Vector3 = rock["size"]
+		for k in 2:
+			spots.append(at + Vector2.from_angle(rng.randf() * TAU) * (size.x * 0.5 + rng.randf_range(0.6, 2.4)))
+		marks.append({"at": at + lee * (size.x * 0.5 + 2.6), "radius": size.x * 0.55, "stretch": Vector2(2.3, 0.75),
+				"turn": lee.angle(), "color": Color(0.88, 0.92, 0.97), "strength": 0.95, "lift": 0.07})
+	var z := 288.0
+	while in_basalt(z):
+		for side: float in [-1.0, 1.0]:
+			var on_ramp := _on_ramp(z, side)
+			for k in 3:
+				var off := (RAMP_WIDTH + 4.5 if on_ramp else 1.5) + absf(rng.randfn(0.0, 4.5))
+				spots.append(Vector2(centre(z) + side * (half_width(z) - off), z + rng.randf_range(-2.5, 2.5)))
+			spots.append(Vector2(centre(z) + side * rng.randf_range(15.0, half_width(z) - 14.0), z + rng.randf_range(-3.0, 3.0)))
+			if rng.randf() < 0.45:
+				var worn := Vector2(centre(z) + side * rng.randf_range(18.0, half_width(z) - 6.0), z)
+				var mark := {"at": worn, "radius": rng.randf_range(1.6, 3.4), "stretch": Vector2(1.9, 0.8),
+						"turn": lee.angle() + rng.randf_range(-0.2, 0.2), "color": Color(0.62, 0.67, 0.74),
+						"strength": rng.randf_range(0.35, 0.55), "lift": 0.08}
+				if _litter_clear(worn):
+					marks.append(mark)
+					spots.append(worn)
+		z -= 6.0
+	for at in spots:
+		if absf(at.x - centre(at.y)) < 13.5 or not _litter_clear(at):
+			continue
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.15))
+		placed.get_or_add("stones_%d" % (rng.randi() % STONES), []).append(Transform3D(basis, _ground(at)))
+	for key: String in placed:
+		var node := _band_field(key, placed[key])
+		if node == null:
+			continue
+		node.material_override = _basalt_rock
+		if key.begins_with("stones"):
+			node.set_meta("walk_through", "stones no higher than a step")
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		art.add_child(node)
+	art.add_child(GroundDress.marks(marks, func(x: float, zz: float) -> float: return terrain.height_at(x, zz), "Snow008A", 0.7))
+
+
+## Whether litter may lie at `at`: not on a landing spot, a depot's pad, the
+## camp or the ground a beacon is held from.
+func _litter_clear(at: Vector2) -> bool:
+	for beacon in _beacons:
+		if at.distance_to(Vector2(beacon.x, beacon.z)) < float(BEACON["radius"]) + 3.0:
+			return false
+	for side: float in [-1.0, 1.0]:
+		if at.distance_to(Vector2(centre(250.0) + side * 30.0, 250.0)) < 7.0:
+			return false
+	return at.distance_to(Vector2(_camp.x, _camp.z)) > 4.0
 
 
 func _band_field(model: String, list: Array) -> MultiMeshInstance3D:
@@ -2306,6 +2518,8 @@ func _dress_huts(art: Node3D) -> void:
 	for hut in _huts:
 		var turn := Basis(Vector3.UP, PI / 2.0 * float(hut["facing"]))
 		var base: Vector3 = hut["at"]
+		if hut["landmark"] and _dress_landmark(art, hut, turn):
+			continue
 		for k in 4:
 			var bar := _visual_box(Vector3(1.0, 0.1, 0.05), base + turn * Vector3(0, 0.4 + k * 0.25, -1.43), glow)
 			bar.basis = turn
@@ -2316,6 +2530,90 @@ func _dress_huts(art: Node3D) -> void:
 		var pipe := Look.prop("Pipe_1.glb", 2.4, 0.6)
 		pipe.position = base + turn * Vector3(2.0, float(hut["height"]) + 0.3, -1.8)
 		art.add_child(pipe)
+
+
+## The landmark hut worn as a riveted bunker over its own solid boxes, which
+## stay only to cast its shadow, with its lamp lit over the shelf's edge and
+## its cables run down the rock to the floor. False without its model.
+func _dress_landmark(art: Node3D, hut: Dictionary, turn: Basis) -> bool:
+	var amber := _glow(Color("ff640d"), 2.2)
+	var pipes := Look.surface("metal", {"tint": Color(0.16, 0.17, 0.19), "grime": 0.6, "scale": 0.4})
+	var stripe := StandardMaterial3D.new()
+	stripe.albedo_color = Color("d9a01a").darkened(0.15)
+	stripe.roughness = 0.8
+	var model := Look.building_model(HUT_MODEL, {
+		"steel": _beacon_steel(),
+		"rust": Look.surface("metal", {"tint": Color("8f7767"), "grime": 0.75, "scale": 0.35}),
+		"stripe": stripe,
+		"dark": pipes,
+		"snow": _beacon_snow(),
+		"glow": amber,
+	})
+	if model == null:
+		return false
+	var base: Vector3 = hut["at"]
+	model.transform = Transform3D(turn, base)
+	art.add_child(model)
+	for found in (hut["node"] as Node).find_children("*", "MeshInstance3D", true, false):
+		(found as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	var heat := Look.lamp(Color(1.0, 0.66, 0.36), 6.0, 10.0)
+	heat.position = base + turn * Vector3(0, 1.9, 0.4)
+	art.add_child(heat)
+	var beam := Look.lamp(Color("ff963e"), 9.0, 24.0)
+	beam.position = base + turn * ((HUT_ARM[2][1] as Vector3) + Vector3(0, -1.0, 0))
+	art.add_child(beam)
+	art.add_child(_steam(base + turn * Vector3(-2.1, 5.2, -1.9), 0.6))
+	# Three cables from the hut's foot over the lip, hanging clear of the rock.
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foot := floor_at(base.z)
+	for k in 3:
+		var x := 2.85 + k * 0.17
+		var slack := 0.25 * k
+		var curve := Curve3D.new()
+		var path: Array[Vector3] = [base + turn * Vector3(x, 0.5, 2.7)]
+		for z: float in [4.0, 6.0, 8.0, 9.6]:
+			var p := base + turn * Vector3(x + 0.25 * sin(z + k), 0.0, z)
+			# On the snow, or on the columns' tops where they stand over it.
+			var tops := foot + SHELF + 0.2 - 0.65 * clampf((9.7 - z) / 8.0, 0.0, 1.0)
+			p.y = maxf(terrain.height_at(p.x, p.z), tops) + 0.09
+			path.append(p)
+		for drop: Array in [[10.7, 12.6], [11.4, 8.5], [11.8 + slack, 4.0], [12.4 + slack, 1.0], [13.8 + slack, 0.0], [16.0, -0.2]]:
+			var p := base + turn * Vector3(x + (k - 1) * (14.0 - float(drop[1])) * 0.06, 0.0, float(drop[0]))
+			p.y = foot + float(drop[1]) if float(drop[1]) > 0.5 else terrain.height_at(p.x, p.z) + float(drop[1]) + 0.05
+			path.append(p)
+		for i in path.size():
+			var ease := (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]) / 6.0
+			curve.add_point(path[i], -ease, ease)
+		_tube(tool, curve, 0.05)
+	tool.generate_normals()
+	var cables := MeshInstance3D.new()
+	cables.name = "HutCables"
+	cables.mesh = tool.commit()
+	cables.material_override = pipes
+	cables.set_meta("walk_through", "cables thinner than a wrist")
+	cables.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	art.add_child(cables)
+	return true
+
+
+## A round tube along `curve`, `radius` thick, added to `tool`.
+static func _tube(tool: SurfaceTool, curve: Curve3D, radius: float) -> void:
+	const SIDES := 6
+	var points := curve.tessellate(3, 6.0)
+	var rings: Array[PackedVector3Array] = []
+	for i in points.size():
+		var ahead := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
+		var across := ahead.cross(Vector3.BACK).normalized()
+		var ring := PackedVector3Array()
+		for k in SIDES:
+			ring.append(points[i] + across.rotated(ahead, TAU * k / SIDES) * radius)
+		rings.append(ring)
+	for i in rings.size() - 1:
+		for k in SIDES:
+			var j := (k + 1) % SIDES
+			for p: Vector3 in [rings[i][k], rings[i + 1][k], rings[i][j], rings[i][j], rings[i + 1][k], rings[i + 1][j]]:
+				tool.add_vertex(p)
 
 
 ## The vents glow orange under their grates and steam, and the camp at the

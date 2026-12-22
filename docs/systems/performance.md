@@ -283,6 +283,22 @@ The view (each frame, on the main thread):
   the same, draws 1,863 against 1,966: the difference is on the CPU's
   side, inside this bench's run-to-run spread of about 1 ms. Everything
   inside Frostline's 10 ms median and 2,500 draws.
+- Dec 2026, Frostline's shattered basalt (the outer ring's walls as broken
+  columns with a crest over each rim, 4,200 to 7,200 triangles a piece, one
+  MultiMesh a model and 120 m; fallen columns, stones, the landmark hut),
+  reference PC, render thread, 1080p, 8 enemies (the bench ran 12), 30 s,
+  alternating with main. First person, three pairs: 7.46 ms against 7.75,
+  1% worst 18.0 to 20.4 against 14.9 to 19.8, draws 1,567 to 1,684 against
+  1,594 to 1,639. Third, two pairs: 8.68 against 8.81, 1% worst 19.8 and
+  20.4 against 16.3 and 17.9, draws 1,688 and 1,787 against 1,638 and 1,640.
+  Asked for 20 enemies (24 ran), two pairs: 9.89 against 9.26, draws 1,749.
+  Triangles up 23 to 30%, GPU at most 0.1 ms. The slowest game tick was over
+  budget: 13.7 to 15.0 ms, against 6.3 to 13.9 on main. The profiler's
+  `--spikes` put it on gunfire, not the map: `Vfx.muzzle_flash` costs about
+  9 ms a shot on both builds (a new material, meshes and light each time),
+  and the one slow profiled run had 49 shots against 15 or 16. Whether the
+  new cover makes bots shoot more was not settled. Count the shots before
+  blaming a map for a slow tick.
 - Dec 2026, the Concourse, cloud renderer (`--hub-only`, the map alone).
   Market Row's 28 displays were 1,007 meshes, 929 casting shadows: the
   plaza view drew 3,099 calls, Market Row 2,399, the skyline 2,851. Baked

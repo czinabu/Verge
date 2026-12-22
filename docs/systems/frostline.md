@@ -208,6 +208,30 @@ date in the same PR.
   up, the lake from its shore, out on its ice by the thin edge and from
   above, and a body in third person on the shelf; `--views
   river,lake_edge` shoots only those).
+- Shattered basalt (Caleb's pick for the river mouth, the art pilot): down
+  the outer ring (`BASALT_TO`, where the middle ring starts) both walls are
+  broken basalt columns, `tools/blender/ice/basalt.py`, in place of the
+  layered band's pieces, one for one. Box, ramp and shelf are the band's
+  own, so nothing moved. The pieces interlock, so they too are only ever
+  laid in order (`_ramp_piece` as well). Over each rim stands a third tier,
+  the crest (`_build_crest`, `CREST_AT`), which makes the jagged skyline: it
+  is solid in four boxes a piece, whose heights (`CREST_TOPS`) are the same
+  numbers in the map and in basalt.py; change both. A lip of snow is
+  modelled on every top with its normals turned up, because the ground
+  shader lays snow by the normal. It all wears `_basalt_rock`, the Glacier's
+  ground with a greyer rock and no strata. Heaps of fallen columns
+  (`_build_talus`, a solid slope you can walk up) lie at the walls' feet,
+  clear of the ramps, icefalls and hut; loose stones, drifts behind the
+  cover rocks and worn patches (`_dress_scree`) are view only, so no stone
+  may be higher than a step. Boxes the server knows are built in the
+  gameplay pass from their own RNG, never the layout's.
+- The landmark hut (the first of `HUTS`, "landmark") is a riveted bunker
+  (`tools/blender/ice/heater_hut.py`) worn over the same solid boxes, which
+  still cast its shadow. Its lamp arm (`HUT_ARM`, solid) reaches past the
+  shelf's edge so the hut is found from the valley floor, where the hut
+  itself hardly shows, and its cables run down the rock. Check with
+  `--frost-walk-only` (`tests/visual/frost_walk.gd`: fixed views from the
+  portal's exit to the Mouth Beacon; `--walk` for the walk's frames).
 - Performance (`docs/systems/performance.md`): Frostline aims under the
   game's budget, at 2,500 draws or fewer and a 10 ms median at its 8
   enemies, since it is the solo and casual home. Measured before its
