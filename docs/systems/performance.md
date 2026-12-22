@@ -456,3 +456,7 @@ The view (each frame, on the main thread):
   over 50 ms, slowest tick 6.98 and 6.92 ms, 3,189 and 3,191 draws,
   renderer CPU 5.72 and 5.65 ms, 3.78 and 4.07 million primitives. Each
   piece took a plainer one's place, merged a mesh an outpost.
+  Third person the same way: median 11.60 and 11.29 ms (both over the
+  11 ms target, the gap within the spread of runs), 1% worst 20.90 and
+  20.83 ms, 4 and 4 frames over 50 ms, slowest tick 7.00 and 6.69 ms,
+  3,102 and 3,036 draws, renderer CPU 5.72 and 5.43 ms.
