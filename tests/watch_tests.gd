@@ -336,9 +336,8 @@ static func _card(t: Node) -> void:
 			and controller.is_picking_weapons() and controller.wrist_raised and asked.is_empty(),
 			"a click opens the weapons, and nothing is drawn yet")
 	await t.frames(20)
-	t.check(hud.wrist.weapons_shown().size() == 3 and hud.wrist.get_node("Hologram/Weapons").visible
-			and hud.wrist.get_node("Hologram/Weapons").get_child_count() == 3,
-			"the weapons worn stand over the card as holograms")
+	t.check(hud.wrist.weapons_shown().size() == 3 and hud.wrist.card.lift.get("id", "") == hud.wrist.weapons_shown()[0],
+			"the weapons worn are on the card, the picked one lifted off it")
 	t.check(hud.wrist.text().begins_with("Scrap Rifle") and hud.wrist.text().contains("store")
 			and "click" in hud.wrist.focused_hints(),
 			"the weapon in your hand offers to store it: %s" % hud.wrist.text().get_slice("\n", 0))
