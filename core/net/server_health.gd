@@ -72,4 +72,3 @@ static func cpu_seconds() -> float:
 	if fields.size() < 13:
 		return -1.0
 	return (float(fields[11]) + float(fields[12])) / 100.0
-# Temporary: proves a netcode change starts the full suite.
