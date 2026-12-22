@@ -6963,21 +6963,14 @@ func holo_pieces() -> Array:
 	return pieces
 
 
-## The worn rig as a few strokes for the flight hologram (`FlightHolo`),
-## world points: each wing from its root to its tip light, and each lit
-## flame along its blast (a third entry marks a flame). Empty with no rig.
+## The lit flames for the flight hologram (`FlightHolo`), world points: each
+## from its nozzle along its blast.
 func rig_marks() -> Array:
 	var marks := []
-	if _rig_back != null and is_instance_valid(_rig_back):
-		for wing_name: String in ["WingL", "WingR"]:
-			var wing := _rig_back.get_node_or_null(wing_name) as Node3D
-			var tip := _rig_back.get_node_or_null(wing_name + "/Panel/TipLight") as Node3D
-			if wing != null and tip != null and wing.visible:
-				marks.append([wing.global_position, tip.global_position])
 	for flame: Node3D in _flames:
 		if is_instance_valid(flame) and flame.is_visible_in_tree():
 			var blast := flame.global_basis * Vector3.DOWN * 0.35
-			marks.append([flame.global_position, flame.global_position + blast, true])
+			marks.append([flame.global_position, flame.global_position + blast])
 	return marks
 
 

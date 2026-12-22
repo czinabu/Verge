@@ -96,21 +96,32 @@ date in the same PR.
   flying (`FlightHolo.flying`: in the air or skating with a working rig),
   not with the phone out, the card up or the sights up, and only with the
   phone's "Flight hologram" toggle (`GameSettings.flight_hologram`). It
-  is drawn in one draw a frame, an unshaded line mesh with no depth test,
-  from the body's own bones as posed this frame (read by a probe modifier
-  added after all the others), so it is never a second model or pose. It
-  is the watch's projection (Caleb's call): a faint beam runs to it from
+  is your own body, never a second model or pose: the skin's one-piece
+  mesh (`ActorSkin.shadow_copy`) drawn once more on the same skeleton, and
+  the rig and helmet (`holo_pieces`) merged into one mesh whose pieces are
+  put where their originals are each frame (`_merge`, at most
+  `MOST_PIECES`), all carried into the small figure by the shader's
+  `to_holo` (`flight_holo.gdshader`). With the strokes that is three draws
+  a frame; keep it so. Its depth is squeezed up to the eye, nearer always
+  greater, so it stands before the world and still hides its own far side.
+  It is the watch's projection (Caleb's call): a faint beam runs to it from
   the watch on the wrist (`Wrist.watch_position`; no watch, no
   hologram), and since the wrist is out of view while flying it stands
   `ahead` of the eyes at a share of the screen (`corner`) worked
-  out from the field of view, seen from `view_down` above and `view_side`
-  round, against a ring level with the world. It stands left of the
+  out from the field of view. It is seen from behind, so a turn right
+  leans right, from `view_down` above and `view_side` round, faced from
+  the eyes to where it stands so its ring lies level. It stands left of the
   middle, a little under it (Caleb's ask): clear of the visor's minimap in
-  the top left corner and the vitals in the bottom left. Every stroke is
+  the top left corner and the vitals in the bottom left. Its readouts
+  (`readouts`) have no numbers, since the visor has those: the rig in its
+  heat's colour (`Hud.heat_color`), a plate for the ground that rises to
+  the feet as you come down (`plate_depth`, red on `Hud.landing_warning`)
+  and an arrow where the body is really going. Every stroke is
   laid over a wider dark edge (`outline`, `outline_alpha`; all the edges
-  first, then the strokes, in the same draw) so it reads on bright sand
-  and snow, the Dune Sea's glare included. The skin's `rig_marks` give
-  the wingtips and lit flames, `bones` the skeleton.
+  first, then the strokes, in the same draw) and the body has a dark core
+  with a bright rim, so it reads on bright sand and snow, the Dune Sea's
+  glare included. The skin's `rig_marks` give the lit flames, `bones` the
+  skeleton. Look at it with `--fp-flight-only --world range`.
 - The very first frame is drawn right (Caleb's "broken first frame" on
   login): a `PlayerController` places its camera the moment it is made
   (`_ready` runs a zero step of `_process`), since a controller made after

@@ -1,10 +1,11 @@
 extends RefCounted
 ## `--fp-flight-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --fp-flight-only [--move <name>] [--world <id>]` (run with `--fixed-fps
+## `-- <output_dir> --fp-flight-only [--move <name>] [--world <id>] [--plain] [--full]` (run with `--fixed-fps
 ## 60`) flies the flight rigs' moves from `flight.gd` in first person, with
 ## the HUD and the watch up: the view's bob and lean, the hologram the watch
 ## throws up, the visor's streaks and the rig at the edges of the view. Saves
-## every sixth tick's frame to `fp_flight/<move>/NNN.png`.
+## every sixth tick's frame to `fp_flight/<move>/NNN.png`, at half size
+## without `--full`. `--plain` leaves out the hologram's readouts.
 
 const Flight := preload("res://tests/visual/flight.gd")
 const MOVES := {
