@@ -164,9 +164,23 @@ static func cloud(root: Node3D, skip: Array = []) -> PackedVector3Array:
 static var _clouds := {}
 
 
+## Whether a node (and what is under it) is not measured: named in `skip`,
+## or hidden. Armor hidden because it is drawn skinned to the body instead
+## (`LAID`, `ActorSkin._finish_laying`) is still there, so it counts: left
+## out, a rig fitted after the armor was laid sank through its back plate.
+static func _left_out(node: Node, skip: Array, shown: bool) -> bool:
+	if str(node.name) in skip:
+		return true
+	return not shown and node is Node3D and not (node as Node3D).visible and not node.has_meta(LAID)
+
+
+## The mark on a hung armor piece whose skinned copy is drawn in its place.
+const LAID := "laid_on_body"
+
+
 ## What `sample` would read under `node`: each shown mesh and where it is.
 static func _shape_key(node: Node, xf: Transform3D, skip: Array, shown := false) -> String:
-	if str(node.name) in skip or (not shown and node is Node3D and not (node as Node3D).visible):
+	if _left_out(node, skip, shown):
 		return ""
 	var key := ""
 	var mi := node as MeshInstance3D
@@ -187,7 +201,7 @@ static func _shape_key(node: Node, xf: Transform3D, skip: Array, shown := false)
 
 
 static func _sample(node: Node, xf: Transform3D, skip: Array, out: PackedVector3Array, shown := false) -> void:
-	if str(node.name) in skip or (not shown and node is Node3D and not (node as Node3D).visible):
+	if _left_out(node, skip, shown):
 		return
 	var mi := node as MeshInstance3D
 	if mi != null and mi.mesh != null:
@@ -315,7 +329,7 @@ static func boxes(root: Node3D, xf: Transform3D, skip: Array = [], shown := fals
 
 
 static func _boxes(node: Node, xf: Transform3D, skip: Array, out: PackedVector3Array, shown := false) -> void:
-	if str(node.name) in skip or (not shown and node is Node3D and not (node as Node3D).visible):
+	if _left_out(node, skip, shown):
 		return
 	var mi := node as MeshInstance3D
 	if mi != null and mi.mesh != null:
