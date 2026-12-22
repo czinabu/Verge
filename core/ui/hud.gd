@@ -4071,7 +4071,7 @@ void fragment() {
 	float s = solid(at);
 	float px = part.z / 230.0;
 	shade = max(shade, max(solid(at - vec2(px * 1.5)), solid(at - vec2(px * 3.0))) * (1.0 - s) * 0.8);
-	vec3 c = mix(vec3(0.08, 0.23, 0.27), vec3(0.24, 0.58, 0.64), smoothstep(0.0, 0.8, h / max(tall, 1.0)));
+	vec3 c = mix(vec3(0.08, 0.23, 0.27), vec3(0.16, 0.42, 0.47), smoothstep(0.0, 0.8, h / max(tall, 1.0)));
 	c *= 0.45 + 1.15 * lit;
 	c += vec3(0.16, 0.42, 0.46) * steep * smoothstep(0.45, 0.95, lit);
 	c *= 1.0 - 0.7 * shade * (1.0 - s);
