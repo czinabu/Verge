@@ -265,8 +265,8 @@ alone (`-- --groups name`), since shards split the groups up. After adding a
 slow group, refresh `tests/group_times.json` (`-- --times-out file.json` on a full run, or
 the `== group: Ns` lines of a CI log) so the shards stay balanced; a missing entry just counts as an average group.
 A watchdog (`.github/workflows/ci-watchdog.yml`, every 10 minutes) cancels
-a Tests run waiting on the offline PC runner over 15 minutes, queued over 60
-or running over 90, and starts Tests
+a Tests run with a job waiting on the offline PC runner over 15 minutes, on
+GitHub's own runners over 6 hours, or running over 90 minutes, and starts Tests
 by hand on main or an open PR whose newest commit got no run within 5 minutes; if
 your push shows no run, wait for it or start Tests yourself (workflow_dispatch).
 
