@@ -853,9 +853,9 @@ date in the same PR.
   woodland, digital, tiger stripe, splinter, from the rest body so it stays
   put; gloves stay plain) and keeps only a little of the
   body's normal map. An outfit no longer swaps meshes: it picks
-  the suit's style and colours. The style (Caleb asked for real styles,
-  not only a colour, and no separate clothes for now: armor covers the
-  body in the worlds) is `Human.SUIT_STYLES`, outfit -> [cut, cloth,
+  the suit's style and colours, unless it is modelled (`Clothes`, below).
+  The style (Caleb asked for real styles, not only a colour) is
+  `Human.SUIT_STYLES`, outfit -> [cut, cloth,
   second colour]: the cut (`suit_cut`, `suit_style` in the shader) lays
   out panels, seams, pockets, stripes, piping and trims on the rest body
   (tactical kit, pressure suit, field jacket, hoodie, track suit, leather,
@@ -932,6 +932,45 @@ date in the same PR.
   `Human.player_look(raw, owned)` enforces it on the profile, in the
   customizer and on the server. Better outfits are bought or earned, never
   added to the starter list. Bots use `Human.sanitize` and can wear anything.
+- Modelled clothes (`core/visual/clothes.gd`, December 2026). This
+  replaces the earlier rule of one painted suit and no loose clothes: an
+  outfit may now have a shape of its own, folds, hems, pockets, laces and
+  soles. It is a pilot of one outfit, "Field kit" (`Field`: a jacket,
+  cargo trousers and combat boots), on Builds A and B; the rest of the
+  wardrobe stays drawn until Caleb has judged it in play. While it is a
+  pilot it is a free starter outfit. Rules:
+  - A modelled part takes the place of the body part it covers
+    (`PartBody`, `PartLegs`, `PartFeet`): the body under it is not in the
+    mesh, so skin can never come through, and a part stays one mesh and
+    one surface, one draw, like the suit. What shows of the body (hands,
+    the shirt at the neck) is in the mesh.
+  - It has the body's own skeleton, binds and weights, so clips, twist
+    bones and joint limits need nothing new. No cloth is simulated in the
+    game: the folds are settled once in Blender. It is the same model in
+    first and third person, and changes no hitbox.
+  - What each point is made of is in its vertex colour (`modelled_look` in
+    `character.gdshader`), coloured from the same `Human.SUITS`, dyes, trim,
+    patterns and armor paint as a drawn suit. The top, legs and boots mix
+    with drawn ones.
+  - Fits: the meshes come loose, "framed" (close to the body, under an armor
+    frame, whose plates are fitted to the body) and "strapped" (the jacket
+    flat over the back and shoulders, under a pack or a flight rig).
+    `ActorSkin._fit_clothes` picks one. Anything new worn over the body
+    must be checked against them:
+    `tools/armor_fit/clip_check.tscn -- --clothes Field` for frames (a
+    holster's thigh strap meets the cloth between the legs, which does not
+    show), `--clothes-only worn` and `move` by eye.
+  - Budget up close: 12,500 triangles for a top with its hands, 6,000 for
+    trousers, 7,500 for boots, with coarser levels baked in
+    (`tests/clothes_tests.gd`).
+  - Only for players for now: `Human.random` leaves modelled outfits out of
+    crowds. A build it is not made for (C and D) wears the outfit's
+    `SUIT_STYLES` line, so every modelled outfit still needs one, and lines
+    in `SUITS`, `SUIT_GEAR`, `BOOTS` and `HAIR`.
+  - Made by `tools/clothes` (see its README) from the game's own bodies.
+    Make them again whenever the bodies, their weights or `suit_shape.gd`
+    change. Compare with the drawn suit: `visual_check.tscn -- <dir>
+    --clothes-only`.
 
 ## Jumping and stepping
 

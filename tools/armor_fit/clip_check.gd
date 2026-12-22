@@ -12,6 +12,9 @@ extends Node
 ##
 ##   godot --path . res://tools/armor_fit/clip_check.tscn [-- --frames frame_bulwark --builds m]
 ##
+## `--clothes Field` puts the modelled clothes on the body, as they are worn
+## under a frame (`Clothes`).
+##
 ## Within one piece, parts meeting is how it is built (a pouch on a plate),
 ## so only pieces against each other and against the skin are checked. The
 ## undersuit is the skin, so a plate under the skin is a clash too.
@@ -32,6 +35,8 @@ const SLACK := 0.002
 
 
 var show_arms := false
+## The modelled clothes to dress the bodies in (`--clothes Field`).
+var clothes := ""
 var arm_contacts := 0
 
 
@@ -44,6 +49,8 @@ func _ready() -> void:
 			frames = Array(args[i + 1].split(","))
 		if args[i] == "--builds":
 			builds = Array(args[i + 1].split(","))
+		if args[i] == "--clothes":
+			clothes = args[i + 1]
 	show_arms = "--arms" in args
 	if "--gaps" in args:
 		for build: String in builds:
@@ -91,7 +98,7 @@ func _bodies(build: String) -> Array:
 				"LowerLeg.L", "LowerLeg.R"]:
 			var bi := sk.find_bone(bone)
 			move[bone] = to_actor * (pose[bi] as Transform3D) * sk.get_bone_global_rest(bi).affine_inverse() * to_actor.affine_inverse()
-		out.append({"name": stance, "skin": _skin(sk, pose, to_actor), "move": move, "first": out.is_empty(),
+		out.append({"name": stance, "skin": _skin(sk, pose, to_actor, build), "move": move, "first": out.is_empty(),
 				"torso": _torso_binds(sk, pose, to_actor, build), "legs": _torso_binds(sk, pose, to_actor, build, "PartLegs")})
 	rig.free()
 	return out
@@ -150,7 +157,7 @@ func _yoke(build: String, id: String, torso: Dictionary) -> Array:
 	return [tris, parts]
 
 
-func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D) -> Array:
+func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D, build: String) -> Array:
 	var tris := PackedVector3Array()
 	var parts := PackedStringArray()
 	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
@@ -161,8 +168,12 @@ func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D) -> Array:
 			var bn := mi.skin.get_bind_name(i)
 			var bone := sk.find_bone(bn) if bn != "" else mi.skin.get_bind_bone(i)
 			binds[i] = [(pose[bone] as Transform3D) * mi.skin.get_bind_pose(i), sk.get_bone_name(bone)]
-		for s in mi.mesh.get_surface_count():
-			var arr := mi.mesh.surface_get_arrays(s)
+		var mesh := mi.mesh
+		var worn := Human.Clothes.mesh_path(clothes, build, mi.name, "framed")
+		if clothes != "" and ResourceLoader.exists(worn):
+			mesh = load(worn)
+		for s in mesh.get_surface_count():
+			var arr := mesh.surface_get_arrays(s)
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
 			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]

@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-22: Player model cleanup (Caleb's pick from the player model review): clean collar, waist and boot sole lines, natural brows under dyed hair, body textures compressed (312 to 70 MB). PR #684. A pilot outfit of real modelled clothes (jacket, cargo trousers, boots) is next.
+- 2026-12-22: Pilot of real modelled clothes: "Field kit" (jacket, cargo trousers, combat boots) on Builds A and B, free in the Mirror, for Caleb to judge in play. No other outfit is started until then. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`.
 - 2026-12-22: Player animation made fluid: feet step round on a turn, no chest shake in punches, and sword blows, the roll, the kick and the heal flow instead of snapping. PR #683. Measured by the new `tests/anim_bench.tscn`; rules in `docs/systems/bodies-and-animation.md`.
 - 2026-12-22: Concourse in pale stone (Caleb's pick from Gemini's two looks, "Grand Terminal" plus the other look's lit trees and climbing plants): one drawn floor, fluted walls, bronze lamps, new trees, benches and fountain. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/`. PR #679.
 - 2026-12-22: Ashfront's "buried front" look, Cinder Gate's yard to the mouth of the Works and the same kit on all four gates: warm grey ash over dark earth, drifts, tyre trails, an iron and chain gate, dug-in yards, a boarded factory, rusted tanks. Built from Gemini's paint-overs (Caleb picked look A with look B's gate); before, concept and after pictures in the project folder `ashfront-art-slice/`. Rules in `docs/systems/marsh-and-ashfront.md`. PR #680.
@@ -45,6 +45,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Recently delivered
 
+- 2026-12-22: Player model cleanup (Caleb's pick from the player model review): clean collar, waist and boot sole lines, natural brows under dyed hair, body textures compressed (312 to 70 MB). PR #684.
 - 2026-12-22: #674 flight rigs remodelled, angular and tactical in dark paint (Caleb's pick): flat slot thrusters, boot shells fitted to the leg, wings that unfold like a machine and fit whole in the pack, Mk1 to Mk3 each more advanced. Rules in `docs/systems/gear.md`; pictures in the project folder `flight-rigs/remodel/`. (Claude).
 - 2026-12-22: #672 jetpack flying techniques: speed you keep, a dive burn on Shift + C and a last-second landing burn on Space (DESIGN.md "Techniques"); boots, then wings, are next (Claude).
 - 2026-12-22: Frostline world-art slice, direction B "shattered basalt" (Caleb's pick; A dropped), river-mouth portal exit to the Mouth Beacon, layout unchanged: built in PR #670 with the first heater hut as the landmark. Rules in `docs/systems/frostline.md`; before and after views in the project folder `frostline-art-slice/`. Also fixes flight rigs sinking into armor. Reference-PC frame times within budget; the slow game tick is the muzzle flash (about 9 ms a shot, on main too), for its own PR.

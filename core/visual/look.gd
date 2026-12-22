@@ -4007,6 +4007,7 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 				mat.set_meta("own_suit", suit)
 				mat.set_meta("suit_slot", slot)
 				mat.set_shader_parameter("suit", 1.0)
+				mat.set_shader_parameter("modelled", 1.0 if Human.Clothes.worn(mesh_node) else 0.0)
 				mat.set_shader_parameter("suit_color", suit["color"])
 				mat.set_shader_parameter("suit_trim", suit["trim"])
 				mat.set_shader_parameter("suit_pattern", suit.get("pattern", 0))
