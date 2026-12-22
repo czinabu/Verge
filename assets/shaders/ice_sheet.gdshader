@@ -29,6 +29,14 @@ uniform float depth = 0.45;
 uniform float rim = 2.2;
 // How much lighter the black ice is just inside its edge than in the middle.
 uniform vec3 thin_lift = vec3(1.7, 2.0, 2.1);
+// Lamps that show in the ice as long streaks toward the eye: where each is
+// (w how strong, 0 for none) and their colour. Worked out here, so a lamp
+// far past its own light's reach still lies on the ice, and nothing is
+// drawn again. `lamp_reach` is how far off one still shows, in metres.
+const int LAMPS = 8;
+uniform vec4 lamps[LAMPS];
+uniform vec3 lamp_color : source_color = vec3(1.0, 0.52, 0.12);
+uniform float lamp_reach = 110.0;
 
 varying vec3 wpos;
 
@@ -81,4 +89,29 @@ void fragment() {
 	// little blurred, so from the shore it still reads dark.
 	SPECULAR = mix(0.5, 0.1, thin);
 	NORMAL_MAP = mix(mix(sn, tn, thin), vec3(0.5, 0.5, 1.0), snow * 0.8);
+
+	// The mirrored eye line, shaken a little by the ice's own relief.
+	vec2 shake = (mix(sn, tn, thin).xy - 0.5) * vec2(0.07, 0.3) + (mid - 0.5) * vec2(0.02, 0.05);
+	vec3 mirrored = normalize(vec3(-view.x, max(view.y, 0.0), -view.z));
+	float ahead = max(length(mirrored.xz), 0.001);
+	float streak = 0.0;
+	for (int i = 0; i < LAMPS; i++) {
+		if (lamps[i].w <= 0.0) {
+			continue;
+		}
+		vec3 to = lamps[i].xyz - wpos;
+		float off = max(length(to.xz), 0.001);
+		// How far to its side, and how far over or under it, the line passes.
+		float side = dot(mirrored.xz / ahead, vec2(-to.z, to.x) / off) + shake.x;
+		float over = mirrored.y / ahead - to.y / off + shake.y;
+		float facing = step(0.0, dot(mirrored.xz, to.xz));
+		float gone = 1.0 - smoothstep(lamp_reach * 0.5, lamp_reach, length(lamps[i].xyz - CAMERA_POSITION_WORLD));
+		streak += lamps[i].w * facing * gone * exp(-side * side * 2600.0 - over * over * 40.0);
+	}
+	// Bare ice only, and strongest at a low angle, as ice mirrors.
+	float bare = (1.0 - snow) * (1.0 - band);
+	streak *= bare * mix(0.25, 1.0, pow(1.0 - clamp(view.y, 0.0, 1.0), 3.0));
+	// It takes the ice's own blue away, or amber on it would show pink.
+	ALBEDO *= 1.0 - clamp(streak, 0.0, 1.0) * 0.8;
+	EMISSION += lamp_color * streak * 0.9;
 }
