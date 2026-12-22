@@ -83,8 +83,11 @@ const SKIPPED: Array[String] = ["Root", "Neck", "Head"]
 
 ## How quickly a clip takes the body and gives it back (a second's share),
 ## and how long a change of clip blends from the last pose shown.
-var take_rate := 30.0
+var take_rate := 13.0
 var give_rate := 7.0
+## The most clip frames a second the recovery plays: a short recovery is
+## blended into what comes next rather than rushed through.
+var recover_rate := 66.0
 ## Snappy between the blows of a combo, relaxed back into the stance.
 var blend_time := 0.06
 var settle_time := 0.22
@@ -135,11 +138,19 @@ var _tracks := {}
 var _shown := {}
 var _from := {}
 var _blend := 1.0
+## Bone -> the turn from the body's pose to the clip's as last taken
+## (`_toward`).
+var _way := {}
 ## Where the windup started from (a charge leaves the heavy part drawn), the
 ## clip it was for, and how long the guard or the parry has been held.
 var _windup_from := 0.0
 var _windup_clip := ""
 var _guard_clock := 0.0
+## The clip recovering, the frame its follow-through had reached and how far
+## the recovery already was then.
+var _recover_clip := ""
+var _recover_from := 0.0
+var _recover_at := 0.0
 var _parry_left := 0.0
 
 
@@ -261,6 +272,7 @@ func step(delta: float) -> void:
 	weight = move_toward(weight, 0.0 if want.is_empty() else 1.0, delta * (give_rate if want.is_empty() else take_rate))
 	if weight <= 0.0:
 		clip = ""
+		_way.clear()
 	var still := not want.is_empty() and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
 			and actor.airborne_time <= 0.0 \
 			and (Vector2(actor.velocity.x, actor.velocity.z).length() < still_speed \
@@ -292,6 +304,7 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	var arc := melee.swing_arc()
 	if arc >= 0.0 and _marks.has(key):
 		_guard_clock = 0.0
+		_recover_clip = ""
 		return [key, swing_frame(_marks[key], arc)]
 	if melee.is_winding_up() and _marks.has(key):
 		_guard_clock = 0.0
@@ -320,8 +333,23 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 			return [swings["heavy"], float(_marks[swings["heavy"]]["lead"]) * charge_share * hc]
 	var back := ActionPose.recover_left(melee)
 	if melee.recover_progress() >= 0.0 and _marks.has(key):
+		# On from the frame the swing got to, never a jump to the end of the
+		# follow-through: a light's recovery starts before its arc is done.
 		var m: Dictionary = _marks[key]
-		return [key, lerpf(float(m["follow_end"]), float(m["ready"]), 1.0 - back)]
+		if _recover_clip != key:
+			_recover_clip = key
+			_recover_from = frame if clip == key else float(m["follow_end"])
+			_recover_at = 1.0 - back
+		var done := clampf((1.0 - back - _recover_at) / maxf(1.0 - _recover_at, 0.01), 0.0, 1.0)
+		var to := lerpf(_recover_from, float(m["ready"]), done)
+		return [key, minf(to, maxf(frame, _recover_from) + recover_rate * delta) if clip == key else to]
+	if _recover_clip != "":
+		# A recovery shorter than its clip plays out, back to where the
+		# clip meets the stance: let go of part way, the hand turned over.
+		var end := float(_marks[_recover_clip]["ready"])
+		if clip == _recover_clip and frame < end - 0.01:
+			return [clip, minf(end, frame + recover_rate * delta)]
+		_recover_clip = ""
 	var ready: String = clips.get("ready", "")
 	if ready != "" and _anims.has(ready) and not actor.cmd.sprint and not actor.crouched \
 			and not actor.is_sliding() and actor.airborne_time <= 0.0:
@@ -440,7 +468,7 @@ func _lay(parts: Array) -> bool:
 			if blend < 1.0 and _from.has(bone):
 				q = (_from[bone][1] as Quaternion).slerp(q, blend)
 			_keep(bone, 1, q)
-			skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(q, minf(amount, 1.0)))
+			skeleton.set_bone_pose_rotation(bone, _toward(bone, skeleton.get_bone_pose_rotation(bone), q, minf(amount, 1.0)))
 		else:
 			var p := anim.position_track_interpolate(entry[1], time)
 			if blend < 1.0 and _from.has(bone):
@@ -448,6 +476,29 @@ func _lay(parts: Array) -> bool:
 			_keep(bone, 0, p)
 			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(p, minf(amount, 1.0)))
 	return true
+
+
+## `from` turned `amount` of the way to `to`, going round the way it went
+## last frame: a windup's arm moves so far while the clip is still coming in
+## that the short way round can change sides, which threw the arm across.
+func _toward(bone: int, from: Quaternion, to: Quaternion, amount: float) -> Quaternion:
+	if amount >= 1.0:
+		_way.erase(bone)
+		return to
+	var turn := from.inverse() * to
+	if turn.w < 0.0:
+		turn = -turn
+	var last: Quaternion = _way.get(bone, turn)
+	if last.dot(turn) < 0.0 and turn.w < 0.5:
+		turn = -turn
+	_way[bone] = turn
+	var half := acos(clampf(turn.w, -1.0, 1.0))
+	if half < 0.0005:
+		return to
+	var axis := Vector3(turn.x, turn.y, turn.z)
+	if axis.length_squared() < 1e-9:
+		return from.slerp(to, amount)
+	return (from * Quaternion(axis.normalized(), half * 2.0 * amount)).normalized()
 
 
 func _keep(bone: int, part: int, value: Variant) -> void:

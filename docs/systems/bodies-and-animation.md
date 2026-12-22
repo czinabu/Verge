@@ -414,6 +414,39 @@ date in the same PR.
   (-0.14 m below the eyes) so a pistol swap shows in first person too, from
   the same pose as third. Checked by `tests/reload_motion_tests.gd`
   and `view_match_tests.gd`.
+- Turning on the spot steps the feet round (`Locomotion`, "StepRound"):
+  standing still, the feet stay where they are planted while the body
+  turns over them, and past `step_round_from` (42 deg) they come round one
+  at a time, each lifted `step_round_lift` and laid
+  a little past square (`step_round_lead`); left turned less than that they
+  square up after a moment's rest. The hips take `step_round_hips` of the
+  turn between. A blow squares them up under it, and setting off,
+  a roll, a jump or a crouch lets go of the plant. View only: the actor turns at once, as it always did.
+- Nothing jumps from one pose to the next. The rule for a change of pose is
+  the one Gears of War's animators call inertialization: go to the new pose
+  at once and let the leftover of the old one die away, never wait on a
+  cross-fade (the move answers just as fast) and never cut.
+  - `JointLimits` keeps it for a limb's roll about its own length
+    (`_steady_turn`) and for the hands (`_steady_hand`): a turn of more than
+    `turn_leap` or `hand_leap` radians a second faster than the frame before
+    is carried as an offset and settled. Joints and hands stay where the
+    pose put them; a hand on a gun's foregrip, or cutting with a blade, is
+    never eased (`eased_hands`).
+  - When a gesture lets an arm go (a kick, a roll, a heal over), "ArmsFollow"
+    has the arm follow on to its hold instead of appearing there.
+  - The layers a dodge roll or a kick owns the legs through (the look, the
+    fight stance, the brace, a heavy blow's sink) fade over `tumble_ease`.
+  - A pose hook never reads back what the last frame's pose came out as and
+    corrects from it: two hooks that did shook the chest by up to 39 deg a
+    frame through punches (`WeaponArm._shoulders_back`, now measured from
+    this pass's own head, `ActorSkin.eye_point_posed`).
+- `tests/anim_bench.tscn` measures all of this: about 40 moves with each kind
+  of weapon, the hardest snap (and the bone and frame), how far planted feet
+  slid, and the frame the body first answered. Run it before and after any
+  change to a pose, with the same moves both times;
+  `--trace <bones>` prints a bone frame by frame and `--off <hook>` leaves a
+  hook out to find which one a snap comes from. `tests/body_flow_tests.gd`
+  holds the worst of it; `visual_check.tscn -- <dir> --body-flow-only` films it.
 - One body moving together (Caleb: the limbs did not look joined through one
   skeleton). The pack's clips never move a collarbone (the shoulder joint
   stays within about 1 cm of its spot on the chest in every gait, armed or
