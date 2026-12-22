@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: Strafes made for the game's speed: the hips and legs turn into the travel and run under the body while the chest stays on the aim (`tests/strafe_form_tests.gd`), keyed by `tools/blender/clips/gait.py`. Rules in `docs/systems/bodies-and-animation.md`; film in the project folder `animation/fast-strafes/`. PR #693.
 - 2026-12-22: Watch redesign, "Field Projector" (Caleb's pick from Gemini's two looks): the hologram is three sheets of dark glass with solid models of what you carry, a carved map, and a chunkier metal watch; the visor no longer draws over it. Rules in `docs/systems/ui-phone-watch.md` "The layered card"; pictures in the project folder `watch-redesign/`. PR #692.
 - 2026-12-22: Pilot of real modelled clothes: "Field kit" (jacket, cargo trousers, combat boots) on Builds A and B, free in the Mirror, for Caleb to judge in play. No other outfit is started until then. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`. PR #690.
 - 2026-12-22: Mountains hanging in the sky past Frostline's river mouth fixed: the far land now starts on the map's own edge (`tests/frostline_far_land_tests.gd`).
