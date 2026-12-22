@@ -13,6 +13,11 @@ uniform float grime_scale = 2.0;
 uniform float wear = 0.6;
 uniform float darken = 0.8;
 uniform float metal = 0.6;
+// Paint in the vertices (sRGB), over `base_color`, on a model drawn as one
+// mesh in several colours (a flight rig, `RigModel`): 1 on. Alpha is how
+// much of it is plain paint, and what is left glows `vertex_glow` strong.
+uniform float vertex_paint = 0.0;
+uniform float vertex_glow = 0.0;
 // A gear finish (`GearShapes.FINISHES`) over the model's colours, on a gun:
 // projected three ways in object space like the grime, `finish_scale`
 // repeats a model unit, and the means it is divided by keep the colour,
@@ -61,6 +66,12 @@ void fragment() {
 	vec3 gcol = texture(grime_albedo, p.zy).rgb * w.x + texture(grime_albedo, p.xz).rgb * w.y + texture(grime_albedo, p.xy).rgb * w.z;
 	float grough = texture(grime_rough, p.zy).r * w.x + texture(grime_rough, p.xz).r * w.y + texture(grime_rough, p.xy).r * w.z;
 	vec3 base = texture(base_tex, UV).rgb * base_color;
+	vec3 glow = emission_color;
+	if (vertex_paint > 0.5) {
+		vec3 painted = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+		base *= painted;
+		glow += painted * (1.0 - COLOR.a) * vertex_glow;
+	}
 	// Pull the toy-bright pack colors toward worn painted metal.
 	float l = dot(base, vec3(0.299, 0.587, 0.114));
 	base = mix(vec3(l), base, 0.55) * darken;
@@ -86,7 +97,7 @@ void fragment() {
 		AO = fo.r;
 		NORMAL_MAP = fn;
 	}
-	EMISSION = emission_color;
+	EMISSION = glow;
 	float dist = length(VERTEX);
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
 	float band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(60.0, 95.0, dist));
