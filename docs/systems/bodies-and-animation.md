@@ -220,7 +220,16 @@ date in the same PR.
   wrist past its range, `tests/joint_limit_tests.gd`); a long gun
   is drawn in and across but hardly up (`reach_pull_lift`), since lifting
   it ran its long stock into the jaw (the playtest's rifle in the face
-  jogging, strafing and sprinting). Caleb: no arm through the armor and
+  jogging, strafing and sprinting). A gun held ready has one resting
+  place, however it got there (`tests/gun_rest_tests.gd`): `_reach_pull`
+  and `_head_clear` are worked out from where the hold would be without
+  them (`_unpulled`, `_pull_goal`), never from where the hand ended up
+  (answering the trunk's keep-clear, which pushed the gun back out, the
+  pull wound up against it), and a lowered gun whose hand has been still
+  for `gun_settle_after` finds its place afresh, once (`_settle_gun`: the
+  least the hand must move out, found exactly, not in the search's 5 cm
+  steps), and holds it until it moves. A new correction to a hold must
+  have one answer the same way. Caleb: no arm through the armor and
   no twitch of an arm or elbow in any hold, and the off hand on the front
   of the gun, not under the trigger. So with a gun out the arms are kept
   out of the trunk as with a blade (`_keep_clear`), and a long gun's off hand holds its fore end
