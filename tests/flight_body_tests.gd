@@ -24,6 +24,7 @@ static func run(t: Node) -> void:
 	await _test_wing_tuck_steep(t)
 	await _test_wing_jet_hover(t)
 	await _test_boots_skim(t)
+	await _test_fit_after_laying(t)
 	await _test_flames_clear(t)
 	await _test_toes(t)
 
@@ -348,6 +349,39 @@ static func _posed(t: Node, skeleton: Skeleton3D, read: Callable, count: int) ->
 		await t.get_tree().process_frame
 	probe.free()
 	return seen
+
+
+## The armor a rig is fitted over measures the same once its plates are
+## drawn skinned to the body and the hung ones hidden: the first body to
+## wear a frame decides the fit for all, and one measured after the laying
+## sank every later rig 5 cm into the back plate.
+static func _test_fit_after_laying(t: Node) -> void:
+	var was := Look.enabled
+	Look.enabled = true
+	var arena := Immersion._arena(t)
+	var p := await Immersion._flyer(t, arena, "m", "wings_glide")
+	var skin: Node = null
+	for child in p.get_children():
+		if child.get("flight_body") != null:
+			skin = child
+	# The plates are laid by a worker thread, so by the clock, not in frames.
+	var until := Time.get_ticks_msec() + 20000
+	while not (skin.get("_lay_jobs") as Array).is_empty() and Time.get_ticks_msec() < until:
+		await t.frames(1)
+	var hidden: Array[MeshInstance3D] = []
+	for part: Node3D in skin.get("_frame_parts"):
+		for node in part.find_children("*", "MeshInstance3D", true, false):
+			if not (node as MeshInstance3D).visible:
+				hidden.append(node)
+	var laid: PackedVector3Array = skin.call("_armor_points")
+	for mi in hidden:
+		mi.visible = true
+	var hung: PackedVector3Array = skin.call("_armor_points")
+	t.check(not hidden.is_empty() and laid.size() == hung.size() and laid.size() > 0,
+			"armor laid on the body still counts when a rig is fitted over it (%d points of %d)" % [laid.size(), hung.size()])
+	arena.queue_free()
+	Look.enabled = was
+	await t.frames(2)
 
 
 ## No rocket flame or nozzle touches a leg (Caleb's ask): a jetpack's two

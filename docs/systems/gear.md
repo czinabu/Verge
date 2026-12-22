@@ -729,7 +729,9 @@ date in the same PR.
   and build from the body at rest, so a new piece of gear or a new place
   for one needs no numbers of its own. Rigs and packs are read as points
   over the boxes round their meshes, weapons and armor over their faces
-  (`WornFit.cloud`, thinned and kept per model), and the body and the
+  (`WornFit.cloud`, thinned and kept per model; a plate hidden because its
+  skinned copy is drawn instead still counts, `WornFit.LAID`, or a rig
+  fitted after the armor was laid sinks into it), and the body and the
   body in each frame are measured once each; a new kit costs a few tens
   of milliseconds once, at most one a frame. `tools/armor_fit/gear_check.tscn`
   wears every frame (and none) with every kind of rig, the weapons put
