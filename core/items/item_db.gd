@@ -953,6 +953,8 @@ const RACE_BASTION := {
 const JETPACK_MK1 := {
 	"thrust_accel": 36.0, "max_rise_speed": 8.0, "fly_speed": 14.0, "boost_speed": 22.0,
 	"boost_turn_rate": 1.0, "boost_turn_bleed": 0.12, "cruise_turn_rate": 1.0,
+	"earned_drag": 2.5, "dive_speed": 28.0, "dive_sink": 18.0, "dive_accel": 9.0,
+	"late_burn_rise": 18.0, "late_burn_heat": 2.5,
 	"heat_per_sec": 12.5, "hover_heat_mult": 1.0, "cruise_heat_mult": 1.0, "climb_heat_mult": 1.3,
 	"boost_heat_mult": 0.18, "cool_per_sec": 25.0, "coast_cool": 25.0, "ceiling": 40.0,
 	"flight_aim": 0.1, "fall_damage_mult": 0.5, "scan_range": 120.0, "indoor_mult": 0.5,
@@ -1029,7 +1031,8 @@ const WEAPON_HANDLING: Array[String] = ["mag_size", "-reload_time", "-recoil_kic
 	"falloff_start", "falloff_end"]
 
 const RIG_STRENGTH := {
-	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown"],
+	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown",
+		"dive_accel", "-late_burn_heat"],
 	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push", "-special_cooldown"],
 	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb", "-special_cooldown"],
 }
