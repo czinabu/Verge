@@ -1071,6 +1071,7 @@ func _ready() -> void:
 	actor.flight.burst_fired.connect(_on_burst)
 	actor.flight.special_fired.connect(_on_special)
 	actor.special_landed.connect(_on_special_landed)
+	actor.flight.late_burn_fired.connect(_on_late_burn)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
 	# A bot far off is drawn as a baked copy (`FarBodies`).
@@ -8314,6 +8315,23 @@ func _on_special() -> void:
 ## A power dive struck the ground.
 func _on_special_landed() -> void:
 	_rig_sound("slam", 0.0, 40.0)
+
+
+## A jetpack's late burn catches a fall: the flames kick, a hard thump, and
+## the ground under it blows dust.
+func _on_late_burn() -> void:
+	if actor.is_dead:
+		return
+	_burst_left = burst_burn
+	_jet_kick_left = jet_kick_time
+	_rig_sound("slam", -3.0, 50.0)
+	var height := actor.height_above_ground(late_burn_dust_reach)
+	if height < late_burn_dust_reach and actor.get_parent() != null:
+		Fx.dust(actor.get_parent(), actor.global_position + Vector3.DOWN * height, 2.2, Color(0.55, 0.5, 0.44, 0.6))
+
+
+## How far under the feet a late burn still blows dust off the ground (m).
+var late_burn_dust_reach := 12.0
 
 
 ## A rig sound from this body, whole and flat when it is your own.
