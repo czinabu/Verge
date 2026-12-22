@@ -130,7 +130,7 @@ Drawing (the renderer's CPU and the draw calls):
   every wearer from the item alone, so `Look.share_alike` gives each copy
   the first one's meshes and materials (`ActorSkin._stow`,
   `ActorSkin._wear_part`). Anything set on one body's node later (a storm
-  accent, a cloak, a refitted cuff) stays on that node. A new piece of
+  accent, a cloak, a refitted boot shell) stays on that node. A new piece of
   gear built per wearer gets the same: share what is built from the item
   alone, and never change a shared mesh or material for one body
   (`tests/worn_share_tests.gd`). Read a crowd's draws in `--probe` as

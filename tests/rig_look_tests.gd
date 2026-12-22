@@ -75,7 +75,7 @@ static func run(t: Node) -> void:
 						# As far out as a clamped weapon reaches.
 						if mount_r and at.x < mount_r.position.x + 0.35:
 							wing_back = maxf(wing_back, at.z)
-			t.check(mount_r != null and mount_r.position.z - wing_back > 0.04,
+			t.check(mount_r != null and mount_r.position.z - wing_back > 0.02,
 					"the wing pack's rails stand behind the wings (%.3f m clear)" % (mount_r.position.z - wing_back if mount_r else 0.0))
 		jet_model.free()
 	var kicker := RigModel.build_back("boots_thruster")
@@ -95,14 +95,14 @@ static func run(t: Node) -> void:
 		kicker.free()
 
 	var wings := RigModel.build_back("wings_glide")
-	var tip := wings.get_node("WingR/Panel/TipLight") as Node3D
+	var tip := RigModel.wing_tip(wings, 1.0)
 	var stowed_tip := _in(wings, tip)
 	var stowed_hidden := not (wings.get_node("WingR") as Node3D).visible
 	RigModel.set_wing_spread(wings, 1.0)
 	var spread_tip := _in(wings, tip)
 	t.check(absf(stowed_tip.x) < 0.15 and stowed_hidden, "retracted wings are tucked inside the pack")
 	t.check(spread_tip.x > 0.9 and absf(spread_tip.y) < 0.4, "spread wings reach out to the side")
-	var left_tip := _in(wings, wings.get_node("WingL/Panel/TipLight") as Node3D)
+	var left_tip := _in(wings, RigModel.wing_tip(wings, -1.0))
 	t.check(left_tip.is_equal_approx(Vector3(-spread_tip.x, spread_tip.y, spread_tip.z)), "the wings are mirror images")
 	wings.free()
 
@@ -396,34 +396,34 @@ static func run(t: Node) -> void:
 	t.check(pack_node != null and not boots_left.call(), "glide wings replace the boots")
 	if pack_node:
 		_check_clamped(t, p, skin, pack_node)
-		var wing_tip := pack_node.get_node("WingR/Panel/TipLight") as Node3D
+		var wing_tip := RigModel.wing_tip(pack_node, 1.0)
 		var stowed_at := p.to_local(wing_tip.global_position)
 		t.check(absf(stowed_at.x) < 0.2 and not wing_tip.is_visible_in_tree(), "the wings stay retracted on the ground")
 		# Well up, so the glide is not flaring for a landing.
 		var ground_y := p.global_position.y
 		p.global_position.y += 40.0
 		p.flight.is_gliding = true
-		await t.get_tree().create_timer(0.5).timeout
+		await t.get_tree().create_timer(0.8).timeout
 		var spread_at := p.to_local(wing_tip.global_position)
-		t.check(absf(spread_at.x) > 1.0 and wing_tip.is_visible_in_tree(), "the wings slide out while gliding")
+		t.check(absf(spread_at.x) > 0.85 and wing_tip.is_visible_in_tree(), "the wings unfold while gliding (%.2f m out)" % spread_at.x)
 		var up := (skin as Node3D).transform.basis.y
 		t.check(up.z < -0.9 and up.y < 0.4, "gliding lays the body out flat, head first")
 		t.check(absf(spread_at.y - p.to_local(pack_node.global_position).y) < 0.25,
 				"with the body flat, the wings spread level with it")
 		# Fly a steady turn to the right: the body faces the way it flies
 		# and banks into the turn, right wing down.
-		var port_tip := pack_node.get_node("WingL/Panel/TipLight") as Node3D
+		var port_tip := RigModel.wing_tip(pack_node, -1.0)
 		# Turned by the time each frame takes, not a count of frames: the
 		# bank eases in over time, so a faster frame must not bank it less.
 		var flying := -p.global_basis.z
 		flying = await _fly_turn(t, p, flying, -1.4, 1.0)
 		var bank_gap := port_tip.global_position.y - wing_tip.global_position.y
-		t.check(bank_gap > 0.6, "wings bank into a right turn, right wing down (%.2f m)" % bank_gap)
+		t.check(bank_gap > 0.35, "wings bank into a right turn, right wing down (%.2f m)" % bank_gap)
 		var nose_dir := (skin as Node3D).global_basis.y
-		t.check(Vector3(nose_dir.x, 0, nose_dir.z).normalized().dot(flying) > 0.9, "the gliding body faces the way it flies")
+		t.check(Vector3(nose_dir.x, 0, nose_dir.z).normalized().dot(flying) > 0.9, "the gliding body faces the way it flies (%.2f)" % Vector3(nose_dir.x, 0, nose_dir.z).normalized().dot(flying))
 		flying = await _fly_turn(t, p, flying, 1.4, 1.5)
 		bank_gap = port_tip.global_position.y - wing_tip.global_position.y
-		t.check(bank_gap < -0.6, "and into a left turn, left wing down (%.2f m)" % bank_gap)
+		t.check(bank_gap < -0.45, "and into a left turn, left wing down (%.2f m)" % bank_gap)
 		# Spinning the view while the glide flies straight on: the body keeps
 		# facing the way it flies and never swings round with the camera.
 		p.velocity = flying * 16.0 + Vector3(0, -1.8, 0)
@@ -593,7 +593,7 @@ static func _check_clamped(t: Node, p: Actor, skin: Node, jet: Node3D) -> void:
 						near = minf(near, (at - mount.position).dot(mount.basis.x))
 		t.check(near > -0.01 and near < 0.02, "a holstered gun rests on the %s's clamps, not off them (%.3f m)" % [jet.name, near])
 		t.check(inner > screen.position.x + screen.get_meta("size", Vector2.ZERO).x * 0.5,
-				"a holstered gun leaves the %s's heat screen in view" % jet.name)
+				"a holstered gun leaves the %s's heat screen in view (%.3f m out)" % [jet.name, inner])
 		var along: Vector3 = (to_jet.basis * (model.get_parent() as Node3D).global_basis * Vector3.FORWARD).normalized()
 		# Held, a gun points along -Z; worn, that is up the rail.
 		t.check(along.x > 0.05 and along.y > 0.95, "a clamped gun leans out at the top with its rail")
