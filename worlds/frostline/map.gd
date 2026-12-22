@@ -177,6 +177,9 @@ const THIN_ICE := 0.7
 ## The planet's land past the map's edge rises this far, to meet the
 ## heightfield's mountains there (DESIGN.md "Planet kit").
 const FAR_RIM := 80.0
+## It starts at the map's own height all round, low past the river mouth and
+## high past the walls, and takes this far to become the planet's.
+const FAR_BLEND := 180.0
 ## The planet's props stand this far past the rim's top, or further.
 const PROPS_PAST_RIM := 24.0
 
@@ -3379,15 +3382,23 @@ func _lamp_at(art: Node3D, at: Vector3, color: Color, energy: float, reach: floa
 	art.add_child(light)
 
 
-## Past the valley's walls the Glacier's own land runs on to the horizon;
-## none of it collides. The land near the map's edge is raised
-## (`FAR_RIM`) to meet the mountains the heightfield ends on. The planet's
-## boulders and shards stand only up on those mountains, past the rim
-## (`PROPS_PAST_RIM`), never where anyone fights or takes cover.
-func _dress_horizon(art: Node3D) -> void:
+## The planet's land past the map: raised (`FAR_RIM`) like the mountains the
+## walls end on, and joined to the map's edge, which is some 60 m lower at the
+## river mouth.
+func far_land() -> PlanetTerrain:
 	var recipe := planet.terrain.duplicate()
 	recipe["rim"] = FAR_RIM
 	var land := PlanetTerrain.new(recipe, LAYOUT_SEED)
+	land.meet(terrain.height_at, terrain.extent() * 0.5, FAR_BLEND)
+	return land
+
+
+## Past the valley's walls the Glacier's own land runs on to the horizon;
+## none of it collides (`far_land`). The planet's
+## boulders and shards stand only up on those mountains, past the rim
+## (`PROPS_PAST_RIM`), never where anyone fights or takes cover.
+func _dress_horizon(art: Node3D) -> void:
+	var land := far_land()
 	var half := terrain.extent() * 0.5
 	var ring := await Planet.horizon(planet, land, half, 0.0, Callable(), art)
 	if ring == null:

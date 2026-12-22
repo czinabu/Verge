@@ -568,9 +568,9 @@ func keep(skeleton: Skeleton3D) -> void:
 		_limit(skeleton, limb.hinge, not limb.holds)
 		_limit(skeleton, limb.end, not limb.holds)
 		if clamp:
-			_steady_turn(skeleton, limb, i)
+			var above := _steady_turn(skeleton, limb, i)
 			if limb.holds:
-				_steady_hand(skeleton, limb, i)
+				_steady_hand(skeleton, limb, i, above)
 	for joint in _after:
 		_limit(skeleton, joint)
 
@@ -583,15 +583,19 @@ func keep(skeleton: Skeleton3D) -> void:
 ## frame's (`turn_leap`) is carried on as it was going, and what that leaves
 ## out is given back over a few frames (`turn_settle`). Each bone's share is
 ## made up in the one below it, so only the skin is steadied: no joint, hand
-## or foot moves.
-func _steady_turn(skeleton: Skeleton3D, limb: Limb, index: int) -> void:
+## or foot moves. Answers how the hinge's bone is turned after it, in the
+## skeleton's space (asked of the skeleton again, that works out every bone
+## above it anew).
+func _steady_turn(skeleton: Skeleton3D, limb: Limb, index: int) -> Quaternion:
 	var parent := skeleton.get_bone_global_pose(limb.parent).basis.get_rotation_quaternion()
 	var upper := skeleton.get_bone_pose_rotation(limb.upper.bone)
 	var hinge := skeleton.get_bone_pose_rotation(limb.hinge.bone)
-	var by_upper := _steady_roll(index * 2, parent * upper)
-	var by_hinge := _steady_roll(index * 2 + 1, parent * upper * hinge)
+	var upper_now := parent * upper
+	var hinge_now := upper_now * hinge
+	var by_upper := _steady_roll(index * 2, upper_now)
+	var by_hinge := _steady_roll(index * 2 + 1, hinge_now)
 	if absf(by_upper) < 0.001 and absf(by_hinge) < 0.001:
-		return
+		return hinge_now
 	var turn_upper := Quaternion(Vector3.UP, by_upper)
 	var turn_hinge := Quaternion(Vector3.UP, by_hinge)
 	var end := limb.end.bone
@@ -600,14 +604,15 @@ func _steady_turn(skeleton: Skeleton3D, limb: Limb, index: int) -> void:
 	skeleton.set_bone_pose_position(limb.hinge.bone, turn_upper.inverse() * skeleton.get_bone_pose_position(limb.hinge.bone))
 	skeleton.set_bone_pose_rotation(end, turn_hinge.inverse() * skeleton.get_bone_pose_rotation(end))
 	skeleton.set_bone_pose_position(end, turn_hinge.inverse() * skeleton.get_bone_pose_position(end))
+	return hinge_now * turn_hinge
 
 
 ## A hand whose whole turn leaps on from the last frame's (`hand_leap`: a
 ## grip let go of, a clip's hold taken up) comes round over `hand_settle`
 ## instead. Only a hand free to (`eased_hands`): one on a gun stays on it.
-func _steady_hand(skeleton: Skeleton3D, limb: Limb, index: int) -> void:
+## `above` is the forearm's turn (`_steady_turn`).
+func _steady_hand(skeleton: Skeleton3D, limb: Limb, index: int, above: Quaternion) -> void:
 	var hand := _hands[index]
-	var above := skeleton.get_bone_global_pose(limb.hinge.bone).basis.get_rotation_quaternion()
 	var own := skeleton.get_bone_pose_rotation(limb.end.bone)
 	var turn := (above * own).normalized()
 	if step < 0.0 or step > 0.1:
@@ -619,7 +624,11 @@ func _steady_hand(skeleton: Skeleton3D, limb: Limb, index: int) -> void:
 	# Not to be eased now, what an earlier leap left is still given back,
 	# only quicker.
 	var free := eased_hands[index]
-	var left := Quaternion.IDENTITY.slerp(hand.left, exp(-frame / maxf(hand_settle * (1.0 if free else 0.12), 0.001)))
+	var left := hand.left
+	if absf(left.w) < 0.99999:
+		left = Quaternion.IDENTITY.slerp(left, exp(-frame / maxf(hand_settle * (1.0 if free else 0.12), 0.001)))
+	else:
+		left = Quaternion.IDENTITY
 	var goes := _turn_vector(left * turn * hand.shown.inverse())
 	if free and (goes - hand.speed * frame).length() > hand_leap * frame:
 		goes = hand.speed.limit_length(hand_carry) * frame
