@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dhtw3kj8cdcg8"
-path="res://.godot/imported/body_m_T_Superhero_Male_Dark.png-e3f024af1fda80eacf78d58406c1b8d3.ctex"
+path.bptc="res://.godot/imported/body_m_T_Superhero_Male_Dark.png-e3f024af1fda80eacf78d58406c1b8d3.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a510817b2732d2de6bacce0e9096e4ce"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/humans/body_m_T_Superhero_Male_Dark.png"
-dest_files=["res://.godot/imported/body_m_T_Superhero_Male_Dark.png-e3f024af1fda80eacf78d58406c1b8d3.ctex"]
+dest_files=["res://.godot/imported/body_m_T_Superhero_Male_Dark.png-e3f024af1fda80eacf78d58406c1b8d3.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

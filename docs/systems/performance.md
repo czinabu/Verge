@@ -479,3 +479,12 @@ The view (each frame, on the main thread):
   11 ms target, the gap within the spread of runs), 1% worst 20.90 and
   20.83 ms, 4 and 4 frames over 50 ms, slowest tick 7.00 and 6.69 ms,
   3,102 and 3,036 draws, renderer CPU 5.72 and 5.43 ms.
+- Dec 2026, Ashfront's lighting and effects on the way in (PR #682: gate
+  floodlights, every lamp's glow and beam, blown ash in the ground's shader,
+  ember streaks), reference PC, 24 bots, the PC's own saved settings (MSAA
+  4x), three alternating 30 s runs a build. No clear cost: median first
+  person 11.59 ms against main's 11.31, third 12.82 against 12.53, while runs
+  of one build differed by 0.4 to 1.7 ms (the PC was in use for some). GPU 2.62
+  against 2.67 ms and 2.89 against 2.81, draws level. Both builds miss the
+  11 ms median. The graphics card has time to spare at this load and the
+  processor does not: spend on light and shaders, not on nodes and draws.

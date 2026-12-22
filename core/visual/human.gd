@@ -57,6 +57,12 @@ const HAIR_COLORS: Array[Color] = [
 	Color.WHITE, Color(0.09, 0.07, 0.06), Color(0.30, 0.19, 0.11), Color(0.55, 0.36, 0.18),
 	Color(0.85, 0.70, 0.40), Color(0.60, 0.20, 0.12), Color(0.75, 0.75, 0.78), Color(0.25, 0.45, 0.75),
 ]
+## The brows and lashes under each hair colour: the hair's own, darker, the
+## way they grow; under a dyed colour, `NATURAL_HAIR`.
+const BROW_COLORS: Array[Color] = [
+	NATURAL_HAIR, Color(0.08, 0.06, 0.05), Color(0.20, 0.13, 0.08), Color(0.30, 0.19, 0.10),
+	Color(0.42, 0.31, 0.17), Color(0.34, 0.14, 0.08), Color(0.34, 0.33, 0.33), NATURAL_HAIR,
+]
 const HAIR_NAMES: Array[String] = ["As made", "Black", "Brown", "Chestnut", "Blond", "Red", "Grey", "Blue"]
 ## Iris colours (`character.gdshader` tints the iris only). Index 0 keeps the
 ## pack's brown.
@@ -402,12 +408,15 @@ static func surface_kind(slot: String, material_name: String) -> int:
 ## What a surface should be coloured, given the part it is on and the name of
 ## its material in the pack. Returns {} to leave the pack's colour alone, or
 ## {"color": Color, "keep_shading": bool}. With `keep_shading` the chosen
-## colour replaces the hue but the texture's light and dark stay.
-static func color_for(appearance: Dictionary, slot: String, material_name: String) -> Dictionary:
+## colour replaces the hue but the texture's light and dark stay. `brows`:
+## the surface is the head's own brows and lashes, not worn hair.
+static func color_for(appearance: Dictionary, slot: String, material_name: String, brows := false) -> Dictionary:
 	if is_skin(material_name):
 		return {"color": SKIN_TONES[appearance["skin"]], "keep_shading": true}
 	if material_name.begins_with("MI_Hair") or material_name.begins_with("Hair") or material_name == "Eyebrows":
 		var hair: int = appearance["hair"]
+		if brows:
+			return {"color": BROW_COLORS[hair], "keep_shading": true}
 		return {"color": HAIR_COLORS[hair] if hair > 0 else NATURAL_HAIR, "keep_shading": true}
 	return {}
 
