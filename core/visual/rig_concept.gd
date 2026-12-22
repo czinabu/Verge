@@ -297,26 +297,32 @@ func _wings(id: String) -> Node3D:
 	root.name = "WingPack"
 	var c := _colors(id)
 	_yoke(root)
-	_put(root, _plate(_mirrored([0.08, 0.19, 0.135, 0.13, 0.125, -0.12, 0.05, -0.28]), 0.07, 0.018, c.dark), Vector3(0, 0, 0.03))
+	# Two shells with an open slot between them down each side: the folded
+	# wings lie in it and swing out through it, touching nothing.
+	var outline := _mirrored([0.085, 0.2, 0.138, 0.14, 0.138, -0.2, 0.092, -0.285])
+	_put(root, _plate(outline, 0.009, 0.003, c.dark), Vector3(0, 0, 0.026))
+	_put(root, _plate(outline, 0.016, 0.01, c.dark), Vector3(0, 0, 0.096))
+	_put(root, _box(Vector3(0.012, 0.47, 0.064), Vector3(0, -0.04, 0.0655), c.dark))
+	_put(root, _box(Vector3(0.17, 0.018, 0.064), Vector3(0, -0.274, 0.0655), c.dark))
 	for s: float in [-1.0, 1.0]:
-		_put(root, _plate(_v2([s * 0.008, 0.115, s * 0.05, 0.205, s * 0.11, 0.19, s * 0.142, 0.125, s * 0.12, 0.07, s * 0.075, 0.09]), 0.04, 0.012, c.main), Vector3(0, 0, 0.085)).name = "Door" + ("L" if s < 0.0 else "R")
+		_put(root, _plate(_v2([s * 0.008, 0.115, s * 0.05, 0.205, s * 0.11, 0.19, s * 0.142, 0.125, s * 0.12, 0.07, s * 0.075, 0.09]), 0.03, 0.012, c.main), Vector3(0, 0, 0.106)).name = "Door" + ("L" if s < 0.0 else "R")
 		for k in 3:
-			var y := 0.05 - k * 0.075
-			_put(root, _plate(_v2([s * 0.09, y + 0.02, s * 0.132, y, s * 0.122, y - 0.07, s * 0.088, y - 0.045]), 0.024 - k * 0.003, 0.006, c.main), Vector3(0, 0, 0.09))
-	_put(root, _plate(_mirrored([0.08, 0.09, 0.09, 0.06, 0.085, -0.055, 0.05, -0.08]), 0.036, 0.012, c.second), Vector3(0, 0, 0.085))
+			var y := 0.05 - k * 0.085
+			_put(root, _plate(_v2([s * 0.09, y + 0.02, s * 0.136, y, s * 0.13, y - 0.08, s * 0.088, y - 0.055]), 0.016 - k * 0.002, 0.006, c.main), Vector3(0, 0, 0.106))
+	_put(root, _plate(_mirrored([0.08, 0.09, 0.09, 0.06, 0.085, -0.055, 0.05, -0.08]), 0.02, 0.01, c.second), Vector3(0, 0, 0.106))
 	for i in 3:
-		var w := 0.075 - i * 0.015
-		var y := -0.095 - i * 0.045
-		_put(root, _plate(_mirrored([0.0, y - 0.012, w, y + 0.022, w * 0.92, y - 0.016, 0.0, y - 0.05]), 0.034 - i * 0.005, 0.008, c.main), Vector3(0, 0, 0.085))
+		var w := 0.082 - i * 0.012
+		var y := -0.1 - i * 0.047
+		_put(root, _plate(_mirrored([0.0, y - 0.012, w, y + 0.022, w * 0.92, y - 0.016, 0.0, y - 0.05]), 0.02 - i * 0.004, 0.007, c.main), Vector3(0, 0, 0.106))
 		for s: float in [-1.0, 1.0]:
-			_put(root, _box(Vector3(w * 0.95, 0.004, 0.004), Vector3.ZERO, c.lit), Vector3(s * w * 0.5, y + 0.012, 0.11 - i * 0.005), Basis(Vector3.BACK, s * 0.38))
-	_screen(root, Vector3(0, 0.02, 0.12), c)
+			_put(root, _box(Vector3(w * 0.95, 0.004, 0.004), Vector3.ZERO, c.lit), Vector3(s * w * 0.5, y + 0.012, 0.118 - i * 0.004), Basis(Vector3.BACK, s * 0.38))
+	_screen(root, Vector3(0, 0.02, 0.123), c)
 	var n := Node3D.new()
-	_put(root, n, Vector3(0, -0.262, 0.07), Basis(Vector3.RIGHT, -nozzle_back_cant * 0.7))
+	_put(root, n, Vector3(0, -0.296, 0.066), Basis(Vector3.RIGHT, -nozzle_back_cant * 0.7))
 	_slot_jet(n, "Nozzle", 0.056, 0.032, c, Vector2(0.045, 0.5))
 	for s: float in [-1.0, 1.0]:
 		root.add_child(_jointed(s, c))
-		_lock(root, s, Vector3(s * 0.116, -0.07, 0.128), c)
+		_lock(root, s, Vector3(s * 0.112, -0.07, 0.12), c)
 	set_wing_spread(root, 0.0)
 	return root
 
@@ -343,52 +349,61 @@ func _line(wing: Node3D, s: float, from: Vector2, to: Vector2, wide: float, tall
 	wing.add_child(part)
 
 
-## A folding wing: a shoulder joint, an upper arm, an elbow, a fore arm and
-## hard blades each on a pivot of its own. Local X runs out along the span,
-## Z back toward the feet, from the shoulder.
+## A folding wing built to stow in the pack: a shoulder joint, an upper
+## arm, an elbow, a fore arm with a tip that slides into it, and hard
+## blades that lie inside the arms, each on a layer of its own. Local X runs
+## out along the span, Z back toward the feet, Y out of the back.
 func _jointed(s: float, c: Dictionary) -> Node3D:
 	var hinge := Node3D.new()
 	hinge.name = "WingL" if s < 0.0 else "WingR"
-	hinge.position = Vector3(s * 0.045, 0.055, 0.062)
+	hinge.position = Vector3(s * 0.071, 0.13, 0.078)
 	var flat := Quaternion(Vector3(1, 0, 0), PI / 2.0)
 	hinge.set_meta("flat", flat)
 	hinge.set_meta("spread", Quaternion(Vector3(0, 1, 0), -s * 0.03) * flat)
 	var arm := Node3D.new()
 	arm.name = "Panel"
 	hinge.add_child(arm)
-	_wing_plate(arm, s, [-0.03, -0.045, 0.1, -0.052, 0.37, -0.012, 0.4, 0.03, 0.36, 0.062, 0.0, 0.045], 0.03, c.main)
-	_wing_plate(arm, s, [0.05, -0.02, 0.2, -0.012, 0.3, 0.02, 0.18, 0.03, 0.05, 0.024], 0.037, c.dark)
-	_line(arm, s, Vector2(0.0, -0.05), Vector2(0.36, -0.014), 0.004, 0.011, c.lit)
+	_wing_plate(arm, s, [-0.035, -0.032, 0.0, -0.05, 0.12, -0.05, 0.33, -0.04, 0.375, -0.012, 0.365, 0.034, 0.33, 0.046, 0.0, 0.05, -0.035, 0.03], 0.026, c.main)
+	_wing_plate(arm, s, [0.04, -0.022, 0.2, -0.022, 0.28, 0.0, 0.2, 0.026, 0.04, 0.026], 0.030, c.dark)
+	_wing_plate(arm, s, [0.305, 0.0, 0.32, -0.03, 0.35, -0.03, 0.368, 0.0, 0.35, 0.03, 0.32, 0.03], 0.031, c.dark)
+	_line(arm, s, Vector2(0.0, -0.049), Vector2(0.33, -0.039), 0.004, 0.009, c.lit)
 	var fore := Node3D.new()
 	fore.name = "Fore"
-	fore.position = Vector3(s * 0.385, 0, 0.03)
+	fore.position = Vector3(s * 0.335, 0, 0)
 	arm.add_child(fore)
-	_wing_plate(fore, s, [-0.045, -0.012, 0.0, -0.05, 0.05, -0.03, 0.05, 0.03, 0.0, 0.045, -0.04, 0.02], 0.042, c.dark)
-	_wing_plate(fore, s, [0.02, -0.034, 0.12, -0.022, 0.53, 0.072, 0.56, 0.1, 0.5, 0.098, 0.03, 0.026], 0.024, c.second)
-	_line(fore, s, Vector2(0.06, -0.034), Vector2(0.52, 0.066), 0.004, 0.009, c.lit)
-	_tip_light(fore, Vector3(s * 0.54, 0, 0.09), Vector3(0.016, 0.028, 0.01), c.lit)
-	var count := 7
-	for i in count:
-		var t := float(i) / (count - 1)
-		var on_arm := i < 3
-		var from := Vector2(lerpf(0.09, 0.33, i / 2.0), 0.03) if on_arm else Vector2(lerpf(0.06, 0.5, (i - 3) / 3.0), lerpf(0.01, 0.085, (i - 3) / 3.0))
-		var reach := lerpf(0.27, 0.36, sin(t * PI * 0.62))
-		var way := Vector2(lerpf(0.12, 0.95, t * t * 0.55 + t * 0.45), lerpf(1.0, 0.5, t)).normalized()
-		var wide := lerpf(0.082, 0.05, t)
+	_wing_plate(fore, s, [-0.03, -0.016, -0.01, -0.034, 0.26, -0.03, 0.315, -0.012, 0.315, 0.026, 0.0, 0.034, -0.03, 0.02], 0.022, c.second)
+	_line(fore, s, Vector2(0.02, -0.033), Vector2(0.25, -0.029), 0.004, 0.009, c.lit)
+	var tip := Node3D.new()
+	tip.name = "Tip"
+	fore.add_child(tip)
+	tip.set_meta("in", Vector3(s * 0.02, 0, 0))
+	tip.set_meta("home", Vector3(s * 0.285, 0, 0))
+	_wing_plate(tip, s, [0.0, -0.018, 0.2, -0.014, 0.27, 0.004, 0.25, 0.018, 0.0, 0.02], 0.014, c.main)
+	_tip_light(tip, Vector3(s * 0.262, 0, 0.006), Vector3(0.012, 0.0142, 0.01), c.lit)
+	# [holder, stowed at, open at, length, width, stowed angle, open angle, layer]
+	var plan := [
+		[arm, 0.075, 0.115, 0.275, 0.062, 0.0, 1.34, -0.0075],
+		[arm, 0.07, 0.215, 0.285, 0.06, 0.0, 1.24, 0.0],
+		[arm, 0.31, 0.318, 0.295, 0.058, PI, 1.12, 0.0075],
+		[fore, 0.03, 0.09, 0.27, 0.048, 0.0, 1.0, -0.0065],
+		[fore, 0.29, 0.22, 0.275, 0.046, PI, 0.88, 0.0065],
+		[tip, 0.0, 0.06, 0.265, 0.03, 0.0, 0.74, -0.0035],
+		[tip, 0.0, 0.175, 0.265, 0.03, 0.0, 0.5, 0.0035]]
+	for i in plan.size():
+		var b: Array = plan[i]
+		var reach: float = b[3]
+		var wide: float = b[4]
 		var blade := Node3D.new()
 		blade.name = "Blade%d" % i
-		blade.position = Vector3(s * from.x, -0.004 - 0.0045 * (i % 3), from.y)
-		(arm if on_arm else fore).add_child(blade)
-		# Built lying out along the arm; the fan turns it back.
-		_wing_plate(blade, s, [-0.02, -wide * 0.3, 0.03, -wide * 0.5, reach - 0.06, -wide * 0.5, reach, wide * 0.12, reach - 0.035, wide * 0.5, 0.04, wide * 0.5, -0.02, wide * 0.25],
-				0.011, c.main if i % 2 == 0 else c.second)
-		_line(blade, s, Vector2(0.06, wide * 0.1), Vector2(reach - 0.07, wide * 0.1), 0.005, 0.0125, c.lit if i in [2, 6] else c.seam)
-		blade.set_meta("open", atan2(way.y, way.x))
-		blade.set_meta("shut", 0.12 + 0.02 * (i % 3) if on_arm else 0.2)
+		(b[0] as Node3D).add_child(blade)
+		_wing_plate(blade, s, [-0.014, -wide * 0.3, 0.02, -wide * 0.5, reach - 0.055, -wide * 0.5, reach, wide * 0.1, reach - 0.03, wide * 0.5, 0.02, wide * 0.5, -0.014, wide * 0.25],
+				0.0058, c.main if i % 2 == 0 else c.second)
+		_line(blade, s, Vector2(0.05, 0.0), Vector2(reach - 0.07, 0.0), 0.005, 0.0064, c.lit if i in [2, 6] else c.seam)
+		blade.set_meta("in", Vector3(s * float(b[1]), b[7], 0))
+		blade.set_meta("home", Vector3(s * float(b[2]), b[7], 0))
+		blade.set_meta("shut", b[5])
+		blade.set_meta("open", b[6])
 		blade.set_meta("order", i)
-		# Shut, it is slid in along its arm, so no point sticks out.
-		blade.set_meta("home", blade.position)
-		blade.set_meta("in", Vector3(s * (0.04 if on_arm else 0.03 + 0.03 * (i - 3)), blade.position.y, 0.0 if on_arm else 0.012 * (i - 3)))
 	return hinge
 
 
@@ -410,37 +425,37 @@ static func pose_wings(back: Node3D, amount: float, roll := 0.0, trim := 0.0, sw
 		var end := "L" if s < 0.0 else "R"
 		var door := back.get_node_or_null("Door" + end) as Node3D
 		if door != null:
-			door.position = Vector3(s * 0.022 * lift, 0.012 * lift, 0.085 + 0.026 * lift)
+			door.position = Vector3(s * 0.022 * lift, 0.012 * lift, 0.106 + 0.02 * lift)
 			door.basis = Basis(Vector3.BACK, -s * 0.16 * lift) * Basis(Vector3.UP, s * 0.2 * lift)
 		var hinge := back.get_node_or_null("Wing" + end) as Node3D
 		if hinge == null:
 			continue
-		hinge.visible = t > 0.02
-		var live := smoothstep(0.85, 1.0, t)
-		var swing := _drive(t, 0.1, 0.44)
-		var elbow := _drive(t, 0.34, 0.66, 1.5)
-		# The arm hangs down the back folded, and swings out and up.
-		var down := (1.0 - swing) * 1.5 + (tuck * 0.55 + maxf(trim, -0.4) * 0.2) * live
+		var live := smoothstep(0.88, 1.0, t)
+		var swing := _drive(t, 0.1, 0.42, 0.7)
+		var elbow := _drive(t, 0.36, 0.66, 0.9)
+		# The arm hangs down inside the pack and swings out through its slot.
+		var down := (1.0 - swing) * PI * 0.5 + (tuck * 0.55 + maxf(trim, -0.4) * 0.2) * live
 		var twist := (s * roll * 0.35 - trim * 0.22 + flutter * s) * live
 		var bend := s * clampf(flex, 0.0, 1.0) * 0.28 * live
-		hinge.basis = Basis((hinge.get_meta("flat") as Quaternion).slerp(hinge.get_meta("spread"), swing)) \
+		hinge.basis = Basis((hinge.get_meta("flat") as Quaternion).slerp(hinge.get_meta("spread"), clampf(swing, 0.0, 1.0))) \
 				* Basis(Vector3.UP, -s * down) * Basis(Vector3.BACK, bend) * Basis(Vector3.RIGHT, twist)
 		var arm := hinge.get_node("Panel") as Node3D
 		var fore := arm.get_node("Fore") as Node3D
-		# Folded, the fore arm lies back over the upper arm, just behind it,
-		# and flips over as it snaps out.
-		var shut := 1.0 - elbow
-		fore.basis = Basis(Vector3.UP, -s * (shut * 2.85 + tuck * live * 0.5)) * Basis(Vector3.RIGHT, shut * PI)
-		fore.position.y = -0.03 * clampf(shut, 0.0, 1.0)
-		for holder: Node3D in [arm, fore]:
-			for blade in holder.get_children():
+		var tip := fore.get_node("Tip") as Node3D
+		# The fore arm lies flat against the upper arm on a layer of its own,
+		# and only comes up level with it once it has swung clear.
+		fore.basis = Basis(Vector3.UP, -s * ((1.0 - elbow) * PI + (0.26 + tuck * 0.5) * live + 0.26 * elbow * (1.0 - live)))
+		fore.position.y = -0.0275 * (1.0 - smoothstep(0.72, 1.0, elbow))
+		# Then the tip runs out, and the blades fan from the arms.
+		tip.position = (tip.get_meta("in") as Vector3).lerp(tip.get_meta("home"), _drive(t, 0.56, 0.76, 0.6))
+		for holder: Node3D in [arm, fore, tip]:
+			for blade: Node3D in holder.get_children():
 				if not blade.has_meta("open"):
 					continue
 				var order: int = blade.get_meta("order")
-				var out := _drive(t, 0.56 + order * 0.035, 0.76 + order * 0.035, 2.0) * (1.0 - tuck * live * 0.72)
-				var slid := smoothstep(0.5 + order * 0.035, 0.68 + order * 0.035, t)
-				(blade as Node3D).position = (blade.get_meta("in") as Vector3).lerp(blade.get_meta("home"), slid)
-				(blade as Node3D).basis = Basis(Vector3.UP, -s * lerpf(blade.get_meta("shut"), blade.get_meta("open"), out))
+				var out := _drive(t, 0.62 + order * 0.028, 0.8 + order * 0.03, 1.4) * (1.0 - tuck * live * 0.72)
+				blade.position = (blade.get_meta("in") as Vector3).lerp(blade.get_meta("home"), clampf(out, 0.0, 1.0))
+				blade.basis = Basis(Vector3.UP, -s * lerpf(blade.get_meta("shut"), blade.get_meta("open"), out))
 	back.set_meta("spread", t)
 
 
