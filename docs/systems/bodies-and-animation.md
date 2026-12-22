@@ -787,7 +787,9 @@ date in the same PR.
   katana keeps its held-ready hold (ridden, its off arm folded in).
   Once both arms have reached, an elbow still inside is swung round its
   shoulder-to-wrist line out of it (`_swivel_clear`), the wrist kept as it
-  was. Measure the real meshes with `--swing-clip-only` (every melee
+  was. In a fight it looks all the way round for the nearest swing that
+  clears it, not only as far as it can swing in a frame: a swing left from
+  the start of a cut held the arm in the armor on the way out. Measure the real meshes with `--swing-clip-only` (every melee
   weapon, frame and swing, frame by frame; the skin is read in the
   skeleton's modified pose, inside `skeleton_updated`); compare with the
   arms left alone through `--moves-only armor=frame_bulwark noclear`;
