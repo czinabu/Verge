@@ -29,16 +29,43 @@ date in the same PR.
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
 - The glass rim keeps its solid rail and overlooks a traffic lane 21 m
-  below the deck. `concourse_stone.gdshader` aligns paving seams in world
-  space across the plaza, streets and terraces. `PlazaDress` follows
+  below the deck. `PlazaDress` follows
   `SPIRE_SHAFT` with a single light mesh and dresses the eight bench
-  colliders with rounded seats and planted ends. Each collider uses the
+  colliders with round-ended stone beds of grasses and ferns. Each collider uses the
   same convex hull with a 3 m straight section and 0.5 m radius ends.
   Only the open terrace windows opt into the extra ridge contrast.
   Keep the view separate
   from the spawn ring, walking lanes and podiums. For populated captures
   set `HUB_LOCALS=1` and `HUB_VIEWS=promenade,market_walk` with the hub
   harness. This adds the client's local crowd alongside the raid.
+- The Concourse's pale stone (Caleb's pick of two painted looks, December
+  2026: "Grand Terminal", warm pale stone with dark bands and bronze, plus
+  the other look's lit trees and climbing plants; pictures in the project
+  folder `concourse-art-slice/`). The floor is one drawing in world space,
+  `concourse_stone.gdshader`: slabs, the dark bands and thin light lines
+  down each boulevard, the rings round the spire (17, 28 and 40 m, the last
+  two lit) and the fountain, and panels of bronze fans. Every paved slab
+  and the open deck (`PLAZA_DRESS.paving(true)`, a deeper tone) wear it, so
+  they join by themselves. A new line in the floor goes in that shader,
+  never as a strip of glowing boxes, and the floor stays flat, open stone:
+  no beds, steps or props on it. A boulevard's length and the fountain's
+  place are written in both the map and the shader; change them together.
+  Standing stone is `PLAZA_DRESS.wall`
+  (`concourse_wall.gdshader`): its flutes and the warm wash up from its
+  foot are shading, not geometry or lamps. It clads the towers' feet
+  (`_clad_foot`), the spire's base (the four faces with signs stay dark so
+  they read) and the gate wall. The gate arches, the signs, the spire's
+  shaft and the city are left as they were. Lamps, trees, benches, plants
+  and the fountain are pieces of `worlds/plaza/plaza_kit.gd`: one mesh and
+  the one shared material each, asked for with the map's `_piece`, solid
+  through `_solid` and `_solid_drum`. Leaves are cut in geometry (no
+  see-through textures, so no overdraw), and trees and plant panels swap to
+  a light version past `NEAR`. `tests/concourse_kit_tests.gd` holds each
+  piece to its triangles. The sun's and lamps' shine on the stone is turned
+  down (`light_specular`); at full they burn white patches into it. Check
+  by eye with `visual_check.tscn -- <dir> --concourse-walk-only`, which
+  shoots the same eight views each time and prints what each costs
+  (`--launch` for the release build's gates).
 - The district buildings (the clan hall, the flight club, the four apartment
   blocks, the arena's gatehouse, the transit hall, Market Row's shopfronts,
   the eight near towers and the spire) are modelled in Blender
@@ -217,8 +244,8 @@ date in the same PR.
   of bulbs hang across Market Row under its canopy; a floating sign rises
   from a disc in the floor at each way out of the plaza. Everything over
   head height or flush with the floor, so it blocks nobody and keeps clear
-  of the locals' routes. The map's dark trim (`DARK`: podiums, planter
-  lips, stage floors) is matte blue-grey panelling, never black polished
+  of the locals' routes. The map's dark trim (`DARK`: stage
+  floors, the towers' landing decks) is matte blue-grey panelling, never black polished
   metal. The goods on show in the shops and the machines in the bike bay
   are baked once dressed (`map.gd` `_display`, `_show_vehicle`, the
   display meta "still", `Look.bake_still`): one mesh per material, no

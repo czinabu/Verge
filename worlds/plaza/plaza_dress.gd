@@ -14,6 +14,8 @@ const FOLIAGE_SHADER := preload("res://assets/shaders/foliage.gdshader")
 const SIGN_SHADER := preload("res://assets/shaders/holo_sign.gdshader")
 const HALO_SHADER := preload("res://assets/shaders/halo_ring.gdshader")
 
+const PLAZA_KIT := preload("res://worlds/plaza/plaza_kit.gd")
+
 const CYAN := Color(0.25, 0.9, 1.0)
 const MAGENTA := Color(1.0, 0.3, 0.85)
 const AMBER := Color(1.0, 0.7, 0.35)
@@ -23,9 +25,35 @@ const WARM := Color(1.0, 0.88, 0.72)
 const LEAVES := 26
 
 
-static func paving() -> ShaderMaterial:
+## The floor's stone (`concourse_stone.gdshader`), `deep` for the open deck
+## beside the paving.
+static func paving(deep := false) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://assets/shaders/concourse_stone.gdshader")
+	mat.set_shader_parameter("ground", 1.0 if deep else 0.0)
+	return mat
+
+
+## Standing stone (`concourse_wall.gdshader`): `flute` metres a groove (0
+## plain), `wash` how brightly it is lit from its foot.
+static func wall(flute: float, wash: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/concourse_wall.gdshader")
+	mat.set_shader_parameter("flute", flute)
+	mat.set_shader_parameter("wash", wash)
+	return mat
+
+
+## The Concourse's bronze: more paint than mirror, or it reflects the night
+## sky and reads as black.
+static func bronze() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.48, 0.385, 0.225)
+	mat.metallic = 0.35
+	mat.roughness = 0.42
+	mat.emission_enabled = true
+	mat.emission = Color(0.48, 0.385, 0.225)
+	mat.emission_energy_multiplier = 0.05
 	return mat
 
 
@@ -55,13 +83,12 @@ static func spire_light(shaft: Array) -> MeshInstance3D:
 
 ## Stretch each half of a cylinder apart, leaving semicircular ends.
 ## The three layers share the map's original four by one metre seat footprint.
-static func seats(art: Node3D, places: Array[Transform3D], planters: Array) -> void:
+static func seats(art: Node3D, places: Array[Transform3D]) -> void:
 	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.65, 0.66, 0.7)
-	stone.roughness = 0.34
-	var bronze := StandardMaterial3D.new()
-	bronze.albedo_color = Color(0.48, 0.3, 0.22)
-	for layer: Array in [[0.0, 0.12, 0.42, bronze], [0.12, 0.155, 0.45, _glow_mat(AMBER, 2.0)],
+	stone.albedo_color = Color(0.70, 0.625, 0.525)
+	stone.roughness = 0.55
+	var metal := bronze()
+	for layer: Array in [[0.0, 0.12, 0.42, metal], [0.12, 0.155, 0.45, _glow_mat(AMBER, 2.0)],
 			[0.155, 0.5, 0.5, stone]]:
 		var drum := CylinderMesh.new()
 		drum.radial_segments = 32
@@ -78,19 +105,8 @@ static func seats(art: Node3D, places: Array[Transform3D], planters: Array) -> v
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, layer[3])
 		art.add_child(_multi(mesh, places, []))
-	var pots: Array[Transform3D] = []
-	for place in places:
-		for side: float in [-1.0, 1.0]:
-			var end := place * Vector3(side * 1.48, 0.5, 0)
-			pots.append(Transform3D(Basis.IDENTITY, end))
-			planters.append([end, 0.0, Color(0.32, 0.96, 0.58), 0.52])
-			planters.append([end + place.basis.x * side * 0.22, 0.0, Color(1.0, 0.38, 0.61), 0.31])
-	var inset := CylinderMesh.new()
-	inset.top_radius = 0.41
-	inset.bottom_radius = 0.41
-	inset.height = 0.035
-	inset.material = bronze
-	art.add_child(_multi(inset, pots, []))
+	# Grasses and ferns along the whole of it.
+	PLAZA_KIT.place(art, "bed", places)
 
 
 ## Dresses `map`'s Concourse under `art`. `planters` is [[at, yaw, accent]]
@@ -192,7 +208,7 @@ static func greenery(planters: Array) -> MultiMeshInstance3D:
 	mm.mesh = clump_mesh()
 	var mat := ShaderMaterial.new()
 	mat.shader = FOLIAGE_SHADER
-	mat.set_shader_parameter("leaf_color", Color(0.24, 0.55, 0.36))
+	mat.set_shader_parameter("leaf_color", Color(0.27, 0.46, 0.24))
 	mm.mesh.surface_set_material(0, mat)
 	mm.instance_count = planters.size()
 	for i in planters.size():
