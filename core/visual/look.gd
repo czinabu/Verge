@@ -767,7 +767,7 @@ func warm_people() -> void:
 		return
 	for build: String in Human.BUILDS:
 		var paths: Array[String] = [Human.rig_path(build)]
-		for part: String in SuitShape.PARTS:
+		for part: String in SuitShape.CUT_PARTS:
 			paths.append(SuitShape.baked_path(build, part))
 		for path in paths:
 			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
@@ -3991,7 +3991,7 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 			mat.set_shader_parameter("has_rest", 1.0)
 			var kind := Human.surface_kind(slot, source.resource_name)
 			mat.set_shader_parameter("surface_kind", kind)
-			var pick := Human.color_for(chosen, slot, source.resource_name)
+			var pick := Human.color_for(chosen, slot, source.resource_name, mesh_node.name == Human.SLOT_NODES["head"])
 			if pick.has("color"):
 				mat.set_shader_parameter("recolor", pick["color"])
 				mat.set_shader_parameter("recolor_amount", 1.0)

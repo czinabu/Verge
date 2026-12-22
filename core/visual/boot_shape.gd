@@ -9,8 +9,10 @@ extends RefCounted
 ## where it meets the legs, is left where it is, so the two still meet.
 ## Moves are smoothed over the mesh and the normals made again.
 ##
-## View only, like `SuitShape`: the bones, the skin binding and each
-## vertex's rest place (CUSTOM0, which the shader draws the boot from) stay.
+## View only, like `SuitShape`: the bones and the skin binding stay. Each
+## vertex's rest place (CUSTOM0, which the shader draws the boot from) moves
+## with it: left on the bare toes, the line round the sole ran up and down
+## over each of them.
 ## Small enough (a few hundred vertices a foot) to work out as a build first
 ## loads, once, and shared by every body of that build. What the boot looks
 ## like (its height up the shin, sole, laces, toe cap) is drawn by
@@ -28,8 +30,8 @@ const STEP := 0.01
 const TOE_BOX := 0.06
 const TIP := 0.045
 ## Up to this height the foot is all boot; by `FREE_TOP` it is left alone.
-const FREE_LOW := 0.075
-const FREE_TOP := 0.12
+const FREE_LOW := 0.06
+const FREE_TOP := 0.1
 ## Passes of smoothing over the mesh, and more over the toe, where the
 ## toes' many vertices fold under the shell.
 const SMOOTH := 6
@@ -261,6 +263,13 @@ static func _rebuild(node: MeshInstance3D, source_arrays: Array, map: PackedInt3
 			normals[v] = normals[v].lerp(made, _free(points[map[v]].y)).normalized()
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	if arrays[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array:
+		var rest: PackedFloat32Array = (arrays[Mesh.ARRAY_CUSTOM0] as PackedFloat32Array).duplicate()
+		var per := rest.size() / verts.size()
+		for v in verts.size():
+			for axis in 3:
+				rest[v * per + axis] += moved[map[v]][axis]
+		arrays[Mesh.ARRAY_CUSTOM0] = rest
 	var source := node.mesh
 	var made := ImporterMesh.new()
 	made.add_surface(source.surface_get_primitive_type(0), arrays, [], {}, source.surface_get_material(0),

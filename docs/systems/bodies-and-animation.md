@@ -808,7 +808,11 @@ date in the same PR.
   hairstyle (`Human.STYLES`, "shaved" for none) and facial hair
   (`Human.FACIAL`), all free, picked apart from any outfit; a look saved
   before that keeps its head outfit's old hair (`Human.HAIR`,
-  `_legacy_hair`, which only ever maps to a pack mesh worn whole). Styles
+  `_legacy_hair`, which only ever maps to a pack mesh worn whole). The brows
+  and lashes take `Human.BROW_COLORS`, a natural shade under every hair
+  colour, never the dye. The bodies' textures import compressed for video
+  memory (`compress/mode=2`; skin and eyes in high quality, normals as
+  normal maps): about 70 MB for all four builds, 312 MB before. Styles
   beyond the pack's six are cut from its meshes by `HeadShape`
   (`core/visual/head_shape.gd`, named "Hair_Long:bob"): a cut only drops,
   folds or moves what is there, dropping strands and buns as whole pieces
@@ -834,6 +838,11 @@ date in the same PR.
   the other leg. The pressed-flat faces there take the cloth's normal, and
   the normals are summed over the torso and legs together so their seam
   at the waist shades as one,
+  then cuts all four parts again along clean lines (`_recut`: the collar,
+  the waist at `hip + 0.1`, the ankle at `ANKLE`), splitting the triangles
+  across each, since the body file splits them triangle by triangle and
+  two parts in different colours met in saw teeth
+  (`tests/body_seams_tests.gd`; look with `--body-seams-only`). All of it is
   baked offline into `suit_<build>_<part>.res` by `tools/suit_shape` and
   swapped in by `Human.build`. Re-bake whenever the bodies or `suit_shape.gd`
   change, then re-measure with `tools/body_fit` (which measures the suited
@@ -868,7 +877,8 @@ date in the same PR.
   not bare feet: `BootShape` reshapes the feet part at rest into a boot's
   last (a rounded shell over toes, arch and tendons, the toe smoothed
   harder), once per build as it loads, leaving the part's top where the
-  legs meet it and the bones and rest places alone. What the boot looks
+  legs meet it and the bones alone; its rest places (CUSTOM0) move with the
+  shape, so the sole's lines run round the boot, not over the bare toes. What the boot looks
   like comes from the feet outfit (`Human.BOOTS`, outfit -> [height up
   the shin, kind]: combat, trainer, dress shoe, tall riding boot,
   pressure boot, wrapped; `boot_style` in the shader, `suit_boot` and

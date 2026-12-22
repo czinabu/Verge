@@ -18,6 +18,12 @@ extends RefCounted
 ## together so their seam shades as one, and the light shows cloth, not
 ## the body under it.
 ##
+## The four parts are also cut again along clean lines (`_recut`): the body
+## file splits them triangle by triangle, by the bone that moves each most,
+## so where two parts wear different colours the join ran in saw teeth. The
+## triangles across each line are split on it and each side given to its own
+## part: the collar, the waist and the top of the shoe.
+##
 ## View only, like everything a body is drawn with: the bones, the skin
 ## binding, each vertex's rest place for the suit's pattern (CUSTOM0) and
 ## every other part stay as they are. The result is made once per build and
@@ -31,6 +37,15 @@ extends RefCounted
 
 ## The parts reshaped (`Human.SLOT_NODES`).
 const PARTS: Array[String] = ["PartBody", "PartLegs"]
+## Every part baked: the reshaped ones, and the head and feet they are cut
+## clean against.
+const CUT_PARTS: Array[String] = ["PartHead", "PartBody", "PartLegs", "PartFeet"]
+## Where the top ends, above the hip bone (the shader's `hem`), and where the
+## feet end, metres (no boot is lower, `Human.BOOTS`).
+const WAIST := 0.1
+const ANKLE := 0.1
+## The collar's line is only looked for this near the middle, metres.
+const NECK_WIDE := 0.1
 ## Bones whose skin is the trunk, and the thighs'.
 const TRUNK_BONES: Array[String] = ["Hips", "Abdomen", "Torso", "Chest"]
 const THIGH_BONES: Array[String] = ["UpperLeg.L", "UpperLeg.R"]
@@ -98,15 +113,16 @@ static func baked_path(build: String, part: String) -> String:
 ## The baked parts, given the body's own materials back; {} if any is missing.
 static func _baked(skeleton: Skeleton3D, build: String) -> Dictionary:
 	var out := {}
-	for part: String in PARTS:
+	for part: String in CUT_PARTS:
 		var path := baked_path(build, part)
 		var node := skeleton.find_child(part, false, false) as MeshInstance3D
 		if node == null or not ResourceLoader.exists(path):
 			return {}
 		var mesh := load(path) as ArrayMesh
-		if mesh == null or mesh.get_surface_count() != 1:
+		if mesh == null or mesh.get_surface_count() != node.mesh.get_surface_count():
 			return {}
-		mesh.surface_set_material(0, node.mesh.surface_get_material(0))
+		for s in mesh.get_surface_count():
+			mesh.surface_set_material(s, node.mesh.surface_get_material(s))
 		out[part] = mesh
 	return out
 
@@ -209,10 +225,257 @@ static func make(skeleton: Skeleton3D) -> Dictionary:
 				sum += -o if o.dot(n) < 0.0 else o
 			next[i] = sum.normalized()
 		cloth = next
-	var out := {}
+	var made := {}
 	for info: Dictionary in parts:
-		out[info["name"]] = _rebuild(info, points, moved, kinds, sums, cloth)
+		made[info["name"]] = _rebuild(info, points, moved, kinds, sums, cloth)
+	return _recut(skeleton, made, weld, points, moved)
+
+
+## Cuts the four parts along clean lines and makes their meshes: `made` has
+## the reshaped parts' arrays, `weld`, `points` and `moved` what they were
+## made from. The lines are laid on the body at rest, before the suit.
+static func _recut(skeleton: Skeleton3D, made: Dictionary, weld: Dictionary, points: Array[Vector3],
+		moved: Array[Vector3]) -> Dictionary:
+	var nodes := {}
+	var arrays := {}  # part -> the skin surface's arrays
+	var rests := {}  # part -> each vertex's place on the bare body
+	var skins := {}  # part -> which surface is the skin
+	for part: String in CUT_PARTS:
+		var node := skeleton.find_child(part, false, false) as MeshInstance3D
+		if node == null or node.mesh == null:
+			return {}
+		nodes[part] = node
+		skins[part] = _skin_surface(node.mesh)
+		var bare := node.mesh.surface_get_arrays(skins[part])
+		rests[part] = bare[Mesh.ARRAY_VERTEX]
+		if made.has(part):
+			arrays[part] = made[part]
+			continue
+		# The head and feet meet the reshaped parts where those now are.
+		var verts: PackedVector3Array = (bare[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+		for v in verts.size():
+			var at: int = weld.get(Vector3i((verts[v] * 2000.0).round()), -1)
+			if at >= 0:
+				verts[v] = points[at] + moved[at]
+		bare[Mesh.ARRAY_VERTEX] = verts
+		arrays[part] = bare
+	var hips := skeleton.get_bone_global_rest(skeleton.find_bone("Hips")).origin.y
+	var collar := _collar(rests["PartHead"], rests["PartBody"])
+	# [upper part, lower part, the line's height at z 0 and its slope along z, how wide it is looked for]
+	for cut: Array in [["PartHead", "PartBody", collar, NECK_WIDE], ["PartBody", "PartLegs", Vector2(hips + WAIST, 0.0), INF],
+			["PartLegs", "PartFeet", Vector2(ANKLE, 0.0), INF]]:
+		var up := _halves(arrays[cut[0]], rests[cut[0]], cut[2], cut[3], true)
+		var low := _halves(arrays[cut[1]], rests[cut[1]], cut[2], cut[3], false)
+		# Each: [arrays above, rests above, arrays below, rests below].
+		var upper := _joined(up[0], up[1], low[0], low[1])
+		var lower := _joined(low[2], low[3], up[2], up[3])
+		arrays[cut[0]] = upper[0]
+		rests[cut[0]] = upper[1]
+		arrays[cut[1]] = lower[0]
+		rests[cut[1]] = lower[1]
+	var out := {}
+	for part: String in CUT_PARTS:
+		out[part] = _mesh(nodes[part], skins[part], arrays[part])
 	return out
+
+
+## Which surface of a part is the body's skin (the head has eyes and brows).
+static func _skin_surface(mesh: Mesh) -> int:
+	for s in mesh.get_surface_count():
+		var material := mesh.surface_get_material(s)
+		var named := String(material.resource_name) if material else ""
+		if not named.contains("Eye") and not named.contains("Hair"):
+			return s
+	return 0
+
+
+## The collar's line: the straight line, front to back, that runs nearest
+## the points where the head and the body meet: (height at z 0, slope).
+static func _collar(head: PackedVector3Array, body: PackedVector3Array) -> Vector2:
+	var there := {}
+	for p in head:
+		there[Vector3i((p * 2000.0).round())] = true
+	var seam := {}
+	for p in body:
+		var key := Vector3i((p * 2000.0).round())
+		if there.has(key):
+			seam[key] = p
+	if seam.is_empty():
+		return Vector2(-INF, 0.0)
+	var mean := Vector3.ZERO
+	for p: Vector3 in seam.values():
+		mean += p
+	mean /= float(seam.size())
+	var zz := 0.0
+	var zy := 0.0
+	for p: Vector3 in seam.values():
+		zz += (p.z - mean.z) * (p.z - mean.z)
+		zy += (p.z - mean.z) * (p.y - mean.y)
+	var slope := zy / zz if zz > 0.0 else 0.0
+	return Vector2(mean.y - slope * mean.z, slope)
+
+
+## A surface cut by a line laid on the body at rest: [the arrays above it,
+## their rests, the arrays below it, their rests]. A triangle across the line
+## is split on it. Whatever is wider than `wide` stays on the part's own side
+## (`above`).
+static func _halves(arrays: Array, rest: PackedVector3Array, line: Vector2, wide: float, above: bool) -> Array:
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var grown := arrays.duplicate()
+	var places := rest.duplicate()
+	# New points on the line, one per edge: [from, to, how far].
+	var added := []
+	var on_edge := {}
+	var over := PackedInt32Array()
+	var under := PackedInt32Array()
+	var height := func(v: int) -> float:
+		var h := rest[v].y - (line.x + line.y * rest[v].z)
+		return 0.0 if absf(h) < 0.0002 else h
+	for t in range(0, index.size() - 2, 3):
+		var tri := [index[t], index[t + 1], index[t + 2]]
+		var h := [height.call(tri[0]), height.call(tri[1]), height.call(tri[2])]
+		if minf(minf(absf(rest[tri[0]].x), absf(rest[tri[1]].x)), absf(rest[tri[2]].x)) > wide:
+			(over if above else under).append_array(tri)
+			continue
+		if minf(minf(h[0], h[1]), h[2]) >= 0.0:
+			over.append_array(tri)
+			continue
+		if maxf(maxf(h[0], h[1]), h[2]) <= 0.0:
+			under.append_array(tri)
+			continue
+		# Walk round the triangle, each side collecting its own corners.
+		var high: Array[int] = []
+		var low: Array[int] = []
+		for k in 3:
+			var a: int = tri[k]
+			var b: int = tri[(k + 1) % 3]
+			var ha: float = h[k]
+			var hb: float = h[(k + 1) % 3]
+			if ha >= 0.0:
+				high.append(a)
+			if ha <= 0.0:
+				low.append(a)
+			if ha * hb < 0.0:
+				var edge := Vector2i(mini(a, b), maxi(a, b))
+				if not on_edge.has(edge):
+					on_edge[edge] = rest.size() + added.size()
+					var from: float = ha if edge.x == a else hb
+					var to: float = hb if edge.x == a else ha
+					added.append([edge.x, edge.y, from / (from - to)])
+				high.append(on_edge[edge])
+				low.append(on_edge[edge])
+		for k in range(1, high.size() - 1):
+			over.append_array([high[0], high[k], high[k + 1]])
+		for k in range(1, low.size() - 1):
+			under.append_array([low[0], low[k], low[k + 1]])
+	for point: Array in added:
+		places.append(rest[point[0]].lerp(rest[point[1]], point[2]))
+	for kind in grown.size():
+		if kind != Mesh.ARRAY_INDEX and grown[kind] != null:
+			grown[kind] = _with_points(arrays, kind, rest.size(), added)
+	var top := _picked(grown, places, over)
+	var bottom := _picked(grown, places, under)
+	return [top[0], top[1], bottom[0], bottom[1]]
+
+
+## One of a surface's arrays with the points `added` along its edges.
+static func _with_points(arrays: Array, kind: int, count: int, added: Array) -> Variant:
+	var values: Variant = arrays[kind]
+	values = values.duplicate()
+	var per: int = values.size() / count
+	if kind == Mesh.ARRAY_BONES:
+		for point: Array in added:
+			values.append_array(_blend_skin(arrays, per, point)[0])
+		return values
+	if kind == Mesh.ARRAY_WEIGHTS:
+		for point: Array in added:
+			values.append_array(_blend_skin(arrays, per, point)[1])
+		return values
+	for point: Array in added:
+		var a: int = point[0]
+		var b: int = point[1]
+		var t: float = point[2]
+		if kind == Mesh.ARRAY_NORMAL:
+			values.append((values[a] as Vector3).lerp(values[b], t).normalized())
+		elif kind == Mesh.ARRAY_TANGENT:
+			var way := Vector3(values[a * 4], values[a * 4 + 1], values[a * 4 + 2]) \
+					.lerp(Vector3(values[b * 4], values[b * 4 + 1], values[b * 4 + 2]), t).normalized()
+			values.append_array([way.x, way.y, way.z, values[a * 4 + 3]])
+		else:
+			for k in per:
+				values.append(lerp(values[a * per + k], values[b * per + k], t))
+	return values
+
+
+## The bones and weights of a point part of the way along an edge: both
+## ends' shares, the strongest kept.
+static func _blend_skin(arrays: Array, per: int, point: Array) -> Array:
+	var shares := {}
+	for end in 2:
+		var v: int = point[end]
+		var part: float = point[2] if end == 1 else 1.0 - float(point[2])
+		for k in per:
+			var w: float = arrays[Mesh.ARRAY_WEIGHTS][v * per + k] * part
+			if w > 0.0:
+				var bone: int = arrays[Mesh.ARRAY_BONES][v * per + k]
+				shares[bone] = shares.get(bone, 0.0) + w
+	var order := shares.keys()
+	order.sort_custom(func(x: int, y: int) -> bool: return shares[x] > shares[y])
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var sum := 0.0
+	for k in mini(per, order.size()):
+		sum += shares[order[k]]
+	for k in per:
+		bones.append(order[k] if k < order.size() else 0)
+		weights.append(shares[order[k]] / sum if k < order.size() else 0.0)
+	return [bones, weights]
+
+
+## Only the vertices some triangles use: [arrays, rests].
+static func _picked(arrays: Array, rest: PackedVector3Array, index: PackedInt32Array) -> Array:
+	var at := {}
+	var used := PackedInt32Array()
+	var renamed := PackedInt32Array()
+	for v in index:
+		if not at.has(v):
+			at[v] = used.size()
+			used.append(v)
+		renamed.append(at[v])
+	var out := arrays.duplicate()
+	var places := PackedVector3Array()
+	for v in used:
+		places.append(rest[v])
+	for kind in arrays.size():
+		if kind == Mesh.ARRAY_INDEX or arrays[kind] == null:
+			continue
+		var per: int = arrays[kind].size() / rest.size()
+		var values: Variant = arrays[kind].duplicate()
+		values.clear()
+		for v in used:
+			for k in per:
+				values.append(arrays[kind][v * per + k])
+		out[kind] = values
+	out[Mesh.ARRAY_INDEX] = renamed
+	return [out, places]
+
+
+## Two surfaces of the same format as one: [arrays, rests].
+static func _joined(a: Array, a_rest: PackedVector3Array, b: Array, b_rest: PackedVector3Array) -> Array:
+	var out := a.duplicate()
+	for kind in a.size():
+		if a[kind] == null:
+			continue
+		var values: Variant = a[kind].duplicate()
+		if kind == Mesh.ARRAY_INDEX:
+			for v: int in b[kind]:
+				values.append(v + a_rest.size())
+		else:
+			values.append_array(b[kind])
+		out[kind] = values
+	var places := a_rest.duplicate()
+	places.append_array(b_rest)
+	return [out, places]
 
 
 ## Lays the seat over as one piece of cloth, on the shape already made: the
@@ -483,11 +746,10 @@ static func _links(parts: Array, count: int) -> Array:
 	return out
 
 
-## The part's mesh with its vertices moved and its normals made again where
-## they moved.
+## The part's arrays with its vertices moved and its normals made again
+## where they moved.
 static func _rebuild(info: Dictionary, points: Array[Vector3], moved: Array[Vector3], kinds: Array[int],
-		sums: Dictionary, cloth: Dictionary) -> ArrayMesh:
-	var node: MeshInstance3D = info["node"]
+		sums: Dictionary, cloth: Dictionary) -> Array:
 	var arrays: Array = info["arrays"].duplicate()
 	var map: PackedInt32Array = info["map"]
 	var verts: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
@@ -511,13 +773,20 @@ static func _rebuild(info: Dictionary, points: Array[Vector3], moved: Array[Vect
 			normals[v] = cloth[map[v]]
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	return arrays
+
+
+## A part's mesh again with the skin surface's arrays changed.
+static func _mesh(node: MeshInstance3D, skin_surface: int, arrays: Array) -> ArrayMesh:
 	var source := node.mesh
 	# Through an ImporterMesh to make its levels of detail again, as the
 	# body's import did (`meshes/generate_lods`): without them a far body
 	# draws all of its triangles, the costliest part of a crowd on a
 	# laptop's graphics.
 	var made := ImporterMesh.new()
-	made.add_surface(source.surface_get_primitive_type(0), arrays, [], {}, source.surface_get_material(0),
-			source.surface_get_name(0), source.surface_get_format(0) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	for s in source.get_surface_count():
+		made.add_surface(source.surface_get_primitive_type(s), arrays if s == skin_surface else source.surface_get_arrays(s),
+				[], {}, source.surface_get_material(s), source.surface_get_name(s),
+				source.surface_get_format(s) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	made.generate_lods(LOD_MERGE_ANGLE, 0.0, [])
 	return made.get_mesh()
