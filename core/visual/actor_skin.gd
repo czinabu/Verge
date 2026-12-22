@@ -112,7 +112,7 @@ var back_gap := 0.11
 var back_drop := -0.02
 var boot_offset := Vector3(0, 0.0, 0.0)
 ## How fast wings spread and fold, in full swings per second.
-var wing_speed := 3.5
+var wing_speed := 1.8
 ## How long nozzles burn after an air jump, in seconds.
 var burst_burn := 0.3
 ## Gliding, the body lies out flat, head first: how far it tips forward
@@ -5319,6 +5319,14 @@ func _fit_worn() -> void:
 			var grow: Array = fit["widen"][k]
 			var holder := _held_part(held)
 			var hung: Transform3D = (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
+			if RigModel.concept != null:
+				# The rings are in the actor's frame; the boot hangs turned
+				# with its foot, so it is stood back upright on the leg.
+				for part: Node3D in holder.get_children():
+					part.basis = hung.basis.orthonormalized().inverse()
+					RigModel.concept.fit_shell(part, -1.0 if str(part.name).ends_with("L") else 1.0, grow[0], grow[1])
+				k += 1
+				continue
 			for part: Node3D in holder.get_children():
 				RigModel.fit_boot(part, -1.0 if str(part.name).ends_with("L") else 1.0, grow[0], grow[1])
 				# The move onto the leg's middle is in the actor's frame; the
@@ -5399,6 +5407,12 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 		if is_instance_valid(held) and held != rig_holder:
 			var holder := _held_part(held)
 			var at: Vector3 = ((holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)).origin
+			if RigModel.concept != null:
+				var rings := []
+				for up: float in RigModel.concept.SHELL_UP:
+					rings.append(shape.reach_round(at, at.y + up - 0.012, at.y + up + 0.01, RigModel.concept.FACETS, 0.11))
+				widen.append([rings, absf(at.x) - 0.003])
+				continue
 			var rx := RigModel.CUFF_INNER
 			var rz := RigModel.CUFF_INNER * RigModel.CUFF_DEPTH
 			# Centred on the leg first: the ankle bone sits behind the

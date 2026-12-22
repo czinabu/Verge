@@ -401,6 +401,23 @@ func middle_round(centre: Vector3, low: float, high: float, reach := 0.13) -> Ve
 	return (lo + hi) * 0.5
 
 
+## How far everything round an upright axis through `centre`, from `low` to
+## `high` and within `reach` of it, goes out toward each of `facets` even
+## directions, the first ahead (-Z), then round by the right: what a shell
+## of flat plates laid on the leg must clear (a boot's cuff).
+func reach_round(centre: Vector3, low: float, high: float, facets: int, reach := 0.13) -> PackedFloat32Array:
+	var near := _near_axis(centre, low, high, reach)
+	var out := PackedFloat32Array()
+	for i in facets:
+		var a := TAU * i / facets
+		var way := Vector2(sin(a), -cos(a))
+		var far := 0.03
+		for d in near:
+			far = maxf(far, d.dot(way))
+		out.append(far)
+	return out
+
+
 ## How far back (+Z) of an upright axis through `centre` anything reaches
 ## from `low` to `high` up, within `reach` of it: where a piece hung behind
 ## a leg (a boot's heel thruster) must stand behind.

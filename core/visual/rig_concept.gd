@@ -1,14 +1,14 @@
 extends "res://core/visual/rig_model.gd"
 ## SCRATCH: two angular looks for the rigs, blocked out for Caleb's pick.
 
-var style := "a"
+var style := "b"
 var dark_paint := false
 
 
 func back(id: String) -> Node3D:
 	match kind_for(id):
 		"jetpack":
-			return _jet_a(id) if style == "a" else _jet_b(id)
+			return _jet_b(id)
 		"wings":
 			return _wings(id)
 		"boots":
@@ -156,26 +156,37 @@ static func _side_on(side: float) -> Basis:
 	return Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(side, 0, 0))
 
 
-## A flat, two-paddle vectoring nozzle, or a hex one, at the root's origin
-## pointing down.
-func _jet_nozzle(root: Node3D, name_: String, w: float, d: float, body: Material, dark: Material, lit: Material, flame: Vector2, hex := false) -> void:
-	if hex:
-		_put(root, _cylinder(w * 0.8, w, 0.03, Vector3.ZERO, dark, Vector3.ZERO, 6), Vector3(0, -0.012, 0))
-		_put(root, _cylinder(w * 0.75, w * 1.12, 0.05, Vector3.ZERO, body, Vector3.ZERO, 6), Vector3(0, -0.048, 0))
-		_put(root, _cylinder(w * 0.9, w * 0.9, 0.004, Vector3.ZERO, lit, Vector3.ZERO, 6), Vector3(0, -0.0735, 0))
-	else:
-		_put(root, _hull([[0.01, w * 0.85, d * 0.85, 0.01, 0, 0], [-0.03, w * 0.9, d * 0.8, 0.01, 0, 0]], dark))
-		_put(root, _hull([[-0.024, w, d, 0.012, 0, 0], [-0.06, w * 1.02, d * 0.78, 0.008, 0, 0]], body))
-		_put(root, _box(Vector3(w * 1.6, 0.004, d * 1.1), Vector3(0, -0.0615, 0), lit))
-		# The paddles, front and back, that steer the flame.
-		for s: float in [-1.0, 1.0]:
-			_put(root, _plate(_mirrored([w * 0.98, 0.0, w * 0.7, -0.042, w * 0.25, -0.032]), 0.007, 0.002, dark, true),
-					Vector3(0, -0.05, s * d * 0.82 - 0.0035), Basis(Vector3.RIGHT, s * 0.22))
+## A flat slot thruster at the root's origin pointing down, `w` and `d` its
+## half width and depth: a wedge shroud that flares sideways, a lit slit
+## with vanes across it, and a longer armor lip behind. Nothing round.
+func _slot_jet(root: Node3D, name_: String, w: float, d: float, c: Dictionary, flame: Vector2) -> void:
+	_put(root, _hull([[0.012, w * 0.84, d * 0.9, 0.006, 0, 0], [-0.034, w, d * 0.74, 0.005, 0, 0]], c.dark))
+	_put(root, _box(Vector3(w * 1.8, 0.004, d * 0.86), Vector3(0, -0.0345, 0), c.lit))
+	for i in 5:
+		_put(root, _box(Vector3(0.0035, 0.016, d * 1.2), Vector3((i - 2) * w * 0.36, -0.034, 0), c.dark))
+	for k: float in [-1.0, 1.0]:
+		var drop := 0.05 if k > 0.0 else 0.038
+		_put(root, _plate(_mirrored([w * 0.8, 0.006, w * 1.06, -0.026, w * 0.8, -drop, w * 0.3, -drop + 0.009]), 0.008, 0.003, c.steel, true),
+				Vector3(0, 0, k * d * 0.86 - 0.004), Basis(Vector3.RIGHT, k * 0.12))
 	var nozzle := Marker3D.new()
 	nozzle.name = name_
-	nozzle.position = Vector3(0, -0.075, 0)
+	nozzle.position = Vector3(0, -0.04, 0)
+	nozzle.scale = Vector3(1.5, 1.0, 0.6)
 	nozzle.set_meta("flame", flame)
 	root.add_child(nozzle)
+
+
+## A flush lock strip for a holstered weapon on the pack's own back face.
+func _lock(root: Node3D, s: float, at: Vector3, c: Dictionary) -> void:
+	var basis := Basis(Vector3.BACK, -s * mount_lean)
+	_put(root, _plate(_mirrored([0.007, 0.14, 0.012, 0.128, 0.012, -0.128, 0.007, -0.14]), 0.008, 0.003, c.dark), at, basis)
+	for t: float in [-0.115, 0.115]:
+		_put(root, _box(Vector3(0.009, 0.014, 0.003), Vector3.ZERO, c.lit), at + basis * Vector3(0, t, 0.0085), basis)
+	var mount := Marker3D.new()
+	mount.name = "Mount" + ("L" if s < 0.0 else "R")
+	mount.basis = basis * Basis(Vector3.UP, -s * mount_turn)
+	mount.position = at + Vector3(0, 0, 0.008)
+	root.add_child(mount)
 
 
 func _colors(id: String) -> Dictionary:
@@ -202,47 +213,6 @@ func _yoke(root: Node3D) -> void:
 	_harness(root, 0.26, 0.4)
 
 
-# --- A: strike pack, a stealth jet's facets ---
-
-func _jet_a(id: String) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Jetpack"
-	var c := _colors(id)
-	_yoke(root)
-	# The core: a coffin-cut slab, a faceted armor plate over it.
-	_put(root, _plate(_mirrored([0.07, 0.205, 0.125, 0.14, 0.135, -0.05, 0.085, -0.245]), 0.075, 0.018, c.dark), Vector3(0, 0, 0.03))
-	_put(root, _plate(_mirrored([0.055, 0.19, 0.105, 0.125, 0.112, -0.045, 0.066, -0.22]), 0.042, 0.02, c.main), Vector3(0, 0, 0.095))
-	_screen(root, Vector3(0, 0.0, 0.135), c)
-	# Intake slats over the screen, cut in a V.
-	for i in 3:
-		for s: float in [-1.0, 1.0]:
-			_put(root, _box(Vector3(0.042, 0.006, 0.006), Vector3.ZERO, c.seam), Vector3(s * 0.021, 0.12 + i * 0.015, 0.137), Basis(Vector3.BACK, s * 0.35))
-	# The tail under the screen: a keel wedge with a hazard mark.
-	_put(root, _plate(_mirrored([0.045, -0.105, 0.03, -0.2, 0.012, -0.215]), 0.012, 0.005, c.second), Vector3(0, 0, 0.134))
-	for i in 3:
-		_put(root, _box(Vector3(0.05 - i * 0.008, 0.007, 0.003), Vector3.ZERO, c.mark), Vector3(0, -0.13 - i * 0.017, 0.146), Basis(Vector3.BACK, 0.5))
-	for s: float in [-1.0, 1.0]:
-		var x := s * 0.165
-		# The nacelle: raked intake, broad shoulder, drawn in to a flat nozzle.
-		_put(root, _hull([[0.17, 0.034, 0.03, 0.01, x - s * 0.008, 0.055], [0.09, 0.056, 0.056, 0.02, x, 0.078],
-				[-0.1, 0.058, 0.058, 0.022, x, 0.078], [-0.2, 0.046, 0.044, 0.014, x, 0.07]], c.main))
-		_put(root, _hull([[0.176, 0.026, 0.022, 0.007, x - s * 0.008, 0.055], [0.168, 0.026, 0.022, 0.007, x - s * 0.008, 0.055]], c.seam))
-		# Armor cheek on its back, lit slot down it.
-		_put(root, _plate(_v2([-0.036, 0.085, 0.036, 0.06, 0.036, -0.075, 0.012, -0.11, -0.036, -0.09]) if s > 0.0
-				else _v2([0.036, 0.085, -0.036, 0.06, -0.036, -0.075, -0.012, -0.11, 0.036, -0.09]), 0.01, 0.005, c.second), Vector3(x, 0, 0.131))
-		_put(root, _box(Vector3(0.005, 0.07, 0.004), Vector3.ZERO, c.lit), Vector3(x + s * 0.052, -0.02, 0.123), Basis(Vector3.UP, s * 0.78))
-		_put(root, _box(Vector3(0.06, 0.03, 0.05), Vector3.ZERO, c.dark), Vector3(s * 0.115, 0.05, 0.08))
-		_put(root, _box(Vector3(0.06, 0.03, 0.05), Vector3.ZERO, c.dark), Vector3(s * 0.115, -0.12, 0.08))
-		# A swept tail fin out and back.
-		_put(root, _plate(_v2([0.0, 0.02, 0.0, -0.1, 0.075, -0.17, 0.085, -0.115]), 0.01, 0.004, c.main, true),
-				Vector3(x + s * 0.05, -0.05, 0.085), Basis(Vector3.UP, s * 0.7) * _side_on(s))
-		_weapon_rail(root, s, Vector3(s * 0.15, -0.02, 0.085), 0.058, tier_look(id)["glow"])
-		var n := Node3D.new()
-		_put(root, n, Vector3(x, -0.2, 0.066), Basis(Vector3.FORWARD, s * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_back_cant))
-		_jet_nozzle(n, "Nozzle" + ("L" if s < 0 else "R"), 0.046, 0.038, c.steel, c.dark, c.lit, Vector2(0.046, 0.7))
-	return root
-
-
 # --- B: exo pack, layered suit plates ---
 
 func _jet_b(id: String) -> Node3D:
@@ -266,26 +236,33 @@ func _jet_b(id: String) -> Node3D:
 		for s: float in [-1.0, 1.0]:
 			_put(root, _box(Vector3(w * 0.95, 0.004, 0.004), Vector3.ZERO, c.lit), Vector3(s * w * 0.5, y + 0.012, 0.108 - i * 0.006), Basis(Vector3.BACK, s * 0.38))
 	for s: float in [-1.0, 1.0]:
-		var x := s * 0.152
-		# The thruster housing: a slim blade of a pod under the shoulder
-		# plate, a shell plate lapped over it.
-		_put(root, _hull([[0.12, 0.03, 0.03, 0.012, x - s * 0.01, 0.07], [0.04, 0.046, 0.046, 0.018, x, 0.08],
-				[-0.12, 0.05, 0.05, 0.02, x, 0.08], [-0.2, 0.038, 0.038, 0.014, x, 0.072]], c.second))
+		# The thruster block: a flat wedge that splays out from under the
+		# shoulder plate to a wide slot, its back cut in facets.
+		var turn := Basis(Vector3.FORWARD, s * nozzle_cant)
+		var block := Node3D.new()
+		_put(root, block, Vector3(s * 0.142, 0.0, 0.03), turn)
+		var o := [-0.026, 0.13, 0.014, 0.13, 0.034, 0.08, 0.062, -0.12, 0.05, -0.18, -0.05, -0.18, -0.052, -0.06]
+		_put(block, _plate(_v2(_sided(o, s)), 0.09, 0.016, c.second))
+		for k in 3:
+			var top := 0.1 - k * 0.085
+			var wide := 0.03 + k * 0.011
+			_put(block, _plate(_v2(_sided([-0.026 - k * 0.007, top - 0.012, wide - 0.014, top, wide, top - 0.026, wide + 0.002, top - 0.074, -0.03 - k * 0.007, top - 0.1], s)),
+					0.013, 0.006, c.main), Vector3(0, 0, 0.088), Basis(Vector3.RIGHT, 0.05))
 		for k in 2:
-			var top := 0.075 - k * 0.105
-			var o := [-0.04, top, 0.032, top - 0.02, 0.046, top - 0.075, 0.0, top - 0.115, -0.036, top - 0.09]
-			if s < 0.0:
-				for i in range(0, o.size(), 2):
-					o[i] = -o[i]
-			_put(root, _plate(_v2(o), 0.014, 0.006, c.main), Vector3(x, 0, 0.128 - k * 0.004), Basis(Vector3.RIGHT, 0.04))
-		_put(root, _box(Vector3(0.06, 0.004, 0.004), Vector3.ZERO, c.lit), Vector3(x, -0.032, 0.133), Basis(Vector3.BACK, -s * 0.6))
-		_weapon_rail(root, s, Vector3(s * 0.15, -0.02, 0.09), 0.056, tier_look(id)["glow"])
-		# A main hex jet and a small one beside the spine.
+			_put(block, _box(Vector3(0.05 + k * 0.012, 0.004, 0.004), Vector3(s * 0.004, 0.0 - k * 0.085, 0.092), c.lit), Vector3(s * 0.002, 0.006 - k * 0.085, 0.092), Basis(Vector3.BACK, s * 0.27))
+		_lock(root, s, Vector3(s * 0.142, -0.02, 0.129), c)
 		var n := Node3D.new()
-		_put(root, n, Vector3(x, -0.195, 0.07), Basis(Vector3.FORWARD, s * nozzle_cant) * Basis(Vector3.RIGHT, -nozzle_back_cant))
-		_jet_nozzle(n, "Nozzle" + ("L" if s < 0 else "R"), 0.042, 0.042, c.steel, c.dark, c.lit, Vector2(0.046, 0.7), true)
-		_put(root, _cylinder(0.014, 0.022, 0.03, Vector3.ZERO, c.steel, Vector3.ZERO, 6), Vector3(s * 0.075, -0.2, 0.075), Basis(Vector3.RIGHT, -0.4))
+		n.name = "Vector" + ("L" if s < 0 else "R")
+		_put(block, n, Vector3(0, -0.186, 0.045), Basis(Vector3.RIGHT, -nozzle_back_cant))
+		_slot_jet(n, "Nozzle" + ("L" if s < 0 else "R"), 0.052, 0.036, c, Vector2(0.046, 0.7))
 	return root
+
+
+static func _sided(o: Array, s: float) -> Array:
+	var out := o.duplicate()
+	for i in range(0, out.size(), 2):
+		out[i] = out[i] * s
+	return out
 
 
 # --- Boots' stabilizers ---
@@ -303,14 +280,13 @@ func _kick(id: String) -> Node3D:
 	_put(root, _box(Vector3(0.005, 0.07, 0.004), Vector3(0, -0.01, 0.075), c.lit))
 	for s: float in [-1.0, 1.0]:
 		var n := Node3D.new()
-		_put(root, n, Vector3(s * 0.072, -0.05, 0.05), Basis(Vector3.FORWARD, s * 0.22) * Basis(Vector3.RIGHT, -nozzle_back_cant))
-		_put(n, _hull([[0.09, 0.012, 0.012, 0.004, 0, 0], [0.045, 0.023, 0.023, 0.008, 0, 0], [-0.01, 0.02, 0.02, 0.007, 0, 0]], c.main if style == "a" else c.second))
-		_put(n, _box(Vector3(0.004, 0.035, 0.004), Vector3(s * 0.01, 0.022, 0.0225), c.lit))
+		_put(root, n, Vector3(s * 0.068, -0.02, 0.03), Basis(Vector3.FORWARD, s * 0.22))
+		_put(n, _plate(_v2(_sided([-0.012, 0.07, 0.006, 0.07, 0.026, -0.03, 0.02, -0.05, -0.022, -0.05], s)), 0.034, 0.008, c.second))
+		_put(n, _plate(_v2(_sided([-0.01, 0.05, 0.006, 0.055, 0.018, -0.012, -0.014, -0.03], s)), 0.008, 0.004, c.main), Vector3(0, 0, 0.032))
 		var m := Node3D.new()
-		_put(n, m, Vector3(0, 0.0, 0))
-		m.scale = Vector3.ONE * 0.6
-		_jet_nozzle(m, "Nozzle" + ("L" if s < 0 else "R"), 0.034, 0.026, c.steel, c.dark, c.lit, Vector2(0.013, 0.2), style == "b")
-		_weapon_rail(root, s, Vector3(s * 0.075, -0.02, 0.05), 0.022, tier_look(id)["glow"])
+		_put(n, m, Vector3(0, -0.052, 0.016), Basis(Vector3.RIGHT, -nozzle_back_cant) * Basis.from_scale(Vector3.ONE * 0.5))
+		_slot_jet(m, "Nozzle" + ("L" if s < 0 else "R"), 0.046, 0.034, c, Vector2(0.026, 0.4))
+		_lock(root, s, Vector3(s * 0.075, -0.02, 0.066), c)
 	return root
 
 
@@ -321,51 +297,26 @@ func _wings(id: String) -> Node3D:
 	root.name = "WingPack"
 	var c := _colors(id)
 	_yoke(root)
-	if style == "a":
-		_put(root, _plate(_mirrored([0.075, 0.2, 0.135, 0.13, 0.135, -0.2, 0.08, -0.28]), 0.08, 0.018, c.dark), Vector3(0, 0, 0.03))
-		_put(root, _plate(_mirrored([0.06, 0.185, 0.108, 0.115, 0.1, -0.16, 0.055, -0.25]), 0.022, 0.012, c.main), Vector3(0, 0, 0.1))
+	_put(root, _plate(_mirrored([0.08, 0.19, 0.135, 0.13, 0.125, -0.12, 0.05, -0.28]), 0.07, 0.018, c.dark), Vector3(0, 0, 0.03))
+	for s: float in [-1.0, 1.0]:
+		_put(root, _plate(_v2([s * 0.008, 0.115, s * 0.05, 0.205, s * 0.11, 0.19, s * 0.142, 0.125, s * 0.12, 0.07, s * 0.075, 0.09]), 0.04, 0.012, c.main), Vector3(0, 0, 0.085)).name = "Door" + ("L" if s < 0.0 else "R")
+		for k in 3:
+			var y := 0.05 - k * 0.075
+			_put(root, _plate(_v2([s * 0.09, y + 0.02, s * 0.132, y, s * 0.122, y - 0.07, s * 0.088, y - 0.045]), 0.024 - k * 0.003, 0.006, c.main), Vector3(0, 0, 0.09))
+	_put(root, _plate(_mirrored([0.08, 0.09, 0.09, 0.06, 0.085, -0.055, 0.05, -0.08]), 0.036, 0.012, c.second), Vector3(0, 0, 0.085))
+	for i in 3:
+		var w := 0.075 - i * 0.015
+		var y := -0.095 - i * 0.045
+		_put(root, _plate(_mirrored([0.0, y - 0.012, w, y + 0.022, w * 0.92, y - 0.016, 0.0, y - 0.05]), 0.034 - i * 0.005, 0.008, c.main), Vector3(0, 0, 0.085))
 		for s: float in [-1.0, 1.0]:
-			_put(root, _plate(_v2([s * 0.03, -0.07, s * 0.092, -0.07, s * 0.088, -0.15, s * 0.045, -0.225]), 0.01, 0.005, c.second), Vector3(0, 0, 0.119))
-			for k in 3:
-				_put(root, _box(Vector3(0.036, 0.006, 0.004), Vector3.ZERO, c.seam), Vector3(s * 0.064, -0.1 - k * 0.018, 0.13), Basis(Vector3.BACK, s * 0.3))
-			# The shoulder block the wing root swings from.
-			_put(root, _hull([[0.13, 0.02, 0.022, 0.008, s * 0.125, 0.07], [0.08, 0.026, 0.034, 0.01, s * 0.13, 0.075], [-0.2, 0.02, 0.03, 0.01, s * 0.128, 0.075]], c.second))
-		_put(root, _box(Vector3(0.007, 0.13, 0.006), Vector3(0, -0.16, 0.123), c.lit))
-	else:
-		_put(root, _plate(_mirrored([0.08, 0.19, 0.135, 0.13, 0.125, -0.12, 0.05, -0.28]), 0.07, 0.018, c.dark), Vector3(0, 0, 0.03))
-		for s: float in [-1.0, 1.0]:
-			_put(root, _plate(_v2([s * 0.008, 0.115, s * 0.05, 0.205, s * 0.11, 0.19, s * 0.142, 0.125, s * 0.12, 0.07, s * 0.075, 0.09]), 0.04, 0.012, c.main), Vector3(0, 0, 0.085))
-			for k in 3:
-				var y := 0.05 - k * 0.075
-				_put(root, _plate(_v2([s * 0.09, y + 0.02, s * 0.132, y, s * 0.122, y - 0.07, s * 0.088, y - 0.045]), 0.024 - k * 0.003, 0.006, c.main), Vector3(0, 0, 0.09))
-		_put(root, _plate(_mirrored([0.08, 0.09, 0.09, 0.06, 0.085, -0.055, 0.05, -0.08]), 0.036, 0.012, c.second), Vector3(0, 0, 0.085))
-		for i in 3:
-			var w := 0.075 - i * 0.015
-			var y := -0.095 - i * 0.045
-			_put(root, _plate(_mirrored([0.0, y - 0.012, w, y + 0.022, w * 0.92, y - 0.016, 0.0, y - 0.05]), 0.034 - i * 0.005, 0.008, c.main), Vector3(0, 0, 0.085))
-			for s: float in [-1.0, 1.0]:
-				_put(root, _box(Vector3(w * 0.95, 0.004, 0.004), Vector3.ZERO, c.lit), Vector3(s * w * 0.5, y + 0.012, 0.11 - i * 0.005), Basis(Vector3.BACK, s * 0.38))
+			_put(root, _box(Vector3(w * 0.95, 0.004, 0.004), Vector3.ZERO, c.lit), Vector3(s * w * 0.5, y + 0.012, 0.11 - i * 0.005), Basis(Vector3.BACK, s * 0.38))
 	_screen(root, Vector3(0, 0.02, 0.12), c)
 	var n := Node3D.new()
 	_put(root, n, Vector3(0, -0.262, 0.07), Basis(Vector3.RIGHT, -nozzle_back_cant * 0.7))
-	_jet_nozzle(n, "Nozzle", 0.046, 0.034, c.steel, c.dark, c.lit, Vector2(0.045, 0.5), style == "b")
+	_slot_jet(n, "Nozzle", 0.056, 0.032, c, Vector2(0.045, 0.5))
 	for s: float in [-1.0, 1.0]:
-		var hinge := Node3D.new()
-		hinge.name = "WingL" if s < 0.0 else "WingR"
-		hinge.position = Vector3(s * 0.03, -0.06, 0.075)
-		var stowed := Quaternion(Vector3(1, 0, 0), PI / 2.0)
-		hinge.set_meta("spread", Quaternion(Vector3(0, 1, 0), -s * 0.12) * stowed)
-		hinge.set_meta("stowed", stowed)
-		hinge.set_meta("stowed_span", wing_stowed_span)
-		var wing := Node3D.new()
-		wing.name = "Panel"
-		hinge.add_child(wing)
-		if style == "a":
-			_wing_a(wing, s, c)
-		else:
-			_wing_b(wing, s, c)
-		root.add_child(hinge)
-		_weapon_rail(root, s, Vector3(s * 0.135, -0.08, 0.075), 0.03, tier_look(id)["glow"], wing_rail_standoff)
+		root.add_child(_jointed(s, c))
+		_lock(root, s, Vector3(s * 0.116, -0.07, 0.128), c)
 	set_wing_spread(root, 0.0)
 	return root
 
@@ -392,47 +343,105 @@ func _line(wing: Node3D, s: float, from: Vector2, to: Vector2, wide: float, tall
 	wing.add_child(part)
 
 
-## A strike wing: cranked leading edge, saw-tooth flaps, a canted tip.
-func _wing_a(wing: Node3D, s: float, c: Dictionary) -> void:
-	_wing_plate(wing, s, [0.0, -0.17, 0.3, -0.135, 0.46, -0.07, 1.0, 0.035, 1.05, 0.1, 0.96, 0.095, 0.0, 0.07], 0.024, c.main)
-	# Flaps, each its own plate, cut in a saw-tooth.
-	_wing_plate(wing, s, [0.04, 0.078, 0.34, 0.085, 0.31, 0.16, 0.2, 0.135, 0.06, 0.17], 0.014, c.second)
-	_wing_plate(wing, s, [0.355, 0.087, 0.66, 0.094, 0.62, 0.17, 0.5, 0.14, 0.34, 0.165], 0.014, c.second)
-	_wing_plate(wing, s, [0.675, 0.095, 0.96, 0.102, 0.9, 0.165, 0.79, 0.14, 0.65, 0.17], 0.014, c.second)
-	# The spar's armored cover and a hazard mark at the crank.
-	_wing_plate(wing, s, [0.0, -0.15, 0.29, -0.115, 0.42, -0.06, 0.4, -0.02, 0.0, -0.045], 0.036, c.dark)
-	_wing_plate(wing, s, [0.52, -0.035, 0.6, -0.02, 0.57, 0.06, 0.49, 0.055], 0.0265, c.mark)
-	_line(wing, s, Vector2(0.45, 0.0), Vector2(0.98, 0.07), 0.003, 0.0255, c.seam)
-	_line(wing, s, Vector2(0.75, 0.0), Vector2(0.73, 0.09), 0.003, 0.0255, c.seam)
-	_line(wing, s, Vector2(0.48, -0.066), Vector2(0.98, 0.031), 0.005, 0.01, c.lit)
-	_tip_light(wing, Vector3(s * 1.02, 0, 0.07), Vector3(0.012, 0.028, 0.05), c.lit)
-	var let := _plate(_v2([0.0, 0.0, 0.1, 0.0, 0.13, 0.075, 0.085, 0.075]), 0.008, 0.003, c.main, true)
-	_put(wing, let, Vector3(s * 1.0, 0.0, 0.03), Basis(Vector3.BACK, -s * 0.35) * _side_on(s))
+## A folding wing: a shoulder joint, an upper arm, an elbow, a fore arm and
+## hard blades each on a pivot of its own. Local X runs out along the span,
+## Z back toward the feet, from the shoulder.
+func _jointed(s: float, c: Dictionary) -> Node3D:
+	var hinge := Node3D.new()
+	hinge.name = "WingL" if s < 0.0 else "WingR"
+	hinge.position = Vector3(s * 0.045, 0.055, 0.062)
+	var flat := Quaternion(Vector3(1, 0, 0), PI / 2.0)
+	hinge.set_meta("flat", flat)
+	hinge.set_meta("spread", Quaternion(Vector3(0, 1, 0), -s * 0.03) * flat)
+	var arm := Node3D.new()
+	arm.name = "Panel"
+	hinge.add_child(arm)
+	_wing_plate(arm, s, [-0.03, -0.045, 0.1, -0.052, 0.37, -0.012, 0.4, 0.03, 0.36, 0.062, 0.0, 0.045], 0.03, c.main)
+	_wing_plate(arm, s, [0.05, -0.02, 0.2, -0.012, 0.3, 0.02, 0.18, 0.03, 0.05, 0.024], 0.037, c.dark)
+	_line(arm, s, Vector2(0.0, -0.05), Vector2(0.36, -0.014), 0.004, 0.011, c.lit)
+	var fore := Node3D.new()
+	fore.name = "Fore"
+	fore.position = Vector3(s * 0.385, 0, 0.03)
+	arm.add_child(fore)
+	_wing_plate(fore, s, [-0.045, -0.012, 0.0, -0.05, 0.05, -0.03, 0.05, 0.03, 0.0, 0.045, -0.04, 0.02], 0.042, c.dark)
+	_wing_plate(fore, s, [0.02, -0.034, 0.12, -0.022, 0.53, 0.072, 0.56, 0.1, 0.5, 0.098, 0.03, 0.026], 0.024, c.second)
+	_line(fore, s, Vector2(0.06, -0.034), Vector2(0.52, 0.066), 0.004, 0.009, c.lit)
+	_tip_light(fore, Vector3(s * 0.54, 0, 0.09), Vector3(0.016, 0.028, 0.01), c.lit)
+	var count := 7
+	for i in count:
+		var t := float(i) / (count - 1)
+		var on_arm := i < 3
+		var from := Vector2(lerpf(0.09, 0.33, i / 2.0), 0.03) if on_arm else Vector2(lerpf(0.06, 0.5, (i - 3) / 3.0), lerpf(0.01, 0.085, (i - 3) / 3.0))
+		var reach := lerpf(0.27, 0.36, sin(t * PI * 0.62))
+		var way := Vector2(lerpf(0.12, 0.95, t * t * 0.55 + t * 0.45), lerpf(1.0, 0.5, t)).normalized()
+		var wide := lerpf(0.082, 0.05, t)
+		var blade := Node3D.new()
+		blade.name = "Blade%d" % i
+		blade.position = Vector3(s * from.x, -0.004 - 0.0045 * (i % 3), from.y)
+		(arm if on_arm else fore).add_child(blade)
+		# Built lying out along the arm; the fan turns it back.
+		_wing_plate(blade, s, [-0.02, -wide * 0.3, 0.03, -wide * 0.5, reach - 0.06, -wide * 0.5, reach, wide * 0.12, reach - 0.035, wide * 0.5, 0.04, wide * 0.5, -0.02, wide * 0.25],
+				0.011, c.main if i % 2 == 0 else c.second)
+		_line(blade, s, Vector2(0.06, wide * 0.1), Vector2(reach - 0.07, wide * 0.1), 0.005, 0.0125, c.lit if i in [2, 6] else c.seam)
+		blade.set_meta("open", atan2(way.y, way.x))
+		blade.set_meta("shut", 0.12 + 0.02 * (i % 3) if on_arm else 0.2)
+		blade.set_meta("order", i)
+		# Shut, it is slid in along its arm, so no point sticks out.
+		blade.set_meta("home", blade.position)
+		blade.set_meta("in", Vector3(s * (0.04 if on_arm else 0.03 + 0.03 * (i - 3)), blade.position.y, 0.0 if on_arm else 0.012 * (i - 3)))
+	return hinge
 
 
-## An exo wing: a jointed arm with hard blades fanned off it.
-func _wing_b(wing: Node3D, s: float, c: Dictionary) -> void:
-	_wing_plate(wing, s, [0.0, -0.17, 0.42, -0.115, 0.44, -0.075, 0.4, -0.05, 0.0, -0.06], 0.034, c.main)
-	_wing_plate(wing, s, [0.4, -0.108, 0.86, -0.01, 0.84, 0.02, 0.4, -0.05], 0.028, c.second)
-	_put(wing, _cylinder(0.034, 0.034, 0.04, Vector3.ZERO, c.dark, Vector3.ZERO, 6), Vector3(s * 0.42, 0, -0.08))
-	# Five blades, the outer ones longer and swept out further.
-	var blades := 6
-	for i in blades:
-		var t := float(i) / (blades - 1)
-		var from := Vector2(0.05, -0.08).lerp(Vector2(0.78, -0.005), t)
-		var reach := lerpf(0.26, 0.32, t)
-		var way := Vector2(lerpf(0.22, 0.86, t), 1.0 - t * 0.45).normalized()
-		var across := Vector2(way.y, -way.x)
-		var to := from + way * reach
-		var wide := lerpf(0.085, 0.04, t)
-		var o := []
-		for p: Vector2 in [from - across * wide * 0.4, from + across * wide * 0.7, to - way * 0.05 + across * wide * 0.75, to + across * wide * 0.25, to - way * 0.09 - across * wide * 0.5]:
-			o.append(p.x)
-			o.append(p.y)
-		_wing_plate(wing, s, o, 0.012, c.main if i % 2 == 0 else c.second, 0.004 * (i % 2) - 0.002)
-		_line(wing, s, from + way * 0.05, to - way * 0.09, 0.004, 0.017, c.lit if i == 0 or i == blades - 1 else c.seam)
-	_line(wing, s, Vector2(0.03, -0.168), Vector2(0.41, -0.118), 0.004, 0.012, c.lit)
-	_tip_light(wing, Vector3(s * 1.0, 0, 0.13), Vector3(0.03, 0.016, 0.02), c.lit)
+## A joint driven home: quick, a hair past, and back.
+static func _drive(t: float, from: float, to: float, over := 1.1) -> float:
+	var x := clampf((t - from) / (to - from), 0.0, 1.0) - 1.0
+	return 1.0 + (over + 1.0) * x * x * x + over * x * x
+
+
+## Opens the wings joint by joint: the shoulder plates lift, the folded arm
+## swings up out of the pack, the elbow snaps straight, and the blades fan
+## out one after another. In the air the same joints answer: a tuck folds
+## the elbow and shuts the fan.
+static func pose_wings(back: Node3D, amount: float, roll := 0.0, trim := 0.0, sweep := 0.0, flex := 0.0, flutter := 0.0) -> void:
+	var t := clampf(amount, 0.0, 1.0)
+	var tuck := clampf(sweep, 0.0, 1.0)
+	var lift := _drive(t, 0.0, 0.16) - 0.55 * smoothstep(0.42, 0.6, t)
+	for s: float in [-1.0, 1.0]:
+		var end := "L" if s < 0.0 else "R"
+		var door := back.get_node_or_null("Door" + end) as Node3D
+		if door != null:
+			door.position = Vector3(s * 0.022 * lift, 0.012 * lift, 0.085 + 0.026 * lift)
+			door.basis = Basis(Vector3.BACK, -s * 0.16 * lift) * Basis(Vector3.UP, s * 0.2 * lift)
+		var hinge := back.get_node_or_null("Wing" + end) as Node3D
+		if hinge == null:
+			continue
+		hinge.visible = t > 0.02
+		var live := smoothstep(0.85, 1.0, t)
+		var swing := _drive(t, 0.1, 0.44)
+		var elbow := _drive(t, 0.34, 0.66, 1.5)
+		# The arm hangs down the back folded, and swings out and up.
+		var down := (1.0 - swing) * 1.5 + (tuck * 0.55 + maxf(trim, -0.4) * 0.2) * live
+		var twist := (s * roll * 0.35 - trim * 0.22 + flutter * s) * live
+		var bend := s * clampf(flex, 0.0, 1.0) * 0.28 * live
+		hinge.basis = Basis((hinge.get_meta("flat") as Quaternion).slerp(hinge.get_meta("spread"), swing)) \
+				* Basis(Vector3.UP, -s * down) * Basis(Vector3.BACK, bend) * Basis(Vector3.RIGHT, twist)
+		var arm := hinge.get_node("Panel") as Node3D
+		var fore := arm.get_node("Fore") as Node3D
+		# Folded, the fore arm lies back over the upper arm, just behind it,
+		# and flips over as it snaps out.
+		var shut := 1.0 - elbow
+		fore.basis = Basis(Vector3.UP, -s * (shut * 2.85 + tuck * live * 0.5)) * Basis(Vector3.RIGHT, shut * PI)
+		fore.position.y = -0.03 * clampf(shut, 0.0, 1.0)
+		for holder: Node3D in [arm, fore]:
+			for blade in holder.get_children():
+				if not blade.has_meta("open"):
+					continue
+				var order: int = blade.get_meta("order")
+				var out := _drive(t, 0.56 + order * 0.035, 0.76 + order * 0.035, 2.0) * (1.0 - tuck * live * 0.72)
+				var slid := smoothstep(0.5 + order * 0.035, 0.68 + order * 0.035, t)
+				(blade as Node3D).position = (blade.get_meta("in") as Vector3).lerp(blade.get_meta("home"), slid)
+				(blade as Node3D).basis = Basis(Vector3.UP, -s * lerpf(blade.get_meta("shut"), blade.get_meta("open"), out))
+	back.set_meta("spread", t)
 
 
 # --- Boot ---
@@ -441,40 +450,117 @@ func boot(id: String, s: float) -> Node3D:
 	var root := Node3D.new()
 	root.name = "BootL" if s < 0.0 else "BootR"
 	var c := _colors(id)
-	var cuff := _cuff(CUFF_RADIUS, CUFF_INNER, 0.02, CUFF_TOP - 0.005, c.main.duplicate())
-	cuff.name = "Cuff"
-	root.add_child(cuff)
-	var strap := _cuff(CUFF_RADIUS + 0.004, CUFF_RADIUS - 0.004, 0.047, 0.063, c.dark.duplicate())
-	strap.name = "CuffStrap"
-	root.add_child(strap)
+	# The shell is laid on the leg by `fit_shell`, facet by facet.
+	for part: Array in [["Cuff", c.second], ["CuffStrap", c.dark], ["CuffPlate", c.main], ["CuffLit", c.lit]]:
+		var shell := MeshInstance3D.new()
+		shell.name = part[0]
+		shell.material_override = part[1].duplicate()
+		root.add_child(shell)
 	var outside := Node3D.new()
 	outside.name = "Side"
 	root.add_child(outside)
-	var turn := _side_on(s)
+	# The heel thruster: a flat wedge lying along the back of the calf, wide
+	# at its slot.
 	var heel := Node3D.new()
 	heel.name = "Heel"
 	root.add_child(heel)
-	var z := HEEL_Z
-	if style == "a":
-		_put(outside, _plate(_v2([-0.045, 0.135, 0.02, 0.15, 0.045, 0.1, 0.035, 0.02, -0.02, 0.0, -0.045, 0.05]), 0.012, 0.005, c.second), Vector3(s * 0.058, 0, 0), turn)
-		_put(outside, _plate(_v2([-0.025, 0.11, 0.01, 0.12, 0.022, 0.09, 0.012, 0.05, -0.025, 0.06]), 0.006, 0.003, c.dark), Vector3(s * 0.069, 0, 0), turn)
-		_put(outside, _box(Vector3(0.004, 0.006, 0.03), Vector3(s * 0.076, 0.085, -0.002), c.lit))
-		_put(heel, _hull([[0.15, 0.018, 0.016, 0.006, 0, z - 0.008], [0.105, 0.034, 0.034, 0.012, 0, z + 0.004], [0.02, 0.036, 0.036, 0.013, 0, z + 0.004], [-0.012, 0.03, 0.028, 0.01, 0, z]], c.dark))
-		_put(heel, _plate(_mirrored([0.012, 0.115, 0.024, 0.09, 0.022, 0.025, 0.008, 0.01]), 0.01, 0.005, c.main), Vector3(0, 0, z + 0.036))
-		_put(heel, _box(Vector3(0.004, 0.05, 0.004), Vector3(0, 0.06, z + 0.047), c.lit))
-		for k: float in [-1.0, 1.0]:
-			_put(heel, _plate(_v2([0.0, 0.07, 0.0, 0.005, 0.055, -0.035, 0.06, 0.0]), 0.007, 0.0025, c.main, true), Vector3(k * 0.03, 0.02, z + 0.02), Basis(Vector3.UP, k * 0.5) * _side_on(k))
-	else:
-		for k in 3:
-			_put(outside, _plate(_v2([-0.05 + k * 0.008, 0.15 - k * 0.042, 0.03, 0.158 - k * 0.042, 0.045, 0.125 - k * 0.042, 0.01, 0.098 - k * 0.042, -0.045 + k * 0.008, 0.112 - k * 0.042]),
-					0.014 - k * 0.002, 0.005, c.main), Vector3(s * (0.058 + 0.0), 0, 0), turn)
-		_put(outside, _box(Vector3(0.004, 0.004, 0.055), Vector3(s * 0.0705, 0.108, -0.004), c.lit))
-		_put(heel, _hull([[0.15, 0.014, 0.014, 0.006, 0, z - 0.008], [0.09, 0.034, 0.03, 0.013, 0, z], [0.015, 0.036, 0.034, 0.014, 0, z + 0.002], [-0.01, 0.028, 0.028, 0.011, 0, z]], c.second))
-		for k in 2:
-			_put(heel, _plate(_mirrored([0.0, 0.125 - k * 0.05, 0.026, 0.105 - k * 0.05, 0.022, 0.07 - k * 0.05, 0.0, 0.05 - k * 0.05]), 0.011, 0.005, c.main), Vector3(0, 0, z + 0.031), Basis(Vector3.RIGHT, 0.06))
-		_put(heel, _box(Vector3(0.036, 0.004, 0.004), Vector3(0, 0.063, z + 0.038), c.lit))
+	_put(heel, _plate(_mirrored([0.014, 0.135, 0.024, 0.115, 0.036, 0.03, 0.034, 0.008]), 0.034, 0.009, c.second))
+	for k in 2:
+		_put(heel, _plate(_mirrored([0.0, 0.128 - k * 0.05, 0.017 + k * 0.007, 0.112 - k * 0.05, 0.021 + k * 0.007, 0.074 - k * 0.05, 0.0, 0.056 - k * 0.05]), 0.009, 0.004, c.main), Vector3(0, 0, 0.033 - k * 0.001))
+	for k: float in [-1.0, 1.0]:
+		_put(heel, _box(Vector3(0.024, 0.0035, 0.0035), Vector3.ZERO, c.lit), Vector3(k * 0.012, 0.073, 0.036), Basis(Vector3.BACK, k * 0.62))
 	var n := Node3D.new()
-	_put(heel, n, Vector3(0, -0.005, z))
-	n.scale = Vector3.ONE * 0.75
-	_jet_nozzle(n, "Nozzle", 0.042, 0.036, c.steel, c.dark, c.lit, Vector2(0.036, 0.36), style == "b")
+	n.name = "Vector"
+	_put(heel, n, Vector3(0, 0.004, 0.018), Basis(Vector3.RIGHT, -0.2) * Basis.from_scale(Vector3.ONE * 0.72))
+	_slot_jet(n, "Nozzle", 0.046, 0.026, c, Vector2(0.036, 0.4))
 	return root
+
+
+## The heights up the leg the shell is fitted at, and its facets.
+const SHELL_UP := [0.028, 0.05, 0.078, 0.104, 0.128]
+const FACETS := 12
+
+
+## Lays a boot's shell on the leg: `rings` has, for each height in
+## `SHELL_UP`, how far the leg reaches out toward each facet, measured from
+## the boot's origin in its own frame. `limit` is how far the inside may go.
+func fit_shell(root: Node3D, s: float, rings: Array, limit: float) -> void:
+	var every := range(FACETS)
+	_shell(root, "Cuff", rings, limit, s, 0.002, 0.006, [0.0, 1.0], every)
+	_shell(root, "CuffStrap", rings, limit, s, 0.005, 0.0085, [0.2, 0.31], every)
+	# Lapped plates over the outside and shin, short of the inside.
+	var over := []
+	for i in FACETS:
+		var a := TAU * i / FACETS
+		if sin(a) * s > -0.3 and cos(a) > -0.75:
+			over.append(i)
+	_shell(root, "CuffPlate", rings, limit, s, 0.005, 0.0125, [0.37, 0.66, 0.70, 1.03], over)
+	_shell(root, "CuffLit", rings, limit, s, 0.005, 0.0085, [0.665, 0.695], over)
+	var heel := root.get_node("Heel") as Node3D
+	var low := _reach(rings, 0.0, FACETS / 2)
+	var high := _reach(rings, 1.0, FACETS / 2)
+	var rise: float = SHELL_UP[-1] - SHELL_UP[0]
+	heel.basis = Basis(Vector3.RIGHT, clampf(atan2(high - low, rise), -0.12, 0.25))
+	heel.position = Vector3(0, 0, maxf(low - 0.01, high - 0.05) + 0.005)
+
+
+static func _reach(rings: Array, t: float, facet: int) -> float:
+	var at := clampf(t, 0.0, 1.0) * (rings.size() - 1)
+	var i := mini(int(at), rings.size() - 2)
+	return lerpf(rings[i][facet], rings[i + 1][facet], at - i)
+
+
+## Facet 0 faces ahead (-Z), then round by the right.
+static func _facet_dir(i: int) -> Vector2:
+	var a := TAU * i / FACETS
+	return Vector2(sin(a), -cos(a))
+
+
+func _corner(rings: Array, t: float, i: int, out: float, s: float, limit: float) -> Vector3:
+	var j := (i + 1) % FACETS
+	var p := _facet_dir(i)
+	var q := _facet_dir(j)
+	var hp := _reach(rings, t, i) + out
+	var hq := _reach(rings, t, j) + out
+	var det := p.x * q.y - p.y * q.x
+	var x := (hp * q.y - hq * p.y) / det
+	var z := (p.x * hq - q.x * hp) / det
+	if x * -s > limit:
+		x = -s * limit
+	return Vector3(x, lerpf(SHELL_UP[0], SHELL_UP[-1], t), z)
+
+
+## A band of flat facets: `spans` are pairs of heights (0 to 1 up the
+## shell), `facets` which sides it covers.
+func _shell(root: Node3D, name_: String, rings: Array, limit: float, s: float, inside: float, outside: float, spans: Array, facets: Array) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(0, spans.size(), 2):
+		var from: float = spans[k]
+		var to: float = spans[k + 1]
+		var steps := 4 if to - from > 0.5 else (2 if to - from > 0.2 else 1)
+		var lip := minf(0.045, (to - from) * 0.25)
+		for i: int in facets:
+			var h := (i + FACETS - 1) % FACETS
+			var way := _facet_dir(i)
+			var out := Vector3(way.x, 0, way.y)
+			for step in steps:
+				var a := lerpf(from + lip, to - lip, float(step) / steps)
+				var b := lerpf(from + lip, to - lip, float(step + 1) / steps)
+				_quad(st, _corner(rings, a, h, outside, s, limit), _corner(rings, a, i, outside, s, limit),
+						_corner(rings, b, i, outside, s, limit), _corner(rings, b, h, outside, s, limit), out)
+			for edge: Array in [[from, from + lip, -1.0], [to, to - lip, 1.0]]:
+				_quad(st, _corner(rings, edge[0], h, inside, s, limit), _corner(rings, edge[0], i, inside, s, limit),
+						_corner(rings, edge[1], i, outside, s, limit), _corner(rings, edge[1], h, outside, s, limit), out * 0.3 + Vector3(0, edge[2], 0))
+			for end: Array in [[h, -1], [i, 1]]:
+				if not facets.has((i + end[1] + FACETS) % FACETS):
+					var other := _facet_dir((i + end[1] + FACETS) % FACETS)
+					_quad(st, _corner(rings, from, end[0], inside, s, limit), _corner(rings, to, end[0], inside, s, limit),
+							_corner(rings, to - lip, end[0], outside, s, limit), _corner(rings, from + lip, end[0], outside, s, limit),
+							Vector3(other.x, 0, other.y) - out * 0.5)
+	(root.get_node(name_) as MeshInstance3D).mesh = st.commit()
+
+
+func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vector3) -> void:
+	_tri(st, a, b, c, out)
+	_tri(st, a, c, d, out)

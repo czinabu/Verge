@@ -182,6 +182,9 @@ static func set_wing_spread(back: Node3D, amount: float, roll := 0.0, trim := 0.
 		sweep := 0.0, flex := 0.0, flutter := 0.0) -> void:
 	if back == null:
 		return
+	if concept != null:
+		concept.pose_wings(back, amount, roll, trim, sweep, flex, flutter)
+		return
 	var t := clampf(amount, 0.0, 1.0)
 	var out := smoothstep(0.0, 0.45, t)
 	var open := smoothstep(0.35, 1.0, t)
