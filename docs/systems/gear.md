@@ -206,8 +206,9 @@ date in the same PR.
   `thrust_accel`), the boots' dash and sideways kick (`air_dash_speed`,
   `burst_push`), the wings' turn and climbing boost (`glide_turn_rate`,
   `glide_boost_climb`). Each tier also looks more advanced
-  (`RigModel.tier_look`): a Mk2 darker, a Mk3 near-black lit in its
-  rarity's colour with extra lit detail; the extras stay inside the
+  (`RigModel.tier_look`): a Mk1 field drab, a Mk2 darker with more plates
+  and lit seams, a Mk3 near-black, layered again and lit all over in its
+  rarity's colour; the extras stay inside the
   shapes the fit and rail checks measure. A rig's `ceiling` is measured
   from the world's ground, never a roof (`Actor.ground_level`: the map's
   `ground_height`, else its origin; the home base is its own ground),
@@ -374,8 +375,9 @@ date in the same PR.
   airborne only), points along each arm (with the hand) and leg are
   tested against the rig as posed this frame (`_rig_shapes`: the pack as
   the box round its own pieces, leaving out the wings, the generic straps
-  and anything hung off a marker such as flames; each visible wing as a
-  plate of its built outline, `RigModel.WING_THICK`; a boot's heel
+  and anything hung off a marker such as flames; each open wing as
+  two plates, its upper arm and its fore arm with their blades as far as
+  they have fanned, `RigModel.wing_spans`, `WING_THICK`; a boot's heel
   thruster as a box only the other leg avoids, and only in the air off a
   skate, `_boots_clear`: on the ground and skating a stride swings each
   leg past the other's heel, and pushing it off every step knocked the
@@ -409,13 +411,17 @@ date in the same PR.
   pull, a flare or a stall; Caleb's Falcon references), and flying near
   straight down or straight up (eased in from 62 to 78 degrees off level,
   Caleb's call: an ordinary dive or climb keeps them out) or a boost tucks
-  the wings back in a V and the arms in (`_wing_tuck`, `wing_tuck_steep`,
-  `RigModel.WING_TUCK_SWEEP`); a hard banked turn spreads them again.
-  The wings open like a bird's: out of the slot swept back along the
-  flank, then forward from the shoulder, the tip lifting last
-  (`RigModel.set_wing_spread`, `WING_DEPLOY_SWEEP`). The boots carry two
-  small stabilizer pods between the shoulder blades whose nozzles burn with
-  the boots (`RigModel._kicker`; small by Caleb's call, so the jetpack stays
+  the wings back in a V, their elbows folded and blades mostly shut, and
+  the arms in (`_wing_tuck`, `wing_tuck_steep`); a hard banked turn spreads them again.
+  The wings unfold like a machine (Caleb's ask, "transformative/robotic";
+  `RigModel.set_wing_spread`, over `ActorSkin.wing_speed`): the shoulder
+  plates shrug aside, the arm swings out through the pack's open side slot,
+  the elbow snaps straight, the tip runs out and the blades fan one after
+  another. Folded, both wings lie whole inside the pack, and nothing passes
+  through anything on the way (Caleb's ask, checked at every step by
+  `tests/rig_remodel_tests.gd`). The boots carry two
+  small stabilizers between the shoulder blades whose slots burn with
+  the boots (`RigModel._stabilizers`; small by Caleb's call, so the jetpack stays
   the rig with a real pack). No back thruster's flame touches a leg: the
   nozzles cant back off the body (`RigModel.nozzle_back_cant`, with
   `long_nozzle_back_cant` for the longer Mk3 jetpack exhaust), a flame on
@@ -693,13 +699,10 @@ date in the same PR.
   hangs as the carrier does, a heavy thigh's back plate keeps its inner
   edge back from the other leg, and on a build whose ankles stand close
   (`ArmorModel.TIGHT_ANKLES`, the Regular man) a heavy greave and calf
-  plate leave the inside of the leg open. A boot thruster's cuff widened
-  round the leg and its armor counts only its own leg (`WornFit.widen`,
-  `middle_round` and `back_of` alike), and where it would still reach past
-  `RigModel.CUFF_PARTING` from the middle between the feet it is moved out
-  across instead (`ActorSkin._work_out_fit`, the move turned into the
-  holder's frame, since the boot hangs turned with its foot), so two cuffs
-  never meet. A shoulder cap lifts off the trunk in every
+  plate leave the inside of the leg open. A boot thruster's shell
+  is laid round only its own leg and its armor (`WornFit.reach_round`), and
+  stops `ActorSkin.boot_parting` short of the middle between the feet, so
+  the two never meet. A shoulder cap lifts off the trunk in every
   stance its arm hangs in (`Limb.wrap` `clear`), a shoulder pad on an
   arm slimmer than Build A's stands off it by the difference
   (`ArmorModel.arm_shortfall`), so it is as broad on every build instead
@@ -806,25 +809,31 @@ date in the same PR.
   reads as a gap between the back and the pack in a side view. Check by
   eye with `GEAR_BUILD=m` and `f` on `--gear-only`, and run
   `tools/armor_fit/gear_check.tscn` (0 clashes) after a rig model change.
-  Their look is tactical sci-fi, to sit with the armor (Caleb's ask):
-  panel lines cut into the plates (`RigModel.SEAM`), bolts at the corners,
-  thin lit rails and wing locks in the rig's glow, vent grilles, clamp
-  bands and a coolant line tying a jetpack's pods to its core, cooling fins
-  and a heat-blued lip on the nozzles, and a hazard band (`RigModel.HAZARD`)
-  over every thruster. Detail like this is cheap only because a worn rig
-  is merged as it is hung (`ActorSkin._merge_rig`): one mesh per material
-  at each level that moves on its own (the pack, a nozzle, a wing's
-  panel, the heel), leaving named pieces (the cuff a body widens, a wing's
-  tip light) alone. A boot thruster's cuff is fitted to the leg it is on
-  (`ActorSkin._work_out_fit`, `RigModel.fit_boot`): centred on the leg's
-  middle there (`WornFit.middle_round`; the ankle bone sits behind the
-  shin, and a cuff round the bone stood off the leg all round, Caleb's
-  report), then opened at its foot and at its top apart (`WornFit.widen`)
-  so it follows the leg's taper close all the way up, and its heel
-  thruster stands behind the back of the leg over its height
-  (`WornFit.back_of`, `RigModel.HEEL_SPAN`, `heel_gap`). A new piece reuses a colour already on the rig where
-  it can, since each new material is a draw; `flight_immersion` holds a
-  worn rig to 28 draws. Check close up with `--rig-close-only`.
+  Their look is angular and tactical (Caleb's pick, in dark paint, our own
+  design): hard-edged plates with chamfered edges, layered and lapped, and
+  flat slot thrusters. No tubes, cylinders or round pods, and no fins that
+  stick out backward (both Caleb's calls). They are cut with
+  `RigModel.Cut` (`plate`, `hull`, `box`), each piece placed and painted
+  into one mesh for each part that moves on its own (the pack, a
+  thruster's "Vector" joint, each joint of a wing, a shoulder plate). All
+  rigs wear one material (`RigModel.paint`): the colour is in the
+  vertices, and a vertex's alpha below 1 glows (`vertex_paint` and
+  `vertex_glow` in `gear.gdshader`, set by `Look._worn`; `PoseBaker` reads
+  the paint for far bodies), so a new colour costs no draw. A folded wing
+  pack draws 3 meshes, a jetpack 3, boots 7 and spread wings about 24;
+  `flight_immersion` holds a worn rig to 28. A model is built once an item
+  and copied from then on (`RigModel._kept`).
+  Nozzles are scaled markers, so their flames are as flat as the slot.
+  Weapons clamp to flush lock strips on the pack's own back face.
+  A boot thruster's shell is laid on the leg it is on
+  (`ActorSkin._work_out_fit`, `RigModel.fit_shell`): twelve flat sides,
+  each as far out as the leg and its armor reach that way at five heights
+  (`WornFit.reach_round`), so it follows the leg's shape a few millimetres
+  off it, with the heel thruster set against the back of the leg. The
+  shell meshes are kept by fit, so bodies in the same kit share them.
+  `tests/rig_remodel_tests.gd` checks the build, the unfolding and the
+  shell. Check close up with `--rig-close-only` (`--film` for the wings
+  unfolding).
 - Thruster trails (DESIGN.md "Thruster trails"): `RigTrail`
   (`core/visual/rig_trail.gd`) colours the flames of every rig worn, a
   glow and a core held in a safe range (`RigTrail.SAFE`), and never a stat
