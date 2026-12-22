@@ -440,6 +440,21 @@ static func _test_view(t: Node) -> void:
 	var drawn := holo.get_node("Figure") as MeshInstance3D
 	var mesh := drawn.mesh as ImmediateMesh
 	t.check(holo.visible and mesh.get_surface_count() > 0, "the hologram draws the body from its posed bones")
+	var body := holo.get_node("Body") as MeshInstance3D
+	var worn: MeshInstance3D = skin.call("shadow_copy")
+	t.check(worn != null and body.mesh == worn.mesh and body.get_node_or_null(body.skeleton) == skin.call("bones"),
+			"its figure is your own body's mesh on your own skeleton")
+	t.check((holo.get_node("Rig") as MeshInstance3D).mesh != null and (holo.get_node("Rig") as MeshInstance3D).mesh.get_surface_count() == 1,
+			"and the rig is one mesh, one draw")
+	# Seen from behind: what is ahead of you is further from the eyes, and
+	# what is on your right is on the right.
+	var to_holo: Transform3D = (body.material_override as ShaderMaterial).get_shader_parameter("to_holo")
+	var level := Basis(Vector3.UP, camera.global_rotation.y)
+	var ahead_of := camera.global_basis.inverse() * (to_holo.basis * (level * Vector3.FORWARD))
+	var right_of := camera.global_basis.inverse() * (to_holo.basis * (level * Vector3.RIGHT))
+	t.check(ahead_of.z < 0.0 and right_of.x > 0.0, "it is seen from behind, so a turn right leans right (%s, %s)" % [ahead_of, right_of])
+	t.check(holo.plate_depth(0.0) == 0.0 and holo.plate_depth(4.0) > 0.0 and holo.plate_depth(30.0) > holo.plate_depth(4.0),
+			"the ground plate rises to the feet as you come down")
 	var wrist := camera.global_position + camera.global_basis * Vector3(-0.2, -0.25, -0.45)
 	var ahead_left := camera.global_basis.inverse() * (holo.global_position - camera.global_position)
 	t.check(ahead_left.x < -0.1 and ahead_left.z < -0.4,

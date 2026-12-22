@@ -3621,11 +3621,12 @@ strides bounce); the phone's "Camera motion in flight" turns it down or
 off. The vapor is off on the Low and Lowest graphics.
 
 First person flight (Caleb's ask): the watch throws a small hologram of
-your own body into the top left corner of the view, drawn from the same
-bones the body is posed with this frame, seen from behind and above
+your own body, rig and helmet into the left of the view, the same body
+posed the same way this frame, seen from behind and above
 against a level ring, so pitch, roll and the limbs read from outside while
-you look out of your own eyes; the rig shows as its wingtips and lit
-flames, a line shows where you are really going, and a faint beam runs to
+you look out of your own eyes; the rig glows in its heat's colour with its
+flames lit, a plate below is the ground rising to meet you, an arrow shows
+where you are really going, and a faint beam runs to
 it from the watch, so it is the watch's projection in the world, not a
 screen overlay (Caleb's call: the wrist is out of view while flying, so
 the watch beams it ahead and to the left; the phone's "Flight hologram"
