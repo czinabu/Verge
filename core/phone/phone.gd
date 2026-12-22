@@ -3867,7 +3867,9 @@ class AppIcon extends Control:
 ## like `HoloScreen`), the same size to the eye. Square to the camera,
 ## drawn over the world, view only, your own phone only, never in a mirror.
 class NoticeHolo extends Node3D:
-	const TINT := Color(0.78, 1.0, 1.0)
+	const TINT := Color(0.93, 1.0, 1.0)
+	## How dark the rim round every letter is.
+	const RIM := 0.9
 	## Over 1, so the words read as light even against a bright sky.
 	const GLOW := 1.35
 	## The soft dark behind the words: strongest under them and fading to
@@ -3885,11 +3887,10 @@ void fragment() {
 	vec2 d = abs(UV - 0.5) * 2.0;
 	float r = pow(pow(d.x, 4.0) + pow(d.y, 4.0), 0.25);
 	float shade = 1.0 - smoothstep(0.25, 1.0, r);
-	shade *= shade;
 	float lines = 0.5 + 0.5 * sin(UV.y * 160.0 - TIME * 6.0);
 	float sweep = smoothstep(0.1, 0.0, abs(fract(TIME * 0.35) * 1.6 - 0.3 - UV.x));
 	ALBEDO = mix(vec3(0.0, 0.015, 0.025), glow, 0.06 * lines + 0.08 * sweep);
-	ALPHA = shade * 0.85 * alpha * open;
+	ALPHA = shade * 0.8 * alpha * open;
 }
 """
 	## The hairline the words stand on: bright at the end it draws out from,
@@ -3970,8 +3971,8 @@ void fragment() {
 		label.shaded = false
 		label.double_sided = true
 		label.font_size = 40
-		label.outline_size = 10
-		label.outline_modulate = Color(0.0, 0.04, 0.06, 0.7)
+		label.outline_size = 14
+		label.outline_modulate = Color(0.0, 0.03, 0.05, RIM)
 		label.modulate = TINT
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -4080,7 +4081,7 @@ void fragment() {
 		_label.visible = open > 0.02
 		var flicker := 1.0 if not arriving() else 0.8 + 0.2 * _rng.randf()
 		_label.modulate = Color(TINT * GLOW, alpha * flicker)
-		_label.outline_modulate.a = 0.7 * alpha
+		_label.outline_modulate.a = RIM * alpha
 		var haze_size := Vector2(size.x * 1.45 + pad.x * 2.0, size.y * 2.6 + pad.y * 2.0)
 		(_haze.mesh as QuadMesh).size = haze_size
 		_haze.position = Vector3(0.0, base + (pad.y * 0.6 + size.y * 0.5) * open, 0.0)

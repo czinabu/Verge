@@ -270,7 +270,7 @@ func _offer_booth() -> void:
 		_prompt.text = ""
 		return
 	var booth := booth_at(arena, me.global_position)
-	_prompt.text = "[F]  %s" % booth.get_meta("label", "Bookmaker") if booth else ""
+	_prompt.text = Hud.with_keys("[F]  %s" % booth.get_meta("label", "Bookmaker")) if booth else ""
 	if booth != null and Input.is_action_just_pressed("interact"):
 		open_booth(booth)
 

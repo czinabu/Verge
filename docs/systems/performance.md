@@ -488,3 +488,14 @@ The view (each frame, on the main thread):
   against 2.67 ms and 2.89 against 2.81, draws level. Both builds miss the
   11 ms median. The graphics card has time to spare at this load and the
   processor does not: spend on light and shaders, not on nodes and draws.
+- Dec 2026, Frostline's "Storm Break" sky, shade, lamp glow and ice streaks
+  (PR #685), reference PC, `--bots 8`, seed 7, median of 3 alternating 30 s
+  runs each, main then the change. First person: median 4.98 and 4.85 ms, 1%
+  worst 13.05 and 12.24 ms, slowest tick 11.74 and 11.00 ms, 1,596 and 1,597
+  draws, renderer CPU 2.77 and 2.65 ms, GPU 2.16 and 2.17 ms. Third person:
+  median 5.33 and 5.52 ms, 1% worst 14.39 and 14.69 ms, slowest tick 11.24
+  and 11.01 ms, 1,677 and 1,678 draws, renderer CPU 2.79 and 2.83 ms, GPU
+  2.29 and 2.30 ms. At most 2 frames over 50 ms in any run. No measurable
+  cost: every gap is within the spread of one build's runs (the PC was in
+  use during two of main's runs and one of the change's). The slowest tick
+  is over its 9 ms budget on both builds.
