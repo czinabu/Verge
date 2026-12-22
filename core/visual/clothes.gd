@@ -19,7 +19,7 @@ extends RefCounted
 
 ## Modelled outfit -> the builds it is made for. On any other build it is
 ## the drawn style in `Human.SUIT_STYLES`.
-const MODELLED := {"Field": ["m", "f"]}
+const MODELLED := {"Field": ["m", "f", "rm", "rf"]}
 ## Slot -> the fits its mesh comes in besides the loose one.
 const FITS := {"body": ["framed", "strapped"], "legs": ["framed"], "feet": ["framed"]}
 const PARTS := {"body": "PartBody", "legs": "PartLegs", "feet": "PartFeet"}
