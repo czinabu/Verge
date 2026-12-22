@@ -199,6 +199,22 @@ class Limb:
 	var chain: Array[int] = []
 
 
+## How one long bone was last turned about its length (`_steady_roll`): as
+## shown, how fast (radians a second), and how much is still held back.
+class Roll:
+	var shown := Quaternion.IDENTITY
+	var speed := 0.0
+	var left := 0.0
+
+
+## How a hand was last turned (`_steady_hand`): as shown, how fast (its turn
+## vector a second), and the turn still held back.
+class HandTurn:
+	var shown := Quaternion.IDENTITY
+	var speed := Vector3.ZERO
+	var left := Quaternion.IDENTITY
+
+
 ## How far (in the skeleton's units) a bone may sit off where its parent
 ## holds it before it is put back.
 var stretch_slack := 0.002
@@ -249,6 +265,27 @@ var _root := -1
 ## The root's pose this keep, read once before anything changes.
 var _root_pose := Transform3D.IDENTITY
 var _root_turn := Quaternion.IDENTITY
+## The snaps taken out of a limb's turn about its length (`_steady_turn`):
+## a change of its speed in one frame past `turn_leap` (radians a second)
+## is a snap; `turn_carry` is the most speed carried on over one, and
+## `turn_settle` how long what was left out takes to come back (seconds).
+var turn_leap := 26.0
+var turn_carry := 12.0
+var turn_settle := 0.05
+## The same for a hand's whole turn (`_steady_hand`), which a fast blow
+## turns harder than any arm, and which hands may be eased, set by the skin
+## (by limb: left, right, and the legs' unused).
+var hand_leap := 42.0
+var hand_carry := 14.0
+var hand_settle := 0.05
+var eased_hands: Array[bool] = [false, false, false, false]
+## Called after a pose that eased a hand, to put what it holds back in it.
+var on_hand_eased := Callable()
+var hand_eased := false
+var _hands: Array[HandTurn] = []
+## Seconds since the last pose, set by the skin; below 0 nothing is steadied.
+var step := -1.0
+var _rolls: Array[Roll] = []
 ## How far each limb's forearm was last turned for its hand (`_lay`).
 var _passed: Array[float] = []
 ## Rig key -> [trunk, limbs, after], shared by every body of that rig.
@@ -279,6 +316,12 @@ func setup(skeleton: Skeleton3D, rig := "") -> bool:
 	_twists = _build_twists(skeleton)
 	_passed.resize(_limbs.size())
 	_passed.fill(0.0)
+	_rolls.clear()
+	_hands.clear()
+	for i in _limbs.size():
+		_hands.append(HandTurn.new())
+	for i in _limbs.size() * 2:
+		_rolls.append(Roll.new())
 	return true
 
 
@@ -449,6 +492,10 @@ func _process_modification() -> void:
 		spent_usec += Time.get_ticks_usec() - from
 		kept += 1
 	apply_twist_bones(skeleton)
+	if hand_eased:
+		hand_eased = false
+		if on_hand_eased.is_valid():
+			on_hand_eased.call()
 
 
 ## Drives the 6 deform twist bones (`UpperArmTwist`, `LowerArmTwist`,
@@ -520,8 +567,105 @@ func keep(skeleton: Skeleton3D) -> void:
 		_limit(skeleton, limb.upper, not limb.holds)
 		_limit(skeleton, limb.hinge, not limb.holds)
 		_limit(skeleton, limb.end, not limb.holds)
+		if clamp:
+			_steady_turn(skeleton, limb, i)
+			if limb.holds:
+				_steady_hand(skeleton, limb, i)
 	for joint in _after:
 		_limit(skeleton, joint)
+
+
+## Takes the snaps out of how a limb's two long bones are turned about their
+## own lengths. A limb at the edge of what it may do is set right one frame
+## and let be the next, and a reach near straight has no plane of its own:
+## the elbow, knee, hand and foot all stay where they are, but the skin
+## between them spun half round and back. A turn that leaps on from the last
+## frame's (`turn_leap`) is carried on as it was going, and what that leaves
+## out is given back over a few frames (`turn_settle`). Each bone's share is
+## made up in the one below it, so only the skin is steadied: no joint, hand
+## or foot moves.
+func _steady_turn(skeleton: Skeleton3D, limb: Limb, index: int) -> void:
+	var parent := skeleton.get_bone_global_pose(limb.parent).basis.get_rotation_quaternion()
+	var upper := skeleton.get_bone_pose_rotation(limb.upper.bone)
+	var hinge := skeleton.get_bone_pose_rotation(limb.hinge.bone)
+	var by_upper := _steady_roll(index * 2, parent * upper)
+	var by_hinge := _steady_roll(index * 2 + 1, parent * upper * hinge)
+	if absf(by_upper) < 0.001 and absf(by_hinge) < 0.001:
+		return
+	var turn_upper := Quaternion(Vector3.UP, by_upper)
+	var turn_hinge := Quaternion(Vector3.UP, by_hinge)
+	var end := limb.end.bone
+	skeleton.set_bone_pose_rotation(limb.upper.bone, upper * turn_upper)
+	skeleton.set_bone_pose_rotation(limb.hinge.bone, turn_upper.inverse() * hinge * turn_hinge)
+	skeleton.set_bone_pose_position(limb.hinge.bone, turn_upper.inverse() * skeleton.get_bone_pose_position(limb.hinge.bone))
+	skeleton.set_bone_pose_rotation(end, turn_hinge.inverse() * skeleton.get_bone_pose_rotation(end))
+	skeleton.set_bone_pose_position(end, turn_hinge.inverse() * skeleton.get_bone_pose_position(end))
+
+
+## A hand whose whole turn leaps on from the last frame's (`hand_leap`: a
+## grip let go of, a clip's hold taken up) comes round over `hand_settle`
+## instead. Only a hand free to (`eased_hands`): one on a gun stays on it.
+func _steady_hand(skeleton: Skeleton3D, limb: Limb, index: int) -> void:
+	var hand := _hands[index]
+	var above := skeleton.get_bone_global_pose(limb.hinge.bone).basis.get_rotation_quaternion()
+	var own := skeleton.get_bone_pose_rotation(limb.end.bone)
+	var turn := (above * own).normalized()
+	if step < 0.0 or step > 0.1:
+		hand.shown = turn
+		hand.speed = Vector3.ZERO
+		hand.left = Quaternion.IDENTITY
+		return
+	var frame := maxf(step, 0.001)
+	# Not to be eased now, what an earlier leap left is still given back,
+	# only quicker.
+	var free := eased_hands[index]
+	var left := Quaternion.IDENTITY.slerp(hand.left, exp(-frame / maxf(hand_settle * (1.0 if free else 0.12), 0.001)))
+	var goes := _turn_vector(left * turn * hand.shown.inverse())
+	if free and (goes - hand.speed * frame).length() > hand_leap * frame:
+		goes = hand.speed.limit_length(hand_carry) * frame
+		var carried := hand.shown
+		if goes.length() > 0.0001:
+			carried = Quaternion(goes.normalized(), goes.length()) * carried
+		left = (carried * turn.inverse()).normalized()
+	hand.speed = goes / frame
+	hand.left = left
+	hand.shown = (left * turn).normalized()
+	if absf(left.w) > 0.99999:
+		return
+	skeleton.set_bone_pose_rotation(limb.end.bone, (above.inverse() * hand.shown).normalized())
+	hand_eased = true
+
+
+static func _turn_vector(q: Quaternion) -> Vector3:
+	if q.w < 0.0:
+		q = -q
+	var axis := Vector3(q.x, q.y, q.z)
+	return axis.normalized() * 2.0 * acos(clampf(q.w, -1.0, 1.0)) if axis.length_squared() > 1e-10 else Vector3.ZERO
+
+
+## How far to turn the bone `at` (kept in `_rolls`), posed as `turn` in the
+## skeleton's space, about its own length.
+func _steady_roll(at: int, turn: Quaternion) -> float:
+	var roll := _rolls[at]
+	var along := turn * Vector3.UP
+	var was := roll.shown * Vector3.UP
+	if step < 0.0 or step > 0.1 or along.dot(was) < -0.5:
+		roll.shown = turn
+		roll.speed = 0.0
+		roll.left = 0.0
+		return 0.0
+	var swung := (Quaternion(was, along) if was.dot(along) < 0.99999 else Quaternion.IDENTITY) * roll.shown
+	var by := _twist_y(swung.inverse() * turn)
+	var left := roll.left * exp(-step / maxf(turn_settle, 0.001))
+	var moved := by + left
+	var frame := maxf(step, 0.001)
+	if absf(moved - roll.speed * frame) > turn_leap * frame:
+		moved = clampf(roll.speed, -turn_carry, turn_carry) * frame
+		left = moved - by
+	roll.left = left
+	roll.speed = moved / frame
+	roll.shown = turn * Quaternion(Vector3.UP, left)
+	return left
 
 
 ## A bone's turn from its rest, split into flex, side (radians) and twist:

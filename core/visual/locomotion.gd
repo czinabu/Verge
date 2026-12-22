@@ -96,6 +96,19 @@ var look_neck := 0.45
 var look_follow := 30.0
 var look_rate := 5.0
 var look_weight := 0.0
+## How far a ground roll has the body (0..1): the look and the stances over
+## the legs, both made for a body on its feet, let go of it for the clip.
+## Eased in `tumble_ease` seconds, and given back for the roll's last
+## `tumble_out`.
+var tumble := 0.0
+var tumble_ease := 0.07
+var tumble_out := 0.12
+## True while a kick's clip has the legs (set by the skin), and how far a
+## clip that owns them (a kick, a roll) has the stances over them faded:
+## pinned to the stance's spot, the kicking foot was dragged back to the
+## ground and the shin and foot flipped over.
+var kicking := false
+var legs_owned := 0.0
 ## The aim the head follows, in the actor's frame.
 var _look_dir := Vector3.FORWARD
 var _head := -1
@@ -593,6 +606,45 @@ const REACH_CLIPS := {Actor.REACH_UP: "pickup_high", Actor.REACH_BAG: "pickup_lo
 var _arm_bones: Array = [[], []]
 
 
+## See `_arms_follow`: how fast an arm's joint may turn (radians a second)
+## and for how long after the arms are taken over; and what puts the weapon
+## back in the hand after (set by the skin).
+var arms_follow_rate := 30.0
+var arms_follow_for := 0.45
+var rehold := Callable()
+var _arm_was: Array[Quaternion] = []
+var _follow_left := 0.0
+var _follow_dt := 0.0
+var _follow_was := false
+## Turning on the spot (`_advance_step_round`), angles in radians: how far
+## the body turns over planted feet before they step round, what is left
+## unstepped once the turn has stopped for `step_round_settle` seconds, and
+## the furthest a foot is ever left behind.
+var step_round_from := deg_to_rad(42.0)
+var step_round_rest := deg_to_rad(10.0)
+var step_round_most := deg_to_rad(72.0)
+var step_round_settle := 0.22
+## One foot's step: how long, how high (m), how far its toes drop, and how
+## far ahead of a turn still going it lands (seconds of the turn).
+var step_round_time := 0.2
+var step_round_lift := 0.075
+var step_round_toe := 0.3
+var step_round_lead := 0.1
+## The hips' share of the feet's turn, and how fast it is given up walking
+## off (a second) and the speed (m/s) that counts as walking.
+var step_round_hips := 0.55
+var step_round_leave := 14.0
+var step_round_still := 0.4
+## How far each foot (the lead one, the trailing one) stands turned from
+## where the body's own pose has it, and how far through its step it is
+## (-1 planted).
+var foot_behind: Array[float] = [0.0, 0.0]
+var _foot_step: Array[float] = [-1.0, -1.0]
+var _foot_from: Array[float] = [0.0, 0.0]
+var _facing_was := NAN
+var _turn_rate := 0.0
+var _turn_still := 0.0
+
 ## `def` is the skin's entry in `Look.SKINS`, `anims` maps keys to the clips
 ## found in the model. Works without a skeleton: clips then get the fallback
 ## speeds and nothing turns.
@@ -797,6 +849,11 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	skidding.name = "SkidPose"
 	skidding.run = _skid_pose
 	skeleton.add_child(skidding)
+	# Over the finished legs, before the arms: only turns them.
+	var planted := WeaponArm.Hook.new()
+	planted.name = "StepRound"
+	planted.run = _step_round_pose
+	skeleton.add_child(planted)
 	var seated := WeaponArm.Hook.new()
 	seated.name = "RidePose"
 	seated.run = _ride_pose
@@ -1082,10 +1139,13 @@ func update(delta: float) -> void:
 	var settling := _settle_clips.has(current_anim) and not actor.is_dead and actor.vehicle == null \
 			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not actor.crouched
 	settle_weight = move_toward(settle_weight, 1.0 if settling else 0.0, settle_rate * delta)
+	# A roll takes the hips and legs at once: still held half to the stand
+	# as the body passed upside down, the whole of it flipped over.
+	var quick := 1.0 / maxf(tumble_ease, 0.001) if _tumbling() else 0.0
 	stand_legs_weight = move_toward(stand_legs_weight, 1.0 if stand_legs and not _stand_tracks.is_empty() else 0.0,
-			stand_legs_rate * delta)
+			maxf(stand_legs_rate, quick) * delta)
 	air_legs_weight = move_toward(air_legs_weight, 1.0 if air_legs and not _air_tracks.is_empty() else 0.0,
-			air_legs_rate * delta)
+			maxf(air_legs_rate, quick) * delta)
 	if _air_anim and _air_anim.length > 0.0:
 		_air_time = fposmod(_air_time + delta, _air_anim.length) if air_legs_weight > 0.0 else 0.0
 	shiver = move_toward(shiver, 1.0 if actor.shivering and not actor.is_dead else 0.0, shiver_ease * delta)
@@ -1111,8 +1171,10 @@ func update(delta: float) -> void:
 	_dead_time = _dead_time + delta if actor.is_dead else 0.0
 	_advance_slide(delta)
 	_advance_crouch(delta)
+	_advance_step_round(delta)
 	_advance_flinch(delta)
 	_advance_gestures(delta)
+	_advance_arms_follow(delta)
 	if ride != null and is_instance_valid(ride):
 		_ride_on = ride
 	if _ride_on != null and not is_instance_valid(_ride_on):
@@ -1169,7 +1231,7 @@ func _sprint_clip() -> bool:
 ## stand) and steps it, crossing over from the last one.
 func _advance_crouch(delta: float) -> void:
 	crouch_legs_weight = move_toward(crouch_legs_weight, 1.0 if crouch_legs and not _crouch_clips.is_empty() else 0.0,
-			crouch_legs_rate * delta)
+			maxf(crouch_legs_rate, 1.0 / maxf(tumble_ease, 0.001) if _tumbling() else 0.0) * delta)
 	crouch_twist = 0.0
 	if crouch_legs_weight <= 0.0:
 		_crouch_key = ""
@@ -1806,7 +1868,11 @@ func _wind_pose() -> void:
 ## or out: out while dead or reading the phone (which bends the neck itself).
 func _update_look(delta: float) -> void:
 	var wanted := 0.0 if actor.is_dead else 1.0 - clampf(phone_weight, 0.0, 1.0)
-	look_weight = move_toward(look_weight, wanted, look_rate * delta)
+	# Head over heels the neck goes with the body, chin in: held on the aim
+	# it whipped round as the body passed upside down.
+	tumble = move_toward(tumble, 1.0 if _tumbling() else 0.0, delta / maxf(tumble_ease, 0.001))
+	legs_owned = move_toward(legs_owned, 1.0 if kicking or _tumbling() else 0.0, delta / maxf(tumble_ease, 0.001))
+	look_weight = minf(move_toward(look_weight, wanted, look_rate * delta), 1.0 - tumble)
 	var aim := actor.global_basis.orthonormalized().inverse() * actor.get_aim_dir()
 	if aim.length_squared() < 0.0001:
 		return
@@ -1816,6 +1882,11 @@ func _update_look(delta: float) -> void:
 	# directions): the steps are small.
 	var blended := _look_dir.lerp(aim, follow)
 	_look_dir = blended.normalized() if blended.length_squared() > 0.01 else aim
+
+
+## True through the part of a ground roll that is over the ground.
+func _tumbling() -> bool:
+	return actor.dodge_left > actor.roll_time * tumble_out and actor.dodge_shown == "roll"
 
 
 ## The way `bone` faces now, in the skeleton's space, from the way it faces
@@ -1892,12 +1963,54 @@ func add_gesture_hook(anims: Dictionary, player: AnimationPlayer) -> void:
 		if anims.has(key) and player.has_animation(anims[key]):
 			var anim := player.get_animation(anims[key])
 			_reach_anims[kind] = [anim, _tracks_by_bone(anim)]
-	if _heal_anim == null and _reach_anims.is_empty():
-		return
-	var hands := WeaponArm.Hook.new()
-	hands.name = "HealAndReach"
-	hands.run = _gesture_pose
-	skeleton.add_child(hands)
+	if _heal_anim != null or not _reach_anims.is_empty():
+		var hands := WeaponArm.Hook.new()
+		hands.name = "HealAndReach"
+		hands.run = _gesture_pose
+		skeleton.add_child(hands)
+	var follow := WeaponArm.Hook.new()
+	follow.name = "ArmsFollow"
+	follow.run = _arms_follow
+	skeleton.add_child(follow)
+
+
+## Keeps the arms from jumping when something takes them over whole (a roll's
+## clip off a gun's hold, a bandage taken out or put away): for
+## `arms_follow_for` seconds round it no arm bone turns faster than
+## `arms_follow_rate` in its joint. A weapon in the hand goes with it
+## (`rehold`). Any other time the arms are only noted as they are.
+func _arms_follow() -> void:
+	var easing := _follow_left > 0.0 and _arm_was.size() == 6
+	var most := arms_follow_rate * _follow_dt
+	var moved := false
+	var at := 0
+	for limb: Array[int] in _arms:
+		for bone in limb:
+			var turn := skeleton.get_bone_pose_rotation(bone)
+			if easing:
+				var was: Quaternion = _arm_was[at]
+				var by := was.angle_to(turn)
+				if by > most:
+					turn = was.slerp(turn, most / by)
+					skeleton.set_bone_pose_rotation(bone, turn)
+					moved = true
+			if at < _arm_was.size():
+				_arm_was[at] = turn
+			else:
+				_arm_was.append(turn)
+			at += 1
+	if moved and rehold.is_valid():
+		rehold.call()
+
+
+func _advance_arms_follow(delta: float) -> void:
+	_follow_dt = delta
+	var taken := _tumbling() or healing
+	if taken != _follow_was or _tumbling():
+		_follow_left = arms_follow_for
+	else:
+		_follow_left = maxf(_follow_left - delta, 0.0)
+	_follow_was = taken
 
 
 func _advance_gestures(delta: float) -> void:
@@ -2182,7 +2295,8 @@ func _crouch_pose() -> void:
 ## bends the knees already.
 func _fight_pose() -> void:
 	_brace_pose()
-	var weight := smoothstep(0.0, 1.0, fight) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - clip_legs)
+	var weight := smoothstep(0.0, 1.0, fight) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - clip_legs) \
+			* (1.0 - legs_owned)
 	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
 		return
 	var still := 1.0 - clampf(Vector2(velocity.x, velocity.z).length() / 1.5, 0.0, 1.0)
@@ -2252,9 +2366,9 @@ func _feet_apart(weight: float) -> void:
 func _brace_pose() -> void:
 	var shared := ActionPose.of(actor)
 	var loaded := smoothstep(0.0, 1.0, shared.heavy) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) \
-			* (1.0 - shared.sprint) * (0.0 if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0 else 1.0)
+			* (1.0 - shared.sprint) * (1.0 - legs_owned) * (0.0 if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0 else 1.0)
 	_sink(heavy_drop, -heavy_lean_back, loaded)
-	var crouched := 1.0 - smoothstep(0.0, 1.0, actor.crouch)
+	var crouched := (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - legs_owned)
 	var weight := smoothstep(0.0, 1.0, brace) * crouched
 	var feet_w := maxf(weight, smoothstep(0.0, 1.0, gun_stance) * crouched)
 	if feet_w <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
@@ -2855,6 +2969,112 @@ func _turn_lower() -> void:
 		var pose := skeleton.get_bone_global_pose(bone)
 		pose.basis = back * pose.basis
 		skeleton.set_bone_global_pose(bone, pose)
+
+
+## Standing on both feet, with nothing else moving them over the ground.
+func _planted() -> bool:
+	return not actor.is_dead and actor.vehicle == null and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 \
+			and actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.vault_left <= 0.0 \
+			and skid_weight <= 0.001 and absf(twist) < 0.05 and _emote_now()[0] == "" \
+			and Vector2(actor.velocity.x, actor.velocity.z).length() < step_round_still
+
+
+## Turning on the spot: the body faces the aim at once, but a planted foot
+## stays where it stands on the ground. Past `step_round_from` (or once the
+## turn stops, past `step_round_rest`) the feet step round one at a time,
+## the one on the side turned to first.
+func _advance_step_round(delta: float) -> void:
+	var yaw := actor.global_rotation.y
+	var turned := 0.0 if is_nan(_facing_was) else angle_difference(_facing_was, yaw)
+	_facing_was = yaw
+	if delta <= 0.0:
+		return
+	if not _planted() or absf(turned) > step_round_most * 2.0:
+		# Walking off, the feet are lifted anyway: they come round with it.
+		var keep := exp(-step_round_leave * delta)
+		for i in 2:
+			foot_behind[i] = foot_behind[i] * keep if absf(foot_behind[i]) > 0.002 else 0.0
+			_foot_step[i] = -1.0
+		_turn_still = 0.0
+		return
+	var rate := turned / delta
+	_turn_rate = lerpf(_turn_rate, rate, 1.0 - exp(-12.0 * delta))
+	_turn_still = _turn_still + delta if absf(rate) < 0.2 else 0.0
+	var landed := -1
+	for i in 2:
+		if _foot_step[i] < 0.0:
+			# Past what a hip can turn, a foot pivots on its ball.
+			foot_behind[i] = clampf(foot_behind[i] - turned, -step_round_most, step_round_most)
+			continue
+		# A quick turn is stepped quicker.
+		var time := step_round_time * clampf(1.0 - absf(_turn_rate) * 0.05, 0.6, 1.0)
+		_foot_step[i] += delta / maxf(time, 0.01)
+		# Down a little ahead of the body while it is still turning.
+		var ahead := clampf(_turn_rate * step_round_lead, -0.4, 0.4)
+		foot_behind[i] = lerpf(_foot_from[i], ahead, smoothstep(0.0, 1.0, _foot_step[i]))
+		if _foot_step[i] >= 1.0:
+			_foot_step[i] = -1.0
+			landed = i
+	if _foot_step[0] >= 0.0 or _foot_step[1] >= 0.0:
+		return
+	# After the first foot the other follows, unless it is all but there.
+	var next := 1 - landed if landed >= 0 else -1
+	if next < 0 or absf(foot_behind[next]) < step_round_rest:
+		next = 0 if foot_behind[0] + foot_behind[1] < 0.0 else 1
+		if absf(foot_behind[1 - next]) > absf(foot_behind[next]) + 0.2:
+			next = 1 - next
+		var from := step_round_from
+		if _turn_still > step_round_settle or _attacking():
+			from = step_round_rest
+		if absf(foot_behind[next]) < from:
+			return
+	_foot_step[next] = 0.0
+	_foot_from[next] = foot_behind[next]
+
+
+## A blow being thrown squares the feet up under it.
+func _attacking() -> bool:
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	return melee != null and (melee.is_winding_up() or melee.swing_arc() >= 0.0)
+
+
+## The feet left behind by a turn (`foot_behind`): each leg turned back to
+## where its foot stands, the hips between the feet and the chest, and a
+## stepping foot lifted. The chest, the arms and the aim do not move.
+func _step_round_pose() -> void:
+	if actor == null or _lead.size() != 3 or _trail.size() != 3 \
+			or (foot_behind[0] == 0.0 and foot_behind[1] == 0.0 and _foot_step[0] < 0.0 and _foot_step[1] < 0.0):
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	var up := (to_skeleton * Vector3.UP).normalized()
+	var right := (to_skeleton * Vector3.RIGHT).normalized()
+	var meter := 1.0 / skeleton.global_basis.get_scale().y
+	var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
+	var to_pivot := Transform3D(Basis.IDENTITY, -pivot)
+	var feet: Array[Transform3D] = [skeleton.get_bone_global_pose(_lead[2]), skeleton.get_bone_global_pose(_trail[2])]
+	var hips := (foot_behind[0] + foot_behind[1]) * 0.5 * step_round_hips
+	var about := Transform3D(Basis(up, hips), pivot) * to_pivot
+	for bone in _roots:
+		skeleton.set_bone_global_pose(bone, about * skeleton.get_bone_global_pose(bone))
+	for bone in _spine:
+		var pose := skeleton.get_bone_global_pose(bone)
+		pose.basis = Basis(up, -hips / _spine.size()) * pose.basis
+		skeleton.set_bone_global_pose(bone, pose)
+	var legs := [_lead, _trail]
+	for i in 2:
+		var leg: Array[int] = legs[i]
+		var goal := Transform3D(Basis(up, foot_behind[i]), pivot) * to_pivot * feet[i]
+		if _foot_step[i] >= 0.0:
+			var lift := sin(clampf(_foot_step[i], 0.0, 1.0) * PI) * clampf(absf(_foot_from[i]) / 0.8, 0.35, 1.0)
+			goal.origin += up * step_round_lift * meter * lift
+			goal.basis = Basis(Basis(up, foot_behind[i]) * right, -step_round_toe * lift) * goal.basis
+		# The thigh turns out or in with its foot, so the knee points over
+		# the toes and the shin is not wrung.
+		var thigh := skeleton.get_bone_global_pose(leg[0])
+		thigh.basis = Basis(up, (foot_behind[i] - hips) * 0.8) * thigh.basis
+		skeleton.set_bone_global_pose(leg[0], thigh)
+		_reach(leg, goal.origin)
+		skeleton.set_bone_global_pose(leg[2], goal)
 
 
 ## Turns the whole falling body (`death_turn`, eased in over

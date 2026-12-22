@@ -55,6 +55,7 @@
 	"beacon": 2.6,
 	"blade_hold": 0.0,
 	"body_rest": 0.5,
+	"body_flow": 21.0,
 	"body_unison": 24.4,
 	"bot_aim": 0.6,
 	"bot_senses": 0.6,

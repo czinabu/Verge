@@ -231,6 +231,15 @@ date in the same PR.
   builds; check with `tests/melee_clips_tests.gd` and by eye with
   `visual_check.tscn -- <dir> --sword-clips-only` (run with
   `--fixed-fps 60`).
+- A blow flows into the next pose. A recovery starts from the frame the clip
+  is showing, whichever way the swing ended, runs on to `ready` no faster
+  than `recover_rate` clip frames a second, and plays out even when the
+  weapon is free again first; a new blow takes over at once. The clip's
+  weight comes in and out turning the short way it started
+  (`MeleeClips._toward`), so an arm half way round never swaps sides. The
+  edge turns to lead the cut quickly but not in one frame
+  (`WeaponArm.clip_lead_rate`). Timing is the weapon's: none of this
+  changes when a blow lands, cancels or can be parried.
 - A beast's attack is the same kind of clip, keyed on the walking
   skeleton every beast rides (`tools/blender/creatures/attacks.py`,
   `creature_attacks.glb`): the stalker rears and lunges claws first, the

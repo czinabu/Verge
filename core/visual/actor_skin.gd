@@ -99,6 +99,9 @@ var vault_clip_height := 1.0
 var mantle_rise := Vector2(0.15, 0.7)
 var roll_turn_in := 0.1
 var roll_turn_out := 0.25
+## Into a roll the blend is over before the body is on its back: still
+## blending from upright then, the whole body flipped the other way round.
+var roll_blend := 0.12
 var _roll_turn_was := 0.0
 var _death_key := ""
 var knock_rise_time := 0.7
@@ -1047,6 +1050,9 @@ func _ready() -> void:
 		locomotion.add_emote_hook()
 		# The heal's and a reach's hands over everything else.
 		locomotion.add_gesture_hook(_anims, _player)
+		locomotion.rehold = func() -> void:
+			if arm != null:
+				arm.hold_weapon()
 	if skeleton and def.get("chassis", "") == "android":
 		# The gun arm comes up along the aim, after the clip and the legs.
 		var aim := WeaponArm.Hook.new()
@@ -1287,8 +1293,9 @@ func _show_knocked_down() -> void:
 
 
 ## Plays a clip at a speed, negative to play it backwards. Moving from one
-## walk or run clip to another keeps the point in the stride.
-func _play(key: String, speed := 1.0) -> void:
+## walk or run clip to another keeps the point in the stride. `blend_in`
+## sets the blend's length, in seconds, over the usual one for the change.
+func _play(key: String, speed := 1.0, blend_in := -1.0) -> void:
 	if _player == null or not _anims.has(key):
 		return
 	_player.speed_scale = speed
@@ -1305,6 +1312,8 @@ func _play(key: String, speed := 1.0) -> void:
 	var blend := gait_blend if phase >= 0.0 else cut_blend
 	if key in STANDS or previous in STANDS:
 		blend = stand_blend
+	if blend_in >= 0.0:
+		blend = blend_in
 	_player.play(_anims[key], blend)
 	if phase >= 0.0:
 		_player.seek(phase * _player.current_animation_length)
@@ -1356,7 +1365,16 @@ func _process(delta: float) -> void:
 		arm.fine = _detail_every == 1
 	if joint_limits != null:
 		var keeps := _detail_every <= joint_limit_step and _seen < joint_limit_range
+		joint_limits.step = step if joint_limits.limit_enabled else -1.0
 		joint_limits.limit_enabled = keeps
+		# A gun is placed by its aim, and a weapon in both hands by both: the
+		# hand on either keeps its hold. Any other hand may ease round.
+		var held_now := actor.get_active_weapon()
+		var one_hand: bool = held_now is MeleeWeapon and not (held_now as MeleeWeapon).is_two_handed()
+		joint_limits.eased_hands[0] = not (held_now is Gun and arm != null and arm.off_hand_on_gun())
+		# Never through a cut: the edge leads it (`WeaponArm.clip_hands`).
+		joint_limits.eased_hands[1] = held_now == null or (one_hand and not arm.cutting() \
+				and (not (held_now as MeleeWeapon).is_busy() or (clips != null and clips.covers(held_now))))
 		if not joint_limits.active:
 			joint_limits.active = true
 	_update(step)
@@ -1371,6 +1389,13 @@ func _process(delta: float) -> void:
 		arm.step(step)
 	if clips != null:
 		clips.step(step)
+
+
+## The hand eased round (`JointLimits._steady_hand`): a blade in it goes with
+## it.
+func _rehold() -> void:
+	if arm != null and actor.get_active_weapon() is MeleeWeapon:
+		arm.hold_weapon()
 
 
 ## A body posed less than every frame, due now: whether this frame's share
@@ -1717,6 +1742,7 @@ func _update(delta: float) -> void:
 		return
 	_update_ride()
 	locomotion.healing = healing()
+	locomotion.kicking = _current == "kick"
 	locomotion.update(delta)
 	locomotion.twist_target = 0.0
 	locomotion.roll_turn = 0.0
@@ -1743,7 +1769,7 @@ func _update(delta: float) -> void:
 		# aim again as it comes up (cleaner than the clip run backward).
 		if _current != "roll":
 			var length := _player.get_animation(_anims["roll"]).length
-			_play("roll", length / maxf(actor.roll_time, 0.05))
+			_play("roll", length / maxf(actor.roll_time, 0.05), roll_blend)
 			_player.seek(0.0, true)
 			_roll_turn_was = actor.roll_heading()
 		# Kept on the side it began, so a roll straight back never flips
@@ -2053,6 +2079,15 @@ func eye_point(look: Basis) -> Variant:
 	if arm != null and arm.cheek_eye != Vector3.ZERO:
 		face += actor.global_basis.orthonormalized() * arm.cheek_eye
 	return head + face
+
+
+## `eye_point` for the pose being made now, from inside the skeleton's
+## update: `eye_point` there still answers with the head as last shown.
+func eye_point_posed(look: Basis) -> Variant:
+	var seen: Variant = eye_point(look)
+	if seen == null:
+		return null
+	return (seen as Vector3) + _skeleton.global_basis * (_skeleton.get_bone_global_pose(_head_bone).origin - _head_local())
 
 
 ## How far, in the world, the eyes are moved off the head as it is posed
@@ -7391,6 +7426,7 @@ func _add_joint_limits(skeleton: Skeleton3D, def: Dictionary) -> void:
 		return
 	skeleton.add_child(limits)
 	joint_limits = limits
+	limits.on_hand_eased = _rehold
 
 
 ## [bones..., side] for a limb, or [] if the skeleton lacks any of them.
