@@ -16,3 +16,4 @@ Thumbs.db
 # (see assets/sounds/README.md).
 assets/sounds/*.ogg
 assets/sounds/*.ogg.import
+__pycache__/
