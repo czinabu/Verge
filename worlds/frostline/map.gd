@@ -337,6 +337,13 @@ const BEACON_MODEL := "res://assets/props/ice/beacon.glb"
 const BEACON_LOD_SWITCH := [30.0, 90.0]
 const BEACON_FOOT := [Vector3(1.6, 0.6, 1.6), 0.3]
 const BEACON_HEAD := [Vector3(1.1, 1.1, 0.5), 5.2]
+## How far up its mast a beacon's lamp is, and the light it throws: how
+## strong and how far (m). The glow in the air is `_dress_lamp_glow`'s.
+const BEACON_LAMP_UP := 5.6
+const BEACON_LIGHT := 11.0
+const BEACON_LIGHT_REACH := 22.0
+## The glow of anything warm, in the air round it.
+const AMBER := Color(1.0, 0.5, 0.17)
 ## Old listening posts on the rims, reached only by flight.
 const LISTENING := [
 	{"z": 175.0, "side": 1.0},
@@ -527,6 +534,7 @@ func weather_ridges() -> PackedVector3Array:
 func _process(_delta: float) -> void:
 	_light_lift()
 	_light_heart()
+	Look.show_lamp_glow(1.0 - Look.weather_cover)
 	# The snow blows round whoever is looking, not over the whole valley.
 	var camera := get_viewport().get_camera_3d()
 	if camera != null and _divide_rock != null:
@@ -555,8 +563,8 @@ func _divide_light(eye: Vector3) -> void:
 	_divide_amount = amount
 	var rock_a: Color = planet.ground.rock_a
 	var rock_b: Color = planet.ground.rock_b
-	_divide_rock.set_shader_parameter("rock_a", rock_a.lerp(Color("2e4052"), amount))
-	_divide_rock.set_shader_parameter("rock_b", rock_b.lerp(Color("202c3b"), amount))
+	_divide_rock.set_shader_parameter("rock_a", rock_a.lerp(Color("405670"), amount))
+	_divide_rock.set_shader_parameter("rock_b", rock_b.lerp(Color("2f4056"), amount))
 	_divide_rock.set_shader_parameter("cap_on_slopes", lerpf(planet.ground.cap_on_slopes, 0.065, amount))
 	_divide_falls.set_shader_parameter("tint", Color.WHITE.lerp(Color("9cddf6"), amount))
 	if _divide_mood != null:
@@ -2035,7 +2043,7 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_engine, _dress_horizon, _dress_frost,
+	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_lamp_glow, _dress_engine, _dress_horizon, _dress_frost,
 			_dress_walls, _dress_rocks, _dress_scree]:
 		if not await Look.breathe(art):
 			return
@@ -2110,8 +2118,8 @@ func _dress_walls(art: Node3D) -> void:
 	_divide_rock = mat.duplicate() as ShaderMaterial
 	# The basalt is the same ground with a greyer, plainer rock.
 	_basalt_rock = mat.duplicate() as ShaderMaterial
-	_basalt_rock.set_shader_parameter("rock_a", Color("454d59"))
-	_basalt_rock.set_shader_parameter("rock_b", Color("2d343e"))
+	_basalt_rock.set_shader_parameter("rock_a", Color("586577"))
+	_basalt_rock.set_shader_parameter("rock_b", Color("3e4959"))
 	# No layers across the columns, and less of the scan's frost.
 	_basalt_rock.set_shader_parameter("strata", 0.0)
 	_basalt_rock.set_shader_parameter("photo_detail", 0.55)
@@ -2339,7 +2347,7 @@ func _dress_ice(art: Node3D) -> void:
 		return [river_ice_arrays(height), lake_ice_arrays(height)])
 	if sheets == null:
 		return
-	var mat := Look.ice_sheet({"dust": 0.2})
+	var mat := Look.ice_sheet({"dust": 0.2, "lamps": ice_lamps()})
 	for n in 2:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sheets[n])
@@ -2352,6 +2360,19 @@ func _dress_ice(art: Node3D) -> void:
 	if not await Look.breathe(art):
 		return
 	_dress_ridges(art)
+
+
+## The lamps whose light lies on the ice: every beacon's head, and the
+## landmark hut's lamp arm out over the valley.
+func ice_lamps() -> PackedVector4Array:
+	var lamps := PackedVector4Array()
+	for at in _beacons:
+		lamps.append(Vector4(at.x, at.y + BEACON_LAMP_UP, at.z, 1.0))
+	for hut in _huts:
+		if hut["landmark"]:
+			var at := hut_lamp(hut)
+			lamps.append(Vector4(at.x, at.y, at.z, 0.6))
+	return lamps
 
 
 ## Pressure ridges: low walls of broken slabs where the ice was pushed up,
@@ -2559,8 +2580,8 @@ func _dress_landmark(art: Node3D, hut: Dictionary, turn: Basis) -> bool:
 	var heat := Look.lamp(Color(1.0, 0.66, 0.36), 6.0, 10.0)
 	heat.position = base + turn * Vector3(0, 1.9, 0.4)
 	art.add_child(heat)
-	var beam := Look.lamp(Color("ff963e"), 9.0, 24.0)
-	beam.position = base + turn * ((HUT_ARM[2][1] as Vector3) + Vector3(0, -1.0, 0))
+	var beam := Look.lamp(Color("ff963e"), 14.0, 28.0)
+	beam.position = hut_lamp(hut)
 	art.add_child(beam)
 	art.add_child(_steam(base + turn * Vector3(-2.1, 5.2, -1.9), 0.6))
 	# Three cables from the hut's foot over the lip, hanging clear of the rock.
@@ -2679,6 +2700,29 @@ func _divide_mast() -> StandardMaterial3D:
 	return mast
 
 
+## Where a landmark hut's lamp hangs at the end of its arm.
+func hut_lamp(hut: Dictionary) -> Vector3:
+	var turn := Basis(Vector3.UP, PI / 2.0 * float(hut["facing"]))
+	return (hut["at"] as Vector3) + turn * ((HUT_ARM[2][1] as Vector3) + Vector3(0, -1.0, 0))
+
+
+## The glow every heat lamp hangs in the cold air, all in one draw
+## (`Look.halos`): each beacon's head, the huts' open fronts and the landmark
+## hut's lamp. `_process` takes them away in a whiteout.
+func _dress_lamp_glow(art: Node3D) -> void:
+	var glows: Array[Array] = []
+	for at in _beacons:
+		glows.append([at + Vector3(0, BEACON_LAMP_UP, 0), 7.0, Color(AMBER, 0.9), 0.12])
+	for hut in _huts:
+		var turn := Basis(Vector3.UP, PI / 2.0 * float(hut["facing"]))
+		glows.append([(hut["at"] as Vector3) + turn * Vector3(0, 1.3, 1.6), 5.0, Color(AMBER, 0.5), 0.12])
+		if hut["landmark"]:
+			glows.append([hut_lamp(hut), 9.0, Color(AMBER, 0.9), 0.0])
+	var halos := Look.halos(glows)
+	if halos != null:
+		art.add_child(halos)
+
+
 ## Each beacon wears a heat lamp at the top of its mast and a ring of light
 ## on the snow round it, the size of the ground you hold to power it up.
 func _dress_beacons(art: Node3D) -> void:
@@ -2710,9 +2754,11 @@ func _dress_beacons(art: Node3D) -> void:
 			(_beacon_masts[i].get_child(1) as Node3D).visible = false
 		else:
 			art.add_child(_visual_box(Vector3(1.1, 0.5, 1.1), at + Vector3(0, 5.2, 0), head))
-		var amber := Color("ff963e") if approach else Color(1.0, 0.6, 0.25)
-		var lamp := Look.lamp(amber, 5.0 if approach else 4.0, radius * 2.0)
-		lamp.position = at + Vector3(0, 5.6, 0)
+		# More yellow than its own glow: on blue snow a redder light goes pink.
+		var amber := Color("ffa444")
+		# Wide enough that its warm pool on the snow is seen from far off.
+		var lamp := Look.lamp(amber, BEACON_LIGHT, BEACON_LIGHT_REACH)
+		lamp.position = at + Vector3(0, BEACON_LAMP_UP, 0)
 		art.add_child(lamp)
 		for k in 16:
 			var a := TAU * k / 16.0

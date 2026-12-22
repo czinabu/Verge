@@ -33,7 +33,7 @@ static func ashland() -> PlanetType:
 		# fight stands dark against it.
 		"zenith_color": Color(0.32, 0.17, 0.13), "horizon_color": Color(1.0, 0.62, 0.38),
 		"horizon_fall": 3.5, "sun_disc": 0.035, "sun_glow": 1.4, "sun_glow_width": 9.0,
-		"cloud_cover": 0.62, "cloud_scale": 0.3, "cloud_color": Color(0.55, 0.32, 0.24),
+		"cloud_cover": 0.62, "cloud_scale": 0.3, "cloud_color": Color(0.62, 0.37, 0.28),
 		"cloud_shade": Color(0.17, 0.1, 0.08),
 		# The shattered moon (Caleb's "planet doom"): a broken body a sixth
 		# of the sky across, burning along its seams, trailing a belt of its
@@ -52,7 +52,7 @@ static func ashland() -> PlanetType:
 	# Player One's Planet Doom): the field's far side and the rim go to
 	# silhouettes in a smoky red-brown haze, while a fight at 30 m stays clear.
 	t.calm = {
-		"sky_tint": Color(0.75, 0.6, 0.55), "sky_energy": 0.95, "sky_saturation": 0.85,
+		"sky_tint": Color(0.8, 0.64, 0.57), "sky_energy": 0.97, "sky_saturation": 0.85,
 		# The distance fades into a lit haze, not into the dark, so each
 		# layer back is paler and the rim stands as silhouettes against it.
 		# A dim smoke red near the clouds' own colour, not a pale tan, and
@@ -62,7 +62,7 @@ static func ashland() -> PlanetType:
 		# colour of the fires' light in it, never a neutral grey: smoke
 		# should carry the colours and lights round it, not wash them out
 		# (Caleb, after his Helldivers 2 shots).
-		"fog_color": Color(0.48, 0.2, 0.11), "fog_density": 0.82, "sun_scatter": 0.18,
+		"fog_color": Color(0.5, 0.225, 0.125), "fog_density": 0.82, "sun_scatter": 0.18,
 		"fog_depth_begin": 32.0, "fog_depth_end": 460.0, "fog_depth_curve": 0.95,
 		"fog_height": 5.0, "fog_height_density": 0.035, "haze_height": 0.28,
 		# A faint rim of the haze's light round a figure's edges, so a dark
@@ -70,11 +70,11 @@ static func ashland() -> PlanetType:
 		"actor_rim": 0.9,
 		# A low, heavy light (Caleb's "planet doom"): long shadows from a sun
 		# sunk in the smoke, deeper darks, so the fires and the moon's seams burn.
-		"sun_color": Color(0.95, 0.8, 0.7), "sun_energy": 1.4, "sun_angles": Vector3(-14, 38, 0),
+		"sun_color": Color(1.0, 0.79, 0.63), "sun_energy": 1.65, "sun_angles": Vector3(-14, 38, 0),
 		# Shade fills cool and never goes black, so a dark suit in it stands
 		# apart from the red (Caleb's "buried front": the red is the sky's
 		# and the fires', not on everything).
-		"ambient_color": Color(0.44, 0.45, 0.51), "ambient_energy": 2.55, "sky_fill": 0.3,
+		"ambient_color": Color(0.42, 0.45, 0.53), "ambient_energy": 2.45, "sky_fill": 0.3,
 		"exposure": 1.2, "saturation": 0.85, "contrast": 1.14, "glow": 0.95,
 	}
 	t.storm = {
@@ -111,6 +111,8 @@ static func ashland() -> PlanetType:
 		"patch_a": Color(0.4, 0.37, 0.328), "patch_b": Color(0.345, 0.312, 0.274), "patch_amount": 0.6,
 		"patch_edge": 0.09, "patch_torn": 0.24, "patch_drift": 1.1, "patch_bump": 0.45, "patch_molten": 0.0, "cracks": 0.8, "crack_reach": 0.2, "crack_glow": Color(1.0, 0.35, 0.08), "crack_energy": 1.6,
 		"detail_scale": 0.3, "saturation": 0.95,
+		# Loose ash snaking over the ground on the wind.
+		"blown": 0.55, "blown_dir": Vector2(1.0, 0.35), "blown_color": Color(0.42, 0.385, 0.34),
 	}
 	t.horizon = {"reach": 2600.0, "peaks": 140.0}
 	t.weather = {"air": "embers", "storm": "ash"}
@@ -135,8 +137,9 @@ static func glacier() -> PlanetType:
 	t.sky = {
 		"zenith_color": Color(0.3, 0.37, 0.48), "horizon_color": Color(0.7, 0.76, 0.84),
 		"horizon_fall": 3.0, "sun_disc": 0.02, "sun_glow": 0.35, "sun_glow_width": 7.0,
-		"cloud_cover": 0.78, "cloud_scale": 0.38, "cloud_color": Color(0.8, 0.83, 0.88),
-		"cloud_shade": Color(0.42, 0.47, 0.56),
+		"cloud_cover": 0.78, "cloud_scale": 0.38, "cloud_color": Color(0.66, 0.7, 0.76),
+		"cloud_shade": Color(0.24, 0.28, 0.35), "cloud_heap": 1.0, "cloud_wind": Vector2(1.0, 0.3),
+		"cloud_gap": 1.0, "cloud_gap_dir": Vector3(0.0, 0.3, -1.0), "cloud_gap_size": Vector2(0.42, 0.06),
 		"body2_dir": Vector3(0.55, 0.42, -0.72), "body2_size": 0.05, "body2_color": Color(0.78, 0.8, 0.86),
 		"body_daylight": 0.3,
 	}
@@ -148,7 +151,7 @@ static func glacier() -> PlanetType:
 		"sky_tint": Color(0.9, 0.94, 1.0), "sky_energy": 0.85, "sky_saturation": 0.6,
 		"fog_color": Color(0.56, 0.63, 0.74), "fog_density": 0.78,
 		"fog_depth_begin": 45.0, "fog_depth_end": 750.0, "fog_depth_curve": 1.3,
-		"fog_height": 6.0, "fog_height_density": 0.04, "haze_height": 0.3,
+		"fog_height": 6.0, "fog_height_density": 0.04, "haze_height": 0.16,
 		"sun_color": Color(0.84, 0.88, 0.98), "sun_energy": 0.95, "sun_angles": Vector3(-9, -35, 0),
 		"ambient_color": Color(0.55, 0.63, 0.78), "ambient_energy": 1.1,
 		"exposure": 0.95, "saturation": 0.72, "contrast": 1.08, "glow": 0.5,
@@ -170,7 +173,7 @@ static func glacier() -> PlanetType:
 	t.surfaces = {"base": "Snow008A", "rock": "FrostRock", "cap": "Snow008C", "patch": "Ice001"}
 	t.ground = {
 		"base_a": Color(0.84, 0.87, 0.92), "base_b": Color(0.7, 0.75, 0.84), "base_rough": 0.85,
-		"rock_a": Color(0.3, 0.31, 0.33), "rock_b": Color(0.16, 0.17, 0.19), "rock_rough": 0.97,
+		"rock_a": Color(0.38, 0.4, 0.43), "rock_b": Color(0.23, 0.25, 0.28), "rock_rough": 0.97,
 		"slope_range": Vector2(0.8, 0.6), "slope_noise": 0.3, "slope_blot": 14.0, "slope_fine": 0.08, "strata_every": 4.0, "strata": 0.55,
 		"cap_color": Color(0.9, 0.93, 0.98), "cap_range": Vector2(30.0, 45.0), "cap_on_slopes": 0.12,
 		"patch_a": Color(0.36, 0.56, 0.74), "patch_b": Color(0.5, 0.7, 0.84), "patch_amount": 0.7,

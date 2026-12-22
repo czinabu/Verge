@@ -800,7 +800,7 @@ class Bulkhead:
 			status.modulate = Color(0.7, 0.7, 0.72)
 			return
 		var why := base.upgrade_blocked(id)
-		status.text = "Press F to buy" if why == "" else why
+		status.text = "Press %s to buy" % Hud.PhoneScript.key_name("interact") if why == "" else why
 		status.modulate = Color(0.5, 1.0, 0.6) if why == "" else Color(1.0, 0.8, 0.4)
 
 

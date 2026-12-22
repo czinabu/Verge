@@ -26,6 +26,7 @@ const EDGE_INK_SHADER := preload("res://assets/shaders/edge_ink.gdshader")
 const SKYLINE_SHADER := preload("res://assets/shaders/skyline.gdshader")
 const HORIZON_GLOW_SHADER := preload("res://assets/shaders/horizon_glow.gdshader")
 const HAZE_BEAM_SHADER := preload("res://assets/shaders/haze_beam.gdshader")
+const LAMP_HALO_SHADER := preload("res://assets/shaders/lamp_halo.gdshader")
 const LAVA_SHADER := preload("res://assets/shaders/lava.gdshader")
 const ICE_SHEET_SHADER := preload("res://assets/shaders/ice_sheet.gdshader")
 const WINDOW_ROOMS_SHADER := preload("res://assets/shaders/window_rooms.gdshader")
@@ -1891,7 +1892,9 @@ func has_surface(kind: String) -> bool:
 ## on a lake), UV2.x how far inside the thin ice a vertex is in metres
 ## (below 0 for safe ice) and COLOR.r the snow drifted onto it at a bank,
 ## and needs tangents. Options: "tint" (the safe ice), "dust" (how much
-## wind-blown snow lies on it, 0 to 1). Plain dark ice where Look is off.
+## wind-blown snow lies on it, 0 to 1) and "lamps" (up to 8, each a lamp
+## whose light lies on the ice, w how strong). Plain dark ice where Look is
+## off.
 func ice_sheet(opts := {}) -> Material:
 	var key := "ice_sheet" + str(opts)
 	if _materials.has(key):
@@ -1912,6 +1915,7 @@ func ice_sheet(opts := {}) -> Material:
 		sm.set_shader_parameter("noise_tex", _noise_texture())
 		sm.set_shader_parameter("tint", opts.get("tint", Color.WHITE))
 		sm.set_shader_parameter("dust", opts.get("dust", 0.3))
+		sm.set_shader_parameter("lamps", opts.get("lamps", PackedVector4Array()))
 		mat = sm
 	_materials[key] = mat
 	return mat
@@ -3416,7 +3420,7 @@ func interior(parent: Node3D, ambient: Color, energy: float) -> void:
 ## the same, its crust cut small), "crack" (a dimmer glow for cracks in the ground),
 ## "scorch" (charred ground), "track" (a packed gravel road), "rut" (a dark wheel rut), "hazard" (orange and black stripes),
 ## "sandbag", "halo" (a glow round a far light), "flash" (a far blast),
-## "beam" (a searchlight), "lance" (an orbital strike's column), "distant" (skyline silhouettes), "distant_lit" (the same with lit windows and burning floors),
+## "beam" (a searchlight), "lamp_beam" (a work lamp's light in the smoke), "work_lamp" (its glass), "lance" (an orbital strike's column), "distant" (skyline silhouettes), "distant_lit" (the same with lit windows and burning floors),
 ## "distant_relief" (the same faintly lit by how a face turns, for the giants), "distant_window" (a lit window
 ## in a far hull, hazed with the silhouettes) and
 ## "horizon_glow" (fires past the rim, on a ring). Cached, so every piece
@@ -3451,7 +3455,7 @@ func trim(kind: String) -> Material:
 	var key := "trim:" + kind
 	if _materials.has(key):
 		return _materials[key]
-	if kind == "sun_shaft" or kind == "beam":
+	if kind in ["sun_shaft", "beam", "lamp_beam"]:
 		# Light in the smoke with no hard sides or ends (`haze_beam.gdshader`):
 		# sunlight through a break, each shaft faded by its instance "fade",
 		# or a searchlight's pale beam, lit from its lamp at the top.
@@ -3463,6 +3467,13 @@ func trim(kind: String) -> Material:
 			shaft.set_shader_parameter("top_fade", 0.04)
 			shaft.set_shader_parameter("foot", 0.0)
 			shaft.set_shader_parameter("near_fade", 40.0)
+		elif kind == "lamp_beam":
+			# A work lamp's light in the smoke under it, a few metres long.
+			shaft.set_shader_parameter("tint", Color(1.0, 0.66, 0.34))
+			shaft.set_shader_parameter("strength", LAMP_BEAM)
+			shaft.set_shader_parameter("top_fade", 0.03)
+			shaft.set_shader_parameter("foot", 0.0)
+			shaft.set_shader_parameter("near_fade", 7.0)
 		else:
 			# Sunlight through smoke takes the smoke's colour: a deep amber,
 			# never a pale cream band across the haze.
@@ -3500,6 +3511,12 @@ func trim(kind: String) -> Material:
 		return shaded
 	var mat := StandardMaterial3D.new()
 	match kind:
+		"work_lamp":
+			# A sodium work lamp's glass.
+			mat.albedo_color = Color(0.3, 0.2, 0.1)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.7, 0.4)
+			mat.emission_energy_multiplier = 5.0
 		"band":
 			# A stripe of old teal paint, worn to the steel: it never glows.
 			return _keep(key, surface("metal", {"tint": Color(0.3, 0.72, 0.7), "metal": 0.1, "grime": 0.7,
@@ -3769,6 +3786,60 @@ func lamp(color: Color, energy: float, reach: float) -> OmniLight3D:
 	light.omni_attenuation = 1.4
 	light.shadow_enabled = false
 	return light
+
+
+## The glow lamps and fires hang in smoky air (`lamp_halo.gdshader`), all in
+## one draw however many: each of `glows` is [where, size in metres, colour
+## (its alpha how strong), flicker 0 to 1]. Each fades with distance as the
+## smoke takes it; `show_lamp_glow` hides them all in a storm.
+func halos(glows: Array[Array]) -> MultiMeshInstance3D:
+	if not enabled or glows.is_empty():
+		return null
+	var quad := QuadMesh.new()
+	quad.material = _halo_material()
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.use_custom_data = true
+	many.mesh = quad
+	many.instance_count = glows.size()
+	var box := AABB(glows[0][0], Vector3.ZERO)
+	for i in glows.size():
+		var at: Vector3 = glows[i][0]
+		var size: float = glows[i][1]
+		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), at))
+		many.set_instance_color(i, glows[i][2])
+		many.set_instance_custom_data(i, Color(fposmod(i * 0.381, 1.0), glows[i][3], 0.0, 0.0))
+		box = box.merge(AABB(at - Vector3.ONE * size * 0.5, Vector3.ONE * size))
+	var node := MultiMeshInstance3D.new()
+	node.name = "Halos"
+	node.multimesh = many
+	node.custom_aabb = box
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+func _halo_material() -> ShaderMaterial:
+	if not _materials.has("halos"):
+		var mat := ShaderMaterial.new()
+		mat.shader = LAMP_HALO_SHADER
+		_materials["halos"] = mat
+	return _materials["halos"]
+
+
+## How much of every halo and lamp beam shows (0 to 1): a storm's ash hides
+## them. Asked every frame, written only when it changes.
+func show_lamp_glow(share: float) -> void:
+	if not enabled or is_equal_approx(share, _lamp_glow):
+		return
+	_lamp_glow = share
+	_halo_material().set_shader_parameter("shown", share)
+	(trim("lamp_beam") as ShaderMaterial).set_shader_parameter("strength", LAMP_BEAM * share)
+
+
+## A lamp beam's strength in clear smoke.
+const LAMP_BEAM := 0.16
+var _lamp_glow := 1.0
 
 
 func _instance(path: String) -> Node3D:

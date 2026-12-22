@@ -323,6 +323,7 @@ const FLARES := preload("res://worlds/ashfront/flares.gd")
 const BARRAGE := preload("res://worlds/ashfront/barrage.gd")
 const RIM_FORT := preload("res://worlds/ashfront/rim_fort.gd")
 const BURIED := preload("res://worlds/ashfront/buried.gd")
+const LIGHTS := preload("res://worlds/ashfront/lights.gd")
 const KIT_DRESS := preload("res://worlds/ashfront/kit_dress.gd")
 ## The burning horizon: a ring of fire-glow this far out, behind the
 ## skyline, glowing this much when quiet and in all-out war.
@@ -331,6 +332,9 @@ const GLOW_RING := 560.0
 ## "sparks"): half its width and its height (m).
 const NEAR_AIR := Vector2(14.0, 10.0)
 const GLOW_STRENGTH := Vector2(0.35, 0.75)
+## An ember's width and length (m) and its light (`_streak`).
+const EMBER_STREAK := Vector2(0.02, 0.1)
+const EMBER_COLOR := Color(2.4, 0.62, 0.1)
 ## The Ashland's land past the rim (DESIGN.md "Planet kit"): its rise and
 ## ridges near the map, kept under the skyline's floor.
 const FAR_RIM := 26.0
@@ -440,6 +444,8 @@ var _beacon_light: OmniLight3D
 var _flashes: Array[MeshInstance3D] = []
 var _flash_left: Array[float] = []
 var _searchlights: Array[Node3D] = []
+## The lamps' and fires' glow and beams, gathered as they are dressed.
+var _lights := LIGHTS.new()
 var _horizon_glow: ShaderMaterial
 ## The far land past the rim, shelves and all (`_far_ground`).
 var _land: PlanetTerrain
@@ -780,6 +786,7 @@ func _build_environment() -> void:
 	# against every dark wall (Caleb's "planet doom").
 	if _weather != null:
 		_weather.name = "Embers"
+		_streak(_weather as GPUParticles3D)
 		Look.weather(self, "ash", 45.0)
 		_ash = get_node_or_null("Weather") as GPUParticles3D
 		if _ash != null:
@@ -794,7 +801,19 @@ func _build_environment() -> void:
 			var near := get_node_or_null("Weather") as GPUParticles3D
 			if near != null:
 				near.name = "Near" + kind.capitalize()
+				if kind == "sparks":
+					_streak(near)
 				_near_air.append(near)
+
+
+## Embers as sparks on the wind: thin streaks lying along the way they fly,
+## a deep orange. As round dots they burnt out to white and read as snow.
+func _streak(embers: GPUParticles3D) -> void:
+	embers.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	var quad := embers.draw_pass_1 as QuadMesh
+	quad.size = EMBER_STREAK
+	(quad.material as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	(embers.process_material as ParticleProcessMaterial).color = EMBER_COLOR
 
 
 # --- Layout ---------------------------------------------------------------------
@@ -2454,7 +2473,7 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_buildings, _dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_drifts, _dress_works, _dress_patches, _dress_horizon]:
+	for step: Callable in [_dress_buildings, _dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_drifts, _dress_works, _dress_patches, _dress_horizon, _dress_lights]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
@@ -2582,12 +2601,13 @@ func _dress_works(art: Node3D) -> void:
 	for at: Vector3 in under:
 		# All the fixtures one mesh, one draw.
 		fixtures.append_from(plate, 0, Transform3D(Basis(), at))
-		var light := Look.lamp(Color(1.0, 0.64, 0.36), 2.4, 11.0)
+		var light := Look.lamp(Color(1.0, 0.64, 0.36), 4.0, 11.0)
 		light.distance_fade_enabled = true
 		light.distance_fade_begin = Look.BUILDING_LIGHT_FADE
 		light.distance_fade_length = 20.0
 		light.position = at + Vector3(0, -0.4, 0)
 		art.add_child(light)
+		_lights.street_lamp(at + Vector3(0, -0.06, 0), at.y - level)
 	var lamps_drawn := MeshInstance3D.new()
 	lamps_drawn.mesh = fixtures.commit()
 	lamps_drawn.material_override = fixture
@@ -2855,7 +2875,9 @@ func _dress_outposts(art: Node3D) -> void:
 			var lamp := Look.lamp(green, 2.0, 14.0)
 			lamp.position = post + Vector3(0, 7.0, 0)
 			art.add_child(lamp)
+			_lights.post_lamp(lamp.position)
 		BURIED.gate_beam(kit, beam, turn)
+		_lights.gate(art, beam, turn)
 		# Its words, painted on the plate. Outside (facing the field, -dir)
 		# and inside (facing the yard, +dir).
 		for face: Array in [
@@ -2878,6 +2900,7 @@ func _dress_outposts(art: Node3D) -> void:
 				var lamp_at := body.position + Vector3(inward.x, 0, inward.y) * 0.42 + Vector3(0, size.y * 0.5 - 0.35, 0)
 				kit.add_box("glow", Vector3(0.6, 0.14, 0.12), Transform3D(body.basis, lamp_at))
 				kit.add_box("iron", Vector3(0.7, 0.05, 0.2), Transform3D(body.basis, lamp_at + Vector3(0, 0.11, 0)))
+				_lights.wall_lamp(lamp_at)
 		# The line where the bubble ends, across the open gate, between two
 		# striped bollards.
 		var reach := deg_to_rad(32.0)
@@ -3049,6 +3072,29 @@ func _dress_fires(art: Node3D) -> void:
 			glow.light_volumetric_fog_energy = 7.0
 			glow.position = at + Vector3(0, 1.2, 0)
 			art.add_child(glow)
+
+
+## The light along the way in (`LIGHTS`), once every lamp has stood: a wreck
+## still hot by each gate's trail, then all the glows and beams in two draws.
+func _dress_lights(art: Node3D) -> void:
+	var gates := PackedVector2Array()
+	for gate: Dictionary in OUTPOSTS:
+		gates.append(Vector2.from_angle(TAU * (int(gate["spawn"]) + 0.5) / PLAYER_SPAWNS) * SPAWN_RING)
+	for i in LIGHTS.smoulders(gates, _wrecks):
+		var wreck: Dictionary = _wrecks[i]
+		var at: Vector3 = wreck["at"] + Vector3(0, (wreck["size"] as Vector3).y * 0.6, 0)
+		_lights.smoulder(art, at)
+		# A thin dark wisp off it. The field's great plumes are fire-lit cards
+		# 13 m wide: this near the trail they hung a red sheet over the view.
+		var wisp := _smoke(at, 0.5)
+		wisp.amount = 16
+		(wisp.draw_pass_1 as QuadMesh).size = Vector2(4.5, 4.5)
+		var ramp := ((wisp.process_material as ParticleProcessMaterial).color_ramp as GradientTexture1D).gradient
+		ramp.set_color(0, Color(0.12, 0.08, 0.07, 0.0))
+		ramp.set_color(1, Color(0.15, 0.1, 0.08, 0.5))
+		ramp.set_color(2, Color(0.11, 0.08, 0.07, 0.35))
+		art.add_child(wisp)
+	_lights.hang(art, BURIED.looks(ASH, null)["iron"])
 
 
 ## The smoke screens (`_add_approach_cover`): a bank of thick oil smoke
@@ -3284,6 +3330,7 @@ func _dress_forge(art: Node3D) -> void:
 	var heat := Look.lamp(Color(1.0, 0.42, 0.14), 2.2, 70.0)
 	heat.position = base + Vector3(0, 14.0, 0)
 	art.add_child(heat)
+	_lights.forge(base)
 	# Two searchlights on opposite corner towers, sweeping the sky slowly.
 	var reach := plinth.x * 0.5 - FORGE_TOWER.x * 0.5
 	for sign: float in [-1.0, 1.0]:
@@ -3325,6 +3372,7 @@ func _tick_distant_war(delta: float) -> void:
 		# The fires burn higher with the war; a storm's ash hides them.
 		_horizon_glow.set_shader_parameter("strength",
 				lerpf(GLOW_STRENGTH.x, GLOW_STRENGTH.y, heat) * (1.0 - Look.weather_cover))
+	Look.show_lamp_glow(1.0 - Look.weather_cover)
 	for i in _searchlights.size():
 		_searchlights[i].rotation.y += delta * (0.12 + 0.05 * i) * (1.0 + heat)
 	if _flashes.is_empty():
