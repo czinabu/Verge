@@ -8,7 +8,8 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-22: Concourse in pale stone (Caleb's pick from Gemini's two looks, "Grand Terminal" plus the other look's lit trees and climbing plants): one drawn floor, fluted walls, bronze lamps, new trees, benches and fountain. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/`.
+- 2026-12-22: Concourse in pale stone (Caleb's pick from Gemini's two looks, "Grand Terminal" plus the other look's lit trees and climbing plants): one drawn floor, fluted walls, bronze lamps, new trees, benches and fountain. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/`. PR #679.
+- 2026-12-22: Carried gun jitter fixed: a gun's size was sometimes measured half way out of its holster (`tests/gun_box_tests.gd`). PR #677.
 - 2026-12-22: PRs run one short "Quick check" job instead of the full suite; the full suite runs on main after each merge, or on a PR that touches netcode or has the `full-ci` label. Replaces the two CI entries below.
 - 2026-12-22: Flight rigs remodelled, angular and tactical in dark paint (Caleb's pick): flat slot thrusters, boot shells fitted to the leg, wings that unfold like a machine and fit whole in the pack, Mk1 to Mk3 each more advanced. Rules in `docs/systems/gear.md`; pictures in the project folder `flight-rigs/remodel/`.
 - 2026-12-22: Flaky gun ready-pose check fixed: a gun held ready now has one resting place (`tests/gun_rest_tests.gd`). PR #673.

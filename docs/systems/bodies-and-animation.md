@@ -394,6 +394,11 @@ date in the same PR.
   `_in_hand`, `_plan_for` and `_plan` with `is_instance_valid`, never a
   `!= null` test, since a freed weapon compares equal to null. Checked by
   `tests/bank_ride_tests.gd` (its skin half under a display).
+- A gun's bounds (`ActionPose.model_box`) are kept once measured, so they
+  are measured as the gun is held (`held_at`), whatever frame first asks:
+  on its way out of a holster its model is turned toward how it is worn,
+  and bounds taken then kept the carried gun jumping off the head
+  (`tests/gun_box_tests.gd`).
 - A reload is worked by hand (`core/visual/reload_motion.gd`, owned by
   `WeaponArm.reload_motion`). Keyed off the gun's reload clock, so it never
   changes how long a reload takes: the off hand strips the magazine, the old
