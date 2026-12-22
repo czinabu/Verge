@@ -818,7 +818,7 @@ func _build_gates() -> void:
 		lit.get_child(lit.get_child_count() - 1).name = "Sheet"
 		_part(lit, Vector3(8.4, 0.08, 1.2), Vector3(0, 0.04, -1.1), color, true)
 		_gates.append({"at": at, "yaw": 0.0, "world": world})
-		_sign(world.display_name.to_upper(), at + Vector3(0, 12.8, 1.25), 0.0, 1.1, color)
+		_gate_name(world.display_name.to_upper(), at, color)
 		var stakes := gate_stakes(world)
 		_sign(str(stakes[0]), at + Vector3(0, 11.05, 0.4), 0.0, 0.44, stakes[1])
 		_build_gate_console(world, at + Vector3(7.6, 0, 4.4), stakes)
@@ -827,6 +827,15 @@ func _build_gates() -> void:
 	var desk: Vector3 = TALKERS["marlo"][0]
 	_solid(Vector3(2.6, 1.05, 0.9), desk + Basis(Vector3.UP, float(TALKERS["marlo"][1])) * Vector3(0, 0.525, -0.9),
 			DARK, float(TALKERS["marlo"][1]))
+
+
+## A world's name on its arch's lintel, on a dark plate that covers the bar
+## of trim along the lintel (it ran through the letters), so the bar only
+## runs out to either side of the name.
+func _gate_name(text: String, at: Vector3, color: Color) -> void:
+	var wide := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 110).x * 0.01
+	_part(self, Vector3(minf(wide + 0.7, 7.6), 0.98, 0.05), at + Vector3(0, 12.8, 1.225), Color(0.02, 0.024, 0.035))
+	_sign(text, at + Vector3(0, 12.8, 1.3), 0.0, 1.1, color)
 
 
 ## An arch's frame: solid where the model's guides say (`GATE_SOLIDS`),

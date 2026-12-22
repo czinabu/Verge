@@ -479,7 +479,9 @@ date in the same PR.
   heat, the frame's scaling put back round it) or a chip
   (`Loadout.wear_ability`, starting on its cooldown) as it does a helmet,
   and clients follow through `NetSession._worn_changed`. An opened icon's list or
-  page takes the card's right side (`Card._draw_panel`). A click on Sign out starts or cancels it like L
+  page takes the card's right side (`Card._draw_panel`), with only the opened
+  icon left beside it; a line's columns are split by tabs (`Hud.pack_line`) and a
+  name too long for its column is cut with dots, never run into the next. A click on Sign out starts or cancels it like L
   (`PlayerController.is_on_sign_out`), and its icon carries what this life
   has banked (`Actor.banked_*`, sent to the owner only, `NetSession._banked`).
   Down, the death report's landing choices are picked with the wheel and a
@@ -546,8 +548,8 @@ date in the same PR.
   it stands just past the character (`Wrist.tp_depth`, `tp_behind`), so the
   body passes in front of it and it reads as coming from the watch, beside
   the head clear of the crosshair, a third of the view tall, backed but still see-through (a hologram, Caleb's call)
-  (`_tp_spot`, `_tp_size`, `tp_backing`), and from the eyes it has a
-  fainter dark glass too (`fp_backing`; Caleb's "a bit less transparent on
+  (`_tp_spot`, `_tp_size`, `tp_backing`), and from the eyes it has the
+  same dark glass (`fp_backing`; Caleb's "a bit less transparent on
   both views", which also raised the phone's hologram `backing`); the arm and its
   pose stay the same, only where the light lands differs. It stays close to the body
   (Caleb's feedback): its lower edge sits just over the watch as the camera
@@ -608,3 +610,27 @@ date in the same PR.
   rest) is worked out every frame only while the card can be seen, and
   every `Hud.watch_down_step` frames with the watch down
   (`docs/systems/view-budget.md`).
+
+## Readable words
+
+Rules for every word of light (Caleb's pick from the December 2026 interface
+review: readability first). `tests/readable_ui_tests.gd` checks them; look at
+them with `visual_check.tscn -- <dir> --readable-only` (the Test Range's bright
+sky is the hardest place to read).
+
+- Nothing on the visor is lettered under 18 pixels at 1080p
+  (`VisorHud.text_floor`). The glass is laid out for a view 1080 tall and drawn
+  bigger on a taller one (`_fit_glass`), so inside `VisorHud` `size` is in the
+  glass's own pixels: put a world point on it with `_on_glass`, never with
+  `unproject_position` alone.
+- Words go near white with a dark rim (`Hud.word_ink`, `VisorHud._text`,
+  `Card._text`): the device's own colour most of the way, a coloured word (an
+  alert, a rarity, a squadmate) less, so it keeps its meaning. Lines, gauges
+  and icons keep the full colour.
+- A row you cannot have yet is greyed, never faded (`ConsoleList.Row.dimmed`):
+  4.5 to 1 against the screen at least, and what it still needs is brighter.
+- A prompt never writes a key of its own. A thing in the world says "[F]" for
+  the interact key and whoever shows the line passes it through
+  `Hud.with_keys`, which puts in the key the player has bound (a server may
+  have written the line and cannot know it). Anything else asks
+  `PhoneScript.key_name(action)`, or `Hud.key_cap` for a drawn key.

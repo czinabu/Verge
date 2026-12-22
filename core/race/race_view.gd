@@ -255,14 +255,7 @@ static func bench_prompt(machine: String, league: Dictionary) -> String:
 ## benches' prompts ("[F]"): never a letter of its own, which once said E
 ## (free look) and left the desks doing nothing (Caleb's report).
 static func key() -> String:
-	if InputMap.has_action("interact"):
-		for event: InputEvent in InputMap.action_get_events("interact"):
-			if event is InputEventKey:
-				var code := (event as InputEventKey).physical_keycode
-				if code == KEY_NONE:
-					code = (event as InputEventKey).keycode
-				return "[%s]" % OS.get_keycode_string(code)
-	return "[F]"
+	return Hud.with_keys("[F]")
 
 
 ## What a desk says now: its own words and the next race there.

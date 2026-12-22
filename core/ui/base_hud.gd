@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	# On a vehicle, F gets you off, so nothing else is offered (as in `Hud`).
 	var target := base.player.find_interactable() if base.player.vehicle == null else null
 	var lines := describe(target)
-	_prompt.text = lines[0] if target != null else Hud.reload_prompt(base.player)
+	_prompt.text = Hud.with_keys(lines[0]) if target != null else Hud.reload_prompt(base.player)
 	if _prompt.text == "" and not (controller != null and controller.wrist_raised):
 		_prompt.text = tour_hint
 	_show_tag(target as HomeBase.Display, lines[1])

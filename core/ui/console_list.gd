@@ -168,6 +168,11 @@ func _unhandled_input(event: InputEvent) -> void:
 class Row:
 	extends HBoxContainer
 
+	const VALUE := Color(1.0, 0.83, 0.42)
+	const DETAIL := Color(0.58, 0.64, 0.68)
+	## Brighter on a row you cannot have yet: it says what is missing.
+	const DETAIL_DIM := Color(0.7, 0.75, 0.79)
+
 	var key := ""
 	var tint := Color.WHITE
 	var dim := false
@@ -196,13 +201,11 @@ class Row:
 		_detail.custom_minimum_size = Vector2(DETAIL_WIDTH, 0)
 		_detail.clip_text = true
 		_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_detail.add_theme_color_override("font_color", Color(0.5, 0.56, 0.6))
 		add_child(_detail)
 		_value = _label(19)
 		_value.name = "Value"
 		_value.custom_minimum_size = Vector2(VALUE_WIDTH, 0)
 		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_value.add_theme_color_override("font_color", Color(1.0, 0.83, 0.42))
 		add_child(_value)
 		var end := Control.new()
 		end.custom_minimum_size = Vector2(14, 0)
@@ -220,8 +223,15 @@ class Row:
 		_detail.text = detail
 		_detail.visible = detail != ""
 		_value.text = value
-		_title.add_theme_color_override("font_color", tint)
-		modulate.a = 0.45 if dim else 1.0
+		# A row you cannot have yet is greyed, never faded: its name, its
+		# price and what it still needs are what you came to read.
+		_title.add_theme_color_override("font_color", dimmed(tint) if dim else tint)
+		_detail.add_theme_color_override("font_color", DETAIL_DIM if dim else DETAIL)
+		_value.add_theme_color_override("font_color", dimmed(VALUE) if dim else VALUE)
+
+	## `color` as a row you cannot have yet wears it.
+	static func dimmed(color: Color) -> Color:
+		return color.lerp(Color(0.56, 0.6, 0.64), 0.6)
 
 	## The name shown.
 	func title() -> String:
@@ -255,7 +265,7 @@ class Row:
 					Vector2(x, h * 0.5 + 7)]), PICKED)
 		elif _hover:
 			draw_rect(Rect2(0, 0, size.x, h), Color(1, 1, 1, 0.035))
-		draw_rect(Rect2(0, 0, 4, h), Color(tint, 1.0 if lit else 0.7))
+		draw_rect(Rect2(0, 0, 4, h), Color(tint, 1.0 if lit else (0.35 if dim else 0.7)))
 		draw_line(Vector2(0, h - 0.5), Vector2(size.x, h - 0.5), Color(1, 1, 1, 0.05))
 
 	func _label(font_size: int) -> Label:
