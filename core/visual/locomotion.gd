@@ -2508,24 +2508,28 @@ func _sink(drop_m: float, lean: float, weight: float, heel := 0.0) -> void:
 	var meter := 1.0 / skeleton.global_basis.get_scale().y
 	var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
 	var feet: Array[Transform3D] = [skeleton.get_bone_global_pose(_lead[2]), skeleton.get_bone_global_pose(_trail[2])]
-	var hips: Array[Vector3] = [skeleton.get_bone_global_pose(_lead[0]).origin, skeleton.get_bone_global_pose(_trail[0]).origin]
-	var knees: Array[Vector3] = [skeleton.get_bone_global_pose(_lead[1]).origin, skeleton.get_bone_global_pose(_trail[1]).origin]
+	# Which way each knee bends as keyed, for a strafe (below).
+	var hips: Array[Vector3] = []
+	var knees: Array[Vector3] = []
+	if _strafing > 0.0:
+		for leg: Array[int] in [_lead, _trail]:
+			hips.append(skeleton.get_bone_global_pose(leg[0]).origin)
+			knees.append(skeleton.get_bone_global_pose(leg[1]).origin)
 	var drop := Transform3D(Basis.IDENTITY, pivot - up * drop_m * meter * weight) \
 			* Transform3D(Basis(right, -lean * weight), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -pivot)
 	for bone in _roots:
 		skeleton.set_bone_global_pose(bone, drop * skeleton.get_bone_global_pose(bone))
+	var facing := to_skeleton * Basis(Vector3.UP, twist + _legs_face)
+	var ahead := (facing * Vector3.FORWARD).normalized()
+	var aside := (facing * Vector3.RIGHT).normalized()
 	if heel > 0.0:
-		var forward := (to_skeleton * Basis(Vector3.UP, twist + _legs_face) * Vector3.FORWARD).normalized()
-		var side := (to_skeleton * Basis(Vector3.UP, twist + _legs_face) * Vector3.RIGHT).normalized()
-		var roll := Basis(side, -heel * weight)
+		var roll := Basis(aside, -heel * weight)
 		for i in 2:
-			var toe := feet[i].origin + forward * foot_reach * meter
+			var toe := feet[i].origin + ahead * foot_reach * meter
 			feet[i] = Transform3D(roll * feet[i].basis, toe + roll * (feet[i].origin - toe))
 	# The knees bend forward over the toes, a touch out (`knee_out`): bent
 	# the way the stand's knee happened to point, a relaxed leg's knee
 	# swung out sideways and the leg flared.
-	var ahead := (to_skeleton * Basis(Vector3.UP, twist + _legs_face) * Vector3.FORWARD).normalized()
-	var aside := (to_skeleton * Basis(Vector3.UP, twist + _legs_face) * Vector3.RIGHT).normalized()
 	var legs := [_lead, _trail]
 	for i in 2:
 		var leg: Array[int] = legs[i]
@@ -3042,33 +3046,39 @@ func _hold_upper_still() -> void:
 	var follow := 1.0 - exp(-delta / maxf(aim_still_time, 0.01))
 	# The spine as it stands in the body, not on the hips: a strafe turns the
 	# hips into the travel and the spine back over them, and a spine late on
-	# its hips swung the chest round under the gun.
-	for bone: int in _spine:
-		var pose := skeleton.get_bone_global_pose(bone)
-		var size := pose.basis.get_scale()
-		var now := pose.basis.get_rotation_quaternion()
-		pose.basis = Basis(now.slerp(_kept_still(bone, now, follow), steady)) * Basis.from_scale(size)
-		skeleton.set_bone_global_pose(bone, pose)
-	for bone: int in _overlay_tracks:
+	# its hips swung the chest round under the gun. Its way up is carried from
+	# bone to bone, read from the skeleton once.
+	var under := Quaternion.IDENTITY
+	var last := -1
+	for bone: int in _spine + _overlay_tracks.keys():
+		var in_body := bone in _spine
 		var now := skeleton.get_bone_pose_rotation(bone)
-		skeleton.set_bone_pose_rotation(bone, now.slerp(_kept_still(bone, now, follow), steady))
-
-
-## Where a bone lags to on its way to `now`.
-func _kept_still(bone: int, now: Quaternion, follow: float) -> Quaternion:
-	var kept: Quaternion = _still.get(bone, now)
-	if kept.dot(now) < 0.0:
-		kept = -kept
-	kept = kept.slerp(now, follow)
-	# Never trailing further than a stride's swing (`aim_still_reach`):
-	# a whole crouch's lean held back unwound for a second after
-	# standing, and the gun hand sat in the chest the while
-	# (`tests/hold_steady_tests.gd`, crouched then aimed).
-	var gap := kept.angle_to(now)
-	if gap > aim_still_reach:
-		kept = now.slerp(kept, aim_still_reach / gap)
-	_still[bone] = kept
-	return kept
+		if in_body:
+			var parent := skeleton.get_bone_parent(bone)
+			if parent < 0:
+				under = Quaternion.IDENTITY
+			elif parent != last:
+				under = skeleton.get_bone_global_pose(parent).basis.get_rotation_quaternion()
+			now = under * now
+		var kept: Quaternion = _still.get(bone, now)
+		if kept.dot(now) < 0.0:
+			kept = -kept
+		kept = kept.slerp(now, follow)
+		# Never trailing further than a stride's swing (`aim_still_reach`):
+		# a whole crouch's lean held back unwound for a second after
+		# standing, and the gun hand sat in the chest the while
+		# (`tests/hold_steady_tests.gd`, crouched then aimed).
+		var gap := kept.angle_to(now)
+		if gap > aim_still_reach:
+			kept = now.slerp(kept, aim_still_reach / gap)
+		_still[bone] = kept
+		var held := now.slerp(kept, steady)
+		if in_body:
+			skeleton.set_bone_pose_rotation(bone, (under.inverse() * held).normalized())
+			under = held
+			last = bone
+		else:
+			skeleton.set_bone_pose_rotation(bone, held)
 
 
 ## Turns the whole model about the actor's middle toward where it is going,
