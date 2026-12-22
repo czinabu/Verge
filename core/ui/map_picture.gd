@@ -35,7 +35,9 @@ static var _cache := {}
 
 ## The picture of `p_raid`'s map: {"texture": ImageTexture, "origin":
 ## Vector2 (the world x, z of its top left corner), "size": float (metres
-## across)}, or {} headless or with no map.
+## across), "heights": ImageTexture (the ground's height alone, from 0 to 1,
+## for the watch's carved map) and "tall": float (metres that 0 to 1 spans)},
+## or {} headless or with no map.
 static func of(p_raid: Raid) -> Dictionary:
 	if p_raid == null or p_raid.map == null or not is_instance_valid(p_raid.map):
 		return {}
@@ -78,7 +80,7 @@ static func build(map: Node3D) -> Dictionary:
 	var size := maxf(maxf(hi.x - lo.x, hi.y - lo.y), 50.0) * 1.04
 	var origin := (lo + hi) * 0.5 - Vector2(size, size) * 0.5
 	var image := Image.create(PIXELS, PIXELS, false, Image.FORMAT_RGBA8)
-	_shade_ground(image, map, origin, size)
+	var ground := _shade_ground(image, map, origin, size)
 	var per_pixel := size / PIXELS
 	for corners: PackedVector2Array in solids:
 		var pix := PackedVector2Array()
@@ -90,12 +92,14 @@ static func build(map: Node3D) -> Dictionary:
 	for i in PIXELS:
 		for edge: Vector2i in [Vector2i(i, 0), Vector2i(i, PIXELS - 1), Vector2i(0, i), Vector2i(PIXELS - 1, i)]:
 			image.set_pixelv(edge, Color(0, 0, 0, 0))
-	return {"texture": ImageTexture.create_from_image(image), "origin": origin, "size": size}
+	return {"texture": ImageTexture.create_from_image(image), "origin": origin, "size": size,
+			"heights": ground.heights, "tall": ground.tall}
 
 
 ## The ground by its height (low dark, high bright) and lit from the north
-## west, so hills and gullies read.
-static func _shade_ground(image: Image, map: Node3D, origin: Vector2, size: float) -> void:
+## west, so hills and gullies read. Returns the picture's "heights" and
+## "tall" (see `of`).
+static func _shade_ground(image: Image, map: Node3D, origin: Vector2, size: float) -> Dictionary:
 	var n := HEIGHT_SAMPLES
 	var heights := PackedFloat32Array()
 	heights.resize(n * n)
@@ -122,6 +126,14 @@ static func _shade_ground(image: Image, map: Node3D, origin: Vector2, size: floa
 			small.set_pixel(col, row, c)
 	small.resize(image.get_width(), image.get_height(), Image.INTERPOLATE_BILINEAR)
 	image.blit_rect(small, Rect2i(Vector2i.ZERO, small.get_size()), Vector2i.ZERO)
+	var lie := PackedFloat32Array()
+	lie.resize(n * n)
+	for i in heights.size():
+		lie[i] = (heights[i] - low) / span
+	var shape := Image.create_from_data(n, n, false, Image.FORMAT_RF, lie.to_byte_array())
+	# Half floats: every graphics card can blend between their pixels.
+	shape.convert(Image.FORMAT_RH)
+	return {"heights": ImageTexture.create_from_image(shape), "tall": span}
 
 
 ## Every solid box on the world layer that stands over the ground, as its
