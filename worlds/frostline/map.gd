@@ -2225,10 +2225,12 @@ func _dress_scree(art: Node3D) -> void:
 			spots.append(Vector2(centre(z) + side * rng.randf_range(15.0, half_width(z) - 14.0), z + rng.randf_range(-3.0, 3.0)))
 			if rng.randf() < 0.45:
 				var worn := Vector2(centre(z) + side * rng.randf_range(18.0, half_width(z) - 6.0), z)
-				marks.append({"at": worn, "radius": rng.randf_range(1.6, 3.4), "stretch": Vector2(1.9, 0.8),
-						"turn": lee.angle() + rng.randf_range(-0.2, 0.2), "color": Color(0.42, 0.47, 0.54),
-						"strength": rng.randf_range(0.4, 0.6), "lift": 0.08})
-				spots.append(worn)
+				var mark := {"at": worn, "radius": rng.randf_range(1.6, 3.4), "stretch": Vector2(1.9, 0.8),
+						"turn": lee.angle() + rng.randf_range(-0.2, 0.2), "color": Color(0.62, 0.67, 0.74),
+						"strength": rng.randf_range(0.35, 0.55), "lift": 0.08}
+				if _litter_clear(worn):
+					marks.append(mark)
+					spots.append(worn)
 		z -= 6.0
 	for at in spots:
 		if absf(at.x - centre(at.y)) < 13.5 or not _litter_clear(at):
