@@ -4,10 +4,11 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-18. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-22. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
+- 2026-12-22: Frostline world-art slice (river-mouth portal exit to the Mouth Beacon, building on Blue Divide; route, beacons, portal, Engine and boss unchanged). Matched before views and walk in the project folder `frostline-art-slice/before/`; Gemini's direction B (columnar basalt) paint-overs in `frostline-art-slice/concepts/`. Waiting on Caleb's pick between A and B; no asset production yet.
 - 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
 - 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
@@ -36,6 +37,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Recently delivered
 
+- 2026-12-22: Gemini concept paint-overs for the Frostline slice, direction B "Shattered Basalt" (4 frames matched to the before shots; brief in `frostline-art-slice/gemini_brief.md`). Direction A not made yet (Gemini).
 - 2026-12-20: #666 hand warmers, warming drinks and stamina drinks with a crash (`Boosts`, `docs/systems/boosts.md`), from Gemini's consumables design (Claude).
 - 2026-12-20: #667 Concourse crowd: worn weapons baked into one mesh per material and gear shared between bodies; 32 players on the reference PC, peak draws about 4,300-4,900 down to 2,900-3,370 (Claude).
 - 2026-12-17: #659 a sign-in secret for each server (credential isolation), rules in `docs/systems/online.md` (Claude).
