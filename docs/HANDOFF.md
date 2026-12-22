@@ -104,4 +104,4 @@ godot --headless --path . res://tests/test_runner.tscn -- --only account_recover
 godot --headless --fixed-fps 60 --path . res://tests/test_runner.tscn -- --tier offline
 ```
 
-Note: `account_recovery` and other net-tier groups start a server and require real-time ticks (omit `--fixed-fps 60`). PRs run only the Quick check; the full suite runs on main after a merge, or on a PR with the `full-ci` label.
+Note: `account_recovery` and other net-tier groups start a server and require real-time ticks (omit `--fixed-fps 60`). PRs run only the Quick check; the full suite runs on main after a merge, or on a PR that touches netcode or has the `full-ci` label.

@@ -250,7 +250,9 @@ few minutes: the import, every offline group that takes a second or less,
 one real online session (`online`), and every `tests/*_tests.gd` file the PR
 changed (`--tier quick` and `--tier quick-net`). A docs-only PR passes without
 running the game. A green Quick check is all a PR needs to be marked ready and
-merged. It does not run the slow groups, so while working run the ones your
+merged, unless it touches netcode (`core/net`, `core/account`,
+`actor_command.gd`): then the full suite follows by itself and "Tests passed"
+must be green too. It does not run the slow groups, so while working run the ones your
 change touches yourself (`-- --groups a,b`).
 The full suite runs on main after every merge, in two tiers of 4 parallel
 shards: offline (`--fixed-fps 60`, no real-time waits) and online (groups that

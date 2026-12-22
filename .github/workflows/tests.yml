@@ -9,7 +9,9 @@ name: Tests
 #                 and "quick-net" in tests/test_runner.gd). A PR that only
 #                 touches docs and text (docs/**, root-level *.md, LICENSE)
 #                 passes without running the game.
-#   Full suite    every push to main, a PR with the `full-ci` label, and runs
+#   Full suite    every push to main, a PR with the `full-ci` label, a PR that
+#                 touches netcode (core/net, core/account, actor_command.gd)
+#                 once its quick check passes, and runs
 #                 started by hand. Two tiers, 4 parallel shards each, balanced
 #                 by tests/group_times.json:
 #                   offline  groups that never start a server (--fixed-fps)
@@ -73,6 +75,8 @@ jobs:
       || (github.event_name == 'workflow_dispatch' && inputs.quick)
     runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
+    outputs:
+      netcode: ${{ steps.diff.outputs.netcode }}
     steps:
       # A pull request checks out its merge with main, so the commit before it
       # (HEAD^1) is main and the difference is the PR.
@@ -85,6 +89,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           $docsOnly = $false
+          $netcode = $false
           $groups = @()
           if ($env:EVENT -eq 'pull_request') {
             $files = @(git diff --name-only HEAD^1 HEAD)
@@ -93,12 +98,14 @@ jobs:
             $other = @($files | Where-Object { $_ -notmatch '^docs/' -and $_ -notmatch '^[^/]+\.md$' -and $_ -ne 'LICENSE' })
             $other | Select-Object -First 10 | ForEach-Object { Write-Output "not docs: $_" }
             $docsOnly = ($files.Count -gt 0 -and $other.Count -eq 0)
+            $netcode = @($files | Where-Object { $_ -match '^core/(net|account)/' -or $_ -eq 'core/actor/actor_command.gd' }).Count -gt 0
             $groups = @($files | Where-Object { $_ -match '^tests/(\w+)_tests\.gd$' } | ForEach-Object { $_ -replace '^tests/(\w+)_tests\.gd$', '$1' })
           }
           # "none" is no group's name: it keeps --also from being empty.
           $also = (@('none') + $groups) -join ','
-          Write-Output "docs only: $docsOnly, changed test groups: $also"
+          Write-Output "docs only: $docsOnly, netcode: $netcode, changed test groups: $also"
           "docs_only=$($docsOnly.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "netcode=$($netcode.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "also=$also" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           if ($docsOnly) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Docs and text only: game tests skipped." }
       - uses: ./.github/actions/setup-godot
@@ -116,12 +123,15 @@ jobs:
 
   offline:
     name: Offline tests
+    needs: quick
+    # The quick check is skipped on main, by hand and with full-ci, which must not skip this.
     if: >-
-      github.event_name == 'push'
+      !cancelled() && (github.event_name == 'push'
       || (github.event_name == 'workflow_dispatch' && !inputs.quick)
+      || (needs.quick.result == 'success' && needs.quick.outputs.netcode == 'true')
       || (github.event_name == 'pull_request'
       && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
-      && contains(github.event.pull_request.labels.*.name, 'full-ci'))
+      && contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     # Each of the 4 shards takes about 4 to 5 minutes (the whole tier was
     # 17 to 24 minutes as one job, and runs were cut off at a limit with
@@ -140,12 +150,15 @@ jobs:
 
   net:
     name: Online tests
+    needs: quick
+    # The quick check is skipped on main, by hand and with full-ci, which must not skip this.
     if: >-
-      github.event_name == 'push'
+      !cancelled() && (github.event_name == 'push'
       || (github.event_name == 'workflow_dispatch' && !inputs.quick)
+      || (needs.quick.result == 'success' && needs.quick.outputs.netcode == 'true')
       || (github.event_name == 'pull_request'
       && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
-      && contains(github.event.pull_request.labels.*.name, 'full-ci'))
+      && contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON('["self-hosted","verge-pc"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
