@@ -1315,7 +1315,9 @@ its war"). Each has no army and its own enemy budget of 12
   stay empty, for events.
 - **Ashfront keeps its war**: its armies roam and fight as before, under
   a budget of its own, 24 (a 5070 holds about 58 fps there), so a battle
-  in view has both sides in it.
+  in view has both sides in it. Of the 24, four places are kept for rival
+  raiders, and a war event's bots take the places of soldiers no player
+  is near.
 - Frostline keeps the project's 8 for now.
 
 ### Own rosters for the Dune Sea and the Rift (Caleb's call)
