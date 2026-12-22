@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: Smooth way in for squad portals (Caleb's first pick from the portal review): you walk through the watch portal's own ring, no cut to the lane and no flight across the base, plus the base door's black corners and the Concourse gate frames that vanished from 34 to 46 m. Rules in `docs/systems/online.md`; pictures in the project folder `portal-review/after/`.
 - 2026-12-22: Pilot of real modelled clothes: "Field kit" (jacket, cargo trousers, combat boots) on Builds A and B, free in the Mirror, for Caleb to judge in play. No other outfit is started until then. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`. PR #690.
 - 2026-12-22: Mountains hanging in the sky past Frostline's river mouth fixed: the far land now starts on the map's own edge (`tests/frostline_far_land_tests.gd`).
 - 2026-12-22: Readable interfaces (Caleb's first pick from the interface review): bigger, brighter visor words that grow with the screen, a darker watch card with proper list columns, clear gate names, readable shop rows, prompts that follow your key settings. Rules in `docs/systems/ui-phone-watch.md` "Readable words"; pictures in the project folder `ui-review/after/`. PR #687.
