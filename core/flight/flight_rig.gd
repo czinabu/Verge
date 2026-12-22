@@ -137,7 +137,7 @@ var earned_turn_drag := 6.0
 ## The dive burn: descend held in a boost tips it into a head-first dive,
 ## sinking at up to `dive_sink` as gravity takes it (never faster), and
 ## speeding up toward `dive_speed` at `dive_accel` in step with how fast it
-## falls. 0: descend in a boost only sinks at `descend_speed`.
+## falls. It makes no heat: height is what it costs. 0: descend in a boost only sinks at `descend_speed`.
 var dive_speed := 0.0
 var dive_sink := 18.0
 var dive_accel := 9.0
@@ -153,7 +153,7 @@ var late_burn_keep := 0.9
 var late_burn_push := 4.0
 var late_burn_min_fall := 9.0
 var late_burn_window := 0.4
-var late_burn_heat := 4.0
+var late_burn_heat := 2.5
 var descend_speed := 6.0
 ## How fast the jets bring your climb or sink to what you ask for, in m/s².
 var hover_accel := 30.0

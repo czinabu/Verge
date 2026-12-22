@@ -300,13 +300,16 @@ date in the same PR.
   (`FlightRig.earned_drag`, `earned_turn_drag`, `Actor._boost_pace`): past
   `boost_speed` a boost fades slowly, up to `dive_speed`, and faster than
   that brakes as before. The dive burn (`dive_speed`, `dive_sink`,
-  `dive_accel`): descend held in a boost, falling no faster than gravity.
+  `dive_accel`): descend held in a boost, falling no faster than gravity,
+  for no heat.
   The late burn (`late_burn_*`, `Actor.late_burn_open`, `_late_burn`): a
   jump press in the last `late_burn_window` s of a fast fall. It must never
   give back more height than the fall cost (`late_burn_keep` under 1, only
   gravity slowing the rise, `_late_rising`), and with no move key the jets
   hold the sink to the ground (`_late_settling`). A new technique never
-  makes holding Shift worse and never adds damage or aim. Checked by
+  makes holding Shift worse and never adds damage or aim, and a tier never
+  widens a timing window or raises a top speed (`ItemDB.RIG_STRENGTH`: only
+  `dive_accel` and `late_burn_heat`). Checked by
   `tests/jetpack_technique_tests.gd`, which also holds the gain over a held
   cruise to 15 to 27%.
 - Each rig flies with its own style (Caleb's style pass): the jetpack a

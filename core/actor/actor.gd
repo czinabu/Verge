@@ -1821,7 +1821,11 @@ func _simulate_hover(delta: float) -> void:
 		# as gravity takes it.
 		var lift_accel := gravity if _late_rising or (diving and velocity.y > rise) else accel
 		velocity = Vector3(flat.x, move_toward(velocity.y, rise, lift_accel * delta), flat.z)
-		# Travel is cheap; a climb in a boost costs what any climb does.
+		# Travel is cheap; a climb in a boost costs what any climb does, and a
+		# dive is free: it is paid for in height (it does not cool either).
+		if diving and velocity.y < 0.0:
+			flight.tick(true, delta, 0.0)
+			return
 		flight.tick(true, delta, lerpf(flight.boost_heat_mult, maxf(flight.boost_heat_mult, flight.climb_heat_mult),
 				flight.climb_room()) if climb > 0.0 else flight.boost_heat_mult)
 		return

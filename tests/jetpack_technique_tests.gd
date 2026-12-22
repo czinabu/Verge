@@ -123,7 +123,7 @@ static func _test_late_burn(t: Node) -> void:
 	var on := await _drop(t, arena, 14.0, 0.2, true)
 	t.check(on.burned and on.rise > 12.0, "a late burn on the move throws you back up (%.0f down, %.0f up)" % [on.fall, on.rise])
 	t.check(on.high < 14.0, "never higher than you fell from (%.1f of 14 m)" % on.high)
-	t.check(on.heat <= 4.1, "for a sliver of heat (%.1f)" % on.heat)
+	t.check(on.heat <= 2.6, "for a sliver of heat (%.1f)" % on.heat)
 	var down := await _drop(t, arena, 30.0, 0.2, false)
 	t.check(down.burned and down.landed < 6.0, "with no move key it sets you down softly (%.0f m/s fall, lands at %.1f)" % [down.fall, down.landed])
 	var early := await _drop(t, arena, 30.0, 0.8, true)
@@ -136,8 +136,9 @@ static func _test_late_burn(t: Node) -> void:
 
 ## Crosses `CROSS` m from 25 m up, only holding Shift or skipping along on
 ## dives and late burns; returns the seconds and the heat it ended with.
-static func _cross(t: Node, arena: Node3D, skill: bool) -> Dictionary:
-	var p := await _cruise(t, arena, 25.0, 15.0)
+static func _cross(t: Node, arena: Node3D, skill: bool, rig: String) -> Dictionary:
+	var p := await _cruise(t, arena, 25.0, 15.0, rig)
+	var hot := false
 	var secs := 0.0
 	var burns := [0]
 	p.flight.late_burn_fired.connect(func() -> void: burns[0] += 1)
@@ -147,19 +148,31 @@ static func _cross(t: Node, arena: Node3D, skill: bool) -> Dictionary:
 			if p.late_burn_open() and p.position.y / maxf(-p.velocity.y, 0.1) < 0.25:
 				p.cmd.jump_pressed = true
 		await _tick(t, p)
+		hot = hot or p.flight.overheated
 		secs += 1.0 / Engine.physics_ticks_per_second
-	var out := {"secs": secs, "heat": p.flight.heat, "burns": burns[0], "health": p.health.health}
+	var out := {"secs": secs, "heat": p.flight.heat, "hot": hot, "burns": burns[0]}
 	p.queue_free()
 	return out
 
 
+## Every tier: the same skill pays about as much, on no more heat than a
+## held cruise, and a Mk1 flown well beats a Mk3 that only holds Shift.
 static func _test_skill_pays(t: Node) -> void:
 	var arena := RigTests._arena(t, Vector3(0, 0, 21000), Vector3(80, 1, 1200))
-	var plain := await _cross(t, arena, false)
-	var skilled := await _cross(t, arena, true)
-	var gain: float = 1.0 - skilled.secs / plain.secs
-	t.check(gain >= SKILL_LEAST and gain <= SKILL_MOST,
-			"dives and late burns cross 550 m in %.1f s against %.1f held (%.0f%% sooner, %d burns, %.0f heat against %.0f)"
-			% [skilled.secs, plain.secs, gain * 100.0, skilled.burns, skilled.heat, plain.heat])
+	var well := []
+	var held := []
+	for rig: String in ["jetpack_mk1", "jetpack_mk2", "jetpack_mk3"]:
+		var plain := await _cross(t, arena, false, rig)
+		var skilled := await _cross(t, arena, true, rig)
+		well.append(skilled)
+		held.append(plain)
+		var gain: float = 1.0 - skilled.secs / plain.secs
+		t.check(gain >= SKILL_LEAST and gain <= SKILL_MOST,
+				"%s: dives and late burns cross 550 m in %.1f s against %.1f held (%.0f%% sooner, %d burns)"
+				% [rig, skilled.secs, plain.secs, gain * 100.0, skilled.burns])
+		t.check(not skilled.hot and skilled.heat <= plain.heat * 1.15,
+				"%s: on about the heat of a held cruise, never overheating (%.0f against %.0f)" % [rig, skilled.heat, plain.heat])
+	t.check(well[0].secs < held[2].secs * 0.9, "a Mk1 flown well beats a Mk3 held on Shift (%.1f s against %.1f)" % [well[0].secs, held[2].secs])
+	t.check(absf(well[2].secs - well[0].secs) < 0.5 and well[2].heat < well[0].heat * 0.8, "a higher tier flown well is no faster, only cooler (%.1f s, %.0f heat)" % [well[2].secs, well[2].heat])
 	arena.queue_free()
 	await t.frames(2)
