@@ -308,6 +308,11 @@ var _event_in := 0.0
 ## The wall clock (Unix) the scheduled war events were last checked at
 ## (`_tick_schedule`), 0 before the first look.
 var _schedule_seen := 0
+## A scheduled slot still waiting for room under the enemy budget, the
+## `clock` it gives up at, and seconds until it is tried again.
+var _slot_waiting := {}
+var _slot_until := 0.0
+var _slot_retry := 0.0
 var _event_bots: Array[Actor] = []
 ## Rival raiders in the world (`WorldDef.raider_count`, authority only), one
 ## entry each: {"bot": Actor, "leaves_at": clock time it heads out,
@@ -398,6 +403,9 @@ const POCKET_SLEEP_AFTER := 15.0
 ## near its marker (out of sight); a marker's own "refill_clear" meta
 ## overrides it (the Test Range's dummies stand again in plain view).
 const POCKET_REFILL_CLEAR := 60.0
+## A soldier stands down for a world event (`_make_room`) only with every
+## player at least this many metres away.
+const STAND_DOWN_CLEAR := 150.0
 ## Short of room, an awake pocket sleeps for a waking one only when every
 ## player is at least this much further from it (metres).
 const POCKET_YIELD := 30.0
@@ -1160,7 +1168,7 @@ func _nearest_spawn(spawns: Array[Node3D], to: Vector3) -> int:
 ## World events: one at a time, more often the hotter the war.
 func _tick_events(delta: float) -> void:
 	if world.scheduled_events:
-		_tick_schedule()
+		_tick_schedule(delta)
 	if world.event_interval <= 0.0:
 		return
 	if not event.is_empty():
@@ -1171,9 +1179,11 @@ func _tick_events(delta: float) -> void:
 		if clock >= float(event.ends) or _event_over():
 			end_event(clock >= float(event.ends))
 		return
+	if not _slot_waiting.is_empty():
+		return
 	_event_in -= delta * (1.0 + war.intensity)
 	if _event_in <= 0.0:
-		var bring := enemy_room() >= 1 + maxi(world.warlord_escort, 2)
+		var bring := enemy_room() + _spare_soldiers().size() >= _event_places()
 		var kinds := ["warlord", "supply_pod"] if bring else ["supply_pod"]
 		if bring and _convoy_routes().size() > 0:
 			kinds.append("convoy")
@@ -1185,8 +1195,16 @@ func _tick_events(delta: float) -> void:
 ## The scheduled war events (`WarSchedule`, authority only): when a slot's
 ## time passes, its event starts here at once, in place of whatever event
 ## was running. The first look only notes the time, so a world started (or
-## a game loaded) after a slot never starts a late one.
-func _tick_schedule() -> void:
+## a game loaded) after a slot never starts a late one. With the enemy
+## budget full and no soldier free to stand down, the slot waits: the army
+## sends nobody new until the event has its places.
+func _tick_schedule(delta: float) -> void:
+	if not _slot_waiting.is_empty():
+		_slot_retry -= delta
+		if _slot_retry <= 0.0:
+			_slot_retry = 1.0
+			if _start_slot(_slot_waiting) or clock >= _slot_until:
+				_slot_waiting = {}
 	var now := WarSchedule.now()
 	if _schedule_seen == 0 or now < _schedule_seen:
 		_schedule_seen = now
@@ -1198,8 +1216,75 @@ func _tick_schedule() -> void:
 	if slot.is_empty():
 		return
 	end_event()
-	if start_event(str(slot.kind), str(slot.title)):
-		war_feed.emit("%s: the war calls everyone to %s" % [slot.title, world.display_name])
+	if not _start_slot(slot) and army_size() > 0:
+		_slot_waiting = slot
+		_slot_until = clock + world.event_lifetime
+		_slot_retry = 1.0
+
+
+func _start_slot(slot: Dictionary) -> bool:
+	if not start_event(str(slot.kind), str(slot.title)):
+		return false
+	war_feed.emit("%s: the war calls everyone to %s" % [slot.title, world.display_name])
+	return true
+
+
+## The places under the enemy budget an event that brings bots needs.
+func _event_places() -> int:
+	return 1 + maxi(world.warlord_escort, 2)
+
+
+## Whether `count` more enemies fit under the budget, once soldiers free to
+## go (`_spare_soldiers`) have stood down for them. They leave quietly (no
+## body, no loot), and only when enough of them can.
+func _make_room(count: int) -> bool:
+	var short := count - enemy_room()
+	if short <= 0:
+		return true
+	var spare := _spare_soldiers()
+	if spare.size() < short:
+		return false
+	for i in short:
+		_remove_actor(spare[i])
+	return true
+
+
+## The army's soldiers that can leave without a player noticing: nobody
+## within `STAND_DOWN_CLEAR`, not after a player, not riding, no warlord
+## and no officer somebody is hunting. Those out of a fight come first,
+## then the farthest from everyone, each army giving in turn.
+func _spare_soldiers() -> Array[Actor]:
+	var out: Array[Actor] = []
+	if not enemies or enemy_budget() <= 0:
+		return out
+	var sides := {}
+	for bot in bots:
+		if not is_instance_valid(bot) or bot.is_dead or bot.vehicle != null or warlords.has(bot) \
+				or bot.get_meta("officer", false) or _is_extra(bot):
+			continue
+		var brain := bot.get_node_or_null("Brain") as BotBrain
+		var foe: Variant = brain.target if brain != null else null
+		var fighting: bool = foe != null and is_instance_valid(foe)
+		if fighting and foe is Actor and state_for(foe as Actor) != null:
+			continue
+		var away := _nearest_player(bot.global_position)
+		if away < STAND_DOWN_CLEAR:
+			continue
+		if not sides.has(bot.faction):
+			sides[bot.faction] = []
+		(sides[bot.faction] as Array).append([fighting, away, bot])
+	for side: Array in sides.values():
+		side.sort_custom(func(a: Array, b: Array) -> bool:
+			return a[1] > b[1] if a[0] == b[0] else not a[0])
+	while not sides.is_empty():
+		var largest: Variant = null
+		for faction: Variant in sides:
+			if largest == null or (sides[faction] as Array).size() > (sides[largest] as Array).size():
+				largest = faction
+		out.append((sides[largest] as Array).pop_front()[2])
+		if (sides[largest] as Array).is_empty():
+			sides.erase(largest)
+	return out
 
 
 ## Starts a world event now. Returns false when one is running or the map
@@ -1209,11 +1294,11 @@ func start_event(kind: String, title := "") -> bool:
 	var spawns := _map_nodes("spawn_bot")
 	if not event.is_empty() or spawns.is_empty():
 		return false
-	if kind in ["warlord", "convoy", "airship"] and enemy_room() < 1 + maxi(world.warlord_escort, 2):
-		return false
 	if kind == "convoy" and _convoy_routes().is_empty():
 		return false
 	if kind == "airship" and _airship_routes().is_empty():
+		return false
+	if kind in ["warlord", "convoy", "airship"] and (not enemies or not _make_room(_event_places())):
 		return false
 	_event_in = world.event_interval
 	var at: Vector3
@@ -1608,7 +1693,7 @@ func _tick_bots(delta: float) -> void:
 			continue
 		_bot_respawns.remove_at(i)
 		var spawns := _reinforcement_spawns()
-		if not spawns.is_empty() and enemy_room() > 0:
+		if not spawns.is_empty() and _army_may_grow():
 			# Out of the players' sight, or anywhere if nobody is here to see.
 			_add_bot(spawns[_farthest_from_players(spawns) if not active_players().is_empty()
 					else rng.randi() % spawns.size()])
@@ -1634,7 +1719,8 @@ func bot_target() -> int:
 
 ## The world's own army: `WorldDef.bot_count`, or none with enemies off.
 ## Under an `enemy_cap` the army leaves room for the map's bosses and
-## guards, but always keeps at least half the cap.
+## guards and the world's rival raiders, but always keeps at least half the
+## cap.
 func army_size() -> int:
 	if not enemies:
 		return 0
@@ -1643,7 +1729,32 @@ func army_size() -> int:
 		return world.bot_count
 	# Pockets take room only while awake, so they hold none back.
 	var fixed := _map_nodes("spawn_boss").size() + (0 if pockets_on() else _map_nodes("spawn_guard").size())
-	return mini(world.bot_count, maxi(cap - fixed, ceili(cap * 0.5)))
+	return mini(world.bot_count, maxi(cap - fixed - _raider_places(), ceili(cap * 0.5)))
+
+
+## How many rival raiders this world wants (`WorldDef.raider_count`).
+func _raider_places() -> int:
+	return 0 if world.safe_zone else maxi(world.raider_count, 0)
+
+
+## Whether the budget has a place for one more soldier once the places of
+## the raiders and bosses still to come (back), and of a scheduled event
+## waiting to start, are kept. Below half the cap any free place will do,
+## unless an event waits.
+func _army_may_grow() -> bool:
+	var room := enemy_room()
+	if not _slot_waiting.is_empty():
+		room -= _event_places()
+	if room <= 0 or enemy_budget() <= 0:
+		return room > 0
+	if _standing_bots() < ceili(enemy_budget() * 0.5):
+		return true
+	room -= maxi(_raider_places() - raiders.size(), 0)
+	for boss in _bosses:
+		var bot: Variant = boss.bot
+		if bot == null or not is_instance_valid(bot) or (bot as Actor).is_dead:
+			room -= 1
+	return room > 0
 
 
 ## Whether the world's guards are encounter pockets (`WorldDef.pocket_wake`).

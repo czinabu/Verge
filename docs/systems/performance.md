@@ -203,6 +203,13 @@ The view (each frame, on the main thread):
 
 ## What has been measured (keep adding)
 
+- Dec 2026, Ashfront's 24 shared out anew (19 soldiers, a boss, 4
+  raiders, and a warlord in place of three soldiers), headless on a 4-core
+  cloud machine, `--bots 60 --enemy-cap 8 --look --warmup 200`, six seeds
+  against main. Averaged over the seeds the median frame is the same (9.0
+  ms both) and the slowest tick each second 6.2 against 7.4 ms. One seed
+  says nothing here: the battle in view differs, and single seeds moved
+  from 2.9 ms slower to 1.4 ms faster. Not measured on the reference PC.
 - Dec 2026, Ashfront, reference PC. The separate render thread doubled the
   frame rate at 24 bots (42.8 to 87.6 fps). Reading mesh and bone data back
   from the renderer every pose had cost 30 ms hitches. Each exo suit,
