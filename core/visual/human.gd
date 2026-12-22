@@ -16,6 +16,7 @@ extends RefCounted
 const SuitShape := preload("res://core/visual/suit_shape.gd")
 const BootShape := preload("res://core/visual/boot_shape.gd")
 const HeadShape := preload("res://core/visual/head_shape.gd")
+const Clothes := preload("res://core/visual/clothes.gd")
 const BodyFitData := preload("res://core/visual/body_fit_data.gd")
 const DIR := "res://assets/characters/humans/"
 const SLOTS: Array[String] = ["head", "body", "legs", "feet"]
@@ -35,18 +36,18 @@ const FAMILY := {"rm": "m", "rf": "f"}
 const _OUTFITS_M := {
 	"Swat": "Trooper", "Spacesuit": "Void suit", "Adventurer": "Scout", "Casual_Hoodie": "Hoodie",
 	"Casual_2": "Street", "Punk": "Punk", "Farmer": "Homesteader", "Suit": "Suit", "Beach": "Drifter",
-	"King": "Warlord",
+	"King": "Warlord", "Field": "Field kit",
 }
 const _OUTFITS_F := {
 	"Soldier": "Trooper", "SciFi": "Void suit", "Adventurer": "Scout", "Worker": "Rigger",
 	"Casual": "Street", "Punk": "Punk", "Medieval": "Sellsword", "Suit": "Suit", "Formal": "Envoy",
-	"Witch": "Mystic",
+	"Witch": "Mystic", "Field": "Field kit",
 }
 const OUTFITS := {"m": _OUTFITS_M, "f": _OUTFITS_F, "rm": _OUTFITS_M, "rf": _OUTFITS_F}
 ## The plain clothes everyone can wear from the start. Every other outfit has
 ## to be owned (bought or earned) before a player may wear any part of it.
-const _STARTER_M := ["Casual_2", "Casual_Hoodie", "Farmer", "Beach"]
-const _STARTER_F := ["Casual", "Worker", "Adventurer"]
+const _STARTER_M := ["Casual_2", "Casual_Hoodie", "Farmer", "Beach", "Field"]
+const _STARTER_F := ["Casual", "Worker", "Adventurer", "Field"]
 const STARTER := {"m": _STARTER_M, "f": _STARTER_F, "rm": _STARTER_M, "rf": _STARTER_F}
 const SKIN_TONES: Array[Color] = [
 	Color(0.96, 0.80, 0.69), Color(0.89, 0.69, 0.55), Color(0.78, 0.57, 0.42), Color(0.62, 0.43, 0.30),
@@ -228,7 +229,9 @@ static func random(rng: RandomNumberGenerator, pool: Dictionary = {}) -> Diction
 	var builds: Array = BUILDS.filter(func(b: String) -> bool: return pool.is_empty() or pool.has(_pool_key(b, pool)))
 	var build: String = builds[rng.randi() % builds.size()]
 	var key := _pool_key(build, pool)
-	var outfits: Array = pool[key] if pool.has(key) else OUTFITS[build].keys()
+	# Modelled clothes are for players for now: a crowd's looks stay drawn.
+	var outfits: Array = pool[key] if pool.has(key) else OUTFITS[build].keys().filter(
+			func(o: String) -> bool: return not Clothes.MODELLED.has(o))
 	var out := {"build": build}
 	for slot in SLOTS:
 		out[slot] = outfits[rng.randi() % outfits.size()]
@@ -263,12 +266,13 @@ const _HAIR_M := {
 	"Swat": ["Hair_Buzzed"], "Spacesuit": ["Hair_Buzzed"], "Adventurer": ["Hair_SimpleParted"],
 	"Casual_Hoodie": ["Hair_SimpleParted"], "Casual_2": ["Hair_Long"], "Punk": ["Hair_Buns"],
 	"Farmer": ["Hair_Buzzed", "Hair_Beard"], "Suit": ["Hair_SimpleParted"], "Beach": ["Hair_Long"],
-	"King": ["Hair_Long", "Hair_Beard"],
+	"King": ["Hair_Long", "Hair_Beard"], "Field": ["Hair_Buzzed"],
 }
 const _HAIR_F := {
 	"Soldier": ["Hair_Buns"], "SciFi": ["Hair_BuzzedFemale"], "Adventurer": ["Hair_Long"], "Worker": ["Hair_Buns"],
 	"Casual": ["Hair_Long"], "Punk": ["Hair_BuzzedFemale"], "Medieval": ["Hair_Long"], "Suit": ["Hair_Buns"],
 	"Formal": ["Hair_SimpleParted"], "Witch": ["Hair_Long"],
+	"Field": ["Hair_Buns"],
 }
 const HAIR := {"m": _HAIR_M, "f": _HAIR_F, "rm": _HAIR_M, "rf": _HAIR_F}
 ## The hair colour "As made" stands for: the pack's hair is drawn in grey
@@ -296,6 +300,7 @@ const SUITS := {
 	"Medieval": [Color(0.29, 0.19, 0.11), Color(1.0, 0.6, 0.25)],
 	"Formal": [Color(0.78, 0.78, 0.8), Color(1.0, 0.8, 0.4)],
 	"Witch": [Color(0.19, 0.09, 0.24), Color(0.55, 1.0, 0.45)],
+	"Field": [Color(0.25, 0.27, 0.17), Color(1.0, 0.45, 0.12)],
 }
 
 ## What each outfit's suit looks like beyond its colour (Caleb asked for
@@ -322,6 +327,8 @@ const SUIT_STYLES := {
 	"Medieval": [11, 10, -0.6],
 	"Witch": [12, 4, -0.5],
 	"Formal": [13, 4, -0.4],
+	# Modelled on Builds A and B (`Clothes`); this is what C and D wear.
+	"Field": [2, 1, -0.45],
 }
 const BOOT_CUT := 50
 ## Each outfit's boots: outfit -> [how high up the shin they reach,
@@ -345,6 +352,7 @@ const BOOTS := {
 	"Medieval": [0.32, 5],
 	"Witch": [0.3, 3],
 	"Formal": [0.3, 3],
+	"Field": [0.24, 0],
 }
 
 
@@ -367,6 +375,8 @@ static func build(look: Node, appearance: Dictionary) -> Node3D:
 	SuitShape.apply(rig, appearance["build"])
 	# Boots, not bare feet.
 	BootShape.apply(rig, appearance["build"])
+	# Or the clothes that are modelled, in place of the parts they cover.
+	Clothes.apply(skeleton, appearance)
 	# The hair and facial hair, cut from the pack's, and the face's shape.
 	var face: String = appearance.get("face", "standard")
 	var hair: Array[String] = HeadShape.dress(skeleton, appearance["build"], hair_meshes(appearance), face,
@@ -447,6 +457,7 @@ const SUIT_GEAR := {
 	"Medieval": Vector4(0.018, 0.0, 0.006, 0.0),
 	"Witch": Vector4(0.0, 0.04, 0.004, 0.0),
 	"Formal": Vector4(0.016, 0.0, 0.004, 0.0),
+	"Field": Vector4(0.014, 0.0, 0.004, 0.0),
 }
 
 
@@ -473,7 +484,8 @@ static func suit_for(appearance: Dictionary, slot: String) -> Dictionary:
 	return {"color": cloth, "trim": trim, "pattern": appearance.get("pattern", 0),
 			"cut": BOOT_CUT if slot == "feet" else cut[0], "material": cut[1], "contrast": contrast,
 			"second": second_shade(cloth, contrast),
-			"gear": SUIT_GEAR.get(outfit, Vector4.ZERO) if slot == "body" else Vector4.ZERO}
+			"gear": SUIT_GEAR.get(outfit, Vector4.ZERO) if slot == "body" and not Clothes.has(outfit, appearance.get("build", ""))
+					else Vector4.ZERO}
 
 
 ## The boots a look wears, from its feet outfit: {"boot": Vector4(height,

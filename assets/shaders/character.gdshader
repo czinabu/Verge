@@ -86,6 +86,13 @@ uniform vec3 suit_boot_color : source_color = vec3(0.06, 0.06, 0.065);
 // (`ActorSkin._update_suit_gear`), so none ever pokes through.
 uniform vec4 suit_gear = vec4(0.0);
 uniform vec4 suit_gear_on = vec4(1.0);
+// Modelled clothes (`Clothes`, made by `tools/clothes`): the mesh is the
+// cloth itself. Its vertex colours say what each vertex is made of (red, a
+// kind in sixteenths) and how open it is to the light (green); its UVs run
+// along the nearest sewn edge and in from it, in metres, for the stitching
+// (none past `NO_EDGE`). The colours are the suit's own.
+uniform float modelled = 0.0;
+const float NO_EDGE = 0.1;
 varying vec4 rest;
 // Storm readability. Godot drops its own fog once FOG is written, so this
 // repeats that curve and then keeps less of it up close. `storm_pop` is 1
@@ -740,6 +747,77 @@ vec3 suit_weave(int kind, vec3 p, vec2 plane, float around, float near) {
 	return vec3(1.0, 0.82, 0.0);
 }
 
+// What modelled clothes are made of at a point (`tools/clothes/make.py`
+// kinds): 0 the hands, gloved as on the suit, 1 the cloth, 2 its second
+// colour, 3 the shirt under it, 4 lining, 5 boot leather, 6 its second
+// colour, 7 rubber, 8 metal, 9 the trim colour, 10 laces.
+void modelled_look(int kind, vec3 p, vec2 plane, float around, float near, vec2 edge, out vec3 colour, out float roughness,
+		out float height, out float metal_at) {
+	metal_at = 0.0;
+	bool woven = kind == 1 || kind == 2 || kind == 9;
+	bool leather = kind == 5 || kind == 6;
+	vec3 weave = suit_weave(leather ? 3 : (kind == 3 ? 2 : suit_material), p, plane, around, near);
+	roughness = weave.y;
+	height = weave.z;
+	// Leather keeps a brown of its own under the bottom's dye.
+	vec3 hide = mix(vec3(0.075, 0.046, 0.028), suit_boot_color, 0.4);
+	if (kind == 1 || kind == 2) {
+		colour = (kind == 1 ? suit_color : suit_second) * weave.x;
+		if (suit_pattern > 0) {
+			colour *= suit_print(suit_pattern, p);
+		}
+		// Sun and dust, in broad soft patches.
+		colour *= 0.92 + 0.16 * noise3(p * 6.0);
+	} else if (kind == 3) {
+		colour = mix(suit_color * 0.35, vec3(0.03), 0.5) * weave.x;
+	} else if (kind == 4) {
+		colour = suit_color * 0.3;
+	} else if (leather) {
+		colour = hide * (kind == 5 ? 1.0 : 0.6) * weave.x;
+		roughness -= 0.1;
+	} else if (kind == 7) {
+		colour = vec3(0.022) * (0.85 + 0.3 * noise3(p * 90.0));
+		roughness = 0.92;
+		height = 0.0;
+	} else if (kind == 8) {
+		colour = vec3(0.42, 0.41, 0.38);
+		metal_at = 1.0;
+		height = 0.0;
+	} else if (kind == 9) {
+		colour = suit_trim * 0.8 * weave.x;
+	} else {
+		colour = mix(hide, vec3(0.3, 0.27, 0.22), 0.55);
+		roughness = 0.9;
+		height = 0.0;
+	}
+	if ((woven || leather) && edge.y < NO_EDGE) {
+		// A worn edge, and a row of stitches just in from it.
+		float thread = aa_in(abs(edge.y - 0.0055), 0.0007) * smoothstep(0.2, 0.35, abs(fract(edge.x / 0.0055) - 0.5) * 2.0) * near;
+		float worn = 1.0 - smoothstep(0.0, 0.004, edge.y);
+		float groove = 1.0 - smoothstep(0.0, 0.003, abs(edge.y - 0.0055));
+		colour = mix(colour, colour * 1.5 + vec3(0.02), worn * 0.45);
+		colour *= 1.0 - 0.18 * groove;
+		colour = mix(colour, colour * 1.9 + vec3(0.045), thread * 0.8);
+		height += thread * 0.0004 - groove * 0.0005;
+	} else if (kind == 1) {
+		// The seams it is sewn together along: round the armholes and down
+		// the sides of the trunk and the legs.
+		float x = abs(p.x);
+		bool top = suit_cut < 50 && p.y > suit_trunk.x - 0.05;
+		float seam = 1.0;
+		if (x > suit_trunk.w - 0.06 && p.y > suit_trunk.y - 0.08) {
+			seam = abs(x - suit_trunk.w - 0.018 + (p.y - suit_arm.x) * 0.22);
+		} else if (top) {
+			seam = p.y < suit_trunk.y + 0.05 && x > 0.07 ? abs(p.z - suit_arm.y - 0.05) : 1.0;
+		} else {
+			seam = abs(p.z - suit_leg.w + 0.004);
+		}
+		float line = aa_in(seam, 0.0011);
+		colour *= 1.0 - 0.35 * line;
+		height -= (1.0 - smoothstep(0.0, 0.004, seam)) * 0.0012;
+	}
+}
+
 // Bends `n` (view space) as if the surface rose by `h` (meters), from the
 // screen-space change of `h`: bump mapping with no tangents needed.
 vec3 bump(vec3 n, vec3 pos, float h) {
@@ -817,14 +895,30 @@ void fragment() {
 		}
 		float trim_paint = 0.0;
 		float metal_at = 0.0;
+		float open_light = 1.0;
 		float rough_at = mix(weave.y, 0.7, glove);
 		float height = weave.z * bare;
+		int made_of = modelled > 0.5 ? int(COLOR.r * 16.0) : -1;
+		if (made_of > 0) {
+			// The finest weave goes before it gets smaller than a pixel.
+			near *= 1.0 - smoothstep(0.0003, 0.0008, length(fwidth(p)));
+			// The mesh is the clothes: none of the drawn suit on it.
+			NORMAL_MAP_DEPTH = 0.0;
+			modelled_look(made_of, p, plane, around, near, UV, cloth, rough_at, height, metal_at);
+		}
+		if (modelled > 0.5) {
+			open_light = mix(0.32, 1.0, COLOR.g);
+			AO = COLOR.g;
+			AO_LIGHT_AFFECT = 0.35;
+		}
 		// The boots: the whole feet part, and up the shin to their top.
 		float boot_top = suit_boot.x;
 		float boot = (suit_cut == 50) ? 1.0
 				: (1.0 - smoothstep(boot_top - 0.0015, boot_top + 0.0015, p.y)) * step(p.y, suit_leg.y);
 		boot *= bare;
-		if (suit_kit > 0.0) {
+		if (modelled > 0.5) {
+			boot = 0.0;
+		} else if (suit_kit > 0.0) {
 			SuitLook s = suit_style(suit_cut, p, rn);
 			float k = bare * suit_kit * (1.0 - boot);
 			cloth *= mix(1.0, s.tone, k);
@@ -846,7 +940,7 @@ void fragment() {
 		// where they meet the suit.
 		vec3 gear = gear_at(p) * step(vec3(0.0001), suit_gear.xyz * suit_gear_on.xyz);
 		float gm = max(max(gear.x, gear.y), gear.z) * bare * (1.0 - boot);
-		if (gm > 0.0) {
+		if (gm > 0.0 && modelled < 0.5) {
 			cloth = mix(cloth, suit_second, smoothstep(0.1, 0.5, gm) * 0.5);
 			float rim = 1.0 - smoothstep(0.0, max(fwidth(gm) * 1.5, 0.03), abs(gm - 0.1));
 			cloth *= 1.0 - 0.35 * rim;
@@ -872,12 +966,13 @@ void fragment() {
 			glow += suit_trim * clamp(b.glow, 0.0, 1.0) * 1.4 * boot * suited;
 		}
 		c = mix(c, cloth, suited);
+		c *= open_light;
 		r = mix(r, mix(rough_at, 0.3, metal_at), suited);
 		m = mix(m, 0.0, suited);
 		m = mix(m, 0.85, metal_at * suited);
 		NORMAL = mix(NORMAL, bump(NORMAL, VERTEX, height), suited);
 		// A lit trim where the glove meets the sleeve.
-		float cuff = smoothstep(0.3, 0.42, rest.w) * (1.0 - smoothstep(0.42, 0.54, rest.w));
+		float cuff = smoothstep(0.3, 0.42, rest.w) * (1.0 - smoothstep(0.42, 0.54, rest.w)) * (1.0 - modelled);
 		glow += suit_trim * cuff * 1.6 * suited;
 	}
 	// A hit lights the figure's edges in a hot rim, brightest round the

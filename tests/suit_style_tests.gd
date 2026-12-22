@@ -20,7 +20,9 @@ static func run(t: Node) -> void:
 		for outfit: String in Human.OUTFITS[build]:
 			every = every and Human.SUIT_STYLES.has(outfit)
 			var style: Array = Human.SUIT_STYLES.get(outfit, [])
-			if style.size() == 3:
+			# A modelled outfit has a shape of its own, and borrows a drawn
+			# cut only for the builds it is not made for.
+			if style.size() == 3 and not Human.Clothes.MODELLED.has(outfit):
 				var key := "%d" % style[0]
 				distinct = distinct and not seen.has(key)
 				seen[key] = true

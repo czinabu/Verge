@@ -5043,6 +5043,7 @@ func _update_frame() -> void:
 		return
 	_frame_id = key
 	_wear_undersuit(frame_style(id, paint) if id != "" else {})
+	_fit_clothes()
 	# Armor holds the arms out from the body, so a hanging hand clears the
 	# belt and thigh plates (`tools/armor_fit/clip_check.tscn -- --arms`).
 	if locomotion and "arm_clear" in locomotion:
@@ -5826,6 +5827,19 @@ func _wear_undersuit(style: Dictionary) -> void:
 				else Human.second_shade(cloth, own.get("contrast", -0.5)))
 
 
+## Fits modelled clothes to what is worn over them (`Clothes.fit`): close
+## under an armor frame, flat across the back under a pack or a flight rig.
+func _fit_clothes() -> void:
+	if _skeleton != null and not _appearance.is_empty():
+		# (A storage rig alone leaves a key with no frame in it.)
+		Human.Clothes.fit(_skeleton, _frame_id.get_slice("|", 0) != "", _backed())
+
+
+## Whether something is worn on the back: a flight rig or a pack.
+func _backed() -> bool:
+	return (actor.flight.enabled and actor.flight.item_id != "") or _wears_pack()
+
+
 ## Turns the top style's collar, hood and cuffs (`Human.SUIT_GEAR`) off
 ## where something is worn over them, so none pokes through it: a frame's
 ## carrier, collar and bracers cover all three, a helmet the collar, and a
@@ -5833,12 +5847,13 @@ func _wear_undersuit(style: Dictionary) -> void:
 func _update_suit_gear() -> void:
 	var framed := _frame_id != ""
 	var helmeted := _helmet_at == "head"
-	var backed := (actor.flight.enabled and actor.flight.item_id != "") or _wears_pack()
+	var backed := _backed()
 	var on := Vector4(0.0 if framed or helmeted else 1.0, 0.0 if framed or backed or helmeted else 1.0,
 			0.0 if framed else 1.0, 1.0)
 	if on == _suit_gear_on:
 		return
 	_suit_gear_on = on
+	_fit_clothes()
 	for mat in _materials:
 		if mat.has_meta("own_suit"):
 			mat.set_shader_parameter("suit_gear_on", on)
