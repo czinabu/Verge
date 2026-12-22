@@ -10,8 +10,8 @@ static func run(t: Node) -> void:
 	var ash := PlanetTypes.get_type("ashland")
 	var calm := Look.mood_values(ash.calm)
 	var fog: Color = calm.fog_color
-	t.check(fog.get_luminance() < 0.33 and fog.r > fog.g and fog.g > fog.b,
-			"the Ashland's haze is a dim smoke red, not a pale tan (%s)" % fog)
+	t.check(fog.get_luminance() < 0.34 and fog.r > fog.g and fog.g > fog.b,
+			"the Ashland's haze is a lit smoke orange, not a pale tan (%s)" % fog)
 	t.check(fog.s >= 0.5 and float(calm.saturation) >= 0.8 and Color(ash.smoke.colour).s >= 0.4,
 			"and it carries colour, never a neutral grey: haze, smoke and the picture saturated")
 	t.check(float(ash.calm.get("sun_scatter", 0.0)) <= 0.25,
@@ -21,14 +21,19 @@ static func run(t: Node) -> void:
 			calm.fog_depth_curve, true, 0.0, 0.0)
 	var at_30 := Look.fog_amount_at(30.0, 2.0, calm.fog_density, calm.fog_depth_begin, calm.fog_depth_end,
 			calm.fog_depth_curve, true, 0.0, 0.0)
-	t.check(at_rim < 0.75 and at_rim > 0.35 and at_30 < 0.01,
+	# Caleb picked the thickest smoke (2026-12-22): the rim is deep in it, but
+	# the density cap still leaves it a shape and the ships and skyline dark.
+	t.check(at_rim < 0.78 and at_rim > 0.6 and at_30 < 0.01,
 			"the rim keeps its shape in the haze (%.2f fog) and a fight at 30 m is clear" % at_rim)
 	var foot := Look.skyline_foot_haze(calm)
 	t.check(foot >= at_rim and foot <= Look.skyline_foot_max,
 			"the skyline's foot is as deep in the haze as the rim in front of it (%.2f)" % foot)
-	var thick := Look.mood_values({"fog_density": 0.84, "fog_depth_begin": 30.0, "fog_depth_end": 280.0,
-			"fog_depth_curve": 0.9})
-	t.check(Look.skyline_foot_haze(thick) > foot, "and deeper when war closes the horizon in")
+	var thick := Look.mood_values({"fog_density": 0.8, "fog_depth_begin": 30.0, "fog_depth_end": 180.0,
+			"fog_depth_curve": 0.75})
+	t.check(Look.skyline_foot_haze(thick) >= foot - 0.001, "and no clearer when war closes the horizon in")
+	var at_50 := Look.fog_amount_at(50.0, 2.0, calm.fog_density, calm.fog_depth_begin, calm.fog_depth_end,
+			calm.fog_depth_curve, true, 0.0, 0.0)
+	t.check(at_50 < 0.3, "and a figure at 50 m still stands out of the smoke (%.2f fog)" % at_50)
 	t.check(float(ash.smoke.get("sun", 1.0)) <= 1.5 and float(ash.smoke.get("scatter", 0.0)) <= 0.4,
 			"the ground smoke is lit gently, so it is no pale band along the horizon")
 	var shafts: GDScript = load("res://worlds/ashfront/sunshafts.gd")

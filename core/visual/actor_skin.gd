@@ -1363,6 +1363,8 @@ func _process(delta: float) -> void:
 		# The arm's finer work (steering a swinging arm clear of the trunk)
 		# only shows on a body posed every frame.
 		arm.fine = _detail_every == 1
+	if locomotion:
+		locomotion.plant_fine = _detail_every == 1
 	if joint_limits != null:
 		var keeps := _detail_every <= joint_limit_step and _seen < joint_limit_range
 		joint_limits.step = step if joint_limits.limit_enabled else -1.0
