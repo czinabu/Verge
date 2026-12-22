@@ -169,9 +169,18 @@ var _aim_arm_turns := {}
 ## Where the off arm cannot reach a gun's fore end held up at the hip or
 ## carried (a stride puts the shoulder back, a strafe swings it), the gun
 ## comes toward the off shoulder instead (actor frame, m), so both hands
-## stay put on it; at once by what it lacked, `reach_pull_gain` of it a
-## pose, and eased back at `reach_pull_return` (m/s) once there is room.
+## stay put on it; `reach_pull_gain` of the way a pose, and eased back at
+## `reach_pull_return` (m/s) once there is room. How far is worked out from
+## where the hold asked for the gun hand before any pull (`_unpulled`,
+## global), never from where the hand ended up: the trunk's keep-clear
+## pushes a gun pulled in back out, and a pull that answered that push wound
+## up against it, so the gun came to rest in a different place each time.
 var _reach_pull := Vector3.ZERO
+var _unpulled := Vector3.ZERO
+## The gun arm's shoulder (global) and length (m) as `_unpulled` was noted:
+## a hand asked for past its reach is held in short of it.
+var _unpulled_from := Vector3.ZERO
+var _unpulled_len := 0.0
 var reach_pull_gain := 0.6
 var reach_pull_return := 0.2
 var reach_pull_limit := 0.26
@@ -182,9 +191,9 @@ var reach_pull_lift := 0.05
 ## stock in the jaw jogging, strafing and crouched, as the head bobs ahead
 ## of the shoulders): where its model comes inside a ball over the head bone
 ## (`head_clear_up` up it, `head_clear_radius` round, face and jaw inside),
-## the carry moves straight away from the head's middle by the overlap
-## (actor frame, m) for the next pose, at once by `head_clear_gain` of it,
-## and eases back at `head_clear_return` (m/s) once clear, or while the gun
+## the carry moves straight away from the head's middle by the overlap it
+## has without that move (actor frame, m), `head_clear_gain` of the way a
+## pose, and eases back at `head_clear_return` (m/s) once clear, or while the gun
 ## is looked over (`ActionPose.inspect`), which shows it close on purpose.
 var _head_clear := Vector3.ZERO
 var _head_clear_dt := 0.0
@@ -436,6 +445,8 @@ const CLEAR_PUSH_STEPS := 6
 const CLEAR_FORTH_STEPS := 4
 ## Steps taken a frame at most.
 const CLEAR_ROUNDS := 2
+## How many steps either way the elbow is turned to find where a gun rests.
+const SETTLE_TURNS := 6
 ## Where down the upper arm its depth is taken (its top is in the shoulder).
 const ARM_UPPER_AT: Array[float] = [0.75, 1.0]
 ## And for the elbow's swing (`_swivel_clear`), which leaves the wrist
@@ -456,6 +467,24 @@ var _arm_extra := Vector2.ZERO
 var _clear_want: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _clear_now: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _clear_dt := 0.0
+## The search steps to the nearest pose that clears the trunk, and there can
+## be several, so where a gun came to rest hung on how it got there. Once its
+## hand has been still (slower than `gun_still_speed`, m/s; a breath is) for
+## `gun_settle_after` seconds, its resting place is found afresh
+## (`_settle_gun`), eased to at `gun_settle_rate` (m/s) and held. A turn of
+## the elbow counts as `settle_turn_cost` steps out, and a breath may bring
+## the arm `settle_slack` (m) in before the place is looked for again.
+var gun_settle_after := 0.25
+var gun_still_speed := 0.04
+var gun_settle_rate := 0.25
+var _gun_was := Vector3.ZERO
+var _gun_still := 0.0
+var _gun_settled := false
+var settle_turn_cost := 0.1
+var settle_slack := 0.02
+var _gun_rest := Vector3.ZERO
+var _settle_turn := -SETTLE_TURNS
+var _settle_best := INF
 ## How far the clear has taken each arm over from its clip (`_keep_clear`),
 ## and how fast it takes it and gives it back, a second.
 var _clear_take: Array[float] = [0.0, 0.0]
@@ -1732,6 +1761,7 @@ func _steady_gun() -> void:
 			var upw := actor.global_basis.y.normalized()
 			var forth := signf(upw.cross(shoulder - root).dot(-actor.global_basis.z))
 			reach_from = root + (shoulder - root).rotated(upw, forth * gun_off_forth_steps * clear_forth_step)
+		var fore_at := at
 		var d := at - reach_from
 		var slide := 0.0
 		if d.length() > length:
@@ -1751,16 +1781,57 @@ func _steady_gun() -> void:
 		# a rifle in and across but hardly up (`reach_pull_lift`), which ran
 		# its long stock into the face.
 		# (Pulled in until the arm holds it bent, `off_gun_reach`.)
-		var short := reach_from.distance_to(at + back * minf(_off_slide, room)) - length * minf(off_gun_reach / ads_reach, 1.0) \
-				if staged else shoulder.distance_to(at) - length
-		var body := actor.global_basis.orthonormalized()
-		if short > 0.0 and _ads < 0.5:
-			_reach_pull = (_reach_pull + body.inverse() * (shoulder - at).normalized() * short * reach_pull_gain).limit_length(reach_pull_limit)
-			if not gun.is_sidearm and not _pose().is_heavy_gun(gun):
-				_reach_pull.y = minf(_reach_pull.y, reach_pull_lift)
-		elif short < -0.02:
-			_reach_pull = _reach_pull.move_toward(Vector3.ZERO, reach_pull_return * dt)
+		if _ads < 0.5:
+			var hand_at := skeleton.global_transform * skeleton.get_bone_global_pose(_wrist).origin
+			var to_body := actor.global_basis.orthonormalized().inverse()
+			var lift := reach_pull_limit if gun.is_sidearm or _pose().is_heavy_gun(gun) else reach_pull_lift
+			# (A power weapon's off hand slides back first, as far as it can.)
+			var spot := fore_at if staged else fore_at - back * room
+			var goal := _pull_goal(gun, to_body * (spot - hand_at), to_body * reach_from, to_body * shoulder,
+					length * (off_gun_reach / ads_reach if staged else 1.0), lift)
+			_reach_pull = _ease_shift(_reach_pull, goal, reach_pull_gain, reach_pull_return * dt)
 	_off_target.global_position = _off_goal(at.lerp(watch_point(), _watch))
+
+
+## Where the gun hand is asked for without the pull (`_reach_pull`): as the
+## clip and the reach have it before the trunk's keep-clear moves it.
+func _note_unpulled() -> void:
+	var gun := actor.get_active_weapon() as Gun if actor != null else null
+	if gun == null or reach_ik == null or _wrist < 0:
+		return
+	var shared := _pose()
+	var clip_hand := skeleton.global_transform * skeleton.get_bone_global_pose(_wrist).origin
+	# As much of it as the hip hold, the carry, a reload or a look over let in.
+	var share := lerpf(_hip_weight, 1.0, _gun_carry) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun"))
+	var pull := actor.global_basis.orthonormalized() * _reach_pull * share
+	_unpulled = clip_hand.lerp(_target.global_position - pull, reach_ik.influence)
+	_unpulled_from = skeleton.global_transform * skeleton.get_bone_global_pose(_upper).origin
+	_unpulled_len = upper_len_now(_upper, _forearm, _wrist) / _unit()
+
+
+## The pull (actor's frame) that brings the off hand's spot, `ahead` of the
+## gun hand, within `length` of `from`, toward the off `shoulder` and up no
+## more than `lift`, the gun hand kept in its own arm's reach.
+func _pull_goal(gun: Gun, ahead: Vector3, from: Vector3, shoulder: Vector3, length: float, lift: float) -> Vector3:
+	var to_body := actor.global_basis.orthonormalized().inverse()
+	var hand := to_body * _unpulled
+	var own := to_body * _unpulled_from
+	var goal := Vector3.ZERO
+	for i in 8:
+		var held := _short_of_straight(hand + goal, own, _unpulled_len, gun_hand_reach) if _held_this_pass(gun) \
+				else _soft_reach(hand + goal, own, _unpulled_len, 0)
+		var at := held + ahead
+		var short := from.distance_to(at) - length
+		if short <= 0.0005:
+			break
+		goal = (goal + (shoulder - at).normalized() * short).limit_length(reach_pull_limit)
+		goal.y = minf(goal.y, lift)
+	return goal
+
+
+## A hold's shift taken quickly out to its goal and let back in slowly.
+func _ease_shift(now: Vector3, goal: Vector3, gain: float, back: float) -> Vector3:
+	return now.lerp(goal, gain) if goal.length() > now.length() else now.move_toward(goal, back)
 
 
 ## A carried long gun's model kept out of the head ball for the next pose
@@ -1776,17 +1847,17 @@ func _keep_off_head(gun: Gun) -> void:
 		return
 	var head := skeleton.global_transform * skeleton.get_bone_global_pose(_head_bone)
 	var middle := head.origin + head.basis.y.normalized() * head_clear_up
-	var to_gun := gun.visual.global_transform.affine_inverse()
-	var local := to_gun * middle
+	var body := actor.global_basis.orthonormalized()
+	# Judged where the gun would be without the move, so it has one answer.
+	var placed := gun.visual.global_transform
+	placed.origin -= body * _head_clear * _gun_carry
 	var box := ActionPose.model_box(gun)
-	var near := gun.visual.global_transform * local.clamp(box.position, box.end)
-	var away := near - middle
+	var away := placed * (placed.affine_inverse() * middle).clamp(box.position, box.end) - middle
 	var depth := head_clear_radius - away.length()
+	var goal := Vector3.ZERO
 	if depth > 0.0 and away.length() > 0.001:
-		var body := actor.global_basis.orthonormalized()
-		_head_clear = (_head_clear + body.inverse() * away.normalized() * depth * head_clear_gain * _gun_carry).limit_length(head_clear_limit)
-	elif depth < -0.02:
-		_head_clear = _head_clear.move_toward(Vector3.ZERO, head_clear_return * dt)
+		goal = (body.inverse() * away.normalized() * depth).limit_length(head_clear_limit)
+	_head_clear = _ease_shift(_head_clear, goal, head_clear_gain, head_clear_return * dt)
 
 
 ## After the off arm has reached: its hand turns as the aim clip holds the
@@ -2585,6 +2656,8 @@ func _steady_off_pole(which: int) -> void:
 
 
 func _keep_clear_now(which: int) -> void:
+	if which == 0:
+		_note_unpulled()
 	var ik := reach_ik if which == 0 else off_ik
 	var target := _target if which == 0 else _off_target
 	var pole_node := _pole if which == 0 else _off_pole
@@ -2734,21 +2807,18 @@ func _keep_clear_now(which: int) -> void:
 		# nearer the chest than any it holds, and an attack from there
 		# swung the arm into the plate, `tests/arm_clear_tests.gd`.)
 		var args := [shoulder, root, hand + bulk, pole, out, up, forth, upper_len, fore_len, chest]
-		var best := _clear_cost(want, args)
-		for round in (CLEAR_ROUNDS if fine else 0):
-			if best <= _clear_quiet(want) and want == Vector3i.ZERO:
-				break
-			var from_want := want
-			for step: Vector3i in CLEAR_STEPS:
-				var next := from_want + step
-				if absi(next.x) > CLEAR_TURN_STEPS or next.y < 0 or next.y > pushes or next.z < 0 or next.z > forths:
-					continue
-				var cost := _clear_cost(next, args)
-				if cost < best - 0.0001:
-					best = cost
-					want = next
-			if want == from_want:
-				break
+		if which == 0:
+			# (Only lowered: raised in a fight it stays quick to answer.)
+			_time_gun_still(hand, dt, gun and pushes > 0 and _gun_carry > 0.99)
+			if fine:
+				_settle_gun(args, pushes, forths)
+			if _gun_settled:
+				want = Vector3i(roundi(_gun_rest.x), roundi(_gun_rest.y), roundi(_gun_rest.z))
+		# (What is no longer allowed is let go: a wall takes the push away.)
+		if which == 0 and gun:
+			want.y = mini(want.y, pushes)
+		if fine and not (which == 0 and _gun_settled):
+			want = _clear_search(want, args, pushes, forths)
 		if gun and on_handle:
 			# The off shoulder comes forward round its collar bone until
 			# the hand holds the fore end with the elbow bent (a bladed
@@ -2765,6 +2835,8 @@ func _keep_clear_now(which: int) -> void:
 		_clear_want[which] = want
 	var eased: Vector3 = _clear_now[which]
 	var goal := Vector3(want.x * clear_turn_step, want.y * clear_push_step, want.z * clear_forth_step)
+	if which == 0 and _gun_settled:
+		goal = _gun_rest * Vector3(clear_turn_step, clear_push_step, clear_forth_step)
 	# (Held, not cutting, the elbow turns slower: at the cut's pace a held
 	# gun's elbow was seen swinging round its arm, `clear_hold_turn_rate`.)
 	var turn_rate := clear_turn_rate if _quick() else clear_hold_turn_rate
@@ -2772,6 +2844,8 @@ func _keep_clear_now(which: int) -> void:
 	# to reach the fore end, and slower the hand fell short of it.)
 	var slow := not _quick() and not gun and not on_handle
 	var push_rate := clear_hold_push_rate if slow else clear_push_rate
+	if which == 0 and gun and _gun_settled and not _quick():
+		push_rate = gun_settle_rate
 	var forth_rate := clear_hold_forth_rate if slow else clear_forth_rate
 	eased = Vector3(move_toward(eased.x, goal.x, turn_rate * dt), move_toward(eased.y, goal.y, push_rate * dt),
 			move_toward(eased.z, goal.z, forth_rate * dt))
@@ -2993,6 +3067,88 @@ func _soft_reach(at: Vector3, shoulder: Vector3, length: float, which: int) -> V
 	if which == 0:
 		eased = lerpf(eased, d, _cutting)
 	return shoulder + (at - shoulder) * (eased / d)
+
+
+## How long a gun's hand has been asked for in one place (`hand`, skeleton
+## space); it settles once each time it comes to rest (`gun_settle_after`).
+func _time_gun_still(hand: Vector3, dt: float, held: bool) -> void:
+	var moved := hand.distance_to(_gun_was) / _unit()
+	_gun_was = hand
+	_gun_still = _gun_still + dt if held and moved < gun_still_speed * dt else 0.0
+	if _gun_still <= 0.0:
+		_gun_settled = false
+		_settle_turn = -SETTLE_TURNS
+
+
+## Finds where a gun come to rest stays (`_gun_rest`, in steps): for each
+## turn of the elbow, one a pose, the least the hand must move out to clear
+## the trunk coming in from all the way out; the least of those wins. That
+## least changes smoothly with the hold, so a breath cannot tip it from one
+## step to another. Rested, it is held until it moves or is no longer clear.
+func _settle_gun(args: Array, pushes: int, forths: int) -> void:
+	if _gun_settled:
+		if _settle_depth(_gun_rest.x, _gun_rest.y, forths, args) > settle_slack:
+			_gun_settled = false
+			_gun_still = 0.0
+			_settle_turn = -SETTLE_TURNS
+		return
+	if _gun_still < gun_settle_after or _settle_turn > SETTLE_TURNS:
+		return
+	if _settle_turn == -SETTLE_TURNS:
+		_settle_best = INF
+	var out := float(pushes)
+	if _settle_depth(_settle_turn, out, forths, args) <= 0.0:
+		var blocked := -1.0
+		while out > 0.0:
+			var next := maxf(out - 0.5, 0.0)
+			if _settle_depth(_settle_turn, next, forths, args) > 0.0:
+				blocked = next
+				break
+			out = next
+		if blocked >= 0.0:
+			for i in 4:
+				var middle := (out + blocked) * 0.5
+				if _settle_depth(_settle_turn, middle, forths, args) > 0.0:
+					blocked = middle
+				else:
+					out = middle
+		var cost := out + absi(_settle_turn) * settle_turn_cost
+		if cost < _settle_best:
+			_settle_best = cost
+			_gun_rest = Vector3(_settle_turn, out, forths)
+	_settle_turn += 1
+	# (Clear nowhere, it stays with the step by step search.)
+	_gun_settled = _settle_turn > SETTLE_TURNS and _settle_best < INF
+
+
+## How deep in the trunk (m, within `clear_margin` of it counts) the arm is
+## with its elbow turned `turn` steps, its hand `out` steps out and its
+## shoulder `forth` steps forward.
+func _settle_depth(turn: float, out: float, forth: int, args: Array) -> float:
+	var at := Vector3i(roundi(turn), 0, forth)
+	var moved := args.duplicate()
+	moved[2] = (args[2] as Vector3) + (args[4] as Vector3) * out * clear_push_step * _unit()
+	return (_clear_cost(at, moved) - _clear_quiet(at)) / 10.0
+
+
+## Up to `CLEAR_ROUNDS` steps from `want`, each the one that lowers the cost most.
+func _clear_search(want: Vector3i, args: Array, pushes: int, forths: int) -> Vector3i:
+	var best := _clear_cost(want, args)
+	for round in CLEAR_ROUNDS:
+		if best <= _clear_quiet(want) and want == Vector3i.ZERO:
+			break
+		var from_want := want
+		for step: Vector3i in CLEAR_STEPS:
+			var next := from_want + step
+			if absi(next.x) > CLEAR_TURN_STEPS or next.y < 0 or next.y > pushes or next.z < 0 or next.z > forths:
+				continue
+			var cost := _clear_cost(next, args)
+			if cost < best - 0.0001:
+				best = cost
+				want = next
+		if want == from_want:
+			break
+	return want
 
 
 ## What arm pose `want` (steps of pole turn, hand out, shoulder forward)

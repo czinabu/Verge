@@ -142,6 +142,7 @@
 	"gun_kick": 0.5,
 	"gun_lean": 7.6,
 	"gun_role": 0.0,
+	"gun_rest": 40.0,
 	"gun_side": 7.4,
 	"gun_stance": 3.2,
 	"hand_clear": 54.4,
