@@ -31,18 +31,27 @@ const INK := Color(0.45, 0.95, 1.0)
 ## The beam comes up from the watch on the wrist, in view or not.
 var ahead := 0.6
 var corner := Vector2(0.68, -0.12)
-var size := 0.12
+var size := 0.17
 ## The angle it is seen from: above (radians down onto it) and from the
 ## side (a three-quarter view, so a dive and a climb read).
 var view_down := 0.38
-var view_side := 0.45
+var view_side := -0.4
 ## The level ring (metres round the hips, body scale), the speed line
 ## (metres a m/s, body scale) and the strokes' width (metres, display scale).
-var ring_radius := 1.1
+var ring_radius := 1.15
 var speed_scale := 0.05
-var stroke := 0.0024
+var stroke := 0.0028
 ## Seconds to fade in or out.
 var fade_time := 0.25
+## Draws the readouts round the figure as well: the ground plate, the arrow
+## of where you are going, and the rig in its heat's colour.
+var readouts := true
+## The ground plate under the figure: how far under the feet it stands
+## (body scale, metres) with the ground `plate_reach` metres below, where it
+## fades out; nearer it rises by the square root, so the last metres read.
+var plate_drop := 1.7
+var plate_reach := 40.0
+var plate_radius := 0.75
 ## Every stroke is laid over a wider dark one (`outline` times its width,
 ## at `outline_alpha` of its own), so the figure reads on bright sand and
 ## snow as well as on a dark sky (Caleb's ask, the Dune Sea).
@@ -62,6 +71,13 @@ const BONES := ["Hips", "Abdomen", "Torso", "Chest", "Neck", "Head",
 
 var _mesh := ImmediateMesh.new()
 var _draw: MeshInstance3D
+## The figure: a copy of the body's one-piece mesh on the same skeleton, and
+## a copy of each piece of the rig and helmet, [copy, original].
+var _body: MeshInstance3D
+var _pieces: Array = []
+var _pieces_key := 0
+var _body_mat: ShaderMaterial
+var _rig_mat: ShaderMaterial
 var _skeleton: Skeleton3D
 var _probe: SkeletonModifier3D
 ## The bones' places (world) as last posed, read by `_probe` after every
@@ -75,13 +91,14 @@ var _strokes: Array = []
 
 func _ready() -> void:
 	top_level = true
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.no_depth_test = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.vertex_color_use_as_albedo = true
-	mat.render_priority = 1
+	var solid := load("res://assets/shaders/flight_holo.gdshader") as Shader
+	_body_mat = ShaderMaterial.new()
+	_body_mat.shader = solid
+	_body_mat.render_priority = 1
+	_rig_mat = _body_mat.duplicate()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/flight_holo_lines.gdshader")
+	mat.render_priority = 2
 	_draw = MeshInstance3D.new()
 	_draw.name = "Figure"
 	_draw.mesh = _mesh
@@ -143,18 +160,21 @@ func update(p: Actor, camera: Camera3D, on: bool, watch: Vector3, delta: float) 
 		return
 	var hips: Vector3 = _posed.get(_ids[0], p.global_position + Vector3.UP)
 	var look := camera.global_basis.orthonormalized()
-	var yaw := atan2(-look.z.x, -look.z.z)
+	var yaw := atan2(look.z.x, look.z.z)
 	# From the world to the figure's own frame: level, facing the way the
 	# view does, round the hips. Then into the corner of the view, seen from
 	# behind, a little above and a little to the side.
 	var to_body := Basis(Vector3.UP, yaw).inverse()
-	var turn := look * Basis(Vector3.UP, view_side) * Basis(Vector3.RIGHT, view_down)
 	var scale_by := size / 1.8
 	var tall := tan(deg_to_rad(camera.fov) * 0.5)
 	var screen := camera.get_viewport().get_visible_rect().size
 	var wide := tall * (screen.x / maxf(screen.y, 1.0))
 	var middle := camera.global_position + look * Vector3(-wide * corner.x * ahead, tall * corner.y * ahead, -ahead)
 	global_position = middle
+	# Faced from the eyes to where it stands, not along the view, so off in
+	# the corner it is still seen from behind and its ring lies level.
+	var facing := Basis.looking_at(middle - camera.global_position, look.y)
+	var turn := facing * Basis(Vector3.RIGHT, view_down) * Basis(Vector3.UP, view_side)
 	var place := func(at: Vector3) -> Vector3:
 		return middle + turn * (to_body * (at - hips)) * scale_by
 	var eye := camera.global_position
@@ -173,56 +193,126 @@ func update(p: Actor, camera: Camera3D, on: bool, watch: Vector3, delta: float) 
 	# The nose of the ring: the way the view faces.
 	_line(place.call(hips + Basis(Vector3.UP, yaw) * Vector3(0, 0, -ring_radius)),
 			place.call(hips + Basis(Vector3.UP, yaw) * Vector3(0, 0, -ring_radius * 1.25)), eye, faint, stroke)
-	# The body, bone by bone.
-	for i in _ids.size():
-		var parent := _parents[i]
-		if parent < 0:
-			continue
-		var a_at: Variant = _posed.get(_ids[i])
-		var b_at: Variant = _posed.get(parent)
-		if a_at == null or b_at == null:
-			continue
-		_line(place.call(a_at), place.call(b_at), eye, ink, stroke)
-	# The head as a small diamond on the neck.
-	var head: Variant = _posed.get(skeleton.find_bone("Head"))
-	if head != null:
-		var h: Vector3 = place.call(head as Vector3 + Vector3.UP * 0.12)
-		var r := 0.1 * scale_by
-		var side := (turn * Vector3.RIGHT) * r
-		var rise := (turn * Vector3.UP) * r
-		_line(h + rise, h + side, eye, ink, stroke)
-		_line(h + side, h - rise, eye, ink, stroke)
-		_line(h - rise, h - side, eye, ink, stroke)
-		_line(h - side, h + rise, eye, ink, stroke)
-	# The rig: the wingtips from the shoulders, and every lit flame.
-	if skin != null and skin.has_method("rig_marks"):
-		var marks: Array = skin.call("rig_marks")
-		for mark: Array in marks:
-			_line(place.call(mark[0]), place.call(mark[1]), eye, ink if mark.size() < 3 else Color(1.0, 0.75, 0.4, 0.8 * shown), stroke)
-	# Where the body is really going.
-	var going := p.velocity * speed_scale
-	if going.length() > 0.05:
-		_line(place.call(hips), place.call(hips + going.limit_length(2.5)), eye, faint, stroke)
+	# The body, the rig and the helmet: your own meshes, carried into place.
+	var small := (turn * to_body).scaled(Vector3.ONE * scale_by)
+	var to_holo := Transform3D(small, middle - small * hips)
+	var hot := Hud.heat_color(p.flight.heat / maxf(p.flight.max_heat, 1.0), p.flight.overheated)
+	for m: ShaderMaterial in [_body_mat, _rig_mat]:
+		m.set_shader_parameter("to_holo", to_holo)
+		m.set_shader_parameter("shown", shown * flicker)
+	_rig_mat.set_shader_parameter("ink", hot if readouts else INK)
+	_rig_mat.set_shader_parameter("core", Color(hot * 0.18, 1.0) if readouts else Color(0.02, 0.16, 0.22))
+	_dress(skin, skeleton)
+	# Every lit flame.
+	if skin.has_method("rig_marks"):
+		for mark: Array in skin.call("rig_marks"):
+			if mark.size() > 2:
+				var root: Vector3 = place.call(mark[0])
+				_strokes.append([root, root + (place.call(mark[1]) - root) * 1.4, Color(1.0, 0.72, 0.3, 0.95 * shown), stroke * 3.0, false, 0.0])
+	if readouts:
+		_draw_plate(p, hips, place, eye, faint)
+		# Where the body is really going: an arrow, longer with speed.
+		var going := (p.velocity * speed_scale).limit_length(2.0)
+		if going.length() > 0.12:
+			var from: Vector3 = place.call(hips + going.normalized() * 0.5)
+			var tip: Vector3 = place.call(hips + going.normalized() * 0.5 + going)
+			var bright := Color(1.0, 1.0, 1.0, 0.95 * shown)
+			_line(from, tip, eye, bright, stroke)
+			_strokes.append([tip, tip + (tip - from).normalized() * size * 0.13, bright, stroke * 5.0, true, 0.0])
 	# The faint beam it is thrown on, up from the watch face.
 	_line(watch, middle + turn * Vector3.DOWN * size * 0.6, eye, Color(INK, 0.12 * shown), stroke * 2.0, false)
 	# The dark edges first, under every bright stroke, then the strokes.
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s: Array in _strokes:
 		if s[4]:
-			_ribbon(s[0], s[1], eye, Color(SHADE, minf(0.75, (s[2] as Color).a * outline_alpha + 0.15 * shown)), s[3] * outline)
+			_ribbon(s[0], s[1], eye, Color(SHADE, minf(0.75, (s[2] as Color).a * outline_alpha + 0.15 * shown)), s[3] * outline if s[5] > 0.0 else s[3] * 1.4, s[5])
 	for s: Array in _strokes:
-		_ribbon(s[0], s[1], eye, s[2], s[3])
+		_ribbon(s[0], s[1], eye, s[2], s[3], s[5])
 	_mesh.surface_end()
+
+
+## The ground under you: a plate on a stem below the feet, sliding up to meet
+## them as you come down, and red when a cut-out from here would hurt.
+func _draw_plate(p: Actor, hips: Vector3, place: Callable, eye: Vector3, faint: Color) -> void:
+	var height := p.height_above_ground(plate_reach)
+	if height >= plate_reach:
+		return
+	var feet := Vector3(hips.x, p.global_position.y, hips.z)
+	var at := feet + Vector3.DOWN * plate_drop * sqrt(clampf(height / plate_reach, 0.0, 1.0))
+	var warn := Hud.landing_warning(p)
+	var ink := Color(1.0, 0.3, 0.15, 0.95 * shown) if warn > 0.0 else Color(faint, 0.8 * shown)
+	for i in 20:
+		var a := Vector3(cos(TAU * i / 20.0), 0.0, sin(TAU * i / 20.0)) * plate_radius
+		var b := Vector3(cos(TAU * (i + 1) / 20.0), 0.0, sin(TAU * (i + 1) / 20.0)) * plate_radius
+		_line(place.call(at + a), place.call(at + b), eye, ink, stroke)
+	for arm: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+		_line(place.call(at - arm * plate_radius * 0.3), place.call(at + arm * plate_radius * 0.3), eye, ink, stroke * 0.7)
+	_line(place.call(hips), place.call(at), eye, ink, stroke * 0.7)
+
+
+## Keeps the figure's copies in step with what is worn, and each stiff piece
+## where its original is.
+func _dress(skin: Node, skeleton: Skeleton3D) -> void:
+	var worn: MeshInstance3D = skin.call("shadow_copy")
+	if worn != null and (_body == null or not is_instance_valid(_body) or _body.mesh != worn.mesh or _body.get_parent() != skeleton):
+		_drop_body()
+		_body = _copy_of(worn, _body_mat)
+		_body.name = "FlightHoloBody"
+		_body.skin = worn.skin
+		_body.transform = worn.transform
+		skeleton.add_child(_body)
+		_body.skeleton = _body.get_path_to(skeleton)
+	var from: Array = skin.call("holo_pieces")
+	var key := hash(from.map(func(n: Node) -> int: return n.get_instance_id()))
+	if key != _pieces_key:
+		_pieces_key = key
+		_drop_pieces()
+		for i in from.size():
+			for mi: MeshInstance3D in (from[i] as Node).find_children("*", "MeshInstance3D", true, false):
+				if mi.mesh == null or mi.skin != null or mi.has_meta("flame"):
+					continue
+				var copy := _copy_of(mi, _rig_mat if skin.call("rig_holders").has(from[i]) else _body_mat)
+				copy.top_level = true
+				add_child(copy)
+				_pieces.append([copy, mi])
+	for pair: Array in _pieces:
+		var original: Variant = pair[1]
+		var copy: MeshInstance3D = pair[0]
+		copy.visible = is_instance_valid(original) and original.is_visible_in_tree()
+		if copy.visible:
+			copy.global_transform = original.global_transform
+
+
+func _copy_of(of: MeshInstance3D, mat: Material) -> MeshInstance3D:
+	var copy := MeshInstance3D.new()
+	copy.mesh = of.mesh
+	copy.material_override = mat
+	copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	copy.extra_cull_margin = 100.0
+	return copy
+
+
+func _drop_body() -> void:
+	if _body != null and is_instance_valid(_body):
+		_body.queue_free()
+	_body = null
+
+
+func _drop_pieces() -> void:
+	for pair: Array in _pieces:
+		if is_instance_valid(pair[0]):
+			pair[0].queue_free()
+	_pieces.clear()
 
 
 ## Queues a stroke from `a` to `b` (drawn once all are in, over its dark
 ## edge when `outlined`).
 func _line(a: Vector3, b: Vector3, _eye: Vector3, ink: Color, width: float, outlined := true) -> void:
-	_strokes.append([a, b, ink, width, outlined])
+	_strokes.append([a, b, ink, width, outlined, 1.0])
 
 
 ## Draws a stroke from `a` to `b` as a thin ribbon facing `eye`.
-func _ribbon(a: Vector3, b: Vector3, eye: Vector3, ink: Color, width: float) -> void:
+func _ribbon(a: Vector3, b: Vector3, eye: Vector3, ink: Color, width: float, taper := 1.0) -> void:
 	var along := b - a
 	if along.length_squared() < 1e-10:
 		return
@@ -230,10 +320,10 @@ func _ribbon(a: Vector3, b: Vector3, eye: Vector3, ink: Color, width: float) -> 
 	_mesh.surface_set_color(ink)
 	_mesh.surface_add_vertex(a - side)
 	_mesh.surface_add_vertex(a + side)
-	_mesh.surface_add_vertex(b + side)
+	_mesh.surface_add_vertex(b + side * taper)
 	_mesh.surface_add_vertex(a - side)
-	_mesh.surface_add_vertex(b + side)
-	_mesh.surface_add_vertex(b - side)
+	_mesh.surface_add_vertex(b + side * taper)
+	_mesh.surface_add_vertex(b - side * taper)
 
 
 static func _in_view(camera: Camera3D, at: Vector3) -> bool:
@@ -265,6 +355,9 @@ func _read_pose() -> void:
 
 
 func _drop_probe() -> void:
+	_drop_body()
+	_drop_pieces()
+	_pieces_key = 0
 	if _probe != null and is_instance_valid(_probe):
 		_probe.queue_free()
 	_probe = null

@@ -6954,6 +6954,15 @@ func bones() -> Skeleton3D:
 	return _skeleton
 
 
+## What the flight hologram copies besides the body's one-piece mesh: the
+## nodes holding the rig's parts and the helmet.
+func holo_pieces() -> Array:
+	var pieces: Array = _rig_holders.duplicate()
+	if _helmet_model != null and is_instance_valid(_helmet_model):
+		pieces.append(_helmet_model)
+	return pieces
+
+
 ## The worn rig as a few strokes for the flight hologram (`FlightHolo`),
 ## world points: each wing from its root to its tip light, and each lit
 ## flame along its blast (a third entry marks a flame). Empty with no rig.
