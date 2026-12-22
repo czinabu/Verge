@@ -79,9 +79,17 @@ func _ready() -> void:
 #            need real time, so they run without `--fixed-fps`, split in shards.
 # A group is `net` when its file (or a runner helper it calls) starts a server
 # or makes a NetSession.
+#
+# The full suite runs on main after each merge. A PR runs only the quick check,
+# a slice of both tiers that one machine finishes in about 3 minutes:
+#   quick      the offline groups that take QUICK_SECONDS or less (or have no
+#              time yet in tests/group_times.json), with `--fixed-fps 60`
+#   quick-net  QUICK_NET_GROUPS, one real online session, in real time
+# `--also` adds groups to either one: CI names the test files the PR changed.
 #   -- --list                  print every group and its tier
 #   -- --only name             run one group (the same as --groups name)
-#   -- --tier offline|net      run one tier
+#   -- --tier offline|net|quick|quick-net   run one tier
+#   -- --tier quick --also a,b add these groups; ones of the other tier are left out
 #   -- --shard 2/3             run the 2nd of 3 balanced slices (with or without --tier)
 #   -- --groups a,b            run the named groups (names as --list prints them)
 #   -- --times-out path.json   write how long each group took
@@ -89,6 +97,9 @@ func _ready() -> void:
 const NET_MARKERS: Array[String] = ["_start_server(", "NetSession"]
 const GROUP_TIMES := "res://tests/group_times.json"
 const TESTS_DIR := "res://tests"
+const TIERS: Array[String] = ["offline", "net", "quick", "quick-net"]
+const QUICK_SECONDS := 1.0
+const QUICK_NET_GROUPS: Array[String] = ["online"]
 
 var _source_cache := ""
 var _groups_cache: Array[String] = []
@@ -209,12 +220,26 @@ func _list_groups() -> void:
 
 
 
-func _shard(groups: Array[String], index: int, count: int) -> Array[String]:
-	var times: Dictionary = {}
+func _group_times() -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GROUP_TIMES)) \
 			if FileAccess.file_exists(GROUP_TIMES) else null
-	if parsed is Dictionary:
-		times = parsed
+	return parsed if parsed is Dictionary else {}
+
+
+func _in_tier(group: String, tier: String, also: PackedStringArray, times: Dictionary) -> bool:
+	if _is_net(group) != (tier in ["net", "quick-net"]):
+		return false
+	var label := _group_label(group)
+	match tier:
+		"quick":
+			return label in also or float(times.get(label, 0.0)) <= QUICK_SECONDS
+		"quick-net":
+			return label in also or label in QUICK_NET_GROUPS
+	return true
+
+
+func _shard(groups: Array[String], index: int, count: int) -> Array[String]:
+	var times := _group_times()
 	var known: Array = times.values()
 	var fallback: float = 5.0 if known.is_empty() else known.reduce(func(a: float, b: float) -> float: return a + b, 0.0) / known.size()
 	var weight := func(g: String) -> float: return float(times.get(_group_label(g), fallback))
@@ -238,10 +263,12 @@ func _run_selected(args: PackedStringArray) -> void:
 	var groups := _groups()
 	var tier := _arg(args, "--tier")
 	if tier != "":
-		if tier not in ["offline", "net"]:
-			check(false, "--tier must be offline or net, got '%s'" % tier)
+		if tier not in TIERS:
+			check(false, "--tier must be one of %s, got '%s'" % [", ".join(TIERS), tier])
 			return
-		groups = groups.filter(func(g: String) -> bool: return _is_net(g) == (tier == "net"))
+		var also := _arg(args, "--also").split(",", false)
+		var times := _group_times()
+		groups = groups.filter(func(g: String) -> bool: return _in_tier(g, tier, also, times))
 	var names := _arg(args, "--groups") if _arg(args, "--only") == "" else _arg(args, "--only")
 	if names != "":
 		var wanted := names.split(",", false)
