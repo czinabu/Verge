@@ -495,7 +495,7 @@ static func model_for(id: String) -> Node3D:
 		var back := RigModel.build_back(id)
 		if back:
 			if back.has_node("WingL"):
-				RigModel.set_wing_spread(back, 0.55)
+				RigModel.set_wing_spread(back, 1.0)
 			root.add_child(back)
 		else:
 			for side: float in [-1.0, 1.0]:

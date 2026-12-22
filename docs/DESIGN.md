@@ -3747,11 +3747,12 @@ tier adds about 15% to the rig's **strength only**, never its weakness
 Each tier also has to be felt, not only read off a bar (Caleb's ask): the
 jetpack climbs faster, the boots dash and kick sideways harder, and the
 wings turn tighter and boost higher looking up. And each looks more
-advanced (Caleb's ask): a Mk1 is plain field kit, a Mk2 darker and finned
-(winglets on the wings, a lit coil ring on each boot), and a Mk3 near-black
-gunmetal or carbon lit in its rarity's colour, with glowing coil rings,
-vectoring shrouds round the jetpack's nozzles, lit ribs and edges on the
-wings and glowing straps on the boots (`RigModel.tier_look`).
+advanced (Caleb's ask): all are angular armor plate in dark paint with flat
+slot thrusters. A Mk1 is plain field drab, a Mk2 darker with more lapped
+plates, intakes on the jetpack and lit seams, and a Mk3 near-black, layered
+again and lit in its rarity's colour: outlined shoulder plates and lit
+slats on the jetpack, every blade of the wings, and bands round the boots
+(`RigModel.tier_look`).
 
 Wings never glide faster by tier (Caleb's call): every tier cruises at 20 m/s
 and dives at 30, so a bike stays faster over a long run, and only a Mk3's

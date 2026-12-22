@@ -525,6 +525,11 @@ func _colours(material: Material, arrays: Array, mark := SUIT_MARK) -> PackedCol
 		if image != null and not uv_list.is_empty():
 			for i in v.size():
 				out[i] = colour * _texel(image, uv_list[i])
+		if _param_float(sm, "vertex_paint", 0.0) > 0.5 and arrays[Mesh.ARRAY_COLOR] != null:
+			# Painted in its vertices (`RigModel`).
+			var painted: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for i in v.size():
+				out[i] = Color(colour * painted[i], colour.a)
 		return out
 	# A person's: the shader's own steps, in linear light.
 	var base_l := base.srgb_to_linear()

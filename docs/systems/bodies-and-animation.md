@@ -368,8 +368,8 @@ date in the same PR.
   pack's back corner instead, gun right and long blade left, turned back
   behind the shoulder blade so it never covers the arm (Caleb's call:
   mounts smooth and out of the way), leaning out in a slight V, so the
-  heat gauge on its back stays in view; a wing pack's rails stand on
-  fairings behind its wing slots: the rig model's "MountL/R" markers, and
+  heat gauge on its back stays in view; the rail is a flush
+  lock strip on the pack's own back face: the rig model's "MountL/R" markers, and
   the skin rests the weapon's near side on the rail; an empty rail has
   nothing sticking out), a
   sidearm muzzle down on the right hip, and a one-handed blade on the left
