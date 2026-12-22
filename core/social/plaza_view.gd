@@ -255,9 +255,9 @@ func _process(delta: float) -> void:
 	_notice.visible = _notice_left > 0.0
 
 	var portal := portal_at(raid, me.global_position)
-	_prompt.text = prompt_for(portal, routes, tour_closed)
+	_prompt.text = Hud.with_keys(prompt_for(portal, routes, tour_closed))
 	if portal != null and str(portal.get_meta("destination", "")).begins_with("muster:"):
-		_prompt.text = muster_prompt(str(portal.get_meta("destination", "")).trim_prefix("muster:"), social)
+		_prompt.text = Hud.with_keys(muster_prompt(str(portal.get_meta("destination", "")).trim_prefix("muster:"), social))
 	_light_arch(portal)
 	_tick_gates(delta)
 	_tick_arrivals(delta)
@@ -569,7 +569,7 @@ func refresh_muster() -> void:
 		var label := node.get_node_or_null("Muster") as Label3D
 		var world := Worlds.get_world(str(node.get_meta("world_id", "")))
 		if label != null and world != null:
-			label.text = muster_text(world, heading.get(world.id, []), muster)
+			label.text = Hud.with_keys(muster_text(world, heading.get(world.id, []), muster))
 
 
 ## What using a gate's console does for this player: "join" (list them),

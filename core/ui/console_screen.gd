@@ -100,10 +100,10 @@ func _ready() -> void:
 	head.name = "Head"
 	frame.add_child(head)
 	var names := VBoxContainer.new()
-	names.add_theme_constant_override("separation", -4)
+	names.add_theme_constant_override("separation", 3)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(names)
-	_crumb = _label(crumb.to_upper(), 13, TerminalStyle.CYAN)
+	_crumb = _label(crumb.to_upper(), 15, TerminalStyle.CYAN)
 	_crumb.add_theme_font_override("font", TerminalStyle.spaced_font(3))
 	names.add_child(_crumb)
 	_title = _label(title.to_upper(), 34, TerminalStyle.AMBER)
@@ -152,6 +152,8 @@ func _ready() -> void:
 	var way_out := TerminalStyle.key_hint("Esc", "Step away", TerminalStyle.AMBER)
 	step_away.add_child(way_out)
 	step_away.custom_minimum_size = way_out.get_combined_minimum_size() + Vector2(4, 0)
+	# In the middle of the button, so it stands in line with the keys beside it.
+	way_out.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	step_away.pressed.connect(func() -> void: closed.emit())
 	foot.add_child(step_away)
 	for added: Control in _order:
@@ -294,7 +296,7 @@ func _rebuild_rail() -> void:
 	for p: Control in _offered:
 		var g: String = _pages[p]["group"]
 		if grouped and g != group and g != "":
-			var heading := _label(g.to_upper(), 12, TerminalStyle.CYAN.darkened(0.2))
+			var heading := _label(g.to_upper(), 14, TerminalStyle.CYAN)
 			heading.add_theme_font_override("font", TerminalStyle.spaced_font(3))
 			_rail.add_child(heading)
 		group = g
