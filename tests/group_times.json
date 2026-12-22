@@ -359,5 +359,12 @@
 	"travel_online": 34.7,
 	"vehicle_toys_online": 13.9,
 	"vehicle_toys": 5.5,
-	"weapon_ability": 20.0
+	"weapon_ability": 20.0,
+	"astra_models": 0.1,
+	"boosts": 1.2,
+	"credential": 0.2,
+	"crowd_rest": 0.1,
+	"jetpack_technique": 3.6,
+	"launch_items_lore": 0.0,
+	"worn_share": 2.7
 }
