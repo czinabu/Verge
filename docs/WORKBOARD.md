@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: Feet no longer slide over the ground on strafes, starts, stops and turning back: a foot holds its spot and steps (`tests/foot_plant_tests.gd`). Rules in `docs/systems/bodies-and-animation.md`; film in the project folder `animation/feet-hold/`.
 - 2026-12-22: Player animation made fluid: feet step round on a turn, no chest shake in punches, and sword blows, the roll, the kick and the heal flow instead of snapping. PR #683. Measured by the new `tests/anim_bench.tscn`; rules in `docs/systems/bodies-and-animation.md`.
 - 2026-12-22: Concourse in pale stone (Caleb's pick from Gemini's two looks, "Grand Terminal" plus the other look's lit trees and climbing plants): one drawn floor, fluted walls, bronze lamps, new trees, benches and fountain. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/`. PR #679.
 - 2026-12-22: Ashfront's "buried front" look, Cinder Gate's yard to the mouth of the Works and the same kit on all four gates: warm grey ash over dark earth, drifts, tyre trails, an iron and chain gate, dug-in yards, a boarded factory, rusted tanks. Built from Gemini's paint-overs (Caleb picked look A with look B's gate); before, concept and after pictures in the project folder `ashfront-art-slice/`. Rules in `docs/systems/marsh-and-ashfront.md`. PR #680.
