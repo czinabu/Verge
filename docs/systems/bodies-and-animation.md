@@ -422,6 +422,23 @@ date in the same PR.
   square up after a moment's rest. The hips take `step_round_hips` of the
   turn between. A blow squares them up under it, and setting off,
   a roll, a jump or a crouch lets go of the plant. View only: the actor turns at once, as it always did.
+- A foot on the ground holds the spot it came down on (`Locomotion`,
+  "PlantFeet", `_plant_feet`, after every other pose of the legs): the clips
+  only carry a foot evenly at the pace and heading they were made for, so on
+  a strafe, setting off, pulling up or turning back the feet slid over the
+  floor with the body. Down (its heel or ball within `plant_low` of the
+  floor) a foot stays put, its heel rising over the ball at the leg's full
+  reach, until the pose lifts it or leaves it `plant_most` behind; then it
+  steps to the pose, lifted `plant_step_lift` if the pose does not lift it,
+  and lands a share of what it trailed ahead (`plant_ahead`), so the next
+  hold passes under the body. Of two feet down only one lets go at a time.
+  It lets the feet be in the air, a roll, a kick, a slide, a ride, a keyed
+  blow's own footwork, on a body posed less than every frame, and on one
+  shown running where it stands (`_plant_stuck`: a test that holds the actor
+  in place measures the clip alone). A steady run is left as keyed. View
+  only. Checked by `tests/foot_plant_tests.gd`; `anim_bench.tscn -- --feet`
+  prints each foot frame by frame, and `visual_check.tscn -- <dir>
+  --foot-plant-only` films it over a ruled floor.
 - Nothing jumps from one pose to the next. The rule for a change of pose is
   the one Gears of War's animators call inertialization: go to the new pose
   at once and let the leftover of the old one die away, never wait on a
@@ -787,7 +804,9 @@ date in the same PR.
   katana keeps its held-ready hold (ridden, its off arm folded in).
   Once both arms have reached, an elbow still inside is swung round its
   shoulder-to-wrist line out of it (`_swivel_clear`), the wrist kept as it
-  was. Measure the real meshes with `--swing-clip-only` (every melee
+  was. In a fight it looks all the way round for the nearest swing that
+  clears it, not only as far as it can swing in a frame: a swing left from
+  the start of a cut held the arm in the armor on the way out. Measure the real meshes with `--swing-clip-only` (every melee
   weapon, frame and swing, frame by frame; the skin is read in the
   skeleton's modified pose, inside `skeleton_updated`); compare with the
   arms left alone through `--moves-only armor=frame_bulwark noclear`;

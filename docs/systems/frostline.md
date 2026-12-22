@@ -232,6 +232,12 @@ date in the same PR.
   itself hardly shows, and its cables run down the rock. Check with
   `--frost-walk-only` (`tests/visual/frost_walk.gd`: fixed views from the
   portal's exit to the Mouth Beacon; `--walk` for the walk's frames).
+- The far land (`far_land`) starts on the map's own edge all round and
+  takes `FAR_BLEND` to become the planet's mountains (`PlanetTerrain.meet`):
+  the edge is some 60 m lower at the river mouth than past the walls, so
+  land raised to one height all round (`FAR_RIM`) hung in the sky there.
+  Check with `--frost-mouth-only` (`tests/visual/frost_mouth.gd`);
+  `tests/frostline_far_land_tests.gd` holds it.
 - Storm Break, Frostline's sky and light (Caleb's pick from Gemini's two
   looks, with the other look's lamp glow and ice reflections): a cold
   overcast day, never a ski slope. The glacier's sky is storm cloud

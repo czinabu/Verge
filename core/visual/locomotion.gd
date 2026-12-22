@@ -409,6 +409,46 @@ var phone_weight := 0.0
 ## `phone_pose` (left at `phone_at` on a body without arms).
 var phone_in_hand := Vector3.ZERO
 
+## A foot on the ground holds the spot it came down on ("PlantFeet",
+## `_plant_feet`): the clips carry a foot evenly under the body only at the
+## pace and heading they were made for, so on a strafe, setting off, pulling
+## up or turning back the feet slid over the floor with the body. A foot is
+## read by its ball. It is down within `plant_low` m of the ground and up
+## past `plant_high`. Down, it stays put until the pose lifts it, or until
+## the pose has gone `plant_most` m from it; with both down, the one further
+## behind lets go at `plant_soft`. Let go, it steps to where the pose has it
+## in `plant_step_time` s, lifted `plant_step_lift` m if the pose does not
+## lift it itself, and comes down ahead of the pose by `plant_ahead` of how
+## far behind it was left (at most `plant_ahead_most` m), so the next hold
+## passes under the body rather than trailing it. Standing, a foot left over `plant_rest` m off
+## its place steps in. View only, from the pose, so every machine agrees.
+var plant_low := 0.022
+var plant_high := 0.045
+var plant_soft := 0.14
+var plant_most := 0.38
+## A foot coming down holds once the pose has it under this pace (m/s), or
+## has kept it on the ground this long (s).
+var plant_pace := 3.5
+var plant_wait := 0.045
+var plant_step_time := 0.15
+var plant_step_lift := 0.07
+var plant_ahead := 0.5
+var plant_ahead_most := 0.2
+var plant_rest := 0.04
+## The most a heel comes up over a planted ball at the leg's full reach.
+var plant_heel := 0.6
+var plant_heel_rate := 7.0
+## How hard a foot let go is drawn back to the pose (a second).
+var plant_pull := 22.0
+## False on a body posed less than every frame (`WeaponArm.fine`), where a
+## foot is a few pixels.
+var plant_fine := true
+var _plant_delta := 0.0
+var _plant_level := 0.0
+var _plant_here := Vector3.ZERO
+var _plant_stuck := 0.0
+var _plants: Array[Plant] = [Plant.new(), Plant.new()]
+
 var _roots: Array[int] = []
 var _spine: Array[int] = []
 var _overlay_anim: Animation
@@ -854,6 +894,10 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	planted.name = "StepRound"
 	planted.run = _step_round_pose
 	skeleton.add_child(planted)
+	var holding := WeaponArm.Hook.new()
+	holding.name = "PlantFeet"
+	holding.run = _plant_feet
+	skeleton.add_child(holding)
 	var seated := WeaponArm.Hook.new()
 	seated.name = "RidePose"
 	seated.run = _ride_pose
@@ -1071,7 +1115,7 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 		return {}
 	var goal: float = speed if target_speed < 0.0 else target_speed
 	var walk_cutoff: float = (gaits["walk"] as Vector3).length() * walk_ceiling if gaits.has("walk") else 0.0
-	if goal < move_threshold and speed < walk_cutoff * 0.6 and current in ["run", "sprint", "move_gun"]:
+	if goal < move_threshold and speed < walk_cutoff * 0.6 and current != "walk":
 		return {}
 	var walking: bool = gaits.has("walk") and speed < (walk_cutoff * 1.08 if current == "walk" else walk_cutoff) \
 			and (current == "walk" or goal < walk_cutoff) and goal >= move_threshold
@@ -1128,6 +1172,7 @@ func update(delta: float) -> void:
 	var local := actor.global_basis.orthonormalized().inverse() * actor.velocity
 	velocity = velocity.lerp(local, 1.0 - exp(-velocity_follow * delta))
 	_still_delta += delta
+	_plant_delta += delta
 	_run_lean = lerpf(_run_lean, _run_lean_wanted(), 1.0 - exp(-run_lean_rate * 2.0 * delta))
 	_stride_lean_w = move_toward(_stride_lean_w, 0.0 if _sprint_clip() else 1.0, 5.0 * delta)
 	_cut_lean = lerpf(_cut_lean, _cut_lean_wanted(delta), 1.0 - exp(-cut_lean_rate * delta))
@@ -3075,6 +3120,197 @@ func _step_round_pose() -> void:
 		skeleton.set_bone_global_pose(leg[0], thigh)
 		_reach(leg, goal.origin)
 		skeleton.set_bone_global_pose(leg[2], goal)
+
+
+## One foot's hold on the ground (`_plant_feet`).
+class Plant extends RefCounted:
+	var down := false
+	## Where the ball of the foot stands, in the world.
+	var at := Vector3.ZERO
+	## How far the foot is shown from where the pose has it, along the ground.
+	var off := Vector3.ZERO
+	## How fast `off` changes (m/s): a foot let go carries on from standing
+	## still, rather than being at the pose's speed at once.
+	var pull := Vector3.ZERO
+	## How far along the step back to the pose is (0..1), how far it had to
+	## go, and how high it is lifted for it now.
+	var step := 1.0
+	var far := 0.0
+	## How far ahead of the pose it lands, seconds of the travel.
+	var lead := 0.0
+	var lift := 0.0
+	## How long the pose has had it on the ground, seconds.
+	var low_for := 0.0
+	## True while the pose only carries the foot along on the ground, so the
+	## step has to be made for it.
+	var dragged := false
+	## How far the heel is up over the ball (radians, `_stand_on`), and
+	## whether the leg is at the end of its reach.
+	var heel := 0.0
+	var spent := false
+	## Where the pose had the ball last frame, in the world, and its pace.
+	var was := Vector3.INF
+	var pace := Vector3.ZERO
+
+	func let_go(low: bool) -> void:
+		down = false
+		dragged = low
+		far = off.length()
+		# Where the hold hardly moved the foot, its clip lifts it as keyed.
+		pull = -pace * clampf(far / 0.2, 0.0, 1.0)
+		step = 0.0
+
+
+func _can_plant() -> bool:
+	return plant_fine and not actor.is_dead and actor.vehicle == null and actor.airborne_time <= 0.0 \
+			and actor.slide_low <= 0.001 and actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 \
+			and actor.vault_left <= 0.0 and skid_weight <= 0.001 and legs_owned <= 0.001 and clip_legs <= 0.001 \
+			and not kneeling() and _emote_now()[0] == ""
+
+
+## Holds each foot that is down where it came down (see `plant_low`).
+func _plant_feet() -> void:
+	var delta := _plant_delta
+	_plant_delta = 0.0
+	if actor == null or _lead.size() != 3 or _trail.size() != 3 or _toes.size() != 2 or _toes[0] < 0 or _toes[1] < 0:
+		return
+	# Shown running where it stands (its place held, or its states late), a
+	# body goes nowhere for its feet to be left behind.
+	var here := actor.global_position
+	var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
+	var went := Vector2(here.x - _plant_here.x, here.z - _plant_here.z).length()
+	if delta > 0.0:
+		_plant_here = here
+		_plant_stuck = _plant_stuck + delta if speed > move_threshold and went < speed * delta * 0.25 else 0.0
+	var holds := _can_plant() and _plant_stuck < 0.1
+	if not holds and _plants[0].off == Vector3.ZERO and _plants[1].off == Vector3.ZERO:
+		for plant in _plants:
+			plant.down = false
+			plant.was = Vector3.INF
+		return
+	var to_world := skeleton.global_transform
+	var legs := [_lead, _trail]
+	var balls: Array[Vector3] = []
+	var over: Array[float] = []
+	for i in 2:
+		balls.append(to_world * skeleton.get_bone_global_pose(_toes[i]).origin)
+		# Its lowest point, heel or ball, over where that is standing flat.
+		var heel: int = legs[i][2]
+		over.append(minf(balls[i].y - (to_world * skeleton.get_bone_global_rest(_toes[i]).origin).y,
+				(to_world * skeleton.get_bone_global_pose(heel).origin).y - (to_world * skeleton.get_bone_global_rest(heel).origin).y))
+	# A stance whose feet stand a little over the floor (a gun's stand, on
+	# the old bodies' wide legs) still stands on them.
+	var still := Vector2(actor.velocity.x, actor.velocity.z).length() < 0.05
+	if still and _plants[0].pace.length() < 0.05 and _plants[1].pace.length() < 0.05:
+		_plant_level = clampf(minf(over[0], over[1]), 0.0, 0.06)
+	elif not still:
+		_plant_level = move_toward(_plant_level, 0.0, 0.12 * delta)
+	over[0] -= _plant_level
+	over[1] -= _plant_level
+	if delta > 0.0:
+		var carried := actor.get_platform_velocity() * delta
+		for i in 2:
+			_advance_plant(i, balls[i], over[i], over[1 - i], carried, holds, delta)
+	for i in 2:
+		var plant := _plants[i]
+		if plant.off == Vector3.ZERO and plant.lift <= 0.0 and plant.heel <= 0.0:
+			continue
+		var shift := to_world.basis.inverse() * (plant.off + Vector3.UP * maxf(plant.lift - maxf(over[i], 0.0), 0.0))
+		_stand_on(legs[i], _toes[i], shift, plant, delta)
+
+
+func _advance_plant(i: int, ball: Vector3, over: float, beside: float, carried: Vector3, holds: bool, delta: float) -> void:
+	var plant := _plants[i]
+	var other := _plants[1 - i]
+	var moved := ball - plant.was if plant.was != Vector3.INF else Vector3.ZERO
+	plant.was = ball
+	if not holds or moved.length() > 1.0:
+		# In the air, rolling, or put somewhere else: the pose has the feet.
+		plant.down = false
+		plant.step = 1.0
+		plant.lift = 0.0
+		plant.pull = Vector3.ZERO
+		plant.off = plant.off * exp(-20.0 * delta) if moved.length() <= 1.0 and plant.off.length() > 0.004 else Vector3.ZERO
+		return
+	plant.pace = Vector3(moved.x, 0.0, moved.z) / delta
+	plant.low_for = plant.low_for + delta if over < plant_low * 1.5 else 0.0
+	if plant.down:
+		plant.at += carried
+		plant.off = Vector3(plant.at.x - ball.x, 0.0, plant.at.z - ball.z)
+		var behind := plant.off.length()
+		var spare := other.down and behind >= other.off.length()
+		var lifting := over > plant_high or (over > plant_low and moved.y > 0.004 and (not other.down or over > beside + 0.01))
+		if lifting or _foot_step[i] >= 0.0 or behind > plant_most or plant.spent \
+				or (spare and behind > (plant_soft if plant.pace.length() > 0.05 else plant_rest)):
+			plant.let_go(not lifting)
+			var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
+			plant.lead = clampf((behind - plant_soft * 0.7) * plant_ahead, 0.0, plant_ahead_most) / speed if speed > 1.0 else 0.0
+		else:
+			plant.lift = 0.0
+			return
+	plant.step = minf(plant.step + delta / plant_step_time, 1.0)
+	var going := Vector3(actor.velocity.x, 0.0, actor.velocity.z)
+	var goal := going * plant.lead
+	# The body pulling up, the foot never swings back the way it came.
+	var along := plant.pace.normalized()
+	plant.pull += along * maxf(-plant.pace.length() - plant.pull.dot(along), 0.0)
+	# A critically damped spring, stepped exactly so a long frame is safe.
+	var gap := plant.off - goal
+	var push := (plant.pull + gap * plant_pull) * delta
+	var fade := exp(-plant_pull * delta)
+	plant.off = goal + (gap + push) * fade
+	plant.pull = (plant.pull - push * plant_pull) * fade
+	plant.lift = sin(plant.step * PI) * plant_step_lift * clampf(plant.far / 0.2, 0.3, 1.0) if plant.dragged else 0.0
+	# A foot its clip lifted is down as soon as the clip has it down.
+	if plant.step >= (1.0 if plant.dragged else 0.6):
+		plant.lift = 0.0
+		if _foot_step[i] < 0.0 and (plant.low_for > plant_wait or (over < plant_low and (plant.dragged or plant.pace.length() < plant_pace))):
+			plant.down = true
+			plant.dragged = false
+			plant.at = ball + plant.off
+
+
+## Moves a [thigh, shin, foot] leg's foot by `shift` (skeleton space), the
+## knee bending as it did. Further than the leg reaches (or than the pose had
+## it), the heel comes up over the ball of the foot, as a trailing foot's does.
+func _stand_on(leg: Array[int], toe: int, shift: Vector3, plant: Plant, delta: float) -> void:
+	var foot := skeleton.get_bone_global_pose(leg[2])
+	var hip := skeleton.get_bone_global_pose(leg[0]).origin
+	var most := maxf(_leg_length(leg) * settle_reach, hip.distance_to(foot.origin))
+	var ball := skeleton.get_bone_global_pose(toe).origin + shift
+	foot.origin += shift
+	var up := (skeleton.global_basis.inverse() * Vector3.UP).normalized()
+	var sole := ball - foot.origin
+	var ahead := (skeleton.global_basis.inverse() * actor.global_basis * Basis(Vector3.UP, twist) * Vector3.FORWARD).normalized()
+	var side := up.cross(ahead).normalized()
+	var want := 0.0
+	if hip.distance_to(foot.origin) > most:
+		var low := 0.0
+		var high := plant_heel
+		for pass_ in 6:
+			want = (low + high) * 0.5
+			if hip.distance_to(ball - Basis(side, want) * sole) > most:
+				low = want
+			else:
+				high = want
+	plant.spent = want > plant_heel * 0.9
+	if want > 0.0 and not plant.down:
+		# The step was already as long as the leg: no further ahead.
+		plant.lead = 0.0
+	plant.heel = move_toward(plant.heel, want, plant_heel_rate * delta)
+	if plant.heel > 0.0:
+		var roll := Basis(side, plant.heel)
+		foot = Transform3D(roll * foot.basis, ball - roll * sole)
+	if hip.distance_to(foot.origin) > most:
+		foot.origin = hip + (foot.origin - hip).normalized() * most
+	# A leg the pose has all but straight says little about which way its
+	# knee bends: then it bends ahead, over the toes.
+	var knee := skeleton.get_bone_global_pose(leg[1]).origin - hip
+	var line := (skeleton.get_bone_global_pose(leg[2]).origin - hip).normalized()
+	var bow := knee - line * line.dot(knee)
+	bow += ahead * _leg_length(leg) * 0.12 * clampf(shift.length() * skeleton.global_basis.get_scale().y / 0.25, 0.0, 1.0)
+	_reach(leg, foot.origin, bow)
+	skeleton.set_bone_global_pose(leg[2], foot)
 
 
 ## Turns the whole falling body (`death_turn`, eased in over

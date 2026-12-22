@@ -80,6 +80,9 @@ var _follow: PackedStringArray = []
 ## Parts of the pose left out, to find what a snap comes from (`--off
 ## limits,clear`, or a hook's own name).
 var _off: PackedStringArray = []
+## `--feet` prints each foot frame by frame: how high its ankle is over where
+## it stands (cm), how fast it goes over the ground (m/s) and which clip plays.
+var _feet_lines := false
 
 
 func _ready() -> void:
@@ -87,6 +90,7 @@ func _ready() -> void:
 	Look.enabled = true
 	_follow = _arg(args, "--trace", "").split(",", false)
 	_off = _arg(args, "--off", "").split(",", false)
+	_feet_lines = args.has("--feet")
 	var out := {}
 	for kit: String in _arg(args, "--kits", ",".join(KITS.keys())).split(","):
 		out[kit] = await _kit(kit, _arg(args, "--only", ""))
@@ -260,6 +264,7 @@ func _note() -> void:
 	_last = now
 	_speed = speed
 	var feet := []
+	var steps := ""
 	for i in 2:
 		var at := _sk.global_transform * _sk.get_bone_global_pose(_ids[7 + i]).origin
 		feet.append(at)
@@ -267,9 +272,16 @@ func _note() -> void:
 			_low[i] = minf(_low[i], at.y - _p.global_position.y)
 		if _watch and _feet_last.size() == 2 and _p.airborne_time <= 0.0:
 			var was: Vector3 = _feet_last[i]
+			var over := Vector2(at.x - was.x, at.z - was.z)
+			steps += "%s up %5.1f goes %5.1f %5.1f | " % ["LR"[i], (at.y - _p.global_position.y - _low[i]) * 100.0, over.x * 60.0, over.y * 60.0]
 			if at.y - _p.global_position.y < _low[i] + 0.03 and absf(at.y - was.y) < 0.012:
 				_r["skate"] += Vector2(at.x - was.x, at.z - was.z).length()
 	_feet_last = feet
+	if _feet_lines and steps != "":
+		var worn: Node = _p.get_node("Skin")
+		print("    f%-3d %s body %5.1f %5.1f  %s x%.2f stride %.2f twist %.2f" % [_frame, steps, _p.velocity.x, _p.velocity.z, worn._current,
+				worn._player.speed_scale * worn._player.get_playing_speed() / maxf(worn._player.speed_scale, 0.001), worn.locomotion.stride, worn.locomotion.twist],
+				" ".join(worn.locomotion._plants.map(func(f: Variant) -> String: return " %s %.0f/%.0f" % ["held" if f.down else "free", f.off.length() * 100.0, rad_to_deg(f.heel)])))
 
 
 func _frames(n: int) -> void:

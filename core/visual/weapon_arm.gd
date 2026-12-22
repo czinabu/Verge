@@ -2588,10 +2588,14 @@ func _swivel_clear() -> void:
 			elif here > 0.0:
 				# The nearest turn from where it is that clears it, the way
 				# it turned last first, as far as it can swing in a frame;
-				# else the clearest of those.
+				# else the clearest of those. In a fight all the way round:
+				# a swing wound up at the start of a cut held the arm in the
+				# armor on the way out of it, the clear side out of reach.
 				var side := signf(now) if now != 0.0 else 1.0
 				var best := here
 				var reach := mini(ceili(clear_swivel_rate * dt / clear_swivel_step), 10)
+				if _quick():
+					reach = ceili((clear_swivel_max + absf(now)) / clear_swivel_step)
 				for k in range(1, reach + 1):
 					var found := false
 					for sign: float in [side, -side]:

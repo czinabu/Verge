@@ -27,8 +27,15 @@ extends RefCounted
 ##     the relief survives inside it (0 flat, 1 all), rim, rim_ramp: the
 ##     rising ground past it
 ##   craters, crater_radius (Vector2), crater_depth
+##
+## `meet` joins far land to a map whose edge is not one height all round.
 
 var recipe: Dictionary
+## The map this land runs on from (`meet`): its own height, half its width,
+## and how far past its edge the land takes to become the recipe's.
+var _map_height := Callable()
+var _map_half := 0.0
+var _map_blend := 1.0
 var _base := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
 var _mask := FastNoiseLite.new()
@@ -64,8 +71,31 @@ func _init(p_recipe: Dictionary, seed_value: int) -> void:
 				rng.randf_range(radius.x, radius.y), float(recipe.get("crater_depth", 3.0)) * rng.randf_range(0.6, 1.2)))
 
 
-## The planet's ground at (x, z). Thread safe.
+## Starts this land at the map's own edge: `map_height(x, z)` is the ground
+## of the square map reaching `half` from its middle, and the land leaves
+## that height over `blend` metres past the edge. Without it, land raised to
+## meet a map's mountains hangs in the sky wherever its edge is lower.
+func meet(map_height: Callable, half: float, blend: float) -> void:
+	_map_height = map_height
+	_map_half = half
+	_map_blend = blend
+
+
+## The planet's ground at (x, z). Thread safe (as is a map's own height
+## given to `meet`, if it only reads).
 func height_at(x: float, z: float) -> float:
+	if not _map_height.is_valid():
+		return _recipe_height(x, z)
+	var past := maxf(absf(x), absf(z)) - _map_half
+	if past >= _map_blend:
+		return _recipe_height(x, z)
+	var edge := float(_map_height.call(clampf(x, -_map_half, _map_half), clampf(z, -_map_half, _map_half)))
+	if past <= 0.0:
+		return edge
+	return lerpf(edge, _recipe_height(x, z), smoothstep(0.0, _map_blend, past))
+
+
+func _recipe_height(x: float, z: float) -> float:
 	var r := recipe
 	var p := Vector2(x, z)
 	var warp := float(r.get("warp", 0.0))
