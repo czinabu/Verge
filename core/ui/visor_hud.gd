@@ -1123,7 +1123,7 @@ func _layer_key(part: String, p: Actor, marks: Array[Dictionary]) -> Array:
 					key.append(_time)
 		"scope":
 			key.append([snappedf(p.global_position.x, 0.25), snappedf(p.global_position.z, 0.25),
-					snappedf(bearing(p.cmd.yaw), 0.1), squad.size()])
+					snappedf(bearing(p.cmd.yaw), 0.1), squad.size(), _card_over_scope()])
 			for mark in marks:
 				key.append([mark.kind, snappedf(mark.at.x, 0.5), snappedf(mark.at.z, 0.5)])
 			for place in scope_places(p):
@@ -2256,6 +2256,8 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 			_:
 				_c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -5), at + Vector2(5, 0), at + Vector2(0, 5),
 						at + Vector2(-5, 0)]), color)
+	if _card_over_scope():
+		return
 	# The rim's readouts: the squad on the lower left of it, the range on the right.
 	var lower := centre + Vector2(0.0, radius + 22.0)
 	if not squad.is_empty():
@@ -2263,6 +2265,12 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, 140.0)
 	_text(lower + Vector2(radius + 10.0, 0.0), "%d M" % roundi(scope_range), _lit(ink, 0.85),
 			HORIZONTAL_ALIGNMENT_RIGHT, 110.0)
+
+
+## True while the raised watch's card stands over the foot of the minimap, as
+## it does from behind the shoulder: the words there would land on its own.
+func _card_over_scope() -> bool:
+	return flat_shown() and controller != null and controller.wrist_raised
 
 
 ## Where a world point lands on the minimap, and whether it is within
