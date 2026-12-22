@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-22: Jetpack flying techniques: speed you keep, a dive burn on Shift + C and a last-second landing burn on Space (DESIGN.md "Techniques"). Boots, then wings, follow. Draft PR, needs full CI.
+- 2026-12-22: Flight rigs remodelled, angular and tactical in dark paint (Caleb's pick): flat slot thrusters, boot shells fitted to the leg, wings that unfold like a machine and fit whole in the pack, Mk1 to Mk3 each more advanced. Rules in `docs/systems/gear.md`; pictures in the project folder `flight-rigs/remodel/`.
 - 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
 - 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
@@ -38,6 +38,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Recently delivered
 
+- 2026-12-22: #672 jetpack flying techniques: speed you keep, a dive burn on Shift + C and a last-second landing burn on Space (DESIGN.md "Techniques"); boots, then wings, are next (Claude).
 - 2026-12-22: Frostline world-art slice, direction B "shattered basalt" (Caleb's pick; A dropped), river-mouth portal exit to the Mouth Beacon, layout unchanged: built in PR #670 with the first heater hut as the landmark. Rules in `docs/systems/frostline.md`; before and after views in the project folder `frostline-art-slice/`. Also fixes flight rigs sinking into armor. Reference-PC frame times within budget; the slow game tick is the muzzle flash (about 9 ms a shot, on main too), for its own PR.
 - 2026-12-22: Gemini concept paint-overs for the Frostline slice, direction B "Shattered Basalt" (4 frames matched to the before shots; brief in `frostline-art-slice/gemini_brief.md`). Direction A dropped (Gemini).
 - 2026-12-20: #666 hand warmers, warming drinks and stamina drinks with a crash (`Boosts`, `docs/systems/boosts.md`), from Gemini's consumables design (Claude).

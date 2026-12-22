@@ -370,51 +370,6 @@ func _solid(p: Vector3) -> bool:
 	return false
 
 
-## How much a ring round an upright axis through `centre`, from `low` to
-## `high`, with radius `rx` across and `rz` front to back inside, must be
-## widened to stand `clear` off everything inside it there: a scale across
-## and one front to back (each at least 1), the least that clears, so a leg
-## deeper than it is wide widens it front to back. Only what is within
-## `reach` of the axis counts (not the other leg).
-func widen(centre: Vector3, low: float, high: float, rx: float, rz: float, clear: float, reach := 0.13) -> Vector2:
-	var near := _near_axis(centre, low, high, reach)
-	var s := Vector2.ONE
-	for pass_i in 8:
-		var moved := false
-		for d in near:
-			# Out from the axis by `clear`, against the ring as widened so far.
-			var o := d + d.normalized() * clear if d.length() > 0.0001 else d
-			var a := o.x / (rx * s.x)
-			var b := o.y / (rz * s.y)
-			if a * a + b * b <= 1.0:
-				continue
-			moved = true
-			# Widen the way that point leans: across, or front to back.
-			if absf(a) >= absf(b):
-				s.x = maxf(s.x, absf(o.x) / (rx * sqrt(maxf(1.0 - minf(b * b, 0.5), 0.0001))))
-			else:
-				s.y = maxf(s.y, absf(o.y) / (rz * sqrt(maxf(1.0 - minf(a * a, 0.5), 0.0001))))
-		if not moved:
-			break
-	return s
-
-
-## The middle of what stands round an upright axis through `centre`, from
-## `low` to `high` and within `reach` of it (a leg and anything on it), as
-## an offset across and front to back from the axis: where a ring round it
-## is centred to sit close all round (a boot's cuff, `widen`).
-func middle_round(centre: Vector3, low: float, high: float, reach := 0.13) -> Vector2:
-	var near := _near_axis(centre, low, high, reach)
-	if near.is_empty():
-		return Vector2.ZERO
-	var lo := near[0]
-	var hi := near[0]
-	for d in near:
-		lo = Vector2(minf(lo.x, d.x), minf(lo.y, d.y))
-		hi = Vector2(maxf(hi.x, d.x), maxf(hi.y, d.y))
-	return (lo + hi) * 0.5
-
-
 ## How far everything round an upright axis through `centre`, from `low` to
 ## `high` and within `reach` of it, goes out toward each of `facets` even
 ## directions, the first ahead (-Z), then round by the right: what a shell
@@ -430,16 +385,6 @@ func reach_round(centre: Vector3, low: float, high: float, facets: int, reach :=
 			far = maxf(far, d.dot(way))
 		out.append(far)
 	return out
-
-
-## How far back (+Z) of an upright axis through `centre` anything reaches
-## from `low` to `high` up, within `reach` of it: where a piece hung behind
-## a leg (a boot's heel thruster) must stand behind.
-func back_of(centre: Vector3, low: float, high: float, reach := 0.13) -> float:
-	var back := 0.0
-	for d in _near_axis(centre, low, high, reach):
-		back = maxf(back, d.y)
-	return back
 
 
 ## Everything (the outside and the legs) from `low` to `high` up and within

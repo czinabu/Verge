@@ -1,6 +1,6 @@
 extends Node
-## Finds where worn gear cuts into the armor or the body: a real body in a
-## world wearing each armor frame (and none) with each flight rig, weapons
+## Finds where worn gear cuts into the armor or the body: a real body on
+## the Test Range wearing each armor frame (and none) with each flight rig, weapons
 ## put away where they are worn (slung on the back or a rig's rails, a
 ## sidearm and a blade on the hips), a backpack and a helmet clipped to the
 ## belt, all as `ActorSkin` hangs them. Every piece of gear is tested against
@@ -52,7 +52,7 @@ func _ready() -> void:
 	_clip = ClipCheck.new()
 	var raid := Raid.new()
 	add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, [Loadout.BARE])
+	raid.start(Worlds.get_world("range"), 42, [Loadout.BARE])
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var bodies := _bodies(raid, builds)
@@ -92,31 +92,20 @@ func _ready() -> void:
 	get_tree().quit(1 if total > 0 or missing > 0 else 0)
 
 
-## One standing body of each build, everyone else out of the way.
+## One standing body of each build.
 func _bodies(raid: Raid, builds: Array) -> Dictionary:
 	var out := {}
-	var all: Array = [raid.player]
-	all.append_array(raid.bots)
-	for a: Variant in all:
-		if not is_instance_valid(a):
-			continue
-		var actor := a as Actor
-		var brain := actor.get_node_or_null("Brain")
-		if brain:
-			brain.set_physics_process(false)
-		var skin: Node = actor.get_node_or_null("Skin")
-		var build: String = str(skin._appearance.get("build", "")) if skin else ""
-		if skin and build in builds and not out.has(build) and skin._def.get("frame", "") == "" \
-				and (actor == raid.player or skin._def.has("people")):
+	for build: String in builds:
+		var actor := Actor.new()
+		actor.set_meta("appearance", {"build": build})
+		raid.add_child(actor)
+		actor.global_position = raid.player.global_position + Vector3(2.0 + 2.0 * out.size(), 0.5, 0)
+		# Nothing ends it partway through.
+		actor.protected_left = 1.0e9
+		actor.cmd.aim_dir = -actor.global_basis.z
+		Look.dress_actor_now(actor)
+		if actor.get_node_or_null("Skin") != null:
 			out[build] = actor
-			# Nothing (a shell landing near) ends it partway through.
-			actor.protected_left = 1.0e9
-			actor.cmd.yaw = actor.rotation.y
-			actor.cmd.pitch = 0.0
-			actor.cmd.aim_dir = -actor.global_basis.z
-		else:
-			actor.global_position += Vector3(0, -300, 0)
-			actor.set_physics_process(false)
 	return out
 
 

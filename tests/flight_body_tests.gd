@@ -92,17 +92,26 @@ static func _test_jet_stance(t: Node) -> void:
 	skin.free()
 
 
-## The wings open like a bird's: out of the slot swept back along the flank,
-## then forward to their spread; and tuck back in for a dive or a climb.
+## The wings open joint by joint: the arm swings out of the pack's side
+## first, the elbow still shut, then snaps straight, and the blades fan last;
+## and they tuck back in for a dive or a climb.
 static func _test_wing_fold(t: Node) -> void:
 	var wings := RigModel.build_back("wings_glide")
-	var tip := wings.get_node("WingR/Panel/TipLight") as Node3D
+	var tip := RigModel.wing_tip(wings, 1.0)
+	var elbow := wings.get_node("WingR/Panel/Fore") as Node3D
 	RigModel.set_wing_spread(wings, 1.0)
 	var spread := _in(wings, tip)
-	RigModel.set_wing_spread(wings, 0.45)
-	var opening := _in(wings, tip)
-	t.check(opening.y < spread.y - 0.3 and opening.x < spread.x - 0.2,
-			"half out, the wing is swept back along the flank, not slid straight out (%s against %s)" % [opening, spread])
+	RigModel.set_wing_spread(wings, 0.2)
+	var swinging := _in(wings, elbow)
+	RigModel.set_wing_spread(wings, 0.4)
+	var arm_out := _in(wings, elbow)
+	var shut := _in(wings, tip)
+	t.check(swinging.y < arm_out.y - 0.1 and arm_out.x > 0.35 and shut.x < arm_out.x,
+			"the arm swings up and out of the pack with its elbow shut (elbow %s, then %s, tip %s)" % [swinging, arm_out, shut])
+	RigModel.set_wing_spread(wings, 0.6)
+	var straight := _in(wings, tip)
+	t.check(straight.x > shut.x + 0.3 and straight.x < spread.x - 0.05,
+			"then the elbow opens, and the tip runs out last (%s, then %s)" % [straight, spread])
 	RigModel.set_wing_spread(wings, 1.0, 0.0, 0.0, 1.0)
 	var tucked := _in(wings, tip)
 	t.check(tucked.y < spread.y - 0.3 and tucked.x < spread.x - 0.3 and tucked.x > 0.25,
@@ -436,9 +445,12 @@ static func _test_flames_clear(t: Node) -> void:
 								# Along the cone, its radius narrowing to the tip.
 								var share := k / 8.0
 								var at := from.lerp(tip, share)
-								var radius := size.x * (1.0 - share) * fl.global_basis.x.length()
-								var d := minf(_to_segment(at, hip, knee), _to_segment(at, knee, ankle)) - radius - leg_radius
-								gap[0] = minf(gap[0], d))
+								# A slot's flame is flat: as wide as it is toward the leg.
+								for bone: Array in [[hip, knee], [knee, ankle]]:
+									var way := (Geometry3D.get_closest_point_to_segment(at, bone[0], bone[1]) - at)
+									var toward := way.normalized()
+									var radius := size.x * (1.0 - share) * Vector2(toward.dot(fl.global_basis.x), toward.dot(fl.global_basis.z)).length()
+									gap[0] = minf(gap[0], way.length() - radius - leg_radius))
 				skeleton.add_child(probe)
 				for i in 50:
 					p.velocity = forward * float(pose.get("speed", 0.0)) + Vector3.UP * float(pose.get("rise", 0.0))
@@ -508,12 +520,6 @@ static func _test_toes(t: Node) -> void:
 ## How thick a leg is taken to be round its bone line (metres), suit and
 ## armor included.
 const leg_radius := 0.075
-
-
-static func _to_segment(at: Vector3, a: Vector3, b: Vector3) -> float:
-	var ab := b - a
-	var share := clampf((at - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
-	return at.distance_to(a + ab * share)
 
 
 static func _range(values: PackedFloat32Array) -> float:

@@ -1313,7 +1313,7 @@ func bake_worn(root: Node3D) -> void:
 ## about what one does, where each with its own copies cost a draw for
 ## every piece. Only the meshes and materials set when this is called are
 ## shared: anything later set on a node (a storm accent, a cloak, a boot's
-## refitted cuff) is set on that node alone, as before. A part whose
+## refitted shell) is set on that node alone, as before. A part whose
 ## pieces differ from the first one's is left as it is. View only.
 func share_alike(part: Node3D, key: String) -> void:
 	if part == null or not enabled:
@@ -3850,6 +3850,10 @@ func _worn(source: BaseMaterial3D, wear: float, metal: float, finish := "", unit
 	mat.set_shader_parameter("base_color", source.albedo_color)
 	if source.emission_enabled:
 		mat.set_shader_parameter("emission_color", source.emission * source.emission_energy_multiplier)
+	if source.vertex_color_use_as_albedo and source.vertex_color_is_srgb:
+		# Painted in its vertices, their alpha saying what glows (`RigModel.paint`).
+		mat.set_shader_parameter("vertex_paint", 1.0)
+		mat.set_shader_parameter("vertex_glow", source.emission_energy_multiplier)
 	var dir := TEXTURES + "Metal063/"
 	mat.set_shader_parameter("grime_albedo", load(dir + "Color.jpg"))
 	mat.set_shader_parameter("grime_rough", load(dir + "Roughness.jpg"))
@@ -6768,7 +6772,7 @@ func _dress_rig_stand(model: Node3D, id: String) -> void:
 	if back:
 		back.position = Vector3(0, 1.36, 0.12)
 		if back.has_node("WingL"):
-			RigModel.set_wing_spread(back, 0.55)
+			RigModel.set_wing_spread(back, 1.0)
 		_weather_model(back, 0.5, 0.6)
 		model.add_child(back)
 	for side: float in [-1.0, 1.0]:
