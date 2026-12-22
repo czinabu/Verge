@@ -286,6 +286,25 @@ date in the same PR.
   `collision_tests.gd`; see it with `visual_check.tscn -- <dir>
   --ash-walk-only` (`--views 01_yard_out,08_tank`), which also prints each
   view's draws.
+- The light along the way in (Caleb's lighting pass, 22 Dec 2026,
+  `worlds/ashfront/lights.gd`): sodium floodlights on both faces of every
+  gate's beam, the glow each lamp hangs in the smoke, beams under the
+  Works' street lamps, one unburnt wreck smouldering by each gate's trail,
+  and a furnace glow the Forge stands against. Rules: warm light marks work
+  and fire, green stays only for safe ground, and the shade between stays
+  cool. Every glow on the map is one draw (`Look.halos`, `lamp_halo.gdshader`)
+  and every lamp beam another (`Look.trim("lamp_beam")`, merged cones); a new
+  lamp is one more entry in `glows` and `beams`, never a node of its own. The
+  lights cast no shadow and fade out with distance. `Look.show_lamp_glow`
+  hides both in a storm. A big fire-lit plume (`_smoke`) never stands by the
+  trail: its cards hang a red sheet over the view. Embers and near sparks
+  are thin orange streaks along their flight (`_streak`), since round dots
+  burnt out to white and read as snow. Loose ash snakes over the ground in
+  the ground's own shader (`blown` in `planet_ground.gdshader`, the
+  ashland's `"blown"`), so it lies on every rise and costs no draw. Checks:
+  `ashfront_lights_tests.gd`; see it with `--ash-walk-only`, which draws on
+  the High pick (a cloud machine otherwise starts on Lowest, with no fog,
+  bloom or bounce light).
 - Ashfront's buildings are modelled in Blender, from code
   (`tools/blender/build_buildings.py`, the kit in `tools/blender/buildings`):
   the Foundry's, Signal Hill's and the Breach's blocks (`block.py`: storeys,

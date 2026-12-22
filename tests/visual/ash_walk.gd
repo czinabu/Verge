@@ -3,12 +3,19 @@ extends RefCounted
 ## Cinder Gate's yard out through its gate to the mouth of the Works, with
 ## the Forge as the far landmark. Every view is fixed in world space so a
 ## later capture of new art shoots the same frames.
+## Drawn on the "High" graphics pick, the one players get (a cloud machine's
+## software renderer would start on "Lowest": no fog, bloom or bounce light).
 ## `--views a,b` picks some, `--settle 10` waits fewer frames a view.
 
 const AshMap := preload("res://worlds/ashfront/map.gd")
+const GameSettings := preload("res://core/settings/game_settings.gd")
+## The moment the sun's shafts are held at (s, their own clock).
+const SHAFT_TIME := 30.0
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	GameSettings.persist = false
+	GameSettings._use_graphics(GameSettings.GRAPHICS_HIGH)
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("ashfront"), 42)
@@ -21,6 +28,12 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	raid.war.intensity = 0.0
 	raid.war.set("scale", 0.0)
 	raid.map.get_node("WarMood").follow = 100.0
+	# Held still, so two captures differ only by what was changed: the sun's
+	# shafts at one moment, the Forge's searchlights at one angle.
+	var shafts: Node = raid.map.find_child("SunShafts", true, false)
+	if shafts != null:
+		shafts.set_process(false)
+		shafts.call("_place", SHAFT_TIME)
 	var camera := Camera3D.new()
 	camera.fov = 75.0
 	camera.far = 1500.0
@@ -58,6 +71,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			continue
 		camera.look_at_from_position(at3.call(view[1], view[2]), at3.call(view[3], view[4]))
 		await v._settle(settle)
+		for k in raid.map._searchlights.size():
+			raid.map._searchlights[k].rotation.y = PI * k + 0.6
 		await v._shot(out_dir.path_join("ash_%s.png" % view[0]))
 		print("ash_%s: %d draws, %d primitives" % [view[0],
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
