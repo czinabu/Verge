@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: Mountains hanging in the sky past Frostline's river mouth fixed: the far land now starts on the map's own edge (`tests/frostline_far_land_tests.gd`).
 - 2026-12-22: Readable interfaces (Caleb's first pick from the interface review): bigger, brighter visor words that grow with the screen, a darker watch card with proper list columns, clear gate names, readable shop rows, prompts that follow your key settings. Rules in `docs/systems/ui-phone-watch.md` "Readable words"; pictures in the project folder `ui-review/after/`. PR #687.
 - 2026-12-22: Frostline's storm sky and lamp light, "Storm Break" (Caleb's pick from Gemini's two looks, with Blue Hour's lamp glow and ice reflections): heaped storm cloud with one bright break up the valley, cliff shade lifted off black, wide amber pools at the beacons, lamps lying on the ice. Rules in `docs/systems/frostline.md`; before, concept and after pictures in the project folder `frostline-sky/`. PR #685.
 - 2026-12-22: Ashfront in thick lit smoke, after Planet Doom (Caleb picked the strongest of three strengths): full by 170 m, fights at 30 m clear. Rules in `docs/systems/marsh-and-ashfront.md`; pictures in the project folder `ashfront-art-slice/lighting/`.
