@@ -139,8 +139,9 @@ static func glacier() -> PlanetType:
 	t.sky = {
 		"zenith_color": Color(0.3, 0.37, 0.48), "horizon_color": Color(0.7, 0.76, 0.84),
 		"horizon_fall": 3.0, "sun_disc": 0.02, "sun_glow": 0.35, "sun_glow_width": 7.0,
-		"cloud_cover": 0.78, "cloud_scale": 0.38, "cloud_color": Color(0.8, 0.83, 0.88),
-		"cloud_shade": Color(0.42, 0.47, 0.56),
+		"cloud_cover": 0.78, "cloud_scale": 0.38, "cloud_color": Color(0.66, 0.7, 0.76),
+		"cloud_shade": Color(0.24, 0.28, 0.35), "cloud_heap": 1.0, "cloud_wind": Vector2(1.0, 0.3),
+		"cloud_gap": 1.0, "cloud_gap_dir": Vector3(0.0, 0.3, -1.0), "cloud_gap_size": Vector2(0.42, 0.06),
 		"body2_dir": Vector3(0.55, 0.42, -0.72), "body2_size": 0.05, "body2_color": Color(0.78, 0.8, 0.86),
 		"body_daylight": 0.3,
 	}
@@ -152,7 +153,7 @@ static func glacier() -> PlanetType:
 		"sky_tint": Color(0.9, 0.94, 1.0), "sky_energy": 0.85, "sky_saturation": 0.6,
 		"fog_color": Color(0.56, 0.63, 0.74), "fog_density": 0.78,
 		"fog_depth_begin": 45.0, "fog_depth_end": 750.0, "fog_depth_curve": 1.3,
-		"fog_height": 6.0, "fog_height_density": 0.04, "haze_height": 0.3,
+		"fog_height": 6.0, "fog_height_density": 0.04, "haze_height": 0.16,
 		"sun_color": Color(0.84, 0.88, 0.98), "sun_energy": 0.95, "sun_angles": Vector3(-9, -35, 0),
 		"ambient_color": Color(0.55, 0.63, 0.78), "ambient_energy": 1.1,
 		"exposure": 0.95, "saturation": 0.72, "contrast": 1.08, "glow": 0.5,
@@ -174,7 +175,7 @@ static func glacier() -> PlanetType:
 	t.surfaces = {"base": "Snow008A", "rock": "FrostRock", "cap": "Snow008C", "patch": "Ice001"}
 	t.ground = {
 		"base_a": Color(0.84, 0.87, 0.92), "base_b": Color(0.7, 0.75, 0.84), "base_rough": 0.85,
-		"rock_a": Color(0.3, 0.31, 0.33), "rock_b": Color(0.16, 0.17, 0.19), "rock_rough": 0.97,
+		"rock_a": Color(0.38, 0.4, 0.43), "rock_b": Color(0.23, 0.25, 0.28), "rock_rough": 0.97,
 		"slope_range": Vector2(0.8, 0.6), "slope_noise": 0.3, "slope_blot": 14.0, "slope_fine": 0.08, "strata_every": 4.0, "strata": 0.55,
 		"cap_color": Color(0.9, 0.93, 0.98), "cap_range": Vector2(30.0, 45.0), "cap_on_slopes": 0.12,
 		"patch_a": Color(0.36, 0.56, 0.74), "patch_b": Color(0.5, 0.7, 0.84), "patch_amount": 0.7,

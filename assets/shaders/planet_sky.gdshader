@@ -49,6 +49,17 @@ uniform float cloud_scale = 0.35;
 uniform vec3 cloud_color : source_color = vec3(1.0);
 uniform vec3 cloud_shade : source_color = vec3(0.45, 0.47, 0.52);
 uniform vec2 cloud_offset = vec2(0.0);
+// Storm cloud: 0 is the flat deck, 1 heaps it into torn, layered cloud with
+// its own light and shade, streaked along `cloud_wind`.
+uniform float cloud_heap = 0.0;
+uniform vec2 cloud_wind = vec2(1.0, 0.25);
+// One break in the storm cloud where cold light comes through: which way it
+// lies (its y is how high), how wide and how tall (as sines), its colour
+// and strength. It closes as a storm's haze rises (`haze_height`).
+uniform vec3 cloud_gap_dir = vec3(0.0, 0.2, -1.0);
+uniform vec2 cloud_gap_size = vec2(0.35, 0.05);
+uniform vec3 cloud_gap_color : source_color = vec3(0.87, 0.9, 0.93);
+uniform float cloud_gap = 0.0;
 
 uniform float stars = 0.0;
 
@@ -94,6 +105,17 @@ vec4 body(vec3 d, vec3 dir, float size, vec3 col, vec3 band, float bands, vec3 g
 		}
 	}
 	return out_c;
+}
+
+// The storm cloud's thickness over a point of its deck (0 to 1): big
+// masses, torn by ever finer ones.
+float heap_at(vec2 p) {
+	float n = texture(cloud_noise, p * 0.07).r * 0.36;
+	n += texture(cloud_noise, p * 0.17 + 0.37).r * 0.27;
+	n += texture(cloud_noise, p * 0.41 + 0.11).r * 0.19;
+	n += texture(cloud_noise, p * 0.97 + 0.71).r * 0.11;
+	n += texture(cloud_noise, p * 2.3 + 0.23).r * 0.07;
+	return n;
 }
 
 void sky() {
@@ -212,8 +234,37 @@ void sky() {
 		c += sun_col * smoothstep(sun_disc, sun_disc * 0.7, ang) * 6.0;
 	}
 
+	// How much of the break in the storm cloud this way holds.
+	float gap = 0.0;
+	if (cloud_heap > 0.0 && cloud_cover > 0.0 && d.y > 0.0) {
+		// The same plane overhead, stretched along the wind.
+		vec2 wind = normalize(cloud_wind);
+		vec2 deck = d.xz / (d.y + 0.16) * cloud_scale;
+		vec2 p = vec2(dot(deck, wind) * 0.8, dot(deck, vec2(-wind.y, wind.x))) * 4.0 + cloud_offset;
+		p += (texture(cloud_noise, p * 0.04 + 0.5).r - 0.5) * vec2(0.5, 0.35);
+		float n = heap_at(p);
+		// Its underside: dark where it hangs thickest, and lit on the side
+		// of each lump that faces the break.
+		vec2 lit_way = normalize(vec2(dot(cloud_gap_dir.xz, wind), dot(cloud_gap_dir.xz, vec2(-wind.y, wind.x))));
+		float relief = n - heap_at(p + lit_way * 0.3);
+		float thick = smoothstep(0.22, 0.72, n);
+		// Soft at both ends: a hard stop leaves flat holes in the cloud.
+		float dark = smoothstep(-0.25, 1.15, thick * 0.85 - relief * 2.2 + 0.1);
+		vec3 cc = mix(cloud_color, cloud_shade, dark);
+		if (cloud_gap > 0.0) {
+			vec3 g = normalize(cloud_gap_dir);
+			float side = dot(d.xz, vec2(-g.z, g.x)) / max(length(g.xz), 0.001);
+			float across = side / cloud_gap_size.x;
+			float rise = (d.y - g.y + (n - 0.5) * 0.09) / cloud_gap_size.y;
+			gap = exp(-across * across - rise * rise) * step(0.0, dot(d.xz, g.xz));
+			gap *= mix(1.0, 0.35, thick) * cloud_gap * (1.0 - smoothstep(0.3, 0.9, haze_height));
+			// The cloud round it catches its light.
+			float near_gap = exp(-across * across * 0.25 - rise * rise * 0.06);
+			cc += cloud_gap_color * near_gap * (1.0 - thick) * 0.18 * cloud_gap * step(0.0, dot(d.xz, g.xz));
+		}
+		c = mix(c, cc, cloud_heap * smoothstep(0.0, 0.1, d.y));
+	} else if (cloud_cover > 0.0 && d.y > 0.0) {
 	// The cloud deck: a plane overhead, thinning toward the horizon.
-	if (cloud_cover > 0.0 && d.y > 0.0) {
 		vec2 uv = d.xz / (d.y + 0.12) * cloud_scale + cloud_offset;
 		float n = texture(cloud_noise, uv * 0.11).r * 0.65 + texture(cloud_noise, uv * 0.37 + 3.1).r * 0.35;
 		float cover = smoothstep(1.0 - cloud_cover, 1.0 - cloud_cover + 0.25, n);
@@ -231,5 +282,5 @@ void sky() {
 	c = mix(vec3(l), c, saturation) * tint * energy;
 	float h = 1.0 - smoothstep(0.0, haze_height, d.y);
 	c = mix(c, haze_color, min(h * h * 0.92 + step(d.y, 0.0), 1.0));
-	COLOR = c;
+	COLOR = mix(c, cloud_gap_color, clamp(gap, 0.0, 1.0));
 }
