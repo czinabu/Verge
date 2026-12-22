@@ -259,6 +259,8 @@ func _process(delta: float) -> void:
 	_rig_takeoff_tip(p)
 	wrist.raised = p.is_dead or (controller != null and controller.wrist_raised)
 	wrist.mount(p, controller, visible, delta)
+	if visor != null:
+		visor.leave_clear(wrist.covered(controller.camera if controller != null else null))
 	var picked := controller.watch_index if controller != null else 0
 	var to_pack: Node3D = controller.pack_target() if controller != null else null
 	var pack_name: String = to_pack.get("display_name") if to_pack != null else ""
@@ -797,6 +799,8 @@ static func pack_slot(p: Actor, picked := 0, p_raid: Raid = null) -> Dictionary:
 		lines.append(pack_line(item))
 	slot["panel"] = lines
 	slot["panel_at"] = at
+	# The rows' models, and the picked one's beside the list.
+	slot["items"] = items
 	return slot
 
 
@@ -2253,7 +2257,7 @@ func show_aim(on: bool) -> void:
 class Wrist:
 	extends Node3D
 
-	const VehicleScript := preload("res://core/vehicle/vehicle.gd")
+	const WatchModels := preload("res://core/ui/watch_models.gd")
 
 	## The card's tabs, left to right, and the icons on each.
 	const TABS := ["summon", "status", "mission"]
@@ -2271,6 +2275,9 @@ class Wrist:
 	## Every icon, left to right, tab after tab (see `Hud.watch_slots`).
 	const SLOTS := ["weapon", "vehicle", "artifact", "pack", "map", "standing", "portal", "contract", "leave", "abandon"]
 	const HOLO_TINT := Color(0.75, 1.0, 1.0, 0.95)
+	## The watch's own card is let through nearly as drawn, so its amber stays
+	## amber and its words near white.
+	const CARD_TINT := Color(0.95, 1.0, 1.0, 0.96)
 	const GLOW_COLOR := Color(0.35, 0.95, 1.0)
 	## The card as projected light: faint scanlines that crawl up it, a
 	## brighter band sweeping through now and then, a slight flicker, edges
@@ -2287,8 +2294,16 @@ uniform float backing = 0.0;
 // How deep the scan lines run (0 none): a card full of small text, like the
 // phone's, keeps them faint so they never dim a line of it.
 uniform float line_depth = 0.14;
+// 1 holds the light still: no flicker and no band sweeping over the words.
+uniform float calm = 0.0;
+// Clipped corners: how much is cut off each, and the card's size, in the
+// same pixels (0 for a square card).
+uniform float corner = 0.0;
+uniform vec2 dims = vec2(520.0, 340.0);
 void fragment() {
 	vec2 uv = UV;
+	vec2 out_from = abs(uv - 0.5) * dims - dims * 0.5;
+	float cut = 1.0 - smoothstep(-1.0, 0.5, (out_from.x + out_from.y + corner) * 0.7071) * step(0.001, corner);
 	float settle = 1.0 - open;
 	uv.x += settle * 0.03 * sin(uv.y * 90.0 + TIME * 40.0);
 	// Four taps across the pixel's footprint on the card: drawn smaller than
@@ -2299,15 +2314,50 @@ void fragment() {
 	vec4 c = (texture(card, uv + dx + dy) + texture(card, uv + dx - dy)
 			+ texture(card, uv - dx + dy) + texture(card, uv - dx - dy)) * 0.25;
 	float lines = 1.0 - line_depth + line_depth * sin(uv.y * 420.0 - TIME * 8.0);
-	float sweep = smoothstep(0.08, 0.0, abs(fract(TIME * 0.3) * 1.4 - 0.2 - uv.y));
-	float flick = 0.93 + 0.07 * sin(TIME * 53.0) * sin(TIME * 7.3);
-	float edge = smoothstep(0.0, 0.012, uv.x) * smoothstep(0.0, 0.012, 1.0 - uv.x)
+	float sweep = smoothstep(0.08, 0.0, abs(fract(TIME * 0.3) * 1.4 - 0.2 - uv.y)) * (1.0 - calm);
+	float flick = mix(0.93 + 0.07 * sin(TIME * 53.0) * sin(TIME * 7.3), 1.0, calm);
+	float edge = cut * smoothstep(0.0, 0.012, uv.x) * smoothstep(0.0, 0.012, 1.0 - uv.x)
 			* smoothstep(0.0, 0.02, uv.y) * smoothstep(0.0, 0.02, 1.0 - uv.y);
 	vec3 glow = c.rgb * tint.rgb * (lines + sweep * 0.6) * flick * 1.2;
 	float a = clamp(c.a * tint.a * lines * flick * edge + sweep * 0.08 * edge, 0.0, 1.0);
 	float back = backing * edge;
 	ALBEDO = mix(vec3(0.015, 0.03, 0.04), glow, a / max(a + back * (1.0 - a), 0.001));
 	ALPHA = clamp(a + back * (1.0 - a), 0.0, 1.0) * mix(1.0, 0.6, settle);
+}
+"""
+	## The two plain sheets of dark glass behind the card: a faint fill, clipped
+	## corners like the card's and one thin line of light round the edge.
+	const GLASS_SHADER := """
+shader_type spatial;
+render_mode unshaded, DEPTH, cull_disabled, blend_mix, shadows_disabled;
+uniform vec4 glass : source_color = vec4(0.016, 0.086, 0.11, 0.35);
+uniform vec4 line : source_color = vec4(0.45, 0.95, 1.0, 0.55);
+uniform float corner = 18.0;
+uniform vec2 dims = vec2(520.0, 340.0);
+uniform float open = 1.0;
+void fragment() {
+	vec2 p = abs(UV - 0.5) * dims - dims * 0.5 + 2.0;
+	float d = max(max(p.x, p.y), (p.x + p.y + corner) * 0.7071);
+	float soft = max(fwidth(d), 0.4);
+	float inside = 1.0 - smoothstep(-soft, soft, d);
+	float rim = inside * smoothstep(-1.4 - soft, -1.4 + soft, d);
+	ALBEDO = mix(glass.rgb, line.rgb, rim);
+	ALPHA = mix(glass.a, line.a, rim) * inside * open;
+}
+"""
+	## The picked thing's model, lifted off the card: its cell of the models'
+	## sheet (`WatchModels`) on a quad of its own.
+	const LIFT_SHADER := """
+shader_type spatial;
+render_mode unshaded, DEPTH, cull_disabled, blend_mix, shadows_disabled;
+uniform sampler2D sheet : source_color, filter_linear;
+uniform vec4 region = vec4(0.0, 0.0, 1.0, 1.0);
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float open = 1.0;
+void fragment() {
+	vec4 c = texture(sheet, region.xy + UV * region.zw);
+	ALBEDO = c.rgb * tint.rgb;
+	ALPHA = c.a * tint.a * open;
 }
 """
 	## The light thrown from the watch face up to the card: bright where it
@@ -2354,8 +2404,22 @@ void fragment() {
 	## How far the back of the wrist is out from the wrist bone, in metres.
 	var wrist_skin := 0.03
 	## The card's face in metres, and its picture in pixels.
-	var face_size := Vector2(0.18, 0.104)
-	var pixels := Vector2i(520, 300)
+	var face_size := Vector2(0.18, 0.1177)
+	var pixels := Vector2i(520, 340)
+	## The card is drawn this many times finer than `pixels`, so its words
+	## stay sharp on a big screen.
+	var sharpness := 2
+	## The layers (Caleb's pick, "Field Projector"): the two sheets of glass
+	## behind the card, each this far on from the last (left, up and away, in
+	## card metres), and how far in front of it the picked model floats.
+	var sheet_step := Vector3(-0.0105, 0.0085, -0.006)
+	var lift_height := 0.012
+	## The layers trail a turn of the view: how far (card metres for a radian
+	## a second), at most how far, and how fast they settle. The words never
+	## move.
+	var sway_per_turn := 0.0022
+	var sway_most := 0.006
+	var sway_settle := 9.0
 	## A reference spot for the card from the eyes, in the camera's space
 	## (third person sizes its fallback against how far off it is).
 	var first_person_at := Vector3(-0.1, -0.1, -0.38)
@@ -2366,8 +2430,8 @@ void fragment() {
 	## crosshair and over the raised hand, never behind it, and it is
 	## `fp_screen` of the view tall, whatever the field of view. The light
 	## still runs up to it from the watch face.
-	var fp_at := Vector2(-0.25, 0.36)
-	var fp_screen := 0.26
+	var fp_at := Vector2(-0.26, 0.385)
+	var fp_screen := 0.295
 	## Third person: how big the card looks next to its first-person size
 	## (it grows with the camera's distance, so it reads the same from behind
 	## the shoulder), and where it hangs: in front of the character, beyond
@@ -2385,14 +2449,14 @@ void fragment() {
 	## call). The device, the arm and its pose are the same as in first
 	## person; only where the light lands differs.
 	var tp_behind := 0.25
-	var tp_screen := 0.34
+	var tp_screen := 0.37
 	var tp_lift := 0.06
-	var tp_backing := 0.75
+	var tp_backing := 0.7
 	## From the eyes the card has the same dark glass (Caleb's "a bit less
-	## transparent on both views", and his pick of readable text first): the
-	## world still shows through, but a bright sky or a fire behind no longer
-	## washes it out.
-	var fp_backing := 0.75
+	## transparent on both views", and his pick of readable text first). It
+	## and the sheets behind it are dark together: a bright sky or a fire
+	## behind no longer washes the words out.
+	var fp_backing := 0.7
 	## How far, in metres at the head, the card keeps clear of the head and
 	## helmet from the camera's view.
 	var head_clearance := 0.05
@@ -2413,10 +2477,10 @@ void fragment() {
 	## card, so it is drawn this much fainter than from behind.
 	var fp_beam := 0.35
 	## How much bigger the card is while the map is opened on it.
-	var map_grow := 1.4
+	var map_grow := 1.18
 	var _grow := 1.0
 	## How deep the card's scan lines run (the shader's `line_depth`).
-	var line_depth := 0.03
+	var line_depth := 0.0
 	## Seconds the card takes to open or close.
 	var raise_time := 0.18
 
@@ -2457,30 +2521,21 @@ void fragment() {
 }
 """
 
-	## Toy vehicles over the card: how far above its top edge they stand,
-	## how far apart, and how big next to a thrown toy.
-	var toy_lift := 0.016
-	var toy_spacing := 0.05
-	var toy_size := 0.16
-	## Weapons over the card: how far apart, and how long the picked one is
-	## drawn, in metres (the others are two thirds of it).
-	var weapon_spacing := 0.034
-	var weapon_length := 0.05
-	## Third person: the toy and weapon rows over the card are drawn this much
-	## smaller than from the eyes (the card keeps its size), and smaller still
-	## if that is what it takes to keep them in the view under its top edge
-	## (`rows_tall` is how much room, in card units, a row needs over the card).
-	var tp_rows := 0.5
-	var rows_tall := 0.06
-
 	var viewport: SubViewport
 	var card: Card
-	var _toys: Node3D
 	var _toy_ids: Array[String] = []
-	var _weapons: Node3D
 	var _weapon_ids: Array[String] = []
-	var _spin := 0.0
+	## The models of what you carry, drawn once each (`WatchModels`).
+	var models: WatchModels
 	var _holo: MeshInstance3D
+	## The glass behind the card, nearest first, and the picked model in
+	## front of it: [over everything, depth tested] materials, as the card's.
+	var _sheets: Array[MeshInstance3D] = []
+	var _sheet_mats: Array[ShaderMaterial] = []
+	var _lift: MeshInstance3D
+	var _lift_mats: Array[ShaderMaterial] = []
+	var _sway := Vector2.ZERO
+	var _last_facing := Basis.IDENTITY
 	var _glow: OmniLight3D
 	## The card's look over everything (first person) and in the world
 	## (third person, hidden behind whatever is in front of it).
@@ -2489,8 +2544,6 @@ void fragment() {
 	## it hides what it covers.
 	var _holo_behind: ShaderMaterial
 	var _third := false
-	## How big the rows over the card are drawn now (see `tp_rows`).
-	var _row_scale := 1.0
 	## The light thrown up from the watch face to the card.
 	var _beam: MeshInstance3D
 	## The watch worn on the character's wrist bone, third person.
@@ -2498,7 +2551,9 @@ void fragment() {
 
 	func _ready() -> void:
 		viewport = SubViewport.new()
-		viewport.size = pixels
+		viewport.size = pixels * sharpness
+		viewport.size_2d_override = pixels
+		viewport.size_2d_override_stretch = true
 		viewport.disable_3d = true
 		viewport.transparent_bg = true
 		add_child(viewport)
@@ -2506,6 +2561,9 @@ void fragment() {
 		card.name = "Card"
 		card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		viewport.add_child(card)
+		models = WatchModels.new()
+		add_child(models)
+		card.models = models
 
 		_holo = MeshInstance3D.new()
 		_holo.name = "Hologram"
@@ -2520,6 +2578,27 @@ void fragment() {
 		_holo.material_override = _holo_over
 		_holo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_holo)
+		for over: bool in [true, false]:
+			_sheet_mats.append(_layer_material(GLASS_SHADER, over, 9))
+			_lift_mats.append(_layer_material(LIFT_SHADER, over, 12))
+			_sheet_mats[-1].set_shader_parameter("corner", Card.CORNER)
+			_sheet_mats[-1].set_shader_parameter("dims", Vector2(pixels))
+			_lift_mats[-1].set_shader_parameter("sheet", models.get_texture())
+		for i in 2:
+			var sheet := MeshInstance3D.new()
+			sheet.name = "Glass%d" % (i + 1)
+			sheet.mesh = quad
+			sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# The further sheet is drawn first.
+			sheet.sorting_offset = -0.01 * i
+			_holo.add_child(sheet)
+			_sheets.append(sheet)
+		_lift = MeshInstance3D.new()
+		_lift.name = "Picked"
+		_lift.mesh = QuadMesh.new()
+		_lift.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lift.visible = false
+		_holo.add_child(_lift)
 		_beam = MeshInstance3D.new()
 		_beam.name = "Beam"
 		_beam.top_level = true
@@ -2530,7 +2609,7 @@ void fragment() {
 		beam_shader.code = BEAM_SHADER
 		beam_mat.shader = beam_shader
 		beam_mat.set_shader_parameter("color", GLOW_COLOR)
-		beam_mat.render_priority = 9
+		beam_mat.render_priority = 8
 		_beam.material_override = beam_mat
 		add_child(_beam)
 		_glow = OmniLight3D.new()
@@ -2571,67 +2650,90 @@ void fragment() {
 
 	## The watch itself, face up (+Y), its strap running round the wrist
 	## along Z and the arm along X (Caleb's ask: a real device, not a cyan
-	## block): a segmented strap whose ends curl down round the wrist, lugs,
-	## an eight-sided gunmetal case with two side keys, a raised bezel ring,
-	## a glowing round face ("Face", tinted by `show_card`) and a small
-	## projector lens on the bezel.
+	## block; his pick "Field Projector"): a strap of metal links all the way
+	## round, a chunky eight-sided gunmetal case with a screw at each corner
+	## and keys on both sides, a dark glass face with one ring of light round
+	## it ("Face", tinted by `show_card`) and a small bright projector lens
+	## in its middle, where the hologram comes from.
 	## The still pieces are merged one mesh per material
 	## (`Look.merge_pieces`); the face keeps its own node. Built in metres
 	## on the wrist, drawn depth tested like anything worn.
 	static func _watch() -> Node3D:
 		var watch := Node3D.new()
 		watch.name = "Watch"
-		var strap := _mat(Color(0.07, 0.075, 0.08), 0.0, 0.2, 0.75)
-		var metal := _mat(Color(0.2, 0.22, 0.25), 0.0, 0.85, 0.35)
-		var trim := _mat(Color(0.42, 0.46, 0.5), 0.0, 0.9, 0.25)
-		var lens := _mat(GLOW_COLOR, 3.0)
-		# The strap: links across the back of the wrist, the end ones
-		# turned down round its sides.
-		for i in 5:
-			var z := (i - 2) * 0.0115
-			var link := _part(BoxMesh.new(), Vector3(0.022, 0.005, 0.0105), strap, Vector3(0, -0.004, z))
-			if absf(z) > 0.02:
-				link.position.y -= 0.007
-				link.position.z -= signf(z) * 0.002
-				link.rotation.x = -signf(z) * 0.9
-			watch.add_child(link)
+		var metal := _mat(Color(0.2, 0.215, 0.235), 0.0, 0.85, 0.38)
+		var trim := _mat(Color(0.42, 0.45, 0.49), 0.0, 0.9, 0.28)
+		var glass := _mat(Color(0.012, 0.02, 0.026), 0.0, 0.3, 0.12)
+		var lens := _mat(Color(0.75, 1.0, 1.0), 3.0)
+		# The strap: links round the wrist, whose middle is the bone, from
+		# under one side of the case to the other: a broad middle piece and a
+		# narrower one each side.
+		var round_wrist := Vector2(0.038, 0.033)
+		for i in 15:
+			var turn := deg_to_rad(40.0 + i * 20.0)
+			var link := Transform3D(Basis(Vector3.RIGHT, turn),
+					Vector3(0.0, (cos(turn) - 1.0) * round_wrist.y, sin(turn) * round_wrist.x))
+			var pieces := [_part(BoxMesh.new(), Vector3(0.013, 0.005, 0.0108), metal, Vector3.ZERO)]
+			for x: float in [-0.0098, 0.0098]:
+				pieces.append(_part(BoxMesh.new(), Vector3(0.0056, 0.0042, 0.01), trim if i % 2 == 0 else metal, Vector3(x, 0.0, 0.0)))
+			for piece: MeshInstance3D in pieces:
+				piece.transform = link * piece.transform
+				watch.add_child(piece)
 		# Lugs where the strap meets the case.
-		for x: float in [-0.009, 0.009]:
-			for z: float in [-0.019, 0.019]:
-				watch.add_child(_part(BoxMesh.new(), Vector3(0.005, 0.007, 0.008), metal, Vector3(x, 0.0, z)))
-		var case := CylinderMesh.new()
-		case.radial_segments = 8
-		case.rings = 1
-		watch.add_child(_part(case, Vector3(0.038, 0.011, 0.038), metal, Vector3(0, 0.003, 0)))
-		# Two keys on one side of the case.
-		for x: float in [-0.007, 0.007]:
-			watch.add_child(_part(BoxMesh.new(), Vector3(0.005, 0.004, 0.004), trim, Vector3(x, 0.004, 0.0195)))
+		for x: float in [-0.0105, 0.0105]:
+			for z: float in [-0.0235, 0.0235]:
+				var lug := _part(BoxMesh.new(), Vector3(0.006, 0.009, 0.01), metal, Vector3(x, 0.0, z))
+				lug.rotation.x = signf(z) * 0.45
+				watch.add_child(lug)
+		# The case: eight flat sides, and a sloped top.
+		var turned := Vector3(0.0, PI / 8.0, 0.0)
+		var case := _part(_octagon(), Vector3(0.05, 0.01, 0.05), metal, Vector3(0, 0.003, 0))
+		case.rotation = turned
+		watch.add_child(case)
+		var slope := _part(_octagon(), Vector3(0.05, 0.004, 0.05), metal, Vector3(0, 0.01, 0))
+		(slope.mesh as CylinderMesh).top_radius = 0.0215
+		slope.rotation = turned
+		watch.add_child(slope)
+		for i in 8:
+			var a := TAU * (i + 0.5) / 8.0
+			var screw := CylinderMesh.new()
+			screw.radial_segments = 6
+			screw.rings = 1
+			watch.add_child(_part(screw, Vector3(0.0032, 0.002, 0.0032), trim,
+					Vector3(cos(a) * 0.0193, 0.0122, sin(a) * 0.0193)))
+		# Two keys on the hand's side of the case and one on the other.
+		for spot: Vector2 in [Vector2(-0.0245, -0.006), Vector2(-0.0245, 0.006), Vector2(0.0245, 0.0)]:
+			watch.add_child(_part(BoxMesh.new(), Vector3(0.004, 0.005, 0.006), trim, Vector3(spot.x, 0.004, spot.y)))
 		var bezel := TorusMesh.new()
-		bezel.inner_radius = 0.82
+		bezel.inner_radius = 0.86
 		bezel.outer_radius = 1.0
-		bezel.rings = 24
+		bezel.rings = 28
 		bezel.ring_segments = 6
-		watch.add_child(_part(bezel, Vector3(0.017, 0.022, 0.017), trim, Vector3(0, 0.0095, 0)))
+		watch.add_child(_part(bezel, Vector3(0.0172, 0.02, 0.0172), trim, Vector3(0, 0.0122, 0)))
+		# Dark glass over the face leaves a ring of it showing.
+		var pane := CylinderMesh.new()
+		pane.radial_segments = 28
+		pane.rings = 1
+		watch.add_child(_part(pane, Vector3(0.0252, 0.001, 0.0252), glass, Vector3(0, 0.0136, 0)))
 		var dome := SphereMesh.new()
-		dome.radial_segments = 10
+		dome.radial_segments = 12
 		dome.rings = 5
 		dome.is_hemisphere = true
-		# The lens sits on the bezel on the hand's side (the watch's -X).
-		watch.add_child(_part(dome, Vector3(0.0028, 0.0028, 0.0028), lens, Vector3(-0.0155, 0.0105, 0.0)))
+		watch.add_child(_part(dome, Vector3(0.0024, 0.0016, 0.0024), lens, Vector3(0, 0.0141, 0)))
 		Look.merge_pieces(watch, false, true)
 		var disc := CylinderMesh.new()
-		disc.radial_segments = 24
+		disc.radial_segments = 28
 		disc.rings = 1
-		var face := _part(disc, Vector3(0.03, 0.002, 0.03), _mat(Color(0.3, 0.95, 1.0), 2.0), Vector3(0, 0.0095, 0))
+		var face := _part(disc, Vector3(0.0276, 0.001, 0.0276), _mat(Color(0.3, 0.95, 1.0), 2.0), Vector3(0, 0.013, 0))
 		face.name = "Face"
 		watch.add_child(face)
 		# The boosts' arc over the bezel (`_boost_face`), hidden until one runs.
 		var plane := PlaneMesh.new()
-		plane.size = Vector2(0.036, 0.036)
+		plane.size = Vector2(0.037, 0.037)
 		var arc := MeshInstance3D.new()
 		arc.name = "Arc"
 		arc.mesh = plane
-		arc.position = Vector3(0, 0.0122, 0)
+		arc.position = Vector3(0, 0.0152, 0)
 		arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var shader := Shader.new()
 		shader.code = ARC_SHADER
@@ -2641,6 +2743,12 @@ void fragment() {
 		arc.visible = false
 		watch.add_child(arc)
 		return watch
+
+	static func _octagon() -> CylinderMesh:
+		var mesh := CylinderMesh.new()
+		mesh.radial_segments = 8
+		mesh.rings = 1
+		return mesh
 
 	## One piece of the watch: `mesh` (built at unit size) stretched to
 	## `size` metres at `at`.
@@ -2819,9 +2927,6 @@ void fragment() {
 					spot = _keep_on_screen(cam, spot, face_size.x * size * 0.5)
 					spot = _over_wrist(cam, spot, wrist, face_size.y * size * 0.5)
 				var at := wrist.lerp(spot, ease(open, -2.0))
-				_row_scale = 1.0
-				if cam and not from_eyes:
-					_row_scale = _tp_row_scale(cam, spot, size)
 				_holo.global_transform = Transform3D(facing.scaled_local(Vector3(size, size * maxf(open, 0.001), size)), at)
 				_glow.global_position = wrist
 		_third = third
@@ -2832,7 +2937,68 @@ void fragment() {
 		_holo.material_override = _holo_behind if from_behind else _holo_over
 		(_holo.material_override as ShaderMaterial).set_shader_parameter("open", open)
 		(_holo.material_override as ShaderMaterial).set_shader_parameter("backing", tp_backing if from_behind else fp_backing)
+		_place_layers(cam, open, from_behind, delta)
 		_draw_beam(third, open, 1.0 if from_behind else fp_beam)
+
+	## Sets the glass sheets behind the card and the picked model in front of
+	## it, trailing the view's turns a little, so the card has depth.
+	func _place_layers(cam: Camera3D, open: float, from_behind: bool, delta: float) -> void:
+		if open <= 0.0:
+			_sway = Vector2.ZERO
+			return
+		if cam != null and delta > 0.0:
+			var turned := cam.global_basis.orthonormalized().inverse() * _last_facing.z
+			var want := Vector2(turned.x, turned.y) / delta * sway_per_turn
+			_sway = _sway.lerp(want.limit_length(sway_most), 1.0 - exp(-sway_settle * delta))
+		if cam != null:
+			_last_facing = cam.global_basis.orthonormalized()
+		var at := 1 if from_behind else 0
+		var trail := Vector3(_sway.x, _sway.y, 0.0)
+		for i in _sheets.size():
+			_sheets[i].position = (sheet_step + trail) * (i + 1) * open
+			_sheets[i].material_override = _sheet_mats[at]
+		_sheet_mats[at].set_shader_parameter("open", open)
+		var region := models.region(str(card.lift.get("id", "")))
+		_lift.visible = region.has_area()
+		if not _lift.visible:
+			return
+		var box: Rect2 = card.lift.rect
+		var metre := face_size.x / pixels.x
+		var middle := (box.get_center() - Vector2(pixels) * 0.5) * metre
+		(_lift.mesh as QuadMesh).size = box.size * metre
+		_lift.position = Vector3(middle.x, -middle.y, lift_height * open) - trail * 0.6
+		_lift.material_override = _lift_mats[at]
+		var whole := Vector2(models.size)
+		_lift_mats[at].set_shader_parameter("region", Vector4(region.position.x / whole.x, region.position.y / whole.y,
+				region.size.x / whole.x, region.size.y / whole.y))
+		_lift_mats[at].set_shader_parameter("tint", card.lift.tint)
+		_lift_mats[at].set_shader_parameter("open", open)
+
+	## A material for one of the card's other layers, drawn over everything
+	## (`over`) or depth tested, as the card's own (`_holo_material`).
+	func _layer_material(code: String, over: bool, priority: int) -> ShaderMaterial:
+		var mat := ShaderMaterial.new()
+		var shader := Shader.new()
+		shader.code = code.replace("DEPTH", "depth_test_disabled" if over else "depth_draw_never")
+		mat.shader = shader
+		mat.render_priority = priority
+		return mat
+
+	## The part of the view the open card and its glass cover, from 0 to 1
+	## each way, for the visor to leave clear (`VisorHud.leave_clear`): what
+	## is behind the hologram never shows through its words. Empty while it is
+	## down.
+	func covered(cam: Camera3D) -> Rect2:
+		if cam == null or not cam.is_inside_tree() or not is_inside_tree() or not _holo.is_visible_in_tree() \
+				or cam.is_position_behind(_holo.global_position):
+			return Rect2()
+		var view := cam.get_viewport().get_visible_rect().size
+		var half := face_size * 0.5
+		var box := Rect2(cam.unproject_position(_holo.global_position), Vector2.ZERO)
+		for layer: Node3D in [_holo] + _sheets:
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				box = box.expand(cam.unproject_position(layer.global_transform * Vector3(corner.x * half.x, corner.y * half.y, 0.0)))
+		return Rect2(box.position / view, box.size / view)
 
 	## One card material: drawn over everything (`over`, from the eyes) or
 	## depth tested (from behind, where the body stands in front of it).
@@ -2842,22 +3008,14 @@ void fragment() {
 		shader.code = HOLO_SHADER.replace("DEPTH", "depth_test_disabled" if over else "depth_draw_never")
 		mat.shader = shader
 		mat.set_shader_parameter("card", viewport.get_texture())
-		mat.set_shader_parameter("tint", HOLO_TINT)
+		mat.set_shader_parameter("tint", CARD_TINT)
 		# Faint scan lines: they must never dim a line of the card's text.
 		mat.set_shader_parameter("line_depth", line_depth)
+		mat.set_shader_parameter("calm", 1.0)
+		mat.set_shader_parameter("corner", Card.CORNER)
+		mat.set_shader_parameter("dims", Vector2(pixels))
 		mat.render_priority = 10
 		return mat
-
-	## Third person: how big the rows over the card centred at `spot` (drawn
-	## at `size`) can be: `tp_rows`, or less where the top of the view is
-	## nearer than `rows_tall` over the card.
-	func _tp_row_scale(cam: Camera3D, spot: Vector3, size: float) -> float:
-		var card := cam.global_transform.affine_inverse() * spot
-		if card.z >= -0.01:
-			return tp_rows
-		var top := -card.z * tan(deg_to_rad(cam.fov) * 0.5) * 0.97
-		var room := (top - card.y) / maxf(size, 0.0001) - face_size.y * 0.5
-		return clampf(room / rows_tall, 0.2, tp_rows)
 
 	## Third person: how far out along the view the card stands, `tp_behind`
 	## past the character's head.
@@ -3012,6 +3170,8 @@ void fragment() {
 		# folded away (`_holo` hidden), and redrawing its text every frame
 		# cost about 0.2 ms for nothing (`Card.shown`).
 		card.shown = _holo.visible
+		if not card.shown:
+			card.lift = {}
 		if card.shown:
 			card.queue_redraw()
 		# The watch face shows health even with the card down: cyan when
@@ -3065,169 +3225,33 @@ void fragment() {
 			face_color = tint
 		return arc
 
-	## Stands the toy vehicles in a row over the card, as small holograms of
-	## their own. The picked one is bigger and turns; `ready` is false while
-	## the watch recharges, which dims them all.
-	func show_toys(ids: Array[String], picked: int, ready: bool, delta := 0.0) -> void:
-		if _toys == null:
-			_toys = Node3D.new()
-			_toys.name = "Toys"
-			_holo.add_child(_toys)
-		if ids != _toy_ids:
-			_toy_ids = ids.duplicate()
-			for old in _toys.get_children():
-				_toys.remove_child(old)
-				old.queue_free()
-			for id in ids:
-				var toy: Node3D = VehicleScript.toy_model(id)
-				# A hologram of the toy, not the toy: `Look` leaves it alone.
-				toy.remove_meta("display_item")
-				for mesh in toy.find_children("*", "MeshInstance3D", true, false):
-					(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				_toys.add_child(toy)
-		_toys.position = Vector3(0.0, face_size.y * 0.5 + toy_lift * _row_scale, 0.0)
-		_toys.scale = Vector3.ONE * _row_scale
-		# They stand up only while the card is on the vehicles.
-		_toys.visible = card != null and card.focused_id() == "vehicle" and card.death == ""
-		picked = clampi(picked, 0, maxi(ids.size() - 1, 0))
-		_spin = fmod(_spin + delta * 1.6, TAU)
-		for i in _toys.get_child_count():
-			var toy := _toys.get_child(i) as Node3D
-			var chosen := i == picked
-			toy.position = Vector3((i - (ids.size() - 1) * 0.5) * toy_spacing, 0.0, 0.0)
-			toy.scale = Vector3.ONE * VehicleScript.TOY_SCALE * toy_size * (1.5 if chosen else 1.0)
-			toy.rotation = Vector3(0.0, _spin if chosen else 0.9, 0.0)
-			var tint := toy_tint(chosen, ready)
-			for mesh in toy.find_children("*", "MeshInstance3D", true, false):
-				var mat := (mesh as MeshInstance3D).material_override as StandardMaterial3D
-				if mat == null:
-					mat = StandardMaterial3D.new()
-					mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-					mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-					mat.render_priority = 11
-					(mesh as MeshInstance3D).material_override = mat
-				# Like the card: over everything in first person only.
-				mat.no_depth_test = not _third
-				mat.albedo_color = tint
+	## The toy vehicles the card's vehicle page shows as small models, the
+	## picked one large and lifted off the glass; `ready` is false while the
+	## watch recharges, which turns them all amber.
+	func show_toys(ids: Array[String], picked: int, ready: bool, _delta := 0.0) -> void:
+		_toy_ids = ids.duplicate()
+		card.carried["vehicle"] = {"ids": _toy_ids, "at": clampi(picked, 0, maxi(ids.size() - 1, 0)), "ready": ready}
 
-	## Stands the carried weapons in a row over the card while it is on the
-	## weapon icon, as small holograms of their real models (`ids` in the
-	## carousel's order, `Hud.weapon_entries`). The picked one is bigger and
-	## turns; `ready` is false while the watch rests after a summon.
-	func show_weapons(ids: Array[String], picked: int, ready: bool, delta := 0.0) -> void:
-		if _weapons == null:
-			_weapons = Node3D.new()
-			_weapons.name = "Weapons"
-			_holo.add_child(_weapons)
-		if ids != _weapon_ids:
-			_weapon_ids = ids.duplicate()
-			for old in _weapons.get_children():
-				_weapons.remove_child(old)
-				old.queue_free()
-			for id in ids:
-				_weapons.add_child(_weapon_holo(id))
-		_weapons.position = Vector3(0.0, face_size.y * 0.5 + (toy_lift + 0.012) * _row_scale, 0.0)
-		_weapons.scale = Vector3.ONE * _row_scale
-		_weapons.visible = card != null and card.focused_id() == "weapon" and card.death == ""
-		if not _weapons.visible:
-			return
-		picked = clampi(picked, 0, maxi(ids.size() - 1, 0))
-		for i in _weapons.get_child_count():
-			var holo := _weapons.get_child(i) as Node3D
-			var chosen := i == picked
-			# The row slides so the picked weapon is always over the middle.
-			holo.position = Vector3((i - picked) * weapon_spacing, 0.006 if chosen else 0.0, 0.0)
-			holo.visible = absi(i - picked) <= 3
-			var length: float = holo.get_meta("length", 1.0)
-			holo.scale = Vector3.ONE * weapon_length / maxf(length, 0.05) * (1.0 if chosen else 0.66)
-			holo.rotation = Vector3(0.0, _spin if chosen else 0.0, 0.0)
-			var tint := toy_tint(chosen, ready)
-			_tint(holo, Color(tint, tint.a * 0.8))
+	## The same for the weapons (`ids` in the carousel's order,
+	## `Hud.weapon_entries`); `ready` is false while the watch rests after a
+	## summon.
+	func show_weapons(ids: Array[String], picked: int, ready: bool, _delta := 0.0) -> void:
+		_weapon_ids = ids.duplicate()
+		card.carried["weapon"] = {"ids": _weapon_ids, "at": clampi(picked, 0, maxi(ids.size() - 1, 0)), "ready": ready}
 
-	## A weapon's real model as a hologram, with how long it is in its
-	## "length" meta. Headless there is no model, and it is an empty node.
-	func _weapon_holo(id: String) -> Node3D:
-		var holo := Node3D.new()
-		holo.name = "Weapon"
-		holo.set_meta("item", id)
-		var model: Node3D = null
-		if ItemDB.has_tag(id, "helmet"):
-			# A helmet shows the model it is worn as.
-			var stats := ItemDB.item_stats(id)
-			model = SkinScript.build_helmet(SkinScript.helmet_design(id, str(stats.get("mode", ""))), stats.get("glass_color", Color.WHITE),
-					Vector3(0.27, 0.31, 0.31), Color(0.22, 0.23, 0.25), int(stats.get("tier", 1)))
-		elif ItemDB.has_tag(id, "armor"):
-			# A frame shows the plates it is worn as.
-			model = SkinScript.build_frame(id)
-		elif not ItemDB.has_tag(id, "unarmed"):
-			var weapon: Weapon = MeleeWeapon.new() if ItemDB.has_tag(id, "melee") else Gun.new()
-			weapon.item_id = id
-			model = Look.weapon_model(weapon) if DisplayServer.get_name() != "headless" else null
-			weapon.free()
-		if model == null:
-			return holo
-		holo.add_child(model)
-		var box := AABB()
-		var first := true
-		for mesh in model.find_children("*", "MeshInstance3D", true, false):
-			var part := mesh as MeshInstance3D
-			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var placed := _to_holo(part, holo) * part.get_aabb()
-			box = placed if first else box.merge(placed)
-			first = false
-		# Centred, so it turns about its middle, and laid along the row: a
-		# gun's barrel runs along Z and a blade stands along Y.
-		model.position -= box.get_center()
-		holo.remove_child(model)
-		var lay := Node3D.new()
-		lay.name = "Lay"
-		match box.get_longest_axis_index():
-			Vector3.AXIS_Y:
-				lay.rotation = Vector3(0.0, 0.0, -PI * 0.5)
-			Vector3.AXIS_Z:
-				lay.rotation = Vector3(0.0, PI * 0.5, 0.0)
-		lay.add_child(model)
-		holo.add_child(lay)
-		holo.set_meta("length", box.get_longest_axis_size())
-		return holo
-
-	## A node's transform up to (not including) `top`, before either is in
-	## the tree.
-	static func _to_holo(node: Node3D, top: Node3D) -> Transform3D:
-		var out := Transform3D.IDENTITY
-		var at: Node = node
-		while at != null and at != top:
-			if at is Node3D:
-				out = (at as Node3D).transform * out
-			at = at.get_parent()
-		return out
-
-	## Draws every mesh under `holo` as flat light in `tint`.
-	func _tint(holo: Node3D, tint: Color) -> void:
-		for mesh in holo.find_children("*", "MeshInstance3D", true, false):
-			var mat := (mesh as MeshInstance3D).material_override as StandardMaterial3D
-			if mat == null:
-				mat = StandardMaterial3D.new()
-				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				mat.render_priority = 11
-				(mesh as MeshInstance3D).material_override = mat
-			# Like the card: over everything in first person only.
-			mat.no_depth_test = not _third
-			mat.albedo_color = tint
-
-	## The ids of the weapons standing over the card, in the carousel's order.
+	## The ids of the weapons on the card, in the carousel's order.
 	func weapons_shown() -> Array[String]:
 		return _weapon_ids
 
-	## A toy hologram's colour: bright when picked, faint while recharging.
+	## What a model on the card is tinted: itself when picked, a little dimmer
+	## beside it, amber while the watch rests.
 	static func toy_tint(chosen: bool, ready: bool) -> Color:
-		var tint := Color(0.75, 1.0, 1.0, 0.95) if chosen else Color(0.3, 0.85, 1.0, 0.45)
+		var tint := Color(1.0, 1.0, 1.0, 1.0) if chosen else Color(0.75, 0.8, 0.82, 0.9)
 		if not ready:
-			tint = Color(1.0, 0.6, 0.25, tint.a * 0.6)
+			tint = Color(1.0, 0.6, 0.3, tint.a * 0.65)
 		return tint
 
-	## The ids of the toys standing over the card, left to right.
+	## The ids of the toys on the card, left to right.
 	func toys_shown() -> Array[String]:
 		return _toy_ids
 
@@ -3274,25 +3298,36 @@ void fragment() {
 		return card.slots[card.focus].hints
 
 
-	## The card's picture, drawn into the watch's viewport: thin lines of light
-	## on next to nothing, like the visor. Icons are drawn from lines here,
-	## so the card needs no textures.
+	## The card's picture, drawn into the watch's viewport: a sheet of dark
+	## glass with clipped corners (its "Glass" child), the opened map's carved
+	## ground over it ("Ground", `Relief`), and on top the words, icons drawn
+	## from lines, and the models of what you carry (`WatchModels`). Cyan
+	## tells you things; amber marks what is picked out.
 	class Card:
 		extends Control
 
 		const INK := Color(0.6, 1.0, 1.0)
 		## The room an opened list keeps for its last column, in pixels.
-		const COLUMN_END := 58.0
+		const COLUMN_END := 50.0
 		## The dark rim round the card's text (`_text`): how wide, in pixels,
 		## and its colour.
 		const TEXT_RIM := 6
 		## How far toward white the card's words go: its own colour most of
 		## the way, a warm alert less, so it stays warm (`Hud.word_ink`).
-		const WORD_WHITE := 0.6
+		const WORD_WHITE := 0.85
 		const WORD_WHITE_TINTED := 0.3
 		const RIM_COLOR := Color(0.0, 0.035, 0.05, 0.9)
-		## The card's plate: the dark glass the lines are drawn on.
-		const PLATE := Color(0.0, 0.08, 0.1, 0.72)
+		## The card's plate: the dark glass the lines are drawn on, how much
+		## is clipped off its corners and its margins, in pixels.
+		const PLATE := Color(0.012, 0.075, 0.098, 0.8)
+		const CORNER := 18.0
+		const MARGIN := 20.0
+		## What is picked out: its bar, its underline, the way to it.
+		const PICK := Color(1.0, 0.64, 0.16)
+		## A list's row, in pixels: at least, and grown to at most this where
+		## the list is short.
+		const ROW := 26.0
+		const ROW_MOST := 31.0
 		const WARM := Color(1.0, 0.62, 0.3)
 		const BAR_COLORS := [Color(1.0, 0.35, 0.3), Color(0.45, 0.7, 1.0), Color(0.95, 0.9, 0.4), Color(1.0, 0.6, 0.2),
 				Color(0.6, 0.85, 1.0)]
@@ -3316,10 +3351,53 @@ void fragment() {
 		## On the tab row: the open tab's name is framed and its icons wait,
 		## none grown, the line under them naming what the tab holds.
 		var tabs := false
+		## The models of what you carry, and what the weapon and vehicle
+		## icons hold: icon -> {"ids", "at" (the picked one), "ready"}.
+		var models: WatchModels
+		var carried := {}
+		## The picked model, drawn on its own quad in front of the card
+		## (`Wrist._place_layers`): {"id", "rect" (on the card), "tint"},
+		## or {} for none.
+		var lift := {}
+		var _ground: Relief
 		var _time := 0.0
 		## False while the card is folded away with the watch down: it is
 		## not redrawn then (`Wrist.show_card`).
 		var shown := true
+
+		func _init() -> void:
+			var glass := Control.new()
+			glass.name = "Glass"
+			glass.show_behind_parent = true
+			glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			glass.draw.connect(_draw_glass.bind(glass))
+			add_child(glass)
+			_ground = Relief.new()
+			_ground.name = "Ground"
+			_ground.show_behind_parent = true
+			_ground.visible = false
+			add_child(_ground)
+
+		## The sheet itself: dark glass, its thin edge, and two corners lit.
+		func _draw_glass(on: Control) -> void:
+			var box := Rect2(Vector2(3, 3), on.size - Vector2(6, 6))
+			var edge := clipped(box, CORNER)
+			on.draw_colored_polygon(edge, PLATE)
+			edge.append(edge[0])
+			on.draw_polyline(edge, Color(INK, 0.5), 1.2, true)
+			var e := box.end
+			on.draw_polyline(PackedVector2Array([box.position + Vector2(0, CORNER + 22), box.position + Vector2(0, CORNER),
+					box.position + Vector2(CORNER, 0), box.position + Vector2(CORNER + 22, 0)]), Color(INK, 1.0), 3.0, true)
+			on.draw_polyline(PackedVector2Array([e - Vector2(0, CORNER + 22), e - Vector2(0, CORNER),
+					e - Vector2(CORNER, 0), e - Vector2(CORNER + 34, 0)]), Color(INK, 1.0), 3.0, true)
+
+		## `box`'s outline with `by` pixels clipped off each corner.
+		static func clipped(box: Rect2, by: float) -> PackedVector2Array:
+			var a := box.position
+			var b := box.end
+			return PackedVector2Array([Vector2(a.x + by, a.y), Vector2(b.x - by, a.y), Vector2(b.x, a.y + by),
+					Vector2(b.x, b.y - by), Vector2(b.x - by, b.y), Vector2(a.x + by, b.y), Vector2(a.x, b.y - by),
+					Vector2(a.x, a.y + by)])
 
 		func _process(delta: float) -> void:
 			_time += delta
@@ -3348,129 +3426,219 @@ void fragment() {
 			var w := size.x
 			var h := size.y
 			var font := ThemeDB.fallback_font
-			# A faint plate with lit corners: light, not a box.
-			draw_rect(Rect2(Vector2(4, 4), size - Vector2(8, 8)), PLATE)
-			for corner in [Vector2(6, 6), Vector2(w - 6, 6), Vector2(6, h - 6), Vector2(w - 6, h - 6)]:
-				var sx := 1.0 if corner.x < w * 0.5 else -1.0
-				var sy := 1.0 if corner.y < h * 0.5 else -1.0
-				draw_line(corner, corner + Vector2(26 * sx, 0), Color(INK, 0.8), 2.0)
-				draw_line(corner, corner + Vector2(0, 26 * sy), Color(INK, 0.8), 2.0)
+			lift = {}
+			_ground.visible = false
 			if death != "":
-				var y := 36.0
+				var y := 40.0
 				for line in death.split("\n"):
-					_text(font, Vector2(22, y), line, HORIZONTAL_ALIGNMENT_LEFT, w - 44, 22, Color(INK, 1.0))
+					_text(font, Vector2(MARGIN + 4.0, y), line, HORIZONTAL_ALIGNMENT_LEFT, w - MARGIN * 2.0 - 8.0, 22, Color(INK, 1.0))
 					y += 26.0
 				return
-			var top := 14.0
+			var top := 12.0
 			if not bars.is_empty():
 				top = _draw_bars(w)
 			if slots.is_empty():
 				return
 			var tab := focused_tab()
 			top = _draw_tabs(w, top, tab)
-			# The open tab's icons, in a row.
-			var shown: Array[int] = []
-			for i in slots.size():
-				if slots[i].get("tab", "") == tab:
-					shown.append(i)
-			var count := shown.size()
-			var row_y := top + 54.0
-			# The map stands to the right of the Status icons while it is read.
 			var open_slot: Dictionary = slots[focus] if focus < slots.size() else {}
 			var panel: Array = open_slot.get("panel", []) if opened != "" and opened == focused_id() else []
-			# Read, the map takes the card's right side as big as it fits
-			# (Caleb's feedback: it was too small to read); opened, its list
-			# of places takes the left in place of the icons.
-			var map_side := minf(h - top - 58.0, w * 0.52) if not map.is_empty() and focused_id() == "map" else 0.0
-			var row_w := w - (map_side + 20.0 if map_side > 0.0 else 0.0)
-			var step := minf((row_w - 40.0) / count, 170.0)
-			var left := (row_w - step * count) * 0.5
-			var icons := count
-			if not panel.is_empty() and map_side > 0.0:
-				_draw_panel(Rect2(Vector2(20.0, top + 8.0), Vector2(w - map_side - 50.0, h - top - 70.0)), open_slot)
-				icons = 0
-			elif not panel.is_empty():
-				# The list needs the room for its columns, so only the opened
-				# icon stays beside it.
-				_draw_panel(Rect2(Vector2(w * 0.24, top + 8.0), Vector2(w * 0.76 - 20.0, h - top - 70.0)), open_slot)
-				shown.assign([focus])
-				icons = 1
-				row_w = w * 0.24
-				step = row_w - 10.0
-				left = 5.0
-			if map_side > 0.0:
-				_draw_map(Rect2(Vector2(w - map_side - 20.0, top + 4.0), Vector2(map_side, map_side)))
-			for n in icons:
-				var i := shown[n]
-				var slot := slots[i]
-				var centre := Vector2(left + step * (n + 0.5), row_y)
-				var looked := i == focus and not tabs
-				var color := _color_of(slot, looked)
-				var radius := 30.0 if looked else 21.0
-				if looked:
-					draw_arc(centre, radius + 11.0, 0.0, TAU, 40, Color(color, 0.25), 1.5, true)
-				var progress: float = slot.progress
-				if progress >= 0.0:
-					draw_arc(centre, radius + 11.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress, 0.0, 1.0), 40,
-							Color(WARM if slot.alert else INK, 0.95), 4.0, true)
-				_draw_icon(str(slot.get("glyph", slot.id)), centre, radius, color, 3.0 if looked else 2.0)
-				if slot.value != "":
-					_text(font, centre + Vector2(-step * 0.5, radius + 30.0), slot.value,
-							HORIZONTAL_ALIGNMENT_CENTER, step, 22 if looked else 19, color)
-				# A carousel shows a pip for each thing it holds.
-				var held := int(slot.get("count", 0))
-				if looked and held > 1:
-					var pip := minf(12.0, (step - 20.0) / held)
-					for k in held:
-						var at := centre + Vector2((k - (held - 1) * 0.5) * pip, radius + 40.0)
-						draw_circle(at, 3.0 if k == int(slot.get("index", 0)) else 1.6,
-								Color(INK, 1.0 if k == int(slot.get("index", 0)) else 0.5))
-			# The open icon's one line, with its controls as glyphs after it;
-			# on the tab row, what the tab holds, with the wheel and a click.
+			# What the page has, from under the tabs to over the open icon's line.
+			var foot := h - 50.0 if note == "" else h - 66.0
+			var page := Rect2(MARGIN, top + 10.0, w - MARGIN * 2.0, foot - top - 10.0)
+			# The map stands to the right while it is read, as big as it
+			# fits (Caleb's feedback: it was too small to read); opened, its
+			# list of places takes the left in place of the icons.
+			if not map.is_empty() and focused_id() == "map":
+				var side := minf(page.size.y - 6.0, w * 0.48)
+				_draw_map(Rect2(Vector2(w - side - MARGIN, page.position.y), Vector2(side, side)))
+				page.size.x -= side + 14.0
+			if panel.is_empty():
+				_draw_icons(page, tab)
+			else:
+				var ids: Array = open_slot.get("items", [])
+				if not ids.is_empty():
+					# The picked thing large at the left, the list beside it.
+					var beside := page.size.x * 0.27
+					_draw_picked(Rect2(page.position + Vector2(6.0, 0.0), Vector2(beside, page.size.y - 4.0)),
+							str(ids[clampi(int(open_slot.get("panel_at", 0)), 0, ids.size() - 1)]), true)
+					page = page.grow_side(SIDE_LEFT, -beside - 18.0)
+				_draw_panel(page, open_slot)
+			_draw_foot(font, w, h, tab)
+
+		## The open icon's one line, with its controls as glyphs after it; on
+		## the tab row, what the tab holds, with the wheel and a click.
+		func _draw_foot(font: Font, w: float, h: float, tab: String) -> void:
 			var open := slots[focus]
 			if tabs:
 				open = {"detail": Wrist.tab_line(tab), "hints": ["wheel", "click"], "alert": false, "empty": false}
-			var line_y := h - 40.0 if note == "" else h - 56.0
+			var line_y := h - 21.0 if note == "" else h - 38.0
 			var hints: Array = open.hints
-			var room := w - 40.0 - hints.size() * 34.0
-			var text_w := minf(font.get_string_size(open.detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x, room)
-			var x := (w - text_w - hints.size() * 34.0) * 0.5
-			_text(font, Vector2(x, line_y), open.detail, HORIZONTAL_ALIGNMENT_LEFT, room, 28,
-					_color_of(open, true))
+			var room := w - 44.0 - hints.size() * 32.0
+			# A long line is drawn smaller, then cut.
+			var line_size := 26
+			while line_size > 20 and font.get_string_size(open.detail, HORIZONTAL_ALIGNMENT_LEFT, -1, line_size).x > room:
+				line_size -= 1
+			var line := Hud.cut_to(font, str(open.detail), room, line_size)
+			var text_w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, line_size).x
+			var x := (w - text_w - hints.size() * 32.0) * 0.5
+			_text(font, Vector2(x, line_y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, line_size, _color_of(open, true))
 			x += text_w + 14.0
 			for hint: String in hints:
 				_draw_hint(hint, Vector2(x + 10.0, line_y - 9.0), Color(INK, 0.9))
-				x += 34.0
+				x += 32.0
 			if note != "":
-				_text(font, Vector2(22, h - 20.0), note, HORIZONTAL_ALIGNMENT_CENTER, w - 44, 18,
-						Color(INK, 0.8))
+				_text(font, Vector2(24, h - 14.0), Hud.cut_to(font, note, w - 48.0, 17), HORIZONTAL_ALIGNMENT_CENTER,
+						w - 48, 17, Color(INK, 0.8))
+
+		## The open tab's icons in `page`: a row of tiles, the one looked at
+		## lit with an amber bar at its left, and under them what it holds
+		## as models.
+		func _draw_icons(page: Rect2, tab: String) -> void:
+			var font := ThemeDB.fallback_font
+			var row: Array[int] = []
+			for i in slots.size():
+				if slots[i].get("tab", "") == tab:
+					row.append(i)
+			if row.is_empty():
+				return
+			var looked := focused_id() if not tabs else ""
+			var held: Dictionary = carried.get(looked, {})
+			var ids: Array = held.get("ids", [])
+			var at := int(held.get("at", 0))
+			if looked == "pack":
+				# The pack closed: a look at what is in it.
+				ids = slots[focus].get("items", [])
+				at = -1
+			var gap := 14.0
+			var step := minf((page.size.x + gap) / row.size(), 150.0)
+			var tall := 54.0 if not ids.is_empty() else 84.0
+			var x := page.position.x + (page.size.x + gap - step * row.size()) * 0.5
+			var y := page.position.y + 2.0
+			if ids.is_empty():
+				y += maxf((page.size.y - tall - 24.0) * 0.5, 0.0)
+			for n in row.size():
+				_draw_tile(font, Rect2(x + step * n, y, step - gap, tall), slots[row[n]], row[n] == focus and not tabs)
+			if ids.is_empty():
+				return
+			var stand := Rect2(page.position.x, y + tall + 24.0, page.size.x, page.end.y - y - tall - 26.0)
+			if at < 0:
+				var shown_ids := ids.slice(0, 5)
+				var each := stand.size.x / maxi(shown_ids.size(), 3)
+				var left := stand.get_center().x - each * shown_ids.size() * 0.5
+				for n in shown_ids.size():
+					_draw_model(Rect2(left + each * n, stand.position.y, each, stand.size.y).grow(-6.0), str(shown_ids[n]),
+							Wrist.toy_tint(false, true))
+				return
+			# The picked one large in the middle, its neighbours on the wheel
+			# to each side, never touching.
+			var wide := minf(stand.size.x * 0.46, stand.size.y * 2.0)
+			var middle := Rect2(stand.get_center().x - wide * 0.5, stand.position.y, wide, stand.size.y)
+			_draw_picked(middle, str(ids[at]), held.get("ready", true))
+			var aside := (stand.size.x - wide) * 0.5
+			for by: int in [-1, 1]:
+				# The wheel stops at the list's ends, so nothing stands past them.
+				if at + by < 0 or at + by >= ids.size():
+					continue
+				var box := Rect2(stand.position.x if by < 0 else middle.end.x, stand.position.y, aside, stand.size.y)
+				_draw_model(box.grow_individual(-10.0, -8.0, -10.0, -8.0), str(ids[at + by]),
+						Wrist.toy_tint(false, held.get("ready", true)))
+
+		## One icon's tile in `box`: the model of what is picked in it, or its
+		## glyph; its value under it; a sign-out, a recharge or a banking as
+		## a bar filling along its foot.
+		func _draw_tile(font: Font, box: Rect2, slot: Dictionary, looked: bool) -> void:
+			var color := _color_of(slot, looked)
+			var edge := clipped(box, 9.0)
+			draw_colored_polygon(edge, Color(0.1, 0.42, 0.5, 0.42 if looked else 0.14))
+			edge.append(edge[0])
+			draw_polyline(edge, Color(color, color.a * (0.95 if looked else 0.5)), 1.6 if looked else 1.1, true)
+			if looked:
+				draw_rect(Rect2(box.position - Vector2(6, 0), Vector2(4, box.size.y)), PICK)
+			var held: Dictionary = carried.get(slot.id, {})
+			var ids: Array = held.get("ids", [])
+			if ids.is_empty() or not _draw_model(box.grow(-6.0), str(ids[int(held.at)]), Wrist.toy_tint(looked, held.ready)):
+				_draw_icon(str(slot.get("glyph", slot.id)), box.get_center(), box.size.y * 0.32, color, 2.4 if looked else 1.8)
+			var progress: float = slot.progress
+			if progress >= 0.0:
+				var bar := Rect2(box.position + Vector2(10.0, box.size.y - 8.0), Vector2(box.size.x - 20.0, 4.0))
+				draw_rect(bar, Color(INK, 0.2))
+				bar.size.x *= clampf(progress, 0.0, 1.0)
+				draw_rect(bar, WARM if slot.alert else INK)
+			if slot.value != "":
+				_text(font, Vector2(box.position.x - 8.0, box.end.y + 18.0), slot.value, HORIZONTAL_ALIGNMENT_CENTER,
+						box.size.x + 16.0, 18, color)
+
+		## The picked thing `id` large in `box`: its model, lifted off the card
+		## (`lift`), over an amber plate with a line under it.
+		func _draw_picked(box: Rect2, id: String, ready: bool) -> void:
+			var spot := _fit(box.grow_individual(0.0, 0.0, 0.0, -6.0))
+			var foot := minf(spot.end.y + 5.0, box.end.y)
+			var plate := Rect2(spot.position.x + spot.size.x * 0.14, spot.get_center().y, spot.size.x * 0.72, foot - spot.get_center().y)
+			var low := Color(PICK, 0.34 if ready else 0.12)
+			var none := Color(PICK, 0.0)
+			draw_polygon(PackedVector2Array([plate.position, Vector2(plate.end.x, plate.position.y), plate.end,
+					Vector2(plate.position.x, plate.end.y)]), PackedColorArray([none, none, low, low]))
+			draw_rect(Rect2(plate.position.x, plate.end.y - 3.0, plate.size.x, 3.0), Color(PICK, 1.0 if ready else 0.5))
+			if models != null:
+				models.want([id])
+			lift = {"id": id, "rect": spot, "tint": Wrist.toy_tint(true, ready)}
+
+		## Draws `id`'s model in `box`; false while there is none to draw.
+		func _draw_model(box: Rect2, id: String, tint: Color) -> bool:
+			if models == null:
+				return false
+			models.want([id])
+			var region := models.region(id)
+			if not region.has_area():
+				return false
+			draw_texture_rect_region(models.get_texture(), _fit(box), region, tint)
+			return true
+
+		## The largest box of a model's shape in the middle of `box`.
+		static func _fit(box: Rect2) -> Rect2:
+			var shape := Vector2(WatchModels.CELL)
+			var fitted := shape * minf(box.size.x / shape.x, box.size.y / shape.y)
+			return Rect2(box.get_center() - fitted * 0.5, fitted)
 
 		## An opened icon's panel in `box`: a page's title and lines (Standing),
-		## or a list the wheel moves through with the picked row lit (the map's
-		## targets, the pack), scrolled to keep it in view.
+		## or a list the wheel moves through with the picked row lit and an
+		## amber bar at its left (the map's targets, the pack, each row led by
+		## its item's model), scrolled to keep it in view.
 		func _draw_panel(box: Rect2, slot: Dictionary) -> void:
 			var font := ThemeDB.fallback_font
-			draw_rect(box, Color(0.0, 0.1, 0.13, 0.6))
-			draw_rect(box, Color(INK, 0.3), false, 1.5)
 			var lines: Array = slot.get("panel", [])
+			var ids: Array = slot.get("items", [])
 			var at := int(slot.get("panel_at", -1))
-			var y := box.position.y + 23.0
+			var y := box.position.y
+			var tall := clampf(box.size.y / maxi(lines.size(), 1), ROW, ROW_MOST) if at >= 0 else ROW
 			if slot.has("page"):
-				_text(font, Vector2(box.position.x + 10.0, y), String(slot.page).to_upper(),
-						HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 20.0, 20, Color(INK, 1.0))
-				y += 25.0
-			var row_h := 22.0
-			# `y` is the first line's foot, so one more fits than the room under it.
-			var fits := maxi(1, int((box.end.y - 5.0 - y) / row_h) + 1)
+				_text(font, Vector2(box.position.x + 4.0, y + 17.0), String(slot.page).to_upper(),
+						HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 8.0, 19, Color(INK, 1.0))
+				y += ROW
+			var fits := maxi(1, int((box.end.y - y) / tall + 0.01))
 			var first := clampi(at - fits / 2, 0, maxi(lines.size() - fits, 0)) if at >= 0 else 0
-			for i in range(first, mini(lines.size(), first + fits)):
-				var lit := i == at
-				if lit:
-					draw_rect(Rect2(Vector2(box.position.x + 4.0, y - 17.0), Vector2(box.size.x - 8.0, row_h)),
-							Color(INK, 0.22))
-				_draw_columns(font, Rect2(box.position.x + 10.0, y, box.size.x - 20.0, row_h), str(lines[i]),
-						1.0 if lit or at < 0 else 0.85)
-				y += row_h
+			var end := mini(lines.size(), first + fits)
+			for i in range(first, end):
+				var row := Rect2(box.position.x, y, box.size.x, tall)
+				if i == at:
+					draw_rect(row, Color(0.16, 0.5, 0.58, 0.5))
+					draw_rect(Rect2(row.position, Vector2(4.0, tall)), PICK)
+				draw_line(row.position, Vector2(row.end.x, y), Color(INK, 0.22), 1.0)
+				var lead := 10.0
+				if i < ids.size():
+					_draw_model(Rect2(row.position + Vector2(8.0, 2.0), Vector2(46.0, tall - 3.0)), str(ids[i]),
+							Wrist.toy_tint(i == at, true))
+					lead = 60.0
+				_draw_columns(font, Rect2(row.position.x + lead, y + tall * 0.5 + 6.0, row.size.x - lead - 8.0, tall), str(lines[i]),
+						1.0 if i == at or at < 0 else 0.85)
+				y += tall
+			draw_line(Vector2(box.position.x, y), Vector2(box.end.x, y), Color(INK, 0.22), 1.0)
+			# More above or below than fits: a thin bar says how far along.
+			if lines.size() > fits:
+				var track := (end - first) * tall
+				draw_rect(Rect2(box.end.x + 5.0, y - track + track * first / lines.size(), 2.5, track * fits / lines.size()),
+						Color(INK, 0.7))
 
 		## One line of a panel from `box`'s corner, its columns split by tabs:
 		## the last ends at the right edge, any between stand before it, and
@@ -3481,21 +3649,16 @@ void fragment() {
 			for i in range(parts.size() - 1, 0, -1):
 				if parts[i] == "":
 					continue
-				var wide := font.get_string_size(parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+				var wide := font.get_string_size(parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 				# The middle columns line up whatever the last one says.
 				if i < parts.size() - 1:
 					end = minf(end, box.end.x - COLUMN_END)
-				_text(font, Vector2(end - wide, box.position.y), parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 19,
+				_text(font, Vector2(end - wide, box.position.y), parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
 						Color(INK, alpha * (1.0 if i == parts.size() - 1 else 0.8)))
-				end -= wide + 14.0
-			_text(font, box.position, Hud.cut_to(font, parts[0], end - box.position.x, 19),
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(INK, alpha))
+				end -= wide + 12.0
+			_text(font, box.position, Hud.cut_to(font, parts[0], end - box.position.x, 18),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(INK, alpha))
 
-		## The small holographic map in `box`: the risk zones as faint cells,
-		## the strongpoints as diamonds (filled where your side holds one), the
-		## depots as squares, the gate outposts as small arches, your side's
-		## pings, a warm pulse where the war is hot, and you as an arrow the
-		## way you face. Lines of light, north up, like the rest of the card.
 		## An army's push on the card's map: a dashed warm line from the army
 		## to the site with a head at the site.
 		func _draw_push_arrow(from: Vector2, to: Vector2) -> void:
@@ -3507,23 +3670,26 @@ void fragment() {
 			var side := Vector2(-back.y, back.x) * 0.6
 			draw_colored_polygon(PackedVector2Array([to, to + back + side, to + back - side]), Color(WARM, 0.9))
 
-
+		## The map in `box`: the world from above, carved (`Relief`), with the
+		## risk zones as faint cells, the strongpoints as pins (filled where
+		## your side holds one, warm where it is fought over), the depots as
+		## squares, the gate outposts as small arches, your side's pings, a
+		## warm pulse where the war is hot, and you as an arrow the way you
+		## face. North up. The place picked on the opened list and the way to
+		## it are amber.
 		func _draw_map(box: Rect2) -> void:
 			var centre := box.get_center()
 			var half := box.size.x * 0.5
 			var at := func(point: Vector2) -> Vector2:
 				return centre + point.clamp(Vector2(-1, -1), Vector2(1, 1)) * half
 			var font := ThemeDB.fallback_font
-			draw_rect(box, Color(0.0, 0.06, 0.08, 0.85))
-			# The world from above under everything (`MapPicture`): the
-			# ground's lie and what stands on it.
+			# The world from above under everything (`MapPicture`), standing
+			# out of the glass as a carved slab.
 			var picture: Dictionary = map.get("picture", {})
 			if not picture.is_empty() and map.has("middle"):
-				var metres := float(map.half)
-				var px := float(MapPicture.PIXELS)
-				var corner := MapPicture.uv(picture, (map.middle as Vector2) - Vector2(metres, metres)) * px
-				var span := metres * 2.0 / float(picture.size) * px
-				draw_texture_rect_region(picture.texture, box, Rect2(corner, Vector2(span, span)))
+				_ground.show_part(box, picture, map.middle, float(map.half))
+			else:
+				draw_rect(box, Color(0.0, 0.06, 0.08, 0.85))
 			var zones: PackedByteArray = map.get("zones", PackedByteArray())
 			var grid := Hud.MAP_GRID
 			if zones.size() == grid * grid:
@@ -3532,12 +3698,11 @@ void fragment() {
 					if zones[i] > 0:
 						draw_rect(Rect2(box.position + Vector2(i % grid, floori(i / float(grid))) * cell, cell),
 								Color(WARM, 0.07 * zones[i]))
-			draw_rect(box, Color(INK, 0.5), false, 1.5)
 			# North, and a scale bar of a round length about a quarter across.
-			var top_mid := Vector2(centre.x, box.position.y)
-			draw_colored_polygon(PackedVector2Array([top_mid + Vector2(0, -9), top_mid + Vector2(5, -1),
-					top_mid + Vector2(-5, -1)]), Color(INK, 0.95))
-			_text(font, top_mid + Vector2(8, -1), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(INK, 0.95))
+			var top_mid := Vector2(centre.x, box.position.y + 11.0)
+			draw_colored_polygon(PackedVector2Array([top_mid + Vector2(0, -9), top_mid + Vector2(5, 0),
+					top_mid + Vector2(-5, 0)]), Color(INK, 0.95))
+			_text(font, top_mid + Vector2(8, 3), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, 0.95))
 			if map.has("half"):
 				var per_px := float(map.half) * 2.0 / box.size.x
 				var length := 25.0
@@ -3581,35 +3746,39 @@ void fragment() {
 				draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), Color(INK, 1.0), false, 2.0)
 			for push: Dictionary in map.get("pushes", []):
 				_draw_push_arrow(at.call(push.from), at.call(push.to))
+			var you: Vector2 = at.call(map.you) if map.has("you") else centre
+			# The way to the place picked on the opened list, under the pins.
+			var target: Variant = map.get("target")
+			if target is Vector2:
+				draw_line(you, at.call(target), Color(0.0, 0.03, 0.04, 0.7), 5.0, true)
+				draw_line(you, at.call(target), PICK, 2.6, true)
+			var target_pinned := false
 			for site: Dictionary in map.get("sites", []):
 				var c: Vector2 = at.call(site.at)
 				var color := Color(WARM, 1.0) if site.contested else Color(INK, 1.0)
-				var diamond := PackedVector2Array([c + Vector2(0, -8), c + Vector2(8, 0), c + Vector2(0, 8),
-						c + Vector2(-8, 0)])
-				draw_colored_polygon(diamond, Color(color, 0.7) if site.held else Color(0.0, 0.05, 0.07, 0.8))
-				diamond.append(c + Vector2(0, -8))
-				draw_polyline(diamond, color, 2.0, true)
+				var picked := target is Vector2 and c.distance_to(at.call(target)) < 2.0
+				if picked:
+					color = PICK
+					target_pinned = true
+				_draw_pin(c, color, site.held or picked, 1.25 if picked else 1.0)
 				var name := str(site.get("name", ""))
 				if name != "":
-					_text(font, c + Vector2(-60.0, -11.0), name, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 13, color)
+					# Beside its pin, on the side with room, inside the map.
+					var wide := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+					var x := c.x + 10.0 if c.x + 12.0 + wide < box.end.x else c.x - 10.0 - wide
+					_text(font, Vector2(x, maxf(c.y - 11.0, box.position.y + 14.0)), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, color)
 			for spot: Vector2 in map.get("pings", []):
 				var c: Vector2 = at.call(spot)
 				draw_circle(c, 3.0, Color(WARM, 0.95))
 				draw_arc(c, 7.0, 0.0, TAU, 12, Color(WARM, 0.7), 1.5, true)
-			var you: Vector2 = at.call(map.you) if map.has("you") else centre
-			# The waypoint (only yours), and the place picked on the opened
-			# list, each with a line out from you.
+			# The waypoint (only yours), with a line out from you.
 			var way: Variant = map.get("way")
 			if way is Vector2:
 				var c: Vector2 = at.call(way)
 				draw_dashed_line(you, c, Color(1.0, 0.9, 0.4, 0.8), 1.5, 5.0)
 				_draw_star(c, 8.0, Color(1.0, 0.9, 0.4, 1.0))
-			var target: Variant = map.get("target")
-			if target is Vector2:
-				var c: Vector2 = at.call(target)
-				var pulse := 0.5 + 0.5 * sin(_time * 5.0)
-				draw_line(you, c, Color(INK, 0.6), 1.5, true)
-				draw_arc(c, 11.0 + 3.0 * pulse, 0.0, TAU, 24, Color(INK, 0.7 + 0.3 * pulse), 2.5, true)
+			if target is Vector2 and not target_pinned:
+				_draw_pin(at.call(target), PICK, true, 1.25)
 			if map.has("you"):
 				var f: Vector2 = map.get("facing", Vector2.UP)
 				var side := Vector2(-f.y, f.x)
@@ -3618,6 +3787,23 @@ void fragment() {
 				draw_colored_polygon(arrow, Color(0.0, 0.05, 0.07, 0.9))
 				draw_colored_polygon(PackedVector2Array([you + f * 10.0, you - f * 5.5 + side * 5.5, you - f * 2.0,
 						you - f * 5.5 - side * 5.5]), Color(1.0, 1.0, 1.0, 0.95 + 0.05 * sin(_time * 6.0)))
+
+		## A pin standing on the map with its point at `c`: a drop, filled or
+		## hollow, on a small shadow.
+		func _draw_pin(c: Vector2, color: Color, filled: bool, grow := 1.0) -> void:
+			var r := 6.0 * grow
+			var head := c - Vector2(0.0, 13.0 * grow)
+			draw_circle(c + Vector2(1.5, 1.0), 3.0 * grow, Color(0.0, 0.03, 0.04, 0.6))
+			var drop := PackedVector2Array()
+			for k in 15:
+				var a := PI * 0.85 + PI * 1.3 * k / 14.0
+				drop.append(head + Vector2(cos(a), sin(a)) * r)
+			drop.append(c)
+			draw_colored_polygon(drop, color if filled else Color(0.0, 0.07, 0.09, 0.95))
+			drop.append(drop[0])
+			draw_polyline(drop, Color(0.0, 0.04, 0.05, 0.9) if filled else color, 1.0 if filled else 1.8, true)
+			if filled:
+				draw_circle(head, r * 0.36, Color(0.0, 0.07, 0.09, 0.9))
 
 		## A five-pointed star at `c`, `r` across: the waypoint.
 		func _draw_star(c: Vector2, r: float, color: Color) -> void:
@@ -3632,35 +3818,34 @@ void fragment() {
 		## when there is one. Returns where the icons can start.
 		func _draw_tabs(w: float, top: float, open_tab: String) -> float:
 			var font := ThemeDB.fallback_font
-			var each := (w - 40.0) / TABS.size()
-			var y := top + 18.0
+			var each := (w - MARGIN * 2.0) / TABS.size()
+			var y := top + 19.0
+			draw_line(Vector2(MARGIN, y + 9.0), Vector2(w - MARGIN, y + 9.0), Color(INK, 0.3), 1.0)
 			for i in TABS.size():
 				var lit: bool = TABS[i] == open_tab
 				var color := Color(INK, 1.0 if lit else 0.75)
-				_text(font, Vector2(20.0 + each * i, y), String(TABS[i]).to_upper(),
-						HORIZONTAL_ALIGNMENT_CENTER, each, 22 if lit else 19, color)
+				var box := Rect2(MARGIN + each * i, y - 18.0, each, 27.0)
 				if lit:
-					draw_line(Vector2(20.0 + each * i + each * 0.25, y + 6.0),
-							Vector2(20.0 + each * (i + 1) - each * 0.25, y + 6.0), color, 2.0)
+					var glow := Color(0.2, 0.7, 0.8, 0.35)
+					var none := Color(glow, 0.0)
+					draw_polygon(PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end,
+							Vector2(box.position.x, box.end.y)]), PackedColorArray([none, none, glow, glow]))
+					draw_rect(Rect2(box.position.x, box.end.y - 1.5, each, 3.0), INK)
+				_text(font, Vector2(box.position.x, y), String(TABS[i]).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, each, 19, color)
 				if lit and tabs:
-					# On the tab row the open tab is what the wheel moves:
-					# a pulsing frame around its name, arrows to its sides.
-					var box := Rect2(Vector2(20.0 + each * i + each * 0.12, y - 22.0), Vector2(each * 0.76, 34.0))
-					draw_rect(box, Color(INK, 0.55 + 0.3 * sin(_time * 4.0)), false, 2.0)
+					# On the tab row the open tab is what the wheel moves: a
+					# pulsing amber line under its name, arrows to its sides.
+					draw_rect(Rect2(box.position.x, box.end.y - 1.5, each, 3.0), Color(PICK, 0.75 + 0.25 * sin(_time * 4.0)))
 					if i > 0:
-						_text(font, Vector2(box.position.x - 16.0, y), "<", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(INK, 0.8))
+						_text(font, Vector2(box.position.x + 6.0, y), "<", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PICK)
 					if i < TABS.size() - 1:
-						_text(font, Vector2(box.end.x + 6.0, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(INK, 0.8))
-			y += 12.0
+						_text(font, Vector2(box.end.x - 16.0, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PICK)
+			y += 9.0
 			var line: String = summaries.get(open_tab, "")
 			if line != "":
 				y += 21.0
-				# A full pack's line is a long one: smaller to fit, then cut.
-				var line_size := 19
-				while line_size > 16 and font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, line_size).x > w - 40.0:
-					line_size -= 1
-				_text(font, Vector2(20, y), Hud.cut_to(font, line, w - 40.0, line_size), HORIZONTAL_ALIGNMENT_CENTER,
-						w - 40, line_size, Color(INK, 1.0))
+				_text(font, Vector2(MARGIN, y), _whole_parts(font, line, w - MARGIN * 2.0, 18), HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
+						Color(INK, 1.0))
 			if popup != "":
 				y += 21.0
 				_text(font, Vector2(20, y), popup, HORIZONTAL_ALIGNMENT_CENTER, w - 40, 19,
@@ -3676,6 +3861,18 @@ void fragment() {
 						c + Vector2(-5, 0), c + Vector2(0, -5)]), mark, 1.5, true)
 				_text(font, Vector2(x, y), objective, HORIZONTAL_ALIGNMENT_LEFT, w - 70.0, 19, Color(WARM, 1.0))
 			return y
+
+		## `line`'s parts (split by " · ") as far as they fit whole in `width`:
+		## what does not fit is left off, never cut through a word.
+		static func _whole_parts(font: Font, line: String, width: float, font_size: int) -> String:
+			var parts := line.split(" · ")
+			var kept := parts[0]
+			for i in range(1, parts.size()):
+				var longer := kept + " · " + parts[i]
+				if font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+					break
+				kept = longer
+			return kept
 
 		## The vitals strip along the top, when the visor is not showing them:
 		## health, armor and stamina, and heat with a flight rig. Returns where
@@ -3807,15 +4004,109 @@ void fragment() {
 				_text(ThemeDB.fallback_font, c + Vector2(-12, 7), hint.substr(4), HORIZONTAL_ALIGNMENT_CENTER,
 						24, 18, color)
 				return
-			var body := Rect2(c - Vector2(9, 14), Vector2(18, 28))
-			draw_rect(body, color, false, 2.0)
-			draw_line(c + Vector2(-9, -3), c + Vector2(9, -3), color, 1.5)
-			draw_line(c + Vector2(0, -14), c + Vector2(0, -3), color, 1.5)
-			match hint:
-				"wheel":
-					draw_rect(Rect2(c + Vector2(-2, -12), Vector2(4, 8)), color)
-				"click":
-					draw_rect(Rect2(c + Vector2(-8, -13), Vector2(8, 10)), color)
+			var body := PackedVector2Array()
+			for k in 26:
+				var a := PI + PI * k / 12.0 if k < 13 else PI * (k - 13) / 12.0
+				body.append(c + Vector2(cos(a) * 9.0, sin(a) * 9.0 + (-4.0 if k < 13 else 4.0)))
+			if hint == "click":
+				var button := PackedVector2Array([c + Vector2(0, -2), c + Vector2(-9, -2)])
+				button.append_array(body.slice(0, 7))
+				draw_colored_polygon(button, color)
+			body.append(body[0])
+			draw_polyline(body, color, 1.8, true)
+			draw_line(c + Vector2(-9, -2), c + Vector2(9, -2), color, 1.4)
+			draw_line(c + Vector2(0, -13), c + Vector2(0, -2), color, 1.4)
+			if hint == "wheel":
+				draw_rect(Rect2(c + Vector2(-2.5, -11), Vector2(5, 8)), color)
+
+
+	## The opened map's ground: the world from above (`MapPicture`) shaded as
+	## if carved, lit from the north west, its cliffs and buildings casting
+	## short shadows, its front edge showing how thick it is. Drawn by the
+	## graphics card alone from two small pictures made once a map.
+	class Relief:
+		extends Control
+
+		const SHADER := """
+shader_type canvas_item;
+uniform sampler2D picture : filter_linear, repeat_disable;
+uniform sampler2D heights : filter_linear, repeat_disable;
+uniform vec4 part = vec4(0.0, 0.0, 1.0, 1.0);
+// Metres across the whole picture, and from its lowest ground to its highest.
+uniform float across = 500.0;
+uniform float tall = 20.0;
+// The slab's front edge, as a share of the whole box.
+uniform float edge = 0.04;
+float high(vec2 at) {
+	return texture(heights, at).r * tall;
+}
+float solid(vec2 at) {
+	return smoothstep(0.35, 0.5, texture(picture, at).r);
+}
+void fragment() {
+	vec2 box = vec2(UV.x, UV.y / (1.0 - edge));
+	float front = step(1.0, box.y);
+	vec2 at = part.xy + min(box, vec2(1.0)) * part.zw;
+	float there = texture(picture, at).a;
+	float metre = 1.0 / across;
+	float reach = max(part.z * across / 90.0, across / 160.0) * metre;
+	float h = high(at);
+	vec2 slope = vec2(high(at + vec2(reach, 0.0)) - high(at - vec2(reach, 0.0)),
+			high(at + vec2(0.0, reach)) - high(at - vec2(0.0, reach))) / (2.0 * reach * across);
+	float lit = clamp(0.5 - dot(slope, vec2(0.7)) * 0.75, 0.0, 1.0);
+	float steep = smoothstep(0.35, 1.3, length(slope));
+	float shade = 0.0;
+	for (int i = 1; i <= 4; i++) {
+		vec2 off = -vec2(0.7) * reach * float(i) * 1.2;
+		shade = max(shade, smoothstep(0.0, 6.0, high(at + off) - h - float(i) * reach * across * 0.8));
+	}
+	float s = solid(at);
+	float px = part.z / 230.0;
+	shade = max(shade, max(solid(at - vec2(px * 1.5)), solid(at - vec2(px * 3.0))) * (1.0 - s) * 0.8);
+	vec3 c = mix(vec3(0.02, 0.1, 0.13), vec3(0.1, 0.37, 0.43), smoothstep(0.0, 1.0, h / max(tall, 1.0)));
+	c *= 0.45 + 1.15 * lit;
+	c += vec3(0.16, 0.42, 0.46) * steep * smoothstep(0.45, 0.95, lit);
+	c *= 1.0 - 0.7 * shade * (1.0 - s);
+	// Height lines, faint, so a gentle slope still reads.
+	float ring = h / max(tall / 9.0, 2.5);
+	c += vec3(0.05, 0.16, 0.18) * (1.0 - smoothstep(0.0, 1.5, abs(fract(ring + 0.5) - 0.5) / max(fwidth(ring), 0.0001)))
+			* step(0.0001, fwidth(ring));
+	float s_rim = clamp(s - solid(at - vec2(px)), 0.0, 1.0);
+	c = mix(c, vec3(0.3, 0.68, 0.74) + vec3(0.4, 0.3, 0.26) * s_rim, s);
+	// The front of the slab: a darker face under a lit lip.
+	float down = (UV.y - (1.0 - edge)) / edge;
+	vec3 face = mix(vec3(0.1, 0.34, 0.4), vec3(0.02, 0.09, 0.11), down) * (0.6 + 0.6 * h / max(tall, 1.0));
+	face += vec3(0.3, 0.6, 0.62) * (1.0 - smoothstep(0.0, 0.2, down));
+	c = mix(c, face, front);
+	float rim = 1.0 - smoothstep(0.0, 0.008, min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y)));
+	COLOR = vec4(mix(c, vec3(0.45, 0.85, 0.9), rim * 0.7), max(mix(0.45, 0.96, smoothstep(0.0, 0.5, there)), front * 0.96));
+}
+"""
+		var _shader: ShaderMaterial
+
+		func _draw() -> void:
+			draw_rect(Rect2(Vector2.ZERO, size), Color.WHITE)
+
+		## Shows the part of `shot` (`MapPicture`) `half` metres each way
+		## round `middle`, in `box` and its edge just under it.
+		func show_part(box: Rect2, shot: Dictionary, middle: Vector2, half: float) -> void:
+			if _shader == null:
+				var code := Shader.new()
+				code.code = SHADER
+				_shader = ShaderMaterial.new()
+				_shader.shader = code
+				material = _shader
+			visible = true
+			position = box.position
+			size = box.size + Vector2(0.0, 7.0)
+			var corner := MapPicture.uv(shot, middle - Vector2(half, half))
+			var span := half * 2.0 / float(shot.size)
+			_shader.set_shader_parameter("picture", shot.texture)
+			_shader.set_shader_parameter("heights", shot.heights)
+			_shader.set_shader_parameter("part", Vector4(corner.x, corner.y, span, span))
+			_shader.set_shader_parameter("across", float(shot.size))
+			_shader.set_shader_parameter("tall", float(shot.tall))
+			_shader.set_shader_parameter("edge", 7.0 / size.y)
 
 
 ## True while the quick emote wheel is up with no working visor to draw it

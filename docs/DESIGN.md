@@ -2369,8 +2369,10 @@ the storage behind it.
   recharge. So nobody swaps for free mid-gunfight.
 - **The same in both views:** a weapon digitizes into the one real hand
   under a shimmer of light, with a rising digital sweep everyone near
-  hears (falling as one is stored), and the carried weapons stand over the card as
-  small holograms of their real models.
+  hears (falling as one is stored), and the card
+  shows small solid holograms of the real models: the picked weapon large and
+  lifted off the glass, its neighbours beside it (Caleb's pick, "Field
+  Projector").
 - **Everywhere (Caleb's call).** Every vehicle, the jet included, can be
   thrown in every world, the plaza too, and a weapon in the pack can be
   summoned there (in the plaza it stays locked like every weapon).

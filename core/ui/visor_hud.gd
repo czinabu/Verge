@@ -284,6 +284,41 @@ class Layer extends Node2D:
 		hud._draw_layer(self)
 
 
+## Nothing on the glass is drawn inside `clear` (x, y, right, bottom, each
+## from 0 to 1 across the view).
+const CLEAR_SHADER := """
+shader_type canvas_item;
+uniform vec4 clear = vec4(0.0);
+void fragment() {
+	vec2 in_from = min(SCREEN_UV - clear.xy, clear.zw - SCREEN_UV);
+	COLOR.a *= 1.0 - step(0.0, min(in_from.x, in_from.y));
+}
+"""
+var _clear: ShaderMaterial
+## The same part in this control's own pixels, for leaving a word it would
+## cut through out whole (`_text`).
+var _clear_box := Rect2()
+
+
+## Keeps the glass clear where the raised watch's hologram stands (`part` of
+## the view, `Hud.Wrist.covered`; empty for none): the hologram is nearer
+## than anything the visor marks, and the visor is drawn over the whole view,
+## so its minimap and labels ran across the card's words.
+func leave_clear(part: Rect2) -> void:
+	_clear_box = Rect2(part.position * size, part.size * size)
+	if not part.has_area():
+		if material != null:
+			material = null
+		return
+	if _clear == null:
+		var shader := Shader.new()
+		shader.code = CLEAR_SHADER
+		_clear = ShaderMaterial.new()
+		_clear.shader = shader
+	material = _clear
+	_clear.set_shader_parameter("clear", Vector4(part.position.x, part.position.y, part.end.x, part.end.y))
+
+
 func setup(p_raid: Raid, p_controller: PlayerController) -> void:
 	raid = p_raid
 	controller = p_controller
@@ -322,6 +357,7 @@ func _ready() -> void:
 		layer.name = "Glass_" + part
 		layer.hud = self
 		layer.part = part
+		layer.use_parent_material = true
 		add_child(layer)
 		_layers.append(layer)
 	_wire(_player())
@@ -1100,7 +1136,8 @@ func _layer_key(part: String, p: Actor, marks: Array[Dictionary]) -> Array:
 	if not _glass_on(p):
 		return [false]
 	var v := p.visor
-	var key: Array = [true, size, scale.x, boot, roundi(alert * 32.0), flat_shown(), v.mode, v.glass_color]
+	var key: Array = [true, size, scale.x, boot, roundi(alert * 32.0), flat_shown(), v.mode, v.glass_color,
+			Rect2(_clear_box.position.snappedf(4.0), _clear_box.size.snappedf(4.0))]
 	if part != "vitals" and v.mode == "":
 		return key
 	match part:
@@ -1236,6 +1273,13 @@ func _text(at: Vector2, text: String, color: Color, align := HORIZONTAL_ALIGNMEN
 			== HORIZONTAL_ALIGNMENT_CENTER else 1.0), 0.0)
 	var font := ThemeDB.fallback_font
 	var big := maxi(font_size, text_floor)
+	if _clear_box.has_area():
+		# Behind the raised watch's hologram: left out, not cut in half.
+		var wide := minf(font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x, width)
+		var left := at.x - wide * (0.0 if align == HORIZONTAL_ALIGNMENT_LEFT else 0.5 if align
+				== HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+		if _clear_box.intersects(Rect2(left, at.y - big * 0.8, wide, big)):
+			return
 	var ink := word_ink(color)
 	# The letters are drawn at the size they land on the screen, not blown up.
 	var sharp := scale.x if scale.x > 1.0 else 0.0
@@ -2198,6 +2242,8 @@ func scope_points(p: Actor, marks: Variant = null) -> Array[Dictionary]:
 ## helmet's finds). Never other people the wearer is not told about. The
 ## squad's size and the range ride on its rim.
 func _draw_scope(p: Actor, ink: Color) -> void:
+	if _card_over_scope():
+		return
 	var rect := scope_rect()
 	var centre := rect.get_center()
 	var radius := rect.size.x * 0.5 * lerpf(0.4, 1.0, _swept())
@@ -2256,8 +2302,6 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 			_:
 				_c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -5), at + Vector2(5, 0), at + Vector2(0, 5),
 						at + Vector2(-5, 0)]), color)
-	if _card_over_scope():
-		return
 	# The rim's readouts: the squad on the lower left of it, the range on the right.
 	var lower := centre + Vector2(0.0, radius + 22.0)
 	if not squad.is_empty():
@@ -2267,10 +2311,11 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT, 110.0)
 
 
-## True while the raised watch's card stands over the foot of the minimap, as
-## it does from behind the shoulder: the words there would land on its own.
+## True while the raised watch's hologram stands over the minimap, as it does
+## from behind the shoulder: a minimap cut in half reads worse than none, and
+## the watch has a map of its own.
 func _card_over_scope() -> bool:
-	return flat_shown() and controller != null and controller.wrist_raised
+	return _clear_box.has_area() and _clear_box.intersects(scope_rect().grow(-6.0))
 
 
 ## Where a world point lands on the minimap, and whether it is within
@@ -2336,6 +2381,8 @@ func _draw_system(ink: Color, share: float, text: String, lit: bool) -> void:
 	var p := _player()
 	var rect := scope_rect()
 	var at := Vector2(rect.end.x + 22.0, rect.position.y + rect.size.y * 0.3)
+	if _clear_box.has_point(at + Vector2(20.0, 20.0)):
+		return
 	var width := 190.0 * _swept()
 	var glow := 0.75 + 0.25 * sin(_time * 5.0) if lit else 0.6
 	_text(at, p.visor.display_name.to_upper() if p != null else "", _lit(ink, 0.95), HORIZONTAL_ALIGNMENT_LEFT, 240.0, 20)

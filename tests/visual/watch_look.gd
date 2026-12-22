@@ -18,7 +18,6 @@ const PACK := ["medkit", "scrap_metal", "frame_runner", "wings_glide", "rifle_sc
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	GameSettings.persist = false
-	GameSettings._use_graphics(GameSettings.GRAPHICS_HIGH)
 	for world_id: String in RangeShots._arg(args, "--worlds", "frostline,ashfront").split(","):
 		var raid := Raid.new()
 		v.add_child(raid)
@@ -41,6 +40,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		hud.setup(raid, controller)
 		raid.add_child(hud)
 		await v._settle(60)
+		# After the first launch's own pick for this graphics card.
+		GameSettings._use_graphics(GameSettings.GRAPHICS_HIGH)
+		GameSettings.render_scale = 0
+		GameSettings.apply_graphics()
 		# Turned so the palest sky down Frostline's canyon stands behind the
 		# card, and with no frosted breath drifting over it.
 		if world_id == "frostline":
