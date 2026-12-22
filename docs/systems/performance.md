@@ -457,6 +457,18 @@ The view (each frame, on the main thread):
   arm again. Measured again warm (base, limits off, head in turn): 10.87,
   10.64 and 10.92 ms median in third person, the limits 0.16 ms a frame
   for 1.7 bodies; with them off the build costs nothing over main.
+- Dec 2026, the Concourse in pale stone (PR #679: one drawn floor, fluted
+  walls, new lamps, trees, benches and fountain), reference PC, 32 players,
+  High, `--seed 7`, two pairs a view, main always run just before the
+  change: first person 12.35 and 12.20 ms median before, 12.25 and 12.88
+  after; third 12.49 and 12.56 before, 13.26 and 12.76 after. Average
+  draws fell 3 to 4% (first person 1,608 to 1,559), the graphics card's
+  time stayed at 1.6 ms, and the slowest tick stayed under 4.8 ms. A
+  fifth pair, first person with the change run first: 12.56 before, 12.18
+  after. Slower in three of five pairs, 0.23 ms on average, less than its
+  own repeats differ, so a cost is neither shown nor ruled out. Headless in the cloud (five
+  runs each) it was no slower. Both builds miss the 11 ms median target:
+  the crowd was already over it.
 - Dec 2026, Ashfront's "buried front" art, reference PC, 24 bots, seed 7,
   median of 3 alternating runs each, first person, main then the art:
   median 10.86 and 10.92 ms, 1% worst 20.06 and 20.33 ms, 3 and 3 frames

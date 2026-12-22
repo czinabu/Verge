@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: Concourse in pale stone (Caleb's pick from Gemini's two looks, "Grand Terminal" plus the other look's lit trees and climbing plants): one drawn floor, fluted walls, bronze lamps, new trees, benches and fountain. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/`. PR #679.
 - 2026-12-22: Ashfront's "buried front" look, Cinder Gate's yard to the mouth of the Works and the same kit on all four gates: warm grey ash over dark earth, drifts, tyre trails, an iron and chain gate, dug-in yards, a boarded factory, rusted tanks. Built from Gemini's paint-overs (Caleb picked look A with look B's gate); before, concept and after pictures in the project folder `ashfront-art-slice/`. Rules in `docs/systems/marsh-and-ashfront.md`. PR #680.
 - 2026-12-22: Carried gun jitter fixed: a gun's size was sometimes measured half way out of its holster (`tests/gun_box_tests.gd`). PR #677.
 - 2026-12-22: PRs run one short "Quick check" job instead of the full suite; the full suite runs on main after each merge, or on a PR that touches netcode or has the `full-ci` label. Replaces the two CI entries below.

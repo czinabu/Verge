@@ -36,6 +36,7 @@ const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const PlazaViewScript := preload("res://core/social/plaza_view.gd")
 const MEGACITY := preload("res://worlds/plaza/megacity.gd")
 const PLAZA_DRESS := preload("res://worlds/plaza/plaza_dress.gd")
+const PLAZA_KIT := preload("res://worlds/plaza/plaza_kit.gd")
 
 ## The balcony rail, where the deck ends.
 const RADIUS := 240.0
@@ -326,14 +327,19 @@ var _stops: Array[Dictionary] = []
 var _planters: Array = []
 var _seats: Array[Transform3D] = []
 var _stages: Array = []
+## The kit's pieces waiting to be drawn (`PLAZA_KIT.place`): kind -> places.
+var _pieces := {}
 
-## The deck reads as pale brushed alloy under the twilight: mostly diffuse
-## (low metal, rougher), so it catches the lamps and the glow strips instead
-## of mirroring the dark sky, which made it read as black.
-@onready var FLOOR := Look.surface("metal", {"tint": Color(0.85, 0.9, 1.0), "grime": 0.0, "scale": 0.05,
-		"wetness": 0.08, "metal": 0.15, "rough_mult": 1.5})
+## The open deck: the paving's own stone in a deeper tone, in the same drawing
+## (`concourse_stone.gdshader`), so the bands and rings run on across both.
+@onready var FLOOR := PLAZA_DRESS.paving(true)
 @onready var PAVING := PLAZA_DRESS.paving()
-@onready var INLAY := Look.surface("metal", {"tint": Color(0.75, 0.55, 0.3), "grime": 0.3, "scale": 0.3})
+## The Concourse's standing stone (`PLAZA_DRESS.wall`): pale and plain for
+## kerbs and podiums, fluted and washed with light from its foot for the
+## walls, with bronze for edges and ironwork.
+@onready var STONE := PLAZA_DRESS.wall(0.0, 0.0)
+@onready var FLUTED := PLAZA_DRESS.wall(0.42, 0.9)
+@onready var BRONZE := PLAZA_DRESS.bronze()
 ## Dark glass and metal panels: the hub's buildings. Lit seams, never a grid of
 ## windows (that read as old flats, not sci-fi).
 @onready var WALL := Look.surface("metal", {"tint": Color(0.17, 0.21, 0.31), "grime": 0.0, "scale": 0.08,
@@ -421,13 +427,16 @@ func _build_environment() -> void:
 		"glow": 0.8,
 	})
 	Look.weather(self, "embers", RADIUS * 0.5)
+	# The low light skims the deck: at its full shine it burnt a white patch
+	# into the stone wherever you looked toward it.
+	for sun in find_children("*", "DirectionalLight3D", true, false):
+		(sun as DirectionalLight3D).light_specular = 0.15
 
 
 ## The deck: a round floor out to the balcony rail, paved where people walk,
 ## with glowing boulevards from the spire out to every district.
 func _build_ground() -> void:
 	_disc(RADIUS + 2.0, 1.0, Vector3(0, -0.5, 0), FLOOR)
-	_build_tiles()
 	# The rail: waist high, so the view stays open. Hop it and you fall to the
 	# city, and the safe zone puts you back on the arrival pad.
 	var segments := 120
@@ -446,13 +455,11 @@ func _build_ground() -> void:
 	_batch(Vector3(0.11, 1.08, 0.42), posts, STEEL, false)
 	_batch(Vector3(span + 0.1, 0.10, 0.44), caps, STEEL, false)
 	_slab_ring(RADIUS - 1.0, 0.5, 120, CYAN, 0.06)
-	# The plaza round the spire, paved, with an inlaid ring at its edge.
+	# The plaza round the spire, paved. Its rings, and the bands and lines of
+	# light down the boulevards, are the stone's own drawing.
 	_slab_disc(PLAZA_RING, PAVING)
-	_slab_ring(PLAZA_RING, 0.6, 72, CYAN)
-	_slab_ring(PODIUM_RING + 4.0, 0.4, 48, Color.BLACK, 0.05, INLAY)
-	# Boulevards: a paved strip with a light line down the middle, out to
-	# where each district starts.
-	var reach := {0.0: GATE_LINE - 26.0, 90.0: CIVIC.x - CIVIC_SIZE.x * 0.5, 180.0: ROW_FROM,
+	# Boulevards: a paved strip out to where each district starts.
+	var reach := {0.0: GATE_LINE - 23.0, 90.0: CIVIC.x - CIVIC_SIZE.x * 0.5, 180.0: ROW_FROM,
 			270.0: -RESIDENCES.x - 36.0}
 	for bearing: float in SPOKES:
 		var main := int(bearing) % 90 == 0
@@ -461,10 +468,6 @@ func _build_ground() -> void:
 		var length := end - PLAZA_RING
 		var mid := _at(PLAZA_RING + length * 0.5, bearing)
 		_slab(Vector3(width, 0.03, length), mid, PAVING, -deg_to_rad(bearing))
-		_slab(Vector3(0.35, 0.05, length), mid, _glow(CYAN), -deg_to_rad(bearing))
-		for side: float in [-1.0, 1.0]:
-			var edge := mid + Basis(Vector3.UP, -deg_to_rad(bearing)) * Vector3(side * width * 0.5, 0, 0)
-			_slab(Vector3(0.15, 0.05, length), edge, _glow(CYAN.darkened(0.4)), -deg_to_rad(bearing))
 	# Past Market Row the street carries on to the transit hall.
 	var tail := TRANSIT_AT.z - 6.0 - ROW_TO
 	_slab(Vector3(12.0, 0.03, tail), Vector3(0, 0, ROW_TO + tail * 0.5), PAVING, 0.0)
@@ -491,6 +494,14 @@ func _build_spire() -> void:
 		_shadow_parts.append([Vector3(8.8, 4.8, 8.8), Transform3D(Basis.IDENTITY, Vector3(0, 3.6, 0))])
 	# What this place is, on four faces of the spire's base.
 	var drum := SPIRE_DRUM + 0.03
+	# Its base in the fluted stone, on a pale plinth; the shaft over it is the
+	# model's own.
+	_solid(Vector3(10.06, 1.21, 10.06), Vector3(0, 0.605, 0), STONE, PI / 4.0, false)
+	_solid(Vector3(10.12, 0.07, 10.12), Vector3(0, 1.12, 0), BRONZE, PI / 4.0, false)
+	# The four faces with the signs stay dark, so they read.
+	for i in 4:
+		var turn := TAU * (i + 0.5) / 4.0
+		_solid(Vector3(3.3, 3.5, 0.06), Basis(Vector3.UP, turn) * Vector3(0, 3.5, SPIRE_DRUM + 0.04), FLUTED, turn, false)
 	for i in 4:
 		var face := Basis(Vector3.UP, TAU * i / 4.0)
 		_sign("SAFE ZONE", face * Vector3(0, 4.0, drum), TAU * i / 4.0, 0.55, Color(0.6, 0.95, 0.75))
@@ -499,10 +510,12 @@ func _build_spire() -> void:
 	for i in PODIUMS:
 		var bearing := 360.0 * i / PODIUMS + 180.0 / PODIUMS
 		var at := _at(PODIUM_RING, bearing)
-		_box(Vector3(3.2, 0.35, 3.2), at + Vector3(0, 0.175, 0), DARK, -deg_to_rad(bearing))
-		_box(Vector3(2.4, 0.35, 2.4), at + Vector3(0, 0.525, 0), INLAY, -deg_to_rad(bearing))
+		_box(Vector3(3.2, 0.35, 3.2), at + Vector3(0, 0.175, 0), STONE, -deg_to_rad(bearing))
+		_box(Vector3(2.4, 0.35, 2.4), at + Vector3(0, 0.525, 0), STONE, -deg_to_rad(bearing))
 		# A light skirt at the foot, so the podium reads against the floor.
-		_part(self, Vector3(3.4, 0.05, 3.4), at + Vector3(0, 0.025, 0), CYAN.darkened(0.4), true, -deg_to_rad(bearing))
+		_part(self, Vector3(3.4, 0.05, 3.4), at + Vector3(0, 0.025, 0), WARM.darkened(0.45), true, -deg_to_rad(bearing))
+		for lip: Array in [[3.24, 0.32], [2.44, 0.67]]:
+			_solid(Vector3(lip[0], 0.04, lip[0]), at + Vector3(0, lip[1], 0), BRONZE, -deg_to_rad(bearing), false)
 		_add_marker("podium", at + Vector3(0, 0.7, 0))
 	# Two raised stages for showing off, benches round the spire, and street
 	# lamps behind them so the floor people stand on is lit from close by.
@@ -538,8 +551,7 @@ func _build_spire() -> void:
 			_solid(Vector3(4.0, 0.5, 1.0), seat + Vector3.UP * 0.25, STEEL, -deg_to_rad(bearing), false)
 		_seats.append(Transform3D(turn, seat))
 		var at := _at(25.0, bearing)
-		_part(self, Vector3(0.18, 4.6, 0.18), at + Vector3(0, 2.3, 0), Color(0.25, 0.28, 0.34))
-		_part(self, Vector3(0.9, 0.12, 0.9), at + Vector3(0, 4.66, 0), Color(0.85, 0.95, 1.0), true)
+		_piece("lamp", at)
 		SolidProp.box(nav_region, Vector3(0.25, 4.6, 0.25), Transform3D(Basis.IDENTITY, at + Vector3(0, 2.3, 0)))
 		_lamps.append(at + Vector3(0, 4.3, 0))
 
@@ -574,13 +586,19 @@ func _build_home_lift() -> void:
 	_solid(car, at + Vector3(0, car.y * 0.5, 0), _glass(), yaw)
 	for cx: float in [-1.0, 1.0]:
 		for cz: float in [-1.0, 1.0]:
-			_solid(Vector3(0.22, car.y + 0.5, 0.22), at + turn * Vector3(cx * 1.5, (car.y + 0.5) * 0.5, cz * 1.5), STEEL,
+			_solid(Vector3(0.22, car.y + 0.5, 0.22), at + turn * Vector3(cx * 1.5, (car.y + 0.5) * 0.5, cz * 1.5), BRONZE,
 					yaw)
-	_solid(Vector3(3.4, 0.25, 3.4), at + Vector3(0, 0.125, 0), DARK, yaw)
-	_solid(Vector3(3.4, 0.4, 3.4), at + Vector3(0, car.y + 0.3, 0), DARK, yaw)
+	_solid(Vector3(3.4, 0.25, 3.4), at + Vector3(0, 0.125, 0), BRONZE, yaw)
+	_solid(Vector3(3.4, 0.4, 3.4), at + Vector3(0, car.y + 0.3, 0), BRONZE, yaw)
 	_part(self, Vector3(3.5, 0.08, 3.5), at + Vector3(0, car.y + 0.12, 0), blue, true, yaw)
-	# The car inside, lit, and its door: a lit panel in a steel frame.
-	_part(self, Vector3(2.2, 3.0, 2.2), at + Vector3(0, 1.75, 0), blue.darkened(0.75), true, yaw)
+	# Bronze bars down its glass, a lit floor and ceiling inside, and its
+	# door: a lit panel in a bronze frame.
+	for i in 4:
+		var side := turn * Basis(Vector3.UP, TAU * i / 4.0)
+		for x: float in [-0.95, 0.95]:
+			_solid(Vector3(0.07, car.y, 0.07), at + side * Vector3(x, car.y * 0.5, 1.5), BRONZE, yaw, false)
+		_solid(Vector3(3.0, 0.07, 0.07), at + side * Vector3(0, 2.95, 1.5), BRONZE, yaw + TAU * i / 4.0, false)
+	_part(self, Vector3(2.4, 0.04, 2.4), at + Vector3(0, 0.28, 0), WARM.darkened(0.35), true, yaw)
 	_part(self, Vector3(1.8, 2.8, 0.05), at + turn * Vector3(0, 1.65, 1.53), blue.darkened(0.45), true, yaw)
 	_sign("HOME", at + turn * Vector3(0, 3.35, 1.56), yaw, 0.6, blue)
 	var lift := _add_portal("home", "Go to your home base",
@@ -615,6 +633,7 @@ func _build_towers() -> void:
 		# A light strip at the foot and a lamp washing up the plate from the
 		# deck side, so the cladding reads at night.
 		_part(self, Vector3(TOWER_SIZE + 0.1, 0.12, TOWER_SIZE + 0.1), at + Vector3(0, 0.3, 0), color, true, yaw)
+		_clad_foot(at, yaw)
 		_foot_lights.append(at - at.normalized() * (TOWER_SIZE * 0.5 + 5.0) + Vector3(0, 2.5, 0))
 		_solid(Vector3(TOWER_SIZE + 8.0, 0.5, TOWER_SIZE + 8.0), at + Vector3(0, DECK_HEIGHT - 0.25, 0), DARK, yaw)
 		_add_marker("landing_deck", at + Vector3(0, DECK_HEIGHT + 0.1, 0) + Basis(Vector3.UP, yaw)
@@ -637,6 +656,27 @@ func _build_towers() -> void:
 		_deck_brackets(at, yaw)
 
 
+## A tower's foot in fluted stone between bronze edges, a panel of climbing
+## plants either side of the middle of each face, up to the landing deck.
+## Thin cladding over the model's own walls, clear of its door and windows.
+func _clad_foot(at: Vector3, yaw: float) -> void:
+	var tall := DECK_HEIGHT - 1.7
+	for i in 4:
+		var turn := yaw + TAU * i / 4.0
+		var face := Basis(Vector3.UP, turn)
+		var out := TOWER_SIZE * 0.5
+		for side: float in [-1.0, 1.0]:
+			_solid(Vector3(1.35, tall, 0.2), at + face * Vector3(side * 4.4, tall * 0.5, out + 0.1), FLUTED, turn, false)
+			for x: float in [2.56, 3.69, 5.06]:
+				_solid(Vector3(0.09, tall, 0.26), at + face * Vector3(side * x, tall * 0.5, out + 0.13), BRONZE, turn, false)
+			_piece("plants", at + face * Vector3(side * 3.12, 0.4, out + 0.1), turn)
+		# The middle: over the door on the plaza's side, else between the slots.
+		var from := 6.6 if i == 0 else 0.4
+		var wide := 4.9 if i == 0 else 3.4
+		_solid(Vector3(wide, tall - from, 0.2), at + face * Vector3(0, (tall + from) * 0.5, out + 0.1), FLUTED, turn, false)
+		_solid(Vector3(TOWER_SIZE + 0.4, 0.22, 0.34), at + face * Vector3(0, tall, out + 0.14), BRONZE, turn, false)
+
+
 ## The girder under a skybridge (Caleb's feedback: they floated like
 ## paper): a deep spine, a bottom chord each side and lit webbing between,
 ## so the span reads as built. Scenery only: walking is on the deck above.
@@ -645,12 +685,23 @@ func _bridge_truss(mid: Vector3, length: float, yaw: float) -> void:
 	var depth := 3.2
 	var top := -0.4
 	var bottom := top - depth
-	_solid(Vector3(2.2, 1.0, length), mid + Vector3(0, top - 0.5, 0), STEEL, yaw, false)
+	_solid(Vector3(2.2, 1.0, length), mid + Vector3(0, top - 0.5, 0), BRONZE, yaw, false)
 	var bays := maxi(int(length / 6.0), 2)
 	var step := length / bays
+	# Ribs across the underside, and vines trailing off both edges in
+	# clumps, the longest of them well over head height.
+	for k in int(length / 3.0):
+		_solid(Vector3(3.9, 0.3, 0.22), mid + turn * Vector3(0, -0.38, -length * 0.5 + 1.5 + 3.0 * k), BRONZE, yaw, false)
+	var runs := int(length / 4.0)
+	for side: float in [-1.0, 1.0]:
+		for k in runs:
+			if sin(k * 1.9 + side * 2.0 + yaw * 3.0) < -0.75:
+				continue
+			_piece("vines", mid + turn * Vector3(side * 2.02, 0.2, -length * 0.5 + (k + 0.5) * length / runs),
+					yaw + side * PI * 0.5, 0.85 + 0.3 * absf(sin(k * 2.7 + yaw)))
 	for side: float in [-1.0, 1.0]:
 		var x := side * 1.75
-		_solid(Vector3(0.35, 0.45, length), mid + turn * Vector3(x, bottom, 0), STEEL, yaw, false)
+		_solid(Vector3(0.35, 0.45, length), mid + turn * Vector3(x, bottom, 0), BRONZE, yaw, false)
 		_part(self, Vector3(0.12, 0.12, length), mid + turn * Vector3(x * 1.08, bottom - 0.25, 0), CYAN.darkened(0.2),
 				true, yaw)
 		for k in bays:
@@ -658,8 +709,8 @@ func _bridge_truss(mid: Vector3, length: float, yaw: float) -> void:
 			var z1 := z0 + step
 			var upper := mid + turn * Vector3(x, top, z0)
 			var lower := mid + turn * Vector3(x, bottom, z1 if k % 2 == 0 else z0)
-			_strut(upper if k % 2 == 0 else mid + turn * Vector3(x, top, z1), lower, 0.22, STEEL)
-			_strut(mid + turn * Vector3(x, top, z1), mid + turn * Vector3(x, bottom, z1), 0.2, STEEL)
+			_strut(upper if k % 2 == 0 else mid + turn * Vector3(x, top, z1), lower, 0.22, BRONZE)
+			_strut(mid + turn * Vector3(x, top, z1), mid + turn * Vector3(x, bottom, z1), 0.2, BRONZE)
 
 
 ## Struts under a tower's landing deck, from its corners back to the tower.
@@ -670,7 +721,7 @@ func _deck_brackets(at: Vector3, yaw: float) -> void:
 		for cz: float in [-1.0, 1.0]:
 			var corner := at + turn * Vector3(cx * (half - 0.6), DECK_HEIGHT - 0.6, cz * (half - 0.6))
 			var root := at + turn * Vector3(cx * TOWER_SIZE * 0.45, DECK_HEIGHT - 7.0, cz * TOWER_SIZE * 0.45)
-			_strut(corner, root, 0.5, STEEL)
+			_strut(corner, root, 0.5, BRONZE)
 	# A lit edge round the deck's underside, so its outline reads from below.
 	for i in 4:
 		var side := turn * Basis(Vector3.UP, TAU * i / 4.0)
@@ -711,11 +762,11 @@ func _build_gates() -> void:
 	# The terrace: a wide paved apron with a back wall the arches stand in.
 	var wall_width := arches * GATE_SPACING + 16.0
 	_slab(Vector3(wall_width + 20.0, 0.04, 30.0), Vector3(0, 0, -GATE_LINE + 8.0), PAVING, 0.0)
-	_slab(Vector3(wall_width + 20.0, 0.06, 0.4), Vector3(0, 0, -GATE_LINE + 23.0), _glow(orange), 0.0)
-	_solid(Vector3(wall_width, 14.0, 4.0), Vector3(0, 7.0, -GATE_LINE - 3.4), WALL)
+	_slab(Vector3(wall_width + 20.0, 0.05, 0.14), Vector3(0, 0, -GATE_LINE + 23.0), _glow(orange), 0.0)
+	_solid(Vector3(wall_width, 14.0, 4.0), Vector3(0, 7.0, -GATE_LINE - 3.4), FLUTED)
 	_add_seams(Vector3(0, 7.0, -GATE_LINE - 3.4), Vector3(wall_width, 14.0, 4.0), 0.0, orange, 14.0)
 	# A lit cornice and the terrace's name over the whole wall.
-	_solid(Vector3(wall_width + 2.0, 1.2, 6.0), Vector3(0, 14.6, -GATE_LINE - 2.4), DARK)
+	_solid(Vector3(wall_width + 2.0, 1.2, 6.0), Vector3(0, 14.6, -GATE_LINE - 2.4), BRONZE)
 	_part(self, Vector3(wall_width + 2.0, 0.2, 0.1), Vector3(0, 14.4, -GATE_LINE + 0.62), orange, true)
 	_sign("DEPLOY", Vector3(0, 17.2, -GATE_LINE - 2.0), 0.0, 3.0, Color(1.0, 0.65, 0.35))
 	# Fins between the arches, lit down their edges: each trim its own strip,
@@ -726,7 +777,11 @@ func _build_gates() -> void:
 	var trims: Array[MeshInstance3D] = []
 	for i in arches + 1:
 		var x := (float(i) - float(arches) * 0.5) * GATE_SPACING
-		_solid(Vector3(1.2, 14.0, 3.0), Vector3(x, 7.0, -GATE_LINE - 0.4), WALL)
+		_solid(Vector3(1.2, 14.0, 3.0), Vector3(x, 7.0, -GATE_LINE - 0.4), FLUTED)
+		for side: float in [-1.0, 1.0]:
+			_solid(Vector3(0.08, 14.0, 0.08), Vector3(x + side * 0.58, 7.0, -GATE_LINE + 1.1), BRONZE, 0.0, false)
+			# Climbing plants in the corner between the pillar and the wall.
+			_piece("plants", Vector3(x + side * 1.02, 0.2, -GATE_LINE - 1.36), 0.0, 1.0, 0.76)
 		_part(fins, Vector3(0.12, 13.6, 0.1), Vector3(x, 7.0, -GATE_LINE + 1.15), orange, true)
 		trims.append(fins.get_child(fins.get_child_count() - 1) as MeshInstance3D)
 	_gate_bays.clear()
@@ -1386,8 +1441,7 @@ func _build_civic_square() -> void:
 	for z: float in [-12.0, 12.0]:
 		_solid(Vector3(4.0, 0.5, 1.0), CIVIC + Vector3(-14.0, 0.25, z), STEEL)
 		var lamp := CIVIC + Vector3(-18.0, 0, z)
-		_part(self, Vector3(0.18, 4.6, 0.18), lamp + Vector3(0, 2.3, 0), Color(0.25, 0.28, 0.34))
-		_part(self, Vector3(0.9, 0.12, 0.9), lamp + Vector3(0, 4.66, 0), Color(0.85, 0.95, 1.0), true)
+		_piece("lamp", lamp)
 		_lamps.append(lamp + Vector3(0, 4.3, 0))
 
 
@@ -1750,13 +1804,12 @@ func _build_boulevards() -> void:
 		part.call()
 		if not await _pause():
 			return
-	var green := Color(0.35, 1.0, 0.75)
 	for bearing: float in GARDENS:
 		var yaw := -deg_to_rad(bearing)
 		var across := Basis(Vector3.UP, yaw) * Vector3.RIGHT
 		for side: float in [-1.0, 1.0]:
 			for ring: float in TREE_RINGS:
-				_tree(_at(ring, bearing) + across * side * TREE_SIDE, green)
+				_tree(_at(ring, bearing) + across * side * TREE_SIDE)
 			_light_sculpture(_at(SCULPTURE_RING, bearing) + across * side * TREE_SIDE, [CYAN, MAGENTA][int(side > 0.0)])
 		# A bench between each pair of trees, facing the avenue.
 		for ring: float in [70.0, 123.0, 137.0]:
@@ -1783,7 +1836,7 @@ func _build_food_court() -> void:
 				at + Vector3(-7.0, 0, side * 17.5), at + Vector3(7.5, 0, side * 17.0)],
 				at + Vector3(-4.0, 0, side * 7.0), at + Vector3(-26.0, 0, side * 3.5))
 		for x: float in [-13.0, 13.0]:
-			_tree(at + Vector3(x, 0, side * 18.0), Color(0.35, 1.0, 0.75))
+			_tree(at + Vector3(x, 0, side * 18.0))
 			_bench(at + Vector3(x, 0, side * 9.0), facing)
 
 
@@ -1794,16 +1847,15 @@ func _build_fountain() -> void:
 	var at := FOUNTAIN
 	var blue := Color(0.45, 0.8, 1.0)
 	_slab_disc(19.0, PAVING, at)
-	_slab_ring(19.0, 0.25, 64, blue.darkened(0.3), 0.05, null, at)
-	# The basin: a low rim you can sit on, glowing water, a stepped centre
-	# with a jet of light rising out of it.
-	var rim: Array[Transform3D] = []
+	# The basin: a low rim you can sit on, glowing water, two bowls on a
+	# fluted stem and a thin jet of light rising out of them. Drawn by the
+	# kit's one piece, solid here to the same sizes.
+	_piece("fountain", at)
 	var segments := 28
 	for i in segments:
 		var bearing := 360.0 * (i + 0.5) / segments
-		rim.append(Transform3D(Basis(Vector3.UP, -deg_to_rad(bearing)), at + _at(4.6, bearing) + Vector3(0, 0.275, 0)))
-	_batch(Vector3(TAU * 4.6 / segments + 0.08, 0.55, 0.5), rim, STEEL, true)
-	_slab_ring(4.85, 0.06, segments, blue, 0.56, null, at)
+		_solid(Vector3(TAU * 4.6 / segments + 0.08, 0.55, 0.6), at + _at(4.6, bearing) + Vector3(0, 0.275, 0), STONE,
+				-deg_to_rad(bearing), true, false)
 	var water := CylinderMesh.new()
 	water.top_radius = 4.35
 	water.bottom_radius = 4.35
@@ -1814,36 +1866,28 @@ func _build_fountain() -> void:
 	surface.mesh = water
 	surface.position = at + Vector3(0, 0.38, 0)
 	add_child(surface)
-	_solid(Vector3(1.8, 0.7, 1.8), at + Vector3(0, 0.35, 0), DARK, PI / 4.0)
-	_solid(Vector3(1.0, 1.4, 1.0), at + Vector3(0, 0.7, 0), DARK)
-	_part(self, Vector3(2.6, 0.08, 2.6), at + Vector3(0, 1.45, 0), blue, true, PI / 4.0)
-	SolidProp.box(nav_region, Vector3(2.6, 0.1, 2.6), Transform3D(Basis(Vector3.UP, PI / 4.0), at + Vector3(0, 1.45, 0)))
-	# The jet: a lit column with rings of spray stepping out as they fall.
-	_part(self, Vector3(0.24, 3.6, 0.24), at + Vector3(0, 3.2, 0), blue, true)
-	SolidProp.box(nav_region, Vector3(0.3, 3.6, 0.3), Transform3D(Basis.IDENTITY, at + Vector3(0, 3.2, 0)))
-	for k in 3:
-		var ring := 0.7 + 0.55 * k
-		for turn: float in [0.0, PI / 4.0]:
-			_part(self, Vector3(ring, 0.05, ring), at + Vector3(0, 5.0 - 0.9 * k, 0), blue.darkened(0.15 * k), true,
-					turn + 0.3 * k)
+	_solid_drum(0.95, 0.75, at)
+	_solid_drum(0.46, 1.5, at)
+	_solid_drum(1.45, 0.3, at + Vector3(0, 1.32, 0))
+	_solid_drum(0.68, 0.25, at + Vector3(0, 2.6, 0))
+	_solid_drum(0.15, 3.4, at + Vector3(0, 1.6, 0))
+	_part(self, Vector3(0.07, 1.6, 0.07), at + Vector3(0, 4.1, 0), blue, true, PI / 4.0)
 	_lamps.append(at + Vector3(0, 3.5, 0))
 	# East of the water, benches on the diagonals facing it and trees behind;
 	# west of it the coffee kiosk, its tables at the water's edge where the
 	# benches would be, and trees out past them.
 	for bearing: float in [45.0, 135.0]:
 		_bench(at + _at(12.0, bearing), -deg_to_rad(bearing))
-		_tree(at + _at(16.0, bearing), Color(0.35, 1.0, 0.75))
+		_tree(at + _at(16.0, bearing))
 	for bearing: float in [235.0, 305.0]:
-		_tree(at + _at(17.0, bearing), Color(0.35, 1.0, 0.75))
+		_tree(at + _at(17.0, bearing))
 	_cart(at + Vector3(-15.5, 0, 0), PI / 2.0, Color(1.0, 0.75, 0.45), "coffee",
 			[at + _at(12.0, 225.0), at + _at(12.0, 315.0)], at + Vector3(-10.8, 0, 10.0), at + Vector3(-4.0, 0, 28.0))
 	# A long planter on the east side, a bench in front of it.
-	_solid(Vector3(1.6, 0.7, 9.0), at + Vector3(16.0, 0.35, 0), DARK)
-	_part(self, Vector3(1.7, 0.06, 9.1), at + Vector3(16.0, 0.72, 0), Color(0.35, 1.0, 0.75).darkened(0.2), true)
-	for k in 7:
-		var tall := 1.1 + 0.3 * (k * 5 % 4)
-		_part(self, Vector3(0.07, tall, 0.07), at + Vector3(16.0 + 0.3 * (k % 2 * 2 - 1), 0.7 + tall * 0.5,
-				-3.6 + 1.2 * k), Color(0.35, 1.0, 0.75), true)
+	_solid(Vector3(1.6, 0.7, 9.0), at + Vector3(16.0, 0.35, 0), STONE, 0.0, true, false)
+	_piece("trough", at + Vector3(16.0, 0, 0))
+	for z: float in [-2.6, 1.0, 2.8]:
+		_piece("bed", at + Vector3(16.0 + 0.1 * z, 0.21, z), PI / 2.0)
 	_bench(at + Vector3(13.6, 0, 0), -PI / 2.0)
 
 
@@ -1872,8 +1916,8 @@ func _build_bike_corner() -> void:
 		_display_vehicle(bikes[k], bay + Vector3(-6.0 + 3.0 * k + (k % 2) * 0.15, 0, 0.4), 0.06 * (k % 3 - 1))
 	_display_vehicle("bike_scrapper", bay + Vector3(6.0, 0, 0.4), -0.05)
 	for x: float in [-13.0, 13.0]:
-		_tree(at + Vector3(x, 0, -18.0), Color(0.35, 1.0, 0.75))
-		_tree(at + Vector3(x, 0, 16.0), Color(0.35, 1.0, 0.75))
+		_tree(at + Vector3(x, 0, -18.0))
+		_tree(at + Vector3(x, 0, 16.0))
 	_bench(at + Vector3(-10.0, 0, -9.0), 0.0)
 	_lamps.append(bay + Vector3(0, 3.6, -1.0))
 
@@ -1884,8 +1928,8 @@ func _build_bike_corner() -> void:
 ## from `far` (out on the lane) by way of `enter`, and leave the same way.
 func _cart(at: Vector3, yaw: float, color: Color, kind: String, tables: Array, enter: Vector3, far: Vector3) -> void:
 	var turn := Basis(Vector3.UP, yaw)
-	_solid(Vector3(2.8, 1.0, 1.3), at + Vector3(0, 0.5, 0), DARK, yaw)
-	_solid(Vector3(3.0, 0.06, 1.5), at + Vector3(0, 1.03, 0), STEEL, yaw)
+	_solid(Vector3(2.8, 1.0, 1.3), at + Vector3(0, 0.5, 0), FLUTED, yaw)
+	_solid(Vector3(3.0, 0.06, 1.5), at + Vector3(0, 1.03, 0), BRONZE, yaw)
 	# What stands on the counter (urns, pots, a grill) stops a hand too.
 	SolidProp.box(nav_region, Vector3(2.8, 0.7, 1.0), Transform3D(turn, at + turn * Vector3(0, 1.41, -0.15)))
 	_part(self, Vector3(2.8, 0.08, 0.04), at + turn * Vector3(0, 0.82, 0.67), color, true, yaw)
@@ -1944,44 +1988,33 @@ func _cart(at: Vector3, yaw: float, color: Color, kind: String, tables: Array, e
 
 ## A standing table: a post, a round-ish top and a lit ring under it.
 func _high_table(at: Vector3, color: Color) -> void:
-	_solid(Vector3(0.14, 1.05, 0.14), at + Vector3(0, 0.525, 0), STEEL)
-	_part(self, Vector3(0.6, 0.06, 0.6), at + Vector3(0, 0.03, 0), Color(0.3, 0.32, 0.38))
+	_solid(Vector3(0.14, 1.05, 0.14), at + Vector3(0, 0.525, 0), BRONZE)
+	_part(self, Vector3(0.6, 0.06, 0.6), at + Vector3(0, 0.03, 0), Color(0.42, 0.34, 0.2))
 	for turn: float in [0.0, PI / 4.0]:
-		_part(self, Vector3(0.78, 0.05, 0.78), at + Vector3(0, 1.08, 0), Color(0.62, 0.64, 0.7), false, turn)
+		_part(self, Vector3(0.78, 0.05, 0.78), at + Vector3(0, 1.08, 0), Color(0.7, 0.625, 0.525), false, turn)
 	_part(self, Vector3(0.5, 0.03, 0.5), at + Vector3(0, 1.03, 0), color, true, PI / 8.0)
 
 
-## A bench facing `yaw`: a slatted seat and back on two dark legs.
+## A bench facing `yaw`: a timber seat and back on two stone ends, drawn by
+## the kit and solid to the same shape.
 func _bench(at: Vector3, yaw: float) -> void:
 	var turn := Basis(Vector3.UP, yaw)
+	_piece("bench", at, yaw)
 	for x: float in [-1.2, 1.2]:
-		_solid(Vector3(0.14, 0.42, 0.75), at + turn * Vector3(x, 0.21, -0.05), DARK, yaw)
-		_solid(Vector3(0.12, 0.62, 0.1), at + turn * Vector3(x, 0.72, -0.4), DARK, yaw)
-	for z: float in [-0.28, 0.0, 0.28]:
-		_solid(Vector3(3.0, 0.07, 0.24), at + turn * Vector3(0, 0.46, z), STEEL, yaw)
-	for y: float in [0.68, 0.92]:
-		_solid(Vector3(3.0, 0.16, 0.06), at + turn * Vector3(0, y, -0.44), STEEL, yaw)
-	_part(self, Vector3(2.4, 0.03, 0.04), at + turn * Vector3(0, 0.42, 0.38), CYAN.darkened(0.3), true, yaw)
+		_solid(Vector3(0.2, 0.42, 0.78), at + turn * Vector3(x, 0.21, -0.05), STONE, yaw, true, false)
+	_solid(Vector3(3.0, 0.07, 0.82), at + turn * Vector3(0, 0.46, 0), STONE, yaw, true, false)
+	_solid(Vector3(3.0, 0.45, 0.1), at + turn * Vector3(0, 0.8, -0.42), STONE, yaw, true, false)
 
 
-## A tree in a planter: a slim trunk and a crown of tiers, each an
-## eight-sided plate stepping in as it climbs, a faint glow under each.
-func _tree(at: Vector3, color: Color) -> void:
-	_solid(Vector3(1.5, 0.55, 1.5), at + Vector3(0, 0.275, 0), DARK)
-	_part(self, Vector3(1.55, 0.05, 1.55), at + Vector3(0, 0.57, 0), color.darkened(0.3), true)
-	_solid(Vector3(0.22, 3.2, 0.22), at + Vector3(0, 2.1, 0), STEEL)
-	var leaf := Color(0.12, 0.3, 0.24)
-	var tiers := [[2.5, 3.1, 0.55], [2.1, 3.65, 0.5], [1.6, 4.15, 0.45], [1.0, 4.6, 0.4], [0.45, 4.95, 0.3]]
-	for k in tiers.size():
-		var tier: Array = tiers[k]
-		var w: float = tier[0]
-		var y: float = tier[1]
-		var tall: float = tier[2]
-		for turn: float in [0.0, PI / 4.0]:
-			_part(self, Vector3(w, tall, w), at + Vector3(0, y, 0), leaf.lightened(0.04 * k), false, turn + 0.2 * k)
-		if k < 3:
-			_part(self, Vector3(w * 0.8, 0.03, w * 0.8), at + Vector3(0, y - tall * 0.5 - 0.02, 0), color.darkened(0.5),
-					true, PI / 8.0 + 0.2 * k)
+## A tree in a round stone planter, lit by small lights in its branches
+## (`PLAZA_KIT`): its planter and trunk are solid, its leaves are not and
+## stay over head height.
+func _tree(at: Vector3) -> void:
+	# Two shapes, each turned and sized by where it stands.
+	var mark := int(absf(at.x) * 3.1 + absf(at.z) * 1.7)
+	_piece("tree_a" if mark % 2 == 0 else "tree_b", at, float(mark % 12) * TAU / 12.0, 0.96 + 0.03 * (mark % 5))
+	_solid_drum(0.8, 0.55, at)
+	_solid_drum(0.16, 3.2, at + Vector3(0, 0.5, 0))
 
 
 ## A light sculpture: lit slats stacked up a dark spine, each turned a little
@@ -2015,12 +2048,12 @@ func _water() -> StandardMaterial3D:
 
 
 ## A planter with a light rim and glowing reeds of different heights.
-## A planter: a dark box with a steel lip and a thin lit line under it,
+## A planter: a stone box with a bronze lip and a thin lit line under it,
 ## soil, and a clump of arching leaves whose tips glow faintly in `color`
 ## (`PLAZA_DRESS.greenery`), not a slab with glowing sticks standing in it.
 func _planter(at: Vector3, yaw: float, color: Color) -> void:
-	_solid(Vector3(2.6, 0.8, 2.6), at + Vector3(0, 0.4, 0), DARK, yaw)
-	_part(self, Vector3(2.72, 0.07, 2.72), at + Vector3(0, 0.82, 0), Color(0.3, 0.32, 0.37), false, yaw)
+	_solid(Vector3(2.6, 0.8, 2.6), at + Vector3(0, 0.4, 0), STONE, yaw)
+	_solid(Vector3(2.72, 0.07, 2.72), at + Vector3(0, 0.82, 0), BRONZE, yaw, false)
 	_part(self, Vector3(2.64, 0.03, 2.64), at + Vector3(0, 0.76, 0), color.darkened(0.35), true, yaw)
 	_part(self, Vector3(2.3, 0.04, 2.3), at + Vector3(0, 0.84, 0), Color(0.07, 0.05, 0.04), false, yaw)
 	_planters.append([at + Vector3(0, 0.84, 0), yaw, color])
@@ -2140,25 +2173,6 @@ static func contract_rows() -> Array[Dictionary]:
 	return out
 
 
-## Clean floor tiles: a fine grid of seams over the deck, drawn as one mesh.
-func _build_tiles() -> void:
-	var step := 6.0
-	var parts: Array = []
-	var reach := RADIUS - 2.0
-	var lines := int(reach / step)
-	for i in range(-lines, lines + 1):
-		var offset := i * step
-		var half := sqrt(maxf(reach * reach - offset * offset, 0.0))
-		if half < 1.0:
-			continue
-		parts.append([Vector3(0.06, 0.012, half * 2.0), Transform3D(Basis.IDENTITY, Vector3(offset, 0.006, 0))])
-		parts.append([Vector3(half * 2.0, 0.012, 0.06), Transform3D(Basis.IDENTITY, Vector3(0, 0.006, offset))])
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.08, 0.09, 0.12)
-	mat.roughness = 0.4
-	_batch_sized(parts, mat)
-
-
 ## What is only seen, in the map's decoration (`Look.dressing`): the lamps
 ## (`_dress`), then the megacity (`_build_city_below`), spread over frames
 ## while the lane between worlds covers the view.
@@ -2194,16 +2208,21 @@ func _dress(art: Node3D) -> void:
 	beacon.position = Vector3(0, float(SPIRE_CREST[0]), 0)
 	art.add_child(beacon)
 	art.add_child(PLAZA_DRESS.spire_light(SPIRE_SHAFT))
-	PLAZA_DRESS.seats(art, _seats, _planters)
+	PLAZA_DRESS.seats(art, _seats)
+	for kind: String in _pieces:
+		PLAZA_KIT.place(art, kind, _pieces[kind], kind in ["tree_a", "tree_b", "plants"])
 	var base := Look.lamp(Color(0.5, 0.9, 1.0), 13.0, 24.0)
 	base.position = Vector3(0, 7.5, 0)
 	art.add_child(base)
 	for at in _lamps:
-		var pool := Look.lamp(Color(1.0, 0.72, 0.45), 12.0, 18.0)
+		var pool := Look.lamp(Color(1.0, 0.72, 0.45), 9.0, 18.0)
+		# A soft pool on the stone, never a white glare off it.
+		pool.light_specular = 0.25
 		pool.position = at
 		art.add_child(pool)
 	for at in _foot_lights:
-		var wash := Look.lamp(Color(0.75, 0.85, 1.0), 3.0, 18.0)
+		var wash := Look.lamp(Color(1.0, 0.8, 0.56), 3.0, 18.0)
+		wash.light_specular = 0.25
 		wash.position = at
 		art.add_child(wash)
 	for gate in _gates:
@@ -2683,6 +2702,26 @@ func _solid(size: Vector3, at: Vector3, material: Material, yaw := 0.0, collide 
 	if not _solid_parts.has(material):
 		_solid_parts[material] = []
 	(_solid_parts[material] as Array).append([size, place])
+
+
+## A solid drum `tall` metres up from `at`, in the map's one solid body and
+## never drawn: what the kit draws there is round.
+func _solid_drum(radius: float, tall: float, at: Vector3) -> void:
+	_solid(Vector3.ONE, at + Vector3(0, tall * 0.5, 0), STONE, 0.0, true, false)
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = tall
+	(_solid_body.get_child(-1) as CollisionShape3D).shape = shape
+
+
+## One of the kit's pieces (`PLAZA_KIT`), drawn with the decoration
+## (`_dress`): `high` and `wide` stretch it.
+func _piece(kind: String, at: Vector3, yaw := 0.0, high := 1.0, wide := 0.0) -> void:
+	if not _pieces.has(kind):
+		_pieces[kind] = [] as Array[Transform3D]
+	var across := wide if wide > 0.0 else high
+	(_pieces[kind] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw)
+			* Basis.from_scale(Vector3(across, high, across)), at))
 
 
 ## Lit seams on a box: a band round it every `spacing` metres and a strip up
