@@ -450,3 +450,9 @@ The view (each frame, on the main thread):
   arm again. Measured again warm (base, limits off, head in turn): 10.87,
   10.64 and 10.92 ms median in third person, the limits 0.16 ms a frame
   for 1.7 bodies; with them off the build costs nothing over main.
+- Dec 2026, Ashfront's "buried front" art, reference PC, 24 bots, seed 7,
+  median of 3 alternating runs each, first person, main then the art:
+  median 10.86 and 10.92 ms, 1% worst 20.06 and 20.33 ms, 3 and 3 frames
+  over 50 ms, slowest tick 6.98 and 6.92 ms, 3,189 and 3,191 draws,
+  renderer CPU 5.72 and 5.65 ms, 3.78 and 4.07 million primitives. Each
+  piece took a plainer one's place, merged a mesh an outpost.

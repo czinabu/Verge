@@ -1448,12 +1448,21 @@ static func model_box(gun: Gun) -> AABB:
 	var box := AABB()
 	var first := true
 	var to_visual := gun.visual.global_transform.affine_inverse()
+	# On its way between the hand and its holster the model is turned toward
+	# how it is worn (`ActorSkin._carry_moving`): measured as it is held, or
+	# the bounds kept would be of a gun lying askew, by as much as it happened
+	# to be turned the frame it was first asked for.
+	var model := gun.visual.get_node_or_null("Model") as Node3D
+	var to_held := to_visual
+	if model != null:
+		to_held = (model.get_meta("held_at", model.transform) as Transform3D) * model.global_transform.affine_inverse()
 	for node in gun.visual.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		# Readouts hung on the gun (its ammo screen) are not the gun.
 		if mesh.mesh == null or not mesh.visible or mesh.has_meta("readout"):
 			continue
-		var part: AABB = (to_visual * mesh.global_transform) * mesh.get_aabb()
+		var on_model := model != null and model.is_ancestor_of(mesh)
+		var part: AABB = ((to_held if on_model else to_visual) * mesh.global_transform) * mesh.get_aabb()
 		box = part if first else box.merge(part)
 		first = false
 	if not first and gun.visual.has_node("Model"):
