@@ -24,7 +24,9 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## Waiting on ChatGPT / Gemini
 
-Nothing is waiting right now. When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
+When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
+
+- 2026-12-22: Ashfront world-art slice, Cinder Gate's yard to the mouth of the Works: concept paint-overs of four matched before views in two looks, A "buried front" and B "slag country" (Gemini). Prompts, views (`before/`) and the capture script (`ash_walk.gd`) are in the project folder `ashfront-art-slice/`. Caleb picks one, then Claude builds it.
 
 ## Waiting on a system (from Gemini's item draft)
 
