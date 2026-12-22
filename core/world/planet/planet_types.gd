@@ -49,22 +49,23 @@ static func ashland() -> PlanetType:
 	# the fires and the cracks and they stand out (Caleb's look pass, after
 	# his references: grey smoke with hot lights burning through it). Thick
 	# with smoke even when quiet (Caleb's call, after Helldivers and Ready
-	# Player One's Planet Doom): the field's far side and the rim go to
-	# silhouettes in a smoky red-brown haze, while a fight at 30 m stays clear.
+	# Player One's Planet Doom, and again when he picked the thickest of three
+	# strengths): the Works, the Forge and the far edge sink into a lit orange
+	# smoke a layer at a time, full by 170 m, while a fight at 30 m stays clear.
 	t.calm = {
-		"sky_tint": Color(0.8, 0.64, 0.57), "sky_energy": 0.97, "sky_saturation": 0.85,
+		"sky_tint": Color(0.8, 0.64, 0.57), "sky_energy": 0.97, "sky_saturation": 0.75,
 		# The distance fades into a lit haze, not into the dark, so each
 		# layer back is paler and the rim stands as silhouettes against it.
-		# A dim smoke red near the clouds' own colour, not a pale tan, and
-		# reaching full only past the rim (Caleb's playtest: the far city
-		# went to flat glowing beige cutouts), so the walls keep their shape
-		# and the sun only warms the haze toward it a little. Saturated, the
+		# A lit smoke orange, not a pale tan. It is thick by being
+		# close, not by being solid: a denser or paler haze turns the far
+		# wall and the ships to flat pale cutouts (Caleb's playtest).
+		# The sun only warms the haze toward it a little. Saturated, the
 		# colour of the fires' light in it, never a neutral grey: smoke
 		# should carry the colours and lights round it, not wash them out
 		# (Caleb, after his Helldivers 2 shots).
-		"fog_color": Color(0.5, 0.225, 0.125), "fog_density": 0.82, "sun_scatter": 0.18,
-		"fog_depth_begin": 32.0, "fog_depth_end": 460.0, "fog_depth_curve": 0.95,
-		"fog_height": 5.0, "fog_height_density": 0.035, "haze_height": 0.28,
+		"fog_color": Color(0.56, 0.28, 0.155), "fog_density": 0.76, "sun_scatter": 0.18,
+		"fog_depth_begin": 32.0, "fog_depth_end": 170.0, "fog_depth_curve": 0.62,
+		"fog_height": 5.0, "fog_height_density": 0.035, "haze_height": 0.46,
 		# A faint rim of the haze's light round a figure's edges, so a dark
 		# suit against the bright horizon is not a black cutout (`actor_rim`).
 		"actor_rim": 0.9,
@@ -85,9 +86,10 @@ static func ashland() -> PlanetType:
 		"exposure": 1.3, "saturation": 0.6, "contrast": 1.05, "glow": 0.9,
 	}
 	# Battle smoke low over the ground, and banks of it drifting across the
-	# field on the wind (on the graphics picks that draw ground smoke).
-	t.smoke = {"density": 0.012, "colour": Color(0.42, 0.24, 0.16), "depth": 18.0, "war": 0.6, "storm": 1.5,
-		"banks": {"count": 4, "cell": 80.0, "size": Vector3(60.0, 14.0, 40.0), "density": 0.26,
+	# field on the wind (on the graphics picks that draw ground smoke). Thin,
+	# because the haze above now does the work and both together went pale.
+	t.smoke = {"density": 0.003, "colour": Color(0.42, 0.24, 0.16), "depth": 18.0, "war": 0.6, "storm": 1.5,
+		"banks": {"count": 4, "cell": 80.0, "size": Vector3(60.0, 14.0, 40.0), "density": 0.2,
 			"drift": 1.2, "wind": 1.6},
 		# Lit from within by the fires and the lava, glowing toward the sun,
 		# its shafts showing through the gaps in the banks. Lit gently:

@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-22: Lighting and effects on Ashfront's way in: floodlit gates, lamp glow and beams, a smouldering wreck, the Forge's furnace glow, ash blowing over the ground, ember streaks. If Caleb likes it, the other worlds follow. Pictures in the project folder `ashfront-art-slice/lighting/`.
+- 2026-12-22: Ashfront in thick lit smoke, after Planet Doom (Caleb picked the strongest of three strengths): full by 170 m, fights at 30 m clear. Rules in `docs/systems/marsh-and-ashfront.md`; pictures in the project folder `ashfront-art-slice/lighting/`.
 - 2026-12-22: Player model cleanup (Caleb's pick from the player model review): clean collar, waist and boot sole lines, natural brows under dyed hair, body textures compressed (312 to 70 MB). PR #684. A pilot outfit of real modelled clothes (jacket, cargo trousers, boots) is next.
 - 2026-12-22: Player animation made fluid: feet step round on a turn, no chest shake in punches, and sword blows, the roll, the kick and the heal flow instead of snapping. PR #683. Measured by the new `tests/anim_bench.tscn`; rules in `docs/systems/bodies-and-animation.md`.
 - 2026-12-22: Concourse in pale stone (Caleb's pick from Gemini's two looks, "Grand Terminal" plus the other look's lit trees and climbing plants): one drawn floor, fluted walls, bronze lamps, new trees, benches and fountain. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/`. PR #679.
@@ -45,6 +45,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 
 ## Recently delivered
 
+- 2026-12-22: #682 lighting and effects on Ashfront's way in: floodlit gates, lamp glow and beams, a smouldering wreck, the Forge's furnace glow, ash blowing over the ground, ember streaks. Pictures in the project folder `ashfront-art-slice/lighting/` (Claude).
 - 2026-12-22: #680 Ashfront's "buried front" look on the arrival stretch and all four gates (Caleb picked look A with look B's gate). Rules in `docs/systems/marsh-and-ashfront.md`; pictures in the project folder `ashfront-art-slice/` (Claude).
 - 2026-12-22: #674 flight rigs remodelled, angular and tactical in dark paint (Caleb's pick): flat slot thrusters, boot shells fitted to the leg, wings that unfold like a machine and fit whole in the pack, Mk1 to Mk3 each more advanced. Rules in `docs/systems/gear.md`; pictures in the project folder `flight-rigs/remodel/`. (Claude).
 - 2026-12-22: #672 jetpack flying techniques: speed you keep, a dive burn on Shift + C and a last-second landing burn on Space (DESIGN.md "Techniques"); boots, then wings, are next (Claude).
