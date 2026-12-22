@@ -157,6 +157,8 @@ func _update_wrist(delta: float) -> void:
 	var p := base.player
 	wrist.raised = controller != null and controller.wrist_raised
 	wrist.mount(p, controller, visible, delta)
+	if visor != null:
+		visor.leave_clear(wrist.covered(controller.camera if controller != null else null))
 	var slots := Hud.base_watch_slots("Home base" if base.owner_name == "" else "%s's base" % base.owner_name, base.loadout,
 			contracts, controller.portal_pick if controller != null else 0, objective, controller.mission_pick if controller != null else 0,
 			controller != null and controller.watch_open == "contract")

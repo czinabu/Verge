@@ -191,11 +191,12 @@ static func run(t: Node) -> void:
 	t.check(controller.click_watch() and controller.watch_open == "vehicle", "raised again, a click opens the toys")
 	await t.get_tree().process_frame
 	await t.get_tree().process_frame
-	t.check(hud.wrist.toys_shown() == raid.stowed_for(p) and hud.wrist.get_node("Hologram/Toys").get_child_count() == 2,
-			"the watch stands each toy over its hologram")
-	var shown := hud.wrist.get_node("Hologram/Toys")
-	t.check(shown.get_child(1).scale.x > shown.get_child(0).scale.x and hud.wrist.focused_id() == "vehicle"
-			and hud.wrist.text().begins_with("Raider Hoverbike") and shown.visible,
+	t.check(hud.wrist.toys_shown() == raid.stowed_for(p) and hud.wrist.card.carried.vehicle.ids.size() == 2,
+			"the watch shows each toy on its hologram")
+	await t.frames(20)
+	var lifted: Dictionary = hud.wrist.card.lift
+	t.check(lifted.get("id", "") == "bike_raider" and (lifted.rect as Rect2).size.x > 120.0
+			and hud.wrist.focused_id() == "vehicle" and hud.wrist.text().begins_with("Raider Hoverbike"),
 			"the card opens on the vehicles, the picked toy stands out and the watch names it")
 	t.check("wheel" in hud.wrist.focused_hints() and "click" in hud.wrist.focused_hints()
 			and not hud.wrist.text().contains("click"), "its controls are glyphs, not words")
