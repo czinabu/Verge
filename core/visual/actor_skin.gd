@@ -5384,7 +5384,7 @@ func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
 		for strap: Array in straps:
 			shape.add_points(strap[0])
 		var points := _hung_points(rig_holder, ["Straps", "FitStraps", "JetpackShadow"], true)
-		rig_move = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear))
+		rig_move = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear + rig_clear))
 		out["rig"] = rig_move
 		shape.add_points(_moved(points, rig_move))
 	# A boot thruster's shell is laid on the leg and anything on it, each
@@ -5503,6 +5503,9 @@ func _fit_offset(holder: Node3D) -> Vector3:
 
 ## How far worn gear stands off what is under it.
 var worn_clear := 0.006
+## How much more a back rig does: its flat harness spans what is only
+## sampled under it.
+var rig_clear := 0.007
 ## The same for what hangs on a hip, more since the thigh under it swings
 ## out a little as the body moves from its rest pose.
 var hip_clear := 0.012
