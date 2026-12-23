@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: The glide wings' jet lights for a boost (Caleb's report): long and roaring on Shift while the boost tank burns, low while the soar goes on. Rules in `docs/systems/gear.md`, `tests/wing_boost_flame_tests.gd`. (Claude).
 - 2026-12-23: Flight ribbon and timing cues (step 4 of the flight plan): the watch's hologram shows where your momentum takes you, rings close as a technique's moment nears, a tone climbs, and a hit flashes. Rules in `docs/systems/gear.md`, `tests/flight_ribbon_tests.gd`, PR #736; pictures in the project folder `flight-ribbon/`. Drills with ghosts come next (Claude).
 - 2026-12-23: Melee combos with choices (melee duel review, rank 5), PR #733: tap then hold knocks a held guard open, tap, tap, hold is each weapon's own finish, tap, wait, tap beats an early guard. Rules in `docs/systems/melee.md`; film in the project folder `melee-duel-review/combos/`. Showing who is winning (rank 6) and a sparring partner (rank 7) come next (Claude).
 - 2026-12-23: No more text hanging in the air by the base's items (Caleb's pick): names printed on small plates fixed to what holds each item, and the card about the item you aim at opens beside it, never over it. Rules in `docs/systems/home-base.md` "Names and cards", checked by `tests/item_tags_tests.gd`, seen with `--item-tags-only`. Pictures in the project folder `base/floating-text/`.
