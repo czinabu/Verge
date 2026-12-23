@@ -1025,11 +1025,14 @@ func step(delta: float) -> void:
 	var raised := 0.0
 	_gun_carry = 0.0
 	if gun != null and gun.visual != null and gun.visual.visible and not _let_go() and override_weight <= 0.001:
-		raised = (1.0 - shared.low) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun"))
 		# Lowered out of a fight (standing at ease), it is held at the low
 		# ready in both hands as on the move, not hung from one hand by the
 		# clip (which ran the gun through the arm).
 		_gun_carry = maxf(shared.carry, shared.low) if _weight <= 0.001 else 0.0
+		# Only what is lowered and not carried hangs from one hand. Coming up
+		# from the carry both fade at once, and taken apart they let the off
+		# hand roll off its hold half way (the thumb sank into the pump).
+		raised = (1.0 - maxf(shared.low - _gun_carry, 0.0)) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun"))
 		raised = lerpf(raised, shared.carry_support(gun), _gun_carry)
 	# Held lowered at the side, the gun is in the gun hand alone.
 	_support = maxf(_ads, raised) * (1.0 - shared.side)

@@ -27,7 +27,7 @@ const GUNS := ["rifle_scrap", "rifle_carbine", "smg_stinger", "dmr_longshot", "s
 ## see the header. Never raise one.
 const TODAY := {
 	"rifle_scrap": [0.041, 0.042], "rifle_carbine": [0.041, 0.040], "smg_stinger": [0.041, 0.029],
-	"dmr_longshot": [0.041, 0.040], "shotgun_breacher": [0.041, 0.013], "pistol_service": [0.017, 0.017],
+	"dmr_longshot": [0.041, 0.040], "shotgun_breacher": [0.041, 0.009], "pistol_service": [0.017, 0.017],
 	"pistol_machine": [0.017, 0.017], "pistol_hand_cannon": [0.017, 0.017], "blade_scrap": [0.013, SQUEEZE],
 	"blade_hook": [0.016, SQUEEZE], "blade_arc": [0.006, 0.016], "knife_gutter": [0.005, SQUEEZE],
 	"axe_splitter": [0.005, SQUEEZE], "hammer_breaker": [0.006, 0.018],
@@ -96,7 +96,10 @@ static func _check(t: Node, id: String) -> void:
 		frame[0] += 1
 		if frame[0] == 30 or frame[0] == 70:
 			marks.call("ready" if frame[0] == 30 else "aim")
-		if frame[0] % 4 != 0:
+		# Every frame of a gun's raise to the eye (it starts on frame 40),
+		# where a hand can leave its hold for two or three. (Not a blade's
+		# guard yet: the knife's fist sinks 10 mm in for a moment there.)
+		if frame[0] % 4 != 0 and (melee or frame[0] < 41 or frame[0] > 49):
 			return
 		for side: String in ["R", "L"]:
 			var got := _deepest(sk, hands[side], shape)
