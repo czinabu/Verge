@@ -63,7 +63,8 @@ Use this file together with `CLAUDE.md`, `docs/design-gaps.md`, and `docs/launch
 ### A. Remaining Early Access Launch Blockers (`docs/launch-checklist.md`)
 1. **Official server readiness (`docs/hosting.md`):**
    - Built since (`tests/official_server_tests.gd`): one active sign-in per account across world processes, a crashed world's unsent life/bank results persisted, backups copied to a second folder (`--backup-copy`), and built-in certificates for official hosts (`ServerTrust.OFFICIAL_CERTS`).
-   - Left: run the server, put its address and certificate into `ServerTrust.OFFICIAL_HOSTS` / `OFFICIAL_CERTS` (docs/hosting.md, "Make a server official"), and point the base's door and the Servers app at it by default.
+   - Built: the base's door and the Servers app lead to the official server by default once one is in the list (`Profile.door_server`).
+   - Left: run the server, and once it is on a rented machine (never a home address: the repository is public) put its address and certificate into `ServerTrust.OFFICIAL_HOSTS` / `OFFICIAL_CERTS` (docs/hosting.md, "Make a server official").
    - Start hosting on Caleb's own machine first (paid server waits — Caleb's call).
 2. **Steam release prep (`docs/steam.md`, `docs/legal/`):**
    - Steamworks app/store page/capsule/trailer (Caleb once fee is paid), privacy policy & terms placeholder fill-in, and Caleb's call on Steam login timing.
