@@ -61,7 +61,9 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var pick := OS.get_environment("ARMOR_FRAMES")
 	if pick != "":
 		frames = Array(pick.split(","))
-	var size := 360
+	# ARMOR_SIZE=<pixels> makes each picture bigger (run with a window at least
+	# that tall and a third more).
+	var size := 360 if OS.get_environment("ARMOR_SIZE") == "" else int(OS.get_environment("ARMOR_SIZE"))
 	var sheet := Image.create(4 * size, frames.size() * size, false, Image.FORMAT_RGBA8)
 	for row in frames.size():
 		Loadout.wear_frame(player, frames[row])
@@ -76,8 +78,8 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 			var close := OS.get_environment("ARMOR_CLOSE") != ""
 			# ARMOR_CLOSE=legs comes in on the hips and legs instead.
 			var legs := OS.get_environment("ARMOR_CLOSE") == "legs"
-			var mid := player.global_position + Vector3(0, 0.75 if legs else (1.3 if close else 1.12), 0)
-			cam.global_position = mid + (views[i] as Vector3) * (1.7 if close else 3.5) + Vector3(0, 0.15 if close else 0.3, 0)
+			var mid := player.global_position + Vector3(0, 0.6 if legs else (1.4 if close else 0.98), 0)
+			cam.global_position = mid + (views[i] as Vector3) * (1.9 if close else 5.2) + Vector3(0, 0.15 if close else 0.3, 0)
 			cam.look_at(mid)
 			await RenderingServer.frame_post_draw
 			var frame := v.get_viewport().get_texture().get_image()

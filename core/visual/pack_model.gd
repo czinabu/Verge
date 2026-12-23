@@ -24,8 +24,8 @@ const OVER_BELT := {"": 0.016, "light": 0.046, "medium": 0.046, "heavy": 0.046}
 const OVER_BELLY := {"": 0.014, "light": 0.03, "medium": 0.032, "heavy": 0.034}
 ## The same over the sides of the trunk (the cummerbund, a cuirass's side
 ## plates), where the chest rig's wing pouches go.
-const OVER_SIDE := {"": 0.016, "light": 0.04, "medium": 0.064, "heavy": 0.064}
-const OVER_THIGH := {"": 0.01, "light": 0.03, "medium": 0.04, "heavy": 0.054}
+const OVER_SIDE := {"": 0.016, "light": 0.026, "medium": 0.042, "heavy": 0.046}
+const OVER_THIGH := {"": 0.01, "light": 0.024, "medium": 0.028, "heavy": 0.044}
 
 
 ## What a storage rig of `size` is made of, each tier adding a piece in a

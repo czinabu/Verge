@@ -953,10 +953,11 @@ def write(folder, name, parts):
 
 def main():
 	import bought
+	import bought_last
 	import bought_more
 	import field
 	import starter
-	patterns = {"Field": field.make_all, **starter.OUTFITS, **bought.OUTFITS, **bought_more.OUTFITS}
+	patterns = {"Field": field.make_all, **starter.OUTFITS, **bought.OUTFITS, **bought_more.OUTFITS, **bought_last.OUTFITS}
 	args = sys.argv[1:]
 	outfit = "Field"
 	if "--outfit" in args:
