@@ -1731,13 +1731,7 @@ func _place_weapon() -> void:
 					if _turns_over:
 						# Turning over in the fist, it never spins round in a frame.
 						var most := lerpf(roll_rate, cut_roll_rate, _cutting) * _clear_dt
-						# But outside a cut never further behind than the wrist can
-						# bend, or the blade is dragged off its guard (a knife's, at a
-						# run, whose roll passes a half turn once a stride).
-						var short := angle_difference(_last_roll, wanted)
-						if _cutting <= 0.0:
-							most = maxf(most, absf(short) - wrist_limit * 0.9)
-						wanted = _last_roll + clampf(short, -most, most)
+						wanted = _last_roll + clampf(angle_difference(_last_roll, wanted), -most, most)
 						if absf(wanted) > PI + roll_keep:
 							wanted -= signf(wanted) * TAU
 					_last_roll = wanted

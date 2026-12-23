@@ -294,7 +294,7 @@ date in the same PR.
   turn together (`ActionPose._blade_at`). The arm keeps it there: the
   forearm rolls the fist round toward the blade before the wrist bends
   (`WeaponArm.forearm_roll_limit`, keeping the way it last rolled near a
-  half turn, `roll_keep`, and a weapon that turns over in the fist rolls no further behind than the wrist can bend outside a cut, so a guard held on the move never flips each
+  half turn, `roll_keep`, so a guard held on the move never flips each
   stride, and keeping most of the roll it had while the blade lies nearly
   along the forearm, where the roll is barely defined and could throw the
   hand across mid-swing), and the handle turns in the fist so the face matches the
