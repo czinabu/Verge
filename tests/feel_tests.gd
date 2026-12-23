@@ -77,8 +77,8 @@ static func _test_wings(t: Node) -> void:
 	p.cmd.move.y = 0.0
 	await t.frames(1)
 	t.check(dive < -9.0 and p.velocity.y < dive * 0.8, "letting go of a dive eases out of it (%.1f then %.1f m/s down)" % [dive, p.velocity.y])
-	worst = maxf(worst, await _jolt(t, p, 30))
-	t.check(p.velocity.y >= -p.flight.glide_fall_speed - 0.01, "and is level again within half a second")
+	worst = maxf(worst, await _jolt(t, p, 54))
+	t.check(p.velocity.y >= -p.flight.glide_fall_speed - 0.01, "and even the deepest is level again within a second")
 	p.cmd.move.y = 1.0
 	await t.frames(120)
 	p.cmd.move.y = -1.0

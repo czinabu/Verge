@@ -1338,7 +1338,11 @@ static func rig_text(p: Actor) -> String:
 		elif rig.max_charges > 0:
 			pulse += "   boosts %d" % rig.charges
 		pulse += ("   " + special_cue(rig)).rstrip(" ") if rig.special != "" else ""
-		return "Air %d m/s%s%s" % [roundi(air), "  STALL" if air < stall - 0.5 else "", pulse]
+		if p.pull_open():
+			return "Air %d m/s   PULL NOW" % roundi(air)
+		if p.wingover_open():
+			return "Air %d m/s   TURN NOW" % roundi(air)
+		return "Air %d m/s%s%s%s" % [roundi(air), "  STALL" if air < stall - 0.5 else "", "  skimming" if rig.is_hugging else "", pulse]
 	if rig.is_boots() and rig.max_charges > 0:
 		if p.slope_kick_left > 0.0:
 			return "dashes %d/%d   KICK NOW" % [rig.charges, rig.max_charges]
