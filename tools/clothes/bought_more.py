@@ -144,7 +144,7 @@ def scout(body):
 		piece.sunk = True
 	top += showing(body, cuff, neck_z, neck_r)
 	follow(top, shell)
-	return fitted(body, top, legs, field.boots(body, reach=WALKING, rows=6, strap=False, blunt=True), WALKING)
+	return fitted(body, top, legs, field.boots(body, reach=WALKING, rows=6, strap=False), WALKING)
 
 
 def neckerchief(flat, ring):
@@ -326,7 +326,7 @@ def shoulder_plates(body, flat):
 
 def strapped_boots(body):
 	"""Tall boots held by three straps, each with its buckle."""
-	pieces = field.boots(body, reach=TALL, rows=0, strap=False, blunt=True)
+	pieces = field.boots(body, reach=TALL, rows=0, strap=False)
 	first = len(pieces)
 	for s in (1.0, -1.0):
 		shaft = next(p for p in pieces if p.kind == LEATHER and p.v[:, 0].mean() * s > 0)
@@ -435,7 +435,7 @@ def envoy(body):
 	sink(top, 1)
 	top += showing(body, cuff, neck_z, neck_r)
 	follow(top, shell)
-	return fitted(body, top, legs, field.boots(body, reach=TALL, rows=0, strap=False, tread=False, under=make.RUBBER, blunt=True), TALL)
+	return fitted(body, top, legs, field.boots(body, reach=TALL, rows=0, strap=False, tread=False, under=make.RUBBER), TALL)
 
 
 # Outfit (`Human.OUTFITS`) -> what makes it.

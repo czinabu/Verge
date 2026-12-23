@@ -31,12 +31,14 @@ extends RefCounted
 ##   cyclops camera ("Lens") flanked by slanted thermal eyes, rebreather
 ##   snout with corrugated hoses, triple dorsal radiator fins, louvered ear
 ##   heat-sinks and rear thermal exhaust.
-## - Ronin ("ronin"): lower-crowned fluted cyber-kabuto with raked peak,
-##   sweeping crescent maedate horns, threat-sense corner optics, V-tapered
-##   oni menpo mask and flared shikoro neck lames.
-## - Apex ("apex"): wind-tunnel fighter-pilot aero battle helm with V-notched
-##   panoramic visor, sharp chin prow, brow scoop into dorsal scan-pulse
-##   aero fin, high rear spoiler wing and flush temple pivot pods.
+## - Ronin ("ronin"), "Wandering Blade": round black kabuto bowl with ribs
+##   edged in gold, short riveted peak, small crescent with one tip broken
+##   off, four flared crimson neck lames tied in gold cord, sculpted face
+##   mask with two lit mouth slots and an indigo cloth knotted behind.
+## - Apex ("apex"), "Slipstream": white racing shell drawn back to a point,
+##   two dark channels over the crown, a visor swept round the sides, an
+##   orange stripe down behind teardrop ear covers, angled chin vents and a
+##   fairing that runs into the lamp.
 ##
 ## Worn with an armor frame, every helmet but the scrap visor takes the
 ## frame's plate, trim and fabric colours. Sized to the head per axis
@@ -75,14 +77,17 @@ class Kit:
 		var base: Color = PALETTE.get(mode, shell)
 		if mode == "slit":
 			base = shell
-		var rough := 0.85 if mode == "" else 0.62
+		# The two sets' helmets are bare lacquer and ceramic, as their plates.
+		var set_own: Dictionary = SETS.get(mode, {})
+		var sleek := not set_own.is_empty()
+		var rough := 0.85 if mode == "" else (0.32 if sleek else 0.62)
 		# Worn with an armor frame, the shell takes the frame's colours (its
 		# paint too), so helmet and plates read as one kit.
 		base = colors.get("plate", base)
-		plate = G.mat(base, rough, 0.15 if mode != "" else 0.35, "plate")
-		plate2 = G.mat(colors.get("plate2", base.darkened(0.42)), 0.7, 0.2, "plate")
-		fabric = G.mat(colors.get("fabric", base.darkened(0.3).lerp(Color(0.3, 0.28, 0.24), 0.5)), 0.97, 0.0, "fabric")
-		metal = G.mat(Color(0.55, 0.56, 0.57), 0.32, 0.85)
+		plate = G.mat(base, rough, 0.15 if mode != "" else 0.35, "plate", sleek)
+		plate2 = G.mat(colors.get("plate2", set_own.get("plate2", base.darkened(0.42))), 0.32 if sleek else 0.7, 0.2, "plate", sleek)
+		fabric = G.mat(colors.get("fabric", set_own.get("fabric", base.darkened(0.3).lerp(Color(0.3, 0.28, 0.24), 0.5))), 0.97, 0.0, "fabric")
+		metal = G.mat(set_own.get("metal", Color(0.55, 0.56, 0.57)), 0.32, 0.85)
 		rubber = G.mat(Color(0.05, 0.05, 0.055), 0.92, 0.0, "rubber")
 		hood = G.mat(Color(0.05, 0.05, 0.055), 0.95, 0.0, "fabric")
 		glow = G.glow(accent, 2.6)
@@ -102,6 +107,13 @@ const PALETTE := {
 	"thermal": Color(0.54, 0.55, 0.54),
 	"ronin": Color(0.46, 0.07, 0.06),
 	"apex": Color(0.8, 0.81, 0.8),
+}
+
+## The helmets of the two armor sets (`ArmorModel` "sets"): their own second
+## plate, cloth and metal, worn without their frame.
+const SETS := {
+	"ronin": {"plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22), "metal": Color(0.78, 0.62, 0.34)},
+	"apex": {"plate2": Color(0.78, 0.3, 0.08)},
 }
 
 ## Every helmet modelled in Blender (`tools/blender/helmets.py`), by visor
@@ -129,7 +141,7 @@ static func build(mode: String, glass: Color, size: Vector3, shell_color: Color,
 	root.name = "HelmetModel"
 	root.scale = FIT * size / HEAD
 	var m := Kit.new(mode, glass, shell_color, colors)
-	_hood(root, m)
+	_hood(root, m, not SETS.has(mode))
 	var mk_tier := 1 if mode in ["", "slit"] else tier
 	_from_model(root, m, MODELS.get(mode, MODELS[""]), mk_tier)
 	return G.merge(root)
@@ -170,9 +182,11 @@ static func _from_model(root: Node3D, m: Kit, path: String, tier := 1) -> void:
 	inst.free()
 
 
-## The balaclava over the whole head, and the neck.
-static func _hood(root: Node3D, m: Kit) -> void:
+## The balaclava over the whole head, and the neck (a set's helmet leaves it
+## to the suit's own collar, or to its cloth).
+static func _hood(root: Node3D, m: Kit, neck := true) -> void:
 	# Kept under the lowest crown, so it never shows through.
 	G.add(root, "Hood", G.cap(R * Vector3(0.92, 0.86, 0.93), G.const_of(0.0), G.const_of(PI * 0.97), -PI, PI, 0.003, 20, 8),
 			m.hood, Vector3(0, -R.y * 0.16, R.z * 0.02))
-	G.cyl(root, "Neck", R.x * 0.62, R.y * 0.5, m.hood, Vector3(0, -R.y * 1.0, R.z * 0.12))
+	if neck:
+		G.cyl(root, "Neck", R.x * 0.62, R.y * 0.5, m.hood, Vector3(0, -R.y * 1.0, R.z * 0.12))

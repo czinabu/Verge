@@ -179,7 +179,7 @@ def drifter(body):
 		piece.sunk = True
 	top += showing(body, cuff + 0.025, neck_z, neck_r)
 	follow(top, shell)
-	shoes = field.boots(body, reach=DECK, rows=3, strap=False, upper=(LEATHER, LEATHER2, SOLE), tongue=0.28, tread=False, blunt=True)
+	shoes = field.boots(body, reach=DECK, rows=3, strap=False, upper=(LEATHER, LEATHER2, SOLE), tongue=0.28, tread=False)
 	return fitted(body, top, legs, shoes, low - 0.03)
 
 
@@ -314,7 +314,7 @@ def chest_unit(body, solid, ring, wide):
 
 def pressure_boots(body):
 	"""Heavy boots with a bellows at the ankle and a lit line round the shaft."""
-	pieces = field.boots(body, reach=PRESSURE, rows=0, strap=False, upper=(UPPER, UPPER2, LACE), blunt=True)
+	pieces = field.boots(body, reach=PRESSURE, rows=0, strap=False, upper=(UPPER, UPPER2, LACE))
 	first = len(pieces)
 	for s in (1.0, -1.0):
 		shaft = next(p for p in pieces if p.kind == UPPER and p.v[:, 0].mean() * s > 0)
@@ -453,7 +453,7 @@ def pauldron(body, flat, s):
 
 def greaves(body):
 	"""Tall boots, a plate up each shin, corded round the top."""
-	pieces = field.boots(body, reach=WAR, rows=0, strap=False, blunt=True)
+	pieces = field.boots(body, reach=WAR, rows=0, strap=False)
 	first = len(pieces)
 	for s in (1.0, -1.0):
 		shaft = next(p for p in pieces if p.kind == LEATHER and p.v[:, 0].mean() * s > 0)
@@ -585,7 +585,7 @@ def mystic(body):
 
 def soft_boots(body):
 	"""Tall soft boots, bound at the ankle and shin."""
-	pieces = field.boots(body, reach=TALL, rows=0, strap=False, tread=False, under=RUBBER, blunt=True)
+	pieces = field.boots(body, reach=TALL, rows=0, strap=False, tread=False, under=RUBBER)
 	first = len(pieces)
 	for s in (1.0, -1.0):
 		shaft = next(p for p in pieces if p.kind == LEATHER and p.v[:, 0].mean() * s > 0)

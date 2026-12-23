@@ -4956,15 +4956,16 @@ const FRAME_STYLES := {
 			"strap": Color(0.08, 0.08, 0.085), "suit": Color(0.045, 0.045, 0.05), "accent": Color(1.0, 0.42, 0.12),
 			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"],
 			"cut": {"ridge": true}},
-	# The sets of their own vibe (`ArmorModel` "sets"): lacquered red lames
-	# laced in lit gold cord over an indigo suit, and pale ceramic and
-	# racing-orange muscle plates over a slate suit with lit seams.
+	# The sets of their own vibe (`ArmorModel` "sets"): black
+	# lacquer edged in gold, crimson lames and indigo cloth, and thin white
+	# shells with one racing-orange stripe over a slate suit. Both are
+	# "sleek": bare lacquer and ceramic, not chipped paint, until hit.
 	"ronin": {"plate": Color(0.46, 0.07, 0.06), "plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22),
 			"strap": Color(0.07, 0.07, 0.12), "suit": Color(0.04, 0.04, 0.05), "accent": Color(1.0, 0.68, 0.25),
-			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "details": [], "cut": {"set": "ronin", "yoke": "plate2", "yoke_neck": -0.02}},
+			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "sleek": true, "details": [], "cut": {"set": "ronin", "yoke_neck": -0.02, "yoke_dip": 0.03, "strap_half": 0.03}},
 	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
 			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
-			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "details": [], "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
+			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "sleek": true, "details": [], "cut": {"set": "apex", "yoke_neck": -0.01, "yoke_dip": 0.03}},
 	# The launch worlds' own frames: blue enamel riveted plate with no
 	# thigh plates; soot-dark crucible weave with lit vents and
 	# a ridge; a dark quilted parka with puffed sleeves and slim bands; and
