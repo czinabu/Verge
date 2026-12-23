@@ -349,7 +349,10 @@ docker compose up -d
 ```
 
 The `rm` matters: the database's `-wal` and `-shm` files belong to the copy
-being replaced and must not be kept beside the restored one. A backup puts
+being replaced and must not be kept beside the restored one. Copy the
+backup over the folder rather than swapping the folder for it: the service
+key and the server's certificate are never in a backup, so they must stay
+where they are. A backup puts
 back every account at once; there is no one-player restore yet.
 
 ### Off the machine
@@ -481,7 +484,10 @@ only game servers do.
   key: point `--service-key` at that file, or put the key in the
   `ARES_SERVICE_KEY` environment variable on both sides. Neither side ever
   sends the key itself. Anyone with the key can change any account, so treat
-  it like a password.
+  it like a password. The file is made readable by the service's own user
+  only, so run the game servers on that machine as the same user, or give
+  them the key in the variable. One made by an older build keeps the access
+  it had: `chmod 600` it, and `server_identity/server.key` too.
 - **Where it listens.** Only on its own computer unless started with
   `--bind "*"`. Players' sign-ins pass over this connection, so across
   machines keep it on a private network, or put a TLS proxy in front and use

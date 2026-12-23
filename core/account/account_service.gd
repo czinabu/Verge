@@ -100,7 +100,10 @@ const PRUNE_EVERY := 600.0
 const PUSH_EVERY := 1.0
 
 ## Each call a game server may make and the types of its arguments. Calls in
-## `HELD` change accounts and are done exactly once.
+## `HELD` change accounts and are done exactly once: their answers are kept
+## in the database (the receipts), and so in the backups. A call that is
+## given or answers a secret, token or recovery code ("sign_in",
+## "recovery_code") must never be one of them.
 const CALLS := {
 	"sign_in": [TYPE_DICTIONARY],
 	"recovery_code": [TYPE_STRING],
@@ -203,7 +206,7 @@ static func load_key(path: String, create := false) -> String:
 		return ""
 	var made := Crypto.new().generate_random_bytes(32).hex_encode()
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	return made if SafeFile.write(path, made + "\n") else ""
+	return made if SafeFile.write(path, made + "\n", true) else ""
 
 
 ## What proves a side holds `p_key`: an HMAC of the other side's nonce.

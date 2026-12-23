@@ -3028,6 +3028,7 @@ func _run_account_service(args: PackedStringArray) -> void:
 	var key_file := _arg(args, "--service-key", "")
 	if key_file != "":
 		service.key = AccountService.load_key(key_file, true)
+		service.stash.backup_skip = [key_file.get_file(), key_file.get_file() + ".*"]
 	add_child(service)
 	var port := int(_arg(args, "--port", str(AccountService.DEFAULT_PORT)))
 	var err := service.start(port)

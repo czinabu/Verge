@@ -36,7 +36,6 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-22: Mountains hanging in the sky past Frostline's river mouth fixed: the far land now starts on the map's own edge (`tests/frostline_far_land_tests.gd`).
 - 2026-12-22: PRs run one short "Quick check" job instead of the full suite; the full suite runs on main after each merge, or on a PR that touches netcode or has the `full-ci` label. Replaces the two CI entries below.
 - 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
-- 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: CI skips the game tests on docs-only PRs (only `docs/**`, root `*.md`, `LICENSE` changed); a `changes` job decides and "Tests passed" still reports success. Anything else runs everything. Draft PR.
 - 2026-12-18: Fix main's CI: a stale import cache that dropped the Scrapper's textures (the import now fails when it writes files that are not committed), and `online_arena` failing alone on a slow-starting server (sign-in retries now wait on time, not a count). Draft PR.
@@ -84,6 +83,8 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 - 2026-12-22: Gemini concept paint-overs for the Frostline slice, direction B "Shattered Basalt" (4 frames matched to the before shots; brief in `frostline-art-slice/gemini_brief.md`). Direction A dropped (Gemini).
 - 2026-12-20: #666 hand warmers, warming drinks and stamina drinks with a crash (`Boosts`, `docs/systems/boosts.md`), from Gemini's consumables design (Claude).
 - 2026-12-20: #667 Concourse crowd: worn weapons baked into one mesh per material and gear shared between bodies; 32 players on the reference PC, peak draws about 4,300-4,900 down to 2,900-3,370 (Claude).
+- 2026-12-23: Sign-in secrets stay on the account service: none in a file, log, snapshot or backup, key files private, and reports blank anything shaped like one. Rules in `docs/systems/online.md` "Where secrets may be", checked by `tests/secret_isolation_tests.gd` (Claude).
+- 2026-12-18: #665 sign-in lifted out of the stash service into `AccountAuth` (Claude).
 - 2026-12-17: #659 a sign-in secret for each server (credential isolation), rules in `docs/systems/online.md` (Claude).
 - 2026-12-17: #652 Scrapper bike textures fixed on Godot 4.7, and an order-dependent Engine test (Claude).
 - 2026-12-17: #656 the roadmap, `docs/ROADMAP.md`; #653 this board (Claude).

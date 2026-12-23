@@ -64,8 +64,15 @@ const MIN_SECRET := AccountAuth.MIN_SECRET
 const TOKEN_LIFE := AccountAuth.TOKEN_LIFE
 const RECOVERY_LETTERS := AccountAuth.RECOVERY_LETTERS
 const RECOVERY_LENGTH := AccountAuth.RECOVERY_LENGTH
-## Secrets/keys inside `save_dir` that must never be copied into backups.
-const BACKUP_SKIP := ["service_key", "server_identity"]
+## Secrets/keys inside `save_dir` that must never be copied into backups, by
+## name or pattern (`SafeFile.backup`): the service key, the server's
+## certificate, and what a crash while either was being made leaves beside it
+## ("service_key.tmp", "server_identity.new-...").
+const BACKUP_SKIP := ["service_key", "service_key.*", "server_identity", "server_identity.*"]
+## Also left out where accounts are in the database: the old account files
+## it imported. The database holds those accounts, and the files still hold
+## the hash of whatever secret each had before it moved.
+const BACKUP_SKIP_IMPORTED := "*.json*.imported"
 
 ## The folder accounts live in: the SQLite database `accounts.sqlite`
 ## (`AccountStore`), beside the clan and phone records. Old one-file-per-account
@@ -149,6 +156,9 @@ var backups_kept := 48
 ## the disk they are on. "" keeps none.
 var backup_copy_to := ""
 var backup_copies_kept := 48
+## More names left out of every backup, besides `BACKUP_SKIP`: a service key
+## kept under a name of its own (`--service-key`).
+var backup_skip: PackedStringArray = []
 var _last_backup := -1.0
 ## Whether an old shared secret still moves an account to this server's own
 ## (`AccountAuth.takes_old_secrets`; off with `--no-old-secrets`).
@@ -1272,7 +1282,9 @@ func backup_if_due() -> String:
 	_last_backup = now
 	var sqlite: bool = _store_ready() and str(_store.kind) == "sqlite"
 	var skip := PackedStringArray(BACKUP_SKIP)
+	skip.append_array(backup_skip)
 	if sqlite:
+		skip.append(BACKUP_SKIP_IMPORTED)
 		for suffix: String in ["", "-wal", "-shm"]:
 			skip.append(AccountStore.FILE_NAME + suffix)
 	var made := SafeFile.backup(save_dir, backup_dir(), backups_kept, skip, sqlite)

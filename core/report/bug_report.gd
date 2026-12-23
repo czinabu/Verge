@@ -11,6 +11,8 @@ extends Node
 ## `SAVE_DIR`. A game with no webhook (the editor, a test, a build without
 ## the secret) only keeps the copy. View and client only: a server never
 ## makes one, and nothing here reads or changes a profile or an account.
+## Whatever is sent or kept has anything that could sign in as the player
+## blanked first (`blank_secrets`), a recovery code they typed included.
 
 ## Where the release build stamps the webhook (`windows-client.yml`).
 const WEBHOOK_SETTING := "ares/report/webhook"
@@ -108,7 +110,7 @@ static func webhook() -> String:
 ## machine, and the context.
 static func compose(text: String, context: Dictionary) -> Dictionary:
 	return {
-		"text": text.strip_edges().left(TEXT_LIMIT),
+		"text": blank_secrets(text.strip_edges()).left(TEXT_LIMIT),
 		"build": int(ProjectSettings.get_setting(BUILD_SETTING, 0)),
 		"commit": str(ProjectSettings.get_setting(COMMIT_SETTING, "")),
 		"engine": Engine.get_version_info().get("string", ""),
@@ -145,7 +147,7 @@ static func log_files() -> Dictionary:
 	var files := {}
 	var current := str(ProjectSettings.get_setting("debug/file_logging/log_path", "user://logs/godot.log"))
 	if FileAccess.file_exists(current):
-		files["this-run.log"] = tail(current, LOG_TAIL)
+		files["this-run.log"] = _clean_tail(current)
 	var dir := current.get_base_dir()
 	var stem := current.get_file().get_basename()
 	var newest := ""
@@ -156,11 +158,32 @@ static func log_files() -> Dictionary:
 		if newest == "" or FileAccess.get_modified_time(path) > FileAccess.get_modified_time(newest):
 			newest = path
 	if newest != "":
-		files["last-run.log"] = tail(newest, LOG_TAIL)
+		files["last-run.log"] = _clean_tail(newest)
 	return files
 
 
-## The last `most` bytes of a file.
+## The end of a log, with nothing secret in it.
+static func _clean_tail(path: String) -> PackedByteArray:
+	return blank_secrets(tail(path, LOG_TAIL).get_string_from_utf8()).to_utf8_buffer()
+
+
+## `text` with everything shaped like a sign-in secret, key or token (32 hex
+## digits or more) and like a recovery code blanked. The game never logs
+## one; this is the net under that, for all that leaves the computer
+## (`CrashReport.scrub` uses it too). It also takes long hashes such as a
+## commit's, which a report carries on its own.
+static func blank_secrets(text: String) -> String:
+	return _code_re.sub(_hex_re.sub(text, "<secret>", true), "<code>", true)
+
+
+static var _hex_re := RegEx.create_from_string("(?<![0-9A-Fa-f])[0-9A-Fa-f]{32,}")
+## A recovery code (`AccountAuth.RECOVERY_LETTERS`) as shown, or typed in
+## lower case, where a digit tells it from four short words.
+static var _code_re := RegEx.create_from_string("\\b(?:[A-HJKMNP-Z2-9]{4}-){3}[A-HJKMNP-Z2-9]{4}\\b"
+		+ "|(?i)\\b(?=[a-z-]*[2-9])(?:[a-hjkmnp-z2-9]{4}-){3}[a-hjkmnp-z2-9]{4}\\b")
+
+
+## The last `most` bytes of a file, from a whole character on.
 static func tail(path: String, most: int) -> PackedByteArray:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -169,6 +192,11 @@ static func tail(path: String, most: int) -> PackedByteArray:
 	file.seek(maxi(0, size - most))
 	var bytes := file.get_buffer(mini(size, most))
 	file.close()
+	if size > most:
+		var from := 0
+		while from < mini(4, bytes.size()) and (bytes[from] & 0xC0) == 0x80:
+			from += 1
+		bytes = bytes.slice(from)
 	return bytes
 
 

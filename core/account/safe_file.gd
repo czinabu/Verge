@@ -16,14 +16,18 @@ const TEMP := ".tmp"
 
 
 ## Saves `text` at `path` whole or not at all. Returns false (with a warning)
-## if it could not be written.
-static func write(path: String, text: String) -> bool:
+## if it could not be written. `private` is for a key: only the user this
+## program runs as may read the file (nothing changes on Windows, where the
+## user's own folder is already theirs alone).
+static func write(path: String, text: String, private := false) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var temp := path + TEMP
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		push_warning("SafeFile: could not write %s" % temp)
 		return false
+	if private:
+		keep_private(temp)
 	file.store_string(text)
 	file.close()
 	# A rename over the old file replaces it in one step. Only where that is
@@ -33,6 +37,11 @@ static func write(path: String, text: String) -> bool:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 	return DirAccess.rename_absolute(temp, path) == OK
+
+
+## Lets only the user this program runs as read and write the file at `path`.
+static func keep_private(path: String) -> void:
+	FileAccess.set_unix_permissions(path, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
 
 
 ## True if `path` was saved, even if its last swap was cut short.
@@ -61,7 +70,8 @@ static func read_json(path: String) -> Variant:
 
 ## Copies every file under `dir` (its subfolders too) into a new folder
 ## under `into`, named by the time, and deletes all but the newest `keep`
-## backups there. Entries whose name is in `skip` are left out. Returns the
+## backups there. Files and folders whose name fits one of `skip` (a name,
+## or a pattern with `*`) are left out. Returns the
 ## new folder, or "" if there was nothing to copy (unless `allow_empty`).
 static func backup(dir: String, into: String, keep: int, skip := PackedStringArray(), allow_empty := false) -> String:
 	if not DirAccess.dir_exists_absolute(dir):
@@ -110,17 +120,24 @@ static func _copy_tree(from: String, to: String, skip := PackedStringArray()) ->
 	var copied := 0
 	DirAccess.make_dir_recursive_absolute(to)
 	for file in DirAccess.get_files_at(from):
-		if file in skip:
+		if _skipped(file, skip):
 			continue
 		if file.ends_with(TEMP) and FileAccess.file_exists(from.path_join(file.trim_suffix(TEMP))):
 			continue
 		if DirAccess.copy_absolute(from.path_join(file), to.path_join(file)) == OK:
 			copied += 1
 	for sub in DirAccess.get_directories_at(from):
-		if sub in skip:
+		if _skipped(sub, skip):
 			continue
 		copied += _copy_tree(from.path_join(sub), to.path_join(sub), skip)
 	return copied
+
+
+static func _skipped(name: String, skip: PackedStringArray) -> bool:
+	for pattern in skip:
+		if name.match(pattern):
+			return true
+	return false
 
 
 static func _remove_tree(dir: String) -> void:
