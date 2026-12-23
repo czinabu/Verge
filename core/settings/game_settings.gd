@@ -183,6 +183,8 @@ const SCHEMA := [
 			"step": 0.05, "format": "percent"},
 	{"key": "flight_hologram", "tab": "view", "section": "CAMERA", "kind": "toggle",
 			"label": "Flight hologram from the watch, first person", "default": true},
+	{"key": "flight_ribbon", "tab": "view", "section": "CAMERA", "kind": "toggle",
+			"label": "Flight path ribbon from the watch", "default": true},
 	{"key": "show_nameplates", "tab": "view", "section": "CAMERA", "kind": "toggle",
 			"label": "Names over other players", "default": true},
 	{"key": "crosshair_size", "tab": "view", "section": "CROSSHAIR", "kind": "slider",
@@ -292,6 +294,10 @@ static var head_bob: float:
 static var flight_hologram: bool:
 	get: return _values.get("flight_hologram", true)
 	set(v): _values["flight_hologram"] = v
+## The hologram ribbon along your flight path (`FlightRibbon`), both views.
+static var flight_ribbon: bool:
+	get: return _values.get("flight_ribbon", true)
+	set(v): _values["flight_ribbon"] = v
 static var show_nameplates: bool:
 	get: return _values["show_nameplates"]
 	set(v): _values["show_nameplates"] = v

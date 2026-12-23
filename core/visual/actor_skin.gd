@@ -1103,6 +1103,8 @@ func _ready() -> void:
 	actor.flight.late_burn_fired.connect(_on_late_burn)
 	actor.flight.slope_kick_fired.connect(_on_slope_kick)
 	actor.flight.clean_pull_fired.connect(_on_clean_pull)
+	for hit: Signal in [actor.flight.late_burn_fired, actor.flight.slope_kick_fired, actor.flight.wall_chain_fired]:
+		hit.connect(_burn_clean)
 	actor.flight.wingover_fired.connect(_on_wingover)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
@@ -6864,6 +6866,7 @@ func _update_rig(delta: float) -> void:
 			_aim_flame(flame, _rig_back != null and _rig_back.is_ancestor_of(flame))
 		elif burning and jets:
 			_aim_jet_flame(flame, i)
+	_update_clean_flame(delta)
 	_update_rig_voice(burning)
 	if actor.flight.is_skating:
 		var going := Vector2(actor.velocity.x, actor.velocity.z).length() / maxf(actor.flight.skate_speed, 1.0)
@@ -8427,6 +8430,46 @@ func _on_clean_pull() -> void:
 func _on_wingover() -> void:
 	if not actor.is_dead:
 		_rig_sound("dash", 0.0, 30.0)
+
+
+## A burn or kick timed right shows on the rig, for everyone: for
+## `clean_flame_time` s its flames draw out into a tight blue-white cone.
+var clean_flame_time := 0.45
+## How much longer and how much narrower the cone is.
+var clean_flame_long := 1.2
+var clean_flame_tight := 0.7
+var _clean_flame_left := 0.0
+static var _clean_flame: StandardMaterial3D
+
+
+func _burn_clean() -> void:
+	if not actor.is_dead:
+		_clean_flame_left = clean_flame_time
+
+
+## Dresses the flames for a clean burn, and undresses them after it. An
+## overclock's blue flames (`RelicView`) are left as they are.
+func _update_clean_flame(delta: float) -> void:
+	if _clean_flame_left <= 0.0:
+		return
+	_clean_flame_left = maxf(0.0, _clean_flame_left - delta)
+	if _clean_flame == null:
+		_clean_flame = StandardMaterial3D.new()
+		_clean_flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_clean_flame.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_clean_flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_clean_flame.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_clean_flame.albedo_color = Color(0.05, 0.75, 2.2, 0.8)
+	var share := smoothstep(0.0, 0.4, _clean_flame_left / maxf(clean_flame_time, 0.01))
+	var shape := Vector3(lerpf(1.0, clean_flame_tight, share), lerpf(1.0, clean_flame_long, share), lerpf(1.0, clean_flame_tight, share))
+	for flame: Node3D in _flames:
+		# Only a flame aimed afresh this frame, or the shape would build up.
+		if flame.visible and (actor.flight.is_boots() or actor.flight.is_jetpack()):
+			flame.basis = flame.basis * Basis.from_scale(shape)
+		for i in flame.get_child_count():
+			var cone := flame.get_child(i) as MeshInstance3D
+			if cone != null and (cone.material_override == null or cone.material_override == _clean_flame):
+				cone.material_override = _clean_flame if _clean_flame_left > 0.0 else null
 
 
 ## Skimming fast over the ground blows dust off it behind the wings.

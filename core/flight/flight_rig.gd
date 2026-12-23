@@ -28,6 +28,8 @@ signal late_burn_fired
 signal slope_kick_fired
 ## Boots swung round to fly back the way they came (`Actor._try_flip`).
 signal flip_fired
+## Boots kicked on from one wall to another (`Actor._wall_kick`).
+signal wall_chain_fired
 ## Wings eased out of a dive in the window (`Actor._update_pull`).
 signal clean_pull_fired
 ## Wings swung round at the top of a climb (`Actor._update_wingover`).
