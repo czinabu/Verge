@@ -2431,6 +2431,12 @@ other place too, by way of a sign-out).
   it but cannot use it.
 - **Arrival:** at that world's gate outpost, the whole squad together; home
   and the plaza arrive the way their doors do.
+- **What it looks like (Caleb's pick, "Open Window"):** a clean cut in the
+  air: an upright oval with one thin bright edge, the place it leads to
+  right behind it, that place's colour lying on the ground in front, and a
+  few of its embers or snowflakes drifting out. It opens as a slit that
+  runs up from the ground and then parts. Each place has its own colour,
+  and red only ever means another squad's portal.
 - **The same in both views:** the portal is a ring of light in the world,
   never a screen.
 

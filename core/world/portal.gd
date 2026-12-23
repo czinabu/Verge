@@ -32,7 +32,8 @@ extends Node3D
 ## The portal decides nothing itself. It knows where it leads, whose side may
 ## use it, how old it is and whether a point is inside it; whoever owns it
 ## (the base or the raid) ticks it, sends walkers through and frees it. The
-## ring is the same object in every view, built as greybox here.
+## ring is the same object in every view, built as greybox here and drawn as
+## an opening onto the place it leads to by `Look.portal_opening`.
 
 ## The destination home: your base. Out in a world it is a sign-out, as is
 ## every other destination there.
@@ -43,6 +44,14 @@ const PLAZA := "plaza"
 ## Marks a watch choice (`watch_choices`) that lands its opener at the
 ## world's edge rather than its gate outpost.
 const EDGE_MARK := "@edge"
+
+## Home's colour and its picture (a world's are `WorldDef.portal_color` and
+## `portal_view`), and the colour of a portal that is not your squad's: red
+## means only that.
+const HOME_COLOR := Color(1.0, 0.91, 0.78)
+const HOME_VIEW := "res://assets/portal_views/home.jpg"
+const HOME_REACH := 9.0
+const BARRED_COLOR := Color(1.0, 0.2, 0.16)
 
 ## How long a portal stays open, in seconds, counting its unfolding.
 var open_time := 15.0
@@ -59,6 +68,8 @@ var wall_gap := 0.7
 ## half its width, its height and half its depth.
 var ring_radius := 1.25
 var inside := Vector3(0.95, 2.6, 0.55)
+## The upright oval you see and go through, width and height.
+var opening := Look.PortalOpening.SIZE
 
 ## A destination id (a raid world's id or the arena's) this portal leads to.
 var destination := ""
@@ -86,6 +97,8 @@ var surface: MeshInstance3D
 var _ring: MeshInstance3D
 var _veil: MeshInstance3D
 var _label: Label3D
+## What it looks like where `Look` draws (`PortalOpening`), else null.
+var _opening: Node3D
 
 
 ## Every world a portal can deploy you into: each raid world, then the arena
@@ -198,6 +211,26 @@ static func title_of(id: String) -> String:
 	return world.display_name if world != null else id
 
 
+## The world (or venue) a destination is, null for home.
+static func world_of(id: String) -> WorldDef:
+	if id == PLAZA:
+		return Worlds.social_world()
+	if id == Arena.ArenaVenue.ID:
+		return Arena.ArenaVenue.new()
+	return Worlds.get_world(id) if id != HOME else null
+
+
+## The colour a portal to `id` is edged in and lights the ground with, so it
+## says where it goes before a word is read.
+static func color_of(id: String) -> Color:
+	if id == HOME:
+		return HOME_COLOR
+	var world := world_of(id)
+	if world == null:
+		return Look.gate_color(null)
+	return world.portal_color if world.portal_color.a > 0.0 else Look.gate_color(world.planet_type())
+
+
 ## Where a portal opened by someone at `eye`, looking along `forward`, stands:
 ## `distance` ahead on the floor (`floor_y`), brought in short of a wall.
 ## Facing back at them.
@@ -260,7 +293,7 @@ func tick(delta: float) -> void:
 
 
 func _build() -> void:
-	var color := Color(0.35, 0.95, 1.0) if usable else Color(1.0, 0.45, 0.35)
+	var color := color_of(destination) if usable else BARRED_COLOR
 	var glow := StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = color
@@ -296,12 +329,20 @@ func _build() -> void:
 	_veil.position.y = ring_radius + 0.05
 	_veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_veil)
+	var world := world_of(destination)
+	var view := HOME_VIEW if destination == HOME else (world.portal_view if world != null else "")
+	_opening = Look.portal_opening(view, HOME_REACH if destination == HOME else (world.portal_reach if world != null else 30.0),
+			color, world.planet_type() if world != null else null, usable)
+	if _opening != null:
+		add_child(_opening)
+		_ring.visible = false
+		_veil.visible = false
 	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * ring_radius * 2.0
+	quad.size = opening
 	surface = MeshInstance3D.new()
 	surface.name = "Surface"
 	surface.mesh = quad
-	surface.position.y = ring_radius + 0.05
+	surface.position.y = opening.y * 0.5
 	surface.visible = false
 	surface.set_meta("oval", true)
 	surface.set_meta("over", true)
@@ -329,6 +370,8 @@ func _update_view() -> void:
 	_veil.scale = _ring.scale
 	_veil.position.y = _ring.position.y
 	(_veil.material_override as StandardMaterial3D).albedo_color.a = 0.15 + 0.2 * open * (0.8 + 0.2 * sin(age * 6.0))
+	if _opening != null:
+		_opening.show_open(open, age)
 	_label.visible = open > 0.5
 	var who := "" if opener_name == "" else "%s · " % opener_name
 	if age < unfold_time and unfold_time > fold_time:

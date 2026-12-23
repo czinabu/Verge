@@ -439,6 +439,26 @@ date in the same PR.
   only. Checked by `tests/foot_plant_tests.gd`; `anim_bench.tscn -- --feet`
   prints each foot frame by frame, and `visual_check.tscn -- <dir>
   --foot-plant-only` films it over a ruled floor.
+- The feet stand on the ground there is (`Locomotion`, "FitFeet",
+  `_fit_feet`, right after "PlantFeet"): the clips are made on a flat floor at
+  the height of the body's own place, so on a slope or a stair one foot hung
+  in the air and the other was inside the ground. Two rays a foot (its ball
+  and its heel, whichever is on the higher step) find the ground; the foot
+  goes to its height and lies along it, no further up or down than `fit_most`
+  (over a ledge it stays as posed), and the hips come down as far as the
+  lower leg needs (`fit_drop`, less running, where the trailing heel comes up
+  for the rest). A step's edge passing under a foot is made up over a moment,
+  and as steeply as the foot swings on. Hopping down a flight (`fit_hop`) the
+  feet only keep out of the ground. A gun's stance, whose feet the clips left
+  3 cm up, stands down the same way. On bodies posed at least every third
+  frame; view only: hit zones stay those of a flat stand. A new pose of the
+  legs on the ground goes before it and is made for a flat floor. Checked by
+  `tests/ground_fit_tests.gd`; `visual_check.tscn -- <dir> --ground-fit-only
+  [film]` shows it on a slope, a curb and stairs.
+- A person is sized from the floor to the head (`Look.stand_model`): the
+  rig's "Root" bone lies on the floor between the soles. Sized like a pack
+  body, whose lowest bone is an ankle, everyone was 7% short and hung 10 cm
+  in the air. A model with a floor bone of another name needs the same.
 - Nothing jumps from one pose to the next. The rule for a change of pose is
   the one Gears of War's animators call inertialization: go to the new pose
   at once and let the leftover of the old one die away, never wait on a

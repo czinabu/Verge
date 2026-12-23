@@ -118,6 +118,7 @@ var arena: Node = null
 func _init() -> void:
 	id = ID
 	display_name = "The Pit"
+	portal_view = "res://assets/portal_views/arena.jpg"
 	description = "Duels, tournaments and wagers. Nobody loses gear in the arena."
 	bot_count = 0
 	event_interval = 0.0

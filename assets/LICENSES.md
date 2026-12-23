@@ -81,6 +81,8 @@ and add a row for each new source.
 
 `assets/sounds/weapons` (every gun's shots, the hit and kill confirms, the held breath behind a scope, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
 
+`assets/portal_views` (the places seen through a watch portal) are pictures of this game itself, taken by `tests/visual/portal_views.gd` and cut by `tools/portal_views/crop.py`.
+
 Shaders in `assets/shaders` were written for this project.
 
 ## Code libraries

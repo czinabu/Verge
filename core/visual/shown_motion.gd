@@ -20,7 +20,20 @@ const JUMP := 3.0
 ## the ticks. Set each frame by the controller of the player's own body.
 var live_yaw := NAN
 
+## A step up or down (a curb, a stair, `Actor.step_height`) takes the body
+## to its new height in one tick. It is shown rising to it instead, on
+## a critically damped spring of `STEP_PULL` a second, so a run up a flight is
+## one smooth climb. Less than `STEP_LEAST` m in a tick beyond the slope
+## underfoot is no step.
+const STEP_LEAST := 0.04
+const STEP_MOST := 0.45
+const STEP_PULL := 20.0
+
 var _body: Node3D
+## How far over (or under) its place the body is shown for the steps it took.
+var _step_left := 0.0
+var _step_speed := 0.0
+var _stood := false
 var _tick := -1
 var _from := Transform3D.IDENTITY
 var _to := Transform3D.IDENTITY
@@ -57,7 +70,16 @@ func restore() -> void:
 	_swapped = false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _step_left != 0.0 or _step_speed != 0.0:
+		# Stepped exactly, so a long frame is safe.
+		var push := (_step_speed + _step_left * STEP_PULL) * delta
+		var fade := exp(-STEP_PULL * delta)
+		_step_left = (_step_left + push) * fade
+		_step_speed = (_step_speed - push * STEP_PULL) * fade
+		if absf(_step_left) < 0.0005 and absf(_step_speed) < 0.01:
+			_step_left = 0.0
+			_step_speed = 0.0
 	show_at(Engine.get_physics_frames(), Engine.get_physics_interpolation_fraction())
 
 
@@ -73,11 +95,16 @@ func show_at(ticks: int, fraction: float) -> void:
 		_from = _to if steady else now
 		_to = now
 		_tick = ticks
+		_take_step(steady)
 	# A thinned body steps several ticks at once, and one drawn as a far
 	# copy (`ActorSkin.far`, past 60 m) shows nothing a tick's step would
 	# move visibly: both are shown where they stand.
 	var thinned: bool = _body is Actor and ((_body as Actor).tick_every > 1 or _drawn_far())
 	var shown := now if thinned else _from.interpolate_with(_to, clampf(fraction, 0.0, 1.0))
+	if thinned:
+		_step_left = 0.0
+		_step_speed = 0.0
+	shown.origin.y += _step_left
 	if not is_nan(live_yaw):
 		shown.basis = Basis(Vector3.UP, live_yaw).scaled(now.basis.get_scale())
 		live_yaw = NAN
@@ -92,6 +119,33 @@ func show_at(ticks: int, fraction: float) -> void:
 	_body.global_transform = shown
 	_shown = _body.global_transform
 	_swapped = true
+
+
+## Notes a step the body took this tick (`STEP_LEAST`), so it is shown from
+## the height it was at.
+func _take_step(steady: bool) -> void:
+	var actor := _body as Actor
+	var stands := actor != null and actor.vehicle == null and actor.airborne_time <= 0.0 and actor.vault_left <= 0.0 \
+			and actor.is_on_floor()
+	var stood := _stood
+	_stood = stands
+	if not steady or not stands or not stood:
+		if not steady:
+			_step_left = 0.0
+			_step_speed = 0.0
+		return
+	var went := _to.origin - _from.origin
+	went.y -= actor.get_platform_velocity().y / float(Engine.physics_ticks_per_second)
+	var under := actor.get_floor_normal()
+	# The round foot on a step's edge reads as steep ground: no more of the
+	# rise is the slope's than walkable ground gives at this pace.
+	var most := Vector2(actor.velocity.x, actor.velocity.z).length() / float(Engine.physics_ticks_per_second)
+	var slope := clampf(-(under.x * went.x + under.z * went.z) / maxf(under.y, 0.5), -most, most)
+	var rise := went.y - clampf(went.y, minf(slope, 0.0), maxf(slope, 0.0))
+	if absf(rise) < STEP_LEAST or absf(rise) > STEP_MOST:
+		return
+	_from.origin.y += rise
+	_step_left -= rise
 
 
 ## Whether the body's skin is drawn as a far copy (`FarBodies`) just now.

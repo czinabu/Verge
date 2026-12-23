@@ -793,6 +793,12 @@ func _warm_passage(delta: float) -> void:
 			var veil := Look.portal_veil(view, mode, Vector3(0.0, 0.0, -3.0), 2.0, lane_picture, light, 3600.0)
 			if veil != null:
 				veil.set_process(false)
+		# A watch portal's look too, so opening the first one compiles nothing.
+		var opening := Look.portal_opening("", 30.0, light, type, true)
+		if opening != null:
+			opening.position = Vector3(0.0, -1.25, -4.0)
+			view.add_child(opening)
+			opening.call("show_open", 1.0, 0.0)
 		var cover := ColorRect.new()
 		cover.material = Look.gate_transit(lane_picture)
 		cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

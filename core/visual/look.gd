@@ -34,6 +34,7 @@ const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const GateLook := preload("res://core/visual/gate_look.gd")
 const PortalVeil := preload("res://core/visual/portal_veil.gd")
+const PortalOpening := preload("res://core/visual/portal_opening.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
@@ -3676,6 +3677,26 @@ func portal_surface(size: Vector2, tint: Color) -> MeshInstance3D:
 	return sheet
 
 
+## A watch portal's look (`PortalOpening`): an upright oval cut in the air,
+## standing on the ground and facing +Z, with the picture `view_path` of the
+## place it leads to behind it (its far wall `reach` m off), edged and lit in
+## `tint`, `type`'s weather drifting out of it. Null when headless.
+func portal_opening(view_path: String, reach: float, tint: Color, type: PlanetType, usable: bool) -> Node3D:
+	if not enabled:
+		return null
+	var weather := ""
+	var speck := Color.WHITE
+	if type != null:
+		weather = str(type.weather.get("air", ""))
+		if weather == "":
+			weather = str(type.weather.get("storm", ""))
+		speck = type.ground.get("crack_glow", Color(1.0, 0.4, 0.1)) if weather == "embers" \
+				else GateLook.SPECK_COLORS.get(weather, Color.WHITE)
+	var opening: Node3D = PortalOpening.new()
+	opening.setup(view_path, reach, tint, weather, speck, usable)
+	return opening
+
+
 ## The view between places (`GateLook.transit`): the lane drawn from
 ## `lane`, and pointing its flare at a destination's planet.
 func gate_transit(lane: Texture2D) -> ShaderMaterial:
@@ -4100,6 +4121,10 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 	return materials
 
 
+## How far a person's boots reach under the rig's floor, a share of the height.
+const SOLE_UNDER := 0.005
+
+
 ## Scales a character model to `height` meters and puts its feet at the
 ## origin of `holder`, the node it sits under, going by where the skeleton's
 ## bones are in the current pose. Mesh bounds are no use here: skinned meshes
@@ -4119,9 +4144,17 @@ func stand_model(holder: Node3D, model: Node3D, height: float) -> void:
 	if high - low < 0.001:
 		return
 	# Bones stop at the ankle and the base of the head; allow for both ends.
-	var s := height / ((high - low) * 1.22)
+	var head_up := height * (1.0 / 1.22 + 0.06)
+	var foot_up := height * 0.06
+	var root := skeleton.find_bone("Root")
+	if root >= 0 and skeleton.get_bone_parent(root) < 0 \
+			and (to_holder * skeleton.get_bone_global_pose(root).origin).y <= low + 0.001:
+		# A person's rig has a bone on the floor itself, between the soles:
+		# left the ankle's allowance as well, everyone hung 10 cm in the air.
+		foot_up = SOLE_UNDER * height
+	var s := (head_up - foot_up) / (high - low)
 	model.scale *= s
-	model.position.y = -low * s + height * 0.06
+	model.position.y = -low * s + foot_up
 
 
 ## A valid appearance from anything a save file or a client hands over.
