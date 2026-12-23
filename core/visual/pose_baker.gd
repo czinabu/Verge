@@ -595,6 +595,9 @@ func _image(texture: Texture2D) -> Image:
 		image = texture.get_image()
 		if image == null:
 			return null
+		# A copy: headless, this is the texture's own stored image, and unpacked
+		# in place the texture itself stays unpacked and shrunk.
+		image = image.duplicate() as Image
 		if image.is_compressed():
 			image.decompress()
 		if image.get_width() > 128:
