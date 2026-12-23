@@ -327,8 +327,10 @@ date in the same PR.
   home base; online, joining a server puts you in its plaza, and a world's
   lobby is the home base again on the server's stash. The base's door goes
   straight out to the plaza with no screen (`main.gd head_out`): it joins the
-  server it remembers (`Profile.home_server`, set by a join from the phone's
-  Servers app) or
+  server `Profile.door_server` names (the one last joined from the phone's
+  Servers app, `home_server`; else the official one, `ServerTrust.default_host`,
+  which is never shown by its address, `Main._server_name`; dev mode's door
+  skips it) or
   starts one here that runs every world, since worlds are chosen at the
   plaza's gates, never before going online. Travel never strands you on
   the travel screen: a server of your own moves to free ports when an old

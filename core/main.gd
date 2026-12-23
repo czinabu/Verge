@@ -1174,16 +1174,16 @@ func _outside_name() -> String:
 
 
 ## Out of your own base by its door, with no screen in the way: to the server
-## the door remembers (`Profile.home_server`, set by a join from the phone's
-## Servers app), else to a
-## server of your own. Worlds are chosen out there, at its gates.
+## the door leads to (`Profile.door_server`: the one last joined from the
+## phone's Servers app, else the official one), else to a server of your own. Worlds are chosen out there, at its gates.
 func head_out() -> void:
 	if raid != null or net != null or base == null or base.read_only:
 		return
 	_show_travel("Heading out to %s..." % _outside_name(), Worlds.social_world())
-	if Profile.home_server != "":
+	var door := Profile.door_server()
+	if door != "":
 		_door_fallback = true
-		join_online(Profile.home_server, false)
+		join_online(door, false)
 	else:
 		host_and_join()
 	if net == null and raid == null:
@@ -1209,7 +1209,7 @@ func _go_online_from_phone(address: String) -> void:
 		_show_travel("Starting a server...", Worlds.social_world())
 		host_and_join()
 	else:
-		_show_travel("Connecting to %s..." % address, Worlds.social_world())
+		_show_travel("Connecting to %s..." % _server_name(address), Worlds.social_world())
 		join_online(address)
 	if net == null and raid == null:
 		# It never got going (no server could start): back to the base,
@@ -3314,7 +3314,7 @@ func _warm_server() -> void:
 	if not warm_server or _server_pid > 0 and OS.is_process_running(_server_pid):
 		return
 	if base == null or base.read_only or raid != null or net != null or hub.in_lobby() \
-			or Profile.home_server != "" or DisplayServer.get_name() == "headless":
+			or Profile.door_server() != "" or DisplayServer.get_name() == "headless":
 		return
 	_start_local_server(warm_world, false)
 
@@ -3427,14 +3427,29 @@ func join_online(address: String, remember := true) -> void:
 	if host == "":
 		hub.set_online_status("Type the server's address first.")
 		return
-	hub.set_online_status("Connecting to %s..." % host)
+	hub.set_online_status("Connecting to %s..." % _server_name(host))
 	_join_deadline = 0
 	_begin_join(host, port, 1)
 
 
+## What to call the server at `address` to the player: an official one has no
+## address worth showing.
+static func _server_name(address: String) -> String:
+	return "the official server" if ServerTrust.is_official(address.get_slice(":", 0)) else address
+
+
+## Whether `host`:`port` is the server this game started for itself: one of
+## its ports, not just any server on this computer. A playtest server run
+## beside the game (`tools/host/host_playtest.bat`) is on this computer too,
+## and keeps a stash of its own.
+func _is_own_server(host: String, port: int) -> bool:
+	return _server_pid > 0 and host == "127.0.0.1" and _server_port > 0 \
+			and port >= _server_port and port <= _server_port + ARENA_PORT_OFFSET
+
+
 func _begin_join(host: String, port: int, attempts: int) -> void:
-	phone.link_where = "your own server" if host == "127.0.0.1" and _server_pid > 0 \
-			else (_plaza_address if _plaza_port >= 0 and _plaza_address != "" else host)
+	phone.link_where = "your own server" if _is_own_server(host, port) \
+			else _server_name(_plaza_address if _plaza_port >= 0 and _plaza_address != "" else host)
 	_join_address = host
 	_join_port = port
 	_join_attempts = attempts
@@ -3696,8 +3711,15 @@ func _on_online_signed_in(account: Dictionary) -> void:
 	_door_fallback = false
 	var back_notice := _reconnected_notice()
 	_keep_profile_in_step(account)
+	if not _is_own_server(_join_address, _join_port):
+		# One started ahead in your base (`_warm_server`) has nobody to serve.
+		_stop_local_server()
 	if _remember_address != "":
-		Profile.home_server = _remember_address
+		# The official server is where the door leads by itself: its address is
+		# not kept, so the door follows it if it moves. Dev mode's door does
+		# not lead there, so there it is.
+		var official := _remember_address == ServerTrust.default_host() and not DevMode.active()
+		Profile.home_server = "" if official else _remember_address
 		Profile.save()
 		_remember_address = ""
 	if net.resuming:
@@ -4183,7 +4205,7 @@ func _on_online_failed(reason: String) -> void:
 		# The address stays remembered for the next time you head out.
 		host_and_join()
 		if net != null:
-			hub.set_online_status("Could not reach %s. Starting a server of your own..." % Profile.home_server)
+			hub.set_online_status("Could not reach %s. Starting a server of your own..." % _server_name(Profile.door_server()))
 			return
 	_door_fallback = false
 	_stop_local_server()
@@ -4378,7 +4400,7 @@ func leave_server() -> void:
 ## is settled, as the server would after a crash.) Anyone else's server keeps
 ## a stash of its own.
 func _keep_profile_in_step(account: Dictionary) -> void:
-	if _server_pid > 0 and _join_address == "127.0.0.1" and account.get("ok", false) \
+	if _is_own_server(_join_address, _join_port) and account.get("ok", false) \
 			and not account.get("deployed", false) and Profile.save_path == _hosted_save:
 		Profile.adopt_account(account)
 
@@ -4419,7 +4441,7 @@ func _watch_host_trip() -> void:
 
 ## The server this game started is no longer running.
 func _hosted_server_stopped() -> bool:
-	return _server_pid > 0 and _join_address == "127.0.0.1" and not OS.is_process_running(_server_pid)
+	return _is_own_server(_join_address, _join_port) and not OS.is_process_running(_server_pid)
 
 
 func _stop_local_server() -> void:

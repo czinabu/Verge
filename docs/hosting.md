@@ -301,7 +301,10 @@ USB drive.
 under **A friend's server** in the phone's Servers app. On the PC itself,
 or another computer in your home, join `127.0.0.1` or the PC's address on
 your network instead: many routers do not let a home computer reach its
-own public address.
+own public address. It is the same account either way, since the game knows
+a server by its certificate. The game you play on that PC keeps your solo
+stash apart from the playtest server's (`Main._is_own_server`), and starts
+its own background server on other ports.
 
 A home address can change. If yours does, friends need the new one; a
 free dynamic DNS name (such as DuckDNS) follows it for you, and friends
@@ -399,6 +402,16 @@ an update before it can join again, so copy that folder somewhere safe once.
 It is deliberately left out of the backups, which may sit on other people's
 storage.
 
+**Not for a server at home.** This repository and the builds are public, so
+an official address is there for anyone to read, and a home one says
+where you live and invites floods of traffic. For the friends playtest,
+leave the list empty and give the address to your friends yourself: the game
+remembers the certificate from their first join. Make a server official
+once it is on a rented machine. An account made on a server before it was
+official does not follow to the official one by itself (each kind of server
+is shown a sign-in secret of its own), so expect the playtest's accounts to
+start over.
+
 1. Start the server once and print its certificate:
    `docker compose -f compose.official.yaml run --rm --entrypoint cat plaza /data/servers/server_identity/server.crt`
    (on a home PC, open `server_identity\server.crt` in Notepad).
@@ -408,8 +421,11 @@ storage.
    machine without a new build.
 3. Ship that build. Games before it still join the old way.
 
-Pointing the base's door and the Servers app at it by default is not built
-yet (`docs/design-gaps.md`, "Official versus friends' servers").
+In that build the base's door and the phone's Servers app lead to the first
+host in the list with no address to type (`ServerTrust.default_host`,
+`Profile.door_server`). A friend's server the player joined, or a server of
+their own they asked for, still comes first, and if the official one does not
+answer the door starts a server of your own, as it does for a friend's.
 
 ## Stop paying
 
