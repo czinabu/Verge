@@ -978,6 +978,12 @@ static func _excess(joint: Joint, read: Vector3) -> float:
 	return out
 
 
+## How far (radians) a cone joint read by `_read` is swung past its reach
+## that way round: below 0, the room it still has.
+static func past_reach(joint: Joint, read: Vector3) -> float:
+	return Vector2(read.x, read.y).length() - _reach(joint, atan2(read.y, read.x))
+
+
 ## The least turn of the upper bone (placed at `placed`, its length along
 ## `length`) about its own length, in radians, that brings the lower bone
 ## (along `lower`) within `keep` radians of the hinge's plane, bending

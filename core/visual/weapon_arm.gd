@@ -56,6 +56,10 @@ const GunAction := preload("res://core/visual/gun_action.gd")
 var reload_motion := ReloadMotion.new(self)
 ## The gun's own moving parts: its slide or bolt, pump, cylinder and trigger.
 var gun_action := GunAction.new()
+const WristEase := preload("res://core/visual/wrist_ease.gd")
+## Swings the elbows, and turns the hands a little on the gun, so the wrists
+## stay in a person's range (`wrist_ease.gd`).
+var wrist_ease := WristEase.new(self)
 ## Taking the helmet off or putting it on (`ActionPose.helmet_hand`): where
 ## the off elbow points with the hand up at the head, and down at the hip
 ## clip (actor frame).
@@ -628,6 +632,10 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	swivel.name = "ClearSwivel"
 	swivel.run = _swivel_clear
 	skeleton.add_child(swivel)
+	var wrists := Hook.new()
+	wrists.name = "EaseWrists"
+	wrists.run = _ease_wrists
+	skeleton.add_child(wrists)
 	var grip := Hook.new()
 	grip.name = "Grip"
 	grip.run = _close_grip
@@ -1953,7 +1961,7 @@ func _support_turn(gun: Gun) -> Variant:
 	var local_palm: Vector3 = _off_palm
 	var wanted := Basis(fingers, palm, fingers.cross(palm))
 	var own := Basis(local_fingers, local_palm, local_fingers.cross(local_palm))
-	return (wanted * own.inverse()).orthonormalized()
+	return wrist_ease.given(1, to_skeleton * turn, (wanted * own.inverse()).orthonormalized()).orthonormalized()
 
 
 ## Carrying, the wrist turns with the carried gun, so the fist stays round
@@ -2023,7 +2031,8 @@ func _held_wrist(gun: Gun) -> Basis:
 	var bend := Quaternion(fist, up)
 	if bend.get_angle() > grip_bend_limit:
 		bend = Quaternion(bend.get_axis().normalized(), grip_bend_limit)
-	return Basis(bend) * calibrated
+	# (Aimed straight ahead, the gun sits in the actor's frame as its model does.)
+	return wrist_ease.given(0, to_skeleton * gun.visual.transform.basis.orthonormalized(), Basis(bend) * calibrated)
 
 
 ## Holds the gun lowered at the side (`ActorSkin.side_hold`), by `weight`:
@@ -2672,6 +2681,15 @@ func _swivel_clear() -> void:
 		var arm := skeleton.get_bone_global_pose(upper)
 		skeleton.set_bone_global_pose(upper, Transform3D(turn * arm.basis, arm.origin))
 		skeleton.set_bone_global_pose(wrist, keep)
+
+
+## Both wrists eased into range on a body whose joint limits are kept.
+func _ease_wrists() -> void:
+	var skin := get_parent()
+	var limits: JointLimits = skin.joint_limits if skin != null and "joint_limits" in skin else null
+	if limits != null and not limits.limit_enabled:
+		limits = null
+	wrist_ease.ease_wrists(limits, _clear_dt)
 
 
 static func _elbow(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, fore: float) -> Vector3:
