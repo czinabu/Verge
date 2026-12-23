@@ -1,6 +1,6 @@
 # Ships and space travel
 
-Post-launch. Nothing is built yet. The design is DESIGN.md section 16;
+Post-launch. Only the flight prototype is built. The design is DESIGN.md section 16;
 this file holds the rules ship code must keep, and records how each piece
 works once it is built.
 
@@ -32,6 +32,51 @@ works once it is built.
 - Anything sent to the pilot asks `NetSession._owner_peer`, never a peer id
   kept from launch.
 - Release builds do not see any of it until `LaunchScope` opens it.
+
+## The flight prototype (dev only)
+
+Built to answer one question: does Neon Trench's flight survive the port?
+Fly it: at home, phone > Console > `space`. Solo only.
+
+- `ShipFlight` (`core/vehicle/ship_flight.gd`) is Neon Trench's
+  `js/update/flight.js` on the fixed tick: assisted and Newtonian flight,
+  throttle, cruise control, boost cell, strafe, lift, roll and brake. It
+  holds the hull's `basis` and `velocity`, reads one `ActorCommand` a step
+  and nothing else, so the same commands always fly the same line. An
+  item's `ship` stats set its tuning vars by name (`tune`); every key must
+  be one of them (`tests/ship_flight_tests.gd`).
+- `Vehicle` makes one for an item tagged "ship" and flies with it
+  (`_fly_space`) while the world is space (`WorldDef.space`,
+  `space_radius` turns a ship back at the edge). Under a sky the same ship
+  is the jet (`_fly`). In space, anything that needs which way the hull
+  points asks `hull_basis()`, never `heading`, since it rolls and loops.
+- `ActorCommand` is unchanged. The stick is `aim_dir`, held off the nose
+  (`stick_for`, `aim_for`), so a bot flies by aiming. `move` is throttle
+  and strafe, `jump` and `crouch` lift and sink, `sprint` boosts,
+  `weapon_ability_pressed` and `free_look` roll, `rig_special_pressed`
+  brakes, `visor_pressed` is cruise control and `kick_pressed` swaps
+  assisted and Newtonian. Roll and brake are presses sent every tick they
+  are held.
+- Keys: mouse steers (a stick that stays where it is put), W and S
+  throttle, A and D strafe, Space and C up and down, Shift boost, Q and E
+  roll, Ctrl brake, T cruise, V assisted or Newtonian, F off, Tab view.
+- `ShipView` (`core/player/ship_view.gd`) is the pilot's side: it fills in
+  the command, and places the cockpit or chase camera on the same hull.
+  The ring (the stick) and the dot (the nose) are lights in the world
+  ahead; speed and boost read on the dash screen. It sets the camera's
+  field of view outright, since adding to the controller's own piles up.
+- Nobody gets off in the middle of nowhere: only below `dock_speed` over a
+  body in the "dock" group. An empty ship over a dock settles onto it.
+- The sandbox is `worlds/space_range/`, a dev-only `WorldDef`: a dock,
+  rocks and drifting drones. A moving body is placed before it is added,
+  or it spends a tick at the origin and knocks what stands there.
+- The hull is the jet's model until ships have their own.
+- Numbers: `godot --headless --fixed-fps 60 --path . res://tests/ship_bench.tscn`
+  prints how each ship flies beside Neon Trench's formulas. Pictures:
+  `visual_check.tscn -- <dir> --space-only`.
+- Not ported or not built: guns, targets that take hits, crash damage in
+  space, shields, power routing, the drift key, boost pads, and anything
+  online (a client neither predicts nor is sent a ship's flight).
 
 ## Netcode and server risks
 

@@ -186,6 +186,12 @@ var rest_thin := 1
 ## never meet it. Tests, benches and visual checks start it by id
 ## (`Worlds.get_world`), and in a dev run the phone's Console opens it.
 var dev_only := false
+## True for a world that is space: a ship there flies with `ShipFlight`
+## (docs/systems/ships.md), not the jet's flight. Its map puts what people
+## can stand on in group "dock"; `space_radius` is how far from the origin
+## (m) ships are let, 0 for no edge.
+var space := false
+var space_radius := 0.0
 var bot_respawn_time := 45.0
 ## Seconds an emptied cache takes to fill again.
 var cache_refill_time := 240.0

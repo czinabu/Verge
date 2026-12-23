@@ -62,6 +62,19 @@ var floats := false
 var course := Vector3.INF
 ## Which of an airship's seats have been manned, so an empty one is broken.
 var _manned: Array[bool] = []
+## True for an item tagged "ship" (docs/systems/ships.md): in a world that is
+## space (`WorldDef.space`) it flies with `space_flight`, tuned by `ship`;
+## anywhere else it is the aircraft its other tag says.
+var ship := {}
+var space_flight: ShipFlight
+## A ship's people get on and off only over a deck (a body in group "dock")
+## no further below than this (m), slower than `dock_speed` (m/s).
+var dock_reach := 8.0
+var dock_speed := 6.0
+## How fast an empty ship over a dock sinks onto it (m/s).
+var dock_settle := 1.0
+## How far a ship rolls into a full turn in space, in radians (view only).
+var space_lean := 0.18
 ## True for an item tagged "hover": it rides a cushion of thrust instead of
 ## wheels (see "Hover" below).
 var hovers := false
@@ -536,12 +549,16 @@ func setup(p_item_id: String) -> void:
 	flies = ItemDB.has_tag(p_item_id, "aircraft")
 	floats = ItemDB.has_tag(p_item_id, "airship")
 	hovers = ItemDB.has_tag(p_item_id, "hover")
+	if ItemDB.has_tag(p_item_id, "ship"):
+		space_flight = ShipFlight.new()
 	var stats := ItemDB.item_stats(p_item_id)
 	for key: String in stats:
 		if key in self:
 			set(key, stats[key])
 		else:
 			push_warning("Vehicle: no property '%s' for %s" % [key, p_item_id])
+	if space_flight != null:
+		space_flight.tune(ship)
 	_fill_seats()
 	cargo.resize(cargo_points.size())
 	health = max_health
@@ -603,6 +620,8 @@ func _ready() -> void:
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(max_slope)
 	heading = rotation.y
+	if space_flight != null:
+		space_flight.basis = Basis(Vector3.UP, heading)
 	_build_body()
 
 
@@ -761,7 +780,9 @@ func _process(delta: float) -> void:
 	if floats and _model != null:
 		_show_parts()
 	_show_damage(step)
-	if not resting:
+	if in_space():
+		_pose_ship(step)
+	elif not resting:
 		_puff_slide(step)
 		_feel_crash()
 		_pose_model(step)
@@ -1071,6 +1092,9 @@ func _let_off(actor: Actor) -> void:
 		var out: Vector3 = seats[seat].exit if behind else exit_offset
 		actor.global_position = global_position + Basis(Vector3.UP, heading) * out
 		actor.velocity = velocity
+		if in_space() and _deck_under() != Vector3.INF:
+			actor.global_position = _deck_under() + Vector3.UP * 0.05
+			actor.velocity = Vector3.ZERO
 	remove_collision_exception_with(actor)
 	actor.remove_collision_exception_with(self)
 	dismounted.emit(actor)
@@ -1155,7 +1179,8 @@ func _physics_process(delta: float) -> void:
 			_let_off(aboard)
 		elif aboard.cmd.interact_pressed and (Combat.authoritative or local_only):
 			aboard.cmd.interact_pressed = false
-			_let_off(aboard)
+			if may_get_off(aboard):
+				_let_off(aboard)
 	if wrecked:
 		dismount_all()
 	if rider != null:
@@ -1163,7 +1188,8 @@ func _physics_process(delta: float) -> void:
 		if cmd.interact_pressed and (Combat.authoritative or local_only):
 			# The press is spent on getting off, not on looting.
 			cmd.interact_pressed = false
-			dismount()
+			if may_get_off(rider):
+				dismount()
 		else:
 			# Online, a client predicting its own ride leaves getting off to
 			# the server, and the press still has to reach it.
@@ -1173,6 +1199,10 @@ func _physics_process(delta: float) -> void:
 			lift = (1.0 if cmd.jump else 0.0) - (1.0 if cmd.descend else 0.0)
 			hop = cmd.jump_pressed
 			hand = handbrake and cmd.jump and not held
+
+	if in_space():
+		_fly_space(delta)
+		return
 
 	# A parked bike nobody rides, standing where its last move left it, has
 	# no move to make. A map has a dozen standing about, and the move is the
@@ -1276,6 +1306,102 @@ func _physics_process(delta: float) -> void:
 
 ## Leaving the world: a parked vehicle standing on this one (they bump and
 ## stack now) would rest in the air, so those close by look again.
+## True while this is a ship in a world that is space.
+func in_space() -> bool:
+	if space_flight == null:
+		return false
+	if _world == null:
+		var raid := Raid.of(self)
+		_world = raid.world if raid != null else null
+	return _world != null and _world.space
+
+
+## How the hull is turned: a ship in space any way at all, anything else
+## only by its heading.
+func hull_basis() -> Basis:
+	return space_flight.basis if in_space() else Basis(Vector3.UP, heading)
+
+
+## Whether `actor` may get off here. In space only onto a deck: anywhere
+## else there is nothing to stand on.
+func may_get_off(actor: Actor) -> bool:
+	if not in_space():
+		return true
+	if velocity.length() <= dock_speed and _deck_under() != Vector3.INF:
+		return true
+	actor.notice.emit("Slow down over a dock to get off")
+	return false
+
+
+## The deck under the exit, or INF with none in `dock_reach`.
+func _deck_under() -> Vector3:
+	var from := global_position + Basis(Vector3.UP, heading) * exit_offset + Vector3.UP
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (dock_reach + 1.0), Actor.LAYER_WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or not (hit.collider as Node).is_in_group("dock"):
+		return Vector3.INF
+	return hit.position
+
+
+## An empty ship left hanging over a dock levels out and sinks onto its wheels.
+func _settle_on_deck(delta: float) -> void:
+	var deck := _deck_under()
+	if not deck.is_finite():
+		return
+	var level := Basis(Vector3.UP, heading)
+	space_flight.basis = space_flight.basis.slerp(level, 1.0 - exp(-3.0 * delta)).orthonormalized()
+	var drop := global_position.y - deck.y
+	space_flight.velocity = Vector3.DOWN * minf(dock_settle, drop / delta) if drop > 0.01 else Vector3.ZERO
+
+
+## A ship's tick in space: `ShipFlight` decides the velocity from the
+## pilot's command, and the hull slides along and glances off what it hits.
+## A knock costs speed but does no damage yet.
+func _fly_space(delta: float) -> void:
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	if rider != null and not held:
+		var cmd := rider.cmd
+		space_flight.step(cmd, delta, global_position, _world.space_radius)
+		# Spent on the ship, never on the pilot's own kick, visor or rig.
+		cmd.kick_pressed = false
+		cmd.visor_pressed = false
+		cmd.weapon_ability_pressed = false
+		cmd.rig_special_pressed = false
+	else:
+		space_flight.idle(delta)
+		if space_flight.velocity.length() < 0.5 and (global_position != _rest_at or velocity != Vector3.ZERO):
+			_settle_on_deck(delta)
+		if space_flight.velocity == Vector3.ZERO and velocity == Vector3.ZERO and global_position == _rest_at:
+			return
+	global_basis = space_flight.basis
+	velocity = space_flight.velocity
+	var before := velocity
+	var layers := {}
+	for aboard in [rider] + passengers:
+		if aboard != null and is_instance_valid(aboard):
+			layers[aboard] = aboard.collision_layer
+			aboard.collision_layer = 0
+	move_and_slide()
+	for aboard: Actor in layers:
+		aboard.collision_layer = layers[aboard]
+	if get_slide_collision_count() > 0:
+		var n := get_slide_collision(0).get_normal()
+		var into := -before.dot(n)
+		if into > bump_min:
+			velocity = (before + n * into) * bump_keep + n * into * _bounce(into)
+			if into >= crash_from:
+				crash_strength = clampf((into - crash_from) / maxf(crash_full - crash_from, 0.1), 0.0, 1.0)
+				crash_dir = n
+				crash_count += 1
+				Sfx.play("impact_metal", get_slide_collision(0).get_position(), lerpf(-6.0, 6.0, crash_strength), 70.0)
+	space_flight.velocity = velocity
+	speed = velocity.dot(-space_flight.basis.z)
+	heading = space_flight.basis.get_euler().y
+	airborne_time += delta
+	_rest_at = global_position
+	_place_rider()
+
+
 func _exit_tree() -> void:
 	if not is_inside_tree():
 		return
@@ -1303,6 +1429,8 @@ func _shake_off(rebuilt: bool, delta: float) -> void:
 ## along the heading (and slip) plus any shove. The same on a client that
 ## does not run the vehicle's physics.
 func moving_velocity() -> Vector3:
+	if in_space():
+		return velocity
 	return Basis(Vector3.UP, heading + slip) * Vector3.FORWARD * speed + knock
 
 
@@ -1485,8 +1613,8 @@ func _run_down(person: Actor, closing: float, at: Vector3) -> void:
 ## Its frame turns with the heading only: the lean and bounce are the
 ## model's.
 func hull_hit(from: Vector3, to: Vector3, shift := Vector3.ZERO) -> Dictionary:
-	var frame := Transform3D(Basis(Vector3.UP, heading), global_position + shift)
-	var back := frame.affine_inverse()
+	var at := Transform3D(hull_basis(), global_position + shift)
+	var back := at.affine_inverse()
 	var a := back * from
 	var b := back * to
 	var best := {}
@@ -1494,7 +1622,7 @@ func hull_hit(from: Vector3, to: Vector3, shift := Vector3.ZERO) -> Dictionary:
 	var box := hull_box()
 	var entry: Variant = box.intersects_segment(a, b)
 	if entry is Vector3:
-		var point := frame * (entry as Vector3)
+		var point := at * (entry as Vector3)
 		best_d = from.distance_to(point)
 		var zone := "hull"
 		if weak_mult > 0.0 and (entry as Vector3).z >= box.end.z - 0.4 and (entry as Vector3).y >= box.size.y * 0.4:
@@ -1504,7 +1632,7 @@ func hull_hit(from: Vector3, to: Vector3, shift := Vector3.ZERO) -> Dictionary:
 		var ball := Geometry3D.segment_intersects_sphere(a, b, wheel_point(i), wheel_radius)
 		if ball.is_empty():
 			continue
-		var point := frame * ball[0]
+		var point := at * ball[0]
 		var d := from.distance_to(point)
 		if d < best_d:
 			best_d = d
@@ -1905,12 +2033,12 @@ func _surface_grip() -> float:
 
 func _place_rider() -> void:
 	if rider != null and is_instance_valid(rider):
-		rider.global_position = global_position + Basis(Vector3.UP, heading) * seat_offset
+		rider.global_position = global_position + hull_basis() * seat_offset
 		rider.velocity = velocity
 	for i in passengers.size():
 		var aboard = passengers[i]
 		if aboard != null and is_instance_valid(aboard):
-			aboard.global_position = global_position + Basis(Vector3.UP, heading) * Vector3(seats[i].offset)
+			aboard.global_position = global_position + hull_basis() * Vector3(seats[i].offset)
 			aboard.velocity = velocity
 
 
@@ -1971,6 +2099,14 @@ func _pose_model(delta: float) -> void:
 		lock = 0.0
 	steer_view = lerpf(steer_view, lock, 1.0 - exp(-10.0 * delta))
 	_turn_parts(delta)
+
+
+## A ship in space rolls a little into its turns (view only).
+func _pose_ship(delta: float) -> void:
+	if _model == null:
+		return
+	lean = lerpf(lean, space_flight.turn.x / maxf(space_flight.turn_rate, 0.1) * space_lean, 1.0 - exp(-6.0 * delta))
+	_model.transform = Transform3D(Basis(Vector3.BACK, -lean), Vector3.ZERO)
 
 
 ## Spins the wheels with the speed and turns the steering parts (view only).

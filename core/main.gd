@@ -2217,10 +2217,10 @@ func _run_console(line: String) -> void:
 
 
 ## DEV MODE: the console's `range`: from your own base solo, down the lane to
-## the Test Range (`WorldDef.dev_only`, never offered to players). False
-## where it cannot go.
-func open_test_range() -> bool:
-	var world := Worlds.get_world("range")
+## the Test Range (`WorldDef.dev_only`, never offered to players), or with
+## `space` to the space sandbox. False where it cannot go.
+func open_test_range(id := "range") -> bool:
+	var world := Worlds.get_world(id)
 	if world == null or net != null or raid != null or base == null or base.read_only:
 		return false
 	_lane_trip("Travelling to %s..." % world.display_name, world, start_raid.bind(world.id))
