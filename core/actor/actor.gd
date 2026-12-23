@@ -628,6 +628,8 @@ var _shove_left := 0.0
 var _shove_time := 0.0
 var _air_dash_dir := Vector3.ZERO
 var _air_dash_cd := 0.0
+## How much of its speed this dash gives (`FlightRig.rhythm`).
+var _air_dash_share := 1.0
 ## The flight rig's special (`FlightRig.special`, `_rig_special`): seconds
 ## left of its windup (the crouch before a lunge) and of the move itself,
 ## for views too, its velocity (the flat part of it a push), whether it
@@ -670,8 +672,42 @@ var _first_spread := true
 ## climbs on its speed up to it and is slowed past it (`glide_climb_over`),
 ## so a swoop gives back the height a dive spent and never more.
 var _glide_high := -INF
-## Boots: whether this time in the air has had its wall kick (`_wall_kick`).
-var _wall_kicked := false
+## Boots: the way out of the wall last kicked off this time in the air
+## (`_wall_kick`), zero for none yet.
+var _wall_kicked := Vector3.ZERO
+## Two walls are different ones when they face at least this far apart (the
+## dot of their ways out, at most).
+const WALL_CHAIN_FACING := 0.5
+## Boots' techniques (`FlightRig.slope_speed`, `flip_keep`, `rhythm_rest`):
+## the grade under a skate along its way (up is positive, eased over
+## `grade_follow` a second so one bump is not a hill), the seconds left to
+## slope kick, whether a slope or wall kick carries this flight (its speed
+## turns with the keys and never fades, sprint held) and at what speed, the
+## seconds since the last dash or kick press (a slope kick leaves it rested,
+## `_slope_kicked` this tick), and since the rig last cruised.
+var grade_follow := 14.0
+var slope_kick_left := 0.0
+var _grade := 0.0
+var _downhill := false
+var _carrying := false
+var _carry_speed := 0.0
+## How fast the speed a chained wall kick gives back is forgotten once a wall
+## has stopped the body (m/s a second).
+var carry_forget := 6.0
+var _since_press := 10.0
+var _slope_kicked := false
+var _since_cruise := 10.0
+## How long after a cruise a back dash is still a flip: S pressed a moment
+## before Alt has already braked out of it.
+var flip_grace := 0.25
+## A flip turn: seconds left of the swing round and of holding the new
+## heading, the flat velocity it began with, and the way it goes.
+var flip_left := 0.0
+var _flip_hold_left := 0.0
+var _flip_from := Vector3.ZERO
+var _flip_way := Vector3.ZERO
+## The view this near the flip's heading (radians) takes over the steering.
+var flip_release := 0.9
 ## How far past the body's edge a wall still takes a boots' wall kick.
 const WALL_KICK_REACH := 0.5
 ## Wings: seconds until a main gun can fire again after the wings fold.
@@ -1216,7 +1252,8 @@ func _simulate_movement(delta: float) -> void:
 	if on_floor:
 		flight.launched = false
 		_first_spread = true
-		_wall_kicked = false
+		_wall_kicked = Vector3.ZERO
+		_carrying = false
 	flight.refill(delta, on_floor)
 	_measure_altitude(on_floor)
 	_measure_indoors(on_floor)
@@ -1242,8 +1279,10 @@ func _simulate_movement(delta: float) -> void:
 			and not (flight.flap_hover and _wants_hover(on_floor, staggered))
 	flight.is_soaring = flight.is_gliding and cmd.sprint and flight.can_soar() and not flight.overheated
 	_ease_glide_trim(delta)
+	var flipped := _update_flip(wish, yaw_basis, on_floor, staggered, delta)
 	flight.is_skating = _wants_skate(on_floor, staggered)
 	_was_skating = flight.is_skating
+	_update_grade(horizontal, delta)
 	flight.is_skimming = flight.skim_ready() and cmd.jump and not on_floor and not staggered and not flight.is_skating \
 			and not coyote_jump
 	if not flight.is_gliding:
@@ -1312,7 +1351,9 @@ func _simulate_movement(delta: float) -> void:
 	_simulate_crouch(delta)
 
 	# Impulses go into the momentum; pushes ride on top of it for the tick.
-	horizontal += _air_dash(wish, yaw_basis, on_floor, staggered, delta)
+	horizontal += _air_dash(wish, yaw_basis, on_floor, staggered, delta, flipped)
+	if flip_left > 0.0:
+		horizontal = _flip_velocity()
 	_rig_special(wish, on_floor, staggered, delta)
 	if _shove_left > 0.0:
 		# Eases off over its length: a jolt, then the feet catch it.
@@ -1345,15 +1386,16 @@ func _simulate_movement(delta: float) -> void:
 		pass  # Kicked off a wall: free, once a time in the air.
 	elif cmd.jump_pressed and not staggered and not on_floor and _late_burn(wish):
 		pass  # The fall caught just above the ground.
+	elif cmd.jump_pressed and not staggered and not on_floor and _slope_kick():
+		pass  # Kicked off as the ground turned up.
 	elif cmd.jump_pressed and not staggered:
 		var burst := flight.try_burst(flight.lift_cap(gravity))
 		if burst > 0.0:
 			velocity.y = maxf(velocity.y, burst)
 			if flight.burst_push > 0.0 and wish.length() > 0.1:
 				# Boots kick you the way you steer, not only up.
-				var push := wish.normalized() * flight.burst_push
 				var along := Vector3(velocity.x, 0.0, velocity.z).dot(wish.normalized())
-				push *= clampf(1.0 - along / (flight.burst_push * 2.0), 0.0, 1.0)
+				var push := wish.normalized() * flight.kick_push(along, _since_press)
 				velocity.x += push.x
 				velocity.z += push.z
 		elif not on_floor and not flight.is_gliding and not flight.is_skimming:
@@ -1361,6 +1403,11 @@ func _simulate_movement(delta: float) -> void:
 			_jump_buffer = jump_buffer_time
 	if cmd.jump_pressed and not ground_jump:
 		_jump_rising = false
+	if cmd.dash or (cmd.jump_pressed and not ground_jump and not _slope_kicked):
+		_since_press = 0.0
+	else:
+		_since_press += delta
+	_slope_kicked = false
 	# A jetpack's jets hold you up only while aim is held, and a boost lights
 	# them too (Caleb's call: no hover that stays on by itself).
 	flight.is_boosting = _wants_boost(on_floor, staggered)
@@ -1545,12 +1592,17 @@ func _ground_velocity(horizontal: Vector3, wish: Vector3, speed: float, delta: f
 ## dodge's burst comes back down to what it went in with (`_dash_spent`).
 func _air_velocity(horizontal: Vector3, wish: Vector3, speed: float, delta: float) -> Vector3:
 	var fast := horizontal.length()
+	var carried := _carrying and cmd.sprint and fast <= flight.earned_top() + 0.01
 	if _dash_spent and _dash_left <= 0.0 and fast > _dash_keep:
 		horizontal *= move_toward(fast, _dash_keep, air_accel * carry_accel * delta) / fast
 	if wish.length() > 0.01:
 		var way := wish.normalized()
 		var goal := way * maxf(speed * wish.length(), horizontal.dot(way))
 		horizontal = horizontal.move_toward(goal, air_accel * carry_accel * delta)
+	if carried and not _dash_spent and horizontal.length() > 0.5 and (wish.length() < 0.1 or horizontal.dot(wish) > 0.0):
+		# Boots on a slope or wall kick: the keys turn the speed, none is lost.
+		_carry_speed = maxf(fast, _carry_speed - carry_forget * delta)
+		return horizontal * maxf(1.0, fast / horizontal.length())
 	var top := sprint_speed * carry_speed * (flight.ground_speed_mult if flight.enabled else 1.0)
 	fast = horizontal.length()
 	if fast > top:
@@ -1862,11 +1914,11 @@ func _wants_boost(on_floor: bool, staggered: bool) -> bool:
 		return false
 	if flight.can_skate() and height_above_ground(flight.skate_reach) < flight.skate_reach:
 		return false  # Boots near the ground skate instead (`_wants_skate`).
-	# Back held is no boost; a strafe key with it veers the boost
+	# Back held is no boost, but for the flip turn it made; a strafe key with it veers the boost
 	# (`boost_veer`), as the air dash is Alt's now, not Shift's.
-	if not cmd.sprint or cmd.move.y < -0.1:
+	if not cmd.sprint or (cmd.move.y < -0.1 and _flip_hold_left <= 0.0):
 		return false
-	return cmd.sprint_pressed or flight.is_hovering
+	return cmd.sprint_pressed or flight.is_hovering or _flip_hold_left > 0.0
 
 
 ## Jets lit: the rig carries your weight. Jump climbs, descend sinks, and a
@@ -1897,8 +1949,11 @@ func _simulate_hover(delta: float) -> void:
 		if diving:
 			rise = -flight.dive_sink
 		# A strafe key veers the boost off to that side of the view.
-		var aim := Basis(Vector3.UP, heading - cmd.move.x * boost_veer) * Vector3.FORWARD
-		if speed > 2.0:
+		var aim := _flip_way if _flip_hold_left > 0.0 \
+				else Basis(Vector3.UP, heading - cmd.move.x * boost_veer) * Vector3.FORWARD
+		if flip_left > 0.0:
+			pass  # Swinging round: `_flip_velocity` flies it.
+		elif speed > 2.0:
 			# The flight path swings round toward the view at the rig's
 			# rate, carrying its speed.
 			var path := flat / speed
@@ -1946,7 +2001,7 @@ func _boost_pace(speed: float, top: float, accel: float, diving: bool, turning: 
 	var own := flight.boost_speed
 	if flight.earned_drag <= 0.0 or flight.indoor_factor() < 1.0 or (speed <= own and not diving):
 		return move_toward(speed, top, accel * delta)
-	var most := maxf(flight.dive_speed, own)
+	var most := flight.earned_top()
 	if speed > most:
 		return move_toward(speed, most, accel * delta)
 	var drag := flight.earned_turn_drag * turning
@@ -2006,7 +2061,7 @@ var _late_rising := false
 ## in the air, or on from a skate that touched down, within `skate_reach`
 ## of a surface. Back held brakes out of it.
 func _wants_skate(on_floor: bool, staggered: bool) -> bool:
-	if not flight.can_skate() or flight.overheated or staggered or not cmd.sprint or cmd.move.y < -0.1:
+	if not flight.can_skate() or flight.overheated or staggered or not cmd.sprint or (cmd.move.y < -0.1 and _flip_hold_left <= 0.0):
 		return false
 	if on_floor and not _was_skating:
 		return false
@@ -2014,9 +2069,13 @@ func _wants_skate(on_floor: bool, staggered: bool) -> bool:
 
 
 ## Skating: the boots carve after the view (and the strafe keys) at
-## `skate_turn_rate`, speeding up to `skate_speed`.
+## `skate_turn_rate`, speeding up to `skate_speed`. Faster than that, the
+## speed is earned: it fades slowly, a downhill builds it and a climb takes
+## it back (`FlightRig.slope_speed`).
 func _skate_velocity(horizontal: Vector3, wish: Vector3, yaw_basis: Basis, delta: float) -> Vector3:
 	var want := wish.normalized() if wish.length() > 0.1 else yaw_basis * Vector3.FORWARD
+	if _flip_hold_left > 0.0:
+		want = _flip_way
 	var speed := horizontal.length()
 	var heading := horizontal / speed if speed > 1.0 else want
 	var angle := heading.signed_angle_to(want, Vector3.UP)
@@ -2024,17 +2083,146 @@ func _skate_velocity(horizontal: Vector3, wish: Vector3, yaw_basis: Basis, delta
 	heading = heading.rotated(Vector3.UP, clampf(angle, -step, step))
 	# A hard carve costs a little speed.
 	var top := flight.skate_speed * flight.indoor_factor() * (1.0 - 0.15 * clampf(absf(angle), 0.0, 1.0))
-	return heading * move_toward(speed, top, flight.skate_accel * delta)
+	return heading * _skate_pace(speed, top, clampf(absf(angle), 0.0, 1.0), delta)
+
+
+## A skate's new speed after `delta`: up to its own `top` as ever, and past
+## `skate_speed` on what slopes and kicks have earned. Under a roof, or
+## without slopes to ride, nothing is earned.
+func _skate_pace(speed: float, top: float, turning: float, delta: float) -> float:
+	var own := flight.skate_speed
+	var most := flight.slope_speed
+	if most <= own or flight.indoor_factor() < 1.0:
+		return move_toward(speed, top, flight.skate_accel * delta)
+	if speed > most:
+		return move_toward(speed, most, flight.skate_accel * delta)
+	var slope := _grade if absf(_grade) >= flight.slope_least else 0.0
+	var gain := -flight.slope_pull * slope - flight.earned_drag - flight.earned_turn_drag * turning
+	if speed < own - 0.05 or (speed <= own + 0.05 and gain <= 0.0):
+		return move_toward(speed, top, flight.skate_accel * delta)
+	return clampf(speed + gain * delta, own, most)
+
+
+## Reads the ground under a skate and opens the slope kick's window as a
+## downhill ends (`FlightRig.slope_kick_window`). One ray a tick, and only on
+## a skate that rides slopes.
+func _update_grade(horizontal: Vector3, delta: float) -> void:
+	slope_kick_left = maxf(0.0, slope_kick_left - delta)
+	if not flight.is_skating or flight.slope_speed <= 0.0 or not is_inside_tree():
+		_grade = 0.0
+		_downhill = false
+		if not flight.is_skating:
+			slope_kick_left = 0.0
+		return
+	if velocity.y <= maxf(0.0, _grade * horizontal.length()) + 1.0:
+		_carrying = false  # Down off a slope kick, not still rising on it.
+		_wall_kicked = Vector3.ZERO
+	var speed := horizontal.length()
+	var grade := 0.0
+	if speed > 2.0:
+		var from := global_position + Vector3(0.0, 0.1, 0.0)
+		var down := Vector3(0.0, -flight.skate_reach - 0.1, 0.0)
+		var hit := get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(from, from + down, LAYER_WORLD))
+		if not hit.is_empty():
+			var normal: Vector3 = hit["normal"]
+			grade = clampf(-(normal.x * horizontal.x + normal.z * horizontal.z) / speed / maxf(normal.y, 0.3), -1.0, 1.0)
+	_grade = lerpf(_grade, grade, 1.0 - exp(-grade_follow * delta))
+	if _grade < -flight.slope_least:
+		_downhill = true
+		slope_kick_left = 0.0
+	elif _downhill and _grade > -flight.slope_least * 0.5:
+		_downhill = false
+		if speed > flight.skate_speed:
+			slope_kick_left = flight.slope_kick_window
+
+
+## The slope kick (`FlightRig.slope_kick_window`): a kick off a skate as a
+## downhill turns up, free and with a charge back, a little faster, its
+## speed kept in the air. A
+## matter of the command and the map only, so a client predicts it.
+func _slope_kick() -> bool:
+	if slope_kick_left <= 0.0 or not flight.is_skating or not flight.working():
+		return false
+	var up := minf(flight.burst_velocity, flight.lift_cap(gravity))
+	if up < FlightRig.MIN_LIFT:
+		return false
+	slope_kick_left = 0.0
+	_carrying = true
+	_carry_speed = 0.0
+	velocity.y = maxf(velocity.y, up)
+	_slope_kicked = true
+	_since_press = flight.rhythm_rest
+	_add_pace(flight.slope_kick_push)
+	flight.charges = mini(flight.charges + 1, flight.max_charges)
+	flight.burst_fired.emit()
+	flight.slope_kick_fired.emit()
+	return true
+
+
+## Speeds the body up by `more` m/s the way it goes, never past the rig's
+## earned top speed.
+func _add_pace(more: float) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := flat.length()
+	if speed < 0.5:
+		return
+	flat *= (speed + clampf(flight.earned_top() - speed, 0.0, more)) / speed
+	velocity.x = flat.x
+	velocity.z = flat.z
+
+
+## The boots' flip turn (`FlightRig.flip_keep`): the dash key with back
+## held out of a cruise. Counts one down and starts the next; returns whether
+## it took this tick's dash. The view never turns by itself, so the new
+## heading holds for a moment while the player brings it round.
+func _update_flip(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool, delta: float) -> bool:
+	# Last tick's cruise, before this tick's back key brakes out of it.
+	_since_cruise = 0.0 if flight.is_skating or flight.is_boosting else _since_cruise + delta
+	flip_left = maxf(0.0, flip_left - delta)
+	_flip_hold_left = maxf(0.0, _flip_hold_left - delta)
+	if on_floor and not _was_skating or staggered or not cmd.sprint or not flight.working() or flight.overheated:
+		flip_left = 0.0
+		_flip_hold_left = 0.0
+	elif flip_left <= 0.0 and _flip_hold_left > 0.0 and cmd.move.y > -0.1 \
+			and (yaw_basis * Vector3.FORWARD).angle_to(_flip_way) < flip_release:
+		_flip_hold_left = 0.0
+	var flat := _own_momentum()
+	if not cmd.dash or flight.flip_keep <= 0.0 or on_floor or staggered or not cmd.sprint or cmd.move.y > -0.5 \
+			or _since_cruise > flip_grace or flat.length() < flight.flip_least or flat.dot(wish) >= 0.0 \
+			or flip_left > 0.0 or _air_dash_cd > 0.0 or air_dash_left > 0.0 or not flight.try_air_dash():
+		return false
+	_flip_from = flat
+	_flip_way = -flat.normalized()
+	flip_left = flight.flip_time
+	_flip_hold_left = flight.flip_time + flight.flip_hold
+	_air_dash_cd = flight.air_dash_time + flight.air_dash_cooldown
+	graze_left = flight.graze_window
+	flight.flip_fired.emit()
+	return true
+
+
+## The way a flip turn sends the body, level.
+func flip_way() -> Vector3:
+	return _flip_way
+
+
+## The swing round: from the way it came to `flip_keep` of that speed back.
+func _flip_velocity() -> Vector3:
+	var done := 1.0 - flip_left / maxf(flight.flip_time, 0.01)
+	return _flip_from.lerp(_flip_from * -flight.flip_keep, smoothstep(0.0, 1.0, done))
 
 
 ## Skating: the boots hold `skate_height` over whatever is below, rising and
 ## sinking with it; a kick still carries you up first.
 func _simulate_skate(delta: float) -> void:
 	var height := height_above_ground(flight.skate_reach)
-	if velocity.y > 0.0 and height > flight.skate_height:
+	# Following a slope takes this much rise or drop by itself.
+	var along := _grade * Vector2(velocity.x, velocity.z).length()
+	if velocity.y > maxf(along, 0.0) and height > flight.skate_height:
 		velocity.y -= gravity * delta
 	else:
-		var want := clampf((flight.skate_height - height) * 4.0, -flight.skate_lift, flight.skate_lift)
+		var want := along + clampf((flight.skate_height - height) * 4.0, -flight.skate_lift, flight.skate_lift)
 		velocity.y = move_toward(velocity.y, want, (gravity + 20.0) * delta)
 	flight.tick(false, delta)
 
@@ -2053,24 +2241,33 @@ func _simulate_skim(delta: float) -> void:
 ## Boots kick off a wall (Caleb's call, the style pass: free-running): jump
 ## pressed in the air with a wall beside you kicks you up (`wall_kick`, cut
 ## to top out on the ceiling) and away from it (`wall_kick_push`), keeping
-## the speed you had along it, for no charge, once a time in the air. A
+## the speed you had along it, for no charge, once a time in the air, and
+## again off every wall that faces another way than the last
+## (`FlightRig.wall_chain_push`), each adding a little speed. A
 ## matter of the command and the map only, so a client predicts it.
 func _wall_kick() -> bool:
-	if flight.wall_kick <= 0.0 or _wall_kicked or not flight.working() or flight.is_skating:
+	if flight.wall_kick <= 0.0 or (_wall_kicked != Vector3.ZERO and flight.wall_chain_push <= 0.0) or not flight.working() or flight.is_skating:
 		return false
 	var up := minf(flight.wall_kick, flight.lift_cap(gravity))
 	if up < FlightRig.MIN_LIFT:
 		return false
 	var normal := wall_beside(BODY_RADIUS + WALL_KICK_REACH)
-	if normal == Vector3.ZERO:
+	if normal == Vector3.ZERO or (_wall_kicked != Vector3.ZERO and normal.dot(_wall_kicked) > WALL_CHAIN_FACING):
 		return false
-	_wall_kicked = true
+	var chained := _wall_kicked != Vector3.ZERO
+	_wall_kicked = normal
 	velocity.y = maxf(velocity.y, up)
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	flat -= normal * minf(flat.dot(normal), 0.0)
 	flat += normal * flight.wall_kick_push
 	velocity.x = flat.x
 	velocity.z = flat.z
+	if flight.wall_chain_push > 0.0:
+		if chained:
+			# The speed it reached the wall with is given back, and a little more.
+			_add_pace(maxf(0.0, _carry_speed - flat.length()) + flight.wall_chain_push)
+		_carrying = true
+		_carry_speed = Vector2(velocity.x, velocity.z).length()
 	flight.burst_fired.emit()
 	return true
 
@@ -2216,13 +2413,14 @@ func _rig_dashes(on_floor: bool) -> bool:
 ## wings' boost, never a dash. The dash is a push (`_push`), so the rig's
 ## own flight (a glide, a cruise, a skim) carries on the same way after
 ## it; a wing boost is an impulse, returned to be added to the momentum.
-func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool, delta: float) -> Vector3:
+func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool, delta: float,
+		flipped := false) -> Vector3:
 	_air_dash_cd = maxf(0.0, _air_dash_cd - delta)
 	var boost := _glide_boost_kind()
 	flight.is_boosting_fuel = false
 	if boost != 0 and flight.fuel_max > 0.0 and not on_floor and not staggered:
 		return _fuel_boost(boost, yaw_basis, delta)
-	var pressed := (cmd.sprint_pressed and boost != 0) or (cmd.dash and boost == 0 and _rig_dashes(on_floor))
+	var pressed := (cmd.sprint_pressed and boost != 0) or (cmd.dash and not flipped and boost == 0 and _rig_dashes(on_floor))
 	if on_floor or staggered:
 		air_dash_left = 0.0
 	elif pressed and _air_dash_cd <= 0.0 and air_dash_left <= 0.0:
@@ -2253,11 +2451,12 @@ func _air_dash(wish: Vector3, yaw_basis: Basis, on_floor: bool, staggered: bool,
 		_air_dash_dir = wish.normalized() if wish.length() > 0.1 else yaw_basis * Vector3.FORWARD
 		air_dash_side = (yaw_basis.inverse() * _air_dash_dir).x
 		air_dash_left = flight.air_dash_time
+		_air_dash_share = flight.dash_share(_since_press)
 		graze_left = flight.graze_window
 	if air_dash_left <= 0.0:
 		return Vector3.ZERO
 	air_dash_left -= delta
-	_push(_air_dash_dir * flight.air_dash_speed)
+	_push(_air_dash_dir * flight.air_dash_speed * _air_dash_share)
 	return Vector3.ZERO
 
 

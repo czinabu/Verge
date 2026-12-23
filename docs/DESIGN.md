@@ -3668,8 +3668,8 @@ Holding Shift always flies as well as it ever did. On top of it each rig
 gets techniques to learn that pay in speed, height or heat, never in damage
 or aim. The shared rules: speed you earn is kept and fades slowly; a missed
 window gives the ordinary result; every window has a tell. Flown well they
-should beat only holding Shift by 15 to 25% over 550 m. Boots and wings
-follow the jetpack, each in its own pass.
+should beat only holding Shift by 15 to 25% over 550 m. The wings follow
+in a pass of their own.
 
 **Jetpack: burn, fall, burn (built, unplaytested).**
 
@@ -3695,6 +3695,32 @@ that only holds Shift. The timing window and top speeds are the same at
 every tier. A higher Mk picks up speed quicker in a dive and pays less for
 each late burn (about 15% a tier), so flown well it is no faster over 550 m
 but far cooler (62, 52 and 43 heat for Mk1 to Mk3), and goes further on a bar.
+
+**Boots: flow and redirect (built, unplaytested).**
+
+- **Slope skate.** Skating downhill builds speed from 19 up to 25 m/s, which
+  fades at 2.5 m/s a second on the flat and faster on a climb. A climb never
+  takes the skate under its own 19.
+- **Slope kick.** Space in the 0.45 s after a downhill ends kicks for free,
+  gives a charge back and adds up to 4 m/s, and none of the speed fades until
+  you are down again. A tone and the visor's KICK NOW mark the window, and the
+  boots hum higher the more a slope is paying. Any other kick is the ordinary
+  one, on a charge.
+- **Wall chain.** Kick from one wall to one facing another way, again and
+  again, each a little faster (2 m/s, to 25). The same wall twice is an
+  ordinary kick.
+- **Flip turn.** Alt + S in a skate or a cruise swings the boots ahead and
+  sends you back the way you came at 85% of your speed, for one charge. The
+  heading holds about a second while you bring the view round.
+- **Dash rhythm.** A dash is whole 1.2 s after the last press and weaker the
+  sooner it comes, down to 40%. Mashing keeps it weak.
+
+Measured by `tests/boots_technique_tests.gd` over 550 m on a Mk1: 24.4 s
+against 28.9 held on flat ground and 23.2 against 27.4 over rolling hills,
+where hammering the keys gains 7 to 8%. A Mk3 flown well takes 23.3 and
+22.2 s, from its extra charges and stronger dash; windows and top speed are
+the same at every tier. The 25 m/s top is under a bike's boost, so whether a
+flier may pass a bike is still Caleb's open question.
 
 ### Cruising (Caleb's call)
 

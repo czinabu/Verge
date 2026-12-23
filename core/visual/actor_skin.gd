@@ -1094,6 +1094,7 @@ func _ready() -> void:
 	actor.flight.special_fired.connect(_on_special)
 	actor.special_landed.connect(_on_special_landed)
 	actor.flight.late_burn_fired.connect(_on_late_burn)
+	actor.flight.slope_kick_fired.connect(_on_slope_kick)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
 	# A bot far off is drawn as a baked copy (`FarBodies`).
@@ -6913,6 +6914,10 @@ func _update_rig_voice(burning: bool) -> void:
 		on = (f.is_skating or f.is_thrusting) and not actor.is_dead
 		volume = -12.0
 		pitch = 0.9 + 0.2 * clampf(air / maxf(f.skate_speed, 1.0), 0.0, 1.0)
+		if f.slope_speed > f.skate_speed and f.is_skating:
+			# A slope paying is heard: the hum climbs with the speed earned.
+			var flat_speed := Vector2(actor.velocity.x, actor.velocity.z).length()
+			pitch += slope_hum * clampf((flat_speed - f.skate_speed) / (f.slope_speed - f.skate_speed), 0.0, 1.0)
 	if on and not _rig_voice.playing:
 		_rig_voice.play()
 	elif not on and _rig_voice.playing:
@@ -6921,6 +6926,8 @@ func _update_rig_voice(burning: bool) -> void:
 	_rig_voice.pitch_scale = pitch
 
 
+## How much higher the boots hum at the most speed a slope gives.
+var slope_hum := 0.35
 ## How loud the wings' jet hover is (dB), under a jetpack's roar.
 var wing_jet_db := -9.0
 
@@ -8268,6 +8275,12 @@ func _off_the_legs(want: Vector3) -> Vector3:
 func _skate_tilt(speed: float, delta: float) -> Vector3:
 	var heading := atan2(-actor.velocity.x, -actor.velocity.z)
 	var carve := 0.0
+	if actor.flip_left > 0.0:
+		# A flip turn: the feet swing ahead and the body lies back the way it
+		# is going to go, not a carve round.
+		_skate_heading = NAN
+		_skate_carve = lerpf(_skate_carve, 0.0, 1.0 - exp(-bank_follow * delta))
+		return actor.global_basis.inverse() * actor.flip_way() * flip_lean
 	if not is_nan(_skate_heading) and speed > 2.0 and delta > 0.0:
 		var rate := wrapf(heading - _skate_heading, -PI, PI) / delta
 		carve = clampf(atan(speed * rate / 9.8), -skate_bank, skate_bank)
@@ -8277,6 +8290,10 @@ func _skate_tilt(speed: float, delta: float) -> Vector3:
 	# Turning left (heading growing) leans left: toward -X in the body frame.
 	var lean: float = SKATE_STYLES[skate_style][0] if SKATE_STYLES.has(skate_style) else skate_lean
 	return Vector3.FORWARD * lean * going + Vector3.LEFT * _skate_carve
+
+
+## How far a flip turn lays the body over the way it is turning back (rad).
+var flip_lean := 0.9
 
 
 ## The body's lean while boots fire, as `_update_glide` takes it: into the
@@ -8373,6 +8390,18 @@ func _on_late_burn() -> void:
 	var height := actor.height_above_ground(late_burn_dust_reach)
 	if height < late_burn_dust_reach and actor.get_parent() != null:
 		Fx.dust(actor.get_parent(), actor.global_position + Vector3.DOWN * height, 2.2, Color(0.55, 0.5, 0.44, 0.6))
+
+
+## Boots kicked off as the ground turned up: a harder pop, longer flames and
+## dust off the ground.
+func _on_slope_kick() -> void:
+	if actor.is_dead:
+		return
+	_burst_left = burst_burn * 2.0
+	_boot_pop(2.0)
+	var height := actor.height_above_ground(late_burn_dust_reach)
+	if height < late_burn_dust_reach and actor.get_parent() != null:
+		Fx.dust(actor.get_parent(), actor.global_position + Vector3.DOWN * height, 1.6, Color(0.55, 0.5, 0.44, 0.6))
 
 
 ## How far under the feet a late burn still blows dust off the ground (m).
