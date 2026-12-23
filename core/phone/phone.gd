@@ -956,9 +956,10 @@ func recover_account(address: String, code: String) -> void:
 	if StashService.clean_recovery_code(code).length() != StashService.RECOVERY_LENGTH:
 		set_link_status("A recovery code is %d letters and digits, like ABCD-EFGH-JKMN-PQRS." % StashService.RECOVERY_LENGTH)
 		return
-	_address_draft = clean
 	_recovery_draft = ""
-	Profile.last_server = clean
+	if clean != NetSession.ServerTrust.default_host():
+		_address_draft = clean
+		Profile.last_server = clean
 	Profile.save()
 	recover_requested.emit(clean, code)
 
@@ -2522,8 +2523,7 @@ func restart_for_update() -> void:
 func host_server() -> void:
 	if linked():
 		return
-	Profile.home_server = ""
-	Profile.save()
+	Profile.use_own_server()
 	host_requested.emit()
 
 
@@ -2542,6 +2542,13 @@ func join_server(address: String) -> void:
 	join_requested.emit(clean)
 
 
+## Joins the official server, and the base's door leads there again.
+func join_official() -> void:
+	if linked() or NetSession.ServerTrust.default_host() == "":
+		return
+	join_requested.emit(NetSession.ServerTrust.default_host())
+
+
 ## Leaves the server you are on (or stops trying to reach it).
 func leave_server() -> void:
 	if linked():
@@ -2550,8 +2557,7 @@ func leave_server() -> void:
 
 ## The base's door goes back to starting a server of your own.
 func forget_home_server() -> void:
-	Profile.home_server = ""
-	Profile.save()
+	Profile.use_own_server()
 	refresh()
 
 
@@ -2723,7 +2729,10 @@ func _draw_servers() -> void:
 		_body.add_child(_button("Leave the server", leave_server))
 		return
 
-	_body.add_child(_label("Play online: host a server here for your friends, or join theirs by its address.",
+	var official := NetSession.ServerTrust.default_host()
+	_body.add_child(_label(("Play online: the official server is where everyone meets. You can also host "
+			+ "a server here for your friends, or join theirs by its address.") if official != ""
+			else "Play online: host a server here for your friends, or join theirs by its address.",
 			15, Color(0.75, 0.75, 0.75)))
 	_body.add_child(_label("Right now you are playing offline. Your solo stash, jobs and standing stay on this "
 			+ "computer and never move to an online account.", 13, DIM_INK))
@@ -2768,6 +2777,17 @@ func _draw_servers() -> void:
 	name_box.add_child(name_edit)
 	_body.add_child(name_card)
 
+	if official != "":
+		var official_card := _card()
+		var official_box: VBoxContainer = official_card.get_child(0)
+		official_box.add_child(_label("The official server", 17, UiTheme.INK))
+		official_box.add_child(_label("One account in every world, kept on the server. It starts fresh and is "
+				+ "separate from your solo stash.", 13, DIM_INK))
+		var join_button := _button("Join the official server", join_official)
+		join_button.name = "JoinOfficial"
+		official_box.add_child(join_button)
+		_body.add_child(official_card)
+
 	var host_card := _card()
 	var host_box: VBoxContainer = host_card.get_child(0)
 	host_box.add_child(_label("Your own server", 17, UiTheme.INK))
@@ -2806,18 +2826,23 @@ func _draw_servers() -> void:
 	move_box.add_child(_recovery_edit)
 	var code_edit := _recovery_edit
 	var address_edit := _address_edit
-	move_box.add_child(_button("Move it here and join", func() -> void:
+	if official != "":
+		move_box.add_child(_button("Move it here from the official server", func() -> void:
+			recover_account(official, code_edit.text)))
+	move_box.add_child(_button("Move it here and join" if official == ""
+			else "Move it here from the address above", func() -> void:
 		recover_account(address_edit.text, code_edit.text)))
 	_body.add_child(move_card)
 
 	var door := _card()
 	var door_box: VBoxContainer = door.get_child(0)
-	if Profile.home_server != "":
-		door_box.add_child(_label("Your base's door leads to %s, the server you joined last." % Profile.home_server,
-				13, DIM_INK))
+	var leads := Profile.door_server()
+	if leads != "":
+		door_box.add_child(_label("Your base's door leads to the official server." if leads == official
+				else "Your base's door leads to %s, the server you joined last." % leads, 13, DIM_INK))
 		door_box.add_child(_button("Host my own instead", forget_home_server))
 	else:
-		door_box.add_child(_label("Your base's door starts a server of your own. Join a friend here and it leads to theirs.",
+		door_box.add_child(_label("Your base's door starts a server of your own. Join another here and it leads there.",
 				13, DIM_INK))
 	_body.add_child(door)
 	match _link_focus:

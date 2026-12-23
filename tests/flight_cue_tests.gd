@@ -1,8 +1,8 @@
 extends RefCounted
-## Checks for the flight ribbon and its cues (DESIGN.md "Flight ribbon"):
-## that the way ahead it draws is where the body goes, that each rig's
-## timing window is seen coming about when it really opens, that a plain
-## cruise shows none, and that the ribbon is the same in both views.
+## Checks for the flight cue (DESIGN.md "Flight cue"): that the way ahead it
+## reads is where the body goes, that each rig's timing window is seen coming
+## about when it really opens, that a plain cruise shows none, and that the
+## mark is small, brief, the same in both views and only a helmet's.
 ## Run from the main test runner. Nothing here starts a server.
 
 const GameSettings := preload("res://core/settings/game_settings.gd")
@@ -16,13 +16,13 @@ const CALLED_WITHIN := 0.13
 
 
 static func run(t: Node) -> void:
-	print("Flight ribbon")
+	print("Flight cue")
 	await _test_burn(t)
 	await _test_kick(t)
 	await _test_wings(t)
 	await _test_walls(t)
 	await _test_cruise(t)
-	await _test_ribbon(t)
+	await _test_mark(t)
 
 
 ## Flies `p` on until `open` says its window is open, reading the way ahead
@@ -68,7 +68,7 @@ static func _test_burn(t: Node) -> void:
 			await t.frames(1)
 		var seen := await _watch(t, p, p.late_burn_open)
 		var path: FlightPath = seen.path
-		t.check(seen.opened and path.kind == "burn", "%s: the late burn's stretch lights as it opens" % how)
+		t.check(seen.opened and path.kind == "burn", "%s: the late burn's cue lights as it opens" % how)
 		t.check(seen.early > 0.4 and seen.off < CALLED_WITHIN,
 				"seen coming %.2f s ahead, and %.2f s off with %.2f s to go" % [seen.early, seen.off, CALLED_AT])
 		var ring := path.landing
@@ -76,7 +76,7 @@ static func _test_burn(t: Node) -> void:
 			if p.is_on_floor():
 				break
 			await t.frames(1)
-		t.check(ring.distance_to(p.global_position) < 2.0, "the ring stood where it came down (%.1f m off)" % ring.distance_to(p.global_position))
+		t.check(ring.distance_to(p.global_position) < 2.0, "the landing was read where it came down (%.1f m off)" % ring.distance_to(p.global_position))
 		p.queue_free()
 	arena.queue_free()
 	await t.frames(2)
@@ -87,7 +87,7 @@ static func _test_kick(t: Node) -> void:
 	var arena := Boots._hills(t, Vector3(300, 0, 29000), heights, 20.0)
 	var p := await Boots._skate(t, arena, 19.0, "boots_thruster", Vector3(0, 21.6, -5))
 	var seen := await _watch(t, p, func() -> bool: return p.slope_kick_left > 0.0)
-	t.check(seen.opened and (seen.path as FlightPath).kind == "kick", "the slope kick's stretch lights as the downhill ends")
+	t.check(seen.opened and (seen.path as FlightPath).kind == "kick", "the slope kick's cue lights as the downhill ends")
 	t.check(seen.early > 0.4 and seen.off < CALLED_WITHIN + 0.05,
 			"seen coming %.2f s ahead, and %.2f s off with %.2f s to go" % [seen.early, seen.off, CALLED_AT])
 	arena.queue_free()
@@ -138,7 +138,7 @@ static func _test_walls(t: Node) -> void:
 	await Boots._tick(t, p)
 	p.cmd.move = Vector2(-1, 1).normalized()
 	var seen := await _watch(t, p, p.wall_chain_open, 120)
-	t.check(seen.opened and (seen.path as FlightPath).kind == "wall", "the next wall in reach lights the ribbon")
+	t.check(seen.opened and (seen.path as FlightPath).kind == "wall", "the next wall in reach lights the cue")
 	p.cmd.jump_pressed = true
 	await Boots._tick(t, p)
 	t.check(chained[0] == 1, "and the kick off it says it was a chain")
@@ -146,7 +146,7 @@ static func _test_walls(t: Node) -> void:
 	await t.frames(2)
 
 
-## Only holding Shift never shows a window, and the way drawn is the way flown.
+## Only holding Shift never shows a window, and the way read is the way flown.
 static func _test_cruise(t: Node) -> void:
 	var arena := RigTests._arena(t, Vector3(900, 0, 29000), Vector3(300, 1, 1200))
 	for rig: String in ["jetpack_mk1", "boots_thruster", "wings_glide"]:
@@ -174,13 +174,13 @@ static func _test_cruise(t: Node) -> void:
 			await t.frames(1)
 		var off := end.distance_to(p.global_position)
 		t.check(kinds.keys() == [""], "%s: a held cruise shows no window (%s)" % [rig, kinds.keys()])
-		t.check(off < 4.5, "%s: turning, the ribbon ends where the body gets to (%.1f m off)" % [rig, off])
+		t.check(off < 4.5, "%s: turning, the way read ends where the body gets to (%.1f m off)" % [rig, off])
 		p.queue_free()
 	arena.queue_free()
 	await t.frames(2)
 
 
-static func _test_ribbon(t: Node) -> void:
+static func _test_mark(t: Node) -> void:
 	var arena := RigTests._arena(t, Vector3(1300, 0, 29000), Vector3(80, 1, 1200))
 	var p := await Jet._cruise(t, arena, 30.0, 22.0)
 	var controller := PlayerController.new()
@@ -188,36 +188,51 @@ static func _test_ribbon(t: Node) -> void:
 	arena.add_child(controller)
 	controller.set_physics_process(false)
 	controller.set_process(false)
+	t.check(not FlightCue.wanted(p, controller, false), "with no helmet there is no cue")
+	Loadout.wear_helmet(p, "visor_scav")
 	for view: int in [PlayerController.ViewMode.FIRST, PlayerController.ViewMode.THIRD]:
 		controller.view_mode = view
-		t.check(FlightRibbon.wanted(p, controller, false), "the ribbon is up flying, in either view")
-	t.check(not FlightRibbon.wanted(p, controller, true), "but not behind the watch's card")
+		t.check(FlightCue.wanted(p, controller, false), "with one on there is, in either view")
+	p.visor.stowed = true
+	t.check(not FlightCue.wanted(p, controller, false), "taken off onto the hip, none again")
+	p.visor.stowed = false
+	t.check(not FlightCue.wanted(p, controller, true), "none behind the watch's card")
 	controller.sighted = true
-	t.check(not FlightRibbon.wanted(p, controller, false), "nor down the sights")
+	t.check(not FlightCue.wanted(p, controller, false), "nor down the sights")
 	controller.sighted = false
-	var ribbon := FlightRibbon.new()
-	arena.add_child(ribbon)
-	var was := GameSettings.flight_ribbon
-	GameSettings.flight_ribbon = true
+	var was := GameSettings.flight_cue
+	GameSettings.flight_cue = false
+	t.check(not FlightCue.wanted(p, controller, false), "nor with the phone's setting off")
+	GameSettings.flight_cue = was
+	var cue := FlightCue.new()
+	arena.add_child(cue)
+	for i in 30:
+		await Jet._tick(t, p)
+		cue.update(p, true, 1.0 / 60.0)
+		if cue.visible:
+			break
+	t.check(not cue.visible, "nothing shows on a cruise")
 	p.cmd.descend = true
-	var least := INF
+	var shown := 0
+	var widest := 0.0
 	for i in 200:
 		await Jet._tick(t, p)
-		ribbon.update(p, true, p.global_position + Vector3.UP, 1.0 / 60.0)
-		least = minf(least, lerpf(ribbon.wide, ribbon.tight, ribbon._near))
+		cue.update(p, true, 1.0 / 60.0)
 		if p.late_burn_open():
 			break
-	t.check(ribbon.visible and ribbon.mesh.get_surface_count() == 1, "it is one draw")
-	t.check(least < ribbon.wide * 0.6, "its rails close in as the burn nears (to %.2f m)" % least)
-	t.check(ribbon.flash == 0.0, "with no flash before the press")
+		if cue.visible:
+			shown += 1
+			widest = maxf(widest, cue.get_aabb().get_longest_axis_size())
+	t.check(shown > 5 and shown <= int(cue.lead * 60.0) + 8, "it shows only in the last moment before a dive's burn (%.2f s)" % (shown / 60.0))
+	t.check(widest / cue.ahead < 0.08, "and stays small (%.1f degrees across)" % rad_to_deg(widest / cue.ahead))
+	t.check(cue.visible and cue.mesh.get_surface_count() == 1, "it is one draw")
+	t.check(cue.flash == 0.0, "with no blink before the press")
 	p.cmd.jump_pressed = true
 	await Jet._tick(t, p)
-	t.check(ribbon.flash == 1.0, "a hit flashes down it")
-	GameSettings.flight_ribbon = false
-	ribbon.update(p, true, p.global_position, 1.0 / 60.0)
-	t.check(not ribbon.visible, "the phone's setting puts it out")
-	GameSettings.flight_ribbon = was
-	ribbon.update(p, false, p.global_position, 1.0 / 60.0)
-	t.check(not ribbon.visible and ribbon.path.kind == "", "and landing does")
+	t.check(cue.flash == 1.0, "a hit blinks")
+	cue.update(p, false, 1.0 / 60.0)
+	t.check(not cue.visible and cue.flash == 0.0 and cue.path.kind == "", "landing, or the helmet coming off, puts it out")
+	p.flight.late_burn_fired.emit()
+	t.check(cue.flash == 0.0, "and with it out a hit says nothing")
 	arena.queue_free()
 	await t.frames(2)
