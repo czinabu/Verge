@@ -244,7 +244,10 @@ date in the same PR.
   eased over `Actor.glide_trim_time` so it never snaps. Gliding, Shift held is a wing boost instead, burning the fuel tank (`FlightRig.fuel_max`)
   of a dash (`FlightRig.glide_boost`): it thrusts you the way you
   face and the glide keeps that speed, or boosts upward
-  (`glide_boost_climb`) with S held; C held (descend) is the
+  (`glide_boost_climb`) with S held. The pack's jet lights for it, long
+  and roaring while the tank burns (`ActorSkin.wing_boosting`,
+  `wing_boost_flame`, `wing_boost_db`), then low while Shift goes on
+  soaring on a dry tank (`wing_soar_flame`), and goes out with Shift. C held (descend) is the
   airbrake (`Actor.glide_braking`, `FlightRig.glide_brake`), bleeding the
   speed down to the stall, never pitching. Wings never dash sideways. The
   first `Hud.takeoff_tips` takeoffs on each rig put its controls on the
