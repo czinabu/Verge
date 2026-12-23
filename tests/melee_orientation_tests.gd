@@ -125,9 +125,13 @@ static func _check_weapon(t: Node, id: String) -> void:
 			# face points, and more that way than flat on.
 			var lead := 1.0
 			var slap := -1.0
+			var fastest := 0.0
+			for k in points.size() - 1:
+				fastest = maxf(fastest, points[k].distance_to(points[k + 1]))
 			for k in points.size() - 1:
 				var way := points[k + 1] - points[k]
-				if way.length() < 0.01:
+				# Pulled up at the end of its reach the tip only settles.
+				if way.length() < maxf(0.01, fastest * 0.25):
 					continue
 				way = way.normalized()
 				var face := (faces[k] + faces[k + 1]).normalized()
