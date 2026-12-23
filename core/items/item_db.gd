@@ -986,6 +986,8 @@ const BOOTS_MK1 := {
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
 	"ceiling": 36.0, "gust_mult": 0.25, "skate_speed": 19.0, "skate_heat": 2.2, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"earned_drag": 2.5, "slope_speed": 25.0, "slope_pull": 22.0, "slope_kick_push": 4.0,
+	"wall_chain_push": 2.0, "flip_keep": 0.85, "rhythm_rest": 1.2, "rhythm_least": 0.4,
 	"noise_range": 12.0, "special": "lunge", "special_cooldown": 12.0, "special_windup": 0.15,
 	"special_distance": 10.0, "special_time": 0.35, "special_shove": 9.0, "special_stagger": 0.6,
 	"tier": 1, "weight": 2.0,

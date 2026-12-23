@@ -130,7 +130,7 @@ rows marked **pre-playtest** come before the friends playtest.
 | --- | --- | --- |
 | Hero flight: every rig hovers and cruises, leans not lacks, with a themed special each (DESIGN.md "Hero flight") | Built | Boots built: hover on aim, climb to 36 m, a high 18 m/s hero cruise and a 45 s skate (`ItemDB.BOOTS_MK1`, `FlightRig.is_boots`). The boots' afterburner lunge on the special's key, Left Ctrl (`Actor._rig_special`). The wings' flap hover, indoors too, so they open in the base (`FlightRig.flap_hover`). The wings' power dive (`Actor._dive_step`). The jetpack's hard burn (`Actor._burn_blast`); the jetpack's numbers already match the table. The wings' cruise: 20 m/s, dives to 28, about 45 s a bar. |
 | Each rig has one job and one weakness, tuned to the Mk1 table (DESIGN.md section 5) | Built | Caleb's balance pass: `ItemDB.JETPACK_MK1`, `BOOTS_MK1`, `WINGS_MK1`, measured by `tests/rig_balance_tests.gd` (hover, heat, glide stamina, cross-map times). Unplaytested. |
-| Techniques to learn on every rig (DESIGN.md "Techniques") | Partly | Jetpack built: earned speed, dive burn, late burn, `tests/jetpack_technique_tests.gd`. Unplaytested. Missing: the boots' and wings' techniques, drills on the base course, rig mastery. |
+| Techniques to learn on every rig (DESIGN.md "Techniques") | Partly | Jetpack built: earned speed, dive burn, late burn, `tests/jetpack_technique_tests.gd`. Boots built: slope skate and kick, wall chain, flip turn, dash rhythm, `tests/boots_technique_tests.gd`. Both unplaytested. Missing: the wings' techniques, drills on the base course, rig mastery. |
 | Each rig flies with its own style (DESIGN.md "Flying style"): jetpack thrust and lean, boots wall kick, skate strides and kick spin, wings swoop, sweep, stall shudder and vapor, per-rig voices, first-person flight camera motion | Built | The style pass, `tests/rig_style_tests.gd`. Unplaytested. |
 | First person flight immersion (DESIGN.md "Flying style"): the watch's hologram of your body, the view's bob and lean, the rig heard from inside, wind with speed, weather streaks on the visor, limbs kept out of every rig | Built | `FlightHolo`, `ActorSkin._keep_clear_of_rig`, `VisorHud._draw_streaks`, `tests/flight_immersion_tests.gd`. Unplaytested. |
 | Every rig cruises its own way on held Shift (DESIGN.md "Cruising") | Built | Caleb's call: the jetpack's rocket cruise (its boost, 16 m/s on 0.18x heat), the boots' skate (`FlightRig.skate_speed`, 18 m/s low over the ground, free) and the wings' soar (`FlightRig.soar_accel`, level at 22 m/s on glide stamina), measured by `tests/rig_cruise_tests.gd`; the skate has a skater's pose (`ActorSkin.skate_legs`). Unplaytested. |
@@ -264,3 +264,19 @@ rows marked **pre-playtest** come before the friends playtest.
 | Melee gestures that start the existing moves and guards (Caleb's call) | Missing | |
 | Comfort flight and vehicles, and each launch world measured against the VR budget | Missing | |
 | No screen-space overlays left (crosshair, hit markers, flight HUD, fades) | Partly | Most interfaces are already in the world (the watch, the phone, consoles). |
+
+## Ships and space travel (DESIGN.md section 16)
+
+All of it is for after the Early Access launch.
+
+| Item | State | Notes |
+| --- | --- | --- |
+| `ShipFlight` ported from Neon Trench (assisted and Newtonian, cruise control, boost, strafe and roll), a dev-only ship and space sandbox, a `feel_bench` profile | Missing | The first piece to build. |
+| The Wreck questline and the launch bay, with its second pad and flight deck | Missing | Needs the jet out of its launch hold. |
+| Ships on the watch: the "ship" tag, the starter hull, boarding, the jet's flight and locked guns inside an atmosphere | Missing | |
+| The trip: launch as a sign-out, the Reach as a world, signing in ahead, descent | Missing | |
+| Set ship landing zones in each world | Missing | |
+| Encounters in the Reach, the hold, the escape pod and repairs | Missing | |
+| Contested PvP sectors | Missing | None at first (Caleb's call). |
+| More hulls from Neon Trench's stats, blueprints and feats | Missing | |
+| Multicrew seats and turrets, squad trips, fleet battles, a walkable interior | Missing | The interior is its own project. |
