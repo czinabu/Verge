@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Wrists on a gun stay in a person's range: the elbow swings and the hand turns a little on the gun instead of the wrist breaking (`WristEase`, `tests/wrist_ease_tests.gd`). Merges after #698. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `animation/wrists/`.
 - 2026-12-23: Portal sounds: a ring blooming open, its hum, going through, folding and snapping shut, plus a hum on the base's door and the Concourse's gates. Made from code. Rules in `docs/systems/audio.md`; a preview clip in the project folder `portal-sounds/`.
 - 2026-12-22: Modelled clothes: "Field kit" passed Caleb's pilot (PR #690) and is now on all four builds, with the free starter outfits Hoodie, Street, Rigger and Homesteader modelled too. Bought outfits come later, a few at a time. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`. PR #696.
 - 2026-12-22: Strafes made for the game's speed: the hips and legs turn into the travel and run under the body while the chest stays on the aim (`tests/strafe_form_tests.gd`), keyed by `tools/blender/clips/gait.py`. Rules in `docs/systems/bodies-and-animation.md`; film in the project folder `animation/fast-strafes/`. PR #693.
