@@ -614,6 +614,7 @@ static func refresh_fighter(fighter: Actor) -> void:
 	fighter.health.armor = fighter.health.max_armor
 	fighter.stamina = fighter.max_stamina
 	fighter.stagger_left = 0.0
+	fighter.struck_left = 0.0
 	fighter.protected_left = 0.0
 	fighter.heal_time_left = 0.0
 	fighter.flight.heat = 0.0

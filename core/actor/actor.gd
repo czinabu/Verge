@@ -45,7 +45,7 @@ signal looted(ids: Array[String])
 signal carry_changed(kg: float)
 ## A blow (or a beast's lunge) is coming in `seconds`: the views give a
 ## cue (`telegraph`). Anything that winds up an attack may call it.
-signal telegraphed(seconds: float)
+signal telegraphed(seconds: float, kind: String)
 
 const LAYER_WORLD := 1
 const LAYER_ACTORS := 2
@@ -66,6 +66,21 @@ const HEAD_SIZE := 0.3
 const CROUCH_HEIGHT := 1.3
 ## Where the hand sits on the body when a controller is not posing it.
 const HAND_REST := Vector3(0.38, 1.25, -0.35)
+## What an attack tells of itself (`telegraph`), by what answers it.
+const TELL_LIGHT := "light"
+const TELL_HEAVY := "heavy"
+const TELL_UNBLOCKABLE := "unblockable"
+## Each kind's voice (`Sfx`), its volume (dB) and how long its sound runs at
+## normal pitch, 0 for one that is not fitted to the windup: a short high
+## ring, a hum that rises until the blow lands, and two low knocks.
+const TELL_VOICES := {
+	TELL_LIGHT: ["tell_light", -8.0, 0.0],
+	TELL_HEAVY: ["tell_heavy", -5.0, 0.45],
+	TELL_UNBLOCKABLE: ["tell_unblockable", -3.0, 0.0],
+}
+## A turn lost for less than this (s) is over by the time a client hears of
+## it, so it takes no swing back (`take_struck`).
+const STRUCK_HEARD := 0.1
 
 var faction := "raider"
 var display_name := "Raider"
@@ -255,6 +270,18 @@ var stagger_speed_mult := 0.35
 var hit_slow_mult := 0.82
 var hit_slow_time := 0.15
 var hit_slow_left := 0.0
+## A clean blow of a blade or a fist puts off this body's next swing
+## (`MeleeWeapon._keep_turn`) so whoever landed it keeps the turn: seconds
+## left. Only starting a swing, a kick or a weapon ability waits; the guard,
+## the roll and the feet stay free, and a press made meanwhile plays after.
+## The server's call; clients hear it in the state (`take_struck`).
+var struck_left := 0.0
+## Who a turn was last lost to, and how long (s) after it ran out a blow
+## from anyone else takes no turn (`struck_rest`), so a crowd taking turns
+## at one body can never keep it from swinging.
+var struck_rest := 0.6
+var _struck_by := 0
+var _struck_rest_left := 0.0
 ## Sliding: pressing slide while running fast drops you low and skids you
 ## along the ground, from `slide_speed` (or your speed, if faster) down to
 ## `slide_end_speed` over `slide_time`. Jumping ends it and keeps the speed.
@@ -909,6 +936,10 @@ func _below_world() -> bool:
 func _simulate_timers(delta: float) -> void:
 	stagger_left = maxf(0.0, stagger_left - delta)
 	hit_slow_left = maxf(0.0, hit_slow_left - delta)
+	if struck_left > 0.0:
+		struck_left = maxf(0.0, struck_left - delta)
+	else:
+		_struck_rest_left = maxf(0.0, _struck_rest_left - delta)
 	knocked_left = maxf(0.0, knocked_left - delta)
 	riposte_left = maxf(0.0, riposte_left - delta)
 	protected_left = maxf(0.0, protected_left - delta)
@@ -947,6 +978,31 @@ func stagger(duration: float, quiet := false) -> void:
 	stagger_left = maxf(stagger_left, duration)
 	if not quiet:
 		notice.emit("Staggered")
+
+
+## A clean melee blow from `by` puts off this body's next swing for
+## `duration` (`struck_left`). A blow from someone else while that runs, or
+## within `struck_rest` of it, takes nothing more.
+func lose_turn(duration: float, by: Actor) -> void:
+	var who := by.get_instance_id()
+	if who != _struck_by and (struck_left > 0.0 or _struck_rest_left > 0.0):
+		return
+	_struck_by = who
+	_struck_rest_left = struck_rest
+	struck_left = maxf(struck_left, duration)
+
+
+## The server's word on `struck_left`, on a client. A swing begun here in
+## the moment before the word came never began on the server, which kept the
+## press for later: it is taken back and kept here too.
+func take_struck(seconds: float) -> void:
+	if struck_left <= 0.0 and seconds > STRUCK_HEARD:
+		struck_left = seconds
+		var blade := get_active_weapon() as MeleeWeapon
+		if blade != null:
+			blade.hold_swing()
+	elif absf(struck_left - seconds) > 0.15:
+		struck_left = seconds
 
 
 ## Pushes this body along `push` (m/s, flat), easing off over `time` s: the
@@ -3399,15 +3455,17 @@ func _on_health_died(info: DamageInfo) -> void:
 	died.emit(self, info)
 
 
-## Tells everyone near that this actor's attack lands in `seconds`: a
-## faint whoosh and a glint at the striking hand, so a parry can be timed
-## by eye and ear. Any attack may call it (`MeleeWeapon._begin_windup`
-## does for a light's tell and every heavy; creatures for their lunges,
-## glinting at `at` when given). View only: no-ops headless.
-func telegraph(seconds: float, at: Variant = null) -> void:
-	telegraphed.emit(seconds)
+## Tells everyone near that this actor's attack lands in `seconds`, and
+## what answers it, by eye and by ear: `TELL_LIGHT` (parry it now),
+## `TELL_HEAVY` (parry it later) or `TELL_UNBLOCKABLE` (no guard stops it:
+## move). Any attack may call it (`MeleeWeapon` does for a light's tell,
+## every heavy, the kick and the hook). Each kind has its own voice and its
+## own shape on the attacker's weapon or foot (`StrikeTell`, hung by the
+## `ActorSkin`). View only: no-ops headless.
+func telegraph(seconds: float, kind := TELL_HEAVY) -> void:
+	telegraphed.emit(seconds, kind)
 	if not is_inside_tree():
 		return
-	var where: Vector3 = at if at is Vector3 else hand.global_position
-	Sfx.play("swing", where, -10.0, 30.0, Sfx.UNIT_SIZE, 0.7)
-	Fx.burst(get_parent(), where, 0.08, Color(0.85, 0.95, 1.0))
+	var voice: Array = TELL_VOICES[kind]
+	var fit := clampf(float(voice[2]) / maxf(seconds, 0.05), 0.6, 1.8) if float(voice[2]) > 0.0 else 1.0
+	Sfx.play(voice[0], hand.global_position, voice[1], 30.0, Sfx.UNIT_SIZE, fit)

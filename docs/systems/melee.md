@@ -109,12 +109,28 @@ date in the same PR.
   blow, a heavy and a staggering parry add `finisher_thump` (the
   "melee_heavy" voice pitched low and "impact_hard" pitched up as the
   snap). View only.
-- Telegraphs. Someone else's heavy windup, or a light with a real tell,
-  calls `Actor.telegraph(seconds, at)` from `MeleeWeapon._begin_windup`: a
-  quiet whoosh and a brief glint at the hand (`Sfx`, `Fx.burst`, no-ops
-  headless), and the `telegraphed` signal for anything else that reads
-  it. It lives on `Actor`, so a creature's own attack calls the same hook;
-  the player's own blows never tell.
+- A blow on its way is told on the attacker, never on the HUD (Caleb's
+  pick, "clear warnings"; there is no mark round the crosshair and none may
+  come back). `Actor.telegraph(seconds, kind)` is the one hook, called from
+  `MeleeWeapon._begin_windup` (a light with a real tell, every heavy and
+  ability) and `kick`; a creature's own attack may call it too, and the
+  player's own blows never tell. The kind says what answers it
+  (`MeleeWeapon.tell_of`): `TELL_LIGHT` parry it now, `TELL_HEAVY` parry it
+  later, `TELL_UNBLOCKABLE` (the kick, the axe's hook) no guard stops it. A
+  new blow that goes through a guard must tell as unblockable. Each kind has
+  its own sound, told apart by shape and not only pitch so it works for a
+  blow from behind (`Actor.TELL_VOICES`: one short high ring, a hum that
+  rises until the blow lands, two low knocks), and its own shape on the body,
+  told apart without colour (`StrikeTell`, `core/visual/strike_tell.gd`, hung
+  by `ActorSkin`): a thin glint running up the edge once, a broad glow that
+  fills the weapon as the windup runs, a cross-shaped flare throwing out two
+  rings at the raised knee or the hook. It rides the weapon, fist or knee on
+  the pose just made (`skeleton_updated`), goes dark the moment the windup
+  ends (a hit, a feint, an interrupt), fades right in front of the eye so it
+  never tints the whole view, and is one card a body, drawn only within
+  `range_m` (30 m). View only, the same from every camera. Checks:
+  `tests/melee_turn_tests.gd`; see it with `visual_check.tscn -- <dir>
+  --melee-tells-only [view=third] [weapon=<id>|fists] [only=light,kick]`.
 - Weapon abilities are data: the item's `ability` stat picks one on
   `MeleeWeapon`, fired by its own press (`ActorCommand.weapon_ability_pressed`,
   Q or the mouse's thumb button, `MeleeWeapon.weapon_ability`) and spent for
@@ -400,7 +416,23 @@ date in the same PR.
   play like people are stunned by a light (`is_stunned_by_lights`): a light
   never holds a player. A one-hander's unblocked heavy staggers for
   `one_hand_stagger`, a two-hander's for `two_hand_stagger`
-  (`heavy_stagger_now`). Authority only, like all damage. Against a
+  (`heavy_stagger_now`). Authority only, like all damage.
+  A clean blow keeps its attacker's turn (Caleb's pick, "hits keep your
+  turn"): the one struck cannot start a swing, a kick or a weapon ability
+  until `turn_lead` (0.15 s, more than `clash_window`) after the attacker's
+  own weapon is ready again (`MeleeWeapon._keep_turn`, `_ready_in`), so with
+  the same weapon the attacker's next blow lands first with every melee
+  type, a slow two-hander's too. It is never a stun: the guard, the roll and
+  the feet are free at once, and a press made meanwhile waits in the same
+  buffer as one made in a recovery. `Actor.lose_turn` keeps the time
+  (`struck_left`, at most `turn_most`); a second attacker's blow adds
+  nothing while it runs or for `struck_rest` after, so a crowd cannot keep
+  anyone from swinging, and a body far bigger than a person ignores it. The
+  server decides; it travels in the actor state (`WIRE_ACTOR_STATE` 5), and
+  a client that began a swing before it heard takes it back
+  (`Actor.take_struck`, `MeleeWeapon.hold_swing`), as the server never began
+  it. A new weapon needs nothing for this, but it must pass
+  `tests/melee_turn_tests.gd` (add it to `ARMS`). Against a
   foe with a blade a melee bot keeps its measure (`BotBrain.measure`: just
   outside the longer of the two reaches, `measure_gap`), drifting in and
   out of it (`measure_bob`) and circling (`circle_speed`, `circle_turn`);

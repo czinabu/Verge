@@ -357,8 +357,16 @@ var move_mult := 0.0
 var two_hand_stagger := 0.7
 ## A one-hander's unblocked heavy staggers this long (Caleb's call, the
 ## reactive melee pass): shorter than a two-hander's, but a heavy that lands
-## always rocks the foe off what they were doing.
-var one_hand_stagger := 0.35
+## always rocks the foe off what they were doing. Long enough that the
+## attacker is ready again first (Caleb's pick, "hits keep your turn").
+var one_hand_stagger := 0.6
+## Whoever lands a clean blow keeps the turn: the one struck cannot start
+## their own next swing until this long (s) after the attacker can
+## (`_keep_turn`, `Actor.lose_turn`), so with the same weapon the attacker's
+## next blow always lands first, by more than a clash (`clash_window`). At
+## most `turn_most`. Their guard, roll and feet stay free.
+var turn_lead := 0.15
+var turn_most := 0.9
 ## The reactive melee pass (Caleb's call): every clean hit moves the foe.
 ## A clean light rocks a bot back for `hit_stun` (a quiet stagger, shorter
 ## than a light's own swing, so it cancels what the bot was doing without
@@ -652,10 +660,12 @@ func handle_input(cmd: ActorCommand, delta: float) -> void:
 		_drain_held_guard(delta)
 		actor.pause_stamina_regen()
 		return
-	if is_busy():
+	if is_busy() or actor.struck_left > 0.0:
+		# Just struck: the turn is the attacker's, and a press waits for it
+		# to pass as it waits for a recovery.
 		_charge = -1.0
 		_queue_press(cmd, delta)
-		if not _cancel_recovery():
+		if actor.struck_left > 0.0 or not _cancel_recovery():
 			return
 		# Freed early: the next blow comes from the combo's next side.
 		stance = next_stance(cmd.move.x) as Dir
@@ -715,6 +725,9 @@ func kick() -> bool:
 	_swing_lead = 0.0
 	_cooldown = windup + kick_recover
 	_recover_total = 0.0
+	# No guard stops it, and the foe is told so.
+	if not actor.is_player:
+		actor.telegraph(windup, Actor.TELL_UNBLOCKABLE)
 	swung.emit("kick_windup")
 	return true
 
@@ -1174,7 +1187,7 @@ func on_holster() -> void:
 
 ## The side an attack is coming from right now, as the attacker sees it: the
 ## windup's side, or the stance while the button is held for a heavy. -1 when
-## nothing is coming. What a defender (or the HUD) can read off the blade.
+## nothing is coming. What a defender can read off the blade.
 func threat_dir() -> int:
 	if _windup_left > 0.0:
 		return attack_dir
@@ -1550,10 +1563,40 @@ func _begin_windup(kind: String, amount: float, time: float) -> void:
 	_back_shown = false
 	# A heavy comes from the middle, over the top; a light from its side.
 	attack_dir = Dir.OVERHEAD if kind == "heavy" else swing_from(stance) as Dir
-	# Someone else's blow tells its coming (a light's tell, any heavy), so
-	# the parry window is read without a HUD: `Actor.telegraph`.
-	if not actor.is_player and (kind == "heavy" or time >= light_windup + light_tell * 0.5):
-		actor.telegraph(time)
+	# Someone else's blow tells its coming (a light's tell, any heavy or
+	# ability), so what answers it is read off them: `Actor.telegraph`.
+	if not actor.is_player and kind != "vault" and (kind == "heavy" or time >= light_windup + light_tell * 0.5):
+		actor.telegraph(time, tell_of(kind))
+
+
+## What a blow of `kind` tells of itself (`Actor.telegraph`): the hook and
+## the kick go through any guard; the rest can be parried, a light at once.
+static func tell_of(kind: String) -> String:
+	if kind in ["hook", "kick"]:
+		return Actor.TELL_UNBLOCKABLE
+	return Actor.TELL_LIGHT if kind in ["light", "step"] else Actor.TELL_HEAVY
+
+
+## Takes back a swing only just begun and keeps its press for once the turn
+## comes back (`Actor.take_struck`): on a client, where the server never
+## began it. The stamina it cost comes back with it.
+func hold_swing() -> void:
+	var cost: float = {"light": light_stamina, "heavy": heavy_stamina, "kick": kick_stamina}.get(_windup_kind, -1.0)
+	if _windup_left <= 0.0 or cost < 0.0:
+		return
+	# A kick is not kept: a press of it made while busy never is.
+	_queued = _windup_kind != "kick"
+	_queued_age = _windup_total - _windup_left
+	_queued_held = hold_time if _windup_kind == "heavy" else -1.0
+	actor.stamina = minf(actor.stamina + cost * actor.boosts.cost_mult(), actor.max_stamina)
+	if _windup_kind == "light":
+		combo_step = maxi(combo_step - 1, 0)
+	_windup_left = 0.0
+	_windup_kind = ""
+	_cooldown = 0.0
+	_lunge_left = 0.0
+	_dashing = false
+	_step_steers = false
 
 
 func _start_slam() -> void:
@@ -1644,11 +1687,32 @@ func _land(other: Actor, info: DamageInfo, kind: String, forward: Vector3, stagg
 	if not Combat.deal(other, info) or info.blocked or info.parried or other.is_dead:
 		return
 	_react(other, forward, kind == "heavy")
+	_keep_turn(other)
 	if kind == "heavy" and stagger > 0.0:
 		other.stagger(stagger)
 	if swinging:
 		other.stagger(interrupt_stagger)
 		other.notice.emit("Interrupted")
+
+
+## A clean blow keeps this attacker's turn: `other` cannot start a swing
+## until a moment after this weapon can (`turn_lead`). Timed from this
+## weapon's own recovery, so a hammer's blow buys as sure a turn as a
+## knife's. A body far bigger than a person shrugs it off, as it does a
+## one-hander's heavy.
+func _keep_turn(other: Actor) -> void:
+	if turn_lead <= 0.0 or other.stand_height > Actor.BODY_HEIGHT * STUN_HEIGHT_SHARE:
+		return
+	other.lose_turn(minf(_ready_in() + turn_lead, turn_most), actor)
+
+
+## Seconds until this weapon can start its next blow, just after a strike:
+## the impact hold where a tapped light cuts the recovery short
+## (`_cancel_recovery`), else the rest of the recovery.
+func _ready_in() -> float:
+	if _shown_kind == "light" and not is_two_handed():
+		return minf(_cooldown, maxf(light_cancel - (_recover_total - _cooldown), 0.0))
+	return _cooldown
 
 
 ## How long a cut reaching `other` waits for a guard they may have raised on
