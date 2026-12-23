@@ -292,6 +292,8 @@ LIGHT_LEFT["keys"]["arm"] = [
 	_arm(14, ((0.35, -0.3, -0.9), (0.75, -0.3, -0.6), (0.85, -0.2, -0.45)), "out"),
 	# Carried through past the right hip.
 	_arm(17, ((0.55, -0.6, -0.55), (0.8, -0.5, -0.3), (0.75, -0.45, 0.3)), "out2"),
+	# Back with the elbow held out, clear of a heavy frame's side.
+	_arm(22, ((0.52, -0.72, -0.46), (0.45, -0.1, -0.88), (0.45, 0.0, -0.9)), "inout"),
 	_arm(26, ARM_READY),
 ]
 OVERHEAD["keys"]["arm"] = [
