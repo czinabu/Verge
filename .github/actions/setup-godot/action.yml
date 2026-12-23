@@ -52,6 +52,19 @@ runs:
           Write-Output "Import exited $LASTEXITCODE; running it once more."
           & $env:GODOT --headless --path . --import
         }
+    # A full import now and then stores a few pictures plain that ask for
+    # compression, and the cache then hands them to every later run
+    # (body_seams failed on main and on PR 711 that way). The bad ones are
+    # deleted and made again, before the cache is saved.
+    - name: Check the import compressed its pictures
+      shell: pwsh
+      run: |
+        & $env:GODOT --headless --path . -s res://tools/import_check/import_check.gd
+        if ($LASTEXITCODE -ne 0) {
+          & $env:GODOT --headless --path . --import
+          & $env:GODOT --headless --path . -s res://tools/import_check/import_check.gd
+          exit $LASTEXITCODE
+        }
     # Importing a model can write files beside it: a glTF's own textures are
     # extracted next to it. Those must be committed. A run that restores the
     # import cache skips the import and never writes them, so the cached scene
