@@ -138,14 +138,15 @@ static func _wings(rig: FlightRig) -> void:
 ## path reaches the Crown.
 static func _check_paths(t: Node, raid: Raid, map: Node3D) -> void:
 	var nav := map.get_world_3d().navigation_map
-	for i in 600:
-		if NavigationServer3D.map_get_iteration_id(nav) > 0:
-			break
-		await t.frames(1)
 	var from := Vector3(map.SHELF_AT.x, map.SHELF_TOP, map.SHELF_AT.y)
 	var reached := 0
-	# The region joins the map a few frames after the bake.
-	await t.frames(5)
+	# The region joins the map off the main thread, some frames after the bake,
+	# and the map itself is ready from an earlier raid: wait for the ground.
+	for i in 600:
+		if NavigationServer3D.map_get_iteration_id(nav) > 0 \
+				and NavigationServer3D.map_get_closest_point(nav, from).distance_to(from) < 2.0:
+			break
+		await t.frames(1)
 	for site: Dictionary in map.SITES:
 		var to := Vector3(site["at"].x, site["top"], site["at"].y)
 		var path := NavigationServer3D.map_get_path(nav, from, to, true)
