@@ -192,8 +192,10 @@ var slam_stamina := 20.0
 
 ## Hits from within this arc in front of you can be blocked.
 var block_arc_deg := 130.0
-## A guard raised this recently counts as a parry.
-var parry_window := 0.3
+## A guard raised this recently counts as a parry: short enough that one
+## raised at the start of a light is only a timed block, long enough that
+## one raised on seeing the light (about 0.3 s) still parries it.
+var parry_window := 0.2
 var block_stamina_per_damage := 0.6
 ## Blocking rewards timing over holding (Caleb's call): a guard raised
 ## within `timed_window` of a hit is a timed block and pays only
@@ -229,7 +231,13 @@ var undeflectable_tags: Array[String] = ["power", "marksman", "sniper"]
 ## deflect or timed block, so mashing the guard is not timing. A guard that
 ## met a hit in time (`_guard_paid`) is rearmed at once.
 var guard_rearm := 0.4
-var parry_stagger := 1.1
+## A parried attacker reels this long, or as long as the parrier's own heavy
+## needs to land (`parry_margin` past it, at most `parry_stagger_most`): time
+## for one strong answer with any weapon, never a whole string
+## (`parry_stagger_now`).
+var parry_stagger := 0.7
+var parry_margin := 0.08
+var parry_stagger_most := 0.95
 ## A blow that lands on someone winding up or charging a swing cuts it off
 ## and holds them this long: the quicker blade wins a trade. A guard or a
 ## body at rest is never held, so a landed light never locks anyone up.
@@ -326,6 +334,9 @@ const STEP_BEHIND := 1.3
 const COUNTER_ANSWER := 0.08
 var riposte_window := 1.6
 var riposte_mult := 1.5
+## A riposte's bonus never takes one blow past this much damage, so no one
+## answer kills a person in full health.
+var riposte_most := 90.0
 
 ## What sets one melee type apart. The defaults change nothing, so a weapon
 ## only gets the traits its item stats ask for.
@@ -409,6 +420,23 @@ var dash_through := false
 ## behind you for this much more. Zero turns the move off.
 var back_strike_mult := 1.4
 
+## Footwork in a duel of blades (`squared_up`): backing away walks at
+## `back_speed` of the walk and a sidestep at `side_speed`, so distance is
+## won by timing and not by walking backward. Against anyone without a blade
+## drawn, and with your back turned, the feet are as free as ever.
+var back_speed := 0.67
+var side_speed := 0.9
+## How near a foe with a blade must be, in front, to be squared up to.
+var duel_range := 6.0
+## A plain heavy or dash-strike at a foe with a blade keeps following them
+## through this share of its windup, then holds its line: a step back has to
+## come after that, or start from further off than the lunge can reach.
+var heavy_track := 0.5
+## A swing or a kick that met nobody in a duel leaves the guard down this
+## long. A guard asked for meanwhile comes up after it untimed: no parry or
+## timed block until it is let go and raised again.
+var miss_open := 0.2
+
 ## The stance the actor is asking for right now.
 var stance := Dir.OVERHEAD
 ## The side the current or last attack comes from, as the attacker sees it:
@@ -433,6 +461,16 @@ var _guard_behind := 0.0
 var _late_hits: Array = []
 ## Seconds since the guard last dropped, for `guard_rearm`.
 var _since_guard := 99.0
+## Seconds left of a miss's open guard (`miss_open`), and whether the guard
+## was asked for in it and has not been let go since.
+var _miss_left := 0.0
+var _held_through_miss := false
+## The foe a heavy is still following, for how much longer, and the metres
+## and speed it has for it (`heavy_track`).
+var _track_foe: Actor = null
+var _track_left := 0.0
+var _track_budget := 0.0
+var _track_speed := 0.0
 ## The guard now up was raised in time to parry or deflect.
 var _parry_ready := true
 ## The guard up now met a hit with a parry or timed block.
@@ -520,9 +558,46 @@ func is_blunt() -> bool:
 
 
 func move_speed_mult() -> float:
+	return hold_speed_mult() * footwork_mult()
+
+
+## The weapon's own share of the walk, whichever way the feet go.
+func hold_speed_mult() -> float:
 	if move_mult > 0.0:
 		return move_mult
 	return two_hand_speed if is_two_handed() else one_hand_speed
+
+
+## What a duel leaves of the walk the way the feet are asked to go now: all
+## of it forward, `side_speed` sideways, `back_speed` straight back. Read
+## from the command, so a client predicts it as the server moves it.
+func footwork_mult() -> float:
+	if actor == null or actor.cmd == null or actor.cmd.move.length() < 0.1:
+		return 1.0
+	var way := actor.cmd.move.normalized()
+	if way.y > 0.99 or not squared_up():
+		return 1.0
+	return lerpf(side_speed, back_speed if way.y < 0.0 else 1.0, absf(way.y))
+
+
+## True when a foe with a blade drawn stands in front within `duel_range`:
+## two blades facing each other.
+func squared_up() -> bool:
+	if not actor.is_inside_tree():
+		return false
+	var forward := Basis(Vector3.UP, actor.cmd.yaw) * Vector3.FORWARD
+	for node: Variant in ActorIndex.near(actor.get_tree(), actor.global_position, duel_range):
+		var other := node as Actor
+		if other == null or other == actor or other.is_dead or not (other.get_active_weapon() is MeleeWeapon):
+			continue
+		var to := other.global_position - actor.global_position
+		if absf(to.y) > vertical_reach:
+			continue
+		to.y = 0.0
+		if to.length() <= duel_range and to.dot(forward) > 0.0 and Raid.together(actor, other) \
+				and not _ally(other):
+			return true
+	return false
 
 
 ## How long an unblocked heavy staggers: the item's own, or its hold's.
@@ -558,7 +633,16 @@ func stops_round(id: String) -> bool:
 func in_parry_window(kind: String) -> bool:
 	if not _blocking or not _parry_ready:
 		return false
-	return _block_time <= (deflect_window if kind == "bullet" else parry_window)
+	if kind == "bullet":
+		return _block_time <= deflect_window
+	return _guard_age() <= parry_window
+
+
+## How long ago the guard rose, as its owner saw the fight: online their
+## view trails the server by `_guard_behind`, so a guard raised too early on
+## their screen is too early here as well (`parry_slack`).
+func _guard_age() -> float:
+	return _block_time + minf(_guard_behind, parry_slack)
 
 
 ## The side a swing toward `p_stance` starts from: a swing to the left is
@@ -593,6 +677,7 @@ func tick(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
 	ability_left = maxf(0.0, ability_left - delta)
 	_countering_left = maxf(0.0, _countering_left - delta)
+	_miss_left = maxf(0.0, _miss_left - delta)
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
 		if _combo_timer <= 0.0:
@@ -640,14 +725,19 @@ func handle_input(cmd: ActorCommand, delta: float) -> void:
 	if cmd.secondary and not _aim_was:
 		_try_feint()
 	_aim_was = cmd.secondary
-	var wants_block := cmd.secondary and not _slamming and _windup_left <= 0.0 and actor.stamina > 0.0
+	if not cmd.secondary:
+		_held_through_miss = false
+	elif _miss_left > 0.0:
+		_held_through_miss = true
+	var wants_block := cmd.secondary and not _slamming and _windup_left <= 0.0 and actor.stamina > 0.0 \
+			and _miss_left <= 0.0
 	if wants_block and not _blocking:
 		_block_time = 0.0
 		_guard_behind = actor.view_behind
 		_blade_check = 0.0
 		_guard_paid = false
 		guard_dir = _guard_toward() as Dir
-		_parry_ready = _since_guard >= guard_rearm
+		_parry_ready = _since_guard >= guard_rearm and not _held_through_miss
 	if _blocking and not wants_block:
 		_since_guard = guard_rearm if _guard_paid else 0.0
 	_blocking = wants_block
@@ -970,6 +1060,7 @@ func _kick_lands() -> void:
 	var along := Vector3(actor.velocity.x, 0.0, actor.velocity.z)
 	var pace := clampf(along.length() / maxf(actor.slide_speed, 0.1), 0.5, 1.0)
 	var drive := (along.normalized() if along.length() > 0.5 else forward) * slide_kick_shove * pace
+	var met := false
 	for other in _other_actors():
 		var at: Vector3 = seen.get(other, other.global_position)
 		var to := at - actor.global_position
@@ -982,6 +1073,7 @@ func _kick_lands() -> void:
 			continue
 		var blade := other.get_active_weapon() as MeleeWeapon
 		var guarding := blade != null and blade.is_blocking()
+		met = met or other.evade_left <= 0.0
 		var info := DamageInfo.make(kick_damage, actor, "kick", at)
 		if not Combat.deal(other, info) or info.amount <= 0.0 or other.is_dead:
 			continue
@@ -991,6 +1083,8 @@ func _kick_lands() -> void:
 		if slide_kicking:
 			other.stagger(slide_kick_stagger)
 			other.shove(drive, slide_kick_shove_time)
+	if not met:
+		_missed()
 
 
 ## Aim pressed early in a heavy's windup feints it: the heavy is let go
@@ -1008,6 +1102,18 @@ func _try_feint() -> void:
 	_shown_kind = "light"
 	actor.notice.emit("Feint")
 	swung.emit("feint")
+
+
+## True when `other` stands on this body's side: a clanmate, a signed-on
+## army, or for a bot its own faction (every player is a side of their own).
+func _ally(other: Actor) -> bool:
+	if actor.clan != "" and actor.clan == other.clan:
+		return true
+	if actor.allegiance != "" and other.faction == actor.allegiance:
+		return true
+	if other.allegiance != "" and actor.faction == other.allegiance:
+		return true
+	return not BotBrain.is_person(actor) and not BotBrain.is_person(other) and actor.faction == other.faction
 
 
 ## True when the nearest foe in reach has a blade drawn: a duel of blades,
@@ -1074,7 +1180,12 @@ func _drain_held_guard(delta: float) -> void:
 ## True while the guard up now still counts as timed: raised just now, and
 ## not mashed.
 func in_timed_window() -> bool:
-	return _blocking and _parry_ready and _block_time <= timed_window
+	return _blocking and _parry_ready and _guard_age() <= timed_window
+
+
+## How long an attacker this guard parries reels (`parry_stagger`).
+func parry_stagger_now() -> float:
+	return clampf(hold_time + heavy_windup + parry_margin, parry_stagger, maxf(parry_stagger, parry_stagger_most))
 
 
 ## A tapped light waiting through a light's recovery: once the strike's
@@ -1173,6 +1284,8 @@ func on_holster() -> void:
 	_windup_left = 0.0
 	_windup_kind = ""
 	_lunge_left = 0.0
+	_miss_left = 0.0
+	_track_foe = null
 	_air_lunge = false
 	_dashing = false
 	_back_strike = false
@@ -1274,7 +1387,9 @@ func modify_incoming(info: DamageInfo) -> void:
 		actor.notice.emit("Parry!")
 		var attacker := source as Actor
 		if info.kind == "melee" and attacker:
-			attacker.stagger(parry_stagger)
+			attacker.stagger(parry_stagger_now())
+		# The answer starts a string of its own, never a combo's finisher.
+		combo_step = 0
 		parried_hit.emit(info)
 		Sfx.play("parry", null if actor.is_player else actor.global_position)
 		finisher_thump(null if actor.is_player else actor.global_position)
@@ -1315,7 +1430,8 @@ func _counter(info: DamageInfo) -> bool:
 	info.amount = 0.0
 	info.parried = true
 	_countering_left = 0.0
-	attacker.stagger(parry_stagger)
+	attacker.stagger(parry_stagger_now())
+	combo_step = 0
 	actor.notice.emit("Countered!")
 	parried_hit.emit(info)
 	Sfx.play("parry", null if actor.is_player else actor.global_position)
@@ -1410,6 +1526,12 @@ func _heavy_attack() -> void:
 			travel = most
 		_dashing = travel > most
 		_start_lunge(foe[2] * (travel / time), time)
+		if not (dash_through and _sprinting) and (foe[0] as Actor).get_active_weapon() is MeleeWeapon:
+			_track_foe = foe[0]
+			_track_left = time * heavy_track
+			_track_budget = dash if _dashing else most
+			_track_speed = _track_budget / time
+			_lunge_left = time
 	else:
 		var forward := actor.get_aim_dir()
 		forward.y = 0.0
@@ -1513,8 +1635,27 @@ func _air_lunge_velocity(time_left: float) -> Vector3:
 func _start_lunge(vel: Vector3, time: float) -> void:
 	lunge_walk = 0.0
 	_step_steers = false
+	_track_foe = null
 	_lunge_vel = vel
 	_lunge_left = time if vel.length() > 0.01 else 0.0
+
+
+## A heavy still following its foe: the velocity that brings it to striking
+## distance of where they are now as the windup ends, within the metres it
+## has left. Once `heavy_track` of the windup is spent it holds its line.
+func _track_velocity(delta: float) -> Vector3:
+	_track_left -= delta
+	_track_budget -= Vector2(_lunge_vel.x, _lunge_vel.z).length() * delta
+	if _track_left <= 0.0 or not is_instance_valid(_track_foe) or _track_foe.is_dead:
+		_track_foe = null
+		return _lunge_vel
+	var to: Vector3 = Combat.positions_seen_by(actor).get(_track_foe, _track_foe.global_position) - actor.global_position
+	to.y = 0.0
+	var dist := to.length()
+	if dist < 0.01:
+		return Vector3.ZERO
+	var travel := clampf(dist - reach * lunge_stop, 0.0, maxf(_track_budget, 0.0))
+	return to / dist * minf(travel / maxf(_lunge_left, delta), _track_speed)
 
 
 ## Holds the lunge's velocity. Runs after the actor has moved this tick, so
@@ -1540,6 +1681,8 @@ func _carry_lunge(delta: float) -> void:
 			_step_walk = _step_walk.move_toward(actor.walk_target, actor.ground_accel * actor.carry_accel * delta)
 			_lunge_vel = _step_walk + _step_vel
 			lunge_walk = _step_walk.length()
+		elif _track_foe != null:
+			_lunge_vel = _track_velocity(delta)
 		actor.velocity.x = _lunge_vel.x
 		actor.velocity.z = _lunge_vel.z
 	if _lunge_left <= 0.0:
@@ -1547,11 +1690,12 @@ func _carry_lunge(delta: float) -> void:
 		_air_lunge = false
 		_dashing = false
 		_lunge_foe = null
+		_track_foe = null
 
 
 func _begin_windup(kind: String, amount: float, time: float) -> void:
 	if actor.riposte_left > 0.0:
-		amount *= riposte_mult
+		amount = maxf(amount, minf(amount * riposte_mult, riposte_most))
 		actor.riposte_left = 0.0
 	_windup_kind = kind
 	_windup_damage = amount
@@ -1636,6 +1780,7 @@ func _strike(amount: float, kind: String) -> void:
 		amount *= back_strike_mult
 		_back_strike = false
 	var half_arc := deg_to_rad(arc_deg) * 0.5
+	var met := false
 	var seen := Combat.positions_seen_by(actor)
 	for other in _other_actors():
 		var at: Vector3 = seen.get(other, other.global_position)
@@ -1657,6 +1802,8 @@ func _strike(amount: float, kind: String) -> void:
 			hit *= close_mult
 		if backstab_mult != 1.0 and is_behind(other, actor.global_position, backstab_arc_deg):
 			hit *= backstab_mult
+		# A blow slipped by a dodge met nobody.
+		met = met or other.evade_left <= 0.0
 		_contact(other, at, kind == "heavy")
 		var info := DamageInfo.make(hit, actor, "melee", at)
 		info.direction = attack_dir
@@ -1680,6 +1827,15 @@ func _strike(amount: float, kind: String) -> void:
 			_late_hits.append([other, info, kind, forward, stagger, swinging, 0.0, wait])
 			continue
 		_land(other, info, kind, forward, stagger, swinging)
+	if not met:
+		_missed()
+
+
+## A blow met nobody: in a duel of blades the guard stays down a moment
+## (`miss_open`), so a bait that draws a miss earns something.
+func _missed() -> void:
+	if miss_open > 0.0 and squared_up():
+		_miss_left = miss_open
 
 
 ## Deals a cut that reached `other`, and what follows a clean one.
@@ -1755,13 +1911,17 @@ func _land_late(other: Actor, blade: MeleeWeapon, late: Array) -> void:
 	# buy no more than an honest laggy one gets.
 	var lead: float = minf(blade._guard_behind, parry_slack) + blade._block_time - float(late[6])
 	var held := blade._block_time
+	var behind := blade._guard_behind
 	if lead > 0.0:
+		# `lead` counts how far behind their view was already.
 		blade._block_time = lead
+		blade._guard_behind = 0.0
 	else:
 		blade._blocking = false
 	_land(other, late[1], late[2], late[3], late[4], late[5])
 	if lead > 0.0:
 		blade._block_time = held
+		blade._guard_behind = behind
 	elif not blade._blocking and is_instance_valid(other) and not other.is_dead \
 			and other.stagger_left <= 0.0 and other.get_active_weapon() == blade:
 		blade._blocking = true

@@ -2973,6 +2973,14 @@ Keeping the longer blade's measure on both sides first sent every blade
 row to 93-100%, since the reference's longer, quicker blade won each step
 in; the shorter blade now presses in under it (`short_reach`).
 
+With shorter parries, one answer a parry and footwork (80 fights, seed 3,
+12 m, before / after, sword, axe, hammer, knife): the outer heavy 56/54,
+85/76, 65/60, 32/48%, the core heavy 60/46, 78/66, 66/64, 29/35%, the
+Tide's outer runner 70/81, 60/65, 88/80, 90/71%, its core runner 56/55,
+60/46, 68/55, 79/56%. Fights against guns are unchanged. On average the
+blades are about 5 points harder for the reference, which only guards on
+reflex; the dials are `parry_stagger`, `heavy_track` and `back_speed`.
+
 Before the pass a blade won none of these against soldiers, even from 3 m:
 a rifle killed in 2.6 s while the bot reference swung about once a second.
 The gun duel rows stay in their bands; the outer heavy at 12 m now sits at
@@ -3006,9 +3014,13 @@ movement keys are for moving and dodging.
   the top on its own, each swing starting where the last ended, so the
   string flows; a heavy comes over the top. A guard turns to meet whatever
   comes from the front. A guard never covers the back.
-- **Three ways to meet a swing.** A guard raised in the last moment before
+- **Three ways to meet a swing.** A guard raised in the last 0.2 s before
   a hit is a **parry** (free; the attacker reels open and the defender's
-  next strike is a riposte, half again as hard). A guard raised a little
+  next strike is a riposte, half again as hard). Someone who sees a light
+  coming has time for it; someone who guesses early gets a timed block. One
+  parry earns one strong answer (about 0.7 s of reeling, as long as the
+  parrier's heavy needs), and no answer kills from full health (Caleb's
+  pick). A guard raised a little
   earlier, inside about 0.4 s (`timed_window`), is a **timed block**: it
   stops the hit for a sliver of the stamina (`timed_block_cost`). A guard
   held up longer is a **held block**: it drains stamina every second it
@@ -3028,6 +3040,12 @@ movement keys are for moving and dodging.
   blow always lands first. Only the swing waits. The guard, the parry and
   the roll are free at once, so the answer to being hit is to defend well,
   not to swing back, and defending well takes the turn back.
+- **Footwork matters (Caleb's pick).** Only while two blades face each
+  other: backing away is two thirds of a walk and a sidestep a little
+  slower than going forward, a heavy keeps after a foe through the first
+  half of its windup, and a miss leaves the guard down 0.2 s. Walking
+  backward no longer beats every heavy; keeping your distance, rolling out
+  or parrying does, and baiting a miss earns an opening.
 - **The attacker shows what is coming (Caleb's pick).** No mark on the
   screen: a light glints along the edge, a heavy fills its weapon with a
   growing glow, and a blow no guard stops (the kick, the axe's hook) flares
