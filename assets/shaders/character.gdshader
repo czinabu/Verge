@@ -766,7 +766,7 @@ void modelled_look(int kind, vec3 p, vec2 plane, float around, float near, vec2 
 	bool leather = kind == 5 || kind == 6;
 	bool knit = kind == 3 || kind == 12 || kind >= 14;
 	// A quilted outfit is quilted in its coat; its trousers are plain wool.
-	int cloth = suit_material == 10 && p.y < suit_trunk.x + 0.07 && abs(p.x) < suit_trunk.w ? 8 : suit_material;
+	int cloth = suit_material == 10 && p.y < suit_trunk.x + 0.07 ? 8 : suit_material;
 	vec3 weave = suit_weave(leather ? 3 : (knit ? 2 : cloth), p, plane, around, near);
 	roughness = weave.y;
 	height = weave.z;

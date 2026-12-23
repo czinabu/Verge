@@ -212,8 +212,11 @@ def sellsword(body):
 	def ease(y, crotch):
 		full = 0.009 + 0.011 * (1.0 - smoothstep(body.knee, crotch, y)) * float(smoothstep(body.knee - 0.02, body.knee + 0.05, y))
 		return 0.006 + (full - 0.006) * float(smoothstep(TALL + 0.09, TALL + 0.16, y))
-	shell = leg_shell(body, TALL - 0.03, ease, stiff=5.0, gather=0.03)
-	v, f, _ = shell
+	v, f, w = leg_shell(body, TALL - 0.03, ease, stiff=5.0, gather=0.03)
+	# The seat drawn smooth, where the cloth bunches between the legs.
+	seat = (1.0 - smoothstep(0.045, 0.085, np.abs(v[:, 0]))) * smoothstep(body.hip - 0.24, body.hip - 0.18, v[:, 1]) * (1.0 - smoothstep(body.hip - 0.05, body.hip, v[:, 1]))
+	v = make.smooth_values(v, f, 30, hold=1.0 - seat)
+	shell = v, f, w
 	flat = tree_of(v, f)
 	nv, nf, n = thinned(v, f, 2400)
 	legs = [Piece(nv, nf, CLOTH, n=n)] + belt(v, f, body)

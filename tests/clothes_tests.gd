@@ -93,7 +93,7 @@ static func _check_worn(t: Node, outfit: String, build: String) -> void:
 	if rig != null:
 		rig.free()
 	# One piece at a time, over drawn ones.
-	var other := "Beach" if build in ["m", "rm"] else "Adventurer"
+	var other := "Beach" if build in ["m", "rm"] else "Witch"
 	var mixed := Human.build(Look, Human.sanitize({"build": build, "body": other, "legs": outfit, "feet": other}))
 	var only := mixed != null
 	for slot: String in Clothes.PARTS:
