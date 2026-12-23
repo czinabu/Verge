@@ -115,6 +115,13 @@ var _steady_dt := 0.0
 ## With the watch up the forearm rolls so the back of the wrist, where the
 ## watch face is (`Hud.Wrist.FACE_AXIS` in the wrist bone), looks at the
 ## eyes, and the hand stays straight on from the forearm.
+## How far the chest comes down (m: a stride's bounce, a stance) before the
+## elbows' ways come down with it (`_lower_elbows`).
+var elbow_drop_from := 0.06
+## And how far in toward the body (a share of the way to its middle) and
+## further down (m) they come at a full crouch: tucked over the knees.
+var elbow_crouch_in := 0.45
+var elbow_crouch_down := 0.25
 ## The most the wrist bends to line the grip up with the blade, in radians.
 var wrist_limit := 1.3
 ## The most the forearm rolls the fist round toward the blade before the
@@ -1139,10 +1146,34 @@ func _face_watch() -> void:
 	skeleton.set_bone_global_pose(_off_wrist, Transform3D(hand, skeleton.get_bone_global_pose(_off_wrist).origin))
 
 
+## The elbows' ways (`gun_elbow`, `ads_off_elbow`) are set for a body stood
+## up. Crouched or sliding, the shoulders come down past them, and an arm on
+## a gun reached toward a spot over its shoulder with the elbow winged out
+## and up (Caleb did not like how it looked): the ways come down with the
+## chest, so the elbows hang under the gun as they do standing.
+func _lower_elbows() -> void:
+	if _chest < 0 or not actor.get_active_weapon() is Gun:
+		return
+	var up := actor.global_basis.y.normalized()
+	var rest := (skeleton.global_transform * skeleton.get_bone_global_rest(_chest).origin - actor.global_position).dot(up)
+	var now := (skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin - actor.global_position).dot(up)
+	# (Not up at the eye, where the arms are the aim's own.)
+	var drop := maxf(rest - now - elbow_drop_from, 0.0) * (1.0 - _ads)
+	var tuck := actor.crouch * (1.0 - _ads)
+	drop += elbow_crouch_down * tuck
+	var side := actor.global_basis.x.normalized()
+	for pole: Node3D in [_pole, _off_pole]:
+		if pole == _off_pole and (_watch > 0.0 or _helm > 0.0):
+			continue
+		var out := (pole.global_position - actor.global_position).dot(side)
+		pole.global_position -= up * drop + side * out * elbow_crouch_in * tuck
+
+
 ## Before the arm reaches: during a reload, move the gun hand from where the
 ## animation holds it by the shared reload offset; aiming down sights, move
 ## it so the gun's sight comes up onto the line of the eyes.
 func _reach_gun() -> void:
+	_lower_elbows()
 	var gun := actor.get_active_weapon() as Gun
 	var in_hand := gun != null and gun.visual != null and gun.visual.visible and not _let_go() and _wrist >= 0
 	if in_hand:
