@@ -301,6 +301,11 @@ static func _stops(n: int, length: float, bevel: float) -> PackedFloat32Array:
 	return out
 
 
+## How flat a facet of a `panel` is lit: 0 as the body under it curves, 1
+## as one flat face.
+const FLATNESS := 0.7
+
+
 ## A hard-edged armor plate with facets of its own, laid over a surface:
 ## `point(u, v)` as `sheet` takes it. `pts` are its corners [u, v, height
 ## off the surface in metres] and `faces` the flat facets between them (each
@@ -309,15 +314,18 @@ static func _stops(n: int, length: float, bevel: float) -> PackedFloat32Array:
 ## a chamfer `bevel` wide and a wall down to `foot` metres off the surface,
 ## so it always closes onto what is under it and never shows a hollow.
 ## `grow` pushes the whole outline out by that much: the same plate again,
-## bigger and lower, is the backing it is mounted on. `fine` is how long a
-## facet's faces may be, metres.
-static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foot := -0.012, grow := 0.0, fine := 0.05) -> ArrayMesh:
+## bigger and lower, is the backing it is mounted on. `fine` is how far
+## a facet may cut the corner of a curve it bends round, metres.
+static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foot := -0.012, grow := 0.0, fine := 0.0015) -> ArrayMesh:
 	# Triangles of corners, and which edges are on the outline.
 	var tris := []
 	var uses := {}
+	# Which facet each triangle is of.
+	var of := []
 	for face: Array in faces:
 		for k in range(1, face.size() - 1):
 			tris.append([face[0], face[k], face[k + 1]])
+			of.append(tris.size() - k)
 		for k in face.size():
 			var a: int = face[k]
 			var b: int = face[(k + 1) % face.size()]
@@ -339,10 +347,13 @@ static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foo
 	var corner := func(i: int) -> Vector3:
 		return Vector3(pts[i][0], pts[i][1], pts[i][2])
 	# Every facet is cut into the same number of steps, so shared edges meet.
-	var longest := 0.0
+	# As many as keep a straight step from cutting into what it bends round.
+	var bow := 0.0
 	for key: Vector2i in uses:
-		longest = maxf(longest, (at.call(corner.call(key.x)) - at.call(corner.call(key.y))).length())
-	var n := clampi(ceili(longest / fine), 1, 5)
+		var a: Vector3 = corner.call(key.x)
+		var b: Vector3 = corner.call(key.y)
+		bow = maxf(bow, (at.call(a.lerp(b, 0.5)) - (at.call(a) + at.call(b)) * 0.5).length())
+	var n := clampi(ceili(sqrt(bow / fine)), 1, 6)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var emit := func(p: Array, nrm: Array, col: Array) -> void:
@@ -377,8 +388,18 @@ static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foo
 			sum += w
 		var mid := sum.normalized()
 		return mid / maxf(0.5, mid.dot(ways[i][0]))
-	for tri: Array in tris:
+	# Each facet's own way out: its light is mostly that of a flat face, so
+	# it reads as cut plate, not as the soft body it follows.
+	var flat := {}
+	for k in tris.size():
+		var c: Array = (tris[k] as Array).map(corner).map(at)
+		var turn: Vector3 = (c[1] - c[0]).cross(c[2] - c[0])
+		var out: Vector3 = (lay.call(corner.call(tris[k][0])) as Array)[1]
+		flat[of[k]] = flat.get(of[k], Vector3.ZERO) + turn * signf(turn.dot(out))
+	for index in tris.size():
+		var tri: Array = tris[index]
 		var c: Array = tri.map(corner)
+		var facing := (flat[of[index]] as Vector3).normalized()
 		# How the height climbs over this facet, for its normal.
 		var e1: Vector3 = c[1] - c[0]
 		var e2: Vector3 = c[2] - c[0]
@@ -393,7 +414,7 @@ static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foo
 				for j in n + 1 - i:
 					var q: Vector3 = c[0] + e1 * (float(i) / n) + e2 * (float(j) / n)
 					var s: Array = lay.call(q)
-					var nrm: Vector3 = ((s[3] as Vector3) + s[1] * hv).cross((s[2] as Vector3) + s[1] * hu).normalized()
+					var nrm: Vector3 = ((s[3] as Vector3) + s[1] * hv).cross((s[2] as Vector3) + s[1] * hu).normalized().lerp(facing, FLATNESS).normalized()
 					grid[Vector2i(i, j)] = [s[0] + s[1] * q.z, nrm]
 			for i in n:
 				for j in n - i:
@@ -502,7 +523,7 @@ static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> Stand
 ## flat colour had on average and only adds detail.
 const FINISH_DIR := "res://assets/textures/gear/"
 const FINISHES := {
-	"plate": {"tile": 0.45, "albedo": 0.2385, "rough": 0.5363, "metal": 0.139, "chips": true},
+	"plate": {"tile": 0.45, "albedo": 0.2385, "rough": 0.5363, "metal": 0.139, "chips": true, "relief": 0.45},
 	"fabric": {"tile": 0.12, "albedo": 0.2222, "rough": 0.8938, "metal": 0.0},
 	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
 	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
@@ -522,7 +543,7 @@ const FINISHES := {
 ## Its alpha is how much of the metal shows through at most: a chip keeps a
 ## little of the paint's shade. Dark paints wear less (`chip_strength`):
 ## any metal shows against black, so full wear there reads as speckle.
-const CHIP_COLOR := Color(0.5, 0.51, 0.52, 0.65)
+const CHIP_COLOR := Color(0.5, 0.51, 0.52, 0.33)
 ## Whether finishes are laid on (the "Fine surface detail" setting, off on
 ## the Low and Lowest picks: the flat colours then cost nothing).
 static var detail := true
@@ -541,6 +562,7 @@ static func dress_finish(m: StandardMaterial3D) -> void:
 	m.albedo_texture = _finish_tex[meta[0] + "/Color"] if on else null
 	m.normal_enabled = on
 	m.normal_texture = _finish_tex[meta[0] + "/NormalGL"] if on else null
+	m.normal_scale = float(def.get("relief", 1.0))
 	m.roughness_texture = _finish_tex[meta[0] + "/ORM"] if on else null
 	m.metallic_texture = m.roughness_texture
 	m.ao_enabled = on
