@@ -644,14 +644,16 @@ func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: Mesh
 	if surface != null and is_instance_valid(surface):
 		veil = Look.portal_through(place, surface, _lane_view.get_texture(), light, through_time)
 		if veil != null:
-			var me: Actor = base.player if base != null else (raid.player if raid != null else null)
-			veil.set("carry_body", me if me != null and is_instance_valid(me) else null)
+			var me: Variant = base.player if base != null else (raid.player if raid != null else null)
+			veil.set("carry_body", me if is_instance_valid(me) else null)
 	if veil == null:
 		veil = Look.portal_veil(place, Look.PortalVeil.IN, at, size, _lane_view.get_texture(), light, plunge_time)
 	if veil == null:
 		go.call()
 		return
 	_veil = veil
+	if base_hud != null and is_instance_valid(base_hud):
+		base_hud.passing = true
 	veil.finished.connect(_plunged.bind(veil, go), CONNECT_ONE_SHOT)
 
 
@@ -665,6 +667,8 @@ func _plunged(veil: Node3D, go: Callable) -> void:
 	_cover.color.a = 1.0
 	_cover.visible = true
 	(_cover.material as ShaderMaterial).set_shader_parameter("flare", 0.9)
+	if base_hud != null and is_instance_valid(base_hud):
+		base_hud.passing = false
 	go.call()
 
 
@@ -954,7 +958,7 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base.plan_used.connect(open_bench.bind("plan"))
 	base.war_used.connect(open_bench.bind("war"))
 	base.war_portal_requested.connect(_on_war_portal)
-	base.portal_entered.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
+	base.portal_entered.connect(func(destination: String) -> void: walk_through_portal.call_deferred(destination))
 	base.player_replaced.connect(func(_actor: Actor) -> void: _attach_base_view())
 	if not base.read_only:
 		base.target_hit.connect(_tour_event.bind("target"))
@@ -1741,8 +1745,14 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return
+	if _through_sign_out_ring(result, _go_after_solo.bind(result)):
+		return
 	# Leave a beat so the player sees what happened before going home.
 	await get_tree().create_timer(1.0).timeout
+	_go_after_solo(result)
+
+
+func _go_after_solo(result: Dictionary) -> void:
 	# Through a portal out of the world to somewhere else: the gear is home,
 	# and the trip goes on from the base as if through a portal opened there,
 	# all in one ride down the lane.
@@ -1949,38 +1959,109 @@ func _on_portal_requested(destination: String) -> void:
 			raid.player.notice.emit(why)
 
 
+## Walked into an open squad portal to `destination`: through the ring you
+## stepped into (the nearest one going there), then on.
+func walk_through_portal(destination: String) -> void:
+	go_through_portal(destination, _ring_to(destination))
+
+
+## The open squad portal to `destination` nearest you, within a few steps, or
+## null. In your base that is the base's; in a world, any the raid keeps.
+func _ring_to(destination: String) -> Portal:
+	var rings: Array = raid.portals if raid != null else ([base.portal] if base != null else [])
+	# Signed out online, the server has taken your body: it may be freed.
+	var me: Variant = raid.player if raid != null else (base.player if base != null else null)
+	var from := Vector3.INF
+	if is_instance_valid(me) and (me as Actor).is_inside_tree():
+		from = (me as Actor).global_position
+	elif get_viewport().get_camera_3d() != null:
+		from = get_viewport().get_camera_3d().global_position
+	var best: Portal = null
+	var best_gap := 5.0
+	for found: Variant in rings:
+		if not is_instance_valid(found) or (found as Portal).destination != destination:
+			continue
+		var gap := (found as Portal).global_position.distance_to(from)
+		if gap < best_gap:
+			best_gap = gap
+			best = found
+	return best
+
+
+## The way in through the squad portal `ring`, then `go`.
+func _plunge_ring(ring: Portal, to: WorldDef, go: Callable) -> void:
+	_plunge(ring.surface.global_position, ring.ring_radius, to, go, ring.surface)
+
+
+## A sign-out that ended by walking into the portal it kept open for you, on
+## to somewhere else: the way in plays through that ring, then `go`. False
+## when it ended any other way.
+func _through_sign_out_ring(result: Dictionary, go: Callable) -> bool:
+	var door := str(result.get("door", ""))
+	if result.get("outcome", "") != "left" or not Portal.goes_on(door):
+		return false
+	var ring := _ring_to(door)
+	if ring == null:
+		return false
+	_plunge_ring(ring, Worlds.social_world() if door == Portal.PLAZA else Worlds.get_world(door), go)
+	return true
+
+
 ## Walked through a squad portal: off to `destination` (a world id or the
 ## arena's), landing at its gate outpost (`Raid.PORTAL_DROP`). From your own
 ## base solo that starts the world here; online it deploys on the server,
 ## by way of that world's session when it is another one. `Portal.PLAZA`
 ## goes out of your base the way its door does, and `Portal.HOME` from the
 ## plaza goes home the way its lift does. (A portal home out in a
-## world is a sign-out, which ends in `_return_to_lobby`.)
-func go_through_portal(destination: String) -> void:
+## world is a sign-out, which ends in `_return_to_lobby`.) Given the `ring`
+## you walked into, a trip that can go plays its way in first, through that
+## ring (`_plunge`); a refused one plays none.
+func go_through_portal(destination: String, ring: Portal = null) -> void:
+	var again := go_through_portal.bind(destination)
 	if destination == Portal.PLAZA:
 		if raid == null and base != null and not base.read_only:
-			_on_base_door()
+			if ring != null:
+				_plunge_ring(ring, Worlds.social_world(), _on_base_door.bind(true))
+			else:
+				# Already between places (`_home_then_portal`): no door to
+				# walk up to under the lane.
+				_on_base_door(true)
 		return
 	if destination == Portal.HOME:
-		if net != null and raid != null and raid.world.safe_zone:
-			open_home_base()
+		if net != null and raid != null and raid.world.safe_zone and not _home_route().is_empty():
+			if ring != null:
+				_plunge_ring(ring, null, again)
+			else:
+				open_home_base()
 		return
 	if destination == Arena.ArenaVenue.ID:
-		open_arena()
+		if ring != null and not LaunchScope.holds("arena"):
+			_plunge_ring(ring, null, again)
+		else:
+			open_arena()
 		return
 	var world := Worlds.get_world(destination)
 	if world == null or world.safe_zone or _tour_refuses(world):
 		return
+	var lobby := net != null and raid == null and hub.in_lobby() and net.world_id == destination
+	var way := _route(destination) if net != null and not lobby else []
+	var goes := (raid == null and base != null and not base.read_only) if net == null else (lobby or not way.is_empty())
+	if goes and ring != null:
+		_plunge_ring(ring, world, again)
+		return
 	var drop := _take_landing(destination)
 	if net == null:
-		if raid == null and base != null and not base.read_only:
+		if goes:
 			_lane_trip("Travelling to %s..." % world.display_name, world, start_raid.bind(destination, drop))
 		return
-	if raid == null and hub.in_lobby() and net.world_id == destination:
-		hub.set_online_status("Deploying...")
+	if lobby:
+		# Your base is this world's lobby: down the lane from it, as through
+		# a gate (a refusal brings you back, `lobby_error`).
+		_gate_deploy = true
+		_show_travel("Travelling to %s..." % world.display_name, world)
 		net.deploy(drop)
+		_expect_arrival()
 		return
-	var way := _route(destination)
 	if way.is_empty():
 		var why := "%s is not running on this server." % world.display_name
 		if base_hud:
@@ -3384,7 +3465,7 @@ func _try_join() -> void:
 	net.base_gear_changed.connect(_on_base_gear_changed)
 	net.base_portal_opened.connect(_on_base_portal)
 	net.base_visit_elsewhere.connect(_on_base_visit_elsewhere)
-	net.portal_travel.connect(func(destination: String) -> void: go_through_portal.call_deferred(destination))
+	net.portal_travel.connect(func(destination: String) -> void: walk_through_portal.call_deferred(destination))
 	phone.set_session(net)
 	if ahead == null:
 		var err := net.join(_join_address, _join_port)
@@ -4190,6 +4271,8 @@ func _on_online_finished(result: Dictionary) -> void:
 	_contract_news(result)
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
+		return
+	if _through_sign_out_ring(result, _return_to_lobby.bind(result)):
 		return
 	# Abandoned on the watch, or signed out: home after a beat.
 	await get_tree().create_timer(1.0).timeout

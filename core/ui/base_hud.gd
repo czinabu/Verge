@@ -35,6 +35,8 @@ var tour_hint := ""
 var tag: Label3D
 
 var _prompt: Label
+## Going through a portal (`Main._plunge`): no prompt over the way in.
+var passing := false
 var _notice: Label
 var _notice_left := 0.0
 ## The aiming mark in the middle of the screen (`core/ui/crosshair.gd`), as
@@ -121,8 +123,10 @@ func _process(delta: float) -> void:
 	# On a vehicle, F gets you off, so nothing else is offered (as in `Hud`).
 	var target := base.player.find_interactable() if base.player.vehicle == null else null
 	var lines := describe(target)
-	_prompt.text = Hud.with_keys(lines[0]) if target != null else Hud.reload_prompt(base.player)
-	if _prompt.text == "" and not (controller != null and controller.wrist_raised):
+	if passing:
+		lines = ["", ""]
+	_prompt.text = "" if passing else Hud.with_keys(lines[0]) if target != null else Hud.reload_prompt(base.player)
+	if _prompt.text == "" and not passing and not (controller != null and controller.wrist_raised):
 		_prompt.text = tour_hint
 	_show_tag(target as HomeBase.Display, lines[1])
 	_update_wrist(delta)
