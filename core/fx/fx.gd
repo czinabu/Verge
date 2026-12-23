@@ -261,11 +261,27 @@ static var _dust_tex: GradientTexture2D
 static var _rng := RandomNumberGenerator.new()
 
 
-## A blade landing on a body: a white-hot streak along the cut (`along`,
-## the way the edge travels), a spray of sparks thrown on through the body
-## (`away`, from the striker), and a flash of light, all gone in a fifth of a
-## second. `weight` 0 is a light; a heavy (1, more for a two-hander) is
-## longer, brighter and throws more. Too far from the camera, skipped.
+static var _glint_mesh: ArrayMesh
+
+## Two thin diamonds crossed along -Z, a metre long: a glint that tapers to
+## nothing at both ends whichever way it is seen from.
+static func _glint() -> ArrayMesh:
+	if _glint_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side: Vector3 in [Vector3(0.011, 0, 0), Vector3(0, 0.011, 0)]:
+			for v: Vector3 in [Vector3(0, 0, -0.5), side, -side, Vector3(0, 0, 0.5), -side, side]:
+				st.add_vertex(v)
+		_glint_mesh = st.commit()
+	return _glint_mesh
+
+
+## A blade landing on a body (`at`, where its edge is drawn): a thin glint
+## along the cut (`along`, the way the edge travels), a spray of sparks
+## thrown on through the body (`away`, from the striker) and a flicker of
+## light, all gone in a fifth of a second. The path of the blow itself is the
+## blade's own trail (`BladeTrail`). `weight` 0 is a light; a heavy (1, more
+## for a two-hander) throws more. Too far from the camera, skipped.
 static func slash(parent: Node, at: Vector3, along: Vector3, away: Vector3, color: Color, weight := 0.0) -> void:
 	if _headless(parent):
 		return
@@ -275,23 +291,20 @@ static func slash(parent: Node, at: Vector3, along: Vector3, away: Vector3, colo
 	along = along.normalized() if along.length() > 0.01 else Vector3.RIGHT
 	away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
 	var size := 1.0 + weight * 0.5
-	# The streak: thin and bright, snapping out along the cut, then thinning.
-	var length := 0.7 * size
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.035, 0.035, 1.0)
-	var mat := shot_material(Color(1.0, 0.95, 0.85), 1.0)
-	mesh.material = mat
+	var length := 0.42 * size
+	var mat := shot_material(Color(1.0, 0.95, 0.85), 0.99)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var streak := MeshInstance3D.new()
-	streak.mesh = mesh
+	streak.mesh = _glint()
+	streak.material_override = mat
 	streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(streak)
-	var up := Vector3.RIGHT if absf(along.y) > 0.99 else Vector3.UP
-	streak.look_at_from_position(at - along * length * 0.15, at + along, up)
-	streak.scale = Vector3(1.0, 1.0, length * 0.3)
+	streak.look_at_from_position(at, at + along, Vector3.RIGHT if absf(along.y) > 0.99 else Vector3.UP)
+	streak.scale = Vector3(1.0, 1.0, length * 0.4)
 	var tween := streak.create_tween()
-	tween.tween_property(streak, "scale", Vector3(1.0, 1.0, length), 0.05).set_ease(Tween.EASE_OUT)
-	tween.tween_property(streak, "scale", Vector3(0.15, 0.15, length * 1.15), 0.12)
-	tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.12)
+	tween.tween_property(streak, "scale", Vector3(0.8, 0.8, length), 0.04).set_ease(Tween.EASE_OUT)
+	tween.tween_property(streak, "scale", Vector3(0.1, 0.1, length * 1.1), 0.08)
+	tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.08)
 	tween.tween_callback(streak.queue_free)
 	# The sparks: short hot shards flung on through and out along the cut.
 	for i in int(6 + weight * 4):
@@ -315,8 +328,9 @@ static func slash(parent: Node, at: Vector3, along: Vector3, away: Vector3, colo
 	# A short flash of light on the two of them.
 	var light := OmniLight3D.new()
 	light.light_color = color
-	light.light_energy = 3.0 + weight * 2.0
-	light.omni_range = 2.0
+	# Faint: stronger, it washed the whole struck body out to pale orange.
+	light.light_energy = 0.25 + weight * 0.2
+	light.omni_range = 1.2
 	light.shadow_enabled = false
 	parent.add_child(light)
 	light.global_position = at - away * 0.2

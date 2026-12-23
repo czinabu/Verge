@@ -303,9 +303,11 @@ OVERHEAD["keys"]["arm"] = [
 	# The high guard: the upper arm up, the hand over the head, the blade
 	# up and back.
 	_arm(9, ((0.5, 0.85, 0.0), (-0.2, 0.2, 0.95), (0.05, 0.6, 0.8)), "out2"),
-	_arm(11, ((0.3, 0.75, -0.6), (0.05, 0.9, -0.4), (0.0, 0.85, -0.5)), "in"),
+	# Over the top at an even pace: eased in to both of these keys the hand
+	# stopped and started, and threw the wrist over in one frame.
+	_arm(11, ((0.3, 0.75, -0.6), (0.05, 0.9, -0.4), (0.0, 0.85, -0.5)), "linear"),
 	# Straight down the middle, the arm long at the hit.
-	_arm(13, ((0.2, 0.1, -0.97), (-0.05, -0.05, -1.0), (0.0, 0.2, -0.98)), "in"),
+	_arm(13, ((0.2, 0.1, -0.97), (-0.05, -0.05, -1.0), (0.0, 0.2, -0.98)), "linear"),
 	_arm(15, ((0.12, -0.3, -0.95), (-0.05, -0.3, -0.95), (0.0, -0.1, -1.0)), "out"),
 	_arm(18, ((0.1, -0.6, -0.8), (-0.05, -0.55, -0.83), (0.0, -0.45, -0.9)), "out2"),
 	_arm(28, ARM_READY),
@@ -413,7 +415,9 @@ OPENER = {
 			_arm(14, ((0.1, -0.1, -1.0), (0.3, 0.1, -0.95), (0.45, 0.35, -0.82)), "in"),
 			_arm(16, ((0.35, 0.05, -0.93), (0.65, 0.3, -0.7), (0.75, 0.5, -0.43)), "out"),
 			# Flung out high past the right shoulder.
-			_arm(20, ((0.6, 0.1, -0.75), (0.75, 0.5, -0.4), (0.75, 0.65, 0.1)), "out2"),
+			# (The point never behind the hand: from there the forearm had to
+			# turn half round in one frame to bring it back to ready.)
+			_arm(20, ((0.6, 0.1, -0.75), (0.75, 0.5, -0.4), (0.6, 0.75, -0.2)), "out2"),
 			_arm(26, ((0.5, -0.55, -0.65), (0.35, 0.3, -0.88), (0.3, 0.55, -0.78))),
 			_arm(32, ARM_READY),
 		],

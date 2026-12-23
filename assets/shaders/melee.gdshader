@@ -1,27 +1,37 @@
 shader_type spatial;
-// Melee weapons, restyled as tech: the pack model's light parts (blades,
-// heads) become machined alloy with an energy edge, mid greys (guards,
-// fittings) dark gunmetal, and the rest (wood, leather, wraps) black polymer
-// with thin glowing seams. Look picks the part from the model's own color
-// (`part`), so any pack model works. Grime is projected in object space like
-// gear.gdshader.
+// Melee weapons: blades and heads (`part` 1) of brushed steel, fittings
+// (0.5) of dark gunmetal and grips (0) of black wrap, worn on the corners
+// and dirty in the seams the way our own guns are (gun_surface.gdshader).
+// The energy is a thin hot line on the cutting edge and nothing else. Our own
+// models bring an atlas of what is near a corner, a seam or the edge
+// (`mapped`, `tools/blender/melee.py`); a part built in code has none and
+// takes its edge from its own box.
 
-uniform sampler2D base_tex : source_color, hint_default_white;
-uniform vec3 base_color : source_color = vec3(1.0);
+// The model's own atlas (UV): red near a corner, green open to the air,
+// blue near the cutting edge (1 on it, 0 from CUT_REACH away).
+uniform sampler2D wear_map : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform bool mapped = false;
+// The grain our own guns share (`Look.GUN_DETAIL`).
+uniform sampler2DArray detail_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+global uniform float gear_detail = 1.0;
 uniform vec3 energy_color : source_color = vec3(0.3, 0.85, 1.0);
 uniform float energy = 1.0;
 // 1 for an edge (alloy), 0.5 for a fitting (gunmetal), 0 for a grip (polymer).
 uniform float part = 1.0;
-uniform sampler2D grime_albedo : source_color, repeat_enable;
-uniform sampler2D grime_rough : hint_default_white, repeat_enable;
-uniform float grime_scale = 2.0;
-uniform float wear = 0.4;
-// Seam bands on the grip per object-space unit (Look sets it so there are
-// a few per meter), and how fast the glow pulses.
-uniform float seam_scale = 6.0;
+// How much of the finish is gone (0 as issued, 1 a wreck), and how much dirt
+// sits in the seams.
+uniform float wear = 0.35;
+uniform float grime = 0.35;
+// Object-space units a metre, so grain and edge keep their size.
+uniform float unit = 1.0;
+// The lit edge: how wide its core is and how far its heat reaches into the
+// steel (metres), and how bright each is.
+uniform float edge_core = 0.0009;
+uniform float edge_heat = 0.002;
+uniform float core_glow = 1.1;
+uniform float heat_glow = 0.1;
 uniform float pulse_speed = 2.2;
-// How brightly the outline glows where the surface turns from the view.
-uniform float rim_glow = 0.7;
+const float CUT_REACH = 0.012;
 // The part's own object-space bounds, so the energy edge can run along the
 // outer edges of a flat blade whatever the angle it is seen from.
 // `edge_axis` is the mesh axis the blade is wide along (Look.blade_axes),
@@ -32,7 +42,7 @@ uniform vec3 box_max = vec3(1.0);
 uniform int edge_axis = -1;
 // The blade's thin axis (the flat's normal), from Look.blade_axes.
 uniform int flat_axis = -1;
-// The mesh axis that runs up the weapon, which the grip's seams ring.
+// The mesh axis that runs up the weapon: the steel is brushed along it.
 uniform int length_axis = 1;
 
 // Folding away (Look.set_extend): at `extend` 0 the part of the mesh more
@@ -77,51 +87,87 @@ void vertex() {
 	onrm = NORMAL;
 }
 
+// Axes picked by a dot product, never a dynamic index (some Vulkan drivers
+// cannot compile one).
+vec3 axis_of(int i) {
+	return vec3(float(i == 0), float(i == 1), float(i == 2));
+}
+
 void fragment() {
-	vec3 w = pow(abs(normalize(onrm)), vec3(4.0));
-	w /= (w.x + w.y + w.z);
-	vec3 p = opos * grime_scale;
-	vec3 gcol = texture(grime_albedo, p.zy).rgb * w.x + texture(grime_albedo, p.xz).rgb * w.y + texture(grime_albedo, p.xy).rgb * w.z;
-	float grough = texture(grime_rough, p.zy).r * w.x + texture(grime_rough, p.xz).r * w.y + texture(grime_rough, p.xy).r * w.z;
-	float edge_part = step(0.75, part);
-	float fitting = step(0.25, part) * (1.0 - edge_part);
-	float g = dot(gcol, vec3(0.333));
-	float scuff = smoothstep(0.35, 0.15, grough) * wear;
+	bool steel = part > 0.75;
+	bool fitting = !steel && part > 0.25;
+	vec3 col = steel ? vec3(0.4, 0.41, 0.43) : (fitting ? vec3(0.05, 0.055, 0.063) : vec3(0.022, 0.022, 0.024));
+	float metal = steel ? 1.0 : (fitting ? 0.85 : 0.0);
+	float rough = steel ? 0.3 : (fitting ? 0.4 : 0.85);
+	vec3 own = mapped ? texture(wear_map, UV).rgb : vec3(0.0, 1.0, 0.0);
 
-	vec3 alloy = vec3(0.6, 0.64, 0.7) * mix(0.85, 1.1, g);
-	vec3 gunmetal = vec3(0.2, 0.21, 0.24) * mix(0.85, 1.15, g);
-	vec3 polymer = vec3(0.06, 0.065, 0.075) * mix(0.8, 1.3, g);
-	ALBEDO = mix(mix(polymer, gunmetal, fitting), alloy, edge_part) * (1.0 - scuff * 0.3);
-	METALLIC = mix(mix(0.3, 0.85, fitting), 0.95, edge_part);
-	ROUGHNESS = clamp(mix(mix(0.6, 0.35, fitting), 0.2, edge_part) + scuff * 0.25, 0.0, 1.0);
-
-	// Energy edge: the blade glows where its surface turns away from the
-	// view, which traces its edges and outline whatever the model.
-	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.0);
-	float pulse = 0.8 + 0.2 * sin(TIME * pulse_speed + dot(opos, vec3(float(length_axis == 0), float(length_axis == 1), float(length_axis == 2))) * seam_scale * 0.5);
-	// The cutting edge: the outer tenth of the part's width, either side.
-	float cutting = 0.0;
-	if (edge_axis >= 0) {
-		// Axes picked by a dot product, never a dynamic index (some Vulkan
-		// drivers cannot compile one).
-		vec3 ax = vec3(float(edge_axis == 0), float(edge_axis == 1), float(edge_axis == 2));
+	// How far this spot is from the cutting edge, in metres.
+	float edge = 1.0;
+	if (mapped) {
+		edge = (1.0 - own.b) * CUT_REACH + step(own.b, 0.03);
+	} else if (steel && edge_axis >= 0) {
+		vec3 ax = axis_of(edge_axis);
 		float half_w = max(dot(box_max - box_min, ax) * 0.5, 1e-4);
-		float across = abs(dot(opos - (box_max + box_min) * 0.5, ax)) / half_w;
-		cutting = smoothstep(0.8, 0.97, across);
-		// A curved blade's edge is not at the ends of its box, so also light
-		// any face that turns away from the flat of the blade.
-		vec3 flat_n = vec3(float(flat_axis == 0), float(flat_axis == 1), float(flat_axis == 2));
-		cutting = max(cutting, smoothstep(0.75, 0.95, 1.0 - abs(dot(normalize(onrm), flat_n))) * 0.8);
+		edge = max(half_w - abs(dot(opos - (box_max + box_min) * 0.5, ax)), 0.0) / unit;
 	}
-	// A faint charge across the whole edge part and a bright cutting edge;
-	// the flat of the blade stays machined alloy (the weapon pass: light in
-	// trim, never a whole part aglow, like the guns' finish).
-	vec3 glow = energy_color * (0.04 + rim * rim_glow + cutting * 2.4) * edge_part * pulse;
-	// Seams: thin bright bands around grips and fittings.
-	vec3 len_n = vec3(float(length_axis == 0), float(length_axis == 1), float(length_axis == 2));
-	float band = abs(fract(dot(opos, len_n) * seam_scale) - 0.5);
-	float seam = smoothstep(0.43, 0.48, band) * (1.0 - edge_part);
-	glow += energy_color * seam * 1.6 * pulse;
+
+	if (gear_detail > 0.5) {
+		// The grain, laid flat the way each face mostly faces and brushed
+		// along the weapon.
+		vec3 along = axis_of(length_axis);
+		vec3 n = abs(onrm) * (1.0 - along);
+		vec3 side = n.x >= n.y && n.x >= n.z ? vec3(1.0, 0.0, 0.0) : (n.y >= n.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+		vec3 across = cross(side, along);
+		vec2 at = vec2(dot(opos, along), dot(opos, across)) / (unit * 0.1);
+		vec4 fine = texture(detail_map, vec3(at * (part < 0.25 ? 0.7 : 1.0), part < 0.25 ? 1.0 : 0.0));
+		float broad = texture(detail_map, vec3(at * 0.17 + 0.31, 2.0)).a;
+		col *= 1.0 + (fine.b - 0.5) * 1.1 + (broad - 0.5) * 0.07;
+		rough = clamp(rough + (0.5 - fine.b) * (steel ? 0.45 : 0.7) + (broad - 0.5) * (steel ? 0.05 : 0.18), 0.12, 1.0);
+
+		// Bare where it rubs: the corners, in bites.
+		float ease = steel ? 0.7 : (fitting ? 0.95 : 0.45);
+		float rub = pow(own.r, 2.5) + (broad - 0.5) * 0.3 + (fine.a - 0.5) * 0.3 - mix(1.3, 0.55, wear * ease);
+		float bare = smoothstep(0.0, 0.09, rub);
+		vec3 under = steel ? vec3(0.66, 0.66, 0.67) : (fitting ? vec3(0.2, 0.205, 0.215) : vec3(0.055, 0.055, 0.057));
+		col = mix(col, under * (0.75 + 0.5 * fine.b), bare);
+		rough = mix(rough, steel ? 0.24 : (fitting ? 0.38 : 0.6), bare);
+
+		// Freshly ground toward the edge, dull and stained on the flat.
+		if (steel && mapped) {
+			float honed = smoothstep(0.011, 0.007, edge);
+			float stain = smoothstep(0.55, 1.0, broad + (fine.a - 0.5) * 0.3) * wear * (1.0 - honed);
+			col = mix(col * mix(0.72, 1.12, honed), vec3(0.2, 0.19, 0.175), stain * 0.3);
+			rough = clamp(rough + mix(0.1, -0.06, honed) + stain * 0.12, 0.12, 1.0);
+			metal = mix(metal, 0.75, stain);
+		}
+
+		// Dirt: thick in the seams, a thin uneven film over the rest.
+		float seam = (1.0 - own.g) * (0.65 + 0.7 * fine.a);
+		float dirt = clamp((seam * 1.3 + smoothstep(0.55, 1.0, broad) * 0.08) * grime, 0.0, 0.85) * (1.0 - bare * 0.7);
+		col = mix(col, vec3(0.034, 0.029, 0.023), dirt);
+		rough = mix(rough, 0.92, dirt);
+		metal *= 1.0 - dirt * 0.8;
+		AO = mix(1.0, own.g, 0.7);
+
+		vec3 bump = (along * (fine.r - 0.5) + across * (fine.g - 0.5)) * (part < 0.25 ? 1.0 : 0.55);
+		NORMAL = normalize(NORMAL + normalize((MODEL_NORMAL_MATRIX * (onrm + bump))) - normalize(MODEL_NORMAL_MATRIX * onrm));
+	}
+	ALBEDO = col;
+	METALLIC = metal;
+	ROUGHNESS = clamp(rough, 0.12, 1.0);
+	SPECULAR = 0.5;
+
+	// The lit edge: a hairline that never falls under a pixel's width, so it
+	// is still there across a room, and a little heat behind it.
+	float pixel = length(vec2(dFdx(opos.x), dFdy(opos.x))) + length(vec2(dFdx(opos.y), dFdy(opos.y))) + length(vec2(dFdx(opos.z), dFdy(opos.z)));
+	pixel = min(pixel / unit, 0.01);
+	float line = 1.0 - smoothstep(edge_core, edge_core + max(pixel, 0.0004), edge);
+	float heat = exp(-edge / max(edge_heat, 1e-4)) * clamp(1.0 - edge / CUT_REACH, 0.0, 1.0);
+	float pulse = 0.9 + 0.1 * sin(TIME * pulse_speed + dot(opos, axis_of(length_axis)) / unit * 18.0);
+	vec3 glow = energy_color * (line * core_glow + heat * heat_glow) * pulse;
+	// The steel under the line gives way to it, so its colour is not washed
+	// out by the daylight on the metal.
+	ALBEDO *= 1.0 - clamp(line + heat * min(heat_glow, 1.0) * 0.6, 0.0, 0.9);
 	EMISSION = glow * energy;
 	float dist = length(VERTEX);
 	float storm_edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
