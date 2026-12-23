@@ -19,6 +19,7 @@ const PackModel := preload("res://core/visual/pack_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
 const Human := preload("res://core/visual/human.gd")
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
+const BeastAttack := preload("res://core/visual/beast_attack.gd")
 const Locomotion := preload("res://core/visual/locomotion.gd")
 const CreatureModel := preload("res://core/visual/creature_model.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
@@ -666,9 +667,6 @@ var _weapons_seen := 0
 var _wired := {}
 var _flash_left := 0.0
 var _materials: Array[ShaderMaterial] = []
-## A beast's own attack (`CreatureModel.attack`: its clip, marks and frame
-## rate), empty for any other body.
-var _creature_attack := {}
 var _skeleton: Skeleton3D
 var _head_bone := -2
 ## Breath in the cold (`_update_breath`): a puff of fog from the mouth every
@@ -922,6 +920,8 @@ var phone_screen: Material
 var locomotion: Node
 ## A person's hand-keyed melee clips (`MeleeClips`), null for any other body.
 var clips: Node
+## A beast's own blows (`BeastAttack`), null for any other body.
+var beast_attack: Node
 ## Keeps every joint in a person's range, the last step of each pose
 ## (`JointLimits`); null for a body whose rig it has no limits for.
 var joint_limits: JointLimits
@@ -984,8 +984,6 @@ func _ready() -> void:
 			_player.play(_anims[sized_in])
 			_player.advance(0.0)
 		_play("idle")
-	if _player and def.has("attack_clip"):
-		_wear_creature_attack(str(def["attack_clip"]))
 	look.stand_model(self, model, def["height"])
 	_body_scale = model.scale.y
 	if _player:
@@ -1062,6 +1060,16 @@ func _ready() -> void:
 		aim.name = "ArmAim"
 		aim.run = _aim_arm
 		skeleton.add_child(aim)
+	if skeleton and def.has("attack_set"):
+		var attack := BeastAttack.new()
+		attack.name = "BeastAttack"
+		attack.actor = actor
+		attack.skeleton = skeleton
+		add_child(attack)
+		if attack.setup(str(def["attack_set"])):
+			beast_attack = attack
+		else:
+			attack.queue_free()
 	if skeleton:
 		_setup_glide_pose(skeleton, def)
 		# Last of every hook: whatever the clips and hooks did, no joint
@@ -1398,6 +1406,8 @@ func _process(delta: float) -> void:
 		arm.step(step)
 	if clips != null:
 		clips.step(step)
+	if beast_attack != null:
+		beast_attack.step(step)
 
 
 ## The hand eased round (`JointLimits._steady_hand`): a blade in it goes with
@@ -1811,18 +1821,6 @@ func _update(delta: float) -> void:
 		_current = ""
 		_play("kick", _player.get_animation(_anims["kick"]).length / maxf(kick_time, 0.05))
 		_player.seek(0.0, true)
-	# A beast's attack is its own clip, held to its melee's timing: the
-	# windup it coils through is the one a parry is read from.
-	if not _creature_attack.is_empty():
-		var at := CreatureModel.attack_time(melee, _creature_attack["marks"], _creature_attack["fps"])
-		if at >= 0.0:
-			_attack_left = 0.0
-			_play("attack", 0.0)
-			_player.seek(at, true)
-			locomotion.stand_legs = false
-			return
-		if _current == "attack":
-			_current = ""
 	var airborne := is_airborne()
 	var moving_horiz := Vector2(actor.velocity.x, actor.velocity.z).length()
 	var standing_lunge := melee != null and melee.is_lunging() and melee.lunge_walk < 0.6
@@ -1836,13 +1834,18 @@ func _update(delta: float) -> void:
 	# Other melee weapons (katana, axe, hammer, knife, spears) only use the
 	# full-body legacy swing clip while standing still on foot; on the move,
 	# crouched, sliding or airborne, gait drives the legs cleanly underneath.
-	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left <= 0.0 \
-			and (clips == null or not clips.covers(melee)) \
+	# Played again as it runs out, not a frame later: that frame's gait
+	# threw the trunk round and back between two blows of a string.
+	if melee and melee.is_winding_up() and not melee.is_kicking() and _attack_left - delta <= 0.0 \
+			and (clips == null or not clips.covers(melee)) and beast_attack == null \
 			and not moving_attack and not actor.crouched and not actor.is_sliding() and not airborne:
 		_attack_left = 0.6
 		_current = ""
 		_play("attack", 1.3)
 	_attack_left -= delta
+	if _current == "attack" and melee != null and melee.swing_arc() >= 0.0:
+		# Never let go of in the middle of the blow, for the same reason.
+		_attack_left = maxf(_attack_left, 0.001)
 	if _attack_left > 0.0:
 		# The swing's clip is the old body's, its legs set wide: a blade
 		# swings over the relaxed stand's legs, and its footwork and stance
@@ -2994,6 +2997,19 @@ func _hang_at(part: Node3D, holder_name: String, bone_name: String, at: Vector3)
 	return _hang(part, holder_name, bone_name if bone >= 0 else "", offset, at, true)
 
 
+## Hangs a beast's forelimb on a bone of its own at `shoulder` (the actor's
+## space), so its blows swing it (`BeastAttack`); the walking skeleton has no
+## arms, so the bone is added under the chest, square to the beast.
+func _hang_forelimb(part: Node3D, holder_name: String, shoulder: Vector3) -> void:
+	var to_skeleton := (_skeleton.global_transform.affine_inverse() * actor.global_transform)
+	var at := to_skeleton * shoulder
+	var bone_name := "Fore.L" if at.x > 0.0 else "Fore.R"
+	if _skeleton.find_bone(bone_name) < 0:
+		var chest := _skeleton.get_bone_global_rest(_skeleton.find_bone("Chest"))
+		CreatureModel.add_bone(_skeleton, bone_name, "Chest", chest.affine_inverse() * Transform3D(Basis.IDENTITY, at))
+	_hang_at(part, holder_name, bone_name, Vector3.ZERO)
+
+
 ## Where a bone sits at rest, as the actor sees it.
 func _rest_at(bone_name: String) -> Vector3:
 	var bone := _skeleton.find_bone(bone_name)
@@ -3208,22 +3224,6 @@ func _update_lurk(delta: float) -> void:
 	_lurk_model.position.y = _lurk_base - _lurk_sink
 
 
-## Gives a beast its own attack clip (`CreatureModel.attack`), keyed on the
-## walking skeleton, in place of the skeleton's stock punch.
-func _wear_creature_attack(clip: String) -> void:
-	var found := CreatureModel.attack(clip)
-	if found.is_empty():
-		return
-	var library := _player.get_animation_library(&"")
-	if library == null:
-		library = AnimationLibrary.new()
-		_player.add_animation_library(&"", library)
-	if not library.has_animation(clip):
-		library.add_animation(clip, found["anim"])
-	_anims["attack"] = clip
-	_creature_attack = found
-
-
 ## A marsh beast's own body (DESIGN.md "Spore Marsh"), built round the
 ## walking skeleton of the skin's scene, whose own mesh is hidden: "stalker",
 ## "shellback" or "bloater". Rounded shapes, unlike the machines' blocks,
@@ -3334,7 +3334,7 @@ func _build_creature(kind: String) -> void:
 					var claw := _piece(arm, "Claw", horn, bone,
 							shoulder + Vector3((c - 1) * 0.03, -0.28, -0.24) * h / 1.6, Vector3(0.025, 0.16, 0.025) * h / 1.6)
 					claw.rotation.x = -2.2
-				_hang_at(arm, "Foreclaw" + ("L" if side < 0.0 else "R"), "Chest", Vector3.ZERO)
+				_hang_forelimb(arm, "Foreclaw" + ("L" if side < 0.0 else "R"), shoulder)
 			# Gill fans flared behind the skull, lit along their ribs, and a
 			# row of short spines down the tail.
 			var frill := Node3D.new()
@@ -3525,7 +3525,7 @@ func _build_creature(kind: String) -> void:
 					var hook := _piece(arm, "Claw", horn, bone,
 							shoulder + Vector3(side * 0.08 + (c - 1) * 0.05, -0.72, -0.3) * k, Vector3(0.04, 0.26, 0.04) * k)
 					hook.rotation.x = -2.0
-				_hang_at(arm, "Foreclaw" + ("L" if side < 0.0 else "R"), "Chest", Vector3.ZERO)
+				_hang_forelimb(arm, "Foreclaw" + ("L" if side < 0.0 else "R"), shoulder)
 			if kind == "brood_mother":
 				_brood_mother(trunk, skull, mid, k, ball, tube, horn, hide, fan, soft_glow, bone)
 			_creature_legs(hide, Vector2(0.2, 0.22), bone)
@@ -3718,7 +3718,7 @@ func _dune_burrower(at: Vector3, low: float, k: float, ball: SphereMesh, horn: C
 		var arm := Node3D.new()
 		var claw := _piece(arm, "Spade", ball, bone, Vector3(side * 0.44, low - 0.12, -0.55) * Vector3(k, 1.0, k), Vector3(0.2, 0.04, 0.24) * k)
 		claw.rotation = Vector3(0.2, side * 0.4, -side * 0.3)
-		_hang_at(arm, "BurrowerClaw" + ("L" if side < 0.0 else "R"), "Chest", Vector3.ZERO)
+		_hang_forelimb(arm, "BurrowerClaw" + ("L" if side < 0.0 else "R"), Vector3(side * 0.24, low, -0.45) * Vector3(k, 1.0, k))
 
 
 ## A brood mother (a keeper's body grown old and huge, `Look.SKINS`

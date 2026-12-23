@@ -2,9 +2,8 @@ extends RefCounted
 ## The wildlife sculpted in Blender (`CreatureModel`,
 ## `tools/blender/creatures`): every skin that names a model has it, worn on
 ## the robot skeleton its body already plays, every bind on a bone of it;
-## every attack clip a skin names is there with its marks in order; and a
-## beast's attack follows its melee's own timing, windup, blow and recovery,
-## so what a player reads is what is about to land.
+## and every attack clip a skin's set holds is there with its marks in order
+## (what a blow looks like on the body: `tests/beast_attack_tests.gd`).
 
 const CreatureModel := preload("res://core/visual/creature_model.gd")
 const SKELETON_SCENE := "res://assets/characters/Leela.glb"
@@ -19,16 +18,17 @@ static func run(t: Node) -> void:
 		if def.has("model"):
 			models += 1
 			t.check(CreatureModel.has_model(str(def["model"])), "'%s' has its sculpted model" % look)
-		if def.has("attack_clip"):
-			var clip: Dictionary = CreatureModel.attack(str(def["attack_clip"]))
-			t.check(not clip.is_empty(), "'%s' has its attack clip %s" % [look, def["attack_clip"]])
-			if not clip.is_empty():
-				var m: Dictionary = clip["marks"]
-				t.check(0 < int(m["lead"]) and int(m["lead"]) < int(m["hit"]) and int(m["hit"]) < int(m["follow_end"])
-						and int(m["follow_end"]) < int(m["ready"]),
-						"%s's marks run windup, blow, follow-through, ready" % def["attack_clip"])
-				t.check((clip["anim"] as Animation).length * float(clip["fps"]) >= float(m["ready"]) - 1.0,
-						"%s's clip lasts until it is back at ready" % def["attack_clip"])
+		for side: String in (["R", "L", "Over"] if def.has("attack_set") else []):
+			var name := "%s_%s" % [def["attack_set"], side]
+			var clip: Dictionary = CreatureModel.attack(name)
+			t.check(not clip.is_empty(), "'%s' has its attack clip %s" % [look, name])
+			if clip.is_empty():
+				continue
+			var m: Dictionary = clip["marks"]
+			t.check(0 < int(m["lead"]) and int(m["lead"]) < int(m["hit"]) and int(m["hit"]) < int(m["follow_end"])
+					and int(m["follow_end"]) < int(m["ready"]), "%s's marks run windup, blow, follow-through, ready" % name)
+			t.check((clip["anim"] as Animation).length * float(clip["fps"]) >= float(m["ready"]) - 1.0,
+					"%s's clip lasts until it is back at ready" % name)
 	t.check(models >= 10, "the marsh's beasts and the feral all name a sculpted model (%d)" % models)
 
 	# Worn on the skeleton: one skinned mesh, every bind on one of its bones.
@@ -56,10 +56,3 @@ static func run(t: Node) -> void:
 			for i in body.get_surface_override_material_count():
 				body.set_surface_override_material(i, null)
 	root.free()
-
-	# The clip follows the melee's phases.
-	var marks := {"lead": 12, "hit": 16, "follow_end": 22, "ready": 34}
-	t.check(CreatureModel.attack_time(null, marks, 30.0) < 0.0, "no melee, no attack pose")
-	var melee := MeleeWeapon.new()
-	t.check(CreatureModel.attack_time(melee, marks, 30.0) < 0.0, "a melee at rest holds no attack pose")
-	melee.free()

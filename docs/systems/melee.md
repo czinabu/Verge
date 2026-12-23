@@ -243,16 +243,34 @@ date in the same PR.
   changes when a blow lands, cancels or can be parried.
 - A beast's attack is the same kind of clip, keyed on the walking
   skeleton every beast rides (`tools/blender/creatures/attacks.py`,
-  `creature_attacks.glb`): the stalker rears and lunges claws first, the
-  shellback lowers its head and rams, the lurker coils and snaps, the
-  bloater sways back and slaps, the brood keeper raises its hooks and
-  drags them down. Each holds a windup the player can read: the clip's
-  "lead" is drawn over the melee's windup (`windup_coil`), its blow and
-  follow-through over the swing (`MeleeClips.swing_frame`), its return
-  over the recovery (`CreatureModel.attack_time`), and a feint lets go of
-  the pose. A skin names its clip with "attack_clip"; check with
-  `tests/creature_model_tests.gd` and by eye with
-  `visual_check.tscn -- <dir> --creatures-only --move attack --at 0.6`.
+  `creature_attacks.glb`), three to a set: from the right, from the left
+  and the heavy's ("Claw_R", "Claw_L", "Claw_Over"). The stalker, the
+  broodlings, the feral and the hound rake with their claws; the shellback,
+  the elder and the magma crawler ram; the lurker, the drowned and the
+  burrower coil and snap; the keeper and the brood mother drag their hooks;
+  the bloater slaps. A skin names its set with "attack_set". Forelimbs have
+  bones of their own (`tools/blender/creatures/forelimbs.py`,
+  `CreatureModel._add_bones`), turned by the clip's "arms" marks.
+- `BeastAttack` (`core/visual/beast_attack.gd`) shows them, as a layer over
+  the animation player, never a clip played on it: held at a frame there a
+  clip's blend never moved on, and a beast on its feet attacked without
+  moving at all. Every pose it picks the clip by the side the blow comes
+  from and the frame by the melee's own state: "lead" is drawn over the
+  windup (`windup_coil`), the blow over the swing (`MeleeClips.swing_frame`),
+  and the recovery goes on from the frame the blow got to and plays out. A
+  new blow blends in from the pose shown and a feint eases back. On the move
+  the gait has the legs. Check with `tests/beast_attack_tests.gd`, by the
+  numbers with `anim_bench.tscn -- --foes all`, and by eye with
+  `visual_check.tscn -- <dir> --foe-melee-only foes=stalker move=combo`.
+- The sword clips' weapon arm is keyed by the upper arm's, forearm's and
+  blade's ways, and how the forearm is turned about its length is worked out
+  over the whole clip at once (`keyer._turn_hands`): a blade lying along the
+  forearm says nothing about it, and decided frame by frame the hand flipped
+  over at a thrust's hit. An arm thrown from down to up needs a key on the
+  way, out past the side, or the elbow swings round the shoulder in a frame.
+- A knife held reversed turns over in the fingers as a blow starts and back
+  after it (`WeaponArm.turn_over_time`, done before the quickest cut
+  starts), the wrist following, never thrown round in a frame.
 - The Marsh
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over
