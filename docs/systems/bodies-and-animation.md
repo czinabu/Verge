@@ -951,14 +951,11 @@ date in the same PR.
   stage lifts the suit out along itself where `gear_at` says, with the
   skin, so they can never come loose from the body, and the same model is
   drawn in both views. Every human body carries a canonical Y-up `Root`
-  (`Transform3D.IDENTITY` at rest) and 6 leaf limb twist bones
-  (`UpperArmTwist.L/R`, `LowerArmTwist.L/R`, `UpperLegTwist.L/R`, built by
-  `tools/human_rig/upgrade_rig.py`): `JointLimits.apply_twist_bones` drives
-  distal forearm pronation follow and proximal upper-arm/thigh counter-twist
-  every frame at all distances (even past `joint_limit_range`), while
+  (`Transform3D.IDENTITY` at rest) and the limbs' helper bones ("How the
+  skin follows the limbs" below), while
   `Locomotion._turn_spine` distributes trunk lean across `Abdomen`/`Torso`/`Chest`
   instead of hinging solely on `Abdomen`. `tests/skeleton_twist_tests.gd`
-  verifies the skeleton layout, `CUSTOM0`, twist driver, and bracer mounting.
+  verifies the skeleton layout, `CUSTOM0`, the helper bones and bracer mounting.
   `ActorSkin._update_suit_gear` turns each off where
   something is worn over it (`suit_gear_on`): a frame hides all three, a
   helmet the collar and hood, a flight rig the hood. Any new thing worn at
@@ -994,17 +991,22 @@ date in the same PR.
 - Modelled clothes (`core/visual/clothes.gd`, December 2026). This
   replaces the earlier rule of one painted suit and no loose clothes: an
   outfit may now have a shape of its own, folds, hems, pockets, laces and
-  soles. It is a pilot of one outfit, "Field kit" (`Field`: a jacket,
-  cargo trousers and combat boots), on Builds A and B; the rest of the
-  wardrobe stays drawn until Caleb has judged it in play. While it is a
-  pilot it is a free starter outfit. Rules:
+  soles. Modelled so far (`Clothes.MODELLED`): "Field kit" on all four
+  builds (Caleb judged its pilot in play and said to go on), and the
+  free starter outfits Hoodie and Homesteader (Builds A and C), Rigger
+  (B and D) and Street (all four, `Casual_2` and `Casual`). The bought
+  outfits, Drifter and Scout stay drawn until they are modelled. Rules:
+  - A top ends at the waist, over the trousers' belt or waistband, never
+    down on the hips (Caleb's correction on the pilot): `field.py` `HEM`.
   - A modelled part takes the place of the body part it covers
     (`PartBody`, `PartLegs`, `PartFeet`): the body under it is not in the
     mesh, so skin can never come through, and a part stays one mesh and
     one surface, one draw, like the suit. What shows of the body (hands,
     the shirt at the neck) is in the mesh.
-  - It has the body's own skeleton, binds and weights, so clips, twist
-    bones and joint limits need nothing new. No cloth is simulated in the
+  - It has the body's own skeleton, binds and weights, so clips, helper
+    bones and joint limits need nothing new. Clothes sewn before a change to
+    the body's weights take the new ones from `tools/human_rig/reweight.tscn`
+    (its header has the commands), without being sewn again. No cloth is simulated in the
     game: the folds are settled once in Blender. It is the same model in
     first and third person, and changes no hitbox.
   - What each point is made of is in its vertex colour (`modelled_look` in
@@ -1015,17 +1017,23 @@ date in the same PR.
     frame, whose plates are fitted to the body) and "strapped" (the jacket
     flat over the back and shoulders, under a pack or a flight rig).
     `ActorSkin._fit_clothes` picks one. Anything new worn over the body
-    must be checked against them:
+    must be checked against them. Under a frame, trim and reflective tape
+    go plain (`suit_under`), or they show between the plates as torn strips.
+    Check with:
     `tools/armor_fit/clip_check.tscn -- --clothes Field` for frames (a
     holster's thigh strap meets the cloth between the legs, which does not
     show), `--clothes-only worn` and `move` by eye.
   - Budget up close: 12,500 triangles for a top with its hands, 6,000 for
     trousers, 7,500 for boots, with coarser levels baked in
     (`tests/clothes_tests.gd`).
-  - Only for players for now: `Human.random` leaves modelled outfits out of
-    crowds. A build it is not made for (C and D) wears the outfit's
-    `SUIT_STYLES` line, so every modelled outfit still needs one, and lines
-    in `SUITS`, `SUIT_GEAR`, `BOOTS` and `HAIR`.
+  - Only for players for now: a look from `Human.random` or `for_name` (a
+    crowd's, a bot's) is marked "drawn" and wears the outfit's
+    `SUIT_STYLES` line, and `player_look` takes the mark off. So every
+    modelled outfit still needs that line, and lines in `SUITS`,
+    `SUIT_GEAR`, `BOOTS` and `HAIR`.
+  - What a new outfit is cut from is in `tools/clothes/field.py` (the
+    shells, boots and fits) and `starter.py` (bands, zips, strips, hood,
+    collars, trainers); a new one is a function that puts them together.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
     Make them again whenever the bodies, their weights or `suit_shape.gd`
     change. Compare with the drawn suit: `visual_check.tscn -- <dir>
@@ -1146,6 +1154,41 @@ the server. Tests: `tests/momentum_tests.gd`.
   `FlightRig` number is as it was.
 - The vertical is not part of this: gravity, the jump, a rig's lift and an
   updraft's rise (added for the move, taken off after it) are as they were.
+
+## How the skin follows the limbs
+
+A mesh hung on nothing but the bones a clip turns caves in where a joint
+folds and wrings like a cloth where a limb turns about its length. So the
+bones the clips and hooks turn are joined by 24 helper bones that only the
+skin hangs on. They are leaves, no clip has a track for them (`Look`'s clip
+trim drops any it finds), nothing may pose or parent to them but
+`JointLimits.apply_helper_bones`, which places them last of all, at every
+distance.
+
+- `UpperArmHalf`, `LowerArmHalf`, `UpperLegHalf` and `LowerLegHalf` sit at
+  the shoulder, elbow, hip and knee, and make half the joint's swing. The
+  skin in the fold hangs on them, which keeps the limb's thickness there.
+- The `...Twist...` bones lie down each segment and take a growing share of
+  its turn about its length: none at the shoulder, hip and knee, half
+  halfway down the upper arm, and the forearm's from none at the elbow to
+  all of it, with most of the hand's own turn, at the wrist
+  (`JointLimits.HELPERS`). A twist is read round the middle of the joint's
+  range, not round 0, so a forearm turned far over never flips.
+- Which skin hangs on which is worked out in
+  `tools/human_rig/limb_weights.py` from where a point lies along its limb.
+  `python3 tools/human_rig/upgrade_rig.py` puts the bones and the weights in
+  the four `body_*.glb`; `tools/human_rig/reweight.tscn` does the meshes
+  saved apart from them (the suits, `Clothes`). Both only move weights:
+  the shape at rest, the other bones, clips and proportions stay, and
+  running them again is safe (a few points at the leg joints shift a little). The numbers in the Python table and
+  in `JointLimits.HELPERS` must agree.
+- Code that asks what part of the body a point belongs to must count a
+  helper bone as its limb: `JointLimits.limb_bone(name)`.
+- A hard piece worn on the forearm hangs on `LowerArmTwistC`, which turns
+  as the skin under it does.
+- `tests/skeleton_twist_tests.gd` skins the bodies in the hardest bends and
+  fails when a joint keeps less than `KEPT` of its thickness (`BENDS`).
+  See it: `visual_check.tscn -- <dir> --limb-shape-only [build=f]`.
 
 ## Joint limits
 

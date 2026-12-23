@@ -5078,7 +5078,8 @@ func _update_frame() -> void:
 		lay.append([_frame_parts[-1], "PartLegs", ["Hips", "Abdomen", "Torso"]])
 	for side: String in ["L", "R"]:
 		var out := -1.0 if side == "L" else 1.0
-		var bracer_bone := "LowerArmTwist." + side if _skeleton.find_bone("LowerArmTwist." + side) >= 0 else "LowerArm." + side
+		# Turned as the middle of the forearm is, which the skin under it follows.
+		var bracer_bone := "LowerArmTwistC." + side if _skeleton.find_bone("LowerArmTwistC." + side) >= 0 else "LowerArm." + side
 		for limb: Array in [["UpperArm." + side, "LowerArm." + side, build_pad(id, out, paint, build), Vector3(pad_offset.x * out, pad_offset.y, pad_offset.z)],
 				[bracer_bone, "Wrist." + side, build_bracer(id, out, paint, build), Vector3.ZERO],
 				["UpperLeg." + side, "LowerLeg." + side, build_tasset(id, out, paint, build), Vector3.ZERO],
@@ -5822,6 +5823,7 @@ func _wear_undersuit(style: Dictionary) -> void:
 			cloth = cloth.darkened(0.4)
 		mat.set_shader_parameter("suit_color", cloth)
 		mat.set_shader_parameter("suit_trim", style["accent"] if not style.is_empty() else own["trim"])
+		mat.set_shader_parameter("suit_under", 0.0 if style.is_empty() or feet else 1.0)
 		# The style stays; its second colour follows the paint. Under a
 		# frame it is the carrier's fabric: a style's own second shade of
 		# the dark undersuit can be near white (the pressure suit's side

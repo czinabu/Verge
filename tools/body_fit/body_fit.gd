@@ -100,6 +100,11 @@ func _measure(build: String) -> String:
 		if found != "":
 			player.play(found)
 			player.seek(0.0, true)
+			# The bones the limbs' skin follows, as the game places them.
+			var limits := JointLimits.new()
+			limits.setup(sk)
+			limits.apply_helper_bones(sk)
+			limits.free()
 			posed = {}
 			for bi in sk.get_bone_count():
 				posed[bi] = sk.get_bone_global_pose(bi)
@@ -204,7 +209,7 @@ func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D) -> Array:
 					p += w * ((pose[bind[0]] as Transform3D) * (bind[1] as Transform3D) * verts[k])
 					if w > bw:
 						bw = w
-						best = sk.get_bone_name(bind[0])
+						best = JointLimits.limb_bone(sk.get_bone_name(bind[0]))
 				at[k] = to_actor * p
 				owner[k] = best.trim_suffix(".L").trim_suffix(".R")
 			if index.is_empty():

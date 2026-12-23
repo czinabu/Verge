@@ -5342,6 +5342,8 @@ func _build_door() -> void:
 		# Just the portal: a standing oval of moving light, no frame round it.
 		_door_sheet = Look.portal_surface(Vector2(2.0, 2.6), accent)
 		door.add_child(_door_sheet)
+		# Always open, and in a quiet room: a faint hum, only up close.
+		PortalSound.standing(door, Vector3.ZERO, 7.0, -21.0)
 	else:
 		var frame := Color(0.16, 0.17, 0.19)
 		door.add_child(_part(Vector3(2.7, 0.3, 0.36), Vector3(0, 1.45, 0), frame))

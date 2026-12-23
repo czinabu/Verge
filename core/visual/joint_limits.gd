@@ -235,8 +235,8 @@ const SWIVELS: Array[float] = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.57, -1.57,
 var swivel_cost := 0.15
 ## A limb bent less than this (radians) has no plane worth keeping.
 var hinge_from := deg_to_rad(12.0)
-## Safety-net joint limits active (`limit_enabled`) within 8 m; twist-bone
-## distribution still runs at every distance (`_apply_twist_bones`).
+## Whether the limits are kept (near bodies only); the helper bones are
+## placed at every distance (`apply_helper_bones`).
 var limit_enabled := true
 ## Off, nothing is changed: with `watch` it only measures, for the tests
 ## and the before-and-after views.
@@ -260,7 +260,7 @@ var kept := 0
 var _trunk: Array[Joint] = []
 var _limbs: Array[Limb] = []
 var _after: Array[Joint] = []
-var _twists: Array = []
+var _helpers: Array[Helper] = []
 var _root := -1
 ## The root's pose this keep, read once before anything changes.
 var _root_pose := Transform3D.IDENTITY
@@ -272,12 +272,18 @@ var _root_turn := Quaternion.IDENTITY
 var turn_leap := 26.0
 var turn_carry := 12.0
 var turn_settle := 0.05
+## The fastest (radians a second) what was left out is given back. It is
+## measured apart from the pose's own turn: taken together, giving back a
+## big leap was itself a leap, so it was put off again every frame and the
+## limb went on spinning about its length for as long as the pose held.
+var turn_give := 18.0
 ## The same for a hand's whole turn (`_steady_hand`), which a fast blow
 ## turns harder than any arm, and which hands may be eased, set by the skin
 ## (by limb: left, right, and the legs' unused).
 var hand_leap := 42.0
 var hand_carry := 14.0
 var hand_settle := 0.05
+var hand_give := 22.0
 var eased_hands: Array[bool] = [false, false, false, false]
 ## Called after a pose that eased a hand, to put what it holds back in it.
 var on_hand_eased := Callable()
@@ -313,7 +319,7 @@ func setup(skeleton: Skeleton3D, rig := "") -> bool:
 	_limbs = built[1]
 	_after = built[2]
 	_root = built[3]
-	_twists = _build_twists(skeleton)
+	_helpers = _build_helpers(skeleton, _limbs)
 	_passed.resize(_limbs.size())
 	_passed.fill(0.0)
 	_rolls.clear()
@@ -491,58 +497,113 @@ func _process_modification() -> void:
 		keep(skeleton)
 		spent_usec += Time.get_ticks_usec() - from
 		kept += 1
-	apply_twist_bones(skeleton)
+	apply_helper_bones(skeleton)
 	if hand_eased:
 		hand_eased = false
 		if on_hand_eased.is_valid():
 			on_hand_eased.call()
 
 
-## Drives the 6 deform twist bones (`UpperArmTwist`, `LowerArmTwist`,
-## `UpperLegTwist`) via swing-twist around bone +Y. Runs after clamping so
-## twist follows final arm/leg poses at all view distances.
-func apply_twist_bones(skeleton: Skeleton3D) -> void:
-	if _twists.is_empty():
-		return
-	for tw: Dictionary in _twists:
-		var t_idx: int = tw["twist"]
-		var d_idx: int = tw["driver"]
-		var d_rest: Quaternion = tw["driver_rest"]
-		var local_q := skeleton.get_bone_pose_rotation(d_idx)
-		var delta := (d_rest.inverse() * local_q).normalized()
-		var angle := clampf(_twist_y(delta), -float(tw["max_rad"]), float(tw["max_rad"]))
-		skeleton.set_bone_pose_rotation(t_idx, Quaternion(Vector3.UP, angle * float(tw["share"])))
+## Places the helper bones the limbs' skin follows (`tools/human_rig/
+## limb_weights.py` says which skin follows which), from where the pose left
+## each limb. Runs after the limits, at every view distance.
+##
+## A limb's bone turns from its rest by a swing (its length pointed another
+## way) and a twist (about its length). Its "Half" bone, at the joint, makes
+## half the swing and none of the twist, so skin over a bent elbow or knee
+## goes round it instead of caving in. Its "Twist" bones each make the whole
+## swing and a share of the twist, none of it at the top of the arm or
+## thigh, so the shoulder and hip are never wrung.
+func apply_helper_bones(skeleton: Skeleton3D) -> void:
+	for helper: Helper in _helpers:
+		var pose := skeleton.get_bone_pose_rotation(helper.bone)
+		var turn := helper.to_rest * pose
+		var twist := helper.mid + wrapf(2.0 * atan2(turn.y, turn.w) - helper.mid, -PI, PI)
+		var swing := turn * Quaternion(Vector3.UP, -twist)
+		if swing.w < 0.0:
+			swing = -swing
+		# Half way to `swing` from no turn at all.
+		skeleton.set_bone_pose_rotation(helper.half,
+				helper.rest * Quaternion(swing.x, swing.y, swing.z, swing.w + 1.0).normalized())
+		skeleton.set_bone_pose_position(helper.half, skeleton.get_bone_pose_position(helper.bone))
+		var most := twist
+		if helper.end >= 0:
+			most += helper.end_share * _twist_y(helper.end_to_rest * skeleton.get_bone_pose_rotation(helper.end))
+		for i in helper.twists.size():
+			skeleton.set_bone_pose_rotation(helper.twists[i], Quaternion(Vector3.UP, most * helper.shares[i] - twist))
 
 
+## The turn of `q` about +Y (a bone's length), in radians.
 static func _twist_y(q: Quaternion) -> float:
 	var sq := q.y * q.y + q.w * q.w
 	if sq < 1e-8:
 		return 0.0
-	var inv := 1.0 / sqrt(sq)
-	return wrapf(2.0 * atan2(q.y * inv, q.w * inv), -PI, PI)
+	return wrapf(2.0 * atan2(q.y, q.w), -PI, PI)
 
 
-static func _build_twists(skeleton: Skeleton3D) -> Array:
-	const SPECS := [
-		["UpperArmTwist.L", "UpperArm.L", -0.50, 1.8],
-		["UpperArmTwist.R", "UpperArm.R", -0.50, 1.8],
-		["LowerArmTwist.L", "Wrist.L", 0.60, 2.4],
-		["LowerArmTwist.R", "Wrist.R", 0.60, 2.4],
-		["UpperLegTwist.L", "UpperLeg.L", -0.45, 1.4],
-		["UpperLegTwist.R", "UpperLeg.R", -0.45, 1.4],
-	]
-	var out := []
-	for spec: Array in SPECS:
-		var t_idx := skeleton.find_bone(String(spec[0]))
-		var d_idx := skeleton.find_bone(String(spec[1]))
-		if t_idx >= 0 and d_idx >= 0:
-			out.append({
-				"twist": t_idx,
-				"driver": d_idx,
-				"driver_rest": skeleton.get_bone_rest(d_idx).basis.get_rotation_quaternion(),
-				"share": float(spec[2]),
-				"max_rad": float(spec[3]),
-			})
+## [bone, its half bone, its twist bones from the near end to the far one
+## and the share of the twist each makes, the bone at its end whose twist the
+## far ones also take, and how much of it]. Skin at the far end of an arm,
+## thigh or shin follows the bone itself.
+const HELPERS := [
+	["UpperArm", "UpperArmHalf", ["UpperArmTwist", "UpperArmTwistMid"], [0.0, 0.5], "", 0.0],
+	["LowerArm", "LowerArmHalf", ["LowerArmTwistA", "LowerArmTwistB", "LowerArmTwistC", "LowerArmTwist"],
+			[0.0, 0.3333, 0.6667, 1.0], "Wrist", 0.8],
+	["UpperLeg", "UpperLegHalf", ["UpperLegTwist"], [0.0], "", 0.0],
+	["LowerLeg", "LowerLegHalf", ["LowerLegTwist"], [0.0], "", 0.0],
+]
+
+
+## The bone the clips turn that a helper bone's skin belongs to ("LowerArm.L"
+## for "LowerArmTwistB.L" and "LowerArmHalf.L"); any other bone is its own.
+static func limb_bone(bone: String) -> String:
+	for mark: String in ["Twist", "Half"]:
+		var at := bone.find(mark)
+		if at > 0:
+			return bone.left(at) + "." + bone.get_extension()
+	return bone
+
+
+## The helper bones of one limb bone, worked out once a rig.
+class Helper:
+	var bone := -1
+	var half := -1
+	var rest := Quaternion.IDENTITY
+	var to_rest := Quaternion.IDENTITY
+	## The middle of the bone's twist range (radians). Its twist is read
+	## within half a turn of this, not of 0: a forearm turns up to 175
+	## degrees one way, where a reading that flips over would flip the skin.
+	var mid := 0.0
+	var twists := PackedInt32Array()
+	var shares := PackedFloat32Array()
+	var end := -1
+	var end_share := 0.0
+	var end_to_rest := Quaternion.IDENTITY
+
+
+static func _build_helpers(skeleton: Skeleton3D, limbs: Array[Limb]) -> Array[Helper]:
+	var out: Array[Helper] = []
+	for side: String in [".L", ".R"]:
+		for spec: Array in HELPERS:
+			var helper := Helper.new()
+			helper.bone = skeleton.find_bone(spec[0] + side)
+			helper.half = skeleton.find_bone(spec[1] + side)
+			for twist_name: String in spec[2]:
+				helper.twists.append(skeleton.find_bone(twist_name + side))
+			if helper.bone < 0 or helper.half < 0 or helper.twists.has(-1):
+				continue
+			helper.shares = PackedFloat32Array(spec[3])
+			helper.rest = skeleton.get_bone_rest(helper.bone).basis.get_rotation_quaternion()
+			helper.to_rest = helper.rest.inverse()
+			for limb in limbs:
+				for joint: Joint in [limb.upper, limb.hinge]:
+					if joint.bone == helper.bone:
+						helper.mid = (joint.twist.x + joint.twist.y) * 0.5
+			if spec[4] != "":
+				helper.end = skeleton.find_bone(spec[4] + side)
+				helper.end_share = spec[5]
+				helper.end_to_rest = skeleton.get_bone_rest(helper.end).basis.get_rotation_quaternion().inverse()
+			out.append(helper)
 	return out
 
 
@@ -625,11 +686,9 @@ func _steady_hand(skeleton: Skeleton3D, limb: Limb, index: int, above: Quaternio
 	# only quicker.
 	var free := eased_hands[index]
 	var left := hand.left
-	if absf(left.w) < 0.99999:
-		left = Quaternion.IDENTITY.slerp(left, exp(-frame / maxf(hand_settle * (1.0 if free else 0.12), 0.001)))
-	else:
-		left = Quaternion.IDENTITY
-	var goes := _turn_vector(left * turn * hand.shown.inverse())
+	# The pose's own turn since the last frame, apart from what an earlier
+	# leap still has to give back (`turn_give` says why).
+	var goes := _turn_vector((turn * (left.inverse() * hand.shown).inverse()).normalized())
 	if free and (goes - hand.speed * frame).length() > hand_leap * frame:
 		goes = hand.speed.limit_length(hand_carry) * frame
 		var carried := hand.shown
@@ -637,6 +696,13 @@ func _steady_hand(skeleton: Skeleton3D, limb: Limb, index: int, above: Quaternio
 			carried = Quaternion(goes.normalized(), goes.length()) * carried
 		left = (carried * turn.inverse()).normalized()
 	hand.speed = goes / frame
+	var owed := _turn_vector(left).length()
+	if owed > 0.004:
+		var give := minf(1.0 - exp(-frame / maxf(hand_settle * (1.0 if free else 0.12), 0.001)),
+				hand_give * (1.0 if free else 8.0) * frame / owed)
+		left = left.slerp(Quaternion.IDENTITY, give)
+	else:
+		left = Quaternion.IDENTITY
 	hand.left = left
 	hand.shown = (left * turn).normalized()
 	if absf(left.w) > 0.99999:
@@ -663,16 +729,20 @@ func _steady_roll(at: int, turn: Quaternion) -> float:
 		roll.speed = 0.0
 		roll.left = 0.0
 		return 0.0
-	var swung := (Quaternion(was, along) if was.dot(along) < 0.99999 else Quaternion.IDENTITY) * roll.shown
-	var by := _twist_y(swung.inverse() * turn)
-	var left := roll.left * exp(-step / maxf(turn_settle, 0.001))
-	var moved := by + left
 	var frame := maxf(step, 0.001)
-	if absf(moved - roll.speed * frame) > turn_leap * frame:
-		moved = clampf(roll.speed, -turn_carry, turn_carry) * frame
-		left = moved - by
+	var swung := (Quaternion(was, along) if was.dot(along) < 0.99999 else Quaternion.IDENTITY) * roll.shown
+	# How far the pose itself turned since the last frame: what is shown
+	# still has `left` to come back from, which is none of the pose's doing.
+	var by := wrapf(_twist_y(swung.inverse() * turn) + roll.left, -PI, PI)
+	var left := roll.left
+	if absf(by - roll.speed * frame) > turn_leap * frame:
+		var carried := clampf(roll.speed, -turn_carry, turn_carry) * frame
+		left = wrapf(left + carried - by, -PI, PI)
+		roll.speed = carried / frame
+	else:
+		roll.speed = by / frame
+	left -= clampf(left * (1.0 - exp(-frame / maxf(turn_settle, 0.001))), -turn_give * frame, turn_give * frame)
 	roll.left = left
-	roll.speed = moved / frame
 	roll.shown = turn * Quaternion(Vector3.UP, left)
 	return left
 

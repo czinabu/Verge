@@ -122,9 +122,11 @@ static func run(t: Node) -> void:
 			geared = geared and gear.x >= 0.0 and gear.x <= 0.03 and gear.y >= 0.0 and gear.y <= 0.05 \
 					and gear.z >= 0.0 and gear.z <= 0.01
 	t.check(geared, "every top has a collar, hood and cuffs, each a few centimetres at most")
-	var hooded := Human.sanitize({"build": "m", "body": "Casual_Hoodie", "legs": "Casual_Hoodie"})
+	var hooded := Human.sanitize({"build": "m", "body": "Casual_Hoodie", "legs": "Casual_Hoodie", "drawn": true})
 	t.check(Human.suit_for(hooded, "body")["gear"].y > 0.0 and Human.suit_for(hooded, "legs")["gear"] == Vector4.ZERO,
-			"the hoodie wears its hood, and only on the top")
+			"the drawn hoodie wears its hood, and only on the top")
+	t.check(Human.suit_for(Human.player_look(hooded), "body")["gear"] == Vector4.ZERO,
+			"the modelled one has a hood of its own, so none is drawn")
 	t.check(shader.code.contains("uniform vec4 suit_gear ") and shader.code.contains("uniform vec4 suit_gear_on")
 			and shader.code.contains("VERTEX += NORMAL"), "the shader lifts the suit into a collar, hood and cuffs")
 
@@ -183,11 +185,16 @@ static func run(t: Node) -> void:
 	t.check(not suited.is_empty() and suited.all(func(mat: ShaderMaterial) -> bool:
 			return mat.get_shader_parameter("suit_gear_on") == Vector4(0, 0, 0, 1)),
 			"under a frame the collar, hood and cuffs go, so none pokes through it")
+	t.check(not suited.is_empty() and suited.all(func(mat: ShaderMaterial) -> bool:
+			return (mat.get_shader_parameter("suit_under") == 1.0) == (mat.get_meta("suit_slot", "") != "feet")),
+			"under a frame modelled clothes' trim and tape go plain, all but the shoes'")
 	Loadout.wear_frame(raid.player, "")
 	await t.frames(8)
 	t.check(suited.all(func(mat: ShaderMaterial) -> bool:
 			return mat.get_shader_parameter("suit_second") == mat.get_meta("own_suit")["second"]),
 			"taking the frame off gives the style its own second colour back")
+	t.check(suited.all(func(mat: ShaderMaterial) -> bool: return mat.get_shader_parameter("suit_under") == 0.0),
+			"and its trim and tape")
 	# Bare-headed, with nothing on the back, all three show.
 	Loadout.wear_helmet(raid.player, "")
 	Loadout.wear_rig(raid.player, "")

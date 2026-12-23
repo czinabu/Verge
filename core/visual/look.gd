@@ -5723,10 +5723,10 @@ static func _trim_clip(anim: Animation) -> void:
 		var type := anim.track_get_type(track)
 		var bone := String(anim.track_get_path(track)).get_slice(":", 1)
 		var keep := type == Animation.TYPE_ROTATION_3D or (type == Animation.TYPE_POSITION_3D and bone == "Hips")
-		# The twist bones are driven from the limbs after every pose
+		# The helper bones are placed from the limbs after every pose
 		# (`JointLimits`): a clip built on a body that has them keys them
 		# at rest, which would only be tracks to play.
-		if not keep or bone == "Root" or bone.contains("Twist"):
+		if not keep or bone == "Root" or bone.contains("Twist") or bone.contains("Half"):
 			anim.remove_track(track)
 
 

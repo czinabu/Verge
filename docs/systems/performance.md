@@ -499,6 +499,28 @@ The view (each frame, on the main thread):
   cost: every gap is within the spread of one build's runs (the PC was in
   use during two of main's runs and one of the change's). The slowest tick
   is over its 9 ms budget on both builds.
+- Dec 2026, the limbs' helper bones (89 bones a person, 71 before), headless
+  in the cloud, `--look --seed 7`, 121 bots on Ashfront, main and the change
+  run at the same time in three pairs: median 27.77, 32.88 and 26.61 ms on
+  main, 30.50, 28.47 and 25.32 with it; faster in two pairs of three, so no
+  cost is shown. Four runs one after another before that (main, change,
+  change, main) read 28.45, 36.37, 33.30 and 24.55 ms; the pairs did not
+  repeat that gap. Placing the helper bones takes 8.9 us a posed body (4.7
+  before). Not measured on the reference PC.
+- Dec 2026, modelled player clothes (`Clothes`, "Field kit") against the same
+  outfit drawn on the suit (`frame_bench --outfit Field`, `--drawn`),
+  reference PC, third person, seed 7, 20 s runs, alternating, two runs each,
+  modelled then drawn. Concourse, 32 players: median 15.97 and 15.86 ms
+  against 15.39 and 17.65, GPU 2.04 and 2.13 ms against 2.01 and 2.16, 1,535
+  and 1,641 draws against 1,644 and 1,665. Ashfront, 24 bots and 8 players
+  close in front (`--stand-ins 8`): median 26.89 and 26.62 ms against 26.11
+  and 25.16, GPU 3.05 and 3.11 against 3.13 and 3.08, 5,062 and 5,066 draws
+  against 5,031 and 5,107, renderer CPU 8.93 and 8.94 against 8.89 and 8.82.
+  No measurable graphics card cost. Ashfront's median was 1.1 ms slower with
+  them, close to the 0.95 ms between its own two drawn runs, so a small
+  processor cost is neither shown nor ruled out. Both scenes miss the 11 ms
+  median with either kind of clothes. The PC was in use at the start of the
+  first run.
 - Dec 2026, the watch's layered card (`WatchModels`, two glass sheets, the
   carved map), cloud machine, Test Range, main then the change. Watch down:
   209 draws on both, headless frame 1.9 to 2.0 and 2.0 ms. Watch up on the

@@ -652,6 +652,9 @@ func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: Mesh
 		go.call()
 		return
 	_veil = veil
+	# You going through, in your own ears: it swells as the lane fills the
+	# view and falls away into the lane's rush.
+	Sfx.play("portal_through", null, PortalSound.THROUGH_DB)
 	if base_hud != null and is_instance_valid(base_hud):
 		base_hud.passing = true
 	veil.finished.connect(_plunged.bind(veil, go), CONNECT_ONE_SHOT)

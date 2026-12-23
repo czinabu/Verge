@@ -90,12 +90,17 @@ func _bodies(build: String) -> Array:
 			continue
 		player.play(found)
 		player.seek(0.0, true)
+		# The bones the limbs' skin follows, as the game places them.
+		var limits := JointLimits.new()
+		limits.setup(sk)
+		limits.apply_helper_bones(sk)
+		limits.free()
 		var pose := {}
 		for bi in sk.get_bone_count():
 			pose[bi] = sk.get_bone_global_pose(bi)
 		var move := {}
 		for bone: String in ["Chest", "Hips", "UpperArm.L", "UpperArm.R", "LowerArm.L", "LowerArm.R", "UpperLeg.L", "UpperLeg.R",
-				"LowerLeg.L", "LowerLeg.R"]:
+				"LowerLeg.L", "LowerLeg.R", "LowerArmTwistC.L", "LowerArmTwistC.R"]:
 			var bi := sk.find_bone(bone)
 			move[bone] = to_actor * (pose[bi] as Transform3D) * sk.get_bone_global_rest(bi).affine_inverse() * to_actor.affine_inverse()
 		out.append({"name": stance, "skin": _skin(sk, pose, to_actor, build), "move": move, "first": out.is_empty(),
@@ -191,7 +196,7 @@ func _skin(sk: Skeleton3D, pose: Dictionary, to_actor: Transform3D, build: Strin
 					if w > 0.0:
 						var bind: Array = binds[bones[k * per + j]]
 						p += w * ((bind[0] as Transform3D) * verts[k])
-						var norm_name := String(bind[1]).replace("Twist.", ".")
+						var norm_name := JointLimits.limb_bone(String(bind[1]))
 						b_sums[norm_name] = float(b_sums.get(norm_name, 0.0)) + w
 				var best_w := -1.0
 				for bname: String in b_sums:
@@ -233,7 +238,7 @@ func _pieces(build: String, id: String, pose: Dictionary) -> Dictionary:
 			var up := (a - b).normalized()
 			var front := Vector3.FORWARD - up * up.dot(Vector3.FORWARD)
 			front = front.normalized() if front.length() > 0.1 else Vector3.FORWARD
-			var move_key: String = ("LowerArmTwist." + tag) if limb[3] == "bracer" and pose["move"].has("LowerArmTwist." + tag) else (limb[0] + "." + tag)
+			var move_key: String = ("LowerArmTwistC." + tag) if limb[3] == "bracer" else (limb[0] + "." + tag)
 			out[limb[3] + "." + tag] = _tris(limb[2], pose["move"][move_key] * Transform3D(Basis(up.cross(-front).normalized(), up, -front), a))
 	return out
 

@@ -272,7 +272,7 @@ func _skin(sk: Skeleton3D, to_actor: Transform3D, only: MeshInstance3D = null) -
 					if w > 0.0 and binds.has(bones[k * per + j]):
 						var bind: Array = binds[bones[k * per + j]]
 						p += w * ((bind[0] as Transform3D) * verts[k])
-						var norm_name := String(bind[1]).replace("Twist.", ".")
+						var norm_name := JointLimits.limb_bone(String(bind[1]))
 						b_sums[norm_name] = float(b_sums.get(norm_name, 0.0)) + w
 				var best_w := -1.0
 				for bname: String in b_sums:
