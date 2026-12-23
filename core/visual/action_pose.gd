@@ -512,17 +512,19 @@ var shoulder_fired := Vector3(0.17, -0.02, -0.1)
 var ads_cup := Vector3(-0.03, -0.035, -0.01)
 ## The stance that goes with aiming down sights, as a shoulder turn and lean
 ## (like `turn`: x toward the actor's left, y backward): a long gun blades
-## the body so the off shoulder comes forward to the fore end, a sidearm
+## the body a little so the off shoulder comes forward to the fore end (on top
+## of hips already turned for the gun stance: any more stood it side-on, which
+## Caleb circled) and leans it in, a sidearm
 ## leans in so the arms reach out, its chest staying over the hips' left-forward blade (no turn of its own).
-var ads_stance_long := Vector2(-0.44, -0.06)
+var ads_stance_long := Vector2(-0.18, -0.15)
 var ads_stance_sidearm := Vector2(0.0, -0.06)
 ## A long gun's cheek weld in the sights: the eyes come down onto the stock
 ## and over to the gun side (metres right, up and ahead, in the body's
 ## frame), so the butt meets the shoulder instead of the neck, and the head
 ## tips toward the gun side (x) and forward (y), in radians at the neck, to
 ## go with them. The sights stay on the eyes (`ActorSkin.eye_point`).
-var cheek_eye := Vector3(0.09, -0.07, 0.03)
-var cheek_long := Vector2(0.4, 0.4)
+var cheek_eye := Vector3(0.13, -0.1, 0.02)
+var cheek_long := Vector2(0.25, 0.25)
 ## Held up at the hip (in a fight, out of the sights and the carry): where
 ## the gun hand's wrist goes, from the eyes along the aim (metres right, up
 ## and ahead), a long gun's stock tucked under the shoulder and a sidearm
@@ -546,7 +548,7 @@ var hip_from_eyes_braced := Vector3(0.32, -0.44, -0.05)
 ## they show in both views instead.
 var braced_toe_in := 0.0
 var hip_pitch := Vector2(-0.8, 0.7)
-var hip_stance_share := 0.8
+var hip_stance_share := 1.0
 ## The share of the aiming stance a long gun carried at a low ready blades
 ## the body by, so the off hand reaches the fore end.
 var carry_stance_share := 0.15
@@ -598,23 +600,26 @@ const INSPECT_TURNS := [
 ## (on the new body the chest-set carries hung half a metre under the eyes
 ## and out of view), and from the shoulders, so both arms reach it however
 ## far a run or a crouch puts the head forward.
-## A long gun's carry is angled across the front of the chest (Caleb's
-## pick, after the relaxed carry of well-liked shooters): the grip in front
-## of the gun side of the chest, the stock up by the gun shoulder but out in
-## front of it, the muzzle down toward the off hip, both hands on it and
-## the elbows out. Square to the way the body faces, so it never runs back
-## into the shoulder.
-var carry_low_long := Vector3(0.12, -0.42, -0.4)
-var carry_low_long_turn := Vector3(-0.15, 1.0, 0.35)
+## A long gun's carry is a low ready in front of the chest: the stock's end
+## before the gun shoulder, the muzzle down and part way over to the off
+## side, both hands on it and the elbows hanging. Turned further across the
+## chest, the stock ran back through the gun arm (Caleb circled it;
+## `tests/gun_fit_tests.gd`).
+var carry_low_long := Vector3(0.05, -0.38, -0.45)
+var carry_low_long_turn := Vector3(-0.36, 0.35, 0.12)
 ## Crouched, the head comes forward and down over the shoulders (where the
 ## carry is set from) and the chest leans over the knees. A gun carried
 ## across the chest there sat over the throat with both elbows winged out
-## (Caleb did not like how the arms looked): at a full crouch it turns most
-## of the way ahead instead, a ready crouch with the stock in by the gun
-## shoulder, the muzzle a little down and the elbows under it. How much the
+## (Caleb did not like how the arms looked): at a full crouch it comes down
+## and turns ahead instead, a ready crouch with the stock against the chest
+## inside the gun arm, the muzzle a little down and the elbows under it. How much the
 ## carry moves by and turns by.
-var carry_crouch_long := Vector3(0.06, 0.03, -0.09)
-var carry_crouch_long_turn := Vector3(0.0, -0.6, -0.25)
+var carry_crouch_long := Vector3(-0.05, -0.065, -0.04)
+var carry_crouch_long_turn := Vector3(0.11, -0.3, -0.12)
+## And walking crouched, more again: the lean takes the shoulders a hand's
+## length further behind the eyes, which hid the gun under the first-person view.
+var carry_creep_long := Vector3(0.0, 0.0, -0.05)
+var carry_creep_long_turn := Vector3(0.25, 0.05, 0.0)
 var carry_crouch_sidearm := Vector3(0.09, -0.02, -0.08)
 var carry_crouch_sidearm_turn := Vector3(0.1, -0.3, -0.15)
 var carry_port_long := Vector3(0.13, -0.48, -0.44)
@@ -630,8 +635,8 @@ var heavy_tags: Array[String] = ["power"]
 ## Standing at ease out of a fight the gun is held at the low ready too,
 ## in both hands (`WeaponArm`), this much lower and further tipped down
 ## than on the move (`at_ease`), out of the view and off the body.
-var carry_rest := Vector3(0.0, -0.1, -0.02)
-var carry_rest_turn := Vector3(-0.25, -0.45, -0.2)
+var carry_rest := Vector3(0.0, -0.12, -0.06)
+var carry_rest_turn := Vector3(-0.1, -0.35, -0.15)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
@@ -1196,7 +1201,7 @@ func carry_point(gun: Gun) -> Vector3:
 	if model != null:
 		low_at += model.get_meta("carry_lift", Vector3.ZERO) as Vector3
 	var port_at := carry_port_sidearm if side else (carry_port_heavy if heavy else carry_port_long)
-	var crouched := (carry_crouch_sidearm if side else carry_crouch_long) * actor.crouch if actor != null and not heavy else Vector3.ZERO
+	var crouched := (carry_crouch_sidearm if side else carry_crouch_long + carry_creep_long * carry) * actor.crouch if actor != null and not heavy else Vector3.ZERO
 	return low_at.lerp(port_at, sprint) + crouched + carry_rest * at_ease() + carry_bob() + sway + lean_offset()
 
 
@@ -1213,7 +1218,7 @@ func carry_turn(gun: Gun) -> Vector3:
 	var port_turn := carry_port_sidearm_turn if side else (carry_port_heavy_turn if heavy else carry_port_long_turn)
 	var drop := cos(TAU * 2.0 * stride_phase) * stride_amount
 	var rock := sin(TAU * stride_phase) * stride_amount
-	var crouched := (carry_crouch_sidearm_turn if side else carry_crouch_long_turn) * actor.crouch * (1.0 - sprint) \
+	var crouched := (carry_crouch_sidearm_turn if side else carry_crouch_long_turn + carry_creep_long_turn * carry) * actor.crouch * (1.0 - sprint) \
 			if actor != null and not heavy else Vector3.ZERO
 	return low_turn.lerp(port_turn, sprint) + crouched + carry_rest_turn * at_ease() \
 			+ Vector3(-bob_tip * drop, 0.0, bob_roll * rock) + lean_turn()
