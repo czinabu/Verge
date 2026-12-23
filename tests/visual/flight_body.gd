@@ -22,6 +22,7 @@ const MOVES := {
 	"wings_launch_back": {"rig": "wings_glide", "lift": 0.0, "ticks": 150, "as": "wings_soar", "back": true},
 	"wings_hover_side": {"rig": "wings_glide", "lift": 0.0, "ticks": 300, "as": "wings_hover", "side": true},
 	"boots_skate_side": {"rig": "boots_thruster", "lift": 0.0, "ticks": 300, "as": "boots_skate", "side": true},
+	"boots_flip": {"rig": "boots_thruster", "lift": 0.0, "ticks": 210, "side": true},
 	"boots_skate_chase": {"rig": "boots_thruster", "lift": 0.0, "ticks": 300, "as": "boots_skate"},
 }
 
@@ -128,6 +129,14 @@ static func _tour(cmd: ActorCommand, move: String, tick: int, yaw0: float) -> vo
 	cmd.rig_special_pressed = false
 	cmd.move = Vector2.ZERO
 	match move:
+		"boots_flip":
+			# Into the skate, then a flip turn, S a moment before Alt, and on
+			# the way it came as the view swings round.
+			cmd.sprint = true
+			cmd.jump_pressed = tick == 30
+			cmd.dash = tick == 124
+			cmd.move = Vector2(0, -1.0) if tick >= 120 and tick < 135 else Vector2(0, 1.0)
+			cmd.yaw = yaw0 + PI * smoothstep(140.0, 175.0, float(tick))
 		"boots_tour":
 			# Up into the hover, a still float, a drift ahead and the stop,
 			# a slide right, a turn of the view, then the lunge ahead.
