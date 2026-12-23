@@ -18,8 +18,8 @@ const MOVES := {
 	"jetpack_tour": {"rig": "jetpack_mk1", "lift": 0.0, "ticks": 480},
 	"jetpack_cruise_side": {"rig": "jetpack_mk1", "lift": 0.0, "ticks": 300, "as": "jetpack_cruise", "side": true},
 	"wings_swoop": {"rig": "wings_glide", "lift": 30.0, "ticks": 330, "as": "wings_swoop"},
-	"wings_stoop": {"rig": "wings_glide", "lift": 32.0, "ticks": 345, "side": true},
-	"wings_stoop_chase": {"rig": "wings_glide", "lift": 32.0, "ticks": 345, "as": "wings_stoop"},
+	"wings_stoop": {"rig": "wings_glide", "lift": 32.0, "ticks": 360, "side": true},
+	"wings_stoop_chase": {"rig": "wings_glide", "lift": 32.0, "ticks": 360, "as": "wings_stoop"},
 	"wings_soar_side": {"rig": "wings_glide", "lift": 20.0, "ticks": 240, "as": "wings_soar", "side": true},
 	"wings_launch_back": {"rig": "wings_glide", "lift": 0.0, "ticks": 150, "as": "wings_soar", "back": true},
 	"wings_hover_side": {"rig": "wings_glide", "lift": 0.0, "ticks": 300, "as": "wings_hover", "side": true},
@@ -49,6 +49,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 
 
 static var _style := [""]
+## The tick the wingover's window opened in `wings_stoop`.
+static var _turn_at := 100000
 
 
 static func _fly(v: Node, out_dir: String, move: String) -> void:
@@ -75,7 +77,11 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 	var follow := p.global_position
 	var yaw0 := p.cmd.yaw
 	var as_move: String = spec.get("as", move)
+	_turn_at = 100000
 	for tick in int(spec["ticks"]):
+		if p.wingover_open() and _turn_at == 100000:
+			_turn_at = tick + 5
+			print("%s: the wingover opens at t=%d" % [move, tick])
 		if _style[0] != "":
 			for child in p.get_children():
 				if child.get("skate_style") != null:
@@ -88,7 +94,7 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 				if not spec.get("side", false):
 					p.cmd.yaw = yaw0 - 0.6 * sin(float(tick - 150) / 90.0 * PI) * clampf((tick - 150) / 40.0, 0.0, 1.0)
 		p.cmd.aim_dir = -p.global_basis.z
-		if tick % 30 == 0 or p.wingover_open():
+		if tick % 30 == 0:
 			print("%s t=%d speed=%.1f h=%.1f hover=%s thrust=%s boost=%s glide=%s skate=%s" % [move, tick,
 					Vector2(p.velocity.x, p.velocity.z).length(), p.height_above_ground(50.0),
 					p.flight.is_hovering, p.flight.is_thrusting, p.flight.is_boosting, p.flight.is_gliding, p.flight.is_skating])
@@ -140,11 +146,11 @@ static func _tour(cmd: ActorCommand, move: String, tick: int, yaw0: float) -> vo
 			cmd.jump = tick >= 5
 			if tick >= 70 and tick < 136:
 				cmd.move.y = 1.0
-			elif tick >= 146 and tick < 268:
+			elif tick >= 146 and tick < _turn_at + 6:
 				cmd.move.y = -1.0
-			if tick >= 262 and tick < 268:
+			if tick >= _turn_at and tick < _turn_at + 6:
 				cmd.move.x = 1.0
-			cmd.yaw = yaw0 - PI * smoothstep(280.0, 315.0, float(tick))
+			cmd.yaw = yaw0 - PI * smoothstep(18.0, 53.0, float(tick - _turn_at))
 		"boots_flip":
 			# Into the skate, then a flip turn, S a moment before Alt, and on
 			# the way it came as the view swings round.
