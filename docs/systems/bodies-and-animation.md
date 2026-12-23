@@ -453,7 +453,7 @@ date in the same PR.
   (over a ledge it stays as posed), and the hips come down as far as the
   lower leg needs (`fit_drop`, less running, where the trailing heel comes up
   for the rest). A step's edge passing under a foot is made up over a moment,
-  and as steeply as the foot swings on. Hopping down a flight (`fit_hop`) the
+  and as steeply as the foot swings on (`fit_climb`, `fit_descend`). Hopping down a flight (`fit_hop`) the
   feet only keep out of the ground. A gun's stance, whose feet the clips left
   3 cm up, stands down the same way. On bodies posed at least every third
   frame; view only: hit zones stay those of a flat stand. A new pose of the
@@ -1066,6 +1066,13 @@ same as the server (`docs/systems/online.md`). Tests: `tests/jump_feel_tests.gd`
   round foot to stand on the top, and down onto it, with three `test_move`
   checks and only when a wall stopped the move. Never onto a body or a
   vehicle (only `StaticBody3D`), never while jumping.
+- Step-down (`Actor._step_down`): a ground move that ends off the floor, over
+  walkable static ground no further down than `step_height`, is set down on it
+  and stays on the floor, so a run down a flight is never in the air. The
+  engine's own snap cannot do it: the capsule's round foot meets a step's edge
+  as ground steeper than it stands on. A higher ledge, a jump and a rig's
+  special are left alone. Both steps are physics queries from the body's own
+  place, so client and server agree. Checked by `tests/stairs_down_tests.gd`.
 
 ## Vaulting and mantling
 

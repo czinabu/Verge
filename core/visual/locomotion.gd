@@ -479,6 +479,8 @@ var fit_turn_rate := 18.0
 var fit_up_rate := 28.0
 var fit_down_rate := 14.0
 var fit_climb := 1.2
+## The same for a foot swung on past an edge, running: meters down a meter on.
+var fit_descend := 0.6
 ## How fast the feet find the ground coming down onto it, and let go of it.
 var fit_land_rate := 25.0
 var fit_leave_rate := 8.0
@@ -3550,6 +3552,9 @@ func _fit_feet() -> void:
 			if footing.over < 0.0:
 				# A foot swung quickly over the edge goes up as steeply as on.
 				footing.over = minf(footing.over + Vector2(ball.x - footing.ball.x, ball.z - footing.ball.z).length() * fit_climb, 0.0)
+			elif running > 0.0:
+				# And comes down as steeply past one, to be on the step when it lands.
+				footing.over = maxf(footing.over - Vector2(ball.x - footing.ball.x, ball.z - footing.ball.z).length() * fit_descend, 0.0)
 			if absf(footing.over) < 0.001:
 				footing.over = 0.0
 			footing.lies = footing.lies.lerp(footing.up, 1.0 - exp(-fit_turn_rate * delta)).normalized()

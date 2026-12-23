@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Running down stairs stays on the steps: the body flew off every step's edge and came down three on; now it is set down on each (`Actor._step_down`, `tests/stairs_down_tests.gd`) and the feet reach them. Rules in `docs/systems/bodies-and-animation.md`; film in the project folder `animation/stairs-down/`.
 - 2026-12-23: Armor that shows its hits (Caleb's pick from the armor review): plate and padding sounds, a break everyone near sees and hears, a visor stutter for the wearer, and marks, worn edges and ruined plates. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-review-2026-12/built/`.
 - 2026-12-23: Guns that work (Caleb's pick from the weapon review, ranks 1 to 3): one clean muzzle flash, slides, bolts, the pump, the revolver and triggers move on each shot, and each kind of gun has its own reload sounds, played as the hand does them. Rules in `docs/systems/guns-and-feel.md`; film in the project folder `weapon-review/`.
 - 2026-12-23: Wrists on a gun stay in a person's range: the elbow swings and the hand turns a little on the gun instead of the wrist breaking (`WristEase`, `tests/wrist_ease_tests.gd`). PR #700. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `animation/wrists/`.
