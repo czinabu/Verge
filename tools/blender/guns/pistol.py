@@ -8,6 +8,10 @@ import math
 import gunkit as k
 
 NAME = "Verge_Pistol"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("SERVICE", 0.095, -0.0058, 0.0046, -1), ("SERVICE", 0.095, -0.0058, 0.0046, 1),
+		("NO. 1186", 0.045, -0.0168, 0.0042, -1), ("NO. 1186", 0.045, -0.0168, 0.0042, 1)]
 
 RAKE = 20.0          # the grip's lean back from square to the bore
 GRIP_TOP = -0.021    # the grip meets the frame

@@ -15,6 +15,9 @@ import conventional as c
 import gunkit as k
 
 NAME = "Verge_Scrap"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("04", 0.315, -0.002, 0.022, -1), ("04", 0.315, -0.002, 0.022, 1)]
 
 ## Old material -> salvage material.
 REMAP = {"Polymer": "Scrap", "Shell": "Scrap", "Rubber": "Tape"}

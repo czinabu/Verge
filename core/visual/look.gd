@@ -17,6 +17,7 @@ const SURFACE_SHADER := preload("res://assets/shaders/surface.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const STORM_COLUMN_SHADER := preload("res://assets/shaders/storm_column.gdshader")
 const GEAR_SHADER := preload("res://assets/shaders/gear.gdshader")
+const GUN_SHADER := preload("res://assets/shaders/gun_surface.gdshader")
 const MELEE_SHADER := preload("res://assets/shaders/melee.gdshader")
 const ActorSkin := preload("res://core/visual/actor_skin.gd")
 const Human := preload("res://core/visual/human.gd")
@@ -4196,6 +4197,7 @@ func _own_power_model(gun: Gun) -> Node3D:
 	var model := _instance(OWN_GUNS + file)
 	if model == null:
 		return null
+	_paint_gun(model, OWN_GUNS + file)
 	var holder := Node3D.new()
 	holder.name = "Model"
 	# Built along +X like our other guns; held along -Z.
@@ -4527,12 +4529,63 @@ func weapon_model(weapon: Weapon) -> Node3D:
 		_weather_model(model, 0.8 if weapon.item_id == "" else 0.5, 0.75, GUN_FINISHES)
 	elif GUN_MOUNTS.get(file, {}).has("bore"):
 		_clear_sight(model, GUN_MOUNTS[file]["bore"])
+	if path.begins_with(OWN_GUNS):
+		_paint_gun(model, path)
 	# The packs point guns along +X. Hands hold them pointing along -Z.
 	holder.rotation.y = PI / 2.0
 	holder.position = Vector3(0, -0.1, -0.08)
 	holder.set_meta("gun_file", file)
 	holder.set_meta("gun_length", length)
 	return holder
+
+
+## How worn each of our own guns is (`gun_surface.gdshader` "wear", 0 as
+## issued to 1 a wreck) and how dirty, by its file; anything else has
+## `GUN_WEAR_USUAL`.
+const GUN_WEAR := {
+	"Verge_Scrap.glb": [0.85, 1.0],
+}
+const GUN_WEAR_USUAL := [0.35, 0.3]
+const GUN_DETAIL := "res://assets/textures/gear/gun_detail.png"
+## One worn surface a model file, shared by every body holding it.
+var _gun_surfaces := {}
+
+
+## The surface of one of our own guns or attachments, from its file: its
+## baked wear and markings (`<file>_Wear.png`, `tools/blender/gunskin.py`)
+## over the grain they all share. Null for a model with none baked.
+func gun_surface(path: String) -> ShaderMaterial:
+	if _gun_surfaces.has(path):
+		return _gun_surfaces[path]
+	var map := path.get_basename() + "_Wear.png"
+	if not enabled or not ResourceLoader.exists(map):
+		return null
+	_add_storm_globals()
+	var mat := ShaderMaterial.new()
+	mat.resource_name = "Paint"
+	mat.shader = GUN_SHADER
+	mat.set_shader_parameter("wear_map", load(map))
+	mat.set_shader_parameter("detail_map", load(GUN_DETAIL))
+	var amount: Array = GUN_WEAR.get(path.get_file(), GUN_WEAR_USUAL)
+	mat.set_shader_parameter("wear", amount[0])
+	mat.set_shader_parameter("grime", amount[1])
+	_gun_surfaces[path] = mat
+	return mat
+
+
+## Puts a gun's own surface on its "Paint" parts. Set in the meshes, which
+## every copy of the model shares, so it is done once a file and a piece
+## still merges and bakes like any other (`merge_pieces`, `bake_worn`).
+func _paint_gun(model: Node3D, path: String) -> void:
+	var mat := gun_surface(path)
+	if mat == null:
+		return
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (node as MeshInstance3D).mesh
+		for i in (mesh.get_surface_count() if mesh != null else 0):
+			var was := mesh.surface_get_material(i)
+			if was != mat and was != null and was.resource_name == "Paint":
+				mesh.surface_set_material(i, mat)
 
 
 ## A hero gun with a sight of its own to look through (`GUN_MOUNTS`
@@ -4675,6 +4728,7 @@ func dress_attachment(part: Node3D) -> void:
 		return
 	part.set_meta("dressed", true)
 	var model := scene.instantiate() as Node3D
+	_paint_gun(model, path)
 	var lens := part.get_node_or_null("Lens") as MeshInstance3D
 	var sight := part.get_node_or_null("Sight") as Node3D
 	for child in part.get_children():

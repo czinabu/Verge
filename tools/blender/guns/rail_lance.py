@@ -14,6 +14,10 @@ import gunkit as k
 import power_parts as p
 
 NAME = "Verge_RailLance"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("RAIL LANCE", 0.02, -0.038, 0.015, -1), ("RAIL LANCE", 0.02, -0.038, 0.015, 1),
+		("HIGH VOLTAGE", 0.02, 0.018, 0.006, -1), ("HIGH VOLTAGE", 0.02, 0.018, 0.006, 1)]
 
 GRIP_X = -0.08
 TRIGGER_X = -0.03

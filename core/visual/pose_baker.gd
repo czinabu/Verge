@@ -517,6 +517,12 @@ func _colours(material: Material, arrays: Array, mark := SUIT_MARK) -> PackedCol
 	var sm := material as ShaderMaterial
 	var base := _param_colour(sm, "base_color", Color.WHITE)
 	var image := _image(sm.get_shader_parameter("base_tex") as Texture2D)
+	if sm.resource_name == "Paint" and arrays[Mesh.ARRAY_COLOR] != null:
+		# One of our own guns (`Look.gun_surface`): painted in its vertices.
+		out = (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).duplicate()
+		for i in out.size():
+			out[i].a = 0.0 if marks else 1.0
+		return out
 	if sm.get_shader_parameter("has_rest") == null and sm.get_shader_parameter("recolor") == null:
 		# Not a person's material: its colour and tint over its texture.
 		var colour := base * _param_colour(sm, "tint", Color.WHITE)

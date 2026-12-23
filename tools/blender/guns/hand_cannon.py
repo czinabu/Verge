@@ -10,6 +10,10 @@ import pistol as p
 import gunkit as k
 
 NAME = "Verge_HandCannon"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("WARDEN", 0.205, -0.0005, 0.0085, -1), ("WARDEN", 0.205, -0.0005, 0.0085, 1),
+		("NO. 0631", 0.04, -0.008, 0.0042, -1), ("NO. 0631", 0.04, -0.008, 0.0042, 1)]
 L = 0.27           # the frame's back to the muzzle
 CYL = (0.072, 0.13)
 CYL_R = 0.0195

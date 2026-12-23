@@ -8,6 +8,10 @@ import carbine as c
 import gunkit as k
 
 NAME = "Verge_Marksman"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("LONGSHOT", 0.262, -0.0145, 0.009, -1), ("LONGSHOT", 0.262, -0.0145, 0.009, 1),
+		("NO. 0288", 0.262, -0.0275, 0.0055, -1), ("NO. 0288", 0.262, -0.0275, 0.0055, 1)]
 
 
 def build():
