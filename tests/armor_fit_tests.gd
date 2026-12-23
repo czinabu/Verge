@@ -8,7 +8,7 @@ const ArmorModel := preload("res://core/visual/armor_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const Human := preload("res://core/visual/human.gd")
-const Skin := preload("res://core/visual/actor_skin.gd")
+const SkinScript := preload("res://core/visual/actor_skin.gd")
 
 
 static func run(t: Node) -> void:
@@ -59,11 +59,11 @@ static func _panel(t: Node) -> void:
 ## Every light and medium frame is a carrier and every heavy one a shell.
 static func _families(t: Node) -> void:
 	var right := true
-	for id: String in Skin.FRAME_LOOKS:
-		var style: Dictionary = Skin.frame_style(id)
+	for id: String in SkinScript.FRAME_LOOKS:
+		var style: Dictionary = SkinScript.frame_style(id)
 		if style["cut"].has("set"):
 			continue
-		var weight: String = Skin.frame_weight(id)
+		var weight: String = SkinScript.frame_weight(id)
 		var torso := ArmorModel.torso(weight, style)
 		var shell := weight == "heavy"
 		right = right and GearShapes.has_part(torso, "BackLow") != shell and GearShapes.has_part(torso, "Magazine") != shell \
@@ -77,7 +77,7 @@ static func _families(t: Node) -> void:
 static func _close(t: Node) -> void:
 	var worst := {}
 	for weight: String in ["light", "medium", "heavy"]:
-		var style: Dictionary = Skin.FRAME_STYLES[Skin.WEIGHT_LOOKS[weight]]
+		var style: Dictionary = SkinScript.FRAME_STYLES[SkinScript.WEIGHT_LOOKS[weight]]
 		for build: String in Human.BUILDS:
 			var torso := ArmorModel.torso(weight, style, build, false)
 			var at := BodyFit.bone(build, "Chest")

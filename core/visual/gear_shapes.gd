@@ -316,7 +316,7 @@ const FLATNESS := 0.7
 ## `grow` pushes the whole outline out by that much: the same plate again,
 ## bigger and lower, is the backing it is mounted on. `fine` is how far
 ## a facet may cut the corner of a curve it bends round, metres.
-static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foot := -0.012, grow := 0.0, fine := 0.0015) -> ArrayMesh:
+static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foot := -0.012, grow := 0.0, fine := 0.0016) -> ArrayMesh:
 	# Triangles of corners, and which edges are on the outline.
 	var tris := []
 	var uses := {}
@@ -336,10 +336,13 @@ static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foo
 	var lay := func(q: Vector3) -> Array:
 		var key := Vector2i(roundi(q.x * 4096.0), roundi(q.y * 4096.0))
 		if not seen.has(key):
-			var e := 0.03
-			var du: Vector3 = (point.call(q.x + e, q.y) - point.call(q.x - e, q.y)) / (2.0 * e)
-			var dv: Vector3 = (point.call(q.x, q.y + e) - point.call(q.x, q.y - e)) / (2.0 * e)
-			seen[key] = [point.call(q.x, q.y), dv.cross(du).normalized(), du, dv]
+			# Read toward the middle, so an edge never looks past the plate.
+			var here: Vector3 = point.call(q.x, q.y)
+			var eu := 0.02 if q.x < 0.5 else -0.02
+			var ev := 0.02 if q.y < 0.5 else -0.02
+			var du: Vector3 = (point.call(q.x + eu, q.y) - here) / eu
+			var dv: Vector3 = (point.call(q.x, q.y + ev) - here) / ev
+			seen[key] = [here, dv.cross(du).normalized(), du, dv]
 		return seen[key]
 	var at := func(q: Vector3) -> Vector3:
 		var s: Array = lay.call(q)
@@ -353,7 +356,7 @@ static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foo
 		var a: Vector3 = corner.call(key.x)
 		var b: Vector3 = corner.call(key.y)
 		bow = maxf(bow, (at.call(a.lerp(b, 0.5)) - (at.call(a) + at.call(b)) * 0.5).length())
-	var n := clampi(ceili(sqrt(bow / fine)), 1, 6)
+	var n := clampi(ceili(sqrt(bow / fine)), 1, 5)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var emit := func(p: Array, nrm: Array, col: Array) -> void:

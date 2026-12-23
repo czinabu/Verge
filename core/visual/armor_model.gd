@@ -400,7 +400,7 @@ static func cut_corners(cu: float, cv: float) -> Array:
 static func limb_strap(root: Node3D, m: Kit, limb: Limb, t: float, centre: float, half: float, clip: float, gap := 0.005) -> void:
 	plate(root, "LimbStrap", limb.wrap(t, t + 0.022 / limb.length, centre, half, gap), 0.004, m.strap, 24, 1)
 	var mid := t + 0.011 / limb.length
-	on(root, "StrapClip", Vector3(0.024, 0.028, 0.006), m.rubber, limb.at(mid, clip, gap + 0.003), limb.at(mid, clip) - limb.at(mid, clip + PI), 0.002)
+	on(root, "StrapClip", Vector3(0.024, 0.028, 0.006), m.strap, limb.at(mid, clip, gap + 0.003), limb.at(mid, clip) - limb.at(mid, clip + PI), 0.002)
 
 
 ## Which family a frame's plates are built in (Caleb's pick, from the two
@@ -647,7 +647,7 @@ static func _shell_plates(root: Node3D, m: Kit, b: Trunk, gap: float, mags: bool
 	for k in 3 if mags else 1:
 		var top := 0.485 - k * 0.075
 		var w := 0.74 - k * 0.09
-		hard(root, "Belly" if k == 0 else "Belly%d" % k, b.wrap(top - 0.072, top, -w, w, gap, 0.0, 0.0, 0.0, DRAPE),
+		hard(root, "Belly" if k == 0 else "Belly%d" % k, b.wrap(top - 0.072, top, -w, w, gap + 0.002, 0.0, 0.0, 0.0, DRAPE),
 				bossed([[0.2, 0.0], [0.8, 0.0], [1.0, 0.42], [0.94, 0.8], [0.66, 1.0], [0.34, 1.0], [0.06, 0.8], [0.0, 0.42]], 0.002, 0.008, 0.8),
 				m.plate if k % 2 == 0 else m.plate2, null, -0.001)
 	var back := b.wrap(0.3, 0.895, PI - 0.88, PI + 0.88, gap, 0.0, 0.0, 0.0, 0.08)
@@ -655,7 +655,7 @@ static func _shell_plates(root: Node3D, m: Kit, b: Trunk, gap: float, mags: bool
 			0.002, 0.008, 0.82), m.plate, null, -0.001)
 	for side: float in [-1.0, 1.0]:
 		hard(root, "BackBlade", back, bossed(flipped([[0.6, 0.52], [0.66, 0.36], [0.86, 0.36], [0.97, 0.56], [0.94, 0.8], [0.8, 1.0], [0.6, 0.98]],
-				side < 0.0), 0.002, 0.012, 0.76), m.plate, m.plate2, -0.002, 0.005)
+				side < 0.0), 0.002, 0.012, 0.76), m.plate, m.plate2, 0.001, 0.005)
 
 
 ## What says which frame it is, on top of its weight.
@@ -808,7 +808,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	var thick: float = {"light": 0.009, "medium": 0.012, "heavy": 0.014}[weight]
 	var spread: float = {"light": 1.3, "medium": 1.5, "heavy": 1.5}[weight] + (0.15 if big else 0.0)
 	var shell := m.fabric if soft else m.plate
-	var shell2 := m.fabric if soft else m.plate2
+	var shell2 := m.fabric if soft else (m.plate if carrier else m.plate2)
 	if soft:
 		# Padded cloth sits thicker and closer than a plate.
 		thick += 0.006
@@ -859,7 +859,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 		# A raised ridge along the crown, standing up like a fin: the
 		# heavy frame's shoulders read from across a field.
 		hard(root, "Ridge", arm.wrap(t0, cap_end, lateral, spread, gap, 0.004 + thick * 0.4, 0.0, 0.024, 0.62),
-				bossed([[0.44, 0.08], [0.56, 0.08], [0.55, 0.86], [0.45, 0.86]], thick + 0.004, thick + 0.01, 0.8), m.plate2, null, thick + 0.001)
+				bossed([[0.44, 0.24], [0.56, 0.24], [0.55, 0.86], [0.45, 0.86]], thick + 0.005, thick + 0.011, 0.8), m.plate2, null, thick + 0.0025)
 	if "admin" in m.details or "stripe" in m.details:
 		# A unit patch on the cap.
 		on(root, "Patch", Vector3(0.036, 0.026, 0.004), m.glow, arm.at(0.12, lateral, gap + thick + 0.012), arm.at(0.12, lateral) - arm.at(0.12, lateral + PI))
@@ -929,7 +929,7 @@ static func forearm(weight: String, style: Dictionary, out: float, build := "m")
 	# pose.
 	var shell := kit_of(weight, m) == "shell"
 	hard(root, "Elbow", arm.wrap(-0.13, 0.15, PI, 0.95, 0.006), bossed([[0.3, 0.0], [0.7, 0.0], [1.0, 0.35], [1.0, 0.65], [0.7, 1.0], [0.3, 1.0],
-			[0.0, 0.65], [0.0, 0.35]], 0.0, 0.012, 0.58), m.plate, m.rubber, -0.002)
+			[0.0, 0.65], [0.0, 0.35]], 0.0, 0.012, 0.58), m.plate, m.plate2 if shell else m.fabric, -0.002)
 	if shell:
 		# Two half shells round the forearm, closed by clasps.
 		var top := 0.19
@@ -938,7 +938,7 @@ static func forearm(weight: String, style: Dictionary, out: float, build := "m")
 					[0.8, 1.0], [0.2, 1.0], [0.0, 0.86], [0.0, 0.1]], 0.003, 0.008, 0.76), m.plate, null, -0.002)
 		for t: float in [0.32, 0.72]:
 			for a: float in [lateral - PI * 0.5, lateral + PI * 0.5]:
-				on(root, "Clasp", Vector3(0.03, 0.022, 0.008), m.rubber, arm.at(t, a, 0.009), arm.at(t, a) - arm.at(t, a + PI), 0.002)
+				on(root, "Clasp", Vector3(0.03, 0.022, 0.008), m.strap, arm.at(t, a, 0.009), arm.at(t, a) - arm.at(t, a + PI), 0.002)
 	else:
 		# A guard round the outside of the forearm on two straps.
 		var guard := {"light": 1.15, "medium": 1.4}.get(weight, 1.4) as float
@@ -997,14 +997,14 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 			# carry the frame's width.
 			hard(root, "Tasset", leg.wrap(0.15, 0.66, centre, 0.92, 0.009, 0.004), bossed([[0.0, 0.84], [0.0, 0.3], [0.26, 0.0], [0.74, 0.0], [1.0, 0.3], [1.0, 0.84], [0.8, 1.0], [0.2, 1.0]], 0.001, 0.009, 0.76), m.plate, m.fabric, -0.003)
 		_:
-			hard(root, "Tasset", leg.wrap(0.16, 0.54, centre, 0.8, 0.008, 0.004), bossed([[0.0, 0.8], [0.0, 0.4], [0.3, 0.0], [0.7, 0.0], [1.0, 0.4], [1.0, 0.8], [0.8, 1.0], [0.2, 1.0]], 0.001, 0.007, 0.78), m.plate, null, -0.006)
+			hard(root, "Tasset", leg.wrap(0.16, 0.54, centre, 0.8, 0.008, 0.004), bossed([[0.0, 0.8], [0.0, 0.4], [0.3, 0.0], [0.7, 0.0], [1.0, 0.4], [1.0, 0.8], [0.8, 1.0], [0.2, 1.0]], 0.001, 0.007, 0.78), m.plate, null, -0.004)
 	# A full cuisse needs no straps: its pouch is bolted to it.
 	if weight != "heavy" and (out > 0.0 or kind == "plate"):
 		for k in 2:
 			var t := 0.27 + k * 0.23
 			plate(root, "LegStrap", leg.wrap(t, t + 0.035, PI, PI - 0.001, 0.005), 0.004, m.strap, 24, 1)
 			var a := centre - 1.35 * out
-			on(root, "StrapClip", Vector3(0.026, 0.036, 0.006), m.rubber, leg.at(t + 0.017, a, 0.006), leg.at(t + 0.017, a) - leg.at(t + 0.017, a + PI), 0.002)
+			on(root, "StrapClip", Vector3(0.026, 0.036, 0.006), m.strap, leg.at(t + 0.017, a, 0.006), leg.at(t + 0.017, a) - leg.at(t + 0.017, a + PI), 0.002)
 	if out > 0.0:
 		var at := leg.at(0.38, PI * 0.5, 0.028 if weight == "heavy" else 0.01)
 		pouch(root, m, Vector3(0.075, 0.13, 0.032), at, Vector3(1, 0, 0))
@@ -1028,7 +1028,7 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 	if m.cut.get("set", "") != "":
 		return _set_shin(root, m, leg, out)
 	# A faceted cup close over the kneecap, its edges down on the leg.
-	hard(root, "Knee", leg.wrap(-0.075, 0.12, 0.0, 0.86, 0.007, 0.004), bossed([[0.3, 0.0], [0.7, 0.0], [0.98, 0.36], [0.9, 0.72], [0.66, 1.0], [0.34, 1.0], [0.1, 0.72], [0.02, 0.36]], 0.001, 0.014, 0.56), m.plate, m.rubber, -0.002)
+	hard(root, "Knee", leg.wrap(-0.075, 0.12, 0.0, 0.86, 0.007, 0.004), bossed([[0.3, 0.0], [0.7, 0.0], [0.98, 0.36], [0.9, 0.72], [0.66, 1.0], [0.34, 1.0], [0.1, 0.72], [0.02, 0.36]], 0.001, 0.014, 0.56), m.plate, m.plate2 if weight == "heavy" else m.fabric, -0.002)
 	for k in 2 if weight != "heavy" else 1:
 		var t := 0.04 + k * 0.1
 		plate(root, "KneeStrap", leg.wrap(t, t + 0.03, PI, PI - 0.001, 0.004), 0.004, m.strap, 24, 1)
@@ -1044,14 +1044,14 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 			# plate leave the inside of the leg open, so a boot thruster's
 			# cuff still fits round the ankle without reaching the other.
 			var trim := 0.27 if absf(BodyFit.bone(build, "Foot").x) < TIGHT_ANKLES else 0.0
-			hard(root, "Greave", leg.wrap(0.14, 0.88, trim * out, 1.8 - trim, 0.008, 0.004), G.mirrored(greave, cuts), m.plate, null, -0.003)
-			hard(root, "Calf", leg.wrap(0.18, 0.8, PI - trim * out, 1.2 - trim, 0.012, 0.004), bossed(cut_corners(0.18, 0.1), 0.0, 0.008, 0.76),
+			hard(root, "Greave", leg.wrap(0.14, 0.82, trim * out, 1.8 - trim, 0.008, 0.004), G.mirrored(greave, cuts), m.plate, null, -0.003)
+			hard(root, "Calf", leg.wrap(0.18, 0.8, PI - trim * out, 1.2 - trim, 0.0135, 0.004), bossed(cut_corners(0.18, 0.1), 0.0, 0.008, 0.76),
 					m.plate2, null, -0.006)
 			# On the outside only: inside, the knees meet.
 			on(root, "KneeHinge", Vector3(0.04, 0.04, 0.01), m.metal, leg.at(0.02, out * 1.35, 0.008), leg.at(0.02, out * 1.35) - leg.at(0.02, out * 1.35 + PI), 0.004)
 		"medium":
-			hard(root, "Greave", leg.wrap(0.15, 0.86, 0.0, 1.35, 0.008, 0.004), G.mirrored(greave, cuts), m.plate, m.fabric, -0.003)
-			hard(root, "Calf", leg.wrap(0.24, 0.62, PI, 0.9, 0.012, 0.003), bossed(cut_corners(0.2, 0.16), 0.0, 0.007, 0.78), m.plate2, null, -0.006)
+			hard(root, "Greave", leg.wrap(0.15, 0.8, 0.0, 1.35, 0.008, 0.004), G.mirrored(greave, cuts), m.plate, m.fabric, -0.003)
+			hard(root, "Calf", leg.wrap(0.24, 0.62, PI, 0.9, 0.012, 0.003), bossed(cut_corners(0.2, 0.16), 0.0, 0.007, 0.78), m.plate, null, -0.006)
 			limb_strap(root, m, leg, 0.3, PI, PI - 1.0, out * 1.75)
 			limb_strap(root, m, leg, 0.68, PI, PI - 1.0, out * 1.75)
 		_:
@@ -1380,6 +1380,8 @@ class Yoke:
 	## The straps' middle at the plates' tops, and how much a metre further
 	## out they run as they climb.
 	var strap_x := 0.0
+	## How low they come, front and back: to the plates' tops.
+	var strap_low := Vector2.ZERO
 	## Off the skin: its face, and its rim's foot.
 	var face := 0.009
 	var foot := 0.003
@@ -1427,14 +1429,16 @@ class Yoke:
 		from = Vector2(trunk.y(0.7), neck_z)
 		# Down under the carrier's and the plates' tops.
 		front_low = trunk.y(float(m.cut.get("yoke_front", 0.79)))
-		back_low = trunk.y(float(m.cut.get("yoke_back", 0.81)))
+		back_low = trunk.y(float(m.cut.get("yoke_back", 0.9 if weight == "heavy" else 0.81)))
 		side_x = absf(arm.x) - float(m.cut.get("yoke_in", 0.035))
 		side_y = BodyFit.bone(build, "Shoulder").y
 		scoop = float(m.cut.get("yoke_scoop", 0.01))
 		var thick: float = {"light": 0.006, "medium": 0.008, "heavy": 0.011}.get(weight, 0.008)
 		face = foot + thick
 		heavy_yoke = str(m.cut.get("yoke", "plate" if weight == "heavy" else "fabric")) != "fabric"
-		strap_x = absf(arm.x) * 0.46
+		strap_x = absf(arm.x) * 0.37
+		# Past a narrow plate they run on down to the carrier.
+		strap_low = Vector2(trunk.y(0.876), trunk.y(0.922 if heavy_yoke else 0.896)) if float(m.cut.get("chest_w", 1.0)) > 0.9 else Vector2(front_low, back_low)
 
 	## The yoke's layers from the skin out: [name, foot, thickness, how much
 	## higher it rolls at the neck, face, rim]. A set's is one piece; a
@@ -1446,10 +1450,11 @@ class Yoke:
 			# In the frame's metal round the rim.
 			var kind := str(m.cut.get("yoke", "plate"))
 			return [["all", foot, face - foot, 0.0, m.plate2 if kind == "plate2" else m.plate, m.metal]]
-		var band := [["strap", face + 0.0005, 0.004, 0.0, m.strap, m.strap], ["buckle", face + 0.004, 0.006, 0.0, m.rubber, m.rubber]]
+		var clip: Material = m.metal if heavy_yoke else m.rubber
+		var band := [["strap", face + 0.0005, 0.004, 0.0, m.strap, m.strap], ["buckle", face + 0.004, 0.006, 0.0, clip, clip]]
 		if heavy_yoke:
-			return [["all", 0.002, 0.003, 0.0, m.fabric, m.strap], ["plates", 0.004, face - 0.004, 0.0, m.plate, m.plate2],
-					["ring", 0.004, face - 0.001, 0.0, m.plate, m.plate2]] + band
+			return [["all", 0.002, 0.003, 0.0, m.fabric, m.strap], ["plates", 0.004, face - 0.004, 0.0, m.plate, m.plate],
+					["ring", 0.004, face - 0.001, 0.0, m.plate, m.plate]] + band
 		return [["all", foot, face - foot, 0.009, m.fabric, m.strap]] + band
 
 	## How far a point is inside the layer being cut.
@@ -1459,15 +1464,17 @@ class Yoke:
 		if layer == "ring":
 			return minf(outline(p, front), RING - _off_neck(p, front))
 		if layer == "plates":
-			return minf(outline(p, front) - 0.008, _off_neck(p, front) - RING - 0.005)
-		# The straps, slanting in to the plates' corners, run down over their
+			var plate := minf(outline(p, front) - 0.008, _off_neck(p, front) - RING - 0.005)
+			# On the back they stop at the blades' tops.
+			return plate if front else minf(plate, p.y - strap_low.y + 0.012)
+		# The straps, slanting in to the plates' corners, end on their
 		# tops; the buckle sits on the front.
-		var low := front_low if front else back_low
-		var x := absf(p.x) - strap_x - minf(p.y - low, 0.12) * 0.28
-		var run := minf(0.019 - absf(x), p.y - low + 0.004)
+		var low := strap_low.x if front else strap_low.y
+		var x := absf(p.x) - strap_x - minf(p.y - low, 0.12) * 0.42
+		var run := minf(0.019 - absf(x), p.y - low)
 		if layer == "strap":
 			return minf(run, _off_neck(p, front) - 0.004)
-		return minf(0.023 - absf(x), 0.016 - absf(p.y - low - 0.05)) if front else -1.0
+		return minf(0.023 - absf(x), 0.016 - absf(p.y - low - 0.024)) if front else -1.0
 
 	## How far off the neckline.
 	func _off_neck(p: Vector3, front: bool) -> float:
