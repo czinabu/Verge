@@ -258,13 +258,25 @@ date in the same PR.
   its own (the item's `shot_sound`, one of `Sfx.GUN_VOICES`, never shared;
   a test checks it) that fits what it is: the everyday guns are ballistic
   (a crack, the action, a low punch, the cycle), the heavy weapons energy
-  (a charged snap, a zap or plasma, crackle). They are made from code by
-  `assets/sounds/weapons/make_weapon_sounds.py` (ours, no credit needed;
+  (a charged snap, a zap or plasma, crackle). They are made by
+  `assets/sounds/weapons/make_weapon_sounds.py` (no credit needed;
   short rings and short echoes, Caleb's feedback: never a bell, never a
-  long echo), takes for the open, under a roof and far off.
+  long echo). Under each ballistic gun lies a real one of its kind, recorded
+  close (`bark`, CC0, the cuts in `assets/sounds/weapons/recorded/`): it
+  carries the middle, 500 to 2,000 Hz, that code leaves thin and small
+  speakers need. Each voice has takes for the open, a passage, a room, a
+  hall (`Sfx.PLACES`) and far off. A louder take is trimmed in
+  `Sfx.GUN_VOICES`, so fuller never means louder.
   `Sfx.shot` plays your own the tick it fires, flat, and anyone else's
-  where it went off: under a roof (`Sfx.roof_over`) the indoor take, past
+  where it went off: the takes of the place round it (`Sfx.place_at`: a look
+  up and, under a roof, six across, trusted `PLACE_TRUST` seconds a shooter,
+  so a new kind of place adds takes, never a look a shot), past
   `Sfx.FAR_FROM` giving way to the far take after the sound's travel time.
+  Spent cases are heard landing (`Sfx.case_fell`, from the bounce `ShotFx`
+  draws, so sound and brass agree): each kind of case on hard ground, metal,
+  wood or soft ground (`StruckGround.of`), only within `CASE_REACH` and
+  `CASES_A_SECOND` a second for all guns together, scaled by the sound
+  detail; no ground under it, no sound. A new `casing` needs its takes.
   A rail's charge and a rotary gun's spin are heard from the gun's state
   (`ActorSkin._update_weapon_hum`), a draw as the hand takes the weapon,
   all heard out to `Gun.SHOT_REACH`, a round
