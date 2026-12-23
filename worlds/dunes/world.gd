@@ -143,6 +143,7 @@ func _init() -> void:
 	take_planet("dunes")
 	id = "dunes"
 	display_name = "Dune Sea"
+	portal_view = "res://assets/portal_views/dunes.jpg"
 	description = "A sea of dunes and wreck fields, three times Ashfront's width. Haul salvage crates home in your vehicle's cargo; keep what you wear when you die, lose the pack and every crate. Sandstorms bury the wreck fields and uncover others."
 	# No army walks the sea: its raiders are encounter pockets at the
 	# yards and wreck fields (Caleb's call, DESIGN.md "Enemy layout"), each
