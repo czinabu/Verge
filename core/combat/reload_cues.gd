@@ -9,8 +9,8 @@ extends RefCounted
 ## magazine's base seated, "out" that pulled out, "pouch" the chest pouch,
 ## "under" the new magazine lined up below the well, "charge" the charging
 ## handle and "racked" that pulled back; a shotgun's shells go to "gate"
-## (under the loading port) and "gated" (pushed in), and its fore end is
-## worked at "pump". A reload with rounds still in keeps its time for the
+## (under the loading port) and "gated" (pushed in), and the hand is back on
+## its fore end to pump it. A reload with rounds still in keeps its time for the
 ## hand to come back; one from empty spends it working the action.
 
 const TACTICAL := [[0.0, "fore"], [0.13, "mag"], [0.24, "out"], [0.42, "pouch"], [0.48, "pouch"],
@@ -78,7 +78,7 @@ static func keys(kind: String, empty: bool, rounds: int) -> Array:
 		out.append_array([[from + each * 0.4, "pouch"], [from + each * 0.48, "pouch"],
 				[from + each * 0.78, "gate"], [from + each, "gated"]])
 	if empty:
-		out.append_array([[RACK[0], "pump"], [0.9, "pump"]])
+		out.append([RACK[0], "fore"])
 	out.append([0.94, "fore"])
 	out.append([1.0, "fore"])
 	return out

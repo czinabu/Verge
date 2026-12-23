@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Guns that work (Caleb's pick from the weapon review, ranks 1 to 3): one clean muzzle flash, slides, bolts, the pump, the revolver and triggers move on each shot, and each kind of gun has its own reload sounds, played as the hand does them. Rules in `docs/systems/guns-and-feel.md`; film in the project folder `weapon-review/`.
 - 2026-12-23: Feet meet the ground: people stand on the floor (they hung 10 cm over it, 7% short), each foot fits slopes, curbs and stairs, and steps are climbed smoothly (`tests/ground_fit_tests.gd`). Hit zones re-baked. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `animation/ground-fit/`.
 - 2026-12-23: New watch portal look, "Open Window" (Caleb's pick from Gemini's two): a clean oval cut in the air with a real picture of the place inside, a colour per place, light on the ground, opening as a slit that parts. Rules in `docs/systems/portal-look.md`; pictures in the project folder `portal-look/`.
 - 2026-12-23: Portal sounds: a ring blooming open, its hum, going through, folding and snapping shut, plus a hum on the base's door and the Concourse's gates. Made from code. Rules in `docs/systems/audio.md`; a preview clip in the project folder `portal-sounds/`.

@@ -163,11 +163,6 @@ func _spot(name: String, fore: Vector3, body: Basis, eyes: Vector3) -> Vector3:
 			var well: Variant = _marker("MagWell")
 			var at: Vector3 = frame * ((well as Vector3) if well != null else base)
 			return at + _gun.visual.global_basis.orthonormalized() * (gate if name == "gate" else gated)
-		"pump":
-			var fore_end := _gun.visual.get_node_or_null("ForeGrip") as Node3D
-			if fore_end == null:
-				fore_end = _gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
-			return fore_end.global_position if fore_end != null else fore
 	return fore
 
 

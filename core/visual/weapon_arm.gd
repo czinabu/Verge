@@ -1697,12 +1697,10 @@ func _reload_hand() -> void:
 	# hand's keys are read off the gun as it is shown.
 	if _support <= 0.0:
 		hold_weapon()
-	# Where the hand would hold the gun otherwise (set by `_steady_gun`
-	# while the gun is still or again up), as the fist's spot.
 	var hold_off := Vector3.ZERO
 	if _off_hold_point != null:
 		hold_off = skeleton.global_basis * (skeleton.get_bone_global_pose(_off_wrist).basis * (_off_hold_point as Vector3))
-	var fore_at := _off_target.global_position + hold_off
+	var fore_at := _fore_spot(gun)
 	var body := actor.global_basis.orthonormalized()
 	var eyes := actor.get_eye_position()
 	var at: Variant = reload_motion.hand_point(fore_at, body, eyes)
@@ -1711,6 +1709,22 @@ func _reload_hand() -> void:
 	var wrist := (at as Vector3) - hold_off + body * _reload_fix
 	_off_target.global_position = _off_target.global_position.lerp(wrist, reload_motion.weight)
 	_reload_spot = at
+
+
+## Where the off fist holds `gun` as it is drawn now: its fore end, or on a
+## sidearm wrapped round the gun hand's fingers from the off side.
+func _fore_spot(gun: Gun) -> Vector3:
+	var hold: Variant = ActionPose.hold_local(gun)
+	if gun.is_sidearm and hold != null:
+		return gun.visual.global_transform * ((hold as Transform3D).origin + _pose().ads_cup)
+	if gun.is_sidearm:
+		return actor.hand.global_position + actor.hand.global_basis * _pose().ads_cup
+	var fore := gun.visual.get_node_or_null("ForeGrip") as Node3D
+	if fore == null:
+		fore = gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
+	if fore != null:
+		return fore.global_position
+	return gun.visual.global_transform * (ActionPose.sight_local(gun) + ads_fore)
 
 
 ## What the reach left between the off fist and where the reload wants it
@@ -1756,20 +1770,8 @@ func _steady_gun() -> void:
 		var aimed := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch)
 		var miss := sight_target(gun, aimed) + _ads_bob() - actor.hand.global_transform * (gun.visual.transform * ActionPose.sight_local(gun))
 		_ads_fix = (_ads_fix + actor.global_basis.orthonormalized().inverse() * miss * ads_fix_gain).limit_length(0.1)
-	var at: Vector3
-	var fore := gun.visual.get_node_or_null("ForeGrip") as Node3D
-	if fore == null:
-		fore = gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
 	var hold: Variant = ActionPose.hold_local(gun)
-	if gun.is_sidearm and hold != null:
-		# Wrapped round the gun hand's fingers from the off side.
-		at = gun.visual.global_transform * ((hold as Transform3D).origin + _pose().ads_cup)
-	elif gun.is_sidearm:
-		at = actor.hand.global_position + actor.hand.global_basis * _pose().ads_cup
-	elif fore != null:
-		at = fore.global_position
-	else:
-		at = gun.visual.global_transform * (ActionPose.sight_local(gun) + ads_fore)
+	var at := _fore_spot(gun)
 	# The off arm reaches its wrist; the fist's middle goes on the spot.
 	var cupped: Variant = _support_turn(gun)
 	if _off_hold_point != null and cupped != null:
