@@ -48,6 +48,7 @@ func _build_station() -> void:
 	add_child(pad)
 
 	var terminal := StaticBody3D.new()
+	terminal.set_meta("struck", "metal")
 	terminal.name = "Terminal"
 	terminal.collision_layer = Actor.LAYER_WORLD
 	terminal.collision_mask = 0

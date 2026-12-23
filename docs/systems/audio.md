@@ -54,8 +54,9 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   (`ShotFx.struck_on`); armor giving way is "plate_break" from the body and
   "armor_lost" in the wearer's own ears (`PlateWear`), the four made by
   `assets/sounds/world/make_armor_sounds.py`; anything else sounds like
-  its ground (`Sfx.impact_voice`, through `Footsteps.ground_for` and
-  `Sfx.IMPACT_BY_GROUND`; a "footstep" meta of "metal" rings). They share
+  its ground (`Sfx.impact_voice`, through `StruckGround.of`, which the
+  look of the hit asks too, and `Sfx.IMPACT_BY_GROUND`; steel rings, wood
+  thunks). They share
   `Sfx.IMPACTS_A_SECOND` a second and `IMPACT_REACH`, both scaled by the
   sound detail, so a big fight costs no more than a small one.
 - Blades landing (`MeleeWeapon._contact`): a clean blow plays

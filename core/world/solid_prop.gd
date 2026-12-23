@@ -39,6 +39,8 @@ const SHAPES := {
 ## Set on every body this makes. The collision check trusts what hangs in it
 ## to be its model: the boxes are held to the model by the check instead.
 const META := "solid_prop"
+## Models that are cloth, not machines, when a round strikes one (`StruckGround`).
+const CLOTH := ["Tent.glb"]
 
 
 ## Builds `file` as a solid `size` metres on its longest side, standing on

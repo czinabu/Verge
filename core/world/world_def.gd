@@ -909,6 +909,13 @@ func footstep_ground(pos: Vector3) -> String:
 	return type.footsteps if type != null else "dirt"
 
 
+## The colour a round throws up off the open ground (`StruckGround`): its
+## planet's (`PlanetType.dust`). View only.
+func ground_dust() -> Color:
+	var type := planet_type()
+	return type.dust if type != null else StruckGround.DUST["dirt"]
+
+
 ## Whether the ground at a point is thin ice (see `thin_ice`).
 func thin_ice_at(_pos: Vector3) -> bool:
 	return false

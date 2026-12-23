@@ -75,3 +75,5 @@ var rules := {}
 ## What a footstep on the open ground sounds like (one of `Sfx.STEP_GROUNDS`:
 ## "hard", "dirt", "snow", "soft", "wood"). View only.
 var footsteps := "dirt"
+## The colour a round throws up off the open ground (`StruckGround`). View only.
+var dust := Color(0.4, 0.33, 0.26)

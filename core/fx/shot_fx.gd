@@ -38,8 +38,11 @@ extends Node3D
 ##   core           how white-hot the tracer's middle is
 ##   energy         true: the flash and the glow take the gun's own colour
 ##                  (`Gun.tracer_color`), not the hot yellow of powder
-##   impact         what a round does where it lands: "dust" (puffs,
-##                  sparks off the world, a mark), "plasma", "arc" or "rail"
+##   impact         what a round does where it lands: "dust" (the world
+##                  breaks up as what it is made of, `HITS`), "plasma",
+##                  "arc" or "rail" (its own burst, and a burn)
+##   hit            how hard it lands on the world: scales what is thrown up
+##                  and the hole it leaves (1 when unset)
 ##   backblast      puffs thrown out behind (a launcher)
 const FAMILIES := {
 	"rifle": {"flash": "star", "flash_len": 0.42, "flash_width": 0.26, "flash_life": 0.05, "glow": 0.22,
@@ -47,22 +50,22 @@ const FAMILIES := {
 		"tracer_len": 7.0, "tracer_speed": 420.0, "core": 0.7, "impact": "dust"},
 	"smg": {"flash": "star", "flash_len": 0.34, "flash_width": 0.24, "flash_life": 0.04, "glow": 0.17,
 		"light": 1.6, "smoke": 1, "smoke_size": 0.09, "casing": "pistol", "tracer_width": 0.024,
-		"tracer_len": 5.0, "tracer_speed": 380.0, "core": 0.6, "impact": "dust"},
+		"tracer_len": 5.0, "tracer_speed": 380.0, "core": 0.6, "hit": 0.8, "impact": "dust"},
 	"pistol": {"flash": "star", "flash_len": 0.28, "flash_width": 0.24, "flash_life": 0.045, "glow": 0.16,
 		"light": 1.6, "smoke": 1, "smoke_size": 0.09, "casing": "pistol", "tracer_width": 0.026,
-		"tracer_len": 5.0, "tracer_speed": 360.0, "core": 0.6, "impact": "dust"},
+		"tracer_len": 5.0, "tracer_speed": 360.0, "core": 0.6, "hit": 0.8, "impact": "dust"},
 	"marksman": {"flash": "brake", "flash_len": 0.75, "flash_width": 0.75, "flash_life": 0.065, "glow": 0.3,
 		"light": 3.2, "smoke": 3, "smoke_size": 0.2, "casing": "rifle", "tracer_width": 0.04,
-		"tracer_len": 12.0, "tracer_speed": 620.0, "core": 0.9, "impact": "dust"},
+		"tracer_len": 12.0, "tracer_speed": 620.0, "core": 0.9, "hit": 1.5, "impact": "dust"},
 	"shotgun": {"flash": "cone", "flash_len": 0.55, "flash_width": 0.55, "flash_life": 0.06, "glow": 0.34,
 		"light": 3.4, "smoke": 3, "smoke_size": 0.22, "casing": "shell", "worked": true, "tracer_width": 0.016,
-		"tracer_len": 2.5, "tracer_speed": 300.0, "core": 0.4, "impact": "dust"},
+		"tracer_len": 2.5, "tracer_speed": 300.0, "core": 0.4, "hit": 0.6, "impact": "dust"},
 	"hand_cannon": {"flash": "cone", "flash_len": 0.48, "flash_width": 0.46, "flash_life": 0.06, "glow": 0.3,
 		"light": 3.0, "smoke": 2, "smoke_size": 0.16, "casing": "", "spill": "pistol", "tracer_width": 0.036,
-		"tracer_len": 8.0, "tracer_speed": 460.0, "core": 0.8, "impact": "dust"},
+		"tracer_len": 8.0, "tracer_speed": 460.0, "core": 0.8, "hit": 1.35, "impact": "dust"},
 	"rail": {"flash": "ring", "flash_len": 0.05, "flash_width": 0.3, "flash_life": 0.18, "glow": 0.5,
 		"light": 5.0, "smoke": 0, "smoke_size": 0.0, "casing": "cell", "tracer_width": 0.07,
-		"tracer_len": 0.0, "tracer_speed": 0.0, "core": 1.0, "energy": true, "impact": "rail"},
+		"tracer_len": 0.0, "tracer_speed": 0.0, "core": 1.0, "energy": true, "hit": 2.0, "impact": "rail"},
 	"pulse": {"flash": "ring", "flash_len": 0.05, "flash_width": 0.16, "flash_life": 0.05, "glow": 0.24,
 		"light": 1.6, "smoke": 0, "smoke_size": 0.0, "casing": "", "tracer_width": 0.07,
 		"tracer_len": 3.2, "tracer_speed": 170.0, "core": 0.7, "energy": true, "impact": "plasma"},
@@ -90,12 +93,59 @@ const IMPACT_RANGE := 70.0
 ## view) never whites out the screen.
 const NEAR_DIM := 1.6
 const NEAR_DIM_MIN := 0.4
+## What a round does to each kind of ground (`StruckGround.KINDS`), at `hit` 1.
+## Sizes in metres, speeds in metres a second.
+##   puffs, puff, thick, life   how many puffs of dust, how wide each grows,
+##                  how dense it starts and how long it hangs
+##   throw, spread, fall   how fast the dust leaves the face, how far off
+##                  straight, and how it falls (below 0 it drifts up)
+##   bits, bit, bit_size, bit_speed   the solid pieces thrown: how many, the
+##                  shape ("chip" or "splinter"), their size and speed
+##   sparks, spark_odds   sparks off it, and how often there are any
+##   mark, mark_size   the hole left (`MARKS`) and how wide
+const HITS := {
+	"hard": {"puffs": 4, "puff": 0.4, "thick": 0.85, "life": 0.7, "throw": 4.0, "spread": 0.22, "fall": 0.5,
+		"bits": 8, "bit": "chip", "bit_size": 0.85, "bit_speed": 4.0, "sparks": 2, "spark_odds": 0.35,
+		"mark": "hard", "mark_size": 0.2},
+	"dirt": {"puffs": 6, "puff": 0.42, "thick": 0.95, "life": 0.9, "throw": 6.4, "spread": 0.13, "fall": 4.0,
+		"bits": 10, "bit": "chip", "bit_size": 0.95, "bit_speed": 4.6, "sparks": 0, "spark_odds": 0.0,
+		"mark": "soft", "mark_size": 0.26},
+	"soft": {"puffs": 6, "puff": 0.44, "thick": 0.9, "life": 0.95, "throw": 6.4, "spread": 0.13, "fall": 4.0,
+		"bits": 0, "bit": "chip", "bit_size": 0.4, "bit_speed": 3.0, "sparks": 0, "spark_odds": 0.0,
+		"mark": "soft", "mark_size": 0.28},
+	"snow": {"puffs": 6, "puff": 0.44, "thick": 0.95, "life": 1.1, "throw": 7.0, "spread": 0.13, "fall": 3.0,
+		"bits": 8, "bit": "chip", "bit_size": 0.8, "bit_speed": 4.4, "sparks": 0, "spark_odds": 0.0,
+		"mark": "soft", "mark_size": 0.28},
+	"ice": {"puffs": 3, "puff": 0.28, "thick": 0.7, "life": 0.5, "throw": 3.0, "spread": 0.25, "fall": 1.0,
+		"bits": 11, "bit": "chip", "bit_size": 0.8, "bit_speed": 4.6, "sparks": 0, "spark_odds": 0.0,
+		"mark": "ice", "mark_size": 0.4},
+	"wood": {"puffs": 3, "puff": 0.24, "thick": 0.6, "life": 0.5, "throw": 2.4, "spread": 0.4, "fall": 0.6,
+		"bits": 9, "bit": "splinter", "bit_size": 1.3, "bit_speed": 3.8, "sparks": 0, "spark_odds": 0.0,
+		"mark": "wood", "mark_size": 0.16},
+	"metal": {"puffs": 1, "puff": 0.18, "thick": 0.4, "life": 0.4, "throw": 1.6, "spread": 0.4, "fall": -0.3,
+		"bits": 0, "bit": "chip", "bit_size": 0.4, "bit_speed": 3.0, "sparks": 9, "spark_odds": 1.0,
+		"mark": "metal", "mark_size": 0.12},
+}
+## The holes `shot_mark.gdshader` draws, in its order. "burn" is what a
+## plasma, arc or rail round leaves on anything.
+const MARKS := ["hard", "soft", "ice", "wood", "metal", "burn"]
+## The most holes kept in a world at once (the oldest goes first), and how
+## long one stays, in seconds.
+const MOST_MARKS := 128
+const MARK_LIFE := 20.0
+## How far from the camera the bits a hit throws are made; past `SMOKE_RANGE`
+## a hit is one larger puff, so a long shot still shows where it landed.
+const BIT_RANGE := 22.0
+## How many near hits a frame are drawn in full; the rest that frame are a
+## puff and a hole, so a big fight or a shotgun costs little more than one gun.
+const FULL_HITS := 3
 ## Flash lights: how many, and how far from the camera one is worth lighting.
 const LIGHTS := 4
 const LIGHT_RANGE := 40.0
 ## Each layer's cap: past it a new particle replaces a live one.
 const CAPS := {"streak": 256, "glow": 256, "smoke": 128, "flash": 48, "rifle": 32, "pistol": 32,
-		"shell": 16, "cell": 8, "slug": 8, "shard": 54}
+		"shell": 16, "cell": 8, "slug": 8, "shard": 54,
+		"dust": 96, "chip": 72, "splinter": 32}
 ## The pieces modelled in Blender (`tools/blender/fx/build_fx.py`).
 const MODEL_DIR := "res://assets/weapons/verge/fx/"
 const FLASH_MODELS := {"star": "flash_star", "cone": "flash_cone", "brake": "flash_brake", "ring": "flash_ring"}
@@ -175,17 +225,17 @@ static func tracer(parent: Node, fx: String, from: Vector3, to: Vector3, color: 
 
 
 ## Where a round struck: what the family's "impact" makes, on a body or
-## on the world (the face's `normal`, zero when unknown). A wall keeps a
-## mark (`Fx`).
+## on the world (the face's `normal`, zero when unknown). The world breaks up
+## as what `collider` is made of there (`StruckGround`) and keeps a hole.
 ## `struck` says what a round on a body hit, as the shooter can tell it
 ## (`Gun.struck_kind`): "flesh", "plate" (armor soaking it) or "head"; a
 ## body round then shows that instead of the plain spark, the same in both
 ## views. `along` is the round's way, for what sprays out behind.
 static func impact(parent: Node, fx: String, at: Vector3, normal: Vector3, on_body: bool, color: Color,
-		struck := "", along := Vector3.ZERO) -> void:
+		struck := "", along := Vector3.ZERO, collider: Object = null) -> void:
 	var host := of(parent)
 	if host != null:
-		host._impact(family(fx), at, normal, on_body, color, struck, along)
+		host._impact(family(fx), at, normal, on_body, color, struck, along, collider)
 		if on_body:
 			# A Kinetic Barrier's shell rings where it is struck.
 			ChipView.struck(at)
@@ -287,7 +337,8 @@ class Layer:
 	var b := PackedVector3Array()
 	var age := PackedFloat32Array()
 	var life := PackedFloat32Array()
-	## Size at the start and the end of its life (STREAK: width; a
+	## Size at the start and the end of its life (BODY: `s0` the scale of a
+	## bit off the ground, which `shape` 1 marks; STREAK: width; a
 	## travelling tracer keeps its speed in `s0`, its length in `s1` and
 	## its width in `spin`).
 	var s0 := PackedFloat32Array()
@@ -418,6 +469,13 @@ class Layer:
 				Kind.BODY:
 					var axis := a[i]
 					var roll := spin[i] * age[i]
+					if shape[i] > 0.0:
+						# A bit off the ground, any way up: only its tumble, and it
+						# shrinks away at the end.
+						var scale := s0[i] * (1.0 - t * t * t)
+						var tumble := Basis(axis, seed[i] * TAU + roll)
+						_put(i, tumble.x * scale, tumble.y * scale, tumble.z * scale, pos[i], c, 0.0, 0.0)
+						continue
 					var length_dir := b[i] if mode[i] == 0 else vel[i].normalized()
 					var basis := Basis.looking_at(length_dir, Vector3.UP if absf(length_dir.y) < 0.98 else Vector3.RIGHT)
 					if mode[i] == 0 and absf(roll) > 0.0:
@@ -498,6 +556,79 @@ class Layer:
 		buffer[k + 16] = cu_x; buffer[k + 17] = cu_y; buffer[k + 18] = 0.0; buffer[k + 19] = 0.0
 
 
+## The holes rounds leave on the world: one `MultiMesh`, written only when
+## one is made. The shader fades each by its own age, so holes that only lie
+## there cost nothing but one number a frame.
+class Holes:
+	var node: MultiMeshInstance3D
+	var mm: MultiMesh
+	var mat: ShaderMaterial
+	var births := PackedFloat32Array()
+	var count := 0
+	var clock := 0.0
+	var _next := 0
+	var _left := 0.0
+
+	func _init(host: Node3D) -> void:
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE
+		mat = ShaderMaterial.new()
+		mat.shader = load("res://assets/shaders/shot_mark.gdshader") as Shader
+		mat.set_shader_parameter("life", MARK_LIFE)
+		mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = quad
+		mm.instance_count = MOST_MARKS
+		mm.visible_instance_count = 0
+		births.resize(MOST_MARKS)
+		node = MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.material_override = mat
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+		node.visible = false
+		host.add_child(node)
+
+	func add(at: Vector3, normal: Vector3, size: float, mark: String, color: Color, rng: RandomNumberGenerator) -> void:
+		var up := Vector3.RIGHT if absf(normal.y) > 0.99 else Vector3.UP
+		# A quad faces its +Z, so +Z points out of the face.
+		var basis := Basis.looking_at(-normal, up)
+		# Turned any way round, but for wood, whose grain runs along or up.
+		if mark != "wood":
+			basis = basis.rotated(normal, rng.randf() * TAU)
+		var i := _next
+		_next = (_next + 1) % MOST_MARKS
+		count = mini(count + 1, MOST_MARKS)
+		births[i] = clock
+		mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3.ONE * size), at + normal * 0.006))
+		mm.set_instance_color(i, color)
+		mm.set_instance_custom_data(i, Color(MARKS.find(mark), rng.randf(), clock, 0.0))
+		mm.visible_instance_count = count
+		node.visible = true
+		_left = MARK_LIFE
+
+	func step(delta: float) -> void:
+		if not node.visible:
+			return
+		clock += delta
+		_left -= delta
+		if _left <= 0.0:
+			# All gone: start over, which also keeps the clock small.
+			node.visible = false
+			count = 0
+			_next = 0
+			clock = 0.0
+			mm.visible_instance_count = 0
+		mat.set_shader_parameter("now", clock)
+
+
+var _holes: Holes
+## Hits drawn in full since the last frame (`FULL_HITS`).
+var _full := 0
+
+
 func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D.IDENTITY
@@ -507,6 +638,11 @@ func _ready() -> void:
 	_layers["streak"] = Layer.new(self, Layer.Kind.STREAK, quad, _shader_mat("shot_streak"), CAPS["streak"])
 	_layers["glow"] = Layer.new(self, Layer.Kind.GLOW, quad, _shader_mat("shot_glow"), CAPS["glow"])
 	_layers["smoke"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_smoke"), CAPS["smoke"])
+	_layers["dust"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_dust"), CAPS["dust"])
+	# Made with the rest, so the first hit does not wait for them.
+	_bit_layer("chip")
+	_bit_layer("splinter")
+	_holes = Holes.new(self)
 	for i in LIGHTS:
 		var light := OmniLight3D.new()
 		light.shadow_enabled = false
@@ -580,6 +716,8 @@ func _process(delta: float) -> void:
 		(layer as Layer).write()
 		total += (layer as Layer).count
 	live = total
+	_full = 0
+	_holes.step(delta)
 	for i in LIGHTS:
 		var light := _lights[i]
 		if not light.visible:
@@ -736,11 +874,13 @@ func _tracer(fam: Dictionary, from: Vector3, to: Vector3, color: Color, life: fl
 
 
 func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color: Color, struck := "",
-		along := Vector3.ZERO) -> void:
+		along := Vector3.ZERO, collider: Object = null) -> void:
 	if _far(at) > IMPACT_RANGE:
 		return
 	var kind := str(fam.get("impact", "dust"))
 	var out := normal if not normal.is_zero_approx() else Vector3.UP
+	if not on_body:
+		_ground_hit(fam, at, normal, along, StruckGround.of(collider, Worlds.current, at), collider)
 	if on_body and struck != "":
 		_body_impact(struck, at, out, along)
 		if kind == "dust":
@@ -750,16 +890,6 @@ func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color
 			if on_body:
 				_glow(at, 0.05, 0.14, 0.12, Color(1.0, 0.5, 0.22, 1.4))
 				_sparks(at, out, 3, Color(1.0, 0.55, 0.25), 3.0)
-			else:
-				_glow(at + out * 0.03, 0.04, 0.1, 0.06, Color(1.0, 0.7, 0.4, 1.4))
-				if _far(at) < SMOKE_RANGE:
-					var s := _smoke(at + out * 0.05, 0.05, _rng.randf_range(0.24, 0.36), _rng.randf_range(0.5, 0.9),
-							Color(0.66, 0.62, 0.55, 0.45))
-					(_layers["smoke"] as Layer).vel[s] = (out * _rng.randf_range(1.2, 2.4) + _rand_dir() * 0.5)
-					(_layers["smoke"] as Layer).drag[s] = 4.0
-					(_layers["smoke"] as Layer).gravity[s] = 0.4
-				if _rng.randf() < 0.6:
-					_sparks(at, out, _rng.randi_range(1, 3), Color(1.0, 0.72, 0.35), 5.0)
 		"plasma", "arc":
 			var c := color
 			_glow(at + out * 0.05, 0.1, 0.28, 0.14, Color(c.r, c.g, c.b, 1.8))
@@ -770,8 +900,80 @@ func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color
 			var s := _smoke(at + out * 0.1, 0.15, 0.6, 1.2, Color(0.6, 0.62, 0.65, 0.4))
 			(_layers["smoke"] as Layer).vel[s] = out * 1.2
 			(_layers["smoke"] as Layer).drag[s] = 2.0
-	if not on_body and not normal.is_zero_approx() and is_inside_tree():
-		Fx.leave_mark(get_parent(), at, normal)
+
+
+## The world breaking up where a round struck it: `ground` is its kind and
+## dust colour (`StruckGround.of`), `HITS` what that kind does.
+func _ground_hit(fam: Dictionary, at: Vector3, normal: Vector3, along: Vector3, ground: Array,
+		collider: Object) -> void:
+	var kind: String = ground[0]
+	var dust: Color = ground[1]
+	var hit: Dictionary = HITS[kind]
+	var size := float(fam.get("hit", 1.0))
+	var far := _far(at)
+	var out := normal if not normal.is_zero_approx() else (-along if not along.is_zero_approx() else Vector3.UP)
+	# What is thrown leans the way the round would have glanced.
+	var glance := along.bounce(out).normalized() if not along.is_zero_approx() and along.dot(out) < 0.0 else out
+	var way := (out + glance * 0.45).normalized()
+	var powder := str(fam.get("impact", "dust")) == "dust"
+	if powder and int(hit.sparks) > 0 and _rng.randf() < float(hit.spark_odds):
+		_glow(at + out * 0.03, 0.04, 0.12, 0.06, Color(1.0, 0.7, 0.4, 1.6))
+		_sparks(at, way, _rng.randi_range(1, int(hit.sparks)) if kind != "metal" else roundi(int(hit.sparks) * size),
+				Color(1.0, 0.72, 0.35), 6.0)
+	var layer: Layer = _layers["dust"]
+	var tint := dust.srgb_to_linear()
+	# Ground to powder it is paler than the face it came off, so it shows.
+	var pale := (tint * 1.35 + Color(0.03, 0.03, 0.03)).clamp()
+	var full := far < SMOKE_RANGE and _full < FULL_HITS
+	if full:
+		_full += 1
+	var puffs := int(hit.puffs) if full else 1
+	if size < 0.7:
+		# A pellet, one of many together.
+		puffs = mini(puffs, 2)
+	for k in puffs:
+		# One plume: the first puff goes far, each after it less, the last
+		# billowing where it struck.
+		var reach := 1.0 - 0.9 * k / maxf(puffs - 1, 1.0)
+		var i := layer.take(_rng)
+		layer.pos[i] = at + out * 0.03
+		layer.vel[i] = (way + _rand_dir() * float(hit.spread) ) * float(hit.throw) * reach * sqrt(size)
+		layer.drag[i] = 4.5
+		layer.gravity[i] = float(hit.fall)
+		layer.s0[i] = 0.035 * size
+		layer.s1[i] = float(hit.puff) * size * _rng.randf_range(0.75, 1.1) * (1.0 if far < SMOKE_RANGE else 1.5)
+		layer.life[i] = float(hit.life) * _rng.randf_range(0.75, 1.15)
+		layer.col[i] = Color(pale.r, pale.g, pale.b, float(hit.thick))
+		layer.spin[i] = _rng.randf_range(-0.8, 0.8)
+	if full and far < BIT_RANGE:
+		_bits(hit, at, out, way, dust, size)
+	# A hole in something that moves would hang in the air behind it.
+	if not normal.is_zero_approx() and not (collider is Node and ((collider as Node).is_in_group("vehicles") \
+			or collider is AnimatableBody3D or collider is RigidBody3D or collider is CharacterBody3D)):
+		_holes.add(at, normal, float(hit.mark_size) * sqrt(size) * _rng.randf_range(0.8, 1.2) * (1.0 if powder else 1.5),
+				str(hit.mark) if powder else "burn", tint, _rng)
+
+
+## The solid pieces a hit throws: chips of stone, clods, ice or splinters.
+func _bits(hit: Dictionary, at: Vector3, out: Vector3, way: Vector3, color: Color, size: float) -> void:
+	var count := roundi(int(hit.bits) * size * _rng.randf_range(0.6, 1.2))
+	if count <= 0:
+		return
+	var layer := _bit_layer(str(hit.bit))
+	for k in count:
+		var i := layer.take(_rng)
+		layer.pos[i] = at + out * 0.02
+		layer.vel[i] = (way + _rand_dir() * 0.75).normalized() * float(hit.bit_speed) * _rng.randf_range(0.35, 1.0)
+		layer.a[i] = (_rand_dir() + Vector3(0.01, 0.0, 0.0)).normalized()
+		layer.spin[i] = _rng.randf_range(8.0, 24.0)
+		layer.s0[i] = float(hit.bit_size) * _rng.randf_range(0.5, 1.2) * minf(size, 1.4)
+		layer.shape[i] = 1.0
+		layer.life[i] = _rng.randf_range(0.5, 1.0)
+		# Off the ground they come down on it; off a wall they are gone first.
+		layer.floor_y[i] = at.y + 0.008 if out.y > 0.6 else at.y - 1.5
+		layer.mode[i] = 0
+		layer.col[i] = color.darkened(_rng.randf_range(0.0, 0.35))
+
 
 
 ## What a round does to a body, by what it hit (`impact`'s `struck`):
@@ -854,26 +1056,49 @@ func _armor_break(at: Vector3, out: Vector3, paint: Color, floor_at: float) -> v
 ## The layer of plate pieces: a jagged chip, one mesh for all.
 func _shard_layer() -> Layer:
 	if not _layers.has("body_shard"):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st.set_smooth_group(-1)
 		var rim := [Vector3(-0.035, 0, -0.022), Vector3(0.008, 0, -0.034), Vector3(0.04, 0, -0.004),
 				Vector3(0.012, 0, 0.03), Vector3(-0.026, 0, 0.018)]
-		var up := Vector3(0, 0.0045, 0)
-		for k in rim.size():
-			var a: Vector3 = rim[k]
-			var b: Vector3 = rim[(k + 1) % rim.size()]
-			for p: Vector3 in [up * 1.6, a + up, b + up, -up, b - up, a - up, a + up, a - up, b - up, a + up, b - up, b + up]:
-				st.add_vertex(p)
-		st.generate_normals()
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.vertex_color_is_srgb = true
-		mat.roughness = 0.6
-		mat.metallic = 0.3
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_layers["body_shard"] = Layer.new(self, Layer.Kind.BODY, st.commit(), mat, CAPS["shard"])
+		_layers["body_shard"] = Layer.new(self, Layer.Kind.BODY, _flake(rim, 0.0045), _bit_mat(0.6, 0.3), CAPS["shard"])
 	return _layers["body_shard"]
+
+
+## The layer of what a hit breaks off the world: a "chip" or a "splinter".
+func _bit_layer(bit: String) -> Layer:
+	var key := "body_" + bit
+	if not _layers.has(key):
+		var rim := [Vector3(-0.024, 0, -0.012), Vector3(0.004, 0, -0.026), Vector3(0.026, 0, 0.002), Vector3(-0.006, 0, 0.022)]
+		var thick := 0.009
+		if bit == "splinter":
+			rim = [Vector3(-0.003, 0, 0.03), Vector3(-0.004, 0, -0.012), Vector3(0.001, 0, -0.04), Vector3(0.004, 0, 0.014)]
+			thick = 0.0022
+		_layers[key] = Layer.new(self, Layer.Kind.BODY, _flake(rim, thick), _bit_mat(0.95, 0.0), CAPS[bit])
+	return _layers[key]
+
+
+## A flat jagged piece with the outline `rim`, `thick` from its middle to
+## each face, a little proud in the middle of one.
+static func _flake(rim: Array, thick: float) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var up := Vector3(0, thick, 0)
+	for k in rim.size():
+		var a: Vector3 = rim[k]
+		var b: Vector3 = rim[(k + 1) % rim.size()]
+		for p: Vector3 in [up * 1.6, a + up, b + up, -up, b - up, a - up, a + up, a - up, b - up, a + up, b - up, b + up]:
+			st.add_vertex(p)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _bit_mat(rough: float, metal: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = rough
+	mat.metallic = metal
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
 
 
 ## A dark spray out of the wound toward the shooter and a fainter one out

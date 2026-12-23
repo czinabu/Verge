@@ -4,7 +4,8 @@ extends RefCounted
 ## from three bugs that each fed on a slow frame or a freed node: the view's
 ## shake spring overshooting on a long frame until the camera was NaN (and
 ## every view reading it, the watch card first, failed each frame), a faded
-## bullet mark breaking the sweep of every later mark, and a storm-lit
+## bullet mark breaking the sweep of every later mark (marks are no longer
+## nodes, `ShotFx.Holes`), and a storm-lit
 ## folding blade that had lost its folded copy. Each is checked where it
 ## happens, and an Ashfront session is watched for any error at all.
 
@@ -41,7 +42,6 @@ static func watch() -> ErrorCount:
 static func run(t: Node) -> void:
 	print("Error spam")
 	_check_shake_on_long_frames(t)
-	await _check_marks_after_one_fades(t)
 	_check_storm_lit_blade_folds(t)
 	_check_peek_fade_after_body_freed(t)
 	await _check_ashfront_session(t)
@@ -58,26 +58,6 @@ static func _check_shake_on_long_frames(t: Node) -> void:
 	t.check(finite and controller.view_shake().is_zero_approx(),
 			"a jolt on slow frames settles back instead of throwing the view off (shake %s)" % controller.view_shake())
 	controller.free()
-
-
-static func _check_marks_after_one_fades(t: Node) -> void:
-	var wall := Node3D.new()
-	t.add_child(wall)
-	var errors := watch()
-	Fx._marks.clear()
-	for i in 3:
-		Fx._leave_mark(wall, Vector3(i, 1.0, 0.0), Vector3.BACK)
-	# One fades out and frees itself; the next shots must sweep it out.
-	(Fx._marks[0] as Node).free()
-	for i in Fx.MAX_MARKS + 2:
-		Fx._leave_mark(wall, Vector3(0.0, 1.0 + i * 0.1, 0.0), Vector3.BACK)
-	await t.frames(1)
-	var all_live := Fx._marks.all(func(m: Variant) -> bool: return is_instance_valid(m))
-	OS.remove_logger(errors)
-	t.check(errors.count == 0 and all_live and Fx._marks.size() <= Fx.MAX_MARKS,
-			"bullet marks keep sweeping out faded ones, with no errors (%s)" % errors.said())
-	Fx._marks.clear()
-	wall.free()
 
 
 static func _check_storm_lit_blade_folds(t: Node) -> void:
