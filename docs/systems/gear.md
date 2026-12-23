@@ -686,7 +686,11 @@ date in the same PR.
   bracers mount on `LowerArmTwistC.L/R`, which turn as the skin under them
   does, and unarmored flight rig straps scale their shoulder width
   (`over_x`) proportionally to each build's shoulder breadth
-  (`ActorSkin._strap_paths`). That is why they sit close (carrier 7 mm, plates 16 mm off the measured trunk). The hung copy stays, hidden, for
+  (`ActorSkin._strap_paths`). That is why they sit close (carrier 7 mm, plates 16 mm off the measured trunk). A heavy
+  frame reads heavier than a carrier by its plates' thickness, not by standing
+  further off (Caleb): pecs, blades, thighs and shins are raised about twice
+  as high, the pads are thicker and reach further down the arm, and the collar ring
+  stands proud; the pecs thin out toward the arms so aiming stays free. The hung copy stays, hidden, for
   what measures the armor (the worn fit, the weapon arm). Limb pieces stay on their bone: a
   limb is one bone between its joints, and skinned, a pad's lapped lames
   slid through each other. `clip_check` lays and poses the torso and belt

@@ -4938,7 +4938,7 @@ const FRAME_STYLES := {
 			"strap": Color(0.24, 0.25, 0.27), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.45, 0.12),
 			"metal": Color(0.6, 0.62, 0.64), "rough": 0.78, "details": ["quilt", "coils", "heater"],
 			"cut": {"pad": "soft", "puffs": {"UpperArm": [0.4, 0.53, 0.66, 0.79]}}},
-	"bulwark": {"plate": Color(0.26, 0.27, 0.29), "plate2": Color(0.14, 0.145, 0.155), "fabric": Color(0.19, 0.19, 0.2),
+	"bulwark": {"plate": Color(0.31, 0.32, 0.345), "plate2": Color(0.2, 0.207, 0.225), "fabric": Color(0.19, 0.19, 0.2),
 			"strap": Color(0.08, 0.08, 0.085), "suit": Color(0.045, 0.045, 0.05), "accent": Color(1.0, 0.42, 0.12),
 			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"],
 			"cut": {"ridge": true}},
@@ -5562,7 +5562,7 @@ var worn_clear := 0.006
 var rig_clear := 0.007
 ## The same for what hangs on a hip, more since the thigh under it swings
 ## out a little as the body moves from its rest pose.
-var hip_clear := 0.012
+var hip_clear := 0.018
 ## How far a rig's shoulder strap stands off the skin or armor, and how
 ## thick and wide it is.
 var strap_clear := 0.005
