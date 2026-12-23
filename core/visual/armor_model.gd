@@ -77,6 +77,8 @@ class Trunk:
 	## behind it, so an arm brought across the chest to aim or hanging back
 	## at the low ready meets cloth and skin, never a plate's corner.
 	var armhole := 0.0
+	## The ellipse they are cut by (`CLOTH_ARMHOLE` for cloth).
+	var hole := ARMHOLE
 	## How the plates come in at the top (`at`): anything laid `hug_from`
 	## or further off the skin is brought `hug_by` closer as it rises from
 	## `hug_f.x` to `hug_f.y`, so a plate's top edge sits down on the
@@ -172,7 +174,7 @@ class Trunk:
 	## (`y`, measured from the back), so the angles between stay open.
 	## Past the ellipse (`ARMHOLE`) nothing is cut.
 	func armhole_edges(f: float) -> Vector2:
-		var e: Vector4 = ARMHOLE
+		var e := hole
 		var dy := (f - e.z) / (e.w * armhole) if armhole > 0.0 else 9.0
 		if absf(dy) >= 1.0:
 			return Vector2(PI, PI)
@@ -189,7 +191,7 @@ class Trunk:
 			var mid := (a0 + a1) * 0.5
 			var half := (a1 - a0) * 0.5 * (1.0 - maxf(taper, 0.0) * v - maxf(-taper, 0.0) * (1.0 - v))
 			var w := 1.0 - absf(u * 2.0 - 1.0)
-			var top := f1 - scoop * w * w
+			var top := f1 - scoop * w * w * (3.0 - 2.0 * w)
 			var f := lerpf(f0, top, v)
 			# Kept out of the armholes: a front piece narrows to the front
 			# edge, a back piece to the back edge, row by row.
@@ -312,6 +314,10 @@ class Limb:
 					r = maxf(r, maxf(BodyFit.limb_reach(build, name, 0.0, a + da, side),
 							BodyFit.limb_reach(build, parent, pt, a + da, side)))
 				r += g
+				# In from the front as it rises: a leg stands a little bent at
+				# the knee, and straight up it a knee cup stood out as a shelf.
+				if name == "LowerLeg":
+					r -= up * 0.15 * maxf(0.0, cos(a))
 				return Vector3(r * sin(a), up, -r * cos(a))
 			var p := _dome(t, a, g)
 			if lifts.is_empty():
@@ -331,10 +337,26 @@ static func _root(piece: String) -> Node3D:
 
 
 ## A plate over the body: `point` from a `Trunk.wrap` or `Limb.wrap`.
-static func plate(root: Node3D, part: String, point: Callable, thick: float, material: Material, cols := 16, rows := 7) -> void:
+## `tuck` closes its edges down onto the body (`GearShapes.sheet`).
+static func plate(root: Node3D, part: String, point: Callable, thick: float, material: Material, cols := 16, rows := 7,
+		tuck := 0.0) -> void:
 	# Marked as a plate laid over the body, so `tools/armor_fit` checks it
 	# against the other plates of its piece.
-	G.add(root, part, G.sheet(point, thick, cols, rows, minf(0.02, thick * 1.4 + 0.006)), material).set_meta("sheet", true)
+	G.add(root, part, G.sheet(point, thick, cols, rows, minf(0.012, thick * 0.6 + 0.002), tuck), material).set_meta("sheet", true)
+
+
+## `point` (a wrap) cut to an outline, so a plate has a shape of its own
+## instead of a rectangle's: `widths` are [height, share of the width] stops
+## from the bottom (0) to the top (1). `lean` moves the outline's middle
+## across as it rises (a share of the half width), for a slanted plate.
+static func shaped(point: Callable, widths: Array, lean := 0.0) -> Callable:
+	return func(u: float, v: float) -> Vector3:
+		var w: float = widths[-1][1]
+		for k in widths.size() - 1:
+			if v <= widths[k + 1][0]:
+				w = lerpf(widths[k][1], widths[k + 1][1], inverse_lerp(widths[k][0], widths[k + 1][0], v))
+				break
+		return point.call(clampf(0.5 + (u - 0.5) * w + lean * (v - 0.5) * (1.0 - w), 0.0, 1.0), v)
 
 
 ## Something flat stood on the skin at `at` facing `out`: a box `size`
@@ -373,7 +395,7 @@ static func pouch(root: Node3D, m: Kit, size: Vector3, at: Vector3, out: Vector3
 ## point above them (a share of it) before following the body in again:
 ## enough to fall from the chest, not so much a plate drops from the bust
 ## like a slab.
-const DRAPE := 0.15
+const DRAPE := 0.08
 ## The armhole each torso is cut round (`Trunk.armhole`): its middle's
 ## angle from the front (x), how wide it is round the trunk (y), and the
 ## height of its middle (z) and how far it reaches up and down (w), as
@@ -382,7 +404,11 @@ const DRAPE := 0.15
 ## enough that an arm hanging at the side, swinging in a walk or a jog,
 ## passes the plates' edges (the animation thread's measure: it crossed
 ## them at the armpit on every frame).
-const ARMHOLE := Vector4(1.55, 0.95, 0.75, 0.4)
+const ARMHOLE := Vector4(1.55, 0.74, 0.79, 0.3)
+## The armhole of the cloth under the plates: only round the arm itself, so
+## the vest closes round the chest and ribs under the armpit and no bare
+## chest shows between a plate and the shoulder.
+const CLOTH_ARMHOLE := Vector4(1.55, 0.66, 0.92, 0.33)
 
 
 static func torso(weight: String, style: Dictionary, build := "m", mags := true) -> Node3D:
@@ -391,7 +417,7 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	var b := Trunk.new(build, "Chest")
 	b.armhole = 1.0
 	b.hug_from = 0.015
-	b.hug_by = 0.008
+	b.hug_by = 0.003
 	match m.cut.get("set", ""):
 		"ronin":
 			return _ronin_torso(root, m, b)
@@ -401,41 +427,45 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	var light := weight == "light"
 	# Scrap is strapped on crooked.
 	var skew := 0.08 if "patches" in m.details else 0.0
-	# The carrier (fabric) under the plates, front and back.
-	var cw := 1.1 if light else 1.25
+	# The carrier (fabric) under the plates, front and back: a fitted vest
+	# that closes round the chest and ribs to the arm.
+	var cw := 1.6
 	# Close on the body (Caleb: armor attached to the body, not floating on
 	# it): the carrier and plates are laid on the skin and move with it
 	# (`conform`, `ActorSkin._lay_on_body`), so they need no room for the
 	# body to bend away under them, only their layers' own.
-	var cg := 0.006
+	var cg := 0.007
+	b.hole = CLOTH_ARMHOLE
 	# Its top kept under the plates': over the collarbone it stood off the
 	# body as a shelf (Caleb).
-	plate(root, "Carrier", b.wrap(0.36 if light else 0.3, 0.82, -cw, cw, cg, 0.07, 0.0, 0.0, DRAPE), 0.006, m.fabric)
-	var bw := cw * 0.78
-	plate(root, "Carrier", b.wrap(0.34 if light else 0.3, 0.84, PI - bw, PI + bw, cg, 0.03, 0.0, 0.18, 0.08), 0.006, m.fabric)
+	plate(root, "Carrier", b.wrap(0.36 if light else 0.27, 0.79, -cw, cw, cg, 0.0, 0.0, 0.0, DRAPE), 0.006, m.fabric, 20, 12, 0.003)
+	var bw := 1.56
+	plate(root, "Carrier", b.wrap(0.34 if light else 0.27, 0.81, PI - bw, PI + bw, cg, 0.0, 0.0, 0.0, 0.08), 0.006, m.fabric, 20, 12, 0.003)
+	b.hole = ARMHOLE
 	# The hard plates: sculpted over the chest, thicker and further out the
 	# heavier the frame.
 	# Out past the carrier (and the straps' ends) under it.
 	# (A cuirass a little further: its high neckline goes over the straps.)
-	var pg := 0.022 if heavy else 0.02
-	var pt: float = {"light": 0.012, "medium": 0.016, "heavy": 0.018}[weight]
-	var pw: float = m.cut.get("chest_w", {"light": 0.85, "medium": 0.98, "heavy": 1.12}[weight])
+	var pg := 0.02 if heavy else 0.018
+	var pt: float = {"light": 0.01, "medium": 0.013, "heavy": 0.016}[weight]
+	var pw: float = m.cut.get("chest_w", {"light": 0.95, "medium": 1.08, "heavy": 1.2}[weight])
 	var chest_low := 0.42 if heavy else 0.5
-	# Heavy is a cuirass with a keel down its middle, narrowing to the
-	# shoulders so it never reads as a box.
-	plate(root, "Chest", b.wrap(chest_low, 0.88, -pw + skew, pw + skew, pg, 0.1 if heavy else 0.07, 0.014 if heavy else 0.008, 0.2 if heavy else 0.12,
-			DRAPE), pt, m.plate, 20, 9)
-	# The back plate stays between the shoulder blades and narrows to the
-	# top, so from behind it never reads wider than the back.
-	var back_w: float = {"light": 0.68, "medium": 0.76, "heavy": 0.88}[weight]
-	plate(root, "Back", b.wrap(0.44 if heavy else 0.48, 0.9, PI - back_w, PI + back_w, pg, 0.03, 0.004, 0.2, 0.2), pt, m.plate, 20, 9)
+	# As wide as the pecs, following the armholes in to cut upper corners,
+	# and narrowing to the belly, so it reads as cut for this chest.
+	plate(root, "Chest", shaped(b.wrap(chest_low, 0.88, -pw + skew, pw + skew, pg, 0.035, 0.01 if heavy else 0.006, 0.0, DRAPE),
+			[[0.0, 0.7], [0.1, 0.78], [0.45, 0.94], [0.86, 1.0], [1.0, 0.84]]), pt, m.plate, 20, 14, 0.003)
+	# The back plate lies between the shoulder blades and follows the back
+	# in to the waist, so from the side it never stands off it.
+	var back_w: float = {"light": 0.8, "medium": 0.92, "heavy": 1.0}[weight]
+	plate(root, "Back", shaped(b.wrap(0.42 if heavy else 0.48, 0.9, PI - back_w, PI + back_w, pg, 0.03, 0.004, 0.0, 0.08),
+			[[0.0, 0.7], [0.12, 0.8], [0.5, 0.95], [0.86, 1.0], [1.0, 0.84]]), pt, m.plate, 20, 12, 0.003)
 	_plate_lines(root, m, b, chest_low, pw, pg + pt, heavy, back_w)
 	if heavy:
 		# The cuirass closes down the sides, layered abdominal lames under it,
 		# each edged in steel.
 		for side: float in [-1.0, 1.0]:
 			# Behind the hanging arm, where it swings past, not under it.
-			plate(root, "SidePlate", b.wrap(0.42, 0.55, side * 1.85 - 0.18, side * 1.85 + 0.18, 0.03, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
+			plate(root, "SidePlate", b.wrap(0.42, 0.54, side * 1.62 - 0.34, side * 1.62 + 0.34, 0.022, 0.0, 0.0, 0.0, DRAPE), pt * 0.7, m.plate2, 8, 6)
 		# Edge to edge down from the chest plate, over the carrier; the
 		# lowest stops above the belt.
 		# Under a chest rig (no `mags`) only the top lame, so the rig's
@@ -448,24 +478,13 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 					m.plate2 if k % 2 else m.plate, 16, 4)
 			plate(root, "LameEdge", b.wrap(top - 0.078, top - 0.063, -w + 0.04, w - 0.04, 0.017 + pt * 0.8 + k * 0.004, 0.0, 0.0, 0.0, DRAPE), 0.004,
 					m.metal, 16, 1)
-		# A keel down the middle of the cuirass, and a pressed V from each
-		# shoulder to it, so the chest reads sculpted, not boxed.
-		plate(root, "Keel", b.wrap(0.5, 0.82, -0.07, 0.07, pg + pt - 0.002, 0.0, 0.006), 0.008, m.plate2, 3, 6)
-		for side: float in [-1.0, 1.0]:
-			var points := []
-			for k in 5:
-				var s := float(k) / 4.0
-				var vf := lerpf(0.84, 0.6, s)
-				# Starting in from the armhole's edge, on the plate.
-				points.append(b.at(vf, side * lerpf(minf(0.95, b.armhole_edges(vf).x - 0.1), 0.08, s), pg + pt - 0.001))
-			_strap(root, m, points, 0.01, 0.004, m.plate2, "VLine")
 	# No gorget or shoulder straps: the yoke laid on the skin over the
 	# shoulders and collarbone (`yoke`) takes their place, so the frame rests
 	# there instead of standing off it.
 	# The cummerbund round the sides with webbing rows; elastic on light.
 	for side: float in [-1.0, 1.0]:
-		var a0 := side * (cw - 0.15)
-		var a1 := side * (PI - cw + 0.15)
+		var a0 := side * 1.08
+		var a1 := side * (PI - 1.06)
 		if light:
 			# Low on the ribs, under the elbow of a hanging arm.
 			for k in 2:
@@ -475,10 +494,10 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 			continue
 		# Over the carrier's edges.
 		# Low on the ribs, under the elbow of a hanging arm.
-		plate(root, "Side", b.wrap(0.26, 0.41, minf(a0, a1), maxf(a0, a1), 0.015, 0.0, 0.0, 0.0, DRAPE), 0.007, m.fabric, 10, 4)
+		plate(root, "Side", b.wrap(0.26, 0.41, minf(a0, a1), maxf(a0, a1), 0.0155, 0.0, 0.0, 0.0, DRAPE), 0.006, m.fabric, 10, 4)
 		for k in 3:
 			var f := 0.285 + k * 0.042
-			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.023, 0.0, 0.0, 0.0, DRAPE), 0.004, m.strap, 10, 1)
+			plate(root, "Webbing", b.wrap(f, f + 0.018, minf(a0, a1) + 0.06, maxf(a0, a1) - 0.06, 0.0235, 0.0, 0.0, 0.0, DRAPE), 0.003, m.strap, 10, 1)
 	# Magazine pouches across the front below the plate, each with its cell's
 	# lit gauge.
 	var mag_count := (2 if light else 3) if mags else 0
@@ -486,11 +505,11 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	for i in mag_count:
 		var a := (i - (mag_count - 1) * 0.5) * 0.36
 		var at := b.at(pf, a, pg + pt + (0.004 if not heavy else 0.008))
-		pouch(root, m, Vector3(0.058, 0.09, 0.036), at, b.out(a), m.plate2 if heavy else m.fabric)
-		on(root, "Gauge", Vector3(0.022, 0.005, 0.004), m.dim, at + b.out(a) * 0.036 + Vector3(0, -0.012, 0), b.out(a), 0.001)
+		pouch(root, m, Vector3(0.058, 0.09, 0.028), at, b.out(a), m.plate2 if heavy else m.fabric)
+		on(root, "Gauge", Vector3(0.022, 0.005, 0.004), m.dim, at + b.out(a) * 0.028 + Vector3(0, -0.012, 0), b.out(a), 0.001)
 	if not heavy:
 		# A thin status strip high on the plate.
-		on(root, "Status", Vector3(0.045, 0.006, 0.004), m.glow, b.at(0.8, -0.32, pg + pt), b.out(-0.32), 0.001)
+		on(root, "Status", Vector3(0.045, 0.006, 0.004), m.glow, b.at(0.73, -0.36, pg + pt + 0.004), b.out(-0.36), 0.001)
 	# A drag handle at the top of the back plate.
 	on(root, "Handle", Vector3(0.08, 0.02, 0.014), m.strap, b.at(0.9, PI, pg + pt), b.out(PI) + Vector3(0, 0.3, 0), 0.005)
 	_torso_details(root, m, b, pg + pt, light, heavy)
@@ -518,22 +537,19 @@ static func _strap(root: Node3D, m: Kit, points: Array, width: float, thick: flo
 
 
 ## Depth on the chest and back plates, so they read as moulded armor: a
-## raised rim round the top, a pressed line under the pecs and down the
-## middle, and an ID placard on the chest.
+## second, smaller plate raised over the upper chest and the shoulder
+## blades, and an ID placard on the chest.
 static func _plate_lines(root: Node3D, m: Kit, b: Trunk, low: float, front_w: float, out: float, heavy: bool,
 		back_w := 0.8) -> void:
-	for back: float in [0.0, PI]:
-		var pw := front_w if back == 0.0 else back_w * 0.85
-		var top := 0.88 if back == 0.0 else 0.9
-		var scoop := 0.07 if back == 0.0 else 0.03
-		plate(root, "PlateRim", b.wrap(top - 0.03, top, back - pw + 0.04, back + pw - 0.04, out - 0.004, scoop), 0.007, m.plate2, 18, 1)
-		# Under the pecs (front) or the shoulder blades (back).
-		var f := lerpf(low, top, 0.42)
-		plate(root, "PanelLine", b.wrap(f, f + 0.012, back - pw * 0.8, back + pw * 0.8, out - 0.002, -0.05), 0.004, m.plate2, 16, 1)
-		# Down the middle.
-		plate(root, "PanelLine", b.wrap(low + 0.04, top - 0.12, back - 0.02, back + 0.02, out - 0.002), 0.004, m.plate2, 1, 6)
+	if heavy:
+		# A keeled breast: one long plate from the collar to a point at the belly.
+		plate(root, "Keel", shaped(b.wrap(0.5, 0.84, -front_w * 0.72, front_w * 0.72, out - 0.004, 0.03, 0.012),
+				[[0.0, 0.16], [0.45, 0.72], [0.8, 1.0], [1.0, 0.84]]), 0.012, m.plate2, 16, 10, 0.002)
+	else:
+		plate(root, "PanelLine", shaped(b.wrap(0.69, 0.85, -front_w * 0.78, front_w * 0.78, out - 0.004, 0.03, 0.004),
+				[[0.0, 0.72], [0.3, 0.9], [0.8, 1.0], [1.0, 0.86]]), 0.008, m.plate, 16, 6, 0.002)
 	if heavy or front_w > 0.9:
-		var at := b.at(0.78, 0.0, out)
+		var at := b.at(0.775, 0.0, out + (0.013 if heavy else 0.006))
 		on(root, "Placard", Vector3(0.09, 0.034, 0.008), m.plate2, at, Vector3.FORWARD)
 		on(root, "PlacardTag", Vector3(0.024, 0.01, 0.004), m.dim, at + Vector3(-0.026, 0, -0.008), Vector3.FORWARD, 0.001)
 
@@ -575,10 +591,10 @@ static func _torso_details(root: Node3D, m: Kit, b: Trunk, out: float, light: bo
 	if "hydration" in d:
 		# A hydration carrier on the back, webbing across it.
 		# Hung like the back plate under it.
-		plate(root, "Hydration", b.wrap(0.48, 0.82, PI - 0.5, PI + 0.5, out + 0.008, 0.0, 0.0, 0.0, 0.2), 0.022, m.fabric, 10, 6)
+		plate(root, "Hydration", b.wrap(0.48, 0.82, PI - 0.5, PI + 0.5, out + 0.005, 0.0, 0.0, 0.0, 0.08), 0.016, m.fabric, 10, 6, 0.004)
 		for k in 4:
 			var f := 0.52 + k * 0.08
-			plate(root, "Webbing", b.wrap(f, f + 0.014, PI - 0.51, PI + 0.51, out + 0.032, 0.0, 0.0, 0.0, 0.2), 0.004, m.strap, 10, 1)
+			plate(root, "Webbing", b.wrap(f, f + 0.014, PI - 0.46, PI + 0.46, out + 0.0215, 0.0, 0.0, 0.0, 0.08), 0.004, m.strap, 10, 1)
 	if "vents" in d:
 		# Heat vents in the back plate, glowing: it runs hot.
 		for x: float in [-0.32, 0.32]:
@@ -620,23 +636,23 @@ static func belt(weight: String, style: Dictionary, build := "m") -> Node3D:
 	var f0 := 0.06
 	var f1 := 0.19
 	for half: float in [0.0, PI]:
-		plate(root, "BeltPad", b.wrap(f0, f1, half - PI * 0.5, half + PI * 0.5, 0.006), 0.011, m.fabric, 16, 3)
-		plate(root, "Belt", b.wrap(f0 + 0.025, f1 - 0.025, half - PI * 0.5, half + PI * 0.5, 0.022), 0.01, m.strap, 16, 2)
+		plate(root, "BeltPad", b.wrap(f0, f1, half - PI * 0.5, half + PI * 0.5, 0.0085), 0.007, m.fabric, 20, 3)
+		plate(root, "Belt", b.wrap(f0 + 0.025, f1 - 0.025, half - PI * 0.5, half + PI * 0.5, 0.0195), 0.006, m.strap, 20, 2)
 	var mid := (f0 + f1) * 0.5
-	on(root, "BeltBuckle", Vector3(0.075, 0.05, 0.014), m.metal, b.at(mid, 0.0, 0.03), Vector3.FORWARD, 0.004)
-	on(root, "BeltBuckle", Vector3(0.03, 0.022, 0.006), m.strap, b.at(mid, 0.0, 0.04), Vector3.FORWARD, 0.002)
+	on(root, "BeltBuckle", Vector3(0.075, 0.05, 0.014), m.metal, b.at(mid, 0.0, 0.02), Vector3.FORWARD, 0.004)
+	on(root, "BeltBuckle", Vector3(0.03, 0.022, 0.006), m.strap, b.at(mid, 0.0, 0.031), Vector3.FORWARD, 0.002)
 	# Loops of webbing round the belt, and a ring each side to hang kit from.
 	for a: float in [-2.6, -2.0, -0.9, 0.9, 2.0, 2.6]:
-		on(root, "BeltLoop", Vector3(0.018, 0.072, 0.008), m.strap, b.at(mid, a, 0.034), b.out(a), 0.002)
+		on(root, "BeltLoop", Vector3(0.018, 0.072, 0.008), m.strap, b.at(mid, a, 0.02), b.out(a), 0.002)
 	for a: float in [-1.15, 1.15]:
-		on(root, "BeltRing", Vector3(0.022, 0.026, 0.006), m.metal, b.at(f0 - 0.005, a, 0.03), b.out(a), 0.004)
-	var pouches := [[-1.4, Vector3(0.06, 0.08, 0.045)], [1.4, Vector3(0.06, 0.08, 0.045)], [2.35, Vector3(0.085, 0.07, 0.045)],
-			[-2.35, Vector3(0.07, 0.07, 0.045)]]
+		on(root, "BeltRing", Vector3(0.022, 0.026, 0.006), m.metal, b.at(f0 - 0.005, a, 0.018), b.out(a), 0.004)
+	var pouches := [[-1.4, Vector3(0.07, 0.08, 0.032)], [1.4, Vector3(0.07, 0.08, 0.032)], [2.35, Vector3(0.09, 0.07, 0.034)],
+			[-2.35, Vector3(0.075, 0.07, 0.034)]]
 	if weight == "light":
-		pouches = [[-1.45, Vector3(0.055, 0.07, 0.038)], [2.35, Vector3(0.075, 0.065, 0.04)]]
+		pouches = [[-1.45, Vector3(0.06, 0.07, 0.03)], [2.35, Vector3(0.08, 0.065, 0.032)]]
 	for p: Array in pouches:
 		var a: float = p[0]
-		pouch(root, m, p[1], b.at(mid - 0.03, a, 0.03), b.out(a))
+		pouch(root, m, p[1], b.at(mid - 0.03, a, 0.02), b.out(a))
 	# Nothing over the backside (Caleb's call: no plates there): the suit's
 	# own seat spans the cleft (`SuitShape`), and a dark cloth panel hung
 	# below the belt read as a flap tucked into it.
@@ -708,18 +724,17 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	var joint := absf(BodyFit.bone(build, "UpperArm").x)
 	# A pad stood off a slim arm is broader at its inner end too, so it
 	# starts that much further out, clear of a heavy frame's collar.
-	var t0 := -minf(0.16, (joint * 0.4 - 0.0275 - 0.015 - stand) / arm.length)
-	plate(root, "Pad", arm.wrap(t0, cap_end, lateral, spread, gap, 0.004 + thick * 0.4 + (0.006 if soft else 0.0), 0.0, 0.034, 0.6), thick,
-			shell, 14, 9)
-	plate(root, "PadEdge", arm.wrap(cap_end - 0.025, cap_end, lateral, spread - 0.05, gap + thick + 0.002), 0.005,
-			m.strap if soft else (m.plate2 if weight == "light" else m.metal), 14, 1)
+	var t0 := -minf(0.2, (joint * 0.4 - 0.022 - stand) / arm.length)
+	# Cut like a shield, narrowing to its foot, and closed down onto the arm
+	# all round, so there is no hollow to see into.
+	plate(root, "Pad", shaped(arm.wrap(t0, cap_end, lateral, spread, gap, 0.004 + thick * 0.4, 0.0, 0.024, 0.62),
+			[[0.0, 0.72], [0.18, 0.92], [0.4, 1.0], [1.0, 1.0]]), thick, shell, 16, 12, minf(gap, 0.012))
 	for i in lames:
 		var top := cap_end - 0.06 + i * 0.1
-		var g := gap + 0.004 + i * 0.002
-		plate(root, "Pad%d" % (i + 1), arm.wrap(top, top + 0.12, lateral, spread - 0.25 - i * 0.12, g, 0.006), thick,
-				shell2 if i % 2 == 0 else shell, 12, 4)
-		plate(root, "LameEdge", arm.wrap(top + 0.11, top + 0.12, lateral, spread - 0.3 - i * 0.12, g + thick),
-				0.004, m.strap if soft else (m.metal if weight == "heavy" else m.rubber), 12, 1)
+		# Each lame tucked in under the one above it.
+		var g := maxf(0.003, gap - 0.004 - i * 0.003)
+		plate(root, "Pad%d" % (i + 1), shaped(arm.wrap(top - 0.02, top + 0.12, lateral, spread - 0.22 - i * 0.08, g),
+				[[0.0, 0.76], [0.35, 1.0], [1.0, 1.0]]), thick * 0.75, shell2 if i % 2 == 0 else shell, 14, 5, minf(g, 0.008) * 0.8)
 	if big:
 		# Bolted together from scrap: a rivet row along the cap's crown.
 		for k in 5:
@@ -728,7 +743,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	if m.cut_of("ridge", out, false):
 		# A raised ridge along the crown, standing up like a fin: the
 		# heavy frame's shoulders read from across a field.
-		plate(root, "Ridge", arm.wrap(t0 * 0.6, cap_end - 0.04, lateral, 0.1, gap + thick, 0.0, 0.0), 0.016, m.plate2, 2, 8)
+		plate(root, "Ridge", arm.wrap(t0 * 0.6, cap_end - 0.04, lateral, 0.16, gap + thick + thick * 0.4, 0.0, 0.0), 0.012, m.plate2, 4, 8, 0.004)
 	if "admin" in m.details or "stripe" in m.details:
 		# A unit patch on the cap.
 		on(root, "Patch", Vector3(0.036, 0.026, 0.004), m.glow, arm.at(0.12, lateral, gap + thick + 0.012), arm.at(0.12, lateral) - arm.at(0.12, lateral + PI))
@@ -736,9 +751,9 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 		# All the way round the upper arm, from under the lames to the
 		# elbow, its top flared out to meet them: the arm reads armored
 		# down its length, not a cap over a bare limb (Caleb).
-		plate(root, "Rerebrace", arm.wrap(0.55, 0.97, lateral, 1.4, 0.012, 0.0, gap - 0.014), thick * 0.8, m.plate, 14, 5)
+		plate(root, "Rerebrace", arm.wrap(0.5, 0.9, lateral, 1.5, 0.006), thick * 0.7, m.plate, 14, 6, 0.004)
 	elif weight != "light" and not soft:
-		plate(root, "Rerebrace", arm.wrap(0.5, 0.82, lateral, 1.3, gap * 0.6), thick * 0.8, m.plate, 10, 4)
+		plate(root, "Rerebrace", arm.wrap(0.48, 0.82, lateral, 1.3, 0.005), thick * 0.7, m.plate, 12, 5, 0.003)
 	_puffs(root, m, arm, lateral)
 	return G.merge(root, true)
 
@@ -794,16 +809,20 @@ static func forearm(weight: String, style: Dictionary, out: float, build := "m")
 	var thick := 0.008 if weight == "light" else 0.012
 	var lateral := PI * 0.5 * out
 	# The elbow: round the point of it, at the back in the rest pose.
-	plate(root, "Elbow", arm.wrap(-0.12, 0.12, PI, 1.2, 0.01, 0.014), thick, m.plate if weight == "heavy" else m.rubber, 10, 5)
-	var half: float = {"light": 1.3, "medium": 1.6, "heavy": 2.5}[weight]
+	plate(root, "Elbow", shaped(arm.wrap(-0.11, 0.13, PI, 0.95, 0.007, 0.008),
+			[[0.0, 0.62], [0.3, 0.95], [0.7, 0.95], [1.0, 0.62]]), thick * 0.7, m.plate if weight == "heavy" else m.rubber, 10, 7, 0.006)
+	var half: float = {"light": 1.7, "medium": 2.3, "heavy": 2.75}[weight]
 	# A heavy vambrace starts at the elbow cop, so the forearm is armored
 	# its whole length.
-	var top := 0.13 if weight == "heavy" else 0.3
-	plate(root, "Bracer", arm.wrap(top, 0.9, lateral, half, 0.013, 0.004, -0.005), thick, m.plate, 14, 6)
+	var top := 0.17 if weight == "heavy" else 0.26
+	plate(root, "Bracer", shaped(arm.wrap(top, 0.88, lateral, half, 0.009, 0.003),
+			[[0.0, 0.86], [0.25, 1.0], [0.75, 1.0], [1.0, 0.8]]), thick * 0.8, m.plate, 18, 8, 0.005)
 	if weight != "light":
-		plate(root, "BracerEdge", arm.wrap(top, top + 0.03, lateral, half - 0.05, 0.01 + thick), 0.004, m.metal, 14, 1)
+		# A second plate down the outside of it, for the blow that lands there.
+		plate(root, "BracerEdge", shaped(arm.wrap(top + 0.1, 0.78, lateral, 0.75, 0.005 + thick * 0.8),
+				[[0.0, 0.6], [0.3, 0.9], [0.8, 1.0], [1.0, 0.7]]), 0.006, m.plate2, 8, 6, 0.001)
 	if out < 0.0:
-		var at := arm.at(0.62, lateral, 0.012 + thick)
+		var at := arm.at(0.62, lateral, 0.01 + thick)
 		on(root, "Display", Vector3(0.04, 0.028, 0.004), m.dim, at, arm.at(0.62, lateral) - arm.at(0.62, lateral + PI), 0.001)
 	return G.merge(root, true)
 
@@ -826,8 +845,8 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 	# a padded cloth panel, "none" no plate (the pouch and straps only).
 	var kind: String = m.cut_of("tasset", out, "plate")
 	if kind == "soft":
-		plate(root, "Tasset", leg.wrap(0.13, 0.48, centre, 0.85, 0.012, 0.01), 0.014, m.fabric, 14, 5)
-		plate(root, "LameEdge", leg.wrap(0.46, 0.48, centre, 0.8, 0.026), 0.004, m.strap, 14, 1)
+		plate(root, "Tasset", shaped(leg.wrap(0.13, 0.56, centre, 1.05, 0.009, 0.006),
+				[[0.0, 0.55], [0.3, 0.85], [0.8, 1.0], [1.0, 0.82]]), 0.012, m.fabric, 14, 9, 0.008)
 	match "" if kind != "plate" else weight:
 		"":
 			if kind == "none" and out < 0.0:
@@ -838,27 +857,34 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 			# plate over the back of the thigh.
 			for k in 3:
 				var top := 0.13 + k * 0.24
-				plate(root, "Tasset" if k == 0 else "Tasset%d" % k, leg.wrap(top, top + (0.24 if k < 2 else 0.26), centre, 1.3 - k * 0.08, 0.014 + (2 - k) * 0.004, 0.006),
-						0.016, m.plate if k % 2 == 0 else m.plate2, 14, 5)
 				var end := top + (0.24 if k < 2 else 0.26)
-				plate(root, "LameEdge", leg.wrap(end - 0.02, end, centre, 1.25 - k * 0.08, 0.03 + (2 - k) * 0.004), 0.004, m.metal, 14, 1)
+				# Each lame's top tucked in under the one above.
+				plate(root, "Tasset" if k == 0 else "Tasset%d" % k, shaped(leg.wrap(top - (0.0 if k == 0 else 0.03), end, centre, 1.3 - k * 0.08,
+						0.015 - k * 0.004, 0.004), [[0.0, 0.82 if k == 2 else 0.95], [0.3, 1.0], [0.8, 1.0], [1.0, 0.85 if k == 0 else 1.0]]),
+						0.011, m.plate if k % 2 == 0 else m.plate2, 14, 6, 0.004)
 			# Its inner edge kept back from the other leg's (a slim build's
 			# thighs stand close), its outer edge round to the tassets.
-			plate(root, "ThighBack", leg.wrap(0.3, 0.74, PI - 0.11 * out, 0.94, 0.014, 0.006), 0.014, m.plate2, 12, 5)
+			plate(root, "ThighBack", leg.wrap(0.3, 0.74, PI - 0.11 * out, 0.94, 0.007, 0.004), 0.01, m.plate2, 12, 7, 0.005)
 		"medium":
 			# Two plates down the front and outside, the lower one over the
 			# knee's top.
 			# Narrower than the leg is round, so the pads, not the thighs,
 			# carry the frame's width.
-			plate(root, "Tasset", leg.wrap(0.13, 0.5, centre, 0.95, 0.012, 0.006), 0.013, m.plate, 14, 5)
-			plate(root, "Tasset1", leg.wrap(0.51, 0.8, centre * 0.6, 0.88, 0.01, 0.005), 0.012, m.plate2, 12, 4)
+			plate(root, "Tasset", shaped(leg.wrap(0.13, 0.54, centre, 1.05, 0.009, 0.005),
+					[[0.0, 0.8], [0.25, 0.95], [0.8, 1.0], [1.0, 0.82]]), 0.011, m.plate, 14, 8, 0.007)
+			plate(root, "Tasset1", shaped(leg.wrap(0.5, 0.8, centre * 0.75, 0.95, 0.008, 0.0),
+					[[0.0, 0.6], [0.4, 0.92], [1.0, 1.0]]), 0.008, m.plate2, 12, 6, 0.003)
 		_:
-			plate(root, "Tasset", leg.wrap(0.13, 0.55, centre, 0.72, 0.009, 0.005), 0.009, m.plate, 12, 5)
+			plate(root, "Tasset", shaped(leg.wrap(0.13, 0.55, centre, 0.85, 0.008, 0.004),
+					[[0.0, 0.55], [0.35, 0.9], [0.8, 1.0], [1.0, 0.8]]), 0.008, m.plate, 12, 8, 0.006)
 	if out > 0.0:
 		for k in 2:
+			# A full cuisse needs none: its pouch is bolted to it.
+			if weight == "heavy":
+				break
 			var t := 0.32 + k * 0.2
-			plate(root, "LegStrap", leg.wrap(t, t + 0.035, PI, PI - 0.001, 0.008), 0.006, m.strap, 24, 1)
-		var at := leg.at(0.38, PI * 0.5, 0.01)
+			plate(root, "LegStrap", leg.wrap(t, t + 0.035, PI, PI - 0.001, 0.003), 0.004, m.strap, 24, 1)
+		var at := leg.at(0.38, PI * 0.5, 0.028 if weight == "heavy" else 0.01)
 		pouch(root, m, Vector3(0.075, 0.13, 0.032), at, Vector3(1, 0, 0))
 		if "spine" in m.details:
 			on(root, "LegLight", Vector3(0.006, 0.05, 0.004), m.glow, at + Vector3(0.034, -0.01, -0.02), Vector3(1, 0, 0), 0.001)
@@ -879,12 +905,15 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 	var leg := Limb.new(build, "LowerLeg", out)
 	if m.cut.get("set", "") != "":
 		return _set_shin(root, m, leg, out)
-	var knee_gap: float = {"light": 0.016, "medium": 0.016, "heavy": 0.02}[weight]
-	plate(root, "Knee", leg.wrap(-0.1, 0.1, 0.0, 1.25, knee_gap, 0.02), 0.016, m.rubber if weight == "light" else m.plate, 12, 6)
-	plate(root, "KneeCap", leg.wrap(-0.06, 0.06, 0.0, 0.6, knee_gap + 0.046, 0.01), 0.008, m.plate if weight == "light" else m.plate2, 8, 4)
+	# A cup close over the kneecap, cut round, its edges down on the leg.
+	var knee_gap := 0.006
+	plate(root, "Knee", shaped(leg.wrap(-0.075, 0.12, 0.0, 1.05, knee_gap, 0.006), [[0.0, 0.6], [0.3, 0.95], [0.7, 1.0], [1.0, 0.66]]),
+			0.011, m.rubber if weight == "light" else m.plate, 14, 9, 0.006)
+	plate(root, "KneeCap", shaped(leg.wrap(-0.045, 0.08, 0.0, 0.62, knee_gap + 0.012, 0.004), [[0.0, 0.5], [0.4, 0.95], [0.7, 1.0], [1.0, 0.7]]),
+			0.008, m.plate if weight == "light" else m.plate2, 10, 7, 0.002)
 	for k in 2:
-		var t := 0.05 + k * 0.13
-		plate(root, "KneeStrap", leg.wrap(t, t + 0.03, PI, PI - 0.001, 0.003), 0.006, m.strap, 20, 1)
+		var t := 0.04 + k * 0.1
+		plate(root, "KneeStrap", leg.wrap(t, t + 0.03, PI, PI - 0.001, 0.006), 0.005, m.strap, 24, 1)
 	match weight:
 		"heavy":
 			# A full greave: the front shell, a calf plate behind and wings
@@ -893,17 +922,22 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 			# plate leave the inside of the leg open, so a boot thruster's
 			# cuff still fits round the ankle without reaching the other.
 			var trim := 0.27 if absf(BodyFit.bone(build, "Foot").x) < TIGHT_ANKLES else 0.0
-			plate(root, "Greave", leg.wrap(0.14, 0.9, trim * out, 1.9 - trim, 0.014, 0.006), 0.016, m.plate, 16, 8)
-			plate(root, "GreaveRidge", leg.wrap(0.16, 0.86, 0.0, 0.12, 0.032), 0.006, m.metal, 2, 8)
-			plate(root, "Calf", leg.wrap(0.18, 0.8, PI - trim * out, 1.15 - trim, 0.012, 0.008), 0.014, m.plate2, 12, 7)
+			plate(root, "Greave", shaped(leg.wrap(0.145, 0.88, trim * out, 1.85 - trim, 0.008, 0.004),
+					[[0.0, 0.8], [0.2, 0.95], [0.85, 1.0], [1.0, 0.8]]), 0.012, m.plate, 18, 10, 0.005)
+			plate(root, "GreaveRidge", shaped(leg.wrap(0.19, 0.8, 0.0, 0.3, 0.02), [[0.0, 0.5], [0.8, 1.0], [1.0, 0.7]]), 0.009, m.plate2, 5, 8, 0.001)
+			plate(root, "Calf", leg.wrap(0.18, 0.8, PI - trim * out, 1.15 - trim, 0.012, 0.004), 0.01, m.plate2, 12, 8, 0.004)
 			# On the outside only: inside, the knees meet.
 			for side: float in [out]:
-				plate(root, "KneeWing", leg.wrap(-0.08, 0.12, side * 1.35, 0.4, knee_gap + 0.03, 0.01), 0.012, m.plate2, 6, 4)
+				plate(root, "KneeWing", shaped(leg.wrap(-0.07, 0.1, side * 1.2, 0.4, knee_gap + 0.011, 0.002), [[0.0, 0.5], [0.4, 1.0], [1.0, 0.6]]),
+						0.008, m.plate2, 6, 6, 0.002)
 		"medium":
-			plate(root, "Greave", leg.wrap(0.15, 0.86, 0.0, 1.4, 0.013, 0.005), 0.012, m.plate2, 14, 7)
-			plate(root, "Calf", leg.wrap(0.24, 0.66, PI, 0.9, 0.01, 0.006), 0.01, m.plate, 10, 5)
+			plate(root, "Greave", shaped(leg.wrap(0.155, 0.86, 0.0, 1.45, 0.007, 0.004),
+					[[0.0, 0.7], [0.2, 0.92], [0.85, 1.0], [1.0, 0.72]]), 0.01, m.plate2, 16, 9, 0.005)
+			plate(root, "Calf", shaped(leg.wrap(0.22, 0.66, PI, 1.0, 0.012, 0.003), [[0.0, 0.6], [0.35, 1.0], [0.75, 1.0], [1.0, 0.7]]),
+					0.008, m.plate, 12, 7, 0.004)
 		_:
-			plate(root, "Greave", leg.wrap(0.18, 0.8, 0.0, 1.0, 0.011, 0.004), 0.008, m.plate, 12, 6)
+			plate(root, "Greave", shaped(leg.wrap(0.17, 0.82, 0.0, 1.15, 0.006, 0.003),
+					[[0.0, 0.6], [0.25, 0.9], [0.85, 1.0], [1.0, 0.72]]), 0.008, m.plate, 12, 8, 0.005)
 	return G.merge(root, true)
 
 
@@ -934,7 +968,7 @@ static func _pad_start(arm: Limb, build: String, stand: float) -> float:
 ## running between them like the suit's veins.
 
 ## How far off the skin a set's plates lie: next to nothing.
-const SKIN_GAP := 0.006
+const SKIN_GAP := 0.008
 
 
 static func _ronin_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
@@ -1047,9 +1081,9 @@ static func _set_belt(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 	var f0 := 0.07
 	var f1 := 0.19 if ronin else 0.14
 	for half: float in [0.0, PI]:
-		plate(root, "BeltPad", b.wrap(f0, f1, half - PI * 0.5, half + PI * 0.5, SKIN_GAP - 0.002), 0.01 if ronin else 0.007,
+		plate(root, "BeltPad", b.wrap(f0, f1, half - PI * 0.5, half + PI * 0.5, SKIN_GAP), 0.01 if ronin else 0.007,
 				m.fabric if ronin else m.plate2, 16, 3)
-		plate(root, "Belt", b.wrap(f0 + 0.04, f0 + 0.05, half - PI * 0.5, half + PI * 0.5, SKIN_GAP + (0.0145 if ronin else 0.0075)), 0.002,
+		plate(root, "Belt", b.wrap(f0 + 0.04, f0 + 0.05, half - PI * 0.5, half + PI * 0.5, SKIN_GAP + (0.0145 if ronin else 0.0085)), 0.002,
 				m.dim if ronin else m.glow, 16, 1)
 	if ronin:
 		var mid := (f0 + f1) * 0.5
@@ -1212,9 +1246,14 @@ class Yoke:
 	var side_x := 0.0
 	## The height its sides start coming in from, and by how much a metre.
 	var side_y := 0.0
-	var taper := 0.7
+	var taper := 0.4
 	## How much lower its neckline dips in front.
 	var scoop := 0.0
+	## Plate over the collarbone (heavy) closes across the throat; straps
+	## leave it open this far out and down from the neck's foot.
+	var heavy_yoke := false
+	var neck_y := 0.0
+	var open := Vector2(0.085, 0.2)
 	## Off the skin: its face, and its rim's foot.
 	var face := 0.009
 	var foot := 0.003
@@ -1261,11 +1300,14 @@ class Yoke:
 		# Down under the carrier's and the plates' tops.
 		front_low = trunk.y(float(m.cut.get("yoke_front", 0.79)))
 		back_low = trunk.y(float(m.cut.get("yoke_back", 0.81)))
-		side_x = absf(arm.x) - float(m.cut.get("yoke_in", 0.045))
+		side_x = absf(arm.x) - float(m.cut.get("yoke_in", 0.035))
 		side_y = BodyFit.bone(build, "Shoulder").y
 		scoop = float(m.cut.get("yoke_scoop", 0.01))
 		var thick: float = {"light": 0.006, "medium": 0.008, "heavy": 0.011}.get(weight, 0.008)
 		face = foot + thick
+		heavy_yoke = str(m.cut.get("yoke", "plate" if weight == "heavy" else "fabric")) != "fabric"
+		neck_y = neck.y + 0.02
+		open.x = float(m.cut.get("yoke_open", 0.085))
 
 	## How far inside the yoke's outline a point of skin is (metres; below
 	## 0 outside): above the plates' tops, off the neck, in from the arm.
@@ -1275,7 +1317,12 @@ class Yoke:
 		# In from the arm, more so lower down, so its sides follow the
 		# armholes round instead of ending square.
 		var side := side_x - absf(p.x) - maxf(0.0, side_y - p.y) * taper
-		return minf(minf(low, collar), side)
+		if heavy_yoke or not front:
+			return minf(minf(low, collar), side)
+		# Two straps down to the front plate, not a bib: open between them in
+		# a U round the throat.
+		var u := Vector2(p.x / open.x, maxf(0.0, neck_y - p.y) / open.y)
+		return minf(minf(low, collar), minf(side, (u.length() - 1.0) * open.x))
 
 	## The skin under the grid: for each point [place, normal, {vertex: share}]
 	## or null where the ray finds no skin.

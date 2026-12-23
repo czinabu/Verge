@@ -6,8 +6,8 @@ extends RefCounted
 ## run it again when the bodies change. View only.
 ##
 ## Plates should bridge the hollows, not follow them (the groove of the
-## spine, between the pecs), so every reach read here is the widest of its
-## neighbours (`reach`, `limb_reach`), never a dip.
+## spine, between the pecs), so every ring is read as its convex hull
+## (`_hulled`), and otherwise exactly as measured.
 ##
 ## Load with `const BodyFit := preload("res://core/visual/body_fit.gd")`.
 
@@ -27,19 +27,12 @@ static func bone(build: String, name: String) -> Vector3:
 
 ## How far out the trunk's skin reaches at height `y` (actor frame) toward
 ## angle `a` (0 toward -Z, PI/2 toward +X), from the upright axis through
-## (0, y, `axis_z()`): the widest of the neighbouring readings, its hollows
-## bridged unless `raw`.
+## (0, y, `axis_z()`), its hollows bridged unless `raw`.
 static func reach(build: String, y: float, a: float, raw := false) -> float:
 	var rows: Array = D.DATA[build_of(build)]["trunk"] if raw else _hulled(build_of(build), "trunk")
 	var fy := clampf((y - D.TRUNK_LOW) / D.TRUNK_STEP, 0.0, rows.size() - 1.001)
 	var j := int(fy)
-	var best := 0.0
-	for dj: int in [-1, 0, 1]:
-		var r0 := _ring(rows[clampi(j + dj, 0, rows.size() - 1)], a)
-		var r1 := _ring(rows[clampi(j + dj + 1, 0, rows.size() - 1)], a)
-		var r := lerpf(r0, r1, fy - j)
-		best = maxf(best, r if dj == 0 else r - 0.006)
-	return best
+	return lerpf(_ring(rows[j], a), _ring(rows[j + 1], a), fy - j)
 
 
 ## Whether `p` (actor frame) is inside the trunk's skin pushed out by
@@ -96,13 +89,7 @@ static func limb_reach(build: String, limb: String, t: float, a: float, out: flo
 	var ang := a if out < 0.0 else -a
 	var ft := clampf(t, 0.0, 1.0) * (cuts.size() - 1)
 	var k := mini(int(ft), cuts.size() - 2)
-	var best := 0.0
-	for dk: int in [-1, 0, 1]:
-		var r0 := _ring(cuts[clampi(k + dk, 0, cuts.size() - 1)], ang)
-		var r1 := _ring(cuts[clampi(k + dk + 1, 0, cuts.size() - 1)], ang)
-		var r := lerpf(r0, r1, ft - k)
-		best = maxf(best, r if dk == 0 else r - 0.004)
-	return best
+	return lerpf(_ring(cuts[k], ang), _ring(cuts[k + 1], ang), ft - k)
 
 
 ## The length of `limb` in `build`, joint to joint.
@@ -166,13 +153,13 @@ static func _hull_ring(ring: Array) -> Array:
 	return out
 
 
-## A ring's reach toward `a`, the widest of the nearest three readings
-## (bridging hollows), blended between its two nearest.
+## A ring's reach toward `a`, blended between its two nearest readings. Its
+## hollows are bridged by its hull (`_hull_ring`), never by taking the
+## widest neighbour: where the reach changes fast from one angle to the
+## next (round the back, over the hip) that stood every plate a finger's
+## width off the body.
 static func _ring(ring: Array, a: float) -> float:
 	var n := ring.size()
 	var f := fposmod(a, TAU) / TAU * n
 	var i := int(f) % n
-	var w := f - floorf(f)
-	var at := func(k: int) -> float:
-		return maxf(float(ring[posmod(k, n)]), maxf(float(ring[posmod(k - 1, n)]), float(ring[posmod(k + 1, n)])) - 0.004)
-	return lerpf(at.call(i), at.call(i + 1), w)
+	return lerpf(float(ring[i]), float(ring[(i + 1) % n]), f - floorf(f))
