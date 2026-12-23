@@ -193,9 +193,11 @@ var off_slide_return := 0.03
 var off_slide_return_ads := 0.15
 ## How far the off arm reaches for a gun's fore end, as a share of its
 ## length (bent, not locked), and how many `clear_forth_step`s its
-## shoulder may come forward for it (`_keep_clear`).
+## shoulder may come forward for it (`_keep_clear`): 23 degrees, about what
+## a real shoulder does (at 57 it stood out in front of the chest and filled
+## the first-person view, Caleb's report). Past that the gun comes in.
 var off_gun_reach := 0.9
-var gun_off_forth_steps := 10
+var gun_off_forth_steps := 4
 ## Off the sights, a gun out of the off hand's reach is pulled in before the hand slides back along it.
 var pull_before_slide := true
 var gun_off_on_handle := true
@@ -241,7 +243,7 @@ var _head_clear := Vector3.ZERO
 var _head_clear_dt := 0.0
 var _head_bone := -2
 var head_clear_up := 0.09
-var head_clear_radius := 0.165
+var head_clear_radius := 0.17
 var head_clear_gain := 0.7
 var head_clear_return := 0.25
 var head_clear_limit := 0.15
@@ -3029,6 +3031,13 @@ func _keep_clear_now(which: int) -> void:
 		# (What is no longer allowed is let go: a wall takes the push away.)
 		if which == 0 and gun:
 			want.y = mini(want.y, pushes)
+		# (And a shoulder that came further forward for the fore end than
+		# the search may take it, or the search, which only steps within
+		# its limits, could never let it back: one stretch for the gun left
+		# the off shoulder 57 degrees forward for good.)
+		if which == 1 and gun:
+			forths = mini(forths, gun_off_forth_steps)
+			want.z = mini(want.z, forths)
 		if fine and not (which == 0 and _gun_settled):
 			want = _clear_search(want, args, pushes, forths)
 		if gun and on_handle:
