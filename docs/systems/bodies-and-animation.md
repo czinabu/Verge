@@ -239,7 +239,11 @@ date in the same PR.
   out of the trunk as with a blade (`_keep_clear`), and a long gun's off hand holds its fore end
   ("ForeGrip") with the elbow bent: its shoulder comes forward round the
   collarbone until it reaches (`off_gun_reach`, up to
-  `gun_off_forth_steps`) before the gun is drawn in or the hand slides
+  `gun_off_forth_steps`, 23 degrees, as far as a real one does: let go to
+  57 it stood out in front of the chest and filled the first-person view,
+  Caleb's report, so `gun_fit_tests.gd` holds it under 26; a carry must
+  put the fore end where the off hand reaches it from there, by coming in
+  or turning further to the off side) before the gun is drawn in or the hand slides
   (`pull_before_slide`), never at the arm's full length
   (`_short_of_straight`, which flipped the elbow over), its pole eased in
   the actor's frame (`_steady_off_pole`). In the sights the weapon hand
@@ -761,7 +765,10 @@ date in the same PR.
   or keep it down for less. A sidearm's sprint carry
   (`ActionPose.carry_port_sidearm`) is set to the chest's turn in this
   clip: turn the chest more and the gun wrist bends past its range
-  (`tests/joint_limit_tests.gd`).
+  (`tests/joint_limit_tests.gd`). A long gun's (`carry_port_long_turn`) is
+  turned as far across the chest as it is so the off hand keeps the fore
+  end through the chest's whole swing: turned less, the gun was pulled in
+  each stride and the off arm twitched (`tests/hold_steady_tests.gd`).
   The strafes are keyed the same way (`Verge_Strafe_L`, `Verge_Strafe_R`,
   put in place of "Run_Left" and "Run_Right"): the library's was a side
   shuffle at 1.5 m/s with the hips turned away from the travel, and played

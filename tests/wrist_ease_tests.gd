@@ -24,7 +24,10 @@ const BENT := {
 	"pistol_service, strafe in the sights": "Wrist.R",
 }
 const SETTLE := 45
-const FRAMES := 90
+## Three whole strides of the sprint (28 ticks each): a sidearm's off hand
+## swings free there, and its average over part of a stride depends on where
+## in the swing the count began.
+const FRAMES := 84
 
 
 static func run(t: Node) -> void:

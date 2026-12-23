@@ -359,6 +359,14 @@ const SKINS := {
 		"model": "marsh_stalker", "attack_set": "Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
+	# The Grey Matriarch: the stalkers' mother, a heavier beast of her own
+	# with a scarred hide, a crown of spines, moss down her back and a lit
+	# crystal grown into the left of her neck.
+	"grey_matriarch": {
+		"scenes": ["Leela.glb"], "height": 2.9, "hide": ["Leela"], "creature": "stalker", "bare": true,
+		"model": "grey_matriarch", "attack_set": "Claw",
+		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
+	},
 	# A shellback: a broad, low grazer under a plated dome, its soft rear
 	# (the weak spot) a pale, glowing hide between the shell's back plates.
 	"shellback": {

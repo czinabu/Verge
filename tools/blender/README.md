@@ -96,7 +96,7 @@ distance fields (`ckit.py`: ellipsoids and round cones blended smoothly,
 cut for mouths and sockets), meshes them with marching cubes and skins
 them to the walking skeleton (`Leela.glb`) by the bones each shape is
 tagged with. `draft.py` renders rough sheets for review
-(`--kinds stalker,shellback`); `build.py` makes the game's model
+(`--kind stalker --out /tmp/c`); `build.py` makes the game's model
 (`--kinds marsh_stalker,feral --export assets/characters/creatures`):
 thinned to its triangle budget (`LOOKS`), unwrapped, its hide baked to
 colour, normal, roughness and glow maps from the full sculpt, its hard

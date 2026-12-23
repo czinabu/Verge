@@ -1880,7 +1880,9 @@ and a fight is short. The planet's mist lies low over everything (its
   down is not. Heavy weapons never foul (there are none here anyway), and
   every other world's guns are untouched. Bots clear their own jams.
 - **The Grey Matriarch.** The core's boss, at her den in the north forest:
-  a stalker 2.9 m tall, 520 health, quick for her size and feinting most of
+  the stalkers' mother, 2.9 m tall in a body of her own (a scarred grey
+  hide, long raking claws, a crown of spines, moss down her back and a lit
+  crystal grown into the left of her neck), 520 health, quick for her size and feinting most of
   the time, made for one player and tougher for each other player near her
   (`boss_party_scale`). She carries what a warlord carries, an artifact
   more often than not, sometimes her trophy (the Matriarch's Fang, a
@@ -3799,6 +3801,24 @@ of a chain. Holding Shift never raises it. The phone's "Flight timing mark"
 toggle turns it off. The visor's BURN NOW, KICK NOW, PULL NOW and TURN NOW
 stay.
 
+**Flight drills: a ghost to chase (built, unplaytested).** Down the left
+side of the base's flight hall is one short run for each rig's signature
+move: the late burn from 24 m up, the slope kick down a 9 m slope, the clean
+pull-out from 30 m.
+
+- A lift by the start line carries you up. The panel on it names the drill
+  for the rig you wear, how the move is done in your own keys, and the ghost's
+  time. The clock starts as you leave the edge and stops 78 m on.
+- You chase the coach, a Mk1 flown well. Once a clean run of yours is
+  quicker, the ghost is your own best. A run without the move does not count.
+- The ghost is a faint body holding the pose the move needs, blinking amber
+  where it was hit. It shows only during a run and fades out up close, since
+  Caleb found the first flight cues far too distracting.
+- Practice pays nothing, and your bests stay on your own PC.
+
+The coach against the same run without the move, by the tests' pilot: 3.3 s
+against 3.8 (jetpack), 3.6 against 3.8 (boots), 3.4 against 3.7 (wings).
+
 ### Cruising (Caleb's call)
 
 Every rig has its own sustained forward flight, held on Shift in the air,
@@ -3899,8 +3919,8 @@ them down); wings launch to about 5 m and go no
 higher on their own, and the first spread after a launch bites in about
 1 s at every tier.
 
-**The flight course.** Past the far end of the base's firing range is an
-open-topped yard (`HomeBase._build_course`) to time any rig on a climb (an
+**The flight course.** Past the far end of the base's firing range is a
+tall hall (`HomeBase._build_course`) to time any rig on a climb (an
 8 m tower, with a ramp up its side for wings), a gap (14 m of open air to a
 second tower: touch the floor and the run ends) and a 40 m sprint to the
 finish. A board at the start shows each stage's time and every rig's best.

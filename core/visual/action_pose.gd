@@ -92,6 +92,36 @@ var settle_rate := 9.0
 var _last_cut := Basis.IDENTITY
 var _cut_hold := 0.0
 var guard_sway_share := 0.5
+## Who is winning a duel is read off the body, never off a bar (DESIGN.md
+## "A broken guard is shown on the body"): `worn` is how tired a fighter
+## looks with a melee weapon or the fists up, 0 while more than `worn_from`
+## of the stamina is left and 1 at `worn_full` (`Actor.stamina_share`),
+## eased at `worn_rate` a second so each guarded blow is seen to land on it.
+## Worn, the hands holding the guard sink by `sag_drop` (aim frame) and the
+## blade's point droops by `sag_tip` (radians; `sag_tip_two` of it in two
+## hands, so the off hand keeps the haft). A one-handed blade also goes
+## `sag_aside` out to its own side, or a high guard would sink right in
+## front of the eyes. Between blows, `sag_ready` of
+## that; through a blow, none, so every windup looks as it always does. The
+## chest slumps and heaves (`pant`: radians held forward, radians of each
+## breath), quicker the more worn (`pant_hz`, breaths a second fresh and
+## spent). View only: a sagging guard stops exactly what a high one does.
+var worn_from := 0.85
+var worn_full := 0.1
+var worn_rate := 3.0
+var sag_drop := Vector3(0.0, -0.15, 0.03)
+var sag_tip := 0.45
+var sag_tip_two := 0.45
+var sag_aside := 0.12
+var sag_ready := 0.6
+var sag_rate := 9.0
+var sag_clear_rate := 30.0
+var pant_amount := Vector2(0.07, 0.05)
+var pant_hz := Vector2(0.5, 1.1)
+var worn := 0.0
+## How far the hands are sunk now (`worn`, by what they are doing), eased.
+var sag := 0.0
+var _pant_phase := 0.0
 ## Thrown off balance (`Actor.stagger_left`: a parried swing, a broken
 ## guard, an interrupt): the weapon hand is knocked out wide and back
 ## (`reel_reach`, in the arm's offset frame) and the chest twists away and
@@ -622,8 +652,8 @@ const INSPECT_TURNS := [
 ## side, both hands on it and the elbows hanging. Turned further across the
 ## chest, the stock ran back through the gun arm (Caleb circled it;
 ## `tests/gun_fit_tests.gd`).
-var carry_low_long := Vector3(0.05, -0.38, -0.45)
-var carry_low_long_turn := Vector3(-0.36, 0.35, 0.12)
+var carry_low_long := Vector3(0.05, -0.38, -0.42)
+var carry_low_long_turn := Vector3(-0.2, 0.6, 0.12)
 ## Crouched, the head comes forward and down over the shoulders (where the
 ## carry is set from) and the chest leans over the knees. A gun carried
 ## across the chest there sat over the throat with both elbows winged out
@@ -631,16 +661,16 @@ var carry_low_long_turn := Vector3(-0.36, 0.35, 0.12)
 ## and turns ahead instead, a ready crouch with the stock against the chest
 ## inside the gun arm, the muzzle a little down and the elbows under it. How much the
 ## carry moves by and turns by.
-var carry_crouch_long := Vector3(-0.05, -0.065, -0.04)
-var carry_crouch_long_turn := Vector3(0.11, -0.3, -0.12)
+var carry_crouch_long := Vector3(-0.12, -0.09, 0.05)
+var carry_crouch_long_turn := Vector3(-0.05, -0.45, -0.12)
 ## And walking crouched, out further with the muzzle up: the lean takes the shoulders a hand's
 ## length further behind the eyes, which hid the gun under the first-person view.
-var carry_creep_long := Vector3(0.0, -0.02, -0.05)
-var carry_creep_long_turn := Vector3(0.25, 0.05, 0.0)
+var carry_creep_long := Vector3(0.05, -0.03, 0.04)
+var carry_creep_long_turn := Vector3(0.3, 0.2, 0.0)
 var carry_crouch_sidearm := Vector3(0.09, -0.02, -0.08)
 var carry_crouch_sidearm_turn := Vector3(0.1, -0.3, -0.15)
-var carry_port_long := Vector3(0.13, -0.48, -0.44)
-var carry_port_long_turn := Vector3(0.6, 1.0, 0.6)
+var carry_port_long := Vector3(0.06, -0.5, -0.36)
+var carry_port_long_turn := Vector3(0.6, 1.25, 0.6)
 var carry_low_sidearm := Vector3(0.0, -0.36, -0.4)
 var carry_low_sidearm_turn := Vector3(-0.45, 0.4, 0.2)
 var carry_port_sidearm := Vector3(0.15, -0.25, -0.41)
@@ -652,8 +682,8 @@ var heavy_tags: Array[String] = ["power"]
 ## Standing at ease out of a fight the gun is held at the low ready too,
 ## in both hands (`WeaponArm`), this much lower and further tipped down
 ## than on the move (`at_ease`), out of the view and off the body.
-var carry_rest := Vector3(0.0, -0.12, -0.06)
-var carry_rest_turn := Vector3(-0.1, -0.35, -0.15)
+var carry_rest := Vector3(-0.14, -0.12, -0.02)
+var carry_rest_turn := Vector3(-0.1, -0.2, -0.15)
 var carry_low_heavy := Vector3(0.12, -0.36, -0.24)
 var carry_low_heavy_turn := Vector3(0.0, 0.1, 0.05)
 ## A gun braced at the hips (`shoulders_never`) is carried there too.
@@ -945,6 +975,7 @@ func advance(delta: float) -> void:
 		if not holding or melee.is_winding_up() or melee.is_guard_shown():
 			_follow_left = 0.0
 
+	_update_worn(melee if holding or (melee != null and melee.is_blunt() and not actor.is_dead) else null, delta)
 	var steps: Array = _steps_of(melee) if holding else [1.0, 1.0, 1.0]
 	footwork = lerpf(footwork, footwork_wanted(melee) if holding else 0.0, 1.0 - exp(-step_rate * float(steps[2]) * delta))
 	var wanted: Variant = arm_reach(melee) if holding else null
@@ -1064,6 +1095,55 @@ func lean_turn() -> Vector3:
 ## (`lean_turn`'s roll), by `share`, as a turn about the aim line.
 func lean_cant(share: float) -> Basis:
 	return Basis(Vector3.BACK, lean_turn().z * share)
+
+
+## Eases how tired the body looks and how far its hands sink for it
+## (`worn`, `sag`), and draws its next breath.
+func _update_worn(melee: MeleeWeapon, delta: float) -> void:
+	var tired := clampf((worn_from - actor.stamina_share()) / maxf(worn_from - worn_full, 0.01), 0.0, 1.0) \
+			if melee != null else 0.0
+	worn = move_toward(worn, tired, worn_rate * delta)
+	var share := 0.0
+	if melee != null and not fighting_now(melee):
+		share = 1.0 if melee.is_guard_shown() else sag_ready
+	var want := worn * share
+	sag = lerpf(sag, want, 1.0 - exp(-(sag_rate if share > 0.0 else sag_clear_rate) * delta))
+	if want <= 0.0 and sag < 0.001:
+		sag = 0.0
+	_pant_phase = fmod(_pant_phase + delta * TAU * lerpf(pant_hz.x, pant_hz.y, worn), TAU)
+
+
+## True while a blow of any kind, a reel or a roll has the arms: nothing of
+## `worn` shows in them then.
+func fighting_now(melee: MeleeWeapon) -> bool:
+	return reel > 0.0 or bind_left > 0.0 or melee.is_kicking() or melee._slamming or melee.showing_back_strike() \
+			or melee.swing_arc() >= 0.0 or melee.is_winding_up() or melee.is_charging() or rolling()
+
+
+## How far the hands sink for being worn, in the aim frame.
+func sag_offset() -> Vector3:
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	var aside := sag_aside if melee != null and not melee.is_blunt() and not melee.is_two_handed() else 0.0
+	return (sag_drop + Vector3.RIGHT * aside + Vector3.UP * (sin(_pant_phase) * 0.012)) * sag
+
+
+## The turn that droops a blade pointing `along` (any frame whose `down` is
+## given) toward the ground by the sag, never past straight down.
+func sag_turn(along: Vector3, down: Vector3) -> Basis:
+	var angle := along.angle_to(down)
+	var axis := along.cross(down)
+	if sag <= 0.0 or angle < 0.05 or axis.length_squared() < 0.0001:
+		return Basis.IDENTITY
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	var most := sag_tip * (sag_tip_two if melee != null and melee.is_two_handed() else 1.0)
+	return Basis(axis.normalized(), minf(most * sag, angle - 0.04))
+
+
+## The chest's slump and heave (radians forward), whatever holds the arms.
+func pant() -> float:
+	if worn <= 0.0:
+		return 0.0
+	return -worn * (pant_amount.x + pant_amount.y * sin(_pant_phase))
 
 
 ## Where the feet want the body this frame (see `footwork`).
@@ -1593,6 +1673,8 @@ func arm_reach(melee: MeleeWeapon) -> Variant:
 	if melee == null or actor.is_dead or rolling():
 		return null
 	var normal: Variant = _arm_reach(melee)
+	if normal != null and sag > 0.0:
+		normal += sag_offset()
 	if reel <= 0.0:
 		return normal
 	var from: Vector3 = normal if normal != null else Vector3.ZERO
@@ -1655,6 +1737,7 @@ func ready_turn(melee: MeleeWeapon) -> Variant:
 	if hold.is_empty():
 		return null
 	var points := (hold[1] as Vector3).normalized()
+	points = sag_turn(points, Vector3.DOWN) * points
 	return Basis(Quaternion(Vector3.UP, points)) * Basis(Vector3.RIGHT, -MeleeWeapon.REST_POSE)
 
 
@@ -1917,7 +2000,8 @@ func _technique_blade(melee: MeleeWeapon) -> Variant:
 		return _blade_at(melee, technique_key(melee, _follow_dir), 1.0)
 	if melee.is_guard_shown():
 		var guard := guard_keys(melee, melee.guard_dir)
-		return blade_basis(guard[1], guard[2])
+		var droop := sag_turn((guard[1] as Vector3).normalized(), Vector3.DOWN)
+		return droop * blade_basis(guard[1], guard[2])
 	var hold := ready_hold(melee)
 	var rest := Basis(Quaternion(Vector3.UP, (hold[1] as Vector3).normalized())) if not hold.is_empty() else Basis.IDENTITY
 	var charge := charge_amount(melee)
