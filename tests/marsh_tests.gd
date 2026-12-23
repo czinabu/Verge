@@ -240,6 +240,10 @@ static func _wildlife(t: Node) -> void:
 	t.check(boss != null and raid.warlords.has(boss) and boss.display_name == "Grey Matriarch"
 			and boss.stand_height > 2.5 and marsh.zone_at(boss.global_position) == 2,
 			"the Grey Matriarch stands guard in the core, a stalker taller than anyone")
+	if boss != null:
+		var skin: Dictionary = Look.SKINS.get(boss.get_meta("look", ""), {})
+		t.check(is_equal_approx(float(skin.get("height", 0.0)), boss.stand_height),
+				"she is drawn at the height she fights at (%.1f m)" % boss.stand_height)
 	raid.queue_free()
 	await t.frames(1)
 

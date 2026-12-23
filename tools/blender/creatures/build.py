@@ -37,8 +37,12 @@ LOOKS = {
 	"brood_keeper": ("keeper", 9000, 1024),
 	"brood_mother": ("brood_mother", 12000, 2048),
 	"shellback_elder": ("elder", 12000, 2048),
+	"grey_matriarch": ("matriarch", 12000, 2048),
 	"drowned_lurker": ("drowned", 10000, 2048),
 }
+## look -> degrees a texture island may bend through, where the usual 60
+## folds one over itself (a pale patch in the bake).
+UNWRAP = {"grey_matriarch": 45}
 
 
 def _select(objs, active):
@@ -62,11 +66,11 @@ def thin(high, tris: int):
 	return low
 
 
-def unwrap(obj, margin=0.004):
+def unwrap(obj, bend=60, margin=0.004):
 	_select([obj], obj)
 	bpy.ops.object.mode_set(mode="EDIT")
 	bpy.ops.mesh.select_all(action="SELECT")
-	bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin)
+	bpy.ops.uv.smart_project(angle_limit=math.radians(bend), island_margin=margin)
 	bpy.ops.uv.pack_islands(rotate=True, margin=margin)
 	bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -163,7 +167,7 @@ def build(look: str, out: str, render: str) -> None:
 	for high in skins:
 		share = len(high.data.polygons) / sum(len(s.data.polygons) for s in skins)
 		low = thin(high, int(tris * share))
-		unwrap(low)
+		unwrap(low, UNWRAP.get(look, 60))
 		images = bake(high, low, size, render, look + "_" + high.name)
 		src = high.data.materials[0]
 		low.data.materials.clear()

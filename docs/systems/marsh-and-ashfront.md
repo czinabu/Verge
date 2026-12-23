@@ -27,6 +27,9 @@ date in the same PR.
   rebinds it to that skeleton's rest) and dressed in
   `creature_baked.gdshader`, whose fine scales or fur (the skin's
   "detail") repeat across the baked hide and fade with distance. Its
+  size is the skin's "height", never `set_stand_height`, so a boss grown
+  from a common beast needs a skin of its own (`tests/marsh_tests.gd`
+  holds the Grey Matriarch to it). Its
   surfaces are named for what they are drawn in ("Hide", "Shell", "Bone",
   "Glow", "Soft", "Weak", "Moss", "Cap", "Fin", "Ice", "Fur"). Its attack
   is a set of clips keyed on that skeleton (the skin's "attack_set",

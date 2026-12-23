@@ -493,6 +493,26 @@ date in the same PR.
   katana with a "finish" in `ActionPose.techniques`; the rest use their side
   and middle heavies. See them with `visual_check.tscn -- <dir>
   --melee-endings-only [only=axe_finish]`.
+- Who is winning is read off the body, never off a bar (Caleb's pick from
+  the duel review, "seeing who is winning"; DESIGN.md "A broken guard is
+  shown on the body"). It is all the stamina there already was.
+  `ActionPose.worn` is how tired a fighter looks with a melee weapon or the
+  fists up, from `worn_from` (0.85) of the stamina left down to `worn_full`
+  (0.1). Worn, the hands sink and the blade's point droops (`sag`,
+  `sag_offset`, `sag_turn`): all of it behind a guard, `sag_ready` between
+  blows, none through a blow of their own (`fighting_now`), so every windup
+  reads as it always does. A one-handed guard also drifts out to its own
+  side (`sag_aside`), or it would sink across the eyes in first person. The
+  chest slumps and heaves (`pant`), breathing is heard past `worn_heard`
+  (`ActorSkin._update_worn`), and the blade's energy sinks and gutters
+  (`gutter` in `melee.gdshader`), which only ever dims, so it is never taken
+  for the glint of a blow on its way. View only, one body in both views: a
+  sagging guard stops exactly what a high one does. The clips (sword, fists)
+  and the techniques sink by the same offset (`WeaponArm.clip_reach`,
+  `_droop_clip`), so a new weapon needs nothing. What is shown is
+  `Actor.stamina_share`; online it is the server's (online.md). Checks:
+  `tests/melee_worn_tests.gd` (add a new type to its `ARMS`); see it with
+  `visual_check.tscn -- <dir> --melee-worn-only [weapons=<id>,...] [film]`.
 - Footwork matters while two blades face each other (Caleb's pick;
   `MeleeWeapon.squared_up`: a foe with a blade drawn, not on your side, in
   front within `duel_range`, 6 m). Against anyone else, or with your back

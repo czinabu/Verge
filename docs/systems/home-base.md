@@ -323,6 +323,8 @@ date in the same PR.
   `Actor.roof_reach` of it, so it never flies as indoors, with a climb tower (and a ramp for wings), a gap to a second
   tower and a sprint, timed by `_tick_course` from the player's position
   alone and written on its board, never on the screen.
+  The flight drills run down its left wall (`FlightDrills`, rules in
+  `gear.md`); while one is being flown the course's clock is off.
   The base grows with the account's upgrades (`core/base/base_upgrades.gd`,
   static rules like `Economy`): a list of owned upgrade ids kept beside the
   stash and scrip (`Profile.base_upgrades` solo, the account's online, sent
