@@ -21,6 +21,7 @@ import os
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -311,6 +312,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	chest_rest = rest_world["Chest"].to_3x3().normalized()
 	if "loose_fist" in spec or "arm" in keys:
 		_close_off_hand(arm, spec.get("loose_fist", 0.75))
+	aims = []
 	for frame in range(0, spec["frames"] + 1):
 		scene.frame_set(frame)
 		# Trunk: reset to the base, then turn each bone about its own head
@@ -448,7 +450,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				feet[s].matrix_world = _tail_goal(arm, "Foot." + s, m)
 		bpy.context.view_layer.update()
 		if "arm" in keys:
-			_pose_arm(arm, keys["arm"], frame, goals["R"], poles["R"], grip_in_wrist["R"], chest_rest, spec.get("cut"))
+			aims.append(_pose_arm(arm, keys["arm"], frame, goals["R"], poles["R"], grip_in_wrist["R"], chest_rest, spec.get("cut")))
 			_keep_wrist(arm, goals["L"], "L")
 			bpy.context.view_layer.update()
 		else:
@@ -474,6 +476,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				if b.name not in trunk_base:
 					b.keyframe_insert("rotation_quaternion", frame=frame)
 					b.keyframe_insert("location", frame=frame)
+	if aims:
+		_turn_hands(arm, aims, goals["R"], grip_in_wrist["R"], spec["marks"].get("hit", 0))
 	_bake(arm, spec)
 	for o in list(goals.values()) + list(poles.values()) + list(feet.values()):
 		bpy.data.objects.remove(o)
@@ -666,76 +670,150 @@ def _arm_tip(arm, k: list, frame: float, chest: Matrix, shoulder: Vector) -> Vec
 WRIST_FLEX = 50.0
 
 
-def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, chest_rest: Matrix, cut=None) -> None:
+def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, chest_rest: Matrix, cut=None) -> dict:
 	"""Poses the weapon arm from joint keys, the way an animator does: each
 	key (frame, upper arm's way, forearm's way, the blade's wished way,
 	ease), in the chest's frame so the arm rides the body's turn. The elbow
-	sits where the upper arm ends and the hand where the forearm ends; the
-	forearm turns (pronation) to bring the blade round toward its wished
-	way, and the wrist tips it toward or away from the forearm's line only
-	within a real wrist's range, so the blade follows the arm (Caleb saw
-	wrists bent 90 degrees to aim it)."""
+	sits where the upper arm ends and the hand where the forearm ends.
+	Returns what `_turn_hands` needs to turn the hand, once every frame is
+	known."""
 	chest = vb.bone_world(arm, "Chest").to_3x3().normalized() @ chest_rest.inverted()
 	upper, fore, blade = _arm_ways(arm, k, frame, chest)
 	shoulder = vb.bone_world(arm, "UpperArm.R").translation
 	elbow = shoulder + upper * arm.pose.bones["UpperArm.R"].length
 	wrist_at = elbow + fore * arm.pose.bones["LowerArm.R"].length
-	# The hand in the forearm with the wrist straight, from the rest pose.
-	bones = arm.data.bones
-	fa_rest = bones["LowerArm.R"].matrix_local.to_3x3().normalized()
-	wr_rest = bones["Wrist.R"].matrix_local.to_3x3().normalized()
-	wrist_in_fa = fa_rest.inverted() @ wr_rest
-	grip_in_fa = wrist_in_fa @ grip_in_wrist.to_3x3().normalized()
-	b0 = grip_in_fa @ Vector((0, 0, 1))
-	fa = Vector((0, 1, 0)).rotation_difference(fore).to_matrix()
-	# Pronation: turn the forearm about its length so the blade swings
-	# round toward the wished way.
-	have = fa @ b0
-	have_p = have - fore * have.dot(fore)
-	want_p = blade - fore * blade.dot(fore)
-	if have_p.length > 1e-5 and want_p.length > 1e-5:
-		turn = have_p.normalized().angle(want_p.normalized())
-		if have_p.cross(want_p).dot(fore) < 0.0:
-			turn = -turn
-		fa = Matrix.Rotation(turn, 3, fore) @ fa
-	have = fa @ b0
-	# The wrist: tip the blade toward the forearm's line (ulnar) or away
-	# (radial), only as far as a wrist goes.
-	tip = math.degrees(have.angle(fore)) - math.degrees(blade.angle(fore))
-	tip = max(-WRIST_RADIAL, min(WRIST_ULNAR, tip))
-	axis = have.cross(fore)
-	hand = fa @ wrist_in_fa
-	if axis.length > 1e-6:
-		hand = Matrix.Rotation(math.radians(tip), 3, axis.normalized()) @ hand
-	# Through the cut the wrist bends (toward the palm or the back of the
-	# hand) to roll an edge onto the tip's path, so the sword cuts with an
-	# edge, never the flat, within a wrist's range.
-	if cut is not None and cut[0] - 2 <= frame <= cut[1] + 2:
-		at = min(max(frame, cut[0]), cut[1])
-		way_ = _arm_tip(arm, k, at + 0.5, chest, shoulder) - _arm_tip(arm, k, at - 0.5, chest, shoulder)
-		grip = hand @ (wrist_in_fa.inverted() @ grip_in_fa)
-		b_now = grip @ Vector((0, 0, 1))
-		edge_now = grip @ Vector((0, 1, 0))
-		want = way_ - b_now * way_.dot(b_now)
-		if want.length > 1e-4:
-			roll = edge_now.angle(want.normalized())
-			if edge_now.cross(want).dot(b_now) < 0.0:
-				roll = -roll
-			# Either edge will do: the nearer one.
-			if roll > math.pi * 0.5:
-				roll -= math.pi
-			elif roll < -math.pi * 0.5:
-				roll += math.pi
-			share = 1.0 if cut[0] <= frame <= cut[1] else 0.5
-			roll = max(-math.radians(WRIST_FLEX), min(math.radians(WRIST_FLEX), roll)) * share
-			hand = Matrix.Rotation(roll, 3, b_now) @ hand
-	m = hand.to_4x4()
-	m.translation = wrist_at
-	goal.matrix_world = _tail_goal(arm, "Wrist.R", m)
-	mid = shoulder.lerp(wrist_at, 0.5)
-	out = elbow - mid
+	goal.matrix_world = _tail_goal(arm, "Wrist.R", Matrix.Translation(wrist_at))
+	out = elbow - shoulder.lerp(wrist_at, 0.5)
 	pole.location = elbow + (out.normalized() if out.length > 1e-4 else Vector((0, 0, -1))) * 0.4
 	bpy.context.view_layer.update()
+	way = None
+	if cut is not None and cut[0] <= frame <= cut[1]:
+		way = _arm_tip(arm, k, frame + 0.5, chest, shoulder) - _arm_tip(arm, k, frame - 0.5, chest, shoulder)
+	return {"fore": fore, "blade": blade, "wrist": wrist_at, "way": way}
+
+
+## How hard the forearm's turn and the edge's roll are held to change evenly
+## from frame to frame, against how hard they are held to the keys.
+TURN_EVEN = 6.0
+ROLL_EVEN = 2.0
+
+
+def _even(want: list, weight: list, stiff: float) -> list:
+	"""The angles nearest `want` (each frame held to it by its `weight`)
+	that change speed the least."""
+	n = len(want)
+	a = np.diag(np.maximum(np.array(weight, dtype=float), 1e-4))
+	b = a @ np.array(want, dtype=float)
+	bend = np.zeros((n - 2, n))
+	for i in range(n - 2):
+		bend[i, i:i + 3] = (1.0, -2.0, 1.0)
+	return list(np.linalg.solve(a + stiff * bend.T @ bend, b))
+
+
+def _signed(a: Vector, b: Vector, about: Vector) -> float:
+	return math.atan2(a.cross(b).dot(about), a.dot(b))
+
+
+def _turn_hands(arm, aims: list, goal, grip_in_wrist: Matrix, hit: int) -> None:
+	"""Turns the hand on every frame of an arm posed by `_pose_arm`: the
+	forearm turns (pronation) to bring the blade round toward its wished
+	way, and the wrist tips it toward or away from the forearm's line only
+	within a real wrist's range, so the blade follows the arm (Caleb saw
+	wrists bent 90 degrees to aim it). Through the cut the wrist also rolls
+	an edge onto the tip's path, so the sword cuts with an edge, never the
+	flat.
+
+	Both turns are worked out over the whole clip at once. A blade that
+	lies along the forearm (a thrust's hit, a sword cocked over the
+	shoulder) says nothing about how the forearm is turned, and either edge
+	will do for a cut; decided frame by frame, the hand flipped 100 degrees
+	and more in one frame there. Now such frames count for little and the
+	turn runs evenly through them. The keys hold hardest on the first and
+	last frames, so clips still meet at ready, and on the `hit`."""
+	bones = arm.data.bones
+	wrist_in_fa = bones["LowerArm.R"].matrix_local.to_3x3().normalized().inverted() \
+			@ bones["Wrist.R"].matrix_local.to_3x3().normalized()
+	grip = grip_in_wrist.to_3x3().normalized()
+	b0 = wrist_in_fa @ grip @ Vector((0, 0, 1))
+	# The forearm carried from frame to frame without turning about its own
+	# length: the pronation is measured against that.
+	frames, want, weight = [], [], []
+	last = 0.0
+	fa = Vector((0, 1, 0)).rotation_difference(aims[0]["fore"]).to_matrix()
+	for i, aim in enumerate(aims):
+		fore = aim["fore"]
+		if i:
+			fa = aims[i - 1]["fore"].rotation_difference(fore).to_matrix() @ fa
+		frames.append(fa.copy())
+		have = fa @ b0
+		have_p = have - fore * have.dot(fore)
+		want_p = aim["blade"] - fore * aim["blade"].dot(fore)
+		turn = _signed(have_p, want_p, fore)
+		turn = last + math.remainder(turn - last, math.tau)
+		if i == 0 or want_p.length > ALONG:
+			last = turn
+		want.append(turn)
+		weight.append(want_p.length ** 4 * (HELD if i in (0, hit, len(aims) - 1) else 1.0))
+	# Where the blade lies along the forearm, turning the forearm rolls the
+	# edge: there the cut says how the forearm is turned. Each pass moves
+	# the forearm by the roll still missing, so the wrist has little to do.
+	turns = _even(want, weight, TURN_EVEN)
+	for _pass in range(EDGE_PASSES + 1):
+		hands, rolls, sure = [], [], []
+		for i, aim in enumerate(aims):
+			fore = aim["fore"]
+			fa = Matrix.Rotation(turns[i], 3, fore) @ frames[i]
+			have = fa @ b0
+			tip = math.degrees(have.angle(fore)) - math.degrees(aim["blade"].angle(fore))
+			tip = max(-WRIST_RADIAL, min(WRIST_ULNAR, tip))
+			hand = Matrix.Rotation(math.radians(tip), 3, have.cross(fore).normalized()) @ fa @ wrist_in_fa
+			hands.append(hand)
+			roll, sureness = None, 0.2
+			if aim["way"] is not None:
+				blade, edge = hand @ grip @ Vector((0, 0, 1)), hand @ grip @ Vector((0, 1, 0))
+				path = aim["way"] - blade * aim["way"].dot(blade)
+				sureness = min(path.length / 0.05, 1.0)
+				roll = _signed(edge, path, blade)
+			rolls.append(roll)
+			sure.append(HELD if i in (0, len(aims) - 1) else sureness)
+		# Either edge will do: the nearer one at the hit, and the same one all
+		# the way through the cut, worked out from the hit both ways.
+		for way in (range(hit, -1, -1), range(hit, len(aims))):
+			near = 0.0
+			for i in way:
+				if rolls[i] is not None:
+					near += math.remainder(rolls[i] - near, math.pi)
+					rolls[i] = near
+		if _pass < EDGE_PASSES:
+			ask, firm = list(want), list(weight)
+			for i, r in enumerate(rolls):
+				if r is not None:
+					along = max(1.0 - aims[i]["blade"].cross(aims[i]["fore"]).length / EDGE_ALONG, 0.0) * sure[i]
+					if along > 0.0:
+						ask[i] = (want[i] * weight[i] + (turns[i] + r) * along) / (weight[i] + along)
+						firm[i] = weight[i] + along
+			turns = _even(ask, firm, TURN_EVEN)
+	most = math.radians(WRIST_FLEX)
+	rolls = [0.0 if r is None else max(-most, min(most, r)) for r in rolls]
+	rolls = _even(rolls, sure, ROLL_EVEN)
+	for i, aim in enumerate(aims):
+		m = (Matrix.Rotation(rolls[i], 3, hands[i] @ grip @ Vector((0, 0, 1))) @ hands[i]).to_4x4()
+		m.translation = aim["wrist"]
+		goal.matrix_world = _tail_goal(arm, "Wrist.R", m)
+		goal.keyframe_insert("location", frame=i)
+		goal.keyframe_insert("rotation_euler", frame=i)
+
+
+## How much harder a held frame counts than another.
+HELD = 50.0
+## A blade closer to the forearm's line than this (the sine of the angle)
+## does not say which way round the forearm is turned.
+ALONG = 0.35
+## Under this (again a sine) turning the forearm is what leads the cut with
+## the edge, the more so the nearer the blade lies along it; and how many
+## times that is worked out over.
+EDGE_ALONG = 0.7
+EDGE_PASSES = 4
 
 
 def _close_off_hand(arm, amount: float) -> None:
@@ -962,6 +1040,12 @@ def export(arm, actions: list, path: str, marks: dict, reach=None) -> None:
 		o.select_set(o == arm)
 	bpy.context.view_layer.objects.active = arm
 	arm.animation_data.action = None
+	# The limbs' helper bones are placed by the game after every pose
+	# (`JointLimits`): keyed at rest here they would only be tracks to play.
+	bpy.ops.object.mode_set(mode="EDIT")
+	for b in [b for b in arm.data.edit_bones if "Twist" in b.name or "Half" in b.name]:
+		arm.data.edit_bones.remove(b)
+	bpy.ops.object.mode_set(mode="OBJECT")
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
 			export_animations=True, export_animation_mode="ACTIONS", export_force_sampling=True,

@@ -11,6 +11,10 @@ extends Node
 ##
 ##   godot --headless --fixed-fps 60 --path . res://tests/anim_bench.tscn --
 ##       [--kits bare,rifle,pistol,blade,fists,hammer] [--only turn,light] [--json file]
+##       [--foes all | stalker,vanguard,...]
+##
+## `--foes` plays the blows of the enemies that fight up close instead, each
+## built the way its world builds it (`MeleeFoes`), and leaves the kits out.
 
 const KITS := {
 	"bare": [], "fists": [], "rifle": ["rifle_carbine"], "pistol": ["pistol_service"],
@@ -54,7 +58,7 @@ const MOVES := [
 	["light sprinting", "melee", {"move": Vector2(0, 1), "sprint": true}, {"move": Vector2(0, 1), "sprint": true, "press": ["primary_pressed"]}, 60],
 	["combo", "melee", {}, {"mash": 3}, 110],
 	["heavy", "melee", {}, {"press": ["tertiary_pressed"]}, 100],
-	["feint", "melee", {}, {"press": ["tertiary_pressed"], "later": {"secondary_pressed": 8}}, 70],
+	["feint", "melee", {}, {"press": ["tertiary_pressed"], "aim_from": 8}, 70],
 	["guard", "melee", {}, {"aim": true}, 50],
 	["guard release", "melee", {"aim": true}, {}, 60],
 	["light to guard", "melee", {}, {"press": ["primary_pressed"], "aim_from": 14}, 60],
@@ -63,9 +67,19 @@ const MOVES := [
 	["hit in windup", "melee", {}, {"press": ["tertiary_pressed"], "hurt": 20.0, "hurt_at": 10}, 70],
 ]
 
+## The enemies that fight up close (`MeleeFoes.ALL`).
+const MeleeFoes := preload("res://tests/melee_foes.gd")
+## A beast's skeleton (the legs of three bones, no arms but its forelimbs).
+const BEAST_BONES := ["Body", "Torso", "Chest", "Neck", "Head", "UpperLeg.L", "MidLeg.L", "LowerLeg.L", "UpperLeg.R",
+	"MidLeg.R", "LowerLeg.R", "FootBack.L", "FootBack.R"]
+const FOE_MOVES: Array[String] = ["light", "light jogging", "combo", "heavy", "feint", "hit in windup"]
+
 var _p: Actor
 var _sk: Skeleton3D
 var _ids: Array[int] = []
+## The bones watched (`BONES`, or a beast's) and the two feet among them.
+var _names: Array = BONES
+var _feet_at := [0, 0]
 var _last := []
 var _speed := []
 var _feet_last := []
@@ -92,7 +106,11 @@ func _ready() -> void:
 	_off = _arg(args, "--off", "").split(",", false)
 	_feet_lines = args.has("--feet")
 	var out := {}
-	for kit: String in _arg(args, "--kits", ",".join(KITS.keys())).split(","):
+	var foes := _arg(args, "--foes", "")
+	if foes != "":
+		for foe: String in (PackedStringArray(MeleeFoes.ALL.keys()) if foes == "all" else foes.split(",")):
+			out[foe] = await _kit(foe, _arg(args, "--only", ""), true)
+	for kit: String in _arg(args, "--kits", ",".join(KITS.keys()) if foes == "" else "").split(",", false):
 		out[kit] = await _kit(kit, _arg(args, "--only", ""))
 	var path := _arg(args, "--json", "")
 	if path != "":
@@ -101,19 +119,26 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _kit(kit: String, only: String) -> Dictionary:
+func _kit(kit: String, only: String, foe := false) -> Dictionary:
 	var raid := Raid.new()
 	add_child(raid)
-	raid.start(Worlds.get_world("range"), 42, KITS[kit])
+	raid.start(Worlds.get_world("range"), 42, KITS.get(kit, []))
 	await _frames(5)
 	for bot: Variant in raid.bots:
 		(bot as Actor).get_node("Brain").set_physics_process(false)
 		(bot as Actor).global_position += Vector3(0, -500, 0)
 	_p = raid.player
+	if foe:
+		# The enemy stands in for the player, driven by the same commands.
+		_p.global_position += Vector3(0, -500, 0)
+		_p = MeleeFoes.build(kit)
+		raid.add_child(_p)
+		raid.far_detail_step = 1
 	_p.protected_left = 0.0
 	_p.weapons_locked = false
 	_p.max_stamina = 100000.0
-	_p._draw_weapon(-1 if kit == "bare" else (Actor.FISTS if kit == "fists" else 0))
+	if not foe:
+		_p._draw_weapon(-1 if kit == "bare" else (Actor.FISTS if kit == "fists" else 0))
 	# A flat floor of its own, nothing to run into.
 	var floor := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -121,15 +146,19 @@ func _kit(kit: String, only: String) -> Dictionary:
 	(shape.shape as BoxShape3D).size = Vector3(600, 1, 600)
 	floor.add_child(shape)
 	raid.add_child(floor)
-	floor.global_position = _p.global_position + Vector3(0, 300, 0)
+	floor.global_position = Vector3(0, 300, 0)
 	var home := floor.global_position + Vector3(0, 0.52, 0)
 	_p.global_position = home
 	await _frames(60)
 	var skin: Node = _p.get_node("Skin")
 	_sk = skin._skeleton
 	_ids.clear()
-	for name: String in BONES:
+	_names = BEAST_BONES if foe and _sk.find_bone("MidLeg.L") >= 0 else BONES
+	for name: String in _names:
 		_ids.append(_sk.find_bone(name))
+	_feet_at = [_ids[_names.size() - 2], _ids[_names.size() - 1]] if _names == BEAST_BONES else [_ids[7], _ids[8]]
+	_last.clear()
+	_feet_last.clear()
 	_ground = home.y
 	_low = [INF, INF]
 	for off: String in _off:
@@ -148,7 +177,8 @@ func _kit(kit: String, only: String) -> Dictionary:
 	print("== %s (%s)" % [kit, kind])
 	var out := {}
 	for row: Array in MOVES:
-		if (row[1] != "" and row[1] != kind) or (only != "" and not String(row[0]) in only.split(",")):
+		if (row[1] != "" and row[1] != kind) or (only != "" and not String(row[0]) in only.split(",")) \
+				or (foe and not String(row[0]) in FOE_MOVES):
 			continue
 		out[row[0]] = await _move(row, home)
 	_sk.skeleton_updated.disconnect(_note)
@@ -243,16 +273,16 @@ func _note() -> void:
 				turn = -turn
 			var v := turn.get_axis() * turn.get_angle() if turn.get_angle() > 0.0001 else Vector3.ZERO
 			speed.append(v)
-			if _watch and BONES[i] in _follow:
+			if _watch and _names[i] in _follow:
 				var along: Vector3 = (q * Vector3.UP).normalized()
-				line += "%s swing %5.1f roll %6.1f | " % [BONES[i], rad_to_deg((v - along * v.dot(along)).length()), rad_to_deg(v.dot(along))]
+				line += "%s swing %5.1f roll %6.1f | " % [_names[i], rad_to_deg((v - along * v.dot(along)).length()), rad_to_deg(v.dot(along))]
 			if _watch and _speed.size() == _ids.size():
 				var leap := (v - (_speed[i] as Vector3)).length()
-				if leap > float((_trace.get(BONES[i], [0.0]) as Array)[0]):
-					_trace[BONES[i]] = [leap, _frame]
+				if leap > float((_trace.get(_names[i], [0.0]) as Array)[0]):
+					_trace[_names[i]] = [leap, _frame]
 				if leap > _r["leap"]:
 					_r["leap"] = leap
-					_r["bone"] = BONES[i]
+					_r["bone"] = _names[i]
 					_r["at"] = _frame
 				if leap > LEAP:
 					_r["leaps"] += 1
@@ -266,7 +296,7 @@ func _note() -> void:
 	var feet := []
 	var steps := ""
 	for i in 2:
-		var at := _sk.global_transform * _sk.get_bone_global_pose(_ids[7 + i]).origin
+		var at := _sk.global_transform * _sk.get_bone_global_pose(_feet_at[i]).origin
 		feet.append(at)
 		if not _watch and _p.is_on_floor():
 			_low[i] = minf(_low[i], at.y - _p.global_position.y)

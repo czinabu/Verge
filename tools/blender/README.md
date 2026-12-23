@@ -99,9 +99,11 @@ thinned to its triangle budget (`LOOKS`), unwrapped, its hide baked to
 colour, normal, roughness and glow maps from the full sculpt, its hard
 parts (teeth, claws, eyes, eggs, moss) kept as named surfaces.
 `detail.py` writes the tiled fine scales and fur the hide shader repeats.
-`attacks.py` keys each kind's attack on the skeleton (rear, lunge, snap,
-ram, slap, hook) with a held windup, baked and exported to
-`creature_attacks.glb` with its marks (`.marks.json`). After changing a
+`attacks.py` keys each kind's blows on the skeleton (`SETS`: claw, ram,
+snap, slap, hooks; from the right, the left and overhead) with a windup
+that reads, baked and exported to `creature_attacks.glb` with its marks
+(`.marks.json`). `forelimbs.py` gives a built model's forelimbs bones of
+their own; run it after `build.py` exports one with arms. After changing a
 model, re-run the hit bake (`docs/systems/hit-zones.md`).
 
 ## Helmets
