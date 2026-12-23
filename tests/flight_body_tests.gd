@@ -418,11 +418,15 @@ static func _test_flames_clear(t: Node) -> void:
 			var back: Node3D = skin.get("_rig_back")
 			var poses := [{"name": "hover", "hover": true}, {"name": "drift", "hover": true, "speed": 7.0},
 					{"name": "climb", "thrust": true, "rise": 6.0}, {"name": "cruise", "boost": true, "speed": 16.0}]
+			if rig == "wings_glide":
+				poses.append({"name": "wing boost", "glide": true, "speed": 26.0})
 			for pose: Dictionary in poses:
 				var f := p.flight
 				f.is_hovering = pose.get("hover", false)
 				f.is_thrusting = pose.get("hover", false) or pose.get("thrust", false) or pose.get("boost", false)
 				f.is_boosting = pose.get("boost", false)
+				f.is_gliding = pose.get("glide", false)
+				f.is_boosting_fuel = f.is_gliding
 				var forward := -p.global_basis.z
 				var gap := [INF]
 				var probe: SkeletonModifier3D = WeaponArmScript.Hook.new()
@@ -462,6 +466,8 @@ static func _test_flames_clear(t: Node) -> void:
 			p.flight.is_hovering = false
 			p.flight.is_thrusting = false
 			p.flight.is_boosting = false
+			p.flight.is_gliding = false
+			p.flight.is_boosting_fuel = false
 			p.queue_free()
 			await t.frames(2)
 	print("  rocket flames to the legs: %.3f m at the closest (%s)" % [worst, where])
