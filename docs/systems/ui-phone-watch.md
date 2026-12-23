@@ -327,8 +327,10 @@ date in the same PR.
   home base; online, joining a server puts you in its plaza, and a world's
   lobby is the home base again on the server's stash. The base's door goes
   straight out to the plaza with no screen (`main.gd head_out`): it joins the
-  server it remembers (`Profile.home_server`, set by a join from the phone's
-  Servers app) or
+  server `Profile.door_server` names (the one last joined from the phone's
+  Servers app, `home_server`; else the official one, `ServerTrust.default_host`,
+  which is never shown by its address, `Main._server_name`; dev mode's door
+  skips it) or
   starts one here that runs every world, since worlds are chosen at the
   plaza's gates, never before going online. Travel never strands you on
   the travel screen: a server of your own moves to free ports when an old
@@ -623,8 +625,10 @@ or `frostline,ashfront`).
   `lift_height`). They trail the view's turns a little (`sway_per_turn`); the
   words never move, and nothing on show turns by itself.
 - **Colours.** Cyan tells you things; amber (`Card.PICK`) marks only what is
-  picked out: the tile's bar, the row's bar, the plate under the model, the pin
-  and the way to it. A pulsing orange (`WARM`) still means something wants you.
+  picked out: the pin and the way to it, and the open tab's line on the tab
+  row. A looked-at tile or list row is lit cyan, with no bar beside it, and the
+  picked model has no plate or line under it (Caleb: they read as vibecoded). A
+  pulsing orange (`WARM`) still means something wants you.
 - **Models.** `WatchModels` (`core/ui/watch_models.gd`) keeps one sheet of small
   pictures of `ItemCard.model_for`'s models in shaded light, built one a frame
   the first time a page asks and drawn again only when a new one is added. A

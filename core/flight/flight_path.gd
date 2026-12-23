@@ -2,7 +2,7 @@ class_name FlightPath
 extends RefCounted
 ## Where a flying body's momentum takes it over the next moment, and which of
 ## its rig's timing windows lies on the way (DESIGN.md "Techniques"): what the
-## flight ribbon draws and its rising tone plays (`FlightRibbon`).
+## helmet's flight cue shows (`FlightCue`).
 ##
 ## View only, for the player's own body: it reads the actor, casts at most a
 ## dozen rays an update, and never changes a thing. It never decides

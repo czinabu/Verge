@@ -2766,19 +2766,19 @@ void fragment() {
 			watch = face.global_position if face != null and face.is_inside_tree() else _worn.global_position
 		_flight_holo.update(p, controller.camera if controller != null else null, wanted, watch, delta)
 
-	## The ribbon the watch throws along your flight path (`FlightRibbon`),
+	## The helmet's small timing mark for flying techniques (`FlightCue`),
 	## the same in first and third person, made the first time you fly.
-	var _flight_ribbon: FlightRibbon
+	var _flight_cue: FlightCue
 
-	func _mount_flight_ribbon(p: Actor, controller: PlayerController, shown: bool, delta: float) -> void:
-		var up: bool = shown and FlightRibbon.wanted(p, controller, raised)
-		if _flight_ribbon == null or not is_instance_valid(_flight_ribbon):
+	func _mount_flight_cue(p: Actor, controller: PlayerController, shown: bool, delta: float) -> void:
+		var up: bool = shown and FlightCue.wanted(p, controller, raised)
+		if _flight_cue == null or not is_instance_valid(_flight_cue):
 			if not up:
 				return
-			_flight_ribbon = FlightRibbon.new()
-			_flight_ribbon.name = "FlightRibbon"
-			add_child(_flight_ribbon)
-		_flight_ribbon.update(p, up, watch_position(p), delta)
+			_flight_cue = FlightCue.new()
+			_flight_cue.name = "FlightCue"
+			add_child(_flight_cue)
+		_flight_cue.update(p, up, delta)
 
 	## The quick emote wheel thrown over the wrist where there is no visor
 	## to draw it on (no helmet, or one taken off; `Hud.emote_wheel_holo`).
@@ -2818,7 +2818,7 @@ void fragment() {
 		_mount_emote_holo(p, controller, shown)
 		_mount_scrip_holo(p, shown, delta)
 		_mount_flight_holo(p, controller, shown, delta)
-		_mount_flight_ribbon(p, controller, shown, delta)
+		_mount_flight_cue(p, controller, shown, delta)
 		# The card rises off the watch on your own wrist in both views: first
 		# and third person differ only in where the camera is (Caleb's rule).
 		var third := true
@@ -3279,7 +3279,7 @@ void fragment() {
 		const PLATE := Color(0.012, 0.075, 0.098, 0.8)
 		const CORNER := 18.0
 		const MARGIN := 20.0
-		## What is picked out: its bar, its underline, the way to it.
+		## What is picked out: the open tab's line, the way to a place.
 		const PICK := Color(1.0, 0.64, 0.16)
 		## A list's row, in pixels: at least, and grown to at most this where
 		## the list is short.
@@ -3449,8 +3449,7 @@ void fragment() {
 						w - 48, 17, Color(INK, 0.8))
 
 		## The open tab's icons in `page`: a row of tiles, the one looked at
-		## lit with an amber bar at its left, and under them what it holds
-		## as models.
+		## lit, and under them what it holds as models.
 		func _draw_icons(page: Rect2, tab: String) -> void:
 			var font := ThemeDB.fallback_font
 			var row: Array[int] = []
@@ -3510,8 +3509,6 @@ void fragment() {
 			draw_colored_polygon(edge, Color(0.1, 0.42, 0.5, 0.42 if looked else 0.14))
 			edge.append(edge[0])
 			draw_polyline(edge, Color(color, color.a * (0.95 if looked else 0.5)), 1.6 if looked else 1.1, true)
-			if looked:
-				draw_rect(Rect2(box.position - Vector2(6, 0), Vector2(4, box.size.y)), PICK)
 			var held: Dictionary = carried.get(slot.id, {})
 			var ids: Array = held.get("ids", [])
 			if ids.is_empty() or not _draw_model(box.grow(-6.0), str(ids[int(held.at)]), Wrist.toy_tint(looked, held.ready)):
@@ -3527,16 +3524,9 @@ void fragment() {
 						box.size.x + 16.0, 18, color)
 
 		## The picked thing `id` large in `box`: its model, lifted off the card
-		## (`lift`), over an amber plate with a line under it.
+		## (`lift`), on the bare glass.
 		func _draw_picked(box: Rect2, id: String, ready: bool) -> void:
 			var spot := _fit(box.grow_individual(0.0, 0.0, 0.0, -6.0))
-			var foot := minf(spot.end.y + 5.0, box.end.y)
-			var plate := Rect2(spot.position.x + spot.size.x * 0.14, spot.get_center().y, spot.size.x * 0.72, foot - spot.get_center().y)
-			var low := Color(PICK, 0.34 if ready else 0.12)
-			var none := Color(PICK, 0.0)
-			draw_polygon(PackedVector2Array([plate.position, Vector2(plate.end.x, plate.position.y), plate.end,
-					Vector2(plate.position.x, plate.end.y)]), PackedColorArray([none, none, low, low]))
-			draw_rect(Rect2(plate.position.x, plate.end.y - 3.0, plate.size.x, 3.0), Color(PICK, 1.0 if ready else 0.5))
 			if models != null:
 				models.want([id])
 			lift = {"id": id, "rect": spot, "tint": Wrist.toy_tint(true, ready)}
@@ -3559,9 +3549,9 @@ void fragment() {
 			return Rect2(box.get_center() - fitted * 0.5, fitted)
 
 		## An opened icon's panel in `box`: a page's title and lines (Standing),
-		## or a list the wheel moves through with the picked row lit and an
-		## amber bar at its left (the map's targets, the pack, each row led by
-		## its item's model), scrolled to keep it in view.
+		## or a list the wheel moves through with the picked row lit (the map's
+		## targets, the pack, each row led by its item's model), scrolled to
+		## keep it in view.
 		func _draw_panel(box: Rect2, slot: Dictionary) -> void:
 			var font := ThemeDB.fallback_font
 			var lines: Array = slot.get("panel", [])
@@ -3580,7 +3570,6 @@ void fragment() {
 				var row := Rect2(box.position.x, y, box.size.x, tall)
 				if i == at:
 					draw_rect(row, Color(0.16, 0.5, 0.58, 0.5))
-					draw_rect(Rect2(row.position, Vector2(4.0, tall)), PICK)
 				draw_line(row.position, Vector2(row.end.x, y), Color(INK, 0.22), 1.0)
 				var lead := 10.0
 				if i < ids.size():
