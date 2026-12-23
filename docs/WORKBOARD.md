@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Home base polish pass (Caleb's ask): clean steel, lit doorways in each room's colour, bigger signs, a rack that shows its empty places, readable war table and world screens, marks and names in their place. Rules in `docs/systems/home-base.md` "The finish of a room"; pictures in the project folder `base/polish/`.
 - 2026-12-23: Long guns held clear of the arm (Caleb circled the stock running through it) and aimed facing the target with the head up, not side-on: new carries and sights stance in `ActionPose`, checked by `tests/gun_fit_tests.gd`, seen with `--gun-fit-only`. Pictures in the project folder `animation/gun-fit/`. (Claude).
 - 2026-12-23: Smoother enemy melee: all ten beast kinds draw back and strike with the whole body (standing, most showed nothing at all), and swordsmen and the knife runner no longer snap their wrists round mid-blow; the player's sword cuts share the fix. Timing and damage unchanged. Rules in `docs/systems/melee.md`; film in the project folder `animation/enemy-melee/`. PR #710.
 - 2026-12-23: Armor redesigned to fit (Caleb's pick from Gemini's two looks): light and medium frames are plate carriers with angular plates and buckled straps, heavy ones hard shells, all laid close on the body on all four builds (`tests/armor_fit_tests.gd`), PR #708. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-redesign/`.

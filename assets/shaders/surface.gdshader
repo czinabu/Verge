@@ -24,6 +24,9 @@ uniform float snow_patchy = 0.0;
 uniform vec3 snow_color = vec3(0.83, 0.87, 0.92);
 uniform float saturation = 0.8;
 uniform float grime = 0.4;
+// How much of the texture's own chips, stains and dents shows: 1 all of it,
+// toward 0 a kept, clean surface (its average colour), for indoors.
+uniform float wear = 1.0;
 uniform vec3 window_glow : source_color = vec3(1.0, 0.62, 0.3);
 uniform float window_lit_chance = 0.05;
 // Set per mesh. Zero height means "not a building": no windows.
@@ -79,6 +82,11 @@ void fragment() {
 	float rough = tri_rough(rough_tex, p, w) * rough_mult;
 	vec3 nrm = tri_normal(normal_tex, p, n, w, normal_strength);
 	float metallic = metal;
+	if (wear < 1.0) {
+		albedo = mix(textureLod(albedo_tex, vec2(0.5), 9.0).rgb, albedo, wear);
+		rough = mix(textureLod(rough_tex, vec2(0.5), 9.0).r * rough_mult, rough, wear);
+		nrm = normalize(mix(n, nrm, wear));
+	}
 
 	float big = texture(noise_tex, wpos.xz * 0.013 + wpos.y * 0.02).r;
 	float mid = texture(noise_tex, wpos.xz * 0.06 + wpos.y * 0.11).r;
@@ -92,7 +100,7 @@ void fragment() {
 	}
 	albedo = mix(vec3(dot(albedo, vec3(0.299, 0.587, 0.114))), albedo, saturation) * tint;
 	// Large-scale variation so big surfaces do not look tiled.
-	albedo *= mix(0.72, 1.12, big);
+	albedo *= mix(0.92, mix(0.72, 1.12, big), wear);
 
 	// Dirt climbing up from the ground on walls, and streaks under ledges.
 	float wall = 1.0 - abs(n.y);
