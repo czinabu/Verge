@@ -5648,7 +5648,8 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 ## clip that takes its place. The library's jog kept a foot down only about
 ## a quarter of the time and locked the knees; these keep one down most of
 ## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
-const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint"}
+const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint",
+	"Run_Left": "Verge_Strafe_L", "Run_Right": "Verge_Strafe_R"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
 ## and shoulders rising with each breath and a barely seen drift over an
@@ -5660,7 +5661,7 @@ const STANCE_CLIPS := {"Idle_Stand": "Verge_Idle"}
 ## place of the library's in `rig`'s AnimationPlayer, a body of `build`. The library is the body file's own,
 ## shared by every body of that build, so this swaps it once; the rest of
 ## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
-## reads "Run" and "Sprint" as before.
+## reads "Run", "Sprint" and the strafes as before.
 func use_gait(rig: Node, build: String) -> void:
 	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player == null or not player.has_animation_library(""):
@@ -5691,6 +5692,9 @@ func use_gait(rig: Node, build: String) -> void:
 		var marks: Variant = found["marks"].get(GAIT_CLIPS[clip])
 		if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
 			anim.set_meta("pace", float((marks as Dictionary)["pace"]))
+			# A strafe's way and which way its legs face (radians to the left).
+			anim.set_meta("heading", float((marks as Dictionary).get("heading", 0.0)))
+			anim.set_meta("legs_yaw", float((marks as Dictionary).get("legs_yaw", 0.0)))
 		if library.has_animation(clip):
 			library.remove_animation(clip)
 		library.add_animation(clip, anim)

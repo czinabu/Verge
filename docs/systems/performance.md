@@ -507,3 +507,10 @@ The view (each frame, on the main thread):
   change, main) read 28.45, 36.37, 33.30 and 24.55 ms; the pairs did not
   repeat that gap. Placing the helper bones takes 8.9 us a posed body (4.7
   before). Not measured on the reference PC.
+- Dec 2026, the watch's layered card (`WatchModels`, two glass sheets, the
+  carved map), cloud machine, Test Range, main then the change. Watch down:
+  209 draws on both, headless frame 1.9 to 2.0 and 2.0 ms. Watch up on the
+  weapons page: 369 and 310 draws (the old models over the card were many
+  pieces each, the new ones are one picture), headless frame 2.7 to 2.8 and
+  3.0 ms. On the map page 2.8 to 3.0 and 2.8 to 3.2 ms. Not timed on the
+  reference PC.

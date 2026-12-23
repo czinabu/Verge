@@ -463,7 +463,9 @@ date in the same PR.
   and the card grows (`Wrist.map_grow`; Caleb's call, it replaced a
   tabletop hologram): the ground and buildings from above (`MapPicture`),
   each strongpoint named in a word (`Hud.short_name`), a scale bar, north,
-  the picked place ringed with a line from you and the waypoint as a star.
+  an amber line from you to the picked place's amber pin, and the waypoint as
+  a star. The ground is drawn as carved relief (`Wrist.Relief`, a shader over
+  `MapPicture`'s "heights"); the visor's minimap keeps the flat picture.
   The wheel turns through the nearest depot and gate outpost, every
   strongpoint nearest first with whether it is held or under attack, the
   hot zone, the event and the pings (`Hud.map_targets`), and a click sets the picked
@@ -557,11 +559,7 @@ date in the same PR.
   only its bare right margin may tuck behind the head (`tp_tuck`), never
   its text, so the light rises from the wrist up into the card,
   with bands running out along it (`Wrist.BEAM_SHADER`, `_draw_beam`),
-  never slanting down into it (Caleb's feedback). The weapon and toy
-  holograms over the card are drawn at `tp_rows` of their first-person size
-  and lifted by as little, smaller still where the top of the view is near
-  (`_tp_row_scale`), so they stay in frame while the card keeps its size
-  (Caleb's feedback). Vitals go on the card only where there is no visor
+  never slanting down into it (Caleb's feedback). Vitals go on the card only where there is no visor
   to show them (no helmet). The watch works in the home base
   too (`BaseHud.wrist`), its card saying what each icon holds for the next
   deploy (`Hud.base_watch_slots`), and there its Summon tab is the whole
@@ -589,12 +587,11 @@ date in the same PR.
   half times its old size), with the light still running up to it from
   the face. The card's text is sized to be read mid-fight and drawn with a
   dark rim round every letter on a darker plate (`Card._text`, `TEXT_RIM`,
-  `PLATE`), and its scan lines stay faint (`Wrist.line_depth`) so they
-  never dim a line. The worn watch is a device, not a block (Caleb's ask,
-  `Wrist._watch`): a segmented strap curling round the wrist, an
-  eight-sided gunmetal case with side keys, a raised bezel, a projector
-  lens and the round glowing face ("Face", tinted by health and the rest),
-  the still pieces merged one mesh per material (`Look.merge_pieces`). Check it by eye with
+  `PLATE`), with no scan lines or flicker over it (the shader's `calm`). The worn watch is a device, not a block (Caleb's ask,
+  `Wrist._watch`): a strap of metal links round the wrist, a chunky
+  eight-sided gunmetal case with screws and side keys, a dark glass face
+  with one ring of light round it ("Face", tinted by health and the rest)
+  and the projector lens in its middle, the still pieces merged one mesh per material (`Look.merge_pieces`). Check it by eye with
   `visual_check.tscn -- <dir> --watch-only` (`--base-watch-only` for just
   the base; `--watch-read-only` for the pack list read against Frostline's
   snow on both builds, bare and under a heavy frame, and a close look at
@@ -610,6 +607,35 @@ date in the same PR.
   rest) is worked out every frame only while the card can be seen, and
   every `Hud.watch_down_step` frames with the watch down
   (`docs/systems/view-budget.md`).
+
+## The layered card
+
+The watch's hologram is look A, "Field Projector" (Caleb's pick, December
+2026, from Gemini's two looks; pictures in the project folder
+`watch-redesign/`): dark smoked glass in layers with solid models on it. The
+same in both views. `tests/watch_glass_tests.gd` checks it; look at it with
+`visual_check.tscn -- <dir> --watch-look-only --worlds range` (the Test Range,
+or `frostline,ashfront`).
+
+- **Layers.** Two plain sheets stand behind the card, each a step up, left and
+  back (`Wrist.sheet_step`, `_place_layers`), and the picked thing's model
+  floats just in front of it on a quad of its own (`Card.lift`,
+  `lift_height`). They trail the view's turns a little (`sway_per_turn`); the
+  words never move, and nothing on show turns by itself.
+- **Colours.** Cyan tells you things; amber (`Card.PICK`) marks only what is
+  picked out: the tile's bar, the row's bar, the plate under the model, the pin
+  and the way to it. A pulsing orange (`WARM`) still means something wants you.
+- **Models.** `WatchModels` (`core/ui/watch_models.gd`) keeps one sheet of small
+  pictures of `ItemCard.model_for`'s models in shaded light, built one a frame
+  the first time a page asks and drawn again only when a new one is added. A
+  page asks with `Card._draw_model(box, id, tint)`; a slot with a list gives its
+  rows' item ids as "items". Pieces are renamed, so nothing looking under the
+  player for a worn part finds one. None are built headless.
+- **The visor stays off it.** `VisorHud.leave_clear(Wrist.covered(camera))` keeps
+  everything the visor draws out of the hologram's part of the view; a word it
+  would cut through is left out whole, and so is a minimap it stands over.
+- **Room.** The card, its glass and the opened map (`map_grow`) stay up and left
+  of the aiming circle, and in the view, in both views.
 
 ## Readable words
 

@@ -618,8 +618,9 @@ date in the same PR.
   zones baked and its armor fitted on the same pose as before. Caleb
   turned down a weight-shifted, re-keyed stand and the pack's idles
   (Dec 2026): keep the pose, add only life (`tests/stance_clips_tests.gd`).
-  The run, the run back and
-  the strafes are the pack's jog set (`JOGS`), calmed for the
+  The run back is
+  the pack's jog (`JOGS`, which still builds the run and the strafes the
+  Blender ones below replace), calmed for the
   first-person view (`_calm`): the hips keep `JOG_BOUNCE` of their rise
   and fall (from 24 cm to 8 cm, about the gun run's) with the legs bent
   again to reach where the clip put the feet, the trunk keeps `JOG_SWAY`
@@ -705,9 +706,28 @@ date in the same PR.
   again; `tests/run_feel_tests.gd` and `tests/run_form_tests.gd` measure
   them, and `visual_check.tscn -- <dir> --gait-draft-only` films them
   from the side and the front, bare and with a rifle.
-  The strafe right is the strafe
-  left mirrored (`_mirror`): the pack's own steps shorter and measured at
-  a third of the speed. The clips the game's gun poses are tuned on (the
+  The strafes are keyed the same way (`Verge_Strafe_L`, `Verge_Strafe_R`,
+  put in place of "Run_Left" and "Run_Right"): the library's was a side
+  shuffle at 1.5 m/s with the hips turned away from the travel, and played
+  2.3 times faster its legs trailed the body by 25 to 33 cm. Nobody shuffles
+  sideways at 6 m/s, so a strafe is the run sent sideways (`gait.py`,
+  `_sideways`): the feet run along the travel, the hips (`STRAFE_HIPS`, 50
+  degrees), knees and feet turn into it, and the spine gives the hips' turn
+  back over its three bones (a spec's "untwist") so the chest stays on the
+  aim. The clip's marks also say which way it goes ("heading") and which
+  way its legs face ("legs_yaw"). `Locomotion` reads both: whatever bends a
+  knee or keeps the feet apart goes by the way the legs face
+  (`_legs_face`), never by the actor's front, or the knees bend outward. In
+  the fighting stance the legs so pass each other as a runner's do, kept
+  `fight_feet_apart` across the travel. Slower than it is keyed (down the
+  sights) a strafe takes shorter steps too (`_shorten_stride`). The hips
+  have no turn left for going backward as well, so a backward diagonal
+  plays the backpedal (`strafe_back_cost`). An aimed gun's stillness
+  (`_hold_upper_still`) holds the spine as it stands in the body, not on
+  the turning hips. Checks: `tests/strafe_form_tests.gd`;
+  `visual_check.tscn -- <dir> --foot-plant-only only=strafe,strafe_left
+  follow` films them from close by.
+  The clips the game's gun poses are tuned on (the
   relaxed stand under a gun, the gun holds and the run with the gun up,
   the sword) are the old bodies' own, carried across from `rig_m.glb` and
   `rig_f.glb` (`_retarget`); the pack has no rifle clips. The old hands
