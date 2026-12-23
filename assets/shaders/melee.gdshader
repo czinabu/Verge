@@ -16,6 +16,10 @@ uniform sampler2DArray detail_map : hint_default_white, filter_linear_mipmap_ani
 global uniform float gear_detail = 1.0;
 uniform vec3 energy_color : source_color = vec3(0.3, 0.85, 1.0);
 uniform float energy = 1.0;
+// How worn out the one holding it is (`ActorSkin._update_worn`): the energy
+// sinks and gutters like a failing lamp. It only ever dims, so it is never
+// taken for the glint of a blow on its way.
+instance uniform float gutter = 0.0;
 // 1 for an edge (alloy), 0.5 for a fitting (gunmetal), 0 for a grip (polymer).
 uniform float part = 1.0;
 // How much of the finish is gone (0 as issued, 1 a wreck), and how much dirt
@@ -168,7 +172,9 @@ void fragment() {
 	// The steel under the line gives way to it, so its colour is not washed
 	// out by the daylight on the metal.
 	ALBEDO *= 1.0 - clamp(line + heat * min(heat_glow, 1.0) * 0.6, 0.0, 0.9);
-	EMISSION = glow * energy;
+	// Uneven slow dips (three a second at the most), never a strobe.
+	float dips = smoothstep(0.35, 0.95, 0.5 + 0.28 * sin(TIME * 17.0) + 0.3 * sin(TIME * 7.3 + 1.7));
+	EMISSION = glow * energy * (1.0 - gutter * (0.3 + 0.62 * dips));
 	float dist = length(VERTEX);
 	float storm_edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
 	float storm_band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(60.0, 95.0, dist));

@@ -733,6 +733,20 @@ var _steam_in := 0.0
 var _steam_for := 0.0
 var _boost_breath_in := 0.0
 var _boost_breath_out := true
+## A fighter worn out (`ActionPose.worn`): past `worn_heard` the breathing is
+## heard from `worn_breath_range` metres, quicker and louder the more worn
+## (`worn_breath_every`, seconds between one sound and the next, just heard
+## and spent), and the blade's edge gutters within `worn_edge_range`.
+var worn_heard := 0.45
+var worn_breath_range := 14.0
+var worn_breath_every := Vector2(1.0, 0.55)
+var worn_edge_range := 30.0
+var _worn_breath_in := 0.0
+var _worn_breath_out := false
+## The blade whose edge gutters now and how much, so it is set only when it
+## changes, and set back when the blade leaves the hand.
+var _gutter_model: Node3D
+var _gutter := 0.0
 var _watch_up := 0.0
 const WATCH_GLOW := Color(0.35, 0.95, 1.0)
 var _def := {}
@@ -1759,6 +1773,7 @@ func _update(delta: float) -> void:
 	_update_cloak(delta)
 	_update_breath(delta)
 	_update_boosts(delta)
+	_update_worn(delta)
 	_update_materialize()
 	_update_weapon_hum()
 	_update_barrels(delta)
@@ -6057,7 +6072,7 @@ func _update_breath(delta: float) -> void:
 	_breath_in -= delta
 	if _breath_in > 0.0:
 		return
-	var hard := actor.shivering or actor.stamina < actor.max_stamina * 0.5 \
+	var hard := actor.shivering or actor.stamina_share() < 0.5 \
 			or actor.boosts.looks_stimmed() or actor.boosts.looks_crashed()
 	_breath_in = (breath_hard_every if hard else breath_every) * randf_range(0.85, 1.15)
 	# Asked once a breath, not once: a body is dressed before it has a raid.
@@ -6181,6 +6196,49 @@ func _update_boosts(delta: float) -> void:
 			_boost_breath_out = not _boost_breath_out
 			Sfx.play("breath_out" if _boost_breath_out else "breath_in", global_position + Vector3.UP * 1.5,
 					-8.0 if crash else -12.0, 12.0, 9.0, 0.8 if crash else 1.15)
+
+
+## How tired a fighter is, on the blade and in the breath (the arms and the
+## chest show it by themselves, `ActionPose.worn`). View only.
+func _update_worn(delta: float) -> void:
+	var worn := ActionPose.of(actor).worn if not actor.is_dead and not actor.is_cloaked() else 0.0
+	var far := INF
+	if worn > 0.0:
+		var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+		far = camera.global_position.distance_to(global_position) if camera != null else INF
+	var blade := actor.get_active_weapon() as MeleeWeapon
+	var held: Node3D = blade.visual.get_node_or_null("Model") if blade != null and blade.visual != null else null
+	_set_gutter(held, snappedf(worn, 0.05) if far < worn_edge_range else 0.0)
+	# A stim and its crash have a breath of their own (`_update_boosts`).
+	if worn < worn_heard or far > worn_breath_range or actor.boosts.looks_stimmed() or actor.boosts.looks_crashed():
+		_worn_breath_in = 0.0
+		return
+	_worn_breath_in -= delta
+	if _worn_breath_in > 0.0:
+		return
+	var hard := inverse_lerp(worn_heard, 1.0, worn)
+	_worn_breath_in = lerpf(worn_breath_every.x, worn_breath_every.y, hard) * randf_range(0.92, 1.08)
+	_worn_breath_out = not _worn_breath_out
+	Sfx.play("breath_out" if _worn_breath_out else "breath_in", global_position + Vector3.UP * 1.5,
+			lerpf(-14.0, -5.0, hard), worn_breath_range, 6.0, 0.95)
+
+
+## Sets how far the edge of the blade in hand gutters (`melee.gdshader`).
+func _set_gutter(model: Node3D, amount: float) -> void:
+	if model != _gutter_model:
+		if is_instance_valid(_gutter_model) and _gutter > 0.0:
+			_lay_gutter(_gutter_model, 0.0)
+		_gutter_model = model
+		_gutter = 0.0
+	if model == null or amount == _gutter:
+		return
+	_gutter = amount
+	_lay_gutter(model, amount)
+
+
+static func _lay_gutter(model: Node3D, amount: float) -> void:
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		(node as MeshInstance3D).set_instance_shader_parameter("gutter", amount)
 
 
 ## A faint glow on one hand, on its bone.

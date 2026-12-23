@@ -84,6 +84,9 @@ melee model, its length, `Look.grip_radius` or `Look._fit_hands`.
 `melee.py` builds the sword, the Arc Blade, the knife, the axe and the
 hammer (`--only sword,axe`, `--export assets/weapons/verge/melee`). Each
 stands along +Z from its pommel, edge toward +X, at its size in the game.
+Blades are ground to an edge (`ground`), and each model gets a wear atlas
+beside it, `<name>_Wear.png` (red near a corner, green open to the air, blue
+near the cutting edge), baked through `gunskin.py`.
 After changing one, run `make_grips.py` to re-fit the hand to it.
 
 ## Wildlife
