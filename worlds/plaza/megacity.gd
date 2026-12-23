@@ -36,6 +36,8 @@ const RINGS := [
 	[900.0, 1500.0, 72, 260.0, 850.0, 50.0, 110.0],
 	[1500.0, 2400.0, 60, 380.0, 1150.0, 70.0, 150.0],
 ]
+## The rings whose towers are built in full (`skyscraper.gd`).
+const FULL_RINGS := [RINGS[0], RINGS[1]]
 ## Landmark spires: [bearing, radius, top, width]. Placed where they stand
 ## over the places people look: past the gates, over Market Row and off the
 ## civic square and the residences.
@@ -115,23 +117,13 @@ func _init(p_seed: int, p_rim: float) -> void:
 	name = "Megacity"
 
 
-## The window material, shared with the map's own towers (`material_for`).
-static func material_for(near := false) -> ShaderMaterial:
+## The window material of the rings further out.
+static func material_for() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = MEGACITY_SHADER
 	mat.set_shader_parameter("window_glow", 0.86)
 	mat.set_shader_parameter("band_glow", 1.35)
 	mat.set_shader_parameter("haze_reach", 510.0)
-	if near:
-		# Up close the haze barely touches them, and the floors are a size
-		# that reads against a person.
-		mat.set_shader_parameter("haze_max", 0.5)
-		mat.set_shader_parameter("lit_share", 0.30)
-		mat.set_shader_parameter("band_every", 30.0)
-		mat.set_shader_parameter("band_glow", 1.4)
-		mat.set_shader_parameter("bay", 1.1)
-		mat.set_shader_parameter("storey", 3.0)
-		mat.set_shader_parameter("fin_every", 3.0)
 	return mat
 
 
@@ -145,7 +137,7 @@ func build(near: Array = [], art: Node = null) -> void:
 	for ring: Array in RINGS:
 		if not await _go_on(art):
 			return
-		_ring(ring, ring == RINGS[0])
+		_ring(ring, ring in FULL_RINGS)
 	for spec: Array in LANDMARKS:
 		_landmark(spec)
 	if not await _go_on(art):
@@ -349,12 +341,15 @@ func _raise_near(art: Node) -> void:
 	for design in SKYSCRAPER.DESIGNS.size():
 		var look: Dictionary = SKYSCRAPER.DESIGNS[design]
 		for light: bool in [false, true]:
+			var wearers := _near.filter(func(spec: Array) -> bool: return spec[0] == design and (light or _comes_near(spec)))
+			if wearers.is_empty():
+				continue
 			if not await _go_on(art):
 				return
 			var mesh: ArrayMesh = SKYSCRAPER.new().build(look, light)
 			for i in _near.size():
 				var spec: Array = _near[i]
-				if spec[0] != design:
+				if not spec in wearers:
 					continue
 				var node := _stand(mesh, materials[look.neon], spec[1])
 				node.set_instance_shader_parameter("accent", spec[2])
@@ -362,6 +357,8 @@ func _raise_near(art: Node) -> void:
 				# The renderer measures to the middle of the bounds, far below.
 				var middle := (spec[1] as Transform3D) * mesh.get_aabb().get_center()
 				var swap := Vector2(LIGHT_FROM, middle.y).length()
+				if light and not _comes_near(spec):
+					continue
 				if light:
 					node.visibility_range_begin = swap
 				else:
@@ -382,6 +379,12 @@ func _raise_near(art: Node) -> void:
 	_stand(SKYSCRAPER.new().rail(RAIL_RADIUS, RAIL_HEIGHT, FLOOR_Y), materials[false], Transform3D.IDENTITY)
 	_near.clear()
 	_tubes.clear()
+
+
+## Whether anyone on the deck can come within `LIGHT_FROM` of this tower.
+func _comes_near(spec: Array) -> bool:
+	var at := (spec[1] as Transform3D).origin
+	return Vector2(at.x, at.z).length() < rim + LIGHT_FROM
 
 
 func _stand(mesh: Mesh, material: Material, place: Transform3D) -> MeshInstance3D:
@@ -564,7 +567,7 @@ func _flush(art: Node = null) -> void:
 			return
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = color * 2.4
+		mat.albedo_color = color * 1.1
 		mat.disable_fog = true
 		await _mesh(_lights[color], mat, art)
 	for color: Color in _signs:

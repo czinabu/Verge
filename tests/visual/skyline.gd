@@ -26,6 +26,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var out := MEGACITY._at(1.0, 22.5)
 	var right := Vector3(-out.z, 0, out.x)
 	var foot := out * MEGACITY.TIE_RADIUS
+	var neon := MEGACITY._at(1.0, 67.5)
+	var neon_right := Vector3(-neon.z, 0, neon.x)
+	var neon_foot := neon * MEGACITY.TIE_RADIUS
 	# Name, eye, aim.
 	var views := [
 		["01_from_rail", out * 236.0 + right * 24.0 + Vector3(0, 1.7, 0), foot + Vector3(0, 48, 0)],
@@ -34,6 +37,10 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		["04_at_the_glass", foot - out * 42.0 + right * 10.0 + Vector3(0, 90, 0), foot - right * 6.0 + Vector3(0, 92, 0)],
 		["05_top", foot - out * 130.0 + right * 60.0 + Vector3(0, 330, 0), foot + Vector3(0, 380, 0)],
 		["06_from_plaza", Vector3(4.5, 1.7, -58), foot + Vector3(0, 120, 0)],
+		# The neon tie tower next round the ring: from the rail, in close, its top.
+		["07_neon_rail", neon * 236.0 + neon_right * 20.0 + Vector3(0, 1.7, 0), neon_foot + Vector3(0, 70, 0)],
+		["08_neon_glass", neon_foot - neon * 48.0 + neon_right * 16.0 + Vector3(0, 78, 0), neon_foot - neon_right * 2.0 + Vector3(0, 84, 0)],
+		["09_neon_top", neon_foot - neon * 120.0 + neon_right * 70.0 + Vector3(0, 330, 0), neon_foot + Vector3(0, 330, 0)],
 	]
 	var settle := 20
 	var at_settle := args.find("--settle")

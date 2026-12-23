@@ -8,7 +8,6 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-23: Believable Concourse background towers (Caleb's ask and pick: a mix of pale stone and neon), PR #743: rooms behind the glass, real ledges, balconies and crowns on every tower near the deck, and a matching monorail and skyways. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-skyline/`. (Claude).
 - 2026-12-23: Watch: the amber bar beside the picked tile and list row, and the plate under the picked model, are gone (Caleb's ask). (Claude).
 - 2026-12-23: The glide wings' jet lights for a boost (Caleb's report): long and roaring on Shift while the boost tank burns, low while the soar goes on. Rules in `docs/systems/gear.md`, `tests/wing_boost_flame_tests.gd`. (Claude).
 - 2026-12-23: Flight timing cue (step 4 of the flight plan): one small mark near where you look in the last moment before a technique's press, only with a helmet on; it replaces PR #736's ribbon, rings and tone, which Caleb found too distracting. Rules in `docs/systems/gear.md`, `tests/flight_cue_tests.gd`. Drills with ghosts come next (Claude).

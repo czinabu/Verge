@@ -28,15 +28,17 @@ const BEACON := 1.0
 ## corners, "cut" corners or "round". "steps": [how far under the roof this
 ## step of the shaft ends, its share of the size], the lowest first. "neon":
 ## dark glass with lines of light, else pale stone. "homes": balconies up the
-## notches. "reach": how far under the roof there is detail; below it the
+## notches. "brace": lit crossed bracing over the long faces. "reach": how far under the roof there is detail; below it the
 ## tower is lost in the canyon's haze.
 const DESIGNS := [
 	{"size": Vector2(40, 36), "plan": "notched", "steps": [[200.0, 1.0], [110.0, 0.84], [45.0, 0.66], [0.0, 0.46]], "neon": false, "homes": true, "reach": 570.0},
 	{"size": Vector2(42, 38), "plan": "notched", "steps": [[170.0, 1.0], [75.0, 0.78], [0.0, 0.56]], "neon": true, "homes": false, "reach": 630.0},
 	{"size": Vector2(36, 36), "plan": "cut", "steps": [[150.0, 1.0], [50.0, 0.82], [0.0, 0.62]], "neon": false, "homes": false, "reach": 630.0},
-	{"size": Vector2(44, 22), "plan": "notched", "steps": [[70.0, 1.0], [0.0, 0.8]], "neon": true, "homes": false, "reach": 410.0},
+	{"size": Vector2(44, 22), "plan": "notched", "steps": [[70.0, 1.0], [0.0, 0.8]], "neon": true, "homes": false, "brace": true, "reach": 410.0},
 	{"size": Vector2(32, 32), "plan": "round", "steps": [[90.0, 1.0], [28.0, 0.82], [0.0, 0.6]], "neon": true, "homes": false, "reach": 410.0},
 	{"size": Vector2(28, 26), "plan": "notched", "steps": [[95.0, 1.0], [30.0, 0.82], [0.0, 0.6]], "neon": false, "homes": true, "reach": 410.0},
+	{"size": Vector2(56, 48), "plan": "notched", "steps": [[260.0, 1.0], [120.0, 0.8], [0.0, 0.58]], "neon": true, "homes": false, "brace": true, "reach": 600.0},
+	{"size": Vector2(62, 62), "plan": "cut", "steps": [[220.0, 1.0], [90.0, 0.8], [0.0, 0.58]], "neon": true, "homes": false, "reach": 600.0},
 	{"size": Vector2(26, 26), "plan": "cut", "steps": [[60.0, 1.0], [0.0, 0.74]], "neon": true, "homes": false, "reach": 410.0},
 ]
 ## Every tower's foot, this far under its roof: past the canyon floor.
@@ -54,12 +56,15 @@ const PLANT_EVERY := 3
 const NOTCH := 4.4
 ## How far up a lamp on a terrace washes the wall behind it (m).
 const WASH := 16.0
+## How far a band of neon lights the glass over and under it (m).
+const GLOW := 7.0
 
 var _st := SurfaceTool.new()
 var _walls := 0
 var _neon := false
 var _shape := "notched"
 var _homes := false
+var _brace := false
 ## Without balconies and the sides of piers, for far off.
 var _light := false
 ## No detail under this height.
@@ -73,6 +78,7 @@ func build(design: Dictionary, light := false) -> ArrayMesh:
 	_shape = design.plan
 	_homes = design.homes and not light
 	_light = light
+	_brace = design.get("brace", false)
 	_detail_from = -float(design.reach)
 	var size: Vector2 = design.size
 	var steps: Array = design.steps
@@ -177,6 +183,17 @@ static func material(neon := false) -> ShaderMaterial:
 		mat.set_shader_parameter("bronze", Color(0.20, 0.21, 0.29))
 		mat.set_shader_parameter("metal", Color(0.24, 0.25, 0.33))
 		mat.set_shader_parameter("lit_share", 0.42)
+		mat.set_shader_parameter("neon", 1.0)
+	return mat
+
+
+## The glass of the towers on the deck, whose models carry no numbers for
+## the shader: `storey` theirs, `bay` a whole share of their width.
+static func model_glass(storey: float, bay: float) -> ShaderMaterial:
+	var mat := material(true)
+	mat.set_shader_parameter("by_place", true)
+	mat.set_shader_parameter("storey", storey)
+	mat.set_shader_parameter("place_bay", bay)
 	return mat
 
 
@@ -234,18 +251,30 @@ func _tier(half: Vector2, from: float, to: float, washed: bool) -> void:
 			var lit := minf(y + WASH, glass_to)
 			_ring(plan, y, lit, GLASS, BRONZE, 0.6, 1.0, 1.0, 0.0)
 			_ring(plan, lit, glass_to, GLASS, BRONZE)
+		elif _neon and y > _detail_from and glass_to - y > GLOW * 2.0:
+			# The bands of light spill onto the storeys next to them.
+			_ring(plan, y, y + GLOW, GLASS, METAL, 1.0, 1.0, 0.75, 0.0)
+			_ring(plan, y + GLOW, glass_to - GLOW, GLASS, METAL)
+			_ring(plan, glass_to - GLOW, glass_to, GLASS, METAL, 1.0, 1.0, 0.0, 0.75)
 		else:
-			_ring(plan, y, glass_to, GLASS, BRONZE)
+			_ring(plan, y, glass_to, GLASS, METAL if _neon else BRONZE)
 		if plant:
 			# Set in, dark, a line of light under the storey over it.
 			var inner := _plan(half - Vector2(0.9, 0.9), notch)
-			_ring(inner, glass_to, next, LOUVRE, STONE, 0.7, 0.5, 0.55, 0.0)
+			if _neon and (count / PLANT_EVERY) % 2 == 0:
+				# A sky lobby in its place, lit through.
+				_ring(inner, glass_to, next, GLASS, STONE, 0.7, 0.5, 0.5, 0.5)
+			else:
+				_ring(inner, glass_to, next, LOUVRE, STONE, 0.7, 0.5, 0.55, 0.0)
 			_annulus(inner, plan, glass_to + 0.15, true, 0.6)
 			_annulus(inner, plan, next - 0.3, false, 0.35)
 			_slab(plan, glass_to - 0.35, glass_to + 0.15, 0.5, STONE)
-			_slab(inner, glass_to + 0.2, glass_to + (0.9 if _neon else 0.36), 0.3, ACCENT if _neon else WARM, LIGHT)
+			if not _light:
+				_slab(inner, glass_to + 0.2, glass_to + (0.9 if _neon else 0.36), 0.3, ACCENT if _neon else WARM, LIGHT)
 			if _neon:
-				_slab(plan, next + 0.3, next + 1.3, 0.5, ACCENT, LIGHT)
+				_slab(plan, next + 0.45, next + 0.8, 0.5, ACCENT, LIGHT)
+				if not _light:
+					_slab(plan, next + 1.3, next + 1.65, 0.5, ACCENT, LIGHT)
 		if next < to and next > _detail_from:
 			_slab(plan, next - 0.3, next + 0.3, 0.55, STONE)
 		y = next
@@ -261,9 +290,52 @@ func _tier(half: Vector2, from: float, to: float, washed: bool) -> void:
 ## and round the top of the step.
 func _neon_lines(plan: PackedVector2Array, from: float, to: float) -> void:
 	for i: int in [2, 5, 8, 11] if _shape == "notched" else range(0, plan.size(), 2 if _shape == "cut" else 4):
-		var out := plan[i].normalized() * 0.35
-		_box(Vector3(plan[i].x + out.x, (from + to) * 0.5, plan[i].y + out.y), Vector3(0.8, to - from, 0.8), ACCENT, LIGHT)
-	_slab(plan, to - 2.6, to - 1.4, 0.5, ACCENT, LIGHT)
+		# A tube standing out of a dark rail.
+		var out := plan[i].normalized()
+		var mid := (from + to) * 0.5
+		if not _light:
+			_box(Vector3(plan[i].x + out.x * 0.3, mid, plan[i].y + out.y * 0.3), Vector3(1.5, to - from, 1.5), METAL)
+		_box(Vector3(plan[i].x + out.x * 1.1, mid, plan[i].y + out.y * 1.1), Vector3(0.6, to - from, 0.6), ACCENT, LIGHT)
+	_slab(plan, to - 1.9, to - 1.5, 0.55, ACCENT, LIGHT)
+	if not _light:
+		_slab(plan, to - 3.0, to - 2.6, 0.55, ACCENT, LIGHT)
+	if _shape == "notched" and not _light:
+		_ledges(plan, from, to)
+	if _brace:
+		_bracing(plan, from, to)
+
+
+## A floor across each notch every few storeys, so its depth reads.
+func _ledges(plan: PackedVector2Array, from: float, to: float) -> void:
+	var y := _snap(from) + 3.0 * STOREY
+	while y < to - STOREY:
+		for i: int in [2, 5, 8, 11]:
+			var inner := plan[i]
+			var sx := signf(inner.x)
+			var sz := signf(inner.y)
+			var deep := absf(plan[(i + 1) % 12].x - inner.x) + absf(plan[(i + 1) % 12].y - inner.y) - 1.4
+			_plate(Vector3(inner.x + sx * deep * 0.5, y, inner.y + sz * deep * 0.5), deep, sx, sz)
+		y += 3.0 * STOREY
+
+
+## Crossed bracing over the two broad faces, a line of light down each bar.
+func _bracing(plan: PackedVector2Array, from: float, to: float) -> void:
+	for i: int in [0, 6]:
+		var a := plan[i]
+		var b := plan[i + 1]
+		var t := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
+		var n := t.cross(Vector3.UP)
+		var count := maxi(1, int(round((to - from) / (a.distance_to(b) * 1.1))))
+		var tall := (to - from) / count
+		for k in count:
+			for flip: bool in [false, true]:
+				var low := b if flip else a
+				var high := a if flip else b
+				var p := Vector3(low.x, from + tall * k, low.y) + n
+				var q := Vector3(high.x, from + tall * (k + 1), high.y) + n
+				if not _light:
+					_strut(p, q, 1.0)
+				_strut(p + n * 0.55, q + n * 0.55, 0.4, ACCENT, LIGHT)
 
 
 ## Stone piers up the four long faces, one every `PIER_BAYS` bays.
@@ -400,8 +472,10 @@ func _ring(plan: PackedVector2Array, y0: float, y1: float, kind: int, tone: floa
 		var t := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
 		# The notches see less sky.
 		var shut := 0.55 if _shape == "notched" and i % 3 != 0 else 1.0
+		# and a neon tower's are lit by the tube up them.
+		var lit := 0.5 if _neon and shut < 1.0 and kind != LIGHT and y0 > _detail_from else 0.0
 		_wall(Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), t.cross(Vector3.UP), y0, y1, kind, tone,
-				open0 * shut, open1 * shut, wash0, wash1)
+				open0 * shut, open1 * shut, maxf(wash0, lit), maxf(wash1, lit))
 
 
 ## An upright quad from `a` to `b` (left to right as seen from outside).
@@ -539,11 +613,11 @@ func _beam(at: Vector3, t: Vector3, size: Vector2, tall: float, wash: float) -> 
 
 
 ## A square bar between two points.
-func _strut(a: Vector3, b: Vector3, thick: float) -> void:
+func _strut(a: Vector3, b: Vector3, thick: float, tone := METAL, kind := SOLID) -> void:
 	var along := (b - a).normalized()
 	var x := along.cross(Vector3.RIGHT if absf(along.x) < 0.8 else Vector3.UP).normalized()
 	var z := x.cross(along)
-	var c := Color(SOLID / 8.0, 0.7, 0.0, METAL)
+	var c := Color(kind / 8.0, 0.7, 0.0, tone)
 	for i in 4:
 		var n := x.rotated(along, i * PI * 0.5)
 		var s := z.rotated(along, i * PI * 0.5) * thick * 0.5

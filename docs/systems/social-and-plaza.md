@@ -22,29 +22,34 @@ date in the same PR.
   kilometre above, landmark spires, skyways (the near ring tied out past
   the rail, `_ties`), a monorail ring, lit signs and air traffic.
   Windows are never geometry: `megacity.gdshader` lights them floor by floor
-  from the world position (the near ring wears it too, `material_for(true)`)
+  from the world position (only the far rings now, see the believable towers below)
   and does its own haze; the traffic is one MultiMesh flown by
   `sky_traffic.gdshader` (the monorail's trains too). All of it is a handful of meshes, so a new tower
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
 - The city's believable towers (December 2026: Caleb found the background
-  towers skyscrapers only from a distance, and picked a mix of pale stone
-  and dark glass with neon). The tie towers and the first ring (everything
-  within 520 m) wear one of seven designs (`DESIGNS` in
-  `worlds/plaza/skyscraper.gd`): piers, ledges, plant floors, balconies,
-  lit terraces and an open crown, 3.8 m a storey. Each design is one mesh
-  shared by all its towers, with a lighter one past `LIGHT_FROM`; a tower
-  differs by its height, its turn, its `seed` (which rooms are lit) and its
-  `accent` (its neon). A new look is a new entry there, never a mesh per
-  tower. The monorail and the skyways near the deck are the same kit's.
-  `skyscraper.gdshader` draws rooms behind the glass, the dusk and the city
-  mirrored in it, and frames proud of it; below a pixel all of it becomes
-  its average, so nothing shimmers. Its haze must stay the same as
-  `megacity.gdshader`'s. The rings further out stay boxes. A tower still
-  draws the numbers of the plain one it replaces (`_unbuilt`), so the far
-  skyline does not shift. Check by eye with
-  `visual_check.tscn -- <dir> --skyline-only` (six matched views);
+  towers skyscrapers only from a distance, picked a mix of pale stone and
+  dark glass with neon, then asked for more in the neon ones). The tie
+  towers and the first two rings (`FULL_RINGS`, everything within 900 m)
+  wear one of nine designs (`DESIGNS` in `worlds/plaza/skyscraper.gd`):
+  piers, ledges, plant floors, balconies, lit terraces and an open crown,
+  3.8 m a storey. Each design is one mesh shared by all its towers, with a
+  lighter one past `LIGHT_FROM`; a tower differs by its height, its turn,
+  its `seed` (which rooms are lit) and its `accent` (its neon). A new look is
+  a new entry there, never a mesh per tower. A neon design is dark glass
+  whose tubes and bands of light wash the storeys beside them in its accent,
+  with pulses climbing its mullions, rooms and sky lobbies in its colour and,
+  with "brace", lit crossed bracing. The towers and the spire on the deck
+  keep their Blender models and wear the same glass (`model_glass`, worked
+  out from the place on the model). The monorail and the skyways near the
+  deck are the same kit's. `skyscraper.gdshader` draws rooms behind the
+  glass, the dusk and the city mirrored in it, and frames proud of it; below
+  a pixel all of it becomes its average, so nothing shimmers. Its haze must
+  stay the same as `megacity.gdshader`'s. The rings further out stay boxes.
+  A tower still draws the numbers of the plain one it replaces (`_unbuilt`),
+  so the far skyline does not shift. Check by eye with
+  `visual_check.tscn -- <dir> --skyline-only` (nine matched views);
   `tests/skyscraper_tests.gd` holds each design to its triangles.
 - The glass rim keeps its solid rail and overlooks a traffic lane 21 m
   below the deck. `PlazaDress` follows
@@ -147,8 +152,8 @@ date in the same PR.
   game hangs the shop's name. The near towers (`tower`, `_build_towers`,
   `TOWER_LOOKS`: steel `fins`, lit `bands` or a `diagrid`) keep their three
   tiers, clad foot under the landing deck and a lantern or spire crown
-  with a mast, all solid; their glass is the megacity's window shader
-  (`_tower_glass`, the kit's `glass`), so they light floor by floor like
+  with a mast, all solid; their glass is the believable towers' shader
+  (`_tower_glass`, the kit's `glass`, `SKYSCRAPER.model_glass`), so they light floor by floor like
   the city, and the deck, its struts and the skybridges stay the map's.
   A map makes each
   through `_building` (`w` across its front, `d` deep, `h` tall, its foot,

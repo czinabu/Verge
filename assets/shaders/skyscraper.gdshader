@@ -17,6 +17,13 @@ shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled;
 
 uniform float storey = 3.8;
+// 1 for a neon tower: its lamps wash the walls in its own colour, pulses of
+// light climb its mullions, its glass mirrors more and some rooms are in colour.
+uniform float neon = 0.0;
+// For the glass of a model with none of the numbers above (the towers on the
+// deck): bays, storeys and walls are worked out from the place on the model.
+uniform bool by_place = false;
+uniform float place_bay = 1.25;
 uniform vec4 stone : source_color = vec4(0.66, 0.61, 0.58, 1.0);
 uniform vec4 metal : source_color = vec4(0.36, 0.36, 0.42, 1.0);
 uniform vec4 bronze : source_color = vec4(0.50, 0.40, 0.32, 1.0);
@@ -46,6 +53,8 @@ varying vec3 world_normal;
 varying flat float wall_id;
 varying flat float bay;
 varying flat float kind;
+varying vec3 spot;
+varying flat vec3 spot_normal;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -53,6 +62,8 @@ void vertex() {
 	bay = UV2.x;
 	wall_id = UV2.y + seed;
 	kind = floor(COLOR.r * 8.0 + 0.5);
+	spot = VERTEX;
+	spot_normal = NORMAL;
 }
 
 float hash(vec2 p) {
@@ -129,6 +140,20 @@ void fragment() {
 	float open = COLOR.g;
 	float wash = COLOR.b;
 	float tone = COLOR.a;
+	vec2 uv = UV;
+	float width = bay;
+	float wall = wall_id;
+	float sort = kind;
+	if (by_place) {
+		vec3 across = normalize(vec3(spot_normal.z, 0.0, -spot_normal.x) + vec3(0.00001));
+		width = place_bay;
+		uv = vec2(dot(spot, across) / place_bay, spot.y / storey);
+		wall = floor(atan(world_normal.x, world_normal.z) * 5.0 + 20.5) + floor(MODEL_MATRIX[3].x * 0.37) * 3.0 + 400.0;
+		sort = 0.0;
+		open = 1.0;
+		wash = 0.0;
+		tone = 0.0;
+	}
 
 	// What light reaches a solid face: the sky over it, the last of the
 	// sunset on the side toward it, the glow of the streets from under it.
@@ -136,73 +161,91 @@ void fragment() {
 	day += dusk_light.rgb * 0.55 * pow(max(dot(n.xz, dusk_from), 0.0), 1.3);
 	day += haze_low.rgb * 0.4 * (0.5 - 0.5 * n.y) * (1.0 - smoothstep(-250.0, 250.0, world_pos.y));
 	day *= mix(0.3, 1.0, open);
-	vec3 lamps = lamp.rgb * wash * wash * 4.0;
+	vec3 lamps = mix(lamp.rgb * 4.0, accent.rgb * 4.6, neon) * wash * wash;
 	vec3 col;
 
-	if (kind > 2.5 && kind < 3.5) {
+	if (sort > 2.5 && sort < 3.5) {
 		// A light.
 		vec3 tint = tone < 0.25 ? lamp.rgb : (tone < 0.75 ? accent.rgb : vec3(0.8, 0.03, 0.02));
 		col = tint * (tone < 0.25 ? 1.5 : 1.3);
-	} else if (kind > 0.5) {
+		if (tone > 0.25 && tone < 0.75 && width < 1.3) {
+			// A tube: hotter down its middle.
+			float core = 1.0 - abs(uv.x * 2.0 - 1.0);
+			col += (vec3(0.5) + tint * 0.5) * smoothstep(0.45, 0.95, core) * (1.0 - smoothstep(0.3, 0.8, fwidth(uv.x)));
+		}
+	} else if (sort > 0.5) {
 		// Stone, metal and bronze, in panels a storey high.
 		vec3 base = tone < 0.33 ? metal.rgb : (tone < 0.66 ? bronze.rgb : stone.rgb);
-		vec2 q = kind < 1.5 ? vec2(UV.x, UV.y) : (kind < 2.5 ? vec2(UV.x, UV.y * 9.0) : world_pos.xz / 2.4);
+		vec2 q = sort < 1.5 ? uv : (sort < 2.5 ? vec2(uv.x, uv.y * 9.0) : world_pos.xz / 2.4);
 		vec2 px = fwidth(q);
 		float fine = 1.0 - smoothstep(0.25, 0.6, max(px.x, px.y));
 		vec2 f = fract(q);
-		if (kind > 1.5 && kind < 2.5) {
+		if (sort > 1.5 && sort < 2.5) {
 			// Louvres: each blade catches the sky and shades the one below.
 			float blade = mix(0.42, 0.2 + 0.55 * f.y, 1.0 - smoothstep(0.25, 0.6, px.y));
 			col = base * blade * (day + lamps);
 		} else {
 			float seam = max(smoothstep(px.y + 0.012, 0.012, min(f.y, 1.0 - f.y)), smoothstep(px.x + 0.012, 0.012, min(f.x, 1.0 - f.x)));
-			float shade = 0.9 + 0.2 * hash(floor(q) + wall_id);
+			float shade = 0.9 + 0.2 * hash(floor(q) + wall);
 			col = base * mix(1.0, shade * (1.0 - 0.45 * seam), fine) * (day + lamps);
 		}
 	} else {
 		// The curtain wall. `d` is the view in the wall's own axes.
 		vec3 along = vec3(n.z, 0.0, -n.x);
 		vec3 d = vec3(dot(view, along), view.y, max(-dot(view, n), 0.02));
-		vec2 px = fwidth(UV);
+		vec2 px = fwidth(uv);
 		float small = smoothstep(0.3, 0.75, max(px.x, px.y));
-		vec2 size = vec2(bay, storey);
-		vec2 cell = floor(UV);
-		vec2 f = fract(UV);
+		vec2 size = vec2(width, storey);
+		vec2 cell = floor(uv);
+		vec2 f = fract(uv);
 		// The frame: a mullion each bay, a spandrel over the slab, a slim
 		// transom. The glass sits 0.2 m behind it, so its sides show.
 		vec2 half_px = px * 0.5;
-		vec2 set_back = UV + d.xy / d.z * 0.2 / size;
+		vec2 set_back = uv + d.xy / d.z * 0.2 / size;
 		vec2 g = fract(set_back);
-		float bar = 0.055 / bay;
+		float bar = 0.055 / width;
 		float front = max(1.0 - smoothstep(bar - half_px.x, bar + half_px.x, min(f.x, 1.0 - f.x)),
 				1.0 - smoothstep(0.2 - half_px.y, 0.2 + half_px.y, f.y));
 		float reveal = max(step(min(g.x, 1.0 - g.x), bar), step(g.y, 0.2));
 		reveal = max(reveal, step(0.5, abs(floor(set_back.x) - cell.x) + abs(floor(set_back.y) - cell.y)));
+		bool lobby = tone > 0.9;
 		vec3 base = tone < 0.33 ? metal.rgb : bronze.rgb;
 		float is_bar = smoothstep(bar + 0.02, bar, min(f.x, 1.0 - f.x));
 		vec3 frame = mix(base * 0.62, base * 1.15, is_bar) * (day + lamps);
+		// Pulses climbing some of the mullions, a slow wave across the wall.
+		float strand = step(0.4, hash(vec2(cell.x + floor(f.x + 0.5), wall)));
+		float climb = 0.5 + 0.5 * sin(uv.y * 0.55 - TIME * 0.9 + (cell.x + floor(f.x + 0.5)) * 0.35 + wall);
+		frame += accent.rgb * neon * is_bar * strand * climb * climb * climb * 2.2;
 
 		// Who is in: floors let in runs of rooms, busier and quieter blocks.
 		float bays = 4.0;
 		float across = floor(cell.x / bays);
-		float block = hash(vec2(floor(cell.y / 6.0), wall_id));
-		float whole = step(0.86, hash(vec2(cell.y, wall_id + 2.0)));
+		float block = hash(vec2(floor(cell.y / 6.0), wall));
+		float whole = step(0.86, hash(vec2(cell.y, wall + 2.0)));
 		float share = clamp(lit_share * (0.35 + 1.3 * block) + whole * 0.6, 0.0, 1.0);
-		float tenant = floor((across + floor(hash(vec2(cell.y, wall_id)) * 3.0)) / 2.0);
-		float id = hash(vec2(across + wall_id * 7.0, cell.y)) * 97.0;
-		float in_use = step(mix(hash(vec2(tenant, cell.y) + wall_id), hash(vec2(id, 1.0)), 0.35), share);
-		float warmth = hash(vec2(tenant + 11.0, cell.y) + wall_id);
+		float tenant = floor((across + floor(hash(vec2(cell.y, wall)) * 3.0)) / 2.0);
+		float id = hash(vec2(across + wall * 7.0, cell.y)) * 97.0;
+		float in_use = step(mix(hash(vec2(tenant, cell.y) + wall), hash(vec2(id, 1.0)), 0.35), share);
+		float warmth = hash(vec2(tenant + 11.0, cell.y) + wall);
 		vec3 light = mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.78, 0.52), warmth);
 		light = mix(light, vec3(0.62, 0.85, 1.0), step(0.84, warmth));
+		// On a neon tower a tenant or two lives in its colour.
+		light = mix(light, accent.rgb * 1.3 + 0.08, neon * step(0.86, hash(vec2(tenant + 31.0, cell.y) + wall)));
+		if (lobby) {
+			// A sky lobby: every room lit, white over the tower's colour.
+			in_use = 1.0;
+			share = 1.0;
+			light = mix(lamp.rgb, accent.rgb, neon * 0.65) * 1.7 + 0.15;
+		}
 		light *= (0.55 + 0.75 * hash(vec2(id, 6.0))) * room_glow;
 
-		vec2 p = vec2((cell.x - across * bays + g.x) * bay, g.y * storey);
-		vec3 inside = room(p, d, vec2(bays * bay, storey), 5.0 + 3.0 * block, id, light) * in_use;
+		vec2 p = vec2((cell.x - across * bays + g.x) * width, g.y * storey);
+		vec3 inside = room(p, d, vec2(bays * width, storey), 5.0 + 3.0 * block, id, light) * in_use;
 		// Blinds let down over some panes, lit through from behind.
-		float drawn = hash(cell + wall_id * 3.0);
+		float drawn = lobby ? 0.0 : hash(cell + wall * 3.0);
 		float drop = drawn > 0.68 ? 1.0 - 0.85 * hash(cell + 40.0) : 1.0;
 		inside = mix(inside, light * in_use * 0.42 + 0.012, step(drop, g.y));
-		vec3 average = vec3(1.0, 0.68, 0.40) * share * 0.36 * room_glow;
+		vec3 average = (lobby ? light : vec3(1.0, 0.68, 0.40)) * share * 0.36 * room_glow;
 		inside = mix(inside, average, small);
 
 		// The mirror in the glass: every pane a hair out of true.
@@ -210,11 +253,11 @@ void fragment() {
 		lean += (f - 0.5) * 0.012 * (1.0 - small);
 		vec3 mirror_n = normalize(n + along * lean.x + vec3(0.0, lean.y, 0.0));
 		float facing = clamp(d.z, 0.0, 1.0);
-		float shine = 0.16 + 0.74 * pow(1.0 - facing, 4.0);
+		float shine = 0.16 + 0.14 * neon + (0.74 - 0.14 * neon) * pow(1.0 - facing, 4.0);
 		vec3 glass = inside * (1.0 - shine) + mirrored(reflect(view, mirror_n), small * 0.12) * shine * mix(0.55, 1.0, open);
-		glass += lamps * 0.05;
+		glass += lamps * mix(0.05, 0.12, neon);
 		vec3 near_col = mix(mix(glass, frame * 0.5, reveal), frame, front);
-		vec3 far_col = mix(glass, frame, 0.27);
+		vec3 far_col = mix(glass, frame, 0.27) + accent.rgb * neon * 0.03;
 		col = mix(near_col, far_col, small);
 	}
 
