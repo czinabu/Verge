@@ -354,26 +354,27 @@ date in the same PR.
     press of a strafe key at the top of a pulled-up climb. The new heading
     holds (`_wingover_hold_left`) until the view comes round.
   A tier raises only `glide_dive_accel` of these.
-- The flight ribbon and its cues (DESIGN.md "Flight ribbon",
-  `tests/flight_ribbon_tests.gd`), view only and the flier's own:
+- The flight cue (DESIGN.md "Flight cue",
+  `tests/flight_cue_tests.gd`), view only and the flier's own:
   - `FlightPath` (`core/flight/flight_path.gd`) guesses the way 1.2 s ahead
     from the body's last ticks and finds the rig's next window on it (`kind`,
     `opens`, `closes`). It never decides one: each rule stays in `Actor`
     (`late_burn_open`, `slope_kick_left`, `pull_open`, `wingover_open`,
     `wall_chain_open`). A new timed technique adds its window here, emits a
-    `FlightRig` signal when hit and joins `FlightRibbon._hits`.
-  - `FlightRibbon` (`core/ui/flight_ribbon.gd`, `flight_ribbon.gdshader`),
-    mounted by `Hud.Wrist`, draws the ribbon, the timing rings and the landing
-    ring as one mesh, one draw, and plays the climbing tone (`flight_tone`)
-    and the hit (`flight_hit`). Everything is placed from the actor, never the
-    camera, so both views show the same thing. It is depth tested, with dark
-    edges so it reads on snow and sky. Not with the phone, the card or the
-    sights up. About 0.17 ms a frame on a cloud processor at its busiest, only
-    while flying; at most 9 rays, 12 in a wall chain.
+    `FlightRig` signal when hit and joins `FlightCue._hits`.
+  - `FlightCue` (`core/ui/flight_cue.gd`, `flight_cue.gdshader`), mounted by
+    `Hud.Wrist`, draws the one small mark as one mesh, one draw, only in the
+    last `lead` seconds before a window, while it is open and for a hit's
+    blink (`flight_hit`). Keep it that small and brief, and only with a
+    working helmet on (`Visor.working`; both Caleb's calls). It is placed
+    from the actor's drawn eyes and look, never the camera, and 20 m out, so
+    both views show it by the crosshair; drawn over the ground, or a slope
+    hides it. Not with the phone, the card or the sights up. At most 9 rays
+    a frame, 12 in a wall chain, only while flying.
   - A held cruise must never raise a window (tested for every rig).
   - The clean burn (`ActorSkin._burn_clean`) is for everyone to see; an
     overclock's blue flames win over it.
-  - Look at it with `visual_check.tscn -- <dir> --flight-ribbon-only`
+  - Look at it with `visual_check.tscn -- <dir> --flight-cue-only`
     (Test Range; `--moves`, `--views`, `--film`).
 - Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
   seconds, but bikes stay faster across a map (Caleb's call).
