@@ -1006,8 +1006,11 @@ date in the same PR.
   (B and D) and Street (all four, `Casual_2` and `Casual`), and the first
   bought outfits: Trooper (`Swat`, `Soldier`), Suit, Punk and Scout
   (`Adventurer`) on all four builds, Sellsword (`Medieval`) and Envoy
-  (`Formal`) on B and D, the builds that have them. Drifter, Void suit,
-  Warlord and Mystic stay drawn until they are modelled. Rules:
+  (`Formal`) on B and D, the builds that have them, and the last four:
+  Drifter (`Beach`, a free starter) and Warlord (`King`) on A and C, Mystic
+  (`Witch`) on B and D, and the Void suit (`Spacesuit`, `SciFi`) on all four.
+  Every outfit a player can wear is modelled now; a new one must be too
+  (`tests/clothes_tests.gd`). Rules:
   - A top ends at the waist, over the trousers' belt or waistband, never
     down on the hips (Caleb's correction on the pilot): `field.py` `HEM`.
   - A modelled part takes the place of the body part it covers
@@ -1025,7 +1028,10 @@ date in the same PR.
     `character.gdshader`), coloured from the same `Human.SUITS`, dyes, trim,
     patterns and armor paint as a drawn suit. The top, legs and boots mix
     with drawn ones. Channel quilting (`SUIT_STYLES` cloth 10) shows on the
-    top only; the trousers under it are plain wool.
+    top only; the trousers under it are plain wool. So does diamond quilting
+    (cloth 5), wrapped round the trunk and sleeves, with bands, braid and
+    sashes on it plain satin. The Drifter's stripes are the shader's too
+    (cut 8). The Void suit's and Mystic's trim is lit, but not under a frame.
   - Modelled boots and belts are brown leather unless `Human.LEATHER` names
     the outfit's own.
   - Fits: the meshes come loose, "framed" (close to the body, under an armor
@@ -1054,7 +1060,11 @@ date in the same PR.
     collars, trainers) and `bought.py` (a jacket cut open over a shirt,
     lapels, webbing, straps, rips) and `bought_more.py` (a strap slung
     across the trunk, rolled sleeves, a neckerchief, a jerkin over a coat,
-    lames, bracers, cords); a new one is a function that puts them together.
+    lames, bracers, cords) and `bought_last.py` (bellows, hoses, a helmet's
+    ring, a rope, a sash with braid, metal pauldrons and greaves, lit marks,
+    hip drapes); a new one is a function that puts them together.
+    `evened` draws the cloth smooth where a band, strap or bellows goes
+    round it, or folds come through; `hoop` closes a band's two ends.
     `tucked` draws the cloth in under a band, and `boot(blunt=True)` keeps
     the toe inside its sole: use both in a new outfit.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
