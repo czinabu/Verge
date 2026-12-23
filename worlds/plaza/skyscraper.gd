@@ -1,12 +1,12 @@
 extends RefCounted
-## One believable tower for the megacity (`megacity.gd`), for where people
-## can come near: a stepped shaft with notched corners full of balconies,
-## stone piers, ledges, louvred plant floors, planted terraces and an open,
-## lit crown. What is behind the glass is `skyscraper.gdshader`'s. View only,
-## one mesh and one material, so a tower is one draw.
+## The believable towers of the megacity (`megacity.gd`), for where people
+## can come near: stepped shafts with stone piers or lines of neon, ledges,
+## balconies, louvred plant floors, planted terraces and an open, lit crown.
+## What is behind the glass is `skyscraper.gdshader`'s. View only.
 ##
-## Local space: y as the deck's (0 the plaza's floor), +Z the back, away
-## from the deck, -Z the front.
+## A handful of designs (`DESIGNS`), each one mesh shared by every tower that
+## wears it: a tower differs by its height, its turn, its lit rooms and its
+## neon. Local space: y down from the roof (0), -Z the front.
 
 const SHADER := preload("res://assets/shaders/skyscraper.gdshader")
 
@@ -24,6 +24,24 @@ const WARM := 0.0
 const ACCENT := 0.5
 const BEACON := 1.0
 
+## The designs. "size": across and deep (m). "plan": the footprint, "notched"
+## corners, "cut" corners or "round". "steps": [how far under the roof this
+## step of the shaft ends, its share of the size], the lowest first. "neon":
+## dark glass with lines of light, else pale stone. "homes": balconies up the
+## notches. "reach": how far under the roof there is detail; below it the
+## tower is lost in the canyon's haze.
+const DESIGNS := [
+	{"size": Vector2(40, 36), "plan": "notched", "steps": [[200.0, 1.0], [110.0, 0.84], [45.0, 0.66], [0.0, 0.46]], "neon": false, "homes": true, "reach": 570.0},
+	{"size": Vector2(42, 38), "plan": "notched", "steps": [[170.0, 1.0], [75.0, 0.78], [0.0, 0.56]], "neon": true, "homes": false, "reach": 630.0},
+	{"size": Vector2(36, 36), "plan": "cut", "steps": [[150.0, 1.0], [50.0, 0.82], [0.0, 0.62]], "neon": false, "homes": false, "reach": 630.0},
+	{"size": Vector2(44, 22), "plan": "notched", "steps": [[70.0, 1.0], [0.0, 0.8]], "neon": true, "homes": false, "reach": 410.0},
+	{"size": Vector2(32, 32), "plan": "round", "steps": [[90.0, 1.0], [28.0, 0.82], [0.0, 0.6]], "neon": true, "homes": false, "reach": 410.0},
+	{"size": Vector2(28, 26), "plan": "notched", "steps": [[95.0, 1.0], [30.0, 0.82], [0.0, 0.6]], "neon": false, "homes": true, "reach": 410.0},
+	{"size": Vector2(26, 26), "plan": "cut", "steps": [[60.0, 1.0], [0.0, 0.74]], "neon": true, "homes": false, "reach": 410.0},
+]
+## Every tower's foot, this far under its roof: past the canyon floor.
+const FOOT := 950.0
+
 const STOREY := 3.8
 const BAY := 1.6
 ## A pier stands every so many bays; a room is as wide.
@@ -34,36 +52,48 @@ const LEDGE_EVERY := 9
 const PLANT_EVERY := 3
 ## The corner notches, where the balconies are (m).
 const NOTCH := 4.4
-## No balcony, ledge or pier below this: it is lost in the canyon's haze.
-const DETAIL_FROM := -110.0
 ## How far up a lamp on a terrace washes the wall behind it (m).
 const WASH := 16.0
 
 var _st := SurfaceTool.new()
 var _walls := 0
+var _neon := false
+var _shape := "notched"
+var _homes := false
+## Without balconies and the sides of piers, for far off.
+var _light := false
+## No detail under this height.
+var _detail_from := 0.0
 
 
-## The tower as one mesh: `w` across, `d` deep, from `bottom` to its roof at
-## `top`. `door` is the height a skyway comes in at the front (0 for none).
-func build(w: float, d: float, bottom: float, top: float, door := 0.0) -> ArrayMesh:
+## A design as one mesh. `light`: the version for far off.
+func build(design: Dictionary, light := false) -> ArrayMesh:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var span := top - bottom
-	# Each step: [its share of the height, its share of the width].
-	var steps := [[0.62, 1.0], [0.8, 0.84], [0.93, 0.66], [1.0, 0.46]]
-	var y := _snap(bottom)
+	_neon = design.neon
+	_shape = design.plan
+	_homes = design.homes and not light
+	_light = light
+	_detail_from = -float(design.reach)
+	var size: Vector2 = design.size
+	var steps: Array = design.steps
+	var y := _snap(-FOOT)
 	for i in steps.size():
-		var to := _snap(bottom + span * float(steps[i][0]))
-		var share: float = steps[i][1]
-		var half := Vector2(w, d) * 0.5 * share
-		var above := Vector2(w, d) * 0.5 * (float(steps[i + 1][1]) if i + 1 < steps.size() else 0.0)
+		var to := _snap(-float(steps[i][0]))
+		var half := size * 0.5 * float(steps[i][1])
 		_tier(half, y, to, i > 0)
 		if i + 1 < steps.size():
-			_terrace(half, above, to)
+			_terrace(half, size * 0.5 * float(steps[i + 1][1]), to)
 		else:
 			_crown(half, to)
 		y = to
-	if door > 0.0:
-		_door(Vector2(w, d) * 0.5, door)
+	return _st.commit()
+
+
+## The stone surround a skyway comes in through, two storeys high, its
+## middle on the tower's face.
+func door() -> ArrayMesh:
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_door()
 	return _st.commit()
 
 
@@ -98,9 +128,55 @@ func bridge(length: float) -> ArrayMesh:
 	return _st.commit()
 
 
-static func material() -> ShaderMaterial:
+## The monorail: a beam on a ring of `radius`, its top at `height`, on
+## pylons from `foot`, a line of light along its outer edge.
+func rail(radius: float, height: float, foot: float) -> ArrayMesh:
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := 72
+	for i in count:
+		var a := TAU * i / count
+		var b := TAU * (i + 1) / count
+		for ring: Array in [[1.5, STONE, SOLID, -1.8, -4.0], [1.1, METAL, SOLID, -4.0, -4.7], [1.56, WARM, LIGHT, -3.5, -3.75]]:
+			for side: float in [1.0, -1.0]:
+				var r: float = radius + side * float(ring[0])
+				var p := Vector3(sin(a) * r, 0, cos(a) * r)
+				var q := Vector3(sin(b) * r, 0, cos(b) * r)
+				var n := Vector3(sin((a + b) * 0.5), 0, cos((a + b) * 0.5)) * side
+				if side > 0.0:
+					_wall(p, q, n, height + float(ring[4]), height + float(ring[3]), ring[2], ring[1])
+				else:
+					_wall(q, p, n, height + float(ring[4]), height + float(ring[3]), ring[2], ring[1])
+		_deck_piece(a, b, radius, 1.5, height - 1.8, true)
+		_deck_piece(a, b, radius, 1.5, height - 4.0, false)
+		_deck_piece(a, b, radius, 1.1, height - 4.7, false)
+		if i % 4 == 0:
+			var at := Vector3(sin(a), 0, cos(a)) * radius
+			_box(at + Vector3(0, (foot + height - 4.7) * 0.5, 0), Vector3(3.2, height - 4.7 - foot, 3.2), STONE)
+			_box(at + Vector3(0, height - 6.6, 0), Vector3(5.4, 2.6, 5.4), STONE)
+			_box(at + Vector3(0, height - 8.1, 0), Vector3(4.2, 0.3, 4.2), WARM, LIGHT)
+	return _st.commit()
+
+
+## One stretch of the rail's top or underside, from angle `a` to `b`.
+func _deck_piece(a: float, b: float, radius: float, half: float, y: float, up: bool) -> void:
+	var c := Color(ROOF / 8.0, 1.0 if up else 0.5, 0.0, METAL if up else STONE)
+	var da := Vector3(sin(a), 0, cos(a))
+	var db := Vector3(sin(b), 0, cos(b))
+	var h := Vector3(0, y, 0)
+	var p := [da * (radius + half) + h, db * (radius + half) + h, db * (radius - half) + h, da * (radius - half) + h]
+	if not up:
+		p = [p[3], p[2], p[1], p[0]]
+	_quad(p, Vector3.UP if up else Vector3.DOWN, [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN], [c, c, c, c], Vector2(1, 0))
+
+
+static func material(neon := false) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
+	if neon:
+		mat.set_shader_parameter("stone", Color(0.30, 0.31, 0.40))
+		mat.set_shader_parameter("bronze", Color(0.20, 0.21, 0.29))
+		mat.set_shader_parameter("metal", Color(0.24, 0.25, 0.33))
+		mat.set_shader_parameter("lit_share", 0.42)
 	return mat
 
 
@@ -108,16 +184,31 @@ static func _snap(y: float) -> float:
 	return roundf(y / STOREY) * STOREY
 
 
-## The footprint: a rectangle with a square bite out of each corner, in the
-## order `_wall` wants it.
-static func _plan(half: Vector2, notch: float) -> PackedVector2Array:
+## The footprint, in the order `_wall` wants it: a rectangle with a square
+## bite out of each corner, or with its corners cut off, or round.
+func _plan(half: Vector2, notch: float) -> PackedVector2Array:
 	var x := half.x
 	var z := half.y
 	var c := notch
+	if _shape == "round":
+		var ring := PackedVector2Array()
+		for i in 16:
+			var turn := PI * 0.5 + TAU * (0.5 - i) / 16.0
+			ring.append(Vector2(cos(turn) * x, sin(turn) * z))
+		return ring
+	if _shape == "cut":
+		return PackedVector2Array([
+			Vector2(-x + c, z), Vector2(x - c, z), Vector2(x, z - c), Vector2(x, -z + c),
+			Vector2(x - c, -z), Vector2(-x + c, -z), Vector2(-x, -z + c), Vector2(-x, z - c)])
 	return PackedVector2Array([
 		Vector2(-x + c, z), Vector2(x - c, z), Vector2(x - c, z - c), Vector2(x, z - c),
 		Vector2(x, -z + c), Vector2(x - c, -z + c), Vector2(x - c, -z), Vector2(-x + c, -z),
 		Vector2(-x + c, -z + c), Vector2(-x, -z + c), Vector2(-x, z - c), Vector2(-x + c, z - c)])
+
+
+## The faces that carry piers: a notched plan's four long ones, or all.
+func _faces(plan: PackedVector2Array) -> Array:
+	return [0, 3, 6, 9] if _shape == "notched" else range(plan.size())
 
 
 static func _notch(half: Vector2) -> float:
@@ -136,7 +227,7 @@ func _tier(half: Vector2, from: float, to: float, washed: bool) -> void:
 		var next := minf(y + LEDGE_EVERY * STOREY, to)
 		if to - next < 3.0 * STOREY:
 			next = to
-		var plant := count % PLANT_EVERY == PLANT_EVERY - 1 and next < to and y > DETAIL_FROM
+		var plant := count % PLANT_EVERY == PLANT_EVERY - 1 and next < to and y > _detail_from
 		var glass_to := next - 2.0 * STOREY if plant else next
 		if washed and count == 0:
 			# The terrace's lamps wash up the first storeys.
@@ -152,24 +243,39 @@ func _tier(half: Vector2, from: float, to: float, washed: bool) -> void:
 			_annulus(inner, plan, glass_to + 0.15, true, 0.6)
 			_annulus(inner, plan, next - 0.3, false, 0.35)
 			_slab(plan, glass_to - 0.35, glass_to + 0.15, 0.5, STONE)
-			_slab(inner, glass_to + 0.2, glass_to + 0.36, 0.3, WARM, LIGHT)
-		if next < to and next > DETAIL_FROM:
+			_slab(inner, glass_to + 0.2, glass_to + (0.9 if _neon else 0.36), 0.3, ACCENT if _neon else WARM, LIGHT)
+			if _neon:
+				_slab(plan, next + 0.3, next + 1.3, 0.5, ACCENT, LIGHT)
+		if next < to and next > _detail_from:
 			_slab(plan, next - 0.3, next + 0.3, 0.55, STONE)
 		y = next
 		count += 1
-	_piers(plan, maxf(from, DETAIL_FROM), to, washed)
-	_balconies(half, notch, maxf(from, DETAIL_FROM), to)
+	_piers(plan, maxf(from, _detail_from), to, washed)
+	if _homes:
+		_balconies(half, notch, maxf(from, _detail_from), to)
+	if _neon:
+		_neon_lines(plan, maxf(from, _detail_from), to)
+
+
+## Lines of light: up the inside of each notch, or up every other corner,
+## and round the top of the step.
+func _neon_lines(plan: PackedVector2Array, from: float, to: float) -> void:
+	for i: int in [2, 5, 8, 11] if _shape == "notched" else range(0, plan.size(), 2 if _shape == "cut" else 4):
+		var out := plan[i].normalized() * 0.35
+		_box(Vector3(plan[i].x + out.x, (from + to) * 0.5, plan[i].y + out.y), Vector3(0.8, to - from, 0.8), ACCENT, LIGHT)
+	_slab(plan, to - 2.6, to - 1.4, 0.5, ACCENT, LIGHT)
 
 
 ## Stone piers up the four long faces, one every `PIER_BAYS` bays.
 func _piers(plan: PackedVector2Array, from: float, to: float, washed: bool) -> void:
-	for i in [0, 3, 6, 9]:
+	for i: int in _faces(plan):
 		var a := plan[i]
-		var b := plan[i + 1]
+		var b := plan[(i + 1) % plan.size()]
 		var t := (b - a).normalized()
 		var n := Vector3(t.x, 0, t.y).cross(Vector3.UP)
 		var spots := _bays((b - a).length()) / PIER_BAYS
-		for k in spots + 1:
+		# Where faces meet at a corner they share the pier on it.
+		for k in spots + (1 if _shape == "notched" else 0):
 			var at := a.lerp(b, float(k) / spots)
 			var ends := k == 0 or k == spots
 			var size := Vector2(1.1 if ends else 0.7, 0.75)
@@ -184,6 +290,8 @@ func _pier(at: Vector3, t: Vector3, n: Vector3, size: Vector2, from: float, to: 
 		var r := at + t * size.x * 0.5 - n * 0.2
 		var out := n * (size.y + 0.2)
 		_wall(l + out, r + out, n, cuts[c], cuts[c + 1], SOLID, STONE, 1.0, 1.0, w0, 0.0)
+		if _light:
+			continue
 		_wall(l, l + out, -t, cuts[c], cuts[c + 1], SOLID, STONE, 0.6, 0.6, w0 * 0.8, 0.0)
 		_wall(r + out, r, t, cuts[c], cuts[c + 1], SOLID, STONE, 0.6, 0.6, w0 * 0.8, 0.0)
 
@@ -238,20 +346,20 @@ func _crown(half: Vector2, y: float) -> void:
 	var tall := 17.0
 	_roof(half, notch, y)
 	_slab(plan, y - 0.4, y + 0.5, 0.5, STONE)
-	for i in [0, 3, 6, 9]:
+	for i: int in _faces(plan):
 		var a := plan[i]
-		var b := plan[i + 1]
+		var b := plan[(i + 1) % plan.size()]
 		var t := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
 		var spots := _bays((b - a).length()) / 2
-		for k in spots + 1:
+		# Where faces meet at a corner they share the pier on it.
+		for k in spots + (1 if _shape == "notched" else 0):
 			var at := a.lerp(b, float(k) / spots)
 			_beam(Vector3(at.x, y, at.y), t, Vector2(0.45, 0.9), tall, 1.0)
-		var mid := (a + b) * 0.5
-		var size := Vector3(absf(t.x) * (b - a).length() + absf(t.z) * 0.9 + 0.5 * absf(t.x), 0.7,
-				absf(t.z) * (b - a).length() + absf(t.x) * 0.9 + 0.5 * absf(t.z))
-		for level: float in [0.5, 1.0]:
-			_box(Vector3(mid.x, y + tall * level, mid.y), size, STONE)
-		_box(Vector3(mid.x, y + tall + 0.5, mid.y), Vector3(size.x, 0.3, size.z) * Vector3(0.98, 1, 0.98), ACCENT, LIGHT)
+	for level: float in [0.5, 1.0]:
+		_slab(plan, y + tall * level - 0.35, y + tall * level + 0.35, 0.45, STONE)
+		if not _light:
+			_slab_back(plan, y + tall * level - 0.35, y + tall * level + 0.35)
+	_slab(plan, y + tall + 0.35, y + tall + 0.95, 0.3, ACCENT, LIGHT)
 	# The plant room, washed by the lamps at its foot so the screen reads
 	# against it.
 	var core := half * 0.62
@@ -268,9 +376,9 @@ func _crown(half: Vector2, y: float) -> void:
 		_box(Vector3(0, at, 0), Vector3(float(part[0]) + 1.2, 1.4, float(part[0]) + 1.2), BEACON, LIGHT)
 
 
-## Where the skyway comes in: a stone surround two storeys high.
-func _door(half: Vector2, y: float) -> void:
-	var z := -half.y - 0.6
+func _door() -> void:
+	var y := 0.0
+	var z := -0.6
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(side * 5.0, y + 1.5, z), Vector3(2.2, 13.0, 3.2), STONE)
 		_box(Vector3(side * 3.8, y + 1.5, z - 1.4), Vector3(0.12, 11.0, 0.12), WARM, LIGHT)
@@ -291,7 +399,7 @@ func _ring(plan: PackedVector2Array, y0: float, y1: float, kind: int, tone: floa
 		var b := plan[(i + 1) % plan.size()]
 		var t := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
 		# The notches see less sky.
-		var shut := 0.55 if i % 3 != 0 else 1.0
+		var shut := 0.55 if _shape == "notched" and i % 3 != 0 else 1.0
 		_wall(Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), t.cross(Vector3.UP), y0, y1, kind, tone,
 				open0 * shut, open1 * shut, wash0, wash1)
 
@@ -369,10 +477,14 @@ func _slab(plan: PackedVector2Array, y0: float, y1: float, out: float, tone: flo
 	for i in count:
 		var before := (plan[i] - plan[(i + count - 1) % count]).normalized()
 		var after := (plan[(i + 1) % count] - plan[i]).normalized()
-		outer.append(plan[i] + Vector2(-before.y, before.x) * out + Vector2(-after.y, after.x) * out)
+		var n0 := Vector2(-before.y, before.x)
+		var n1 := Vector2(-after.y, after.x)
+		outer.append(plan[i] + (n0 + n1) * out / (1.0 + n0.dot(n1)))
 	_ring(outer, y0, y1, kind, tone)
 	var flat := LIGHT if kind == LIGHT else ROOF
-	_annulus(plan, outer, y1, true, 1.0, tone, flat)
+	# Far off, nobody looks down on a ledge.
+	if not _light:
+		_annulus(plan, outer, y1, true, 1.0, tone, flat)
 	_annulus(plan, outer, y0, false, 0.3, tone, flat)
 
 
@@ -390,11 +502,28 @@ func _annulus(inner: PackedVector2Array, outer: PackedVector2Array, y: float, up
 		_quad([a, b, ib, ia] if up else [ia, ib, b, a], Vector3.UP if up else Vector3.DOWN, uv, [c, c, c, c], Vector2(1, 0))
 
 
-## A notched footprint's roof: a cross of three plates.
+## A footprint's roof, fanned out from its middle.
 func _roof(half: Vector2, notch: float, y: float) -> void:
-	_flat(Vector3(0, y, 0), Vector2(half.x * 2.0, (half.y - notch) * 2.0), Vector3.UP, ROOF, METAL, 0.8)
-	for s: float in [-1.0, 1.0]:
-		_flat(Vector3(0, y, s * (half.y - notch * 0.5)), Vector2((half.x - notch) * 2.0, notch), Vector3.UP, ROOF, METAL, 0.8)
+	var plan := _plan(half, notch)
+	var c := Color(ROOF / 8.0, 0.8, 0.0, METAL)
+	for i in plan.size():
+		var a := plan[i]
+		var b := plan[(i + 1) % plan.size()]
+		for p: Vector2 in [a, Vector2.ZERO, b]:
+			_st.set_normal(Vector3.UP)
+			_st.set_uv(Vector2.ZERO)
+			_st.set_uv2(Vector2(1, 0))
+			_st.set_color(c)
+			_st.add_vertex(Vector3(p.x, y, p.y))
+
+
+## The inner side of a rail that stands clear of any wall.
+func _slab_back(plan: PackedVector2Array, y0: float, y1: float) -> void:
+	for i in plan.size():
+		var a := plan[(i + 1) % plan.size()]
+		var b := plan[i]
+		var t := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
+		_wall(Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), t.cross(Vector3.UP), y0, y1, SOLID, STONE, 0.7, 0.7, 0.6, 0.6)
 
 
 ## An upright fin of the crown, lit from its foot.

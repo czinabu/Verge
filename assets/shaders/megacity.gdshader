@@ -56,6 +56,12 @@ void fragment() {
 	if (dot(n, world_normal) < 0.0) {
 		n = -n;
 	}
+	// A flat face knows its normal exactly; the derivatives are a little off
+	// from pixel to pixel, which speckled the edges of windows up close.
+	vec3 bend = fwidth(world_normal);
+	if (bend.x + bend.y + bend.z < 0.00001) {
+		n = normalize(world_normal);
+	}
 	vec3 col;
 	if (abs(n.y) > 0.5) {
 		// Roofs and the undersides of setbacks: plain, a touch lighter on top.

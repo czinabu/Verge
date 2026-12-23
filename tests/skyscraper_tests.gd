@@ -8,15 +8,21 @@ const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
 
 static func run(t: Node) -> void:
 	print("Skyscrapers")
-	var started := Time.get_ticks_usec()
-	var tower := SKYSCRAPER.new().build(40.0, 36.0, -420.0, 440.0, 105.0)
-	var took := (Time.get_ticks_usec() - started) / 1000.0
-	var tris := _tris(tower)
-	t.check(tris < 12000 and tower.get_surface_count() == 1, "a tower is one draw of few triangles (%d, built in %.0f ms)" % [tris, took])
-	var box := tower.get_aabb()
-	t.check(box.size.x < 46.0 and box.size.z < 46.0 and absf(box.position.y + 420.0) < 4.0 and box.end.y > 440.0,
-			"it keeps to its plot, from the canyon floor to its roof (%s)" % box)
-	t.check(_inside_out(tower) == 0, "none of its faces is inside out")
+	for i in SKYSCRAPER.DESIGNS.size():
+		var look: Dictionary = SKYSCRAPER.DESIGNS[i]
+		var started := Time.get_ticks_usec()
+		var tower := SKYSCRAPER.new().build(look)
+		var took := (Time.get_ticks_usec() - started) / 1000.0
+		var far := SKYSCRAPER.new().build(look, true)
+		t.check(_tris(tower) < 12000 and _tris(far) < 5000 and tower.get_surface_count() == 1,
+				"design %d is one draw of few triangles (%d, far off %d, built in %.0f ms)" % [i, _tris(tower), _tris(far), took])
+		var box := tower.get_aabb()
+		var size: Vector2 = look.size
+		t.check(box.size.x < size.x + 5.0 and box.size.z < size.y + 5.0 and box.position.y < -900.0 and box.end.y > 10.0,
+				"it keeps to its plot, from under the canyon floor to its crown (%s)" % box)
+		t.check(_inside_out(tower) + _inside_out(far) == 0, "none of its faces is inside out")
+	var rail := SKYSCRAPER.new().rail(300.0, 46.0, -420.0)
+	t.check(_tris(rail) < 4000 and _inside_out(rail) == 0, "the monorail is one light, whole mesh (%d)" % _tris(rail))
 	var bridge := SKYSCRAPER.new().bridge(200.0)
 	t.check(_tris(bridge) < 4000 and _inside_out(bridge) == 0,
 			"a skyway 200 m long is as light and as whole (%d)" % _tris(bridge))

@@ -21,7 +21,9 @@ uniform vec4 stone : source_color = vec4(0.66, 0.61, 0.58, 1.0);
 uniform vec4 metal : source_color = vec4(0.36, 0.36, 0.42, 1.0);
 uniform vec4 bronze : source_color = vec4(0.50, 0.40, 0.32, 1.0);
 uniform vec4 lamp : source_color = vec4(1.0, 0.72, 0.42, 1.0);
-uniform vec4 accent : source_color = vec4(0.25, 0.9, 1.0, 1.0);
+// Each tower's own: its neon, and which of its rooms are lit.
+instance uniform vec4 accent : source_color = vec4(0.25, 0.9, 1.0, 1.0);
+instance uniform float seed = 0.0;
 uniform vec4 sky_high : source_color = vec4(0.27, 0.30, 0.66, 1.0);
 uniform vec4 sky_mid : source_color = vec4(0.50, 0.38, 0.74, 1.0);
 uniform vec4 sky_low : source_color = vec4(0.80, 0.47, 0.52, 1.0);
@@ -49,7 +51,7 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	bay = UV2.x;
-	wall_id = UV2.y;
+	wall_id = UV2.y + seed;
 	kind = floor(COLOR.r * 8.0 + 0.5);
 }
 
@@ -139,8 +141,8 @@ void fragment() {
 
 	if (kind > 2.5 && kind < 3.5) {
 		// A light.
-		vec3 tint = tone < 0.25 ? lamp.rgb : (tone < 0.75 ? accent.rgb : vec3(1.0, 0.1, 0.06));
-		col = tint * (tone < 0.25 ? 1.5 : 2.0);
+		vec3 tint = tone < 0.25 ? lamp.rgb : (tone < 0.75 ? accent.rgb : vec3(0.8, 0.03, 0.02));
+		col = tint * (tone < 0.25 ? 1.5 : 1.3);
 	} else if (kind > 0.5) {
 		// Stone, metal and bronze, in panels a storey high.
 		vec3 base = tone < 0.33 ? metal.rgb : (tone < 0.66 ? bronze.rgb : stone.rgb);
