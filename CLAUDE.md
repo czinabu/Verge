@@ -155,7 +155,7 @@ system, read its file, and update that file (not this one) in the same PR.
 A new system gets a new file and a line here.
 
 - `docs/systems/camera-and-views.md`: The camera, first and third person, the head and eyes, what is drawn between ticks, picture quality settings.
-- `docs/systems/bodies-and-animation.md`: Canonical Y-up human rig, 6 limb twist bones, legs, gait, crouch, slide, carries, holsters, Blender clips, and people built from parts.
+- `docs/systems/bodies-and-animation.md`: Canonical Y-up human rig, the limbs' helper bones and skin weights, joint limits, legs, gait, crouch, slide, carries, holsters, Blender clips, and people built from parts.
 - `docs/systems/worlds-and-war.md`: Death rules per world, renown, the war director, weather, the planet kit, terrain, collision (what is solid, `SolidProp`, the walk-through check), strongpoints, drops, world heat, shelling, world events, the life log and risk zones.
 - `docs/systems/frostline.md`: The cold, warm beacons, tracks, thin ice, the defence grid and the Engine's inside.
 - `docs/systems/marsh-and-ashfront.md`: The Spore Marsh's wildlife, fouling, spores and Rootways, and Ashfront's scenery army, battle shelves, horde, flares, low sky, rim fort, kit-clad landmarks and plated giants.
@@ -243,7 +243,7 @@ godot --headless --fixed-fps 60 --path . res://tests/race_bench.tscn   # lap tim
 godot --headless --path . res://tools/new_world/new_world.tscn -- --id <id> --name "<Name>" [--planet <type>]   # a new world's folder, map, roster, tests and rules file from the template
 godot --headless --path . res://tools/new_item/new_item.tscn -- --weapon|--vehicle --id <id> --name "<Name>" [--like <item id>]   # a new gun, blade or vehicle copied from one, on the Test Range with its own test
 godot --fixed-fps 60 --path . res://tools/hit_bake/hit_bake.tscn   # re-bake core/combat/hit_shapes_data.gd after model/look/height/rig changes (needs display or xvfb; --fixed-fps 60 settles bone poses)
-python3 tools/human_rig/upgrade_rig.py   # lossless GLB patcher for canonical Y-up Root and 6 limb twist bones across body_*.glb and verge_*.glb
+python3 tools/human_rig/upgrade_rig.py   # lossless GLB patcher for canonical Y-up Root and the limbs' helper bones and weights across body_*.glb and verge_*.glb
 ```
 
 CI (`.github/workflows/tests.yml`) gives a PR one job, "Quick check", in a

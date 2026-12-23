@@ -19,7 +19,10 @@ extends RefCounted
 
 ## Modelled outfit -> the builds it is made for. On any other build it is
 ## the drawn style in `Human.SUIT_STYLES`.
-const MODELLED := {"Field": ["m", "f"]}
+const MODELLED := {
+	"Field": ["m", "f", "rm", "rf"], "Casual_Hoodie": ["m", "rm"], "Casual_2": ["m", "rm"], "Casual": ["f", "rf"],
+	"Worker": ["f", "rf"], "Farmer": ["m", "rm"],
+}
 ## Slot -> the fits its mesh comes in besides the loose one.
 const FITS := {"body": ["framed", "strapped"], "legs": ["framed"], "feet": ["framed"]}
 const PARTS := {"body": "PartBody", "legs": "PartLegs", "feet": "PartFeet"}
@@ -35,6 +38,11 @@ static func has(outfit: String, build: String) -> bool:
 	return enabled and build in MODELLED.get(outfit, [])
 
 
+## Whether a look wears a modelled piece in `slot`: a crowd's stay drawn.
+static func dresses(appearance: Dictionary, slot: String) -> bool:
+	return not appearance.get("drawn", false) and has(appearance.get(slot, ""), appearance.get("build", ""))
+
+
 static func mesh_path(outfit: String, build: String, part: String, fit_name := "") -> String:
 	return "res://assets/characters/clothes/%s_%s_%s%s.res" % [outfit.to_lower(), build, part, "_" + fit_name if fit_name != "" else ""]
 
@@ -43,10 +51,10 @@ static func mesh_path(outfit: String, build: String, part: String, fit_name := "
 static func apply(skeleton: Skeleton3D, appearance: Dictionary) -> void:
 	var build: String = appearance["build"]
 	for slot: String in PARTS:
-		var outfit: String = appearance.get(slot, "")
 		var node := skeleton.find_child(PARTS[slot], false, false) as MeshInstance3D
-		if node == null or not has(outfit, build):
+		if node == null or not dresses(appearance, slot):
 			continue
+		var outfit: String = appearance[slot]
 		var mesh := _mesh(outfit, build, slot, "", node.mesh.surface_get_material(0))
 		if mesh == null:
 			continue

@@ -6,11 +6,14 @@
    into `Hips` rest, `Root` inverseBindMatrices, and `Root`/`Hips` animation
    tracks without dropping any existing animation channel or touching unrelated
    mesh vertex attributes (such as `COLOR_0` / `TEXCOORD_0..3`).
-2. Inserts 6 leaf deform twist bones (`UpperArmTwist.L/R`,
-   `LowerArmTwist.L/R`, `UpperLegTwist.L/R`) into the 4 body GLBs and smoothly
-   splits parent bone weights into the twist bones along each limb segment.
-3. Self-verifies joint counts, canonical `Root`, intact `"skins"`, exact
-   animation channel count preservation, and non-zero twist vertex weights.
+2. Adds the helper bones that keep a limb's shape (`limb_weights.py`) to the 4
+   body GLBs, after the bones they have, and moves the skin's weights onto
+   them. Safe to run again: the weights come out the same.
+3. Self-verifies canonical `Root`, intact `"skins"`, exact animation channel
+   count preservation, and that every helper bone moves some skin.
+
+Meshes saved apart from the bodies (the suits, the modelled clothes) take the
+same step with `reweight.tscn` (its header has the commands).
 
 Run from repo root:
   python tools/human_rig/upgrade_rig.py
@@ -23,6 +26,8 @@ import math
 import pathlib
 import struct
 import sys
+
+import limb_weights
 
 BODIES = [
     "assets/characters/humans/body_m.glb",
@@ -52,16 +57,6 @@ CLIPS = [
     "assets/characters/humans/clips/verge_grips_f.glb",
     "assets/characters/humans/clips/verge_grips_rm.glb",
     "assets/characters/humans/clips/verge_grips_rf.glb",
-]
-
-# [twist_name, parent_name, child_name, lo, hi]
-TWIST_SPECS = [
-    ("UpperArmTwist.L", "UpperArm.L", "LowerArm.L", 0.10, 0.90),
-    ("UpperArmTwist.R", "UpperArm.R", "LowerArm.R", 0.10, 0.90),
-    ("LowerArmTwist.L", "LowerArm.L", "Wrist.L", 0.15, 0.95),
-    ("LowerArmTwist.R", "LowerArm.R", "Wrist.R", 0.15, 0.95),
-    ("UpperLegTwist.L", "UpperLeg.L", "LowerLeg.L", 0.10, 0.90),
-    ("UpperLegTwist.R", "UpperLeg.R", "LowerLeg.R", 0.10, 0.90),
 ]
 
 COMP_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -126,11 +121,6 @@ def mat4_inv(m: tuple[float, ...] | list[float]) -> list[float]:
                 factor = aug[r][col]
                 aug[r] = [aug[r][k] - factor * aug[col][k] for k in range(8)]
     return [aug[r][4 + c] for c in range(4) for r in range(4)]
-
-
-def smoothstep(edge0: float, edge1: float, x: float) -> float:
-    t = max(0.0, min(1.0, (x - edge0) / (edge1 - edge0)))
-    return t * t * (3.0 - 2.0 * t)
 
 
 def load_glb(path: pathlib.Path) -> tuple[dict, bytearray]:
@@ -315,150 +305,129 @@ def canonicalize_root(gltf: dict, bin_buf: bytearray) -> bool:
     return True
 
 
-def add_twist_bones_and_weights(gltf: dict, bin_buf: bytearray) -> dict[str, int]:
-    moved_counts = {spec[0]: 0 for spec in TWIST_SPECS}
-    if _find_node(gltf, TWIST_SPECS[0][0]) >= 0:
-        return moved_counts
-
+def add_helper_bones(gltf: dict, bin_buf: bytearray) -> int:
+    """Adds the helper bones (`limb_weights.HELPERS`) a body lacks, at the end
+    of every skin, so the bones it has keep their places."""
     nodes = gltf["nodes"]
-    twist_node_indices: list[int] = []
-    parent_node_indices: list[int] = []
-    child_node_indices: list[int] = []
-
-    for twist_name, parent_name, child_name, _lo, _hi in TWIST_SPECS:
-        p_idx = _find_node(gltf, parent_name)
-        c_idx = _find_node(gltf, child_name)
-        if p_idx < 0 or c_idx < 0:
-            raise ValueError(f"Missing limb bone {parent_name} or {child_name}")
-        t_idx = len(nodes)
-        nodes.append({"name": twist_name})
-        children = nodes[p_idx].setdefault("children", [])
-        children.append(t_idx)
-        twist_node_indices.append(t_idx)
-        parent_node_indices.append(p_idx)
-        child_node_indices.append(c_idx)
-
-    # Extend every skin's joint list and inverseBindMatrices with the 6 co-located twist joints.
-    ibm_ext_cache: dict[tuple[int, tuple[int, ...]], int] = {}
+    added: list[tuple[int, int]] = []
+    for name, (parent, sits_on) in limb_weights.HELPERS.items():
+        if _find_node(gltf, name) >= 0:
+            continue
+        parent_node = _find_node(gltf, parent)
+        on_node = _find_node(gltf, sits_on)
+        if parent_node < 0 or on_node < 0:
+            raise ValueError(f"Missing limb bone {parent} or {sits_on}")
+        node: dict = {"name": name}
+        if sits_on != parent:
+            for key in ("translation", "rotation"):
+                if key in nodes[on_node]:
+                    node[key] = list(nodes[on_node][key])
+        nodes.append(node)
+        nodes[parent_node].setdefault("children", []).append(len(nodes) - 1)
+        added.append((len(nodes) - 1, on_node))
+    if not added:
+        return 0
+    extended: dict[tuple, int] = {}
     for skin in gltf.get("skins", []):
         joints = skin["joints"]
-        parent_j_list = [joints.index(p_idx) for p_idx in parent_node_indices]
-        joints.extend(twist_node_indices)
-        old_ibm_acc = skin["inverseBindMatrices"]
-        cache_key = (old_ibm_acc, tuple(parent_j_list))
-        if cache_key not in ibm_ext_cache:
-            mats = read_accessor(gltf, bin_buf, old_ibm_acc)
-            for pj in parent_j_list:
-                mats.append(mats[pj])
-            ibm_ext_cache[cache_key] = append_accessor(gltf, bin_buf, mats, 5126, "MAT4", with_minmax=True)
-        skin["inverseBindMatrices"] = ibm_ext_cache[cache_key]
+        on = [joints.index(on_node) for _n, on_node in added]
+        joints.extend(n for n, _on in added)
+        key = (skin["inverseBindMatrices"], tuple(on))
+        if key not in extended:
+            mats = read_accessor(gltf, bin_buf, key[0])
+            mats.extend([mats[j] for j in on])
+            extended[key] = append_accessor(gltf, bin_buf, mats, 5126, "MAT4", with_minmax=True)
+        skin["inverseBindMatrices"] = extended[key]
+    return len(added)
 
-    # Walk nodes carrying a mesh + skin and update JOINTS_0 / WEIGHTS_0 in mesh-local space.
-    processed_meshes: set[int] = set()
-    for nd in nodes:
-        if "mesh" not in nd or "skin" not in nd:
+
+def spread_rows(points: list, j_rows: list, w_rows: list, names: list[str], places: dict) -> tuple[list, list]:
+    """Each point's four bones and weights, moved onto the helper bones."""
+    index = {name: i for i, name in enumerate(names)}
+    new_j, new_w = [], []
+    for point, js, ws in zip(points, j_rows, w_rows):
+        held: dict[str, float] = {}
+        for j, w in zip(js, ws):
+            if w > 0.0:
+                held[names[j]] = held.get(names[j], 0.0) + w
+        moved = sorted(limb_weights.spread(point, held, places).items(), key=lambda e: -e[1])
+        moved += [("", 0.0)] * (4 - len(moved))
+        new_j.append([index.get(n, 0) for n, _w in moved])
+        new_w.append([w for _n, w in moved])
+    return new_j, new_w
+
+
+def bone_places(names: list[str], binds: list) -> dict[str, tuple[float, float, float]]:
+    """Where each bone is at rest, from its inverse bind matrix."""
+    out = {}
+    for name, bind in zip(names, binds):
+        m = mat4_inv(bind)
+        out[name] = (m[12], m[13], m[14])
+    return out
+
+
+def spread_weights(gltf: dict, bin_buf: bytearray) -> int:
+    """Moves every skinned mesh's weights onto the helper bones, written over
+    the old ones where they fit."""
+    count = 0
+    done: set[int] = set()
+    for nd in gltf["nodes"]:
+        if "mesh" not in nd or "skin" not in nd or nd["mesh"] in done:
             continue
-        m_idx = nd["mesh"]
-        if m_idx in processed_meshes:
-            continue
-        processed_meshes.add(m_idx)
+        done.add(nd["mesh"])
         skin = gltf["skins"][nd["skin"]]
-        joints = skin["joints"]
-        mats = read_accessor(gltf, bin_buf, skin["inverseBindMatrices"])
-
-        specs_j: list[tuple[str, int, int, tuple[float, float, float], tuple[float, float, float], float, float]] = []
-        for idx, (twist_name, _p_name, _c_name, lo, hi) in enumerate(TWIST_SPECS):
-            pj = joints.index(parent_node_indices[idx])
-            cj = joints.index(child_node_indices[idx])
-            tj = joints.index(twist_node_indices[idx])
-            pm = mat4_inv(mats[pj])
-            cm = mat4_inv(mats[cj])
-            p_start = (pm[12], pm[13], pm[14])
-            p_end = (cm[12], cm[13], cm[14])
-            seg = (p_end[0] - p_start[0], p_end[1] - p_start[1], p_end[2] - p_start[2])
-            seg_len2 = seg[0] * seg[0] + seg[1] * seg[1] + seg[2] * seg[2]
-            if seg_len2 < 1e-4:
-                raise ValueError(f"Degenerate limb segment for {twist_name}")
-            specs_j.append((twist_name, pj, tj, p_start, seg, seg_len2, lo, hi))
-
-        mesh = gltf["meshes"][m_idx]
-        for prim in mesh.get("primitives", []):
+        names = [gltf["nodes"][j]["name"] for j in skin["joints"]]
+        places = bone_places(names, read_accessor(gltf, bin_buf, skin["inverseBindMatrices"]))
+        for prim in gltf["meshes"][nd["mesh"]]["primitives"]:
             attrs = prim.get("attributes", {})
-            if "POSITION" not in attrs or "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+            if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
                 continue
             j_acc = gltf["accessors"][attrs["JOINTS_0"]]
-            if j_acc["componentType"] not in (5121, 5123):
-                raise ValueError(f"Unsupported JOINTS_0 componentType {j_acc['componentType']}")
-            pos_rows = read_accessor(gltf, bin_buf, attrs["POSITION"])
-            j_rows = [list(r) for r in read_accessor(gltf, bin_buf, attrs["JOINTS_0"])]
-            w_rows = [list(r) for r in read_accessor(gltf, bin_buf, attrs["WEIGHTS_0"])]
+            points = read_accessor(gltf, bin_buf, attrs["POSITION"])
+            j_rows, w_rows = spread_rows(points, read_accessor(gltf, bin_buf, attrs["JOINTS_0"]),
+                                         read_accessor(gltf, bin_buf, attrs["WEIGHTS_0"]), names, places)
+            write_accessor(gltf, bin_buf, attrs["JOINTS_0"], j_rows)
+            if gltf["accessors"][attrs["WEIGHTS_0"]]["componentType"] != 5126:
+                raise ValueError("Expected float weights")
+            write_accessor(gltf, bin_buf, attrs["WEIGHTS_0"], w_rows)
+            assert j_acc["componentType"] in (5121, 5123)
+            count += len(points)
+    return count
 
-            for v_idx, v in enumerate(pos_rows):
-                jv = j_rows[v_idx]
-                wv = w_rows[v_idx]
-                changed = False
-                for twist_name, pj, tj, p_start, seg, seg_len2, lo, hi in specs_j:
-                    slot = -1
-                    for k in range(4):
-                        if wv[k] > 0.001 and jv[k] == pj:
-                            slot = k
-                            break
-                    if slot < 0:
-                        continue
-                    dx = v[0] - p_start[0]
-                    dy = v[1] - p_start[1]
-                    dz = v[2] - p_start[2]
-                    t = max(0.0, min(1.0, (dx * seg[0] + dy * seg[1] + dz * seg[2]) / seg_len2))
-                    share = smoothstep(lo, hi, t)
-                    orig_w = wv[slot]
-                    w_twist = orig_w * share
-                    if w_twist <= 0.001:
-                        continue
-                    w_parent = orig_w - w_twist
-                    empty_slot = -1
-                    min_slot = -1
-                    min_w = 2.0
-                    for k in range(4):
-                        if jv[k] == tj:
-                            empty_slot = k
-                            break
-                        if wv[k] <= 0.0001 and empty_slot < 0:
-                            empty_slot = k
-                        elif k != slot and wv[k] < min_w:
-                            min_w = wv[k]
-                            min_slot = k
-                    wv[slot] = w_parent
-                    if empty_slot >= 0:
-                        jv[empty_slot] = tj
-                        wv[empty_slot] = w_twist
-                    elif min_slot >= 0 and w_twist > min_w:
-                        jv[min_slot] = tj
-                        wv[min_slot] = w_twist
-                    else:
-                        wv[slot] = orig_w
-                        continue
-                    changed = True
-                    moved_counts[twist_name] += 1
-                if changed:
-                    total = wv[0] + wv[1] + wv[2] + wv[3]
-                    if total > 1e-6:
-                        inv_t = 1.0 / total
-                        wv[0] *= inv_t
-                        wv[1] *= inv_t
-                        wv[2] *= inv_t
-                        wv[3] *= inv_t
 
-            attrs["JOINTS_0"] = append_accessor(gltf, bin_buf, j_rows, j_acc["componentType"], "VEC4", target=ARRAY_BUFFER)
-            attrs["WEIGHTS_0"] = append_accessor(gltf, bin_buf, w_rows, 5126, "VEC4", target=ARRAY_BUFFER)
+def write_accessor(gltf: dict, bin_buf: bytearray, acc_idx: int, rows: list) -> None:
+    """Writes `rows` over what the accessor holds."""
+    acc = gltf["accessors"][acc_idx]
+    bv = gltf["bufferViews"][acc["bufferView"]]
+    k = COMP_COUNT[acc["type"]]
+    packer = struct.Struct("<" + COMP_FMT[acc["componentType"]] * k)
+    stride = bv.get("byteStride", packer.size)
+    base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    for i, row in enumerate(rows):
+        packer.pack_into(bin_buf, base + i * stride, *row)
+    if "min" in acc:
+        acc["min"] = [min(r[c] for r in rows) for c in range(k)]
+        acc["max"] = [max(r[c] for r in rows) for c in range(k)]
 
-    return moved_counts
+
+def spread_dumped(folder: pathlib.Path) -> None:
+    """The weight step for meshes saved apart from the bodies (the suits and
+    the modelled clothes), read and written by `reweight.tscn`."""
+    for path in sorted(folder.glob("*.json")):
+        if path.name.endswith(".out.json"):
+            continue
+        mesh = json.loads(path.read_text())
+        places = bone_places(mesh["names"], mesh["binds"])
+        j_rows, w_rows = spread_rows(mesh["points"], mesh["bones"], mesh["weights"], mesh["names"], places)
+        path.with_suffix(".out.json").write_text(json.dumps({"bones": j_rows, "weights": w_rows}))
+        print(f"mesh  {path.stem}: {len(j_rows)} points")
 
 
 def snapshot_anim_channels(gltf: dict) -> dict[str, int]:
     return {a["name"]: len(a.get("channels", [])) for a in gltf.get("animations", [])}
 
 
-def verify_glb(path: pathlib.Path, expected_channels: dict[str, int], expect_twists: bool) -> None:
+def verify_glb(path: pathlib.Path, expected_channels: dict[str, int], expect_helpers: bool) -> None:
     gltf, bin_buf = load_glb(path)
     root_idx = _find_node(gltf, "Root")
     assert root_idx >= 0, f"{path}: missing Root"
@@ -468,17 +437,17 @@ def verify_glb(path: pathlib.Path, expected_channels: dict[str, int], expect_twi
     assert actual_channels == expected_channels, (
         f"{path}: animation channel count changed: {actual_channels} vs {expected_channels}"
     )
-    if expect_twists:
-        twist_indices = {t[0]: _find_node(gltf, t[0]) for t in TWIST_SPECS}
-        assert all(i >= 0 for i in twist_indices.values()), f"{path}: missing twist nodes"
+    if expect_helpers:
+        helper_indices = {name: _find_node(gltf, name) for name in limb_weights.HELPERS}
+        assert all(i >= 0 for i in helper_indices.values()), f"{path}: missing helper bones"
         for skin in gltf["skins"]:
-            assert len(skin["joints"]) == 71, f"{path}: expected 71 joints, got {len(skin['joints'])}"
-        hits = {name: 0 for name in twist_indices}
+            assert all(i in skin["joints"] for i in helper_indices.values()), f"{path}: a skin lacks a helper bone"
+        hits = {name: 0 for name in helper_indices}
         for nd in gltf["nodes"]:
             if "mesh" not in nd or "skin" not in nd:
                 continue
             joints = gltf["skins"][nd["skin"]]["joints"]
-            j_lookup = {joints.index(nidx): name for name, nidx in twist_indices.items()}
+            j_lookup = {joints.index(nidx): name for name, nidx in helper_indices.items()}
             for prim in gltf["meshes"][nd["mesh"]]["primitives"]:
                 attrs = prim.get("attributes", {})
                 if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
@@ -489,19 +458,23 @@ def verify_glb(path: pathlib.Path, expected_channels: dict[str, int], expect_twi
                     for j, w in zip(jr, wr):
                         if w > 0.001 and j in j_lookup:
                             hits[j_lookup[j]] += 1
-        assert all(v > 0 for v in hits.values()), f"{path}: twist bone has zero weighted verts: {hits}"
+        assert all(v > 0 for v in hits.values()), f"{path}: helper bone moves no skin: {hits}"
 
 
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--meshes":
+        spread_dumped(pathlib.Path(sys.argv[2]))
+        return 0
     for rel in BODIES:
         path = pathlib.Path(rel)
         gltf, bin_buf = load_glb(path)
         expected = snapshot_anim_channels(gltf)
         did_root = canonicalize_root(gltf, bin_buf)
-        moved = add_twist_bones_and_weights(gltf, bin_buf)
+        added = add_helper_bones(gltf, bin_buf)
+        points = spread_weights(gltf, bin_buf)
         save_glb(path, gltf, bin_buf)
-        verify_glb(path, expected, expect_twists=True)
-        print(f"body  {rel}: root={did_root} anims={len(expected)} twist_verts={moved}")
+        verify_glb(path, expected, expect_helpers=True)
+        print(f"body  {rel}: root={did_root} anims={len(expected)} helpers_added={added} points={points}")
 
     for rel in CLIPS:
         path = pathlib.Path(rel)
@@ -509,7 +482,7 @@ def main() -> int:
         expected = snapshot_anim_channels(gltf)
         did_root = canonicalize_root(gltf, bin_buf)
         save_glb(path, gltf, bin_buf)
-        verify_glb(path, expected, expect_twists=False)
+        verify_glb(path, expected, expect_helpers=False)
         print(f"clips {rel}: root={did_root} anims={len(expected)}")
     return 0
 

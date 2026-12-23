@@ -582,9 +582,9 @@ static func _kind(skin: Skin, bones: PackedInt32Array, weights: PackedFloat32Arr
 		var bone := String(skin.get_bind_name(bi))
 		if bone in TRUNK_BONES:
 			sums[1] += w
-		elif bone == THIGH_BONES[0] or bone == "UpperLegTwist.L":
+		elif bone == THIGH_BONES[0] or bone in ["UpperLegTwist.L", "UpperLegHalf.L"]:
 			sums[2] += w
-		elif bone == THIGH_BONES[1] or bone == "UpperLegTwist.R":
+		elif bone == THIGH_BONES[1] or bone in ["UpperLegTwist.R", "UpperLegHalf.R"]:
 			sums[3] += w
 		else:
 			sums[0] += w
