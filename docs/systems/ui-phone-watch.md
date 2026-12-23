@@ -623,8 +623,9 @@ or `frostline,ashfront`).
   `lift_height`). They trail the view's turns a little (`sway_per_turn`); the
   words never move, and nothing on show turns by itself.
 - **Colours.** Cyan tells you things; amber (`Card.PICK`) marks only what is
-  picked out: the tile's bar, the row's bar, the plate under the model, the pin
-  and the way to it. A pulsing orange (`WARM`) still means something wants you.
+  picked out: the plate under the model, the pin and the way to it. A looked-at
+  tile or list row is lit cyan, with no bar beside it (Caleb: it read as
+  vibecoded). A pulsing orange (`WARM`) still means something wants you.
 - **Models.** `WatchModels` (`core/ui/watch_models.gd`) keeps one sheet of small
   pictures of `ItemCard.model_for`'s models in shaded light, built one a frame
   the first time a page asks and drawn again only when a new one is added. A

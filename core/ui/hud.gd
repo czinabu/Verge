@@ -3279,7 +3279,7 @@ void fragment() {
 		const PLATE := Color(0.012, 0.075, 0.098, 0.8)
 		const CORNER := 18.0
 		const MARGIN := 20.0
-		## What is picked out: its bar, its underline, the way to it.
+		## What is picked out: its underline, the way to it.
 		const PICK := Color(1.0, 0.64, 0.16)
 		## A list's row, in pixels: at least, and grown to at most this where
 		## the list is short.
@@ -3449,8 +3449,7 @@ void fragment() {
 						w - 48, 17, Color(INK, 0.8))
 
 		## The open tab's icons in `page`: a row of tiles, the one looked at
-		## lit with an amber bar at its left, and under them what it holds
-		## as models.
+		## lit, and under them what it holds as models.
 		func _draw_icons(page: Rect2, tab: String) -> void:
 			var font := ThemeDB.fallback_font
 			var row: Array[int] = []
@@ -3510,8 +3509,6 @@ void fragment() {
 			draw_colored_polygon(edge, Color(0.1, 0.42, 0.5, 0.42 if looked else 0.14))
 			edge.append(edge[0])
 			draw_polyline(edge, Color(color, color.a * (0.95 if looked else 0.5)), 1.6 if looked else 1.1, true)
-			if looked:
-				draw_rect(Rect2(box.position - Vector2(6, 0), Vector2(4, box.size.y)), PICK)
 			var held: Dictionary = carried.get(slot.id, {})
 			var ids: Array = held.get("ids", [])
 			if ids.is_empty() or not _draw_model(box.grow(-6.0), str(ids[int(held.at)]), Wrist.toy_tint(looked, held.ready)):
@@ -3559,9 +3556,9 @@ void fragment() {
 			return Rect2(box.get_center() - fitted * 0.5, fitted)
 
 		## An opened icon's panel in `box`: a page's title and lines (Standing),
-		## or a list the wheel moves through with the picked row lit and an
-		## amber bar at its left (the map's targets, the pack, each row led by
-		## its item's model), scrolled to keep it in view.
+		## or a list the wheel moves through with the picked row lit (the map's
+		## targets, the pack, each row led by its item's model), scrolled to
+		## keep it in view.
 		func _draw_panel(box: Rect2, slot: Dictionary) -> void:
 			var font := ThemeDB.fallback_font
 			var lines: Array = slot.get("panel", [])
@@ -3580,7 +3577,6 @@ void fragment() {
 				var row := Rect2(box.position.x, y, box.size.x, tall)
 				if i == at:
 					draw_rect(row, Color(0.16, 0.5, 0.58, 0.5))
-					draw_rect(Rect2(row.position, Vector2(4.0, tall)), PICK)
 				draw_line(row.position, Vector2(row.end.x, y), Color(INK, 0.22), 1.0)
 				var lead := 10.0
 				if i < ids.size():
