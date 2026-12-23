@@ -1369,6 +1369,9 @@ func _process(delta: float) -> void:
 		arm.fine = _detail_every == 1
 	if locomotion:
 		locomotion.plant_fine = _detail_every == 1
+		# Out of frame close by as well, or the feet would jump to the
+		# ground as the view turns to them.
+		locomotion.fit_fine = _detail_every <= maxi(detail_steps[1], offscreen_near_step)
 	if joint_limits != null:
 		var keeps := _detail_every <= joint_limit_step and _seen < joint_limit_range
 		joint_limits.step = step if joint_limits.limit_enabled else -1.0

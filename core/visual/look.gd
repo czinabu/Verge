@@ -4121,6 +4121,10 @@ func dress_surfaces(mesh_node: MeshInstance3D, def: Dictionary, chosen: Dictiona
 	return materials
 
 
+## How far a person's boots reach under the rig's floor, a share of the height.
+const SOLE_UNDER := 0.005
+
+
 ## Scales a character model to `height` meters and puts its feet at the
 ## origin of `holder`, the node it sits under, going by where the skeleton's
 ## bones are in the current pose. Mesh bounds are no use here: skinned meshes
@@ -4140,9 +4144,17 @@ func stand_model(holder: Node3D, model: Node3D, height: float) -> void:
 	if high - low < 0.001:
 		return
 	# Bones stop at the ankle and the base of the head; allow for both ends.
-	var s := height / ((high - low) * 1.22)
+	var head_up := height * (1.0 / 1.22 + 0.06)
+	var foot_up := height * 0.06
+	var root := skeleton.find_bone("Root")
+	if root >= 0 and skeleton.get_bone_parent(root) < 0 \
+			and (to_holder * skeleton.get_bone_global_pose(root).origin).y <= low + 0.001:
+		# A person's rig has a bone on the floor itself, between the soles:
+		# left the ankle's allowance as well, everyone hung 10 cm in the air.
+		foot_up = SOLE_UNDER * height
+	var s := (head_up - foot_up) / (high - low)
 	model.scale *= s
-	model.position.y = -low * s + height * 0.06
+	model.position.y = -low * s + foot_up
 
 
 ## A valid appearance from anything a save file or a client hands over.

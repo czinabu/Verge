@@ -439,6 +439,26 @@ date in the same PR.
   only. Checked by `tests/foot_plant_tests.gd`; `anim_bench.tscn -- --feet`
   prints each foot frame by frame, and `visual_check.tscn -- <dir>
   --foot-plant-only` films it over a ruled floor.
+- The feet stand on the ground there is (`Locomotion`, "FitFeet",
+  `_fit_feet`, right after "PlantFeet"): the clips are made on a flat floor at
+  the height of the body's own place, so on a slope or a stair one foot hung
+  in the air and the other was inside the ground. Two rays a foot (its ball
+  and its heel, whichever is on the higher step) find the ground; the foot
+  goes to its height and lies along it, no further up or down than `fit_most`
+  (over a ledge it stays as posed), and the hips come down as far as the
+  lower leg needs (`fit_drop`, less running, where the trailing heel comes up
+  for the rest). A step's edge passing under a foot is made up over a moment,
+  and as steeply as the foot swings on. Hopping down a flight (`fit_hop`) the
+  feet only keep out of the ground. A gun's stance, whose feet the clips left
+  3 cm up, stands down the same way. On bodies posed at least every third
+  frame; view only: hit zones stay those of a flat stand. A new pose of the
+  legs on the ground goes before it and is made for a flat floor. Checked by
+  `tests/ground_fit_tests.gd`; `visual_check.tscn -- <dir> --ground-fit-only
+  [film]` shows it on a slope, a curb and stairs.
+- A person is sized from the floor to the head (`Look.stand_model`): the
+  rig's "Root" bone lies on the floor between the soles. Sized like a pack
+  body, whose lowest bone is an ankle, everyone was 7% short and hung 10 cm
+  in the air. A model with a floor bone of another name needs the same.
 - Nothing jumps from one pose to the next. The rule for a change of pose is
   the one Gears of War's animators call inertialization: go to the new pose
   at once and let the leftover of the old one die away, never wait on a
@@ -1216,7 +1236,21 @@ third person bend the same.
   back). An arm (`holds`) still past its range after it was laid is left
   as it is and only reported, since turning a shoulder, elbow or hand
   would take what it holds off its grip or aim: that is a hook to fix
-  (the off hand on a foregrip, a pistol wrist), not a clamp to lean on.
+  (as the wrists on a gun below are), not a clamp to lean on.
+- Wrists on a gun. A gun says where its hands go and how they are turned,
+  so a body that crouches, slides or blades brings the forearm in at an
+  angle no wrist follows (the off wrist was 25 to 45 degrees past its
+  range). `WristEase` (`core/visual/wrist_ease.gd`, the last hook before
+  the grip closes) does what a person does: it swings the elbow round the
+  line from shoulder to wrist, the least swing that brings the wrist in
+  range (`swing_most`, never into the trunk), and what is left the hand
+  turns on what it holds, its fist on the same spot (`give_most`: little
+  for the gun hand, more for the off hand). The gun never moves or turns
+  for it. A raised elbow costs (`raise_cost`), and in the sights the gun
+  arm's costs so much it stays down (`raise_cost_sights`), or it comes up
+  into the view. It runs only on bodies whose limits are kept.
+  `tests/wrist_ease_tests.gd` checks it; `visual_check.tscn -- <dir>
+  --wrists-only` shows each gun before and after.
 - The clamp is a safety net. `tests/joint_limit_tests.gd` checks the
   limits on a bare body posed by hand, plays every clip in
   `Look.HUMAN_ANIMS` and holds a body on the Test Range through the ways
