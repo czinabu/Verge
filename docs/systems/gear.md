@@ -588,7 +588,7 @@ date in the same PR.
   the kit's materials, so they take the frame's paint too. Each is sculpted
   with an anatomical combat profile (flat-crested crown, overhanging brow
   peak, recessed optics, hollowed cheeks, V-tapered jaw and ballistic nape
-  undercut, never a round diver dome): the scrap visor ("Junker") is a
+  undercut, never a round diver dome; the two sets' helmets are rounder): the scrap visor ("Junker") is a
   welded trench-raider combat pot with flared ear skirts, riveted seam
   band, crown weld ridge, bolted patch, canted steel brow brim, octagonal
   cracked monocular goggle, welded slit eye, V-tapered gas mask with swept
@@ -609,12 +609,18 @@ date in the same PR.
   recessed V-tapered dark faceplate, chamfered octagonal IR cyclops camera
   flanked by slanted thermal eyes, rebreather snout with corrugated coolant
   hoses, triple dorsal radiator fins, louvered ear heat-sinks and rear
-  thermal exhaust; the Ronin a lower-crowned fluted cyber-kabuto with raked
-  peak, sweeping crescent maedate horns, threat-sense corner optics,
-  V-tapered oni menpo and flared shikoro neck lames; the Apex a wind-tunnel
-  fighter-pilot aero helm with V-notched panoramic visor, sharp chin prow,
-  brow scoop into dorsal scan-pulse aero fin, high rear spoiler wing and
-  flush temple pivot pods.
+  thermal exhaust; the Ronin and the Apex are Caleb's picks
+  from Gemini's looks, made to match their armor sets (project folder
+  `ronin-apex-redesign/`). The Ronin's is a round black kabuto bowl with
+  ribs edged in gold, a short riveted peak, a small crescent with one tip
+  broken off, four flared crimson neck lames tied in gold cord with their
+  front corners turned back, a sculpted black face mask with two lit mouth
+  slots, and an indigo cloth wound under the jaw and knotted behind; the
+  Apex's a white racing shell drawn back to a point, two dark channels over
+  the crown, a visor swept round the sides in a rubber edge, an orange
+  stripe down behind teardrop ear covers, angled chin vents and a fairing
+  that runs into the lamp. Both share the armor's smooth "sleek" finish and
+  keep colours of their own worn without their frame (`HelmetModel.SETS`).
   Glass is dark and reflective, never a glowing panel; a Mk2 (`Visor.tier`)
   enables the model's fitted `Mk2Trim` parts. Worn with an armor frame,
   every helmet but the scrap visor takes the frame's plate, trim and
