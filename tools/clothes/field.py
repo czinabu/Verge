@@ -1,5 +1,6 @@
 """The field kit (jacket, cargo trousers, combat boots) for one body, as
-lists of `make.Piece`. Run through `make.py`."""
+lists of `make.Piece`, and the shells, boots and fits every outfit is cut
+from (`starter.py`). Run through `make.py`."""
 import numpy as np
 
 import make
@@ -21,7 +22,12 @@ def make_all(body):
 	"""Every part, for `make.write`."""
 	legs, under = trousers(body)
 	top = jacket(body, under)
-	feet = boots(body)
+	return fitted(body, top, legs, boots(body), BOOT_TOP)
+
+
+def fitted(body, top, legs, feet, boot_top):
+	"""The three parts with their light worked out and their closer fits
+	(`Clothes.FITS`). `boot_top`: how high the outfit's boots reach."""
 	make.shade(body, legs + top + feet)
 
 	def snug(points):
@@ -30,7 +36,7 @@ def make_all(body):
 		# a hair inside it, further where a holster's strap goes between the legs.
 		between = (1.0 - smoothstep(0.035, 0.06, np.abs(points[:, 0]))) * (1.0 - smoothstep(body.hip - 0.06, body.hip, points[:, 1]))
 		# And a trouser leg stays inside its boot.
-		tucked = 1.0 - smoothstep(BOOT_TOP - 0.012, BOOT_TOP + 0.004, points[:, 1])
+		tucked = 1.0 - smoothstep(boot_top - 0.012, boot_top + 0.004, points[:, 1])
 		return -0.0015 - 0.005 * np.maximum(between, tucked)
 
 	def snug_legs(points):
@@ -58,24 +64,21 @@ def make_all(body):
 
 # --- Trousers ---------------------------------------------------------------
 
-def trousers(body):
+def leg_shell(body, low, ease, stiff=5.0, gather=0.05):
+	"""Trousers hung on the body, from over the waist down to `low`: vertices,
+	faces, weights. `ease(y, crotch)` is how far they stand off the leg, and
+	`gather` how much longer than it they are cut below the knee."""
 	arm = body.group(["UpperArm", "LowerArm", "Wrist"])
 	middle = body.v[np.abs(body.v[:, 0]) < 0.012]
 	crotch = middle[(middle[:, 1] > 0.5)][:, 1].min()
 	top = body.hip + HEM + 0.055
-	low = BOOT_TOP - 0.03
 	solids = []
 	inflate = body.v + body.n * 0.0085
 	inflate[arm[:len(inflate)] > 0.01] = [0, body.chest, 0]
 	solids.append((inflate, body.f))
 	for s in (1.0, -1.0):
 		own = body.cloud[(body.cloud[:, 0] * s > 0.0) & (body.cloud[:, 1] < body.hip) & (arm < 0.2)]
-
-		def ease(y):
-			# Fuller down the leg, gathered in where the boot starts.
-			full = 0.010 + 0.011 * (1.0 - smoothstep(body.knee, crotch, y)) + 0.003 * (1.0 - smoothstep(0.36, body.knee, y))
-			return 0.006 + (full - 0.006) * float(smoothstep(BOOT_TOP - 0.005, BOOT_TOP + 0.06, y))
-		v, f, = loft(own, 1, np.arange(low - 0.03, crotch + 0.05, 0.02), ease)
+		v, f, = loft(own, 1, np.arange(low - 0.03, crotch + 0.05, 0.02), lambda y: ease(y, crotch))
 		inner = v[:, 1] < crotch - 0.01
 		v[inner, 0] = s * np.maximum(v[inner, 0] * s, 0.0085)
 		solids.append((v, f))
@@ -87,22 +90,43 @@ def trousers(body):
 	w = smooth_values(body.weights_at(v), f, 10)
 	y = v[:, 1]
 	pins = np.maximum(smoothstep(body.hip + BELT - 0.03, body.hip + BELT, y), 1.0 - smoothstep(low + 0.02, low + 0.035, y))
-	grow = 0.024 + 0.05 * (1.0 - smoothstep(body.knee + 0.05, body.knee + 0.2, y))
-	v = hang(body, v, f, w, pins, grow, stiff=5.0)
-	v = smooth_values(v, f, 2)
+	grow = 0.024 + gather * (1.0 - smoothstep(body.knee + 0.05, body.knee + 0.2, y))
+	v = hang(body, v, f, w, pins, grow, stiff=stiff)
+	return smooth_values(v, f, 2), f, w
+
+
+def looking_round(body, s):
+	"""`round_leg(y, face)`: a `patch` ray looking out from the middle of the
+	leg, `face` degrees round from the outer side toward the front."""
+	cx, cz = body.leg_x * s, body.leg_z
+
+	def round_leg(y0, face):
+		def ray(u, h):
+			turn = np.radians(face) + u / 0.1
+			return np.array([cx, y0 + h, cz]), np.array([np.cos(turn) * s, 0.0, np.sin(turn)])
+		return ray
+	return round_leg
+
+
+def hung_over(body, shell, pieces):
+	"""What a top hangs over: the trousers and what is sewn round their waist."""
+	v, f, w = shell
+	over_ = [p for p in pieces[1:] if p.v[:, 1].min() > body.hip - 0.005]
+	uv, uf = make.joined([(v, f)] + [(p.v, p.f) for p in over_])
+	return uv, uf, np.vstack([w] + [p.w for p in over_])
+
+
+def trousers(body):
+	def ease(y, crotch):
+		# Fuller down the leg, gathered in where the boot starts.
+		full = 0.010 + 0.011 * (1.0 - smoothstep(body.knee, crotch, y)) + 0.003 * (1.0 - smoothstep(0.36, body.knee, y))
+		return 0.006 + (full - 0.006) * float(smoothstep(BOOT_TOP - 0.005, BOOT_TOP + 0.06, y))
+	v, f, w = leg_shell(body, BOOT_TOP - 0.03, ease)
 	flat = tree_of(v, f)
 	nv, nf, n = thinned(v, f, 3400)
 	pieces = [Piece(nv, nf, CLOTH, n=n)]
 	for s in (1.0, -1.0):
-		cx, cz = body.leg_x * s, body.leg_z
-
-		def round_leg(y0, face, lean=0.0):
-			# Looking out from the middle of the leg, `face` degrees round from
-			# the outer side toward the front.
-			def ray(u, h):
-				turn = np.radians(face) + u / 0.1
-				return np.array([cx, y0 + h, cz]), np.array([np.cos(turn) * s, 0.0, np.sin(turn)])
-			return ray
+		round_leg = looking_round(body, s)
 		# A big pocket on the outside of the thigh, its flap and its snaps.
 		at = body.knee + 0.17
 		pieces.append(patch(flat, round_leg(at, -4), (0.068, 0.088), 0.012, 0.008, CLOTH, puff=0.013, grid=(8, 8)))
@@ -128,10 +152,7 @@ def trousers(body):
 	# The shin inside the boot, for a boot that is only painted on.
 	pieces.append(kept(body, "PartLegs", lambda m: m[:, 1] < BOOT_TOP + 0.012, LEATHER))
 	follow(pieces, (v, f, w))
-	# What the jacket hangs over: the cloth, and the belt and its loops.
-	over_ = [p for p in pieces[1:] if p.v[:, 1].min() > body.hip - 0.005]
-	uv, uf = make.joined([(v, f)] + [(p.v, p.f) for p in over_])
-	return pieces, (uv, uf, np.vstack([w] + [p.w for p in over_]))
+	return pieces, hung_over(body, (v, f, w), pieces)
 
 
 def widest_ring(v, f, at, reach, count, start, axis=1):
@@ -179,22 +200,25 @@ def slice_ring(v, f, y, axis=1, choose=None):
 
 # --- Jacket -----------------------------------------------------------------
 
-def jacket(body, under):
+def top_shell(body, under, trunk_ease=0.013, blouse=0.016, sleeve_ease=0.012, stiff=6.0, wide_neck=0.0):
+	"""A top hung on the body over `under` (`hung_over`), its hem at the waist
+	and its sleeves to the wrist: (vertices, faces, weights), the hem's height,
+	the cuffs' reach, and the neck opening's middle and radius."""
 	arm = body.group(["UpperArm", "LowerArm", "Wrist"])
 	hem = body.hip + HEM
 	cuff = body.wrist - 0.03
 	trunk = body.cloud[(arm < 0.3) & (np.abs(body.cloud[:, 0]) < body.shoulder + 0.02)]
 	solids = [loft(trunk, 1, np.arange(hem - 0.04, body.chest + 0.03, 0.02),
-			lambda y: 0.013 + 0.015 * (1.0 - smoothstep(body.hip, body.chest, y)) * smoothstep(hem + 0.035, hem + 0.07, y)
+			lambda y: trunk_ease + 0.015 * (1.0 - smoothstep(body.hip, body.chest, y)) * smoothstep(hem + 0.035, hem + 0.07, y)
 			# Bloused over the hem, so it hangs from the back, not into the waist.
-			+ 0.016 * np.exp(-((y - hem - 0.08) / 0.04) ** 2))]
+			+ blouse * np.exp(-((y - hem - 0.08) / 0.04) ** 2))]
 	solids.append((body.v + body.n * 0.0115, body.f))
 	# Clear of what is worn under it.
 	solids.append((under[0] + normals_of(under[0], under[1]) * 0.0085, under[1]))
 	for s in (1.0, -1.0):
 		own = body.cloud[(arm > 0.6) & (body.cloud[:, 0] * s > 0)]
 		solids.append(loft(own, 0, np.arange(body.shoulder + 0.01, body.wrist + 0.03, 0.02) * s,
-				lambda x: 0.009 + 0.012 * smoothstep(body.shoulder, body.elbow, abs(x)) * (1.0 - smoothstep(body.elbow + 0.1, cuff - 0.01, abs(x)))))
+				lambda x: 0.009 + sleeve_ease * smoothstep(body.shoulder, body.elbow, abs(x)) * (1.0 - smoothstep(body.elbow + 0.1, cuff - 0.01, abs(x)))))
 	ob = union(solids, VOXEL, 6)
 	cut(ob, (0, hem, 0), (0, -1, 0))
 	cut(ob, (cuff, 0, 0), (1, 0, 0))
@@ -202,7 +226,7 @@ def jacket(body, under):
 	# Open round the neck: a ring a little wider than it.
 	near = body.cloud[(np.abs(body.cloud[:, 1] - body.neck - 0.055) < 0.012) & (np.abs(body.cloud[:, 0]) < 0.1)]
 	neck_z = (near[:, 2].min() + near[:, 2].max()) * 0.5
-	neck_r = np.abs(near[:, 0]).max() + 0.009
+	neck_r = np.abs(near[:, 0]).max() + 0.009 + wide_neck
 	v, f = mesh_arrays(ob.data)
 	v, f, _, _ = clip(v, f, normals_of(v, f), np.maximum(np.hypot(v[:, 0], v[:, 2] - neck_z) - neck_r, body.neck - 0.08 - v[:, 1]).clip(max=body.neck + 0.06 - v[:, 1]))
 	bpy.data.objects.remove(ob)
@@ -216,8 +240,13 @@ def jacket(body, under):
 	pins = np.maximum(pins, 1.0 - smoothstep(hem + 0.032, hem + 0.05, y))
 	sleeve = smoothstep(body.shoulder - 0.02, body.shoulder + 0.05, x)
 	grow = 0.024 + 0.045 * sleeve
-	v = hang(body, v, f, w, pins, grow, under=under, stiff=6.0, clear=0.004)
+	v = hang(body, v, f, w, pins, grow, under=under, stiff=stiff, clear=0.004)
 	v = smooth_values(v, f, 2)
+	return (v, f, w), hem, cuff, neck_z, neck_r
+
+
+def jacket(body, under):
+	(v, f, w), hem, cuff, neck_z, neck_r = top_shell(body, under)
 	flat = tree_of(v, f)
 	nv, nf, n = thinned(v, f, 4400)
 	pieces = [Piece(nv, nf, CLOTH, n=n)]
@@ -276,27 +305,31 @@ def jacket(body, under):
 		return np.array([body.shoulder + 0.125 + u, body.arm_y, body.arm_z]), np.array([0.0, np.cos(turn_), np.sin(turn_)])
 	pieces.append(patch(flat, sleeve_ray, (0.045, 0.038), 0.007, 0.005, CLOTH, puff=0.004, grid=(6, 5)))
 	pieces.append(patch(flat, lambda u, h: sleeve_ray(u - 0.036, h), (0.004, 0.032), 0.002, 0.0085, TRIM, grid=(2, 5), sink=0.0))
-	# What shows of the body: the hands, and a shirt at the neck.
-	pieces.append(kept(body, "PartBody", lambda m: np.abs(m[:, 0]) > cuff - 0.03, PACK))
+	pieces += showing(body, cuff, neck_z, neck_r)
+	follow(pieces, (v, f, w))
+	return pieces
+
+
+def showing(body, cuff, neck_z, neck_r):
+	"""What shows of the body: the hands, and a shirt at the neck."""
+	hands = kept(body, "PartBody", lambda m: np.abs(m[:, 0]) > cuff - 0.03, PACK)
 	shirt = kept(body, "PartBody", lambda m: (np.hypot(m[:, 0], m[:, 2] - neck_z) < neck_r + 0.05) & (m[:, 1] > body.neck - 0.1), SHIRT)
 	# Sunk away under the jacket, so it never comes through where a pack
 	# presses the cloth flat or a shoulder rolls.
 	under_it = smoothstep(neck_r - 0.012, neck_r + 0.012, np.hypot(shirt.v[:, 0], shirt.v[:, 2] - neck_z))
 	shirt.v = shirt.v - shirt.n * (0.014 * under_it)[:, None]
-	pieces.append(shirt)
-	follow(pieces, (v, f, w))
-	return pieces
+	return [hands, shirt]
 
 
-def collar(ring):
-	"""A stand-up collar, open a little at the front."""
+def collar(ring, shut=False, kind=SECOND):
+	"""A stand-up collar, open a little at the front unless `shut`."""
 	n = len(ring)
 	c = ring.mean(0)
 	out = ring - c
 	out[:, 1] = 0
 	out /= np.linalg.norm(out, axis=1, keepdims=True)
 	turn_ = np.arctan2(ring[:, 0] - c[0], ring[:, 2] - c[2])
-	opening = smoothstep(0.1, 0.55, np.abs(turn_))
+	opening = np.ones(n) if shut else smoothstep(0.1, 0.55, np.abs(turn_))
 	v, uv, f = [], [], []
 	rows = [(-0.016, 0.001), (-0.012, 0.0055), (0.012, 0.0065), (0.036, 0.009), (0.041, 0.007), (0.040, 0.002), (0.012, -0.001), (-0.016, -0.004)]
 	run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(ring, -1, 0) - ring, axis=1))])
@@ -322,19 +355,23 @@ def collar(ring):
 	if (n_[mid] * out[order]).sum() < 0:
 		f = f[:, ::-1]
 		n_ = -n_
-	return [Piece(v, f, SECOND, uv, n=n_, lift=0.004)]
+	return [Piece(v, f, kind, uv, n=n_, lift=0.004)]
 
 
 # --- Boots ------------------------------------------------------------------
 
-def boots(body):
+def boots(body, **how):
 	pieces = []
 	for s in (1.0, -1.0):
-		pieces += boot(body, s)
+		pieces += boot(body, s, **how)
 	return pieces
 
 
-def boot(body, s):
+def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER, LEATHER2, LACE), tongue=0.42, tread=True):
+	"""One boot, `reach` up the shin, laced through `rows` pairs of eyelets
+	from the top to `tongue` (radians) over the instep. `upper`: what it, its
+	caps and its laces are made of; without `tread` it has a trainer's sole."""
+	main, second, lace = upper
 	foot = body.parts["PartFeet"]
 	mine = foot["v"][:, 0] * s > 0
 	fv = foot["v"][mine]
@@ -345,7 +382,7 @@ def boot(body, s):
 	leg = body.cloud[(body.cloud[:, 0] * s > 0) & (body.cloud[:, 1] < 0.5) & (body.cloud[:, 1] > 0.06)]
 	ground = fv[:, 1].min()
 	# The upper: the foot's last and a shaft up the shin, in one.
-	shaft_v, shaft_f = loft(leg, 1, np.arange(0.085, BOOT_TOP + 0.03, 0.015), lambda y: 0.008 + 0.0035 * smoothstep(0.12, BOOT_TOP, y), span=0.012)
+	shaft_v, shaft_f = loft(leg, 1, np.arange(0.085, reach + 0.03, 0.015), lambda y: 0.008 + 0.0035 * smoothstep(0.12, reach, y), span=0.012)
 	last_v = fv + foot["n"][mine] * 0.0045
 	toe, heel = fv[:, 2].max(), fv[:, 2].min()
 	# A rounder, taller toe, and the ankle filled out.
@@ -355,7 +392,7 @@ def boot(body, s):
 	middle = instep.mean(0)
 	ankle = make.hull3(np.vstack([round_ankle, middle + (instep - middle) * 0.97]))
 	ob = union([(shaft_v, shaft_f), closed(last_v, ff), ankle], 0.006, 9)
-	cut(ob, (0, BOOT_TOP, 0), (0, 1, 0.12))
+	cut(ob, (0, reach, 0), (0, 1, 0.12))
 	cut(ob, (0, ground + 0.012, 0), (0, -1, 0))
 	largest_island(ob)
 	v, f = mesh_arrays(ob.data)
@@ -364,32 +401,31 @@ def boot(body, s):
 	pieces = []
 	# The toe cap and the heel in the second leather, cut along clean lines.
 	cap = toe - 0.058
-	nv, nf, n = thinned(v, f, 1000)
-	pieces.append(Piece(nv, nf, LEATHER, n=n))
+	nv, nf, n = thinned(v, f, count)
+	pieces.append(Piece(nv, nf, main, n=n))
 	middle = (fv[fv[:, 1] < 0.04][:, 0].min() + fv[fv[:, 1] < 0.04][:, 0].max()) * 0.5
-	pieces.append(over(nv, nf, n, lambda p: p[:, 2] - cap - 0.25 * (p[:, 0] - middle) ** 2 / 0.05, 0.0022, LEATHER2))
-	pieces.append(over(nv, nf, n, lambda p: 0.078 - np.hypot((p[:, 2] - heel) * 1.25, p[:, 1] - ground), 0.0022, LEATHER2))
+	pieces.append(over(nv, nf, n, lambda p: p[:, 2] - cap - 0.25 * (p[:, 0] - middle) ** 2 / 0.05, 0.0022, second))
+	pieces.append(over(nv, nf, n, lambda p: 0.078 - np.hypot((p[:, 2] - heel) * 1.25, p[:, 1] - ground), 0.0022, second))
 	# The sole: a midsole, then a tread cut into blocks, a heel behind the arch.
-	pieces += sole(fv, ground, s)
+	pieces += sole(fv, ground, tread)
 	# Up the front: a facing each side of the tongue, eyelets and laces.
-	bend = 0.128
+	bend = min(0.128, reach - 0.03)
 
 	def path(t):
 		"""Where to look from and which way, `t` metres down the front from the top."""
-		run = BOOT_TOP - 0.022 - t
+		run = reach - 0.022 - t
 		if run > bend:
 			return np.array([cx, run, cz]), np.array([0.0, 0.0, 1.0])
 		drop = (bend - run) / 0.105
 		return np.array([cx, bend, cz]), np.array([0.0, -np.sin(drop), np.cos(drop)])
-	length = BOOT_TOP - 0.022 - bend + 0.105 * 0.42
+	length = reach - 0.022 - bend + 0.105 * tongue
 
 	def beside(u, t):
 		o, way = path(t)
 		return o + np.array([u, 0, 0]) * 0.55, way + np.array([u * 4.5, 0, 0])
 	for side in (1.0, -1.0):
-		pieces.append(patch(flat, lambda u, h: beside(side * 0.021 + u, length * 0.5 - h), (0.0085, length * 0.5), 0.003, 0.0032, LEATHER2, grid=(2, 11),
+		pieces.append(patch(flat, lambda u, h: beside(side * 0.021 + u, length * 0.5 - h), (0.0085, length * 0.5), 0.003, 0.0032, second, grid=(2, 11),
 				turn_in=0.0018, taut=0))
-	rows = 7
 	eyes = []
 	for k in range(rows):
 		t = 0.008 + (length - 0.018) * k / (rows - 1)
@@ -411,20 +447,21 @@ def boot(body, s):
 			for q in np.linspace(0, 1, 4):
 				way = way_a * (1 - q) + way_b * q
 				line.append(a * (1 - q) + b * q + way * (0.0045 + (0.0075 + 0.002 * side) * np.sin(q * np.pi)))
-			pieces.append(tube(line, 0.0021, LACE, sides=3))
-	# A strap round the ankle, its buckle on the outside.
-	at = 0.158
-	ring = widest_ring(v, f, at, 0.01, 24, [s, 0, 0.35])
-	pieces.append(band(ring, [0, 1, 0], [(-0.0115, 0.0), (-0.0105, 0.0085), (0.0105, 0.0085), (0.0115, 0.0)], LEATHER2))
-	out = ring[0] - ring.mean(0)
-	out[1] = 0
-	out /= np.linalg.norm(out)
-	turned = [np.cross([0, 1, 0], out), [0, 1, 0], out]
-	pieces.append(box(ring[0] + out * 0.0105, turned, (0.012, 0.0145, 0.0028), METAL))
-	pieces.append(box(ring[0] + out * 0.0125, turned, (0.007, 0.0085, 0.0024), LEATHER2))
+			pieces.append(tube(line, 0.0021, lace, sides=3))
+	if strap:
+		# A strap round the ankle, its buckle on the outside.
+		at = 0.158
+		ring = widest_ring(v, f, at, 0.01, 24, [s, 0, 0.35])
+		pieces.append(band(ring, [0, 1, 0], [(-0.0115, 0.0), (-0.0105, 0.0085), (0.0105, 0.0085), (0.0115, 0.0)], second))
+		out = ring[0] - ring.mean(0)
+		out[1] = 0
+		out /= np.linalg.norm(out)
+		turned = [np.cross([0, 1, 0], out), [0, 1, 0], out]
+		pieces.append(box(ring[0] + out * 0.0105, turned, (0.012, 0.0145, 0.0028), METAL))
+		pieces.append(box(ring[0] + out * 0.0125, turned, (0.007, 0.0085, 0.0024), second))
 	# A padded top, turned in.
 	top = even_ring(v[edge_loop(v, f, lambda p: -p[1])], 1, 26, [0, 0, 1])
-	pieces.append(band(top, [0, 1, 0], [(-0.026, 0.0), (-0.022, 0.0045), (-0.008, 0.006), (0.004, 0.0045), (0.006, 0.0), (0.001, -0.0035), (-0.02, -0.004)], LEATHER2))
+	pieces.append(band(top, [0, 1, 0], [(-0.026, 0.0), (-0.022, 0.0045), (-0.008, 0.006), (0.004, 0.0045), (0.006, 0.0), (0.001, -0.0035), (-0.02, -0.004)], second))
 	# A loop at the back to pull it on by, in the trim colour.
 	back = top[13]
 	pieces.append(box(back + [0, -0.010, -0.0065], np.eye(3), (0.007, 0.018, 0.0022), TRIM))
@@ -473,29 +510,31 @@ def over(v, f, n, inside, thick, kind):
 	return Piece(v2, np.vstack([faces, np.array(skirt).reshape(-1, 3)]), kind, uv, n=np.vstack([pn, pn[rim]]), lift=thick)
 
 
-def sole(fv, ground, s):
+def sole(fv, ground, tread=True):
 	low = fv[fv[:, 1] < 0.045]
 	hull = make.hull2(low[:, [0, 2]])
 	c = np.array([(hull[:, 0].min() + hull[:, 0].max()) / 2, (hull[:, 1].min() + hull[:, 1].max()) / 2])
 	# Four corners to a tread block: its two, and the gap's two.
 	blocks = 15
 	count = blocks * 4
-	turn_ = (np.arange(blocks)[:, None] + np.array([0.0, 0.56, 0.64, 0.92])).reshape(-1) * 2 * np.pi / blocks
+	corners = np.array([0.0, 0.56, 0.64, 0.92]) if tread else np.arange(4) / 4.0
+	turn_ = (np.arange(blocks)[:, None] + corners).reshape(-1) * 2 * np.pi / blocks
 	even = np.linspace(0, 2 * np.pi, 48, endpoint=False)
 	evened = make.ray_hull(hull, c, even)
 	for _ in range(2):
 		evened = (np.roll(evened, 1) + 2 * evened + np.roll(evened, -1)) / 4
 	reach = np.interp(turn_, even, evened, period=2 * np.pi)
-	reach += 0.0045
+	# A trainer's stands out past the upper, which would show through it.
+	reach += 0.0045 if tread else 0.0115
 	way = np.stack([np.cos(turn_), np.sin(turn_)], 1)
 	ring = c + way * reach[:, None]
 	back, front = ring[:, 1].min(), ring[:, 1].max()
 	along = (ring[:, 1] - back) / (front - back)
 	# The arch: pinched in, and lifted off the ground in front of the heel.
-	arch = smoothstep(0.27, 0.32, along) * (1.0 - smoothstep(0.42, 0.56, along))
+	arch = smoothstep(0.27, 0.32, along) * (1.0 - smoothstep(0.42, 0.56, along)) * float(tread)
 	ring[:, 0] = c[0] + (ring[:, 0] - c[0]) * (1.0 - 0.10 * arch)
 	spring = 0.007 * smoothstep(0.8, 1.0, along)
-	block = np.array([0.0, 0.0, 1.0, 1.0] * blocks)
+	block = np.array([0.0, 0.0, 1.0, 1.0] * blocks) * float(tread)
 	rows = [(0.032, 0.9, 0), (0.0315, 1.02, 0), (0.0185, 1.045, 0), (0.0165, 1.02, 0), (0.0, 1.03, 1), (0.0, 0.84, 1), (0.002, 0.5, 2)]
 	v = []
 	for h, wide, cutin in rows:
@@ -526,6 +565,6 @@ def sole(fv, ground, s):
 	smooth = normals_of(v, f)[f].reshape(-1, 3)
 	hard = np.repeat(face, 3, 0)
 	n = np.where(((smooth * hard).sum(1) > 0.9)[:, None], smooth, hard)
-	piece = Piece(flat_v, flat_f, RUBBER, n=n, lift=0.003)
+	piece = Piece(flat_v, flat_f, RUBBER if tread else make.SOLE, n=n, lift=0.003)
 	piece.stiff = True
 	return [piece]

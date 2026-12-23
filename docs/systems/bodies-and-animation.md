@@ -974,10 +974,13 @@ date in the same PR.
 - Modelled clothes (`core/visual/clothes.gd`, December 2026). This
   replaces the earlier rule of one painted suit and no loose clothes: an
   outfit may now have a shape of its own, folds, hems, pockets, laces and
-  soles. It is a pilot of one outfit, "Field kit" (`Field`: a jacket,
-  cargo trousers and combat boots), on Builds A and B; the rest of the
-  wardrobe stays drawn until Caleb has judged it in play. While it is a
-  pilot it is a free starter outfit. Rules:
+  soles. Modelled so far (`Clothes.MODELLED`): "Field kit" on all four
+  builds (Caleb judged its pilot in play and said to go on), and the
+  free starter outfits Hoodie and Homesteader (Builds A and C), Rigger
+  (B and D) and Street (all four, `Casual_2` and `Casual`). The bought
+  outfits, Drifter and Scout stay drawn until they are modelled. Rules:
+  - A top ends at the waist, over the trousers' belt or waistband, never
+    down on the hips (Caleb's correction on the pilot): `field.py` `HEM`.
   - A modelled part takes the place of the body part it covers
     (`PartBody`, `PartLegs`, `PartFeet`): the body under it is not in the
     mesh, so skin can never come through, and a part stays one mesh and
@@ -995,17 +998,23 @@ date in the same PR.
     frame, whose plates are fitted to the body) and "strapped" (the jacket
     flat over the back and shoulders, under a pack or a flight rig).
     `ActorSkin._fit_clothes` picks one. Anything new worn over the body
-    must be checked against them:
+    must be checked against them. Under a frame, trim and reflective tape
+    go plain (`suit_under`), or they show between the plates as torn strips.
+    Check with:
     `tools/armor_fit/clip_check.tscn -- --clothes Field` for frames (a
     holster's thigh strap meets the cloth between the legs, which does not
     show), `--clothes-only worn` and `move` by eye.
   - Budget up close: 12,500 triangles for a top with its hands, 6,000 for
     trousers, 7,500 for boots, with coarser levels baked in
     (`tests/clothes_tests.gd`).
-  - Only for players for now: `Human.random` leaves modelled outfits out of
-    crowds. A build it is not made for (C and D) wears the outfit's
-    `SUIT_STYLES` line, so every modelled outfit still needs one, and lines
-    in `SUITS`, `SUIT_GEAR`, `BOOTS` and `HAIR`.
+  - Only for players for now: a look from `Human.random` or `for_name` (a
+    crowd's, a bot's) is marked "drawn" and wears the outfit's
+    `SUIT_STYLES` line, and `player_look` takes the mark off. So every
+    modelled outfit still needs that line, and lines in `SUITS`,
+    `SUIT_GEAR`, `BOOTS` and `HAIR`.
+  - What a new outfit is cut from is in `tools/clothes/field.py` (the
+    shells, boots and fits) and `starter.py` (bands, zips, strips, hood,
+    collars, trainers); a new one is a function that puts them together.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
     Make them again whenever the bodies, their weights or `suit_shape.gd`
     change. Compare with the drawn suit: `visual_check.tscn -- <dir>

@@ -2,8 +2,7 @@ extends RefCounted
 ## Checks for the modelled clothes (`Clothes`): every part a modelled outfit
 ## names is there, is one surface on the body's own skeleton within its
 ## triangle budget, is worn in place of the part it covers, closes up under
-## an armor frame and a flight rig, and is left out of crowds and of builds
-## it is not made for.
+## an armor frame and a flight rig, and is left out of crowds.
 
 const Human := preload("res://core/visual/human.gd")
 const Clothes := preload("res://core/visual/clothes.gd")
@@ -14,28 +13,31 @@ const MOST := {"body": 12500, "legs": 6000, "feet": 7500}
 static func run(t: Node) -> void:
 	print("Modelled clothes")
 	for outfit: String in Clothes.MODELLED:
-		t.check(Human.SUIT_STYLES.has(outfit) and Human.SUITS.has(outfit), "%s has a drawn style and colours for the other builds" % outfit)
+		t.check(Human.SUIT_STYLES.has(outfit) and Human.SUITS.has(outfit), "%s has a drawn style and colours for crowds" % outfit)
 		for build: String in Clothes.MODELLED[outfit]:
 			_check_meshes(t, outfit, build)
 			_check_worn(t, outfit, build)
 
-	var others := Human.BUILDS.filter(func(b: String) -> bool: return not Clothes.has("Field", b))
-	var drawn := true
-	for build: String in others:
-		var rig := Human.build(Look, Human.sanitize(_look(build, "Field")))
-		drawn = drawn and rig != null and not rig.find_children("Part*", "MeshInstance3D", true, false).any(Clothes.worn)
-		if rig != null:
-			rig.free()
-	t.check(drawn, "a build with no model wears the drawn style")
+	t.check(not Clothes.has("Farmer", "f") and not Clothes.has("Punk", "m"), "an outfit is modelled only for the builds it was made on")
+	for build: String in Human.BUILDS:
+		t.check(Human.STARTER[build].any(func(o: String) -> bool: return Clothes.has(o, build)), "build %s has modelled starter clothes" % build)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var plain := true
-	for i in 200:
-		var look := Human.random(rng)
-		for slot: String in Human.SLOTS:
-			plain = plain and not Clothes.MODELLED.has(look[slot])
-	t.check(plain, "a crowd's random looks stay drawn")
+	var dressed := true
+	for i in 12:
+		# Outfits that are modelled for the build: the mark is what keeps
+		# them drawn, also through the checks a look goes through.
+		var look := Human.sanitize(Human.random(rng, {"m": ["Farmer", "Casual_2"], "f": ["Worker", "Casual"]}))
+		var rig := Human.build(Look, look)
+		plain = plain and rig != null and not rig.find_children("Part*", "MeshInstance3D", true, false).any(Clothes.worn)
+		if rig != null:
+			rig.free()
+		var mine := Human.player_look(look)
+		dressed = dressed and not mine.has("drawn") and Clothes.dresses(mine, "body")
+	t.check(plain, "a crowd's and a bot's clothes stay drawn")
+	t.check(dressed, "the same look on a player is modelled")
 
 	await _check_fits(t)
 
@@ -86,7 +88,8 @@ static func _check_worn(t: Node, outfit: String, build: String) -> void:
 	if rig != null:
 		rig.free()
 	# One piece at a time, over drawn ones.
-	var mixed := Human.build(Look, Human.sanitize({"build": build, "legs": outfit}))
+	var other := "Beach" if build in ["m", "rm"] else "Adventurer"
+	var mixed := Human.build(Look, Human.sanitize({"build": build, "body": other, "legs": outfit, "feet": other}))
 	var only := mixed != null
 	for slot: String in Clothes.PARTS:
 		var part := mixed.find_child(Clothes.PARTS[slot], true, false) as MeshInstance3D if mixed != null else null
