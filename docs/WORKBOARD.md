@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-23: Armor redesigned to fit (Caleb's pick from Gemini's two looks): light and medium frames are plate carriers with angular plates and buckled straps, heavy ones hard shells, all laid close on the body on all four builds (`tests/armor_fit_tests.gd`). Rules in `docs/systems/gear.md`; pictures in the project folder `armor-redesign/`.
+- 2026-12-23: Armor redesigned to fit (Caleb's pick from Gemini's two looks): light and medium frames are plate carriers with angular plates and buckled straps, heavy ones hard shells, all laid close on the body on all four builds (`tests/armor_fit_tests.gd`), PR #708. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-redesign/`.
 - 2026-12-23: Armor that shows its hits, PR #703, merged (Caleb's pick from the armor review): plate and padding sounds, a break everyone near sees and hears, a visor stutter for the wearer, and marks, worn edges and ruined plates. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-review-2026-12/built/`.
 - 2026-12-23: More bought outfits modelled: Scout on all four builds, Sellsword and Envoy on Builds B and D (`tools/clothes/bought_more.py`). Still drawn: Drifter, Void suit, Warlord and Mystic. Pictures in the project folder `player-models/bought-outfits-2/`.
 - 2026-12-23: The first bought outfits modelled on all four builds: Trooper, Suit and Punk (`tools/clothes/bought.py`), PR #705. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `player-models/bought-outfits/`.
