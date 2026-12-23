@@ -4,9 +4,13 @@ extends RefCounted
 ## never swings or flips from one step to the next. The arm reaching for a
 ## guard by a bobbing chest once needed the fist rolled near a half turn,
 ## the roll flipped side to side each stride and the blade swung about
-## (`WeaponArm.forearm_roll_limit`, `roll_keep`).
+## (`WeaponArm.forearm_roll_limit`, `roll_keep`). A knife's fist, slowed in
+## turning over (`WeaponArm.roll_rate`), once lagged behind the stride's own
+## turn of the arm, but only at some points of the stance's sway, so it is
+## tried from all round it (`ActionPose.stance_beat`).
 
 const WEAPONS := ["knife_gutter", "blade_scrap", "axe_splitter", "hammer_breaker", "blade_arc", "spear_lancer"]
+const BEATS := 6
 
 
 static func run(t: Node) -> void:
@@ -47,6 +51,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 	var turned := 0.0
 	var off := 0.0
 	var blocking := true
+	var home := p.global_transform
 	for move: Vector2 in [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 1)]:
 		p.cmd.move = move
 		var last := Vector3.ZERO
@@ -59,6 +64,20 @@ static func _check_weapon(t: Node, id: String) -> void:
 				turned = maxf(turned, up.angle_to(last))
 				off = maxf(off, up.angle_to(wanted))
 			last = up
+	if id == "knife_gutter":
+		for k in BEATS:
+			pose.stance_beat = TAU * k / BEATS
+			p.cmd.move = Vector2.ZERO
+			p.global_transform = home
+			await t.frames(30)
+			p.cmd.move = Vector2(0, 1)
+			var last := Vector3.ZERO
+			for f in 45:
+				await t.frames(1)
+				var up := p.global_basis.orthonormalized().inverse() * holder.global_basis.y.normalized()
+				if f >= 12:
+					turned = maxf(turned, up.angle_to(last))
+				last = up
 	p.cmd.move = Vector2.ZERO
 	p.cmd.secondary = false
 	t.check(blocking, "%s: the guard stays up on the move" % id)
