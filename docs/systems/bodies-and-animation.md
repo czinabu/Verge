@@ -239,7 +239,11 @@ date in the same PR.
   out of the trunk as with a blade (`_keep_clear`), and a long gun's off hand holds its fore end
   ("ForeGrip") with the elbow bent: its shoulder comes forward round the
   collarbone until it reaches (`off_gun_reach`, up to
-  `gun_off_forth_steps`) before the gun is drawn in or the hand slides
+  `gun_off_forth_steps`, 23 degrees, as far as a real one does: let go to
+  57 it stood out in front of the chest and filled the first-person view,
+  Caleb's report, so `gun_fit_tests.gd` holds it under 26; a carry must
+  put the fore end where the off hand reaches it from there, by coming in
+  or turning further to the off side) before the gun is drawn in or the hand slides
   (`pull_before_slide`), never at the arm's full length
   (`_short_of_straight`, which flipped the elbow over), its pole eased in
   the actor's frame (`_steady_off_pole`). In the sights the weapon hand

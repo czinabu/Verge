@@ -98,7 +98,9 @@ static func _nothing_written(t: Node, root: String) -> void:
 	await _until(t, func() -> bool: return not link.is_up())
 	link.record_arena(ada, false)
 	var away: Dictionary = await link.sign_in_with({"method": "secret", "name": "Ada Vane", "secret": next})
-	await t.frames(2)
+	# The link writes it on a drawn frame, and after a long one several physics
+	# frames pass before the next, so counting those can look too early.
+	await _until(t, func() -> bool: return FileAccess.file_exists(link._kept_path()))
 	t.check(away.get("unanswered", false) and FileAccess.file_exists(link._kept_path()),
 			"with the service away a sign-in is not taken, and a result is kept in a file")
 	var kept := str(Marshalls.base64_to_variant(SafeFile.read(link._kept_path())))

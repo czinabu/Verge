@@ -26,7 +26,7 @@ const ROWS := [
 	["Lurker", "marsh", "lurker", "lurker", "", false],
 	["Brood Keeper", "marsh", "keeper", "brood_keeper", "", false],
 	["Broodling", "marsh", "broodling", "broodling", "", false],
-	["Grey Matriarch", "marsh", "stalker", "marsh_stalker", "matriarch", true],
+	["Grey Matriarch", "marsh", "stalker", "grey_matriarch", "matriarch", true],
 	["Rootmother", "marsh", "keeper", "brood_mother", "rootmother", true],
 	["Shellback Elder", "marsh", "shellback", "shellback_elder", "elder", true],
 	["Drowned Lurker", "marsh", "lurker", "drowned_lurker", "drowned", true],

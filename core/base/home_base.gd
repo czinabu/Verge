@@ -143,7 +143,7 @@ var lane_pop := 1.5
 ## its side for rigs that cannot climb, the gap is `course_gap` meters of
 ## open air to a second tower, and the sprint `course_sprint` meters on to
 ## the finish line. Touching the floor in the gap ends the run.
-var course_size := Vector3(30.0, 56.0, 88.0)
+var course_size := Vector3(30.0, 56.0, 112.0)
 var course_door := Vector3(-4.0, 2.4, 3.0)
 var course_tower := Vector3(6.0, 8.0, 6.0)
 var course_gap := 14.0
@@ -532,6 +532,8 @@ var course_rig := ""
 var course_last := ""
 var course_best := {}
 var course_board: Label3D
+## The flight drills down the yard's left side, and their lift (`FlightDrills`).
+var drills: FlightDrills
 var _course_prev_z := INF
 var _range_time := 0.0
 var stash: Array = []
@@ -1002,6 +1004,7 @@ func _build_static() -> void:
 	range_sign = null
 	course_board = null
 	course_stage = -1
+	drills = null
 	door = null
 	var before := {}
 	for child in get_children():
@@ -1271,6 +1274,8 @@ func _physics_process(delta: float) -> void:
 		target.cool(delta)
 	if not suited or player == null or not is_instance_valid(player):
 		return
+	if drills != null:
+		drills.tick(player, delta)
 	_tick_course(delta)
 	# Weapons are free only past the firing line, and never run dry there.
 	var on_range := in_range(to_local(player.global_position))
@@ -1637,6 +1642,11 @@ func _tick_course(delta: float) -> void:
 	var marks := course_marks()
 	var crossed: bool = _course_prev_z >= marks.start and lp.z < marks.start and in_course(lp)
 	_course_prev_z = lp.z
+	if drills != null and drills.running != "":
+		# A drill's run is its own, not the course's.
+		if course_stage >= 0:
+			_end_course("Run cancelled. Cross the start line to go again.")
+		return
 	if course_stage < 0:
 		if crossed:
 			course_stage = 0
@@ -4923,8 +4933,9 @@ func _build_course() -> void:
 	for stage: Array in [["CLIMB", marks.tower_a], ["GAP", (marks.tower_a + marks.tower_b) * 0.5],
 			["SPRINT", marks.tower_b - course_tower.z * 0.5 - course_sprint * 0.5]]:
 		var word := _label(stage[0], accent, 0.4)
-		word.position = Vector3(-w * 0.5 + 0.06, 3.0, stage[1])
-		word.rotation.y = PI / 2.0
+		# On the towers' side, over their tops: the drills have the other wall.
+		word.position = Vector3(w * 0.5 - 0.06, 10.5, stage[1])
+		word.rotation.y = -PI / 2.0
 		add_child(word)
 	var title := _label("FLIGHT COURSE", accent, 0.36)
 	# Over the door, on the range's side of its end wall.
@@ -4945,6 +4956,8 @@ func _build_course() -> void:
 	course_board.position = Vector3(0, 0, 0.02)
 	board.add_child(course_board)
 	_update_course_board()
+	drills = FlightDrills.new()
+	drills.setup(self, marks.start)
 	if Look.enabled:
 		for at_z: float in [marks.start, marks.tower_a, marks.tower_b, marks.finish]:
 			var light := Look.lamp(Color(0.85, 0.92, 1.0), 4.0, 22.0)

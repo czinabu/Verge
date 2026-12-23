@@ -1036,6 +1036,28 @@ func spend_stamina(amount: float) -> bool:
 	return true
 
 
+## Someone else's stamina as the server last said (0 to 1), below zero until
+## it has. Their own `stamina` here is only this machine's guess from their
+## presses, which hears of no guarded blow; it goes on deciding which of
+## their swings are played, and this is only shown.
+var stamina_seen := -1.0
+
+
+## How much of its stamina this body has left, 0 to 1, as everyone sees it.
+func stamina_share() -> float:
+	return stamina_seen if stamina_seen >= 0.0 else clampf(stamina / maxf(max_stamina, 0.01), 0.0, 1.0)
+
+
+## The stamina spent, as a state carries it (`ActorCommand.STATE_SPENT_MASK`).
+func spent_bits() -> int:
+	return roundi((1.0 - clampf(stamina / maxf(max_stamina, 0.01), 0.0, 1.0)) * 63.0) << ActorCommand.STATE_SPENT_SHIFT
+
+
+## The share of stamina left that a state's flags say.
+static func share_in(bits: int) -> float:
+	return 1.0 - float((bits & ActorCommand.STATE_SPENT_MASK) >> ActorCommand.STATE_SPENT_SHIFT) / 63.0
+
+
 func pause_stamina_regen() -> void:
 	_stamina_wait = maxf(_stamina_wait, 0.2)
 
