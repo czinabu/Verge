@@ -6,7 +6,7 @@ extends CanvasLayer
 ## (`visor`, the same `VisorHud` as out in a world, set up with
 ## `setup_base`). Everything else is in the room: a plate over each
 ## doorway names its room, and the gear you look at gets a tag in the world
-## saying what it is (`tag`).
+## saying what it is (`tag`), beside it and never over it.
 ##
 ## Load with `preload("res://core/ui/base_hud.gd")`.
 
@@ -30,9 +30,17 @@ var objective := ""
 ## on the line under the crosshair while nothing else is offered there.
 var tour_hint := ""
 
-## What the gear you look at is, its rarity, worth and description,
-## floating over it.
+## What the gear you look at is, its rarity, worth and description, on a
+## card beside it (`_place_tag`).
 var tag: Label3D
+## How far off the card is drawn at its built size: nearer or further it is
+## scaled, so its words are always as large on the screen.
+var tag_distance := 2.4
+## The gap between an item and its card, as a share of the distance to it.
+var tag_gap := 0.05
+## Which side of the item the card is on: 1 its right, -1 its left, 0 over it.
+var _tag_side := 1
+var _tag_of: HomeBase.Display
 
 var _prompt: Label
 ## Going through a portal (`Main._plunge`): no prompt over the way in.
@@ -79,11 +87,15 @@ func _ready() -> void:
 	tag.font_size = 40
 	tag.pixel_size = 0.0022
 	tag.outline_size = 10
-	tag.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tag.width = 420.0
-	tag.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	tag.width = 540.0
 	tag.no_depth_test = true
+	# It stands beside the item, not over a projector of its own.
+	tag.set_meta("holo_beam", false)
+	# Whatever stands next to the item is behind it: dark enough to read over.
+	tag.set_meta("holo_glass", 0.84)
+	tag.set_meta("holo_margin", 2.2)
 	tag.visible = false
 	tag.top_level = true
 	if base:
@@ -113,7 +125,7 @@ func describe(target: Interactable) -> Array[String]:
 	if display == null:
 		return [target.get_prompt(), ""]
 	var id := display.item_id
-	return [display.get_prompt(), "%s  ·  %s  ·  Worth %d\n%s" % [
+	return [display.get_prompt(), "%s  ·  %s  ·  Worth\u00a0%d\n%s" % [
 			BaseLayout.type_name(id), ItemDB.rarity_name(id), ItemDB.item_value(id), ItemDB.item_description(id)]]
 
 
@@ -195,7 +207,7 @@ func _update_wrist(delta: float) -> void:
 	wrist.show_weapons(weapon_ids, weapon_pick, true, delta)
 
 
-## Hangs the tag over the display you look at, or puts it away.
+## Opens the card beside the display you look at, or puts it away.
 func _show_tag(display: HomeBase.Display, text: String) -> void:
 	if tag == null or not is_instance_valid(tag) or not tag.is_inside_tree():
 		return
@@ -204,12 +216,74 @@ func _show_tag(display: HomeBase.Display, text: String) -> void:
 		base.focus(display if visible else null)
 	if display == null or text == "" or not visible:
 		tag.visible = false
+		_tag_of = null
 		return
-	var plate := display.get_node_or_null("Plate") as Node3D
-	var lift: float = float(plate.get_meta("tag_lift", 0.22)) if plate else 0.22
-	tag.global_position = display.to_global((plate.position if plate else Vector3(0, 1.0, 0)) + Vector3(0, lift, 0))
-	tag.text = text
+	if tag.text != text:
+		tag.text = text
+		if Look.enabled:
+			HoloText.fit_plate(tag)
+	if _tag_of != display:
+		_tag_of = display
+		_tag_side = 1
+	_place_tag(display)
 	tag.visible = true
+
+
+## Puts the card beside `display` as the camera sees it: on its right, on
+## its left where that would run off the screen, else over it. It stays on
+## the side it is on until it no longer fits there.
+func _place_tag(display: HomeBase.Display) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		tag.global_position = display.to_global(Vector3(1.0, 0, 0))
+		return
+	# All of it at a distance of 1 m from the eye, x to the right, y up.
+	var item := seen_box(camera, display)
+	if not item.has_area():
+		return
+	var scale := 1.0 / tag_distance
+	var card := (HoloText.words_size(tag) + Vector2(0.14, 0.08)) * scale
+	var view := get_viewport().get_visible_rect().size
+	var half := Vector2(0, tan(deg_to_rad(camera.fov * 0.5)))
+	half.x = half.y * view.x / maxf(view.y, 1.0)
+	if camera.keep_aspect == Camera3D.KEEP_WIDTH:
+		half = Vector2(half.y, half.y * view.y / maxf(view.x, 1.0))
+	half *= 0.96
+	var mid := item.get_center()
+	var places := {
+		1: Vector2(item.end.x + tag_gap + card.x * 0.5, mid.y),
+		-1: Vector2(item.position.x - tag_gap - card.x * 0.5, mid.y),
+		0: Vector2(mid.x, item.end.y + tag_gap + card.y * 0.5),
+	}
+	var room := half - card * 0.5
+	var fits := func(side: int) -> bool:
+		return absf(places[side].x) <= room.x and (side != 0 or absf(places[side].y) <= room.y)
+	if not fits.call(_tag_side):
+		for side: int in [1, -1, 0]:
+			if fits.call(side):
+				_tag_side = side
+				break
+	var at: Vector2 = places[_tag_side]
+	at = Vector2(clampf(at.x, -maxf(room.x, 0.0), maxf(room.x, 0.0)), clampf(at.y, -maxf(room.y, 0.0), maxf(room.y, 0.0)))
+	var away := maxf(-(camera.global_transform.affine_inverse() * display.global_position).z, 0.4)
+	tag.global_position = camera.global_transform * (Vector3(at.x, at.y, -1.0) * away)
+	tag.scale = Vector3.ONE * away * scale
+
+
+## The box round `display`'s hit box as `camera` sees it, at 1 m from the
+## eye (x to the right, y up). Empty with any of it behind the eye.
+static func seen_box(camera: Camera3D, display: HomeBase.Display) -> Rect2:
+	var size: Vector3 = display.get_meta("hit_box", Vector3.ONE)
+	var middle: Vector3 = display.get_meta("hit_at", Vector3.ZERO)
+	var to_eye := camera.global_transform.affine_inverse() * display.global_transform
+	var out := Rect2()
+	for i in 8:
+		var corner := to_eye * (middle + size * (Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1) - Vector3.ONE * 0.5))
+		if corner.z > -0.1:
+			corner.z = -0.1
+		var seen := Vector2(corner.x, corner.y) / -corner.z
+		out = Rect2(seen, Vector2.ZERO) if i == 0 else out.expand(seen)
+	return out
 
 
 func _exit_tree() -> void:

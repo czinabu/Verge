@@ -88,7 +88,7 @@ static func fit_plate(label: Label3D) -> void:
 	plate.visible = words.x > 0.0 and label.text.strip_edges() != ""
 	if not plate.visible:
 		return
-	var margin := plate_margin * (label.pixel_size / 0.01) * float(label.font_size) / 64.0
+	var margin := plate_margin * (label.pixel_size / 0.01) * float(label.font_size) / 64.0 * float(label.get_meta("holo_margin", 1.0))
 	var size := words + margin * 2.0
 	var beam := beam_length(label, size)
 	(plate.mesh as QuadMesh).size = Vector2(size.x, size.y + beam)
@@ -159,10 +159,13 @@ static func _add_plate(label: Label3D, colour: Color) -> void:
 	plate.material_override = _material(label.billboard, label.no_depth_test, label.double_sided)
 	var c := Color(colour.r / brightness, colour.g / brightness, colour.b / brightness, 1.0)
 	plate.set_instance_shader_parameter("tint", c)
+	# Darker (or clearer) glass than the rest, for a card read against clutter.
+	if label.has_meta("holo_glass"):
+		plate.set_instance_shader_parameter("glass", float(label.get_meta("holo_glass")))
 	# The words draw over their own plate.
 	plate.sorting_offset = -0.05
-	label.render_priority = maxi(label.render_priority, 1)
-	label.outline_render_priority = maxi(label.outline_render_priority, 0)
+	label.render_priority = maxi(label.render_priority, 4 if label.no_depth_test else 1)
+	label.outline_render_priority = maxi(label.outline_render_priority, 3 if label.no_depth_test else 0)
 	label.add_child(plate)
 
 
@@ -172,7 +175,8 @@ static func _material(billboard: int, no_depth: bool, both_sides: bool) -> Shade
 		return _materials[key]
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader_for(billboard, no_depth, both_sides)
-	mat.render_priority = -1
+	# One drawn through everything covers other words behind it too.
+	mat.render_priority = 2 if no_depth else -1
 	_materials[key] = mat
 	return mat
 
@@ -199,7 +203,7 @@ render_mode %s;
 instance uniform vec4 tint : source_color = vec4(0.3, 0.85, 1.0, 1.0);
 instance uniform vec2 plate_size = vec2(1.0, 0.4);
 instance uniform float beam = 0.0;
-uniform float glass = %.3f;
+instance uniform float glass = %.3f;
 uniform float beam_glow = %.3f;
 
 void vertex() {
@@ -230,17 +234,19 @@ void fragment() {
 		float px = max(fwidth(m.x), 0.0005);
 		// Soft dark glass, so the words stand out against any sky.
 		float alpha = glass * smoothstep(0.0, 0.08, edge);
-		vec3 colour = vec3(0.0, 0.02, 0.035) + tint.rgb * 0.08;
+		// The more solid the glass, the less of its own light it shows.
+		float lit = min(1.0, 0.25 / (glass * glass));
+		vec3 colour = vec3(0.0, 0.02, 0.035) + tint.rgb * 0.08 * lit;
 		// Light thrown up from the emitter, fading toward the top.
 		float low = 1.0 - m.y / max(plate_size.y, 0.001);
-		colour += tint.rgb * low * low * 0.12;
+		colour += tint.rgb * low * low * 0.12 * lit;
 		// Fine scanlines in screen space, the same thickness near and far.
 		float line = step(0.5, fract(FRAGCOORD.y * 0.333));
-		colour += tint.rgb * 0.09 * line;
+		colour += tint.rgb * 0.09 * line * lit;
 		// A slow bright sweep up the plate.
 		float sweep = fract(TIME * 0.18 - m.y / max(plate_size.y, 0.001));
 		float band = smoothstep(0.0, 0.06, sweep) * (1.0 - smoothstep(0.06, 0.12, sweep));
-		colour += tint.rgb * band * 0.16;
+		colour += tint.rgb * band * 0.16 * lit;
 		// A thin frame, corner brackets and the lit emitter edge along the bottom.
 		float frame = 1.0 - smoothstep(px, px * 2.5, edge);
 		float corner = step(min(to_edge.x, to_edge.y), 0.02) * step(max(to_edge.x, to_edge.y), min(0.14, plate_size.y * 0.3));
