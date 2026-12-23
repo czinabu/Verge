@@ -306,6 +306,13 @@ The view (each frame, on the main thread):
   and the one slow profiled run had 49 shots against 15 or 16. Whether the
   new cover makes bots shoot more was not settled. Count the shots before
   blaming a map for a slow tick.
+- Dec 2026, Frostline's other five huts and three strongpoint huts in the
+  landmark's bunker (5,528 triangles each, before Godot's own LODs), cloud
+  renderer, 320x180, the map with its bodies hidden, one still a view,
+  against main: a hut's front 668 draws against 679, down the valley 943
+  against 959, the Drift Post 317 against 323, from high up 723 against
+  725, the river mouth 752 against 745. Triangles up 0.3 to 1.1%. Frame
+  time was not measured.
 - Dec 2026, the Concourse, cloud renderer (`--hub-only`, the map alone).
   Market Row's 28 displays were 1,007 meshes, 929 casting shadows: the
   plaza view drew 3,099 calls, Market Row 2,399, the skyline 2,851. Baked

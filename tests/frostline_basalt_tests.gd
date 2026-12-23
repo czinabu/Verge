@@ -49,8 +49,38 @@ static func _models(t: Node) -> void:
 	for v in MapScript.STONES:
 		low = low and (map.call("_band_mesh", "stones_%d" % v) as Mesh).get_aabb().end.y < 0.5
 	t.check(low, "the loose stones are no higher than a step")
-	t.check(ResourceLoader.exists(MapScript.HUT_MODEL), "the landmark hut's model is there")
+	_hut_models(t)
 	map.free()
+
+
+## Every hut's model fits its solid boxes (`_add_hut`): no more than a hand's
+## breadth past the walls, as tall as they are, and the way in clear.
+static func _hut_models(t: Node) -> void:
+	for made: Array in [[MapScript.HUT_MODEL, 3.4], [MapScript.HUT_PLAIN_MODEL, 3.4], [MapScript.HUT_POST_MODEL, 4.2]]:
+		var file := String(made[0]).get_file()
+		var height: float = made[1]
+		var scene := load(made[0]) as PackedScene
+		t.check(scene != null, "%s is there" % file)
+		if scene == null:
+			continue
+		var model := scene.instantiate() as Node3D
+		var fits := true
+		var clear := true
+		var roof := 0.0
+		for found in model.find_children("*", "MeshInstance3D", true, false):
+			var shape := found as MeshInstance3D
+			var faces := shape.mesh.get_faces()
+			for i in range(0, faces.size(), 3):
+				var mid := shape.transform * ((faces[i] + faces[i + 1] + faces[i + 2]) / 3.0)
+				if mid.y < height:
+					fits = fits and (absf(mid.x) < 3.6 and mid.z > -3.1 and mid.z < 3.1 or mid.z > 3.1 and mid.y > 3.4)
+				if absf(mid.x) < 1.5 and mid.z < 3.0 and mid.z > -2.0 and mid.y < height + 0.3 and mid.y > height - 0.05:
+					roof = maxf(roof, mid.y)
+				if absf(mid.x) < 2.4 and mid.z > -1.3 and mid.y > 0.15 and mid.y < height - 0.45:
+					clear = false
+		t.check(fits and roof > height - 0.05, "%s sits over its walls, %.1f m tall" % [file, height])
+		t.check(clear, "%s leaves the way in and the floor clear" % file)
+		model.free()
 
 
 static func _map(t: Node) -> void:
@@ -83,6 +113,13 @@ static func _map(t: Node) -> void:
 		steps = steps and not hit.is_empty() and (hit["normal"] as Vector3).y > 0.8
 	t.check(heaps.size() > 6 and clear, "fallen rock heaps lie clear of the ramps (%d)" % heaps.size())
 	t.check(steps, "and are slopes you can walk up")
+	var huts: Array = map.get("_huts")
+	var open := huts.size() == MapScript.HUTS.size() + MapScript.POSTS.size()
+	for built: Dictionary in huts:
+		for rock: Dictionary in map.get("_rocks"):
+			var off: Vector3 = (rock["body"] as Node3D).global_position - (built["at"] as Vector3)
+			open = open and Vector2(off.x, off.z).length() >= MapScript.HUT_CLEAR
+	t.check(open, "no cover rock stands in a heater hut or its way in (%d huts)" % huts.size())
 	# The landmark: its lamp hangs past the shelf's edge, in sight of the floor.
 	var hut: Dictionary = MapScript.HUTS[0]
 	var at := MapScript.shelf_point(hut["z"], hut["side"])
