@@ -1011,6 +1011,8 @@ func _dress_gates(art: Node3D) -> void:
 			(glimpse.material_override as ShaderMaterial).set_shader_parameter("terrace", true)
 			portal.add_child(glimpse)
 			bay["glimpse"] = glimpse
+			# A gate is a great portal, always open: a deeper hum than a ring's.
+			PortalSound.standing(portal, Vector3(0, 2.0, -1.74), 18.0, -14.0, 0.75)
 			# The greybox's lit sheet would stand in front of the glimpse
 			# while you are in the gate: the glimpse brightens instead.
 			var sheet := portal.get_node_or_null("Lit/Sheet")

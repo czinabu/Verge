@@ -395,11 +395,15 @@ const CHIP_PIECES := ["chip_charge", "chip_blink", "chip_barrier", "chip_barrier
 ## each one file played as it is.
 const RELIC_PIECES := ["relic_open", "relic_rewind", "relic_cloak_on", "relic_cloak_off", "relic_overclock",
 		"relic_burnout", "relic_bloom", "relic_ready"]
+## The portals' sounds (`PortalSound`, `Main._plunge`, made by
+## `make_portal_sounds.py`), each one file played as it is; the hum of an
+## open one, "portal_hum", is a loop.
+const PORTAL_PIECES := ["portal_open", "portal_through", "portal_close", "portal_snap"]
 ## Seconds before a world's piece first plays (a random span), so it is
 ## heard early in a stay, not only after the first long gap.
 const MUSIC_FIRST := Vector2(25.0, 70.0)
 const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold", "music_plaza", "skid",
-		"emote_dance", "crowd_murmur"]
+		"emote_dance", "crowd_murmur", "portal_hum"]
 ## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
 ## played at random. One with the name of a synthesized voice replaces it
 ## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
@@ -468,7 +472,7 @@ func _load_world_sounds() -> void:
 			takes.add_stream(-1, load(take))
 		if takes.streams_count > 0:
 			_streams[voice] = takes
-	for piece: String in WORLD_PIECES + CHIP_PIECES + RELIC_PIECES:
+	for piece: String in WORLD_PIECES + CHIP_PIECES + RELIC_PIECES + PORTAL_PIECES:
 		var at: String = WORLD_DIR + piece + ".ogg"
 		if ResourceLoader.exists(at):
 			var once := load(at) as AudioStream
@@ -629,6 +633,8 @@ func _on_node_added(node: Node) -> void:
 		(node as BaseButton).pressed.connect(play.bind("ui_tap", null, -12.0))
 	elif node is Actor:
 		_attach_when_ready.call_deferred(node.get_instance_id(), "Footsteps")
+	elif node is Portal:
+		_attach_when_ready.call_deferred(node.get_instance_id(), "PortalSound")
 	elif node is CharacterBody3D and node.get_script() != null \
 			and node.get_script().resource_path == Look.VEHICLE_SCRIPT:
 		_attach_when_ready.call_deferred(node.get_instance_id(), "EngineSound")
@@ -638,7 +644,14 @@ func _attach_when_ready(id: int, what: String) -> void:
 	var node := instance_from_id(id) as Node3D
 	if node == null or not node.is_inside_tree() or node.has_node(what):
 		return
-	var sound: Node3D = Footsteps.new() if what == "Footsteps" else EngineSound.new()
+	var sound: Node3D
+	match what:
+		"Footsteps":
+			sound = Footsteps.new()
+		"PortalSound":
+			sound = PortalSound.new()
+		_:
+			sound = EngineSound.new()
 	sound.name = what
 	node.add_child(sound)
 
