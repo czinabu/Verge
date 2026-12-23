@@ -3719,8 +3719,9 @@ Measured by `tests/boots_technique_tests.gd` over 550 m on a Mk1: 24.4 s
 against 28.9 held on flat ground and 23.2 against 27.4 over rolling hills,
 where hammering the keys gains 7 to 8%. A Mk3 flown well takes 23.3 and
 22.2 s, from its extra charges and stronger dash; windows and top speed are
-the same at every tier. The 25 m/s top is under a bike's boost, so whether a
-flier may pass a bike is still Caleb's open question.
+the same at every tier. A skilled flier may pass a cruising bike for a few
+seconds (Caleb's call, 23 December 2026), on any rig; across a map the bikes
+stay faster.
 
 ### Cruising (Caleb's call)
 

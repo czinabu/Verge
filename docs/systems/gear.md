@@ -334,7 +334,8 @@ date in the same PR.
     last one gives a dash less speed, and a kick less of what passes the
     cruise. Refused presses count, so mashing stays weak. Lift, the graze
     window and a kick's push from slow are never cut.
-  The cap is under a bike's cruise on purpose; raising it is Caleb's call.
+  Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
+  seconds, but bikes stay faster across a map (Caleb's call).
 - Each rig flies with its own style (Caleb's style pass): the jetpack a
   heavy gunship, the boots a skater and free-runner, the wings a bird of
   prey. Gameplay, simulated from the command like the rest: a wing swoop
