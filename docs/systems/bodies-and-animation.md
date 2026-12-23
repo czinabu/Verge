@@ -273,8 +273,12 @@ date in the same PR.
   `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
   moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`;
   not while the gun is looked over, which shows it close on purpose).
-  Crouched, the carry comes out and up with the head (`carry_crouch_long`)
-  so it stays in the view. `gun_hold_tests.gd` keeps a carried rifle and
+  Crouched, the carry turns most of the way ahead, the stock in by the
+  gun shoulder and the muzzle a little down (`carry_crouch_long`,
+  `carry_crouch_sidearm` and their turns), still in the view and off the
+  face; and the spots the elbows reach toward come down with the chest and
+  in over the knees (`WeaponArm._lower_elbows`, also in a slide). Set at
+  standing height they winged both elbows out level with the shoulders. `gun_hold_tests.gd` keeps a carried rifle and
   sidearm off the head in every move (not yet in a slide, or for the
   heavy weapons, whose bulky boxes the check cannot judge).
   `_check_hip_after_aim_tap` measures the steadiness, and
