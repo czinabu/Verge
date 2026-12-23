@@ -27,6 +27,13 @@ to date in the same PR.
   a gun's readout, the emote wheel, a speech panel or the title screen keeps
   its own look. A screen-sized marker (`fixed_size`) gets the words only.
 
+- Names of things on show are not holograms: they are printed on a plate
+  fixed to what holds the thing (`HomeBase._name_tag`, home-base.md "Names
+  and cards"). A hologram is for what a machine projects.
+- A card read against clutter takes darker glass (meta `holo_glass`, 0 to 1;
+  the more solid, the less it glows) and more room round its words (meta
+  `holo_margin`, a multiple), as the base's item card does.
+
 ## Cost
 
 - One shared shader, one material per billboard mode, depth test and

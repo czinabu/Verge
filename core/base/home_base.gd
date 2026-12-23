@@ -3950,8 +3950,9 @@ func _den_whole() -> void:
 	_den_right_wall(wall)
 	_den_seats()
 	for at: Vector3 in DEN_PLANTS:
-		_lounge_solid(Vector3(0.7, 1.7, 0.7), at + Vector3(0, 0.85, 0))
-		if not _kit_piece("lounge_den_plant", _spot(at, 0.0), null, _lounge_root):
+		if _kit_piece("lounge_den_plant", _spot(at, 0.0), null, _lounge_root):
+			_lounge_solid(Vector3(0.7, 1.7, 0.7), at + Vector3(0, 0.85, 0))
+		else:
 			_lounge_plant(at, 1.0)
 
 
@@ -4231,6 +4232,7 @@ func _lounge_lamp(at: Vector3) -> void:
 
 ## A potted plant: a pot and a spray of blades.
 func _lounge_plant(at: Vector3, scale: float) -> void:
+	_lounge_solid(Vector3(0.7, 1.15, 0.7) * scale, at + Vector3(0, 0.575 * scale, 0))
 	_lounge_round(0.22 * scale, 0.45 * scale, at + Vector3(0, 0.225 * scale, 0), Color(0.2, 0.19, 0.18))
 	var leaf := Color(0.2, 0.45, 0.22)
 	for k in 12:
@@ -6341,6 +6343,71 @@ func _near_only(label: Label3D, reach: float) -> void:
 	label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 
+## How tall a line on a name tag is, and how far off a tag's words and the
+## tag itself are drawn.
+const TAG_LINE := 0.085
+const TAG_WORDS_RANGE := 5.0
+const TAG_RANGE := 9.0
+
+
+## An item's name on a small dark plate fixed to what it hangs from or
+## stands on, its left edge in the item's rarity colour: printed words,
+## never a hologram hanging in the air (Caleb's pick, December 2026). `tag`
+## places it in `display`'s space: "at" its bottom edge's middle (its top
+## edge's with "down", its lower left corner with "corner"), "wide" the most
+## room it may take (longer names print smaller), "lean" how far it tips
+## back to be read from above, in degrees, "post" the height its stake
+## starts from, "arm" how far behind it the wall it is held off is, and "upright" to stand level under a display that is turned
+## on its side. Returns the words ("Plate"); the plate is "NameTag".
+func _name_tag(display: Display, text: String, color: Color, tag: Dictionary) -> Label3D:
+	var words := _label(text, Color(0.9, 0.92, 0.94), TAG_LINE)
+	words.name = "Plate"
+	words.outline_size = 0
+	# Printed, so not dressed as a hologram (`HoloText`).
+	words.set_meta("holo", false)
+	words.line_spacing = -8.0
+	var room := 0.035
+	var size := HoloText.words_size(words)
+	var fit := minf(1.0, (float(tag["wide"]) - room * 2.0) / maxf(size.x, 0.01))
+	words.pixel_size *= fit
+	size = size * fit + Vector2(room * 2.0, 0.02)
+	var lean := Basis(Vector3.RIGHT, -deg_to_rad(float(tag.get("lean", 0.0))))
+	var middle := Vector3(0, size.y * (-0.5 if tag.has("down") else 0.5), 0)
+	if tag.has("corner"):
+		middle.x = size.x * 0.5
+	var at := Transform3D(Basis.IDENTITY, tag["at"])
+	if tag.has("upright"):
+		at = Transform3D(Basis(Vector3.BACK, -PI / 2.0), Vector3.ZERO) * at
+	var plate := Node3D.new()
+	plate.name = "NameTag"
+	plate.transform = at * Transform3D(lean, lean * middle)
+	plate.add_child(_part(Vector3(size.x, size.y, 0.012), Vector3.ZERO, Color(0.055, 0.06, 0.07)))
+	plate.add_child(_part(Vector3(0.012, size.y, 0.016), Vector3(-size.x * 0.5 + 0.006, 0, 0), color, true))
+	if tag.has("post"):
+		var foot := float(tag["post"])
+		var high := float((tag["at"] as Vector3).y) + 0.03 - foot
+		var post := _part(Vector3(0.025, high, 0.025), Vector3.ZERO, Color(0.16, 0.165, 0.175))
+		post.transform = plate.transform.affine_inverse() * Transform3D(Basis.IDENTITY,
+				Vector3(tag["at"].x, foot + high * 0.5, tag["at"].z - 0.03))
+		plate.add_child(post)
+	if tag.has("arm"):
+		var reach := float(tag["arm"])
+		for side: float in [-1.0, 1.0]:
+			var arm := _part(Vector3(0.015, 0.03, reach), Vector3.ZERO, Color(0.16, 0.165, 0.175))
+			arm.transform = plate.transform.affine_inverse() * Transform3D(Basis.IDENTITY,
+					plate.position + Vector3(side * (size.x * 0.5 - 0.03), 0, -reach * 0.5 - 0.012))
+			plate.add_child(arm)
+	for piece: MeshInstance3D in plate.get_children():
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.visibility_range_end = TAG_RANGE
+	display.add_child(plate)
+	words.transform = plate.transform * Transform3D(Basis.IDENTITY, Vector3(0.004, 0, 0.0075))
+	# Read once you walk up to the item, not from across the room.
+	_near_only(words, TAG_WORDS_RANGE)
+	display.add_child(words)
+	return words
+
+
 ## Builds the greybox model, hit box and name plate for one display.
 func _fill(display: Display) -> void:
 	var id := display.item_id
@@ -6349,8 +6416,9 @@ func _fill(display: Display) -> void:
 	model.name = "Model"
 	var box := Vector3(1.0, 1.0, 0.6)
 	var box_at := Vector3.ZERO
-	var plate_at := Vector3(0, -0.55, 0.12)
-	var plate_size := 0.13
+	# Its name tag (`_name_tag`): leaning on the front of the tray it stands
+	# on, over any lip its shelf has, unless its kind says otherwise.
+	var tag := {"at": Vector3(0, -0.27, 0.21), "wide": 0.76, "lean": 25.0}
 	# Where the lit bar under what you have on goes: on the edge of what the
 	# item stands on or hangs from, never in the air.
 	var mark_at := Vector3(0, -0.3, 0.25)
@@ -6372,10 +6440,13 @@ func _fill(display: Display) -> void:
 			for x: float in ([-0.15, 0.15] if small else [-0.3, 0.3]):
 				display.add_child(_part(Vector3(0.05, 0.05, 0.3), Vector3(x, -0.18, 0.05), Color(0.2, 0.2, 0.22)))
 			box = Vector3(0.8, 0.7, 0.6) if small else Vector3(1.8, 1.0, 0.6)
-			plate_at = Vector3(0, -0.45, 0.12) if small else Vector3(0, -0.6, 0.12)
-			if small and room_style("armory") == "gallery":
-				# Side by side on the table: names that fit their panels.
-				plate_size = 0.075
+			# On the board: under a sidearm's panel, in the lower corner of a
+			# long gun's, clear of its magazine.
+			tag = {"at": Vector3(0, -0.365, -0.1), "wide": 0.98, "down": true} if small \
+					else {"at": Vector3(-0.88, -0.455, -0.095), "wide": 1.1, "corner": true}
+			if display.kind == "rack_guns" and room_style("armory") == "gallery":
+				# At the foot of its glass case, whichever way the gun is turned.
+				tag = {"at": Vector3(0, -1.0, 0.2), "wide": 0.68, "lean": 30.0, "upright": true}
 			_build_mount(display, Vector2(1.0, 0.62) if small else Vector2(1.82, 1.05), Vector3(0, 0, 0.0), color)
 			mark_at = Vector3(0, -0.345, -0.11) if small else Vector3(0, -0.56, -0.11)
 			mark_wide = 1.04 if small else 1.86
@@ -6396,7 +6467,8 @@ func _fill(display: Display) -> void:
 			model.position = Vector3(0, -0.5, 0.12)
 			box = Vector3(0.95, 2.2, 0.6)
 			box_at = Vector3(0, 0.3, 0)
-			plate_at = Vector3(0, 1.6, 0.12)
+			# Held out in front of the handle, which would run across it.
+			tag = {"at": Vector3(0, -0.79, 0.3), "wide": 0.74, "lean": 20.0, "arm": 0.4}
 			_build_mount(display, Vector2(0.8, 2.3), Vector3(0, 0.3, 0.0), color)
 			mark_at = Vector3(0, -0.885, -0.11)
 			mark_wide = 0.84
@@ -6405,10 +6477,7 @@ func _fill(display: Display) -> void:
 			_build_swatch(display, id)
 			box = Vector3(1.2, 2.0, 1.0)
 			box_at = Vector3(0, 1.0, 0)
-			# Low in front of the stand's feet: the helmet shelf stands right
-			# over it (its own name plate and bar there), so a plate up at
-			# head height would merge with those.
-			plate_at = Vector3(0, 0.5, 0.7)
+			tag = {"at": Vector3(0, 0.42, 0.42), "wide": 0.8, "lean": 35.0, "post": 0.03}
 			mark_at = Vector3(0, 0.015, 0.47)
 			mark_wide = 0.5
 		"helmet_shelf":
@@ -6425,15 +6494,15 @@ func _fill(display: Display) -> void:
 			# A cubby's width: aim anywhere in it.
 			box = Vector3(0.95, 0.8, 0.55)
 			box_at = Vector3(0, 0.05, 0.1)
-			plate_at = Vector3(0, -0.36, 0.38)
-			plate_size = 0.09
+			# A locker's lit shelf edge stands before the bracket's: under it.
+			tag = {"at": Vector3(0, -0.29 if room_style("gear") == "lockers" else -0.2, 0.335), "wide": 0.8, "down": true}
 			mark_at = Vector3(0, -0.2, 0.335)
 		"rig_stand":
 			_build_rig(model, id, color)
 			_build_trail_swatch(display)
 			box = Vector3(1.2, 2.0, 1.0)
 			box_at = Vector3(0, 1.0, 0)
-			plate_at = Vector3(0, 2.25, 0)
+			tag = {"at": Vector3(0, 0.42, 0.42), "wide": 0.8, "lean": 35.0, "post": 0.03}
 			mark_at = Vector3(0, 0.03, 0.55)
 			mark_wide = 0.8
 		"chip_case":
@@ -6442,9 +6511,7 @@ func _fill(display: Display) -> void:
 			chip.rotation.z = PI / 4.0
 			model.add_child(chip)
 			box = Vector3(0.7, 0.8, 0.6)
-			# Over the counter's glass, not cut through by it.
-			plate_at = Vector3(0, 0.56, 0)
-			plate_size = 0.09
+			tag = {"at": Vector3(0, -0.255, 0.2), "wide": 0.6, "lean": 40.0}
 			mark_at = Vector3(0, -0.3, 0.262)
 			mark_wide = 0.44
 		"pack_hooks":
@@ -6458,8 +6525,7 @@ func _fill(display: Display) -> void:
 			model.add_child(pack)
 			box = Vector3(0.6, 0.8, 0.5)
 			box_at = Vector3(0, 0.05, 0.2)
-			plate_at = Vector3(0, -0.45, 0.35)
-			plate_size = 0.09
+			tag = {"at": Vector3(0, -0.5, 0.03), "wide": 0.6, "down": true}
 			mark_at = Vector3(0, 0.42, 0.02)
 			mark_wide = 0.3
 		"artifact_case":
@@ -6470,8 +6536,7 @@ func _fill(display: Display) -> void:
 			core.name = "Core"
 			model.add_child(core)
 			box = Vector3(0.7, 0.8, 0.6)
-			plate_at = Vector3(0, 0.56, 0)
-			plate_size = 0.09
+			tag = {"at": Vector3(0, -0.255, 0.2), "wide": 0.6, "lean": 40.0}
 			mark_at = Vector3(0, -0.3, 0.262)
 			mark_wide = 0.44
 		"bay":
@@ -6496,7 +6561,11 @@ func _fill(display: Display) -> void:
 				_bay_plate(display)
 			box = Vector3(1.2, 1.4, 2.4)
 			box_at = Vector3(0, 0.7, 0)
-			plate_at = Vector3(0, 1.75, 0)
+			# On a stake at the vehicle's nose, or on the front of the deck it
+			# is up on.
+			tag = {"at": Vector3(0, 0.45, 1.75), "wide": 1.0, "lean": 35.0, "post": 0.0}
+			if display.position.y > 1.0:
+				tag = {"at": Vector3(0, -0.07, 1.56), "wide": 1.4, "down": true}
 			mark_at = Vector3(0, 0.03, 1.6)
 			mark_wide = 1.2
 		_:
@@ -6509,7 +6578,6 @@ func _fill(display: Display) -> void:
 			if Look.enabled:
 				Look.merge_pieces(model, false, true)
 			box = Vector3(0.85, 0.8, 0.6)
-			plate_at = Vector3(0, 0.45, 0)
 	display.add_child(model)
 	_add_collision(display, box, box_at)
 	# What `focus` frames when this is aimed at.
@@ -6522,17 +6590,11 @@ func _fill(display: Display) -> void:
 		text += "\nON THE BENCH"
 	elif display.equipped:
 		text += "\nEQUIPPED"
-	var plate := _label(text, color, plate_size)
-	# A name shows once you walk up to the item, not from across the room.
-	_near_only(plate, 5.0)
-	plate.name = "Plate"
-	plate.position = plate_at
-	# How far over the plate's middle its hover tag hangs: clear of every
-	# line of it, so the two never merge (`BaseHud._show_tag`).
-	plate.set_meta("tag_lift", 0.12 + plate_size * 0.55 * float(text.count("\n") + 1))
-	display.add_child(plate)
+	var plate := _name_tag(display, text, color, tag)
 	# A bay's own plate names what is parked there: once is enough.
-	plate.visible = not display.has_node("BayPlate")
+	if display.has_node("BayPlate"):
+		plate.visible = false
+		(display.get_node("NameTag") as Node3D).visible = false
 	if display.equipped:
 		# A lit bar under whatever you are taking on your next run.
 		var bar := _part(Vector3(mark_wide, 0.025, 0.03), mark_at, Color(1.0, 0.62, 0.22), true)

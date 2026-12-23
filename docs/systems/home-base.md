@@ -134,7 +134,7 @@ date in the same PR.
   Picking things out: every display keeps its hit box (`hit_box`,
   `hit_at`, a cubby's width for a helmet), and the one the player aims at
   gets lit corners round that box (`HomeBase.focus`, one frame moved to
-  it, asked by `BaseHud._show_tag`) and the card over it says what it is
+  it, asked by `BaseHud._show_tag`) and the card beside it says what it is
   (`BaseLayout.type_name`), its rarity, worth and description. The long
   guns on show hang by class, rifles, SMGs, shotguns then marksman rifles
   (`BaseLayout.gun_class`), once the dearest have won their spots.
@@ -431,6 +431,24 @@ whole|small|starter`, `--rooms`, `--style <n>`, `--shapes` and `--tag`.
 `test_runner.tscn -- --only base_layouts --map` prints each room's floor and
 how easily each thing in it is reached.
 
+## Names and cards
+
+Caleb's pick (December 2026): no words hang in the air round the items.
+
+- An item's name is printed on a small dark plate, its left edge in the
+  rarity colour, fixed to what holds the item (`_name_tag`): leaning on a
+  tray's front, on a gun's board, on a stake before a stand or a vehicle, on
+  a lifted deck's front edge. `_fill` says where for each kind (`tag`); a new
+  kind says its own. A long name is printed smaller to fit, never wider than
+  its place. The words are not a hologram (meta `holo` false).
+- What an item is and does is on one card, opened only for the item you aim
+  at (`BaseHud._place_tag`): on its right as you see it, on its left where
+  the screen ends, else over it, never across the item. Its words are as
+  large on the screen near or far.
+- `tests/item_tags_tests.gd` checks both in every style. Pictures:
+  `visual_check.tscn -- <dir> --item-tags-only`, with `--kind`, `--set 0..2`
+  and `--small`.
+
 ## The finish of a room
 
 - Walls, floors and ceilings are kept steel: `FINISH_LOOKS` turns the
@@ -451,7 +469,7 @@ how easily each thing in it is reached.
   their grip (`Look._centre_across`).
 - The lit bar under what you have on (`EquippedMark`) sits on the edge of
   its panel, tray or plinth, never in the air. A vehicle with a bay plate
-  shows no floating name as well.
+  shows no name tag as well.
 - Every station's screen at rest is the same dark glass with a line of its
   colour, its name and what it is for (`_idle_face`). Words over a lit
   surface get dark glass of their own (the war table's `HeaderPlate`,
