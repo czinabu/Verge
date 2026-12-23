@@ -239,7 +239,8 @@ date in the same PR.
   weight comes in and out turning the short way it started
   (`MeleeClips._toward`), so an arm half way round never swaps sides. The
   edge turns to lead the cut quickly but not in one frame
-  (`WeaponArm.clip_lead_rate`). Timing is the weapon's: none of this
+  (`WeaponArm.clip_lead_rate`), and only as far as the tip travels across
+  the blade (`clip_lead_across`): a thrust has no leading edge. Timing is the weapon's: none of this
   changes when a blow lands, cancels or can be parried.
 - A beast's attack is the same kind of clip, keyed on the walking
   skeleton every beast rides (`tools/blender/creatures/attacks.py`,
