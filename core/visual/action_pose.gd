@@ -162,6 +162,9 @@ var _bind_fix := Vector3.ZERO
 ##             sweeps out in front of the body, in view from the eyes.
 ##   "turns"   the shoulder turn and lean (x toward the actor's left, y
 ##             backward) at the windup and at the end, the hips driving it.
+##             A technique may give a string's ending a swing of its own,
+##             "opener" or "finish" (`MeleeWeapon.ending`); without one the
+##             opener is a side heavy and the finish the middle one.
 ##   "guards"  for each side a guard covers, [hand, blade, edge]: the
 ##             weapon held across that side in front of the body, where
 ##             the eyes see it.
@@ -243,11 +246,18 @@ var techniques := {
 				[Vector3(-0.2, 0.12, -0.36), Vector3(0.0, 0.4, -0.92)],
 				[Vector3(-0.22, -0.3, -0.18), Vector3(0.0, -0.75, -0.66)],
 			],
+			# Brought down over the guard and hauled back in on the beard.
+			"finish": [
+				[Vector3(-0.06, 0.62, 0.22), Vector3(0.08, 0.35, 0.93)],
+				[Vector3(-0.2, 0.2, -0.42), Vector3(0.0, 0.3, -0.95)],
+				[Vector3(-0.12, -0.22, 0.04), Vector3(-0.05, -0.1, -0.99)],
+			],
 		},
 		"turns": {
 			D_RIGHT: [Vector2(-0.55, 0.2), Vector2(0.55, -0.32)],
 			D_LEFT: [Vector2(0.5, 0.2), Vector2(-0.55, -0.32)],
 			D_OVERHEAD: [Vector2(-0.1, 0.3), Vector2(0.05, -0.48)],
+			"finish": [Vector2(-0.15, 0.3), Vector2(-0.4, -0.1)],
 		},
 		"guards": {
 			D_RIGHT: [Vector3(-0.1, 0.16, -0.16), Vector3(0.1, 1.0, -0.2), Vector3.RIGHT],
@@ -400,12 +410,19 @@ var techniques := {
 				[Vector3(-0.26, 0.05, -0.42), Vector3(0.0, 0.05, -1.0)],
 				[Vector3(-0.26, 0.05, -0.46), Vector3(0.0, 0.0, -1.0)],
 			],
+			# A level cut all the way round, from behind the right shoulder.
+			"finish": [
+				[Vector3(-0.08, 0.2, 0.2), Vector3(0.75, 0.3, 0.6)],
+				[Vector3(-0.27, 0.08, -0.36), Vector3(-0.35, 0.1, -0.93)],
+				[Vector3(-0.5, 0.02, -0.16), Vector3(-0.85, 0.05, 0.52)],
+			],
 		},
 		"turns": {
 			D_RIGHT: [Vector2(-0.42, 0.06), Vector2(0.5, -0.2)],
 			D_LEFT: [Vector2(0.42, 0.06), Vector2(-0.5, -0.2)],
 			D_OVERHEAD: [Vector2(0.0, 0.22), Vector2(0.0, -0.38)],
 			"heavy": [Vector2(-0.25, 0.05), Vector2(0.08, -0.42)],
+			"finish": [Vector2(-0.75, 0.04), Vector2(0.85, -0.12)],
 		},
 		"guards": {
 			# Both hands on the handle: the blade up across that side, or
@@ -1810,10 +1827,21 @@ func _technique_of(melee: MeleeWeapon) -> Dictionary:
 ## "swings"): the side's own, or "heavy" for a heavy from the middle stance
 ## where the technique has one (the dive slam is still the overhead).
 func technique_key(melee: MeleeWeapon, dir: int) -> Variant:
+	var ends := shown_ending(melee)
+	if ends != "" and (_technique_of(melee)["swings"] as Dictionary).has(ends):
+		return ends
 	if dir == MeleeWeapon.Dir.OVERHEAD and not melee._slamming and is_heavy(melee) \
 			and (_technique_of(melee)["swings"] as Dictionary).has("heavy"):
 		return "heavy"
 	return dir
+
+
+## The string's ending `melee` is showing or drawing back for ("opener" or
+## "finish"), "" for any other blow (`MeleeWeapon.ending`).
+static func shown_ending(melee: MeleeWeapon) -> String:
+	if melee._slamming or not is_heavy(melee):
+		return ""
+	return melee.next_ending() if charge_amount(melee) > 0.0 and not melee.is_winding_up() else melee.ending
 
 
 func _swing_keys(melee: MeleeWeapon, key: Variant) -> Array:

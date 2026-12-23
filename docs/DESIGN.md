@@ -3040,6 +3040,14 @@ movement keys are for moving and dodging.
   blow always lands first. Only the swing waits. The guard, the parry and
   the roll are free at once, so the answer to being hit is to defend well,
   not to swing back, and defending well takes the turn back.
+- **Combos have choices (Caleb's pick).** One button, and how a string ends
+  decides what it does. Tap then hold is a quick heavy that knocks a held
+  guard open. Tap, tap, hold is the weapon's own finish: a sword drives the
+  foe away, a knife slips to their side, an axe drags the guard down, a
+  hammer knocks them down, a katana cuts all round, a spear springs back
+  out, a hook blade hauls them in, and fists knock the breath out. Tap, wait,
+  tap is a late cut that bites a guard raised too early. A parry answers
+  every one of them.
 - **Footwork matters (Caleb's pick).** Only while two blades face each
   other: backing away is two thirds of a walk and a sidestep a little
   slower than going forward, a heavy keeps after a foe through the first

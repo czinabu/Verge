@@ -254,6 +254,59 @@ var feint_stamina := 12.0
 ## `combo_heavy_speed` of the time and from the side the next light would,
 ## so lights and a heavy flow as one string.
 var combo_heavy_speed := 0.8
+## Combos with choices (Caleb's pick from the melee duel review): how a
+## string of lights ends decides what the ending does, with the one button.
+## `ending` names the blow under way, set as its windup begins:
+## "opener", a heavy after one light: quick and lighter
+##   (`opener_mult`), it knocks a held guard open (`_open_guard`). A timed
+##   block or a parry still answers it, so it tells as any heavy does.
+## "finish", a heavy after two lights: the big one, and what it does is the
+##   weapon's own (`finish`).
+## "late", a light after a pause of `late_after` in the string: it catches a
+##   guard raised for the blow that did not come. Any guard but a parry pays
+##   full price for it and lets `late_bite` of it through. The pause gives
+##   the foe time to swing first, which is its cost.
+## Everything else is "" and works as it always did.
+var ending := ""
+var opener_speed := 0.7
+var opener_mult := 0.75
+## An opened guard reels its owner until this weapon's next light can land
+## (`opener_margin` past it), within these seconds.
+var opener_stagger := Vector2(0.6, 0.95)
+var opener_margin := 0.08
+var late_after := 0.25
+var late_bite := 0.5
+## A string waits at least this long for its next blow once the weapon is
+## ready again, so a slow weapon's can be paused or ended with a heavy too.
+var string_rest := 0.6
+## What this weapon's finish does, on top of a heavy's blow (each weapon
+## type has one of its own, `FINISH_NAMES`):
+## "shove"   (swords) drives the foe `finish_shove` m/s away, for room.
+## "slip"    (the knife) carries its user round the foe to the side
+##           (`slip_deg`, the way the move keys lean), past a guard that does
+##           not turn with them.
+## "drag"    (the axe) hauls down any guard that did not parry it.
+## "down"    (the hammer) knocks a foe struck clean off their feet for
+##           `finish_down`: up again in time to meet the next blow.
+## "sweep"   (the katana) cuts everyone within `sweep_deg`.
+## "spring"  (spears) springs its user back out to the point's distance
+##           (`spring_back` metres).
+## "reel"    (the hook blade) hauls a foe struck clean in, `finish_reel` m/s.
+## "wind"    (the bare hands) knocks the breath out: `finish_wind` stamina.
+var finish := "shove"
+const FINISH_NAMES := {"shove": "drives them back", "slip": "slips to their side", "drag": "drags a guard down",
+		"down": "knocks them down", "sweep": "cuts all round", "spring": "springs back out",
+		"reel": "hauls them in", "wind": "knocks the breath out"}
+var finish_shove := 13.0
+var finish_shove_time := 0.32
+var slip_deg := 85.0
+var slip_speed := 14.0
+var finish_down := 0.9
+var sweep_deg := 230.0
+var spring_back := 2.0
+var spring_time := 0.24
+var finish_reel := 9.0
+var finish_wind := 35.0
 ## The kick (V): breaks a held guard (`kick_guard_stagger`, through any
 ## guard, unblockable), costs `kick_stamina`, shows a slow windup a swing
 ## beats (`kick_windup`, longer than a light's) and leaves its kicker open
@@ -446,6 +499,18 @@ var attack_dir := Dir.OVERHEAD
 var guard_dir := Dir.OVERHEAD
 
 var combo_step := 0
+## Seconds the weapon has stood ready with the string still running, for a
+## late cut (`late_after`).
+var _pause := 0.0
+## The string as it was before the blow under way (`hold_swing`).
+var _string_was := 0
+var _pause_was := 0.0
+## The foe a slipping finish goes round, the way round (+1 or -1), how far
+## round there is left (radians) and the seconds the whole slip takes.
+var _slip_foe: Actor = null
+var _slip_way := 1.0
+var _slip_left := 0.0
+var _slip_time := 0.0
 var _cooldown := 0.0
 var _combo_timer := 0.0
 var _windup_left := 0.0
@@ -662,7 +727,8 @@ static func mirror(dir: int) -> int:
 
 func controls_hint() -> String:
 	var pound := "   Q or the mouse's thumb button: %s" % ABILITY_NAMES[ability] if ABILITY_NAMES.has(ability) else ""
-	return "Tap left mouse to swing, hold it for a heavy (a dive slam in the air)" + pound + "   Right mouse just before a hit parries, a little earlier blocks cheaply; held, the guard drains stamina"
+	return "Tap left mouse to swing, hold it for a heavy (a dive slam in the air)" + pound \
+			+ "   Tap then hold opens a held guard, tap twice then hold %s, tap, wait, tap slips past an early guard" % FINISH_NAMES.get(finish, "finishes") + "   Right mouse just before a hit parries, a little earlier blocks cheaply; held, the guard drains stamina"
 
 
 func is_blocking() -> bool:
@@ -678,6 +744,11 @@ func tick(delta: float) -> void:
 	ability_left = maxf(0.0, ability_left - delta)
 	_countering_left = maxf(0.0, _countering_left - delta)
 	_miss_left = maxf(0.0, _miss_left - delta)
+	# A pause is standing open: a guard, a stagger or a lost turn starts it over.
+	if is_busy() or _blocking or actor.stagger_left > 0.0 or actor.struck_left > 0.0 or combo_step == 0:
+		_pause = 0.0
+	else:
+		_pause += delta
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
 		if _combo_timer <= 0.0:
@@ -1286,6 +1357,8 @@ func on_holster() -> void:
 	_lunge_left = 0.0
 	_miss_left = 0.0
 	_track_foe = null
+	_slip_foe = null
+	ending = ""
 	_air_lunge = false
 	_dashing = false
 	_back_strike = false
@@ -1397,7 +1470,10 @@ func modify_incoming(info: DamageInfo) -> void:
 
 	var stopped := info.amount * guard_stop if info.kind == "melee" else info.amount * bullet_block_fraction
 	var cost := stopped * block_stamina_per_damage * info.guard_mult
-	var timed := in_timed_window()
+	# A late cut catches a guard raised too soon: no timed block, and part
+	# of it goes through (`late_bite`).
+	stopped *= 1.0 - info.guard_bite
+	var timed := in_timed_window() and info.guard_bite <= 0.0
 	if timed:
 		cost *= timed_block_cost
 	if actor.spend_stamina(cost):
@@ -1445,6 +1521,10 @@ func _counter(info: DamageInfo) -> bool:
 func _light_attack(held: float) -> void:
 	if not actor.spend_stamina(light_stamina):
 		return
+	_string_was = combo_step
+	_pause_was = _pause
+	# The time the button was held is part of the blow, not of the pause.
+	var late := combo_step in [1, 2] and _pause - held >= late_after
 	combo_step = combo_step % 3 + 1
 	var finisher := combo_step == 3
 	# The hold before the release was already part of the windup. A
@@ -1453,12 +1533,13 @@ func _light_attack(held: float) -> void:
 	# punch as one motion), still with the weapon's own windup.
 	var tell := light_tell if facing_blade() and actor.riposte_left <= 0.0 else 0.0
 	var windup := maxf(light_windup + tell - held, light_windup * light_windup_floor)
-	_combo_timer = combo_window + windup
 	_cooldown = windup + light_recover * (1.6 if finisher else 1.0)
+	_combo_timer = maxf(combo_window + windup, _cooldown + string_rest)
 	_begin_windup("light", light_damage * (combo_finisher_mult if finisher else 1.0), windup)
 	_back_strike = _backing and back_strike_mult > 0.0 and _foe_behind()
 	if _back_strike:
 		return
+	ending = "late" if late else ""
 	# Step in through the windup so the cut meets the body where the blade
 	# is drawn, from just out of reach too.
 	var foe := _lunge_target(reach + light_step)
@@ -1503,15 +1584,22 @@ func _strike_step(foe: Array, windup: float) -> void:
 func _heavy_attack() -> void:
 	if not actor.spend_stamina(heavy_stamina):
 		return
-	# Straight off a light, the heavy carries the string on: quicker, from
-	# the side the next cut would come.
-	var chained := combo_step > 0 and _combo_timer > 0.0
-	var windup := heavy_windup * (combo_heavy_speed if chained else 1.0)
+	# Straight off a light, the heavy ends the string: quicker, and what it
+	# does depends on how many lights came first (`ending`).
+	var ends := next_ending()
+	var windup := heavy_windup * float({"opener": opener_speed, "finish": combo_heavy_speed}.get(ends, 1.0))
+	_string_was = combo_step
+	_pause_was = _pause
 	combo_step = 0
 	_cooldown = windup + heavy_recover
-	_begin_windup("heavy", heavy_damage, windup)
-	if chained:
-		attack_dir = swing_from(stance) as Dir
+	_begin_windup("heavy", heavy_damage * (opener_mult if ends == "opener" else 1.0), windup)
+	ending = ends
+	if ends == "opener":
+		# From the side the next cut would come, never over the top, so the
+		# two endings are told apart by eye.
+		attack_dir = (swing_from(stance) if stance != Dir.OVERHEAD else Dir.LEFT) as Dir
+	elif ends == "finish" and finish == "sweep":
+		attack_dir = Dir.RIGHT
 	var time := maxf(windup, 0.05)
 	var most := heavy_lunge * time
 	var dash := dash_range if _sprinting and dash_range > most else most
@@ -1526,6 +1614,9 @@ func _heavy_attack() -> void:
 			travel = most
 		_dashing = travel > most
 		_start_lunge(foe[2] * (travel / time), time)
+		if ends == "finish" and finish == "slip" and not _dashing:
+			_start_slip(foe[0], time)
+			return
 		if not (dash_through and _sprinting) and (foe[0] as Actor).get_active_weapon() is MeleeWeapon:
 			_track_foe = foe[0]
 			_track_left = time * heavy_track
@@ -1536,6 +1627,44 @@ func _heavy_attack() -> void:
 		var forward := actor.get_aim_dir()
 		forward.y = 0.0
 		_start_lunge(forward.normalized() * (minf(heavy_step, most) / time), time)
+
+
+## Which ending a heavy thrown now would be (`ending`): "opener" after one
+## light of a running string, "finish" after two, "" otherwise (the third
+## light ends a string by itself).
+func next_ending() -> String:
+	if _combo_timer <= 0.0 or not actor.is_on_floor():
+		return ""
+	return {1: "opener", 2: "finish"}.get(combo_step, "")
+
+
+## The knife's finish: round `foe` to the side over the windup `time`,
+## toward the way the move keys lean, or away from the last cut's side.
+func _start_slip(foe: Actor, time: float) -> void:
+	_slip_foe = foe
+	_slip_way = signf(actor.cmd.move.x) if absf(actor.cmd.move.x) >= strafe_side else 1.0
+	_slip_left = deg_to_rad(slip_deg)
+	_slip_time = time
+	_lunge_left = time
+
+
+## The slip's velocity this tick: on to the next point of the circle round
+## the foe at striking distance. The view turns with it, as far as the way
+## to the foe turned (`Actor.turn_request`), so the foe stays in front.
+func _slip_velocity(delta: float) -> Vector3:
+	if not is_instance_valid(_slip_foe) or _slip_foe.is_dead:
+		_slip_foe = null
+		return Vector3.ZERO
+	var at: Vector3 = Combat.positions_seen_by(actor).get(_slip_foe, _slip_foe.global_position)
+	var out := actor.global_position - at
+	out.y = 0.0
+	if out.length() < 0.05:
+		return Vector3.ZERO
+	var turn := minf(deg_to_rad(slip_deg) * delta / maxf(_slip_time, delta), _slip_left)
+	_slip_left -= turn
+	var to := out.normalized().rotated(Vector3.UP, turn * _slip_way) * reach * lunge_stop
+	actor.turn_request = wrapf(actor.cmd.yaw + turn * _slip_way, -PI, PI)
+	return ((to - out) / maxf(delta, 0.001)).limit_length(slip_speed)
 
 
 ## True when a foe stands behind within striking reach, for a back strike.
@@ -1636,6 +1765,7 @@ func _start_lunge(vel: Vector3, time: float) -> void:
 	lunge_walk = 0.0
 	_step_steers = false
 	_track_foe = null
+	_slip_foe = null
 	_lunge_vel = vel
 	_lunge_left = time if vel.length() > 0.01 else 0.0
 
@@ -1683,6 +1813,8 @@ func _carry_lunge(delta: float) -> void:
 			lunge_walk = _step_walk.length()
 		elif _track_foe != null:
 			_lunge_vel = _track_velocity(delta)
+		elif _slip_foe != null:
+			_lunge_vel = _slip_velocity(delta)
 		actor.velocity.x = _lunge_vel.x
 		actor.velocity.z = _lunge_vel.z
 	if _lunge_left <= 0.0:
@@ -1691,12 +1823,14 @@ func _carry_lunge(delta: float) -> void:
 		_dashing = false
 		_lunge_foe = null
 		_track_foe = null
+		_slip_foe = null
 
 
 func _begin_windup(kind: String, amount: float, time: float) -> void:
 	if actor.riposte_left > 0.0:
 		amount = maxf(amount, minf(amount * riposte_mult, riposte_most))
 		actor.riposte_left = 0.0
+	ending = ""
 	_windup_kind = kind
 	_windup_damage = amount
 	_windup_left = maxf(time, 0.001)
@@ -1733,8 +1867,10 @@ func hold_swing() -> void:
 	_queued_age = _windup_total - _windup_left
 	_queued_held = hold_time if _windup_kind == "heavy" else -1.0
 	actor.stamina = minf(actor.stamina + cost * actor.boosts.cost_mult(), actor.max_stamina)
-	if _windup_kind == "light":
-		combo_step = maxi(combo_step - 1, 0)
+	if _windup_kind in ["light", "heavy"]:
+		combo_step = _string_was
+		_pause = _pause_was
+	ending = ""
 	_windup_left = 0.0
 	_windup_kind = ""
 	_cooldown = 0.0
@@ -1779,9 +1915,18 @@ func _strike(amount: float, kind: String) -> void:
 		forward = -forward
 		amount *= back_strike_mult
 		_back_strike = false
-	var half_arc := deg_to_rad(arc_deg) * 0.5
+	var finishing := finish if ending == "finish" else ""
+	var half_arc := deg_to_rad(maxf(arc_deg, sweep_deg) if finishing == "sweep" else arc_deg) * 0.5
 	var met := false
 	var seen := Combat.positions_seen_by(actor)
+	if finishing == "slip" and is_instance_valid(_slip_foe):
+		# Struck at the foe it went round, wherever the view has got to.
+		var toward: Vector3 = seen.get(_slip_foe, _slip_foe.global_position) - actor.global_position
+		toward.y = 0.0
+		if toward.length() > 0.05:
+			forward = toward.normalized()
+	elif finishing == "spring" and actor.is_on_floor():
+		_start_lunge(-forward * (spring_back / spring_time), spring_time)
 	for other in _other_actors():
 		var at: Vector3 = seen.get(other, other.global_position)
 		var to := at - actor.global_position
@@ -1809,6 +1954,12 @@ func _strike(amount: float, kind: String) -> void:
 		info.direction = attack_dir
 		info.guard_mult = guard_crush
 		info.armor_pierce = armor_pierce
+		info.ending = finishing if finishing != "" else ending
+		if info.ending in ["opener", "drag"]:
+			# These open a guard rather than wear it down, so the axe's
+			# crushing never breaks one for full damage on top.
+			info.guard_mult = 1.0
+		info.guard_bite = late_bite if ending == "late" else 0.0
 		if kind == "heavy":
 			info.armor_break = armor_break_now()
 		var stagger := heavy_stagger_on(other)
@@ -1840,15 +1991,46 @@ func _missed() -> void:
 
 ## Deals a cut that reached `other`, and what follows a clean one.
 func _land(other: Actor, info: DamageInfo, kind: String, forward: Vector3, stagger: float, swinging: bool) -> void:
-	if not Combat.deal(other, info) or info.blocked or info.parried or other.is_dead:
+	if not Combat.deal(other, info) or info.parried or other.is_dead:
 		return
-	_react(other, forward, kind == "heavy")
+	if info.blocked:
+		# The opener beats a guard held up, not one timed to it; the axe
+		# hauls down either.
+		if info.ending == "drag" or (info.ending == "opener" and not info.timed):
+			_open_guard(other)
+		elif info.ending == "late":
+			other.notice.emit("Caught early")
+		return
+	_react(other, forward, kind == "heavy", info.ending)
 	_keep_turn(other)
 	if kind == "heavy" and stagger > 0.0:
 		other.stagger(stagger)
+	_finish_on(other, info.ending)
 	if swinging:
 		other.stagger(interrupt_stagger)
 		other.notice.emit("Interrupted")
+
+
+## A string's ending knocks `other`'s guard open: they reel until this
+## weapon's next light can land, so the opening is worth one blow.
+func _open_guard(other: Actor) -> void:
+	var blade := other.get_active_weapon() as MeleeWeapon
+	if blade != null:
+		blade.drop_aim()
+	other.stagger(clampf(_ready_in() + light_windup + light_tell + opener_margin, opener_stagger.x, opener_stagger.y))
+	other.notice.emit("Guard knocked open")
+
+
+## What a weapon's finish does to a foe it struck clean, past the shove and
+## the stagger every heavy has. A body far bigger than a person keeps its feet.
+func _finish_on(other: Actor, what: String) -> void:
+	match what:
+		"down":
+			if other.stand_height <= Actor.BODY_HEIGHT * STUN_HEIGHT_SHARE:
+				other.knock_down(finish_down)
+		"wind":
+			other.stamina = maxf(other.stamina - finish_wind, 0.0)
+			other.notice.emit("Winded")
 
 
 ## A clean blow keeps this attacker's turn: `other` cannot start a swing
@@ -1930,8 +2112,10 @@ func _land_late(other: Actor, blade: MeleeWeapon, late: Array) -> void:
 ## A clean hit lands on `other`, cut along `along`: they are shoved along
 ## it, and a bot is rocked off what it was doing by a light (`hit_stun`).
 ## Authority only (it follows a dealt hit).
-func _react(other: Actor, along: Vector3, heavy: bool) -> void:
+func _react(other: Actor, along: Vector3, heavy: bool, ends := "") -> void:
 	var push := heavy_shove * (TWO_HAND_SHOVE if is_two_handed() else 1.0) if heavy else light_shove
+	if ends in ["shove", "reel"]:
+		push = finish_shove if ends == "shove" else finish_reel
 	# A bigger body is heavier: a machine twice a person's height barely
 	# rocks (its weight goes with the cube of its height).
 	push /= pow(maxf(other.stand_height / Actor.BODY_HEIGHT, 1.0), 3.0)
@@ -1941,8 +2125,12 @@ func _react(other: Actor, along: Vector3, heavy: bool) -> void:
 	# edge is pushed off it rather than into the next one.
 	var way := (along + away.normalized()) if away.length() > 0.05 else along
 	way.y = 0.0
+	if ends == "reel":
+		# Hauled in, never through the one who hauls.
+		way = -away
+		push = minf(push, maxf(away.length() - 1.0, 0.0) * 2.0 / finish_shove_time)
 	if way.length() > 0.01:
-		other.shove(way.normalized() * push, shove_time)
+		other.shove(way.normalized() * push, finish_shove_time if ends in ["shove", "reel"] else shove_time)
 	if not heavy and hit_stun > 0.0 and is_stunned_by_lights(other):
 		other.stagger(hit_stun, true)
 
