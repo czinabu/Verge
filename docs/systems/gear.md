@@ -354,6 +354,27 @@ date in the same PR.
     press of a strafe key at the top of a pulled-up climb. The new heading
     holds (`_wingover_hold_left`) until the view comes round.
   A tier raises only `glide_dive_accel` of these.
+- The flight ribbon and its cues (DESIGN.md "Flight ribbon",
+  `tests/flight_ribbon_tests.gd`), view only and the flier's own:
+  - `FlightPath` (`core/flight/flight_path.gd`) guesses the way 1.2 s ahead
+    from the body's last ticks and finds the rig's next window on it (`kind`,
+    `opens`, `closes`). It never decides one: each rule stays in `Actor`
+    (`late_burn_open`, `slope_kick_left`, `pull_open`, `wingover_open`,
+    `wall_chain_open`). A new timed technique adds its window here, emits a
+    `FlightRig` signal when hit and joins `FlightRibbon._hits`.
+  - `FlightRibbon` (`core/ui/flight_ribbon.gd`, `flight_ribbon.gdshader`),
+    mounted by `Hud.Wrist`, draws the ribbon, the timing rings and the landing
+    ring as one mesh, one draw, and plays the climbing tone (`flight_tone`)
+    and the hit (`flight_hit`). Everything is placed from the actor, never the
+    camera, so both views show the same thing. It is depth tested, with dark
+    edges so it reads on snow and sky. Not with the phone, the card or the
+    sights up. About 0.17 ms a frame on a cloud processor at its busiest, only
+    while flying; at most 9 rays, 12 in a wall chain.
+  - A held cruise must never raise a window (tested for every rig).
+  - The clean burn (`ActorSkin._burn_clean`) is for everyone to see; an
+    overclock's blue flames win over it.
+  - Look at it with `visual_check.tscn -- <dir> --flight-ribbon-only`
+    (Test Range; `--moves`, `--views`, `--film`).
 - Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
   seconds, but bikes stay faster across a map (Caleb's call).
 - Each rig flies with its own style (Caleb's style pass): the jetpack a

@@ -3771,6 +3771,30 @@ no stamina, ordinary swoops alone go about 0.9 km and clean ones about
 down. Windows and top speeds are the same at every tier; a higher Mk picks
 up speed quicker in a dive. A Mk3 flown well takes 20.1 s.
 
+**Flight ribbon: seeing and hearing when to act (built, unplaytested).** The
+watch throws a short ribbon of light along the way your momentum takes you,
+1.2 s ahead. It lies in the world, the same in first and third person, and
+only you see it.
+
+- At rest it is two dim cyan rails, bending with your turns, climbs and the
+  ground under a skate. They close in as a timing window nears.
+- The stretch where a press counts is amber, with chevrons running along it.
+  When it reaches you, press.
+- Two rings stand 6 m ahead of your eyes as a window nears, the wide one
+  closing on the small one; they meet, thick and amber, as it opens. They
+  keep near where you look, since a steep dive's ribbon runs out of sight.
+- A ring on the ground marks where a fall comes down.
+- A tone only you hear climbs as the window nears; a hit rings bright, the
+  rings burst white and a pulse runs down the ribbon. Hitting nothing, or
+  pressing late, shows nothing more.
+- Everyone sees a late burn, a slope kick or a wall chain timed right: the
+  flames draw out into a tight blue cone for a moment.
+
+It shows the late burn, slope kick, clean pull-out, wingover and the next wall
+of a chain. Holding Shift never raises a cue. The phone's "Flight path ribbon"
+toggle puts the light out and leaves the sounds. The visor's BURN NOW, KICK
+NOW, PULL NOW and TURN NOW stay.
+
 ### Cruising (Caleb's call)
 
 Every rig has its own sustained forward flight, held on Shift in the air,

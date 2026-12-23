@@ -2146,6 +2146,11 @@ func _skate_pace(speed: float, top: float, turning: float, delta: float) -> floa
 	return clampf(speed + gain * delta, own, most)
 
 
+## True while a skate rides a downhill steep enough to end in a slope kick.
+func is_downhill() -> bool:
+	return _downhill
+
+
 ## Reads the ground under a skate and opens the slope kick's window as a
 ## downhill ends (`FlightRig.slope_kick_window`). One ray a tick, and only on
 ## a skate that rides slopes.
@@ -2309,10 +2314,21 @@ func _wall_kick() -> bool:
 		if chained:
 			# The speed it reached the wall with is given back, and a little more.
 			_add_pace(maxf(0.0, _carry_speed - flat.length()) + flight.wall_chain_push)
+			flight.wall_chain_fired.emit()
 		_carrying = true
 		_carry_speed = Vector2(velocity.x, velocity.z).length()
 	flight.burst_fired.emit()
 	return true
+
+
+## True while jump would chain a kick off another wall (`_wall_kick`): only
+## after a first one, in the same flight.
+func wall_chain_open() -> bool:
+	if _wall_kicked == Vector3.ZERO or flight.wall_chain_push <= 0.0 or flight.wall_kick <= 0.0 \
+			or not flight.working() or flight.is_skating or is_on_floor():
+		return false
+	var normal := wall_beside(BODY_RADIUS + WALL_KICK_REACH)
+	return normal != Vector3.ZERO and normal.dot(_wall_kicked) <= WALL_CHAIN_FACING
 
 
 ## The level way out of the nearest wall within `reach` of the body's
@@ -3007,6 +3023,14 @@ func pull_open() -> bool:
 	return _pull_clock >= flight.pull_from and _pull_clock <= flight.pull_until and not _pull_tried
 
 
+## The seconds from now until a clean pull-out's window opens and closes
+## (the first below 0 once it is open), or zeros with none on its way.
+func pull_window() -> Vector2:
+	if _pull_clock < 0.0 or _pull_tried or _pull_clock > flight.pull_until:
+		return Vector2.ZERO
+	return Vector2(flight.pull_from, flight.pull_until) - Vector2.ONE * _pull_clock
+
+
 ## Skimming (`FlightRig.hug_reach`): whether the ground, a roof or a wall is
 ## close by, one ray down and one to each side, only in a fast glide.
 func _update_hug(horizontal: Vector3) -> void:
@@ -3037,6 +3061,17 @@ func wingover_open() -> bool:
 			and _climb_time >= flight.wingover_climb and _glide_trim_wanted() < -0.5 \
 			and ((_top_time > 0.0 and _top_time <= flight.wingover_top)
 			or Vector2(velocity.x, velocity.z).length() <= flight.glide_speed * flight.wingover_most)
+
+
+## True while a pulled-up climb is on its way to a wingover at its top.
+func wingover_due() -> bool:
+	return flight.wingover_time > 0.0 and flight.is_gliding and not _glide_launch and wingover_left <= 0.0 \
+			and _climb_time > 0.0 and _glide_trim_wanted() < -0.5
+
+
+## The seconds an open wingover stays open at the top of its climb.
+func wingover_left_open() -> float:
+	return maxf(flight.wingover_top - _top_time, 0.0)
 
 
 ## The wings' wingover (`FlightRig.wingover_time`): counts one down and
