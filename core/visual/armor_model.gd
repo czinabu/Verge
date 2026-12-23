@@ -43,8 +43,9 @@ class Kit:
 
 	func _init(style: Dictionary) -> void:
 		var rough: float = style.get("rough", 0.62)
-		plate = G.mat(style["plate"], rough, style.get("metal_finish", 0.15), "plate")
-		plate2 = G.mat(style["plate2"], minf(1.0, rough + 0.08), 0.2, "plate")
+		var sleek: bool = style.get("sleek", false)
+		plate = G.mat(style["plate"], rough, style.get("metal_finish", 0.15), "plate", sleek)
+		plate2 = G.mat(style["plate2"], minf(1.0, rough + 0.08), 0.2, "plate", sleek)
 		fabric = G.mat(style["fabric"], 0.97, 0.0, "fabric")
 		strap = G.mat(style["strap"], 0.95, 0.0, "webbing")
 		metal = G.mat(style["metal"], 0.32, 0.85)
@@ -1075,198 +1076,428 @@ static func _pad_start(arm: Limb, build: String, stand: float) -> float:
 
 ## ---------------------------------------------------------------- sets
 ## Frames of their own feel, not a vest over a suit (Caleb: the first cut
-## read too close to the tactical frames, and should sit on the body as a
-## part of it): no carrier, straps, pouches or belt kit. Every plate is laid
-## straight on the skin (`SKIN_GAP`, the skin read with its hollows,
-## `Trunk.raw`), split where the body bends, so the undersuit shows between
-## them like the seams of a second skin, and still cut round the armholes.
+## read too close to the tactical frames): no carrier, webbing or pouches,
+## plates with outlines of their own laid close on the body. Both looks are
+## Caleb's picks from the ones drawn for him.
 ##
-## Ronin: lacquered scale, row on row of narrow lames lapped over each
-## other from the waist to the collar, down the arms and the legs, with lit
-## cord along every third row, a tight standing collar and an obi sash.
+## Ronin, "Wandering Blade": a masterless samurai's armor. A smooth black
+## lacquered cuirass edged in gold over three laced crimson lames, one big
+## hanging guard on the left shoulder and only a small cap on the sword
+## arm's, splints over cloth wrapping on the forearms and shins, laced
+## panels on the thighs and a knotted sash.
 ##
-## Apex: a muscle-plated exosuit: separate sculpted ceramic plates over the
-## pecs, the abdominals, the obliques, the shoulder blades and the lower
-## back, the deltoids, biceps, forearms, quads and shins, with lit seams
-## running between them like the suit's veins.
+## Apex, "Slipstream": a racing machine worn as a suit. Thin white shells
+## whose edges run on into each other from the collarbone to the ankle, a
+## dark channel down the chest, and one orange stripe that follows the lines.
 
 ## How far off the skin a set's plates lie: next to nothing.
 const SKIN_GAP := 0.008
 
 
+## The value at `x` on a smooth curve through `rows`, each [x, value, ...]
+## with x rising; `col` picks the value.
+static func curve(rows: Array, x: float, col := 1) -> float:
+	var n := rows.size()
+	if x <= rows[0][0]:
+		return rows[0][col]
+	if x >= rows[n - 1][0]:
+		return rows[n - 1][col]
+	var k := 0
+	while x > rows[k + 1][0]:
+		k += 1
+	var slope := func(i: int) -> float:
+		var a: Array = rows[maxi(i - 1, 0)]
+		var b: Array = rows[mini(i + 1, n - 1)]
+		return (float(b[col]) - float(a[col])) / (float(b[0]) - float(a[0]))
+	var wide: float = rows[k + 1][0] - rows[k][0]
+	var u: float = (x - rows[k][0]) / wide
+	return hermite(rows[k][col], rows[k + 1][col], slope.call(k) * wide, slope.call(k + 1) * wide, u)
+
+
+static func hermite(a: float, b: float, da: float, db: float, u: float) -> float:
+	var u2 := u * u
+	var u3 := u2 * u
+	return a * (2.0 * u3 - 3.0 * u2 + 1.0) + da * (u3 - 2.0 * u2 + u) + b * (3.0 * u2 - 2.0 * u3) + db * (u3 - u2)
+
+
+## A plate's inner face on the trunk between two curves: `rows` are [height
+## f, angle of one edge, angle of the other], rising, angles from `base` (0
+## the front, PI the back) toward `side`. `gap` off the skin, `rise` more at
+## the top edge (a lame lapped over the one above it), `bulge` in the middle;
+## the top edge falls by `slope` toward the second curve.
+static func trunk_region(b: Trunk, rows: Array, base: float, side: float, gap: float, rise := 0.0, bulge := 0.0,
+		slope := 0.0) -> Callable:
+	return func(u: float, v: float) -> Vector3:
+		var f := lerpf(rows[0][0], rows[-1][0], v)
+		var a0 := base + side * curve(rows, f, 1)
+		var a1 := base + side * curve(rows, f, 2)
+		var far := u if side > 0.0 else 1.0 - u
+		f -= slope * far * far * smoothstep(0.4, 1.0, v)
+		return b.at(f, lerpf(minf(a0, a1), maxf(a0, a1), u), gap + rise * v + bulge * sin(PI * u) * sin(PI * v),
+				clampf(minf(DRAPE, 0.9 - f), 0.0, DRAPE))
+
+
+## A ribbon on the trunk along a curve: `path` is [angle toward `side`,
+## height f, width in metres] from its low end, `wider` added to the width.
+static func trunk_ribbon(b: Trunk, path: Array, side: float, gap: float, wider: float) -> Callable:
+	var marks := []
+	for i in path.size():
+		marks.append([float(i)] + (path[i] as Array))
+	var tall := b.high - b.low
+	return func(u: float, v: float) -> Vector3:
+		var x := v * (path.size() - 1)
+		var mid := Vector2(curve(marks, x, 1), curve(marks, x, 2))
+		var ahead := Vector2(curve(marks, x + 0.05, 1), curve(marks, x + 0.05, 2)) - Vector2(curve(marks, x - 0.05, 1), curve(marks, x - 0.05, 2))
+		# In metres, near enough, to turn square to the way it runs.
+		var reach := BodyFit.reach(b.build, b.y(mid.y), mid.x * side)
+		var along := Vector2(ahead.x * reach, ahead.y * tall).normalized()
+		var off := (u - 0.5) * side * (curve(marks, x, 3) + wider)
+		var a := mid.x + along.y * off / reach
+		var f := mid.y - along.x * off / tall
+		return b.at(f, a * side, gap, clampf(minf(DRAPE, 0.9 - f), 0.0, DRAPE))
+
+
+## The same on a limb: `rows` are [t down the limb, angle, angle], angles
+## from the front toward the outside (`Limb.side`).
+static func limb_region(limb: Limb, rows: Array, gap: float, rise := 0.0, bulge := 0.0) -> Callable:
+	var t0: float = rows[0][0]
+	var t1: float = rows[-1][0]
+	# Past the joint it follows the limb above, as any wrap does.
+	var over := limb.wrap(t0, t1, 0.0, PI, 0.0)
+	return func(u: float, v: float) -> Vector3:
+		var t := lerpf(t1, t0, v)
+		var a0 := limb.side * curve(rows, t, 1)
+		var a1 := limb.side * curve(rows, t, 2)
+		var a := lerpf(minf(a0, a1), maxf(a0, a1), u)
+		var g := gap + rise * v + bulge * sin(PI * u) * sin(PI * v)
+		if t >= 0.0:
+			return limb.at(t, a, g)
+		var p: Vector3 = over.call(a / TAU + 0.5, v)
+		return p + Vector3(sin(a), 0.0, -cos(a)) * g
+
+
+## Which way is out from the surface `point` at (u, v).
+static func way_out(point: Callable, u: float, v: float) -> Vector3:
+	var eu := 0.02 if u < 0.5 else -0.02
+	var ev := 0.02 if v < 0.5 else -0.02
+	var here: Vector3 = point.call(u, v)
+	var du: Vector3 = (point.call(u + eu, v) - here) / eu
+	var dv: Vector3 = (point.call(u, v + ev) - here) / ev
+	return dv.cross(du).normalized()
+
+
+## A bead along a line on the plate `point`: `line` are [u, v] in order,
+## `lift` off the plate's inner face.
+static func line(root: Node3D, part: String, point: Callable, path: Array, lift: float, material: Material, wide := 0.004, high := 0.0015,
+		closed := false) -> void:
+	var at := PackedVector3Array()
+	var ways := PackedVector3Array()
+	if not closed:
+		# A few marks drawn as one smooth curve that follows the surface.
+		var marks := []
+		for i in path.size():
+			marks.append([float(i)] + (path[i] as Array))
+		var steps := (path.size() - 1) * 5
+		path = range(steps + 1).map(func(i: int) -> Array: return [curve(marks, i / 5.0, 1), curve(marks, i / 5.0, 2)])
+	for q: Array in path:
+		var n := way_out(point, q[0], q[1])
+		ways.append(n)
+		at.append((point.call(q[0], q[1]) as Vector3) + n * lift)
+	G.add(root, part, G.bead(at, ways, wide, high, closed), material)
+
+
+## A plate edged all round in `edging`.
+static func edged(root: Node3D, part: String, point: Callable, thick: float, material: Material, edging: Material, cols := 14, rows := 7,
+		tuck := 0.0, wide := 0.006) -> void:
+	plate(root, part, point, thick, material, cols, rows, tuck)
+	var path := []
+	for i in cols:
+		path.append([float(i) / cols, 0.0])
+	for j in rows:
+		path.append([1.0, float(j) / rows])
+	for i in cols:
+		path.append([1.0 - float(i) / cols, 1.0])
+	for j in rows:
+		path.append([0.0, 1.0 - float(j) / rows])
+	line(root, "PlateRim", point, path, thick * 0.3 - tuck, edging, wide, thick * 0.35 + 0.0016, true)
+
+
+## A pair of cord ties over the top edge of the plate `point` at `u`, from
+## `above` metres over it onto what it laps to `below` metres down its face.
+static func tie(root: Node3D, point: Callable, u: float, thick: float, material: Material, above := 0.005, below := 0.016) -> void:
+	var top: Vector3 = point.call(u, 1.0)
+	var down: Vector3 = (point.call(u, 0.8) - top).normalized()
+	var n := way_out(point, u, 1.0)
+	var across := down.cross(n).normalized()
+	for k: float in [-0.006, 0.006]:
+		var at := PackedVector3Array([top - down * above - n * 0.005, top - down * 0.001 + n * (thick + 0.001), top + down * below + n * thick])
+		for i in at.size():
+			at[i] += across * k
+		G.add(root, "Lace", G.bead(at, PackedVector3Array([(n - down).normalized(), n, n]), 0.0065, 0.003), material)
+
+
+## A cloth tie round a limb at `t`, `high` metres tall: out over the splints
+## `half` either side of `centre`, in on the wound cloth behind.
+static func cloth_tie(root: Node3D, part: String, limb: Limb, t: float, centre: float, half: float, over: float, under: float,
+		material: Material) -> void:
+	plate(root, part, func(u: float, v: float) -> Vector3:
+		var a := (u * 2.0 - 1.0) * PI
+		return limb.at(t + (1.0 - v) * 0.02 / limb.length, centre + a, lerpf(over, under, smoothstep(half, half + 0.5, absf(a)))),
+			0.003, material, 24, 2)
+
+
+## Cloth wound round a limb from `t0` to `t1` in `turns` lapped folds,
+## slanting a little.
+static func wound(root: Node3D, limb: Limb, t0: float, t1: float, turns: int, material: Material, gap := 0.0045, behind := 0.0) -> void:
+	for k in turns:
+		var a := lerpf(t0, t1, float(k) / turns)
+		var b := lerpf(t0, t1, (k + 1.25) / turns)
+		var slant := 0.012 * (1.0 if k % 2 == 0 else -1.0)
+		plate(root, "Wrap", func(u: float, v: float) -> Vector3:
+			var ang := (u * 2.0 - 1.0) * PI
+			return limb.at(clampf(lerpf(b, a, v) + slant * sin(ang), 0.0, 1.0), ang, gap + 0.0015 * v + behind * smoothstep(0.0, 1.0, -cos(ang))), 0.0035, material, 18, 3)
+
+
 static func _ronin_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
-	b.raw = true
-	var lo := 0.26
-	var hi := 0.88
-	var rows := 14
-	var step := (hi - lo) / rows
-	for k in rows:
-		var f0 := lo + k * step
-		# Each row a hair further out than the one under it: lapped scales.
-		var g := SKIN_GAP + 0.0007 * k
-		var mat := m.plate2 if k == rows - 1 else m.plate
-		var name := "Chest" if k == rows - 1 else "Scale"
-		plate(root, name, b.wrap(f0 + 0.0015, f0 + step - 0.0015, -1.05, 1.05, g, 0.0, 0.002), 0.006, mat, 18, 2)
-		plate(root, "Back" if k == rows - 1 else "Scale", b.wrap(f0 + 0.0015, f0 + step - 0.0015, PI - 0.8, PI + 0.8, g, 0.0, 0.002),
-				0.006, mat, 18, 2)
-		# Round the sides under the arms, kept below the armholes.
-		if f0 + step < 0.56:
-			for side: float in [-1.0, 1.0]:
-				var a0 := side * 1.07
-				var a1 := side * (PI - 0.97)
-				plate(root, "Side", b.wrap(f0 + 0.0015, f0 + step - 0.0015, minf(a0, a1), maxf(a0, a1), g, 0.0, 0.0), 0.006, m.plate, 8, 2)
-		if k % 3 == 1:
-			for back: float in [0.0, PI]:
-				var w := 1.0 if back == 0.0 else 0.9
-				plate(root, "Lace", b.wrap(f0 + 0.004, f0 + 0.01, back - w, back + w, g + 0.0062), 0.002, m.dim, 18, 1)
-	# A lit crest high on the chest, turned as a diamond.
-	var out := SKIN_GAP + 0.0007 * rows + 0.006
-	on(root, "Mon", Vector3(0.03, 0.03, 0.004), m.metal, b.at(0.8, 0.0, out), Vector3.FORWARD, 0.002, PI * 0.25)
-	on(root, "MonGlow", Vector3(0.014, 0.014, 0.003), m.glow, b.at(0.8, 0.0, out + 0.004), Vector3.FORWARD, 0.001, PI * 0.25)
-	b.raw = false
+	# The cuirass: one smooth plate in front and one behind, cut round the
+	# armholes, meeting under the arms.
+	var chest := b.wrap(0.485, 0.87, -1.5, 1.5, 0.008, 0.02, 0.004, 0.0, DRAPE)
+	edged(root, "Chest", chest, 0.01, m.plate2, m.metal, 24, 12, 0.002)
+	var back := shaped(b.wrap(0.485, 0.9, PI - 1.52, PI + 1.52, 0.012, 0.03, 0.0, 0.0, 0.08), [[0.0, 1.0], [0.7, 0.97], [1.0, 0.86]])
+	edged(root, "Back", back, 0.01, m.plate2, m.metal, 24, 12, 0.002)
+	# Three laced lames round the belly, each lapped over the one above: a
+	# broad one in front and behind, narrower ones under them at the sides.
+	for k in 3:
+		var top := 0.52 - k * 0.095
+		var low := top - 0.112
+		for side: float in [-1.0, 1.0]:
+			edged(root, "Side", trunk_region(b, [[low, 0.68, PI - 0.6], [minf(top - 0.012, 0.476), 0.68, PI - 0.6]], 0.0, side, 0.007, 0.007), 0.006,
+					m.plate, m.metal, 14, 3)
+		for base: float in [0.0, PI]:
+			var w := (0.84 if base == 0.0 else 0.74) - k * 0.02
+			# Its top edge arches up in the middle.
+			var arched := func(u: float, v: float) -> Vector3:
+				var x := u * 2.0 - 1.0
+				var f := lerpf(low, top - 0.018 * x * x, v)
+				return b.at(f, base + x * w, 0.0135 + 0.0085 * v, clampf(minf(DRAPE, 0.9 - f), 0.0, DRAPE))
+			edged(root, "Belly" if base == 0.0 else "BackLame", arched, 0.007, m.plate, m.metal, 14, 4)
+			for u: float in [0.13, 0.87]:
+				tie(root, arched, u, 0.007, m.metal)
+	# A gold ring and its cord toggle each shoulder strap to the cuirass.
+	var strap_x := absf(BodyFit.bone(b.build, "UpperArm").x) * 0.37
+	for side: float in [-1.0, 1.0]:
+		var a := 0.0
+		while a < 1.2 and absf(b.at(0.875, a * side).x) < strap_x + 0.004:
+			a += 0.01
+		a *= side
+		var reach := BodyFit.reach(b.build, b.y(0.875), a)
+		var spot := func(x: float, y: float, off: float) -> Vector3:
+			return b.at(0.875 + y / (b.high - b.low), a + x / reach, off)
+		var n := b.normal(0.875, a, 0.014)
+		var ring := PackedVector3Array()
+		var ways := PackedVector3Array()
+		for k in 12:
+			ring.append(spot.call(0.011 * cos(TAU * k / 12), 0.013 + 0.008 * sin(TAU * k / 12), 0.0175))
+			ways.append(n)
+		G.add(root, "Toggle", G.bead(ring, ways, 0.006, 0.005, true), m.metal)
+		G.add(root, "Toggle", G.bead(PackedVector3Array([spot.call(0.0, 0.011, 0.021), spot.call(0.0, -0.006, 0.0215), spot.call(0.0, -0.022, 0.0215)]),
+				PackedVector3Array([n, n, n]), 0.007, 0.004), m.metal)
 	return G.merge(root, true)
 
 
 static func _apex_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
-	b.raw = true
-	# Each plate is shaped to its muscle, already clear of the armholes.
+	# Every edge is drawn clear of the armholes already.
 	b.armhole = 0.0
 	var g := SKIN_GAP
-	# Pecs: one plate each side of the sternum, swelling over the muscle.
 	for side: float in [-1.0, 1.0]:
-		var p0 := side * 0.07
-		var p1 := side * 0.92
-		plate(root, "Chest", func(u: float, v: float) -> Vector3:
-			# Narrowing toward the collarbone, round the pec's outer edge.
-			var reach := lerpf(1.0, 0.62, smoothstep(0.3, 1.0, v))
-			var uu := u * reach if side > 0.0 else 1.0 - (1.0 - u) * reach
-			return b.wrap(0.6, 0.86, minf(p0, p1), maxf(p0, p1), g, 0.0, 0.01).call(uu, v), 0.01, m.plate, 14, 7)
-	# Abdominals: three rows of two.
-	for k in 3:
-		var f0 := 0.32 + k * 0.09
-		for side: float in [-1.0, 1.0]:
-			plate(root, "Belly", b.wrap(f0, f0 + 0.08, minf(side * 0.06, side * 0.42), maxf(side * 0.06, side * 0.42), g, 0.0, 0.006), 0.009,
-					m.plate, 8, 4)
-	# Obliques round the sides, in the second colour.
+		# The chest shell over the pec, its line running on down the belly to
+		# the belt; split under the pec, where the body bends.
+		var pec := trunk_region(b, [[0.5, 0.045, 0.78], [0.56, 0.04, 0.98], [0.64, 0.04, 0.97], [0.76, 0.045, 0.94], [0.91, 0.07, 0.9]],
+				0.0, side, g, 0.0, 0.007, 0.075)
+		plate(root, "Chest", pec, 0.01, m.plate, 14, 10, 0.003)
+		var belly := trunk_region(b, [[0.205, 0.03, 0.36], [0.33, 0.035, 0.4], [0.43, 0.04, 0.55], [0.51, 0.045, 0.78]], 0.0, side, g - 0.002)
+		plate(root, "Belly", belly, 0.008, m.plate, 10, 8, 0.002)
+		# The stripe, up the belly's edge and round under the arm to the back,
+		# on a dark bed.
+		var sweep := [[0.44, 0.205, 0.016], [0.475, 0.31, 0.018], [0.62, 0.41, 0.026], [0.9, 0.485, 0.034], [1.3, 0.53, 0.03], [1.75, 0.55, 0.024], [2.3, 0.54, 0.018]]
+		plate(root, "SideBed", trunk_ribbon(b, sweep, side, 0.002, 0.012), 0.004, m.rubber, 4, 20)
+		plate(root, "Side", trunk_ribbon(b, sweep, side, 0.006, 0.0), 0.005, m.plate2, 5, 20)
+		# Two fine seams down the shell.
+		var u := func(x: float) -> float: return x if side > 0.0 else 1.0 - x
+		line(root, "PanelLine", pec, [[u.call(0.86), 0.97], [u.call(0.66), 0.7], [u.call(0.58), 0.4], [u.call(0.56), 0.05]], 0.0098, m.rubber, 0.0045, 0.0022)
+		line(root, "PanelLine", belly, [[u.call(0.56), 0.92], [u.call(0.5), 0.6], [u.call(0.48), 0.3], [u.call(0.46), 0.03]], 0.0078, m.rubber, 0.0045, 0.0022)
+	# The channel between them.
+	plate(root, "Channel", b.wrap(0.205, 0.9, -0.055, 0.055, 0.003, 0.0, 0.0, 0.0, DRAPE), 0.003, m.rubber, 2, 12)
+	# The back: one long shield tapering to a point, its tail on its own,
+	# with a low spine down it.
+	var shield := trunk_region(b, [[0.47, -0.66, 0.66], [0.55, -0.84, 0.84], [0.64, -0.82, 0.82], [0.78, -0.74, 0.74], [0.9, -0.74, 0.74]],
+			PI, 1.0, g, 0.0, 0.005)
+	plate(root, "Back", shield, 0.01, m.plate, 20, 10, 0.003)
+	var tail := trunk_region(b, [[0.215, -0.08, 0.08], [0.25, -0.2, 0.2], [0.36, -0.43, 0.43], [0.48, -0.67, 0.67]], PI, 1.0, g - 0.002)
+	plate(root, "BackLow", tail, 0.008, m.plate, 14, 8, 0.002)
 	for side: float in [-1.0, 1.0]:
-		plate(root, "Side", b.wrap(0.28, 0.55, minf(side * 0.5, side * 1.4), maxf(side * 0.5, side * 1.4), g, 0.0, 0.004), 0.008, m.plate2,
-				10, 6)
-	# The back: a plate over each shoulder blade, two over the lower back.
-	for side: float in [-1.0, 1.0]:
-		var a0 := PI + side * 0.07
-		var a1 := PI + side * 0.85
-		plate(root, "Back", func(u: float, v: float) -> Vector3:
-			var reach := lerpf(1.0, 0.7, smoothstep(0.3, 1.0, v))
-			var uu := u * reach if side > 0.0 else 1.0 - (1.0 - u) * reach
-			return b.wrap(0.6, 0.9, minf(a0, a1), maxf(a0, a1), g, 0.0, 0.008).call(uu, v), 0.01, m.plate, 12, 7)
-		var l0 := PI + side * 0.06
-		var l1 := PI + side * 0.7
-		plate(root, "Back", b.wrap(0.3, 0.57, minf(l0, l1), maxf(l0, l1), g, 0.0, 0.006), 0.009, m.plate2, 10, 6)
-	# Lit seams down the sternum and the spine and under the pecs.
-	plate(root, "Seam", b.wrap(0.3, 0.86, -0.018, 0.018, g + 0.001), 0.003, m.glow, 1, 10)
-	plate(root, "Seam", b.wrap(0.3, 0.9, PI - 0.018, PI + 0.018, g + 0.001), 0.003, m.glow, 1, 10)
-	for side: float in [-1.0, 1.0]:
-		plate(root, "Seam", b.wrap(0.585, 0.595, minf(side * 0.1, side * 0.95), maxf(side * 0.1, side * 0.95), g + 0.001), 0.003, m.glow, 10, 1)
-	b.raw = false
+		var u := func(x: float) -> float: return 0.5 + x * 0.5 * side
+		line(root, "PanelLine", shield, [[u.call(0.98), 0.62], [u.call(0.66), 0.5], [u.call(0.56), 0.3], [u.call(0.72), 0.04]], 0.0098, m.rubber, 0.0045, 0.0022)
+		line(root, "Stripe", shield, [[u.call(0.96), 0.8], [u.call(0.7), 0.9], [u.call(0.5), 0.985]], 0.0098, m.plate2, 0.006, 0.0022)
 	return G.merge(root, true)
 
 
-## Shoulders and upper arms: the Ronin's lapped scale rows round the
-## outside of the arm, the Apex's deltoid cap with a bicep and a triceps
-## plate, all lying on the arm.
+## Shoulders and upper arms: the Ronin's big hanging guard on the left and a
+## small close cap on the right, the Apex's teardrop cap with its stripe.
 static func _ronin_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: String) -> Node3D:
 	var t0 := _pad_start(arm, build, 0.0)
-	plate(root, "Pad", arm.wrap(t0, 0.1, lateral, 1.2, SKIN_GAP + 0.002, 0.003, 0.0, 0.012, 0.6), 0.007, m.plate2, 12, 7)
-	for k in 6:
-		var top := 0.11 + k * 0.085
-		var g := SKIN_GAP + 0.004 + 0.0008 * (5 - k)
-		plate(root, "Pad%d" % (k + 1), arm.wrap(top, top + 0.082, lateral, 1.5, g, 0.002), 0.006, m.plate, 14, 2)
-		if k % 3 == 1:
-			plate(root, "Lace", arm.wrap(top + 0.07, top + 0.078, lateral, 1.45, g + 0.0062), 0.002, m.dim, 14, 1)
+	var guard := arm.side < 0.0
+	edged(root, "Pad", arm.wrap(t0, 0.27, lateral, 1.25, SKIN_GAP, 0.004, 0.0, 0.012, 0.6), 0.008, m.plate2, m.metal, 14, 8, 0.002)
+	edged(root, "Pad1", arm.wrap(0.245, 0.4, lateral, 1.15, 0.006), 0.006, m.plate2, m.metal, 12, 3)
+	plate(root, "ArmTie", arm.wrap(0.5, 0.56, lateral, 1.9, 0.004), 0.004, m.fabric, 20, 1)
+	if not guard:
+		return G.merge(root, true)
+	# Four broad plates laced one over the other, hung from a rail that turns
+	# out along the top: slightly curved, off the arm, parallel to it.
+	var reach := 0.0
+	for k in 8:
+		reach = maxf(reach, absf(arm.at(k * 0.07, lateral, 0.0).x))
+	var stand := reach + 0.024
+	var half := 0.088
+	var board := func(y: float, x: float, off: float) -> Vector3:
+		return Vector3(arm.side * (stand + off - 0.026 * x * x), y, half * x * -arm.side)
+	var top := 0.055
+	var step := 0.062
+	for k in 4:
+		var high := top - k * step
+		var lame := func(u: float, v: float) -> Vector3:
+			return board.call(high - step * 1.16 * (1.0 - v), 1.0 - u * 2.0, 0.008 * v) * Vector3(1, 1, -1)
+		edged(root, "Guard%d" % k, lame, 0.006, m.plate, m.metal, 8, 3)
+		if k > 0:
+			for u: float in [0.22, 0.78]:
+				tie(root, lame, u, 0.006, m.dim)
+	var rail := func(u: float, v: float) -> Vector3:
+		return board.call(top - 0.004 + 0.026 * v, 1.0 - u * 2.0, 0.002 + 0.016 * v * v) * Vector3(1, 1, -1)
+	edged(root, "GuardRail", rail, 0.005, m.plate2, m.metal, 8, 3)
+	# Hung from the cap on two cords.
+	for z: float in [-0.035, 0.035]:
+		var a := arm.at(0.03, lateral, SKIN_GAP + 0.008)
+		var end := Vector3(arm.side * (stand + 0.002), top - 0.012, z)
+		a.z = z
+		G.add(root, "Lace", G.bead(PackedVector3Array([a, end]), PackedVector3Array([Vector3.UP, Vector3.UP]), 0.007, 0.004), m.dim)
 	return G.merge(root, true)
 
 
 static func _apex_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: String) -> Node3D:
 	var t0 := _pad_start(arm, build, 0.0)
-	plate(root, "Pad", arm.wrap(t0, 0.28, lateral, 1.3, SKIN_GAP, 0.008, 0.0, 0.012, 0.6), 0.01, m.plate, 16, 9)
-	plate(root, "PadEdge", arm.wrap(0.29, 0.305, lateral, 1.2, SKIN_GAP + 0.001), 0.003, m.glow, 14, 1)
-	# Bicep in front, triceps behind.
-	plate(root, "Rerebrace", arm.wrap(0.36, 0.8, 0.0, 0.6, SKIN_GAP, 0.006), 0.009, m.plate, 8, 5)
-	plate(root, "Rerebrace", arm.wrap(0.36, 0.8, PI, 0.6, SKIN_GAP, 0.006), 0.009, m.plate2, 8, 5)
+	# Round over the shoulder, drawn in to a blunt point below.
+	var cap := shaped(arm.wrap(t0, 0.36, lateral, 1.2, SKIN_GAP, 0.008, 0.0, 0.012, 0.62), [[0.0, 0.42], [0.12, 0.62], [0.3, 0.9], [0.45, 1.0], [1.0, 1.0]])
+	plate(root, "Pad", cap, 0.01, m.plate, 18, 12, 0.004)
+	line(root, "PadEdge", cap, [[0.1, 0.8], [0.09, 0.55], [0.12, 0.3], [0.24, 0.13], [0.5, 0.09], [0.76, 0.13], [0.88, 0.3], [0.91, 0.55], [0.9, 0.8]],
+			0.0098, m.plate2, 0.005, 0.0008)
 	return G.merge(root, true)
 
 
-## The waist: the Ronin's obi sash, tied off to the left; the Apex's tight
-## graphite band with a lit seam.
+## The waist: the Ronin's wound sash, knotted on the left with two short
+## tails; the Apex's flat white belt in three pieces.
 static func _set_belt(root: Node3D, m: Kit, b: Trunk) -> Node3D:
-	b.raw = true
-	var ronin: bool = m.cut.get("set", "") == "ronin"
-	var f0 := 0.07
-	var f1 := 0.19 if ronin else 0.14
+	if m.cut.get("set", "") == "ronin":
+		for k in 3:
+			var f := 0.045 + k * 0.045
+			var slant := 0.009 * (1.0 if k % 2 == 0 else -1.0)
+			for half: float in [0.0, PI]:
+				plate(root, "BeltPad" if k == 0 else "Belt", func(u: float, v: float) -> Vector3:
+					var a := half + (u * 2.0 - 1.0) * PI * 0.5
+					return b.at(f + 0.062 * v + slant * sin(a), a, SKIN_GAP - 0.002 + 0.003 * (2 - k) + 0.004 * sin(PI * v)), 0.006, m.fabric, 18, 4)
+		# The knot and its tails.
+		var a := -0.42
+		var knot := b.at(0.11, a, 0.022)
+		G.add(root, "Knot", G.rbox(Vector3(0.05, 0.05, 0.026), 0.011), m.fabric, knot, Basis(Vector3.UP, -a) * Basis(Vector3.BACK, 0.5))
+		for k in 2:
+			var turn := 0.3 - k * 0.45
+			var tail := func(u: float, v: float) -> Vector3:
+				var down := (1.0 - v) * (0.085 - k * 0.015)
+				var wide := 0.034 + 0.014 * (1.0 - v)
+				var across := (u - 0.5) * wide + turn * down
+				return knot + b.out(a) * (0.012 - k * 0.006 + 0.003 * sin(PI * 2.0 * u)) + b.out(a + PI * 0.5) * across + Vector3(0, -0.012 - down, 0)
+			G.add(root, "Tail", G.sheet(tail, 0.003, 4, 4, 0.004), m.fabric)
+		return G.merge(root, true)
 	for half: float in [0.0, PI]:
-		plate(root, "BeltPad", b.wrap(f0, f1, half - PI * 0.5, half + PI * 0.5, SKIN_GAP), 0.01 if ronin else 0.007,
-				m.fabric if ronin else m.plate2, 16, 3)
-		plate(root, "Belt", b.wrap(f0 + 0.04, f0 + 0.05, half - PI * 0.5, half + PI * 0.5, SKIN_GAP + (0.0155 if ronin else 0.0105)), 0.002,
-				m.dim if ronin else m.glow, 16, 1)
-	if ronin:
-		var mid := (f0 + f1) * 0.5
-		on(root, "BeltBuckle", Vector3(0.06, 0.05, 0.022), m.fabric, b.at(mid, -0.45, SKIN_GAP + 0.008), b.out(-0.45), 0.01, 0.4)
-		on(root, "BeltBuckle", Vector3(0.026, 0.08, 0.014), m.fabric, b.at(mid - 0.07, -0.5, SKIN_GAP + 0.012), b.out(-0.5), 0.006, -0.3)
-	b.raw = false
+		plate(root, "Belt", b.wrap(0.07, 0.165, half - PI * 0.5, half + PI * 0.5, SKIN_GAP - 0.002), 0.008, m.plate, 20, 3)
+	var clasp := b.wrap(0.062, 0.173, -0.3, 0.3, SKIN_GAP + 0.0065)
+	plate(root, "BeltBuckle", clasp, 0.005, m.plate, 6, 3)
+	line(root, "PanelLine", clasp, [[0.5, 0.05], [0.5, 0.95]], 0.005, m.rubber, 0.003, 0.0008)
 	return G.merge(root, true)
 
 
-## Forearms: the Ronin's scale rows, the Apex's plate along the top with a
-## lit line; the left one's display either way.
+## Forearms: the Ronin's dark splints tied over wound cloth, the left arm's
+## heavier; the Apex's shell running up over the point of the elbow. The left
+## one carries the display either way.
 static func _set_forearm(root: Node3D, m: Kit, arm: Limb, out: float) -> Node3D:
-	var ronin: bool = m.cut.get("set", "") == "ronin"
 	var lateral := PI * 0.5 * out
-	plate(root, "Elbow", arm.wrap(-0.1, 0.1, PI, 1.0, SKIN_GAP + 0.002, 0.006), 0.008, m.plate2, 10, 5)
-	if ronin:
-		for k in 5:
-			var top := 0.22 + k * 0.13
-			plate(root, "Bracer", arm.wrap(top, top + 0.125, lateral, 1.5, SKIN_GAP + 0.0008 * (4 - k), 0.002), 0.006, m.plate, 14, 2)
+	var face := lateral
+	var lift := SKIN_GAP + 0.01
+	if m.cut.get("set", "") == "ronin":
+		edged(root, "Elbow", arm.wrap(-0.13, 0.12, PI, 0.95, SKIN_GAP, 0.006), 0.008, m.plate2, m.metal, 12, 6, 0.002)
+		wound(root, arm, 0.2, 0.84, 5, m.fabric)
+		var splints := 4 if out > 0.0 else 5
+		for k in splints:
+			var x := (k - (splints - 1) * 0.5) * 0.44
+			plate(root, "Bracer", arm.wrap(0.2 + 0.03 * absf(x), 0.9, lateral + x, 0.2, 0.011), 0.007, m.plate2, 4, 5, 0.001)
+		for t: float in [0.34, 0.72]:
+			cloth_tie(root, "ArmTie", arm, t, lateral, 1.0 if out < 0.0 else 0.8, 0.0185, 0.0105, m.fabric)
+		lift = 0.0185
 	else:
-		plate(root, "Bracer", arm.wrap(0.2, 0.88, lateral, 1.4, SKIN_GAP, 0.006), 0.009, m.plate, 14, 6)
-		plate(root, "BracerEdge", arm.wrap(0.24, 0.84, lateral + 1.0 * signf(lateral), 0.02, SKIN_GAP + 0.001), 0.003, m.glow, 1, 6)
+		var shell := limb_region(arm, [[-0.14, 2.5, 3.35], [0.0, 1.9, 3.5], [0.14, 0.95, 3.35], [0.35, 0.35, 2.9], [0.65, 0.4, 2.65], [0.9, 0.55, 2.5]],
+				SKIN_GAP, 0.0, 0.004)
+		plate(root, "Bracer", shell, 0.009, m.plate, 14, 14, 0.003)
 	if out < 0.0:
-		var face := lateral + 0.7
-		var at := arm.at(0.6, face, SKIN_GAP + 0.01)
-		on(root, "Display", Vector3(0.036, 0.024, 0.003), m.dim, at, arm.at(0.6, face) - arm.at(0.6, face + PI), 0.001)
+		var at := arm.at(0.55, face, lift)
+		on(root, "Display", Vector3(0.036, 0.024, 0.003), m.dim, at, arm.at(0.55, face) - arm.at(0.55, face + PI), 0.001)
 	return G.merge(root, true)
 
 
-## Thighs: the Ronin's scale rows down the front and outside, the Apex's
-## sculpted quad plate and a hamstring plate behind.
+## Thighs: the Ronin's three laced panels, the Apex's blade sweeping from the
+## hip in to the knee with the stripe down its outer edge.
 static func _ronin_thigh(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
-	var centre := 0.62 * out
-	for k in 6:
-		var top := 0.17 + k * 0.11
-		plate(root, "Tasset" if k == 0 else "Tasset%d" % k, leg.wrap(top, top + 0.106, centre, 1.12, SKIN_GAP + 0.0008 * (5 - k), 0.002), 0.006,
-				m.plate, 14, 2)
-		if k % 3 == 1:
-			plate(root, "Lace", leg.wrap(top + 0.09, top + 0.098, centre, 1.07, SKIN_GAP + 0.0008 * (5 - k) + 0.0062), 0.002, m.dim, 14, 1)
+	for k in 3:
+		var top := 0.17 + k * 0.165
+		var panel := limb_region(leg, [[top, -0.28 - k * 0.02, 1.62], [top + 0.19, -0.3 - k * 0.02, 1.66]], 0.0065, 0.0075)
+		edged(root, "Tasset" if k == 0 else "Tasset%d" % k, panel, 0.0055, m.plate, m.metal, 12, 4)
+		for u: float in [0.14, 0.86]:
+			tie(root, panel, u, 0.0055, m.metal)
 	return G.merge(root, true)
 
 
 static func _apex_thigh(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
-	plate(root, "Tasset", leg.wrap(0.17, 0.8, 0.42 * out, 0.95, SKIN_GAP, 0.008), 0.01, m.plate, 14, 8)
-	plate(root, "ThighBack", leg.wrap(0.3, 0.75, PI + 0.3 * out, 0.7, SKIN_GAP, 0.005), 0.008, m.plate2, 10, 5)
-	plate(root, "LameEdge", leg.wrap(0.2, 0.78, 1.25 * out, 0.02, SKIN_GAP + 0.001), 0.003, m.glow, 1, 7)
+	var blade := [[0.1, 0.75, 1.5], [0.2, 0.3, 1.62], [0.4, 0.0, 1.5], [0.6, -0.22, 1.2], [0.78, -0.42, 0.92], [0.885, -0.42, 0.72]]
+	plate(root, "Tasset", limb_region(leg, blade, SKIN_GAP, 0.0, 0.006), 0.01, m.plate, 14, 14, 0.003)
+	var stripe := [[0.12, 1.6, 1.86], [0.2, 1.7, 1.98], [0.4, 1.58, 1.84], [0.6, 1.28, 1.52], [0.78, 1.0, 1.24], [0.9, 0.8, 1.02]]
+	var bed := stripe.map(func(q: Array) -> Array: return [q[0], q[1] - 0.08, q[2] + 0.06])
+	plate(root, "StripeBed", limb_region(leg, bed, 0.002), 0.004, m.rubber, 4, 12)
+	plate(root, "Stripe", limb_region(leg, stripe, 0.0055), 0.005, m.plate2, 4, 12)
 	return G.merge(root, true)
 
 
-## Knee and shin, on the leg: the Ronin's black splinted greave, the Apex's
-## ceramic shin plate with a lit line and a graphite knee.
+## Knee and shin, on the leg: the Ronin's splinted greave tied over a wound
+## calf, the Apex's slim shell with the stripe beside it and a calf fairing.
 static func _set_shin(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
-	var ronin: bool = m.cut.get("set", "") == "ronin"
-	plate(root, "Knee", leg.wrap(-0.08, 0.09, 0.0, 1.0, SKIN_GAP + 0.003, 0.012), 0.009, m.plate if ronin else m.plate2, 12, 6)
-	plate(root, "Greave", leg.wrap(0.14, 0.86, 0.0, 1.25, SKIN_GAP, 0.004), 0.008, m.plate2 if ronin else m.plate, 14, 7)
-	if ronin:
-		for k in 3:
-			plate(root, "Splint", leg.wrap(0.2, 0.82, (k - 1) * 0.45, 0.1, SKIN_GAP + 0.008), 0.004, m.plate, 2, 7)
-	else:
-		plate(root, "GreaveRidge", leg.wrap(0.18, 0.8, 0.0, 0.02, SKIN_GAP + 0.008), 0.003, m.glow, 1, 7)
+	if m.cut.get("set", "") == "ronin":
+		edged(root, "Knee", leg.wrap(-0.075, 0.1, 0.0, 0.95, SKIN_GAP, 0.006), 0.009, m.plate2, m.metal, 12, 6, 0.002)
+		wound(root, leg, 0.17, 0.68, 5, m.fabric, 0.0045, 0.006)
+		var greave := leg.wrap(0.15, 0.86, 0.0, 0.92, 0.0125)
+		plate(root, "Greave", greave, 0.007, m.plate2, 12, 7, 0.001)
+		for u: float in [0.2, 0.4, 0.6, 0.8]:
+			line(root, "Splint", greave, [[u, 0.04], [u, 0.35], [u, 0.65], [u, 0.96]], 0.0068, m.metal, 0.005, 0.002)
+		for t: float in [0.24, 0.7]:
+			cloth_tie(root, "LegTie", leg, t, 0.0, 0.9, 0.022, 0.019, m.fabric)
+		return G.merge(root, true)
+	plate(root, "Knee", shaped(leg.wrap(-0.085, 0.13, 0.12 * out, 0.82, SKIN_GAP, 0.006), [[0.0, 0.5], [0.25, 0.82], [0.5, 1.0], [0.75, 0.74], [1.0, 0.42]]),
+			0.01, m.plate, 12, 8, 0.003)
+	plate(root, "Greave", limb_region(leg, [[0.16, -0.62, 0.72], [0.3, -0.85, 0.88], [0.6, -0.85, 0.95], [0.86, -0.7, 0.98]], SKIN_GAP, 0.0, 0.004), 0.009,
+			m.plate, 12, 9, 0.003)
+	var stripe := [[0.13, 0.78, 1.0], [0.3, 0.98, 1.24], [0.6, 1.05, 1.32], [0.86, 1.08, 1.34]]
+	var bed := stripe.map(func(q: Array) -> Array: return [q[0], q[1] - 0.08, q[2] + 0.06])
+	plate(root, "StripeBed", limb_region(leg, bed, 0.002), 0.004, m.rubber, 4, 9)
+	plate(root, "Stripe", limb_region(leg, stripe, 0.0055), 0.005, m.plate2, 4, 9)
+	# A fairing over the calf, drawn back to a point.
+	plate(root, "Calf", limb_region(leg, [[0.2, 1.62, 1.8], [0.36, 1.55, 2.45], [0.42, 1.52, 2.6], [0.54, 1.5, 1.8]], SKIN_GAP, 0.0, 0.003), 0.008,
+			m.plate, 8, 9, 0.003)
 	return G.merge(root, true)
 
 
@@ -1376,6 +1607,9 @@ class Yoke:
 	var taper := 0.4
 	## How much lower its neckline dips in front.
 	var scoop := 0.0
+	## How much lower than behind it may climb the neck in front, where a
+	## collarbone's hollow would leave its edge ragged.
+	var dip := 0.0
 	## Plate over the collarbone (a shell), not padded cloth.
 	var heavy_yoke := false
 	## What is being cut now (`_layers`): its name, how far its face stands
@@ -1384,6 +1618,8 @@ class Yoke:
 	## The straps' middle at the plates' tops, and how much a metre further
 	## out they run as they climb.
 	var strap_x := 0.0
+	## Half their width.
+	var strap_half := 0.019
 	## How low they come, front and back: to the plates' tops.
 	var strap_low := Vector2.ZERO
 	## Off the skin: its face, and its rim's foot.
@@ -1437,23 +1673,30 @@ class Yoke:
 		side_x = absf(arm.x) - float(m.cut.get("yoke_in", 0.035))
 		side_y = BodyFit.bone(build, "Shoulder").y
 		scoop = float(m.cut.get("yoke_scoop", 0.01))
+		dip = float(m.cut.get("yoke_dip", 0.0))
 		var thick: float = {"light": 0.006, "medium": 0.008, "heavy": 0.011}.get(weight, 0.008)
 		face = foot + thick
 		heavy_yoke = str(m.cut.get("yoke", "plate" if weight == "heavy" else "fabric")) != "fabric"
 		strap_x = absf(arm.x) * 0.37
+		strap_half = float(m.cut.get("strap_half", strap_half))
 		# Past a narrow plate they run on down to the carrier.
 		strap_low = Vector2(trunk.y(0.876), trunk.y(0.922 if heavy_yoke else 0.896)) if float(m.cut.get("chest_w", 1.0)) > 0.9 else Vector2(front_low, back_low)
 
 	## The yoke's layers from the skin out: [name, foot, thickness, how much
-	## higher it rolls at the neck, face, rim]. A set's is one piece; a
+	## higher it rolls at the neck, face, rim]. A set has its own; a
 	## carrier's padded cloth with a rolled collar and a buckled strap over
 	## each shoulder; a shell's plate collar ring and collarbone plates over
 	## thin cloth, under the same straps.
 	func _layers() -> Array:
 		if m.cut.get("set", "") != "":
-			# In the frame's metal round the rim.
-			var kind := str(m.cut.get("yoke", "plate"))
-			return [["all", foot, face - foot, 0.0, m.plate2 if kind == "plate2" else m.plate, m.metal]]
+			if m.cut["set"] == "ronin":
+				# Broad lacquered straps edged in gold (`_ronin_torso` hangs
+				# their toggles).
+				return [["all", 0.002, 0.004, 0.0, m.plate2, m.metal], ["edge", 0.006, 0.004, 0.0, m.metal, m.metal],
+						["strap", 0.0085, 0.0045, 0.0, m.plate2, m.plate2]]
+			# White, with the stripe along the chest shell's top edge.
+			return [["all", foot, face - foot, 0.0, m.plate, m.plate], ["stripe", face, 0.0015, 0.0, m.plate2, m.plate2],
+					["channel", face, 0.0012, 0.0, m.rubber, m.rubber]]
 		var clip: Material = m.metal if heavy_yoke else m.rubber
 		var band := [["strap", face + 0.0005, 0.004, 0.0, m.strap, m.strap], ["buckle", face + 0.004, 0.006, 0.0, clip, clip]]
 		if heavy_yoke:
@@ -1471,13 +1714,21 @@ class Yoke:
 			var plate := minf(outline(p, front) - 0.008, _off_neck(p, front) - RING - 0.005)
 			# On the back they stop at the blades' tops.
 			return plate if front else minf(plate, p.y - strap_low.y + 0.012)
+		if layer == "stripe":
+			# Down from the neck toward the arm.
+			var line_y := front_low + 0.094 - absf(p.x) * 0.55
+			return minf(minf(outline(p, front) - 0.003, 0.009 - absf(p.y - line_y)), absf(p.x) - 0.016) if front else -1.0
+		if layer == "channel":
+			return minf(outline(p, front), 0.0065 - absf(p.x)) if front else -1.0
 		# The straps, slanting in to the plates' corners, end on their
 		# tops; the buckle sits on the front.
 		var low := strap_low.x if front else strap_low.y
 		var x := absf(p.x) - strap_x - minf(p.y - low, 0.12) * 0.42
-		var run := minf(0.019 - absf(x), p.y - low)
+		var run := minf(strap_half - absf(x), p.y - low)
 		if layer == "strap":
 			return minf(run, _off_neck(p, front) - 0.004)
+		if layer == "edge":
+			return minf(run, _off_neck(p, front)) + 0.004
 		return minf(0.023 - absf(x), 0.016 - absf(p.y - low - 0.024)) if front else -1.0
 
 	## How far off the neckline.
@@ -1488,7 +1739,7 @@ class Yoke:
 	## 0 outside): above the plates' tops, off the neck, in from the arm.
 	func outline(p: Vector3, front: bool) -> float:
 		var low := p.y - (front_low if front else back_low)
-		var collar := maxf(Vector2(p.x, p.z - neck_z).length() - neck_r - (scoop if front else 0.0), neck_low - p.y)
+		var collar := maxf(Vector2(p.x, p.z - neck_z).length() - neck_r - (scoop if front else 0.0), neck_low - (dip if front else 0.0) - p.y)
 		# In from the arm, more so lower down, so its sides follow the
 		# armholes round instead of ending square.
 		var side := side_x - absf(p.x) - maxf(0.0, side_y - p.y) * taper
