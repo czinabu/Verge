@@ -6855,10 +6855,18 @@ func _update_rig(delta: float) -> void:
 	# Wings hover with the wings folded away, on the pack's launch jet
 	# alone (Caleb: "retract the wings and just use the jetpack portion").
 	var wing_jet := actor.flight.flap_hover and actor.flight.is_hovering and not actor.is_dead
-	var burning := not actor.is_dead and (actor.flight.is_thrusting or wing_jet or actor.flight.is_skimming
+	# Shift held in a glide flies on the same jet: hard while the boost tank
+	# lasts, then low for as long as the soar holds you level.
+	var wing_boost := wing_boosting()
+	var soaring := actor.flight.is_gliding and actor.flight.is_soaring
+	var burning := not actor.is_dead and (actor.flight.is_thrusting or wing_jet or wing_boost or soaring
+			or actor.flight.is_skimming
 			or actor.flight.is_skating or _burst_left > 0.0
 			or (actor.special_kind == "burn" and actor.special_left > 0.0))
 	var jets := actor.flight.is_jetpack()
+	var winged := RigModel.kind_for(_rig_id) == "wings"
+	if winged:
+		_update_wing_flame(wing_boost, soaring, delta)
 	for i in _flames.size():
 		var flame := _flames[i]
 		flame.visible = burning
@@ -6866,6 +6874,8 @@ func _update_rig(delta: float) -> void:
 			_aim_flame(flame, _rig_back != null and _rig_back.is_ancestor_of(flame))
 		elif burning and jets:
 			_aim_jet_flame(flame, i)
+		elif burning and winged:
+			_stretch_wing_flame(flame)
 	_update_clean_flame(delta)
 	_update_rig_voice(burning)
 	if actor.flight.is_skating:
@@ -6916,13 +6926,18 @@ func _update_rig_voice(burning: bool) -> void:
 		volume = lerpf(-14.0, -1.0, clampf(_jet_throttle / 1.6, 0.0, 1.0))
 		pitch = 0.75 + 0.2 * clampf(_jet_throttle, 0.0, 2.0) + (0.12 if f.is_boosting else 0.0)
 	elif f.can_glide() or f.glide_fall_speed > 0.0:
-		# The wings' hover runs on the pack's jet: a smaller roar.
-		var jet := burning and f.flap_hover and f.is_hovering
+		# The wings' hover runs on the pack's jet: a smaller roar. A boost
+		# opens it up.
+		var boost := wing_boosting()
+		var jet := burning and (boost or (f.flap_hover and f.is_hovering))
 		_voice_stream("jet_roar" if jet else "wing_rush")
 		on = (f.is_gliding or jet) and not actor.is_dead
 		var share := clampf((air - 8.0) / 24.0, 0.0, 1.0)
 		volume = wing_jet_db if jet else lerpf(-22.0, -3.0, share) + stoop_hush * smoothstep(0.0, 1.0, actor.stoop)
 		pitch = (1.05 + (0.1 if actor.cmd.jump else 0.0)) if jet else 0.8 + 0.5 * share
+		if boost:
+			volume = wing_boost_db
+			pitch = 1.2
 	else:
 		on = (f.is_skating or f.is_thrusting) and not actor.is_dead
 		volume = -12.0
@@ -6943,6 +6958,42 @@ func _update_rig_voice(burning: bool) -> void:
 var slope_hum := 0.35
 ## How loud the wings' jet hover is (dB), under a jetpack's roar.
 var wing_jet_db := -9.0
+## And how loud a wing boost is (dB).
+var wing_boost_db := -5.0
+## How long the wings' jet flame is drawn, times its own length: in a boost,
+## and in a soar with the boost tank dry (a hover or launch burns at 1). A
+## boost lighting kicks it as a jetpack's does (`jet_kick`).
+var wing_boost_flame := 1.5
+var wing_soar_flame := 0.6
+## How fast the flame grows and shrinks between those (a second).
+var wing_flame_rate := 6.0
+var _wing_flame := 1.0
+var _was_wing_boosting := false
+
+
+## The wings burning their boost tank (Shift held in a glide). A dry tank
+## burns the first drop it regains, for one tick: that never counts.
+func wing_boosting() -> bool:
+	var f := actor.flight
+	return f.is_gliding and f.is_boosting_fuel and f.fuel > 0.0 and not actor.is_dead
+
+
+## Eases the wings' flame to what the jet is doing, and kicks it as a boost
+## lights.
+func _update_wing_flame(boosting: bool, soaring: bool, delta: float) -> void:
+	_jet_kick_left = maxf(0.0, _jet_kick_left - delta)
+	if boosting and not _was_wing_boosting:
+		_jet_kick_left = jet_kick_time
+	_was_wing_boosting = boosting
+	var want := wing_boost_flame if boosting else (wing_soar_flame if soaring else 1.0)
+	_wing_flame = move_toward(_wing_flame, want, wing_flame_rate * delta)
+
+
+func _stretch_wing_flame(flame: Node3D) -> void:
+	var kick := lerpf(1.0, jet_kick, _jet_kick_left / maxf(jet_kick_time, 0.01))
+	var stretch := _wing_flame * kick * (1.0 + jet_flicker * sin(Time.get_ticks_msec() * 0.045))
+	var wide := lerpf(1.0, sqrt(stretch), 0.5)
+	flame.basis = Basis.from_scale(Vector3(wide, stretch, wide))
 
 
 ## Puts `voice` on the rig's player if it is not already its sound.
