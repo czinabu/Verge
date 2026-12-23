@@ -3641,8 +3641,8 @@ Each rig flies with a character of its own, seen, heard and felt:
   wings sweep back and the arms tuck, the tips bend up in a hard turn, a
   stall shudders them, and the wingtips stream vapor when fast or pulling
   hard. Pulled up out of a dive, the speed past 22 m/s buys height back (a
-  swoop): a dive gives back all the height it spent (Caleb's call; a dive
-  from 35 m to 12 m swoops back to 35 m), never above where it began, and a
+  swoop): a dive gives back most of the height it spent (80%, or 93% after
+  a clean pull-out; see "Techniques"), never above where it began, and a
   boost's speed swooped climbs a few metres above where the boost was
   fired, so the jetpack still owns height. A rush of air heard 30 m
   away.
@@ -3686,8 +3686,7 @@ Holding Shift always flies as well as it ever did. On top of it each rig
 gets techniques to learn that pay in speed, height or heat, never in damage
 or aim. The shared rules: speed you earn is kept and fades slowly; a missed
 window gives the ordinary result; every window has a tell. Flown well they
-should beat only holding Shift by 15 to 25% over 550 m. The wings follow
-in a pass of their own.
+should beat only holding Shift by 15 to 25% over 550 m.
 
 **Jetpack: burn, fall, burn (built, unplaytested).**
 
@@ -3740,6 +3739,37 @@ where hammering the keys gains 7 to 8%. A Mk3 flown well takes 23.3 and
 the same at every tier. A skilled flier may pass a cruising bike for a few
 seconds (Caleb's call, 23 December 2026), on any rig; across a map the bikes
 stay faster.
+
+**Wings: energy and nerve (built, unplaytested).**
+
+- **Deep stoop.** W held past half a second tucks the wings in stages and
+  the dive steepens from about 21 to 45 degrees, at up to 34 m/s along its
+  line. A short press is the same dive as ever.
+- **Clean pull-out.** Let go of W and the wings start to open; S pressed 0.12
+  to 0.45 s later is clean and keeps 95% of the dive's speed as speed ahead
+  (about 32 m/s from the deepest). Yanked straight from W to S, late or not
+  at all, it is the ordinary one: 85%, about what a dive gave before. The
+  rush of air hushes as the wings tuck, a tone and the visor's PULL NOW mark
+  the window, and a clean one cracks the wings open.
+- **Every swoop costs a little height (Caleb's call, 23 December 2026, in
+  place of a dive giving back all of it).** An ordinary swoop climbs back 80%
+  of the height its dive spent, a clean one 93%, so a chain of them comes
+  down in the end. The boost tank does not fill in a dive or a swoop.
+- **Skimming.** Within 4 m of the ground, a roof or a wall the tank fills
+  faster and a dive's speed lasts longer, for 5 s a dive, and close over the
+  ground the wings sink slower. That, level flight and rising air earn back
+  what swoops cost. Boosts alone never hold a bike's cruise.
+- **Wingover.** Pulled up to the top of a climb, or nearly out of speed, a
+  tap of A or D swings the wings round that way in 0.6 s to fly back, never
+  stalled. The heading holds about a second while you bring the view round.
+  A tone and TURN NOW mark it; a tap at any other time is an ordinary turn.
+
+Measured by `tests/wings_technique_tests.gd` off a 30 m perch on a Mk1: 550 m
+in 20.2 s with clean pull-outs, 21.9 s yanking them, 26.7 s on held Shift. On
+no stamina, ordinary swoops alone go about 0.9 km and clean ones about
+2.8 km (held Shift: 1.1 km on a bar); before, a loop of them never came
+down. Windows and top speeds are the same at every tier; a higher Mk picks
+up speed quicker in a dive. A Mk3 flown well takes 20.1 s.
 
 ### Cruising (Caleb's call)
 

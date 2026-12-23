@@ -28,6 +28,10 @@ signal late_burn_fired
 signal slope_kick_fired
 ## Boots swung round to fly back the way they came (`Actor._try_flip`).
 signal flip_fired
+## Wings eased out of a dive in the window (`Actor._update_pull`).
+signal clean_pull_fired
+## Wings swung round at the top of a climb (`Actor._update_wingover`).
+signal wingover_fired
 
 ## The jetpack's level flying speed (m/s), the default `fly_speed`.
 const CRUISE_SPEED := 14.0
@@ -257,6 +261,60 @@ var stall_authority := 0.3
 var stall_recover := 8.0
 ## Below the stall speed a glide sinks this fast (0: just the glide sink).
 var stall_sink := 0.0
+## The wings' techniques (DESIGN.md "Techniques"). Deep stoop: forward held
+## past `stoop_delay` s tucks the wings in over `stoop_time` s and the dive
+## steepens from `glide_dive_fall` to `stoop_fall` m/s down, `stoop_speed`
+## at most along its line, what the fall gains taken off the speed ahead at
+## `stoop_bend` m/s². 0 fall: a dive never deepens.
+var stoop_fall := 0.0
+var stoop_delay := 0.45
+var stoop_time := 0.8
+var stoop_speed := 34.0
+var stoop_bend := 16.0
+## The pull-out: let go of forward falling at `pull_least_fall` m/s or more
+## and the wings open, turning the fall into speed ahead (at most
+## `pull_bend` m/s²) and keeping `pull_keep` of the dive's speed. Back first
+## pressed `pull_from` to `pull_until` s after letting go is a clean one and
+## keeps `pull_clean_keep`; sooner, later or never is the ordinary one.
+var pull_least_fall := 8.0
+var pull_from := 0.12
+var pull_until := 0.45
+var pull_keep := 0.85
+var pull_clean_keep := 0.95
+var pull_bend := 40.0
+## The share of a dive's height a swoop may climb back, after an ordinary
+## pull-out and after a clean one. Under 1, a chain of dives and swoops
+## comes down in the end. 1: a swoop gives all of it back.
+var swoop_keep := 1.0
+var swoop_clean_keep := 1.0
+## Skimming: gliding within `hug_reach` m of the ground, a roof or a wall at
+## `hug_least` of the glide's speed or more, the boost tank gains `hug_fuel`
+## more a second and a dive's speed fades at only `hug_drag` of `glide_drag`,
+## for `hug_time` s a dive (so boosts alone never hold a speed the bikes
+## cannot match); over ground or a roof the glide sinks at `hug_sink` of its
+## rate.
+## 0 reach: none.
+var hug_reach := 0.0
+var hug_least := 0.8
+var hug_drag := 0.6
+var hug_time := 5.0
+var hug_sink := 0.35
+var hug_fuel := 0.0
+## Wingover: pulled up after climbing for `wingover_climb` s or more, slowed
+## to `wingover_most` of the glide's speed or for `wingover_top` s where the
+## climb tops out, a press of a strafe key swings the wings round that way in
+## `wingover_time` s to face back, at `wingover_keep` of the speed and
+## `wingover_exit` of the glide's at least, the nose dropping at
+## `wingover_sink` m/s. The new heading then holds `wingover_hold` s, or
+## until the view has come round to it. 0 time: none.
+var wingover_time := 0.0
+var wingover_climb := 0.4
+var wingover_most := 0.82
+var wingover_top := 0.7
+var wingover_keep := 0.9
+var wingover_exit := 0.8
+var wingover_sink := 5.0
+var wingover_hold := 0.9
 ## Wings: only a sidearm fires while they are spread, and a main gun only
 ## `glide_stow_time` after they fold.
 var glide_sidearm_only := false
@@ -468,6 +526,12 @@ var is_skimming := false
 var is_skating := false
 ## Wings soaring: the cruise, level at glide speed (`soar_accel`).
 var is_soaring := false
+## Wings skimming something close (`hug_reach`; the `Actor` sets it).
+var is_hugging := false
+## Wings diving or swooping away from everything (the `Actor` sets it): the
+## boost tank waits, so it fills in level flight, skimming, in rising air or
+## on the ground, and boosts alone never keep a chain of swoops going.
+var is_swooping := false
 ## Boots: the height over the surface below while skimming, in meters.
 var skim_height := 0.0
 ## Boots in the air at `skim_low` or more over the surface below: they do not
@@ -593,12 +657,12 @@ func refill(delta: float, on_floor: bool) -> void:
 func _refuel(delta: float) -> void:
 	var burning := _fuel_burning
 	_fuel_burning = false
-	if fuel_max <= 0.0 or burning:
+	if fuel_max <= 0.0 or burning or is_swooping:
 		return
 	if _fuel_lock > 0.0:
 		_fuel_lock = maxf(0.0, _fuel_lock - delta)
 		return
-	fuel = minf(fuel_max, fuel + fuel_regen * delta)
+	fuel = minf(fuel_max, fuel + (fuel_regen + (hug_fuel if is_hugging else 0.0)) * delta)
 
 
 ## Wings: burns `delta` seconds of fuel for thrust. Returns the share of

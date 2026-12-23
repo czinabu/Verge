@@ -358,6 +358,13 @@ var dive_arm := Vector3(0.14, -1.0, 0.08)
 var wing_tuck_steep := Vector2(62.0, 78.0)
 var wing_tuck_speed := 4.0
 var wing_tuck_rate := 4.0
+## How far a deep stoop (`Actor.stoop`) tucks the wings, and how much quieter
+## their rush gets for it (dB): the hush before they crack open.
+var stoop_tuck := 0.85
+var stoop_hush := -11.0
+## Skimming close over the ground: a puff of dust every so many seconds.
+var skim_dust_every := 0.3
+var _skim_dust := 0.0
 var stall_arm := Vector3(0.9, -0.55, 0.05)
 var stall_shudder := 0.07
 ## Wingtip vapor: a thin streak off each tip that fades over `vapor_life`
@@ -1095,6 +1102,8 @@ func _ready() -> void:
 	actor.special_landed.connect(_on_special_landed)
 	actor.flight.late_burn_fired.connect(_on_late_burn)
 	actor.flight.slope_kick_fired.connect(_on_slope_kick)
+	actor.flight.clean_pull_fired.connect(_on_clean_pull)
+	actor.flight.wingover_fired.connect(_on_wingover)
 	actor.landed.connect(_on_landed)
 	_mark_storm()
 	# A bot far off is drawn as a baked copy (`FarBodies`).
@@ -6867,6 +6876,7 @@ func _update_rig(delta: float) -> void:
 		var was := _spread
 		_spread = move_toward(_spread, want, wing_speed * delta)
 		_update_wing_air(gliding, delta)
+		_update_skim_dust(delta)
 		if _spread != was or _spread > 0.0:
 			# Flaring for a landing, the wings tip up to brake.
 			var trim := lerpf(actor.glide_trim(), -1.0, smoothstep(0.0, 1.0, _flare))
@@ -6908,7 +6918,7 @@ func _update_rig_voice(burning: bool) -> void:
 		_voice_stream("jet_roar" if jet else "wing_rush")
 		on = (f.is_gliding or jet) and not actor.is_dead
 		var share := clampf((air - 8.0) / 24.0, 0.0, 1.0)
-		volume = wing_jet_db if jet else lerpf(-22.0, -3.0, share)
+		volume = wing_jet_db if jet else lerpf(-22.0, -3.0, share) + stoop_hush * smoothstep(0.0, 1.0, actor.stoop)
 		pitch = (1.05 + (0.1 if actor.cmd.jump else 0.0)) if jet else 0.8 + 0.5 * share
 	else:
 		on = (f.is_skating or f.is_thrusting) and not actor.is_dead
@@ -6975,7 +6985,8 @@ func _update_wing_air(gliding: bool, delta: float) -> void:
 	# A hard turn spreads them again to carry its load: fast through a
 	# banked turn, the wings stay out and the body banks on them.
 	var carry := 1.0 - smoothstep(0.0, 0.4, _wing_load)
-	_wing_tuck = lerpf(_wing_tuck, maxf(steep * carry, boost), 1.0 - exp(-wing_tuck_rate * delta))
+	# A deep stoop draws them in as it steepens, and they snap open out of it.
+	_wing_tuck = lerpf(_wing_tuck, maxf(maxf(steep * carry, boost), stoop_tuck * actor.stoop), 1.0 - exp(-wing_tuck_rate * delta))
 	# The arms reach out under the wings only to steer them (Caleb: the
 	# Falcon does not hold them out all the time): into a turn, a pull, a
 	# flare or a stall; a steady glide rests them.
@@ -8402,6 +8413,32 @@ func _on_slope_kick() -> void:
 	var height := actor.height_above_ground(late_burn_dust_reach)
 	if height < late_burn_dust_reach and actor.get_parent() != null:
 		Fx.dust(actor.get_parent(), actor.global_position + Vector3.DOWN * height, 1.6, Color(0.55, 0.5, 0.44, 0.6))
+
+
+## Wings eased out of a dive on time: they crack open, and vapor streams.
+func _on_clean_pull() -> void:
+	if actor.is_dead:
+		return
+	_rig_sound("slam", -9.0, 30.0)
+	_rig_sound("dash", 1.0, 30.0)
+
+
+## A wingover: the wings cut the air as they swing round.
+func _on_wingover() -> void:
+	if not actor.is_dead:
+		_rig_sound("dash", 0.0, 30.0)
+
+
+## Skimming fast over the ground blows dust off it behind the wings.
+func _update_skim_dust(delta: float) -> void:
+	_skim_dust = maxf(0.0, _skim_dust - delta)
+	if _skim_dust > 0.0 or not actor.flight.is_hugging or actor.is_dead or actor.get_parent() == null:
+		return
+	_skim_dust = skim_dust_every
+	var reach := actor.flight.hug_reach
+	var height := actor.height_above_ground(reach)
+	if height < reach:
+		Fx.dust(actor.get_parent(), actor.global_position + Vector3.DOWN * height, 1.0, Color(0.55, 0.5, 0.44, 0.35))
 
 
 ## How far under the feet a late burn still blows dust off the ground (m).

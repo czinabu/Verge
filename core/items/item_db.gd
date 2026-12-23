@@ -1020,6 +1020,8 @@ const WINGS_MK1 := {
 	"burst_velocity": 14.0, "burst_heat": 0.0, "launch_once": true,
 	"cool_per_sec": 20.0, "ground_cool_only": true, "glide_heat": 1.82, "glide_cool": 0.0, "soar_accel": 8.0,
 	"glide_fall_speed": 1.2, "glide_speed": 20.0, "glide_dive_gain": 0.5, "glide_turn_rate": 2.4,
+	"glide_dive_accel": 5.0, "stoop_fall": 24.0, "stoop_speed": 34.0, "pull_keep": 0.85, "pull_clean_keep": 0.95,
+	"swoop_keep": 0.8, "swoop_clean_keep": 0.93, "hug_reach": 4.0, "hug_fuel": 0.08, "wingover_time": 0.6,
 	"stall_sink": 6.0, "air_dash_speed": 12.0, "air_dash_heat": 0.0, "air_dash_cooldown": 1.0,
 	"glide_boost": 10.0, "glide_boost_climb": 6.0, "glide_boost_heat": 0.0,
 	"fuel_max": 2.0, "fuel_regen": 0.2, "fuel_empty_delay": 4.0,
@@ -1051,5 +1053,6 @@ const RIG_STRENGTH := {
 	"jetpack_mk1": ["-heat_per_sec", "cool_per_sec", "coast_cool", "ceiling", "max_rise_speed", "thrust_accel", "-special_cooldown",
 		"dive_accel", "-late_burn_heat"],
 	"boots_thruster": ["max_charges", "-charge_time", "-skate_heat", "air_dash_speed", "burst_push", "-special_cooldown"],
-	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb", "-special_cooldown"],
+	"wings_glide": ["glide_boost", "-glide_heat", "glide_turn_rate", "glide_boost_climb", "-special_cooldown",
+		"glide_dive_accel"],
 }

@@ -672,6 +672,36 @@ var _first_spread := true
 ## climbs on its speed up to it and is slowed past it (`glide_climb_over`),
 ## so a swoop gives back the height a dive spent and never more.
 var _glide_high := -INF
+## Wings' techniques (`FlightRig.stoop_fall`, `pull_from`, `swoop_keep`,
+## `hug_reach`, `wingover_time`): how long forward has been held in a glide
+## and how deep the stoop is for it (0 to 1); the seconds since a dive was
+## let go of (below 0: no pull-out under way), the speed it had, the share
+## kept and whether back has been pressed since; the share of the height the
+## next swoop may climb back, and whether one is owed for; and whether the
+## ground or a roof is close below.
+var stoop := 0.0
+var _stoop_held := 0.0
+var _pull_clock := -1.0
+var _pull_speed := 0.0
+var _pull_share := 0.0
+var _pull_tried := false
+var _swoop_share := 1.0
+var _swoop_owed := false
+var _hug_floor := false
+## Seconds of a dive's speed still to be carried along close by (`hug_time`).
+var _hug_left := 0.0
+## A wingover: seconds left of the swing round and of holding the new
+## heading, the velocity it began with, its side (1 right), whether its key
+## is still held, how long this pull-up has climbed and how long ago it
+## topped out.
+var wingover_left := 0.0
+var _wingover_hold_left := 0.0
+var _wingover_from := Vector3.ZERO
+var _wingover_side := 0.0
+var _wingover_key := false
+var _climb_time := 0.0
+var _top_time := 0.0
+var _strafe_was := 0.0
 ## Boots: the way out of the wall last kicked off this time in the air
 ## (`_wall_kick`), zero for none yet.
 var _wall_kicked := Vector3.ZERO
@@ -706,6 +736,8 @@ var flip_left := 0.0
 var _flip_hold_left := 0.0
 var _flip_from := Vector3.ZERO
 var _flip_way := Vector3.ZERO
+## A pulled-up glide rising no faster than this (m/s) has topped its climb.
+var climb_top := 3.0
 ## The view this near the flip's heading (radians) takes over the steering.
 var flip_release := 0.9
 ## How far past the body's edge a wall still takes a boots' wall kick.
@@ -1279,6 +1311,9 @@ func _simulate_movement(delta: float) -> void:
 			and not (flight.flap_hover and _wants_hover(on_floor, staggered))
 	flight.is_soaring = flight.is_gliding and cmd.sprint and flight.can_soar() and not flight.overheated
 	_ease_glide_trim(delta)
+	_update_pull(delta)
+	_update_wingover(horizontal, delta)
+	_update_hug(horizontal)
 	var flipped := _update_flip(wish, yaw_basis, on_floor, staggered, delta)
 	flight.is_skating = _wants_skate(on_floor, staggered)
 	_was_skating = flight.is_skating
@@ -1448,7 +1483,7 @@ func _simulate_movement(delta: float) -> void:
 			var caught := velocity.y if velocity.y >= sink \
 					else minf(sink, velocity.y + (gravity + flight.glide_catch_accel) * delta)
 			# Pulling up with speed in hand climbs on it.
-			var pull := -glide_trim()
+			var pull := -glide_trim() if wingover_left <= 0.0 else 0.0
 			var air_speed := Vector2(velocity.x, velocity.z).length()
 			var spare := air_speed - flight.glide_speed * flight.glide_stall
 			if pull > 0.0 and spare > 0.1:
@@ -1462,7 +1497,15 @@ func _simulate_movement(delta: float) -> void:
 				if flight.is_soaring:
 					lift = minf(lift, flight.soar_climb)
 				caught = maxf(caught, minf(lift, velocity.y + (gravity + flight.glide_lift_accel) * delta))
+			if velocity.y < -flight.glide_fall_speed - 2.0:
+				_swoop_owed = true
 			if caught > 0.0 and not flight.is_soaring and _glide_high > -INF:
+				if _swoop_owed:
+					# The bottom of a swoop: it gives back only its share of
+					# the height the dive spent.
+					_glide_high -= maxf(_glide_high - global_position.y, 0.0) * (1.0 - _swoop_share)
+					_swoop_owed = false
+					_swoop_share = flight.swoop_keep
 				# A pull-up rises no faster than would carry it just up to the
 				# glide's high point: a swoop gives back what the dive spent
 				# (and a boost bought), never more.
@@ -2588,6 +2631,7 @@ func _dive_step(delta: float) -> void:
 		# where the dive began, never higher (as any glide's, `_glide_high`).
 		_glide_high = _dive_top
 		_glide_launch = false
+		_begin_pull()
 
 
 ## A power dive struck the ground: everyone close round is knocked off
@@ -2669,6 +2713,10 @@ func _fuel_boost(boost: int, yaw_basis: Basis, delta: float) -> Vector3:
 	var ahead := Vector3(velocity.x, 0.0, velocity.z)
 	var thrust := ahead.normalized() if cmd.free_look and ahead.length() > 1.0 else yaw_basis * Vector3.FORWARD
 	var flat := ahead.length()
+	if stoop_held():
+		# In a dive a boost buys speed alone: the bottom of the dive is where
+		# height is settled (`_swoop_share`).
+		return thrust * thrust_speed
 	_glide_high = maxf(_glide_high, global_position.y) + ((flat + thrust_speed) * (flat + thrust_speed) - flat * flat) \
 			/ (2.0 * maxf(flight.glide_climb_cost, 1.0))
 	return thrust * thrust_speed
@@ -2794,7 +2842,19 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 		_glide_launch = false
 	var trim := glide_trim()
 	var pull := maxf(0.0, -trim)
-	_bank = move_toward(_bank, glide_steer(heading, yaw_basis), flight.glide_bank_rate * delta)
+	if wingover_left > 0.0:
+		return _wingover_velocity()
+	var steer := glide_steer(heading, yaw_basis)
+	if _wingover_hold_left > 0.0:
+		# Out of a wingover: the new heading holds while the view comes round.
+		steer = 0.0 if _wingover_key or absf(cmd.move.x) < 0.1 else steer
+	_bank = move_toward(_bank, steer, flight.glide_bank_rate * delta)
+	var drag := flight.glide_drag
+	if flight.stoop_fall > 0.0 and air_speed > flight.stoop_speed:
+		drag = flight.stoop_bend  # Nothing carries past the stoop's own speed.
+	elif flight.is_hugging and _hug_left > 0.0 and trim <= 0.0:
+		drag *= flight.hug_drag
+		_hug_left -= delta
 	# Under the stall speed the wings lose their bite fast.
 	var authority := pow(clampf(air_speed / maxf(stall, 0.1), flight.stall_authority, 1.0), 2.0)
 	heading = heading.rotated(Vector3.UP,
@@ -2804,7 +2864,14 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 		air_speed = move_toward(air_speed, carry, flight.glide_accel * cruise / FlightRig.GLIDE_REFERENCE * delta)
 	elif trim > 0.0:
 		var top := cruise * (1.0 + flight.glide_dive_gain * trim)
-		air_speed = move_toward(air_speed, top, (flight.glide_dive_accel * trim if air_speed < top else flight.glide_drag) * delta)
+		if stoop > 0.0:
+			# Tucked, the path bends down: the fall takes over from the speed
+			# ahead, never past the stoop's speed along the line.
+			var ahead := sqrt(maxf(0.0, flight.stoop_speed * flight.stoop_speed - velocity.y * velocity.y))
+			if air_speed > ahead:
+				air_speed = move_toward(air_speed, ahead, flight.stoop_bend * delta)
+			top = minf(top, ahead)
+		air_speed = move_toward(air_speed, top, (flight.glide_dive_accel * trim if air_speed < top else drag) * delta)
 		if air_speed < cruise:
 			air_speed = move_toward(air_speed, cruise, flight.glide_recover * delta)
 	else:
@@ -2827,7 +2894,7 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 			# never bought back).
 			_glide_high = global_position.y
 		if air_speed > hold and not swooping:
-			air_speed = move_toward(air_speed, hold, flight.glide_drag * delta)
+			air_speed = move_toward(air_speed, hold, drag * delta)
 		elif pull <= 0.0:
 			air_speed = move_toward(air_speed, hold, flight.glide_recover * delta)
 		# Stalled, the nose drops and the fall gives speed back, but a wing
@@ -2835,6 +2902,12 @@ func _glide_velocity(horizontal: Vector3, _wish: Vector3, yaw_basis: Basis, delt
 		var floor_speed := stall * (0.6 if pull > 0.0 else 1.0)
 		if air_speed < floor_speed:
 			air_speed = move_toward(air_speed, floor_speed, flight.stall_recover * delta)
+	if _pull_clock >= 0.0:
+		# The wings open: the fall they catch becomes speed ahead.
+		var whole := _pull_speed * _pull_share
+		var ahead := sqrt(maxf(0.0, whole * whole - minf(velocity.y, 0.0) * minf(velocity.y, 0.0)))
+		if ahead > air_speed:
+			air_speed = move_toward(air_speed, ahead, flight.pull_bend * delta)
 	if glide_braking() and not _glide_launch:
 		# The airbrake: speed bled off, never under the stall.
 		air_speed = move_toward(air_speed, minf(air_speed, stall), flight.glide_brake * delta)
@@ -2858,12 +2931,159 @@ func glide_stalled() -> bool:
 func _glide_sink() -> float:
 	if flight.stall_sink > 0.0 and glide_stalled():
 		return flight.stall_sink
+	if wingover_left > 0.0:
+		return flight.wingover_sink
 	var trim := glide_trim()
 	if flight.is_soaring and trim <= 0.0:
 		# Soaring holds the wings level.
 		return 0.0
 	var sink := lerpf(flight.glide_fall_speed, flight.glide_dive_fall, trim) if trim > 0.0 else flight.glide_fall_speed
+	if stoop > 0.0:
+		sink = lerpf(sink, flight.stoop_fall, stoop)
+	elif _hug_floor and trim <= 0.0:
+		sink *= flight.hug_sink
 	return sink * (1.0 + flight.glide_bank_sink * absf(_bank))
+
+
+## The wings' deep stoop and pull-out (`FlightRig.stoop_fall`, `pull_from`):
+## forward held deepens the dive, letting go opens the wings, and back
+## pressed in the window after that is a clean pull-out.
+func _update_pull(delta: float) -> void:
+	if not flight.is_gliding or flight.stoop_fall <= 0.0:
+		stoop = 0.0
+		_stoop_held = 0.0
+		_pull_clock = -1.0
+		_hug_left = 0.0
+		_swoop_owed = false
+		_swoop_share = flight.swoop_keep
+		return
+	var wanted := _glide_trim_wanted()
+	if wanted > 0.5 and not _glide_launch:
+		_stoop_held += delta
+		if _glide_high == -INF:
+			# Diving before ever flying level: this is where the dive began,
+			# and any speed past the glide's is worth height too.
+			var over := maxf(Vector2(velocity.x, velocity.z).length_squared() - flight.glide_speed * flight.glide_speed, 0.0)
+			_glide_high = global_position.y + over / (2.0 * maxf(flight.glide_climb_cost, 1.0))
+		stoop = clampf((_stoop_held - flight.stoop_delay) / maxf(flight.stoop_time, 0.01), 0.0, 1.0)
+		_pull_clock = -1.0
+		return
+	if _stoop_held > 0.0:
+		_stoop_held = 0.0
+		stoop = 0.0
+		if -velocity.y >= flight.pull_least_fall:
+			_begin_pull()
+	if _pull_clock < 0.0:
+		return
+	if wanted < -0.5 and not _pull_tried:
+		_pull_tried = true
+		if _pull_clock >= flight.pull_from and _pull_clock <= flight.pull_until:
+			_pull_share = flight.pull_clean_keep
+			_swoop_share = flight.swoop_clean_keep
+			flight.clean_pull_fired.emit()
+	_pull_clock += delta
+	if _pull_clock > flight.pull_until + 0.05 and velocity.y >= -flight.glide_fall_speed * 2.0:
+		_pull_clock = -1.0
+
+
+## True while forward is held to dive a glide on wings that can stoop.
+func stoop_held() -> bool:
+	return _stoop_held > 0.0
+
+
+## A dive let go of: the wings start to open on its speed.
+func _begin_pull() -> void:
+	_pull_clock = 0.0
+	_pull_speed = minf(velocity.length(), flight.stoop_speed)
+	_pull_share = flight.pull_keep
+	_pull_tried = false
+	_swoop_share = flight.swoop_keep
+	_hug_left = flight.hug_time
+
+
+## True while pulling back now would be a clean pull-out: the tell for
+## the visor and the tone.
+func pull_open() -> bool:
+	return _pull_clock >= flight.pull_from and _pull_clock <= flight.pull_until and not _pull_tried
+
+
+## Skimming (`FlightRig.hug_reach`): whether the ground, a roof or a wall is
+## close by, one ray down and one to each side, only in a fast glide.
+func _update_hug(horizontal: Vector3) -> void:
+	flight.is_hugging = false
+	_hug_floor = false
+	flight.is_swooping = flight.is_gliding and flight.stoop_fall > 0.0 and not flight.in_updraft \
+			and (_glide_trim_wanted() > 0.5 or (_glide_trim_wanted() < -0.5 and not flight.is_soaring))
+	if not flight.is_gliding or flight.hug_reach <= 0.0 or not is_inside_tree() \
+			or horizontal.length() < flight.glide_speed * flight.hug_least:
+		return
+	_hug_floor = height_above_ground(flight.hug_reach) < flight.hug_reach
+	flight.is_hugging = _hug_floor
+	var from := global_position + Vector3(0.0, BODY_HEIGHT * 0.5, 0.0)
+	var side := horizontal.normalized().cross(Vector3.UP) * (flight.hug_reach + BODY_RADIUS)
+	var space := get_world_3d().direct_space_state
+	for way: Vector3 in [side, -side]:
+		if flight.is_hugging:
+			break
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way, LAYER_WORLD)).is_empty():
+			flight.is_hugging = true
+	flight.is_swooping = flight.is_swooping and not flight.is_hugging
+
+
+## True while a tap of a strafe key would swing a wingover: pulled up,
+## and at the top of its climb or nearly out of speed.
+func wingover_open() -> bool:
+	return flight.wingover_time > 0.0 and flight.is_gliding and not _glide_launch and wingover_left <= 0.0 \
+			and _climb_time >= flight.wingover_climb and _glide_trim_wanted() < -0.5 \
+			and ((_top_time > 0.0 and _top_time <= flight.wingover_top)
+			or Vector2(velocity.x, velocity.z).length() <= flight.glide_speed * flight.wingover_most)
+
+
+## The wings' wingover (`FlightRig.wingover_time`): counts one down and
+## starts the next. The view never turns by itself, so the new heading holds
+## for a moment while the player brings it round.
+func _update_wingover(horizontal: Vector3, delta: float) -> void:
+	wingover_left = maxf(0.0, wingover_left - delta)
+	_wingover_hold_left = maxf(0.0, _wingover_hold_left - delta)
+	var strafe := cmd.move.x
+	var pressed := absf(strafe) > 0.5 and absf(_strafe_was) <= 0.5
+	_strafe_was = strafe
+	if absf(strafe) < 0.1:
+		_wingover_key = false
+	if not flight.is_gliding:
+		wingover_left = 0.0
+		_wingover_hold_left = 0.0
+		_climb_time = 0.0
+		return
+	if wingover_left <= 0.0 and _wingover_hold_left > 0.0 \
+			and (Basis(Vector3.UP, cmd.yaw) * Vector3.FORWARD).angle_to(-_wingover_from) < flip_release:
+		_wingover_hold_left = 0.0
+	if velocity.y > climb_top and _glide_trim_wanted() < -0.5:
+		_climb_time += delta
+		_top_time = 0.0
+	elif velocity.y < -1.0 or _glide_trim_wanted() >= 0.0:
+		_climb_time = 0.0
+		_top_time = 0.0
+	elif _climb_time > 0.0:
+		_top_time += delta
+	if not pressed or not wingover_open() or horizontal.length() < 1.0:
+		return
+	_wingover_from = horizontal
+	_wingover_side = signf(strafe)
+	_wingover_key = true
+	wingover_left = flight.wingover_time
+	_wingover_hold_left = flight.wingover_time + flight.wingover_hold
+	_climb_time = 0.0
+	_top_time = 0.0
+	flight.wingover_fired.emit()
+
+
+## The swing round: half a turn toward the key, out at the exit speed.
+func _wingover_velocity() -> Vector3:
+	var done := smoothstep(0.0, 1.0, 1.0 - wingover_left / maxf(flight.wingover_time, 0.01))
+	var speed := _wingover_from.length()
+	speed = lerpf(speed, maxf(speed * flight.wingover_keep, flight.glide_speed * flight.wingover_exit), done)
+	return _wingover_from.normalized().rotated(Vector3.UP, -_wingover_side * PI * done) * speed
 
 
 ## Starts, carries on, or ends a slide, and returns the ground velocity.
