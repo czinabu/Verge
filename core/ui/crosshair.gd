@@ -31,7 +31,8 @@ extends Control
 ## a marksman, brackets for a launcher (and an amber lock on whom a heat
 ## seeker would chase), and for a melee weapon two chevrons that turn red
 ## when an enemy is within reach ("melee_reach"). Empty hands: the diamond
-## alone (the swing marks round it are `Hud.StanceIndicator`'s).
+## alone. A blow on its way is never marked here: the attacker shows it
+## (`StrikeTell`).
 ## Looking down the sights in first person the mark fades out, since the
 ## sight sits in the middle of the view; in third person aiming only closes
 ## the blades, by the aimed spread. Hit and kill marks are `Hud.HitMarker`.

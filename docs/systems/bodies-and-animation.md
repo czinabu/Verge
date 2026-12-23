@@ -216,7 +216,7 @@ date in the same PR.
   on the gun in every direction of travel: where the off hand cannot
   reach the fore end, it slides back along the gun only as far as it
   must and holds that spot, easing back slowly (`_off_slide`,
-  `off_slide_return`, faster in the sights, `off_slide_return_ads`), and when even the slide is not enough the gun is
+  `off_slide_return`, faster in the sights, `off_slide_return_ads`) (and it keeps its turn on the hold all the way from the carry up to the eye: `_support` never dips between two two-handed holds, `hand_clear_tests.gd`), and when even the slide is not enough the gun is
   drawn in toward the off shoulder (`_reach_pull`, `reach_pull_gain`,
   `reach_pull_limit`) instead of the hand stroking along it, and let go
   at `reach_pull_return` (0.2 m/s) once there is room (at 0.05 the pull a

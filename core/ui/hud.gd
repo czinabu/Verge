@@ -84,7 +84,6 @@ var breath_gauge: BreathGauge
 ## progress is in view without raising the watch (playtest feedback).
 var progress_ring: ProgressRing
 var _hurt_flash: ColorRect
-var _stance: StanceIndicator
 ## The aiming cross in the middle of the screen.
 ## The aiming mark (`core/ui/crosshair.gd`): spread, target and reload state.
 var crosshair: Control
@@ -149,11 +148,6 @@ func _ready() -> void:
 	root.add_child(progress_ring)
 	_place(progress_ring, 0.5, 0.5, Vector2(-32, -32), Vector2(64, 64))
 
-	_stance = StanceIndicator.new()
-	_stance.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_stance)
-	_place(_stance, 0.5, 0.5, Vector2(-70, -70), Vector2(140, 140))
-
 	crosshair = CrosshairScript.new()
 	crosshair.name = "Crosshair"
 	crosshair.set("actor", raid.player)
@@ -202,9 +196,6 @@ func _process(delta: float) -> void:
 	_redeploy_wait = maxf(0.0, _redeploy_wait - delta)
 	_hurt_flash.color.a = maxf(0.0, _hurt_flash.color.a - delta * 0.9)
 
-	var weapon := p.get_active_weapon()
-	var blade := weapon as MeleeWeapon
-	_stance.threat = incoming_side(p) if blade else -1
 	_update_ammo_counters(p)
 	if crosshair:
 		# It fades itself out while the sight is up in first person.
@@ -1514,35 +1505,6 @@ static func ammo_text(gun: Gun) -> String:
 	return "%d | %d" % [gun.ammo_in_mag, gun.reserve_ammo]
 
 
-## The side a nearby enemy swing is coming at the player, as the player sees
-## it (the side to guard), or -1 when nothing is winding up in front of them.
-static func incoming_side(p: Actor) -> int:
-	if p.is_dead or not p.is_inside_tree():
-		return -1
-	var forward := p.get_aim_dir()
-	forward.y = 0.0
-	var best := -1
-	var best_dist := INF
-	for node in p.get_tree().get_nodes_in_group("actors"):
-		var other := node as Actor
-		if other == null or other == p or other.is_dead:
-			continue
-		var blade := other.get_active_weapon() as MeleeWeapon
-		# A windup, or a heavy being held back: both show their side.
-		if blade == null or blade.threat_dir() < 0:
-			continue
-		var to := other.global_position - p.global_position
-		to.y = 0.0
-		var dist := to.length()
-		if dist > blade.reach * 2.5 or dist >= best_dist:
-			continue
-		if dist > 0.5 and forward.length() > 0.01 and forward.normalized().dot(to.normalized()) < 0.2:
-			continue
-		best = MeleeWeapon.mirror(blade.threat_dir())
-		best_dist = dist
-	return best
-
-
 func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
 	var kind := HitMarker.kind_of(info, lethal)
 	_hit_marker.colors = CrosshairScript.palette(GameSettings.crosshair_colors)
@@ -2183,38 +2145,6 @@ class HitMarker:
 		draw_line(a, b, Color(OUTLINE, OUTLINE.a * color.a), width + 2.0)
 		draw_line(a, b, color, width)
 
-## A mark beside the crosshair on the side an enemy swing is coming from, so
-## a blade out in first person reads a swing at the edge of the view. Guards
-## turn to meet a swing by themselves; the mark is only for timing.
-## Kept as an inner class so the HUD never depends on the editor's class cache.
-class StanceIndicator:
-	extends Control
-
-	const OFFSETS := [Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)]
-
-	## The side of the screen an enemy swing is coming at, or -1 for none.
-	var threat := -1
-
-	var threat_radius := 48.0
-	var mark_length := 22.0
-
-
-	func _process(_delta: float) -> void:
-		queue_redraw()
-
-
-	func _draw() -> void:
-		var center := size * 0.5
-		for dir in OFFSETS.size():
-			var out: Vector2 = OFFSETS[dir]
-			var along := Vector2(-out.y, out.x) * mark_length * 0.5
-			if dir == threat:
-				var at := center + out * threat_radius
-				# Yellow on a dark outline, so it shows against red enemies and sky.
-				draw_line(at - along * 1.6, at + along * 1.6, Color(0, 0, 0, 0.85), 12.0)
-				draw_line(at - along * 1.5, at + along * 1.5, Color(1.0, 0.9, 0.15), 7.0)
-
-
 ## Shows or hides the aiming marks in the middle of the screen, which would
 ## sit on your face in the phone's mirror.
 func show_aim(on: bool) -> void:
@@ -2222,8 +2152,6 @@ func show_aim(on: bool) -> void:
 		crosshair.visible = on
 	if breath_gauge:
 		breath_gauge.visible = on
-	if _stance:
-		_stance.visible = on
 
 
 ## A holographic watch on your left wrist. Lowered, it is only a watch: a

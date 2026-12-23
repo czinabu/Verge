@@ -56,11 +56,11 @@ static func _in_raid(t: Node) -> void:
 
 	# An enemy's heavy tells its coming; the player's own never does.
 	var told := [0]
-	foe.telegraphed.connect(func(_s: float) -> void: told[0] += 1)
+	foe.telegraphed.connect(func(_s: float, _kind: String) -> void: told[0] += 1)
 	blade._begin_windup("heavy", blade.heavy_damage, blade.heavy_windup)
 	t.check(told[0] == 1, "an enemy's heavy windup plays its tell")
 	var mine := [0]
-	p.telegraphed.connect(func(_s: float) -> void: mine[0] += 1)
+	p.telegraphed.connect(func(_s: float, _kind: String) -> void: mine[0] += 1)
 	var own := await Arsenal._arm(t, p, "")
 	own._begin_windup("heavy", own.heavy_damage, own.heavy_windup)
 	t.check(mine[0] == 0, "the player's own windup tells nothing")

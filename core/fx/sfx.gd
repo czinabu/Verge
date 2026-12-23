@@ -61,6 +61,12 @@ func _ready() -> void:
 	_streams["hurt"] = _noise_burst(0.14, 22.0, 0.25, 85.0)
 	_streams["swing"] = _whoosh(0.2)
 	_streams["dash"] = _whoosh(0.28)
+	# Someone else's blow coming (`Actor.telegraph`), told apart by shape
+	# alone: a light is one short high ring, a heavy a hum rising until it
+	# lands, and a blow no guard stops two low knocks.
+	_streams["tell_light"] = _bell([2350.0], 0.14, 0.5)
+	_streams["tell_heavy"] = _swell(150.0, 520.0, 0.45, 0.5)
+	_streams["tell_unblockable"] = _knocks(92.0, 2, 0.11, 0.8)
 	_streams["hit"] = _tones([1500.0], 0.05, 60.0, 0.35)
 	_streams["kill"] = _tones([900.0, 1350.0], 0.16, 18.0, 0.4)
 	_streams["parry"] = _tones([1800.0, 2700.0, 3650.0], 0.35, 11.0, 0.45)
@@ -765,6 +771,31 @@ func _bell(freqs: Array, duration: float, gain: float) -> AudioStreamWAV:
 		var strike := exp(-t * 900.0) * 0.6
 		var fade := clampf((duration - t) / 0.05, 0.0, 1.0)
 		samples.append((v / (freqs.size() * 2.0) + strike) * gain * fade)
+	return _to_stream(samples, false)
+
+
+## A hum gliding smoothly from `from_hz` up to `to_hz`, louder all the way
+## and cut off at its top.
+func _swell(from_hz: float, to_hz: float, duration: float, gain: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * RATE)
+	var phase := 0.0
+	for i in count:
+		var p := float(i) / count
+		phase += TAU * from_hz * pow(to_hz / from_hz, p) / RATE
+		var v := sin(phase) + 0.45 * sin(phase * 2.0) + 0.2 * sin(phase * 3.02)
+		samples.append(v / 1.65 * lerpf(0.15, 1.0, p * p) * clampf((1.0 - p) / 0.04, 0.0, 1.0) * gain)
+	return _to_stream(samples, false)
+
+
+## `count` hard low knocks at `hz`, `apart` seconds between them.
+func _knocks(hz: float, count: int, apart: float, gain: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	for i in int(apart * (count + 0.8) * RATE):
+		var t := fmod(float(i) / RATE, apart) if float(i) / RATE < apart * count else float(i) / RATE - apart * (count - 1)
+		# Clipped hard, so small speakers carry it on its overtones.
+		var v := clampf(sin(TAU * hz * t * (1.0 + 0.5 * exp(-t * 40.0))) * 2.4, -1.0, 1.0)
+		samples.append(v * exp(-t * 22.0) * clampf(t / 0.002, 0.0, 1.0) * gain)
 	return _to_stream(samples, false)
 
 

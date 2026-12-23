@@ -3022,13 +3022,24 @@ movement keys are for moving and dodging.
   swing cuts it off and holds them a moment (`interrupt_stagger`): the
   quicker blade wins a trade. A blow on a person standing ready never
   holds them, so a landed light never locks a player up.
+- **Hits keep your turn (Caleb's pick from the duel review).** Whoever
+  lands a clean blow may press on: the one struck starts their next swing a
+  moment after the attacker can, so with the same weapon the attacker's next
+  blow always lands first. Only the swing waits. The guard, the parry and
+  the roll are free at once, so the answer to being hit is to defend well,
+  not to swing back, and defending well takes the turn back.
+- **The attacker shows what is coming (Caleb's pick).** No mark on the
+  screen: a light glints along the edge, a heavy fills its weapon with a
+  growing glow, and a blow no guard stops (the kick, the axe's hook) flares
+  in a cross. Each has its own shape and its own sound, so it reads without
+  colour and from behind, the same in both views.
 - **Hits land on the foe (Caleb's call, the reactive melee pass).** Every
   clean hit shoves the foe a step along the cut (about 0.3 m for a light,
   0.65 m for a heavy, more from a two-hander). A clean light rocks an
   enemy bot back for 0.2 s (`hit_stun`), shorter than a light's own swing,
   so it cancels what the bot was doing without locking it up; people, and
   bots that play like people, are never stunned by a light. A
-  one-hander's clean heavy staggers too (0.35 s, `one_hand_stagger`), a
+  one-hander's clean heavy staggers too (0.6 s, `one_hand_stagger`), a
   two-hander's longer. The blow is heard where it lands (a cut, a clank on
   armor plates, a heavy's crunch), the struck body holds still with the
   blade's hitstop, and a heavy kicks the view harder.

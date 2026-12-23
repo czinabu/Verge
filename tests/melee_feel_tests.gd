@@ -109,8 +109,7 @@ static func run(t: Node) -> void:
 	await t.frames(1)
 	foe.cmd.primary_pressed = false
 	await t.frames(4)
-	t.check(foe_blade.is_charging() and foe_blade.threat_dir() >= 0
-			and Hud.incoming_side(p) == MeleeWeapon.mirror(foe_blade.threat_dir()),
+	t.check(foe_blade.is_charging() and foe_blade.threat_dir() >= 0,
 			"a heavy being charged shows the side it comes from")
 	foe.cmd.primary = false
 	await t.frames(60)

@@ -131,6 +131,9 @@ var forearm_roll_limit := 2.8
 ## way it last rolled (radians), so it does not flip side to side.
 var roll_keep := 0.7
 var _last_roll := 0.0
+## Which way the fist lay round the forearm before last frame's roll, in the
+## actor's frame.
+var _last_flat := Vector3.ZERO
 ## The fastest the forearm rolls with a weapon that turns over in the fist,
 ## outside a cut and through one (radians a second).
 var roll_rate := 20.0
@@ -272,6 +275,9 @@ var _clip_tip := Vector3.INF
 ## wrist half round and back again inside one cut.
 var clip_lead_rate := 40.0
 var clip_lead_pace := Vector2(0.5, 2.5)
+## How much of the tip's way goes across the blade rather than along it (a
+## share) before the edge starts to turn to it, and turns all the way.
+var clip_lead_across := Vector2(0.45, 0.75)
 var _clip_lead := 0.0
 ## Set by the skin while drawing or putting a weapon away: a point in the
 ## actor's frame the weapon hand reaches for, and how far it gives in to it.
@@ -1025,11 +1031,14 @@ func step(delta: float) -> void:
 	var raised := 0.0
 	_gun_carry = 0.0
 	if gun != null and gun.visual != null and gun.visual.visible and not _let_go() and override_weight <= 0.001:
-		raised = (1.0 - shared.low) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun"))
 		# Lowered out of a fight (standing at ease), it is held at the low
 		# ready in both hands as on the move, not hung from one hand by the
 		# clip (which ran the gun through the arm).
 		_gun_carry = maxf(shared.carry, shared.low) if _weight <= 0.001 else 0.0
+		# Only what is lowered and not carried hangs from one hand. Coming up
+		# from the carry both fade at once, and taken apart they let the off
+		# hand roll off its hold half way (the thumb sank into the pump).
+		raised = (1.0 - maxf(shared.low - _gun_carry, 0.0)) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun"))
 		raised = lerpf(raised, shared.carry_support(gun), _gun_carry)
 	# Held lowered at the side, the gun is in the gun hand alone.
 	_support = maxf(_ads, raised) * (1.0 - shared.side)
@@ -1724,11 +1733,21 @@ func _place_weapon() -> void:
 					wanted = lerpf(_last_roll, wanted, smoothstep(0.1, 0.4, want_flat.length()))
 					if _turns_over:
 						# Turning over in the fist, it never spins round in a frame.
+						# Counted from the roll that leaves the fist as it lay: the
+						# arm's own turn under it (a run's stride turns the wrist
+						# near half round) is answered in full, or the blade swings
+						# with it.
 						var most := lerpf(roll_rate, cut_roll_rate, _cutting) * _clear_dt
-						wanted = _last_roll + clampf(angle_difference(_last_roll, wanted), -most, most)
+						var still := _last_roll
+						var last_flat := to_actor.inverse() * _last_flat
+						last_flat -= along * last_flat.dot(along)
+						if last_flat.length() > 0.05:
+							still += now_flat.signed_angle_to(last_flat, along)
+						wanted = still + clampf(angle_difference(still, wanted), -most, most)
 						if absf(wanted) > PI + roll_keep:
 							wanted -= signf(wanted) * TAU
 					_last_roll = wanted
+					_last_flat = to_actor * now_flat
 					var roll := clampf(wanted, -forearm_roll_limit, forearm_roll_limit) * _grip_weight
 					if absf(roll) > 0.001:
 						pose.basis = Basis(along, roll) * pose.basis
@@ -2320,10 +2339,14 @@ func clip_hands(weight: float) -> void:
 	var wanted := 0.0
 	if last != Vector3.INF and _cutting > 0.0 and _clear_dt > 0.0:
 		var way := actor.global_basis.orthonormalized() * (tip - last)
+		var gone := way.length()
 		way -= up * way.dot(up)
 		# A slow tip has no way of its own and turns nothing; an edge facing
 		# nearly dead away keeps to the side it was turned to.
 		var pace := smoothstep(clip_lead_pace.x, clip_lead_pace.y, way.length() / _clear_dt)
+		# A thrust goes along its own blade: no edge leads it, and turned to
+		# the little it strays sideways the wrist wobbled to and fro.
+		pace *= smoothstep(clip_lead_across.x, clip_lead_across.y, way.length() / maxf(gone, 0.0001))
 		if pace > 0.0:
 			var off := face.signed_angle_to(way.normalized(), up)
 			if absf(off) > 2.0 and absf(_clip_lead) > 0.05 and signf(off) != signf(_clip_lead):

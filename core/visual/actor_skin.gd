@@ -14,6 +14,7 @@ const FlightBody := preload("res://core/visual/flight_body.gd")
 const HelmetModel := preload("res://core/visual/helmet_model.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
 const PlateWear := preload("res://core/visual/plate_wear.gd")
+const StrikeTell := preload("res://core/visual/strike_tell.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
@@ -390,6 +391,8 @@ var dash_tuck := 0.7
 var worn_view := false
 var worn_pan := 0.15
 var worn_db := -5.0
+## Shows this body's blows on their way; built with the first one.
+var strike_tell: StrikeTell
 ## The limbs are kept clear of the rig worn while flying (Caleb: no limb may
 ## clip through any flight rig): after every flight pose, any part of an arm
 ## or leg that would sink into the pack, a spread wing or the other foot's
@@ -1086,6 +1089,7 @@ func _ready() -> void:
 	actor.health.damaged.connect(_on_damaged)
 	plate_wear = PlateWear.new(actor)
 	actor.hit_confirmed.connect(_on_hit_confirmed)
+	actor.telegraphed.connect(_on_telegraphed)
 	actor.flight.burst_fired.connect(_on_burst)
 	actor.flight.special_fired.connect(_on_special)
 	actor.special_landed.connect(_on_special_landed)
@@ -2244,6 +2248,16 @@ func is_airborne() -> bool:
 
 ## A touchdown: starts the landing squat. Called for remote players too,
 ## whose landing this game simulates from their commands.
+## This body's blow is on its way (`Actor.telegraph`): shown on its weapon,
+## hand or foot (`StrikeTell`). View only.
+func _on_telegraphed(seconds: float, kind: String) -> void:
+	if strike_tell == null:
+		strike_tell = StrikeTell.new()
+		add_child(strike_tell)
+		strike_tell.setup(actor, _skeleton)
+	strike_tell.tell(seconds, kind)
+
+
 ## A strike from this body met a guard: both blades are drawn meeting at
 ## one point between the two (`ActionPose.bind`), chest high and out on the
 ## side the swing comes from, and the spark is struck there. View only.
