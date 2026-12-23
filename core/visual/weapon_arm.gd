@@ -1073,7 +1073,7 @@ func step(delta: float) -> void:
 	# guard takes the hand from there.
 	var carried := _carry * (1.0 - _weight)
 	if carried > 0.0:
-		var carry := actor.global_transform * carry_point
+		var carry := actor.global_transform * (carry_point + shared.sag_offset())
 		_target.global_position = carry if _weight <= 0.0 else _target.global_position.lerp(carry, carried)
 		reach_ik.influence = minf(_weight + carried, 1.0)
 	if override_weight > 0.001:
@@ -1629,6 +1629,15 @@ func _step_flinch(delta: float) -> void:
 
 func _turn_body() -> void:
 	var turn := (_turn + _ads_turn) * (1.0 - clip_weight)
+	# Out of breath, the chest slumps and heaves (`ActionPose.pant`) under
+	# whatever the arms are doing; the head stays up on the foe.
+	var pant := _pose().pant() if _grip_weight > 0.0 or _pose().worn > 0.0 else 0.0
+	if pant != 0.0 and not _spine.is_empty():
+		var frame := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+		for bone in _spine:
+			_rotate_bone(bone, Basis(frame * Vector3.RIGHT, pant / _spine.size()))
+		if _neck >= 0:
+			_rotate_bone(_neck, Basis(frame * Vector3.RIGHT, -pant * 0.8))
 	if _flinch != Vector3.ZERO and not _spine.is_empty():
 		var into := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
 		var each := 1.0 / _spine.size()
@@ -2210,6 +2219,7 @@ func _blade_turn(aimed: Basis) -> Basis:
 	if _carry > 0.0:
 		var body := actor.global_basis.orthonormalized()
 		var up := (body * carry_up).normalized()
+		up = shared.sag_turn(up, Vector3.DOWN) * up
 		var side := up.cross(body.z).normalized()
 		var across := Basis(side, up, side.cross(up).normalized())
 		turn = turn.slerp(across, _carry * hang)
@@ -2272,6 +2282,9 @@ func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void
 	if box:
 		_shoulders_back(to_world)
 	var arms := [[_upper, _forearm, _wrist], [_off_upper, _off_forearm, _off_wrist]]
+	# Worn, the clip's guard sinks as the techniques' does.
+	var sunk := to_world.affine_inverse().basis * (actor.global_basis.orthonormalized()
+			* Basis(Vector3.RIGHT, actor.cmd.pitch) * _pose().sag_offset())
 	for which in 2:
 		var bones: Array = arms[which]
 		if bones.has(-1):
@@ -2284,6 +2297,10 @@ func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void
 		if places.size() == 4 and places_weight > 0.0:
 			wrist.origin = wrist.origin.lerp(places[which * 2], places_weight)
 			elbow = elbow.lerp(places[which * 2 + 1], places_weight)
+		# (A blade's empty hand is only a balance: the bare hands sink both.)
+		if which == 0 or box:
+			wrist.origin += sunk
+			elbow += sunk * 0.5
 		if box:
 			wrist.origin = _eye_clear(wrist.origin, to_world, true)
 			elbow = _eye_clear(elbow, to_world, false)
@@ -2323,6 +2340,7 @@ func clip_hands(weight: float) -> void:
 		var now := pose.basis.orthonormalized().get_rotation_quaternion()
 		pose.basis = Basis(now.slerp((_clip_turns[which] as Basis).get_rotation_quaternion(), weight)).scaled_local(scale)
 		skeleton.set_bone_global_pose(wrists[which], pose)
+	_droop_clip(weight)
 	var melee := actor.get_active_weapon() as MeleeWeapon
 	var frame: Array = _clip_frame()
 	# Bare hands carry no edge to lead with: the fist lands as keyed.
@@ -2360,6 +2378,19 @@ func clip_hands(weight: float) -> void:
 	var pose := skeleton.get_bone_global_pose(_wrist)
 	pose.basis = Basis(axis, angle) * pose.basis
 	skeleton.set_bone_global_pose(_wrist, pose)
+
+
+## Worn, the point of a blade a clip holds droops too (`ActionPose.sag_turn`).
+func _droop_clip(weight: float) -> void:
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	if _pose().sag <= 0.0 or melee == null or melee.swing_style == "box":
+		return
+	var held: Array = _clip_frame()
+	if held.is_empty():
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var turn := _pose().sag_turn((to_skeleton * (held[0] as Vector3)).normalized(), (to_skeleton * Vector3.DOWN).normalized())
+	_rotate_bone(_wrist, Basis.IDENTITY.slerp(turn, weight))
 
 
 ## The clips' fist (`CLIP_GRIP_TILT`) in the world: [the handle's line out
