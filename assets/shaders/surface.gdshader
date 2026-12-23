@@ -27,6 +27,12 @@ uniform float grime = 0.4;
 // How much of the texture's own chips, stains and dents shows: 1 all of it,
 // toward 0 a kept, clean surface (its average colour), for indoors.
 uniform float wear = 1.0;
+// A building with masks painted in its vertices (`tools/blender/buildings/
+// weathered.py`): red how open to the air, green its coat whole (toward 0 it
+// is off, and the blend texture shows as what is under it), blue free of soot.
+uniform bool masked = false;
+uniform bool has_under = false;
+uniform float under_scale = 0.5;
 uniform vec3 window_glow : source_color = vec3(1.0, 0.62, 0.3);
 uniform float window_lit_chance = 0.05;
 // Set per mesh. Zero height means "not a building": no windows.
@@ -37,8 +43,10 @@ varying vec3 wpos;
 varying vec3 wnrm;
 varying vec3 lpos;
 varying vec3 lnrm;
+varying vec3 mask;
 
 void vertex() {
+	mask = COLOR.rgb;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	lpos = VERTEX;
@@ -91,6 +99,23 @@ void fragment() {
 	float big = texture(noise_tex, wpos.xz * 0.013 + wpos.y * 0.02).r;
 	float mid = texture(noise_tex, wpos.xz * 0.06 + wpos.y * 0.11).r;
 
+	float coat_edge = 0.0;
+	if (masked && has_under) {
+		// The coat's broken edge: the painted mask, frayed by noise read on
+		// the wall itself.
+		vec2 at = vec2(abs(n.x) > abs(n.z) ? wpos.z : wpos.x, wpos.y) + n.y * wpos.xz;
+		float fray = texture(noise_tex, at * 0.19).r * 0.6 + texture(noise_tex, at * 0.83 + 0.37).r * 0.4;
+		float off = (1.0 - mask.g) + (fray - 0.5) * 1.1 - 0.5;
+		float b = smoothstep(0.0, 0.035, off);
+		// Its lip stands proud: lit just outside, a dark line just inside.
+		coat_edge = smoothstep(-0.07, 0.0, off) * (1.0 - b) * 0.5 - b * (1.0 - smoothstep(0.03, 0.16, off));
+		if (b > 0.0) {
+			vec3 p2 = wpos * under_scale;
+			albedo = mix(albedo, tri(blend_albedo_tex, p2, w).rgb * 0.85, b);
+			nrm = normalize(mix(nrm, tri_normal(blend_normal_tex, p2, n, w, normal_strength * 1.3), b));
+			rough = mix(rough, 0.95, b);
+		}
+	}
 	if (blend_amount > 0.0) {
 		float b = smoothstep(0.45, 0.62, big * 0.7 + mid * 0.3 + (blend_amount - 0.5));
 		vec3 p2 = wpos * tex_scale * 1.37;
@@ -106,7 +131,12 @@ void fragment() {
 	float wall = 1.0 - abs(n.y);
 	float low = exp(-max(wpos.y, 0.0) * 0.55);
 	float streak = smoothstep(0.55, 0.8, texture(noise_tex, vec2(wpos.x + wpos.z, 0.0) * 0.21 + vec2(0.0, wpos.y * 0.012)).r);
-	float g = grime * wall * clamp(low * 0.8 + streak * 0.45, 0.0, 1.0);
+	float g = grime * wall * clamp(low * 0.8 + streak * (masked ? 0.0 : 0.45), 0.0, 1.0);
+	if (masked) {
+		// Dirt gathers where the air does not reach, and runs from the sills.
+		g = max(g, grime * smoothstep(0.85, 0.25, mask.r + (mid - 0.5) * 0.3) * 0.5);
+		albedo *= 1.0 + coat_edge * 0.55;
+	}
 	albedo = mix(albedo, albedo * vec3(0.32, 0.29, 0.27), g);
 	rough = mix(rough, 1.0, g * 0.6);
 
@@ -173,6 +203,13 @@ void fragment() {
 		nrm = normalize(mix(nrm, n + (nrm - n) * 0.5, s));
 	}
 
+	if (masked) {
+		float soot = smoothstep(0.15, 0.85, 1.0 - mask.b + (mid - 0.5) * 0.5 * step(0.02, 1.0 - mask.b));
+		albedo = mix(albedo, vec3(0.012, 0.01, 0.009), soot * 0.78);
+		rough = mix(rough, 1.0, soot);
+		AO = mix(0.6, 1.0, mask.r);
+		AO_LIGHT_AFFECT = 0.1;
+	}
 	ALBEDO = albedo;
 	ROUGHNESS = clamp(rough, 0.03, 1.0);
 	METALLIC = metallic;

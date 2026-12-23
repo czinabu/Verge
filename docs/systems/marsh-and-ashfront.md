@@ -391,6 +391,20 @@ date in the same PR.
   plain lit window so it still reads across the field.
   Check with `--ashfront-only` (`ASH_VIEWS=works_front,foundry_block`),
   which prints each view's draws, objects and primitives.
+  The close-up kit (Caleb: the buildings read low-poly and blocky; a pilot
+  on the Foundry's tall block, `block_91x160x106_nes`): a block listed in
+  `block.py` and `map.gd` `WEATHERED` is built from `weathered.py`. Its
+  walls stand back 16 cm between piers, pilasters and floor beams that stay
+  at the solid box's face; every edge is lofted and chipped, never a
+  straight arris; windows are steel sashes with single panes gone; broken
+  ends are ragged with their rods showing; ash and rubble drift against
+  its foot. Wear is painted in the vertices (`COLOR`: red open to the air,
+  green its coat whole, blue free of soot) and read by the surface shader's
+  `masked` (`Look.surface` "masked", "under": the brick that shows where
+  the render fell), so it adds no surface and no draw: about 39,000
+  triangles at its nearest level against 3,800, the same draws. A mesh
+  with no vertex colours reads white, which is no wear. See it with
+  `--foundry-only` (`tests/visual/foundry.gd`).
 - Approach cover (Caleb's pick "Cover to close the gap", 2 Dec: rather
   than weaken guns up close, break up the open ground so a blade can close
   on a group of shooters). No open spot of the field (off the roads, sites,

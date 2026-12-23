@@ -179,6 +179,10 @@ godot --headless --path . --import                                            # 
 The Concourse's the same way, with `plaza` for `ashfront`
 (`tools/blender/buildings/plaza.json`, `assets/buildings/plaza`).
 
+The blocks named in `block.py` `WEATHERED` are built from the close-up kit,
+`weathered.py` (recessed walls, chipped edges, broken panes, wear painted in
+the vertices); name one there and in Ashfront's `map.gd` `WEATHERED`.
+
 Each building's wear (lit and burnt-out windows, where the parapet fell)
 is seeded by its file name, so a rebuild makes the same model.
 

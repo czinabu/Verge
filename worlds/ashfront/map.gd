@@ -21,6 +21,9 @@ const NOTCH_FROM := 10.0
 ## sized from `building_models`). A building whose model is missing keeps
 ## its plain dressed box.
 const BUILDINGS := "res://assets/buildings/ashfront/"
+## The blocks built from the close-up kit, their wear painted in their
+## vertices (`tools/blender/buildings/block.py` `WEATHERED`).
+const WEATHERED: Array[String] = ["block_91x160x106_nes"]
 ## The Works' chimney stacks, all alike, as `building_models` lists them.
 const STACK_MODEL := {"kind": "stack", "file": "stack_22x140", "width": 2.2, "height": 14.0}
 ## Metres between ground samples, and how many there are along each edge.
@@ -2679,6 +2682,14 @@ func _building_looks(b: Dictionary) -> Dictionary:
 	# leaned on lightly: a darker or paler wall, never a painted one.
 	var shade: float = (b["tint"] as Color).v
 	var tint := Color(0.86, 0.79, 0.7) * Color.WHITE.lerp(Color(shade, shade, shade), 0.35)
+	if WEATHERED.has(b["model"]["file"]):
+		# From the close-up kit: weathered render fallen off old brick, by the
+		# masks in the model's vertices.
+		return {
+			"concrete": Look.surface("concrete_weathered", {"tint": tint, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH, "masked": true, "under": "brick_old"}),
+			"concrete_dark": Look.surface("concrete_weathered", {"tint": tint * 0.6, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH, "masked": true}),
+			"metal": Look.surface("steel_rust", {"tint": Color(0.75, 0.7, 0.66), "grime": 0.6, "snow": 0.8, "snow_color": ROOF_ASH, "masked": true}),
+		}
 	return {
 		"concrete": Look.surface(_facade(b), {"tint": tint, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH}),
 		"concrete_dark": Look.surface("concrete_weathered", {"tint": tint * 0.6, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH}),
