@@ -15,7 +15,7 @@ what is waiting on ChatGPT or Gemini, is on the
 [launch checklist](launch-checklist.md), and the long-term game plan is
 [DESIGN.md](DESIGN.md) section 12. No dates are set.
 
-**Last updated:** 2026-12-17. Move a line to the workboard's "Recently
+**Last updated:** 2026-12-23. Move a line to the workboard's "Recently
 delivered" when it lands, and strike it here.
 
 ## Phase 1: Now (make the base solid)
@@ -90,8 +90,8 @@ In order, one world or system per update
 - Spore Marsh and the Pit, then the Dune Sea, the Basalt Rift and
   Meridian; each opened by `LaunchScope`, with its own art pass and
   measurements. *Claude; ChatGPT hero art; Gemini concepts and lore*
-- Ships and space travel: paused; design only, with Caleb, before any
-  code. *Caleb, Claude*
+- Ships and space travel, in five steps starting with a dev-only flight
+  prototype (DESIGN.md section 16). *Claude*
 - Ashfront battlefield polish and the enemy rework. *Claude; ChatGPT hero
   enemies*
 - Blender melee clips for the axe, knife, hammer, spear and katana, and
@@ -105,5 +105,5 @@ In order, one world or system per update
 
 Nothing above settles these; they are listed in DESIGN.md section 13
 (flight numbers, flying bots, gadgets, paid season track, hired hands,
-unarmed details, progression and economy numbers), plus Steam login
-timing and the ships and space travel design.
+unarmed details, progression and economy numbers, ship prices and names),
+plus Steam login timing.

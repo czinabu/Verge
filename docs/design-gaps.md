@@ -265,3 +265,19 @@ rows marked **pre-playtest** come before the friends playtest.
 | Melee gestures that start the existing moves and guards (Caleb's call) | Missing | |
 | Comfort flight and vehicles, and each launch world measured against the VR budget | Missing | |
 | No screen-space overlays left (crosshair, hit markers, flight HUD, fades) | Partly | Most interfaces are already in the world (the watch, the phone, consoles). |
+
+## Ships and space travel (DESIGN.md section 16)
+
+All of it is for after the Early Access launch.
+
+| Item | State | Notes |
+| --- | --- | --- |
+| `ShipFlight` ported from Neon Trench (assisted and Newtonian, cruise control, boost, strafe and roll), a dev-only ship and space sandbox, a `feel_bench` profile | Missing | The first piece to build. |
+| The Wreck questline and the launch bay, with its second pad and flight deck | Missing | Needs the jet out of its launch hold. |
+| Ships on the watch: the "ship" tag, the starter hull, boarding, the jet's flight and locked guns inside an atmosphere | Missing | |
+| The trip: launch as a sign-out, the Reach as a world, signing in ahead, descent | Missing | |
+| Set ship landing zones in each world | Missing | |
+| Encounters in the Reach, the hold, the escape pod and repairs | Missing | |
+| Contested PvP sectors | Missing | None at first (Caleb's call). |
+| More hulls from Neon Trench's stats, blueprints and feats | Missing | |
+| Multicrew seats and turrets, squad trips, fleet battles, a walkable interior | Missing | The interior is its own project. |
