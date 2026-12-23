@@ -13,6 +13,7 @@ const RigModel := preload("res://core/visual/rig_model.gd")
 const FlightBody := preload("res://core/visual/flight_body.gd")
 const HelmetModel := preload("res://core/visual/helmet_model.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
+const PlateWear := preload("res://core/visual/plate_wear.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
@@ -747,6 +748,8 @@ var _frame_parts: Array[Node3D] = []
 ## The frame's pieces as drawn, laid on the body (`_lay_on_body`), and its
 ## yoke (`_lay_yoke`), skinned on the skeleton.
 var _frame_laid: Array = []
+## What being shot has done to the frame (`PlateWear`).
+var plate_wear: PlateWear
 ## The storage rig worn for the pack (`_update_pack`): its lumbar pack low
 ## on the back (null on the smaller tiers), moved clear of what is behind
 ## it by `_fit_worn`; its other pieces (belt pouches, chest rig, thigh rig),
@@ -1073,6 +1076,7 @@ func _ready() -> void:
 			if child is MeshInstance3D:
 				child.visible = false
 	actor.health.damaged.connect(_on_damaged)
+	plate_wear = PlateWear.new(actor)
 	actor.hit_confirmed.connect(_on_hit_confirmed)
 	actor.flight.burst_fired.connect(_on_burst)
 	actor.flight.special_fired.connect(_on_special)
@@ -1714,6 +1718,8 @@ func _update(delta: float) -> void:
 	_update_lamp()
 	_update_shadow_body()
 	_update_frame()
+	if not _cloaked:
+		plate_wear.step(delta)
 	_update_pack()
 	_update_suit_gear()
 	_fit_worn()
@@ -5062,6 +5068,7 @@ func _update_frame() -> void:
 	_lay_jobs.clear()
 	_teach_arm.call_deferred()
 	if id == "" or _skeleton == null:
+		plate_wear.learn([], [])
 		return
 	var height: float = _def.get("height", 1.8)
 	var build := body_build()
@@ -5096,6 +5103,7 @@ func _update_frame() -> void:
 	for each: Array in lay:
 		_lay_on_body(each[0], each[1], each[2])
 	_lay_yoke(id, paint, build)
+	plate_wear.learn(_frame_parts, _frame_laid)
 	_finish_laying()
 	if _detail_every > 1:
 		_gear_shadows(false)
@@ -5135,11 +5143,12 @@ func _lay_on_body(held: Node3D, part_name: String, bones: Array) -> void:
 		var job := ArmorModel.conform_job(mi.mesh, at_rest * local, body.mesh, keep)
 		if job.has("done") and job["done"] == null:
 			continue
-		_lay_jobs.append([job, mi.get_instance_id(), body.get_instance_id(), "Laid" + str(held.name)])
+		_lay_jobs.append([job, mi.get_instance_id(), body.get_instance_id(), "Laid" + str(held.name), at_rest * local])
 
 
 ## Pieces waiting to be laid on the body (`_lay_on_body`): [job, the hung
-## mesh's instance id, the body part's, the name], and the worker on them.
+## mesh's instance id, the body part's, the name, where the hung one lies at
+## rest], and the worker on them.
 var _lay_jobs: Array = []
 var _lay_task := -1
 
@@ -5198,7 +5207,12 @@ func _finish_laying() -> void:
 		laid.skin = body.skin
 		mi.visible = false
 		mi.set_meta(WornFit.LAID, true)
+		# Which hung piece it stands in for, and where that lies on it
+		# (`PlateWear`).
+		laid.set_meta("of", mi.get_instance_id())
+		laid.set_meta("to_body", each[4])
 		_frame_laid.append(laid)
+	plate_wear.learn(_frame_parts, _frame_laid)
 
 
 ## Works out the waiting pieces, on the worker. Static, so the task holds
@@ -6195,6 +6209,8 @@ func _update_cloak(delta: float) -> void:
 	if not on and not _cloaked:
 		return
 	var flicker := _cloak_flicker(delta) if on else 0.0
+	if on and not _cloaked:
+		plate_wear.rest()
 	_cloaked = on
 	for node in actor.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := node as GeometryInstance3D

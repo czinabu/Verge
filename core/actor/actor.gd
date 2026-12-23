@@ -24,6 +24,8 @@ signal ammo_changed
 signal helmet_changed(item_id: String)
 ## The armor frame worn changed (`Loadout.wear_frame`); "" is none.
 signal frame_changed(item_id: String)
+## Its armor gave way, as this machine sees it (`PlateWear`). View only.
+signal armor_broke
 ## The flight rig worn changed (`Loadout.wear_rig`); "" is none.
 signal rig_changed(item_id: String)
 ## The ability chip in changed (`Loadout.wear_ability`); "" is none.

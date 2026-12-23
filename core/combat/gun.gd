@@ -1026,9 +1026,10 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			return end
 		var at: Vector3 = hit.position
 		var body := hit.collider as Actor
+		var struck_on := ShotFx.struck_on(body, struck_kind(body, str(hit.get("zone", ""))), at, dir)
 		ShotFx.impact(actor.get_parent(), fx, at, hit.get("normal", Vector3.ZERO), body != null, tracer_color,
-				struck_kind(body, str(hit.get("zone", ""))), dir)
-		Sfx.impact(at, hit.collider, body != null, actor)
+				struck_on, dir)
+		Sfx.impact(at, hit.collider, body != null, actor, struck_on)
 		if body != null:
 			if not body in struck:
 				struck.append(body)
