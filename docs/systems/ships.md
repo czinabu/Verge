@@ -52,7 +52,7 @@ Fly it: at home, phone > Console > `space`. Solo only.
   points asks `hull_basis()`, never `heading`, since it rolls and loops.
 - `ActorCommand` is unchanged. The stick is `aim_dir`, held off the nose
   (`stick_for`, `aim_for`), so a bot flies by aiming. `move` is throttle
-  and strafe, `jump` and `crouch` lift and sink, `sprint` boosts,
+  and strafe, `jump` and `descend` lift and sink, `sprint` boosts,
   `weapon_ability_pressed` and `free_look` roll, `rig_special_pressed`
   brakes, `visor_pressed` is cruise control and `kick_pressed` swaps
   assisted and Newtonian. Roll and brake are presses sent every tick they
