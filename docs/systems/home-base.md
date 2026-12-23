@@ -125,7 +125,8 @@ date in the same PR.
   needs a socket for it, not a spot in the hub. Room names are a plate over
   each doorway (`_name_plate`); the base has no banner, and the only other
   signs are the lit section signs over what is on show in the armory, the
-  whole gear hall and the whole stores (`_section_header`, each kind's title, as wide as its
+  whole gear hall and the whole stores and over the wall racks of the
+  vault and the gallery (`_section_header`, each kind's title, as wide as its
   spots run; Caleb's pick of the room drafts, December 2026), and in the
   whole ops room a sign for each station (the wardrobe's on its booth,
   mastery's on its column's cap, the trader's and the records' on
@@ -138,8 +139,9 @@ date in the same PR.
   guns on show hang by class, rifles, SMGs, shotguns then marksman rifles
   (`BaseLayout.gun_class`), once the dearest have won their spots.
   The armory's free style (rack) hangs each weapon on a pegboard panel
-  (`_build_mount`, the kit's `armory_cradle_*`), the heavy row at 4.8 m
-  over the long guns' sign, a runner down the middle (`_runner`) and,
+  (`_build_mount`, the kit's `armory_cradle_*`), the heavies two by two on
+  the left-hand wall past the sidearms (at 4.8 m over the long guns they
+  could only be aimed at from right under them, looking steeply up), a runner down the middle (`_runner`) and,
   whole, the loadout table (`LOADOUT_TABLE`, solid): what you have on in
   each weapon slot laid under its glass (`_build_loadout_guns`, view only,
   rebuilt only when `_loadout_key` changes). The gear hall's free style
@@ -147,7 +149,8 @@ date in the same PR.
   helmets sit in lit cubbies on the left wall (`CUBBY`, three across, two
   high), the armor stands on plinths down the right wall (`PLINTH_HIGH`),
   the rigs in lit bays on the back wall and the chips and artifacts under
-  glass on a counter in the middle (`CHIP_CASE`). The garage's free style
+  glass on a counter in the middle (`CHIP_CASE`), each facing its own side
+  of it, the packs left of the way in. The garage's free style
   (bays) puts a lit plate at each bay's foot naming the vehicle in it
   (`_bay_plate`, under the display, on the floor however high it parks);
   whole, the first bay parks on a lit turntable (`TURNTABLE_HIGH`) and the
@@ -391,6 +394,42 @@ date in the same PR.
   screen, equipping from their own stash on their own account, and
   `Main._refresh_base` puts what they picked on them (`wear`, `suit_up`);
   the server's account answer tells the room (`_base_account_changed`).
+
+## Room to use it
+
+Every room style, whole and small, and every hub shape is measured by
+`tests/base_layouts_tests.gd` with every spot filled. A new style, or a
+moved spot, must keep these (Caleb: rooms easy to interact with and a good
+use of space):
+
+- Everything on show, every station and every price post can be aimed at
+  from at least `PLACES` places on the floor you can walk to, within
+  `REACH` (the game's is `Actor.interact_range`, 3.5 m from the eyes) and
+  with the head tipped no more than `TIP`. So nothing you use hangs over
+  about 2.6 m, and nothing stands behind something solid.
+- No thing's aim box reaches into another's, and none is sunk in furniture.
+- The floor is one space: what is on show counts as in the way though a
+  display is not solid. No more than `CUT_OFF` of it is closed off.
+- In every hub shape two abreast can walk to each ground-floor doorway, the
+  corridor, the locker, the plan table and all over the deploy area (it
+  stops short of a two-floor hub's piers, `deploy_span`).
+
+How the bought styles use their rooms: the vault has long guns on both
+faces of its island, melee down the left wall, heavies down the right and
+sidearms across the back. The gallery has six cases down each side wall,
+melee across the back, heavies either side of the way in and sidearms on
+the table (`GALLERY_TABLE`). The ring gear hall stands suits and rigs in
+one ring facing its middle (`_ring_place`), helmets round a counter there
+(`GEAR_RING_COUNTER`), chips and artifacts by the way in. The lockers keep
+chips and artifacts down both sides of one case. The lift rack's upper
+deck is low enough to aim over (`LIFT_HIGH`). The ops war table's consoles
+stand with their backs to the walls, facing the table. A price post stands
+clear of the style's furniture (`_build_gates`).
+
+Floor plans: `visual_check.tscn -- <dir> --layouts-only`, with `--form
+whole|small|starter`, `--rooms`, `--style <n>`, `--shapes` and `--tag`.
+`test_runner.tscn -- --only base_layouts --map` prints each room's floor and
+how easily each thing in it is reached.
 
 ## The finish of a room
 

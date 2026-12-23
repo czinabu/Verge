@@ -220,7 +220,7 @@ residences and Sola at the arena, besides:
   seats facing the board) or sunken table (the table in a railed pit, the
   board on the side wall); the
   garage's bays, showroom (a turntable) or lift rack; ops' consoles, war
-  table or bridge; the gear hall's stands, ring (round a dais) or lockers;
+  table or bridge; the gear hall's stands, ring (suits and rigs round a counter of helmets) or lockers;
   the stores' shelves, plinths or cargo. The first of each is free; any
   other is bought once with scrip at the plan table and is then free to
   switch to and back. The hub and every room also wear a **finish**, the

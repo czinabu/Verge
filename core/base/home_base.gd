@@ -278,7 +278,7 @@ const PLAN_SCREEN_AT := Transform3D(Basis(Vector3.RIGHT, -0.85), Vector3(0.0, 1.
 ## displays (`style_sketch`): [centre, size] in the room's own space.
 const STYLE_PIECES := {
 	"vault": [[Vector3(0, 1.6, -5.4), Vector3(0.4, 3.2, 6.4)]],
-	"gallery": [[Vector3(0, 0.5, -4.95), Vector3(1.5, 1.0, 4.1)]],
+	"gallery": [[Vector3(0, 0.5, GALLERY_TABLE.y), Vector3(GALLERY_TABLE_WIDE, 1.0, GALLERY_TABLE.x)]],
 	"table": [[Vector3(0, BOARD_SCREEN_Y, -9.1), Vector3(8.0, BOARD_SCREEN.y, 0.4)], [WAR_TABLE_AT + Vector3(0, 0.5, 0), Vector3(3.2, 1.0, 3.2)],
 		[Vector3(-3.85, 0.45, BRIEF_BENCH_Z), Vector3(1.2, 0.9, BRIEF_BENCH_RUN)], [Vector3(3.85, 0.45, BRIEF_BENCH_Z), Vector3(1.2, 0.9, BRIEF_BENCH_RUN)]],
 	"consoles": [[Vector3(0, 0.55, -9.75 + TRADER_BACK + TRADER_COUNTER.y * 0.5), Vector3(TRADER_COUNTER.x, TRADER_COUNTER.z, TRADER_COUNTER.y)],
@@ -289,8 +289,8 @@ const STYLE_PIECES := {
 		[Vector3(0, 0.25, -4.8), Vector3(7.8, 0.5, 0.6)]],
 	"pit": [[Vector3(0.9, 0.05, -5.2), Vector3(4.6, 0.1, 4.6)], [Vector3(-4.65, 3.4, -5.2), Vector3(0.1, 3.6, 8.6)]],
 	"showroom": [[Vector3(0, 0.05, -4.6), Vector3(3.6, 0.1, 3.6)]],
-	"lift": [[Vector3(-2.3, 2.45, -5.5), Vector3(2.4, 0.12, 4.2)], [Vector3(2.3, 2.45, -5.5), Vector3(2.4, 0.12, 4.2)]],
-	"ring": [[Vector3(0, 0.05, -5.4), Vector3(6.0, 0.1, 6.0)]],
+	"lift": [[Vector3(-2.3, 1.9, -5.5), Vector3(2.4, 0.12, 3.8)], [Vector3(2.3, 1.9, -5.5), Vector3(2.4, 0.12, 3.8)]],
+	"ring": [[GEAR_RING + Vector3(0, 0.45, 0), Vector3(2.4, 0.9, 2.4)]],
 	"lockers": [[Vector3(0, 0.5, -5.3), Vector3(1.0, 1.0, 4.6)]],
 	"war_table": [[Vector3(0, 0.45, -5.2), Vector3(3.0, 0.9, 2.6)]],
 	"bridge": [[Vector3(0, 3.6, -9.6), Vector3(8.5, 2.0, 0.1)], [Vector3(0, 0.5, -4.4), Vector3(0.7, 1.0, 0.7)]],
@@ -322,12 +322,23 @@ const LOADOUT_TABLE := Vector3(0.0, 0.0, -5.4)
 ## `CHIP_TOP` up), the armor stands' plinths down the right wall
 ## (`PLINTH_HIGH` tall) and the rig bays on the back wall. These follow the
 ## Blender kit (`tools/blender/base/rooms.py`): change them together.
+## The gallery armory's table of sidearms: how long it is and where its
+## middle stands (z), whole and small; `GALLERY_TABLE_WIDE` across.
+const GALLERY_TABLE := Vector2(4.1, -5.1)
+const GALLERY_TABLE_SMALL := Vector2(1.0, -2.2)
+const GALLERY_TABLE_WIDE := 2.2
 const CUBBY := Vector3(-4.75, 0.0, -4.2)
 const CUBBY_CELL := Vector2(1.2, 1.0)
 const CUBBY_BASE := 0.8
 const CHIP_CASE := Vector3(-1.0, 0.0, -5.3)
 const CHIP_TOP := 1.0
 const PLINTH_HIGH := 0.25
+## The ring gear hall, whole: the ring's middle, how far out its suits and
+## rigs stand, and the round counter of helmets in the middle (its radius
+## and height).
+const GEAR_RING := Vector3(0.0, 0.0, -5.4)
+const GEAR_RING_OUT := 3.65
+const GEAR_RING_COUNTER := Vector2(1.35, 0.95)
 ## The whole garage (its free style, "bays"): the first bay parks on a lit
 ## turntable (`TURNTABLE_HIGH` up), the second on a lift (`LIFT_BAY_HIGH`);
 ## the tool wall's middle on the left-hand wall, the tire stacks' in the
@@ -472,8 +483,11 @@ const FRONT_SOCKET_IN := 4.0
 ## ring's stand out on the diagonals).
 const CORRIDOR_SOCKET_FROM := {"spine": 0.75, "ring": 7.25, "cliff": 11.0}
 
-## How high the lift rack garage's upper vehicles are parked.
-const LIFT_HIGH := 2.5
+## How high the lift rack garage's upper vehicles are parked: over the
+## tallest parked under one, low enough to aim at over the deck's edge. The
+## small garage's one lift stands left of the middle.
+const LIFT_HIGH := 1.95
+const LIFT_SMALL_X := -1.8
 
 ## The size of every station's screen, in metres (16:9).
 const SCREEN_SIZE := Vector2(1.6, 0.9)
@@ -1516,7 +1530,11 @@ func mirror_at() -> Vector3:
 
 ## The deploy area's span along the front wall, as Vector2(from x, to x).
 func deploy_span() -> Vector2:
-	return Vector2(DEPLOY_FROM_X, minf(DEPLOY_TO_X, front_half() - 0.3))
+	var to := minf(DEPLOY_TO_X, front_half() - 0.3)
+	if LOFTS.has(hub_shape()):
+		# Short of the piers under the deck's edge.
+		to = minf(to, room_size.x * 0.5 - float(LOFTS[hub_shape()]["deck"]) - 0.6)
+	return Vector2(DEPLOY_FROM_X, to)
 
 
 ## Takes up the hub's shape from the plan: its size and where you come in.
@@ -1725,14 +1743,14 @@ func style_room_spot(kind: String, index: int, style: String, whole: bool) -> Tr
 				return _spot(Vector3(-3.4 + 1.95 * col, 1.95, back + 0.3), 0.0)
 			return _spot(Vector3(-3.0 + 2.0 * col, 3.05 - 1.1 * row, back + 0.3), 0.0)
 		"heavy_wall":
-			# Over the long guns on the back wall, over their sign: one row
-			# of four.
-			return _spot(Vector3(-3.0 + 2.0 * i, 4.8, back + 0.3), 0.0)
+			# The back half of the left-hand wall, past the sidearms: two by
+			# two, low enough to aim at.
+			return _spot(Vector3(-side + 0.3, 2.2 - 1.12 * float(index / 2), -6.6 - 1.92 * float(index % 2)), PI / 2.0)
 		"rack_sidearms":
 			# The left-hand wall going in: two rows of four.
 			var col := float(index % 4)
 			var row := float(index / 4)
-			return _spot(Vector3(-side + 0.3, 2.3 - 0.95 * row, -1.8 - 1.2 * col), PI / 2.0)
+			return _spot(Vector3(-side + 0.3, 2.3 - 0.95 * row, -1.5 - 1.15 * col), PI / 2.0)
 		"rack_melee":
 			# The right-hand wall going in: one row, standing upright.
 			return _spot(Vector3(side - 0.3, 1.3, -1.8 - 1.05 * i), -PI / 2.0)
@@ -1741,7 +1759,7 @@ func style_room_spot(kind: String, index: int, style: String, whole: bool) -> Tr
 			if not whole:
 				return _spot(Vector3(-2.6, 0.0, back + 0.9), 0.0)
 			# Whole: each on its plinth down the right-hand wall, facing in.
-			return _spot(Vector3(side - 1.05, PLINTH_HIGH, -1.9 - 1.2 * i), -PI / 2.0)
+			return _spot(Vector3(side - 1.05, PLINTH_HIGH, -1.4 - 1.2 * i), -PI / 2.0)
 		"helmet_shelf":
 			# A shelf over the armor stands.
 			if not whole:
@@ -1758,23 +1776,27 @@ func style_room_spot(kind: String, index: int, style: String, whole: bool) -> Tr
 			# Whole: a lit bay each on the back wall, clear of the armor.
 			return _spot(Vector3(-3.4 + 2.0 * i, 0.0, back + 0.9), 0.0)
 		"chip_case":
-			# Under the glass of the counter in the middle, two across,
-			# facing the way in.
-			return _spot(CHIP_CASE + Vector3(-0.35 + 0.7 * float(index % 2), CHIP_TOP + 0.34, 1.4 - float(index / 2)), 0.0)
+			# Under the glass of the counter in the middle, two across, each
+			# facing out to its own side of it so none stands before another.
+			var out := -1.0 if index % 2 == 0 else 1.0
+			return _spot(CHIP_CASE + Vector3(0.35 * out, CHIP_TOP + 0.34, 1.4 - float(index / 2)), out * PI / 2.0)
 		"artifact_case":
 			# The chip shelf's far end, past its six spots; the small form's
 			# one by the way in.
 			if not whole:
 				return _spot(Vector3(-side + 0.4, STORAGE_ROWS["chip_case"], -2.2), PI / 2.0)
 			# The counter's last row, past the chips.
-			return _spot(CHIP_CASE + Vector3(-0.35 + 0.7 * i, CHIP_TOP + 0.34, -1.6), 0.0)
+			var out := -1.0 if index == 0 else 1.0
+			return _spot(CHIP_CASE + Vector3(0.35 * out, CHIP_TOP + 0.34, -1.6), out * PI / 2.0)
 		"pack_hooks":
-			# Hooks on the wall beside the way in, on the right, the packs
-			# hanging to face into the room: two side by side, a third over
-			# them, clear of the wall's pillar.
+			# Hooks on the wall beside the way in, the packs hanging to face
+			# into the room: two side by side, a third over them, clear of
+			# the wall's pillar. On the right, but on the left in the whole
+			# hall, whose armor stands down the right.
 			var col := float(index % 2)
 			var row := float(index / 2)
-			return _spot(Vector3(side - 0.6 - 0.7 * col - 0.35 * row, 1.45 + 0.95 * row, -0.3), PI)
+			var out := -1.0 if whole and style == "stands" else 1.0
+			return _spot(Vector3(out * (side - 0.6 - 0.7 * col - 0.35 * row), 1.45 + 0.95 * row, -0.3), PI)
 		"supplies":
 			if not whole:
 				return _spot(Vector3(-0.95 + 0.95 * i, STORAGE_ROWS[kind], back + 0.45), 0.0)
@@ -1822,40 +1844,42 @@ func _style_spot(kind: String, index: int, style: String, whole: bool, back: flo
 						return _spot(Vector3(-1.2 + 2.4 * i, 1.8, back + 0.3), 0.0)
 					return _spot(Vector3(-2.7 + 1.8 * col, 2.3 - 0.9 * row, back + 0.3), 0.0)
 				"rack_melee":
-					var left := index < (3 if whole else 1)
-					var along := float(index % 3) if whole else 0.0
-					return _spot(Vector3((-1.0 if left else 1.0) * (side - 0.3), 1.3, -3.0 - 2.0 * along if whole else -2.6),
-							PI / 2.0 if left else -PI / 2.0)
+					# All down the left-hand wall; the small form's one each side.
+					if whole:
+						return _spot(Vector3(-side + 0.3, 1.3, -2.2 - 1.15 * i), PI / 2.0)
+					return _spot(Vector3((-1.0 if index == 0 else 1.0) * (side - 0.3), 1.3, -2.6), PI / 2.0 if index == 0 else -PI / 2.0)
+				"heavy_wall":
+					# All down the right-hand wall, at chest height.
+					return _spot(Vector3(side - 0.3, 1.7, -2.2 - 1.95 * i), -PI / 2.0)
 		"gallery":
 			match kind:
 				"rack_guns":
-					# Stood upright in lit cases round the walls: left, back, right.
-					var per := 4 if whole else 2
-					var wall := index / per
-					var k := float(index % per)
+					# Stood upright in lit cases, six down each side wall; the
+					# small form's four stand along its back wall, clear of the
+					# price post.
 					if not whole:
-						wall = 0 if index < 2 else 2
-						k = float(index % 2)
-					match wall:
-						0:
-							return _upright(Vector3(-side + 0.65, 1.55, (-2.2 if whole else -1.8) - (1.7 if whole else 1.6) * k), PI / 2.0)
-						1:
-							return _upright(Vector3(-2.7 + 1.8 * k, 1.55, back + 0.65), 0.0)
-					return _upright(Vector3(side - 0.65, 1.55, (-2.2 if whole else -1.8) - (1.7 if whole else 1.6) * k), -PI / 2.0)
+						return _upright(Vector3(-3.6 + 1.5 * i, 1.55, back + 0.65), 0.0)
+					var out := -1.0 if index < 6 else 1.0
+					return _upright(Vector3(out * (side - 0.65), 1.55, -1.9 - 1.25 * float(index % 6)), -out * PI / 2.0)
 				"rack_sidearms":
 					# Lying in the glass-topped table in the middle.
 					if not whole:
-						return _flat(Vector3(-0.4 + 0.8 * i, 1.02, -2.8), 0.0)
-					return _flat(Vector3(-0.45 + 0.9 * float(index % 2), 1.02, -3.6 - 0.9 * float(index / 2)), 0.0)
+						return _flat(Vector3(-0.52 + 1.04 * i, 1.16, GALLERY_TABLE_SMALL.y), 0.0)
+					return _flat(Vector3(-0.52 + 1.04 * float(index % 2), 1.16, GALLERY_TABLE.y + 1.35 - 0.9 * float(index / 2)), 0.0)
 				"rack_melee":
-					# Upright either side of the way in, facing into the room.
-					var left := index < (3 if whole else 1)
-					var along := float(index % 3) if whole else 0.0
-					return _spot(Vector3((-1.0 if left else 1.0) * (2.6 + 0.8 * along), 1.3, -0.45), PI)
+					# Upright across the back wall; the small form's stand either
+					# side of the way in, facing into the room.
+					if whole:
+						return _spot(Vector3(-3.25 + 1.3 * i, 1.3, back + 0.3), 0.0)
+					return _spot(Vector3(-2.6 if index == 0 else 2.6, 1.3, -0.45), PI)
+				"heavy_wall":
+					# Two, one over the other, either side of the way in, facing
+					# into the room.
+					return _spot(Vector3(-3.4 if index % 2 == 0 else 3.4, 2.2 - 1.12 * float(index / 2), -0.3), PI)
 		"showroom":
 			if kind == "bay":
 				if not whole:
-					return _spot(Vector3(0.0 if index == 0 else 3.3, 0.0, -2.6), 0.0)
+					return _spot(Vector3(-2.2 if index == 0 else 1.2, 0.0, -2.6), 0.0)
 				match index:
 					0:
 						return _spot(Vector3(0, 0, -4.6), 0.0)
@@ -1866,34 +1890,38 @@ func _style_spot(kind: String, index: int, style: String, whole: bool, back: flo
 				return _spot(Vector3(0, 0, -8.3), PI / 2.0)
 		"lift":
 			if kind == "bay":
-				# Two lifts, one vehicle parked under and one over each.
-				var x := (-2.3 + 4.6 * float(index % 2)) if whole else 0.0
+				# Two lifts, one vehicle parked under and one over each, its nose
+				# up to the deck's edge.
+				var x := (-2.3 + 4.6 * float(index % 2)) if whole else LIFT_SMALL_X
 				var high := index >= 2 if whole else index == 1
-				return _spot(Vector3(x, LIFT_HIGH if high else 0.0, -5.5 if whole else -2.6), 0.0)
+				return _spot(Vector3(x, LIFT_HIGH if high else 0.0, (-5.5 if whole else -2.6) + (0.4 if high else 0.0)), 0.0)
 		"ring":
-			var centre := Vector3(0, 0, -5.4)
+			# Whole: the suits and the rigs stand round the walls of a ring,
+			# facing its middle, open toward the way in; the helmets lie
+			# round a counter in the middle, so all of it is a step away.
 			match kind:
 				"armor_stand":
 					if not whole:
 						return _spot(Vector3(0, 0, -2.9), 0.0)
-					var angle := TAU * i / 6.0
-					return _spot(centre + Vector3(sin(angle), 0, cos(angle)) * 2.5, angle)
+					return _ring_place(index if index < 3 else index + 4)
+				"rig_stand":
+					if not whole:
+						return _spot(Vector3(-3.6, 0, -3.2), PI / 2.0)
+					return _ring_place(index + 3)
 				"helmet_shelf":
 					if not whole:
 						return _spot(Vector3(-1.3 + 2.6 * i, 1.35, -2.9), 0.0)
-					var angle := TAU * i / 6.0 + PI / 6.0
-					return _spot(centre + Vector3(sin(angle), 0, cos(angle)) * 2.5 + Vector3(0, 1.35, 0), angle)
-				"rig_stand":
-					if not whole:
-						return _spot(Vector3(3.4, 0, -3.4), -PI / 2.0)
-					var at := Vector3((-1.0 if index % 2 == 0 else 1.0) * 3.9, 0, -3.0 if index < 2 else -8.6)
-					return _spot(at, atan2(centre.x - at.x, centre.z - at.z))
+					var angle := TAU * i / 6.0
+					return _spot(GEAR_RING + Vector3(sin(angle), 0, cos(angle)) * 1.1 + Vector3(0, GEAR_RING_COUNTER.y + 0.23, 0), angle)
 				"chip_case":
-					return _spot(Vector3(-2.375 + 0.95 * i, STORAGE_ROWS["chip_case"], back + 0.4), 0.0)
+					# Two shelves on the left-hand wall by the way in.
+					return _spot(Vector3(-side + 0.4, 1.15 + 0.85 * float(index / 3), -0.7 - 0.85 * float(index % 3)), PI / 2.0)
 				"artifact_case":
+					# On the right-hand wall by the way in; the small form's one
+					# on a pedestal.
 					if not whole:
-						return _spot(Vector3(-3.4, 1.2, -3.4), PI / 2.0)
-					return _spot(Vector3((-1.0 if index == 0 else 1.0) * 3.6, 1.2, -0.9), PI / 2.0 if index == 0 else -PI / 2.0)
+						return _spot(Vector3(3.9, 1.29, -2.4), -PI / 2.0)
+					return _spot(Vector3(side - 0.45, 1.29, -1.8 - 0.95 * i), -PI / 2.0)
 		"lockers":
 			match kind:
 				"armor_stand":
@@ -1904,7 +1932,7 @@ func _style_spot(kind: String, index: int, style: String, whole: bool, back: flo
 							PI / 2.0 if left else -PI / 2.0)
 				"helmet_shelf":
 					if not whole:
-						return _spot(Vector3(-side + 0.55, 2.45, -2.2 - 0.8 * i), PI / 2.0)
+						return _spot(Vector3(-side + 0.55, 2.45, -2.1 - 1.0 * i), PI / 2.0)
 					var left := index < 3
 					return _spot(Vector3((-1.0 if left else 1.0) * (side - 0.55), 2.45, -2.4 - 2.2 * float(index % 3)),
 							PI / 2.0 if left else -PI / 2.0)
@@ -1914,20 +1942,21 @@ func _style_spot(kind: String, index: int, style: String, whole: bool, back: flo
 					return _spot(Vector3(-3.0 + 2.0 * i, 0, back + 0.8), 0.0)
 				"chip_case":
 					var left := index < 3
-					return _spot(Vector3(-0.32 if left else 0.32, 1.2, -4.0 - 1.1 * float(index % 3)), -PI / 2.0 if left else PI / 2.0)
+					return _spot(Vector3(-0.32 if left else 0.32, 1.29, -3.7 - 1.05 * float(index % 3)), -PI / 2.0 if left else PI / 2.0)
 				"artifact_case":
 					if not whole:
 						return _spot(Vector3(0, 1.4, back + 0.4), 0.0)
-					return _spot(Vector3(0, 1.2, -3.15 if index == 0 else -7.45), 0.0 if index == 0 else PI)
+					# The last place down each side of the chips' case.
+					return _spot(Vector3(-0.32 if index == 0 else 0.32, 1.29, -6.85), -PI / 2.0 if index == 0 else PI / 2.0)
 		"plinths":
 			match kind:
 				"trophy":
 					var left := index < 4
-					return _spot(Vector3((-1.0 if left else 1.0) * 2.4, 1.15, -2.4 - 1.6 * float(index % 4)),
+					return _spot(Vector3((-1.0 if left else 1.0) * 2.4, 1.27, -2.4 - 1.6 * float(index % 4)),
 							PI / 2.0 if left else -PI / 2.0)
 				"supplies":
 					if not whole:
-						return _spot(Vector3(-2.6 + 2.6 * i, 1.15, -3.0), 0.0)
+						return _spot(Vector3(-2.2 + 2.2 * i, 1.27, back + 0.8), 0.0)
 					# The shelf across the back wall.
 					return _spot(Vector3(-2.375 + 0.95 * i, STORAGE_ROWS[kind], back + 0.45), 0.0)
 		"cargo":
@@ -1938,6 +1967,13 @@ func _style_spot(kind: String, index: int, style: String, whole: bool, back: flo
 				"trophy":
 					return _spot(Vector3(side - 0.6, 1.05 if index < 4 else 2.25, -2.6 - 1.8 * float(index % 4)), -PI / 2.0)
 	return null
+
+
+## Where the `n`th of the ring gear hall's ten stands is: round `GEAR_RING`
+## from the left of its opening to the right, facing the middle.
+func _ring_place(n: int) -> Transform3D:
+	var angle := deg_to_rad(-73.0 - 23.8 * float(n))
+	return _spot(GEAR_RING + Vector3(sin(angle), 0, cos(angle)) * GEAR_RING_OUT, angle + PI)
 
 
 ## A display stood on end: turned a quarter about its facing, so a long gun
@@ -2002,7 +2038,7 @@ func style_station_spot(room: String, id: String, style: String, whole: bool, fa
 			# under it.
 			match id:
 				"table":
-					return _spot(Vector3(0, 0, back + 2.2), 0.0)
+					return _spot(Vector3(0, 0, back + 1.6), 0.0)
 				"board":
 					return _spot(Vector3(0, 3.8, back + 0.1), 0.0)
 		"pit":
@@ -2023,12 +2059,13 @@ func style_station_spot(room: String, id: String, style: String, whole: bool, fa
 				return _spot(Vector3(0, 0, back + FAB_BOOTH.y + 0.45), 0.0)
 		"war_table":
 			var table := Vector3(0, 0, -5.2 if whole else -3.0)
-			var at: Vector3 = {"wardrobe": Vector3(-3.3, 0, -2.2), "records": Vector3(-3.3, 0, -8.2),
-					"mastery": Vector3(3.3, 0, -8.2), "trader": Vector3(3.3, 0, -2.2)}.get(id, fallback.origin)
+			var at: Vector3 = {"wardrobe": Vector3(-3.85, 0, -2.4), "records": Vector3(-3.85, 0, -8.0),
+					"mastery": Vector3(3.85, 0, -8.0), "trader": Vector3(3.85, 0, -2.4)}.get(id, fallback.origin)
 			if not whole:
-				at = Vector3(-3.4 if id == "wardrobe" else 3.4, 0, -1.9)
-			# Facing out from the table: whoever uses one sees the table past it.
-			return _spot(at, atan2(at.x - table.x, at.z - table.z))
+				at = Vector3(-3.9 if id == "wardrobe" else 3.9, 0, -2.3)
+			# Backs to the walls, facing the table: you use one from the open
+			# floor round it.
+			return _spot(at, atan2(table.x - at.x, table.z - at.z))
 		"bridge":
 			var order := ["wardrobe", "records", "mastery", "trader"]
 			if not whole:
@@ -2954,7 +2991,7 @@ func _section_header(kind: String, style: String) -> void:
 	title.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	title.position = Vector3(0, -0.005, 0.075)
 	board.add_child(title)
-	if RACK_BACKS.has(kind) and style == "rack":
+	if RACK_BACKS.has(kind):
 		# The one dark board the section's weapons hang on, from its sign
 		# down past its lowest spot, over the wall's ribs.
 		var low_y := INF
@@ -3044,7 +3081,9 @@ func _furnish_style(room: String, style: String) -> void:
 			var mid := -5.4 if whole else -2.9
 			var island := _box(Vector3(0.3, 3.2, length), Vector3(0, 1.6, mid), _shell("seal"))
 			island.name = "IslandRack"
-			_target().add_child(_part(Vector3(0.36, 0.05, length + 0.06), Vector3(0, 3.22, mid), Color(0.85, 0.92, 1.0), true))
+			# A line of light along the top of each face.
+			for face: float in [-1.0, 1.0]:
+				_target().add_child(_part(Vector3(0.02, 0.05, length), Vector3(face * 0.16, 3.17, mid), Color(0.85, 0.92, 1.0), true))
 			_target().add_child(_part(Vector3(0.9, 0.12, length + 0.4), Vector3(0, 0.06, mid), dark))
 			for face: float in [-1.0, 1.0]:
 				_target().add_child(_part(Vector3(0.03, 2.4, length - 0.3), Vector3(face * 0.165, 1.95, mid), dark))
@@ -3052,7 +3091,8 @@ func _furnish_style(room: String, style: String) -> void:
 				_box(Vector3(0.7, socket_size.y, 0.7), Vector3(x * (room_door.x * 0.5 + 0.55), socket_size.y * 0.5, -0.6), _shell("seal"))
 				_target().add_child(_part(Vector3(0.04, 2.6, 0.04), Vector3(x * (room_door.x * 0.5 + 0.18), 1.5, -0.27), amber, true))
 			if whole:
-				_target().add_child(_part(Vector3(side * 2.0 - 0.8, 3.0, 0.03), Vector3(0, 2.0, back + 0.12), dark))
+				for kind: String in ["rack_sidearms", "rack_melee", "heavy_wall"]:
+					_section_header(kind, style)
 		"gallery":
 			# A lit glass case for each long gun's spot, and the sidearms'
 			# glass-topped table in the middle.
@@ -3070,12 +3110,13 @@ func _furnish_style(room: String, style: String) -> void:
 				case.add_child(_glass(Vector3(0.8, 2.2, 0.6), Vector3(0, 1.62, -0.05)))
 				case.add_child(_part(Vector3(0.8, 0.08, 0.6), Vector3(0, 2.76, -0.05), dark))
 				case.add_child(_part(Vector3(0.6, 0.02, 0.4), Vector3(0, 2.71, -0.05), warm, true))
-			var rows := 4 if whole else 1
-			var mid := -4.95 if whole else -2.8
-			var length := 0.9 * rows + 0.5
-			_box(Vector3(1.5, 0.95, length), Vector3(0, 0.475, mid), _shell("seal"))
-			_target().add_child(_glass(Vector3(1.5, 0.04, length), Vector3(0, 1.0, mid)))
-			_target().add_child(_part(Vector3(1.52, 0.03, length + 0.02), Vector3(0, 0.93, mid), cyan, true))
+			var length := GALLERY_TABLE.x if whole else GALLERY_TABLE_SMALL.x
+			var mid := GALLERY_TABLE.y if whole else GALLERY_TABLE_SMALL.y
+			_box(Vector3(GALLERY_TABLE_WIDE, 0.95, length), Vector3(0, 0.475, mid), _shell("seal"))
+			_target().add_child(_glass(Vector3(GALLERY_TABLE_WIDE, 0.04, length), Vector3(0, 1.0, mid)))
+			_target().add_child(_part(Vector3(GALLERY_TABLE_WIDE + 0.02, 0.03, length + 0.02), Vector3(0, 0.92, mid), cyan, true))
+			if whole:
+				_section_header("rack_melee", style)
 		"table", "theatre", "pit":
 			_furnish_briefing(room, style, whole)
 		"showroom":
@@ -3099,18 +3140,18 @@ func _furnish_style(room: String, style: String) -> void:
 				_target().add_child(_part(Vector3(0.03, 0.06, room_depth(room) - 0.6), Vector3(x * (side - 0.05), 3.0, back * 0.5), cyan, true))
 		"lift":
 			# A lift over each pair of bays: four posts and a platform.
-			for x: float in ([-2.3, 2.3] if whole else [0.0]):
+			for x: float in ([-2.3, 2.3] if whole else [LIFT_SMALL_X]):
 				var at := Vector3(x, 0, -5.5 if whole else -2.6)
-				var deck := _box(Vector3(2.4, 0.12, 4.2), at + Vector3(0, LIFT_HIGH - 0.06, 0), _shell("seal"))
+				var deck := _box(Vector3(2.4, 0.12, 3.8), at + Vector3(0, LIFT_HIGH - 0.06, 0), _shell("seal"))
 				deck.name = "LiftDeck"
 				for edge: float in [-1.0, 1.0]:
-					_target().add_child(_part(Vector3(2.42, 0.05, 0.06), at + Vector3(0, LIFT_HIGH - 0.03, edge * 2.1), amber, true))
+					_target().add_child(_part(Vector3(2.42, 0.05, 0.06), at + Vector3(0, LIFT_HIGH - 0.03, edge * 1.9), amber, true))
 					for end: float in [-1.0, 1.0]:
-						_box(Vector3(0.16, LIFT_HIGH + 0.4, 0.16), at + Vector3(edge * 1.3, (LIFT_HIGH + 0.4) * 0.5, end * 2.0), _shell("seal"))
+						_box(Vector3(0.16, LIFT_HIGH + 0.4, 0.16), at + Vector3(edge * 1.3, (LIFT_HIGH + 0.4) * 0.5, end * 1.8), _shell("seal"))
 		"ring":
-			# The lit dais in the middle, the helmets' pedestals round it and
-			# the chip shelf on the back wall.
-			var centre := Vector3(0, 0, -5.4) if whole else Vector3(0, 0, -2.9)
+			# The lit dais in the middle, the helmets' counter on it (a
+			# pedestal each in the small form) and the shelves by the way in.
+			var centre := GEAR_RING if whole else Vector3(0, 0, -2.9)
 			var radius := 3.0 if whole else 1.9
 			var dais := MeshInstance3D.new()
 			dais.name = "Dais"
@@ -3125,16 +3166,34 @@ func _furnish_style(room: String, style: String) -> void:
 			dais.position = centre + Vector3(0, 0.02, 0)
 			_target().add_child(dais)
 			_target().add_child(_ring(radius, centre + Vector3(0, 0.045, 0), cyan, 0.04))
-			for i in BaseLayout.spots("helmet_shelf", upgrades):
-				var at := style_room_spot("helmet_shelf", i, style, whole).origin
-				_box(Vector3(0.36, 1.1, 0.36), Vector3(at.x, 0.55, at.z), _shell("seal"))
-				_target().add_child(_part(Vector3(0.38, 0.03, 0.38), Vector3(at.x, 1.1, at.z), cyan, true))
+			if whole:
+				var counter := StaticBody3D.new()
+				counter.name = "HelmetCounter"
+				counter.collision_layer = Actor.LAYER_WORLD
+				counter.collision_mask = 0
+				counter.position = centre
+				var round_shape := CylinderShape3D.new()
+				round_shape.radius = GEAR_RING_COUNTER.x
+				round_shape.height = GEAR_RING_COUNTER.y
+				var round_col := CollisionShape3D.new()
+				round_col.shape = round_shape
+				round_col.position = Vector3(0, GEAR_RING_COUNTER.y * 0.5, 0)
+				counter.add_child(round_col)
+				counter.add_child(_cylinder(GEAR_RING_COUNTER.x, GEAR_RING_COUNTER.y, Vector3(0, GEAR_RING_COUNTER.y * 0.5, 0), steel))
+				counter.add_child(_ring(GEAR_RING_COUNTER.x, Vector3(0, GEAR_RING_COUNTER.y - 0.04, 0), cyan, 0.02))
+				_target().add_child(counter)
+			else:
+				for i in BaseLayout.spots("helmet_shelf", upgrades):
+					var at := style_room_spot("helmet_shelf", i, style, whole).origin
+					_box(Vector3(0.36, 1.1, 0.36), Vector3(at.x, 0.55, at.z), _shell("seal"))
+					_target().add_child(_part(Vector3(0.38, 0.03, 0.38), Vector3(at.x, 1.08, at.z), cyan, true))
 			for i in BaseLayout.spots("artifact_case", upgrades):
 				var at := style_room_spot("artifact_case", i, style, whole).origin
 				_box(Vector3(0.5, 0.95, 0.5), Vector3(at.x, 0.475, at.z), _shell("seal"))
-				_target().add_child(_part(Vector3(0.52, 0.03, 0.52), Vector3(at.x, 0.95, at.z), amber, true))
+				_target().add_child(_part(Vector3(0.52, 0.03, 0.52), Vector3(at.x, 0.92, at.z), amber, true))
 			if whole:
-				_shelf(Vector3(0, STORAGE_ROWS["chip_case"], back + 0.4), 6.2, false)
+				for i: int in [1, 4]:
+					_shelf(style_room_spot("chip_case", i, style, whole).origin, 2.5, true)
 		"lockers":
 			# An open locker round each suit (its helmet on the shelf over
 			# it), alcoves for the rigs and the chips' case down the middle.
@@ -3143,12 +3202,14 @@ func _furnish_style(room: String, style: String) -> void:
 				var locker := Node3D.new()
 				locker.name = "Locker_%d" % i
 				locker.transform = xf
-				locker.add_child(_part(Vector3(1.4, 3.0, 0.05), Vector3(0, 1.5, -0.7), Color(0.18, 0.19, 0.21)))
-				for x: float in [-0.7, 0.7]:
+				# The small form's one is wide enough for two helmets.
+				var wide := 1.4 if whole else 2.1
+				locker.add_child(_part(Vector3(wide, 3.0, 0.05), Vector3(0, 1.5, -0.7), Color(0.18, 0.19, 0.21)))
+				for x: float in [-wide * 0.5, wide * 0.5]:
 					locker.add_child(_part(Vector3(0.05, 3.0, 0.9), Vector3(x, 1.5, -0.3), steel))
-				locker.add_child(_part(Vector3(1.4, 0.05, 0.9), Vector3(0, 2.2, -0.3), steel))
-				locker.add_child(_part(Vector3(1.4, 0.03, 0.04), Vector3(0, 2.23, 0.14), cyan, true))
-				locker.add_child(_part(Vector3(1.4, 0.08, 0.9), Vector3(0, 3.0, -0.3), dark))
+				locker.add_child(_part(Vector3(wide, 0.05, 0.9), Vector3(0, 2.2, -0.3), steel))
+				locker.add_child(_part(Vector3(wide, 0.03, 0.04), Vector3(0, 2.23, 0.14), cyan, true))
+				locker.add_child(_part(Vector3(wide, 0.08, 0.9), Vector3(0, 3.0, -0.3), dark))
 				_target().add_child(locker)
 			if whole:
 				for i in BaseLayout.spots("rig_stand", upgrades):
@@ -3157,7 +3218,7 @@ func _furnish_style(room: String, style: String) -> void:
 					_target().add_child(_part(Vector3(1.6, 0.04, 0.04), Vector3(at.x, 2.9, back + 0.12), warm, true))
 				_box(Vector3(1.0, 0.95, 4.6), Vector3(0, 0.475, -5.3), _shell("seal"))
 				_target().add_child(_glass(Vector3(0.9, 0.5, 4.4), Vector3(0, 1.21, -5.3)))
-				_target().add_child(_part(Vector3(1.02, 0.03, 4.62), Vector3(0, 0.96, -5.3), cyan, true))
+				_target().add_child(_part(Vector3(1.02, 0.03, 4.62), Vector3(0, 0.92, -5.3), cyan, true))
 			else:
 				_shelf(Vector3(0, 1.4, back + 0.45), 1.2, false)
 		"war_table":
@@ -3198,7 +3259,7 @@ func _furnish_style(room: String, style: String) -> void:
 			for i in BaseLayout.spots(kind, upgrades):
 				var at := style_room_spot(kind, i, style, whole).origin
 				_box(Vector3(0.6, 0.95, 0.6), Vector3(at.x, 0.475, at.z), _shell("seal"))
-				_target().add_child(_part(Vector3(0.62, 0.03, 0.62), Vector3(at.x, 0.95, at.z), warm, true))
+				_target().add_child(_part(Vector3(0.62, 0.03, 0.62), Vector3(at.x, 0.92, at.z), warm, true))
 			_target().add_child(_part(Vector3(1.2, 0.012, room_depth(room) - 0.8), Vector3(0, 0.006, back * 0.5), Color(0.16, 0.17, 0.19)))
 			for x: float in [-0.6, 0.6]:
 				_target().add_child(_part(Vector3(0.04, 0.016, room_depth(room) - 0.8), Vector3(x, 0.008, back * 0.5), cyan, true))
@@ -4355,7 +4416,7 @@ func _furnish_stores() -> void:
 	for kind: String in ["supplies", "trophy"]:
 		_section_header(kind, "shelves")
 	# The booth: solid, its dark glass front over the console you use.
-	var booth := _box(FAB_BOOTH, Vector3(0, FAB_BOOTH.z * 0.5, back + FAB_BOOTH.y * 0.5), _shell("seal"))
+	var booth := _box(Vector3(FAB_BOOTH.x, FAB_BOOTH.z, FAB_BOOTH.y), Vector3(0, FAB_BOOTH.z * 0.5, back + FAB_BOOTH.y * 0.5), _shell("seal"))
 	booth.name = "FabricatorBooth"
 	var window := _part(Vector3(2.2, 1.4, 0.02), Vector3(0, 1.75 - FAB_BOOTH.z * 0.5, FAB_BOOTH.y * 0.5 + 0.01), Color(0.06, 0.08, 0.1))
 	booth.add_child(window)
@@ -5822,19 +5883,26 @@ func _seal_corridor() -> void:
 ## finish a post beside the plan table. Plus what an upgrade adds once owned:
 ## the finish's trim (the whole garage's turntable and lift are its own,
 ## `_furnish_garage`).
+const LOUNGE_POST_X := 1.4
+
+
 func _build_gates() -> void:
 	var side := socket_size.x * 0.5
 	for room: String in BasePlan.ROOMS:
 		var opens := str(BasePlan.ROOMS[room]["opens"])
 		var xf := room_transform(room)
 		if opens != "" and not owns(opens) and not BasePlan.held(room):
-			_add_bulkhead(opens, xf * _spot(Vector3(side - 0.6, 0, -small_depth + 0.45), 0.0), "post")
+			_add_bulkhead(opens, xf * _spot(Vector3(LOUNGE_POST_X if room == "lounge" else side - 0.6, 0, -small_depth + 0.45), 0.0), "post")
 	var garage := room_transform("garage")
 	if not owns("bay_second"):
 		var bay := room_spot("bay", 1).origin * Vector3(1, 0, 1)
-		_add_bulkhead("bay_second", garage * _spot(bay + Vector3(0, 0, -1.4), 0.0), "hatch")
+		# Behind the bay it opens, or beside the lift it would park on.
+		var post := Vector3(2.6, 0, -0.9) if room_style("garage") == "lift" else Vector3(0, 0, -1.4)
+		_add_bulkhead("bay_second", garage * _spot(bay + post, 0.0), "hatch")
 	if owns("armory_alcove") and not owns("heavy_wall"):
-		_add_bulkhead("heavy_wall", room_transform("armory") * _spot(Vector3(side - 0.4, 0, -socket_size.z + 0.9), -PI / 2.0), "post")
+		# Where the first heavy will hang.
+		var hung := room_spot("heavy_wall", 0)
+		_add_bulkhead("heavy_wall", room_transform("armory") * Transform3D(hung.basis, hung.origin * Vector3(1, 0, 1) + hung.basis.z * 0.15), "post")
 	# The firing range: the starter bunker has a small test lane at the end
 	# of the corridor, sealed off at its far end from the range hall.
 	if range_sign:
@@ -6067,7 +6135,7 @@ const EMPTY_PLACES := {
 }
 
 
-## Marks each place on the armory's rack and in the gear hall's chip counter
+## Marks each place on the armory's walls (in every style) and in the gear hall's chip counter
 ## that holds nothing yet, so a small stash reads as room to fill, not as a
 ## bare wall. Built again only when which places are bare changes. View
 ## only, nothing to aim at.
@@ -6076,8 +6144,11 @@ func _build_empty_places(plan: Array) -> void:
 	for entry: Dictionary in plan:
 		taken["%s_%d" % [entry["kind"], int(entry["index"])]] = true
 	var bare: Array = []
-	if room_style("armory") == "rack" and not BasePlan.held("armory"):
+	if not BasePlan.held("armory"):
 		for kind: String in EMPTY_PLACES:
+			if kind == "rack_guns" and room_style("armory") == "gallery":
+				# An empty case shows as one by itself.
+				continue
 			for i in BaseLayout.spots(kind, upgrades):
 				if not taken.has("%s_%d" % [kind, i]):
 					bare.append([kind, i, spot_transform(kind, i)])
@@ -6302,6 +6373,9 @@ func _fill(display: Display) -> void:
 				display.add_child(_part(Vector3(0.05, 0.05, 0.3), Vector3(x, -0.18, 0.05), Color(0.2, 0.2, 0.22)))
 			box = Vector3(0.8, 0.7, 0.6) if small else Vector3(1.8, 1.0, 0.6)
 			plate_at = Vector3(0, -0.45, 0.12) if small else Vector3(0, -0.6, 0.12)
+			if small and room_style("armory") == "gallery":
+				# Side by side on the table: names that fit their panels.
+				plate_size = 0.075
 			_build_mount(display, Vector2(1.0, 0.62) if small else Vector2(1.82, 1.05), Vector3(0, 0, 0.0), color)
 			mark_at = Vector3(0, -0.345, -0.11) if small else Vector3(0, -0.56, -0.11)
 			mark_wide = 1.04 if small else 1.86
@@ -6320,7 +6394,7 @@ func _fill(display: Display) -> void:
 			visual.scale = Vector3.ONE * weapon_scale
 			model.add_child(visual)
 			model.position = Vector3(0, -0.5, 0.12)
-			box = Vector3(1.0, 2.2, 0.6)
+			box = Vector3(0.95, 2.2, 0.6)
 			box_at = Vector3(0, 0.3, 0)
 			plate_at = Vector3(0, 1.6, 0.12)
 			_build_mount(display, Vector2(0.8, 2.3), Vector3(0, 0.3, 0.0), color)
@@ -6414,7 +6488,8 @@ func _fill(display: Display) -> void:
 			# at its foot naming it there.
 			model.rotation.y = PI
 			var own_style := room_style("garage") == "bays"
-			if not (own_style and room_open("garage") and display.index < 2):
+			var on_disc := room_style("garage") == "showroom" and display.index == 0
+			if not on_disc and not (own_style and room_open("garage") and display.index < 2):
 				display.add_child(_part(Vector3(2.2, 0.02, 3.4), Vector3(0, 0.01, 0), Color(0.75, 0.6, 0.15)))
 				display.add_child(_part(Vector3(2.0, 0.03, 3.2), Vector3(0, 0.012, 0), Color(0.2, 0.2, 0.21)))
 			if own_style:

@@ -84,8 +84,8 @@ static func _wall(t: Node) -> void:
 	base.upgrades = ["armory_alcove", "heavy_wall"]
 	var at0 := base.spot_transform("heavy_wall", 0).origin
 	var at3 := base.spot_transform("heavy_wall", 3).origin
-	t.check(base.in_armory(at0) and base.in_armory(at3) and at0.y > 3.5,
-			"the heavy wall hangs inside the armory, above the long guns")
+	t.check(base.in_armory(at0) and base.in_armory(at3) and at0.y < 2.6 and at3.y < 2.6,
+			"the heavy weapons hang inside the armory, low enough to aim at")
 	t.add_child(base)
 	base.show_gear(["power_rail_lance", "power_rail_lance"], {"power": "power_rail_lance"},
 			["armory_alcove", "heavy_wall"])
