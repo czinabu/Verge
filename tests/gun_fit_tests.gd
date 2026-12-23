@@ -8,7 +8,10 @@ extends RefCounted
 ##  - carried standing, jogging, crouched and crouch-walking, the gun arm
 ##    never goes more than `GRAZE` into the gun;
 ##  - in the sights, standing and crouched, the chest is turned no further
-##    than `CHEST_TURN` off the aim, and the head tipped no further than `HEAD_TIP`.
+##    than `CHEST_TURN` off the aim, and the head tipped no further than `HEAD_TIP`;
+##  - in all of them the off shoulder comes no further forward than
+##    `OFF_SHOULDER` (Caleb: it stood out in front of the chest, reaching
+##    for the fore end; stretched out once, it never came back).
 
 const Fit := preload("res://tests/visual/gun_fit.gd")
 const GUNS := ["rifle_carbine", "shotgun_breacher", "dmr_longshot"]
@@ -21,6 +24,7 @@ const GRAZE := 2.5
 ## Degrees. (The hips stand turned 27 for the gun stance already.)
 const CHEST_TURN := 45.0
 const HEAD_TIP := 21.0
+const OFF_SHOULDER := 26.0
 
 
 static func run(t: Node) -> void:
@@ -62,6 +66,7 @@ static func _check_gun(t: Node, id: String) -> void:
 			await t.get_tree().physics_frame
 			await t.get_tree().process_frame
 		var got: Dictionary = said[0]
+		t.check(got["shoulder.L"] < OFF_SHOULDER, "%s, %s: the off shoulder stays back (%.0f deg forward)" % [id, hold, got["shoulder.L"]])
 		if hold in CARRIED:
 			var worst := minf(got["UpperArm.R"], got["LowerArm.R"])
 			t.check(worst > -GRAZE, "%s, %s: the gun stays out of the arm that holds it (%.1f cm clear)" % [id, hold, worst])
