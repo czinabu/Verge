@@ -2770,7 +2770,9 @@ func _send_states() -> void:
 ## Raise it when what a state entry carries changes (`NetManifest`).
 ## 4: the entry carries what is drawn (`active_weapon_index`) after the
 ## reach mark, so a viewer whose update with the switch was lost catches up.
-const WIRE_ACTOR_STATE := 4
+## 5: then how long a clean blow still keeps the body from swinging
+## (`Actor.struck_left`, whole milliseconds).
+const WIRE_ACTOR_STATE := 5
 
 
 ## One actor's state as it goes out to viewers of `tier`, with the presses
@@ -2789,7 +2791,7 @@ func _state_entry(id: int, tier: int) -> Array:
 	cmd[ActorCommand.SWITCH_INDEX] = _switches[tier].get(id, -1)
 	return [id, actor.global_position, actor.velocity, cmd, actor.health.health,
 			actor.health.armor, actor.stagger_left, _dead_kind.get(id, ""), _applied_seq.get(id, 0),
-			actor.hit_mark, actor.reach_mark, actor.active_weapon_index]
+			actor.hit_mark, actor.reach_mark, actor.active_weapon_index, roundi(actor.struck_left * 1000.0)]
 
 
 # ---------------------------------------------------------------- client ----
@@ -3866,8 +3868,8 @@ func _receive_state(tick: int, entries: Array) -> void:
 		var id: int = entry[0]
 		entries_received[id] = int(entries_received.get(id, 0)) + 1
 		# The server has your inputs up to here: stop resending those.
-		if id == my_actor_id and entry.size() > 12:
-			_acked_seq = maxi(_acked_seq, int(entry[12]))
+		if id == my_actor_id and entry.size() > 13:
+			_acked_seq = maxi(_acked_seq, int(entry[13]))
 		# Presses from an update we have not applied yet must not be lost.
 		if _latest.has(id):
 			var cmd: Array = entry[3]
@@ -4775,6 +4777,9 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 	var stagger: float = entry[6]
 	if absf(actor.stagger_left - stagger) > 0.15:
 		actor.stagger_left = stagger
+	# So is a turn lost to a clean blow (`Actor.lose_turn`).
+	if entry.size() > 12:
+		actor.take_struck(int(entry[12]) / 1000.0)
 	# A gate outpost's lock is the server's call (`Raid._tick_outposts`).
 	if not raid.world.safe_zone and raid.world.weapons_free:
 		actor.weapons_locked = typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE \

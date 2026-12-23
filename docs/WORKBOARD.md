@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Hits keep your turn, clear warnings (Caleb's pick from the melee duel review, ranks 1 and 2): whoever lands a clean blow can press on with every weapon, and light, heavy and unblockable blows each look and sound different on the attacker instead of a yellow line on the screen. Rules in `docs/systems/melee.md`; pictures in the project folder `melee-duel-review/built/`.
 - 2026-12-23: More bought outfits modelled: Scout on all four builds, Sellsword and Envoy on Builds B and D (`tools/clothes/bought_more.py`). Still drawn: Drifter, Void suit, Warlord and Mystic. Pictures in the project folder `player-models/bought-outfits-2/`.
 - 2026-12-23: The first bought outfits modelled on all four builds: Trooper, Suit and Punk (`tools/clothes/bought.py`), PR #705. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `player-models/bought-outfits/`.
 - 2026-12-22: Crouched with a gun, the elbows hang down and in and the gun points ahead, instead of winging out with the rifle across the throat (Caleb's note on #700). PR #704. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `animation/wrists/`.
