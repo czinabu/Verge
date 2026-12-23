@@ -98,7 +98,14 @@ func _run() -> void:
 	main.hub.online_status_changed.connect(func(text: String) -> void:
 		if text != "":
 			print("PLAYTEST %s status: %s" % [me, text]))
-	main.join_online("%s:%d" % [host, port], false)
+	# One goes in as a new player does, by the base's door, and one by the
+	# phone's button: both lead to the official server with no address typed.
+	if port != NetSession.DEFAULT_PORT:
+		main.join_online("%s:%d" % [host, port], false)
+	elif role == "attacker":
+		main.head_out()
+	else:
+		main.phone.join_official()
 	_watch_session.call_deferred()
 	var in_plaza := await _until(func() -> bool: return _in_world("plaza"), 90.0)
 	_step("sign_in", in_plaza and main.net.realm == ServerTrust.REALM_OFFICIAL and main.net.ticket != "",

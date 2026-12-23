@@ -108,6 +108,7 @@ static func run(t: Node) -> void:
 	var main_view: Node = load("res://core/main.gd").new()
 	main_view._server_pid = 1
 	main_view._join_address = "127.0.0.1"
+	main_view._server_port = main_view._join_port
 	main_view._hosted_save = Profile.DEV_SAVE_PATH
 	var dev_snapshot := {"ok": true, "stash": ["helm_ember_mk2"], "scrip": DevEconomy.MAX_SCRIP,
 			"base_upgrades": DevBaseUpgrades.full()}

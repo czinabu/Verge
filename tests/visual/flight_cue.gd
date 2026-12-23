@@ -1,11 +1,11 @@
 extends RefCounted
-## `--flight-ribbon-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --flight-ribbon-only [--moves burn,kick,...] [--views
+## `--flight-cue-only`, a mode `visual_check.gd` finds by itself.
+## `-- <output_dir> --flight-cue-only [--moves burn,kick,...] [--views
 ## first,third] [--film]` (run with `--fixed-fps 60`) flies each rig into its
 ## timing window on the Test Range, the HUD up, and saves
-## `flight_ribbon/<move>_<view>_<when>.png`: "rest" a while before the
+## `flight_cue/<move>_<view>_<when>.png`: "rest" a while before the
 ## window, "near" just before it, "open" in it and "hit" just after the press.
-## `--film` saves every second tick to `flight_ribbon/<move>_<view>/` instead.
+## `--film` saves every second tick to `flight_cue/<move>_<view>/` instead.
 
 const RangeShots := preload("res://tests/visual/range.gd")
 ## The rig, how high over the stage it starts (m) and how fast (m/s, 20).
@@ -28,7 +28,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		views = Array(args[at + 1].split(","))
 	for move: String in moves:
 		for view: String in views:
-			await _fly(v, out_dir.path_join("flight_ribbon"), move, view, "--film" in args)
+			await _fly(v, out_dir.path_join("flight_cue"), move, view, "--film" in args)
 
 
 ## A hill for the skate, north of the stage: level, 1 in 4 down, then up again.
@@ -89,8 +89,8 @@ static func _fly(v: Node, dir: String, move: String, view: String, film: bool) -
 		p.cmd.aim_dir = Vector3.FORWARD.rotated(Vector3.RIGHT, p.cmd.pitch)
 		await v.get_tree().physics_frame
 		RenderingServer.render_loop_enabled = false
-		var ribbon: FlightRibbon = hud.wrist._flight_ribbon
-		var path := ribbon.path if ribbon != null else null
+		var cue: FlightCue = hud.wrist._flight_cue
+		var path := cue.path if cue != null else null
 		var when := ""
 		if path != null:
 			if path.is_open():
@@ -118,7 +118,7 @@ static func _fly(v: Node, dir: String, move: String, view: String, film: bool) -
 		if pressed >= 0 and tick > pressed + (40 if film else 8):
 			break
 	RenderingServer.render_loop_enabled = true
-	print("saved flight_ribbon/%s_%s %s" % [move, view, shots.keys()])
+	print("saved flight_cue/%s_%s %s" % [move, view, shots.keys()])
 	raid.queue_free()
 	await v._settle(2)
 

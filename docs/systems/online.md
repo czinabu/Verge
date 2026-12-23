@@ -316,11 +316,14 @@ date in the same PR.
   (`--host-profile`, read once into `StashService.host_profile`, claimed only
   with your own name and secret), and every account snapshot that comes back
   while you are not deployed becomes your profile again
-  (`Main._keep_profile_in_step`, `Profile.adopt_account`). What is handed is
+  (`Main._keep_profile_in_step`, `Profile.adopt_account`). "Your own" is the
+  server this game started, known by its ports (`Main._is_own_server`), never
+  just any server on this computer: a playtest server run beside the game has
+  a stash of its own, and would otherwise overwrite the solo one. What is handed is
   `StashRules.CARRIED`, whole, never merged. Your own server starts in the
   background while you are home (`Main._warm_server`, Caleb's pick: for
   `warm_world`, once a second checking you are in your base, not read-only,
-  with no home server of your own set), so heading out joins a server that
+  with a door that leads to no other server, `Profile.door_server`; it stops once you are let in anywhere else), so heading out joins a server that
   is already up (`_join_local_server`) instead of waiting `server_boot`
   seconds for one. Before every join the client writes your profile again
   (`_hand_over_profile`, `HOST_PROFILE`), and a server kept running reads

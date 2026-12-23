@@ -261,6 +261,12 @@ static func is_official(host: String) -> bool:
 	return host in official_hosts
 
 
+## The official server a game goes to with no address typed (the base's door
+## and the phone's Servers app): the first in the list, or "" with none.
+static func default_host() -> String:
+	return "" if official_hosts.is_empty() else official_hosts[0]
+
+
 ## Whether `host` is this computer.
 static func is_loopback(host: String) -> bool:
 	return host == "localhost" or host == "::1" or host.begins_with("127.")
