@@ -574,3 +574,11 @@ The view (each frame, on the main thread):
   to 304 and 297,000 to 435,000, by the glass 13 to 27. A design is 2,800 to
   11,600 triangles, built once in 5 to 25 ms on a frame of its own under the
   lane.
+  On the reference PC (`frame_bench --world plaza --bots 0
+  --players 32 --look --seed 7 --seconds 30`, fullscreen 1920x1080), main
+  then the change: first person, two alternating pairs averaged, median
+  14.78 to 14.58 ms, 1% worst 26.75 to 26.93 ms, GPU 2.01 to 2.10 ms; third
+  person, one pair, median 14.22 to 14.78 ms, 1% worst 23.23 to 24.43 ms.
+  Within the noise between runs (up to 1.7 ms), with the PC in light use.
+  19 to 45 more draws. The Concourse is still over the 11 ms median on
+  main as here: the crowd's cost.
