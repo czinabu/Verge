@@ -192,43 +192,67 @@ static func band(rx: float, rz: float, from: float, to: float, low: float, high:
 ## from outside and v running up, so the plate stands out toward
 ## dv x du. `thick` thick, thinning to a bevel `bevel` metres in from its
 ## edges, `cols` by `rows` faces. Fitted armor is laid this way over the
-## body's own shape (`body_fit.gd`).
-static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel := 0.018) -> ArrayMesh:
-	var inner := []
-	for j in rows + 1:
-		var row := []
-		for i in cols + 1:
-			row.append(point.call(float(i) / cols, float(j) / rows))
-		inner.append(row)
+## body's own shape (`body_fit.gd`). A line of the grid runs along the
+## bevel's foot, so its edge is a crisp rounded one that catches the light,
+## however few faces the plate has. `tuck` brings the plate in by that much
+## at its edges, eased over `TUCK_REACH`, so it closes down onto the body
+## instead of ending in mid-air.
+static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel := 0.018, tuck := 0.0) -> ArrayMesh:
 	# Rough lengths across and up, for the bevel.
 	var lu := 0.0
 	var lv := 0.0
 	for i in cols:
-		lu += (inner[rows / 2][i + 1] - inner[rows / 2][i]).length()
+		lu += (point.call((i + 1.0) / cols, 0.5) - point.call(float(i) / cols, 0.5)).length()
 	for j in rows:
-		lv += (inner[j + 1][cols / 2] - inner[j][cols / 2]).length()
+		lv += (point.call(0.5, (j + 1.0) / rows) - point.call(0.5, float(j) / rows)).length()
+	var us := _stops(cols, lu, bevel)
+	var vs := _stops(rows, lv, bevel)
+	cols = us.size() - 1
+	rows = vs.size() - 1
+	var inner := []
+	for v in vs:
+		var row := []
+		for u in us:
+			row.append(point.call(u, v))
+		inner.append(row)
 	var outer := []
 	var normals := []
+	var faces := []
 	var rims := []
+	var tucked := []
 	for j in rows + 1:
 		var row_o := []
 		var row_n := []
+		var row_f := []
 		var row_r := []
+		var row_t := []
 		for i in cols + 1:
 			var du: Vector3 = inner[j][mini(i + 1, cols)] - inner[j][maxi(i - 1, 0)]
 			var dv: Vector3 = inner[mini(j + 1, rows)][i] - inner[maxi(j - 1, 0)][i]
 			var n := dv.cross(du)
 			n = n.normalized() if n.length() > 0.0000001 else Vector3.FORWARD
-			var u := float(i) / cols
-			var v := float(j) / rows
-			var edge := minf(minf(u, 1.0 - u) * lu, minf(v, 1.0 - v) * lv)
+			var from_u := minf(us[i], 1.0 - us[i]) * lu
+			var from_v := minf(vs[j], 1.0 - vs[j]) * lv
+			var edge := minf(from_u, from_v)
 			var t := thick * lerpf(0.35, 1.0, smoothstep(0.0, bevel, edge))
-			row_o.append(inner[j][i] + n * t)
+			var foot: Vector3 = inner[j][i] - n * tuck * (1.0 - smoothstep(0.0, TUCK_REACH, edge))
+			row_t.append(foot)
+			row_o.append(foot + n * t)
 			row_n.append(n)
+			# The edge turns over: lit as a rounded corner, not a flat card's.
+			var lean := Vector3.ZERO
+			if i == 0 or i == cols:
+				lean += du.normalized() * (-1.0 if i == 0 else 1.0)
+			if j == 0 or j == rows:
+				lean += dv.normalized() * (-1.0 if j == 0 else 1.0)
+			row_f.append((n + lean * 0.9).normalized())
 			row_r.append(Color(1.0 - smoothstep(0.0, bevel * 1.5, edge), 0.0, 0.0))
 		outer.append(row_o)
 		normals.append(row_n)
+		faces.append(row_f)
 		rims.append(row_r)
+		tucked.append(row_t)
+	inner = tucked
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var quad := func(q: Array, n: Array, sgn: float, rims := [ON_EDGE, ON_EDGE, ON_EDGE, ON_EDGE]) -> void:
@@ -240,7 +264,8 @@ static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel :=
 	for j in rows:
 		for i in cols:
 			var n := [normals[j][i], normals[j][i + 1], normals[j + 1][i + 1], normals[j + 1][i]]
-			quad.call([outer[j][i], outer[j][i + 1], outer[j + 1][i + 1], outer[j + 1][i]], n, 1.0,
+			var f := [faces[j][i], faces[j][i + 1], faces[j + 1][i + 1], faces[j + 1][i]]
+			quad.call([outer[j][i], outer[j][i + 1], outer[j + 1][i + 1], outer[j + 1][i]], f, 1.0,
 					[rims[j][i], rims[j][i + 1], rims[j + 1][i + 1], rims[j + 1][i]])
 			quad.call([inner[j][i], inner[j][i + 1], inner[j + 1][i + 1], inner[j + 1][i]], n, -1.0)
 	# The rims: square to the face along each edge.
@@ -253,6 +278,207 @@ static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel :=
 			var d: Vector3 = (inner[j + 1][i] - inner[j][i]).cross(normals[j][i]).normalized() * (-1.0 if i == 0 else 1.0)
 			quad.call([inner[j][i], inner[j + 1][i], outer[j + 1][i], outer[j][i]], [d, d, d, d], 1.0)
 	return st.commit()
+
+
+## How far in from its edges a plate's `tuck` is eased (`sheet`), metres.
+const TUCK_REACH := 0.03
+
+
+## The grid lines of a sheet `length` long in `n` even faces, with one more
+## along the foot of the bevel at each end. A sheet too narrow for that (a
+## strap, a trim) keeps its even faces.
+static func _stops(n: int, length: float, bevel: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var in_by := bevel / maxf(length, 0.0001)
+	if n < 4 or in_by > 0.3:
+		for i in n + 1:
+			out.append(float(i) / n)
+		return out
+	out.append(0.0)
+	for i in n - 1:
+		out.append(lerpf(in_by, 1.0 - in_by, float(i) / (n - 2)))
+	out.append(1.0)
+	return out
+
+
+## How flat a facet of a `panel` is lit: 0 as the body under it curves, 1
+## as one flat face.
+const FLATNESS := 0.7
+
+
+## A hard-edged armor plate with facets of its own, laid over a surface:
+## `point(u, v)` as `sheet` takes it. `pts` are its corners [u, v, height
+## off the surface in metres] and `faces` the flat facets between them (each
+## a list of corners in order round it, convex). The creases between facets
+## stay sharp while every facet bends with the body. Round its outline runs
+## a chamfer `bevel` wide and a wall down to `foot` metres off the surface,
+## so it always closes onto what is under it and never shows a hollow.
+## `grow` pushes the whole outline out by that much: the same plate again,
+## bigger and lower, is the backing it is mounted on. `fine` is how far
+## a facet may cut the corner of a curve it bends round, metres.
+static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foot := -0.012, grow := 0.0, fine := 0.0016) -> ArrayMesh:
+	# Triangles of corners, and which edges are on the outline.
+	var tris := []
+	var uses := {}
+	# Which facet each triangle is of.
+	var of := []
+	for face: Array in faces:
+		for k in range(1, face.size() - 1):
+			tris.append([face[0], face[k], face[k + 1]])
+			of.append(tris.size() - k)
+		for k in face.size():
+			var a: int = face[k]
+			var b: int = face[(k + 1) % face.size()]
+			var key := Vector2i(mini(a, b), maxi(a, b))
+			uses[key] = int(uses.get(key, 0)) + 1
+	# The surface and which way is out from it at (u, v), read once each.
+	var seen := {}
+	var lay := func(q: Vector3) -> Array:
+		var key := Vector2i(roundi(q.x * 4096.0), roundi(q.y * 4096.0))
+		if not seen.has(key):
+			# Read toward the middle, so an edge never looks past the plate.
+			var here: Vector3 = point.call(q.x, q.y)
+			var eu := 0.02 if q.x < 0.5 else -0.02
+			var ev := 0.02 if q.y < 0.5 else -0.02
+			var du: Vector3 = (point.call(q.x + eu, q.y) - here) / eu
+			var dv: Vector3 = (point.call(q.x, q.y + ev) - here) / ev
+			seen[key] = [here, dv.cross(du).normalized(), du, dv]
+		return seen[key]
+	var at := func(q: Vector3) -> Vector3:
+		var s: Array = lay.call(q)
+		return s[0] + s[1] * q.z
+	var corner := func(i: int) -> Vector3:
+		return Vector3(pts[i][0], pts[i][1], pts[i][2])
+	# Every facet is cut into the same number of steps, so shared edges meet.
+	# As many as keep a straight step from cutting into what it bends round.
+	var bow := 0.0
+	for key: Vector2i in uses:
+		var a: Vector3 = corner.call(key.x)
+		var b: Vector3 = corner.call(key.y)
+		bow = maxf(bow, (at.call(a.lerp(b, 0.5)) - (at.call(a) + at.call(b)) * 0.5).length())
+	var n := clampi(ceili(sqrt(bow / fine)), 1, 5)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var emit := func(p: Array, nrm: Array, col: Array) -> void:
+		var out: Vector3 = nrm[0] + nrm[1] + nrm[2]
+		var turn: Vector3 = (p[1] - p[0]).cross(p[2] - p[0])
+		if turn.length_squared() < 1e-14:
+			return
+		for k: int in ([0, 2, 1] if turn.dot(out) > 0.0 else [0, 1, 2]):
+			st.set_color(col[k])
+			st.set_normal(nrm[k])
+			st.add_vertex(p[k])
+	# The outline, pushed out: at each corner of it, the two edges' ways out.
+	var ways := {}
+	for tri: Array in tris:
+		for k in 3:
+			var a: int = tri[k]
+			var b: int = tri[(k + 1) % 3]
+			if int(uses.get(Vector2i(mini(a, b), maxi(a, b)), 0)) != 1:
+				continue
+			var pa: Vector3 = at.call(corner.call(a))
+			var pb: Vector3 = at.call(corner.call(b))
+			var away: Vector3 = (pb - pa).cross((lay.call(corner.call(a)) as Array)[1]).normalized()
+			if away.dot(at.call(corner.call(tri[(k + 2) % 3])) - pa) > 0.0:
+				away = -away
+			for i: int in [a, b]:
+				if not ways.has(i):
+					ways[i] = []
+				(ways[i] as Array).append(away)
+	var way_of := func(i: int) -> Vector3:
+		var sum := Vector3.ZERO
+		for w: Vector3 in ways[i]:
+			sum += w
+		var mid := sum.normalized()
+		return mid / maxf(0.5, mid.dot(ways[i][0]))
+	# Each facet's own way out: its light is mostly that of a flat face, so
+	# it reads as cut plate, not as the soft body it follows.
+	var flat := {}
+	for k in tris.size():
+		var c: Array = (tris[k] as Array).map(corner).map(at)
+		var turn: Vector3 = (c[1] - c[0]).cross(c[2] - c[0])
+		var out: Vector3 = (lay.call(corner.call(tris[k][0])) as Array)[1]
+		flat[of[k]] = flat.get(of[k], Vector3.ZERO) + turn * signf(turn.dot(out))
+	for index in tris.size():
+		var tri: Array = tris[index]
+		var c: Array = tri.map(corner)
+		var facing := (flat[of[index]] as Vector3).normalized()
+		# How the height climbs over this facet, for its normal.
+		var e1: Vector3 = c[1] - c[0]
+		var e2: Vector3 = c[2] - c[0]
+		var den := e1.x * e2.y - e1.y * e2.x
+		if absf(den) < 1e-9:
+			continue
+		var hu := (e1.z * e2.y - e1.y * e2.z) / den
+		var hv := (e1.x * e2.z - e1.z * e2.x) / den
+		if grow == 0.0:
+			var grid := {}
+			for i in n + 1:
+				for j in n + 1 - i:
+					var q: Vector3 = c[0] + e1 * (float(i) / n) + e2 * (float(j) / n)
+					var s: Array = lay.call(q)
+					var nrm: Vector3 = ((s[3] as Vector3) + s[1] * hv).cross((s[2] as Vector3) + s[1] * hu).normalized().lerp(facing, FLATNESS).normalized()
+					grid[Vector2i(i, j)] = [s[0] + s[1] * q.z, nrm]
+			for i in n:
+				for j in n - i:
+					var quad := [[Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i, j + 1)]]
+					if i + j < n - 1:
+						quad.append([Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)])
+					for t: Array in quad:
+						emit.call([grid[t[0]][0], grid[t[1]][0], grid[t[2]][0]], [grid[t[0]][1], grid[t[1]][1], grid[t[2]][1]],
+								[ON_FACE, ON_FACE, ON_FACE])
+		# The chamfer and the wall along its outline edges.
+		for k in 3:
+			var a: int = tri[k]
+			var b: int = tri[(k + 1) % 3]
+			if int(uses.get(Vector2i(mini(a, b), maxi(a, b)), 0)) != 1:
+				continue
+			var wa: Vector3 = way_of.call(a)
+			var wb: Vector3 = way_of.call(b)
+			var rows := []
+			for i in n + 1:
+				var x := float(i) / n
+				var q: Vector3 = (corner.call(a) as Vector3).lerp(corner.call(b), x)
+				var s: Array = lay.call(q)
+				# Between the corners an edge goes straight out.
+				var way: Vector3 = wa.lerp(wb, x)
+				var face: Vector3 = s[0] + s[1] * q.z
+				rows.append([face, face + way * (bevel + grow) - s[1] * bevel, s[0] + way * (bevel + grow) + s[1] * foot, s[1], way.normalized()])
+			for i in n:
+				var r0: Array = rows[i]
+				var r1: Array = rows[i + 1]
+				var slant0: Vector3 = (r0[3] + r0[4]).normalized()
+				var slant1: Vector3 = (r1[3] + r1[4]).normalized()
+				emit.call([r0[0], r1[0], r1[1]], [slant0, slant1, slant1], [ON_EDGE, ON_EDGE, ON_EDGE])
+				emit.call([r0[0], r1[1], r0[1]], [slant0, slant1, slant0], [ON_EDGE, ON_EDGE, ON_EDGE])
+				emit.call([r0[1], r1[1], r1[2]], [r0[4], r1[4], r1[4]], [ON_EDGE, ON_EDGE, ON_FACE])
+				emit.call([r0[1], r1[2], r0[2]], [r0[4], r1[4], r0[4]], [ON_EDGE, ON_FACE, ON_FACE])
+	return st.commit()
+
+
+## The corners and facets of a plate that is the same on both sides, from
+## its right half: `pts` with u from 0 (the middle) to 1 (the right edge),
+## `faces` between them. Corners on the middle are shared. For `panel`, u
+## comes out from 0 (left) to 1 (right).
+static func mirrored(pts: Array, faces: Array) -> Array:
+	var all := []
+	var other := []
+	for p: Array in pts:
+		all.append([0.5 + p[0] * 0.5, p[1], p[2]])
+	for i in pts.size():
+		if pts[i][0] < 0.0001:
+			other.append(i)
+			continue
+		other.append(all.size())
+		all.append([0.5 - pts[i][0] * 0.5, pts[i][1], pts[i][2]])
+	var both := faces.duplicate(true)
+	for face: Array in faces:
+		var back := []
+		for i: int in face:
+			back.push_front(other[i])
+		# A facet across the middle would come out twice: author it in halves.
+		both.append(back)
+	return [all, both]
 
 
 ## The polar angle at height `y` (a share of the radius, 1 the top).
@@ -300,7 +526,7 @@ static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> Stand
 ## flat colour had on average and only adds detail.
 const FINISH_DIR := "res://assets/textures/gear/"
 const FINISHES := {
-	"plate": {"tile": 0.45, "albedo": 0.2385, "rough": 0.5363, "metal": 0.139, "chips": true},
+	"plate": {"tile": 0.45, "albedo": 0.2385, "rough": 0.5363, "metal": 0.139, "chips": true, "relief": 0.45},
 	"fabric": {"tile": 0.12, "albedo": 0.2222, "rough": 0.8938, "metal": 0.0},
 	"webbing": {"tile": 0.1, "albedo": 0.2209, "rough": 0.8428, "metal": 0.0},
 	"rubber": {"tile": 0.25, "albedo": 0.1858, "rough": 0.8972, "metal": 0.0},
@@ -320,7 +546,7 @@ const FINISHES := {
 ## Its alpha is how much of the metal shows through at most: a chip keeps a
 ## little of the paint's shade. Dark paints wear less (`chip_strength`):
 ## any metal shows against black, so full wear there reads as speckle.
-const CHIP_COLOR := Color(0.5, 0.51, 0.52, 0.65)
+const CHIP_COLOR := Color(0.5, 0.51, 0.52, 0.33)
 ## Whether finishes are laid on (the "Fine surface detail" setting, off on
 ## the Low and Lowest picks: the flat colours then cost nothing).
 static var detail := true
@@ -339,6 +565,7 @@ static func dress_finish(m: StandardMaterial3D) -> void:
 	m.albedo_texture = _finish_tex[meta[0] + "/Color"] if on else null
 	m.normal_enabled = on
 	m.normal_texture = _finish_tex[meta[0] + "/NormalGL"] if on else null
+	m.normal_scale = float(def.get("relief", 1.0))
 	m.roughness_texture = _finish_tex[meta[0] + "/ORM"] if on else null
 	m.metallic_texture = m.roughness_texture
 	m.ao_enabled = on
