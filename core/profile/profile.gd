@@ -53,6 +53,9 @@ const ServerTrust := preload("res://core/net/server_trust.gd")
 const OLD_SECRET := "old"
 ## In `sign_in_was`, in place of a realm: any server on this computer.
 const OWN_SERVERS := "local"
+## In `home_server`: a server of your own, chosen over the official one.
+## No address looks like it.
+const OWN_DOOR := "*own"
 ## Who you are, kept whatever happens to the rest of the save (`use_save`,
 ## `start_fresh`).
 const WHO: Array[String] = ["player_name", "last_server", "home_server", "online_secret", "identity_key",
@@ -79,7 +82,8 @@ var mastery := MasteryBook.new()
 var player_name := "Raider"
 var last_server := "127.0.0.1"
 ## Where your base's door leads: the address of the server you last joined
-## from the phone's Servers app, or "" for a server of your own, started on this computer.
+## from the phone's Servers app, `OWN_DOOR` for a server of your own, started
+## on this computer, or "" for wherever the door leads by itself (`door_server`).
 var home_server := ""
 ## The secret games from before each server had its own showed every
 ## server they joined. Never made any more, and kept only to move the
@@ -477,6 +481,27 @@ func server_changed(was_realm: String, now_realm: String) -> void:
 	get_identity_key()
 	sign_in_was[now_realm] = str(sign_in_was.get(was_realm, was_realm))
 	sign_in_was.erase(was_realm)
+	save()
+
+
+## The address your base's door leads to, or "" for a server of your own:
+## the one you chose, else the official server once there is one
+## (DESIGN.md section 14, "Official servers by default").
+func door_server() -> String:
+	if home_server == OWN_DOOR:
+		return ""
+	if home_server != "":
+		return home_server
+	# DEV MODE: its unlocked gear is only on a server of your own.
+	if DevMode.active():
+		return ""
+	return ServerTrust.default_host()
+
+
+## The door leads to a server of your own from now on. Only a choice worth
+## remembering once there is an official server to choose it over.
+func use_own_server() -> void:
+	home_server = OWN_DOOR if ServerTrust.default_host() != "" else ""
 	save()
 
 

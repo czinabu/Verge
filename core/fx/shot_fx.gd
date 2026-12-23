@@ -356,6 +356,10 @@ class Layer:
 	var gravity := PackedFloat32Array()
 	var floor_y := PackedFloat32Array()
 	var drawn := PackedByteArray()
+	## BODY: the spent case this layer draws (`Sfx.CASES`), heard as each one
+	## lands, or "" for pieces that land in silence; and where the camera is.
+	var case := ""
+	var ear := Vector3.ZERO
 	var _was_live := false
 
 	func _init(host: Node3D, layer_kind: Kind, mesh: Mesh, material: Material, layer_cap: int) -> void:
@@ -434,6 +438,8 @@ class Layer:
 				if mode[i] == 0 and p.y < floor_y[i] and v.y < 0.0:
 					# A casing rings off the ground once or twice, then lies still.
 					p.y = floor_y[i]
+					if case != "":
+						Sfx.case_fell(case, p, -v.y, node.get_world_3d(), ear)
 					v = Vector3(v.x * 0.55, -v.y * 0.32, v.z * 0.55)
 					spin[i] *= 0.5
 					if v.y < 0.4:
@@ -712,6 +718,7 @@ func _process(delta: float) -> void:
 		var layer: Variant = _layers[key]
 		if layer == null:
 			continue
+		(layer as Layer).ear = _cam
 		(layer as Layer).step(delta)
 		(layer as Layer).write()
 		total += (layer as Layer).count
@@ -794,6 +801,7 @@ func _casing(case: String, at: Vector3, dir: Vector3, floor_at: float, color: Co
 	var layer := _body_layer(str(CASING_MODELS.get(case, "")), case)
 	if layer == null:
 		return
+	layer.case = case
 	var right := dir.cross(Vector3.UP)
 	right = right.normalized() if right.length_squared() > 0.0001 else Vector3.RIGHT
 	var i := layer.take(_rng)

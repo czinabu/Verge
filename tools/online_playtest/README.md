@@ -21,7 +21,9 @@ when every step of both players passed. Logs are in `<work dir>/logs`.
 
 The script (`player.gd`), one line per step:
 
-- **sign_in**: the official realm, a token handed back, into the Concourse.
+- **sign_in**: the official realm, a token handed back, into the Concourse:
+  Ana by the base's door, Ben by the Servers app's button, neither typing an
+  address.
 - **stash_seen**, **routes**, **equip**: the new account's stash, the way to
   every world, and a loadout put on from the stash.
 - **squad**: Ana invites Ben on the phone, Ben accepts.
