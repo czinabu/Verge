@@ -13,6 +13,9 @@ import gunkit as k
 import power_parts as p
 
 NAME = "Verge_ArcMortar"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("ARC MORTAR", 0.115, 0.054, 0.0095, -1), ("ARC MORTAR", 0.115, 0.054, 0.0095, 1)]
 
 GRIP_X = -0.08
 TRIGGER_X = -0.03

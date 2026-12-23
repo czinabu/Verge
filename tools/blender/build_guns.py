@@ -23,6 +23,7 @@ import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
 import gunkit  # noqa: E402
+import gunskin  # noqa: E402
 import vb  # noqa: E402
 
 
@@ -126,6 +127,7 @@ def build_attachments(a: dict, out: str) -> None:
 		bpy.context.view_layer.update()
 		if "export" in a:
 			os.makedirs(a["export"], exist_ok=True)
+			gunskin.dress(root, "Verge_Att_%s" % name, a["export"], 256)
 			gunkit.export(os.path.join(a["export"], "Verge_Att_%s.glb" % name))
 		if not a.get("norender"):
 			studio()
@@ -161,6 +163,7 @@ def main() -> None:
 		print("FIT", gun, json.dumps(m))
 		if "export" in a:
 			os.makedirs(a["export"], exist_ok=True)
+			gunskin.dress(root, spec.NAME, a["export"], getattr(spec, "ATLAS", 1024), getattr(spec, "MARKINGS", []))
 			gunkit.export(os.path.join(a["export"], spec.NAME + ".glb"))
 		bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, spec.NAME + ".blend"))
 		if not a.get("norender"):

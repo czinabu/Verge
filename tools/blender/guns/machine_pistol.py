@@ -8,6 +8,10 @@ import pistol as p
 import gunkit as k
 
 NAME = "Verge_MachinePistol"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("HORNET", 0.1, -0.0058, 0.0046, -1), ("HORNET", 0.1, -0.0058, 0.0046, 1),
+		("NO. 0925", 0.055, -0.0168, 0.0042, -1), ("NO. 0925", 0.055, -0.0168, 0.0042, 1)]
 COMP = 0.034   # the compensator past the slide
 
 

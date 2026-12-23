@@ -17,6 +17,9 @@ import gunkit as k
 import power_parts as p
 
 NAME = "Verge_StormCannon"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("STORM CANNON", -0.048, 0.074, 0.016, -1), ("STORM CANNON", -0.048, 0.074, 0.016, 1)]
 S = 1.2   # the old model's draw scale, built in
 
 

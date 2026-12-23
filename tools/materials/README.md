@@ -26,6 +26,15 @@ grey). The exported maps live in `assets/textures/gear/<finish>/`:
 | `carpaint`    | `carpaint`       | A race car's clear-coated metal-flake paint: very faint orange peel, a few fine swirl scratches, faint road dust in a few soft patches (slightly lighter and rougher, seen up close), rare small stone chips (about 2% of grid cells) to a mid-grey primer (about 0.35 sRGB). Metallic about 0.35. Tile about 1.0 m. |
 | `rustpaint`   | `rustpaint`      | Weathered painted metal for war-zone props: mostly clean faded grey paint (mottled about +-3%); a low-frequency mask picks a few weathered zones per tile, and only there does it break down into ragged flaking, clusters of small rust pits, scratches through to rust and short rust runs and stains along V, with a little grime. Rust is a dark, dull brown (about 8% of the tile, rough, metal 0.2). Tile about 0.6 m. |
 
+## Our own guns' grain
+
+`gun_detail.py` (plain Python, no Material Maker) writes
+`assets/textures/gear/gun_detail.png`, the four grains our own guns and
+attachments share: brushed metal, stippled polymer, smooth paint and pitted
+scrap, side by side and read as a texture array by
+`assets/shaders/gun_surface.gdshader`. What is worn, dirty or marked is not
+here: that is each model's own atlas, baked by `tools/blender/gunskin.py`.
+
 ## World surfaces
 
 More graphs make tileable sets for built world surfaces, read by

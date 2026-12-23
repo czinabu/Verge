@@ -105,14 +105,15 @@ static func _check_shot(t: Node, id: String) -> void:
 	_free(gun)
 
 
-## The pistol's sights and lit lines ride its slide; its barrel does not.
+## The pistol's sights ride its slide (its lit lines are part of it); its
+## barrel and frame, one body, do not.
 static func _check_slide_rides(t: Node) -> void:
 	var gun := _dressed(t, "pistol_service")
 	var action := Action.new()
 	action.step(gun, -1.0, TICK)
-	var riders := ["Slide", "IronFront", "IronFrontDot", "IronRear", "LineL", "LineR"]
+	var riders := ["Slide", "Iron"]
 	var was := {}
-	for name: String in riders + ["Barrel", "Frame"]:
+	for name: String in riders + ["Body"]:
 		was[name] = _part(gun, name).global_position
 	gun._since_fire = action.cycle * 0.4
 	action.step(gun, -1.0, TICK)
@@ -120,7 +121,7 @@ static func _check_slide_rides(t: Node) -> void:
 	for name: String in riders:
 		together = together and (_part(gun, name).global_position - was[name]).is_equal_approx(Vector3(0, 0, action.back))
 	t.check(together and action.back > 0.02, "the slide's sights and lines go straight back with it (%.0f mm)" % (action.back * 1000.0))
-	t.check(_part(gun, "Barrel").global_position == was["Barrel"] and _part(gun, "Frame").global_position == was["Frame"],
+	t.check(_part(gun, "Body").global_position == was["Body"],
 			"its barrel and frame stay put")
 	_free(gun)
 

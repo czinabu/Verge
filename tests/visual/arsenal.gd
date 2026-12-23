@@ -7,6 +7,9 @@ extends RefCounted
 ## then power weapons then blades (arsenal.png): `-- <dir> --arsenal-only`.
 ## `ARSENAL_IDS` (comma separated) picks the rows.
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+	# Software drawing starts on Lowest, which lays no fine detail on gear.
+	await v._settle(3)
+	Look.set_gear_detail(true)
 	var stage := Node3D.new()
 	v.add_child(stage)
 	var env := WorldEnvironment.new()

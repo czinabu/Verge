@@ -33,7 +33,7 @@ static func run(t: Node) -> void:
 		var built: Node3D = Look.weapon_model(gun)
 		var pieces := _shown(built).size()
 		var baked := _shown(worn).size() if worn else 0
-		t.check(worn != null and baked * 3 < pieces,
+		t.check(worn != null and baked < pieces and baked <= 3,
 				"a slung gun is drawn as a few merged meshes (%d, built of %d)" % [baked, pieces])
 		var box: AABB = Look.model_bounds(built)
 		var worn_box: AABB = Look.model_bounds(worn) if worn else AABB()

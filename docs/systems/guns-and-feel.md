@@ -99,6 +99,25 @@ date in the same PR.
   `OPTIC_LINE` over the rail, on the irons' line. Change one by editing
   its file in `tools/blender/guns` and re-exporting; `own_guns_tests.gd`
   checks the markers.
+- Worn surfaces on our own guns and attachments (Caleb's pick, "Field-worn"):
+  when `build_guns.py` exports one, `tools/blender/gunskin.py` joins the
+  pieces that never move on their own into "Body" (a part the game moves or
+  hides by name keeps its own mesh: `group_of`, in step with `GunAction` and
+  `Look._fold_own_parts`), paints its colours into the vertices (alpha says
+  what a part is made of, `KINDS`), lays out two UV sets and bakes
+  `<model>_Wear.png` beside the model: red near an outside corner, green
+  open to the air, blue the gun's stencilled markings (`MARKINGS` in its
+  spec) as a distance field. `Look.gun_surface` gives each model one shared
+  material (`gun_surface.gdshader`) that wears the finish through to metal
+  on the corners, puts dirt in the seams, and lays a grain along the gun
+  (`gun_detail.png`, made by `tools/materials/gun_detail.py`). How worn and
+  dirty a gun is: `Look.GUN_WEAR` (the Scrap Rifle is the battered one) and
+  `GUN_WEAR_USUAL`. A new kind of part needs a row in `KINDS` and in each of
+  the shader's tables. With "Fine surface detail on gear" off, a gun is its
+  flat colours and samples nothing. Never add a plain noise over a gun: it
+  reads as camouflage. Check with `visual_check.tscn -- <dir>
+  --gun-surface-only [--guns id,id] [--views left,right,first,aimed]` and
+  `tests/gun_surface_tests.gd`.
 - A gun model with its own optic or odd outline can say so in
   `Look.GUN_MOUNTS` (no gun uses these since the bought-in hero guns were
   removed, but `Look` still honours them): "scope" (the eyepiece's middle

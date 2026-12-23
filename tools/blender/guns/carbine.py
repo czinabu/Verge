@@ -30,6 +30,11 @@ RR = T - 0.165       # the receiver's back
 FX = GRIP_X + FORE   # the off hand's palm
 MZ = T + 0.34        # the muzzle
 MAG_X = T - 0.19     # the magazine's middle, behind the grip with a hand's heel of room
+
+## Stencilled on it (`gunskin.dress`).
+MARKINGS = [("CARBINE", 0.262, -0.0145, 0.0095, -1), ("NO. 0417", 0.262, -0.0275, 0.0055, -1),
+		("CARBINE", 0.262, -0.0145, 0.0095, 1), ("NO. 0417", 0.262, -0.0275, 0.0055, 1),
+		("SAFE", 0.325, -0.0235, 0.0045, 1), ("FIRE", 0.363, -0.0235, 0.0045, 1)]
 HG_END = None        # where the fore end stops (default: just short of the muzzle)
 MAG_LEN = 0.12       # how far the magazine hangs
 BARREL_R = 0.0105

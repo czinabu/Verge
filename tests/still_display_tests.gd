@@ -99,8 +99,11 @@ static func _bakes_a_gun_on_show(t: Node) -> void:
 	await t.frames(6)
 	var loose_count := _drawn(loose)
 	var still_count := _drawn(still)
-	t.check(loose_count >= 10, "gun on show: dressed with its real model (%d meshes)" % loose_count)
-	t.check(still_count > 0 and still_count * 3 <= loose_count,
+	# Our own guns come with their still parts joined ("Body"), the moving
+	# ones apart.
+	t.check(loose.find_child("Body", true, false) is MeshInstance3D and loose_count >= 4,
+			"gun on show: dressed with its real model (%d meshes)" % loose_count)
+	t.check(still_count > 0 and still_count <= 2 and still_count < loose_count,
 			"gun on show: baked it is a few meshes (%d against %d)" % [still_count, loose_count])
 	t.check(still.find_children("*", "MeshInstance3D", true, false).all(
 			func(m: MeshInstance3D) -> bool: return m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF),

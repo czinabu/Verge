@@ -12,6 +12,10 @@ import gunkit as k
 import power_parts as p
 
 NAME = "Verge_Helion"
+## Its atlas (texels a side), and what is stencilled on it (`gunskin.dress`).
+ATLAS = 1024
+MARKINGS = [("HELION", 0.5, 0.02, 0.026, -1), ("HELION", 0.5, 0.02, 0.026, 1),
+		("STAND CLEAR OF THE REAR", -0.01, 0.02, 0.0085, -1), ("STAND CLEAR OF THE REAR", -0.01, 0.02, 0.0085, 1)]
 
 AXIS_Z = 0.02     # the tube's axis
 R = 0.085         # the tube's radius
