@@ -30,12 +30,13 @@ const COMMANDS := {
 	"give": ["give <item id> [n]", "put an item in your pack"],
 	"vehicle": ["vehicle <item id>", "a vehicle 6 m ahead of you"],
 	"range": ["range", "go to the Test Range, a flat dev world (from home)"],
+	"space": ["space", "go to the space sandbox, to fly the prototype ship (from home)"],
 }
 
 
 ## Runs one line. `raid` and `body` are what the player is in and drives
 ## (either may be null); `online` is true when a server decides. `game` is
-## what can travel (`Main`, for `range`), or null.
+## what can travel (`Main`, for `range` and `space`), or null.
 static func run(line: String, raid: Raid, body: Actor, online: bool, game: Node = null) -> Array[String]:
 	var words := line.strip_edges().split(" ", false)
 	if words.is_empty():
@@ -54,6 +55,8 @@ static func run(line: String, raid: Raid, body: Actor, online: bool, game: Node 
 		return ["Solo only: online the server decides."]
 	if command == "range":
 		return _range(raid, game)
+	if command == "space":
+		return _range(raid, game, "space_range")
 	if raid == null or not is_instance_valid(raid) or raid.mode != Raid.Mode.SOLO:
 		return ["Only out in a world (solo). Deploy first."]
 	var alive := body != null and is_instance_valid(body) and not body.is_dead
@@ -77,14 +80,15 @@ static func run(line: String, raid: Raid, body: Actor, online: bool, game: Node 
 
 ## The Test Range (docs/systems/test-range.md) opens only from home: out in
 ## a world a life ends only by its sign-out, never by a trip.
-static func _range(raid: Raid, game: Node) -> Array[String]:
+static func _range(raid: Raid, game: Node, id := "range") -> Array[String]:
+	var place := Worlds.get_world(id).display_name
 	if raid != null and is_instance_valid(raid):
 		if raid.world != null and raid.world.dev_only:
-			return ["Already on the range. Sign out to go home."]
-		return ["Sign out first: the range opens from home."]
-	if game == null or not game.has_method("open_test_range") or not bool(game.call("open_test_range")):
-		return ["The range opens only from your own base."]
-	return ["Off to the Test Range."]
+			return ["Already on %s. Sign out to go home." % raid.world.display_name]
+		return ["Sign out first: %s opens from home." % place]
+	if game == null or not game.has_method("open_test_range") or not bool(game.call("open_test_range", id)):
+		return ["%s opens only from your own base." % place]
+	return ["Off to %s." % place]
 
 
 static func help() -> Array[String]:

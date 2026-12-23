@@ -95,7 +95,7 @@ func show_at(ticks: int, fraction: float) -> void:
 	var now := _true if at_shown else _body.global_transform
 	_swapped = false
 	if ticks != _tick:
-		var steady := ticks == _tick + 1 and _to.origin.distance_to(now.origin) < JUMP
+		var steady := ticks == _tick + 1 and _to.origin.distance_to(now.origin) < JUMP + _pace()
 		_from = _to if steady else now
 		_to = now
 		_tick = ticks
@@ -123,6 +123,13 @@ func show_at(ticks: int, fraction: float) -> void:
 	_body.global_transform = shown
 	_shown = _body.global_transform
 	_swapped = true
+
+
+## How far the body's own velocity carries it in a tick (m): a ship at full
+## speed covers more than `JUMP` and is still only flying.
+func _pace() -> float:
+	var body := _body as CharacterBody3D
+	return body.velocity.length() / float(Engine.physics_ticks_per_second) if body != null else 0.0
 
 
 ## Notes a step the body took this tick (`STEP_LEAST`), so it is shown from

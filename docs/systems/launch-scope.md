@@ -39,7 +39,7 @@ anything it covers, and keep it up to date in the same PR.
   the phone's "Invite to base", Wren's line about visitors), so holding it
   again is one word.
 - Items (`LaunchScope.holds_item`): anything tagged "rover", "walker",
-  "aircraft", "car" (the race cars), "artifact" or "wildlife" (the Marsh's parts, which nothing at
+  "aircraft", "ship", "car" (the race cars), "artifact" or "wildlife" (the Marsh's parts, which nothing at
   launch drops), anything crafted from a held part (the Marsh's blades), and
   a blueprint whose recipe makes a held item (Caleb's call: the Marsh's
   blade blueprints stay out of Frostline's weekly jobs too). Never

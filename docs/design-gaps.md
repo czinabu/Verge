@@ -271,7 +271,7 @@ All of it is for after the Early Access launch.
 
 | Item | State | Notes |
 | --- | --- | --- |
-| `ShipFlight` ported from Neon Trench (assisted and Newtonian, cruise control, boost, strafe and roll), a dev-only ship and space sandbox, a `feel_bench` profile | Missing | The first piece to build. |
+| `ShipFlight` ported from Neon Trench (assisted and Newtonian, cruise control, boost, strafe and roll), a dev-only ship and space sandbox, a bench of its own | Partial | Built for solo and dev only, waiting on Caleb's playtest: `ShipFlight`, the `ship_prototype` item, `worlds/space_range` (console `space`), `tests/ship_bench.tscn`. Guns, crash damage in space and online flight are not built (`docs/systems/ships.md`). |
 | The Wreck questline and the launch bay, with its second pad and flight deck | Missing | Needs the jet out of its launch hold. |
 | Ships on the watch: the "ship" tag, the starter hull, boarding, the jet's flight and locked guns inside an atmosphere | Missing | |
 | The trip: launch as a sign-out, the Reach as a world, signing in ahead, descent | Missing | |

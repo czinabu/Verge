@@ -525,6 +525,21 @@ func _ready() -> void:
 			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
 			"max_health": 320.0, "small_arms_share": 0.5},
 			"Starfighter. Fast across the map and fragile; it cannot hover, and only flies in worlds with open skies.")
+	# The ship flight prototype (docs/systems/ships.md): dev only, on the Test
+	# Range and in the space sandbox. The jet's body and seat until ships have
+	# models; `ship` is its flight in space (`ShipFlight`).
+	register("ship_prototype", "Prototype Ship", Rarity.EPIC, 0, ["vehicle", "aircraft", "ship"],
+			{"model": "jet", "max_speed": 45.0, "boost_speed": 60.0, "accel": 10.0, "turn_rate": 1.3,
+			"full_turn_speed": 8.0, "takeoff_speed": 24.0, "stall_speed": 22.0, "climb_rate": 10.0, "handbrake": false,
+			"lean_amount": 0.0, "rider_lean": 0.1, "body_size": Vector3(1.3, 1.5, 6.4),
+			"seat_offset": Vector3(0.0, 0.52, -0.55), "seat_point": Vector3(0.0, 1.3, -0.55),
+			"grip_points": [Vector3(-0.22, 1.47, -1.05), Vector3(0.22, 1.47, -1.05)] as Array[Vector3],
+			"peg_points": [Vector3(-0.15, 0.9, -1.6), Vector3(0.15, 0.9, -1.6)] as Array[Vector3],
+			"exit_offset": Vector3(1.6, 0.1, -0.5), "body_color": Color(0.72, 0.62, 0.45),
+			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
+			"max_health": 320.0, "small_arms_share": 0.5,
+			"ship": {"top_speed": 190.0, "turn_rate": 1.85, "boost_regen": 16.0}},
+			"Test hull for flight in space. Development only.")
 	# New vehicles made by `tools/new_item` go in above this line.
 
 	# Blueprints (DESIGN.md section 10). Found in the PvP world and at stake

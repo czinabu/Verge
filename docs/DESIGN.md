@@ -5399,7 +5399,7 @@ Ships turn the trip between planets into play: you unlock a launch bay
 for your base, summon your ship from the watch like any vehicle, launch,
 cruise through space, and descend onto another world. All of it comes
 after the Early Access launch. Squad portals stay as the quick way to
-travel. None of it is built yet ([design-gaps.md](design-gaps.md)); the
+travel. Only a dev-only flight prototype is built ([design-gaps.md](design-gaps.md)); the
 rules a ship must keep are in [systems/ships.md](systems/ships.md).
 
 "The Reach" (space) and "the launch bay" (the ship's room) are working
