@@ -148,7 +148,10 @@ date in the same PR.
   one drawn as a far copy (`ActorSkin.far`) is left alone. Setting a
   body's place tells every node under it (its whole skin), so a body
   already where it should be shown is never set again (about 2 ms a
-  frame in a 120-bot Ashfront on Caleb's PC). The player's own body turns with the mouse every frame
+  frame in a 120-bot Ashfront on Caleb's PC). A step up or down a curb or a
+  stair, which the simulation takes in one tick, is shown as a rise on a
+  spring (`STEP_PULL`), so the body, its weapon and both cameras climb
+  together (`tests/ground_fit_tests.gd`). The player's own body turns with the mouse every frame
   (`PlayerController.LiveAim`, `ShownMotion.live_yaw`). A check of what
   is drawn reads it late in the frame or inside `skeleton_updated`, not
   after the next tick.

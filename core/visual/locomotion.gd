@@ -454,6 +454,45 @@ var _plant_here := Vector3.ZERO
 var _plant_stuck := 0.0
 var _plants: Array[Plant] = [Plant.new(), Plant.new()]
 
+## The feet stand on the ground there is ("FitFeet", `_fit_feet`): the clips
+## are made on a flat floor at the height of the body's own place, so on a
+## slope or a stair one foot hung in the air and the other stood inside the
+## ground. Each foot goes as far up or down as the ground under it is from
+## that floor, no further than `fit_most` m (past it, over a ledge, it stays
+## as posed), lies along it, and the hips come down as far as the lower foot
+## needs to reach (`fit_drop` m standing, `fit_drop_run` running, where the
+## trailing heel comes up for the rest). View only, from the pose and the
+## ground, so every machine agrees.
+var fit_most := 0.42
+## Running down a flight the foot behind passes steps this far up.
+var fit_most_run := 0.62
+var fit_drop := 0.32
+var fit_drop_run := 0.15
+## Steeper ground than this (radians) is a wall, not something to stand on.
+var fit_steep := 0.9
+## A foot this far off the floor (m) lies as posed; down to it, along the ground.
+var fit_lifted := 0.16
+## How fast (a second) the hips follow, a foot turns to the ground, and a
+## step's edge passing under a foot is made up, coming up and going down.
+var fit_hips_rate := 12.0
+var fit_turn_rate := 18.0
+var fit_up_rate := 28.0
+var fit_down_rate := 14.0
+var fit_climb := 1.2
+## How fast the feet find the ground coming down onto it, and let go of it.
+var fit_land_rate := 25.0
+var fit_leave_rate := 8.0
+## Off the ground no longer than this (s), the feet still clear what is under them.
+var fit_hop := 0.6
+## False on a body too far off, or out of frame, for its feet to be seen.
+var fit_fine := true
+var _fit_delta := 0.0
+var _fit_weight := 0.0
+var _fit_was_fine := false
+var _fit_hips := 0.0
+var _footings: Array[Footing] = [Footing.new(), Footing.new()]
+var _fit_query: PhysicsRayQueryParameters3D
+
 ## Clip name -> which way its legs face, radians to the left of the body
 ## (`Look.use_gait`, "legs_yaw"): a strafe's hips and knees are turned into
 ## the travel. `_legs_face` is that for what plays now, eased.
@@ -918,6 +957,10 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	holding.name = "PlantFeet"
 	holding.run = _plant_feet
 	skeleton.add_child(holding)
+	var fitting := WeaponArm.Hook.new()
+	fitting.name = "FitFeet"
+	fitting.run = _fit_feet
+	skeleton.add_child(fitting)
 	var seated := WeaponArm.Hook.new()
 	seated.name = "RidePose"
 	seated.run = _ride_pose
@@ -1200,6 +1243,7 @@ func update(delta: float) -> void:
 	velocity = velocity.lerp(local, 1.0 - exp(-velocity_follow * delta))
 	_still_delta += delta
 	_plant_delta += delta
+	_fit_delta += delta
 	_run_lean = lerpf(_run_lean, _run_lean_wanted(), 1.0 - exp(-run_lean_rate * 2.0 * delta))
 	_stride_lean_w = move_toward(_stride_lean_w, 0.0 if _sprint_clip() else 1.0, 5.0 * delta)
 	_cut_lean = lerpf(_cut_lean, _cut_lean_wanted(delta), 1.0 - exp(-cut_lean_rate * delta))
@@ -3370,16 +3414,7 @@ func _stand_on(leg: Array[int], toe: int, shift: Vector3, plant: Plant, delta: f
 	var sole := ball - foot.origin
 	var ahead := (skeleton.global_basis.inverse() * actor.global_basis * Basis(Vector3.UP, twist + _legs_face) * Vector3.FORWARD).normalized()
 	var side := up.cross(ahead).normalized()
-	var want := 0.0
-	if hip.distance_to(foot.origin) > most:
-		var low := 0.0
-		var high := plant_heel
-		for pass_ in 6:
-			want = (low + high) * 0.5
-			if hip.distance_to(ball - Basis(side, want) * sole) > most:
-				low = want
-			else:
-				high = want
+	var want := _heel_up(hip, ball, sole, side, most)
 	plant.spent = want > plant_heel * 0.9
 	if want > 0.0 and not plant.down:
 		# The step was already as long as the leg: no further ahead.
@@ -3398,6 +3433,186 @@ func _stand_on(leg: Array[int], toe: int, shift: Vector3, plant: Plant, delta: f
 	bow += ahead * _leg_length(leg) * 0.12 * clampf(shift.length() * skeleton.global_basis.get_scale().y / 0.25, 0.0, 1.0)
 	_reach(leg, foot.origin, bow)
 	skeleton.set_bone_global_pose(leg[2], foot)
+
+
+## How far (radians about `side`) the heel has to come up over the ball of the
+## foot, standing at `ball`, for an ankle `sole` short of it to be within
+## `most` of the hip.
+func _heel_up(hip: Vector3, ball: Vector3, sole: Vector3, side: Vector3, most: float) -> float:
+	if hip.distance_to(ball - sole) <= most:
+		return 0.0
+	var want := 0.0
+	var low := 0.0
+	var high := plant_heel
+	for pass_ in 6:
+		want = (low + high) * 0.5
+		if hip.distance_to(ball - Basis(side, want) * sole) > most:
+			low = want
+		else:
+			high = want
+	return want
+
+
+## The ground under one foot (`_fit_feet`), in the world.
+class Footing extends RefCounted:
+	## A point of it, and the way it faces.
+	var at := Vector3.INF
+	var up := Vector3.UP
+	## The way the foot is shown lying, and how far above the ground: what is
+	## left of the last step's edge that passed under it.
+	var lies := Vector3.UP
+	var over := 0.0
+	## Where the ball of the foot was posed last.
+	var ball := Vector3.ZERO
+
+	func height(x: float, z: float) -> float:
+		return at.y - (up.x * (x - at.x) + up.z * (z - at.z)) / up.y
+
+
+## What a foot over `place` stands on: [point, way it faces], or the body's
+## own floor (at `floor_y`) where there is nothing near it to stand on, up to
+## `above` m over that floor.
+func _ground_at(place: Vector3, floor_y: float, above: float) -> Array:
+	if _fit_query == null:
+		_fit_query = PhysicsRayQueryParameters3D.new()
+		_fit_query.collision_mask = Actor.LAYER_WORLD
+	_fit_query.from = Vector3(place.x, floor_y + above, place.z)
+	_fit_query.to = Vector3(place.x, floor_y - fit_most, place.z)
+	var hit := actor.get_world_3d().direct_space_state.intersect_ray(_fit_query)
+	if hit.is_empty() or (hit["normal"] as Vector3).y < cos(fit_steep):
+		return [Vector3(place.x, floor_y, place.z), Vector3.UP]
+	return [hit["position"], hit["normal"]]
+
+
+## True while the feet are on the ground, whatever they do there, or no
+## longer off it than `most_air` seconds.
+func _can_fit(most_air := 0.0) -> bool:
+	return not actor.is_dead and actor.vehicle == null and actor.airborne_time <= most_air and actor.slide_low <= 0.001 \
+			and actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.vault_left <= 0.0 and legs_owned <= 0.5
+
+
+## Stands the feet on the ground under them (see `fit_most`).
+func _fit_feet() -> void:
+	var delta := _fit_delta
+	_fit_delta = 0.0
+	if actor == null or _lead.size() != 3 or _trail.size() != 3 or _toes.size() != 2 or _toes[0] < 0 or _toes[1] < 0:
+		return
+	if not fit_fine:
+		_fit_was_fine = false
+		return
+	var stands := _can_fit()
+	_fit_weight = move_toward(_fit_weight, 1.0 if stands else 0.0, (fit_land_rate if stands else fit_leave_rate) * delta)
+	if not _fit_was_fine:
+		# Come into view: as it stands, not easing into it.
+		_fit_weight = 1.0 if stands else 0.0
+	# Hopping down a flight or off a curb the feet only keep out of the ground.
+	var hops := _can_fit(fit_hop)
+	if _fit_weight <= 0.0 and not hops:
+		_fit_was_fine = false
+		return
+	var to_world := skeleton.global_transform
+	var meter := to_world.basis.get_scale().y
+	var floor_y := actor.global_position.y
+	var running := clampf(Vector2(actor.velocity.x, actor.velocity.z).length() / 3.0, 0.0, 1.0)
+	var above := lerpf(fit_most, fit_most_run, running)
+	var legs := [_lead, _trail]
+	var goals: Array[Transform3D] = []
+	var downs: Array[float] = []
+	var drop := 0.0
+	var moved := absf(_fit_hips) > 0.001
+	for i in 2:
+		var foot := to_world * skeleton.get_bone_global_pose(legs[i][2])
+		var ball := to_world * skeleton.get_bone_global_pose(_toes[i]).origin
+		var lifted := minf(ball.y - (to_world * skeleton.get_bone_global_rest(_toes[i]).origin).y,
+				foot.origin.y - (to_world * skeleton.get_bone_global_rest(legs[i][2]).origin).y) - _plant_level
+		# On the ball, or on the heel where that is on the higher step.
+		var under := _ground_at(ball, floor_y, above)
+		var place := ball
+		var heel := _ground_at(foot.origin, floor_y, above)
+		var footing := _footings[i]
+		var fresh := footing.at == Vector3.INF or not _fit_was_fine
+		var before := 0.0 if fresh else footing.height(ball.x, ball.z) + footing.over
+		footing.at = under[0]
+		footing.up = under[1]
+		if (heel[0] as Vector3).y > footing.height(foot.origin.x, foot.origin.z) + 0.015:
+			under = heel
+			place = foot.origin
+		footing.at = under[0]
+		footing.up = under[1]
+		if fresh:
+			footing.over = 0.0
+			footing.lies = footing.up
+		else:
+			# The ground stepped, not sloped, from under it: made up over a
+			# moment, not at once.
+			footing.over = clampf(before - footing.height(ball.x, ball.z), -fit_most * 2.0, fit_most * 2.0)
+			footing.over *= exp(-(fit_up_rate if footing.over < 0.0 else fit_down_rate) * delta)
+			if footing.over < 0.0:
+				# A foot swung quickly over the edge goes up as steeply as on.
+				footing.over = minf(footing.over + Vector2(ball.x - footing.ball.x, ball.z - footing.ball.z).length() * fit_climb, 0.0)
+			if absf(footing.over) < 0.001:
+				footing.over = 0.0
+			footing.lies = footing.lies.lerp(footing.up, 1.0 - exp(-fit_turn_rate * delta)).normalized()
+		footing.ball = ball
+		var down := 1.0 - smoothstep(0.02, fit_lifted, lifted)
+		var under_foot := footing.height(place.x, place.z) + footing.over - floor_y
+		var by := (under_foot - _plant_level) * _fit_weight
+		if hops:
+			by = maxf(by, under_foot - lifted - _plant_level)
+		var turn := Quaternion.IDENTITY
+		if footing.lies.y < 0.99999:
+			turn = Quaternion.IDENTITY.slerp(Quaternion(Vector3.UP, footing.lies), down * _fit_weight)
+		moved = moved or absf(by) > 0.001 or absf(turn.w) < 0.99999
+		var about := Vector3(place.x, floor_y, place.z)
+		foot = Transform3D(Basis(turn), about + Vector3.UP * by) * Transform3D(Basis.IDENTITY, -about) * foot
+		goals.append(foot)
+		downs.append(down)
+	_fit_was_fine = true
+	if not moved:
+		return
+	var reaches: Array[float] = []
+	for i in 2:
+		var hip := to_world * skeleton.get_bone_global_pose(legs[i][0]).origin
+		var posed := to_world * skeleton.get_bone_global_pose(legs[i][2]).origin
+		var most := maxf(_leg_length(legs[i]) * settle_reach * meter, hip.distance_to(posed))
+		reaches.append(most)
+		var gap := hip - goals[i].origin
+		var flat := Vector2(gap.x, gap.z).length()
+		drop = maxf(drop, (gap.y - sqrt(maxf(most * most - flat * flat, 0.0))) * downs[i])
+	drop = clampf(drop, 0.0, lerpf(fit_drop, fit_drop_run, running))
+	_fit_hips = lerpf(_fit_hips, drop, 1.0 - exp(-fit_hips_rate * delta))
+	if drop == 0.0 and _fit_hips < 0.001:
+		_fit_hips = 0.0
+	var to_skeleton := to_world.affine_inverse()
+	var up := (to_skeleton.basis * Vector3.UP).normalized()
+	var ahead := (to_skeleton.basis * actor.global_basis * Basis(Vector3.UP, twist + _legs_face) * Vector3.FORWARD).normalized()
+	var side := up.cross(ahead).normalized()
+	for bone in _roots:
+		var pose := skeleton.get_bone_global_pose(bone)
+		pose.origin -= up * _fit_hips / meter
+		skeleton.set_bone_global_pose(bone, pose)
+	for i in 2:
+		var leg: Array[int] = legs[i]
+		var hip := skeleton.get_bone_global_pose(leg[0]).origin
+		var most := reaches[i] / meter
+		var foot := to_skeleton * goals[i]
+		if hip.distance_to(foot.origin) > most:
+			var now := skeleton.get_bone_global_pose(leg[2])
+			var sole := foot.basis * (now.affine_inverse() * skeleton.get_bone_global_pose(_toes[i]).origin)
+			var ball := foot.origin + sole
+			# Only a foot left behind: one reaching down ahead lands on its heel.
+			var heel := _heel_up(hip, ball, sole, side, most)
+			if running > 0.0 and (goals[i].origin - to_world * hip).dot(actor.velocity) > 0.0:
+				heel *= 1.0 - running
+			var roll := Basis(side, heel)
+			foot = Transform3D(roll * foot.basis, ball - roll * sole)
+			if hip.distance_to(foot.origin) > most:
+				foot.origin = hip + (foot.origin - hip).normalized() * most
+		var knee := skeleton.get_bone_global_pose(leg[1]).origin - hip
+		var line := (skeleton.get_bone_global_pose(leg[2]).origin - hip).normalized()
+		var bow := knee - line * line.dot(knee) + ahead * _leg_length(leg) * 0.06
+		_reach(leg, foot.origin, bow)
+		skeleton.set_bone_global_pose(leg[2], foot)
 
 
 ## Turns the whole falling body (`death_turn`, eased in over
