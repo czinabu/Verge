@@ -15,6 +15,12 @@ var position := Vector3.ZERO
 var direction := -1
 ## A guard that stops this hit pays this many times the usual stamina.
 var guard_mult := 1.0
+## How a string of melee blows ended with this one (`MeleeWeapon.ending`, or
+## the weapon's own `MeleeWeapon.finish`), "" for any other blow.
+var ending := ""
+## Share of this hit a guard lets through, timed or not (a late cut's
+## `MeleeWeapon.late_bite`); a parry still stops it all.
+var guard_bite := 0.0
 ## Share of this hit that goes straight past armor (0 to 1). Blades slip
 ## between plates, so melee ignores armor (`MeleeWeapon.armor_pierce`).
 var armor_pierce := 0.0
