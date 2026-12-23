@@ -263,6 +263,9 @@ LIGHT_RIGHT["keys"].pop("hand")
 LIGHT_RIGHT["keys"].pop("elbow")
 LIGHT_RIGHT["keys"]["arm"] = [
 	_arm(0, ARM_READY),
+	# Out past the side on the way up: straight there, the elbow would pass
+	# close by the shoulder and swing round it in a frame.
+	_arm(3, ((0.75, -0.3, -0.5), (-0.1, 0.7, -0.65), (-0.2, 0.9, -0.2)), "in"),
 	# Cocked over the right shoulder: the upper arm out and up, the forearm
 	# up beside the head, the blade laid back over the shoulder.
 	_arm(8, ((0.75, 0.45, 0.3), (0.05, 0.9, 0.3), (-0.2, 0.5, 0.85)), "out2"),
@@ -289,10 +292,14 @@ LIGHT_LEFT["keys"]["arm"] = [
 	_arm(14, ((0.35, -0.3, -0.9), (0.75, -0.3, -0.6), (0.85, -0.2, -0.45)), "out"),
 	# Carried through past the right hip.
 	_arm(17, ((0.55, -0.6, -0.55), (0.8, -0.5, -0.3), (0.75, -0.45, 0.3)), "out2"),
+	# Back with the elbow held out, clear of a heavy frame's side.
+	_arm(22, ((0.52, -0.72, -0.46), (0.45, -0.1, -0.88), (0.45, 0.0, -0.9)), "inout"),
 	_arm(26, ARM_READY),
 ]
 OVERHEAD["keys"]["arm"] = [
 	_arm(0, ARM_READY),
+	# Out past the side on the way up, as the forehand's windup.
+	_arm(4, ((0.85, 0.1, -0.5), (-0.25, 0.8, -0.35), (-0.1, 0.85, 0.3)), "in"),
 	# The high guard: the upper arm up, the hand over the head, the blade
 	# up and back.
 	_arm(9, ((0.5, 0.85, 0.0), (-0.2, 0.2, 0.95), (0.05, 0.6, 0.8)), "out2"),

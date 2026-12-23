@@ -71,6 +71,7 @@ const GROUP_TAGS := {"head": "head", "chest": "body", "hips": "body", "weak": "w
 ## sacs) are its weak spot, wherever they hang.
 const CREATURE_GROUPS := {
 	"Head": "head", "Neck": "chest", "Chest": "chest", "Torso": "hips", "Body": "hips",
+	"Fore": "chest", "Claw": "chest",
 	"UpperLeg": "thigh", "MidLeg": "shin", "LowerLeg": "foot", "Foot": "foot",
 }
 const CREATURE_WEAK := ["Soft", "Weak"]
