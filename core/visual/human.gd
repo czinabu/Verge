@@ -368,6 +368,8 @@ const LEATHER := {
 	"Swat": Vector3(0.016, 0.016, 0.018), "Soldier": Vector3(0.016, 0.016, 0.018),
 	"Suit": Vector3(0.03, 0.016, 0.011), "Punk": Vector3(0.013, 0.012, 0.013),
 	"Adventurer": Vector3(0.105, 0.058, 0.03), "Medieval": Vector3(0.026, 0.015, 0.011), "Formal": Vector3(0.012, 0.012, 0.014),
+	"Beach": Vector3(0.082, 0.056, 0.036), "King": Vector3(0.022, 0.011, 0.009), "Witch": Vector3(0.018, 0.012, 0.022),
+	"Spacesuit": Vector3(0.05, 0.052, 0.058), "SciFi": Vector3(0.05, 0.052, 0.058),
 }
 
 

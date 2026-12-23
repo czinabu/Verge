@@ -18,7 +18,9 @@ static func run(t: Node) -> void:
 			_check_meshes(t, outfit, build)
 			_check_worn(t, outfit, build)
 
-	t.check(not Clothes.has("Farmer", "f") and not Clothes.has("King", "m"), "an outfit is modelled only for the builds it was made on")
+	t.check(not Clothes.has("Farmer", "f") and not Clothes.has("King", "f"), "an outfit is modelled only for the builds it was made on")
+	for build: String in Human.BUILDS:
+		t.check(Human.OUTFITS[build].keys().all(func(o: String) -> bool: return Clothes.has(o, build)), "every outfit build %s can wear is modelled" % build)
 	for build: String in Human.BUILDS:
 		t.check(Human.STARTER[build].any(func(o: String) -> bool: return Clothes.has(o, build)), "build %s has modelled starter clothes" % build)
 
@@ -92,14 +94,15 @@ static func _check_worn(t: Node, outfit: String, build: String) -> void:
 	t.check(worn, "%s on build %s takes the place of the body under it" % [outfit, build])
 	if rig != null:
 		rig.free()
-	# One piece at a time, over drawn ones.
-	var other := "Beach" if build in ["m", "rm"] else "Witch"
+	# One piece at a time, with another outfit's.
+	var other := "Punk" if outfit != "Punk" else "Suit"
 	var mixed := Human.build(Look, Human.sanitize({"build": build, "body": other, "legs": outfit, "feet": other}))
 	var only := mixed != null
 	for slot: String in Clothes.PARTS:
 		var part := mixed.find_child(Clothes.PARTS[slot], true, false) as MeshInstance3D if mixed != null else null
-		only = only and part != null and Clothes.worn(part) == (slot == "legs")
-	t.check(only, "%s on build %s: the trousers can be worn with a drawn top and boots" % [outfit, build])
+		only = only and part != null and Clothes.worn(part) \
+				and part.mesh == load(Clothes.mesh_path(outfit if slot == "legs" else other, build, Clothes.PARTS[slot]))
+	t.check(only, "%s on build %s: the trousers can be worn with another outfit's top and boots" % [outfit, build])
 	if mixed != null:
 		mixed.free()
 

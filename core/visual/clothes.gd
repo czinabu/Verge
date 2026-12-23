@@ -24,6 +24,7 @@ const MODELLED := {
 	"Worker": ["f", "rf"], "Farmer": ["m", "rm"],
 	"Swat": ["m", "rm"], "Soldier": ["f", "rf"], "Suit": ["m", "f", "rm", "rf"], "Punk": ["m", "f", "rm", "rf"],
 	"Adventurer": ["m", "f", "rm", "rf"], "Medieval": ["f", "rf"], "Formal": ["f", "rf"],
+	"Beach": ["m", "rm"], "King": ["m", "rm"], "Witch": ["f", "rf"], "Spacesuit": ["m", "rm"], "SciFi": ["f", "rf"],
 }
 ## Slot -> the fits its mesh comes in besides the loose one.
 const FITS := {"body": ["framed", "strapped"], "legs": ["framed"], "feet": ["framed"]}
