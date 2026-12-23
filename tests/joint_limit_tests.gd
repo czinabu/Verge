@@ -77,6 +77,7 @@ const GAME_SLACK := {
 	"pistol_service, run and shoot": 19,
 	"pistol_service, strafe in the sights": 22,
 	"pistol_service, slide": 16,
+	"pistol_service, crouch aim": 4,
 	"blade_scrap, walk": 6,
 	"blade_scrap, jog": 6,
 	"blade_scrap, sprint": 17,

@@ -606,10 +606,17 @@ const INSPECT_TURNS := [
 ## into the shoulder.
 var carry_low_long := Vector3(0.12, -0.42, -0.4)
 var carry_low_long_turn := Vector3(-0.15, 1.0, 0.35)
-## Crouched, the head comes forward over the shoulders (where the carry is
-## set from), so a long gun's carry comes out and up with it, by this much
-## at a full crouch: still clear of the face and still in the view.
-var carry_crouch_long := Vector3(0.02, 0.15, -0.05)
+## Crouched, the head comes forward and down over the shoulders (where the
+## carry is set from) and the chest leans over the knees. A gun carried
+## across the chest there sat over the throat with both elbows winged out
+## (Caleb did not like how the arms looked): at a full crouch it turns most
+## of the way ahead instead, a ready crouch with the stock in by the gun
+## shoulder, the muzzle a little down and the elbows under it. How much the
+## carry moves by and turns by.
+var carry_crouch_long := Vector3(0.06, 0.03, -0.09)
+var carry_crouch_long_turn := Vector3(0.0, -0.6, -0.25)
+var carry_crouch_sidearm := Vector3(0.09, -0.02, -0.08)
+var carry_crouch_sidearm_turn := Vector3(0.1, -0.3, -0.15)
 var carry_port_long := Vector3(0.13, -0.48, -0.44)
 var carry_port_long_turn := Vector3(0.6, 1.0, 0.6)
 var carry_low_sidearm := Vector3(0.0, -0.36, -0.4)
@@ -1189,7 +1196,7 @@ func carry_point(gun: Gun) -> Vector3:
 	if model != null:
 		low_at += model.get_meta("carry_lift", Vector3.ZERO) as Vector3
 	var port_at := carry_port_sidearm if side else (carry_port_heavy if heavy else carry_port_long)
-	var crouched := carry_crouch_long * actor.crouch if actor != null and not side and not heavy else Vector3.ZERO
+	var crouched := (carry_crouch_sidearm if side else carry_crouch_long) * actor.crouch if actor != null and not heavy else Vector3.ZERO
 	return low_at.lerp(port_at, sprint) + crouched + carry_rest * at_ease() + carry_bob() + sway + lean_offset()
 
 
@@ -1206,7 +1213,9 @@ func carry_turn(gun: Gun) -> Vector3:
 	var port_turn := carry_port_sidearm_turn if side else (carry_port_heavy_turn if heavy else carry_port_long_turn)
 	var drop := cos(TAU * 2.0 * stride_phase) * stride_amount
 	var rock := sin(TAU * stride_phase) * stride_amount
-	return low_turn.lerp(port_turn, sprint) + carry_rest_turn * at_ease() \
+	var crouched := (carry_crouch_sidearm_turn if side else carry_crouch_long_turn) * actor.crouch * (1.0 - sprint) \
+			if actor != null and not heavy else Vector3.ZERO
+	return low_turn.lerp(port_turn, sprint) + crouched + carry_rest_turn * at_ease() \
 			+ Vector3(-bob_tip * drop, 0.0, bob_roll * rock) + lean_turn()
 
 
