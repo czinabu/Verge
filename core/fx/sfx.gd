@@ -149,14 +149,15 @@ func _ready() -> void:
 
 
 ## Weapon voices made by `assets/sounds/weapons/make_weapon_sounds.py`
-## (our own, from code). Each gun voice is three takes outdoors, three
-## indoors and two far off; a checkout without the files keeps the synth.
+## (from code, with a CC0 recording of a real gun under each ballistic one).
+## Each gun voice is three takes for each of `PLACES` and two far off; a
+## checkout without the files keeps the synth.
 const WEAPON_DIR := "res://assets/sounds/weapons/"
 ## Every gun voice a `shot_sound` can name, and how loud it sits against the
 ## others in dB (a fast gun is quieter a round, so a burst is not a wall).
 const GUN_VOICES := {
-	"shot_scrap": -1.0, "shot_carbine": -1.0, "shot_smg": -3.0, "shot_dmr": 0.0,
-	"shot_shotgun": 0.0, "shot_pistol": -2.0, "shot_mpistol": -4.0, "shot_cannon": 0.0,
+	"shot_scrap": -1.0, "shot_carbine": -1.0, "shot_smg": -4.5, "shot_dmr": 0.0,
+	"shot_shotgun": 0.0, "shot_pistol": -3.0, "shot_mpistol": -5.5, "shot_cannon": 0.0,
 	"rail": 0.0, "plasma_shot": -1.0, "arc_shot": -2.0, "pulse": -6.0,
 }
 ## Older names that still reach a voice: the plain "shot" every gun had.
@@ -180,18 +181,47 @@ const RELOAD_VOICES := {
 const FAR_FROM := 35.0
 const FAR_ONLY := 110.0
 const SOUND_SPEED := 343.0
-## How far over a shot a roof must be to make it an indoor shot, and how
-## long one look up is trusted for the same shooter.
+## The kinds of place a shot answers to (`place_at`), each with takes of its
+## own: the open, a passage, a room and a hall.
+const PLACES := ["out", "tight", "in", "hall"]
+## A roof within `ROOF_REACH` over a shot always makes it an indoor one; a
+## higher one, up to `HALL_REACH`, only with walls round it too, so a bridge
+## far overhead is still the open.
 const ROOF_REACH := 9.0
-const ROOF_TRUST := 0.4
+const HALL_REACH := 30.0
+## Walls are looked for this far off, three ways across, both sides; this
+## many of the six must be there for a place to count as closed in.
+const WALL_REACH := 40.0
+const WALLS_CLOSED := 4
+## A passage is no wider than this at its narrowest and no higher over the
+## shot; a hall is at least this wide, or high and at least half so.
+const TIGHT_WIDTH := 5.0
+const TIGHT_ROOF := 3.5
+const HALL_WIDTH := 16.0
+const HALL_ROOF := 6.0
+## How long one look round is trusted for the same shooter.
+const PLACE_TRUST := 0.4
+## Spent cases landing (`case_fell`): each case `ShotFx` throws has takes for
+## these grounds, and each of `StruckGround.KINDS` sounds like one of them.
+const CASES := ["rifle", "pistol", "shell", "cell"]
+const CASE_GROUNDS := ["hard", "metal", "wood", "soft"]
+const CASE_BY_GROUND := {"hard": "hard", "ice": "hard", "metal": "metal", "wood": "wood",
+		"dirt": "soft", "soft": "soft", "snow": "soft"}
+## How far off (m) a case is heard, how many landings are heard a second (all
+## guns together), and how fast one must land to be heard at all.
+const CASE_REACH := 12.0
+const CASES_A_SECOND := 14.0
+const CASE_SPEED := 1.0
 
-var _roofs := {}
+var _places := {}
+var _case_budget := 0.0
+var _case_budget_at := 0
 var _own := {}
 
 
 func _load_weapon_sounds() -> void:
 	for voice: String in GUN_VOICES:
-		for place: String in ["out", "in", "far"]:
+		for place: String in PLACES + ["far"]:
 			var stream := _takes(voice + "_" + place, 3 if place != "far" else 2)
 			if stream != null:
 				_streams[voice + "_" + place] = stream
@@ -201,6 +231,12 @@ func _load_weapon_sounds() -> void:
 	for alias: String in GUN_ALIASES:
 		if _streams.has(GUN_ALIASES[alias] + "_out"):
 			_streams[alias] = _streams[GUN_ALIASES[alias] + "_out"]
+	for case: String in CASES:
+		for ground: String in CASE_GROUNDS:
+			var voice := "case_%s_%s" % [case, ground]
+			var stream := _takes(voice, 3)
+			if stream != null:
+				_streams[voice] = stream
 	for kind: String in RELOAD_VOICES:
 		for step: String in RELOAD_VOICES[kind]:
 			var voice := "reload_%s_%s" % [kind, step]
@@ -238,8 +274,9 @@ static func gun_voice(sound: String) -> String:
 ## A gun going off at `at`, fired by `shooter`. Your own is played flat the
 ## moment it fires (no position, no travel). Anyone else's is placed in the
 ## world: near it is the full shot, far off its far take after the sound's
-## travel time, and both answer the place: under a roof the tight indoor
-## take, in the open the long echo. `reach` and `unit` are as `play`'s.
+## travel time, and the near one answers the place (`place_at`): a passage
+## slaps back, a room is close, a hall swells, the open echoes. `reach` and
+## `unit` are as `play`'s.
 func shot(sound: String, at: Vector3, shooter: Node, own: bool, volume_db := 0.0,
 		reach := 220.0, unit := UNIT_SIZE) -> void:
 	if not _enabled:
@@ -249,17 +286,14 @@ func shot(sound: String, at: Vector3, shooter: Node, own: bool, volume_db := 0.0
 		play(sound, null if own else at, volume_db, reach, unit)
 		return
 	var trim: float = GUN_VOICES.get(voice, 0.0)
-	var room := voice + ("_in" if indoors(shooter, at) else "_out")
-	if not _streams.has(room):
-		room = voice + "_out"
 	if own:
-		_play_own(room, volume_db + trim)
+		_play_own(_room_voice(voice, shooter, at), volume_db + trim)
 		return
 	var ear := _ear(shooter)
 	var far := ear.distance_to(at) if ear.is_finite() else 0.0
 	var fade := far_share(far)
 	if fade < 1.0:
-		play(room, at, volume_db + trim + linear_to_db(maxf(1.0 - fade, 0.001)), reach, unit)
+		play(_room_voice(voice, shooter, at), at, volume_db + trim + linear_to_db(maxf(1.0 - fade, 0.001)), reach, unit)
 	if fade > 0.0 and _streams.has(voice + "_far") and far <= reach:
 		var player := _player_3d(voice + "_far", at, volume_db + trim + linear_to_db(fade) + 4.0,
 				reach, unit * 2.5)
@@ -286,32 +320,95 @@ func _play_own(sound: String, volume_db: float) -> void:
 	player.play()
 
 
-## Whether a shot at `at` goes off under a roof (a ceiling within
-## `ROOF_REACH` overhead), so it gets the indoor take. One look up per
-## shooter is trusted for `ROOF_TRUST` seconds: a gun firing twenty rounds a
-## second asks once. View only: it reads the world, never changes it.
-func indoors(shooter: Node, at: Vector3) -> bool:
+## `voice`'s takes for the place a shot at `at` goes off in.
+func _room_voice(voice: String, shooter: Node, at: Vector3) -> String:
+	var room := voice + "_" + place_of(shooter, at)
+	return room if _streams.has(room) else voice + "_out"
+
+
+## Which of `PLACES` a shot by `shooter` at `at` goes off in. One look round
+## per shooter is trusted for `PLACE_TRUST` seconds: a gun firing twenty
+## rounds a second asks once. View only: it reads the world, never changes it.
+func place_of(shooter: Node, at: Vector3) -> String:
 	if not _enabled or not shooter is Node3D or not shooter.is_inside_tree():
-		return false
+		return "out"
 	var key := shooter.get_instance_id()
 	var now := Time.get_ticks_msec() / 1000.0
-	var seen: Variant = _roofs.get(key)
-	if seen is Array and now - float(seen[0]) < ROOF_TRUST:
+	var seen: Variant = _places.get(key)
+	if seen is Array and now - float(seen[0]) < PLACE_TRUST:
 		return seen[1]
-	var roofed := roof_over((shooter as Node3D).get_world_3d(), at)
-	if _roofs.size() > 256:
-		_roofs.clear()
-	_roofs[key] = [now, roofed]
-	return roofed
+	var place := place_at((shooter as Node3D).get_world_3d(), at)
+	if _places.size() > 256:
+		_places.clear()
+	_places[key] = [now, place]
+	return place
 
 
-## Whether the world has a roof (anything on the world layer) within
-## `ROOF_REACH` straight over `at`.
-static func roof_over(world: World3D, at: Vector3) -> bool:
+## Which of `PLACES` `at` is in, from what is on the world layer round it: one
+## look up and, only under a roof, six across. The open costs the one.
+static func place_at(world: World3D, at: Vector3) -> String:
 	if world == null:
-		return false
-	var query := PhysicsRayQueryParameters3D.create(at, at + Vector3(0.0, ROOF_REACH, 0.0), Actor.LAYER_WORLD)
-	return not world.direct_space_state.intersect_ray(query).is_empty()
+		return "out"
+	var roof := _clear(world, at, Vector3.UP, HALL_REACH)
+	if roof == INF:
+		return "out"
+	var walls := 0
+	var narrow := INF
+	for i in 3:
+		var across := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 3.0)
+		var one := _clear(world, at, across, WALL_REACH)
+		var other := _clear(world, at, -across, WALL_REACH)
+		walls += int(one < INF) + int(other < INF)
+		narrow = minf(narrow, one + other)
+	if roof > ROOF_REACH and walls < WALLS_CLOSED:
+		return "out"
+	if narrow <= TIGHT_WIDTH and roof <= TIGHT_ROOF:
+		return "tight"
+	if walls >= WALLS_CLOSED and (narrow >= HALL_WIDTH or (roof >= HALL_ROOF and narrow >= HALL_WIDTH * 0.5)):
+		return "hall"
+	return "in"
+
+
+## How far the world is clear from `at` along `dir`: INF past `reach`.
+static func _clear(world: World3D, at: Vector3, dir: Vector3, reach: float) -> float:
+	var query := PhysicsRayQueryParameters3D.create(at, at + dir * reach, Actor.LAYER_WORLD)
+	var hit := world.direct_space_state.intersect_ray(query)
+	return INF if hit.is_empty() else at.distance_to(hit.position)
+
+
+## A spent case (one of `CASES`) came down at `at`, `speed` metres a second:
+## it rings, knocks or pats by the ground it landed on (`StruckGround.of`),
+## softer the slower it falls. Only near the ear, and only so many a second
+## (`CASES_A_SECOND`, scaled by `sound_detail`); one thrown in flight, with
+## no ground under it, is silent. View only. `ear` is the camera's place.
+func case_fell(case: String, at: Vector3, speed: float, world: World3D, ear: Vector3) -> void:
+	if not _enabled or world == null or speed < CASE_SPEED or ear.distance_squared_to(at) > CASE_REACH * CASE_REACH:
+		return
+	var now := Time.get_ticks_msec()
+	var rate := CASES_A_SECOND * sound_detail()
+	_case_budget = minf(_case_budget + (now - _case_budget_at) / 1000.0 * rate, rate * 0.25)
+	_case_budget_at = now
+	if _case_budget < 1.0:
+		return
+	_case_budget -= 1.0
+	var voice := case_voice(case, world, at)
+	if voice != "":
+		play(voice, at, case_db(speed), CASE_REACH, 2.5)
+
+
+## The voice of a case landing at `at`, or "" with no ground there.
+static func case_voice(case: String, world: World3D, at: Vector3) -> String:
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 0.5, Actor.LAYER_WORLD)
+	var hit := world.direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return ""
+	return "case_%s_%s" % [case, CASE_BY_GROUND.get(StruckGround.of(hit.collider, Worlds.current, hit.position)[0], "hard")]
+
+
+## How loud (dB) a case landing `speed` metres a second is: well under the
+## shot, and its second, slower bounce well under its first.
+static func case_db(speed: float) -> float:
+	return -9.0 + clampf(linear_to_db(speed / 5.0), -14.0, 0.0)
 
 
 ## Where the listener is: the camera of the viewport `node` is drawn in.
