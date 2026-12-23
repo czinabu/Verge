@@ -361,6 +361,16 @@ const BOOTS := {
 }
 
 
+## The leather of an outfit's modelled boots and belt (`Clothes`), linear:
+## brown unless it is named here.
+const BROWN_LEATHER := Vector3(0.075, 0.046, 0.028)
+const LEATHER := {
+	"Swat": Vector3(0.016, 0.016, 0.018), "Soldier": Vector3(0.016, 0.016, 0.018),
+	"Suit": Vector3(0.03, 0.016, 0.011), "Punk": Vector3(0.013, 0.012, 0.013),
+	"Adventurer": Vector3(0.105, 0.058, 0.03), "Medieval": Vector3(0.026, 0.015, 0.011), "Formal": Vector3(0.012, 0.012, 0.014),
+}
+
+
 ## Builds the model: the build's body (skeleton, animations and the four
 ## parts), with the look's hairstyle and facial hair showing. Returns null if art is
 ## missing. Colours are applied later by `color_for` and `suit_for`, when
@@ -467,7 +477,7 @@ const SUIT_GEAR := {
 
 
 ## The suit a part is drawn in: {"color", "trim", "pattern", "cut",
-## "material", "contrast", "second", "gear"} for the body, legs and feet
+## "material", "contrast", "second", "leather", "gear"} for the body, legs and feet
 ## ({} for the head); only the top wears a collar, hood or cuffs. The boots are the cloth darkened, in their own cut.
 static func suit_for(appearance: Dictionary, slot: String) -> Dictionary:
 	if slot == "head" or slot == "":
@@ -488,7 +498,7 @@ static func suit_for(appearance: Dictionary, slot: String) -> Dictionary:
 	var contrast: float = cut[2]
 	return {"color": cloth, "trim": trim, "pattern": appearance.get("pattern", 0),
 			"cut": BOOT_CUT if slot == "feet" else cut[0], "material": cut[1], "contrast": contrast,
-			"second": second_shade(cloth, contrast),
+			"second": second_shade(cloth, contrast), "leather": LEATHER.get(outfit, BROWN_LEATHER),
 			"gear": SUIT_GEAR.get(outfit, Vector4.ZERO) if slot == "body" and not Clothes.dresses(appearance, slot)
 					else Vector4.ZERO}
 

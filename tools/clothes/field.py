@@ -310,10 +310,10 @@ def jacket(body, under):
 	return pieces
 
 
-def showing(body, cuff, neck_z, neck_r):
-	"""What shows of the body: the hands, and a shirt at the neck."""
+def showing(body, cuff, neck_z, neck_r, worn=SHIRT):
+	"""What shows of the body: the hands, and a shirt at the neck, made of `worn`."""
 	hands = kept(body, "PartBody", lambda m: np.abs(m[:, 0]) > cuff - 0.03, PACK)
-	shirt = kept(body, "PartBody", lambda m: (np.hypot(m[:, 0], m[:, 2] - neck_z) < neck_r + 0.05) & (m[:, 1] > body.neck - 0.1), SHIRT)
+	shirt = kept(body, "PartBody", lambda m: (np.hypot(m[:, 0], m[:, 2] - neck_z) < neck_r + 0.05) & (m[:, 1] > body.neck - 0.1), worn)
 	# Sunk away under the jacket, so it never comes through where a pack
 	# presses the cloth flat or a shoulder rolls.
 	under_it = smoothstep(neck_r - 0.012, neck_r + 0.012, np.hypot(shirt.v[:, 0], shirt.v[:, 2] - neck_z))
@@ -367,10 +367,12 @@ def boots(body, **how):
 	return pieces
 
 
-def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER, LEATHER2, LACE), tongue=0.42, tread=True):
+def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER, LEATHER2, LACE), tongue=0.42, tread=True, under=None, blunt=False):
 	"""One boot, `reach` up the shin, laced through `rows` pairs of eyelets
 	from the top to `tongue` (radians) over the instep. `upper`: what it, its
-	caps and its laces are made of; without `tread` it has a trainer's sole."""
+	caps and its laces are made of; without `tread` it has a trainer's sole, or a
+	smooth one of `under`, close to the foot. No `rows`, no laces.
+	`blunt`: the toe is rounded off inside the sole, not left to come over it to a point."""
 	main, second, lace = upper
 	foot = body.parts["PartFeet"]
 	mine = foot["v"][:, 0] * s > 0
@@ -396,6 +398,13 @@ def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER
 	cut(ob, (0, ground + 0.012, 0), (0, -1, 0))
 	largest_island(ob)
 	v, f = mesh_arrays(ob.data)
+	if blunt:
+		c, angles, reach_ = outline(fv)
+		off = v[:, [0, 2]] - c
+		far = np.linalg.norm(off, axis=1)
+		most = np.interp(np.arctan2(off[:, 1], off[:, 0]), angles, reach_, period=2 * np.pi) + 0.001 + 0.03 * smoothstep(ground + 0.04, ground + 0.11, v[:, 1])
+		v[:, [0, 2]] = c + off * np.minimum(1.0, most / np.maximum(far, 1e-6))[:, None]
+		v = smooth_values(v, f, 3, hold=smoothstep(ground + 0.05, ground + 0.08, v[:, 1]))
 	flat = tree_of(v, f)
 	cx, cz = leg_middle(leg, 0.2)
 	pieces = []
@@ -407,7 +416,7 @@ def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER
 	pieces.append(over(nv, nf, n, lambda p: p[:, 2] - cap - 0.25 * (p[:, 0] - middle) ** 2 / 0.05, 0.0022, second))
 	pieces.append(over(nv, nf, n, lambda p: 0.078 - np.hypot((p[:, 2] - heel) * 1.25, p[:, 1] - ground), 0.0022, second))
 	# The sole: a midsole, then a tread cut into blocks, a heel behind the arch.
-	pieces += sole(fv, ground, tread)
+	pieces += sole(fv, ground, tread, under)
 	# Up the front: a facing each side of the tongue, eyelets and laces.
 	bend = min(0.128, reach - 0.03)
 
@@ -423,7 +432,7 @@ def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER
 	def beside(u, t):
 		o, way = path(t)
 		return o + np.array([u, 0, 0]) * 0.55, way + np.array([u * 4.5, 0, 0])
-	for side in (1.0, -1.0):
+	for side in (1.0, -1.0) if rows else ():
 		pieces.append(patch(flat, lambda u, h: beside(side * 0.021 + u, length * 0.5 - h), (0.0085, length * 0.5), 0.003, 0.0032, second, grid=(2, 11),
 				turn_in=0.0018, taut=0))
 	eyes = []
@@ -510,22 +519,29 @@ def over(v, f, n, inside, thick, kind):
 	return Piece(v2, np.vstack([faces, np.array(skirt).reshape(-1, 3)]), kind, uv, n=np.vstack([pn, pn[rim]]), lift=thick)
 
 
-def sole(fv, ground, tread=True):
+def outline(fv):
+	"""The foot's outline on the ground, evened: its middle, and how far it
+	reaches at each of a round of angles."""
 	low = fv[fv[:, 1] < 0.045]
 	hull = make.hull2(low[:, [0, 2]])
 	c = np.array([(hull[:, 0].min() + hull[:, 0].max()) / 2, (hull[:, 1].min() + hull[:, 1].max()) / 2])
+	even = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+	evened = make.ray_hull(hull, c, even)
+	for _ in range(2):
+		evened = (np.roll(evened, 1) + 2 * evened + np.roll(evened, -1)) / 4
+	return c, even, evened
+
+
+def sole(fv, ground, tread=True, under=None):
+	c, even, evened = outline(fv)
 	# Four corners to a tread block: its two, and the gap's two.
 	blocks = 15
 	count = blocks * 4
 	corners = np.array([0.0, 0.56, 0.64, 0.92]) if tread else np.arange(4) / 4.0
 	turn_ = (np.arange(blocks)[:, None] + corners).reshape(-1) * 2 * np.pi / blocks
-	even = np.linspace(0, 2 * np.pi, 48, endpoint=False)
-	evened = make.ray_hull(hull, c, even)
-	for _ in range(2):
-		evened = (np.roll(evened, 1) + 2 * evened + np.roll(evened, -1)) / 4
 	reach = np.interp(turn_, even, evened, period=2 * np.pi)
 	# A trainer's stands out past the upper, which would show through it.
-	reach += 0.0045 if tread else 0.0115
+	reach += 0.0045 if tread else (0.0115 if under is None else 0.0065)
 	way = np.stack([np.cos(turn_), np.sin(turn_)], 1)
 	ring = c + way * reach[:, None]
 	back, front = ring[:, 1].min(), ring[:, 1].max()
@@ -535,12 +551,13 @@ def sole(fv, ground, tread=True):
 	ring[:, 0] = c[0] + (ring[:, 0] - c[0]) * (1.0 - 0.10 * arch)
 	spring = 0.007 * smoothstep(0.8, 1.0, along)
 	block = np.array([0.0, 0.0, 1.0, 1.0] * blocks) * float(tread)
+	thin = 1.0 if under is None else 0.66
 	rows = [(0.032, 0.9, 0), (0.0315, 1.02, 0), (0.0185, 1.045, 0), (0.0165, 1.02, 0), (0.0, 1.03, 1), (0.0, 0.84, 1), (0.002, 0.5, 2)]
 	v = []
 	for h, wide, cutin in rows:
 		for i in range(count):
 			w = wide - (0.06 * block[i] if cutin == 1 else 0.0)
-			y = ground + h + spring[i]
+			y = ground + h * thin + spring[i]
 			if cutin:
 				y += 0.0085 * arch[i] + (0.0085 * block[i] if cutin == 1 else 0.0)
 			p = c + (ring[i] - c) * w
@@ -565,6 +582,6 @@ def sole(fv, ground, tread=True):
 	smooth = normals_of(v, f)[f].reshape(-1, 3)
 	hard = np.repeat(face, 3, 0)
 	n = np.where(((smooth * hard).sum(1) > 0.9)[:, None], smooth, hard)
-	piece = Piece(flat_v, flat_f, RUBBER if tread else make.SOLE, n=n, lift=0.003)
+	piece = Piece(flat_v, flat_f, under or (RUBBER if tread else make.SOLE), n=n, lift=0.003)
 	piece.stiff = True
 	return [piece]

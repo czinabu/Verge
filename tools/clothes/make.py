@@ -444,6 +444,9 @@ class Piece:
 		self.n = normals_of(self.v, self.f) if n is None else n
 		# How far over the cloth it sits when everything is pulled in.
 		self.lift = lift
+		# Under an armor frame it goes inside the cloth, out of sight: a
+		# pocket pressed flat shows between the plates as torn scraps.
+		self.sunk = False
 		# The body's own skin keeps its place at rest and tangents.
 		self.rest = None
 		self.tangent = None
@@ -897,7 +900,7 @@ def pulled_in(body, piece, most):
 	way = np.where(((far > 1e-4) & ~inside)[:, None], off / np.maximum(far, 1e-9)[:, None], n)
 	far = np.where(inside, -far, far)
 	limit = most(piece.v)
-	limit = limit + piece.lift * np.where(limit < 0, 0.4, 1.0)
+	limit = limit + np.where(limit < 0, -0.012 if piece.sunk else piece.lift * 0.4, piece.lift)
 	pressed = near + way * np.minimum(far, limit)[:, None]
 	share = np.clip((far - limit) / 0.006, 0.0, 1.0)[:, None]
 	bent = piece.n * (1.0 - share) + n * share
@@ -949,9 +952,11 @@ def write(folder, name, parts):
 
 
 def main():
+	import bought
+	import bought_more
 	import field
 	import starter
-	patterns = {"Field": field.make_all, **starter.OUTFITS}
+	patterns = {"Field": field.make_all, **starter.OUTFITS, **bought.OUTFITS, **bought_more.OUTFITS}
 	args = sys.argv[1:]
 	outfit = "Field"
 	if "--outfit" in args:

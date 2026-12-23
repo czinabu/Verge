@@ -273,8 +273,12 @@ date in the same PR.
   `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
   moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`;
   not while the gun is looked over, which shows it close on purpose).
-  Crouched, the carry comes out and up with the head (`carry_crouch_long`)
-  so it stays in the view. `gun_hold_tests.gd` keeps a carried rifle and
+  Crouched, the carry turns most of the way ahead, the stock in by the
+  gun shoulder and the muzzle a little down (`carry_crouch_long`,
+  `carry_crouch_sidearm` and their turns), still in the view and off the
+  face; and the spots the elbows reach toward come down with the chest and
+  in over the knees (`WeaponArm._lower_elbows`, also in a slide). Set at
+  standing height they winged both elbows out level with the shoulders. `gun_hold_tests.gd` keeps a carried rifle and
   sidearm off the head in every move (not yet in a slide, or for the
   heavy weapons, whose bulky boxes the check cannot judge).
   `_check_hip_after_aim_tap` measures the steadiness, and
@@ -453,7 +457,7 @@ date in the same PR.
   (over a ledge it stays as posed), and the hips come down as far as the
   lower leg needs (`fit_drop`, less running, where the trailing heel comes up
   for the rest). A step's edge passing under a foot is made up over a moment,
-  and as steeply as the foot swings on. Hopping down a flight (`fit_hop`) the
+  and as steeply as the foot swings on (`fit_climb`, `fit_descend`). Hopping down a flight (`fit_hop`) the
   feet only keep out of the ground. A gun's stance, whose feet the clips left
   3 cm up, stands down the same way. On bodies posed at least every third
   frame; view only: hit zones stay those of a flat stand. A new pose of the
@@ -999,8 +1003,11 @@ date in the same PR.
   soles. Modelled so far (`Clothes.MODELLED`): "Field kit" on all four
   builds (Caleb judged its pilot in play and said to go on), and the
   free starter outfits Hoodie and Homesteader (Builds A and C), Rigger
-  (B and D) and Street (all four, `Casual_2` and `Casual`). The bought
-  outfits, Drifter and Scout stay drawn until they are modelled. Rules:
+  (B and D) and Street (all four, `Casual_2` and `Casual`), and the first
+  bought outfits: Trooper (`Swat`, `Soldier`), Suit, Punk and Scout
+  (`Adventurer`) on all four builds, Sellsword (`Medieval`) and Envoy
+  (`Formal`) on B and D, the builds that have them. Drifter, Void suit,
+  Warlord and Mystic stay drawn until they are modelled. Rules:
   - A top ends at the waist, over the trousers' belt or waistband, never
     down on the hips (Caleb's correction on the pilot): `field.py` `HEM`.
   - A modelled part takes the place of the body part it covers
@@ -1017,13 +1024,19 @@ date in the same PR.
   - What each point is made of is in its vertex colour (`modelled_look` in
     `character.gdshader`), coloured from the same `Human.SUITS`, dyes, trim,
     patterns and armor paint as a drawn suit. The top, legs and boots mix
-    with drawn ones.
+    with drawn ones. Channel quilting (`SUIT_STYLES` cloth 10) shows on the
+    top only; the trousers under it are plain wool.
+  - Modelled boots and belts are brown leather unless `Human.LEATHER` names
+    the outfit's own.
   - Fits: the meshes come loose, "framed" (close to the body, under an armor
     frame, whose plates are fitted to the body) and "strapped" (the jacket
     flat over the back and shoulders, under a pack or a flight rig).
     `ActorSkin._fit_clothes` picks one. Anything new worn over the body
     must be checked against them. Under a frame, trim and reflective tape
     go plain (`suit_under`), or they show between the plates as torn strips.
+    From the bought outfits on, everything sewn onto the cloth (pockets,
+    pouches, straps, studs, lapels) goes inside it there (`Piece.sunk`,
+    `bought.py` `sink`), for the same reason.
     Check with:
     `tools/armor_fit/clip_check.tscn -- --clothes Field` for frames (a
     holster's thigh strap meets the cloth between the legs, which does not
@@ -1038,7 +1051,12 @@ date in the same PR.
     `SUIT_GEAR`, `BOOTS` and `HAIR`.
   - What a new outfit is cut from is in `tools/clothes/field.py` (the
     shells, boots and fits) and `starter.py` (bands, zips, strips, hood,
-    collars, trainers); a new one is a function that puts them together.
+    collars, trainers) and `bought.py` (a jacket cut open over a shirt,
+    lapels, webbing, straps, rips) and `bought_more.py` (a strap slung
+    across the trunk, rolled sleeves, a neckerchief, a jerkin over a coat,
+    lames, bracers, cords); a new one is a function that puts them together.
+    `tucked` draws the cloth in under a band, and `boot(blunt=True)` keeps
+    the toe inside its sole: use both in a new outfit.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
     Make them again whenever the bodies, their weights or `suit_shape.gd`
     change. Compare with the drawn suit: `visual_check.tscn -- <dir>
@@ -1066,6 +1084,13 @@ same as the server (`docs/systems/online.md`). Tests: `tests/jump_feel_tests.gd`
   round foot to stand on the top, and down onto it, with three `test_move`
   checks and only when a wall stopped the move. Never onto a body or a
   vehicle (only `StaticBody3D`), never while jumping.
+- Step-down (`Actor._step_down`): a ground move that ends off the floor, over
+  walkable static ground no further down than `step_height`, is set down on it
+  and stays on the floor, so a run down a flight is never in the air. The
+  engine's own snap cannot do it: the capsule's round foot meets a step's edge
+  as ground steeper than it stands on. A higher ledge, a jump and a rig's
+  special are left alone. Both steps are physics queries from the body's own
+  place, so client and server agree. Checked by `tests/stairs_down_tests.gd`.
 
 ## Vaulting and mantling
 

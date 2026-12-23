@@ -4,12 +4,12 @@ extends RefCounted
 ## `--fixed-fps 60`) holds each gun on the Test Range through the moves
 ## that bent a wrist past its range, twice: with the wrists left as the
 ## reach has them ("before") and eased (`WristEase`, "after"). Saves a
-## sheet per gun, `wrists/<gun>.png`: a row per move; the whole body from
-## the off-hand side, that hand up close and the view from the eyes, each
+## sheet per gun, `wrists/<gun>.png`: a row per move; the body from ahead
+## of the gun, the off hand from its side and the view from the eyes, each
 ## before then after. Prints how far each wrist was past its range.
 
 const GUNS := ["rifle_carbine", "pistol_service"]
-const VIEWS := ["body", "close", "first"]
+const VIEWS := ["front", "close", "first"]
 ## [label, velocity in walk speeds (x right, z back), aim, crouch, slide]
 const MOVES := [
 	["slide", Vector3(0, 0, -1.8), false, false, true],
@@ -77,7 +77,7 @@ static func _film(v: Node, id: String, eased: bool, moves: Array, sheet: Image) 
 			controller.view_mode = PlayerController.ViewMode.FIRST if view == "first" else PlayerController.ViewMode.THIRD
 			cam.current = view != "first"
 			controller.camera.current = view == "first"
-			cam.fov = 22.0 if view == "close" else 48.0
+			cam.fov = 34.0
 			var frames := int(SECONDS * 60.0) if c == 0 else 30
 			for f in frames:
 				# Only the last frame is looked at.
@@ -94,7 +94,10 @@ static func _film(v: Node, id: String, eased: bool, moves: Array, sheet: Image) 
 				var at: Vector3 = p.global_position + Vector3(0, 0.7 if move[3] or move[4] else 1.1, 0)
 				if view == "close":
 					at = p.hand.global_position + p.global_basis * Vector3(-0.08, 0.0, -0.1)
-				cam.global_position = at + p.global_basis * Vector3(-1.7, 0.45, -1.2)
+				if view == "front":
+					cam.global_position = at + p.global_basis * Vector3(0.35, 0.3, -2.2)
+				else:
+					cam.global_position = at + p.global_basis * Vector3(-1.7, 0.45, -1.2)
 				cam.look_at(at)
 				await v.get_tree().process_frame
 			await RenderingServer.frame_post_draw
