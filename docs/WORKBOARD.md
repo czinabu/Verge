@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Wrists on a gun stay in a person's range: the elbow swings and the hand turns a little on the gun instead of the wrist breaking (`WristEase`, `tests/wrist_ease_tests.gd`). PR #700. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `animation/wrists/`.
 - 2026-12-23: Feet meet the ground: people stand on the floor (they hung 10 cm over it, 7% short), each foot fits slopes, curbs and stairs, and steps are climbed smoothly (`tests/ground_fit_tests.gd`). Hit zones re-baked. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `animation/ground-fit/`.
 - 2026-12-23: New watch portal look, "Open Window" (Caleb's pick from Gemini's two): a clean oval cut in the air with a real picture of the place inside, a colour per place, light on the ground, opening as a slit that parts. Rules in `docs/systems/portal-look.md`; pictures in the project folder `portal-look/`.
 - 2026-12-23: Portal sounds: a ring blooming open, its hum, going through, folding and snapping shut, plus a hum on the base's door and the Concourse's gates. Made from code. Rules in `docs/systems/audio.md`; a preview clip in the project folder `portal-sounds/`.
