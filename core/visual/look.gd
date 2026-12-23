@@ -355,14 +355,14 @@ const SKINS := {
 	# a spined back and a long tail, its eyes lit.
 	"marsh_stalker": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "stalker", "bare": true,
-		"model": "marsh_stalker", "attack_clip": "Stalker_Claw",
+		"model": "marsh_stalker", "attack_set": "Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A shellback: a broad, low grazer under a plated dome, its soft rear
 	# (the weak spot) a pale, glowing hide between the shell's back plates.
 	"shellback": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "shellback", "bare": true,
-		"model": "shellback", "attack_clip": "Shellback_Ram",
+		"model": "shellback", "attack_set": "Ram",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A lurker: a long, flat ambusher with a lit lure over its snout, which
@@ -370,28 +370,28 @@ const SKINS := {
 	# lies low, `ActorSkin._update_lurk`).
 	"lurker": {
 		"scenes": ["Leela.glb"], "height": 1.4, "hide": ["Leela"], "creature": "lurker", "bare": true, "lurks": 0.75,
-		"model": "lurker", "attack_clip": "Lurker_Snap",
+		"model": "lurker", "attack_set": "Snap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A brood keeper: a hunched giant of the stalkers' kind with its egg
 	# sacs lit on its back, and the broodlings it spills, little stalkers.
 	"brood_keeper": {
 		"scenes": ["Leela.glb"], "height": 2.4, "hide": ["Leela"], "creature": "keeper", "bare": true,
-		"model": "brood_keeper", "attack_clip": "Keeper_Hooks",
+		"model": "brood_keeper", "attack_set": "Hooks",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A brood mother: a brood keeper grown old and huge, dragging a swollen
 	# abdomen of lit eggs, roots grown out of her back.
 	"brood_mother": {
 		"scenes": ["Leela.glb"], "height": 3.4, "hide": ["Leela"], "creature": "brood_mother", "bare": true,
-		"model": "brood_mother", "attack_clip": "Keeper_Hooks",
+		"model": "brood_mother", "attack_set": "Hooks",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A shellback elder: a shellback grown huge and old, a ram of horn on
 	# its brow, great horns, a garden of fungus on its back.
 	"shellback_elder": {
 		"scenes": ["Leela.glb"], "height": 3.2, "hide": ["Leela"], "creature": "elder", "bare": true,
-		"model": "shellback_elder", "attack_clip": "Shellback_Ram",
+		"model": "shellback_elder", "attack_set": "Ram",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A drowned lurker: a lurker grown huge in the deep, crowned with lures,
@@ -399,12 +399,12 @@ const SKINS := {
 	# ("lurks" its whole height) until it rises.
 	"drowned_lurker": {
 		"scenes": ["Leela.glb"], "height": 2.6, "hide": ["Leela"], "creature": "drowned", "bare": true, "lurks": 3.0,
-		"model": "drowned_lurker", "attack_clip": "Lurker_Snap",
+		"model": "drowned_lurker", "attack_set": "Snap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	"broodling": {
 		"scenes": ["Leela.glb"], "height": 0.9, "hide": ["Leela"], "creature": "broodling", "bare": true,
-		"model": "broodling", "attack_clip": "Stalker_Claw",
+		"model": "broodling", "attack_set": "Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# Frostline's Feral Stalker: a lean pack beast of the ice, built like a
@@ -412,7 +412,7 @@ const SKINS := {
 	# spines down its back and hooked foreclaws for its blades.
 	"feral": {
 		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "feral", "bare": true,
-		"model": "feral", "attack_clip": "Stalker_Claw", "detail": "fur",
+		"model": "feral", "attack_set": "Claw", "detail": "fur",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# The Basalt Rift's lava beasts, kept by the Crown's cult: lit by the
@@ -420,14 +420,14 @@ const SKINS := {
 	# A Cinder Hound: the stalker's lean body under basalt plates, lava
 	# showing in the cracks between them, a jaw that glows inside.
 	"cinder_hound": {
-		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "hound", "bare": true,
+		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "hound", "bare": true, "attack_set": "Claw",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A Magma Crawler: a shellback's build under a dome of cooling basalt,
 	# lava running in its seams and dripping from its belly, a soft rear
 	# that glows white-hot.
 	"magma_crawler": {
-		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "crawler", "bare": true,
+		"scenes": ["Leela.glb"], "height": 1.6, "hide": ["Leela"], "creature": "crawler", "bare": true, "attack_set": "Ram",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# The Dune Sea's Dune Burrower: a lurker's long, flat body in a sand
@@ -435,13 +435,14 @@ const SKINS := {
 	# snout; it lies under the sand ("lurks") until it comes up.
 	"dune_burrower": {
 		"scenes": ["Leela.glb"], "height": 1.4, "hide": ["Leela"], "creature": "burrower", "bare": true, "lurks": 0.9,
+		"attack_set": "Snap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A bloater: a swollen sac of spores on stubby legs, studded with lit
 	# pustules and trailing tendrils.
 	"bloater": {
 		"scenes": ["Leela.glb"], "height": 2.1, "hide": ["Leela"], "creature": "bloater", "bare": true,
-		"model": "bloater", "attack_clip": "Bloater_Slap",
+		"model": "bloater", "attack_set": "Slap",
 		"anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "death": "Death", "attack": "Punch"},
 	},
 	# A machine's weak spot riding on it (an airship's engine pod, say): the
