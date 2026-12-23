@@ -1071,8 +1071,8 @@ date in the same PR.
     hip drapes); a new one is a function that puts them together.
     `evened` draws the cloth smooth where a band, strap or bellows goes
     round it, or folds come through; `hoop` closes a band's two ends.
-    `tucked` draws the cloth in under a band, and `boot(blunt=True)` keeps
-    the toe inside its sole: use both in a new outfit.
+    `tucked` draws the cloth in under a band: use it in a new outfit.
+    `boot` rounds every toe off inside its sole.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
     Make them again whenever the bodies, their weights or `suit_shape.gd`
     change. Compare with the drawn suit: `visual_check.tscn -- <dir>

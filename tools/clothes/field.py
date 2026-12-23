@@ -367,12 +367,11 @@ def boots(body, **how):
 	return pieces
 
 
-def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER, LEATHER2, LACE), tongue=0.42, tread=True, under=None, blunt=False):
+def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER, LEATHER2, LACE), tongue=0.42, tread=True, under=None):
 	"""One boot, `reach` up the shin, laced through `rows` pairs of eyelets
 	from the top to `tongue` (radians) over the instep. `upper`: what it, its
 	caps and its laces are made of; without `tread` it has a trainer's sole, or a
-	smooth one of `under`, close to the foot. No `rows`, no laces.
-	`blunt`: the toe is rounded off inside the sole, not left to come over it to a point."""
+	smooth one of `under`, close to the foot. No `rows`, no laces."""
 	main, second, lace = upper
 	foot = body.parts["PartFeet"]
 	mine = foot["v"][:, 0] * s > 0
@@ -398,13 +397,13 @@ def boot(body, s, reach=BOOT_TOP, rows=7, strap=True, count=1000, upper=(LEATHER
 	cut(ob, (0, ground + 0.012, 0), (0, -1, 0))
 	largest_island(ob)
 	v, f = mesh_arrays(ob.data)
-	if blunt:
-		c, angles, reach_ = outline(fv)
-		off = v[:, [0, 2]] - c
-		far = np.linalg.norm(off, axis=1)
-		most = np.interp(np.arctan2(off[:, 1], off[:, 0]), angles, reach_, period=2 * np.pi) + 0.001 + 0.03 * smoothstep(ground + 0.04, ground + 0.11, v[:, 1])
-		v[:, [0, 2]] = c + off * np.minimum(1.0, most / np.maximum(far, 1e-6))[:, None]
-		v = smooth_values(v, f, 3, hold=smoothstep(ground + 0.05, ground + 0.08, v[:, 1]))
+	# The toe is rounded off inside the sole, never left to come over it to a point.
+	c, angles, reach_ = outline(fv)
+	off = v[:, [0, 2]] - c
+	far = np.linalg.norm(off, axis=1)
+	most = np.interp(np.arctan2(off[:, 1], off[:, 0]), angles, reach_, period=2 * np.pi) + 0.001 + 0.03 * smoothstep(ground + 0.04, ground + 0.11, v[:, 1])
+	v[:, [0, 2]] = c + off * np.minimum(1.0, most / np.maximum(far, 1e-6))[:, None]
+	v = smooth_values(v, f, 3, hold=smoothstep(ground + 0.05, ground + 0.08, v[:, 1]))
 	flat = tree_of(v, f)
 	cx, cz = leg_middle(leg, 0.2)
 	pieces = []
