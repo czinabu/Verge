@@ -10,8 +10,8 @@ extends RefCounted
 ##   goggles (one cracked), a gas mask with one filter can, cloth under it.
 ## - Spotter ("zoom"): a smooth high-cut shell with a short peak, a flat dark
 ##   visor over a jaw guard, ear cups, one antenna, a camera on the brow.
-## - Seeker ("scan"): a low faceted cap over a dark band right round the head
-##   with a thin lit line, a folded face plate, ear plates.
+## - Seeker ("scan"): a low faceted cap over a dark band from ear to ear with
+##   a thin lit line, a folded face plate, ear plates, a plated back.
 ## - Warden ("threat") and exo "slit": a heavy faceted helm with a ridge, a
 ##   thick brow, a lit slit, vented cheeks, a sensor on each ear.
 ## - Ember ("thermal"): a two-tone shell with rubber channels, one big amber

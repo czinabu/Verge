@@ -594,8 +594,9 @@ date in the same PR.
   it all; the Spotter a smooth high-cut shell with a short peak, a flat
   dark visor over an angular jaw guard, ear cups with one antenna and a
   small camera on the brow; the Seeker a low faceted cap over a dark band
-  that runs right round the head with a thin lit line front and back, a
-  folded face plate and ear plates; the Warden (and exo `"slit"`) a heavy
+  from ear to ear with a thin lit line, a folded face plate and ear plates,
+  its back plated shut with no light but the health bar (a line there read
+  as a second pair of eyes, Caleb's note); the Warden (and exo `"slit"`) a heavy
   faceted helm with a raised ridge, a thick brow, a thin lit slit, vented
   cheek plates and a round sensor on each ear cover; the Ember a two-tone
   shell with rubber channels over the crown, one big amber lens over the

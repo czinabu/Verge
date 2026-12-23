@@ -1096,9 +1096,10 @@ def spotter() -> None:
 
 def seeker() -> None:
 	"""Seeker Helmet (scan; Caleb's pick, "Listener"): a faceted cowl with a
-	flat plate set in its crown, over one dark glass band that runs all the
-	way round the head with a fine lit line front and back, and one blank
-	folded plate for a face."""
+	flat plate set in its crown, over a dark glass band from ear to ear with
+	a fine lit line in front, and one blank folded plate for a face. The back
+	is plated shut: a band and a line there read as a second pair of eyes
+	(Caleb)."""
 	ledge = [(0.0, 0.168, 0.029), (0.064, 0.163, 0.029), (0.121, 0.086, 0.029), (0.129, -0.045, 0.029), (0.082, -0.158, 0.029), (0.0, -0.166, 0.029)]
 	shell = [
 		[(0.0, 0.058, 0.139), (0.036, 0.055, 0.139), (0.054, 0.030, 0.139), (0.055, -0.045, 0.139), (0.036, -0.074, 0.139), (0.0, -0.077, 0.139)],
@@ -1118,7 +1119,6 @@ def seeker() -> None:
 	sheet("Band", "glass", band, 0.0, TAU, lambda a: 0.034, lambda a: -0.050, 56, 4, thick=0.0)
 	line = lambda a: (band(0.003, a, 0.0004), Vector((math.sin(a), math.cos(a), 0.0)))
 	ribbon("BandLight", "visor", [line(a) for a in np.linspace(-0.72, 0.72, 21)], 0.0052, 0.0014)
-	ribbon("BandLight", "visor", [line(a) for a in np.linspace(PI - 0.68, PI + 0.68, 21)], 0.0052, 0.0014)
 
 	lining("plate2", -0.030, -0.140, -0.120)
 	gaiter()
@@ -1137,8 +1137,10 @@ def seeker() -> None:
 		side_plate("Ear", "plate", plate, 0.108, 0.131, side, 0.86, lean_z=0.10)
 
 	both(ears)
-	# The back plate under the band and the stepped nape with the light bar.
+	# The back plate, up under the shell's ledge, with a rib down its middle,
+	# and the stepped nape with the light bar.
 	behind("Back", "plate", [
+		[(0.123, -0.046, 0.027), (0.087, -0.143, 0.027), (0.0, -0.159, 0.027)],
 		[(0.121, -0.046, -0.026), (0.088, -0.140, -0.026), (0.0, -0.157, -0.026)],
 		[(0.117, -0.046, -0.066), (0.084, -0.134, -0.066), (0.0, -0.151, -0.066)],
 		[(0.106, -0.046, -0.090), (0.076, -0.118, -0.090), (0.0, -0.136, -0.090)]])
@@ -1146,6 +1148,8 @@ def seeker() -> None:
 		[(0.111, -0.046, -0.084), (0.080, -0.124, -0.084), (0.0, -0.142, -0.084)],
 		[(0.108, -0.046, -0.106), (0.078, -0.119, -0.106), (0.0, -0.137, -0.106)],
 		[(0.094, -0.046, -0.124), (0.066, -0.100, -0.124), (0.0, -0.118, -0.124)]], 0.009)
+	out = Vector((0.0, -1.0, 0.0))
+	ribbon("BackRib", "plate2", [(Vector((0.0, y, z)), out) for y, z in ((-0.159, 0.025), (-0.157, -0.026), (-0.151, -0.066), (-0.145, -0.076))], 0.030, 0.0045)
 	bay("plate2", -0.149, -0.092, tall=0.022)
 
 	lamp_clamp("plate2", "plate2", 0.050, 0.030, -0.022)
