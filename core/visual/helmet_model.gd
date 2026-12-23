@@ -5,32 +5,17 @@ extends RefCounted
 ## leaves them out with the head, `ActorSkin.hide_head`; never a copy of
 ## their own). Used through `ActorSkin.build_helmet`.
 ##
-## Sci-fi soldier, battle and tactical designs, each built around an
-## anatomical combat profile (flat-crested crown, overhanging brow peak,
-## recessed optics, hollowed cheeks, V-tapered jaw and ballistic nape
-## undercut):
-## - Junker (scrap, ""): welded Stahlhelm/trench-raider combat pot with
-##   flared ear skirts, riveted seam band, crown weld ridge, bolted patch,
-##   canted brow brim, octagonal cracked monocular goggle + welded slit eye,
-##   V-tapered gas mask with swept cheek filter cans, hose and neck wrap.
-## - Spotter ("zoom", recon): high-cut SF recon ballistic helm with beveled
-##   sniper brow peak, rear counterweight bustle, forehead NVG mount +
-##   articulated tri-lens telescopic rangefinder pod ("Lens0".."Lens2"),
-##   narrow cheek-weld mandible, high-cut comms earcups and swept antennas.
-## - Seeker ("scan", intel): stealth-fighter faceted cowl with pointed brow
-##   beak, V-tapered eyeless faceplate with three V-angled lit radar slits,
-##   dorsal radar spine with crown pulse-emitter fin ("Fin") and dome,
-##   louvered ear sensor baffles and swept temple transceiver stalks.
-## - Warden ("threat", assault) & exo "slit": chiseled heavy assault helm
-##   with overhanging "Brow", recessed V-chevron visor, layered cheek plates
-##   into a forward mandible prow, 360-degree threat-sense camera pods,
-##   dorsal command crest, temple blades, bolted ear armor + rails,
-##   occipital neck lames, dual rear batteries and IFF strobe.
-## - Ember ("thermal"): angular ceramic thermal-hunter battle mask with
-##   stepped brow hood, recessed V-tapered dark faceplate, octagonal IR
-##   cyclops camera ("Lens") flanked by slanted thermal eyes, rebreather
-##   snout with corrugated hoses, triple dorsal radiator fins, louvered ear
-##   heat-sinks and rear thermal exhaust.
+## The looks are Caleb's picks from concept pictures:
+## - Junker (scrap, ""): a dented round pot with a riveted patch, mismatched
+##   goggles (one cracked), a gas mask with one filter can, cloth under it.
+## - Spotter ("zoom"): a smooth high-cut shell with a short peak, a flat dark
+##   visor over a jaw guard, ear cups, one antenna, a camera on the brow.
+## - Seeker ("scan"): a low faceted cap over a dark band from ear to ear with
+##   a thin lit line, a folded face plate, ear plates, a plated back.
+## - Warden ("threat") and exo "slit": a heavy faceted helm with a ridge, a
+##   thick brow, a lit slit, vented cheeks, a sensor on each ear.
+## - Ember ("thermal"): a two-tone shell with rubber channels, one big amber
+##   lens, a breather with two hoses, three lit vents behind.
 ## - Ronin ("ronin"), "Wandering Blade": round black kabuto bowl with ribs
 ##   edged in gold, short riveted peak, small crescent with one tip broken
 ##   off, four flared crimson neck lames tied in gold cord, sculpted face
@@ -44,7 +29,8 @@ extends RefCounted
 ## frame's plate, trim and fabric colours. Sized to the head per axis
 ## (`ActorSkin.helmet_size`).
 ## The head is hidden under a helmet, so each has a dark hood: an open face
-## reads as a balaclava, never as a hole. A Mk2 wears custom-fitted `Mk2Trim`
+## reads as a balaclava, never as a hole; the model's own gaiter closes the
+## neck. A Mk2 wears custom-fitted `Mk2Trim`
 ## seams toggled on by `tier >= 2`. Built from `GearShapes` and merged into
 ## a mesh per material. Front is -Z; the middle of the head is the origin.
 
@@ -71,6 +57,7 @@ class Kit:
 	var visor: StandardMaterial3D
 	var glass: StandardMaterial3D
 	var glint: StandardMaterial3D
+	var lens: StandardMaterial3D
 	var trim: StandardMaterial3D
 
 	func _init(mode: String, accent: Color, shell: Color, colors := {}) -> void:
@@ -78,8 +65,8 @@ class Kit:
 		if mode == "slit":
 			base = shell
 		# The two sets' helmets are bare lacquer and ceramic, as their plates.
-		var set_own: Dictionary = SETS.get(mode, {})
-		var sleek := not set_own.is_empty()
+		var set_own: Dictionary = SCRAP if mode == "" else SETS.get(mode, {})
+		var sleek := SETS.has(mode)
 		var rough := 0.85 if mode == "" else (0.32 if sleek else 0.62)
 		# Worn with an armor frame, the shell takes the frame's colours (its
 		# paint too), so helmet and plates read as one kit.
@@ -88,13 +75,15 @@ class Kit:
 		plate2 = G.mat(colors.get("plate2", set_own.get("plate2", base.darkened(0.42))), 0.32 if sleek else 0.7, 0.2, "plate", sleek)
 		fabric = G.mat(colors.get("fabric", set_own.get("fabric", base.darkened(0.3).lerp(Color(0.3, 0.28, 0.24), 0.5))), 0.97, 0.0, "fabric")
 		metal = G.mat(set_own.get("metal", Color(0.55, 0.56, 0.57)), 0.32, 0.85)
-		rubber = G.mat(Color(0.05, 0.05, 0.055), 0.92, 0.0, "rubber")
+		rubber = G.mat(set_own.get("rubber", Color(0.05, 0.05, 0.055)), 0.92 if mode != "" else 0.6, 0.0, "rubber")
 		hood = G.mat(Color(0.05, 0.05, 0.055), 0.95, 0.0, "fabric")
 		glow = G.glow(accent, 2.6)
 		dim = G.glow(accent, 0.9)
 		visor = G.glow(accent, 1.2)
 		glass = G.glass(accent)
 		glint = G.glint()
+		# A big coloured lens: deep tinted glass, faintly lit from inside.
+		lens = G.glow(accent.darkened(0.55), 0.35)
 		trim = G.glow(accent, 1.4)
 
 
@@ -114,6 +103,24 @@ const PALETTE := {
 const SETS := {
 	"ronin": {"plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22), "metal": Color(0.78, 0.62, 0.34)},
 	"apex": {"plate2": Color(0.78, 0.3, 0.08)},
+}
+
+## The scrap visor's own leather and cloth, whatever is worn with it.
+const SCRAP := {"plate2": Color(0.17, 0.1, 0.07), "fabric": Color(0.27, 0.26, 0.16),
+	"metal": Color(0.33, 0.32, 0.31), "rubber": Color(0.085, 0.085, 0.09)}
+
+## Where the vitals strip lies on the back of each helmet (`ActorSkin._build_vitals`),
+## in the model's own measure: in the frame its model builds for it (`bay` in
+## `tools/blender/helmets.py`).
+const VITALS := {
+	"": Vector3(0, -0.078, 0.162),
+	"zoom": Vector3(0, -0.072, 0.150),
+	"scan": Vector3(0, -0.092, 0.149),
+	"threat": Vector3(0, -0.084, 0.156),
+	"slit": Vector3(0, -0.084, 0.156),
+	"thermal": Vector3(0, -0.078, 0.156),
+	"ronin": Vector3(0, -0.070, 0.202),
+	"apex": Vector3(0, -0.067, 0.146),
 }
 
 ## Every helmet modelled in Blender (`tools/blender/helmets.py`), by visor
@@ -141,7 +148,7 @@ static func build(mode: String, glass: Color, size: Vector3, shell_color: Color,
 	root.name = "HelmetModel"
 	root.scale = FIT * size / HEAD
 	var m := Kit.new(mode, glass, shell_color, colors)
-	_hood(root, m, not SETS.has(mode))
+	_hood(root, m)
 	var mk_tier := 1 if mode in ["", "slit"] else tier
 	_from_model(root, m, MODELS.get(mode, MODELS[""]), mk_tier)
 	return G.merge(root)
@@ -160,7 +167,7 @@ static func _from_model(root: Node3D, m: Kit, path: String, tier := 1) -> void:
 	var kit := {
 		"plate": m.plate, "plate2": m.plate2, "fabric": m.fabric, "metal": m.metal,
 		"rubber": m.rubber, "hood": m.hood, "glow": m.glow, "dim": m.dim,
-		"visor": m.visor, "glass": m.glass, "trim": m.trim, "glint": m.glint,
+		"visor": m.visor, "glass": m.glass, "trim": m.trim, "glint": m.glint, "lens": m.lens,
 	}
 	for node in inst.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
@@ -182,11 +189,9 @@ static func _from_model(root: Node3D, m: Kit, path: String, tier := 1) -> void:
 	inst.free()
 
 
-## The balaclava over the whole head, and the neck (a set's helmet leaves it
-## to the suit's own collar, or to its cloth).
-static func _hood(root: Node3D, m: Kit, neck := true) -> void:
+## The balaclava over the whole head; each model brings its own neck, that
+## goes into the suit's collar.
+static func _hood(root: Node3D, m: Kit) -> void:
 	# Kept under the lowest crown, so it never shows through.
 	G.add(root, "Hood", G.cap(R * Vector3(0.92, 0.86, 0.93), G.const_of(0.0), G.const_of(PI * 0.97), -PI, PI, 0.003, 20, 8),
 			m.hood, Vector3(0, -R.y * 0.16, R.z * 0.02))
-	if neck:
-		G.cyl(root, "Neck", R.x * 0.62, R.y * 0.5, m.hood, Vector3(0, -R.y * 1.0, R.z * 0.12))

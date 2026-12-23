@@ -1,7 +1,7 @@
 """All seven helmets in Verge, modelled in Blender (`HelmetModel.MODELS`).
 Each is a set of named parts, every part one material slot named for the
 helmet kit's material it takes in the game ("plate", "plate2", "fabric",
-"metal", "rubber", "hood", "glow", "dim", "visor", "glass", "trim", "glint"),
+"metal", "rubber", "hood", "glow", "dim", "visor", "glass", "lens", "trim", "glint"),
 so the game paints it in the worn frame's colours (`HelmetModel._from_model`).
 
 	blender --background --python tools/blender/helmets.py -- --out /tmp/helmets
@@ -10,9 +10,10 @@ so the game paints it in the worn frame's colours (`HelmetModel._from_model`).
 Laid out around the middle of a head of `HelmetModel.HEAD` (0.27 x 0.31 x 0.31)
 in metres: Blender +Y is the face's front (-Z in Godot once exported Y-up),
 +X its right, +Z up. Each helmet encloses the hood (`HelmetModel.R` at
-0.92 x 0.86 x 0.93, 0.023 down), leaves the right brow clear for the lamp
-(`ActorSkin.lamp_at`, around (+0.138, +0.06, +0.05)) and keeps the back of
-the head clear for the vitals strip (`ActorSkin.vitals_offset`).
+0.92 x 0.86 x 0.93, 0.023 down), holds the lamp
+(`ActorSkin.lamp_at`, around (+0.138, +0.06, +0.05)) in a clamp and has a
+window for the vitals strip low on the back (`bay`, whose place in the game is
+`HelmetModel.VITALS`: change both together). A `gaiter` closes the neck.
 
 Parts named `Mk2Trim` (material `"trim"`) are exported inside the GLB and
 toggled on in Godot only when `tier >= 2`.
@@ -34,7 +35,7 @@ TAU = math.tau
 
 VALID_SLOTS = {
 	"plate", "plate2", "fabric", "metal", "rubber", "hood",
-	"glow", "dim", "visor", "glass", "trim", "glint",
+	"glow", "dim", "visor", "glass", "lens", "trim", "glint",
 }
 
 ## Exact `HelmetModel._hood` ellipsoid in Blender coordinates (+Y front, +Z up)
@@ -52,6 +53,7 @@ BASE_MATS = {
 	"dim": (0.28, 0.62, 0.78, 1.0),
 	"visor": (0.35, 0.78, 0.95, 1.0),
 	"glass": (0.025, 0.03, 0.04, 1.0),
+	"lens": (0.22, 0.07, 0.02, 1.0),
 	"trim": (0.4, 0.88, 1.0, 1.0),
 	"glint": (0.95, 0.97, 1.0, 1.0),
 }
@@ -98,9 +100,9 @@ HELMET_PALETTES = {
 }
 
 REQUIRED_PARTS = {
-	"scav": ["Shell", "Glass", "Crack"],
+	"scav": ["Shell", "Glass", "Crack", "Filter"],
 	"spotter": ["Shell", "Glass", "Lens0", "Mk2Trim"],
-	"seeker": ["Shell", "Glass", "Fin", "Mk2Trim"],
+	"seeker": ["Shell", "Band", "Face", "Mk2Trim"],
 	"warden": ["Shell", "Glass", "Brow", "Mk2Trim"],
 	"ember": ["Shell", "Glass", "Lens", "Mk2Trim"],
 	"ronin": ["Shell", "Glass"],
@@ -656,559 +658,775 @@ def bump(x: float, middle: float, wide: float) -> float:
 	return math.exp(-((x - middle) / wide) ** 2)
 
 
-## ---------------------------------------------------------------- 1. Scav (Trench-Raider Battle Pot)
+## ---------------------------------------------------------------- shared pieces (the five field helmets)
+
+def plate_shape(name: str, mat: str, verts, faces, thick: float = 0.0, bevel: float = 0.0014,
+		split_deg: float = 14.0, outward=(0.0, 0.0, -0.01)) -> bpy.types.Object:
+	"""A hard plate from its own corners: flat faces, `thick` inward, its
+	edges cut by `bevel`."""
+	mesh = bpy.data.meshes.new(name)
+	mesh.from_pydata([tuple(v) for v in verts], [], faces)
+	bm = bmesh.new()
+	bm.from_mesh(mesh)
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+	bm.to_mesh(mesh)
+	bm.free()
+	mesh.update()
+	c = Vector(outward)
+	if sum((f.center - c).dot(f.normal) * f.area for f in mesh.polygons) < 0.0:
+		mesh.flip_normals()
+	obj = bpy.data.objects.new(name, mesh)
+	bpy.context.collection.objects.link(obj)
+	obj.data.materials.append(material(mat))
+	for f in mesh.polygons:
+		f.use_smooth = True
+	if thick > 0.0:
+		so = obj.modifiers.new("Thick", "SOLIDIFY")
+		so.thickness = thick
+		so.offset = -1.0
+	if bevel > 0.0:
+		bv = obj.modifiers.new("Bevel", "BEVEL")
+		bv.width = bevel
+		bv.segments = 1
+		bv.limit_method = "ANGLE"
+		bv.angle_limit = math.radians(20.0)
+	es = obj.modifiers.new("EdgeSplit", "EDGE_SPLIT")
+	es.split_angle = math.radians(split_deg)
+	es.use_edge_angle = True
+	return obj
+
+
+def loft(name: str, mat: str, rings, around: bool = True, cap: bool = False, ends: bool = False, **kw) -> bpy.types.Object:
+	"""Flat plates between `rings`, each a list of corners on the wearer's
+	right (+X) from the front's middle backward, mirrored to the left.
+	`around` closes them behind (the last corner is the back's middle);
+	`cap` fills the first ring, `ends` the open ends."""
+	full = []
+	for ring in rings:
+		pts = [Vector(q) for q in ring]
+		other = [Vector((-q.x, q.y, q.z)) for q in pts]
+		if around:
+			full.append(pts + other[-2:0:-1])
+		else:
+			full.append(other[:0:-1] + pts)
+	n = len(full[0])
+	verts = [q for ring in full for q in ring]
+	faces = []
+	for j in range(len(full) - 1):
+		for i in range(n if around else n - 1):
+			k = (i + 1) % n
+			faces.append((j * n + i, j * n + k, (j + 1) * n + k, (j + 1) * n + i))
+	if cap:
+		faces.append(tuple(range(n)))
+	if ends:
+		faces.append(tuple(j * n for j in range(len(full))))
+		faces.append(tuple(j * n + n - 1 for j in range(len(full)))[::-1])
+	return plate_shape(name, mat, verts, faces, **kw)
+
+
+def both(build) -> None:
+	for side in (-1.0, 1.0):
+		build(side)
+
+
+def side_plate(name: str, mat: str, outline, x_in: float, x_out: float, side: float, inset: float = 0.82,
+		lean_z: float = 0.0, lean_y: float = 0.0, bevel: float = 0.0012) -> bpy.types.Object:
+	"""A thick plate on the side of the head with sloped edges: `outline` in
+	(depth y, height z); `lean_z` and `lean_y` bring its foot and its front in."""
+	cy = sum(q[0] for q in outline) / len(outline)
+	cz = sum(q[1] for q in outline) / len(outline)
+	n = len(outline)
+	verts = []
+	for x, share in ((x_in, 1.0), (lerpf(x_in, x_out, 0.55), 1.0), (x_out, inset)):
+		for y, z in outline:
+			yy, zz = cy + (y - cy) * share, cz + (z - cz) * share
+			verts.append(Vector((side * (x + (zz - cz) * lean_z - (yy - cy) * lean_y), yy, zz)))
+	faces = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(2) for i in range(n)]
+	faces.append(tuple(range(2 * n, 3 * n)))
+	return plate_shape(name, mat, verts, faces, bevel=bevel, outward=(0.0, cy, cz))
+
+
+def sheet(name: str, mat: str, f, a0: float, a1: float, top, low, cols: int, rows: int, thick: float = 0.0035,
+		split_deg: float = 0.0, middle: float = 0.0) -> bpy.types.Object:
+	"""One sculpted sheet `f(z, a)` between the heights `top(a)` and
+	`low(a)`; `middle` crowds its columns toward the face's middle."""
+	verts, faces = [], []
+	for j in range(rows + 1):
+		for i in range(cols + 1):
+			u = i / cols * 2.0 - 1.0
+			u = (1.0 - middle) * u + middle * u ** 3
+			a = lerpf(a0, a1, (u + 1.0) * 0.5)
+			verts.append(f(lerpf(top(a), low(a), j / rows), a))
+	for j in range(rows):
+		for i in range(cols):
+			b = j * (cols + 1) + i
+			faces.append((b, b + 1, b + cols + 2, b + cols + 1))
+	obj = mesh_object(name, mat, verts, faces, split_deg=0.0, outward=(0.0, 0.0, -0.05))
+	if thick > 0.0:
+		so = obj.modifiers.new("Thick", "SOLIDIFY")
+		so.thickness = thick
+		so.offset = -1.0
+		so.use_rim_only = True
+	es = obj.modifiers.new("EdgeSplit", "EDGE_SPLIT")
+	es.split_angle = math.radians(split_deg if split_deg > 0.0 else 50.0)
+	es.use_edge_angle = True
+	return obj
+
+
+def jaw_p(z: float, a: float, out: float = 0.0, rx: float = 0.117, front: float = 0.138, back: float = 0.140, taper: float = 0.30) -> Vector:
+	"""The dark lining under the plates: close round the hood, in at the jaw."""
+	low = smoothstep(-0.03, -0.150, z)
+	x, y = math.sin(a), math.cos(a)
+	ry = (front if y > 0.0 else back) - (0.018 if y > 0.0 else 0.040) * low
+	return min_hood_clear(Vector((x * (rx * (1.0 - taper * low) + out), y * (ry + out), z)), 0.0035 + out)
+
+
+def lining(mat: str, top: float, front_low: float, back_low: float, **kw) -> None:
+	"""The dark lining all round, and the gaiter from it into the suit's collar."""
+	low = lambda a: lerpf(back_low, front_low, smoothstep(-0.7, 0.9, math.cos(a)))
+	sheet("Lining", mat, lambda z, a: jaw_p(z, a, **kw), 0.0, TAU, lambda a: top, low, 40, 8, thick=0.0)
+
+
+def gaiter(mat: str = "hood") -> None:
+	verts, faces = [], []
+	# Over the suit's throat, which the hidden head leaves open, then in to the neck.
+	rings = [(-0.095, 0.092, 0.112, 0.0), (-0.125, 0.081, 0.100, 0.004), (-0.150, 0.073, 0.094, 0.004), (-0.163, 0.067, 0.091, 0.002), (-0.184, 0.057, 0.058, -0.018)]
+	for z, rx, ry, cy in rings:
+		verts += [Vector((math.sin(TAU * i / 24) * rx, cy + math.cos(TAU * i / 24) * ry, z)) for i in range(24)]
+	for j in range(len(rings) - 1):
+		faces += [(j * 24 + i, j * 24 + (i + 1) % 24, (j + 1) * 24 + (i + 1) % 24, (j + 1) * 24 + i) for i in range(24)]
+	mesh_object("Gaiter", mat, verts, faces, split_deg=0.0, outward=(0.0, 0.0, -0.14))
+
+
+## `ActorSkin.lamp_at` in Blender's axes; the barrel runs 0.052 either way
+## along Y, 0.015 across.
+LAMP = Vector((0.138, 0.060, 0.050))
+ALONG = (PI * 0.5, 0.0, 0.0)
+
+
+def lamp_clamp(ring: str, foot: str, width: float = 0.026, reach: float = 0.034, at: float = 0.0) -> None:
+	"""A collar round the lamp's barrel on a foot that goes into the shell."""
+	c = LAMP + Vector((0.0, at, 0.0))
+	cyl("LampRing", ring, 0.0185, width, c, ALONG, verts=14, bevel=0.0015)
+	box("LampFoot", foot, (reach, width * 0.92, 0.021), c - Vector((reach * 0.5, 0.0, 0.0)), bevel=0.002)
+
+
+def bay(mat: str, y: float, z: float, half: float = 0.066, tall: float = 0.028, deep: float = 0.030) -> None:
+	"""A sunk frame round the vitals strip (`HelmetModel.VITALS`, its middle at depth `y`)."""
+	h = tall * 0.5
+	outer = [(-half, -h), (half, -h), (half, h), (-half, h)]
+	verts, faces = [], []
+	for wide, grow, back in ((0.026, 0.010, -deep), (0.005, 0.005, 0.002), (0.0, 0.0, 0.002), (0.0, 0.0, -0.002)):
+		for x, dz in outer:
+			verts.append(Vector((x + math.copysign(wide, x), y - back, z + dz + math.copysign(grow, dz))))
+	for j in range(3):
+		faces += [(j * 4 + i, j * 4 + (i + 1) % 4, (j + 1) * 4 + (i + 1) % 4, (j + 1) * 4 + i) for i in range(4)]
+	faces.append((12, 13, 14, 15))
+	plate_shape("Bay", mat, verts, faces, bevel=0.0, outward=(0.0, 0.0, z))
+
+
+def behind(name: str, mat: str, rings, thick: float = 0.006, split_deg: float = 11.0) -> None:
+	"""A plate round the back of the head: `rings` of corners on the right,
+	from the side to the back's middle, mirrored."""
+	rows = [[(-x, y, z) for x, y, z in ring] + [(x, y, z) for x, y, z in ring[-2::-1]] for ring in rings]
+	n = len(rows[0])
+	faces = [(j * n + i, j * n + i + 1, j * n + i + n + 1, j * n + i + n) for j in range(len(rows) - 1) for i in range(n - 1)]
+	plate_shape(name, mat, [q for row in rows for q in row], faces, thick=thick, bevel=0.0016, split_deg=split_deg)
+
+
+## ---------------------------------------------------------------- 1. Scav ("Patchwork")
 
 def scav() -> None:
-	"""Junker / Scav Visor: welded wasteland Stahlhelm/combat pot with flat-crested
-	crown, flared ballistic ear skirts, canted bolted steel brow brim, proud
-	riveted seam band, welded crown spine, octagonal armored monocular optic +
-	welded slit eye, V-tapered tactical gas mask with swept cheek filter cans,
-	corrugated respirator hose, and woven neck wrap."""
-	shell_p = battle_profile(
-		r=(0.118, 0.146, 0.145),
-		centre=(0.0, -0.002, 0.004),
-		n_power=2.7,
-		crown_flat=0.018,
-		temple_bevel=0.014,
-		brow_jut=0.022,
-		brow_z=0.042,
-		brow_drop=0.010,
-		visor_recess=0.0,
-		cheek_hollow=0.0,
-		chin_taper=0.0,
-		chin_jut=0.0,
-		nape_cut=0.0,
-		rear_bustle=0.010,
-		ear_flare=0.016,
-	)
+	"""Scav Visor (Caleb's pick, "Patchwork"): an old steel pot with a short
+	brim and a flared skirt, a dent and a riveted patch, a leather strap round
+	it, welding goggles with one round and one square lens, a rubber gas mask
+	with one filter can on the left, and olive cloth wound under the jaw."""
 
-	def edge(a):
+	def pot_p(p, a):
+		d = Vector((math.sin(p) * math.sin(a), math.sin(p) * math.cos(a), math.cos(p)))
+		n = 2.25
+		k = 1.0 / (abs(d.x) ** n + abs(d.y) ** n + abs(d.z) ** n) ** (1.0 / n)
+		pt = Vector((d.x * 0.117, d.y * 0.145, d.z * 0.134)) * k + Vector((0.0, -0.002, 0.006))
+		front = max(0.0, math.cos(a))
+		flare = smoothstep(0.040, -0.064, pt.z) * (1.0 - 0.7 * front)
+		out = 0.017 * flare
+		pt += Vector((math.sin(a) * out, math.cos(a) * out, 0.0))
+		pt.y += 0.030 * front ** 1.6 * smoothstep(0.062, 0.026, pt.z)
+		# The dent, up on the right of the brow.
+		dent = (pt - Vector((0.043, 0.082, 0.105))).length
+		pt -= Vector((0.3, 0.55, 0.75)) * (0.0085 * math.exp(-(dent / 0.017) ** 2) - 0.0022 * math.exp(-((dent - 0.026) / 0.008) ** 2))
+		return min_hood_clear(pt)
+
+	def rim_z(a):
 		aa = abs((a + PI) % TAU - PI)
-		cant = 0.035 * math.sin(a)
-		return pol(lerpf(0.18, -0.46, smoothstep(0.70, 1.45, aa)) + cant)
+		return lerpf(0.026, -0.060, smoothstep(0.78, 1.50, aa)) - 0.006 * smoothstep(1.9, PI, aa)
 
-	sculpt_patch("Shell", "plate", shell_p, 0.0, edge, -PI, PI, 0.008, cols=36, rows=10, closed=True)
-	sculpt_patch("Lip", "plate2", shell_p, lambda a: edge(a) - 0.06, edge, -PI, PI, 0.005,
-			cols=36, rows=1, closed=True, out_push=0.005)
+	rim_p = lambda a: on_hull(pot_p, rim_z(a), a)
+	sculpt_patch("Shell", "plate", pot_p, 0.0, rim_p, -PI, PI, 0.0045, cols=48, rows=17, closed=True, split_deg=50.0, offset_dir=-1.0)
+	tube("Lip", "plate", [pot_p(rim_p(a), a) for a in np.linspace(-PI, PI, 61)], 0.0040, segs=6, sub=1)
 
-	# Proud riveted iron belly-band & welded crown spine
-	sculpt_patch("Band", "metal", shell_p, pol(0.46), pol(0.32), -PI, PI, 0.006,
-			cols=36, rows=2, closed=True, out_push=0.007)
-	for k in range(14):
-		a = -PI + TAU * k / 14.0
-		pt, nrm, _, _ = sculpt_frame(shell_p, pol(0.39), a, out=0.014)
-		cyl("Rivet", "plate2", 0.0042, 0.006, pt, rot_outward(nrm), r2=0.003, verts=8)
+	# The leather strap, higher in front than behind.
+	strap = [hull_point(pot_p, 0.050 + 0.014 * math.cos(a), a) for a in np.linspace(0.0, TAU, 57)[:-1]]
+	ribbon("Strap", "plate2", strap, 0.026, 0.0034, closed=True)
 
-	sculpt_patch("Weld", "plate2", shell_p, 0.05, pol(-0.14), -0.042, 0.042, 0.009, cols=3, rows=10, out_push=0.006)
-	sculpt_patch("Weld", "plate2", shell_p, 0.05, pol(-0.26), PI - 0.042, PI + 0.042, 0.009, cols=3, rows=10, out_push=0.006)
+	# The patch over the crack, bent over the shell on the left.
+	verts, faces = [], []
+	place = lambda u, v: sculpt_frame(pot_p, 0.66 + v * 0.19 + u * 0.05, -0.76 + u * 0.23, out=0.0042)
+	for j in range(5):
+		for i in range(5):
+			verts.append(place(i / 2.0 - 1.0, j / 2.0 - 1.0)[0])
+	faces = [(j * 5 + i, j * 5 + i + 1, j * 5 + i + 6, j * 5 + i + 5) for j in range(4) for i in range(4)]
+	plate_shape("Patch", "metal", verts, faces, thick=0.006, bevel=0.0008, split_deg=35.0)
+	for u in (-0.72, 0.72):
+		for v in (-0.74, 0.74):
+			pt, normal, _, _ = place(u, v)
+			cyl("PatchBolt", "metal", 0.0045, 0.0045, pt + normal * 0.0012, rot_outward(normal), r2=0.0026, verts=8)
 
-	# Bent welded steel combat brow visor raised cleanly above the optics (clear of lamp_at)
-	sculpt_patch("BrowPlate", "plate2", shell_p,
-			lambda a: pol(0.34 + 0.03 * math.sin(a)),
-			lambda a: pol(0.16 + 0.02 * math.sin(a)),
-			-0.88, 0.84, 0.007, cols=20, rows=2, out_push=0.008)
+	# The lamp, held by a steel band bolted over the strap.
+	lamp_clamp("metal", "metal", 0.030, 0.026)
+	pt, normal, _, _ = sculpt_frame(pot_p, on_hull(pot_p, 0.052, 1.13), 1.13, out=0.004)
+	box("LampPlate", "metal", (0.030, 0.005, 0.060), pt, rot_forward(normal), bevel=0.0012)
+	for dz in (-0.024, 0.024):
+		q = pt + Vector((0.0, 0.0, dz)) + normal * 0.003
+		cyl("PatchBolt", "metal", 0.0042, 0.004, q, rot_outward(normal), r2=0.0026, verts=8)
 
-	# Bolted scrap armor patch on upper-left rear
-	pt_p, nrm_p, r_p, u_p = sculpt_frame(shell_p, 0.80, -2.02, out=0.011)
-	box("Patch", "metal", (0.054, 0.006, 0.044), pt_p, rot_forward(nrm_p), bevel=0.0015)
-	for sx in (-0.019, 0.019):
-		for sz in (-0.014, 0.014):
-			cyl("PatchBolt", "plate2", 0.003, 0.005, pt_p + nrm_p * 0.003 + r_p * sx + u_p * sz, rot_outward(nrm_p), verts=6)
+	# The gas mask: brow to chin, a nose bridge, full cheeks and a muzzle.
+	def mask_f(z, a):
+		x = math.sin(a)
+		down = smoothstep(-0.02, -0.155, z)
+		pt = min_hood_clear(Vector((x * (0.114 - 0.040 * down ** 1.4), math.cos(a) * (0.139 - 0.004 * down), z)), 0.003)
+		ax = abs(pt.x)
+		out = 0.022 * math.exp(-(ax / 0.017) ** 2) * bump(z, -0.052, 0.034)
+		out += 0.012 * bump(ax, 0.052, 0.026) * bump(z, -0.062, 0.026)
+		out += 0.024 * math.exp(-(ax / 0.044) ** 2.6) * bump(z, -0.112, 0.034)
+		out -= 0.005 * bump(ax, 0.036, 0.010) * bump(z, -0.078, 0.024)
+		pt.y += out * max(0.25, math.cos(a))
+		pt.x += out * 0.4 * x
+		return pt
 
-	# V-tapered tactical gas-mask mandible (narrowed jaw, forward respirator prow)
-	mask_p = battle_profile(
-		r=(0.118, 0.145, 0.148),
-		centre=(0.0, -0.002, -0.002),
-		n_power=2.9,
-		visor_recess=0.006,
-		cheek_hollow=0.018,
-		chin_taper=0.34,
-		chin_jut=0.036,
-		nape_cut=0.02,
-	)
-	sculpt_patch("Mask", "rubber", mask_p, pol(0.12), lambda a: pol(lerpf(-0.95, -0.50, abs(a) / 1.48)),
-			-1.48, 1.48, 0.009, cols=28, rows=8)
-	sn_pt, sn_nrm, _, _ = sculpt_frame(mask_p, pol(-0.62), 0.0, out=0.012)
-	box("Respirator", "plate2", (0.046, 0.026, 0.042), sn_pt, rot_forward(sn_nrm), bevel=0.004)
-	box("RespiratorCap", "metal", (0.034, 0.028, 0.028), sn_pt, rot_forward(sn_nrm), bevel=0.002)
+	mask_low = lambda a: -0.153 + 0.048 * smoothstep(0.35, 1.30, abs(a))
+	sheet("Mask", "rubber", mask_f, -1.32, 1.32, lambda a: 0.030, mask_low, 44, 26, middle=0.3)
+	# Its outlet valve, a grille of spokes.
+	way = Vector((0.0, 0.94, -0.30)).normalized()
+	at = Vector((0.0, 0.158, -0.112))
+	cyl("Outlet", "rubber", 0.034, 0.022, at, rot_outward(way), r2=0.030, verts=22, bevel=0.0025)
+	torus("OutletRim", "plate2", 0.0275, 0.0040, at + way * 0.011, rot_outward(way), maj_s=22, min_s=6)
+	cyl("OutletCap", "plate2", 0.015, 0.008, at + way * 0.012, rot_outward(way), verts=16, bevel=0.001)
+	for k in range(3):
+		spoke = Matrix.Rotation(PI * k / 3.0, 3, way) @ Vector((1.0, 0.0, 0.0))
+		tube("Spoke", "plate2", [at + way * 0.0115 - spoke * 0.027, at + way * 0.0115 + spoke * 0.027], 0.0022, segs=5, sub=1)
+	# The filter can, on the left only.
+	way = Vector((-0.66, 0.66, -0.36)).normalized()
+	at = Vector((-0.074, 0.112, -0.103))
+	cyl("FilterNeck", "rubber", 0.021, 0.030, at - way * 0.012, rot_outward(way), verts=16)
+	cyl("Filter", "plate2", 0.041, 0.038, at + way * 0.020, rot_outward(way), verts=24, bevel=0.003)
+	cyl("FilterBand", "plate2", 0.0426, 0.007, at + way * 0.022, rot_outward(way), verts=24, bevel=0.0012)
+	cyl("FilterCap", "rubber", 0.029, 0.003, at + way * 0.0398, rot_outward(way), verts=20)
+	cyl("FilterCap", "metal", 0.009, 0.005, at + way * 0.0410, rot_outward(way), verts=12, bevel=0.001)
 
-	# Swept-back angled cheek CBRN filter cartridges (tucked along jawline, not sticking out sideways)
-	for side in (-1.0, 1.0):
-		fdir = Vector((side * 0.42, 0.78, -0.42)).normalized()
-		fp, _, _, _ = sculpt_frame(mask_p, pol(-0.56), side * 0.58, out=0.012)
-		frot = rot_outward(fdir)
-		cyl("Filter", "plate2", 0.026, 0.038, fp + fdir * 0.015, frot, r2=0.024, verts=12, bevel=0.002)
-		cyl("FilterRing", "dim", 0.027, 0.007, fp + fdir * 0.026, frot, verts=12)
-		cyl("FilterCap", "metal", 0.020, 0.040, fp + fdir * 0.017, frot, verts=12)
+	# The goggles: one round lens, one square, in steel rims on a leather bed.
+	def goggle_line(x):
+		return Vector((x, 0.150 - 3.2 * x * x, -0.010))
 
-	# Corrugated breathing hose from left filter smoothly under jawline to rear collar
-	hose_pts = [
-		Vector((-0.056, 0.132, -0.092)),
-		Vector((-0.088, 0.075, -0.132)),
-		Vector((-0.098, -0.015, -0.135)),
-		Vector((-0.080, -0.095, -0.120)),
-	]
-	tube("Hose", "rubber", hose_pts, 0.0085, segs=10, sub=4, ribbed=True)
+	eye = goggle_line(0.047)
+	way = Vector((0.20, 0.98, 0.0)).normalized()
+	cyl("Goggle", "plate2", 0.040, 0.034, eye - way * 0.012, rot_outward(way), r2=0.035, verts=24, bevel=0.002)
+	torus("GoggleRim", "metal", 0.0315, 0.0042, eye + way * 0.0055, rot_outward(way), maj_s=26, min_s=6)
+	cyl("Glass", "glass", 0.0305, 0.003, eye + way * 0.0052, rot_outward(way), verts=24)
+	turn = rot_outward(way)
+	for (x0, y0), (x1, y1) in (((-0.012, -0.026), (-0.002, -0.004)), ((-0.002, -0.004), (0.010, 0.010)), ((-0.002, -0.004), (-0.015, 0.007)), ((0.010, 0.010), (0.013, 0.024))):
+		ends = [eye + way * 0.0070 + turn.to_matrix() @ Vector((x, y, 0.0)) for x, y in ((x0, y0), (x1, y1))]
+		tube("Crack", "glint", ends, 0.0005, segs=3, sub=1)
+	eye = goggle_line(-0.050)
+	way = Vector((-0.20, 0.98, 0.0)).normalized()
+	turn = rot_forward(way)
+	box("Goggle", "plate2", (0.078, 0.034, 0.064), eye - way * 0.012, turn, bevel=0.009, segs=3)
+	box("GoggleRim", "metal", (0.069, 0.010, 0.055), eye + way * 0.0040, turn, bevel=0.0045, segs=2)
+	box("Glass", "glass", (0.056, 0.004, 0.042), eye + way * 0.0085, turn, bevel=0.0015)
+	box("GoggleBridge", "plate2", (0.030, 0.014, 0.018), (0.0, 0.147, -0.006), bevel=0.004)
 
-	# Left eye: chunky beveled octagonal armored monocular goggle clearly visible below brim
-	eye_l = Vector((-0.042, 0.154, 0.002))
-	erot_l = (-0.05, 0.0, 0.16)
-	box("Goggle", "plate2", (0.054, 0.026, 0.044), eye_l, erot_l, bevel=0.008)
-	box("GoggleRim", "metal", (0.046, 0.029, 0.036), eye_l, erot_l, bevel=0.006)
-	box("Glass", "glass", (0.040, 0.031, 0.030), eye_l, erot_l, bevel=0.004)
-	for dx, dz, ang, length in [(-0.003, 0.004, 0.65, 0.022), (0.005, -0.004, -0.45, 0.019), (-0.005, -0.005, 1.9, 0.016)]:
-		box("Crack", "glow", (length, 0.0025, 0.0025), eye_l + Vector((dx, 0.016, dz)), (0.0, ang, 0.16), bevel=0.0)
+	def goggle_strap(side):
+		marks = [Vector((side * x, y, z)) for x, y, z in ((0.078, 0.126, -0.009), (0.099, 0.099, -0.006), (0.111, 0.072, -0.003), (0.113, 0.058, -0.002))]
+		ribbon("GoggleStrap", "plate2", [(q, Vector((q.x * 1.3, q.y, 0.0)).normalized()) for q in marks], 0.026, 0.004)
+		box("Buckle", "metal", (0.018, 0.005, 0.032), (side * 0.1025, 0.1005, -0.006), (0.0, 0.0, -side * 0.88), bevel=0.0012)
 
-	# Right eye: welded armored vision slit plate
-	eye_r = Vector((0.044, 0.150, 0.002))
-	slot_rot = (0.0, 0.0, -0.16)
-	box("Slot", "metal", (0.056, 0.024, 0.030), eye_r, slot_rot, bevel=0.003)
-	box("Glass", "glass", (0.044, 0.008, 0.010), eye_r + Vector((0.002, 0.011, 0.0)), slot_rot, bevel=0.001)
-	box("SlotGlow", "dim", (0.030, 0.004, 0.003), eye_r + Vector((0.002, 0.014, 0.0)), slot_rot, bevel=0.0)
+	both(goggle_strap)
 
-	# Tactical shemagh / scarf neck wrap meeting the lower rear rim seamlessly
-	wrap_p = battle_profile(
-		r=(0.120, 0.142, 0.156),
-		centre=(0.0, -0.002, -0.004),
-		n_power=2.6,
-		chin_taper=0.22,
-		nape_cut=0.015,
-	)
-	sculpt_patch("Wrap", "fabric", wrap_p, pol(-0.32), pol(-0.98), -PI, PI, 0.011, cols=28, rows=5, closed=True)
+	# The cloth: from under the skirt round the jaw, in slanting folds.
+	def cloth_f(z, a):
+		aa = abs((a + PI) % TAU - PI)
+		fold = 0.0030 * math.sin(z * 150.0 + aa * 5.0) + 0.0016 * math.sin(z * 330.0 - aa * 8.0)
+		low = smoothstep(-0.05, -0.165, z)
+		fold *= smoothstep(1.10, 1.45, aa)
+		q = Vector((math.sin(a) * (0.1215 - 0.040 * low + fold), math.cos(a) * ((0.137 if math.cos(a) > 0.0 else 0.142) - 0.036 * low + fold), z))
+		return min_hood_clear(q, 0.004)
+
+	gap = 1.10
+	sheet("Wrap", "fabric", cloth_f, gap, TAU - gap, lambda a: -0.030, lambda a: -0.150 - 0.010 * smoothstep(0.0, 1.0, math.cos(a)), 40, 22, thick=0.0)
+	tube("Wrap", "fabric", [Vector((math.sin(a) * 0.077, math.cos(a) * 0.100 + 0.002, -0.149 - 0.008 * max(0.0, math.cos(a)) + 0.002 * math.sin(a * 2.0)))
+			for a in np.linspace(PI, PI * 3.0, 33)], 0.0110, segs=7, sub=1)
+	gaiter()
+	bay("plate2", -0.162, -0.078)
 
 
-## ---------------------------------------------------------------- 2. Spotter (Spec-Ops Recon Marksman)
+## ---------------------------------------------------------------- 2. Spotter ("Longwatch")
 
 def spotter() -> None:
-	"""Spotter Helmet (zoom, recon): high-cut SF ballistic recon helmet with
-	flat-crested beveled crown, swept counterweight rear bustle & sharp nape
-	undercut, overhanging sniper brow peak, deeply recessed swept tactical
-	visor, forehead NVG mount + articulated tri-lens telescopic rangefinder pod,
-	hollowed V-tapered cheek-weld mandible, high-cut tactical ear cups, and
-	twin swept whip antennas."""
-	shell_p = battle_profile(
-		r=(0.118, 0.147, 0.144),
-		centre=(0.0, -0.004, 0.002),
-		n_power=3.0,
-		crown_flat=0.020,
-		crown_ridge=0.004,
-		temple_bevel=0.020,
-		brow_jut=0.026,
-		brow_z=0.044,
-		brow_drop=0.014,
-		visor_recess=0.010,
-		cheek_hollow=0.006,
-		chin_taper=0.30,
-		chin_jut=0.024,
-		nape_cut=0.026,
-		rear_bustle=0.018,
-	)
+	"""Spotter Helmet (zoom; Caleb's pick, "Longwatch"): a light scout's shell
+	cut high over big flat ear covers, a short straight brim over a framed
+	dark visor, an angular cheek guard, a folded optic hinged on the left of
+	the brow, a stub aerial and a battery on the back."""
 
-	# High-cut ballistic ear arch on the shell
-	def edge(a):
+	def egg_p(p, a):
+		d = Vector((math.sin(p) * math.sin(a), math.sin(p) * math.cos(a), math.cos(p)))
+		n = 2.12
+		k = 1.0 / (abs(d.x) ** n + abs(d.y) ** n + abs(d.z) ** n) ** (1.0 / n)
+		pt = Vector((d.x * 0.121, d.y * 0.150, d.z * 0.141)) * k + Vector((0.0, -0.004, 0.002))
+		back = max(0.0, -math.cos(a))
+		if pt.z < -0.02:
+			pt.y += 0.010 * back * smoothstep(-0.02, -0.08, pt.z)
+		return min_hood_clear(pt)
+
+	def edge_z(a):
 		aa = abs((a + PI) % TAU - PI)
-		ear_cut = 0.24 * math.exp(-((aa - 1.55) / 0.42) ** 2)
-		return pol(lerpf(0.22, -0.52, smoothstep(0.82, 1.48, aa)) + ear_cut)
+		z = lerpf(0.022, 0.010, smoothstep(0.85, 1.2, aa))
+		z = lerpf(z, -0.056, smoothstep(1.75, 2.15, aa))
+		return z
 
-	sculpt_patch("Shell", "plate", shell_p, 0.0, edge, -PI, PI, 0.008, cols=40, rows=11, closed=True)
-	sculpt_patch("Lip", "rubber", shell_p, lambda a: edge(a) - 0.045, edge, -PI, PI, 0.005,
-			cols=40, rows=1, closed=True, out_push=0.004)
+	low = lambda a: on_hull(egg_p, edge_z(a), a)
+	sculpt_patch("Shell", "plate", egg_p, 0.0, low, -PI, PI, 0.0045, cols=64, rows=20, closed=True, split_deg=50.0, offset_dir=-1.0)
+	# A panel line along each side, over the crown's edge and round the back.
+	def seams(side):
+		marks = _catmull([(1.02, 0.030, 0.0), (1.10, 0.066, 0.0), (1.32, 0.092, 0.0), (1.72, 0.098, 0.0), (2.12, 0.082, 0.0), (2.42, 0.046, 0.0), (PI, 0.040, 0.0)], 6)
+		ribbon("Seam", "rubber", [hull_point(egg_p, q.y, side * q.x) for q in marks], 0.0022, 0.0006)
 
-	# Forward-raked sniper sun-visor peak over the brow (cleanly inside lamp_at azimuth)
-	brow_top = lambda a: pol(lerpf(0.46, 0.30, abs(a) / 1.08))
-	brow_bot = lambda a: pol(lerpf(0.14, 0.13, abs(a) / 1.08))
-	sculpt_patch("Brow", "plate2", shell_p, brow_top, brow_bot, -1.08, 1.08, 0.009, cols=24, rows=3, out_push=0.010)
+	both(seams)
 
-	# Forehead NVG mount shroud + dorsal aero spine + rear counterweight pack
-	box("NVGMount", "plate2", (0.042, 0.022, 0.032), (0.0, 0.156, 0.068), (-0.30, 0.0, 0.0), bevel=0.003)
-	box("NVGPlate", "metal", (0.028, 0.014, 0.022), (0.0, 0.164, 0.068), (-0.30, 0.0, 0.0), bevel=0.002)
-	spine_pts = [(-0.088, 0.0), (0.072, 0.0), (0.056, 0.016), (-0.076, 0.018)]
-	prism("Spine", "plate2", spine_pts, 0.016, (0.0, -0.012, 0.128), (0.0, 0.0, 0.0), bevel=0.003, axis="X")
-	sculpt_patch("Spine", "plate2", shell_p, 0.14, pol(0.24), PI - 0.10, PI + 0.10, 0.008, cols=4, rows=6, out_push=0.006)
-	sculpt_patch("SpineLight", "dim", shell_p, 0.22, pol(0.30), PI - 0.024, PI + 0.024, 0.003, cols=2, rows=5, out_push=0.013)
+	# The brim: straight and short, thick at its edge.
+	wide = 0.98
+	verts, faces = [], []
+	cols = 26
+	for i in range(cols + 1):
+		a = lerpf(-wide, wide, i / cols)
+		root, _ = hull_point(egg_p, 0.040, a, 0.001)
+		foot, _ = hull_point(egg_p, 0.016, a, 0.001)
+		reach = 0.026 * math.cos(a * 1.35) ** 0.7
+		tip = Vector((foot.x, foot.y, 0.0)) + Vector((math.sin(a) * 0.25, 1.0, 0.0)) * reach
+		verts += [root, Vector((tip.x, tip.y, 0.0245)), Vector((tip.x, tip.y, 0.0145)), foot]
+	for i in range(cols):
+		for s in range(3):
+			faces.append((i * 4 + s, i * 4 + s + 1, i * 4 + 5 + s, i * 4 + 4 + s))
+	faces += [(0, 1, 2, 3), (cols * 4 + 3, cols * 4 + 2, cols * 4 + 1, cols * 4)]
+	plate_shape("Brim", "plate", verts, faces, bevel=0.0012, split_deg=30.0)
 
-	# Deeply recessed tactical panoramic visor + amber telemetry edge
-	vtop = lambda a: pol(lerpf(0.20, 0.14, abs(a) / 1.44))
-	vbot = lambda a: pol(lerpf(-0.28, -0.10, abs(a) / 1.44))
-	sculpt_patch("Glass", "glass", shell_p, vtop, vbot, -1.44, 1.44, 0.005, cols=30, rows=5, out_push=0.002)
-	ltop = lambda a: pol(lerpf(-0.28, -0.10, abs(a) / 1.44) + 0.016)
-	lbot = lambda a: pol(lerpf(-0.28, -0.10, abs(a) / 1.44) - 0.006)
-	sculpt_patch("VisorLight", "visor", shell_p, ltop, lbot, -1.36, 1.36, 0.0035, cols=26, rows=1, out_push=0.006)
-	sculpt_patch("Glint", "glint", shell_p,
-			lambda a: pol(lerpf(0.08, 0.04, abs(a) / 1.0)),
-			lambda a: pol(lerpf(0.062, 0.026, abs(a) / 1.0)), -0.88, 0.36, 0.002, cols=16, rows=1, out_push=0.007)
+	lining("rubber", 0.040, -0.146, -0.108)
+	gaiter()
 
-	# Narrow V-tapered cheek-weld sniper mandible guard
-	sculpt_patch("Guard", "plate2", shell_p,
-			lambda a: pol(lerpf(-0.29, -0.11, abs(a) / 1.50)),
-			lambda a: pol(lerpf(-0.96, -0.58, abs(a) / 1.50)),
-			-1.50, 1.50, 0.009, cols=28, rows=6, out_push=0.005)
-	for k in range(4):
-		box("Vent", "rubber", (0.030 - k * 0.004, 0.008, 0.004), (0.0, 0.168 - k * 0.004, -0.062 - k * 0.010), bevel=0.001)
+	# The visor, sunk in its rubber frame, a plate post at each temple.
+	def visor_f(z, a, out=0.004):
+		return jaw_p(z, a, out, front=0.140)
 
-	# Articulated NVG-mount boom -> multi-lens telescopic rangefinder pod over right eye
-	arm_pts = [Vector((0.014, 0.166, 0.066)), Vector((0.062, 0.184, 0.056)), Vector((0.056, 0.184, 0.034))]
-	tube("Arm", "metal", arm_pts, 0.006, segs=10, sub=4)
-	pod_at = Vector((0.052, 0.182, 0.026))
-	box("Rangefinder", "plate2", (0.048, 0.034, 0.036), pod_at, bevel=0.004)
-	box("RangefinderTrim", "metal", (0.050, 0.012, 0.018), pod_at + Vector((0.0, 0.004, 0.0)), bevel=0.002)
-	l0_at = pod_at + Vector((-0.011, 0.022, 0.005))
-	cyl("Lens0", "metal", 0.013, 0.016, l0_at, (PI * 0.5, 0.0, 0.0), r2=0.015, verts=18, bevel=0.001)
-	cyl("Lens0Glass", "glow", 0.009, 0.018, l0_at, (PI * 0.5, 0.0, 0.0), verts=16)
-	l1_at = pod_at + Vector((0.013, 0.018, 0.006))
-	cyl("Lens1", "glass", 0.008, 0.010, l1_at, (PI * 0.5, 0.0, 0.0), verts=14)
-	l2_at = pod_at + Vector((0.011, 0.019, -0.009))
-	cyl("Lens2", "visor", 0.0055, 0.010, l2_at, (PI * 0.5, 0.0, 0.0), verts=12)
+	vis_top = lambda a: 0.014
+	vis_low = lambda a: -0.045 + 0.012 * bump(a, 0.0, 0.17) + 0.030 * smoothstep(0.55, 1.12, abs(a))
+	sheet("Glass", "glass", visor_f, -1.12, 1.12, vis_top, vis_low, 32, 5, thick=0.0)
+	frame = [(visor_f(vis_top(a) - 0.001, a, 0.0045), Vector((math.sin(a), math.cos(a), 0.0))) for a in np.linspace(-1.12, 1.12, 21)]
+	frame += [(visor_f(vis_low(a), a, 0.0045), Vector((math.sin(a), math.cos(a), 0.0))) for a in np.linspace(1.12, -1.12, 33)]
+	ribbon("VisorEdge", "rubber", frame, 0.009, 0.0045, closed=True)
 
-	# Tactical high-cut comms earcups (tucked neatly into high-cut arch, clear of lamp_at)
-	for side in (-1.0, 1.0):
-		ep, en, _, _ = sculpt_frame(shell_p, pol(-0.16), side * (PI * 0.5 + 0.16), out=0.005)
-		erot = rot_outward(en)
-		cyl("Pod", "plate2", 0.030, 0.018, ep, erot, r2=0.025, verts=16, bevel=0.003)
-		torus("PodRing", "dim", 0.026, 0.0025, ep + en * 0.006, erot, maj_s=18, min_s=8)
-		cyl("PodCap", "metal", 0.018, 0.021, ep, erot, verts=14)
+	def post(side):
+		ring = lambda x0, y0, z0: Vector((side * x0, y0, z0))
+		verts = [ring(0.121, 0.052, 0.030), ring(0.109, 0.088, 0.022), ring(0.118, 0.062, -0.016), ring(0.125, 0.022, -0.020), ring(0.126, 0.012, 0.028)]
+		plate_shape("Post", "plate", verts, [(0, 1, 2, 3, 4)], thick=0.006, bevel=0.001, split_deg=30.0)
 
-	# Twin swept whip tactical antennas off left rear comms module
-	for k, length in enumerate((0.125, 0.085)):
-		ap, _, _, _ = sculpt_frame(shell_p, pol(0.02), -PI * 0.5 - 0.42 - k * 0.22, out=0.006)
-		adir = Vector((-0.14, -0.62, 0.77)).normalized()
-		arot = rot_outward(adir)
-		cyl("AntennaBase", "plate2", 0.0065, 0.018, ap, arot, verts=10)
-		cyl("Antenna", "rubber", 0.0035, length, ap + adir * (length * 0.5), arot, r2=0.002, verts=8)
-		if k == 0:
-			cyl("AntennaTip", "glow", 0.003, 0.010, ap + adir * (length + 0.003), arot, verts=8)
+	both(post)
 
-	# Mk2Trim: sniper brow peak rim + crown spine trace
-	sculpt_patch("Mk2Trim", "trim", shell_p, brow_top, lambda a: brow_top(a) + 0.022, -1.04, 1.04, 0.0035, cols=22, rows=1, out_push=0.019)
-	box("Mk2Trim", "trim", (0.005, 0.12, 0.004), (0.0, -0.012, 0.146), bevel=0.001)
+	# The guard: a ridge over the nose, flat cheeks, a square chin.
+	rows = [
+		[(0.0, 0.158, -0.036), (0.022, 0.155, -0.037), (0.050, 0.140, -0.050), (0.088, 0.105, -0.042), (0.114, 0.050, -0.022), (0.121, 0.010, -0.012)],
+		[(0.0, 0.166, -0.058), (0.024, 0.160, -0.060), (0.052, 0.142, -0.068), (0.086, 0.105, -0.064), (0.110, 0.052, -0.050), (0.119, 0.010, -0.044)],
+		[(0.0, 0.156, -0.112), (0.025, 0.152, -0.112), (0.050, 0.134, -0.112), (0.078, 0.098, -0.106), (0.099, 0.050, -0.094), (0.109, 0.010, -0.086)],
+		[(0.0, 0.140, -0.158), (0.024, 0.136, -0.157), (0.044, 0.120, -0.150), (0.066, 0.090, -0.138), (0.085, 0.048, -0.124), (0.095, 0.010, -0.112)],
+	]
+	loft("Guard", "plate2", rows, around=False, thick=0.006, bevel=0.0012, split_deg=18.0)
+
+	def cheek(side):
+		verts = [Vector((side * x, y, z)) for x, y, z in ((0.123, 0.014, -0.044), (0.090, 0.108, -0.074), (0.060, 0.139, -0.106), (0.053, 0.132, -0.146), (0.071, 0.100, -0.140), (0.108, 0.014, -0.104))]
+		plate_shape("Cheek", "plate2", verts, [(0, 1, 5), (1, 4, 5), (1, 2, 3, 4)], thick=0.009, bevel=0.0014, split_deg=16.0)
+
+	both(cheek)
+	plate_shape("ChinPiece", "plate2", [Vector(q) for q in ((-0.022, 0.1460, -0.146), (0.022, 0.1460, -0.146), (0.028, 0.1400, -0.162), (-0.028, 0.1400, -0.162))],
+			[(0, 1, 2, 3)], thick=0.010, bevel=0.0014)
+
+	# Big flat ear covers, soft-cornered, in a rubber seat.
+	ear = [(-0.076, 0.024), (-0.004, 0.024), (0.016, 0.004), (0.016, -0.070), (-0.002, -0.092), (-0.058, -0.092), (-0.088, -0.066), (-0.088, 0.008)]
+	def ears(side):
+		cy, cz = -0.036, -0.034
+		side_plate("EarSeat", "rubber", [(cy + (y - cy) * 1.08, cz + (z - cz) * 1.07) for y, z in ear], 0.096, 0.123, side, 0.94, lean_z=0.10)
+		side_plate("Ear", "plate2", ear, 0.108, 0.135, side, 0.80, lean_z=0.10)
+
+	both(ears)
+
+	# The optic, folded up along the left of the brow (the lens looks ahead).
+	eye = Vector((-0.064, 0.147, 0.050))
+	box("OpticBody", "plate2", (0.036, 0.036, 0.034), eye - Vector((0.0, 0.008, 0.0)), (0.0, 0.0, 0.10), bevel=0.004)
+	cyl("Optic", "rubber", 0.0155, 0.060, eye - Vector((0.0, 0.002, 0.0)), ALONG, verts=18, bevel=0.0015)
+	cyl("Lens0", "metal", 0.0165, 0.008, eye + Vector((0.0, 0.027, 0.0)), ALONG, verts=20, bevel=0.0012)
+	cyl("LensLight", "visor", 0.0112, 0.002, eye + Vector((0.0, 0.0315, 0.0)), ALONG, verts=18)
+	box("OpticArm", "plate2", (0.034, 0.016, 0.020), (-0.093, 0.118, 0.050), (0.0, 0.0, 0.82), bevel=0.003)
+	cyl("OpticHinge", "metal", 0.010, 0.032, (-0.108, 0.096, 0.049), verts=14, bevel=0.0015)
+	box("OpticFoot", "plate2", (0.014, 0.044, 0.024), (-0.115, 0.070, 0.047), (0.0, 0.0, 0.25), bevel=0.003)
+
+	# The aerial on the left ear, no taller than the shell.
+	cyl("AntennaBase", "plate2", 0.0070, 0.022, (-0.131, -0.030, 0.022), verts=10, bevel=0.001)
+	cyl("Antenna", "rubber", 0.0042, 0.080, (-0.133, -0.034, 0.068), (0.06, 0.03, 0.0), r2=0.0032, verts=8)
+
+	lamp_clamp("rubber", "plate2", 0.040, 0.026, -0.002)
+	box("LampGrip", "plate2", (0.008, 0.024, 0.016), LAMP + Vector((0.0165, -0.002, 0.0)), bevel=0.0015)
+	# The battery over the light bar.
+	at, _ = hull_point(egg_p, -0.026, PI, 0.0)
+	box("Battery", "plate2", (0.086, 0.028, 0.040), at + Vector((0.0, -0.002, 0.0)), (-0.10, 0.0, 0.0), bevel=0.005)
+	bay("rubber", -0.150, -0.072, tall=0.024)
+
+	# Mk2: a light round the brim's root and one down the crown.
+	ribbon("Mk2Trim", "trim", [hull_point(egg_p, 0.046, a) for a in np.linspace(-0.88, 0.62, 21)], 0.0040, 0.0020)
+	ribbon("Mk2Trim", "trim", over_top(egg_p, 0.0, 0.85, -1.05, 24), 0.0040, 0.0020)
 
 
-## ---------------------------------------------------------------- 3. Seeker (Stealth Cyber-Recon)
+## ---------------------------------------------------------------- 3. Seeker ("Listener")
 
 def seeker() -> None:
-	"""Seeker Helmet (scan, intel): stealth-fighter faceted angular battle cowl
-	with flat-crested chine crown, swept-forward pointed brow beak, crisp nape
-	undercut, V-tapered eyeless cyber faceplate with three V-angled glowing
-	phased-array slits, integrated dorsal scan-pulse radar spine + glowing halo
-	fin (`Fin`), louvered ear sensor baffles, and twin swept transceiver blades."""
-	shell_p = battle_profile(
-		r=(0.119, 0.148, 0.146),
-		centre=(0.0, -0.002, 0.002),
-		n_power=3.1,
-		crown_flat=0.020,
-		crown_ridge=0.006,
-		temple_bevel=0.020,
-		brow_jut=0.024,
-		brow_z=0.046,
-		brow_drop=0.012,
-		visor_recess=0.005,
-		cheek_hollow=0.015,
-		chin_taper=0.34,
-		chin_jut=0.020,
-		nape_cut=0.025,
-		rear_bustle=0.016,
-	)
+	"""Seeker Helmet (scan; Caleb's pick, "Listener"): a faceted cowl with a
+	flat plate set in its crown, over a dark glass band from ear to ear with
+	a fine lit line in front, and one blank folded plate for a face. The back
+	is plated shut: a band and a line there read as a second pair of eyes
+	(Caleb)."""
+	ledge = [(0.0, 0.168, 0.029), (0.064, 0.163, 0.029), (0.121, 0.086, 0.029), (0.129, -0.045, 0.029), (0.082, -0.158, 0.029), (0.0, -0.166, 0.029)]
+	shell = [
+		[(0.0, 0.058, 0.139), (0.036, 0.055, 0.139), (0.054, 0.030, 0.139), (0.055, -0.045, 0.139), (0.036, -0.074, 0.139), (0.0, -0.077, 0.139)],
+		[(0.0, 0.117, 0.106), (0.052, 0.114, 0.106), (0.097, 0.062, 0.106), (0.099, -0.045, 0.106), (0.064, -0.129, 0.106), (0.0, -0.134, 0.106)],
+		[(0.0, 0.156, 0.062), (0.061, 0.151, 0.062), (0.116, 0.081, 0.062), (0.123, -0.045, 0.062), (0.079, -0.152, 0.062), (0.0, -0.160, 0.062)],
+		ledge,
+	]
+	loft("Shell", "plate", shell, cap=True, thick=0.004)
+	# The ledge turns under and in, so the band sits in its shadow.
+	loft("Ledge", "plate2", [ledge, [(x * 0.90, y * 0.90, 0.0245) for x, y, _ in ledge]], bevel=0.0)
+	# The crown plate, lying on the crown and folding down over its front.
+	crown = [[(0.0, -0.090, 0.141), (0.030, -0.088, 0.141)], [(0.0, -0.050, 0.1455), (0.040, -0.046, 0.1455)],
+			[(0.0, 0.040, 0.1455), (0.042, 0.036, 0.1455)], [(0.0, 0.076, 0.134), (0.043, 0.074, 0.134)], [(0.0, 0.106, 0.1175), (0.026, 0.104, 0.1175)]]
+	loft("Crown", "plate2", crown, around=False, thick=0.009, bevel=0.0018)
 
-	def edge(a):
-		aa = abs((a + PI) % TAU - PI)
-		return pol(lerpf(0.28, -0.60, smoothstep(0.80, 1.48, aa)))
+	band = lambda z, a, out=0.0: jaw_p(z, a, out + 0.0025, front=0.141, back=0.146)
+	sheet("Band", "glass", band, 0.0, TAU, lambda a: 0.034, lambda a: -0.050, 56, 4, thick=0.0)
+	line = lambda a: (band(0.003, a, 0.0004), Vector((math.sin(a), math.cos(a), 0.0)))
+	ribbon("BandLight", "visor", [line(a) for a in np.linspace(-0.72, 0.72, 21)], 0.0052, 0.0014)
 
-	sculpt_patch("Shell", "plate", shell_p, 0.0, edge, -PI, PI, 0.008, cols=40, rows=11, closed=True)
-	sculpt_patch("Lip", "plate2", shell_p, lambda a: edge(a) - 0.045, edge, -PI, PI, 0.005,
-			cols=40, rows=1, closed=True, out_push=0.004)
+	lining("plate2", -0.030, -0.140, -0.120)
+	gaiter()
 
-	# Pointed stealth brow cowl overhanging the recessed faceplate (clear of lamp_at)
-	sculpt_patch("BrowCowl", "plate2", shell_p, pol(0.50), lambda a: pol(lerpf(0.26, 0.22, abs(a) / 1.08)),
-			-1.08, 1.08, 0.009, cols=24, rows=3, out_push=0.011)
+	# The face: folded down its middle, narrowing to the chin.
+	face = [
+		[(0.0, 0.157, -0.021), (0.062, 0.142, -0.028), (0.117, 0.058, -0.007)],
+		[(0.0, 0.164, -0.074), (0.053, 0.141, -0.080), (0.107, 0.066, -0.064)],
+		[(0.0, 0.158, -0.118), (0.040, 0.137, -0.120), (0.080, 0.083, -0.112)],
+		[(0.0, 0.142, -0.156), (0.026, 0.129, -0.150), (0.054, 0.092, -0.134)],
+	]
+	loft("Face", "plate", face, around=False, thick=0.006, split_deg=17.0)
 
-	# Chiseled V-tapered dark cyber faceplate (rows=16 so it follows visor_recess without bridging over slits)
-	ftop = lambda a: pol(lerpf(0.29, 0.22, abs(a) / 1.34))
-	fbot = lambda a: pol(lerpf(-0.98, -0.66, abs(a) / 1.34))
-	sculpt_patch("Face", "plate2", shell_p, ftop, fbot, -1.34, 1.34, 0.007, cols=26, rows=16, out_push=0.001)
+	def ears(side):
+		plate = [(0.036, -0.008), (-0.092, -0.008), (-0.084, -0.076), (-0.058, -0.093), (0.012, -0.093), (0.034, -0.070)]
+		side_plate("Ear", "plate", plate, 0.108, 0.131, side, 0.86, lean_z=0.10)
 
-	# Three crisp V-angled phased-array glowing sensor slits cleanly spaced below BrowCowl
-	for k in range(3):
-		y = 0.14 - k * 0.105
-		w = 0.96 - k * 0.22
-		vdrop = 0.032 * (1.0 - k * 0.12)
-		t_fn = lambda a, y=y, w=w, vd=vdrop: pol(y - vd * abs(a) / w)
-		b_fn = lambda a, y=y, w=w, vd=vdrop: pol(y - 0.034 - vd * abs(a) / w)
-		sculpt_patch("Glass", "glass", shell_p, t_fn, b_fn, -w, w, 0.007, cols=22, rows=1, out_push=0.009)
-		lt_fn = lambda a, y=y, w=w, vd=vdrop: pol(y - 0.011 - vd * abs(a) / w)
-		lb_fn = lambda a, y=y, w=w, vd=vdrop: pol(y - 0.023 - vd * abs(a) / w)
-		sculpt_patch("SlitLight", "visor", shell_p, lt_fn, lb_fn, -w + 0.08, w - 0.08, 0.007, cols=22, rows=1, out_push=0.012)
+	both(ears)
+	# The back plate, up under the shell's ledge, with a rib down its middle,
+	# and the stepped nape with the light bar.
+	behind("Back", "plate", [
+		[(0.123, -0.046, 0.027), (0.087, -0.143, 0.027), (0.0, -0.159, 0.027)],
+		[(0.121, -0.046, -0.026), (0.088, -0.140, -0.026), (0.0, -0.157, -0.026)],
+		[(0.117, -0.046, -0.066), (0.084, -0.134, -0.066), (0.0, -0.151, -0.066)],
+		[(0.106, -0.046, -0.090), (0.076, -0.118, -0.090), (0.0, -0.136, -0.090)]])
+	behind("Nape", "plate2", [
+		[(0.111, -0.046, -0.084), (0.080, -0.124, -0.084), (0.0, -0.142, -0.084)],
+		[(0.108, -0.046, -0.106), (0.078, -0.119, -0.106), (0.0, -0.137, -0.106)],
+		[(0.094, -0.046, -0.124), (0.066, -0.100, -0.124), (0.0, -0.118, -0.124)]], 0.009)
+	out = Vector((0.0, -1.0, 0.0))
+	ribbon("BackRib", "plate2", [(Vector((0.0, y, z)), out) for y, z in ((-0.159, 0.025), (-0.157, -0.026), (-0.151, -0.066), (-0.145, -0.076))], 0.030, 0.0045)
+	bay("plate2", -0.149, -0.092, tall=0.022)
 
-	# Vertical acoustic breather grille on the chin prow
-	for k in range(5):
-		x = (k - 2) * 0.0105
-		pt, nrm, _, _ = sculpt_frame(shell_p, pol(-0.62), x / 0.13, out=0.010)
-		box("Grille", "rubber", (0.005, 0.009, 0.038), pt, rot_forward(nrm), bevel=0.001)
+	lamp_clamp("plate2", "plate2", 0.050, 0.030, -0.022)
+	cyl("LampTail", "plate2", 0.0185, 0.018, LAMP + Vector((0.0, -0.056, 0.0)), (PI * 0.5, 0.0, 0.0), r2=0.009, verts=14, bevel=0.002)
 
-	# Integrated Dorsal Radar Spine & Pulse-Emitter Fin (`Fin`) along the flat crown
-	crown_z = 0.132
-	spine_prof = [(-0.115, -0.014), (0.092, -0.010), (0.068, 0.014), (-0.105, 0.018)]
-	prism("EmitterSpine", "plate2", spine_prof, 0.044, (0.0, -0.008, crown_z), (0.0, 0.0, 0.0), bevel=0.004, axis="X")
-	cyl("Emitter", "plate2", 0.042, 0.016, (0.0, -0.014, crown_z + 0.014), (0.0, 0.0, 0.0), r2=0.036, verts=22, bevel=0.002)
-	torus("Fin", "glow", 0.034, 0.0045, (0.0, -0.014, crown_z + 0.023), (0.0, 0.0, 0.0), maj_s=22, min_s=8)
-	cyl("Dome", "metal", 0.026, 0.014, (0.0, -0.014, crown_z + 0.022), (0.0, 0.0, 0.0), r2=0.014, verts=18, bevel=0.002)
-	blade_prof = [(-0.088, -0.004), (0.022, 0.0), (0.008, 0.036), (-0.098, 0.028)]
-	prism("EmitterBlade", "plate2", blade_prof, 0.010, (0.0, -0.036, crown_z + 0.018), (0.0, 0.0, 0.0), bevel=0.002, axis="X")
-	box("EmitterBladeGlow", "glow", (0.005, 0.095, 0.004), (0.0, -0.072, crown_z + 0.050), (-0.08, 0.0, 0.0), bevel=0.001)
+	# Mk2: a light round the crown plate and one down each front edge.
+	def edges(side):
+		lines = [(0.0475, 0.034, 0.1405), (0.0475, 0.068, 0.1325)]
+		lines = [(side * 0.046, -0.048, 0.1405)] + [(side * x, y, z) for x, y, z in lines] + [(side * 0.031, 0.110, 0.1125)]
+		ribbon("Mk2Trim", "trim", [(Vector(q), Vector((0.0, 0.25, 1.0)).normalized()) for q in lines], 0.0038, 0.0022)
 
-	# Angular louvered ear sensor baffles (behind lamp_at)
-	for side in (-1.0, 1.0):
-		a_mid = side * 1.72
-		sculpt_patch("EarPlate", "plate2", shell_p, pol(0.14), pol(-0.46), a_mid - 0.34, a_mid + 0.34, 0.009,
-				cols=10, rows=4, out_push=0.006)
-		for k in range(4):
-			y = 0.04 - k * 0.13
-			sculpt_patch("Rib", "rubber", shell_p, pol(y), pol(y - 0.04), a_mid - 0.28, a_mid + 0.28, 0.004,
-					cols=8, rows=1, out_push=0.014)
-
-	# Rear telemetry sensor bar (above vitals bay)
-	sculpt_patch("SensorBar", "plate2", shell_p, pol(0.24), pol(0.10), PI - 0.95, PI + 0.95, 0.009,
-			cols=16, rows=1, out_push=0.006)
-	sculpt_patch("SensorLight", "dim", shell_p, pol(0.19), pol(0.15), PI - 0.78, PI + 0.78, 0.003,
-			cols=14, rows=1, out_push=0.014)
-
-	# Twin swept-back angular transceiver stalks behind temples (clear of lamp_at)
-	for side in (-1.0, 1.0):
-		sp, _, _, _ = sculpt_frame(shell_p, pol(0.32), side * 1.92, out=0.008)
-		box("StalkBase", "plate2", (0.018, 0.036, 0.022), sp, (0.35, 0.0, side * -0.15), bevel=0.003)
-		dir_v = Vector((side * 0.22, -0.78, 0.58)).normalized()
-		cyl("Stalk", "metal", 0.0052, 0.105, sp + dir_v * 0.052, rot_outward(dir_v), r2=0.0036, verts=10)
-		box("StalkTip", "glow", (0.011, 0.014, 0.011), sp + dir_v * 0.106, rot_outward(dir_v), bevel=0.002)
-
-	# Mk2Trim: stealth crown chine conduits
-	for side in (-1.0, 1.0):
-		sculpt_patch("Mk2Trim", "trim", shell_p, 0.22, pol(0.46), side * 0.34, side * 0.40, 0.004, cols=2, rows=6, out_push=0.014)
+	both(edges)
 
 
-## ---------------------------------------------------------------- 4. Warden (Heavy Frontline Assault)
+## ---------------------------------------------------------------- 4. Warden ("Bastion")
 
 def warden() -> None:
-	"""Warden Helmet (threat, assault & exo 'slit'): chiseled heavy frontline
-	battle helmet with flat-crested multi-faceted ballistic dome, heavy
-	overhanging armored `Brow`, deeply recessed V-chevron visor, layered
-	cheek armor sweeping into a forward-jutting mandible prow, 360-degree
-	Threat-Sense micro-camera turrets, dorsal command crest, high-cut bolted
-	ear armor + accessory rails, occipital neck lames, and dual rear batteries."""
-	shell_p = battle_profile(
-		r=(0.123, 0.148, 0.148),
-		centre=(0.0, -0.002, 0.003),
-		n_power=3.3,
-		crown_flat=0.018,
-		crown_ridge=0.006,
-		temple_bevel=0.020,
-		brow_jut=0.026,
-		brow_z=0.042,
-		brow_drop=0.015,
-		visor_recess=0.012,
-		cheek_hollow=0.016,
-		chin_taper=0.28,
-		chin_jut=0.030,
-		nape_cut=0.024,
-		rear_bustle=0.018,
-	)
+	"""Warden Helmet (threat, and an exo's closed helm; Caleb's pick,
+	"Bastion"): thick slabs, a raised ridge from brow to nape, a heavy brow
+	like the front of a bunker over a narrow lit slit, big cheek plates either
+	side of a blunt jaw, thick ear plates with a sensor and two neck plates."""
+	shell = [
+		[(0.0, 0.050, 0.150), (0.036, 0.047, 0.150), (0.054, 0.026, 0.150), (0.054, -0.046, 0.150), (0.036, -0.066, 0.150), (0.0, -0.070, 0.150)],
+		[(0.0, 0.111, 0.121), (0.050, 0.107, 0.121), (0.092, 0.060, 0.121), (0.096, -0.048, 0.121), (0.062, -0.114, 0.121), (0.0, -0.119, 0.121)],
+		[(0.0, 0.156, 0.074), (0.061, 0.146, 0.074), (0.114, 0.082, 0.074), (0.121, -0.048, 0.074), (0.082, -0.143, 0.074), (0.0, -0.160, 0.074)],
+		[(0.0, 0.160, 0.024), (0.064, 0.150, 0.024), (0.119, 0.086, 0.024), (0.126, -0.048, 0.024), (0.086, -0.150, 0.024), (0.0, -0.170, 0.024)],
+	]
+	loft("Shell", "plate", shell, cap=True, thick=0.004)
 
-	def edge(a):
-		aa = abs((a + PI) % TAU - PI)
-		return pol(lerpf(0.20, -0.52, smoothstep(0.86, 1.56, aa)))
+	def ridge(name, marks):
+		pts = [Vector((0.0, y, z)) for y, z in marks]
+		line = []
+		for i, q in enumerate(pts):
+			along = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+			line.append((q, Vector((0.0, -along.z, along.y)) * (1.0 if along.y < 0.0 and False else -1.0)))
+		if line[len(line) // 2][1].z < 0.0:
+			line = [(q, -normal) for q, normal in line]
+		obj = ribbon(name, "plate", line, 0.070, 0.013, sink=0.006)
+		bv = obj.modifiers.new("Bevel", "BEVEL")
+		bv.width = 0.0012
+		bv.segments = 1
+		return obj
 
-	sculpt_patch("Shell", "plate", shell_p, 0.0, edge, -PI, PI, 0.009, cols=36, rows=10, closed=True)
-	sculpt_patch("Brow", "metal", shell_p, lambda a: edge(a) - 0.055, edge, -PI, PI, 0.006,
-			cols=36, rows=1, closed=True, out_push=0.009)
+	ridge("Ridge", [(0.119, 0.114), (0.112, 0.121), (0.050, 0.150), (-0.070, 0.150), (-0.122, 0.121), (-0.160, 0.074), (-0.166, 0.040)])
+	ridge("RidgeFoot", [(0.160, 0.066), (0.156, 0.074), (0.1205, 0.1125)])
 
-	# Forward-jutting armored mandible prow
-	ftop = lambda a: pol(lerpf(0.18, 0.06, abs(a) / 1.48))
-	fbot = lambda a: pol(lerpf(-0.96, -0.60, abs(a) / 1.48))
-	sculpt_patch("Face", "plate2", shell_p, ftop, fbot, -1.48, 1.48, 0.010, cols=22, rows=7, out_push=0.004)
+	# The brow: 2 cm thick from temple to temple, its underside cut back.
+	brow = [
+		[(0.0, 0.156, 0.080), (0.062, 0.146, 0.080), (0.114, 0.084, 0.080), (0.121, 0.022, 0.080)],
+		[(0.0, 0.178, 0.069), (0.068, 0.171, 0.069), (0.127, 0.093, 0.069), (0.132, 0.022, 0.069)],
+		[(0.0, 0.183, 0.026), (0.070, 0.175, 0.026), (0.129, 0.095, 0.026), (0.134, 0.022, 0.026)],
+		[(0.0, 0.174, 0.013), (0.067, 0.167, 0.013), (0.124, 0.090, 0.013), (0.128, 0.022, 0.013)],
+		[(0.0, 0.140, 0.014), (0.056, 0.130, 0.014), (0.106, 0.074, 0.014), (0.112, 0.022, 0.014)],
+	]
+	loft("Brow", "plate", brow, around=False, ends=True, bevel=0.0022)
 
-	# Fierce recessed chevron visor slit
-	vtop = lambda a: pol(0.09 - 0.065 * (1.0 - abs(a) / 1.06) + 0.030)
-	vbot = lambda a: pol(0.09 - 0.065 * (1.0 - abs(a) / 1.06) - 0.030)
-	sculpt_patch("Glass", "glass", shell_p, vtop, vbot, -1.06, 1.06, 0.011, cols=22, rows=1, out_push=0.006)
-	ltop = lambda a: pol(0.09 - 0.065 * (1.0 - abs(a) / 0.96) + 0.008)
-	lbot = lambda a: pol(0.09 - 0.065 * (1.0 - abs(a) / 0.96) - 0.008)
-	sculpt_patch("VisorLight", "visor", shell_p, ltop, lbot, -0.96, 0.96, 0.011, cols=20, rows=1, out_push=0.008)
+	lining("rubber", 0.030, -0.140, -0.130, taper=0.26)
+	gaiter()
+	slit = lambda z, a, out=0.0: jaw_p(z, a, out + 0.004, front=0.140)
+	sheet("Glass", "glass", slit, -1.10, 1.10, lambda a: 0.018, lambda a: -0.040, 30, 3, thick=0.0)
+	ribbon("SlitLight", "visor", [(slit(-0.006 + 0.005 * abs(a), a, 0.0004), Vector((math.sin(a), math.cos(a), 0.0))) for a in np.linspace(-0.80, 0.80, 21)], 0.0050, 0.0014)
 
-	# Layered heavy cheek armor + angled intake slots
-	for side in (-1.0, 1.0):
-		a_from, a_to = (0.48, 1.72) if side > 0 else (-1.72, -0.48)
-		ctop = lambda a: pol(-0.14)
-		cbot = lambda a: pol(lerpf(-0.92, -0.60, abs(abs(a) - 0.48) / 1.24))
-		sculpt_patch("Cheek", "plate", shell_p, ctop, cbot, a_from, a_to, 0.010, cols=10, rows=4, out_push=0.012)
-		for k in range(3):
-			box("Slot", "rubber", (0.032, 0.007, 0.006), (side * 0.060, 0.148, -0.078 - k * 0.014), (0.0, 0.0, -side * 0.70), bevel=0.001)
+	# The jaw: a blunt block down the middle, its shoulders up under the eyes.
+	jaw = [
+		[(0.0, 0.158, -0.036), (0.032, 0.156, -0.036), (0.046, 0.148, -0.027), (0.094, 0.104, -0.018), (0.121, 0.050, -0.006), (0.126, 0.024, -0.002)],
+		[(0.0, 0.168, -0.048), (0.034, 0.165, -0.048), (0.052, 0.150, -0.046), (0.096, 0.106, -0.042), (0.121, 0.050, -0.036), (0.126, 0.024, -0.034)],
+		[(0.0, 0.166, -0.104), (0.036, 0.162, -0.104), (0.052, 0.146, -0.104), (0.082, 0.102, -0.100), (0.108, 0.050, -0.092), (0.114, 0.024, -0.088)],
+		[(0.0, 0.146, -0.166), (0.026, 0.143, -0.165), (0.044, 0.128, -0.156), (0.066, 0.092, -0.140), (0.090, 0.050, -0.122), (0.098, 0.024, -0.116)],
+	]
+	loft("Jaw", "plate", jaw, around=False, thick=0.006, split_deg=17.0)
 
-		# 360-degree Threat-Sense micro-camera pods (clear of seam & lamp_at)
-		for az, el in [(side * 0.94, 0.34), (side * 1.98, 0.25), (side * 2.58, 0.28)]:
-			ep, en, _, _ = sculpt_frame(shell_p, pol(el), az, out=0.011)
-			cyl("SensorEye", "plate2", 0.0105, 0.012, ep, rot_outward(en), r2=0.009, verts=12, bevel=0.0015)
-			cyl("SensorLight", "glow", 0.0068, 0.014, ep, rot_outward(en), verts=10)
+	def cheeks(side):
+		q = lambda x, y, z: Vector((side * x, y, z))
+		verts = [q(0.133, 0.014, -0.026), q(0.084, 0.142, -0.066), q(0.056, 0.163, -0.078), q(0.047, 0.152, -0.152), q(0.072, 0.128, -0.156), q(0.115, 0.012, -0.110)]
+		plate_shape("Cheek", "plate", verts, [(0, 1, 4, 5), (1, 2, 3, 4)], thick=0.014, bevel=0.0022, split_deg=12.0)
+		# The air slot in the cheek's front face.
+		mid = (verts[1] + verts[2] + verts[3] + verts[4]) * 0.25
+		normal = (verts[2] - verts[1]).cross(verts[3] - verts[2]).normalized()
+		normal *= 1.0 if normal.y > 0.0 else -1.0
+		down = ((verts[3] + verts[4]) - (verts[1] + verts[2])).normalized()
+		turn = rot_forward(normal, -down)
+		box("SlotRim", "plate2", (0.017, 0.005, 0.056), mid, turn, bevel=0.0012)
+		box("Slot", "rubber", (0.009, 0.007, 0.046), mid, turn, bevel=0.0008)
+		# The ear plate and its sensor.
+		ear = [(-0.062, 0.058), (0.006, 0.058), (0.020, 0.036), (0.016, -0.050), (0.004, -0.108), (-0.040, -0.108), (-0.096, -0.034), (-0.096, 0.024)]
+		side_plate("Ear", "plate", ear, 0.104, 0.147, side, 0.80, lean_z=0.09, bevel=0.0022)
+		at = Vector((side * 0.1475, -0.036, -0.002))
+		cyl("SensorSeat", "plate2", 0.0150, 0.006, at, (0.0, side * PI * 0.5, 0.0), verts=18, bevel=0.001)
+		cyl("Sensor", "visor", 0.0088, 0.009, at, (0.0, side * PI * 0.5, 0.0), verts=16, bevel=0.0015)
 
-		# Swept-back armored temple blade
-		bp, _, _, _ = sculpt_frame(shell_p, pol(0.48), side * 1.78, out=0.010)
-		blade_pts = [(0.0, 0.0), (0.022, 0.0), (-0.065, 0.052), (-0.088, 0.046), (-0.028, 0.005)]
-		prism("Blade", "plate2", blade_pts, 0.008, bp, (0.0, 0.0, side * -0.15), bevel=0.0015, axis="X")
-		edge_pts = [(-0.028, 0.005), (-0.088, 0.046), (-0.082, 0.040), (-0.024, 0.002)]
-		prism("BladeEdge", "dim", edge_pts, 0.009, bp, (0.0, 0.0, side * -0.15), bevel=0.0008, axis="X")
+	both(cheeks)
 
-	# Two-tier occipital neck guard lames
-	for k in range(2):
-		sculpt_patch("NeckLame", "plate2" if k else "plate", shell_p,
-				pol(-0.50 - k * 0.18), pol(-0.72 - k * 0.18), PI - 1.50, PI + 1.50, 0.009,
-				cols=18, rows=2, out_push=0.010 + k * 0.006)
+	# Behind: a heavy band, and two neck plates, the light bar between them.
+	behind("BackBand", "plate", [
+		[(0.122, -0.060, 0.044), (0.080, -0.157, 0.044), (0.0, -0.166, 0.044)],
+		[(0.131, -0.060, 0.032), (0.086, -0.168, 0.032), (0.0, -0.177, 0.032)],
+		[(0.129, -0.060, -0.012), (0.084, -0.165, -0.012), (0.0, -0.174, -0.012)],
+		[(0.117, -0.060, -0.030), (0.077, -0.149, -0.030), (0.0, -0.158, -0.030)]], 0.010)
+	behind("NeckPlate", "plate2", [
+		[(0.117, -0.056, -0.022), (0.080, -0.142, -0.022), (0.0, -0.152, -0.022)],
+		[(0.112, -0.056, -0.074), (0.076, -0.134, -0.074), (0.0, -0.142, -0.074)]], 0.006)
+	behind("NeckPlate", "plate", [
+		[(0.114, -0.054, -0.070), (0.078, -0.139, -0.070), (0.0, -0.148, -0.070)],
+		[(0.111, -0.054, -0.100), (0.075, -0.135, -0.100), (0.0, -0.144, -0.100)],
+		[(0.100, -0.050, -0.124), (0.066, -0.112, -0.124), (0.0, -0.120, -0.124)]], 0.008)
+	bay("plate2", -0.156, -0.084, tall=0.024)
 
-	# Low angular dorsal command crest on flat-crested crown
-	crest_pts = [(-0.095, 0.0), (0.090, 0.0), (0.075, 0.024), (-0.080, 0.026)]
-	prism("Crest", "plate2", crest_pts, 0.016, (0.0, -0.004, 0.138), (0.0, 0.0, 0.0), bevel=0.003, axis="X")
-	box("CrestLight", "dim", (0.010, 0.13, 0.005), (0.0, -0.008, 0.162), bevel=0.001)
+	lamp_clamp("rubber", "plate2", 0.022, 0.022, 0.0)
 
-	# Panel seams, bolted ear armor + slotted accessory rails (below lamp_at), rear plate & batteries
-	for a in (-2.35, -0.80, 0.80, 2.35):
-		sculpt_patch("Seam", "rubber", shell_p, pol(0.92), lambda x: edge(x) - 0.06, a - 0.018, a + 0.018, 0.0035,
-				cols=2, rows=8, out_push=0.009)
-	for side in (-1.0, 1.0):
-		af, at = (side * 1.38, 2.12) if side > 0 else (-2.12, -1.38)
-		sculpt_patch("EarArmor", "plate2", shell_p, pol(0.14), pol(-0.46), af, at, 0.009, cols=10, rows=4, out_push=0.009)
-		rail_at = Vector((side * 0.128, -0.024, 0.018))
-		box("Rail", "plate2", (0.012, 0.115, 0.016), rail_at, (-0.08, 0.0, 0.0), bevel=0.002)
-		for k in range(4):
-			box("RailSlot", "metal", (0.006, 0.008, 0.018), rail_at + Vector((side * 0.005, -0.042 + k * 0.028, 0.0)),
-					(-0.08, 0.0, 0.0), bevel=0.001)
-		bp, bn, _, _ = sculpt_frame(shell_p, pol(-0.24), PI + side * 1.05, out=0.016)
-		brot = rot_forward(bn)
-		box("Battery", "plate2", (0.030, 0.020, 0.050), bp, brot, bevel=0.004)
-		box("BatteryCap", "metal", (0.022, 0.022, 0.007), bp + Vector((0.0, 0.0, 0.025)), brot, bevel=0.001)
-		box("BatteryLight", "dim", (0.005, 0.004, 0.025), bp + bn * 0.011, brot, bevel=0.0005)
+	# Mk2: a light down each side of the ridge.
+	def trims(side):
+		marks = [(0.122, 0.112), (0.112, 0.121), (0.050, 0.150), (-0.070, 0.150), (-0.122, 0.121), (-0.158, 0.076)]
+		up = [Vector((0.0, 0.7, 0.7)), Vector((0.0, 0.6, 0.8)), Vector((0.0, 0.2, 1.0)), Vector((0.0, -0.2, 1.0)), Vector((0.0, -0.6, 0.8)), Vector((0.0, -0.8, 0.6))]
+		ribbon("Mk2Trim", "trim", [(Vector((side * 0.0385, y - (0.002 if y > 0.1 else 0.0), z)), n.normalized()) for (y, z), n in zip(marks, up)], 0.0042, 0.0050)
 
-	sculpt_patch("RearPlate", "plate2", shell_p, pol(0.64), pol(0.16), PI - 0.72, PI + 0.72, 0.009,
-			cols=10, rows=3, out_push=0.009)
-	for a in (PI - 0.56, PI + 0.56):
-		for p_b in (pol(0.54), pol(0.24)):
-			bp, bn, _, _ = sculpt_frame(shell_p, p_b, a, out=0.018)
-			cyl("Bolt", "metal", 0.005, 0.006, bp, rot_outward(bn), verts=8)
-	sculpt_patch("Patch", "fabric", shell_p, pol(0.86), pol(0.68), PI - 0.38, PI + 0.38, 0.005,
-			cols=8, rows=2, out_push=0.009)
-	box("Strobe", "plate2", (0.028, 0.032, 0.015), (0.0, -0.095, 0.130), (-0.40, 0.0, 0.0), bevel=0.004)
-	box("StrobeLight", "dim", (0.015, 0.018, 0.005), (0.0, -0.099, 0.138), (-0.40, 0.0, 0.0), bevel=0.001)
-
-	# Mk2Trim: glowing command chevron along upper brow ridge + twin channels flanking crest
-	sculpt_patch("Mk2Trim", "trim", shell_p, pol(0.35), pol(0.32), -0.96, 0.96, 0.004,
-			cols=22, rows=1, out_push=0.013)
-	for side in (-1.0, 1.0):
-		box("Mk2Trim", "trim", (0.005, 0.13, 0.005), (side * 0.013, -0.004, 0.156), bevel=0.001)
+	both(trims)
 
 
-## ---------------------------------------------------------------- 5. Ember (Thermal Hunter Battle Mask)
+## ---------------------------------------------------------------- 5. Ember ("Cold Eye")
 
 def ember() -> None:
-	"""Ember Helmet (thermal): angular ceramic thermal-hunter battle helmet with
-	flat-crested armored crown, triple swept dorsal radiator fins, overhanging
-	ceramic brow hood, deeply recessed V-tapered dark faceplate with sharp dark
-	visor slit, chamfered octagonal central IR thermal camera (`Lens`) flanked
-	by angry slanted thermal eyes, V-tapered respirator snout with corrugated
-	coolant hoses tucked along hollowed jawline, louvered ear heat-sinks, and
-	rear thermal exhaust."""
-	shell_p = battle_profile(
-		r=(0.120, 0.146, 0.145),
-		centre=(0.0, -0.002, 0.003),
-		n_power=2.9,
-		crown_flat=0.020,
-		temple_bevel=0.018,
-		brow_jut=0.028,
-		brow_z=0.044,
-		brow_drop=0.016,
-		visor_recess=0.012,
-		cheek_hollow=0.020,
-		chin_taper=0.35,
-		chin_jut=0.028,
-		nape_cut=0.025,
-		rear_bustle=0.016,
-	)
+	"""Ember Helmet (thermal; Caleb's pick, "Cold Eye"): pale ceramic in three
+	long pieces with two dark cooling channels between them, one big amber
+	thermal lens over the right eye and a plain pane over the left, a breathing
+	mask with two short hoses, three heat vents behind and a knitted collar."""
 
-	def edge(a):
-		aa = abs((a + PI) % TAU - PI)
-		return pol(lerpf(0.28, -0.54, smoothstep(0.74, 1.48, aa)))
+	def core_p(p, a):
+		d = Vector((math.sin(p) * math.sin(a), math.sin(p) * math.cos(a), math.cos(p)))
+		n = 2.25
+		k = 1.0 / (abs(d.x) ** n + abs(d.y) ** n + abs(d.z) ** n) ** (1.0 / n)
+		pt = Vector((d.x * 0.119, d.y * 0.147, d.z * 0.139)) * k + Vector((0.0, -0.003, 0.001))
+		if pt.z < -0.03:
+			pt.y += 0.012 * max(0.0, -math.cos(a)) * smoothstep(-0.03, -0.09, pt.z)
+		return min_hood_clear(pt)
 
-	sculpt_patch("Shell", "plate", shell_p, 0.0, edge, -PI, PI, 0.009, cols=40, rows=11, closed=True)
-	sculpt_patch("Lip", "plate2", shell_p, lambda a: edge(a) - 0.045, edge, -PI, PI, 0.005,
-			cols=40, rows=1, closed=True, out_push=0.004)
+	# The dark core shows in the channels.
+	sculpt_patch("Core", "rubber", core_p, 0.0, lambda a: on_hull(core_p, lerpf(-0.076, 0.016, smoothstep(-0.2, 0.5, math.cos(a))), a),
+			-PI, PI, 0.0, cols=48, rows=16, closed=True, split_deg=60.0)
 
-	# Overhanging angular ceramic brow hood (clear of lamp_at)
-	sculpt_patch("BrowCowl", "plate", shell_p, pol(0.50), lambda a: pol(lerpf(0.22, 0.18, abs(a) / 1.08)),
-			-1.08, 1.08, 0.010, cols=22, rows=3, out_push=0.011)
-	sculpt_patch("BrowRim", "plate2", shell_p, lambda a: pol(lerpf(0.22, 0.18, abs(a) / 1.08)),
-			lambda a: pol(lerpf(0.18, 0.14, abs(a) / 1.08)), -1.08, 1.08, 0.011, cols=22, rows=1, out_push=0.011)
+	# The middle piece, brow to nape, thick, its brow stepping out.
+	def strip(x_of, out_of, t0, t1, n, name, mat):
+		verts, faces = [], []
+		cols = 8
+		for i in range(n + 1):
+			t = lerpf(t0, t1, i / n)
+			half = x_of(t)
+			row = []
+			for j in range(cols + 1):
+				x = lerpf(-half, half, j / cols)
+				# On the hull straight over (x, t), found by its share of the width.
+				d = Vector((x / 0.119, math.sin(t), math.cos(t)))
+				d.normalize()
+				pt, normal, _, _ = sculpt_frame(core_p, math.acos(max(-1.0, min(1.0, d.z))), math.atan2(d.x, d.y))
+				pt.x = x
+				row.append((pt, normal))
+			rim = [(row[0][0], row[0][1], -0.002)] + [(q, m, out_of(t)) for q, m in row] + [(row[-1][0], row[-1][1], -0.002)]
+			verts += [q + m * out for q, m, out in rim]
+		w = cols + 3
+		faces = [(i * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j) for i in range(n) for j in range(w - 1)]
+		faces += [tuple(range(w)), tuple(range(n * w, n * w + w))[::-1]]
+		return plate_shape(name, mat, verts, faces, bevel=0.0018, split_deg=28.0)
 
-	# Recessed V-tapered dark ballistic faceplate + fierce angular IR visor slit
-	ftop = lambda a: pol(lerpf(0.28, 0.18, abs(a) / 1.22))
-	fbot = lambda a: pol(lerpf(-0.96, -0.62, abs(a) / 1.22))
-	sculpt_patch("Mask", "plate2", shell_p, ftop, fbot, -1.22, 1.22, 0.008, cols=28, rows=8, out_push=0.002)
+	strip(lambda t: 0.058 - 0.004 * abs(t), lambda t: 0.0120 + 0.0060 * smoothstep(1.02, 1.22, t), 1.50, -2.02, 40, "Spine", "plate")
 
-	vtop = lambda a: pol(0.12 - 0.04 * abs(a) / 1.04)
-	vbot = lambda a: pol(0.02 - 0.02 * abs(a) / 1.04)
-	sculpt_patch("Glass", "glass", shell_p, vtop, vbot, -1.04, 1.04, 0.008, cols=22, rows=2, out_push=0.005)
+	# The side pieces: up to the channel, down to the ear, round the temple.
+	def flank(side):
+		verts, faces = [], []
+		cols, rows = 30, 12
+		def at(a, share):
+			x_top = 0.076
+			lo_z = lerpf(-0.070, 0.018, smoothstep(-0.10, 0.62, math.cos(a)))
+			p_hi = on_hull(core_p, lo_z, a)
+			# Up to where the hull comes in to the channel's edge.
+			lo, hi = 0.02, p_hi
+			for _ in range(22):
+				mid = (lo + hi) * 0.5
+				if abs(core_p(mid, a).x) < x_top:
+					lo = mid
+				else:
+					hi = mid
+			return sculpt_frame(core_p, lerpf(hi, p_hi, share), a)
+		a0, a1 = 0.60, 2.55
+		for i in range(cols + 1):
+			a = side * lerpf(a0, a1, i / cols)
+			line = [at(a, j / rows) for j in range(rows + 1)]
+			end = min(i, cols - i)
+			out = 0.0085 if end > 0 else -0.001
+			verts.append(line[0][0] - line[0][1] * 0.001)
+			verts += [q + m * out for q, m, _, _ in line]
+			verts.append(line[-1][0] - line[-1][1] * 0.001)
+		w = rows + 3
+		faces = [(i * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j) for i in range(cols) for j in range(w - 1)]
+		plate_shape("Shell", "plate", verts, faces, bevel=0.0, split_deg=32.0, outward=(0.0, 0.0, -0.01))
+		ear = [(-0.078, 0.022), (-0.052, 0.034), (0.010, 0.034), (0.042, -0.040), (0.012, -0.074), (-0.056, -0.074), (-0.082, -0.040)]
+		side_plate("Ear", "plate", ear, 0.104, 0.136, side, 0.80, lean_z=0.08, bevel=0.0022)
+		# The cheek plate from the ear to the mask, and a dark duct under it.
+		q = lambda x, y, z: Vector((side * x, y, z))
+		verts = [q(0.128, 0.026, -0.010), q(0.121, 0.062, -0.010), q(0.099, 0.108, -0.040), q(0.066, 0.143, -0.060), q(0.054, 0.148, -0.084), q(0.088, 0.110, -0.080), q(0.120, 0.034, -0.052)]
+		plate_shape("Cheek", "plate", verts, [(0, 1, 2, 6), (2, 5, 6), (2, 3, 4, 5)], thick=0.009, bevel=0.0018, split_deg=14.0)
+		verts = [q(0.119, 0.030, -0.044), q(0.088, 0.106, -0.074), q(0.056, 0.140, -0.080), q(0.050, 0.138, -0.140), q(0.074, 0.100, -0.132), q(0.103, 0.030, -0.104)]
+		plate_shape("Duct", "plate2", verts, [(0, 1, 4, 5), (1, 2, 3, 4)], thick=0.006, bevel=0.0014, split_deg=14.0)
+		# The hose, half sunk along the jaw between its two ends.
+		run = [q(0.116, 0.030, -0.078), q(0.112, 0.062, -0.104), q(0.090, 0.104, -0.123), q(0.062, 0.136, -0.122)]
+		tube("Hose", "rubber", run, 0.0125, segs=10, sub=5)
+		way = (run[1] - run[0]).normalized()
+		cyl("HoseEnd", "plate2", 0.0165, 0.032, run[0] + way * 0.004, rot_outward(way), r2=0.0150, verts=14, bevel=0.002)
+		way = (run[3] - run[2]).normalized()
+		cyl("HoseEnd", "plate", 0.0165, 0.020, run[3] - way * 0.002, rot_outward(way), verts=14, bevel=0.003)
 
-	# Chamfered octagonal armored central IR thermal camera (`Lens`) + slanted flanking thermal eyes
-	lens_pt, lens_nrm, _, _ = sculpt_frame(shell_p, pol(0.075), 0.0, out=0.028)
-	lrot = rot_forward(lens_nrm)
-	box("LensHousing", "plate2", (0.062, 0.022, 0.052), lens_pt, lrot, bevel=0.010)
-	cyl("LensRing", "metal", 0.022, 0.026, lens_pt + lens_nrm * 0.002, rot_outward(lens_nrm), r2=0.019, verts=16)
-	cyl("Lens", "glass", 0.017, 0.028, lens_pt + lens_nrm * 0.003, rot_outward(lens_nrm), verts=16)
-	cyl("LensEye", "glow", 0.0075, 0.030, lens_pt + lens_nrm * 0.003, rot_outward(lens_nrm), verts=12)
-	for side in (-1.0, 1.0):
-		dp, dn, _, _ = sculpt_frame(shell_p, pol(0.065), side * 0.44, out=0.016)
-		box("Diode", "glow", (0.024, 0.008, 0.008), dp, (0.0, side * -0.18, side * -0.35), bevel=0.001)
+	both(flank)
 
-	# Chiseled V-tapered rebreather snout + corrugated coolant hoses tucked along jawline
-	sn_pt, sn_nrm, _, _ = sculpt_frame(shell_p, pol(-0.62), 0.0, out=0.030)
-	sn_rot = (-0.32, 0.0, 0.0)
-	box("Snout", "plate", (0.056, 0.038, 0.044), sn_pt, sn_rot, bevel=0.007)
-	box("SnoutTrim", "plate2", (0.044, 0.014, 0.036), sn_pt + Vector((0.0, 0.018, -0.004)), sn_rot, bevel=0.003)
-	for k in range(3):
-		box("SnoutVent", "dim", (0.034, 0.006, 0.004), sn_pt + Vector((0.0, 0.024, -0.010 + k * 0.009)), sn_rot, bevel=0.001)
+	# Under the brow: the dark socket, the pane on the left, the lens on the right.
+	lining("rubber", 0.030, -0.128, -0.096)
+	pane = lambda z, a: jaw_p(z, a, 0.0060, front=0.140)
+	pane_low = lambda a: -0.046 + 0.018 * smoothstep(0.55, 1.05, abs(a)) + 0.016 * bump(a, 0.0, 0.20)
+	sheet("Glass", "glass", pane, -1.02, 1.02, lambda a: 0.018, pane_low, 28, 4, thick=0.0)
+	rim = [(pane(0.012, a), Vector((math.sin(a), math.cos(a), 0.0))) for a in np.linspace(-1.02, 1.02, 19)]
+	rim += [(pane(pane_low(a), a), Vector((math.sin(a), math.cos(a), 0.0))) for a in np.linspace(1.02, -1.02, 25)]
+	ribbon("PaneRim", "plate2", rim, 0.009, 0.0040, closed=True)
+	way = Vector((0.10, 0.99, 0.0)).normalized()
+	eye = Vector((0.053, 0.150, -0.006))
+	turn = rot_outward(way)
+	cyl("LensMount", "plate2", 0.040, 0.044, eye - way * 0.018, turn, verts=28, bevel=0.003)
+	cyl("Lens", "plate2", 0.0375, 0.018, eye + way * 0.008, turn, r2=0.0345, verts=28, bevel=0.0018)
+	torus("LensRing", "rubber", 0.0305, 0.0045, eye + way * 0.0165, turn, maj_s=28, min_s=6)
+	cyl("LensGlass", "lens", 0.0290, 0.003, eye + way * 0.0165, turn, verts=26)
+	torus("LensGlow", "dim", 0.0125, 0.0011, eye + way * 0.0178, turn, maj_s=24, min_s=4)
+	box("LensArm", "plate2", (0.030, 0.018, 0.026), (0.093, 0.114, -0.004), (0.0, 0.0, -0.85), bevel=0.004)
 
-	for side in (-1.0, 1.0):
-		p1 = sn_pt + Vector((side * 0.024, -0.010, -0.004))
-		p2, _, _, _ = sculpt_frame(shell_p, pol(-0.64), side * 1.15, out=0.018)
-		p3, _, _, _ = sculpt_frame(shell_p, pol(-0.54), side * 1.95, out=0.018)
-		p4, _, _, _ = sculpt_frame(shell_p, pol(-0.42), side * 2.40, out=0.016)
-		tube("Hose", "rubber", [p1, p2, p3, p4], 0.008, segs=10, sub=4, ribbed=True)
-		cyl("HoseCollar", "metal", 0.0105, 0.014, p4, rot_outward((p4 - p3).normalized()), verts=10)
+	# The breathing mask: a ridge down the nose, cheekbones, a blunt chin.
+	mask = [
+		[(0.0, 0.160, -0.022), (0.014, 0.156, -0.024), (0.026, 0.148, -0.038), (0.044, 0.143, -0.052)],
+		[(0.0, 0.176, -0.056), (0.022, 0.172, -0.056), (0.046, 0.150, -0.062), (0.064, 0.138, -0.064)],
+		[(0.0, 0.180, -0.068), (0.026, 0.175, -0.068), (0.045, 0.151, -0.082), (0.058, 0.136, -0.086)],
+		[(0.0, 0.170, -0.112), (0.025, 0.165, -0.112), (0.040, 0.148, -0.114), (0.052, 0.130, -0.114)],
+		[(0.0, 0.150, -0.160), (0.022, 0.146, -0.158), (0.034, 0.134, -0.152), (0.044, 0.116, -0.144)],
+	]
+	loft("Mask", "plate2", mask, around=False, thick=0.006, split_deg=12.0)
+	both(lambda side: box("Vent", "rubber", (0.0032, 0.006, 0.017), (side * 0.0205, 0.1665, -0.106), (0.18, 0.0, -side * 0.18), bevel=0.0008))
+	line = [Vector((x, y, z)) for x, y, z in ((-0.020, 0.1765, -0.078), (-0.014, 0.1800, -0.070), (0.014, 0.1800, -0.070), (0.020, 0.1765, -0.078))]
+	ribbon("MaskLine", "rubber", [(q, Vector((0.0, 1.0, 0.1)).normalized()) for q in line], 0.0040, 0.0010)
+	plate_shape("ChinPiece", "plate2", [Vector(q) for q in ((-0.016, 0.161, -0.140), (0.016, 0.161, -0.140), (0.022, 0.151, -0.163), (-0.022, 0.151, -0.163))],
+			[(0, 1, 2, 3)], thick=0.010, bevel=0.0014)
 
-	# Triple swept dorsal radiator cooling fins along flat-crested crown
-	fin_prof = [(-0.095, -0.012), (0.088, -0.012), (0.068, 0.038), (-0.088, 0.030)]
-	for idx, x in enumerate((-0.036, 0.0, 0.036)):
-		scale_z = 1.0 if x == 0.0 else 0.78
-		prof = [(px, pz * scale_z) for px, pz in fin_prof]
-		z_base = 0.132 if x == 0.0 else 0.125
-		prism("CrownFin", "plate2", prof, 0.009, (x, -0.008, z_base), (0.0, 0.0, 0.0), bevel=0.002, axis="X")
-		if idx < 2:
-			box("CrownGlow", "glow", (0.006, 0.135, 0.005), (x + 0.018, -0.008, z_base + 0.004), bevel=0.001)
+	# Behind: three hooded vents, lit deep inside, and the base with the light bar.
+	for z in (0.050, 0.018, -0.014):
+		pt, normal = hull_point(core_p, z, PI, 0.0135)
+		turn = rot_forward(normal)
+		box("BackVent", "rubber", (0.084, 0.004, 0.015), pt, turn, bevel=0.0012)
+		box("BackGlow", "dim", (0.068, 0.0045, 0.0032), pt + turn.to_matrix() @ Vector((0.0, 0.0006, -0.0030)), turn, bevel=0.0)
+		box("BackHood", "plate", (0.092, 0.010, 0.005), pt + turn.to_matrix() @ Vector((0.0, 0.0, 0.0095)), turn, bevel=0.0022)
+	rows = [[(-x, y, z) for x, y, z in ring] + [(x, y, z) for x, y, z in ring[-2::-1]] for ring in (
+		[(0.121, 0.020, -0.056), (0.116, -0.060, -0.058), (0.080, -0.134, -0.060), (0.0, -0.158, -0.060)],
+		[(0.116, 0.020, -0.092), (0.110, -0.060, -0.090), (0.076, -0.124, -0.092), (0.0, -0.146, -0.092)],
+		[(0.106, 0.020, -0.108), (0.098, -0.060, -0.106), (0.066, -0.110, -0.106), (0.0, -0.128, -0.106)])]
+	plate_shape("Base", "plate2", [Vector(q) for row in rows for q in row],
+			[(j * 7 + i, j * 7 + i + 1, j * 7 + i + 8, j * 7 + i + 7) for j in range(2) for i in range(6)], thick=0.006, split_deg=30.0)
+	bay("plate2", -0.156, -0.078, tall=0.022)
 
-	# Louvered glowing ear heat-sink arrays (tucked in cheek recesses, clear of lamp_at & hood)
-	for side in (-1.0, 1.0):
-		sp, sn, _, _ = sculpt_frame(shell_p, pol(-0.14), side * (PI * 0.5 + 0.22), out=0.016)
-		srot = rot_outward(sn)
-		box("SinkHousing", "plate2", (0.068, 0.052, 0.012), sp, srot, bevel=0.002)
-		box("SinkGlow", "glow", (0.058, 0.040, 0.014), sp + sn * 0.002, srot, bevel=0.001)
-		for k in range(4):
-			box("Sink", "metal", (0.006, 0.046, 0.018), sp + Vector((0.0, -0.020 + k * 0.0135, 0.0)) + sn * 0.007,
-					srot, bevel=0.001)
+	# The knitted collar.
+	verts, faces = [], []
+	cols = 72
+	rings = [(-0.094, 0.103, 0.122), (-0.108, 0.0985, 0.118), (-0.130, 0.0900, 0.109), (-0.144, 0.0850, 0.102), (-0.152, 0.071, 0.084)]
+	for k, (z, rx, ry) in enumerate(rings):
+		for i in range(cols):
+			a = TAU * i / cols
+			rib = 0.0016 * (1.0 if i % 2 else -1.0) if 0 < k < 4 else 0.0
+			verts.append(Vector((math.sin(a) * (rx + rib), math.cos(a) * (ry + rib) + 0.002, z - 0.020 * max(0.0, math.cos(a)))))
+	faces = [(j * cols + i, j * cols + (i + 1) % cols, (j + 1) * cols + (i + 1) % cols, (j + 1) * cols + i) for j in range(len(rings) - 1) for i in range(cols)]
+	mesh_object("Collar", "fabric", verts, faces, split_deg=0.0, outward=(0.0, 0.0, -0.13))
+	gaiter()
 
-	# Upper rear thermal exhaust manifold (above vitals bay)
-	ex_pt, _, _, _ = sculpt_frame(shell_p, pol(0.32), PI, out=0.016)
-	ex_rot = (0.30, 0.0, 0.0)
-	box("Exhaust", "plate2", (0.070, 0.018, 0.040), ex_pt, ex_rot, bevel=0.004)
-	for k in range(3):
-		box("ExhaustGlow", "dim", (0.048, 0.005, 0.005), ex_pt + Vector((0.0, -0.009, -0.010 + k * 0.010)), ex_rot, bevel=0.001)
+	lamp_clamp("rubber", "rubber", 0.034, 0.024, 0.0)
 
-	# Mk2Trim: thermal conduit rails along dorsal radiator flanks and brow cowl
-	for side in (-1.0, 1.0):
-		box("Mk2Trim", "trim", (0.005, 0.140, 0.005), (side * 0.050, -0.008, 0.128), bevel=0.001)
-	sculpt_patch("Mk2Trim", "trim", shell_p, pol(0.50), pol(0.475), -1.08, 1.08, 0.0035, cols=20, rows=1, out_push=0.019)
+	# Mk2: a light in each cooling channel.
+	for across in (-0.555, 0.555):
+		ribbon("Mk2Trim", "trim", over_top(core_p, across, 0.95, -1.25, 26), 0.0042, 0.0016)
 
 
 ## ---------------------------------------------------------------- 6. Ronin (Cyber-Samurai Battle Kabuto)
@@ -1673,8 +1891,8 @@ def render(out: str, name: str, show_mk2: bool = False) -> str:
 	scene.render.engine = "CYCLES"
 	scene.cycles.samples = 24
 	scene.cycles.device = "CPU"
-	scene.render.resolution_x = 320
-	scene.render.resolution_y = 320
+	scene.render.resolution_x = 480
+	scene.render.resolution_y = 480
 	scene.view_settings.view_transform = "Standard"
 	world = bpy.data.worlds.new("w")
 	world.use_nodes = True
@@ -1697,7 +1915,7 @@ def render(out: str, name: str, show_mk2: bool = False) -> str:
 	scene.collection.objects.link(cam)
 	scene.camera = cam
 
-	angles = [(0.0, 0.06), (0.65, 0.14), (PI * 0.5, 0.04), (PI - 0.42, 0.12)]
+	angles = [(0.0, 0.06), (0.65, 0.14), (PI * 0.5, 0.04), (PI, 0.06)]
 	shots = []
 	for i, (az, el) in enumerate(angles):
 		d = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
@@ -1709,7 +1927,7 @@ def render(out: str, name: str, show_mk2: bool = False) -> str:
 		shots.append(path)
 
 	out_file = os.path.join(out, f"{name}.png")
-	_stitch(shots, out_file, 320, 320)
+	_stitch(shots, out_file, 480, 480)
 	for p in shots:
 		if os.path.exists(p):
 			os.remove(p)

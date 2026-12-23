@@ -587,7 +587,7 @@ var frame_offset := Vector3(0.0, 0.0, 0.0)
 ## armor is fitted in the model's metres (`body_fit.gd`) and scaled by it.
 var _body_scale := 1.0
 var pad_offset := Vector3(0.0, 0.0, 0.0)
-var vitals_width := 0.13
+var vitals_width := 0.106
 var vitals_low := 0.35
 var hip_offset := Vector3(-0.2, 0.08, 0.02)
 ## How far a sheathed blade tips from pointing straight up, toward the back.
@@ -2959,8 +2959,10 @@ static func build_helmet(mode: String, glass: Color, size: Vector3, shell_color:
 	for key: String in ["plate", "plate2", "fabric"]:
 		if colors.has(key):
 			tint += (colors[key] as Color).to_html()
-	return HelmetModel.G.cached("helmet:%s:%s:%s:%s:%d:%s" % [mode, glass.to_html(), size, shell_color.to_html(), tier, tint],
+	var helmet: Node3D = HelmetModel.G.cached("helmet:%s:%s:%s:%s:%d:%s" % [mode, glass.to_html(), size, shell_color.to_html(), tier, tint],
 			func() -> Node3D: return HelmetModel.build(mode, glass, size, shell_color, tier, colors))
+	helmet.set_meta("vitals", HelmetModel.VITALS.get(mode, HelmetModel.VITALS[""]))
+	return helmet
 
 
 ## The colours a helmet of `mode` takes from the armor frame `frame_id`
@@ -5985,10 +5987,10 @@ static func _piece(root: Node3D, piece_name: String, mesh: PrimitiveMesh, mat: M
 func _update_vitals() -> void:
 	var worn := actor.visor.working() and not actor.is_dead
 	if not worn:
-		if _vitals:
+		if is_instance_valid(_vitals):
 			_vitals.visible = false
 		return
-	if _vitals == null or not is_instance_valid(_vitals):
+	if not is_instance_valid(_vitals):
 		_build_vitals()
 	_vitals.visible = true
 	var share := clampf(actor.health.health / maxf(actor.health.max_health, 1.0), 0.0, 1.0)
@@ -6647,16 +6649,28 @@ func _update_watch_glow(delta: float) -> void:
 
 func _build_vitals() -> void:
 	var root := Node3D.new()
-	var back := _quad(Vector2(vitals_width + 0.012, 0.026), Color(0.02, 0.025, 0.03), 0.0)
+	root.name = "Vitals"
+	# The strip and the light beside it lie in one dark window.
+	var light_side := 0.014
+	var gap := 0.005
+	var across := (light_side + gap) * 0.5
+	var back := _quad(Vector2(vitals_width + light_side + gap + 0.006, 0.021), Color(0.02, 0.025, 0.03), 0.0)
+	back.position.x = across
 	root.add_child(back)
-	var fill := _quad(Vector2(vitals_width, 0.016), Color.WHITE, 1.8)
+	var fill := _quad(Vector2(vitals_width, light_side), Color.WHITE, 1.8)
 	fill.name = "Fill"
 	fill.position.z = 0.001
 	root.add_child(fill)
-	var light := _quad(Vector2(0.028, 0.028), Color.WHITE, 2.0)
+	var light := _quad(Vector2(light_side, light_side), Color.WHITE, 2.0)
 	light.name = "Light"
-	light.position = Vector3(vitals_width * 0.5 + 0.024, 0.0, 0.001)
+	light.position = Vector3(vitals_width * 0.5 + gap + light_side * 0.5, 0.0, 0.001)
 	root.add_child(light)
+	# In the frame the helmet's model has for it.
+	if _helmet_model != null and is_instance_valid(_helmet_model):
+		_vitals = root
+		_helmet_model.add_child(root)
+		root.position = _helmet_model.get_meta("vitals", Vector3(0.0, -0.08, 0.17)) - Vector3(across, 0.0, 0.0)
+		return
 	var bone: String = "Head" if _skeleton and _skeleton.find_bone("Head") >= 0 else _def.get("neck", "")
 	_vitals = _hang(root, "Vitals", bone, vitals_offset,
 			Vector3(0.0, _def.get("height", 1.8) * 0.93, 0.0) + vitals_offset)
