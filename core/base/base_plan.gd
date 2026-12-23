@@ -85,7 +85,7 @@ const STYLES := {
 	"armory": {
 		"rack": {"title": "Wall rack", "blurb": "Every weapon on the walls, long guns at the back.", "unlock": ""},
 		"vault": {"title": "Vault", "blurb": "A double-sided island rack down the middle.", "unlock": "style_armory_vault"},
-		"gallery": {"title": "Gallery", "blurb": "Long guns stood in lit cases round the walls.", "unlock": "style_armory_gallery"},
+		"gallery": {"title": "Gallery", "blurb": "Long guns in lit cases down both walls, sidearms on a glass table.", "unlock": "style_armory_gallery"},
 	},
 	# The briefing room's unlocks keep the ids they had as the workshop's
 	# styles, so accounts that bought them keep them.
@@ -105,8 +105,8 @@ const STYLES := {
 		"bridge": {"title": "Bridge", "blurb": "Consoles in a row under a wide screen.", "unlock": "style_ops_bridge"},
 	},
 	"gear": {
-		"stands": {"title": "Stands", "blurb": "Armor along the back, rigs down the side.", "unlock": ""},
-		"ring": {"title": "Ring", "blurb": "Armor and helmets round a lit dais.", "unlock": "style_gear_ring"},
+		"stands": {"title": "Stands", "blurb": "Armor on plinths, helmets in cubbies, chips under glass.", "unlock": ""},
+		"ring": {"title": "Ring", "blurb": "Suits and rigs in a ring round a counter of helmets.", "unlock": "style_gear_ring"},
 		"lockers": {"title": "Lockers", "blurb": "Each suit in its own locker.", "unlock": "style_gear_lockers"},
 	},
 	"stores": {

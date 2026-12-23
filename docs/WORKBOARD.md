@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Base rooms easy to use (Caleb's ask): every style and hub shape measured for reach, walking room and overlaps, and the ones that failed rearranged (heavies and lifted vehicles hung too high to aim at with ease, price posts and packs stood behind other things). Rules in `docs/systems/home-base.md` "Room to use it", checked by `tests/base_layouts_tests.gd`; floor plans in the project folder `base/layouts/`.
 - 2026-12-23: Home base polish pass (Caleb's ask): clean steel, lit doorways in each room's colour, bigger signs, a rack that shows its empty places, readable war table and world screens, marks and names in their place. Rules in `docs/systems/home-base.md` "The finish of a room"; pictures in the project folder `base/polish/`.
 - 2026-12-23: Long guns held clear of the arm (Caleb circled the stock running through it) and aimed facing the target with the head up, not side-on: new carries and sights stance in `ActionPose`, checked by `tests/gun_fit_tests.gd`, seen with `--gun-fit-only`. Pictures in the project folder `animation/gun-fit/`. (Claude).
 - 2026-12-23: The off hand stays on a gun all the way up to the eye (the thumb sank into the shotgun's pump for three frames, `hand_clear` red on main). (Claude).
