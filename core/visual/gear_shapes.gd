@@ -481,6 +481,37 @@ static func mirrored(pts: Array, faces: Array) -> Array:
 	return [all, both]
 
 
+## A raised bead `wide` across and `high`, laid along `points` on a surface
+## whose ways out are `ways`: the metal edging round a plate, a cord, a
+## painted line. Two faces a step, open underneath, so many cost little.
+static func bead(points: PackedVector3Array, ways: PackedVector3Array, wide: float, high: float, closed := false) -> ArrayMesh:
+	var n := points.size()
+	var rows := []
+	for i in n:
+		var prev := points[(i - 1 + n) % n] if closed or i > 0 else points[i]
+		var next := points[(i + 1) % n] if closed or i < n - 1 else points[i]
+		var across := (next - prev).cross(ways[i]).normalized()
+		rows.append([points[i] - across * wide * 0.5, points[i] + ways[i] * high, points[i] + across * wide * 0.5, across, ways[i]])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(ON_FACE)
+	for i in n if closed else n - 1:
+		var a: Array = rows[i]
+		var b: Array = rows[(i + 1) % n]
+		for side in 2:
+			var lean_a: Vector3 = (a[4] + a[3] * (side * 2.0 - 1.0)).normalized()
+			var lean_b: Vector3 = (b[4] + b[3] * (side * 2.0 - 1.0)).normalized()
+			var low := side * 2
+			for t: Array in [[a[low], b[low], b[1], lean_a, lean_b, b[4]], [a[low], b[1], a[1], lean_a, b[4], a[4]]]:
+				var turn: Vector3 = (t[1] - t[0]).cross(t[2] - t[0])
+				if turn.length_squared() < 1e-16:
+					continue
+				for k: int in ([0, 2, 1] if turn.dot(t[3] + t[4] + t[5]) > 0.0 else [0, 1, 2]):
+					st.set_normal(t[3 + k])
+					st.add_vertex(t[k])
+	return st.commit()
+
+
 ## The polar angle at height `y` (a share of the radius, 1 the top).
 static func pol(y: float) -> float:
 	return acos(clampf(y, -1.0, 1.0))
@@ -494,9 +525,11 @@ static func const_of(v: float) -> Callable:
 
 ## A matte or metal finish, shared by everything asking for the same one.
 ## `finish` (a key of `FINISHES`, or "" for none) lays that surface's
-## texture over the colour (`dress_finish`).
-static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> StandardMaterial3D:
-	var key := "m%s/%.2f/%.2f/%s" % [color.to_html(), rough, metal, finish]
+## texture over the colour (`dress_finish`), or with `sleek` leaves
+## it smooth: lacquer or bare ceramic instead of chipped paint, which still
+## wears as that finish does once it is hit.
+static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "", sleek := false) -> StandardMaterial3D:
+	var key := "m%s/%.2f/%.2f/%s%s" % [color.to_html(), rough, metal, finish, "/sleek" if sleek else ""]
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
@@ -505,7 +538,7 @@ static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "") -> Stand
 	m.metallic = metal
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if finish != "":
-		m.set_meta("finish", [finish, color, rough, metal])
+		m.set_meta("finish", [finish, color, rough, metal, sleek])
 		dress_finish(m)
 	_mats[key] = m
 	return m
@@ -561,7 +594,7 @@ static func dress_finish(m: StandardMaterial3D) -> void:
 	var meta: Array = m.get_meta("finish")
 	var def: Dictionary = FINISHES[meta[0]]
 	var color: Color = meta[1]
-	var on := detail and drawn and _finish_ready(meta[0])
+	var on: bool = detail and drawn and not bool(meta[4]) and _finish_ready(meta[0])
 	m.albedo_texture = _finish_tex[meta[0] + "/Color"] if on else null
 	m.normal_enabled = on
 	m.normal_texture = _finish_tex[meta[0] + "/NormalGL"] if on else null
