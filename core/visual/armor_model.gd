@@ -600,7 +600,9 @@ static func _strap(root: Node3D, m: Kit, points: Array, width: float, thick: flo
 ## corners notched for the shoulder straps, a back plate in two parts, and a
 ## small plate on each flank, each mounted on its padded backing.
 static func _carrier_plates(root: Node3D, m: Kit, b: Trunk, gap: float, narrow: float, skew: float, light: bool) -> void:
-	var half := 1.03 * narrow
+	# (Any wider and its corner shoves the gun arm out in the sights, and the
+	# wrist bends too far: `tests/wrist_ease_tests.gd`.)
+	var half := 0.93 * narrow
 	var chest := b.wrap(0.47, 0.875, skew - half, skew + half, gap, 0.0, 0.0, 0.0, DRAPE)
 	hard(root, "Chest", chest, G.mirrored([[0.0, 0.93, 0.005], [0.3, 0.93, 0.005], [0.36, 1.0, 0.004], [0.66, 1.0, 0.002], [1.0, 0.42, 0.001],
 			[0.72, 0.0, 0.001], [0.38, 0.0, 0.002], [0.3, 0.07, 0.003], [0.0, 0.07, 0.003],
