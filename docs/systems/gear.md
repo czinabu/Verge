@@ -646,18 +646,20 @@ date in the same PR.
   limb piece along its limb), the same body in both views, over the
   undersuit, and on the base's armor stands (`HomeBase._build_armor`).
   Plates are fitted, never boxes (Caleb's call): each piece is laid over
-  the measured body (`GearShapes.sheet` over `body_fit.gd`'s reach), so
+  the measured body (over `body_fit.gd`'s reach: cloth and straps with
+  `GearShapes.sheet`, hard plates with `GearShapes.panel`, corners and flat
+  facets whose creases stay sharp, `ArmorModel.hard`, closed onto what is
+  under them by a wall round the outline so no hollow shows), so
   it follows that build (any of `Human.BUILDS`) with no gap and no clipping. Each
   `Human.BUILDS` body is measured by `tools/body_fit` into
-  `body_fit_data.gd`: the trunk in every stance a person stands in, put
-  back where the bone its piece hangs on stands at rest (the widest of
-  them, its hollows bridged), and each limb along its bone at rest. Run it
+  `body_fit_data.gd`: the trunk at rest with the arms left out, its hollows bridged only by
+  what a taut plate would span, and each limb along its bone at rest. (Both
+  once read the widest of the stances and of the neighbouring angles, so an
+  arm at hip height became part of the waist and every plate stood a
+  finger's width off.) Run it
   again whenever the bodies change. Pieces are built in the rig's own
   metres and scaled with the body (`ActorSkin._body_scale`), and cached
-  per build. Over the tops of the shoulders and the collarbone nothing is
-  hung on a bone: the trunk is measured at its widest over every stance,
-  shrugged shoulders included, so a gorget, collar or strap laid on that
-  stood off a resting shoulder (Caleb: "floating off the colorbone").
+  per build. Over the tops of the shoulders and the collarbone nothing is hung on a bone: a gorget, collar or strap hung there stood off a resting shoulder (Caleb: "floating off the colorbone").
   Every frame wears a yoke there instead (`ArmorModel.yoke`, laid by
   `ActorSkin._lay_yoke`): cut from the torso part's own skin at rest
   (`PartBody`, the undersuit's shape) by casting a grid over each
@@ -665,9 +667,11 @@ date in the same PR.
   tops, off the neck, in from the arm and following the armholes round),
   with a rim down to the skin, and drawn with that part's skin and
   weights, so it rests on the trapezius and collarbone in every pose and
-  moves as the skin does. Padded cloth on light and medium, plate on
-  heavy (rising a little up the neck as a gorget) and on the sets; a
-  look's cut picks it ("yoke", "yoke_neck", "yoke_front", "yoke_back",
+  moves as the skin does. It is cut in layers from the skin out (`Yoke._layers`): on a carrier
+  padded cloth with a rolled collar, on a shell thin cloth under a plate
+  collar ring and collarbone plates, and on both a strap over each shoulder
+  that ends in a buckle on the plate's top corner; a set's is one plate. A
+  look's cut tunes it ("yoke", "yoke_neck", "yoke_front", "yoke_back",
   "yoke_scoop", "yoke_in"). It is built once per body mesh and look, and
   `clip_check` lays it on each stance as well. The torso's pieces and
   the belt are drawn laid on the body the same way (Caleb: all the armor
@@ -682,15 +686,14 @@ date in the same PR.
   bracers mount on `LowerArmTwistC.L/R`, which turn as the skin under them
   does, and unarmored flight rig straps scale their shoulder width
   (`over_x`) proportionally to each build's shoulder breadth
-  (`ActorSkin._strap_paths`). That is why they sit close (carrier 6 mm,
-  plates 2 cm off the measured trunk). The hung copy stays, hidden, for
+  (`ActorSkin._strap_paths`). That is why they sit close (carrier 7 mm, plates 16 mm off the measured trunk). The hung copy stays, hidden, for
   what measures the armor (the worn fit, the weapon arm). Limb pieces stay on their bone: a
   limb is one bone between its joints, and skinned, a pad's lapped lames
   slid through each other. `clip_check` lays and poses the torso and belt
   as the game does, and `-- --gaps` prints how far each piece stands off
-  the skin. The plates are cut round
-  each armpit (`Trunk.armhole`, `ARMHOLE`, deep enough for an arm swinging
-  at the side in a walk), the heavy side plates sit behind the arm and the
+  the skin. The carrier is cut round each armpit (`Trunk.armhole`,
+  `CLOTH_ARMHOLE`, deep enough for an arm swinging at the side in a walk)
+  and the plates' own outlines keep clear of it, the heavy side plates sit behind the arm and the
   cummerbund under the elbow, so an arm brought across to
   aim or hanging back at the low ready meets cloth, not a plate's corner,
   and come in toward the collarbone at the top (`Trunk.hug_by`); a piece
@@ -715,8 +718,7 @@ date in the same PR.
   read disproportionate). A heavy pad stands no further off than
   medium's, but its rerebrace runs from under the lames to the elbow,
   flared at the top to meet them, and its vambrace starts at the elbow
-  cop, so each arm reads plated its whole length; its cuirass sits as
-  close as a medium frame's plates; a piece reaching past a
+  cop, so each arm reads plated its whole length; its chest sits as close as a medium frame's plates; a piece reaching past a
   knee or elbow goes over the limb above it, and plates layer in a fixed
   order (carrier, then straps, then plates, then what is mounted on
   them) so none cuts through another. `tools/armor_fit/clip_check.tscn`
@@ -759,11 +761,17 @@ date in the same PR.
   away, a backpack and a helmet on the belt on every build, tests every
   piece of gear against the armor, the body and the other gear, and must
   report 0 clashes after any change to gear, armor or where gear is worn
-  (a hand or the weapon in it is counted apart, `--arms`). It needs a
-  display or xvfb: headless no body is dressed, and it exits 1 rather
+  (a hand or the weapon in it is counted apart, `--arms`). It draws no 3D, so it runs in minutes on a machine with no graphics card, but still needs a display or xvfb: headless no body is dressed, and it exits 1 rather
   than report an empty 0; see it with
-  `visual_check.tscn -- <dir> --gear-only`. The kit: a fabric carrier under a padded yoke,
-  webbing and pouches under curved, bevelled plates, a padded battle belt
+  `visual_check.tscn -- <dir> --gear-only`. Two families (Caleb's pick from Gemini's two looks,
+  `ArmorModel.kit_of`): light and medium frames are a plate carrier, angular
+  chest and two-part back plates mounted on padding that shows as a rim,
+  open-topped magazine pouches, plates on the flanks, and limb plates
+  buckled on with straps; heavy frames are a hard shell, two breast plates
+  either side of a spine, ribs and belly plates below, blades and a tail on
+  the back, forearms closed by clasps and a two-part thigh, with little
+  cloth between. A look may ask for the other (cut "kit"). `tests/armor_fit_tests.gd`
+  holds both to the body. The kit: a padded battle belt
   under a webbing belt on every frame, and nothing over the backside (no
   plates there, Caleb's call; the suit's own seat spans the cleft,
   `SuitShape`, and a cloth panel hung below the belt read as a flap
@@ -774,12 +782,10 @@ date in the same PR.
   and greaves that widens the shoulders, so a frame moved to another
   weight tier changes bulk with it. Each frame also has a look of its own
   that fits what it does (`FRAME_LOOKS` to `FRAME_STYLES`: plate,
-  carrier, strap, undersuit, accent and metal colours, and details such
-  as the Runner's cool back panel, the Trooper's radio and hydration
-  carrier or the Bulwark's hot back vents), and a "cut" that changes the
+  carrier, strap, undersuit, accent and metal colours, and details such as the Runner's cool back panel or the Bulwark's hot back vents), and a "cut" that changes the
   silhouette piece by piece (`Kit.cut_of`, "<key>_L"/"<key>_R" over
   "<key>"): Scrap's mismatched pads, the Runner's arm bands and bare
-  thighs, the Trooper's and Thermal's soft pads and quilted arms, the
+  thighs, the Thermal's soft pads and quilted arms, the
   Bulwark's ridged pads. Two looks are sets of their own feel (cut "set",
   Caleb's ask for a different vibe that sits on the body as part of it):
   no carrier or belt kit, every plate laid straight on the skin
