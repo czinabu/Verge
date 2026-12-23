@@ -886,6 +886,30 @@ date in the same PR.
   `BaseLayout` kind `pack_hooks`). Sold by the Outfitter (`ShopDB`). By
   eye: `--backpacks-only`.
 
+- Armor shows what it has been through (`core/visual/plate_wear.gd`, one
+  `PlateWear` for each `ActorSkin`, view only). It works from what every
+  machine already has, the armor left and `Actor.hit_mark`, so nothing is
+  sent for it and both views see the same. Up to four marks (`MARKS`) sit
+  where the last rounds landed: a round is tried against the frame's own
+  shapes as it lands (`struck`, a `TriangleMesh` for each piece made from the
+  corners kept as it was built, one piece a pose, `GearShapes.solids`, never
+  read back from the renderer), and any
+  other hit is placed by its mark's zone and direction. Paint goes from the
+  edges as armor drains. At none left the plates crack and char, the yoke
+  gets the same laid over it, the frame's lights stutter and die, and
+  `ShotFx.armor_break` throws pieces in the plate's own paint. The wearer
+  hears "armor_lost" and their visor's display dips twice
+  (`VisorHud.steady`, from `Actor.armor_broke`), in the glass and nothing
+  over the screen. Whole armor is drawn in its own finishes, untouched: a
+  piece changes to `GearShapes.worn_mat` (`plate_wear.gdshader`, which draws
+  the finish exactly as before under the damage) at its first hit and back
+  when its armor is full again. That material is shared by every body, so
+  damage costs no draw calls (one on a broken body, the yoke's), each mesh
+  setting its own `hurt` and marks as instance uniforms. A new way to build
+  a plate must say how near an edge each corner is (`GearShapes.ON_EDGE`), or
+  its edges will not wear. A cloaked body drops the damage while cloaked and
+  a far baked copy never shows it. Pictures: `visual_check.tscn -- <dir>
+  --plate-wear-only`. `tests/plate_wear_tests.gd`.
 - Gear finishes. Armor frames, helmets and packs are built from flat
   materials (`GearShapes.mat`); a material asked for with a finish ("plate",
   "fabric", "webbing", "rubber", `GearShapes.FINISHES`) gets that surface's

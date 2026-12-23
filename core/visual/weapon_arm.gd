@@ -50,9 +50,16 @@ const ShoulderGirdle := preload("res://core/visual/shoulder_girdle.gd")
 ## before that arm's reach.
 var girdle := ShoulderGirdle.new(self)
 const ReloadMotion := preload("res://core/visual/reload_motion.gd")
+const GunAction := preload("res://core/visual/gun_action.gd")
 ## The off hand's part in a reload (`reload_motion.gd`): strips the
 ## magazine, fetches a fresh one and racks the handle.
 var reload_motion := ReloadMotion.new(self)
+## The gun's own moving parts: its slide or bolt, pump, cylinder and trigger.
+var gun_action := GunAction.new()
+const WristEase := preload("res://core/visual/wrist_ease.gd")
+## Swings the elbows, and turns the hands a little on the gun, so the wrists
+## stay in a person's range (`wrist_ease.gd`).
+var wrist_ease := WristEase.new(self)
 ## Taking the helmet off or putting it on (`ActionPose.helmet_hand`): where
 ## the off elbow points with the hand up at the head, and down at the hip
 ## clip (actor frame).
@@ -140,6 +147,11 @@ var _carry := 0.0
 ## frame, in the actor's frame.
 var _off_spot := Vector3.INF
 var _off_fix := Vector3.ZERO
+## Where the off fist should be in a reload, and the same made up for there
+## (`_settle_reload_hand`): the arm's reach turns the hand, so the fist's
+## middle is not where it was reckoned from the pose before.
+var _reload_spot := Vector3.INF
+var _reload_fix := Vector3.ZERO
 ## How far (m) the off hand sits back along a gun from its fore end, held:
 ## it goes back at once when the arm cannot reach, and forward again only
 ## slowly (`off_slide_return`, m/s), so through a stride the hand stays put
@@ -620,6 +632,10 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	swivel.name = "ClearSwivel"
 	swivel.run = _swivel_clear
 	skeleton.add_child(swivel)
+	var wrists := Hook.new()
+	wrists.name = "EaseWrists"
+	wrists.run = _ease_wrists
+	skeleton.add_child(wrists)
 	var grip := Hook.new()
 	grip.name = "Grip"
 	grip.run = _close_grip
@@ -953,6 +969,7 @@ func step(delta: float) -> void:
 	var gun := actor.get_active_weapon() as Gun
 	_check_wall(gun, shared, delta)
 	reload_motion.step(gun if not _let_go() else null, delta)
+	gun_action.step(gun if not _let_go() else null, ReloadMotion.progress(gun), delta)
 	_gun_weight = maxf(shared.reload, shared.inspect_for("gun")) if gun != null and gun.visual != null \
 			and gun.visual.visible and not _let_go() else 0.0
 	# The watch takes the left hand off any two-handed hold while it is up.
@@ -1592,8 +1609,11 @@ func _place_weapon() -> void:
 	_turn_to_carry()
 	if _support > 0.0:
 		_steady_gun()
+	_reload_spot = Vector3.INF
 	if reload_motion.weight > 0.0:
 		_reload_hand()
+	else:
+		_reload_fix = Vector3.ZERO
 	if _grip_weight <= 0.0:
 		return
 	var melee := actor.get_active_weapon() as MeleeWeapon
@@ -1685,19 +1705,45 @@ func _reload_hand() -> void:
 	# hand's keys are read off the gun as it is shown.
 	if _support <= 0.0:
 		hold_weapon()
-	# Where the hand would hold the gun otherwise (set by `_steady_gun`
-	# while the gun is still or again up), as the fist's spot.
 	var hold_off := Vector3.ZERO
 	if _off_hold_point != null:
 		hold_off = skeleton.global_basis * (skeleton.get_bone_global_pose(_off_wrist).basis * (_off_hold_point as Vector3))
-	var fore_at := _off_target.global_position + hold_off
+	var fore_at := _fore_spot(gun)
 	var body := actor.global_basis.orthonormalized()
 	var eyes := actor.get_eye_position()
 	var at: Variant = reload_motion.hand_point(fore_at, body, eyes)
 	if at == null:
 		return
-	var wrist := (at as Vector3) - hold_off
+	var wrist := (at as Vector3) - hold_off + body * _reload_fix
 	_off_target.global_position = _off_target.global_position.lerp(wrist, reload_motion.weight)
+	_reload_spot = at
+
+
+## Where the off fist holds `gun` as it is drawn now: its fore end, or on a
+## sidearm wrapped round the gun hand's fingers from the off side.
+func _fore_spot(gun: Gun) -> Vector3:
+	var hold: Variant = ActionPose.hold_local(gun)
+	if gun.is_sidearm and hold != null:
+		return gun.visual.global_transform * ((hold as Transform3D).origin + _pose().ads_cup)
+	if gun.is_sidearm:
+		return actor.hand.global_position + actor.hand.global_basis * _pose().ads_cup
+	var fore := gun.visual.get_node_or_null("ForeGrip") as Node3D
+	if fore == null:
+		fore = gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
+	if fore != null:
+		return fore.global_position
+	return gun.visual.global_transform * (ActionPose.sight_local(gun) + ads_fore)
+
+
+## What the reach left between the off fist and where the reload wants it
+## goes onto the next pose's reach, so the hand is on the magazine, the
+## shells and the handle it is seen working.
+func _settle_reload_hand() -> void:
+	if _reload_spot == Vector3.INF or _off_hold_point == null or _off_wrist < 0 or _watch > 0.0:
+		return
+	var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_off_wrist) * (_off_hold_point as Vector3))
+	var miss := actor.global_basis.orthonormalized().inverse() * (_reload_spot - fist)
+	_reload_fix = (_reload_fix + miss * 0.5 * reload_motion.weight).limit_length(0.25)
 
 
 ## Looking over what is in the hand (`ActionPose.inspect`): once the arm
@@ -1732,20 +1778,8 @@ func _steady_gun() -> void:
 		var aimed := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch)
 		var miss := sight_target(gun, aimed) + _ads_bob() - actor.hand.global_transform * (gun.visual.transform * ActionPose.sight_local(gun))
 		_ads_fix = (_ads_fix + actor.global_basis.orthonormalized().inverse() * miss * ads_fix_gain).limit_length(0.1)
-	var at: Vector3
-	var fore := gun.visual.get_node_or_null("ForeGrip") as Node3D
-	if fore == null:
-		fore = gun.visual.get_node_or_null("Model/ForeGrip") as Node3D
 	var hold: Variant = ActionPose.hold_local(gun)
-	if gun.is_sidearm and hold != null:
-		# Wrapped round the gun hand's fingers from the off side.
-		at = gun.visual.global_transform * ((hold as Transform3D).origin + _pose().ads_cup)
-	elif gun.is_sidearm:
-		at = actor.hand.global_position + actor.hand.global_basis * _pose().ads_cup
-	elif fore != null:
-		at = fore.global_position
-	else:
-		at = gun.visual.global_transform * (ActionPose.sight_local(gun) + ads_fore)
+	var at := _fore_spot(gun)
 	# The off arm reaches its wrist; the fist's middle goes on the spot.
 	var cupped: Variant = _support_turn(gun)
 	if _off_hold_point != null and cupped != null:
@@ -1927,7 +1961,7 @@ func _support_turn(gun: Gun) -> Variant:
 	var local_palm: Vector3 = _off_palm
 	var wanted := Basis(fingers, palm, fingers.cross(palm))
 	var own := Basis(local_fingers, local_palm, local_fingers.cross(local_palm))
-	return (wanted * own.inverse()).orthonormalized()
+	return wrist_ease.given(1, to_skeleton * turn, (wanted * own.inverse()).orthonormalized()).orthonormalized()
 
 
 ## Carrying, the wrist turns with the carried gun, so the fist stays round
@@ -1997,7 +2031,8 @@ func _held_wrist(gun: Gun) -> Basis:
 	var bend := Quaternion(fist, up)
 	if bend.get_angle() > grip_bend_limit:
 		bend = Quaternion(bend.get_axis().normalized(), grip_bend_limit)
-	return Basis(bend) * calibrated
+	# (Aimed straight ahead, the gun sits in the actor's frame as its model does.)
+	return wrist_ease.given(0, to_skeleton * gun.visual.transform.basis.orthonormalized(), Basis(bend) * calibrated)
 
 
 ## Holds the gun lowered at the side (`ActorSkin.side_hold`), by `weight`:
@@ -2042,6 +2077,7 @@ func _bend_to_grip() -> void:
 
 ## Last of all, close the fingers round the handle.
 func _close_grip() -> void:
+	_settle_reload_hand()
 	_curl(_fist, maxf(maxf(_grip_weight, _gun_fist), ride_grip.y))
 	_curl(_off_fist, maxf(maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x),
 			maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
@@ -2645,6 +2681,15 @@ func _swivel_clear() -> void:
 		var arm := skeleton.get_bone_global_pose(upper)
 		skeleton.set_bone_global_pose(upper, Transform3D(turn * arm.basis, arm.origin))
 		skeleton.set_bone_global_pose(wrist, keep)
+
+
+## Both wrists eased into range on a body whose joint limits are kept.
+func _ease_wrists() -> void:
+	var skin := get_parent()
+	var limits: JointLimits = skin.joint_limits if skin != null and "joint_limits" in skin else null
+	if limits != null and not limits.limit_enabled:
+		limits = null
+	wrist_ease.ease_wrists(limits, _clear_dt)
 
 
 static func _elbow(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, fore: float) -> Vector3:

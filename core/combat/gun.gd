@@ -11,6 +11,11 @@ extends Weapon
 ## thrusting jetpack) and `spin_up` (barrels spin before firing and slow you).
 
 signal fired(from: Vector3, to: Vector3)
+## The hand has got to one part of a reload (`ReloadCues.steps`): "out",
+## "in", "shell", "shut", "back" or "home". The gun's sound for it plays now.
+signal reload_step(step: String)
+
+const ReloadCues := preload("res://core/combat/reload_cues.gd")
 
 ## The gun's Mk (`ItemDB._weapon_tier`): 2 and 3 are crafted and handle a
 ## little better, never hitting harder.
@@ -506,12 +511,13 @@ func tick(delta: float) -> void:
 		if visual.rotation.x != 0.0:
 			visual.rotation.x = 0.0 if dressed else move_toward(visual.rotation.x, 0.0, delta * 1.5)
 	if _reload_left > 0.0:
+		var from := 1.0 - _reload_left / maxf(reload_time, 0.01)
 		_reload_left -= delta
+		_reload_steps(from, 1.0 - _reload_left / maxf(reload_time, 0.01))
 		if _reload_left <= 0.0:
 			_load()
 			jammed = false
 			fouling = 0.0
-			_reload_sound("reload_in")
 
 
 	if battery and _reload_left <= 0.0 and ammo_in_mag < mag_size and _since_fire > recharge_delay:
@@ -673,7 +679,32 @@ func start_reload() -> void:
 	# A jam is cleared by working the action, rounds in the pack or not.
 	if (ammo_in_mag < mag_size and reserve_ammo > 0) or jammed:
 		_reload_left = reload_time
-		_reload_sound("reload_out")
+
+
+## True when a reload now has to work the action too: nothing in the
+## chamber, or a jam to clear.
+func reloads_from_empty() -> bool:
+	return ammo_in_mag <= 0 or jammed
+
+
+## How many rounds a reload now puts in.
+func reload_rounds() -> int:
+	return maxi(mini(mag_size - ammo_in_mag, reserve_ammo), 1)
+
+
+## Seconds since the last shot (a large number before the first).
+func since_fire() -> float:
+	return _since_fire
+
+
+## Plays each part of the reload the hand gets to between the shares `from`
+## and `to` of it, from the set for this kind of gun.
+func _reload_steps(from: float, to: float) -> void:
+	var kind := ReloadCues.kind_of(fx)
+	for step: Array in ReloadCues.steps(kind, reloads_from_empty(), reload_rounds()):
+		if float(step[0]) >= from and float(step[0]) < to:
+			_reload_sound("reload_%s_%s" % [kind, step[1]])
+			reload_step.emit(step[1])
 
 
 ## The world's fouling rate where this gun is (`WorldDef.gun_fouling`,
@@ -692,7 +723,7 @@ func foul_rate() -> float:
 	return rate
 
 
-## The reload's clacks and the dry click: flat for the player's own gun, from
+## The reload's sounds and the dry click: flat for the player's own gun, from
 ## the gun for anyone else's. `Sfx` is a no-op on a server.
 func _reload_sound(sound: String) -> void:
 	if actor == null or not actor.is_inside_tree():
@@ -995,9 +1026,10 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			return end
 		var at: Vector3 = hit.position
 		var body := hit.collider as Actor
+		var struck_on := ShotFx.struck_on(body, struck_kind(body, str(hit.get("zone", ""))), at, dir)
 		ShotFx.impact(actor.get_parent(), fx, at, hit.get("normal", Vector3.ZERO), body != null, tracer_color,
-				struck_kind(body, str(hit.get("zone", ""))), dir)
-		Sfx.impact(at, hit.collider, body != null, actor)
+				struck_on, dir)
+		Sfx.impact(at, hit.collider, body != null, actor, struck_on)
 		if body != null:
 			if not body in struck:
 				struck.append(body)

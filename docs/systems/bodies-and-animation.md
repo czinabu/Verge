@@ -409,7 +409,12 @@ date in the same PR.
   the hand, in the gun model's space so they never drift. The gun hand
   brings the gun in and cants its well toward the off hand
   (`ActionPose.reload_from_eyes`, `reload_tilt`). One body for both views,
-  bots too; a newly drawn weapon is held up at the ready for `draw_present` (a sidearm
+  bots too. A pump shotgun is fed instead: shells come from the pouch two at
+  a time and go up into the tube one after the other, then the fore end is
+  pumped from empty. A revolver's cylinder swings out, its cases fall and a
+  ring of rounds goes in from behind. The off fist is on what it works, not
+  beside it: what the arm's reach left between them goes onto the next pose
+  (`WeaponArm._settle_reload_hand`). A newly drawn weapon is held up at the ready for `draw_present` (a sidearm
   `draw_present_sidearm`, 0.45 s) before it goes low, and a sidearm's hip hold sits at `hip_from_eyes_sidearm`
   (-0.14 m below the eyes) so a pistol swap shows in first person too, from
   the same pose as third. Checked by `tests/reload_motion_tests.gd`
@@ -1236,7 +1241,21 @@ third person bend the same.
   back). An arm (`holds`) still past its range after it was laid is left
   as it is and only reported, since turning a shoulder, elbow or hand
   would take what it holds off its grip or aim: that is a hook to fix
-  (the off hand on a foregrip, a pistol wrist), not a clamp to lean on.
+  (as the wrists on a gun below are), not a clamp to lean on.
+- Wrists on a gun. A gun says where its hands go and how they are turned,
+  so a body that crouches, slides or blades brings the forearm in at an
+  angle no wrist follows (the off wrist was 25 to 45 degrees past its
+  range). `WristEase` (`core/visual/wrist_ease.gd`, the last hook before
+  the grip closes) does what a person does: it swings the elbow round the
+  line from shoulder to wrist, the least swing that brings the wrist in
+  range (`swing_most`, never into the trunk), and what is left the hand
+  turns on what it holds, its fist on the same spot (`give_most`: little
+  for the gun hand, more for the off hand). The gun never moves or turns
+  for it. A raised elbow costs (`raise_cost`), and in the sights the gun
+  arm's costs so much it stays down (`raise_cost_sights`), or it comes up
+  into the view. It runs only on bodies whose limits are kept.
+  `tests/wrist_ease_tests.gd` checks it; `visual_check.tscn -- <dir>
+  --wrists-only` shows each gun before and after.
 - The clamp is a safety net. `tests/joint_limit_tests.gd` checks the
   limits on a bare body posed by hand, plays every clip in
   `Look.HUMAN_ANIMS` and holds a body on the Test Range through the ways
