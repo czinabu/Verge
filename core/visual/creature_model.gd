@@ -11,15 +11,17 @@ extends RefCounted
 ## loaded on a headless server.
 
 const DIR := "res://assets/characters/creatures/"
-const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const SHADER := "res://assets/shaders/creature_baked.gdshader"
 ## The fine detail laid over a baked hide, by the skin's "detail": scales,
 ## or hair for a furred beast.
 const DETAILS := {"scales": "res://assets/characters/creatures/scales_normal.png",
 		"fur": "res://assets/characters/creatures/fur_normal.png"}
 
-## file -> {"mesh": Mesh, "binds": [[bone name, Transform3D]], "hides": {surface: BaseMaterial3D}};
-## an empty Dictionary for a file that could not be read.
+## The forelimbs' bones, shoulder before elbow (a model has them or not).
+const LIMBS: Array[String] = ["Fore.L", "Claw.L", "Fore.R", "Claw.R"]
+
+## file -> {"mesh": Mesh, "binds": [[bone name, Transform3D]], "hides": {surface: BaseMaterial3D},
+## "limbs": [[bone, parent, rest]]}; an empty Dictionary for a file that could not be read.
 static var _prepared := {}
 ## file -> the Skin made for the walking skeleton (every body that plays it
 ## has the same rest, so one Skin serves them all).
@@ -41,6 +43,7 @@ static func wear(skeleton: Skeleton3D, file: String, plain: Dictionary, glow: Co
 	var prep := _prepare(file)
 	if prep.is_empty():
 		return made
+	_add_bones(skeleton, prep["limbs"])
 	var skin := _skin_for(skeleton, file, prep)
 	if skin == null:
 		return made
@@ -72,6 +75,23 @@ static func wear(skeleton: Skeleton3D, file: String, plain: Dictionary, glow: Co
 		elif plain.has(surface):
 			body.set_surface_override_material(i, plain[surface])
 	return made
+
+
+## Gives `skeleton` the bones `file`'s model has and it lacks: the forelimbs
+## (`tools/blender/creatures/forelimbs.py`), which only a beast's attack
+## turns (`BeastAttack`), so they lie at rest under every other clip.
+static func _add_bones(skeleton: Skeleton3D, bones: Array) -> void:
+	for bone: Array in bones:
+		if skeleton.find_bone(bone[0]) < 0:
+			add_bone(skeleton, bone[0], bone[1], bone[2])
+
+
+## A bone named `bone_name` under `parent`, at rest at `rest` in its frame.
+static func add_bone(skeleton: Skeleton3D, bone_name: String, parent: String, rest: Transform3D) -> void:
+	var bone := skeleton.add_bone(bone_name)
+	skeleton.set_bone_parent(bone, skeleton.find_bone(parent))
+	skeleton.set_bone_rest(bone, rest)
+	skeleton.reset_bone_pose(bone)
 
 
 static func _prepare(file: String) -> Dictionary:
@@ -108,7 +128,12 @@ static func _prepare(file: String) -> Dictionary:
 		var mat := mesh.surface_get_material(i) as BaseMaterial3D
 		if mat != null and String(mat.resource_name) in ["Hide", "Shell"]:
 			hides[String(mat.resource_name)] = mat
-	_prepared[file] = {"mesh": mesh, "binds": binds, "hides": hides}
+	var limbs: Array = []
+	for limb in LIMBS:
+		var bone := skeleton.find_bone(limb)
+		if bone >= 0:
+			limbs.append([limb, skeleton.get_bone_name(skeleton.get_bone_parent(bone)), skeleton.get_bone_rest(bone)])
+	_prepared[file] = {"mesh": mesh, "binds": binds, "hides": hides, "limbs": limbs}
 	root.free()
 	return _prepared[file]
 
@@ -140,7 +165,7 @@ static func _in_root(node: Node3D, root: Node3D) -> Transform3D:
 ## The wildlife's attacks (`tools/blender/creatures/attacks.py`): clips on
 ## the walking skeleton, each with its marks (frames at `fps`: "lead" ends
 ## the windup, "hit" the blow, "follow_end" the follow-through, "ready" back
-## at rest).
+## at rest; "arms" the forelimbs' turns a frame). `BeastAttack` plays them.
 const ATTACKS := "res://assets/characters/creatures/creature_attacks.glb"
 const ATTACK_MARKS := "res://assets/characters/creatures/creature_attacks.marks.json"
 ## {"anims": {name: Animation}, "marks": {name: Dictionary}, "fps": float},
@@ -166,23 +191,3 @@ static func attack(clip: String) -> Dictionary:
 	if not (_attacks["anims"] as Dictionary).has(clip) or not (_attacks["marks"] as Dictionary).has(clip):
 		return {}
 	return {"anim": _attacks["anims"][clip], "marks": _attacks["marks"][clip], "fps": _attacks["fps"]}
-
-
-## Where in its attack clip a beast is, in seconds, from its melee's own
-## timing, or -1 when it is not attacking: the windup's coil drawn over the
-## clip's windup, the swing over its lead into the blow and the
-## follow-through (as a person's cuts are, `MeleeClips.swing_frame`), and the
-## recovery back to ready. A feint lets go of the windup, so the clip lets go
-## with it: what the player reads is what the beast does.
-static func attack_time(melee: MeleeWeapon, marks: Dictionary, fps: float) -> float:
-	if melee == null:
-		return -1.0
-	var arc := melee.swing_arc()
-	if arc >= 0.0:
-		return MeleeClips.swing_frame(marks, arc) / fps
-	if melee.is_winding_up():
-		return float(marks["lead"]) * melee.windup_coil() / fps
-	var back := melee.recover_progress()
-	if back >= 0.0:
-		return lerpf(float(marks["follow_end"]), float(marks["ready"]), back) / fps
-	return -1.0

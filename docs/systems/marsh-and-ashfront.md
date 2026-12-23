@@ -29,9 +29,9 @@ date in the same PR.
   "detail") repeat across the baked hide and fade with distance. Its
   surfaces are named for what they are drawn in ("Hide", "Shell", "Bone",
   "Glow", "Soft", "Weak", "Moss", "Cap", "Fin", "Ice", "Fur"). Its attack
-  is a clip keyed on that skeleton (the skin's "attack_clip",
-  `CreatureModel.attack`, `tools/blender/creatures/attacks.py`), played
-  from the melee's own windup, blow and recovery (`CreatureModel.attack_time`)
+  is a set of clips keyed on that skeleton (the skin's "attack_set",
+  `BeastAttack`, `tools/blender/creatures/attacks.py`; melee.md), played
+  from the melee's own windup, blow and recovery
   so the windup a player parries is the one they see. A skin without a
   model still builds its beast in code like the walker's ("creature",
   `ActorSkin._build_creature`). A skin marked "bare" shows nothing in the hand. A world makes a kind
