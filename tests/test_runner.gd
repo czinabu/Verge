@@ -1130,14 +1130,23 @@ func _check_glide_flying(p: Actor) -> void:
 	check(after.dot(view) > 0.999, "letting go, the wings come back onto the view")
 	await frames(30)
 	check(after.dot(Vector3(p.velocity.x, 0, p.velocity.z).normalized()) > 0.999, "and then fly straight on")
+	# With room under it: a stoop held this long falls some 45 m.
+	p.global_position.y += 40.0
 	p.cmd.move.y = 1.0
 	await frames(150)
-	var dived := Vector2(p.velocity.x, p.velocity.z).length()
+	# Held this long it is a stoop: its speed is along the steep line it
+	# falls on, not all ahead, and the pull-out takes a moment to bend up.
+	var dived := p.velocity.length()
 	check(dived > cruise * 1.3 and p.velocity.y < -8.0, "looking down dives for speed (%.1f m/s)" % dived)
 	p.cmd.move.y = -1.0
 	var low := p.global_position.y
-	await frames(60)
-	check(p.flight.is_gliding and p.global_position.y > low + 4.0, "looking up pulls up and climbs on that speed (%.1f m)" % (p.global_position.y - low))
+	var pulled := 0
+	while pulled < 150 and p.global_position.y < low + 8.0:
+		await frames(1)
+		pulled += 1
+		low = minf(low, p.global_position.y)
+	check(p.flight.is_gliding and p.global_position.y >= low + 8.0,
+			"looking up pulls up and climbs on that speed (%.1f m off the bottom in %d ticks)" % [p.global_position.y - low, pulled])
 	# However fast the dive went (a deeper dive climbs longer), the climb
 	# runs out with the speed.
 	var slow := Vector2(p.velocity.x, p.velocity.z).length()
