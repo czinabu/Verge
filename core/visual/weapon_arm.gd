@@ -185,6 +185,9 @@ var _reload_fix := Vector3.ZERO
 var _off_slide := 0.0
 var _off_slide_dt := 0.0
 var off_slide_return := 0.03
+## And up at the eye, where the sights hold the gun steady: brought up out of a
+## crouched walk the hand had slid back, and crept forward for a second or more.
+var off_slide_return_ads := 0.15
 ## How far the off arm reaches for a gun's fore end, as a share of its
 ## length (bent, not locked), and how many `clear_forth_step`s its
 ## shoulder may come forward for it (`_keep_clear`).
@@ -235,7 +238,7 @@ var _head_clear := Vector3.ZERO
 var _head_clear_dt := 0.0
 var _head_bone := -2
 var head_clear_up := 0.09
-var head_clear_radius := 0.16
+var head_clear_radius := 0.165
 var head_clear_gain := 0.7
 var head_clear_return := 0.25
 var head_clear_limit := 0.15
@@ -1891,7 +1894,7 @@ func _steady_gun() -> void:
 		if staged and pull_before_slide and _ads < 0.5 and _reach_pull.length() < reach_pull_limit - 0.005:
 			slide = 0.0
 		var dt := _off_slide_dt
-		_off_slide = maxf(slide, _off_slide - off_slide_return * dt)
+		_off_slide = maxf(slide, _off_slide - lerpf(off_slide_return, off_slide_return_ads, _ads) * dt)
 		_off_slide_dt = 0.0
 		at -= back * minf(_off_slide, room)
 		# Still out of reach: the gun comes toward the off shoulder for
