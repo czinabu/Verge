@@ -221,6 +221,8 @@ static func greenery(planters: Array) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new()
 	node.name = "Greenery"
 	node.multimesh = mm
+	# Low leaves in a pot: their shadow in the dusk is not worth its draws.
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.set_meta("walk_through", "leaves in a planter")
 	return node
 

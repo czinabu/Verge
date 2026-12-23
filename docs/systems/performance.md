@@ -469,6 +469,15 @@ The view (each frame, on the main thread):
   own repeats differ, so a cost is neither shown nor ruled out. Headless in the cloud (five
   runs each) it was no slower. Both builds miss the 11 ms median target:
   the crowd was already over it.
+- Dec 2026, the Concourse's lighting pass (`plaza_lights.gd`), cloud
+  machine, main then the change. Draws in the eight `--concourse-walk-only`
+  views: 410, 612, 376, 329, 324, 340, 629, 796 and 409, 610, 375, 328, 321,
+  337, 627, 794 (two new draws for glows and beams, paid for by the
+  planters' shadows). Headless with the crowd and 32 players, two runs each:
+  median 14.70 and 15.26 ms, then 13.98 and 15.20; 1% worst 30.06 and 29.31,
+  then 34.63 and 30.89. Not timed on the reference PC, so the graphics card's
+  share (eight more shadowless lights, more sums in the floor's shader) is
+  unknown.
 - Dec 2026, Ashfront's "buried front" art, reference PC, 24 bots, seed 7,
   median of 3 alternating runs each, first person, main then the art:
   median 10.86 and 10.92 ms, 1% worst 20.06 and 20.33 ms, 3 and 3 frames
