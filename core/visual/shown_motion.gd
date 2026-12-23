@@ -28,6 +28,10 @@ var live_yaw := NAN
 const STEP_LEAST := 0.04
 const STEP_MOST := 0.45
 const STEP_PULL := 20.0
+## A step down sets off at this share of the spring's own pace: from rest at
+## every step, a run down a flight was shown ever further over it, the feet
+## out of reach of the steps.
+const STEP_DOWN_KICK := 1.3
 
 var _body: Node3D
 ## How far over (or under) its place the body is shown for the steps it took.
@@ -140,12 +144,17 @@ func _take_step(steady: bool) -> void:
 	# The round foot on a step's edge reads as steep ground: no more of the
 	# rise is the slope's than walkable ground gives at this pace.
 	var most := Vector2(actor.velocity.x, actor.velocity.z).length() / float(Engine.physics_ticks_per_second)
+	if under.angle_to(Vector3.UP) > actor.floor_max_angle:
+		# Going down over a step's edge (`Actor._step_down`): no slope at all.
+		most = 0.0
 	var slope := clampf(-(under.x * went.x + under.z * went.z) / maxf(under.y, 0.5), -most, most)
 	var rise := went.y - clampf(went.y, minf(slope, 0.0), maxf(slope, 0.0))
 	if absf(rise) < STEP_LEAST or absf(rise) > STEP_MOST:
 		return
 	_from.origin.y += rise
 	_step_left -= rise
+	if rise < 0.0:
+		_step_speed += rise * STEP_PULL * STEP_DOWN_KICK
 
 
 ## Whether the body's skin is drawn as a far copy (`FarBodies`) just now.

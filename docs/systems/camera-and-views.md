@@ -150,7 +150,8 @@ date in the same PR.
   already where it should be shown is never set again (about 2 ms a
   frame in a 120-bot Ashfront on Caleb's PC). A step up or down a curb or a
   stair, which the simulation takes in one tick, is shown as a rise on a
-  spring (`STEP_PULL`), so the body, its weapon and both cameras climb
+  spring (`STEP_PULL`; down, it sets off at once, `STEP_DOWN_KICK`, or a run
+  down a flight is shown well over it), so the body, its weapon and both cameras climb
   together (`tests/ground_fit_tests.gd`). The player's own body turns with the mouse every frame
   (`PlayerController.LiveAim`, `ShownMotion.live_yaw`). A check of what
   is drawn reads it late in the frame or inside `skeleton_updated`, not

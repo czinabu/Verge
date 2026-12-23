@@ -101,7 +101,8 @@ var jump_buffer_time := 0.12
 ## Letting go of jump while a ground jump still rises keeps this much of
 ## the climb: a tap is a short hop, a held key the full jump.
 var jump_cut := 0.55
-## Highest ledge (a curb, a stair) walked up without a jump.
+## Highest ledge (a curb, a stair) walked up without a jump, and down
+## without leaving the ground.
 var step_height := 0.35
 ## Vaulting and mantling (`_try_vault`): jump pressed on the ground while
 ## pushing forward into an obstacle whose top is `vault_min` to `vault_max`
@@ -1408,6 +1409,7 @@ func _simulate_movement(delta: float) -> void:
 		_settle_pushes()
 		if on_floor and not ground_jump and velocity.y <= 0.0:
 			_step_up(from, motion)
+			_step_down(motion)
 		_after_move(from)
 	if rise != 0.0:
 		# Landed or bumped a roof: the slide already took the speed off.
@@ -1714,6 +1716,41 @@ func _step_up(from: Vector3, motion: Vector3) -> void:
 	global_position = t.origin
 	velocity.y = 0.0
 	apply_floor_snap()
+
+
+## Keeps a body walking down a flight on its steps. The engine's floor snap
+## refuses the edge of a step, which the capsule's round foot meets as steep
+## ground, so the body flew off every edge and came down several steps on.
+## Taken only over walkable static ground no further down than `step_height`,
+## so a real ledge is still a fall. Physics queries only, so a client
+## predicts it the same.
+func _step_down(motion: Vector3) -> void:
+	if is_on_floor() or motion.length_squared() < 0.000001 or special_left > 0.0 or flight.is_skating:
+		return
+	var down := KinematicCollision3D.new()
+	if not test_move(global_transform, Vector3.DOWN * step_height, down) or not (down.get_collider() is StaticBody3D):
+		return
+	# Resting on an edge, the ground under the middle says whether it is a step.
+	var foot := global_position + down.get_travel()
+	var query := PhysicsRayQueryParameters3D.create(foot + Vector3.UP * step_height,
+			foot + Vector3.DOWN * step_height, LAYER_WORLD, [get_rid()])
+	var ground := get_world_3d().direct_space_state.intersect_ray(query)
+	if ground.is_empty() or not (ground["collider"] is StaticBody3D) \
+			or (ground["normal"] as Vector3).angle_to(Vector3.UP) > floor_max_angle:
+		return
+	var snap := floor_snap_length
+	var steepest := floor_max_angle
+	floor_snap_length = step_height
+	floor_max_angle = STEP_EDGE_ANGLE
+	apply_floor_snap()
+	floor_snap_length = snap
+	floor_max_angle = steepest
+	if is_on_floor():
+		velocity.y = 0.0
+
+
+## The steepest a step's edge may read under the round foot (radians).
+const STEP_EDGE_ANGLE := deg_to_rad(88.0)
 
 
 ## A storm's gusts push a flight rig in the air (DESIGN.md "Weather: ash

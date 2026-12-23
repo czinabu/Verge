@@ -20,6 +20,8 @@ class Watch extends RefCounted:
 	var hips := 0.0
 	## The most the body has been shown going up or down from one frame to the next.
 	var jolt := 0.0
+	## How far the lower foot has been over the ground, frame by frame.
+	var lower: Array[float] = []
 	var trace := false
 	var _shown := NAN
 	var _heels: Array[int] = []
@@ -59,6 +61,7 @@ class Watch extends RefCounted:
 					* (sk.global_basis.orthonormalized() * sk.get_bone_global_rest(_heels[i]).basis.orthonormalized()).inverse()
 			feet[i] = [over, rad_to_deg((turn * Vector3.UP).angle_to(lie))]
 			deepest = minf(deepest, over)
+		lower.append(minf(feet[0][0], feet[1][0]))
 		if trace:
 			print("y %.3f  over %.3f %.3f  hips %.3f left %.3f" % [_shown, feet[0][0], feet[1][0], hips, ShownMotion.of(actor)._step_left])
 
@@ -106,13 +109,24 @@ static func _body(t: Node, held: String) -> void:
 		watch.deepest = 0.0
 		p.cmd.move = spot[3]
 		watch.jolt = 0.0
+		watch.lower.clear()
 		watch.trace = OS.get_environment("TRACE") == spot[0]
 		await t.frames(spot[4])
 		watch.trace = false
 		p.cmd.move = Vector2.ZERO
-		print("    %s, %s: deepest %.1f cm, most in a frame %.1f cm" % [what, spot[0], watch.deepest * 100.0, watch.jolt * 100.0])
+		print("    %s, %s: deepest %.1f cm, most in a frame %.1f cm, lower foot mostly %.1f cm up" \
+				% [what, spot[0], watch.deepest * 100.0, watch.jolt * 100.0, _middle(watch.lower) * 100.0])
 		t.check(watch.deepest > -0.12, "%s, %s: no foot goes deep into the ground (%.0f cm at most)" % [what, spot[0], -watch.deepest * 100.0])
 		t.check(watch.jolt < 0.1, "%s, %s: the body rises over it, never jumps (%.0f cm in a frame at most)" % [what, spot[0], watch.jolt * 100.0])
+		if spot[0] == "stairs_down":
+			t.check(_middle(watch.lower) < 0.15, "%s, %s: the feet come down onto the steps (the lower one mostly %.0f cm up)" \
+					% [what, spot[0], _middle(watch.lower) * 100.0])
 	watch.done()
 	raid.queue_free()
 	await t.frames(2)
+
+
+static func _middle(of: Array[float]) -> float:
+	var sorted := of.duplicate()
+	sorted.sort()
+	return sorted[sorted.size() / 2] if not sorted.is_empty() else 0.0
