@@ -1,10 +1,11 @@
 """The run cycles (the jog, the sprint and the strafes), for
-`keyer.py`, taken from motion capture of real runners.
+`keyer.py`. The sprint is posed from scratch (`keyposes.py`); the others
+are taken from motion capture of real runners.
 
 Hand-keyed cycles never looked like running (Caleb: the arms stayed up at
 the chest, the hips turned with the shoulders, and it must look
 symmetrical, swing every joint as a runner's does and never read as a
-speed walk). So each cycle comes from the CMU Graphics Lab Motion Capture
+speed walk). So each of those comes from the CMU Graphics Lab Motion Capture
 Database (free for commercial use, no credit required; assets/LICENSES.md):
 `tools/blender/mocap/gait_cycle.py` averages every stride of a runner's
 takes into one table (`mocap/*.json`), the left side made the mirror of
@@ -22,6 +23,8 @@ behind. The first and last frames are the same pose, so it loops.
 import json
 import math
 import os
+
+from clips.keyposes import cycle
 
 WEAPON = ""
 
@@ -503,19 +506,27 @@ RUN = _from_mocap("Verge_Run", RUN_TABLE, 18, lean=0.20, pace=6.0,
 		arm_swing=1.5, arm_ahead=0.14, arm_out=0.10, across=0.45,
 		elbow_keep=0.45, elbow_open=0.08, back_open=0.12,
 		twist=0.9, chest=0.6, bounce=1.25, pelvis=1.1)
-# The sprint, at 9.5 m/s: over four steps a second (14 frames a cycle),
-# each foot down about a fifth of the cycle, as a sprinter's is, so more of
-# it is flight than ground; a deeper lean, the thigh driven up, the heel
-# whipped up under the seat, and the arms pumping from the hip toward the
-# chin. The arms swing less than a bare sprinter's would: at this cadence a
-# wider pump whips the wrist of a hand holding a sidearm
-# (`tests/hold_steady_tests.gd`).
-SPRINT_TABLE = _table("cmu_run", plant=0.030, stance=0.21)
-SPRINT = _from_mocap("Verge_Sprint", SPRINT_TABLE, 14, lean=0.27, pace=9.5,
-		lift=1.32, knee_drive=0.30, hips_ahead=0.03, hips_up=0.0,
-		arm_swing=1.38, arm_ahead=0.12, arm_out=0.06, across=0.5,
-		elbow_keep=0.60, elbow_open=0.14, back_open=0.0, tuck=0.72,
-		twist=0.84, chest=0.84, bounce=1.1, pelvis=1.06)
+# The sprint, at 9.5 m/s, posed from scratch (Caleb: strip it and make our
+# own so it looks normal). The one before it was the run's capture (a 4.2 m/s
+# runner) bent to this speed: hunched 23 degrees over, its elbows never came
+# ahead of the body and its knees hardly lifted. This one is a sprinter's key
+# poses (`keyposes.py`), with a real sprint's numbers: 4.3 steps a second,
+# each foot down a tenth of a second and landing just ahead of the hips, the
+# knee bent about 20 to 25 degrees landing and pushing off and folded under
+# the seat between, the thigh driven well up; the trunk tall (the game leans
+# it), the hands pumping from the hip pocket to the height of the shoulder.
+# What the game makes of it is in docs/systems/bodies-and-animation.md.
+SPRINT = cycle("Verge_Sprint", frames=14, pace=9.5, down=0.20, land_ahead=0.40,
+		hips=[(0.0, 0.935), (0.09, 0.922), (0.20, 0.915), (0.34, 0.955)],
+		heel=[(0.0, 0.0), (0.07, 4.0), (0.13, 26.0), (0.20, 60.0)],
+		thigh=[(0.27, -30.0), (0.36, -19.0), (0.50, 14.0), (0.61, 50.0), (0.72, 74.0), (0.80, 71.0), (0.90, 47.0)],
+		knee=[(0.27, 40.0), (0.34, 72.0), (0.42, 106.0), (0.50, 126.0), (0.61, 120.0), (0.72, 93.0), (0.80, 62.0), (0.90, 30.0), (0.955, 24.0)],
+		ankle=[(0.32, 12.0), (0.50, 2.0), (0.72, -5.0), (0.90, 3.0)],
+		arm=[(0.24, -54.0), (0.49, -5.0), (0.74, 44.0), (0.99, -5.0)],
+		elbow=[(0.24, 86.0), (0.44, 72.0), (0.74, 108.0), (0.98, 88.0)],
+		arm_out=[(0.24, 16.0), (0.74, 12.0)],
+		hand_in=[(0.24, 2.0), (0.49, 6.0), (0.74, 18.0), (0.99, 6.0)],
+		lean=6.0, hips_turn=8.0, hips_drop=3.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.08)
 
 
 # The strafes, at 6 m/s. Nobody shuffles sideways that fast: the hips turn

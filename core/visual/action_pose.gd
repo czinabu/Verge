@@ -670,11 +670,11 @@ var carry_creep_long_turn := Vector3(0.3, 0.2, 0.0)
 var carry_crouch_sidearm := Vector3(0.09, -0.02, -0.08)
 var carry_crouch_sidearm_turn := Vector3(0.1, -0.3, -0.15)
 var carry_port_long := Vector3(0.06, -0.5, -0.36)
-var carry_port_long_turn := Vector3(0.6, 1.0, 0.6)
+var carry_port_long_turn := Vector3(0.6, 1.25, 0.6)
 var carry_low_sidearm := Vector3(0.0, -0.36, -0.4)
 var carry_low_sidearm_turn := Vector3(-0.45, 0.4, 0.2)
-var carry_port_sidearm := Vector3(0.16, -0.25, -0.4)
-var carry_port_sidearm_turn := Vector3(-0.6, 0.15, 0.15)
+var carry_port_sidearm := Vector3(0.15, -0.25, -0.41)
+var carry_port_sidearm_turn := Vector3(-0.6, 0.15, 0.1)
 ## A heavy weapon (`heavy_tags`) is too heavy to throw across the chest at
 ## port: carried level across the hips in both hands, the muzzle a little to
 ## the off side, and in a sprint only dropped a little lower and turned in.
