@@ -59,7 +59,7 @@ static func _test_earned_speed(t: Node) -> void:
 	var boots := await _cruise(t, arena, 20.0, 28.0, "boots_thruster")
 	for i in 60:
 		await _tick(t, boots)
-	t.check(absf(_flat(boots) - 19.0) < 0.1, "the boots' cruise is unchanged (%.1f m/s)" % _flat(boots))
+	t.check(_flat(boots) > 21.5 and _flat(boots) < 23.5, "the boots brake to their own 25 m/s and fade as slowly from there (%.1f m/s)" % _flat(boots))
 	arena.queue_free()
 	await t.frames(2)
 

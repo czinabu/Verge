@@ -209,19 +209,19 @@ func _ready() -> void:
 	# one-handers move faster, two-handers slower but stagger and break armor
 	# (`MeleeWeapon`), and the hands hold it that way (`Look.is_two_handed`).
 	register("blade_arc", "Arc Blade", Rarity.RARE, 800, ["weapon", "melee", "two_handed", "blade"],
-			{"light_damage": 26.0, "heavy_damage": 66.0, "light_recover": 0.26, "parry_window": 0.34,
+			{"light_damage": 26.0, "heavy_damage": 66.0, "light_recover": 0.26, "parry_window": 0.23,
 			"swing_style": "cut", "ability": "counter_stance", "ability_windup": 0.8, "ability_recover": 0.2,
 			"ability_cooldown": 10.0, "ability_stamina": 15.0},
 			"Quick to recover and the most forgiving parry of any blade, for lighter cuts.")
 	register("hammer_breaker", "Breaker Hammer", Rarity.UNCOMMON, 500, ["weapon", "melee", "two_handed", "hammer", "vendor"],
 			{"light_damage": 46.0, "heavy_damage": 98.0, "light_windup": 0.22, "light_recover": 0.45,
-			"heavy_windup": 0.6, "heavy_recover": 0.6, "light_stamina": 18.0, "heavy_stamina": 40.0, "reach": 3.2,
+			"heavy_windup": 0.6, "heavy_recover": 0.6, "heavy_track": 0.6, "light_stamina": 18.0, "heavy_stamina": 40.0, "reach": 3.2,
 			"arc_deg": 140.0, "swing_style": "chop", "slam_damage": 95.0, "slam_radius": 6.5, "ability": "ground_pound"},
 			"Slow and brutal, the hardest hits of any weapon. Its wide swings catch a crowd and its dive slam hits a wide area. Its ground pound knocks everyone near off their feet.")
 	register("knife_gutter", "Gutter Knife", Rarity.COMMON, 250, ["weapon", "melee", "one_handed", "knife", "vendor"],
 			{"light_damage": 19.0, "heavy_damage": 40.0, "reach": 2.1, "arc_deg": 90.0,
 			"light_windup": 0.08, "light_recover": 0.15, "heavy_windup": 0.25, "heavy_recover": 0.35,
-			"heavy_lunge": 12.0, "light_stamina": 6.0, "heavy_stamina": 18.0, "parry_window": 0.24,
+			"heavy_lunge": 12.0, "light_stamina": 6.0, "heavy_stamina": 18.0, "parry_window": 0.16,
 			"slam_damage": 35.0, "slam_radius": 3.0, "backstab_mult": 2.2, "backstab_arc_deg": 180.0,
 			"move_mult": 1.15, "heavy_style": "thrust", "swing_scale": 0.7,
 			"ability": "shadow_step", "ability_windup": 0.3, "ability_recover": 0.15, "ability_radius": 5.0,
@@ -525,6 +525,21 @@ func _ready() -> void:
 			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
 			"max_health": 320.0, "small_arms_share": 0.5},
 			"Starfighter. Fast across the map and fragile; it cannot hover, and only flies in worlds with open skies.")
+	# The ship flight prototype (docs/systems/ships.md): dev only, on the Test
+	# Range and in the space sandbox. The jet's body and seat until ships have
+	# models; `ship` is its flight in space (`ShipFlight`).
+	register("ship_prototype", "Prototype Ship", Rarity.EPIC, 0, ["vehicle", "aircraft", "ship"],
+			{"model": "jet", "max_speed": 45.0, "boost_speed": 60.0, "accel": 10.0, "turn_rate": 1.3,
+			"full_turn_speed": 8.0, "takeoff_speed": 24.0, "stall_speed": 22.0, "climb_rate": 10.0, "handbrake": false,
+			"lean_amount": 0.0, "rider_lean": 0.1, "body_size": Vector3(1.3, 1.5, 6.4),
+			"seat_offset": Vector3(0.0, 0.52, -0.55), "seat_point": Vector3(0.0, 1.3, -0.55),
+			"grip_points": [Vector3(-0.22, 1.47, -1.05), Vector3(0.22, 1.47, -1.05)] as Array[Vector3],
+			"peg_points": [Vector3(-0.15, 0.9, -1.6), Vector3(0.15, 0.9, -1.6)] as Array[Vector3],
+			"exit_offset": Vector3(1.6, 0.1, -0.5), "body_color": Color(0.72, 0.62, 0.45),
+			"footprint": Vector3(5.0, 1.8, 6.6), "watch_recharge": 60.0, "bay_scale": 0.42, "weight": 3.5,
+			"max_health": 320.0, "small_arms_share": 0.5,
+			"ship": {"top_speed": 190.0, "turn_rate": 1.85, "boost_regen": 16.0}},
+			"Test hull for flight in space. Development only.")
 	# New vehicles made by `tools/new_item` go in above this line.
 
 	# Blueprints (DESIGN.md section 10). Found in the PvP world and at stake
@@ -986,6 +1001,8 @@ const BOOTS_MK1 := {
 	"air_dash_heat": 0.0, "air_dash_cooldown": 0.25, "ground_speed_mult": 1.15, "flight_aim": 0.0,
 	"fall_damage_mult": 0.0, "graze_window": 0.2, "scan_range": 30.0, "indoor_mult": 1.0,
 	"ceiling": 36.0, "gust_mult": 0.25, "skate_speed": 19.0, "skate_heat": 2.2, "wall_kick": 9.0, "wall_kick_push": 7.0,
+	"earned_drag": 2.5, "slope_speed": 25.0, "slope_pull": 22.0, "slope_kick_push": 4.0,
+	"wall_chain_push": 2.0, "flip_keep": 0.85, "rhythm_rest": 1.2, "rhythm_least": 0.4,
 	"noise_range": 12.0, "special": "lunge", "special_cooldown": 12.0, "special_windup": 0.15,
 	"special_distance": 10.0, "special_time": 0.35, "special_shove": 9.0, "special_stagger": 0.6,
 	"tier": 1, "weight": 2.0,

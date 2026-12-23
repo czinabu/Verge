@@ -41,10 +41,10 @@ const WORLDS_SETTING := "ares/release/launch_worlds"
 const HELD: Array[String] = ["arena", "races", "market", "trophies", "lounge"]
 
 ## Items with one of these tags are held back: the rover, the mech, the jet,
-## the race cars, every artifact, and the wildlife's parts (nothing at launch
+## ships, the race cars, every artifact, and the wildlife's parts (nothing at launch
 ## drops them).
 ## Whatever is crafted from a held part is held, and so is its blueprint.
-const HELD_TAGS: Array[String] = ["rover", "walker", "aircraft", "car", "artifact", "wildlife"]
+const HELD_TAGS: Array[String] = ["rover", "walker", "aircraft", "ship", "car", "artifact", "wildlife"]
 
 const Crafting := preload("res://core/progression/crafting.gd")
 

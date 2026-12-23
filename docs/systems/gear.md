@@ -313,6 +313,29 @@ date in the same PR.
   `dive_accel` and `late_burn_heat`). Checked by
   `tests/jetpack_technique_tests.gd`, which also holds the gain over a held
   cruise to 15 to 27%.
+- The boots' techniques (`tests/boots_technique_tests.gd`), earned speed
+  kept up to `slope_speed` (25, `FlightRig.earned_top`), in the skate, the
+  high cruise and the air:
+  - Slope skate (`Actor._update_grade`, one ray a tick under a skate only;
+    `_skate_pace`): a downhill builds speed by `slope_pull`, a climb takes
+    earned speed back, never the skate's own 19. The skate's height keeping
+    follows the grade, so it hugs a slope at speed.
+  - Slope kick (`slope_kick_left`, `_slope_kick`): a kick in the
+    `slope_kick_window` after a downhill ends is free, gives a charge back,
+    adds `slope_kick_push`, leaves the dash rested, and its speed keeps in
+    the air while sprint is held (`_carrying`). Any other kick is ordinary.
+  - Wall chain (`_wall_kick`, `wall_chain_push`): a wall facing another way
+    than the last one kicks again for free, giving back the speed the body
+    reached it with and a little more. The same wall twice never does.
+  - Flip turn (`_update_flip`, `flip_*`): the dash key with back held, within
+    `flip_grace` of a cruise. The view is never turned for the player: the
+    new heading holds (`_flip_hold_left`) until the view comes round.
+  - Rhythm (`rhythm_rest`, `dash_share`, `kick_push`): a press soon after the
+    last one gives a dash less speed, and a kick less of what passes the
+    cruise. Refused presses count, so mashing stays weak. Lift, the graze
+    window and a kick's push from slow are never cut.
+  Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
+  seconds, but bikes stay faster across a map (Caleb's call).
 - Each rig flies with its own style (Caleb's style pass): the jetpack a
   heavy gunship, the boots a skater and free-runner, the wings a bird of
   prey. Gameplay, simulated from the command like the rest: a wing swoop

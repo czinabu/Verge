@@ -80,6 +80,23 @@ static func run(t: Node) -> void:
 			table["%.2f@%d" % [lead, int(lag * 2000.0)]] = [parried, landed]
 			print("  parry bench: %3d ms round trip, guard %.2f s before the hit: %d of %d parried"
 					% [int(lag * 2000.0), lead, parried, landed])
+	# Backing out of the duel at 100 ms: slowed on the backing player's own
+	# screen as on the server (`MeleeWeapon.footwork_mult`), so nothing is
+	# pulled back.
+	dana.simulated_lag = 0.05
+	eli.simulated_lag = 0.05
+	d = eli.raid.player
+	if not d.is_dead and await _face_off(t, a, d, dana, eli):
+		eli.max_correction = 0.0
+		var from := d.global_position
+		var slowed: bool = (d.get_active_weapon() as MeleeWeapon).squared_up()
+		d.cmd.move = Vector2(0, -1)
+		await t.frames(80)
+		d.cmd.move = Vector2.ZERO
+		await t.frames(40)
+		print("  backed %.1f m, worst correction %.2f m" % [from.distance_to(d.global_position), eli.max_correction])
+		t.check(slowed and eli.max_correction < 0.4,
+				"backing out of a duel on a slow connection needs no real correction (worst %.2f m)" % eli.max_correction)
 	dana.simulated_lag = 0.0
 	eli.simulated_lag = 0.0
 	# Online the leads well inside the window must still parry at 100 ms,

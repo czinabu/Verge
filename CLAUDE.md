@@ -167,6 +167,7 @@ A new system gets a new file and a line here.
 - `docs/systems/boosts.md`: Carried boosts: hand warmers and warming drinks against the cold, stamina drinks and their crash, used from the watch's pack, shown on the watch face and the body.
 - `docs/systems/carry-weight.md`: What items weigh, the light, medium and heavy load, what it does to moving and flying, and how the load reaches clients and the watch.
 - `docs/systems/vehicles.md`: Vehicles, riding, seats, aircraft, drifting and toy vehicles on the watch.
+- `docs/systems/ships.md`: Ships and space travel (post-launch): the rules a ship keeps, the dev-only flight prototype (`ShipFlight`, the space sandbox) and the netcode risks.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.
 - `docs/systems/online.md`: Sign-in, auth rate limiting, encryption, input and movement netcode, lag compensation, the account service, server stashes, backup safety, several sessions in one process, one program per world and travel.
 - `docs/systems/portal-look.md`: What a watch portal looks like ("Open Window"): the picture of each place inside, how to take one, its colours, its opening and its cost.
@@ -238,6 +239,7 @@ python3 tools/perf_gate/perf_gate.py --godot <godot> --base <older checkout> --h
 godot --headless --fixed-fps 60 --path . res://tests/feel_bench.tscn   # how each rig answers, in numbers
 godot --headless --fixed-fps 60 --path . res://tests/anim_bench.tscn -- --kits blade   # how smoothly the body moves between poses: snaps, foot slide, first answer, per move and weapon
 godot --headless --fixed-fps 60 --path . res://tests/duel_bench.tscn   # how each enemy type fights a reference player (DESIGN.md "Enemy balance")
+godot --headless --fixed-fps 60 --path . res://tests/ship_bench.tscn   # how each ship flies in space, beside Neon Trench's own formulas
 godot --headless --path . res://tests/gun_bench.tscn   # every gun's time to kill by range and armor (DESIGN.md "Gun roles")
 godot --path . res://tests/equip_bench.tscn -- --walk   # what an equip costs in the base, and whether you keep moving
 godot --headless --fixed-fps 60 --path . res://tests/race_bench.tscn   # lap times per race machine, flags any 3% off its class

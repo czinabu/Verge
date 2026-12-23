@@ -24,6 +24,10 @@ signal burst_fired
 signal special_fired
 ## A late burn caught a fall just above the ground (`try_late_burn`).
 signal late_burn_fired
+## Boots kicked off as the ground turned up (`Actor._slope_kick`).
+signal slope_kick_fired
+## Boots swung round to fly back the way they came (`Actor._try_flip`).
+signal flip_fired
 
 ## The jetpack's level flying speed (m/s), the default `fly_speed`.
 const CRUISE_SPEED := 14.0
@@ -154,6 +158,41 @@ var late_burn_push := 4.0
 var late_burn_min_fall := 9.0
 var late_burn_window := 0.4
 var late_burn_heat := 2.5
+## The boots' techniques (DESIGN.md "Techniques"). Slope skate: skating
+## downhill builds earned speed up to `slope_speed`, `slope_pull` m/s² for
+## each meter dropped per meter flown, and a climb takes earned speed back
+## the same way, never the skate's own. 0 speed: slopes do nothing.
+var slope_speed := 0.0
+var slope_pull := 22.0
+## The slope kick: a kick in the first `slope_kick_window` s after a
+## downhill steeper than `slope_least` levels out or turns up is free,
+## gives a charge back, adds
+## `slope_kick_push` m/s the way you go (up to `slope_speed`), and nothing
+## of your speed fades until you are down again. Any other kick is the
+## ordinary one.
+var slope_least := 0.08
+var slope_kick_window := 0.45
+var slope_kick_push := 4.0
+## Wall chain: a kick off a wall facing another way than the last one is
+## allowed again in the same flight, and adds this along your way (m/s, up
+## to `slope_speed`). 0: one wall kick a flight.
+var wall_chain_push := 0.0
+## Flip turn: the dash with back held, cruising at `flip_least` m/s or
+## more, swings the boots ahead and sends you back the way you came at
+## `flip_keep` of your speed over `flip_time` s, for one charge. The heading
+## then holds for `flip_hold` s, or until the view has come round to it.
+## 0 keep: an ordinary dash back.
+var flip_keep := 0.0
+var flip_least := 12.0
+var flip_time := 0.3
+var flip_hold := 0.9
+## Rhythm: a dash pressed less than `rhythm_rest` s after the last press
+## gives less speed, down to `rhythm_least` of it, and a kick less of what
+## takes it past the rig's cruise (`kick_push`). A press that comes to
+## nothing counts too, so mashing keeps it weak. A kick's lift, and its push
+## up to the cruise, are always whole. 0 rest: every press gives all of it.
+var rhythm_rest := 0.0
+var rhythm_least := 0.4
 var descend_speed := 6.0
 ## How fast the jets bring your climb or sink to what you ask for, in m/s².
 var hover_accel := 30.0
@@ -649,6 +688,33 @@ func late_burn_open(fall: float, height: float) -> bool:
 			and fall >= late_burn_min_fall and height <= fall * late_burn_window
 
 
+## The fastest earned speed that is kept (see `earned_drag`).
+func earned_top() -> float:
+	return maxf(boost_speed, maxf(dive_speed, slope_speed))
+
+
+## How fresh a press is, 0 to 1, `since` seconds after the last one (see
+## `rhythm_rest`).
+func rhythm(since: float) -> float:
+	return clampf(since / rhythm_rest, 0.0, 1.0) if rhythm_rest > 0.0 else 1.0
+
+
+## The share of a dash's speed pressed `since` seconds after the last press.
+func dash_share(since: float) -> float:
+	return lerpf(rhythm_least, 1.0, rhythm(since))
+
+
+## A kick's push along for a body already going `along` m/s its way. What
+## takes it past the rig's own cruise is earned, so only a fresh press gets
+## that part, and never past `earned_top`.
+func kick_push(along: float, since: float) -> float:
+	var push := burst_push * clampf(1.0 - along / (burst_push * 2.0), 0.0, 1.0)
+	if earned_drag <= 0.0:
+		return push
+	var plain := clampf(boost_speed - along, 0.0, push)
+	return plain + clampf((push - plain) * rhythm(since), 0.0, maxf(0.0, earned_top() - along - plain))
+
+
 ## Pays for a late burn. True if it goes off.
 func try_late_burn() -> bool:
 	if not _spend(late_burn_heat):
@@ -782,7 +848,8 @@ func takeoff_hint() -> String:
 		return "%s: hold Space to fly the wings (let go folds them), W dives, S climbs, Shift boosts, C airbrakes, hold Shift to soar%s" \
 				% [display_name, (", right mouse hovers on flaps" if flap_hover else "") + (", Ctrl power dives" if special == "dive" else "")]
 	if is_boots():
-		return "%s: Space in the air kicks, hold Space to climb, right mouse hovers, hold Shift to cruise (a skate near the ground), Ctrl lunges" % display_name
+		return "%s: Space in the air kicks, hold Space to climb, right mouse hovers, hold Shift to cruise (a skate near the ground)%s, Ctrl lunges" \
+				% [display_name, ", skate downhill for speed and kick as the ground turns up, Alt + S flips you round" if slope_speed > 0.0 else ""]
 	if thrust_accel > 0.0:
 		return "%s: hold Space to climb, right mouse hovers, C coasts down, Shift boosts%s%s" \
 				% [display_name, ", Shift + C dives for speed, Space just above the ground burns off the fall" if late_burn_rise > 0.0 else "", ", Ctrl hard burns" if special == "burn" else ""]
@@ -804,6 +871,12 @@ func controls_hint() -> String:
 	if burst_velocity > 0.0:
 		parts.append(("press again in the air to launch" if launch_once else "press again in the air to kick")
 				+ (" the way you move" if burst_push > 0.0 else ""))
+	if slope_speed > 0.0:
+		parts.append("skating downhill builds speed, a kick as the ground turns up is free and keeps it")
+	if wall_chain_push > 0.0:
+		parts.append("press beside one wall after another to chain kicks")
+	if flip_keep > 0.0:
+		parts.append("Alt with S held in a cruise flips you back the way you came")
 	if can_skim():
 		parts.append("hold in the air to skim a moment (C sinks)")
 	if can_glide():
