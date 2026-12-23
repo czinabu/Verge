@@ -8,7 +8,8 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-23: More bought outfits modelled: Scout on all four builds, Sellsword and Envoy on Builds B and D (`tools/clothes/bought_more.py`). Still drawn: Drifter, Void suit, Warlord and Mystic. Pictures in the project folder `player-models/bought-outfits-2/`.
+- 2026-12-23: The last drawn outfits modelled: Drifter and Warlord (Builds A and C), Mystic (B and D), Void suit (all four), `tools/clothes/bought_last.py`. Every outfit a player can wear is now a real model; crowds and bots stay drawn. Pictures in the project folder `player-models/bought-outfits-3/`.
+- 2026-12-23: More bought outfits modelled: Scout on all four builds, Sellsword and Envoy on Builds B and D (`tools/clothes/bought_more.py`). Pictures in the project folder `player-models/bought-outfits-2/`.
 - 2026-12-23: The first bought outfits modelled on all four builds: Trooper, Suit and Punk (`tools/clothes/bought.py`), PR #705. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `player-models/bought-outfits/`.
 - 2026-12-22: Crouched with a gun, the elbows hang down and in and the gun points ahead, instead of winging out with the rifle across the throat (Caleb's note on #700). PR #704. Rules in `docs/systems/bodies-and-animation.md`; pictures in the project folder `animation/wrists/`.
 - 2026-12-23: Armor that shows its hits (Caleb's pick from the armor review): plate and padding sounds, a break everyone near sees and hears, a visor stutter for the wearer, and marks, worn edges and ruined plates. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-review-2026-12/built/`.
