@@ -5075,7 +5075,8 @@ func _update_frame() -> void:
 		lay.append([_frame_parts[-1], "PartLegs", ["Hips", "Abdomen", "Torso"]])
 	for side: String in ["L", "R"]:
 		var out := -1.0 if side == "L" else 1.0
-		var bracer_bone := "LowerArmTwist." + side if _skeleton.find_bone("LowerArmTwist." + side) >= 0 else "LowerArm." + side
+		# Turned as the middle of the forearm is, which the skin under it follows.
+		var bracer_bone := "LowerArmTwistC." + side if _skeleton.find_bone("LowerArmTwistC." + side) >= 0 else "LowerArm." + side
 		for limb: Array in [["UpperArm." + side, "LowerArm." + side, build_pad(id, out, paint, build), Vector3(pad_offset.x * out, pad_offset.y, pad_offset.z)],
 				[bracer_bone, "Wrist." + side, build_bracer(id, out, paint, build), Vector3.ZERO],
 				["UpperLeg." + side, "LowerLeg." + side, build_tasset(id, out, paint, build), Vector3.ZERO],
