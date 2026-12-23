@@ -452,6 +452,25 @@ date in the same PR.
   swing straight back). Checks: `melee_reaction_tests.gd`; see it with
   `visual_check.tscn -- <dir> --melee-hits-only view=side` (or `shoulder`,
   `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
+- Footwork matters while two blades face each other (Caleb's pick;
+  `MeleeWeapon.squared_up`: a foe with a blade drawn, not on your side, in
+  front within `duel_range`, 6 m). Against anyone else, or with your back
+  turned, nothing below applies, so running from guns is unchanged.
+  Backing away walks at `back_speed` (0.67) and a sidestep at `side_speed`
+  (0.9), from the command (`footwork_mult`, inside `move_speed_mult`), so a
+  client predicts it. A heavy or a dash-strike keeps following its foe
+  through `heavy_track` of its windup (half; the hammer 0.6, its windup is
+  longer), never past the metres or the speed the lunge had
+  (`_track_velocity`), then holds its line; a `dash_through` charge never
+  follows. So walking straight back loses to a heavy from inside about 4 m
+  (4.6 m is out of a sword's reach) and a roll beats it from anywhere. A
+  swing or a kick that meets nobody, a dodged one too, leaves the guard down
+  for `miss_open` (0.2 s), and a guard held through that comes up untimed
+  until it is let go; the roll and the next swing stay free, and a hit or a
+  guarded blow recovers as quickly as before. Bots know it: one that steps
+  out of a heavy it reads rolls (`BotBrain.step_out_roll`), except in the
+  outer ring, which never dodges and is caught walking. Checks:
+  `tests/melee_parry_footwork_tests.gd`.
 - Melee is timing, not sides (Caleb's call, DESIGN.md "Melee duels"): the
   blade picks its own sides (`MeleeWeapon.next_stance`: a light combo runs
   right, left, over the top; thrown while strafing past `strafe_side`, a
@@ -463,11 +482,23 @@ date in the same PR.
   stance (`attack_dir` is `swing_from(stance)`), and windup and guard poses
   must show their side; `threat_dir()` is what a defender reads. What a
   guard does is timing (online, judged by when it rose on the defender's
-  screen, `parry_slack`, see online.md): a parry in `parry_window` (0.3 s, as long as a light's whole windup and tell, so a light can be parried by reacting to its start; the arc blade 0.34, the gutter knife 0.24), a timed block in
+  screen, `parry_slack`, see online.md): a parry in `parry_window` (0.2 s:
+  a guard raised as a light starts is only a timed block, one raised on
+  seeing it still parries; the arc blade 0.23, the gutter knife 0.16; both
+  windows count from when the guard rose on its owner's screen,
+  `_guard_age`), a timed block in
   `timed_window` for `timed_block_cost` of the stamina, and a guard held
   longer drains (`_drain_held_guard`); a guard raised straight after one
   that met nothing is not timed (`guard_rearm`), one that met its hit in
-  time rearms at once (`_guard_paid`). A parry leaves a riposte ready
+  time rearms at once (`_guard_paid`). One parry earns one strong answer and
+  never a kill from full health (Caleb's pick, "parries that need timing and
+  pay fairly"): the parried reels for `parry_stagger` (0.7 s) or as long as
+  the parrier's own heavy needs to land, at most `parry_stagger_most`
+  (`parry_stagger_now`), the riposte's bonus stops at `riposte_most` (90), and
+  the answer starts a string of its own, never a combo's finisher. A new
+  weapon must pass `tests/melee_parry_footwork_tests.gd` (add it to
+  `melee_turn_tests.gd`'s `ARMS`): lights or a heavy after a parry stay
+  under 100 damage against a foe who holds the guard. A parry leaves a riposte ready
   (`Actor.riposte_left`): the next strike lands `riposte_mult` harder and
   drops the blade-on-blade tell (`light_tell`), so parry then strike is one
   quick motion (Sifu's), still with the weapon's own windup. How it all

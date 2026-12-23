@@ -206,7 +206,9 @@ date in the same PR.
   `MeleeWeapon.parry_slack`, 0.15 s) for a guard they had already raised on
   their screen (`MeleeWeapon._late_hits`). One that rises in that time is
   judged as raised `view_behind` before it came (a parry inside
-  `parry_window`); one raised after the cut showed there is too late. The
+  `parry_window`); one raised after the cut showed there is too late. A
+  guard already up counts `view_behind` too (`_guard_age`), so one raised too
+  early on their screen is a timed block, lag or none. The
   claimed lag is capped at the slack, so an old view tick buys a cheat no
   more than honest lag gets. Without it a guard 0.12 s early failed every
   time at 100 ms of round trip (`tests/online_parry_tests.gd`, a bench
