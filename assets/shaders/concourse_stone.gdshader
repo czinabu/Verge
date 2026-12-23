@@ -16,6 +16,17 @@ uniform vec3 dark : source_color = vec3(0.30, 0.265, 0.265);
 uniform vec3 bronze : source_color = vec3(0.56, 0.435, 0.25);
 uniform vec3 light : source_color = vec3(0.35, 0.9, 1.0);
 uniform float light_energy = 1.5;
+// What the lines of light throw on the stone either side of them.
+uniform float line_spill = 0.7;
+// The small lamps set in the wide ways' slim bands, every so many metres,
+// and the pool each lays on the stone.
+uniform vec3 inset : source_color = vec3(1.0, 0.7, 0.38);
+uniform float inset_every = 8.0;
+uniform float inset_energy = 3.5;
+uniform float inset_pool = 2.2;
+// The lit city in the polish, seen only at a low slant.
+uniform vec3 city : source_color = vec3(1.0, 0.5, 0.45);
+uniform float city_sheen = 0.22;
 
 const float EDGE = 0.035;
 
@@ -134,6 +145,9 @@ void fragment() {
 	float in_dark = 0.0;
 	float metal = 0.0;
 	float lit = 0.0;
+	// Light lying on the stone that no lamp is there to throw.
+	vec3 thrown = vec3(0.0);
+	float lamp = 0.0;
 
 	// Panels of fans: between the ways round the spire, and beside each
 	// boulevard on the open deck.
@@ -169,6 +183,18 @@ void fragment() {
 		metal = mix(metal, trim, max(band, trim));
 		lit = stripe(across, 0.055, aa_x);
 		joint *= 1.0 - band;
+		thrown += light * exp(-abs(across) / 0.7) * line_spill;
+		if (major && r > 40.0) {
+			vec2 to_lamp = vec2(abs(across) - 3.3, (fract(along / inset_every) - 0.5) * inset_every);
+			float d = length(to_lamp);
+			float aa = max(aa_x, aa_z);
+			// Never thinner than its pixel, so a far one dims, not flickers.
+			float disc = max(0.11, aa * 0.5);
+			lamp = clamp((disc + aa * 0.5 - d) / aa, 0.0, 1.0) * 0.0121 / (disc * disc);
+			// Fades to nothing half way to the next lamp, so no seam shows.
+			float pool = max(1.0 - d / (inset_every * 0.5), 0.0);
+			thrown += inset * pool * pool * pool * inset_pool;
+		}
 	}
 
 	// The rings, over everything: round the spire, round the fountain, and
@@ -200,6 +226,7 @@ void fragment() {
 	metal = mix(metal, ring_trim, max(ring, ring_trim));
 	lit = mix(lit, stripe(ring_d, 0.065, ring_aa) * ring_lit, ring);
 	joint *= 1.0 - ring;
+	thrown += light * exp(-abs(ring_d) / 0.8) * line_spill * ring_lit;
 
 	vec3 col = mix(stone, dark * (1.0 - 0.25 * ground), in_dark) * wear;
 	col *= 1.0 - 0.55 * joint;
@@ -209,5 +236,7 @@ void fragment() {
 	METALLIC = metal * 0.45;
 	SPECULAR = 0.42;
 	// Soft fill from the city's windows, even under the market's canopy.
-	EMISSION = col * vec3(0.07, 0.06, 0.065) + light * light_energy * lit;
+	float slant = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
+	EMISSION = col * (vec3(0.07, 0.06, 0.065) + thrown) + light * light_energy * lit + inset * inset_energy * lamp
+			+ (col + 0.06) * city * city_sheen * slant;
 }

@@ -1071,7 +1071,13 @@ const HUT_ARM := [
 	[Vector3(0.2, 0.44, 11.4), Vector3(2.75, 6.6, 5.7)],
 	[Vector3(1.2, 1.6, 1.2), Vector3(2.75, 5.3, 11.0)],
 ]
+## How far from a hut's middle a cover rock must stand, so none is inside it
+## or shuts its way in.
+const HUT_CLEAR := 7.0
 const HUT_MODEL := "res://assets/props/ice/heater_hut.glb"
+## The same hut without the arm, and the strongpoints' taller one.
+const HUT_PLAIN_MODEL := "res://assets/props/ice/heater_hut_plain.glb"
+const HUT_POST_MODEL := "res://assets/props/ice/heater_hut_post.glb"
 
 
 func _add_hut(base: Vector3, facing: float, post: bool, landmark := false) -> void:
@@ -1092,7 +1098,7 @@ func _add_hut(base: Vector3, facing: float, post: bool, landmark := false) -> vo
 	if landmark:
 		for part: Array in HUT_ARM:
 			_box(part[0], part[1], STEEL, hut)
-	_huts.append({"at": base, "facing": facing, "height": height, "landmark": landmark, "node": hut})
+	_huts.append({"at": base, "facing": facing, "height": height, "post": post, "landmark": landmark, "node": hut})
 	# Its heater warms the inside of the hut.
 	_add_warmth(base + hut.basis * Vector3(0, 0, -0.6), HEATER)
 	_add_room(base, hut.rotation.y, Vector3(6.1, height, 5.1), HUT_HEAT, HUT_LEAK)
@@ -1196,8 +1202,12 @@ func _add_rocks(at: Vector2, count: int) -> void:
 	for k in count:
 		var size: Vector3 = shapes[(k + int(absf(at.x))) % 3]
 		var spot := at + Vector2(_rng.randf_range(-2.5, 2.5), _rng.randf_range(-2.5, 2.5))
+		# Drawn before the check, so a rock left out moves no other.
+		var turned := Vector3(0, _rng.randf() * TAU, _rng.randf_range(-0.08, 0.08))
+		if _huts.any(func(h: Dictionary) -> bool: return spot.distance_to(Vector2(h["at"].x, h["at"].z)) < HUT_CLEAR):
+			continue
 		var rock := _box(size + Vector3(0, 0.6, 0), _ground(spot) + Vector3(0, size.y * 0.5 - 0.3, 0), ROCK)
-		rock.rotation = Vector3(0, _rng.randf() * TAU, _rng.randf_range(-0.08, 0.08))
+		rock.rotation = turned
 		_rocks.append({"body": rock, "size": size + Vector3(0, 0.6, 0)})
 
 
@@ -2542,7 +2552,9 @@ func _dress_huts(art: Node3D) -> void:
 	for hut in _huts:
 		var turn := Basis(Vector3.UP, PI / 2.0 * float(hut["facing"]))
 		var base: Vector3 = hut["at"]
-		if hut["landmark"] and _dress_landmark(art, hut, turn):
+		if _wear_hut(art, hut, turn):
+			if hut["landmark"]:
+				_dress_landmark(art, hut, turn)
 			continue
 		for k in 4:
 			var bar := _visual_box(Vector3(1.0, 0.1, 0.05), base + turn * Vector3(0, 0.4 + k * 0.25, -1.43), glow)
@@ -2556,26 +2568,15 @@ func _dress_huts(art: Node3D) -> void:
 		art.add_child(pipe)
 
 
-## The landmark hut worn as a riveted bunker over its own solid boxes, which
-## stay only to cast its shadow, with its lamp lit over the shelf's edge and
-## its cables run down the rock to the floor. False without its model.
-func _dress_landmark(art: Node3D, hut: Dictionary, turn: Basis) -> bool:
-	var amber := _glow(Color("ff640d"), 2.2)
-	var pipes := Look.surface("metal", {"tint": Color(0.16, 0.17, 0.19), "grime": 0.6, "scale": 0.4})
-	var stripe := StandardMaterial3D.new()
-	stripe.albedo_color = Color("d9a01a").darkened(0.15)
-	stripe.roughness = 0.8
-	var model := Look.building_model(HUT_MODEL, {
-		"steel": _beacon_steel(),
-		"rust": Look.surface("metal", {"tint": Color("8f7767"), "grime": 0.75, "scale": 0.35}),
-		"stripe": stripe,
-		"dark": pipes,
-		"snow": _beacon_snow(),
-		"glow": amber,
-	})
+## A hut worn as a riveted bunker over its own solid boxes, which stay only
+## to cast its shadow, with its heater's light. False without its model.
+func _wear_hut(art: Node3D, hut: Dictionary, turn: Basis) -> bool:
+	var file := HUT_MODEL if hut["landmark"] else (HUT_POST_MODEL if hut["post"] else HUT_PLAIN_MODEL)
+	var model := Look.building_model(file, _hut_looks())
 	if model == null:
 		return false
 	var base: Vector3 = hut["at"]
+	model.name = "HutModel"
 	model.transform = Transform3D(turn, base)
 	art.add_child(model)
 	for found in (hut["node"] as Node).find_children("*", "MeshInstance3D", true, false):
@@ -2583,6 +2584,30 @@ func _dress_landmark(art: Node3D, hut: Dictionary, turn: Basis) -> bool:
 	var heat := Look.lamp(Color(1.0, 0.66, 0.36), 6.0, 10.0)
 	heat.position = base + turn * Vector3(0, 1.9, 0.4)
 	art.add_child(heat)
+	return true
+
+
+## What every hut's surfaces wear, made once so the huts draw together.
+func _hut_looks() -> Dictionary:
+	if not _shared.has("hut_looks"):
+		var stripe := StandardMaterial3D.new()
+		stripe.albedo_color = Color("d9a01a").darkened(0.15)
+		stripe.roughness = 0.8
+		_shared["hut_looks"] = {
+			"steel": _beacon_steel(),
+			"rust": Look.surface("metal", {"tint": Color("8f7767"), "grime": 0.75, "scale": 0.35}),
+			"stripe": stripe,
+			"dark": Look.surface("metal", {"tint": Color(0.16, 0.17, 0.19), "grime": 0.6, "scale": 0.4}),
+			"snow": _beacon_snow(),
+			"glow": _glow(Color("ff640d"), 2.2),
+		}
+	return _shared["hut_looks"]
+
+
+## What only the landmark hut has: its lamp lit over the shelf's edge, its
+## vent steaming, and its cables run down the rock to the floor.
+func _dress_landmark(art: Node3D, hut: Dictionary, turn: Basis) -> void:
+	var base: Vector3 = hut["at"]
 	var beam := Look.lamp(Color("ff963e"), 14.0, 28.0)
 	beam.position = hut_lamp(hut)
 	art.add_child(beam)
@@ -2614,11 +2639,10 @@ func _dress_landmark(art: Node3D, hut: Dictionary, turn: Basis) -> bool:
 	var cables := MeshInstance3D.new()
 	cables.name = "HutCables"
 	cables.mesh = tool.commit()
-	cables.material_override = pipes
+	cables.material_override = _hut_looks()["dark"]
 	cables.set_meta("walk_through", "cables thinner than a wrist")
 	cables.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art.add_child(cables)
-	return true
 
 
 ## A round tube along `curve`, `radius` thick, added to `tool`.

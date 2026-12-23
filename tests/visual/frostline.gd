@@ -45,6 +45,12 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		["cliff", Vector2(mid.call(40.0) + 8.0, 40.0), Vector2(mid.call(18.0) + FrostMap.half_width(18.0) + 4.0, 18.0), 1.8],
 		# A heater hut's open front from the valley side of its shelf.
 		["hut", FrostMap.shelf_point(20.0, 1.0) - Vector2(8.0, -3.0), FrostMap.shelf_point(20.0, 1.0), 2.6],
+		# The same hut's side wall, and the strongpoints' taller huts: the
+		# Drift Post's from its yard and from behind, the Echo Post's.
+		["hut_side", FrostMap.shelf_point(20.0, 1.0) + Vector2(-8.0, 8.0), FrostMap.shelf_point(20.0, 1.0), 1.7],
+		["post_drift", Vector2(mid.call(-142.0) + 10.0, -143.0), Vector2(mid.call(-142.0), -148.0), 1.7],
+		["post_drift_back", Vector2(mid.call(-142.0) - 9.0, -155.0), Vector2(mid.call(-142.0), -148.0), 1.7],
+		["post_echo", FrostMap.shelf_point(150.0, -1.0) + Vector2(5.0, -3.5), FrostMap.shelf_point(150.0, -1.0) + Vector2(-3.0, 0.0), 1.7],
 		# The frozen river close up, and the lake from its south shore.
 		["river", Vector2(mid.call(180.0) + 9.0, 180.0), Vector2(mid.call(160.0), 160.0), 1.6],
 		["lake_shore", Vector2(mid.call(FrostMap.LAKE_Z + 50.0) + 20.0, FrostMap.LAKE_Z + 50.0),

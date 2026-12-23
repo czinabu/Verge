@@ -1,10 +1,11 @@
-"""Frostline's landmark heater hut: a stocky riveted bunker in the basalt,
-its lamp held out over the shelf's edge, built in Blender from code.
+"""Frostline's heater huts: a stocky riveted bunker in the basalt, built in
+Blender from code. Three of them (`HUTS`): the landmark, its lamp held out
+over the shelf's edge, the plain hut and the strongpoints' taller one.
 
-  tools/blender/run.sh tools/blender/ice/heater_hut.py -- --out /tmp/hut [--export assets/props/ice] [--norender]
+  tools/blender/run.sh tools/blender/ice/heater_hut.py -- --out /tmp/hut [--only heater_hut_post] [--export assets/props/ice] [--norender]
 
 It dresses the solid boxes `map.gd` builds (`_add_hut`: walls 6.4 by 5.2 m,
-3.4 m tall, 0.3 m thick, a roof slab and the heater), so nothing here stands
+3.4 or 4.2 m tall, 0.3 m thick, a roof slab and the heater), so nothing here stands
 more than a hand's breadth past them, and the way in stays clear. In the
 game's units: y up, the open front toward +z, the floor at y 0. The lamp
 arm's mast, boom and lamp are solid in the map too: keep them in step with
@@ -23,7 +24,10 @@ from mathutils import Matrix, Vector
 
 COLORS = {"steel": (0.2, 0.26, 0.35), "rust": (0.42, 0.29, 0.23), "stripe": (0.85, 0.63, 0.1), "dark": (0.08, 0.09, 0.1),
 		"snow": (0.85, 0.88, 0.93), "glow": (1.0, 0.5, 0.15)}
-W, H, D = 3.2, 3.4, 2.6
+W, D = 3.2, 2.6
+# File -> the walls' height (map.gd's `_add_hut`) and whether it is the
+# landmark, with the lamp arm.
+HUTS = {"heater_hut": (3.4, True), "heater_hut_plain": (3.4, False), "heater_hut_post": (4.2, False)}
 # The arm: its mast's middle (x, z), the boom's height, and how far it reaches.
 MAST = (2.75, 1.2)
 BOOM_Y = 6.6
@@ -93,7 +97,21 @@ def stripes(x: float, y0: float, y1: float, z: float, width: float) -> None:
 		y += 0.21
 
 
-def build() -> None:
+def heat_mark(side: float, y: float, z: float) -> None:
+	"""The shelter's sign on a side wall: a roof over three rising waves."""
+	x = side * (W + 0.135)
+	for lean in (-1.0, 1.0):
+		box("stripe", (0.02, 0.07, 0.62), (x, y + 0.42, z + lean * 0.24), Matrix.Rotation(lean * 0.62, 3, "X"), 0.0)
+	for k in (-1.0, 0.0, 1.0):
+		for step in range(4):
+			box("stripe", (0.02, 0.17, 0.05), (x, y - 0.3 + step * 0.14, z + k * 0.2),
+					Matrix.Rotation(0.5 if step % 2 else -0.5, 3, "X"), 0.0)
+	box("stripe", (0.02, 0.06, 0.8), (x, y - 0.5, z), None, 0.0)
+
+
+def build(H: float, landmark: bool) -> None:
+	# How much taller than the landmark: what is spaced up a wall spreads.
+	tall = H / 3.4
 	# The solid it stands on: walls and roof with no gap to see out of.
 	for side in (-1.0, 1.0):
 		box("rust", (0.26, H, 5.2), (side * (W - 0.1), H * 0.5, 0), None, 0.0)
@@ -108,9 +126,9 @@ def build() -> None:
 			box("rust", (0.17, 0.35, 1.66), (out, 0.17, z))
 		for z in (-2.62, -0.89, 0.83, 2.5):
 			box("steel", (0.24, H + 0.05, 0.2), (side * (W + 0.1), H * 0.5, z))
-			rivets([((side * (W + 0.22), y, z), (side, 0, 0)) for y in (0.5, 1.1, 1.7, 2.3, 2.9)])
+			rivets([((side * (W + 0.22), y, z), (side, 0, 0)) for y in (0.5 * tall, 1.1 * tall, 1.7 * tall, 2.3 * tall, 2.9 * tall)])
 		# Pipes along the wall and up over the roof.
-		rod("dark", (side * (W + 0.24), 2.75, -2.5), (side * (W + 0.24), 2.75, 2.2), 0.07)
+		rod("dark", (side * (W + 0.24), H - 0.65, -2.5), (side * (W + 0.24), H - 0.65, 2.2), 0.07)
 	box("steel", (6.5, H, 0.12), (0, H * 0.5, -D - 0.2))
 	# The roof: a heavy fascia all round, plates and a hatch, under snow.
 	for z, long in ((2.95, 7.1), (-2.95, 7.1)):
@@ -128,7 +146,7 @@ def build() -> None:
 	for side in (-1.0, 1.0):
 		box("steel", (0.5, H, 0.34), (side * 3.02, H * 0.5, 2.62), None, 0.03)
 		stripes(side * 3.02, 0.6, 1.7, 2.797, 0.3)
-		rivets([((side * 3.02 + dx, y, 2.79), (0, 0, 1)) for y in (0.3, 2.95) for dx in (-0.17, 0.17)])
+		rivets([((side * 3.02 + dx, y, 2.79), (0, 0, 1)) for y in (0.3, H - 0.45) for dx in (-0.17, 0.17)])
 		box("rust", (0.14, 0.8, 0.14), (side * 2.6, H - 0.35, 2.55), Matrix.Rotation(side * 0.8, 3, "Z"))
 	box("rust", (6.0, 0.06, 5.0), (0, 0.03, 0))
 	for k in range(9):
@@ -138,21 +156,21 @@ def build() -> None:
 	# Inside: rusted panels between ribs, beams under the roof, pipes.
 	for side in (-1.0, 1.0):
 		for k in range(3):
-			box("rust", (0.05, 1.35, 1.5), (side * 2.94, 0.85, -1.65 + k * 1.62))
-			box("rust", (0.05, 1.35, 1.5), (side * 2.94, 2.4, -1.65 + k * 1.62))
+			box("rust", (0.05, 1.35 * tall, 1.5), (side * 2.94, 0.85 * tall, -1.65 + k * 1.62))
+			box("rust", (0.05, 1.35 * tall, 1.5), (side * 2.94, 2.4 * tall, -1.65 + k * 1.62))
 		for z in (-0.84, 0.78):
 			box("steel", (0.12, H, 0.12), (side * 2.9, H * 0.5, z))
 	for k in range(4):
 		for y in (0.85, 2.4):
-			box("rust", (1.38, 1.35, 0.05), (-2.16 + k * 1.44, y, -2.42))
+			box("rust", (1.38, 1.35 * tall, 0.05), (-2.16 + k * 1.44, y * tall, -2.42))
 	for z in (-1.6, 0.0, 1.6):
 		box("steel", (5.8, 0.22, 0.16), (0, H - 0.12, z))
 	for x in (-1.5, 1.5):
 		box("steel", (0.14, 0.16, 5.0), (x, H - 0.09, 0))
-	for y in (2.95, 2.75):
+	for y in (H - 0.45, H - 0.65):
 		rod("dark", (-2.7, y, -2.3), (2.6, y, -2.3), 0.05)
-	rod("dark", (2.6, 0.0, -2.3), (2.6, 2.95, -2.3), 0.07)
-	rod("dark", (-1.2, 0.3, -2.3), (-1.2, 2.75, -2.3), 0.05)
+	rod("dark", (2.6, 0.0, -2.3), (2.6, H - 0.45, -2.3), 0.07)
+	rod("dark", (-1.2, 0.3, -2.3), (-1.2, H - 0.65, -2.3), 0.05)
 	# The heater: a cased block with lit bars.
 	box("steel", (1.5, 0.12, 1.0), (0, 1.43, -1.9))
 	for side in (-1.0, 1.0):
@@ -160,6 +178,23 @@ def build() -> None:
 	box("dark", (1.26, 1.3, 0.02), (0, 0.71, -1.44), None, 0.0)
 	for k in range(5):
 		box("glow", (1.08, 0.09, 0.05), (0, 0.27 + k * 0.22, -1.42), None, 0.0)
+	# A vent stack at the back.
+	rod("dark", (-2.1, H, -1.9), (-2.1, H + 1.5, -1.9), 0.2, 12)
+	rod("rust", (-2.1, H + 1.5, -1.9), (-2.1, H + 1.62, -1.9), 0.3, 12)
+	if landmark:
+		lamp_arm(H)
+		return
+	# No arm: a lamp on the fascia over the way in, the shelter's sign on
+	# both sides, and ribs on the back, which a post in the open shows.
+	box("dark", (0.9, 0.2, 0.08), (0, H + 0.14, 3.06))
+	box("glow", (0.72, 0.1, 0.05), (0, H + 0.12, 3.11), None, 0.0)
+	for side in (-1.0, 1.0):
+		heat_mark(side, H * 0.5 + 0.1, -0.03)
+	for x in (-3.1, -1.05, 1.05, 3.1):
+		box("steel", (0.2, H + 0.05, 0.14), (x, H * 0.5, -D - 0.28))
+
+
+def lamp_arm(H: float) -> None:
 	# The lamp arm: a mast bolted to the roof, a lattice boom over the edge.
 	mx, mz = MAST
 	box("steel", (0.7, 0.16, 0.7), (mx, H + 0.44, mz))
@@ -187,37 +222,33 @@ def build() -> None:
 		a = math.tau * k / 8
 		x, zz = at.x + 0.58 * math.cos(a), at.z + 0.58 * math.sin(a)
 		rod("dark", (x, at.y - 0.6, zz), (x, at.y + 0.62, zz), 0.03, 5)
-	# A vent stack at the back.
-	rod("dark", (-2.1, H, -1.9), (-2.1, H + 1.5, -1.9), 0.2, 12)
-	rod("rust", (-2.1, H + 1.5, -1.9), (-2.1, H + 1.62, -1.9), 0.3, 12)
 
 
-def main() -> None:
-	a = args()
+def make(name: str, a: dict) -> None:
 	bpy.ops.wm.read_factory_settings(use_empty=True)
-	for name in COLORS:
-		parts[name] = bmesh.new()
-	build()
+	for kind in COLORS:
+		parts[kind] = bmesh.new()
+	build(*HUTS[name])
 	joined = bmesh.new()
-	mesh = bpy.data.meshes.new("heater_hut")
-	for index, (name, color) in enumerate(COLORS.items()):
-		mat = bpy.data.materials.new(name)
+	mesh = bpy.data.meshes.new(name)
+	for index, (kind, color) in enumerate(COLORS.items()):
+		mat = bpy.data.materials.new(kind)
 		mat.diffuse_color = (*color, 1.0)
 		mesh.materials.append(mat)
-		for f in parts[name].faces:
+		for f in parts[kind].faces:
 			f.material_index = index
 			f.smooth = False
-		piece = bpy.data.meshes.new(name)
-		parts[name].to_mesh(piece)
+		piece = bpy.data.meshes.new(kind)
+		parts[kind].to_mesh(piece)
 		joined.from_mesh(piece)
 	joined.to_mesh(mesh)
-	obj = bpy.data.objects.new("heater_hut", mesh)
+	obj = bpy.data.objects.new(name, mesh)
 	bpy.context.scene.collection.objects.link(obj)
-	print("heater_hut: %d triangles" % sum(len(p.vertices) - 2 for p in mesh.polygons))
+	print("%s: %d triangles" % (name, sum(len(p.vertices) - 2 for p in mesh.polygons)))
 	if a.get("export"):
 		obj.select_set(True)
 		bpy.context.view_layer.objects.active = obj
-		bpy.ops.export_scene.gltf(filepath=os.path.join(a["export"], "heater_hut.glb"), use_selection=True, export_format="GLB",
+		bpy.ops.export_scene.gltf(filepath=os.path.join(a["export"], name + ".glb"), use_selection=True, export_format="GLB",
 				export_yup=True, export_normals=True, export_texcoords=False, export_materials="EXPORT")
 	if a.get("out") and not a.get("norender"):
 		os.makedirs(a["out"], exist_ok=True)
@@ -234,8 +265,14 @@ def main() -> None:
 		scene.display.shading.show_cavity = True
 		scene.render.resolution_x = 1280
 		scene.render.resolution_y = 800
-		scene.render.filepath = os.path.join(a["out"], "hut.png")
+		scene.render.filepath = os.path.join(a["out"], name + ".png")
 		bpy.ops.render.render(write_still=True)
+
+
+def main() -> None:
+	a = args()
+	for name in a["only"].split(",") if a.get("only") else HUTS:
+		make(name, a)
 
 
 main()
