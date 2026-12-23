@@ -4932,14 +4932,13 @@ const FRAME_STYLES := {
 			"metal": Color(0.5, 0.53, 0.56), "details": ["spine"],
 			"cut": {"pad": "band", "tasset": "none", "chest_w": 0.7}},
 	"trooper": {"plate": Color(0.36, 0.37, 0.27), "plate2": Color(0.24, 0.25, 0.19), "fabric": Color(0.46, 0.42, 0.31),
-			"strap": Color(0.2, 0.19, 0.15), "suit": Color(0.07, 0.07, 0.065), "accent": Color(1.0, 0.7, 0.28),
-			"metal": Color(0.48, 0.48, 0.46), "details": ["radio", "admin", "hydration"],
-			"cut": {"pad": "soft", "tasset": "soft"}},
+			"strap": Color(0.19, 0.13, 0.085), "suit": Color(0.07, 0.07, 0.065), "accent": Color(1.0, 0.7, 0.28),
+			"metal": Color(0.48, 0.48, 0.46), "details": ["stripe"], "cut": {}},
 	"thermal": {"plate": Color(0.54, 0.55, 0.54), "plate2": Color(0.36, 0.38, 0.4), "fabric": Color(0.4, 0.42, 0.45),
 			"strap": Color(0.24, 0.25, 0.27), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.45, 0.12),
 			"metal": Color(0.6, 0.62, 0.64), "rough": 0.78, "details": ["quilt", "coils", "heater"],
 			"cut": {"pad": "soft", "puffs": {"UpperArm": [0.4, 0.53, 0.66, 0.79]}}},
-	"bulwark": {"plate": Color(0.26, 0.27, 0.29), "plate2": Color(0.14, 0.145, 0.155), "fabric": Color(0.19, 0.19, 0.2),
+	"bulwark": {"plate": Color(0.31, 0.32, 0.345), "plate2": Color(0.2, 0.207, 0.225), "fabric": Color(0.19, 0.19, 0.2),
 			"strap": Color(0.08, 0.08, 0.085), "suit": Color(0.045, 0.045, 0.05), "accent": Color(1.0, 0.42, 0.12),
 			"metal": Color(0.62, 0.6, 0.56), "metal_finish": 0.35, "details": ["vents", "chevrons"],
 			"cut": {"ridge": true}},
@@ -4952,14 +4951,14 @@ const FRAME_STYLES := {
 	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
 			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
 			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "details": [], "cut": {"set": "apex", "yoke": "plate2", "yoke_neck": -0.01}},
-	# The launch worlds' own frames: blue enamel riveted plate with soft
-	# pads and no thigh plates; soot-dark crucible weave with lit vents and
+	# The launch worlds' own frames: blue enamel riveted plate with no
+	# thigh plates; soot-dark crucible weave with lit vents and
 	# a ridge; a dark quilted parka with puffed sleeves and slim bands; and
 	# pale ceramic veined with amber heat coils.
 	"rivet": {"plate": Color(0.16, 0.24, 0.42), "plate2": Color(0.1, 0.14, 0.24), "fabric": Color(0.22, 0.24, 0.28),
 			"strap": Color(0.1, 0.1, 0.12), "suit": Color(0.07, 0.07, 0.08), "accent": Color(0.45, 0.72, 1.0),
 			"metal": Color(0.55, 0.56, 0.58), "rough": 0.6, "details": ["admin"],
-			"cut": {"pad": "soft", "tasset": "none"}},
+			"cut": {"tasset": "none"}},
 	"slag_guard": {"plate": Color(0.22, 0.18, 0.15), "plate2": Color(0.12, 0.1, 0.09), "fabric": Color(0.25, 0.2, 0.16),
 			"strap": Color(0.09, 0.08, 0.07), "suit": Color(0.05, 0.045, 0.04), "accent": Color(1.0, 0.5, 0.1),
 			"metal": Color(0.5, 0.44, 0.38), "rough": 0.85, "glow": 1.4, "details": ["vents", "patches"],
@@ -4970,8 +4969,7 @@ const FRAME_STYLES := {
 			"cut": {"pad": "band", "tasset": "none", "puffs": {"UpperArm": [0.4, 0.6]}}},
 	"beacon_warden": {"plate": Color(0.72, 0.7, 0.66), "plate2": Color(0.4, 0.38, 0.36), "fabric": Color(0.32, 0.33, 0.35),
 			"strap": Color(0.18, 0.18, 0.19), "suit": Color(0.14, 0.15, 0.16), "accent": Color(1.0, 0.6, 0.15),
-			"metal": Color(0.62, 0.6, 0.56), "rough": 0.5, "glow": 1.6, "details": ["coils", "heater"],
-			"cut": {"pad": "soft"}},
+			"metal": Color(0.62, 0.6, 0.56), "rough": 0.5, "glow": 1.6, "details": ["coils", "heater"], "cut": {}},
 }
 
 ## Which look each frame wears; a frame not listed wears its weight's.
@@ -5564,7 +5562,7 @@ var worn_clear := 0.006
 var rig_clear := 0.007
 ## The same for what hangs on a hip, more since the thigh under it swings
 ## out a little as the body moves from its rest pose.
-var hip_clear := 0.012
+var hip_clear := 0.018
 ## How far a rig's shoulder strap stands off the skin or armor, and how
 ## thick and wide it is.
 var strap_clear := 0.005

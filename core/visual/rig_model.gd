@@ -452,7 +452,9 @@ func _stabilizers(id: String) -> Node3D:
 		var at := Transform3D(Basis(Vector3.FORWARD, s * 0.22), Vector3(s * 0.068, -0.02, 0.03))
 		cut.plate(Cut.sided([-0.014, 0.085, 0.006, 0.085, 0.026, -0.03, 0.02, -0.05, -0.022, -0.05], s), 0.034, 0.008, c.second, at)
 		cut.plate(Cut.sided([-0.012, 0.074, 0.005, 0.077, 0.02, -0.022, -0.017, -0.04], s), 0.008, 0.004, c.main, at * _at(0, 0, 0.032))
-		_slot_jet(root, cut, at * _at(0, -0.052, 0.016, Basis(Vector3.RIGHT, -nozzle_back_cant)), "Nozzle" + ("L" if s < 0.0 else "R"),
+		# Leant further back than a jetpack's: this plate lies closest to the
+		# back, straight over the legs of a body lying in a cruise.
+		_slot_jet(root, cut, at * _at(0, -0.052, 0.016, Basis(Vector3.RIGHT, -nozzle_back_cant - 0.25)), "Nozzle" + ("L" if s < 0.0 else "R"),
 				0.046, 0.034, 0.5, tier, c, Vector2(0.014, 0.2))
 		_lock(root, cut, s, Vector3(s * 0.073, -0.005, 0.066), c.lit, 0.075)
 	cut.put(root)
