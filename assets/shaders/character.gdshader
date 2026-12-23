@@ -51,6 +51,9 @@ uniform float suit_cell = 0.022;
 // yoke over the shoulders, so it reads as
 // clothing, not a skin. 0 leaves the plain suit.
 uniform float suit_kit = 1.0;
+// 1 while modelled clothes are worn under an armor frame: their trim and
+// reflective tape go plain, or they show between the plates as torn strips.
+uniform float suit_under = 0.0;
 // A pattern printed on the suit in shades of its own colour
 // (`Human.PATTERNS`): 0 plain, 1 woodland, 2 digital, 3 tiger stripe,
 // 4 splinter. Drawn on the rest body, so it stays put as the body moves.
@@ -750,13 +753,16 @@ vec3 suit_weave(int kind, vec3 p, vec2 plane, float around, float near) {
 // What modelled clothes are made of at a point (`tools/clothes/make.py`
 // kinds): 0 the hands, gloved as on the suit, 1 the cloth, 2 its second
 // colour, 3 the shirt under it, 4 lining, 5 boot leather, 6 its second
-// colour, 7 rubber, 8 metal, 9 the trim colour, 10 laces.
+// colour, 7 rubber, 8 metal, 9 the trim colour, 10 laces, 11 reflective
+// tape, 12 ribbed knit, 13 a trainer's sole and laces, 14 its upper, 15 its
+// upper's second colour.
 void modelled_look(int kind, vec3 p, vec2 plane, float around, float near, vec2 edge, out vec3 colour, out float roughness,
 		out float height, out float metal_at) {
 	metal_at = 0.0;
 	bool woven = kind == 1 || kind == 2 || kind == 9;
 	bool leather = kind == 5 || kind == 6;
-	vec3 weave = suit_weave(leather ? 3 : (kind == 3 ? 2 : suit_material), p, plane, around, near);
+	bool knit = kind == 3 || kind == 12 || kind >= 14;
+	vec3 weave = suit_weave(leather ? 3 : (knit ? 2 : suit_material), p, plane, around, near);
 	roughness = weave.y;
 	height = weave.z;
 	// Leather keeps a brown of its own under the bottom's dye.
@@ -784,13 +790,31 @@ void modelled_look(int kind, vec3 p, vec2 plane, float around, float near, vec2 
 		metal_at = 1.0;
 		height = 0.0;
 	} else if (kind == 9) {
-		colour = suit_trim * 0.8 * weave.x;
+		colour = mix(suit_trim * 0.8, suit_color, suit_under) * weave.x;
+	} else if (kind == 11) {
+		// Silver tape: fine beads that catch the light.
+		colour = mix(vec3(0.6, 0.61, 0.6) * (0.94 + 0.12 * noise3(p * 500.0) * near), suit_color * weave.x, suit_under);
+		roughness = mix(0.42, roughness, suit_under);
+		height = 0.0;
+	} else if (kind == 12) {
+		// Deep ribs, fading with distance.
+		float seen = 1.0 - smoothstep(0.8, 2.4, fwidth(edge.x * 900.0));
+		float rib = 0.5 + 0.5 * sin(edge.x * 900.0);
+		colour = suit_second * mix(0.86, mix(0.62, 1.06, rib), seen);
+		height = rib * 0.0008 * seen;
+	} else if (kind == 13) {
+		colour = vec3(0.66, 0.65, 0.61) * (0.92 + 0.14 * noise3(p * 40.0));
+		roughness = 0.8;
+		height = 0.0;
+	} else if (kind >= 14) {
+		vec3 upper = suit_boot_color * 1.5 + vec3(0.02);
+		colour = (kind == 14 ? upper : upper * 0.5) * weave.x;
 	} else {
 		colour = mix(hide, vec3(0.3, 0.27, 0.22), 0.55);
 		roughness = 0.9;
 		height = 0.0;
 	}
-	if ((woven || leather) && edge.y < NO_EDGE) {
+	if ((woven || leather || kind >= 14) && edge.y < NO_EDGE) {
 		// A worn edge, and a row of stitches just in from it.
 		float thread = aa_in(abs(edge.y - 0.0055), 0.0007) * smoothstep(0.2, 0.35, abs(fract(edge.x / 0.0055) - 0.5) * 2.0) * near;
 		float worn = 1.0 - smoothstep(0.0, 0.004, edge.y);

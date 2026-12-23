@@ -5819,6 +5819,7 @@ func _wear_undersuit(style: Dictionary) -> void:
 			cloth = cloth.darkened(0.4)
 		mat.set_shader_parameter("suit_color", cloth)
 		mat.set_shader_parameter("suit_trim", style["accent"] if not style.is_empty() else own["trim"])
+		mat.set_shader_parameter("suit_under", 0.0 if style.is_empty() or feet else 1.0)
 		# The style stays; its second colour follows the paint. Under a
 		# frame it is the carrier's fabric: a style's own second shade of
 		# the dark undersuit can be near white (the pressure suit's side
