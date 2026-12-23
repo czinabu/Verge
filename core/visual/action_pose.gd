@@ -616,9 +616,9 @@ var carry_low_long_turn := Vector3(-0.36, 0.35, 0.12)
 ## carry moves by and turns by.
 var carry_crouch_long := Vector3(-0.05, -0.065, -0.04)
 var carry_crouch_long_turn := Vector3(0.11, -0.3, -0.12)
-## And walking crouched, more again: the lean takes the shoulders a hand's
+## And walking crouched, out further with the muzzle up: the lean takes the shoulders a hand's
 ## length further behind the eyes, which hid the gun under the first-person view.
-var carry_creep_long := Vector3(0.0, 0.0, -0.05)
+var carry_creep_long := Vector3(0.0, -0.02, -0.05)
 var carry_creep_long_turn := Vector3(0.25, 0.05, 0.0)
 var carry_crouch_sidearm := Vector3(0.09, -0.02, -0.08)
 var carry_crouch_sidearm_turn := Vector3(0.1, -0.3, -0.15)
