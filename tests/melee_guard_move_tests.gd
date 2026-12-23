@@ -13,9 +13,13 @@ static func run(t: Node) -> void:
 	print("A held guard stays steady on the move")
 	for id: String in WEAPONS:
 		await _check_weapon(t, id)
+	# The knife's roll passes a half turn once a stride: on these timings the
+	# forearm fell behind it and the blade was dragged off its guard.
+	for later: int in [6, 25]:
+		await _check_weapon(t, "knife_gutter", later)
 
 
-static func _check_weapon(t: Node, id: String) -> void:
+static func _check_weapon(t: Node, id: String, later := 0) -> void:
 	Look.enabled = true
 	var raid := Raid.new()
 	t.add_child(raid)
@@ -42,7 +46,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 		return
 	var pose := ActionPose.of(p)
 	p.cmd.secondary = true
-	await t.frames(30)
+	await t.frames(30 + later)
 	var wanted: Vector3 = (pose.guard_keys(blade, blade.guard_dir)[1] as Vector3).normalized()
 	var turned := 0.0
 	var off := 0.0
