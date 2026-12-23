@@ -610,3 +610,9 @@ date in the same PR.
   one-handed axe settling back further, a hammer hauling right back and
   driving in slowly, a spear lunging furthest, a katana a touch past a
   sword. See a weapon's swings with `--moves-only weapon=<id>`.
+- The sparring partner in the base (`core/base/sparring.gd`, rules in
+  `home-base.md`) throws these same blows by pressing the same keys and
+  reads its answers off `Actor.hit_confirmed`, `DamageInfo.parried` and
+  `blocked`, the guard's age and `MeleeWeapon.swung`. A change to a windup or
+  the parry window needs nothing there; a new move or a new way to answer
+  one is added to its `MOVES`, `RIGHT` and `WORDS`.
