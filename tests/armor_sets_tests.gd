@@ -1,5 +1,6 @@
 extends RefCounted
-## The two frames that are sets of their own (`ArmorModel` "sets"): the
+## The two frames that are sets of their own (`ArmorModel` "sets") and their
+## helmets: the
 ## Ronin's lopsided samurai armor and the Apex's racing shells (Caleb's picks).
 
 const ArmorModel := preload("res://core/visual/armor_model.gd")
@@ -14,6 +15,7 @@ static func run(t: Node) -> void:
 	_looks(t)
 	_close(t)
 	_finish(t)
+	_helmets(t)
 
 
 static func _looks(t: Node) -> void:
@@ -76,3 +78,24 @@ static func _finish(t: Node) -> void:
 		torso.free()
 		t.check(plates > 0 and textured == 0, "%s: smooth plate, no chipped paint while whole" % id)
 		t.check(edges, "%s: its plate edges are marked, so hits wear them first" % id)
+
+
+## Each set's helmet has its picked look's parts, the armor's smooth finish
+## and its own metal: gold on the Ronin's.
+static func _helmets(t: Node) -> void:
+	var parts := {"ronin": ["Lame", "Crest", "Face", "Vent", "Knot"], "apex": ["Channel", "Stripe", "Ear", "ChinPiece", "Fairing"]}
+	for mode: String in parts:
+		var helmet: Node3D = SkinScript.build_helmet(mode, Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY)
+		var missing := (parts[mode] as Array).filter(func(part: String) -> bool: return not GearShapes.has_part(helmet, part))
+		t.check(missing.is_empty(), "the %s helmet has the parts of its look (missing: %s)" % [mode, missing])
+		var rough := 1.0
+		var gold := false
+		for mi: MeshInstance3D in helmet.find_children("*", "MeshInstance3D", true, false):
+			for s in mi.mesh.get_surface_count():
+				var mat := mi.get_active_material(s) as StandardMaterial3D
+				if mat != null and mat.has_meta("finish") and (mat.get_meta("finish") as Array)[0] == "plate":
+					rough = minf(rough, mat.roughness if mat.albedo_texture == null else 1.0)
+				gold = gold or (mat != null and mat.metallic > 0.8 and mat.albedo_color.r > mat.albedo_color.b * 1.8)
+		helmet.free()
+		t.check(rough < 0.4, "the %s helmet is smooth as its armor (roughness %.2f)" % [mode, rough])
+		t.check(gold == (mode == "ronin"), "only the Ronin's helmet is trimmed in gold (%s)" % mode)
