@@ -709,6 +709,9 @@ var heavy_heave := 0.006
 var heavy_heave_hz := 0.35
 var heavy := 0.0
 var _heave_time := 0.0
+## Where in the stance's sway this body starts, radians: each its own
+## (`stance_breath`).
+var stance_beat := 0.0
 ## The body's velocity in its own frame in walk speeds, eased (x right,
 ## z back), as the gun leans with it.
 var lean := Vector3.ZERO
@@ -881,6 +884,7 @@ static func of(p_actor: Actor) -> ActionPose:
 		pose = ActionPose.new()
 		pose.name = NODE_NAME
 		pose.actor = p_actor
+		pose.stance_beat = float(p_actor.get_instance_id() % 97) * 0.37
 		p_actor.add_child(pose)
 	return pose
 
@@ -1695,8 +1699,7 @@ func stance_breath(melee: MeleeWeapon) -> Vector2:
 	var share := 1.0 - recover_left(melee)
 	if melee.is_guard_shown():
 		share *= guard_sway_share
-	# Each body breathes on its own beat.
-	var phase := _heave_time * TAU * stance_sway_hz + float(actor.get_instance_id() % 97) * 0.37
+	var phase := _heave_time * TAU * stance_sway_hz + stance_beat
 	return Vector2(sin(phase) * stance_sway.x, sin(phase * 2.0 + 0.7) * stance_sway.y) * share
 
 

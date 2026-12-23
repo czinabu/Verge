@@ -131,6 +131,9 @@ var forearm_roll_limit := 2.8
 ## way it last rolled (radians), so it does not flip side to side.
 var roll_keep := 0.7
 var _last_roll := 0.0
+## Which way the fist lay round the forearm before last frame's roll, in the
+## actor's frame.
+var _last_flat := Vector3.ZERO
 ## The fastest the forearm rolls with a weapon that turns over in the fist,
 ## outside a cut and through one (radians a second).
 var roll_rate := 20.0
@@ -1730,11 +1733,21 @@ func _place_weapon() -> void:
 					wanted = lerpf(_last_roll, wanted, smoothstep(0.1, 0.4, want_flat.length()))
 					if _turns_over:
 						# Turning over in the fist, it never spins round in a frame.
+						# Counted from the roll that leaves the fist as it lay: the
+						# arm's own turn under it (a run's stride turns the wrist
+						# near half round) is answered in full, or the blade swings
+						# with it.
 						var most := lerpf(roll_rate, cut_roll_rate, _cutting) * _clear_dt
-						wanted = _last_roll + clampf(angle_difference(_last_roll, wanted), -most, most)
+						var still := _last_roll
+						var last_flat := to_actor.inverse() * _last_flat
+						last_flat -= along * last_flat.dot(along)
+						if last_flat.length() > 0.05:
+							still += now_flat.signed_angle_to(last_flat, along)
+						wanted = still + clampf(angle_difference(still, wanted), -most, most)
 						if absf(wanted) > PI + roll_keep:
 							wanted -= signf(wanted) * TAU
 					_last_roll = wanted
+					_last_flat = to_actor * now_flat
 					var roll := clampf(wanted, -forearm_roll_limit, forearm_roll_limit) * _grip_weight
 					if absf(roll) > 0.001:
 						pose.basis = Basis(along, roll) * pose.basis
