@@ -1881,6 +1881,8 @@ func surface(kind: String, opts := {}) -> Material:
 			_set_textures(sm, "blend_", other["tex"])
 			sm.set_shader_parameter("blend_amount", opts.get("blend_amount", 0.5))
 		mat = sm
+	# So a round striking it knows what it is made of (`StruckGround`).
+	mat.set_meta(StruckGround.SURFACE_META, kind)
 	_materials[key] = mat
 	return mat
 

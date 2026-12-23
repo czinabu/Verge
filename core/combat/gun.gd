@@ -1018,7 +1018,8 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			var blocked := barrel_stop(actor, from, dir, hit.get("position", end), is_aiming())
 			if not blocked.is_empty():
 				barrel_blocked = true
-				ShotFx.impact(actor.get_parent(), fx, blocked.position, blocked.normal, false, tracer_color)
+				ShotFx.impact(actor.get_parent(), fx, blocked.position, blocked.normal, false, tracer_color,
+						"", dir, blocked.collider)
 				Sfx.impact(blocked.position, blocked.collider, false, actor)
 				return blocked.position
 			barrel_blocked = false
@@ -1028,7 +1029,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 		var body := hit.collider as Actor
 		var struck_on := ShotFx.struck_on(body, struck_kind(body, str(hit.get("zone", ""))), at, dir)
 		ShotFx.impact(actor.get_parent(), fx, at, hit.get("normal", Vector3.ZERO), body != null, tracer_color,
-				struck_on, dir)
+				struck_on, dir, hit.collider)
 		Sfx.impact(at, hit.collider, body != null, actor, struck_on)
 		if body != null:
 			if not body in struck:

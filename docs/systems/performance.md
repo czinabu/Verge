@@ -554,6 +554,13 @@ The view (each frame, on the main thread):
   the armor goes on (`PlateWear._warm`) and takes under 1 ms. Making a piece
   ready for rays is 0.5 to 16 ms once for each look, one piece a pose. Not
   timed on the reference PC, so the shader's graphics card cost is unknown.
+- Dec 2026, hits that match the ground (`ShotFx._ground_hit`), cloud machine,
+  headless, script time only, main then the change, two runs each, every hit
+  close by. One near hit a frame: 0.39 and 0.41 ms against 0.83 and 0.86.
+  Four: 0.83 and 0.83 against 1.65 and 1.64. Twelve: 1.76 and 1.25 against
+  2.05 and 2.02 (the layers' caps and `FULL_HITS` hold it there). Three more
+  draws while hits are live (dust, bits, holes); the hole nodes, one draw and
+  one tween each, up to 48, are gone. Not timed on the reference PC.
 - Dec 2026, enemy blows on the body (`BeastAttack`, the sword clips), cloud
   machine, perf gate, main then the change. Ashfront: median 17.66 and 17.28
   ms, 1% worst 31.32 and 27.82. The Marsh's battles played out differently

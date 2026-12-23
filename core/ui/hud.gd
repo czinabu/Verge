@@ -1339,13 +1339,13 @@ static func rig_text(p: Actor) -> String:
 			pulse += "   boosts %d" % rig.charges
 		pulse += ("   " + special_cue(rig)).rstrip(" ") if rig.special != "" else ""
 		if p.pull_open():
-			return "Air %d m/s   PULL NOW" % roundi(air)
+			return "PULL NOW"
 		if p.wingover_open():
-			return "Air %d m/s   TURN NOW" % roundi(air)
+			return "TURN NOW"
 		return "Air %d m/s%s%s%s" % [roundi(air), "  STALL" if air < stall - 0.5 else "", "  skimming" if rig.is_hugging else "", pulse]
 	if rig.is_boots() and rig.max_charges > 0:
 		if p.slope_kick_left > 0.0:
-			return "dashes %d/%d   KICK NOW" % [rig.charges, rig.max_charges]
+			return "KICK NOW"
 		var state := "boost" if rig.is_boosting else ("skate" if rig.is_skating else ("jets lit" if rig.is_hovering else ""))
 		return ("dashes %d/%d   %s%s" % [rig.charges, rig.max_charges, special_cue(rig), state]).strip_edges()
 	if rig.can_skim() and (rig.is_skimming or p.airborne_time > 0.3):
@@ -1353,7 +1353,7 @@ static func rig_text(p: Actor) -> String:
 		var band: String = ["low, cooling", "warm", "BURNING"][rig.skim_band()] if rig.is_skimming else "falling"
 		return "Skim %s   dashes %d" % [band, clampi(dashes, 0, 3)]
 	if p.late_burn_open():
-		return "%s  BURN NOW" % rig.display_name
+		return "BURN NOW"
 	if rig.can_hover() and rig.is_hovering:
 		var state := "coasting" if rig.is_coasting else ("boost" if rig.is_boosting else "jets lit")
 		var lockable := rig.is_thrusting or rig.heat >= rig.max_heat * 0.3
@@ -2766,6 +2766,20 @@ void fragment() {
 			watch = face.global_position if face != null and face.is_inside_tree() else _worn.global_position
 		_flight_holo.update(p, controller.camera if controller != null else null, wanted, watch, delta)
 
+	## The ribbon the watch throws along your flight path (`FlightRibbon`),
+	## the same in first and third person, made the first time you fly.
+	var _flight_ribbon: FlightRibbon
+
+	func _mount_flight_ribbon(p: Actor, controller: PlayerController, shown: bool, delta: float) -> void:
+		var up: bool = shown and FlightRibbon.wanted(p, controller, raised)
+		if _flight_ribbon == null or not is_instance_valid(_flight_ribbon):
+			if not up:
+				return
+			_flight_ribbon = FlightRibbon.new()
+			_flight_ribbon.name = "FlightRibbon"
+			add_child(_flight_ribbon)
+		_flight_ribbon.update(p, up, watch_position(p), delta)
+
 	## The quick emote wheel thrown over the wrist where there is no visor
 	## to draw it on (no helmet, or one taken off; `Hud.emote_wheel_holo`).
 	func _mount_emote_holo(p: Actor, controller: PlayerController, shown: bool) -> void:
@@ -2804,6 +2818,7 @@ void fragment() {
 		_mount_emote_holo(p, controller, shown)
 		_mount_scrip_holo(p, shown, delta)
 		_mount_flight_holo(p, controller, shown, delta)
+		_mount_flight_ribbon(p, controller, shown, delta)
 		# The card rises off the watch on your own wrist in both views: first
 		# and third person differ only in where the camera is (Caleb's rule).
 		var third := true

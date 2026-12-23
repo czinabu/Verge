@@ -106,6 +106,11 @@ func _ready() -> void:
 	_streams["summon"] = _sweep(380.0, 1900.0, 0.42, 0.35)
 	_streams["store"] = _sweep(1600.0, 340.0, 0.3, 0.3)
 	_streams["watch_ready"] = _tones([1320.0, 1980.0], 0.25, 12.0, 0.25)
+	# Flying techniques, heard by the flier alone (`FlightRibbon`): a steady
+	# tone whose pitch is climbed as a timing window nears, and a bright
+	# rising pair for one hit.
+	_streams["flight_tone"] = _steady(440.0, 0.3)
+	_streams["flight_hit"] = _bell([1318.5, 1975.5, 2637.0], 0.55, 0.4)
 	_streams["watch_refused"] = _tones([150.0, 157.0], 0.2, 14.0, 0.45)
 	# The phone buzzing in its holster: a short low rattle, twice.
 	_streams["phone_buzz"] = _tones([172.0, 181.0], 0.38, 7.0, 0.35)
@@ -434,9 +439,10 @@ const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
 		"emote_cheer"]
-## What a round striking each ground sounds like (`Footsteps.ground_for`).
+## What a round striking each ground sounds like (`StruckGround.KINDS`).
 const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
-		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}
+		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal",
+		"ice": "impact_hard"}
 ## How far off (m) a round striking is heard at full sound detail, and how
 ## many strikes are heard a second, all guns together (a big fight fires
 ## hundreds; a few heard is the sound of it).
@@ -554,9 +560,7 @@ func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node, struck 
 static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO, struck := "") -> String:
 	if on_body:
 		return {"plate": "impact_plate", "cloth": "impact_pad"}.get(struck, "impact_flesh")
-	if collider is Node and (collider as Node).is_in_group("vehicles"):
-		return "impact_metal"
-	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")
+	return IMPACT_BY_GROUND.get(StruckGround.of(collider, Worlds.current, at)[0], "impact_hard")
 
 
 ## How many engines may run at once at this sound detail.
@@ -753,6 +757,18 @@ func _tones(freqs: Array, duration: float, decay: float, gain: float) -> AudioSt
 			v += sin(TAU * f * t)
 		samples.append(v / freqs.size() * exp(-t * decay) * gain)
 	return _to_stream(samples, false)
+
+
+## A soft unbroken tone on `freq` with its octave under it, looped on whole
+## waves so it never clicks.
+func _steady(freq: float, gain: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var waves := int(freq * 0.25)
+	var count := int(round(waves * 2.0 / freq * RATE))
+	for i in count:
+		var phase := TAU * waves * 2.0 * i / count
+		samples.append((sin(phase) + 0.5 * sin(phase * 0.5) + 0.18 * sin(phase * 2.0)) / 1.68 * gain)
+	return _to_stream(samples, true)
 
 
 ## A struck bell on each of `freqs`: the note with a few brighter,

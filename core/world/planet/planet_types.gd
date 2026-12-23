@@ -126,6 +126,7 @@ static func ashland() -> PlanetType:
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 1.0, "shot_carry": 1.0}
 	t.footsteps = "dirt"
+	t.dust = Color(0.36, 0.32, 0.275)
 	return t
 
 
@@ -190,6 +191,7 @@ static func glacier() -> PlanetType:
 	]
 	t.rules = {"cold": 1.2, "surface_grip": 0.55, "shot_carry": 1.3}
 	t.footsteps = "snow"
+	t.dust = Color(0.92, 0.95, 1.0)
 	return t
 
 
@@ -306,6 +308,7 @@ static func saltflat() -> PlanetType:
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 0.9, "shot_carry": 1.15}
 	t.footsteps = "hard"
+	t.dust = Color(0.9, 0.85, 0.77)
 	return t
 
 
@@ -370,6 +373,7 @@ static func basalt() -> PlanetType:
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 1.0, "shot_carry": 0.9}
 	t.footsteps = "hard"
+	t.dust = Color(0.24, 0.22, 0.22)
 	return t
 
 
@@ -430,6 +434,7 @@ static func dunes() -> PlanetType:
 	]
 	t.rules = {"cold": 0.0, "surface_grip": 0.75, "shot_carry": 1.0}
 	t.footsteps = "soft"
+	t.dust = Color(0.84, 0.65, 0.44)
 	return t
 
 
@@ -509,4 +514,5 @@ static func marsh() -> PlanetType:
 			"drift": 0.8, "wind": 0.6}}
 	t.rules = {"cold": 0.0, "surface_grip": 0.8, "shot_carry": 0.85}
 	t.footsteps = "soft"
+	t.dust = Color(0.2, 0.19, 0.13)
 	return t

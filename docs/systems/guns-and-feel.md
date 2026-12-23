@@ -390,6 +390,28 @@ date in the same PR.
   down for plates breaking, and for a kill a deep sub thud with a rising
   two-pip confirm, a whole tone higher for each kill of a streak up to the
   fourth (`PlayerController.streak_pitch`, `Sfx.play`'s `pitch`).
+- Ground hits (`ShotFx._ground_hit`, view only): a round breaks the world up
+  as what it is made of. `StruckGround.of` names what was struck, one of
+  `StruckGround.KINDS` (hard, dirt, snow, soft, wood, metal, ice), and the
+  colour of its dust; `Sfx.impact_voice` asks the same, so a hit always
+  sounds like it looks. It is read from the body itself: a "struck" meta, a
+  vehicle or `SolidProp`, the open ground (`WorldDef.footstep_ground` and
+  `ground_dust`, a planet's `PlanetType.dust`; bare ice by `surface_grip`),
+  else the material drawn there (`Look.surface` leaves its name on each).
+  So a map built from `Look.surface` needs nothing; collision whose look is
+  drawn elsewhere sets the "struck" meta if it is not stone. A new entry in
+  `Look.SURFACES` needs one in `StruckGround.SURFACES` (a test holds it).
+  `ShotFx.HITS` is the tuning table: each kind's plume, bits, sparks and
+  hole. A gun family's "hit" scales it (a pellet 0.6, the Longshot 1.5).
+  Plasma, arc and rail rounds throw up the same ground but leave a burn.
+  The dust is lit (`shot_dust`), so snow is white by day and dark at night.
+  Holes (`ShotFx.Holes`, `shot_mark`) are one `MultiMesh`, at most
+  `MOST_MARKS`, each lying `MARK_LIFE` seconds; none is left on anything that
+  moves. Only `FULL_HITS` near hits a frame are drawn in full, the rest are
+  a puff and a hole; bits are made within `BIT_RANGE`, and a hit past
+  `SMOKE_RANGE` is one larger puff. `tests/ground_hits_tests.gd` holds
+  these; look with `visual_check.tscn -- <dir> --ground-hits-only`
+  (`--tag`, `--against`, `--kinds`, `--fx`).
 - Ammo is read on the gun itself (`Hud.AmmoScreen`, hung on the gun's
   visual as `Hud.AMMO_COUNTER`): a small slab of dark glass in a thin
   cyan frame with cut corners beside the top left of the receiver, between
