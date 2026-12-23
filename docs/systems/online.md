@@ -113,6 +113,30 @@ date in the same PR.
   `VERGE_BACKUP_COPY`: a folder that leaves the machine). The service key
   and the certificate are never in a backup (`BACKUP_SKIP`). An account that
   cannot be read is never replaced by a new account.
+- Where secrets may be. A player's secret, "was", token and recovery code
+  are only ever kept by their own game and, as a hash, by the program that
+  holds the accounts (tokens in its memory only). On official servers that
+  is the account service: a world's program passes a sign-in on over its
+  link and writes none of it down, and no snapshot it is sent holds a hash
+  or a salt. So:
+  - A service call that is given or answers a secret is never in
+    `AccountService.HELD` (its answer would be kept in the database and
+    every backup) and never "sure" in `AccountLink` (it would be written to
+    the unsent file).
+  - Nothing logs a secret, a sign-in's credentials or a whole hello. What
+    leaves the computer in a bug or crash report has anything shaped like
+    one blanked as well (`BugReport.blank_secrets`).
+  - A new key file goes in `StashService.BACKUP_SKIP` with a pattern for
+    what a crash leaves of it, and is written readable by its own user only
+    (`SafeFile.write(path, text, true)`, `SafeFile.keep_private`). A
+    service key under another name is left out through `backup_skip`.
+  - A backup holds the accounts' salted hashes, without which nobody could
+    sign in after it is put back, and nothing that signs in by itself. Old
+    account files the database has imported (`.json.imported`) stay out.
+  A world's program does see a sign-in go by, so it is run only by whoever
+  runs the official servers. `tests/secret_isolation_tests.gd` signs in
+  every way and then searches every file, backup, kept answer, snapshot
+  and log line for what was used: a new way to sign in is added there.
 - Online movement: a client numbers every input and each packet repeats
   every input the server has not received yet (up to
   `NetSession.MAX_INPUTS_PER_PACKET`, packed small by `pack_inputs` so a

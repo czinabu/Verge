@@ -44,6 +44,8 @@ extends RefCounted
 ##
 ## Load with `const ServerTrust := preload("res://core/net/server_trust.gd")`.
 
+const SafeFile := preload("res://core/account/safe_file.gd")
+
 ## Hosts of official servers (none yet), as a player's game addresses them.
 const OFFICIAL_HOSTS: Array[String] = []
 ## The certificate each official host shows (PEM, the text of its
@@ -104,7 +106,7 @@ static func identity(dir: String, persist := true) -> Array:
 		var clean := dir.trim_suffix("/")
 		var made := "%s.new-%d-%d" % [clean, OS.get_process_id(), randi()]
 		DirAccess.make_dir_recursive_absolute(made)
-		if key.save(made.path_join(KEY_FILE)) != OK or cert.save(made.path_join(CERT_FILE)) != OK:
+		if not _save_identity(made, key, cert):
 			push_warning("ServerTrust: could not save the server's certificate in %s" % dir)
 		elif DirAccess.rename_absolute(made, clean) == OK:
 			print("Server: made a new certificate %s" % fingerprint(pem_of(cert)))
@@ -115,7 +117,7 @@ static func identity(dir: String, persist := true) -> Array:
 			if theirs.is_empty():
 				# No pair there after all (an empty folder in the way): save into it.
 				DirAccess.make_dir_recursive_absolute(clean)
-				if key.save(clean.path_join(KEY_FILE)) != OK or cert.save(clean.path_join(CERT_FILE)) != OK:
+				if not _save_identity(clean, key, cert):
 					push_warning("ServerTrust: could not save the server's certificate in %s" % dir)
 				else:
 					print("Server: made a new certificate %s" % fingerprint(pem_of(cert)))
@@ -128,6 +130,14 @@ static func identity(dir: String, persist := true) -> Array:
 			DirAccess.remove_absolute(made)
 	_identities[dir] = pair
 	return pair
+
+
+## Saves the pair in `dir`, the key readable by this program's user only.
+static func _save_identity(dir: String, key: CryptoKey, cert: X509Certificate) -> bool:
+	if key.save(dir.path_join(KEY_FILE)) != OK:
+		return false
+	SafeFile.keep_private(dir.path_join(KEY_FILE))
+	return cert.save(dir.path_join(CERT_FILE)) == OK
 
 
 ## The pair saved in `dir`, or [] if there is none to read.

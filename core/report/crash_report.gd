@@ -594,7 +594,8 @@ static func envelope(event: Dictionary, dsn: String, attachments: Dictionary) ->
 
 ## `text` with nothing personal left in it: the player's home folder and
 ## the game's save folder become "~" and "user://", the account name in any
-## other path is blanked, and IP and email addresses are masked.
+## other path is blanked, IP and email addresses are masked, and so is
+## anything that could sign in as them (`BugReport.blank_secrets`).
 static func scrub(text: String) -> String:
 	if text == "":
 		return text
@@ -610,7 +611,7 @@ static func scrub(text: String) -> String:
 	text = _email_re.sub(text, "<email>", true)
 	text = _ipv4_re.sub(text, "<ip>", true)
 	text = _ipv6_re.sub(text, "<ip>", true)
-	return text
+	return BugReportScript.blank_secrets(text)
 
 
 static var _user_dir_re := RegEx.create_from_string("(?i)([\\\\/](?:Users|home)[\\\\/])[^\\\\/\\s\"']+")
