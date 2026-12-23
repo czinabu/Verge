@@ -1,6 +1,6 @@
 """The close-up kit for a world's buildings: `bkit`'s flat boxes given depth,
-worn edges and a skin that shows its damage. (`block.py` builds its
-`WEATHERED` blocks from it.)
+worn edges and a skin that shows its damage. (Ashfront's blocks,
+halls, sheds, stacks and the Works' steel are built from it.)
 
 What it adds to a wall:
   - a frame of piers, pilasters and floor beams standing at the building's
@@ -53,6 +53,8 @@ class Weathered(Builder):
 		self.fires: list = []
 		## Wet streaks under a sill's ends: (face, x, z, length).
 		self.runs: list = []
+		## Smoke-black from this height up to that one (a chimney's lip).
+		self.smoked = None
 
 	def face(self, pts, mat, facing=None) -> None:
 		super().face(pts, mat, facing)
@@ -183,9 +185,13 @@ class Weathered(Builder):
 
 	def _soot(self, p, n) -> float:
 		most = 0.0
+		if self.smoked:
+			(z0, z1) = self.smoked
+			most = max(0.0, min(1.0, (p.z - z0) / (z1 - z0)))
 		for (f, x0, x1, z, reach) in self.fires:
 			rel = p - f.origin
-			if abs(rel.dot(f.normal)) > 0.7:
+			# On this side of the wall only: a shed has an inside.
+			if not -0.4 < rel.dot(f.normal) < 0.7:
 				continue
 			up = p.z - z
 			if not -0.9 < up < reach:
@@ -424,10 +430,11 @@ def reveal(b: Weathered, f: Face, x0, z0, x1, z1, out0, out1, mat) -> None:
 		b.face([f.at(xa, za, out0), f.at(xb, zb, out0), f.at(xb, zb, out1), f.at(xa, za, out1)], mat, n)
 
 
-def sash(b: Weathered, f: Face, x0, z0, x1, z1, lit=0.06, blown=0.2, bricked=0.06, boarded=0.1, embers=0.2) -> tuple:
+def sash(b: Weathered, f: Face, x0, z0, x1, z1, lit=0.06, blown=0.2, bricked=0.06, boarded=0.1, embers=0.2, pane=0.45, deep=0.8) -> tuple:
 	"""A steel factory window: a deep reveal, a frame of small panes, some
 	of them gone or broken. Or it is burnt out to a dark room, boarded up
-	or bricked up. Returns the hole for `wall`."""
+	or bricked up. The dark behind it goes `deep` further in. Returns the
+	hole for `wall`."""
 	rng = b.rng
 	face = -RECESS
 	depth = face - 0.24
@@ -446,15 +453,23 @@ def sash(b: Weathered, f: Face, x0, z0, x1, z1, lit=0.06, blown=0.2, bricked=0.0
 	fr, fd = 0.055, 0.07
 	for (xa, za, xb, zb) in ((x0, z0, x0 + fr, z1), (x1 - fr, z0, x1, z1), (x0 + fr, z0, x1 - fr, z0 + fr), (x0 + fr, z1 - fr, x1 - fr, z1)):
 		f.slab(b, xa, za, xb, zb, depth, depth + fd, "metal")
-	nx = max(2, round((x1 - x0) / 0.45))
-	nz = max(2, round((z1 - z0) / 0.5))
+	nx = max(2, round((x1 - x0) / pane))
+	nz = max(2, round((z1 - z0) / (pane + 0.05)))
 	dx, dz = (x1 - x0) / nx, (z1 - z0) / nz
 	if is_lit:
 		f.quad(b, x0, z0, x1, z1, depth + 0.005, "glass_lit")
 	else:
 		ember = out and rng.random() < embers
-		reveal(b, f, x0, z0, x1, z1, depth, depth - 0.8, "interior")
-		f.quad(b, x0, z0, x1, z1, depth - 0.8, "ember" if ember else "interior")
+		reveal(b, f, x0, z0, x1, z1, depth, depth - deep, "interior")
+		f.quad(b, x0, z0, x1, z1, depth - deep, "interior")
+		if ember:
+			# What still burns in there, low down along the back of the room.
+			n = 7
+			tops = [z0 + (z1 - z0) * rng.uniform(0.08, 0.42) for _i in range(n + 1)]
+			for i in range(n):
+				xa, xb = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
+				o = depth - deep + 0.02
+				b.face([f.at(xa, z0, o), f.at(xb, z0, o), f.at(xb, tops[i + 1], o), f.at(xa, tops[i], o)], "ember", f.normal)
 	# A burnt-out one has lost whole bars, the rest only panes.
 	mullions = [i for i in range(1, nx) if not out or rng.random() < 0.45]
 	rails = [k for k in range(1, nz) if not out or rng.random() < 0.35]
@@ -541,10 +556,10 @@ def shell_hole(b: Weathered, f: Face, cx, cz, r) -> tuple:
 	return (cx - r, cz - r, cx + r, cz + r)
 
 
-def drift(b: Weathered, hw: float, hd: float, plinth: float, gaps: list) -> None:
+def drift(b: Weathered, hw: float, hd: float, plinth: float, gaps: list, open_side=None) -> None:
 	"""Ash drifted against the building's foot all the way round, uneven,
 	with what fell off the walls lying in it. `gaps` are (point, radius)
-	kept low: a doorway."""
+	kept low: a doorway. None lies along `open_side`, a shed's open front."""
 	rng = b.rng
 	loop = []
 	for (cx, cy, a0) in ((hw, -hd, -90), (hw, hd, 0), (-hw, hd, 90), (-hw, -hd, 180)):
@@ -582,15 +597,19 @@ def drift(b: Weathered, hw: float, hd: float, plinth: float, gaps: list) -> None
 	b.soft = True
 	for i in range(len(rows)):
 		j = (i + 1) % len(rows)
+		if open_side is not None and (loop[i][1].dot(open_side) > 0.9 or loop[j][1].dot(open_side) > 0.9):
+			continue
 		for k in range(4):
 			_twisted(b, rows[i][k], rows[j][k], rows[j][k + 1], rows[i][k + 1], "concrete_dark", loop[i][1] + UP)
 	b.soft = False
 	for _i in range(int(total * 1.1)):
 		(p, n) = rng.choice(loop)
-		if any((p - at).length < r * 0.6 for (at, r) in gaps):
+		if any((p - at).length < r * 0.6 for (at, r) in gaps) or (open_side is not None and n.dot(open_side) > 0.1):
 			continue
 		s = rng.uniform(0.08, 0.2) if rng.random() < 0.75 else rng.uniform(0.25, 0.42)
-		at = p + n * (plinth + rng.uniform(0.08, 0.6 - s * 0.5)) + UP * rng.uniform(0.08, 0.28)
+		# Its far corner stays within the drift: the game's fit check allows 0.75.
+		out = min(plinth + rng.uniform(0.08, 0.6 - s * 0.5), 0.7 - s)
+		at = p + n * out + UP * rng.uniform(0.08, 0.28)
 		b.chunk(at, (s * rng.uniform(0.9, 1.5), s, s * rng.uniform(0.5, 0.9)), rng.uniform(0, math.tau), rng.choice(("concrete", "concrete", "concrete_dark")),
 				rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5))
 
@@ -612,3 +631,134 @@ def downpipe(b: Weathered, f: Face, x, z0, z1, r=0.065, broken=False) -> None:
 			f.slab(b, x - r - 0.03, k, x + r + 0.03, k + 0.06, 0.0, out + r + 0.015, "metal")
 			k += 1.9
 	f.slab(b, x - 0.16, z1 - 0.05, x + 0.16, z1 + 0.22, 0.0, 0.26, "metal")
+
+
+def opening(b: Weathered, f: Face, x0, z0, x1, z1, deep, back: str) -> tuple:
+	"""A doorway through the set-back wall, `deep` in from the building's
+	face. Returns the hole for `wall`."""
+	reveal(b, f, x0, z0, x1, z1, -RECESS, -deep, "concrete")
+	f.quad(b, x0, z0, x1, z1, -deep, back)
+	return (x0, z0, x1, z1)
+
+
+def parapet(b: Weathered, f: Face, h: float, cut=None, inset: float = 0.0, full: float = 0.55, thick: float = 0.28, down_share: float = 0.5,
+		loose: bool = True) -> None:
+	"""The low wall round a roof at `h`: whole lengths under a coping, and
+	lengths shot down to a broken edge with its rods showing."""
+	rng = b.rng
+	spans = [(inset, f.width - inset)]
+	if cut:
+		spans = _left(inset, f.width - inset, cut[0], cut[2])
+	for (a, z) in spans:
+		x = a
+		down = rng.random() < down_share
+		while x < z - 0.05:
+			end = min(z, x + rng.uniform(1.0, 2.6))
+			if z - end < 0.6:
+				end = z
+			if down:
+				ss = _steps(rng, x, end, 0.24)
+				tops = [full * rng.uniform(0.85, 1.0)]
+				for _i in ss[1:]:
+					tops.append(max(0.04, min(full, tops[-1] + full * rng.uniform(-0.55, 0.4))))
+				ragged(b, lambda s, t, k: f.at(s, h + t, 0.02 - k), ss, tops, thick, facing=f.normal, up=UP)
+				if loose:
+					for _i in range(rng.randint(1, 3)):
+						i = rng.randrange(len(ss))
+						rebar(b, f.at(ss[i], h + tops[i], -thick * 0.5), UP + f.normal * rng.uniform(-0.3, 0.5), rng.uniform(0.3, 0.8))
+					for _i in range(rng.randint(2, 5)):
+						s = rng.uniform(0.12, 0.45)
+						spot = f.at(rng.uniform(x, end), h + s * 0.25, -rng.uniform(0.5, 1.6))
+						if not b.in_void(spot, 0.5):
+							b.chunk(spot, (s * 1.3, s, s * 0.7), rng.uniform(0, math.tau), "concrete", rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4))
+			else:
+				wall(b, f, [], x, end, h, h + full, 0.02)
+				b.face([f.at(x, h, 0.02 - thick), f.at(end, h, 0.02 - thick), f.at(end, h + full, 0.02 - thick), f.at(x, h + full, 0.02 - thick)], "concrete", -f.normal)
+				bar(b, f, x, h + full, end, h + full + 0.1, -thick - 0.04, 0.08, "concrete_dark", chip=0.02, bites=0.2, most=0.1, step=0.5)
+			x = end
+			down = not down if rng.random() < 0.8 else down
+
+
+def shed_coat(b: Weathered, f: Face, h: float, share: float = 14.0) -> None:
+	"""Marks where the coat has come away from a wall `h` high: low down
+	most, and here and there, a patch every `share` square metres."""
+	for _i in range(int(f.width * h / share)):
+		z = b.rng.uniform(0.2, 2.0) if b.rng.random() < 0.45 else b.rng.uniform(1.0, h)
+		b.scars.append((f.at(b.rng.uniform(0.0, f.width), z, 0.0), b.rng.uniform(0.6, 1.7), b.rng.uniform(0.6, 1.0)))
+
+
+def shell_holes(b: Weathered, f: Face, holes: list, count: int, edge: float, z0: float, z1: float) -> None:
+	"""Up to `count` of them, clear of the wall's `holes`, which they join."""
+	for _i in range(count):
+		for _try in range(12):
+			r = b.rng.uniform(0.32, 0.55)
+			if f.width < (edge + r) * 2.0 or z1 - z0 < r * 2.0:
+				return
+			x, z = b.rng.uniform(edge + r, f.width - edge - r), b.rng.uniform(z0 + r, z1 - r)
+			if not any(x - r < o[2] + 0.12 and x + r > o[0] - 0.12 and z - r < o[3] + 0.12 and z + r > o[1] - 0.12 for o in holes):
+				holes.append(shell_hole(b, f, x, z, r))
+				break
+
+
+def pipe_run(b: Weathered, f: Face, x0, x1, z, r=0.11) -> None:
+	"""A round pipe along a wall on brackets, with a collar at each joint."""
+	out = r + 0.12
+	b.soft = True
+	b.tube([f.at(x0, z, out), f.at(x1, z, out)], r, "metal", 8)
+	b.soft = False
+	x = x0 + 0.4
+	k = 0
+	while x < x1 - 0.1:
+		if k % 2:
+			b.tube([f.at(x - 0.06, z, out), f.at(x + 0.06, z, out)], r + 0.035, "metal", 8)
+		f.slab(b, x - 0.03, z - r - 0.05, x + 0.03, z + r + 0.05, -RECESS, out, "metal")
+		x += 1.6
+		k += 1
+
+
+def plated(b: Weathered, lo, hi, axis: int, bay: float = 1.6) -> None:
+	"""A built-up steel girder or leg filling the box `lo` to `hi`, long
+	along `axis`: its webs set in between angle-iron edges, a stiffener
+	every `bay`, a splice plate with its bolts now and then."""
+	lo, hi = Vector(lo), Vector(hi)
+	others = [i for i in range(3) if i != axis]
+	size = hi - lo
+	thin = min(size[others[0]], size[others[1]])
+	inset, edge = thin * 0.09, thin * 0.2
+	core_lo, core_hi = lo.copy(), hi.copy()
+	for i in others:
+		core_lo[i] += inset
+		core_hi[i] -= inset
+	b.box(tuple(core_lo), tuple(core_hi), "metal")
+	for a in (0, 1):
+		for c in (0, 1):
+			p, q = lo.copy(), hi.copy()
+			for (i, side) in ((others[0], a), (others[1], c)):
+				if side:
+					p[i] = hi[i] - edge
+				else:
+					q[i] = lo[i] + edge
+			b.box(tuple(p), tuple(q), "metal")
+	n = max(1, round(size[axis] / bay))
+	for k in range(n + 1):
+		at = lo[axis] + size[axis] * k / n
+		splice = k % 3 == 1
+		wide = 0.24 if splice else 0.035
+		p, q = lo.copy(), hi.copy()
+		p[axis] = max(lo[axis], at - wide)
+		q[axis] = min(hi[axis], at + wide)
+		if splice:
+			for i in others:
+				p[i] -= 0.02
+				q[i] += 0.02
+		b.box(tuple(p), tuple(q), "metal")
+		if splice and 0 < k < n:
+			for i in others:
+				j = others[1] if i == others[0] else others[0]
+				for (side, x) in ((-1.0, p[i]), (1.0, q[i])):
+					for u in (0.12, 0.5, 0.88):
+						for v in (-0.15, 0.15):
+							c = Vector((0, 0, 0))
+							c[i], c[j], c[axis] = x + side * 0.012, p[j] + (q[j] - p[j]) * u, at + v
+							bolt = Vector((0.022, 0.022, 0.022))
+							b.box(tuple(c - bolt), tuple(c + bolt), "metal")

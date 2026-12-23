@@ -1,11 +1,13 @@
 """A war-worn concrete block: the Foundry's tall shells, Signal Hill's relay
 station, the Breach's guard houses. `w` along x, `d` along y, `h` up, its
-collision box's size in the game.
+collision box's size in the game, built from the close-up kit
+(`weathered.py`).
 
-Storeys about 3.3 m, a plinth, a ledge at each floor, corner piers, deep-set
-windows in steel frames (a few still lit, more blown out to the dark), a
-cornice and a parapet knocked down in places with the pieces on the roof,
-drainpipes, a door on the front, a few wall units and shell craters.
+Storeys about 3.3 m in a frame of piers, pilasters and floor beams, steel
+sashes in the set-back walls between, a plinth, a bracketed cornice and a
+parapet knocked down in places, a door on the front, wall units, pipes,
+loose cables and shell holes, ash and rubble against its foot. A guard
+house a storey high has the same parts, fewer and smaller.
 
 A `notch` ([x side, z side, cut, deep], in the game's axes) is a top corner
 a shell took off: `cut` in from both sides and `deep` down. The game builds
@@ -17,98 +19,13 @@ show at its cut faces, and its broken floor holds the rubble.
 import math
 import random
 
-from bkit import UP, Builder, Face, box_faces, craters, joints, lamp, parapet, ring, roof_kit, window
 from mathutils import Vector
 
 import weathered as wx
+from bkit import UP, Builder, Face, box_faces, lamp, roof_kit
 
 STOREY = 3.3
 SUNK = 1.5
-## The blocks built from the close-up kit (`weathered.py`): recessed walls in
-## a frame, chipped edges, broken panes, painted wear.
-WEATHERED = {"block_91x160x106_nes"}
-
-
-def build(name: str, w: float, d: float, h: float, seed: int = 0, front: str = "-y", notch: list = None):
-	if name in WEATHERED:
-		return _build_weathered(name, w, d, h, seed, front, notch)
-	rng = random.Random(seed)
-	b = Builder(name)
-	floors = max(1, round(h / STOREY))
-	storey = h / floors
-	faces = box_faces(w, d, h + SUNK, -SUNK)
-	pier = 0.55 if min(w, d) > 5.5 else 0.4
-	small = h <= 4.5
-	hw, hd = w * 0.5, d * 0.5
-	hole = _hole_box(notch, hw, hd, h) if notch else None
-	if hole:
-		b.voids.append(hole)
-	for key, f in faces.items():
-		holes = []
-		cut_here = _hole_on(f, hole, SUNK) if hole else None
-		if cut_here:
-			holes.append(cut_here)
-		usable = f.width - pier * 2.0 - 0.4
-		bays = max(1, round(usable / (2.6 if small else 3.0)))
-		bay = usable / bays
-		win_w = min(1.7, bay * 0.58)
-		for k in range(floors):
-			floor_z = SUNK + k * storey
-			win_h = min(1.75, storey * 0.52)
-			sill = floor_z + min(0.95, storey * 0.3)
-			for i in range(bays):
-				cx = pier + 0.2 + bay * (i + 0.5)
-				if k == 0 and key == front and i == bays // 2:
-					# The way in: a steel door under a canopy.
-					dw = min(1.5, bay * 0.7)
-					x0, x1 = cx - dw * 0.5, cx + dw * 0.5
-					z1 = SUNK + min(2.4, storey - 0.4)
-					f.recess(b, x0, SUNK, x1, z1, 0.3, "metal")
-					f.slab(b, x0 - 0.3, z1 + 0.05, x1 + 0.3, z1 + 0.2, 0.0, 0.7, "concrete_dark")
-					lamp(b, f, cx, z1 + 0.5)
-					holes.append((x0, SUNK, x1, z1))
-					continue
-				if small and k == 0 and rng.random() < 0.35:
-					continue
-				blown = 0.35 if k == floors - 1 else 0.15
-				if cut_here and _overlaps((cx - win_w * 0.5, sill, cx + win_w * 0.5, sill + win_h), cut_here, 0.3):
-					continue
-				holes.append(window(b, f, cx - win_w * 0.5, sill, cx + win_w * 0.5, sill + win_h, rng,
-						lit=0.3 if k == 0 else 0.07, blown=blown, depth=0.3))
-				# Now and then a wall unit hung under a window.
-				if k > 0 and rng.random() < 0.12:
-					f.slab(b, cx - 0.45, sill - 0.95, cx + 0.45, sill - 0.3, 0.0, 0.45, "metal")
-		if not small:
-			craters(b, f, holes, rng.choice((0, 1, 1, 2)), rng, SUNK + 1.0, SUNK + h - 0.8)
-		f.wall(b, holes, "concrete")
-		# Panel joints between the bays.
-		joints(b, f, [pier + 0.2 + bay * i for i in range(1, bays)], [], holes, SUNK + 0.6, SUNK + h - 0.4)
-	# The roof, round the hole if there is one.
-	if hole:
-		_roof_round(b, hw, hd, h, hole)
-		_hole_inside(b, hw, hd, h, hole, storey, rng)
-	else:
-		b.box((-hw, -hd, h - 0.01), (hw, hd, h), "concrete_dark", skip=("-z", "-x", "+x", "-y", "+y"))
-	# Plinth, floor ledges and the cornice, all a little proud.
-	ring(b, w, d, -SUNK, 0.55, 0.1, "concrete_dark")
-	for k in range(1, floors):
-		z = k * storey
-		ring(b, w, d, z - 0.12, z + 0.1, 0.08, "concrete")
-	ring(b, w, d, h - 0.38, h - 0.02, 0.14, "concrete_dark")
-	# Corner piers, full height.
-	for sx in (-1, 1):
-		for sy in (-1, 1):
-			xs = sorted((sx * (hw + 0.1), sx * (hw - pier)))
-			ys = sorted((sy * (hd + 0.1), sy * (hd - pier)))
-			b.box((xs[0], ys[0], 0.55), (xs[1], ys[1], h - 0.38), "concrete", skip=("-z", "+z"))
-	# Drainpipes down two corners.
-	for (px, py) in ((hw + 0.12, -hd + pier + 0.25), (-hw - 0.12, hd - pier - 0.25)):
-		b.box((px - 0.07, py - 0.07, 0.0), (px + 0.07, py + 0.07, h - 0.4), "metal", skip=("-z",))
-	# The parapet, broken in places, and the roof's low clutter.
-	broken = 0.3 if h > 5.0 else 0.15
-	rubble = parapet(b, w, d, h, 0.55 if h > 5.0 else 0.4, rng, thick=0.25, broken=broken)
-	roof_kit(b, w, d, h, rng, rubble, count=2 + int(w * d / 40.0))
-	return b.build()
 
 
 def _span(a: float, z: float) -> list:
@@ -125,9 +42,7 @@ def _hole_box(notch, hw, hd, h):
 	return (Vector((xs[0], ys[0], h - deep)), Vector((xs[1], ys[1], h + 3.0)))
 
 
-def _build_weathered(name: str, w: float, d: float, h: float, seed: int, front: str, notch: list):
-	"""The same block from the close-up kit: the same storeys, bays and shot
-	off corner, in the same solid box."""
+def build(name: str, w: float, d: float, h: float, seed: int = 0, front: str = "-y", notch: list = None):
 	rng = random.Random(seed)
 	b = wx.Weathered(name, seed + 1)
 	floors = max(1, round(h / STOREY))
@@ -135,7 +50,11 @@ def _build_weathered(name: str, w: float, d: float, h: float, seed: int, front: 
 	hw, hd = w * 0.5, d * 0.5
 	pier = 0.62
 	plinth, base = 0.1, 0.62
-	eaves = h - 0.55
+	# A guard house: one low storey, its cornice a single course.
+	small = h <= 4.5
+	if small:
+		pier, base = 0.45, 0.4
+	eaves = h - (0.2 if small else 0.55)
 	hole = _hole_box(notch, hw, hd, h) if notch else None
 	if hole:
 		b.voids.append(hole)
@@ -152,40 +71,33 @@ def _build_weathered(name: str, w: float, d: float, h: float, seed: int, front: 
 		for k in range(floors):
 			floor_z = k * storey
 			sill = floor_z + (1.0 if k else 1.05)
-			head = floor_z + storey - 0.62
+			head = floor_z + storey - (0.5 if small else 0.62)
 			for i in range(bays):
 				cx = pier + bay * (i + 0.5)
 				# The ground floor's lights are wide, the top floor's in pairs.
 				wide = bay - (0.75 if k == 0 else 1.05)
 				if k == 0 and key == front and i == bays // 2:
-					holes.append(_door(b, f, cx, min(1.5, bay * 0.7)))
+					holes.append(_door(b, f, cx, min(1.5, bay * 0.7), 1.95 if small else 2.35))
 					doorway = f.at(cx, 0.0, 0.3)
 					continue
+				if small and rng.random() < 0.3:
+					continue
 				spans = [(cx - wide * 0.5, cx + wide * 0.5)]
-				if k == floors - 1 and wide > 1.5:
+				if k == floors - 1 and k > 0 and wide > 1.5:
 					spans = [(cx - wide * 0.5, cx - 0.14), (cx + 0.14, cx + wide * 0.5)]
 				for (x0, x1) in spans:
 					if cut and _overlaps((x0, sill, x1, head), cut, 0.3):
 						continue
 					holes.append(wx.sash(b, f, x0, sill, x1, head, lit=0.42 if k == 0 else 0.13,
-							blown=0.4 if k == floors - 1 else 0.2))
+							blown=0.4 if k == floors - 1 and k > 0 else 0.2))
 				gone = cut and _overlaps((cx - 0.6, sill - 1.0, cx + 0.6, sill), cut, 0.3)
 				if k > 0 and not gone and rng.random() < 0.1:
 					f.slab(b, cx - 0.42, sill - 0.82, cx + 0.42, sill - 0.2, -wx.RECESS, 0.3, "metal")
 					for n in range(4):
 						f.slab(b, cx - 0.36, sill - 0.74 + n * 0.13, cx + 0.36, sill - 0.69 + n * 0.13, 0.3, 0.33, "metal")
-		for _i in range(rng.choice((1, 1, 2))):
-			for _try in range(12):
-				r = rng.uniform(0.32, 0.5)
-				x, z = rng.uniform(pier + r, f.width - pier - r), rng.uniform(1.4, h - 1.6)
-				if not any(_overlaps((x - r, z - r, x + r, z + r), o, 0.12) for o in holes):
-					holes.append(wx.shell_hole(b, f, x, z, r))
-					break
+		wx.shell_holes(b, f, holes, 0 if small else rng.choice((1, 1, 2)), pier, 1.0, h - 1.2)
 		wx.wall(b, f, holes, pier - 0.05, f.width - pier + 0.05, 0.0, h, -wx.RECESS)
-		# Where its coat has come away: low down, and here and there.
-		for _i in range(int(f.width * h / 14.0)):
-			z = rng.uniform(0.2, 2.0) if rng.random() < 0.45 else rng.uniform(1.0, h)
-			b.scars.append((f.at(rng.uniform(0.0, f.width), z, 0.0), rng.uniform(0.6, 1.7), rng.uniform(0.6, 1.0)))
+		wx.shed_coat(b, f, h)
 		if cut:
 			for _i in range(7):
 				z = rng.uniform(cut[1], h)
@@ -203,15 +115,16 @@ def _build_weathered(name: str, w: float, d: float, h: float, seed: int, front: 
 		# The plinth, and the cornice in three courses on small brackets.
 		ends = plinth if long_side else 0.0
 		wx.bar(b, f, -ends, -SUNK, f.width + ends, base, -0.2, plinth, "concrete_dark", chip=0.03, bites=0.28, most=0.12, step=0.9)
-		for (z0, z1, out) in ((eaves, h - 0.33, 0.08), (h - 0.33, h - 0.17, 0.17), (h - 0.17, h, 0.29)):
+		courses = ((eaves, h, 0.16),) if small else ((eaves, h - 0.33, 0.08), (h - 0.33, h - 0.17, 0.17), (h - 0.17, h, 0.29))
+		for (z0, z1, out) in courses:
 			ends = out if long_side else 0.0
 			wx.bar(b, f, -ends, z0, f.width + ends, z1, -0.2, out, "concrete_dark", chip=0.02, bites=0.25, most=0.16, step=0.9, cut=gap)
 		x = 0.35
-		while x < f.width - 0.3:
+		while x < f.width - 0.3 and not small:
 			if not (cut and cut[0] - 0.1 < x < cut[2] + 0.1) and rng.random() < 0.88:
 				f.slab(b, x - 0.06, eaves - 0.16, x + 0.06, h - 0.33, 0.0, 0.16, "concrete_dark")
 			x += 0.62
-		_ragged_top(b, f, h, rng, cut, 0.0 if long_side else 0.28)
+		wx.parapet(b, f, h, cut, 0.0 if long_side else 0.28, 0.35 if small else 0.55)
 		if cut:
 			_ragged_cut(b, f, cut, h, rng)
 	for (sx, sy) in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
@@ -224,7 +137,10 @@ def _build_weathered(name: str, w: float, d: float, h: float, seed: int, front: 
 		_hole_inside(b, hw, hd, h, hole, storey, rng)
 	else:
 		b.box((-hw, -hd, h - 0.01), (hw, hd, h), "concrete_dark", skip=("-z", "-x", "+x", "-y", "+y"))
-	_services(b, box_faces(w, d, h), h, pier, rng, hole)
+	if small:
+		wx.downpipe(b, box_faces(w, d, h)["+x"], pier + 0.12, 0.05, h - 0.3)
+	else:
+		_services(b, box_faces(w, d, h), h, pier, rng, hole)
 	# Nothing long on the roof reaching out over the hole.
 	keep_off = []
 	if hole:
@@ -235,17 +151,17 @@ def _build_weathered(name: str, w: float, d: float, h: float, seed: int, front: 
 	return b.build()
 
 
-def _door(b, f: Face, cx: float, wide: float) -> tuple:
+def _door(b, f: Face, cx: float, wide: float, z1: float) -> tuple:
 	"""The way in: a ribbed steel door in a deep frame, up a step, under a
 	chipped canopy on two brackets."""
-	x0, x1, z1 = cx - wide * 0.5, cx + wide * 0.5, 2.35
+	x0, x1 = cx - wide * 0.5, cx + wide * 0.5
 	wx.reveal(b, f, x0, 0.0, x1, z1, -wx.RECESS, -0.5, "concrete")
 	f.quad(b, x0, 0.0, x1, z1, -0.5, "metal")
 	for (xa, za, xb, zb) in ((x0, 0.0, x0 + 0.09, z1), (x1 - 0.09, 0.0, x1, z1), (x0, z1 - 0.09, x1, z1), (cx - 0.02, 0.1, cx + 0.02, z1 - 0.1)):
 		f.slab(b, xa, za, xb, zb, -0.5, -0.41, "metal")
 	for side in (-1.0, 1.0):
 		mid = cx + side * wide * 0.23
-		for (za, zb) in ((0.25, 0.95), (1.1, 2.1)):
+		for (za, zb) in ((0.25, 0.95), (1.1, z1 - 0.25)):
 			f.slab(b, mid - wide * 0.15, za, mid + wide * 0.15, zb, -0.5, -0.47, "metal")
 		f.slab(b, cx + side * 0.09 - 0.015, 0.95, cx + side * 0.09 + 0.015, 1.25, -0.47, -0.42, "metal")
 		b.tube([f.at(cx + side * wide * 0.55, z1 - 0.25, 0.0), f.at(cx + side * wide * 0.55, z1 + 0.1, 0.55)], 0.025, "metal", 4)
@@ -253,42 +169,6 @@ def _door(b, f: Face, cx: float, wide: float) -> tuple:
 	wx.bar(b, f, x0 - 0.3, -0.3, x1 + 0.3, 0.13, 0.0, 0.62, "concrete_dark", chip=0.03, bites=0.2, most=0.09, step=0.4)
 	lamp(b, f, cx, z1 + 0.42)
 	return (x0, 0.0, x1, z1)
-
-
-def _ragged_top(b, f: Face, h: float, rng, cut, inset: float) -> None:
-	"""The parapet: whole lengths under a coping, and lengths shot down to
-	a broken edge with its rods showing."""
-	thick, full = 0.28, 0.55
-	spans = [(inset, f.width - inset)]
-	if cut:
-		spans = wx._left(inset, f.width - inset, cut[0], cut[2])
-	for (a, z) in spans:
-		x = a
-		down = rng.random() < 0.5
-		while x < z - 0.05:
-			end = min(z, x + rng.uniform(1.0, 2.6))
-			if z - end < 0.6:
-				end = z
-			if down:
-				ss = wx._steps(rng, x, end, 0.24)
-				tops = [full * rng.uniform(0.85, 1.0)]
-				for _i in ss[1:]:
-					tops.append(max(0.04, min(full, tops[-1] + rng.uniform(-0.3, 0.22))))
-				wx.ragged(b, lambda s, t, k: f.at(s, h + t, 0.02 - k), ss, tops, thick, facing=f.normal, up=UP)
-				for _i in range(rng.randint(1, 3)):
-					i = rng.randrange(len(ss))
-					wx.rebar(b, f.at(ss[i], h + tops[i], -thick * 0.5), UP + f.normal * rng.uniform(-0.3, 0.5), rng.uniform(0.3, 0.8))
-				for _i in range(rng.randint(2, 5)):
-					s = rng.uniform(0.12, 0.45)
-					spot = f.at(rng.uniform(x, end), h + s * 0.25, -rng.uniform(0.5, 1.6))
-					if not b.in_void(spot, 0.5):
-						b.chunk(spot, (s * 1.3, s, s * 0.7), rng.uniform(0, math.tau), "concrete", rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4))
-			else:
-				wx.wall(b, f, [], x, end, h, h + full, 0.02)
-				b.face([f.at(x, h, 0.02 - thick), f.at(end, h, 0.02 - thick), f.at(end, h + full, 0.02 - thick), f.at(x, h + full, 0.02 - thick)], "concrete", -f.normal)
-				wx.bar(b, f, x, h + full, end, h + full + 0.1, -thick - 0.04, 0.08, "concrete_dark", chip=0.02, bites=0.2, most=0.1, step=0.5)
-			x = end
-			down = not down if rng.random() < 0.8 else down
 
 
 def _ragged_cut(b, f: Face, cut, h: float, rng) -> None:
@@ -410,7 +290,6 @@ def _hole_inside(b: Builder, hw, hd, h, hole, storey, rng):
 	inner_y = lo.y if lo.y > -hd + 0.01 else hi.y
 	out_x = 1.0 if inner_x == lo.x else -1.0
 	out_y = 1.0 if inner_y == lo.y else -1.0
-	cuts = []
 	# The face across x (its plane x = inner_x) runs over the hole's y span.
 	ya, yb = (fy0, fy1)
 	fa = Face((inner_x, ya if out_x > 0 else yb, z), (out_x, 0, 0), yb - ya, h - z)
