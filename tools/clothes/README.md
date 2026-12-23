@@ -1,7 +1,8 @@
 # Clothes
 
 Makes the modelled outfits (`core/visual/clothes.gd`): Field kit, Hoodie,
-Street, Rigger, Homesteader, Trooper, Suit, Punk, Scout, Sellsword and Envoy, cut and sewn on the game's own bodies by
+Street, Rigger, Homesteader, Trooper, Suit, Punk, Scout, Sellsword, Envoy, Drifter, Void suit,
+Warlord and Mystic, cut and sewn on the game's own bodies by
 Python in Blender, run headless. The Python here is the source;
 nobody needs Blender open, and nothing comes from outside.
 
@@ -37,6 +38,9 @@ builds it is made for.
   onto their cloth goes inside it under an armor frame (`sink`).
 - `bought_more.py`: Scout, Sellsword and Envoy, and a strap slung across the
   trunk (`slung`), a neckerchief, shoulder plates and cords.
+- `bought_last.py`: Drifter, Void suit, Warlord and Mystic, cloth smoothed
+  under what goes round it (`evened`), bands closed on themselves (`hoop`),
+  hoses, a helmet's ring, pauldrons, greaves and lit marks (`glyphs`).
 
 What a point is made of is its number in `make.py` (`PACK` to `UPPER2`), the
 same numbers as in `character.gdshader` (`modelled_look`); keep them in step.

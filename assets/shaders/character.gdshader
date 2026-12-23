@@ -766,7 +766,15 @@ void modelled_look(int kind, vec3 p, vec2 plane, float around, float near, vec2 
 	bool leather = kind == 5 || kind == 6;
 	bool knit = kind == 3 || kind == 12 || kind >= 14;
 	// A quilted outfit is quilted in its coat; its trousers are plain wool.
-	int cloth = suit_material == 10 && p.y < suit_trunk.x + 0.07 ? 8 : suit_material;
+	int cloth = (suit_material == 5 || suit_material == 10) && p.y < suit_trunk.x + 0.07 ? 8 : suit_material;
+	float sleeve = abs(p.x) - suit_trunk.w - 0.018 + (p.y - suit_arm.x) * 0.22;
+	if (cloth == 5) {
+		// Diamonds run round the body and the sleeves, a whole number of
+		// them; the bands, braid and sash on them are plain satin.
+		cloth = kind == 1 ? 5 : 4;
+		plane = sleeve > 0.0 ? vec2(p.x, atan(p.z - suit_arm.y, p.y - suit_arm.x) * 0.0557)
+				: vec2(atan(p.x, p.z - suit_arm.y - 0.02) * 0.14324, p.y);
+	}
 	vec3 weave = suit_weave(leather ? 3 : (knit ? 2 : cloth), p, plane, around, near);
 	roughness = weave.y;
 	height = weave.z;
@@ -774,6 +782,15 @@ void modelled_look(int kind, vec3 p, vec2 plane, float around, float near, vec2 
 	vec3 hide = mix(suit_leather, suit_boot_color, 0.4);
 	if (kind == 1 || kind == 2) {
 		colour = (kind == 1 ? suit_color : suit_second) * weave.x;
+		if (suit_cut == 8 && kind == 1 && p.y > suit_trunk.x + 0.07) {
+			// A Breton's stripes, knitted in: round the body and the sleeves.
+			float coord = (sleeve > 0.0 ? sleeve : p.y - suit_trunk.x) / 0.034;
+			float highest = floor((suit_trunk.y + 0.095 - suit_trunk.x) / 0.034);
+			float soft = max(fwidth(coord), 0.02);
+			float at = abs(fract(coord) - 0.5);
+			float stripe = 1.0 - smoothstep(0.19 - soft, 0.19 + soft, at);
+			colour = mix(colour, suit_second * weave.x, stripe * (sleeve > 0.0 ? 1.0 : step(coord, highest)));
+		}
 		if (suit_pattern > 0) {
 			colour *= suit_print(suit_pattern, p);
 		}
@@ -939,6 +956,10 @@ void fragment() {
 			open_light = mix(0.32, 1.0, COLOR.g);
 			AO = COLOR.g;
 			AO_LIGHT_AFFECT = 0.35;
+			// Trim that is lit: the Void suit's lamps and the Mystic's marks.
+			if (made_of == 9 && (suit_material == 6 || suit_cut == 12)) {
+				glow += suit_trim * 0.7 * (1.0 - suit_under) * suited;
+			}
 		}
 		// The boots: the whole feet part, and up the shin to their top.
 		float boot_top = suit_boot.x;

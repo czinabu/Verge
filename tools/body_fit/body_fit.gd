@@ -32,7 +32,7 @@ const LIMBS := {
 	"UpperLeg": ["LowerLeg", ["UpperLeg"]],
 	"LowerLeg": ["Foot", ["LowerLeg", "UpperLeg", "Foot"]],
 }
-## The stances the trunk is measured in (`Look.HUMAN_ANIMS`): standing, a
+## The stances the arms are measured in against the trunk (`Look.HUMAN_ANIMS`): standing, a
 ## gun held low, a gun up, a blade held.
 const POSES := ["Idle_Stand", "Idle_Gun", "Idle_Gun_Pointing", "Idle_Sword"]
 const BONES := ["Hips", "Abdomen", "Torso", "Chest", "Neck", "Head"]
@@ -79,15 +79,13 @@ func _measure(build: String) -> String:
 	for name: String in ["Shoulder", "UpperArm", "LowerArm", "Wrist", "UpperLeg", "LowerLeg", "Foot"]:
 		out += "\"%s\": %s, " % [name, _v(bone_at.call(name + ".L"))]
 	out += "},\n"
-	# The trunk is measured as the armor on it sees it: in each stance a
-	# person stands in (`POSES`), arms down, relative to the bone the piece
-	# hangs on (the chest above the waist, the hips below) and put back
-	# where that bone stands at rest; the widest of them all. The arms are
-	# left out.
+	# The trunk is measured at rest, arms left out: what lies on it is laid
+	# there and then skinned to it (`ArmorModel.conform`), so it needs no room
+	# for a stance (measured at the widest of every stance, the armor stood a
+	# finger's width off the body all round). Each stance a person stands in
+	# (`POSES`) gives only where the arm hangs against the chest.
 	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	var waist: float = (bone_at.call("Torso") as Vector3).y
 	var chest := sk.find_bone("Chest")
-	var hips := sk.find_bone("Hips")
 	var arm := sk.find_bone("UpperArm.L")
 	var trunk := []
 	var arm_poses := []
@@ -111,23 +109,20 @@ func _measure(build: String) -> String:
 		else:
 			push_warning("body_fit: no animation " + pose)
 		var back := {}
-		for bi: int in [chest, hips]:
+		for bi: int in [chest]:
 			back[bi] = to_actor * (rest[bi] as Transform3D) * (posed[bi] as Transform3D).affine_inverse() * to_actor.affine_inverse()
 		arm_poses.append((back[chest] as Transform3D) * to_actor * (posed[arm] as Transform3D) * (rest[arm] as Transform3D).affine_inverse() \
 				* to_actor.affine_inverse())
-		for t: Array in _skin(sk, posed, to_actor):
-			var keep := true
-			for o: String in t[3]:
-				if o in ["UpperArm", "LowerArm", "Wrist"] or o.begins_with("Thumb") or o.begins_with("Index") \
-						or o.begins_with("Middle") or o.begins_with("Ring") or o.begins_with("Pinky"):
-					keep = false
-			if not keep:
-				continue
-			var mid: Vector3 = ((t[0] as Vector3) + t[1] + t[2]) / 3.0
-			var xf: Transform3D = back[chest] if mid.y > waist else back[hips]
-			trunk.append([xf * (t[0] as Vector3), xf * (t[1] as Vector3), xf * (t[2] as Vector3), t[3], t[4]])
 	if player:
 		player.stop()
+	for t: Array in tris:
+		var keep := true
+		for o: String in t[3]:
+			if o in ["UpperArm", "LowerArm", "Wrist"] or o.begins_with("Thumb") or o.begins_with("Index") \
+					or o.begins_with("Middle") or o.begins_with("Ring") or o.begins_with("Pinky"):
+				keep = false
+		if keep:
+			trunk.append(t)
 	out += "\t\t\"arm_poses\": [%s],\n" % ", ".join(arm_poses.map(func(x: Transform3D) -> String: return _t(x)))
 	print(build, ": ", tris.size(), " triangles")
 	out += "\t\t\"trunk\": [\n"

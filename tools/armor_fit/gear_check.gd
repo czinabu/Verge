@@ -66,6 +66,9 @@ func _ready() -> void:
 	var cam := Camera3D.new()
 	raid.add_child(cam)
 	cam.current = true
+	# The bodies are only measured, never looked at: on a machine with no
+	# graphics card drawing them took minutes a frame.
+	get_viewport().disable_3d = true
 	var total := 0
 	var missing := 0
 	for build: String in builds:

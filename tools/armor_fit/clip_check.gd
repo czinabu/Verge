@@ -53,6 +53,7 @@ func _ready() -> void:
 			clothes = args[i + 1]
 	show_arms = "--arms" in args
 	if "--gaps" in args:
+		GearShapes.keep_parts = true
 		for build: String in builds:
 			var rest: Dictionary = _bodies(build)[0]
 			for id: String in frames:
