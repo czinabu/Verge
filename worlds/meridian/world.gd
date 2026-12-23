@@ -21,6 +21,7 @@ func _init() -> void:
 	planet_grip = 1.0
 	id = "meridian"
 	display_name = "Meridian"
+	portal_view = "res://assets/portal_views/meridian.jpg"
 	description = "The racing world. Time trials on Coilrun and Skyhook in stock street machines, and on Dynamo in race cars. Nobody fights, nobody loses gear."
 	gear_at_risk = false
 	weapons_free = false

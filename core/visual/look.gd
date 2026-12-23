@@ -34,6 +34,7 @@ const GameSettings := preload("res://core/settings/game_settings.gd")
 const Vfx := preload("res://core/visual/vfx.gd")
 const GateLook := preload("res://core/visual/gate_look.gd")
 const PortalVeil := preload("res://core/visual/portal_veil.gd")
+const PortalOpening := preload("res://core/visual/portal_opening.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
@@ -3674,6 +3675,26 @@ func portal_surface(size: Vector2, tint: Color) -> MeshInstance3D:
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sheet.set_meta("oval", true)
 	return sheet
+
+
+## A watch portal's look (`PortalOpening`): an upright oval cut in the air,
+## standing on the ground and facing +Z, with the picture `view_path` of the
+## place it leads to behind it (its far wall `reach` m off), edged and lit in
+## `tint`, `type`'s weather drifting out of it. Null when headless.
+func portal_opening(view_path: String, reach: float, tint: Color, type: PlanetType, usable: bool) -> Node3D:
+	if not enabled:
+		return null
+	var weather := ""
+	var speck := Color.WHITE
+	if type != null:
+		weather = str(type.weather.get("air", ""))
+		if weather == "":
+			weather = str(type.weather.get("storm", ""))
+		speck = type.ground.get("crack_glow", Color(1.0, 0.4, 0.1)) if weather == "embers" \
+				else GateLook.SPECK_COLORS.get(weather, Color.WHITE)
+	var opening: Node3D = PortalOpening.new()
+	opening.setup(view_path, reach, tint, weather, speck, usable)
+	return opening
 
 
 ## The view between places (`GateLook.transit`): the lane drawn from

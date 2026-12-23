@@ -286,6 +286,7 @@ func _init() -> void:
 	music = "frostline"
 	music_gap = Vector2(200.0, 420.0)
 	display_name = "Frostline"
+	portal_view = "res://assets/portal_views/frostline.jpg"
 	description = "A frozen valley climbing to a buried engine. Wardens and Ferals fight each other and you. Co-op, no PvP, you keep your equipped gear when you die."
 	keep_gear_on_death = true
 	# Co-op: the raiders take and hold strongpoints together.

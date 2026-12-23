@@ -23,7 +23,7 @@ static func run(t: Node) -> void:
 	base.open_shared_portal(Portal.PLAZA, spot)
 	var ring: Portal = base.portal
 	var sheet := ring.surface.mesh as QuadMesh
-	t.check(not ring.surface.visible and is_equal_approx(sheet.size.x, ring.ring_radius * 2.0),
+	t.check(not ring.surface.visible and sheet.size.is_equal_approx(ring.opening),
 			"a squad portal carries the sheet its way in starts from, never drawn itself")
 	base.player.global_position = ring.global_position + Vector3(0, 0.05, 0)
 	t.check(main._ring_to(Portal.PLAZA) == ring and main._ring_to(world.id) == null, "the ring you stand in is found by where it leads")

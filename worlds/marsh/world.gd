@@ -261,6 +261,7 @@ func _init() -> void:
 	take_planet("marsh")
 	id = "marsh"
 	display_name = "Spore Marsh"
+	portal_view = "res://assets/portal_views/marsh.jpg"
 	description = "A drowned basin of black water and fungus forests. The wildlife hunts you and each other. Co-op, no PvP, gunshots wake the marsh, you keep your equipped gear when you die."
 	keep_gear_on_death = true
 	# A co-op world: out of a fight a sign-out is near-instant, and in one it
