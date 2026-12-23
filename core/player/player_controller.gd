@@ -2393,9 +2393,11 @@ func _update_air_rush() -> void:
 	var waver := sin(_air_clock * 9.0) * 0.6 + sin(_air_clock * 23.0 + 1.3) * 0.4
 	_air_rush.volume_db = lerpf(air_rush_quiet_db, air_rush_loud_db, sqrt(share)) + waver * buffet * air_rush_buffet_db
 	_air_rush.pitch_scale = 0.75 + 0.55 * share
-	# A jetpack's late burn or the boots' slope kick: a clear tone as its
-	# window opens, so the timing is heard, not read off a screen.
-	var burn_open := not actor.is_dead and (actor.late_burn_open() or actor.slope_kick_left > 0.0)
+	# A jetpack's late burn, the boots' slope kick or the wings' pull-out and
+	# wingover: a clear tone as its window opens, so the timing is heard, not
+	# read off a screen.
+	var burn_open := not actor.is_dead and (actor.late_burn_open() or actor.slope_kick_left > 0.0 \
+			or actor.pull_open() or actor.wingover_open())
 	if burn_open and not _burn_was_open:
 		Sfx.play("watch_ready", null, burn_tone_db)
 	_burn_was_open = burn_open

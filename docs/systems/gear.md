@@ -334,15 +334,35 @@ date in the same PR.
     last one gives a dash less speed, and a kick less of what passes the
     cruise. Refused presses count, so mashing stays weak. Lift, the graze
     window and a kick's push from slow are never cut.
-  Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
+- The wings' techniques (`tests/wings_technique_tests.gd`):
+  - Deep stoop (`Actor.stoop`, `_update_pull`; `stoop_*`): forward held past
+    `stoop_delay` deepens the sink to `stoop_fall`, the speed ahead giving
+    way (`stoop_bend`) so the whole never passes `stoop_speed`.
+  - Pull-out (`_begin_pull`, `pull_open`, `pull_*`): letting go of a dive
+    turns the fall into speed ahead, keeping `pull_keep` of the whole, or
+    `pull_clean_keep` when back is first pressed inside the window. It never
+    takes speed off. The power dive's pull-out runs the same way.
+  - A swoop's height (`_swoop_share`, `swoop_keep`, `swoop_clean_keep`): at
+    the bottom of a dive `_glide_high` comes down by the share not given
+    back (Caleb's call). A boost in a dive buys speed, never height, and the
+    tank waits in a dive or swoop (`FlightRig.is_swooping`), or a chain of
+    swoops would never end.
+  - Skimming (`_update_hug`, `hug_*`): up to three rays a tick, only in a
+    fast glide. The low drag is timed per dive (`hug_time`), so boosts alone
+    never hold a speed a bike cannot match.
+  - Wingover (`_update_wingover`, `wingover_open`, `wingover_*`): a fresh
+    press of a strafe key at the top of a pulled-up climb. The new heading
+    holds (`_wingover_hold_left`) until the view comes round.
+  A tier raises only `glide_dive_accel` of these.
+- Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
   seconds, but bikes stay faster across a map (Caleb's call).
 - Each rig flies with its own style (Caleb's style pass): the jetpack a
   heavy gunship, the boots a skater and free-runner, the wings a bird of
   prey. Gameplay, simulated from the command like the rest: a wing swoop
   (`Actor._glide_velocity`: pulled up with speed past the glide's, the
   climb pays only `glide_climb_cost` (10, about gravity's own: Caleb's
-  call for more height), no drag on top, so a dive gives back all the
-  height it spent, and never more: a pull-up rises no faster than would
+  call for more height), no drag on top, so a dive gives back most of the
+  height it spent (`swoop_keep`), and never more: a pull-up rises no faster than would
   carry it to `Actor._glide_high` (where the glide last flew at its own
   speed, raised by what a boost bought) and is slowed past it at
   `glide_climb_over` g; at the

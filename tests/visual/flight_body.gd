@@ -18,6 +18,8 @@ const MOVES := {
 	"jetpack_tour": {"rig": "jetpack_mk1", "lift": 0.0, "ticks": 480},
 	"jetpack_cruise_side": {"rig": "jetpack_mk1", "lift": 0.0, "ticks": 300, "as": "jetpack_cruise", "side": true},
 	"wings_swoop": {"rig": "wings_glide", "lift": 30.0, "ticks": 330, "as": "wings_swoop"},
+	"wings_stoop": {"rig": "wings_glide", "lift": 32.0, "ticks": 345, "side": true},
+	"wings_stoop_chase": {"rig": "wings_glide", "lift": 32.0, "ticks": 345, "as": "wings_stoop"},
 	"wings_soar_side": {"rig": "wings_glide", "lift": 20.0, "ticks": 240, "as": "wings_soar", "side": true},
 	"wings_launch_back": {"rig": "wings_glide", "lift": 0.0, "ticks": 150, "as": "wings_soar", "back": true},
 	"wings_hover_side": {"rig": "wings_glide", "lift": 0.0, "ticks": 300, "as": "wings_hover", "side": true},
@@ -78,7 +80,7 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 			for child in p.get_children():
 				if child.get("skate_style") != null:
 					child.set("skate_style", _style[0])
-		if MOVES.has(as_move) and not spec.has("as"):
+		if as_move == "wings_stoop" or (MOVES.has(as_move) and not spec.has("as")):
 			_tour(p.cmd, as_move, tick, yaw0)
 		else:
 			Flight._controls(p.cmd, as_move, tick)
@@ -86,10 +88,12 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 				if not spec.get("side", false):
 					p.cmd.yaw = yaw0 - 0.6 * sin(float(tick - 150) / 90.0 * PI) * clampf((tick - 150) / 40.0, 0.0, 1.0)
 		p.cmd.aim_dir = -p.global_basis.z
-		if tick % 30 == 0:
+		if tick % 30 == 0 or p.wingover_open():
 			print("%s t=%d speed=%.1f h=%.1f hover=%s thrust=%s boost=%s glide=%s skate=%s" % [move, tick,
 					Vector2(p.velocity.x, p.velocity.z).length(), p.height_above_ground(50.0),
 					p.flight.is_hovering, p.flight.is_thrusting, p.flight.is_boosting, p.flight.is_gliding, p.flight.is_skating])
+		# Only the ticks that are saved are drawn: far quicker without a card.
+		RenderingServer.render_loop_enabled = tick % 3 == 0
 		await v.get_tree().physics_frame
 		await v.get_tree().process_frame
 		if tick % 3 != 0:
@@ -113,6 +117,7 @@ static func _fly(v: Node, out_dir: String, move: String) -> void:
 		if frame.get_width() > 1400:
 			frame.resize(frame.get_width() / 2, frame.get_height() / 2)
 		frame.save_png(dir.path_join("%03d.png" % (tick / 3)))
+	RenderingServer.render_loop_enabled = true
 	print("saved flight_body/", move)
 	raid.queue_free()
 	await v._settle(2)
@@ -129,6 +134,17 @@ static func _tour(cmd: ActorCommand, move: String, tick: int, yaw0: float) -> vo
 	cmd.rig_special_pressed = false
 	cmd.move = Vector2.ZERO
 	match move:
+		"wings_stoop":
+			# Off a height: a deep stoop, let go, a clean pull-out up into the
+			# climb, and a wingover at the top as the view comes round.
+			cmd.jump = tick >= 5
+			if tick >= 70 and tick < 136:
+				cmd.move.y = 1.0
+			elif tick >= 146 and tick < 268:
+				cmd.move.y = -1.0
+			if tick >= 262 and tick < 268:
+				cmd.move.x = 1.0
+			cmd.yaw = yaw0 - PI * smoothstep(280.0, 315.0, float(tick))
 		"boots_flip":
 			# Into the skate, then a flip turn, S a moment before Alt, and on
 			# the way it came as the view swings round.
