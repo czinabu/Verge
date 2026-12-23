@@ -79,6 +79,10 @@ var usable := true
 ## Actors already sent through, so nobody is sent twice.
 var sent: Array[Actor] = []
 
+## The sheet the way through it starts from (`Main._plunge`,
+## `PortalVeil.THROUGH`), filling the ring. Never drawn itself.
+var surface: MeshInstance3D
+
 var _ring: MeshInstance3D
 var _veil: MeshInstance3D
 var _label: Label3D
@@ -292,6 +296,16 @@ func _build() -> void:
 	_veil.position.y = ring_radius + 0.05
 	_veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_veil)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * ring_radius * 2.0
+	surface = MeshInstance3D.new()
+	surface.name = "Surface"
+	surface.mesh = quad
+	surface.position.y = ring_radius + 0.05
+	surface.visible = false
+	surface.set_meta("oval", true)
+	surface.set_meta("over", true)
+	add_child(surface)
 	_label = Label3D.new()
 	_label.name = "Sign"
 	_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y

@@ -513,3 +513,10 @@ The view (each frame, on the main thread):
   processor cost is neither shown nor ruled out. Both scenes miss the 11 ms
   median with either kind of clothes. The PC was in use at the start of the
   first run.
+- Dec 2026, the watch's layered card (`WatchModels`, two glass sheets, the
+  carved map), cloud machine, Test Range, main then the change. Watch down:
+  209 draws on both, headless frame 1.9 to 2.0 and 2.0 ms. Watch up on the
+  weapons page: 369 and 310 draws (the old models over the card were many
+  pieces each, the new ones are one picture), headless frame 2.7 to 2.8 and
+  3.0 ms. On the map page 2.8 to 3.0 and 2.8 to 3.2 ms. Not timed on the
+  reference PC.

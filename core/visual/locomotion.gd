@@ -65,6 +65,11 @@ var reverse_cost := 0.45
 ## The clip being played keeps playing unless another fits this much better
 ## (radians), so a heading on the border does not flicker between two.
 var stickiness := 0.15
+## A strafe keyed with its hips turned into the travel (`_legs_yaw`) has no
+## turn left in the waist for going backward as well: it costs this much
+## more there, so a backward diagonal takes the backpedal, its hips turned
+## the other way.
+var strafe_back_cost := 0.5
 ## The most the lower body turns from the aim, in radians.
 var max_twist := deg_to_rad(80.0)
 ## How quickly the lower body turns, and how quickly the gun-holding upper
@@ -449,6 +454,19 @@ var _plant_here := Vector3.ZERO
 var _plant_stuck := 0.0
 var _plants: Array[Plant] = [Plant.new(), Plant.new()]
 
+## Clip name -> which way its legs face, radians to the left of the body
+## (`Look.use_gait`, "legs_yaw"): a strafe's hips and knees are turned into
+## the travel. `_legs_face` is that for what plays now, eased.
+var _legs_yaw := {}
+var _legs_face := 0.0
+## How much of the body is in such a strafe, eased: from one into the other
+## `_legs_face` passes through straight ahead, this stays.
+var _strafing := 0.0
+## The shortest a slow strafe's stride gets, a share of the keyed one.
+var strafe_stride_least := 0.6
+## True when the strafes are keyed that way.
+var turned_strafes := false
+
 var _roots: Array[int] = []
 var _spine: Array[int] = []
 var _overlay_anim: Animation
@@ -703,7 +721,8 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 			# off, and measured it read a third slow.
 			var anim := player.get_animation(anims[key])
 			if anim.has_meta("pace"):
-				travel = Vector3(0.0, 0.0, -float(anim.get_meta("pace")))
+				travel = Basis(Vector3.UP, float(anim.get_meta("heading", 0.0))) * Vector3(0.0, 0.0, -float(anim.get_meta("pace")))
+				_legs_yaw[anims[key]] = float(anim.get_meta("legs_yaw", 0.0))
 			else:
 				travel = measure(anim, def.get("feet", ["Foot.L", "Foot.R"]),
 						(grounded_sprint_ground if anim.has_meta("grounded") else sprint_ground) if key in SPRINT_KEYS else 0.0)
@@ -711,6 +730,7 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 			travel = Vector3(0.0, 0.0, -fallback_speed[key])
 		if travel.length() >= move_threshold:
 			gaits[key] = travel
+	turned_strafes = _legs_yaw.values().any(func(yaw: float) -> bool: return yaw != 0.0)
 	if gaits.has("sprint"):
 		_sprint_name = anims["sprint"]
 	for key: String in RUN_KEYS + SPRINT_KEYS:
@@ -1141,6 +1161,8 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 			var travel: Vector3 = gaits[key] * sign
 			var off := wrapf(want - heading(travel), -PI, PI)
 			var cost := absf(off) + (reverse_cost if sign < 0.0 else 0.0)
+			if sign > 0.0 and key in ["run_left", "run_right"] and turned_strafes:
+				cost += strafe_back_cost * clampf(maxf(off * signf(heading(travel)), 0.0) / 0.4, 0.0, 1.0)
 			if key == current and sign == current_sign:
 				cost -= stickiness
 			if cost < best_cost:
@@ -1153,6 +1175,11 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 	var native: float = gaits[best["key"]].length()
 	# A run lengthens its stride past a relaxed cadence; a walk never does.
 	var reach := 1.0 if walking or _means.is_empty() else clampf(speed / (native * relaxed_cadence), 1.0, max_stride)
+	if turned_strafes and best["key"] in ["run_left", "run_right"] and speed < native:
+		# Slower than it is keyed (aiming down the sights), a strafe takes
+		# shorter steps as well as fewer: at its whole stride it bounded
+		# along in slow motion.
+		reach = maxf(sqrt(speed / native), strafe_stride_least)
 	var playback := clampf(speed / (native * reach), min_playback, max_playback)
 	return {"key": best["key"], "speed": playback * best["sign"], "stride": reach,
 		"twist": clampf(best["off"], -max_twist, max_twist)}
@@ -1178,6 +1205,8 @@ func update(delta: float) -> void:
 	_cut_lean = lerpf(_cut_lean, _cut_lean_wanted(delta), 1.0 - exp(-cut_lean_rate * delta))
 	_cut_velocity = Vector3(actor.velocity.x, 0.0, actor.velocity.z)
 	twist = move_toward(twist, twist_target, twist_rate * delta * maxf(absf(twist_target - twist), 0.15))
+	_legs_face = move_toward(_legs_face, 0.0 if crouch_legs else _legs_yaw.get(current_anim, 0.0), twist_rate * delta)
+	_strafing = move_toward(_strafing, 1.0 if not crouch_legs and _legs_yaw.get(current_anim, 0.0) != 0.0 else 0.0, twist_rate * delta)
 	overlay_weight = move_toward(overlay_weight, 1.0 if overlay and not _overlay_tracks.is_empty() else 0.0,
 			overlay_rate * delta)
 	stride = move_toward(stride, stride_target, stride_rate * delta)
@@ -1745,6 +1774,9 @@ func _bone_global(bone: int, anim: Animation, tracks: Dictionary, time: float) -
 ## in the clip, and each foot travels further from its average spot, so a
 ## planted foot slides back `stride` times as fast. The body leans in.
 func _stretch_stride() -> void:
+	if stride < 0.999 and _strafing > 0.0:
+		_shorten_stride()
+		return
 	if stride <= 1.001 or not _means.has(current_anim):
 		return
 	var means: Dictionary = _means[current_anim]
@@ -1769,6 +1801,24 @@ func _stretch_stride() -> void:
 		var pose := skeleton.get_bone_global_pose(_spine[0])
 		pose.basis = Basis(right, -lean) * pose.basis
 		skeleton.set_bone_global_pose(_spine[0], pose)
+
+
+## A slow strafe's shorter steps (`stride` under 1): each foot nearer the
+## middle of the body along the travel, and not lifted as high.
+func _shorten_stride() -> void:
+	if _lead.size() != 3 or _trail.size() != 3:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	var up := (to_skeleton * Vector3.UP).normalized()
+	var along := (to_skeleton * Vector3.RIGHT).normalized()
+	var hips := (skeleton.get_bone_global_pose(_lead[0]).origin + skeleton.get_bone_global_pose(_trail[0]).origin) * 0.5
+	var less := (1.0 - stride) * _strafing
+	for leg: Array[int] in [_lead, _trail]:
+		var foot := skeleton.get_bone_global_pose(leg[2])
+		var lift := maxf((foot.origin - skeleton.get_bone_global_rest(leg[2]).origin).dot(up), 0.0)
+		foot.origin -= along * along.dot(foot.origin - hips) * less + up * lift * less
+		_reach(leg, foot.origin)
+		skeleton.set_bone_global_pose(leg[2], foot)
 
 
 ## Bends the model into a slide as the actor crouches: the hips drop and lean
@@ -2373,16 +2423,18 @@ func _fight_pose() -> void:
 
 ## A fighter's base stays wide on the move (Caleb: strafing while punching,
 ## the legs crossed): in the fighting stance the lead (left) foot is kept at
-## least `fight_feet_apart` m to the left of the trailing one across the
-## body, each pushed out by half of what is missing. Walking straight
-## ahead or back the feet are wider than that already, so only a strafe's
-## crossing step is touched. View only.
+## least `fight_feet_apart` m to the left of the trailing one, each pushed
+## out by half of what is missing. Left is the body's own, turned with the
+## legs into a strafe (`_legs_face`): there the legs run along the travel
+## and pass each other as a runner's do, kept as far apart. View only.
 func _feet_apart(weight: float) -> void:
 	if fight_feet_apart <= 0.0 or weight <= 0.001:
 		return
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
 	var meter := 1.0 / skeleton.global_basis.get_scale().y
-	var side := (to_skeleton * Vector3.RIGHT).normalized()
+	# Across the travel where the legs are turned after it.
+	var across := signf(_legs_face) * PI / 2.0 * clampf(absf(_legs_face) / maxf(absf(_legs_yaw.get(current_anim, 0.0)), 0.5), 0.0, 1.0)
+	var side := (to_skeleton * Basis(Vector3.UP, across) * Vector3.RIGHT).normalized()
 	var lead := skeleton.get_bone_global_pose(_lead[2]).origin
 	var trail := skeleton.get_bone_global_pose(_trail[2]).origin
 	var gap := (trail - lead).dot(side) / meter
@@ -2456,27 +2508,42 @@ func _sink(drop_m: float, lean: float, weight: float, heel := 0.0) -> void:
 	var meter := 1.0 / skeleton.global_basis.get_scale().y
 	var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
 	var feet: Array[Transform3D] = [skeleton.get_bone_global_pose(_lead[2]), skeleton.get_bone_global_pose(_trail[2])]
+	# Which way each knee bends as keyed, for a strafe (below).
+	var hips: Array[Vector3] = []
+	var knees: Array[Vector3] = []
+	if _strafing > 0.0:
+		for leg: Array[int] in [_lead, _trail]:
+			hips.append(skeleton.get_bone_global_pose(leg[0]).origin)
+			knees.append(skeleton.get_bone_global_pose(leg[1]).origin)
 	var drop := Transform3D(Basis.IDENTITY, pivot - up * drop_m * meter * weight) \
 			* Transform3D(Basis(right, -lean * weight), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -pivot)
 	for bone in _roots:
 		skeleton.set_bone_global_pose(bone, drop * skeleton.get_bone_global_pose(bone))
+	var facing := to_skeleton * Basis(Vector3.UP, twist + _legs_face)
+	var ahead := (facing * Vector3.FORWARD).normalized()
+	var aside := (facing * Vector3.RIGHT).normalized()
 	if heel > 0.0:
-		var forward := (to_skeleton * Basis(Vector3.UP, twist) * Vector3.FORWARD).normalized()
-		var side := (to_skeleton * Basis(Vector3.UP, twist) * Vector3.RIGHT).normalized()
-		var roll := Basis(side, -heel * weight)
+		var roll := Basis(aside, -heel * weight)
 		for i in 2:
-			var toe := feet[i].origin + forward * foot_reach * meter
+			var toe := feet[i].origin + ahead * foot_reach * meter
 			feet[i] = Transform3D(roll * feet[i].basis, toe + roll * (feet[i].origin - toe))
 	# The knees bend forward over the toes, a touch out (`knee_out`): bent
 	# the way the stand's knee happened to point, a relaxed leg's knee
 	# swung out sideways and the leg flared.
-	var ahead := (to_skeleton * Basis(Vector3.UP, twist) * Vector3.FORWARD).normalized()
-	var aside := (to_skeleton * Basis(Vector3.UP, twist) * Vector3.RIGHT).normalized()
 	var legs := [_lead, _trail]
 	for i in 2:
 		var leg: Array[int] = legs[i]
 		var out := signf((feet[i].origin - pivot).dot(aside))
-		_reach(leg, feet[i].origin, ahead + aside * out * knee_out)
+		var toward := ahead + aside * out * knee_out
+		if _strafing > 0.0:
+			# Running sideways a leg says which way its knee bends all through
+			# the stride, turning from one side to the other included.
+			var hip := hips[i]
+			var line := (feet[i].origin - hip).normalized()
+			var bow := knees[i] - hip
+			bow = (bow - line * line.dot(bow)) / _leg_length(leg) + ahead * 0.05
+			toward = toward.lerp(bow.normalized(), _strafing)
+		_reach(leg, feet[i].origin, toward)
 		skeleton.set_bone_global_pose(leg[2], feet[i])
 
 
@@ -2977,8 +3044,22 @@ func _hold_upper_still() -> void:
 		_still.clear()
 		return
 	var follow := 1.0 - exp(-delta / maxf(aim_still_time, 0.01))
+	# The spine as it stands in the body, not on the hips: a strafe turns the
+	# hips into the travel and the spine back over them, and a spine late on
+	# its hips swung the chest round under the gun. Its way up is carried from
+	# bone to bone, read from the skeleton once.
+	var under := Quaternion.IDENTITY
+	var last := -1
 	for bone: int in _spine + _overlay_tracks.keys():
+		var in_body := bone in _spine
 		var now := skeleton.get_bone_pose_rotation(bone)
+		if in_body:
+			var parent := skeleton.get_bone_parent(bone)
+			if parent < 0:
+				under = Quaternion.IDENTITY
+			elif parent != last:
+				under = skeleton.get_bone_global_pose(parent).basis.get_rotation_quaternion()
+			now = under * now
 		var kept: Quaternion = _still.get(bone, now)
 		if kept.dot(now) < 0.0:
 			kept = -kept
@@ -2991,7 +3072,13 @@ func _hold_upper_still() -> void:
 		if gap > aim_still_reach:
 			kept = now.slerp(kept, aim_still_reach / gap)
 		_still[bone] = kept
-		skeleton.set_bone_pose_rotation(bone, now.slerp(kept, steady))
+		var held := now.slerp(kept, steady)
+		if in_body:
+			skeleton.set_bone_pose_rotation(bone, (under.inverse() * held).normalized())
+			under = held
+			last = bone
+		else:
+			skeleton.set_bone_pose_rotation(bone, held)
 
 
 ## Turns the whole model about the actor's middle toward where it is going,
@@ -3281,7 +3368,7 @@ func _stand_on(leg: Array[int], toe: int, shift: Vector3, plant: Plant, delta: f
 	foot.origin += shift
 	var up := (skeleton.global_basis.inverse() * Vector3.UP).normalized()
 	var sole := ball - foot.origin
-	var ahead := (skeleton.global_basis.inverse() * actor.global_basis * Basis(Vector3.UP, twist) * Vector3.FORWARD).normalized()
+	var ahead := (skeleton.global_basis.inverse() * actor.global_basis * Basis(Vector3.UP, twist + _legs_face) * Vector3.FORWARD).normalized()
 	var side := up.cross(ahead).normalized()
 	var want := 0.0
 	if hip.distance_to(foot.origin) > most:

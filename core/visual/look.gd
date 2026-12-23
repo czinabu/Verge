@@ -1059,7 +1059,9 @@ const OWN_LODS := "own_lods"
 ## the distance the one before stops, `switch` (metres) giving where each
 ## level after the first takes over. The last is drawn to `reach` (0: as far
 ## as the camera sees). The distances are the model's own, never scaled by
-## the detail setting, so two levels never leave a gap between them.
+## the detail setting, and carry no margins, so two levels never leave a gap
+## between them: with a margin, a view first looking from within it of a
+## switch drew neither level (a gate with no frame from 34 to 46 m).
 static func authored_lods(model: Node3D, switch: Array, reach := 0.0) -> void:
 	for found in model.find_children("*_COL*", "Node3D", true, false):
 		found.get_parent().remove_child(found)
@@ -1075,8 +1077,8 @@ static func authored_lods(model: Node3D, switch: Array, reach := 0.0) -> void:
 		shape.set_meta(OWN_LODS, true)
 		shape.visibility_range_begin = float(switch[i - 1]) if i > 0 else 0.0
 		shape.visibility_range_end = float(switch[i]) if i < switch.size() and i < levels.size() - 1 else reach
-		shape.visibility_range_begin_margin = 6.0 if i > 0 else 0.0
-		shape.visibility_range_end_margin = 6.0 if shape.visibility_range_end > 0.0 else 0.0
+		shape.visibility_range_begin_margin = 0.0
+		shape.visibility_range_end_margin = 0.0
 		shape.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 
@@ -3638,7 +3640,8 @@ func portal_veil(parent: Node, mode: int, at: Vector3, size: float, lane: Textur
 
 
 ## The way through a portal's surface `sheet` (a quad facing +Z; meta
-## "oval" for an upright oval): it turns into the lane as the camera is
+## "oval" for an upright oval, "over" for one laid over a look of its own,
+## `Portal.surface`): it turns into the lane as the camera is
 ## carried through it (`PortalVeil.THROUGH`). Null when headless.
 func portal_through(parent: Node, sheet: MeshInstance3D, lane: Texture2D, tint: Color, time: float) -> Node3D:
 	if not enabled or parent == null or not parent.is_inside_tree() or sheet == null or not sheet.is_inside_tree():
@@ -3649,7 +3652,7 @@ func portal_through(parent: Node, sheet: MeshInstance3D, lane: Texture2D, tint: 
 	var veil: Node3D = PortalVeil.new()
 	veil.name = "PortalVeil"
 	veil.setup_through(sheet.global_transform, quad.size * Vector2(sheet.global_basis.x.length(), sheet.global_basis.y.length()),
-			bool(sheet.get_meta("oval", false)), lane, tint, time)
+			bool(sheet.get_meta("oval", false)), lane, tint, time, bool(sheet.get_meta("over", false)))
 	parent.add_child(veil)
 	return veil
 
@@ -5648,7 +5651,8 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 ## clip that takes its place. The library's jog kept a foot down only about
 ## a quarter of the time and locked the knees; these keep one down most of
 ## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
-const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint"}
+const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint",
+	"Run_Left": "Verge_Strafe_L", "Run_Right": "Verge_Strafe_R"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
 ## and shoulders rising with each breath and a barely seen drift over an
@@ -5660,7 +5664,7 @@ const STANCE_CLIPS := {"Idle_Stand": "Verge_Idle"}
 ## place of the library's in `rig`'s AnimationPlayer, a body of `build`. The library is the body file's own,
 ## shared by every body of that build, so this swaps it once; the rest of
 ## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
-## reads "Run" and "Sprint" as before.
+## reads "Run", "Sprint" and the strafes as before.
 func use_gait(rig: Node, build: String) -> void:
 	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player == null or not player.has_animation_library(""):
@@ -5691,6 +5695,9 @@ func use_gait(rig: Node, build: String) -> void:
 		var marks: Variant = found["marks"].get(GAIT_CLIPS[clip])
 		if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
 			anim.set_meta("pace", float((marks as Dictionary)["pace"]))
+			# A strafe's way and which way its legs face (radians to the left).
+			anim.set_meta("heading", float((marks as Dictionary).get("heading", 0.0)))
+			anim.set_meta("legs_yaw", float((marks as Dictionary).get("legs_yaw", 0.0)))
 		if library.has_animation(clip):
 			library.remove_animation(clip)
 		library.add_animation(clip, anim)

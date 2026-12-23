@@ -66,7 +66,8 @@ var _placed := Transform3D.IDENTITY
 ## filling the sheet, that turns into the lane, and the camera carried
 ## through it. Runs after the view is placed each frame
 ## (`process_priority`), so first and third person go through alike.
-func setup_through(surface: Transform3D, size_m: Vector2, oval: bool, lane: Texture2D, tint: Color, p_time: float) -> void:
+## `over`: the portal has a look of its own, which it fades in over.
+func setup_through(surface: Transform3D, size_m: Vector2, oval: bool, lane: Texture2D, tint: Color, p_time: float, over := false) -> void:
 	mode = THROUGH
 	time = maxf(p_time, 0.01)
 	_surface = surface.orthonormalized()
@@ -76,6 +77,7 @@ func setup_through(surface: Transform3D, size_m: Vector2, oval: bool, lane: Text
 	_mat.set_shader_parameter("lane", lane)
 	_mat.set_shader_parameter("tint", tint)
 	_mat.set_shader_parameter("oval", oval)
+	_mat.set_shader_parameter("over", over)
 	_mat.set_shader_parameter("lane_mix", 0.0)
 	_mat.render_priority = Material.RENDER_PRIORITY_MAX
 	var quad := QuadMesh.new()

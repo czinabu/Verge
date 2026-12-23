@@ -109,6 +109,11 @@ static func _levels(t: Node, model: Node3D, name: String, switch: Array) -> void
 			and near.visibility_range_begin == 0.0 and far.visibility_range_end == 0.0
 			and near.has_meta(Look.OWN_LODS) and far.has_meta(Look.OWN_LODS),
 			"%s's levels each take over where the one before stops, the last as far as the camera sees" % name)
+	# A view that first looks from near a switch must find a level drawn: a
+	# margin would leave neither (the gates' missing frames, 34 to 46 m).
+	t.check([near, mid, far].all(func(level: GeometryInstance3D) -> bool:
+			return level.visibility_range_begin_margin == 0.0 and level.visibility_range_end_margin == 0.0),
+			"and with no margin round a switch where a first look would draw neither")
 	model.free()
 
 

@@ -910,7 +910,8 @@ class Door:
 	var base: HomeBase
 
 	func get_prompt() -> String:
-		return "[F] %s" % (base.door_text if base else "Leave")
+		# No key: you walk in, though using it takes you too.
+		return base.door_text if base else "Leave"
 
 	func interact(_actor: Actor) -> void:
 		if base:
