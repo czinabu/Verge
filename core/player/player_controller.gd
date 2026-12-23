@@ -53,6 +53,7 @@ const STANCE_CONTROL_HINTS := [
 	"hold A, D or W as you attack or guard",
 ]
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
+const ShipView := preload("res://core/player/ship_view.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 const GameSettings := preload("res://core/settings/game_settings.gd")
@@ -599,6 +600,10 @@ var _sway_now := Vector2.ZERO
 ## Drawn frames left in which the view starts settled rather than eased, and
 ## mouse motion (the jump of the capture's warp) does not turn it.
 var _settle_frames := 3
+
+
+## The stick, camera and cockpit of a ship in space (docs/systems/ships.md).
+var ship_view := ShipView.new()
 
 
 func setup(p_actor: Actor) -> void:
@@ -1532,6 +1537,7 @@ func _physics_process(delta: float) -> void:
 		stop_inspect()
 	_tick_inspect(cmd, delta)
 	_tick_emote(cmd, delta)
+	ship_view.steer(self)
 
 
 ## The mouse buttons with the watch up, the phone out or a toy in the hand
@@ -2034,6 +2040,7 @@ func _process(delta: float) -> void:
 		var ads_at := at + look * Vector3(0.0, 0.0, _punch.y * 0.5)
 		camera.global_transform = _ads_base_xform.interpolate_with(Transform3D(ads_basis, ads_at), up)
 	_update_scope(gun if up > 0.5 else null)
+	ship_view.show(self, delta)
 
 
 ## The head was posed after the camera was placed from it (`ActorSkin.head_posed`):

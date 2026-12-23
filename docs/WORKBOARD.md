@@ -17,6 +17,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-23: Smoother enemy melee: all ten beast kinds draw back and strike with the whole body (standing, most showed nothing at all), and swordsmen and the knife runner no longer snap their wrists round mid-blow; the player's sword cuts share the fix. Timing and damage unchanged. Rules in `docs/systems/melee.md`; film in the project folder `animation/enemy-melee/`. PR #710.
 - 2026-12-23: Armor redesigned to fit (Caleb's pick from Gemini's two looks): light and medium frames are plate carriers with angular plates and buckled straps, heavy ones hard shells, all laid close on the body on all four builds (`tests/armor_fit_tests.gd`), PR #708. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-redesign/`.
 - 2026-12-23: Hits keep your turn, clear warnings (Caleb's pick from the melee duel review, ranks 1 and 2): whoever lands a clean blow can press on with every weapon, and light, heavy and unblockable blows each look and sound different on the attacker instead of a yellow line on the screen. Rules in `docs/systems/melee.md`; pictures in the project folder `melee-duel-review/built/`.
+- 2026-12-23: Parries and footwork (melee duel review, ranks 3 and 4): a guard raised too early only blocks, one parry earns one strong answer and never a kill from full health, and between two blades backing away is slower, a heavy keeps after you and a miss leaves the guard down a moment. Rules in `docs/systems/melee.md`. Combos (rank 5) come next (Claude).
 - 2026-12-23: Armor that shows its hits, PR #703, merged (Caleb's pick from the armor review): plate and padding sounds, a break everyone near sees and hears, a visor stutter for the wearer, and marks, worn edges and ruined plates. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-review-2026-12/built/`.
 - 2026-12-23: The older modelled outfits' boots, trainers and dress shoes (Field kit, Hoodie, Street, Rigger, Homesteader, Trooper, Suit, Punk) have the newer ones' rounded toe, inside the sole. Pictures in the project folder `player-models/round-toes/`. PR #715.
 - 2026-12-23: The last drawn outfits modelled: Drifter and Warlord (Builds A and C), Mystic (B and D), Void suit (all four), `tools/clothes/bought_last.py`. Every outfit a player can wear is now a real model; crowds and bots stay drawn. Pictures in the project folder `player-models/bought-outfits-3/`.
@@ -37,6 +38,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-22: PRs run one short "Quick check" job instead of the full suite; the full suite runs on main after each merge, or on a PR that touches netcode or has the `full-ci` label. Replaces the two CI entries below.
 - 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
 - 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
+- 2026-12-23: Frostline's other heater huts and the strongpoints' huts wear the landmark's riveted bunker instead of plain boxes (built by Claude; the ChatGPT hut prompt is dropped, it would have clashed). Rules in `docs/systems/frostline.md`; pictures in the project folder `astra-pilot/huts/`.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: CI skips the game tests on docs-only PRs (only `docs/**`, root `*.md`, `LICENSE` changed); a `changes` job decides and "Tests passed" still reports success. Anything else runs everything. Draft PR.
 - 2026-12-18: Fix main's CI: a stale import cache that dropped the Scrapper's textures (the import now fails when it writes files that are not committed), and `online_arena` failing alone on a slow-starting server (sign-in retries now wait on time, not a count). Draft PR.
@@ -46,12 +48,16 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (frames and attachments in `ItemDB`, the rest in each world's `register_items`, all in their world's loot tables), the 10 lore fragments as `lore.json` in each world's folder, PR #660 (ready). Nothing shows lore in the world yet.
 - 2026-12-17: Concourse and home base draft from Gemini (`items_lore_v2.json`, same folder), in the same PR: its 8 lore fragments as `worlds/plaza/lore.json` and `core/base/lore.json`, six of them flagged for canon Caleb has not settled. None of its 20 items fit a system that exists yet (below).
 - 2026-12-17: Faster full CI (draft PR): offline tier split into 4 balanced shards and online into 4, group times refreshed from real CI logs. Was ~19 min end to end, expected ~7.
-- 2026-12-23: Ships and space travel design written into DESIGN.md section 16, with `docs/systems/ships.md`. Docs only; the flight prototype is next. (Claude).
+- 2026-12-23: Ships and space travel design written into DESIGN.md section 16, with `docs/systems/ships.md`. Docs only. (Claude).
+- 2026-12-23: Ship flight prototype, dev only: Neon Trench's flight ported as `ShipFlight`, a prototype ship and an empty space sandbox (phone Console, `space`), PR #730. For Caleb to say whether the feel survives. Rules in `docs/systems/ships.md`. (Claude).
 - Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
+- 2026-12-23: Concourse lighting pass (Caleb's ask, after Ashfront's): brighter warm lamp pools with a glow, downlights under the skybridges, small lamps set in the four wide ways, gate colours on the stone, a dimmer dusk with a rose haze. No more draws than before. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/lighting/`. (Claude).
 
 ## Waiting on ChatGPT / Gemini
 
-Nothing is waiting right now. When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
+- 2026-12-23: ChatGPT: the Grey Matriarch's own body, a `matriarch.py` for `tools/blender/creatures`. Prompt and files in the project folder `astra-pilot/send/matriarch/`.
+
+When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
 
 ## Waiting on a system (from Gemini's item draft)
 
@@ -103,7 +109,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
 1. Concourse crowd: the median frame (11.7 to 12.2 ms first person, 13.7 to 14.7 third, against 11) is the main thread's posing and stepping of the crowd; peak draws are within budget after the draws PR.
-2. Later, after Early Access: ships and space travel, flight prototype first (DESIGN.md section 16).
+2. Later, after Early Access: ships and space travel. The flight prototype waits on Caleb's playtest (DESIGN.md section 16).
 3. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
 
 ## How to update this board

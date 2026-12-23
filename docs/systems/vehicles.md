@@ -203,7 +203,8 @@ date in the same PR.
   the bikes one; see `docs/systems/dunes.md`), and the "aircraft" tag flies
   it (`Vehicle._fly`: takes off past `takeoff_speed` with jump, never
   hovers, drops below `stall_speed` or with nobody at the stick, climbs no
-  higher than `ceiling` over the world's ground), and the "airship" tag
+  higher than `ceiling` over the world's ground; with "ship" too it flies
+  on `ShipFlight` in space, docs/systems/ships.md), and the "airship" tag
   makes a world event's ship (`Vehicle.floats`, model "airship"): nobody
   rides it and it has no seat to interact with, so it is never ridden,
   packed or thrown; the `Raid` steers it by setting `Vehicle.course`

@@ -229,7 +229,16 @@ date in the same PR.
   (`tools/blender/ice/heater_hut.py`) worn over the same solid boxes, which
   still cast its shadow. Its lamp arm (`HUT_ARM`, solid) reaches past the
   shelf's edge so the hut is found from the valley floor, where the hut
-  itself hardly shows, and its cables run down the rock. Check with
+  itself hardly shows, and its cables run down the rock. Every other hut
+  wears the same bunker without the arm, and the strongpoints' a taller one
+  (`HUT_PLAIN_MODEL`, `HUT_POST_MODEL`, all three from the one script, all
+  sharing `_hut_looks`), with a lamp over the way in and the shelter's sign
+  (a roof over rising heat) on both side walls. If a hut's boxes change in
+  `_add_hut`, change the script's `HUTS` too
+  (`tests/frostline_basalt_tests.gd` holds them together); look with
+  `--frostline-only --views hut,hut_side,post_drift,post_drift_back,post_echo`.
+  No cover rock stands within `HUT_CLEAR` of a hut.
+  Check the landmark with
   `--frost-walk-only` (`tests/visual/frost_walk.gd`: fixed views from the
   portal's exit to the Mouth Beacon; `--walk` for the walk's frames).
 - The far land (`far_land`) starts on the map's own edge all round and

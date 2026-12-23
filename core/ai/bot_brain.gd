@@ -124,6 +124,10 @@ var measure_gap := 0.35
 var measure_bob := Vector2(-0.2, 0.5)
 var strike_share := 0.75
 var step_out_chance := 0.35
+## A heavy follows a foe who walks back (`MeleeWeapon.heavy_track`), so a bot
+## that may dodge (`melee_dodge_chance`) rolls out of one instead, this long
+## before it lands: inside the roll's evade window.
+var step_out_roll := 0.22
 ## How much shorter a blade's reach must be than its foe's for it to press
 ## in under the longer one rather than keep its measure.
 var short_reach := 0.15
@@ -1238,6 +1242,11 @@ func _footwork(cmd: ActorCommand, blade: MeleeWeapon, dist: float, delta: float,
 	var along := clampf((dist - want) * 1.6, -1.0, 1.0)
 	cmd.sprint = false
 	cmd.move = Vector2(_strafe_sign * circle, along).limit_length(1.0)
+	if _stepping_out and foe_blade._windup_kind == "heavy" and foe_blade._windup_left <= step_out_roll \
+			and melee_dodge_chance > 0.0 and actor.stamina >= actor.dash_stamina and not blade.is_winding_up() \
+			and not actor.dodging():
+		cmd.dash = true
+		cmd.move = Vector2(_strafe_sign * 0.3, -1.0).normalized()
 
 
 ## Answers a blade's cut once the hit stun is over (`_struck`): a guard
