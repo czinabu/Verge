@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: The player's skeleton keeps its shape: helper bones and new skin weights at the shoulders, elbows, forearms, hips and knees (bodies, suits and modelled clothes), and limbs no longer spin about their own length in a held pose. Same bones, proportions and clips. Rules in `docs/systems/bodies-and-animation.md` "How the skin follows the limbs"; pictures in the project folder `animation/skeleton/`.
 - 2026-12-22: Pilot of real modelled clothes: "Field kit" (jacket, cargo trousers, combat boots) on Builds A and B, free in the Mirror, for Caleb to judge in play. No other outfit is started until then. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`. PR #690.
 - 2026-12-22: Mountains hanging in the sky past Frostline's river mouth fixed: the far land now starts on the map's own edge (`tests/frostline_far_land_tests.gd`).
 - 2026-12-22: Readable interfaces (Caleb's first pick from the interface review): bigger, brighter visor words that grow with the screen, a darker watch card with proper list columns, clear gate names, readable shop rows, prompts that follow your key settings. Rules in `docs/systems/ui-phone-watch.md` "Readable words"; pictures in the project folder `ui-review/after/`. PR #687.

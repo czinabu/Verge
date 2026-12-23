@@ -679,8 +679,8 @@ date in the same PR.
   receive uniform per-island bone weights via `_cluster_rigid_weights` so
   plates never rubber-bend, `ActorSkin._lay_on_body`) is drawn in their
   place, so they bend with the spine without deforming rigid plates. Forearm
-  bracers mount on `LowerArmTwist.L/R` so they turn cleanly with forearm
-  pronation, and unarmored flight rig straps scale their shoulder width
+  bracers mount on `LowerArmTwistC.L/R`, which turn as the skin under them
+  does, and unarmored flight rig straps scale their shoulder width
   (`over_x`) proportionally to each build's shoulder breadth
   (`ActorSkin._strap_paths`). That is why they sit close (carrier 6 mm,
   plates 2 cm off the measured trunk). The hung copy stays, hidden, for

@@ -499,3 +499,11 @@ The view (each frame, on the main thread):
   cost: every gap is within the spread of one build's runs (the PC was in
   use during two of main's runs and one of the change's). The slowest tick
   is over its 9 ms budget on both builds.
+- Dec 2026, the limbs' helper bones (89 bones a person, 71 before), headless
+  in the cloud, `--look --seed 7`, 121 bots on Ashfront, main and the change
+  run at the same time in three pairs: median 27.77, 32.88 and 26.61 ms on
+  main, 30.50, 28.47 and 25.32 with it; faster in two pairs of three, so no
+  cost is shown. Four runs one after another before that (main, change,
+  change, main) read 28.45, 36.37, 33.30 and 24.55 ms; the pairs did not
+  repeat that gap. Placing the helper bones takes 8.9 us a posed body (4.7
+  before). Not measured on the reference PC.

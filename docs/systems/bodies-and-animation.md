@@ -911,14 +911,11 @@ date in the same PR.
   stage lifts the suit out along itself where `gear_at` says, with the
   skin, so they can never come loose from the body, and the same model is
   drawn in both views. Every human body carries a canonical Y-up `Root`
-  (`Transform3D.IDENTITY` at rest) and 6 leaf limb twist bones
-  (`UpperArmTwist.L/R`, `LowerArmTwist.L/R`, `UpperLegTwist.L/R`, built by
-  `tools/human_rig/upgrade_rig.py`): `JointLimits.apply_twist_bones` drives
-  distal forearm pronation follow and proximal upper-arm/thigh counter-twist
-  every frame at all distances (even past `joint_limit_range`), while
+  (`Transform3D.IDENTITY` at rest) and the limbs' helper bones ("How the
+  skin follows the limbs" below), while
   `Locomotion._turn_spine` distributes trunk lean across `Abdomen`/`Torso`/`Chest`
   instead of hinging solely on `Abdomen`. `tests/skeleton_twist_tests.gd`
-  verifies the skeleton layout, `CUSTOM0`, twist driver, and bracer mounting.
+  verifies the skeleton layout, `CUSTOM0`, the helper bones and bracer mounting.
   `ActorSkin._update_suit_gear` turns each off where
   something is worn over it (`suit_gear_on`): a frame hides all three, a
   helmet the collar and hood, a flight rig the hood. Any new thing worn at
@@ -963,8 +960,10 @@ date in the same PR.
     mesh, so skin can never come through, and a part stays one mesh and
     one surface, one draw, like the suit. What shows of the body (hands,
     the shirt at the neck) is in the mesh.
-  - It has the body's own skeleton, binds and weights, so clips, twist
-    bones and joint limits need nothing new. No cloth is simulated in the
+  - It has the body's own skeleton, binds and weights, so clips, helper
+    bones and joint limits need nothing new. Clothes sewn before a change to
+    the body's weights take the new ones from `tools/human_rig/reweight.tscn`
+    (its header has the commands), without being sewn again. No cloth is simulated in the
     game: the folds are settled once in Blender. It is the same model in
     first and third person, and changes no hitbox.
   - What each point is made of is in its vertex colour (`modelled_look` in
@@ -1106,6 +1105,41 @@ the server. Tests: `tests/momentum_tests.gd`.
   `FlightRig` number is as it was.
 - The vertical is not part of this: gravity, the jump, a rig's lift and an
   updraft's rise (added for the move, taken off after it) are as they were.
+
+## How the skin follows the limbs
+
+A mesh hung on nothing but the bones a clip turns caves in where a joint
+folds and wrings like a cloth where a limb turns about its length. So the
+bones the clips and hooks turn are joined by 24 helper bones that only the
+skin hangs on. They are leaves, no clip has a track for them (`Look`'s clip
+trim drops any it finds), nothing may pose or parent to them but
+`JointLimits.apply_helper_bones`, which places them last of all, at every
+distance.
+
+- `UpperArmHalf`, `LowerArmHalf`, `UpperLegHalf` and `LowerLegHalf` sit at
+  the shoulder, elbow, hip and knee, and make half the joint's swing. The
+  skin in the fold hangs on them, which keeps the limb's thickness there.
+- The `...Twist...` bones lie down each segment and take a growing share of
+  its turn about its length: none at the shoulder, hip and knee, half
+  halfway down the upper arm, and the forearm's from none at the elbow to
+  all of it, with most of the hand's own turn, at the wrist
+  (`JointLimits.HELPERS`). A twist is read round the middle of the joint's
+  range, not round 0, so a forearm turned far over never flips.
+- Which skin hangs on which is worked out in
+  `tools/human_rig/limb_weights.py` from where a point lies along its limb.
+  `python3 tools/human_rig/upgrade_rig.py` puts the bones and the weights in
+  the four `body_*.glb`; `tools/human_rig/reweight.tscn` does the meshes
+  saved apart from them (the suits, `Clothes`). Both only move weights:
+  the shape at rest, the other bones, clips and proportions stay, and
+  running them again changes nothing. The numbers in the Python table and
+  in `JointLimits.HELPERS` must agree.
+- Code that asks what part of the body a point belongs to must count a
+  helper bone as its limb: `JointLimits.limb_bone(name)`.
+- A hard piece worn on the forearm hangs on `LowerArmTwistC`, which turns
+  as the skin under it does.
+- `tests/skeleton_twist_tests.gd` skins the bodies in the hardest bends and
+  fails when a joint keeps less than `KEPT` of its thickness (`BENDS`).
+  See it: `visual_check.tscn -- <dir> --limb-shape-only [build=f]`.
 
 ## Joint limits
 
