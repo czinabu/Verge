@@ -37,6 +37,11 @@ extends Node
 ## `--no-view-budget` runs the view's upkeep every frame (`ViewBudget`), to
 ## measure what the shared budget saves; the result lists what it ran.
 ##
+## `--outfit <id>` dresses the player and every stand-in in that outfit
+## (`Human.OUTFITS`), a different build each in turn, and `--drawn` draws a
+## modelled one on the suit instead (`Clothes.enabled`): the two together
+## measure what modelled clothes cost. `--stand-ins <n>` puts that many still
+## players in front of the player in a world with enemies.
 ## Pass lines: a hitch is a frame over `HITCH_MS`, and `--max-hitches <n>`
 ## fails the run (exit 1) on more than that. `--save <file.json>` keeps the
 ## result, and `--against <file.json>` fails the run when the median or the
@@ -47,6 +52,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 --path . res://tests/frame_bench.tscn -- --look --seed 7 --save main.json
 ##   godot --headless --fixed-fps 60 --path . res://tests/frame_bench.tscn -- --look --seed 7 --against main.json
 
+const Human := preload("res://core/visual/human.gd")
 const PORT := 25790
 ## A frame this long or longer is a hitch the player feels (the
 ## checklist's bar: no hitch over 50 ms in a busy fight).
@@ -257,8 +263,49 @@ func _start_solo(warmup: float) -> bool:
 	raid.player.global_position = at
 	raid.player.velocity = Vector3.ZERO
 	_face(hot)
+	_stand_in(raid, out)
 	await _seconds(2.0)
 	return true
+
+
+## `--stand-ins <n>`: players standing in rows from 4 m in front of the
+## player, `out` being the way from the fighting to the player.
+func _stand_in(raid: Raid, out: Vector3) -> void:
+	var count := int(_arg(OS.get_cmdline_user_args(), "--stand-ins", "0"))
+	var side := out.cross(Vector3.UP)
+	for i in count:
+		var visitor := Actor.new()
+		visitor.name = "Visitor%d" % (i + 1)
+		visitor.display_name = "Visitor %d" % (i + 1)
+		raid.add_child(visitor)
+		var at := raid.player.global_position - out * (4.0 + 2.5 * (i / 4)) + side * (((i % 4) - 1.5) * 1.6)
+		if raid.map.has_method("ground_height"):
+			at.y = raid.map.call("ground_height", at.x, at.z) + 0.2
+		visitor.global_position = at
+		visitor.cmd.yaw = atan2(-out.x, -out.z)
+		_toughen(visitor)
+		Loadout.equip(visitor, raid.world.starter_loadout())
+		_visitors.append(visitor)
+	_dress(raid)
+
+
+## `--outfit <id>` on the player and the stand-ins, `--drawn` or modelled.
+func _dress(raid: Raid) -> void:
+	var args := OS.get_cmdline_user_args()
+	var outfit := _arg(args, "--outfit", "")
+	if outfit == "":
+		return
+	Human.Clothes.enabled = "--drawn" not in args
+	var modelled := 0
+	var bodies: Array[Actor] = [raid.player]
+	bodies.append_array(_visitors)
+	for i in bodies.size():
+		var builds: Array = Human.BUILDS.filter(func(b: String) -> bool: return Human.OUTFITS[b].has(outfit))
+		var build: String = builds[i % builds.size()]
+		Look.set_appearance(bodies[i], {"build": build, "head": outfit, "body": outfit, "legs": outfit, "feet": outfit,
+				"skin": i % 6, "style": "parted"})
+		modelled += 1 if Human.Clothes.has(outfit, build) else 0
+	print("Frame bench: %d players in %s, %d of them modelled" % [bodies.size(), outfit, modelled])
 
 
 ## A safe zone (the Concourse) has no army: its load is its people. Solo
@@ -291,6 +338,7 @@ func _start_social(raid: Raid, warmup: float) -> bool:
 		Loadout.arrive_unarmed(visitor)
 		visitor.weapons_locked = true
 		_visitors.append(visitor)
+	_dress(raid)
 	# A client steps far players in longer steps (`NetSession._thin`).
 	var thin := Timer.new()
 	thin.wait_time = 0.5

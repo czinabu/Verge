@@ -26,11 +26,13 @@ func _ready() -> void:
 	for folder: String in FOLDERS:
 		for file in ResourceLoader.list_directory(folder):
 			# suit_<build>_<part>.res, <outfit>_<build>_<part>[_<fit>].res
-			var words := file.get_basename().split("_")
-			if not file.ends_with(".res") or words.size() < 3 or words[1] not in Human.BUILDS:
+			# (an outfit's name may hold a "_" itself).
+			var named := file.get_slice("_Part", 0)
+			var build := named.get_slice("_", named.get_slice_count("_") - 1)
+			if not file.ends_with(".res") or not file.contains("_Part") or build not in Human.BUILDS:
 				continue
 			if args[0] == "dump":
-				_dump(folder + file, words[1], args[1])
+				_dump(folder + file, build, args[1])
 			else:
 				_apply(folder + file, args[1])
 	get_tree().quit()

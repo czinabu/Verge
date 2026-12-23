@@ -1,9 +1,9 @@
 """Models clothes on the game's own bodies (step 2 of `tools/clothes/README.md`).
 
-    VERGE_BPY=... tools/blender/run.sh tools/clothes/make.py <dir> [build...]
+    VERGE_BPY=... tools/blender/run.sh tools/clothes/make.py <dir> [--outfit Field] [build...]
 
-Reads the bodies `dump.gd` wrote to <dir> and writes `<build>_field.json` and
-`.bin` there for `bake.gd`. Everything is in the skeleton's own space: metres,
+Reads the bodies `dump.gd` wrote to <dir> and writes `<build>_<outfit>.json`
+and `.bin` there for `bake.gd`. Everything is in the skeleton's own space: metres,
 feet at y 0, front +Z, the left side +X, arms held out.
 """
 import json
@@ -423,8 +423,10 @@ def hang(body, v, f, w, pins, grow, under=None, frames=46, settle=14, stiff=6.0,
 # What a vertex is made of, kept in its colour's red (`character.gdshader`
 # `modelled_look`): as made in the pack (hands), the cloth, its second colour,
 # the undershirt, lining, boot leather, its second colour, rubber, metal, the
-# trim colour, laces.
-PACK, CLOTH, SECOND, SHIRT, LINING, LEATHER, LEATHER2, RUBBER, METAL, TRIM, LACE = range(11)
+# trim colour, laces, reflective tape, ribbed knit, a trainer's pale sole and
+# laces, its upper, its upper's second colour.
+(PACK, CLOTH, SECOND, SHIRT, LINING, LEATHER, LEATHER2, RUBBER, METAL, TRIM, LACE, TAPE, RIB, SOLE, UPPER,
+		UPPER2) = range(16)
 # How far from its edge a point of plain cloth is said to be: no stitching.
 FAR = 0.2
 
@@ -529,6 +531,68 @@ def patch(tree, ray, half, corner, thick, kind, puff=0.0, grid=(8, 8), sink=0.00
 			a, b, c, d = j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i
 			f += [(a, b, c), (a, c, d)] if flip > 0 else [(a, c, b), (a, d, c)]
 	return Piece(v.reshape(-1, 3), f, kind, uv, lift=lift + min(thick + puff * 0.3, 0.004))
+
+
+def strip(tree, rays, half, thick, kind, lift=0.004, stitch=False, sink=0.002):
+	"""A ribbon `half` to each side of a line over the cloth `tree`, standing
+	`thick` off it: piping, a stripe, a strap, a zip. `rays` are the line's
+	(where from, which way), each landing on the cloth."""
+	at, out = [], []
+	for origin, way in rays:
+		way = np.asarray(way, float) / np.linalg.norm(way)
+		hit, normal, _, _ = tree.ray_cast(Vector(origin), Vector(way))
+		if hit is None:
+			hit, normal, _, _ = tree.find_nearest(Vector(np.asarray(origin) + way * 0.1))
+		at.append(np.array(hit))
+		out.append(np.array(normal))
+	at, out = np.array(at), np.array(out)
+	for _ in range(2):
+		pad = np.vstack([out[:1], out, out[-1:]])
+		out = pad[:-2] + 2 * pad[1:-1] + pad[2:]
+		out /= np.linalg.norm(out, axis=1, keepdims=True)
+		pad = np.vstack([at[:1], at, at[-1:]])
+		even = (pad[:-2] + 2 * pad[1:-1] + pad[2:]) / 4
+		# Drawn tight over a dip, never into a bump.
+		at = at + out * np.maximum(((even - at) * out).sum(1, keepdims=True), 0.0)
+	way = np.gradient(at, axis=0)
+	side = np.cross(way, out)
+	side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+	run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(at, axis=0), axis=1))])
+	turned = min(0.0012, half * 0.3)
+	across = [(-half, -sink), (-half + turned, thick), (0.0, thick), (half - turned, thick), (half, -sink)]
+	v, uv, f = [], [], []
+	for i in range(len(at)):
+		for x, h in across:
+			# Each side lies on the cloth under it, not only the middle.
+			p = at[i] + side[i] * x
+			under = tree.ray_cast(Vector(p + out[i] * 0.02), Vector(-out[i]), 0.035)[0]
+			if under is not None:
+				p = p + out[i] * max(0.0, (np.array(under) - p) @ out[i])
+			v.append(p + out[i] * h)
+			uv.append((run[i], half - abs(x) if stitch else FAR))
+	m = len(across)
+	for i in range(len(at) - 1):
+		for k in range(m - 1):
+			a, b = i * m + k, i * m + k + 1
+			f += [(a, b, b + m), (a, b + m, a + m)]
+	v, f = np.array(v), np.array(f)
+	n = normals_of(v, f)
+	if (n[2::m] * out).sum() < 0:
+		f = f[:, ::-1]
+	piece = Piece(v, f, kind, uv, lift=lift)
+	piece.stiff = False
+	return piece
+
+
+def clear_of(tree, v, gap):
+	"""The points moved out of the cloth `tree`, at least `gap` off it."""
+	out = v.copy()
+	for i, p in enumerate(v):
+		at, normal, _, _ = tree.find_nearest(Vector(p))
+		off = (p - np.array(at)) @ np.array(normal)
+		if off < gap:
+			out[i] = p + np.array(normal) * (gap - off)
+	return out
 
 
 def edge_loop(v, f, near):
@@ -886,10 +950,18 @@ def write(folder, name, parts):
 
 def main():
 	import field
-	folder, builds = sys.argv[1], sys.argv[2:] or ["m", "f"]
+	import starter
+	patterns = {"Field": field.make_all, **starter.OUTFITS}
+	args = sys.argv[1:]
+	outfit = "Field"
+	if "--outfit" in args:
+		at = args.index("--outfit")
+		outfit = args[at + 1]
+		del args[at:at + 2]
+	folder, builds = args[0], args[1:] or ["m", "f"]
 	for build in builds:
 		body = Body(folder, build)
-		write(folder, build + "_field", field.make_all(body))
+		write(folder, f"{build}_{outfit.lower()}", patterns[outfit](body))
 
 
 if __name__ == "__main__":

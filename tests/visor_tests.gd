@@ -353,8 +353,9 @@ static func _worn_kit(t: Node) -> void:
 	for node in skeleton.get_children():
 		if node is MeshInstance3D and node.has_meta("slot"):
 			parts[node.get_meta("slot")] = node
-	var street: Mesh = parts["body"].mesh
-	t.check(street == parts["body"].mesh, "the suit is drawn on the body itself: no part is swapped under a frame")
+	var close: Mesh = parts["body"].mesh
+	t.check(close == load(Human.Clothes.mesh_path("Casual_2", "m", "PartBody", "framed")),
+			"modelled clothes are worn close to the body under a frame")
 	var mats: Array = skin.get("_materials")
 	var suited: Array = mats.filter(func(m: ShaderMaterial) -> bool: return is_instance_valid(m) and m.has_meta("own_suit"))
 	t.check(not suited.is_empty() and suited.all(func(m: ShaderMaterial) -> bool: return m.get_shader_parameter("suit") == 1.0)
@@ -363,7 +364,7 @@ static func _worn_kit(t: Node) -> void:
 	Loadout.wear_frame(p, "")
 	await t.frames(3)
 	var own: Dictionary = Human.suit_for(skin.get("_appearance"), "body")
-	t.check(parts["body"].mesh == street and not str(skeleton.get_children().map(func(n: Node) -> String: return n.name)).contains("Belt")
+	t.check(parts["body"].mesh != close and Human.Clothes.worn(parts["body"]) and not str(skeleton.get_children().map(func(n: Node) -> String: return n.name)).contains("Belt")
 			and mats.any(func(m: ShaderMaterial) -> bool: return is_instance_valid(m) and m.get_shader_parameter("suit_color") == own["color"]),
 			"taken off, the suit goes back to the person's own colours and the kit goes")
 	Look.enabled = false

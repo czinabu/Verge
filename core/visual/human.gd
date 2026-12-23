@@ -160,6 +160,9 @@ static func sanitize(raw: Variant) -> Dictionary:
 	var trail := RigTrail.clean(source.get("trail"))
 	if trail != "":
 		out["trail"] = trail
+	# Someone in a crowd, whose clothes stay drawn (`random`).
+	if typeof(source.get("drawn")) == TYPE_BOOL and source["drawn"]:
+		out["drawn"] = true
 	return out
 
 
@@ -204,6 +207,8 @@ static func wearable(build: String, owned: Array = []) -> Array[String]:
 ## back to starter clothing, an armor paint not in `owned` comes off, and so does a thruster trail. Bots and other non-players use `sanitize`.
 static func player_look(raw: Variant, owned: Array = []) -> Dictionary:
 	var out := sanitize(raw)
+	# A player's clothes are modelled wherever they can be.
+	out.erase("drawn")
 	var allowed := wearable(out["build"], owned)
 	for slot in SLOTS:
 		if out[slot] not in allowed:
@@ -224,15 +229,15 @@ static func player_look(raw: Variant, owned: Array = []) -> Dictionary:
 ## A random appearance. `pool` limits the outfits, per build, e.g.
 ## {"m": ["Punk", "Farmer"], "f": ["Worker"]}; a build left out is not used.
 ## A pool for a build covers the builds of its `FAMILY` too (they wear the
-## same outfits), so a world's crowd picks among all four bodies.
+## same outfits), so a world's crowd picks among all four bodies. The look is
+## marked "drawn": a crowd's and a bot's clothes stay drawn on the suit
+## (`Clothes`), for their cost; `player_look` takes the mark off.
 static func random(rng: RandomNumberGenerator, pool: Dictionary = {}) -> Dictionary:
 	var builds: Array = BUILDS.filter(func(b: String) -> bool: return pool.is_empty() or pool.has(_pool_key(b, pool)))
 	var build: String = builds[rng.randi() % builds.size()]
 	var key := _pool_key(build, pool)
-	# Modelled clothes are for players for now: a crowd's looks stay drawn.
-	var outfits: Array = pool[key] if pool.has(key) else OUTFITS[build].keys().filter(
-			func(o: String) -> bool: return not Clothes.MODELLED.has(o))
-	var out := {"build": build}
+	var outfits: Array = pool[key] if pool.has(key) else OUTFITS[build].keys()
+	var out := {"build": build, "drawn": true}
 	for slot in SLOTS:
 		out[slot] = outfits[rng.randi() % outfits.size()]
 	out["skin"] = rng.randi() % SKIN_TONES.size()
@@ -327,7 +332,7 @@ const SUIT_STYLES := {
 	"Medieval": [11, 10, -0.6],
 	"Witch": [12, 4, -0.5],
 	"Formal": [13, 4, -0.4],
-	# Modelled on Builds A and B (`Clothes`); this is what C and D wear.
+	# Modelled on every build (`Clothes`); this is what a crowd would wear.
 	"Field": [2, 1, -0.45],
 }
 const BOOT_CUT := 50
@@ -484,7 +489,7 @@ static func suit_for(appearance: Dictionary, slot: String) -> Dictionary:
 	return {"color": cloth, "trim": trim, "pattern": appearance.get("pattern", 0),
 			"cut": BOOT_CUT if slot == "feet" else cut[0], "material": cut[1], "contrast": contrast,
 			"second": second_shade(cloth, contrast),
-			"gear": SUIT_GEAR.get(outfit, Vector4.ZERO) if slot == "body" and not Clothes.has(outfit, appearance.get("build", ""))
+			"gear": SUIT_GEAR.get(outfit, Vector4.ZERO) if slot == "body" and not Clothes.dresses(appearance, slot)
 					else Vector4.ZERO}
 
 
