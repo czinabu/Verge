@@ -167,6 +167,7 @@ A new system gets a new file and a line here.
 - `docs/systems/boosts.md`: Carried boosts: hand warmers and warming drinks against the cold, stamina drinks and their crash, used from the watch's pack, shown on the watch face and the body.
 - `docs/systems/carry-weight.md`: What items weigh, the light, medium and heavy load, what it does to moving and flying, and how the load reaches clients and the watch.
 - `docs/systems/vehicles.md`: Vehicles, riding, seats, aircraft, drifting and toy vehicles on the watch.
+- `docs/systems/ships.md`: Ships and space travel (post-launch, not built yet): the rules a ship keeps and the netcode risks.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.
 - `docs/systems/online.md`: Sign-in, auth rate limiting, encryption, input and movement netcode, lag compensation, the account service, server stashes, backup safety, several sessions in one process, one program per world and travel.
 - `docs/systems/portal-look.md`: What a watch portal looks like ("Open Window"): the picture of each place inside, how to take one, its colours, its opening and its cost.

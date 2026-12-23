@@ -5029,6 +5029,9 @@ no rebinding screen yet; when it gets one these come with the rest.
 5. **More worlds** as plug-ins.
 6. **VR** (section 15), after the Early Access launch.
 
+Ships and space travel (section 16) also come after the Early Access
+launch.
+
 The online and server work runs alongside this, in its own order (section 14):
 hardening and reconnecting before the friends playtest, encryption before
 strangers play, accounts on SQLite before the marketplace, and official
@@ -5044,6 +5047,8 @@ Caleb's calls, still open:
 - Which gadgets to build first from the list in section 4.
 - Seasons (section 10): whether there is ever a paid track beside the free
   one.
+- Ships (section 16): the questline's jet mastery level, every scrip
+  price, and the names "the Reach" and "the launch bay".
 - Solo and community ([solo-and-community.md](solo-and-community.md)):
   whether hired hands go past an offline prototype.
 - Unarmed melee (section 4, "Unarmed"): how fists are raised by choice,
@@ -5386,3 +5391,241 @@ These are cheap today and expensive to undo later:
 - **Test headsets:** a Quest 3 over Steam Link or Virtual Desktop (the
   most common PC VR setup), and a Steam Frame (native SteamVR). VR is not
   called done until it plays well on both.
+
+## 16. Ships and space travel (Caleb's calls, post-launch)
+
+Ships turn the trip between planets into play: you unlock a launch bay
+for your base, summon your ship from the watch like any vehicle, launch,
+cruise through space, and descend onto another world. All of it comes
+after the Early Access launch. Squad portals stay as the quick way to
+travel. None of it is built yet ([design-gaps.md](design-gaps.md)); the
+rules a ship must keep are in [systems/ships.md](systems/ships.md).
+
+"The Reach" (space) and "the launch bay" (the ship's room) are working
+names, not yet confirmed by Caleb. They avoid "the lane", already the
+travel tunnel (`TitleBackdrop`, `Main._lane_trip`), and "Hangar", already
+a hub shape.
+
+### The pillars
+
+- **Every world is a real planet.** The space between them is a place you
+  fly through, not a loading screen.
+- **The launch bay is a milestone.** A questline rebuilds a wrecked ship
+  in a new launch bay off your base, and the ship is the endgame vehicle.
+- **Calm by default, fights by choice.** The cruise is quiet. Encounters
+  show up along the way and you can join them or fly past.
+- **Solo first, crews later.** The first ships seat one pilot.
+- **Built from what exists.** The ship is a `vehicle` item on the watch,
+  the trip reuses the travel and sign-in code, and the flight model is
+  ported from Neon Trench.
+- **The house rules hold.** In-world interfaces only, the same model and
+  poses in first and third person, the server decides every result, and
+  nothing leaves a world without a sign-out.
+
+Out of scope: landing anywhere on a planet, trading cargo between worlds,
+and owning a capital ship.
+
+### The launch bay questline: The Wreck
+
+The launch bay is earned through a questline ending in a scrip payment,
+not simply bought (Caleb's call). It runs through the launch worlds
+(Ashfront and Frostline) and uses systems that already exist (world
+events, depots, sign-out, the contract tracker), so it needs no PvE quest
+system first.
+
+1. **The signal.** Once the Full garage is bought, a sealed bulkhead on
+   the side of the back corridor (the firing range keeps the far end)
+   picks up a faint distress beacon. Using it opens a dark, half-ruined
+   launch bay with a crashed ship in it, and the quest goes on the watch's
+   contract tracker (Mission tab).
+2. **The flight recorder.** In Ashfront, a downed dropship's crash site (a
+   world event) holds the ship's flight recorder. Get it home by a depot
+   or a sign-out.
+3. **The heat core.** Deep inside Frostline's Engine is a reactor core the
+   cold has kept intact. Same rule: carry it out alive.
+4. **Flying lessons.** Reach a jet mastery level (to tune), so you have
+   flown before you own a ship. The jet is held back at launch, so the
+   questline opens only after the jet does.
+5. **The rebuild.** Bring the parts to the wreck and pay the scrip. The
+   crew rebuilds it in front of you, the launch doors open, and your first
+   flight is a guided trip into the Reach and back.
+
+A carried part follows the world's death rule like any loot: die with it
+and it drops in your bag, and the site offers another on a later life.
+Nobody else can use it, so it cannot be stolen and sold. Squadmates can
+help, but each pilot gathers their own parts. Later worlds can add
+optional steps that earn paint and trim.
+
+| Unlock | Cost (placeholders) | Needs | Adds |
+| --- | --- | --- | --- |
+| The Wreck (questline) | 6,000 scrip at the rebuild | Full garage | The launch bay, its launch doors and the starter ship on its pad |
+| Second pad | 3,000 scrip | The Wreck | Room to show a second ship |
+| Flight deck | 5,000 scrip | Second pad | A crew lift and the multicrew pad (with multicrew ships) |
+
+- The bay goes from wreck to working launch bay: a tall room with launch
+  doors that open onto sky, your ship on a lit pad, and a gantry up to its
+  cockpit.
+- Other ships are `vehicle` items like any other, bought, crafted from
+  blueprints or earned from feats (section 10).
+- The ship is owned, not stashed. Like the launch bay it is kept on the
+  account and never dropped on death, so the milestone cannot be lost in
+  one bad fight.
+- **No combat power on a planet** (Caleb's call). The ship's guns are
+  locked inside an atmosphere and work only in space, so base upgrades
+  still add no combat power on any planet.
+
+### Summoning and boarding
+
+The ship is on the watch's Summon tab with the other vehicles and is
+thrown the same way (`Raid.throw_toy`, `_tick_toys`, `has_room_to_unpack`,
+`pack_vehicle`, no new path).
+
+- A new tag, "ship", on top of "aircraft", marks a vehicle that can leave
+  a planet. Speed, turn, boost, shields and guns are item `stats`, so a
+  new hull is data, not a class.
+- At home you walk to it: up the gantry and into the cockpit
+  (`Vehicle.mount`). It can also be thrown in the base's open spaces for a
+  joyride, like the jet.
+- In a world it needs open ground and clear sky (its `footprint` is far
+  larger than the jet's), and its `watch_recharge` is the longest of any
+  vehicle. In a cramped spot the toy comes back to the watch.
+- Inside an atmosphere it flies with the jet's `_fly` model (stall speed,
+  no hover), so it is never a hovering gunship over people on foot.
+- The same in both views: the toy digitizes in the hand like every
+  summon, and the full-size ship unpacks where it lands.
+
+### The trip
+
+A trip is launch, cruise and descent. The cruise happens in a world of its
+own, **the Reach**: a space sector built as a `WorldDef` with no ground
+and no gravity, so it gets the endless warzone, server authority, world
+events, death rules and one program per world for free. The straight run
+is the calm trip; an encounter is a detour you choose.
+
+1. **Launch.** From the launch bay the doors open and you fly out into the
+   base's sky. From a world, launching is a sign-out: the climb starts the
+   airborne countdown and beacon column (`begin_sign_out`), a hit cancels
+   it, and when it ends everything you carry banks home, as with a portal.
+   Nothing carried flies from one world into another.
+2. **Into the Reach.** At the top of the climb the view hands over. You
+   arrive at the origin planet's gate with your ship and the loadout as it
+   stands at home. The Reach is endless and shared, so other pilots are
+   cruising too.
+3. **Cruise.** You set the destination on the cockpit's nav screen (or the
+   watch's place list) and fly toward its gate. The calm route takes about
+   2 to 4 minutes (Caleb's call) with a long, quiet view of the planets.
+4. **Hiding the load.** Once a destination is set the game signs in to it
+   ahead, as portals do (`Main._tick_ahead`, `_take_ahead`), and a slow map
+   runs `WorldDef.prepare_map` on its worker thread. On a ship trip the
+   cruise takes the place of the lane tunnel, so it adds no wait.
+5. **Descent.** At the gate you pick a landing zone on the watch and the
+   ship drops through the planet's sky with the world's weather on the
+   glass. You touch down and step out, and the ship lifts back to orbit and
+   onto your watch, so no parked ship sits in a PvP map. Drop-in protection
+   (`Actor.protected_left`) starts at touchdown, and everyone below can
+   see the descent coming.
+
+A portal is still a quick sign-out to any place. The ship is slower but
+gives you the trip, the encounters, and landing zones a portal cannot
+reach (a portal lands at the gate outpost). **Each world has a few set
+ship landing zones** deeper in than the gate outpost, each with a
+trade-off (closer to loot, but exposed). Never anywhere (Caleb's call).
+A ship trip could also be set from the briefing room's war table later.
+
+### Flight in space: ported from Neon Trench
+
+In space the ship flies with Neon Trench's flight model
+(`js/update/flight.js` in
+[czinabu/neon-trench](https://github.com/czinabu/neon-trench)), ported as
+one `ShipFlight` class. In an atmosphere it keeps the jet's `_fly`; the
+hand-over is at the sky ceiling on launch and descent. Neon Trench's
+numbers are the starting tune:
+
+| Part | Neon Trench | In Verge |
+| --- | --- | --- |
+| Turning | Mouse yaw and pitch at 1.75 rad/s times the hull's `turnMul`; Q and E roll at 1.9 rad/s | From `ActorCommand`'s aim and a new roll axis |
+| Throttle | W and S ramp it 0.8 a second, down to -0.35 reverse; X brakes and drops cruise | The same, held in the ship's state so it predicts online |
+| Assisted flight | Thrust steers velocity toward the nose (115 or 68 m/s² of authority) | The default, so cruising is easy |
+| Newtonian flight | Thrust adds velocity, nothing bleeds it, the ship drifts as it turns (80 m/s²) | A toggle for skilled dogfighters |
+| Cruise control | T holds a set speed in either mode | The calm cruise's main control |
+| Boost | A 100-point cell drains 30 a second, regains 16; empty locks it until 25; 1.8 times speed | The same, with `boostRegenMul` as an item stat |
+| Strafe | A and D sideways, Space and C up and down, at 0.65 of thrust | Space and C reuse `jump` and `descend` |
+| Top speed | 190 m/s times the hull's `spdMul` | Retuned for Verge's scale |
+| Shields | Regain 7 a second after 3 s without a hit | Damage through `Combat.deal` and the vehicle's health |
+| Bounds | A soft sphere that steers you back | The Reach's sector edge |
+
+- The cockpit is part of the one ship model and the camera sits in it.
+  Neon Trench's hiding of hull meshes in first person does not come across.
+- Neon Trench's co-op trusts each guest with their own pose. That does not
+  come across either: the server simulates every ship from commands.
+- The Neon Trench hulls (Razorline, Viper-9, Bulwark, Stiletto and the
+  rest) keep their stats and tuning as item data, under new Verge names
+  and models that fit its war-torn look (Caleb's call).
+
+### Encounters: join or fly past
+
+Encounters are world events in the Reach, placed off to the side of the
+routes. You join one by turning toward it.
+
+| Encounter | What happens | Pays |
+| --- | --- | --- |
+| Derelict | A drifting wreck to fly into and strip, with a few defence drones | Salvage in the hold, sometimes a ship blueprint |
+| Pirate ambush | Raiders come from a rock field; boost out of range and they give up | Bounty scrip, raider parts |
+| Escort | A freighter asks for cover to the next gate against waves of fighters | A flat scrip fee and standing |
+| Dogfight | Two armies' wings fight over a beacon; side with one | Army contract progress |
+| Distress call | A downed pilot (a bot, or a player later) asks for help | Scrip, and a thank-you that counts toward feats |
+| Fleet battle (later) | Capital ships trade fire while wings fight between them | The biggest rewards, on a world clock like Ashfront's lance |
+
+- You always see them coming: a contact on the cockpit's radar and a radio
+  call with its kind and distance, and the route line on the nav screen
+  bends past it. No pop-up, no prompt to accept.
+- Ignoring is always possible. Raiders break off past a set range from
+  their rocks, and the calm route never runs through an encounter.
+- The cockpit is the interface: nav, radar, shields, boost and hold
+  screens are part of the ship's model, readable in both views. Vitals stay
+  on the visor, and choices like the landing zone stay on the watch.
+- Cruising is its own reward: a free look in third person, music, the
+  planets turning by.
+
+### Death, loot and risk in space
+
+The Reach has its own death rule (`WorldDef`), and the stakes are the
+hold, not your kit: you launch with the loadout banked at home, so the
+only thing at risk is what you picked up in space.
+
+- **The hold.** Encounter loot goes into the ship's hold, sized by the
+  hull. It banks home when the trip ends in a landing, so space loot never
+  arrives in a world as carried gear.
+- **Losing a fight.** The hull breaks up and you eject in a pod that
+  carries you on to your destination gate (or home). The hold spills as a
+  salvage cloud anyone may loot. The ship itself is never lost: it goes on
+  a long watch recharge, and repairs cost scrip.
+- Mastery pays for using ship guns in fights, never for finishing a trip.
+- **PvP in the Reach** (Caleb's call): none at first. Later, marked
+  contested sectors with richer derelicts, entered only by choice.
+
+### Multicrew, later
+
+1. **Seats.** A two to four seat hull lists its `Vehicle.seats` as the
+   rover does: pilot, co-pilot (shields and the hold) and gunners in seats
+   armed with a "mounted" turret item (`Vehicle._arm_seat`). Squadmates
+   board through the seat's interact.
+2. **Squad trips.** The pilot's destination carries the whole crew, as
+   when a squad steps through one portal.
+3. **Walkable interior (much later).** Crew walking between stations in a
+   moving ship needs actors standing on a moving frame, which nothing does
+   today, so it is its own project.
+
+### Phases
+
+Each is playable on its own.
+
+1. **Flight prototype.** `ShipFlight` in a dev-only space sandbox with
+   drifting targets, and a `feel_bench` profile. It answers whether the
+   Neon Trench feel survives the port; everything else rests on that.
+2. **Launch bay and solo trips.** The Wreck, the launch bay, the starter
+   ship, the "ship" tag on the watch and a calm Reach, solo and online.
+3. **Encounters.** The events, the hold, the escape pod, contested sectors
+   and a server bench pass.
+4. **More hulls.** The Neon Trench hulls, blueprints and feats.
+5. **Multicrew.** Seats and turrets, then squad trips and fleet battles.
