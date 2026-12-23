@@ -81,6 +81,9 @@ uniform vec4 suit_leg = vec4(0.114, 0.542, 0.087, -0.036);
 // (`suit_cut` 50) is all boot.
 uniform vec4 suit_boot = vec4(0.2, 0.0, 0.0, 0.0);
 uniform vec3 suit_boot_color : source_color = vec3(0.06, 0.06, 0.065);
+// The leather of modelled boots and belts before the outfit's own shade is
+// mixed in, linear (`Human.LEATHER`).
+uniform vec3 suit_leather = vec3(0.075, 0.046, 0.028);
 // A collar, a lowered hood and cuffs (`Human.SUIT_GEAR`): how far each
 // stands off the suit, metres, from the top style. Unlike the rest of a
 // style these move the surface, out along it and with the skin, so they
@@ -765,8 +768,8 @@ void modelled_look(int kind, vec3 p, vec2 plane, float around, float near, vec2 
 	vec3 weave = suit_weave(leather ? 3 : (knit ? 2 : suit_material), p, plane, around, near);
 	roughness = weave.y;
 	height = weave.z;
-	// Leather keeps a brown of its own under the bottom's dye.
-	vec3 hide = mix(vec3(0.075, 0.046, 0.028), suit_boot_color, 0.4);
+	// Leather keeps a colour of its own under the bottom's dye.
+	vec3 hide = mix(suit_leather, suit_boot_color, 0.4);
 	if (kind == 1 || kind == 2) {
 		colour = (kind == 1 ? suit_color : suit_second) * weave.x;
 		if (suit_pattern > 0) {

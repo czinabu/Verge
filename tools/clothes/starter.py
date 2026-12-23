@@ -381,9 +381,10 @@ def homesteader(body):
 	return fitted(body, top, legs, field.boots(body, reach=WORK_LOW, rows=6, strap=False), WORK_LOW)
 
 
-def turned_collar(flat, ring):
+def turned_collar(flat, ring, kind=CLOTH, gap=0.0, reach=4.0):
 	"""A shirt's collar: up round the neck and folded down over itself, to a
-	point each side of the throat."""
+	point each side of the throat, or a jacket's, open `gap` radians each side.
+	It goes `reach` radians round from the front."""
 	n = len(ring)
 	c = ring.mean(0)
 	out = ring - c
@@ -391,11 +392,12 @@ def turned_collar(flat, ring):
 	out /= np.linalg.norm(out, axis=1, keepdims=True)
 	turn = np.arctan2(ring[:, 0] - c[0], ring[:, 2] - c[2])
 	# Longer toward the points.
-	tip = 1.0 - smoothstep(0.2, 1.1, np.abs(turn))
+	tip = 1.0 - smoothstep(0.2, 1.1, np.abs(turn) - gap)
 	rows = [(-0.003, -0.012, 0.0), (-0.002, 0.012, 0.0), (0.001, 0.024, 0.0), (0.006, 0.026, 0.0), (0.013, 0.014, 0.0), (0.021, -0.004, 0.4), (0.026, -0.014, 1.0)]
 	run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(ring, -1, 0) - ring, axis=1))])
 	v, uv = [], []
-	order = list(range(1, n))
+	order = [i for i in range(1, n) if gap <= abs(turn[i]) <= reach]
+	order.sort(key=lambda i: turn[i] % (2.0 * np.pi) if reach > np.pi else turn[i])
 	for i in order:
 		for o, up, far in rows:
 			v.append(ring[i] + out[i] * (o + 0.012 * tip[i] * far) + np.array([0.0, up - 0.024 * tip[i] * far - 0.006 * tip[i], 0.0]))
@@ -411,7 +413,7 @@ def turned_collar(flat, ring):
 	normal = normals_of(v, f)
 	if (normal[4::m] * out[order]).sum() < 0:
 		f, normal = f[:, ::-1], -normal
-	return Piece(v, f, CLOTH, uv, n=normal, lift=0.004)
+	return Piece(v, f, kind, uv, n=normal, lift=0.004)
 
 
 # Outfit (`Human.OUTFITS`) -> what makes it.
