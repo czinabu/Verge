@@ -44,6 +44,10 @@ const SETS := {
 			MeleeWeapon.Dir.LEFT: "Verge_Sword_Light_L",
 			MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Overhead",
 			"heavy": "Verge_Sword_Heavy",
+			# A string's two endings (`MeleeWeapon.ending`): the backhand
+			# beat that knocks a guard open, and the big stepping cut.
+			"opener": "Verge_Sword_Opener",
+			"finish": "Verge_Sword_Finish",
 		},
 		"guards": {
 			MeleeWeapon.Dir.RIGHT: "Verge_Sword_Guard_R",
@@ -51,7 +55,7 @@ const SETS := {
 			MeleeWeapon.Dir.OVERHEAD: "Verge_Sword_Guard_Up",
 		},
 		"parry": "Verge_Sword_Parry",
-		"backhands": ["Verge_Sword_Light_L"],
+		"backhands": ["Verge_Sword_Light_L", "Verge_Sword_Opener"],
 	},
 	"fists": {
 		"swings": {
@@ -59,6 +63,7 @@ const SETS := {
 			MeleeWeapon.Dir.LEFT: "Verge_Fists_Cross",
 			MeleeWeapon.Dir.OVERHEAD: "Verge_Fists_Hook",
 			"heavy": "Verge_Fists_Haymaker",
+			"opener": "Verge_Fists_Hook",
 		},
 		"guards": {
 			MeleeWeapon.Dir.RIGHT: "Verge_Fists_Guard",
@@ -300,7 +305,8 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		return []
 	var clips: Dictionary = SETS[_set]
 	var swings: Dictionary = clips["swings"]
-	var key: Variant = swings.get(pose.technique_key(melee, melee.attack_dir), "")
+	var ends := ActionPose.shown_ending(melee)
+	var key: Variant = swings.get(ends if swings.has(ends) else pose.technique_key(melee, melee.attack_dir), "")
 	var arc := melee.swing_arc()
 	if arc >= 0.0 and _marks.has(key):
 		_guard_clock = 0.0
@@ -328,9 +334,11 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	if charge > 0.0:
 		if charge < charge_heavy_from and _marks.has(key):
 			return [key, lerpf(0.0, float(_marks[key]["lead"]) * 0.45, charge / maxf(charge_heavy_from, 0.01))]
-		if _marks.has(swings["heavy"]):
+		# Drawn toward the heavy it would be: a string's ending, or the plain one.
+		var heavy: String = swings.get(ends, swings["heavy"])
+		if _marks.has(heavy):
 			var hc := clampf((charge - charge_heavy_from) / maxf(1.0 - charge_heavy_from, 0.01), 0.0, 1.0)
-			return [swings["heavy"], float(_marks[swings["heavy"]]["lead"]) * charge_share * hc]
+			return [heavy, float(_marks[heavy]["lead"]) * charge_share * hc]
 	var back := ActionPose.recover_left(melee)
 	if melee.recover_progress() >= 0.0 and _marks.has(key):
 		# On from the frame the swing got to, never a jump to the end of the

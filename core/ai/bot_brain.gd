@@ -69,6 +69,11 @@ const RING_HEAVY := [0.05, 0.2, 0.3]
 ## coming it may dodge instead of guarding (`RING_DODGE`).
 const RING_KICK := [0.0, 0.25, 0.4]
 const RING_HEAVY_FEINT := [0.0, 0.15, 0.3]
+## How often a bot presses on after a light instead of stepping back out
+## (`string_chance`), so its string reaches one of the endings
+## (`MeleeWeapon.ending`): the outer ring never does. The rest it then
+## takes is longer (`string_rest_mult`), so it swings no more often overall.
+const RING_STRING := [0.0, 0.25, 0.4]
 const RING_DODGE := [0.0, 0.15, 0.3]
 ## How a kind and its army fight with a blade (the world's meta
 ## "melee_style", a Dictionary of multipliers on the ring's chances above,
@@ -87,6 +92,13 @@ var kick_chance := 0.25
 var pound_alone_chance := 0.15
 var ability_chance := 0.35
 var heavy_feint_chance := 0.15
+var string_chance := 0.25
+var string_rest_mult := 1.35
+## In a string against a guard held up, how often it waits a beat and cuts
+## late (`MeleeWeapon.late_after`).
+var late_cut_chance := 0.25
+## The next swing of the string is a late cut: a light, whatever the odds.
+var _late_next := false
 var melee_dodge_chance := 0.15
 ## A blade in reach beats a rifle (Caleb's call): an army bot cut by a
 ## blade flinches, its gun knocked `melee_knock_deg` off and its trigger
@@ -634,6 +646,7 @@ func _ready() -> void:
 	heavy_share = RING_HEAVY[clampi(ring, 0, RING_HEAVY.size() - 1)]
 	kick_chance = RING_KICK[clampi(ring, 0, RING_KICK.size() - 1)]
 	heavy_feint_chance = RING_HEAVY_FEINT[clampi(ring, 0, RING_HEAVY_FEINT.size() - 1)]
+	string_chance = RING_STRING[clampi(ring, 0, RING_STRING.size() - 1)]
 	melee_dodge_chance = RING_DODGE[clampi(ring, 0, RING_DODGE.size() - 1)]
 	flanks = ring > 0
 	# A world may hold a kind to fewer shooters at one person ("slots").
@@ -1352,6 +1365,11 @@ func _start_attack(cmd: ActorCommand, blade: MeleeWeapon, opening: bool) -> void
 	var foe_blade := target.get_active_weapon() as MeleeWeapon
 	if foe_blade != null:
 		guarded = foe_blade.is_blocking()
+	var late := _late_next and blade.combo_step in [1, 2]
+	_late_next = false
+	if late:
+		cmd.primary_pressed = true
+		return
 	if _wants_ability(blade, guarded):
 		cmd.weapon_ability_pressed = true
 		_melee_wait = blade.ability_windup + blade.ability_recover
@@ -1378,6 +1396,24 @@ func _start_attack(cmd: ActorCommand, blade: MeleeWeapon, opening: bool) -> void
 		cmd.primary = true
 		return
 	cmd.primary_pressed = true
+	if foe_blade != null:
+		_press_on(blade, guarded)
+
+
+## A light just thrown at a foe with a blade: whether the string goes on,
+## and when. Its next swing comes as the weapon is free again, or a beat
+## later as a late cut into a guard held up.
+func _press_on(blade: MeleeWeapon, guarded: bool) -> void:
+	if blade.combo_step >= 2 or (not uses_kit and _rng.randf() >= string_chance):
+		if not uses_kit and blade.combo_step > 0:
+			_melee_wait *= string_rest_mult
+		return
+	var free := blade.light_windup + blade.light_tell + blade.light_recover
+	if not uses_kit:
+		_melee_wait = free + _rng.randf_range(0.02, 0.15)
+	if guarded and _rng.randf() < late_cut_chance:
+		_late_next = true
+		_melee_wait = free + blade.late_after + 0.05
 
 
 ## True when the weapon's ability is ready and the moment fits it.

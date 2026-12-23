@@ -78,14 +78,13 @@ static func _check_weapon(t: Node, id: String) -> void:
 			p.stagger_left = 0.0
 			await t.frames(30)
 			# The blade picks its own sides: start the combo at the step
-			# that swings from `dir` (a heavy from a side comes straight
-			# off a light, from the middle on its own).
+			# that swings from `dir`.
 			blade.combo_step = [D.RIGHT, D.LEFT, D.OVERHEAD].find(dir)
 			blade._combo_timer = 1.0 if blade.combo_step > 0 else 0.0
 			if kind == "heavy":
-				# Chained off a light, a heavy comes from the side the next
-				# cut would; on its own, from the middle.
-				blade.combo_step = {D.RIGHT: 3, D.LEFT: 1, D.OVERHEAD: 0}[dir]
+				# After one light a heavy is the opener, from the left; after
+				# two the finish; on its own, from the middle.
+				blade.combo_step = {D.RIGHT: 2, D.LEFT: 1, D.OVERHEAD: 0}[dir]
 				blade._combo_timer = 1.0 if blade.combo_step > 0 else 0.0
 			if kind == "heavy":
 				p.cmd.tertiary_pressed = true
@@ -111,6 +110,8 @@ static func _check_weapon(t: Node, id: String) -> void:
 				tech = pose.technique(blade)
 				shown = blade.attack_dir
 				key = str(pose.technique_key(blade, shown))
+				if blade.ending != "" and kind == "heavy" and (key != "heavy" or tech == "slash"):
+					key = blade.ending
 				var held := p.global_basis.orthonormalized().inverse() * holder.global_basis.orthonormalized()
 				points.append(p.to_local(holder.global_transform * tip))
 				faces.append((held * Look.STRIKE_FACE).normalized())

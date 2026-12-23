@@ -201,7 +201,10 @@ date in the same PR.
   Melee bots fight like people (DESIGN.md "Melee bots"): held heavies,
   feints (a charge that switches side and lets go as a light) and
   dash-strikes by ring (`BotBrain.RING_HEAVY`, `RING_FEINT`, `RING_DASH`),
-  and a strike into any opening; they press the same buttons a player
+  and a strike into any opening; inner rings press on after a light into
+  a string's ending now and then (`RING_STRING`, `_press_on`: a held
+  heavy, or a late cut into a guard held up) and rest longer after it;
+  they press the same buttons a player
   does (`_start_attack`, `_carry_charge`), the weapon ability too
   (`_wants_ability`: a hammer pounds a crowd, a sword counters a swing
   coming, an axe hooks a raised guard, a knife steps behind and a hook
