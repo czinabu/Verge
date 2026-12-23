@@ -567,3 +567,23 @@ The view (each frame, on the main thread):
   (17, 16 and 21 bodies near against 22, 26 and 23), so its gate was
   inconclusive: medians 16.58, 12.02 and 12.28 ms against 10.99, 10.59 and
   13.27. Not timed on the reference PC.
+- Dec 2026, believable Concourse towers (`worlds/plaza/skyscraper.gd`: 54
+  towers in seven shared designs, the monorail, the near skyways), cloud
+  renderer, six fixed views (`--skyline-only`), main then the change: at the
+  rail 52 to 68 draws and 174,000 to 265,000 primitives, from the plaza 275
+  to 304 and 297,000 to 435,000, by the glass 13 to 27. A design is 2,800 to
+  11,600 triangles, built once in 5 to 25 ms on a frame of its own under the
+  lane.
+  On the reference PC (`frame_bench --world plaza --bots 0
+  --players 32 --look --seed 7 --seconds 30`, fullscreen 1920x1080), main
+  then the change: first person, two alternating pairs averaged, median
+  14.78 to 14.58 ms, 1% worst 26.75 to 26.93 ms, GPU 2.01 to 2.10 ms; third
+  person, one pair, median 14.22 to 14.78 ms, 1% worst 23.23 to 24.43 ms.
+  Within the noise between runs (up to 1.7 ms), with the PC in light use.
+  19 to 45 more draws. The Concourse is still over the 11 ms median on
+  main as here: the crowd's cost.
+- Dec 2026, the neon towers' second pass and the next ring built in full
+  (118 near towers at most in nine shared designs), cloud renderer, the same
+  views, main then the change: from the plaza 275 to 315 draws and 297,000
+  to 512,000 primitives, at the rail 52 to 80 and 174,000 to 358,000. A
+  design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off.

@@ -25,9 +25,6 @@ uniform float lit_share = 0.3;
 uniform float window_glow = 1.6;
 uniform float band_every = 24.0;
 uniform float band_glow = 2.2;
-// A fin standing out of the glass every so many bays (0 for none): what
-// makes a near tower read as a curtain wall rather than a grid of blocks.
-uniform float fin_every = 0.0;
 // Distance at which the haze has taken about two thirds of a colour.
 uniform float haze_reach = 700.0;
 uniform float haze_max = 0.85;
@@ -55,6 +52,12 @@ void fragment() {
 	vec3 n = normalize(cross(dFdx(world_pos), dFdy(world_pos)));
 	if (dot(n, world_normal) < 0.0) {
 		n = -n;
+	}
+	// A flat face knows its normal exactly; the derivatives are a little off
+	// from pixel to pixel, which speckled the edges of windows up close.
+	vec3 bend = fwidth(world_normal);
+	if (bend.x + bend.y + bend.z < 0.00001) {
+		n = normalize(world_normal);
 	}
 	vec3 col;
 	if (abs(n.y) > 0.5) {
@@ -85,10 +88,6 @@ void fragment() {
 		float pane_x = smoothstep(0.12 - px.x, 0.12 + px.x, f.x) * (1.0 - smoothstep(0.88 - px.x, 0.88 + px.x, f.x));
 		float pane_y = smoothstep(0.22 - px.y, 0.22 + px.y, f.y) * (1.0 - smoothstep(0.9 - px.y, 0.9 + px.y, f.y));
 		float pane = pane_x * pane_y;
-		if (fin_every > 0.0) {
-			float fin = mod(cell.x, fin_every);
-			pane *= step(0.5, fin);
-		}
 		vec3 near_glow = tint * lit * dim * pane;
 		// The average of all that, for windows too small to see one by one.
 		vec3 average = mix(warm.rgb, cool.rgb, 0.3) * lit_share * 0.55 * 0.6;
