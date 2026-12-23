@@ -3950,8 +3950,9 @@ func _den_whole() -> void:
 	_den_right_wall(wall)
 	_den_seats()
 	for at: Vector3 in DEN_PLANTS:
-		_lounge_solid(Vector3(0.7, 1.7, 0.7), at + Vector3(0, 0.85, 0))
-		if not _kit_piece("lounge_den_plant", _spot(at, 0.0), null, _lounge_root):
+		if _kit_piece("lounge_den_plant", _spot(at, 0.0), null, _lounge_root):
+			_lounge_solid(Vector3(0.7, 1.7, 0.7), at + Vector3(0, 0.85, 0))
+		else:
 			_lounge_plant(at, 1.0)
 
 
@@ -4231,6 +4232,7 @@ func _lounge_lamp(at: Vector3) -> void:
 
 ## A potted plant: a pot and a spray of blades.
 func _lounge_plant(at: Vector3, scale: float) -> void:
+	_lounge_solid(Vector3(0.7, 1.15, 0.7) * scale, at + Vector3(0, 0.575 * scale, 0))
 	_lounge_round(0.22 * scale, 0.45 * scale, at + Vector3(0, 0.225 * scale, 0), Color(0.2, 0.19, 0.18))
 	var leaf := Color(0.2, 0.45, 0.22)
 	for k in 12:
