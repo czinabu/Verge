@@ -367,6 +367,7 @@ const BROWN_LEATHER := Vector3(0.075, 0.046, 0.028)
 const LEATHER := {
 	"Swat": Vector3(0.016, 0.016, 0.018), "Soldier": Vector3(0.016, 0.016, 0.018),
 	"Suit": Vector3(0.03, 0.016, 0.011), "Punk": Vector3(0.013, 0.012, 0.013),
+	"Adventurer": Vector3(0.105, 0.058, 0.03), "Medieval": Vector3(0.026, 0.015, 0.011), "Formal": Vector3(0.012, 0.012, 0.014),
 }
 
 

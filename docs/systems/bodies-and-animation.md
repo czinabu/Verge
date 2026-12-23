@@ -1004,9 +1004,10 @@ date in the same PR.
   builds (Caleb judged its pilot in play and said to go on), and the
   free starter outfits Hoodie and Homesteader (Builds A and C), Rigger
   (B and D) and Street (all four, `Casual_2` and `Casual`), and the first
-  bought outfits, on all four builds: Trooper (`Swat`, `Soldier`), Suit
-  and Punk. The other bought outfits, Drifter and Scout stay drawn until
-  they are modelled. Rules:
+  bought outfits: Trooper (`Swat`, `Soldier`), Suit, Punk and Scout
+  (`Adventurer`) on all four builds, Sellsword (`Medieval`) and Envoy
+  (`Formal`) on B and D, the builds that have them. Drifter, Void suit,
+  Warlord and Mystic stay drawn until they are modelled. Rules:
   - A top ends at the waist, over the trousers' belt or waistband, never
     down on the hips (Caleb's correction on the pilot): `field.py` `HEM`.
   - A modelled part takes the place of the body part it covers
@@ -1023,7 +1024,8 @@ date in the same PR.
   - What each point is made of is in its vertex colour (`modelled_look` in
     `character.gdshader`), coloured from the same `Human.SUITS`, dyes, trim,
     patterns and armor paint as a drawn suit. The top, legs and boots mix
-    with drawn ones.
+    with drawn ones. Channel quilting (`SUIT_STYLES` cloth 10) shows on the
+    top only; the trousers under it are plain wool.
   - Modelled boots and belts are brown leather unless `Human.LEATHER` names
     the outfit's own.
   - Fits: the meshes come loose, "framed" (close to the body, under an armor
@@ -1050,7 +1052,11 @@ date in the same PR.
   - What a new outfit is cut from is in `tools/clothes/field.py` (the
     shells, boots and fits) and `starter.py` (bands, zips, strips, hood,
     collars, trainers) and `bought.py` (a jacket cut open over a shirt,
-    lapels, webbing, straps, rips); a new one is a function that puts them together.
+    lapels, webbing, straps, rips) and `bought_more.py` (a strap slung
+    across the trunk, rolled sleeves, a neckerchief, a jerkin over a coat,
+    lames, bracers, cords); a new one is a function that puts them together.
+    `tucked` draws the cloth in under a band, and `boot(blunt=True)` keeps
+    the toe inside its sole: use both in a new outfit.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
     Make them again whenever the bodies, their weights or `suit_shape.gd`
     change. Compare with the drawn suit: `visual_check.tscn -- <dir>
