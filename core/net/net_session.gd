@@ -464,6 +464,10 @@ var _seen_tick := {}     # Actor -> server tick the player was looking at (serve
 var _past := {}          # server tick -> {Actor: position} after that tick (server)
 var _seq := 0            # number of the input sent this tick (client)
 var _history := {}       # input number -> own predicted position after it (client)
+var _stamina_history := {}  # input number -> own stamina after it (client)
+## How far off (a share of all of it) your own stamina may be from the
+## server's before it is set right (`_match_stamina`).
+const STAMINA_SLACK := 0.04
 var _recent_inputs: Array = [] # [seq, command array, view tick] sent and not yet answered for (client)
 var _acked_seq := 0      # newest input number the server says it has played (client)
 var _newest_tick := 0    # server tick of the newest state received (client)
@@ -868,6 +872,7 @@ func _clear_tables() -> void:
 	_seq = 0
 	_acked_seq = 0
 	_history.clear()
+	_stamina_history.clear()
 	_recent_inputs.clear()
 	_corrections.clear()
 	_delayed_out.clear()
@@ -2787,7 +2792,7 @@ func _state_entry(id: int, tier: int) -> Array:
 			| (ActorCommand.STATE_CHILLED if actor.shivering else 0) \
 			| (ActorCommand.STATE_KNOCKED_DOWN if actor.knocked_left > 0.0 else 0) \
 			| (ActorCommand.STATE_HEALING if actor.heal_time_left > 0.0 else 0) \
-			| actor.boosts.state_bits()
+			| actor.boosts.state_bits() | actor.spent_bits()
 	cmd[ActorCommand.SWITCH_INDEX] = _switches[tier].get(id, -1)
 	return [id, actor.global_position, actor.velocity, cmd, actor.health.health,
 			actor.health.armor, actor.stagger_left, _dead_kind.get(id, ""), _applied_seq.get(id, 0),
@@ -3623,6 +3628,7 @@ func _welcome(actor_id: int) -> void:
 			corpse.queue_free()
 		raid.player = null
 		_history.clear()
+		_stamina_history.clear()
 		_corrections.erase(my_actor_id)
 		_latest.erase(my_actor_id)
 		_trails.erase(actor_id)
@@ -4804,6 +4810,15 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 	# your own are sent to you whole (`_boosts`).
 	if not mine and typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE:
 		actor.boosts.show_bits(int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])))
+	# And how tired everyone is (`ActionPose.worn`): only the server knows
+	# what a guard has cost. Your own is set right against what this game
+	# had after the same input.
+	if typeof(entry[3]) == TYPE_ARRAY and entry[3].size() == ActorCommand.ARRAY_SIZE:
+		var share := Actor.share_in(int(ActorCommand._number(entry[3][ActorCommand.FLAGS_INDEX])))
+		if mine:
+			_match_stamina(actor, share, entry[8])
+		else:
+			actor.stamina_seen = share
 	# And a heal under way (`Actor._simulate_heal`): someone else's pack is
 	# not on this machine, so their heal is started and stopped from here;
 	# your own runs from your own press.
@@ -4879,6 +4894,21 @@ func _apply_state(actor: Actor, entry: Array, mine: bool, tick: int = 0) -> void
 	actor.velocity = entry[2]
 
 
+## Client: your stamina after input `seq` was `share` on the server. Blows on
+## your guard are the server's alone, so what they cost is taken off here
+## (and off what is remembered since, or it would be taken again). A miss no
+## bigger than the state's own rounding and a tick or two of regen is left.
+func _match_stamina(me: Actor, share: float, seq: int) -> void:
+	if not _stamina_history.has(seq):
+		return
+	var miss := share * me.max_stamina - float(_stamina_history[seq])
+	if absf(miss) <= me.max_stamina * STAMINA_SLACK:
+		return
+	me.stamina = clampf(me.stamina + miss, 0.0, me.max_stamina)
+	for later: int in _stamina_history:
+		_stamina_history[later] = clampf(float(_stamina_history[later]) + miss, 0.0, me.max_stamina)
+
+
 ## Whether a state's command says this actor's airborne sign-out beacon is up.
 static func _beacon_in(cmd: Variant) -> bool:
 	return typeof(cmd) == TYPE_ARRAY and cmd.size() == ActorCommand.ARRAY_SIZE \
@@ -4899,6 +4929,8 @@ func _client_late_tick() -> void:
 	# Number this tick's input and remember where it left you, to compare with
 	# the server's answer later.
 	_seq += 1
+	_stamina_history[_seq] = me.stamina
+	_stamina_history.erase(_seq - HISTORY_TICKS)
 	if me.vehicle != null:
 		# A rider goes where their vehicle goes; the ride is what is compared.
 		_history.clear()

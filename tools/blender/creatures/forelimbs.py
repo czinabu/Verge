@@ -26,12 +26,13 @@ MODELS = os.path.join(REPO, "assets", "characters", "creatures")
 
 ## file -> (height it is sculpted at, shoulder, elbow, wrist, how thick the
 ## limb is with its fur or muscle): the left limb, in metres in the sculpt's
-## frame (`stalker.py`, `keeper.py`: -Y ahead, +X its left, +Z up).
+## frame (`stalker.py`, `matriarch.py`, `keeper.py`: -Y ahead, +X its left, +Z up).
 STALKER = (1.6, (0.15, -0.62, 0.97), (0.21, -0.66, 0.8), (0.16, -0.84, 0.78), 0.075)
 KEEPER = (2.4, (0.48, -0.72, 1.72), (0.66, -1.0, 1.2), (0.56, -1.22, 0.62), 0.17)
+MATRIARCH = (1.6, (0.2, -0.62, 0.97), (0.27, -0.65, 0.81), (0.22, -0.86, 0.735), 0.1)
 FORELIMBS = {
 	"marsh_stalker": STALKER, "feral": STALKER, "broodling": STALKER,
-	"brood_keeper": KEEPER, "brood_mother": KEEPER,
+	"grey_matriarch": MATRIARCH, "brood_keeper": KEEPER, "brood_mother": KEEPER,
 }
 ## How far past the wrist the claws or hooks reach, in limb thicknesses.
 CLAWS = 2.6

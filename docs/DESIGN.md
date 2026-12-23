@@ -1880,7 +1880,9 @@ and a fight is short. The planet's mist lies low over everything (its
   down is not. Heavy weapons never foul (there are none here anyway), and
   every other world's guns are untouched. Bots clear their own jams.
 - **The Grey Matriarch.** The core's boss, at her den in the north forest:
-  a stalker 2.9 m tall, 520 health, quick for her size and feinting most of
+  the stalkers' mother, 2.9 m tall in a body of her own (a scarred grey
+  hide, long raking claws, a crown of spines, moss down her back and a lit
+  crystal grown into the left of her neck), 520 health, quick for her size and feinting most of
   the time, made for one player and tougher for each other player near her
   (`boss_party_scale`). She carries what a warlord carries, an artifact
   more often than not, sometimes her trophy (the Matriarch's Fang, a

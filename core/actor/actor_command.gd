@@ -187,6 +187,11 @@ const STATE_WARMED := 1 << 40
 const STATE_STEAMING := 1 << 41
 const STATE_STIMMED := 1 << 42
 const STATE_CRASHED := 1 << 43
+## Not an input either: how much of its stamina the actor has spent
+## (`Actor.spent_bits`), six bits, 0 for none, so everyone sees who is tired
+## (`ActionPose.worn`). Only in states.
+const STATE_SPENT_SHIFT := 44
+const STATE_SPENT_MASK := 63 << STATE_SPENT_SHIFT
 const FLAG_FREE_LOOK := 2097152
 const FLAG_ARTIFACT_PRESSED := 8388608
 const FLAG_INSPECT := 33554432
