@@ -44,7 +44,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-17: Launch world items and lore from Gemini (`items_lore_v1.json`, raw draft in the project folder `gemini/`): 17 of 24 items in as data (frames and attachments in `ItemDB`, the rest in each world's `register_items`, all in their world's loot tables), the 10 lore fragments as `lore.json` in each world's folder, PR #660 (ready). Nothing shows lore in the world yet.
 - 2026-12-17: Concourse and home base draft from Gemini (`items_lore_v2.json`, same folder), in the same PR: its 8 lore fragments as `worlds/plaza/lore.json` and `core/base/lore.json`, six of them flagged for canon Caleb has not settled. None of its 20 items fit a system that exists yet (below).
 - 2026-12-17: Faster full CI (draft PR): offline tier split into 4 balanced shards and online into 4, group times refreshed from real CI logs. Was ~19 min end to end, expected ~7.
-- 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
+- 2026-12-23: Ships and space travel design written into DESIGN.md section 16, with `docs/systems/ships.md`. Docs only; the flight prototype is next. (Claude).
 - Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
 
 ## Waiting on ChatGPT / Gemini
@@ -101,7 +101,7 @@ Nothing is waiting right now. When Claude hands one off, add a line: the task, t
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
 1. Concourse crowd: the median frame (11.7 to 12.2 ms first person, 13.7 to 14.7 third, against 11) is the main thread's posing and stepping of the crowd; peak draws are within budget after the draws PR.
-2. Decide the ships and space travel design with Caleb (DESIGN.md open decisions are Caleb's call).
+2. Later, after Early Access: ships and space travel, flight prototype first (DESIGN.md section 16).
 3. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
 
 ## How to update this board
