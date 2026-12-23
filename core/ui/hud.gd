@@ -2766,19 +2766,19 @@ void fragment() {
 			watch = face.global_position if face != null and face.is_inside_tree() else _worn.global_position
 		_flight_holo.update(p, controller.camera if controller != null else null, wanted, watch, delta)
 
-	## The ribbon the watch throws along your flight path (`FlightRibbon`),
+	## The helmet's small timing mark for flying techniques (`FlightCue`),
 	## the same in first and third person, made the first time you fly.
-	var _flight_ribbon: FlightRibbon
+	var _flight_cue: FlightCue
 
-	func _mount_flight_ribbon(p: Actor, controller: PlayerController, shown: bool, delta: float) -> void:
-		var up: bool = shown and FlightRibbon.wanted(p, controller, raised)
-		if _flight_ribbon == null or not is_instance_valid(_flight_ribbon):
+	func _mount_flight_cue(p: Actor, controller: PlayerController, shown: bool, delta: float) -> void:
+		var up: bool = shown and FlightCue.wanted(p, controller, raised)
+		if _flight_cue == null or not is_instance_valid(_flight_cue):
 			if not up:
 				return
-			_flight_ribbon = FlightRibbon.new()
-			_flight_ribbon.name = "FlightRibbon"
-			add_child(_flight_ribbon)
-		_flight_ribbon.update(p, up, watch_position(p), delta)
+			_flight_cue = FlightCue.new()
+			_flight_cue.name = "FlightCue"
+			add_child(_flight_cue)
+		_flight_cue.update(p, up, delta)
 
 	## The quick emote wheel thrown over the wrist where there is no visor
 	## to draw it on (no helmet, or one taken off; `Hud.emote_wheel_holo`).
@@ -2818,7 +2818,7 @@ void fragment() {
 		_mount_emote_holo(p, controller, shown)
 		_mount_scrip_holo(p, shown, delta)
 		_mount_flight_holo(p, controller, shown, delta)
-		_mount_flight_ribbon(p, controller, shown, delta)
+		_mount_flight_cue(p, controller, shown, delta)
 		# The card rises off the watch on your own wrist in both views: first
 		# and third person differ only in where the camera is (Caleb's rule).
 		var third := true
