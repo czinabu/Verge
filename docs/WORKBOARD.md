@@ -46,6 +46,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-17: Faster full CI (draft PR): offline tier split into 4 balanced shards and online into 4, group times refreshed from real CI logs. Was ~19 min end to end, expected ~7.
 - 2026-12-17: Design ships and space travel (design only, no code yet). See `docs/DESIGN.md` when it lands; no settled decisions yet.
 - Crowded Concourse (PR 658): people standing about are stepped and posed less often. With 32 players on the reference PC it went from about 63 to 76 fps, a 13 ms median and a 24.6 ms 1% worst. The game tick, the 1% worst and hitches are now within budget. Still 2 ms over the 11 ms median and over the peak draws.
+- 2026-12-23: Concourse lighting pass (Caleb's ask, after Ashfront's): brighter warm lamp pools with a glow, downlights under the skybridges, small lamps set in the four wide ways, gate colours on the stone, a dimmer dusk with a rose haze. No more draws than before. Rules in `docs/systems/social-and-plaza.md`; pictures in the project folder `concourse-art-slice/lighting/`. (Claude).
 
 ## Waiting on ChatGPT / Gemini
 

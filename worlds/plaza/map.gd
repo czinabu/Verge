@@ -37,6 +37,7 @@ const PlazaViewScript := preload("res://core/social/plaza_view.gd")
 const MEGACITY := preload("res://worlds/plaza/megacity.gd")
 const PLAZA_DRESS := preload("res://worlds/plaza/plaza_dress.gd")
 const PLAZA_KIT := preload("res://worlds/plaza/plaza_kit.gd")
+const PLAZA_LIGHTS := preload("res://worlds/plaza/plaza_lights.gd")
 
 ## The balcony rail, where the deck ends.
 const RADIUS := 240.0
@@ -319,6 +320,8 @@ var _lamps: Array[Vector3] = []
 var _shop_lights: Array[Array] = []
 ## Where a lamp washes up each near tower's foot (`_dress`).
 var _foot_lights: Array[Vector3] = []
+## The middle of each skybridge's underside, where its downlights hang.
+var _bridge_lights: Array[Transform3D] = []
 ## The near towers' glass, lit floor by floor like the megacity's.
 var _tower_glass: Material
 ## Each cart's customers, for the locals: see `locals_layout`'s "stops".
@@ -415,14 +418,16 @@ func _build_environment() -> void:
 		"sky_tint": Color(0.68, 0.6, 1.0),
 		"sky_saturation": 0.9,
 		"sky_energy": 0.24,
-		"fog_color": Color(0.42, 0.24, 0.32),
+		"fog_color": Color(0.6, 0.3, 0.33),
 		"fog_density": 0.0022,
-		"haze_height": 0.36,
+		"haze_height": 0.8,
 		"sun_color": Color(0.75, 0.65, 1.0),
 		"sun_energy": 0.55,
 		"sun_angles": Vector3(-14, 35, 0),
 		"ambient_color": Color(0.68, 0.72, 0.9),
-		"ambient_energy": 1.25,
+		# Low enough that the lamps' pools and the gates' colours show on
+		# the stone; any lower and faces between lamps go dark.
+		"ambient_energy": 0.78,
 		"saturation": 0.95,
 		"glow": 0.8,
 	})
@@ -699,6 +704,11 @@ func _bridge_truss(mid: Vector3, length: float, yaw: float) -> void:
 				continue
 			_piece("vines", mid + turn * Vector3(side * 2.02, 0.2, -length * 0.5 + (k + 0.5) * length / runs),
 					yaw + side * PI * 0.5, 0.85 + 0.3 * absf(sin(k * 2.7 + yaw)))
+	# Downlights over the way that runs beneath, set in the girder.
+	_bridge_lights.append(Transform3D(turn, mid + Vector3(0, bottom, 0)))
+	for along: float in PLAZA_LIGHTS.DOWN_LAMPS:
+		_solid(Vector3(3.5, 0.2, 0.5), mid + turn * Vector3(0, bottom + 0.12, along), BRONZE, yaw, false)
+		_part(self, Vector3(1.3, 0.06, 0.36), mid + turn * Vector3(0, bottom, along), WARM, true, yaw)
 	for side: float in [-1.0, 1.0]:
 		var x := side * 1.75
 		_solid(Vector3(0.35, 0.45, length), mid + turn * Vector3(x, bottom, 0), BRONZE, yaw, false)
@@ -2214,32 +2224,25 @@ func _build_city_below(art: Node3D) -> void:
 
 func _dress(art: Node3D) -> void:
 	# Few real lights: the glow strips carry the look, lamps only where people
-	# stand to read something or go in somewhere.
-	var beacon := Look.lamp(Color(0.6, 0.95, 1.0), 10.0, 60.0)
-	beacon.position = Vector3(0, float(SPIRE_CREST[0]), 0)
-	art.add_child(beacon)
+	# stand to read something or go in somewhere (`plaza_lights.gd`).
+	var lights := PLAZA_LIGHTS.new()
 	art.add_child(PLAZA_DRESS.spire_light(SPIRE_SHAFT))
 	PLAZA_DRESS.seats(art, _seats)
 	for kind: String in _pieces:
 		PLAZA_KIT.place(art, kind, _pieces[kind], kind in ["tree_a", "tree_b", "plants"])
-	var base := Look.lamp(Color(0.5, 0.9, 1.0), 13.0, 24.0)
-	base.position = Vector3(0, 7.5, 0)
-	art.add_child(base)
+		if kind in ["tree_a", "tree_b"]:
+			for spot: Transform3D in _pieces[kind]:
+				lights.tree(spot.origin)
+	lights.spire_foot(art)
 	for at in _lamps:
-		var pool := Look.lamp(Color(1.0, 0.72, 0.45), 9.0, 18.0)
-		# A soft pool on the stone, never a white glare off it.
-		pool.light_specular = 0.25
-		pool.position = at
-		art.add_child(pool)
+		lights.street_lamp(art, at)
 	for at in _foot_lights:
-		var wash := Look.lamp(Color(1.0, 0.8, 0.56), 3.0, 18.0)
-		wash.light_specular = 0.25
-		wash.position = at
-		art.add_child(wash)
+		lights.tower_foot(art, at)
+	for at in _bridge_lights:
+		lights.bridge(art, at.origin, at.basis)
 	for gate in _gates:
-		var glow := Look.lamp(Look.gate_color((gate["world"] as WorldDef).planet_type()), 5.0, 16.0)
-		glow.position = gate["at"] + Vector3(0, 5.0, 2.0)
-		art.add_child(glow)
+		lights.gate(art, gate["at"], Look.gate_color((gate["world"] as WorldDef).planet_type()))
+	lights.hang(art)
 	_dress_gates(art)
 	_dress_buildings(art)
 	# Each shop lit warm inside, a touch of its colour.

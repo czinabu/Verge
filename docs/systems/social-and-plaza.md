@@ -66,6 +66,17 @@ date in the same PR.
   by eye with `visual_check.tscn -- <dir> --concourse-walk-only`, which
   shoots the same eight views each time and prints what each costs
   (`--launch` for the release build's gates).
+- The Concourse's light (Caleb's lighting pass, December 2026) is
+  `worlds/plaza/plaza_lights.gd`: warm pools under the lamps and skybridges
+  against a dimmer dusk (`ambient_energy` 0.78; raise it and the pools and
+  gate colours wash out), each gate's colour out over the stone in front of
+  it, and a rose haze up the sky between the towers (`haze_height`). The
+  crowd leaves no frame time, so every glow is one draw, every beam another,
+  no lamp casts a shadow and each fades out by 170 m. A stretch with no lamp
+  post is lit by the floor's own drawing, never by a new lamp: small lamps
+  set in the wide ways' slim bands (`inset_*`), the lines' spill
+  (`line_spill`) and the city in the polish (`city_sheen`). That light falls
+  on the stone only, not on people. `tests/plaza_lights_tests.gd` checks it.
 - The district buildings (the clan hall, the flight club, the four apartment
   blocks, the arena's gatehouse, the transit hall, Market Row's shopfronts,
   the eight near towers and the spire) are modelled in Blender
