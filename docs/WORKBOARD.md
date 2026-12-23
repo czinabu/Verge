@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Home base polish pass (Caleb's ask): clean steel, lit doorways in each room's colour, bigger signs, a rack that shows its empty places, readable war table and world screens, marks and names in their place. Rules in `docs/systems/home-base.md` "The finish of a room"; pictures in the project folder `base/polish/`.
 - 2026-12-23: Armor redesigned to fit (Caleb's pick from Gemini's two looks): light and medium frames are plate carriers with angular plates and buckled straps, heavy ones hard shells, all laid close on the body on all four builds (`tests/armor_fit_tests.gd`), PR #708. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-redesign/`.
 - 2026-12-23: Armor that shows its hits, PR #703, merged (Caleb's pick from the armor review): plate and padding sounds, a break everyone near sees and hears, a visor stutter for the wearer, and marks, worn edges and ruined plates. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-review-2026-12/built/`.
 - 2026-12-23: The last drawn outfits modelled: Drifter and Warlord (Builds A and C), Mystic (B and D), Void suit (all four), `tools/clothes/bought_last.py`. Every outfit a player can wear is now a real model; crowds and bots stay drawn. Pictures in the project folder `player-models/bought-outfits-3/`.

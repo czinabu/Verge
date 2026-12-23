@@ -30,7 +30,6 @@ def header():
 	p.box((0, 0.03, 0), (1.0, 0.06, 0.3), "beam", bevel=0.012)
 	p.box((0, -0.002, 0), (0.98, 0.01, 0.24), "kick")
 	p.box((0, -0.006, -0.13), (0.96, 0.01, 0.012), "warm")
-	p.box((0, -0.006, 0.13), (0.96, 0.01, 0.006), "accent")
 	return p.finish()
 
 
@@ -193,7 +192,7 @@ def lift():
 	p = Piece("garage_lift")
 	w, d, top = 2.4, 3.6, 0.9
 	p.box((0, 0, top - 0.06), (w, d, 0.12), "beam", bevel=0.01)
-	p.box((0, 0, top - 0.005), (w - 0.1, d - 0.1, 0.01), "seal")
+	p.box((0, 0, top), (w - 0.1, d - 0.1, 0.01), "seal")
 	for side in (-1, 1):
 		p.box((side * 0.7, 0, top - 0.2), (0.25, d - 0.3, 0.16), "beam")
 		p.box((side * (w / 2 + 0.003), 0, top - 0.1), (0.008, d - 0.2, 0.012), "warm")
@@ -481,7 +480,9 @@ def war_table():
 		p.box((x, 0, top + 0.002), (0.012, span, 0.004), "accent")
 		p.box((0, x, top + 0.002), (span, 0.012, 0.004), "accent")
 	p.cyl((0, 0, top + 0.03), 0.5, 0.06, "kick", 32)
-	p.cyl((0, 0, top + 0.18), 0.42, 0.24, "accent", 32)
+	p.cyl((0, 0, top + 0.18), 0.42, 0.24, "beam", 32)
+	p.cyl((0, 0, top + 0.26), 0.425, 0.015, "accent", 32)
+	p.cyl((0, 0, top + 0.303), 0.3, 0.006, "accent", 32)
 	# The globe: meridians and parallels, each of straight members.
 	gz, gr, seg, t = top + 1.0, 0.7, 24, 0.012
 	for m in range(6):

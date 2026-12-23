@@ -161,6 +161,8 @@ var bench_scale := 1.4
 ## Long guns on the armory's back wall hang bigger still, so they read from
 ## the way in.
 var rack_gun_scale := 2.1
+## And a heavy on its wall panel, so it stays within it.
+var heavy_scale := 1.2
 ## The shell: floor plates, ceiling beams and wall ribs are this far apart.
 var plate_size := 2.0
 var beam_spacing := 3.0
@@ -995,11 +997,28 @@ func _build_static() -> void:
 	_build_range()
 	_build_course()
 	_build_door()
+	_merge_static(before)
 	for child in get_children():
 		if not before.has(child):
 			_static_nodes.append(child)
 	if wall_mirror != null:
 		wall_mirror.position = mirror_at()
+
+
+## Draws the hub's and the range's still, unnamed pieces (seams, ribs,
+## beams, lines) as one mesh a material, whatever was there `before` left
+## alone. View only.
+func _merge_static(before: Dictionary) -> void:
+	if not Look.enabled:
+		return
+	var shell := Node3D.new()
+	shell.name = "ShellPieces"
+	for child in get_children():
+		if not before.has(child) and child is MeshInstance3D and str(child.name).begins_with("@"):
+			remove_child(child)
+			shell.add_child(child)
+	add_child(shell)
+	Look.merge_pieces(shell, false, true)
 
 
 ## After the rooms are built again: a player left standing where no room is
@@ -2040,7 +2059,7 @@ func _build_room() -> void:
 	_build_corridor()
 	_build_deploy_area()
 	var ambient := Color(0.62, 0.66, 0.7) if hub_shape() in ["courtyard", "atrium", "hangar", "cliff"] else Color(0.56, 0.6, 0.66)
-	Look.interior(self, ambient, 1.3)
+	Look.interior(self, ambient, 1.6)
 
 
 ## A rectangular hub (the hall, the spine, the courtyard): its side walls
@@ -2079,7 +2098,7 @@ func _build_rect() -> void:
 	if hub_shape() == "cliff":
 		_build_cliff_front()
 	else:
-		_wall_run(Vector3(0, 0, z * 0.5 + 0.25), Vector3(1, 0, 0), x + 1.0, front, door.y, Vector3.FORWARD)
+		_wall_run(Vector3(0, 0, z * 0.5 + 0.25), Vector3(1, 0, 0), x + 1.0, front, door.y, Vector3.FORWARD, 0.0, front_clear())
 	var lamps: Array[Vector3] = []
 	match hub_shape():
 		"cliff":
@@ -2100,9 +2119,15 @@ func _build_rect() -> void:
 			lamps.assign([Vector3(-6, 4.8, -4), Vector3(6, 4.8, -4), Vector3(-6, 4.8, 5), Vector3(6, 4.8, 5), Vector3(0, 4.8, 0.5)])
 	if Look.enabled:
 		for at in lamps:
-			var light := Look.lamp(_lit(Color(1.0, 0.9, 0.76)), 3.2, 16.0)
+			var light := Look.lamp(_lit(Color(1.0, 0.93, 0.84)), 4.4, 16.0)
 			light.position = at
 			add_child(light)
+
+
+## What stands on the hub's front wall, as `_trim` wants it: the way out
+## with its name over it, and the wall mirror.
+func front_clear() -> Array[Vector2]:
+	return [_span(0.0, 2.8), _span(mirror_at().x, 1.6)]
 
 
 ## The cliffside's glazed front wall: solid in the middle round the way
@@ -2491,10 +2516,10 @@ func _rail(a: Vector3, b: Vector3, pieces: Node3D) -> void:
 ## `Look.base_kit`) at `where` under `parent` (the target if null), its
 ## surfaces in the finish being built in, and hides the greybox it stands
 ## for. False where `Look` is off or the kit has no such piece.
-func _kit_piece(file: String, where: Transform3D, greybox: Node3D, parent: Node3D = null) -> bool:
+func _kit_piece(file: String, where: Transform3D, greybox: Node3D, parent: Node3D = null, looks := {}) -> bool:
 	if not Look.enabled:
 		return false
-	var piece := Look.base_kit(file, _kit_surfaces())
+	var piece := Look.base_kit(file, _kit_surfaces().merged(looks, true))
 	if piece == null:
 		return false
 	if greybox != null:
@@ -2508,6 +2533,13 @@ func _kit_piece(file: String, where: Transform3D, greybox: Node3D, parent: Node3
 		piece.transform = where
 		(parent if parent != null else _target()).add_child(piece)
 	return true
+
+
+## The kit's plain lit surface turned down to `share`, for a large lit face,
+## which at full strength is a white blot with no shape (`_kit_piece`).
+func _soft_glow(share: float) -> Dictionary:
+	var glow: Color = _finish_look()["glow"]
+	return {"glow": Color(glow.r * share, glow.g * share, glow.b * share)}
 
 
 ## The base kit's surfaces by the names its models give them, in the finish
@@ -2638,7 +2670,7 @@ func _poly_slab(points: PackedVector2Array, y: float, up: bool, material: Materi
 ## with the wall carried on over it. `top` cuts it short of the ceiling
 ## (the atrium's walls are built in two bands, one a floor); `centre.y` is
 ## where it stands.
-func _wall_run(centre: Vector3, along: Vector3, length: float, gaps: Array, high: float, inward: Vector3, top := 0.0) -> void:
+func _wall_run(centre: Vector3, along: Vector3, length: float, gaps: Array, high: float, inward: Vector3, top := 0.0, clear: Array[Vector2] = []) -> void:
 	var y := top if top > 0.0 else room_size.y
 	var cuts: Array = gaps.duplicate()
 	cuts.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
@@ -2648,7 +2680,7 @@ func _wall_run(centre: Vector3, along: Vector3, length: float, gaps: Array, high
 		var to := minf(gap.x - gap.y * 0.5, length * 0.5)
 		if to - from > 0.01:
 			var mid := centre + along * ((from + to) * 0.5)
-			_wall(along.abs() * (to - from) + thick + Vector3(0, y, 0), mid + Vector3(0, y * 0.5, 0), inward)
+			_wall(along.abs() * (to - from) + thick + Vector3(0, y, 0), mid + Vector3(0, y * 0.5, 0), inward, clear)
 		if gap.y > 0.0:
 			var over := centre + along * gap.x
 			_wall(along.abs() * gap.y + thick + Vector3(0, y - high, 0), over + Vector3(0, (y + high) * 0.5, 0), Vector3.ZERO)
@@ -2721,21 +2753,22 @@ func _cliff_corridor_walls(start: float, length: float) -> void:
 
 
 ## A small name plate over a doorway, on the hub's side: a dark plate with a
-## lit edge in `color` along its top and the name on it. The one sign a room
+## lit edge in `color` along its foot and the name on it. The one sign a room
 ## has. `where` is the doorway's middle on the floor, local +Z toward the
 ## reader.
 func _name_plate(text: String, where: Transform3D, color: Color, high: float) -> Node3D:
 	var plate := Node3D.new()
 	plate.name = "Plate_%s" % text.to_pascal_case()
 	# `where` is on the wall's far face: the plate stands just off its near one.
-	plate.transform = where * Transform3D(Basis.IDENTITY, Vector3(0, high + 0.42, 0.53))
-	var width := 0.32 + 0.17 * float(text.length())
-	plate.add_child(_part(Vector3(width, 0.36, 0.04), Vector3.ZERO, Color(0.08, 0.085, 0.095)))
-	plate.add_child(_part(Vector3(width, 0.025, 0.05), Vector3(0, 0.17, 0.005), color, true))
-	var label := _label(text.to_upper(), color.lightened(0.25), 0.2)
+	plate.transform = where * Transform3D(Basis.IDENTITY, Vector3(0, high + 0.52, 0.54))
+	var width := maxf(1.6, 0.6 + 0.24 * float(text.length()))
+	plate.add_child(_part(Vector3(width + 0.06, 0.56, 0.04), Vector3(0, 0, -0.01), Color(0.2, 0.21, 0.23)))
+	plate.add_child(_part(Vector3(width, 0.5, 0.05), Vector3.ZERO, Color(0.045, 0.05, 0.058)))
+	plate.add_child(_part(Vector3(width, 0.03, 0.055), Vector3(0, -0.235, 0.003), color, true))
+	var label := _label(text.to_upper(), color.lightened(0.35), 0.32)
 	label.name = "Name"
 	label.outline_size = 0
-	label.position = Vector3(0, -0.01, 0.025)
+	label.position = Vector3(0, 0.015, 0.03)
 	plate.add_child(label)
 	return plate
 
@@ -2777,6 +2810,9 @@ func _build_rooms() -> void:
 				_furnish_ops()
 			var style:
 				_furnish_style(room, style)
+		if Look.enabled:
+			# The shell's seams, ribs, beams and lines: one draw a material.
+			Look.merge_pieces(node, true, true)
 		_into = null
 		_finish = area_finish(BasePlan.HUB)
 		var plate_at := socket_transform(socket)
@@ -2802,9 +2838,10 @@ func _build_shell(room: String) -> void:
 	_floor(Vector2(w, depth + 0.5), mid + Vector3(0, 0, 0.25))
 	_ceiling(Vector2(w, depth), mid, y)
 	for side: float in [-1.0, 1.0]:
-		_wall(Vector3(0.25, y, depth + 0.5), Vector3(side * (w * 0.5 + 0.125), y * 0.5, mid.z), Vector3(-side, 0, 0))
+		_wall(Vector3(0.25, y, depth + 0.5), Vector3(side * (w * 0.5 + 0.125), y * 0.5, mid.z), Vector3(-side, 0, 0),
+				wall_clear(room, "left" if side < 0.0 else "right"))
 	if room_open(room):
-		_wall(Vector3(w, y, 0.5), Vector3(0, y * 0.5, -depth - 0.25), Vector3.BACK)
+		_wall(Vector3(w, y, 0.5), Vector3(0, y * 0.5, -depth - 0.25), Vector3.BACK, wall_clear(room, "back"))
 	else:
 		var seal := _box(Vector3(w, y, 0.5), Vector3(0, y * 0.5, -depth - 0.25), _shell("seal"))
 		seal.name = "SealedWall"
@@ -2815,11 +2852,43 @@ func _build_shell(room: String) -> void:
 	var piece := (w - room_door.x) * 0.5
 	for side: float in [-1.0, 1.0]:
 		_trim(Vector3(piece, y, 0.5), Vector3(side * (room_door.x * 0.5 + piece * 0.5), y * 0.5, 0.25), Vector3.FORWARD)
+	_cove(room, w, y, depth)
+	_door_edge(room)
 	if Look.enabled:
 		for at_z: float in ([-depth * 0.3, -depth * 0.75] if room_open(room) else [-depth * 0.5]):
-			var light := Look.lamp(_lit(Color(1.0, 0.92, 0.8)), 2.8, 9.0)
+			var light := Look.lamp(_lit(Color(1.0, 0.94, 0.86)), room_lamp, 10.0)
 			light.position = Vector3(0, y - 1.3, at_z)
 			_target().add_child(light)
+
+
+## How bright a room's two lamps are.
+var room_lamp := 4.2
+
+
+## A thin line of light in the room's colour under the rail at the top of
+## its walls, so each room has its own light at a glance.
+func _cove(room: String, w: float, y: float, depth: float) -> void:
+	var color: Color = (ROOM_COLORS.get(room, Color.WHITE) as Color).darkened(0.25)
+	var high := y - 0.4
+	for side: float in [-1.0, 1.0]:
+		_target().add_child(_part(Vector3(0.03, 0.03, depth), Vector3(side * (w * 0.5 - 0.075), high, -depth * 0.5), color, true))
+	_target().add_child(_part(Vector3(w - 0.15, 0.03, 0.03), Vector3(0, high, -depth + 0.075), color, true))
+	for side: float in [-1.0, 1.0]:
+		var piece := (w - room_door.x) * 0.5
+		_target().add_child(_part(Vector3(piece, 0.03, 0.03), Vector3(side * (room_door.x * 0.5 + piece * 0.5), high, -0.075), color, true))
+
+
+## A room's way in from the hub, in its own space: a dark threshold across
+## the floor and a line of light in its colour round the inside of the
+## opening.
+func _door_edge(room: String) -> void:
+	var color: Color = ROOM_COLORS.get(room, Color.WHITE)
+	var wide := room_door.x
+	var high := room_door.y
+	_target().add_child(_part(Vector3(wide, 0.012, 0.56), Vector3(0, 0.008, 0.25), _finish_look()["kick"]))
+	for side: float in [-1.0, 1.0]:
+		_target().add_child(_part(Vector3(0.02, high, 0.05), Vector3(side * (wide * 0.5 - 0.01), high * 0.5, 0.25), color, true))
+	_target().add_child(_part(Vector3(wide, 0.02, 0.05), Vector3(0, high - 0.01, 0.25), color, true))
 
 
 ## The armory's rack (its free style): each weapon on its own pegboard
@@ -2862,8 +2931,8 @@ func _section_header(kind: String, style: String) -> void:
 	var reach: Vector3 = SECTION_REACH.get(kind, Vector3(1.0, 0.6, 0.3))
 	var lift := reach.y
 	var wide := high - low + reach.x
-	# On the wall behind the spots, just off it.
-	var at := middle - facing * (middle.dot(facing) - first.origin.dot(facing) + reach.z - 0.02)
+	# On the wall behind the spots, in front of its ribs.
+	var at := middle - facing * (middle.dot(facing) - first.origin.dot(facing) + reach.z - SIGN_OFF_WALL)
 	at.y = top + lift
 	var where := Transform3D(Basis(along, Vector3.UP, facing), at)
 	var board := Node3D.new()
@@ -2885,7 +2954,25 @@ func _section_header(kind: String, style: String) -> void:
 	title.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	title.position = Vector3(0, -0.005, 0.075)
 	board.add_child(title)
+	if RACK_BACKS.has(kind) and style == "rack":
+		# The one dark board the section's weapons hang on, from its sign
+		# down past its lowest spot, over the wall's ribs.
+		var low_y := INF
+		for i in count:
+			low_y = minf(low_y, style_room_spot(kind, i, style, whole).origin.y)
+		var foot := low_y - float(RACK_BACKS[kind])
+		var tall := at.y - 0.15 - foot
+		var backing := _part(Vector3(wide, tall, 0.1), where * Vector3(0, -0.15 - tall * 0.5, 0.05 - SIGN_OFF_WALL), Color(0.075, 0.08, 0.088))
+		backing.basis = where.basis
+		backing.name = "Backing_%s" % kind
+		_target().add_child(backing)
 
+
+## How far under its lowest spot's middle a rack section's board reaches.
+const RACK_BACKS := {"rack_guns": 0.66, "heavy_wall": 0.62, "rack_sidearms": 0.46, "rack_melee": 0.96}
+
+## How far a sign hung on a wall stands off it: clear of the ribs.
+const SIGN_OFF_WALL := 0.085
 
 ## How far a section's sign reaches past its outer spots' middles (one
 ## display's width), how far over the top spot's middle it hangs, and how
@@ -3276,8 +3363,17 @@ func _build_war_table(where: Transform3D, style: String) -> void:
 		briefing_header.outline_size = 0
 		briefing_header.pixel_size = 0.13 / 64.0
 		briefing_header.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		briefing_header.position = Vector3(0, WAR_TABLE_TOP + 0.03, WAR_TABLE_RADIUS - 0.12)
-		briefing_header.rotation.x = -0.5
+		briefing_header.position = Vector3(0, WAR_TABLE_TOP + 0.1, WAR_TABLE_RADIUS - 0.18)
+		briefing_header.rotation.x = -0.35
+		# On dark glass of its own, as big as what it says (`_fit_header`):
+		# over the table's lit grid alone it could not be read.
+		var glass := Node3D.new()
+		glass.name = "HeaderPlate"
+		glass.transform = briefing_header.transform
+		glass.add_child(_part(Vector3.ONE, Vector3.ZERO, Color(0.02, 0.03, 0.04)))
+		glass.add_child(_part(Vector3.ONE, Vector3.ZERO, Color(1.0, 0.72, 0.35), true))
+		node.add_child(glass)
+		_fit_header()
 		return
 	var body := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -3292,6 +3388,24 @@ func _build_war_table(where: Transform3D, style: String) -> void:
 		node.add_child(_part(Vector3(0.02, 0.025, size.y - 0.3), Vector3(-size.x * 0.4 + size.x * 0.2 * k, WAR_TABLE_TOP + 0.02, 0), map, true))
 	for k in 3:
 		node.add_child(_part(Vector3(size.x - 0.3, 0.025, 0.02), Vector3(0, WAR_TABLE_TOP + 0.02, -size.y * 0.3 + size.y * 0.3 * k), map, true))
+
+
+## Sizes the round war table's dark plate to its line (`briefing_header`).
+func _fit_header() -> void:
+	var plate := briefing_header.get_parent().get_node_or_null("HeaderPlate") if briefing_header != null else null
+	if plate == null:
+		return
+	var lines := briefing_header.text.split("\n")
+	var longest := 12
+	for line in lines:
+		longest = maxi(longest, line.length())
+	var size := Vector2(0.24 + 0.068 * float(longest), 0.08 + 0.165 * float(lines.size()))
+	var back := plate.get_child(0) as Node3D
+	back.scale = Vector3(size.x, size.y, 0.02)
+	back.position = Vector3(0, size.y * 0.5 - 0.04, -0.02)
+	var edge := plate.get_child(1) as Node3D
+	edge.scale = Vector3(size.x, 0.014, 0.026)
+	edge.position = Vector3(0, -0.04, -0.018)
 
 
 ## The war table's top in `style`: the theatre's is smaller, at the front;
@@ -3417,8 +3531,9 @@ func _build_board_screens(node: Node3D, ids: Array[String]) -> void:
 		bar.name = "Status"
 		screen.add_child(bar)
 		board_bars[ids[i]] = bar
-		var label := _label("", Color(0.85, 0.92, 1.0), 0.15)
+		var label := _label("", Color(0.85, 0.92, 1.0), clampf(face.x * 0.088, 0.085, 0.14))
 		label.name = "World_%s" % ids[i]
+		label.set_meta("narrow", true)
 		label.outline_size = 0
 		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3567,13 +3682,18 @@ func _tick_briefing(delta: float) -> void:
 ## what it says changed.
 func _refresh_briefing() -> void:
 	if briefing_header != null and is_instance_valid(briefing_header):
-		_set_text(briefing_header, briefing_header_text())
+		if _set_text(briefing_header, briefing_header_text()):
+			_fit_header()
 	var online := not world_status.is_empty()
 	for id: String in board_cells:
 		var cell: Variant = board_cells[id]
 		if cell != null and is_instance_valid(cell):
 			var entry: Variant = world_status.get(id, {})
-			_set_text(cell, board_text(id, entry if typeof(entry) == TYPE_DICTIONARY else {}, online))
+			var says := board_text(id, entry if typeof(entry) == TYPE_DICTIONARY else {}, online)
+			if (cell as Label3D).has_meta("narrow"):
+				# A screen of its own is too narrow for two facts a line.
+				says = says.replace("  ·  ", "\n")
+			_set_text(cell, says)
 			var war := float((entry as Dictionary).get("war", 0.0)) if typeof(entry) == TYPE_DICTIONARY else 0.0
 			# Pale while a world is quiet, toward red as its war heats up,
 			# the same as the plaza's gate signs.
@@ -3594,9 +3714,11 @@ static func _tint_bar(bar: MeshInstance3D, war: float) -> void:
 		mat.emission = color
 
 
-static func _set_text(label: Label3D, text: String) -> void:
-	if label.text != text:
-		label.text = text
+static func _set_text(label: Label3D, text: String) -> bool:
+	if label.text == text:
+		return false
+	label.text = text
+	return true
 
 
 # --- The lounge (DESIGN.md "The lounge") ----------------------------------------
@@ -4084,10 +4206,10 @@ func _lounge_window(width: float, high: float, sill: float, x: float) -> void:
 
 
 ## A see-through pane `size` big centred on `at`: a case's glass.
-func _glass(size: Vector3, at: Vector3) -> MeshInstance3D:
+func _glass(size: Vector3, at: Vector3, clear := 0.12) -> MeshInstance3D:
 	var pane := _part(size, at, Color(0.7, 0.85, 0.95))
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.7, 0.85, 0.95, 0.12)
+	mat.albedo_color = Color(0.7, 0.85, 0.95, clear)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.05
 	mat.metallic_specular = 0.9
@@ -4168,11 +4290,11 @@ func _furnish_gear() -> void:
 				(child as MeshInstance3D).visible = false
 	var counter := _box(Vector3(1.6, CHIP_TOP, 4.4), CHIP_CASE + Vector3(0, CHIP_TOP * 0.5, 0), _shell("seal"))
 	counter.name = "ChipCounter"
-	if _kit_piece("gear_chip_case", Transform3D(Basis.IDENTITY, CHIP_CASE), null):
+	if _kit_piece("gear_chip_case", Transform3D(Basis.IDENTITY, CHIP_CASE), null, null, _soft_glow(0.4)):
 		for child in counter.get_children():
 			if child is MeshInstance3D:
 				(child as MeshInstance3D).visible = false
-	var hood := _glass(Vector3(1.5, 0.72, 4.3), CHIP_CASE + Vector3(0, CHIP_TOP + 0.37, 0))
+	var hood := _glass(Vector3(1.5, 0.72, 4.3), CHIP_CASE + Vector3(0, CHIP_TOP + 0.37, 0), 0.04)
 	hood.name = "ChipGlass"
 	_target().add_child(hood)
 	for i in BaseLayout.spots("armor_stand", upgrades):
@@ -4221,6 +4343,9 @@ func _furnish_stores() -> void:
 	if not room_open("stores"):
 		if BaseLayout.spots("supplies", upgrades) > 0:
 			_shelf(Vector3(0, STORAGE_ROWS["supplies"], back + 0.45), 3.0, false)
+			# A solid cupboard under it, so you bump into it like all the rest.
+			var cupboard := _box(Vector3(2.9, 0.58, 0.5), Vector3(0, 0.29, back + 0.45), _shell("seal"))
+			cupboard.name = "Cupboard"
 		for side: float in [-1.0, 1.0]:
 			_target().add_child(_part(Vector3(0.08, 1.5, 0.6), Vector3(side * 1.55, 0.75, back + 0.45), steel))
 		return
@@ -4273,7 +4398,7 @@ func _build_rack(side: float, shown: int, per_row: int) -> void:
 	for n in RACK_BAYS + 1:
 		var z := -length * 0.5 + RACK_BAY * float(n)
 		frame.add_child(_part(Vector3(0.08, 3.2, 0.09), Vector3(-side * (RACK_DEEP * 0.5 - 0.06), 1.6 - 0.325, z), hazard))
-	if _kit_piece("stores_rack", _spot(Vector3(side * socket_size.x * 0.5, 0, RACK_MID_Z), -side * PI / 2.0), body):
+	if _kit_piece("stores_rack", _spot(Vector3(side * socket_size.x * 0.5, 0, RACK_MID_Z), -side * PI / 2.0), body, null, _soft_glow(0.35)):
 		frame.visible = false
 	if not Look.enabled:
 		return
@@ -4282,7 +4407,7 @@ func _build_rack(side: float, shown: int, per_row: int) -> void:
 			if col < per_row and row * per_row + col < shown:
 				continue
 			var cell := rack_cell(side, col, row)
-			_kit_piece("stores_rack_crates", Transform3D(cell.basis, cell.origin - Vector3(0, 0.31, 0)), null)
+			_kit_piece("stores_rack_crates", Transform3D(cell.basis, cell.origin - Vector3(0, 0.31, 0)), null, null, _soft_glow(0.35))
 
 
 ## One shelf: a steel board with a lit lip, `length` long, its top just under
@@ -4301,7 +4426,7 @@ func _shelf(at: Vector3, length: float, side_on: bool) -> void:
 ## shows mastery and records too until the room is whole, `MERGED`, and the
 ## wardrobe's mirror stand in it). Whole (Caleb's draft): the wardrobe's
 ## mirror booth on the left-hand wall with a lit plinth before the glass,
-## mastery's sign on the right-hand wall over its column and a warm lamp
+## mastery's sign on its column's cap and a warm lamp
 ## over the trader's counter. What you use (the counter, the trophy wall,
 ## the column) is each station's own (`_dress_ops_station`).
 func _furnish_ops() -> void:
@@ -4326,9 +4451,9 @@ func _furnish_ops() -> void:
 			(child as MeshInstance3D).visible = false
 	_wall_sign("WardrobeSign", str(STATIONS["wardrobe"]["title"]).to_upper(), 1.8,
 			_spot(Vector3(-wall + WARDROBE_BOOTH.x + 0.01, WARDROBE_BOOTH.z - 0.3, WARDROBE_Z), PI / 2.0), false)
-	# Mastery's sign high on the right-hand wall over its column.
+	# Mastery's sign stands on its column's cap, facing the room.
 	_wall_sign("MasterySign", str(STATIONS["mastery"]["title"]).get_slice(" ", 0).to_upper(), 2.4,
-			_spot(Vector3(wall - 0.01, MASTERY_HIGH + 0.6, MASTERY_COLUMN.z), -PI / 2.0), true)
+			_spot(Vector3(MASTERY_COLUMN.x - 0.42, MASTERY_HIGH + 0.15, MASTERY_COLUMN.z), -PI / 2.0), true)
 	if Look.enabled:
 		var lamp := Look.lamp(Color(1.0, 0.8, 0.6), 1.2, 5.0)
 		lamp.position = Vector3(0, 3.4, back + TRADER_BACK + TRADER_COUNTER.y + 1.4)
@@ -4430,20 +4555,8 @@ func _dress_ops_station(console: Station, id: String, color: Color) -> void:
 	console.add_child(screen)
 	console.screen = screen
 	if face != Vector2.ZERO:
-		var idle := _part(Vector3(face.x, face.y, 0.01), screen.position + Vector3(0, 0, -0.01), color.darkened(0.82), true)
-		idle.name = "Idle"
-		console.add_child(idle)
-		var sign := _label(station_title(id).to_upper(), color.lightened(0.3), 0.24)
-		sign.name = "IdleText"
-		sign.outline_size = 0
-		sign.position = screen.position + Vector3(0, 0.12, -0.003)
-		console.add_child(sign)
-		var hint := _label(str(STATIONS[id]["prompt"]), color.lightened(0.2), 0.1)
-		hint.name = "IdlePrompt"
-		hint.outline_size = 0
-		hint.position = screen.position + Vector3(0, -0.16, -0.003)
-		console.add_child(hint)
-	if _kit_piece(piece, Transform3D(Basis.IDENTITY, piece_at), null, console):
+		_idle_face(console, face, screen.position + Vector3(0, 0, -0.015), station_title(id), str(STATIONS[id]["prompt"]), color)
+	if _kit_piece(piece, Transform3D(Basis.IDENTITY, piece_at), null, console, _soft_glow(0.3)):
 		greybox.visible = false
 ## each parked vehicle's display, with a plate at its foot naming it
 ## (`_bay_plate`). Whole (Caleb's draft): the first bay on a lit turntable,
@@ -4466,7 +4579,7 @@ func _furnish_garage() -> void:
 	_target().add_child(table)
 	table.add_child(_cylinder(TURNTABLE_RADIUS, TURNTABLE_HIGH, Vector3(0, TURNTABLE_HIGH * 0.5, 0), dark))
 	table.add_child(_ring(TURNTABLE_RADIUS - 0.1, Vector3(0, TURNTABLE_HIGH + 0.002, 0), Color(0.92, 0.95, 1.0), 0.04))
-	if _kit_piece("garage_turntable", Transform3D.IDENTITY, null, table):
+	if _kit_piece("garage_turntable", Transform3D.IDENTITY, null, table, {"glow": Color(0.2, 0.22, 0.24)}):
 		for child in table.get_children():
 			if child is MeshInstance3D:
 				(child as MeshInstance3D).visible = false
@@ -4549,6 +4662,10 @@ func _bay_plate(display: Display) -> void:
 	title.rotation.x = -deg_to_rad(35.0)
 	title.position = Vector3(0, 0.7, 0.06)
 	plate.add_child(title)
+	if display.equipped:
+		var bar := _part(Vector3(0.6, 0.02, 0.01), Vector3(0, 0.55, 0.13), Color(1.0, 0.62, 0.22), true)
+		bar.rotation.x = -deg_to_rad(35.0)
+		plate.add_child(bar)
 
 
 ## The firing range: a long hall behind the back wall. Past the firing line
@@ -4864,38 +4981,43 @@ func _target() -> Node3D:
 ## trim the hub's "finish" upgrade runs round it.
 const FINISH_LOOKS := {
 	"steel": {
-		"floor": {"tint": Color(0.62, 0.64, 0.68), "grime": 0.3, "scale": 0.5, "metal": 0.1, "rough_mult": 1.5},
-		"ceiling": {"tint": Color(0.42, 0.44, 0.47), "grime": 0.2, "scale": 0.5, "metal": 0.1, "rough_mult": 1.4},
-		"seal": {"tint": Color(0.42, 0.43, 0.46), "grime": 0.3, "scale": 0.4, "metal": 0.15, "rough_mult": 1.3},
-		"wall": {"tint": Color(0.66, 0.69, 0.73), "grime": 0.15, "scale": 0.4, "metal": 0.15, "rough_mult": 1.3},
+		"floor": {"tint": Color(0.6, 0.62, 0.66), "grime": 0.3, "wear": 0.3, "scale": 0.5, "metal": 0.1, "rough_mult": 1.5},
+		"ceiling": {"tint": Color(0.42, 0.44, 0.47), "grime": 0.2, "wear": 0.2, "scale": 0.5, "metal": 0.1, "rough_mult": 1.4},
+		"seal": {"tint": Color(0.42, 0.43, 0.46), "grime": 0.3, "wear": 0.25, "scale": 0.4, "metal": 0.15, "rough_mult": 1.3},
+		"skirt": {"tint": Color(0.50, 0.52, 0.56), "grime": 0.3, "wear": 0.25, "scale": 0.4, "metal": 0.15, "rough_mult": 1.3},
+		"wall": {"tint": Color(0.88, 0.91, 0.95), "grime": 0.05, "wear": 0.2, "scale": 0.4, "metal": 0.15, "rough_mult": 1.3},
 		"seam": Color(0.14, 0.15, 0.17), "beam": Color(0.2, 0.21, 0.23), "rib": Color(0.3, 0.32, 0.35),
 		"kick": Color(0.18, 0.19, 0.21), "glow": Color(0.92, 0.95, 1.0), "lamp": null, "strip": null, "accent": Color(0.45, 0.9, 1.0)},
 	"gunmetal": {
-		"floor": {"tint": Color(0.26, 0.29, 0.33), "grime": 0.2, "scale": 0.5, "metal": 0.35, "rough_mult": 1.1},
-		"ceiling": {"tint": Color(0.17, 0.19, 0.22), "grime": 0.1, "scale": 0.5, "metal": 0.3, "rough_mult": 1.1},
-		"seal": {"tint": Color(0.2, 0.22, 0.26), "grime": 0.2, "scale": 0.4, "metal": 0.35, "rough_mult": 1.0},
-		"wall": {"tint": Color(0.32, 0.35, 0.4), "grime": 0.1, "scale": 0.4, "metal": 0.35, "rough_mult": 1.0},
+		"floor": {"tint": Color(0.26, 0.29, 0.33), "grime": 0.2, "wear": 0.3, "scale": 0.5, "metal": 0.35, "rough_mult": 1.1},
+		"ceiling": {"tint": Color(0.17, 0.19, 0.22), "grime": 0.1, "wear": 0.2, "scale": 0.5, "metal": 0.3, "rough_mult": 1.1},
+		"seal": {"tint": Color(0.2, 0.22, 0.26), "grime": 0.2, "wear": 0.25, "scale": 0.4, "metal": 0.35, "rough_mult": 1.0},
+		"skirt": {"tint": Color(0.20, 0.22, 0.26), "grime": 0.2, "wear": 0.25, "scale": 0.4, "metal": 0.35, "rough_mult": 1.0},
+		"wall": {"tint": Color(0.32, 0.35, 0.4), "grime": 0.1, "wear": 0.2, "scale": 0.4, "metal": 0.35, "rough_mult": 1.0},
 		"seam": Color(0.07, 0.08, 0.1), "beam": Color(0.11, 0.12, 0.14), "rib": Color(0.16, 0.18, 0.21),
 		"kick": Color(0.09, 0.1, 0.12), "glow": Color(0.62, 0.84, 1.0), "lamp": Color(0.72, 0.86, 1.0), "strip": null, "accent": Color(0.45, 0.8, 1.0)},
 	"ceramic": {
-		"floor": {"tint": Color(0.8, 0.81, 0.82), "grime": 0.05, "scale": 0.5, "metal": 0.0, "rough_mult": 0.9},
-		"ceiling": {"tint": Color(0.86, 0.87, 0.88), "grime": 0.0, "scale": 0.5, "metal": 0.0, "rough_mult": 1.0},
-		"seal": {"tint": Color(0.7, 0.72, 0.74), "grime": 0.05, "scale": 0.4, "metal": 0.0, "rough_mult": 0.9},
-		"wall": {"tint": Color(0.92, 0.93, 0.94), "grime": 0.0, "scale": 0.4, "metal": 0.0, "rough_mult": 0.9},
+		"floor": {"tint": Color(0.8, 0.81, 0.82), "grime": 0.05, "wear": 0.3, "scale": 0.5, "metal": 0.0, "rough_mult": 0.9},
+		"ceiling": {"tint": Color(0.86, 0.87, 0.88), "grime": 0.0, "wear": 0.2, "scale": 0.5, "metal": 0.0, "rough_mult": 1.0},
+		"seal": {"tint": Color(0.7, 0.72, 0.74), "grime": 0.05, "wear": 0.25, "scale": 0.4, "metal": 0.0, "rough_mult": 0.9},
+		"skirt": {"tint": Color(0.70, 0.72, 0.74), "grime": 0.05, "wear": 0.25, "scale": 0.4, "metal": 0.0, "rough_mult": 0.9},
+		"wall": {"tint": Color(0.92, 0.93, 0.94), "grime": 0.0, "wear": 0.2, "scale": 0.4, "metal": 0.0, "rough_mult": 0.9},
 		"seam": Color(0.4, 0.42, 0.45), "beam": Color(0.7, 0.72, 0.74), "rib": Color(0.6, 0.63, 0.66),
 		"kick": Color(0.36, 0.38, 0.41), "glow": Color(0.97, 0.99, 1.0), "lamp": Color(0.95, 0.98, 1.0), "strip": null, "accent": Color(0.45, 0.9, 1.0)},
 	"brass": {
-		"floor": {"tint": Color(0.42, 0.37, 0.31), "grime": 0.3, "scale": 0.5, "metal": 0.25, "rough_mult": 1.3},
-		"ceiling": {"tint": Color(0.3, 0.27, 0.23), "grime": 0.2, "scale": 0.5, "metal": 0.2, "rough_mult": 1.3},
-		"seal": {"tint": Color(0.36, 0.32, 0.27), "grime": 0.3, "scale": 0.4, "metal": 0.25, "rough_mult": 1.2},
-		"wall": {"tint": Color(0.53, 0.48, 0.41), "grime": 0.2, "scale": 0.4, "metal": 0.25, "rough_mult": 1.2},
+		"floor": {"tint": Color(0.42, 0.37, 0.31), "grime": 0.3, "wear": 0.3, "scale": 0.5, "metal": 0.25, "rough_mult": 1.3},
+		"ceiling": {"tint": Color(0.3, 0.27, 0.23), "grime": 0.2, "wear": 0.2, "scale": 0.5, "metal": 0.2, "rough_mult": 1.3},
+		"seal": {"tint": Color(0.36, 0.32, 0.27), "grime": 0.3, "wear": 0.25, "scale": 0.4, "metal": 0.25, "rough_mult": 1.2},
+		"skirt": {"tint": Color(0.36, 0.32, 0.27), "grime": 0.3, "wear": 0.25, "scale": 0.4, "metal": 0.25, "rough_mult": 1.2},
+		"wall": {"tint": Color(0.53, 0.48, 0.41), "grime": 0.2, "wear": 0.2, "scale": 0.4, "metal": 0.25, "rough_mult": 1.2},
 		"seam": Color(0.2, 0.16, 0.11), "beam": Color(0.24, 0.2, 0.15), "rib": Color(0.72, 0.55, 0.27),
 		"kick": Color(0.55, 0.41, 0.2), "glow": Color(1.0, 0.88, 0.68), "lamp": Color(1.0, 0.82, 0.58), "strip": null, "accent": Color(1.0, 0.72, 0.35)},
 	"blackout": {
-		"floor": {"tint": Color(0.11, 0.11, 0.12), "grime": 0.1, "scale": 0.5, "metal": 0.05, "rough_mult": 1.6},
-		"ceiling": {"tint": Color(0.08, 0.08, 0.09), "grime": 0.0, "scale": 0.5, "metal": 0.05, "rough_mult": 1.6},
-		"seal": {"tint": Color(0.1, 0.1, 0.11), "grime": 0.1, "scale": 0.4, "metal": 0.05, "rough_mult": 1.5},
-		"wall": {"tint": Color(0.14, 0.14, 0.15), "grime": 0.05, "scale": 0.4, "metal": 0.05, "rough_mult": 1.5},
+		"floor": {"tint": Color(0.11, 0.11, 0.12), "grime": 0.1, "wear": 0.3, "scale": 0.5, "metal": 0.05, "rough_mult": 1.6},
+		"ceiling": {"tint": Color(0.08, 0.08, 0.09), "grime": 0.0, "wear": 0.2, "scale": 0.5, "metal": 0.05, "rough_mult": 1.6},
+		"seal": {"tint": Color(0.1, 0.1, 0.11), "grime": 0.1, "wear": 0.25, "scale": 0.4, "metal": 0.05, "rough_mult": 1.5},
+		"skirt": {"tint": Color(0.10, 0.10, 0.11), "grime": 0.1, "wear": 0.25, "scale": 0.4, "metal": 0.05, "rough_mult": 1.5},
+		"wall": {"tint": Color(0.14, 0.14, 0.15), "grime": 0.05, "wear": 0.2, "scale": 0.4, "metal": 0.05, "rough_mult": 1.5},
 		"seam": Color(0.04, 0.04, 0.05), "beam": Color(0.06, 0.06, 0.07), "rib": Color(0.08, 0.08, 0.09),
 		"kick": Color(1.0, 0.32, 0.48), "glow": Color(1.0, 0.55, 0.66), "lamp": Color(1.0, 0.78, 0.84), "strip": Color(1.0, 0.32, 0.48), "accent": Color(1.0, 0.35, 0.5)},
 }
@@ -4963,17 +5085,21 @@ func _ceiling(size: Vector2, at: Vector3, height: float) -> void:
 ## A wall: a box like `_box`, panelled on the face toward `inward` (a unit
 ## axis, or zero for a wall that shows no face) with ribs every
 ## `rib_spacing` metres, a kick plate at the floor and a rail at the top.
-func _wall(size: Vector3, at: Vector3, inward: Vector3) -> void:
+## `clear` keeps the ribs out of what stands on the wall (`_trim`).
+func _wall(size: Vector3, at: Vector3, inward: Vector3, clear: Array[Vector2] = []) -> void:
 	_box(size, at, _shell("wall"))
-	_trim(size, at, inward)
+	_trim(size, at, inward, clear)
 
 
 ## The panelling `_wall` puts on a wall `size` big centred on `at`, on its
 ## face toward `inward`, without the wall itself: for a face of a wall built
 ## by someone else (the hub's wall seen from a room). Every part stands a
 ## little off the face, and the ribs further than the kick plate and rail,
-## so no two faces share a plane.
-func _trim(size: Vector3, at: Vector3, inward: Vector3) -> void:
+## so no two faces share a plane. A darker wainscot runs along its foot.
+## `clear` are the spans of the wall (from, to along it, x or z in the space
+## it is built in) that a window, a door or furniture takes up: no rib runs
+## there, so none cuts through what stands on the wall.
+func _trim(size: Vector3, at: Vector3, inward: Vector3, clear: Array[Vector2] = []) -> void:
 	if inward == Vector3.ZERO:
 		return
 	var along_x := absf(inward.z) > 0.5
@@ -4988,6 +5114,11 @@ func _trim(size: Vector3, at: Vector3, inward: Vector3) -> void:
 		return Vector3(long, high, thick) if along_x else Vector3(thick, high, long)
 	_target().add_child(_part(span.call(length, 0.25 if strip == null else 0.06, 0.06), face + inward * 0.03 + Vector3(0, bottom + (0.125 if strip == null else 0.2) - at.y, 0), kick, strip != null))
 	_target().add_child(_part(span.call(length, 0.12, 0.06), face + inward * 0.03 + Vector3(0, bottom + size.y - 0.3 - at.y, 0), rib))
+	if size.y > WAINSCOT + 1.0 and length > 0.5:
+		var skirt := _part(span.call(length, WAINSCOT, 0.02), face + inward * 0.01 + Vector3(0, bottom + WAINSCOT * 0.5 - at.y, 0), rib)
+		skirt.material_override = _shell("skirt")
+		_target().add_child(skirt)
+		_target().add_child(_part(span.call(length, 0.03, 0.04), face + inward * 0.02 + Vector3(0, bottom + WAINSCOT - at.y, 0), rib))
 	var count := int(floor(length / rib_spacing))
 	if count < 1:
 		return
@@ -4995,7 +5126,56 @@ func _trim(size: Vector3, at: Vector3, inward: Vector3) -> void:
 	for i in range(1, count + 1):
 		var offset := -length * 0.5 + gap * i
 		var rib_at := face + inward * 0.04 + (Vector3(offset, 0, 0) if along_x else Vector3(0, 0, offset))
-		_target().add_child(_part(span.call(0.16, size.y - 0.4, 0.08), rib_at + Vector3(0, 0.05, 0), rib))
+		if not rib_clear((at.x if along_x else at.z) + offset, clear):
+			_target().add_child(_part(span.call(0.16, size.y - 0.4, 0.08), rib_at + Vector3(0, 0.05, 0), rib))
+
+
+## True where a rib `along` a wall would run into one of its `clear` spans.
+static func rib_clear(along: float, clear: Array[Vector2]) -> bool:
+	for span in clear:
+		if along > span.x - 0.1 and along < span.y + 0.1:
+			return true
+	return false
+
+
+## How high the darker band along a wall's foot is (`_trim`).
+const WAINSCOT := 1.1
+
+
+## What takes up a room's `wall` ("back", "left", "right") in its whole,
+## free style, as `_trim` wants it: x along the back wall and z along the
+## sides, in the room's space.
+func wall_clear(room: String, wall: String) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if not room_open(room):
+		return out
+	match [room_style(room), wall]:
+		["bays", "back"]:
+			out.append(_span(0.0, DOOR_WIDE + 0.6))
+		["bays", "left"]:
+			out.append(_span(TOOL_WALL.z, 2.7))
+		["stands", "back"]:
+			out.append(_span(-0.4, 7.8))
+		["stands", "left"]:
+			out.append(_span(CUBBY.z, CUBBY_CELL.x * 3.0 + 0.2))
+		["consoles", "back"]:
+			out.append(_span(0.0, TRADER_COUNTER.x + 0.4))
+		["consoles", "left"]:
+			out.append(_span(RECORDS_Z, RECORDS_WALL.x + 0.2))
+			out.append(_span(WARDROBE_Z, WARDROBE_BOOTH.y))
+		["den", "back"]:
+			out.append(_span(0.0, DEN_WINDOW.x + 0.4))
+		["den", "left"]:
+			out.append(_span(DEN_BAR_Z, DEN_BAR_COUNTER.z))
+		["den", "right"]:
+			out.append(_span(DEN_SHELVES_Z, 2.4))
+			out.append(_span(DEN_SCREEN_Z, DEN_SCREEN.x + 0.2))
+	return out
+
+
+## The span `wide` round `middle`, as (from, to).
+static func _span(middle: float, wide: float) -> Vector2:
+	return Vector2(middle - wide * 0.5, middle + wide * 0.5)
 
 
 ## Where each ready pad's middle is, in the base's space: a row before the
@@ -5319,7 +5499,44 @@ func _build_deploy_area() -> void:
 	var mid_x := (span.x + span.y) * 0.5
 	var width := span.y - span.x
 	add_child(_part(Vector3(width, 0.012, DEPLOY_DEPTH), Vector3(mid_x, 0.006, wall_z - DEPLOY_DEPTH * 0.5), Color(0.2, 0.21, 0.23)))
-	add_child(_part(Vector3(width, 0.014, 0.05), Vector3(mid_x, 0.007, wall_z - DEPLOY_DEPTH), Color(0.3, 0.31, 0.33)))
+	# A lit line round it with heavier corners, so it reads as a marked bay.
+	var line := (_finish_look()["accent"] as Color).darkened(0.35)
+	var from := Vector2(span.x + 0.12, wall_z - DEPLOY_DEPTH + 0.12)
+	var to := Vector2(span.y - 0.12, wall_z - 0.35)
+	for at_z: float in [from.y, to.y]:
+		add_child(_part(Vector3(to.x - from.x, 0.024, 0.04), Vector3(mid_x, 0.012, at_z), line, true))
+	for at_x: float in [from.x, to.x]:
+		add_child(_part(Vector3(0.04, 0.024, to.y - from.y), Vector3(at_x, 0.012, (from.y + to.y) * 0.5), line, true))
+	var arm := minf(0.7, width * 0.2)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var corner := Vector3(from.x if sx < 0.0 else to.x, 0.01, from.y if sz < 0.0 else to.y)
+			add_child(_part(Vector3(arm, 0.018, 0.09), corner - Vector3(sx * arm * 0.5, 0, 0), line, true))
+			add_child(_part(Vector3(0.09, 0.018, arm), corner - Vector3(0, 0, sz * arm * 0.5), line, true))
+	_build_plan_inlay()
+
+
+## The flat dark ring set in the hub's floor round the plan table, lit along
+## both its edges, in the shapes that have no such ring of their own.
+func _build_plan_inlay() -> void:
+	if hub_shape() in ["ring", "courtyard", "spine"]:
+		return
+	var inlay := Node3D.new()
+	inlay.name = "PlanInlay"
+	inlay.position = PLAN_AT
+	add_child(inlay)
+	var disc := _cylinder(PLAN_INLAY, 0.012, Vector3(0, 0.006, 0), Color(0.12, 0.125, 0.135))
+	(disc.mesh as CylinderMesh).radial_segments = 96
+	inlay.add_child(disc)
+	for radius: float in [PLAN_INLAY, PLAN_INLAY - 0.35]:
+		var ring := _ring(radius, Vector3(0, 0.012, 0), (_finish_look()["accent"] as Color).darkened(0.3), 0.018)
+		ring.scale.y = 0.2
+		(ring.mesh as TorusMesh).rings = 96
+		inlay.add_child(ring)
+
+
+## How far out the ring in the floor round the plan table reaches.
+const PLAN_INLAY := 2.9
 
 
 ## The way out: a portal in a heavy frame, a window onto where it leads
@@ -5459,13 +5676,7 @@ func _dress_console(console: Station, color: Color, prompt: String, title: Strin
 	screen.position = Vector3(0, 1.62, 0.05)
 	screen.rotation.x = -0.08
 	screen.add_child(_part(Vector3(SCREEN_SIZE.x + 0.08, SCREEN_SIZE.y + 0.08, 0.06), Vector3(0, 0, -0.035), dark))
-	var idle := _part(Vector3(SCREEN_SIZE.x, SCREEN_SIZE.y, 0.01), Vector3.ZERO, color.darkened(0.82), true)
-	idle.name = "Idle"
-	screen.add_child(idle)
-	var hint := _label("%s\n%s" % [title.to_upper(), prompt], color.lightened(0.2), 0.11)
-	hint.name = "IdleText"
-	hint.position = Vector3(0, 0, 0.012)
-	screen.add_child(hint)
+	_idle_face(screen, SCREEN_SIZE, Vector3.ZERO, title, prompt, color)
 	console.add_child(screen)
 	console.screen = screen
 	var name_plate := _label(title.to_upper(), color, 0.09)
@@ -5473,6 +5684,32 @@ func _dress_console(console: Station, color: Color, prompt: String, title: Strin
 	name_plate.outline_size = 0
 	name_plate.position = Vector3(0, 0.72, 0.26)
 	console.add_child(name_plate)
+
+
+## A screen at rest, `size` across at `at` on `parent`: dark glass with a
+## line of the station's `color` along its top and foot, its name and,
+## smaller under it, what it is for. Every station's is the same. The live
+## screen covers it in use.
+func _idle_face(parent: Node3D, size: Vector2, at: Vector3, title: String, prompt: String, color: Color) -> void:
+	var idle := _part(Vector3(size.x, size.y, 0.01), at, Color(0.012, 0.02, 0.028))
+	idle.name = "Idle"
+	parent.add_child(idle)
+	for edge: float in [-1.0, 1.0]:
+		var line := _part(Vector3(size.x - 0.12, 0.014 if edge > 0.0 else 0.006, 0.004), at + Vector3(0, edge * (size.y * 0.5 - 0.07), 0.006), color.darkened(0.15), true)
+		line.name = "IdleLine%d" % int(edge + 1.0)
+		parent.add_child(line)
+	# The name as large as the glass takes.
+	var high := minf(size.y * 0.24, (size.x - 0.2) / (0.62 * maxf(float(title.length()), 1.0)))
+	var name_text := _label(title.to_upper(), color.lightened(0.35), high)
+	name_text.name = "IdleText"
+	name_text.outline_size = 0
+	name_text.position = at + Vector3(0, size.y * 0.09, 0.008)
+	parent.add_child(name_text)
+	var hint := _label(prompt, Color(0.72, 0.78, 0.84), minf(0.095, size.y * 0.11))
+	hint.name = "IdlePrompt"
+	hint.outline_size = 0
+	hint.position = at + Vector3(0, -size.y * 0.17, 0.008)
+	parent.add_child(hint)
 
 
 ## The wardrobe: a tall standing mirror instead of a console (Caleb's
@@ -5767,6 +6004,9 @@ func _rebuild() -> void:
 			continue
 		if child.name == "LoadoutGuns" and child.get_meta("key", "") == _loadout_key():
 			continue
+		if child.name == "EmptyPlaces":
+			# Kept or built again by `_build_empty_places`.
+			continue
 		_display_root.remove_child(child)
 		child.queue_free()
 	displays.clear()
@@ -5814,7 +6054,67 @@ func _rebuild() -> void:
 		_build_bench_gun()
 	if _display_root.get_node_or_null("LoadoutGuns") == null:
 		_build_loadout_guns()
+	_build_empty_places(plan)
 	gear_shown.emit()
+
+
+## What a place with nothing in it shows, by kind: the size of its bare
+## panel (as `_build_mount`'s) and its middle from the spot. A chip's or an
+## artifact's is its tray.
+const EMPTY_PLACES := {
+	"rack_guns": [Vector2(1.82, 1.05), Vector3.ZERO], "heavy_wall": [Vector2(1.82, 1.05), Vector3.ZERO],
+	"rack_sidearms": [Vector2(1.0, 0.62), Vector3.ZERO], "rack_melee": [Vector2(0.8, 2.3), Vector3(0, 0.3, 0)],
+}
+
+
+## Marks each place on the armory's rack and in the gear hall's chip counter
+## that holds nothing yet, so a small stash reads as room to fill, not as a
+## bare wall. Built again only when which places are bare changes. View
+## only, nothing to aim at.
+func _build_empty_places(plan: Array) -> void:
+	var taken := {}
+	for entry: Dictionary in plan:
+		taken["%s_%d" % [entry["kind"], int(entry["index"])]] = true
+	var bare: Array = []
+	if room_style("armory") == "rack" and not BasePlan.held("armory"):
+		for kind: String in EMPTY_PLACES:
+			for i in BaseLayout.spots(kind, upgrades):
+				if not taken.has("%s_%d" % [kind, i]):
+					bare.append([kind, i, spot_transform(kind, i)])
+	if room_style("gear") == "stands" and room_open("gear") and not BasePlan.held("gear"):
+		for kind: String in ["chip_case", "artifact_case"]:
+			for i in BaseLayout.spots(kind, upgrades):
+				if not taken.has("%s_%d" % [kind, i]):
+					bare.append([kind, i, spot_transform(kind, i)])
+	var key := var_to_str(bare)
+	var old := _display_root.get_node_or_null("EmptyPlaces")
+	if old != null:
+		if old.get_meta("key", "") == key:
+			return
+		_display_root.remove_child(old)
+		old.queue_free()
+	var node := Node3D.new()
+	node.name = "EmptyPlaces"
+	node.set_meta("key", key)
+	var edge := Color(0.2, 0.21, 0.23)
+	var face := Color(0.105, 0.11, 0.12)
+	for place: Array in bare:
+		var spot: Transform3D = place[2]
+		var parts: Array[MeshInstance3D] = []
+		if EMPTY_PLACES.has(place[0]):
+			var size: Vector2 = EMPTY_PLACES[place[0]][0]
+			var middle: Vector3 = EMPTY_PLACES[place[0]][1]
+			parts.append(_part(Vector3(size.x, size.y, 0.02), middle + Vector3(0, 0, -0.17), edge))
+			parts.append(_part(Vector3(size.x - 0.05, size.y - 0.05, 0.02), middle + Vector3(0, 0, -0.165), face))
+		else:
+			parts.append(_part(Vector3(0.5, 0.06, 0.5), Vector3(0, -0.31, 0), face))
+			parts.append(_part(Vector3(0.3, 0.02, 0.3), Vector3(0, -0.275, 0), edge))
+		for part in parts:
+			part.transform = spot * part.transform
+			node.add_child(part)
+	if Look.enabled:
+		Look.merge_pieces(node, false, true)
+	_display_root.add_child(node)
 
 
 ## Where each weapon you have on lies on the loadout table, in the table's
@@ -5864,7 +6164,7 @@ func _build_loadout_guns() -> void:
 		weapon.free()
 		# On its side, the muzzle toward the back of the room.
 		visual.rotation = Vector3(0.0, 0.0, PI / 2.0)
-		visual.scale = Vector3.ONE * (rack_gun_scale * 0.6 if slot in ["primary", "power"] else weapon_scale * 0.7)
+		visual.scale = Vector3.ONE * (rack_gun_scale * 0.75 if slot in ["primary", "power"] else weapon_scale)
 		var laid := Node3D.new()
 		laid.name = slot.capitalize()
 		laid.position = LOADOUT_LAYOUT[slot]
@@ -5950,6 +6250,19 @@ func _build_mount(display: Display, size: Vector2, at: Vector3, color: Color) ->
 	display.add_child(mount)
 
 
+## A small hard case with a supply in it: a dark shell with a lid, latches
+## and a handle, and a band in the item's rarity colour, lit from epic up.
+func _supply_case(model: Node3D, at: Vector3, color: Color, glow: bool) -> void:
+	var shell := Color(0.15, 0.16, 0.18)
+	var steel := Color(0.42, 0.44, 0.47)
+	model.add_child(_part(Vector3(0.46, 0.095, 0.3), at + Vector3(0, -0.03, 0), shell))
+	model.add_child(_part(Vector3(0.46, 0.055, 0.3), at + Vector3(0, 0.05, 0), shell.lightened(0.08)))
+	model.add_child(_part(Vector3(0.12, 0.157, 0.306), at + Vector3(0, 0.0, 0), color if glow else color.darkened(0.15), glow))
+	for side: float in [-1.0, 1.0]:
+		model.add_child(_part(Vector3(0.035, 0.05, 0.012), at + Vector3(side * 0.15, 0.02, 0.153), steel))
+		model.add_child(_part(Vector3(0.03, 0.157, 0.04), at + Vector3(side * 0.222, 0, 0.14), steel))
+
+
 ## Fades a label out past `reach` metres from the camera.
 func _near_only(label: Label3D, reach: float) -> void:
 	label.visibility_range_end = reach
@@ -5967,6 +6280,10 @@ func _fill(display: Display) -> void:
 	var box_at := Vector3.ZERO
 	var plate_at := Vector3(0, -0.55, 0.12)
 	var plate_size := 0.13
+	# Where the lit bar under what you have on goes: on the edge of what the
+	# item stands on or hangs from, never in the air.
+	var mark_at := Vector3(0, -0.3, 0.25)
+	var mark_wide := 0.6
 	match display.kind:
 		"rack_guns", "rack_sidearms", "heavy_wall":
 			var gun := Gun.new()
@@ -5977,14 +6294,17 @@ func _fill(display: Display) -> void:
 			visual.rotation.y = PI / 2.0
 			var small := display.kind == "rack_sidearms"
 			var heavy := display.kind == "heavy_wall"
-			visual.scale = Vector3.ONE * (weapon_scale if small else (1.6 if heavy else rack_gun_scale))
+			visual.scale = Vector3.ONE * (weapon_scale if small else (heavy_scale if heavy else rack_gun_scale))
 			model.add_child(visual)
 			model.position.z = 0.15
+			display.set_meta("centre", true)
 			for x: float in ([-0.15, 0.15] if small else [-0.3, 0.3]):
 				display.add_child(_part(Vector3(0.05, 0.05, 0.3), Vector3(x, -0.18, 0.05), Color(0.2, 0.2, 0.22)))
 			box = Vector3(0.8, 0.7, 0.6) if small else Vector3(1.8, 1.0, 0.6)
 			plate_at = Vector3(0, -0.45, 0.12) if small else Vector3(0, -0.6, 0.12)
 			_build_mount(display, Vector2(1.0, 0.62) if small else Vector2(1.82, 1.05), Vector3(0, 0, 0.0), color)
+			mark_at = Vector3(0, -0.345, -0.11) if small else Vector3(0, -0.56, -0.11)
+			mark_wide = 1.04 if small else 1.86
 			if display.equipped and display.kind == "rack_guns" and Loadout.is_primary(id):
 				# The primary you deploy with is on the bench, not on the wall:
 				# its pegs stand empty.
@@ -6004,6 +6324,8 @@ func _fill(display: Display) -> void:
 			box_at = Vector3(0, 0.3, 0)
 			plate_at = Vector3(0, 1.6, 0.12)
 			_build_mount(display, Vector2(0.8, 2.3), Vector3(0, 0.3, 0.0), color)
+			mark_at = Vector3(0, -0.885, -0.11)
+			mark_wide = 0.84
 		"armor_stand":
 			_build_armor(model, id, color)
 			_build_swatch(display, id)
@@ -6013,6 +6335,8 @@ func _fill(display: Display) -> void:
 			# over it (its own name plate and bar there), so a plate up at
 			# head height would merge with those.
 			plate_at = Vector3(0, 0.5, 0.7)
+			mark_at = Vector3(0, 0.015, 0.47)
+			mark_wide = 0.5
 		"helmet_shelf":
 			# A bracket off the wall, the helmet resting on it as it is worn.
 			model.add_child(_part(Vector3(0.6, 0.05, 0.45), Vector3(0, -0.2, 0.1), Color(0.2, 0.2, 0.22)))
@@ -6029,19 +6353,26 @@ func _fill(display: Display) -> void:
 			box_at = Vector3(0, 0.05, 0.1)
 			plate_at = Vector3(0, -0.36, 0.38)
 			plate_size = 0.09
+			mark_at = Vector3(0, -0.2, 0.335)
 		"rig_stand":
 			_build_rig(model, id, color)
 			_build_trail_swatch(display)
 			box = Vector3(1.2, 2.0, 1.0)
 			box_at = Vector3(0, 1.0, 0)
 			plate_at = Vector3(0, 2.25, 0)
+			mark_at = Vector3(0, 0.03, 0.55)
+			mark_wide = 0.8
 		"chip_case":
 			model.add_child(_part(Vector3(0.5, 0.08, 0.5), Vector3(0, -0.3, 0), Color(0.16, 0.16, 0.18)))
 			var chip := _part(Vector3(0.26, 0.26, 0.04), Vector3(0, 0, 0), color, true)
 			chip.rotation.z = PI / 4.0
 			model.add_child(chip)
 			box = Vector3(0.7, 0.8, 0.6)
-			plate_at = Vector3(0, 0.42, 0)
+			# Over the counter's glass, not cut through by it.
+			plate_at = Vector3(0, 0.56, 0)
+			plate_size = 0.09
+			mark_at = Vector3(0, -0.3, 0.262)
+			mark_wide = 0.44
 		"pack_hooks":
 			# A hook off the wall, the storage rig hanging from it as worn
 			# (`PackModel.display`, the pieces `ActorSkin._update_pack` hangs),
@@ -6055,6 +6386,8 @@ func _fill(display: Display) -> void:
 			box_at = Vector3(0, 0.05, 0.2)
 			plate_at = Vector3(0, -0.45, 0.35)
 			plate_size = 0.09
+			mark_at = Vector3(0, 0.42, 0.02)
+			mark_wide = 0.3
 		"artifact_case":
 			# A dark plinth, the artifact a glowing core standing on its point.
 			model.add_child(_part(Vector3(0.5, 0.08, 0.5), Vector3(0, -0.3, 0), Color(0.12, 0.12, 0.14)))
@@ -6063,7 +6396,10 @@ func _fill(display: Display) -> void:
 			core.name = "Core"
 			model.add_child(core)
 			box = Vector3(0.7, 0.8, 0.6)
-			plate_at = Vector3(0, 0.42, 0)
+			plate_at = Vector3(0, 0.56, 0)
+			plate_size = 0.09
+			mark_at = Vector3(0, -0.3, 0.262)
+			mark_wide = 0.44
 		"bay":
 			var vehicle: Node3D = VehicleScript.new()
 			vehicle.setup(id)
@@ -6086,13 +6422,17 @@ func _fill(display: Display) -> void:
 			box = Vector3(1.2, 1.4, 2.4)
 			box_at = Vector3(0, 0.7, 0)
 			plate_at = Vector3(0, 1.75, 0)
+			mark_at = Vector3(0, 0.03, 1.6)
+			mark_wide = 1.2
 		_:
 			model.add_child(_part(Vector3(0.8, 0.04, 0.45), Vector3(0, -0.29, 0), Color(0.2, 0.2, 0.22)))
 			var glow: bool = ItemDB.item_rarity(id) >= ItemDB.Rarity.EPIC
 			# A taller stack the more copies you hold.
 			var stack := mini(display.count, 4)
 			for n in stack:
-				model.add_child(_part(Vector3(0.36, 0.16, 0.3), Vector3(0, -0.19 + 0.17 * n, 0), color, glow))
+				_supply_case(model, Vector3(0, -0.19 + 0.17 * n, 0), color, glow)
+			if Look.enabled:
+				Look.merge_pieces(model, false, true)
 			box = Vector3(0.85, 0.8, 0.6)
 			plate_at = Vector3(0, 0.45, 0)
 	display.add_child(model)
@@ -6116,10 +6456,11 @@ func _fill(display: Display) -> void:
 	# line of it, so the two never merge (`BaseHud._show_tag`).
 	plate.set_meta("tag_lift", 0.12 + plate_size * 0.55 * float(text.count("\n") + 1))
 	display.add_child(plate)
+	# A bay's own plate names what is parked there: once is enough.
+	plate.visible = not display.has_node("BayPlate")
 	if display.equipped:
 		# A lit bar under whatever you are taking on your next run.
-		var bar := _part(Vector3(box.x * 0.8, 0.03 * plate_size / 0.13, 0.06), plate_at + Vector3(0, -0.16 * plate_size / 0.13 - 0.02, 0),
-				Color(1.0, 0.62, 0.22), true)
+		var bar := _part(Vector3(mark_wide, 0.025, 0.03), mark_at, Color(1.0, 0.62, 0.22), true)
 		bar.name = "EquippedMark"
 		display.add_child(bar)
 

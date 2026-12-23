@@ -1841,7 +1841,8 @@ static func _mergeable(piece: MeshInstance3D) -> bool:
 
 ## A world-space PBR material. `opts` may set: tint (Color), scale (float),
 ## blend (surface kind to mix in), blend_amount, wetness, snow, snow_patchy,
-## grime, saturation, metal (overrides the kind's metalness),
+## grime, wear (0..1, how much of the texture's chips and stains shows),
+## saturation, metal (overrides the kind's metalness),
 ## rough_mult, lit_windows (chance 0..1), window_glow (Color).
 func surface(kind: String, opts := {}) -> Material:
 	var key := kind + str(opts)
@@ -1868,6 +1869,7 @@ func surface(kind: String, opts := {}) -> Material:
 		if opts.has("snow_color"):
 			sm.set_shader_parameter("snow_color", (opts["snow_color"] as Color).srgb_to_linear())
 		sm.set_shader_parameter("grime", opts.get("grime", 0.4))
+		sm.set_shader_parameter("wear", opts.get("wear", 1.0))
 		sm.set_shader_parameter("snow_patchy", opts.get("snow_patchy", 0.0))
 		sm.set_shader_parameter("saturation", opts.get("saturation", 0.8))
 		sm.set_shader_parameter("window_lit_chance", opts.get("lit_windows", 0.05))
@@ -6864,6 +6866,29 @@ func _dress_display_model(display: Node3D) -> void:
 	model.remove_child(grey)
 	grey.queue_free()
 	model.add_child(holder)
+	if display.has_meta("centre"):
+		_centre_across(model)
+
+
+## Shifts a weapon on a rack along it, so its middle (not its grip, which
+## is where it is built round) stands in the middle of its panel.
+static func _centre_across(model: Node3D) -> void:
+	var low := INF
+	var high := -INF
+	for found in model.find_children("*", "MeshInstance3D", true, false):
+		var piece := found as MeshInstance3D
+		if piece.mesh == null or not piece.visible:
+			continue
+		var xf := piece.transform
+		var up := piece.get_parent()
+		while up != model:
+			xf = (up as Node3D).transform * xf
+			up = up.get_parent()
+		var box := xf * piece.mesh.get_aabb()
+		low = minf(low, box.position.x)
+		high = maxf(high, box.end.x)
+	if high > low:
+		model.position.x -= (low + high) * 0.5
 
 
 ## A flight rig on show: its real model on a faceless mannequin, which stands

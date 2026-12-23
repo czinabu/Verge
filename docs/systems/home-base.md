@@ -128,7 +128,7 @@ date in the same PR.
   whole gear hall and the whole stores (`_section_header`, each kind's title, as wide as its
   spots run; Caleb's pick of the room drafts, December 2026), and in the
   whole ops room a sign for each station (the wardrobe's on its booth,
-  mastery's on the wall over its column, the trader's and the records' on
+  mastery's on its column's cap, the trader's and the records' on
   their screens; `_wall_sign`, `_dress_ops_station`).
   Picking things out: every display keeps its hit box (`hit_box`,
   `hit_at`, a cubby's width for a helmet), and the one the player aims at
@@ -391,3 +391,37 @@ date in the same PR.
   screen, equipping from their own stash on their own account, and
   `Main._refresh_base` puts what they picked on them (`wear`, `suit_up`);
   the server's account answer tells the room (`_base_account_changed`).
+
+## The finish of a room
+
+- Walls, floors and ceilings are kept steel: `FINISH_LOOKS` turns the
+  texture's chips and stains down with `Look.surface`'s `wear` (0 to 1).
+  At full wear they read as cracked concrete.
+- Every wall has ribs, a rail, a kick plate and a darker band along its
+  foot (`_trim`). What stands on a wall says which span it takes
+  (`wall_clear` for a room, `front_clear` for the hub's front wall) and no
+  rib runs there. New furniture on a wall gets its span there. Signs stand
+  `SIGN_OFF_WALL` off it, in front of the ribs.
+- Each room's colour (`ROOM_COLORS`) is on its name plate, in a line round
+  the inside of its doorway (`_door_edge`) and in a thin line under its
+  ceiling rail (`_cove`).
+- Each section of the armory's rack hangs on one dark board
+  (`RACK_BACKS`), and a place with nothing on it shows as a bare panel, or
+  an empty tray in the chip counter (`_build_empty_places`, built again
+  only when which places are bare changes). Guns hang by their middle, not
+  their grip (`Look._centre_across`).
+- The lit bar under what you have on (`EquippedMark`) sits on the edge of
+  its panel, tray or plinth, never in the air. A vehicle with a bay plate
+  shows no floating name as well.
+- Every station's screen at rest is the same dark glass with a line of its
+  colour, its name and what it is for (`_idle_face`). Words over a lit
+  surface get dark glass of their own (the war table's `HeaderPlate`,
+  sized by `_fit_header`).
+- A large lit face of a kit piece is turned down (`_soft_glow`): at full
+  strength it is a white blot.
+- A room's and the hub's still, unnamed pieces are merged one mesh a
+  material once built (`Look.merge_pieces`), so trim costs almost no
+  draws. A piece that must be found or changed later needs a name.
+- Pictures: `visual_check.tscn -- <dir> --rooms-only --room <id or hub>
+  --views door,left`, with `--shape` and `--finish` for the hub's others.
+  Checks: `tests/base_polish_tests.gd`.
