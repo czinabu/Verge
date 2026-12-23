@@ -79,6 +79,23 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   the watch plays "watch_up", "watch_down", "watch_tick" as the focus
   moves and "watch_open" as an icon opens, from what changed since the
   last frame (`PlayerController.watch_sound`), however it changed.
+- Portals (`PortalSound`, `core/fx/portal_sound.gd`). `Sfx` hangs one on
+  every squad portal the same way, so `portal.gd` has no sound code. From
+  the ring's age and how far it is unfolded: "portal_open" timed so it
+  blooms as the ring is fully open (at the end of the countdown for one out
+  of a world), "portal_hum" that rises with it (over a sign-out's countdown
+  it winds up), "portal_close" as it folds, and "portal_snap" when it is
+  taken away before folding (a sign-out called off, another opened in its
+  place; never when the whole place goes). Everyone near hears them. The
+  portals that always stand open have only the hum, hung where they are
+  built (`PortalSound.standing`): the base's door, faint, and the
+  Concourse's gates, deeper. Going through any portal plays
+  "portal_through" flat in your own ears, from `Main._plunge`, and falls
+  away into the lane's rush. Nothing tells a client that someone else went
+  through, so that has no sound for others. The files are made from code by
+  `make_portal_sounds.py`; the moments they peak on (`BLOOM`, `THROUGH`,
+  `FOLD` there) go with `PortalSound.OPEN_LEAD`, `Main.through_time` and
+  `Portal.fold_time`, so change them together.
 - Emotes. Most are silent (Caleb's call: a sound on every gesture is too
   much). `Footsteps` plays the cheer's claps ("emote_cheer") from the body
   as it starts (`Footsteps.emote_sound`, read from the held
@@ -123,4 +140,4 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   own never ask), at most `Sfx.engines_at_once` engines run together (yours
   always does), and both reaches, far gunfire and accents shrink with the
   detail. A new per-body sound needs the same treatment.
-- Checks: `tests/audio_tests.gd`.
+- Checks: `tests/audio_tests.gd`, `tests/portal_sound_tests.gd`.
