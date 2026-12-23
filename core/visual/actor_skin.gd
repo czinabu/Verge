@@ -6746,27 +6746,11 @@ func _near_side(model: Node3D, upright: Basis, side: float) -> float:
 	return near
 
 
-func _on_fired(from: Vector3, to: Vector3, gun: Gun) -> void:
+## The shot's flash, tracer and strike are drawn by `ShotFx`, from
+## `Gun._fire`; the body only feels it.
+func _on_fired(_from: Vector3, _to: Vector3, gun: Gun) -> void:
 	_aim_left = aim_hold
 	ActionPose.of(actor).kick(gun)
-	var parent := actor.get_parent()
-	if parent == null:
-		return
-	var fallback := from + (to - from).normalized() * 0.9
-	if gun.visual and gun.visual.is_inside_tree():
-		fallback = gun.visual.global_transform * Vector3(0, -0.04, -0.5)
-	# From the barrel as it is held in this view, along the barrel.
-	var muzzle := gun.muzzle_point(fallback)
-	var along := -gun.visual.global_basis.z.normalized() if gun.visual and gun.visual.is_inside_tree() \
-			else (to - from).normalized()
-	if is_instance_valid(_arm_muzzle) and _arm_muzzle.is_inside_tree():
-		# An android's gun is its forearm (`_update_arm_weapon`).
-		muzzle = _arm_muzzle.global_position
-		along = (to - muzzle).normalized()
-	if not gun.quiet:
-		Vfx.muzzle_flash(parent, muzzle, along)
-	if from.distance_to(to) < gun.max_range - 0.5:
-		Vfx.impact(parent, to, (from - to).normalized())
 
 
 func _on_hit_confirmed(target: Actor, info: DamageInfo, _lethal: bool) -> void:

@@ -629,6 +629,117 @@ def one_shots(rng):
 
 
 # --------------------------------------------------------------------------
+# Reloads: one set per kind of gun (`ReloadCues.KINDS`), a sound for each
+# thing the hand does. Each starts on its loudest moment, so it lands on the
+# frame the hand gets there.
+
+# `size` scales the pitch of every part (a small gun is higher), `mass` is
+# how much low thump the magazine and the action carry, `plastic` how dull
+# its magazine is, `slack` how long its parts take to settle.
+RELOADS = {
+    "pistol": dict(size=1.3, mass=0.35, plastic=0.3, slack=0.022),
+    "smg": dict(size=1.12, mass=0.5, plastic=0.15, slack=0.026),
+    "rifle": dict(size=0.92, mass=0.75, plastic=0.55, slack=0.034),
+    "marksman": dict(size=0.76, mass=1.0, plastic=0.3, slack=0.045),
+    "heavy": dict(size=0.55, mass=1.5, plastic=0.1, slack=0.07),
+}
+
+
+def scrape(rng, dur, lo, hi, gain=1.0):
+    """Metal or plastic drawn along a guide: a band of noise that slides
+    from `lo` to `hi` Hz, a little rough."""
+    n = samples(dur)
+    x = rng.standard_normal(n)
+    p = np.linspace(0, 1, n)
+    low, high = biquad(x, "bp", lo, 1.4), biquad(x, "bp", hi, 1.4)
+    rough = 0.65 + 0.35 * np.sin(2 * np.pi * 95 * p * dur * (1 + 0.6 * p))
+    return (low * (1 - p) + high * p) * rough * np.sin(np.pi * np.clip(p, 0, 1)) ** 0.7 * gain
+
+
+def knock(rng, size, mass, gain=1.0, dull=0.0):
+    """Two solid parts meeting: the click, a short body and a low thump."""
+    n = samples(0.14)
+    out = np.zeros(n)
+    place(out, clack(rng, bright=3000 * size * (1 - 0.45 * dull), ring=(1900 * size, 3100 * size, 4700 * size),
+            tau=0.02, gain=1.0 - 0.35 * dull), 0.001)
+    out += biquad(rng.standard_normal(n), "bp", 900 * size, 1.1) * env(n, 0.0004, 0.009) * (0.5 + 0.5 * dull)
+    out += drop_sine(n, 260 * size, 95 * size, 0.012, rng) * env(n, 0.0008, 0.022) * 0.7 * mass
+    return out * gain
+
+
+def reload_take(kind, step, rng):
+    n = samples(0.34)
+    out = np.zeros(n)
+    if kind == "shotgun":
+        if step == "shell":
+            # The shell's rim clicks past the latch, its hull slides up the tube.
+            place(out, knock(rng, 1.0, 0.5, 0.9, 0.5), 0.0)
+            place(out, scrape(rng, 0.07, 1300, 2300, 0.3), 0.012)
+            place(out, clack(rng, bright=3400, ring=(2300, 3600), gain=0.45), 0.075)
+        elif step == "back":
+            place(out, knock(rng, 0.72, 1.1), 0.0)
+            place(out, scrape(rng, 0.1, 900, 1900, 0.4), 0.004)
+            place(out, knock(rng, 0.6, 0.9, 0.6), 0.085)
+        else:
+            place(out, knock(rng, 0.8, 1.2), 0.0)
+            place(out, clack(rng, bright=2600, ring=(1400, 2300, 3600), gain=0.6), 0.028)
+        return finish(sat(norm(out), 1.4), 0.7)
+    if kind == "revolver":
+        if step == "out":
+            # The latch, the cylinder swinging to its stop, the brass knocked out.
+            place(out, clack(rng, bright=4000, ring=(2900, 4300, 6100), gain=0.9), 0.0)
+            place(out, knock(rng, 1.0, 0.7, 0.7), 0.05)
+            for i in range(6):
+                tiny = samples(0.05)
+                place(out, metal(tiny, [5200, 7400], 0.012, rng, 0.08) * rng.uniform(0.08, 0.2), 0.13 + rng.uniform(0, 0.12))
+        elif step == "in":
+            place(out, knock(rng, 1.1, 0.7, 0.9), 0.0)
+            for i in range(5):
+                place(out, clack(rng, bright=4400, ring=(3300, 5100), gain=rng.uniform(0.2, 0.45)), 0.012 + i * 0.011)
+        elif step == "shut":
+            place(out, knock(rng, 0.85, 1.1), 0.0)
+            place(out, clack(rng, bright=3600, ring=(2400, 3900), gain=0.4), 0.03)
+        else:
+            # The hammer drawn back over its two notches.
+            place(out, clack(rng, bright=4200, ring=(3100, 4700), tau=0.008, gain=0.55), 0.0)
+            place(out, clack(rng, bright=3600, ring=(2700, 4100), tau=0.008, gain=0.9), 0.055)
+        return finish(sat(norm(out), 1.3), 0.65)
+    g = RELOADS[kind]
+    size, mass, dull, slack = g["size"], g["mass"], g["plastic"], g["slack"]
+    if step == "out":
+        # The catch, then the magazine sliding out of the well.
+        place(out, clack(rng, bright=3700 * size, ring=(2600 * size, 4000 * size), gain=0.9), 0.0)
+        place(out, scrape(rng, 0.09 + slack, 2100 * size, 1200 * size, 0.42), 0.01)
+        place(out, knock(rng, size * 0.9, mass, 0.4, dull), 0.05 + slack)
+    elif step == "in":
+        # Home against its stop, the catch snapping over just after.
+        place(out, knock(rng, size * 0.85, mass * 1.3, 1.0, dull), 0.0)
+        place(out, clack(rng, bright=3900 * size, ring=(2700 * size, 4300 * size), gain=0.55), slack * 0.8)
+    elif step == "back":
+        place(out, clack(rng, bright=2900 * size, ring=(1900 * size, 3200 * size), gain=0.7), 0.0)
+        place(out, scrape(rng, 0.05 + slack, 1500 * size, 2900 * size, 0.55), 0.002)
+        place(out, knock(rng, size, mass * 0.6, 0.55), 0.045 + slack)
+    else:
+        # Let go: the spring drives it home.
+        place(out, knock(rng, size, mass * 1.1), 0.0)
+        place(out, clack(rng, bright=3300 * size, ring=(2300 * size, 3700 * size, 5600 * size), tau=0.02, gain=0.5), slack * 0.5)
+    return finish(sat(norm(out), 1.3), 0.65)
+
+
+def reloads():
+    out = {}
+    sets = {kind: ["out", "in", "back", "home"] for kind in RELOADS}
+    sets["revolver"] = ["out", "in", "shut", "back"]
+    sets["shotgun"] = ["shell", "back", "home"]
+    for k, (kind, steps) in enumerate(sets.items()):
+        for j, step in enumerate(steps):
+            rng = np.random.default_rng(3000 + k * 31 + j * 7)
+            for i in range(3 if step == "shell" else 2):
+                out["reload_%s_%s_%d" % (kind, step, i + 1)] = reload_take(kind, step, rng)
+    return out
+
+
+# --------------------------------------------------------------------------
 
 def write_ogg(path, x):
     pcm = (np.clip(x, -1, 1) * 32000).astype("<i2").tobytes()
@@ -674,6 +785,8 @@ def main():
     if not names or "confirms" in names:
         made.update(confirms(np.random.default_rng(11)))
         made.update(breaths(np.random.default_rng(13)))
+    if not names or "reloads" in names:
+        made.update(reloads())
     for name, x in made.items():
         if wav_dir:
             write_wav(os.path.join(wav_dir, name + ".wav"), x)

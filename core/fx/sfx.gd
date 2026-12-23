@@ -54,10 +54,7 @@ func _ready() -> void:
 	_streams["headshot"] = _tones([2250.0, 3380.0], 0.13, 24.0, 0.4)
 	_streams["armor_hit"] = _tones([1050.0, 1580.0], 0.06, 55.0, 0.3)
 	_streams["armor_break"] = _tones([2900.0, 3720.0, 4610.0], 0.32, 10.0, 0.42)
-	# A reload: the mag dropping out with a dull clack, and seating with a
-	# sharper one; a pull on a gun with nothing left is a thin dry click.
-	_streams["reload_out"] = _noise_burst(0.09, 45.0, 0.6, 260.0)
-	_streams["reload_in"] = _tones([1700.0, 2550.0], 0.07, 50.0, 0.3)
+	# A pull on a gun with nothing left is a thin dry click.
 	_streams["dry_fire"] = _tones([3200.0], 0.03, 90.0, 0.25)
 	_streams["slam"] = _noise_burst(0.4, 9.0, 0.9, 55.0)
 	_streams["block"] = _noise_burst(0.1, 40.0, 0.5, 220.0)
@@ -160,6 +157,14 @@ const GUN_ALIASES := {"shot": "shot_carbine"}
 const WEAPON_ONE_SHOTS := ["hit", "headshot", "armor_hit", "armor_break", "kill",
 		"breath_in", "breath_out", "breath_gasp", "draw_gun", "draw_blade", "rail_charge", "storm_spin"]
 const WEAPON_LOOPS := ["storm_spin"]
+## Each kind of gun's reload (`ReloadCues.KINDS`): a voice for each thing the
+## hand does ("reload_<kind>_<step>"), a few takes each.
+const RELOAD_VOICES := {
+	"pistol": ["out", "in", "back", "home"], "smg": ["out", "in", "back", "home"],
+	"rifle": ["out", "in", "back", "home"], "marksman": ["out", "in", "back", "home"],
+	"heavy": ["out", "in", "back", "home"], "revolver": ["out", "in", "shut", "back"],
+	"shotgun": ["shell", "back", "home"],
+}
 ## Where a shot heard from far off starts to give way to its far take, and
 ## where only the far take is left. Sound is given its travel time past
 ## `FAR_FROM` (`SOUND_SPEED`), so a distant fight is seen before it is heard.
@@ -187,6 +192,12 @@ func _load_weapon_sounds() -> void:
 	for alias: String in GUN_ALIASES:
 		if _streams.has(GUN_ALIASES[alias] + "_out"):
 			_streams[alias] = _streams[GUN_ALIASES[alias] + "_out"]
+	for kind: String in RELOAD_VOICES:
+		for step: String in RELOAD_VOICES[kind]:
+			var voice := "reload_%s_%s" % [kind, step]
+			var stream := _takes(voice, 3)
+			if stream != null:
+				_streams[voice] = stream
 	for sound: String in WEAPON_ONE_SHOTS:
 		var path: String = WEAPON_DIR + sound + ".ogg"
 		if ResourceLoader.exists(path):
@@ -406,12 +417,12 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 		"emote_dance", "crowd_murmur", "portal_hum"]
 ## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
 ## played at random. One with the name of a synthesized voice replaces it
-## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
+## (the melee's, "hurt", "loot"); the rest are new: a body
 ## going down, rounds striking by surface (`impact`), a machine landing,
 ## banking and signing out, the phone's and the watch's taps, and the
 ## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
-		"reload_out", "reload_in", "dry_fire", "loot",
+		"dry_fire", "loot",
 		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
 		"melee_hit", "melee_heavy", "melee_armor",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",

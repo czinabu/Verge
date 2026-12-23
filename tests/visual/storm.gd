@@ -1,8 +1,6 @@
 extends RefCounted
 ## `--storm-only`, a mode `visual_check.gd` finds by itself.
 
-const Vfx := preload("res://core/visual/vfx.gd")
-
 
 ## Peak storm, looking down a line of enemies at engagement range, with the
 ## smoke column standing on the camera. One frame is enough to judge whether
@@ -67,7 +65,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var from := eye + forward * 8.0 + side * 2.4
 	var to := origin + forward * 62.0 + side * 2.4 + Vector3(0, 1.1, 0)
 	_hold_shot(v, raid, from, to, Color(1.0, 0.78, 0.35))
-	Vfx.muzzle_flash(raid, from, (to - from).normalized())
+	ShotFx.muzzle(raid, "rifle", from, (to - from).normalized(), Color(1.0, 0.78, 0.35), from, origin.y)
 	await v._shot(out_dir.path_join("storm_peak.png"))
 	raid.queue_free()
 

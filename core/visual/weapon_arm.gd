@@ -50,9 +50,12 @@ const ShoulderGirdle := preload("res://core/visual/shoulder_girdle.gd")
 ## before that arm's reach.
 var girdle := ShoulderGirdle.new(self)
 const ReloadMotion := preload("res://core/visual/reload_motion.gd")
+const GunAction := preload("res://core/visual/gun_action.gd")
 ## The off hand's part in a reload (`reload_motion.gd`): strips the
 ## magazine, fetches a fresh one and racks the handle.
 var reload_motion := ReloadMotion.new(self)
+## The gun's own moving parts: its slide or bolt, pump, cylinder and trigger.
+var gun_action := GunAction.new()
 ## Taking the helmet off or putting it on (`ActionPose.helmet_hand`): where
 ## the off elbow points with the hand up at the head, and down at the hip
 ## clip (actor frame).
@@ -140,6 +143,11 @@ var _carry := 0.0
 ## frame, in the actor's frame.
 var _off_spot := Vector3.INF
 var _off_fix := Vector3.ZERO
+## Where the off fist should be in a reload, and the same made up for there
+## (`_settle_reload_hand`): the arm's reach turns the hand, so the fist's
+## middle is not where it was reckoned from the pose before.
+var _reload_spot := Vector3.INF
+var _reload_fix := Vector3.ZERO
 ## How far (m) the off hand sits back along a gun from its fore end, held:
 ## it goes back at once when the arm cannot reach, and forward again only
 ## slowly (`off_slide_return`, m/s), so through a stride the hand stays put
@@ -953,6 +961,7 @@ func step(delta: float) -> void:
 	var gun := actor.get_active_weapon() as Gun
 	_check_wall(gun, shared, delta)
 	reload_motion.step(gun if not _let_go() else null, delta)
+	gun_action.step(gun if not _let_go() else null, ReloadMotion.progress(gun), delta)
 	_gun_weight = maxf(shared.reload, shared.inspect_for("gun")) if gun != null and gun.visual != null \
 			and gun.visual.visible and not _let_go() else 0.0
 	# The watch takes the left hand off any two-handed hold while it is up.
@@ -1592,8 +1601,11 @@ func _place_weapon() -> void:
 	_turn_to_carry()
 	if _support > 0.0:
 		_steady_gun()
+	_reload_spot = Vector3.INF
 	if reload_motion.weight > 0.0:
 		_reload_hand()
+	else:
+		_reload_fix = Vector3.ZERO
 	if _grip_weight <= 0.0:
 		return
 	var melee := actor.get_active_weapon() as MeleeWeapon
@@ -1696,8 +1708,20 @@ func _reload_hand() -> void:
 	var at: Variant = reload_motion.hand_point(fore_at, body, eyes)
 	if at == null:
 		return
-	var wrist := (at as Vector3) - hold_off
+	var wrist := (at as Vector3) - hold_off + body * _reload_fix
 	_off_target.global_position = _off_target.global_position.lerp(wrist, reload_motion.weight)
+	_reload_spot = at
+
+
+## What the reach left between the off fist and where the reload wants it
+## goes onto the next pose's reach, so the hand is on the magazine, the
+## shells and the handle it is seen working.
+func _settle_reload_hand() -> void:
+	if _reload_spot == Vector3.INF or _off_hold_point == null or _off_wrist < 0 or _watch > 0.0:
+		return
+	var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_off_wrist) * (_off_hold_point as Vector3))
+	var miss := actor.global_basis.orthonormalized().inverse() * (_reload_spot - fist)
+	_reload_fix = (_reload_fix + miss * 0.5 * reload_motion.weight).limit_length(0.25)
 
 
 ## Looking over what is in the hand (`ActionPose.inspect`): once the arm
@@ -2042,6 +2066,7 @@ func _bend_to_grip() -> void:
 
 ## Last of all, close the fingers round the handle.
 func _close_grip() -> void:
+	_settle_reload_hand()
 	_curl(_fist, maxf(maxf(_grip_weight, _gun_fist), ride_grip.y))
 	_curl(_off_fist, maxf(maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x),
 			maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
