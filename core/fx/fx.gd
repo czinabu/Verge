@@ -18,77 +18,19 @@ static func shot_material(color: Color, alpha := 1.0) -> StandardMaterial3D:
 	return mat
 
 
-## The most bullet marks left on walls at once; the oldest goes first.
-const MAX_MARKS := 48
-## How long a bullet mark stays on a wall, in seconds.
-const MARK_LIFE := 8.0
 ## Impacts further from the camera than this are not drawn at all.
 const IMPACT_RANGE := 70.0
 ## How near the eyes a flying spark or chunk may pass (`_past_eyes`), m.
 const NEAR_EYES := 1.2
 
-## The marks left on walls, oldest first. Untyped, since it holds freed ones
-## until `_leave_mark` sweeps them out.
-static var _marks: Array = []
-static var _mark_mesh: QuadMesh
 static var _puff_mesh: SphereMesh
 
 
 ## Where a round struck, as an everyday round does (`ShotFx.impact`, the
-## "rifle" family): a puff off the surface, a spark off a body, and on the
-## world a dark mark that stays a few seconds. `normal` is the face it
-## struck (zero when unknown).
+## "rifle" family): on the world, what plain stone does. `normal` is the
+## face it struck (zero when unknown).
 static func impact(parent: Node, at: Vector3, normal: Vector3, on_body: bool) -> void:
 	ShotFx.impact(parent, "rifle", at, normal, on_body, Color(1.0, 0.85, 0.4))
-
-
-## A dark mark on a wall where a round struck, fading after `MARK_LIFE`.
-static func leave_mark(parent: Node, at: Vector3, normal: Vector3) -> void:
-	if _headless(parent):
-		return
-	_leave_mark(parent, at, normal)
-
-
-static func _leave_mark(parent: Node, at: Vector3, normal: Vector3) -> void:
-	if _mark_mesh == null:
-		_mark_mesh = QuadMesh.new()
-		_mark_mesh.size = Vector2(0.1, 0.1)
-		var mat := StandardMaterial3D.new()
-		# A round hole with a scorched rim fading out, not a square.
-		var ramp := Gradient.new()
-		ramp.offsets = PackedFloat32Array([0.0, 0.35, 0.6, 1.0])
-		ramp.colors = PackedColorArray([Color(0, 0, 0, 1), Color(0.05, 0.04, 0.03, 0.95),
-				Color(0.12, 0.1, 0.08, 0.5), Color(0.2, 0.18, 0.15, 0.0)])
-		var tex := GradientTexture2D.new()
-		tex.gradient = ramp
-		tex.fill = GradientTexture2D.FILL_RADIAL
-		tex.fill_from = Vector2(0.5, 0.5)
-		tex.fill_to = Vector2(0.5, 0.0)
-		tex.width = 32
-		tex.height = 32
-		mat.albedo_texture = tex
-		mat.albedo_color = Color(1, 1, 1, 0.9)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_mark_mesh.material = mat
-	# Marks fade and free themselves, and a scene change frees the rest, so
-	# the list holds freed ones: test each as a plain value (a freed object
-	# cannot be passed as a Node3D).
-	_marks = _marks.filter(func(m: Variant) -> bool: return is_instance_valid(m))
-	while _marks.size() >= MAX_MARKS:
-		(_marks.pop_front() as Node3D).queue_free()
-	var mark := MeshInstance3D.new()
-	mark.mesh = _mark_mesh
-	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mark)
-	var up := Vector3.RIGHT if absf(normal.y) > 0.99 else Vector3.UP
-	# A quad faces its +Z: look from behind the face so +Z points out of it.
-	mark.look_at_from_position(at + normal * 0.012, at - normal, up)
-	_marks.append(mark)
-	var tween := mark.create_tween()
-	tween.tween_interval(MARK_LIFE - 2.0)
-	tween.tween_property(mark, "transparency", 1.0, 2.0)
-	tween.tween_callback(mark.queue_free)
 
 
 static func _headless(parent: Node) -> bool:

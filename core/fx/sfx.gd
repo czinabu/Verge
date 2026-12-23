@@ -434,9 +434,10 @@ const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
 		"emote_cheer"]
-## What a round striking each ground sounds like (`Footsteps.ground_for`).
+## What a round striking each ground sounds like (`StruckGround.KINDS`).
 const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
-		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal"}
+		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal",
+		"ice": "impact_hard"}
 ## How far off (m) a round striking is heard at full sound detail, and how
 ## many strikes are heard a second, all guns together (a big fight fires
 ## hundreds; a few heard is the sound of it).
@@ -554,9 +555,7 @@ func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node, struck 
 static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO, struck := "") -> String:
 	if on_body:
 		return {"plate": "impact_plate", "cloth": "impact_pad"}.get(struck, "impact_flesh")
-	if collider is Node and (collider as Node).is_in_group("vehicles"):
-		return "impact_metal"
-	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")
+	return IMPACT_BY_GROUND.get(StruckGround.of(collider, Worlds.current, at)[0], "impact_hard")
 
 
 ## How many engines may run at once at this sound detail.
