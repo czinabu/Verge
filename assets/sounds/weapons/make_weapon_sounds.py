@@ -1,12 +1,16 @@
-"""Makes every weapon sound in this folder, from nothing but code.
+"""Makes every weapon sound in this folder: from code, with a real gunshot
+laid under each ballistic gun.
 
-Original and ours (no samples, nothing to credit): each gun is built from
-layers the way a recorded gunshot is cut together in a game.
+Each gun is built from layers the way a recorded gunshot is cut together in
+a game. The layers are ours; the recordings (`recorded/`) are CC0, cut from
+The Free Firearm Sound Library by `recorded/cut_recordings.py`.
 
 Ballistic guns:
   transient  the first 2-5 ms: a sharp click and crack of bright noise
   mech       the action: short metal resonances (bolt, slide, hammer)
   body       the punch: a sine that drops in pitch fast, plus low noise
+  bark       a real gun of its kind, recorded close: the middle (500 to
+             2,000 Hz) that code alone leaves thin, and small speakers need
   tail       the place answering: an outdoor echo off far ground, or a
              tight indoor slap, baked into separate takes
   cycle      what the gun does after (slide back, a pump, a revolver click)
@@ -14,8 +18,8 @@ Ballistic guns:
 Energy weapons swap the crack for a charged snap, the body for a falling
 FM zap or a plasma hiss, and add a ring or crackle in place of the action.
 
-Every gun gets three near takes outdoors ("_out_N"), three indoors
-("_in_N") and two far takes ("_far_N": no transient or action, low passed,
+Every gun gets three near takes outdoors ("_out_N"), three each in a
+passage, a room and a hall ("_tight_N", "_in_N", "_hall_N") and two far takes ("_far_N": no transient or action, low passed,
 a long roll). Run with plain Python 3 and numpy; it writes .ogg through
 ffmpeg (libvorbis) beside itself.
 
@@ -181,6 +185,38 @@ def ir_indoor(rng, length=0.6, size=1.0):
     return ir
 
 
+def ir_tight(rng, length=0.35, size=1.0):
+    """A tunnel or a corridor: the walls are an arm away, so the shot slaps
+    back and forth between them, hard and close, and is gone."""
+    n = samples(length)
+    ir = np.zeros(n)
+    gap = 0.0068 * size * rng.uniform(0.95, 1.05)
+    for k in range(1, 9):
+        # Each trip between the walls comes back a little duller and smeared.
+        m = samples(0.004)
+        slap = onepole_lp(rng.standard_normal(m), 7000 / (1 + 0.35 * k)) * env(m, 0.0, 0.0008)
+        place(ir, slap * 1.5 * 0.7 ** k, gap * k * rng.uniform(0.97, 1.03))
+    t = secs(n)
+    diffuse = rng.standard_normal(n) * np.exp(-t / 0.035) * np.clip(t / 0.004, 0, 1)
+    diffuse = biquad(biquad(diffuse, "peak", 700, 0.9, 7.0), "lp", 5500)
+    return ir + diffuse * 0.12
+
+
+def ir_hall(rng, length=0.8, size=1.0):
+    """A hangar or a great hall: a beat of nothing while the sound crosses
+    it, a few separate walls, then a soft dark swell that falls away. Kept
+    short of an echo that hangs on."""
+    n = samples(length)
+    t = secs(n)
+    ir = np.zeros(n)
+    for d, g in [(0.024, 0.5), (0.037, 0.42), (0.052, 0.36), (0.071, 0.28), (0.096, 0.2)]:
+        m = samples(0.02)
+        wall = onepole_lp(rng.standard_normal(m), 3200) * env(m, 0.0008, 0.004)
+        place(ir, wall * g * 2.2, d * rng.uniform(0.92, 1.08))
+    diffuse = rng.standard_normal(n) * np.exp(-t / 0.15) * np.clip((t - 0.02) / 0.05, 0, 1)
+    return ir + biquad(diffuse, "lp", 2600) * 0.22
+
+
 def convolve(x, ir):
     m = len(x) + len(ir) - 1
     size = 1 << (m - 1).bit_length()
@@ -219,6 +255,10 @@ class Gun:
         self.far_hz = 900.0
         self.far_len = 1.8
         self.extra = None          # a function(rng, n) -> layer for odd guns
+        self.bark = 0.0            # how loud the real gun under it is
+        self.bark_pitch = 1.0      # and how it is pitched (below 1: a bigger gun)
+        self.tail_tight = 0.5
+        self.tail_hall = 0.5
         self.pow = 0.0             # the 'pow': a fat mid-low blast (Caleb's ask)
         self.pow_hz = 300.0        # where the pow sits
         self.__dict__.update(kw)
@@ -269,16 +309,41 @@ def ballistic_dry(g, rng):
     return fade_end(out)
 
 
-def take(g, rng, where):
+RECORDED = os.path.join(HERE, "recorded")
+
+
+def bark(name, i, g):
+    """Recording `i` of a gun of `name`'s kind, kept to its middle and pressed
+    so the few tens of ms after the crack are heard, not only the crack."""
+    with wave.open(os.path.join(RECORDED, "%s_%d.wav" % (name, i % 3 + 1))) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float) / 32768
+    if g.bark_pitch != 1.0:
+        x = np.interp(np.arange(0, len(x) - 1, g.bark_pitch), np.arange(len(x)), x)
+    x = biquad(biquad(x, "hp", 380), "hp", 300)
+    x = biquad(biquad(x, "peak", 1050, 0.6, 4.0), "lp", 6000)
+    x = sat(norm(x), 3.0)
+    # Gone before the next round of a fast gun, and never a room of its own.
+    return fade_end(x * env(len(x), 0.0, 0.07, 0.02), 0.1)
+
+
+def take(g, rng, where, name="", i=0):
     dry = norm(ballistic_dry(g, rng) if not callable(g.dry) else fade_end(g.dry(g, rng), 0.25))
+    if g.bark > 0.0:
+        real = bark(name, i, g) * g.bark
+        dry = dry + np.pad(real, (0, max(0, len(dry) - len(real))))[: len(dry)]
+        dry = norm(sat(norm(dry), 2.0))
     # The room never drowns the gun: the tail's peak is set against the
     # shot's, so the first few milliseconds are always the loudest part.
     if where == "out":
         # Low end out of the echo, or it booms on as a wobble.
         wet = norm(biquad(convolve(dry, ir_outdoor(rng, 0.9, g.room)), "hp", 140), g.tail_out * 0.22)
+    elif where == "tight":
+        wet = norm(biquad(convolve(dry, ir_tight(rng, 0.3, g.room)), "hp", 160), g.tail_tight * 0.62)
+    elif where == "hall":
+        wet = norm(biquad(convolve(dry, ir_hall(rng, 0.7, g.room)), "hp", 120), g.tail_hall * 0.42)
     else:
         wet = norm(biquad(convolve(dry, ir_indoor(rng, 0.4, g.room)), "hp", 110), g.tail_in * 0.35)
-    length = len(dry) + samples(0.6 if where == "out" else 0.3) * g.room
+    length = len(dry) + samples({"out": 0.6, "in": 0.3, "tight": 0.2, "hall": 0.6}[where]) * g.room
     shot = np.zeros(int(length))
     place(shot, dry, 0)
     place(shot, wet[: len(shot)], 0)
@@ -287,7 +352,7 @@ def take(g, rng, where):
         # Heard, but well under the shot: about 15 dB down.
         c = norm(clack(rng, **kw), 0.2 * kw.get("gain", 0.5) / 0.5)
         place(shot, c, at + rng.uniform(-0.01, 0.01))
-        room = fade_end(convolve(c, ir_indoor(rng, 0.3) if where == "in" else ir_outdoor(rng, 0.8))[: len(c) * 6], 0.1)
+        room = fade_end(convolve(c, ir_indoor(rng, 0.3) if where != "out" else ir_outdoor(rng, 0.8))[: len(c) * 6], 0.1)
         place(shot, norm(room, np.max(np.abs(c)) * 0.3), at)
     return finish(shot)
 
@@ -417,23 +482,23 @@ RATTLE = dict(bright=2100, ring=(1200, 1900, 3300), tau=0.03, gain=0.5)
 GUNS = {
     # Scrap Rifle: the starter, a worn automatic. Lower and rougher than the
     # carbine, with a loose part rattling after each shot.
-    "shot_scrap": Gun(pow=0.90, pow_hz=270, crack_hz=3600, crack=0.64, body_f0=165, body_f1=52, body_tau=0.07,
+    "shot_scrap": Gun(bark=1.00, bark_pitch=0.95, pow=0.90, pow_hz=270, crack_hz=3600, crack=0.64, body_f0=165, body_f1=52, body_tau=0.07,
             rumble_hz=230, rumble=0.75, mid_hz=850, mid=0.55, mid_q=1.2,
             mech=[(0.004, BOLT), (0.018, RATTLE)], drive=1.3, length=0.35,
             tail_out=0.5, tail_in=0.42),
     # Ashfront Carbine: the all-rounder. Tight, crisp and clean, a firm punch.
-    "shot_carbine": Gun(pow=0.95, pow_hz=300, crack_hz=5200, crack=0.88, body_f0=200, body_f1=58, body_tau=0.055,
+    "shot_carbine": Gun(bark=0.80, bark_pitch=1.00, pow=0.95, pow_hz=300, crack_hz=5200, crack=0.88, body_f0=200, body_f1=58, body_tau=0.055,
             rumble_hz=280, rumble=0.6, mid_hz=1400, mid=0.35, mech=[(0.003, BOLT)],
             drive=1.2, length=0.32, tail_out=0.55, tail_in=0.45),
     # Stinger SMG: very fast, so every round is short and snappy, light in
     # the low end and bright, so a burst is a crisp rip, not mush.
-    "shot_smg": Gun(pow=0.50, pow_hz=380, crack_hz=6200, crack=0.90, crack_tau=0.003, body_f0=240, body_f1=90,
+    "shot_smg": Gun(bark=0.60, bark_pitch=1.00, pow=0.50, pow_hz=380, crack_hz=6200, crack=0.90, crack_tau=0.003, body_f0=240, body_f1=90,
             body_k=0.012, body_tau=0.03, body=0.8, rumble_hz=380, rumble=0.4, rumble_tau=0.035,
             mid_hz=2100, mid=0.35, mech=[(0.002, dict(SLIDE, gain=0.4))], drive=1.0,
             length=0.2, room=0.8, tail_out=0.38, tail_in=0.35),
     # Longshot DMR: the big one. A hard crack, a heavy punch, its coils
     # giving the shot a short electric edge, a long roll, and the bolt.
-    "shot_dmr": Gun(pow=1.00, pow_hz=240, crack_hz=4200, crack=1.10, crack_tau=0.006, body_f0=150, body_f1=50,
+    "shot_dmr": Gun(bark=1.50, bark_pitch=0.90, pow=1.00, pow_hz=240, crack_hz=4200, crack=1.10, crack_tau=0.006, body_f0=150, body_f1=50,
             body_k=0.035, body_tau=0.11, body=1.3, rumble_hz=200, rumble=0.9, rumble_tau=0.12,
             mid_hz=950, mid=0.4, mech=[(0.003, BOLT)], drive=1.4, length=0.6, room=1.3,
             tail_out=0.7, tail_in=0.55, far_len=2.4,
@@ -441,7 +506,7 @@ GUNS = {
             cycle=[(0.2, dict(BOLT, gain=0.45)), (0.3, dict(BOLT, bright=3000, gain=0.5))]),
     # Breacher Shotgun: a wide, deep boom, more push than crack, then the
     # pump racked back and forward.
-    "shot_shotgun": Gun(pow=1.00, pow_hz=200, crack_hz=3000, crack=0.77, crack_tau=0.008, body_f0=120, body_f1=50,
+    "shot_shotgun": Gun(bark=1.50, bark_pitch=0.85, pow=1.00, pow_hz=200, crack_hz=3000, crack=0.77, crack_tau=0.008, body_f0=120, body_f1=50,
             body_k=0.04, body_tau=0.1, body=1.5, rumble_hz=170, rumble=1.2, rumble_tau=0.09,
             mid_hz=650, mid=0.5, mid_q=0.9, drive=1.5, length=0.6, room=1.2,
             tail_out=0.65, tail_in=0.55, far_len=2.2,
@@ -449,18 +514,18 @@ GUNS = {
                    (0.42, dict(bright=2600, ring=(1400, 2300, 3600), tau=0.02, gain=0.8))]),
     # Service Pistol: a sharp, bright crack and a short punch, the slide
     # snapping home.
-    "shot_pistol": Gun(pow=1.05, pow_hz=330, crack_hz=5600, crack=0.92, crack_tau=0.0035, body_f0=230, body_f1=70,
+    "shot_pistol": Gun(bark=0.75, bark_pitch=1.00, pow=1.05, pow_hz=330, crack_hz=5600, crack=0.92, crack_tau=0.0035, body_f0=230, body_f1=70,
             body_k=0.015, body_tau=0.04, body=0.9, rumble_hz=320, rumble=0.45, rumble_tau=0.045,
             mid_hz=1700, mid=0.35, mech=[(0.002, SLIDE), (0.035, dict(SLIDE, gain=0.35))],
             drive=1.1, length=0.25, room=0.9, tail_out=0.45, tail_in=0.42),
     # Hornet Machine Pistol: thin and buzzy, a high, light pop.
-    "shot_mpistol": Gun(pow=0.45, pow_hz=430, crack_hz=6800, crack=0.81, crack_tau=0.0025, body_f0=280, body_f1=110,
+    "shot_mpistol": Gun(bark=0.60, bark_pitch=1.05, pow=0.45, pow_hz=430, crack_hz=6800, crack=0.81, crack_tau=0.0025, body_f0=280, body_f1=110,
             body_k=0.01, body_tau=0.025, body=0.7, rumble_hz=420, rumble=0.35, rumble_tau=0.03,
             mid_hz=2600, mid=0.45, mid_q=2.2, mech=[(0.002, dict(SLIDE, gain=0.35))], drive=0.9,
             length=0.17, room=0.75, tail_out=0.33, tail_in=0.32),
     # Warden Hand Cannon: a slow, heavy revolver. A deep boom with a
     # ringing frame, and the cylinder clicking round after.
-    "shot_cannon": Gun(pow=1.20, pow_hz=220, crack_hz=3800, crack=0.96, crack_tau=0.006, body_f0=135, body_f1=50,
+    "shot_cannon": Gun(bark=1.50, bark_pitch=0.72, pow=1.20, pow_hz=220, crack_hz=3800, crack=0.96, crack_tau=0.006, body_f0=135, body_f1=50,
             body_k=0.03, body_tau=0.12, body=1.5, rumble_hz=190, rumble=1.0, rumble_tau=0.12,
             mid_hz=780, mid=0.45, mech=[(0.002, dict(bright=3300, ring=(2100, 3150, 4700), tau=0.004, gain=0.5))],
             drive=1.5, length=0.6, room=1.2, tail_out=0.68, tail_in=0.55, far_len=2.2,
@@ -726,6 +791,63 @@ def reload_take(kind, step, rng):
     return finish(sat(norm(out), 1.3), 0.65)
 
 
+# --------------------------------------------------------------------------
+# Spent cases landing: one for each case `ShotFx` throws and each ground
+
+# The ringing partials of each case, how much body it has and how long it
+# rings (s). A brass case is a small open tube: high, thin and gone at once.
+CASES = {
+    "rifle": dict(ring=(3150, 5230, 7900), body=1500, tau=0.016, weight=0.35),
+    "pistol": dict(ring=(4550, 7100, 9800), body=2300, tau=0.011, weight=0.2),
+    "shell": dict(ring=(1850, 3300), body=820, tau=0.006, weight=0.6),
+    "cell": dict(ring=(940, 1710, 2900), body=520, tau=0.02, weight=1.0),
+}
+
+
+def case_take(kind, ground, rng):
+    c = CASES[kind]
+    n = samples(0.2)
+    off = rng.uniform(0.94, 1.06)
+    ring = [f * off for f in c["ring"]]
+    out = np.zeros(n)
+
+    def tap(at, gain):
+        m = samples(0.12)
+        click = biquad(rng.standard_normal(m), "bp", ring[0] * 1.2, 0.9) * env(m, 0.0, 0.0012)
+        body = biquad(rng.standard_normal(m), "bp", c["body"] * off, 2.2) * env(m, 0.0003, 0.006)
+        note = metal(m, ring, c["tau"], rng, 0.02)
+        if ground == "soft":
+            # Dirt or snow swallows it: a small pat and no ring.
+            pat = onepole_lp(rng.standard_normal(m), 900) * env(m, 0.001, 0.012)
+            hit = norm(pat) * 0.8 + norm(body) * 0.25 + note * 0.02
+        elif ground == "wood":
+            board = drop_sine(m, 520 * off, 310 * off, 0.01, rng) * env(m, 0.0004, 0.014)
+            hit = norm(click) * 0.4 + norm(body) * 0.6 + board * (0.4 + c["weight"]) + note * 0.12
+        elif ground == "metal":
+            # The plate it lands on answers under the case's own ring.
+            plate = metal(m, [610 * off, 1370 * off, 2240 * off], 0.022, rng, 0.03)
+            hit = norm(click) * 0.7 + norm(body) * 0.4 + note * 0.4 + plate * 0.22
+        else:
+            hit = norm(click) * 0.7 + norm(body) * (0.3 + 0.4 * c["weight"]) + note * 0.42
+        place(out, hit * gain, at)
+
+    tap(0.0, 1.0)
+    if ground != "soft":
+        # It lands on its rim and tips over onto its side.
+        tap(rng.uniform(0.022, 0.05), rng.uniform(0.3, 0.55))
+    return finish(out, 0.6)
+
+
+def cases():
+    out = {}
+    for k, kind in enumerate(CASES):
+        for j, ground in enumerate(["hard", "metal", "wood", "soft"]):
+            rng = np.random.default_rng(6000 + k * 31 + j * 7)
+            for i in range(3):
+                out["case_%s_%s_%d" % (kind, ground, i + 1)] = case_take(kind, ground, rng)
+    return out
+
+
 def reloads():
     out = {}
     sets = {kind: ["out", "in", "back", "home"] for kind in RELOADS}
@@ -776,10 +898,15 @@ def main():
             continue
         rng = np.random.default_rng(1000 + seed * 17)
         for i in range(3):
-            made["%s_out_%d" % (name, i + 1)] = take(g, rng, "out")
-            made["%s_in_%d" % (name, i + 1)] = take(g, rng, "in")
+            made["%s_out_%d" % (name, i + 1)] = take(g, rng, "out", name, i)
+            made["%s_in_%d" % (name, i + 1)] = take(g, rng, "in", name, i)
         for i in range(2):
             made["%s_far_%d" % (name, i + 1)] = far_take(g, rng)
+        # Their own chance, so adding a place never changes the takes above.
+        rng = np.random.default_rng(5000 + seed * 17)
+        for i in range(3):
+            made["%s_tight_%d" % (name, i + 1)] = take(g, rng, "tight", name, i)
+            made["%s_hall_%d" % (name, i + 1)] = take(g, rng, "hall", name, i)
     if not names or "misc" in names:
         made.update(one_shots(np.random.default_rng(7)))
     if not names or "confirms" in names:
@@ -787,6 +914,8 @@ def main():
         made.update(breaths(np.random.default_rng(13)))
     if not names or "reloads" in names:
         made.update(reloads())
+    if not names or "cases" in names:
+        made.update(cases())
     for name, x in made.items():
         if wav_dir:
             write_wav(os.path.join(wav_dir, name + ".wav"), x)
