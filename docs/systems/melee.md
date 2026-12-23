@@ -452,6 +452,47 @@ date in the same PR.
   swing straight back). Checks: `melee_reaction_tests.gd`; see it with
   `visual_check.tscn -- <dir> --melee-hits-only view=side` (or `shoulder`,
   `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
+- How a string ends is a choice (Caleb's pick, "combos with choices"), all
+  on the one button. `MeleeWeapon.ending` names the blow under way, set as
+  its windup begins from how many lights came first (`next_ending`):
+  - Tap, hold: the **opener**. A heavy after one light, quick
+    (`opener_speed`) and lighter (`opener_mult`), from the side. It knocks a
+    guard held up open (`_open_guard`: a reel long enough for this weapon's
+    next light, `opener_stagger`) and deals nothing through it. A timed
+    block holds and a parry turns it, so it tells as a heavy, never as
+    unblockable.
+  - Tap, tap, hold: the **finish**. A heavy after two lights, at
+    `combo_heavy_speed`, over the top. What it does is the weapon's own,
+    its `finish` stat (`FINISH_NAMES`): "shove" (swords) drives a foe struck
+    clean about 2 m off; "slip" (knife) carries its user `slip_deg` round
+    the foe, the view turning with it (`Actor.turn_request`), past a guard
+    that does not turn too; "drag" (axe) pulls down any guard but a parry;
+    "down" (hammer) knocks down for `finish_down`, short enough to be up and
+    guarding before the hammer's next blow; "sweep" (katana) cuts all within
+    `sweep_deg`; "spring" (spears) springs back out to the point's distance;
+    "reel" (hook blade) hauls the foe in; "wind" (fists) takes
+    `finish_wind` stamina.
+  - Tap, wait, tap: the **late cut**. A light at least `late_after` after
+    the weapon was ready again, the string still running. Against any guard
+    but a parry it gets no timed block's discount and `late_bite` of it goes
+    through (`DamageInfo.guard_bite`). The pause must be stood open (a
+    guard, a stagger or a lost turn starts it over), so the foe may swing
+    first. The string goes on after it.
+  - Three taps still end in the third light's `combo_finisher_mult`, and a
+    heavy after that is a plain one.
+  The endings add no damage over what a chained heavy dealt before, and an
+  opener or a drag never uses `guard_crush`. A parry starts a string of its
+  own, so its answer stays under a whole life. Only the authority opens
+  guards and moves foes; the slip and the spring move their own user from the
+  command, so a client predicts them. `string_rest` keeps a slow weapon's
+  string alive long enough for all three. A new melee type picks a `finish`
+  (or keeps the sword's) and goes in `tests/melee_endings_tests.gd`. Bots
+  press on after a light at `string_chance` by ring (`BotBrain._press_on`)
+  and rest longer for it. The one-handed sword shows the endings with clips
+  of their own (`Verge_Sword_Opener`, `Verge_Sword_Finish`), the axe and the
+  katana with a "finish" in `ActionPose.techniques`; the rest use their side
+  and middle heavies. See them with `visual_check.tscn -- <dir>
+  --melee-endings-only [only=axe_finish]`.
 - Footwork matters while two blades face each other (Caleb's pick;
   `MeleeWeapon.squared_up`: a foe with a blade drawn, not on your side, in
   front within `duel_range`, 6 m). Against anyone else, or with your back

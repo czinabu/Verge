@@ -9,6 +9,7 @@ extends RefCounted
 
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const CLIPS := ["Verge_Sword_Light_R", "Verge_Sword_Light_L", "Verge_Sword_Overhead", "Verge_Sword_Heavy",
+		"Verge_Sword_Opener", "Verge_Sword_Finish",
 		"Verge_Sword_Guard_R", "Verge_Sword_Guard_L", "Verge_Sword_Guard_Up", "Verge_Sword_Parry"]
 const FIST_CLIPS := ["Verge_Fists_Jab", "Verge_Fists_Cross", "Verge_Fists_Hook", "Verge_Fists_Haymaker",
 		"Verge_Fists_Guard", "Verge_Fists_Parry"]

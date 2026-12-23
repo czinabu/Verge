@@ -480,6 +480,14 @@ static func _check_techniques(t: Node) -> void:
 			var hit := pose.keyed_reach(melee, dir, 0.5) - eye
 			in_view = in_view and hit.z < -0.2 and absf(hit.y) / -hit.z < tan(deg_to_rad(37.5)) \
 					and absf(hit.x) / -hit.z < tan(deg_to_rad(37.5)) * 16.0 / 9.0
+		melee._shown_kind = "heavy"
+		for ends: String in ["opener", "finish"]:
+			melee.ending = ends
+			var hit := pose.keyed_reach(melee, D.LEFT if ends == "opener" else D.OVERHEAD, 0.5) - eye
+			in_view = in_view and hit.z < -0.2 and absf(hit.y) / -hit.z < tan(deg_to_rad(37.5)) \
+					and absf(hit.x) / -hit.z < tan(deg_to_rad(37.5)) * 16.0 / 9.0
+		melee.ending = ""
+		melee._shown_kind = "light"
 		t.check(in_view, "%s strikes in front of the eyes" % id)
 		var right: Vector3 = pose.guard_keys(melee, D.RIGHT)[0]
 		var left: Vector3 = pose.guard_keys(melee, D.LEFT)[0]

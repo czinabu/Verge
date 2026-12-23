@@ -394,6 +394,82 @@ PARRY["keys"]["shoulder"] = [(0, (0.0, 0.0, 0.0), "inout"), (2, (0.2, 0.1, 0.0),
 PARRY["keys"]["foot_R_turn"] = [(0, (0.0, 0.0, 0.0), "inout"), (2, (-0.15, 0.2, 0.0), "out2"), (14, (0.0, 0.0, 0.0), "inout")]
 
 
-CLIPS = [LIGHT_RIGHT, LIGHT_LEFT, OVERHEAD, HEAVY, GUARD_R, GUARD_L, GUARD_UP, PARRY]
+# The two ways a string ends (`MeleeWeapon.ending`).
+# The opener, after one cut: a hard backhand beat, up from the left hip where
+# that cut ended and out to the right, the whole trunk unwinding behind it.
+OPENER = {
+	"name": "Verge_Sword_Opener",
+	"frames": 32,
+	"marks": {"windup_start": 0, "lead": 10, "hit": 14, "follow_end": 20, "ready": 32},
+	"cut": (10, 20),
+	"keys": {
+		"arm": [
+			_arm(0, ARM_READY),
+			_arm(5, ((-0.1, -0.7, -0.7), (-0.75, -0.1, -0.65), (-0.7, 0.2, -0.65))),
+			# Coiled at the left hip, the blade trailing low behind it.
+			_arm(10, ((-0.35, -0.75, -0.55), (-0.85, -0.35, -0.35), (-0.8, -0.5, 0.2)), "out2"),
+			_arm(12, ((-0.2, -0.5, -0.85), (-0.45, -0.1, -0.9), (-0.35, -0.1, -0.93)), "in"),
+			# The hit: the arm long ahead, the blade across and rising.
+			_arm(14, ((0.1, -0.1, -1.0), (0.3, 0.1, -0.95), (0.45, 0.35, -0.82)), "in"),
+			_arm(16, ((0.35, 0.05, -0.93), (0.65, 0.3, -0.7), (0.75, 0.5, -0.43)), "out"),
+			# Flung out high past the right shoulder.
+			_arm(20, ((0.6, 0.1, -0.75), (0.75, 0.5, -0.4), (0.75, 0.65, 0.1)), "out2"),
+			_arm(26, ((0.5, -0.55, -0.65), (0.35, 0.3, -0.88), (0.3, 0.55, -0.78))),
+			_arm(32, ARM_READY),
+		],
+		"off": [
+			(0, OFF_GUARD, OFF_UP, OFF_KNUCKLES, "inout"),
+			(10, (-0.3, 1.16, 0.0), OFF_UP, OFF_KNUCKLES, "inout"),
+			(16, (-0.34, 1.24, -0.22), (0.1, 1.0, 0.1), OFF_KNUCKLES, "inout"),
+			(32, OFF_GUARD, OFF_UP, OFF_KNUCKLES, "inout"),
+		],
+		"off_elbow": [(0, (-0.6, 0.8, 0.1), "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (10, (0.5, -0.12, -0.04), "out2"), (14, (-0.15, -0.06, 0.03), "in"),
+				(17, (-0.55, 0.02, 0.05), "out"), (21, (-0.6, 0.03, 0.05), "out"), (32, (0.0, 0.0, 0.0), "inout")],
+		"hips": [(0, HIPS_SET, "inout"), (10, (-0.04, -0.06, 0.05), "out2"), (14, (0.03, -0.045, -0.13), "in"),
+				(21, (0.05, -0.03, -0.14), "out"), (28, (0.0, -0.03, -0.05), "inout"), (32, HIPS_SET, "inout")],
+		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (10, (0.35, 0.0, 0.0), "out2"), (14, (0.15, 0.05, 0.0), "in"),
+				(20, (-0.15, 0.2, 0.0), "out"), (32, (0.0, 0.0, 0.0), "inout")],
+	},
+}
+OPENER["keys"].update(_step(10, 14, 20, 32, (0.05, 0.0, -0.18), -0.4, 0.3))
+
+# The finish, after two cuts: the forehand made big, the blade laid right
+# back over the shoulder, a long step and the whole body thrown behind it.
+FINISH = {
+	"name": "Verge_Sword_Finish",
+	"frames": 42,
+	"marks": {"windup_start": 0, "lead": 15, "hit": 20, "follow_end": 28, "ready": 42},
+	"cut": (15, 28),
+	"keys": {
+		"arm": [
+			_arm(0, ARM_READY),
+			_arm(6, ((0.75, -0.3, -0.5), (-0.1, 0.7, -0.65), (-0.2, 0.9, -0.2)), "in"),
+			_arm(15, ((0.75, 0.55, 0.35), (0.0, 0.8, 0.5), (-0.15, 0.3, 0.95)), "out2"),
+			_arm(18, ((0.6, 0.5, -0.6), (0.2, 0.6, -0.75), (-0.05, 0.9, -0.35)), "in"),
+			_arm(20, ((0.25, 0.08, -0.97), (-0.2, -0.05, -0.97), (-0.5, 0.2, -0.82)), "in"),
+			_arm(23, ((0.0, -0.4, -0.92), (-0.5, -0.4, -0.75), (-0.72, -0.5, -0.45)), "out"),
+			_arm(28, ((-0.2, -0.75, -0.6), (-0.6, -0.6, -0.5), (-0.55, -0.75, 0.35)), "out2"),
+			_arm(42, ARM_READY),
+		],
+		"off": [
+			(0, OFF_GUARD, OFF_UP, OFF_KNUCKLES, "inout"),
+			(15, (-0.22, 1.34, -0.34), OFF_UP, OFF_KNUCKLES, "inout"),
+			(23, (-0.3, 1.1, -0.16), (0.1, 1.0, 0.1), OFF_KNUCKLES, "inout"),
+			(42, OFF_GUARD, OFF_UP, OFF_KNUCKLES, "inout"),
+		],
+		"off_elbow": [(0, (-0.6, 0.8, 0.1), "inout")],
+		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (15, (-0.7, 0.12, 0.06), "out2"), (20, (0.15, -0.16, -0.04), "in"),
+				(25, (0.7, -0.3, -0.07), "out"), (29, (0.72, -0.3, -0.06), "out"), (42, (0.0, 0.0, 0.0), "inout")],
+		"hips": [(0, HIPS_SET, "inout"), (15, (0.05, -0.02, 0.1), "out2"), (20, (-0.02, -0.07, -0.2), "in"),
+				(29, (-0.04, -0.09, -0.24), "out"), (36, (0.0, -0.04, -0.09), "inout"), (42, HIPS_SET, "inout")],
+		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (15, (-0.25, 0.3, 0.0), "out2"), (20, (0.3, 0.05, 0.0), "in"),
+				(28, (0.35, -0.1, 0.0), "out"), (42, (0.0, 0.0, 0.0), "inout")],
+	},
+}
+FINISH["keys"].update(_step(15, 20, 28, 42, (-0.04, 0.0, -0.32), 0.5, 0.45))
+
+
+CLIPS = [LIGHT_RIGHT, LIGHT_LEFT, OVERHEAD, HEAVY, OPENER, FINISH, GUARD_R, GUARD_L, GUARD_UP, PARRY]
 for _clip in CLIPS:
 	stance(_clip["keys"], _clip["frames"])

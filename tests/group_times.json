@@ -190,6 +190,7 @@
 	"melee_clips": 2.7,
 	"melee_combo_feel": 0.8,
 	"melee_defense": 4.0,
+	"melee_endings": 16.0,
 	"melee_feel": 2.2,
 	"melee_flow": 1.6,
 	"melee_footwork": 0.0,
