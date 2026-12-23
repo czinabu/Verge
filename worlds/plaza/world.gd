@@ -10,6 +10,8 @@ const PlazaLocals := preload("res://core/social/plaza_locals.gd")
 func _init() -> void:
 	id = "plaza"
 	display_name = "The Concourse"
+	portal_view = "res://assets/portal_views/plaza.jpg"
+	portal_color = Color(0.6, 0.45, 1.0)
 	description = "The safe zone between worlds. Meet people, show off your gear, and step through a gate to deploy."
 	safe_zone = true
 	music = "plaza"

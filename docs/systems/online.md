@@ -505,7 +505,7 @@ date in the same PR.
   person) goes with you to each place (`Main._view_mode`), so a
   third-person way out opens behind your body.
   `--portal-passage-only --from gate` walks on through a Concourse gate.
-  A squad portal (`Portal`) is walked through at its own ring, wherever it
+  A squad portal (`Portal`, its look in `docs/systems/portal-look.md`) is walked through at its own ring, wherever it
   stands and whatever it leads to: `Main.walk_through_portal` finds the ring
   you are in and `go_through_portal` plays the way in through its
   `Portal.surface` (a sheet never drawn itself, meta "over": the passage

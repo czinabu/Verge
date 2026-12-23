@@ -369,6 +369,8 @@ func _init() -> void:
 	# Deaths drop scrip, not gear (Caleb's call, DESIGN.md "Scrip piles").
 	death_drops_scrip = true
 	display_name = "Ashfront"
+	portal_view = "res://assets/portal_views/ashfront.jpg"
+	portal_color = Color(1.0, 0.5, 0.18)
 	description = "Open battlefield where two armies fight over the wrecks. Always-on PvP. The fallen drop scrip, not gear. Safe only at the gate outposts; the burning core pays best."
 	# A garrison of four at each of the five landmarks, and patrols between them.
 	# Thirty to an army: two garrisons of four, patrols, and a camp at the rim.

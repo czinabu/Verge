@@ -118,12 +118,15 @@ static func run(t: Node) -> void:
 	p.cmd.yaw = 0.0
 	# At the chest: a body is hit on its drawn shape (`HitBody`), not a wide capsule.
 	p.cmd.aim_dir = (target.global_position + Vector3(0, 1.3, 0) - p.get_eye_position()).normalized()
-	var before := target.health.health
+	# Pellets are counted, not guessed from the damage: that also depends on
+	# which plates and limbs the random spread finds.
+	var landed := [0]
+	target.health.damaged.connect(func(_info: DamageInfo) -> void: landed[0] += 1)
 	p.cmd.primary = true
 	await t.frames(1)
 	p.cmd.primary = false
 	await t.frames(2)
-	t.check(before - target.health.health > shotgun.damage * 3.0, "a shotgun lands several pellets at once")
+	t.check(landed[0] > 3, "a shotgun lands several pellets at once: %d" % landed[0])
 	t.check(shotgun.ammo_in_mag == 5, "a shotgun blast uses one shell")
 	await t._end_raid(raid)
 

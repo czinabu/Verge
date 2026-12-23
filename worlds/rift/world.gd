@@ -199,6 +199,9 @@ func _init() -> void:
 	take_planet("basalt")
 	id = "rift"
 	display_name = "Basalt Rift"
+	portal_view = "res://assets/portal_views/rift.jpg"
+	# Its gate is red; a portal that is red is not your squad.
+	portal_color = Color(1.0, 0.36, 0.52)
 	description = "Basalt columns over a sea of lava. Always-on PvP where flight rigs decide the fights: ride the updrafts above your rig's ceiling, and do not touch the lava. The fallen drop scrip, not gear."
 	# No army roams the rift: the cult holds its three mesas and the hounds
 	# their dens, as encounter pockets (Caleb's call, DESIGN.md "Enemy

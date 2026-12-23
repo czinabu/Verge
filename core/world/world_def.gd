@@ -220,6 +220,14 @@ var depot_hold_time := 4.0
 var planet := ""
 ## The ground's grip where the world's own `surface_grip` does not say.
 var planet_grip := 1.0
+## The picture of this world a watch portal to it shows inside (`Portal`),
+## taken with `--portal-views-only` where a portal lands you; "" shows only
+## its light. `portal_reach` is how far off (m) its far wall is laid.
+var portal_view := ""
+var portal_reach := 30.0
+## The colour of a portal to this world, or clear for its planet's
+## (`Look.gate_color`). Never plain red: that is another squad's portal.
+var portal_color := Color(0, 0, 0, 0)
 ## What a footstep on the open ground sounds like (`Sfx.STEP_GROUNDS`), or
 ## "" for the planet's own (`PlanetType.footsteps`). See `footstep_ground`.
 var footsteps := ""
