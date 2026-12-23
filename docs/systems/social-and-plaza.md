@@ -153,7 +153,7 @@ date in the same PR.
   `TOWER_LOOKS`: steel `fins`, lit `bands` or a `diagrid`) keep their three
   tiers, clad foot under the landing deck and a lantern or spire crown
   with a mast, all solid; their glass is the believable towers' shader
-  (`_tower_glass`, the kit's `glass`, `SKYSCRAPER.model_glass`), so they light floor by floor like
+  (`_tower_glass`, the kit's `glass`, `SKYSCRAPER.model_glass`), so they have rooms like
   the city, and the deck, its struts and the skybridges stay the map's.
   A map makes each
   through `_building` (`w` across its front, `d` deep, `h` tall, its foot,

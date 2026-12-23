@@ -582,3 +582,8 @@ The view (each frame, on the main thread):
   Within the noise between runs (up to 1.7 ms), with the PC in light use.
   19 to 45 more draws. The Concourse is still over the 11 ms median on
   main as here: the crowd's cost.
+- Dec 2026, the neon towers' second pass and the next ring built in full
+  (118 near towers at most in nine shared designs), cloud renderer, the same
+  views, main then the change: from the plaza 275 to 315 draws and 297,000
+  to 512,000 primitives, at the rail 52 to 80 and 174,000 to 358,000. A
+  design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off.

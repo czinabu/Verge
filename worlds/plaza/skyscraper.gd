@@ -427,7 +427,7 @@ func _crown(half: Vector2, y: float) -> void:
 		for k in spots + (1 if _shape == "notched" else 0):
 			var at := a.lerp(b, float(k) / spots)
 			_beam(Vector3(at.x, y, at.y), t, Vector2(0.45, 0.9), tall, 1.0)
-	for level: float in [0.5, 1.0]:
+	for level: float in ([1.0] if _light else [0.5, 1.0]):
 		_slab(plan, y + tall * level - 0.35, y + tall * level + 0.35, 0.45, STONE)
 		if not _light:
 			_slab_back(plan, y + tall * level - 0.35, y + tall * level + 0.35)
@@ -439,8 +439,9 @@ func _crown(half: Vector2, y: float) -> void:
 	_ring(inner, y, y + 11.0, LOUVRE, STONE, 0.6, 1.0, 1.0, 0.25)
 	_roof(core, notch * 0.4, y + 11.0)
 	_slab(inner, y + 0.1, y + 0.3, 0.5, WARM, LIGHT)
-	_box(Vector3(core.x * 0.4, y + 12.6, core.y * 0.3), Vector3(4.2, 3.2, 3.4), METAL)
-	_box(Vector3(-core.x * 0.45, y + 12.2, -core.y * 0.35), Vector3(3.2, 2.4, 5.0), METAL)
+	if not _light:
+		_box(Vector3(core.x * 0.4, y + 12.6, core.y * 0.3), Vector3(4.2, 3.2, 3.4), METAL)
+		_box(Vector3(-core.x * 0.45, y + 12.2, -core.y * 0.35), Vector3(3.2, 2.4, 5.0), METAL)
 	var at := y + 11.0
 	for part: Array in [[1.8, 14.0], [1.0, 16.0], [0.45, 18.0]]:
 		_box(Vector3(0, at + float(part[1]) * 0.5, 0), Vector3(part[0], part[1], part[0]), METAL)
