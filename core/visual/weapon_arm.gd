@@ -272,6 +272,9 @@ var _clip_tip := Vector3.INF
 ## wrist half round and back again inside one cut.
 var clip_lead_rate := 40.0
 var clip_lead_pace := Vector2(0.5, 2.5)
+## How much of the tip's way goes across the blade rather than along it (a
+## share) before the edge starts to turn to it, and turns all the way.
+var clip_lead_across := Vector2(0.45, 0.75)
 var _clip_lead := 0.0
 ## Set by the skin while drawing or putting a weapon away: a point in the
 ## actor's frame the weapon hand reaches for, and how far it gives in to it.
@@ -2320,10 +2323,14 @@ func clip_hands(weight: float) -> void:
 	var wanted := 0.0
 	if last != Vector3.INF and _cutting > 0.0 and _clear_dt > 0.0:
 		var way := actor.global_basis.orthonormalized() * (tip - last)
+		var gone := way.length()
 		way -= up * way.dot(up)
 		# A slow tip has no way of its own and turns nothing; an edge facing
 		# nearly dead away keeps to the side it was turned to.
 		var pace := smoothstep(clip_lead_pace.x, clip_lead_pace.y, way.length() / _clear_dt)
+		# A thrust goes along its own blade: no edge leads it, and turned to
+		# the little it strays sideways the wrist wobbled to and fro.
+		pace *= smoothstep(clip_lead_across.x, clip_lead_across.y, way.length() / maxf(gone, 0.0001))
 		if pace > 0.0:
 			var off := face.signed_angle_to(way.normalized(), up)
 			if absf(off) > 2.0 and absf(_clip_lead) > 0.05 and signf(off) != signf(_clip_lead):
