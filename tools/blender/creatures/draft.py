@@ -25,6 +25,7 @@ KINDS = {
 	"keeper": ("keeper", 2.4, MARSH, (0.05, 0.045, 0.04), (0.32, 0.27, 0.22)),
 	"brood_mother": ("keeper", 3.4, MARSH, (0.06, 0.045, 0.045), (0.34, 0.27, 0.24)),
 	"elder": ("shellback", 3.2, MARSH, (0.05, 0.05, 0.035), (0.26, 0.23, 0.17)),
+	"matriarch": ("matriarch", 2.9, MARSH, (0.05, 0.058, 0.055), (0.2, 0.21, 0.19)),
 	"drowned": ("lurker", 2.6, MARSH, (0.025, 0.035, 0.03), (0.2, 0.2, 0.15)),
 }
 def materials(kind, style, glow, back, belly) -> dict:

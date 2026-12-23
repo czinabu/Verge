@@ -6,7 +6,9 @@ extends RefCounted
 ## the side and three quarters, then each beast close. `--move run` plays
 ## them running in place, `--move attack` mid-swing (`--at` of the way through
 ## its windup, 0.6 by default). A pick may name the world's maker after
-## an "@" (`marsh:keeper@_make_rootmother`) for a boss.
+## an "@" (`marsh:keeper@_make_rootmother`) for a boss, and the boss's meta
+## after a "#" where the maker asks for it
+## (`marsh:stalker@make_warlord#matriarch`).
 
 const DEFAULT := "marsh:stalker,marsh:shellback,marsh:bloater,marsh:lurker,marsh:keeper,marsh:broodling,frostline:feral"
 
@@ -32,6 +34,9 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 7
 		world.equip_bot(bot, rng)
+		if "#" in maker:
+			bot.set_meta("boss", maker.get_slice("#", 1))
+			maker = maker.get_slice("#", 0)
 		if maker != "":
 			world.call(maker, bot)
 		bot.set_physics_process(false)

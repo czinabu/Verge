@@ -621,7 +621,7 @@ func make_warlord(bot: Actor) -> void:
 		super(bot)
 		return
 	bot.display_name = "Grey Matriarch"
-	bot.set_meta("look", "marsh_stalker")
+	bot.set_meta("look", "grey_matriarch")
 	bot.body_color = Color(0.32, 0.35, 0.34)
 	bot.set_stand_height(MATRIARCH_HEIGHT, 0.4)
 	bot.set_meta("feint_chance", 0.6)
