@@ -3279,7 +3279,7 @@ void fragment() {
 		const PLATE := Color(0.012, 0.075, 0.098, 0.8)
 		const CORNER := 18.0
 		const MARGIN := 20.0
-		## What is picked out: its underline, the way to it.
+		## What is picked out: the open tab's line, the way to a place.
 		const PICK := Color(1.0, 0.64, 0.16)
 		## A list's row, in pixels: at least, and grown to at most this where
 		## the list is short.
@@ -3524,16 +3524,9 @@ void fragment() {
 						box.size.x + 16.0, 18, color)
 
 		## The picked thing `id` large in `box`: its model, lifted off the card
-		## (`lift`), over an amber plate with a line under it.
+		## (`lift`), on the bare glass.
 		func _draw_picked(box: Rect2, id: String, ready: bool) -> void:
 			var spot := _fit(box.grow_individual(0.0, 0.0, 0.0, -6.0))
-			var foot := minf(spot.end.y + 5.0, box.end.y)
-			var plate := Rect2(spot.position.x + spot.size.x * 0.14, spot.get_center().y, spot.size.x * 0.72, foot - spot.get_center().y)
-			var low := Color(PICK, 0.34 if ready else 0.12)
-			var none := Color(PICK, 0.0)
-			draw_polygon(PackedVector2Array([plate.position, Vector2(plate.end.x, plate.position.y), plate.end,
-					Vector2(plate.position.x, plate.end.y)]), PackedColorArray([none, none, low, low]))
-			draw_rect(Rect2(plate.position.x, plate.end.y - 3.0, plate.size.x, 3.0), Color(PICK, 1.0 if ready else 0.5))
 			if models != null:
 				models.want([id])
 			lift = {"id": id, "rect": spot, "tint": Wrist.toy_tint(true, ready)}
