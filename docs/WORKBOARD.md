@@ -37,6 +37,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-22: PRs run one short "Quick check" job instead of the full suite; the full suite runs on main after each merge, or on a PR that touches netcode or has the `full-ci` label. Replaces the two CI entries below.
 - 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
 - 2026-12-18: Sign-in lifted out of the stash service into `AccountAuth` (`core/account/account_auth.gd`), no behaviour change; follow-up to #659. Draft PR, needs full CI.
+- 2026-12-23: Frostline's other heater huts and the strongpoints' huts wear the landmark's riveted bunker instead of plain boxes (built by Claude; the ChatGPT hut prompt is dropped, it would have clashed). Rules in `docs/systems/frostline.md`; pictures in the project folder `astra-pilot/huts/`.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: CI skips the game tests on docs-only PRs (only `docs/**`, root `*.md`, `LICENSE` changed); a `changes` job decides and "Tests passed" still reports success. Anything else runs everything. Draft PR.
 - 2026-12-18: Fix main's CI: a stale import cache that dropped the Scrapper's textures (the import now fails when it writes files that are not committed), and `online_arena` failing alone on a slow-starting server (sign-in retries now wait on time, not a count). Draft PR.
@@ -49,7 +50,9 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## Waiting on ChatGPT / Gemini
 
-Nothing is waiting right now. When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
+- 2026-12-23: ChatGPT: the Grey Matriarch's own body, a `matriarch.py` for `tools/blender/creatures`. Prompt and files in the project folder `astra-pilot/send/matriarch/`.
+
+When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
 
 ## Waiting on a system (from Gemini's item draft)
 
