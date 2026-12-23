@@ -295,6 +295,31 @@ date in the same PR.
   probes it too and turns amber with each blade broken ("blocked"), drawn
   on the visor glass with a helmet on, never a new overlay. Who shot you is not shown: that is the tactical visor's job.
   Check by eye with `visual_check.tscn -- <dir> --impacts-only`.
+- A gun's moving parts (`core/visual/gun_action.gd`, owned by
+  `WeaponArm.gun_action`, view only): read off the gun's clock
+  (`Gun.since_fire`), its rounds and its reload, so they never change a fire
+  rate. A slide or a bolt goes back and home inside the gun's own firing gap
+  (`cycle`, `cycle_share`) and stays back on an empty magazine until a
+  reload lets it home (never on a battery gun); a pump is drawn and pushed
+  home by the off hand on the beats the shotgun's shot is heard at
+  (`pump_beats`), throwing its case then, not as it fires ("worked" in
+  `ShotFx.FAMILIES`); a revolver's hammer falls, then is cocked as the
+  cylinder turns (`cock_beats`); every trigger is pulled. The parts are found
+  by the names our Blender guns give them: "Slide" (with "Iron*" and "Line*"
+  on it; "Crown", the barrel's mouth, is drawn out into the gap), "Bolt",
+  "ChargeHandle*", "Pump" (with "Strip*", "UnderRail", the "ForeGrip" marker
+  and a fitted grip), "Cylinder*", "Hammer*", "TriggerBlade". A new gun that
+  uses those names works by itself; one without them stays still. Put away,
+  every part goes back to its rest. Check by eye with
+  `visual_check.tscn -- <dir> --gun-action-only`.
+- When each part of a reload happens is one timetable
+  (`core/combat/reload_cues.gd`), read by the hand (`ReloadMotion`), the
+  moving parts and the sounds, so they cannot drift apart: change a moment
+  there, never in one of them. `Gun.tick` plays "reload_<kind>_<step>" as the
+  reload passes each step and emits `Gun.reload_step`; a reload cut off is
+  heard no further. The kinds (`ReloadCues.KINDS`, by `Gun.fx`): pistol, smg,
+  rifle, marksman, shotgun, revolver, heavy. A reload's length and what it
+  loads are the gun's alone.
 - Firing effects (`core/fx/shot_fx.gd`, view only, nothing on a headless
   server): every gun belongs to one effect family, named by its item's
   "fx" stat (`Gun.fx`, "rifle" when unset; `ShotFx.FAMILIES`: rifle, smg,

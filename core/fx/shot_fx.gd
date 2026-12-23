@@ -30,6 +30,9 @@ extends Node3D
 ##   smoke          puffs left at the muzzle, `smoke_size` across
 ##   casing         the spent case thrown out ("rifle", "pistol", "shell",
 ##                  "cell", or "" when the gun keeps it)
+##   worked         true: the case waits for the action to be worked by hand
+##                  (`GunAction` throws it with `ShotFx.casing`)
+##   spill          the cases a revolver drops as it is reloaded
 ##   tracer_*       the tracer: its width and length, and how fast it
 ##                  flies (0 draws the whole line at once, a beam)
 ##   core           how white-hot the tracer's middle is
@@ -52,10 +55,10 @@ const FAMILIES := {
 		"light": 3.2, "smoke": 3, "smoke_size": 0.2, "casing": "rifle", "tracer_width": 0.04,
 		"tracer_len": 12.0, "tracer_speed": 620.0, "core": 0.9, "impact": "dust"},
 	"shotgun": {"flash": "cone", "flash_len": 0.55, "flash_width": 0.55, "flash_life": 0.06, "glow": 0.34,
-		"light": 3.4, "smoke": 3, "smoke_size": 0.22, "casing": "shell", "tracer_width": 0.016,
+		"light": 3.4, "smoke": 3, "smoke_size": 0.22, "casing": "shell", "worked": true, "tracer_width": 0.016,
 		"tracer_len": 2.5, "tracer_speed": 300.0, "core": 0.4, "impact": "dust"},
 	"hand_cannon": {"flash": "cone", "flash_len": 0.48, "flash_width": 0.46, "flash_life": 0.06, "glow": 0.3,
-		"light": 3.0, "smoke": 2, "smoke_size": 0.16, "casing": "", "tracer_width": 0.036,
+		"light": 3.0, "smoke": 2, "smoke_size": 0.16, "casing": "", "spill": "pistol", "tracer_width": 0.036,
 		"tracer_len": 8.0, "tracer_speed": 460.0, "core": 0.8, "impact": "dust"},
 	"rail": {"flash": "ring", "flash_len": 0.05, "flash_width": 0.3, "flash_life": 0.18, "glow": 0.5,
 		"light": 5.0, "smoke": 0, "smoke_size": 0.0, "casing": "cell", "tracer_width": 0.07,
@@ -150,6 +153,17 @@ static func muzzle(parent: Node, fx: String, at: Vector3, dir: Vector3, color: C
 	var host := of(parent)
 	if host != null:
 		host._muzzle(family(fx), at, dir, color, eject, floor_y, own, quiet)
+
+
+## One spent case thrown out at `at` by the hand working the action, to the
+## right of `dir`; `spilled`, it only drops (a revolver's cylinder).
+static func casing(parent: Node, fx: String, at: Vector3, dir: Vector3, floor_y: float, spilled := false) -> void:
+	var host := of(parent)
+	if host == null or host._far(at) >= CASING_RANGE:
+		return
+	var case := str(family(fx).get("spill" if spilled else "casing", ""))
+	if case != "":
+		host._casing(case, at, dir, floor_y, POWDER, host._rng.randf_range(0.02, 0.22) if spilled else 1.0)
 
 
 ## A round's tracer from `from` to `to`, flying at the family's speed (or
@@ -610,11 +624,11 @@ func _muzzle(fam: Dictionary, at: Vector3, dir: Vector3, color: Color, eject: Ve
 			(_layers["smoke"] as Layer).drag[s] = 2.5
 			(_layers["smoke"] as Layer).gravity[s] = -0.3
 	var case := str(fam.get("casing", ""))
-	if case != "" and far < CASING_RANGE:
+	if case != "" and far < CASING_RANGE and not bool(fam.get("worked", false)):
 		_casing(case, eject, dir, floor_at, color)
 
 
-func _casing(case: String, at: Vector3, dir: Vector3, floor_at: float, color: Color) -> void:
+func _casing(case: String, at: Vector3, dir: Vector3, floor_at: float, color: Color, thrown := 1.0) -> void:
 	var layer := _body_layer(str(CASING_MODELS.get(case, "")), case)
 	if layer == null:
 		return
@@ -622,8 +636,8 @@ func _casing(case: String, at: Vector3, dir: Vector3, floor_at: float, color: Co
 	right = right.normalized() if right.length_squared() > 0.0001 else Vector3.RIGHT
 	var i := layer.take(_rng)
 	layer.pos[i] = at
-	layer.vel[i] = right * _rng.randf_range(2.2, 3.4) + Vector3.UP * _rng.randf_range(1.4, 2.4) \
-			- dir * _rng.randf_range(0.0, 0.8)
+	layer.vel[i] = (right * _rng.randf_range(2.2, 3.4) + Vector3.UP * _rng.randf_range(1.4, 2.4) \
+			- dir * _rng.randf_range(0.0, 0.8)) * thrown
 	layer.a[i] = (_rand_dir() + Vector3(0.01, 0.0, 0.0)).normalized()
 	layer.b[i] = right
 	layer.spin[i] = _rng.randf_range(14.0, 26.0)

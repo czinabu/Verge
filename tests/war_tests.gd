@@ -127,9 +127,9 @@ static func run(t: Node) -> void:
 	var pink := Look.storm_accent(Color(0.85, 0.3, 0.2))
 	t.check(teal.b > teal.r and teal.g > 0.5, "a cool faction reads as the teal energy glow")
 	t.check(pink.r > 0.8 and pink.b > pink.g, "a warm faction is pushed toward pink so it clears the orange storm")
-	var flash: StandardMaterial3D = load("res://core/visual/vfx.gd").flash_material()
+	var flash := FileAccess.get_file_as_string("res://assets/shaders/shot_flash.gdshader")
 	var shot := Fx.shot_material(Color(1.0, 0.8, 0.3))
-	t.check(flash.disable_fog and shot.disable_fog and shot.emission_enabled,
+	t.check("fog_disabled" in flash and shot.disable_fog and shot.emission_enabled,
 			"muzzle flashes and tracers are not swallowed by fog")
 	for path in ["res://assets/shaders/character.gdshader", "res://assets/shaders/gear.gdshader",
 			"res://assets/shaders/melee.gdshader"]:

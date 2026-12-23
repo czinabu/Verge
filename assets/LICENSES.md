@@ -79,7 +79,7 @@ and add a row for each new source.
 
 `assets/sounds/world/wind_cold.ogg` (Frostline's wind), `music_plaza.ogg` (the start screen, home and the Concourse's music), `music_ashfront.ogg` and `music_frostline.ogg` (those worlds' pieces), `skid.ogg` (a tyre's squeal on a slide), `emote_cheer_N.ogg` (the cheer's claps) and `emote_dance.ogg` (the dance's beat) were made for this project from code by `assets/sounds/world/make_world_sounds.py` and are CC0: no samples, nothing to credit.
 
-`assets/sounds/weapons` (every gun's shots, the hit and kill confirms, the held breath behind a scope, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
+`assets/sounds/weapons` (every gun's shots, each kind of gun's reload, the hit and kill confirms, the held breath behind a scope, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
 
 `assets/portal_views` (the places seen through a watch portal) are pictures of this game itself, taken by `tests/visual/portal_views.gd` and cut by `tools/portal_views/crop.py`.
 
