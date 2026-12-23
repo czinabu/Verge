@@ -44,7 +44,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-22: Mountains hanging in the sky past Frostline's river mouth fixed: the far land now starts on the map's own edge (`tests/frostline_far_land_tests.gd`).
 - 2026-12-22: PRs run one short "Quick check" job instead of the full suite; the full suite runs on main after each merge, or on a PR that touches netcode or has the `full-ci` label. Replaces the two CI entries below.
 - 2026-12-18: Two-player online test on the official layout (account service plus plaza, Ashfront, Frostline as separate programs), scripted in `tools/online_playtest`: sign-in, stash, squad, travel, a kill, death and redeploy, sign-out with gear and Frostline all pass. Fixed: a squad going through a gate usually landed 350 m apart, because the trip took them offline and broke the squad up. Draft PR.
-- 2026-12-23: Frostline's other heater huts and the strongpoints' huts wear the landmark's riveted bunker instead of plain boxes (built by Claude; the ChatGPT hut prompt is dropped, it would have clashed). Rules in `docs/systems/frostline.md`; pictures in the project folder `astra-pilot/huts/`.
+- 2026-12-23: The Grey Matriarch in a body of her own, by ChatGPT (`tools/blender/creatures/matriarch.py`), imported by Claude: nearly twice a stalker's size at last (she was drawn no bigger than one). Pictures in the project folder `astra-pilot/returns/matriarch/`.
 - 2026-12-17: Astra pilot for launch-world art: all three ChatGPT models delivered and imported (Forge, world gate, warm beacon) in PR #657; before/after sheets in `astra-pilot/` in the project folder.
 - 2026-12-18: CI skips the game tests on docs-only PRs (only `docs/**`, root `*.md`, `LICENSE` changed); a `changes` job decides and "Tests passed" still reports success. Anything else runs everything. Draft PR.
 - 2026-12-18: Fix main's CI: a stale import cache that dropped the Scrapper's textures (the import now fails when it writes files that are not committed), and `online_arena` failing alone on a slow-starting server (sign-in retries now wait on time, not a count). Draft PR.
@@ -59,7 +59,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## Waiting on ChatGPT / Gemini
 
-- 2026-12-23: ChatGPT: the Grey Matriarch's own body, a `matriarch.py` for `tools/blender/creatures`. Prompt and files in the project folder `astra-pilot/send/matriarch/`.
+Nothing right now.
 
 When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
 
@@ -90,6 +90,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 - 2026-12-22: #677 Carried gun jitter fixed: a gun's size was sometimes measured half way out of its holster (`tests/gun_box_tests.gd`). (Claude).
 - 2026-12-22: #673 Flaky gun ready-pose check fixed: a gun held ready now has one resting place (`tests/gun_rest_tests.gd`). (Claude).
 - 2026-12-22: #675 Ashfront's enemy limit (still 24) keeps places for its 4 raiders, and soldiers nobody would miss leave to make room for a warlord, so War night starts in a full world (`tests/enemy_budget_tests.gd`). (Claude).
+- 2026-12-23: #728 Frostline's other heater huts and the strongpoints' huts wear the landmark's riveted bunker instead of plain boxes (built by Claude; the ChatGPT hut prompt is dropped, it would have clashed). Rules in `docs/systems/frostline.md`; pictures in the project folder `astra-pilot/huts/`.
 - 2026-12-22: #682 lighting and effects on Ashfront's way in: floodlit gates, lamp glow and beams, a smouldering wreck, the Forge's furnace glow, ash blowing over the ground, ember streaks. Pictures in the project folder `ashfront-art-slice/lighting/` (Claude).
 - 2026-12-22: #680 Ashfront's "buried front" look on the arrival stretch and all four gates (Caleb picked look A with look B's gate). Rules in `docs/systems/marsh-and-ashfront.md`; pictures in the project folder `ashfront-art-slice/` (Claude).
 - 2026-12-22: #674 flight rigs remodelled, angular and tactical in dark paint (Caleb's pick): flat slot thrusters, boot shells fitted to the leg, wings that unfold like a machine and fit whole in the pack, Mk1 to Mk3 each more advanced. Rules in `docs/systems/gear.md`; pictures in the project folder `flight-rigs/remodel/`. (Claude).

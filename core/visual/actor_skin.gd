@@ -3286,7 +3286,9 @@ func _build_creature(kind: String) -> void:
 	# A beast sculpted in Blender (`CreatureModel`, the skin's "model") wears
 	# that instead of the pieces below, in the same lit colours.
 	if CreatureModel.has_model(str(_def.get("model", ""))):
-		var ice := _solid(FROST_GLOW, 1.4)
+		# Ice on a frost beast; on another a crystal in its world's glow, dim
+		# enough for its facets to show.
+		var ice := _solid(lit_color, 1.4 if frost else 0.45)
 		ice.roughness = 0.15
 		# Locks of fur are flat blades, seen from both sides.
 		var coat := _solid(actor.body_color.lerp(Color(0.78, 0.8, 0.84), 0.45), 0.0)
