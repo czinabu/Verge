@@ -33,6 +33,7 @@ and add a row for each new source.
 | `assets/characters/creatures` | The wildlife's bodies (the Spore Marsh's beasts and bosses, Frostline's feral stalker), their baked hide textures, the tiled scale and fur detail and their attack clips, sculpted and keyed in Blender from code by `tools/blender/creatures` on the skeleton of `Leela.glb` | Made for this project | CC0 1.0 | `tools/blender` |
 | `assets/sounds/world/relic_*.ogg` | The artifacts' relic sounds (opening, each one going off, the cloak ending, the burnout, the ready bell), made from code only by `assets/sounds/world/make_relic_sounds.py` | Made for this project | CC0 1.0 | `assets/sounds/world` |
 | `assets/sounds/world/chip_*.ogg` | The ability chips' sounds (the charge, each chip firing, the shell's hits and break, the ready chime), made from code only by `assets/sounds/world/make_chip_sounds.py` | Made for this project | CC0 1.0 | `assets/sounds/world` |
+| `assets/sounds/world/impact_plate_*.ogg` `impact_pad_*.ogg` `plate_break_*.ogg` `armor_lost_*.ogg` | Armor being shot and breaking, made from code and from this folder's own CC0 takes (`impact_*`, `melee_*`, listed here) by `assets/sounds/world/make_armor_sounds.py` | Made for this project | CC0 1.0 | `assets/sounds/world` |
 | `assets/sounds/world/portal_*.ogg` | The portals' sounds (a ring opening, the hum of an open one, going through, folding away and snapping shut), made from code only by `assets/sounds/world/make_portal_sounds.py` | Made for this project | CC0 1.0 | `assets/sounds/world` |
 | `assets/weapons` `AR_*` `SMG_*` `Sniper_*` `Pistol_1` | Sci-Fi Modular Gun Pack | Quaternius | CC0 1.0 | https://quaternius.com/packs/scifimodularguns.html |
 | `assets/weapons` `Shotgun_1` `Knife` `Axe` | Survival Pack | Quaternius | CC0 1.0 | https://quaternius.com/packs/survival.html |
@@ -79,7 +80,7 @@ and add a row for each new source.
 
 `assets/sounds/world/wind_cold.ogg` (Frostline's wind), `music_plaza.ogg` (the start screen, home and the Concourse's music), `music_ashfront.ogg` and `music_frostline.ogg` (those worlds' pieces), `skid.ogg` (a tyre's squeal on a slide), `emote_cheer_N.ogg` (the cheer's claps) and `emote_dance.ogg` (the dance's beat) were made for this project from code by `assets/sounds/world/make_world_sounds.py` and are CC0: no samples, nothing to credit.
 
-`assets/sounds/weapons` (every gun's shots, the hit and kill confirms, the held breath behind a scope, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
+`assets/sounds/weapons` (every gun's shots, each kind of gun's reload, the hit and kill confirms, the held breath behind a scope, draws, the rail's charge and the rotary cannon's spin) was made for this project from code by `assets/sounds/weapons/make_weapon_sounds.py` and is CC0: no samples, nothing to credit.
 
 `assets/portal_views` (the places seen through a watch portal) are pictures of this game itself, taken by `tests/visual/portal_views.gd` and cut by `tools/portal_views/crop.py`.
 

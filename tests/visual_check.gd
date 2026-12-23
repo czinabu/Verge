@@ -13,7 +13,6 @@ extends Node
 
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const BasePlan := preload("res://core/base/base_plan.gd")
-const Vfx := preload("res://core/visual/vfx.gd")
 
 
 func _ready() -> void:

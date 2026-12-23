@@ -2555,7 +2555,7 @@ func view_shake() -> Vector2:
 	return _shake
 
 
-func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
+func _on_hit_confirmed(target: Actor, info: DamageInfo, lethal: bool) -> void:
 	if lethal:
 		# Each kill of a streak (the hit marker's, `streak_window`) a step
 		# higher, up to the fourth.
@@ -2571,6 +2571,8 @@ func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
 		Sfx.play("headshot")
 	elif info.armor_broke:
 		Sfx.play("armor_break", null, -2.0)
+		# Heard in your ears: not again from the body (`PlateWear`).
+		target.set_meta("break_heard", Time.get_ticks_msec())
 	elif info.armored:
 		Sfx.play("armor_hit")
 	else:

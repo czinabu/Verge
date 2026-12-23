@@ -54,10 +54,7 @@ func _ready() -> void:
 	_streams["headshot"] = _tones([2250.0, 3380.0], 0.13, 24.0, 0.4)
 	_streams["armor_hit"] = _tones([1050.0, 1580.0], 0.06, 55.0, 0.3)
 	_streams["armor_break"] = _tones([2900.0, 3720.0, 4610.0], 0.32, 10.0, 0.42)
-	# A reload: the mag dropping out with a dull clack, and seating with a
-	# sharper one; a pull on a gun with nothing left is a thin dry click.
-	_streams["reload_out"] = _noise_burst(0.09, 45.0, 0.6, 260.0)
-	_streams["reload_in"] = _tones([1700.0, 2550.0], 0.07, 50.0, 0.3)
+	# A pull on a gun with nothing left is a thin dry click.
 	_streams["dry_fire"] = _tones([3200.0], 0.03, 90.0, 0.25)
 	_streams["slam"] = _noise_burst(0.4, 9.0, 0.9, 55.0)
 	_streams["block"] = _noise_burst(0.1, 40.0, 0.5, 220.0)
@@ -160,6 +157,14 @@ const GUN_ALIASES := {"shot": "shot_carbine"}
 const WEAPON_ONE_SHOTS := ["hit", "headshot", "armor_hit", "armor_break", "kill",
 		"breath_in", "breath_out", "breath_gasp", "draw_gun", "draw_blade", "rail_charge", "storm_spin"]
 const WEAPON_LOOPS := ["storm_spin"]
+## Each kind of gun's reload (`ReloadCues.KINDS`): a voice for each thing the
+## hand does ("reload_<kind>_<step>"), a few takes each.
+const RELOAD_VOICES := {
+	"pistol": ["out", "in", "back", "home"], "smg": ["out", "in", "back", "home"],
+	"rifle": ["out", "in", "back", "home"], "marksman": ["out", "in", "back", "home"],
+	"heavy": ["out", "in", "back", "home"], "revolver": ["out", "in", "shut", "back"],
+	"shotgun": ["shell", "back", "home"],
+}
 ## Where a shot heard from far off starts to give way to its far take, and
 ## where only the far take is left. Sound is given its travel time past
 ## `FAR_FROM` (`SOUND_SPEED`), so a distant fight is seen before it is heard.
@@ -187,6 +192,12 @@ func _load_weapon_sounds() -> void:
 	for alias: String in GUN_ALIASES:
 		if _streams.has(GUN_ALIASES[alias] + "_out"):
 			_streams[alias] = _streams[GUN_ALIASES[alias] + "_out"]
+	for kind: String in RELOAD_VOICES:
+		for step: String in RELOAD_VOICES[kind]:
+			var voice := "reload_%s_%s" % [kind, step]
+			var stream := _takes(voice, 3)
+			if stream != null:
+				_streams[voice] = stream
 	for sound: String in WEAPON_ONE_SHOTS:
 		var path: String = WEAPON_DIR + sound + ".ogg"
 		if ResourceLoader.exists(path):
@@ -406,14 +417,14 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 		"emote_dance", "crowd_murmur", "portal_hum"]
 ## Voices cut from Kenney's CC0 packs, each a few takes ("<voice>_N.ogg")
 ## played at random. One with the name of a synthesized voice replaces it
-## (the melee's, the reload's, "hurt", "loot"); the rest are new: a body
+## (the melee's, "hurt", "loot"); the rest are new: a body
 ## going down, rounds striking by surface (`impact`), a machine landing,
 ## banking and signing out, the phone's and the watch's taps, and the
 ## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
-		"reload_out", "reload_in", "dry_fire", "loot",
-		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
-		"melee_hit", "melee_heavy", "melee_armor",
+		"dry_fire", "loot",
+		"impact_flesh", "impact_plate", "impact_pad", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
+		"melee_hit", "melee_heavy", "melee_armor", "plate_break", "armor_lost",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
 		"emote_cheer"]
@@ -511,10 +522,11 @@ func take_step() -> bool:
 
 
 ## A round struck `collider` at `at` (a body when `on_body`): heard from
-## there by what it hit, a wet thud in a body, a crack off concrete, a ring
-## off metal, a puff in dirt or snow. Only near the ear, and only so many a
+## there by what it hit, a wet thud in a body, a dry clack off its armor
+## (`struck`, from `ShotFx.struck_on`), a crack off concrete, a ring off
+## metal, a puff in dirt or snow. Only near the ear, and only so many a
 ## second (`IMPACTS_A_SECOND`, scaled by `sound_detail`). View only.
-func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void:
+func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node, struck := "") -> void:
 	if not _enabled:
 		return
 	var ear := _ear(shooter)
@@ -528,13 +540,14 @@ func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void
 	if _impact_budget < 1.0:
 		return
 	_impact_budget -= 1.0
-	play(impact_voice(collider, on_body, at), at, -6.0, reach, 5.0)
+	play(impact_voice(collider, on_body, at, struck), at, -6.0, reach, 5.0)
 
 
-## The voice of a round striking `collider` (a body when `on_body`).
-static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO) -> String:
+## The voice of a round striking `collider` (a body when `on_body`, by what
+## of it was `struck`).
+static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO, struck := "") -> String:
 	if on_body:
-		return "impact_flesh"
+		return {"plate": "impact_plate", "cloth": "impact_pad"}.get(struck, "impact_flesh")
 	if collider is Node and (collider as Node).is_in_group("vehicles"):
 		return "impact_metal"
 	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")

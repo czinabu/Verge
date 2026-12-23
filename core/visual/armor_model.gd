@@ -494,7 +494,7 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	# A drag handle at the top of the back plate.
 	on(root, "Handle", Vector3(0.08, 0.02, 0.014), m.strap, b.at(0.9, PI, pg + pt), b.out(PI) + Vector3(0, 0.3, 0), 0.005)
 	_torso_details(root, m, b, pg + pt, light, heavy)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## A strap laid along `points` (on the body), `width` wide, `thick` thick.
@@ -645,7 +645,7 @@ static func belt(weight: String, style: Dictionary, build := "m") -> Node3D:
 		for side: float in [-1.0, 1.0]:
 			plate(root, "Fauld", b.wrap(0.03, f0 + 0.01, minf(side * 0.18, side * 1.15), maxf(side * 0.18, side * 1.15), 0.038, 0.0, 0.006,
 					-0.15), 0.016, m.plate, 10, 4)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## ---------------------------------------------------------------- limbs
@@ -677,7 +677,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 					m.plate, 12, 7)
 			plate(root, "PadEdge", arm.wrap(0.15, 0.17, lateral, 0.9, 0.017 + arm_shortfall(build)), 0.004, m.plate2, 12, 1)
 		_puffs(root, m, arm, lateral)
-		return G.merge(root)
+		return G.merge(root, true)
 	var big := kind == "big"
 	var soft := kind == "soft"
 	var lames: int = {"light": 1, "medium": 2, "heavy": 3}[weight] + (1 if big else 0)
@@ -740,7 +740,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 	elif weight != "light" and not soft:
 		plate(root, "Rerebrace", arm.wrap(0.5, 0.82, lateral, 1.3, gap * 0.6), thick * 0.8, m.plate, 10, 4)
 	_puffs(root, m, arm, lateral)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## A strap round the upper arm with its buckle out on the side; `lit`
@@ -805,7 +805,7 @@ static func forearm(weight: String, style: Dictionary, out: float, build := "m")
 	if out < 0.0:
 		var at := arm.at(0.62, lateral, 0.012 + thick)
 		on(root, "Display", Vector3(0.04, 0.028, 0.004), m.dim, at, arm.at(0.62, lateral) - arm.at(0.62, lateral + PI), 0.001)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## A thigh piece for the side `out`: a plate down the front and outside
@@ -863,7 +863,7 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 		if "spine" in m.details:
 			on(root, "LegLight", Vector3(0.006, 0.05, 0.004), m.glow, at + Vector3(0.034, -0.01, -0.02), Vector3(1, 0, 0), 0.001)
 	_puffs(root, m, leg, centre)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## A shin piece: a knee cop over the knee and a guard down the shin, a full
@@ -904,7 +904,7 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 			plate(root, "Calf", leg.wrap(0.24, 0.66, PI, 0.9, 0.01, 0.006), 0.01, m.plate, 10, 5)
 		_:
 			plate(root, "Greave", leg.wrap(0.18, 0.8, 0.0, 1.0, 0.011, 0.004), 0.008, m.plate, 12, 6)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## Where a pad's dome starts in past the joint (`pauldron`'s), stood off by
@@ -967,7 +967,7 @@ static func _ronin_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 	on(root, "Mon", Vector3(0.03, 0.03, 0.004), m.metal, b.at(0.8, 0.0, out), Vector3.FORWARD, 0.002, PI * 0.25)
 	on(root, "MonGlow", Vector3(0.014, 0.014, 0.003), m.glow, b.at(0.8, 0.0, out + 0.004), Vector3.FORWARD, 0.001, PI * 0.25)
 	b.raw = false
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 static func _apex_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
@@ -1011,7 +1011,7 @@ static func _apex_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 	for side: float in [-1.0, 1.0]:
 		plate(root, "Seam", b.wrap(0.585, 0.595, minf(side * 0.1, side * 0.95), maxf(side * 0.1, side * 0.95), g + 0.001), 0.003, m.glow, 10, 1)
 	b.raw = false
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## Shoulders and upper arms: the Ronin's lapped scale rows round the
@@ -1026,7 +1026,7 @@ static func _ronin_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: S
 		plate(root, "Pad%d" % (k + 1), arm.wrap(top, top + 0.082, lateral, 1.5, g, 0.002), 0.006, m.plate, 14, 2)
 		if k % 3 == 1:
 			plate(root, "Lace", arm.wrap(top + 0.07, top + 0.078, lateral, 1.45, g + 0.0062), 0.002, m.dim, 14, 1)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 static func _apex_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: String) -> Node3D:
@@ -1036,7 +1036,7 @@ static func _apex_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: St
 	# Bicep in front, triceps behind.
 	plate(root, "Rerebrace", arm.wrap(0.36, 0.8, 0.0, 0.6, SKIN_GAP, 0.006), 0.009, m.plate, 8, 5)
 	plate(root, "Rerebrace", arm.wrap(0.36, 0.8, PI, 0.6, SKIN_GAP, 0.006), 0.009, m.plate2, 8, 5)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## The waist: the Ronin's obi sash, tied off to the left; the Apex's tight
@@ -1056,7 +1056,7 @@ static func _set_belt(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 		on(root, "BeltBuckle", Vector3(0.06, 0.05, 0.022), m.fabric, b.at(mid, -0.45, SKIN_GAP + 0.008), b.out(-0.45), 0.01, 0.4)
 		on(root, "BeltBuckle", Vector3(0.026, 0.08, 0.014), m.fabric, b.at(mid - 0.07, -0.5, SKIN_GAP + 0.012), b.out(-0.5), 0.006, -0.3)
 	b.raw = false
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## Forearms: the Ronin's scale rows, the Apex's plate along the top with a
@@ -1076,7 +1076,7 @@ static func _set_forearm(root: Node3D, m: Kit, arm: Limb, out: float) -> Node3D:
 		var face := lateral + 0.7
 		var at := arm.at(0.6, face, SKIN_GAP + 0.01)
 		on(root, "Display", Vector3(0.036, 0.024, 0.003), m.dim, at, arm.at(0.6, face) - arm.at(0.6, face + PI), 0.001)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## Thighs: the Ronin's scale rows down the front and outside, the Apex's
@@ -1089,14 +1089,14 @@ static func _ronin_thigh(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 				m.plate, 14, 2)
 		if k % 3 == 1:
 			plate(root, "Lace", leg.wrap(top + 0.09, top + 0.098, centre, 1.07, SKIN_GAP + 0.0008 * (5 - k) + 0.0062), 0.002, m.dim, 14, 1)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 static func _apex_thigh(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 	plate(root, "Tasset", leg.wrap(0.17, 0.8, 0.42 * out, 0.95, SKIN_GAP, 0.008), 0.01, m.plate, 14, 8)
 	plate(root, "ThighBack", leg.wrap(0.3, 0.75, PI + 0.3 * out, 0.7, SKIN_GAP, 0.005), 0.008, m.plate2, 10, 5)
 	plate(root, "LameEdge", leg.wrap(0.2, 0.78, 1.25 * out, 0.02, SKIN_GAP + 0.001), 0.003, m.glow, 1, 7)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 ## Knee and shin, on the leg: the Ronin's black splinted greave, the Apex's
@@ -1110,7 +1110,7 @@ static func _set_shin(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 			plate(root, "Splint", leg.wrap(0.2, 0.82, (k - 1) * 0.45, 0.1, SKIN_GAP + 0.008), 0.004, m.plate, 2, 7)
 	else:
 		plate(root, "GreaveRidge", leg.wrap(0.18, 0.8, 0.0, 0.02, SKIN_GAP + 0.008), 0.003, m.glow, 1, 7)
-	return G.merge(root)
+	return G.merge(root, true)
 
 
 # The yoke ------------------------------------------------------------------
@@ -1165,7 +1165,10 @@ static func yoke_finish(job: Dictionary) -> ArrayMesh:
 	if not parts.is_empty():
 		mesh = ArrayMesh.new()
 		for part: Array in parts:
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[0])
+			# Where it is at rest, as the laid pieces keep it (`conform_run`).
+			part[0][Mesh.ARRAY_CUSTOM0] = (part[0][Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array().to_float32_array()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[0], [], {},
+					Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
 	_yokes[job["key"]] = mesh
 	return mesh
@@ -1569,6 +1572,9 @@ static func conform_run(job: Dictionary) -> void:
 		if s_idx < rigid_list.size() and bool(rigid_list[s_idx]):
 			_cluster_rigid_weights(v, arr[Mesh.ARRAY_INDEX], bones, weights)
 		arr[Mesh.ARRAY_VERTEX] = v
+		# Where each corner is at rest, for the marks of hits, which ride with
+		# the piece (`plate_wear.gdshader`): drawn, it is skinned already.
+		arr[Mesh.ARRAY_CUSTOM0] = v.to_byte_array().to_float32_array()
 		if arr[Mesh.ARRAY_NORMAL] != null:
 			var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 			for i in n.size():
@@ -1675,7 +1681,8 @@ static func conform_finish(job: Dictionary) -> ArrayMesh:
 		return _conformed[job["key"]]
 	var out := ArrayMesh.new()
 	for s in (job["surfaces"] as Array).size():
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job["surfaces"][s])
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job["surfaces"][s], [], {},
+				Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		out.surface_set_material(s, job["materials"][s])
 	_conformed[job["key"]] = out
 	return out

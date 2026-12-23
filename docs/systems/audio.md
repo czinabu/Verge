@@ -49,7 +49,11 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   the edge of `Actor.is_dead` (a body already dead when it came in is
   silent), heard half again as far as its steps.
 - Rounds striking (`Sfx.impact`, called beside `Fx.impact` in
-  `Gun._trace_shot`): a body is "impact_flesh", anything else sounds like
+  `Gun._trace_shot`): a body is "impact_flesh", or "impact_plate" and
+  "impact_pad" while its armor holds, by what of it the round met
+  (`ShotFx.struck_on`); armor giving way is "plate_break" from the body and
+  "armor_lost" in the wearer's own ears (`PlateWear`), the four made by
+  `assets/sounds/world/make_armor_sounds.py`; anything else sounds like
   its ground (`Sfx.impact_voice`, through `Footsteps.ground_for` and
   `Sfx.IMPACT_BY_GROUND`; a "footstep" meta of "metal" rings). They share
   `Sfx.IMPACTS_A_SECOND` a second and `IMPACT_REACH`, both scaled by the

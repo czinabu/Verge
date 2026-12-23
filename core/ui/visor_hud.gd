@@ -198,6 +198,10 @@ var boot := 0.0
 var sway := Vector2.ZERO
 ## How awake the display is, 0 calm to 1: a hit, a scan or a threat raises it.
 var alert := 0.0
+## Seconds left of the stutter after the wearer's armor broke (`steady`),
+## and how long one lasts.
+var stutter := 0.0
+var stutter_time := 0.45
 ## Whoever is under the crosshair within `lock_range`, and how far the
 ## brackets have closed on them (0 to 1).
 var aim_target: Actor
@@ -396,17 +400,33 @@ func _wire(p: Actor) -> void:
 		_wired.visor.felt_scan.disconnect(_on_felt_scan)
 		_wired.visor.threatened.disconnect(_on_threatened)
 		_wired.health.damaged.disconnect(_on_damaged)
+		_wired.armor_broke.disconnect(_on_armor_broke)
 		_wired.looted.disconnect(_on_looted)
 	_wired = p
 	if p != null:
 		p.visor.felt_scan.connect(_on_felt_scan)
 		p.visor.threatened.connect(_on_threatened)
 		p.health.damaged.connect(_on_damaged)
+		p.armor_broke.connect(_on_armor_broke)
 		p.looted.connect(_on_looted)
 
 
 func _on_damaged(_info: DamageInfo) -> void:
 	alert = 1.0
+
+
+## The wearer's armor gave way: the display in the glass stutters.
+func _on_armor_broke() -> void:
+	stutter = stutter_time
+
+
+## How much of the display shows through a stutter: two dips and back, 1
+## when there is none.
+func steady() -> float:
+	if stutter <= 0.0:
+		return 1.0
+	var t := 1.0 - stutter / maxf(stutter_time, 0.01)
+	return 0.12 if t < 0.22 or (t > 0.42 and t < 0.6) else 0.75
 
 
 ## Something was picked up: a line on the feed for each kind of item. One
@@ -584,6 +604,7 @@ func _animate(p: Actor, delta: float) -> void:
 		_since_boot = 0.0
 	_since_boot += delta
 	boot = minf(1.0, boot + delta / maxf(boot_time, 0.01))
+	stutter = maxf(0.0, stutter - delta)
 	if not glass_shown():
 		# Flat in third person: no glass to trail behind the view.
 		sway = Vector2.ZERO
@@ -1136,7 +1157,7 @@ func _layer_key(part: String, p: Actor, marks: Array[Dictionary]) -> Array:
 	if not _glass_on(p):
 		return [false]
 	var v := p.visor
-	var key: Array = [true, size, scale.x, boot, roundi(alert * 32.0), flat_shown(), v.mode, v.glass_color,
+	var key: Array = [true, size, scale.x, boot, steady(), roundi(alert * 32.0), flat_shown(), v.mode, v.glass_color,
 			Rect2(_clear_box.position.snappedf(4.0), _clear_box.size.snappedf(4.0))]
 	if part != "vitals" and v.mode == "":
 		return key
@@ -1254,7 +1275,7 @@ func reticle_shown() -> bool:
 ## The visor's colour at `alpha`, dimmed while the display is still coming
 ## on and while nothing needs the wearer's eye, the same in both views.
 func _lit(ink: Color, alpha: float, ambient := true) -> Color:
-	var level := boot * (lerpf(idle_dim, 1.0, alert) if ambient else 1.0)
+	var level := boot * steady() * (lerpf(idle_dim, 1.0, alert) if ambient else 1.0)
 	return Color(ink.r, ink.g, ink.b, clampf(alpha * level, 0.0, 1.0))
 
 

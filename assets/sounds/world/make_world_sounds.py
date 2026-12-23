@@ -578,11 +578,7 @@ VOICES = {
     # A body going down (a thud with its gear rattling).
     "death": [_t(("impactSoft_heavy_00%d" % i, 0.85, 1.0, 0.0), ("platesHit%d" % (i + 1), 0.9, 0.45, 0.07),
             ("dropLeather", 1.0, 0.5, 0.12)) for i in range(3)],
-    # A reload: the mag coming out and going home, and a dry click.
-    "reload_out": [_t(("beltHandle1", 1.1, 1.0, 0.0)), _t(("beltHandle2", 1.0, 1.0, 0.0), cut=0.3),
-            _t(("metalLatch", 0.85, 1.0, 0.0))],
-    "reload_in": [_t(("metalClick", 1.0, 1.0, 0.0), cut=0.3), _t(("metalLatch", 1.1, 1.0, 0.0)),
-            _t(("impactMetal_medium_001", 1.2, 0.8, 0.0), ("metalLatch", 1.3, 0.6, 0.02))],
+    # The dry click of an empty gun.
     "dry_fire": [_t(("tick_00%d" % i, 0.8, 1.0, 0.0), ("metalClick", 1.6, 0.4, 0.0), cut=0.12) for i in (1, 2, 4)],
     # Something going into the pack.
     "loot": [_t(("cloth2", 1.0, 1.0, 0.0), cut=0.35), _t(("cloth4", 1.0, 1.0, 0.0)),
