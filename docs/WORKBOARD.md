@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-22: Pilot of real modelled clothes: "Field kit" (jacket, cargo trousers, combat boots) on Builds A and B, free in the Mirror, for Caleb to judge in play. No other outfit is started until then. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`. PR #690.
+- 2026-12-22: Modelled clothes: "Field kit" passed Caleb's pilot (PR #690) and is now on all four builds, with the free starter outfits Hoodie, Street, Rigger and Homesteader modelled too. Bought outfits come later, a few at a time. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`.
 - 2026-12-22: Mountains hanging in the sky past Frostline's river mouth fixed: the far land now starts on the map's own edge (`tests/frostline_far_land_tests.gd`).
 - 2026-12-22: Readable interfaces (Caleb's first pick from the interface review): bigger, brighter visor words that grow with the screen, a darker watch card with proper list columns, clear gate names, readable shop rows, prompts that follow your key settings. Rules in `docs/systems/ui-phone-watch.md` "Readable words"; pictures in the project folder `ui-review/after/`. PR #687.
 - 2026-12-22: Frostline's storm sky and lamp light, "Storm Break" (Caleb's pick from Gemini's two looks, with Blue Hour's lamp glow and ice reflections): heaped storm cloud with one bright break up the valley, cliff shade lifted off black, wide amber pools at the beacons, lamps lying on the ice. Rules in `docs/systems/frostline.md`; before, concept and after pictures in the project folder `frostline-sky/`. PR #685.

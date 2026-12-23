@@ -3,18 +3,24 @@ extends Node
 ## `make.py` wrote into the meshes the game loads (`Clothes.mesh_path`), with
 ## their levels of detail. Needs a display or xvfb:
 ##
-##   godot --path . res://tools/clothes/bake.tscn -- <dir> [build...]
+##   godot --path . res://tools/clothes/bake.tscn -- <dir> [--outfit Field] [build...]
 
 const Clothes := preload("res://core/visual/clothes.gd")
-const OUTFIT := "Field"
 const LOD_MERGE_ANGLE := 25.0
+
+var _outfit := "Field"
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	var builds: Array = Array(args.slice(1)) if args.size() > 1 else Clothes.MODELLED[OUTFIT]
+	var at := args.find("--outfit")
+	if at >= 0:
+		_outfit = args[at + 1]
+		args.remove_at(at + 1)
+		args.remove_at(at)
+	var builds: Array = Array(args.slice(1)) if args.size() > 1 else Clothes.MODELLED[_outfit]
 	for build: String in builds:
-		var stem := args[0].path_join("%s_%s" % [build, OUTFIT.to_lower()])
+		var stem := args[0].path_join("%s_%s" % [build, _outfit.to_lower()])
 		var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(stem + ".json"))
 		var raw := FileAccess.get_file_as_bytes(stem + ".bin")
 		for part: String in info:
@@ -53,7 +59,7 @@ func _bake(entry: Dictionary, raw: PackedByteArray, build: String, part: String,
 	made.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, "cloth",
 			Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	made.generate_lods(LOD_MERGE_ANGLE, 0.0, [])
-	var path: String = Clothes.mesh_path(OUTFIT, build, part, variant)
+	var path: String = Clothes.mesh_path(_outfit, build, part, variant)
 	var err := ResourceSaver.save(made.get_mesh(), path, ResourceSaver.FLAG_COMPRESS)
 	print("baked %s: %d triangles, %d levels, %s" % [path, arrays[Mesh.ARRAY_INDEX].size() / 3,
 			made.get_surface_lod_count(0), error_string(err)])

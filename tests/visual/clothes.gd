@@ -1,8 +1,8 @@
 extends RefCounted
 ## `--clothes-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --clothes-only [m] [f] [worn] [move] [eyes] [drawn]` shoots the modelled
-## clothes (`Clothes`) on the Test Range. A build's sheet, `clothes_<build>.png`,
-## has the drawn field jacket on the top row and the modelled one below, from
+## `-- <output_dir> --clothes-only [m] [f] [rm] [rf] [--outfit Field] [worn] [move] [eyes] [drawn]` shoots the modelled
+## clothes (`Clothes`) on the Test Range. A build's sheet, `clothes_<outfit>_<build>.png` (no outfit for the field kit),
+## has the drawn outfit on the top row and the modelled one below, from
 ## the front, the back, the chest, the side and the boots. "worn" puts each
 ## armor frame over it (`clothes_worn_<build>.png`), and "move" runs,
 ## crouches and aims in it, wears packs and flight rigs and looks out of its
@@ -76,13 +76,26 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 						print("build %s %s: %d draws, %d triangles in the frame" % [build, "modelled" if row == 1 else "drawn",
 								RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 								RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
-			sheet.save_png(out_dir.path_join("clothes_%s.png" % build))
-			print("saved clothes_%s.png" % build)
+			sheet.save_png(out_dir.path_join("clothes_%s.png" % (_tag() + build)))
+			print("saved clothes_%s.png" % (_tag() + build))
 
 
 static func look_in(build: String) -> Dictionary:
-	return {"build": build, "head": "Field", "body": "Field", "legs": "Field", "feet": "Field", "skin": 2,
+	var outfit := _outfit()
+	return {"build": build, "head": outfit, "body": outfit, "legs": outfit, "feet": outfit, "skin": 2,
 			"style": "parted" if build.ends_with("m") else "bob", "hair": 2}
+
+
+## The outfit asked for (`--outfit Casual_Hoodie`), the field kit by default.
+static func _outfit() -> String:
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--outfit")
+	return args[at + 1] if at >= 0 else "Field"
+
+
+## What a sheet's file name says of the outfit: nothing for the field kit.
+static func _tag() -> String:
+	return "" if _outfit() == "Field" else _outfit().to_lower() + "_"
 
 
 ## Under each armor frame, front and back.
@@ -97,8 +110,8 @@ static func _worn(v: Node, cam: Camera3D, player: Actor, build: String, out_dir:
 			await _frame(v, cam, player, [VIEWS[row][0], 3.0, 0.95, 36.0])
 			_blit(v, sheet, col, row)
 	Loadout.wear_frame(player, "")
-	sheet.save_png(out_dir.path_join("clothes_worn_%s.png" % build))
-	print("saved clothes_worn_%s.png" % build)
+	sheet.save_png(out_dir.path_join("clothes_worn_%s.png" % (_tag() + build)))
+	print("saved clothes_worn_%s.png" % (_tag() + build))
 
 
 ## Alive on the Test Range: moving, aiming, with packs and flight rigs.
@@ -156,7 +169,7 @@ static func _move(v: Node, build: String, out_dir: String) -> void:
 			cam.make_current()
 			await _frame(v, cam, player, [from, 3.0, 0.95, 36.0])
 		if eyes:
-			v.get_viewport().get_texture().get_image().save_png(out_dir.path_join("clothes_eyes_%s%s.png" % [build,
+			v.get_viewport().get_texture().get_image().save_png(out_dir.path_join("clothes_eyes_%s%s.png" % [_tag() + build,
 					"" if Human.Clothes.enabled else "_drawn"]))
 			raid.queue_free()
 			return
@@ -164,8 +177,8 @@ static func _move(v: Node, build: String, out_dir: String) -> void:
 		_blit(v, sheet, i % 5, i / 5)
 		raid.queue_free()
 		await v.get_tree().process_frame
-	sheet.save_png(out_dir.path_join("clothes_move_%s.png" % build))
-	print("saved clothes_move_%s.png" % build)
+	sheet.save_png(out_dir.path_join("clothes_move_%s.png" % (_tag() + build)))
+	print("saved clothes_move_%s.png" % (_tag() + build))
 
 
 static func _pose(v: Node, player: Node) -> void:
