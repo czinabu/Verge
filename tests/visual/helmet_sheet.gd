@@ -16,13 +16,26 @@ const PAIRS := {
 
 
 ## `HELMETS=<id,...>` picks the helmets, `HELMET_FRAME=<id>` wears them all
-## with that frame. Run it with a window of 2400 by 1350 or more.
+## with that frame, `HELMET_BUILD=<build>` puts them on a bot of that build. Run it with a window of 2400 by 1350 or more.
 static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("range"), 42, [Loadout.BARE])
 	v._armed(raid)
 	var player := raid.player
+	var want := OS.get_environment("HELMET_BUILD")
+	if want != "":
+		await v.get_tree().process_frame
+		for bot in raid.bots:
+			var body: Node = bot.get_node_or_null("Skin")
+			if body != null and str(body._appearance.get("build", "")) == want and body._def.get("frame", "") == "" \
+					and body._def.has("people"):
+				raid.bots.erase(bot)
+				bot.get_node("Brain").set_physics_process(false)
+				bot.global_transform = player.global_transform
+				player.global_position += Vector3(0, -200, 0)
+				player = bot
+				break
 	for bot in raid.bots:
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -200, 0)

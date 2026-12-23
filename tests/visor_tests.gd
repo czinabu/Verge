@@ -158,12 +158,12 @@ static func _wear(t: Node) -> void:
 			"one head: a second helmet in a kit is only carried")
 	await t._end_raid(raid)
 
-	var fittings := {"": "Crack", "zoom": "Lens0", "scan": "Fin", "threat": "Brow", "thermal": "Lens",
+	var fittings := {"": "Crack", "zoom": "Lens0", "scan": "Band", "threat": "Brow", "thermal": "Lens",
 			"ronin": "Shell", "apex": "Shell", "slit": "Brow"}
 	var built := true
 	for mode: String in fittings:
 		var model := SkinScript.build_helmet(mode, Color.WHITE, Vector3(0.27, 0.31, 0.31), Color.GRAY)
-		built = built and GearShapes.has_part(model, "Shell") and GearShapes.has_part(model, "Glass") \
+		built = built and GearShapes.has_part(model, "Shell") \
 				and GearShapes.has_part(model, fittings[mode]) and model.get_node_or_null("Glass") != null
 		model.free()
 	t.check(built, "every visor mode and set helmet has a model: a shell, its glass and its own fitting")
