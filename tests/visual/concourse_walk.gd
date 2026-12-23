@@ -3,10 +3,16 @@ extends RefCounted
 ## arrival ring at the spire's foot, up the north boulevard past the fountain,
 ## to the world gates. Every view is fixed in world space so a later capture
 ## of new art can shoot the same frames. No locals: the views are the place.
+## Drawn on the "High" graphics pick, the one players get (a cloud machine's
+## software renderer would start on "Lowest": no fog, bloom or bounce light).
 ## `--views a,b` shoots only those, `--settle 8` waits fewer frames a view.
+
+const GameSettings := preload("res://core/settings/game_settings.gd")
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	GameSettings.persist = false
+	GameSettings._use_graphics(GameSettings.GRAPHICS_HIGH)
 	# `--launch` shows the release build's gates (`LaunchScope`).
 	if "--launch" in args:
 		Worlds.choose_offered(true)
