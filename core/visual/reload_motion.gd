@@ -12,31 +12,34 @@ extends RefCounted
 ## changes how long a reload takes. Owned by `WeaponArm`, so every body
 ## with arms, player or bot, reloads the same way.
 ##
-## The keys (`TACTICAL`, `EMPTY`) are [share of the reload, spot, ease]:
-## "fore" the fore end, "mag" the magazine's base seated, "out" that pulled
-## out, "pouch" the chest pouch, "under" the new magazine lined up below the
-## well, "charge" the charging handle and "racked" that pulled back. A
-## reload with rounds still in keeps its time for the hand to come back; one
-## from empty spends it racking the handle.
+## When each thing happens is in `ReloadCues`, which the reload's sounds and
+## the gun's moving parts (`GunAction`) read too. A pump shotgun is fed
+## instead: its shells come from the pouch two at a time and go into the
+## tube one after the other. A revolver's cylinder swings out, its cases
+## fall, and a ring of fresh rounds goes in from behind.
 
-## [share, spot]
-const TACTICAL := [[0.0, "fore"], [0.13, "mag"], [0.24, "out"], [0.42, "pouch"], [0.48, "pouch"],
-		[0.62, "under"], [0.72, "mag"], [0.76, "mag"], [0.92, "fore"], [1.0, "fore"]]
-const EMPTY := [[0.0, "fore"], [0.1, "mag"], [0.19, "out"], [0.34, "pouch"], [0.39, "pouch"],
-		[0.51, "under"], [0.6, "mag"], [0.63, "mag"], [0.72, "charge"], [0.78, "racked"],
-		[0.8, "racked"], [0.92, "fore"], [1.0, "fore"]]
-## When the old magazine is let go of, and when the new one is in the hand
-## and seated (shares of the reload).
-const DROP_AT := {"tactical": 0.26, "empty": 0.2}
-const TAKE_AT := {"tactical": 0.42, "empty": 0.34}
-const SEAT_AT := {"tactical": 0.72, "empty": 0.6}
+const Cues := preload("res://core/combat/reload_cues.gd")
+const TACTICAL := Cues.TACTICAL
+const EMPTY := Cues.EMPTY
+const DROP_AT := Cues.DROP_AT
+const TAKE_AT := Cues.TAKE_AT
+const SEAT_AT := Cues.SEAT_AT
 ## Where the pouch is, from the eyes in the body's frame (metres right, up,
 ## back): on the chest rig, left of the middle.
 var pouch_from_eyes := Vector3(-0.1, -0.5, -0.16)
-## How far a magazine is drawn out of the well, and the handle racked back.
+## How far a magazine is drawn out of the well.
 var pull_out := 0.13
 var under_by := 0.07
-var rack_by := 0.07
+## The shotgun's loading port ("MagWell") from the fist, before and after a
+## shell is pushed in (metres right, up, back of the port), and where the
+## shells sit in that fist.
+var gate := Vector3(-0.01, -0.09, 0.05)
+var gated := Vector3(-0.005, -0.05, 0.0)
+var shells_in_fist := Vector3(0.0, 0.035, -0.02)
+## The way a revolver's rounds go in, and how far behind the open cylinder
+## the fist is with them seated.
+var loader_way := Vector3(0.55, 0.1, -0.83)
+var loader_behind := 0.05
 ## How far the hand bows out (metres, away from the body) between the gun
 ## and the pouch, so it travels in an arc, not a straight line.
 var arc_out := 0.06
@@ -54,8 +57,11 @@ var _rest: Array[Transform3D] = []
 var _dropped := false
 var _drops: Array = []
 var _was := -1.0
-var _handles: Array[Node3D] = []
-var _handle_rest: Array[Transform3D] = []
+var _kind := "rifle"
+var _keys: Array = TACTICAL
+var _trips: Array = []
+## Rounds carried in the fist (a shotgun's shells, a revolver's ring).
+var _carried: Array[Node3D] = []
 ## The node the magazine's parts hang under (the gun's model), whose
 ## space the base, the well and the markers are kept in.
 var _frame: Node3D = null
@@ -96,7 +102,9 @@ func grip_curl() -> float:
 	var t := progress(_gun)
 	if t < 0.0:
 		return 0.0
-	var kind := "empty" if _empty else "tactical"
+	if _kind == "shotgun":
+		return 0.85 if t < 0.02 or t > float(Cues.FED_BY[Cues.mood(_empty)]) or _shells_held(t) > 0 else 0.35
+	var kind := Cues.mood(_empty)
 	var drop := float(DROP_AT[kind])
 	var take := float(TAKE_AT[kind])
 	if t >= drop and t < take:
@@ -111,7 +119,7 @@ func hand_point(fore: Vector3, body: Basis, eyes: Vector3) -> Variant:
 	var t := progress(_gun)
 	if t < 0.0 or _gun.visual == null:
 		return null
-	var keys: Array = EMPTY if _empty else TACTICAL
+	var keys := _keys
 	var i := 0
 	while i < keys.size() - 2 and t >= float(keys[i + 1][0]):
 		i += 1
@@ -125,27 +133,8 @@ func hand_point(fore: Vector3, body: Basis, eyes: Vector3) -> Variant:
 		# Out and round to the pouch, not through the gun.
 		at += body * Vector3(-1.0, 0.0, -0.3).normalized() * arc_out * sin(s * PI)
 	_place_magazine(t, at)
-	var rack := 0.0
-	if a[1] == "charge" and b[1] == "racked":
-		rack = s
-	elif a[1] == "racked" and b[1] == "racked":
-		rack = 1.0
-	elif a[1] == "racked":
-		# Let go, it snaps home.
-		rack = 1.0 - smoothstep(0.0, 0.2, s)
-	_rack_handle(rack)
+	_place_carried(t, at, body)
 	return at
-
-
-## The charging handle drawn back `share` of `rack_by` with the hand.
-func _rack_handle(share: float) -> void:
-	for i in _handles.size():
-		var part: Node3D = _handles[i]
-		if not is_instance_valid(part):
-			continue
-		var back := _frame_xform().basis * Vector3(0, 0, rack_by * share)
-		part.transform = _handle_rest[i]
-		part.global_position += back
 
 
 func _spot(name: String, fore: Vector3, body: Basis, eyes: Vector3) -> Vector3:
@@ -165,8 +154,15 @@ func _spot(name: String, fore: Vector3, body: Basis, eyes: Vector3) -> Vector3:
 			var charge: Variant = _marker("Charge")
 			if charge == null:
 				return frame * base
-			var back := Vector3(0, 0, rack_by) if name == "racked" else Vector3.ZERO
-			return frame * ((charge as Vector3) + back)
+			# The marker is where the handle rests: the hand goes to where it
+			# stands, held open or drawn back.
+			var action: Object = arm.gun_action if arm != null else null
+			var back: float = action.reach() if name == "racked" and action != null else (action.back if action != null else 0.0)
+			return _gun.visual.global_transform.basis.orthonormalized() * Vector3(0, 0, back) + frame * (charge as Vector3)
+		"gate", "gated":
+			var well: Variant = _marker("MagWell")
+			var at: Vector3 = frame * ((well as Vector3) if well != null else base)
+			return at + _gun.visual.global_basis.orthonormalized() * (gate if name == "gate" else gated)
 	return fore
 
 
@@ -174,9 +170,12 @@ func _spot(name: String, fore: Vector3, body: Basis, eyes: Vector3) -> Vector3:
 ## (base at the fist) until let go, gone while the hand is at the pouch,
 ## in the hand again with a fresh one, and seated once it goes home.
 func _place_magazine(t: float, hand: Vector3) -> void:
+	var kind := Cues.mood(_empty)
+	if _kind == "revolver" and t >= float(DROP_AT[kind]) and not _dropped:
+		_dropped = true
+		_spill_cases()
 	if _parts.is_empty():
 		return
-	var kind := "empty" if _empty else "tactical"
 	var take: float = (EMPTY if _empty else TACTICAL)[1][0]
 	var in_hand := (t >= take and t < float(DROP_AT[kind])) or (t >= float(TAKE_AT[kind]) and t < float(SEAT_AT[kind]))
 	if t >= float(DROP_AT[kind]) and not _dropped:
@@ -197,7 +196,11 @@ func _place_magazine(t: float, hand: Vector3) -> void:
 
 func _begin(gun: Gun) -> void:
 	_gun = gun
-	_empty = gun.ammo_in_mag <= 0
+	_empty = gun.reloads_from_empty()
+	_kind = Cues.kind_of(gun.fx)
+	var rounds := gun.reload_rounds()
+	_keys = Cues.keys(_kind, _empty, rounds)
+	_trips = Cues.trips(rounds, _empty) if _kind == "shotgun" else []
 	_dropped = false
 	_parts.clear()
 	_rest.clear()
@@ -214,11 +217,13 @@ func _begin(gun: Gun) -> void:
 	_frame = _parts[0].get_parent() as Node3D if not _parts.is_empty() else gun.visual
 	_up = _well_up()
 	_base = _mag_base()
-	_handles.clear()
-	_handle_rest.clear()
-	for node in gun.visual.find_children("ChargeHandle*", "MeshInstance3D", true, false):
-		_handles.append(node as Node3D)
-		_handle_rest.append((node as Node3D).transform)
+	if _kind == "revolver":
+		_up = loader_way.normalized()
+		var well: Variant = _marker("MagWell")
+		var out: Vector3 = arm.gun_action.cylinder_out if arm != null else Vector3.ZERO
+		if well != null:
+			_base = (well as Vector3) + out - _up * loader_behind
+	_make_carried(rounds)
 
 
 func _restore() -> void:
@@ -228,13 +233,83 @@ func _restore() -> void:
 			_parts[i].visible = _parts[i].get_meta("reload_was_visible", true)
 	_parts.clear()
 	_rest.clear()
-	for i in _handles.size():
-		if is_instance_valid(_handles[i]):
-			_handles[i].transform = _handle_rest[i]
-	_handles.clear()
-	_handle_rest.clear()
+	for node: Variant in _carried:
+		if is_instance_valid(node):
+			(node as Node3D).queue_free()
+	_carried.clear()
 	_gun = null
 	_was = -1.0
+
+
+## Shells in the fist at `t`: a handful from the pouch, one fewer as each
+## goes into the tube.
+func _shells_held(t: float) -> int:
+	for trip: Array in _trips:
+		var from: float = trip[0]
+		var each: float = float(trip[1]) - from
+		if t >= from + each * 0.42 and t < float(trip[1]):
+			var held := int(trip[2])
+			return held - 1 if held > 1 and t >= from + each * 0.8 else held
+	return 0
+
+
+## The rounds the fist brings, hung on the gun and shown while it has them.
+func _make_carried(rounds: int) -> void:
+	var piece := ""
+	var count := 0
+	if _kind == "shotgun":
+		piece = "casing_shell"
+		count = mini(rounds, Cues.HANDFUL)
+	elif _kind == "revolver":
+		piece = "casing_pistol"
+		count = mini(rounds, 6)
+	var mesh := ShotFx.model(piece) if count > 0 else null
+	if mesh == null:
+		return
+	for i in count:
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Not a part of the gun when it is measured (`ActionPose.model_box`).
+		node.set_meta("readout", true)
+		node.visible = false
+		_gun.visual.add_child(node)
+		_carried.append(node)
+
+
+func _place_carried(t: float, hand: Vector3, body: Basis) -> void:
+	if _carried.is_empty():
+		return
+	var kind := Cues.mood(_empty)
+	var held := _shells_held(t)
+	if _kind == "revolver":
+		held = _carried.size() if t >= float(TAKE_AT[kind]) and t < float(SEAT_AT[kind]) else 0
+	var turn := _gun.visual.global_basis.orthonormalized()
+	for i in _carried.size():
+		var node := _carried[i]
+		if not is_instance_valid(node):
+			continue
+		node.visible = i < held
+		if i >= held:
+			continue
+		if _kind == "revolver":
+			var round_it := TAU * i / 6.0
+			node.global_transform = Transform3D(turn, hand + turn * (loader_way.normalized() * loader_behind * 0.8
+					+ Vector3(cos(round_it), sin(round_it), 0.0) * 0.012))
+		else:
+			node.global_transform = Transform3D(turn, hand + turn * (shells_in_fist + Vector3(0.0, -0.02 * i, 0.012 * i)))
+
+
+## A revolver's spent cases fall out of the open cylinder.
+func _spill_cases() -> void:
+	var actor := _gun.actor
+	if actor == null or not actor.is_inside_tree():
+		return
+	var at := _gun.visual.global_transform * (_base + _up * loader_behind)
+	for i in _carried.size():
+		var round_it := TAU * i / 6.0
+		var from := at + _gun.visual.global_basis * Vector3(cos(round_it), sin(round_it), 0.0) * 0.02
+		ShotFx.casing(actor.get_parent(), _gun.fx, from, -_gun.visual.global_basis.z.normalized(), actor.global_position.y + 0.02, true)
 
 
 ## The old magazine leaves the hand: a copy of what was shown falls under

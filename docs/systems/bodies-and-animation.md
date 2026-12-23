@@ -409,7 +409,12 @@ date in the same PR.
   the hand, in the gun model's space so they never drift. The gun hand
   brings the gun in and cants its well toward the off hand
   (`ActionPose.reload_from_eyes`, `reload_tilt`). One body for both views,
-  bots too; a newly drawn weapon is held up at the ready for `draw_present` (a sidearm
+  bots too. A pump shotgun is fed instead: shells come from the pouch two at
+  a time and go up into the tube one after the other, then the fore end is
+  pumped from empty. A revolver's cylinder swings out, its cases fall and a
+  ring of rounds goes in from behind. The off fist is on what it works, not
+  beside it: what the arm's reach left between them goes onto the next pose
+  (`WeaponArm._settle_reload_hand`). A newly drawn weapon is held up at the ready for `draw_present` (a sidearm
   `draw_present_sidearm`, 0.45 s) before it goes low, and a sidearm's hip hold sits at `hip_from_eyes_sidearm`
   (-0.14 m below the eyes) so a pistol swap shows in first person too, from
   the same pose as third. Checked by `tests/reload_motion_tests.gd`
