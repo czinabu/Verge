@@ -164,6 +164,14 @@ date in the same PR.
   jittery connection; feel it with `--jitter`). Nothing is held back to
   smooth them either. Keep `Actor` movement
   deterministic from its `ActorCommand` so prediction keeps matching.
+- Stamina: a client hears of no blow on a guard, so every state carries how
+  much its actor has spent (`ActorCommand.STATE_SPENT_MASK`, six bits,
+  `Actor.spent_bits`). Your own is compared with what this game had after
+  the same input (`NetSession._match_stamina`), like your position. Someone
+  else's is only shown (`Actor.stamina_seen`, read through
+  `stamina_share`): their `stamina` stays this machine's own guess, because
+  a swing arrives together with the stamina it has already cost, and played
+  from the server's number it would often be refused.
 - Weapon switches seen by others: a switch reaches viewers as a press in
   one state update (`NetSession._switches`), and updates go unreliably, so
   every entry also carries what is drawn (`active_weapon_index`, after the
