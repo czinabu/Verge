@@ -1003,8 +1003,10 @@ date in the same PR.
   soles. Modelled so far (`Clothes.MODELLED`): "Field kit" on all four
   builds (Caleb judged its pilot in play and said to go on), and the
   free starter outfits Hoodie and Homesteader (Builds A and C), Rigger
-  (B and D) and Street (all four, `Casual_2` and `Casual`). The bought
-  outfits, Drifter and Scout stay drawn until they are modelled. Rules:
+  (B and D) and Street (all four, `Casual_2` and `Casual`), and the first
+  bought outfits, on all four builds: Trooper (`Swat`, `Soldier`), Suit
+  and Punk. The other bought outfits, Drifter and Scout stay drawn until
+  they are modelled. Rules:
   - A top ends at the waist, over the trousers' belt or waistband, never
     down on the hips (Caleb's correction on the pilot): `field.py` `HEM`.
   - A modelled part takes the place of the body part it covers
@@ -1022,12 +1024,17 @@ date in the same PR.
     `character.gdshader`), coloured from the same `Human.SUITS`, dyes, trim,
     patterns and armor paint as a drawn suit. The top, legs and boots mix
     with drawn ones.
+  - Modelled boots and belts are brown leather unless `Human.LEATHER` names
+    the outfit's own.
   - Fits: the meshes come loose, "framed" (close to the body, under an armor
     frame, whose plates are fitted to the body) and "strapped" (the jacket
     flat over the back and shoulders, under a pack or a flight rig).
     `ActorSkin._fit_clothes` picks one. Anything new worn over the body
     must be checked against them. Under a frame, trim and reflective tape
     go plain (`suit_under`), or they show between the plates as torn strips.
+    From the bought outfits on, everything sewn onto the cloth (pockets,
+    pouches, straps, studs, lapels) goes inside it there (`Piece.sunk`,
+    `bought.py` `sink`), for the same reason.
     Check with:
     `tools/armor_fit/clip_check.tscn -- --clothes Field` for frames (a
     holster's thigh strap meets the cloth between the legs, which does not
@@ -1042,7 +1049,8 @@ date in the same PR.
     `SUIT_GEAR`, `BOOTS` and `HAIR`.
   - What a new outfit is cut from is in `tools/clothes/field.py` (the
     shells, boots and fits) and `starter.py` (bands, zips, strips, hood,
-    collars, trainers); a new one is a function that puts them together.
+    collars, trainers) and `bought.py` (a jacket cut open over a shirt,
+    lapels, webbing, straps, rips); a new one is a function that puts them together.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
     Make them again whenever the bodies, their weights or `suit_shape.gd`
     change. Compare with the drawn suit: `visual_check.tscn -- <dir>

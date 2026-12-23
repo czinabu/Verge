@@ -18,9 +18,14 @@ static func run(t: Node) -> void:
 			_check_meshes(t, outfit, build)
 			_check_worn(t, outfit, build)
 
-	t.check(not Clothes.has("Farmer", "f") and not Clothes.has("Punk", "m"), "an outfit is modelled only for the builds it was made on")
+	t.check(not Clothes.has("Farmer", "f") and not Clothes.has("King", "m"), "an outfit is modelled only for the builds it was made on")
 	for build: String in Human.BUILDS:
 		t.check(Human.STARTER[build].any(func(o: String) -> bool: return Clothes.has(o, build)), "build %s has modelled starter clothes" % build)
+
+	var boots := func(outfit: String) -> Vector3:
+		return Human.suit_for(Human.sanitize(_look("m", outfit)), "feet")["leather"]
+	t.check(boots.call("Swat") == Human.LEATHER["Swat"] and boots.call("Field") == Human.BROWN_LEATHER,
+			"an outfit's boots and belt are its own leather, brown unless it names one")
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5

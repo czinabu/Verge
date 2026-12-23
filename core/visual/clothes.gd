@@ -22,6 +22,7 @@ extends RefCounted
 const MODELLED := {
 	"Field": ["m", "f", "rm", "rf"], "Casual_Hoodie": ["m", "rm"], "Casual_2": ["m", "rm"], "Casual": ["f", "rf"],
 	"Worker": ["f", "rf"], "Farmer": ["m", "rm"],
+	"Swat": ["m", "rm"], "Soldier": ["f", "rf"], "Suit": ["m", "f", "rm", "rf"], "Punk": ["m", "f", "rm", "rf"],
 }
 ## Slot -> the fits its mesh comes in besides the loose one.
 const FITS := {"body": ["framed", "strapped"], "legs": ["framed"], "feet": ["framed"]}
