@@ -64,7 +64,8 @@ static func run(t: Node) -> void:
 		t.check(w.beast.weight <= 0.0, "%s gives its body back after the blow" % w.foe)
 	await _blow(t, watched, "tertiary_pressed")
 	for w in watched:
-		var most := JUMP if w.beast != null else 1.3
+		# A knife still snaps back harder than a sword does.
+		var most := JUMP if w.beast != null else (1.3 if w.foe == "salvage_runner" else 1.0)
 		t.check(w.jump < most, "%s's heavy blow runs on without a jump (%.2f at frame %d)" % [w.foe, w.jump, w.jump_at])
 
 	# On the move the gait keeps the legs.
