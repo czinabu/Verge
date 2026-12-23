@@ -28,6 +28,18 @@ date in the same PR.
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
+- The city's believable towers (pilot, December 2026: Caleb found the
+  background towers skyscrapers only from a distance). One tie tower
+  (`PILOT` in `megacity.gd`) and its skyway are built in full by
+  `worlds/plaza/skyscraper.gd`: piers, ledges, plant floors, balconies in
+  the notched corners, lit terraces and an open crown, one mesh and one
+  draw each, 3.8 m a storey. `skyscraper.gdshader` draws rooms behind the
+  glass, the dusk and the city mirrored in it, and frames proud of it;
+  below a pixel all of it becomes its average, so nothing shimmers. Its
+  haze must stay the same as `megacity.gdshader`'s. The rest of the city
+  waits for Caleb's yes; the far rings are meant to stay simple. Check by
+  eye with `visual_check.tscn -- <dir> --skyline-only` (six matched views);
+  `tests/skyscraper_tests.gd` holds a tower to its triangles.
 - The glass rim keeps its solid rail and overlooks a traffic lane 21 m
   below the deck. `PlazaDress` follows
   `SPIRE_SHAFT` with a single light mesh and dresses the eight bench

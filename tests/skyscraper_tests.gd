@@ -1,0 +1,40 @@
+extends RefCounted
+## The Concourse's believable towers (`worlds/plaza/skyscraper.gd`): the size
+## asked for, light enough to stand a ring of them, and no face turned inside
+## out (it would be a hole you see through).
+
+const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
+
+
+static func run(t: Node) -> void:
+	print("Skyscrapers")
+	var started := Time.get_ticks_usec()
+	var tower := SKYSCRAPER.new().build(40.0, 36.0, -420.0, 440.0, 105.0)
+	var took := (Time.get_ticks_usec() - started) / 1000.0
+	var tris := _tris(tower)
+	t.check(tris < 12000 and tower.get_surface_count() == 1, "a tower is one draw of few triangles (%d, built in %.0f ms)" % [tris, took])
+	var box := tower.get_aabb()
+	t.check(box.size.x < 46.0 and box.size.z < 46.0 and absf(box.position.y + 420.0) < 4.0 and box.end.y > 440.0,
+			"it keeps to its plot, from the canyon floor to its roof (%s)" % box)
+	t.check(_inside_out(tower) == 0, "none of its faces is inside out")
+	var bridge := SKYSCRAPER.new().bridge(200.0)
+	t.check(_tris(bridge) < 4000 and _inside_out(bridge) == 0,
+			"a skyway 200 m long is as light and as whole (%d)" % _tris(bridge))
+
+
+static func _tris(mesh: ArrayMesh) -> int:
+	return (mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+
+
+## Triangles wound against the way their normal says they face.
+static func _inside_out(mesh: ArrayMesh) -> int:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var wrong := 0
+	for i in range(0, points.size(), 3):
+		# Godot's front faces are wound clockwise.
+		var face := (points[i + 2] - points[i]).cross(points[i + 1] - points[i])
+		if face.length() > 0.0001 and face.dot(normals[i]) <= 0.0:
+			wrong += 1
+	return wrong

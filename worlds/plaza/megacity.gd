@@ -19,6 +19,7 @@ extends Node3D
 
 const MEGACITY_SHADER := preload("res://assets/shaders/megacity.gdshader")
 const TRAFFIC_SHADER := preload("res://assets/shaders/sky_traffic.gdshader")
+const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
 const SIGN_SHADER := preload("res://assets/shaders/holo_sign.gdshader")
 
 ## The canyon floor, far under the deck.
@@ -65,6 +66,9 @@ const LANES := [
 
 ## The near towers' skyways reach out to towers on this ring.
 const TIE_RADIUS := 345.0
+## The tie tower built in full (`skyscraper.gd`), by its near tower's place in
+## the ring: the pilot for how the city's nearest towers should look.
+const PILOT := 0
 ## The monorail round the deck: its ring and the height of its rail.
 const RAIL_RADIUS := 300.0
 const RAIL_HEIGHT := 46.0
@@ -86,6 +90,10 @@ var _placed: Array = []
 ## Tower tops, for skyways: [position, top].
 var _tops: Array = []
 var _material: ShaderMaterial
+## While true a tower's boxes and lights are worked out but not kept, so the
+## towers after it still draw the same numbers.
+var _unbuilt := false
+var _tower_material: ShaderMaterial
 
 
 func _init(p_seed: int, p_rim: float) -> void:
@@ -120,7 +128,7 @@ static func material_for(near := false) -> ShaderMaterial:
 ## spreads over frames under the lane between worlds; it stops if `art` goes.
 func build(near: Array = [], art: Node = null) -> void:
 	_material = material_for()
-	_ties(near)
+	await _ties(near, art)
 	_monorail()
 	for ring: Array in RINGS:
 		if not await _go_on(art):
@@ -232,7 +240,8 @@ func _tower(at: Vector3, w: float, d: float, top: float, yaw: float) -> void:
 			var span := top - bottom
 			for t in steps:
 				var tall := span * (0.6 if t == 0 else 0.4 / float(steps - 1))
-				_boxes.append([Vector3(tw, tall, tw), Transform3D(turn, at + Vector3(0, y + tall * 0.5, 0)), sides])
+				if not _unbuilt:
+					_boxes.append([Vector3(tw, tall, tw), Transform3D(turn, at + Vector3(0, y + tall * 0.5, 0)), sides])
 				_light_round(Vector3(tw + 1.2, 1.6, tw + 1.2), at + Vector3(0, y + tall - 0.8, 0), turn, accent, sides)
 				y += tall
 				tw *= rng.randf_range(0.6, 0.8)
@@ -252,8 +261,9 @@ func _tower(at: Vector3, w: float, d: float, top: float, yaw: float) -> void:
 ## The middle layer (Caleb's ask): each near tower is tied to a tower of
 ## its own just past the rail by a skyway high over the deck, so the deck
 ## reads as part of the city rather than an island in front of it.
-func _ties(near: Array) -> void:
-	for spec: Array in near:
+func _ties(near: Array, art: Node) -> void:
+	for i in near.size():
+		var spec: Array = near[i]
 		var from: Vector3 = spec[0]
 		var top: float = spec[1]
 		var out := Vector3(from.x, 0, from.z).normalized()
@@ -261,6 +271,7 @@ func _ties(near: Array) -> void:
 		var w := rng.randf_range(34.0, 46.0)
 		_placed.append([at, w * 0.75])
 		var anchor_top := rng.randf_range(360.0, 520.0)
+		_unbuilt = i == PILOT
 		_tower(at, w, w * 0.9, anchor_top, atan2(out.x, out.z))
 		var y := top * rng.randf_range(0.4, 0.55)
 		var a := from + out * 6.0
@@ -278,6 +289,29 @@ func _ties(near: Array) -> void:
 		for k in bays:
 			var z := -span * 0.5 + (k + 0.5) * span / bays
 			_light(Vector3(7.4, 0.3, 0.6), mid + turn * Vector3(0, -1.9, z), turn, CYAN.darkened(0.4))
+		if _unbuilt:
+			_unbuilt = false
+			# Some 25 ms of building: a frame of its own.
+			if not await _go_on(art):
+				return
+			_skyscraper(SKYSCRAPER.new().build(w, w * 0.9, FLOOR_Y, anchor_top, y), Transform3D(turn, at))
+			# On to the glass at the tower's own depth.
+			var reach := span + w * 0.05
+			_skyscraper(SKYSCRAPER.new().bridge(reach), Transform3D(turn, mid + out * w * 0.025))
+
+
+## A tower or a skyway built in full, a draw of its own.
+func _skyscraper(mesh: ArrayMesh, place: Transform3D) -> void:
+	if _tower_material == null:
+		_tower_material = SKYSCRAPER.material()
+	var node := MeshInstance3D.new()
+	node.name = "Skyscraper"
+	node.mesh = mesh
+	node.material_override = _tower_material
+	node.transform = place
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(node)
 
 
 ## A monorail on a ring round the deck just past the rail, on pylons from
@@ -397,10 +431,14 @@ func _canyon_floor() -> void:
 
 
 func _box(size: Vector3, at: Vector3, turn: Basis) -> void:
+	if _unbuilt:
+		return
 	_boxes.append([size, Transform3D(turn, at)])
 
 
 func _light(size: Vector3, at: Vector3, turn: Basis, color: Color) -> void:
+	if _unbuilt:
+		return
 	if not _lights.has(color):
 		_lights[color] = []
 	(_lights[color] as Array).append([size, Transform3D(turn, at)])
@@ -413,6 +451,8 @@ func _band(at: Vector3, size: Vector3, y: float, turn: Basis, color: Color) -> v
 
 ## A lit ring round a round tower.
 func _light_round(size: Vector3, at: Vector3, turn: Basis, color: Color, sides: int) -> void:
+	if _unbuilt:
+		return
 	if not _lights.has(color):
 		_lights[color] = []
 	(_lights[color] as Array).append([size, Transform3D(turn, at), sides])

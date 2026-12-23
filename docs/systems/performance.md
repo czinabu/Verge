@@ -567,3 +567,9 @@ The view (each frame, on the main thread):
   (17, 16 and 21 bodies near against 22, 26 and 23), so its gate was
   inconclusive: medians 16.58, 12.02 and 12.28 ms against 10.99, 10.59 and
   13.27. Not timed on the reference PC.
+- Dec 2026, one believable Concourse tower and its skyway
+  (`worlds/plaza/skyscraper.gd`, the pilot), cloud renderer, six fixed views
+  (`--skyline-only`), main then the change: from 1 to 2 more draws a view
+  (from the plaza 275 to 277, at the rail 52 to 54). The tower is 11,098
+  triangles, a 200 m skyway 2,656, built in about 20 ms once, on a frame of
+  its own. Not timed on the reference PC: do that before a ring of them.
