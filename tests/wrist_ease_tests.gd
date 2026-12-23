@@ -20,7 +20,6 @@ const MOVES := [
 ## Bent past its range with the easing off, by this many degrees (typical,
 ## the median over the move): what the easing is for.
 const BENT := {
-	"rifle_carbine, slide": "Wrist.L",
 	"rifle_carbine, strafe in the sights": "Wrist.R",
 	"pistol_service, strafe in the sights": "Wrist.R",
 }

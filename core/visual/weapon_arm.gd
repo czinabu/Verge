@@ -131,6 +131,23 @@ var forearm_roll_limit := 2.8
 ## way it last rolled (radians), so it does not flip side to side.
 var roll_keep := 0.7
 var _last_roll := 0.0
+## The fastest the forearm rolls with a weapon that turns over in the fist,
+## outside a cut and through one (radians a second).
+var roll_rate := 20.0
+var cut_roll_rate := 60.0
+## How long a knife held reversed (`ActionPose.ready_reversed`) takes to turn
+## over in the fingers as a blow starts, and back after it (seconds). Turned
+## over at once, the wrist threw itself round after the blade in a frame.
+var turn_over_time := 0.12
+## Whether it is held reversed now, how far it has turned over in the fist
+## (1 reversed), how far the wrist has followed the last change, and the way
+## the fist's grip pointed then and points now (the actor's frame).
+var _reversed := false
+var _turns_over := false
+var _turned_over := 0.0
+var _followed := 1.0
+var _fist_from := Vector3.ZERO
+var _fist_way := Vector3.ZERO
 ## The most the wrist bends from the aim clip's hold to lie along a gun's
 ## own pistol grip, in radians.
 var grip_bend_limit := 0.6
@@ -168,6 +185,9 @@ var _reload_fix := Vector3.ZERO
 var _off_slide := 0.0
 var _off_slide_dt := 0.0
 var off_slide_return := 0.03
+## And up at the eye, where the sights hold the gun steady: brought up out of a
+## crouched walk the hand had slid back, and crept forward for a second or more.
+var off_slide_return_ads := 0.15
 ## How far the off arm reaches for a gun's fore end, as a share of its
 ## length (bent, not locked), and how many `clear_forth_step`s its
 ## shoulder may come forward for it (`_keep_clear`).
@@ -218,7 +238,7 @@ var _head_clear := Vector3.ZERO
 var _head_clear_dt := 0.0
 var _head_bone := -2
 var head_clear_up := 0.09
-var head_clear_radius := 0.16
+var head_clear_radius := 0.165
 var head_clear_gain := 0.7
 var head_clear_return := 0.25
 var head_clear_limit := 0.15
@@ -949,6 +969,18 @@ func step(delta: float) -> void:
 	var melee := actor.get_active_weapon() as MeleeWeapon
 	var holding := melee != null and melee.visual != null and not _let_go()
 	var reaching := holding and shared.reach_weight > 0.0
+	if not holding:
+		_turns_over = false
+	var reversed := holding and shared.ready_reversed(melee)
+	if reversed != _reversed:
+		_turns_over = true
+		_reversed = reversed
+		_followed = 0.0
+		_fist_from = _fist_way
+	# Done before the quickest knife's cut starts.
+	var over := maxf(turn_over_time if reversed or melee == null else minf(turn_over_time, melee.light_windup * 0.6), 0.001)
+	_followed = move_toward(_followed, 1.0, delta / over)
+	_turned_over = move_toward(_turned_over, 1.0 if reversed else 0.0, delta / over)
 	_weight = shared.reach_weight if holding else move_toward(_weight, 0.0, delta * 9.0)
 	_grip_weight = move_toward(_grip_weight, 1.0 if holding else 0.0, delta * 8.0)
 	# A katana's two hands are its hilt grip below, not the carry.
@@ -1659,8 +1691,15 @@ func _place_weapon() -> void:
 		var turn := _blade_turn(aimed) * melee.visual.transform.basis.orthonormalized()
 		var blade := (skeleton.global_basis.orthonormalized().inverse() * turn.y).normalized()
 		# A reverse grip: the blade leaves the fist on the little-finger side.
-		if _pose().ready_reversed(melee):
+		if _reversed:
 			blade = -blade
+		var to_actor := actor.global_basis.orthonormalized().inverse() * skeleton.global_basis.orthonormalized()
+		if _followed < 1.0 and _fist_from != Vector3.ZERO:
+			# Turning over in the fingers: the fist comes round to the new
+			# hold from how it was.
+			var from := to_actor.inverse() * _fist_from
+			blade = Basis(Quaternion.IDENTITY.slerp(Quaternion(from, blade), smoothstep(0.0, 1.0, _followed))) * from
+		_fist_way = to_actor * blade
 		# First the forearm rolls the fist round toward the blade (it turns
 		# far more freely than the wrist bends), then the wrist bends the
 		# rest of the way, so a backhand still holds the blade out the way
@@ -1683,6 +1722,12 @@ func _place_weapon() -> void:
 					# frame, throwing the hand across: there the forearm keeps
 					# most of the roll it had.
 					wanted = lerpf(_last_roll, wanted, smoothstep(0.1, 0.4, want_flat.length()))
+					if _turns_over:
+						# Turning over in the fist, it never spins round in a frame.
+						var most := lerpf(roll_rate, cut_roll_rate, _cutting) * _clear_dt
+						wanted = _last_roll + clampf(angle_difference(_last_roll, wanted), -most, most)
+						if absf(wanted) > PI + roll_keep:
+							wanted -= signf(wanted) * TAU
 					_last_roll = wanted
 					var roll := clampf(wanted, -forearm_roll_limit, forearm_roll_limit) * _grip_weight
 					if absf(roll) > 0.001:
@@ -1849,7 +1894,7 @@ func _steady_gun() -> void:
 		if staged and pull_before_slide and _ads < 0.5 and _reach_pull.length() < reach_pull_limit - 0.005:
 			slide = 0.0
 		var dt := _off_slide_dt
-		_off_slide = maxf(slide, _off_slide - off_slide_return * dt)
+		_off_slide = maxf(slide, _off_slide - lerpf(off_slide_return, off_slide_return_ads, _ads) * dt)
 		_off_slide_dt = 0.0
 		at -= back * minf(_off_slide, room)
 		# Still out of reach: the gun comes toward the off shoulder for
@@ -2403,8 +2448,11 @@ func hold_weapon() -> void:
 		# actually turn: the hand carries it, it never turns past the hand.
 		var fist := (skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_wrist).basis.orthonormalized()
 				* _grip_axis).normalized()
-		if pose.ready_reversed(melee):
-			fist = -fist
+		if _turned_over > 0.0:
+			# Over in the fingers about the hand's own side, never the wrist.
+			var hand := skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_wrist).basis.orthonormalized()
+			var side := hand * _grip_axis.cross(Vector3.UP if absf(_grip_axis.y) < 0.9 else Vector3.RIGHT)
+			fist = Basis(side.normalized(), PI * smoothstep(0.0, 1.0, _turned_over)) * fist
 		var blade := (actor.hand.global_basis.orthonormalized() * melee.visual.transform.basis.orthonormalized() * Vector3.UP).normalized()
 		var settle := Quaternion(blade, fist)
 		actor.hand.global_basis = Basis(Quaternion.IDENTITY.slerp(settle, _grip_weight)) * actor.hand.global_basis.orthonormalized()

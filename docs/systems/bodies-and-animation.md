@@ -198,11 +198,15 @@ date in the same PR.
   averaged over a stride; out of a fight on a vehicle or in flight it is
   held lowered at the side in one hand instead (`ActorSkin.side_hold`,
   `docs/systems/gear.md` and `vehicles.md`). Out of a fight (moving or stood, not aiming or
-  shooting) a long gun is carried at a relaxed low ready across the
-  chest (Caleb's call, the reference he gave): the stock in front of the
-  gun shoulder, never through it, the muzzle angled down toward the off
-  hip, both hands on it, elbows out (`carry_low_long`,
-  `carry_low_long_turn`, which pitch, yaw and roll it across the body);
+  shooting) a long gun is carried at a relaxed low ready in front of the
+  chest: the stock's end before the gun shoulder, the muzzle down and part
+  way to the off side, both hands on it, elbows hanging (`carry_low_long`,
+  `carry_low_long_turn`, its pitch, yaw and roll). It is not turned right
+  across the chest: there the stock ran back through the gun arm, standing
+  and crouched (Caleb circled it). `tests/gun_fit_tests.gd` holds three long
+  guns and measures the arm against each gun's real mesh; look at any gun,
+  hold and build with `visual_check.tscn -- <dir> --gun-fit-only`
+  (`tests/visual/gun_fit.gd`, run with `--fixed-fps 60`);
   a sidearm is held low in both hands (`carry_low_sidearm`). The carry
   sits far enough out and up that some of the gun still shows at the
   foot of the first-person view (`gun_hold_tests.gd`). The arms stay off
@@ -212,7 +216,7 @@ date in the same PR.
   on the gun in every direction of travel: where the off hand cannot
   reach the fore end, it slides back along the gun only as far as it
   must and holds that spot, easing back slowly (`_off_slide`,
-  `off_slide_return`), and when even the slide is not enough the gun is
+  `off_slide_return`, faster in the sights, `off_slide_return_ads`), and when even the slide is not enough the gun is
   drawn in toward the off shoulder (`_reach_pull`, `reach_pull_gain`,
   `reach_pull_limit`) instead of the hand stroking along it, and let go
   at `reach_pull_return` (0.2 m/s) once there is room (at 0.05 the pull a
@@ -273,9 +277,11 @@ date in the same PR.
   `head_clear_radius`) as the head bobs ahead of the shoulders, the carry
   moves straight away from it (`WeaponArm._keep_off_head`, `_head_clear`;
   not while the gun is looked over, which shows it close on purpose).
-  Crouched, the carry turns most of the way ahead, the stock in by the
-  gun shoulder and the muzzle a little down (`carry_crouch_long`,
-  `carry_crouch_sidearm` and their turns), still in the view and off the
+  Crouched, the carry comes down and turns ahead, the stock against the
+  chest inside the gun arm and the muzzle a little down (`carry_crouch_long`,
+  `carry_crouch_sidearm` and their turns), and walking crouched it goes a
+  little further out with the muzzle up (`carry_creep_long`), or the lean
+  hides it under the first-person view; still off the
   face; and the spots the elbows reach toward come down with the chest and
   in over the knees (`WeaponArm._lower_elbows`, also in a slide). Set at
   standing height they winged both elbows out level with the shoulders. `gun_hold_tests.gd` keeps a carried rifle and
@@ -331,7 +337,7 @@ date in the same PR.
   Keeping guns out of the body: the long guns' grip sits about half a
   metre ahead of the butt, more than the body's whole arm, so the hold
   moves the body to the gun. In the sights a long gun takes a cheek weld:
-  the eyes come down and over onto the stock (`ActionPose.cheek_eye`, the body bladed further, `ads_stance_long`, so the off hand still reaches a scoped gun,
+  the eyes come down and over onto the stock (`ActionPose.cheek_eye`; the body blades only a little on top of the gun stance, `ads_stance_long`, with the chest under 45 degrees off the aim and the head nearly upright, `gun_fit_tests.gd`: more stood it side-on with the head tipped over, which Caleb circled,
   added in `ActorSkin.eye_point`, so the sights and the first-person
   camera stay on them) and the head tips with them at the neck
   (`cheek_long`, `WeaponArm.cheek`), so the butt meets the shoulder
@@ -1065,8 +1071,8 @@ date in the same PR.
     hip drapes); a new one is a function that puts them together.
     `evened` draws the cloth smooth where a band, strap or bellows goes
     round it, or folds come through; `hoop` closes a band's two ends.
-    `tucked` draws the cloth in under a band, and `boot(blunt=True)` keeps
-    the toe inside its sole: use both in a new outfit.
+    `tucked` draws the cloth in under a band: use it in a new outfit.
+    `boot` rounds every toe off inside its sole.
   - Made by `tools/clothes` (see its README) from the game's own bodies.
     Make them again whenever the bodies, their weights or `suit_shape.gd`
     change. Compare with the drawn suit: `visual_check.tscn -- <dir>

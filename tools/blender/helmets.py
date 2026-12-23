@@ -85,13 +85,14 @@ HELMET_PALETTES = {
 	},
 	"ronin": {
 		"plate": (0.46, 0.07, 0.06, 1.0),
-		"plate2": (0.07, 0.07, 0.08, 1.0),
+		"plate2": (0.05, 0.05, 0.06, 1.0),
+		"fabric": (0.11, 0.12, 0.22, 1.0),
 		"metal": (0.78, 0.62, 0.34, 1.0),
 		"accent": (1.0, 0.68, 0.25, 1.0),
 	},
 	"apex": {
 		"plate": (0.78, 0.79, 0.78, 1.0),
-		"plate2": (0.12, 0.13, 0.15, 1.0),
+		"plate2": (0.78, 0.30, 0.08, 1.0),
 		"accent": (1.0, 0.45, 0.15, 1.0),
 	},
 }
@@ -528,6 +529,131 @@ def tube(name: str, mat: str, points, radius: float, segs: int = 10, sub: int = 
 	obj = bpy.data.objects.new(name, mesh)
 	bpy.context.collection.objects.link(obj)
 	return _finish_obj(obj, mat, bevel=0.0, smooth=True, split_deg=0.0)
+
+
+## ---------------------------------------------------------------- drawing on a hull (Ronin, Apex)
+
+def on_hull(profile, z: float, a: float) -> float:
+	"""The `p` at which `profile` stands at height `z` toward azimuth `a`."""
+	lo, hi = 0.02, PI - 0.02
+	for _ in range(26):
+		mid = (lo + hi) * 0.5
+		if profile(mid, a).z > z:
+			lo = mid
+		else:
+			hi = mid
+	return (lo + hi) * 0.5
+
+
+def azimuth_at(profile, z: float, y: float, side: float) -> float:
+	"""The azimuth on `side` (1 the right) where the hull at height `z` is at depth `y`."""
+	lo, hi = 0.0, PI
+	for _ in range(24):
+		mid = (lo + hi) * 0.5
+		if profile(on_hull(profile, z, mid), mid).y > y:
+			lo = mid
+		else:
+			hi = mid
+	return side * (lo + hi) * 0.5
+
+
+def hull_point(profile, z: float, a: float, out: float = 0.0):
+	pt, normal, _, _ = sculpt_frame(profile, on_hull(profile, z, a), a, out=out)
+	return pt, normal
+
+
+def over_top(profile, across: float, start: float, end: float, n: int = 30):
+	"""Points over the crown from front to back, `across` (a share of the
+	hull's half width) off its middle; `start` and `end` are turns down from
+	straight up, front (positive) and back (negative)."""
+	out = []
+	for i in range(n + 1):
+		t = lerpf(start, end, i / n)
+		rest = math.sqrt(max(0.0, 1.0 - across * across))
+		d = Vector((across, math.sin(t) * rest, math.cos(t) * rest))
+		pt, normal, _, _ = sculpt_frame(profile, math.acos(d.z), math.atan2(d.x, d.y))
+		out.append((pt, normal))
+	return out
+
+
+def mesh_object(name: str, mat: str, verts, faces, split_deg: float = 40.0, outward=None) -> bpy.types.Object:
+	"""A smooth-shaded mesh; with `outward` (a point inside) turned to face away from it."""
+	mesh = bpy.data.meshes.new(name)
+	mesh.from_pydata([tuple(v) for v in verts], [], faces)
+	mesh.update()
+	if outward is not None:
+		c = Vector(outward)
+		if sum((f.center - c).dot(f.normal) * f.area for f in mesh.polygons) < 0.0:
+			mesh.flip_normals()
+	obj = bpy.data.objects.new(name, mesh)
+	bpy.context.collection.objects.link(obj)
+	return _finish_obj(obj, mat, smooth=True, split_deg=split_deg)
+
+
+def ribbon(name: str, mat: str, points, width, height: float, closed: bool = False, sink: float = 0.0015) -> bpy.types.Object:
+	"""A flat raised strip with sloped sides along `points` ([(place, normal)]);
+	`width` a number or a callable of the way along it, 0 to 1."""
+	n = len(points)
+	verts, faces = [], []
+	for i, (pt, normal) in enumerate(points):
+		before = points[(i - 1) % n][0] if closed or i > 0 else pt
+		after = points[(i + 1) % n][0] if closed or i < n - 1 else pt
+		across = (after - before).cross(normal).normalized()
+		w = (width(i / max(1, n - 1)) if callable(width) else width) * 0.5
+		edge = min(w * 0.45, height)
+		verts += [pt - across * w - normal * sink, pt - across * (w - edge) + normal * height,
+				pt + across * (w - edge) + normal * height, pt + across * w - normal * sink]
+	for i in range(n if closed else n - 1):
+		j = (i + 1) % n
+		for k in range(3):
+			faces.append((i * 4 + k, i * 4 + k + 1, j * 4 + k + 1, j * 4 + k))
+	obj = mesh_object(name, mat, verts, faces, split_deg=34.0)
+	mesh = obj.data
+	# Out of the hull, whichever way the line was drawn.
+	if sum(mesh.polygons[i * 3 + 1].normal.dot(points[i][1]) for i in range(len(mesh.polygons) // 3)) < 0.0:
+		mesh.flip_normals()
+	return obj
+
+
+def pod(name: str, mat: str, profile, outline, height: float, side: float, round_off: float = 0.35, sink: float = 0.002) -> bpy.types.Object:
+	"""A raised patch on the hull's side: `outline` as (depth y, height z)
+	points, seen from that side, its rim sloping up to `height` over the outer
+	`round_off` of it."""
+	cy = sum(q[0] for q in outline) / len(outline)
+	cz = sum(q[1] for q in outline) / len(outline)
+	rings = [(1.0, -sink), (1.0 - round_off * 0.25, height * 0.62), (1.0 - round_off * 0.6, height * 0.92), (1.0 - round_off, height), (0.4, height)]
+	verts, faces = [], []
+	n = len(outline)
+	for share, out in rings:
+		for y, z in outline:
+			yy, zz = cy + (y - cy) * share, cz + (z - cz) * share
+			verts.append(hull_point(profile, zz, azimuth_at(profile, zz, yy, side), out)[0])
+	verts.append(hull_point(profile, cz, azimuth_at(profile, cz, cy, side), height)[0])
+	for r in range(len(rings) - 1):
+		for i in range(n):
+			j = (i + 1) % n
+			faces.append((r * n + i, r * n + j, (r + 1) * n + j, (r + 1) * n + i))
+	last = (len(rings) - 1) * n
+	for i in range(n):
+		faces.append((last + i, last + (i + 1) % n, len(verts) - 1))
+	return mesh_object(name, mat, verts, faces, split_deg=44.0, outward=(0.0, cy, cz))
+
+
+def rounded(points, sub: int = 4):
+	"""A smooth closed outline through `points`."""
+	n = len(points)
+	out = []
+	for i in range(n):
+		p0, p1, p2, p3 = (Vector(points[(i + k) % n]) for k in (-1, 0, 1, 2))
+		for s in range(sub):
+			t = s / sub
+			q = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3)
+			out.append((q.x, q.y))
+	return out
+
+
+def bump(x: float, middle: float, wide: float) -> float:
+	return math.exp(-((x - middle) / wide) ** 2)
 
 
 ## ---------------------------------------------------------------- 1. Scav (Trench-Raider Battle Pot)
@@ -1088,17 +1214,18 @@ def ember() -> None:
 ## ---------------------------------------------------------------- 6. Ronin (Cyber-Samurai Battle Kabuto)
 
 def ronin() -> None:
-	"""Ronin Kabuto (threat): lower-crowned fluted cyber-sujibachi war kabuto
-	with proud gold tehen & brow band, aggressive raked mabisashi peak, sweeping
-	crescent maedate horns, smooth fukigaeshi cheek wings, integrated Threat-Sense
-	nodes, smoked visor slit, sharp V-tapered cyber-menpo oni mask, and three
-	flared shikoro neck lames."""
+	"""Ronin Kabuto (Caleb's pick, "Wandering Blade"): a round black bowl with
+	raised ribs edged in gold, a short riveted peak, a small crescent with one
+	tip broken off, four flared crimson neck lames tied with gold cord whose
+	front corners turn back, a sculpted black face mask with two lit slots in
+	its mouth under a dark eye strip, and an indigo cloth wound under the jaw
+	and knotted behind."""
 	bowl_p = battle_profile(
-		r=(0.120, 0.144, 0.146),
-		centre=(0.0, 0.0, 0.004),
-		n_power=2.5,
-		crown_flat=0.014,
-		temple_bevel=0.008,
+		r=(0.126, 0.150, 0.137),
+		centre=(0.0, -0.002, 0.006),
+		n_power=2.15,
+		crown_flat=0.0,
+		temple_bevel=0.0,
 		brow_jut=0.0,
 		visor_recess=0.0,
 		cheek_hollow=0.0,
@@ -1107,187 +1234,335 @@ def ronin() -> None:
 		nape_cut=0.0,
 		rear_bustle=0.0,
 	)
+	sculpt_patch("Shell", "plate2", bowl_p, 0.0, 1.44, -PI, PI, 0.0, cols=44, rows=11, closed=True)
+	for across, wide in ((0.0, 0.034), (0.46, 0.015), (-0.46, 0.015), (0.80, 0.013), (-0.80, 0.013)):
+		line = over_top(bowl_p, across, 1.24, -1.40, 22)
+		ribbon("RibEdge", "metal", line, wide + 0.0024, 0.0050)
+		ribbon("Rib", "plate2", line, wide, 0.0095)
 
-	def fluted_bowl(p, a):
-		pt = bowl_p(p, a)
-		rib = max(0.0, math.cos(a * 14.0)) ** 10
-		pt += Vector((pt.x, pt.y, max(0.0, pt.z))).normalized() * (0.0026 * rib * math.sin(min(p, 1.2) * 1.3))
-		return pt
+	# The peak: a riveted band on the brow that runs out into a short brim.
+	brow = lambda a: 1.17 + 0.09 * (abs(a) / 1.15) ** 2
+	edge = lambda a: 1.50 - 0.04 * (abs(a) / 1.15) ** 2
 
-	sculpt_patch("Shell", "plate2", fluted_bowl, 0.0, 1.34, -PI, PI, 0.006, cols=56, rows=10, closed=True)
-	sculpt_patch("Crown", "metal", bowl_p, 0.0, 0.18, -PI, PI, 0.004, cols=24, rows=2, closed=True, out_push=0.005)
-	sculpt_patch("Band", "metal", bowl_p, 1.24, 1.33, -PI, PI, 0.005, cols=48, rows=2, closed=True, out_push=0.007)
-
-	# Forward-raked mabisashi war peak with glowing edge
 	def peak_p(p, a):
 		pt = bowl_p(p, a)
-		k = ((p - 1.28) / 0.18) * (max(0.0, math.cos(a)) ** 2)
-		pt.y += 0.038 * k
-		pt.x += math.copysign(0.012 * k, pt.x) if abs(pt.x) > 1e-4 else 0.0
+		k = smoothstep(1.27, 1.52, p) * max(0.0, math.cos(a * 1.12)) ** 0.8
+		pt += Vector((math.sin(a) * 0.014, math.cos(a) * 0.046, 0.0)) * k
+		pt.z += 0.010 * k
 		return pt
 
-	sculpt_patch("Brim", "plate2", peak_p, 1.28, 1.46, -1.24, 1.24, 0.006, cols=30, rows=3, out_push=0.006)
-	sculpt_patch("BrimEdge", "glow", peak_p, 1.45, 1.47, -1.18, 1.18, 0.003, cols=28, rows=1, out_push=0.008)
+	sculpt_patch("Brim", "plate2", peak_p, brow, edge, -1.15, 1.15, 0.0045, cols=30, rows=8, out_push=0.009, split_deg=50.0)
+	rim = [(sculpt_frame(peak_p, edge(a), a, out=0.0112)[0]) for a in np.linspace(-1.15, 1.15, 25)]
+	tube("BrimEdge", "metal", rim, 0.0026, segs=6, sub=1)
+	for a in (-0.98, -0.5, 0.5, 0.98):
+		pt, normal, _, _ = sculpt_frame(peak_p, brow(a) + 0.045, a, out=0.0138)
+		cyl("Rivet", "metal", 0.0036, 0.003, pt, rot_outward(normal), r2=0.002, verts=8)
 
-	# Stepped flared 3-lame shikoro armor neck guard
-	for k in range(3):
-		p0 = 1.34 + k * 0.165
-		p1 = p0 + 0.19
+	# The crescent, its left tip snapped off.
+	outline = []
+	for i in range(15):
+		t = lerpf(-1.32, 1.12, i / 14)
+		outline.append((math.sin(t) * 0.062, 0.062 - math.cos(t) * 0.062))
+	outline += [(0.0475, 0.0395), (0.0455, 0.0330), (0.0425, 0.0325)]
+	for i in range(13):
+		t = lerpf(0.92, -1.22, i / 12)
+		outline.append((math.sin(t) * 0.0545, 0.0735 - math.cos(t) * 0.0545))
+	# Blender's +X is the wearer's right.
+	outline = [(-x, z) for x, z in outline][::-1]
+	root_at = sculpt_frame(bowl_p, 1.17, 0.0, out=0.0)[0]
+	lean = (0.10, 0.0, 0.0)
+	at = root_at + Vector((0.0, 0.026, 0.004))
+	prism("Crest", "metal", outline, 0.005, at, lean, bevel=0.0012)
+	cyl("CrestMon", "metal", 0.0125, 0.010, at + Vector((0.0, 0.0, 0.010)), (PI * 0.5 + 0.10, 0.0, 0.0), verts=20, bevel=0.0015)
+	box("CrestFoot", "plate2", (0.014, 0.030, 0.014), at + Vector((0.0, -0.014, 0.004)), bevel=0.002)
 
-		def flare_p(p, a, k=k, p0=p0):
-			pt = bowl_p(p, a)
-			f = 1.04 + k * 0.044 + 0.15 * (p - p0)
-			return Vector((pt.x * f, pt.y * f, pt.z))
+	# Four lames round the back, each flaring out below the one above.
+	tall, low, high = 0.041, -0.120, 0.030
+	front = 1.10
 
-		sculpt_patch("Lame", "plate", flare_p, p0, p1, 0.96, TAU - 0.96, 0.006, cols=32, rows=3)
-		sculpt_patch("Lace", "dim", flare_p, p1 - 0.032, p1 - 0.012, 1.02, TAU - 1.02, 0.003, cols=30, rows=1, out_push=0.005)
+	def lame_p(z, a, out=0.0):
+		down = (high - z) / (high - low)
+		grow = 0.010 + 0.044 * down ** 1.15 + out
+		return Vector((math.sin(a) * (0.128 + grow), math.cos(a) * (0.150 + grow) - 0.002, z))
 
-	# Angled fukigaeshi cheek wings + gold mon + Threat-Sense micro-optics
+	def lame_n(z, a):
+		return Vector((math.sin(a), math.cos(a), 0.25)).normalized()
+
+	for k in range(4):
+		z1 = high - k * 0.0375
+		z0 = max(low, z1 - tall)
+		step = -0.0022 * k + 0.0066
+		verts, faces = [], []
+		cols = 28
+		for i in range(cols + 1):
+			a = lerpf(front, TAU - front, i / cols)
+			for z, out in ((z1, step - 0.005), (z0, step), (z0, step - 0.0045), (z1, step - 0.0095)):
+				verts.append(lame_p(z, a, out))
+		for i in range(cols):
+			for s in range(4):
+				faces.append((i * 4 + s, i * 4 + (s + 1) % 4, i * 4 + 4 + (s + 1) % 4, i * 4 + 4 + s))
+		faces += [(0, 1, 2, 3), (cols * 4 + 3, cols * 4 + 2, cols * 4 + 1, cols * 4)]
+		mesh_object("Lame", "plate", verts, faces, split_deg=30.0, outward=(0.0, 0.0, -0.03))
+		# Gold along its foot and up both front ends.
+		foot = [lame_p(lerpf(z1, z0, j / 3), front, lerpf(step - 0.005, step, j / 3)) for j in range(3)]
+		foot += [lame_p(z0, lerpf(front, TAU - front, i / cols), step - 0.0015) for i in range(cols + 1)]
+		foot += [lame_p(lerpf(z0, z1, (j + 1) / 3), TAU - front, lerpf(step, step - 0.005, (j + 1) / 3)) for j in range(3)]
+		tube("LameEdge", "metal", foot, 0.0023, segs=5, sub=1)
+		# Crossed gold cord.
+		for a in (front + 0.12, 1.78, 2.66, TAU - 2.66, TAU - 1.78, TAU - front - 0.12):
+			z = z1 - 0.012
+			for lean_way in (-1.0, 1.0):
+				ends = [lame_p(z + 0.006 * s, a + 0.034 * s * lean_way, step + 0.0002) for s in (-1.0, 0.0, 1.0)]
+				ribbon("Lace", "metal", [(q, lame_n(z, a)) for q in ends], 0.0038, 0.0022)
+
+	# The top lame's front corners turn out and back.
 	for side in (-1.0, 1.0):
-		a0, a1 = (0.68, 1.06) if side > 0 else (-1.06, -0.68)
+		verts, faces, rim = [], [], []
+		n = 9
+		start = lame_p(0.010, side * front, 0.0035)
+		out_way = Vector((side * math.sin(front), math.cos(front), 0.0))
+		along = Vector((side * math.cos(front), -math.sin(front), 0.0))
+		for i in range(n + 1):
+			turn = lerpf(0.0, 2.7, i / n)
+			r = 0.0155
+			mid = start - along * (math.sin(turn) * r) + out_way * (r - math.cos(turn) * r)
+			if i == n:
+				mid += along * 0.012 + out_way * 0.003
+			normal = (-along * math.sin(turn) - out_way * -math.cos(turn)).normalized()
+			drop = 0.006 * i / n
+			for z in (0.031, -0.010 - drop):
+				for thick in (0.0, 0.0035):
+					verts.append(Vector((mid.x, mid.y, z)) + normal * (thick - 0.0018))
+		for i in range(n):
+			b, c = i * 4, i * 4 + 4
+			faces += [(b, b + 2, c + 2, c), (b + 1, c + 1, c + 3, b + 3), (b, c, c + 1, b + 1), (b + 2, b + 3, c + 3, c + 2)]
+		faces += [(0, 1, 3, 2), (n * 4, n * 4 + 2, n * 4 + 3, n * 4 + 1)]
+		obj = mesh_object("Fukigaeshi", "plate", verts, faces, split_deg=36.0)
+		bm = bmesh.new()
+		bm.from_mesh(obj.data)
+		bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+		bm.to_mesh(obj.data)
+		bm.free()
+		mids = [(verts[i * 4] + verts[i * 4 + 1]) * 0.5 for i in range(n + 1)]
+		lows = [(verts[i * 4 + 2] + verts[i * 4 + 3]) * 0.5 for i in range(n + 1)]
+		tube("LameEdge", "metal", mids + lows[::-1], 0.0023, segs=5, sub=1)
 
-		def fold_p(p, a):
-			pt = bowl_p(p, a)
-			t = max(0.0, min(1.0, (1.06 - abs(a)) / 0.38))
-			f = 1.12 + 0.18 * (t ** 1.3)
-			return Vector((pt.x * f, pt.y * f, pt.z))
-
-		sculpt_patch("Fukigaeshi", "plate", fold_p, 1.44, 1.68, a0, a1, 0.006, cols=12, rows=4)
-		sculpt_patch("Mon", "metal", fold_p, 1.50, 1.58, a0 + 0.10, a1 - 0.10, 0.003, cols=6, rows=1, out_push=0.006)
-		for az, el in [(side * 0.92, 0.30), (side * 2.25, 0.26)]:
-			ep, en, _, _ = sculpt_frame(fluted_bowl, pol(el), az, out=0.009)
-			cyl("SensorEye", "plate2", 0.009, 0.010, ep, rot_outward(en), verts=10)
-			cyl("SensorLight", "glow", 0.0055, 0.012, ep, rot_outward(en), verts=10)
-
-	# Sweeping curved crescent samurai maedate horns + central mon disc
-	outline = [
-		(0.0, 0.0), (0.016, 0.0), (0.044, 0.036), (0.072, 0.088),
-		(0.092, 0.145), (0.068, 0.128), (0.044, 0.082), (0.018, 0.036), (-0.004, 0.018)
-	]
-	edge_pts = [
-		(0.004, 0.018), (0.016, 0.034), (0.042, 0.080),
-		(0.067, 0.126), (0.088, 0.142), (0.062, 0.124), (0.012, 0.030)
-	]
-	for side in (-1.0, 1.0):
-		pts = [(x * side, z) for x, z in outline]
-		epts = [(x * side, z) for x, z in edge_pts]
-		if side < 0:
-			pts.reverse()
-			epts.reverse()
-		prism("Crest", "metal", pts, 0.006, (side * 0.006, 0.142, 0.070), (-0.34, 0.0, 0.0), bevel=0.0015)
-		prism("CrestLight", "glow", epts, 0.0075, (side * 0.006, 0.142, 0.070), (-0.34, 0.0, 0.0), bevel=0.0008)
-	cyl("CrestMon", "dim", 0.016, 0.008, (0.0, 0.156, 0.063), (PI * 0.5 - 0.34, 0.0, 0.0), verts=18)
-
-	# V-tapered angular cyber-menpo oni mask + smoked visor + throat lames
-	menpo_p = battle_profile(
-		r=(0.118, 0.144, 0.148),
-		centre=(0.0, 0.0, 0.0),
-		n_power=2.8,
-		visor_recess=0.008,
-		cheek_hollow=0.018,
-		chin_taper=0.35,
-		chin_jut=0.028,
-		nape_cut=0.02,
-	)
-	sculpt_patch("Glass", "glass", menpo_p, 1.48, 1.68, -1.14, 1.14, 0.005, cols=26, rows=3, out_push=0.004)
-	sculpt_patch("VisorLight", "visor", menpo_p, 1.56, 1.60, -0.92, 0.92, 0.004, cols=24, rows=1, out_push=0.008)
-
-	def oni_face(p, a):
-		pt = menpo_p(p, a)
-		nose = math.exp(-(a / 0.16) ** 2) * math.exp(-((p - 1.86) / 0.16) ** 2)
-		pt.y += 0.012 * nose
+	# The mask: one sculpted sheet from under the eyes to the chin.
+	def face_p(z, a):
+		x = math.sin(a)
+		down = smoothstep(-0.03, -0.150, z)
+		rx = 0.115 - 0.044 * down ** 1.3
+		ry = 0.146 - 0.012 * down
+		pt = min_hood_clear(Vector((x * rx, math.cos(a) * ry, z)), 0.003)
+		ax = abs(pt.x)
+		out = 0.0
+		# Nose: a narrow bridge widening to the tip, cut under sharply.
+		run = smoothstep(0.012, -0.040, z)
+		under = 1.0 - smoothstep(-0.043, -0.053, z)
+		out += (0.012 + 0.026 * run) * under * math.exp(-(ax / (0.0085 + 0.0085 * run)) ** 2.4)
+		out += 0.011 * bump(ax, 0.0165, 0.0075) * bump(z, -0.041, 0.0095)
+		# Cheekbones, the hollows under them and the lines from the nose.
+		out += 0.019 * bump(ax, 0.060, 0.026) * bump(z, -0.022 - 0.12 * max(0.0, ax - 0.05), 0.014)
+		out -= 0.006 * bump(ax, 0.066, 0.022) * bump(z, -0.066, 0.020)
+		out -= 0.005 * bump(ax, 0.027 + 0.30 * max(0.0, -0.045 - z), 0.0055) * smoothstep(-0.034, -0.050, z) * (1.0 - smoothstep(-0.085, -0.105, z))
+		# The mouth: scowling lips round a deep slot.
+		mouth = -0.074 - 7.0 * ax * ax
+		lip = 1.0 - smoothstep(0.030, 0.043, ax)
+		out += 0.0095 * lip * (bump(z, mouth + 0.0155, 0.0060) + bump(z, mouth - 0.0165, 0.0065))
+		out -= 0.009 * lip * bump(z, mouth, 0.0095)
+		# A jutting chin with a hollow over it, and a jaw line.
+		out -= 0.004 * bump(ax, 0.0, 0.03) * bump(z, -0.106, 0.007)
+		out += 0.016 * bump(ax, 0.0, 0.026) * bump(z, -0.130, 0.015)
+		out += 0.007 * bump(ax, 0.052, 0.018) * bump(z, -0.112, 0.016)
+		pt.y += out * max(0.2, math.cos(a))
+		pt.x += out * 0.5 * x
 		return pt
 
-	sculpt_patch("Face", "plate2", oni_face, 1.70, 2.60, -1.30, 1.30, 0.006, cols=26, rows=8, out_push=0.002)
-	for k in range(3):
-		p = 2.12 + k * 0.068
-		w = 0.40 - k * 0.08
-		sculpt_patch("Vent", "glow", oni_face, p, p + 0.022, -w, w, 0.003, cols=10, rows=1, out_push=0.008)
+	mask_top = lambda a: -0.009 - 0.010 * bump(abs(a), 0.42, 0.22) + 0.012 * bump(a, 0.0, 0.12) + 0.012 * smoothstep(0.8, 1.35, abs(a))
+	mask_low = lambda a: -0.150 + 0.040 * smoothstep(0.45, 1.42, abs(a))
+	cols, rows = 50, 36
+	verts, faces = [], []
+	for j in range(rows + 1):
+		for i in range(cols + 1):
+			# Closer together in the middle, where the shapes are finest.
+			u = i / cols * 2.0 - 1.0
+			a = 1.42 * (0.55 * u + 0.45 * u ** 3)
+			verts.append(face_p(lerpf(mask_top(a), mask_low(a), j / rows), a))
+	for j in range(rows):
+		for i in range(cols):
+			b = j * (cols + 1) + i
+			faces.append((b, b + 1, b + cols + 2, b + cols + 1))
+	mask = mesh_object("Face", "plate2", verts, faces, split_deg=0.0, outward=(0.0, 0.0, -0.07))
+	so = mask.modifiers.new("Thick", "SOLIDIFY")
+	so.thickness = 0.004
+	so.offset = -1.0
+	so.use_rim_only = True
 	for k in range(2):
-		p0 = 2.58 + k * 0.115
-		sculpt_patch("Throat", "plate" if k == 0 else "plate2", menpo_p, p0, p0 + 0.105, -1.14, 1.14, 0.005,
-				cols=18, rows=2, out_push=0.006 + k * 0.006)
+		slot = []
+		for i in range(9):
+			x = lerpf(-0.029, 0.029, i / 8)
+			z = -0.0695 - 7.0 * x * x - k * 0.0095
+			q = face_p(z, math.asin(x / 0.10))
+			slot.append((Vector((x, q.y - 0.0005, z)), Vector((0.0, 1.0, 0.0))))
+		ribbon("Vent", "glow", slot, 0.0040, 0.0018)
+
+	# The eye strip, set back under the peak, in a black frame.
+	def strip_p(p, a):
+		z = lerpf(0.050, -0.030, p)
+		return min_hood_clear(Vector((math.sin(a) * 0.116, math.cos(a) * 0.1435, z)), 0.002)
+
+	sculpt_patch("Glass", "glass", strip_p, 0.0, 1.0, -1.34, 1.34, 0.003, cols=28, rows=2)
+
+	# Cloth: over the jaw's sides, then wound twice round the neck, a gold
+	# clasp in front and a knot with two tails behind.
+	def coif_p(p, a):
+		z = lerpf(0.040, -0.150, p)
+		down = smoothstep(-0.05, -0.15, z)
+		fold = 0.0016 * math.sin(p * 21.0 + abs(a) * 3.0)
+		return min_hood_clear(Vector((math.sin(a) * (0.1185 - 0.030 * down + fold), math.cos(a) * (0.139 - 0.020 * down + fold) - 0.003, z)), 0.002)
+
+	sculpt_patch("Coif", "fabric", coif_p, 0.0, 1.0, 1.05, TAU - 1.05, 0.0, cols=24, rows=7, split_deg=0.0)
+	for k, (z, rx, ry, dip) in enumerate(((-0.140, 0.092, 0.112, 0.016), (-0.158, 0.088, 0.106, 0.018), (-0.174, 0.081, 0.097, 0.016))):
+		ring = []
+		for i in range(25):
+			a = TAU * i / 24
+			ring.append(Vector((math.sin(a) * rx, math.cos(a) * ry - 0.004, z - dip * max(0.0, math.cos(a)) + 0.003 * math.sin(a * 2.0 + k * 2.1))))
+		tube("Wrap", "fabric", ring, 0.0125 - k * 0.0010, segs=6, sub=1)
+	box("Clasp", "metal", (0.026, 0.008, 0.009), (0.0, 0.1135, -0.174), (0.25, 0.0, 0.0), bevel=0.0025)
+	box("Knot", "fabric", (0.030, 0.024, 0.026), (0.0, -0.124, -0.158), bevel=0.009, segs=3)
+	for side in (-1.0, 1.0):
+		tail = [(Vector((side * (0.008 + 0.017 * t), -0.126 - 0.016 * math.sin(t * 2.2), -0.162 - 0.046 * t)), Vector((side * 0.25, -1.0, 0.15)).normalized())
+				for t in np.linspace(0.0, 1.0, 6)]
+		strip = ribbon("Tail", "fabric", tail, lambda t: 0.013 + 0.011 * t, 0.0025)
+		back = strip.modifiers.new("Thick", "SOLIDIFY")
+		back.thickness = 0.003
 
 
-## ---------------------------------------------------------------- 7. Apex (Fighter-Pilot / Aero Battle Helm)
+## ---------------------------------------------------------------- 7. Apex (Slipstream Racing Helm)
 
 def apex() -> None:
-	"""Apex Helmet (scan, racing): wind-tunnel fighter-pilot / hyper-racer
-	battle helmet with flat-sleek aerodynamic crown, sharp side aero channels,
-	aggressive V-notched fighter-pilot panoramic visor, wind-cutting V-tapered
-	chin prow, continuous brow ram-air scoop -> dorsal scan-pulse aero fin
-	(`Fin`), crisp nape undercut, high twin-strake rear spoiler wing, and flush
-	temple pivot pods."""
-	aero_p = battle_profile(
-		r=(0.121, 0.155, 0.148),
-		centre=(0.0, -0.004, 0.001),
-		n_power=2.9,
-		crown_flat=0.020,
-		temple_bevel=0.018,
-		brow_jut=0.018,
-		brow_z=0.052,
-		brow_drop=0.010,
-		visor_recess=0.004,
-		cheek_hollow=0.011,
-		chin_taper=0.30,
-		chin_jut=0.028,
-		nape_cut=0.026,
-		rear_bustle=0.022,
-	)
+	"""Apex Helmet (scan, racing; Caleb's pick, "Slipstream"): a white shell
+	drawn back to a point, two dark channels over the crown, a wide visor swept
+	back round the sides in a black rubber edge, an orange stripe from the point
+	down behind the ears, teardrop ear covers, angled chin vents, a dark chin
+	piece and base rim, and a fairing that runs into the lamp on the right."""
 
-	# V-notched fighter-pilot panoramic visor boundaries
-	vis_top = lambda a: 1.18 + 0.08 * (abs(a) / 1.32) ** 2
-	vis_bot = lambda a: 2.02 - 0.18 * (abs(a) / 1.32) ** 1.5
+	def hull_p(p, a):
+		d = Vector((math.sin(p) * math.sin(a), math.sin(p) * math.cos(a), math.cos(p)))
+		n = 2.2
+		k = 1.0 / (abs(d.x) ** n + abs(d.y) ** n + abs(d.z) ** n) ** (1.0 / n)
+		pt = Vector((d.x * 0.126, d.y * 0.147, d.z * 0.146)) * k + Vector((0.0, -0.002, -0.002))
+		front = max(0.0, math.cos(a))
+		back = max(0.0, -math.cos(a))
+		# Drawn back to a ledge, long over it and quick under it.
+		above = pt.z - 0.042
+		pull = math.exp(-abs(above) / 0.075) if above > 0.0 else math.exp(-(abs(above) / 0.052) ** 1.15)
+		pt.y -= 0.056 * back ** 1.5 * pull
+		# Narrow at the jaw, the chin carried forward.
+		if pt.z < 0.0:
+			low = smoothstep(0.0, -0.145, pt.z)
+			pt.x *= 1.0 - (0.10 + 0.24 * front) * low
+			pt.y += 0.024 * front ** 2 * smoothstep(-0.03, -0.12, pt.z)
+			pt.y += 0.018 * back * low
+			# A keel down the chin.
+			pt.y += 0.006 * front * bump(pt.x, 0.0, 0.03) * low
+		return min_hood_clear(pt)
 
-	sculpt_patch("Shell", "plate", aero_p, 0.0, lambda a: vis_top(a) if abs(a) < 1.32 else 2.24, -PI, PI, 0.007,
-			cols=44, rows=11, closed=True)
-	sculpt_patch("Shell", "plate", aero_p, 2.24, 2.42, 1.32, TAU - 1.32, 0.007, cols=24, rows=2)
+	def base_z(a):
+		return lerpf(-0.088, -0.136, smoothstep(-1.0, 0.95, math.cos(a)))
+
+	wide = 1.62
+	vis_top_z = lambda a: 0.047 + 0.006 * bump(abs(a), 0.46, 0.17) - 0.036 * smoothstep(0.45, wide, abs(a)) ** 1.3
+	vis_bot_z = lambda a: -0.064 + 0.073 * smoothstep(0.36, wide, abs(a)) ** 0.92
+	top_p = lambda a: on_hull(hull_p, vis_top_z(a), a)
+	bot_p = lambda a: on_hull(hull_p, vis_bot_z(a), a)
+	base_p = lambda a: on_hull(hull_p, base_z(a), a)
+
+	# The shell in three: over the visor, the sides and back, the chin.
+	sculpt_patch("Shell", "plate", hull_p, 0.0, lambda a: top_p(a) if abs(a) <= wide else on_hull(hull_p, 0.010, a), -PI, PI, 0.0,
+			cols=64, rows=18, closed=True, split_deg=50.0)
+	sculpt_patch("Shell", "plate", hull_p, lambda a: on_hull(hull_p, 0.010, a), base_p, wide, TAU - wide, 0.0, cols=40, rows=12, split_deg=50.0)
+	sculpt_patch("Chin", "plate", hull_p, bot_p, base_p, -wide, wide, 0.0, cols=44, rows=10, split_deg=50.0)
+
+	# The visor, a little proud of the shell, and its rubber edge.
+	def visor_p(p, a):
+		pt = hull_p(p, a)
+		mid = lerpf(top_p(a), bot_p(a), 0.5)
+		half = max(0.02, (bot_p(a) - top_p(a)) * 0.5)
+		return pt + Vector((math.sin(a), math.cos(a), 0.0)) * (0.0035 * max(0.0, 1.0 - ((p - mid) / half) ** 2))
+
+	sculpt_patch("Glass", "glass", visor_p, top_p, bot_p, -wide, wide, 0.0, cols=44, rows=10, split_deg=0.0, out_push=0.0006)
+	loop = [hull_point(hull_p, vis_top_z(a), a) for a in np.linspace(-wide, wide, 41)]
+	loop += [hull_point(hull_p, vis_bot_z(a), a) for a in np.linspace(wide, -wide, 41)[1:-1]]
+	ribbon("VisorEdge", "rubber", loop, 0.0115, 0.0052, closed=True, sink=0.003)
+
+	# Two channels over the crown, joined under the point.
+	for across in (-0.43, 0.43):
+		line = over_top(hull_p, across, 1.22, -1.245, 34)
+		ribbon("Channel", "rubber", line, 0.0135, 0.0012)
+	ledge = [hull_point(hull_p, 0.0355, a) for a in np.linspace(PI - 0.36, PI + 0.36, 13)]
+	ribbon("Channel", "rubber", ledge, 0.013, 0.0014)
+
 	for side in (-1.0, 1.0):
-		sculpt_patch("Shell", "plate", aero_p, lambda a: vis_bot(a) if abs(a) < 1.32 else 2.24, 2.42,
-				side * 1.32, side * 1.38, 0.007, cols=2, rows=4)
+		# The stripe, from the point down behind the ear to the rim.
+		marks = _catmull([(PI - 0.36, 0.034, 0.0), (2.42, 0.013, 0.0), (2.06, -0.030, 0.0), (1.80, -0.074, 0.0), (1.73, -0.098, 0.0)], 7)
+		sweep = [hull_point(hull_p, q.y, side * q.x) for q in marks]
+		ribbon("StripeBed", "rubber", sweep, lambda t: 0.0165 + 0.021 * t, 0.0010)
+		ribbon("Stripe", "plate2", sweep, lambda t: 0.0135 + 0.021 * t, 0.0020)
+		# The ear's teardrop in its dark surround.
+		drop = [(0.012, -0.002), (0.026, -0.028), (0.020, -0.052), (-0.008, -0.056), (-0.040, -0.034), (-0.058, -0.004), (-0.046, 0.012), (-0.014, 0.010)]
+		around = [(-0.016 + (y + 0.016) * 1.17, -0.021 + (z + 0.021) * 1.20) for y, z in drop]
+		pod("EarSeat", "rubber", hull_p, rounded(around, 3), 0.0065, side, 0.12)
+		pod("Ear", "plate", hull_p, rounded(drop, 3), 0.0140, side, 0.32)
+		# Chin vents: a dark slot in a sharp frame.
+		vent = [(0.066, -0.066), (0.112, -0.094), (0.105, -0.116), (0.078, -0.104)]
+		pod("VentRim", "plate", hull_p, [(0.088 + (y - 0.088) * 1.26, -0.095 + (z + 0.095) * 1.32) for y, z in vent], 0.0030, side, 0.10)
+		pod("Vent", "rubber", hull_p, vent, 0.0042, side, 0.10)
+		# One fine seam from the channel to the temple.
+		seam = _catmull([(0.62, 0.118, 0.0), (1.02, 0.086, 0.0), (1.30, 0.050, 0.0), (1.95, 0.044, 0.0), (2.45, 0.050, 0.0)], 5)
+		ribbon("Seam", "rubber", [hull_point(hull_p, q.y, side * q.x) for q in seam], 0.0022, 0.0006)
 
-	# Sharp wind-cutting V-tapered chin prow + splitter
-	sculpt_patch("Chin", "plate", aero_p, vis_bot, 2.54, -1.32, 1.32, 0.008, cols=28, rows=5, out_push=0.004)
-	sculpt_patch("ChinSplitter", "plate2", aero_p, 2.44, 2.56, -0.56, 0.56, 0.006, cols=14, rows=2, out_push=0.008)
+	# The dark chin piece and the rim round the base.
+	chin_top = lambda a: on_hull(hull_p, base_z(a) + 0.024 - 0.020 * smoothstep(0.22, 0.40, abs(a)), a)
+	sculpt_patch("ChinPiece", "rubber", hull_p, chin_top, base_p, -0.42, 0.42, 0.0, cols=16, rows=3, out_push=0.0055, split_deg=30.0)
+	rim = [hull_point(hull_p, base_z(a) + 0.003, a) for a in np.linspace(0.0, TAU, 57)[:-1]]
+	ribbon("Rim", "rubber", rim, 0.013, 0.0055, closed=True, sink=0.004)
 
-	# Aggressive fighter-pilot visor + glowing brow strip + glint
-	sculpt_patch("Glass", "glass", aero_p, vis_top, vis_bot, -1.32, 1.32, 0.005, cols=32, rows=6, out_push=0.003)
-	sculpt_patch("VisorLight", "visor", aero_p, lambda a: vis_top(a) - 0.030, vis_top, -1.32, 1.32, 0.003,
-			cols=30, rows=1, out_push=0.009)
-	sculpt_patch("Glint", "glint", aero_p, lambda a: vis_top(a) + 0.06, lambda a: vis_top(a) + 0.11, -0.85, 0.35, 0.002,
-			cols=16, rows=1, out_push=0.009)
+	# A recess at the back for the vitals strip.
+	def back_quad(name, mat, hw0, hw1, z0, z1, out):
+		quad = lambda z, w: [hull_point(hull_p, z, PI + s * math.asin(min(1.0, w / 0.122)), out)[0] for s in np.linspace(-1.0, 1.0, 9)]
+		verts = quad(z1, hw1) + quad((z0 + z1) * 0.5, (hw0 + hw1) * 0.5) + quad(z0, hw0)
+		faces = [(j * 9 + i, j * 9 + i + 1, j * 9 + i + 10, j * 9 + i + 9) for j in range(2) for i in range(8)]
+		obj = mesh_object(name, mat, verts, faces, split_deg=0.0, outward=(0.0, 0.0, -0.05))
+		so = obj.modifiers.new("Thick", "SOLIDIFY")
+		so.thickness = 0.005
+		so.offset = -1.0
 
-	# Continuous brow ram-air scoop -> knife-edge dorsal scan-pulse aero fin (`Fin`)
-	sculpt_patch("Scoop", "plate2", aero_p, 0.36, 1.04, -0.09, 0.09, 0.010, cols=4, rows=7, out_push=0.006)
-	box("ScoopIntake", "rubber", (0.020, 0.012, 0.009), (0.0, 0.136, 0.086), (0.45, 0.0, 0.0), bevel=0.001)
-	fin_outline = [(-0.125, -0.020), (0.088, -0.020), (0.062, 0.010), (-0.135, 0.032)]
-	prism("Fin", "plate2", fin_outline, 0.014, (0.0, -0.028, 0.136), (0.0, 0.0, 0.0), bevel=0.002, axis="X")
-	box("FinGlow", "glow", (0.006, 0.165, 0.0045), (0.0, -0.034, 0.159), (-0.11, 0.0, 0.0), bevel=0.001)
+	back_quad("Bay", "rubber", 0.082, 0.068, -0.084, -0.050, 0.004)
 
-	# Clean high-mounted split-wing rear aero spoiler (zero strake poke-through, above vitals bay)
-	def wing_p(p, a):
-		pt = aero_p(p, a)
-		k = (p - 1.06) / 0.30
-		pt.y -= 0.014 + 0.026 * k
-		pt.z += 0.008 - 0.004 * k
-		return pt
+	# A dark gaiter from the rim down into the suit's collar.
+	verts, faces = [], []
+	for z, rx, ry, cy in ((-0.108, 0.084, 0.108, 0.004), (-0.135, 0.076, 0.098, 0.006), (-0.180, 0.062, 0.064, 0.004)):
+		verts += [Vector((math.sin(TAU * i / 24) * rx, cy + math.cos(TAU * i / 24) * ry, z)) for i in range(24)]
+	for j in range(2):
+		faces += [(j * 24 + i, j * 24 + (i + 1) % 24, (j + 1) * 24 + (i + 1) % 24, (j + 1) * 24 + i) for i in range(24)]
+	mesh_object("Gaiter", "hood", verts, faces, split_deg=0.0, outward=(0.0, 0.0, -0.14))
 
-	sculpt_patch("Spoiler", "plate2", wing_p, 1.06, 1.36, PI - 0.72, PI + 0.72, 0.007, cols=18, rows=3)
-	for side in (-1.0, 1.0):
-		sp_pt, _, _, _ = sculpt_frame(aero_p, 1.22, PI + side * 0.45, out=0.002)
-		box("SpoilerStrake", "plate2", (0.007, 0.028, 0.016), sp_pt + Vector((0.0, -0.010, 0.004)), (0.25, 0.0, 0.0), bevel=0.001)
-
-	# Flush temple pivot pods + chin intake gills + racing livery stripe
-	for side in (-1.0, 1.0):
-		ep, en, _, _ = sculpt_frame(aero_p, 1.76, side * (PI * 0.5 + 0.14), out=0.005)
-		erot = rot_outward(en)
-		cyl("Pod", "plate2", 0.035, 0.022, ep, erot, r2=0.031, verts=20, bevel=0.004)
-		torus("PodLight", "glow", 0.025, 0.0025, ep + en * 0.011, erot, maj_s=20, min_s=8)
-		for k in range(3):
-			vp, vn, _, _ = sculpt_frame(aero_p, 2.18 + k * 0.08, side * 0.74, out=0.009)
-			box("Vent", "rubber", (0.026, 0.006, 0.007), vp, rot_forward(vn), bevel=0.001)
-
-	sculpt_patch("Livery", "dim", aero_p, 0.28, 1.18, -0.42, -0.30, 0.003, cols=2, rows=10, out_push=0.007)
+	# The fairing behind the lamp (`ActorSkin.lamp_at`), growing out of the shell.
+	verts, faces = [], []
+	segs = 14
+	stations = [(0.034, 0.0178), (0.030, 0.0195), (0.014, 0.0210), (-0.008, 0.0200), (-0.032, 0.0155), (-0.054, 0.0085), (-0.068, 0.0015)]
+	for y, r in stations:
+		back_way = (0.034 - y) / 0.102
+		c = Vector((lerpf(0.138, 0.114, back_way ** 1.8), y, 0.050 - 0.006 * back_way))
+		for i in range(segs):
+			t = TAU * i / segs
+			verts.append(c + Vector((math.cos(t) * r, 0.0, math.sin(t) * r * 0.95)))
+	for j in range(len(stations) - 1):
+		for i in range(segs):
+			faces.append((j * segs + i, j * segs + (i + 1) % segs, (j + 1) * segs + (i + 1) % segs, (j + 1) * segs + i))
+	faces.append(tuple(range(segs))[::-1])
+	mesh_object("Fairing", "plate", verts, faces, split_deg=50.0, outward=(0.13, 0.0, 0.05))
 
 
 BUILDERS = {

@@ -588,7 +588,7 @@ date in the same PR.
   the kit's materials, so they take the frame's paint too. Each is sculpted
   with an anatomical combat profile (flat-crested crown, overhanging brow
   peak, recessed optics, hollowed cheeks, V-tapered jaw and ballistic nape
-  undercut, never a round diver dome): the scrap visor ("Junker") is a
+  undercut, never a round diver dome; the two sets' helmets are rounder): the scrap visor ("Junker") is a
   welded trench-raider combat pot with flared ear skirts, riveted seam
   band, crown weld ridge, bolted patch, canted steel brow brim, octagonal
   cracked monocular goggle, welded slit eye, V-tapered gas mask with swept
@@ -609,12 +609,18 @@ date in the same PR.
   recessed V-tapered dark faceplate, chamfered octagonal IR cyclops camera
   flanked by slanted thermal eyes, rebreather snout with corrugated coolant
   hoses, triple dorsal radiator fins, louvered ear heat-sinks and rear
-  thermal exhaust; the Ronin a lower-crowned fluted cyber-kabuto with raked
-  peak, sweeping crescent maedate horns, threat-sense corner optics,
-  V-tapered oni menpo and flared shikoro neck lames; the Apex a wind-tunnel
-  fighter-pilot aero helm with V-notched panoramic visor, sharp chin prow,
-  brow scoop into dorsal scan-pulse aero fin, high rear spoiler wing and
-  flush temple pivot pods.
+  thermal exhaust; the Ronin and the Apex are Caleb's picks
+  from Gemini's looks, made to match their armor sets (project folder
+  `ronin-apex-redesign/`). The Ronin's is a round black kabuto bowl with
+  ribs edged in gold, a short riveted peak, a small crescent with one tip
+  broken off, four flared crimson neck lames tied in gold cord with their
+  front corners turned back, a sculpted black face mask with two lit mouth
+  slots, and an indigo cloth wound under the jaw and knotted behind; the
+  Apex's a white racing shell drawn back to a point, two dark channels over
+  the crown, a visor swept round the sides in a rubber edge, an orange
+  stripe down behind teardrop ear covers, angled chin vents and a fairing
+  that runs into the lamp. Both share the armor's smooth "sleek" finish and
+  keep colours of their own worn without their frame (`HelmetModel.SETS`).
   Glass is dark and reflective, never a glowing panel; a Mk2 (`Visor.tier`)
   enables the model's fitted `Mk2Trim` parts. Worn with an armor frame,
   every helmet but the scrap visor takes the frame's plate, trim and
@@ -670,9 +676,12 @@ date in the same PR.
   moves as the skin does. It is cut in layers from the skin out (`Yoke._layers`): on a carrier
   padded cloth with a rolled collar, on a shell thin cloth under a plate
   collar ring and collarbone plates, and on both a strap over each shoulder
-  that ends in a buckle on the plate's top corner; a set's is one plate. A
+  that ends in a buckle on the plate's top corner; the Ronin's
+  broad gold-edged straps over black, the Apex's one white shell with its
+  stripe and channel. A
   look's cut tunes it ("yoke", "yoke_neck", "yoke_front", "yoke_back",
-  "yoke_scoop", "yoke_in"). It is built once per body mesh and look, and
+  "yoke_scoop", "yoke_in", "yoke_dip" for how much lower than behind it stops
+  on the neck in front, "strap_half"). It is built once per body mesh and look, and
   `clip_check` lays it on each stance as well. The torso's pieces and
   the belt are drawn laid on the body the same way (Caleb: all the armor
   attached to the body, not floating on it): built and hung on their bone
@@ -794,10 +803,20 @@ date in the same PR.
   Caleb's ask for a different vibe that sits on the body as part of it):
   no carrier or belt kit, every plate laid straight on the skin
   (`SKIN_GAP`, the skin read with its hollows, `Trunk.raw`) and split
-  where the body bends. Ronin (`frame_ronin`) is lacquered scale, lapped
-  lames from the waist to the collar with lit cord on every third row and
-  an obi; Apex (`frame_apex`) a muscle-plated exosuit of separate
-  sculpted plates with lit seams between them. The launch worlds' own frames (Gemini's draft) each have one too: the Legion Rivet Plate (`rivet`, blue enamel), Smelter's Slag-Guard (`slag_guard`, soot and lit vents), the Basalt-Weave Parka (`parka`, quilted) and the Beacon Warden Harness (`beacon_warden`, pale ceramic and heat coils). A new frame gets a
+  where the body bends. Both are Caleb's picks from Gemini's looks
+  (project folder `ronin-apex-redesign/`). Ronin (`frame_ronin`), "Wandering
+  Blade", is lopsided on purpose: a smooth black cuirass edged in gold over
+  three laced crimson lames, a big hanging guard on the left shoulder and
+  only a small cap on the sword arm's, splints tied over wound indigo cloth,
+  laced thigh panels and a knotted sash with short tails. Apex
+  (`frame_apex`), "Slipstream", is thin white shells whose edges run on into
+  each other from collarbone to ankle, a dark channel down the chest and one
+  orange stripe that follows the lines. Their plates are drawn from curves
+  (`ArmorModel.trunk_region`, `limb_region`, `trunk_ribbon`), edged with
+  `edged` and lined with `line` (`GearShapes.bead`), and their finish is
+  smooth lacquer and ceramic ("sleek", `GearShapes.mat`): no paint texture
+  while whole, worn and broken like any plate once hit.
+  `tests/armor_sets_tests.gd` holds them to that. The launch worlds' own frames (Gemini's draft) each have one too: the Legion Rivet Plate (`rivet`, blue enamel), Smelter's Slag-Guard (`slag_guard`, soot and lit vents), the Basalt-Weave Parka (`parka`, quilted) and the Beacon Warden Harness (`beacon_warden`, pale ceramic and heat coils). A new frame gets a
   `FRAME_LOOKS` entry (a test checks it). Frames can be painted
   (DESIGN.md "Armor paints", Caleb's call): `ArmorPaint`
   (`core/visual/armor_paint.gd`) is a row of the colour keys only, held in

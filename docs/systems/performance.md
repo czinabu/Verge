@@ -538,3 +538,9 @@ The view (each frame, on the main thread):
   the armor goes on (`PlateWear._warm`) and takes under 1 ms. Making a piece
   ready for rays is 0.5 to 16 ms once for each look, one piece a pose. Not
   timed on the reference PC, so the shader's graphics card cost is unknown.
+- Dec 2026, enemy blows on the body (`BeastAttack`, the sword clips), cloud
+  machine, perf gate, main then the change. Ashfront: median 17.66 and 17.28
+  ms, 1% worst 31.32 and 27.82. The Marsh's battles played out differently
+  (17, 16 and 21 bodies near against 22, 26 and 23), so its gate was
+  inconclusive: medians 16.58, 12.02 and 12.28 ms against 10.99, 10.59 and
+  13.27. Not timed on the reference PC.
