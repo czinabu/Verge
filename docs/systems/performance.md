@@ -528,3 +528,13 @@ The view (each frame, on the main thread):
   pieces each, the new ones are one picture), headless frame 2.7 to 2.8 and
   3.0 ms. On the map page 2.8 to 3.0 and 2.8 to 3.2 ms. Not timed on the
   reference PC.
+- Dec 2026, armor that shows its hits (`PlateWear`), cloud machine, Test
+  Range, one body close by. Draws, main then the change: Trooper 178 and
+  178 whole or damaged, 180 broken; Bulwark 184 and 184, 186 broken. A
+  round tried against the plates 18 to 27 us, the check each pose about
+  1 us, redrawing the damage 0.3 to 0.9 ms, building a frame's pieces level
+  with main (254 and 471 ms against 275 and 460, in pairs). The first hit of
+  a session stalled 115 ms loading the worn shader; it is now drawn once as
+  the armor goes on (`PlateWear._warm`) and takes under 1 ms. Making a piece
+  ready for rays is 0.5 to 16 ms once for each look, one piece a pose. Not
+  timed on the reference PC, so the shader's graphics card cost is unknown.

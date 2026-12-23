@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-23: Armor that shows its hits (Caleb's pick from the armor review): plate and padding sounds, a break everyone near sees and hears, a visor stutter for the wearer, and marks, worn edges and ruined plates. Rules in `docs/systems/gear.md`; pictures in the project folder `armor-review-2026-12/built/`.
 - 2026-12-23: New watch portal look, "Open Window" (Caleb's pick from Gemini's two): a clean oval cut in the air with a real picture of the place inside, a colour per place, light on the ground, opening as a slit that parts. Rules in `docs/systems/portal-look.md`; pictures in the project folder `portal-look/`.
 - 2026-12-23: Portal sounds: a ring blooming open, its hum, going through, folding and snapping shut, plus a hum on the base's door and the Concourse's gates. Made from code. Rules in `docs/systems/audio.md`; a preview clip in the project folder `portal-sounds/`.
 - 2026-12-22: Modelled clothes: "Field kit" passed Caleb's pilot (PR #690) and is now on all four builds, with the free starter outfits Hoodie, Street, Rigger and Homesteader modelled too. Bought outfits come later, a few at a time. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`. PR #696.

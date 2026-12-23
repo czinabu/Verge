@@ -11,6 +11,12 @@ extends RefCounted
 ## bodies in the same gear draw from the same few materials.
 static var _mats := {}
 
+## The shapes write how near an edge each corner is in its colour's red (1 on
+## the edge, 0 out on the face), where armor wears first (`plate_wear.gd`).
+## The materials gear is first built in ignore it.
+const ON_EDGE := Color(1.0, 0.0, 0.0)
+const ON_FACE := Color(0.0, 0.0, 0.0)
+
 
 ## A box `size` with its edges cut at `r` (a chamfer, flat shaded).
 static func rbox(size: Vector3, r: float) -> ArrayMesh:
@@ -56,6 +62,7 @@ static func rbox(size: Vector3, r: float) -> ArrayMesh:
 					var tri := [a, b, c2, a, c2, d2]
 					if (b - a).cross(c2 - a).dot(out) > 0.0:
 						tri = [a, c2, b, a, d2, c2]
+					st.set_color(ON_FACE if i == 1 and j == 1 else ON_EDGE)
 					for p: Vector3 in tri:
 						st.add_vertex(p)
 	st.index()
@@ -94,13 +101,18 @@ static func cap(r: Vector3, top: Callable, bot: Callable, from: float, to: float
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1 if flat else 0)
-	var quad := func(q: Array) -> void:
+	var quad := func(q: Array, rims := [ON_EDGE, ON_EDGE, ON_EDGE, ON_EDGE]) -> void:
 		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.set_color(rims[k])
 			st.add_vertex(q[k])
+	var rim := func(i: int, j: int) -> Color:
+		return ON_EDGE if j == pol_steps or (j == 0 and float(top.call(0.0)) > 0.001) \
+				or (not full and (i == 0 or i == az_steps)) else ON_FACE
 	for i in az_steps:
 		for j in pol_steps:
-			quad.call([outer[i][j], outer[i + 1][j], outer[i + 1][j + 1], outer[i][j + 1]])
-			quad.call([inner[i][j], inner[i][j + 1], inner[i + 1][j + 1], inner[i + 1][j]])
+			quad.call([outer[i][j], outer[i + 1][j], outer[i + 1][j + 1], outer[i][j + 1]],
+					[rim.call(i, j), rim.call(i + 1, j), rim.call(i + 1, j + 1), rim.call(i, j + 1)])
+			quad.call([inner[i][j], inner[i][j + 1], inner[i + 1][j + 1], inner[i + 1][j]], [ON_FACE, ON_FACE, ON_FACE, ON_FACE])
 	for i in az_steps:
 		quad.call([inner[i][pol_steps], inner[i + 1][pol_steps], outer[i + 1][pol_steps], outer[i][pol_steps]])
 		if float(top.call(0.0)) > 0.001:
@@ -127,11 +139,13 @@ static func band(rx: float, rz: float, from: float, to: float, low: float, high:
 	var outer := []
 	var inner := []
 	var normals := []
+	var rims := []
 	for j in rows + 1:
 		var v := float(j) / rows
 		var row_o := []
 		var row_i := []
 		var row_n := []
+		var row_r := []
 		for i in cols + 1:
 			var u := float(i) / cols
 			var a := lerpf(from, to, u)
@@ -143,19 +157,23 @@ static func band(rx: float, rz: float, from: float, to: float, low: float, high:
 			row_i.append(at)
 			row_o.append(at + n * t)
 			row_n.append(n)
+			row_r.append(Color(1.0 - smoothstep(0.0, bevel * 1.5, edge), 0.0, 0.0))
 		outer.append(row_o)
 		inner.append(row_i)
 		normals.append(row_n)
+		rims.append(row_r)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var quad := func(q: Array, n: Array, sgn: float) -> void:
+	var quad := func(q: Array, n: Array, sgn: float, rims := [ON_EDGE, ON_EDGE, ON_EDGE, ON_EDGE]) -> void:
 		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.set_color(rims[k] if sgn > 0.0 else ON_FACE)
 			st.set_normal((n[k] as Vector3) * sgn)
 			st.add_vertex(q[k])
 	for j in rows:
 		for i in cols:
 			var n := [normals[j][i], normals[j][i + 1], normals[j + 1][i + 1], normals[j + 1][i]]
-			quad.call([outer[j][i], outer[j][i + 1], outer[j + 1][i + 1], outer[j + 1][i]], n, 1.0)
+			quad.call([outer[j][i], outer[j][i + 1], outer[j + 1][i + 1], outer[j + 1][i]], n, 1.0,
+					[rims[j][i], rims[j][i + 1], rims[j + 1][i + 1], rims[j + 1][i]])
 			quad.call([inner[j][i], inner[j][i + 1], inner[j + 1][i + 1], inner[j + 1][i]], n, -1.0)
 	for i in cols:
 		for j: int in [0, rows]:
@@ -191,9 +209,11 @@ static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel :=
 		lv += (inner[j + 1][cols / 2] - inner[j][cols / 2]).length()
 	var outer := []
 	var normals := []
+	var rims := []
 	for j in rows + 1:
 		var row_o := []
 		var row_n := []
+		var row_r := []
 		for i in cols + 1:
 			var du: Vector3 = inner[j][mini(i + 1, cols)] - inner[j][maxi(i - 1, 0)]
 			var dv: Vector3 = inner[mini(j + 1, rows)][i] - inner[maxi(j - 1, 0)][i]
@@ -205,19 +225,23 @@ static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel :=
 			var t := thick * lerpf(0.35, 1.0, smoothstep(0.0, bevel, edge))
 			row_o.append(inner[j][i] + n * t)
 			row_n.append(n)
+			row_r.append(Color(1.0 - smoothstep(0.0, bevel * 1.5, edge), 0.0, 0.0))
 		outer.append(row_o)
 		normals.append(row_n)
+		rims.append(row_r)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var quad := func(q: Array, n: Array, sgn: float) -> void:
+	var quad := func(q: Array, n: Array, sgn: float, rims := [ON_EDGE, ON_EDGE, ON_EDGE, ON_EDGE]) -> void:
 		var order: Array = [0, 1, 2, 0, 2, 3] if sgn > 0.0 else [0, 2, 1, 0, 3, 2]
 		for k: int in order:
+			st.set_color(rims[k] if sgn > 0.0 else ON_FACE)
 			st.set_normal((n[k] as Vector3) * sgn)
 			st.add_vertex(q[k])
 	for j in rows:
 		for i in cols:
 			var n := [normals[j][i], normals[j][i + 1], normals[j + 1][i + 1], normals[j + 1][i]]
-			quad.call([outer[j][i], outer[j][i + 1], outer[j + 1][i + 1], outer[j + 1][i]], n, 1.0)
+			quad.call([outer[j][i], outer[j][i + 1], outer[j + 1][i + 1], outer[j + 1][i]], n, 1.0,
+					[rims[j][i], rims[j][i + 1], rims[j + 1][i + 1], rims[j + 1][i]])
 			quad.call([inner[j][i], inner[j][i + 1], inner[j + 1][i + 1], inner[j + 1][i]], n, -1.0)
 	# The rims: square to the face along each edge.
 	for i in cols:
@@ -357,6 +381,65 @@ static func set_detail(on: bool) -> void:
 	for m: Variant in _mats.values():
 		if m is StandardMaterial3D and (m as StandardMaterial3D).has_meta("finish"):
 			dress_finish(m)
+	for w: Array in _worn.values():
+		dress_worn(w[0], w[1])
+
+
+## ---------------------------------------------------------------- wear
+
+## Each finish as armor that has been hit draws it (`worn_mat`), by the
+## finish's own material and whether it is laid on a body: [worn, plain].
+static var _worn := {}
+const WORN_SHADER := "res://assets/shaders/plate_wear.gdshader"
+
+
+## The material a piece of armor in the finish `m` wears once it has been
+## hit (`plate_wear.gd`): it draws `m` just as it was, with the damage over
+## it, which every mesh sets for itself (instance uniforms `hurt` and
+## `mark0` to `mark3`), so bodies still share it. `laid` for a piece skinned
+## to the body, whose place at rest is in its mesh (CUSTOM0). Null for a
+## finish that shows no wear.
+static func worn_mat(m: Material, laid: bool) -> ShaderMaterial:
+	if not m is StandardMaterial3D or not m.has_meta("finish"):
+		return null
+	var finish: String = (m.get_meta("finish") as Array)[0]
+	if finish != "plate" and finish != "fabric":
+		return null
+	var key := "%d/%s" % [m.get_instance_id(), laid]
+	if not _worn.has(key):
+		var w := ShaderMaterial.new()
+		w.shader = load(WORN_SHADER) as Shader
+		w.set_shader_parameter("rest_on", laid)
+		w.set_shader_parameter("cloth", finish == "fabric")
+		dress_worn(w, m)
+		_worn[key] = [w, m]
+	return _worn[key][0]
+
+
+## The char laid over a broken frame's yoke, which has a look of its own.
+static func soot() -> ShaderMaterial:
+	if not _mats.has("soot"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://assets/shaders/plate_soot.gdshader") as Shader
+		_mats["soot"] = m
+	return _mats["soot"]
+
+
+## Copies the finish `m` as it is dressed now onto its worn material.
+static func dress_worn(w: ShaderMaterial, m: StandardMaterial3D) -> void:
+	w.set_shader_parameter("base_color", m.albedo_color)
+	w.set_shader_parameter("rough", m.roughness)
+	w.set_shader_parameter("metal", m.metallic)
+	w.set_shader_parameter("finish_on", m.albedo_texture != null)
+	w.set_shader_parameter("finish_scale", m.uv1_scale.x)
+	w.set_shader_parameter("finish_albedo", m.albedo_texture)
+	w.set_shader_parameter("finish_normal", m.normal_texture)
+	w.set_shader_parameter("finish_orm", m.roughness_texture)
+	w.set_shader_parameter("chip_mask", m.detail_mask)
+	var paint: Color = (m.get_meta("finish") as Array)[1]
+	var chip := CHIP_COLOR
+	chip.a = roundi(chip_strength(paint) * 20.0) / 20.0 if m.detail_enabled else 0.0
+	w.set_shader_parameter("chip", chip)
 
 
 ## A finish's maps by name ("Color", "NormalGL", "ORM", and "Mask" for
@@ -424,6 +507,11 @@ static func glow(color: Color, energy := 2.0) -> StandardMaterial3D:
 	return m
 
 
+## A lit part that has gone out (broken armor's).
+static func dead_glow() -> StandardMaterial3D:
+	return mat(Color(0.035, 0.035, 0.04), 0.5)
+
+
 ## Smoked visor glass, tinted a touch toward the display's colour, glossy
 ## so the sky and the room show in it.
 static func glass(color: Color) -> StandardMaterial3D:
@@ -481,11 +569,43 @@ static func cyl(root: Node3D, part: String, radius: float, height: float, materi
 ## names the parts, `tools/armor_fit`). Never set in the game.
 static var keep_parts := false
 
+## What a round striking a built piece meets, by its material: "plate" or
+## "cloth" (`solids`).
+static func stuff(material: Material) -> String:
+	if material is StandardMaterial3D and material.has_meta("finish"):
+		return "plate" if str((material.get_meta("finish") as Array)[0]) == "plate" else "cloth"
+	return "plate"
+
+
+## What of `mesh` a round can meet: its plates and its cloth, each as a shape
+## a ray can be tried against ({"plate": TriangleMesh, "cloth": ...}). Worked
+## out on the first ask from the corners `merge` kept, so nothing is ever read
+## back from the renderer, a few milliseconds once for each piece of a look:
+## ask ahead of the fight (`PlateWear.step`).
+static func solids(mesh: Mesh) -> Dictionary:
+	if mesh.has_meta("solids"):
+		return mesh.get_meta("solids")
+	var out := {}
+	var kept: Dictionary = mesh.get_meta("corners", {})
+	for kind: String in kept:
+		var soup := PackedVector3Array()
+		for part: Array in kept[kind]:
+			var verts: PackedVector3Array = part[0]
+			for i: int in part[1]:
+				soup.append(verts[i])
+		var shape := TriangleMesh.new()
+		if shape.create_from_faces(soup):
+			out[kind] = shape
+	mesh.set_meta("solids", out)
+	mesh.remove_meta("corners")
+	return out
+
 
 ## Bakes every mesh under `root` into one mesh with a surface per material,
 ## named "Gear", and lists the parts it was made of in the "parts" meta.
 ## Glass casts no shadow, so it goes in a mesh of its own ("Glass").
-static func merge(root: Node3D) -> Node3D:
+## `solid_shapes` keeps what rays need of it too (`solids`).
+static func merge(root: Node3D, solid_shapes := false) -> Node3D:
 	if keep_parts:
 		return root
 	var groups := {}
@@ -510,6 +630,7 @@ static func merge(root: Node3D) -> Node3D:
 		child.free()
 	var solid := ArrayMesh.new()
 	var clear := ArrayMesh.new()
+	var corners := {}
 	for material in order:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -527,7 +648,15 @@ static func merge(root: Node3D) -> Node3D:
 		var glassy := material is StandardMaterial3D and (material as StandardMaterial3D).metallic > 0.8 \
 				and (material as StandardMaterial3D).roughness < 0.1 \
 				or material is StandardMaterial3D and (material as StandardMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
-		st.commit(clear if glassy else solid)
+		if not solid_shapes or glassy:
+			st.commit(clear if glassy else solid)
+			continue
+		var arrays := st.commit_to_arrays()
+		solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		solid.surface_set_material(solid.get_surface_count() - 1, material)
+		(corners.get_or_add(stuff(material), []) as Array).append([arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_INDEX]])
+	if not corners.is_empty():
+		solid.set_meta("corners", corners)
 	for pair: Array in [["Gear", solid], ["Glass", clear]]:
 		var mesh: ArrayMesh = pair[1]
 		if mesh.get_surface_count() == 0:

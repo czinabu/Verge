@@ -412,8 +412,8 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 ## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
 const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
 		"reload_out", "reload_in", "dry_fire", "loot",
-		"impact_flesh", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
-		"melee_hit", "melee_heavy", "melee_armor",
+		"impact_flesh", "impact_plate", "impact_pad", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
+		"melee_hit", "melee_heavy", "melee_armor", "plate_break", "armor_lost",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
 		"emote_cheer"]
@@ -511,10 +511,11 @@ func take_step() -> bool:
 
 
 ## A round struck `collider` at `at` (a body when `on_body`): heard from
-## there by what it hit, a wet thud in a body, a crack off concrete, a ring
-## off metal, a puff in dirt or snow. Only near the ear, and only so many a
+## there by what it hit, a wet thud in a body, a dry clack off its armor
+## (`struck`, from `ShotFx.struck_on`), a crack off concrete, a ring off
+## metal, a puff in dirt or snow. Only near the ear, and only so many a
 ## second (`IMPACTS_A_SECOND`, scaled by `sound_detail`). View only.
-func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void:
+func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node, struck := "") -> void:
 	if not _enabled:
 		return
 	var ear := _ear(shooter)
@@ -528,13 +529,14 @@ func impact(at: Vector3, collider: Object, on_body: bool, shooter: Node) -> void
 	if _impact_budget < 1.0:
 		return
 	_impact_budget -= 1.0
-	play(impact_voice(collider, on_body, at), at, -6.0, reach, 5.0)
+	play(impact_voice(collider, on_body, at, struck), at, -6.0, reach, 5.0)
 
 
-## The voice of a round striking `collider` (a body when `on_body`).
-static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO) -> String:
+## The voice of a round striking `collider` (a body when `on_body`, by what
+## of it was `struck`).
+static func impact_voice(collider: Object, on_body: bool, at := Vector3.ZERO, struck := "") -> String:
 	if on_body:
-		return "impact_flesh"
+		return {"plate": "impact_plate", "cloth": "impact_pad"}.get(struck, "impact_flesh")
 	if collider is Node and (collider as Node).is_in_group("vehicles"):
 		return "impact_metal"
 	return IMPACT_BY_GROUND.get(Footsteps.ground_for(collider, Worlds.current, at), "impact_hard")

@@ -92,7 +92,7 @@ const LIGHTS := 4
 const LIGHT_RANGE := 40.0
 ## Each layer's cap: past it a new particle replaces a live one.
 const CAPS := {"streak": 256, "glow": 256, "smoke": 128, "flash": 48, "rifle": 32, "pistol": 32,
-		"shell": 16, "cell": 8, "slug": 8}
+		"shell": 16, "cell": 8, "slug": 8, "shard": 54}
 ## The pieces modelled in Blender (`tools/blender/fx/build_fx.py`).
 const MODEL_DIR := "res://assets/weapons/verge/fx/"
 const FLASH_MODELS := {"star": "flash_star", "cone": "flash_cone", "brake": "flash_brake", "ring": "flash_ring"}
@@ -175,6 +175,30 @@ static func impact(parent: Node, fx: String, at: Vector3, normal: Vector3, on_bo
 		if on_body:
 			# A Kinetic Barrier's shell rings where it is struck.
 			ChipView.struck(at)
+
+
+## What a round on `body` is seen and heard to hit: `kind`
+## (`Gun.struck_kind`), but "cloth" where its armor held and there is no
+## plate there, only the frame's cloth or the suit under it. A body with no
+## frame of its own to look at (a creature, a far copy) keeps `kind`.
+static func struck_on(body: Actor, kind: String, at: Vector3, dir: Vector3) -> String:
+	if kind != "plate" or not enabled or body.frame_id == "":
+		return kind
+	var host := of(body.get_parent())
+	if host == null or host._far(at) > IMPACT_RANGE:
+		return kind
+	var skin := body.get_node_or_null("Skin")
+	if skin == null or not "plate_wear" in skin or skin.plate_wear == null or skin.far:
+		return kind
+	return "plate" if skin.plate_wear.struck(at, dir) == "plate" else "cloth"
+
+
+## Armor giving way at `at`: a hard flash, sparks and grit thrown `out` with
+## pieces of plate in its `paint`, which fall to `floor_at` and lie a moment.
+static func armor_break(parent: Node, at: Vector3, out: Vector3, paint: Color, floor_at: float) -> void:
+	var host := of(parent)
+	if host != null:
+		host._armor_break(at, out, paint, floor_at)
 
 
 ## A round in flight's exhaust between two ticks: a rocket's fire and
@@ -743,6 +767,7 @@ func _impact(fam: Dictionary, at: Vector3, normal: Vector3, on_body: bool, color
 ## spray, so it reads at a glance from the shooter's eyes.
 var flesh_color := Color(0.38, 0.03, 0.025, 0.8)
 var plate_spark := Color(0.75, 0.95, 1.0)
+var pad_puff := Color(0.36, 0.34, 0.31, 0.5)
 var head_flash := Color(1.0, 0.85, 0.6, 2.2)
 
 
@@ -757,6 +782,14 @@ func _body_impact(struck: String, at: Vector3, out: Vector3, along: Vector3) -> 
 				var s := _smoke(at + out * 0.04, 0.04, 0.16, 0.35, Color(0.55, 0.58, 0.6, 0.4))
 				(_layers["smoke"] as Layer).vel[s] = out * 1.5 + _rand_dir() * 0.4
 				(_layers["smoke"] as Layer).drag[s] = 5.0
+		"cloth":
+			# Soaked by padding: a puff of fibre and dust, no metal in it.
+			_glow(at + out * 0.02, 0.03, 0.08, 0.05, Color(1.0, 0.75, 0.5, 0.8))
+			if near:
+				for k in 2:
+					var s := _smoke(at + out * 0.03, 0.04, _rng.randf_range(0.14, 0.22), _rng.randf_range(0.3, 0.5), pad_puff)
+					(_layers["smoke"] as Layer).vel[s] = out * _rng.randf_range(0.8, 1.8) + _rand_dir() * 0.4
+					(_layers["smoke"] as Layer).drag[s] = 5.0
 		"head":
 			_glow(at + out * 0.04, 0.08, 0.3, 0.12, head_flash)
 			_sparks(at, out, 8, Color(1.0, 0.8, 0.45), 5.5)
@@ -766,6 +799,67 @@ func _body_impact(struck: String, at: Vector3, out: Vector3, along: Vector3) -> 
 			_glow(at, 0.03, 0.08, 0.06, Color(1.0, 0.45, 0.25, 0.9))
 			if near:
 				_spray(at, out, back, 1.0)
+
+
+## How many pieces of plate a break throws (`_armor_break`).
+var shard_count := 9
+
+
+func _armor_break(at: Vector3, out: Vector3, paint: Color, floor_at: float) -> void:
+	var far := _far(at)
+	if far > IMPACT_RANGE:
+		return
+	# Broken on the body whose eyes these are: thrown wide, no flash in them.
+	var own := far < 1.0
+	if not own:
+		_glow(at + out * 0.06, 0.16, 0.5, 0.12, Color(0.8, 0.94, 1.0, 2.2))
+	_sparks(at, out, 14, plate_spark, 7.5)
+	if far > SMOKE_RANGE:
+		return
+	if not own:
+		for k in 3:
+			var s := _smoke(at + out * 0.06, 0.08, _rng.randf_range(0.35, 0.5), _rng.randf_range(0.5, 0.8),
+					Color(0.42, 0.42, 0.43, 0.5))
+			(_layers["smoke"] as Layer).vel[s] = out * _rng.randf_range(0.8, 2.0) + _rand_dir() * 0.7
+			(_layers["smoke"] as Layer).drag[s] = 3.5
+	var layer := _shard_layer()
+	for k in shard_count:
+		var i := layer.take(_rng)
+		layer.pos[i] = at + _rand_dir() * 0.06
+		layer.vel[i] = (out + _rand_dir() * 0.9) * _rng.randf_range(1.6, 3.8) + Vector3.UP * _rng.randf_range(0.8, 2.4)
+		layer.a[i] = (_rand_dir() + Vector3(0.01, 0.0, 0.0)).normalized()
+		layer.b[i] = (_rand_dir() + Vector3(0.0, 0.0, 0.01)).normalized()
+		layer.spin[i] = _rng.randf_range(8.0, 22.0)
+		layer.life[i] = _rng.randf_range(1.2, 2.0)
+		layer.floor_y[i] = floor_at + 0.012
+		layer.mode[i] = 0
+		# Its paint on most, the bare back of the plate on the rest.
+		layer.col[i] = paint if _rng.randf() < 0.65 else Color(0.2, 0.2, 0.21)
+
+
+## The layer of plate pieces: a jagged chip, one mesh for all.
+func _shard_layer() -> Layer:
+	if not _layers.has("body_shard"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		var rim := [Vector3(-0.035, 0, -0.022), Vector3(0.008, 0, -0.034), Vector3(0.04, 0, -0.004),
+				Vector3(0.012, 0, 0.03), Vector3(-0.026, 0, 0.018)]
+		var up := Vector3(0, 0.0045, 0)
+		for k in rim.size():
+			var a: Vector3 = rim[k]
+			var b: Vector3 = rim[(k + 1) % rim.size()]
+			for p: Vector3 in [up * 1.6, a + up, b + up, -up, b - up, a - up, a + up, a - up, b - up, a + up, b - up, b + up]:
+				st.add_vertex(p)
+		st.generate_normals()
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+		mat.roughness = 0.6
+		mat.metallic = 0.3
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_layers["body_shard"] = Layer.new(self, Layer.Kind.BODY, st.commit(), mat, CAPS["shard"])
+	return _layers["body_shard"]
 
 
 ## A dark spray out of the wound toward the shooter and a fainter one out

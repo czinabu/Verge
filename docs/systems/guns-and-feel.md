@@ -271,7 +271,9 @@ date in the same PR.
   `ShotFx.impact` as `struck`, so the shooter sees it the moment it fires,
   before the server's hit marker): "flesh" a short dark spray out of the
   wound and a fainter one behind along the round, "plate" (armor still
-  holding) a cyan-white crack of sparks and grit, "head" a hot flash with
+  holding, and a plate really there) a cyan-white crack of sparks and grit,
+  "cloth" (armor holding, but the round met the frame's cloth or bare suit,
+  `ShotFx.struck_on`) a puff of fibre with no metal in it, "head" a hot flash with
   a ring of sparks and the spray (`ShotFx._body_impact`). A body that is
   hit lights round its rim for a moment (`character.gdshader`'s `flash`
   and `flash_color`), no longer whitening the whole model.
