@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-22: Smooth way in for squad portals (Caleb's first pick from the portal review): you walk through the watch portal's own ring, no cut to the lane and no flight across the base, plus the base door's black corners and the Concourse gate frames that vanished from 34 to 46 m. Rules in `docs/systems/online.md`; pictures in the project folder `portal-review/after/`.
 - 2026-12-22: Strafes made for the game's speed: the hips and legs turn into the travel and run under the body while the chest stays on the aim (`tests/strafe_form_tests.gd`), keyed by `tools/blender/clips/gait.py`. Rules in `docs/systems/bodies-and-animation.md`; film in the project folder `animation/fast-strafes/`. PR #693.
 - 2026-12-22: Watch redesign, "Field Projector" (Caleb's pick from Gemini's two looks): the hologram is three sheets of dark glass with solid models of what you carry, a carved map, and a chunkier metal watch; the visor no longer draws over it. Rules in `docs/systems/ui-phone-watch.md` "The layered card"; pictures in the project folder `watch-redesign/`. PR #692.
 - 2026-12-22: Pilot of real modelled clothes: "Field kit" (jacket, cargo trousers, combat boots) on Builds A and B, free in the Mirror, for Caleb to judge in play. No other outfit is started until then. Rules in `docs/systems/bodies-and-animation.md`, made by `tools/clothes`. PR #690.

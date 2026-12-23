@@ -505,6 +505,19 @@ date in the same PR.
   person) goes with you to each place (`Main._view_mode`), so a
   third-person way out opens behind your body.
   `--portal-passage-only --from gate` walks on through a Concourse gate.
+  A squad portal (`Portal`) is walked through at its own ring, wherever it
+  stands and whatever it leads to: `Main.walk_through_portal` finds the ring
+  you are in and `go_through_portal` plays the way in through its
+  `Portal.surface` (a sheet never drawn itself, meta "over": the passage
+  fades in over the ring's own look) before the trip begins. A portal to the
+  plaza goes through its ring too, never by way of the base's door. A trip
+  that is refused (no route, the tour) plays no way in. A sign-out that ends
+  by walking into the ring it kept open goes on through that ring
+  (`_through_sign_out_ring`); one home keeps its one-second beat.
+  Deploying from a world's own lobby (your base there) rides the lane like
+  every other trip. No prompt is shown while a way in plays
+  (`BaseHud.passing`). `--portal-ring-only [--view third] [--to plaza]`
+  (`tests/visual/portal_ring.gd`) shoots it frame by frame.
   The lane itself lasts as long as loading does (Caleb: "the portal is only
   as long as it takes to load the world"): a trip loaded in the game
   itself runs `quick_trip` (0.2 s), the arrival flare `arrival_hold`
