@@ -66,6 +66,8 @@ Leviathan)", "(part three, built: the rig rewards)"). Check it with
   whatever the rig does: a hover rises with the air, a glide climbs
   instead of sinking, a fall is only slowed. A landing counts the speed
   against the ground. It pays no heed to the rig's ceiling.
+- What the air lifts a glide by is added to `Actor._glide_high`, so a later
+  swoop may climb back up to it.
 - `FlightRig.in_updraft` is set while riding one: gliding spends no
   stamina there.
 - The watch's zone label says "updraft" while you are in one.

@@ -580,6 +580,8 @@ def export(objs: list, path: str) -> None:
 			child.select_set(True)
 	bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_apply=True, export_format="GLB",
 			export_yup=True, export_normals=True, export_texcoords=False, export_materials="EXPORT",
+			# The masks a building painted in its vertices (`weathered.py`).
+			export_vertex_color="NAME", export_vertex_color_name="mask", export_all_vertex_colors=False,
 			export_extras=True)
 
 

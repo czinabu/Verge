@@ -132,6 +132,10 @@ extends RefCounted
 ##   - Marker3D nodes in group "warmth": a heater, a vent, a fire. Metas
 ##     "radius" (metres) and "warmth" (body heat a second given back to
 ##     anyone within it, and within 3 m up or down).
+##   - Marker3D nodes in group "rising_air": the air rising over a hot spot
+##     (a burning wreck, a vent, dark sand), made with `RisingAir.mark`.
+##     Anyone in the air there is carried up. The map shows a quiet sign of
+##     it in the world (`Look.rising_air`, or the fire's own smoke).
 ##   - Marker3D nodes in group "indoors": a room out of the open cold (a hut,
 ##     a ruin), a box standing on the marker and turned with it. Metas
 ##     "size" (Vector3: across, up, deep), "heat" (body heat a second the
@@ -847,7 +851,8 @@ func zone_name(tier: int) -> String:
 ## updrafts), or 0. Anyone in the air there is carried up by it on top of
 ## whatever they are doing (`Actor._ride_updraft`), a rig's ceiling or not,
 ## and wings spend no glide stamina in it. Worked out from the world's own
-## data only, so a client predicts it the same.
+## data only, so a client predicts it the same. A map with a few hot spots
+## uses "rising_air" markers instead; `Raid.rise_at` asks both.
 func updraft_at(_pos: Vector3) -> float:
 	return 0.0
 
