@@ -49,7 +49,7 @@ and add a row for each new source.
 | `assets/textures` | Bricks097, Concrete035, CorrugatedSteel009, Metal021 (Color, NormalGL and Roughness, 1K, unedited): the Blender buildings' walls and steel | ambientCG | CC0 1.0 | https://ambientcg.com |
 | `assets/props/rocks` | moon_rock_01 to 07, rock_07, rock_09, rock_face_01 (meshes only, normalised and thinned by `tools/rocks`; 1K Color and NormalGL maps) | Poly Haven | CC0 1.0 | https://polyhaven.com/models/rocks |
 | `assets/sky` | kloppenheim_06_puresky (2K HDRI) | Poly Haven | CC0 1.0 | https://polyhaven.com/a/kloppenheim_06_puresky |
-| `assets/sky` | qwantani_dusk_1_puresky (2K HDRI, the Concourse's dusk) | Poly Haven | CC0 1.0 | https://polyhaven.com/a/qwantani_dusk_1_puresky |
+| `assets/sky` | evening_road_01_puresky (the clouds of its 4K HDRI, made into `evening_road_01_clouds.jpg` by `tools/sky_clouds`, the Concourse's night) | Poly Haven | CC0 1.0 | https://polyhaven.com/a/evening_road_01_puresky |
 | `assets/fonts` | Oxanium (variable, the title screen and splash), license in `assets/fonts/OFL-Oxanium.txt` | Severin Meyer | SIL OFL 1.1 | https://github.com/google/fonts/tree/main/ofl/oxanium |
 | `assets/fonts` | Rajdhani SemiBold | Indian Type Foundry | SIL OFL 1.1, see `assets/fonts/OFL.txt` | https://github.com/google/fonts/tree/main/ofl/rajdhani |
 
@@ -109,6 +109,6 @@ license. The license terms are the authors' own, linked above.
   https://github.com/petroulacl/fps-buildings-env-kit (commit 1dd8e93).
 - Universal Base Characters Source glTF exports: https://github.com/slopwarefactory/terra (`art/characters/quaternius/universal-base-characters`, files fetched through Git LFS and checked against its `SHA256SUMS`; `License_Source.txt` kept beside them).
 - Rajdhani: https://github.com/google/fonts
-- MetalPlates015A (Color, NormalGL, Roughness) and the qwantani_dusk_1_puresky sky were downloaded straight from ambientCG and Poly Haven.
+- MetalPlates015A (Color, NormalGL, Roughness) and the evening_road_01_puresky sky were downloaded straight from ambientCG and Poly Haven.
 
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
