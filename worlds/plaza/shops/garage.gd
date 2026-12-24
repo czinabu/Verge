@@ -119,7 +119,7 @@ static func _bays(f: KIT.Fit, accent: Color) -> void:
 		f.trim(Vector3(0.1, 0.014, 8.7), Vector3(x, 0.05, -5.55), YELLOW)
 	f.piece("garage_turntable", Vector3(-3.6, 0.045, -3.3))
 	f.rides.append(["bike_scrapper", Vector3(-3.6, 0.13, -3.3), 2.45])
-	f.piece("garage_lift", Vector3(-3.6, 0.045, -7.7), PI / 2.0, Vector3(2.4, 1.3, 2.4))
+	f.piece("garage_lift", Vector3(-3.6, 0.045, -7.7), PI / 2.0, Vector3(2.8, 1.3, 3.6))
 	f.rides.append(["bike_scrapper", Vector3(-3.6, 1.36, -7.7), PI / 2.0 + PI])
 	# A drip tray by the lift, a stool by the engine.
 	f.trim(Vector3(0.7, 0.05, 0.5), Vector3(-3.4, 0.07, -6.05), BLACK)

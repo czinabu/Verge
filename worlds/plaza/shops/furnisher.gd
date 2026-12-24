@@ -206,7 +206,7 @@ static func _sitting_room(f: KIT.Fit) -> void:
 	f.trim(Vector3(0.26, 0.04, 0.2), Vector3(-4.7, 0.47, -1.3), RUST, 0.0, Basis(Vector3.UP, 0.1))
 	_lamp(f, Vector3(-6.85, 0.045, -2.7), 1.6, CREAM, 0.28)
 	f.strips.append([Vector3(-6.85, 1.5, -2.5), Vector3(-6.85, 1.8, -2.5), 3.4, 2.6])
-	f.piece("lounge_den_plant", Vector3(-3.15, 0.045, -2.85), 0.4, Vector3(0.5, 0.6, 0.5))
+	f.piece("lounge_den_plant", Vector3(-3.15, 0.045, -2.85), 0.4, Vector3(0.5, 0.6, 0.5), true)
 	_pendant(f, Vector3(-5.0, 3.1, -1.7), 0.42, OCHRE)
 	f.strips.append([Vector3(-5.5, 3.0, -1.7), Vector3(-4.5, 3.0, -1.7), 5.5, 5.0])
 
