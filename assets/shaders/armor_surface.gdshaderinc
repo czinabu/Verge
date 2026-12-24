@@ -97,15 +97,18 @@ Gear gear_surface(vec2 at) {
 		float bare = smoothstep(0.0, kind < 3 ? 0.07 : 0.6, rub);
 		// A rim of thinned paint round the bare metal.
 		float thin = smoothstep(-0.22, -0.02, rub) * (1.0 - bare);
-		vec3 under = mix(UNDER[kind], paint * 1.45, KEPT[kind]) * (0.7 + 0.6 * fine.b);
-		g.col = mix(g.col, mix(paint, UNDER[kind], 0.35), thin * 0.4);
+		// Steel reads against the paint: dark where the paint is pale.
+		float pale = kind < 2 ? smoothstep(0.12, 0.4, dot(paint, vec3(0.2126, 0.7152, 0.0722))) : 0.0;
+		vec3 steel = UNDER[kind] * mix(1.0, 0.4, pale);
+		vec3 under = mix(steel, paint * 1.45, KEPT[kind]) * (0.7 + 0.6 * fine.b);
+		g.col = mix(g.col, mix(paint, steel, 0.35), thin * 0.4);
 		g.col = mix(g.col, under, bare);
 		g.rough = mix(g.rough - thin * 0.08, UNDER_ROUGH[kind] + (0.5 - fine.b) * 0.3, bare);
 		g.metal = mix(g.metal, UNDER_METAL[kind], bare);
 
 		// Dirt: thick in the seams, a thin uneven film over the rest.
 		float seam = (1.0 - part.y * (1.0 - part.x)) * (0.55 + 0.9 * fine.a * broad.a + 0.35 * broad.a);
-		float dirt = clamp((seam * 1.15 + smoothstep(0.6, 1.0, broad.a) * 0.1) * grime * (0.4 + worn), 0.0, 0.8) * (1.0 - bare * 0.6);
+		float dirt = clamp((seam * 1.15 + smoothstep(0.6, 1.0, broad.a) * (kind == 1 ? 0.03 : 0.1)) * grime * (0.4 + worn), 0.0, 0.8) * (1.0 - bare * 0.6);
 		g.col = mix(g.col, vec3(0.05, 0.042, 0.032), dirt);
 		g.rough = mix(g.rough, 0.95, dirt);
 		g.metal *= 1.0 - dirt * 0.85;

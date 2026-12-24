@@ -2037,7 +2037,7 @@ static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Pa
 	# The hard parts of each surface: [first corner, corners] (`GearShapes.surface`).
 	var rigid_list := []
 	# A piece whose worn surface is still being worked out is laid with that.
-	var waits: Variant = mesh.get_meta("unfinished", null)
+	var waits: Variant = mesh.get_meta("unfinished") if mesh.has_meta("unfinished") else null
 	for s in mesh.get_surface_count():
 		if waits == null:
 			surfaces.append(mesh.surface_get_arrays(s))

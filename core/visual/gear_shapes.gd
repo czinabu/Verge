@@ -1103,11 +1103,6 @@ static func glow(color: Color, energy := 2.0) -> StandardMaterial3D:
 	return m
 
 
-## A lit part that has gone out (broken armor's).
-static func dead_glow() -> StandardMaterial3D:
-	return mat(Color(0.035, 0.035, 0.04), 0.5)
-
-
 ## Smoked visor glass, tinted a touch toward the display's colour, glossy
 ## so the sky and the room show in it.
 static func glass(color: Color) -> StandardMaterial3D:
