@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-24: Melee rework, piece 2: the one-handed sword and hookblade (#786); footwork on the move is being worked on beside it.
+- 2026-12-24: Melee rework, piece 4: footwork on the move, and strafing swings the way you go (#789).
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.
 
@@ -39,7 +39,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
-- 2026-12-24: #783 bare hands that flow: new punches, real steps, a tighter guard (melee rework, piece 1) (Claude).
+- 2026-12-24: #786 one-handed sword and hookblade swings that flow, #783 bare hands that flow (melee rework, pieces 2 and 1) (Claude).
 - 2026-12-24: #778 saved looks, locked rows and try-ons in the Mirror app (sharing a look not built); #775 phone polish: portraits, one button a person, clearer home screen (Claude).
 - 2026-12-24: #784 crouch and slide, #782 starts, stops and turns, #776 running backward and diagonals, #763 walk and slow run (movement rebuild, pieces 6, 5, 4 and 3) (Claude).
 - 2026-12-24: #774 Frostline's beacon run, a reason to push deeper; #766 notes to find in Ashfront and Frostline and a Notes app on the phone (Claude).

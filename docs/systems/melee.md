@@ -105,6 +105,26 @@ date in the same PR.
   cut's side, so both the forehand and the backhand must also hold up
   repeated. Checks: `tests/sword_flow_tests.gd`; by eye with
   `--melee-flow-only held=blade_scrap`.
+- Fighting footwork (view only; the bare hands, the one-handed blades and
+  every enemy with either). On the move a fighter keeps the stance and
+  shuffles in it, square to the foe, rather than running under the blows
+  (`MeleeClips.shuffles`): from the first blow or guard until `fight_linger`
+  after the last, and while a foe is in front within `fight_near`
+  (`MeleeWeapon.foe_ahead`). Sprinting, rolling, crouching, sliding, the air
+  and a body too far to plant its feet all give the legs back to the gait.
+  The feet are planned in the world, never keyed (`core/visual/fight_steps.gd`):
+  the foot on the side the body goes to reaches, the other closes up behind
+  and lands short of it, so they never pass each other; one on the ground
+  stays exactly where it stands, and comes up early once the body has gone
+  `trail_most` past it (a blow throws the body on at 10 m/s). While a blow
+  winds up the steps hurry or wait a little (`hurry`, `wait`) so it lands as
+  its foot is set down ("back_foot" lists the blows off the right one). It
+  never changes how fast the body goes or when a blow lands. Traps: knees
+  bend the way the clip has them (`Locomotion._sink`), or they swing round as
+  the clip gets the legs; a body put somewhere else (over 2 m) starts its
+  steps anew. The axe, hammer, katana and spear have no clips with legs yet
+  and run as before. Checks: `tests/fight_steps_tests.gd`; by eye with
+  `--melee-flow-only only=combo_jog,combo_back,combo_diagonal`.
 - The bare hands in front of the eyes. The guard is keyed with the fists at
   the chin in both views, never a first-person offset, and the arms frame
   the first-person view rather than fill it (Caleb, backing up through a
@@ -297,7 +317,8 @@ date in the same PR.
   weapon is free again first; a new blow takes over at once. What fades is
   how far the old pose was from the new clip's (`_leave`), while the new
   clip already runs, so the first frame after a press is the blow's own; the
-  same blow twice in a row blends into its own start the same way, never
+  same blow twice in a row blends into its own start the same way (a blade
+  over `again_time`, it has its whole arc to go back over), never
   back through its hit. The clip's
   weight comes in and out turning the short way it started
   (`MeleeClips._toward`), so an arm half way round never swaps sides. The
@@ -305,7 +326,8 @@ date in the same PR.
   (`WeaponArm.clip_lead_rate`), and only as far as the tip travels across
   the blade (`clip_lead_across`): a thrust has no leading edge. Timing is the weapon's: none of this
   changes when a blow lands, cancels or can be parried.
-- A clip on the move. The gait has the hips and the legs, so the turn the
+- A clip on the move without the footwork above (sprinting, or a set that does
+  not "step"). The gait has the hips and the legs, so the turn the
   clip has in the hips goes onto the spine, shared by its three joints
   (`MeleeClips._lay_body`; on one of them it was more than a back turns, and
   strafing left `JointLimits` took it back once the arms had reached: the
@@ -623,7 +645,8 @@ date in the same PR.
 - Melee is timing, not sides (Caleb's call, DESIGN.md "Melee duels"): the
   blade picks its own sides (`MeleeWeapon.next_stance`: a light combo runs
   right, left, over the top; thrown while strafing past `strafe_side`, a
-  light comes from the side you move toward instead, Caleb's call,
+  light is swung the way you move, left to the left and right to the right,
+  bare hands with that side's fist, Caleb's call 2026-12-24,
   `tests/melee_strafe_side_tests.gd`; a heavy comes over the top, or from
   the side straight off a light), and a guard turns to meet whatever comes from the
   front (`_guard_toward`, `guard_dir` set by the hit), so nothing matches a
