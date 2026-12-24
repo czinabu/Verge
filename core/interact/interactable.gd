@@ -14,3 +14,17 @@ func get_prompt() -> String:
 
 func interact(_actor: Actor) -> void:
 	pass
+
+
+## The box round what the eyes catch, in this node's own frame: where the
+## prompt for it stands (`WorldPrompt`).
+func prompt_box() -> AABB:
+	var out := AABB()
+	for child in get_children():
+		var col := child as CollisionShape3D
+		if col == null or col.shape == null:
+			continue
+		var box := col.shape as BoxShape3D
+		var part := col.transform * (AABB(-box.size * 0.5, box.size) if box != null else col.shape.get_debug_mesh().get_aabb())
+		out = part if not out.has_volume() else out.merge(part)
+	return out

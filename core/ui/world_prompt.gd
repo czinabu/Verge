@@ -1,0 +1,229 @@
+class_name WorldPrompt
+extends Node3D
+## The prompt for what you look at, standing on the thing itself
+## (docs/systems/world-text.md "Prompts"): the key to press as a key cap and
+## what it does beside it. View only; one per HUD, moved to whatever is
+## looked at.
+
+## DRAFT: "tag" stands over the thing, "light" lies on its face.
+static var style := "tag"
+
+const GameSettings := preload("res://core/settings/game_settings.gd")
+## Everything is laid out in these pixels, `pixel` metres each at 1 m away.
+const FONT := 64
+const CAP := 84.0
+const GAP := 22.0
+const PAD := Vector2(26.0, 16.0)
+## Metres a layout pixel at 1 m from the eye.
+var pixel := 0.00058
+## The most it stands off the middle of the view, at 1 m.
+var reach_up := 0.45
+var reach_side := 0.35
+
+var text := ""
+var _key: Label3D
+var _words: Label3D
+var _cap: MeshInstance3D
+var _plate: MeshInstance3D
+var _stem: MeshInstance3D
+var _size := Vector2.ZERO
+static var _shader: Shader
+
+
+func _init() -> void:
+	name = "WorldPrompt"
+	top_level = true
+	visible = false
+	_plate = _quad(10)
+	_stem = _quad(10)
+	_cap = _quad(11)
+	_key = _label(12)
+	_words = _label(12)
+
+
+## Stands on `box` (in `frame`) as `camera` sees it, saying `line` ("[F] Do").
+func show_on(camera: Camera3D, frame: Transform3D, box: AABB, line: String) -> void:
+	if line == "" or camera == null or not box.has_volume():
+		visible = false
+		return
+	if line != text:
+		_letter(line)
+	visible = true
+	if style == "light":
+		_lie_on(camera, frame, box)
+	else:
+		_stand_over(camera, frame, box)
+
+
+func _letter(line: String) -> void:
+	text = line
+	var key := ""
+	var words := line
+	if line.begins_with("[") and line.contains("]"):
+		key = line.substr(1, line.find("]") - 1)
+		words = line.substr(line.find("]") + 1).strip_edges()
+	var light := style == "light"
+	_key.text = key
+	_words.text = words
+	var font := ThemeDB.fallback_font
+	var words_w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
+	var cap_w := maxf(CAP, font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x + 40.0) if key != "" else 0.0
+	var inner := words_w + (cap_w + GAP if key != "" else 0.0)
+	_size = Vector2(inner, CAP) + PAD * 2.0
+	var left := -inner * 0.5
+	_cap.visible = key != ""
+	_key.visible = key != ""
+	_set_quad(_cap, Vector2(cap_w, CAP), Vector2(left + cap_w * 0.5, 0))
+	_key.position = Vector3(left + cap_w * 0.5, 0, 0.0)
+	_words.position = Vector3(left + inner - words_w, 0, 0.0)
+	_set_quad(_plate, _size, Vector2.ZERO)
+	_plate.visible = not light
+	_stem.visible = not light
+	_paint(_plate, Color(0.015, 0.03, 0.04, GameSettings.glass(0.72)), Color(0.75, 0.93, 1.0, 0.28), 14.0, 2.5)
+	if light:
+		_paint(_cap, Color(0.0, 0.05, 0.08, 0.35), Color(0.62, 0.95, 1.0, 1.0), 16.0, 6.0)
+		_key.modulate = Color(0.8, 1.15, 1.25)
+	else:
+		_paint(_cap, Color(0.9, 0.96, 0.98, 1.0), Color(1, 1, 1, 1), 14.0, 2.0)
+		_key.modulate = Color(0.02, 0.05, 0.07)
+		_key.outline_size = 0
+	_words.modulate = Color(0.8, 1.15, 1.25) if light else Color(0.95, 1.0, 1.0)
+	_words.outline_modulate = Color(0.0, 0.05, 0.08, 0.9)
+	_words.outline_size = 8 if light else 3
+	_key.outline_modulate = _words.outline_modulate
+	_key.outline_size = 8 if light else 0
+
+
+## Over the thing, facing you, on a thin stem down to it.
+func _stand_over(camera: Camera3D, frame: Transform3D, box: AABB) -> void:
+	var seen := seen_box(camera, frame, box)
+	var k := pixel * GameSettings.text_share()
+	var half := _size * k * 0.5
+	var top := seen.end.y
+	var at := Vector2(clampf(seen.get_center().x, -reach_side, reach_side), top + 0.05 + half.y)
+	# Something taller than the view: just over the middle, clear of the
+	# words on its own screen.
+	at.y = maxf(at.y, 0.06 + half.y) if at.y <= reach_up else 0.07 + half.y
+	var away := maxf(-(camera.global_transform.affine_inverse() * (frame * box.get_center())).z, 0.5)
+	global_transform = Transform3D(camera.global_basis.orthonormalized().scaled(Vector3.ONE * k * away),
+			camera.global_transform * (Vector3(at.x, at.y, -1.0) * away))
+	var down := maxf(at.y - half.y - top, 0.0) / k
+	_stem.visible = down > 4.0
+	_set_quad(_stem, Vector2(3.0, down), Vector2(0, -_size.y * 0.5 - down * 0.5))
+	_paint(_stem, Color(0.75, 0.93, 1.0, 0.55), Color(0, 0, 0, 0), 0.0, 0.0)
+
+
+## Flat on the face turned to you, like light thrown on it.
+func _lie_on(camera: Camera3D, frame: Transform3D, box: AABB) -> void:
+	var middle := frame * box.get_center()
+	var eye := camera.global_position
+	var to_eye := (eye - middle).normalized()
+	var best := Vector3.BACK
+	var best_dot := -INF
+	for n: Vector3 in [Vector3.BACK, Vector3.FORWARD, Vector3.LEFT, Vector3.RIGHT, Vector3.UP]:
+		var d := (frame.basis * n).normalized().dot(to_eye)
+		if d > best_dot:
+			best_dot = d
+			best = n
+	var normal := (frame.basis * best).normalized()
+	var up := (frame.basis * Vector3.UP).normalized() if best != Vector3.UP else \
+			(-camera.global_basis.z).slide(normal).normalized()
+	var side := up.cross(normal).normalized()
+	var half := box.size * 0.5
+	var out := absf(best.dot(half)) + 0.02
+	var at := middle + normal * out
+	# As near the middle of the view as the face lets it, a little under it.
+	var look: Variant = Plane(normal, at).intersects_ray(eye, -camera.global_basis.z)
+	var away := eye.distance_to(at)
+	var k := pixel * GameSettings.text_share() * pow(away, 0.6) * 1.35
+	if look != null:
+		var off: Vector3 = (look as Vector3) - at
+		var tall := half.z if best == Vector3.UP else half.y
+		var wide := half.x if absf(best.x) < 0.5 else half.z
+		var most := tall - _size.y * k * 0.5
+		var y := off.dot(up) + 0.11 * away
+		# A thing too low to carry it over the middle has it under instead.
+		if y > most:
+			y = most if most > off.dot(up) + 0.06 * away else off.dot(up) - 0.11 * away
+		at += side * clampf(off.dot(side), -wide * 0.5, wide * 0.5) + up * y
+	global_transform = Transform3D(Basis(side, up, normal).scaled(Vector3.ONE * k), at)
+
+
+## `box` as `camera` sees it, at 1 m from the eye (x right, y up).
+static func seen_box(camera: Camera3D, frame: Transform3D, box: AABB) -> Rect2:
+	var to_eye := camera.global_transform.affine_inverse() * frame
+	var out := Rect2()
+	for i in 8:
+		var corner := to_eye * box.get_endpoint(i)
+		corner.z = minf(corner.z, -0.1)
+		var seen := Vector2(corner.x, corner.y) / -corner.z
+		out = Rect2(seen, Vector2.ZERO) if i == 0 else out.expand(seen)
+	return out
+
+
+func _label(priority: int) -> Label3D:
+	var label := Label3D.new()
+	label.set_meta("holo", false)
+	# Lettered near the size it is drawn at, so it is never shrunk ragged.
+	label.font_size = FONT / 2
+	label.pixel_size = 2.0
+	label.shaded = false
+	label.no_depth_test = true
+	label.double_sided = true
+	label.render_priority = priority + 1
+	label.outline_render_priority = priority
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if priority == 12 and _key != null:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	add_child(label)
+	return label
+
+
+func _quad(priority: int) -> MeshInstance3D:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	var part := MeshInstance3D.new()
+	part.mesh = QuadMesh.new()
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := ShaderMaterial.new()
+	mat.shader = _shader
+	mat.render_priority = priority
+	part.material_override = mat
+	add_child(part)
+	return part
+
+
+func _set_quad(part: MeshInstance3D, size: Vector2, at: Vector2) -> void:
+	(part.mesh as QuadMesh).size = size
+	part.position = Vector3(at.x, at.y, 0)
+	(part.material_override as ShaderMaterial).set_shader_parameter("size", size)
+
+
+func _paint(part: MeshInstance3D, fill: Color, rim: Color, corner: float, rim_width: float) -> void:
+	var mat := part.material_override as ShaderMaterial
+	mat.set_shader_parameter("fill", fill)
+	mat.set_shader_parameter("rim", rim)
+	mat.set_shader_parameter("corner", corner)
+	mat.set_shader_parameter("rim_width", rim_width)
+
+
+const SHADER := """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled, cull_disabled;
+uniform vec2 size = vec2(100.0);
+uniform vec4 fill : source_color = vec4(0.0);
+uniform vec4 rim : source_color = vec4(1.0);
+uniform float corner = 12.0;
+uniform float rim_width = 2.0;
+void fragment() {
+	vec2 p = abs((UV - 0.5) * size) - size * 0.5 + corner;
+	float d = length(max(p, 0.0)) + min(max(p.x, p.y), 0.0) - corner;
+	float soft = max(fwidth(d), 0.001);
+	float inside = 1.0 - smoothstep(-soft, 0.0, d);
+	float edge = rim_width > 0.0 ? smoothstep(-rim_width - soft, -rim_width, d) : 0.0;
+	vec4 c = mix(fill, vec4(rim.rgb, max(rim.a, fill.a)), edge * rim.a);
+	ALBEDO = c.rgb;
+	ALPHA = c.a * inside;
+}
+"""
