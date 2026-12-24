@@ -145,12 +145,27 @@ const LIGHT_RANGE := 40.0
 ## Each layer's cap: past it a new particle replaces a live one.
 const CAPS := {"streak": 256, "glow": 256, "smoke": 128, "flash": 48, "rifle": 32, "pistol": 32,
 		"shell": 16, "cell": 8, "slug": 8, "shard": 54,
-		"dust": 96, "chip": 72, "splinter": 32}
+		"dust": 96, "chip": 72, "splinter": 32, "billow": 64, "skirt": 36, "blast": 16, "earth": 8}
 ## The pieces modelled in Blender (`tools/blender/fx/build_fx.py`).
+const BOOK_DIR := "res://assets/textures/fx/"
 const MODEL_DIR := "res://assets/weapons/verge/fx/"
 const FLASH_MODELS := {"star": "flash_star", "cone": "flash_cone", "brake": "flash_brake", "ring": "flash_ring"}
 const CASING_MODELS := {"rifle": "casing_rifle", "pistol": "casing_pistol", "shell": "casing_shell", "cell": "casing_cell"}
 const ROUND_MODELS := {"rocket": "round_rocket", "grenade": "round_arc", "slug": "round_slug"}
+
+## An explosion (`_blast`), against its radius: half the width of the filmed
+## card (its fire fills about two thirds of it), how long it plays for a
+## blast of 1 m (longer with the square root of its size), how high its
+## earth is thrown, and how wide the scorch it leaves. The soot colour of
+## the smoke that hangs after it, and how many billows there are.
+var blast_wide := 1.6
+var blast_time := 1.15
+var earth_high := 1.7
+var scorch := 0.55
+var billows := 6
+var soot := Color(0.13, 0.115, 0.105, 0.6)
+## The kinds of ground (`StruckGround.KINDS`) a blast throws up in spikes.
+const LOOSE := ["dirt", "snow", "soft"]
 
 ## False on a headless server: every call is then a no-op. Tests may turn
 ## it on to step the effects without drawing them.
@@ -273,11 +288,17 @@ static func exhaust(parent: Node, kind: String, from: Vector3, to: Vector3, colo
 		host._exhaust(kind, from, to, color)
 
 
-## A burst's fire, sparks and smoke, `radius` across (with `Fx.burst`'s ball).
+## An explosion reaching `radius`: a fireball in `color` that rolls up into
+## smoke, sparks, and whatever ground is under it thrown up and scorched.
 static func blast(parent: Node, at: Vector3, radius: float, color: Color) -> void:
 	var host := of(parent)
 	if host != null:
 		host._blast(at, radius, color)
+
+
+## A vehicle or a big machine going up: burning fuel, `radius` across.
+static func wreck(parent: Node, at: Vector3, radius: float) -> void:
+	blast(parent, at, radius, Color(1.0, 0.5, 0.17))
 
 
 ## The model of a round in flight ("rocket", "grenade" or "slug"), pointing
@@ -321,7 +342,7 @@ static func model(piece: String) -> Mesh:
 
 ## One kind of particle drawn as one `MultiMesh`.
 class Layer:
-	enum Kind { STREAK, GLOW, SMOKE, FLASH, BODY }
+	enum Kind { STREAK, GLOW, SMOKE, FLASH, BODY, FILM }
 	const STRIDE := 20
 	var kind: Kind
 	var cap := 0
@@ -453,7 +474,7 @@ class Layer:
 		if count == 0 and not _was_live:
 			return
 		_was_live = count > 0
-		if kind == Kind.GLOW or kind == Kind.SMOKE:
+		if kind == Kind.GLOW or kind == Kind.SMOKE or kind == Kind.FILM:
 			_write_sprites()
 			return
 		for i in count:
@@ -495,12 +516,16 @@ class Layer:
 	func _write_sprites() -> void:
 		var buf := buffer
 		var smoke := kind == Kind.SMOKE
+		var film := kind == Kind.FILM
 		for i in count:
 			drawn[i] = 1
 			var t := clampf(age[i] / maxf(life[i], 0.0001), 0.0, 1.0)
 			var c := col[i]
 			var size: float
-			if smoke:
+			if film:
+				# The shader plays it, and thins it out at the end.
+				size = s0[i]
+			elif smoke:
 				size = lerpf(s0[i], s1[i], 1.0 - (1.0 - t) * (1.0 - t))
 				c.a *= minf(1.0, t * 8.0) * (1.0 - t)
 			else:
@@ -512,7 +537,7 @@ class Layer:
 			buf[k + 4] = 0.0; buf[k + 5] = size; buf[k + 6] = 0.0; buf[k + 7] = o.y
 			buf[k + 8] = 0.0; buf[k + 9] = 0.0; buf[k + 10] = size; buf[k + 11] = o.z
 			buf[k + 12] = c.r; buf[k + 13] = c.g; buf[k + 14] = c.b; buf[k + 15] = c.a
-			buf[k + 16] = seed[i] * TAU + spin[i] * age[i]; buf[k + 17] = seed[i] if smoke else shape[i]
+			buf[k + 16] = t if film else seed[i] * TAU + spin[i] * age[i]; buf[k + 17] = shape[i] if kind == Kind.GLOW else seed[i]
 		buffer = buf
 		mm.buffer = buf
 		mm.visible_instance_count = count
@@ -643,8 +668,19 @@ func _ready() -> void:
 	quad.size = Vector2.ONE
 	_layers["streak"] = Layer.new(self, Layer.Kind.STREAK, quad, _shader_mat("shot_streak"), CAPS["streak"])
 	_layers["glow"] = Layer.new(self, Layer.Kind.GLOW, quad, _shader_mat("shot_glow"), CAPS["glow"])
-	_layers["smoke"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_smoke"), CAPS["smoke"])
+	_layers["smoke"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_smoke", {"puffs": "puff"}), CAPS["smoke"])
 	_layers["dust"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_dust"), CAPS["dust"])
+	_layers["billow"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_billow", {"puffs": "puff"}), CAPS["billow"])
+	_layers["skirt"] = Layer.new(self, Layer.Kind.SMOKE, quad, _shader_mat("shot_billow", {"puffs": "puff"}), CAPS["skirt"])
+	_layers["blast"] = Layer.new(self, Layer.Kind.FILM, quad, _shader_mat("shot_blast", {"book": "burst"}), CAPS["blast"])
+	_layers["earth"] = Layer.new(self, Layer.Kind.FILM, quad, _shader_mat("shot_blast",
+			{"book": "dirt", "frames": 32.0, "burns": false}), CAPS["earth"])
+	# Smoke behind, then the fire, then what is thrown up in front of it.
+	(_layers["skirt"] as Layer).node.sorting_offset = 0.15
+	(_layers["blast"] as Layer).node.sorting_offset = 0.1
+	(_layers["earth"] as Layer).node.sorting_offset = 0.2
+	(_layers["glow"] as Layer).node.sorting_offset = 0.3
+	(_layers["streak"] as Layer).node.sorting_offset = 0.3
 	# Made with the rest, so the first hit does not wait for them.
 	_bit_layer("chip")
 	_bit_layer("splinter")
@@ -686,13 +722,29 @@ func _body_layer(piece: String, cap_key: String) -> Layer:
 
 
 static var _materials := {}
+static var _books := {}
 
-static func _shader_mat(shader: String) -> ShaderMaterial:
-	if not _materials.has(shader):
+## The material of `shader` with `settings` (a String is a sheet of pictures
+## in `BOOK_DIR`), one for each pair, shared by every world.
+static func _shader_mat(shader: String, settings := {}) -> ShaderMaterial:
+	var key := shader if settings.is_empty() else shader + str(settings)
+	if not _materials.has(key):
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://assets/shaders/%s.gdshader" % shader) as Shader
-		_materials[shader] = mat
-	return _materials[shader]
+		for setting: String in settings:
+			mat.set_shader_parameter(setting, book(settings[setting]) if settings[setting] is String else settings[setting])
+		_materials[key] = mat
+	return _materials[key]
+
+
+## Sheet `name` of the explosion pictures (`tools/blast_sheets`), or null when
+## it is not there (a fresh checkout before Godot has imported it). Kept once
+## loaded, so no blast waits for the disk.
+static func book(name: String) -> TextureLayered:
+	if not _books.has(name):
+		var path := BOOK_DIR + name + ".png"
+		_books[name] = load(path) as TextureLayered if ResourceLoader.exists(path) else null
+	return _books[name]
 
 
 static func _crossed_quads() -> Mesh:
@@ -1148,19 +1200,80 @@ func _exhaust(kind: String, from: Vector3, to: Vector3, color: Color) -> void:
 
 
 func _blast(at: Vector3, radius: float, color: Color) -> void:
-	if _far(at) > GLOW_RANGE:
+	var far := _far(at)
+	if far > GLOW_RANGE:
 		return
-	_glow(at, radius * 0.3, radius * 0.9, 0.3, Color(color.r, color.g, color.b, 2.0))
-	_light(at, color, 7.0, 0.4, true)
-	if _far(at) > IMPACT_RANGE:
+	var life := blast_time * sqrt(maxf(radius, 0.1))
+	# A hard white flash, gone as the fire opens.
+	_glow(at, radius * 0.5, radius * 1.3, 0.12, Color(color.r, color.g, color.b, 2.0).lerp(Color(1, 1, 1, 2.0), 0.4))
+	_light(at + Vector3.UP * 0.5, color, 9.0, life * 0.35, true)
+	var fire: Layer = _layers["blast"]
+	var i := fire.take(_rng)
+	fire.s0[i] = radius * blast_wide
+	# The charge sits a little under the middle of the picture.
+	fire.pos[i] = at + Vector3.UP * fire.s0[i] * 0.2
+	fire.life[i] = life
+	fire.col[i] = Color(color.r, color.g, color.b, 1.0)
+	if far > IMPACT_RANGE:
 		return
-	_sparks(at, Vector3.UP, 18, color.lerp(Color.WHITE, 0.3), 9.0)
-	for k in 6:
-		var s := _smoke(at + _rand_dir() * radius * 0.2, radius * 0.15, radius * _rng.randf_range(0.4, 0.6),
-				_rng.randf_range(1.4, 2.4), Color(0.4, 0.38, 0.37, 0.5))
-		(_layers["smoke"] as Layer).vel[s] = _rand_dir() * radius * 0.6 + Vector3.UP * 0.8
-		(_layers["smoke"] as Layer).drag[s] = 2.2
-		(_layers["smoke"] as Layer).gravity[s] = -0.4
+	_sparks(at, Vector3.UP * 0.6, 22, color.lerp(Color.WHITE, 0.3), 5.0 + radius * 1.6)
+	var layer: Layer = _layers["billow"]
+	for k in billows:
+		# Smoke rolling out and up, left hanging once the fireball has gone.
+		var way := _rand_dir()
+		way.y = absf(way.y) * 0.7
+		var s := layer.take(_rng)
+		layer.pos[s] = at + way * radius * 0.35
+		layer.vel[s] = way * radius * 0.7 + Vector3.UP * 0.9
+		layer.drag[s] = 1.8
+		layer.gravity[s] = -0.35
+		layer.s0[s] = radius * 0.2
+		layer.s1[s] = radius * _rng.randf_range(0.45, 0.7)
+		layer.life[s] = life * _rng.randf_range(1.1, 1.7)
+		layer.col[s] = soot
+		layer.spin[s] = _rng.randf_range(-0.15, 0.15)
+	_blast_ground(at, radius, life)
+
+
+## The ground a blast at `at` tears up, if it is close over any: earth thrown
+## in spikes, dust rolling out along it, clods, and a scorch.
+func _blast_ground(at: Vector3, radius: float, life: float) -> void:
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.2, at + Vector3.DOWN * radius * 0.5, Actor.LAYER_WORLD)
+	var under := get_world_3d().direct_space_state.intersect_ray(query)
+	if under.is_empty():
+		return
+	var foot: Vector3 = under.position
+	var out: Vector3 = under.normal
+	var ground := StruckGround.of(under.collider, Worlds.current, foot)
+	var tint := (ground[1] as Color).srgb_to_linear()
+	var loose := str(ground[0]) in LOOSE
+	if loose:
+		var earth: Layer = _layers["earth"]
+		var e := earth.take(_rng)
+		earth.s0[e] = radius * earth_high * 0.5 * _rng.randf_range(0.9, 1.15)
+		earth.pos[e] = foot + Vector3.UP * earth.s0[e] * 0.95
+		earth.life[e] = life * 0.6
+		earth.col[e] = Color(tint.r * 0.7, tint.g * 0.7, tint.b * 0.7, 1.0)
+	var layer: Layer = _layers["skirt"]
+	var rolls := 11
+	var from := _rng.randf() * TAU
+	for k in rolls:
+		var turn := from + TAU * (k + _rng.randf_range(-0.3, 0.3)) / rolls
+		var way := Vector3(cos(turn), 0.0, sin(turn)).slide(out).normalized()
+		var s := layer.take(_rng)
+		layer.pos[s] = foot + way * radius * 0.25 + out * radius * 0.08
+		layer.vel[s] = way * radius * _rng.randf_range(1.2, 2.5) + out * 0.3
+		layer.drag[s] = 2.4
+		layer.gravity[s] = -0.12
+		layer.s0[s] = radius * 0.12
+		layer.s1[s] = radius * _rng.randf_range(0.28, 0.55)
+		layer.life[s] = life * _rng.randf_range(0.7, 1.1)
+		layer.col[s] = Color(tint.r * 0.6, tint.g * 0.6, tint.b * 0.6, 0.75 if loose else 0.6)
+		layer.spin[s] = _rng.randf_range(-0.4, 0.4)
+	if _far(at) < SMOKE_RANGE:
+		_bits(HITS[ground[0]], foot, out, out, ground[1], 2.6)
+	if under.collider is StaticBody3D and not under.collider is AnimatableBody3D:
+		_holes.add(foot, out, radius * scorch, "burn", tint, _rng)
 
 
 # ------------------------------------------------------------------ pieces

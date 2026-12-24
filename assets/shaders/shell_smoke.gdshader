@@ -1,60 +1,83 @@
 shader_type spatial;
-// A shell's blast cloud (`ShellView`): soft puffs facing the camera, thrown
-// out from the blast's heart to where each was placed as `age` runs on,
-// swelling, rising and fading. Per puff: COLOR its smoke, CUSTOM.x a seed,
-// .y how much fire lights it from below (dying fast), .z how fast it rises,
-// .w how long it lasts. View only.
-render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;
+// A heavy shell's cloud (`ShellView.blast_cloud`): cards that stand upright
+// and turn to the camera, all played by one `age` in seconds. A card's X
+// column's length is its whole width, CUSTOM.x a seed, .y what it is (0 a
+// billow of smoke, 1 the filmed eruption, 2 thrown earth), .z how fast it
+// rises, .w how long it lasts; COLOR its smoke's colour, the fire's own for
+// the eruption. Lit by the world at its corners. View only.
+render_mode blend_mix, cull_disabled, depth_draw_never, vertex_lighting, specular_disabled, diffuse_lambert_wrap, shadows_disabled, skip_vertex_transform;
+
+#include "res://assets/shaders/blast_book.gdshaderinc"
 
 uniform float age = 0.0;
+// How much slower than a shell on the field it all goes.
+uniform float slow = 1.0;
 uniform vec3 centre;
-uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+uniform vec3 soot = vec3(0.105, 0.09, 0.08);
+uniform sampler2DArray puffs : filter_linear_mipmap, repeat_disable;
+uniform sampler2DArray fire : filter_linear_mipmap, repeat_disable;
+uniform sampler2DArray earth : filter_linear_mipmap, repeat_disable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 
-varying vec4 smoke;
-varying vec4 puff;
-varying float fade;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += a * noise(p);
-		p *= 2.03;
-		a *= 0.5;
-	}
-	return v;
-}
+varying flat vec4 tint;
+varying flat vec4 card;
+varying flat vec2 up_on_card;
+varying flat float fade;
+varying flat float size;
 
 void vertex() {
-	smoke = COLOR;
-	puff = INSTANCE_CUSTOM;
-	vec3 home = MODEL_MATRIX[3].xyz;
-	float thrown = 1.0 - exp(-age * 5.0);
-	vec3 at = mix(centre, home, thrown) + vec3(0.0, age * puff.z, 0.0);
-	float size = length(MODEL_MATRIX[0].xyz) * (0.3 + 0.7 * thrown) * (1.0 + age * 0.08);
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * size, INV_VIEW_MATRIX[1] * size,
-			INV_VIEW_MATRIX[2] * size, vec4(at, 1.0));
-	fade = 1.0 - smoothstep(puff.w * 0.45, puff.w, age);
+	tint = COLOR;
+	card = INSTANCE_CUSTOM;
+	vec3 at = MODEL_MATRIX[3].xyz;
+	size = length(MODEL_MATRIX[0].xyz);
+	float t = age / slow;
+	float turn = 0.0;
+	if (card.y < 0.5) {
+		// Billows roll out from the heart, and the column's show as the
+		// fireball they come from burns out.
+		float out_there = 1.0 - exp(-t * 2.2);
+		at = mix(centre, at, out_there) + vec3(0.0, age * card.z, 0.0);
+		size *= (0.35 + 0.65 * out_there) * (1.0 + t * 0.045);
+		turn = (card.x - 0.5) * (5.0 + t * 0.12);
+		fade = smoothstep(0.1, 1.3, t) * (1.0 - smoothstep(card.w * 0.4, card.w, age));
+	} else {
+		fade = 1.0 - smoothstep(card.w * 0.6, card.w, age);
+	}
+	up_on_card = vec2(sin(turn), cos(turn));
+	vec2 q = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xy * size;
+	vec3 middle = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + vec3(0.0, 0.02, 0.0));
+	vec3 right = normalize(cross(up, normalize(-middle)));
+	// Spent, a card draws nothing at all.
+	VERTEX = (middle + right * q.x + up * q.y) * step(0.001, fade + step(age, 0.2));
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + vec3(0.0, 0.0, 0.35));
 }
 
 void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	float n = fbm(UV * 2.6 + puff.x * 13.0 + vec2(0.0, age * 0.15));
-	float shape = smoothstep(1.0, 0.25, length(p) + (n - 0.5) * 0.8);
+	bool turned = card.x > 0.5;
+	vec4 texel;
+	float lit;
+	vec3 smoke = tint.rgb;
+	if (card.y < 0.5) {
+		texel = texture(puffs, vec3(UV, floor(card.x * 15.99)));
+		lit = blast_lit(texel, up_on_card);
+	} else {
+		vec2 uv = vec2(turned ? 1.0 - UV.x : UV.x, UV.y);
+		float at = pow(clamp(age / card.w, 0.0, 1.0), card.y < 1.5 ? 0.62 : 0.8);
+		if (card.y < 1.5) {
+			texel = blast_frame(fire, uv, at, 64.0);
+			EMISSION = blast_fire(texel.b, tint.rgb);
+			smoke = soot * blast_soot(texel.b);
+		} else {
+			texel = blast_frame(earth, uv, at, 32.0);
+		}
+		lit = 0.75 * texel.r + 0.25 * (turned ? 1.0 - texel.g : texel.g);
+	}
 	// Soft where it meets the ground or a wall.
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
-	float soft = clamp((-behind.z / behind.w + VERTEX.z) / 2.0, 0.0, 1.0);
-	vec3 colour = smoke.rgb * (0.65 + 0.7 * n);
-	float fire = puff.y * exp(-age * 2.5);
-	colour += fire * vec3(1.0, 0.42, 0.12) * (0.4 + smoothstep(-0.4, 0.9, p.y)) * (0.5 + n);
-	ALBEDO = min(colour, vec3(2.0, 1.1, 0.6));
-	ALPHA = shape * smoke.a * fade * soft;
+	float soft = smoothstep(0.0, 0.08 * size, VERTEX.z - behind.z / behind.w);
+	soft *= smoothstep(0.5, 4.0, -VERTEX.z);
+	ALBEDO = smoke * mix(0.35, 1.9, lit);
+	ALPHA = texel.a * tint.a * fade * soft;
 }
