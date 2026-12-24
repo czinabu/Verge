@@ -75,11 +75,17 @@ const PHASE := 0.06
 ## (a runner at 6 m/s is in the air about a third of the time, a sprinter
 ## more; a walk never is; backing up slowly the feet only skim it, which
 ## keeps a gun aimed over them level).
-const FLIGHT := {"slow": 0.1, "jog": 0.15, "sprint": 0.25, "back": 0.12}
+const FLIGHT := {"slow": 0.1, "jog": 0.15, "sprint": 0.25, "back": 0.25}
 ## The least and most the trunk leans over the toes (degrees) going backward,
 ## so the body never topples after its feet.
 const BACK_LEAN := {"back": [6.0, 22.0], "back_slow": [3.0, 18.0]}
 const CLEAR := 0.02
+## The same for running backward, where the lower foot rides level at 1.7 to
+## 2.1 cm through the flight: counted at 2 cm, the share was 6 to 20% as the
+## stride's start happened to fall between frames (20 starts, 8 of them under
+## the 12% asked for then). At 1 cm it is 37 to 45% from any start, and
+## backing up slowly, which only skims, at most 11%.
+const CLEAR_BACK := 0.01
 ## How fast each gait goes (m/s); the jog and the sprint are the player's own.
 const PACES := {"walk": 1.5, "slow": 3.3, "back_slow": -3.3, "back": -6.0}
 
@@ -132,7 +138,7 @@ static func run(t: Node) -> void:
 				var floor_y: float = got["low"].min()
 				var up := 0
 				for y: float in got["low"]:
-					if y > floor_y + CLEAR:
+					if y > floor_y + (CLEAR_BACK if gait == "back" else CLEAR):
 						up += 1
 				var share := float(up) / maxf(got["low"].size(), 1)
 				print("  %s: both feet up %.0f%% of the time" % [gait, share * 100.0])
