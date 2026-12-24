@@ -359,6 +359,9 @@
 	"online_unarmed": 11.9,
 	"quick_chat": 13.1,
 	"racing_online": 40.5,
+	"ring_courses": 4.9,
+	"ring_races": 0.7,
+	"ring_races_online": 32.0,
 	"safety_net": 3.6,
 	"server_health": 0.8,
 	"travel_online": 34.7,
@@ -371,8 +374,5 @@
 	"crowd_rest": 0.1,
 	"jetpack_technique": 3.6,
 	"launch_items_lore": 0.0,
-	"worn_share": 2.7,
-	"ring_courses": 4.9,
-	"ring_races": 0.7,
-	"ring_races_online": 32.0
+	"worn_share": 2.7
 }
