@@ -606,3 +606,11 @@ The view (each frame, on the main thread):
   compressed texture by hand, which alone reads as 300 ms there; a graphics
   card does it for free.) No draws added; the map takes 4 MB of graphics
   memory, the photo took 8. Not timed on the reference PC.
+- Dec 2026, the Armory's fit-out (`worlds/plaza/shop_kit.gd`), cloud
+  renderer, `--market-only`, main then the change: up the street 465 to 444
+  draws, its front 402 to 382, a window 485 to 473, the door 400 to 399, the
+  counter 440 to 438, the left wall 435 to 423, the right wall 760 to 754,
+  back out to the street 583 to 589. Primitives rose by 270,000 to 380,000 a view: 52
+  goods for 18, drawn a kind at a time with no lighter version far off. The
+  room is 13,200 triangles in one draw, with two real lights, as before.
+  Not timed on the reference PC.

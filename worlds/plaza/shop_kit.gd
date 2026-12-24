@@ -44,6 +44,8 @@ const HEAD := 3.9
 ## The most strip lights the shader takes (its `MAX_LAMPS`).
 const MAX_STRIPS := 16
 
+## Built once and kept for the next visit.
+static var _fits := {}
 static var _materials := {}
 static var _glass: StandardMaterial3D
 
@@ -184,11 +186,13 @@ static func has(id: String) -> bool:
 
 
 static func fit(id: String, accent: Color) -> Fit:
-	var f := Fit.new()
-	match id:
-		"armory":
-			_armory(f, accent)
-	return f
+	if not _fits.has(id):
+		var f := Fit.new()
+		match id:
+			"armory":
+				_armory(f, accent)
+		_fits[id] = f
+	return _fits[id]
 
 
 ## The room's one material, its lights set for this shop.
