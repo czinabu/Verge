@@ -526,6 +526,16 @@ func _colours(material: Material, arrays: Array, mark := SUIT_MARK) -> PackedCol
 		for i in out.size():
 			out[i].a = 0.0 if marks else 1.0
 		return out
+	if sm.resource_name == "WornGear" and arrays[Mesh.ARRAY_COLOR] != null:
+		# Armor, a helmet or a pack (`GearShapes.surface`): the paint in its
+		# vertices, darker where it is metal.
+		out = (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).duplicate()
+		var about: Variant = arrays[Mesh.ARRAY_CUSTOM1]
+		for i in out.size():
+			if metal_dark > 0.0 and about != null:
+				out[i] = out[i].darkened((about as PackedByteArray)[i * 4 + 3] / 255.0 * metal_dark)
+			out[i].a = 0.0 if marks else 1.0
+		return out
 	if sm.get_shader_parameter("has_rest") == null and sm.get_shader_parameter("recolor") == null:
 		# Not a person's material: its colour and tint over its texture.
 		var colour := base * _param_colour(sm, "tint", Color.WHITE)

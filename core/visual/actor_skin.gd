@@ -5257,7 +5257,6 @@ func _finish_laying() -> void:
 			yoke.skeleton = yoke.get_path_to(_skeleton)
 			yoke.skin = body.skin
 			_frame_laid.append(yoke)
-			look._weather_model(yoke, 0.5, 0.6)
 			continue
 		var mi := instance_from_id(each[1]) as MeshInstance3D
 		if mi == null or not is_instance_valid(mi):

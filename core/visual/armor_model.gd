@@ -13,8 +13,8 @@ extends RefCounted
 ## thigh plates; heavy a full cuirass with a gorget, abdominal lames,
 ## faulds, big three-lame pauldrons, vambraces, cuisses and greaves. Its
 ## look (`ActorSkin.FRAME_STYLES`) sets the colours and the details that
-## say what it does. Every piece is merged into a mesh per material
-## (`GearShapes.merge`), listing its parts in the "parts" meta.
+## say what it does. Every piece is merged into one mesh in the one worn
+## surface (`GearShapes.merge`), listing its parts in the "parts" meta.
 ##
 ## Built in the body's own metres (the measured rig, before `Look` sizes
 ## it): `ActorSkin` scales a piece by the body's size as it hangs it. The
@@ -24,6 +24,11 @@ extends RefCounted
 
 const G := preload("res://core/visual/gear_shapes.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
+
+
+## How much of the ground the legs' pieces pick up (`GearShapes.surface`).
+const SOIL_THIGH := 0.12
+const SOIL_SHIN := 0.3
 
 
 ## The materials one frame is made of.
@@ -40,6 +45,8 @@ class Kit:
 	## The look's own cut (`ActorSkin.FRAME_STYLES` "cut"): what its
 	## silhouette changes from its weight's, piece by piece (`cut_of`).
 	var cut: Dictionary
+	## How worn it is (the look's "wear", `GearShapes.WEAR_USUAL`).
+	var wear := G.WEAR_USUAL
 
 	func _init(style: Dictionary) -> void:
 		var rough: float = style.get("rough", 0.62)
@@ -54,6 +61,7 @@ class Kit:
 		dim = G.glow(style["accent"], style.get("glow", 2.6) * 0.35)
 		details = style.get("details", [])
 		cut = style.get("cut", {})
+		wear = style.get("wear", G.WEAR_USUAL)
 
 	## The cut's `key` for the side `out` (-1 left, 1 right, 0 the trunk):
 	## "<key>_L" or "<key>_R" over "<key>", or `fallback`.
@@ -574,7 +582,7 @@ static func torso(weight: String, style: Dictionary, build := "m", mags := true)
 	# A drag handle at the top of the back plate.
 	on(root, "Handle", Vector3(0.08, 0.02, 0.012), m.strap, b.at(0.8 if heavy else 0.915, PI, 0.036 if heavy else 0.012), b.out(PI) + Vector3(0, 0.3, 0), 0.005)
 	_torso_details(root, m, b, pg + (0.021 if heavy else pt), light, heavy)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## A strap laid along `points` (on the body), `width` wide, `thick` thick.
@@ -771,7 +779,7 @@ static func belt(weight: String, style: Dictionary, build := "m") -> Node3D:
 			hard(root, "Fauld", b.wrap(0.0, f0 + 0.018, minf(side * 0.24, side * 1.12), maxf(side * 0.24, side * 1.12), 0.034, 0.0, 0.006, -0.15),
 					bossed(flipped([[0.0, 0.5], [0.24, 0.0], [0.8, 0.0], [1.0, 0.3], [1.0, 1.0], [0.0, 1.0]], side < 0.0), 0.005, 0.017, 0.78), m.plate,
 					null, -0.008)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## ---------------------------------------------------------------- limbs
@@ -803,7 +811,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 					m.plate, 12, 7)
 			plate(root, "PadEdge", arm.wrap(0.15, 0.17, lateral, 0.9, 0.017 + arm_shortfall(build)), 0.004, m.plate2, 12, 1)
 		_puffs(root, m, arm, lateral)
-		return G.merge(root, true)
+		return G.merge(root, true, m.wear)
 	var big := kind == "big"
 	var soft := kind == "soft"
 	var carrier := kit_of(weight, m) == "carrier"
@@ -878,7 +886,7 @@ static func pauldron(weight: String, style: Dictionary, out: float, build := "m"
 		hard(root, "Rerebrace", arm.wrap(0.47, 0.76, lateral, 1.15, 0.006), bossed(cut_corners(0.16, 0.22), 0.001, 0.006, 0.8), m.plate, m.fabric, -0.003)
 		limb_strap(root, m, arm, 0.57, lateral, 1.9, lateral - signf(lateral) * 1.3)
 	_puffs(root, m, arm, lateral)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## A strap round the upper arm with its buckle out on the side; `lit`
@@ -955,7 +963,7 @@ static func forearm(weight: String, style: Dictionary, out: float, build := "m")
 	if out < 0.0:
 		var at := arm.at(0.62, lateral, 0.0255 if shell else 0.0145)
 		on(root, "Display", Vector3(0.04, 0.028, 0.004), m.dim, at, arm.at(0.62, lateral) - arm.at(0.62, lateral + PI), 0.001)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## A thigh piece for the side `out`: a plate down the front and outside
@@ -1016,7 +1024,7 @@ static func thigh(weight: String, style: Dictionary, out: float, build := "m") -
 		if "spine" in m.details:
 			on(root, "LegLight", Vector3(0.006, 0.05, 0.004), m.glow, at + Vector3(0.034, -0.01, -0.02), Vector3(1, 0, 0), 0.001)
 	_puffs(root, m, leg, centre)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear, SOIL_THIGH)
 
 
 ## A shin piece: a knee cop over the knee and a guard down the shin, a full
@@ -1062,7 +1070,7 @@ static func shin(weight: String, style: Dictionary, out: float, build := "m") ->
 		_:
 			hard(root, "Greave", leg.wrap(0.17, 0.82, 0.0, 1.05, 0.007, 0.003), G.mirrored(greave, cuts), m.plate, null, -0.003)
 			limb_strap(root, m, leg, 0.45, PI, PI - 0.8, out * 1.75)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear, SOIL_SHIN)
 
 
 ## Where a pad's dome starts in past the joint (`pauldron`'s), stood off by
@@ -1302,7 +1310,7 @@ static func _ronin_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 		G.add(root, "Toggle", G.bead(ring, ways, 0.006, 0.005, true), m.metal)
 		G.add(root, "Toggle", G.bead(PackedVector3Array([spot.call(0.0, 0.011, 0.021), spot.call(0.0, -0.006, 0.0215), spot.call(0.0, -0.022, 0.0215)]),
 				PackedVector3Array([n, n, n]), 0.007, 0.004), m.metal)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 static func _apex_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
@@ -1339,7 +1347,7 @@ static func _apex_torso(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 		var u := func(x: float) -> float: return 0.5 + x * 0.5 * side
 		line(root, "PanelLine", shield, [[u.call(0.98), 0.62], [u.call(0.66), 0.5], [u.call(0.56), 0.3], [u.call(0.72), 0.04]], 0.0098, m.rubber, 0.0045, 0.0022)
 		line(root, "Stripe", shield, [[u.call(0.96), 0.8], [u.call(0.7), 0.9], [u.call(0.5), 0.985]], 0.0098, m.plate2, 0.006, 0.0022)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## Shoulders and upper arms: the Ronin's big hanging guard on the left and a
@@ -1351,7 +1359,7 @@ static func _ronin_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: S
 	edged(root, "Pad1", arm.wrap(0.245, 0.4, lateral, 1.15, 0.006), 0.006, m.plate2, m.metal, 12, 3)
 	plate(root, "ArmTie", arm.wrap(0.5, 0.56, lateral, 1.9, 0.004), 0.004, m.fabric, 20, 1)
 	if not guard:
-		return G.merge(root, true)
+		return G.merge(root, true, m.wear)
 	# Four broad plates laced one over the other, hung from a rail that turns
 	# out along the top: slightly curved, off the arm, parallel to it.
 	var reach := 0.0
@@ -1380,7 +1388,7 @@ static func _ronin_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: S
 		var end := Vector3(arm.side * (stand + 0.002), top - 0.012, z)
 		a.z = z
 		G.add(root, "Lace", G.bead(PackedVector3Array([a, end]), PackedVector3Array([Vector3.UP, Vector3.UP]), 0.007, 0.004), m.dim)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 static func _apex_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: String) -> Node3D:
@@ -1390,7 +1398,7 @@ static func _apex_pad(root: Node3D, m: Kit, arm: Limb, lateral: float, build: St
 	plate(root, "Pad", cap, 0.01, m.plate, 18, 12, 0.004)
 	line(root, "PadEdge", cap, [[0.1, 0.8], [0.09, 0.55], [0.12, 0.3], [0.24, 0.13], [0.5, 0.09], [0.76, 0.13], [0.88, 0.3], [0.91, 0.55], [0.9, 0.8]],
 			0.0098, m.plate2, 0.005, 0.0008)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## The waist: the Ronin's wound sash, knotted on the left with two short
@@ -1416,13 +1424,13 @@ static func _set_belt(root: Node3D, m: Kit, b: Trunk) -> Node3D:
 				var across := (u - 0.5) * wide + turn * down
 				return knot + b.out(a) * (0.012 - k * 0.006 + 0.003 * sin(PI * 2.0 * u)) + b.out(a + PI * 0.5) * across + Vector3(0, -0.012 - down, 0)
 			G.add(root, "Tail", G.sheet(tail, 0.003, 4, 4, 0.004), m.fabric)
-		return G.merge(root, true)
+		return G.merge(root, true, m.wear)
 	for half: float in [0.0, PI]:
 		plate(root, "Belt", b.wrap(0.07, 0.165, half - PI * 0.5, half + PI * 0.5, SKIN_GAP - 0.002), 0.008, m.plate, 20, 3)
 	var clasp := b.wrap(0.062, 0.173, -0.3, 0.3, SKIN_GAP + 0.0065)
 	plate(root, "BeltBuckle", clasp, 0.005, m.plate, 6, 3)
 	line(root, "PanelLine", clasp, [[0.5, 0.05], [0.5, 0.95]], 0.005, m.rubber, 0.003, 0.0008)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## Forearms: the Ronin's dark splints tied over wound cloth, the left arm's
@@ -1449,7 +1457,7 @@ static func _set_forearm(root: Node3D, m: Kit, arm: Limb, out: float) -> Node3D:
 	if out < 0.0:
 		var at := arm.at(0.55, face, lift)
 		on(root, "Display", Vector3(0.036, 0.024, 0.003), m.dim, at, arm.at(0.55, face) - arm.at(0.55, face + PI), 0.001)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear)
 
 
 ## Thighs: the Ronin's three laced panels, the Apex's blade sweeping from the
@@ -1461,7 +1469,7 @@ static func _ronin_thigh(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 		edged(root, "Tasset" if k == 0 else "Tasset%d" % k, panel, 0.0055, m.plate, m.metal, 12, 4)
 		for u: float in [0.14, 0.86]:
 			tie(root, panel, u, 0.0055, m.metal)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear, SOIL_THIGH)
 
 
 static func _apex_thigh(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
@@ -1471,7 +1479,7 @@ static func _apex_thigh(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 	var bed := stripe.map(func(q: Array) -> Array: return [q[0], q[1] - 0.08, q[2] + 0.06])
 	plate(root, "StripeBed", limb_region(leg, bed, 0.002), 0.004, m.rubber, 4, 12)
 	plate(root, "Stripe", limb_region(leg, stripe, 0.0055), 0.005, m.plate2, 4, 12)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear, SOIL_THIGH)
 
 
 ## Knee and shin, on the leg: the Ronin's splinted greave tied over a wound
@@ -1486,7 +1494,7 @@ static func _set_shin(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 			line(root, "Splint", greave, [[u, 0.04], [u, 0.35], [u, 0.65], [u, 0.96]], 0.0068, m.metal, 0.005, 0.002)
 		for t: float in [0.24, 0.7]:
 			cloth_tie(root, "LegTie", leg, t, 0.0, 0.9, 0.022, 0.019, m.fabric)
-		return G.merge(root, true)
+		return G.merge(root, true, m.wear, SOIL_SHIN)
 	plate(root, "Knee", shaped(leg.wrap(-0.085, 0.13, 0.12 * out, 0.82, SKIN_GAP, 0.006), [[0.0, 0.5], [0.25, 0.82], [0.5, 1.0], [0.75, 0.74], [1.0, 0.42]]),
 			0.01, m.plate, 12, 8, 0.003)
 	plate(root, "Greave", limb_region(leg, [[0.16, -0.62, 0.72], [0.3, -0.85, 0.88], [0.6, -0.85, 0.95], [0.86, -0.7, 0.98]], SKIN_GAP, 0.0, 0.004), 0.009,
@@ -1498,7 +1506,7 @@ static func _set_shin(root: Node3D, m: Kit, leg: Limb, out: float) -> Node3D:
 	# A fairing over the calf, drawn back to a point.
 	plate(root, "Calf", limb_region(leg, [[0.2, 1.62, 1.8], [0.36, 1.55, 2.45], [0.42, 1.52, 2.6], [0.54, 1.5, 1.8]], SKIN_GAP, 0.0, 0.003), 0.008,
 			m.plate, 8, 9, 0.003)
-	return G.merge(root, true)
+	return G.merge(root, true, m.wear, SOIL_SHIN)
 
 
 # The yoke ------------------------------------------------------------------
@@ -1552,12 +1560,8 @@ static func yoke_finish(job: Dictionary) -> ArrayMesh:
 	var mesh: ArrayMesh = null
 	if not parts.is_empty():
 		mesh = ArrayMesh.new()
-		for part: Array in parts:
-			# Where it is at rest, as the laid pieces keep it (`conform_run`).
-			part[0][Mesh.ARRAY_CUSTOM0] = (part[0][Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array().to_float32_array()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[0], [], {},
-					Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-			mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts[0], [], {}, G.SURFACE_FORMAT)
+		mesh.surface_set_material(0, G.worn_surface())
 	_yokes[job["key"]] = mesh
 	return mesh
 
@@ -1850,7 +1854,7 @@ class Yoke:
 					cut.append(poly.size() - 1)
 		return [poly, cut]
 
-	## The yoke's surfaces: [arrays, material] each; none with no skin.
+	## The yoke's surface (`GearShapes.surface`); empty with no skin.
 	func make() -> Array:
 		if verts.is_empty():
 			return []
@@ -1875,9 +1879,8 @@ class Yoke:
 			var st: SurfaceTool = by[mat]
 			if not st.has_meta("used"):
 				continue
-			st.generate_tangents()
 			out.append([st.commit_to_arrays(), mat])
-		return out
+		return G.surface(out, m.wear) if not out.is_empty() else []
 
 	## The layer's face and rim.
 	func _cut(grid: Array, top: SurfaceTool, rim: SurfaceTool) -> void:
@@ -1980,7 +1983,6 @@ class Yoke:
 			bw[k] /= maxf(total, 1e-6)
 		st.set_meta("used", true)
 		st.set_normal(nrm)
-		st.set_uv(Vector2((pt[0] as Vector3).x, (pt[0] as Vector3).y) * 4.0)
 		st.set_bones(bi)
 		st.set_weights(bw)
 		st.add_vertex(pt[0] + pt[1] * off)
@@ -2032,22 +2034,20 @@ static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Pa
 		return {"done": null}
 	var surfaces := []
 	var materials := []
+	# The hard parts of each surface: [first corner, corners] (`GearShapes.surface`).
+	var rigid_list := []
 	for s in mesh.get_surface_count():
 		surfaces.append(mesh.surface_get_arrays(s))
 		materials.append(mesh.surface_get_material(s))
-	var rigid_list := []
-	for mat: Variant in materials:
-		rigid_list.append(_is_rigid_surface(mat))
+		rigid_list.append(rigid_groups(mesh) if materials[s] == G.worn_surface() else [])
 	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials, "rigid": rigid_list}
 
 
-static func _is_rigid_surface(mat: Variant) -> bool:
-	if mat is StandardMaterial3D:
-		var sm := mat as StandardMaterial3D
-		if sm.has_meta("finish"):
-			return str((sm.get_meta("finish") as Array)[0]) == "plate"
-		return sm.metallic >= 0.4
-	return false
+## A merged piece's hard parts, plate and metal, each [first corner,
+## corners] in its worn surface.
+static func rigid_groups(mesh: Mesh) -> Array:
+	return (mesh.get_meta("groups", []) as Array).filter(func(group: Array) -> bool: return group[2]) \
+			.map(func(group: Array) -> Array: return [group[0], group[1]])
 
 
 static func conform_run(job: Dictionary) -> void:
@@ -2075,8 +2075,8 @@ static func conform_run(job: Dictionary) -> void:
 			for k in 4:
 				bones[i * 4 + k] = w[0][k]
 				weights[i * 4 + k] = w[1][k]
-		if s_idx < rigid_list.size() and bool(rigid_list[s_idx]):
-			_cluster_rigid_weights(v, arr[Mesh.ARRAY_INDEX], bones, weights)
+		for group: Array in rigid_list[s_idx] if s_idx < rigid_list.size() else []:
+			_cluster_rigid_weights(v, arr[Mesh.ARRAY_INDEX], bones, weights, group[0], group[1])
 		arr[Mesh.ARRAY_VERTEX] = v
 		# Where each corner is at rest, for the marks of hits, which ride with
 		# the piece (`plate_wear.gdshader`): drawn, it is skinned already.
@@ -2098,12 +2098,12 @@ static func conform_run(job: Dictionary) -> void:
 		arr[Mesh.ARRAY_WEIGHTS] = weights
 
 
-## Groups connected vertex-cell islands on a rigid plate surface and assigns
+## Groups connected vertex-cell islands on a rigid part of a surface (its
+## `n` corners from `first`) and assigns
 ## each island the averaged top-4 bone weights of its vertices so hard metal
 ## plates follow spine motion rigidly without rubber-bending.
 static func _cluster_rigid_weights(verts: PackedVector3Array, indices: Variant,
-		bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
-	var n := verts.size()
+		bones: PackedInt32Array, weights: PackedFloat32Array, first: int, n: int) -> void:
 	if n == 0:
 		return
 	var parent := PackedInt32Array()
@@ -2126,7 +2126,7 @@ static func _cluster_rigid_weights(verts: PackedVector3Array, indices: Variant,
 			parent[rb] = ra
 	var cell_rep := {}
 	for i in n:
-		var cell := Vector3i((verts[i] / 0.004).round())
+		var cell := Vector3i((verts[first + i] / 0.004).round())
 		if cell_rep.has(cell):
 			union.call(int(cell_rep[cell]), i)
 		else:
@@ -2134,9 +2134,11 @@ static func _cluster_rigid_weights(verts: PackedVector3Array, indices: Variant,
 	var idx: PackedInt32Array = indices if indices != null else PackedInt32Array()
 	if not idx.is_empty():
 		for t in range(0, idx.size(), 3):
-			var i0 := idx[t]
-			var i1 := idx[t + 1]
-			var i2 := idx[t + 2]
+			var i0 := idx[t] - first
+			var i1 := idx[t + 1] - first
+			var i2 := idx[t + 2] - first
+			if i0 < 0 or i0 >= n:
+				continue
 			union.call(i0, i1)
 			union.call(i0, i2)
 	else:
@@ -2150,9 +2152,9 @@ static func _cluster_rigid_weights(verts: PackedVector3Array, indices: Variant,
 			sums[r] = {}
 		var map: Dictionary = sums[r]
 		for k in 4:
-			var w := weights[i * 4 + k]
+			var w := weights[(first + i) * 4 + k]
 			if w > 0.0:
-				var bi := bones[i * 4 + k]
+				var bi := bones[(first + i) * 4 + k]
 				map[bi] = float(map.get(bi, 0.0)) + w
 	var island_pack := {}
 	for r: int in sums:
@@ -2176,8 +2178,8 @@ static func _cluster_rigid_weights(verts: PackedVector3Array, indices: Variant,
 		var pb: PackedInt32Array = pack[0]
 		var pw: PackedFloat32Array = pack[1]
 		for k in 4:
-			bones[i * 4 + k] = pb[k]
-			weights[i * 4 + k] = pw[k]
+			bones[(first + i) * 4 + k] = pb[k]
+			weights[(first + i) * 4 + k] = pw[k]
 
 
 static func conform_finish(job: Dictionary) -> ArrayMesh:
@@ -2188,7 +2190,8 @@ static func conform_finish(job: Dictionary) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for s in (job["surfaces"] as Array).size():
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job["surfaces"][s], [], {},
-				Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+				G.SURFACE_FORMAT if job["surfaces"][s][Mesh.ARRAY_CUSTOM1] != null \
+				else Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		out.surface_set_material(s, job["materials"][s])
 	_conformed[job["key"]] = out
 	return out
