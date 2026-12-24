@@ -47,7 +47,7 @@ const UPGRADES := {
 	"ops_consoles": {"title": "Ops consoles", "track": "Headquarters", "price": 500,
 		"adds": "The mastery bench and records\nget consoles of their own"},
 	"firing_range": {"title": "Firing range", "track": "Headquarters", "price": 2500,
-		"adds": "Targets to shoot at with endless ammo.\nNothing there is lost"},
+		"adds": "Targets, endless ammo and a room\nto spar in. Nothing there is lost"},
 	"finish": {"title": "Finish", "track": "Headquarters", "price": 1500, "needs_count": 4,
 		"adds": "Wall panels, lighting and trim"},
 	# Designs (`BasePlan.SHAPES`, `STYLES` and `FINISHES`): another hub shape or another

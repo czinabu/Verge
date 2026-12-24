@@ -567,6 +567,19 @@ The view (each frame, on the main thread):
   (17, 16 and 21 bodies near against 22, 26 and 23), so its gate was
   inconclusive: medians 16.58, 12.02 and 12.28 ms against 10.99, 10.59 and
   13.27. Not timed on the reference PC.
+- Dec 2026, Ashfront's less blocky buildings (PR #746), reference PC, 24 bots,
+  seed 7, the PC's own saved settings (1080p, MSAA 4x + SMAA), median of 3
+  alternating 30 s runs each, main then the change. No measurable cost.
+  First person: median 20.27 and 20.08 ms, 1% worst 32.53 and 33.43 ms, 4
+  and 5 frames over 50 ms, slowest tick 6.83 and 6.59 ms, 3,308 and 3,268
+  draws, 4.36 and 4.68 million primitives, renderer CPU 5.67 and 5.43 ms,
+  GPU 2.67 and 2.79 ms. Third person: median 21.26 and 20.92 ms, 1% worst
+  33.35 and 33.34 ms, 4 and 5 frames over 50 ms, slowest tick 6.62 and 6.73
+  ms, 3,141 and 3,099 draws, 4.05 and 4.66 million primitives, renderer CPU
+  5.38 and 5.21 ms, GPU 2.84 and 2.99 ms (the PC was in use for one of the
+  three pairs). Both builds are far over the 11 ms median, and main was at
+  10.86 ms in the "buried front" runs above: cause not found, not from this
+  change.
 - Dec 2026, believable Concourse towers (`worlds/plaza/skyscraper.gd`: 54
   towers in seven shared designs, the monorail, the near skyways), cloud
   renderer, six fixed views (`--skyline-only`), main then the change: at the
@@ -587,9 +600,16 @@ The view (each frame, on the main thread):
   views, main then the change: from the plaza 275 to 315 draws and 297,000
   to 512,000 primitives, at the rail 52 to 80 and 174,000 to 358,000. A
   design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off.
-- Dec 2026, the Concourse's flying cars (`skycar.gd`, `sky_lanes.gd`, about
-  1,300 cars), cloud renderer, `--traffic-only`, main then the change: over
-  the rail 105 to 108 draws and 396,000 to 1,382,000 primitives. A car is
-  3,262 triangles within 105 m (156 cars carry that mesh), 346 past it. The
-  roads take about half a second to work out, off the frame under the lane.
-  Not timed on the reference PC.
+- Dec 2026, the Concourse's night sky (`city_sky.gdshader` for the photo),
+  cloud renderer, nothing but sky at 1920x1080: 63.1 ms a frame before, 66.8
+  after, with the cloud map unpacked. (A software renderer unpacks a
+  compressed texture by hand, which alone reads as 300 ms there; a graphics
+  card does it for free.) No draws added; the map takes 4 MB of graphics
+  memory, the photo took 8. Not timed on the reference PC.
+- Dec 2026, the Concourse's flying craft (`skycar.gd`, `skycraft.gd`,
+  `sky_lanes.gd`: about 1,300 cars, vans, buses and haulers and the
+  trains), cloud renderer, `--traffic-only`, main then the change: over the
+  rail 105 to 111 draws and 396,000 to 1,437,000 primitives. Near the deck a
+  craft is 2,300 to 3,400 triangles, further off 350 to 600; a train car
+  370 to 580. The roads take about half a second to work out, off the frame
+  under the lane. Not timed on the reference PC.

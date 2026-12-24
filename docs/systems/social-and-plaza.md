@@ -44,7 +44,7 @@ date in the same PR.
   keep their Blender models and wear the same glass (`model_glass`, worked
   out from the place on the model). The monorail and the skyways near the
   deck are the same kit's. `skyscraper.gdshader` draws rooms behind the
-  glass, the dusk and the city mirrored in it, and frames proud of it; below
+  glass, the night sky and the city mirrored in it, and frames proud of it; below
   a pixel all of it becomes its average, so nothing shimmers. Its haze must
   stay the same as `megacity.gdshader`'s. The rings further out stay boxes.
   A tower still draws the numbers of the plain one it replaces (`_unbuilt`),
@@ -53,7 +53,8 @@ date in the same PR.
   `tests/skyscraper_tests.gd` holds each design to its triangles.
 - The city's flying cars (December 2026: Caleb asked for the towers' rework
   on them; they were stretched boxes on perfect circles, flying through
-  towers and each other). The car is built in code (`worlds/plaza/skycar.gd`):
+  towers and each other). Then, at his word, vans, buses, haulers and real monorail trains
+  joined it. The car is built in code (`worlds/plaza/skycar.gd`):
   a lofted body, a glazed canopy, a thruster at each corner, lift panels
   under it, a full mesh nearer than `CAR_LIGHT_FROM` and a light one past
   it (the shader shows one of them; only the roads that come by the deck
@@ -61,7 +62,11 @@ date in the same PR.
   the glass and what its paint mirrors; its haze and mirrored sky must stay
   the megacity's. `skycar_glow.gdshader` is the glow round its lamps, never
   under a few pixels, which is what a far road is seen by: white ahead, red
-  behind. Each of `LANES` is a road (`sky_lanes.gd`): a closed loop worked
+  behind. The bigger craft are entries in `CRAFT` (`skycraft.gd`), numbered
+  as the shader's `craft` and with their extra length in
+  `SKY_LANES.LONGER`, so a stream leaves them room; the long ones keep to
+  the slow outer streams. A train runs on a road of its own along the beam
+  (`railed`: no wander, no lean). Each of `LANES` is a road (`sky_lanes.gd`): a closed loop worked
   out once that finds its way between the towers, over or under the
   skyways and never over the deck. Anything new that stands in the city
   goes in `_solids` or `_spans`, or cars fly through it. A road is two
@@ -112,15 +117,29 @@ date in the same PR.
   (`--launch` for the release build's gates).
 - The Concourse's light (Caleb's lighting pass, December 2026) is
   `worlds/plaza/plaza_lights.gd`: warm pools under the lamps and skybridges
-  against a dimmer dusk (`ambient_energy` 0.78; raise it and the pools and
+  against a dim night (`ambient_energy` 0.72; raise it and the pools and
   gate colours wash out), each gate's colour out over the stone in front of
-  it, and a rose haze up the sky between the towers (`haze_height`). The
+  it. The
   crowd leaves no frame time, so every glow is one draw, every beam another,
   no lamp casts a shadow and each fades out by 170 m. A stretch with no lamp
   post is lit by the floor's own drawing, never by a new lamp: small lamps
   set in the wide ways' slim bands (`inset_*`), the lines' spill
   (`line_spill`) and the city in the polish (`city_sheen`). That light falls
   on the stone only, not on people. `tests/plaza_lights_tests.gd` checks it.
+- The Concourse's sky (Caleb's "moonlit night" pick, 24 December 2026) is
+  `city_sky.gdshader`, asked for with `Look.atmosphere`'s "clouds" and
+  "sky_look": the gradient, the stars and the moon are worked out, the
+  clouds are a real sky photo's shapes with its light taken out
+  (`tools/sky_clouds/make_clouds.py` makes one from any CC0 "puresky" .hdr),
+  lit by the city from below and the moon from above. Three things keep it
+  one place: the sky's `fog_color` is the towers' `haze_low`, or the canyon
+  floor draws an edge at the horizon; every shader of the city has the same
+  `haze` (`tests/city_sky_tests.gd` checks both); and the glass's
+  `sky_high`, `sky_mid` and `sky_low` follow the sky's colours. The one
+  shadowed light comes from the moon (`MOON` in the map). The shader never
+  reads `TIME`: a moving sky redraws the light map of the world every frame.
+  A changed sky needs a new portal picture (`docs/systems/portal-look.md`).
+  Check by eye with `visual_check.tscn -- <dir> --concourse-sky-only`.
 - The district buildings (the clan hall, the flight club, the four apartment
   blocks, the arena's gatehouse, the transit hall, Market Row's shopfronts,
   the eight near towers and the spire) are modelled in Blender
