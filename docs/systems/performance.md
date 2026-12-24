@@ -587,3 +587,9 @@ The view (each frame, on the main thread):
   views, main then the change: from the plaza 275 to 315 draws and 297,000
   to 512,000 primitives, at the rail 52 to 80 and 174,000 to 358,000. A
   design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off.
+- Dec 2026, the Concourse's night sky (`city_sky.gdshader` for the photo),
+  cloud renderer, nothing but sky at 1920x1080: 63.1 ms a frame before, 66.8
+  after, with the cloud map unpacked. (A software renderer unpacks a
+  compressed texture by hand, which alone reads as 300 ms there; a graphics
+  card does it for free.) No draws added; the map takes 4 MB of graphics
+  memory, the photo took 8. Not timed on the reference PC.

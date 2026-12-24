@@ -10,7 +10,7 @@ render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
 
 uniform vec4 head : source_color = vec4(1.0, 0.95, 0.85, 1.0);
 uniform float glow = 5.0;
-uniform vec4 haze : source_color = vec4(0.2, 0.15, 0.3, 1.0);
+uniform vec4 haze : source_color = vec4(0.16, 0.18, 0.30, 1.0);
 uniform float haze_reach = 900.0;
 uniform float haze_max = 0.8;
 

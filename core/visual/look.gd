@@ -15,6 +15,7 @@ extends Node
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const SURFACE_SHADER := preload("res://assets/shaders/surface.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
+const CITY_SKY_SHADER := preload("res://assets/shaders/city_sky.gdshader")
 const STORM_COLUMN_SHADER := preload("res://assets/shaders/storm_column.gdshader")
 const GEAR_SHADER := preload("res://assets/shaders/gear.gdshader")
 const GUN_SHADER := preload("res://assets/shaders/gun_surface.gdshader")
@@ -1972,6 +1973,9 @@ func _noise_texture() -> NoiseTexture2D:
 
 ## Sky, fog, sun and post-processing for a map. Keys, all optional:
 ##   sky (hdr file name), sky_tint, sky_energy, sky_saturation, sky_rotation,
+##   clouds (a file made by `tools/sky_clouds`) for a worked-out city sky in
+##   place of the photo, sky_look (its own colours, stars and moon: the
+##   uniforms of `city_sky.gdshader`),
 ##   fog_color, fog_density, fog_depth_begin, fog_depth_end, fog_depth_curve,
 ##   fog_height, fog_height_density, haze_height,
 ##   sun_color, sun_energy, sun_angles (degrees),
@@ -2016,8 +2020,15 @@ func atmosphere(parent: Node3D, p := {}, war := {}, storm := {}, close := {}) ->
 		return
 
 	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = SKY_SHADER
-	sky_mat.set_shader_parameter("panorama", load("res://assets/sky/" + p.get("sky", "kloppenheim_06_puresky_2k.hdr")))
+	if p.has("clouds"):
+		sky_mat.shader = CITY_SKY_SHADER
+		sky_mat.set_shader_parameter("clouds", load("res://assets/sky/" + p.clouds))
+		var own: Dictionary = p.get("sky_look", {})
+		for key: String in own:
+			sky_mat.set_shader_parameter(key, own[key])
+	else:
+		sky_mat.shader = SKY_SHADER
+		sky_mat.set_shader_parameter("panorama", load("res://assets/sky/" + p.get("sky", "kloppenheim_06_puresky_2k.hdr")))
 	sky_mat.set_shader_parameter("rotation", p.get("sky_rotation", 0.0))
 	sky_mat.set_shader_parameter("haze_height", p.get("haze_height", 0.22))
 	var sky := Sky.new()
