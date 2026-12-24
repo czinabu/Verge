@@ -32,8 +32,8 @@ static func _rules(t: Node) -> void:
 	for step: Dictionary in Onboarding.STEPS:
 		order.append(step.id)
 		t.check(Onboarding.notify(tour, step.event), "%s finishes on its own action (%s)" % [step.id, step.event])
-	t.check(order == (["gear", "watch", "lane", "plaza", "contract", "deploy", "bank"] as Array[String]),
-			"the steps run gear, watch, lane, plaza, contract, deploy, bank: %s" % [order])
+	t.check(order == (["gear", "watch", "lane", "fly", "plaza", "contract", "deploy", "bank"] as Array[String]),
+			"the steps run gear, watch, lane, fly, plaza, contract, deploy, bank: %s" % [order])
 	t.check(tour.state == Onboarding.DONE and not Onboarding.is_active(tour) and Onboarding.current(tour).is_empty(),
 			"after the last step the tour is done")
 	t.check(not Onboarding.notify(tour, "equipped"), "a done tour takes no more actions")
@@ -168,6 +168,46 @@ static func _notices(t: Node) -> void:
 	await t.frames(2)
 
 
+## The flying step in a starter base: the free jetpack is on show, the light
+## stands on it, and holding jump with it on finishes the step.
+static func _fly_step(t: Node, main: Node) -> void:
+	t.check(main.base.upgrades.is_empty(), "the flying step is done in a base with no upgrades")
+	var stand: Node3D = main.base.display_for("jetpack_mk1")
+	t.check(stand != null, "a new player's rig stand holds the free jetpack")
+	if stand == null:
+		return
+	main._tour_guide_tick(0.1)
+	t.check(main._tour_guide != null and main._tour_guide.target.is_equal_approx(stand.global_position)
+				and main.base_hud.tour_hint == "",
+			"the guide stands on it, with no key to press before it is on")
+	stand.interact(main.base.player)
+	await t.frames(5)
+	main._tour_guide_look = 0.0
+	main._tour_guide_tick(0.1)
+	t.check(main._tour_guide == null and main.base_hud.tour_hint.contains("to fly") and Profile.onboarding.step == "fly",
+			"with it on the light goes and the key to fly waits under the crosshair: %s" % main.base_hud.tour_hint)
+	var p: Actor = main.base.player
+	main.controller.set_physics_process(false)
+	p.cmd = ActorCommand.new()
+	p.cmd.jump_pressed = true
+	await t.get_tree().physics_frame
+	p.cmd.jump_pressed = false
+	for i in 90:
+		await t.get_tree().physics_frame
+	t.check(Profile.onboarding.step == "fly", "a jump without the jets does not count")
+	p.cmd.jump_pressed = true
+	p.cmd.jump = true
+	await t.get_tree().physics_frame
+	p.cmd.jump_pressed = false
+	for i in 150:
+		if Profile.onboarding.step != "fly":
+			break
+		await t.get_tree().physics_frame
+	p.cmd = ActorCommand.new()
+	main.controller.set_physics_process(true)
+	await t.frames(2)
+
+
 ## A new player solo: the base, the watch, the lane, Settings, dev mode, then
 ## a world and a depot.
 static func _solo_tour(t: Node) -> void:
@@ -221,8 +261,10 @@ static func _solo_tour(t: Node) -> void:
 	t.check(Profile.onboarding.step == "lane", "raising the watch finishes its step")
 	main.base.target_hit.emit()
 	await t.frames(2)
+	t.check(Profile.onboarding.step == "fly", "a hit on the test lane sends you to the jetpack")
+	await _fly_step(t, main)
 	t.check(Profile.onboarding.step == "plaza" and main.base_hud.objective.begins_with("Head out to "),
-			"a hit on the test lane sends you out to the plaza")
+			"a moment in the air finishes the flying step and sends you out to the plaza")
 	main._tour_guide_tick(0.1)
 	t.check(main._tour_guide != null and main._tour_guide.target.is_equal_approx(main.base.door.global_position),
 			"and the guide moves to the base's way out")

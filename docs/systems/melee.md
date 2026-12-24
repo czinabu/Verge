@@ -336,11 +336,17 @@ date in the same PR.
   swings and guards from the front, the side and the eyes at once with
   `--technique-only <item id>`. Every melee
   model is dressed as tech by `Look._tech_melee` (`assets/shaders/melee.gdshader`):
-  bare metal becomes alloy with an energy edge in the weapon's rarity color,
-  wood and wraps black polymer with glowing seams. The edge runs across the
-  length the mesh actually lies along (`Look.blade_axes`, `_up_axis`; a
-  pack mesh may lie along Z), the flat of a blade stays alloy, and a hammer
-  has no edge. Guns wear the same house finish (the weapon pass, to sit with
+  bare metal becomes brushed steel, fittings dark gunmetal, wood and wraps
+  black polymer, all worn at the corners and dirty in the seams like the
+  guns ("Field-worn"). The energy, in the weapon's rarity color, is a
+  hairline on the cutting edge and a little heat behind it, never a glow on
+  the flat, the outline or the grip (`edge_core`, `core_glow`, `edge_heat`,
+  `heat_glow` in the shader). Our own models bring an atlas of where the
+  corners, seams and the ground edge are (`<name>_Wear.png`, baked by
+  `tools/blender/melee.py`); a part built in code takes its edge from its
+  own box, across the length the mesh actually lies along
+  (`Look.blade_axes`, `_up_axis`; a pack mesh may lie along Z). A hammer
+  has no edge, only its vents are lit, and scrap plates have none. Guns wear the same house finish (the weapon pass, to sit with
   the sci-fi armor, helmets and vehicles): `Look._dress_gun` turns a pack
   model's dark parts graphite (`GUN_FRAME`), its light parts ceramic
   (`GUN_SHELL`) and its warm parts the gun's
@@ -402,10 +408,31 @@ date in the same PR.
   two-hander) and the struck body's pose holds with it (`ActorSkin.hold_impact`,
   never your own body); the view kicks the way the blade swung, harder by
   `contact_weight` (`PlayerController.heavy_kick_gain`). A cut that lands
-  flashes a white streak along the way the edge travels
-  (`MeleeWeapon.cut_along`) and throws sparks on through the body
-  (`Fx.slash`, bigger for a heavy), and a blade's hit flinches the body a
+  glints where the edge is drawn (`MeleeWeapon.cut_point`) and throws
+  sparks on through the body the way it travels (`cut_along`, `Fx.slash`,
+  bigger for a heavy); the struck body is lit along its rim only, its own
+  colours kept (`character.gdshader`), and a blade's hit flinches the body a
   step harder than a round of the same damage (`Actor._mark_hit`).
+- The trail. A swing leaves a thin sheet of cut air along the way its edge
+  really went (`core/visual/blade_trail.gd`, `blade_trail.gdshader`), read
+  each pose off the model as it is shown (its "edge_line" meta,
+  `Look._note_edge`), never a path of its own, so it is right from every
+  camera. It fades with the tip's speed, lasts a tenth of a second, and is
+  drawn to 40 m, view only. A new melee model needs an edge or a head
+  `_note_edge` can find (`tests/blade_weight_tests.gd`).
+- Swings sound like their weapon (`swing_voice` in the item's stats; what
+  the sounds are is in audio.md). The sound starts as the shown swing begins
+  to move (`_begin_swing`), so it is loudest as the blow lands; a heavy is
+  the same voice lower (`heavy_swing_pitch`), and a feint makes none.
+- No arm turns over in one frame. The off elbow of a weapon in both hands
+  is carried round, never flipped, where its pole lies in line with the arm
+  (`WeaponArm._carry_off_elbow`); the forearm rolls at `swing_roll_rate` at
+  most; and a clip that drives the point straight out is listed in its
+  set's "thrusts" (`MeleeClips.SETS`), so no edge lead rolls its wrist.
+  The off hand sits right on the haft held and on guard, and is eased a
+  little short of it only through a blow (`_hand_on_haft`).
+  Look for new flips with `anim_bench.tscn -- --kits hammer,blade --only
+  light,combo,heavy --trace Wrist.R,UpperArm.L`.
 - Hits land on the foe (Caleb's call, the reactive melee pass; DESIGN.md
   "Melee duels"). After a dealt clean hit, `MeleeWeapon._react` shoves the
   foe along the cut, leaning out from the attacker (`Actor.shove`: a push
@@ -569,7 +596,7 @@ date in the same PR.
   landing, a mashed string with no press lost, and a riposte no slower than
   a plain light. Fists are blunt (`is_blunt`, the "box" style): a punch
   thuds (`impact_flesh`, `impact_hard` on plates) and puffs dust instead of
-  a cut's streak. A blow landing on a windup
+  a cut's glint. A blow landing on a windup
   interrupts it (`interrupt_stagger`); strikes landing together clash
   (`clashes_with`); the kick (`ActorCommand.kick_pressed`, V,
   `MeleeWeapon.kick`) goes through a guard and breaks it open but loses to

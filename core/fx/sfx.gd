@@ -527,7 +527,8 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 ## going down, rounds striking by surface (`impact`), a machine landing,
 ## banking and signing out, the phone's and the watch's taps, and the
 ## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
-const WORLD_VOICES := ["swing", "dash", "block", "parry", "slam", "hurt", "death",
+const WORLD_VOICES := ["swing", "swing_knife", "swing_blade", "swing_katana", "swing_axe", "swing_spear", "swing_hammer",
+		"dash", "block", "parry", "slam", "hurt", "death",
 		"dry_fire", "loot",
 		"impact_flesh", "impact_plate", "impact_pad", "impact_hard", "impact_metal", "impact_soft", "impact_wood",
 		"melee_hit", "melee_heavy", "melee_armor", "plate_break", "armor_lost",

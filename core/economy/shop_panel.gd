@@ -94,6 +94,7 @@ func _ready() -> void:
 	TerminalStyle.hold_wheel(card_scroll)
 	card = ItemCard.new()
 	card.notes = notes_for
+	card.worn = worn
 	card.empty_text = "Pick something in the list to see it here."
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card_scroll.add_child(card)
@@ -109,6 +110,11 @@ func _ready() -> void:
 
 func scrip() -> int:
 	return int(account.get("scrip", 0)) if account != null else Profile.scrip
+
+
+## What you wear (slot -> item id), for the rows' and the card's marks.
+func worn() -> Dictionary:
+	return account.get("loadout", {}) if account != null else Profile.loadout
 
 
 func stash_items() -> Array:
@@ -238,9 +244,9 @@ func _fill_shop(shop_id: String) -> void:
 	for id in Economy.stock(shop_id):
 		var price := Economy.price_in(shop_id, id)
 		var owned := stash_items().count(id)
-		_list.add_row(id, ItemDB.item_name(id), "%s%s" % [ItemCard.short_kind(id),
+		_list.add_item(id, id, "%s%s" % [ItemCard.short_kind(id),
 				" · own %d" % owned if owned > 0 else ""], _grouped(price),
-				ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)], scrip() < price)
+				scrip() < price, worn())
 
 
 func _fill_sell() -> void:
@@ -254,8 +260,7 @@ func _fill_sell() -> void:
 	for id in sellable():
 		var count := stash_items().count(id)
 		var kind := "Loot" if Economy.is_trade_good(id) else "Gear"
-		_list.add_row(id, ItemDB.item_name(id), "%s · x%d" % [kind, count], "+" + _grouped(Economy.sell_price(id)),
-				ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
+		_list.add_item(id, id, "%s · x%d" % [kind, count], "+" + _grouped(Economy.sell_price(id)), false, worn())
 
 
 ## A row was picked: show it on the card and say what the button does.

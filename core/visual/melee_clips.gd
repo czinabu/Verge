@@ -56,6 +56,7 @@ const SETS := {
 		},
 		"parry": "Verge_Sword_Parry",
 		"backhands": ["Verge_Sword_Light_L", "Verge_Sword_Opener"],
+		"thrusts": ["Verge_Sword_Heavy"],
 	},
 	"fists": {
 		"swings": {
@@ -288,6 +289,7 @@ func step(delta: float) -> void:
 	if arm != null:
 		arm.clip_weight = weight
 		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
+		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
 

@@ -26,7 +26,7 @@ const CLIP_SLACK := {
 	"Idle_Neutral": [11, 0.04],
 	"Run": [5, 0.07],
 	"Death": [26, 0.03],
-	"Run_Shoot": [30, 0.06],
+	"Run_Shoot": [29, 0.05],
 	"Run_Left": [8, 0.04],
 	"Run_Right": [8, 0.04],
 	"Roll": [37, 0.17],
