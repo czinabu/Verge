@@ -22,6 +22,8 @@ signal finished
 
 enum { IN, OUT, THROUGH }
 
+const GameSettings := preload("res://core/settings/game_settings.gd")
+
 ## How near the camera the sheet sits once it fills the view (m).
 const NEAR := 0.12
 ## The half-angle (degrees) at which the hole is wider than any view.
@@ -76,6 +78,7 @@ func setup_through(surface: Transform3D, size_m: Vector2, oval: bool, lane: Text
 	_mat.shader = load("res://assets/shaders/portal_surface.gdshader")
 	_mat.set_shader_parameter("lane", lane)
 	_mat.set_shader_parameter("tint", tint)
+	_mat.set_shader_parameter("flash", GameSettings.portal_flash)
 	_mat.set_shader_parameter("oval", oval)
 	_mat.set_shader_parameter("over", over)
 	_mat.set_shader_parameter("lane_mix", 0.0)
@@ -103,6 +106,7 @@ func setup(p_mode: int, p_at: Vector3, lane: Texture2D, tint: Color, p_time: flo
 	_mat.shader = load("res://assets/shaders/portal_veil.gdshader")
 	_mat.set_shader_parameter("lane", lane)
 	_mat.set_shader_parameter("tint", tint)
+	_mat.set_shader_parameter("flash", GameSettings.portal_flash)
 	_mat.set_shader_parameter("mode", mode)
 	_mat.render_priority = Material.RENDER_PRIORITY_MAX
 	var quad := QuadMesh.new()

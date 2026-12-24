@@ -137,6 +137,8 @@ func _process(delta: float) -> void:
 	var lines := describe(target)
 	if passing:
 		lines = ["", ""]
+	Hud.fit_words(_prompt, 20, 350.0, 4)
+	Hud.fit_words(_notice, 18, 420.0, 4)
 	_prompt.text = "" if passing else Hud.with_keys(lines[0]) if target != null else Hud.reload_prompt(base.player)
 	if _prompt.text == "" and not passing and not (controller != null and controller.wrist_raised):
 		_prompt.text = tour_hint
