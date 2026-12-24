@@ -44,6 +44,19 @@ static func run(t: Node) -> void:
 	t.check(not PlayerController.PeekFade.seen_from(space, p.get_eye_position(), foe),
 			"a wall hides all of the foe from the eyes")
 	t.check(fade.drawn(foe) < 0.05, "third person does not draw a foe the eyes cannot see (%.2f)" % fade.drawn(foe))
+	# Hidden and staying hidden, its pieces are kept, not found every frame:
+	# one hung on it or shown by something else since is still hidden.
+	var hung := MeshInstance3D.new()
+	foe.add_child(hung)
+	await t.frames(2)
+	t.check(hung.transparency == 1.0, "a piece hung on a hidden foe is hidden at once")
+	hung.transparency = 0.2
+	await t.frames(2)
+	t.check(hung.transparency == 1.0, "a piece something else shows is hidden again")
+	hung.free()
+	await t.frames(2)
+	t.check(foe.find_children("*", "GeometryInstance3D", true, false).all(
+			func(piece: GeometryInstance3D) -> bool: return piece.transparency == 1.0), "every piece of a hidden foe is hidden")
 	# First person draws whatever its camera sees: the rule is left alone.
 	controller.view_mode = PlayerController.ViewMode.FIRST
 	await t.frames(45)

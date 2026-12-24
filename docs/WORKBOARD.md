@@ -12,7 +12,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-24: Lore objects to find in the worlds (the text is already in each world's `lore.json`).
 - 2026-12-24: The other Market Row shops, after the Armory (#758).
 - 2026-12-24: The walk and slow run animations (movement rebuild, piece 3).
-- 2026-12-24: Why Ashfront got slower on the reference PC, being timed.
+- 2026-12-24: Cheaper posing of nearby bodies, to win back third-person frame time in Ashfront. The backpedal and diagonals wait for it.
 - 2026-12-24: #757 text size and comfort settings, open for Caleb to merge.
 - 2026-12-24: #761 fix for a toy vehicle check that counted too early, open for Caleb to merge. A `strongpoints` body heat check also failed once on main; cause not found.
 

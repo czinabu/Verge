@@ -21,6 +21,24 @@ class Hook extends SkeletonModifier3D:
 			run.call()
 
 
+## Where an arm is about to be, for the search that steers it clear of the
+## trunk (`_clear_search`), in the skeleton's space: its joints as asked for,
+## the ways its hand moves out and its shoulder comes forward round `root`,
+## the lengths of its two bones, the chest (inverse) and a metre.
+class Reckoned:
+	var shoulder := Vector3.ZERO
+	var root := Vector3.ZERO
+	var hand := Vector3.ZERO
+	var pole := Vector3.ZERO
+	var out := Vector3.ZERO
+	var up := Vector3.UP
+	var forth := 0.0
+	var upper := 0.0
+	var fore := 0.0
+	var chest := Transform3D.IDENTITY
+	var unit := 1.0
+
+
 var actor: Actor
 var skeleton: Skeleton3D
 var look: Node
@@ -532,13 +550,27 @@ const ARM_UPPER_AT: Array[float] = [0.75, 1.0]
 ## there it moved the gun into the head on a strafe; nor from halfway,
 ## where it flicked the forearm on a jog, `tests/hold_steady_tests.gd`.)
 const POSED_UPPER_AT: Array[float] = [0.55, 0.75, 1.0]
+## And down the forearm, for both.
+const FORE_AT: Array[float] = [0.35, 0.7]
 const CLEAR_STEPS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0),
 		Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 ## The outline: `clear_bins` radii per slice, 0 where nothing reaches.
 var _trunk := PackedFloat32Array()
+## What `_depth` reads of it: each bin with the wider of its neighbours, and
+## the widest bin of each slice (`_learn_reach`).
+var _trunk_reach := PackedFloat32Array()
+var _slice_reach := PackedFloat32Array()
 var _chest := -1
 ## What a worn pad and bracer add to the upper arm's and forearm's thickness.
 var _arm_extra := Vector2.ZERO
+## Used again by every search (`Reckoned`).
+var _reckon := Reckoned.new()
+## The gun in hand through the arm's part of a pose (`_keep_for_pose`),
+## where it is held and how the wrist sits on it, once asked for.
+var _kept_gun: Gun
+var _kept_hold: Variant = null
+var _kept_hold_found := false
+var _kept_wrist: Variant = null
 ## Per arm (weapon, off): the steps it is going toward and where it is
 ## eased to (turn, out, forward), and how long the last pose step was.
 var _clear_want: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
@@ -1527,7 +1559,7 @@ func _reach_sight() -> void:
 	var wrist := skeleton.global_transform * skeleton.get_bone_global_pose(_wrist).origin
 	var grip := skeleton.global_transform * skeleton.get_bone_global_pose(grip_bone).origin
 	var sight_now := grip + aimed * (grip_offset + gun.visual.transform * ActionPose.sight_local(gun))
-	var hold: Variant = ActionPose.hold_local(gun)
+	var hold: Variant = _hold_of(gun)
 	if hold != null and _hold_point != null and _aim_wrist != null:
 		# The fist on the grip, with the wrist as it will be turned to the
 		# aim once the arm has reached.
@@ -1653,6 +1685,7 @@ func _step_flinch(delta: float) -> void:
 
 
 func _turn_body() -> void:
+	_keep_for_pose(actor.get_active_weapon() as Gun if actor != null else null)
 	var turn := (_turn + _ads_turn) * (1.0 - clip_weight)
 	# Out of breath, the chest slumps and heaves (`ActionPose.pant`) under
 	# whatever the arms are doing; the head stays up on the foe.
@@ -1855,7 +1888,7 @@ func _reload_hand() -> void:
 ## Where the off fist holds `gun` as it is drawn now: its fore end, or on a
 ## sidearm wrapped round the gun hand's fingers from the off side.
 func _fore_spot(gun: Gun) -> Vector3:
-	var hold: Variant = ActionPose.hold_local(gun)
+	var hold: Variant = _hold_of(gun)
 	if gun.is_sidearm and hold != null:
 		return gun.visual.global_transform * ((hold as Transform3D).origin + _pose().ads_cup)
 	if gun.is_sidearm:
@@ -1911,7 +1944,7 @@ func _steady_gun() -> void:
 		var aimed := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch)
 		var miss := sight_target(gun, aimed) + _ads_bob() - actor.hand.global_transform * (gun.visual.transform * ActionPose.sight_local(gun))
 		_ads_fix = (_ads_fix + actor.global_basis.orthonormalized().inverse() * miss * ads_fix_gain).limit_length(0.1)
-	var hold: Variant = ActionPose.hold_local(gun)
+	var hold: Variant = _hold_of(gun)
 	var at := _fore_spot(gun)
 	# The off arm reaches its wrist; the fist's middle goes on the spot.
 	var cupped: Variant = _support_turn(gun)
@@ -2155,8 +2188,17 @@ func _turned_basis(gun_turn: Basis, calibrated: Basis) -> Basis:
 ## pistol grip (`ActionPose.hold_local`), within `grip_bend_limit`. Each gun
 ## model rakes its grip its own way, so each is held a little differently.
 func _held_wrist(gun: Gun) -> Basis:
+	if _kept_wrist != null and gun == _kept_gun:
+		return _kept_wrist
+	var held := _find_held_wrist(gun)
+	if gun == _kept_gun:
+		_kept_wrist = held
+	return held
+
+
+func _find_held_wrist(gun: Gun) -> Basis:
 	var calibrated: Basis = (_aim_wrist as Basis).orthonormalized() if _aim_wrist != null else Basis.IDENTITY
-	var hold: Variant = ActionPose.hold_local(gun)
+	var hold: Variant = _hold_of(gun)
 	if hold == null or _aim_wrist == null or _grip_axis == Vector3.ZERO or gun.visual == null:
 		return calibrated
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
@@ -2167,6 +2209,25 @@ func _held_wrist(gun: Gun) -> Basis:
 		bend = Quaternion(bend.get_axis().normalized(), grip_bend_limit)
 	# (Aimed straight ahead, the gun sits in the actor's frame as its model does.)
 	return wrist_ease.given(0, to_skeleton * gun.visual.transform.basis.orthonormalized(), Basis(bend) * calibrated)
+
+
+## Where the gun hand holds `gun` (`ActionPose.hold_local`), found once for
+## the arm's part of a pose.
+func _hold_of(gun: Gun) -> Variant:
+	if gun == null or gun != _kept_gun:
+		return ActionPose.hold_local(gun)
+	if not _kept_hold_found:
+		_kept_hold = ActionPose.hold_local(gun)
+		_kept_hold_found = true
+	return _kept_hold
+
+
+## Starts (or, with null, ends) the arm's part of a pose: what is asked of
+## the gun in hand several times through it is worked out once.
+func _keep_for_pose(gun: Gun) -> void:
+	_kept_gun = gun
+	_kept_hold_found = false
+	_kept_wrist = null
 
 
 ## Holds the gun lowered at the side (`ActorSkin.side_hold`), by `weight`:
@@ -2270,24 +2331,24 @@ func _blade_turn(aimed: Basis) -> Basis:
 ## technique has it as it can. The fist settle above puts the blade where
 ## the wrist could turn it, which alone can leave an axe's bit or a
 ## hammer's face pointing off to the side when the wrist runs out of bend;
-## a handle turning in the fist is free, so the face still leads.
-func _face_strike(melee: MeleeWeapon, aimed: Basis) -> void:
+## a handle turning in the fist is free, so the face still leads. `hand` is
+## how the hand node is turned (world); answers how it is after.
+func _face_strike(melee: MeleeWeapon, aimed: Basis, hand: Basis) -> Basis:
 	var cut: Variant = pose.technique_blade(melee)
 	var weight := clampf(pose.reach_weight, 0.0, 1.0)
 	if cut == null or weight <= 0.0:
-		return
+		return hand
 	var own := melee.visual.transform.basis.orthonormalized()
-	var held := actor.hand.global_basis.orthonormalized() * own
+	var held := hand.orthonormalized() * own
 	var along := held.y.normalized()
 	var face := held * pose.cut_edge
 	var wanted := aimed * (cut as Basis) * pose.cut_edge
 	face -= along * face.dot(along)
 	wanted -= along * wanted.dot(along)
 	if face.length() < 0.05 or wanted.length() < 0.05:
-		return
+		return hand
 	var angle := face.normalized().signed_angle_to(wanted.normalized(), along) * weight
-	if absf(angle) > 0.001:
-		actor.hand.global_basis = Basis(along, angle) * actor.hand.global_basis.orthonormalized()
+	return Basis(along, angle) * hand.orthonormalized() if absf(angle) > 0.001 else hand
 
 
 ## The hand-keyed clips (`MeleeClips`) have laid both arms: the reach takes
@@ -2495,6 +2556,10 @@ func hold_weapon() -> void:
 	var melee := actor.get_active_weapon() as MeleeWeapon
 	var aimed := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch)
 	var shared := pose != null and is_instance_valid(pose)
+	# Worked out here and set once: every setting of the hand moves all the
+	# weapon's parts.
+	var hand := actor.hand
+	var turned := hand.global_basis
 	if gun != null and shared:
 		# Held low, the gun hangs with the hand; raised, it points where it
 		# shoots. It turns in the hand through a reload.
@@ -2524,9 +2589,9 @@ func hold_weapon() -> void:
 		if side_weight > 0.0:
 			var fist := _follow_turn(_wrist, _held_wrist(gun)) if _aim_wrist != null and _wrist >= 0 else side_turn
 			turn = turn.orthonormalized().slerp(fist, side_weight)
-		actor.hand.global_basis = turn * pose.gun_offset().basis
+		turned = turn * pose.gun_offset().basis
 	elif melee != null and shared and _ready_forearm != null:
-		actor.hand.global_basis = _blade_turn(aimed)
+		turned = _blade_turn(aimed)
 	if melee != null and melee.visual != null and _grip_axis != Vector3.ZERO and _wrist >= 0 and _grip_weight > 0.0:
 		# The blade lies along the closed fist, wherever the wrist could
 		# actually turn: the hand carries it, it never turns past the hand.
@@ -2534,25 +2599,24 @@ func hold_weapon() -> void:
 				* _grip_axis).normalized()
 		if _turned_over > 0.0:
 			# Over in the fingers about the hand's own side, never the wrist.
-			var hand := skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_wrist).basis.orthonormalized()
-			var side := hand * _grip_axis.cross(Vector3.UP if absf(_grip_axis.y) < 0.9 else Vector3.RIGHT)
+			var palm := skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_wrist).basis.orthonormalized()
+			var side := palm * _grip_axis.cross(Vector3.UP if absf(_grip_axis.y) < 0.9 else Vector3.RIGHT)
 			fist = Basis(side.normalized(), PI * smoothstep(0.0, 1.0, _turned_over)) * fist
-		var blade := (actor.hand.global_basis.orthonormalized() * melee.visual.transform.basis.orthonormalized() * Vector3.UP).normalized()
+		var blade := (turned.orthonormalized() * melee.visual.transform.basis.orthonormalized() * Vector3.UP).normalized()
 		var settle := Quaternion(blade, fist)
-		actor.hand.global_basis = Basis(Quaternion.IDENTITY.slerp(settle, _grip_weight)) * actor.hand.global_basis.orthonormalized()
-		_face_strike(melee, aimed)
+		turned = _face_strike(melee, aimed, Basis(Quaternion.IDENTITY.slerp(settle, _grip_weight)) * turned.orthonormalized())
 		if clip_weight > 0.0:
 			var held_by: Variant = _clip_hold(melee)
 			if held_by != null:
-				actor.hand.global_basis = actor.hand.global_basis.orthonormalized().slerp(held_by as Basis, smoothstep(0.0, 1.0, clip_weight))
+				turned = turned.orthonormalized().slerp(held_by as Basis, smoothstep(0.0, 1.0, clip_weight))
 		if shared and pose.bind_turn > 0.0:
 			# In a bind the blade turns in the fist to point at the meeting
 			# spot, so both blades cross there (`ActionPose.bind`).
 			var to_bind := pose.bind_at - grip
 			if to_bind.length() > 0.05:
-				var along := (actor.hand.global_basis.orthonormalized() * melee.visual.transform.basis.orthonormalized() * Vector3.UP).normalized()
+				var along := (turned.orthonormalized() * melee.visual.transform.basis.orthonormalized() * Vector3.UP).normalized()
 				var meet := Quaternion(along, to_bind.normalized())
-				actor.hand.global_basis = Basis(Quaternion.IDENTITY.slerp(meet, pose.bind_turn)) * actor.hand.global_basis.orthonormalized()
+				turned = Basis(Quaternion.IDENTITY.slerp(meet, pose.bind_turn)) * turned.orthonormalized()
 	var held := grip_offset
 	# A blade's guard and windup poses shift it off the hand node. The arm
 	# reaches for that spot instead, so take the shift back out here.
@@ -2561,18 +2625,20 @@ func hold_weapon() -> void:
 		# Its handle runs through the middle of the closed fist.
 		if _ring_point != null and _wrist >= 0:
 			grip = skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * (_ring_point as Vector3))
-	actor.hand.global_position = grip + actor.hand.global_basis * held
+	var at := grip + turned * held
 	# A gun with a known grip sits with that grip in the closed fist, the
 	# first finger level with the trigger: every gun model sits in the hand
 	# by its own grip, not by one spot shared by all.
-	var hold: Variant = ActionPose.hold_local(gun) if gun != null and gun.visual != null else null
+	var hold: Variant = _hold_of(gun) if gun != null and gun.visual != null else null
 	if hold != null and _hold_point != null and _wrist >= 0:
 		var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * (_hold_point as Vector3))
-		actor.hand.global_position = fist - actor.hand.global_basis * (gun.visual.transform * (hold as Transform3D).origin)
-	actor.hand.set_meta("shown", actor.hand.global_transform)
+		at = fist - turned * (gun.visual.transform * (hold as Transform3D).origin)
+	hand.global_transform = Transform3D(turned, at)
+	var shown := hand.global_transform
+	hand.set_meta("shown", shown)
 	# The same, kept from the actor, for a view that follows it the next
 	# frame after the actor has moved on (`ActionPose.sight_shown`).
-	actor.hand.set_meta("shown_local", actor.global_transform.affine_inverse() * actor.hand.global_transform)
+	hand.set_meta("shown_local", actor.global_transform.affine_inverse() * shown)
 
 
 ## Learns the trunk's outline (see `clear_bins`): the body's own skin on the
@@ -2663,6 +2729,23 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 			_carve(at[0].lerp(at[1], t), (upper_radius + _arm_extra.x) * unit)
 		for t: float in [0.35, 0.7, 1.0]:
 			_carve(at[1].lerp(at[2], t), (fore_radius + _arm_extra.y) * unit)
+	_learn_reach()
+
+
+## Works out `_trunk_reach` and `_slice_reach` once the outline is learned,
+## so asking how deep a point is (many times a pose) reads one bin.
+func _learn_reach() -> void:
+	_trunk_reach.resize(_trunk.size())
+	_slice_reach.resize(_trunk.size() / clear_bins)
+	for slice in _slice_reach.size():
+		var most := 0.0
+		for b in clear_bins:
+			var reach := 0.0
+			for k in [-1, 0, 1]:
+				reach = maxf(reach, _trunk[slice * clear_bins + posmod(b + k, clear_bins)])
+			_trunk_reach[slice * clear_bins + b] = reach
+			most = maxf(most, reach)
+		_slice_reach[slice] = most
 
 
 ## Pulls the outline in so `at` (the chest's rest frame), `radius` thick,
@@ -2714,32 +2797,41 @@ func _bin(at: Vector3) -> int:
 ## resting knife arm's elbow out to dodge empty space, and the turn unwound
 ## through the overhead cut and bent it, `tests/melee_orientation_tests.gd`).
 func _depth(at: Vector3, radius: float, chest: Transform3D, empty := 0.0) -> float:
+	return _deeper(-INF, at, radius, chest, empty)
+
+
+## The deeper of `worst` and how deep `at` is (`_depth`). A point too far
+## out to be deeper than `worst` anywhere round its slice is known without
+## finding its bin: most are, and these are asked for on every pose.
+func _deeper(worst: float, at: Vector3, radius: float, chest: Transform3D, empty: float) -> float:
 	var c := chest * at
 	var slice := int(floor((c.y - clear_low) / clear_band))
-	if slice < 0 or slice * clear_bins >= _trunk.size():
-		return empty
-	var b := _bin(c)
-	var reach := 0.0
-	for k in [-1, 0, 1]:
-		reach = maxf(reach, _trunk[slice * clear_bins + posmod(b + k, clear_bins)])
-	if reach <= 0.0:
-		return empty
-	return reach + radius - Vector2(c.x, c.z).length()
+	if slice < 0 or slice >= _slice_reach.size():
+		return maxf(worst, empty)
+	var out := Vector2(c.x, c.z).length()
+	if empty <= worst and _slice_reach[slice] + radius - out <= worst:
+		return worst
+	var reach := _trunk_reach[slice * clear_bins + _bin(c)]
+	return maxf(worst, empty if reach <= 0.0 else reach + radius - out)
 
 
 ## The deepest any point down the arm goes into the trunk, with the elbow
 ## where a two-bone reach from `shoulder` to `hand` bent toward `pole` puts
 ## it. The top of the upper arm is in the shoulder, so it starts halfway.
-## `empty` is what a point over empty outline gives (`_depth`).
-func _arm_depth(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, fore: float, chest: Transform3D, empty := 0.0) -> float:
+## `empty` is what a point over empty outline gives (`_depth`), `unit` a
+## metre (`_unit`) where the caller has it.
+func _arm_depth(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, fore: float, chest: Transform3D, empty := 0.0,
+		unit := 0.0) -> float:
 	var elbow := _elbow(shoulder, hand, pole, upper, fore)
-	var worst := -INF
-	var unit := _unit()
+	if unit <= 0.0:
+		unit = _unit()
+	var worst := _deeper(-INF, hand, hand_radius * unit, chest, empty)
+	var radius := (upper_radius + _arm_extra.x) * unit
 	for t: float in ARM_UPPER_AT:
-		worst = maxf(worst, _depth(shoulder.lerp(elbow, t), (upper_radius + _arm_extra.x) * unit, chest, empty))
-	for t: float in [0.35, 0.7]:
-		worst = maxf(worst, _depth(elbow.lerp(hand, t), (fore_radius + _arm_extra.y) * unit, chest, empty))
-	worst = maxf(worst, _depth(hand, hand_radius * unit, chest, empty))
+		worst = _deeper(worst, shoulder.lerp(elbow, t), radius, chest, empty)
+	radius = (fore_radius + _arm_extra.y) * unit
+	for t: float in FORE_AT:
+		worst = _deeper(worst, elbow.lerp(hand, t), radius, chest, empty)
 	return worst
 
 
@@ -2747,10 +2839,12 @@ func _arm_depth(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float, f
 func _posed_depth(shoulder: Vector3, elbow: Vector3, hand: Vector3, chest: Transform3D) -> float:
 	var worst := -INF
 	var unit := _unit()
+	var radius := (upper_radius + _arm_extra.x) * unit
 	for t: float in POSED_UPPER_AT:
-		worst = maxf(worst, _depth(shoulder.lerp(elbow, t), (upper_radius + _arm_extra.x) * unit, chest))
-	for t: float in [0.35, 0.7]:
-		worst = maxf(worst, _depth(elbow.lerp(hand, t), (fore_radius + _arm_extra.y) * unit, chest))
+		worst = _deeper(worst, shoulder.lerp(elbow, t), radius, chest, 0.0)
+	radius = (fore_radius + _arm_extra.y) * unit
+	for t: float in FORE_AT:
+		worst = _deeper(worst, elbow.lerp(hand, t), radius, chest, 0.0)
 	return worst
 
 
@@ -2848,6 +2942,7 @@ func _swivel_clear() -> void:
 
 ## Both wrists eased into range on a body whose joint limits are kept.
 func _ease_wrists() -> void:
+	_keep_for_pose(null)
 	var skin := get_parent()
 	var limits: JointLimits = skin.joint_limits if skin != null and "joint_limits" in skin else null
 	if limits != null and not limits.limit_enabled:
@@ -3039,13 +3134,13 @@ func _keep_clear_now(which: int) -> void:
 		var chest_now := skeleton.get_bone_global_pose(_chest)
 		var flat := chest_now.affine_inverse() * hand
 		var from_middle := chest_now.basis * Vector3(flat.x, 0.0, flat.z)
-		var both: bool = gun or (look != null and look.is_two_handed(actor.get_active_weapon()))
+		var both: bool = gun or two_hands
 		if not both and _bulk > 0.0 and from_middle.length() > 0.0001:
 			bulk = from_middle.normalized() * _bulk * unit * held
 		pole = clip_pole.lerp(to_skeleton * pole_node.global_position, held)
 		var upper_len := clip_elbow.distance_to(shoulder)
 		var fore_len := clip_hand.distance_to(clip_elbow)
-		var chest_pose := skeleton.get_bone_global_pose(_chest)
+		var chest_pose := chest_now
 		var chest := chest_pose.affine_inverse()
 		_clear_reach = (upper_len + fore_len) * 0.97
 		# Out of the trunk for a hand: ahead of the chest (which leans and
@@ -3083,12 +3178,23 @@ func _keep_clear_now(which: int) -> void:
 		# put the hand: without, it settled the shoulder back on a hand
 		# nearer the chest than any it holds, and an attack from there
 		# swung the arm into the plate, `tests/arm_clear_tests.gd`.)
-		var args := [shoulder, root, hand + bulk, pole, out, up, forth, upper_len, fore_len, chest]
+		var arm := _reckon
+		arm.shoulder = shoulder
+		arm.root = root
+		arm.hand = hand + bulk
+		arm.pole = pole
+		arm.out = out
+		arm.up = up
+		arm.forth = forth
+		arm.upper = upper_len
+		arm.fore = fore_len
+		arm.chest = chest
+		arm.unit = unit
 		if which == 0:
 			# (Only lowered: raised in a fight it stays quick to answer.)
 			_time_gun_still(hand, dt, gun and pushes > 0 and _gun_carry > 0.99)
 			if fine:
-				_settle_gun(args, pushes, forths)
+				_settle_gun(arm, pushes, forths)
 			if _gun_settled:
 				want = Vector3i(roundi(_gun_rest.x), roundi(_gun_rest.y), roundi(_gun_rest.z))
 		# (What is no longer allowed is let go: a wall takes the push away.)
@@ -3102,7 +3208,7 @@ func _keep_clear_now(which: int) -> void:
 			forths = mini(forths, gun_off_forth_steps)
 			want.z = mini(want.z, forths)
 		if fine and not (which == 0 and _gun_settled):
-			want = _clear_search(want, args, pushes, forths)
+			want = _clear_search(want, arm, pushes, forths)
 		if gun and on_handle:
 			# The off shoulder comes forward round its collar bone until
 			# the hand holds the fore end with the elbow bent (a bladed
@@ -3402,9 +3508,9 @@ func _time_gun_still(hand: Vector3, dt: float, held: bool) -> void:
 ## the trunk coming in from all the way out; the least of those wins. That
 ## least changes smoothly with the hold, so a breath cannot tip it from one
 ## step to another. Rested, it is held until it moves or is no longer clear.
-func _settle_gun(args: Array, pushes: int, forths: int) -> void:
+func _settle_gun(arm: Reckoned, pushes: int, forths: int) -> void:
 	if _gun_settled:
-		if _settle_depth(_gun_rest.x, _gun_rest.y, forths, args) > settle_slack:
+		if _settle_depth(_gun_rest.x, _gun_rest.y, forths, arm) > settle_slack:
 			_gun_settled = false
 			_gun_still = 0.0
 			_settle_turn = -SETTLE_TURNS
@@ -3414,18 +3520,18 @@ func _settle_gun(args: Array, pushes: int, forths: int) -> void:
 	if _settle_turn == -SETTLE_TURNS:
 		_settle_best = INF
 	var out := float(pushes)
-	if _settle_depth(_settle_turn, out, forths, args) <= 0.0:
+	if _settle_depth(_settle_turn, out, forths, arm) <= 0.0:
 		var blocked := -1.0
 		while out > 0.0:
 			var next := maxf(out - 0.5, 0.0)
-			if _settle_depth(_settle_turn, next, forths, args) > 0.0:
+			if _settle_depth(_settle_turn, next, forths, arm) > 0.0:
 				blocked = next
 				break
 			out = next
 		if blocked >= 0.0:
 			for i in 4:
 				var middle := (out + blocked) * 0.5
-				if _settle_depth(_settle_turn, middle, forths, args) > 0.0:
+				if _settle_depth(_settle_turn, middle, forths, arm) > 0.0:
 					blocked = middle
 				else:
 					out = middle
@@ -3441,16 +3547,14 @@ func _settle_gun(args: Array, pushes: int, forths: int) -> void:
 ## How deep in the trunk (m, within `clear_margin` of it counts) the arm is
 ## with its elbow turned `turn` steps, its hand `out` steps out and its
 ## shoulder `forth` steps forward.
-func _settle_depth(turn: float, out: float, forth: int, args: Array) -> float:
+func _settle_depth(turn: float, out: float, forth: int, arm: Reckoned) -> float:
 	var at := Vector3i(roundi(turn), 0, forth)
-	var moved := args.duplicate()
-	moved[2] = (args[2] as Vector3) + (args[4] as Vector3) * out * clear_push_step * _unit()
-	return (_clear_cost(at, moved) - _clear_quiet(at)) / 10.0
+	return (_clear_cost(at, arm, arm.out * out * clear_push_step * arm.unit) - _clear_quiet(at)) / 10.0
 
 
 ## Up to `CLEAR_ROUNDS` steps from `want`, each the one that lowers the cost most.
-func _clear_search(want: Vector3i, args: Array, pushes: int, forths: int) -> Vector3i:
-	var best := _clear_cost(want, args)
+func _clear_search(want: Vector3i, arm: Reckoned, pushes: int, forths: int) -> Vector3i:
+	var best := _clear_cost(want, arm)
 	for round in CLEAR_ROUNDS:
 		if best <= _clear_quiet(want) and want == Vector3i.ZERO:
 			break
@@ -3459,7 +3563,10 @@ func _clear_search(want: Vector3i, args: Array, pushes: int, forths: int) -> Vec
 			var next := from_want + step
 			if absi(next.x) > CLEAR_TURN_STEPS or next.y < 0 or next.y > pushes or next.z < 0 or next.z > forths:
 				continue
-			var cost := _clear_cost(next, args)
+			# (It costs at least its moving, however clear it is.)
+			if _clear_quiet(next) >= best - 0.0001:
+				continue
+			var cost := _clear_cost(next, arm)
 			if cost < best - 0.0001:
 				best = cost
 				want = next
@@ -3469,22 +3576,22 @@ func _clear_search(want: Vector3i, args: Array, pushes: int, forths: int) -> Vec
 
 
 ## What arm pose `want` (steps of pole turn, hand out, shoulder forward)
-## costs: mostly how deep it is in the trunk, then how far it is from the
-## arm as it was asked for, so it eases back once it is clear.
-func _clear_cost(want: Vector3i, args: Array) -> float:
-	var shoulder: Vector3 = args[0]
-	var root: Vector3 = args[1]
-	var hand: Vector3 = args[2]
-	var pole: Vector3 = args[3]
-	var unit := _unit()
+## costs, its hand `moved` from where it was asked for: mostly how deep it
+## is in the trunk, then how far it is from the arm as it was asked for, so
+## it eases back once it is clear.
+func _clear_cost(want: Vector3i, arm: Reckoned, moved := Vector3.ZERO) -> float:
+	var shoulder := arm.shoulder
+	var unit := arm.unit
 	if want.z > 0:
-		shoulder = root + (shoulder - root).rotated(args[5], float(args[6]) * want.z * clear_forth_step)
-	var to: Vector3 = hand + (args[4] as Vector3) * want.y * clear_push_step * unit
+		shoulder = arm.root + (shoulder - arm.root).rotated(arm.up, arm.forth * want.z * clear_forth_step)
+	var to := arm.hand + moved + arm.out * want.y * clear_push_step * unit
 	if to.distance_to(shoulder) > _clear_reach:
 		to = shoulder + (to - shoulder).normalized() * _clear_reach
-	var line := (to - shoulder).normalized() if to.distance_to(shoulder) > 0.0001 else Vector3.DOWN
-	var turned := shoulder + (pole - shoulder).rotated(line, want.x * clear_turn_step)
-	var depth := _arm_depth(shoulder, to, turned, args[7], args[8], args[9], -INF) / unit
+	var turned := arm.pole
+	if want.x != 0:
+		var line := (to - shoulder).normalized() if to.distance_to(shoulder) > 0.0001 else Vector3.DOWN
+		turned = shoulder + (arm.pole - shoulder).rotated(line, want.x * clear_turn_step)
+	var depth := _arm_depth(shoulder, to, turned, arm.upper, arm.fore, arm.chest, -INF, unit) / unit
 	# Clear by `clear_margin`, so an arm resting against the outline is not
 	# stepped out and back in on alternate frames.
 	return maxf(depth + clear_margin, 0.0) * 10.0 + _clear_quiet(want)
