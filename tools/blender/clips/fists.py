@@ -127,7 +127,7 @@ def clip(name: str, frames: int, marks: dict, poses: list, **more) -> dict:
 			keys.setdefault("knee_%s_way" % side, []).append((frame, (way, 0.0, 0.0), ease))
 	spec = {"name": name, "frames": frames, "marks": marks, "keys": keys, "arm_reach": 0.985, "soft_reach": 0.93,
 			"keyed_elbows": True, "fist_tight": 1.7, "loose_fist": 1.0, "knees_follow": True, "knee_out": 0.12, "tuck": 0.2,
-			"feet_flat": True, "by_head": by_head}
+			"feet_flat": True, "by_head": by_head, "soft_wrist": 8.0, "wrist_most": 20.0, "fit_body": True}
 	spec.update(more)
 	return spec
 
@@ -188,7 +188,7 @@ HOOK = clip("Verge_Fists_Hook", 20, {"windup_start": 0, "lead": 2, "hit": 5, "fo
 _HAY_LOAD = pose(hand=((0.39, 1.45, 0.17),) + UPRIGHT_R, elbow=(0.70, 1.02, 0.50), shoulder=(-0.30, 0.0),
 		off=((-0.115, 1.44, -0.26),) + UPRIGHT_L, chest=(-0.48, 0.06, 0.05), pelvis=(-0.15, 0.0), hips=(0.05, -0.07, 0.08),
 		foot_R_turn=(-0.1, -0.3))
-_HAY_HIT = pose(hand=((-0.05, 1.475, -0.72),) + ROUND_R, elbow=(0.65, 1.42, -0.62), shoulder=(0.42, 0.18), **COVER_L_HOOK,
+_HAY_HIT = pose(hand=((-0.05, 1.475, -0.69),) + ROUND_R, elbow=(0.65, 1.42, -0.62), shoulder=(0.42, 0.18), **COVER_L_HOOK,
 		chest=(1.10, -0.18, 0.04), pelvis=(0.48, 0.0), hips=(-0.04, -0.07, -0.14), foot_R_turn=(0.85, 0.5))
 HAYMAKER = clip("Verge_Fists_Haymaker", 34, {"windup_start": 0, "lead": 11, "hit": 15, "follow_end": 21, "ready": 34}, [
 	(0, READY, "inout"),
@@ -225,7 +225,8 @@ OPENER = clip("Verge_Fists_Opener", 26, {"windup_start": 0, "lead": 6, "hit": 10
 
 # A string's finish, straight off the cross: down under the guard and the
 # lead fist dug up into the ribs, which takes the breath
-# (`MeleeWeapon.finish` "wind").
+# (`MeleeWeapon.finish` "wind"). It rises through the hit: that low it is
+# under a first person view, and comes up into it as it lands.
 _BODY_LOAD = pose(off=((-0.28, 1.055, -0.01),) + ((0.45, 0.50, 0.74), (0.0, 0.83, -0.56)), off_elbow=(-0.45, 0.88, 0.42),
 		off_shoulder=(-0.15, -0.1), **dict(COVER_R, hand=((0.15, 1.425, -0.285),) + UPRIGHT_R), chest=(0.72, -0.22, 0.16), pelvis=(0.15, 0.0), hips=(-0.08, -0.17, -0.02),
 		foot_L_turn=(0.15, 0.0), foot_R_turn=(0.2, 0.25))
@@ -237,10 +238,10 @@ BODY = clip("Verge_Fists_Body", 30, {"windup_start": 0, "lead": 8, "hit": 12, "f
 	(6, pose(_BODY_LOAD, chest=(0.62, -0.20, 0.14)), "inout"),
 	(8, _BODY_LOAD, "out"),
 	(12, _BODY_HIT, "in", "in2"),
-	(14, pose(_BODY_HIT, off=((0.04, 1.215, -0.55),) + ((-0.35, 0.90, 0.25), (0.15, 0.40, -0.90)), chest=(-0.52, -0.08, -0.08),
-			hips=(0.0, -0.05, -0.10)), "out"),
-	(18, pose(off=((-0.02, 1.265, -0.38),) + UPRIGHT_L, off_elbow=(-0.36, 0.915, -0.28), **COVER_R, chest=(-0.36, -0.06, -0.04),
-			pelvis=(-0.18, 0.0), hips=(0.0, -0.03, -0.06), foot_L_turn=(-0.35, 0.2)), "inout"),
+	(15, pose(_BODY_HIT, off=((0.03, 1.36, -0.56),) + ((-0.35, 0.60, 0.72), (0.10, 0.80, -0.60)), off_elbow=(-0.34, 0.90, -0.42),
+			chest=(-0.54, -0.02, -0.08), hips=(0.0, -0.035, -0.10)), "out"),
+	(19, pose(off=((-0.02, 1.36, -0.40),) + UPRIGHT_L, off_elbow=(-0.34, 0.93, -0.28), **COVER_R, chest=(-0.36, -0.05, -0.04),
+			pelvis=(-0.18, 0.0), hips=(0.0, -0.025, -0.06), foot_L_turn=(-0.35, 0.2)), "inout"),
 	(30, READY, "out"),
 ])
 

@@ -5,7 +5,7 @@ extends RefCounted
 ## foot that slides under one shows.
 ##
 ##   godot --fixed-fps 60 --path . res://tests/visual_check.tscn -- <dir> --melee-flow-only \
-##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third]
+##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third] [body=f]
 ##
 ## Saves `<dir>/<tag>/<held>_<row>_<view>/NNN.jpg`. The camera travels with the
 ## body, never with its turn. `tests/anim_bench.gd` puts numbers on the same.
@@ -26,16 +26,16 @@ const ROWS := [
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
-	var opts := {"tag": "now", "held": "fists,blade_scrap", "only": "", "views": "side,front"}
+	var opts := {"tag": "now", "held": "fists,blade_scrap", "only": "", "views": "side,front", "body": ""}
 	for arg in args:
 		var key := arg.get_slice("=", 0)
 		if opts.has(key) and "=" in arg:
 			opts[key] = arg.get_slice("=", 1)
 	for held: String in opts["held"].split(",", false):
-		await _film(v, held, opts["only"].split(",", false), opts["views"].split(",", false), out_dir.path_join(opts["tag"]))
+		await _film(v, held, opts["only"].split(",", false), opts["views"].split(",", false), out_dir.path_join(opts["tag"]), opts["body"])
 
 
-static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String) -> void:
+static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String, body: String) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("range"), 42, [] if held == "fists" else [held])
@@ -43,6 +43,9 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -200, 0)
 	var p := raid.player
+	if body != "":
+		Look.set_appearance(p, {"build": body})
+		await v._settle(5)
 	p.protected_left = 0.0
 	p.weapons_locked = false
 	p.max_stamina = 100000.0

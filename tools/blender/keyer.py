@@ -43,13 +43,21 @@ _reach_most = ARM_REACH
 # "soft_reach", a share of the arm), or None for a hard stop there.
 _reach_soft = None
 ## A spec's `soft_wrist` (degrees): past it a free hand's bend off the
-## forearm eases toward `WRIST_BEND` instead of stopping dead there.
+## forearm eases toward the most it may bend instead of stopping dead there.
+## That most is `WRIST_BEND`, or a spec's own `wrist_most` (a fist that hits
+## things is held in line with its forearm).
 _wrist_soft = None
+_wrist_most = None
 ## The leg (hip joint to ankle) and arm (shoulder to wrist) that keys given
 ## where they go ("absolute_legs", "hands_from_shoulder") are written for:
 ## the man's.
 ABSOLUTE_LEG = 0.888
 ABSOLUTE_ARM = 0.491
+## Where the man's head and shoulders are in the library's stand (actor
+## frame; the shoulders across and up): what a "fit_body" clip's hands and
+## elbows are keyed for.
+FIT_HEAD = 1.626
+FIT_SHOULDERS = {"R": (0.249, 1.484), "L": (-0.173, 1.484)}
 ## Frames the elbow's pole runs ahead of the hand.
 ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
@@ -232,9 +240,10 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	weapon). The action is named `spec["name"]`."""
 	global _reach_most
 	_reach_most = spec.get("arm_reach", ARM_REACH)
-	global _reach_soft, _wrist_soft
+	global _reach_soft, _wrist_soft, _wrist_most
 	_reach_soft = spec.get("soft_reach")
 	_wrist_soft = spec.get("soft_wrist")
+	_wrist_most = spec.get("wrist_most", WRIST_BEND)
 	if arm is None:
 		vb.fresh()
 		arm = vb.load_body(body)
@@ -355,6 +364,18 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	# pose before the first key is where the head is measured from.
 	by_head = spec.get("by_head", {})
 	head_home = None
+	# "fit_body": a body that stands lower or narrower than the man has its
+	# fists as much lower as its head is and its elbows moved as its shoulders
+	# are. Keyed at the man's height, the woman's were 5 cm nearer her eyes,
+	# and the game pushed them off her face and her elbows out level with her
+	# shoulders.
+	fit_hand = Vector()
+	fit_elbow = {"R": Vector(), "L": Vector()}
+	if spec.get("fit_body", False):
+		fit_hand.y = _from_blender(rest_world["Head"].translation)[1] - FIT_HEAD
+		for s in fit_elbow:
+			across, up = _from_blender(rest_world["UpperArm." + s].translation)[:2]
+			fit_elbow[s] = Vector((across - FIT_SHOULDERS[s][0], up - FIT_SHOULDERS[s][1], 0.0))
 	for frame in ([-100] if by_head else []) + list(range(0, spec["frames"] + 1)):
 		scene.frame_set(frame)
 		# Trunk: reset to the base, then turn each bone about its own head
@@ -436,7 +457,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				along, up = sample_point(by_head[key], frame).to_tuple()[:2]
 				gone = head - head_home
 				with_head = Vector((gone.x * along, gone.y * up, gone.z * along))
-			pos = pos + with_head
+			pos = pos + with_head + fit_hand
 			grip.translation = arm.matrix_world @ to_blender(pos)
 			wrist = grip @ grip_in_wrist[s].inverted()
 			# The wrist never past `ARM_REACH` of the arm's length from the
@@ -461,7 +482,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				if spec.get("hands_from_shoulder", False):
 					pole_at = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm." + s).translation)) \
 							+ pole_at * arm_scale
-				poles[s].location = arm.matrix_world @ to_blender(pole_at + with_head)
+				poles[s].location = arm.matrix_world @ to_blender(pole_at + with_head + fit_elbow[s])
 		for s in ("R", "L"):
 			fk = "foot_" + s
 			if fk in keys:
@@ -906,9 +927,9 @@ def _close_off_hand(arm, amount: float) -> None:
 
 
 def _keep_wrist(arm, goal, s: str) -> None:
-	"""Turns the wrist goal so the hand bends no more than `WRIST_BEND` off
-	the forearm, about the wrist (eased in from `soft_wrist`, when a spec
-	sets it)."""
+	"""Turns the wrist goal so the hand bends no more than `WRIST_BEND` (or a
+	spec's `wrist_most`) off the forearm, about the wrist (eased in from
+	`soft_wrist`, when a spec sets it)."""
 	fa = vb.bone_world(arm, "LowerArm." + s).to_3x3().normalized()
 	wm = vb.bone_world(arm, "Wrist." + s)
 	wr = wm.to_3x3().normalized()
@@ -921,10 +942,10 @@ def _keep_wrist(arm, goal, s: str) -> None:
 	# `soft_wrist` the bend eases in toward the limit from there.
 	most = bent
 	if _wrist_soft is not None and bent > _wrist_soft:
-		room = WRIST_BEND - _wrist_soft
+		room = _wrist_most - _wrist_soft
 		most = _wrist_soft + room * math.tanh((bent - _wrist_soft) / room)
-	elif bent > WRIST_BEND:
-		most = WRIST_BEND
+	elif bent > _wrist_most:
+		most = _wrist_most
 	if bent - most < 1e-4:
 		return
 	axis = y_hand.cross(y_fa)
