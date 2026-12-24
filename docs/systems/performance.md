@@ -675,3 +675,8 @@ The view (each frame, on the main thread):
   The battles do not play out quite the same twice: a copy of the same
   code read 25% apart at 120 bots, so time such a change on several seeds
   and beside an unchanged copy. Not timed on the reference PC.
+- Dec 2026, stains, room reflections and the ground's roughness maps
+  (`SurfaceDetail`), cloud renderer, High, `--ash-walk-only`, main then the
+  change: Ashfront's yard 2,610 and 2,593 draws, the field 2,786 and 2,798,
+  the Works street 2,850 and 2,834. Decals add none; what they and the
+  ground's extra samples cost is pixels. Not timed on the reference PC yet.
