@@ -608,6 +608,7 @@ class LockerPage:
 
 	func _ready() -> void:
 		card.notes = hub._locker_notes
+		card.worn = hub.current_loadout
 		blurb.text = "Gear you equip goes with you and is lost if you die; sign out alive and it comes home. Scrap gear is free."
 		use_filters(["guns", "blades", "gear", "mods"])
 		refresh()
@@ -645,8 +646,8 @@ class LockerPage:
 			list.add_heading(Loadout.SLOT_NAMES[slot])
 			for id: String in shown:
 				var have := "Free scrap" if StashRules.is_free(id) else "x%d in stash" % hub.stash_items().count(id)
-				var row := list.add_row("%s:%s" % [slot, id], ItemDB.item_name(id), have, "WORN" if id == worn else "",
-						ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
+				var row := list.add_item("%s:%s" % [slot, id], id, have, "WORN" if id == worn else "",
+						false, hub.current_loadout())
 				row.name = "Slot_%s_%s" % [slot, id]
 
 	func _picked(key: String) -> void:
@@ -695,6 +696,7 @@ class StashPage:
 
 	func _ready() -> void:
 		card.notes = hub._stash_notes
+		card.worn = hub.current_loadout
 		card.empty_text = "Your stash is empty. Bring loot home to fill it."
 		list.empty_text = "Nothing stashed yet. Bring loot home, or bank it at a depot."
 		use_filters(["guns", "blades", "gear", "mods", "supplies", "loot"])
@@ -723,8 +725,8 @@ class StashPage:
 		for id: String in ids:
 			if not shows(id):
 				continue
-			var row := list.add_row(id, ItemDB.item_name(id), "x%d · %s" % [counts[id], ItemCard.short_kind(id)],
-					ShopPanel._grouped(ItemDB.item_value(id) * int(counts[id])), ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)])
+			var row := list.add_item(id, id, "x%d · %s" % [counts[id], ItemCard.short_kind(id)],
+					ShopPanel._grouped(ItemDB.item_value(id) * int(counts[id])), false, hub.current_loadout())
 			row.name = "Stash_%s" % id
 
 	func _picked(id: String) -> void:

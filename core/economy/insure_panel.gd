@@ -110,9 +110,9 @@ func _fill() -> void:
 		if not shows(id):
 			continue
 		var why := blocked(id)
-		var row := list.add_row(id, ItemDB.item_name(id), "Insured" if held == id else ItemCard.short_kind(id),
+		var row := list.add_item(id, id, "Insured" if held == id else ItemCard.short_kind(id),
 				"" if held == id else ShopPanel._grouped(SafetyNets.premium(id)),
-				ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)], why != "" and held != id)
+				why != "" and held != id)
 		row.name = "Insure_%s" % id
 
 

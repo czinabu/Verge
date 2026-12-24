@@ -4497,13 +4497,9 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, "power"):
 		var own := _own_power_model(weapon as Gun)
 		return own if own != null else _power_model(weapon as Gun)
-	var file := DEFAULT_GUN
-	var length := GUN_LENGTH
-	for entry: Array in GUN_MODELS:
-		if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, entry[0]):
-			file = entry[1]
-			length = entry[2] if entry.size() > 2 else GUN_LENGTH
-			break
+	var entry_used := _gun_entry(weapon.item_id)
+	var file: String = entry_used[1]
+	var length: float = entry_used[2] if entry_used.size() > 2 else GUN_LENGTH
 	var path := WEAPONS + file
 	var hero := false
 	# Our own guns (`tools/blender/build_guns.py`) come with their own
@@ -4547,6 +4543,38 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	holder.set_meta("gun_file", file)
 	holder.set_meta("gun_length", length)
 	return holder
+
+
+## The `GUN_MODELS` line for gun `id`: its tag, file and length.
+func _gun_entry(id: String) -> Array:
+	for entry: Array in GUN_MODELS:
+		if id != "" and ItemDB.has_tag(id, entry[0]):
+			return entry
+	return ["", DEFAULT_GUN]
+
+
+## The big files `weapon_model` loads for weapon `id`, for a view that has
+## them loaded on a thread first (`ItemPictures`): a gun's cost most of a
+## second in the frame that asks for its model.
+func weapon_files(id: String) -> Array[String]:
+	var out: Array[String] = []
+	if ItemDB.has_tag(id, "unarmed"):
+		return out
+	if ItemDB.has_tag(id, "melee"):
+		var blade := MeleeWeapon.new()
+		blade.item_id = id
+		var pick := _melee_pick(blade)
+		blade.free()
+		if pick[1] != "":
+			out.append(melee_path(pick[1]))
+	elif ItemDB.has_tag(id, "firearm") and not ItemDB.has_tag(id, "power"):
+		var file: String = _gun_entry(id)[1]
+		var own := OWN_GUNS + file
+		if file.begins_with(OWN_GUN_PREFIX) and ResourceLoader.exists(own):
+			out.append_array([own, own.get_basename() + "_Wear.png"])
+		else:
+			out.append(WEAPONS + file)
+	return out.filter(func(path: String) -> bool: return ResourceLoader.exists(path))
 
 
 ## How worn each of our own guns is (`gun_surface.gdshader` "wear", 0 as

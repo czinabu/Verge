@@ -3,7 +3,9 @@ extends ScrollContainer
 ## A console's list (`ConsoleScreen`): one row a thing, each with a strip
 ## of its colour (an item's rarity) down its left, its name in that colour,
 ## a short line on what it is, and its number (a price, a count) on the
-## right. A click picks a row (lit amber, with a pointer toward the card
+## right. A row for an item (`add_item`) has the item's picture before its
+## name (`ItemPictures`), the short line under it, and beside its number a
+## mark for better or worse than what you wear (`ItemCard.Mark`). A click picks a row (lit amber, with a pointer toward the card
 ## beside the list); the page then shows it on its card and its action
 ## button acts on it. Nothing is bought or sold by a click on a row, so
 ## browsing never costs anything. A double click or E acts, as the button
@@ -17,7 +19,11 @@ signal picked(key: String)
 ## A row was double-clicked: do its action.
 signal activated(key: String)
 
+const ItemCard := preload("res://core/ui/item_card.gd")
+
 const ROW_HEIGHT := 44.0
+## A row with an item's picture: its name with the short line under it.
+const ITEM_HEIGHT := 54.0
 const DETAIL_WIDTH := 200.0
 const VALUE_WIDTH := 96.0
 const PICKED := Color(1.0, 0.62, 0.22)
@@ -104,6 +110,15 @@ func add_row(key: String, title: String, detail := "", value := "", tint := Colo
 	return row
 
 
+## Adds a row for item `id` under `key`: its picture, its name in its
+## rarity's colour, and how it compares with `loadout` (slot -> item id),
+## what you wear. Leave `loadout` out for a list where that says nothing.
+func add_item(key: String, id: String, detail := "", value := "", dim := false, loadout: Variant = null) -> Row:
+	var row := add_row(key, ItemDB.item_name(id), detail, value, ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)], dim)
+	row.show_item(id, ItemCard.versus(id, loadout) if loadout != null else "")
+	return row
+
+
 ## The keys of the rows, in order.
 func keys() -> Array[String]:
 	var out: Array[String] = []
@@ -180,6 +195,10 @@ class Row:
 	var _title: Label
 	var _detail: Label
 	var _value: Label
+	var _words: BoxContainer
+	## The item's picture and mark, on a row for an item.
+	var _picture: ItemPictures.Thumb
+	var _mark: ItemCard.Mark
 	var _hover := false
 
 	func _init() -> void:
@@ -192,16 +211,22 @@ class Row:
 		add_child(pad)
 		_title = _label(19)
 		_title.name = "Name"
+		_words = BoxContainer.new()
+		_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_words.alignment = BoxContainer.ALIGNMENT_CENTER
+		_words.add_theme_constant_override("separation", 12)
+		_words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_words)
 		_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_title.clip_text = true
 		_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		add_child(_title)
+		_words.add_child(_title)
 		_detail = _label(15)
 		_detail.name = "Detail"
 		_detail.custom_minimum_size = Vector2(DETAIL_WIDTH, 0)
 		_detail.clip_text = true
 		_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		add_child(_detail)
+		_words.add_child(_detail)
 		_value = _label(19)
 		_value.name = "Value"
 		_value.custom_minimum_size = Vector2(VALUE_WIDTH, 0)
@@ -217,6 +242,29 @@ class Row:
 		mouse_exited.connect(func() -> void:
 			_hover = false
 			queue_redraw())
+
+	## Makes this an item's row: its picture first, its words one over the
+	## other beside it, and `p_verdict` (`ItemCard.versus`) by its number.
+	func show_item(id: String, p_verdict: String) -> void:
+		custom_minimum_size.y = ITEM_HEIGHT
+		_picture = ItemPictures.Thumb.new(id)
+		_picture.modulate = Color(1, 1, 1, 0.6) if dim else Color.WHITE
+		add_child(_picture)
+		move_child(_picture, _words.get_index())
+		_words.vertical = true
+		_words.add_theme_constant_override("separation", -2)
+		_mark = ItemCard.Mark.new()
+		_mark.verdict = p_verdict
+		add_child(_mark)
+		move_child(_mark, _value.get_index())
+
+	## The item pictured, or "".
+	func item() -> String:
+		return _picture.item_id if _picture != null else ""
+
+	## "up", "down", "same", "empty" or "": how it compares with what you wear.
+	func verdict() -> String:
+		return _mark.verdict if _mark != null else ""
 
 	func set_text(title: String, detail: String, value: String) -> void:
 		_title.text = title
@@ -255,10 +303,10 @@ class Row:
 		var h := size.y
 		var lit := list != null and list.selected == key
 		if lit:
-			var steps := 10
-			for i in steps:
-				var a := 1.0 - float(i) / steps
-				draw_rect(Rect2(size.x * i / steps, 0, size.x / steps + 1, h), Color(PICKED, 0.05 + 0.18 * a))
+			var near := Color(PICKED, 0.23)
+			var far := Color(PICKED, 0.06)
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, h)]),
+					PackedColorArray([near, far, far, near]))
 			# A pointer toward the card beside the list.
 			var x := size.x - 10
 			draw_colored_polygon(PackedVector2Array([Vector2(x, h * 0.5 - 7), Vector2(x + 8, h * 0.5),

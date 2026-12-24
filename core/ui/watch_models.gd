@@ -132,13 +132,14 @@ func _build(id: String) -> void:
 	# answer to a worn thing's name (a jetpack's heat gauge).
 	for piece in model.find_children("*", "", true, false):
 		piece.name = "Piece"
-	holder.add_child(_laid(model, id))
+	holder.add_child(laid(model, id, Vector2(CELL) * FILL / PER_METRE))
 	_fresh = id
 
 
-## `model` centred, turned to show its best side and scaled to its cell: a
-## weapon side on, its muzzle to the right, anything else three quarters on.
-func _laid(model: Node3D, id: String) -> Node3D:
+## `model` centred, turned to show its best side and scaled to fit `room`
+## (metres): a weapon side on, its muzzle to the right, anything else three
+## quarters on. `ItemPictures` lays its models out the same way.
+static func laid(model: Node3D, id: String, room: Vector2) -> Node3D:
 	var lay := Node3D.new()
 	lay.add_child(model)
 	var box := ItemCard.Preview._bounds(model, lay)
@@ -160,7 +161,6 @@ func _laid(model: Node3D, id: String) -> Node3D:
 		var front := PI if ItemDB.has_tag(id, "helmet") or ItemDB.has_tag(id, "armor") or ItemDB.has_tag(id, "vehicle") else 0.0
 		turn = Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.UP, front + 0.55)
 	var seen := Transform3D(turn, Vector3.ZERO) * AABB(-box.size * 0.5, box.size)
-	var room := Vector2(CELL) * FILL / PER_METRE
 	var grow := minf(room.x / maxf(seen.size.x, 0.001), room.y / maxf(seen.size.y, 0.001))
 	# Deep things (a vehicle) stay inside the camera's reach.
 	lay.transform = Transform3D(turn.scaled(Vector3.ONE * grow), Vector3.ZERO)

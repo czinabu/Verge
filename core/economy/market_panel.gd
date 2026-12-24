@@ -22,7 +22,8 @@ const LIST_HEIGHT := 400.0
 ## (`item_id`, `a` how many, `b` the price each).
 signal asked(action: String, item_id: String, a: int, b: int)
 
-## The account snapshot from the server: its "stash" and "scrip" are read.
+## The account snapshot from the server: its "stash", "scrip" and
+## "loadout" (what you wear, for the marks) are read.
 var account := {}
 ## The board from the server: {"listings", "trades_left", "listed"}.
 var state := {}
@@ -71,6 +72,7 @@ func _ready() -> void:
 	scroll.add_child(_rows)
 	card = ItemCard.new()
 	card.notes = notes_for
+	card.worn = worn
 	card.empty_text = "Point at a listing or an item to see it here."
 	split.add_child(card)
 	refresh()
@@ -144,6 +146,22 @@ func refresh() -> void:
 	card.settle()
 
 
+## What you wear (slot -> item id).
+func worn() -> Dictionary:
+	return account.get("loadout", {})
+
+
+## Puts an item's picture at the head of its line and its mark (better or
+## worse than what you wear) after `text`.
+func _picture(line: HBoxContainer, text: Label, id: String) -> void:
+	var picture := ItemPictures.Thumb.new(id)
+	line.add_child(picture)
+	line.move_child(picture, 0)
+	var mark := ItemCard.Mark.new()
+	mark.verdict = ItemCard.versus(id, worn())
+	text.add_sibling(mark)
+
+
 ## What the card says about an item at the kiosk: what the board thinks it
 ## is worth, the price band, and how many of it you have.
 func notes_for(item_id: String) -> Array:
@@ -179,6 +197,7 @@ func _show_board() -> void:
 			line.add_child(button)
 		_rows.add_child(line)
 		if str(row.get("item", "")) != "":
+			_picture(line, text, str(row.item))
 			card.track(line, str(row.item))
 
 
@@ -200,6 +219,7 @@ func _show_stash() -> void:
 		line.add_child(count)
 		var price := _spin(Market.min_price(id), Market.max_price(id), Market.board_value(id))
 		price.suffix = "each"
+		price.custom_minimum_size.x = 130
 		line.add_child(price)
 		var button := _button("", func() -> void:
 			show_message("")
@@ -212,6 +232,7 @@ func _show_stash() -> void:
 		button.disabled = listed >= Market.MAX_LISTINGS or int(state.get("trades_left", 0)) <= 0
 		line.add_child(button)
 		_rows.add_child(line)
+		_picture(line, text, id)
 		card.track(line, id)
 
 
