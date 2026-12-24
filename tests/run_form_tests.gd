@@ -75,16 +75,16 @@ const PHASE := 0.06
 ## (a runner at 6 m/s is in the air about a third of the time, a sprinter
 ## more; a walk never is; backing up slowly the feet only skim it, which
 ## keeps a gun aimed over them level).
-const FLIGHT := {"slow": 0.1, "jog": 0.15, "sprint": 0.25, "back": 0.25}
+const FLIGHT := {"slow": 0.1, "jog": 0.15, "sprint": 0.25, "back": 0.3}
 ## The least and most the trunk leans over the toes (degrees) going backward,
 ## so the body never topples after its feet.
 const BACK_LEAN := {"back": [6.0, 22.0], "back_slow": [3.0, 18.0]}
 const CLEAR := 0.02
-## The same for running backward, where the lower foot rides level at 1.7 to
-## 2.1 cm through the flight: counted at 2 cm, the share was 6 to 20% as the
-## stride's start happened to fall between frames (20 starts, 8 of them under
-## the 12% asked for then). At 1 cm it is 37 to 45% from any start, and
-## backing up slowly, which only skims, at most 11%.
+## Running backward the feet pass low, 1 to 3 cm over where they stand, so
+## there less counts as clear. At `CLEAR` the share was 6 to 18% by chance:
+## the step is a whole number of frames, so a run of this group sees the same
+## 16 points of it over and over, and which ones depends on what ran before.
+## At this it is 37 to 45% wherever they fall, and a walk's still none.
 const CLEAR_BACK := 0.01
 ## How fast each gait goes (m/s); the jog and the sprint are the player's own.
 const PACES := {"walk": 1.5, "slow": 3.3, "back_slow": -3.3, "back": -6.0}
@@ -135,10 +135,10 @@ static func run(t: Node) -> void:
 					% [gait, joint, top_off, low_off, SIDES])
 			var phase := _phase(left, right)
 			if joint == "thigh":
-				var floor_y: float = got["low"].min()
+				var clear_y: float = got["low"].min() + (CLEAR_BACK if gait == "back" else CLEAR)
 				var up := 0
 				for y: float in got["low"]:
-					if y > floor_y + (CLEAR_BACK if gait == "back" else CLEAR):
+					if y > clear_y:
 						up += 1
 				var share := float(up) / maxf(got["low"].size(), 1)
 				print("  %s: both feet up %.0f%% of the time" % [gait, share * 100.0])
