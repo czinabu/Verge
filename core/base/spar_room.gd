@@ -153,7 +153,7 @@ func _build_shell() -> void:
 	shell.add_child(base._part(Vector3(0.06, 0.14, base.spar_door.y + 0.28), Vector3(west + 0.03, high + 0.07, door_z), steel))
 	var plate := base._name_plate("Sparring", base._spot(Vector3(west, 0, door_z), -PI / 2.0), ACCENT, high)
 	shell.add_child(plate)
-	# The mat, and the ring the partner keeps to.
+	# The mat, and a ring round the partner's mark.
 	var mat := 7.6
 	shell.add_child(base._part(Vector3(mat, 0.016, mat), mid + Vector3(0, 0.008, 0), Color(0.075, 0.08, 0.09)))
 	for side: float in [-1.0, 1.0]:

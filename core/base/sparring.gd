@@ -50,8 +50,6 @@ var bite_for := 0.3
 var feint_at := 0.35
 ## The weapon put away this long ends the set (s).
 var away_most := 1.2
-## The partner keeps within this of its mark, clear of the walls (m).
-var leash := 2.0
 ## A try given up when nothing came of it (s).
 var try_most := 3.0
 
@@ -194,7 +192,7 @@ func _drive(delta: float) -> void:
 		Step.READY:
 			cmd.primary = false
 			_stand(to)
-			hint = _waiting_for(to.length())
+			hint = _waiting_for()
 			if hint != "" or not _both_calm(blade):
 				_wait = maxf(_wait, gap.x)
 				return
@@ -230,13 +228,11 @@ func _drive(delta: float) -> void:
 
 
 ## What the fighter must do before the next blow comes, "" for nothing.
-func _waiting_for(distance: float) -> String:
+func _waiting_for() -> String:
 	if blade_of(fighter) == null:
 		return "Draw your blade"
 	if fighter.cmd.secondary:
 		return "Lower your guard"
-	if fighter.global_position.distance_to(mark) > leash + 3.0 and distance > 3.0:
-		return "Step in"
 	return ""
 
 
@@ -259,14 +255,10 @@ func _reach(blade: MeleeWeapon) -> float:
 	return _measure(blade) + 0.3
 
 
-## Walks to striking distance of the fighter, never further than `leash`
-## from the mark.
+## Walks to striking distance of the fighter, wherever its blows have driven
+## them: the room's walls are the only bound, and leaving it ends the set.
 func _stand(to: Vector3) -> void:
-	var measure := _measure(blade_of(partner))
-	var goal := fighter.global_position - to.normalized() * measure - mark
-	goal.y = 0.0
-	goal = mark + goal.limit_length(leash) - partner.global_position
-	goal.y = 0.0
+	var goal := to - to.normalized() * _measure(blade_of(partner))
 	if goal.length() < 0.15:
 		return
 	var local := Basis(Vector3.UP, partner.cmd.yaw).inverse() * goal
