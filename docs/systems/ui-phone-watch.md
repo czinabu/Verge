@@ -686,3 +686,37 @@ sky is the hardest place to read).
   `Hud.with_keys`, which puts in the key the player has bound (a server may
   have written the line and cannot know it). Anything else asks
   `PhoneScript.key_name(action)`, or `Hud.key_cap` for a drawn key.
+
+## Comfort settings
+
+Settings, View, COMFORT (the December 2026 reviews: text size, contrast,
+hologram opacity, colour-blind colours and a softer portal flash). All view
+only, read live from `GameSettings`, and as they come nothing looks any
+different. `tests/comfort_tests.gd` checks them; look at them with
+`visual_check.tscn -- <dir> --comfort-only`.
+
+- Text size (`GameSettings.text_share`) grows a whole readout, not its
+  letters alone, so nothing runs into anything: the visor's glass is laid
+  out bigger (`VisorHud.glass_scale`), the watch's card and the phone's card
+  stand taller (`Wrist.fp_place`, `tp_most`, `Phone.HoloScreen`), and first
+  person zooms further in on the phone in the hand (`phone_fit_fov`). The line
+  under the crosshair goes through `Hud.fit_words`; names over players and
+  the phone's pop-ups grow with it. A new readout on the view must grow too.
+  Screens and signs out in the world keep their size: you walk up to them.
+- High contrast letters words paler and more solid (`Hud.word_ink`), puts a
+  dark plate behind each word on the visor (`VisorHud._text`) and never lets
+  a hologram's glass be clear.
+- Hologram opacity: any dark glass behind a hologram's words asks
+  `GameSettings.glass(alpha)` how solid to be now. The watch and floating
+  world text (`HoloText.fit_glass`) do. The phone's card is always solid.
+- Colour-blind colours: a red, orange or green that means something (a
+  threat, a warning, a squadmate) is drawn through `GameSettings.seen`,
+  where it is drawn, never in the constant. The world itself, rarities (their
+  name is written wherever they matter) and a helmet's own glass colour are
+  left alone. The crosshair, hit marks and ammo screens ask
+  `Crosshair.colors_now`, which takes its own colour-blind palette along with
+  the red-green pick.
+- Portal flash (`portal_flash`) goes to the three shaders a trip is drawn
+  with as `flash`. The flare still covers the change of place, only darker,
+  and all three must soften it with the same line, or the hand-over between
+  them shows as a cut.

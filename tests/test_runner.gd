@@ -1994,7 +1994,10 @@ func _test_phone_view() -> void:
 	# Dragging a field of view or camera slider previews the view live.
 	var previews: Array = []
 	phone.preview_changed.connect(func(on: bool) -> void: previews.append(on))
-	var fov_slider: HSlider = phone._body.find_children("*", "HSlider", true, false)[0]
+	var fov_slider: HSlider = null
+	for each: HSlider in phone._body.find_children("*", "HSlider", true, false):
+		if fov_slider == null and is_equal_approx(each.max_value, GameSettings.FOV_RANGE.y):
+			fov_slider = each
 	var fov_was := GameSettings.field_of_view
 	phone._start_preview(fov_slider)
 	var drag := InputEventMouseMotion.new()
@@ -2013,7 +2016,7 @@ func _test_phone_view() -> void:
 	for child in phone._body.get_children():
 		if child is PanelContainer and child.find_children("*", "HSlider", true, false).size() > 0:
 			sliders += 1
-	check(phone.settings_tab == "view" and sliders == 8, "the View tab has the fields of view, the camera distance, the first-person pullback, the flight camera motion, the head bob and the crosshair's size and opacity (%d sliders)" % sliders)
+	check(phone.settings_tab == "view" and sliders == 10, "the View tab has the hologram opacity and portal flash, the fields of view, the camera distance, the first-person pullback, the flight camera motion, the head bob and the crosshair's size and opacity (%d sliders)" % sliders)
 	phone.open_app("contacts")
 	check(not phone._tabs.visible, "other apps have no tabs (News has its own: updates and roadmap)")
 	phone.open_app("settings")

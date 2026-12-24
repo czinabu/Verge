@@ -599,7 +599,10 @@ The view (each frame, on the main thread):
   (118 near towers at most in nine shared designs), cloud renderer, the same
   views, main then the change: from the plaza 275 to 315 draws and 297,000
   to 512,000 primitives, at the rail 52 to 80 and 174,000 to 358,000. A
-  design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off.
+  design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off. On the
+  reference PC (32 players, two alternating pairs each, main then the
+  change): first person median 13.73 to 13.79 ms, third person 15.12 to
+  14.71 ms, GPU 0.11 to 0.22 ms more, 41 to 74 more draws.
 - Dec 2026, the Armory's fit-out (`worlds/plaza/shop_kit.gd`), cloud
   renderer, `--market-only`, main then the change: up the street 465 to 444
   draws, its front 402 to 382, a window 485 to 473, the door 400 to 399, the

@@ -6,6 +6,7 @@ extends CanvasLayer
 ## to everyone, through walls and at any distance.
 
 const RaidRoster := preload("res://core/ui/raid_roster.gd")
+const GameSettings := preload("res://core/settings/game_settings.gd")
 const RenownLedger := preload("res://core/progression/renown_ledger.gd")
 
 ## Nameplates show up to this far away, in metres, fading over the last part.
@@ -62,7 +63,8 @@ func update_plates() -> void:
 			var bar: ProgressBar = plate.get_child(1)
 			label.text = plate_text(actor)
 			bar.value = actor.health.health / maxf(actor.health.max_health, 0.001) * 100.0
-			plate.position = camera.unproject_position(at) - Vector2(plate_size.x * 0.5, plate_size.y)
+			plate.scale = Vector2.ONE * GameSettings.text_share()
+			plate.position = camera.unproject_position(at) - Vector2(plate_size.x * 0.5, plate_size.y) * plate.scale
 			plate.modulate.a = alpha
 			plate.visible = true
 	for id: int in _plates.keys():

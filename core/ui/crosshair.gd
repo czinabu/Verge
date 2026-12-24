@@ -164,6 +164,13 @@ static func palette(pick: int) -> Array:
 	return PALETTES[clampi(pick, 0, PALETTES.size() - 1)]
 
 
+## The palette drawn now: the crosshair's own setting, or the one kept apart
+## for red-green colour blindness when that is picked for everything
+## (`GameSettings.color_vision`).
+static func colors_now() -> Array:
+	return palette(maxi(GameSettings.crosshair_colors, 1 if GameSettings.color_vision == 1 else 0))
+
+
 ## The helmet's display was shaken by a hit of `amount` damage.
 func glitch(amount: float) -> void:
 	glitch_left = clampf(glitch_left + 0.25 + amount * 0.02, 0.0, 1.0)
@@ -243,7 +250,7 @@ func _process(delta: float) -> void:
 
 func _read_settings() -> void:
 	GameSettings.ensure_loaded()
-	var colors := palette(GameSettings.crosshair_colors)
+	var colors := colors_now()
 	systems = colors[0]
 	key = colors[1]
 	hostile = colors[2]
