@@ -291,7 +291,7 @@ date in the same PR.
   drawn by `VisorHud._draw_objectives`), never an overlay. A new player
   has no helmet, so the tour also leads through the world (Caleb's "it
   doesn't follow the player"): each step names what it points at
-  (`STEPS[i].mark`, `Onboarding.mark`: a weapon on show, the test lane (or the firing range's targets once it is built), the
+  (`STEPS[i].mark`, `Onboarding.mark`: a weapon on show, the test lane (or the firing range's targets once it is built), a flight rig on show, the
   base's way out, a safe zone's portal by destination, the nearest depot),
   and `main.gd` stands the guide's light on it (`Main.TourGuide`, view only,
   only you see it, through walls), the objective and the distance written
@@ -302,7 +302,12 @@ date in the same PR.
   the gentle world's gate, that leg written under the step. A step
   with nothing to walk to (raising the watch) says what to press instead,
   on the line under the crosshair while nothing else is offered there
-  (`Onboarding.hint`, `Hud.tour_hint`, `BaseHud.tour_hint`). The handler's
+  (`Onboarding.hint`, `Hud.tour_hint`, `BaseHud.tour_hint`). The flying step
+  does one and then the other: the light stands on the rig stand until a rig
+  is worn, then the hint says how to take off, and a rig holding you up for
+  `Main.tour_fly_time` finishes it (`_tour_flight_tick`). It is flown in the
+  base's main room on the free jetpack, because a starter base cannot reach
+  the flight drills (they are past the firing range's bulkhead). The handler's
   pop-up says the current step only (`_tour_remind`, key `TOUR_NOTICE`), on
   each step and again on arriving in a new place or a new life. Places are
   found through the map contract (`WorldDef`'s "portal", "depot" and

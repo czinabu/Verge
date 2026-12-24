@@ -4,12 +4,13 @@ extends RefCounted
 ## profile) and shoots what the player sees at each step: the guide's light
 ## over the next thing to use with the step written on it, the key to press
 ## under the crosshair for the watch, and the handler's pop-up. Solo, so the
-## plaza and the gentle world are opened directly.
+## plaza and the gentle world are opened directly. `--home` stops at the
+## base's way out, before any world loads.
 
 const Onboarding := preload("res://core/progression/onboarding.gd")
 
 
-static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	Profile.reset()
 	Profile.welcome_granted = false
 	Profile.grant_welcome_crate()
@@ -41,7 +42,22 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	if main._tour_guide != null:
 		_face(main, main._tour_guide.target)
 	await v._settle(30)
+	await v._shot(out_dir.path_join("flow_5b_rig_guide.png"))
+	var stand: Node = main.base.display_for("jetpack_mk1")
+	if stand != null:
+		stand.interact(main.base.player)
+	await v._settle(30)
+	await v._shot(out_dir.path_join("flow_5c_fly_hint.png"))
+	main._tour_event("flew")
+	await v._settle(30)
+	if main._tour_guide != null:
+		_face(main, main._tour_guide.target)
+	await v._settle(30)
 	await v._shot(out_dir.path_join("flow_6_door_guide.png"))
+	if "--home" in args:
+		main.queue_free()
+		await v._settle(5)
+		return
 	main.start_raid(Worlds.social_world().id)
 	await v._settle(30)
 	# Solo there are no contracts: stand at the step that sends you to the board.
