@@ -104,6 +104,8 @@ var phone_read_rate := 6.0
 ## tiny), and never so far that the phone leaves the frame. Not with the
 ## Mirror app's mirror up, which needs the wide view.
 var phone_zoom := 0.6
+## The most of the view's height it takes at the biggest text size.
+var phone_zoom_most := 0.88
 ## How much of the view's half height and width the phone may reach out to.
 var phone_zoom_edge := 0.94
 ## The eyes drop to the phone in the hand while it is out (radians of view
@@ -2895,7 +2897,9 @@ func phone_fit_fov() -> float:
 		low = minf(low, up)
 		high = maxf(high, up)
 		reach = maxf(reach, maxf(absf(up), absf(corner.x / ahead) / aspect))
-	var half := maxf((high - low) * 0.5 / phone_zoom, reach / phone_zoom_edge)
+	# Bigger words (the text size setting): the phone is read from nearer.
+	var share := minf(phone_zoom * GameSettings.text_share(), phone_zoom_most)
+	var half := maxf((high - low) * 0.5 / share, reach / phone_zoom_edge)
 	return rad_to_deg(2.0 * atan(half))
 
 

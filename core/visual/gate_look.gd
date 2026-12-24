@@ -13,6 +13,7 @@ extends RefCounted
 const WINDOW_SHADER := preload("res://assets/shaders/gate_window.gdshader")
 const METER_SHADER := preload("res://assets/shaders/gate_meter.gdshader")
 const CREST_SHADER := preload("res://assets/shaders/gate_crest.gdshader")
+const GameSettings := preload("res://core/settings/game_settings.gd")
 const TRANSIT_SHADER := preload("res://assets/shaders/gate_transit.gdshader")
 ## The gates' own orange, for a world with no planet.
 const DEFAULT_COLOR := Color(1.0, 0.6, 0.3)
@@ -182,9 +183,11 @@ static func transit(lane: Texture2D) -> ShaderMaterial:
 
 
 ## Points the view between places at a world on planet `type` (null: no
-## world, as on the way home): its flare is the world's own light.
+## world, as on the way home): its flare is the world's own light, as bright
+## as the player's portal flash setting lets it be. Done for every trip.
 static func aim_transit(mat: ShaderMaterial, type: PlanetType) -> void:
 	mat.set_shader_parameter("tint", world_light(type))
+	mat.set_shader_parameter("flash", GameSettings.portal_flash)
 
 
 ## The light a world on planet `type` is seen in from the lane between

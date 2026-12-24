@@ -14,6 +14,8 @@ uniform vec3 tint : source_color = vec3(1.0, 0.6, 0.3);
 // 0 the portal's own light, 1 the lane.
 uniform float lane_mix = 0.0;
 uniform float flare = 0.0;
+// How bright the flare burns (`GameSettings.portal_flash`): 1 as made, 0 none.
+uniform float flash = 1.0;
 uniform float focus = 0.65;
 uniform bool oval = true;
 // How bright the idle surface is.
@@ -54,11 +56,14 @@ void fragment() {
 	float middle = 1.0 - smoothstep(0.0, 0.9, length((SCREEN_UV - 0.5) * vec2(1.6, 1.0)));
 	vec3 burn = tint * (0.7 + middle * 0.8) + vec3(0.35 + middle * 0.4);
 	seen = mix(seen, burn, clamp(flare * (0.55 + middle * 0.45), 0.0, 1.0));
+	// Softened by the player's setting: the flare still covers the change of
+	// place, but in the dark instead of in a flash.
+	seen *= 1.0 - (1.0 - flash) * 0.93 * clamp(flare * 1.5, 0.0, 1.0);
 
 	vec3 col = mix(own, seen, lane_mix);
 	// The edge burns in the portal's light, less once the lane fills it.
 	float rim = oval ? exp(-pow((r - 0.95) / 0.035, 2.0)) : 0.0;
-	col += (tint * 2.0 + vec3(0.3)) * rim * (1.0 - lane_mix * 0.5);
+	col += (tint * 2.0 + vec3(0.3)) * rim * (1.0 - lane_mix * 0.5) * mix(mix(1.0, 0.35, lane_mix), 1.0, flash);
 	ALBEDO = col;
 	ALPHA = clamp(mask + rim, 0.0, 1.0) * (over ? smoothstep(0.0, 0.5, lane_mix) : 1.0);
 }
